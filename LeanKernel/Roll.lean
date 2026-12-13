@@ -1,0 +1,129 @@
+/-
+A ball rolled between two sheets, touching both.
+
+Its centre goes along the curve where the two, each moved out by the ball's radius, cross: that is
+found as any crossing is. What the ball draws there is round its centre's way from the one place it
+touches to the other, so each sheet of the round is that arc carried along the curve.
+
+The round fills a corner, or is cut from an edge: either way what changes is the part of space
+between the ball and the corner, which a place is told to be in by the nearest place of the curve.
+-/
+import LeanKernel.Sweep
+namespace LeanKernel.Net
+open scoped FloatConst
+
+/-- A sheet over some more of its numbers to each side. -/
+def Skin.wider (s : Skin) (k : Float) : Skin :=
+  ⟨fun u v => s.at_ (-k + (1 + 2 * k) * u) (-k + (1 + 2 * k) * v), s.form⟩
+
+/-- What a ball of radius `r` draws along a curve, from one way square to it round to another. -/
+def rolled (f : Path) (a b : Path) (r : Float) (form : Form := .spline) : Skin :=
+  ⟨fun u v =>
+    let x := a u; let y := b u
+    -- (By the half angle, which is as good for a small one.)
+    let w := 2 * Float.atan2 (x - y).len (x + y).len
+    let (s, t) := if w < 1e-12 then (1 - v, v) else ((w * (1 - v)).sin / w.sin, (w * v).sin / w.sin)
+    f u + (x.smul s + y.smul t).smul r, form⟩
+
+/-- The way of a ball's centre, and the ways from it to the two places it touches. -/
+structure Spine where
+  path : Path
+  a : Path
+  b : Path
+  r : Float
+instance : Inhabited Spine := ⟨⟨fun _ => default, fun _ => default, fun _ => default, 0⟩⟩
+
+/-- A crossing as curves smooth in their numbers: cut where it has turned far from the way it set
+out, each part goes evenly along the line between its ends. -/
+def Strand.evenly (s : Strand) (a b : Skin) (size : Float) : Array (Float → Array Float) := Id.run do
+  let l := s.knots
+  let mut out := #[]
+  let mut i := 0
+  for _ in [0:l.size] do
+    if i + 1 ≥ l.size then break
+    let p := (l[i]!).p
+    let first := ((l[i + 1]!).p - p).unit
+    let mut j := i + 1
+    for _ in [0:l.size] do
+      if j + 1 ≥ l.size || ((l[j + 1]!).p - (l[j]!).p).unit.dot first < 0.6 then break
+      j := j + 1
+    if j + 4 ≥ l.size && (Array.range (l.size - 1 - j)).all fun k => ((l[j + k + 1]!).p - (l[j + k]!).p).unit.dot first > 0.4 then j := l.size - 1
+    let part := l.extract i (j + 1)
+    let span := (part.back!).p - p
+    let d := span.unit; let len := span.len
+    let far := part.map fun x => (x.p - p).dot d
+    out := out.push fun (t : Float) => Id.run do
+      if t ≤ 0 then return (part[0]!).par
+      if t ≥ 1 then return (part.back!).par
+      let c := t * len
+      let k := Id.run do
+        for k in [1:part.size] do if far[k]! ≥ c then return k
+        return part.size - 1
+      let x := part[k - 1]!; let y := part[k]!
+      let m := (c - far[k - 1]!) / (far[k]! - far[k - 1]!)
+      let z := x.par.zipWith (fun s e => s + m * (e - s)) y.par
+      return (onBoth a b z (p + d.smul c) d 0.5 (size * 1e-12)).getD z
+    i := j
+  return out
+
+/-- The ways of a ball of radius `r` that touches two sheets, each on the side it is moved to: along
+its normal, or against it where `da` or `db` is below zero. -/
+def spines (a b : Skin) (da db : Float) (r : Float) : Array Spine :=
+  let a' := a.moved (if da > 0 then r else -r); let b' := b.moved (if db > 0 then r else -r)
+  let ga := a'.grid 1e300; let gb := b'.grid 1e300
+  let size := ((upper ga.hi gb.hi) - (lower ga.lo gb.lo)).len / 1.7320508
+  let ga := a'.grid (size / 16); let gb := b'.grid (size / 16)
+  (crossing 0 1 a' b' ga gb size #[]).flatMap fun s =>
+    (s.evenly a' b' size).map fun f =>
+      let c := tabled (fun t => let x := f t; a'.at_ x[0]! x[1]!) (size * 1e-11)
+      let p := tabled (fun t => let x := f t; (a.at_ x[0]! x[1]! - a'.at_ x[0]! x[1]!).unit) 1e-11
+      let q := tabled (fun t => let x := f t; (b.at_ x[2]! x[3]! - b'.at_ x[2]! x[3]!).unit) 1e-11
+      ⟨c.at_, p.at_, q.at_, r⟩
+
+/-- Those of a ball outside two bodies that touches both, as fills the corner between them; or inside
+both, as rounds the edge they share: the ones whose middle is to be had. -/
+def ways (a b : Shape) (r : Float) (fill : Bool) (have_ : Pt → Bool := fun _ => true) : Array Spine := Id.run do
+  let signs := fun (s : Shape) => s.skins.map fun k => if k.looksOut s.side (r * 1e-4) == fill then 1.0 else -1.0
+  let sa := signs a; let sb := signs b
+  let jobs := (Array.range a.skins.size).flatMap fun i => (Array.range b.skins.size).map fun j =>
+    Task.spawn fun _ => spines a.skins[i]! b.skins[j]! sa[i]! sb[j]! r
+  return (jobs.flatMap Task.get).filter fun s => have_ (s.path 0.5)
+
+def Spine.sheet (s : Spine) : Skin := rolled s.path s.a s.b s.r
+
+/-- Below zero in what is between the ball and the corner, no further than `reach` from its centre. -/
+def wedge (l : Array Spine) (reach : Float) : Pt → Float :=
+  let n := 24
+  let places := l.map fun s => (Array.range (n + 1)).map fun i => s.path (i.real / n.real)
+  let lo := places.foldl (fun m q => q.foldl lower m) places[0]![0]!
+  let hi := places.foldl (fun m q => q.foldl upper m) places[0]![0]!
+  fun p => Id.run do
+    let away := (p - ⟨max lo.x (min hi.x p.x), max lo.y (min hi.y p.y), max lo.z (min hi.z p.z)⟩).len
+    if away > 2 * reach then return away - reach
+    let mut best := 1e300; let mut at_ := (0, 0.0)
+    for k in [0:l.size] do
+      let q := places[k]!
+      let mut d := 1e300; let mut j := 0
+      for i in [0:n + 1] do
+        let e := (q[i]! - p).len
+        if e < d then d := e; j := i
+      let t := nearest l[k]!.path p (j.real / n.real)
+      let e := (l[k]!.path t - p).len
+      if e < best then best := e; at_ := (k, t)
+    if best > reach then return best - reach
+    let s := l[at_.1]!
+    let w := p - s.path at_.2; let x := s.a at_.2; let y := s.b at_.2
+    -- How much of each way it goes.
+    let c := x.dot y; let k := 1 / (1 - c * c + 1e-300)
+    let u := (w.dot x - c * w.dot y) * k; let v := (w.dot y - c * w.dot x) * k
+    return max (max (s.r - best) (best - reach)) (max (-u) (-v))
+
+/-- A corner filled by the ball, or an edge cut to it. -/
+def Shape.filled (s : Shape) (l : Array Spine) (reach : Float) : Shape :=
+  let w := wedge l reach
+  ⟨s.skins ++ l.map Spine.sheet, fun p => min (s.side p) (w p), false⟩
+def Shape.rounded (s : Shape) (l : Array Spine) (reach : Float) : Shape :=
+  let w := wedge l reach
+  ⟨s.skins ++ l.map Spine.sheet, fun p => max (s.side p) (-(w p)), false⟩
+
+end LeanKernel.Net

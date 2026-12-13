@@ -1,0 +1,415 @@
+/-
+The solid a rigid body passes through under any motion.
+
+Under a screw the body sees the same motion at every moment. Under another it does not, so where a
+face touches what is swept is no one curve: it is a surface in three numbers, two of the face and
+the time, where the face's normal is square to the way it goes there. That surface is found by
+which corners of a coarse net of boxes over the three numbers it is on either side of, and covered
+by four-sided parts: a place on it in each box it passes, a part about each side of a box it cuts.
+Two parts side by side have one border, the same from both, and a box against an end of the numbers
+is taken as flat, so that the parts end where the face does. Each place of a part is put on the
+surface itself. The net decides only how it is divided.
+
+The edges that stand out draw sheets too, whole: what is more than needed of one is within the
+solid, and is cut off along the borders of the faces' parts.
+-/
+import LeanKernel.Roll
+namespace LeanKernel.Net
+open scoped FloatConst
+
+/-- A motion by a number from 0 to 1, smooth a little past both: where a point of the body is, and
+which point of the body is somewhere. -/
+structure Motion where
+  move : Float → Pt → Pt
+  back : Float → Pt → Pt
+
+namespace Motion
+/-- How a point of the body goes. -/
+def way (m : Motion) (t : Float) (p : Pt) : Pt :=
+  let h := 1e-3
+  ((m.move (t + h) p - m.move (t - h) p).smul 8 - (m.move (t + 2 * h) p - m.move (t - 2 * h) p)).smul (1 / (12 * h))
+/-- The same in the body's own directions then. -/
+def own (m : Motion) (t : Float) (p : Pt) : Pt :=
+  let h := 1e-3
+  let at_ := fun (s : Float) => m.back t (m.move (t + s) p)
+  ((at_ h - at_ (-h)).smul 8 - (at_ (2 * h) - at_ (-2 * h))).smul (1 / (12 * h))
+def slide (d : Pt) : Motion := ⟨fun t p => p + d.smul t, fun t p => p - d.smul t⟩
+/-- A frame carried along, with the body in the frame's own numbers. -/
+def riding (f : Float → Frame) : Motion := ⟨fun t => (f t).put, fun t => (f t).back⟩
+def turn (o z : Pt) (a : Float) (p : Pt) : Pt :=
+  let d := p - o; let h := d.dot z; let w := d - z.smul h
+  o + z.smul h + w.smul a.cos + (z.cross w).smul a.sin
+/-- One and then the other, at the same time. -/
+def andThen (a b : Motion) : Motion := ⟨fun t p => b.move t (a.move t p), fun t p => a.back t (b.back t p)⟩
+def turning (o z : Pt) (a b : Float) : Motion :=
+  ⟨fun t => turn o z (a + (b - a) * t), fun t => turn o z (-(a + (b - a) * t))⟩
+def part (m : Motion) (a b : Float) : Motion := ⟨fun t => m.move (a + (b - a) * t), fun t => m.back (a + (b - a) * t)⟩
+end Motion
+
+/-! ### A surface in three numbers -/
+
+private def Pt.set (p : Pt) (i : Nat) (x : Float) : Pt :=
+  if i = 0 then { p with x } else if i = 1 then { p with y := x } else { p with z := x }
+
+/-- The place of a function's zero from one, along `d`. -/
+def onto0 (g : Pt → Float) (p d : Pt) : Pt := Id.run do
+  let mut x := 0.0
+  let h := 1e-5
+  for _ in [0:12] do
+    let q := p + d.smul x
+    let y := g q
+    let r := (g (q + d.smul h) - g (q - d.smul h)) / (2 * h)
+    let e := y / r
+    if !e.isFinite then return p
+    x := x - max (-0.1) (min 0.1 e)
+    if e.abs < 1e-12 then break
+  return p + d.smul x
+
+/-- The parts of the surface in the unit cube where a function is zero, by a net of so many boxes
+each way: each a place in the cube by two numbers, its four borders shared with those beside it. -/
+def level3 (g : Pt → Float) (n0 n1 n2 : Nat) : Array (Float → Float → Pt) := Id.run do
+  let ns := #[n0, n1, n2]
+  let place := ns.mapIdx fun d n => (Array.range (n + 1)).map fun i =>
+    if i = 0 then 0.0 else if i ≥ n then 1.0 else (i.real + 0.1237 * (1 + (i.real * 1.7 + d.real).sin)) / n.real
+  let at_ := fun (i j k : Nat) => (⟨(place[0]!)[i]!, (place[1]!)[j]!, (place[2]!)[k]!⟩ : Pt)
+  let num := fun (i j k : Nat) => (i * (n1 + 1) + j) * (n2 + 1) + k
+  let mut up : Array Bool := Array.mkEmpty ((n0 + 1) * (n1 + 1) * (n2 + 1))
+  for i in [0:n0 + 1] do for j in [0:n1 + 1] do for k in [0:n2 + 1] do up := up.push (g (at_ i j k) ≥ 0)
+  let look := fun (i : Array Nat) => up[num i[0]! i[1]! i[2]!]!
+  let spot := fun (i : Array Nat) => at_ i[0]! i[1]! i[2]!
+  let grad := fun (p : Pt) => let h := 1e-5
+    (⟨g (p + ⟨h, 0, 0⟩) - g (p - ⟨h, 0, 0⟩), g (p + ⟨0, h, 0⟩) - g (p - ⟨0, h, 0⟩), g (p + ⟨0, 0, h⟩) - g (p - ⟨0, 0, h⟩)⟩ : Pt).smul (0.5 / h)
+  -- The boxes, with a flat one at each end: number c is from place c - 1 to place c.
+  let w1 := n1 + 2; let w2 := n2 + 2
+  let box := fun (c : Array Nat) => (c[0]! * w1 + c[1]!) * w2 + c[2]!
+  -- Of each box its twelve sides by the one part of the surface they are on, and a place on that.
+  let mut parts : Array (Array Nat) := Array.replicate ((n0 + 2) * w1 * w2) #[]
+  let mut spots : Array Pt := #[]
+  for c0 in [0:n0 + 2] do for c1 in [0:w1] do for c2 in [0:w2] do
+    let c := #[c0, c1, c2]
+    let lo := c.map (· - 1); let hi := (Array.range 3).map fun d => min c[d]! ns[d]!
+    let corner := fun (d : Nat) (a b s : Nat) =>
+      let i := lo
+      let i := if s = 1 then i.set! d hi[d]! else i
+      let i := if a = 1 then i.set! ((d + 1) % 3) hi[(d + 1) % 3]! else i
+      if b = 1 then i.set! ((d + 2) % 3) hi[(d + 2) % 3]! else i
+    let cut := (Array.range 12).map fun e =>
+      let d := e / 4; let a := e % 2; let b := e / 2 % 2
+      look (corner d a b 0) != look (corner d a b 1)
+    if !cut.any id then continue
+    let mut group := Array.range 12
+    let mut links : Array (Nat × Nat) := #[]
+    -- Each flat side: square to `d`, at either end of it.
+    for d in [0:3] do
+      let x := (d + 1) % 3; let y := (d + 2) % 3
+      for s in [0:2] do
+        -- (Along x, the others being y and d; along y, the others d and x.)
+        let l := #[x * 4 + 2 * s, y * 4 + s + 2, x * 4 + 1 + 2 * s, y * 4 + s].filter (cut[·]!)
+        if l.size = 2 then links := links.push (l[0]!, l[1]!)
+        if l.size = 4 then
+          let i := corner d 0 0 s; let p := spot i; let q := spot (corner d 1 1 s)
+          links := if (g (p.mix q 0.5) ≥ 0) == look i then links ++ #[(l[0]!, l[1]!), (l[2]!, l[3]!)] else links ++ #[(l[3]!, l[0]!), (l[1]!, l[2]!)]
+    for (a, b) in links do
+      let ga := group[a]!; let gb := group[b]!
+      if ga != gb then group := group.map fun k => if k = gb then ga else k
+    let mut mine := Array.replicate 12 0
+    for r in [0:12] do
+      let l := (Array.range 12).filter fun e => cut[e]! && group[e]! = r
+      if l.isEmpty then continue
+      let mut sum : Pt := ⟨0, 0, 0⟩
+      for e in l do
+        let d := e / 4
+        let p := spot (corner d (e % 2) (e / 2 % 2) 0); let q := spot (corner d (e % 2) (e / 2 % 2) 1)
+        let mut a := 0.0; let mut b := 1.0; let s := g p ≥ 0
+        for _ in [0:40] do
+          let m := (a + b) / 2
+          if (g (p.mix q m) ≥ 0) == s then a := m else b := m
+        sum := sum + p.mix q ((a + b) / 2)
+      let mut p := sum.smul (1 / l.size.real)
+      let low := spot lo; let high := spot hi
+      for _ in [0:20] do
+        let mut d := grad p
+        for i in [0:3] do if lo[i]! = hi[i]! then d := Pt.set d i 0
+        let q := onto0 g p d.unit
+        -- (Kept to its box, or one beside it could have it.)
+        let q' := lower (upper q low) high
+        let done := (q - q').len < 1e-13
+        p := q'
+        if done then break
+      for e in l do mine := mine.set! e spots.size
+      spots := spots.push p
+    parts := parts.set! (box c) mine
+  -- The line on the surface from one place to another, each way the same.
+  let side := fun (a b : Nat) =>
+    let flip := b < a
+    let p := spots[min a b]!; let q := spots[max a b]!
+    let d := Id.run do
+      let mut d := grad (p.mix q 0.5)
+      for i in [0:3] do
+        if p.get i == q.get i && (p.get i == 0 || p.get i == 1) then d := Pt.set d i 0
+      return d.unit
+    fun (t : Float) => let t := if flip then 1 - t else t
+      if t ≤ 0 then p else if t ≥ 1 then q else onto0 g (p.mix q t) d
+  let mut out := #[]
+  for d in [0:3] do
+    let x := (d + 1) % 3; let y := (d + 2) % 3
+    for a in [0:ns[x]! + 1] do for b in [0:ns[y]! + 1] do for k in [0:ns[d]!] do
+      let i := ((#[0, 0, 0].set! d k).set! x a).set! y b
+      if look i == look (i.set! d (k + 1)) then continue
+      let of := fun (p q : Nat) =>
+        let c := ((#[0, 0, 0].set! d (k + 1)).set! x (a + p)).set! y (b + q)
+        (parts[box c]!)[d * 4 + (1 - p) + 2 * (1 - q)]!
+      let l := #[of 0 0, of 1 0, of 1 1, of 0 1]
+      let c := l.map (spots[·]!)
+      if (c[0]! - c[2]!).len < 1e-9 || (c[1]! - c[3]!).len < 1e-9 then continue
+      let s0 := side l[0]! l[1]!; let s1 := side l[1]! l[2]!; let s2 := side l[3]! l[2]!; let s3 := side l[0]! l[3]!
+      let n := (grad ((c[0]! + c[1]! + c[2]! + c[3]!).smul 0.25)).unit
+      out := out.push fun (u v : Float) =>
+        let p := (s0 u).mix (s2 u) v + (s3 v).mix (s1 v) u - ((c[0]!).mix c[1]! u).mix ((c[3]!).mix c[2]! u) v
+        onto0 g p n
+  return out
+
+/-! ### A sheet that is slow to work out, as one that is not -/
+
+/-- Places of a sheet at the squares of a net that is finer to its borders, so many each way. -/
+structure Net2 where
+  n : Nat
+  m : Nat
+  us : FloatArray
+  vs : FloatArray
+  /-- three numbers to each place, along `v` first -/
+  pts : FloatArray
+
+def Net2.shares (n : Nat) (xs : FloatArray) (t : Float) : FloatArray := Id.run do
+  let mut l := FloatArray.emptyWithCapacity (n + 1)
+  let mut sum := 0.0
+  for i in [0:n + 1] do
+    let e := t - xs.get! i
+    if e == 0 then
+      return ⟨(Array.range (n + 1)).map fun k => if k = i then 1.0 else 0.0⟩
+    let w := (if i % 2 = 0 then 1.0 else -1.0) * (if i = 0 || i = n then 0.5 else 1.0) / e
+    l := l.push w; sum := sum + w
+  for i in [0:n + 1] do l := l.set! i (l.get! i / sum)
+  return l
+
+def Net2.at_ (g : Net2) (u v : Float) : Pt := Id.run do
+  let a := shares g.n g.us u; let b := shares g.m g.vs v
+  let mut x := 0.0; let mut y := 0.0; let mut z := 0.0
+  let mut k := 0
+  for i in [0:g.n + 1] do
+    let ai := a.get! i
+    if ai == 0 then k := k + 3 * (g.m + 1); continue
+    let mut p := 0.0; let mut q := 0.0; let mut r := 0.0
+    for j in [0:g.m + 1] do
+      let w := b.get! j
+      p := p + w * g.pts.get! k; q := q + w * g.pts.get! (k + 1); r := r + w * g.pts.get! (k + 2)
+      k := k + 3
+    x := x + ai * p; y := y + ai * q; z := z + ai * r
+  return ⟨x, y, z⟩
+
+def netPlaces (n : Nat) : FloatArray :=
+  ⟨(Array.range (n + 1)).map fun i => if i = 0 then 0 else if i = n then 1 else (1 - (pi * i.real / n.real).cos) / 2⟩
+
+def net2 (f : Float → Float → Pt) (n m : Nat) : Net2 := Id.run do
+  let us := netPlaces n; let vs := netPlaces m
+  let mut pts := FloatArray.emptyWithCapacity (3 * (n + 1) * (m + 1))
+  for i in [0:n + 1] do for j in [0:m + 1] do
+    let p := f (us.get! i) (vs.get! j)
+    pts := ((pts.push p.x).push p.y).push p.z
+  return ⟨n, m, us, vs, pts⟩
+
+/-- How many places along a curve hold it to `tol`, if 16 do. -/
+def placesFor (f : Path) (tol : Float) : Option Nat := Id.run do
+  let tests := #[0.043, 0.21, 0.43, 0.57, 0.86, 0.969]
+  let true_ := tests.map f
+  for n in [1, 2, 4, 6, 9, 12, 16] do
+    let g := net2 (fun u _ => f u) n 0
+    let mut ok := true
+    for i in [0:tests.size] do
+      if ok && !((g.at_ tests[i]! 0.5 - true_[i]!).len < tol) then ok := false
+    if ok then return some n
+  return none
+
+/-- A sheet as such nets, as many as hold it to `tol`: cut only across the way it is not held. -/
+def netted (f : Float → Float → Pt) (tol : Float) : Array Skin := Id.run do
+  let mut todo := #[(0.0, 1.0, 0.0, 1.0, 0)]
+  let mut out := #[]
+  for _ in [0:256] do
+    let some (a, b, c, d, deep) := todo.back? | break
+    todo := todo.pop
+    let part := fun (u v : Float) => f (a + (b - a) * u) (c + (d - c) * v)
+    let most := fun (l : Array (Option Nat)) => l.foldl (fun m x => match m, x with | some m, some x => some (max m x) | _, _ => none) (some 1)
+    let n := most (#[0.0, 0.37, 0.71, 1].map fun v => placesFor (fun u => part u v) tol)
+    let m := most (#[0.0, 0.37, 0.71, 1].map fun u => placesFor (fun v => part u v) tol)
+    match n, m with
+    | some n, some m => out := out.push ⟨(net2 part n m).at_, .spline⟩
+    | _, _ =>
+      if deep ≥ 5 then out := out.push ⟨(net2 part (n.getD 16) (m.getD 16)).at_, .spline⟩
+      else if n.isNone then let x := (a + b) / 2; todo := todo ++ #[(a, x, c, d, deep + 1), (x, b, c, d, deep + 1)]
+      else let y := (c + d) / 2; todo := todo ++ #[(a, b, c, y, deep + 1), (a, b, y, d, deep + 1)]
+  return out
+
+/-! ### The sweep -/
+
+/-- The edges of a body that stand out, each as a curve. -/
+def outEdges (body : Shape) (size : Float) : Array Path := Id.run do
+  let skins := body.skins
+  let outs := skins.map fun s => s.looksOut body.side (size * 1e-5)
+  let mut out := #[]
+  for e in seams skins size do
+    if e.owners.size != 2 then continue
+    let m := e.knots[e.knots.size * 4 / 9]!
+    let normal := fun (slot : Nat) =>
+      let j := e.owners[slot]!; let s := skins[j]!
+      let u := max 1e-7 (min (1 - 1e-7) m.par[2 * slot]!); let v := max 1e-7 (min (1 - 1e-7) m.par[2 * slot + 1]!)
+      let n := (s.normal u v).unit
+      if outs[j]! then n else -n
+    let n0 := normal 0; let n1 := normal 1
+    if (n0.cross n1).len < 1e-6 then continue
+    let h := size * 1e-5
+    let both := (n0 + n1).unit.smul h; let off := (n0 - n1).unit.smul h
+    if !(body.side (m.p - both) < 0 && body.side (m.p + both) > 0 && body.side (m.p + off) > 0 && body.side (m.p - off) > 0) then continue
+    let s := skins[e.owners[0]!]!
+    let a := e.knots[0]!.par; let b := e.knots.back!.par
+    let byU := (b[0]! - a[0]!).abs > (b[1]! - a[1]!).abs
+    out := out.push fun t => s.at_ (if byU then a[0]! + (b[0]! - a[0]!) * t else a[0]!) (if byU then a[1]! else a[1]! + (b[1]! - a[1]!) * t)
+  return out
+
+/-- What a body draws under a motion taken in so many parts, each face by a net of `net` boxes each
+way; its ends left out if they are `clear` of all it is put to. -/
+def Motion.sweep (m : Motion) (body : Shape) (times : Nat := 4) (net : Nat := 3) (clear : Bool := false) : Shape :=
+  let skins := body.skins
+  let spots := skins.flatMap fun s => #[(0.0, 0.0), (0, 1), (1, 0), (1, 1), (0.5, 0.5), (0, 0.5), (1, 0.5), (0.5, 0), (0.5, 1)].map fun (u, v) => s.at_ u v
+  let lo := spots.foldl lower spots[0]!; let hi := spots.foldl upper spots[0]!
+  let size := (hi - lo).len
+  let corners := #[lo.x, hi.x].flatMap fun x => #[lo.y, hi.y].flatMap fun y => #[lo.z, hi.z].map fun z => (⟨x, y, z⟩ : Pt)
+  let rate := 1.02 * ((Array.range 65).flatMap fun i => corners.map fun p => (m.way (i.real / 64) p).len).foldl max 1e-300
+  let faces := skins.map fun s => Task.spawn fun _ =>
+    -- (Each in its own share of the speed, its normal by the body's own numbers.)
+    let g := fun (p : Pt) =>
+      let q := s.at_ p.x p.y; let n := match s.form with | .plane _ z => z | _ => (s.normal p.x p.y).unit
+      (m.way p.z q).dot (m.move p.z (q + n) - m.move p.z q) / rate
+    let most := (Array.range 5).foldl (fun k i => (Array.range 5).foldl (fun k j => (Array.range 5).foldl (fun k l =>
+      max k (g ⟨0.07 + 0.21 * i.real, 0.05 + 0.22 * j.real, 0.03 + 0.23 * l.real⟩).abs) k) k) 0
+    -- (A flat one that keeps to its own plane draws a part of that.)
+    if most < 1e-9 then match s.form with
+      | .plane _ z =>
+        let o := m.move 0.5 (s.at_ 0.5 0.5); let z := (m.move 0.5 (s.at_ 0.5 0.5 + z) - o).unit
+        let x := (z.across.smul 0.8 + (z.cross z.across).smul 0.6); let far := rate + 2 * size
+        #[flat (o + x.smul 0.0123) (x.smul far) ((z.cross x).smul far)]
+      | _ => #[]
+    else
+      ((level3 g net net times).map fun f => Task.spawn fun _ =>
+        netted (fun u v => let p := f u v; m.move p.z (s.at_ p.x p.y)) (size * 1e-9)).flatMap Task.get
+  let edges := (outEdges body size).map fun e => Task.spawn fun _ => (Array.range times).flatMap fun k =>
+    netted (fun u v => m.move ((k.real + v) / times.real) (e u)) (size * 1e-9)
+  let put := fun (t : Float) => skins.map fun k => (⟨fun u v => m.move t (k.at_ u v), k.form.map (m.move t)⟩ : Skin)
+  let ends := if clear then #[] else put 0 ++ put 1
+  ⟨faces.flatMap Task.get ++ edges.flatMap Task.get ++ ends,
+    fun p => least (fun t => body.side (m.back t p)) rate (max 64 (times * 32)), false⟩
+
+/-! ### By what each face is
+
+A ball carried over a surface draws that surface moved out by its radius each way. A ring is a
+ball carried round a circle, a cylinder one carried along a line: what either draws under a motion
+is the surface its circle or its line draws, so moved. A flat face touches along a line at each
+moment, from one side of it to another, and draws what that line does. -/
+
+/-- The surface a curve of the body draws, moved out by `r`, as the body's own place at each
+moment. The curve's number is first, the time second. -/
+def Motion.beside (m : Motion) (f : Path) (r : Float) : Float → Float → Pt := fun u t =>
+  let p := f u
+  p + ((f.rate u).cross (m.own t p)).unit.smul r
+
+
+/-- What a flat face with four straight sides, or three, touches along: at each moment the line on
+it where it goes along itself. A part for each stretch of time the line keeps to two sides. -/
+def Motion.flats (m : Motion) (s : Skin) (z : Pt) : Array (Float × Float × (Float → Float → Pt)) := Id.run do
+  let c := #[s.at_ 0 0, s.at_ 1 0, s.at_ 1 1, s.at_ 0 1]
+  let l := (Array.range 4).filterMap fun i => if (c[i]! - c[(i + 3) % 4]!).len < 1e-12 * (c[0]! - c[2]!).len then none else some c[i]!
+  let n := l.size
+  let h := fun (t : Float) (p : Pt) => z.dot (m.own t p)
+  let up := fun (t : Float) => l.map fun p => (h t p ≥ 0 : Bool)
+  let steps := 400
+  let place := fun (i : Nat) => if i = 0 then 0.0 else if i ≥ steps then 1.0 else (i.real + 0.137) / steps.real
+  let mut cuts : Array Float := #[0]
+  let mut was := up 0
+  for i in [1:steps + 1] do
+    let now := up (place i)
+    if now != was then
+      for k in [0:n] do
+        if now[k]! != was[k]! then
+          let mut a := place (i - 1); let mut b := place i
+          for _ in [0:50] do
+            let t := (a + b) / 2
+            if (h t l[k]! ≥ 0) == was[k]! then a := t else b := t
+          cuts := cuts.push ((a + b) / 2)
+    was := now
+  cuts := (cuts.push 1).qsort (· < ·)
+  let mut out := #[]
+  for i in [1:cuts.size] do
+    let a := cuts[i - 1]!; let b := cuts[i]!
+    if b - a < 1e-9 then continue
+    let sign := up ((a + b) / 2)
+    let on := (Array.range n).filter fun k => sign[k]! != sign[(k + 1) % n]!
+    if on.size != 2 then continue
+    let end_ := fun (k : Nat) (t : Float) =>
+      let p := l[k]!; let q := l[(k + 1) % n]!
+      let x := h t p; let y := h t q
+      p.mix q (max 0 (min 1 (x / (x - y))))
+    out := out.push (a, b, fun u t => (end_ on[0]! t).mix (end_ on[1]! t) u)
+  return out
+
+/-- What a body draws, by what it touches along: each of `walls` a place of the body by a number
+and the time, over a stretch of it. Its flat faces' and its edges' are found. -/
+def Motion.drawn (m : Motion) (body : Shape) (walls : Array (Float × Float × (Float → Float → Pt))) (times : Nat := 2) (clear : Bool := false) : Shape :=
+  let skins := body.skins
+  let spots := skins.flatMap fun s => #[(0.0, 0.0), (0, 1), (1, 0), (1, 1), (0.5, 0.5), (0, 0.5), (1, 0.5), (0.5, 0), (0.5, 1)].map fun (u, v) => s.at_ u v
+  let lo := spots.foldl lower spots[0]!; let hi := spots.foldl upper spots[0]!
+  let size := (hi - lo).len
+  let corners := #[lo.x, hi.x].flatMap fun x => #[lo.y, hi.y].flatMap fun y => #[lo.z, hi.z].map fun z => (⟨x, y, z⟩ : Pt)
+  let rate := 1.02 * ((Array.range 65).flatMap fun i => corners.map fun p => (m.way (i.real / 64) p).len).foldl max 1e-300
+  let own := skins.flatMap fun s => match s.form with
+    | .plane _ z =>
+      let flat_ := (s.at_ 0 0 + s.at_ 1 1 - s.at_ 1 0 - s.at_ 0 1).len < 1e-9 * size || (s.at_ 0 0 - s.at_ 1 0).len < 1e-9 * size
+      let straight := #[(0.37, 0.0), (0.37, 1), (0, 0.37), (1, 0.37)].all fun (u, v) =>
+        let a := if v == 0 || v == 1 then s.at_ 0 v else s.at_ u 0; let b := if v == 0 || v == 1 then s.at_ 1 v else s.at_ u 1
+        (s.at_ u v - a.mix b 0.37).len < 1e-9 * size
+      if flat_ && straight then
+        let most := (Array.range 9).foldl (fun k i => #[s.at_ 0 0, s.at_ 1 1, s.at_ 0 1].foldl (fun k p => max k (z.dot (m.own (i.real / 8) p)).abs) k) 0
+        if most < 1e-9 * rate then #[] else m.flats s z
+      else #[]
+    | _ => #[]
+  -- (A flat one that keeps to its own plane draws a part of that.)
+  let all := (Array.range 33).flatMap fun i => corners.map (m.move (i.real / 32))
+  let middle := (all.foldl lower all[0]! + all.foldl upper all[0]!).smul 0.5
+  let covers := (skins.foldl (init := (#[] : Array (Pt × Pt × Skin))) fun acc s => match s.form with
+    | .plane o z =>
+      let most := (Array.range 9).foldl (fun k i => #[s.at_ 0 0, s.at_ 1 1, s.at_ 0 1].foldl (fun k p => max k (z.dot (m.own (i.real / 8) p)).abs) k) 0
+      if most ≥ 1e-9 * rate || acc.any (fun (o', z', _) => (z.cross z').len < 1e-9 && ((o - o').dot z).abs < 1e-9 * size) then acc else
+        let c := m.move 0.5 (s.at_ 0.5 0.5); let w := (m.move 0.5 (s.at_ 0.5 0.5 + z) - c).unit
+        let x := (w.across.smul 0.8 + (w.cross w.across).smul 0.6)
+        let far := 1.07 * all.foldl (fun d p => max d (p - middle).len) 0
+        let c := middle - w.smul ((middle - c).dot w)
+        acc.push (o, z, flat (c + x.smul 0.0123) (x.smul far) ((w.cross x).smul far))
+    | _ => acc).map (·.2.2)
+  let sheets := ((walls ++ own).flatMap fun (a, b, f) => (Array.range times).map fun k => (a + (b - a) * k.real / times.real, a + (b - a) * (k.real + 1) / times.real, f)) ++
+    (outEdges body size).flatMap fun e => (Array.range times).map fun k => (k.real / times.real, (k.real + 1) / times.real, fun u _ => e u)
+  let sheets := (sheets.map fun (a, b, f) => Task.spawn fun _ =>
+    netted (fun u v => let t := a + (b - a) * v; m.move t (f u t)) (size * 1e-9)).flatMap Task.get
+  let put := fun (t : Float) => skins.map fun k => (⟨fun u v => m.move t (k.at_ u v), k.form.map (m.move t)⟩ : Skin)
+  let ends := if clear then #[] else put 0 ++ put 1
+  ⟨sheets ++ covers ++ ends, fun p => least (fun t => body.side (m.back t p)) rate (max 64 (times * 64)), false⟩
+
+/-- A body carried along a way it sees as the same all the time. -/
+def Motion.steady (m : Motion) (body : Shape) (clear : Bool := false) (times : Nat := 1) : Shape :=
+  let walls := body.skins.flatMap fun s => match s.form with
+    | .plane .. => #[]
+    | _ =>
+      let speed := (m.own 0 (s.at_ 0.5 0.5)).len + 1e-300
+      (level s fun u v => (s.normal u v).unit.dot (m.own 0 (s.at_ u v)) / speed).map fun f =>
+        let g := tabled (fun t => let (u, v) := f t; s.at_ u v) (speed * 1e-12)
+        (0.0, 1.0, fun u _ => g.at_ u)
+  m.drawn body walls times clear
+
+end LeanKernel.Net
