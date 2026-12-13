@@ -97,51 +97,63 @@ def zeroNear (f : Float → Float) (x0 lo hi : Float) : Float := Id.run do
     if e.abs < 1e-15 then break
   return x
 
-/-- The curves on a sheet where a function is zero, each smooth in its number: it goes evenly in
-whichever of the sheet's two changes the more. -/
-def level (g : Float → Float → Float) : Array (Float → Float × Float) := Id.run do
+/-- The curves on a sheet where a function is zero, each smooth in its number: cut where it has
+turned far from the way it set out, each part goes evenly along the line between its ends. -/
+def level (s : Skin) (g : Float → Float → Float) : Array (Float → Float × Float) := Id.run do
   let mut most := 0.0
   for i in [0:9] do for j in [0:9] do most := max most (g (i.toFloat / 8) (j.toFloat / 8)).abs
   if most < 1e-9 then return #[]
   let mut out := #[]
   for row in zeros g do
     -- (Points together are one.)
-    let mut l := #[row[0]!]
-    for p in row do
-      let q := l.back!
-      if (p.1 - q.1).abs + (p.2 - q.2).abs > 1e-9 then l := l.push p
+    let all := row.map fun (u, v) => (u, v, s.at_ u v)
+    let mut long := 0.0
+    for i in [1:all.size] do long := long + ((all[i]!).2.2 - (all[i - 1]!).2.2).len
+    let mut l := #[all[0]!]
+    for x in all do
+      if (x.2.2 - (l.back!).2.2).len > 1e-3 * long then l := l.push x
+    -- (Its end as it is.)
+    if l.size > 1 then l := l.pop.push all.back!
     if l.size < 2 then continue
     let mut i := 0
     for _ in [0:l.size] do
       if i + 1 ≥ l.size then break
-      let d := fun (k : Nat) => ((l[k + 1]!).1 - (l[k]!).1, (l[k + 1]!).2 - (l[k]!).2)
-      -- (The way of the whole first stretch, not of a first step that may be tiny.)
-      let j0 := min (l.size - 1) (i + 3)
-      let (a, b) := ((l[j0]!).1 - (l[i]!).1, (l[j0]!).2 - (l[i]!).2)
-      let byU := a.abs ≥ b.abs
-      let sign := if byU then a else b
-      let mut j := i
+      let p := (l[i]!).2.2
+      let first := ((l[i + 1]!).2.2 - p).unit
+      let mut j := i + 1
       for _ in [0:l.size] do
-        if j + 1 ≥ l.size then break
-        let (a, b) := d j
-        let (m, o) := if byU then (a, b) else (b, a)
-        if j > i && (m * sign ≤ 0 || m.abs < 0.4 * o.abs) then break
+        if j + 1 ≥ l.size || ((l[j + 1]!).2.2 - (l[j]!).2.2).unit.dot first < 0.6 then break
         j := j + 1
+      -- (No bit left over at the end.)
+      if j + 4 ≥ l.size && (Array.range (l.size - 1 - j)).all fun k => ((l[j + k + 1]!).2.2 - (l[j + k]!).2.2).unit.dot first > 0.4 then j := l.size - 1
       let part := l.extract i (j + 1)
-      let main := fun (p : Float × Float) => if byU then p.1 else p.2
-      let other := fun (p : Float × Float) => if byU then p.2 else p.1
-      let x0 := main part[0]!; let x1 := main part.back!
-      out := out.push fun (s : Float) =>
-        let x := x0 + (x1 - x0) * s
+      let span := (part.back!).2.2 - p
+      let d := span.unit; let len := span.len
+      let far := part.map fun x => (x.2.2 - p).dot d
+      out := out.push fun (t : Float) => Id.run do
+        if t ≤ 0 then return ((part[0]!).1, (part[0]!).2.1)
+        if t ≥ 1 then return ((part.back!).1, (part.back!).2.1)
+        let c := t * len
         let k := Id.run do
-          for k in [1:part.size] do
-            if (x - main part[k]!) * (x1 - x0) ≤ 0 then return k
+          for k in [1:part.size] do if far[k]! ≥ c then return k
           return part.size - 1
-        let p := part[k - 1]!; let q := part[k]!
-        let t := (x - main p) / (main q - main p)
-        let y0 := other p + t * (other q - other p)
-        let y := zeroNear (fun y => if byU then g x y else g y x) y0 (min (other p) (other q)) (max (other p) (other q))
-        if byU then (x, y) else (y, x)
+        let a := part[k - 1]!; let b := part[k]!
+        let m := (c - far[k - 1]!) / (far[k]! - far[k - 1]!)
+        let mut u := a.1 + m * (b.1 - a.1); let mut v := a.2.1 + m * (b.2.1 - a.2.1)
+        let w := (b.1 - a.1).abs + (b.2.1 - a.2.1).abs + 1e-6
+        for _ in [0:30] do
+          let h := 1e-6
+          let y := g u v
+          let gu := (g (u + h) v - g (u - h) v) / (2 * h); let gv := (g u (v + h) - g u (v - h)) / (2 * h)
+          let (su, sv) := s.rates u v
+          let e := (s.at_ u v - p).dot d - c
+          let det := gu * sv.dot d - gv * su.dot d
+          let du := (y * sv.dot d - gv * e) / det; let dv := (gu * e - y * su.dot d) / det
+          if !(du.isFinite && dv.isFinite) then break
+          let q := min 1 (w / (max du.abs dv.abs + 1e-300))
+          u := u - q * du; v := v - q * dv
+          if du.abs + dv.abs < 1e-14 then break
+        return (u, v)
       i := j
   return out
 
@@ -186,6 +198,42 @@ def tabled (f : Path) (tol : Float) : Table := Id.run do
     if bad < tol then break
   return g
 
+/-- The parts in a flat sheet of the line where a function that changes evenly over space is zero. -/
+def across (s : Skin) (z : Pt) (h : Pt → Float) (size : Float) : Array (Pt × Pt) := Id.run do
+  let o := s.at_ 0.5 0.5
+  let x := z.across; let y := z.cross x
+  let g := x.smul ((h (o + x.smul size) - h o) / size) + y.smul ((h (o + y.smul size) - h o) / size)
+  if g.len * size < 1e-9 * (way0 h o size) then return #[]
+  let d := z.cross g.unit
+  let mut l : Array Pt := #[]
+  for side in [0:4] do
+    let n := 64
+    let f := fun (t : Float) => h (s.border side t)
+    for i in [1:n + 1] do
+      let a := (i - 1).toFloat / n.toFloat; let b := i.toFloat / n.toFloat
+      if (f a ≥ 0) != (f b ≥ 0) then
+        let mut a := a; let mut b := b
+        let s0 := f a ≥ 0
+        for _ in [0:54] do
+          let m := (a + b) / 2
+          if (f m ≥ 0) == s0 then a := m else b := m
+        l := l.push (s.border side ((a + b) / 2))
+      else if (f b).abs < 1e-13 * size * g.len then l := l.push (s.border side b)
+  -- (Each put on the line itself.)
+  l := l.map fun p => p - g.smul (h p / g.dot g)
+  let l' := l.qsort fun p q => p.dot d < q.dot d
+  let mut out := #[]
+  for i in [1:l'.size] do
+    let p := l'[i - 1]!; let q := l'[i]!
+    if (q - p).len < 1e-8 * size then continue
+    let m := p.mix q 0.4871
+    let inside := #[(0.5, 0.5), (0.2, 0.3), (0.8, 0.3), (0.2, 0.8), (0.8, 0.8)].any fun (u, v) =>
+      let (u, v) := s.foot m u v
+      (s.at_ u v - m).len < 1e-8 * size
+    if inside then out := out.push (p, q)
+  return out
+where way0 (h : Pt → Float) (o : Pt) (size : Float) : Float := (h o).abs + (h (o + ⟨size, size, size⟩)).abs + 1e-300
+
 /-- The curves on a body, its sheets its whole boundary, that its walls under a motion are drawn
 by: `way` is how each point of it goes. -/
 def silhouette (body : Shape) (way : Pt → Pt) : Array Path := Id.run do
@@ -199,9 +247,10 @@ def silhouette (body : Shape) (way : Pt → Pt) : Array Path := Id.run do
   let mut out : Array Path := #[]
   for s in skins do
     let speed := (way (s.at_ 0.5 0.5)).len + 1e-300
-    -- (A flat face has one, also at a tip of its sheet.)
-    let normal : Float → Float → Pt := match s.form with | .plane _ z => fun _ _ => z | _ => fun u v => (s.normal u v).unit
-    for f in level fun u v => (normal u v).dot (way (s.at_ u v)) / speed do
+    if let .plane _ z := s.form then
+      for (p, q) in across s z (fun p => z.dot (way p)) size do out := out.push (line p q)
+      continue
+    for f in level s fun u v => (s.normal u v).unit.dot (way (s.at_ u v)) / speed do
       let g := tabled (fun t => let (u, v) := f t; s.at_ u v) (size * 1e-11)
       out := out.push g.at_
   for e in seams skins size do
@@ -279,7 +328,7 @@ def least (f : Float → Float) (rate : Float) (n : Nat) : Float := Id.run do
     let c := if last then 1 else min 1 (b + max (fb / rate * 0.999) h)
     let fc := if last then 1e300 else f c
     if fc < 0 then return fc
-    if fb ≤ fa && fb ≤ fc && c - a < 4.01 * h then
+    if fb ≤ fa && fb ≤ fc && fb < rate * (c - a) then
       let y := f (lowest f a c)
       if y < 0 then return y
       best := min best y

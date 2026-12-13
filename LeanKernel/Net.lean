@@ -85,7 +85,13 @@ instance : Inhabited Skin := ⟨⟨fun _ _ => default, .spline⟩⟩
 def Skin.rates (s : Skin) (u v : Float) : Pt × Pt :=
   let h := 1e-5
   ((s.at_ (u + h) v - s.at_ (u - h) v).smul (0.5 / h), (s.at_ u (v + h) - s.at_ u (v - h)).smul (0.5 / h))
-def Skin.normal (s : Skin) (u v : Float) : Pt := let (a, b) := s.rates u v; a.cross b
+/-- Square to a sheet; at a tip, as just beside it. -/
+def Skin.normal (s : Skin) (u v : Float) : Pt :=
+  let (a, b) := s.rates u v
+  let n := a.cross b
+  if n.dot n > 1e-18 * (a.dot a) * (a.dot a) + 1e-18 * (b.dot b) * (b.dot b) then n else
+    let (a, b) := s.rates (u + (0.5 - u) * 2e-4) (v + (0.5 - v) * 2e-4)
+    a.cross b
 
 /-- A solid: below zero within it, and the sheets its boundary is on. -/
 structure Shape where
@@ -386,7 +392,8 @@ def crossing (ia ib : Nat) (a b : Skin) (ga gb : Grid) (size : Float)
     if w.len < 1e-5 then continue
     -- (On a border of each they are side by side there, and the border is the curve.)
     let edge := fun (t : Float) => t < 1e-6 || t > 1 - 1e-6
-    if (edge y[0]! || edge y[1]!) && (edge y[2]! || edge y[3]!) then continue
+    let one := edge y[0]! || edge y[1]!; let two := edge y[2]! || edge y[3]!
+    if one == two then continue
     let p := a.at_ y[0]! y[1]!
     if out.any fun s => (s.knots[0]!.p - p).len < size * 1e-6 || (s.knots.back!.p - p).len < size * 1e-6 then continue
     let w := w.unit
@@ -664,21 +671,34 @@ def Skin.footOut (s : Skin) (p : Pt) (u v : Float) : Float × Float := Id.run do
     if a.abs + b.abs < 1e-13 then break
   return (u, v)
 
-/-- Whether two sheets are on one surface somewhere. -/
+/-- Whether two sheets are on one surface somewhere: at some place of the first on the second, and
+all about it (those that only touch, along a line it may be, part again off it). -/
 def twins (a b : Skin) (ga gb : Grid) (size : Float) : Bool := Id.run do
   if !meets ga.lo ga.hi gb.lo gb.hi then return false
   let near := size * 1e-7
   let pad : Pt := ⟨near, near, near⟩
-  let mut sure := 0
+  let du := 0.3 / ga.nu.toFloat; let dv := 0.3 / ga.nv.toFloat
+  -- The patches of the second each with how it looks there.
+  let theirs := (gb.cells.filter fun d => meets d.lo d.hi (ga.lo - pad) (ga.hi + pad)).map fun d => (d, (b.normal d.u d.v).unit)
   for c in ga.cells do
-    if !meets c.p c.p (gb.lo - pad) (gb.hi + pad) then continue
-    for d in gb.cells do
-      if !meets c.p c.p (d.lo - pad) (d.hi + pad) then continue
-      let (u, v) := b.foot c.p d.u d.v
-      if (b.at_ u v - c.p).len < near && ((b.normal u v).unit.cross (a.normal c.u c.v).unit).len < 1e-5 then
-        sure := sure + 1
-        if sure ≥ 3 then return true
-        break
+    if !meets c.lo c.hi (gb.lo - pad) (gb.hi + pad) then continue
+    let mine := (a.normal c.u c.v).unit
+    let l := theirs.filter fun (d, n) => meets c.lo c.hi (d.lo - pad) (d.hi + pad) && (n.cross mine).len < 0.6
+    if l.isEmpty then continue
+    for (i, j) in #[(0.0, 0.0), (1, 1), (1, -1), (-1, 1), (-1, -1), (1, 0), (-1, 0), (0, 1), (0, -1)] do
+      let u0 := c.u + i * du; let v0 := c.v + j * dv
+      let p := a.at_ u0 v0
+      if !meets p p (gb.lo - pad) (gb.hi + pad) then continue
+      for (d, _) in l do
+        if !meets p p (d.lo - pad) (d.hi + pad) then continue
+        let (u, v) := b.foot p d.u d.v
+        if (b.at_ u v - p).len < near && ((b.normal u v).unit.cross (a.normal u0 v0).unit).len < 1e-5 then
+          let on := fun (x : Float × Float) =>
+            let q := a.at_ (u0 + x.1 * du) (v0 + x.2 * dv)
+            let (u, v) := b.footOut q u v
+            (b.at_ u v - q).len < near
+          if #[(1.0, 0.0), (-1, 0), (0, 1), (0, -1)].all on then return true
+          break
   return false
 
 /-- A curve on one of two such sheets, cut where it passes the other's borders. -/
@@ -721,6 +741,50 @@ def Strand.cutBy (s : Strand) (k : Skin) (g : Grid) (size : Float) : Strand := I
     if isNode then nodes := nodes.push knots.size
     knots := knots.push x
   return { s with knots, nodes }
+
+/-- A corner put on a curve, if it is on it and is none yet. -/
+def Strand.mark (s : Strand) (x : Knot) (size : Float) : Strand := Id.run do
+  if s.nodes.any fun i => ((s.knots[i]!).p - x.p).len < size * 1e-5 then return s
+  for i in [1:s.knots.size] do
+    let a := s.knots[i - 1]!; let b := s.knots[i]!
+    if holds #[a, b] x.p (size * 1e-6) && (x.p - a.p).dot (b.p - a.p) ≥ 0 && (x.p - b.p).dot (b.p - a.p) ≤ 0 then
+      let way := if x.way.len == 0 then (b.p - a.p).unit else a.way.mix b.way (min 1 ((x.p - a.p).len / (b.p - a.p).len))
+      let x := { x with way := way.unit }
+      return { s with
+        knots := s.knots.extract 0 i ++ #[x] ++ s.knots.extract i s.knots.size
+        nodes := s.nodes.filter (· < i) ++ #[i] ++ (s.nodes.filter (· ≥ i)).map (· + 1) }
+  return s
+
+/-- How far a place is from a curve, where that is not far, with the place there and the knot after it. -/
+def Strand.off (s : Strand) (p : Pt) : Float × Nat × Knot := Id.run do
+  let gap := fun (a b : Knot) =>
+    let w := b.p - a.p
+    let t := max 0 (min 1 ((p - a.p).dot w / (w.dot w + 1e-300)))
+    (p - (a.p + w.smul t)).len
+  let mut far := 1e300; let mut at_ := 1
+  for i in [1:s.knots.size] do
+    let d := gap s.knots[i - 1]! s.knots[i]!
+    if d < far then far := d; at_ := i
+  let some a := s.knots[at_ - 1]? | return (far, at_, default)
+  let some b := s.knots[at_]? | return (far, at_, default)
+  let mut a := a; let mut b := b
+  for _ in [0:40] do
+    let l := (b.p - a.p).len
+    if far > l || l == 0 then break
+    let some m := s.mid a b | break
+    if (p - m.p).dot m.way * ((b.p - a.p).dot m.way) > 0 then a := m else b := m
+    far := gap a b
+  return (far, at_, a)
+
+/-- A curve with a corner where another comes to its inside. -/
+def Strand.met (s : Strand) (p : Pt) (size : Float) : Strand :=
+  if s.nodes.any fun i => ((s.knots[i]!).p - p).len < size * 1e-5 then s else
+    let (far, i, x) := s.off p
+    if far > size * 1e-6 || (x.p - p).len > size * 1e-6 then s else
+    if (x.p - (s.knots[i - 1]!).p).len < size * 1e-9 then { s with nodes := (s.nodes.push (i - 1)).qsort (· < ·) } else
+    { s with
+      knots := s.knots.extract 0 i ++ #[x] ++ s.knots.extract i s.knots.size
+      nodes := s.nodes.filter (· < i) ++ #[i] ++ (s.nodes.filter (· ≥ i)).map (· + 1) }
 
 /-- A part of a curve between two corners. -/
 structure Piece where
@@ -784,10 +848,33 @@ def placeOf (so : Array Float) (x : Float) : Nat := Id.run do
     if so[i]! ≥ x then return i
   return so.size - 2
 
+/-- How near a place on one piece the others that leave its corners come, those that run along it not counted. -/
+def Piece.clear (p : Piece) (beside : Array Piece) (at_ : Pt) (size : Float) : Float := Id.run do
+  let mut far := 1e300
+  for q in beside do
+    if !q.owners.any p.owners.contains then continue
+    let mut d := 1e300
+    for i in [1:q.knots.size] do
+      let a := (q.knots[i - 1]!).p; let w := (q.knots[i]!).p - a
+      let t := max 0 (min 1 ((at_ - a).dot w / (w.dot w + 1e-300)))
+      d := min d (at_ - (a + w.smul t)).len
+    if d > size * 1e-5 then far := min far d
+  return far
+
+/-- The pieces at each piece's corners but itself. -/
+def besides (pieces : Array Piece) (corners : Nat) : Array (Array Piece) := Id.run do
+  let mut l : Array (Array Nat) := Array.replicate corners #[]
+  for i in [0:pieces.size] do
+    let p := pieces[i]!
+    l := l.modify p.first (·.push i)
+    if p.last != p.first then l := l.modify p.last (·.push i)
+  let at_ := l
+  return pieces.mapIdx fun i p => ((at_[p.first]! ++ at_[p.last]!).filter (· != i)).map fun k => pieces[k]!
+
 /-- For each sheet a piece is on, what is to its left and right at three places: a face looking
 along the sheet's normal or against it, or none. -/
-def looksOf (skins : Array Skin) (side : Pt → Float) (p : Piece) (size : Float) (same : Array (Array Nat)) :
-    Array (Array (Option Bool × Option Bool)) := Id.run do
+def looksOf (skins : Array Skin) (side : Pt → Float) (p : Piece) (size : Float) (same : Array (Array Nat))
+    (beside : Array Piece) : Array (Array (Option Bool × Option Bool)) := Id.run do
   let n := p.knots.size
   let mut len : Float := 0
   let mut so : Array Float := #[0]
@@ -796,23 +883,28 @@ def looksOf (skins : Array Skin) (side : Pt → Float) (p : Piece) (size : Float
   -- (Two that touch along the edge part by the square of the way off it: less than that.)
   let rise := max (2e-11 * size) (eps * eps / size * 0.02)
   let places := #[placeOf so (0.5 * len), placeOf so (0.36 * len), placeOf so (0.66 * len)]
+  -- (Between two edges that close on each other there is but so much room.)
+  let room := places.map fun k => 0.3 * p.clear beside (p.knots[k]!).p size
   return (Array.range p.owners.size).map fun slot =>
     let j := p.owners[slot]!
     let s := skins[j]!
-    places.map fun at_ =>
+    (places.zip room).map fun (at_, room) =>
       let k := p.knots[at_]!
       let u := k.par[2 * slot]!; let v := k.par[2 * slot + 1]!
       let d := (s.normal u v).unit.cross k.way
       let (a, b) := s.step u v d
+      -- (By a fold of the sheet little of space is much of its numbers: no more than a part of those.)
+      let eps := min (min eps room) (0.01 / (max a.abs b.abs))
+      let rise := max (2e-11 * size) (min rise (eps * eps / size * 0.02))
       let see := fun (u v : Float) =>
         if !same[j]!.isEmpty && u ≥ 0 && v ≥ 0 && u ≤ 1 && v ≤ 1 && leaves skins same[j]! (fun i => skins[i]!.grid 1e300) (s.at_ u v) size then none
         else lookAt s side u v rise
       (see (u + eps * a) (v + eps * b), see (u - eps * a) (v - eps * b))
 
-def usesOf (skins : Array Skin) (side : Pt → Float) (i : Nat) (p : Piece) (size : Float) (same : Array (Array Nat)) : Except String (Array Use) := do
+def usesOf (skins : Array Skin) (side : Pt → Float) (i : Nat) (p : Piece) (size : Float) (same : Array (Array Nat)) (beside : Array Piece) : Except String (Array Use) := do
   let mut out : Array Use := #[]
   let mut slot := 0
-  for l in looksOf skins side p size same do
+  for l in looksOf skins side p size same beside do
     let j := p.owners[slot]!
     -- (By most of the three places.)
     let x := l[0]!; let y := l[1]!; let z := l[2]!
@@ -993,16 +1085,46 @@ def Shape.cutUp (s : Shape) : Array Piece × Array Pt × Float × Array (Array N
       for i in [0:j] do
         let a := grids[i]!; let b := grids[j]!
         if meets a.lo a.hi b.lo b.hi then
-          pairs := pairs.push (i, j, Task.spawn fun _ => twins skins[i]! skins[j]! a b size)
+          pairs := pairs.push (i, j, Task.spawn fun _ => twins skins[i]! skins[j]! a b size || twins skins[j]! skins[i]! b a size)
     for (i, j, t) in pairs do
       if t.get then same := same.modify j (·.push i) else
         let l := (starts[i]!.filter (·.1 = j)).toArray.map (·.2)
         jobs := jobs.push (Task.spawn fun _ => (crossing i j skins[i]! skins[j]! grids[i]! grids[j]! size l).map fun t => Task.spawn fun _ => t.cut skins grids size)
     cut := edges ++ ((jobs.map Task.get).flatten.map Task.get)
+    -- Where a border on a sheet passes another, so does the curve those two share.
+    let marks := edges.flatMap fun t => t.hits.flatMap fun (c, x, u, v) =>
+      (Array.range t.owners.size).map fun slot => (t.owners[slot]!, c, x, #[x.par[2 * slot]!, x.par[2 * slot + 1]!], #[u, v])
+    cut := cut.map fun t => if t.owners.size != 2 then t else
+      let (a, b) := (t.owners[0]!, t.owners[1]!)
+      marks.foldl (init := t) fun t (j, c, x, p, q) =>
+        if j = a && c = b then t.mark { x with par := p ++ q } size
+        else if j = b && c = a then t.mark { x with par := q ++ p } size else t
+    let pals := (Array.range skins.size).map fun j => same[j]! ++ (Array.range skins.size).filter fun k => same[k]!.contains j
+    let has := fun (l : Array Nat) (j : Nat) => l.contains j || l.any pals[j]!.contains
+    -- A corner of one curve on the way of another that is on a sheet with it, or on its twin, is one of that too.
+    let met := fun (cut : Array Strand) (from_ : Nat) =>
+      let ends := (cut.extract from_ cut.size).flatMap fun t =>
+        if t.owners.size < 2 || t.knots.isEmpty then #[] else t.nodes.map fun i => (t.owners.extract 0 2, (t.knots[i]!).p)
+      (cut.map fun t => if t.owners.size < 2 then .pure t else
+        Task.spawn fun _ => Id.run do
+          let pad : Pt := ⟨size * 1e-3, size * 1e-3, size * 1e-3⟩
+          let mut lo := (t.knots[0]!).p; let mut hi := lo
+          for k in t.knots do lo := lower lo k.p; hi := upper hi k.p
+          let mut t := t
+          for (o, p) in ends do
+            if meets p p (lo - pad) (hi + pad) && o.any (has t.owners) then t := t.met p size
+          return t).map Task.get
+    cut := met cut edges.size
     if same.any (!·.isEmpty) then
-      let pals := (Array.range skins.size).map fun j => same[j]! ++ (Array.range skins.size).filter fun k => same[k]!.contains j
+      -- (What two cross in along a border of one of them, the other its twin, is that border.)
+      cut := (Array.range cut.size).filterMap fun i =>
+        let t := cut[i]!
+        if i < edges.size || t.owners.size != 2 then some t else
+          let places := #[0.21, 0.5, 0.83].map fun (x : Float) => (t.knots[(x * (t.knots.size - 1).toFloat).round.toUInt64.toNat]!).p
+          if edges.any fun e => e.owners.size ≥ 2 && t.owners.all (has e.owners) && places.all fun p => (e.off p).1 < size * 1e-6 then none else some t
       cut := (cut.map fun t => Task.spawn fun _ =>
         (t.owners.flatMap fun j => pals[j]!).foldl (init := t) fun t k => if t.owners.contains k then t else t.cutBy skins[k]! grids[k]! size).map Task.get
+      cut := met cut 0
   let mut corners : Array Pt := #[]
   let mut todo : Array (Task Piece) := #[]
   for t in cut do
@@ -1010,8 +1132,14 @@ def Shape.cutUp (s : Shape) : Array Piece × Array Pt × Float × Array (Array N
       let a := t.nodes[i - 1]!; let b := t.nodes[i]!
       let l := t.knots.extract a (b + 1)
       let mut ids : Array Nat := #[]
-      for p in #[l[0]!.p, l.back!.p] do
-        match corners.findIdx? fun q => (p - q).len < size * 1e-6 with
+      for k in #[l[0]!, l.back!] do
+        let p := k.p
+        -- (Where a crossing ends is known the less the flatter the two cross.)
+        let short := t.owners.size = 2 && t.hits.isEmpty
+        let there := match corners.findIdx? fun q => (p - q).len < size * 1e-6 with
+          | some k => some k
+          | none => if short then corners.findIdx? fun q => (p - q).len < size * 1e-5 else none
+        match there with
         | some k => ids := ids.push k
         | none => ids := ids.push corners.size; corners := corners.push p
       let (f, e) := (ids[0]!, ids[1]!)
@@ -1086,7 +1214,8 @@ def Shape.net (s : Shape) : Except String Net := do
     let v := faces.foldl (fun v f => v + net.third f) 0
     if v > 0 then return net
     return { net with faces := faces.map fun f => { f with out := !f.out, loops := f.loops.map fun l => (l.map fun e => { e with out := !e.out, fwd := !e.fwd }).reverse } }
-  let uses := ((pieces.mapIdx fun i p => Task.spawn fun _ => usesOf skins s.side i p size same).map Task.get)
+  let near := besides pieces corners.size
+  let uses := ((pieces.mapIdx fun i p => Task.spawn fun _ => usesOf skins s.side i p size same near[i]!).map Task.get)
   let uses ← uses.mapM id
   let all := uses.flatten
   let mut faces := #[]
@@ -1109,13 +1238,14 @@ def Shape.about (s : Shape) (p : Pt) (r : Float) : String := Id.run do
       let (u, v) := k.foot p c.u c.v
       if (k.at_ u v - p).len < 1e-6 * size then
         out := out ++ s!"sheet {i} at {u}, {v}, looking {repr (k.normal u v).unit}: {repr (k.at_ 0 0)} {repr (k.at_ 1 0)} {repr (k.at_ 0 1)} {repr (k.at_ 1 1)}\n"; break
+  let near := besides pieces corners.size
   for i in [0:pieces.size] do
     let e := pieces[i]!
     if e.knots.any fun k => (k.p - p).len < r then
-      let u := match usesOf s.skins s.side i e size same with
+      let u := match usesOf s.skins s.side i e size same near[i]! with
         | .ok l => toString (l.map fun (u : Use) => (u.skin, u.out, u.fwd))
         | .error w => w
-      out := out ++ s!"{e.owners}: {e.first} {repr e.knots[0]!.p} to {e.last} {repr e.knots.back!.p} of {e.knots.size}: {u} {looksOf s.skins s.side e size same}\n"
+      out := out ++ s!"{e.owners}: {e.first} {repr e.knots[0]!.p} to {e.last} {repr e.knots.back!.p} of {e.knots.size}: {u} {e.knots[0]!.par} {e.knots.back!.par} {looksOf s.skins s.side e size same near[i]!}\n"
   return out
 
 /-! ### Written as STEP -/
@@ -1301,8 +1431,12 @@ def put (f : Frame) (p : Pt) : Pt := f.at_ p.x p.y p.z
 def way (f : Frame) (p : Pt) : Pt := f.x.smul p.x + f.y.smul p.y + f.z.smul p.z
 def back (f : Frame) (p : Pt) : Pt := let d := p - f.o; ⟨d.dot f.x, d.dot f.y, d.dot f.z⟩
 def unway (f : Frame) (d : Pt) : Pt := ⟨d.dot f.x, d.dot f.y, d.dot f.z⟩
-/-- About an axis from `o` along `z`. -/
-def along (o z : Pt) : Frame := let z := z.unit; let x := z.across; ⟨o, x, z.cross x, z⟩
+/-- About an axis from `o` along `z`. (Its first way is none in particular, as what begins there
+would lie on some plane of symmetry else.) -/
+def along (o z : Pt) : Frame :=
+  let z := z.unit; let a := z.across; let b := z.cross a
+  let x := a.smul 0.7390851 + b.smul (1 - 0.7390851 * 0.7390851).sqrt
+  ⟨o, x, z.cross x, z⟩
 end Frame
 
 /-- A flat sheet about `o`, of half sides `u` and `w`. -/
