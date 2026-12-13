@@ -29,6 +29,8 @@ def runs (e : Coedge) (n : P3) : Bool :=
   | some (_, u, w) => decide (((u.cross w).dot n).sign > 0)
   | none => false
 
+def dot2' (a b : P2) : Surd := a.1 * b.1 + a.2 * b.2
+
 /-- What lies over a flat loop, as convex parts and the pieces of its arcs, added or cut; `n` is
 the way out of the plane the loop runs counter-clockwise about. `ends` are the planes it is
 between. -/
@@ -44,15 +46,40 @@ def flatLoop (n : P3) (l : List Coedge) (ends : List (Surf × Bool)) (reach : P3
       | none => throw "a whole curve among others"
     -- (Seen along the axis the plane leans to most, turned the same way round.)
     let big := fun (x y : Surd) => (x * x - y * y).sign ≥ 0
-    let flat : P3 → P2 :=
-      if big n.z n.x && big n.z n.y then (if n.z.sign > 0 then fun p => (p.x, p.y) else fun p => (p.y, p.x))
-      else if big n.x n.y then (if n.x.sign > 0 then fun p => (p.y, p.z) else fun p => (p.z, p.y))
-      else (if n.y.sign > 0 then fun p => (p.z, p.x) else fun p => (p.x, p.z))
-    let home := points.map fun p => (flat p, p)
-    let back := fun (p : P2) => ((home.find? (·.1 = p)).map (·.2)).getD (vec 0 0 0)
+    -- (And back, on the plane n · x = level.)
+    let level := ((points.head?).map n.dot).getD 0
+    let (flat, back) : (P3 → P2) × (P2 → P3) :=
+      if big n.z n.x && big n.z n.y then
+        let up := fun (x y : Surd) => vec x y ((level - n.x * x - n.y * y) / n.z)
+        if n.z.sign > 0 then (fun p => (p.x, p.y), fun q => up q.1 q.2) else (fun p => (p.y, p.x), fun q => up q.2 q.1)
+      else if big n.x n.y then
+        let up := fun (y z : Surd) => vec ((level - n.y * y - n.z * z) / n.x) y z
+        if n.x.sign > 0 then (fun p => (p.y, p.z), fun q => up q.1 q.2) else (fun p => (p.z, p.y), fun q => up q.2 q.1)
+      else
+        let up := fun (z x : Surd) => vec x ((level - n.x * x - n.z * z) / n.y) z
+        if n.y.sign > 0 then (fun p => (p.z, p.x), fun q => up q.1 q.2) else (fun p => (p.x, p.z), fun q => up q.2 q.1)
+    -- Each arc by way of its centre where the outline still does not cross itself: the planes
+    -- then run through the arc's axis, and by its chord where it does.
+    let hubs := l.map fun e => match e.edge.curve with | .circle c .. => some c | _ => none
+    -- (Arcs on end round one centre go by it once.)
+    let before := hubs.drop (hubs.length - 1) ++ hubs
+    let hubbed := ((points.zip (hubs.zip before)).flatMap fun (p, c, b) =>
+      if c.isSome && b = c && hubs.length > 1 then [] else p :: c.toList)
+    let sound := fun (l : List P2) =>
+      let walls := sides l
+      l.Nodup && ccw l == l && (Brep.pairs walls).all fun ((a, b), (c, d)) =>
+        -- (Two that share an end may not run back along each other; others may not meet.)
+        if b = c || d = a then
+          let (x, y, z) := if b = c then (a, b, d) else (c, d, b)
+          left x y z ≠ 0 || (dot2' (x.1 - y.1, x.2 - y.2) (z.1 - y.1, z.2 - y.2)).sign < 0
+        else left a b c * left a b d > 0 || left c d a * left c d b > 0 ||
+          (left a b c = 0 && left a b d = 0 &&
+            [(c, a, b), (d, a, b), (a, c, d)].all fun (x, y, z) => (dot2' (x.1 - y.1, x.2 - y.2) (x.1 - z.1, x.2 - z.2)).sign > 0)
+    let viaHubs := hubs.any (·.isSome) && points.length ≥ 2 && sound (hubbed.map flat)
+    let points := if viaHubs then hubbed else points
     let corners := points.map flat
-    let corners := if corners.length < 3 then [] else corners
-    let parts := convexParts corners.length corners
+    let corners := if (sides corners).all fun (a, b) => corners.all fun c => left a b c = 0 then [] else corners
+    let parts := convexParts corners.length corners (if viaHubs then hubs.filterMap fun c => c.map flat else [])
     if corners.length ≥ 3 && parts.isEmpty then throw "an outline that is in no convex parts"
     let wall := fun (a b : P3) => let m := (b - a).cross n; (Surf.plane m (m.dot a), false)
     let flats := parts.map fun part =>
@@ -66,6 +93,14 @@ def flatLoop (n : P3) (l : List Coedge) (ends : List (Surf × Bool)) (reach : P3
         let left := decide (e.fwd = turn)      -- counter-clockwise, seen against `n`
         let r ← rootOf "an arc's radius" r2
         let near := tubeBox c (c + reach) n r
+        if viaHubs then
+          -- The sector from one end to the other, less than half a turn.
+          let (a, b) := if left then (a, b) else (b, a)
+          if (((a - c).cross (b - c)).dot n).isZero then
+            return some (left, prim ((.cyl c n r2, false) :: wall b a :: ends) (some near))
+          if Surd.sign (((a - c).cross (b - c)).dot n) > 0 then
+            return some (left, prim ((.cyl c n r2, false) :: wall c a :: wall b c :: ends) (some near))
+          else return some (left, prim ((.cyl c n r2, false) :: ends) (some near) \ prim [wall c b, wall a c] none)
         return some (left, prim ((.cyl c n r2, false) :: (if left then wall b a else wall a b) :: ends) (some near))
       | _, _ => throw "a flat face with an edge that is no line or circle"
     let added := (arcs.filter (·.1)).map (·.2)
@@ -323,6 +358,23 @@ def grown (s : Solid) (t : Surd) : Res Solid := do
 
 /-- Every point of the solid at least `t` from its outside. -/
 def shrunk (s : Solid) (t : Surd) : Res Solid := do
+  -- (What lies within several is shrunk with each: a flat side's, a ball's, a cylinder's or a
+  -- cone's own are each such a side moved in.)
+  let rec each : Solid → Res (Option Solid)
+    | prim sides box => do
+      let l ← sides.mapM fun (s, flip) => do
+        match s with
+        | .plane n d => return (← Solid.Surf.out (if flip then .plane (-n) (-d) else s) (-t)).map (·, false)
+        | .sphere .. | .cyl .. => return (← Solid.Surf.out s (if flip then t else -t)).map (·, flip)
+        | .cone .. => if flip then return none else return (← Solid.Surf.out s (-t)).map (·, false)
+        | _ => return none
+      return if l.all (·.isSome) then some (prim (l.filterMap id) box) else none
+    | inter a b => do
+      match ← each a, ← each b with
+      | some a, some b => return some (a ∩ b)
+      | _, _ => return none
+    | _ => return none
+  if let some x ← each s then return x
   return cuts s (← near (← Brep.make s) t true fun _ => true)
 
 /-- Every point of the solid within `t` of its faces, but for those on the surfaces `opening`

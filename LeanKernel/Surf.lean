@@ -254,4 +254,42 @@ def Place.flat (a : Place) : Bool :=
   a.planes.any fun (n, d) => a.planes.any fun (m, e) =>
     n.parallel m && (n.dot m).sign < 0 && ((m.smul d - n.smul e).isZero || (d * (m.dot m) - e * (n.dot m)).sign < 0)
 
+/-- A surface in words, for a reason. -/
+def Surf.told : Surf → String
+  | .plane n d => s!"a plane ({n} · x = {d})"
+  | .sphere c r2 => s!"a sphere (about {c}, r² = {r2})"
+  | .cyl c a r2 => s!"a cylinder (about {c} along {a}, r² = {r2})"
+  | .cone c a k2 => s!"a cone (from {c} along {a}, tan² = {k2})"
+  | .torus c a R r => s!"a torus (about {c} along {a}, {R} and {r})"
+  | s => s!"a {s.kind}"
+
+/-- Whether some lines of a plane, `x a + y b ≤ d` each, leave room between them: a point strictly
+within all. One of the two is eliminated by pairs, and then the other. -/
+def roomy (l : List (Surd × Surd × Surd)) : Bool :=
+  let none_ := l.filter (·.1.isZero)
+  let up := l.filter (·.1.sign > 0)
+  let down := l.filter (·.1.sign < 0)
+  let on := none_.map (·.2) ++ up.flatMap fun (x, y, d) => down.map fun (x', y', d') =>
+    (y * x' * (-1) + y' * x, d * x' * (-1) + d' * x)
+  let flat := on.filter (·.1.isZero)
+  if flat.any fun (_, d) => d.sign ≤ 0 then false else
+    let hi := (on.filter (·.1.sign > 0)).map fun (y, d) => d / y
+    let lo := (on.filter (·.1.sign < 0)).map fun (y, d) => d / y
+    match hi, lo with
+    | h :: hs, b :: bs =>
+      let h := hs.foldl (fun x y => if (y - x).sign < 0 then y else x) h
+      let b := bs.foldl (fun x y => if (y - x).sign > 0 then y else x) b
+      (h - b).sign > 0
+    | _, _ => true
+
+/-- Whether a place holds an open part of a plane. Where it does not, a curve of the plane there
+is part of another of the place's own lines. -/
+def Place.opens (a : Place) (n : P3) (d : Surd) : Bool :=
+  let x := n.cross (vec 1 0 0)
+  let y := n.cross (vec 0 1 0)
+  let u := if (x.dot x - y.dot y).sign ≥ 0 then x else y
+  let w := n.cross u
+  let o := n.smul (d / n.dot n)
+  roomy ((a.planes.filter fun (m, _) => !m.parallel n).map fun (m, e) => (m.dot u, m.dot w, e - m.dot o))
+
 end LeanKernel

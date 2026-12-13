@@ -1,7 +1,7 @@
 /-
 Cases of brep-bench, each built from its description there.
 -/
-import LeanKernel.Skin
+import LeanKernel.Edit
 namespace LeanKernel.Cases
 open LeanKernel Solid
 

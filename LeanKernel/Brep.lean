@@ -65,6 +65,20 @@ def spots (n : Nat) : List (Surd × Surd) :=
 def between (a b : Surd × Surd) : Option (Surd × Surd) :=
   let to := turnFrom a b
   let whole := to.2.isZero && to.1.sign > 0
+  -- (About half way, where it is less than half a turn.)
+  let half : Option (Surd × Surd) := if to.2.sign ≤ 0 then none else
+    let x := Iv.ofSurd (a.1 + b.1); let y := Iv.ofSurd (a.2 + b.2)
+    let len := Iv.sqrtHi ((x * x + y * y).hi)
+    let at_ := fun (x y : Rat) =>
+      let t := y / (len + x)
+      let t := mkRat (t * (10 ^ 30 : Nat)).floor (10 ^ 30)
+      let d := 1 + t * t
+      ((1 - t * t) / d, 2 * t / d)
+    let (c, s) := if x.lo ≥ 0 then at_ x.lo y.lo else let (c, s) := at_ (-x.lo) (-y.lo); (-c, -s)
+    let m := (Surd.ofRat c, Surd.ofRat s)
+    let z := turnFrom a m
+    if turnLt (1, 0) z && turnLt z to then some m else none
+  if half.isSome && !((spots 1 ++ spots 2 ++ spots 4).any fun m => let x := turnFrom a m; turnLt (1, 0) x && turnLt x to) then half else
   [1, 2, 4, 16, 64, 1024].findSome? fun n => (spots n).find? fun m =>
     let x := turnFrom a m
     !(x.2.isZero && x.1.sign > 0) && (whole || turnLt x to)
@@ -96,10 +110,13 @@ def idle (rule : Rule) (within : Nat → Option Bool) (n i : Nat) : Bool :=
 /-- Whether some surfaces are shown to share no point that matters in a place, by halving its
 box: the search of `lean/BRep/Search.lean` in cadrs. A box is cleared where the enclosure over
 it of any one's polynomial has no zero, where it is beyond a plane, or where one of the surfaces `turn`
-bounds nothing all over it. `budget` boxes are looked at at most. -/
-def apart (tab : List Surf) (rule : Rule) (l turn : List Surf) (planes : List (P3 × Surd)) (budget : Nat) (b : Box) : Bool :=
+bounds nothing all over it, or all but one of `holders` bound nothing there (so that no edge runs
+along the curve they share). `budget` boxes are looked at at most. -/
+def apart (tab : List Surf) (rule : Rule) (l turn : List Surf) (planes : List (P3 × Surd)) (budget : Nat) (b : Box)
+    (holders : List Surf := []) : Bool :=
   let n := tab.length
   let turn := tab.zipIdx.filterMap fun (s, i) => if turn.contains s then some i else none
+  let holders := tab.zipIdx.filterMap fun (s, i) => if holders.contains s then some i else none
   let rec go : Nat → Nat → Array (Option Bool) → Box → Option Nat
     | 0, _, _, _ => none
     | _, 0, _, _ => none
@@ -108,7 +125,8 @@ def apart (tab : List Surf) (rule : Rule) (l turn : List Surf) (planes : List (P
       if l.any (fun s => !(s.poly p).hasZero) || planes.any (fun (n, d) => ((Surf.plane n d).poly p).lo > 0) then some left
       else
         let known := ((known.toList.zip tab).map fun (k, s) => k.or (s.sideIv p)).toArray
-        if turn.any (idle rule (fun i => (known[i]?).join) n) then some left
+        let rests := idle rule (fun i => (known[i]?).join) n
+        if turn.any rests || (holders.length ≥ 2 && (holders.filter fun i => !rests i).length ≤ 1) then some left
         else b.halves.foldl (fun left b => left.bind fun left => go fuel left known b) (some left)
   (go 40 budget (Array.replicate n none) b).isSome
 
@@ -175,8 +193,8 @@ def edgesOf (tab : Table) (rule : Rule) (g : Curve) (more : List Surf) : Res (Li
       if let some m := found then return some m
       -- (Not found, but they may be shown not to meet.)
       if l.all fun p => p.flat || (match p.box with
-        | some box => apart surfs rule (s :: holders) [s] p.planes 4000 box
-        | none => false) then return some [] else throw s!"{why} [{g} / {reprStr s}]"
+        | some box => apart surfs rule (s :: holders) [s] p.planes 4000 box holders
+        | none => false) then return some [] else throw s!"{why} [{g} / {s.told}]"
   let met ← seen.mapM fun (s, l, i) => do return (i, s, ← near s l)
   let on := met.filterMap fun (i, _, m) => if m.isNone then some i else none
   let cuts := (met.filterMap fun (_, _, m) => m).flatten
@@ -224,7 +242,10 @@ def edgesOf (tab : Table) (rule : Rule) (g : Curve) (more : List Surf) : Res (Li
 
 /-- The curves of two surfaces, where both their sides can matter. -/
 def curvesOf (tab : List Surf) (rule : Rule) (a b : Surf × List Place) : Res (List (Curve × List Surf)) := do
-  let places := (a.2.flatMap fun p => b.2.filterMap p.meet).filter (!·.flat)
+  let places := (a.2.flatMap fun p => b.2.filterMap p.meet).filter fun p => !p.flat &&
+    [a.1, b.1].all fun
+      | .plane n d => p.opens n d
+      | _ => true
   if places.isEmpty then return []
   let found := crossings a.1 b.1
   match found with
@@ -245,7 +266,7 @@ def curvesOf (tab : List Surf) (rule : Rule) (a b : Surf × List Place) : Res (L
     if places.all fun p => (match p.box with
       | some box => apart tab rule [a.1, b.1] [a.1, b.1] p.planes 20000 box
       | none => false) then return []
-    throw s!"a {a.1.kind} and a {b.1.kind}: {why}"
+    throw s!"{a.1.told} and {b.1.told}: {why}"
 
 def pairs {α : Type} : List α → List (α × α)
   | [] => []
@@ -255,8 +276,9 @@ def pairs {α : Type} : List α → List (α × α)
 def wholeAt (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) : Res (Option Bool) := do
   let points ← match s with
     | .sphere c r2 => do
-      let g ← Curve.mkCircle c (vec 0 0 1) r2
-      pure ((spots 2).map fun (x, y) => g.point (.turn x y))
+      -- (Round three ways, as one may lie along another surface.)
+      let l ← [vec 0 0 1, vec 1 0 0, vec 2 2 1].mapM fun a => Curve.mkCircle c a r2
+      pure (l.flatMap fun g => (spots 2).map fun (x, y) => g.point (.turn x y))
     | .torus c a R r => do
       let g ← Curve.mkCircle c a 1
       let k := (← rootOf "a torus's axis" (a.dot a)).inv
@@ -274,6 +296,12 @@ def wholeAt (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) : Res (Option
     faceAt rule surfs.length i fun j => ((surfs[j]?).map fun t => told (t.side p)).join with
   | some f => return f
   | none => if points.isEmpty then return none else throw s!"no clear point found on a {s.kind}"
+
+/-- Some places between two turns. -/
+def between' (a b : Surd × Surd) : List (Surd × Surd) :=
+  match between a b with
+  | none => []
+  | some m => m :: ((between a m).toList ++ (between m b).toList)
 
 /-- The boundary of a recipe, or why this kernel does not make it. -/
 def make (solid : Solid) : Res Brep := do

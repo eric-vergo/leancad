@@ -118,9 +118,8 @@ def left (a b c : P2) : Int := ((b.1 - a.1) * (c.2 - a.2) - (b.2 - a.2) * (c.1 -
 
 def sides {α : Type} (l : List α) : List (α × α) := l.zip (l.drop 1 ++ l.take 1)
 
-/-- A counter-clockwise outline in convex parts: the whole where it is one, else an ear at a
-time. -/
-def convexParts : Nat → List P2 → List (List P2)
+/-- A counter-clockwise outline in convex parts, an ear at a time. -/
+def earParts : Nat → List P2 → List (List P2)
   | 0, _ => []
   | fuel + 1, l =>
     if l.length < 3 then []
@@ -133,8 +132,60 @@ def convexParts : Nat → List P2 → List (List P2)
             !(left a b p ≥ 0 && left b c p ≥ 0 && left c a p ≥ 0) then some ([a, b, c], a :: c :: rest) else none
         | _ => none
       match ear with
-      | some (t, rest) => t :: convexParts fuel rest
+      | some (t, rest) => t :: earParts fuel rest
       | none => []
+
+/-- An outline cut in two at a corner that turns in, along one of the corner's own two sides run
+on to the first side it meets: one from or to a point of `hubs` (an arc's centre, so that no cut
+runs on along a tangent of the arc), then one that meets it at a corner, then the nearer. -/
+def cutIn (hubs l : List P2) : Option (List P2 × List P2) :=
+  let turned := (List.range l.length).map fun k => l.drop k ++ l.take k
+  let hit := fun (b d : P2) (rest : List P2) =>
+    -- `b + t d` on the side from x to y: the nearest, with how many corners go before it.
+    ((rest.zip (rest.drop 1)).zipIdx.filterMap fun ((x, y), i) =>
+      let e := (y.1 - x.1, y.2 - x.2)
+      let det := d.1 * e.2 - d.2 * e.1
+      if det.isZero then none else
+        let w := (x.1 - b.1, x.2 - b.2)
+        let t := (w.1 * e.2 - w.2 * e.1) / det
+        let s := (w.1 * d.2 - w.2 * d.1) / det
+        if t.sign > 0 && s.sign ≥ 0 && (s - 1).sign ≤ 0 then
+          some (t, i, if s.isZero then x else if (s - 1).isZero then y else (x.1 + e.1 * s, x.2 + e.2 * s))
+        else none).foldl (fun (acc : Option (Surd × Nat × P2)) h => match acc with
+          | some k => if (h.1 - k.1).sign < 0 then some h else acc
+          | none => some h) none
+  let tidy := fun (l : List P2) =>
+    -- (No corner twice, none that does not turn.)
+    let l := (sides l).filterMap fun (a, b) => if a = b then none else some a
+    let n := l.length
+    (((l.drop (n - 1) ++ l).zip (l.zip (l.drop 1 ++ l.take 1))).filter fun (a, b, c) => left a b c ≠ 0).map (·.2.1)
+  let cuts := turned.flatMap fun
+    | b :: rest => match rest.getLast?, rest.head? with
+      | some a, some c =>
+        if left a b c ≥ 0 then [] else
+          [a, c].filterMap fun from_ =>
+            let d := (b.1 - from_.1, b.2 - from_.2)
+            (hit b d rest).map fun (t, i, h) =>
+              ((if hubs.contains from_ || hubs.contains b then 2 else 0) + (if rest.contains h then 1 else 0), t * t * (d.1 * d.1 + d.2 * d.2), tidy (b :: rest.take (i + 1) ++ [h]), tidy (b :: h :: rest.drop (i + 1)))
+      | _, _ => []
+    | [] => []
+  (cuts.foldl (fun (acc : Option (Nat × Surd × List P2 × List P2)) x => match acc with
+    | some k => if x.1 > k.1 || (x.1 = k.1 && (x.2.1 - k.2.1).sign < 0) then some x else acc
+    | none => some x) none).map (·.2.2)
+
+/-- A counter-clockwise outline in convex parts: the whole where it is one, else cut along its
+own sides run on, so that the parts have no walls but the outline's. -/
+def slicedParts (hubs : List P2) : Nat → List P2 → Option (List (List P2))
+  | 0, _ => none
+  | fuel + 1, l =>
+    if l.length < 3 then some []
+    else if (sides l).all fun (a, b) => l.all fun c => left a b c ≥ 0 then some [l]
+    else do
+      let (x, y) ← cutIn hubs l
+      return (← slicedParts hubs fuel x) ++ (← slicedParts hubs fuel y)
+
+def convexParts (fuel : Nat) (l : List P2) (hubs : List P2 := []) : List (List P2) :=
+  (slicedParts hubs (2 * fuel) l).getD (earParts fuel l)
 
 def ccw (l : List P2) : List P2 :=
   let twice := (sides l).foldl (fun acc (a, b) => acc + (a.1 * b.2 - a.2 * b.1)) (0 : Surd)

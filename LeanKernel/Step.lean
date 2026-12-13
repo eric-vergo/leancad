@@ -387,6 +387,7 @@ def body (b : Brep) : W (List Nat) := do
 
 def file (name : String) (b : Brep) : Res String := do
   if !b.closed then throw "an edge without a face on each side"
+  if b.edges.isEmpty && b.whole.isEmpty then throw "nothing is left of it"
   let all : W Unit := do
     let solids ← body b
     let axes ← frame (vec 0 0 0) (vec 0 0 1) (vec 1 0 0)
