@@ -207,6 +207,23 @@ def region (start : P2) (legs : List Leg) : Region :=
   let anti := twice.sign ≥ 0
   ⟨convexParts corners.length (ccw corners), (arcs.filter (·.1 = anti)).map (·.2), (arcs.filter (·.1 ≠ anti)).map (·.2)⟩
 
+/-- The box, flat at `z = 0`, of a disc's part left of its chord. -/
+def arcBox (c : P2) (r2 : Surd) (a b : P2) : Box :=
+  let r := Iv.sqrtHi (Iv.ofSurd r2).hi
+  let at_ := fun (p : P2) => Box.point (vec p.1 p.2 0)
+  let o := at_ c
+  -- (Each of the four furthest places, where it is left of the chord or may be.)
+  let far := [(1, 0), (0, 1), (-1, 0), (0, -1)].filterMap fun ((x, y) : Rat × Rat) =>
+    let d := (b.1 - a.1, b.2 - a.2)
+    let way := Surd.ofRat x * d.2 * (-1) + Surd.ofRat y * d.1
+    let off := (c.2 - a.2) * d.1 - (c.1 - a.1) * d.2
+    -- off + r way ≥ 0
+    let neg := off.sign < 0 && (way.sign ≤ 0 || (way * way * r2 - off * off).sign < 0) ||
+      off.sign = 0 && way.sign < 0 || off.sign > 0 && way.sign < 0 && (way * way * r2 - off * off).sign > 0
+    if neg then none else
+      some (⟨(o.lo.1 + x * r, o.lo.2.1 + y * r, 0), (o.hi.1 + x * r, o.hi.2.1 + y * r, 0)⟩ : Box)
+  far.foldl Box.join ((at_ a).join (at_ b))
+
 /-- An outline drawn up from `z = lo` to `z = hi`. -/
 def extrudePath (start : P2) (legs : List Leg) (lo hi : Surd) : Solid :=
   let g := region start legs
@@ -215,8 +232,7 @@ def extrudePath (start : P2) (legs : List Leg) (lo hi : Surd) : Solid :=
     let n := vec (b.2 - a.2) (a.1 - b.1) 0
     (Surf.plane n (n.dot (vec a.1 a.2 0)), false)
   let round := fun ((c, r2, a, b) : P2 × Surd × P2 × P2) =>
-    let r := (Iv.sqrtHi (Iv.ofSurd r2).hi)
-    let b' := (Box.point (vec c.1 c.2 0)).grow r
+    let b' := arcBox c r2 a b
     let z := (Box.point (vec 0 0 lo)).join (Box.point (vec 0 0 hi))
     prim ((Surf.cyl (vec c.1 c.2 0) (vec 0 0 1) r2, false) :: side (a, b) :: ends)
       (some ⟨(b'.lo.1, b'.lo.2.1, z.lo.2.2), (b'.hi.1, b'.hi.2.1, z.hi.2.2)⟩)
@@ -230,10 +246,9 @@ def revolvePath (start : P2) (legs : List Leg) : Res Solid := do
   let round := fun ((c, r2, a, b) : P2 × Surd × P2 × P2) => do
     let s ← if c.1.isZero then pure (Surf.sphere (vec 0 0 c.2) r2) else
       pure (Surf.torus (vec 0 0 c.2) (vec 0 0 1) c.1 (← rootOf "an arc's radius" r2))
-    let r := (Iv.sqrtHi (Iv.ofSurd r2).hi)
-    let out := (Iv.ofSurd c.1).hi + r
-    let z := (Box.point (vec 0 0 c.2)).grow r
-    return prim ((s, false) :: (turnedSide a b).toList) (some ⟨(-out, -out, z.lo.2.2), (out, out, z.hi.2.2)⟩)
+    let b' := arcBox c r2 a b
+    let out := b'.hi.1
+    return prim ((s, false) :: (turnedSide a b).toList) (some ⟨(-out, -out, b'.lo.2.1), (out, out, b'.hi.2.1)⟩)
   let flat := g.flat.map fun part => prim ((sides part).filterMap fun (a, b) => turnedSide a b)
     (joinBoxes (part.map fun p => (Box.point (vec p.1 p.1 p.2)).join (Box.point (vec (-p.1) (-p.1) p.2))))
   return cuts (unions (flat ++ (← g.added.mapM round))) (← g.cut.mapM round)

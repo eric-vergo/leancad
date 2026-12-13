@@ -95,6 +95,8 @@ def told (s : Int) : Option Bool := if s < 0 then some true else if s > 0 then s
 /-- A piece's part in the faces about it, told at a point of it. -/
 def usesAt (tab : List Surf) (rule : Rule) (on : List Nat) (p way : P3) : Res (List Use) := do
   let n := tab.length
+  -- (Not on one whose polynomial is zero there but not its own side: a cone's other half.)
+  let on := on.filter fun i => ((tab[i]?).map (·.side p)) = some 0
   let far := tab.zipIdx.map fun (s, i) => if on.contains i then none else told (s.side p)
   let uses ← on.mapM fun i => do
     let some s := tab[i]? | throw "no such surface"
@@ -137,7 +139,7 @@ def edgesOf (tab : Table) (rule : Rule) (g : Curve) (more : List Surf) : Res (Li
       let holders := surfs.filter fun t => match g.meets t with | .ok none => true | _ => false
       if l.all fun p => p.flat || (match p.box with
         | some box => apart (s :: holders) p.planes 40 box
-        | none => false) then return some [] else throw why
+        | none => false) then return some [] else throw s!"{why} [{g} / {reprStr s}]"
   let met ← seen.mapM fun (s, l, i) => do return (i, s, ← near s l)
   let on := met.filterMap fun (i, _, m) => if m.isNone then some i else none
   let cuts := (met.filterMap fun (_, _, m) => m).flatten
@@ -193,9 +195,12 @@ def curvesOf (a b : Surf × List Place) : Res (List (Curve × List Surf)) := do
     -- (Each with the planes of the others it may cross.)
     let flats := l.map fun g => g.frame?.map fun (c, u, w) => let n := u.cross w; Surf.plane n (n.dot c)
     let all := flats.filterMap id
+    -- (In one plane, circles are cut by each other's balls.)
+    let rounds := l.filterMap fun | .circle c _ _ _ r2 => some (Surf.sphere c r2) | _ => none
     return (l.zip flats).map fun (g, own) => match own with
       | none => (g, [])
-      | some own => (g, all.filter fun p => (p.same own).isNone)
+      | some own => (g, all.filter (fun p => (p.same own).isNone) ++
+          (if all.all fun p => (p.same own).isSome then rounds.filter fun b => (g.meets b).toOption.any (·.isSome) else []))
   | _ =>
     let why := match found with
       | .error e => e

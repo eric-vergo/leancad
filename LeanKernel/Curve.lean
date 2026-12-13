@@ -123,6 +123,12 @@ partial def meets (g : Curve) (s : Surf) : Res (Option (List At)) := do
     if (v.dot a').isZero then
       let (some x, some y) ← levels c' a' R r (a'.dot (p - c')) | return some []
       return some (← both (.line p v) (.cyl c' a' x) (.cyl c' a' y))
+    let way := a'.cross v
+    if (way.dot (p - c')).isZero then
+      -- (In a plane that holds the axis the torus is two circles.)
+      let b := way.cross a'
+      let o := b.smul (R / (← rootOf "a torus's section" (b.dot b)))
+      return some (← both (.line p v) (.sphere (c' + o) (r * r)) (.sphere (c' - o) (r * r)))
     -- Four of `t` at most: found where, about the middle, only its even powers are left.
     let f := fun (t : Surd) => s.poly (p + v.smul t)
     let (e, f1, f1', f2, f2') := (f 0, f 1, f (-1), f 2, f (-2))
