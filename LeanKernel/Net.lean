@@ -85,13 +85,17 @@ instance : Inhabited Skin := ⟨⟨fun _ _ => default, .spline⟩⟩
 def Skin.rates (s : Skin) (u v : Float) : Pt × Pt :=
   let h := 1e-5
   ((s.at_ (u + h) v - s.at_ (u - h) v).smul (0.5 / h), (s.at_ u (v + h) - s.at_ u (v - h)).smul (0.5 / h))
-/-- Square to a sheet; at a tip, as just beside it. -/
+/-- Square to a sheet; at a tip, what it comes to there. -/
 def Skin.normal (s : Skin) (u v : Float) : Pt :=
   let (a, b) := s.rates u v
   let n := a.cross b
   if n.dot n > 1e-18 * (a.dot a) * (a.dot a) + 1e-18 * (b.dot b) * (b.dot b) then n else
-    let (a, b) := s.rates (u + (0.5 - u) * 2e-4) (v + (0.5 - v) * 2e-4)
-    a.cross b
+    -- (From four places on the way in, by the cubic through them.)
+    let at_ := fun (k : Float) => let h := 2e-3 * k; let (a, b) := s.rates (u + (0.5 - u) * h) (v + (0.5 - v) * h); (a.cross b).unit
+    (at_ 1).smul 4 - (at_ 2).smul 6 + (at_ 3).smul 4 - at_ 4
+
+/-- A sheet moved along its normals. -/
+def Skin.moved (s : Skin) (d : Float) : Skin := ⟨fun u v => s.at_ u v + (s.normal u v).unit.smul d, .spline⟩
 
 /-- A solid: below zero within it, and the sheets its boundary is on. -/
 structure Shape where
@@ -1627,6 +1631,15 @@ def closedSpans (d : Nat) (l : Array Pt) : Array Path :=
   let knots := (Array.range (n + 2 * d + 1)).map fun i => i.real
   let all := (Array.range n).map fun i => spanPowers d knots m (i + d)
   all.map powers
+
+/-- How a curve goes at a number. -/
+def Path.rate (f : Path) (t : Float) : Pt :=
+  let h := 1e-3
+  ((f (t + h) - f (t - h)).smul 8 - (f (t + 2 * h) - f (t - 2 * h))).smul (1 / (12 * h))
+/-- The way to the right of a curve, looking against `z`: out, from one that goes round it. -/
+def Path.out (f : Path) (z : Pt := ⟨0, 0, 1⟩) : Path := fun t => ((f.rate t).cross z).unit
+/-- The curve that far to the right of it. -/
+def Path.beside (f : Path) (d : Float) (z : Pt := ⟨0, 0, 1⟩) : Path := fun t => f t + (f.out z t).smul d
 
 /-- The straight lines between two curves, at the same numbers of each. -/
 def ruled (a b : Path) (form : Form := .spline) : Skin := ⟨fun u v => (a u).mix (b u) v, form⟩
