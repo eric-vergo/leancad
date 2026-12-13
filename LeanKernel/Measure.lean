@@ -61,27 +61,57 @@ def moment (c : Coedge) : Res (V3 Val) := do
 
 end Coedge
 
-/-- The loop on from `here` back to `start`, with the edges not used. -/
-def follow (start : P3) : Nat → P3 → List Coedge → Res (List Coedge × List Coedge)
-  | 0, _, _ => .error "a loop does not close"
-  | fuel + 1, here, rest =>
-    if here = start then .ok ([], rest)
-    else match rest.find? fun c => c.ends.any (·.1 = here) with
-      | none => .error s!"a loop is open at {here}"
-      | some c => do
-        let rest := rest.filter fun d => !(d.ends.any (·.1 = here) && d.ends = c.ends && d.edge.curve = c.edge.curve)
-        let (loop, rest) ← follow start fuel ((c.ends.map (·.2)).getD start) rest
-        return (c :: loop, rest)
+/-- Which of some edges out of a point the face goes on along, having come in by `last`: the
+face lies to the left, so the first one clockwise from the way back. -/
+def onward (n : P3) (last : Coedge) (outs : List Coedge) : Res (Option Coedge) := do
+  match outs, last.ways with
+  | [], _ => return none
+  | [c], _ => return some c
+  | c :: rest, some (_, i) =>
+    let turn := fun (c : Coedge) => (c.ways.map fun (o, _) =>
+      -- (Its cosine and sine, the sine `n`'s length too long: that changes no order.)
+      (((-i).dot o), (o.cross (-i)).dot n)).getD (0, 0)
+    -- `x` before `y`, turns from just above nothing up to a whole one.
+    let before := fun (x y : Surd × Surd) =>
+      let half := fun (a : Surd × Surd) =>
+        let s := a.2.sign
+        if s > 0 then 0 else if s < 0 then 2 else if a.1.sign > 0 then 3 else 1
+      let p : Nat := half x; let q := half y
+      if p ≠ q then some (decide (p < q)) else
+        let s := (x.1 * y.2 - x.2 * y.1).sign
+        if s = 0 then none else some (decide (s > 0))
+    let best ← rest.foldlM (init := c) fun best d => do
+      let some sooner := before (turn d) (turn best) | throw "two edges leave a corner one way"
+      return if sooner then d else best
+    return some best
+  | c :: _, none => return some c
 
-def loopsOf : Nat → List Coedge → Res (List (List Coedge))
+def Coedge.is (c d : Coedge) : Bool := c.fwd = d.fwd && c.edge.ends = d.edge.ends && c.edge.curve = d.edge.curve
+
+/-- The loop on from the end of `last` back to `first`, with the edges not used. `out` is the
+way out of the face at a point. -/
+def follow (out : P3 → P3) (first : Coedge) : Nat → Coedge → List Coedge → Res (List Coedge × List Coedge)
+  | 0, _, _ => .error "a loop does not close"
+  | fuel + 1, last, rest => do
+    let some (_, here) := last.ends | return ([], rest)
+    let at_ := fun (c : Coedge) => c.ends.any (·.1 = here)
+    let outs := rest.filter at_ ++ (if at_ first then [first] else [])
+    match ← onward (out here) last outs with
+    | none => throw s!"a loop is open at {here}"
+    | some c =>
+      if c.is first then return ([], rest)
+      let (loop, rest) ← follow out first fuel c (rest.filter fun d => !d.is c)
+      return (c :: loop, rest)
+
+def loopsOf (out : P3 → P3) : Nat → List Coedge → Res (List (List Coedge))
   | _, [] => .ok []
   | 0, _ => .error "too many loops"
   | fuel + 1, c :: rest =>
     match c.ends with
-    | none => do return [c] :: (← loopsOf fuel rest)
-    | some (p, q) => do
-      let (loop, rest) ← follow p (rest.length + 1) q rest
-      return (c :: loop) :: (← loopsOf fuel rest)
+    | none => do return [c] :: (← loopsOf out fuel rest)
+    | some _ => do
+      let (loop, rest) ← follow out c (rest.length + 1) c rest
+      return (c :: loop) :: (← loopsOf out fuel rest)
 
 /-- The faces, one to a surface and the way it looks (its parts are counted by `Face.parts`). -/
 def Brep.faces (b : Brep) : Res (List Face) := do
@@ -90,7 +120,7 @@ def Brep.faces (b : Brep) : Res (List Face) := do
       let own := b.edges.flatMap fun e =>
         (e.uses.filter fun u => u.surf = i && u.out = out).map fun u => (⟨e, u.fwd⟩ : Coedge)
       if own.isEmpty then return none
-      return some ⟨s, out, ← loopsOf own.length own⟩
+      return some ⟨s, out, ← loopsOf (fun p => if out then s.grad p else -(s.grad p)) own.length own⟩
   let whole := b.whole.filterMap fun (i, out) => (b.surfs[i]?).map fun s => (⟨s, out, []⟩ : Face)
   return made ++ whole
 

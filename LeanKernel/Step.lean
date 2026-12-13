@@ -170,9 +170,13 @@ def partsOf (f : Face) : Res (List (List (List Coedge))) := do
     -- Bands, by twos along the axis.
     let round := f.loops.filter fun l => !((Val.sum (l.map (Face.turnAbout a))).terms.isEmpty)
     if round.length < f.loops.length then throw "which of a tube's bands a hole is in is not told"
+    -- (Each at its mean height, its turn about the axis told with it.)
     let height := fun (l : List Coedge) =>
-      (l.findSome? fun e => e.edge.curve.frame?.map fun (o, _) => a.dot (o - c)).getD 0
-    let l := sortBy (fun x y => Surd.lt (height x) (height y)) round
+      let v := (Val.sum (l.map (Face.heightTurn c a 1))).enclose
+      let t := (Val.sum (l.map (Face.turnAbout a))).enclose
+      if t.lo > 0 then v else -v
+    let l := sortBy (fun x y => (height x).hi < (height y).lo) round
+    if l.length < round.length then throw "two rims of a tube at one height"
     return byTwos l
   | _ => throw s!"which part of a {f.surf.kind} a hole is in is not told"
 
