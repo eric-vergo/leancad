@@ -15,10 +15,10 @@ abbrev W := StateT State (Except String)
 /-- Where the first entity after the header's own is numbered from. -/
 def first : Nat := 10
 
-def put (text : String) : W Nat := do
-  let s ← get
-  set { s with lines := s.lines.push text }
-  return first + s.lines.size
+def put (text : String) : W Nat := fun s =>
+  -- (The state is taken apart, so that the line is added to it and not to a copy.)
+  match s with
+  | ⟨lines, points⟩ => let n := lines.size; .ok (first + n, ⟨lines.push text, points⟩)
 
 def real (x : Iv) : String := x.decimal 17
 def ref (n : Nat) : String := "#" ++ toString n
@@ -512,11 +512,10 @@ def body (b : Brep) : W (List Nat) := do
       let l ← voids.mapM fun v => put ("ORIENTED_CLOSED_SHELL('',*," ++ ref v ++ ",.T.)")
       put ("BREP_WITH_VOIDS(''," ++ ref o.1 ++ "," ++ refs l ++ ")")
 
-def file (name : String) (b : Brep) : Res String := do
-  if !b.closed then throw "an edge without a face on each side"
-  if b.edges.isEmpty && b.whole.isEmpty then throw "nothing is left of it"
+/-- A file about what is written. -/
+def wrap (name : String) (body : W (List Nat)) : Res String := do
   let all : W Unit := do
-    let solids ← body b
+    let solids ← body
     let axes ← frame (vec 0 0 0) (vec 0 0 1) (vec 1 0 0)
     let rep ← put ("ADVANCED_BREP_SHAPE_REPRESENTATION('" ++ name ++ "'," ++ refs (axes :: solids) ++ ",#9)")
     let product ← put ("PRODUCT('" ++ name ++ "','" ++ name ++ "','',(#3))")
@@ -539,6 +538,11 @@ def file (name : String) (b : Brep) : Res String := do
     "#9=(GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#8)) GLOBAL_UNIT_ASSIGNED_CONTEXT((#5,#6,#7)) REPRESENTATION_CONTEXT('','3D'));\n"
   let data := s.lines.toList.zipIdx.map fun (l, i) => ref (first + i) ++ "=" ++ l ++ ";\n"
   return head ++ String.join data ++ "ENDSEC;\nEND-ISO-10303-21;\n"
+
+def file (name : String) (b : Brep) : Res String := do
+  if !b.closed then throw "an edge without a face on each side"
+  if b.edges.isEmpty && b.whole.isEmpty then throw "nothing is left of it"
+  wrap name (body b)
 
 end LeanKernel.Step
 

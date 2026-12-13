@@ -15,6 +15,17 @@ surfaces about them.
 import LeanKernel.Surf
 namespace LeanKernel
 
+namespace FloatConst
+/-- Decimals here are floats, made when this is compiled: else each is worked out from whole
+numbers of any size every time it is come to. -/
+scoped macro_rules
+  | `($n:scientific) => do
+    let some (m, neg, e) := n.raw.isScientificLit? | Lean.Macro.throwUnsupported
+    let bits := (Float.ofScientific m neg e).toBits.toNat
+    `((Float.ofBits $(Lean.quote bits) : Float))
+end FloatConst
+open scoped FloatConst
+
 /-! ### Numbers -/
 
 def Rat.float (q : Rat) : Float :=
