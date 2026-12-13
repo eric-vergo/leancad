@@ -78,7 +78,7 @@ def vertex (p : P3) : W Nat := do
     modify fun s => { s with points := (p, n) :: s.points }
     return n
 
-def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) : W Nat := do
+def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 × P3) := none) : W Nat := do
   let c ← match g with
     | .line p v => do
       let d ← put ("VECTOR(''," ++ ref (← direction v) ++ ",1.)")
@@ -86,8 +86,24 @@ def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) : W Nat := do
     | .circle o a u _ r2 => do
       put ("CIRCLE(''," ++ ref (← frame o a u) ++ "," ++ real (rootIv (Iv.ofSurd r2)) ++ ")")
     | .ellipse c u w => ellipse c u w
+    | .traced h => do
+      let some (.t a, .t b) := ends | throw "an arc with no ends"
+      -- The cubics between its points as one spline, each joint double.
+      let a := Surd.float a; let b := Surd.float b
+      let inner := (List.range (h.size + 1)).filter fun i => i.toFloat > a + 1e-3 && i.toFloat < b - 1e-3
+      let ts := a :: inner.map Nat.toFloat ++ [b]
+      let p0 := ((tips.map (P3.float ·.1)).getD (h.at_ a).1, (h.at_ a).2)
+      let p1 := ((tips.map (P3.float ·.2)).getD (h.at_ b).1, (h.at_ b).2)
+      let knots := (a, p0) :: (inner.map fun i => (i.toFloat, h.at_ i.toFloat)) ++ [(b, p1)]
+      let poles := (knots.zip (knots.drop 1)).flatMap fun ((s, p, v), (t, q, w)) =>
+        [p + v.smul ((t - s) / 3), q - w.smul ((t - s) / 3)]
+      let l ← (p0.1 :: poles ++ [p1.1]).mapM fun p => point (F3.exact p)
+      let n := ts.length
+      put ("B_SPLINE_CURVE_WITH_KNOTS('',3," ++ refs l ++ ",.UNSPECIFIED.,.F.,.F.,(" ++
+        String.intercalate "," ((List.range n).map fun i => if i = 0 || i = n - 1 then "4" else "2") ++ "),(" ++
+        String.intercalate "," (ts.map fun t => real (Iv.ofRat (floatRat t))) ++ "),.UNSPECIFIED.)")
   let (a, b) := ends.getD (.turn 1 0, .turn 1 0)
-  put ("EDGE_CURVE(''," ++ ref (← vertex (g.point a)) ++ "," ++ ref (← vertex (g.point b)) ++ "," ++ ref c ++ ",.T.)")
+  put ("EDGE_CURVE(''," ++ ref (← vertex ((tips.map (·.1)).getD (g.point a))) ++ "," ++ ref (← vertex ((tips.map (·.2)).getD (g.point b))) ++ "," ++ ref c ++ ",.T.)")
 
 def tf (b : Bool) : String := if b then ".T." else ".F."
 
@@ -194,11 +210,88 @@ def goesRound (n : P3) (l : List Coedge) (p : P3) : Res Bool := do
   | some b => return b
   | none => throw "which part of a plane a hole is in is not told"
 
+/-- Points along an edge as its face goes, to its end but not with it. -/
+def trail (c : Coedge) : List F3 :=
+  let l : List F3 := match c.edge.curve, c.edge.ends with
+    | .traced g, some (.t a, .t b) => (g.part (Surd.float a) (Surd.float b)).map (·.1)
+    | .line p v, some (.t a, .t b) =>
+      let (a, b) := (Surd.float a, Surd.float b)
+      (List.range 33).map fun i => P3.float p + (P3.float v).smul (a + (b - a) * i.toFloat / 32)
+    | g, ends => match g.frame? with
+      | some (o, u, w) =>
+        let angle := fun | Curve.At.turn x y => Float.atan2 (Surd.float y) (Surd.float x) | _ => 0
+        let (a, b) := match ends with
+          | some (a, b) => let a := angle a; let b := angle b; (a, if b > a then b else b + tau)
+          | none => (0, tau)
+        (List.range 97).map fun i =>
+          let t := a + (b - a) * i.toFloat / 96
+          P3.float o + (P3.float u).smul t.cos + (P3.float w).smul t.sin
+      | none => []
+  (if c.fwd then l else l.reverse).dropLast
+
+/-- Twice the area a closed row of points in the plane goes round, counter-clockwise. -/
+def areaF (l : List (Float × Float)) : Float :=
+  (l.zip (l.drop 1 ++ l.take 1)).foldl (fun acc (a, b) => acc + (a.1 * b.2 - a.2 * b.1)) 0
+
+/-- How often it goes round a point. -/
+def woundF (l : List (Float × Float)) (p : Float × Float) : Float :=
+  let t := (l.zip (l.drop 1 ++ l.take 1)).foldl (init := (0 : Float)) fun acc (a, b) =>
+    let (x, y) := (a.1 - p.1, a.2 - p.2); let (z, w) := (b.1 - p.1, b.2 - p.2)
+    acc + Float.atan2 (x * w - y * z) (x * z + y * w)
+  (t / tau).round
+
+/-- A face's loops by the parts they bound: two are of one part where every loop has both on the
+same side of it. The surface is laid on a plane for it, a ball by a view from the point asked
+after, a tube with its one end at the plane's middle. -/
+def partsNear (f : Face) : Res (List (List (List Coedge))) := do
+  if f.loops.length ≤ 1 then return [f.loops]
+  let trails := f.loops.map fun l => l.flatMap trail
+  let mid := fun (l : List Coedge) => match l with
+    | c :: _ => let t := trail c; t.getD (t.length / 2) ⟨0, 0, 0⟩
+    | [] => ⟨0, 0, 0⟩
+  let turned := fun (x : Float) => if f.out then x else -x
+  -- Whether a point is to a loop's left.
+  let left : Option (List F3 → F3 → Bool) := match f.surf with
+    | .plane n _ =>
+      let (e, g) := frameF (F3.unit (P3.float n))
+      let flat := fun (p : F3) => (p.dot e, p.dot g)
+      some fun l p => let l := l.map flat
+        if turned (areaF l) > 0 then woundF l (flat p) != 0 else woundF l (flat p) == 0
+    | .sphere c _ => some fun l p =>
+        -- (Seen from `p` on the far side's plane, `p` itself is everywhere out.)
+        let o := P3.float c
+        let a := F3.unit (p - o); let (e, g) := frameF a
+        let r := F3.len (p - o)
+        let flat := fun (q : F3) => let w := q - o; let k := 1 / (r - w.dot a + 1e-300); (k * w.dot e, k * w.dot g)
+        -- (The far side is seen from within the ball, so the other way round.)
+        turned (areaF (l.map flat)) > 0
+    | .cyl c a _ | .cone c a _ | .quad c a .. | .tube c a _ =>
+      let a := match f.surf with | .tube _ u w => u.cross w | _ => a
+      let a := F3.unit (P3.float a); let o := P3.float c; let (e, g) := frameF a
+      let all := trails.flatten.map fun p => (p - o).dot a
+      let lo := all.foldl min 1e300; let hi := all.foldl max (-1e300)
+      let flat := fun (q : F3) =>
+        let w := q - o
+        -- (Upside down, so that it is seen from out of the tube.)
+        let k := (-(w.dot a - lo) / (hi - lo + 1e-300)).exp
+        let t := Float.atan2 (w.dot g) (w.dot e)
+        (k * t.cos, k * t.sin)
+      some fun l p => let l := l.map flat
+        if turned (areaF l) > 0 then woundF l (flat p) != 0 else woundF l (flat p) == 0
+    | .torus .. => none
+  match left with
+  | none => return [f.loops]
+  | some left =>
+    let keys := f.loops.zipIdx.map fun (l, i) => (trails.zipIdx.map fun (t, k) => i = k || left t (mid l), l)
+    return keys.foldl (init := ([] : List (List Bool × List (List Coedge)))) (fun acc (k, l) =>
+      if acc.any (·.1 = k) then acc.map fun (k', ls) => if k' = k then (k', ls ++ [l]) else (k', ls) else acc ++ [(k, [l])])
+      |>.map (·.2)
+
 /-- A face's loops, a list to each connected part of it. -/
 def partsOf (f : Face) : Res (List (List (List Coedge))) := do
   let m ← match f.measure with
     | .ok m => pure m
-    | .error why => if f.loops.length = 1 then return [f.loops] else throw why
+    | .error _ => return ← partsNear f
   if m.parts = 1 then return [f.loops]
   if m.parts = f.loops.length then return f.loops.map ([·])
   match f.surf with
@@ -274,6 +367,7 @@ two turns from the circle to there the face takes is told by nothing else, as bo
 def hornSeam (f : Face) (loops : List (List Coedge)) : W (List (Nat × Bool)) := do
   let .torus c a R r := f.surf | return []
   if R ≠ r || loops.length ≠ 1 then return []
+  if loops.flatten.any (·.edge.ends.isSome) then return []
   let [span] ← ({ f with loops := loops } : Face).ringSpans | return []
   let some e := span.first.or span.last | return []
   let up := span.first.isSome
@@ -317,7 +411,7 @@ structure Made where
 def boxOf (l : List Box) : Option Box := match l with | b :: rest => some (rest.foldl Box.join b) | [] => none
 
 def body (b : Brep) : W (List Nat) := do
-  let edges ← b.edges.mapM fun e => do return (e.curve, e.ends, ← edge e.curve e.ends)
+  let edges ← b.edges.mapM fun e => do return (e.curve, e.ends, ← edge e.curve e.ends e.tips)
   let number := fun (c : Coedge) => (edges.find? fun (g, ends, _) => g = c.edge.curve && ends = c.edge.ends).map (·.2.2)
   let mut made : List Made := []
   for f in ← b.faces do

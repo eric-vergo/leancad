@@ -26,7 +26,7 @@ namespace Coedge
 
 def ends (c : Coedge) : Option (P3 × P3) :=
   c.edge.ends.map fun (a, b) =>
-    let p := c.edge.curve.point a; let q := c.edge.curve.point b
+    let (p, q) := c.edge.tips.getD (c.edge.curve.point a, c.edge.curve.point b)
     if c.fwd then (p, q) else (q, p)
 
 /-- The ways it sets out and comes in. -/
@@ -49,6 +49,13 @@ def sweep (c : Coedge) : Val :=
 
 /-- Half the integral of `x × dx` along it. -/
 def moment (c : Coedge) : Res (V3 Val) := do
+  if let .traced g := c.edge.curve then
+    -- (Roughly, by the chords between its points: it only tells one side from the other.)
+    let some (.t a, .t b) := c.edge.ends | throw "an arc with no ends"
+    let l := g.part (Surd.float a) (Surd.float b)
+    let one := fun ((p, _), (q, _)) => (p.cross (q - p) : F3)
+    let sum := (l.zip (l.drop 1)).foldl (fun acc x => acc + one x) (⟨0, 0, 0⟩ : F3)
+    return V3.of (F3.exact (sum.smul (if c.fwd then 0.5 else -0.5)))
   match c.edge.curve.frame? with
   | none =>
     let some (p, q) := c.ends | throw "a line with no ends"
@@ -233,6 +240,8 @@ def ringSpans (f : Face) : Res (List Span) := do
   else throw "a torus's face between circles of two kinds is not measured"
 
 def measure (f : Face) : Res Part := do
+  if f.loops.any fun l => l.any fun e => match e.edge.curve with | .traced _ => true | _ => false then
+    throw "a face with a traced edge is not measured"
   let all := f.loops.flatten
   let vs ← all.mapM Coedge.moment
   let vector : V3 Val := ⟨Val.sum (vs.map (·.x)), Val.sum (vs.map (·.y)), Val.sum (vs.map (·.z))⟩

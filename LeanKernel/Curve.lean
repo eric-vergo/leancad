@@ -2,7 +2,7 @@
 The curves surfaces cross in, where they are lines and circles, and the points where a curve
 meets a further surface.
 -/
-import LeanKernel.Surf
+import LeanKernel.Trace
 namespace LeanKernel
 
 inductive Curve where
@@ -13,6 +13,8 @@ inductive Curve where
   | circle (c a u w : P3) (r2 : Surd)
   /-- `c + cos θ u + sin θ w`, `u` and `w` of any lengths and angle -/
   | ellipse (c u w : P3)
+  /-- One of the arcs two surfaces share, where it is none of these. -/
+  | traced (g : Arc)
 deriving BEq, DecidableEq, Repr, Inhabited
 
 abbrev Res := Except String
@@ -47,6 +49,8 @@ def point : Curve → At → P3
   | line p _, _ => p
   | circle c .., _ => c
   | ellipse c .., _ => c
+  | traced g, .t s => F3.exact (g.at_ (Surd.float s)).1
+  | traced g, _ => (g.knots.head?.map (·.1)).getD (vec 0 0 0)
 
 /-- The way the curve goes at a place. -/
 def way : Curve → At → P3
@@ -55,10 +59,12 @@ def way : Curve → At → P3
   | ellipse _ u w, .turn x y => w.smul x - u.smul y
   | circle _ a .., _ => a
   | ellipse _ u _, _ => u
+  | traced g, .t s => F3.exact (g.at_ (Surd.float s)).2
+  | traced g, _ => (g.knots.head?.map (·.2)).getD (vec 0 0 0)
 
 /-- A closed curve's centre and the two half axes it goes round by. -/
 def frame? : Curve → Option (P3 × P3 × P3)
-  | line .. => none
+  | line .. | traced _ => none
   | circle c _ u w _ => some (c, u, w)
   | ellipse c u w => some (c, u, w)
 
@@ -75,16 +81,20 @@ def same : Curve → Curve → Bool
     let (x', y') := on w'
     c = c' && n.parallel (u'.cross w') && (x * x + y * y - 1).isZero && (x' * x' + y' * y' - 1).isZero &&
       (x * x' + y * y').isZero
+  | traced g, traced h => g = h
   | _, _ => false
 
 def toString : Curve → String
   | line p v => s!"line through {p} along {v}"
   | circle c a _ _ r2 => s!"circle about {c}, axis {a}, radius² {r2}"
   | ellipse c u w => s!"ellipse about {c} by {u} and {w}"
+  | traced g => s!"crossing of {g.a.told} and {g.b.told}"
 instance : ToString Curve := ⟨toString⟩
 
 /-- The box a whole closed curve just fits. -/
-def box? (g : Curve) : Option Box := g.frame?.map fun (c, u, w) =>
+def box? (g : Curve) : Option Box := match g with
+  | .traced g => some g.box
+  | _ => g.frame?.map fun (c, u, w) =>
   let b := Box.point c
   let reach := fun (x y : Surd) =>
     let r := x * x + y * y
@@ -163,6 +173,7 @@ def meetsSquare (g : Curve) (s : Surf) : Res (Option (List At)) := do
         let si := if y.sign < 0 then -si else si
         return .turn co si :: .turn (-co) (-si) :: acc)
     throw "a curve and a surface that meet in more than two points aslant are not done"
+  | traced _, _ => throw "a traced curve"
 
 /-- Where a curve meets a surface: none where it lies on it. -/
 def meets (g : Curve) (s : Surf) : Res (Option (List At)) := do
@@ -213,6 +224,7 @@ def meets (g : Curve) (s : Surf) : Res (Option (List At)) := do
       return some (← both (.circle c a u w r2) (.cyl c' a' p) (.cyl c' a' q))
     throw "a circle aslant to a torus is not done"
   | ellipse .., .torus .. => throw "an ellipse against a torus is not done"
+  | traced g, s => return (g.meets s).map fun l => l.map fun x => .t (Surd.ofRat (floatRat x))
   | g, s => g.meetsSquare s
 where
   /-- Where it meets either of two surfaces. -/
@@ -226,6 +238,31 @@ where
     if off2.sign < 0 then return (none, none)
     let off ← rootOf "a torus at a height" off2
     return (some ((R + off) * (R + off)), some ((R - off) * (R - off)))
+
+/-- Where a line, circle or ellipse meets a surface, to about 10⁻¹²: for where no root says it. -/
+def meetsNear (g : Curve) (s : Surf) (b : Box) : List At :=
+  let lo : F3 := ⟨Rat.float b.lo.1, Rat.float b.lo.2.1, Rat.float b.lo.2.2⟩
+  let hi : F3 := ⟨Rat.float b.hi.1, Rat.float b.hi.2.1, Rat.float b.hi.2.2⟩
+  let m := (lo + hi).smul 0.5
+  let h := F3.len (hi - lo) * 0.5 * 1.01 + 1e-3
+  let f := fun p => (s.poly p : Float)
+  match g with
+  | .line p v =>
+    let p := P3.float p; let v := P3.float v
+    let l2 := v.dot v
+    let t := (m - p).dot v / l2; let h := h / l2.sqrt
+    let g := Fibre.line p v (t - h) (t + h)
+    ((real 1e-7 g (g.hits f s.degree)).map fun x => At.t (Surd.ofRat (floatRat x.v))).toList
+  | .circle c _ u w _ | .ellipse c u w =>
+    let g := Fibre.ring (P3.float c) (P3.float u) (P3.float w)
+    ((real 1e-7 g (g.hits f s.degree)).map fun x =>
+      -- (Still on the curve itself: a turn whose cosine and sine are rational.)
+      let x' := if x.v > 3.141592653589793 then x.v - tau else x.v
+      if x'.abs > 3.1415926 then At.turn (-1) 0 else
+        let t := floatRat (x' / 2).tan
+        let d := 1 + t * t
+        At.turn (Surd.ofRat ((1 - t * t) / d)) (Surd.ofRat (2 * t / d))).toList
+  | .traced g => ((g.meets s).getD []).map fun x => .t (Surd.ofRat (floatRat x))
 
 end Curve
 

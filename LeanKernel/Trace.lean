@@ -1,0 +1,490 @@
+/-
+Crossings that are no line, circle or ellipse.
+
+Such a curve is what it is by definition: the points two surfaces share. It is followed along
+one of them by that surface's own lines or circles, one for each `u`. On each the other surface
+leaves a polynomial, whose roots are the curve's points there; the curve turns back, crosses
+itself or ends only where two roots run together or one leaves, and between two such `u` each
+root goes on by itself, a smooth arc. (So the arcs are found from the polynomials' roots, and no
+loop is missed for falling between two steps but one smaller than is looked for between them.)
+
+The numbers here are floating point: an arc's points are good to about 10⁻¹², the cubics
+between them to 10⁻⁹ or so. Which pieces are edges is told as of every curve, by the sides of the
+surfaces about them.
+-/
+import LeanKernel.Surf
+namespace LeanKernel
+
+/-! ### Numbers -/
+
+def Rat.float (q : Rat) : Float :=
+  -- (Cut to 120 bits, as a float may not hold the whole of either part.)
+  let cut := fun (n : Nat) => let k := n.log2; if k ≤ 120 then (n.toFloat, (0 : Int)) else ((n >>> (k - 120)).toFloat, (k - 120 : Int))
+  let (n, i) := cut q.num.natAbs
+  let (d, j) := cut q.den
+  let x := (n / d).scaleB (i - j)
+  if q.num < 0 then -x else x
+
+def Surd.float (x : Surd) : Float :=
+  x.terms.foldl (fun acc (n, q) => acc + Rat.float q * n.toFloat.sqrt) 0
+
+/-- The very number a float is. -/
+def floatRat (x : Float) : Rat :=
+  if x == 0 || !x.isFinite then 0 else
+    let (m, e) := x.abs.frExp
+    let n : Nat := (m.scaleB 53).toUInt64.toNat
+    let q : Rat := if e ≥ 53 then ((n * 2 ^ (e - 53).toNat : Nat) : Rat) else mkRat n (2 ^ (53 - e).toNat)
+    if x < 0 then -q else q
+
+instance : Arith Float := { of := Surd.float }
+abbrev F3 := V3 Float
+def F3.len (a : F3) : Float := (V3.dot a a).sqrt
+def F3.unit (a : F3) : F3 := V3.smul (1 / F3.len a) a
+def P3.float (p : P3) : F3 := V3.of p
+def F3.exact (p : F3) : P3 := ⟨Surd.ofRat (floatRat p.x), Surd.ofRat (floatRat p.y), Surd.ofRat (floatRat p.z)⟩
+
+/-- `c₀ + c₁ ε + c₂ ε²` in floats. -/
+structure JetF where
+  c0 : Float
+  c1 : Float
+  c2 : Float
+deriving Inhabited
+
+instance : Arith JetF where
+  add a b := ⟨a.c0 + b.c0, a.c1 + b.c1, a.c2 + b.c2⟩
+  sub a b := ⟨a.c0 - b.c0, a.c1 - b.c1, a.c2 - b.c2⟩
+  mul a b := ⟨a.c0 * b.c0, a.c0 * b.c1 + a.c1 * b.c0, a.c0 * b.c2 + a.c1 * b.c1 + a.c2 * b.c0⟩
+  of c := ⟨Surd.float c, 0, 0⟩
+
+def alongF (p d e : F3) : V3 JetF := ⟨⟨p.x, d.x, e.x⟩, ⟨p.y, d.y, e.y⟩, ⟨p.z, d.z, e.z⟩⟩
+
+def Surf.gradF (s : Surf) (p : F3) : F3 :=
+  let o : F3 := ⟨0, 0, 0⟩
+  let of := fun d => (s.poly (alongF p d o)).c1
+  ⟨of ⟨1, 0, 0⟩, of ⟨0, 1, 0⟩, of ⟨0, 0, 1⟩⟩
+
+/-- About how far a point is from a surface, above zero out of it. -/
+def Surf.away (s : Surf) (p : F3) : Float :=
+  let f := s.poly p
+  let g := F3.len (s.gradF p)
+  if f.abs ≤ 1e-30 then 0 else if g ≤ 1e-12 then f else f / g
+
+/-! ### Roots -/
+
+abbrev Cx := Float × Float
+def Cx.mul (a b : Cx) : Cx := (a.1 * b.1 - a.2 * b.2, a.1 * b.2 + a.2 * b.1)
+def Cx.div (a b : Cx) : Cx :=
+  let d := b.1 * b.1 + b.2 * b.2
+  ((a.1 * b.1 + a.2 * b.2) / d, (a.2 * b.1 - a.1 * b.2) / d)
+def Cx.sub (a b : Cx) : Cx := (a.1 - b.1, a.2 - b.2)
+def Cx.add (a b : Cx) : Cx := (a.1 + b.1, a.2 + b.2)
+def Cx.abs (a : Cx) : Float := (a.1 * a.1 + a.2 * a.2).sqrt
+
+/-- All roots of a polynomial, its coefficients from the constant up (Aberth's way). -/
+def allRoots (given_ : Array Cx) : Array Cx := Id.run do
+  let size : Float := given_.foldl (fun (m : Float) x => max m (Cx.abs x)) 0
+  let mut cut := given_
+  for _ in [0:given_.size] do if cut.size > 1 && Cx.abs cut.back! ≤ 1e-13 * size then cut := cut.pop
+  let n := cut.size - 1
+  if n = 0 then return #[]
+  let lead := cut.back!
+  let c := cut.map (Cx.div · lead)
+  let reach : Float := 1 + c.pop.foldl (fun (m : Float) x => max m (Cx.abs x)) 0
+  let sizes : Float := (Array.range n).foldl (fun (m : Float) i => max m ((Cx.abs c[i]!).pow (1 / (n - i).toFloat))) 0
+  let reach : Float := min reach (2.0 * sizes + 1e-300)
+  let mut z : Array Cx := (Array.range n).map fun i =>
+    let t := 0.4 + 6.283185307179586 * i.toFloat / n.toFloat
+    (0.6 * reach * t.cos, 0.6 * reach * t.sin)
+  for _ in [0:80] do
+    let mut moved := 0.0
+    for i in [0:n] do
+      let x := z[i]!
+      let mut f : Cx := (1, 0)
+      let mut d : Cx := (0, 0)
+      for k in [0:n] do
+        d := Cx.add (Cx.mul d x) f
+        f := Cx.add (Cx.mul f x) c[n - 1 - k]!
+      if Cx.abs f == 0 then continue
+      let w := Cx.div d f
+      let mut s : Cx := (0, 0)
+      for j in [0:n] do
+        if j ≠ i then
+          let e := Cx.sub x z[j]!
+          if Cx.abs e > 0 then s := Cx.add s (Cx.div (1, 0) e)
+      let step := Cx.div (1, 0) (Cx.sub w s)
+      if step.1.isFinite && step.2.isFinite then
+        z := z.set! i (Cx.sub x step)
+        moved := max moved (Cx.abs step / (1e-300 + reach))
+    if moved < 1e-16 then break
+  return z
+
+/-! ### A surface by its lines or circles -/
+
+/-- One of the lines or circles a surface is made of. -/
+inductive Fibre where
+  | line (p v : F3) (lo hi : Float)
+  | ring (c e f : F3)
+deriving Inhabited
+
+def Fibre.at_ : Fibre → Float → F3
+  | .line p v .., t => p + v.smul t
+  | .ring c e f, t => c + e.smul t.cos + f.smul t.sin
+
+/-- A root of the other surface's polynomial on a fibre: where, how far off the real ones it lies,
+and whether it is two run together. -/
+structure Hit where
+  v : Float
+  off : Float
+  twin : Bool
+deriving Inhabited
+
+def tau : Float := 6.283185307179586
+
+/-- Every root on a fibre of a function of degree `deg` in the point's own numbers, a pair that is
+not real as one. A root is taken as twins where two lie within `near`. -/
+def Fibre.hits (g : Fibre) (f : F3 → Float) (deg : Nat) (near : Float := 1e-7) : Array Hit := Id.run do
+  let mut found : Array Hit := #[]
+  match g with
+  | .line _ _ lo hi =>
+    -- By its values at `deg + 1` places about the middle.
+    let m := (lo + hi) / 2
+    let h := (hi - lo) / 2
+    let at_ := fun x => f (g.at_ (m + h * x))
+    let xs := (Array.range (deg + 1)).map fun i => (3.141592653589793 * (i.toFloat + 0.5) / (deg + 1).toFloat).cos
+    -- (Newton's differences, then the powers.)
+    let mut d := xs.map at_
+    for k in [1:deg + 1] do
+      for i' in [0:deg + 1 - k] do
+        let i := deg - i'
+        d := d.set! i ((d[i]! - d[i - 1]!) / (xs[i]! - xs[i - k]!))
+    let mut c : Array Float := #[d[deg]!]
+    for k' in [0:deg] do
+      let k := deg - 1 - k'
+      -- c ← c (x - xₖ) + dₖ
+      let mut e := (Array.replicate (c.size + 1) 0.0)
+      for i in [0:c.size] do
+        e := e.set! (i + 1) (e[i + 1]! + c[i]!)
+        e := e.set! i (e[i]! - xs[k]! * c[i]!)
+      c := e.set! 0 (e[0]! + d[k]!)
+    for z in allRoots (c.map fun x => (x, 0)) do
+      if z.2 ≥ -1e-18 || z.2.abs < near then found := found.push ⟨m + h * z.1, h * z.2.abs, false⟩
+  | .ring .. =>
+    -- On `z = cos + i sin` it is a polynomial over a power of `z`.
+    let n := 2 * deg + 1
+    let vals := (Array.range n).map fun i => f (g.at_ (tau * i.toFloat / n.toFloat))
+    let coef := (Array.range n).map fun k' => Id.run do
+      let k := k'.toFloat - deg.toFloat
+      let mut s : Cx := (0, 0)
+      for i in [0:n] do
+        let t := tau * i.toFloat * k / n.toFloat
+        s := Cx.add s (vals[i]! * t.cos, -(vals[i]! * t.sin))
+      return s
+    for z in allRoots coef do
+      let r := Cx.abs z
+      -- (One of each pair of a root and what it is across the circle.)
+      if r > 0 && (r ≥ 1 || 1 - r < near) then
+        let t := Float.atan2 z.2 z.1
+        found := found.push ⟨if t < 0 then t + tau else t, r.log.abs, false⟩
+  -- Twins: two real ones, or a pair, so near that which of the two it is is not told.
+  let l := found.qsort fun a b => a.v < b.v
+  let mut out : Array Hit := #[]
+  for x in l do
+    match out.back? with
+    | some y =>
+      if x.off < near && y.off < near && (x.v - y.v).abs < 4 * near then
+        out := out.set! (out.size - 1) ⟨(x.v + y.v) / 2, 0, true⟩
+      else out := out.push x
+    | none => out := out.push x
+  return out
+
+/-- The fibres of a surface for `u` from one number to another, and whether they go round. -/
+structure Sheet where
+  fibre : Float → Fibre
+  lo : Float
+  hi : Float
+deriving Inhabited
+
+/-- Two ways square to one and to each other, all of length one. -/
+def frameF (a : F3) : F3 × F3 :=
+  let x := V3.cross a ⟨1, 0, 0⟩
+  let y := V3.cross a ⟨0, 1, 0⟩
+  let e := F3.unit (if F3.len x ≥ F3.len y then x else y)
+  (e, V3.cross a e)
+
+def Surf.sheet (s : Surf) (b : Box) : Sheet :=
+  let lo : F3 := ⟨Rat.float b.lo.1, Rat.float b.lo.2.1, Rat.float b.lo.2.2⟩
+  let hi : F3 := ⟨Rat.float b.hi.1, Rat.float b.hi.2.1, Rat.float b.hi.2.2⟩
+  let m := (lo + hi).smul 0.5
+  let h := F3.len (hi - lo) * 0.5 * 1.01 + 1e-3
+  let line := fun (p v : F3) => let t := (m - p).dot v; Fibre.line p v (t - h) (t + h)
+  -- (Where the turn starts is no place in particular.)
+  let off := 0.7390851
+  match s with
+  | .cyl c a r2 =>
+    let a := F3.unit (P3.float a); let (e, f) := frameF a; let c := P3.float c; let r := (Surd.float r2).sqrt
+    ⟨fun u => line (c + e.smul (r * (u + off).cos) + f.smul (r * (u + off).sin)) a, 0, tau⟩
+  | .tube c u w =>
+    let c := P3.float c; let e := P3.float u; let f := P3.float w; let a := F3.unit (e.cross f)
+    ⟨fun t => line (c + e.smul (t + off).cos + f.smul (t + off).sin) a, 0, tau⟩
+  | .cone c a k2 =>
+    let a := F3.unit (P3.float a); let (e, f) := frameF a; let c := P3.float c; let k := (Surd.float k2).sqrt
+    ⟨fun u =>
+      let v := F3.unit (a + e.smul (k * (u + off).cos) + f.smul (k * (u + off).sin))
+      match line c v with
+      | .line p v lo hi => .line p v (max lo 0) (max hi 1e-6)
+      | g => g, 0, tau⟩
+  | .torus c a R r =>
+    let a := F3.unit (P3.float a); let (e, f) := frameF a; let c := P3.float c
+    let R := Surd.float R; let r := Surd.float r
+    let ring := fun u => let k := R + r * u.cos; Fibre.ring (c + a.smul (r * u.sin)) (e.smul k) (f.smul k)
+    if R > r then ⟨fun u => ring (u + off), 0, tau⟩
+    else let stop := (max (-1) (min 1 (-(R / r)))).acos; ⟨ring, -stop, stop⟩
+  | .quad c a p q s =>
+    let len := F3.len (P3.float a); let a := P3.float a; let (e, f) := frameF (F3.unit a); let c := P3.float c
+    let p := Surd.float p; let q := Surd.float q; let s := Surd.float s
+    let h := h / len
+    let at_ := (m - c).dot a / (len * len)
+    let ring := fun u => let k := (max 0 (p + q * u + s * u * u)).sqrt; Fibre.ring (c + a.smul u) (e.smul k) (f.smul k)
+    -- (Only where there is any of it; the ends of a spheroid are drawn together, as a ball's.)
+    let disc := q * q - 4 * p * s
+    if s < 0 && disc > 0 then
+      let o := -(q / (2 * s)); let k := disc.sqrt / (2 * s.abs)
+      ⟨fun t => ring (o + k * t.sin), -tau / 4, tau / 4⟩
+    else ⟨ring, at_ - h, at_ + h⟩
+  | .sphere c r2 =>
+    let a := F3.unit ⟨0.3127, 0.4519, 0.8351⟩; let (e, f) := frameF a; let c := P3.float c; let r := (Surd.float r2).sqrt
+    ⟨fun u => .ring (c + a.smul (r * u.sin)) (e.smul (r * u.cos)) (f.smul (r * u.cos)), -tau / 4, tau / 4⟩
+  | .plane n d =>
+    let n' := P3.float n; let l := F3.len n'; let n' := n'.smul (1 / l); let d := Surd.float d / l
+    let (e, f) := frameF n'
+    let v := F3.unit (e.smul 0.8191 + f.smul 0.5736); let w := n'.cross v
+    let o := m - n'.smul (m.dot n' - d)
+    ⟨fun u => line (o + w.smul u) v, -h, h⟩
+
+def Surf.degree : Surf → Nat
+  | .plane .. => 1 | .torus .. => 4 | _ => 2
+
+/-! ### The arcs -/
+
+/-- An arc two surfaces share: its points at `0, 1, …, n`, with the way it goes there for each
+step of one. Between them it is the cubic through both. -/
+structure Arc where
+  a : Surf
+  b : Surf
+  knots : List (P3 × P3)
+deriving BEq, DecidableEq, Repr, Inhabited
+
+/-- How the real roots stand on a fibre: how many, each alone or twins. -/
+def signature (l : Array Hit) : List Bool := l.toList.map (·.twin)
+
+def real (near : Float) (g : Fibre) (l : Array Hit) : Array Hit :=
+  l.filter fun x => x.off < near && match g with | .line _ _ lo hi => lo ≤ x.v && x.v ≤ hi | _ => true
+
+/-- How near two roots are to running together: a pair to being real, or two real ones to each
+other. -/
+def strain (g : Fibre) (l : Array Hit) : Float := Id.run do
+  let mut m := 1e9
+  for x in l do
+    if !x.twin && x.off > 0 then m := min m (x.off + (if x.off < 1e-7 then 1e9 else 0))
+  let r := l.filter (·.off < 1e-7)
+  for i in [1:r.size] do m := min m (r[i]!.v - r[i - 1]!.v)
+  match g with
+  | .ring .. => if r.size > 1 then m := min m (r[0]!.v + tau - r.back!.v)
+  | _ => pure ()
+  return m
+
+/-- The least of a function between two numbers that has one low place there. -/
+def lowest (f : Float → Float) (a b : Float) : Float := Id.run do
+  let k := 0.6180339887498949
+  let mut a := a; let mut b := b
+  let mut x := b - k * (b - a); let mut y := a + k * (b - a)
+  let mut fx := f x; let mut fy := f y
+  for _ in [0:60] do
+    if fx < fy then b := y; y := x; fy := fx; x := b - k * (b - a); fx := f x
+    else a := x; x := y; fx := fy; y := a + k * (b - a); fy := f y
+  return (a + b) / 2
+
+/-- The ways of a smooth row of points at `0, 1, …`, each from the five about it. -/
+def slopes (p : Array F3) : Array F3 :=
+  let n := p.size
+  (Array.range n).map fun i =>
+    if n < 5 then (p[min (n - 1) (i + 1)]! - p[i - 1]!).smul (1 / (min (n - 1) (i + 1) - (i - 1)).toFloat)
+    else
+      let i0 := min (i - 2) (n - 5)
+      let w : List Float := match i - i0 with
+        | 0 => [-25, 48, -36, 16, -3]
+        | 1 => [-3, -10, 18, -6, 1]
+        | 2 => [1, -8, 0, 8, -1]
+        | 3 => [-1, 6, -18, 10, 3]
+        | _ => [3, -16, 36, -48, 25]
+      (w.zipIdx.foldl (fun (acc : F3) (k, j) => acc + (p[i0 + j]!).smul k) ⟨0, 0, 0⟩).smul (1 / 12)
+
+def cubic (p v q w : F3) (t : Float) : F3 :=
+  let t2 := t * t; let t3 := t2 * t
+  p.smul (2 * t3 - 3 * t2 + 1) + v.smul (t3 - 2 * t2 + t) + q.smul (3 * t2 - 2 * t3) + w.smul (t3 - t2)
+
+/-- The arcs two surfaces share in a box, of the first one's fibres. Any may go on out of it. -/
+def arcsOf (s t : Surf) (b : Box) : List Arc := Id.run do
+  let sheet := s.sheet b
+  let deg := t.degree
+  let f := fun p => (t.poly p : Float)
+  let near := 1e-7
+  let all : Float → Fibre × Array Hit := fun u => let g := sheet.fibre u; (g, g.hits f deg near)
+  let sig : Float → List Bool := fun u => let (g, l) := all u; signature (real near g l)
+  let tight : Float → Float := fun u => let (g, l) := all u; strain g l
+  let n := 360
+  let us := (Array.range (n + 1)).map fun i => sheet.lo + (sheet.hi - sheet.lo) * i.toFloat / n.toFloat
+  let mut stops : Array Float := #[]
+  -- Where two roots come nearest: there they may touch between two looks.
+  let ts := us.map tight
+  for i in [1:n] do
+    if ts[i]! ≤ ts[i - 1]! && ts[i]! ≤ ts[i + 1]! && ts[i]! < 0.5 then
+      let u := lowest tight us[i - 1]! us[i + 1]!
+      stops := stops.push u
+  let marks := ((us ++ stops).qsort (· < ·))
+  let wide := sheet.hi - sheet.lo
+  let mut cuts : Array Float := #[sheet.lo]
+  -- (A near miss parts the arcs too, so that each has its points thick there.)
+  for u in stops do if tight u < 0.05 || (sig (u - 1e-9 * wide)) != sig u then cuts := cuts.push u
+  for i in [1:marks.size] do
+    -- Where the roots change: halved, and again in what is left.
+    let mut todo : List (Float × Float) := [(marks[i - 1]!, marks[i]!)]
+    for _ in [0:400] do
+      match todo with
+      | [] => break
+      | (a, b) :: rest =>
+        todo := rest
+        if sig a != sig b then
+          if b - a ≤ 1e-15 * wide then cuts := cuts.push ((a + b) / 2)
+          else
+            let m := (a + b) / 2
+            if m ≤ a || m ≥ b then cuts := cuts.push m else todo := (a, m) :: (m, b) :: todo
+  let sorted := (cuts.push sheet.hi).qsort (· < ·)
+  let mut ends : Array Float := #[]
+  for u in sorted do
+    match ends.back? with
+    | some w => if u - w > 1e-9 * wide then ends := ends.push u
+    | none => ends := ends.push u
+  let mut out : List Arc := []
+  for i in [1:ends.size] do
+    let a := ends[i - 1]!; let b := ends[i]!
+    let (g, l) := all ((a + b) / 2)
+    let count := (real near g l).size
+    for k in [0:count] do
+      let sample := fun (m : Nat) => Id.run do
+        let mut pts : Array F3 := #[]
+        -- From the middle out, each root the nearest to where the last two point.
+        let v0 := (real near g l)[k]!.v
+        let place := fun (j : Nat) => (a + b) / 2 - (b - a) / 2 * (3.141592653589793 * j.toFloat / m.toFloat).cos
+        let far : Float → Float → Float := fun x y => match g with
+          | .ring .. => let d := (x - y).abs; let d := d - tau * (d / tau).floor; min d (tau - d)
+          | _ => (x - y).abs
+        let unwrap : Float → Float → Float := fun x y => match g with
+          | .ring .. => x - tau * ((x - y) / tau).round
+          | _ => x
+        let walk := fun (js : List Nat) => Id.run do
+          let mut row : Array F3 := #[]
+          let mut last := v0; let mut before := v0; let mut first := true
+          for j in js do
+            let (g', l') := all (place j)
+            let guess := if first then last else 2 * last - before
+            let edge := j = 0 || j = m
+            let pool := l'.filter fun x => x.off < (if edge then 1e-3 else 1e-5)
+            let pool := if pool.isEmpty then l' else pool
+            let mut best := pool[0]!
+            for x in pool do if far x.v guess < far best.v guess then best := x
+            before := last; last := unwrap best.v last; first := false
+            if edge then
+              -- (Two that run together there are one place.)
+              let twins := pool.filter fun x => far x.v last < 3e-6
+              last := twins.foldl (fun acc x => acc + (unwrap x.v last - last)) 0 / twins.size.toFloat + last
+            row := row.push (g'.at_ last)
+          return row
+        let h := m / 2
+        let up := walk ((List.range (m - h)).map (· + h + 1))
+        let down := walk ((List.range h).reverse)
+        pts := down.reverse ++ #[(sheet.fibre ((a + b) / 2)).at_ v0] ++ up
+        return pts
+      let mut m := 16
+      let mut pts := sample m
+      for _ in [0:6] do
+        -- Twice as many, until the cubics keep to both surfaces between them.
+        let w := slopes pts
+        let mut bad := 0.0
+        for j in [0:m] do
+          let p := cubic pts[j]! w[j]! pts[j + 1]! w[j + 1]! 0.5
+          bad := max bad (max (s.away p).abs (t.away p).abs)
+        if bad < 2e-9 then break
+        m := 2 * m; pts := sample m
+      let w := slopes pts
+      out := ⟨s, t, (pts.zip w).toList.map fun (p, v) => (p.exact, v.exact)⟩ :: out
+  return out
+
+/-- Which of two surfaces is followed by its own lines or circles: one the other meets in few
+places, and with no end or tip of its own where that can be. -/
+def Surf.rank : Surf → Nat
+  | .cyl .. => 0 | .tube .. => 0 | .torus .. => 2 | .quad .. => 3 | .cone .. => 1 | .sphere .. => 4 | .plane .. => 5
+
+def traced (s t : Surf) (b : Box) : List Arc :=
+  let first : Bool := match s, t with
+    | .cyl _ _ r, .cyl _ _ r' => decide ((r' - r).sign ≥ 0)
+    | _, _ => decide (s.rank ≤ t.rank)
+  if first then arcsOf s t b else arcsOf t s b
+
+namespace Arc
+def size (g : Arc) : Nat := g.knots.length - 1
+
+/-- The arc at a number from 0 to `size`, and the way it goes there. -/
+def at_ (g : Arc) (s : Float) : F3 × F3 :=
+  let n := g.size
+  let i := min (n - 1) s.floor.toUInt64.toNat
+  match g.knots.drop i with
+  | (p, v) :: (q, w) :: _ =>
+    let t := s - i.toFloat
+    let (p, v, q, w) := (P3.float p, P3.float v, P3.float q, P3.float w)
+    let d := p.smul (6 * t * t - 6 * t) + v.smul (3 * t * t - 4 * t + 1) + q.smul (6 * t - 6 * t * t) + w.smul (3 * t * t - 2 * t)
+    (cubic p v q w t, d)
+  | (p, v) :: _ => (P3.float p, P3.float v)
+  | [] => (⟨0, 0, 0⟩, ⟨0, 0, 0⟩)
+
+/-- The part of it from one number to another, as points and ways of its own. -/
+def part (g : Arc) (a b : Float) : List (F3 × F3) :=
+  let inner := (List.range (g.size + 1)).filter fun i => i.toFloat > a + 1e-6 && i.toFloat < b - 1e-6
+  let at_ := a :: inner.map Nat.toFloat ++ [b]
+  -- (Each with the steps before and after it, as they are of different lengths at the ends.)
+  at_.map g.at_
+
+/-- Where it meets a surface, not counting its own ends: none where it lies on it. -/
+def meets (g : Arc) (s : Surf) : Option (List Float) := Id.run do
+  let pts := (g.knots.map fun (p, _) => P3.float p).toArray
+  let ds := pts.map s.away
+  if ds.all fun d => d.abs < 3e-8 then return none
+  let f := fun x => s.away (g.at_ x).1
+  let mut out : List Float := []
+  let n := g.size
+  for i in [0:n] do
+    let a := ds[i]!; let b := ds[i + 1]!
+    if i > 0 && a.abs < 3e-9 then out := i.toFloat :: out
+    else if (a < 0 && b > 0) || (a > 0 && b < 0) then
+      let mut lo := i.toFloat; let mut hi := lo + 1
+      for _ in [0:60] do
+        let m := (lo + hi) / 2
+        if (f m < 0) = (a < 0) then lo := m else hi := m
+      out := (lo + hi) / 2 :: out
+    -- A touch.
+    if i > 0 && a.abs ≤ b.abs && a.abs ≤ ds[i - 1]!.abs && a.abs < 1e-3 then
+      let x := lowest (fun x => (f x).abs) (i.toFloat - 1) (i.toFloat + 1)
+      if (f x).abs < 1e-8 then out := x :: out
+  -- (None at its ends, nor two in one place.)
+  let p0 := pts[0]!; let p1 := pts.back!
+  let l := (out.toArray.qsort (· < ·)).toList.filter fun x => let p := (g.at_ x).1; F3.len (p - p0) > 1e-6 && F3.len (p - p1) > 1e-6
+  return some (l.foldr (fun x acc => match acc with
+    | y :: _ => if F3.len ((g.at_ x).1 - (g.at_ y).1) < 1e-6 then acc else x :: acc
+    | [] => [x]) [])
+
+def box (g : Arc) : Box :=
+  let l := g.knots.map fun (p, _) => Box.point p
+  (match l with | b :: rest => rest.foldl Box.join b | [] => ⟨(0, 0, 0), (0, 0, 0)⟩).grow (1 / 1000)
+end Arc
+
+end LeanKernel

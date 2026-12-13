@@ -38,7 +38,7 @@ def flatLoop (n : P3) (l : List Coedge) (ends : List (Surf × Bool)) (reach : P3
   let box := fun (b : Box) => some (b.join (b.ivs |> fun v => ⟨((v.x + Iv.ofSurd reach.x).lo, (v.y + Iv.ofSurd reach.y).lo, (v.z + Iv.ofSurd reach.z).lo),
     ((v.x + Iv.ofSurd reach.x).hi, (v.y + Iv.ofSurd reach.y).hi, (v.z + Iv.ofSurd reach.z).hi)⟩))
   match l with
-  | [⟨⟨.circle c _ _ _ r2, none, _⟩, _⟩] =>
+  | [⟨⟨.circle c _ _ _ r2, none, _, _⟩, _⟩] =>
     return prim ((.cyl c n r2, false) :: ends) (some (tubeBox c (c + reach) n (← rootOf "a circle's radius" r2)))
   | _ =>
     let points ← l.mapM fun e => match e.ends with
