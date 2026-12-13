@@ -158,6 +158,40 @@ def byTwos {α : Type} : List α → List (List α)
   | x :: y :: rest => [x, y] :: byTwos rest
   | l => l.map ([·])
 
+/-- Whether a closed loop in the plane of normal `n` goes round a point of that plane: how
+often a ray from the point crosses it, along the first of some ways that meets no corner. -/
+def goesRound (n : P3) (l : List Coedge) (p : P3) : Res Bool := do
+  let u := across n
+  let w := n.cross u
+  let ways : List (Rat × Rat) := [(1, 0), (0, 1), (3, 1), (1, 3), (-2, 5), (7, -3), (-5, -8), (11, 4)]
+  let cast := fun (way : P3) => (do
+    let m := n.cross way
+    let wall := Surf.plane m (m.dot p)
+    let hits ← l.mapM fun (e : Coedge) => (do
+      match ← e.edge.curve.meets wall with
+      | none => return none
+      | some places =>
+        let sides : List Curve.At := (e.edge.ends.map fun (a, b) => [a, b]).getD []
+        -- (At a corner, or touching: another way is tried.)
+        if sides.any fun a => (m.dot (e.edge.curve.point a - p)).isZero then return none
+        if e.edge.curve.frame?.isSome && places.length = 1 then return none
+        let inside := places.filter fun (a : Curve.At) => (way.dot (e.edge.curve.point a - p)).sign > 0 &&
+          match e.edge.ends, a with
+          | none, _ => true
+          | some (.t x, .t y), .t z => ((z - x).sign * (z - y).sign) < 0
+          | some (.turn x y, .turn x' y'), .turn x'' y'' =>
+            turnLt (turnFrom (x, y) (x'', y'')) (turnFrom (x, y) (x', y'))
+          | _, _ => false
+        return some inside.length : Res (Option Nat))
+    return (hits.mapM id).map fun (l : List Nat) => l.foldl (· + ·) 0 : Res (Option Nat))
+  let found := ways.findSome? fun (x, y) =>
+    match cast (u.smul (Surd.ofRat x) + w.smul (Surd.ofRat y)) with
+    | .ok (some k) => some (k % 2 = 1)
+    | _ => none
+  match found with
+  | some b => return b
+  | none => throw "which part of a plane a hole is in is not told"
+
 /-- A face's loops, a list to each connected part of it. -/
 def partsOf (f : Face) : Res (List (List (List Coedge))) := do
   let m ← match f.measure with
@@ -166,6 +200,38 @@ def partsOf (f : Face) : Res (List (List (List Coedge))) := do
   if m.parts = 1 then return [f.loops]
   if m.parts = f.loops.length then return f.loops.map ([·])
   match f.surf with
+  | .plane n _ =>
+    let sized ← f.loops.mapM fun l => do
+      let v ← l.mapM Coedge.moment
+      let area := fun (v : V3 Val) => Face.signed f.out (v.dot (V3.of n))
+      return (l, (Val.sum (v.map area)).enclose)
+    let outer := sized.filter (·.2.lo > 0)
+    let holes := sized.filter (·.2.lo ≤ 0)
+    -- A hole is the least outer loop's that goes round it.
+    let homes ← holes.mapM fun (h, _) => do
+      let some p := h.head?.map fun e => e.edge.curve.point ((e.edge.ends.map (·.1)).getD (.turn 1 0)) | throw "a hole of no edges"
+      let round ← outer.filterM fun (o, _) => goesRound n o p
+      match sortBy (fun a b => a.2.lo < b.2.lo) round with
+      | o :: _ => return (o.2.lo, h)
+      | [] => throw "a hole in no part of its plane"
+    return outer.map fun (o, v) => o :: (homes.filter (·.1 = v.lo)).map (·.2)
+  | .torus .. =>
+    -- Bands between two circles each: the least of those one circle can be in.
+    let pairs := Brep.pairs f.loops
+    let sized := pairs.filterMap fun (x, y) =>
+      match ({ f with loops := [x, y] } : Face).measure with
+      | .ok m => m.area.map fun a => (a.enclose.lo, [x, y])
+      | .error _ => none
+    let rec pick : Nat → List (Rat × List (List Coedge)) → List (List (List Coedge))
+      | 0, _ => []
+      | _, [] => []
+      | fuel + 1, x :: rest =>
+        let best := rest.foldl (fun b y => if y.1 < b.1 then y else b) x
+        let sameAs := fun (l m : List Coedge) => match l, m with | a :: _, b :: _ => a.is b | _, _ => false
+        best.2 :: pick fuel ((x :: rest).filter fun y => !y.2.any fun l => best.2.any (sameAs l))
+    let out := pick f.loops.length sized
+    if 2 * out.length ≠ f.loops.length then throw "which part of a torus a hole is in is not told"
+    return out
   | .cyl c a _ | .cone c a _ | .quad c a .. =>
     -- Bands, by twos along the axis.
     let round := f.loops.filter fun l => !((Val.sum (l.map (Face.turnAbout a))).terms.isEmpty)
@@ -267,8 +333,8 @@ def body (b : Brep) : W (List Nat) := do
       let third := (({ f with loops := loops } : Face).measure.toOption).map fun m =>
         Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of m.centre).dot m.vector + m.about)
       let box := match f.surf, loops with
-        | .sphere c r2, [] => some ((Box.point c).grow (Iv.sqrtHi (Iv.ofSurd r2).hi))
-        | .torus c _ R r, [] => some ((Box.point c).grow (up (R.abs + r)))
+        | .sphere c r2, _ => some ((Box.point c).grow (Iv.sqrtHi (Iv.ofSurd r2).hi))
+        | .torus c _ R r, _ => some ((Box.point c).grow (up (R.abs + r)))
         | .quad c a p q s, [] =>
           let m := p - q * q / (4 * s)
           some ((Box.point (c + a.smul (-(q / (2 * s))))).grow (Iv.sqrtHi (Iv.ofSurd (m - m / s * a.dot a)).hi))

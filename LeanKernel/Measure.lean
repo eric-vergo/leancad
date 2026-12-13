@@ -203,22 +203,30 @@ def measure (f : Face) : Res Part := do
     let at_ ← all.mapM fun e => match e.edge.curve, e.edge.ends with
       | .circle o _ .., none => .ok (Val.ofSurd (whole (a.dot (o - c) / a2)) * turnAbout a e)
       | _, _ => throw "a quadric's face with corners is not measured"
-    let ends ← do
-      -- (A cap is closed by the vertex that it holds.)
-      if (Val.sum (all.map (turnAbout a))).terms.isEmpty && !all.isEmpty then pure (0 : Surd) else
-        if s.isZero then pure (whole (-(p / q))) else
-          let root ← rootOf "a quadric's vertex" (q * q - 4 * p * s)
-          let x := whole ((-q - root) / (2 * s)); let y := whole ((-q + root) / (2 * s))
-          if all.isEmpty then pure (x - y) else
-            -- The cap lies up its axis where its edge goes backward about it.
-            let lo := if s.sign < 0 then y else y
-            let hi := if s.sign < 0 then x else x
-            pure (if ((Val.sum (all.map (turnAbout a))).enclose.lo > 0) = f.out then -(if s.sign < 0 then hi else -lo) else lo)
-    let round := 2 * Val.pi * Val.ofSurd ends
-    let about := if all.isEmpty then Val.ofSurd len * round
-      else Val.ofSurd len * (-(Val.sum at_) + signed f.out round)
+    -- Where it comes to its axis: `low` and `high` the two heights.
+    let (low, high) ← do
+      if s.isZero then pure (-(p / q), -(p / q)) else
+        let root := (q * q - 4 * p * s)
+        if root.sign < 0 then pure (0, 0) else
+          let root ← rootOf "a quadric's vertex" root
+          let x := (-q - root) / (2 * s); let y := (-q + root) / (2 * s)
+          pure (if (x - y).sign < 0 then (x, y) else (y, x))
+    let turn := (Val.sum (all.map (turnAbout a)))
+    -- (An edge with the face above it runs forward about the axis, seen from out of it: that
+    -- face is closed above by a vertex, and one below its edge by one below.)
+    let close ←
+      if all.isEmpty then pure (whole high - whole low)
+      else if turn.terms.isEmpty then pure (0 : Surd)
+      else if (turn.enclose.lo > 0) = f.out then pure (whole (if s.sign > 0 then low else high))
+      else pure (-(whole (if s.sign > 0 then high else low)))
+    let round := 2 * Val.pi * Val.ofSurd close
+    let about := Val.ofSurd len * (-(Val.sum at_) + signed f.out round)
     return ⟨vector, none, about, c, bands a f.loops true⟩
-  | .tube .. => throw "an elliptic cylinder's face is not measured"
+  | .tube c u w =>
+    let a := u.cross w
+    let len ← rootOf "an elliptic cylinder's axis" (a.dot a)
+    -- (x - c) · n dA is |u × w| to a radian and a length.
+    return ⟨vector, none, -(Val.ofSurd len * Val.sum (all.map (heightTurn c a len))), c, bands a f.loops false⟩
   | .sphere c r2 =>
     let r ← rootOf "a ball's radius" r2
     let whole := Val.ofSurd (4 * r2) * Val.pi
@@ -254,10 +262,10 @@ def measure (f : Face) : Res Part := do
   | .torus c a R r =>
     let len ← rootOf "a torus's axis" (a.dot a)
     let ring := Val.ofSurd (2 * R * r) * Val.pi   -- the area to a radian round
+    if (R - r).sign < 0 then throw "an apple or a lemon is not measured"
     if all.isEmpty then
       let area := 2 * Val.pi * ring
       return ⟨vector, area, signed f.out (Val.ofSurd (Surd.ofRat (3 / 2) * r) * area), c, 1⟩
-    if R.sign < 0 || (R - r).sign ≤ 0 then throw "an apple or a lemon with edges is not measured"
     if all.any fun e => e.edge.ends.isSome then throw "a torus's face with corners is not measured"
     let go := fun (e : Coedge) => (e.fwd = f.out)   -- as if looked at from out of the ring
     -- From each circle with the face on its left on to the next the other way.
@@ -322,7 +330,7 @@ def Brep.measure (b : Brep) : Res Report := do
   let parts ← faces.mapM fun f => do return (f.surf.kind, ← f.measure)
   let third := fun (p : Face.Part) =>
     Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of p.centre).dot p.vector + p.about)
-  let kinds := ["plane", "cylinder", "cone", "sphere", "torus", "quadric"].filterMap fun k =>
+  let kinds := ["plane", "cylinder", "cone", "sphere", "torus", "quadric", "elliptic cylinder"].filterMap fun k =>
     let n : Int := (parts.filter (·.1 = k)).foldl (fun n p => n + p.2.parts) 0
     if n = 0 then none else some (k, n)
   let points := (b.edges.filterMap fun e => e.ends.map fun (x, y) =>

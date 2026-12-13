@@ -119,21 +119,41 @@ def roots (a b c : Surd) : Res (List Surd) := do
 /-- Where a curve meets a surface: none where it lies on it. -/
 def meets (g : Curve) (s : Surf) : Res (Option (List At)) := do
   match g, s with
-  | line .., .torus .. => throw "a line against a torus is not done"
+  | line p v, s@(.torus ..) =>
+    -- Four of `t` at most: found where, about the middle, only its even powers are left.
+    let f := fun (t : Surd) => s.poly (p + v.smul t)
+    let (e, f1, f1', f2, f2') := (f 0, f 1, f (-1), f 2, f (-2))
+    let a := (f2 + f2' - 4 * (f1 + f1') + 6 * e) / 24
+    let c := (f1 + f1' - 2 * e) / 2 - a
+    let b := ((f2 - f2') - 2 * (f1 - f1')) / 12
+    let d := (f1 - f1') / 2 - b
+    -- t = u + m: a u⁴ + c' u² + d' u + e'
+    let m := -(b / (4 * a))
+    let c' := c + 3 * b * m + 6 * a * m * m
+    let d' := d + 2 * c * m + 3 * b * m * m + 4 * a * m * m * m
+    let e' := f m
+    if !d'.isZero then throw "where a line meets a torus is no square root"
+    let l ← (← roots a c' e').mapM fun x => do
+      if x.sign < 0 then return []
+      if x.isZero then return [At.t m]
+      let r ← rootOf "where a line meets a torus" x
+      return [At.t (m + r), At.t (m - r)]
+    return some l.flatten
   | line p v, s =>
     -- (A quadric along a line is a square in t: its jet at 0 is the whole of it.)
     let j := s.poly (Surf.along p v (vec 0 0 0))
     if j.c0.isZero && j.c1.isZero && j.c2.isZero then return none
     let ts ← roots j.c2 j.c1 j.c0
     return some (ts.map .t)
-  | circle c a _ _ r2, .torus c' a' R r =>
+  | circle c a u w r2, .torus c' a' R r =>
+    -- (On the circle it is of the fourth degree at most: zero at nine places, zero all round.)
+    let places : List (Rat × Rat) := [(1, 0), (0, 1), (-1, 0), (0, -1), (3/5, 4/5), (-3/5, 4/5), (3/5, -4/5), (-3/5, -4/5), (4/5, 3/5)]
+    if places.all fun (x, y) =>
+        ((Surf.torus c' a' R r).poly (c + u.smul (Surd.ofRat x) + w.smul (Surd.ofRat y))).isZero then return none
     -- (Only the circles of the torus itself, and those about its axis.)
     let d := c - c'
     if a.parallel a' && d.parallel a' then
-      let h2 := d.dot d
-      let s := r2 + h2 + R * R - r * r
-      if (s * s - 4 * R * R * r2).isZero then return none else return some []
-    if a.dot a' = 0 && d.dot a' = 0 && a.dot d = 0 && r2 = r * r && d.dot d = R * R then return none
+      return some []
     if a.dot a' = 0 && a.dot d = 0 && d.dot a' = 0 && r2 = r * r then return some []
     throw "a circle aslant to a torus is not done"
   | ellipse .., .torus .. => throw "an ellipse against a torus is not done"
@@ -311,6 +331,13 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
       let na := n.dot a
       let lift := fun (v : P3) => v - a.smul (n.dot v / na)
       return some [.ellipse (c - a.smul ((n.dot c - d) / na)) (lift u) (lift w)]
+  let planeCone := fun (n : P3) (d : Surd) (c a : P3) (k2 : Surd) => do
+    if !(n.dot c - d).isZero then return ← aslant n d (.cone c a k2) c a
+    let b := a.cross n
+    let g := a - n.smul (a.dot n / n.dot n)
+    let ag := a.dot g
+    pair (((1 + k2) * ag * ag / a.dot a - g.dot g) / b.dot b) "a plane's lines on a cone"
+      fun off => line c (g + b.smul off)
   let go := fun (s t : Surf) => (do
     match s, t with
     | .plane n d, .plane m e =>
@@ -336,13 +363,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
       -- n · (c + u cos + w sin) = d
       let some l ← Curve.meets (.ellipse c u w) (.plane n d) | return none
       return some (l.map fun at_ => .line ((Curve.ellipse c u w).point at_) a)
-    | .plane n d, .cone c a k2 =>
-      if !(n.dot c - d).isZero then return ← aslant n d (.cone c a k2) c a
-      let b := a.cross n
-      let g := a - n.smul (a.dot n / n.dot n)
-      let ag := a.dot g
-      pair (((1 + k2) * ag * ag / a.dot a - g.dot g) / b.dot b) "a plane's lines on a cone"
-        fun off => line c (g + b.smul off)
+    | .plane n d, .cone c a k2 => planeCone n d c a k2
     | .plane n d, .quad c a p q s => aslant n d (.quad c a p q s) c a
     | .plane n d, .torus c a R r =>
       if (n.dot a).isZero && (d - n.dot c).isZero then
@@ -355,6 +376,8 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
       let n2 := n.dot n
       let a2 := a.dot a
       let na := n.dot a
+      -- (Upright, it may miss or only touch it.)
+      if na.isZero && ((d - n.dot c) * (d - n.dot c) - n2 * (R + r) * (R + r)).sign ≥ 0 && R.sign > 0 then return some []
       if (d - n.dot c).isZero && (na * na * R * R - n2 * a2 * (R * R - r * r)).isZero && (R - r).sign > 0 then
         let b := (a.cross n)
         let o := b.smul (r / (← rootOf "a torus's section" (b.dot b)))
@@ -384,6 +407,12 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
       pair ((r2 - s * s * d2) / b.dot b) "two cylinders' lines" fun off =>
         line (c + d.smul s + b.smul off) a
     | .cone c a k2, .cone c' a' k2' =>
+      if c ≠ c' && k2 = k2' && a.parallel a' then
+        -- Of one angle and upright alike, they differ by a plane.
+        let f := fun (p : P3) => (Surf.cone c a k2).poly p - (Surf.cone c' a' k2').poly p
+        let f0 := f (vec 0 0 0)
+        let n := vec (f (vec 1 0 0) - f0) (f (vec 0 1 0) - f0) (f (vec 0 0 1) - f0)
+        return ← planeCone n (-f0) c a k2
       if c ≠ c' || k2 ≠ k2' then return none
       -- One apex and one angle: in the plane between their axes.
       let n := a - a'.smul (← rootOf "two cones' axes" (a.dot a / a'.dot a'))

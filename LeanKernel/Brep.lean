@@ -124,24 +124,21 @@ def joined : List (Curve.At × Curve.At × List Use) → List (Curve.At × Curve
 cross each other no third surface need pass. -/
 def edgesOf (tab : Table) (rule : Rule) (g : Curve) (more : List Surf) : Res (List Edge) := do
   let surfs := tab.map (·.1)
-  -- (A surface whose box the circle misses tells nothing along it.)
-  let seen := tab.zipIdx.filter fun ((_, b), _) =>
-    match b, g.box? with
-    | some b, some c => (b.meet c).isSome
-    | _, _ => true
-  let near := fun (s : Surf) (b : Option Box) => do
+  -- (Only the places the curve reaches tell.)
+  let own : Place := ⟨g.box?, []⟩
+  let seen := tab.zipIdx.filterMap fun ((s, l), i) =>
+    let l := l.filterMap own.meet
+    if l.isEmpty then none else some (s, l, i)
+  let near := fun (s : Surf) (l : List Place) => do
     match g.meets s with
     | .ok m => return m
     | .error why =>
       -- (Not found, but they may be shown not to meet.)
       let holders := surfs.filter fun t => match g.meets t with | .ok none => true | _ => false
-      let box := match b, g.box? with
-        | some b, some c => b.meet c
-        | b, c => b.or c
-      match box with
-      | some box => if apart3 (s :: holders) 40 box then return some [] else throw why
-      | none => throw why
-  let met ← seen.mapM fun ((s, b), i) => do return (i, s, ← near s b)
+      if l.all fun p => p.flat || (match p.box with
+        | some box => apart (s :: holders) p.planes 40 box
+        | none => false) then return some [] else throw why
+  let met ← seen.mapM fun (s, l, i) => do return (i, s, ← near s l)
   let on := met.filterMap fun (i, _, m) => if m.isNone then some i else none
   let cuts := (met.filterMap fun (_, _, m) => m).flatten
   let cuts := cuts ++ ((← more.mapM g.meets).filterMap id).flatten
@@ -186,14 +183,10 @@ def edgesOf (tab : Table) (rule : Rule) (g : Curve) (more : List Surf) : Res (Li
         return parts.filterMap fun (a, b, u) => if u.isEmpty then none else some ⟨g, some (a, b), u⟩
       | [] => return []
 
-/-- The curves of two surfaces, where either's side can matter. -/
-def curvesOf (a b : Surf × Option Box) : Res (List (Curve × List Surf)) := do
-  let box := match a.2, b.2 with
-    | some x, some y => some (x.meet y)
-    | some x, none => some (some x)
-    | none, some y => some (some y)
-    | none, none => none
-  if let some none := box then return []
+/-- The curves of two surfaces, where both their sides can matter. -/
+def curvesOf (a b : Surf × List Place) : Res (List (Curve × List Surf)) := do
+  let places := (a.2.flatMap fun p => b.2.filterMap p.meet).filter (!·.flat)
+  if places.isEmpty then return []
   let found := crossings a.1 b.1
   match found with
   | .ok (some l) =>
@@ -207,13 +200,10 @@ def curvesOf (a b : Surf × Option Box) : Res (List (Curve × List Surf)) := do
     let why := match found with
       | .error e => e
       | _ => "they cross in no line, circle or ellipse"
-    match box with
-    | some (some x) =>
-      -- (In a box with no thickness the curve is another pair's, or single points.)
-      let flat := x.lo.1 = x.hi.1 || x.lo.2.1 = x.hi.2.1 || x.lo.2.2 = x.hi.2.2
-      if flat || apart a.1 b.1 30 x then return []
-      throw s!"a {a.1.kind} and a {b.1.kind}: {why}"
-    | _ => throw s!"a {a.1.kind} and a {b.1.kind}: {why}"
+    if places.all fun p => (match p.box with
+      | some box => apart [a.1, b.1] p.planes 28 box
+      | none => false) then return []
+    throw s!"a {a.1.kind} and a {b.1.kind}: {why}"
 
 def pairs {α : Type} : List α → List (α × α)
   | [] => []
@@ -245,7 +235,7 @@ def wholeAt (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) : Res (Option
 
 /-- The boundary of a recipe, or why this kernel does not make it. -/
 def make (solid : Solid) : Res Brep := do
-  let (tab, rule) := solid.number []
+  let (tab, rule) := solid.number (some ⟨none, []⟩) []
   let surfs := tab.map (·.1)
   let curves := (← (pairs tab).mapM fun (a, b) => curvesOf a b).flatten
   let curves := curves.foldl (init := ([] : List (Curve × List Surf))) fun acc g =>

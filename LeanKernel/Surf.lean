@@ -216,20 +216,37 @@ def halves (b : Box) : List Box :=
     [⟨b.lo, (b.hi.1, b.hi.2.1, m)⟩, ⟨(b.lo.1, b.lo.2.1, m), b.hi⟩]
 end Box
 
-/-- Whether two surfaces are shown to share no point in a box, by halving it `fuel` deep: the
-search of `cadrs/lean/BRep/Search.lean`, a box cleared where either polynomial's enclosure
-over it has no zero. -/
-def apart (s t : Surf) : Nat → Box → Bool
-  | 0, _ => false
-  | fuel + 1, b =>
-    let p := b.ivs
-    !(s.poly p).hasZero || !(t.poly p).hasZero || b.halves.all (apart s t fuel)
+/-- Where a surface's side can matter: in a box, if there is one, and on the kept side of some
+planes. -/
+structure Place where
+  box : Option Box
+  planes : List (P3 × Surd)
+deriving Repr, Inhabited
 
-/-- The same of three surfaces, or of a surface and a curve, given by the two it lies on. -/
-def apart3 (l : List Surf) : Nat → Box → Bool
+/-- What is in both; none where that is nothing. -/
+def Place.meet (a b : Place) : Option Place :=
+  match a.box, b.box with
+  | some x, some y => (x.meet y).map fun z => ⟨some z, a.planes ++ b.planes⟩
+  | x, y => some ⟨x.or y, a.planes ++ b.planes⟩
+
+/-- Whether it has no thickness: nothing in a box, or two planes that face each other at one
+place. A curve that two surfaces cross in there lies in that plane, and is found as the plane's
+own crossing with either; or they share single points. -/
+def Place.flat (a : Place) : Bool :=
+  (match a.box with
+    | some x => x.lo.1 = x.hi.1 || x.lo.2.1 = x.hi.2.1 || x.lo.2.2 = x.hi.2.2
+    | none => false) ||
+  a.planes.any fun (n, d) => a.planes.any fun (m, e) =>
+    n.parallel m && (n.dot m).sign < 0 && ((m.smul d - n.smul e).isZero || (d * (m.dot m) - e * (n.dot m)).sign < 0)
+
+/-- Whether some surfaces are shown to share no point of a place, by halving its box `fuel`
+deep: the search of `lean/BRep/Search.lean` in cadrs, a box cleared where the enclosure over it
+of any one's polynomial has no zero, or where it is beyond a plane. -/
+def apart (l : List Surf) (planes : List (P3 × Surd)) : Nat → Box → Bool
   | 0, _ => false
   | fuel + 1, b =>
     let p := b.ivs
-    l.any (fun s => !(s.poly p).hasZero) || b.halves.all (apart3 l fuel)
+    l.any (fun s => !(s.poly p).hasZero) || planes.any (fun (n, d) => ((Surf.plane n d).poly p).lo > 0) ||
+      b.halves.all (apart l planes fuel)
 
 end LeanKernel

@@ -43,33 +43,50 @@ def Rule.eval (within : Nat → Bool) : Rule → Bool
   | and a b => a.eval within && b.eval within
   | but a b => a.eval within && !b.eval within
 
-/-- The different surfaces of a recipe, each with a box out of which its side never matters
-(none where there is no such box). -/
-abbrev Table := List (Surf × Option Box)
+/-- The different surfaces of a recipe, each with the places in which its side can matter. -/
+abbrev Table := List (Surf × List Place)
 
 /-- A surface's number in the table and whether it faces the other way, the table grown by it
 where it is new. -/
-def Table.put (s : Surf) (box : Option Box) : Table → Table × Nat × Bool
-  | [] => ([(s, box)], 0, false)
-  | (t, b) :: rest =>
+def Table.put (s : Surf) (at_ : Option Place) : Table → Table × Nat × Bool
+  | [] => ([(s, at_.toList)], 0, false)
+  | (t, l) :: rest =>
     match t.same s with
-    | some flip =>
-      let b := match b, box with
-        | some b, some c => some (b.join c)
-        | _, _ => none
-      ((t, b) :: rest, 0, flip)
+    | some flip => ((t, l ++ at_.toList) :: rest, 0, flip)
     | none =>
-      let (rest, i, flip) := put s box rest
-      ((t, b) :: rest, i + 1, flip)
+      let (rest, i, flip) := put s at_ rest
+      ((t, l) :: rest, i + 1, flip)
 
-def Solid.number (tab : Table) : Solid → Table × Rule
+/-- A place that holds all of a recipe. -/
+def Solid.place : Solid → Option Place
+  | .prim sides box => some ⟨box, sides.filterMap fun (s, flip) => match s with
+    | .plane n d => some (if flip then (-n, -d) else (n, d))
+    | _ => none⟩
+  | .union a b => match a.place, b.place with
+    | some ⟨some x, _⟩, some ⟨some y, _⟩ => some ⟨some (x.join y), []⟩
+    | none, p => p
+    | p, none => p
+    | _, _ => some ⟨none, []⟩
+  | .inter a b => do (← a.place).meet (← b.place)
+  | .diff a _ => a.place
+
+/-- The recipe over its numbered surfaces. Outside of `limit` it does not matter: what is met
+with another matters in the other only, and what is cut in what it is cut from. -/
+def Solid.number (limit : Option Place) (tab : Table) : Solid → Table × Rule
   | .prim sides box =>
+    let own := do (← limit).meet (← (Solid.prim sides box).place)
     let (tab, l) := sides.foldl (fun (acc : Table × List (Nat × Bool)) (s, flip) =>
-      let (tab, i, turned) := acc.1.put s box
+      let (tab, i, turned) := acc.1.put s own
       (tab, (i, flip != turned) :: acc.2)) (tab, [])
     (tab, .all l)
-  | .union a b => let (tab, x) := a.number tab; let (tab, y) := b.number tab; (tab, .or x y)
-  | .inter a b => let (tab, x) := a.number tab; let (tab, y) := b.number tab; (tab, .and x y)
-  | .diff a b => let (tab, x) := a.number tab; let (tab, y) := b.number tab; (tab, .but x y)
+  | .union a b => let (tab, x) := a.number limit tab; let (tab, y) := b.number limit tab; (tab, .or x y)
+  | .inter a b =>
+    let (tab, x) := a.number (do (← limit).meet (← b.place)) tab
+    let (tab, y) := b.number (do (← limit).meet (← a.place)) tab
+    (tab, .and x y)
+  | .diff a b =>
+    let (tab, x) := a.number limit tab
+    let (tab, y) := b.number (do (← limit).meet (← a.place)) tab
+    (tab, .but x y)
 
 end LeanKernel

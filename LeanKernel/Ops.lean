@@ -10,6 +10,41 @@ def ratio (a b : Int) : Surd := Surd.ofRat ((a : Rat) / (b : Rat))
 /-- The root of a whole number. -/
 def root (n : Nat) : Surd := Surd.sqrtRat n
 
+/-- The root of a rational from zero up. -/
+def sqrt (q : Rat) : Surd := Surd.sqrtRat q
+
+/-- `x - x³/3! + x⁵/5! …` and `1 - x²/2! + …`, as rationals of 40 places, `x` up to 4. -/
+def sinCos (x : Rat) : Rat × Rat :=
+  let cut := fun (q : Rat) => mkRat (q * (10 ^ 40 : Nat)).floor (10 ^ 40)
+  let rec go : Nat → Nat → Rat → Rat × Rat → Rat × Rat
+    | 0, _, _, acc => acc
+    | n + 1, k, t, (s, c) =>
+      let t' := cut (t * x / (k + 1 : Nat))
+      let acc := match k % 4 with
+        | 0 => (s, c + t) | 1 => (s + t, c) | 2 => (s, c - t) | _ => (s - t, c)
+      go n (k + 1) t' acc
+  go 60 0 1 (0, 0)
+
+/-- An angle in degrees as its cosine and sine: exact for every 30° and 45°. Any other is
+rounded, to within 10⁻¹³, to one whose cosine and sine are both rational: an input no more
+exact than its decimals, but a true turn. -/
+def degrees (a : Rat) : Surd × Surd :=
+  let quarters := (a / 90).floor
+  let rest := a - 90 * quarters
+  let h : Surd := Surd.ofRat (1 / 2)
+  let (c, s) : Surd × Surd :=
+    if rest = 0 then (1, 0) else if rest = 30 then (root 3 * h, h) else if rest = 45 then (root 2 * h, root 2 * h)
+    else if rest = 60 then (h, root 3 * h)
+    else
+      let pi := (Iv.pi.lo + Iv.pi.hi) / 2
+      let (s, c) := sinCos (pi * rest / 360)
+      let t := mkRat (s / c * (10 ^ 13 : Nat)).floor (10 ^ 13)
+      (Surd.ofRat ((1 - t * t) / (1 + t * t)), Surd.ofRat (2 * t / (1 + t * t)))
+  match quarters % 4 with
+  | 0 => (c, s) | 1 => (-s, c) | 2 => (-c, -s) | _ => (s, -c)
+
+def tanDeg (a : Rat) : Surd := let (c, s) := degrees a; s / c
+
 def up (x : Surd) : Rat := (Iv.ofSurd x).hi
 
 namespace Solid
@@ -51,6 +86,21 @@ def frustum (p q : P3) (r s : Surd) : Solid :=
 
 def ring (c a : P3) (R r : Surd) : Solid :=
   prim [(.torus c a R r, false)] (some ((Box.point c).grow (up (R + r))))
+
+/-- Every point with `ρ² ≤ p + q z + s z²` about the z axis, between two heights. -/
+def quadric (p q s lo hi : Surd) : Solid :=
+  let rho2 := fun (z : Surd) => (Iv.ofSurd (p + q * z + s * z * z)).hi
+  -- (Widest at an end or, where it closes in, in the middle.)
+  let mid := if s.sign < 0 then rho2 (-(q / (2 * s))) else 0
+  let r := Iv.sqrtHi (max 0 (max mid (max (rho2 lo) (rho2 hi))))
+  let z := (Box.point (vec 0 0 lo)).join (Box.point (vec 0 0 hi))
+  prim [(.quad (vec 0 0 0) (vec 0 0 1) p q s, false), (.plane (vec 0 0 1) hi, false), (.plane (vec 0 0 (-1)) (-lo), false)]
+    (some ⟨(-r, -r, z.lo.2.2), (r, r, z.hi.2.2)⟩)
+
+/-- The ellipse of half axes `a` along x and `b` along y, drawn up from `lo` to `hi`. -/
+def ellipticCylinder (a b lo hi : Surd) : Solid :=
+  prim [(.tube (vec 0 0 0) (vec a 0 0) (vec 0 b 0), false), (.plane (vec 0 0 1) hi, false), (.plane (vec 0 0 (-1)) (-lo), false)]
+    (some ((Box.point (vec a b lo)).join (Box.point (vec (-a) (-b) hi))))
 
 def unions : List Solid → Solid
   | [] => prim [(.plane (vec 0 0 1) 0, false), (.plane (vec 0 0 (-1)) (-1), false)] none
@@ -100,24 +150,207 @@ def extrude (outline : List P2) (lo hi : Surd) : Solid :=
     prim (walls ++ [(.plane (vec 0 0 1) hi, false), (.plane (vec 0 0 (-1)) (-lo), false)])
       (match boxes with | b :: rest => some (rest.foldl Box.join b) | [] => none))
 
+/-- What lies left of the line from `a` to `b`, of points `(ρ, z)` turned about the z axis: a
+surface and whether it is out of it; nothing where the line is the axis. -/
+def turnedSide (a b : P2) : Option (Surf × Bool) :=
+  let z := vec 0 0 1
+  -- `α ρ + β z ≤ γ`
+  let α := b.2 - a.2
+  let β := a.1 - b.1
+  let γ := α * a.1 + β * a.2
+  if α.isZero then some (Surf.plane (vec 0 0 β) γ, false)
+  else if β.isZero then
+    if a.1.isZero then none else some (Surf.cyl (vec 0 0 0) z (a.1 * a.1), α.sign < 0)
+  else
+    -- (Its apex, and the way its `ρ = (γ - β z) / α` opens.)
+    let k := β / α
+    some (Surf.cone (vec 0 0 (γ / β)) (vec 0 0 (-k)) (k * k), α.sign < 0)
+
+def joinBoxes (l : List Box) : Option Box := match l with | b :: rest => some (rest.foldl Box.join b) | [] => none
+
 /-- An outline of points `(ρ, z)`, `ρ ≥ 0`, turned whole about the z axis. -/
 def revolve (outline : List P2) : Solid :=
-  let z := vec 0 0 1
   unions ((convexParts outline.length (ccw outline)).map fun part =>
-    let walls := (sides part).filterMap fun (a, b) =>
-      -- Within: to the left of the side, `α ρ + β z ≤ γ`.
-      let α := b.2 - a.2
-      let β := a.1 - b.1
-      let γ := α * a.1 + β * a.2
-      if α.isZero then some (Surf.plane (vec 0 0 β) γ, false)
-      else if β.isZero then
-        if a.1.isZero then none else some (Surf.cyl (vec 0 0 0) z (a.1 * a.1), α.sign < 0)
-      else
-        -- (Its apex, and the way its `ρ = (γ - β z) / α` opens.)
-        let k := β / α
-        some (Surf.cone (vec 0 0 (γ / β)) (vec 0 0 (-k)) (k * k), α.sign < 0)
-    let boxes := part.map fun p => (Box.point (vec p.1 p.1 p.2)).join (Box.point (vec (-p.1) (-p.1) p.2))
-    prim walls (match boxes with | b :: rest => some (rest.foldl Box.join b) | [] => none))
+    prim ((sides part).filterMap fun (a, b) => turnedSide a b) (joinBoxes (part.map fun p =>
+      (Box.point (vec p.1 p.1 p.2)).join (Box.point (vec (-p.1) (-p.1) p.2)))))
+
+/-! ### Outlines with arcs -/
+
+/-- On from where an outline has come to: straight, or round a centre, counter-clockwise or
+not. -/
+inductive Leg where
+  | to (p : P2)
+  | arc (centre : P2) (ccw : Bool) (p : P2)
+
+def Leg.stop : Leg → P2 | to p => p | arc _ _ p => p
+
+/-- The region within a closed outline (the last leg runs back to the start): convex parts of
+the polygon of its corners, and for each arc the disc's part beyond its chord, added or cut. -/
+structure Region where
+  flat : List (List P2)
+  added : List (P2 × Surd × P2 × P2)
+  cut : List (P2 × Surd × P2 × P2)
+
+def region (start : P2) (legs : List Leg) : Region :=
+  let starts := start :: legs.map Leg.stop
+  let corners := (starts.zip (legs.map some ++ [none])).foldr (init := ([] : List P2)) fun (p, _) acc =>
+    if acc.head? = some p then acc else p :: acc
+  let corners := if corners.getLast? = some start && corners.length > 1 then corners.dropLast else corners
+  let twice := (sides corners).foldl (fun acc (a, b) => acc + (a.1 * b.2 - a.2 * b.1)) (0 : Surd)
+  let arcs := (starts.zip legs).filterMap fun (a, l) => match l with
+    | .to _ => none
+    | .arc c turn b =>
+      let r2 := (a.1 - c.1) * (a.1 - c.1) + (a.2 - c.2) * (a.2 - c.2)
+      -- (Its chord so that the arc's part lies left of it.)
+      some (turn, if turn then (c, r2, b, a) else (c, r2, a, b))
+  -- (Of two arcs alone the corners have no area: they are drawn counter-clockwise.)
+  let anti := twice.sign ≥ 0
+  ⟨convexParts corners.length (ccw corners), (arcs.filter (·.1 = anti)).map (·.2), (arcs.filter (·.1 ≠ anti)).map (·.2)⟩
+
+/-- An outline drawn up from `z = lo` to `z = hi`. -/
+def extrudePath (start : P2) (legs : List Leg) (lo hi : Surd) : Solid :=
+  let g := region start legs
+  let ends : List (Surf × Bool) := [(.plane (vec 0 0 1) hi, false), (.plane (vec 0 0 (-1)) (-lo), false)]
+  let side := fun ((a, b) : P2 × P2) =>
+    let n := vec (b.2 - a.2) (a.1 - b.1) 0
+    (Surf.plane n (n.dot (vec a.1 a.2 0)), false)
+  let round := fun ((c, r2, a, b) : P2 × Surd × P2 × P2) =>
+    let r := (Iv.sqrtHi (Iv.ofSurd r2).hi)
+    let b' := (Box.point (vec c.1 c.2 0)).grow r
+    let z := (Box.point (vec 0 0 lo)).join (Box.point (vec 0 0 hi))
+    prim ((Surf.cyl (vec c.1 c.2 0) (vec 0 0 1) r2, false) :: side (a, b) :: ends)
+      (some ⟨(b'.lo.1, b'.lo.2.1, z.lo.2.2), (b'.hi.1, b'.hi.2.1, z.hi.2.2)⟩)
+  let flat := g.flat.map fun part => prim ((sides part).map side ++ ends)
+    (joinBoxes (part.map fun p => (Box.point (vec p.1 p.2 lo)).join (Box.point (vec p.1 p.2 hi))))
+  cuts (unions (flat ++ g.added.map round)) (g.cut.map round)
+
+/-- An outline of points `(ρ, z)`, `ρ ≥ 0`, turned whole about the z axis. -/
+def revolvePath (start : P2) (legs : List Leg) : Res Solid := do
+  let g := region start legs
+  let round := fun ((c, r2, a, b) : P2 × Surd × P2 × P2) => do
+    let s ← if c.1.isZero then pure (Surf.sphere (vec 0 0 c.2) r2) else
+      pure (Surf.torus (vec 0 0 c.2) (vec 0 0 1) c.1 (← rootOf "an arc's radius" r2))
+    let r := (Iv.sqrtHi (Iv.ofSurd r2).hi)
+    let out := (Iv.ofSurd c.1).hi + r
+    let z := (Box.point (vec 0 0 c.2)).grow r
+    return prim ((s, false) :: (turnedSide a b).toList) (some ⟨(-out, -out, z.lo.2.2), (out, out, z.hi.2.2)⟩)
+  let flat := g.flat.map fun part => prim ((sides part).filterMap fun (a, b) => turnedSide a b)
+    (joinBoxes (part.map fun p => (Box.point (vec p.1 p.1 p.2)).join (Box.point (vec (-p.1) (-p.1) p.2))))
+  return cuts (unions (flat ++ (← g.added.mapM round))) (← g.cut.mapM round)
+
+/-- The least convex solid that holds some points, not all in one plane. -/
+def hull (points : List P3) : Solid :=
+  let points := points.foldl (fun acc p => if acc.contains p then acc else p :: acc) ([] : List P3)
+  let planes := (Brep.pairs points).flatMap fun (p, q) => points.filterMap fun r =>
+    let n := (q - p).cross (r - p)
+    if n.isZero then none else
+      let d := n.dot p
+      let s := points.map fun x => (n.dot x - d).sign
+      if s.all (· ≤ 0) then some (Surf.plane n d) else if s.all (· ≥ 0) then some (.plane (-n) (-d)) else none
+  let planes := planes.foldl (fun acc s => if acc.any fun t => t.same s = some false then acc else s :: acc) []
+  prim (planes.map (·, false)) (joinBoxes (points.map Box.point))
+
+/-- The corners of the block between two. -/
+def corners (a b : P3) : List P3 :=
+  [a.x, b.x].flatMap fun x => [a.y, b.y].flatMap fun y => [a.z, b.z].map fun z => vec x y z
+
+/-- What a convex solid with these corners passes through as it slides by `d`. -/
+def slidHull (points : List P3) (d : P3) : Solid := hull (points ++ points.map (· + d))
+
+/-! ### Placing -/
+
+/-- The recipe with each surface and box changed. -/
+def mapped (f : Surf → Res (Surf × Bool)) (g : Box → Box) : Solid → Res Solid
+  | prim sides box => do
+    return prim (← sides.mapM fun (s, flip) => do let (t, turn) ← f s; return (t, flip != turn)) (box.map g)
+  | union a b => do return union (← a.mapped f g) (← b.mapped f g)
+  | inter a b => do return inter (← a.mapped f g) (← b.mapped f g)
+  | diff a b => do return diff (← a.mapped f g) (← b.mapped f g)
+
+/-- `(x, y, z)` carried to `o + x·i + y·j + z·k`: `i`, `j`, `k` of one length, square to each
+other. Their length scales the solid. -/
+def placed (s : Solid) (o i j k : P3) : Res Solid := do
+  let l2 := i.dot i
+  if j.dot j ≠ l2 || k.dot k ≠ l2 || !(i.dot j).isZero || !(j.dot k).isZero || !(k.dot i).isZero then
+    throw "placed by a frame that is not square"
+  let l ← rootOf "a frame's length" l2
+  let way := fun (v : P3) => i.smul v.x + j.smul v.y + k.smul v.z
+  let at_ := fun (p : P3) => o + way p
+  let surf := fun (s : Surf) => (match s with
+    | .plane n d => let m := way n; .plane m (d * l2 + m.dot o)
+    | .sphere c r2 => .sphere (at_ c) (r2 * l2)
+    | .cyl c a r2 => .cyl (at_ c) (way a) (r2 * l2)
+    | .cone c a k2 => .cone (at_ c) (way a) k2
+    | .torus c a R r => .torus (at_ c) (way a) (R * l) (r * l)
+    | .quad c a p q s => .quad (at_ c) (way a) (p * l2) (q * l2) (s * l2)
+    | .tube c u w => .tube (at_ c) (way u) (way w) : Surf)
+  let box := fun (b : Box) =>
+    let v := b.ivs
+    let of := fun (o x y z : Surd) => Iv.ofSurd o + v.x * Iv.ofSurd x + v.y * Iv.ofSurd y + v.z * Iv.ofSurd z
+    let x := of o.x i.x j.x k.x
+    let y := of o.y i.y j.y k.y
+    let z := of o.z i.z j.z k.z
+    (⟨(x.lo, y.lo, z.lo), (x.hi, y.hi, z.hi)⟩ : Box)
+  s.mapped (fun s => .ok (surf s, false)) box
+
+def moved (s : Solid) (o : P3) : Res Solid := s.placed o (vec 1 0 0) (vec 0 1 0) (vec 0 0 1)
+def scaled (s : Solid) (k : Surd) : Res Solid := s.placed (vec 0 0 0) (vec k 0 0) (vec 0 k 0) (vec 0 0 k)
+/-- Drawn in the plane `y = 0`, its second coordinate up: `(x, y, z)` carried to `(x, -z, y)`. -/
+def upright (s : Solid) : Res Solid := s.placed (vec 0 0 0) (vec 1 0 0) (vec 0 0 1) (vec 0 (-1) 0)
+/-- Turned about the z axis by the angle of a cosine and a sine. -/
+def turned (s : Solid) (cos sin : Surd) : Res Solid :=
+  s.placed (vec 0 0 0) (vec cos sin 0) (vec (-sin) cos 0) (vec 0 0 1)
+
+/-! ### Faces moved -/
+
+/-- A surface moved out along its normals by `t`, in where it is below zero; none where nothing
+is left of what it holds. -/
+def Surf.out (s : Surf) (t : Surd) : Res (Option Surf) := do
+  match s with
+  | .plane n d => return some (.plane n (d + t * (← rootOf "a plane's normal" (n.dot n))))
+  | .sphere c r2 =>
+    let r := (← rootOf "a ball's radius" r2) + t
+    return if r.sign ≤ 0 then none else some (.sphere c (r * r))
+  | .cyl c a r2 =>
+    let r := (← rootOf "a cylinder's radius" r2) + t
+    return if r.sign ≤ 0 then none else some (.cyl c a (r * r))
+  | .cone c a k2 =>
+    -- Its apex goes back by t / sin.
+    let sin ← rootOf "a cone's angle" (k2 / (1 + k2) * a.dot a)
+    return some (.cone (c - a.smul (t / sin)) a k2)
+  | .torus c a R r =>
+    let r := r + t
+    if r.sign ≤ 0 then return none
+    return some (.torus c a R r)
+  | _ => throw s!"a {s.kind}'s surface moved out is none of these"
+
+/-- The recipe with each of its faces moved out by `t`, the moved faces run on until they meet,
+so that edges stay sharp; the surfaces `still` holds stay. It is the solid of every point at
+least `-t` inside for what is met and cut of balls, half spaces and the like. A union's parts
+would each be moved: refused. -/
+def sharply (t : Surd) (still : Surf → Bool) : Solid → Res Solid
+  | prim sides box => do
+    let grown := box.map fun b => if t.sign > 0 then b.grow (up t * 8) else b
+    let empty := prim [(.plane (vec 0 0 1) 0, false), (.plane (vec 0 0 (-1)) (-1), false)] (some ⟨(0, 0, 0), (0, 0, 0)⟩)
+    let l ← sides.mapM fun (s, flip) => do
+      if still s then return some (some (s, flip))
+      match ← Surf.out s (if flip then -t else t) with
+      | some s => return some (some (s, flip))
+      | none => return if flip then some none else none
+    match l.mapM id with
+    | none => return empty
+    | some l => return prim (l.filterMap id) grown
+  | inter a b => do return inter (← a.sharply t still) (← b.sharply t still)
+  | diff a b => do return diff (← a.sharply t still) (← b.sharply (-t) still)
+  | union _ _ => throw "a union's faces are not moved one part at a time"
+
+/-- The solid less what is more than `t` in from its faces, those on the surfaces `opening`
+holds left out: they are the wall's rim. -/
+def shell (s : Solid) (t : Surd) (opening : Surf → Bool) : Res Solid := do
+  return s \ (← s.sharply (-t) opening)
+
+/-- An opening: the plane with this way out. -/
+def facing (n : P3) (d : Surd) : Surf → Bool := fun s => ((Surf.plane n d).same s) = some false
 
 /-- The part of a solid from `+x` round to the angle of the given cosine and sine, half a turn
 at most. -/
