@@ -172,20 +172,20 @@ structure Table where
   pts : Array Pt
   parts : Nat
 
-def Table.at_ (g : Table) (t : Float) : Pt := Id.run do
+def Table.sum (pts : Array Pt) (i : Nat) (y x1 x2 x3 all w : Float) : Nat → Pt
+  | 0 => let m := 1 / all; ⟨x1 * m, x2 * m, x3 * m⟩
+  | n + 1 =>
+    let k := 8 - n
+    let e := y - k.real
+    let p := pts[i + k]!
+    if e == 0 then p else
+      let c := w / e
+      -- (The weights: 1, -8, 28, …)
+      Table.sum pts i y (x1 + c * p.x) (x2 + c * p.y) (x3 + c * p.z) (all + c) (-w * (8 - k.real) / (k.real + 1)) n
+def Table.at_ (g : Table) (t : Float) : Pt :=
   let x := t * g.parts.real
   let i := min (g.parts - 1) (max 0 x).floor.toUInt64.toNat
-  let y := (x - i.real) * 8
-  let mut sum : Pt := ⟨0, 0, 0⟩; let mut all := 0.0
-  let mut w := 1.0
-  for k in [0:9] do
-    let e := y - k.real
-    if e == 0 then return g.pts[i * 8 + k]!
-    let c := w / e
-    sum := sum + (g.pts[i * 8 + k]!).smul c; all := all + c
-    -- (The weights: 1, -8, 28, …)
-    w := -w * (8 - k.real) / (k.real + 1)
-  return sum.smul (1 / all)
+  Table.sum g.pts (i * 8) ((x - i.real) * 8) 0 0 0 0 1 9
 
 /-- So many parts that they keep to it as well as it is known. -/
 def tabled (f : Path) (tol : Float) : Table := Id.run do

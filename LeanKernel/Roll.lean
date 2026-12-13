@@ -95,6 +95,11 @@ def Spine.sheet (s : Spine) : Skin := rolled s.path s.a s.b s.r
 def wedge (l : Array Spine) (reach : Float) : Pt → Float :=
   let n := 24
   let places := l.map fun s => (Array.range (n + 1)).map fun i => s.path (i.real / n.real)
+  -- (What each lies within, with all it can reach.)
+  let boxes := places.map fun q =>
+    let step := (Array.range n).foldl (fun m i => max m (q[i + 1]! - q[i]!).len) 0 + reach
+    let g : Pt := ⟨step, step, step⟩
+    (q.foldl lower q[0]! - g, q.foldl upper q[0]! + g)
   let lo := places.foldl (fun m q => q.foldl lower m) places[0]![0]!
   let hi := places.foldl (fun m q => q.foldl upper m) places[0]![0]!
   fun p => Id.run do
@@ -111,6 +116,8 @@ def wedge (l : Array Spine) (reach : Float) : Pt → Float :=
     let mut best := 1e300; let mut at_ := (0, 0.0)
     let mut out := 1e300
     for k in [0:l.size] do
+      let (a, b) := boxes[k]!
+      if !meets p p a b then continue
       let q := places[k]!
       let mut d := 1e300; let mut j := 0
       for i in [0:n + 1] do
@@ -123,7 +130,7 @@ def wedge (l : Array Spine) (reach : Float) : Pt → Float :=
       if e < best then best := e; at_ := (k, t)
       -- (Each has what is beside it, and the nearest what is past its ends too.)
       if t > 0 && t < 1 && e < reach then out := min out (from_ k t)
-    if best > reach then return best - reach
+    if best > reach then return min (best - reach) reach
     return min out (from_ at_.1 at_.2)
 
 /-- A corner filled by the ball, or an edge cut to it. -/
