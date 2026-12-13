@@ -1,0 +1,14 @@
+name = "leancad"
+version = "0.1.0"
+defaultTargets = ["LeanKernel", "kernel"]
+
+[leanOptions]
+autoImplicit = false
+
+# Core Lean only: what is proved of it with Mathlib is a package of its own, in proofs/.
+[[lean_lib]]
+name = "LeanKernel"
+
+[[lean_exe]]
+name = "kernel"
+root = "Main"

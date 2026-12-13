@@ -1,0 +1,307 @@
+/-
+A solid's volume and area in closed form, from its faces' edges.
+
+A face's vector area is half the integral of `x × dx` round its edges, whatever surface it
+lies on. The volume is a third of the integral of `x · n`: about a point `c` of the surface's
+own (a plane's point, an axis, a centre, an apex) that is `c` times the vector area and, as
+`(x - c) · n` is the same all over, a known multiple of the area. Each area comes from the
+edges too: Green's theorem on a cylinder and a cone, Gauss and Bonnet's on a ball.
+-/
+import LeanKernel.Brep
+namespace LeanKernel
+
+/-- An edge as one face goes along it. -/
+structure Coedge where
+  edge : Edge
+  fwd : Bool
+deriving Repr, Inhabited
+
+structure Face where
+  surf : Surf
+  out : Bool
+  loops : List (List Coedge)
+deriving Repr, Inhabited
+
+namespace Coedge
+
+def ends (c : Coedge) : Option (P3 × P3) :=
+  c.edge.ends.map fun (a, b) =>
+    let p := c.edge.curve.point a; let q := c.edge.curve.point b
+    if c.fwd then (p, q) else (q, p)
+
+/-- The ways it sets out and comes in. -/
+def ways (c : Coedge) : Option (P3 × P3) :=
+  c.edge.ends.map fun (a, b) =>
+    let p := c.edge.curve.way a; let q := c.edge.curve.way b
+    if c.fwd then (p, q) else (-q, -p)
+
+/-- The angle between two turns, from 0 up to a whole one. -/
+def angle (a b : Surd × Surd) : Val :=
+  let (c, s) := turnFrom a b
+  if s.sign < 0 then 2 * Val.pi - Val.acos c else Val.acos c
+
+/-- The angle an arc turns through about its circle's axis. -/
+def sweep (c : Coedge) : Val :=
+  let v := match c.edge.ends with
+    | some (.turn x y, .turn x' y') => angle (x, y) (x', y')
+    | _ => 2 * Val.pi
+  if c.fwd then v else -v
+
+/-- Half the integral of `x × dx` along it. -/
+def moment (c : Coedge) : Res (V3 Val) := do
+  match c.edge.curve.frame? with
+  | none =>
+    let some (p, q) := c.ends | throw "a line with no ends"
+    return (V3.of ((p.cross q).smul (Surd.ofRat (1 / 2))))
+  | some (o, u, w) =>
+    let turned := (V3.of ((u.cross w).smul (Surd.ofRat (1 / 2))) : V3 Val).smul c.sweep
+    match c.ends with
+    | none => return turned
+    | some (p, q) => return V3.of ((o.cross (q - p)).smul (Surd.ofRat (1 / 2))) + turned
+
+end Coedge
+
+/-- The loop on from `here` back to `start`, with the edges not used. -/
+def follow (start : P3) : Nat → P3 → List Coedge → Res (List Coedge × List Coedge)
+  | 0, _, _ => .error "a loop does not close"
+  | fuel + 1, here, rest =>
+    if here = start then .ok ([], rest)
+    else match rest.find? fun c => c.ends.any (·.1 = here) with
+      | none => .error s!"a loop is open at {here}"
+      | some c => do
+        let rest := rest.filter fun d => !(d.ends.any (·.1 = here) && d.ends = c.ends && d.edge.curve = c.edge.curve)
+        let (loop, rest) ← follow start fuel ((c.ends.map (·.2)).getD start) rest
+        return (c :: loop, rest)
+
+def loopsOf : Nat → List Coedge → Res (List (List Coedge))
+  | _, [] => .ok []
+  | 0, _ => .error "too many loops"
+  | fuel + 1, c :: rest =>
+    match c.ends with
+    | none => do return [c] :: (← loopsOf fuel rest)
+    | some (p, q) => do
+      let (loop, rest) ← follow p (rest.length + 1) q rest
+      return (c :: loop) :: (← loopsOf fuel rest)
+
+/-- The faces, one to a surface and the way it looks (its parts are counted by `Face.parts`). -/
+def Brep.faces (b : Brep) : Res (List Face) := do
+  let made ← (b.surfs.zipIdx.flatMap fun (s, i) => [(s, i, true), (s, i, false)]).filterMapM
+    fun (s, i, out) => do
+      let own := b.edges.flatMap fun e =>
+        (e.uses.filter fun u => u.surf = i && u.out = out).map fun u => (⟨e, u.fwd⟩ : Coedge)
+      if own.isEmpty then return none
+      return some ⟨s, out, ← loopsOf own.length own⟩
+  let whole := b.whole.filterMap fun (i, out) => (b.surfs[i]?).map fun s => (⟨s, out, []⟩ : Face)
+  return made ++ whole
+
+namespace Face
+
+/-- What a face comes to: its vector area, its area, the integral of `(x - c) · n` about its
+surface's own point `c`, and how many parts it is in. -/
+structure Part where
+  vector : V3 Val
+  /-- None where it is no closed form here. -/
+  area : Option Val
+  about : Val
+  centre : P3
+  parts : Int
+
+def signed (out : Bool) (v : Val) : Val := if out then v else -v
+
+/-- How far out of `c` along `a` (of any length, `len`) a circle's centre lies. -/
+def height (c a : P3) (len : Surd) (g : Curve) : Surd :=
+  match g with
+  | .circle o .. => a.dot (o - c) / len
+  | _ => 0
+
+/-- A coedge's turn about an axis: nothing along a line. -/
+def turnAbout (a : P3) (c : Coedge) : Val :=
+  match c.edge.curve.frame? with
+  | some (_, u, w) => if (a.dot (u.cross w)).sign < 0 then -c.sweep else c.sweep
+  | none => 0
+
+/-- The integral of the height along `a` above `o`, over the turn about it. -/
+def heightTurn (o a : P3) (len : Surd) (c : Coedge) : Val :=
+  match c.edge.curve.frame? with
+  | none => 0
+  | some (m, u, w) =>
+    let flat := Val.ofSurd (a.dot (m - o) / len) * c.sweep
+    let v := match c.edge.ends with
+      | some (.turn x y, .turn x' y') =>
+        let d := (a.dot u * (y' - y) - a.dot w * (x' - x)) / len
+        flat + Val.ofSurd (if c.fwd then d else -d)
+      | _ => flat
+    if (a.dot (u.cross w)).sign < 0 then -v else v
+
+/-- Faces on a tube: the loops that run round it bound them in twos. -/
+def bands (a : P3) (loops : List (List Coedge)) (tip : Bool) : Int :=
+  let round := loops.filter fun l => !((Val.sum (l.map (turnAbout a))).terms.isEmpty)
+  let flat := loops.length - round.length
+  let n : Int := if tip then (round.length + 1) / 2 else round.length / 2
+  -- (One that does not run round is a hole where there is a band, else a face of its own.)
+  if n = 0 then flat else n
+
+def measure (f : Face) : Res Part := do
+  let all := f.loops.flatten
+  let vs ← all.mapM Coedge.moment
+  let vector : V3 Val := ⟨Val.sum (vs.map (·.x)), Val.sum (vs.map (·.y)), Val.sum (vs.map (·.z))⟩
+  match f.surf with
+  | .plane n d =>
+    let len ← rootOf "a plane's normal" (n.dot n)
+    let up := fun (v : V3 Val) => signed f.out (v.dot (V3.of (n.smul len.inv)))
+    let outer ← f.loops.filterM fun l => do
+      let v ← l.mapM Coedge.moment
+      return (Val.sum (v.map up)).enclose.lo > 0
+    return ⟨vector, up vector, 0, n.smul (d / n.dot n), outer.length⟩
+  | .cyl c a r2 =>
+    let r ← rootOf "a cylinder's radius" r2
+    let len ← rootOf "a cylinder's axis" (a.dot a)
+    let area := signed f.out (-(Val.ofSurd r * Val.sum (all.map (heightTurn c a len))))
+    return ⟨vector, area, signed f.out (r * area), c, bands a f.loops false⟩
+  | .cone c a k2 =>
+    -- (Its normal leans back by one angle all over, so the vector area tells the area.)
+    let sin ← rootOf "a cone's angle" (k2 / (1 + k2) * a.dot a)
+    let area := signed f.out (-(vector.dot (V3.of (a.smul sin.inv))))
+    return ⟨vector, area, 0, c, bands a f.loops true⟩
+  | .quad c a p q s =>
+    -- (x - c) · n dA = (ρ² - h ρρ') dh to a radian round, `ρ²` a square in `h`.
+    let a2 := a.dot a
+    let len ← rootOf "a quadric's axis" a2
+    let whole := fun (h : Surd) =>
+      -- ∫ p + q h + s h² - h (q / 2 + s h) dh
+      p * h + q * h * h / 4
+    let at_ ← all.mapM fun e => match e.edge.curve, e.edge.ends with
+      | .circle o _ .., none => .ok (Val.ofSurd (whole (a.dot (o - c) / a2)) * turnAbout a e)
+      | _, _ => throw "a quadric's face with corners is not measured"
+    let ends ← do
+      -- (A cap is closed by the vertex that it holds.)
+      if (Val.sum (all.map (turnAbout a))).terms.isEmpty && !all.isEmpty then pure (0 : Surd) else
+        if s.isZero then pure (whole (-(p / q))) else
+          let root ← rootOf "a quadric's vertex" (q * q - 4 * p * s)
+          let x := whole ((-q - root) / (2 * s)); let y := whole ((-q + root) / (2 * s))
+          if all.isEmpty then pure (x - y) else
+            -- The cap lies up its axis where its edge goes backward about it.
+            let lo := if s.sign < 0 then y else y
+            let hi := if s.sign < 0 then x else x
+            pure (if ((Val.sum (all.map (turnAbout a))).enclose.lo > 0) = f.out then -(if s.sign < 0 then hi else -lo) else lo)
+    let round := 2 * Val.pi * Val.ofSurd ends
+    let about := if all.isEmpty then Val.ofSurd len * round
+      else Val.ofSurd len * (-(Val.sum at_) + signed f.out round)
+    return ⟨vector, none, about, c, bands a f.loops true⟩
+  | .tube .. => throw "an elliptic cylinder's face is not measured"
+  | .sphere c r2 =>
+    let r ← rootOf "a ball's radius" r2
+    let whole := Val.ofSurd (4 * r2) * Val.pi
+    if all.isEmpty then
+      return ⟨vector, whole, signed f.out (r * whole), c, 1⟩
+    -- On a ball: area = r² (2π - the edges' turning - the corners'), a loop at a time.
+    let loops ← f.loops.mapM fun l => do
+      let edges ← l.mapM fun e => do
+        match e.edge.curve with
+        | .circle _ a .. =>
+          let len ← rootOf "an arc's axis" (a.dot a)
+          return signed f.out (Val.ofSurd (r * height c a len e.edge.curve) * e.sweep)
+        | _ => throw "a line on a ball"
+      let corners ← (l.zip (l.drop 1 ++ l.take 1)).mapM fun (e, next) => do
+        match e.ways, next.ways, e.ends with
+        | some (_, i), some (o, _), some (_, p) =>
+          let len ← rootOf "a corner on a ball" (i.dot i * o.dot o)
+          let s := (i.cross o).dot (p - c) |>.sign
+          let turn := Val.acos (i.dot o / len)
+          if s = 0 && (i.dot o).sign < 0 then throw "a cusp on a ball"
+          return signed (f.out = (s ≥ 0)) (r2 * turn)
+        | _, _, _ => return 0
+      return Val.ofSurd (2 * r2) * Val.pi - Val.sum edges - Val.sum corners
+    -- The loops' own areas are the face's and whole balls more: so many are taken off.
+    let sum := Val.sum loops
+    let v := sum.enclose
+    let w := whole.enclose
+    let k := (v.lo / (if v.lo < 0 then w.lo else w.hi)).floor
+    if k ≠ (v.hi / (if v.hi < 0 then w.hi else w.lo)).floor then
+      throw "a face on a ball too near nothing or the whole of it"
+    let area := sum - Val.ofSurd (Surd.ofRat k) * whole
+    return ⟨vector, area, signed f.out (r * area), c, f.loops.length - k⟩
+  | .torus c a R r =>
+    let len ← rootOf "a torus's axis" (a.dot a)
+    let ring := Val.ofSurd (2 * R * r) * Val.pi   -- the area to a radian round
+    if all.isEmpty then
+      let area := 2 * Val.pi * ring
+      return ⟨vector, area, signed f.out (Val.ofSurd (Surd.ofRat (3 / 2) * r) * area), c, 1⟩
+    if R.sign < 0 || (R - r).sign ≤ 0 then throw "an apple or a lemon with edges is not measured"
+    if all.any fun e => e.edge.ends.isSome then throw "a torus's face with corners is not measured"
+    let go := fun (e : Coedge) => (e.fwd = f.out)   -- as if looked at from out of the ring
+    -- From each circle with the face on its left on to the next the other way.
+    let next := fun (starts stops : List (Surd × Surd)) =>
+      starts.mapM fun s =>
+        match sortBy (fun x y => turnLt (turnFrom s x) (turnFrom s y)) stops with
+        | t :: _ => (.ok (s, t) : Res _)
+        | [] => throw "a torus's face open round"
+    if all.all fun e => (match e.edge.curve with | .circle _ b .. => a.parallel b | _ => false) then
+      -- Circles about the axis: each at a turn round the tube.
+      let place := fun (e : Coedge) => do
+        match e.edge.curve with
+        | .circle _ b _ _ r2 =>
+          let rho ← rootOf "a torus's circle" r2
+          return ((((rho - R) / r, height c a len e.edge.curve / r) : Surd × Surd),
+            decide (go e = decide ((a.dot b).sign > 0)))
+        | _ => throw "a line on a torus"
+      let at_ ← all.mapM place
+      let spans ← next ((at_.filter (·.2)).map (·.1)) ((at_.filter (!·.2)).map (·.1))
+      let parts := spans.map fun (s, t) =>
+        let turn := Coedge.angle s t
+        let ds := t.2 - s.2
+        let d2 := t.2 * t.1 - s.2 * s.1
+        let area := 2 * Val.pi * (Val.ofSurd (R * r) * turn + Val.ofSurd (r * r * ds))
+        let about := 2 * Val.pi * (Val.ofSurd (r * (R * R + r * r) * ds + R * r * r * d2 / 2) +
+          Val.ofSurd (Surd.ofRat (3 / 2) * R * r * r) * turn)
+        (area, about)
+      return ⟨vector, Val.sum (parts.map (·.1)), signed f.out (Val.sum (parts.map (·.2))), c, parts.length⟩
+    else if all.all fun e => (match e.edge.curve with | .circle _ b .. => (a.dot b).isZero | _ => false) then
+      -- Circles round the tube: each at a turn about the axis.
+      let first := match all with
+        | e :: _ => (match e.edge.curve with | .circle o .. => o - c | _ => a)
+        | [] => a
+      let side := a.cross first
+      let place := fun (e : Coedge) =>
+        match e.edge.curve with
+        | .circle o b .. =>
+          let w := o - c
+          let at_ : Surd × Surd := (w.dot first / (R * R), w.dot side / (R * R * len))
+          -- (Up the outside of the tube the circle's own axis is against the way round.)
+          (at_, decide (go e = decide ((b.dot (a.cross w)).sign > 0)))
+        | _ => ((1, 0), true)
+      let at_ := all.map place
+      let spans ← next ((at_.filter (·.2)).map (·.1)) ((at_.filter (!·.2)).map (·.1))
+      let area := ring * Val.sum (spans.map fun (s, t) => Coedge.angle s t)
+      return ⟨vector, area, signed f.out (Val.ofSurd (Surd.ofRat (3 / 2) * r) * area), c, spans.length⟩
+    else throw "a torus's face between circles of two kinds is not measured"
+
+end Face
+
+structure Report where
+  volume : Val
+  area : Option Val
+  /-- Faces by kind of surface. -/
+  faces : List (String × Int)
+  edges : Nat
+  vertices : Nat
+  closed : Bool
+
+def Brep.measure (b : Brep) : Res Report := do
+  let faces ← b.faces
+  let parts ← faces.mapM fun f => do return (f.surf.kind, ← f.measure)
+  let third := fun (p : Face.Part) =>
+    Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of p.centre).dot p.vector + p.about)
+  let kinds := ["plane", "cylinder", "cone", "sphere", "torus", "quadric"].filterMap fun k =>
+    let n : Int := (parts.filter (·.1 = k)).foldl (fun n p => n + p.2.parts) 0
+    if n = 0 then none else some (k, n)
+  let points := (b.edges.filterMap fun e => e.ends.map fun (x, y) =>
+    [e.curve.point x, e.curve.point y]).flatten
+  let points := points.foldl (init := ([] : List P3)) fun acc p => if acc.contains p then acc else p :: acc
+  return ⟨Val.sum (parts.map fun p => third p.2), (parts.mapM fun (p : String × Face.Part) => p.2.area).map Val.sum, kinds,
+    b.edges.length, points.length, b.closed⟩
+
+/-- A recipe's measures. -/
+def Solid.report (s : Solid) : Res Report := do (← Brep.make s).measure
+
+end LeanKernel

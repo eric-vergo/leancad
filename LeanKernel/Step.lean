@@ -1,0 +1,338 @@
+/-
+A solid written as STEP (AP214): exact surfaces and curves, their numbers as decimals.
+-/
+import LeanKernel.Ops
+namespace LeanKernel.Step
+open LeanKernel
+
+structure State where
+  lines : Array String := #[]
+  points : List (P3 × Nat) := []
+
+/-- The writer: a file so far, or the reason there is none. -/
+abbrev W := StateT State (Except String)
+
+/-- Where the first entity after the header's own is numbered from. -/
+def first : Nat := 10
+
+def put (text : String) : W Nat := do
+  let s ← get
+  set { s with lines := s.lines.push text }
+  return first + s.lines.size
+
+def real (x : Iv) : String := x.decimal 17
+def ref (n : Nat) : String := "#" ++ toString n
+def refs (l : List Nat) : String := "(" ++ String.intercalate "," (l.map ref) ++ ")"
+def triple (p : V3 Iv) : String := "(" ++ real p.x ++ "," ++ real p.y ++ "," ++ real p.z ++ ")"
+
+def rootIv (x : Iv) : Iv := ⟨Iv.sqrtLo (max x.lo 0), Iv.sqrtHi x.hi⟩
+/-- One over a number above zero. -/
+def overIv (x : Iv) : Iv := ⟨Iv.down x.hi⁻¹, Iv.up x.lo⁻¹⟩
+def ivs (p : P3) : V3 Iv := V3.of p
+def unit (p : P3) : V3 Iv := (ivs p).smul (overIv (rootIv (Iv.ofSurd (p.dot p))))
+
+def point (p : P3) : W Nat := put ("CARTESIAN_POINT(''," ++ triple (ivs p) ++ ")")
+def direction (p : P3) : W Nat := do
+  if p.isZero then throw "a direction of no length"
+  put ("DIRECTION(''," ++ triple (unit p) ++ ")")
+
+/-- Some direction square to another. -/
+def across (a : P3) : P3 :=
+  let x := a.cross (vec 1 0 0)
+  let y := a.cross (vec 0 1 0)
+  if (x.dot x - y.dot y).sign ≥ 0 then x else y
+
+def frame (o z x : P3) : W Nat := do
+  put ("AXIS2_PLACEMENT_3D(''," ++ ref (← point o) ++ "," ++ ref (← direction z) ++ "," ++ ref (← direction x) ++ ")")
+
+/-- The same of enclosures. -/
+def frameIv (o z x : V3 Iv) : W Nat := do
+  let one := fun (v : V3 Iv) => put ("DIRECTION(''," ++ triple (v.smul (overIv (rootIv (v.dot v)))) ++ ")")
+  let o ← put ("CARTESIAN_POINT(''," ++ triple o ++ ")")
+  put ("AXIS2_PLACEMENT_3D(''," ++ ref o ++ "," ++ ref (← one z) ++ "," ++ ref (← one x) ++ ")")
+
+/-- An ellipse about `c`, its half axes found from any two it goes round by. -/
+def ellipse (c u w : P3) : W Nat := do
+  let n := ivs (u.cross w)
+  let write := fun (a b : V3 Iv) => do
+    put ("ELLIPSE(''," ++ ref (← frameIv (ivs c) n a) ++ "," ++ real (rootIv (a.dot a)) ++ "," ++ real (rootIv (b.dot b)) ++ ")")
+  let cross := u.dot w
+  if cross.isZero then write (ivs u) (ivs w)
+  else
+    -- At half the angle of (u² - w², 2 u·w).
+    let s := Iv.ofSurd (u.dot u - w.dot w)
+    let t := Iv.ofSurd (2 * cross)
+    let cos2 := s * overIv (rootIv (s * s + t * t))
+    let half := Iv.ofRat (1 / 2)
+    let co := rootIv (half * (Iv.ofRat 1 + cos2))
+    let si := rootIv (half * (Iv.ofRat 1 - cos2))
+    let si := if cross.sign < 0 then -si else si
+    let (u, w) := (ivs u, ivs w)
+    write (u.smul co + w.smul si) (w.smul co - u.smul si)
+
+def vertex (p : P3) : W Nat := do
+  match (← get).points.find? (·.1 = p) with
+  | some (_, n) => return n
+  | none =>
+    let n ← put ("VERTEX_POINT(''," ++ ref (← point p) ++ ")")
+    modify fun s => { s with points := (p, n) :: s.points }
+    return n
+
+def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) : W Nat := do
+  let c ← match g with
+    | .line p v => do
+      let d ← put ("VECTOR(''," ++ ref (← direction v) ++ ",1.)")
+      put ("LINE(''," ++ ref (← point p) ++ "," ++ ref d ++ ")")
+    | .circle o a u _ r2 => do
+      put ("CIRCLE(''," ++ ref (← frame o a u) ++ "," ++ real (rootIv (Iv.ofSurd r2)) ++ ")")
+    | .ellipse c u w => ellipse c u w
+  let (a, b) := ends.getD (.turn 1 0, .turn 1 0)
+  put ("EDGE_CURVE(''," ++ ref (← vertex (g.point a)) ++ "," ++ ref (← vertex (g.point b)) ++ "," ++ ref c ++ ",.T.)")
+
+def tf (b : Bool) : String := if b then ".T." else ".F."
+
+def loop (edges : List (Nat × Bool)) : W Nat := do
+  let l ← edges.mapM fun (e, fwd) => put ("ORIENTED_EDGE('',*,*," ++ ref e ++ "," ++ tf fwd ++ ")")
+  put ("EDGE_LOOP(''," ++ refs l ++ ")")
+
+/-- The arc tangent of a number above zero. -/
+def atan (x : Iv) : Iv :=
+  let one := fun (q : Rat) =>
+    if q ≤ 1 then Iv.atan q else Iv.ofRat (1 / 2) * Iv.pi - Iv.atan q⁻¹
+  ⟨(one x.lo).lo, (one x.hi).hi⟩
+
+/-- A surface, and whether it is written facing inward. `at_` is a point of the face on it. -/
+def surface (at_ : Option P3) : Surf → W (Nat × Bool)
+  | .quad c a p q s => do
+    -- Its section: ρ² = p + q z + s z², `z` from `c` in true lengths.
+    let a2 := a.dot a
+    let up := overIv (rootIv (Iv.ofSurd a2))
+    let e := across a
+    let turned := fun (curve : Nat) (inward : Bool) => do
+      let axis ← put ("AXIS1_PLACEMENT(''," ++ ref (← point c) ++ "," ++ ref (← direction a) ++ ")")
+      return (← put ("SURFACE_OF_REVOLUTION(''," ++ ref curve ++ "," ++ ref axis ++ ")"), inward)
+    if s.isZero then
+      let way := if q.sign < 0 then -a else a
+      let f ← frame (c - a.smul (p / q)) (way.cross e) way
+      turned (← put ("PARABOLA(''," ++ ref f ++ "," ++ real (Iv.ofSurd (q.abs / 4) * up) ++ ")")) (q.sign < 0)
+    else
+      let m := p - q * q / (4 * s)            -- ρ² in the middle
+      let h := -(q / (2 * s))
+      let o := c + a.smul h
+      let size := fun (x : Surd) => real (rootIv (Iv.ofSurd x))
+      if s.sign < 0 then
+        -- (Upright or lying, whichever is the longer, as it is written.)
+        let f ← frame o (e.cross a) e
+        turned (← put ("ELLIPSE(''," ++ ref f ++ "," ++ size m ++ "," ++ size (-(m / s) * a2) ++ ")")) false
+      else if m.sign > 0 then
+        let f ← frame o (e.cross a) e
+        turned (← put ("HYPERBOLA(''," ++ ref f ++ "," ++ size m ++ "," ++ size (m / s * a2) ++ ")")) false
+      else
+        let below := match at_ with | some x => (a.dot (x - o)).sign < 0 | none => false
+        let way := if below then -a else a
+        let f ← frame o (way.cross e) way
+        turned (← put ("HYPERBOLA(''," ++ ref f ++ "," ++ size (-(m / s) * a2) ++ "," ++ size (-m) ++ ")")) below
+  | .tube c u w => do
+    let d ← put ("VECTOR(''," ++ ref (← direction (u.cross w)) ++ ",1.)")
+    return (← put ("SURFACE_OF_LINEAR_EXTRUSION(''," ++ ref (← ellipse c u w) ++ "," ++ ref d ++ ")"), false)
+  | s => do return (← plain s, false)
+where plain : Surf → W Nat
+  | .plane n d => do
+    put ("PLANE(''," ++ ref (← frame (n.smul (d / n.dot n)) n (across n)) ++ ")")
+  | .sphere c r2 => do
+    put ("SPHERICAL_SURFACE(''," ++ ref (← frame c (vec 0 0 1) (vec 1 0 0)) ++ "," ++ real (rootIv (Iv.ofSurd r2)) ++ ")")
+  | .cyl c a r2 => do
+    put ("CYLINDRICAL_SURFACE(''," ++ ref (← frame c a (across a)) ++ "," ++ real (rootIv (Iv.ofSurd r2)) ++ ")")
+  | .cone c a k2 => do
+    -- (Placed the axis's own length out from its apex.)
+    put ("CONICAL_SURFACE(''," ++ ref (← frame (c + a) a (across a)) ++ "," ++
+      real (rootIv (Iv.ofSurd (k2 * a.dot a))) ++ "," ++ real (atan (rootIv (Iv.ofSurd k2))) ++ ")")
+  | .torus c a R r => do
+    let f ← frame c a (across a)
+    let sizes := ref f ++ "," ++ real (Iv.ofSurd R.abs) ++ "," ++ real (Iv.ofSurd r)
+    if (R - r).sign > 0 then put ("TOROIDAL_SURFACE(''," ++ sizes ++ ")")
+    else put ("DEGENERATE_TOROIDAL_SURFACE(''," ++ sizes ++ "," ++ (if R.sign < 0 then ".F." else ".T.") ++ ")")
+  | _ => throw "a surface not written"
+
+def byTwos {α : Type} : List α → List (List α)
+  | x :: y :: rest => [x, y] :: byTwos rest
+  | l => l.map ([·])
+
+/-- A face's loops, a list to each connected part of it. -/
+def partsOf (f : Face) : Res (List (List (List Coedge))) := do
+  let m ← match f.measure with
+    | .ok m => pure m
+    | .error why => if f.loops.length = 1 then return [f.loops] else throw why
+  if m.parts = 1 then return [f.loops]
+  if m.parts = f.loops.length then return f.loops.map ([·])
+  match f.surf with
+  | .cyl c a _ | .cone c a _ | .quad c a .. =>
+    -- Bands, by twos along the axis.
+    let round := f.loops.filter fun l => !((Val.sum (l.map (Face.turnAbout a))).terms.isEmpty)
+    if round.length < f.loops.length then throw "which of a tube's bands a hole is in is not told"
+    let height := fun (l : List Coedge) =>
+      (l.findSome? fun e => e.edge.curve.frame?.map fun (o, _) => a.dot (o - c)).getD 0
+    let l := sortBy (fun x y => Surd.lt (height x) (height y)) round
+    return byTwos l
+  | _ => throw s!"which part of a {f.surf.kind} a hole is in is not told"
+
+/-- A whole ball's or ring's bounds: an edge along its seams. -/
+def seams : Surf → W (List (Nat × Bool))
+  | .sphere c r2 => do
+    let r ← rootOf "a ball's radius" r2
+    let g := Curve.circle c (vec 0 (-1) 0) (vec r 0 0) (vec 0 0 r) r2
+    let e ← edge g (some (.turn 0 (-1), .turn 0 1))
+    return [(e, true), (e, false)]
+  | .quad c a p q s => do
+    if s.sign ≥ 0 then throw "a whole surface without end"
+    let m := p - q * q / (4 * s)
+    let o := c + a.smul (-(q / (2 * s)))
+    let .circle _ _ u _ _ ← Curve.mkCircle o a m | throw "no circle"
+    let g := Curve.ellipse o u (a.smul (← rootOf "a spheroid's length" (-(m / s))))
+    let e ← edge g (some (.turn 0 (-1), .turn 0 1))
+    return [(e, true), (e, false)]
+  | .torus c a R r => do
+    if (R - r).sign ≤ 0 then
+      -- An apple or a lemon: one seam up its outside, from the axis to the axis.
+      let .circle _ _ u _ _ ← Curve.mkCircle c a 1 | throw "no circle"
+      let w := a.smul (r / (← rootOf "a torus's axis" (a.dot a)))
+      let co := -(R / r)
+      let si ← rootOf "where a torus meets its axis" (1 - co * co)
+      let g := Curve.circle (c + u.smul R) (u.cross a) (u.smul r) w (r * r)
+      let g := if si.isZero then Curve.circle (c + u.smul R) (u.cross a) (u.smul (-r)) (-w) (r * r) else g
+      let e ← edge g (if si.isZero then none else some (.turn co (-si), .turn co si))
+      return [(e, true), (e, false)]
+    let .circle _ _ u _ _ ← Curve.mkCircle c a ((R + r) * (R + r)) | throw "no circle"
+    let len ← rootOf "a torus's axis" (a.dot a)
+    let outer := Curve.circle c a u ((a.cross u).smul len.inv) ((R + r) * (R + r))
+    -- (Round the tube where the outer circle starts, up its outside.)
+    let tube := Curve.circle (c + u.smul (R / (R + r))) (u.cross a) (u.smul (r / (R + r))) (a.smul (r / len)) (r * r)
+    let e ← edge outer none
+    let t ← edge tube none
+    return [(e, true), (t, true), (e, false), (t, false)]
+  | _ => throw "a whole surface without end"
+
+/-- Edges that share a face are one shell's: the faces by shells, each face given by the edges
+it has. -/
+def shells : Nat → List (Nat × List Nat) → List (List Nat)
+  | 0, _ => []
+  | _, [] => []
+  | fuel + 1, (f, es) :: rest =>
+    let rec grow : Nat → List Nat → List Nat → List (Nat × List Nat) → List Nat × List (Nat × List Nat)
+      | 0, got, _, rest => (got, rest)
+      | fuel + 1, got, es, rest =>
+        let (more, rest) := rest.partition fun (_, l) => l.any es.contains
+        if more.isEmpty then (got, rest)
+        else grow fuel (got ++ more.map (·.1)) (more.flatMap (·.2)) rest
+    let (got, rest) := grow rest.length [f] es rest
+    got :: shells fuel rest
+
+structure Made where
+  entity : Nat
+  edges : List Nat
+  /-- A third of the integral of `x · n` over it, where it is known. -/
+  volume : Option Val
+  box : Option Box
+
+def boxOf (l : List Box) : Option Box := match l with | b :: rest => some (rest.foldl Box.join b) | [] => none
+
+def body (b : Brep) : W (List Nat) := do
+  let edges ← b.edges.mapM fun e => do return (e.curve, e.ends, ← edge e.curve e.ends)
+  let number := fun (c : Coedge) => (edges.find? fun (g, ends, _) => g = c.edge.curve && ends = c.edge.ends).map (·.2.2)
+  let mut made : List Made := []
+  for f in ← b.faces do
+    let groups ← if f.loops.isEmpty then pure [[]] else partsOf f
+    for loops in groups do
+      let mut own : List Nat := []
+      let mut bounds : List Nat := []
+      if loops.isEmpty then
+        let l ← seams f.surf
+        own := l.map (·.1)
+        bounds := [← put ("FACE_OUTER_BOUND(''," ++ ref (← loop l) ++ ",.T.)")]
+      for l in loops do
+        let l' ← l.mapM fun c => do
+          let some n := number c | throw "an edge not written"
+          return (n, c.fwd)
+        own := own ++ l'.map (·.1)
+        bounds := bounds ++ [← put ((if bounds.isEmpty && loops.length = 1 then "FACE_OUTER_BOUND(''," else "FACE_BOUND(''," ) ++
+          ref (← loop l') ++ ",.T.)")]
+      let some_ := loops.flatten.findSome? fun e =>
+        (e.ends.map (·.1)).or (e.edge.curve.frame?.map fun (c, u, _) => c + u)
+      let (s, inward) ← surface some_ f.surf
+      let n ← put ("ADVANCED_FACE(''," ++ refs bounds ++ "," ++ ref s ++ "," ++ tf (f.out != inward) ++ ")")
+      let third := (({ f with loops := loops } : Face).measure.toOption).map fun m =>
+        Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of m.centre).dot m.vector + m.about)
+      let box := match f.surf, loops with
+        | .sphere c r2, [] => some ((Box.point c).grow (Iv.sqrtHi (Iv.ofSurd r2).hi))
+        | .torus c _ R r, [] => some ((Box.point c).grow (up (R.abs + r)))
+        | .quad c a p q s, [] =>
+          let m := p - q * q / (4 * s)
+          some ((Box.point (c + a.smul (-(q / (2 * s))))).grow (Iv.sqrtHi (Iv.ofSurd (m - m / s * a.dot a)).hi))
+        | _, _ => boxOf (loops.flatten.filterMap fun e => match e.ends with
+          | some (p, q) => some ((Box.point p).join (Box.point q))
+          | none => e.edge.curve.box?)
+      made := ⟨n, own, third, box⟩ :: made
+  let groups := shells made.length (made.map fun m => (m.entity, m.edges))
+  let found ← groups.mapM fun g => do
+    let own := made.filter fun m => g.contains m.entity
+    let n ← put ("CLOSED_SHELL(''," ++ refs g ++ ")")
+    return (n, (own.mapM fun (m : Made) => m.volume).map fun l => (Val.sum l).enclose, boxOf (own.filterMap (·.box)))
+  let holds := fun (a b : Option Box) => match a, b with
+    | some a, some b => a.lo.1 ≤ b.lo.1 && a.lo.2.1 ≤ b.lo.2.1 && a.lo.2.2 ≤ b.lo.2.2 &&
+        b.hi.1 ≤ a.hi.1 && b.hi.2.1 ≤ a.hi.2.1 && b.hi.2.2 ≤ a.hi.2.2
+    | _, _ => false
+  -- A shell looks inward where its volume is below zero. Where that is not known it must be
+  -- plain: alone, or held by no other's box.
+  let found ← found.mapM fun (n, v, box) => do
+    match v with
+    | some v => return (n, v, box)
+    | none =>
+      if found.any fun (m, _, b) => m ≠ n && holds b box then throw "a shell within another, of no known volume"
+      return (n, Iv.ofRat (10 ^ 30 : Nat), box)
+  let outer := found.filter fun s => s.2.1.lo > 0
+  let hollow := found.filter fun s => s.2.1.lo ≤ 0
+  -- A hollow is the least solid's that is larger than it and whose box holds its own.
+  let homes ← hollow.mapM fun h => do
+    let fit := sortBy (fun a b => a.2.1.lo < b.2.1.lo) (outer.filter fun o => o.2.1.lo > -h.2.1.lo && holds o.2.2 h.2.2)
+    match fit with
+    | o :: _ => return (o.1, h.1)
+    | [] => throw "a hollow in no solid"
+  outer.mapM fun o => do
+    match (homes.filter (·.1 = o.1)).map (·.2) with
+    | [] => put ("MANIFOLD_SOLID_BREP(''," ++ ref o.1 ++ ")")
+    | voids =>
+      let l ← voids.mapM fun v => put ("ORIENTED_CLOSED_SHELL('',*," ++ ref v ++ ",.T.)")
+      put ("BREP_WITH_VOIDS(''," ++ ref o.1 ++ "," ++ refs l ++ ")")
+
+def file (name : String) (b : Brep) : Res String := do
+  if !b.closed then throw "an edge without a face on each side"
+  let all : W Unit := do
+    let solids ← body b
+    let axes ← frame (vec 0 0 0) (vec 0 0 1) (vec 1 0 0)
+    let rep ← put ("ADVANCED_BREP_SHAPE_REPRESENTATION('" ++ name ++ "'," ++ refs (axes :: solids) ++ ",#9)")
+    let product ← put ("PRODUCT('" ++ name ++ "','" ++ name ++ "','',(#3))")
+    let _ ← put ("PRODUCT_RELATED_PRODUCT_CATEGORY('part',$,(" ++ ref product ++ "))")
+    let formed ← put ("PRODUCT_DEFINITION_FORMATION('',''," ++ ref product ++ ")")
+    let defined ← put ("PRODUCT_DEFINITION('design',''," ++ ref formed ++ ",#4)")
+    let shape ← put ("PRODUCT_DEFINITION_SHAPE('',''," ++ ref defined ++ ")")
+    let _ ← put ("SHAPE_DEFINITION_REPRESENTATION(" ++ ref shape ++ "," ++ ref rep ++ ")")
+  let (_, s) ← all.run {}
+  let head := "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((''),'2;1');\nFILE_NAME('" ++ name ++
+    "','',(''),(''),'leancad','leancad','');\n" ++
+    "FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));\nENDSEC;\nDATA;\n" ++
+    "#1=APPLICATION_CONTEXT('core data for automotive mechanical design processes');\n" ++
+    "#2=APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,#1);\n" ++
+    "#3=PRODUCT_CONTEXT('',#1,'mechanical');\n#4=PRODUCT_DEFINITION_CONTEXT('part definition',#1,'design');\n" ++
+    "#5=(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.));\n" ++
+    "#6=(NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.));\n" ++
+    "#7=(NAMED_UNIT(*) SI_UNIT($,.STERADIAN.) SOLID_ANGLE_UNIT());\n" ++
+    "#8=UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-7),#5,'distance_accuracy_value','confusion accuracy');\n" ++
+    "#9=(GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#8)) GLOBAL_UNIT_ASSIGNED_CONTEXT((#5,#6,#7)) REPRESENTATION_CONTEXT('','3D'));\n"
+  let data := s.lines.toList.zipIdx.map fun (l, i) => ref (first + i) ++ "=" ++ l ++ ";\n"
+  return head ++ String.join data ++ "ENDSEC;\nEND-ISO-10303-21;\n"
+
+end LeanKernel.Step
+
+/-- A recipe's solid as a STEP file. -/
+def LeanKernel.Solid.step (s : LeanKernel.Solid) (name : String) : LeanKernel.Res String := do
+  LeanKernel.Step.file name (← LeanKernel.Brep.make s)

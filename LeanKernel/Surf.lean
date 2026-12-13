@@ -1,0 +1,235 @@
+/-
+Points, and the surfaces that bound solids: each the zeros of a polynomial, below zero within.
+-/
+import LeanKernel.Val
+namespace LeanKernel
+
+/-- What the surfaces' polynomials are worked out in: numbers, jets and enclosures. -/
+class Arith (α : Type) extends Add α, Sub α, Mul α where
+  of : Surd → α
+
+structure V3 (α : Type) where
+  x : α
+  y : α
+  z : α
+deriving BEq, DecidableEq, Repr, Inhabited
+
+namespace V3
+variable {α : Type} [Arith α]
+
+instance : Add (V3 α) := ⟨fun a b => ⟨a.x + b.x, a.y + b.y, a.z + b.z⟩⟩
+instance : Sub (V3 α) := ⟨fun a b => ⟨a.x - b.x, a.y - b.y, a.z - b.z⟩⟩
+def dot (a b : V3 α) : α := a.x * b.x + a.y * b.y + a.z * b.z
+def cross (a b : V3 α) : V3 α :=
+  ⟨a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x⟩
+def smul (k : α) (a : V3 α) : V3 α := ⟨k * a.x, k * a.y, k * a.z⟩
+def of (a : V3 Surd) : V3 α := ⟨Arith.of a.x, Arith.of a.y, Arith.of a.z⟩
+end V3
+
+instance : Arith Surd := ⟨id⟩
+instance : Arith Iv := ⟨Iv.ofSurd⟩
+instance : Arith Val := ⟨Val.ofSurd⟩
+
+abbrev P3 := V3 Surd
+instance : Neg P3 := ⟨fun a => ⟨-a.x, -a.y, -a.z⟩⟩
+def V3.isZero (a : P3) : Bool := a.x.isZero && a.y.isZero && a.z.isZero
+def V3.parallel (a b : P3) : Bool := (a.cross b).isZero
+def vec (x y z : Surd) : P3 := ⟨x, y, z⟩
+instance : ToString P3 := ⟨fun p => s!"({p.x}, {p.y}, {p.z})"⟩
+
+/-- `c₀ + c₁ ε + c₂ ε²`, `ε` as small as one likes: where a point just off another lies. -/
+structure Jet where
+  c0 : Surd
+  c1 : Surd
+  c2 : Surd
+deriving Repr, Inhabited
+
+instance : Arith Jet where
+  add a b := ⟨a.c0 + b.c0, a.c1 + b.c1, a.c2 + b.c2⟩
+  sub a b := ⟨a.c0 - b.c0, a.c1 - b.c1, a.c2 - b.c2⟩
+  mul a b := ⟨a.c0 * b.c0, a.c0 * b.c1 + a.c1 * b.c0, a.c0 * b.c2 + a.c1 * b.c1 + a.c2 * b.c0⟩
+  of c := ⟨c, 0, 0⟩
+
+/-- The sign for every `ε` above zero and small enough; 0 where its three terms do not tell. -/
+def Jet.sign (a : Jet) : Int :=
+  let s := a.c0.sign
+  if s ≠ 0 then s else let s := a.c1.sign; if s ≠ 0 then s else a.c2.sign
+
+inductive Surf where
+  /-- `n · x ≤ d` -/
+  | plane (n : P3) (d : Surd)
+  /-- within `√r2` of `c` -/
+  | sphere (c : P3) (r2 : Surd)
+  /-- within `√r2` of the line through `c` along `a` -/
+  | cyl (c a : P3) (r2 : Surd)
+  /-- from the apex `c` out along `a`, `k2` the square of the half angle's tangent -/
+  | cone (c a : P3) (k2 : Surd)
+  /-- The turn about `a` of the disc of radius `r`, `R` out from `c`: of what of it lies on that
+  side of the axis. A ring where `r < R`, an apple where it is more; a lemon where `R` is below
+  zero. -/
+  | torus (c a : P3) (R r : Surd)
+  /-- no further from the line through `c` along `a` than the root of `p + q h + s h²`, `h` how
+  far along it from `c` in lengths of `a`: spheroids, paraboloids, hyperboloids -/
+  | quad (c a : P3) (p q s : Surd)
+  /-- within the ellipse of half axes `u` and `w`, square to one another, drawn along `u × w` -/
+  | tube (c u w : P3)
+deriving BEq, DecidableEq, Repr, Inhabited
+
+namespace Surf
+variable {α : Type} [Arith α]
+
+/-- The surface's polynomial. (A cone's is of both its halves: `side` tells them apart.) -/
+def poly (s : Surf) (p' : V3 α) : α :=
+  let of : Surd → α := Arith.of
+  let p := p'
+  match s with
+  | plane n d => (V3.of n).dot p - of d
+  | sphere c r2 => let w := p - V3.of c; w.dot w - of r2
+  | cyl c a r2 =>
+    let w := p - V3.of c
+    let h := (V3.of a).dot w
+    w.dot w - of (1 / a.dot a) * (h * h) - of r2
+  | cone c a k2 =>
+    let w := p - V3.of c
+    let h := (V3.of a).dot w
+    w.dot w - of ((1 + k2) / a.dot a) * (h * h)
+  | torus c a R r =>
+    let w := p - V3.of c
+    let h := (V3.of a).dot w
+    let w2 := w.dot w
+    let s := w2 + of (R * R - r * r)
+    s * s - of (4 * R * R) * (w2 - of (1 / a.dot a) * (h * h))
+  | quad c a p q s =>
+    let w := p' - V3.of c
+    let h := of (1 / a.dot a) * (V3.of a).dot w
+    w.dot w - of (a.dot a + s) * (h * h) - of q * h - of p
+  | tube c u w =>
+    let v := p' - V3.of c
+    let x := of (1 / u.dot u) * (V3.of u).dot v
+    let y := of (1 / w.dot w) * (V3.of w).dot v
+    x * x + y * y - of 1
+
+/-- Where a torus's polynomial is told apart from the part its tube covers twice: below zero
+there. -/
+def twice (c : P3) (R r : Surd) (p : V3 α) : α :=
+  let w := p - V3.of c
+  w.dot w + Arith.of (R * R - r * r)
+
+/-- -1 within the surface's solid, 1 out of it, 0 on the surface. -/
+def side (s : Surf) (p : P3) : Int :=
+  let v := (s.poly p).sign
+  match s with
+  | cone c a _ =>
+    let h := (a.dot (p - c)).sign
+    if h < 0 then 1 else v
+  | torus c _ R r =>
+    let k := (twice c R r p).sign
+    if R.sign < 0 then (if k < 0 then -v else if k = 0 && v = 0 then 0 else 1) else if k < 0 then -1 else v
+  | _ => v
+
+/-- The same of a point moved by as little as one likes. -/
+def sideJet (s : Surf) (p : V3 Jet) : Int :=
+  let v := (s.poly p).sign
+  match s with
+  | cone c a _ =>
+    let h : Int := Jet.sign ((V3.of a).dot (p - V3.of c))
+    if h < 0 then 1 else v
+  | torus c _ R r =>
+    let k := (twice c R r p).sign
+    if R.sign < 0 then (if k < 0 then -v else if k = 0 && v = 0 then 0 else 1) else if k < 0 then -1 else v
+  | _ => v
+
+def along (p d e : P3) : V3 Jet := ⟨⟨p.x, d.x, e.x⟩, ⟨p.y, d.y, e.y⟩, ⟨p.z, d.z, e.z⟩⟩
+
+/-- The way out of the surface at a point of it, of any length. -/
+def grad (s : Surf) (p : P3) : P3 :=
+  let o := vec 0 0 0
+  let of := fun d => (s.poly (along p d o)).c1
+  let g : P3 := ⟨of (vec 1 0 0), of (vec 0 1 0), of (vec 0 0 1)⟩
+  match s with
+  | torus _ _ R _ => if R.sign < 0 then -g else g
+  | _ => g
+
+/-- A step from `p`, on the surface, along `d`, tangent to it, kept on it to second order. -/
+def step (s : Surf) (p d : P3) : V3 Jet :=
+  let g := s.grad p
+  let bend := (s.poly (along p d (vec 0 0 0))).c2
+  along p d (g.smul (-(bend / g.dot g)))
+
+/-- The same surface, and whether it faces the other way. -/
+def same (s t : Surf) : Option Bool :=
+  match s, t with
+  | plane n d, plane m e =>
+    if n.parallel m && (m.smul d - n.smul e).isZero then some (decide ((n.dot m).sign < 0)) else none
+  | sphere c r, sphere c' r' => if c = c' && r = r' then some false else none
+  | cyl c a r, cyl c' a' r' =>
+    if a.parallel a' && a.parallel (c - c') && r = r' then some false else none
+  | cone c a k, cone c' a' k' =>
+    if c = c' && a.parallel a' && (a.dot a').sign > 0 && k = k' then some false else none
+  | torus c a R r, torus c' a' R' r' =>
+    if c = c' && a.parallel a' && R = R' && r = r' then some false else none
+  | quad c a p q s, quad c' a' p' q' s' =>
+    if c = c' && a = a' && p = p' && q = q' && s = s' then some false else none
+  | tube c u w, tube c' u' w' =>
+    if (c - c').dot u = 0 && (c - c').dot w = 0 && (u = u' || u = -u') && (w = w' || w = -w')
+    then some false else none
+  | _, _ => none
+
+def kind : Surf → String
+  | plane .. => "plane" | sphere .. => "sphere" | cyl .. => "cylinder"
+  | cone .. => "cone" | torus .. => "torus" | quad .. => "quadric" | tube .. => "elliptic cylinder"
+
+end Surf
+
+/-- A box with its sides along the axes. -/
+structure Box where
+  lo : Rat × Rat × Rat
+  hi : Rat × Rat × Rat
+deriving Repr, Inhabited
+
+namespace Box
+def point (p : P3) : Box :=
+  let x := Iv.ofSurd p.x; let y := Iv.ofSurd p.y; let z := Iv.ofSurd p.z
+  ⟨(x.lo, y.lo, z.lo), (x.hi, y.hi, z.hi)⟩
+def grow (b : Box) (r : Rat) : Box :=
+  ⟨(b.lo.1 - r, b.lo.2.1 - r, b.lo.2.2 - r), (b.hi.1 + r, b.hi.2.1 + r, b.hi.2.2 + r)⟩
+def join (a b : Box) : Box :=
+  ⟨(min a.lo.1 b.lo.1, min a.lo.2.1 b.lo.2.1, min a.lo.2.2 b.lo.2.2),
+   (max a.hi.1 b.hi.1, max a.hi.2.1 b.hi.2.1, max a.hi.2.2 b.hi.2.2)⟩
+/-- The box common to both, if there is one. -/
+def meet (a b : Box) : Option Box :=
+  let lo := (max a.lo.1 b.lo.1, max a.lo.2.1 b.lo.2.1, max a.lo.2.2 b.lo.2.2)
+  let hi := (min a.hi.1 b.hi.1, min a.hi.2.1 b.hi.2.1, min a.hi.2.2 b.hi.2.2)
+  if lo.1 ≤ hi.1 && lo.2.1 ≤ hi.2.1 && lo.2.2 ≤ hi.2.2 then some ⟨lo, hi⟩ else none
+def ivs (b : Box) : V3 Iv := ⟨⟨b.lo.1, b.hi.1⟩, ⟨b.lo.2.1, b.hi.2.1⟩, ⟨b.lo.2.2, b.hi.2.2⟩⟩
+/-- In two across its longest side. -/
+def halves (b : Box) : List Box :=
+  let dx := b.hi.1 - b.lo.1; let dy := b.hi.2.1 - b.lo.2.1; let dz := b.hi.2.2 - b.lo.2.2
+  if dy ≤ dx && dz ≤ dx then
+    let m := (b.lo.1 + b.hi.1) / 2
+    [⟨b.lo, (m, b.hi.2)⟩, ⟨(m, b.lo.2), b.hi⟩]
+  else if dz ≤ dy then
+    let m := (b.lo.2.1 + b.hi.2.1) / 2
+    [⟨b.lo, (b.hi.1, m, b.hi.2.2)⟩, ⟨(b.lo.1, m, b.lo.2.2), b.hi⟩]
+  else
+    let m := (b.lo.2.2 + b.hi.2.2) / 2
+    [⟨b.lo, (b.hi.1, b.hi.2.1, m)⟩, ⟨(b.lo.1, b.lo.2.1, m), b.hi⟩]
+end Box
+
+/-- Whether two surfaces are shown to share no point in a box, by halving it `fuel` deep: the
+search of `cadrs/lean/BRep/Search.lean`, a box cleared where either polynomial's enclosure
+over it has no zero. -/
+def apart (s t : Surf) : Nat → Box → Bool
+  | 0, _ => false
+  | fuel + 1, b =>
+    let p := b.ivs
+    !(s.poly p).hasZero || !(t.poly p).hasZero || b.halves.all (apart s t fuel)
+
+/-- The same of three surfaces, or of a surface and a curve, given by the two it lies on. -/
+def apart3 (l : List Surf) : Nat → Box → Bool
+  | 0, _ => false
+  | fuel + 1, b =>
+    let p := b.ivs
+    l.any (fun s => !(s.poly p).hasZero) || b.halves.all (apart3 l fuel)
+
+end LeanKernel

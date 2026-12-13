@@ -1,0 +1,118 @@
+/-
+The kernel's answer is the solid's true volume, for a few of brep-bench's cases.
+
+A recipe is given its meaning as a set of points of space by the very polynomials the kernel
+works with, over the real numbers. On one side the set's volume is found, as Mathlib defines
+volume; on the other the kernel is run, by Lean's own proof checker. They are one number.
+-/
+import Proofs.Surd
+
+namespace LeanKernel
+open MeasureTheory
+
+noncomputable instance : Arith ℝ := ⟨Surd.val⟩
+
+abbrev Space := EuclideanSpace ℝ (Fin 3)
+def coords (p : Space) : V3 ℝ := ⟨p 0, p 1, p 2⟩
+
+/-- The points within a surface, its boundary with them. -/
+def Surf.points : Surf → Set Space
+  | .cone c a k2 => {p | (Surf.cone c a k2).poly (coords p) ≤ 0 ∧ 0 ≤ (V3.of a).dot (coords p - V3.of c)}
+  | s => {p | s.poly (coords p) ≤ 0}
+
+/-- A recipe's points. -/
+def Solid.points : Solid → Set Space
+  | .prim sides _ => {p | ∀ s ∈ sides, if s.2 then p ∉ s.1.points else p ∈ s.1.points}
+  | .union a b => a.points ∪ b.points
+  | .inter a b => a.points ∩ b.points
+  | .diff a b => a.points \ b.points
+
+/-- What a closed form is worth: `π` and the arc cosines the real ones. -/
+noncomputable def Val.val (v : Val) : ℝ :=
+  (v.terms.map fun t => t.2.val * Real.pi ^ t.1.pow * (t.1.arcs.map fun x => Real.arccos x.val).prod).sum
+
+/-- The volume the kernel gives a recipe. -/
+def Solid.volume? (s : Solid) : Option Val := s.report.toOption.map (·.volume)
+
+/-- A recipe is measured rightly: the kernel answers, and its answer is the set's volume. -/
+def Solid.Right (s : Solid) : Prop :=
+  ∃ v, s.volume? = some v ∧ volume s.points = ENNReal.ofReal v.val
+
+/-! ### What the kernel answers, by running it inside the proof checker -/
+
+def rat (q : ℚ) : Val := Val.ofSurd (Surd.ofRat q)
+
+theorem box_runs : Cases.box.volume? = some (rat 6000) := by decide +kernel
+theorem boxesCommon_runs : Cases.boxesCommon.volume? = some (rat 250) := by decide +kernel
+theorem sphere_runs : Cases.sphere.volume? = some ⟨[(⟨1, []⟩, Surd.ofRat (500 / 3))]⟩ := by
+  decide +kernel
+
+theorem rat_val {q : ℚ} (h : q ≠ 0) : (rat q).val = q := by
+  have : ¬ (Surd.ofRat q).isZero = true := by simp [Surd.isZero, Surd.ofRat, h]
+  simp [rat, Val.ofSurd, Val.insert, Val.val, this, Surd.val_ofRat]
+
+/-! ### What the volumes are -/
+
+/-- A block's points are those between its corners. -/
+theorem block_points (a b : Fin 3 → ℚ) :
+    (Solid.block (vec (Surd.ofRat (a 0)) (Surd.ofRat (a 1)) (Surd.ofRat (a 2)))
+      (vec (Surd.ofRat (b 0)) (Surd.ofRat (b 1)) (Surd.ofRat (b 2)))).points =
+    (WithLp.ofLp : Space → Fin 3 → ℝ) ⁻¹' Set.Icc (fun i => (a i : ℝ)) (fun i => (b i : ℝ)) := by
+  have h0 : (0 : Surd).val = 0 := (Surd.val_ofRat ((0 : ℕ) : ℚ)).trans (by norm_num)
+  have h1 : (1 : Surd).val = 1 := (Surd.val_ofRat ((1 : ℕ) : ℚ)).trans (by norm_num)
+  ext p
+  simp only [Solid.block, Solid.points, Surf.points, Surf.poly, vec, coords, V3.dot, V3.of, Arith.of,
+    List.forall_mem_cons, List.not_mem_nil, Set.mem_ofPred_eq, Set.mem_preimage, Set.mem_Icc, Pi.le_def,
+    Fin.forall_fin_succ, Fin.forall_fin_zero, Surd.val_neg, Surd.val_ofRat, h0, h1]
+  simp
+  constructor
+  · rintro ⟨x, y, z, u, v, w⟩; refine ⟨⟨?_, ?_, ?_⟩, ?_, ?_, ?_⟩ <;> linarith
+  · rintro ⟨⟨x, y, z⟩, u, v, w⟩; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> linarith
+
+theorem volume_between (a b : Fin 3 → ℝ) :
+    volume ((WithLp.ofLp : Space → Fin 3 → ℝ) ⁻¹' Set.Icc a b) = ∏ i, ENNReal.ofReal (b i - a i) := by
+  exact ((EuclideanSpace.volume_preserving_symm_measurableEquiv_toLp (Fin 3)).measure_preimage
+    measurableSet_Icc.nullMeasurableSet).trans Real.volume_Icc_pi
+
+/-- **brep-bench's `primitives/box`.** -/
+theorem box_right : Cases.box.Right := by
+  refine ⟨_, box_runs, ?_⟩
+  have h := block_points ![0, 0, 0] ![10, 20, 30]
+  have e : Cases.box.points = _ := h
+  rw [e, volume_between, rat_val (by norm_num), Fin.prod_univ_three]
+  rw [← ENNReal.ofReal_mul (by norm_num), ← ENNReal.ofReal_mul (by norm_num)]
+  norm_num
+
+/-- **`boolean/boxes-common`**, a Boolean. -/
+theorem boxesCommon_right : Cases.boxesCommon.Right := by
+  refine ⟨_, boxesCommon_runs, ?_⟩
+  have ha := block_points ![0, 0, 0] ![10, 10, 10]
+  have hb := block_points ![5, 5, 0] ![15, 15, 10]
+  have e : Cases.boxesCommon.points = Cases.blockA.points ∩ Cases.blockB.points := rfl
+  have ha' : Cases.blockA.points = _ := ha
+  have hb' : Cases.blockB.points = _ := hb
+  rw [e, ha', hb', ← Set.preimage_inter, Set.Icc_inter_Icc, volume_between, rat_val (by norm_num),
+    Fin.prod_univ_three, ← ENNReal.ofReal_mul (by norm_num), ← ENNReal.ofReal_mul (by norm_num)]
+  norm_num
+
+/-- **`primitives/sphere`**: the kernel's `500/3 π`. -/
+theorem sphere_right : Cases.sphere.Right := by
+  refine ⟨_, sphere_runs, ?_⟩
+  have h0 : (0 : Surd).val = 0 := (Surd.val_ofRat ((0 : ℕ) : ℚ)).trans (by norm_num)
+  have h5 : (5 : Surd).val = 5 := (Surd.val_ofRat ((5 : ℕ) : ℚ)).trans (by norm_num)
+  have e : Cases.sphere.points = Metric.closedBall (0 : Space) 5 := by
+    ext p
+    rw [EuclideanSpace.closedBall_zero_eq _ (by norm_num)]
+    simp only [Cases.sphere, Cases.o, Solid.ball, Solid.points, Surf.points, Surf.poly, vec, coords, V3.dot,
+      V3.of, Arith.of, List.forall_mem_cons, List.not_mem_nil, Set.mem_ofPred_eq, Surd.val_mul, h0, h5,
+      Fin.sum_univ_three]
+    simp [HSub.hSub, Sub.sub]
+    constructor <;> intro h <;> nlinarith
+  rw [e, EuclideanSpace.volume_closedBall_fin_three]
+  simp only [Val.val, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, List.prod_nil, Surd.val_ofRat]
+  rw [← ENNReal.ofReal_pow (by norm_num), ← ENNReal.ofReal_mul (by norm_num)]
+  congr 1
+  push_cast
+  ring
+
+end LeanKernel
