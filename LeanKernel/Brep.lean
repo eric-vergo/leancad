@@ -83,13 +83,23 @@ def settle (rule : Rule) (within : Nat → Option Bool) (n : Nat) : Option Bool 
       | _, _ => none
   if unknown.length > 6 then none else go unknown fun i => (within i).getD false
 
+/-- Whether the recipe is shown to say the same on either side of surface `i`, whichever sides of
+the surfaces not told are taken. -/
+def idle (rule : Rule) (within : Nat → Option Bool) (n i : Nat) : Bool :=
+  if (within i).isSome then true else
+    let unknown := (List.range n).filter fun j => j ≠ i && (within j).isNone
+    let rec go : List Nat → (Nat → Bool) → Bool
+      | [], f => rule.eval (fun j => if j = i then true else f j) = rule.eval (fun j => if j = i then false else f j)
+      | k :: rest, f => go rest (fun j => if j = k then true else f j) && go rest (fun j => if j = k then false else f j)
+    unknown.length ≤ 6 && go unknown fun j => (within j).getD false
+
 /-- Whether some surfaces are shown to share no point that matters in a place, by halving its
 box: the search of `lean/BRep/Search.lean` in cadrs. A box is cleared where the enclosure over
-it of any one's polynomial has no zero, where it is beyond a plane, or where the recipe says one
-thing all over it whichever sides of the surfaces not told there are taken. `budget` boxes are
-looked at at most. -/
-def apart (tab : List Surf) (rule : Rule) (l : List Surf) (planes : List (P3 × Surd)) (budget : Nat) (b : Box) : Bool :=
+it of any one's polynomial has no zero, where it is beyond a plane, or where one of the surfaces `turn`
+bounds nothing all over it. `budget` boxes are looked at at most. -/
+def apart (tab : List Surf) (rule : Rule) (l turn : List Surf) (planes : List (P3 × Surd)) (budget : Nat) (b : Box) : Bool :=
   let n := tab.length
+  let turn := tab.zipIdx.filterMap fun (s, i) => if turn.contains s then some i else none
   let rec go : Nat → Nat → Array (Option Bool) → Box → Option Nat
     | 0, _, _, _ => none
     | _, 0, _, _ => none
@@ -98,7 +108,7 @@ def apart (tab : List Surf) (rule : Rule) (l : List Surf) (planes : List (P3 × 
       if l.any (fun s => !(s.poly p).hasZero) || planes.any (fun (n, d) => ((Surf.plane n d).poly p).lo > 0) then some left
       else
         let known := ((known.toList.zip tab).map fun (k, s) => k.or (s.sideIv p)).toArray
-        if (settle rule (fun i => (known[i]?).join) n).isSome then some left
+        if turn.any (idle rule (fun i => (known[i]?).join) n) then some left
         else b.halves.foldl (fun left b => left.bind fun left => go fuel left known b) (some left)
   (go 40 budget (Array.replicate n none) b).isSome
 
@@ -165,7 +175,7 @@ def edgesOf (tab : Table) (rule : Rule) (g : Curve) (more : List Surf) : Res (Li
       if let some m := found then return some m
       -- (Not found, but they may be shown not to meet.)
       if l.all fun p => p.flat || (match p.box with
-        | some box => apart surfs rule (s :: holders) p.planes 4000 box
+        | some box => apart surfs rule (s :: holders) [s] p.planes 4000 box
         | none => false) then return some [] else throw s!"{why} [{g} / {reprStr s}]"
   let met ← seen.mapM fun (s, l, i) => do return (i, s, ← near s l)
   let on := met.filterMap fun (i, _, m) => if m.isNone then some i else none
@@ -233,7 +243,7 @@ def curvesOf (tab : List Surf) (rule : Rule) (a b : Surf × List Place) : Res (L
       | .error e => e
       | _ => "they cross in no line, circle or ellipse"
     if places.all fun p => (match p.box with
-      | some box => apart tab rule [a.1, b.1] p.planes 20000 box
+      | some box => apart tab rule [a.1, b.1] [a.1, b.1] p.planes 20000 box
       | none => false) then return []
     throw s!"a {a.1.kind} and a {b.1.kind}: {why}"
 
