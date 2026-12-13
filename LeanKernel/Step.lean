@@ -135,6 +135,8 @@ def surface (at_ : Option P3) : Surf → W (Nat × Bool)
   | .tube c u w => do
     let d ← put ("VECTOR(''," ++ ref (← direction (u.cross w)) ++ ",1.)")
     return (← put ("SURFACE_OF_LINEAR_EXTRUSION(''," ++ ref (← ellipse c u w) ++ "," ++ ref d ++ ")"), false)
+  -- (A lemon's own way, round by round, is in.)
+  | s@(.torus _ _ R _) => do return (← plain s, R.sign < 0)
   | s => do return (← plain s, false)
 where plain : Surf → W Nat
   | .plane n d => do
@@ -210,28 +212,13 @@ def partsOf (f : Face) : Res (List (List (List Coedge))) := do
     -- A hole is the least outer loop's that goes round it.
     let homes ← holes.mapM fun (h, _) => do
       let some p := h.head?.map fun e => e.edge.curve.point ((e.edge.ends.map (·.1)).getD (.turn 1 0)) | throw "a hole of no edges"
-      let round ← outer.filterM fun (o, _) => goesRound n o p
-      match sortBy (fun a b => a.2.lo < b.2.lo) round with
-      | o :: _ => return (o.2.lo, h)
+      let round ← outer.zipIdx.filterM fun ((o, _), _) => goesRound n o p
+      match sortBy (fun a b => a.1.2.lo < b.1.2.lo) round with
+      | (_, k) :: _ => return (k, h)
       | [] => throw "a hole in no part of its plane"
-    return outer.map fun (o, v) => o :: (homes.filter (·.1 = v.lo)).map (·.2)
+    return outer.zipIdx.map fun ((o, _), k) => o :: (homes.filter (·.1 = k)).map (·.2)
   | .torus .. =>
-    -- Bands between two circles each: the least of those one circle can be in.
-    let pairs := Brep.pairs f.loops
-    let sized := pairs.filterMap fun (x, y) =>
-      match ({ f with loops := [x, y] } : Face).measure with
-      | .ok m => m.area.map fun a => (a.enclose.lo, [x, y])
-      | .error _ => none
-    let rec pick : Nat → List (Rat × List (List Coedge)) → List (List (List Coedge))
-      | 0, _ => []
-      | _, [] => []
-      | fuel + 1, x :: rest =>
-        let best := rest.foldl (fun b y => if y.1 < b.1 then y else b) x
-        let sameAs := fun (l m : List Coedge) => match l, m with | a :: _, b :: _ => a.is b | _, _ => false
-        best.2 :: pick fuel ((x :: rest).filter fun y => !y.2.any fun l => best.2.any (sameAs l))
-    let out := pick f.loops.length sized
-    if 2 * out.length ≠ f.loops.length then throw "which part of a torus a hole is in is not told"
-    return out
+    return (← f.ringSpans).map fun s => [[s.first], [s.last]]
   | .cyl c a _ | .cone c a _ | .quad c a .. =>
     -- Bands, by twos along the axis.
     let round := f.loops.filter fun l => !((Val.sum (l.map (Face.turnAbout a))).terms.isEmpty)

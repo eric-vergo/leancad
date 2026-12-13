@@ -117,9 +117,12 @@ def roots (a b c : Surd) : Res (List Surd) := do
   return [(-b - r) * k, (-b + r) * k]
 
 /-- Where a curve meets a surface: none where it lies on it. -/
-def meets (g : Curve) (s : Surf) : Res (Option (List At)) := do
+partial def meets (g : Curve) (s : Surf) : Res (Option (List At)) := do
   match g, s with
-  | line p v, s@(.torus ..) =>
+  | line p v, s@(.torus c' a' R r) =>
+    if (v.dot a').isZero then
+      let (some x, some y) ← levels c' a' R r (a'.dot (p - c')) | return some []
+      return some (← both (.line p v) (.cyl c' a' x) (.cyl c' a' y))
     -- Four of `t` at most: found where, about the middle, only its even powers are left.
     let f := fun (t : Surd) => s.poly (p + v.smul t)
     let (e, f1, f1', f2, f2') := (f 0, f 1, f (-1), f 2, f (-2))
@@ -150,11 +153,16 @@ def meets (g : Curve) (s : Surf) : Res (Option (List At)) := do
     let places : List (Rat × Rat) := [(1, 0), (0, 1), (-1, 0), (0, -1), (3/5, 4/5), (-3/5, 4/5), (3/5, -4/5), (-3/5, -4/5), (4/5, 3/5)]
     if places.all fun (x, y) =>
         ((Surf.torus c' a' R r).poly (c + u.smul (Surd.ofRat x) + w.smul (Surd.ofRat y))).isZero then return none
-    -- (Only the circles of the torus itself, and those about its axis.)
     let d := c - c'
-    if a.parallel a' && d.parallel a' then
-      return some []
-    if a.dot a' = 0 && a.dot d = 0 && d.dot a' = 0 && r2 = r * r then return some []
+    if a.parallel a' && d.parallel a' then return some []
+    -- In a plane that holds the axis, or one square to it, the torus is two circles.
+    if a.dot a' = 0 && a.dot d = 0 then
+      let way := a.cross a'
+      let o := way.smul (R / (← rootOf "a torus's section" (way.dot way)))
+      return some (← both (.circle c a u w r2) (.sphere (c' + o) (r * r)) (.sphere (c' - o) (r * r)))
+    if a.parallel a' then
+      let (some p, some q) ← levels c' a' R r (a'.dot d) | return some []
+      return some (← both (.circle c a u w r2) (.cyl c' a' p) (.cyl c' a' q))
     throw "a circle aslant to a torus is not done"
   | ellipse .., .torus .. => throw "an ellipse against a torus is not done"
   | circle c _ u w _, s | ellipse c u w, s =>
@@ -195,6 +203,18 @@ def meets (g : Curve) (s : Surf) : Res (Option (List At)) := do
         let si := if y.sign < 0 then -si else si
         return .turn co si :: .turn (-co) (-si) :: acc)
     throw "a curve and a surface that meet in more than two points aslant are not done"
+where
+  /-- Where it meets either of two surfaces. -/
+  both (g : Curve) (s t : Surf) : Res (List At) := do
+    let l ← g.meets s
+    let m ← g.meets t
+    return l.getD [] ++ m.getD []
+  /-- A ring's two circles at `h` along its axis: their radii squared. -/
+  levels (_ a : P3) (R r h : Surd) : Res (Option Surd × Option Surd) := do
+    let off2 := r * r - h * h / a.dot a
+    if off2.sign < 0 then return (none, none)
+    let off ← rootOf "a torus at a height" off2
+    return (some ((R + off) * (R + off)), some ((R - off) * (R - off)))
 
 end Curve
 
@@ -443,6 +463,14 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
           | _ => true
         return some (← l.mapM fun (h, r2) => Curve.mkCircle (c + a.smul h) a r2)
   | none => pure ()
+  match s, t with
+  | .sphere o r2, .torus c a R r | .torus c a R r, .sphere o r2 =>
+    -- A ball as big as the tube, with its centre on the tube's middle: touching all round it.
+    let w := o - c
+    if r2 = r * r && (w.dot a).isZero && w.dot w = R * R && (R - r).sign > 0 then
+      return some [← Curve.mkCircle o (a.cross w) r2]
+    return none
+  | _, _ => pure ()
   if rank s ≤ rank t then go s t else go t s
 
 end LeanKernel

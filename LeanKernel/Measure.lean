@@ -171,6 +171,55 @@ def bands (a : P3) (loops : List (List Coedge)) (tip : Bool) : Int :=
   -- (One that does not run round is a hole where there is a band, else a face of its own.)
   if n = 0 then flat else n
 
+/-- A band of a ring between two circles: the circles, and the turn each is at, round the tube
+where they are `about` the axis, about the axis where they go round the tube. -/
+structure Span where
+  first : Coedge
+  last : Coedge
+  start : Surd × Surd
+  stop : Surd × Surd
+  about : Bool
+
+/-- The bands a face on a ring is in, where whole circles of one kind bound it. -/
+def ringSpans (f : Face) : Res (List Span) := do
+  let .torus c a R r := f.surf | throw "a ring is wanted"
+  let all := f.loops.flatten
+  let len ← rootOf "a torus's axis" (a.dot a)
+  if all.any fun e => e.edge.ends.isSome then throw "a torus's face with corners is not measured"
+  let go := fun (e : Coedge) => (e.fwd = f.out)   -- as if looked at from out of the ring
+  -- From each circle with the face on its left on to the next the other way.
+  let next := fun (about : Bool) (l : List ((Surd × Surd) × Bool)) =>
+    let l := all.zip l
+    let stops := l.filter (!·.2.2)
+    (l.filter (·.2.2)).mapM fun (e, s, _) =>
+      match sortBy (fun x y => turnLt (turnFrom s x.2.1) (turnFrom s y.2.1)) stops with
+      | (g, t, _) :: _ => (.ok ⟨e, g, s, t, about⟩ : Res Span)
+      | [] => throw "a torus's face open round"
+  if all.all fun e => (match e.edge.curve with | .circle _ b .. => a.parallel b | _ => false) then
+    -- Circles about the axis: each at a turn round the tube.
+    next true (← all.mapM fun (e : Coedge) => do
+      match e.edge.curve with
+      | .circle _ b _ _ r2 =>
+        let rho ← rootOf "a torus's circle" r2
+        return ((((rho - R) / r, height c a len e.edge.curve / r) : Surd × Surd),
+          decide (go e = decide ((a.dot b).sign > 0)))
+      | _ => throw "a line on a torus")
+  else if all.all fun e => (match e.edge.curve with | .circle _ b .. => (a.dot b).isZero | _ => false) then
+    -- Circles round the tube: each at a turn about the axis.
+    let first := match all with
+      | e :: _ => (match e.edge.curve with | .circle o .. => o - c | _ => a)
+      | [] => a
+    let side := a.cross first
+    next false (all.map fun (e : Coedge) =>
+      match e.edge.curve with
+      | .circle o b .. =>
+        let w := o - c
+        let at_ : Surd × Surd := (w.dot first / (R * R), w.dot side / (R * R * len))
+        -- (Up the outside of the tube the circle's own axis is against the way round.)
+        (at_, decide (go e = decide ((b.dot (a.cross w)).sign > 0)))
+      | _ => ((1, 0), true))
+  else throw "a torus's face between circles of two kinds is not measured"
+
 def measure (f : Face) : Res Part := do
   let all := f.loops.flatten
   let vs ← all.mapM Coedge.moment
@@ -267,25 +316,9 @@ def measure (f : Face) : Res Part := do
       let area := 2 * Val.pi * ring
       return ⟨vector, area, signed f.out (Val.ofSurd (Surd.ofRat (3 / 2) * r) * area), c, 1⟩
     if all.any fun e => e.edge.ends.isSome then throw "a torus's face with corners is not measured"
-    let go := fun (e : Coedge) => (e.fwd = f.out)   -- as if looked at from out of the ring
-    -- From each circle with the face on its left on to the next the other way.
-    let next := fun (starts stops : List (Surd × Surd)) =>
-      starts.mapM fun s =>
-        match sortBy (fun x y => turnLt (turnFrom s x) (turnFrom s y)) stops with
-        | t :: _ => (.ok (s, t) : Res _)
-        | [] => throw "a torus's face open round"
-    if all.all fun e => (match e.edge.curve with | .circle _ b .. => a.parallel b | _ => false) then
-      -- Circles about the axis: each at a turn round the tube.
-      let place := fun (e : Coedge) => do
-        match e.edge.curve with
-        | .circle _ b _ _ r2 =>
-          let rho ← rootOf "a torus's circle" r2
-          return ((((rho - R) / r, height c a len e.edge.curve / r) : Surd × Surd),
-            decide (go e = decide ((a.dot b).sign > 0)))
-        | _ => throw "a line on a torus"
-      let at_ ← all.mapM place
-      let spans ← next ((at_.filter (·.2)).map (·.1)) ((at_.filter (!·.2)).map (·.1))
-      let parts := spans.map fun (s, t) =>
+    let spans ← ringSpans f
+    if spans.all fun s => s.about then
+      let parts := spans.map fun ⟨_, _, s, t, _⟩ =>
         let turn := Coedge.angle s t
         let ds := t.2 - s.2
         let d2 := t.2 * t.1 - s.2 * s.1
@@ -294,25 +327,9 @@ def measure (f : Face) : Res Part := do
           Val.ofSurd (Surd.ofRat (3 / 2) * R * r * r) * turn)
         (area, about)
       return ⟨vector, Val.sum (parts.map (·.1)), signed f.out (Val.sum (parts.map (·.2))), c, parts.length⟩
-    else if all.all fun e => (match e.edge.curve with | .circle _ b .. => (a.dot b).isZero | _ => false) then
-      -- Circles round the tube: each at a turn about the axis.
-      let first := match all with
-        | e :: _ => (match e.edge.curve with | .circle o .. => o - c | _ => a)
-        | [] => a
-      let side := a.cross first
-      let place := fun (e : Coedge) =>
-        match e.edge.curve with
-        | .circle o b .. =>
-          let w := o - c
-          let at_ : Surd × Surd := (w.dot first / (R * R), w.dot side / (R * R * len))
-          -- (Up the outside of the tube the circle's own axis is against the way round.)
-          (at_, decide (go e = decide ((b.dot (a.cross w)).sign > 0)))
-        | _ => ((1, 0), true)
-      let at_ := all.map place
-      let spans ← next ((at_.filter (·.2)).map (·.1)) ((at_.filter (!·.2)).map (·.1))
-      let area := ring * Val.sum (spans.map fun (s, t) => Coedge.angle s t)
+    else
+      let area := ring * Val.sum (spans.map fun s => Coedge.angle s.start s.stop)
       return ⟨vector, area, signed f.out (Val.ofSurd (Surd.ofRat (3 / 2) * r) * area), c, spans.length⟩
-    else throw "a torus's face between circles of two kinds is not measured"
 
 end Face
 
