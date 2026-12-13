@@ -371,11 +371,10 @@ def Motion.drawn (m : Motion) (body : Shape) (walls : Array (Float × Float × (
   let rate := 1.02 * ((Array.range 65).flatMap fun i => corners.map fun p => (m.way (i.real / 64) p).len).foldl max 1e-300
   let own := skins.flatMap fun s => match s.form with
     | .plane _ z =>
-      let flat_ := (s.at_ 0 0 + s.at_ 1 1 - s.at_ 1 0 - s.at_ 0 1).len < 1e-9 * size || (s.at_ 0 0 - s.at_ 1 0).len < 1e-9 * size
       let straight := #[(0.37, 0.0), (0.37, 1), (0, 0.37), (1, 0.37)].all fun (u, v) =>
         let a := if v == 0 || v == 1 then s.at_ 0 v else s.at_ u 0; let b := if v == 0 || v == 1 then s.at_ 1 v else s.at_ u 1
         (s.at_ u v - a.mix b 0.37).len < 1e-9 * size
-      if flat_ && straight then
+      if straight then
         let most := (Array.range 9).foldl (fun k i => #[s.at_ 0 0, s.at_ 1 1, s.at_ 0 1].foldl (fun k p => max k (z.dot (m.own (i.real / 8) p)).abs) k) 0
         if most < 1e-9 * rate then #[] else m.flats s z
       else #[]

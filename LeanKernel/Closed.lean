@@ -2,19 +2,38 @@
 Bodies told by their sheets alone.
 
 Sheets that close round a body tell what is in it: a ray from a place there passes through them an
-odd number of times. Where a ray only just touches a sheet, or runs nearly along one, the number may
-come out wrong: of rays along some ways the first that meets all it comes to squarely is taken, else what most say.
+odd number of times. Seen along a ray a small patch that turns one side to it all over is met once at
+most, and how often is then known; one that folds over may be met twice. Of rays along some ways the
+first that comes to none that may fold is taken, else what most say.
 -/
 import LeanKernel.Roll
 namespace LeanKernel.Net
 open scoped FloatConst
 
+/-- How near along itself a ray may meet a patch and the place still be known: places are asked about
+no nearer a sheet than 5e-8 of the body's size (`Piece.clear`), and met to within 1e-10 of a sheet. -/
+def grazing : Float := 1e-10 / 5e-8
+
+/-- Whether a patch of a sheet, seen along `z`, turns one side to it all over: it does so at its corners, the
+middles of its sides and its own, and by more than it can turn from one of them to half way to the next (half as
+much as it does over the whole). `du` and `dv` are half of what it goes over. -/
+def Patch.single (c : Patch) (s : Skin) (du dv : Float) : Bool := Id.run do
+  let mut lo := 1e300; let mut hi := -1e300
+  for i in [0:3] do for j in [0:3] do
+    -- (A hair within its rim, as a rim may be all one point, with no way out of its own.)
+    let in_ := 1 - 1.0 / 1024
+    let (a, b) := s.rates (c.u + (i.real - 1) * du * in_) (c.v + (j.real - 1) * dv * in_)
+    let z := (a.cross b).unit.z
+    if !z.isFinite then return false
+    lo := min lo z; hi := max hi z
+  return (lo > 0 || hi < 0) && min lo.abs hi.abs > max grazing ((hi - lo) / 2)
+
 /-- The inner side of some sheets that close round it, by how often a ray along `w` passes them. -/
 structure RayNet where
   f : Frame
   skins : Array Skin
-  /-- of each its patches seen along the ray, and the box they are all in -/
-  cells : Array (Array Patch × Pt × Pt × Float × Float)
+  /-- of each its patches seen along the ray, with whether each is met once at most, and the box they are all in -/
+  cells : Array (Array (Patch × Bool) × Pt × Pt × Float × Float)
 
 def rayNet (skins : Array Skin) (w : Pt) : RayNet :=
   let w := w.unit; let x := w.across; let f : Frame := ⟨⟨0, 0, 0⟩, x, w.cross x, w⟩
@@ -23,35 +42,30 @@ def rayNet (skins : Array Skin) (w : Pt) : RayNet :=
     let mut lo := seen[0]!.at_ 0 0; let mut hi := lo
     for s in seen do for (u, v) in #[(0.0, 0.0), (0, 1), (1, 0), (1, 1), (0.5, 0.5)] do lo := lower lo (s.at_ u v); hi := upper hi (s.at_ u v)
     return (hi - lo).len
-  ⟨f, seen, (seen.map fun s => Task.spawn fun _ => let g := s.grid (size / 8); (g.cells, g.lo, g.hi, 0.5 / g.nu.real, 0.5 / g.nv.real)).map Task.get⟩
+  ⟨f, seen, (seen.map fun s => Task.spawn fun _ => let g := s.grid (size / 8); let du := 0.5 / g.nu.real; let dv := 0.5 / g.nv.real
+    (g.cells.map fun c => (c, c.single s du dv), g.lo, g.hi, du, dv)).map Task.get⟩
 
-/-- How many of them the ray from a place passes, and how squarely it meets those it comes to. -/
-def RayNet.count (r : RayNet) (p : Pt) : Nat × Float := Id.run do
+/-- How many of them the ray from a place passes, and whether that is sure. -/
+def RayNet.count (r : RayNet) (p : Pt) : Nat × Bool := Id.run do
   let q := r.f.back p
-  let mut n := 0; let mut square := 1.0
+  let mut n := 0; let mut sure := true
   for i in [0:r.skins.size] do
     let (cells, lo, hi, du, dv) := r.cells[i]!
-    let pad := (hi - lo).len * 0.05
-    if q.x < lo.x - pad || q.x > hi.x + pad || q.y < lo.y - pad || q.y > hi.y + pad || q.z > hi.z + pad then continue
+    if q.x < lo.x || q.x > hi.x || q.y < lo.y || q.y > hi.y || q.z > hi.z then continue
     let s := r.skins[i]!
-    for c in cells do
-      -- (By a patch seen nearly along itself it may be missed, or met, by what is not known of it.)
-      if c.n.z.abs < square then
-        let g := (c.hi - c.lo).len * 0.05
-        if q.x > c.lo.x - g && q.x < c.hi.x + g && q.y > c.lo.y - g && q.y < c.hi.y + g && q.z < c.hi.z + g then square := c.n.z.abs
+    for (c, single) in cells do
       if q.x < c.lo.x || q.x > c.hi.x || q.y < c.lo.y || q.y > c.hi.y || q.z > c.hi.z then continue
+      if !single then sure := false
       -- (From its middle, and where that comes to nothing from its quarters.)
       let mut told := false
       for (du', dv') in #[(0.0, 0.0), (0.5, 0.5), (-0.5, -0.5), (0.5, -0.5), (-0.5, 0.5)] do
         if told then break
         let mut u := c.u + du' * du; let mut v := c.v + dv' * dv
         let mut at_ := if du' == 0 then c.p else s.at_ u v
-        let mut flat := 1.0
         for _ in [0:16] do
           let (a, b) := s.rates u v
           let x := q.x - at_.x; let y := q.y - at_.y
           let det := a.x * b.y - a.y * b.x
-          flat := det.abs / ((a.cross b).len + 1e-300)
           let e := (x * b.y - y * b.x) / det; let g := (a.x * y - a.y * x) / det
           if !(e.isFinite && g.isFinite) then break
           let k := min 1 (min (2 * du / (e.abs + 1e-300)) (2 * dv / (g.abs + 1e-300)))
@@ -60,13 +74,11 @@ def RayNet.count (r : RayNet) (p : Pt) : Nat × Float := Id.run do
           at_ := s.at_ u v
           if k == 1 && e.abs + g.abs < 1e-10 then told := true; break
         -- (Half open, as those beside it take the rest.)
-        if told && u ≥ c.u - du && u < c.u + du && v ≥ c.v - dv && v < c.v + dv && at_.z > q.z - 1e-3 * (hi.z - lo.z) then
-          square := min square flat
-          if at_.z > q.z then n := n + 1
+        if told && u ≥ c.u - du && u < c.u + du && v ≥ c.v - dv && v < c.v + dv && at_.z > q.z then n := n + 1
         -- (Gone well away from it on a patch that turns little, it is not there.)
         if !told && ((u - c.u).abs > 6 * du || (v - c.v).abs > 6 * dv) then told := true
-      if !told then square := 0
-  return (n, square)
+      if !told then sure := false
+  return (n, sure)
 
 /-- The body some sheets close round. -/
 def closed (skins : Array Skin) : Shape :=
@@ -76,9 +88,8 @@ def closed (skins : Array Skin) : Shape :=
   ⟨skins, fun p => if !meets p p lo hi then 1 else Id.run do
     let mut odd := 0
     for r in rays do
-      let (n, square) := r.count p
-      -- (One that meets all squarely enough will do, else most of them.)
-      if square > 0.15 then return if n % 2 = 1 then -1 else 1
+      let (n, sure) := r.count p
+      if sure then return if n % 2 = 1 then -1 else 1
       odd := odd + n % 2
     return if odd * 2 > rays.size then -1 else 1, false⟩
 

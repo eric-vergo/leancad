@@ -367,8 +367,12 @@ def arcsOf (s t : Surf) (b : Box) : List Arc := Id.run do
     if ts[i]! ≤ ts[i - 1]! && ts[i]! ≤ ts[i + 1]! && ts[i]! < 0.5 then
       let u := lowest tight us[i - 1]! us[i + 1]!
       stops := stops.push u
-  let marks := ((us ++ stops).qsort (· < ·))
   let wide := sheet.hi - sheet.lo
+  -- (Where they do touch, what is beside it may be a loop of any size: nearer and nearer by it on both sides.)
+  let beside := (stops.filter fun u => tight u < 1e-4 || (sig u).any id).flatMap fun u => (Array.range 20).flatMap fun k =>
+    let d := wide / n.real * (0.4 : Float).pow (k + 1).real
+    #[u - d, u + d]
+  let marks := ((us ++ stops ++ beside.filter fun u => sheet.lo < u && u < sheet.hi).qsort (· < ·))
   let mut cuts : Array Float := #[sheet.lo]
   -- (A near miss parts the arcs too, so that each has its points thick there.)
   for u in stops do if tight u < 0.05 || (sig (u - 1e-9 * wide)) != sig u then cuts := cuts.push u
@@ -472,6 +476,34 @@ def at_ (g : Arc) (s : Float) : F3 × F3 :=
     (cubic p v q w t, d)
   | (p, v) :: _ => (P3.float p, P3.float v)
   | [] => (⟨0, 0, 0⟩, ⟨0, 0, 0⟩)
+
+/-- The place on both surfaces in the plane through one across a way, from one near there: that one itself, where the two
+lead off from it, as by a place they touch at. -/
+def settle (g : Arc) (start m w : F3) (near : Float) : F3 := Id.run do
+  let mut x := start; let mut was := 1e300
+  for _ in [0:16] do
+    let n := g.a.gradF x; let k := g.b.gradF x
+    let d := ((k.cross w).smul (-(g.a.poly x)) + (w.cross n).smul (-(g.b.poly x)) + (n.cross k).smul ((m - x).dot w)).smul (1 / n.dot (k.cross w))
+    let off := F3.len d
+    if !(F3.len (x + d - start) < near) then return start
+    -- (As near as it comes.)
+    if off ≥ was * 0.5 then return x
+    x := x + d; was := off
+  return x
+
+/-- Between two numbers, so far on from the first, the place that is on both surfaces, in the plane there across the line
+from end to end: the cubics' own, settled. -/
+def on (g : Arc) (a b t : Float) : F3 := Id.run do
+  let (p, v) := g.at_ a; let (q, w) := g.at_ b; let near := 1e-5 * F3.len (q - p)
+  let p := g.settle p p (F3.unit v) near; let q := g.settle q q (F3.unit w) near
+  if t == 0 then return p
+  if t == 1 then return q
+  let w := F3.unit (q - p); let m := p + (q - p).smul t
+  let mut s := a + (b - a) * t
+  for _ in [0:8] do
+    let (x, v) := g.at_ s
+    s := max a (min b (s + (m - x).dot w / v.dot w))
+  return g.settle (g.at_ s).1 m w near
 
 /-- The part of it from one number to another, as points and ways of its own. -/
 def part (g : Arc) (a b : Float) : List (F3 × F3) :=

@@ -39,6 +39,12 @@ def zeros (g : Float → Float → Float) (n : Nat := 48) : Array (Array (Float 
   -- (The places are no round numbers, as a curve often is at one.)
   let place := fun (i : Nat) => if i = 0 then 0.0 else if i ≥ n then 1.0 else (i.real + 0.1237 * (1 + (i.real * 1.7).sin)) / n.real
   let xs := (Array.range (n + 1)).map place
+  -- (Where it is nothing all along a border, it is told there by what it is just within.)
+  let g := fun (u w : Float) =>
+    let y := g u w
+    if y.abs > 1e-9 then y else
+      let inner := fun (x : Float) => max 1e-6 (min (1 - 1e-6) x)
+      g (inner u) (inner w)
   let v := xs.map fun u => xs.map fun w => g u w
   let cut := fun (f : Float → Float) (a b : Float) => Id.run do
     let mut lo := a; let mut hi := b
@@ -267,29 +273,31 @@ def silhouette (body : Shape) (way : Pt → Pt) : Array Path := Id.run do
         let mut a := a; let mut b := b
         let mut x := i.real / (e.knots.size - 1).real; let mut y := (i + 1).real / (e.knots.size - 1).real
         for _ in [0:48] do
-          let some m := e.mid a b | return a
+          let some m := e.on a b 0.5 | return a
           let z := (x + y) / 2
           if t < z then b := m; y := z else a := m; x := z
         return a
-    let normal : Knot → Nat → Pt := fun k slot =>
-      let j := e.owners[slot]!
-      -- (At a tip there is none: from just beside it.)
-      let u := k.par[2 * slot]!; let v := k.par[2 * slot + 1]!
-      let u := max 1e-7 (min (1 - 1e-7) u); let v := max 1e-7 (min (1 - 1e-7) v)
-      let n : Pt := match (skins[j]!).form with
-        | .plane _ z => if z.dot ((skins[j]!).normal 0.5 0.5) > 0 then z else -z
-        | _ => ((skins[j]!).normal u v).unit
-      if outs[j]! then n else -n
+    -- The way out of either sheet and the place there, so far within it. (At a tip there is none at all.)
+    let within := fun (far : Float) (k : Knot) (slot : Nat) =>
+      let j := e.owners[slot]!; let s := skins[j]!
+      let in_ := fun (x : Float) => max far (min (1 - far) x)
+      let u := in_ k.par[2 * slot]!; let v := in_ k.par[2 * slot + 1]!
+      let n := (s.normal u v).unit
+      (if outs[j]! then n else -n, s.at_ u v)
+    let normal := fun (k : Knot) (slot : Nat) => (within 1e-7 k slot).1
     let m := at_ 0.4871
     let n0 := normal m 0; let n1 := normal m 1
-    if (n0.cross n1).len < 1e-6 then continue
+    let smooth := (n0.cross n1).len < 1e-6
     -- Convex where the body is on the inner side of both just off the edge.
     let p := m.p - (n0 + n1).unit.smul (size * 1e-5)
     let q := m.p + (n0 + n1).unit.smul (size * 1e-5)
     let off := (n0 - n1).unit.smul (size * 1e-5)
-    if !(body.side p < 0 && body.side q > 0 && body.side (m.p + off) > 0 && body.side (m.p - off) > 0) then continue
+    if !smooth && !(body.side p < 0 && body.side q > 0 && body.side (m.p + off) > 0 && body.side (m.p - off) > 0) then continue
     let speed := (way m.p).len + 1e-300
-    let g := fun (slot : Nat) (t : Float) => let k := at_ t; (normal k slot).dot (way k.p) / speed
+    -- How fast either goes out along the edge; one that goes along itself there, as it does just within.
+    let g := fun (slot : Nat) (t : Float) =>
+      let k := at_ t; let x := (normal k slot).dot (way k.p) / speed
+      if x.abs > 1e-9 then x else let (n, p) := within 1e-6 k slot; n.dot (way p) / speed
     let mut cuts : Array Float := #[0, 1]
     for slot in [0, 1] do
       let n := 64

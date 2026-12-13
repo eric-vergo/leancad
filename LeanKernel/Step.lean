@@ -2,12 +2,16 @@
 A solid written as STEP (AP214): exact surfaces and curves, their numbers as decimals.
 -/
 import LeanKernel.Ops
+import LeanKernel.Fit
+import Std.Data.HashMap
 namespace LeanKernel.Step
 open LeanKernel
 
 structure State where
   lines : Array String := #[]
   points : List (P3 × Nat) := []
+  /-- The places, ways and frames there are, by their text: none is written twice. -/
+  known : Std.HashMap String Nat := {}
 
 /-- The writer: a file so far, or the reason there is none. -/
 abbrev W := StateT State (Except String)
@@ -18,11 +22,75 @@ def first : Nat := 10
 def put (text : String) : W Nat := fun s =>
   -- (The state is taken apart, so that the line is added to it and not to a copy.)
   match s with
-  | ⟨lines, points⟩ => let n := lines.size; .ok (first + n, ⟨lines.push text, points⟩)
+  | ⟨lines, points, known⟩ =>
+    if ["CART", "DIRE", "VECT", "AXIS"].contains (text.take 4).toString then
+      match known[text]? with
+      | some n => .ok (n, ⟨lines, points, known⟩)
+      | none => let n := first + lines.size; .ok (n, ⟨lines.push text, points, known.insert text n⟩)
+    else let n := lines.size; .ok (first + n, ⟨lines.push text, points, known⟩)
 
 def real (x : Iv) : String := x.decimal 17
 def ref (n : Nat) : String := "#" ++ toString n
 def refs (l : List Nat) : String := "(" ++ String.intercalate "," (l.map ref) ++ ")"
+end LeanKernel.Step
+/-! ### From floats -/
+namespace LeanKernel.Net
+open Step (W put ref refs)
+open scoped FloatConst
+
+/-- A number in decimals, to 10⁻¹³. -/
+def dec (x : Float) : String :=
+  let a := x.abs
+  if a ≥ 1e5 || x.isNaN then Step.real (Iv.ofRat (floatRat x)) else
+    let n := (a * 1e13).round.toUInt64.toNat
+    let part := toString (n % 10000000000000)
+    let part := if n % 10000000000000 = 0 then "" else (("".pushn '0' (13 - part.length) ++ part).dropEndWhile '0').toString
+    (if x < 0 && n > 0 then "-" else "") ++ toString (n / 10000000000000) ++ "." ++ part
+
+def triple (p : Pt) : String := "(" ++ dec p.x ++ "," ++ dec p.y ++ "," ++ dec p.z ++ ")"
+def point (p : Pt) : W Nat := put ("CARTESIAN_POINT(''," ++ triple p ++ ")")
+
+/-- Where a ball's poles are to be, as a way of whole numbers: well clear of the places its face's edges pass, as the numbers
+of one turn about there without end. The first way that is, or else the one most so. -/
+def poles (o : Pt) (passed : Array Pt) : Int × Int × Int :=
+  let ways : List (Int × Int × Int) := [(0, 0, 1), (0, 1, 0), (1, 0, 0), (1, 2, 2), (2, -1, 2), (2, 2, -1), (-1, 2, 2)]
+  let clear := fun ((x, y, z) : Int × Int × Int) =>
+    let w := (⟨Float.ofInt x, Float.ofInt y, Float.ofInt z⟩ : Pt).unit
+    passed.foldl (fun m p => min m ((p - o).unit.cross w).len) 1
+  (ways.find? fun w => clear w > 0.1).getD (ways.foldl (fun b w => if clear w > clear b then w else b) (0, 0, 1))
+
+/-- A polynomial by its points of Bézier's, on from `a` to `b`, at as many numbers as its degree: each is gone in by in turn,
+so that what comes out is the point of a spline that has those for its knots. -/
+def blossom (l : Array Pt) (a b : Float) (at_ : Array Float) : Pt :=
+  (at_.foldl (init := l) fun l t => (Array.range (l.size - 1)).map fun i => (l[i]!).mix l[i + 1]! ((t - a) / (b - a)))[0]!
+
+/-- Polynomials each from where the last ends, as one spline, its numbers such that it goes on as fast as it came: with each
+knot as few times as that can be. -/
+def putChain (l : Array (Array Pt)) (tol : Float) : W Nat := do
+  let n := l.size; let d := l.foldl (fun d p => max d (p.size - 1)) 1
+  -- (All of the highest degree there is.)
+  let l := l.map fun p => (List.range (d + 1 - p.size)).foldl (init := p) fun p _ =>
+    let m := p.size
+    (Array.range (m + 1)).map fun i => if i = 0 then p[0]! else if i = m then p[m - 1]! else (p[i]!).mix p[i - 1]! (i.real / m.real)
+  let mut ts := #[0.0, 1]
+  for i in [1:n] do
+    let a := ((l[i - 1]!)[d]! - (l[i - 1]!)[d - 1]!).len; let b := ((l[i]!)[1]! - (l[i]!)[0]!).len
+    ts := ts.push (ts[i]! + (ts[i]! - ts[i - 1]!) * (if a > tol && b > tol then b / a else 1))
+  let poles := fun (m : Nat) =>
+    let knots := Array.replicate (d + 1) 0.0 ++ ((ts.extract 1 n).flatMap fun t => Array.replicate m t) ++ Array.replicate (d + 1) ts.back!
+    (Array.range (knots.size - d - 1)).mapM fun i =>
+      let of := (Array.range n).filterMap fun k => if ts[k]! < knots[i]! || ts[k + 1]! > knots[i + d + 1]! then none else
+        some (blossom l[k]! ts[k]! ts[k + 1]! (knots.extract (i + 1) (i + d + 1)))
+      if m = d || of.all fun q => (q - of[0]!).len < tol then some of[0]! else none
+  let some (m, p) := ((List.range d).map (· + 1)).findSome? fun m => (poles m).map fun p => (m, p) | throw "a curve in parts that do not meet"
+  put ("B_SPLINE_CURVE_WITH_KNOTS(''," ++ toString d ++ "," ++ refs (← p.mapM point).toList ++ ",.UNSPECIFIED.,.F.,.F.,(" ++
+    String.intercalate "," ((List.range (n + 1)).map fun i => toString (if i = 0 || i = n then d + 1 else m)) ++ "),(" ++
+    String.intercalate "," (ts.toList.map dec) ++ "),.UNSPECIFIED.)")
+end LeanKernel.Net
+
+namespace LeanKernel.Step
+open LeanKernel
+
 def triple (p : V3 Iv) : String := "(" ++ real p.x ++ "," ++ real p.y ++ "," ++ real p.z ++ ")"
 
 def rootIv (x : Iv) : Iv := ⟨Iv.sqrtLo (max x.lo 0), Iv.sqrtHi x.hi⟩
@@ -88,20 +156,11 @@ def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 �
     | .ellipse c u w => ellipse c u w
     | .traced h => do
       let some (.t a, .t b) := ends | throw "an arc with no ends"
-      -- The cubics between its points as one spline, each joint double.
-      let a := Surd.float a; let b := Surd.float b
-      let inner := (List.range (h.size + 1)).filter fun i => i.toFloat > a + 1e-3 && i.toFloat < b - 1e-3
-      let ts := a :: inner.map Nat.toFloat ++ [b]
-      let p0 := ((tips.map (P3.float ·.1)).getD (h.at_ a).1, (h.at_ a).2)
-      let p1 := ((tips.map (P3.float ·.2)).getD (h.at_ b).1, (h.at_ b).2)
-      let knots := (a, p0) :: (inner.map fun i => (i.toFloat, h.at_ i.toFloat)) ++ [(b, p1)]
-      let poles := (knots.zip (knots.drop 1)).flatMap fun ((s, p, v), (t, q, w)) =>
-        [p + v.smul ((t - s) / 3), q - w.smul ((t - s) / 3)]
-      let l ← (p0.1 :: poles ++ [p1.1]).mapM fun p => point (F3.exact p)
-      let n := ts.length
-      put ("B_SPLINE_CURVE_WITH_KNOTS('',3," ++ refs l ++ ",.UNSPECIFIED.,.F.,.F.,(" ++
-        String.intercalate "," ((List.range n).map fun i => if i = 0 || i = n - 1 then "4" else "2") ++ "),(" ++
-        String.intercalate "," (ts.map fun t => real (Iv.ofRat (floatRat t))) ++ "),.UNSPECIFIED.)")
+      let pt := fun (p : F3) => (⟨p.x, p.y, p.z⟩ : Net.Pt)
+      let tip := fun (f : P3 × P3 → P3) (x : Curve.At) => pt (P3.float ((tips.map f).getD (g.point x)))
+      let size := h.knots.foldl (fun m (p, _) => max m (pt (P3.float p) - pt (h.at_ 0).1).len) 0
+      let l := Net.fit (fun a b t => some (pt (h.on a b t))) (size * 1e-11) (Surd.float a) (Surd.float b)
+      Net.putChain (l.modify 0 (·.set! 0 (tip (·.1) (.t a))) |>.modify (l.size - 1) fun p => p.set! (p.size - 1) (tip (·.2) (.t b))) (size * 1e-11)
   let (a, b) := ends.getD (.turn 1 0, .turn 1 0)
   put ("EDGE_CURVE(''," ++ ref (← vertex ((tips.map (·.1)).getD (g.point a))) ++ "," ++ ref (← vertex ((tips.map (·.2)).getD (g.point b))) ++ "," ++ ref c ++ ",.T.)")
 
@@ -118,7 +177,7 @@ def atan (x : Iv) : Iv :=
   ⟨(one x.lo).lo, (one x.hi).hi⟩
 
 /-- A surface, and whether it is written facing inward. `at_` is a point of the face on it. -/
-def surface (at_ : Option P3) : Surf → W (Nat × Bool)
+def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
   | .quad c a p q s => do
     -- Its section: ρ² = p + q z + s z², `z` from `c` in true lengths.
     let a2 := a.dot a
@@ -176,7 +235,9 @@ where plain : Surf → W Nat
   | .plane n d => do
     put ("PLANE(''," ++ ref (← frame (n.smul (d / n.dot n)) n (across n)) ++ ")")
   | .sphere c r2 => do
-    put ("SPHERICAL_SURFACE(''," ++ ref (← frame c (vec 0 0 1) (vec 1 0 0)) ++ "," ++ real (rootIv (Iv.ofSurd r2)) ++ ")")
+    let o := P3.float c; let (x, y, z) := Net.poles ⟨o.x, o.y, o.z⟩ passed
+    let way := vec (Surd.ofRat x) (Surd.ofRat y) (Surd.ofRat z)
+    put ("SPHERICAL_SURFACE(''," ++ ref (← frame c way (if z = 1 then vec 1 0 0 else across way)) ++ "," ++ real (rootIv (Iv.ofSurd r2)) ++ ")")
   | .cyl c a r2 => do
     put ("CYLINDRICAL_SURFACE(''," ++ ref (← frame c a (across a)) ++ "," ++ real (rootIv (Iv.ofSurd r2)) ++ ")")
   | .cone c a k2 => do
@@ -466,7 +527,7 @@ def body (b : Brep) : W (List Nat) := do
           ref (← loop l') ++ ",.T.)")]
       let some_ := loops.flatten.findSome? fun e =>
         (e.ends.map (·.1)).or (e.edge.curve.frame?.map fun (c, u, _) => c + u)
-      let (s, inward) ← surface some_ f.surf
+      let (s, inward) ← surface some_ ((f.loops.flatten.flatMap trail).toArray.map fun p => ⟨p.x, p.y, p.z⟩) f.surf
       let n ← put ("ADVANCED_FACE(''," ++ refs bounds ++ "," ++ ref s ++ "," ++ tf (f.out != inward) ++ ")")
       let third := (({ f with loops := loops } : Face).measure.toOption).map fun m =>
         Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of m.centre).dot m.vector + m.about)

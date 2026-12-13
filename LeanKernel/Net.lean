@@ -12,38 +12,10 @@ looked for from each pair of small patches whose boxes meet, so one smaller than
 missed, and two sheets that touch without crossing are refused or missed.
 -/
 import LeanKernel.Step
+import LeanKernel.Fit
 namespace LeanKernel.Net
 
 open scoped FloatConst
-
-/-- A point or a way. -/
-structure Pt where
-  x : Float
-  y : Float
-  z : Float
-deriving Inhabited, Repr
-
-namespace Pt
-@[inline] def add (a b : Pt) : Pt := ⟨a.x + b.x, a.y + b.y, a.z + b.z⟩
-@[inline] def sub (a b : Pt) : Pt := ⟨a.x - b.x, a.y - b.y, a.z - b.z⟩
-instance : Add Pt := ⟨add⟩
-instance : Sub Pt := ⟨sub⟩
-@[inline] def smul (a : Pt) (k : Float) : Pt := ⟨a.x * k, a.y * k, a.z * k⟩
-instance : Neg Pt := ⟨fun a => a.smul (-1)⟩
-@[inline] def dot (a b : Pt) : Float := a.x * b.x + a.y * b.y + a.z * b.z
-@[inline] def cross (a b : Pt) : Pt := ⟨a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x⟩
-@[inline] def len (a : Pt) : Float := (a.dot a).sqrt
-def unit (a : Pt) : Pt := let l := a.len; if l == 0 then a else a.smul (1 / l)
-def mix (a b : Pt) (t : Float) : Pt := a.smul (1 - t) + b.smul t
-def across (a : Pt) : Pt :=
-  let x := a.cross ⟨1, 0, 0⟩; let y := a.cross ⟨0, 1, 0⟩
-  (if x.len ≥ y.len then x else y).unit
-def get (a : Pt) (i : Nat) : Float := if i = 0 then a.x else if i = 1 then a.y else a.z
-end Pt
-
-def pi : Float := 3.141592653589793
-
-abbrev Path := Float → Pt
 
 /-- What a sheet is written as: splines, if it is none of the plain surfaces. -/
 inductive Form where
@@ -72,9 +44,35 @@ def Form.normal (f : Form) (p : Pt) : Option Pt := match f with
   | .spline => none
   | .plane _ z => some z
   | .cyl o z _ => let w := p - o; some (w - z.smul (w.dot z)).unit
-  | .cone o z _ k => let w := p - o; some ((w - z.smul (w.dot z)).unit - z.smul k).unit
+  | .cone o z r k => let w := p - o; let h := w.dot z
+    some ((w - z.smul h).unit.smul (if r + k * h < 0 then -1 else 1) - z.smul k).unit
   | .ball o _ => some (p - o).unit
   | .ring o z R _ => let w := p - o; let e := (w - z.smul (w.dot z)).unit; some (w - e.smul R).unit
+
+/-- A cone by the half of it that a place is on. -/
+def Form.half (f : Form) (p : Pt) : Form := match f with
+  | .cone o z r k => let h := (p - o).dot z; if r + k * h < 0 then .cone (o + z.smul h) z (-(r + k * h)) (-k) else f
+  | _ => f
+
+/-- How far a place is from a plain surface; of none, from nothing. -/
+def Form.off (f : Form) (p : Pt) : Float :=
+  let split := fun (o z : Pt) => let w := p - o; let h := w.dot z; ((w - z.smul h).len, h)
+  match f with
+  | .spline => 1e300
+  | .plane o z => ((p - o).dot z).abs
+  | .cyl o z r => ((split o z).1 - r).abs
+  -- (Both halves of it.)
+  | .cone o z r k => let (d, h) := split o z; (d - (r + k * h).abs).abs / (1 + k * k).sqrt
+  | .ball o r => ((p - o).len - r).abs
+  | .ring o z R r => let (d, h) := split o z; (((d - R) * (d - R) + h * h).sqrt - r).abs
+
+/-- The circle through three places, as its middle, its axis, about which they go round to the left, and its radius;
+none if they are within `tol` of straight. -/
+def circleOf (p q s : Pt) (tol : Float) : Option (Pt × Pt × Float) :=
+  let a := q - p; let b := s - p; let n := a.cross b
+  if n.len ≤ tol * max a.len b.len then none else
+    let w := ((b.smul (a.dot a) - a.smul (b.dot b)).cross n).smul (0.5 / (n.dot n))
+    some (p + w, n.unit, w.len)
 
 /-- A sheet: a map of the unit square. -/
 structure Skin where
@@ -85,14 +83,17 @@ instance : Inhabited Skin := ⟨⟨fun _ _ => default, .spline⟩⟩
 def Skin.rates (s : Skin) (u v : Float) : Pt × Pt :=
   let h := 1e-5
   ((s.at_ (u + h) v - s.at_ (u - h) v).smul (0.5 / h), (s.at_ u (v + h) - s.at_ u (v - h)).smul (0.5 / h))
-/-- Square to a sheet; at a tip, what it comes to there. -/
+/-- Square to a sheet, by its own form if it is a plain one; at a tip, what it comes to there. -/
 def Skin.normal (s : Skin) (u v : Float) : Pt :=
   let (a, b) := s.rates u v
   let n := a.cross b
-  if n.dot n > 1e-18 * (a.dot a) * (a.dot a) + 1e-18 * (b.dot b) * (b.dot b) then n else
+  let n := if n.dot n > 1e-18 * (a.dot a) * (a.dot a) + 1e-18 * (b.dot b) * (b.dot b) then n else
     -- (From four places on the way in, by the cubic through them.)
     let at_ := fun (k : Float) => let h := 2e-3 * k; let (a, b) := s.rates (u + (0.5 - u) * h) (v + (0.5 - v) * h); (a.cross b).unit
     (at_ 1).smul 4 - (at_ 2).smul 6 + (at_ 3).smul 4 - at_ 4
+  match s.form.normal (s.at_ u v) with
+  | some w => if (w.dot n).abs > 0.5 * n.len then w.smul (if w.dot n < 0 then -n.len else n.len) else n
+  | none => n
 
 /-- A sheet moved along its normals. -/
 def Skin.moved (s : Skin) (d : Float) : Skin :=
@@ -146,31 +147,6 @@ end Shape
 
 /-! ### Roots -/
 
-/-- Equations in as many unknowns, each row with its right side last. -/
-def solve (m : Array (Array Float)) : Option (Array Float) := Id.run do
-  let n := m.size
-  let mut m := m
-  for i in [0:n] do
-    let mut k := i
-    for j in [i + 1:n] do if (m[j]!)[i]!.abs > (m[k]!)[i]!.abs then k := j
-    if !((m[k]!)[i]!.abs > 1e-13) then return none
-    m := m.swapIfInBounds i k
-    for j in [i + 1:n] do
-      let f := (m[j]!)[i]! / (m[i]!)[i]!
-      if f != 0 then
-        let r := m[i]!
-        m := m.modify j fun q => Id.run do
-          let mut q := q
-          for c in [i:n + 1] do q := q.set! c (q[c]! - f * r[c]!)
-          return q
-  let mut x := Array.replicate n 0.0
-  for i' in [0:n] do
-    let i := n - 1 - i'
-    let mut s := (m[i]!)[n]!
-    for c in [i + 1:n] do s := s - (m[i]!)[c]! * x[c]!
-    x := x.set! i (s / (m[i]!)[i]!)
-  return some x
-
 def worst (f : Array Float) : Float := f.foldl (fun m x => if x.abs > m then x.abs else if x.isNaN then 1e300 else m) 0
 
 /-- Where as many functions as numbers are all zero, from near there. None where it goes farther
@@ -215,15 +191,15 @@ structure Strand where
   knots : Array Knot
   /-- which of them are corners -/
   nodes : Array Nat := #[]
-  /-- the one half way between two -/
-  mid : Knot → Knot → Option Knot
+  /-- between two, so far on from the first -/
+  on : Knot → Knot → Float → Option Knot
   /-- between two, where the curve passes a sheet, from a place near there -/
   pass : Knot → Knot → Float → Skin → Float → Float → Option (Knot × Float × Float)
   /-- the sheets it passes, each with where, and the numbers there -/
   hits : Array (Nat × Knot × Float × Float) := #[]
   /-- those by a corner it has already -/
   near : Array (Nat × Knot × Float × Float) := #[]
-instance : Inhabited Strand := ⟨⟨#[], #[], #[], fun _ _ => none, fun _ _ _ _ _ _ => none, #[], #[]⟩⟩
+instance : Inhabited Strand := ⟨⟨#[], #[], #[], fun _ _ _ => none, fun _ _ _ _ _ _ => none, #[], #[]⟩⟩
 
 /-- A small part of a sheet, for finding places. -/
 structure Patch where
@@ -457,7 +433,9 @@ def follow (a b : Skin) (x0 : Array Float) (sign : Float) (size : Float) : Array
             let f := full z
             let n := knotOf a b f k.way
             let along := (n.p - k.p).dot k.way
-            if z.all (fun c => c ≥ -1e-9 && c ≤ 1 + 1e-9) && along > -1e-7 * size && along < 1.5 * h then
+            -- (That it sets out from is not one it comes to: a curve shorter than the step ends there too.)
+            let left := (x[i]! - edge).abs < 1e-9 && along < 1e-7 * size
+            if z.all (fun c => c ≥ -1e-9 && c ≤ 1 + 1e-9) && along > -1e-7 * size && along < 1.5 * h && !left then
               if (best.map (·.2)).getD 1e300 > along then best := some ({ n with par := f.map fun c => max 0 (min 1 c) }, along); side := i
           | none => pure ()
         match best with
@@ -494,9 +472,9 @@ def crossing (ia ib : Nat) (a b : Skin) (ga gb : Grid) (size : Float)
   let mut out : Array Strand := #[]
   if !meets ga.lo ga.hi gb.lo gb.hi then return out
   let tol := size * 2e-12
-  let mid := fun (k l : Knot) =>
+  let on := fun (k l : Knot) (t : Float) =>
     let d := l.p - k.p
-    (onBoth a b (k.par.zipWith (fun s t => (s + t) / 2) l.par) ((k.p + l.p).smul 0.5) d.unit 0.5 tol).map fun x => knotOf a b x d
+    (onBoth a b (k.par.zipWith (fun x y => x + t * (y - x)) l.par) (k.p.mix l.p t) d.unit 0.5 tol).map fun x => knotOf a b x d
   let pass := fun (k l : Knot) (t : Float) (s : Skin) (u v : Float) =>
     let x := (k.par.zipWith (fun s e => s + t * (e - s)) l.par) ++ #[u, v]
     (root (fun x => let p := a.at_ x[0]! x[1]!; let d := p - b.at_ x[2]! x[3]!; let e := p - s.at_ x[4]! x[5]!
@@ -520,7 +498,7 @@ def crossing (ia ib : Nat) (a b : Skin) (ga gb : Grid) (size : Float)
     if sign == 0 then continue
     let (all, _) := follow a b y sign size
     if all.size < 2 || (all.back!.p - p).len < size * 1e-6 && all.size < 4 then continue
-    out := out.push { owners := #[ia, ib], knots := all, nodes := #[0, all.size - 1], mid, pass }
+    out := out.push { owners := #[ia, ib], knots := all, nodes := #[0, all.size - 1], on, pass }
   let near := gb.cells.filter fun c => meets c.lo c.hi ga.lo ga.hi
   for c in ga.cells do
     if meets c.lo c.hi gb.lo gb.hi then
@@ -543,7 +521,12 @@ def crossing (ia ib : Nat) (a b : Skin) (ga gb : Grid) (size : Float)
             let (down, _) := follow a b y (-1) size
             pure ((down.reverse.pop.map fun k => { k with way := -k.way }) ++ up)
           if all.size < 2 then continue
-          out := out.push { owners := #[ia, ib], knots := all, nodes := #[0, all.size - 1], mid, pass }
+          -- (Begun beside a place where they touch, its first place tells little: two well within it do.)
+          let inner := #[0.37, 0.61].map fun (x : Float) =>
+            let i := (x * (all.size - 1).real).toUInt64.toNat
+            ((on all[i]! all[i + 1]! 0.5).getD all[i]!).p
+          if out.any fun s => inner.all fun p => holds s.knots p (size * 1e-6) then continue
+          out := out.push { owners := #[ia, ib], knots := all, nodes := #[0, all.size - 1], on, pass }
   return out
 
 /-- A border of a sheet: the side it is at, `0` and `1` of the first number and then the second. -/
@@ -665,16 +648,18 @@ def seams (skins : Array Skin) (size : Float) : Array Strand := Id.run do
     let wide := r.b - r.a
     let knot := fun (t : Float) =>
       let h := 1e-5
-      let lo := max 0 (t - h); let hi := min 1 (t + h)
-      (⟨curve t, (curve hi - curve lo).unit, own.foldl (fun acc (_, side, f) => acc ++ borderPar side (f t)) #[]⟩ : Knot)
+      -- (From one side at an end, by three places: it may not go on past that.)
+      let from_ := fun (h : Float) => (curve (t + h)).smul 4 - (curve t).smul 3 - curve (t + 2 * h)
+      let way := if t < h then from_ h else if t > 1 - h then -(from_ (-h)) else curve (t + h) - curve (t - h)
+      (⟨curve t, way.unit, own.foldl (fun acc (_, side, f) => acc ++ borderPar side (f t)) #[]⟩ : Knot)
     let num := fun (k : Knot) => ((if side < 2 then k.par[1]! else k.par[0]!) - r.a) / wide
-    let mid := fun (k l : Knot) => some (knot ((num k + num l) / 2))
+    let on := fun (k l : Knot) (t : Float) => some (knot (num k + t * (num l - num k)))
     let pass := fun (k l : Knot) (t : Float) (s : Skin) (u v : Float) =>
       let t0 := num k + t * (num l - num k)
       (root (fun x => let d := curve x[0]! - s.at_ x[1]! x[2]!; #[d.x, d.y, d.z]) #[t0, u, v] 0.5 (size * 1e-10)).map
         fun x => (knot x[0]!, x[1]!, x[2]!)
     -- (Thick enough that none of it is passed over.)
-    out := out.push { owners := own.map (·.1), knots := (Array.range 33).map fun k => knot (k.real / 32), nodes := #[0, 32], mid, pass }
+    out := out.push { owners := own.map (·.1), knots := (Array.range 33).map fun k => knot (k.real / 32), nodes := #[0, 32], on, pass }
   return out
 
 /-- A border that lies on a sheet it bounds not, all along, is one of its curves too. -/
@@ -703,7 +688,7 @@ def Strand.onto (s : Strand) (skins : Array Skin) (grids : Array Grid) (size : F
     s := { s with
       owners := s.owners.push j
       knots := s.knots.map add
-      mid := fun a b => (old.mid a b).map add
+      on := fun a b t => (old.on a b t).map add
       pass := fun a b t q u v => (old.pass a b t q u v).map fun (x, u, v) => (add x, u, v) }
   return s
 
@@ -824,7 +809,14 @@ def Strand.cut (s : Strand) (skins : Array Skin) (grids : Array Grid) (size : Fl
         let blur := min ((if sin < 1e-6 then 1e-3 else 1e-4) * size) (max near (size * 3e-8 / (sin + 1e-9)))
         if seen.any fun p => (p - x.p).len < blur then
           -- (By a corner that is there already: with one sheet's passing another's may begin all the same.)
-          if !(hits.any fun (i, y, _, _) => i = j && (y.p - x.p).len < blur) && !seen.any fun p => (p - x.p).len < size * 3e-8 then also := also.push (j, x, max 0 (min 1 u), max 0 (min 1 v))
+          if !(hits.any fun (i, y, _, _) => i = j && (y.p - x.p).len < blur) && !seen.any fun p => (p - x.p).len < size * 3e-8 then
+            -- (From the corner itself, where the two are one place for all that is known: what only touches parts
+            -- from it by half the way along times the sine, so a passing is known to twice what it is solved to over that.)
+            let known := min blur (2e-10 * size / (sin + 1e-300))
+            let (x, u, v) := ((s.nodes.map fun m => s.knots[m]!) ++ hits.map (·.2.1)).foldl (init := (x, u, v)) fun (z, u, v) y =>
+              let (f, g) := k.foot y.p u v
+              if (y.p - x.p).len < known && (k.at_ f g - y.p).len < size * 1e-9 then (y, f, g) else (z, u, v)
+            also := also.push (j, x, max 0 (min 1 u), max 0 (min 1 v))
           continue
         hits := hits.push (j, x, max 0 (min 1 u), max 0 (min 1 v))
         seen := seen.push x.p
@@ -885,18 +877,26 @@ def Strand.cutBy (s : Strand) (k : Skin) (g : Grid) (size : Float) : Strand := I
     let (u, v) := k.footOut p best.u best.v
     if (k.at_ u v - p).len < near then return some (u, v) else return none
   let l := s.knots.map fun x => foot x.p
+  -- The other's four borders, each as how far past it a place is, and where along it.
+  let lines : Array ((Float × Float → Float) × (Float × Float → Float)) :=
+    #[(fun p => p.1, fun p => p.2), (fun p => p.1 - 1, fun p => p.2), (fun p => p.2, fun p => p.1), (fun p => p.2 - 1, fun p => p.1)]
+  -- Whether it passes one at the very knot: on it there, and on its two sides before and after.
+  let passes := fun (i : Nat) => Id.run do
+    if i = 0 then return false
+    let (some (some p), some (some q), some (some r)) := (l[i - 1]?, l[i]?, l[i + 1]?) | return false
+    return lines.any fun (f, other) => (f q).abs ≤ 1e-8 && (f p).abs > 1e-8 && (f r).abs > 1e-8 && (f p < 0) != (f r < 0) &&
+      other q > -1e-8 && other q < 1 + 1e-8
   let mut knots : Array Knot := #[s.knots[0]!]
   let mut nodes : Array Nat := #[0]
   for i in [1:s.knots.size] do
     let mut found : Array (Float × Knot) := #[]
     if let (some p, some q) := (l[i - 1]!, l[i]!) then
-      for (f, other) in #[((fun (p : Float × Float) => p.1), (fun (p : Float × Float) => p.2)), (fun p => p.1 - 1, fun p => p.2),
-          (fun p => p.2, fun p => p.1), (fun p => p.2 - 1, fun p => p.1)] do
+      for (f, other) in lines do
         if (f p < -1e-8 && f q > 1e-8) || (f p > 1e-8 && f q < -1e-8) then
           let mut a := s.knots[i - 1]!; let mut b := s.knots[i]!
           let mut last := p; let mut x := 0.0; let mut y := 1.0
           for _ in [0:50] do
-            let some m := s.mid a b | break
+            let some m := s.on a b 0.5 | break
             let (u, v) := k.footOut m.p last.1 last.2
             last := (u, v)
             if (f last < 0) == (f p < 0) then a := m; x := (x + y) / 2 else b := m; y := (x + y) / 2
@@ -906,7 +906,7 @@ def Strand.cutBy (s : Strand) (k : Skin) (g : Grid) (size : Float) : Strand := I
         if !nodes.contains (knots.size - 1) then nodes := nodes.push (knots.size - 1)
       else nodes := nodes.push knots.size; knots := knots.push x
     let x := s.knots[i]!
-    let isNode := s.nodes.contains i
+    let isNode := s.nodes.contains i || passes i
     if !found.isEmpty && (x.p - knots.back!.p).len < near * 10 then
       if isNode then knots := knots.pop.push x
       continue
@@ -943,14 +943,34 @@ def Strand.off (s : Strand) (p : Pt) : Float × Nat × Knot := Id.run do
   for _ in [0:40] do
     let l := (b.p - a.p).len
     if far > l || l == 0 then break
-    let some m := s.mid a b | break
+    let some m := s.on a b 0.5 | break
     if (p - m.p).dot m.way * ((b.p - a.p).dot m.way) > 0 then a := m else b := m
     far := gap a b
   return (far, at_, a)
 
-/-- A curve with a corner where another comes to its inside. -/
-def Strand.met (s : Strand) (p : Pt) (size : Float) : Strand :=
-  if s.nodes.any fun i => ((s.knots[i]!).p - p).len < size * 1e-5 then s else
+/-- What a place on two sheets is solved to, for a shape of size one. -/
+def solved : Float := 1e-10
+
+/-- How well a place is known where two things cross with such a sine between them: what it is solved to over
+that, twice it where they touch, and where they lie along each other the root of it. -/
+def knownAt (sine size : Float) : Float :=
+  max (size * 1e-6) (min (size * solved.sqrt) (2 * solved * size / (sine.abs + 1e-300)))
+
+/-- How well a place of a curve is known: on a crossing by how flat its two sheets cross. -/
+def Strand.known (s : Strand) (skins : Array Skin) (k : Knot) (size : Float) : Float :=
+  if s.owners.size != 2 || k.par.size < 4 then size * 1e-6 else
+    let way := fun (slot : Nat) => ((skins[s.owners[slot]!]!).normal k.par[2 * slot]! k.par[2 * slot + 1]!).unit
+    knownAt ((way 0).cross (way 1)).len size
+
+/-- The same on a border, which is known itself: by how flat it passes the sheets it passes there. -/
+def Strand.knownBorder (s : Strand) (skins : Array Skin) (k : Knot) (size : Float) : Float :=
+  s.hits.foldl (init := size * 1e-6) fun far (c, x, u, v) =>
+    if (x.p - k.p).len > size * solved.sqrt then far else max far (knownAt (x.way.unit.dot ((skins[c]!).normal u v).unit) size)
+
+/-- A curve with a corner where another comes to its inside, that corner known so well. (Were one it has
+already looked for any wider, one of two that are not the same would be lost to this curve.) -/
+def Strand.met (s : Strand) (p : Pt) (size known : Float) : Strand :=
+  if s.nodes.any fun i => ((s.knots[i]!).p - p).len < known then s else
     let (far, i, x) := s.off p
     if far > size * 1e-6 || (x.p - p).len > size * 1e-6 then s else
     if (x.p - (s.knots[i - 1]!).p).len < size * 1e-9 then { s with nodes := (s.nodes.push (i - 1)).qsort (· < ·) } else
@@ -964,7 +984,11 @@ structure Piece where
   knots : Array Knot
   first : Nat
   last : Nat
-deriving Inhabited
+  on : Knot → Knot → Float → Option Knot := fun _ _ _ => none
+instance : Inhabited Piece := ⟨{ owners := #[], knots := #[], first := 0, last := 0 }⟩
+
+/-- How far a place is from a curve's that should be there, across the curve: along it is no matter. -/
+def Knot.across (k : Knot) (p : Pt) : Float := let d := p - k.p; (d - k.way.smul (d.dot k.way)).len
 
 /-- Its knots made as many as keep the cubics between them on the curve. -/
 def Strand.fine (s : Strand) (l : Array Knot) (tol : Float) : Array Knot := Id.run do
@@ -974,9 +998,9 @@ def Strand.fine (s : Strand) (l : Array Knot) (tol : Float) : Array Knot := Id.r
     let mut more := false
     for i in [1:l.size] do
       let a := l[i - 1]!; let b := l[i]!
-      match s.mid a b with
+      match s.on a b 0.5 with
       | some m =>
-        if l.size < 5 || (m.p - midway a b).len > tol then out := out.push m; more := more || round < 8
+        if l.size < 5 || m.across (midway a b) > tol then out := out.push m; more := more || round < 8
       | none => pure ()
       out := out.push b
     l := out
@@ -1025,39 +1049,61 @@ def cubic (a b : Knot) (t : Float) : Pt :=
   let l := (b.p - a.p).len; let s := 1 - t
   a.p.smul (s * s * (1 + 2 * t)) + b.p.smul (t * t * (3 - 2 * t)) + a.way.smul (l * t * s * s) - b.way.smul (l * t * t * s)
 
+/-- How far a place is from a piece. -/
+def Piece.off (q : Piece) (p : Pt) (size : Float) : Float := Id.run do
+  let mut d := 1e300; let mut best := 1; let mut along := 0.0
+  for i in [1:q.knots.size] do
+    let a := (q.knots[i - 1]!).p; let w := (q.knots[i]!).p - a
+    let t := max 0 (min 1 ((p - a).dot w / (w.dot w + 1e-300)))
+    let e := (p - (a + w.smul t)).len
+    if e < d then d := e; best := i; along := t
+  -- (Near by, from the cubic, whose chord may be as far from it as two curves are.)
+  if d < size * 1e-3 && best < q.knots.size then
+    let a := q.knots[best - 1]!; let b := q.knots[best]!
+    let mut t := along
+    for _ in [0:6] do
+      let h := 1e-4
+      let x := cubic a b (max 0 (t - h)); let y := cubic a b (min 1 (t + h))
+      let w := y - x
+      t := max 0 (min 1 (t + (p - cubic a b t).dot w / (w.dot w + 1e-300) * (min 1 (t + h) - max 0 (t - h))))
+    d := (p - cubic a b t).len
+  return d
+
 /-- How near a place on one piece the others that leave its corners come, those that run along it not counted. -/
 def Piece.clear (p : Piece) (beside : Array Piece) (at_ : Pt) (size : Float) : Float := Id.run do
   let mut far := 1e300
   for q in beside do
     if !q.owners.any p.owners.contains then continue
-    let mut d := 1e300; let mut best := 1; let mut along := 0.0
-    for i in [1:q.knots.size] do
-      let a := (q.knots[i - 1]!).p; let w := (q.knots[i]!).p - a
-      let t := max 0 (min 1 ((at_ - a).dot w / (w.dot w + 1e-300)))
-      let e := (at_ - (a + w.smul t)).len
-      if e < d then d := e; best := i; along := t
-    -- (Near by, from the cubic, whose chord may be as far from it as two curves are.)
-    if d < size * 1e-3 && best < q.knots.size then
-      let a := q.knots[best - 1]!; let b := q.knots[best]!
-      let mut t := along
-      for _ in [0:6] do
-        let h := 1e-4
-        let x := cubic a b (max 0 (t - h)); let y := cubic a b (min 1 (t + h))
-        let w := y - x
-        t := max 0 (min 1 (t + (at_ - cubic a b t).dot w / (w.dot w + 1e-300) * (min 1 (t + h) - max 0 (t - h))))
-      d := (at_ - cubic a b t).len
+    let d := q.off at_ size
     if d > size * 5e-8 then far := min far d
   return far
 
-/-- The pieces at each piece's corners but itself. -/
-def besides (pieces : Array Piece) (corners : Nat) : Array (Array Piece) := Id.run do
+/-- The pieces at each piece's corners, and those on a sheet of its that pass near it, but itself. -/
+def besides (pieces : Array Piece) (corners : Nat) (size : Float) : Array (Array Piece) := Id.run do
   let mut l : Array (Array Nat) := Array.replicate corners #[]
+  let mut on : Array (Array Nat) := #[]
   for i in [0:pieces.size] do
     let p := pieces[i]!
     l := l.modify p.first (·.push i)
     if p.last != p.first then l := l.modify p.last (·.push i)
-  let at_ := l
-  return pieces.mapIdx fun i p => ((at_[p.first]! ++ at_[p.last]!).filter (· != i)).map fun k => pieces[k]!
+    for j in p.owners do
+      if j ≥ on.size then on := on ++ Array.replicate (j + 1 - on.size) #[]
+      on := on.modify j (·.push i)
+  let at_ := l; let ons : Array (Array Nat) := on
+  -- (As far as a look to the side of a piece goes, and what it keeps clear by.)
+  let g : Pt := let r := 1e-3 * size; ⟨r, r, r⟩
+  let boxes := pieces.map fun p =>
+    let o := (p.knots[0]!).p
+    (p.knots.foldl (fun m k => lower m k.p) o - g, p.knots.foldl (fun m k => upper m k.p) o + g)
+  return pieces.mapIdx fun i p => Id.run do
+    let mut out := (at_[p.first]! ++ at_[p.last]!).filter (· != i)
+    let (a, b) := boxes[i]!
+    for (j : Nat) in (p.owners : Array Nat) do
+      for k in (ons.getD j #[] : Array Nat) do
+        if k != i then
+          let (c, d) := boxes[k]!
+          if meets a b c d && !out.contains k then out := out.push k
+    return out.map fun k => pieces[k]!
 
 /-- For each sheet a piece is on, what is to its left and right at three places: a face looking
 along the sheet's normal or against it, or none. -/
@@ -1079,8 +1125,17 @@ def looksOf (skins : Array Skin) (side : Pt → Float) (p : Piece) (size : Float
     (places.zip room).map fun (at_, room) =>
       let k := p.knots[at_]!
       let u := k.par[2 * slot]!; let v := k.par[2 * slot + 1]!
-      let d := (s.normal u v).unit.cross k.way
-      let (a, b) := s.step u v d
+      -- (To the left in the sheet's numbers is to the left on it, by a fold too, where its two ways are one: then
+      -- square to the edge.)
+      let (x, y) := (p.knots[at_ - 1]!.par, p.knots[at_ + 1]!.par)
+      let wu := y[2 * slot]! - x[2 * slot]!; let wv := y[2 * slot + 1]! - x[2 * slot + 1]!
+      let (au, av) := s.rates u v; let along := au.smul wu + av.smul wv
+      let stretch := (av.len + 1e-12 * size) / (au.len + 1e-12 * size)
+      let (a, b) := (-wv * stretch, wu / stretch)
+      let back := (au.smul a + av.smul b).dot along / along.dot along
+      let (a, b) := (a - back * wu, b - back * wv)
+      let much := 1 / ((au.smul a + av.smul b).len + 1e-300)
+      let (a, b) := (a * much, b * much)
       -- (By a fold of the sheet little of space is much of its numbers: no more than a part of those.)
       let eps := min (min eps room) (0.01 / (max a.abs b.abs))
       let rise := max (2e-11 * size) (min rise (eps * eps / size * 0.02))
@@ -1306,17 +1361,37 @@ def Shape.cutUp (s : Shape) : Array Piece × Array Pt × Float × Array (Array N
     -- A corner of one curve on the way of another that is on a sheet with it, or on its twin, is one of that too.
     let met := fun (cut : Array Strand) (from_ : Nat) =>
       let ends := (cut.extract from_ cut.size).flatMap fun t =>
-        if t.owners.size < 2 || t.knots.isEmpty then #[] else t.nodes.map fun i => (t.owners.extract 0 2 ++ t.hits.map (·.1), (t.knots[i]!).p)
+        if t.owners.size < 2 || t.knots.isEmpty then #[] else t.nodes.map fun i => (t.owners.extract 0 2 ++ t.hits.map (·.1), (t.knots[i]!).p, t.known skins t.knots[i]! size)
       (cut.map fun t =>
         Task.spawn fun _ => Id.run do
           let pad : Pt := ⟨size * 1e-3, size * 1e-3, size * 1e-3⟩
           let mut lo := (t.knots[0]!).p; let mut hi := lo
           for k in t.knots do lo := lower lo k.p; hi := upper hi k.p
           let mut t := t
-          for (o, p) in ends do
-            if meets p p (lo - pad) (hi + pad) && o.any (has t.owners) then t := t.met p size
+          for (o, p, known) in ends do
+            if meets p p (lo - pad) (hi + pad) && o.any (has t.owners) then t := t.met p size known
           return t).map Task.get
     cut := met cut edges.size
+    -- A border no other sheet has, over some that are together one face, goes from one to the next where it passes
+    -- their borders: a corner of it and of those.
+    let laid := ((Array.range edges.size).map fun i => Task.spawn fun _ => Id.run do
+      let mut t := cut[i]!
+      let mut at_ : Array (Nat × Pt) := #[]
+      if t.owners.size != 1 || t.knots.isEmpty then return (t, at_)
+      let lo := t.knots.foldl (fun m k => lower m k.p) (t.knots[0]!).p; let hi := t.knots.foldl (fun m k => upper m k.p) (t.knots[0]!).p
+      for j in [0:skins.size] do
+        if t.owners.contains j || !meets lo hi (grids[j]!).lo (grids[j]!).hi then continue
+        let c := t.cutBy skins[j]! grids[j]! size
+        if c.nodes.size > t.nodes.size then
+          for m in c.nodes do
+            let p := (c.knots[m]!).p
+            if !t.nodes.any fun n => ((t.knots[n]!).p - p).len < size * 1e-7 then at_ := at_.push (j, p)
+          t := c
+      return (t, at_)).map Task.get
+    let places := laid.flatMap (·.2)
+    cut := (Array.range cut.size).map fun i =>
+      let t := if i < edges.size then laid[i]!.1 else cut[i]!
+      places.foldl (init := t) fun t (j, p) => if t.owners.contains j then t.met p size (size * 1e-6) else t
     if same.any (!·.isEmpty) then
       -- (What two cross in along a border of one of them, the other its twin, is that border.)
       cut := (Array.range cut.size).filterMap fun i =>
@@ -1329,18 +1404,19 @@ def Shape.cutUp (s : Shape) : Array Piece × Array Pt × Float × Array (Array N
       cut := met cut 0
   let mut corners : Array Pt := #[]
   let mut todo : Array (Task Piece) := #[]
-  for t in cut do
+  for m in [0:cut.size] do
+    let t := cut[m]!
     for i in [1:t.nodes.size] do
       let a := t.nodes[i - 1]!; let b := t.nodes[i]!
       let l := t.knots.extract a (b + 1)
       let mut ids : Array Nat := #[]
       for k in #[l[0]!, l.back!] do
         let p := k.p
-        -- (Where a crossing ends is known the less the flatter the two cross.)
-        let short := t.owners.size = 2 && t.hits.isEmpty
-        let there := match corners.findIdx? fun q => (p - q).len < size * 1e-6 with
-          | some k => some k
-          | none => if short then corners.findIdx? fun q => (p - q).len < size * 1e-5 else none
+        let known := if m < borders.size then t.knownBorder skins k size else t.known skins k size
+        let mut there : Option Nat := none; let mut far := known
+        for j in [0:corners.size] do
+          let d := (p - corners[j]!).len
+          if d < far then far := d; there := some j
         match there with
         | some k => ids := ids.push k
         | none => ids := ids.push corners.size; corners := corners.push p
@@ -1348,7 +1424,7 @@ def Shape.cutUp (s : Shape) : Array Piece × Array Pt × Float × Array (Array N
       let mut length := 0.0
       for k in [1:l.size] do length := length + ((l[k]!).p - (l[k - 1]!).p).len
       if f = e && length < size * 1e-4 then continue
-      todo := todo.push (Task.spawn fun _ => ⟨t.owners, t.fine l (size * 1e-8), f, e⟩)
+      todo := todo.push (Task.spawn fun _ => ⟨t.owners, t.fine l (size * 1e-8), f, e, t.on⟩)
   let pieces := todo.map Task.get
   -- A border no other sheet has may run over some that are together one face: a part of it on each.
   let pieces := if s.plain then pieces else (pieces.map fun p => if p.owners.size != 1 then .pure p else Task.spawn fun _ => Id.run do
@@ -1364,24 +1440,14 @@ def Shape.cutUp (s : Shape) : Array Piece × Array Pt × Float × Array (Array N
   if !same.any (!·.isEmpty) then return (pieces, corners, size, same)
   -- Pieces found twice, on one of two such sheets and on the other, are one, on all of them.
   let mut out : Array Piece := #[]
-  let half := fun (p : Piece) => Id.run do
-    let mut len := 0.0
-    for k in [1:p.knots.size] do len := len + ((p.knots[k]!).p - (p.knots[k - 1]!).p).len
-    let mut go := 0.0
-    for k in [1:p.knots.size] do
-      let a := p.knots[k - 1]!; let b := p.knots[k]!; let h := (b.p - a.p).len
-      if go + h ≥ len / 2 then return a.p.mix b.p ((len / 2 - go) / h)
-      go := go + h
-    return p.knots[0]!.p
-  let mut halves : Array Pt := #[]
   let pals := (Array.range skins.size).map fun j => same[j]! ++ (Array.range skins.size).filter fun k => same[k]!.contains j
   for p in pieces do
-    let h := half p
+    let places := #[0.21, 0.5, 0.83].map fun (x : Float) => (p.knots[(x * (p.knots.size - 1).real).round.toUInt64.toNat]!).p
     let mut found := false
     for i in [0:out.size] do
       let q := out[i]!
-      if ((q.first = p.first && q.last = p.last) || (q.first = p.last && q.last = p.first)) && (halves[i]! - h).len < size * 1e-4 &&
-          p.owners.all (fun j => q.owners.contains j || pals[j]!.any q.owners.contains) then
+      if ((q.first = p.first && q.last = p.last) || (q.first = p.last && q.last = p.first)) &&
+          p.owners.all (fun j => q.owners.contains j || pals[j]!.any q.owners.contains) && places.all (fun x => q.off x size < size * 1e-6) then
         found := true
         -- (Those only the second is on, with their numbers at the first's knots.)
         let mut q := q
@@ -1389,7 +1455,7 @@ def Shape.cutUp (s : Shape) : Array Piece × Array Pt × Float × Array (Array N
           if !q.owners.contains j then q := join q j
         out := out.set! i q
         break
-    if !found then out := out.push p; halves := halves.push h
+    if !found then out := out.push p
   -- And one on a sheet is on each that is on one surface with it there.
   for i in [0:out.size] do
     for j in (out[i]!).owners do
@@ -1428,7 +1494,7 @@ def Shape.net (s : Shape) : Except String Net := do
     let v := faces.foldl (fun v f => v + net.third f (corners[0]?.getD ⟨0, 0, 0⟩)) 0
     if v > 0 then return net
     return { net with faces := faces.map fun f => { f with out := !f.out, loops := f.loops.map fun l => (l.map fun e => { e with out := !e.out, fwd := !e.fwd }).reverse } }
-  let near := besides pieces corners.size
+  let near := besides pieces corners.size size
   let uses := ((pieces.mapIdx fun i p => Task.spawn fun _ => usesOf skins s.side i p size same near[i]!).map Task.get)
   let uses ← uses.mapM id
   let all := uses.flatten
@@ -1452,7 +1518,7 @@ def Shape.about (s : Shape) (p : Pt) (r : Float) : String := Id.run do
       let (u, v) := k.foot p c.u c.v
       if (k.at_ u v - p).len < 1e-6 * size then
         out := out ++ s!"sheet {i} at {u}, {v}, looking {repr (k.normal u v).unit}: {repr (k.at_ 0 0)} {repr (k.at_ 1 0)} {repr (k.at_ 0 1)} {repr (k.at_ 1 1)}\n"; break
-  let near := besides pieces corners.size
+  let near := besides pieces corners.size size
   for i in [0:pieces.size] do
     let e := pieces[i]!
     if e.knots.any fun k => (k.p - p).len < r then
@@ -1465,95 +1531,399 @@ def Shape.about (s : Shape) (p : Pt) (r : Float) : String := Id.run do
 /-! ### Written as STEP -/
 open Step (W put ref refs tf)
 
-/-- A number in decimals, to 10⁻¹³. -/
-def dec (x : Float) : String :=
-  let a := x.abs
-  if a ≥ 1e5 || x.isNaN then Step.real (Iv.ofRat (floatRat x)) else
-    let n := (a * 1e13).round.toUInt64.toNat
-    let part := toString (n % 10000000000000)
-    (if x < 0 && n > 0 then "-" else "") ++ toString (n / 10000000000000) ++ "." ++ "".pushn '0' (13 - part.length) ++ part
-
-def triple (p : Pt) : String := "(" ++ dec p.x ++ "," ++ dec p.y ++ "," ++ dec p.z ++ ")"
-def point (p : Pt) : W Nat := put ("CARTESIAN_POINT(''," ++ triple p ++ ")")
-def frame (o z : Pt) : W Nat := do
-  let x := z.across
+def frame (o z : Pt) (x : Pt := z.across) : W Nat := do
   let d ← put ("DIRECTION(''," ++ triple z ++ ")")
   let e ← put ("DIRECTION(''," ++ triple x ++ ")")
   put ("AXIS2_PLACEMENT_3D(''," ++ ref (← point o) ++ "," ++ ref d ++ "," ++ ref e ++ ")")
 
-/-- The numbers that take the values of a polynomial at `0, 1/d, …, 1` to its Bézier heights. -/
-def bezier (d : Nat) : Array (Array Float) := Id.run do
-  let choose := fun (n k : Nat) => Id.run do
-    let mut c := 1.0
-    for i in [0:k] do c := c * (n - i).real / (i + 1).real
-    return c
-  let basis := (Array.range (d + 1)).map fun i =>
-    let t := i.real / d.real
-    (Array.range (d + 1)).map fun k => choose d k * t.pow k.real * (1 - t).pow (d - k).real
-  let cols := (Array.range (d + 1)).map fun c =>
-    (solve (basis.mapIdx fun r row => row.push (if r = c then 1 else 0))).getD #[]
-  return (Array.range (d + 1)).map fun r => cols.map (·[r]!)
+/-- An ellipse: its middle and its half axes. -/
+structure Oval where
+  o : Pt
+  a : Pt
+  b : Pt
 
-/-- Splines through a sheet, of degree five on patches as small as it takes, over the part of it
-between two numbers each way. -/
+/-- How far a place is from an ellipse's plane and, about, from it there. -/
+def Oval.off (e : Oval) (p : Pt) : Float :=
+  let w := p - e.o; let x := w.dot e.a / e.a.dot e.a; let y := w.dot e.b / e.b.dot e.b
+  let slope := (x * x / e.a.dot e.a + y * y / e.b.dot e.b).sqrt
+  max (w.dot (e.a.cross e.b).unit).abs ((x * x + y * y - 1).abs / (2 * slope + 1e-300))
+
+/-- The ellipse some places lie on, if they do: by the conic through five of them. -/
+def ovalOf (l : Array Pt) (tol : Float) : Option Oval := do
+  let n := l.size
+  if n < 6 then none
+  let at_ := fun (k : Nat) => l[k * (n - 1) / 5]!
+  let o := at_ 0; let x := (at_ 2 - o).unit; let z := ((at_ 2 - o).cross (at_ 4 - o)).unit; let y := z.cross x
+  let far := l.foldl (fun m p => max m (p - o).len) 0
+  let row := fun (k : Nat) => let w := (at_ k - o).smul (1 / far); let a := w.dot x; let b := w.dot y; #[a * a, a * b, b * b, a, b]
+  -- (Through the first: none but a number over for one of them, so the one of the fourth is 1 or that of the fifth.)
+  let c ← [3, 4].findSome? fun one => (solve ((Array.range 4).map fun k =>
+      let r := row (k + 1); ((r.eraseIdxIfInBounds one).push (-r[one]!)))).map fun c => c.insertIdxIfInBounds one 1
+  let (a, b, c, d, e) := (c[0]!, c[1]!, c[2]!, c[3]!, c[4]!)
+  let det := 4 * a * c - b * b
+  if !(det > 0) then none
+  let mx := (b * e - 2 * c * d) / det; let my := (b * d - 2 * a * e) / det
+  let k := -(d * mx + e * my) / 2       -- what the squares come to about the middle
+  let t := Float.atan2 b (a - c) / 2
+  let half := fun (t : Float) => let u := t.cos; let v := t.sin; (k / (a * u * u + b * u * v + c * v * v)).sqrt * far
+  let way := fun (t : Float) => x.smul t.cos + y.smul t.sin
+  let (p, q) := (half t, half (t + pi / 2))
+  let mid := o + x.smul (mx * far) + y.smul (my * far)
+  let oval : Oval := if p ≥ q then ⟨mid, (way t).smul p, (way (t + pi / 2)).smul q⟩ else ⟨mid, (way (t + pi / 2)).smul q, (way t).smul p⟩
+  if l.all fun p => oval.off p < tol then some oval else none
+
+/-- The ellipse an edge runs along, if it does, with the axis it goes round to the left of. -/
+def Piece.oval (p : Piece) (tol : Float) : Option (Oval × Pt) := do
+  let e ← ovalOf (p.knots.map (·.p)) tol
+  -- (Where it goes as the ellipse does at all its places, it is on that between them too.)
+  let on := fun (x : Knot) => let w := x.p - e.o
+    (e.b.smul (w.dot e.a / e.a.dot e.a) - e.a.smul (w.dot e.b / e.b.dot e.b)).unit.dot x.way
+  let sign := if on p.knots[0]! > 0 then 1.0 else -1
+  if p.knots.all fun x => (sign * on x - 1).abs < 1e-9 then some (e, (e.a.cross e.b).unit.smul sign) else none
+
+/-- The part of an ellipse a curve runs along, as a spline with weights, which is that very part. -/
+def Oval.arc (e : Oval) (f : Path) : W Nat := do
+  let at_ := fun (t : Float) => let w := f t - e.o; Float.atan2 (w.dot e.b / e.b.dot e.b) (w.dot e.a / e.a.dot e.a)
+  -- How far round it goes, by small steps.
+  let gone := (Array.range 40).foldl (init := 0.0) fun s i =>
+    let d := at_ ((i.real + 1) / 40) - at_ (i.real / 40); s + (if d > pi then d - 2 * pi else if d < -pi then d + 2 * pi else d)
+  let n := (gone.abs / (pi / 2) - 1e-9).ceil.toUInt64.toNat
+  let h := gone / (2 * n.real); let from_ := at_ 0
+  let l := (Array.range (2 * n + 1)).map fun i =>
+    let t := from_ + h * i.real; let w := if i % 2 = 0 then 1 else h.cos
+    (e.o + (e.a.smul t.cos + e.b.smul t.sin).smul (1 / w), w)
+  let poles ← l.mapM fun (p, _) => point p
+  let knots := (List.range (n + 1))
+  let row := fun (l : List String) => "(" ++ String.intercalate "," l ++ ")"
+  put ("(BOUNDED_CURVE()B_SPLINE_CURVE(2," ++ refs poles.toList ++ ",.UNSPECIFIED.,.F.,.F.)B_SPLINE_CURVE_WITH_KNOTS(" ++
+    row (knots.map fun i => if i = 0 || i = n then "3" else "2") ++ "," ++ row (knots.map fun i => dec i.real) ++
+    ",.UNSPECIFIED.)CURVE()GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_CURVE(" ++ row (l.toList.map fun (_, w) => dec w) ++
+    ")REPRESENTATION_ITEM(''))")
+
+/-- Curves each from where the last ends, as one: an ellipse or a circle where they run along one (all of it if `whole`
+allows that, and the part else), or polynomials, or such as follow them. -/
+def writeLine (l : Array Path) (tol : Float) (whole : Oval → Bool) : W Nat := do
+  let all : Path := fun t => let x := t * l.size.real; let i := min (l.size - 1) x.floor.toUInt64.toNat; l[i]! (x - i.real)
+  let poles := l.map (·.poles tol)
+  if !poles.all (·.any (·.size = 2)) then
+    if let some e := ovalOf ((Array.range 41).map fun i => all (i.real / 40)) tol then
+      if !whole e then return ← e.arc all
+      let f ← frame e.o (e.a.cross e.b).unit e.a.unit
+      return ← if (e.a.len - e.b.len).abs < tol then put ("CIRCLE(''," ++ ref f ++ "," ++ dec e.a.len ++ ")")
+        else put ("ELLIPSE(''," ++ ref f ++ "," ++ dec e.a.len ++ "," ++ dec e.b.len ++ ")")
+  let parts := (l.zip poles).flatMap fun (f, p) => match p with
+    | some p => #[p]
+    | none => fit (fun a b t => some (f ((a + (b - a) * t) / 1024))) tol 0 1024
+  putChain parts tol
+
+/-- What a line draws along a way, or turned about an axis: `z`, through `o`. `like`: whether the sheet's own way out is that
+of one that goes along the line, and then the way or round. -/
+structure Drawn where
+  turned : Bool
+  o : Pt
+  z : Pt
+  line : Path
+  like : Bool
+instance : Inhabited Drawn := ⟨⟨false, default, default, fun _ => default, false⟩⟩
+
+/-- A place as it is on the line: square across the way, or how far from the axis and along it. -/
+def Drawn.flat (d : Drawn) (p : Pt) : Pt :=
+  let w := p - d.o; let h := w.dot d.z; let e := w - d.z.smul h
+  if d.turned then ⟨e.len, h, 0⟩ else e
+/-- And back, for one about an axis as far round as its own line is. -/
+def Drawn.put (d : Drawn) (p : Pt) : Pt :=
+  if d.turned then
+    let w := d.line 0.4 - d.o; d.o + (w - d.z.smul (w.dot d.z)).unit.smul p.x + d.z.smul p.y
+  else d.o + p
+
+/-- How a sheet is drawn, if it is, by one of its own lines. -/
+def Skin.drawn (s : Skin) (tol : Float) : Option Drawn := Id.run do
+  let steps := (Array.range 49).map fun i => ((i / 7).real / 6, (i % 7).real / 6)
+  for other in [false, true] do
+    let at_ := fun (u v : Float) => if other then s.at_ v u else s.at_ u v
+    let rate := at_ 0.401 0.4 - at_ 0.399 0.4
+    let try_ := fun (turned : Bool) (o z : Pt) (across : Pt) => Id.run do
+      let d : Drawn := ⟨turned, o, z, fun t => at_ t 0, (s.normal 0.4 0.4).dot across > 0⟩
+      return if steps.all fun (u, v) => (d.flat (at_ u v) - d.flat (at_ u 0)).len < tol then some d else none
+    let way := (at_ 0.5 1 - at_ 0.5 0).unit
+    if let some d := try_ false ⟨0, 0, 0⟩ way (rate.cross way) then return some d
+    if let some (c, z, _) := circleOf (at_ 0.5 0) (at_ 0.5 0.3) (at_ 0.5 0.7) tol then
+      if let some d := try_ true c z ((z.cross (at_ 0.4 0.4 - c)).cross rate) then return some d
+  return none
+
+/-- The lines of some sheets drawn one way, each once, in a row from end to end, the first's own the way it goes; none
+if they do not make such a row. -/
+def Drawn.row (l : Array Drawn) (tol : Float) : Option (Array Path) := Id.run do
+  let a := l[0]!
+  let near := fun (p q : Pt) => (p - q).len < tol
+  let mut lines : Array Path := #[]
+  for d in l do
+    let f : Path := fun t => a.flat (d.line t)
+    let same := fun (g : Path) => #[0.0, 0.3, 0.7, 1].all (fun (t : Float) => near (f t) (g t)) || #[0.0, 0.3, 0.7, 1].all fun (t : Float) => near (f t) (g (1 - t))
+    if !lines.any same then lines := lines.push f
+  -- On from the first's end, and then back from its beginning.
+  let mut row := #[lines[0]!]; let mut left := lines.extract 1 lines.size
+  for back in [false, true] do
+    for _ in [0:lines.size] do
+      let tip := if back then (row[0]!) 0 else (row.back!) 1
+      let some i := (Array.range left.size).find? fun i => near tip ((left[i]!) 0) || near tip ((left[i]!) 1) | break
+      let f := left[i]!; left := left.eraseIdxIfInBounds i
+      let turn : Path := fun t => f (1 - t)
+      if back then row := #[if near tip (f 1) then f else turn] ++ row
+      else row := row.push (if near tip (f 0) then f else turn)
+  if !left.isEmpty then return none
+  return some (row.map fun f t => a.put (f t))
+
+/-- A sheet over the part of it between two numbers each way: in as few points as a polynomial takes, if it is one both
+ways, which are those it was made of if that is all of it; any other by splines through it, on patches as small as it
+takes. -/
 def patches (s : Skin) (u0 u1 v0 v1 tol : Float) : W Nat := do
+  let lines := (Array.range 7).map fun j => j.real / 6
+  -- (All of a side that the face comes near the end of, so that a sheet used whole is as it was made.)
+  let (u0, v0) := (if u0 < 0.01 then 0 else u0, if v0 < 0.01 then 0 else v0)
+  let (u1, v1) := (if u1 > 0.99 then 1 else u1, if v1 > 0.99 then 1 else v1)
   let at_ := fun (u v : Float) => s.at_ (u0 + (u1 - u0) * u) (v0 + (v1 - v0) * v)
-  let d := 5
-  let m := bezier d
-  -- How far off a row of curves is with so many parts.
-  let off := fun (f : Float → Float → Pt) (n : Nat) => Id.run do
-    let mut bad := 0.0
-    for j in [0:7] do
-      let v := j.real / 6
-      for i in [0:n] do
-        let l := (Array.range (d + 1)).map fun k => f ((i.real + k.real / d.real) / n.real) v
-        for t in #[0.09, 0.5, 0.91] do
-          -- (Lagrange's.)
-          let mut p : Pt := ⟨0, 0, 0⟩
-          for a in [0:d + 1] do
-            let mut w := 1.0
-            for b in [0:d + 1] do if b != a then w := w * (t * d.real - b.real) / (a.real - b.real)
-            p := p + (l[a]!).smul w
-          bad := max bad (p - f ((i.real + t) / n.real) v).len
-    return bad
+  let plain := fun (f : Float → Float → Pt) => (lines.mapM fun v => Path.poles (f · v) tol).map (·.foldl (fun d p => max d (p.size - 1)) 1)
+  let whole := match plain at_, plain fun v u => at_ u v with | some d, some e => some (d, e) | _, _ => none
+  -- (Twice as many parts until they follow it, or no closer: then that is all it is known to.)
   let count := fun (f : Float → Float → Pt) => Id.run do
-    let mut n := 1
+    let off := fun (n : Nat) => lines.foldl (init := 0.0) fun m v => (Array.range n).foldl (init := m) fun m i =>
+      max m (strays usual ((spots usual).map fun t => f ((i.real + t) / n.real) v))
+    let mut n := 1; let mut far := off 1
     for _ in [0:7] do
-      if off f n < tol then break
-      n := 2 * n
+      if far < tol then break
+      let next := off (2 * n)
+      if far < 1e3 * tol && next > far / 4 then break
+      n := 2 * n; far := next
     return n
-  let nu := count at_; let nv := count fun v u => at_ u v
+  let (du, dv) := whole.getD (usual, usual)
+  let (nu, nv) := if whole.isSome then (1, 1) else (count at_, count fun v u => at_ u v)
   if nu * nv > 8192 then throw "a sheet too crumpled to write"
-  let pts := (Array.range (d * nu + 1)).map fun i => (Array.range (d * nv + 1)).map fun j =>
-    at_ (i.real / (d * nu).real) (j.real / (d * nv).real)
+  let places := fun (d n : Nat) => (Array.range (d * n + 1)).map fun i =>
+    if i = d * n then 1 else ((i / d).real + node d (i % d)) / n.real
+  let vs := places dv nv
+  let pts := (places du nu).map fun u => vs.map (at_ u)
   -- Heights one way, then the other.
-  let turn := fun (l : Array Pt) (n : Nat) => Id.run do
-    let mut out := l
-    for i in [0:n] do
-      for r in [1:d] do
-        let mut p : Pt := ⟨0, 0, 0⟩
-        for c in [0:d + 1] do p := p + (l[d * i + c]!).smul (m[r]!)[c]!
-        out := out.set! (d * i + r) p
-    return out
-  let rows := pts.map fun l => turn l nv
-  let cols := (Array.range (d * nv + 1)).map fun j => turn (rows.map (·[j]!)) nu
+  let turn := fun (l : Array Pt) (d n : Nat) =>
+    (Array.range n).foldl (fun out i => out ++ (through (l.extract (d * i) (d * i + d + 1))).extract 1 (d + 1)) #[l[0]!]
+  let rows := pts.map fun l => turn l dv nv
+  let cols := (Array.range (dv * nv + 1)).map fun j => turn (rows.map (·[j]!)) du nu
   let mut net : Array String := #[]
-  for i in [0:d * nu + 1] do
+  for i in [0:du * nu + 1] do
     let mut l := #[]
-    for j in [0:d * nv + 1] do l := l.push (← point (cols[j]!)[i]!)
+    for j in [0:dv * nv + 1] do l := l.push (← point (cols[j]!)[i]!)
     net := net.push (refs l.toList)
-  let knots := fun (n : Nat) (a b : Float) =>
-    ("(" ++ String.intercalate "," ((List.range (n + 1)).map fun i => if i = 0 || i = n then "6" else "5") ++ ")",
+  let knots := fun (d n : Nat) (a b : Float) =>
+    ("(" ++ String.intercalate "," ((List.range (n + 1)).map fun i => toString (if i = 0 || i = n then d + 1 else d)) ++ ")",
      "(" ++ String.intercalate "," ((List.range (n + 1)).map fun i => dec (a + (b - a) * i.real / n.real)) ++ ")")
-  let (mu, ku) := knots nu u0 u1; let (mv, kv) := knots nv v0 v1
-  put ("B_SPLINE_SURFACE_WITH_KNOTS('',5,5,(" ++ String.intercalate "," net.toList ++
+  let (mu, ku) := knots du nu u0 u1; let (mv, kv) := knots dv nv v0 v1
+  put ("B_SPLINE_SURFACE_WITH_KNOTS(''," ++ toString du ++ "," ++ toString dv ++ ",(" ++ String.intercalate "," net.toList ++
     "),.UNSPECIFIED.,.F.,.F.,.F.," ++ mu ++ "," ++ mv ++ "," ++ ku ++ "," ++ kv ++ ",.UNSPECIFIED.)")
 
+def Piece.straight (p : Piece) (tol : Float) : Bool :=
+  let a := p.knots[0]!; let b := p.knots.back!; let w := b.p - a.p
+  w.len > tol && p.knots.all fun x => let t := (x.p - a.p).dot w / w.dot w; -1e-9 ≤ t && t ≤ 1 + 1e-9 && (x.p - a.p.mix b.p t).len < tol
+
+/-- An edge as one polynomial, along a line of one of its sheets where that is one. -/
+def Piece.plain (p : Piece) (skins : Array Skin) (tol : Float) : Option (Array Pt) := Id.run do
+  let k := p.knots; let a := k[0]!; let b := k.back!
+  let mut best : Option (Array Pt) := none
+  for slot in [0:p.owners.size] do
+    let s := skins[p.owners[slot]!]!
+    for along in [0, 1] do
+      let c := (k[k.size / 2]!).par[2 * slot + 1 - along]!
+      let at_ := fun (t : Float) => if along = 0 then s.at_ t c else s.at_ c t
+      let t := fun (x : Knot) => x.par[2 * slot + along]!
+      if k.all fun x => (at_ (t x) - x.p).len < tol then
+        if let some l := Path.poles (fun m => at_ (t a + (t b - t a) * m)) tol then
+          if best.all fun m => l.size < m.size then best := some l
+  return best
+
+/-- The circle an edge runs along, if it does. -/
+def Piece.arc (p : Piece) (tol : Float) : Option (Pt × Pt × Float) :=
+  let k := p.knots; let n := k.size - 1
+  if n < 3 then none else
+    (circleOf (k[0]!).p (k[n / 3]!).p (k[2 * n / 3]!).p tol).filter fun (c, z, r) =>
+      k.all fun x => (Form.ring c z r 0).off x.p < tol && (x.way.dot (z.cross (x.p - c).unit) - 1).abs < 1e-9
+
+/-- Whether a sheet is on a plain surface, by so many places of it. -/
+def Skin.lies (s : Skin) (f : Form) (tol : Float) : Bool :=
+  (Array.range 49).all fun i => f.off (s.at_ ((i / 7).real / 6) ((i % 7).real / 6)) < tol
+
+/-- What a sheet is written as: a plain surface, if it is within `tol` of one. Where a line of it goes round a circle,
+that is about the axis of what it lies on, and how far from that axis the others go tells which that is: straight, a
+cylinder or a cone; round, a ring, or a ball about a place on the axis. -/
+def Skin.plainly (s : Skin) (tol : Float) : Form :=
+  if s.form matches .spline then
+    let lines : Array Path := #[fun t => s.at_ t 0.5, fun t => s.at_ 0.5 t]
+    let round := lines.flatMap fun f => match circleOf (f 0) (f 0.3) (f 0.7) tol with
+      -- (Straight: a cylinder if the others go round a circle, seen along it.)
+      | none => lines.filterMap fun g =>
+        let z := (f 1 - f 0).unit; let flat := fun (t : Float) => g t - z.smul ((g t).dot z)
+        (circleOf (flat 0) (flat 0.3) (flat 0.7) tol).map fun (c, _, r) => Form.cyl c z r
+      | some (c, z, _) => lines.flatMap fun g =>
+        -- A place of it as how far from the axis and how far along that.
+        let turn := fun (t : Float) => let w := g t - c; let h := w.dot z; (⟨(w - z.smul h).len, h, 0⟩ : Pt)
+        let a := turn 0; let d := turn 0.7
+        -- (One may go on through its tip.)
+        #[d.x, -d.x].map (fun x => Form.cone (c + z.smul a.y) z a.x ((x - a.x) / (d.y - a.y))) ++
+        match circleOf a (turn 0.3) d tol with
+        | none => #[Form.cyl c z a.x]
+        | some (m, _, r) => #[Form.ball (c + z.smul m.y) r] ++ if m.x > r + tol then #[Form.ring (c + z.smul m.y) z m.x r] else #[]
+    -- (A cylinder before a cone that is one.)
+    let round := round.filter (· matches .cyl ..) ++ round.filter fun f => !(f matches .cyl ..)
+    ((#[Form.plane (s.at_ 0.5 0.5) (s.normal 0.5 0.5).unit] ++ round).find? (s.lies · tol)).getD .spline
+  else s.form
+
+/-- An edge as polynomials that follow the curve itself, as it is found between its knots. -/
+def Piece.chain (p : Piece) (size tol : Float) : Array (Array Pt) :=
+  fit (fun a b t =>
+    let i := a.toUInt64.toNat; let j := b.toUInt64.toNat
+    let k := p.knots[i]!; let l := p.knots[j]!
+    if t == 0 then some k.p else if t == 1 then some l.p else
+      let x := (p.on k l t).map (·.p)
+      -- (Not one of another curve by it.)
+      if j = i + 1 then some (x.getD (cubic k l t)) else x.filter fun x => p.off x size < size * 1e-6) tol 0 (p.knots.size - 1).real
+
+/-- A face as written: the faces it is made of, all on one surface, the way it looks against that one's own, and its loops,
+each edge with whether it runs its way. -/
+structure Whole where
+  parts : Array Face
+  form : Form
+  sense : Bool
+  loops : Array (Array (Nat × Bool))
+  /-- how it is drawn, if it is, with the lines that draw it -/
+  drawn : Option (Drawn × Array Path)
+deriving Inhabited
+
+/-- The least of what is in one group with each, of so many joined by pairs. -/
+def groups (n : Nat) (pairs : Array (Nat × Nat)) : Array Nat := Id.run do
+  let mut up := Array.range n
+  let root := fun (up : Array Nat) (i : Nat) => Id.run do
+    let mut i := i
+    for _ in [0:n] do if up[i]! = i then break else i := up[i]!
+    return i
+  for (a, b) in pairs do
+    let a := root up a; let b := root up b
+    up := up.set! (max a b) (min a b)
+  return (Array.range n).map (root up)
+
+/-- The faces with those that lie on one plain surface side by side made one, and the edges with those that go on along
+one line or circle made one: none is left that only parts what the sheets were made in. -/
+def Net.whole (n : Net) (tol : Float) : Array Whole × Array Piece × Array (Array (Nat × Bool)) := Id.run do
+  let forms := (n.faces.map fun f => Task.spawn fun _ => Id.run do
+    let s := n.skins[f.skin]!; let form := s.plainly tol
+    let t := trail n.pieces (f.loops[0]!); let (u, v) := t[t.size / 3]!
+    let u := max 1e-3 (min 0.999 u); let v := max 1e-3 (min 0.999 v)
+    let form := form.half (s.at_ u v)
+    -- (The plain ones' own way out may not be the sheet's.)
+    return (form, match form.normal (s.at_ u v) with
+      | some m => (m.dot (s.normal u v) > 0) == f.out
+      | none => f.out, if form matches .spline then s.drawn tol else none)).map Task.get
+  -- For each edge the places it has in the loops, and in them all the one after each.
+  let mut uses : Array (Nat × Nat × Bool) := #[]
+  let mut next := #[]
+  for i in [0:n.faces.size] do
+    for l in (n.faces[i]!).loops do
+      let from_ := uses.size
+      for j in [0:l.size] do
+        uses := uses.push (i, (l[j]!).piece, (l[j]!).fwd); next := next.push (from_ + (j + 1) % l.size)
+  let mut at_ : Array (Array Nat) := Array.replicate n.pieces.size #[]
+  for i in [0:uses.size] do at_ := at_.modify (uses[i]!).2.1 (·.push i)
+  let pairs := at_.filterMap fun l => if l.size != 2 then none else
+    let i := (uses[l[0]!]!).1; let j := (uses[l[1]!]!).1
+    let (f, o, d) := forms[i]!; let (g, o', e) := forms[j]!
+    -- (The way out of one is the other's, if they look one way there.)
+    let q := n.pieces[(uses[l[0]!]!).2.1]!; let p := (q.knots[q.knots.size / 2]!).p
+    let one := match f.normal p, g.normal p with | some a, some b => (a.dot b > 0) == (o == o') | _, _ => false
+    if one && (n.skins[(n.faces[j]!).skin]!).lies f (2 * tol) then some (i, j) else
+    -- (Or drawn one way, and smooth where they meet.)
+    let alike := match d, e with
+      | some d, some e => d.turned == e.turned && (d.z.cross e.z).len * n.size < tol && (!d.turned || ((e.o - d.o).cross d.z).len < tol)
+      | _, _ => false
+    let way := fun (i : Nat) => Id.run do
+      let f := n.faces[i]!; let slot := (q.owners.findIdx? (· = f.skin)).getD 0
+      let x := (q.knots[q.knots.size / 2]!).par
+      let m := ((n.skins[f.skin]!).normal x[2 * slot]! x[2 * slot + 1]!).unit
+      return if f.out then m else -m
+    if alike && (way i).dot (way j) > 0 && ((way i).cross (way j)).len < 1e-7 then some (i, j) else none
+  let members := fun (group : Array Nat) (i : Nat) => (Array.range n.faces.size).filter fun j => group[j]! = i
+  let row := fun (l : Array Nat) => Drawn.row (l.filterMap fun i => (forms[i]!).2.2) tol
+  let group := groups n.faces.size pairs
+  -- (Those that make no row stay as they are.)
+  let bad := (Array.range n.faces.size).map fun i => group[i]! = i && (forms[i]!).2.2.isSome && (row (members group i)).isNone
+  let group := if bad.any id then groups n.faces.size (pairs.filter fun (i, _) => !bad[group[i]!]!) else group
+  let of := fun (i : Nat) => group[(uses[i]!).1]!
+  let inner := at_.map fun l => l.size = 2 && of l[0]! = of l[1]!
+  -- Round each corner past what is taken out.
+  let after := fun (i : Nat) => Id.run do
+    let mut j := next[i]!
+    for _ in [0:uses.size] do
+      let p := (uses[j]!).2.1
+      if !inner[p]! then break
+      j := next[if (at_[p]!)[0]! = j then (at_[p]!)[1]! else (at_[p]!)[0]!]!
+    return j
+  let mut loops : Array (Array (Array (Nat × Bool))) := Array.replicate n.faces.size #[]
+  let mut seen := uses.map fun (_, p, _) => inner[p]!
+  for i in [0:uses.size] do
+    if seen[i]! then continue
+    let mut l := #[]; let mut j := i
+    for _ in [0:uses.size] do
+      if seen[j]! then break
+      seen := seen.set! j true; l := l.push (uses[j]!).2; j := after j
+    loops := loops.modify (of i) (·.push l)
+  -- The edges at each corner; where there are but two, on one line or ellipse or smooth, the second goes into the first.
+  let mut pieces := n.pieces
+  let plain := fun (p : Piece) => p.straight tol || (p.arc tol).isSome || (p.oval tol).isSome
+  let mut parts := (Array.range pieces.size).map fun i => #[(i, false)]
+  let mut ends : Array (Array Nat) := Array.replicate n.corners.size #[]
+  for i in [0:pieces.size] do
+    if !inner[i]! && !(at_[i]!).isEmpty then
+      ends := ends.modify (pieces[i]!).first (·.push i) |>.modify (pieces[i]!).last (·.push i)
+  let mut gone := Array.replicate pieces.size false
+  let mut turned := gone
+  let back := fun (p : Piece) => { p with knots := p.knots.reverse.map fun k => { k with way := -k.way }, first := p.last, last := p.first }
+  for c in [0:ends.size] do
+    let #[i, j] := ends[c]! | continue
+    if i = j || (at_[i]!).size != 2 || (at_[j]!).size != 2 then continue
+    let flip := (pieces[i]!).last != c; let flip' := (pieces[j]!).first != c
+    let p := if flip then back pieces[i]! else pieces[i]!
+    let q := if flip' then back pieces[j]! else pieces[j]!
+    let a := (p.knots.back!).way; let b := (q.knots[0]!).way
+    let one : Piece := { owners := #[], knots := p.knots.pop ++ q.knots, first := p.first, last := q.last }
+    if !(plain one || (a.dot b > 0 && (a.cross b).len < 1e-7 && !plain p && !plain q)) then continue
+    let turn := fun (flip : Bool) (l : Array (Nat × Bool)) => if flip then l.reverse.map fun (k, f) => (k, !f) else l
+    parts := parts.set! i (turn flip parts[i]! ++ turn flip' parts[j]!)
+    pieces := pieces.set! i one; gone := gone.set! j true
+    if flip then turned := turned.modify i (!·)
+    ends := ends.modify q.last (·.map fun k => if k = j then i else k)
+  let wholes := (Array.range n.faces.size).filterMap fun i => if group[i]! != i then none else
+    let l := members group i; let (form, sense, drawn) := forms[i]!
+    some ⟨l.map (n.faces[·]!), form, sense,
+      (loops[i]!).map fun l => l.filterMap fun (p, fwd) => if gone[p]! then none else some (p, fwd != turned[p]!),
+      drawn.bind fun d => (row l).map fun r => (d, r)⟩
+  return (wholes, pieces, parts)
+
 def Net.body (n : Net) : W (List Nat) := do
-  let vertices ← n.corners.mapM fun p => do put ("VERTEX_POINT(''," ++ ref (← point p) ++ ")")
-  let used := (n.faces.flatMap fun f => f.loops.flatten.map (·.piece))
+  let tol := n.size * 1e-8
+  let (wholes, pieces, parts) := n.whole tol
+  let before := n.pieces; let close := tol * 1e-3
+  let n := { n with pieces }
+  let used := wholes.flatMap fun f => f.loops.flatten.map (·.1)
   let mut marks := Array.replicate n.pieces.size false
-  for i in used do marks := marks.set! i true
+  let mut tips := Array.replicate n.corners.size false
+  -- What each edge runs along: none of the plain ones is followed by polynomials.
+  for i in used do marks := marks.set! i true; tips := tips.set! (n.pieces[i]!).first true |>.set! (n.pieces[i]!).last true
+  let mut vertices := #[]
+  for i in [0:n.corners.size] do
+    vertices := vertices.push (← if tips[i]! then do put ("VERTEX_POINT(''," ++ ref (← point n.corners[i]!) ++ ")") else pure 0)
+  let drawn := marks
+  let polys := (n.pieces.mapIdx fun i p => Task.spawn fun _ =>
+    if !drawn[i]! || p.straight tol || (p.arc tol).isSome || (p.oval tol).isSome then #[] else
+      parts[i]!.flatMap fun (k, flip) =>
+        let q := before[k]!
+        let l := match q.plain n.skins close with | some l => #[l] | none => q.chain n.size close
+        if flip then (l.map (·.reverse)).reverse else l).map Task.get
   let mut edges := Array.replicate n.pieces.size 0
   for i in [0:n.pieces.size] do
     if marks[i]! then
@@ -1561,64 +1931,66 @@ def Net.body (n : Net) : W (List Nat) := do
       let k := p.knots
       let k := k.modify 0 fun x => { x with p := n.corners[p.first]! }
       let k := k.modify (k.size - 1) fun x => { x with p := n.corners[p.last]! }
-      let mut poles := #[k[0]!.p]; let mut ts := #[0.0]
-      for j in [1:k.size] do
-        let a := k[j - 1]!; let b := k[j]!
-        let h := (b.p - a.p).len
-        poles := poles.push (a.p + a.way.smul (h / 3)) |>.push (b.p - b.way.smul (h / 3))
-        ts := ts.push (ts.back! + h)
-      poles := poles.push k.back!.p
-      let l ← poles.mapM point
-      let c ← put ("B_SPLINE_CURVE_WITH_KNOTS('',3," ++ refs l.toList ++ ",.UNSPECIFIED.,.F.,.F.,(" ++
-        String.intercalate "," ((List.range ts.size).map fun i => if i = 0 || i = ts.size - 1 then "4" else "2") ++ "),(" ++
-        String.intercalate "," (ts.toList.map dec) ++ "),.UNSPECIFIED.)")
+      let c ← if p.straight tol then do
+          let d ← put ("DIRECTION(''," ++ triple (k.back!.p - k[0]!.p).unit ++ ")")
+          put ("LINE(''," ++ ref (← point k[0]!.p) ++ "," ++ ref (← put ("VECTOR(''," ++ ref d ++ ",1.)")) ++ ")")
+        else match p.arc tol, p.oval tol with
+        | some (c, z, r), _ => put ("CIRCLE(''," ++ ref (← frame c z (k[0]!.p - c).unit) ++ "," ++ dec r ++ ")")
+        | none, some (e, z) => put ("ELLIPSE(''," ++ ref (← frame e.o z e.a.unit) ++ "," ++ dec e.a.len ++ "," ++ dec e.b.len ++ ")")
+        -- (To the very corners.)
+        | none, none => putChain ((polys[i]!).modify 0 (·.set! 0 k[0]!.p) |>.modify ((polys[i]!).size - 1) fun l => l.set! (l.size - 1) k.back!.p) close
       edges := edges.set! i (← put ("EDGE_CURVE(''," ++ ref vertices[p.first]! ++ "," ++ ref vertices[p.last]! ++ "," ++ ref c ++ ",.T.)"))
   -- Faces, and those that share an edge together.
   let mut made : Array (Nat × (Pt → Float) × Array Nat) := #[]
-  for f in n.faces do
-    let s := n.skins[f.skin]!
+  for f in wholes do
+    let a := f.parts[0]!; let s := n.skins[a.skin]!
     let mut bounds : List Nat := []
     for l in f.loops do
-      let o ← Step.loop (l.toList.map fun e => (edges[e.piece]!, e.fwd))
-      bounds := bounds ++ [← put ((if bounds.isEmpty then "FACE_OUTER_BOUND(''," else "FACE_BOUND(''," ) ++ ref o ++ ",.T.)")]
-    let t := trail n.pieces (f.loops[0]!)
-    let surface ← match s.form with
+      let o ← Step.loop (l.toList.map fun (e, fwd) => (edges[e]!, fwd))
+      bounds := bounds ++ [← put ((if f.loops.size = 1 then "FACE_OUTER_BOUND(''," else "FACE_BOUND(''," ) ++ ref o ++ ",.T.)")]
+    -- (All of a ball or a ring, which has no edge.)
+    if bounds.isEmpty then
+      let v ← put ("VERTEX_POINT(''," ++ ref (← point (s.at_ 0 0)) ++ ")")
+      bounds := [← put ("FACE_BOUND(''," ++ ref (← put ("VERTEX_LOOP(''," ++ ref v ++ ")")) ++ ",.T.)")]
+    let surface ← if let some (d, l) := f.drawn then do
+        -- (An ellipse all round its own way, but about an axis only if clear of it: it would pass each place twice else.)
+        let c ← writeLine l close fun e => !d.turned || (d.flat e.o).x > e.a.len + tol
+        let z ← put ("DIRECTION(''," ++ triple d.z ++ ")")
+        if d.turned then put ("SURFACE_OF_REVOLUTION(''," ++ ref c ++ "," ++ ref (← put ("AXIS1_PLACEMENT(''," ++ ref (← point d.o) ++ "," ++ ref z ++ ")")) ++ ")")
+        else put ("SURFACE_OF_LINEAR_EXTRUSION(''," ++ ref c ++ "," ++ ref (← put ("VECTOR(''," ++ ref z ++ ",1.)")) ++ ")")
+      else match f.form with
       | .spline =>
+        let t := trail before (a.loops[0]!)
         let lo := fun (g : Float × Float → Float) => max 0 ((t.foldl (fun m x => min m (g x)) 1) - 1e-3)
         let hi := fun (g : Float × Float → Float) => min 1 ((t.foldl (fun m x => max m (g x)) 0) + 1e-3)
-        patches s (lo (·.1)) (hi (·.1)) (lo (·.2)) (hi (·.2)) (n.size * 1e-8)
+        patches s (lo (·.1)) (hi (·.1)) (lo (·.2)) (hi (·.2)) close
       | .plane o z => put ("PLANE(''," ++ ref (← frame o z) ++ ")")
       | .cyl o z r => put ("CYLINDRICAL_SURFACE(''," ++ ref (← frame o z) ++ "," ++ dec r ++ ")")
       | .cone o z r k =>
         let (o, z, k) := if k < 0 then (o, -z, -k) else (o, z, k)
         put ("CONICAL_SURFACE(''," ++ ref (← frame o z) ++ "," ++ dec r ++ "," ++ dec k.atan ++ ")")
-      | .ball o r => put ("SPHERICAL_SURFACE(''," ++ ref (← frame o ⟨0, 0, 1⟩) ++ "," ++ dec r ++ ")")
+      | .ball o r =>
+        let (x, y, z) := poles o (f.loops.flatten.flatMap fun (e, _) => (n.pieces[e]!).knots.map (·.p))
+        put ("SPHERICAL_SURFACE(''," ++ ref (← frame o (⟨Float.ofInt x, Float.ofInt y, Float.ofInt z⟩ : Pt).unit) ++ "," ++ dec r ++ ")")
       | .ring o z R r => put ("TOROIDAL_SURFACE(''," ++ ref (← frame o z) ++ "," ++ dec R ++ "," ++ dec r ++ ")")
-    -- (The plain ones' own way out may not be the sheet's.)
-    let (u, v) := t[t.size / 3]!
-    let u := max 1e-3 (min 0.999 u); let v := max 1e-3 (min 0.999 v)
-    let sense := match s.form.normal (s.at_ u v) with
-      | some m => (m.dot (s.normal u v) > 0) == f.out
-      | none => f.out
-    let e ← put ("ADVANCED_FACE(''," ++ refs bounds ++ "," ++ ref surface ++ "," ++ tf sense ++ ")")
-    made := made.push (e, n.third f, f.loops.flatten.map (·.piece))
-  let mut group := Array.range made.size
-  for _ in [0:made.size] do
-    let mut moved := false
-    let mut least := Array.replicate n.pieces.size made.size
-    for i in [0:made.size] do
-      for p in (made[i]!).2.2 do least := least.modify p (min group[i]!)
-    for i in [0:made.size] do
-      for p in (made[i]!).2.2 do
-        if least[p]! < group[i]! then group := group.set! i least[p]!; moved := true
-    if !moved then break
+    let e ← put ("ADVANCED_FACE(''," ++ refs bounds ++ "," ++ ref surface ++ "," ++ tf (match f.drawn with | some (d, _) => d.like == f.sense | none => f.sense) ++ ")")
+    let old := { n with pieces := before }
+    made := made.push (e, fun c => f.parts.foldl (fun v g => v + old.third g c) 0, f.loops.flatten.map (·.1))
+  -- Those that share an edge together.
+  let mut first := Array.replicate n.pieces.size made.size
+  let mut pairs := #[]
+  for i in [0:made.size] do
+    for p in (made[i]!).2.2 do
+      if first[p]! < made.size then pairs := pairs.push (first[p]!, i) else first := first.set! p i
+  let group := groups made.size pairs
   let mut solids : Array (Nat × Float) := #[]
   let mut hollows : Array (Nat × Float) := #[]
   for g in [0:made.size] do
     let own := (Array.range made.size).filter fun i => group[i]! = g
     if own.isEmpty then continue
     -- (About a place on it: from far off what is thin would be lost.)
-    let c := ((made[own[0]!]!).2.2[0]?.map fun p => ((n.pieces[p]!).knots[0]!).p).getD ⟨0, 0, 0⟩
+    let a := (wholes[own[0]!]!).parts[0]!
+    let c := (n.skins[a.skin]!).at_ 0.5 0.5
     let v := own.foldl (fun s i => s + (made[i]!).2.1 c) 0
     let sh ← put ("CLOSED_SHELL(''," ++ refs (own.toList.map fun i => (made[i]!).1) ++ ")")
     if v > 0 then solids := solids.push (sh, v) else hollows := hollows.push (sh, v)
@@ -1779,8 +2151,6 @@ def powersFrom (c : Array Pt) (t x y z : Float) : Nat → Pt
   | i + 1 => let q := c[i]!; powersFrom c t (x * t + q.x) (y * t + q.y) (z * t + q.z) i
 def powers (c : Array Pt) (t : Float) : Pt := powersFrom c t 0 0 0 c.size
 
-/-- A part of a curve, over the whole of 0 to 1. -/
-def Path.part (f : Path) (a b : Float) : Path := fun t => f (a + (b - a) * t)
 
 /-- The spans of a spline that are not empty, each from 0 to 1. -/
 def spans (d : Nat) (knots : Array Float) (l : Array Pt) : Array Path :=

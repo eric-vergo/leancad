@@ -5,6 +5,7 @@ A recipe is given its meaning as a set of points of space by the very polynomial
 works with, over the real numbers. On one side the set's volume is found, as Mathlib defines
 volume; on the other the kernel is run, by Lean's own proof checker. They are one number.
 -/
+import Proofs.Slices
 import Proofs.Surd
 
 namespace LeanKernel
@@ -19,6 +20,13 @@ def coords (p : Space) : V3 ℝ := ⟨p 0, p 1, p 2⟩
 def Surf.points : Surf → Set Space
   | .cone c a k2 => {p | (Surf.cone c a k2).poly (coords p) ≤ 0 ∧ 0 ≤ (V3.of a).dot (coords p - V3.of c)}
   | s => {p | s.poly (coords p) ≤ 0}
+
+/-- Of all but a cone, they are where the polynomial is not above zero. -/
+theorem Surf.points_eq (s : Surf) (h : ∀ c a k2, s ≠ .cone c a k2) : s.points = {p | s.poly (coords p) ≤ 0} := by
+  unfold Surf.points
+  split
+  · exact absurd rfl (h _ _ _)
+  · rfl
 
 /-- A recipe's points. -/
 def Solid.points : Solid → Set Space
@@ -46,6 +54,7 @@ theorem box_runs : Cases.box.volume? = some (rat 6000) := by decide +kernel
 theorem boxesCommon_runs : Cases.boxesCommon.volume? = some (rat 250) := by decide +kernel
 theorem sphere_runs : Cases.sphere.volume? = some ⟨[(⟨1, []⟩, Surd.ofRat (500 / 3))]⟩ := by
   decide +kernel
+theorem cylinder_runs : Cases.cylinder.volume? = some ⟨[(⟨1, []⟩, Surd.ofRat 250)]⟩ := by decide +kernel
 
 theorem rat_val {q : ℚ} (h : q ≠ 0) : (rat q).val = q := by
   have : ¬ (Surd.ofRat q).isZero = true := by simp [Surd.isZero, Surd.ofRat, h]
@@ -111,6 +120,45 @@ theorem sphere_right : Cases.sphere.Right := by
   rw [e, EuclideanSpace.volume_closedBall_fin_three]
   simp only [Val.val, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, List.prod_nil, Surd.val_ofRat]
   rw [← ENNReal.ofReal_pow (by norm_num), ← ENNReal.ofReal_mul (by norm_num)]
+  congr 1
+  push_cast
+  ring
+
+/-- **`primitives/cylinder`**: the kernel's `250 π`, by its round profile, a rectangle. -/
+theorem cylinder_right : Cases.cylinder.Right := by
+  refine ⟨_, cylinder_runs, ?_⟩
+  have h0 : (0 : Surd).val = 0 := (Surd.val_ofRat ((0 : ℕ) : ℚ)).trans (by norm_num)
+  have h10 : (10 : Surd).val = 10 := (Surd.val_ofRat ((10 : ℕ) : ℚ)).trans (by norm_num)
+  have e : Cases.cylinder.points = {x : Space | (inner ℝ (EuclideanSpace.single 2 1) (x - 0),
+      ‖x - 0‖ ^ 2 - inner ℝ (EuclideanSpace.single 2 1) (x - 0) ^ 2) ∈ Set.Icc (0 : ℝ) 10 ×ˢ Set.Iic (25 : ℝ)} := by
+    ext p
+    have hc : p ∈ Cases.cylinder.points ↔ (Surf.cyl Cases.o (vec 0 0 10 - Cases.o) (5 * 5)).poly (coords p) ≤ 0 ∧
+        (Surf.plane (vec 0 0 10 - Cases.o) ((vec 0 0 10 - Cases.o).dot (vec 0 0 10))).poly (coords p) ≤ 0 ∧
+        (Surf.plane (-(vec 0 0 10 - Cases.o)) (-((vec 0 0 10 - Cases.o).dot Cases.o))).poly (coords p) ≤ 0 := by
+      simp only [Cases.cylinder, Solid.cylinder, Solid.points, List.forall_mem_cons, List.not_mem_nil]
+      simp
+      rw [Surf.points_eq (.cyl ..) (by simp), Surf.points_eq (.plane ..) (by simp), Surf.points_eq (.plane ..) (by simp)]
+      simp only [Set.mem_ofPred_eq]
+      tauto
+    have hk : (1 : Surd) / (vec 0 0 10).dot (vec 0 0 10) = Surd.ofRat (1 / 100) := by decide +kernel
+    rw [hc, show vec 0 0 10 - Cases.o = vec 0 0 10 by decide +kernel,
+      show -((vec 0 0 10).dot Cases.o) = Surd.ofRat 0 by decide +kernel,
+      show -(vec 0 0 10) = vec 0 0 (Surd.ofRat (-10)) by decide +kernel,
+      show (5 * 5 : Surd) = Surd.ofRat 25 by decide +kernel]
+    simp only [Surf.poly, hk]
+    rw [show (vec 0 0 10).dot (vec 0 0 10) = Surd.ofRat 100 by decide +kernel]
+    simp only [Arith.of, V3.of, coords, vec, Cases.o, V3.dot, h0, h10, Surd.val_ofRat, Set.mem_ofPred_eq,
+      EuclideanSpace.real_norm_sq_eq, Fin.sum_univ_three, Set.mem_prod, Set.mem_Icc, Set.mem_Iic]
+    simp [HSub.hSub, Sub.sub, EuclideanSpace.inner_single_left]
+    constructor
+    · rintro ⟨h1, h2, h3⟩; refine ⟨⟨?_, ?_⟩, ?_⟩ <;> nlinarith
+    · rintro ⟨⟨h1, h2⟩, h3⟩; refine ⟨?_, ?_, ?_⟩ <;> nlinarith
+  rw [e, Slices.volume_round (by simp) (by simp) 0 (measurableSet_Icc.prod measurableSet_Iic)]
+  have e' : Set.Icc (0 : ℝ) 10 ×ˢ Set.Iic (25 : ℝ) ∩ {p | 0 ≤ p.2} = Set.Icc 0 10 ×ˢ Set.Icc 0 25 := by
+    ext x; simp only [Set.mem_inter_iff, Set.mem_prod, Set.mem_Icc, Set.mem_Iic, Set.mem_ofPred_eq]; tauto
+  rw [e', Measure.volume_eq_prod, Measure.prod_prod, Real.volume_Icc, Real.volume_Icc]
+  simp only [Val.val, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, List.prod_nil, Surd.val_ofRat]
+  rw [← ENNReal.ofReal_mul (by norm_num), ← ENNReal.ofReal_mul (by positivity)]
   congr 1
   push_cast
   ring

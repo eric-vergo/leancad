@@ -432,6 +432,13 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
       let some l ← Curve.meets (.ellipse c u w) (.plane n d) | return none
       return some (l.map fun at_ => .line ((Curve.ellipse c u w).point at_) a)
     | .plane n d, .cone c a k2 => planeCone n d c a k2
+    | .plane n d, .egg c u v w =>
+      -- The circle of the ball that is stretched to it, stretched.
+      let put := fun (p : P3) => u.smul p.x + v.smul p.y + w.smul p.z
+      let l ← planeSphere (vec (n.dot u) (n.dot v) (n.dot w)) (d - n.dot c) (vec 0 0 0) 1
+      return l.map fun l => l.filterMap fun
+        | .circle o _ a b _ => some (.ellipse (c + put o) (put a) (put b))
+        | _ => none
     | .plane n d, .quad c a p q s => aslant n d (.quad c a p q s) c a
     | .plane n d, .torus c a R r =>
       if (n.dot a).isZero && (d - n.dot c).isZero then
