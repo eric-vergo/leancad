@@ -218,7 +218,7 @@ def partsOf (f : Face) : Res (List (List (List Coedge))) := do
       | [] => throw "a hole in no part of its plane"
     return outer.zipIdx.map fun ((o, _), k) => o :: (homes.filter (·.1 = k)).map (·.2)
   | .torus .. =>
-    return (← f.ringSpans).map fun s => [[s.first], [s.last]]
+    return (← f.ringSpans).map fun s => (s.first.toList ++ s.last.toList).map ([·])
   | .cyl c a _ | .cone c a _ | .quad c a .. =>
     -- Bands, by twos along the axis.
     let round := f.loops.filter fun l => !((Val.sum (l.map (Face.turnAbout a))).terms.isEmpty)
@@ -269,6 +269,29 @@ def seams : Surf → W (List (Nat × Bool))
     return [(e, true), (t, true), (e, false), (t, false)]
   | _ => throw "a whole surface without end"
 
+/-- The seam of a horn's face from its one circle to the point the horn comes to: which of the
+two turns from the circle to there the face takes is told by nothing else, as both end at it. -/
+def hornSeam (f : Face) (loops : List (List Coedge)) : W (List (Nat × Bool)) := do
+  let .torus c a R r := f.surf | return []
+  if R ≠ r || loops.length ≠ 1 then return []
+  let [span] ← ({ f with loops := loops } : Face).ringSpans | return []
+  let some e := span.first.or span.last | return []
+  let up := span.first.isSome
+  let p := e.edge.curve.point (.turn 1 0)
+  let h := a.dot (p - c) / a.dot a
+  let w := p - c - a.smul h
+  let dir := w.smul (← rootOf "a horn's circle" (w.dot w)).inv
+  let k := a.smul (← rootOf "a torus's axis" (a.dot a)).inv
+  let m := c + dir.smul R
+  let (x, y) := if up then span.start else span.stop
+  let u := p - m
+  let on := (k.smul x - dir.smul y).smul r
+  let on := if up then on else -on
+  let (co, si) := turnFrom span.start span.stop
+  let g := Curve.circle m (u.cross on) u on (r * r)
+  let n ← edge g (some (.turn 1 0, .turn co si))
+  return [(n, true), (n, false)]
+
 /-- Edges that share a face are one shell's: the faces by shells, each face given by the edges
 it has. -/
 def shells : Nat → List (Nat × List Nat) → List (List Nat)
@@ -310,6 +333,7 @@ def body (b : Brep) : W (List Nat) := do
         let l' ← l.mapM fun c => do
           let some n := number c | throw "an edge not written"
           return (n, c.fwd)
+        let l' := l' ++ (← hornSeam f loops)
         own := own ++ l'.map (·.1)
         bounds := bounds ++ [← put ((if bounds.isEmpty && loops.length = 1 then "FACE_OUTER_BOUND(''," else "FACE_BOUND(''," ) ++
           ref (← loop l') ++ ",.T.)")]

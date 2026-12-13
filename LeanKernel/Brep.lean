@@ -83,6 +83,25 @@ def settle (rule : Rule) (within : Nat → Option Bool) (n : Nat) : Option Bool 
       | _, _ => none
   if unknown.length > 6 then none else go unknown fun i => (within i).getD false
 
+/-- Whether some surfaces are shown to share no point that matters in a place, by halving its
+box: the search of `lean/BRep/Search.lean` in cadrs. A box is cleared where the enclosure over
+it of any one's polynomial has no zero, where it is beyond a plane, or where the recipe says one
+thing all over it whichever sides of the surfaces not told there are taken. `budget` boxes are
+looked at at most. -/
+def apart (tab : List Surf) (rule : Rule) (l : List Surf) (planes : List (P3 × Surd)) (budget : Nat) (b : Box) : Bool :=
+  let n := tab.length
+  let rec go : Nat → Nat → Array (Option Bool) → Box → Option Nat
+    | 0, _, _, _ => none
+    | _, 0, _, _ => none
+    | fuel + 1, left + 1, known, b =>
+      let p := b.ivs
+      if l.any (fun s => !(s.poly p).hasZero) || planes.any (fun (n, d) => ((Surf.plane n d).poly p).lo > 0) then some left
+      else
+        let known := ((known.toList.zip tab).map fun (k, s) => k.or (s.sideIv p)).toArray
+        if (settle rule (fun i => (known[i]?).join) n).isSome then some left
+        else b.halves.foldl (fun left b => left.bind fun left => go fuel left known b) (some left)
+  (go 40 budget (Array.replicate n none) b).isSome
+
 /-- Whether surface `i` is the boundary where the others' sides are as given: not at all, or
 with the solid within it (`some true`) or out of it. -/
 def faceAt (rule : Rule) (n i : Nat) (within : Nat → Option Bool) : Option (Option Bool) := do
@@ -135,10 +154,18 @@ def edgesOf (tab : Table) (rule : Rule) (g : Curve) (more : List Surf) : Res (Li
     match g.meets s with
     | .ok m => return m
     | .error why =>
-      -- (Not found, but they may be shown not to meet.)
       let holders := surfs.filter fun t => match g.meets t with | .ok none => true | _ => false
+      -- Where a surface it lies on crosses this one in flat curves, it meets it in their planes.
+      let found := holders.findSome? fun t => match crossings t s with
+        | .ok (some l) => do
+          let flats ← l.mapM fun h => h.frame?.map fun (c, u, w) => let n := u.cross w; Surf.plane n (n.dot c)
+          let m ← flats.mapM fun f => (g.meets f).toOption.join
+          some (m.flatten.filter fun a => (s.poly (g.point a)).isZero)
+        | _ => none
+      if let some m := found then return some m
+      -- (Not found, but they may be shown not to meet.)
       if l.all fun p => p.flat || (match p.box with
-        | some box => apart (s :: holders) p.planes 40 box
+        | some box => apart surfs rule (s :: holders) p.planes 4000 box
         | none => false) then return some [] else throw s!"{why} [{g} / {reprStr s}]"
   let met ← seen.mapM fun (s, l, i) => do return (i, s, ← near s l)
   let on := met.filterMap fun (i, _, m) => if m.isNone then some i else none
@@ -186,7 +213,7 @@ def edgesOf (tab : Table) (rule : Rule) (g : Curve) (more : List Surf) : Res (Li
       | [] => return []
 
 /-- The curves of two surfaces, where both their sides can matter. -/
-def curvesOf (a b : Surf × List Place) : Res (List (Curve × List Surf)) := do
+def curvesOf (tab : List Surf) (rule : Rule) (a b : Surf × List Place) : Res (List (Curve × List Surf)) := do
   let places := (a.2.flatMap fun p => b.2.filterMap p.meet).filter (!·.flat)
   if places.isEmpty then return []
   let found := crossings a.1 b.1
@@ -206,7 +233,7 @@ def curvesOf (a b : Surf × List Place) : Res (List (Curve × List Surf)) := do
       | .error e => e
       | _ => "they cross in no line, circle or ellipse"
     if places.all fun p => (match p.box with
-      | some box => apart [a.1, b.1] p.planes 28 box
+      | some box => apart tab rule [a.1, b.1] p.planes 20000 box
       | none => false) then return []
     throw s!"a {a.1.kind} and a {b.1.kind}: {why}"
 
@@ -242,7 +269,7 @@ def wholeAt (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) : Res (Option
 def make (solid : Solid) : Res Brep := do
   let (tab, rule) := solid.number (some ⟨none, []⟩) []
   let surfs := tab.map (·.1)
-  let curves := (← (pairs tab).mapM fun (a, b) => curvesOf a b).flatten
+  let curves := (← (pairs tab).mapM fun (a, b) => curvesOf surfs rule a b).flatten
   let curves := curves.foldl (init := ([] : List (Curve × List Surf))) fun acc g =>
     if acc.any (g.1.same ·.1) then acc.map (fun h => if g.1.same h.1 then (h.1, h.2 ++ g.2) else h) else g :: acc
   let edges := (← curves.mapM fun (g, more) => edgesOf tab rule g more).flatten

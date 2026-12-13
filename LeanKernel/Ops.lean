@@ -160,7 +160,8 @@ def turnedSide (a b : P2) : Option (Surf × Bool) :=
   let γ := α * a.1 + β * a.2
   if α.isZero then some (Surf.plane (vec 0 0 β) γ, false)
   else if β.isZero then
-    if a.1.isZero then none else some (Surf.cyl (vec 0 0 0) z (a.1 * a.1), α.sign < 0)
+    -- (Beyond the axis it tells nothing.)
+    if a.1.sign ≤ 0 then none else some (Surf.cyl (vec 0 0 0) z (a.1 * a.1), α.sign < 0)
   else
     -- (Its apex, and the way its `ρ = (γ - β z) / α` opens.)
     let k := β / α
@@ -252,6 +253,33 @@ def revolvePath (start : P2) (legs : List Leg) : Res Solid := do
   let flat := g.flat.map fun part => prim ((sides part).filterMap fun (a, b) => turnedSide a b)
     (joinBoxes (part.map fun p => (Box.point (vec p.1 p.1 p.2)).join (Box.point (vec (-p.1) (-p.1) p.2))))
   return cuts (unions (flat ++ (← g.added.mapM round))) (← g.cut.mapM round)
+
+/-- An outline of straight sides, each corner rounded to the radius given with it (0 leaves it
+sharp): where it starts and its legs. -/
+def rounding (l : List (P2 × Surd)) : Res (P2 × List Leg) := do
+  let around := (l.drop (l.length - 1) ++ l).zip (l.zip (l.drop 1 ++ l.take 1))
+  let parts ← around.mapM fun ((a, _), (p, r), (b, _)) => do
+    if r.isZero then return ([.to p] : List Leg)
+    let one := fun (q : P2) => do
+      let d := (q.1 - p.1, q.2 - p.2)
+      let len ← rootOf "a side's length" (d.1 * d.1 + d.2 * d.2)
+      return ((d.1 / len, d.2 / len) : P2)
+    let u ← one a
+    let v ← one b
+    -- From the corner to where the round starts: r / tan of half the angle between the sides.
+    let cos := u.1 * v.1 + u.2 * v.2
+    let sin := u.1 * v.2 - u.2 * v.1
+    let off := r * (1 + cos) / sin.abs
+    let s := (p.1 + u.1 * off, p.2 + u.2 * off)
+    let t := (p.1 + v.1 * off, p.2 + v.2 * off)
+    -- (Its centre, `r` square to a side on the other's side.)
+    let turn := sin.sign < 0        -- a left turn, coming along `-u` and going along `v`
+    let n := if turn then (u.2, -u.1) else (-u.2, u.1)
+    return ([.to s, .arc (s.1 + n.1 * r, s.2 + n.2 * r) turn t] : List Leg)
+  let legs := parts.flatten
+  match legs with
+  | Leg.to s :: rest => return (s, rest ++ [Leg.to s])
+  | _ => throw "an outline of nothing"
 
 /-- The least convex solid that holds some points, not all in one plane. -/
 def hull (points : List P3) : Solid :=

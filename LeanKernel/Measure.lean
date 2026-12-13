@@ -174,8 +174,9 @@ def bands (a : P3) (loops : List (List Coedge)) (tip : Bool) : Int :=
 /-- A band of a ring between two circles: the circles, and the turn each is at, round the tube
 where they are `about` the axis, about the axis where they go round the tube. -/
 structure Span where
-  first : Coedge
-  last : Coedge
+  /-- None where the surface comes to its axis. -/
+  first : Option Coedge
+  last : Option Coedge
   start : Surd × Surd
   stop : Surd × Surd
   about : Bool
@@ -187,9 +188,20 @@ def ringSpans (f : Face) : Res (List Span) := do
   let len ← rootOf "a torus's axis" (a.dot a)
   if all.any fun e => e.edge.ends.isSome then throw "a torus's face with corners is not measured"
   let go := fun (e : Coedge) => (e.fwd = f.out)   -- as if looked at from out of the ring
+  let tip ← if (R - r).sign > 0 then pure none else do
+    let co := -(R / r)
+    let si ← rootOf "where a torus meets its axis" (1 - co * co)
+    pure (some ((co, -si), (co, si)))
   -- From each circle with the face on its left on to the next the other way.
   let next := fun (about : Bool) (l : List ((Surd × Surd) × Bool)) =>
-    let l := all.zip l
+    let l : List (Option Coedge × (Surd × Surd) × Bool) := (all.map some).zip l
+    -- An apple or a lemon goes from the axis round to the axis.
+    let l : List (Option Coedge × (Surd × Surd) × Bool) := match tip with
+      | none => l
+      | some (bottom, top) =>
+        let l := sortBy (fun (x y : Option Coedge × (Surd × Surd) × Bool) => turnLt (turnFrom bottom x.2.1) (turnFrom bottom y.2.1)) l
+        let l := if (l.head?.map (·.2.2)).getD false then l else (none, bottom, true) :: l
+        if (l.getLast?.map (·.2.2)).getD true then l ++ [(none, top, false)] else l
     let stops := l.filter (!·.2.2)
     (l.filter (·.2.2)).mapM fun (e, s, _) =>
       match sortBy (fun x y => turnLt (turnFrom s x.2.1) (turnFrom s y.2.1)) stops with
@@ -311,8 +323,7 @@ def measure (f : Face) : Res Part := do
   | .torus c a R r =>
     let len ← rootOf "a torus's axis" (a.dot a)
     let ring := Val.ofSurd (2 * R * r) * Val.pi   -- the area to a radian round
-    if (R - r).sign < 0 then throw "an apple or a lemon is not measured"
-    if all.isEmpty then
+    if all.isEmpty && (R - r).sign ≥ 0 then
       let area := 2 * Val.pi * ring
       return ⟨vector, area, signed f.out (Val.ofSurd (Surd.ofRat (3 / 2) * r) * area), c, 1⟩
     if all.any fun e => e.edge.ends.isSome then throw "a torus's face with corners is not measured"

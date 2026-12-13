@@ -181,6 +181,21 @@ def kind : Surf → String
 
 end Surf
 
+/-- Whether all of some enclosures are within the surface's solid or out of it, where that is
+shown. -/
+def Surf.sideIv (s : Surf) (p : V3 Iv) : Option Bool :=
+  let v := s.poly p
+  match s with
+  | .cone c a _ =>
+    let h := (V3.of a).dot (p - V3.of c)
+    if h.hi < 0 || v.lo > 0 then some false else if v.hi < 0 && h.lo > 0 then some true else none
+  | .torus c _ R r =>
+    let k := Surf.twice c R r p
+    if R.sign > 0 then
+      if k.hi < 0 || v.hi < 0 then some true else if v.lo > 0 && k.lo > 0 then some false else none
+    else if k.lo > 0 || v.hi < 0 then some false else if k.hi < 0 && v.lo > 0 then some true else none
+  | _ => if v.hi < 0 then some true else if v.lo > 0 then some false else none
+
 /-- A box with its sides along the axes. -/
 structure Box where
   lo : Rat × Rat × Rat
@@ -238,15 +253,5 @@ def Place.flat (a : Place) : Bool :=
     | none => false) ||
   a.planes.any fun (n, d) => a.planes.any fun (m, e) =>
     n.parallel m && (n.dot m).sign < 0 && ((m.smul d - n.smul e).isZero || (d * (m.dot m) - e * (n.dot m)).sign < 0)
-
-/-- Whether some surfaces are shown to share no point of a place, by halving its box `fuel`
-deep: the search of `lean/BRep/Search.lean` in cadrs, a box cleared where the enclosure over it
-of any one's polynomial has no zero, or where it is beyond a plane. -/
-def apart (l : List Surf) (planes : List (P3 × Surd)) : Nat → Box → Bool
-  | 0, _ => false
-  | fuel + 1, b =>
-    let p := b.ivs
-    l.any (fun s => !(s.poly p).hasZero) || planes.any (fun (n, d) => ((Surf.plane n d).poly p).lo > 0) ||
-      b.halves.all (apart l planes fuel)
 
 end LeanKernel
