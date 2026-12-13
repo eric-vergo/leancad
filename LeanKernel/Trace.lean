@@ -15,7 +15,11 @@ surfaces about them.
 import LeanKernel.Surf
 namespace LeanKernel
 
+/-- A small whole number as a float. (`Nat.toFloat` reads `2 ^ 53` from its digits each time.) -/
+@[inline] def _root_.Nat.real (n : Nat) : Float := n.toUInt64.toFloat
+
 namespace FloatConst
+@[inline] scoped instance (priority := high) smallWhole {n : Nat} : OfNat Float n := ⟨n.real⟩
 /-- Decimals here are floats, made when this is compiled: else each is worked out from whole
 numbers of any size every time it is come to. -/
 scoped macro_rules
@@ -24,6 +28,7 @@ scoped macro_rules
     let bits := (Float.ofScientific m neg e).toBits.toNat
     `((Float.ofBits $(Lean.quote bits) : Float))
 end FloatConst
+
 open scoped FloatConst
 
 /-! ### Numbers -/
@@ -101,10 +106,10 @@ def allRoots (given_ : Array Cx) : Array Cx := Id.run do
   let lead := cut.back!
   let c := cut.map (Cx.div · lead)
   let reach : Float := 1 + c.pop.foldl (fun (m : Float) x => max m (Cx.abs x)) 0
-  let sizes : Float := (Array.range n).foldl (fun (m : Float) i => max m ((Cx.abs c[i]!).pow (1 / (n - i).toFloat))) 0
+  let sizes : Float := (Array.range n).foldl (fun (m : Float) i => max m ((Cx.abs c[i]!).pow (1 / (n - i).real))) 0
   let reach : Float := min reach (2.0 * sizes + 1e-300)
   let mut z : Array Cx := (Array.range n).map fun i =>
-    let t := 0.4 + 6.283185307179586 * i.toFloat / n.toFloat
+    let t := 0.4 + 6.283185307179586 * i.real / n.real
     (0.6 * reach * t.cos, 0.6 * reach * t.sin)
   for _ in [0:80] do
     let mut moved := 0.0
@@ -161,7 +166,7 @@ def Fibre.hits (g : Fibre) (f : F3 → Float) (deg : Nat) (near : Float := 1e-7)
     let m := (lo + hi) / 2
     let h := (hi - lo) / 2
     let at_ := fun x => f (g.at_ (m + h * x))
-    let xs := (Array.range (deg + 1)).map fun i => (3.141592653589793 * (i.toFloat + 0.5) / (deg + 1).toFloat).cos
+    let xs := (Array.range (deg + 1)).map fun i => (3.141592653589793 * (i.real + 0.5) / (deg + 1).real).cos
     -- (Newton's differences, then the powers.)
     let mut d := xs.map at_
     for k in [1:deg + 1] do
@@ -182,12 +187,12 @@ def Fibre.hits (g : Fibre) (f : F3 → Float) (deg : Nat) (near : Float := 1e-7)
   | .ring .. =>
     -- On `z = cos + i sin` it is a polynomial over a power of `z`.
     let n := 2 * deg + 1
-    let vals := (Array.range n).map fun i => f (g.at_ (tau * i.toFloat / n.toFloat))
+    let vals := (Array.range n).map fun i => f (g.at_ (tau * i.real / n.real))
     let coef := (Array.range n).map fun k' => Id.run do
-      let k := k'.toFloat - deg.toFloat
+      let k := k'.real - deg.real
       let mut s : Cx := (0, 0)
       for i in [0:n] do
-        let t := tau * i.toFloat * k / n.toFloat
+        let t := tau * i.real * k / n.real
         s := Cx.add s (vals[i]! * t.cos, -(vals[i]! * t.sin))
       return s
     for z in allRoots coef do
@@ -329,7 +334,7 @@ def lowest (f : Float → Float) (a b : Float) : Float := Id.run do
 def slopes (p : Array F3) : Array F3 :=
   let n := p.size
   (Array.range n).map fun i =>
-    if n < 5 then (p[min (n - 1) (i + 1)]! - p[i - 1]!).smul (1 / (min (n - 1) (i + 1) - (i - 1)).toFloat)
+    if n < 5 then (p[min (n - 1) (i + 1)]! - p[i - 1]!).smul (1 / (min (n - 1) (i + 1) - (i - 1)).real)
     else
       let i0 := min (i - 2) (n - 5)
       let w : List Float := match i - i0 with
@@ -354,7 +359,7 @@ def arcsOf (s t : Surf) (b : Box) : List Arc := Id.run do
   let sig : Float → List Bool := fun u => let (g, l) := all u; signature (real near g l)
   let tight : Float → Float := fun u => let (g, l) := all u; strain g l
   let n := 360
-  let us := (Array.range (n + 1)).map fun i => sheet.lo + (sheet.hi - sheet.lo) * i.toFloat / n.toFloat
+  let us := (Array.range (n + 1)).map fun i => sheet.lo + (sheet.hi - sheet.lo) * i.real / n.real
   let mut stops : Array Float := #[]
   -- Where two roots come nearest: there they may touch between two looks.
   let ts := us.map tight
@@ -396,7 +401,7 @@ def arcsOf (s t : Surf) (b : Box) : List Arc := Id.run do
         let mut pts : Array F3 := #[]
         -- From the middle out, each root the nearest to where the last two point.
         let v0 := (real near g l)[k]!.v
-        let place := fun (j : Nat) => (a + b) / 2 - (b - a) / 2 * (3.141592653589793 * j.toFloat / m.toFloat).cos
+        let place := fun (j : Nat) => (a + b) / 2 - (b - a) / 2 * (3.141592653589793 * j.real / m.real).cos
         let far : Float → Float → Float := fun x y => match g with
           | .ring .. => let d := (x - y).abs; let d := d - tau * (d / tau).floor; min d (tau - d)
           | _ => (x - y).abs
@@ -418,7 +423,7 @@ def arcsOf (s t : Surf) (b : Box) : List Arc := Id.run do
             if edge then
               -- (Two that run together there are one place.)
               let twins := pool.filter fun x => far x.v last < 3e-6
-              last := twins.foldl (fun acc x => acc + (unwrap x.v last - last)) 0 / twins.size.toFloat + last
+              last := twins.foldl (fun acc x => acc + (unwrap x.v last - last)) 0 / twins.size.real + last
             row := row.push (g'.at_ last)
           return row
         let h := m / 2
@@ -461,7 +466,7 @@ def at_ (g : Arc) (s : Float) : F3 × F3 :=
   let i := min (n - 1) s.floor.toUInt64.toNat
   match g.knots.drop i with
   | (p, v) :: (q, w) :: _ =>
-    let t := s - i.toFloat
+    let t := s - i.real
     let (p, v, q, w) := (P3.float p, P3.float v, P3.float q, P3.float w)
     let d := p.smul (6 * t * t - 6 * t) + v.smul (3 * t * t - 4 * t + 1) + q.smul (6 * t - 6 * t * t) + w.smul (3 * t * t - 2 * t)
     (cubic p v q w t, d)
@@ -470,8 +475,8 @@ def at_ (g : Arc) (s : Float) : F3 × F3 :=
 
 /-- The part of it from one number to another, as points and ways of its own. -/
 def part (g : Arc) (a b : Float) : List (F3 × F3) :=
-  let inner := (List.range (g.size + 1)).filter fun i => i.toFloat > a + 1e-6 && i.toFloat < b - 1e-6
-  let at_ := a :: inner.map Nat.toFloat ++ [b]
+  let inner := (List.range (g.size + 1)).filter fun i => i.real > a + 1e-6 && i.real < b - 1e-6
+  let at_ := a :: inner.map Nat.real ++ [b]
   -- (Each with the steps before and after it, as they are of different lengths at the ends.)
   at_.map g.at_
 
@@ -485,16 +490,16 @@ def meets (g : Arc) (s : Surf) : Option (List Float) := Id.run do
   let n := g.size
   for i in [0:n] do
     let a := ds[i]!; let b := ds[i + 1]!
-    if i > 0 && a.abs < 3e-9 then out := i.toFloat :: out
+    if i > 0 && a.abs < 3e-9 then out := i.real :: out
     else if (a < 0 && b > 0) || (a > 0 && b < 0) then
-      let mut lo := i.toFloat; let mut hi := lo + 1
+      let mut lo := i.real; let mut hi := lo + 1
       for _ in [0:60] do
         let m := (lo + hi) / 2
         if (f m < 0) = (a < 0) then lo := m else hi := m
       out := (lo + hi) / 2 :: out
     -- A touch.
     if i > 0 && a.abs ≤ b.abs && a.abs ≤ ds[i - 1]!.abs && a.abs < 1e-3 then
-      let x := lowest (fun x => (f x).abs) (i.toFloat - 1) (i.toFloat + 1)
+      let x := lowest (fun x => (f x).abs) (i.real - 1) (i.real + 1)
       if (f x).abs < 1e-8 then out := x :: out
   -- (None at its ends, nor two in one place.)
   let p0 := pts[0]!; let p1 := pts.back!

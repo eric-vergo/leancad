@@ -37,7 +37,7 @@ end Screw
 squares it changes sign on. -/
 def zeros (g : Float → Float → Float) (n : Nat := 48) : Array (Array (Float × Float)) := Id.run do
   -- (The places are no round numbers, as a curve often is at one.)
-  let place := fun (i : Nat) => if i = 0 then 0.0 else if i ≥ n then 1.0 else (i.toFloat + 0.1237 * (1 + (i.toFloat * 1.7).sin)) / n.toFloat
+  let place := fun (i : Nat) => if i = 0 then 0.0 else if i ≥ n then 1.0 else (i.real + 0.1237 * (1 + (i.real * 1.7).sin)) / n.real
   let xs := (Array.range (n + 1)).map place
   let v := xs.map fun u => xs.map fun w => g u w
   let cut := fun (f : Float → Float) (a b : Float) => Id.run do
@@ -101,7 +101,7 @@ def zeroNear (f : Float → Float) (x0 lo hi : Float) : Float := Id.run do
 turned far from the way it set out, each part goes evenly along the line between its ends. -/
 def level (s : Skin) (g : Float → Float → Float) : Array (Float → Float × Float) := Id.run do
   let mut most := 0.0
-  for i in [0:9] do for j in [0:9] do most := max most (g (i.toFloat / 8) (j.toFloat / 8)).abs
+  for i in [0:9] do for j in [0:9] do most := max most (g (i.real / 8) (j.real / 8)).abs
   if most < 1e-9 then return #[]
   let mut out := #[]
   for row in zeros g do
@@ -109,6 +109,8 @@ def level (s : Skin) (g : Float → Float → Float) : Array (Float → Float ×
     let all := row.map fun (u, v) => (u, v, s.at_ u v)
     let mut long := 0.0
     for i in [1:all.size] do long := long + ((all[i]!).2.2 - (all[i - 1]!).2.2).len
+    -- (All at one tip of the sheet is no curve.)
+    if long < 1e-7 * (s.at_ 0 0 - s.at_ 0.5 0.5).len then continue
     let mut l := #[all[0]!]
     for x in all do
       if (x.2.2 - (l.back!).2.2).len > 1e-3 * long then l := l.push x
@@ -171,29 +173,29 @@ structure Table where
   parts : Nat
 
 def Table.at_ (g : Table) (t : Float) : Pt := Id.run do
-  let x := t * g.parts.toFloat
+  let x := t * g.parts.real
   let i := min (g.parts - 1) (max 0 x).floor.toUInt64.toNat
-  let y := (x - i.toFloat) * 8
+  let y := (x - i.real) * 8
   let mut sum : Pt := ⟨0, 0, 0⟩; let mut all := 0.0
   let mut w := 1.0
   for k in [0:9] do
-    let e := y - k.toFloat
+    let e := y - k.real
     if e == 0 then return g.pts[i * 8 + k]!
     let c := w / e
     sum := sum + (g.pts[i * 8 + k]!).smul c; all := all + c
     -- (The weights: 1, -8, 28, …)
-    w := -w * (8 - k.toFloat) / (k.toFloat + 1)
+    w := -w * (8 - k.real) / (k.real + 1)
   return sum.smul (1 / all)
 
 /-- So many parts that they keep to it as well as it is known. -/
 def tabled (f : Path) (tol : Float) : Table := Id.run do
-  let mut g : Table := ⟨(Array.range 9).map fun i => f (i.toFloat / 8), 1⟩
+  let mut g : Table := ⟨(Array.range 9).map fun i => f (i.real / 8), 1⟩
   for _ in [0:7] do
     let m := 2 * g.parts * 8
     let l := g.pts
-    let finer := (Array.range (m + 1)).map fun i => if i % 2 = 0 then l[i / 2]! else f (i.toFloat / m.toFloat)
+    let finer := (Array.range (m + 1)).map fun i => if i % 2 = 0 then l[i / 2]! else f (i.real / m.real)
     let old := g
-    let bad := (Array.range (m / 2)).foldl (fun b i => max b (old.at_ ((2 * i + 1).toFloat / m.toFloat) - finer[2 * i + 1]!).len) 0
+    let bad := (Array.range (m / 2)).foldl (fun b i => max b (old.at_ ((2 * i + 1).real / m.real) - finer[2 * i + 1]!).len) 0
     g := ⟨finer, 2 * g.parts⟩
     if bad < tol then break
   return g
@@ -210,7 +212,7 @@ def across (s : Skin) (z : Pt) (h : Pt → Float) (size : Float) : Array (Pt × 
     let n := 64
     let f := fun (t : Float) => h (s.border side t)
     for i in [1:n + 1] do
-      let a := (i - 1).toFloat / n.toFloat; let b := i.toFloat / n.toFloat
+      let a := (i - 1).real / n.real; let b := i.real / n.real
       if (f a ≥ 0) != (f b ≥ 0) then
         let mut a := a; let mut b := b
         let s0 := f a ≥ 0
@@ -258,12 +260,12 @@ def silhouette (body : Shape) (way : Pt → Pt) : Array Path := Id.run do
     let first := e.knots[0]!; let last := e.knots.back!
     -- The edge by a number from 0 to 1, with the two ways out there.
     let at_ := fun (t : Float) => if t ≤ 0 then first else if t ≥ 1 then last else
-      let i := min (e.knots.size - 2) (t * (e.knots.size - 1).toFloat).floor.toUInt64.toNat
+      let i := min (e.knots.size - 2) (t * (e.knots.size - 1).real).floor.toUInt64.toNat
       let a := e.knots[i]!; let b := e.knots[i + 1]!
       -- (By halves, from the two it is between.)
       Id.run do
         let mut a := a; let mut b := b
-        let mut x := i.toFloat / (e.knots.size - 1).toFloat; let mut y := (i + 1).toFloat / (e.knots.size - 1).toFloat
+        let mut x := i.real / (e.knots.size - 1).real; let mut y := (i + 1).real / (e.knots.size - 1).real
         for _ in [0:48] do
           let some m := e.mid a b | return a
           let z := (x + y) / 2
@@ -291,11 +293,11 @@ def silhouette (body : Shape) (way : Pt → Pt) : Array Path := Id.run do
     let mut cuts : Array Float := #[0, 1]
     for slot in [0, 1] do
       let n := 64
-      let l := (Array.range (n + 1)).map fun i => g slot (i.toFloat / n.toFloat)
+      let l := (Array.range (n + 1)).map fun i => g slot (i.real / n.real)
       if l.all (·.abs < 1e-9) then continue
       for i in [1:n + 1] do
         if (l[i - 1]! ≥ 0) != (l[i]! ≥ 0) then
-          let mut a := (i - 1).toFloat / n.toFloat; let mut b := i.toFloat / n.toFloat
+          let mut a := (i - 1).real / n.real; let mut b := i.real / n.real
           for _ in [0:50] do
             let m := (a + b) / 2
             if (g slot m ≥ 0) == (l[i - 1]! ≥ 0) then a := m else b := m
@@ -318,7 +320,7 @@ def silhouette (body : Shape) (way : Pt → Pt) : Array Path := Id.run do
 /-- Whether a function goes below zero from 0 to 1: some value there, or the least it comes to.
 It changes no faster than `rate`, so that from a value far above zero much is passed over. -/
 def least (f : Float → Float) (rate : Float) (n : Nat) : Float := Id.run do
-  let h := 1 / n.toFloat
+  let h := 1 / n.real
   let mut a := 0.0; let mut b := 0.0          -- the last two places
   let mut fa := 1e300; let mut fb := f 0
   if fb < 0 then return fb
@@ -341,7 +343,7 @@ def least (f : Float → Float) (rate : Float) (n : Nat) : Float := Id.run do
 def Screw.sweep (s : Screw) (body : Shape) (clear : Bool := false) : Shape :=
   let turn := s.stop - s.start
   let n := max 1 (turn.abs / (pi * 0.75)).ceil.toUInt64.toNat
-  let at_ := fun (k : Nat) (v : Float) => s.start + turn * (k.toFloat + v) / n.toFloat
+  let at_ := fun (k : Nat) (v : Float) => s.start + turn * (k.real + v) / n.real
   let walls := (silhouette body s.way).flatMap fun c => (Array.range n).map fun k =>
     (⟨fun u v => s.move (at_ k v) (c u), .spline⟩ : Skin)
   let put := fun (a : Float) => body.skins.map fun k => (⟨fun u v => s.move a (k.at_ u v), k.form.map (s.move a)⟩ : Skin)
@@ -355,12 +357,12 @@ def facet (l : Array Pt) : Array Skin :=
   let n := ((l[1]! - l[0]!).cross (l[2]! - l[0]!)).unit
   if l.size = 3 then #[ruled (fun _ => l[0]!) (line l[1]! l[2]!) (.plane l[0]! n)]
   else if l.size = 4 then #[ruled (line l[0]! l[1]!) (line l[3]! l[2]!) (.plane l[0]! n)]
-  else lid (l.foldl (fun s p => s + p.smul (1 / l.size.toFloat)) ⟨0, 0, 0⟩) (sides l)
+  else lid (l.foldl (fun s p => s + p.smul (1 / l.size.real)) ⟨0, 0, 0⟩) (sides l)
 
 /-- A convex body by its faces' corners. -/
 def convex (faces : Array (Array Pt)) : Shape :=
   let all := faces.flatten
-  let m := all.foldl (fun s p => s + p.smul (1 / all.size.toFloat)) ⟨0, 0, 0⟩
+  let m := all.foldl (fun s p => s + p.smul (1 / all.size.real)) ⟨0, 0, 0⟩
   let planes := faces.map fun l =>
     let n := ((l[1]! - l[0]!).cross (l[2]! - l[0]!)).unit
     (l[0]!, if n.dot (l[0]! - m) > 0 then n else -n)
@@ -390,7 +392,7 @@ def Turned.met (g : Turned) (p : Float × Float) : Nat := match g with
   | .arc (a, b) r t0 t1 =>
     -- (In parts that rise or fall.)
     let y0 := fun (t : Float) => b + r * t.sin
-    let cuts := (Array.range 9).map fun k => (k.toFloat - 4) * pi + pi / 2
+    let cuts := (Array.range 9).map fun k => (k.real - 4) * pi + pi / 2
     let lo := min t0 t1; let hi := max t0 t1
     let l := #[lo] ++ cuts.filter (fun t => lo < t && t < hi) ++ #[hi]
     (Array.range (l.size - 1)).foldl (init := 0) fun n i =>
