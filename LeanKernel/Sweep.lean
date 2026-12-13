@@ -199,7 +199,9 @@ def silhouette (body : Shape) (way : Pt → Pt) : Array Path := Id.run do
   let mut out : Array Path := #[]
   for s in skins do
     let speed := (way (s.at_ 0.5 0.5)).len + 1e-300
-    for f in level fun u v => (s.normal u v).unit.dot (way (s.at_ u v)) / speed do
+    -- (A flat face has one, also at a tip of its sheet.)
+    let normal : Float → Float → Pt := match s.form with | .plane _ z => fun _ _ => z | _ => fun u v => (s.normal u v).unit
+    for f in level fun u v => (normal u v).dot (way (s.at_ u v)) / speed do
       let g := tabled (fun t => let (u, v) := f t; s.at_ u v) (size * 1e-11)
       out := out.push g.at_
   for e in seams skins size do
@@ -218,12 +220,14 @@ def silhouette (body : Shape) (way : Pt → Pt) : Array Path := Id.run do
           let z := (x + y) / 2
           if t < z then b := m; y := z else a := m; x := z
         return a
-    let normal := fun (k : Knot) (slot : Nat) =>
+    let normal : Knot → Nat → Pt := fun k slot =>
       let j := e.owners[slot]!
       -- (At a tip there is none: from just beside it.)
       let u := k.par[2 * slot]!; let v := k.par[2 * slot + 1]!
       let u := max 1e-7 (min (1 - 1e-7) u); let v := max 1e-7 (min (1 - 1e-7) v)
-      let n := ((skins[j]!).normal u v).unit
+      let n : Pt := match (skins[j]!).form with
+        | .plane _ z => if z.dot ((skins[j]!).normal 0.5 0.5) > 0 then z else -z
+        | _ => ((skins[j]!).normal u v).unit
       if outs[j]! then n else -n
     let m := at_ 0.4871
     let n0 := normal m 0; let n1 := normal m 1
@@ -293,7 +297,7 @@ def Screw.sweep (s : Screw) (body : Shape) (clear : Bool := false) : Shape :=
     (⟨fun u v => s.move (at_ k v) (c u), .spline⟩ : Skin)
   let put := fun (a : Float) => body.skins.map fun k => (⟨fun u v => s.move a (k.at_ u v), k.form.map (s.move a)⟩ : Skin)
   let ends := if clear then #[] else put s.start ++ put s.stop
-  ⟨walls ++ ends, fun p => least (fun t => body.side (s.back (s.start + turn * t) p)) (turn.abs * (s.way p).len + 1e-300) (max 8 (turn.abs * 16).ceil.toUInt64.toNat), false⟩
+  ⟨walls ++ ends, fun p => least (fun t => body.side (s.back (s.start + turn * t) p)) (turn.abs * (s.way p).len + 1e-300) (max 64 (turn.abs * 256).ceil.toUInt64.toNat), false⟩
 
 /-! ### Bodies -/
 

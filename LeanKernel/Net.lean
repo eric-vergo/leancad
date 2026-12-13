@@ -784,32 +784,44 @@ def placeOf (so : Array Float) (x : Float) : Nat := Id.run do
     if so[i]! ≥ x then return i
   return so.size - 2
 
-def usesOf (skins : Array Skin) (side : Pt → Float) (i : Nat) (p : Piece) (size : Float) (same : Array (Array Nat)) : Except String (Array Use) := do
+/-- For each sheet a piece is on, what is to its left and right at three places: a face looking
+along the sheet's normal or against it, or none. -/
+def looksOf (skins : Array Skin) (side : Pt → Float) (p : Piece) (size : Float) (same : Array (Array Nat)) :
+    Array (Array (Option Bool × Option Bool)) := Id.run do
   let n := p.knots.size
   let mut len : Float := 0
   let mut so : Array Float := #[0]
   for k in [1:n] do len := len + ((p.knots[k]!).p - (p.knots[k - 1]!).p).len; so := so.push len
-  let eps : Float := min (2e-4 * size) (0.02 * len)
-  let mut out : Array Use := #[]
-  for slot in [0:p.owners.size] do
+  let eps : Float := min (5e-4 * size) (0.02 * len)
+  -- (Two that touch along the edge part by the square of the way off it: less than that.)
+  let rise := max (2e-11 * size) (eps * eps / size * 0.02)
+  let places := #[placeOf so (0.5 * len), placeOf so (0.36 * len), placeOf so (0.66 * len)]
+  return (Array.range p.owners.size).map fun slot =>
     let j := p.owners[slot]!
     let s := skins[j]!
-    let look : Nat → Option Bool × Option Bool := fun at_ =>
+    places.map fun at_ =>
       let k := p.knots[at_]!
       let u := k.par[2 * slot]!; let v := k.par[2 * slot + 1]!
       let d := (s.normal u v).unit.cross k.way
       let (a, b) := s.step u v d
       let see := fun (u v : Float) =>
         if !same[j]!.isEmpty && u ≥ 0 && v ≥ 0 && u ≤ 1 && v ≤ 1 && leaves skins same[j]! (fun i => skins[i]!.grid 1e300) (s.at_ u v) size then none
-        else lookAt s side u v (eps * 0.02)
+        else lookAt s side u v rise
       (see (u + eps * a) (v + eps * b), see (u - eps * a) (v - eps * b))
-    -- (By most of three places.)
-    let x := look (placeOf so (0.5 * len)); let y := look (placeOf so (0.36 * len)); let z := look (placeOf so (0.66 * len))
-    let (l, r) := if x == y || x == z then x else if y == z then y else x
-    if !(x == y || x == z || y == z) then throw s!"a side that is not told, about {repr (p.knots[n / 2]!).p}"
-    if l == r then continue
-    if let some o := l then out := out.push ⟨i, j, slot, o, o⟩
-    if let some o := r then out := out.push ⟨i, j, slot, o, !o⟩
+
+def usesOf (skins : Array Skin) (side : Pt → Float) (i : Nat) (p : Piece) (size : Float) (same : Array (Array Nat)) : Except String (Array Use) := do
+  let mut out : Array Use := #[]
+  let mut slot := 0
+  for l in looksOf skins side p size same do
+    let j := p.owners[slot]!
+    -- (By most of the three places.)
+    let x := l[0]!; let y := l[1]!; let z := l[2]!
+    if !(x == y || x == z || y == z) then throw s!"a side that is not told, about {repr (p.knots[p.knots.size / 2]!).p}"
+    let (left, right) := if x == y || x == z then x else y
+    if left != right then
+      if let some o := left then out := out.push ⟨i, j, slot, o, o⟩
+      if let some o := right then out := out.push ⟨i, j, slot, o, !o⟩
+    slot := slot + 1
   return out
 
 structure Face where
@@ -1088,16 +1100,22 @@ def Shape.net (s : Shape) : Except String Net := do
 /-- What there is about a place, for finding what went wrong there. -/
 def Shape.about (s : Shape) (p : Pt) (r : Float) : String := Id.run do
   let (pieces, corners, size, same) := s.cutUp
-  let mut out := s!"same {same.mapIdx fun i l => (i, l)}\n" ++ s!"size {size}, {s.skins.size} sheets, {pieces.size} pieces, {corners.size} corners\n"
+  let mut out := s!"same {(same.mapIdx fun i l => (i, l)).filter fun x => !x.2.isEmpty}\n" ++ s!"size {size}, {s.skins.size} sheets, {pieces.size} pieces, {corners.size} corners\n"
   for i in [0:corners.size] do
     if (corners[i]! - p).len < r then out := out ++ s!"corner {i} {repr corners[i]!}\n"
+  for i in [0:s.skins.size] do
+    let k := s.skins[i]!
+    for c in (k.grid 1e300).cells do
+      let (u, v) := k.foot p c.u c.v
+      if (k.at_ u v - p).len < 1e-6 * size then
+        out := out ++ s!"sheet {i} at {u}, {v}, looking {repr (k.normal u v).unit}: {repr (k.at_ 0 0)} {repr (k.at_ 1 0)} {repr (k.at_ 0 1)} {repr (k.at_ 1 1)}\n"; break
   for i in [0:pieces.size] do
     let e := pieces[i]!
     if e.knots.any fun k => (k.p - p).len < r then
       let u := match usesOf s.skins s.side i e size same with
         | .ok l => toString (l.map fun (u : Use) => (u.skin, u.out, u.fwd))
         | .error w => w
-      out := out ++ s!"{e.owners}: {e.first} {repr e.knots[0]!.p} to {e.last} {repr e.knots.back!.p} of {e.knots.size}: {u}\n"
+      out := out ++ s!"{e.owners}: {e.first} {repr e.knots[0]!.p} to {e.last} {repr e.knots.back!.p} of {e.knots.size}: {u} {looksOf s.skins s.side e size same}\n"
   return out
 
 /-! ### Written as STEP -/
