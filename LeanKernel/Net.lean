@@ -1002,7 +1002,7 @@ def Piece.clear (p : Piece) (beside : Array Piece) (at_ : Pt) (size : Float) : F
       let a := (q.knots[i - 1]!).p; let w := (q.knots[i]!).p - a
       let t := max 0 (min 1 ((at_ - a).dot w / (w.dot w + 1e-300)))
       d := min d (at_ - (a + w.smul t)).len
-    if d > size * 1e-5 then far := min far d
+    if d > size * 1e-6 then far := min far d
   return far
 
 /-- The pieces at each piece's corners but itself. -/

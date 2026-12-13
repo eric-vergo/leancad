@@ -2,8 +2,8 @@
 Bodies told by their sheets alone.
 
 Sheets that close round a body tell what is in it: a ray from a place there passes through them an
-odd number of times. Where a ray only just touches a sheet the number may come out wrong, so it is
-asked along two ways, and along a third where those differ.
+odd number of times. Where a ray only just touches a sheet, or runs nearly along one, the number may
+come out wrong: of rays along some ways the first that meets all it comes to squarely is taken, else what most say.
 -/
 import LeanKernel.Roll
 namespace LeanKernel.Net
@@ -25,44 +25,62 @@ def rayNet (skins : Array Skin) (w : Pt) : RayNet :=
     return (hi - lo).len
   ⟨f, seen, (seen.map fun s => Task.spawn fun _ => let g := s.grid (size / 8); (g.cells, g.lo, g.hi, 0.5 / g.nu.real, 0.5 / g.nv.real)).map Task.get⟩
 
-/-- How many of them the ray from a place passes. -/
-def RayNet.count (r : RayNet) (p : Pt) : Nat := Id.run do
+/-- How many of them the ray from a place passes, and how squarely it meets those it comes to. -/
+def RayNet.count (r : RayNet) (p : Pt) : Nat × Float := Id.run do
   let q := r.f.back p
-  let mut n := 0
+  let mut n := 0; let mut square := 1.0
   for i in [0:r.skins.size] do
     let (cells, lo, hi, du, dv) := r.cells[i]!
-    if q.x < lo.x || q.x > hi.x || q.y < lo.y || q.y > hi.y || q.z > hi.z then continue
+    let pad := (hi - lo).len * 0.05
+    if q.x < lo.x - pad || q.x > hi.x + pad || q.y < lo.y - pad || q.y > hi.y + pad || q.z > hi.z + pad then continue
     let s := r.skins[i]!
     for c in cells do
+      -- (By a patch seen nearly along itself it may be missed, or met, by what is not known of it.)
+      if c.n.z.abs < square then
+        let g := (c.hi - c.lo).len * 0.05
+        if q.x > c.lo.x - g && q.x < c.hi.x + g && q.y > c.lo.y - g && q.y < c.hi.y + g && q.z < c.hi.z + g then square := c.n.z.abs
       if q.x < c.lo.x || q.x > c.hi.x || q.y < c.lo.y || q.y > c.hi.y || q.z > c.hi.z then continue
-      let mut u := c.u; let mut v := c.v
-      let mut at_ := c.p
-      let mut ok := false
-      for _ in [0:12] do
-        let (a, b) := s.rates u v
-        let x := q.x - at_.x; let y := q.y - at_.y
-        let det := a.x * b.y - a.y * b.x
-        let e := (x * b.y - y * b.x) / det; let g := (a.x * y - a.y * x) / det
-        if !(e.abs < 4 * du + 0.1 && g.abs < 4 * dv + 0.1) then break
-        u := u + e; v := v + g
-        at_ := s.at_ u v
-        if e.abs + g.abs < 1e-10 then ok := true; break
-      -- (Half open, as those beside it take the rest.)
-      if ok && u ≥ c.u - du && u < c.u + du && v ≥ c.v - dv && v < c.v + dv && at_.z > q.z then n := n + 1
-  return n
+      -- (From its middle, and where that comes to nothing from its quarters.)
+      let mut told := false
+      for (du', dv') in #[(0.0, 0.0), (0.5, 0.5), (-0.5, -0.5), (0.5, -0.5), (-0.5, 0.5)] do
+        if told then break
+        let mut u := c.u + du' * du; let mut v := c.v + dv' * dv
+        let mut at_ := if du' == 0 then c.p else s.at_ u v
+        let mut flat := 1.0
+        for _ in [0:16] do
+          let (a, b) := s.rates u v
+          let x := q.x - at_.x; let y := q.y - at_.y
+          let det := a.x * b.y - a.y * b.x
+          flat := det.abs / ((a.cross b).len + 1e-300)
+          let e := (x * b.y - y * b.x) / det; let g := (a.x * y - a.y * x) / det
+          if !(e.isFinite && g.isFinite) then break
+          let k := min 1 (min (2 * du / (e.abs + 1e-300)) (2 * dv / (g.abs + 1e-300)))
+          u := u + k * e; v := v + k * g
+          if (u - c.u).abs > 6 * du || (v - c.v).abs > 6 * dv then break
+          at_ := s.at_ u v
+          if k == 1 && e.abs + g.abs < 1e-10 then told := true; break
+        -- (Half open, as those beside it take the rest.)
+        if told && u ≥ c.u - du && u < c.u + du && v ≥ c.v - dv && v < c.v + dv && at_.z > q.z - 1e-3 * (hi.z - lo.z) then
+          square := min square flat
+          if at_.z > q.z then n := n + 1
+        -- (Gone well away from it on a patch that turns little, it is not there.)
+        if !told && ((u - c.u).abs > 6 * du || (v - c.v).abs > 6 * dv) then told := true
+      if !told then square := 0
+  return (n, square)
 
 /-- The body some sheets close round. -/
 def closed (skins : Array Skin) : Shape :=
-  let a := rayNet skins ⟨0.3127, 0.2419, 0.9185⟩
-  let b := rayNet skins ⟨0.7713, -0.5231, 0.3625⟩
-  let c := rayNet skins ⟨-0.2791, 0.8817, 0.3803⟩
-  let lo := a.skins.foldl (fun m s => lower m (a.f.put (s.at_ 0.5 0.5))) (skins[0]!.at_ 0 0)
-  let hi := a.skins.foldl (fun m s => upper m (a.f.put (s.at_ 0.5 0.5))) (skins[0]!.at_ 0 0)
-  let (lo, hi) := skins.foldl (init := (lo, hi)) fun (lo, hi) s => let g := s.grid 1e300; (lower lo g.lo, upper hi g.hi)
-  ⟨skins, fun p => if !meets p p lo hi then 1 else
-    let x := a.count p % 2; let y := b.count p % 2
-    let o := if x = y then x else c.count p % 2
-    if o = 1 then -1 else 1, false⟩
+  let rays := (#[(0.3127, 0.2419, 0.9185), (0.7713, -0.5231, 0.3625), (-0.2791, 0.8817, 0.3803), (-0.6733, -0.4391, 0.5949), (0.5207, 0.6833, -0.5118)].map
+    fun (x, y, z) => Task.spawn fun _ => rayNet skins ⟨x, y, z⟩).map Task.get
+  let (lo, hi) := skins.foldl (init := (skins[0]!.at_ 0 0, skins[0]!.at_ 0 0)) fun (lo, hi) s => let g := s.grid 1e300; (lower lo g.lo, upper hi g.hi)
+  ⟨skins, fun p => if !meets p p lo hi then 1 else Id.run do
+    let mut odd := 0
+    for r in rays do
+      let (n, square) := r.count p
+      -- (One that meets all squarely enough will do, else most of them.)
+      if square > 0.15 then return if n % 2 = 1 then -1 else 1
+      odd := odd + n % 2
+    return if odd * 2 > rays.size then -1 else 1, false⟩
 
 /-! ### Prisms on outlines of any curves -/
 
@@ -154,16 +172,23 @@ structure Nurbs where
   poles : Array Pole
 deriving Inhabited
 
+/-- The numbers by each power of a part of a spline, times its weight, and of that where it has one. -/
+structure Span where
+  top : Array Pt
+  low : Array Pt
+
+def Span.at_ (s : Span) (t : Float) : Pt :=
+  if s.low.isEmpty then powers s.top t else (powers s.top t).smul (1 / (powers s.low t).x)
+
 /-- Each of its spans, from 0 to 1. -/
 def Nurbs.spans (c : Nurbs) : Array Path :=
   let plain := c.poles.all fun p => p.w == 1
   let all := (Array.range c.poles.size).filter fun k => k ≥ c.d && c.knots[k + 1]! > c.knots[k]!
   let top := c.poles.map fun p => p.p.smul p.w
-  all.map fun k =>
-    let a := spanPowers c.d c.knots top k
-    if plain then powers a else
-      let b := spanPowers c.d c.knots (c.poles.map fun p => ⟨p.w, 0, 0⟩) k
-      fun t => (powers a t).smul (1 / (powers b t).x)
+  -- (The numbers first, whole, and then what uses them.)
+  let data : Array Span := all.map fun k =>
+    ⟨spanPowers c.d c.knots top k, if plain then #[] else spanPowers c.d c.knots (c.poles.map fun p => ⟨p.w, 0, 0⟩) k⟩
+  data.map Span.at_
 
 /-- A spline sheet by its rows of poles: a row to each span of the first number. -/
 def nurbsNet (d e : Nat) (us vs : Array Float) (net : Array (Array Pole)) : Array (Array Skin) :=
