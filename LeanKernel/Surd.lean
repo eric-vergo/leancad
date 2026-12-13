@@ -1,14 +1,15 @@
 /-
 Exact numbers: finite sums `q₁√n₁ + q₂√n₂ + …`, each `q` rational and each `n` a whole number
-with no square factor (or none that was found: it costs only that one number may be written in
-two ways). Their signs are told exactly, so no test in the kernel has a tolerance.
+with no square factor, or none that was found: where two in a sum are multiples of one root they are put
+together, and two sums are the same if their difference is nothing. Their signs are told exactly, so no test in
+the kernel has a tolerance.
 -/
 namespace LeanKernel
 
 /-- A sum of `q * √n` over its pairs `(n, q)`: `n` rising and square-free, no `q` zero. -/
 structure Surd where
   terms : List (Nat × Rat)
-deriving BEq, DecidableEq, Repr, Inhabited
+deriving DecidableEq, Repr, Inhabited
 
 namespace Surd
 
@@ -17,14 +18,39 @@ def ofRat (q : Rat) : Surd := ⟨if q = 0 then [] else [(1, q)]⟩
 instance : Coe Rat Surd := ⟨ofRat⟩
 instance (n : Nat) : OfNat Surd n := ⟨ofRat n⟩
 
-/-- One more term in a sum, put in its place. -/
-def insert (n : Nat) (q : Rat) : List (Nat × Rat) → List (Nat × Rat)
+/-- The root of a whole number, rounded down, by bits from `2^k` down. -/
+def isqrtBits (n : Nat) : Nat → Nat → Nat
+  | 0, r => r
+  | k + 1, r =>
+    let t := r + 2 ^ k
+    isqrtBits n k (if t * t ≤ n then t else r)
+
+def isqrt (n : Nat) : Nat := isqrtBits n (n.log2 / 2 + 1) 0
+
+/-- One more term in a sum, put in its place by its root. -/
+def put (n : Nat) (q : Rat) : List (Nat × Rat) → List (Nat × Rat)
   | [] => if q = 0 then [] else [(n, q)]
   | (m, r) :: rest =>
     if q = 0 then (m, r) :: rest
     else if n < m then (n, q) :: (m, r) :: rest
     else if n = m then (if q + r = 0 then rest else (m, q + r) :: rest)
-    else (m, r) :: insert n q rest
+    else (m, r) :: put n q rest
+
+/-- Below this every square in a number is found (`rootParts`). -/
+def told : Nat := 20000 * 20000 * 20000
+
+/-- `k` where `√n = k √m`, of two roots that are written otherwise: `n m` is then a square, which is asked first
+by what it leaves over. -/
+def ratio? (n m : Nat) : Option Rat :=
+  if n < told && m < told || m = 0 || ![64, 63, 65, 11, 17, 19, 23, 31].all fun p =>
+      let r := (n % p) * (m % p) % p; (List.range p).any fun i => i * i % p = r then none
+  else let r := isqrt (n * m); if r * r = n * m then some (mkRat r m) else none
+
+/-- One more term in a sum, with one it is a multiple of if there is one. -/
+def insert (n : Nat) (q : Rat) (l : List (Nat × Rat)) : List (Nat × Rat) :=
+  match l.findSome? fun t => if n = t.1 then none else (ratio? n t.1).map (t.1, ·) with
+  | some (m, k) => put m (q * k) l
+  | none => put n q l
 
 def add (a b : Surd) : Surd := ⟨a.terms.foldr (fun t acc => insert t.1 t.2 acc) b.terms⟩
 
@@ -45,6 +71,8 @@ instance : Sub Surd := ⟨fun a b => a + -b⟩
 instance : Mul Surd := ⟨mul⟩
 
 def isZero (a : Surd) : Bool := a.terms.isEmpty
+/-- The same number, however it is written. -/
+instance : BEq Surd := ⟨fun a b => a.terms == b.terms || ((a.terms ++ b.terms).any (·.1 ≥ told) && (a - b).isZero)⟩
 
 /-- The value where it is rational. -/
 def rat? (a : Surd) : Option Rat :=
@@ -122,15 +150,6 @@ def invIn : Nat → Surd → Surd
 def inv (x : Surd) : Surd := invIn 64 x
 instance : Div Surd := ⟨fun a b => a * inv b⟩
 
-/-- The root of a whole number, rounded down, by bits from `2^k` down. -/
-def isqrtBits (n : Nat) : Nat → Nat → Nat
-  | 0, r => r
-  | k + 1, r =>
-    let t := r + 2 ^ k
-    isqrtBits n k (if t * t ≤ n then t else r)
-
-def isqrt (n : Nat) : Nat := isqrtBits n (n.log2 / 2 + 1) 0
-
 /-- The root of a whole number as `s √m`, `m` square-free; none where that would take more
 divisors than are tried. What is left once no divisor up to its cube root is in it is a prime,
 two primes, or one prime's square. Where that is not reached what is left stays whole, its own
@@ -154,7 +173,11 @@ def rootParts (n : Nat) : Option (Nat × Nat) :=
 
 def sqrtRat? (q : Rat) : Option Surd :=
   if q < 0 then none else if q = 0 then some ⟨[]⟩
-  else (rootParts (q.num.toNat * q.den)).map fun (s, m) => ⟨[(m, mkRat s q.den)]⟩
+  else do
+    -- (Each by itself: they share no divisor, and a square in either is found.) `s√m / (t√k) = s / (t k) √(m k)`
+    let (s, m) ← rootParts q.num.toNat
+    let (t, k) ← rootParts q.den
+    return ⟨[(m * k, mkRat s (t * k))]⟩
 
 /-- The root of a rational whose root is known to be found, such as a small whole number. -/
 def sqrtRat (q : Rat) : Surd := (sqrtRat? q).getD ⟨[]⟩

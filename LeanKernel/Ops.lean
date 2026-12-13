@@ -156,7 +156,7 @@ def cutIn (hubs l : List P2) : Option (List P2 × List P2) :=
           | none => some h) none
   let tidy := fun (l : List P2) =>
     -- (No corner twice, none that does not turn.)
-    let l := (sides l).filterMap fun (a, b) => if a = b then none else some a
+    let l := (sides l).filterMap fun (a, b) => if a == b then none else some a
     let n := l.length
     (((l.drop (n - 1) ++ l).zip (l.zip (l.drop 1 ++ l.take 1))).filter fun (a, b, c) => left a b c ≠ 0).map (·.2.1)
   let cuts := turned.flatMap fun
@@ -246,8 +246,8 @@ structure Region where
 def region (start : P2) (legs : List Leg) : Region :=
   let starts := start :: legs.map Leg.stop
   let corners := (starts.zip (legs.map some ++ [none])).foldr (init := ([] : List P2)) fun (p, _) acc =>
-    if acc.head? = some p then acc else p :: acc
-  let corners := if corners.getLast? = some start && corners.length > 1 then corners.dropLast else corners
+    if acc.head? == some p then acc else p :: acc
+  let corners := if corners.getLast? == some start && corners.length > 1 then corners.dropLast else corners
   let twice := (sides corners).foldl (fun acc (a, b) => acc + (a.1 * b.2 - a.2 * b.1)) (0 : Surd)
   let arcs := (starts.zip legs).filterMap fun (a, l) => match l with
     | .to _ => none
@@ -365,7 +365,7 @@ def mapped (f : Surf → Res (Surf × Bool)) (g : Box → Box) : Solid → Res S
 other. Their length scales the solid. -/
 def placed (s : Solid) (o i j k : P3) : Res Solid := do
   let l2 := i.dot i
-  if j.dot j ≠ l2 || k.dot k ≠ l2 || !(i.dot j).isZero || !(j.dot k).isZero || !(k.dot i).isZero then
+  if j.dot j != l2 || k.dot k != l2 || !(i.dot j).isZero || !(j.dot k).isZero || !(k.dot i).isZero then
     throw "placed by a frame that is not square"
   let l ← rootOf "a frame's length" l2
   let way := fun (v : P3) => i.smul v.x + j.smul v.y + k.smul v.z
@@ -519,7 +519,7 @@ def chamferAll (s : Solid) (d : Surd) (corners : Bool) : Res Solid := do
   points.foldlM (init := s') fun s' p => do
     -- The edges at the corner, each with its way out and its faces' ways in.
     let at_ := edges.filterMap fun (a, b, i, j) =>
-      if a = p then some (b - a, i, j) else if b = p then some (a - b, i, j) else none
+      if a == p then some (b - a, i, j) else if b == p then some (a - b, i, j) else none
     -- On a face with edges along `v` and `w`, in by `i` and `j`: the point `d` from both.
     let marks := (Brep.pairs at_).filterMap fun ((v, i, i'), (w, j, j')) =>
       let n := v.cross w

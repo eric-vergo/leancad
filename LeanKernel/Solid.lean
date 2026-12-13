@@ -49,18 +49,18 @@ abbrev Table := List (Surf × List Place)
 /-- A surface's number in the table and whether it faces the other way, the table grown by it
 where it is new. -/
 def Table.put (s : Surf) (at_ : Option Place) : Table → Table × Nat × Bool
-  | [] => ([(s, at_.toList)], 0, false)
+  | [] => ([(s.short, at_.toList)], 0, false)
   | (t, l) :: rest =>
     match t.same s with
-    | some flip => ((t, l ++ at_.toList) :: rest, 0, flip)
+    | some flip => ((t, l ++ at_.toList.filter (!l.contains ·)) :: rest, 0, flip)
     | none =>
       let (rest, i, flip) := put s at_ rest
       ((t, l) :: rest, i + 1, flip)
 
 /-- A place that holds all of a recipe. -/
 def Solid.place : Solid → Option Place
-  | .prim sides box => some ⟨box, sides.filterMap fun (s, flip) => match s with
-    | .plane n d => some (if flip then (-n, -d) else (n, d))
+  | .prim sides box => (⟨none, []⟩ : Place).meet ⟨box, sides.filterMap fun (s, flip) => match s with
+    | .plane n d => some (if flip then Place.half (-n) (-d) else Place.half n d)
     | _ => none⟩
   | .union a b => match a.place, b.place with
     | some ⟨some x, _⟩, some ⟨some y, _⟩ => some ⟨some (x.join y), []⟩

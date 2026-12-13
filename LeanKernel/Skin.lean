@@ -64,13 +64,13 @@ def flatLoop (n : P3) (l : List Coedge) (ends : List (Surf × Bool)) (reach : P3
     -- (Arcs on end round one centre go by it once.)
     let before := hubs.drop (hubs.length - 1) ++ hubs
     let hubbed := ((points.zip (hubs.zip before)).flatMap fun (p, c, b) =>
-      if c.isSome && b = c && hubs.length > 1 then [] else p :: c.toList)
+      if c.isSome && b == c && hubs.length > 1 then [] else p :: c.toList)
     let sound := fun (l : List P2) =>
       let walls := sides l
       l.Nodup && ccw l == l && (Brep.pairs walls).all fun ((a, b), (c, d)) =>
         -- (Two that share an end may not run back along each other; others may not meet.)
-        if b = c || d = a then
-          let (x, y, z) := if b = c then (a, b, d) else (c, d, b)
+        if b == c || d == a then
+          let (x, y, z) := if b == c then (a, b, d) else (c, d, b)
           left x y z ≠ 0 || (dot2' (x.1 - y.1, x.2 - y.2) (z.1 - y.1, z.2 - y.2)).sign < 0
         else left a b c * left a b d > 0 || left c d a * left c d b > 0 ||
           (left a b c = 0 && left a b d = 0 &&
@@ -213,7 +213,7 @@ where
     let whole ← match f.surf, at_ with
       | .torus _ _ R r, [p, q] =>
         -- Round the tube's section the face's way: from the circle it is after to the other.
-        let some e := round.find? fun e => (sectionAt c a (e.edge.curve.point ((e.edge.ends.map (·.1)).getD (.turn 1 0)))).toOption = some p | throw "no circle"
+        let some e := round.find? fun e => (sectionAt c a (e.edge.curve.point ((e.edge.ends.map (·.1)).getD (.turn 1 0)))).toOption == some p | throw "no circle"
         let turn := runs e a
         let first := decide (e.fwd = f.out) = turn
         let (p, q) := if first then (p, q) else (q, p)
@@ -338,8 +338,8 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) : Res (Lis
     let at_ := met.flatMap fun (e, k, l) => match e.ends with
       | some (x, y) =>
         if !k then [] else
-        (if e.curve.point x = p then [(e.curve.way x, l.isEmpty)] else []) ++
-        (if e.curve.point y = p then [(-(e.curve.way y), l.isEmpty)] else [])
+        (if e.curve.point x == p then [(e.curve.way x, l.isEmpty)] else []) ++
+        (if e.curve.point y == p then [(-(e.curve.way y), l.isEmpty)] else [])
       | none => []
     -- (A corner of no two open edges has nothing to itself.)
     if (at_.filter (!·.2)).length < 2 then return none

@@ -93,7 +93,7 @@ def onward (n : P3) (last : Coedge) (outs : List Coedge) : Res (Option Coedge) :
     return some best
   | c :: _, none => return some c
 
-def Coedge.is (c d : Coedge) : Bool := c.fwd = d.fwd && c.edge.ends = d.edge.ends && c.edge.curve = d.edge.curve
+def Coedge.is (c d : Coedge) : Bool := c.fwd = d.fwd && c.edge.ends == d.edge.ends && c.edge.curve == d.edge.curve
 
 /-- The loop on from the end of `last` back to `first`, with the edges not used. `out` is the
 way out of the face at a point. -/
@@ -101,7 +101,7 @@ def follow (out : P3 → P3) (first : Coedge) : Nat → Coedge → List Coedge �
   | 0, _, _ => .error "a loop does not close"
   | fuel + 1, last, rest => do
     let some (_, here) := last.ends | return ([], rest)
-    let at_ := fun (c : Coedge) => c.ends.any (·.1 = here)
+    let at_ := fun (c : Coedge) => c.ends.any (·.1 == here)
     let outs := rest.filter at_ ++ (if at_ first then [first] else [])
     match ← onward (out here) last outs with
     | none => throw s!"a loop is open at {here}"

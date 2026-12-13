@@ -382,18 +382,17 @@ where editedBy (b : Brep) (change : Surf → Res (Option Surf)) (all : Bool) : R
   let seen := sure ++ rest
   let cells := (seen.filter (·.2)).foldl (fun acc (l, _) => if acc.contains l then acc else l :: acc) ([] : List (List (Nat × Bool)))
   if seen.any fun (l, inside) => !inside && cells.contains l then throw "the faces left do not close"
-  -- Beyond a surface that has no face looking that way, what is beside the solid is solid too.
+  -- Beyond a surface that has no face looking that way, what is beside the solid is solid too: that surface is
+  -- no side of the part, if nothing that is out of the solid comes into it so.
   let looks := fun (i : Nat) (out : Bool) =>
     (b.edges.any fun e => e.uses.any fun u => u.surf = i && u.out = out) || b.whole.contains (i, out)
-  let rec spread : Nat → List (List (Nat × Bool)) → List (List (Nat × Bool)) → List (List (Nat × Bool))
-    | 0, got, _ => got
-    | _, got, [] => got
-    | fuel + 1, got, l :: rest =>
-      let more := l.filterMap fun (i, within) =>
-        let m := l.map fun (j, w) => if j = i then (j, !w) else (j, w)
-        if looks i within || got.contains m || seen.any (·.1 = m) then none else some m
-      spread fuel (got ++ more) (rest ++ more)
-  let cells := spread 64 cells cells
+  let outs := (seen.filter (!·.2)).map (·.1)
+  let holds := fun (part l : List (Nat × Bool)) => part.all l.contains
+  let cells := cells.foldl (init := ([] : List (List (Nat × Bool)))) fun acc l =>
+    let part := l.foldl (init := l) fun part side =>
+      let more := part.erase side
+      if looks side.1 side.2 || outs.any (holds more) then part else more
+    if acc.any (holds · part) then acc else part :: acc.filter (!holds part ·)
   let parts := cells.map fun l => prim (l.filterMap fun (i, within) =>
     ((changed[i]?).join).map fun s => (s, !within)) none
   if parts.isEmpty then throw "no face is left"

@@ -207,7 +207,7 @@ def joined : List (Curve.At × Curve.At × List Use) → List (Curve.At × Curve
   | [] => []
   | (a, b, u) :: rest =>
     match joined rest with
-    | (b', c, v) :: more => if b = b' && u = v then (a, c, u) :: more else (a, b, u) :: (b', c, v) :: more
+    | (b', c, v) :: more => if b == b' && u = v then (a, c, u) :: more else (a, b, u) :: (b', c, v) :: more
     | [] => [(a, b, u)]
 
 /-- The edges of one curve. It is cut also where `more` meet it: where two of one pair's curves
@@ -388,16 +388,16 @@ def settled (edges : List Edge) (rough : List P3) : List Edge :=
       | some (a, b) =>
         let p := e.curve.point a; let q := e.curve.point b
         let (p', q') := (home p, home q)
-        if p = p' && q = q' then some e else some { e with tips := some (p', q') }
+        if p == p' && q == q' then some e else some { e with tips := some (p', q') }
 
 /-- The boundary of a recipe, or why this kernel does not make it. -/
 def make (solid : Solid) : Res Brep := do
   let (tab, rule) := solid.number (some ⟨none, []⟩) []
   let surfs := tab.map (·.1)
-  let curves := (← (pairs tab).mapM fun (a, b) => curvesOf surfs rule a b).flatten
-  let curves := curves.foldl (init := ([] : List (Curve × List Surf))) fun acc g =>
-    if acc.any (g.1.same ·.1) then acc.map (fun h => if g.1.same h.1 then (h.1, h.2 ++ g.2) else h) else g :: acc
-  let found ← curves.mapM fun (g, more) => edgesOf tab rule g more
+  let curves := (← ((pairs tab).map fun (a, b) => Task.spawn fun _ => curvesOf surfs rule a b).mapM Task.get).flatten
+  let curves := (curves.map fun g => (g.1.key, g)).foldl (init := ([] : List ((Option Arc × List Surd) × Curve × List Surf))) fun acc (k, g) =>
+    if acc.any (·.1 == k) then acc.map (fun (k', h) => (k', h.1, if k' == k then h.2 ++ g.2 else h.2)) else (k, g) :: acc
+  let found ← (curves.map fun (_, g, more) => Task.spawn fun _ => edgesOf tab rule g more).mapM Task.get
   let edges := settled (found.flatMap (·.1)) (found.flatMap (·.2))
   let bare := surfs.zipIdx.filter fun (_, i) => !edges.any fun e => e.uses.any (·.surf = i)
   let whole ← bare.filterMapM fun (s, i) => do return (← wholeAt surfs rule i s).map (i, ·)

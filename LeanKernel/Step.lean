@@ -139,7 +139,7 @@ def ellipse (c u w : P3) : W Nat := do
     write (u.smul co + w.smul si) (w.smul co - u.smul si)
 
 def vertex (p : P3) : W Nat := do
-  match (← get).points.find? (·.1 = p) with
+  match (← get).points.find? (·.1 == p) with
   | some (_, n) => return n
   | none =>
     let n ← put ("VERTEX_POINT(''," ++ ref (← point p) ++ ")")
@@ -506,7 +506,7 @@ def boxOf (l : List Box) : Option Box := match l with | b :: rest => some (rest.
 
 def body (b : Brep) : W (List Nat) := do
   let edges ← b.edges.mapM fun e => do return (e.curve, e.ends, ← edge e.curve e.ends e.tips)
-  let number := fun (c : Coedge) => (edges.find? fun (g, ends, _) => g = c.edge.curve && ends = c.edge.ends).map (·.2.2)
+  let number := fun (c : Coedge) => (edges.find? fun (g, ends, _) => g == c.edge.curve && ends == c.edge.ends).map (·.2.2)
   let mut made : List Made := []
   for f in ← b.faces do
     let groups ← if f.loops.isEmpty then pure [[]] else partsOf f

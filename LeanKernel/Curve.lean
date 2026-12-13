@@ -68,21 +68,20 @@ def frame? : Curve → Option (P3 × P3 × P3)
   | circle c _ u w _ => some (c, u, w)
   | ellipse c u w => some (c, u, w)
 
-/-- The same points. -/
-def same : Curve → Curve → Bool
-  | line p v, line q w => v.parallel w && v.parallel (q - p)
-  | circle c a _ _ r, circle c' a' _ _ r' => c = c' && r = r' && a.parallel a'
-  | ellipse c u w, ellipse c' u' w' =>
-    -- (Each of the one's half axes, in the other's, lies on the round circle, and square.)
-    let n := u.cross w
-    let n2 := n.dot n
-    let on := fun (v : P3) => (((v.cross w).dot n) / n2, ((u.cross v).dot n) / n2)
-    let (x, y) := on u'
-    let (x', y') := on w'
-    c = c' && n.parallel (u'.cross w') && (x * x + y * y - 1).isZero && (x' * x' + y' * y' - 1).isZero &&
-      (x * x' + y * y').isZero
-  | traced g, traced h => g = h
-  | _, _ => false
+/-- A curve's points, in the one way they are written: two curves are of the same points if theirs are one. -/
+def key : Curve → Option Arc × List Surd :=
+  let of := fun (p : P3) => [p.x, p.y, p.z]
+  let along := fun (v : P3) => v.smul v.lead.inv
+  fun
+  | line p v =>
+    -- (Its place where what the way leads with is zero.)
+    let v := along v
+    let at_ := if !v.x.isZero then p.x else if !v.y.isZero then p.y else p.z
+    (none, of v ++ of (p - v.smul at_))
+  | circle c a _ _ r2 => (none, of c ++ of (along a) ++ [r2])
+  -- (`u uᵀ + w wᵀ`, the same for any two half axes of it.)
+  | ellipse c u w => (none, of c ++ of (u.smul u.x + w.smul w.x) ++ [u.y * u.y + w.y * w.y, u.y * u.z + w.y * w.z, u.z * u.z + w.z * w.z])
+  | traced g => (some g, [])
 
 def toString : Curve → String
   | line p v => s!"line through {p} along {v}"
@@ -215,7 +214,7 @@ def meets (g : Curve) (s : Surf) : Res (Option (List At)) := do
     let d := c - c'
     if a.parallel a' && d.parallel a' then return some []
     -- In a plane that holds the axis, or one square to it, the torus is two circles.
-    if a.dot a' = 0 && a.dot d = 0 then
+    if (a.dot a').isZero && (a.dot d).isZero then
       let way := a.cross a'
       let o := way.smul (R / (← rootOf "a torus's section" (way.dot way)))
       return some (← both (.circle c a u w r2) (.sphere (c' + o) (r * r)) (.sphere (c' - o) (r * r)))
@@ -346,7 +345,7 @@ def Section.meet (a2 : Surd) (s t : Section) : Res (Option (List (Surd × Surd))
   | .round R h r, .round R' h' r' => return some (← rounds R h r R' h' r')
   | .square p q s, .round R h0 r | .round R h0 r, .square p q s =>
     if q.isZero && s.isZero then return some (← slant 0 (← rootOf "a cylinder's radius" p) R h0 r)
-    if s = -a2 then
+    if s == -a2 then
       -- A ball: the circle about the axis itself.
       let h := q / (2 * a2)
       return some (← rounds 0 h (← rootOf "a ball's radius" (p + a2 * h * h)) R h0 r)
@@ -375,8 +374,9 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
   let line := fun (p v : P3) => (.ok (.line p v) : Res Curve)
   -- A plane aslant across a surface turned about `a`: by its line of steepest rise `g` there.
   let aslant := fun (n : P3) (d : Surd) (s : Surf) (c a : P3) => do
-    let b := a.cross n
-    let g := n.cross b
+    let short := fun (v : P3) => v.smul v.lead.abs.inv
+    let b := short (a.cross n)
+    let g := short (n.cross b)
     let q := c - n.smul ((n.dot c - d) / n.dot n)
     let j := s.poly (Surf.along q g (vec 0 0 0))
     let disc := j.c1 * j.c1 - 4 * j.c0 * j.c2
@@ -412,7 +412,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
       let v := n.cross m
       if v.isZero then return some []
       let p := ((m.cross v).smul d + (v.cross n).smul e).smul (v.dot v).inv
-      return some [.line p v]
+      return some [.line p (v.smul v.lead.abs.inv)]
     | .plane n d, .sphere c r2 => planeSphere n d c r2
     | .plane n d, .cyl c a r2 =>
       if !(n.dot a).isZero then return ← cylAslant n d c a r2
@@ -466,7 +466,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
       let w := c' - c
       if !a.parallel a' then
         -- Of one radius, with axes that meet: across the two planes between them.
-        if r2 ≠ r2' || !(w.dot (a.cross a')).isZero then return none
+        if r2 != r2' || !(w.dot (a.cross a')).isZero then return none
         let k ← rootOf "two cylinders' axes" (a.dot a / a'.dot a')
         let x := a.cross a'
         let o := c + a.smul ((w.cross a').dot x / x.dot x)
@@ -482,13 +482,13 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
       pair ((r2 - s * s * d2) / b.dot b) "two cylinders' lines" fun off =>
         line (c + d.smul s + b.smul off) a
     | .cone c a k2, .cone c' a' k2' =>
-      if c ≠ c' && k2 = k2' && a.parallel a' then
+      if c != c' && k2 == k2' && a.parallel a' then
         -- Of one angle and upright alike, they differ by a plane.
         let f := fun (p : P3) => (Surf.cone c a k2).poly p - (Surf.cone c' a' k2').poly p
         let f0 := f (vec 0 0 0)
         let n := vec (f (vec 1 0 0) - f0) (f (vec 0 1 0) - f0) (f (vec 0 0 1) - f0)
         return ← planeCone n (-f0) c a k2
-      if c ≠ c' || k2 ≠ k2' then return none
+      if c != c' || k2 != k2' then return none
       -- One apex and one angle: in the plane between their axes.
       let n := a - a'.smul (← rootOf "two cones' axes" (a.dot a / a'.dot a'))
       let b := a.cross n
@@ -497,7 +497,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
       pair (((1 + k2) * ag * ag / a.dot a - g.dot g) / b.dot b) "two cones' lines"
         fun off => line c (g + b.smul off)
     | .torus c a R r, .torus c' a' R' r' =>
-      if a.parallel a' && a.parallel (c - c') && R = R' && r = r' then
+      if a.parallel a' && a.parallel (c - c') && R == R' && r == r' then
         let n := c' - c
         let h2 := r * r - n.dot n * Surd.ofRat (1 / 4)
         pair h2 "two rings' circles" fun off =>
@@ -531,7 +531,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
   | .sphere o r2, .torus c a R r | .torus c a R r, .sphere o r2 =>
     -- A ball as big as the tube, with its centre on the tube's middle: touching all round it.
     let w := o - c
-    if r2 = r * r && (w.dot a).isZero && w.dot w = R * R && (R - r).sign > 0 then
+    if r2 == r * r && (w.dot a).isZero && w.dot w == R * R && (R - r).sign > 0 then
       return some [← Curve.mkCircle o (a.cross w) r2]
     return none
   | _, _ => pure ()

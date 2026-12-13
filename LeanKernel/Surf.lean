@@ -34,6 +34,8 @@ abbrev P3 := V3 Surd
 instance : Neg P3 := ⟨fun a => ⟨-a.x, -a.y, -a.z⟩⟩
 def V3.isZero (a : P3) : Bool := a.x.isZero && a.y.isZero && a.z.isZero
 def V3.parallel (a b : P3) : Bool := (a.cross b).isZero
+/-- The first of its numbers that is not zero: divided by it, all vectors along one line are one. -/
+def V3.lead (a : P3) : Surd := if !a.x.isZero then a.x else if !a.y.isZero then a.y else a.z
 def vec (x y z : Surd) : P3 := ⟨x, y, z⟩
 instance : ToString P3 := ⟨fun p => s!"({p.x}, {p.y}, {p.z})"⟩
 
@@ -181,19 +183,19 @@ def same (s t : Surf) : Option Bool :=
   match s, t with
   | plane n d, plane m e =>
     if n.parallel m && (m.smul d - n.smul e).isZero then some (decide ((n.dot m).sign < 0)) else none
-  | sphere c r, sphere c' r' => if c = c' && r = r' then some false else none
+  | sphere c r, sphere c' r' => if c == c' && r == r' then some false else none
   | cyl c a r, cyl c' a' r' =>
-    if a.parallel a' && a.parallel (c - c') && r = r' then some false else none
+    if a.parallel a' && a.parallel (c - c') && r == r' then some false else none
   | cone c a k, cone c' a' k' =>
-    if c = c' && a.parallel a' && (a.dot a').sign > 0 && k = k' then some false else none
+    if c == c' && a.parallel a' && (a.dot a').sign > 0 && k == k' then some false else none
   | torus c a R r, torus c' a' R' r' =>
-    if c = c' && a.parallel a' && R = R' && r = r' then some false else none
+    if c == c' && a.parallel a' && R == R' && r == r' then some false else none
   | quad c a p q s, quad c' a' p' q' s' =>
-    if c = c' && a = a' && p = p' && q = q' && s = s' then some false else none
+    if c == c' && a == a' && p == p' && q == q' && s == s' then some false else none
   | tube c u w, tube c' u' w' =>
-    if (c - c').dot u = 0 && (c - c').dot w = 0 && (u = u' || u = -u') && (w = w' || w = -w')
+    if ((c - c').dot u).isZero && ((c - c').dot w).isZero && (u == u' || u == -u') && (w == w' || w == -w')
     then some false else none
-  | egg .., egg .. | saddle .., saddle .. => if s = t then some false else none
+  | egg .., egg .. | saddle .., saddle .. => if s == t then some false else none
   | _, _ => none
 
 def kind : Surf → String
@@ -222,7 +224,7 @@ def Surf.sideIv (s : Surf) (p : V3 Iv) : Option Bool :=
 structure Box where
   lo : Rat × Rat × Rat
   hi : Rat × Rat × Rat
-deriving Repr, Inhabited
+deriving BEq, Repr, Inhabited
 
 namespace Box
 def point (p : P3) : Box :=
@@ -254,17 +256,34 @@ def halves (b : Box) : List Box :=
 end Box
 
 /-- Where a surface's side can matter: in a box, if there is one, and on the kept side of some
-planes. -/
+planes, `n · x ≤ d` each, as `Place.half` writes them and no two with one `n`. -/
 structure Place where
   box : Option Box
   planes : List (P3 × Surd)
-deriving Repr, Inhabited
+deriving BEq, Repr, Inhabited
+
+/-- `n · x ≤ d` in the one way it is written: the first of `n` that is not zero is 1 or -1. Those that face
+one way have then one `n`, and those that face each other `n` and `-n`. -/
+def Place.half (n : P3) (d : Surd) : P3 × Surd := let k := n.lead.abs.inv; (n.smul k, d * k)
+
+/-- A surface with its normal or its axis as short as may be: what is worked out of it grows no longer than it
+must. -/
+def Surf.short : Surf → Surf
+  | .plane n d => let (n, d) := Place.half n d; .plane n d
+  | .cyl c a r2 => .cyl c (a.smul a.lead.abs.inv) r2
+  | .cone c a k2 => .cone c (a.smul a.lead.abs.inv) k2
+  | .torus c a R r => .torus c (a.smul a.lead.abs.inv) R r
+  | s => s
 
 /-- What is in both; none where that is nothing. -/
 def Place.meet (a b : Place) : Option Place :=
+  -- (Of two that face one way the tighter.)
+  let narrow := fun (l : List (P3 × Surd)) (n, d) =>
+    if l.any (·.1 == n) then l.map fun (m, e) => (m, if m == n && d != e && (d - e).sign < 0 then d else e) else (n, d) :: l
+  let planes := b.planes.foldl narrow a.planes
   match a.box, b.box with
-  | some x, some y => (x.meet y).map fun z => ⟨some z, a.planes ++ b.planes⟩
-  | x, y => some ⟨x.or y, a.planes ++ b.planes⟩
+  | some x, some y => (x.meet y).map fun z => ⟨some z, planes⟩
+  | x, y => some ⟨x.or y, planes⟩
 
 /-- Whether it has no thickness: nothing in a box, or two planes that face each other at one
 place. A curve that two surfaces cross in there lies in that plane, and is found as the plane's
@@ -273,8 +292,7 @@ def Place.flat (a : Place) : Bool :=
   (match a.box with
     | some x => x.lo.1 = x.hi.1 || x.lo.2.1 = x.hi.2.1 || x.lo.2.2 = x.hi.2.2
     | none => false) ||
-  a.planes.any fun (n, d) => a.planes.any fun (m, e) =>
-    n.parallel m && (n.dot m).sign < 0 && ((m.smul d - n.smul e).isZero || (d * (m.dot m) - e * (n.dot m)).sign < 0)
+  a.planes.any fun (n, d) => let back := -n; a.planes.any fun (m, e) => m == back && (d + e).sign ≤ 0
 
 /-- A surface in words, for a reason. -/
 def Surf.told : Surf → String
