@@ -71,8 +71,13 @@ inductive Surf where
   /-- no further from the line through `c` along `a` than the root of `p + q h + s h²`, `h` how
   far along it from `c` in lengths of `a`: spheroids, paraboloids, hyperboloids -/
   | quad (c a : P3) (p q s : Surd)
-  /-- within the ellipse of half axes `u` and `w`, square to one another, drawn along `u × w` -/
+  /-- within the ellipse `c + cos θ u + sin θ w` drawn along `u × w` -/
   | tube (c u w : P3)
+  /-- within the ellipsoid of half axes `u`, `v` and `w`, square to one another -/
+  | egg (c u v w : P3)
+  /-- below the saddle `c + x u + y v + x y w`, `w` the way up: `u`, `v` and `w` square to one
+  another, and the surface written where `x` and `y` are from -1 to 1 -/
+  | saddle (c u v w : P3)
 deriving BEq, DecidableEq, Repr, Inhabited
 
 namespace Surf
@@ -105,9 +110,24 @@ def poly (s : Surf) (p' : V3 α) : α :=
     w.dot w - of (a.dot a + s) * (h * h) - of q * h - of p
   | tube c u w =>
     let v := p' - V3.of c
-    let x := of (1 / u.dot u) * (V3.of u).dot v
-    let y := of (1 / w.dot w) * (V3.of w).dot v
+    let a := u.cross w
+    let m := w.cross a
+    let n := a.cross u
+    let x := of (1 / u.dot m) * (V3.of m).dot v
+    let y := of (1 / w.dot n) * (V3.of n).dot v
     x * x + y * y - of 1
+  | egg c u v w =>
+    let d := p' - V3.of c
+    let x := of (1 / u.dot u) * (V3.of u).dot d
+    let y := of (1 / v.dot v) * (V3.of v).dot d
+    let z := of (1 / w.dot w) * (V3.of w).dot d
+    x * x + y * y + z * z - of 1
+  | saddle c u v w =>
+    let d := p' - V3.of c
+    let x := of (1 / u.dot u) * (V3.of u).dot d
+    let y := of (1 / v.dot v) * (V3.of v).dot d
+    let z := of (1 / w.dot w) * (V3.of w).dot d
+    z - x * y
 
 /-- Where a torus's polynomial is told apart from the part its tube covers twice: below zero
 there. -/
@@ -173,11 +193,13 @@ def same (s t : Surf) : Option Bool :=
   | tube c u w, tube c' u' w' =>
     if (c - c').dot u = 0 && (c - c').dot w = 0 && (u = u' || u = -u') && (w = w' || w = -w')
     then some false else none
+  | egg .., egg .. | saddle .., saddle .. => if s = t then some false else none
   | _, _ => none
 
 def kind : Surf → String
   | plane .. => "plane" | sphere .. => "sphere" | cyl .. => "cylinder"
   | cone .. => "cone" | torus .. => "torus" | quad .. => "quadric" | tube .. => "elliptic cylinder"
+  | egg .. => "ellipsoid" | saddle .. => "saddle"
 
 end Surf
 

@@ -254,6 +254,16 @@ def Surf.sheet (s : Surf) (b : Box) : Sheet :=
   | .sphere c r2 =>
     let a := F3.unit ⟨0.3127, 0.4519, 0.8351⟩; let (e, f) := frameF a; let c := P3.float c; let r := (Surd.float r2).sqrt
     ⟨fun u => .ring (c + a.smul (r * u.sin)) (e.smul (r * u.cos)) (f.smul (r * u.cos)), -tau / 4, tau / 4⟩
+  | .egg c u v w =>
+    -- (A ball's, stretched.)
+    let a := F3.unit ⟨0.3127, 0.4519, 0.8351⟩; let (e, f) := frameF a
+    let (x, y, z) := (P3.float u, P3.float v, P3.float w)
+    let way := fun (p : F3) => x.smul p.x + y.smul p.y + z.smul p.z
+    ⟨fun t => .ring (P3.float c + (way a).smul t.sin) ((way e).smul t.cos) ((way f).smul t.cos), -tau / 4, tau / 4⟩
+  | .saddle c u v w =>
+    let (c, u, v, w) := (P3.float c, P3.float u, P3.float v, P3.float w)
+    let at_ := (m - c).dot u / u.dot u; let k := h / F3.len u
+    ⟨fun t => line (c + u.smul t) (F3.unit (v + w.smul t)), at_ - k, at_ + k⟩
   | .plane n d =>
     let n' := P3.float n; let l := F3.len n'; let n' := n'.smul (1 / l); let d := Surd.float d / l
     let (e, f) := frameF n'
@@ -423,7 +433,7 @@ def arcsOf (s t : Surf) (b : Box) : List Arc := Id.run do
 /-- Which of two surfaces is followed by its own lines or circles: one the other meets in few
 places, and with no end or tip of its own where that can be. -/
 def Surf.rank : Surf → Nat
-  | .cyl .. => 0 | .tube .. => 0 | .torus .. => 2 | .quad .. => 3 | .cone .. => 1 | .sphere .. => 4 | .plane .. => 5
+  | .cyl .. => 0 | .tube .. => 0 | .torus .. => 2 | .quad .. => 3 | .cone .. => 1 | .sphere .. => 4 | .plane .. => 5 | .egg .. => 4 | .saddle .. => 6
 
 def traced (s t : Surf) (b : Box) : List Arc :=
   let first : Bool := match s, t with

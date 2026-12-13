@@ -354,6 +354,9 @@ def wholeAt (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) : Res (Option
       pure ((spots 2 ++ spots 64).filterMap fun (x, y) =>
         let rho := R + r * x
         if rho.sign > 0 then some (c + (g.point (.turn x y) - c).smul rho + a.smul (k * r * y)) else none)
+    | .egg c u v w =>
+      let l : List (Rat × Rat × Rat) := [(3/5, 4/5, 0), (2/3, 2/3, 1/3), (-2/7, 3/7, 6/7), (1/9, -4/9, 8/9), (-6/11, -2/11, -9/11), (2/15, 14/15, -1/3)]
+      pure (l.map fun (x, y, z) => c + u.smul (Surd.ofRat x) + v.smul (Surd.ofRat y) + w.smul (Surd.ofRat z))
     | .quad c a p q s => do
       -- (Only one closed at both ends has no edge: a spheroid, about its middle.)
       if s.sign ≥ 0 then pure [] else

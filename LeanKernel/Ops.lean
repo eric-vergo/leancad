@@ -377,7 +377,9 @@ def placed (s : Solid) (o i j k : P3) : Res Solid := do
     | .cone c a k2 => .cone (at_ c) (way a) k2
     | .torus c a R r => .torus (at_ c) (way a) (R * l) (r * l)
     | .quad c a p q s => .quad (at_ c) (way a) (p * l2) (q * l2) (s * l2)
-    | .tube c u w => .tube (at_ c) (way u) (way w) : Surf)
+    | .tube c u w => .tube (at_ c) (way u) (way w)
+    | .egg c u v w => .egg (at_ c) (way u) (way v) (way w)
+    | .saddle c u v w => .saddle (at_ c) (way u) (way v) (way w) : Surf)
   let box := fun (b : Box) =>
     let v := b.ivs
     let of := fun (o x y z : Surd) => Iv.ofSurd o + v.x * Iv.ofSurd x + v.y * Iv.ofSurd y + v.z * Iv.ofSurd z
@@ -389,6 +391,39 @@ def placed (s : Solid) (o i j k : P3) : Res Solid := do
 
 def moved (s : Solid) (o : P3) : Res Solid := s.placed o (vec 1 0 0) (vec 0 1 0) (vec 0 0 1)
 def scaled (s : Solid) (k : Surd) : Res Solid := s.placed (vec 0 0 0) (vec k 0 0) (vec 0 k 0) (vec 0 0 k)
+
+/-- The least of the boxes the parts of it are in that have one. -/
+def extent : Solid → Option Box
+  | .prim _ b => b
+  | .union a b | .inter a b | .diff a b => match a.extent, b.extent with
+    | some x, some y => some (x.join y)
+    | x, none => x
+    | none, y => y
+
+/-- The boundary of a recipe, made at a size about ten where it is far from that, for the sake
+of what is told in floating point, and put back: by a power of two, so exactly. -/
+def boundary (s : Solid) : Res Brep := do
+  let some b := s.extent | Brep.make s
+  let size := max (b.hi.1 - b.lo.1) (max (b.hi.2.1 - b.lo.2.1) (b.hi.2.2 - b.lo.2.2))
+  if size ≤ 0 || (1 ≤ size && size ≤ 512) then Brep.make s else
+  let e : Int := (Rat.float size).log2.round.toInt64.toInt - 4
+  let k : Rat := if e ≥ 0 then (2 : Rat) ^ e.toNat else 1 / (2 : Rat) ^ (-e).toNat
+  let b ← Brep.make (← s.scaled (Surd.ofRat (1 / k)))
+  let up := fun (p : P3) => p.smul (Surd.ofRat k)
+  let surf := fun (s : Surf) => do
+    match ← (Solid.prim [(s, false)] none).scaled (Surd.ofRat k) with
+    | .prim [(s, _)] _ => return s
+    | _ => throw "a surface scaled"
+  let curve := fun (g : Curve) => (do match g with
+    | .line p v => return .line (up p) (up v)
+    | .circle c a u w r2 => return .circle (up c) a (up u) (up w) (r2 * Surd.ofRat (k * k))
+    | .ellipse c u w => return .ellipse (up c) (up u) (up w)
+    | .traced g => return .traced ⟨← surf g.a, ← surf g.b, g.knots.map fun (p, v) => (up p, up v)⟩ : Res Curve)
+  return ⟨← b.surfs.mapM surf,
+    ← b.edges.mapM fun e => do
+      return { e with curve := ← curve e.curve, tips := e.tips.map fun (p, q) => (up p, up q) },
+    b.whole⟩
+
 /-- Drawn in the plane `y = 0`, its second coordinate up: `(x, y, z)` carried to `(x, -z, y)`. -/
 def upright (s : Solid) : Res Solid := s.placed (vec 0 0 0) (vec 1 0 0) (vec 0 0 1) (vec 0 (-1) 0)
 /-- Turned about the z axis by the angle of a cosine and a sine. -/

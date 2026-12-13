@@ -151,6 +151,24 @@ def surface (at_ : Option P3) : Surf → W (Nat × Bool)
   | .tube c u w => do
     let d ← put ("VECTOR(''," ++ ref (← direction (u.cross w)) ++ ",1.)")
     return (← put ("SURFACE_OF_LINEAR_EXTRUSION(''," ++ ref (← ellipse c u w) ++ "," ++ ref d ++ ")"), false)
+  | .egg c u v w => do
+    -- The ball's net of nine by five, stretched.
+    let h := root 2 * Surd.ofRat (1 / 2)
+    let round : List (Surd × Surd × Surd) := [(1, 0, 1), (1, 1, h), (0, 1, 1), (-1, 1, h), (-1, 0, 1), (-1, -1, h), (0, -1, 1), (1, -1, h), (1, 0, 1)]
+    let up : List (Surd × Surd × Surd) := [(0, -1, 1), (1, -1, h), (1, 0, 1), (1, 1, h), (0, 1, 1)]
+    let net ← round.mapM fun (x, y, _) => do
+      return refs (← up.mapM fun (r, z, _) => point (c + u.smul (x * r) + v.smul (y * r) + w.smul z))
+    let weights := round.map fun (_, _, k) => "(" ++ String.intercalate "," (up.map fun (_, _, l) => real (Iv.ofSurd (k * l))) ++ ")"
+    let rows := fun (l : List String) => "(" ++ String.intercalate "," l ++ ")"
+    return (← put ("(BOUNDED_SURFACE()B_SPLINE_SURFACE(2,2," ++ rows net ++ ",.UNSPECIFIED.,.F.,.F.,.F.)" ++
+      "B_SPLINE_SURFACE_WITH_KNOTS((3,2,2,2,3),(3,2,3),(0.,0.25,0.5,0.75,1.),(0.,0.5,1.),.UNSPECIFIED.)" ++
+      "GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_SURFACE(" ++ rows weights ++ ")REPRESENTATION_ITEM('')SURFACE())"),
+      ((u.cross v).dot w).sign < 0)
+  | .saddle c u v w => do
+    let at_ := fun (x y : Surd) => point (c + u.smul x + v.smul y + w.smul (x * y))
+    let net := [[← at_ (-1) (-1), ← at_ (-1) 1], [← at_ 1 (-1), ← at_ 1 1]]
+    return (← put ("B_SPLINE_SURFACE_WITH_KNOTS('',1,1,(" ++ String.intercalate "," (net.map refs) ++
+      "),.UNSPECIFIED.,.F.,.F.,.F.,(2,2),(2,2),(-1.,1.),(-1.,1.),.UNSPECIFIED.)"), ((u.cross v).dot w).sign < 0)
   -- (A lemon's own way, round by round, is in.)
   | s@(.torus _ _ R _) => do return (← plain s, R.sign < 0)
   | s => do return (← plain s, false)
@@ -278,6 +296,18 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
         (k * t.cos, k * t.sin)
       some fun l p => let l := l.map flat
         if turned (areaF l) > 0 then woundF l (flat p) != 0 else woundF l (flat p) == 0
+    | .egg c u v w => some fun l p =>
+        -- (As a ball's, drawn in again to one.)
+        let o := P3.float c; let (u, v, w) := (P3.float u, P3.float v, P3.float w)
+        let back := fun (q : F3) => let d := q - o; (⟨d.dot u / u.dot u, d.dot v / v.dot v, d.dot w / w.dot w⟩ : F3)
+        let a := F3.unit (back p); let (e, g) := frameF a
+        let flat := fun (q : F3) => let d := back q; let k := 1 / (1 - d.dot a + 1e-300); (k * d.dot e, k * d.dot g)
+        (turned (areaF (l.map flat)) > 0) == ((u.cross v).dot w > 0)
+    | .saddle _ u v w =>
+      let (u, v, w) := (P3.float u, P3.float v, P3.float w)
+      let flat := fun (p : F3) => (p.dot u, p.dot v * (if (u.cross v).dot w > 0 then 1 else -1))
+      some fun l p => let l := l.map flat
+        if turned (areaF l) > 0 then woundF l (flat p) != 0 else woundF l (flat p) == 0
     | .torus .. => none
   match left with
   | none => return [f.loops]
@@ -328,6 +358,9 @@ def partsOf (f : Face) : Res (List (List (List Coedge))) := do
 
 /-- A whole ball's or ring's bounds: an edge along its seams. -/
 def seams : Surf → W (List (Nat × Bool))
+  | .egg c u _ w => do
+    let e ← edge (Curve.ellipse c u w) (some (.turn 0 (-1), .turn 0 1))
+    return [(e, true), (e, false)]
   | .sphere c r2 => do
     let r ← rootOf "a ball's radius" r2
     let g := Curve.circle c (vec 0 (-1) 0) (vec r 0 0) (vec 0 0 r) r2
@@ -511,4 +544,4 @@ end LeanKernel.Step
 
 /-- A recipe's solid as a STEP file. -/
 def LeanKernel.Solid.step (s : LeanKernel.Solid) (name : String) : LeanKernel.Res String := do
-  LeanKernel.Step.file name (← LeanKernel.Brep.make s)
+  LeanKernel.Step.file name (← s.boundary)

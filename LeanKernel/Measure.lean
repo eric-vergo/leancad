@@ -297,6 +297,12 @@ def measure (f : Face) : Res Part := do
     let len ← rootOf "an elliptic cylinder's axis" (a.dot a)
     -- (x - c) · n dA is |u × w| to a radian and a length.
     return ⟨vector, none, -(Val.ofSurd len * Val.sum (all.map (heightTurn c a len))), c, bands a f.loops false⟩
+  | .egg c u v w =>
+    if !all.isEmpty then throw "an ellipsoid's face with edges is not measured"
+    let size := (u.cross v).dot w
+    let size := if size.sign < 0 then -size else size
+    return ⟨vector, none, signed f.out (Val.ofSurd (4 * size) * Val.pi), c, 1⟩
+  | .saddle .. => throw "a saddle's face is not measured"
   | .sphere c r2 =>
     let r ← rootOf "a ball's radius" r2
     let whole := Val.ofSurd (4 * r2) * Val.pi
@@ -367,7 +373,7 @@ def Brep.measure (b : Brep) : Res Report := do
   let parts ← faces.mapM fun f => do return (f.surf.kind, ← f.measure)
   let third := fun (p : Face.Part) =>
     Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of p.centre).dot p.vector + p.about)
-  let kinds := ["plane", "cylinder", "cone", "sphere", "torus", "quadric", "elliptic cylinder"].filterMap fun k =>
+  let kinds := ["plane", "cylinder", "cone", "sphere", "torus", "quadric", "elliptic cylinder", "ellipsoid"].filterMap fun k =>
     let n : Int := (parts.filter (·.1 = k)).foldl (fun n p => n + p.2.parts) 0
     if n = 0 then none else some (k, n)
   let points := (b.edges.filterMap fun e => e.ends.map fun (x, y) =>
