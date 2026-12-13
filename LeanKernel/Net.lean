@@ -405,6 +405,8 @@ def follow (a b : Skin) (x0 : Array Float) (sign : Float) (size : Float) : Array
     let x := k.par
     let (da, db) := a.step x[0]! x[1]! k.way
     let (dc, dd) := b.step x[2]! x[3]! k.way
+    -- (No step is much longer than a narrow sheet is wide.)
+    h := min h (max (1.5 / (worst #[da, db, dc, dd] + 1e-300)) (size * 1e-6))
     let next := #[x[0]! + h * da, x[1]! + h * db, x[2]! + h * dc, x[3]! + h * dd]
     let reach := 0.2 + 3 * h * worst #[da, db, dc, dd]
     let got := onBoth a b next (k.p + k.way.smul h) k.way reach tol
@@ -992,17 +994,33 @@ def placeOf (so : Array Float) (x : Float) : Nat := Id.run do
     if so[i]! ≥ x then return i
   return so.size - 2
 
+/-- The cubic between two knots. -/
+def cubic (a b : Knot) (t : Float) : Pt :=
+  let l := (b.p - a.p).len; let s := 1 - t
+  a.p.smul (s * s * (1 + 2 * t)) + b.p.smul (t * t * (3 - 2 * t)) + a.way.smul (l * t * s * s) - b.way.smul (l * t * t * s)
+
 /-- How near a place on one piece the others that leave its corners come, those that run along it not counted. -/
 def Piece.clear (p : Piece) (beside : Array Piece) (at_ : Pt) (size : Float) : Float := Id.run do
   let mut far := 1e300
   for q in beside do
     if !q.owners.any p.owners.contains then continue
-    let mut d := 1e300
+    let mut d := 1e300; let mut best := 1; let mut along := 0.0
     for i in [1:q.knots.size] do
       let a := (q.knots[i - 1]!).p; let w := (q.knots[i]!).p - a
       let t := max 0 (min 1 ((at_ - a).dot w / (w.dot w + 1e-300)))
-      d := min d (at_ - (a + w.smul t)).len
-    if d > size * 1e-6 then far := min far d
+      let e := (at_ - (a + w.smul t)).len
+      if e < d then d := e; best := i; along := t
+    -- (Near by, from the cubic, whose chord may be as far from it as two curves are.)
+    if d < size * 1e-3 && best < q.knots.size then
+      let a := q.knots[best - 1]!; let b := q.knots[best]!
+      let mut t := along
+      for _ in [0:6] do
+        let h := 1e-4
+        let x := cubic a b (max 0 (t - h)); let y := cubic a b (min 1 (t + h))
+        let w := y - x
+        t := max 0 (min 1 (t + (at_ - cubic a b t).dot w / (w.dot w + 1e-300) * (min 1 (t + h) - max 0 (t - h))))
+      d := (at_ - cubic a b t).len
+    if d > size * 5e-8 then far := min far d
   return far
 
 /-- The pieces at each piece's corners but itself. -/
@@ -1150,8 +1168,8 @@ def facesOf (skins : Array Skin) (pieces : Array Piece) (j : Nat) (out : Bool) (
     | none => throw s!"a hole in no face of sheet {j}"
   return faces.map (·.1)
 
-/-- Near enough to tell its sign: a third of the integral of `x · n` over a face. -/
-def Net.third (n : Net) (f : Face) : Float := Id.run do
+/-- Near enough to tell its sign: a third of the integral of `(x - c) · n` over a face. -/
+def Net.third (n : Net) (f : Face) (c : Pt) : Float := Id.run do
   let s := n.skins[f.skin]!
   -- (Of long rows of points, some.)
   let polys := f.loops.map fun l => let t := trail n.pieces l; let k := t.size / 300 + 1; (Array.range ((t.size + k - 1) / k)).map fun i => t[i * k]!
@@ -1161,7 +1179,7 @@ def Net.third (n : Net) (f : Face) : Float := Id.run do
     for j in [0:k] do
       let u := (i.real + 0.5) / k.real; let v := (j.real + 0.5) / k.real
       if (polys.foldl (fun b p => b != within p (u, v)) false) then
-        sum := sum + (s.at_ u v).dot (s.normal u v)
+        sum := sum + (s.at_ u v - c).dot (s.normal u v)
   return (if f.out then 1 else -1) * sum / (3 * (k * k).real)
 
 /-- The sheets as they are, each a face: turned to agree with one another along their edges. -/
@@ -1201,6 +1219,25 @@ def wholes (skins : Array Skin) (pieces : Array Piece) : Except String (Array Fa
     faces := faces ++ (← facesOf skins pieces j out own)
   return faces
 
+/-- For each sheet where the curves two sheets after it share with it begin: at what passes a border. -/
+def startsOf (edges : Array Strand) (n : Nat) : Array (List (Nat × Array Float)) := Id.run do
+  let mut starts : Array (List (Nat × Array Float)) := Array.replicate n []
+  for t in edges do
+    for (c, x, u, v) in t.hits do
+      for slot in [0:t.owners.size] do
+        let j := t.owners[slot]!
+        let (a, b) := (x.par[2 * slot]!, x.par[2 * slot + 1]!)
+        if j < c then starts := starts.modify j ((c, #[a, b, u, v]) :: ·)
+        else starts := starts.modify c ((j, #[u, v, a, b]) :: ·)
+  return starts
+
+/-- The curves two sheets share, from where a border of either passes the other and from inside. -/
+def shared (a b : Skin) (ga gb : Grid) (size : Float) : Array Strand :=
+  if !meets ga.lo ga.hi gb.lo gb.hi then #[] else
+    let skins := #[a, b]; let grids := #[ga, gb]
+    let edges := (seams skins size).map fun t => t.cut skins grids size #[]
+    crossing 0 1 a b ga gb size ((startsOf edges 2)[0]!.toArray.map (·.2))
+
 /-- The curves of a shape cut at all their corners, the corners, its size, and for each sheet those
 before it that are on one surface with it. -/
 def Shape.cutUp (s : Shape) : Array Piece × Array Pt × Float × Array (Array Nat) := Id.run do
@@ -1217,14 +1254,7 @@ def Shape.cutUp (s : Shape) : Array Piece × Array Pt × Float × Array (Array N
     let on := (borders.map fun t => Task.spawn fun _ => t.onto skins grids size).map Task.get
     let lonely := on.filter (·.owners.size = 1)
     let edges := (on.map fun t => Task.spawn fun _ => t.cut skins grids size lonely).map Task.get
-    let mut starts : Array (List (Nat × Array Float)) := Array.replicate skins.size []
-    for t in edges do
-      for (c, x, u, v) in t.hits do
-        for slot in [0:t.owners.size] do
-          let j := t.owners[slot]!
-          let (a, b) := (x.par[2 * slot]!, x.par[2 * slot + 1]!)
-          if j < c then starts := starts.modify j ((c, #[a, b, u, v]) :: ·)
-          else starts := starts.modify c ((j, #[u, v, a, b]) :: ·)
+    let starts := startsOf edges skins.size
     let mut jobs := #[]; let mut pairs := #[]
     for j in [0:skins.size] do
       for i in [0:j] do
@@ -1367,7 +1397,7 @@ def Shape.net (s : Shape) : Except String Net := do
   if s.plain then
     let faces ← wholes skins pieces
     let net : Net := ⟨skins, pieces, corners, faces, size⟩
-    let v := faces.foldl (fun v f => v + net.third f) 0
+    let v := faces.foldl (fun v f => v + net.third f (corners[0]?.getD ⟨0, 0, 0⟩)) 0
     if v > 0 then return net
     return { net with faces := faces.map fun f => { f with out := !f.out, loops := f.loops.map fun l => (l.map fun e => { e with out := !e.out, fwd := !e.fwd }).reverse } }
   let near := besides pieces corners.size
@@ -1516,7 +1546,7 @@ def Net.body (n : Net) : W (List Nat) := do
         String.intercalate "," (ts.toList.map dec) ++ "),.UNSPECIFIED.)")
       edges := edges.set! i (← put ("EDGE_CURVE(''," ++ ref vertices[p.first]! ++ "," ++ ref vertices[p.last]! ++ "," ++ ref c ++ ",.T.)"))
   -- Faces, and those that share an edge together.
-  let mut made : Array (Nat × Float × Array Nat) := #[]
+  let mut made : Array (Nat × (Pt → Float) × Array Nat) := #[]
   for f in n.faces do
     let s := n.skins[f.skin]!
     let mut bounds : List Nat := []
@@ -1559,7 +1589,9 @@ def Net.body (n : Net) : W (List Nat) := do
   for g in [0:made.size] do
     let own := (Array.range made.size).filter fun i => group[i]! = g
     if own.isEmpty then continue
-    let v := own.foldl (fun s i => s + (made[i]!).2.1) 0
+    -- (About a place on it: from far off what is thin would be lost.)
+    let c := ((made[own[0]!]!).2.2[0]?.map fun p => ((n.pieces[p]!).knots[0]!).p).getD ⟨0, 0, 0⟩
+    let v := own.foldl (fun s i => s + (made[i]!).2.1 c) 0
     let sh ← put ("CLOSED_SHELL(''," ++ refs (own.toList.map fun i => (made[i]!).1) ++ ")")
     if v > 0 then solids := solids.push (sh, v) else hollows := hollows.push (sh, v)
   if solids.isEmpty then throw "a shell inside out"

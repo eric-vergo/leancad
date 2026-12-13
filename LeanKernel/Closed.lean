@@ -84,32 +84,73 @@ def closed (skins : Array Skin) : Shape :=
 
 /-! ### Prisms on outlines of any curves -/
 
+/-- A curve of an outline, with places on it between which its y goes one way, and what it lies within. -/
+structure Outline where
+  path : Path
+  at_ : Array Float
+  q : Array Pt
+  lo : Pt
+  hi : Pt
+
 /-- Curves that go round, each with places along it and the box those and what bulges between are in:
 all in the plane of x and y. -/
-def outlined (l : Array Path) : Array (Path × Array Pt × Pt × Pt) :=
-  l.map fun f =>
-    let q := (Array.range 9).map fun i => f (i.real / 8)
+def outlined (l : Array Path) : Array Outline :=
+  l.map fun f => Id.run do
+    -- Cut where y turns, so that between two places it goes one way.
+    let rise : Float → Float := fun t => (f (t + 1e-5)).y - (f (t - 1e-5)).y
+    let mut at_ : Array Float := #[0.0]
+    for i in [0:8] do
+      let mut a := i.real / 8; let mut b := (i + 1).real / 8
+      let x := rise (a + 2e-5); let y := rise (b - 2e-5)
+      if x * y < 0 then
+        for _ in [0:40] do
+          let m := (a + b) / 2
+          if rise m * x > 0 then a := m else b := m
+        at_ := at_.push a
+      at_ := at_.push ((i + 1).real / 8)
+    let q := at_.map f
     let lo := q.foldl lower q[0]!; let hi := q.foldl upper q[0]!
-    let g := (Array.range 8).foldl (fun m i => max m (f ((i.real + 0.5) / 8) - (q[i]!).mix q[i + 1]! 0.5).len) 0
+    let g := (Array.range (q.size - 1)).foldl (fun m i => max m (f ((at_[i]! + at_[i + 1]!) / 2) - (q[i]!).mix q[i + 1]! 0.5).len) 0
     let g : Pt := ⟨2 * g, 2 * g, 0⟩
-    (f, q, lo - g, hi + g)
+    return ⟨f, at_, q, lo - g, hi + g⟩
+
+/-- Where a function that goes one way from below zero to above it, or the other way, is zero. -/
+def passing (g : Float → Float) (a b : Float) : Float := Id.run do
+  let mut a := a; let mut b := b
+  let mut x := g a; let mut y := g b
+  let mut t := a
+  for i in [0:60] do
+    -- (By the line between the two, and from time to time by halves.)
+    t := if i % 4 == 3 then (a + b) / 2 else max a (min b ((a * y - b * x) / (y - x)))
+    let h := 1e-6
+    let z := g t
+    let d := (g (t + h) - g (t - h)) / (2 * h)
+    let s := t - z / d
+    if (s - t).abs < 1e-15 then return s
+    -- (And each by its slope, where that stays between.)
+    let (m, w) := if s > a && s < b then (s, g s) else (t, z)
+    if w == 0 then return m
+    if (w > 0) == (x > 0) then a := m; x := w else b := m; y := w
+    if b - a < 1e-16 then break
+  return t
 
 /-- Whether a place is within outlines: a ray along x passes them an odd number of times. -/
-def within2 (l : Array (Path × Array Pt × Pt × Pt)) (x y : Float) : Bool := Id.run do
+def within2 (l : Array Outline) (x y : Float) : Bool := Id.run do
   let mut odd := false
-  for (f, q, lo, hi) in l do
+  for ⟨f, at_, q, lo, hi⟩ in l do
     if x > hi.x || y < lo.y - (hi.x - lo.x) * 1e-9 || y > hi.y + (hi.x - lo.x) * 1e-9 then continue
-    let a := q[0]!; let b := q[8]!
+    let a := q[0]!; let b := q.back!
     if x < lo.x then
       if (a.y > y) != (b.y > y) then odd := !odd
       continue
-    for i in [0:8] do
+    for i in [0:q.size - 1] do
       let a := q[i]!; let b := q[i + 1]!
       if (a.y > y) != (b.y > y) then
         let g := (hi.x - lo.x) * 0.02
-        let at_ := if x < min a.x b.x - g then a.x else if x > max a.x b.x + g then a.x else
-          (f (zeroNear (fun t => (f t).y - y) ((i.real + (y - a.y) / (b.y - a.y)) / 8) (i.real / 8) ((i + 1).real / 8))).x
-        if x < at_ then odd := !odd
+        let s := at_[i]!; let e := at_[i + 1]!
+        let there := if x < min a.x b.x - g then a.x else if x > max a.x b.x + g then a.x else
+          (f (passing (fun t => (f t).y - y) s e)).x
+        if x < there then odd := !odd
   return odd
 
 /-- Outlines in a frame's plane of x and y, the holes with the rest, carried up from it by `h`. -/
@@ -119,7 +160,7 @@ def prism (f : Frame) (l : Array Path) (h : Float) : Shape :=
   let g := (hi - lo).len * 0.0731
   let m := (lo + hi).smul 0.5; let r := (hi - lo).smul 0.5
   let o := outlined l
-  let lo' := o.foldl (fun m x => lower m x.2.2.1) lo; let hi' := o.foldl (fun m x => upper m x.2.2.2) hi
+  let lo' := o.foldl (fun m x => lower m x.lo) lo; let hi' := o.foldl (fun m x => upper m x.hi) hi
   -- (Its ends are what their planes have within the walls.)
   let end_ := fun (z : Float) => flat (f.at_ m.x m.y z) (f.x.smul (r.x + g)) (f.y.smul (r.y + g * 1.13))
   let up := if h > 0 then (0, h) else (h, 0)

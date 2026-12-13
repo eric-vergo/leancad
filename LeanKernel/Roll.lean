@@ -73,7 +73,7 @@ def spines (a b : Skin) (da db : Float) (r : Float) : Array Spine :=
   let ga := a'.grid 1e300; let gb := b'.grid 1e300
   let size := ((upper ga.hi gb.hi) - (lower ga.lo gb.lo)).len / 1.7320508
   let ga := a'.grid (size / 16); let gb := b'.grid (size / 16)
-  (crossing 0 1 a' b' ga gb size #[]).flatMap fun s =>
+  (shared a' b' ga gb size).flatMap fun s =>
     (s.evenly a' b' size).map fun f =>
       let c := tabled (fun t => let x := f t; a'.at_ x[0]! x[1]!) (size * 1e-11)
       let p := tabled (fun t => let x := f t; (a.at_ x[0]! x[1]! - a'.at_ x[0]! x[1]!).unit) 1e-11
@@ -100,23 +100,31 @@ def wedge (l : Array Spine) (reach : Float) : Pt → Float :=
   fun p => Id.run do
     let away := (p - ⟨max lo.x (min hi.x p.x), max lo.y (min hi.y p.y), max lo.z (min hi.z p.z)⟩).len
     if away > 2 * reach then return away - reach
+    -- Between the ball at a place of one and the corner.
+    let from_ := fun (k : Nat) (t : Float) =>
+      let s := l[k]!
+      let w := p - s.path t; let e := w.len; let x := s.a t; let y := s.b t
+      -- How much of each way it goes.
+      let c := x.dot y; let k := 1 / (1 - c * c + 1e-300)
+      let u := (w.dot x - c * w.dot y) * k; let v := (w.dot y - c * w.dot x) * k
+      max (max (s.r - e) (e - reach)) (max (-u) (-v))
     let mut best := 1e300; let mut at_ := (0, 0.0)
+    let mut out := 1e300
     for k in [0:l.size] do
       let q := places[k]!
       let mut d := 1e300; let mut j := 0
       for i in [0:n + 1] do
         let e := (q[i]! - p).len
         if e < d then d := e; j := i
+      let wide := (q[min n (j + 1)]! - q[j]!).len + (q[j]! - q[j - 1]!).len
+      if d > reach + wide && d > best + wide then continue
       let t := nearest l[k]!.path p (j.real / n.real)
       let e := (l[k]!.path t - p).len
       if e < best then best := e; at_ := (k, t)
+      -- (Each has what is beside it, and the nearest what is past its ends too.)
+      if t > 0 && t < 1 && e < reach then out := min out (from_ k t)
     if best > reach then return best - reach
-    let s := l[at_.1]!
-    let w := p - s.path at_.2; let x := s.a at_.2; let y := s.b at_.2
-    -- How much of each way it goes.
-    let c := x.dot y; let k := 1 / (1 - c * c + 1e-300)
-    let u := (w.dot x - c * w.dot y) * k; let v := (w.dot y - c * w.dot x) * k
-    return max (max (s.r - best) (best - reach)) (max (-u) (-v))
+    return min out (from_ at_.1 at_.2)
 
 /-- A corner filled by the ball, or an edge cut to it. -/
 def Shape.filled (s : Shape) (l : Array Spine) (reach : Float) : Shape :=
@@ -125,5 +133,36 @@ def Shape.filled (s : Shape) (l : Array Spine) (reach : Float) : Shape :=
 def Shape.rounded (s : Shape) (l : Array Spine) (reach : Float) : Shape :=
   let w := wedge l reach
   ⟨s.skins ++ l.map Spine.sheet, fun p => max (s.side p) (-(w p)), false⟩
+
+/-- Part way round from one way to another, both of length one. -/
+def turnTo (x y : Pt) (t : Float) : Pt :=
+  let w := 2 * Float.atan2 (x - y).len (x + y).len
+  if w < 1e-12 then x else (x.smul ((w * (1 - t)).sin / w.sin) + y.smul ((w * t).sin / w.sin)).unit
+
+/-- The ball's own sheet where it touches three at once, between the ways from its centre to them. -/
+def ballPatch (c x y z : Pt) (r : Float) : Skin :=
+  ⟨fun u v => c + (turnTo (turnTo x y u) z v).smul r, .ball c r⟩
+
+/-- A corner where three rounded edges meet, cut to the ball that touches all three faces. -/
+def Shape.ballCorner (s : Shape) (c x y z : Pt) (r reach : Float) : Shape :=
+  let det := x.dot (y.cross z)
+  ⟨s.skins.push (ballPatch c x y z r), fun p =>
+    let w := p - c
+    -- How much of each way it goes: all of them, past the ball.
+    let a := w.dot (y.cross z) / det; let b := w.dot (z.cross x) / det; let g := w.dot (x.cross y) / det
+    let cut := min (min (min a b) g) (min (w.len - r) (reach - w.len))
+    max (s.side p) cut, false⟩
+
+/-- The centres of the balls of radius `r` that touch three sheets, each on the side told, from
+near a place: with the ways from each to what it touches. -/
+def touching (a b d : Skin) (da db dd : Float) (r : Float) (near : Pt) : Option (Pt × Pt × Pt × Pt) :=
+  let m := fun (s : Skin) (e : Float) => s.moved (if e > 0 then r else -r)
+  let a' := m a da; let b' := m b db; let d' := m d dd
+  let from_ := fun (s : Skin) => s.footOut near 0.5 0.5
+  let (u, v) := from_ a'; let (k, l) := from_ b'; let (i, j) := from_ d'
+  (root (fun x => let p := a'.at_ x[0]! x[1]!; let e := p - b'.at_ x[2]! x[3]!; let f := p - d'.at_ x[4]! x[5]!
+    #[e.x, e.y, e.z, f.x, f.y, f.z]) #[u, v, k, l, i, j] 2 (1e-13 * (1 + near.len))).map fun x =>
+    let c := a'.at_ x[0]! x[1]!
+    (c, (a.at_ x[0]! x[1]! - c).unit, (b.at_ x[2]! x[3]! - c).unit, (d.at_ x[4]! x[5]! - c).unit)
 
 end LeanKernel.Net
