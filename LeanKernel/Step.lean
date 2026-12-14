@@ -72,10 +72,12 @@ def putChain (l : Array (Array Pt)) (tol : Float) : W Nat := do
   let l := l.map fun p => (List.range (d + 1 - p.size)).foldl (init := p) fun p _ =>
     let m := p.size
     (Array.range (m + 1)).map fun i => if i = 0 then p[0]! else if i = m then p[m - 1]! else (p[i]!).mix p[i - 1]! (i.real / m.real)
+  -- (One may come to rest at its end, and then that says nothing.)
+  let still := fun (p : Array Pt) (x : Float) => x < tol || x < 1e-4 * (p[d]! - p[0]!).len
   let mut ts := #[0.0, 1]
   for i in [1:n] do
     let a := ((l[i - 1]!)[d]! - (l[i - 1]!)[d - 1]!).len; let b := ((l[i]!)[1]! - (l[i]!)[0]!).len
-    ts := ts.push (ts[i]! + (ts[i]! - ts[i - 1]!) * (if a > tol && b > tol then b / a else 1))
+    ts := ts.push (ts[i]! + (ts[i]! - ts[i - 1]!) * (if still l[i - 1]! a || still l[i]! b then 1 else b / a))
   let poles := fun (m : Nat) =>
     let knots := Array.replicate (d + 1) 0.0 ++ ((ts.extract 1 n).flatMap fun t => Array.replicate m t) ++ Array.replicate (d + 1) ts.back!
     (Array.range (knots.size - d - 1)).mapM fun i =>
