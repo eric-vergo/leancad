@@ -307,6 +307,15 @@ def Corner.between (c : Corner) (l : List P2) (s : List Solid) : Res Solid := do
         let p := if x.faces.isEmpty then x.at_ else back m
         let q := if y.faces.isEmpty then y.at_ else back m
         let faces := fun (s : Solid) => if (x.faces ++ y.faces).isEmpty then s else s ∩ prim (x.faces ++ y.faces) none
+        -- No place of the arc from `p` to `q` is further from its chord than its middle is (past half a turn, from the
+        -- chord's own middle), and none of the section further from the edge than twice its corners are.
+        let box := if !x.faces.isEmpty && !y.faces.isEmpty then box else
+          let m := (p + q).smul (Surd.ofRat (1 / 2)) - o
+          let d := Iv.ofSurd (m.dot m)
+          let less := decide ((k.dot ((p - o).cross (q - o))).sign ≥ 0)
+          let bulge : Rat := up c.at_.1 + (if less then -(Iv.sqrtLo d.lo) else Iv.sqrtHi d.hi)
+          let aside : Rat := l.foldl (fun (m : Rat) (z : P2) => max m (up (z.1 - c.at_.1).abs + up (z.2 - c.at_.2).abs)) 0
+          some (((Box.point p).join (Box.point q)).grow (bulge + 2 * aside))
         pure (fun s => if !x.faces.isEmpty && !y.faces.isEmpty then .ok (faces s) else do return faces (← wedge o k p q s), box)
     | none, none => throw "an edge with no ends"
   limit (unions (s.map fun s => match s with | prim l _ => prim l box | s => s))

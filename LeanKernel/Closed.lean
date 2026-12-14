@@ -28,12 +28,27 @@ def Patch.single (c : Patch) (s : Skin) (du dv : Float) : Bool := Id.run do
     lo := min lo z; hi := max hi z
   return (lo > 0 || hi < 0) && min lo.abs hi.abs > max grazing ((hi - lo) / 2)
 
+/-- How far along its two ways a patch goes from its middle, each a quarter further than its own border is measured. -/
+def Patch.spans (c : Patch) : Array (Pt × Float) :=
+  c.ways.map fun ((w, _) : Pt × Float) => (w, 1.25 * c.q.foldl (fun (m : Float) (p : Pt) => max m ((p - c.p).dot w).abs) 0)
+
+/-- Whether a ray along `z` from a place passes by a patch for sure: what it may meet is in the layer the patch is in, taken
+three times as thick, and there no further along its two ways than it goes. (Where it folds its ways do not tell.) -/
+def Patch.missed (c : Patch) (spans : Array (Pt × Float)) (q : Pt) : Bool :=
+  let d := q - c.p; let h := d.dot c.n; let more := c.high - c.low + 1e-12 * (q.len + c.p.len)
+  let a := (c.low - more - h) / c.n.z; let b := (c.high + more - h) / c.n.z
+  let lo := min a b; let hi := max a b
+  !c.folds && (hi < 0 || spans.any fun ((w, far) : Pt × Float) =>
+    let x := d.dot w + lo * w.z; let y := d.dot w + hi * w.z
+    min x y > far || max x y < -far)
+
 /-- The inner side of some sheets that close round it, by how often a ray along `w` passes them. -/
 structure RayNet where
   f : Frame
   skins : Array Skin
-  /-- of each its patches seen along the ray, with whether each is met once at most, and the box they are all in -/
-  cells : Array (Array (Patch × Bool) × Pt × Pt × Float × Float)
+  /-- of each its patches seen along the ray, with whether each is met once at most and how far it goes, and the box they
+  are all in -/
+  cells : Array (Array (Patch × Bool × Array (Pt × Float)) × Pt × Pt × Float × Float)
 
 def rayNet (skins : Array Skin) (w : Pt) : RayNet :=
   let w := w.unit; let x := w.across; let f : Frame := ⟨⟨0, 0, 0⟩, x, w.cross x, w⟩
@@ -43,7 +58,7 @@ def rayNet (skins : Array Skin) (w : Pt) : RayNet :=
     for s in seen do for (u, v) in #[(0.0, 0.0), (0, 1), (1, 0), (1, 1), (0.5, 0.5)] do lo := lower lo (s.at_ u v); hi := upper hi (s.at_ u v)
     return (hi - lo).len
   ⟨f, seen, (seen.map fun s => Task.spawn fun _ => let g := s.grid (size / 8); let du := 0.5 / g.nu.real; let dv := 0.5 / g.nv.real
-    (g.cells.map fun c => (c, c.single s du dv), g.lo, g.hi, du, dv)).map Task.get⟩
+    (g.cells.map fun c => (c, c.single s du dv, c.spans), g.lo, g.hi, du, dv)).map Task.get⟩
 
 /-- How many of them the ray from a place passes, and whether that is sure. -/
 def RayNet.count (r : RayNet) (p : Pt) : Nat × Bool := Id.run do
@@ -53,8 +68,8 @@ def RayNet.count (r : RayNet) (p : Pt) : Nat × Bool := Id.run do
     let (cells, lo, hi, du, dv) := r.cells[i]!
     if q.x < lo.x || q.x > hi.x || q.y < lo.y || q.y > hi.y || q.z > hi.z then continue
     let s := r.skins[i]!
-    for (c, single) in cells do
-      if q.x < c.lo.x || q.x > c.hi.x || q.y < c.lo.y || q.y > c.hi.y || q.z > c.hi.z then continue
+    for (c, single, spans) in cells do
+      if q.x < c.lo.x || q.x > c.hi.x || q.y < c.lo.y || q.y > c.hi.y || q.z > c.hi.z || c.missed spans q then continue
       if !single then sure := false
       -- (From its middle, and where that comes to nothing from its quarters.)
       let mut told := false
@@ -84,7 +99,8 @@ def RayNet.count (r : RayNet) (p : Pt) : Nat × Bool := Id.run do
 def closed (skins : Array Skin) : Shape :=
   let rays := (#[(0.3127, 0.2419, 0.9185), (0.7713, -0.5231, 0.3625), (-0.2791, 0.8817, 0.3803), (-0.6733, -0.4391, 0.5949), (0.5207, 0.6833, -0.5118)].map
     fun (x, y, z) => Task.spawn fun _ => rayNet skins ⟨x, y, z⟩).map Task.get
-  let (lo, hi) := skins.foldl (init := (skins[0]!.at_ 0 0, skins[0]!.at_ 0 0)) fun (lo, hi) s => let g := s.grid 1e300; (lower lo g.lo, upper hi g.hi)
+  let boxes : Array (Pt × Pt) := (skins.map fun s => Task.spawn fun _ => let g := s.grid 1e300; (g.lo, g.hi)).map Task.get
+  let (lo, hi) := boxes.foldl (init := boxes[0]!) fun ((lo, hi) : Pt × Pt) ((a, b) : Pt × Pt) => (lower lo a, upper hi b)
   ⟨skins, fun p => if !meets p p lo hi then 1 else Id.run do
     let mut odd := 0
     for r in rays do

@@ -13,7 +13,7 @@ surface itself. The net decides only how it is divided.
 The edges that stand out draw sheets too, whole: what is more than needed of one is within the
 solid, and is cut off along the borders of the faces' parts.
 -/
-import LeanKernel.Roll
+import LeanKernel.Touch
 namespace LeanKernel.Net
 open scoped FloatConst
 
@@ -268,10 +268,14 @@ def tails (near true_ : Float → Float → Pt) : Array (Float × Float × Bool 
     -- The way that moves it nowhere, and how much the sheet covers.
     let still := fun f (u v : Float) => let (a, b) := ways f u v; let (x, y) := (b.dot d, -(a.dot d)); let k := 1 / (x * x + y * y).sqrt; (x * k, y * k)
     let much := fun f (u v : Float) => let (a, b) := ways f u v; (a.cross b).dot z
+    -- (That is a rate of rates of rates, which a true sheet, itself known by rates, has to a few digits only: over
+    -- steps long enough to tell, as far as there is room for them.)
     let found := fun f x => root (fun x =>
-      let (p, q) := still f x[0]! x[1]!; let h := 1e-3
-      #[much f x[0]! x[1]!, (much f (x[0]! + h * p) (x[1]! + h * q) - much f (x[0]! - h * p) (x[1]! - h * q)) / (2 * h)])
-      x (2 / n.real) 1e-6
+      let (u, v) := (x[0]!, x[1]!); let (p, q) := still f u v
+      let on := fun (s : Float) => much f (u + s * p) (v + s * q)
+      let h : Float := max 1e-3 (min 1e-2 (0.4 * min (min u (1 - u)) (min v (1 - v))))
+      #[on 0, ((on h - on (-h)) * 8 - (on (2 * h) - on (-2 * h))) / (12 * h)])
+      x (2 / n.real) 1e-4 1e-3
     if let some x := (found near #[u0, v0]).bind (found true_) then
       let (u, v) := (x[0]!, x[1]!)
       let (p, q) := still near u v
@@ -350,11 +354,12 @@ def outEdges (body : Shape) (size : Float) : Array Path := Id.run do
     out := out.push fun t => s.at_ (if byU then a[0]! + (b[0]! - a[0]!) * t else a[0]!) (if byU then a[1]! else a[1]! + (b[1]! - a[1]!) * t)
   return out
 
-/-- What a body draws under a motion taken in so many parts, each face by a net of `net` boxes each
-way; its ends left out if they are `clear` of all it is put to. -/
+/-- What a body draws under a motion taken in so many parts, each face by its branches, or else by a net of `net` boxes
+each way (the motion is to go on smoothly past its ends, or it will be by that); its ends left out if they are `clear` of
+all it is put to. -/
 def Motion.sweep (m : Motion) (body : Shape) (times : Nat := 4) (net : Nat := 3) (clear : Bool := false) : Shape :=
   let skins := body.skins
-  let spots := skins.flatMap fun s => #[(0.0, 0.0), (0, 1), (1, 0), (1, 1), (0.5, 0.5), (0, 0.5), (1, 0.5), (0.5, 0), (0.5, 1)].map fun (u, v) => s.at_ u v
+  let spots := skins.flatMap fun (s : Skin) => s.places.1
   let lo := spots.foldl lower spots[0]!; let hi := spots.foldl upper spots[0]!
   let size := (hi - lo).len
   let corners := #[lo.x, hi.x].flatMap fun x => #[lo.y, hi.y].flatMap fun y => #[lo.z, hi.z].map fun z => (⟨x, y, z⟩ : Pt)
@@ -374,13 +379,17 @@ def Motion.sweep (m : Motion) (body : Shape) (times : Nat := 4) (net : Nat := 3)
         #[flat (o + x.smul 0.0123) (x.smul far) ((z.cross x).smul far)]
       | _ => #[]
     else
-      ((level3 g net net times).map fun f => Task.spawn fun _ =>
+      (((match branches g with | some l => l | none => level3 g net net times) : Array (Float → Float → Pt)).map fun (f : Float → Float → Pt) => Task.spawn fun _ =>
         netted (fun u v => let p := f u v; m.move p.z (s.at_ p.x p.y)) (size * held)).flatMap Task.get
   let edges := (outEdges body size).map fun e => Task.spawn fun _ => (Array.range times).flatMap fun k =>
     netted (fun u v => m.move ((k.real + v) / times.real) (e u)) (size * held)
   let put := fun (t : Float) => skins.map fun k => (⟨fun u v => m.move t (k.at_ u v), k.form.map (m.move t)⟩ : Skin)
   let ends := if clear then #[] else put 0 ++ put 1
-  ⟨faces.flatMap Task.get ++ edges.flatMap Task.get ++ ends,
+  -- (As deep as the body is there at some time: what is all within the solid bounds nothing.)
+  let deep := fun (p : Pt) => (Array.range 65).foldl (init := 1e300) fun (d : Float) (i : Nat) => min d (body.side (m.back (i.real / 64) p))
+  let shown := ((faces.flatMap Task.get ++ edges.flatMap Task.get).map fun (s : Skin) => Task.spawn fun _ =>
+    if s.isWithin deep then #[] else #[s]).flatMap Task.get
+  ⟨shown ++ ends,
     fun p => least (fun t => body.side (m.back t p)) rate (max 256 (times * 128)), false⟩
 
 /-! ### By what each face is

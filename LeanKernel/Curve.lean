@@ -174,8 +174,13 @@ def meetsSquare (g : Curve) (s : Surf) : Res (Option (List At)) := do
     throw "a curve and a surface that meet in more than two points aslant are not done"
   | traced _, _ => throw "a traced curve"
 
+/-- The knots of a traced one as floats. -/
+def floats : Curve → Array (F3 × F3)
+  | traced g => g.floats
+  | _ => #[]
+
 /-- Where a curve meets a surface: none where it lies on it. -/
-def meets (g : Curve) (s : Surf) : Res (Option (List At)) := do
+def meets (g : Curve) (s : Surf) (knots : Array (F3 × F3) := g.floats) : Res (Option (List At)) := do
   match g, s with
   | line p v, s@(.torus c' a' R r) =>
     if (v.dot a').isZero then
@@ -223,7 +228,7 @@ def meets (g : Curve) (s : Surf) : Res (Option (List At)) := do
       return some (← both (.circle c a u w r2) (.cyl c' a' p) (.cyl c' a' q))
     throw "a circle aslant to a torus is not done"
   | ellipse .., .torus .. => throw "an ellipse against a torus is not done"
-  | traced g, s => return (g.meets s).map fun l => l.map fun x => .t (Surd.ofRat (floatRat x))
+  | traced g, s => return (g.meets s knots).map fun l => l.map fun x => .t (Surd.ofRat (floatRat x))
   | g, s => g.meetsSquare s
 where
   /-- Where it meets either of two surfaces. -/
@@ -244,7 +249,8 @@ def meetsNear (g : Curve) (s : Surf) (b : Box) : List At :=
   let hi : F3 := ⟨Rat.float b.hi.1, Rat.float b.hi.2.1, Rat.float b.hi.2.2⟩
   let m := (lo + hi).smul 0.5
   let h := F3.len (hi - lo) * 0.5 * 1.01 + 1e-3
-  let f := fun p => (s.poly p : Float)
+  let held := s.held
+  let f := fun (p : F3) => held.at_ p
   match g with
   | .line p v =>
     let p := P3.float p; let v := P3.float v

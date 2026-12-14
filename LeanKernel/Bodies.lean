@@ -1,0 +1,186 @@
+/-
+Bodies by what bounds them: sheets that close round one, what is under a sheet or between it and where it is moved to,
+curves turned or drawn up, the places some guides have at once, an outline that changes as it rises, and one that goes
+along a screw.
+-/
+import LeanKernel.Closed
+import LeanKernel.Loft
+import LeanKernel.Mould
+import LeanKernel.Plainer
+namespace LeanKernel
+
+/-- A spline of exact numbers as sheets, a row of them to each span of its first number. -/
+def Spline.sheets (s : Spline) : Array (Array Net.Skin) :=
+  let knots := fun (l : Array Rat) => l.map fun (q : Rat) => (Surd.ofRat q).float
+  Net.nurbsNet s.d s.e (knots s.us) (knots s.vs) (s.net.map fun (row : Array (P3 × Surd)) => row.map fun ((p, w) : P3 × Surd) =>
+    (⟨⟨p.x.float, p.y.float, p.z.float⟩, w.float⟩ : Net.Pole))
+
+namespace Net
+open scoped FloatConst
+
+/-! ### From sheets -/
+
+/-- The body some sheets close round, each whole and joined to others all round. -/
+def bounded (skins : Array Skin) : Shape :=
+  -- (What tells its inside is made aside, as it needs none as it is. A task, and no thunk: those who wait for a task make
+  -- room for what it waits for itself, where a thunk's keep all the room there is and it is never done.)
+  let s : Task Shape := Task.spawn fun _ => closed skins
+  ⟨skins, fun p => s.get.side p, true⟩
+
+/-- A sheet over a part of its numbers, from one pair of them to another. -/
+def Skin.over (s : Skin) (u0 v0 u1 v1 : Float) : Skin := ⟨fun u v => s.at_ (u0 + (u1 - u0) * u) (v0 + (v1 - v0) * v), s.form⟩
+
+/-- The body between a sheet over a rectangle, in parts, and a level. -/
+def below (top : Array (Array Skin)) (z : Float) : Shape := bounded (under top z)
+
+/-- The sheet that fills a loop of four curves, Coons's with even blends: `south` and `north` go along its first number and
+`west` and `east` along its second, each two from where the others begin. -/
+def coons (south north west east : Path) : Skin :=
+  ⟨fun u v => (south u).mix (north u) v + (west v).mix (east v) u - ((south 0).mix (south 1) u).mix ((north 0).mix (north 1) u) v, .spline⟩
+
+/-- All between a sheet and where it is moved to along its normals, by `d`; straight from the one's borders to the other's. -/
+def thick (s : Skin) (d : Float) : Shape :=
+  let t := s.moved d
+  bounded (#[s, t] ++ (Array.range 4).map fun (i : Nat) => ruled (s.border i) (t.border i))
+
+/-! ### From curves -/
+
+/-- What a closed row of curves turns into, once round a frame's third way: each place `(r, 0, z)` of them is `r` out and `z`
+along. What is on that line itself draws nothing. -/
+def spun (f : Frame) (l : Array Path) : Shape :=
+  let five := (Array.range 5).map fun (i : Nat) => i.real / 4
+  let l := l.filter fun (p : Path) => five.any fun (t : Float) => decide ((p t).x.abs > 1e-12)
+  bounded (l.flatMap fun (p : Path) =>
+    let form : Form := if five.all fun (t : Float) => (p t).z == (p 0).z then .plane (f.at_ 0 0 (p 0).z) f.z else .spline
+    (#[0.0, 1.0] : Array Float).map fun (h : Float) =>
+      (⟨fun u v => let q := p v; let a := pi * (h + u); f.at_ (q.x * a.cos) (q.x * a.sin) q.z, form⟩ : Skin))
+
+/-- The body between some guides: at each number the polygon through their places there, all in one plane where it begins and
+where it ends. There it has a flat face, or none where the guides come together. -/
+def guided (guides : Array Path) (times : Nat := 1) : Shape :=
+  let n := guides.size
+  let at_ := fun (i : Nat) (t : Float) => (guides[i % n]!) t
+  let wide := ((at_ 0 0 - at_ 1 0).len + (at_ 0 1 - at_ 1 1).len)
+  let end_ := fun (t : Float) => if (at_ 0 t - at_ 1 t).len < 1e-9 * wide then (#[] : Array Skin) else facet (guides.map fun (g : Path) => g t)
+  bounded ((Array.range times).flatMap (fun (k : Nat) => (Array.range n).map fun (i : Nat) =>
+    (⟨fun u v => let t := (k.real + v) / times.real; (at_ i t).mix (at_ (i + 1) t) u, .spline⟩ : Skin)) ++ end_ 0 ++ end_ 1)
+
+/-- The body whose section at each height from `z0` to `z1` is what an outline is there, of as many parts at all heights and
+seen whole from `c`. -/
+def layered (f : Frame) (sec : Float → Array Turned) (z0 z1 : Float) (c : Float × Float := (0, 0)) : Shape :=
+  let n := (sec z0).size
+  let place := fun (i : Nat) (z u : Float) => ((sec z)[i]!).path z u
+  let walls := (Array.range n).map fun (i : Nat) => (⟨fun u v => f.put (place i (z0 + (z1 - z0) * v) u), .spline⟩ : Skin)
+  let end_ := fun (z : Float) => lid (f.at_ c.1 c.2 z) ((Array.range n).map fun (i : Nat) => ((fun u => f.put (place i z u)) : Path))
+  -- How far its walls go out, at the most, for each height: they are that much nearer than the section there tells.
+  let h := (z1 - z0) / 16
+  let lean := (Array.range n).foldl (init := 0.0) fun (m : Float) (i : Nat) => (Array.range 256).foldl (init := m) fun (m : Float) (j : Nat) =>
+    let z := z0 + h * (j / 16).real; let u := ((j % 16).real + 0.5) / 16
+    let way := (place i z (u + 1e-3) - place i z (u - 1e-3)).unit
+    max m (((place i (z + h) u - place i z u).cross way).z / h).abs
+  let k := 1 / (1 + lean * lean).sqrt
+  ⟨walls ++ end_ z0 ++ end_ z1, fun p =>
+    let q := f.back p
+    max (k * insideOf (sec (max z0 (min z1 q.z))) (q.x, q.y)) (max (z0 - q.z) (q.z - z1)), true⟩
+
+/-- A curve with places along it and how far apart those are, held so that they are worked out once. -/
+structure Track where
+  path : Path
+  at_ : Array Pt
+  step : Float
+
+def Track.of (f : Path) (n : Nat) : Track :=
+  let q := (Array.range (n + 1)).map fun (i : Nat) => f (i.real / n.real)
+  ⟨f, q, (Array.range n).foldl (fun (m : Float) (i : Nat) => max m (q[i + 1]! - q[i]!).len) 0⟩
+
+/-- How far a place is from it: from those places, and about the ones near enough on the curve itself. -/
+def Track.far (g : Track) (p : Pt) : Float := Id.run do
+  let n := g.at_.size - 1
+  let mut far := g.at_.foldl (fun (m : Float) (q : Pt) => min m (q - p).len) 1e300
+  let near := far + g.step
+  let mut a := 1e300; let mut b := (g.at_[0]! - p).len
+  for i in [0:n + 1] do
+    let c := if i < n then (g.at_[i + 1]! - p).len else 1e300
+    if b ≤ a && b ≤ c && b < near then far := min far (g.path (nearest g.path p (i.real / n.real)) - p).len
+    a := b; b := c
+  return far
+
+/-- Closed curves of the plane of x and y that go round one after another, and the box they are all in. -/
+structure Row where
+  l : Array Track
+  lo : Pt
+  hi : Pt
+
+def Row.of (l : Array Path) : Row :=
+  let l := l.map fun (f : Path) => Track.of f 16
+  let all := l.flatMap fun (g : Track) => g.at_
+  let g := l.foldl (fun (m : Float) (g : Track) => max m g.step) 0; let pad : Pt := ⟨g, g, g⟩
+  ⟨l, all.foldl lower all[0]! - pad, all.foldl upper all[0]! + pad⟩
+
+/-- How far a place is out of what they go round, below zero within. From well outside their box, that to the box. -/
+def Row.far (r : Row) (p : Pt) : Float := Id.run do
+  let dx := max (max (r.lo.x - p.x) (p.x - r.hi.x)) 0; let dy := max (max (r.lo.y - p.y) (p.y - r.hi.y)) 0
+  let away := (dx * dx + dy * dy).sqrt
+  if away > 0.2 * (r.hi - r.lo).len then return away
+  let n := 16
+  let mut far := 1e300; let mut odd := false
+  for g in r.l do
+    let ⟨f, q, step⟩ := g
+    far := min far (g.far p)
+    for i in [0:n] do
+      let a := q[i]!; let b := q[i + 1]!
+      if (a.y > p.y) != (b.y > p.y) then
+        -- (Where it crosses, on the curve itself, if it may be either side.)
+        let x := if p.x < min a.x b.x - step then a.x else if p.x > max a.x b.x + step then a.x else
+          (f (zeroNear (fun t => (f t).y - p.y) ((i.real + (p.y - a.y) / (b.y - a.y)) / n.real) (i.real / n.real) ((i + 1).real / n.real))).x
+        if p.x < x then odd := !odd
+  return if odd then -far else far
+
+/-- A closed row of curves in a frame's plane of x and y, seen whole from `c`, drawn up by `h`: told by how far a place is from
+it, as a sweep asks. (`prism` takes any outlines, holes too, and tells only what is within.) -/
+def drawnUp (f : Frame) (l : Array Path) (h : Float) (c : Pt := ⟨0, 0, 0⟩) : Shape :=
+  let row := Row.of l
+  ⟨(carried #[fun t => { f with o := f.at_ 0 0 (h * t) }] l c).skins, fun p =>
+    let q := f.back p; max (row.far ⟨q.x, q.y, 0⟩) (max (-q.z) (q.z - h)), true⟩
+
+/-! ### Along a screw -/
+
+/-- What an outline in the half plane from a screw's axis draws as it goes along it, as a thread's ridge and a coil are
+given: by how far out and how high, where the half plane goes along `x` at the angle 0. (How far off a place is it tells
+by the half plane through that: well near it, and no more than roughly next to the axis.) -/
+def Screw.thread (s : Screw) (l : Array Turned) (x : Pt := ⟨1, 0, 0⟩) : Shape :=
+  let l := l.flatMap (·.parted)
+  let y := s.z.cross x; let rise := s.rise / (2 * pi); let turn := s.stop - s.start
+  let n := max 1 (turn.abs / pi - 1e-9).ceil.toUInt64.toNat
+  let walls := l.flatMap fun (g : Turned) => (Array.range n).map fun (i : Nat) =>
+    (⟨fun u v => let q := g.path 0 v; let a := s.start + turn * (i.real + u) / n.real;
+      s.o + x.smul (q.x * a.cos) + y.smul (q.x * a.sin) + s.z.smul (q.y + rise * a), .spline⟩ : Skin)
+  let box := l.map fun (g : Turned) => match g with
+    | .line (a, b) (c, d) => ((⟨min a c, min b d, 0⟩ : Pt), (⟨max a c, max b d, 0⟩ : Pt))
+    | .arc (c, d) r _ _ => ((⟨c - r, d - r, 0⟩ : Pt), (⟨c + r, d + r, 0⟩ : Pt))
+  let lo := box.foldl (fun m b => lower m b.1) box[0]!.1; let hi := box.foldl (fun m b => upper m b.2) box[0]!.2
+  -- Where it starts and where it stops, as flat sheets that have it all.
+  let m := (lo + hi).smul 0.5; let half := (hi - lo).smul 0.5
+  let ends := (#[s.start, s.stop] : Array Float).map fun (a : Float) =>
+    let w := x.smul a.cos + y.smul a.sin
+    flat (s.o + w.smul m.x + s.z.smul (m.y + rise * a)) (w.smul (half.x * 1.0531)) (s.z.smul (half.y * 1.0717))
+  -- (Square to the thread it is nearer than in the half plane, the most so next to the axis.)
+  let near := max 1e-9 lo.x; let k := near / (near * near + rise * rise).sqrt
+  let a0 := min s.start s.stop; let a1 := max s.start s.stop
+  ⟨walls ++ ends, fun p => Id.run do
+    let d := p - s.o; let h := d.dot s.z; let u := d.dot x; let v := d.dot y; let r := (u * u + v * v).sqrt
+    let a := Float.atan2 v u
+    -- The turns whose half plane this is, and the one whose outline is the nearest to its height first.
+    let first := ((a0 - pi - a) / (2 * pi)).ceil
+    let many := (((a1 + pi - a) / (2 * pi)).floor - first + 1).toUInt64.toNat
+    let at_ := fun (i : Nat) => a + 2 * pi * (first + i.real)
+    let off := fun (i : Nat) => let z := h - rise * at_ i; max (lo.y - z) (z - hi.y)
+    let one := fun (i : Nat) => let b := at_ i; max (insideOf l (r, h - rise * b)) (max (a0 - b) (b - a1) * r * 0.3)
+    let best := (Array.range many).foldl (fun (j i : Nat) => if off i < off j then i else j) 0
+    let mut far := one best
+    for i in [0:many] do
+      if i != best && off i < far then far := min far (one i)
+    return k * far, false⟩
+
+end Net
+end LeanKernel

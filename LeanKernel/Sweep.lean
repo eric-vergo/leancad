@@ -180,6 +180,7 @@ def Skin.looksOut (s : Skin) (side : Pt → Float) (h : Float) : Bool := Id.run 
 structure Table where
   pts : Array Pt
   parts : Nat
+deriving Inhabited
 
 def Table.sum (pts : Array Pt) (i : Nat) (y x1 x2 x3 all w : Float) : Nat → Pt
   | 0 => let m := 1 / all; ⟨x1 * m, x2 * m, x3 * m⟩
@@ -196,18 +197,23 @@ def Table.at_ (g : Table) (t : Float) : Pt :=
   let i := min (g.parts - 1) (max 0 x).floor.toUInt64.toNat
   Table.sum g.pts (i * 8) ((x - i.real) * 8) 0 0 0 0 1 9
 
-/-- So many parts that they keep to it as well as it is known. -/
-def tabled (f : Path) (tol : Float) : Table := Id.run do
-  let mut g : Table := ⟨(Array.range 9).map fun i => f (i.real / 8), 1⟩
+/-- Some curves worked out together at each place, each in so many parts that they keep to it as well as it is known. -/
+def tabledAll (f : Float → Array Pt) (tols : Array Float) : Array Table := Id.run do
+  let mut pts : Array (Array Pt) := (Array.range 9).map fun i => f (i.real / 8)
+  let mut parts := 1
+  let tables := fun (rows : Array (Array Pt)) (n : Nat) =>
+    ((Array.range tols.size).map fun k => ⟨rows.map fun (x : Array Pt) => x[k]!, n⟩ : Array Table)
   for _ in [0:7] do
-    let m := 2 * g.parts * 8
-    let l := g.pts
-    let finer := (Array.range (m + 1)).map fun i => if i % 2 = 0 then l[i / 2]! else f (i.real / m.real)
-    let old := g
-    let bad := (Array.range (m / 2)).foldl (fun b i => max b (old.at_ ((2 * i + 1).real / m.real) - finer[2 * i + 1]!).len) 0
-    g := ⟨finer, 2 * g.parts⟩
-    if bad < tol then break
-  return g
+    let m := 2 * parts * 8
+    let l := pts; let old := tables pts parts
+    let finer : Array (Array Pt) := (Array.range (m + 1)).map fun i => if i % 2 = 0 then l[i / 2]! else f (i.real / m.real)
+    let kept := (Array.range tols.size).all fun k =>
+      let bad := (Array.range (m / 2)).foldl (fun (b : Float) (i : Nat) => max b (old[k]!.at_ ((2 * i + 1).real / m.real) - finer[2 * i + 1]![k]!).len) 0
+      decide (bad < tols[k]!)
+    pts := finer; parts := 2 * parts
+    if kept then break
+  return tables pts parts
+def tabled (f : Path) (tol : Float) : Table := (tabledAll (fun t => #[f t]) #[tol])[0]!
 
 /-- The parts in a flat sheet of the line where a function that changes evenly over space is zero. -/
 def across (s : Skin) (z : Pt) (h : Pt → Float) (size : Float) : Array (Pt × Pt) := Id.run do

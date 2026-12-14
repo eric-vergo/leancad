@@ -50,14 +50,27 @@ def dec (x : Float) : String :=
 def triple (p : Pt) : String := "(" ++ dec p.x ++ "," ++ dec p.y ++ "," ++ dec p.z ++ ")"
 def point (p : Pt) : W Nat := put ("CARTESIAN_POINT(''," ++ triple p ++ ")")
 
-/-- Where a ball's poles are to be, as a way of whole numbers: well clear of the places its face's edges pass, as the numbers
-of one turn about there without end. The first way that is, or else the one most so. -/
-def poles (o : Pt) (passed : Array Pt) : Int × Int × Int :=
+/-- How a ball's numbers are to lie: the way its poles are and, square to that, the one its turns are told from, in whole
+numbers. Where those begin and end there is a seam from pole to pole, which readers draw where it is on the face: it is to be
+well clear of the places the face's edges pass and of those between them and their middle. The first that is so, or else the
+one most so; and where none is (as on a belt) the poles alone, where the numbers of one turn are without end. -/
+def poles (o : Pt) (passed : Array Pt) : (Int × Int × Int) × (Int × Int × Int) :=
   let ways : List (Int × Int × Int) := [(0, 0, 1), (0, 1, 0), (1, 0, 0), (1, 2, 2), (2, -1, 2), (2, 2, -1), (-1, 2, 2)]
-  let clear := fun ((x, y, z) : Int × Int × Int) =>
-    let w := (⟨Float.ofInt x, Float.ofInt y, Float.ofInt z⟩ : Pt).unit
-    passed.foldl (fun m p => min m ((p - o).unit.cross w).len) 1
-  (ways.find? fun w => clear w > 0.1).getD (ways.foldl (fun b w => if clear w > clear b then w else b) (0, 0, 1))
+  let all := ways.flatMap fun ((x, y, z) : Int × Int × Int) =>
+    ([(z, 0, -x), (-z, 0, x), (0, -z, y), (0, z, -y), (-y, x, 0), (y, -x, 0)] : List (Int × Int × Int)).filterMap fun w =>
+      if w = (0, 0, 0) then none else some ((x, y, z), w)
+  let one := fun ((x, y, z) : Int × Int × Int) => (⟨Float.ofInt x, Float.ofInt y, Float.ofInt z⟩ : Pt).unit
+  let edges := passed.map fun p => (p - o).unit
+  let m := (edges.foldl (· + ·) (⟨0, 0, 0⟩ : Pt)).smul (1 / max 1 edges.size.toFloat)
+  let inner := if m.len < 0.1 then #[] else #[m.unit] ++ edges.map fun e => (e + m.unit).unit
+  let seam := fun ((z, x) : (Int × Int × Int) × (Int × Int × Int)) =>
+    let (z, x) := (one z, one x); let y := z.cross x
+    (edges ++ inner).foldl (fun c e => min c (if e.dot x > 0 then (e.dot y).abs else (e.cross z).len)) (1 : Float)
+  let ends := fun ((z, _) : (Int × Int × Int) × (Int × Int × Int)) => edges.foldl (fun c e => min c (e.cross (one z)).len) (1 : Float)
+  let first := fun (clear : (Int × Int × Int) × (Int × Int × Int) → Float) (well : Float) =>
+    (all.find? fun w => clear w > well).getD (all.foldl (fun b w => if clear w > clear b then w else b) ((0, 0, 1), (1, 0, 0)))
+  let w := first seam 0.3
+  if seam w > 0.05 then w else first ends 0.1
 
 /-- A polynomial by its points of Bézier's, on from `a` to `b`, at as many numbers as its degree: each is gone in by in turn,
 so that what comes out is the point of a spline that has those for its knots. -/
@@ -237,9 +250,9 @@ where plain : Surf → W Nat
   | .plane n d => do
     put ("PLANE(''," ++ ref (← frame (n.smul (d / n.dot n)) n (across n)) ++ ")")
   | .sphere c r2 => do
-    let o := P3.float c; let (x, y, z) := Net.poles ⟨o.x, o.y, o.z⟩ passed
-    let way := vec (Surd.ofRat x) (Surd.ofRat y) (Surd.ofRat z)
-    put ("SPHERICAL_SURFACE(''," ++ ref (← frame c way (if z = 1 then vec 1 0 0 else across way)) ++ "," ++ real (rootIv (Iv.ofSurd r2)) ++ ")")
+    let o := P3.float c; let (z, x) := Net.poles ⟨o.x, o.y, o.z⟩ passed
+    let way := fun ((x, y, z) : Int × Int × Int) => vec (Surd.ofRat x) (Surd.ofRat y) (Surd.ofRat z)
+    put ("SPHERICAL_SURFACE(''," ++ ref (← frame c (way z) (way x)) ++ "," ++ real (rootIv (Iv.ofSurd r2)) ++ ")")
   | .cyl c a r2 => do
     put ("CYLINDRICAL_SURFACE(''," ++ ref (← frame c a (across a)) ++ "," ++ real (rootIv (Iv.ofSurd r2)) ++ ")")
   | .cone c a k2 => do

@@ -38,8 +38,14 @@ def Skin.closest (s : Skin) (p : Pt) (u v : Float) : Float × Float := Id.run do
     if much < 1e-13 then break
   return (u, v)
 
-/-- How far a place is out of a body, below zero within, by its sheets and its edges. -/
-def Shape.far (s : Shape) (edges : Array Crease) : Pt → Float :=
+/-- What tells how far a place is out of a body: its sheets, each with places on it, how far apart those are and what they
+lie within, and its edges with theirs. Held here so that they are worked out once. -/
+structure Away where
+  s : Shape
+  rows : Array (Skin × Array Pt × Float × Pt × Pt)
+  lines : Array (Path × Array Pt)
+
+def Shape.away (s : Shape) (edges : Array Crease) : Away :=
   let n := 12
   let rows := (s.skins.map fun k => Task.spawn fun _ =>
     let at_ := fun (i : Nat) => ((i / (n + 1)).real / n.real, (i % (n + 1)).real / n.real)
@@ -47,10 +53,15 @@ def Shape.far (s : Shape) (edges : Array Crease) : Pt → Float :=
     let step := (Array.range q.size).foldl (fun (m : Float) i => max m (max (if i % (n + 1) = 0 then 0.0 else (q[i]! - q[i - 1]!).len)
       (if i ≤ n then 0.0 else (q[i]! - q[i - n - 1]!).len))) 0
     (k, q, step, q.foldl lower q[0]!, q.foldl upper q[0]!)).map Task.get
-  let lines := edges.map fun e => (e.path, (Array.range 33).map fun i => e.path (i.real / 32))
+  { s, rows, lines := edges.map fun e => (e.path, (Array.range 33).map fun i => e.path (i.real / 32)) }
+
+/-- How far that is, below zero within. -/
+def Away.far (a : Away) (p : Pt) : Float :=
+  let ⟨s, rows, lines⟩ := a
+  let n := 12
   let size := (rows.foldl (fun m r => upper m r.2.2.2.2) rows[0]!.2.2.2.2 - rows.foldl (fun m r => lower m r.2.2.2.1) rows[0]!.2.2.2.1).len
   let h := size * 1e-6
-  fun p => Id.run do
+  Id.run do
     let mut best := 1e300
     for (f, q) in lines do
       let d := q.map fun x => (x - p).len
@@ -70,7 +81,7 @@ def Shape.far (s : Shape) (edges : Array Crease) : Pt → Float :=
         let m := (k.normal u v).unit
         -- (Square below the place, and where the body ends.)
         if (w - m.smul (w.dot m)).len > 1e-7 * size then continue
-        if s.plain || (s.side (o - m.smul h) < 0) != (s.side (o + m.smul h) < 0) then best := e
+        if s.plain.isWhole || (s.side (o - m.smul h) < 0) != (s.side (o + m.smul h) < 0) then best := e
     return if s.side p < 0 then -best else best
 
 /-- Every point within `d` of a body; or, where that is below zero, every point that far from its outside. -/
@@ -90,7 +101,7 @@ def Shape.offset (s : Shape) (d : Float) : Shape :=
     | none => acc.push (p, add #[n] m, 1)
   let balls := corners.flatMap fun (p, l, k) =>
     if k < 3 || l.size < 3 then #[] else if h : l.size = 3 then #[ballPatch p l[0] l[1] l[2] r] else (ball p r).skins
-  let far := s.far edges
-  ⟨walls ++ rounds ++ balls, fun p => far p - d, false⟩
+  let away := s.away edges
+  ⟨walls ++ rounds ++ balls, fun p => away.far p - d, false⟩
 
 end LeanKernel.Net
