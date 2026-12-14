@@ -4,6 +4,7 @@ import LeanKernel.Roll
 import LeanKernel.Carry
 import LeanKernel.Closed
 import LeanKernel.Offset
+import LeanKernel.Ellipsoid
 import LeanKernel.Loft
 import LeanKernel.Follow
 import LeanKernel.Mould
