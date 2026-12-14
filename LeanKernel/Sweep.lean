@@ -325,6 +325,34 @@ def silhouette (body : Shape) (way : Pt → Pt) : Array Path := Id.run do
           (if byU then ka.par[1]! else ka.par[1]! + (kb.par[1]! - ka.par[1]!) * t)
   return out
 
+/-- The least of a function between `a` and `b`, or some value below zero there, from a place `x` in between that
+is lower than both: where the parabola through the three lowest places is least, else by the golden part. -/
+def dip (f : Float → Float) (a x b fx : Float) : Float := Id.run do
+  let mut a := a; let mut b := b; let mut x := x; let mut fx := fx
+  let mut w := x; let mut fw := fx; let mut v := x; let mut fv := fx
+  let mut d := b - a; let mut e := b - a
+  for _ in [0:40] do
+    let m := (a + b) / 2
+    let tol := 1e-9
+    if fx < 0 || (x - m).abs ≤ 2 * tol - (b - a) / 2 then break
+    let r := (x - w) * (fx - fv); let q := (x - v) * (fx - fw)
+    let p := (x - v) * q - (x - w) * r; let q := 2 * (q - r)
+    let s := -p / q
+    let last := e
+    e := d
+    if q != 0 && s.abs < 0.5 * last.abs && a < x + s && x + s < b then d := s
+    else e := if x < m then b - x else a - x; d := 0.3819660112501051 * e
+    let u := if d.abs ≥ tol then x + d else if d > 0 then x + tol else x - tol
+    let fu := f u
+    if fu ≤ fx then
+      if u < x then b := x else a := x
+      v := w; fv := fw; w := x; fw := fx; x := u; fx := fu
+    else
+      if u < x then a := u else b := u
+      if fu ≤ fw || w == x then v := w; fv := fw; w := u; fw := fu
+      else if fu ≤ fv || v == x || v == w then v := u; fv := fu
+  return fx
+
 /-- Whether a function goes below zero from 0 to 1: some value there, or the least it comes to.
 It changes no faster than `rate`, so that from a value far above zero much is passed over. -/
 def least (f : Float → Float) (rate : Float) (n : Nat) : Float := Id.run do
@@ -339,7 +367,7 @@ def least (f : Float → Float) (rate : Float) (n : Nat) : Float := Id.run do
     let fc := if last then 1e300 else f c
     if fc < 0 then return fc
     if fb ≤ fa && fb ≤ fc && fb < rate * (c - a) then
-      let y := f (lowest f a c)
+      let y := dip f a b c fb
       if y < 0 then return y
       best := min best y
     if last then break
