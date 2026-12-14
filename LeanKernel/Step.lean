@@ -82,14 +82,18 @@ so that what comes out is the point of a spline that has those for its knots. -/
 def blossom (l : Array Pt) (a b : Float) (at_ : Array Float) : Pt :=
   (at_.foldl (init := l) fun l t => (Array.range (l.size - 1)).map fun i => (l[i]!).mix l[i + 1]! ((t - a) / (b - a)))[0]!
 
+/-- A polynomial by as many points as one of degree `d` has. -/
+def raised (d : Nat) (p : Array Pt) : Array Pt :=
+  (List.range (d + 1 - p.size)).foldl (init := p) fun (p : Array Pt) _ =>
+    let m := p.size
+    (Array.range (m + 1)).map fun i => if i = 0 then p[0]! else if i = m then p[m - 1]! else (p[i]!).mix p[i - 1]! (i.real / m.real)
+
 /-- Polynomials each from where the last ends, as one spline, its numbers such that it goes on as fast as it came: with each
 knot as few times as that can be. -/
 def putChain (l : Array (Array Pt)) (tol : Float) : W Nat := do
   let n := l.size; let d := l.foldl (fun d p => max d (p.size - 1)) 1
   -- (All of the highest degree there is.)
-  let l := l.map fun p => (List.range (d + 1 - p.size)).foldl (init := p) fun p _ =>
-    let m := p.size
-    (Array.range (m + 1)).map fun i => if i = 0 then p[0]! else if i = m then p[m - 1]! else (p[i]!).mix p[i - 1]! (i.real / m.real)
+  let l := l.map (raised d)
   -- (One may come to rest at its end, and then that says nothing.)
   let still := fun (p : Array Pt) (x : Float) => x < tol || x < 1e-4 * (p[d]! - p[0]!).len
   let mut ts := #[0.0, 1]

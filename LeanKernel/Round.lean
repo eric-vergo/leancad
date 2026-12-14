@@ -107,7 +107,7 @@ def past : Nat → List (Corner × Surd) → Res (List (Corner × Surd))
 /-- What a round between `x` and `y` of the section, outside the disc `d`, takes or fills about one end of its edge,
 run on that far to both sides. -/
 def Corner.run (c : Corner) (t : Stop) (x y : P2) (d : Surf) (far : Surd) : Res Solid := do
-  let ends := some ((⟨t.at_ - t.on.smul far, -t.on, []⟩ : Stop), (⟨t.at_ + t.on.smul far, t.on, []⟩ : Stop))
+  let ends := some ((⟨t.at_ - t.on.smul far, -t.on, [], []⟩ : Stop), (⟨t.at_ + t.on.smul far, t.on, [], []⟩ : Stop))
   match ← Corner.apply { c with convex := false, ends := ends } (unions []) x y (some d) with
   -- (The piece by itself, of what it was added to.)
   | .union _ piece => return piece

@@ -4,6 +4,7 @@ A wall, its rounded foot, a rim, a bevel and a draft are each a part of a profil
 the outline is a plane or a cylinder, and of a round one a cylinder, a cone, a ring or a ball.
 -/
 import LeanKernel.Roll
+import LeanKernel.Loft
 namespace LeanKernel.Net
 open scoped FloatConst
 
@@ -68,7 +69,13 @@ def Turned.along (f : Frame) (g h : Turned) : Array Skin := match g with
     let out : Turned := match h with
       | .line (d0, z0) (d1, z1) => .line (r + s * d0, z0) (r + s * d1, z1)
       | .arc (d, z) k t0 t1 => if s > 0 then .arc (r + d, z) k t0 t1 else .arc (r - d, z) k (pi - t0) (pi - t1)
-    (Array.range many).map fun i => out.over f (a + (b - a) * i.real / many.real) (a + (b - a) * (i + 1).real / many.real)
+    -- (Where it is moved in past its centre the parts beside it meet, and it is there no more.)
+    ((out.parted true).filter fun (g : Turned) => (g.path 0 0.5).x > 0).flatMap fun (g : Turned) => (Array.range many).map fun (i : Nat) =>
+      let s := g.over f (a + (b - a) * i.real / many.real) (a + (b - a) * (i + 1).real / many.real)
+      -- (The inner part of a ring that goes through its own axis is followed as a spline.)
+      match s.form with
+      | .ring _ _ R _ => if R < 0 then ({ s with form := .spline } : Skin) else s
+      | _ => s
 
 def Turned.start : Turned → Float × Float | .line a _ => a | .arc (x, y) r t _ => (x + r * t.cos, y + r * t.sin)
 def Turned.stop : Turned → Float × Float | .line _ b => b | .arc (x, y) r _ t => (x + r * t.cos, y + r * t.sin)
@@ -120,9 +127,10 @@ def Shape.scaled (s : Shape) (k : Float) : Shape :=
     | .ring o z R r => .ring (o.smul k) z (R * k) (r * k)
   ⟨s.skins.map fun f => ⟨fun u v => (f.at_ u v).smul k, form f.form⟩, fun p => k * s.side (p.smul (1 / k)), s.plain⟩
 
-/-- Several bodies with every corner between two of them filled by a ball: its way along each, as far as it
-goes before it touches a third, and there the ball itself. -/
-def filledAll (l : Array Shape) (r : Float) (have_ : Pt → Bool := fun _ => true) : Array Spine × Array Skin := Id.run do
+/-- Several bodies with every corner between two of them (those `pair` takes, by their numbers) filled by a ball: its way
+along each, as far as it goes before it touches a third, and there the ball itself. -/
+def filledAll (l : Array Shape) (r : Float) (have_ : Pt → Bool := fun _ => true) (pair : Nat → Nat → Bool := fun _ _ => true) :
+    Array Spine × Array Skin := Id.run do
   let mut out := #[]; let mut balls : Array (Pt × Skin) := #[]
   let n := 64
   -- How near the ball's middle is to a sheet, square below it, with where that is.
@@ -131,6 +139,7 @@ def filledAll (l : Array Shape) (r : Float) (have_ : Pt → Bool := fun _ => tru
     ((q - p).len, u, v)
   let within := fun (u v : Float) => -1e-9 < u && u < 1 + 1e-9 && -1e-9 < v && v < 1 + 1e-9
   for i in [0:l.size] do for j in [0:i] do
+    if !pair j i then continue
     for s in ways l[j]! l[i]! r true have_ do
       let mut cuts : Array Float := #[0, 1]
       for k in [0:l.size] do
@@ -166,5 +175,14 @@ def filledAll (l : Array Shape) (r : Float) (have_ : Pt → Bool := fun _ => tru
           let (d, u, v) := gap f c 0.5 0.5; !within u v || d > r * (1 - 1e-6))
         if clear then out := out.push (if at_.size = 2 then s else s.part a b)
   return (out, balls.map (·.2))
+
+/-- A body with every corner between it and what it stands on filled by a ball, and by the ball itself each it touches two
+of those at: those are no part of it, but with them it is one body so rounded. What several have in common, each standing
+so, is rounded too, and where two of them meet at an edge that stands out their rounds meet in a mitre. -/
+def Shape.rooted (s : Shape) (on : Array Shape) (r : Float) (have_ : Pt → Bool := fun _ => true) : Shape :=
+  let (roots, balls) := filledAll (on.push s) r have_ fun _ i => i == on.size
+  if roots.isEmpty then s else
+    let t := s.filled roots (2 * r)
+    ⟨t.skins ++ balls, t.side, false⟩
 
 end LeanKernel.Net

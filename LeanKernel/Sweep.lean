@@ -178,41 +178,55 @@ def Skin.looksOut (s : Skin) (side : Pt → Float) (h : Float) : Bool := Id.run 
 
 /-- A curve that is slow to work out, as polynomials through places on it. -/
 structure Table where
-  pts : Array Pt
+  pts : FloatArray
   parts : Nat
 deriving Inhabited
 
-def Table.sum (pts : Array Pt) (i : Nat) (y x1 x2 x3 all w : Float) : Nat → Pt
+/-- (`i` is where the numbers of the first of its nine places are.) -/
+def Table.sum (pts : FloatArray) (i : Nat) (y x1 x2 x3 all w : Float) : Nat → Pt
   | 0 => let m := 1 / all; ⟨x1 * m, x2 * m, x3 * m⟩
   | n + 1 =>
     let k := 8 - n
     let e := y - k.real
-    let p := pts[i + k]!
-    if e == 0 then p else
+    let j := i + 3 * k
+    if e == 0 then ⟨pts.get! j, pts.get! (j + 1), pts.get! (j + 2)⟩ else
       let c := w / e
       -- (The weights: 1, -8, 28, …)
-      Table.sum pts i y (x1 + c * p.x) (x2 + c * p.y) (x3 + c * p.z) (all + c) (-w * (8 - k.real) / (k.real + 1)) n
+      Table.sum pts i y (x1 + c * pts.get! j) (x2 + c * pts.get! (j + 1)) (x3 + c * pts.get! (j + 2)) (all + c) (-w * (8 - k.real) / (k.real + 1)) n
 def Table.at_ (g : Table) (t : Float) : Pt :=
   let x := t * g.parts.real
   let i := min (g.parts - 1) (max 0 x).floor.toUInt64.toNat
-  Table.sum g.pts (i * 8) ((x - i.real) * 8) 0 0 0 0 1 9
+  Table.sum g.pts (i * 24) ((x - i.real) * 8) 0 0 0 0 1 9
 
-/-- Some curves worked out together at each place, each in so many parts that they keep to it as well as it is known. -/
+/-- Some curves worked out together at each place, each in so many parts that they keep to it as well as it is known: to its
+`tol`, or, where twice the parts bring one within ten times that not half as near again, in as many as kept to it the best.
+(What is left then is how closely its places are worked out. More parts follow that only, and are worse the more they are.)
+One that comes that near in no number of parts is in the most there are: it has places that are known less well, as where a
+way ends, and those spoil the part they are in, however near all the others are. -/
 def tabledAll (f : Float → Array Pt) (tols : Array Float) : Array Table := Id.run do
   let mut pts : Array (Array Pt) := (Array.range 9).map fun i => f (i.real / 8)
   let mut parts := 1
-  let tables := fun (rows : Array (Array Pt)) (n : Nat) =>
-    ((Array.range tols.size).map fun k => ⟨rows.map fun (x : Array Pt) => x[k]!, n⟩ : Array Table)
+  let table := fun (rows : Array (Array Pt)) (n k : Nat) => (⟨floats (rows.map fun (x : Array Pt) => x[k]!), n⟩ : Table)
+  -- Of each the best there is, how far that is off, and whether it stays so.
+  let mut best : Array (Table × Float × Bool) := (Array.range tols.size).map fun (k : Nat) => (table pts 1 k, 1e300, false)
   for _ in [0:7] do
-    let m := 2 * parts * 8
-    let l := pts; let old := tables pts parts
+    let n := parts; let m := 2 * n * 8
+    let l := pts; let had := best
     let finer : Array (Array Pt) := (Array.range (m + 1)).map fun i => if i % 2 = 0 then l[i / 2]! else f (i.real / m.real)
-    let kept := (Array.range tols.size).all fun k =>
-      let bad := (Array.range (m / 2)).foldl (fun (b : Float) (i : Nat) => max b (old[k]!.at_ ((2 * i + 1).real / m.real) - finer[2 * i + 1]![k]!).len) 0
-      decide (bad < tols[k]!)
-    pts := finer; parts := 2 * parts
-    if kept then break
-  return tables pts parts
+    best := (Array.range tols.size).map fun (k : Nat) =>
+      let (t, least, kept) := had[k]!; let tol := tols[k]!
+      if kept then (t, least, true) else
+        let old := table l n k
+        let bad := (Array.range (m / 2)).foldl (fun (b : Float) (i : Nat) => max b (old.at_ ((2 * i + 1).real / m.real) - finer[2 * i + 1]![k]!).len) 0
+        if bad < tol then (table finer (2 * n) k, bad, true)
+        else if bad < least then (old, bad, decide (bad < 10 * tol) && decide (bad > 0.5 * least))
+        else (t, least, decide (least < 10 * tol))
+    pts := finer; parts := 2 * n
+    if best.all fun (x : Table × Float × Bool) => x.2.2 then break
+  let rows := pts; let n := parts
+  return (Array.range tols.size).map fun (k : Nat) =>
+    let (t, _, kept) := best[k]!
+    if kept then t else table rows n k
 def tabled (f : Path) (tol : Float) : Table := (tabledAll (fun t => #[f t]) #[tol])[0]!
 
 /-- The parts in a flat sheet of the line where a function that changes evenly over space is zero. -/

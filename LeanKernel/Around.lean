@@ -60,8 +60,9 @@ def Motion.goesOver (m : Motion) (body : Shape) (side : Pt → Float) (faces : A
     let parts := match found with | some l => l | none => level3 g 6 6 6
     nets (parts.map fun (w : Float → Float → Pt) => fun (u v : Float) => at_ (w u v))).flatMap Task.get
   -- (An edge in parts, of which those far off are left out before they are told any closer: not at its middle, along
-  -- which a face may touch.)
-  let n := 4
+  -- which a face may touch. Few, as it is told about where it comes to the other alone: more of them come there in more
+  -- pieces, each crossed with all.)
+  let n := 2
   let cut := fun (i : Nat) (u : Float) =>
     let place := fun (i : Nat) => if i = 0 then 0.0 else if i ≥ n then 1.0 else (i.real + 0.17) / n.real
     place i + (place (i + 1) - place i) * u

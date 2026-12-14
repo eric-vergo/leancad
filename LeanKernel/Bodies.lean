@@ -93,6 +93,25 @@ def Track.of (f : Path) (n : Nat) : Track :=
   let q := (Array.range (n + 1)).map fun (i : Nat) => f (i.real / n.real)
   ⟨f, q, (Array.range n).foldl (fun (m : Float) (i : Nat) => max m (q[i + 1]! - q[i]!).len) 0⟩
 
+/-- The number of a curve nearest to a place, between two it is nearer than at. By how fast the distance changes and how that
+does, and halved where that leads out or is no least: from a place by where the curve's bend has its middle that is next to
+nothing, and any step that does not reckon with it stops well short. -/
+def nearestIn (f : Path) (p : Pt) (t lo hi : Float) : Float := Id.run do
+  let mut x := t; let mut lo := lo; let mut hi := hi
+  for _ in [0:40] do
+    let h := 1e-6; let g := 1e-4
+    let m := f x; let w := p - m
+    let d := (f (x + h) - f (x - h)).smul (0.5 / h)
+    let bend := (f (x + g) + f (x - g) - m.smul 2).smul (1 / (g * g))
+    let e := w.dot d; let k := d.dot d - w.dot bend
+    if e > 0 then lo := x else hi := x
+    let y := x + e / k
+    let y := if k > 0 && lo ≤ y && y ≤ hi then y else (lo + hi) / 2
+    let done : Bool := (y - x).abs < 1e-12
+    x := y
+    if done then break
+  return x
+
 /-- How far a place is from it: from those places, and about the ones near enough on the curve itself. -/
 def Track.far (g : Track) (p : Pt) : Float := Id.run do
   let n := g.at_.size - 1
@@ -101,7 +120,9 @@ def Track.far (g : Track) (p : Pt) : Float := Id.run do
   let mut a := 1e300; let mut b := (g.at_[0]! - p).len
   for i in [0:n + 1] do
     let c := if i < n then (g.at_[i + 1]! - p).len else 1e300
-    if b ≤ a && b ≤ c && b < near then far := min far (g.path (nearest g.path p (i.real / n.real)) - p).len
+    if b ≤ a && b ≤ c && b < near then
+      let t := i.real / n.real; let h := 1 / n.real
+      far := min far (g.path (nearestIn g.path p t (max 0 (t - h)) (min 1 (t + h))) - p).len
     a := b; b := c
   return far
 
@@ -117,11 +138,12 @@ def Row.of (l : Array Path) : Row :=
   let g := l.foldl (fun (m : Float) (g : Track) => max m g.step) 0; let pad : Pt := ⟨g, g, g⟩
   ⟨l, all.foldl lower all[0]! - pad, all.foldl upper all[0]! + pad⟩
 
-/-- How far a place is out of what they go round, below zero within. From well outside their box, that to the box. -/
-def Row.far (r : Row) (p : Pt) : Float := Id.run do
+/-- How far a place is out of what they go round, below zero within. From outside their box by well more than `reach`, that
+to the box. -/
+def Row.far (r : Row) (p : Pt) (reach : Float := 0) : Float := Id.run do
   let dx := max (max (r.lo.x - p.x) (p.x - r.hi.x)) 0; let dy := max (max (r.lo.y - p.y) (p.y - r.hi.y)) 0
   let away := (dx * dx + dy * dy).sqrt
-  if away > 0.2 * (r.hi - r.lo).len then return away
+  if away > reach + 0.2 * (r.hi - r.lo).len then return away
   let n := 16
   let mut far := 1e300; let mut odd := false
   for g in r.l do
@@ -142,6 +164,14 @@ def drawnUp (f : Frame) (l : Array Path) (h : Float) (c : Pt := ⟨0, 0, 0⟩) :
   let row := Row.of l
   ⟨(carried #[fun t => { f with o := f.at_ 0 0 (h * t) }] l c).skins, fun p =>
     let q := f.back p; max (row.far ⟨q.x, q.y, 0⟩) (max (-q.z) (q.z - h)), true⟩
+
+/-- The same with its walls leaning out by an angle as they rise, each straight: at every height the curve that far beside it. -/
+def splayed (f : Frame) (l : Array Path) (h angle : Float) (c : Pt := ⟨0, 0, 0⟩) : Shape :=
+  let row := Row.of l; let k := angle.tan
+  let at_ := fun (z : Float) => l.map fun (g : Path) => ((fun (t : Float) => let p := (g.beside (k * z)) t; f.at_ p.x p.y z) : Path)
+  let low := at_ 0; let high := at_ h
+  ⟨low.zipWith (fun (a b : Path) => ruled a b) high ++ lid (f.at_ c.x c.y 0) low ++ lid (f.at_ c.x c.y h) high, fun p =>
+    let q := f.back p; max (row.far ⟨q.x, q.y, 0⟩ (max 0 (k * q.z)) - k * q.z) (max (-q.z) (q.z - h)), true⟩
 
 /-! ### Along a screw -/
 

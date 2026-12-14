@@ -163,18 +163,28 @@ structure Stop where
   /-- The way on out of the edge. -/
   on : P3
   faces : List (Surf × Bool)
+  /-- Faces that it ends at and only touches, on the side it is on: what goes along it goes no further than they do. -/
+  beside : List (Surf × Bool)
 
 /-- What is there where an edge, or the curve it is part of, leaves `p` by `d`, bending by `e`. -/
 def stopAt (b : Brep) (g : Edge) (p d e : P3) : Stop :=
+  -- (One that only comes back the way it came, as beside a round wall that the edge touches, is no going on.)
+  let goesOn := fun (w : P3) => d.parallel w && decide ((d.dot w).sign > 0)
   let runsOn := b.edges.any fun h => h.curve != g.curve && match h.ends with
-    | some (x, y) => [x, y].any fun x => Brep.nearly (h.curve.point x) p && d.parallel (h.curve.way x)
+    | some (x, y) => (Brep.nearly (h.curve.point x) p && goesOn (h.curve.way x)) || (Brep.nearly (h.curve.point y) p && goesOn (-(h.curve.way y)))
     | none => false
-  let faces := if runsOn then [] else b.surfs.zipIdx.filterMap fun (s, i) =>
+  let met := if runsOn then [] else b.surfs.zipIdx.filterMap fun (s, i) =>
     if g.uses.any (·.surf = i) || s.side p ≠ 0 then none else
-      let here := s.sideJet (Surf.along p (-d) e); let there := s.sideJet (Surf.along p d e)
-      if here = there then none else some (s, if here = 0 then there < 0 else here > 0)
+      some (s, i, s.sideJet (Surf.along p (-d) e), s.sideJet (Surf.along p d e))
+  let faces := met.filterMap fun (s, _, here, there) =>
+    if here = there then none else some (s, (if here = 0 then decide (there < 0) else decide (here > 0)))
+  let ending := b.edges.flatMap fun h => match h.ends with
+    | some (x, y) => if [x, y].any fun x => Brep.nearly (h.curve.point x) p then h.uses.map (·.surf) else []
+    | none => []
+  let beside := met.filterMap fun (s, i, here, there) =>
+    if here = there && here ≠ 0 && ending.contains i then some (s, decide (here > 0)) else none
   let square := faces.all fun (s, _) => match s with | .plane n _ => n.parallel d | _ => false
-  ⟨p, d, if square then [] else faces⟩
+  ⟨p, d, if square then [] else faces, beside⟩
 
 /-- An edge with what its section is made of. -/
 structure Corner where
@@ -290,7 +300,7 @@ def Corner.between (c : Corner) (l : List P2) (s : List Solid) : Res Solid := do
         let next := on.foldl (fun m x => min m (x.2.getD (2 * x.1 + 1))) (2 * far + 1)
         return if t.faces.isEmpty then t.at_ else t.at_ + t.on.smul (Surd.ofRat (floatRat ((far + max far next) / 2)))
       let (p, q) := (← reach x, ← reach y)
-      let sides := [(Surf.plane x.on (x.on.dot p), false), (Surf.plane y.on (y.on.dot q), false)] ++ x.faces ++ y.faces
+      let sides := [(Surf.plane x.on (x.on.dot p), false), (Surf.plane y.on (y.on.dot q), false)] ++ x.faces ++ y.faces ++ x.beside ++ y.beside
       pure (fun s => .ok (s ∩ prim sides none), box (l.flatMap fun r => [p, q].map fun z => Box.point (z + i.smul r.1 + n.smul r.2)))
     | ends, some (o, k) => do
       let big := fun (f : P2 → Surd) => l.foldl (fun m x => max m (up (f x).abs)) 0
@@ -306,7 +316,8 @@ def Corner.between (c : Corner) (l : List P2) (s : List Solid) : Res Solid := do
         let some m := LeanKernel.between (turns y.at_) (1, 0) | throw "a rim with no rest"
         let p := if x.faces.isEmpty then x.at_ else back m
         let q := if y.faces.isEmpty then y.at_ else back m
-        let faces := fun (s : Solid) => if (x.faces ++ y.faces).isEmpty then s else s ∩ prim (x.faces ++ y.faces) none
+        let all := x.faces ++ y.faces ++ x.beside ++ y.beside
+        let faces := fun (s : Solid) => if all.isEmpty then s else s ∩ prim all none
         -- No place of the arc from `p` to `q` is further from its chord than its middle is (past half a turn, from the
         -- chord's own middle), and none of the section further from the edge than twice its corners are.
         let box := if !x.faces.isEmpty && !y.faces.isEmpty then box else
