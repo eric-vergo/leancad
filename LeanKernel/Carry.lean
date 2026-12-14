@@ -427,6 +427,43 @@ def Motion.turnsBackAt (m : Motion) (f : Path) (x d : Float) (back : Float → F
   let p := seen e
   return Float.atan2 (p.dot (z.cross y)) (p.dot y)
 
+/-- Where, from `x` to `y`, what depends on a place and a time comes the nearest to nothing, for each time from `t0` to `t1`,
+and the logarithm of how far from there it is twice that: none where that is nowhere under a 32nd of the way from `x`
+to `y`, which a net halved a few times holds as it is (either way it is the same surface). Its way turns about there, however near it comes, as `sinh` goes: evenly, if the
+places are counted so. -/
+def nearMiss (w : Float → Float → Pt) (x y t0 t1 : Float) : Option Table := do
+  let n := 32; let h := 1e-4
+  let at_ := fun (i j : Nat) => (x + (y - x) * i.real / n.real, j.real / n.real)
+  let (_, i, j) := (Array.range (n + 1)).foldl (init := (1e300, 0, 0)) fun l i => (Array.range (n + 1)).foldl (init := l) fun (far, a, b) j =>
+    let (u, v) := at_ i j; let d := (w u (t0 + (t1 - t0) * v)).len
+    if d < far then (d, i, j) else (far, a, b)
+  let found := fun (u v : Float) => Id.run do
+    let t := t0 + (t1 - t0) * v; let mut u := u
+    for _ in [0:20] do
+      let (a, b, c) := (w (u - h) t, w u t, w (u + h) t)
+      let d := (c.dot c - a.dot a) / (2 * h); let bend := (c.dot c + a.dot a - 2 * b.dot b) / (h * h)
+      if !(bend > 0) then return none
+      let e := d / bend; u := u - max (-0.05) (min 0.05 e)
+      if e.abs < 1e-13 then break
+    return some (u, (w u t).len / ((w (u + h) t - w (u - h) t).len / (2 * h)))
+  let (u, v) := at_ i j
+  let _ ← found u v
+  -- (Followed from there both ways.)
+  let steps := 4 * n
+  let mut l := Array.replicate (steps + 1) u
+  for (to, many) in [(1.0, steps - 4 * j), (-1, 4 * j)] do
+    let mut u := u
+    for k in [0:many + 1] do
+      let i := (4 * j).real + to * k.real
+      (u, _) ← found u (i / steps.real)
+      l := l.set! i.round.toUInt64.toNat u
+  let seeds := l
+  let near := (Array.range (steps + 1)).foldl (fun m k => min m ((found seeds[k]! (k.real / steps.real)).getD (0, 1e300)).2) 1e300
+  guard (near < (y - x).abs / 32)
+  return tabled (fun v => match found seeds[(v * steps.real).round.toUInt64.toNat]! v with
+    | some (u, e) => ⟨u, e.log, 0⟩
+    | none => ⟨seeds[0]!, 0, 0⟩) 1e-9
+
 /-- What all that is within `r` of a closed curve of a body touches along: each side of the curve square to how it
 goes. Where it goes along itself that is no way at all, and beside it every way there is. Such moments are places
 by themselves, the way turning once about each, or a place of the curve all the time, where it turns round. The
@@ -523,10 +560,18 @@ def Motion.tube (m : Motion) (f : Path) (r : Float) (times : Nat := 2) : Array W
           let (x, y) := if q + 1 = many && last && !(q = 0 && hard) then (y, x) else (x, y)
           let hard := turns.find? fun l => (round (l.1 - x)).abs < 1e-9
           for p in [0:parts] do
+            let miss := if hard.isSome then none else
+              nearMiss w x y (t0 + (t1 - t0) * p.real / parts.real) (t0 + (t1 - t0) * (p.real + 1) / parts.real)
             out := out.push fun s v =>
               let t := t0 + (t1 - t0) * (p.real + v) / parts.real
               match hard with
-              | none => put (x + (y - x) * s) t (w (x + (y - x) * s) t).unit
+              | none =>
+                let u := match miss with
+                  | none => x + (y - x) * s
+                  | some l =>
+                    let k := l.at_ v; let e := k.y.exp; let a := ((x - k.x) / e).asinh; let b := ((y - k.x) / e).asinh
+                    if s == 0 then x else if s == 1 then y else k.x + e * (a + (b - a) * s).sinh
+                put u t (w u t).unit
               | some (_, one, two) =>
                 let sign : Float := if y > x then 1 else -1
                 let from_ := at_ (if sign * d > 0 then one else two).1 t

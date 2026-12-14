@@ -393,7 +393,10 @@ def arcsOf (s t : Surf) (b : Box) : List Arc := Id.run do
   let mut ends : Array Float := #[]
   for u in sorted do
     match ends.back? with
-    | some w => if u - w > 1e-9 * wide then ends := ends.push u
+    | some w =>
+      -- (Two roots that pass each other run together a little before and after: they do at one place, the middle.)
+      if u - w < 1e-5 * wide && (sig ((u + w) / 2)).any id then ends := ends.set! (ends.size - 1) ((u + w) / 2)
+      else if u - w > 1e-9 * wide then ends := ends.push u
     | none => ends := ends.push u
   let mut out : List Arc := []
   for i in [1:ends.size] do
@@ -403,7 +406,8 @@ def arcsOf (s t : Surf) (b : Box) : List Arc := Id.run do
     for k in [0:count] do
       let sample := fun (m : Nat) => Id.run do
         let mut pts : Array F3 := #[]
-        -- From the middle out, each root the nearest to where the last two point.
+        -- From the middle out, each root the nearest to where the last three point: by their parabola, as the places come
+        -- nearer by squares toward an end, where by a line the next would be past it, on the other root that runs in there.
         let v0 := (real near g l)[k]!.v
         let place := fun (j : Nat) => (a + b) / 2 - (b - a) / 2 * (3.141592653589793 * j.real / m.real).cos
         let far : Float → Float → Float := fun x y => match g with
@@ -414,16 +418,16 @@ def arcsOf (s t : Surf) (b : Box) : List Arc := Id.run do
           | _ => x
         let walk := fun (js : List Nat) => Id.run do
           let mut row : Array F3 := #[]
-          let mut last := v0; let mut before := v0; let mut first := true
+          let mut last := v0; let mut before := v0; let mut third := v0; let mut known := 0
           for j in js do
             let (g', l') := all (place j)
-            let guess := if first then last else 2 * last - before
+            let guess := if known = 0 then last else if known = 1 then 2 * last - before else 3 * (last - before) + third
             let edge := j = 0 || j = m
             let pool := l'.filter fun x => x.off < (if edge then 1e-3 else 1e-5)
             let pool := if pool.isEmpty then l' else pool
             let mut best := pool[0]!
             for x in pool do if far x.v guess < far best.v guess then best := x
-            before := last; last := unwrap best.v last; first := false
+            third := before; before := last; last := unwrap best.v last; known := known + 1
             if edge then
               -- (Two that run together there are one place.)
               let twins := pool.filter fun x => far x.v last < 3e-6
@@ -520,7 +524,9 @@ def meets (g : Arc) (s : Surf) : Option (List Float) := Id.run do
   let f := fun x => s.away (g.at_ x).1
   let mut out : List Float := []
   let n := g.size
-  for i in [0:n] do
+  -- (What is on it all the way from an end is that end's: it sets out along it.)
+  let on := fun (d : Float) => d.abs < 3e-9
+  for i in [(ds.takeWhile on).size:n - (ds.reverse.takeWhile on).size] do
     let a := ds[i]!; let b := ds[i + 1]!
     if i > 0 && a.abs < 3e-9 then out := i.real :: out
     else if (a < 0 && b > 0) || (a > 0 && b < 0) then
