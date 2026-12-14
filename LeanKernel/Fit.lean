@@ -73,11 +73,20 @@ def node (d i : Nat) : Float := (1 - (pi * i.real / d.real).cos) / 2
 def checks : Array Float := #[0.03, 0.17, 0.41, 0.59, 0.83, 0.97]
 def spots (d : Nat) : Array Float := (Array.range (d + 1)).map (node d) ++ checks
 
-def blend (l : Array Pt) (w : Array Float) : Pt := (Array.range w.size).foldl (fun p i => p + (l[i]!).smul w[i]!) ⟨0, 0, 0⟩
+def blendFrom (l : Array Pt) (w : Array Float) (i : Nat) (x y z : Float) : Nat → Pt
+  | 0 => ⟨x, y, z⟩
+  | n + 1 => let p := l[i]!; let k := w[i]!; blendFrom l w (i + 1) (x + p.x * k) (y + p.y * k) (z + p.z * k) n
+def blend (l : Array Pt) (w : Array Float) : Pt := blendFrom l w 0 0 0 0 w.size
 
 /-- How much of each of its values at its nodes a polynomial has at a number (Lagrange's). -/
 def weights (d : Nat) (t : Float) : Array Float :=
-  (Array.range (d + 1)).map fun a => (Array.range (d + 1)).foldl (fun w b => if b = a then w else w * ((t - node d b) / (node d a - node d b))) 1
+  let x := (Array.range (d + 1)).map (node d)
+  (Array.range (d + 1)).map fun (a : Nat) => (Array.range (d + 1)).foldl
+    (fun (w : Float) (b : Nat) => if b = a then w else w * ((t - x[b]!) / (x[a]! - x[b]!))) 1
+
+/-- For each degree and each lower one, how much of its values at its nodes it has at the spots of that. -/
+def lowered : Array (Thunk (Array (Array (Array Float)))) := (Array.range (highest + 1)).map fun (d : Nat) => Thunk.mk fun _ =>
+  (Array.range d).map fun (e : Nat) => (spots e).map (weights d)
 
 /-- For each degree, what takes the values at the nodes to the points of Bézier's, and to those where it is asked. -/
 def tables : Array (Array (Array Float) × Array (Array Float)) := (Array.range (highest + 1)).map fun d =>
@@ -99,7 +108,8 @@ def strays (d : Nat) (l : Array Pt) : Float :=
 of the lowest that does. -/
 def polesOf (d : Nat) (l : Array Pt) (tol : Float) : Option (Array Pt) :=
   if !(strays d l < tol) then none else
-    let at_ := fun (e : Nat) => (spots e).map fun t => blend l (weights d t)
+    let all := (lowered[d]!).get
+    let at_ := fun (e : Nat) => (all[e]!).map (blend l)
     let e := ((List.range (d - 1)).map (· + 1)).find? fun e => strays e (at_ e) < tol
     some (through (match e with | some e => (at_ e).extract 0 (e + 1) | none => l.extract 0 (d + 1)))
 

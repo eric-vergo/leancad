@@ -67,22 +67,51 @@ def Strand.evenly (s : Strand) (a b : Skin) (size : Float) : Array (Float → Ar
     i := j
   return out
 
+/-- With its ends where `tip` has them, if it tells. (What was beside one no further than that was moved goes with it.) -/
+def Strand.tipped (s : Strand) (tip : Knot → Option Knot) : Strand := Id.run do
+  if s.knots.size < 2 then return s
+  let x := s.knots[0]!; let y := s.knots.back!
+  let p := tip x; let q := tip y
+  if p.isNone && q.isNone then return s
+  let x' : Knot := p.getD x; let y' : Knot := q.getD y
+  let inner := (s.knots.extract 1 (s.knots.size - 1)).filter fun (k : Knot) =>
+    decide ((k.p - x'.p).len > 3 * (x'.p - x.p).len) && decide ((k.p - y'.p).len > 3 * (y'.p - y.p).len)
+  return { s with knots := (#[x'] ++ inner).push y' }
+
 /-- The patches of a sheet, fine for its own size. -/
 def Skin.spread (s : Skin) : Grid := let g := s.grid 1e300; s.grid ((g.hi - g.lo).len / 1.7320508 / 16)
 
-/-- The curves two sheets share, each smooth in its numbers, with the size of what the two are in. -/
-def crossed (a b : Skin) (ga gb : Grid) : Array (Float → Array Float) × Float :=
+/-- The curves two sheets share, each smooth in its numbers, with the size of what the two are in. `tip`: for that size, where
+one ends if that is known better than by where a border passes a sheet. -/
+def crossed (a b : Skin) (ga gb : Grid) (tip : Float → Knot → Option Knot := fun _ _ => none) : Array (Float → Array Float) × Float :=
   if !meets ga.lo ga.hi gb.lo gb.hi then (#[], 0) else
   -- (Nor if no patch of the one comes near one of the other.)
-  let boxes := Boxes.of (gb.cells.map fun c => (c.lo, c.hi))
-  if !ga.cells.any (fun c => !(boxes.meeting c.lo c.hi).isEmpty) then (#[], 0) else
+  if !(ga.tree.get.meeting gb.lo gb.hi).any (fun (i : Nat) => let c := ga.cells[i]!; !(gb.tree.get.meeting c.lo c.hi).isEmpty) then (#[], 0) else
   let size := ((upper ga.hi gb.hi) - (lower ga.lo gb.lo)).len / 1.7320508
-  ((shared a b ga gb size).flatMap fun s => s.evenly a b size, size)
+  ((shared a b ga gb size).flatMap fun s => (s.tipped (tip size)).evenly a b size, size)
+
+/-- Where a ball of radius `r` touches both its sheets at one place, or at two across from each other, if a way of it ends
+there: at `k`, as near as a border told. The two its centre is on touch there too, so that how far they are apart tells the
+place by no more than the root of how well they are known. Which way the ball's two touching places lie from it tells it as
+well as any other is: those are one way there. (Where it ends by a border of a sheet, that has to be on that still.) -/
+def lastTouch (a b a' b' : Skin) (r size : Float) (k : Knot) : Option Knot := do
+  let way := fun (s s' : Skin) (u v : Float) => ((s.at_ u v - s'.at_ u v).smul (1 / r) : Pt)
+  let n := (way a a' k.par[0]! k.par[1]!).unit; let m := (way b b' k.par[2]! k.par[3]!).unit
+  guard ((n.cross m).len < 1e-3)
+  let same : Float := if n.dot m < 0 then -1 else 1
+  let e := n.across; let f := n.cross e
+  let x ← root (fun (x : Array Float) =>
+    let d := (both a' b' x).smul (1 / size); let w := way a a' x[0]! x[1]! - (way b b' x[2]! x[3]!).smul same
+    #[d.dot e, d.dot f, w.dot e, w.dot f]) k.par 1e-2 1e-9
+  let p := a'.at_ x[0]! x[1]!
+  guard ((p - k.p).len < size * 1e-5 && (both a' b' x).len < held * size)
+  guard ((Array.range 4).all fun (i : Nat) => !rim k.par[i]! || (x[i]! - k.par[i]!).abs < 1e-6)
+  return { k with p, par := x }
 
 /-- The ways of a ball of radius `r` that touches two sheets `a` and `b`, by those moved to where its centre may be and
 their patches. -/
 def spinesOf (a b a' b' : Skin) (ga gb : Grid) (r : Float) : Array Spine :=
-  let (l, size) := crossed a' b' ga gb
+  let (l, size) := crossed a' b' ga gb (fun (size : Float) (k : Knot) => lastTouch a b a' b' r size k)
   l.map fun f =>
     let t := tabledAll (fun t => let x := f t; let c := a'.at_ x[0]! x[1]!
       #[c, (a.at_ x[0]! x[1]! - c).unit, (b.at_ x[2]! x[3]! - b'.at_ x[2]! x[3]!).unit]) #[size * 1e-11, 1e-11, 1e-11]
@@ -279,12 +308,11 @@ def Shape.rounded (s : Shape) (l : Array Spine) (reach : Float) (real : Spine �
   let w := wedge l reach real
   ⟨s.skins ++ l.map Spine.sheet, fun p => let d := s.side p; if d > 0 then d else max d (-(w.at_ p)), false⟩
 
-/-- What a ball fills between two walls along `s`, down to what both stand on (`base`, as a body that has it as its
-boundary), and its edge there rounded by a ball of radius `r` inside: that goes on round the fill from the one wall's own
+/-- What a ball fills between two walls along `s`, down to what both stand on (`base`, below zero on the body's side of it),
+and its edge there rounded by a ball of radius `r` inside, along `feet`: that goes on round the fill from the one wall's own
 round to the other's. A body to be one with the walls', whose edges there are rounded already. -/
-def Spine.footed (s : Spine) (base : Shape) (r reach : Float) : Shape :=
+def Spine.footedAlong (s : Spine) (feet : Array Spine) (base : Pt → Float) (r reach : Float) : Shape :=
   let fill := wedge #[s] reach
-  let feet := ways ⟨#[s.sheet], fill.at_, false⟩ base r false
   -- How far in past that ball's middle it goes: the walls less `r` meet as much further from the fill's middle than the
   -- walls do as the ball's middle is than the fill.
   let deep := (reach / s.r - 1) * (s.r + r)
@@ -298,7 +326,11 @@ def Spine.footed (s : Spine) (base : Shape) (r reach : Float) : Shape :=
         -- within the ball or further in.
         let u := (w.dot x - c * w.dot y) / (1 - c * c); let v := (w.dot y - c * w.dot x) / (1 - c * c)
         if v ≤ 0 then fill.at_ p else if u ≤ 0 && t > 0 && t < 1 then -u - deep else e - r
-    max (base.side p) here, false⟩
+    max (base p) here, false⟩
+
+/-- The same on a body that has what they stand on as its boundary, along the ways found between the fill and that. -/
+def Spine.footed (s : Spine) (base : Shape) (r reach : Float) : Shape :=
+  s.footedAlong (ways ⟨#[s.sheet], (wedge #[s] reach).at_, false⟩ base r false) base.side r reach
 
 /-- The ball's own sheet where it touches three at once, between the ways from its centre to them. -/
 def ballPatch (c x y z : Pt) (r : Float) : Skin :=

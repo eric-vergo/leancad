@@ -7,7 +7,8 @@ them is within what both draw, which is told from how the body goes there; and a
 same walls again, which lie on those. Of the others only those are kept that have a face somewhere, looked for in squares
 as fine as a part of the body, by the pieces that come near each; and of those that lie on one surface only as many as cover
 it. One that shares its surface with none is kept no wider than where it can have a face. What is narrower than an eighth of
-such a square may be missed, but not what shows of the body where the path bends a little: that is looked for where it is.
+such a square may be missed, but not what shows of the body where the path bends a little, nor what comes over a border from
+the next that a piece draws: those are looked for where they are.
 -/
 import LeanKernel.Carry
 namespace LeanKernel.Net
@@ -106,17 +107,39 @@ def Motion.lowest (m : Motion) (side : Pt → Float) (p : Pt) (r step : Float) (
     a := b; fa := fb; b := c; fb := fc
   return best
 
-/-- A piece of a path, and the box the body keeps to along it. -/
+/-- A piece of a path, and the box the body keeps to along it; and the box it keeps to in a frame of its own, square to what it
+turns about or along where it goes: that of a thin sweep that stands aslant is thin too. -/
 structure Pass where
   m : Motion
   box : Pt × Pt
+  f : Frame
+  own : Pt × Pt
 deriving Inhabited
 
-/-- The least of that along any of some pieces; of one whose box a place is out of, how far that is. -/
+/-- That of a motion, by the corners of a box the body is in. -/
+def Pass.of (m : Motion) (corners : Array Pt) : Pass :=
+  let rows := corners.map fun (p : Pt) => (Array.range 33).map fun (i : Nat) => m.move (i.real / 32) p
+  let l := rows[0]!
+  let d := l[8]! - l[0]!; let z := d.cross (l[16]! - l[8]!)
+  let z := if z.len > 1e-6 * d.dot d then z else d
+  let f : Frame := if z.len > 0 then Frame.along l[0]! z else {}
+  ⟨m, boxed rows, f, boxed (rows.map fun (l : Array Pt) => l.map f.back)⟩
+
+/-- Whether all within `r` of a place is in both. -/
+def Pass.holds (x : Pass) (p : Pt) (r : Float) : Bool :=
+  let g : Pt := ⟨r, r, r⟩
+  outOf (x.box.1 + g, x.box.2 - g) p == 0 && outOf (x.own.1 + g, x.own.2 - g) (x.f.back p) == 0
+
+/-- How far a place is out of both, at the least. -/
+def Pass.out (x : Pass) (p : Pt) : Float :=
+  let e := outOf x.box p
+  max e (outOf x.own (x.f.back p))
+
+/-- The least of that along any of some pieces; of one whose boxes a place is out of, how far that is. -/
 def lowestOf (l : Array Pass) (side : Pt → Float) (r step : Float) (keen : Bool) (p : Pt) : Float := Id.run do
   let mut best := 1e300
   for x in l do
-    let e := outOf x.box p
+    let e := x.out p
     best := min best (if e > 0 && e + r ≥ 0 then e + r else x.m.lowest side p r step keen)
     if best < 0 then break
   return best
@@ -126,7 +149,19 @@ box is nearer than that comes to. -/
 def lowestIn (l : Array Pass) (tree : Boxes) (side : Pt → Float) (step : Float) (p : Pt) : Float :=
   let best := lowestOf ((tree.about p 0).map fun i => l[i]!) side 0 step true p
   if best < 0 then best else (tree.about p best).foldl (init := best) fun (m : Float) (i : Nat) =>
-    let e := outOf (l[i]!).box p; if e > 0 then min m e else m
+    if outOf (l[i]!).box p > 0 then min m ((l[i]!).out p) else m
+
+/-- A place of a curve where something told at places, that changes no faster than the place goes, is above zero: looked for
+in halves, down to `stop`. -/
+def Path.above (f : Path) (g : Pt → Float) (stop : Float) : Nat → Float → Float → Option Pt
+  | 0, _, _ => none
+  | n + 1, t, h =>
+    let p := f t; let x := g p
+    let r := 1.2 * max (f (t - h) - p).len (f (t + h) - p).len
+    if x > 0 then some p else if x + r ≤ 0 || r ≤ stop then none else
+      match above f g stop n (t - h / 2) (h / 2) with
+      | some p => some p
+      | none => above f g stop n (t + h / 2) (h / 2)
 
 /-- What is found of something on a sheet: places of it, and the least and the greatest numbers it may be between. -/
 structure Bare where
@@ -198,12 +233,19 @@ def Skin.lune (s : Skin) (a b : Motion) : Option Skin := match s.form with
       some ⟨fun u v => let t := pi * (v - 0.5); o + ((turnTo f g u).smul t.cos + z.smul t.sin).smul r, s.form⟩
   | _ => none
 
-/-- Whether a place is on a sheet, looked for from the nearest of its patches. -/
+/-- Whether a place is on a sheet, looked for from the nearest of its patches: of those that may come there. -/
 def Skin.bears (s : Skin) (g : Grid) (tol : Float) (p : Pt) : Bool :=
   if outOf (g.lo, g.hi) p > tol then false else
-    let c := g.cells.foldl (fun c d => if (d.p - p).len < (c.p - p).len then d else c) g.cells[0]!
-    let (u, v) := s.foot p c.u c.v
-    (s.at_ u v - p).len < tol
+    let l := g.cells.filter fun (c : Patch) =>
+      outOf (c.lo, c.hi) p ≤ tol && (let h := (p - c.p).dot c.n; c.low - tol ≤ h && h ≤ c.high + tol)
+    if l.isEmpty then false else
+      let c := l.foldl (fun (c d : Patch) => if (d.p - p).len < (c.p - p).len then d else c) l[0]!
+      let (u, v) := s.foot p c.u c.v
+      (s.at_ u v - p).len < tol
+
+/-- The frame a motion that bends nothing brings the plain one to: the same motion in one step. -/
+def Frame.moved (put : Pt → Pt) : Frame :=
+  let o := put ⟨0, 0, 0⟩; ⟨o, put ⟨1, 0, 0⟩ - o, put ⟨0, 1, 0⟩ - o, put ⟨0, 0, 1⟩ - o⟩
 
 /-- Whether a sheet of a body may have a face where one piece of a path ends and the next begins: by how fast the sheet goes
 out at 9 by 9 places of it, along the one and along the other. Where it comes in at the end of the first, or goes out at
@@ -231,7 +273,7 @@ def Shape.along (body : Shape) (path : Array Motion) (other : Array Skin := #[])
   let big : Pt := ⟨1e300, 1e300, 1e300⟩; let pad : Pt := ⟨near, near, near⟩
   let room := if other.isEmpty then (-big, big) else boxed (other.flatMap Skin.rows)
   let path := straightened path corners (1e-6 * near)
-  let all := (path.map fun m => (⟨m, boxed (corners.map fun p => (Array.range 33).map fun i => m.move (i.real / 32) p)⟩ : Pass)).filter
+  let all := (path.map fun (m : Motion) => Pass.of m corners).filter
     fun x => meets x.box.1 x.box.2 room.1 room.2
   let boxes := Boxes.of (all.map fun x => x.box)
   let count := Array.range all.size
@@ -251,13 +293,13 @@ def Shape.along (body : Shape) (path : Array Motion) (other : Array Skin := #[])
       let ways := spots.map fun l => l.map fun (q, n) => let w := m.own 0.5 q; (w.dot n, w.len)
       let speed := ways.foldl (fun k l => l.foldl (fun k x => max k x.2) k) 0.0
       let still : Bool := speed < 1e-9 * size
-      (if still then #[] else (m.steady body true).skins, ways.map fun l => l.map fun x => if still then 0.0 else x.1 / speed)).map Task.get
+      (if still then #[] else (m.steady body true (few := true)).skins, ways.map fun l => l.map fun x => if still then 0.0 else x.1 / speed)).map Task.get
   let ways := count.map fun i => (drawn[first[i]!]!).2
   -- (Of a wall there is no such place.)
   let none' : Float → Float → Float → Float → Option (Float × Float × Float × Float) := fun _ _ _ _ => none
   let walls := count.flatMap fun i =>
-    let j := first[i]!; let x := all[i]!; let put := carry (all[j]!).m x.m
-    (drawn[j]!).1.map fun s => (if j = i then s else (⟨fun u v => put (s.at_ u v), s.form.map put⟩ : Skin), x.box, none')
+    let j := first[i]!; let x := all[i]!; let put := (Frame.moved (carry (all[j]!).m x.m)).put
+    (drawn[j]!).1.map fun s => (if j = i then s else (⟨fun u v => put (s.at_ u v), s.form.map put⟩ : Skin), x.box, none', some i)
   -- The body where pieces begin and end; where one goes on from another it stands once.
   let none_ := spots.map fun l => l.map fun _ => 0.0
   let joints := (Array.range (all.size + 1)).flatMap fun i =>
@@ -274,6 +316,7 @@ def Shape.along (body : Shape) (path : Array Motion) (other : Array Skin := #[])
     | .ball o r, .ball o' r' => (o - o').len < near && (r - r').abs < near
     | _, _ => false
   let ends := joints.flatMap fun (put, a, b, goesOn, i) =>
+    let put := (Frame.moved put).put
     let l := (Array.range body.skins.size).filter fun k => stands a[k]! b[k]!
     l.filterMap fun k =>
       let s := body.skins[k]!
@@ -283,28 +326,31 @@ def Shape.along (body : Shape) (path : Array Motion) (other : Array Skin := #[])
         let s := lune.getD s
         -- What shows of one may be too narrow to be come by if the two ways are much the same.
         let narrow : Bool := goesOn && lune.isNone && (a[k]!.zip b[k]!).all fun ((x, y) : Float × Float) => (x - y).abs < 0.5
-        some ((⟨fun u v => put (s.at_ u v), s.form.map put⟩ : Skin), room, if narrow then s.between (all[i - 1]!).m (all[i]!).m else none')
-  -- Each with the box it can have a face in, the largest first.
-  let found : Array (Skin × Grid × (Pt × Pt) × (Float → Float → Float → Float → Option (Float × Float × Float × Float))) :=
-    (((walls ++ ends).map fun (s, box, mid) => Task.spawn fun _ =>
-      let g := s.grid (4 * fine)
-      (s, g, (upper g.lo (upper box.1 room.1) - pad, lower g.hi (lower box.2 room.2) + pad), mid)).map Task.get).filter
-        fun (_, _, box, _) => meets box.1 box.2 box.1 box.2
+        some ((⟨fun u v => put (s.at_ u v), s.form.map put⟩ : Skin), room, if narrow then s.between (all[i - 1]!).m (all[i]!).m else none', (none : Option Nat))
+  -- Each with the box it can have a face in and places of it there, if it comes there, the largest first.
+  let found : Array (Skin × Grid × (Pt × Pt) × Array Pt × (Float → Float → Float → Float → Option (Float × Float × Float × Float)) × Option Nat) :=
+    ((walls ++ ends).map fun (s, box, mid, from_) => Task.spawn fun _ =>
+      let (lo, hi) := (upper box.1 room.1 - pad, lower box.2 room.2 + pad)
+      if !meets lo hi lo hi then none else
+        let x := s.bare (lo, hi) within (4 * fine) (fine / 8) 1000000 (fun _ _ _ => some ()) (fun _ _ _ _ _ => true) 32 () 0.5 0.5 0.5 0.5 {}
+        if x.lo.1 > x.hi.1 then none else
+          let g := s.grid (4 * fine)
+          let (lo, hi) := (upper (g.lo - pad) lo, lower (g.hi + pad) hi)
+          if !meets lo hi lo hi then none else some (s, g, (lo, hi), x.l, mid, from_)).filterMap Task.get
   let found := found.qsort fun (_, _, a, _) (_, _, b, _) => (a.2 - a.1).len > (b.2 - b.1).len
   let tree := Boxes.of (found.map fun (_, _, box, _) => box)
-  let kept := ((Array.range found.size).map fun i => Task.spawn fun _ =>
-    let (s, g, box, mid) := found[i]!
-    let beside := (tree.meeting (box.1 - pad) (box.2 + pad)).filter fun j => j != i
+  let kept := ((Array.range found.size).map fun (i : Nat) => Task.spawn fun _ =>
+    let (s, g, box, whole, mid, from_) := found[i]!
     -- One that lies on one before it, all there is of it in its box, is that one's.
-    let whole := s.bare box within (4 * fine) (fine / 8) 1000000 (fun _ _ _ => some ()) (fun _ _ _ _ _ => true) 32 () 0.5 0.5 0.5 0.5 {}
-    let twice := !whole.l.isEmpty && beside.any fun j => j < i &&
-      let (t, h, b, _) := found[j]!; whole.l.all fun p => outOf b p ≤ near && t.bears h near p
+    let on := fun (j : Nat) (p : Pt) => let (t, h, b, _) := found[j]!; (outOf b p ≤ near && t.bears h near p : Bool)
+    let twice := whole[0]?.any fun (p : Pt) => (tree.about p near).any fun (j : Nat) => j < i && whole.all (on j)
     if twice then (s, g, box, (#[] : Array Pt), false) else
-      -- Of a square only the pieces count that come near it. It has no face if one has it all within, or none comes to it.
+      -- Of a square only the pieces count that come near it. It has no face if one has it all within.
       let about := fun (l : Array Pass) (p : Pt) (r : Float) =>
-        let l := l.filter fun (x : Pass) => outOf x.box p ≤ r
-        let step := max (r / 4) (fine / 32)
-        if lowestOf l body.side (-r) step false p ≥ 0 || lowestOf l body.side r step false p < 0 then none else some l
+        let l := l.filter fun (x : Pass) => x.out p ≤ r
+        if l.any fun (x : Pass) => x.holds p r && x.m.lowest body.side p r (max (r / 4) (fine / 32)) false < 0 then none else some l
+      let g' : Pt := ⟨fine, fine, fine⟩
+      let mine := (boxes.meeting (box.1 - g') (box.2 + g')).map fun (j : Nat) => all[j]!
       -- (At three places not in one line: one that only touches the rest along a curve has none.)
       let shows := fun (l : Array Pass) (u v h k : Float) => #[(0.0, 0.0), (0.31, 0.0), (0.0, 0.31)].all fun ((a, b) : Float × Float) =>
         (lookAt s (lowestOf l body.side 0 (fine / 4) true) (u + a * h) (v + b * k) near).isSome
@@ -312,14 +358,27 @@ def Shape.along (body : Shape) (path : Array Motion) (other : Array Skin := #[])
         | some (u, v, h, k) => shows l u v h k
         | none => false
       let flat_ : Bool := match s.form with | .plane _ _ => true | _ => false
-      let look := fun (most : Nat) (x : Bare) => s.bare box within fine (fine / 8) most about has 32 all 0.5 0.5 0.5 0.5 x
+      let look := fun (most : Nat) (x : Bare) => s.bare box within fine (fine / 8) most about has 32 mine 0.5 0.5 0.5 0.5 x
       let x := look 1 (if flat_ then { lo := (0, 0), hi := (1, 1) } else {})
+      -- What a wall shows may be narrower than that all along where it goes on into the next it draws: there it shows on the
+      -- border, where that is out of all other pieces. (Not on the borders where the piece begins and ends: the next stands there.)
+      let rim_ : Option Pt := match x.l.isEmpty, from_ with
+        | true, some k =>
+          let bared := fun (p : Pt) =>
+            let e := max (outOf box p) (within p)
+            if e > 0 then -e else
+              let l := (boxes.about p (2 * near)).filter fun (j : Nat) => j != k
+              let d := lowestOf (l.map fun (j : Nat) => all[j]!) body.side 0 (fine / 32) true p - near
+              if d > 0 && (all[k]!).m.lowest body.side p near (fine / 32) true < 0 then -near else d
+          (#[0, 1] : Array Nat).findSome? fun (side : Nat) => Path.above (s.border side) bared (fine / 64) 16 0.5 0.5
+        | _, _ => none
+      let x : Bare := match rim_ with | some p => { x with l := #[p] } | none => x
       if flat_ || x.l.isEmpty then (s, g, box, x.l, false) else
       -- (Of one that shares its surface with another all its face is looked for, to see whether others have that.)
       let shares := (Array.range 25).any fun k =>
         let p := s.at_ (((k / 5).real + 0.5) / 5) (((k % 5).real + 0.5) / 5)
-        outOf box p == 0 && beside.any fun j => let (t, h, b, _) := found[j]!; outOf b p ≤ near && t.bears h near p
-      if shares then (s, g, box, (look 1000000 {}).l, false) else
+        outOf box p == 0 && (tree.about p near).any fun (j : Nat) => j != i && on j p
+      if rim_.isNone && shares then (s, g, box, (look 1000000 {}).l, false) else
         let (a, c) := x.lo; let (b, d) := x.hi
         let s : Skin := ⟨fun u v => s.at_ (a + (b - a) * u) (c + (d - c) * v), s.form⟩
         (s, s.grid (4 * fine), box, x.l, true)).map Task.get

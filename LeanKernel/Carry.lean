@@ -14,6 +14,7 @@ The edges that stand out draw sheets too, whole: what is more than needed of one
 solid, and is cut off along the borders of the faces' parts.
 -/
 import LeanKernel.Touch
+import LeanKernel.Blend
 namespace LeanKernel.Net
 open scoped FloatConst
 
@@ -330,6 +331,32 @@ def netted (f : Float → Float → Pt) (tol : Float) : Array Skin := Id.run do
 
 /-! ### The sweep -/
 
+/-- Whether a curve lies all along another. -/
+def Path.within (f g : Path) (tol : Float) : Bool :=
+  let l := (Array.range 33).map fun i => g (i.real / 32)
+  #[0.0, 0.29, 0.63, 1].all fun t =>
+    let p := f t
+    let i := (Array.range 33).foldl (fun k i => if (l[i]! - p).len < (l[k]! - p).len then i else k) 0
+    (g (nearest g p (i.real / 32)) - p).len < tol
+
+/-- The same body, told by how far a place is from its sheets and not only on which side: as far as that is or less, and just
+so far next to them. A body told by its sides alone (as `closed` is) is to be this before it is carried along: how far a
+place is off it then tells when it comes there, and that may be for a moment. -/
+def Shape.measured (s : Shape) : Shape :=
+  let rough := (s.skins.map fun (k : Skin) => Task.spawn fun _ => let g := k.grid 1e300; (g.lo, g.hi)).map Task.get
+  let size := (rough.foldl (fun (m : Pt) (b : Pt × Pt) => upper m b.2) rough[0]!.2 - rough.foldl (fun (m : Pt) (b : Pt × Pt) => lower m b.1) rough[0]!.1).len
+  let cells : Array (Skin × Patch) := (s.skins.map fun (k : Skin) => Task.spawn fun _ =>
+    (k.grid (size / 32)).cells.map fun (c : Patch) => (k, c)).flatMap Task.get
+  let tree := Boxes.of (cells.map fun ((_, c) : Skin × Patch) => (c.lo, c.hi))
+  ⟨s.skins, fun p =>
+    let d := Boxes.nearest p (fun (i : Nat) =>
+      let (k, c) := cells[i]!
+      -- (From further off than it is wide its box tells enough.)
+      let off := offBox c.lo c.hi p
+      if off > (c.hi - c.lo).len then off else
+        let (u, v) := k.foot p c.u c.v; (k.at_ u v - p).len) tree size
+    if s.side p < 0 then -d else d, s.plain⟩
+
 /-- The edges of a body that stand out, each as a curve. -/
 def outEdges (body : Shape) (size : Float) : Array Path := Id.run do
   let skins := body.skins
@@ -381,7 +408,11 @@ def Motion.sweep (m : Motion) (body : Shape) (times : Nat := 4) (net : Nat := 3)
     else
       (((match branches g with | some l => l | none => level3 g net net times) : Array (Float → Float → Pt)).map fun (f : Float → Float → Pt) => Task.spawn fun _ =>
         netted (fun u v => let p := f u v; m.move p.z (s.at_ p.x p.y)) (size * held)).flatMap Task.get
-  let edges := (outEdges body size).map fun e => Task.spawn fun _ => (Array.range times).flatMap fun k =>
+  -- (And those where its sheets run through each other, which no two have as a border.)
+  let known := outEdges body size
+  let crossed : Array Path := if body.plain.isWhole then #[] else
+    ((body.creases fun _ => true).filter fun (e : Crease) => e.convex && !known.any fun (f : Path) => Path.within e.path f (size * 1e-7)).map (·.path)
+  let edges := (known ++ crossed).map fun (e : Path) => Task.spawn fun _ => (Array.range times).flatMap fun k =>
     netted (fun u v => m.move ((k.real + v) / times.real) (e u)) (size * held)
   let put := fun (t : Float) => skins.map fun k => (⟨fun u v => m.move t (k.at_ u v), k.form.map (m.move t)⟩ : Skin)
   let ends := if clear then #[] else put 0 ++ put 1
@@ -767,18 +798,66 @@ def Path.cutAt (f : Path) (g : Float → Float) (tol : Float) : Array Path := Id
   let all := cuts.push 1
   return (Array.range cuts.size).map fun i => fun t => f (all[i]! + (all[i + 1]! - all[i]!) * t)
 
-/-- Whether a curve lies all along another. -/
-def Path.within (f g : Path) (tol : Float) : Bool :=
-  let l := (Array.range 33).map fun i => g (i.real / 32)
-  #[0.0, 0.29, 0.63, 1].all fun t =>
-    let p := f t
-    let i := (Array.range 33).foldl (fun k i => if (l[i]! - p).len < (l[k]! - p).len then i else k) 0
-    (g (nearest g p (i.real / 32)) - p).len < tol
+/-- A part of a circle: its middle, the ways from there to where it begins and to a quarter turn on, as long as it is wide, and
+how far round it goes. -/
+structure Bow where
+  c : Pt
+  x : Pt
+  y : Pt
+  a : Float
+deriving Inhabited
+
+def Bow.at_ (g : Bow) (t : Float) : Pt := let t := g.a * t; g.c + g.x.smul t.cos + g.y.smul t.sin
+def Bow.back (g : Bow) : Bow :=
+  let (c, s) := (g.a.cos, g.a.sin)
+  { g with x := g.x.smul c + g.y.smul s, y := g.x.smul s - g.y.smul c }
+
+/-- A curve as a part of a circle, if it is that as near as `tol` at every place looked at. It goes round evenly then. -/
+def Path.bow (f : Path) (tol : Float) : Option Bow := do
+  let p := f 0
+  let (c, z, _) ← circleOf p (f 0.3) (f 0.7) tol
+  let x := p - c; let y := z.cross x
+  let turn := fun (p : Pt) => let w := p - c; let t := Float.atan2 (w.dot y) (w.dot x); if t < 0 then t + 2 * pi else t
+  let last := f 1
+  let a := if (last - p).len < tol then 2 * pi else turn last
+  let g : Bow := ⟨c, x, y, a⟩
+  let l := (#[0.11, 0.3, 0.42, 0.5, 0.58, 0.7, 0.89] : Array Float).map f
+  let at_ := #[0.0] ++ l.map turn ++ #[a]
+  guard ((Array.range 8).all fun (i : Nat) => at_[i]! < at_[i + 1]!)
+  guard ((l.push last).all fun (q : Pt) => (g.at_ (turn q / a) - q).len < tol)
+  return g
+
+/-- A curve held as either. (As a value: a curve told by cases would work out again which it is at each place asked.) -/
+def drawnAt (g : Bow ⊕ Table) (t : Float) : Pt := match g with | .inl g => g.at_ t | .inr g => g.at_ t
+
+/-- Two that go on from one another round one circle as one, no more than half way round it. -/
+def Bow.joined (a b : Bow) (tol : Float) : Option Bow :=
+  let all := a.a + b.a
+  if all > pi * (1 + 1e-6) then none else
+    #[a, a.back].findSome? fun (a : Bow) => #[b, b.back].findSome? fun (b : Bow) =>
+      -- (Along the circle each ends as near as it was found to.)
+      if (a.at_ 1 - b.at_ 0).len > 100 * tol || (a.at_ 0 - b.at_ 1).len < tol then none else
+        Path.bow (fun (t : Float) => let t := t * all; if t ≤ a.a then a.at_ (t / a.a) else b.at_ ((t - a.a) / b.a)) tol
+
+/-- Some curves with those that go on from one another round one circle made one, as `Bow.joined` has it. -/
+def bowed (l : Array Path) (tol : Float) : Array Path := Id.run do
+  let mut bows : Array Bow := #[]; let mut out : Array Path := #[]
+  for f in l do
+    match Path.bow f tol with
+    | none => out := out.push f
+    | some g =>
+      let mut g := g
+      for _ in [0:l.size] do
+        let some (i, h) := (Array.range bows.size).findSome? fun (i : Nat) => (g.joined bows[i]! tol).map fun (h : Bow) => (i, h) | break
+        g := h; bows := bows.eraseIdxIfInBounds i
+      bows := bows.push g
+  return out ++ bows.map fun (g : Bow) => g.at_
 
 /-- A body carried along a way it sees as the same all the time: what it touches along is the same curves all the while.
 Its sheets are parted along those of their lines that are such curves, for there what is drawn touches them, and one
-another, and a border is found where two that only touch are not. -/
-def Motion.steady (m : Motion) (body : Shape) (clear : Bool := false) (times : Nat := 1) : Shape :=
+another, and a border is found where two that only touch are not. With `few` what it touches along round one circle is one
+curve, however many sheets of the body that is on. -/
+def Motion.steady (m : Motion) (body : Shape) (clear : Bool := false) (times : Nat := 1) (few : Bool := false) : Shape :=
   let spots := body.skins.flatMap fun s => #[s.at_ 0 0, s.at_ 1 0, s.at_ 0 1, s.at_ 1 1, s.at_ 0.5 0.5]
   let size := (spots.foldl upper spots[0]! - spots.foldl lower spots[0]!).len
   let speed := spots.foldl (fun k p => max k (m.own 0 p).len) 1e-300
@@ -797,7 +876,10 @@ def Motion.steady (m : Motion) (body : Shape) (clear : Bool := false) (times : N
       | some z => if m.keeps (s.at_ 0.5 0.5) z size then #[] else (m.flats s z).map fun (_, _, f) => ((fun u => f u 0.5), z)
       | none => (levels s (out s)).filterMap fun f =>
         if (f 0.37 - f 0).len + (f 0.71 - f 0).len < 1e-7 * size then none else
-          let f := (tabled f (size * 1e-12)).at_
+          -- (Mostly it is a part of a circle, which is told by far fewer places.)
+          let f := drawnAt (match Path.bow f (size * 1e-10) with
+            | some g => .inl g
+            | none => .inr (tabled f (size * 1e-12)))
           let (u, v) := s.foot (f 0.37) 0.5 0.5
           some (f, (s.normal u v).unit)
     found).flatMap Task.get).filter fun (f, _) => !inside f
@@ -822,7 +904,8 @@ def Motion.steady (m : Motion) (body : Shape) (clear : Bool := false) (times : N
       let c := cells.foldl (fun c d => if (d.p - p).len < (c.p - p).len then d else c) cells[0]!
       let (u, v) := s.foot p c.u c.v
       (s.at_ u v - p).len < 1e-8 * size
-  let lines := (outEdges body size ++ (curves.filter (!over_ ·)).map (·.1)).flatMap cut
+  let lines := outEdges body size ++ (curves.filter (!over_ ·)).map (·.1)
+  let lines := (if few then bowed lines (size * 1e-10) else lines).flatMap cut
   let lines := lines.foldl (init := (#[] : Array Path)) fun l f => if l.any (same f) then l else l.push f
   let walls : Array Wall := lines.flatMap fun f => (Array.range times).map fun k => fun u v => (f u, (k.real + v) / times.real)
   m.drawn body walls times clear planes true
