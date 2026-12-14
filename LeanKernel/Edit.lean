@@ -256,8 +256,9 @@ def corners' (b : Brep) (pick : P3 → Bool) (first : Surf → Bool) : Res (List
   if l.isEmpty then throw "no such edge"
   return l
 
-/-- What lies left of a line of the section, all round or all along. -/
+/-- What lies left of a line of the section, all round or all along: nothing to tell where its two ends are one. -/
 def Corner.half (c : Corner) (a b : P2) : Res (Option (Surf × Bool)) := do
+  if a == b then return none
   match c.axis with
   | some (o, k) =>
     let some s := turnedSide a b | return none
@@ -336,6 +337,8 @@ or, at a concave one, with it filled. `a` is on the edge's first face. All of it
 to its other: what else there is of the solid stays. -/
 def Corner.apply (c : Corner) (solid : Solid) (a b : P2) (keep : Option Surf) : Res Solid := do
   let p := c.at_
+  -- (Where both are the edge itself its faces run on smoothly into each other: there is nothing to take or to fill.)
+  if a == p && b == p then return solid
   -- (So that the edge lies to the left of the line from `a` to `b`.)
   let ((a, s), (b, t)) := if left a b p < 0 then ((b, c.second), (a, c.first)) else ((a, c.first), (b, c.second))
   let flat := prim (← [(a, b), (b, p), (p, a)].filterMapM fun (x, y) => c.half x y) none
