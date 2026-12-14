@@ -45,6 +45,8 @@ Proved, on Lean's three standard axioms (`proofs/`):
 
 Not proved: signs, quotients and roots; the enclosures; the trim and the measures in general;
 any area; the STEP writer. The other cases are tested, by brep-bench, not proved.
+[What main passes now](https://netrondev.github.io/leancad/kernel.html?k=leancad), and
+[beside the other kernels](https://netrondev.github.io/leancad/).
 
 ## Where it is not exact
 
