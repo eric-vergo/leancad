@@ -21,3 +21,17 @@ The strongest workflow combines them:
 1. Discover the fused/cancelled form with egglog (cost-guided) or SymPy (`cancel` + `cse`).
 2. Verify exact algebraic equivalence + domain preconditions in Lean 4 (or Z3).
 3. Check IEEE-754 behavior (e.g. with Herbie or property tests/fuzzing) and benchmark.
+
+## Keeping the brep-bench page up to date
+
+When a case is fixed, run just that case by the official runner and publish it, instead of waiting for a whole run:
+
+    ./bench.sh site cnc/five-axis-dome          # builds the kernel, then one case by its exact name
+    ./bench.sh site tumbling-torus nist-ctc     # or every case with one of these words in its name
+
+Never skip the publishing: a case counts as fixed only once its page shows it. If the official run was started on its own
+(`dev/official.sh CASE` in brep-bench's `kernels/leancad`), run `dev/publish.sh` right after it, and look at the case's page
+before saying that it passes.
+
+It puts the new results into the last ones and makes the site again: http://localhost:8410/kernel.html?k=leancad. Without
+names it runs every case. A whole run (`./bench.sh`) is still needed before the kernel is committed.

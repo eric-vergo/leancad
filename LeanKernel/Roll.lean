@@ -112,13 +112,13 @@ def ways (a b : Shape) (r : Float) (fill : Bool) (have_ : Pt → Bool := fun _ =
   return (jobs.flatMap Task.get).filter fun s => have_ (s.path 0.5)
 
 /-- The ways of a ball of radius `r` that touches one sheet and leans on the edge two others share, as where it rolls off
-the end of one of them: each of the three with the side of it the ball is on. It leans there as long as its centre lies
-from the edge between the ways square to those two. Where it no longer does it touches one of them, and goes on as `spines`
-has it. -/
-def leaning (s x y : Skin × Float) (r : Float) : Array Spine := Id.run do
+the end of one of them: each of the three with the side of it the ball is on, and the patches of those two. It leans there
+as long as its centre lies from the edge between the ways square to those two. Where it no longer does it touches one of
+them, and goes on as `spines` has it. -/
+def leaning (s x y : Skin × Float) (gx gy : Grid) (r : Float) : Array Spine := Id.run do
   let a : Skin := s.1; let a' : Skin := a.moved (if s.2 > 0 then r else -r)
   let square := fun (k : Skin × Float) (u v : Float) => ((k.1.normal u v).unit.smul (if k.2 > 0 then 1 else -1) : Pt)
-  let (l, size) := crossed x.1 y.1 x.1.spread y.1.spread
+  let (l, size) := crossed x.1 y.1 gx gy
   let n := 64
   let mut out : Array Spine := #[]
   for f in l do
@@ -156,7 +156,10 @@ def leaning (s x y : Skin × Float) (r : Float) : Array Spine := Id.run do
   return out
 
 def leaningAll (s x y : Array (Skin × Float)) (r : Float) : Array Spine :=
-  (s.flatMap fun a => x.flatMap fun b => y.map fun c => Task.spawn fun _ => leaning a b c r).flatMap Task.get
+  let prep := fun (l : Array (Skin × Float)) => (l.map fun (k : Skin × Float) => Task.spawn fun _ => ((k, k.1.spread) : (Skin × Float) × Grid)).map Task.get
+  let x := prep x; let y := prep y
+  (s.flatMap fun (a : Skin × Float) => x.flatMap fun ((b, g) : (Skin × Float) × Grid) => y.filterMap fun ((c, h) : (Skin × Float) × Grid) =>
+    if meets g.lo g.hi h.lo h.hi then some (Task.spawn fun _ => leaning a b c g h r) else none).flatMap Task.get
 
 def Spine.sheet (s : Spine) : Skin := rolled s.path s.a s.b s.r
 

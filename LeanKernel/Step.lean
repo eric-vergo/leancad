@@ -259,9 +259,11 @@ where plain : Surf → W Nat
   | .cyl c a r2 => do
     put ("CYLINDRICAL_SURFACE(''," ++ ref (← frame c a (across a)) ++ "," ++ real (rootIv (Iv.ofSurd r2)) ++ ")")
   | .cone c a k2 => do
-    -- (Placed the axis's own length out from its apex.)
-    put ("CONICAL_SURFACE(''," ++ ref (← frame (c + a) a (across a)) ++ "," ++
-      real (rootIv (Iv.ofSurd (k2 * a.dot a))) ++ "," ++ real (atan (rootIv (Iv.ofSurd k2))) ++ ")")
+    -- (Placed where its face has an edge, and the axis's own length out from its apex only if that tells none: whoever reads it
+    -- has some sixteen digits, and by an apex far off, or where it is all but flat, they would not tell where the face is.)
+    let h := ((at_.map fun p => (p - c).dot a / a.dot a).filter fun h => h.sign > 0).getD 1
+    put ("CONICAL_SURFACE(''," ++ ref (← frame (c + a.smul h) a (across a)) ++ "," ++
+      real (rootIv (Iv.ofSurd (k2 * a.dot a * (h * h)))) ++ "," ++ real (atan (rootIv (Iv.ofSurd k2))) ++ ")")
   | .torus c a R r => do
     let f ← frame c a (across a)
     let sizes := ref f ++ "," ++ real (Iv.ofSurd R.abs) ++ "," ++ real (Iv.ofSurd r)
