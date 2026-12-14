@@ -1,5 +1,8 @@
 # leancad
 
+[![CI](https://github.com/netrondev/leancad/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/netrondev/leancad/actions/workflows/ci.yml?query=branch%3Amain)
+[![brep-bench](https://netrondev.github.io/leancad/badges/leancad.svg)](https://netrondev.github.io/leancad/kernel.html?k=leancad)
+
 A small B-rep kernel in Lean.
 
 An experiment: a CAD kernel written in Lean 4 that works in exact numbers wherever sums of square
