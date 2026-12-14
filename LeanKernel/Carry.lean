@@ -230,60 +230,67 @@ def placesFor (f : Path) (tol : Float) : Option Nat × Float := Id.run do
 
 /-- The places where a sheet's fold turns back on itself, and it goes on from there through itself: along a fold its two ways
 are one, so there is a way to go in its numbers that moves it nowhere, and at such a place the fold runs that way
-too. What meets is on either side of the place along that way: whether that is more along the first number. -/
-def tails (f : Float → Float → Pt) : Array (Float × Float × Bool) := Id.run do
+too. What meets is on either side of the place along that way: whether that is more along the first number. It opens by
+the fourth power of the way from there, so little that a sheet near the true one has its own well off the true one's:
+they are looked for on the near one, as that is quick, and found on the true. -/
+def tails (near true_ : Float → Float → Pt) : Array (Float × Float × Bool) := Id.run do
   let mut out := #[]
-  let ways := fun (u v : Float) => (Path.rate (f · v) u, Path.rate (f u ·) v)
+  let ways := fun (f : Float → Float → Pt) (u v : Float) => (Path.rate (f · v) u, Path.rate (f u ·) v)
   let n := 8
   let at_ := fun (i : Nat) => (i.real + 0.03) / (n.real - 0.94)
-  let net := (Array.range n).map fun i => (Array.range n).map fun j => let (a, b) := ways (at_ i) (at_ j); a.cross b
+  let net := (Array.range n).map fun i => (Array.range n).map fun j => let (a, b) := ways near (at_ i) (at_ j); a.cross b
   for i in [1:n] do for j in [1:n] do
     let l := #[net[i - 1]![j - 1]!, net[i]![j - 1]!, net[i - 1]![j]!, net[i]![j]!]
     let z := (l.foldl (fun m p => if p.len > m.len then p else m) l[0]!)
     if l.all fun (p : Pt) => (0.0 : Float) < p.dot z then continue
     let z := z.smul (1 / z.dot z)
     let (u0, v0) := ((at_ (i - 1) + at_ i) / 2, (at_ (j - 1) + at_ j) / 2)
-    let (a, b) := ways u0 v0
+    let (a, b) := ways near u0 v0
     let d := (if a.len > b.len then a else b).unit
     -- The way that moves it nowhere, and how much the sheet covers.
-    let still := fun (u v : Float) => let (a, b) := ways u v; let (x, y) := (b.dot d, -(a.dot d)); let k := 1 / (x * x + y * y).sqrt; (x * k, y * k)
-    let much := fun (u v : Float) => let (a, b) := ways u v; (a.cross b).dot z
-    let found := root (fun x =>
-      let (p, q) := still x[0]! x[1]!; let h := 1e-3
-      #[much x[0]! x[1]!, (much (x[0]! + h * p) (x[1]! + h * q) - much (x[0]! - h * p) (x[1]! - h * q)) / (2 * h)])
-      #[u0, v0] (2 / n.real) 1e-6
-    if let some x := found then
+    let still := fun f (u v : Float) => let (a, b) := ways f u v; let (x, y) := (b.dot d, -(a.dot d)); let k := 1 / (x * x + y * y).sqrt; (x * k, y * k)
+    let much := fun f (u v : Float) => let (a, b) := ways f u v; (a.cross b).dot z
+    let found := fun f x => root (fun x =>
+      let (p, q) := still f x[0]! x[1]!; let h := 1e-3
+      #[much f x[0]! x[1]!, (much f (x[0]! + h * p) (x[1]! + h * q) - much f (x[0]! - h * p) (x[1]! - h * q)) / (2 * h)])
+      x (2 / n.real) 1e-6
+    if let some x := (found near #[u0, v0]).bind (found true_) then
       let (u, v) := (x[0]!, x[1]!)
-      let (p, q) := still u v
+      let (p, q) := still near u v
       if u > 1e-4 && u < 1 - 1e-4 && v > 1e-4 && v < 1 - 1e-4 then out := out.push (u, v, p.abs > q.abs)
   return out
 
-/-- A sheet as such nets, as many as hold it to `tol`: halved only across the way it is held the worst, and cut where
-one would go through itself. -/
+/-- A sheet as such nets, as many as hold it to `tol`: halved only across the way it is held the worst. Where one would
+go through itself it is cut, and that before all else, so that none is halved by chance beside such a place. -/
 def netted (f : Float → Float → Pt) (tol : Float) : Array Skin := Id.run do
-  let mut todo := #[(0.0, 1.0, 0.0, 1.0, 0)]
+  let halves := fun (a b c d : Float) (deep : Nat) (x y : Float) (first : Bool) =>
+    if first then #[(a, x, c, d, deep + 1), (x, b, c, d, deep + 1)] else #[(a, b, c, y, deep + 1), (a, b, y, d, deep + 1)]
+  let mut cuts : Array (Float × Float × Bool) := #[]
   let mut out := #[]
-  let mut seen : Array (Float × Float) := #[]
-  for _ in [0:1024] do
-    let some (a, b, c, d, deep) := todo.back? | break
-    todo := todo.pop
-    let part := fun (u v : Float) => f (a + (b - a) * u) (c + (d - c) * v)
-    let most := fun (l : Array (Option Nat × Float)) => l.foldl (init := (some 1, 0.0)) fun (m, e) (x, f) =>
-      ((match m, x with | some m, some x => some (max m x) | _, _ => none), max e f)
-    let (n, e) := most (#[0.0, 0.37, 0.71, 1].map fun v => placesFor (fun u => part u v) tol)
-    let (m, f) := most (#[0.0, 0.37, 0.71, 1].map fun u => placesFor (fun v => part u v) tol)
-    let net := net2 part (n.getD 16) (m.getD 16)
-    let holds := n.isSome && m.isSome && #[(0.53, 0.21), (0.17, 0.55), (0.86, 0.84)].all fun (u, v) => (net.at_ u v - part u v).len < 4 * tol
-    if holds || deep ≥ 12 then
+  for _ in [0:4] do
+    out := #[]
+    let before := cuts.size
+    let mut todo := cuts.foldl (init := #[(0.0, 1.0, 0.0, 1.0, 0)]) fun l (x, y, first) => l.flatMap fun (a, b, c, d, deep) =>
+      if a < x && x < b && c < y && y < d then halves a b c d deep x y first else #[(a, b, c, d, deep)]
+    for _ in [0:1024] do
+      let some (a, b, c, d, deep) := todo.back? | break
+      todo := todo.pop
+      let part := fun (u v : Float) => f (a + (b - a) * u) (c + (d - c) * v)
+      let most := fun (l : Array (Option Nat × Float)) => l.foldl (init := (some 1, 0.0)) fun (m, e) (x, f) =>
+        ((match m, x with | some m, some x => some (max m x) | _, _ => none), max e f)
+      let (n, e) := most (#[0.0, 0.37, 0.71, 1].map fun v => placesFor (fun u => part u v) tol)
+      let (m, f) := most (#[0.0, 0.37, 0.71, 1].map fun u => placesFor (fun v => part u v) tol)
+      let net := net2 part (n.getD 16) (m.getD 16)
+      let holds := n.isSome && m.isSome && #[(0.53, 0.21), (0.17, 0.55), (0.86, 0.84)].all fun (u, v) => (net.at_ u v - part u v).len < 4 * tol
+      if !holds && deep < 12 then
+        todo := todo ++ halves a b c d deep ((a + b) / 2) ((c + d) / 2) (e > f)
+        continue
+      out := out.push ⟨net.at_, .spline⟩
       -- (One that was cut at is found again beside the cut.)
-      let l := (if deep ≥ 12 then #[] else tails net.at_).map fun (u, v, first) => (a + (b - a) * u, c + (d - c) * v, first)
-      match l.find? fun (x, y, _) => !seen.any fun (p, q) => (x - p).abs < 1e-3 && (y - q).abs < 1e-3 with
-      | none => out := out.push ⟨net.at_, .spline⟩
-      | some (x, y, first) =>
-        seen := seen.push (x, y)
-        todo := todo ++ if first then #[(a, x, c, d, deep + 1), (x, b, c, d, deep + 1)] else #[(a, b, c, y, deep + 1), (a, b, y, d, deep + 1)]
-      else if e > f then let x := (a + b) / 2; todo := todo ++ #[(a, x, c, d, deep + 1), (x, b, c, d, deep + 1)]
-      else let y := (c + d) / 2; todo := todo ++ #[(a, b, c, y, deep + 1), (a, b, y, d, deep + 1)]
+      for (u, v, first) in tails net.at_ part do
+        let (x, y) := (a + (b - a) * u, c + (d - c) * v)
+        if !cuts.any fun (p, q, _) => (x - p).abs < 1e-3 && (y - q).abs < 1e-3 then cuts := cuts.push (x, y, first)
+    if cuts.size = before then break
   return out
 
 /-! ### The sweep -/
