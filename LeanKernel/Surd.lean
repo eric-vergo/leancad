@@ -39,11 +39,18 @@ def put (n : Nat) (q : Rat) : List (Nat × Rat) → List (Nat × Rat)
 /-- Below this every square in a number is found (`rootParts`). -/
 def told : Nat := 20000 * 20000 * 20000
 
+/-- What a number leaves over by 64 · 63 · 65 · 11 · 17 · 19 · 23 · 31, which is asked of every root there is and fits a word. -/
+def residues : Nat := 663924381120
+
+/-- Whether what a product leaves over by each of those is what a square may. (A bit to each that may.) -/
+def mayBeSquare (r s : Nat) : Bool :=
+  [(64, 0x202021202030213), (63, 0x402483012450293), (65, 0x1218a019866014613), (11, 0x23b), (17, 0x1a317), (19, 0x30af3), (23, 0x5335f), (31, 0x121d47b7)].all fun (p, squares) =>
+    Nat.testBit squares ((r % p) * (s % p) % p)
+
 /-- `k` where `√n = k √m`, of two roots that are written otherwise: `n m` is then a square, which is asked first
 by what it leaves over. -/
 def ratio? (n m : Nat) : Option Rat :=
-  if n < told && m < told || m = 0 || ![64, 63, 65, 11, 17, 19, 23, 31].all fun p =>
-      let r := (n % p) * (m % p) % p; (List.range p).any fun i => i * i % p = r then none
+  if n < told && m < told || m = 0 || !mayBeSquare (n % residues) (m % residues) then none
   else let r := isqrt (n * m); if r * r = n * m then some (mkRat r m) else none
 
 /-- One more term in a sum, with one it is a multiple of if there is one. -/
@@ -127,7 +134,31 @@ def signIn : Nat → Surd → Int
       if sb = 0 then sa else if sa = 0 then sb else if sa = sb then sa
       else sa * signIn fuel (a * a - ofRat p * b * b)
 
-def sign (x : Surd) : Int := signIn 64 x
+/-- The root of a whole number, rounded down, from one above it, by Newton's way: each is nearer till it is there. -/
+def rootFrom (n : Nat) : Nat → Nat → Nat
+  | 0, r => isqrtBits n (n.log2 / 2 + 1) 0 + 0 * r
+  | fuel + 1, r => let t := (r + n / r) / 2; if t < r then rootFrom n fuel t else r
+
+/-- `|q| √n · 2^p` rounded down twice: less than two below it. -/
+def about (p : Int) (n : Nat) (q : Rat) : Nat :=
+  let top := q.num.natAbs * q.num.natAbs * n; let low := q.den * q.den
+  let w := if p ≥ 0 then (top <<< (2 * p.toNat)) / low else top / (low <<< (2 * (-p).toNat))
+  rootFrom w 40 (2 ^ (w.log2 / 2 + 1))
+
+/-- The sign where it can be told from each term as near as `bits` bits of the largest: none where they
+come too near to nothing for that. -/
+def signBy (bits : Nat) (x : Surd) : Option Int :=
+  let size := fun (t : Nat × Rat) => ((t.2.num.natAbs.log2 * 2 + t.1.log2 : Nat) : Int) - 2 * (t.2.den.log2 : Int)
+  let most := x.terms.foldl (fun m t => max m (size t)) (match x.terms with | t :: _ => size t | [] => 0)
+  let p := (bits : Int) - most / 2
+  let sum : Int := x.terms.foldl (fun s t => let a : Int := about p t.1 t.2; if t.2.num < 0 then s - a else s + a) 0
+  if sum.natAbs < 2 * x.terms.length then none else some (if sum < 0 then -1 else 1)
+
+def sign (x : Surd) : Int :=
+  match x.terms with
+  | [] => 0
+  | [t] => if t.2.num < 0 then -1 else if t.2.num = 0 || t.1 = 0 then 0 else 1
+  | _ => ((signBy 60 x).orElse fun _ => signBy 240 x).getD (signIn 64 x)
 
 def lt (a b : Surd) : Bool := sign (a - b) < 0
 def le (a b : Surd) : Bool := sign (a - b) ≤ 0

@@ -264,8 +264,8 @@ def beside (b : Brep) (e : Edge) (p way : P3) (u : Use) : Res (Surf × P3 × P3)
   return (s, n, w.smul (← rootOf "an edge's length" (w.dot w)).inv)
 
 /-- What is within `t` of the faces `kept` holds, out of the solid or into it: pieces to add or
-to cut. -/
-def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) : Res (List Solid) := do
+to cut. Where it is `sharp` the moved faces are run on over an edge till they meet. -/
+def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : Bool := false) : Res (List Solid) := do
   let faces := (← b.faces).filter fun f => kept f.surf
   let slabs := (← faces.mapM fun f => do
     let groups ← if f.loops.isEmpty then pure [[]] else Step.partsOf f
@@ -274,18 +274,25 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) : Res (Lis
     let at_ := (e.ends.map (·.1)).getD (match e.curve with | .line .. => .t 0 | _ => .turn 1 0)
     let p := e.curve.point at_
     let way := e.curve.way at_
-    let by_ ← e.uses.mapM (beside b e p way)
-    let by_ := by_.map fun (s, n, i) => (kept s, if inward then -n else n, i)
+    let by_ ← e.uses.mapM fun u => do
+      let (s, n, i) ← beside b e p way u
+      -- (What is within the moved face: nothing bounds it where the face has shrunk away.)
+      let along := u.out != inward
+      let moved ← if sharp && kept s then Surf.out s (if along then t else -t) else pure none
+      return (kept s, if inward then -n else n, i, (moved.map (·, !along)).toList)
     match by_ with
-    | [(k, m, i), (k', m', i')] =>
+    | [] => return (e, false, [])
+    -- (Where a sheet ends.)
+    | [_] => return (e, true, [])
+    | [(k, m, i, o), (k', m', i', o')] =>
       if !k && !k' then return (e, false, [])
       if k && k' then
         let s := (m'.dot i).sign
         if s = 0 && (m.dot m').sign < 0 then throw "a knife's edge"
-        return (e, true, if s < 0 then [(m, i), (m', i')] else [])
+        return (e, true, if s < 0 then [(m, i, o), (m', i', o')] else [])
       let (m, i, i') := if k then (m, i, i') else (m', i', i)
       -- (By one face only: none of it is in the solid unless the two open wide.)
-      return (e, true, if (i.dot i').sign ≥ 0 then [] else [(m, i)])
+      return (e, true, if (i.dot i').sign ≥ 0 then [] else [(m, i, o ++ o')])
     | _ => throw "an edge of more faces than two"
   let size := joinBoxes (b.edges.filterMap fun e => match e.ends with
     | some (x, y) => some ((Box.point (e.curve.point x)).join (Box.point (e.curve.point y)))
@@ -293,19 +300,23 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) : Res (Lis
   let reach := match size with
     | some b => Surd.ofRat ((b.hi.1 - b.lo.1) + (b.hi.2.1 - b.lo.2.1) + (b.hi.2.2 - b.lo.2.2)).ceil
     | none => 0
+  -- (No box holds what is run on: the moved faces themselves do.)
+  let bounded := fun (ball : Surf × Bool) (moved sides : List (Surf × Bool)) (box : Option Box) =>
+    if sharp then prim (moved ++ sides) none else prim (ball :: sides) box
   let tubes ← met.filterMapM fun (e, _, l) => do
     if l.isEmpty then return none
+    let moved := l.flatMap (·.2.2)
     match e.curve, e.ends with
     | .line p v, some (x, y) =>
       let p' := e.curve.point x; let q' := e.curve.point y
       let _ := p
-      if let [(m, i)] := l then
+      if let [(m, i, _)] := l then
         -- (By one face only: the face itself run on, and moved.)
         return some (prim [(.plane v (v.dot q'), false), (.plane (-v) (-(v.dot p')), false), (.plane i (i.dot p'), false),
           (.plane m (m.dot p' + t), false), (.plane (-m) (-(m.dot p')), false)]
           ((joinBoxes [Box.point p', Box.point q']).map (·.grow (up (t + reach)))))
-      return some (prim ([(.cyl p' v (t * t), false), (.plane v (v.dot q'), false), (.plane (-v) (-(v.dot p')), false)] ++
-        l.map fun (_, i) => (.plane i (i.dot p'), false)) (some (tubeBox p' q' v t)))
+      return some (bounded (.cyl p' v (t * t), false) moved ([(.plane v (v.dot q'), false), (.plane (-v) (-(v.dot p')), false)] ++
+        l.map fun (_, i, _) => (.plane i (i.dot p'), false)) (some (tubeBox p' q' v t)))
     | .circle c a u w r2, ends =>
       let p := e.curve.point ((ends.map (·.1)).getD (.turn 1 0))
       let (rho, h) ← sectionAt c a p
@@ -314,12 +325,16 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) : Res (Lis
       let _ := r2
       let off := fun (x : P2) (t : Surd) => ((rho + x.1 * t, h + x.2 * t) : P2)
       let s ← match l with
-        | [(m, _), (m', _)] =>
+        | [(m, _, _), (m', _, _)] =>
           let (x, y) := (flat m, flat m')
           let turn := (x.1 * y.2 - x.2 * y.1).sign > 0
           let (x, y) := if turn then (x, y) else (y, x)
-          (between [((rho, h), off x t), (off y t, (rho, h))] [(.torus (vec 0 0 h) (vec 0 0 1) rho t, false)] [(rho, h)] t).onAxis c a
-        | [(m, i)] =>
+          let lines := [((rho, h), off x t), (off y t, (rho, h))]
+          if sharp then
+            let prim sides _ ← (between lines [] [] 0).onAxis c a | throw "an arc's wedge"
+            pure (prim (moved ++ sides) none)
+          else (between lines [(.torus (vec 0 0 h) (vec 0 0 1) rho t, false)] [(rho, h)] t).onAxis c a
+        | [(m, i, _)] =>
           -- (By one face only: the face itself run on, and moved.)
           let (x, y) := (flat m, flat (-i))
           let far := fun (p : P2) => ((p.1 + y.1 * reach, p.2 + y.2 * reach) : P2)
@@ -338,18 +353,18 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) : Res (Lis
     let at_ := met.flatMap fun (e, k, l) => match e.ends with
       | some (x, y) =>
         if !k then [] else
-        (if e.curve.point x == p then [(e.curve.way x, l.isEmpty)] else []) ++
-        (if e.curve.point y == p then [(-(e.curve.way y), l.isEmpty)] else [])
+        (if e.curve.point x == p then [(e.curve.way x, l.flatMap (·.2.2), l.isEmpty)] else []) ++
+        (if e.curve.point y == p then [(-(e.curve.way y), l.flatMap (·.2.2), l.isEmpty)] else [])
       | none => []
     -- (A corner of no two open edges has nothing to itself.)
-    if (at_.filter (!·.2)).length < 2 then return none
+    if (at_.filter (!·.2.2)).length < 2 then return none
     let ds := at_.map (·.1)
     let rays := (Brep.pairs ds).flatMap fun (x, y) => let r := x.cross y; [r, -r]
     let rays := rays.filter fun r => !r.isZero && ds.all fun d => (d.dot r).sign ≤ 0
     let wide := (Brep.pairs rays).any fun (x, y) => let n := x.cross y; rays.any fun z => !(n.dot z).isZero
     if !wide then return none
     let limits := ds.foldl (fun acc d => if acc.any fun (x : P3) => x.parallel d && (x.dot d).sign > 0 then acc else d :: acc) ([] : List P3)
-    return some (prim ((.sphere p (t * t), false) :: limits.map fun d => (.plane d (d.dot p), false)) (some ((Box.point p).grow (up t))))
+    return some (bounded (.sphere p (t * t), false) (at_.flatMap (·.2.1)) (limits.map fun d => (.plane d (d.dot p), false)) (some ((Box.point p).grow (up t))))
   return slabs ++ tubes ++ balls
 
 /-- Every point within `t` of the solid. -/
@@ -386,5 +401,25 @@ def hollowed (s : Solid) (t : Surd) (opening : Surf → Bool) : Res Solid := do
 `opening` holds. -/
 def wrapped (s : Solid) (t : Surd) (opening : Surf → Bool) : Res Solid := do
   return unions (← near (← Brep.make s) t false fun f => !opening f)
+
+/-- A sheet: the boundary of one recipe as far as it lies in another, faces with no solid behind them. Its side
+out is the recipe's. -/
+structure Sheet where
+  of : Solid
+  within : Solid := prim [] none
+
+/-- Every point nearest to a place within the sheet and no further from it than `out` on its one side and `in_` on
+its other: each face moved along its normals, and over its creases a round, or, where it is `sharp`, the moved
+faces run on till they meet. -/
+def Sheet.thickened (s : Sheet) (out in_ : Surd) (sharp : Bool := false) : Res Solid := do
+  let b ← Brep.make (s.of ∩ s.within)
+  let ends := (s.within.number none []).1.map (·.1)
+  let kept := fun f => !ends.any fun e => (e.same f).isSome
+  let edges := b.edges.map fun e => { e with uses := e.uses.filter fun u => (b.surfs[u.surf]?).any kept }
+  let side := fun (t : Surd) (inward : Bool) => if t.isZero then pure [] else near { b with edges := edges } t inward kept sharp
+  -- (What reaches through the sheet to its other side is none of this one.)
+  let o ← side out false
+  let i ← side in_ true
+  return unions ((if o.isEmpty then [] else [unions o \ s.of]) ++ if i.isEmpty then [] else [unions i ∩ s.of])
 
 end LeanKernel.Solid

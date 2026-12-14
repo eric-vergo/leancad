@@ -214,7 +214,7 @@ def Fibre.hits (g : Fibre) (f : F3 → Float) (deg : Nat) (near : Float := 1e-7)
   return out
 
 /-- The fibres of a surface for `u` from one number to another, and whether they go round. -/
-structure Sheet where
+structure Chart where
   fibre : Float → Fibre
   lo : Float
   hi : Float
@@ -227,7 +227,7 @@ def frameF (a : F3) : F3 × F3 :=
   let e := F3.unit (if F3.len x ≥ F3.len y then x else y)
   (e, V3.cross a e)
 
-def Surf.sheet (s : Surf) (b : Box) : Sheet :=
+def Surf.sheet (s : Surf) (b : Box) : Chart :=
   let lo : F3 := ⟨Rat.float b.lo.1, Rat.float b.lo.2.1, Rat.float b.lo.2.2⟩
   let hi : F3 := ⟨Rat.float b.hi.1, Rat.float b.hi.2.1, Rat.float b.hi.2.2⟩
   let m := (lo + hi).smul 0.5

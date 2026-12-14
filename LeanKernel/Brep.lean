@@ -213,6 +213,8 @@ def joined : List (Curve.At × Curve.At × List Use) → List (Curve.At × Curve
 /-- The edges of one curve. It is cut also where `more` meet it: where two of one pair's curves
 cross each other no third surface need pass. With them, the corners that are known only nearly. -/
 def edgesOf (tab : Table) (rule : Rule) (g : Curve) (more : List Surf) : Res (List Edge × List P3) := do
+  let usesAt := fun surfs rule on p way => (usesAt surfs rule on p way).mapError (s!"{·}, on the {g}")
+  let usesNear := fun surfs rule on p way => (usesNear surfs rule on p way).mapError (s!"{·}, on the {g}")
   let surfs := tab.map (·.1)
   -- (Only the places the curve reaches tell.)
   let own : Place := ⟨g.box?, []⟩
@@ -272,6 +274,11 @@ def edgesOf (tab : Table) (rule : Rule) (g : Curve) (more : List Surf) : Res (Li
     if !((on.take 2).all own.contains) || on.length < 2 then return ([], [])
     let ts := cuts.filterMap fun | .t t => some (Surd.float t) | _ => none
     let ts := ((0 :: h.size.toFloat :: ts).toArray.qsort (· < ·)).toList
+    -- (Cuts by several at one corner are one cut.)
+    let one := fun (a b : Float) => b - a < 1 && F3.len ((h.at_ a).1 - (h.at_ b).1) < oneCorner
+    let ts := (ts.foldl (fun acc t => match acc with
+      | a :: rest => if one a t then (if t == h.size.toFloat && !rest.isEmpty then t :: rest else acc) else t :: acc
+      | [] => [t]) []).reverse
     let parts ← (ts.zip (ts.drop 1)).mapM fun (a, b) => do
       let m := (a + b) / 2
       let m := if m.round > a && m.round < b then m.round else m
