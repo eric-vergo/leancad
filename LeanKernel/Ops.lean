@@ -25,9 +25,17 @@ def sinCos (x : Rat) : Rat × Rat :=
       go n (k + 1) t' acc
   go 60 0 1 (0, 0)
 
-/-- An angle in degrees as its cosine and sine: exact for every 30° and 45°. Any other is
-rounded, to within 10⁻¹³, to one whose cosine and sine are both rational: an input no more
-exact than its decimals, but a true turn. -/
+/-- The fraction of the smallest numbers from `lo` to `hi`, both above zero: the first place where they differ as
+continued fractions tells it. (`lo` itself after so many steps; that it lies between them is proved.) -/
+def simplest : Nat → Rat → Rat → Rat
+  | 0, lo, _ => lo
+  | n + 1, lo, hi =>
+    let k : Rat := lo.floor
+    if k = lo then lo else if k + 1 ≤ hi then k + 1 else k + 1 / simplest n (1 / (hi - k)) (1 / (lo - k))
+
+/-- An angle in degrees as its cosine and sine: exact for every 30° and 45°. Any other is told by its decimals only, so
+it is the simplest turn whose cosine and sine are both rational that is within 10⁻¹⁶ of them: the angle of a slope or of a
+triangle of whole numbers, as acos(4/5), comes out as exactly that. -/
 def degrees (a : Rat) : Surd × Surd :=
   let quarters := (a / 90).floor
   let rest := a - 90 * quarters
@@ -38,10 +46,18 @@ def degrees (a : Rat) : Surd × Surd :=
     else
       let pi := (Iv.pi.lo + Iv.pi.hi) / 2
       let (s, c) := sinCos (pi * rest / 360)
-      let t := mkRat (s / c * (10 ^ 13 : Nat)).floor (10 ^ 13)
+      let (t, off) := (s / c, mkRat 1 (10 ^ 16))
+      let t := if t ≤ off then t else simplest 60 (t - off) (t + off)
       (Surd.ofRat ((1 - t * t) / (1 + t * t)), Surd.ofRat (2 * t / (1 + t * t)))
   match quarters % 4 with
   | 0 => (c, s) | 1 => (-s, c) | 2 => (-c, -s) | _ => (s, -c)
+
+/-- The angle of this cosine (between -1 and 1), in degrees, to some thirty places: `degrees` gives the cosine back, if
+its sine is rational too. -/
+def acosDeg (c : Rat) : Rat :=
+  let x := (List.range 8).foldl (init := (3 / 2 : Rat)) fun x _ =>
+    let (s, d) := sinCos x; let y := x + (d - c) / s; mkRat (y * (10 ^ 40 : Nat)).floor (10 ^ 40)
+  x * 360 / (Iv.pi.lo + Iv.pi.hi)
 
 def tanDeg (a : Rat) : Surd := let (c, s) := degrees a; s / c
 

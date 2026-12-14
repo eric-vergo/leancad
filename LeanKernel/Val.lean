@@ -56,10 +56,20 @@ def acos (x : Surd) : Val :=
     else ⟨[(⟨0, [a]⟩, 1)]⟩
   if neg then pi - v else v
 
-def enclose (a : Val) : Iv :=
+def encloseTo (n : Nat) (a : Val) : Iv :=
+  let turn : Iv := if n = Iv.bits then Iv.pi else Iv.piTo n
   a.terms.foldl (fun acc (m, c) =>
-    let p := (List.range m.pow).foldl (fun acc _ => acc * Iv.pi) (Iv.ofSurd c)
-    acc + m.arcs.foldl (fun acc x => acc * Iv.acos (Iv.ofSurd x)) p) (Iv.ofRat 0)
+    let p := (List.range m.pow).foldl (fun (acc : Iv) _ => acc.mul turn n) (Iv.ofSurd c n)
+    acc + m.arcs.foldl (fun (acc : Iv) x => acc.mul (Iv.acos (Iv.ofSurd x n) n) n) p) (Iv.ofRat 0)
+
+/-- What it lies in, clear of zero: whoever asks goes by its sign, and what is all but nothing (a face that has shrunk
+almost to a point) is told from nothing only by more bits. With zero in it still, it is taken to be zero. -/
+def enclose (a : Val) : Iv :=
+  let x := a.encloseTo Iv.bits
+  if a.terms.isEmpty || !x.hasZero then x else
+    (([3, 9] : List Nat).findSome? fun k =>
+      let y := a.encloseTo (k * Iv.bits)
+      if y.hasZero then none else some y).getD x
 
 def toString (a : Val) : String :=
   match a.terms with

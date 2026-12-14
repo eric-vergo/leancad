@@ -29,7 +29,12 @@ def put (text : String) : W Nat := fun s =>
       | none => let n := first + lines.size; .ok (n, ⟨lines.push text, points, known.insert text n⟩)
     else let n := lines.size; .ok (first + n, ⟨lines.push text, points, known⟩)
 
-def real (x : Iv) : String := x.decimal 17
+def real (x : Iv) : String :=
+  -- (What is all but nothing is written by its own digits, not by its places after the point, which it may have none of.)
+  let least := if x.lo < 0 then -x.hi else x.lo
+  if least ≤ 0 || least * (10 ^ 9 : Nat) ≥ 1 then x.decimal 17 else
+    let k := (toString (1 / least).ceil.toNat).length
+    (Iv.mk (x.lo * (10 ^ k : Nat)) (x.hi * (10 ^ k : Nat))).decimal 17 ++ "E-" ++ toString k
 def ref (n : Nat) : String := "#" ++ toString n
 def refs (l : List Nat) : String := "(" ++ String.intercalate "," (l.map ref) ++ ")"
 end LeanKernel.Step
@@ -109,10 +114,12 @@ open LeanKernel
 def triple (p : V3 Iv) : String := "(" ++ real p.x ++ "," ++ real p.y ++ "," ++ real p.z ++ ")"
 
 def rootIv (x : Iv) : Iv := ⟨Iv.sqrtLo (max x.lo 0), Iv.sqrtHi x.hi⟩
+/-- The root of an exact number from zero up, that one to twice the bits: a root has half of those it is told by. -/
+def lengthIv (x : Surd) : Iv := rootIv (Iv.ofSurd x (2 * Iv.bits))
 /-- One over a number above zero. -/
 def overIv (x : Iv) : Iv := ⟨Iv.down x.hi⁻¹, Iv.up x.lo⁻¹⟩
 def ivs (p : P3) : V3 Iv := V3.of p
-def unit (p : P3) : V3 Iv := (ivs p).smul (overIv (rootIv (Iv.ofSurd (p.dot p))))
+def unit (p : P3) : V3 Iv := (ivs p).smul (overIv (lengthIv (p.dot p)))
 
 def point (p : P3) : W Nat := put ("CARTESIAN_POINT(''," ++ triple (ivs p) ++ ")")
 def direction (p : P3) : W Nat := do
@@ -169,7 +176,7 @@ def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 �
       let d ← put ("VECTOR(''," ++ ref (← direction v) ++ ",1.)")
       put ("LINE(''," ++ ref (← point p) ++ "," ++ ref d ++ ")")
     | .circle o a u _ r2 => do
-      put ("CIRCLE(''," ++ ref (← frame o a u) ++ "," ++ real (rootIv (Iv.ofSurd r2)) ++ ")")
+      put ("CIRCLE(''," ++ ref (← frame o a u) ++ "," ++ real (lengthIv r2) ++ ")")
     | .ellipse c u w => ellipse c u w
     | .traced h => do
       let some (.t a, .t b) := ends | throw "an arc with no ends"
@@ -199,7 +206,7 @@ def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
   | .quad c a p q s => do
     -- Its section: ρ² = p + q z + s z², `z` from `c` in true lengths.
     let a2 := a.dot a
-    let up := overIv (rootIv (Iv.ofSurd a2))
+    let up := overIv (lengthIv a2)
     let e := across a
     let turned := fun (curve : Nat) (inward : Bool) => do
       let axis ← put ("AXIS1_PLACEMENT(''," ++ ref (← point c) ++ "," ++ ref (← direction a) ++ ")")
@@ -212,7 +219,7 @@ def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
       let m := p - q * q / (4 * s)            -- ρ² in the middle
       let h := -(q / (2 * s))
       let o := c + a.smul h
-      let size := fun (x : Surd) => real (rootIv (Iv.ofSurd x))
+      let size := fun (x : Surd) => real (lengthIv x)
       if s.sign < 0 then
         -- (Upright or lying, whichever is the longer, as it is written.)
         let f ← frame o (e.cross a) e
@@ -255,15 +262,15 @@ where plain : Surf → W Nat
   | .sphere c r2 => do
     let o := P3.float c; let (z, x) := Net.poles ⟨o.x, o.y, o.z⟩ passed
     let way := fun ((x, y, z) : Int × Int × Int) => vec (Surd.ofRat x) (Surd.ofRat y) (Surd.ofRat z)
-    put ("SPHERICAL_SURFACE(''," ++ ref (← frame c (way z) (way x)) ++ "," ++ real (rootIv (Iv.ofSurd r2)) ++ ")")
+    put ("SPHERICAL_SURFACE(''," ++ ref (← frame c (way z) (way x)) ++ "," ++ real (lengthIv r2) ++ ")")
   | .cyl c a r2 => do
-    put ("CYLINDRICAL_SURFACE(''," ++ ref (← frame c a (across a)) ++ "," ++ real (rootIv (Iv.ofSurd r2)) ++ ")")
+    put ("CYLINDRICAL_SURFACE(''," ++ ref (← frame c a (across a)) ++ "," ++ real (lengthIv r2) ++ ")")
   | .cone c a k2 => do
     -- (Placed where its face has an edge, and the axis's own length out from its apex only if that tells none: whoever reads it
     -- has some sixteen digits, and by an apex far off, or where it is all but flat, they would not tell where the face is.)
     let h := ((at_.map fun p => (p - c).dot a / a.dot a).filter fun h => h.sign > 0).getD 1
     put ("CONICAL_SURFACE(''," ++ ref (← frame (c + a.smul h) a (across a)) ++ "," ++
-      real (rootIv (Iv.ofSurd (k2 * a.dot a * (h * h)))) ++ "," ++ real (atan (rootIv (Iv.ofSurd k2))) ++ ")")
+      real (lengthIv (k2 * a.dot a * (h * h))) ++ "," ++ real (atan (lengthIv k2)) ++ ")")
   | .torus c a R r => do
     let f ← frame c a (across a)
     let sizes := ref f ++ "," ++ real (Iv.ofSurd R.abs) ++ "," ++ real (Iv.ofSurd r)
