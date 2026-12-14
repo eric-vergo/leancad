@@ -9,7 +9,7 @@ open LeanKernel
 
 structure State where
   lines : Array String := #[]
-  points : List (P3 × Nat) := []
+  points : List ((P3 × Nat) × Nat) := []
   /-- The places, ways and frames there are, by their text: none is written twice. -/
   known : Std.HashMap String Nat := {}
 
@@ -153,15 +153,17 @@ def ellipse (c u w : P3) : W Nat := do
     let (u, w) := (ivs u, ivs w)
     write (u.smul co + w.smul si) (w.smul co - u.smul si)
 
-def vertex (p : P3) : W Nat := do
-  match (← get).points.find? (·.1 == p) with
+/-- The vertex at a place: the `k`th there, where faces that only touch have each their own. -/
+def vertex (p : P3) (k : Nat := 0) : W Nat := do
+  match (← get).points.find? (·.1 == (p, k)) with
   | some (_, n) => return n
   | none =>
     let n ← put ("VERTEX_POINT(''," ++ ref (← point p) ++ ")")
-    modify fun s => { s with points := (p, n) :: s.points }
+    modify fun s => { s with points := ((p, k), n) :: s.points }
     return n
 
-def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 × P3) := none) : W Nat := do
+def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 × P3) := none)
+    (which : Nat × Nat := (0, 0)) : W Nat := do
   let c ← match g with
     | .line p v => do
       let d ← put ("VECTOR(''," ++ ref (← direction v) ++ ",1.)")
@@ -177,7 +179,8 @@ def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 �
       let l := Net.fit (fun a b t => some (pt (h.on a b t))) (size * 1e-11) (Surd.float a) (Surd.float b)
       Net.putChain (l.modify 0 (·.set! 0 (tip (·.1) (.t a))) |>.modify (l.size - 1) fun p => p.set! (p.size - 1) (tip (·.2) (.t b))) (size * 1e-11)
   let (a, b) := ends.getD (.turn 1 0, .turn 1 0)
-  put ("EDGE_CURVE(''," ++ ref (← vertex ((tips.map (·.1)).getD (g.point a))) ++ "," ++ ref (← vertex ((tips.map (·.2)).getD (g.point b))) ++ "," ++ ref c ++ ",.T.)")
+  put ("EDGE_CURVE(''," ++ ref (← vertex ((tips.map (·.1)).getD (g.point a)) which.1) ++ "," ++
+    ref (← vertex ((tips.map (·.2)).getD (g.point b)) which.2) ++ "," ++ ref c ++ ",.T.)")
 
 def tf (b : Bool) : String := if b then ".T." else ".F."
 
@@ -265,10 +268,6 @@ where plain : Surf → W Nat
     if (R - r).sign > 0 then put ("TOROIDAL_SURFACE(''," ++ sizes ++ ")")
     else put ("DEGENERATE_TOROIDAL_SURFACE(''," ++ sizes ++ "," ++ (if R.sign < 0 then ".F." else ".T.") ++ ")")
   | _ => throw "a surface not written"
-
-def byTwos {α : Type} : List α → List (List α)
-  | x :: y :: rest => [x, y] :: byTwos rest
-  | l => l.map ([·])
 
 /-- Whether a closed loop in the plane of normal `n` goes round a point of that plane: how
 often a ray from the point crosses it, along the first of some ways that meets no corner. -/
@@ -429,7 +428,7 @@ def partsOf (f : Face) : Res (List (List (List Coedge))) := do
       if t.lo > 0 then v else -v
     let l := sortBy (fun x y => (height x).hi < (height y).lo) round
     if l.length < round.length then throw "two rims of a tube at one height"
-    return byTwos l
+    return Brep.byTwos l
   | _ => throw s!"which part of a {f.surf.kind} a hole is in is not told"
 
 /-- A whole ball's or ring's bounds: an edge along its seams. -/
@@ -495,21 +494,6 @@ def hornSeam (f : Face) (loops : List (List Coedge)) : W (List (Nat × Bool)) :=
   let n ← edge g (some (.turn 1 0, .turn co si))
   return [(n, true), (n, false)]
 
-/-- Edges that share a face are one shell's: the faces by shells, each face given by the edges
-it has. -/
-def shells : Nat → List (Nat × List Nat) → List (List Nat)
-  | 0, _ => []
-  | _, [] => []
-  | fuel + 1, (f, es) :: rest =>
-    let rec grow : Nat → List Nat → List Nat → List (Nat × List Nat) → List Nat × List (Nat × List Nat)
-      | 0, got, _, rest => (got, rest)
-      | fuel + 1, got, es, rest =>
-        let (more, rest) := rest.partition fun (_, l) => l.any es.contains
-        if more.isEmpty then (got, rest)
-        else grow fuel (got ++ more.map (·.1)) (more.flatMap (·.2)) rest
-    let (got, rest) := grow rest.length [f] es rest
-    got :: shells fuel rest
-
 structure Made where
   entity : Nat
   edges : List Nat
@@ -520,10 +504,16 @@ structure Made where
 def boxOf (l : List Box) : Option Box := match l with | b :: rest => some (rest.foldl Box.join b) | [] => none
 
 def body (b : Brep) : W (List Nat) := do
-  let edges ← b.edges.mapM fun e => do return (e.curve, e.ends, ← edge e.curve e.ends e.tips)
-  let number := fun (c : Coedge) => (edges.find? fun (g, ends, _) => g == c.edge.curve && ends == c.edge.ends).map (·.2.2)
+  let faces ← b.faces
+  let corners := b.vertices faces
+  let edges ← b.edges.zipIdx.mapM fun (e, i) => do
+    let which := fun (j : Nat) => match corners.find? (·.2.contains j) with
+      | some (p, _) => (corners.filter (·.1 == p)).findIdx (·.2.contains j)
+      | none => 0
+    edge e.curve e.ends e.tips (which (2 * i), which (2 * i + 1))
+  let number := fun (c : Coedge) => (c.number b).bind (edges[·]?)
   let mut made : List Made := []
-  for f in ← b.faces do
+  for f in faces do
     let groups ← if f.loops.isEmpty then pure [[]] else partsOf f
     for loops in groups do
       let mut own : List Nat := []
@@ -615,13 +605,17 @@ def wrap (name : String) (body : W (List Nat)) : Res String := do
   let data := s.lines.toList.zipIdx.map fun (l, i) => ref (first + i) ++ "=" ++ l ++ ";\n"
   return head ++ String.join data ++ "ENDSEC;\nEND-ISO-10303-21;\n"
 
-def file (name : String) (b : Brep) : Res String := do
-  if !b.closed then throw "an edge without a face on each side"
-  if b.edges.isEmpty && b.whole.isEmpty then throw "nothing is left of it"
-  wrap name (body b)
+/-- Bodies in one file: none shares an edge or a vertex with another. -/
+def file (name : String) (l : List Brep) : Res String := do
+  if l.any (!·.closed) then throw "an edge without a face on each side"
+  if l.all fun b => b.edges.isEmpty && b.whole.isEmpty then throw "nothing is left of it"
+  wrap name do return (← l.mapM fun b => do modify ({ · with points := [] }); body b).flatten
 
 end LeanKernel.Step
 
+/-- Solids as a STEP file, each a body of its own: as `Solid.unite` leaves them. -/
+def LeanKernel.Solid.steps (l : List LeanKernel.Solid) (name : String) : LeanKernel.Res String := do
+  LeanKernel.Step.file name (← l.mapM (·.boundary))
+
 /-- A recipe's solid as a STEP file. -/
-def LeanKernel.Solid.step (s : LeanKernel.Solid) (name : String) : LeanKernel.Res String := do
-  LeanKernel.Step.file name (← s.boundary)
+def LeanKernel.Solid.step (s : LeanKernel.Solid) (name : String) : LeanKernel.Res String := steps [s] name

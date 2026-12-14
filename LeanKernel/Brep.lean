@@ -183,6 +183,27 @@ def faceAt (rule : Rule) (n i : Nat) (within : Nat → Option Bool) : Option (Op
 
 def told (s : Int) : Option Bool := if s < 0 then some true else if s > 0 then some false else none
 
+def byTwos {α : Type} : List α → List (List α)
+  | x :: y :: rest => [x, y] :: byTwos rest
+  | l => l.map ([·])
+
+/-- The faces about a piece by twos, each two with nothing but solid between them: so that it can be an edge
+once for each two, with a face on either side. Two that are one face going on are no edge. `before o x y` is
+whether the face `x` is come to before `y`, going round the edge's way from `o`. (So the solid begins at a face
+the edge runs back along and ends at the next.) Where that is not told they are one edge if there are but two. -/
+def byWedge {α : Type} (before : α → α → α → Bool) (l : List (Use × α)) : Res (List Use) := do
+  let goesOn := fun (u v : Use) => u.surf == v.surf && u.out == v.out
+  let round : List Use := match l with
+    | (_, o) :: _ :: _ :: _ => (sortBy (fun x y => before o x.2 y.2) l).map (·.1)
+    | _ => []
+  let twos := byTwos (match round with | u :: rest => if u.fwd then rest ++ [u] else round | [] => [])
+  if round.length = l.length && twos.all (fun (l : List Use) => match l with | [u, v] => !u.fwd && v.fwd | _ => false) then
+    let key := fun (l : List Use) => (l.map fun u => 2 * u.surf + u.out.toNat).headD 0
+    return (sortBy (fun a b => key a < key b) (twos.filter fun (l : List Use) => match l with | [u, v] => !goesOn u v | _ => true)).flatten
+  let bent := (l.map (·.1)).filter fun u => (l.filter fun v => goesOn u v.1).length < 2
+  if bent.length > 2 then throw "faces that meet along an edge too closely to be told apart"
+  return bent
+
 /-- A piece's part in the faces about it, told at a point of it. -/
 def usesAt (tab : List Surf) (rule : Rule) (on : List Nat) (p way : P3) : Res (List Use) := do
   let n := tab.length
@@ -204,11 +225,34 @@ def usesAt (tab : List Surf) (rule : Rule) (on : List Nat) (p way : P3) : Res (L
     match at_ d, at_ (-d) with
     | some l, some r =>
       -- (`d` is to the left of the curve's way seen from out of the surface.)
-      return if l = r then [] else
-        (match l with | some out => [⟨i, out, out⟩] | none => []) ++
-        (match r with | some out => [⟨i, out, !out⟩] | none => [])
+      return (match l with | some out => [((⟨i, out, out⟩ : Use), s, d)] | none => []) ++
+        (match r with | some out => [(⟨i, out, !out⟩, s, -d)] | none => [])
     | _, _ => throw s!"two surfaces touch too closely to be told apart, about {p}"
-  return uses.flatten
+  byWedge (fun (_, o) (s, a) (t, b) =>
+    let turn := fun (a : P3) => (o.dot a, (o.cross a).dot way)
+    -- (Where they set out alike, by which side of `b`'s surface the other bends to.)
+    turnLt (turn a) (turn b) ||
+      (!turnLt (turn b) (turn a) && t.sideJet (s.step p a) * ((t.grad p).dot (way.cross b)).sign < 0)) uses.flatten
+
+/-- Which side of the surface `t` a step from `p` along `d` comes to, kept on `s`, in floats. -/
+def sideNear (s t : Surf) (p d : F3) : Int :=
+  let g := s.gradF p
+  let bend := ((s.poly (alongF p d ⟨0, 0, 0⟩)).c2 : Float)
+  let f : JetF := t.poly (alongF p d (g.smul (-(bend / g.dot g))))
+  let size := F3.len (t.gradF p)
+  let v : Int := if f.c1.abs > 1e-6 * size then (if f.c1 > 0 then 1 else -1)
+    else if f.c2.abs > 1e-6 * size then (if f.c2 > 0 then 1 else -1) else 0
+  match t with
+  | .torus c _ R r =>
+    let k := Surf.twice (α := Float) c R r p
+    if R.sign < 0 then (if k < 0 then -v else 1) else if k < 0 then -1 else v
+  | _ => v
+
+/-- The way out of a surface at a point nearly on it. -/
+def outward (s : Surf) (p : F3) : F3 :=
+  match s with
+  | .torus _ _ R _ => if R.sign < 0 then (s.gradF p).smul (-1) else s.gradF p
+  | _ => s.gradF p
 
 /-- The same of a piece known only nearly, in floats: that it is on the surfaces `on` is taken as
 said, and of each other of them only which way it leaves it counts. -/
@@ -219,31 +263,22 @@ def usesNear (tab : List Surf) (rule : Rule) (on : List Nat) (p way : F3) : Res 
     Thunk.mk fun _ => if on.contains i then none else told (s.side here)).toArray
   let uses ← on.mapM fun i => do
     let some s := tab[i]? | throw "no such surface"
-    let turned : Bool := match s with | .torus _ _ R _ => decide (R.sign < 0) | _ => false
-    let g := s.gradF p
-    let d := F3.unit ((if turned then g.smul (-1) else g).cross way)
-    let at_ := fun (d : F3) =>
-      let bend := ((s.poly (alongF p d ⟨0, 0, 0⟩)).c2 : Float)
-      let q := alongF p d (g.smul (-(bend / g.dot g)))
-      faceAt rule n i fun j =>
-        if on.contains j then (tab[j]?).bind fun t =>
-          let f : JetF := t.poly q
-          let size := F3.len (t.gradF p)
-          let v : Int := if f.c1.abs > 1e-6 * size then (if f.c1 > 0 then 1 else -1)
-            else if f.c2.abs > 1e-6 * size then (if f.c2 > 0 then 1 else -1) else 0
-          told (match t with
-            | .torus c _ R r =>
-              let k := Surf.twice (α := Float) c R r p
-              if R.sign < 0 then (if k < 0 then -v else 1) else if k < 0 then -1 else v
-            | _ => v)
-        else (far[j]?).bind fun (t : Thunk (Option Bool)) => t.get
+    let d := F3.unit ((outward s p).cross way)
+    let at_ := fun (d : F3) => faceAt rule n i fun j =>
+      if on.contains j then (tab[j]?).bind fun t => told (sideNear s t p d)
+      else (far[j]?).bind fun (t : Thunk (Option Bool)) => t.get
     match at_ d, at_ (d.smul (-1)) with
     | some l, some r =>
-      return if l = r then [] else
-        (match l with | some out => [⟨i, out, out⟩] | none => []) ++
-        (match r with | some out => [⟨i, out, !out⟩] | none => [])
+      return (match l with | some out => [((⟨i, out, out⟩ : Use), s, d)] | none => []) ++
+        (match r with | some out => [(⟨i, out, !out⟩, s, d.smul (-1))] | none => [])
     | _, _ => throw s!"two surfaces touch too closely to be told apart, about {repr p}"
-  return uses.flatten
+  byWedge (fun (_, o) (s, a) (t, b) =>
+    -- (Any number of a whole turn or more keeps their order.)
+    let turn := fun (a : F3) => let x := ((o.cross a).dot way).atan2 (o.dot a); if x < -1e-6 then x + 7 else x
+    let by_ := turn b - turn a
+    if by_.abs > 1e-6 then by_ > 0 else
+      let g := (outward t p).dot (way.cross b)
+      sideNear s t p a * (if g < 0 then -1 else 1) < 0) uses.flatten
 
 /-- How near two corners found in different ways are to be one. -/
 def oneCorner : Float := 1e-6
@@ -452,6 +487,57 @@ def settled (edges : List Edge) (rough : List P3) : List Edge :=
         let (p', q') := (home p, home q)
         if p == p' && q == q' then some e else some { e with tips := some (p', q') }
 
+/-- An edge cut at those of some points that are within it. -/
+def cutAt (e : Edge) (l : List P3) : List Edge :=
+  let turn := fun | Curve.At.turn x y => (x, y) | .t t => (t, 0)
+  let l := if e.tips.isSome then [] else l.filterMap e.curve.at?
+  let inOrder := fun (a : Surd × Surd) (l : List Curve.At) =>
+    sortBy (fun x y => turnLt (turnFrom a (turn x)) (turnFrom a (turn y))) l
+  let cuts : List Curve.At := match e.ends, l with
+    | some (.t a, .t b), l =>
+      [.t a] ++ sortBy (fun x y => (turn x).1.lt (turn y).1) (l.filter fun x => a.lt (turn x).1 && (turn x).1.lt b) ++ [.t b]
+    | some (a, b), l =>
+      let within := fun x => x != a && x != b && turnLt (turnFrom (turn a) (turn x)) (turnFrom (turn a) (turn b))
+      [a] ++ inOrder (turn a) (l.filter within) ++ [b]
+    -- (A whole circle cut at one place is cut at the other end of it too.)
+    | none, x :: rest =>
+      let (c, s) := turn x
+      let l := inOrder (c, s) (x :: rest)
+      let l := if l.length = 1 then [x, .turn (-c) (-s)] else l
+      l ++ l.take 1
+    | none, [] => []
+  if cuts.length ≤ 2 then [e] else (cuts.zip (cuts.drop 1)).map fun (a, b) => { e with ends := some (a, b) }
+
+/-- The corners an edge runs between. -/
+def _root_.LeanKernel.Edge.corners (e : Edge) : List P3 :=
+  match e.tips, e.ends with
+  | some (a, b), _ => [a, b]
+  | _, some (a, b) => [e.curve.point a, e.curve.point b]
+  | _, _ => []
+
+/-- Edges where faces touch, each there twice, less those that part nothing: where one face is on both sides and
+is still of one piece, for no way leads round along its other edges, it goes on over the line, and the two
+faces beyond it meet in one edge, if they are not one that goes on as well. -/
+def healed : Nat → List Edge → List Edge
+  | 0, l => l
+  | fuel + 1, l =>
+    let isOf := fun (u v : Use) => u.surf == v.surf && u.out == v.out
+    let parts := fun (e : Edge) (u : Use) =>
+      let others := (l.filter fun d => d.uses.any (isOf u) && !(d.curve == e.curve && d.ends == e.ends)).map Edge.corners
+      let reach := others.foldl (init := e.corners.take 1) fun got _ =>
+        (others.filter (·.any got.contains)).foldl (fun got c => got ++ c.filter (!got.contains ·)) got
+      (e.corners.drop 1).all reach.contains
+    let twice := l.zipIdx.findSome? fun (e, i) => (l.zipIdx.drop (i + 1)).findSome? fun (d, j) =>
+      if d.curve == e.curve && d.ends == e.ends then
+        (e.uses.find? fun u => d.uses.contains { u with fwd := !u.fwd } && !parts e u).map (i, j, e, d, ·)
+      else none
+    match twice with
+    | none => l
+    | some (i, j, e, d, u) =>
+      let left := (e.uses ++ d.uses).filter (!isOf u ·)
+      let rest := (l.zipIdx.filter fun (_, k) => k != i && k != j).map (·.1)
+      healed fuel (match left with | [a, b] => if isOf a b then rest else { e with uses := left } :: rest | _ => rest)
+
 /-- The boundary of a recipe, or why this kernel does not make it. -/
 def make (solid : Solid) : Res Brep := do
   let (tab, rule) := solid.number (some ⟨none, []⟩) []
@@ -461,6 +547,15 @@ def make (solid : Solid) : Res Brep := do
     if acc.any (·.1 == k) then acc.map (fun (k', h) => (k', h.1, if k' == k then h.2 ++ g.2 else h.2)) else (k, g) :: acc
   let found ← (curves.map fun (_, g, more) => Task.spawn fun _ => edgesOf tab rule g more).mapM Task.get
   let edges := settled (found.flatMap (·.1)) (found.flatMap (·.2))
+  -- Where an edge of more faces than two ends on another of one of them, that one is of two bodies, or of one
+  -- that meets itself there: it is cut.
+  let many := (edges.filter (·.uses.length > 2)).flatMap fun f =>
+    ((f.ends.map fun (a, b) => [f.curve.point a, f.curve.point b]).getD []).map (·, f.uses)
+  let edges := if many.isEmpty then edges else edges.flatMap fun e =>
+    cutAt e ((many.filter fun (_, l) => l.any fun u => e.uses.any fun v => u.surf == v.surf && u.out == v.out).map (·.1))
+  -- (An edge that more than two faces meet along is as many as there are twos of them.)
+  let edges := edges.flatMap fun e => (byTwos e.uses).map fun l => { e with uses := l }
+  let edges := if many.isEmpty then edges else healed edges.length edges
   let bare := surfs.zipIdx.filter fun (_, i) => !edges.any fun e => e.uses.any (·.surf = i)
   let whole ← bare.filterMapM fun (s, i) => do return (← wholeAt surfs rule i s).map (i, ·)
   return ⟨surfs, edges, whole⟩
