@@ -74,16 +74,80 @@ instance : Arith JetF where
 
 def alongF (p d e : F3) : V3 JetF := ⟨⟨p.x, d.x, e.x⟩, ⟨p.y, d.y, e.y⟩, ⟨p.z, d.z, e.z⟩⟩
 
-def Surf.gradF (s : Surf) (p : F3) : F3 :=
+/-- A surface's polynomial with its numbers as floats, worked out once for however many places it is asked at. `w` is the
+place from `c`. -/
+inductive Held where
+  /-- `n · p - d` -/
+  | flat (n : F3) (d : Float)
+  /-- `w · w - k (a · w)² - r` -/
+  | round (c a : F3) (k r : Float)
+  /-- `(w · w + e)² - f (w · w - k (a · w)²)` -/
+  | ring (c a : F3) (e f k : Float)
+  /-- `w · w - k h² - q h - p`, `h = j (a · w)` -/
+  | quad (c a : F3) (j k q p : Float)
+  /-- `x² + y² + z² - 1`, or `z - x y`, of `x = i (u · w)`, `y = j (v · w)`, `z = k (t · w)` -/
+  | axes (c u v t : F3) (i j k : Float) (saddle : Bool)
+
+def Surf.held (s : Surf) : Held :=
+  match s with
+  | .plane n d => .flat (P3.float n) (Surd.float d)
+  | .sphere c r2 => .round (P3.float c) ⟨0, 0, 0⟩ 0 (Surd.float r2)
+  | .cyl c a r2 => .round (P3.float c) (P3.float a) (Surd.float (1 / a.dot a)) (Surd.float r2)
+  | .cone c a k2 => .round (P3.float c) (P3.float a) (Surd.float ((1 + k2) / a.dot a)) 0
+  | .torus c a R r =>
+    .ring (P3.float c) (P3.float a) (Surd.float (R * R - r * r)) (Surd.float (4 * R * R)) (Surd.float (1 / a.dot a))
+  | .quad c a p q s =>
+    .quad (P3.float c) (P3.float a) (Surd.float (1 / a.dot a)) (Surd.float (a.dot a + s)) (Surd.float q) (Surd.float p)
+  | .tube c u w =>
+    let a := u.cross w
+    let m := w.cross a
+    let n := a.cross u
+    .axes (P3.float c) (P3.float m) (P3.float n) ⟨0, 0, 0⟩ (Surd.float (1 / u.dot m)) (Surd.float (1 / w.dot n)) 0 false
+  | .egg c u v w => .axes (P3.float c) (P3.float u) (P3.float v) (P3.float w)
+      (Surd.float (1 / u.dot u)) (Surd.float (1 / v.dot v)) (Surd.float (1 / w.dot w)) false
+  | .saddle c u v w => .axes (P3.float c) (P3.float u) (P3.float v) (P3.float w)
+      (Surd.float (1 / u.dot u)) (Surd.float (1 / v.dot v)) (Surd.float (1 / w.dot w)) true
+
+/-- What `Surf.poly` is, in floats or their jets. -/
+def Held.poly {α : Type} [Arith α] (of : Float → α) (s : Held) (p : V3 α) : α :=
+  let all := fun (a : F3) => (⟨of a.x, of a.y, of a.z⟩ : V3 α)
+  match s with
+  | .flat n d => (all n).dot p - of d
+  | .round c a k r =>
+    let w := p - all c
+    let h := (all a).dot w
+    w.dot w - of k * (h * h) - of r
+  | .ring c a e f k =>
+    let w := p - all c
+    let h := (all a).dot w
+    let w2 := w.dot w
+    let s := w2 + of e
+    s * s - of f * (w2 - of k * (h * h))
+  | .quad c a j k q r =>
+    let w := p - all c
+    let h := of j * (all a).dot w
+    w.dot w - of k * (h * h) - of q * h - of r
+  | .axes c u v t i j k saddle =>
+    let w := p - all c
+    let x := of i * (all u).dot w
+    let y := of j * (all v).dot w
+    let z := of k * (all t).dot w
+    if saddle then z - x * y else x * x + y * y + z * z - of 1
+
+def Held.at_ (s : Held) (p : F3) : Float := s.poly (α := Float) id p
+
+def Held.grad (s : Held) (p : F3) : F3 :=
   let o : F3 := ⟨0, 0, 0⟩
-  let of := fun d => (s.poly (alongF p d o)).c1
+  let of := fun (d : F3) => (s.poly (α := JetF) (fun c => ⟨c, 0, 0⟩) (alongF p d o)).c1
   ⟨of ⟨1, 0, 0⟩, of ⟨0, 1, 0⟩, of ⟨0, 0, 1⟩⟩
 
 /-- About how far a point is from a surface, above zero out of it. -/
-def Surf.away (s : Surf) (p : F3) : Float :=
-  let f := s.poly p
-  let g := F3.len (s.gradF p)
+def Held.away (s : Held) (p : F3) : Float :=
+  let f := s.at_ p
+  let g := F3.len (s.grad p)
   if f.abs ≤ 1e-30 then 0 else if g ≤ 1e-12 then f else f / g
+
+def Surf.gradF (s : Surf) (p : F3) : F3 := s.held.grad p
 
 /-! ### Roots -/
 
@@ -353,7 +417,8 @@ def cubic (p v q w : F3) (t : Float) : F3 :=
 def arcsOf (s t : Surf) (b : Box) : List Arc := Id.run do
   let sheet := s.sheet b
   let deg := t.degree
-  let f := fun p => (t.poly p : Float)
+  let (own, other) := (s.held, t.held)
+  let f := fun (p : F3) => other.at_ p
   let near := 1e-7
   let all : Float → Fibre × Array Hit := fun u => let g := sheet.fibre u; (g, g.hits f deg near)
   let sig : Float → List Bool := fun u => let (g, l) := all u; signature (real near g l)
@@ -447,7 +512,7 @@ def arcsOf (s t : Surf) (b : Box) : List Arc := Id.run do
         let mut bad := 0.0
         for j in [0:m] do
           let p := cubic pts[j]! w[j]! pts[j + 1]! w[j + 1]! 0.5
-          bad := max bad (max (s.away p).abs (t.away p).abs)
+          bad := max bad (max (own.away p).abs (other.away p).abs)
         if bad < 2e-9 then break
         m := 2 * m; pts := sample m
       let w := slopes pts
@@ -468,26 +533,30 @@ def traced (s t : Surf) (b : Box) : List Arc :=
 namespace Arc
 def size (g : Arc) : Nat := g.knots.length - 1
 
+/-- Between two knots, so far on from the first, and the way it goes there. -/
+def amid (a b : F3 × F3) (t : Float) : F3 × F3 :=
+  let (p, v) := a; let (q, w) := b
+  (cubic p v q w t,
+    p.smul (6 * t * t - 6 * t) + v.smul (3 * t * t - 4 * t + 1) + q.smul (6 * t - 6 * t * t) + w.smul (3 * t * t - 2 * t))
+
 /-- The arc at a number from 0 to `size`, and the way it goes there. -/
 def at_ (g : Arc) (s : Float) : F3 × F3 :=
-  let n := g.size
-  let i := min (n - 1) s.floor.toUInt64.toNat
+  let i := min (g.size - 1) s.floor.toUInt64.toNat
   match g.knots.drop i with
-  | (p, v) :: (q, w) :: _ =>
-    let t := s - i.real
-    let (p, v, q, w) := (P3.float p, P3.float v, P3.float q, P3.float w)
-    let d := p.smul (6 * t * t - 6 * t) + v.smul (3 * t * t - 4 * t + 1) + q.smul (6 * t - 6 * t * t) + w.smul (3 * t * t - 2 * t)
-    (cubic p v q w t, d)
+  | (p, v) :: (q, w) :: _ => amid (P3.float p, P3.float v) (P3.float q, P3.float w) (s - i.real)
   | (p, v) :: _ => (P3.float p, P3.float v)
   | [] => (⟨0, 0, 0⟩, ⟨0, 0, 0⟩)
 
+/-- Its knots as floats: for many places of it, or many surfaces it may meet, worked out once. -/
+def floats (g : Arc) : Array (F3 × F3) := (g.knots.map fun (p, v) => (P3.float p, P3.float v)).toArray
+
 /-- The place on both surfaces in the plane through one across a way, from one near there: that one itself, where the two
 lead off from it, as by a place they touch at. -/
-def settle (g : Arc) (start m w : F3) (near : Float) : F3 := Id.run do
+def settle (a b : Held) (start m w : F3) (near : Float) : F3 := Id.run do
   let mut x := start; let mut was := 1e300
   for _ in [0:16] do
-    let n := g.a.gradF x; let k := g.b.gradF x
-    let d := ((k.cross w).smul (-(g.a.poly x)) + (w.cross n).smul (-(g.b.poly x)) + (n.cross k).smul ((m - x).dot w)).smul (1 / n.dot (k.cross w))
+    let n := a.grad x; let k := b.grad x
+    let d := ((k.cross w).smul (-(a.at_ x)) + (w.cross n).smul (-(b.at_ x)) + (n.cross k).smul ((m - x).dot w)).smul (1 / n.dot (k.cross w))
     let off := F3.len d
     if !(F3.len (x + d - start) < near) then return start
     -- (As near as it comes.)
@@ -499,7 +568,8 @@ def settle (g : Arc) (start m w : F3) (near : Float) : F3 := Id.run do
 from end to end: the cubics' own, settled. -/
 def on (g : Arc) (a b t : Float) : F3 := Id.run do
   let (p, v) := g.at_ a; let (q, w) := g.at_ b; let near := 1e-5 * F3.len (q - p)
-  let p := g.settle p p (F3.unit v) near; let q := g.settle q q (F3.unit w) near
+  let (one, two) := (g.a.held, g.b.held)
+  let p := settle one two p p (F3.unit v) near; let q := settle one two q q (F3.unit w) near
   if t == 0 then return p
   if t == 1 then return q
   let w := F3.unit (q - p); let m := p + (q - p).smul t
@@ -507,7 +577,7 @@ def on (g : Arc) (a b t : Float) : F3 := Id.run do
   for _ in [0:8] do
     let (x, v) := g.at_ s
     s := max a (min b (s + (m - x).dot w / v.dot w))
-  return g.settle (g.at_ s).1 m w near
+  return settle one two (g.at_ s).1 m w near
 
 /-- The part of it from one number to another, as points and ways of its own. -/
 def part (g : Arc) (a b : Float) : List (F3 × F3) :=
@@ -517,11 +587,15 @@ def part (g : Arc) (a b : Float) : List (F3 × F3) :=
   at_.map g.at_
 
 /-- Where it meets a surface, not counting its own ends: none where it lies on it. -/
-def meets (g : Arc) (s : Surf) : Option (List Float) := Id.run do
-  let pts := (g.knots.map fun (p, _) => P3.float p).toArray
-  let ds := pts.map s.away
+def meets (g : Arc) (s : Surf) (knots : Array (F3 × F3) := g.floats) : Option (List Float) := Id.run do
+  let held := s.held
+  let at_ := fun (x : Float) =>
+    let i := min (knots.size - 2) x.floor.toUInt64.toNat
+    (amid knots[i]! knots[i + 1]! (x - i.real)).1
+  let pts := knots.map (·.1)
+  let ds := pts.map held.away
   if ds.all fun d => d.abs < 3e-8 then return none
-  let f := fun x => s.away (g.at_ x).1
+  let f := fun (x : Float) => held.away (at_ x)
   let mut out : List Float := []
   let n := g.size
   -- (What is on it all the way from an end is that end's: it sets out along it.)
@@ -541,9 +615,9 @@ def meets (g : Arc) (s : Surf) : Option (List Float) := Id.run do
       if (f x).abs < 1e-8 then out := x :: out
   -- (None at its ends, nor two in one place.)
   let p0 := pts[0]!; let p1 := pts.back!
-  let l := (out.toArray.qsort (· < ·)).toList.filter fun x => let p := (g.at_ x).1; F3.len (p - p0) > 1e-6 && F3.len (p - p1) > 1e-6
+  let l := (out.toArray.qsort (· < ·)).toList.filter fun x => let p := at_ x; F3.len (p - p0) > 1e-6 && F3.len (p - p1) > 1e-6
   return some (l.foldr (fun x acc => match acc with
-    | y :: _ => if F3.len ((g.at_ x).1 - (g.at_ y).1) < 1e-6 then acc else x :: acc
+    | y :: _ => if F3.len (at_ x - at_ y) < 1e-6 then acc else x :: acc
     | [] => [x]) [])
 
 def box (g : Arc) : Box :=

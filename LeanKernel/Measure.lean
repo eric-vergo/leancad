@@ -69,24 +69,28 @@ def moment (c : Coedge) : Res (V3 Val) := do
 end Coedge
 
 /-- Which of some edges out of a point the face goes on along, having come in by `last`: the
-face lies to the left, so the first one clockwise from the way back. -/
+face lies to the left, so the first one clockwise from the way back. Of two that set out alike
+the one that bends more that way is the later. -/
 def onward (n : P3) (last : Coedge) (outs : List Coedge) : Res (Option Coedge) := do
   match outs, last.ways with
   | [], _ => return none
   | [c], _ => return some c
   | c :: rest, some (_, i) =>
-    let turn := fun (c : Coedge) => (c.ways.map fun (o, _) =>
-      -- (Its cosine and sine, the sine `n`'s length too long: that changes no order.)
-      (((-i).dot o), (o.cross (-i)).dot n)).getD (0, 0)
+    let bend := fun (c : Coedge) (start : Bool) => c.edge.ends.bind fun (a, b) => c.edge.curve.bend (if c.fwd = start then a else b)
+    -- Whether one of two that set out along `o` bends more to its right than the other.
+    let right := fun (o : P3) (x y : Option P3) => (match x, y with | some x, some y => ((x - y).dot (o.cross n)).sign | _, _ => 0 : Int)
+    let turn := fun (c : Coedge) => ((c.ways.map (·.1)).getD (vec 0 0 0), bend c true)
     -- `x` before `y`, turns from just above nothing up to a whole one.
-    let before := fun (x y : Surd × Surd) =>
-      let half := fun (a : Surd × Surd) =>
-        let s := a.2.sign
-        if s > 0 then 0 else if s < 0 then 2 else if a.1.sign > 0 then 3 else 1
-      let p : Nat := half x; let q := half y
+    let before := fun ((x, u) : P3 × Option P3) ((y, v) : P3 × Option P3) => show Option Bool from
+      -- (The cosine and sine, the sine `n`'s length too long: that changes no order.)
+      let (c, s) := ((-i).dot x, (x.cross (-i)).dot n); let (c', s') := ((-i).dot y, (y.cross (-i)).dot n)
+      let part := fun (o : P3) (w : Option P3) (c s : Surd) =>
+        if s.sign > 0 then 1 else if s.sign < 0 then 3 else if c.sign < 0 then 2 else if right o w (bend last false) > 0 then 0 else 4
+      let p : Nat := part x u c s; let q := part y v c' s'
       if p ≠ q then some (decide (p < q)) else
-        let s := (x.1 * y.2 - x.2 * y.1).sign
-        if s = 0 then none else some (decide (s > 0))
+        let k := (c * s' - s * c').sign
+        let k := if k = 0 then -(right x u v) else k
+        if k = 0 then none else some (decide (k > 0))
     let best ← rest.foldlM (init := c) fun best d => do
       let some sooner := before (turn d) (turn best) | throw "two edges leave a corner one way"
       return if sooner then d else best
@@ -130,6 +134,35 @@ def Brep.faces (b : Brep) : Res (List Face) := do
       return some ⟨s, out, ← loopsOf (fun p => if out then s.grad p else -(s.grad p)) own.length own⟩
   let whole := b.whole.filterMap fun (i, out) => (b.surfs[i]?).map fun s => (⟨s, out, []⟩ : Face)
   return made ++ whole
+
+/-- What shares something is one's: by that the faces are put in shells, each given by the edges it has, and
+the corners of faces in vertices. -/
+def shells : Nat → List (Nat × List Nat) → List (List Nat)
+  | 0, _ => []
+  | _, [] => []
+  | fuel + 1, (f, es) :: rest =>
+    let rec grow : Nat → List Nat → List Nat → List (Nat × List Nat) → List Nat × List (Nat × List Nat)
+      | 0, got, _, rest => (got, rest)
+      | fuel + 1, got, es, rest =>
+        let (more, rest) := rest.partition fun (_, l) => l.any es.contains
+        if more.isEmpty then (got, rest)
+        else grow fuel (got ++ more.map (·.1)) (more.flatMap (·.2)) rest
+    let (got, rest) := grow rest.length [f] es rest
+    got :: shells fuel rest
+
+/-- Which of the boundary's edges it goes along. -/
+def Coedge.number (c : Coedge) (b : Brep) : Option Nat :=
+  b.edges.findIdx? fun e => e.uses == c.edge.uses && e.curve == c.edge.curve && e.ends == c.edge.ends
+
+/-- The vertices, each with the ends of edges there, `2i` the start of edge `i` and `2i + 1` its end. Faces are
+about one vertex that are joined by edges there: where others only touch them, those have a vertex of their own. -/
+def Brep.vertices (b : Brep) (faces : List Face) : List (P3 × List Nat) :=
+  let corners := faces.flatMap fun f => f.loops.flatMap fun l => (l.zip (l.drop 1 ++ l.take 1)).filterMap fun (c, d) => do
+    let (_, p) ← c.ends
+    return (p, [2 * (← c.number b) + c.fwd.toNat, 2 * (← d.number b) + (!d.fwd).toNat])
+  (shells corners.length (corners.zipIdx.map fun (c, i) => (i, c.2))).filterMap fun l => do
+    let own := l.filterMap (corners[·]?)
+    return ((← own.head?).1, own.flatMap (·.2))
 
 namespace Face
 
@@ -376,13 +409,23 @@ def Brep.measure (b : Brep) : Res Report := do
   let kinds := ["plane", "cylinder", "cone", "sphere", "torus", "quadric", "elliptic cylinder", "ellipsoid"].filterMap fun k =>
     let n : Int := (parts.filter (·.1 = k)).foldl (fun n p => n + p.2.parts) 0
     if n = 0 then none else some (k, n)
-  let points := (b.edges.filterMap fun e => e.ends.map fun (x, y) =>
-    [e.curve.point x, e.curve.point y]).flatten
-  let points := points.foldl (init := ([] : List P3)) fun acc p => if acc.contains p then acc else p :: acc
   return ⟨Val.sum (parts.map fun p => third p.2), (parts.mapM fun (p : String × Face.Part) => p.2.area).map Val.sum, kinds,
-    b.edges.length, points.length, b.closed⟩
+    b.edges.length, (b.vertices faces).length, b.closed⟩
 
 /-- A recipe's measures. -/
 def Solid.report (s : Solid) : Res Report := do (← Brep.make s).measure
+
+/-- Solids brought together. Those that share volume are one. Those that share only area, touching, are one
+too if `merge`, and else stay bodies of their own, each with a face there. Those that share less, an edge or a
+point, are never one: they are bodies of their own either way. (Within one recipe, its boundary tells that.) -/
+def Solid.unite (l : List Solid) (merge : Bool := true) : Res (List Solid) := do
+  let join := fun (l : List Solid) => match l with | a :: rest => [rest.foldl (· ∪ ·) a] | [] => []
+  if merge then return join l
+  let meets ← (Brep.pairs l.zipIdx).filterMapM fun ((a, i), (b, j)) => do
+    let c ← Brep.make (a ∩ b)
+    return if c.edges.isEmpty && c.whole.isEmpty then none else some (i, j)
+  let groups := shells l.length (l.zipIdx.map fun (_, i) =>
+    (i, meets.zipIdx.filterMap fun ((a, b), k) => if a = i || b = i then some k else none))
+  return groups.flatMap fun g => join (g.filterMap (l[·]?))
 
 end LeanKernel

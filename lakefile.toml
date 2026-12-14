@@ -12,3 +12,8 @@ name = "LeanKernel"
 [[lean_exe]]
 name = "kernel"
 root = "Main"
+
+# `lake exe tests DIR`: leancad's own tests, which CI runs before the bench.
+[[lean_exe]]
+name = "tests"
+root = "Tests"

@@ -52,6 +52,15 @@ def point : Curve → At → P3
   | traced g, .t s => F3.exact (g.at_ (Surd.float s)).1
   | traced g, _ => (g.knots.head?.map (·.1)).getD (vec 0 0 0)
 
+/-- Where on it a point is, if it is on it: not asked of one that is followed. -/
+def at? (g : Curve) (p : P3) : Option At :=
+  let x : Option At := match g with
+    | line o v => some (At.t (v.dot (p - o) / v.dot v))
+    | circle c _ u w _ | ellipse c u w => some (At.turn (u.dot (p - c) / u.dot u) (w.dot (p - c) / w.dot w))
+    | traced _ => none
+  -- (The middle of a circle is told by a cosine and a sine too, but of no angle.)
+  x.filter fun x => g.point x == p && match x with | .turn c s => c * c + s * s == 1 | .t _ => true
+
 /-- The way the curve goes at a place. -/
 def way : Curve → At → P3
   | line _ v, _ => v
@@ -61,6 +70,16 @@ def way : Curve → At → P3
   | ellipse _ u _, _ => u
   | traced g, .t s => F3.exact (g.at_ (Surd.float s)).2
   | traced g, _ => (g.knots.head?.map (·.2)).getD (vec 0 0 0)
+
+/-- How it bends at a place: the rate of its way, to the length of one, across it. Not told of one followed. -/
+def bend : Curve → At → Option P3
+  | line .., _ => some (vec 0 0 0)
+  | traced _, _ => none
+  | g, x => match g, x with
+    | circle _ _ u w _, .turn x y | ellipse _ u w, .turn x y =>
+      let v := w.smul x - u.smul y
+      some ((u.smul x + w.smul y).smul (-(v.dot v).inv))
+    | _, _ => none
 
 /-- A closed curve's centre and the two half axes it goes round by. -/
 def frame? : Curve → Option (P3 × P3 × P3)
@@ -174,8 +193,13 @@ def meetsSquare (g : Curve) (s : Surf) : Res (Option (List At)) := do
     throw "a curve and a surface that meet in more than two points aslant are not done"
   | traced _, _ => throw "a traced curve"
 
+/-- The knots of a traced one as floats. -/
+def floats : Curve → Array (F3 × F3)
+  | traced g => g.floats
+  | _ => #[]
+
 /-- Where a curve meets a surface: none where it lies on it. -/
-def meets (g : Curve) (s : Surf) : Res (Option (List At)) := do
+def meets (g : Curve) (s : Surf) (knots : Array (F3 × F3) := g.floats) : Res (Option (List At)) := do
   match g, s with
   | line p v, s@(.torus c' a' R r) =>
     if (v.dot a').isZero then
@@ -223,7 +247,7 @@ def meets (g : Curve) (s : Surf) : Res (Option (List At)) := do
       return some (← both (.circle c a u w r2) (.cyl c' a' p) (.cyl c' a' q))
     throw "a circle aslant to a torus is not done"
   | ellipse .., .torus .. => throw "an ellipse against a torus is not done"
-  | traced g, s => return (g.meets s).map fun l => l.map fun x => .t (Surd.ofRat (floatRat x))
+  | traced g, s => return (g.meets s knots).map fun l => l.map fun x => .t (Surd.ofRat (floatRat x))
   | g, s => g.meetsSquare s
 where
   /-- Where it meets either of two surfaces. -/
@@ -244,7 +268,8 @@ def meetsNear (g : Curve) (s : Surf) (b : Box) : List At :=
   let hi : F3 := ⟨Rat.float b.hi.1, Rat.float b.hi.2.1, Rat.float b.hi.2.2⟩
   let m := (lo + hi).smul 0.5
   let h := F3.len (hi - lo) * 0.5 * 1.01 + 1e-3
-  let f := fun p => (s.poly p : Float)
+  let held := s.held
+  let f := fun (p : F3) => held.at_ p
   match g with
   | .line p v =>
     let p := P3.float p; let v := P3.float v

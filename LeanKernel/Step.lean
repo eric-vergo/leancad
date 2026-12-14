@@ -9,7 +9,7 @@ open LeanKernel
 
 structure State where
   lines : Array String := #[]
-  points : List (P3 × Nat) := []
+  points : List ((P3 × Nat) × Nat) := []
   /-- The places, ways and frames there are, by their text: none is written twice. -/
   known : Std.HashMap String Nat := {}
 
@@ -50,14 +50,27 @@ def dec (x : Float) : String :=
 def triple (p : Pt) : String := "(" ++ dec p.x ++ "," ++ dec p.y ++ "," ++ dec p.z ++ ")"
 def point (p : Pt) : W Nat := put ("CARTESIAN_POINT(''," ++ triple p ++ ")")
 
-/-- Where a ball's poles are to be, as a way of whole numbers: well clear of the places its face's edges pass, as the numbers
-of one turn about there without end. The first way that is, or else the one most so. -/
-def poles (o : Pt) (passed : Array Pt) : Int × Int × Int :=
+/-- How a ball's numbers are to lie: the way its poles are and, square to that, the one its turns are told from, in whole
+numbers. Where those begin and end there is a seam from pole to pole, which readers draw where it is on the face: it is to be
+well clear of the places the face's edges pass and of those between them and their middle. The first that is so, or else the
+one most so; and where none is (as on a belt) the poles alone, where the numbers of one turn are without end. -/
+def poles (o : Pt) (passed : Array Pt) : (Int × Int × Int) × (Int × Int × Int) :=
   let ways : List (Int × Int × Int) := [(0, 0, 1), (0, 1, 0), (1, 0, 0), (1, 2, 2), (2, -1, 2), (2, 2, -1), (-1, 2, 2)]
-  let clear := fun ((x, y, z) : Int × Int × Int) =>
-    let w := (⟨Float.ofInt x, Float.ofInt y, Float.ofInt z⟩ : Pt).unit
-    passed.foldl (fun m p => min m ((p - o).unit.cross w).len) 1
-  (ways.find? fun w => clear w > 0.1).getD (ways.foldl (fun b w => if clear w > clear b then w else b) (0, 0, 1))
+  let all := ways.flatMap fun ((x, y, z) : Int × Int × Int) =>
+    ([(z, 0, -x), (-z, 0, x), (0, -z, y), (0, z, -y), (-y, x, 0), (y, -x, 0)] : List (Int × Int × Int)).filterMap fun w =>
+      if w = (0, 0, 0) then none else some ((x, y, z), w)
+  let one := fun ((x, y, z) : Int × Int × Int) => (⟨Float.ofInt x, Float.ofInt y, Float.ofInt z⟩ : Pt).unit
+  let edges := passed.map fun p => (p - o).unit
+  let m := (edges.foldl (· + ·) (⟨0, 0, 0⟩ : Pt)).smul (1 / max 1 edges.size.toFloat)
+  let inner := if m.len < 0.1 then #[] else #[m.unit] ++ edges.map fun e => (e + m.unit).unit
+  let seam := fun ((z, x) : (Int × Int × Int) × (Int × Int × Int)) =>
+    let (z, x) := (one z, one x); let y := z.cross x
+    (edges ++ inner).foldl (fun c e => min c (if e.dot x > 0 then (e.dot y).abs else (e.cross z).len)) (1 : Float)
+  let ends := fun ((z, _) : (Int × Int × Int) × (Int × Int × Int)) => edges.foldl (fun c e => min c (e.cross (one z)).len) (1 : Float)
+  let first := fun (clear : (Int × Int × Int) × (Int × Int × Int) → Float) (well : Float) =>
+    (all.find? fun w => clear w > well).getD (all.foldl (fun b w => if clear w > clear b then w else b) ((0, 0, 1), (1, 0, 0)))
+  let w := first seam 0.3
+  if seam w > 0.05 then w else first ends 0.1
 
 /-- A polynomial by its points of Bézier's, on from `a` to `b`, at as many numbers as its degree: each is gone in by in turn,
 so that what comes out is the point of a spline that has those for its knots. -/
@@ -140,15 +153,17 @@ def ellipse (c u w : P3) : W Nat := do
     let (u, w) := (ivs u, ivs w)
     write (u.smul co + w.smul si) (w.smul co - u.smul si)
 
-def vertex (p : P3) : W Nat := do
-  match (← get).points.find? (·.1 == p) with
+/-- The vertex at a place: the `k`th there, where faces that only touch have each their own. -/
+def vertex (p : P3) (k : Nat := 0) : W Nat := do
+  match (← get).points.find? (·.1 == (p, k)) with
   | some (_, n) => return n
   | none =>
     let n ← put ("VERTEX_POINT(''," ++ ref (← point p) ++ ")")
-    modify fun s => { s with points := (p, n) :: s.points }
+    modify fun s => { s with points := ((p, k), n) :: s.points }
     return n
 
-def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 × P3) := none) : W Nat := do
+def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 × P3) := none)
+    (which : Nat × Nat := (0, 0)) : W Nat := do
   let c ← match g with
     | .line p v => do
       let d ← put ("VECTOR(''," ++ ref (← direction v) ++ ",1.)")
@@ -164,7 +179,8 @@ def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 �
       let l := Net.fit (fun a b t => some (pt (h.on a b t))) (size * 1e-11) (Surd.float a) (Surd.float b)
       Net.putChain (l.modify 0 (·.set! 0 (tip (·.1) (.t a))) |>.modify (l.size - 1) fun p => p.set! (p.size - 1) (tip (·.2) (.t b))) (size * 1e-11)
   let (a, b) := ends.getD (.turn 1 0, .turn 1 0)
-  put ("EDGE_CURVE(''," ++ ref (← vertex ((tips.map (·.1)).getD (g.point a))) ++ "," ++ ref (← vertex ((tips.map (·.2)).getD (g.point b))) ++ "," ++ ref c ++ ",.T.)")
+  put ("EDGE_CURVE(''," ++ ref (← vertex ((tips.map (·.1)).getD (g.point a)) which.1) ++ "," ++
+    ref (← vertex ((tips.map (·.2)).getD (g.point b)) which.2) ++ "," ++ ref c ++ ",.T.)")
 
 def tf (b : Bool) : String := if b then ".T." else ".F."
 
@@ -237,9 +253,9 @@ where plain : Surf → W Nat
   | .plane n d => do
     put ("PLANE(''," ++ ref (← frame (n.smul (d / n.dot n)) n (across n)) ++ ")")
   | .sphere c r2 => do
-    let o := P3.float c; let (x, y, z) := Net.poles ⟨o.x, o.y, o.z⟩ passed
-    let way := vec (Surd.ofRat x) (Surd.ofRat y) (Surd.ofRat z)
-    put ("SPHERICAL_SURFACE(''," ++ ref (← frame c way (if z = 1 then vec 1 0 0 else across way)) ++ "," ++ real (rootIv (Iv.ofSurd r2)) ++ ")")
+    let o := P3.float c; let (z, x) := Net.poles ⟨o.x, o.y, o.z⟩ passed
+    let way := fun ((x, y, z) : Int × Int × Int) => vec (Surd.ofRat x) (Surd.ofRat y) (Surd.ofRat z)
+    put ("SPHERICAL_SURFACE(''," ++ ref (← frame c (way z) (way x)) ++ "," ++ real (rootIv (Iv.ofSurd r2)) ++ ")")
   | .cyl c a r2 => do
     put ("CYLINDRICAL_SURFACE(''," ++ ref (← frame c a (across a)) ++ "," ++ real (rootIv (Iv.ofSurd r2)) ++ ")")
   | .cone c a k2 => do
@@ -252,10 +268,6 @@ where plain : Surf → W Nat
     if (R - r).sign > 0 then put ("TOROIDAL_SURFACE(''," ++ sizes ++ ")")
     else put ("DEGENERATE_TOROIDAL_SURFACE(''," ++ sizes ++ "," ++ (if R.sign < 0 then ".F." else ".T.") ++ ")")
   | _ => throw "a surface not written"
-
-def byTwos {α : Type} : List α → List (List α)
-  | x :: y :: rest => [x, y] :: byTwos rest
-  | l => l.map ([·])
 
 /-- Whether a closed loop in the plane of normal `n` goes round a point of that plane: how
 often a ray from the point crosses it, along the first of some ways that meets no corner. -/
@@ -416,7 +428,7 @@ def partsOf (f : Face) : Res (List (List (List Coedge))) := do
       if t.lo > 0 then v else -v
     let l := sortBy (fun x y => (height x).hi < (height y).lo) round
     if l.length < round.length then throw "two rims of a tube at one height"
-    return byTwos l
+    return Brep.byTwos l
   | _ => throw s!"which part of a {f.surf.kind} a hole is in is not told"
 
 /-- A whole ball's or ring's bounds: an edge along its seams. -/
@@ -482,21 +494,6 @@ def hornSeam (f : Face) (loops : List (List Coedge)) : W (List (Nat × Bool)) :=
   let n ← edge g (some (.turn 1 0, .turn co si))
   return [(n, true), (n, false)]
 
-/-- Edges that share a face are one shell's: the faces by shells, each face given by the edges
-it has. -/
-def shells : Nat → List (Nat × List Nat) → List (List Nat)
-  | 0, _ => []
-  | _, [] => []
-  | fuel + 1, (f, es) :: rest =>
-    let rec grow : Nat → List Nat → List Nat → List (Nat × List Nat) → List Nat × List (Nat × List Nat)
-      | 0, got, _, rest => (got, rest)
-      | fuel + 1, got, es, rest =>
-        let (more, rest) := rest.partition fun (_, l) => l.any es.contains
-        if more.isEmpty then (got, rest)
-        else grow fuel (got ++ more.map (·.1)) (more.flatMap (·.2)) rest
-    let (got, rest) := grow rest.length [f] es rest
-    got :: shells fuel rest
-
 structure Made where
   entity : Nat
   edges : List Nat
@@ -507,10 +504,16 @@ structure Made where
 def boxOf (l : List Box) : Option Box := match l with | b :: rest => some (rest.foldl Box.join b) | [] => none
 
 def body (b : Brep) : W (List Nat) := do
-  let edges ← b.edges.mapM fun e => do return (e.curve, e.ends, ← edge e.curve e.ends e.tips)
-  let number := fun (c : Coedge) => (edges.find? fun (g, ends, _) => g == c.edge.curve && ends == c.edge.ends).map (·.2.2)
+  let faces ← b.faces
+  let corners := b.vertices faces
+  let edges ← b.edges.zipIdx.mapM fun (e, i) => do
+    let which := fun (j : Nat) => match corners.find? (·.2.contains j) with
+      | some (p, _) => (corners.filter (·.1 == p)).findIdx (·.2.contains j)
+      | none => 0
+    edge e.curve e.ends e.tips (which (2 * i), which (2 * i + 1))
+  let number := fun (c : Coedge) => (c.number b).bind (edges[·]?)
   let mut made : List Made := []
-  for f in ← b.faces do
+  for f in faces do
     let groups ← if f.loops.isEmpty then pure [[]] else partsOf f
     for loops in groups do
       let mut own : List Nat := []
@@ -602,13 +605,17 @@ def wrap (name : String) (body : W (List Nat)) : Res String := do
   let data := s.lines.toList.zipIdx.map fun (l, i) => ref (first + i) ++ "=" ++ l ++ ";\n"
   return head ++ String.join data ++ "ENDSEC;\nEND-ISO-10303-21;\n"
 
-def file (name : String) (b : Brep) : Res String := do
-  if !b.closed then throw "an edge without a face on each side"
-  if b.edges.isEmpty && b.whole.isEmpty then throw "nothing is left of it"
-  wrap name (body b)
+/-- Bodies in one file: none shares an edge or a vertex with another. -/
+def file (name : String) (l : List Brep) : Res String := do
+  if l.any (!·.closed) then throw "an edge without a face on each side"
+  if l.all fun b => b.edges.isEmpty && b.whole.isEmpty then throw "nothing is left of it"
+  wrap name do return (← l.mapM fun b => do modify ({ · with points := [] }); body b).flatten
 
 end LeanKernel.Step
 
+/-- Solids as a STEP file, each a body of its own: as `Solid.unite` leaves them. -/
+def LeanKernel.Solid.steps (l : List LeanKernel.Solid) (name : String) : LeanKernel.Res String := do
+  LeanKernel.Step.file name (← l.mapM (·.boundary))
+
 /-- A recipe's solid as a STEP file. -/
-def LeanKernel.Solid.step (s : LeanKernel.Solid) (name : String) : LeanKernel.Res String := do
-  LeanKernel.Step.file name (← s.boundary)
+def LeanKernel.Solid.step (s : LeanKernel.Solid) (name : String) : LeanKernel.Res String := steps [s] name

@@ -53,7 +53,8 @@ def Shape.creases (s : Shape) (pick : Pt → Bool) : Array Crease := Id.run do
       let k := e.knots[0]!; let l := e.knots.back!
       some (e.owners[0]!, e.owners[1]!, fun (t : Float) => ((e.on k l t).getD (if t < 0.5 then k else l)).par)
   let mut crossings := #[]
-  for j in [0:s.skins.size] do for i in [0:j] do
+  -- (The sheets of one that is whole meet along their borders alone.)
+  if !s.plain.isWhole then for j in [0:s.skins.size] do for i in [0:j] do
     let a := s.skins[i]!; let b := s.skins[j]!
     let ga := grids[i]!.get; let gb := grids[j]!.get
     if meets ga.lo ga.hi gb.lo gb.hi then
@@ -117,8 +118,15 @@ def Crease.set (r : Crease) (da db : Pt → Float) : Crease :=
 def Crease.sheet (r : Crease) (da db : Pt → Float) (sec : Section) : Skin :=
   ⟨fun u v => let (e, x, y, g) := r.at_ da db sec u; let (a, b) := g v; e + x.smul a + y.smul b, .spline⟩
 
-/-- Below zero in what lies between the sections of some edges and the edges. -/
-def between_ (l : Array Crease) (da db : Pt → Float) (sec : Section) : Pt → Float :=
+/-- What lies between the sections of some edges and the edges: each with places on it, how far in it goes and what it lies
+within, held here so that they are worked out once. -/
+structure Blends where
+  da : Pt → Float
+  db : Pt → Float
+  sec : Section
+  rows : Array (Crease × Array Pt × Float × Pt × Pt)
+
+def between_ (l : Array Crease) (da db : Pt → Float) (sec : Section) : Blends :=
   let n := 24
   let rows := l.map fun r =>
     let q := (Array.range (n + 1)).map fun i => r.path (i.real / n.real)
@@ -126,7 +134,13 @@ def between_ (l : Array Crease) (da db : Pt → Float) (sec : Section) : Pt → 
     let step := (Array.range n).foldl (fun m i => max m (q[i + 1]! - q[i]!).len) 0 + 1.5 * reach
     let g : Pt := ⟨step, step, step⟩
     (r, q, reach, q.foldl lower q[0]! - g, q.foldl upper q[0]! + g)
-  fun p => Id.run do
+  { da, db, sec, rows }
+
+/-- Below zero in it. -/
+def Blends.at_ (b : Blends) (p : Pt) : Float :=
+  let ⟨da, db, sec, rows⟩ := b
+  let n := 24
+  Id.run do
     let mut best := 1e300
     for (r, q, reach, lo, hi) in rows do
       let away := (p - ⟨max lo.x (min hi.x p.x), max lo.y (min hi.y p.y), max lo.z (min hi.z p.z)⟩).len
@@ -173,6 +187,6 @@ def Shape.blended (s : Shape) (pick : Pt → Bool) (da db : Pt → Float) (sec :
     let on := (Array.range fill.size).any fun j => #[0.0, 1].any fun t' => (i != j || t' != t) && (fill[j]!.path t' - e).len < near
     if on || near < 1e-300 then none else
       some (⟨fun u v => let (a, b) := g v; e + (x.smul a + y.smul b).smul u, .plane e (x.cross y).unit⟩ : Skin)
-  ⟨s.skins ++ l.map (·.sheet da db sec) ++ caps, fun p => min (max (s.side p) (if cut.isEmpty then -1e300 else -(c p))) (if fill.isEmpty then 1e300 else f p), false⟩
+  ⟨s.skins ++ l.map (·.sheet da db sec) ++ caps, fun p => min (max (s.side p) (if cut.isEmpty then -1e300 else -(c.at_ p))) (if fill.isEmpty then 1e300 else f.at_ p), false⟩
 
 end LeanKernel.Net

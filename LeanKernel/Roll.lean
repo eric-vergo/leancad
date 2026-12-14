@@ -67,28 +67,40 @@ def Strand.evenly (s : Strand) (a b : Skin) (size : Float) : Array (Float → Ar
     i := j
   return out
 
-/-- The ways of a ball of radius `r` that touches two sheets, each on the side it is moved to: along
-its normal, or against it where `da` or `db` is below zero. -/
+/-- The patches of a sheet, fine for its own size. -/
+def Skin.spread (s : Skin) : Grid := let g := s.grid 1e300; s.grid ((g.hi - g.lo).len / 1.7320508 / 16)
+
+/-- The curves two sheets share, each smooth in its numbers, with the size of what the two are in. -/
+def crossed (a b : Skin) (ga gb : Grid) : Array (Float → Array Float) × Float :=
+  if !meets ga.lo ga.hi gb.lo gb.hi then (#[], 0) else
+  -- (Nor if no patch of the one comes near one of the other.)
+  let boxes := Boxes.of (gb.cells.map fun c => (c.lo, c.hi))
+  if !ga.cells.any (fun c => !(boxes.meeting c.lo c.hi).isEmpty) then (#[], 0) else
+  let size := ((upper ga.hi gb.hi) - (lower ga.lo gb.lo)).len / 1.7320508
+  ((shared a b ga gb size).flatMap fun s => s.evenly a b size, size)
+
+/-- The ways of a ball of radius `r` that touches two sheets `a` and `b`, by those moved to where its centre may be and
+their patches. -/
+def spinesOf (a b a' b' : Skin) (ga gb : Grid) (r : Float) : Array Spine :=
+  let (l, size) := crossed a' b' ga gb
+  l.map fun f =>
+    let t := tabledAll (fun t => let x := f t; let c := a'.at_ x[0]! x[1]!
+      #[c, (a.at_ x[0]! x[1]! - c).unit, (b.at_ x[2]! x[3]! - b'.at_ x[2]! x[3]!).unit]) #[size * 1e-11, 1e-11, 1e-11]
+    ⟨t[0]!.at_, t[1]!.at_, t[2]!.at_, r⟩
+
+/-- The same, each sheet on the side it is moved to: along its normal, or against it where `da` or `db` is below zero. -/
 def spines (a b : Skin) (da db : Float) (r : Float) : Array Spine :=
   let a' := a.moved (if da > 0 then r else -r); let b' := b.moved (if db > 0 then r else -r)
-  let ga := a'.grid 1e300; let gb := b'.grid 1e300
-  let size := ((upper ga.hi gb.hi) - (lower ga.lo gb.lo)).len / 1.7320508
-  let ga := a'.grid (size / 16); let gb := b'.grid (size / 16)
-  (shared a' b' ga gb size).flatMap fun s =>
-    (s.evenly a' b' size).map fun f =>
-      let c := tabled (fun t => let x := f t; a'.at_ x[0]! x[1]!) (size * 1e-11)
-      let p := tabled (fun t => let x := f t; (a.at_ x[0]! x[1]! - a'.at_ x[0]! x[1]!).unit) 1e-11
-      let q := tabled (fun t => let x := f t; (b.at_ x[2]! x[3]! - b'.at_ x[2]! x[3]!).unit) 1e-11
-      ⟨c.at_, p.at_, q.at_, r⟩
+  spinesOf a b a' b' a'.spread b'.spread r
 
 /-- Those of every sheet of one row with every sheet of another that come near each other, each sheet
 with the side it is moved to. -/
 def spinesAll (a b : Array (Skin × Float)) (r : Float) : Array Spine :=
   let prep := fun (l : Array (Skin × Float)) => (l.map fun (s, d) => Task.spawn fun _ =>
-    let g := (s.moved (if d > 0 then r else -r)).grid 1e300; (s, d, g.lo, g.hi)).map Task.get
+    let m := s.moved (if d > 0 then r else -r); ((s, m, m.spread) : Skin × Skin × Grid)).map Task.get
   let a := prep a; let b := prep b
-  (a.flatMap fun (s, d, lo, hi) => b.filterMap fun (t, e, lo', hi') =>
-    if meets lo hi lo' hi' then some (Task.spawn fun _ => spines s t d e r) else none).flatMap Task.get
+  (a.flatMap fun ((s, s', g) : Skin × Skin × Grid) => b.filterMap fun ((t, t', h) : Skin × Skin × Grid) =>
+    if meets g.lo g.hi h.lo h.hi then some (Task.spawn fun _ => spinesOf s t s' t' g h r) else none).flatMap Task.get
 
 /-- Those of a ball outside two bodies that touches both, as fills the corner between them; or inside
 both, as rounds the edge they share: the ones whose middle is to be had. -/
@@ -98,6 +110,53 @@ def ways (a b : Shape) (r : Float) (fill : Bool) (have_ : Pt → Bool := fun _ =
   let jobs := (Array.range a.skins.size).flatMap fun i => (Array.range b.skins.size).map fun j =>
     Task.spawn fun _ => spines a.skins[i]! b.skins[j]! sa[i]! sb[j]! r
   return (jobs.flatMap Task.get).filter fun s => have_ (s.path 0.5)
+
+/-- The ways of a ball of radius `r` that touches one sheet and leans on the edge two others share, as where it rolls off
+the end of one of them: each of the three with the side of it the ball is on. It leans there as long as its centre lies
+from the edge between the ways square to those two. Where it no longer does it touches one of them, and goes on as `spines`
+has it. -/
+def leaning (s x y : Skin × Float) (r : Float) : Array Spine := Id.run do
+  let a : Skin := s.1; let a' : Skin := a.moved (if s.2 > 0 then r else -r)
+  let square := fun (k : Skin × Float) (u v : Float) => ((k.1.normal u v).unit.smul (if k.2 > 0 then 1 else -1) : Pt)
+  let (l, size) := crossed x.1 y.1 x.1.spread y.1.spread
+  let n := 64
+  let mut out : Array Spine := #[]
+  for f in l do
+    -- At a number of the edge: its place, the first sheet's numbers where the ball touches that, and how far it is from where
+    -- it ends, below zero past it.
+    let at_ : Float → Option (Pt × Array Float × Float) := fun t => do
+      let z := f t; let q := x.1.at_ z[0]! z[1]!
+      let i := square x z[0]! z[1]!; let j := square y z[2]! z[3]!
+      let way := (i.cross j).unit; let (u, v) := a'.footOut (q + (i + j).unit.smul r) 0.5 0.5
+      let w : Array Float ← root (fun (w : Array Float) => let d := a'.at_ w[0]! w[1]! - q; #[d.len - r, d.dot way]) #[u, v] 0.5 (size * 2e-12)
+      let d := (a'.at_ w[0]! w[1]! - q).smul (1 / r); let k := i.dot j
+      let in_ := fun (c : Float) => min c (1 - c)
+      let within : Float := min (in_ w[0]!) (in_ w[1]!)
+      return (q, w, min within (min (d.dot i - k * d.dot j) (d.dot j - k * d.dot i)))
+    let leans := fun (t : Float) => match at_ t with | some (_, _, far) => decide (far > 0) | none => false
+    let told := (Array.range (n + 1)).map fun i => leans (i.real / n.real)
+    -- Where it ends, between a number where it leans and one where it does not.
+    let last := fun (i j : Nat) => Id.run do
+      let mut a := i.real / n.real; let mut b := j.real / n.real
+      for _ in [0:50] do
+        let m := (a + b) / 2
+        if leans m then a := m else b := m
+      return a
+    let mut i := 0
+    for j in [0:n + 1] do
+      if !told[j]! then
+        i := j + 1
+        continue
+      if j < n && told[j + 1]! then continue
+      let from_ := if i = 0 then 0.0 else last i (i - 1); let to := if j = n then 1.0 else last j (j + 1)
+      if to - from_ < 1e-9 then continue
+      let t := tabledAll (fun t => let (q, w, _) := (at_ (from_ + (to - from_) * t)).getD default; let c := a'.at_ w[0]! w[1]!
+        #[c, (a.at_ w[0]! w[1]! - c).unit, (q - c).unit]) #[size * 1e-11, 1e-11, 1e-11]
+      out := out.push ⟨t[0]!.at_, t[1]!.at_, t[2]!.at_, r⟩
+  return out
+
+def leaningAll (s x y : Array (Skin × Float)) (r : Float) : Array Spine :=
+  (s.flatMap fun a => x.flatMap fun b => y.map fun c => Task.spawn fun _ => leaning a b c r).flatMap Task.get
 
 def Spine.sheet (s : Spine) : Skin := rolled s.path s.a s.b s.r
 
@@ -140,9 +199,19 @@ def rolling (l : Array Spine) (a b : Pt → Float) : Array Spine := Id.run do
       if q.touches a b 0.5 then some q else none
   return jobs.flatMap Task.get
 
-/-- Below zero in what is between the ball and the corner, no further than `reach` from its centre;
-where a curve goes on past what it rounds, `real` tells by the place on it. -/
-def wedge (l : Array Spine) (reach : Float) (real : Spine → Float → Bool := fun _ _ => true) : Pt → Float :=
+/-- What is between the ball and the corner along some of its ways, no further than `reach` from its centre; where a
+curve goes on past what it rounds, `real` tells by the place on it. With places on each way and what it lies within, held
+here: a function of a place that had them in itself would work them all out at every place it is asked about. -/
+structure Wedge where
+  l : Array Spine
+  reach : Float
+  real : Spine → Float → Bool
+  places : Array (Array Pt)
+  boxes : Boxes
+  lo : Pt
+  hi : Pt
+
+def wedge (l : Array Spine) (reach : Float) (real : Spine → Float → Bool := fun _ _ => true) : Wedge :=
   let n := 24
   let places := l.map fun s => (Array.range (n + 1)).map fun i => s.path (i.real / n.real)
   -- (What each lies within, with all it can reach.)
@@ -152,7 +221,32 @@ def wedge (l : Array Spine) (reach : Float) (real : Spine → Float → Bool := 
     (q.foldl lower q[0]! - g, q.foldl upper q[0]! + g)
   let lo := places.foldl (fun m q => q.foldl lower m) places[0]![0]!
   let hi := places.foldl (fun m q => q.foldl upper m) places[0]![0]!
-  fun p => Id.run do
+  { l, reach, real, places, boxes := .of boxes, lo, hi }
+
+/-- The ways a place is by: each as its number, where on it is nearest and how far off that is. -/
+def Wedge.over (g : Wedge) (p : Pt) : Array (Nat × Float × Float) := Id.run do
+  let n := 24
+  let mut best := 1e300
+  let mut out : Array (Nat × Float × Float) := #[]
+  for k in g.boxes.meeting p p do
+    let q := g.places[k]!
+    let mut d := 1e300; let mut j := 0
+    for i in [0:n + 1] do
+      let e := (q[i]! - p).len
+      if e < d then d := e; j := i
+    let wide := (q[min n (j + 1)]! - q[j]!).len + (q[j]! - q[j - 1]!).len
+    if d > g.reach + wide && d > best + wide then continue
+    let f := (g.l[k]!).path
+    let t := nearest f p (j.real / n.real)
+    let e := (f t - p).len
+    best := min best e
+    out := out.push (k, t, e)
+  return out
+
+/-- Below zero in it. -/
+def Wedge.at_ (g : Wedge) (p : Pt) : Float :=
+  let ⟨l, reach, real, _, _, lo, hi⟩ := g
+  Id.run do
     let away := (p - ⟨max lo.x (min hi.x p.x), max lo.y (min hi.y p.y), max lo.z (min hi.z p.z)⟩).len
     if away > 2 * reach then return away - reach
     -- Between the ball at a place of one and the corner.
@@ -166,18 +260,7 @@ def wedge (l : Array Spine) (reach : Float) (real : Spine → Float → Bool := 
       if o < 0 && !real s t then -o else o
     let mut best := 1e300; let mut at_ := (0, 0.0)
     let mut out := 1e300
-    for k in [0:l.size] do
-      let (a, b) := boxes[k]!
-      if !meets p p a b then continue
-      let q := places[k]!
-      let mut d := 1e300; let mut j := 0
-      for i in [0:n + 1] do
-        let e := (q[i]! - p).len
-        if e < d then d := e; j := i
-      let wide := (q[min n (j + 1)]! - q[j]!).len + (q[j]! - q[j - 1]!).len
-      if d > reach + wide && d > best + wide then continue
-      let t := nearest l[k]!.path p (j.real / n.real)
-      let e := (l[k]!.path t - p).len
+    for (k, t, e) in g.over p do
       if e < best then best := e; at_ := (k, t)
       -- (Each has what is beside it, and the nearest what is past its ends too.)
       if t > 0 && t < 1 && e < reach then out := min out (from_ k t)
@@ -187,10 +270,32 @@ def wedge (l : Array Spine) (reach : Float) (real : Spine → Float → Bool := 
 /-- A corner filled by the ball, or an edge cut to it. -/
 def Shape.filled (s : Shape) (l : Array Spine) (reach : Float) (real : Spine → Float → Bool := fun _ _ => true) : Shape :=
   let w := wedge l reach real
-  ⟨s.skins ++ l.map Spine.sheet, fun p => min (s.side p) (w p), false⟩
+  -- (Where the body alone tells, the corner is not asked; nor below.)
+  ⟨s.skins ++ l.map Spine.sheet, fun p => let d := s.side p; if d < 0 then d else min d (w.at_ p), false⟩
 def Shape.rounded (s : Shape) (l : Array Spine) (reach : Float) (real : Spine → Float → Bool := fun _ _ => true) : Shape :=
   let w := wedge l reach real
-  ⟨s.skins ++ l.map Spine.sheet, fun p => max (s.side p) (-(w p)), false⟩
+  ⟨s.skins ++ l.map Spine.sheet, fun p => let d := s.side p; if d > 0 then d else max d (-(w.at_ p)), false⟩
+
+/-- What a ball fills between two walls along `s`, down to what both stand on (`base`, as a body that has it as its
+boundary), and its edge there rounded by a ball of radius `r` inside: that goes on round the fill from the one wall's own
+round to the other's. A body to be one with the walls', whose edges there are rounded already. -/
+def Spine.footed (s : Spine) (base : Shape) (r reach : Float) : Shape :=
+  let fill := wedge #[s] reach
+  let feet := ways ⟨#[s.sheet], fill.at_, false⟩ base r false
+  -- How far in past that ball's middle it goes: the walls less `r` meet as much further from the fill's middle than the
+  -- walls do as the ball's middle is than the fill.
+  let deep := (reach / s.r - 1) * (s.r + r)
+  let foot := wedge feet (deep + 2 * r)
+  ⟨(feet.push s).map Spine.sheet, fun p =>
+    let (k, t, e) := (foot.over p).foldl (fun (m : Nat × Float × Float) x => if x.2.2 < m.2.2 then x else m) (0, 0.0, 1e300)
+    let here :=
+      if e ≥ 1e300 then fill.at_ p else
+        let f := feet[k]!; let w := p - f.path t; let x := f.a t; let y := f.b t; let c := x.dot y
+        -- How much it goes to the fill, and to the base: not to that, it is beside the fill; else under the ball's middle,
+        -- within the ball or further in.
+        let u := (w.dot x - c * w.dot y) / (1 - c * c); let v := (w.dot y - c * w.dot x) / (1 - c * c)
+        if v ≤ 0 then fill.at_ p else if u ≤ 0 && t > 0 && t < 1 then -u - deep else e - r
+    max (base.side p) here, false⟩
 
 /-- The ball's own sheet where it touches three at once, between the ways from its centre to them. -/
 def ballPatch (c x y z : Pt) (r : Float) : Skin :=

@@ -12,6 +12,7 @@ askew cylinders share, the curve is kept as what defines it and followed in floa
 lake build                        # the kernel: core Lean, no Mathlib
 .lake/build/bin/kernel            # every case; `kernel sphere` those with that word in their name
 .lake/build/bin/kernel step DIR   # and each as STEP
+lake exe tests DIR                # its own tests; the STEP files they make go into DIR
 cd proofs && lake build           # what is proved of it, with Mathlib
 ```
 
@@ -34,6 +35,48 @@ The trim is the rule of `lean/BRep` in [cadrs](https://github.com/netrondev/cadr
 `proofs/Proofs/BRep` holds the files copied from there (`Family`, `Boolean`, `Search`). They
 state the theory the kernel follows; nothing yet ties them to its code.
 
+## Options
+
+Where an operation has more than one right answer, which one is wanted is an option. Each is listed here.
+
+### Union: merge parts that touch
+
+`Solid.unite parts merge` brings solids together. `merge` says what becomes of parts that touch
+without overlapping. It is `true` if not given.
+
+| The parts share | `merge := true` | `merge := false` |
+|---|---|---|
+| volume | one body | one body |
+| only area: a face, or part of one | one body | a body each |
+| only an edge, a line or a point | a body each | a body each |
+| nothing | a body each | a body each |
+
+```lean
+import LeanKernel
+open LeanKernel Solid
+
+def plate := block (vec 0 0 0) (vec 4 4 1)
+def post  := block (vec 1 1 1) (vec 2 2 3)     -- stands on the plate
+
+def volumes (merge : Bool) : Res (List String) := do
+  return (← (← unite [plate, post] merge).mapM report).map fun r => toString r.volume
+
+#eval volumes true     -- ["18"]: one body
+#eval volumes false    -- ["16", "2"]: two
+#eval do steps (← unite [plate, post] false) "post"    -- both in one STEP file
+```
+
+- Merge where the parts are one piece of material, as a boss on a plate. Keep them apart where they are
+  not, as a plug in its hole or the parts of an assembly.
+- Overlap carries over: if `A` and `B` each overlap `C`, all three are one body, though `A` and `B` only touch.
+- Bodies kept apart share no face, edge or vertex in the STEP file: each is whole, with its own face
+  where they touch.
+- With `true` what is returned is one recipe, `A ∪ B ∪ …`, even if it is of several bodies: its report is
+  of them all, and its STEP file has a solid for each. With `false` there is a recipe to each body.
+- `A ∪ B` is the same as `merge := true`.
+- One body may still meet itself along an edge or at a point. It stays one, with an edge and a vertex there
+  for each side.
+
 ## What is proved, and what is not
 
 Proved, on Lean's three standard axioms (`proofs/`):
@@ -44,7 +87,9 @@ Proved, on Lean's three standard axioms (`proofs/`):
   defines volume.
 
 Not proved: signs, quotients and roots; the enclosures; the trim and the measures in general;
-any area; the STEP writer. The other cases are tested, by brep-bench, not proved.
+any area; the STEP writer. These are tested, not proved: by brep-bench, and by `Tests.lean`, which
+holds parts that touch to their exact volumes and random pairs of solids to laws of volume, and whose
+STEP files are checked by Open CASCADE. CI runs both.
 [What main passes now](https://netrondev.github.io/leancad/kernel.html?k=leancad), and
 [beside the other kernels](https://netrondev.github.io/leancad/).
 
@@ -68,7 +113,8 @@ Apart from the above, all that follows is exact for the input so rounded.
 
 ## What it refuses
 
-- Some places where surfaces touch so closely that their sides are not told.
+- Some places where surfaces touch so closely that their sides are not told. One is a cylinder whose flat
+  end just touches the side of another ([#2](https://github.com/netrondev/leancad/issues/2)).
 - Rounds that run along a chain of edges as one, or meet at a corner, but as balls rolled all
   through a solid (`opened`, `filled`).
 - Growing a spheroid or an elliptic cylinder.

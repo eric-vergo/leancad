@@ -294,6 +294,10 @@ def Place.flat (a : Place) : Bool :=
     | none => false) ||
   a.planes.any fun (n, d) => let back := -n; a.planes.any fun (m, e) => m == back && (d + e).sign ≤ 0
 
+/-- Whether its box is shown to lie past one of its planes altogether: then nothing is in it. -/
+def Place.bare (a : Place) : Bool :=
+  a.box.any fun b => a.planes.any fun (n, d) => decide ((0 : Rat) < ((Surf.plane n d).poly b.ivs).lo)
+
 /-- A surface in words, for a reason. -/
 def Surf.told : Surf → String
   | .plane n d => s!"a plane ({n} · x = {d})"

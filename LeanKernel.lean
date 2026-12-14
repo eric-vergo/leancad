@@ -2,6 +2,7 @@ import LeanKernel.Cases
 import LeanKernel.Sweep
 import LeanKernel.Roll
 import LeanKernel.Carry
+import LeanKernel.Around
 import LeanKernel.Closed
 import LeanKernel.Offset
 import LeanKernel.Ellipsoid
@@ -10,3 +11,5 @@ import LeanKernel.Follow
 import LeanKernel.Mould
 import LeanKernel.Round
 import LeanKernel.Plainer
+import LeanKernel.Bodies
+import LeanKernel.Pipe

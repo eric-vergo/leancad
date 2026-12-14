@@ -1,7 +1,7 @@
 name: CI
 
-# Two questions: is what is proved still proved, and does every case of brep-bench that passed before
-# pass still. The cases are not here but in the bench, with the results they are held to: a case
+# Three questions: is what is proved still proved, do leancad's own tests pass (Tests.lean), and does
+# every case of brep-bench that passed before pass still. Those cases are not here but in the bench, with the results they are held to: a case
 # counts once its pass is committed there, in results/leancad.json.
 # What main achieves is put on https://netrondev.github.io/leancad, beside the other kernels' results
 # as brepbench.org has them that day.
@@ -44,6 +44,33 @@ jobs:
       - name: No proof is unfinished, or rests on an axiom of its own
         working-directory: proofs
         run: lake env lean --run axioms.lean
+
+  # Volumes in closed form, laws that hold of any solids, and STEP files that are valid.
+  tests:
+    name: leancad's own tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Lean
+        uses: leanprover/lean-action@v1
+        with:
+          auto-config: false
+          use-github-cache: false
+
+      - name: The tests
+        run: lake exe tests made
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Open CASCADE
+        run: python3 -m pip install cadquery-ocp
+
+      - name: The STEP files they made are valid
+        run: python3 .github/step.py made
 
   # Every case once, whatever came of it before: one job, so that the times are of one machine.
   bench:

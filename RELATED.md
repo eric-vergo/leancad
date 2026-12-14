@@ -88,10 +88,14 @@ its own: copy the idea, do not depend on it. `PhyslibAlpha` is reviewed less and
 | [Chazelle's triangulation in linear time](https://github.com/RBarish-UTokyo/LinearTimeTriangulation-ChazelleAlgorithm-Lean4) (PALOMAR-2026-10-05-000003) | A proved triangulation of simple polygons. Its program is for an ideal machine on real numbers. Of use if flat faces are meshed |
 | [Pierce–Birkhoff in the plane](https://github.com/yooeonwoo/pierce-birkhoff-dim2-lean) (PALOMAR-2026-11-28-000066) | The plane cut into strips by sorted root curves, with resultants: the shape of a proof that `Trace.lean` finds every arc |
 | [illuminate](https://github.com/leanprover/illuminate), `src/Illuminate/Geometry/` | Diagrams in the plane, in floats. For drawing, at most |
+| [LeanSMILES](https://github.com/ATOMSLab/LeanSMILES), `LeanLearn/Regression/Certificates.lean` and its `Proofs/` twin: `checkResidual`, `checkResidual_sound` | A float answer read as the fraction it is and checked exactly, with a theorem that a pass bounds the error whatever found it. The pattern for traced curves: a polynomial of opposite signs either side of a point has a root between |
+| The same, `tools/rdkit_invariance_cases.py` | Tests by what must hold of any input, so that no answer is wanted. Tried here as V(A) + V(B) = V(A ∪ B) + V(A ∩ B) on random pairs: it held wherever there were volumes, and found the cylinders that touch |
 
 ## Looked for and not found
 
 - On Palomar, no result at all for: CAD, NURBS, Bézier, fillet, offset surface, rolling ball, swept volume, helix. Its
   results for "b-rep" have nothing to do with the subject.
+- At [ATOMSLab](https://github.com/ATOMSLab) (2026-12-14), anything to depend on: it is chemistry, with no geometry. Its
+  `LeanLJ`, `LeanBET` and `LeanSAFT` write a formula once for floats and ℝ, as `Arith` does here.
 - In Mathlib: semialgebraic sets, the area formula for curved surfaces, regularised Booleans. The last are proved here,
   in `proofs/Proofs/BRep/Boolean.lean`.
