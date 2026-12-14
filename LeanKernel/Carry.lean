@@ -281,6 +281,16 @@ def tails (near true_ : Float → Float → Pt) : Array (Float × Float × Bool 
 /-- A sheet as such nets, as many as hold it to `tol`: halved only across the way it is held the worst. Where one would
 go through itself it is cut, and that before all else, so that none is halved by chance beside such a place. -/
 def netted (f : Float → Float → Pt) (tol : Float) : Array Skin := Id.run do
+  -- (On a plain surface it is that as it is, and needs no net unless it goes through itself.)
+  let form := (⟨f, .spline⟩ : Skin).plainly (tol * 1e-2)
+  -- (A flat one its net is as good as, and one told to be flat may be taken for wider than it is.)
+  if !(form matches .spline) && !(form matches .plane ..) then
+    let s : Skin := ⟨f, form⟩
+    let turns := (Array.range 256).map fun i =>
+      let u := ((i / 16).real + 0.47) / 16; let v := ((i % 16).real + 0.53) / 16
+      let (a, b) := s.rates u v; let n := a.cross b
+      (form.normal (s.at_ u v)).elim 0.0 fun z => n.dot z / (a.len * b.len + 1e-300)
+    if turns.all (· > 1e-6) || turns.all (· < -1e-6) then return #[s]
   let halves := fun (a b c d : Float) (deep : Nat) (x y : Float) (first : Bool) =>
     if first then #[(a, x, c, d, deep + 1), (x, b, c, d, deep + 1)] else #[(a, b, c, y, deep + 1), (a, b, y, d, deep + 1)]
   let mut cuts : Array (Float × Float × Bool × Bool) := #[]
@@ -585,8 +595,11 @@ def Motion.flats (m : Motion) (s : Skin) (z : Pt) : Array (Float × Float × (Fl
   let c := #[s.at_ 0 0, s.at_ 1 0, s.at_ 1 1, s.at_ 0 1]
   let l := (Array.range 4).filterMap fun i => if (c[i]! - c[(i + 3) % 4]!).len < 1e-12 * (c[0]! - c[2]!).len then none else some c[i]!
   let n := l.size
-  let h := fun (t : Float) (p : Pt) => z.dot (m.own t p)
-  let up := fun (t : Float) => l.map fun p => (h t p ≥ 0 : Bool)
+  -- (A corner that goes along the face all the time does so but for rounding, which is to change no side.)
+  let still := l.map fun p => (Array.range 17).all fun i =>
+    let w := m.own (i.real / 16) p; (z.dot w).abs ≤ 1e-11 * (w.len + p.len)
+  let h := fun (t : Float) (k : Nat) => if still[k]! then 0.0 else z.dot (m.own t l[k]!)
+  let up := fun (t : Float) => (Array.range n).map fun k => (h t k ≥ 0 : Bool)
   let steps := 400
   let place := fun (i : Nat) => if i = 0 then 0.0 else if i ≥ steps then 1.0 else (i.real + 0.137) / steps.real
   let mut cuts : Array Float := #[0]
@@ -599,7 +612,7 @@ def Motion.flats (m : Motion) (s : Skin) (z : Pt) : Array (Float × Float × (Fl
           let mut a := place (i - 1); let mut b := place i
           for _ in [0:50] do
             let t := (a + b) / 2
-            if (h t l[k]! ≥ 0) == was[k]! then a := t else b := t
+            if (h t k ≥ 0 : Bool) == was[k]! then a := t else b := t
           cuts := cuts.push ((a + b) / 2)
     was := now
   cuts := (cuts.push 1).qsort (· < ·)
@@ -612,62 +625,197 @@ def Motion.flats (m : Motion) (s : Skin) (z : Pt) : Array (Float × Float × (Fl
     if on.size != 2 then continue
     let end_ := fun (k : Nat) (t : Float) =>
       let p := l[k]!; let q := l[(k + 1) % n]!
-      let x := h t p; let y := h t q
+      let x := h t k; let y := h t ((k + 1) % n)
       p.mix q (max 0 (min 1 (x / (x - y))))
     out := out.push (a, b, fun u t => (end_ on[0]! t).mix (end_ on[1]! t) u)
   return out
 
-/-- What a body draws, by what it touches along: `walls`, with its flat faces' and its edges', which are found. -/
-def Motion.drawn (m : Motion) (body : Shape) (walls : Array Wall) (times : Nat := 2) (clear : Bool := false) : Shape :=
+/-- Whether a plane of a body goes along itself all the time. -/
+def Motion.keeps (m : Motion) (o z : Pt) (size : Float) : Bool :=
+  let x := z.across.smul size; let y := z.cross x
+  (Array.range 9).all fun i =>
+    let t := i.real / 8
+    let w := #[m.own t o, m.own t (o + x), m.own t (o + y)]
+    w.all fun v => (v.dot z).abs < 1e-9 * (w.foldl (fun k v => max k v.len) 1e-300)
+
+/-- Whether the sides of a sheet, or what it has of them, are straight and gone along evenly. -/
+def Skin.straight (s : Skin) (size : Float) : Bool :=
+  #[(0.37, 0.0), (0.37, 1), (0, 0.37), (1, 0.37)].all fun (u, v) =>
+    let a := if v == 0 || v == 1 then s.at_ 0 v else s.at_ u 0; let b := if v == 0 || v == 1 then s.at_ 1 v else s.at_ u 1
+    (s.at_ u v - a.mix b 0.37).len < 1e-9 * size
+
+/-- What a body draws, by what it touches along: `walls`, with its flat faces' and its edges', which are found; and
+the planes it touches, by a place and the way out, where they go along themselves. With `all`, `walls` has those of
+its flat faces and its edges already. -/
+def Motion.drawn (m : Motion) (body : Shape) (walls : Array Wall) (times : Nat := 2) (clear : Bool := false)
+    (planes : Array (Pt × Pt) := #[]) (all : Bool := false) : Shape :=
   let skins := body.skins
   let spots := skins.flatMap fun s => #[(0.0, 0.0), (0, 1), (1, 0), (1, 1), (0.5, 0.5), (0, 0.5), (1, 0.5), (0.5, 0), (0.5, 1)].map fun (u, v) => s.at_ u v
   let lo := spots.foldl lower spots[0]!; let hi := spots.foldl upper spots[0]!
   let size := (hi - lo).len
   let corners := #[lo.x, hi.x].flatMap fun x => #[lo.y, hi.y].flatMap fun y => #[lo.z, hi.z].map fun z => (⟨x, y, z⟩ : Pt)
   let rate := 1.02 * ((Array.range 65).flatMap fun i => corners.map fun p => (m.way (i.real / 64) p).len).foldl max 1e-300
-  let own := skins.flatMap fun s => match s.form with
+  let own := (if all then (#[] : Array Skin) else skins).flatMap fun s => match s.form with
     | .plane _ z =>
-      let straight := #[(0.37, 0.0), (0.37, 1), (0, 0.37), (1, 0.37)].all fun (u, v) =>
-        let a := if v == 0 || v == 1 then s.at_ 0 v else s.at_ u 0; let b := if v == 0 || v == 1 then s.at_ 1 v else s.at_ u 1
-        (s.at_ u v - a.mix b 0.37).len < 1e-9 * size
-      if straight then
-        let most := (Array.range 9).foldl (fun k i => #[s.at_ 0 0, s.at_ 1 1, s.at_ 0 1].foldl (fun k p => max k (z.dot (m.own (i.real / 8) p)).abs) k) 0
-        if most < 1e-9 * rate then #[] else m.flats s z
-      else #[]
+      if s.straight size && !m.keeps (s.at_ 0.5 0.5) z size then m.flats s z else #[]
     | _ => #[]
   -- (A flat one that keeps to its own plane draws a part of that.)
-  let all := (Array.range 33).flatMap fun i => corners.map (m.move (i.real / 32))
-  let middle := (all.foldl lower all[0]! + all.foldl upper all[0]!).smul 0.5
-  let covers := (skins.foldl (init := (#[] : Array (Pt × Pt × Skin))) fun acc s => match s.form with
-    | .plane o z =>
-      let most := (Array.range 9).foldl (fun k i => #[s.at_ 0 0, s.at_ 1 1, s.at_ 0 1].foldl (fun k p => max k (z.dot (m.own (i.real / 8) p)).abs) k) 0
-      if most ≥ 1e-9 * rate || acc.any (fun (o', z', _) => (z.cross z').len < 1e-9 && ((o - o').dot z).abs < 1e-9 * size) then acc else
-        let c := m.move 0.5 (s.at_ 0.5 0.5); let w := (m.move 0.5 (s.at_ 0.5 0.5 + z) - c).unit
-        let x := (w.across.smul 0.8 + (w.cross w.across).smul 0.6)
-        let far := 1.07 * all.foldl (fun d p => max d (p - middle).len) 0
-        let c := middle - w.smul ((middle - c).dot w)
-        acc.push (o, z, flat (c + x.smul 0.0123) (x.smul far) ((w.cross x).smul far))
-    | _ => acc)
-  -- (An edge in such a plane draws a part of it, which is there.)
-  let edges := (outEdges body size).filter fun e => !covers.any fun (o, z, _) =>
-    #[0.0, 0.31, 0.64, 1].all fun t => ((e t - o).dot z).abs < 1e-9 * size
+  let gone := (Array.range 33).flatMap fun i => corners.map (m.move (i.real / 32))
+  let middle := (gone.foldl lower gone[0]! + gone.foldl upper gone[0]!).smul 0.5
+  let planes := skins.filterMap (fun s => match s.form with | .plane _ z => some (s.at_ 0.5 0.5, z) | _ => none) ++ planes
+  let covers := planes.foldl (init := (#[] : Array (Pt × Pt × Skin))) fun acc (o, z) =>
+    if !m.keeps o z size || acc.any (fun (o', z', _) => (z.cross z').len < 1e-9 && ((o - o').dot z).abs < 1e-9 * size) then acc else
+      let c := m.move 0.5 o; let w := (m.move 0.5 (o + z) - c).unit
+      let x := (w.across.smul 0.8 + (w.cross w.across).smul 0.6)
+      let far := 1.07 * gone.foldl (fun d p => max d (p - middle).len) 0
+      let c := middle - w.smul ((middle - c).dot w)
+      acc.push (o, z, flat (c + x.smul 0.0123) (x.smul far) ((w.cross x).smul far))
+  let edges := if !all then outEdges body size else #[]
   let sheets := walls ++ (own ++ edges.map fun (e : Path) => (0, 1, fun u _ => e u)).flatMap fun ((a, b, f) : Float × Float × (Float → Float → Pt)) =>
     (Array.range times).map fun (k : Nat) => fun u v => let t := a + (b - a) * (k.real + v) / times.real; (f u t, t)
+  -- (What is in such a plane draws a part of it, which is there.)
+  let sheets := sheets.filter fun f => !covers.any fun (o, z, _) =>
+    #[(0.0, 0.0), (0.31, 1.0), (0.64, 0.2), (1.0, 0.7)].all fun ((u, v) : Float × Float) => (((f u v).1 - o).dot z).abs < 1e-9 * size
   let sheets := (sheets.map fun f => Task.spawn fun _ =>
     netted (fun u v => let (p, t) := f u v; m.move t p) (size * held)).flatMap Task.get
   let put := fun (t : Float) => skins.map fun k => (⟨fun u v => m.move t (k.at_ u v), k.form.map (m.move t)⟩ : Skin)
   let ends := if clear then #[] else put 0 ++ put 1
   ⟨sheets ++ covers.map (·.2.2) ++ ends, fun p => least (fun t => body.side (m.back t p)) rate (max 256 (times * 256)), false⟩
 
-/-- A body carried along a way it sees as the same all the time. -/
+/-- A number near one where a function is zero, of which only what it is past there is asked, over how far past that is:
+what is left of the function when it is zero there for a reason of its own. -/
+def over (g : Float → Float) (x0 x : Float) (up : Bool) : Float :=
+  let h := if up then 1e-3 else -1e-3
+  let d := (x - x0) / h
+  if d ≥ 1 then g x / (x - x0) else
+    -- (By the cubic through four places on that side.)
+    let at_ := fun (k : Float) => g (x0 + k * h) / (k * h)
+    let (a, b, c, e) := (d - 1, d - 2, d - 3, d - 4)
+    at_ 1 * (b * c * e / -6) + at_ 2 * (a * c * e / 2) + at_ 3 * (a * b * e / -2) + at_ 4 * (a * b * c / 6)
+
+/-- The first numbers of a sheet from its one end to its other between which a function is zero all along none, each
+with whether it is so there. -/
+def lying (g : Float → Float → Float) : Array (Float × Bool) := Id.run do
+  let all := fun (u : Float) => (Array.range 9).all fun j => (g u ((j.real + 0.31) / 9.1)).abs < 1e-8
+  let at_ := fun (i : Nat) => (i.real + 0.137) / 32.3
+  let mut out := #[(0.0, all 0)]
+  for i in [0:32] do
+    let mut a := at_ i; let mut b := at_ (i + 1)
+    let up : Bool := g a 0.3719 > 0
+    if up == (g b 0.3719 > 0 : Bool) then continue
+    for _ in [0:52] do
+      let c := (a + b) / 2
+      if up == (g c 0.3719 > 0 : Bool) then a := c else b := c
+    let x := (a + b) / 2
+    if x > 1e-6 && x < 1 - 1e-6 && all x then out := out.push (x, true)
+  return out.push (1, all 1)
+
+/-- Whether a function is zero all over: a sheet that goes along itself touches everywhere, along no line. -/
+def zeroAll (g : Float → Float → Float) : Bool :=
+  (Array.range 81).all fun i => (g ((i / 9).real / 8) ((i % 9).real / 8)).abs < 1e-9
+
+/-- A sheet in parts, with the lines of its numbers along which a function is zero for their borders. -/
+def Skin.parted (s : Skin) (g : Float → Float → Float) : Array Skin :=
+  if zeroAll g then #[s] else
+    let us := lying g; let vs := lying fun v u => g u v
+    (Array.range (us.size - 1)).flatMap fun i => (Array.range (vs.size - 1)).map fun j =>
+      let a := us[i]!.1; let b := us[i + 1]!.1; let c := vs[j]!.1; let d := vs[j + 1]!.1
+      (⟨fun u v => s.at_ (a + (b - a) * u) (c + (d - c) * v), s.form⟩ : Skin)
+
+/-- The curves on a sheet where a function is zero, also where some cross: the lines of either of its numbers it is
+zero all along, and those between them of what is left when that is divided out. -/
+def levels (s : Skin) (g : Float → Float → Float) : Array Path := Id.run do
+  if zeroAll g then return #[]
+  let us := lying g; let vs := lying fun v u => g u v
+  let mut out := #[]
+  for (u, is) in us do if is then out := out.push fun t => s.at_ u t
+  for (v, is) in vs do if is then out := out.push fun t => s.at_ t v
+  for i in [1:us.size] do for j in [1:vs.size] do
+    let (a, isA) := us[i - 1]!; let (b, isB) := us[i]!; let (c, isC) := vs[j - 1]!; let (d, isD) := vs[j]!
+    let part := fun (u v : Float) => (a + (b - a) * u, c + (d - c) * v)
+    let g := if isA then fun u v => over (g · v) a u true else g
+    let g := if isB then fun u v => over (g · v) b u false else g
+    let g := if isC then fun u v => over (g u ·) c v true else g
+    let g := if isD then fun u v => over (g u ·) d v false else g
+    let cell : Skin := ⟨fun u v => let (u, v) := part u v; s.at_ u v, s.form⟩
+    out := out ++ (level cell fun u v => let (u, v) := part u v; g u v).map fun f => fun t => let (u, v) := f t; cell.at_ u v
+  return out
+
+/-- A curve cut where something told by its number comes to nothing. -/
+def Path.cutAt (f : Path) (g : Float → Float) (tol : Float) : Array Path := Id.run do
+  let n := 64
+  let l := (Array.range (n + 1)).map fun i => g (i.real / n.real)
+  let mut cuts := #[0.0]
+  for i in [1:n] do
+    if l[i]! > l[i - 1]! || l[i]! > l[i + 1]! then continue
+    let mut a := (i - 1).real / n.real; let mut b := (i + 1).real / n.real
+    for _ in [0:90] do
+      let x := a + (b - a) * 0.4; let y := a + (b - a) * 0.6
+      if g x < g y then b := y else a := x
+    let x := (a + b) / 2
+    if g x < tol && x > cuts.back! + 1e-4 && x < 1 - 1e-4 then cuts := cuts.push x
+  if cuts.size = 1 then return #[f]
+  let all := cuts.push 1
+  return (Array.range cuts.size).map fun i => fun t => f (all[i]! + (all[i + 1]! - all[i]!) * t)
+
+/-- Whether a curve lies all along another. -/
+def Path.within (f g : Path) (tol : Float) : Bool :=
+  let l := (Array.range 33).map fun i => g (i.real / 32)
+  #[0.0, 0.29, 0.63, 1].all fun t =>
+    let p := f t
+    let i := (Array.range 33).foldl (fun k i => if (l[i]! - p).len < (l[k]! - p).len then i else k) 0
+    (g (nearest g p (i.real / 32)) - p).len < tol
+
+/-- A body carried along a way it sees as the same all the time: what it touches along is the same curves all the while.
+Its sheets are parted along those of their lines that are such curves, for there what is drawn touches them, and one
+another, and a border is found where two that only touch are not. -/
 def Motion.steady (m : Motion) (body : Shape) (clear : Bool := false) (times : Nat := 1) : Shape :=
-  let walls := body.skins.flatMap fun s => match s.form with
-    | .plane .. => #[]
-    | _ =>
-      let speed := (m.own 0 (s.at_ 0.5 0.5)).len + 1e-300
-      (level s fun u v => (s.normal u v).unit.dot (m.own 0 (s.at_ u v)) / speed).flatMap fun f =>
-        let g := tabled (fun t => let (u, v) := f t; s.at_ u v) (speed * 1e-12)
-        (Array.range times).map fun k => fun u v => (g.at_ u, (k.real + v) / times.real)
-  m.drawn body walls times clear
+  let spots := body.skins.flatMap fun s => #[s.at_ 0 0, s.at_ 1 0, s.at_ 0 1, s.at_ 1 1, s.at_ 0.5 0.5]
+  let size := (spots.foldl upper spots[0]! - spots.foldl lower spots[0]!).len
+  let speed := spots.foldl (fun k p => max k (m.own 0 p).len) 1e-300
+  let out := fun (s : Skin) (u v : Float) => (s.normal u v).unit.dot (m.own 0 (s.at_ u v)) / speed
+  let flat_ := fun (s : Skin) => match s.form with | .plane _ z => if s.straight size then some z else none | _ => none
+  let body : Shape := { body with skins := (body.skins.map fun s => Task.spawn fun _ =>
+    if (flat_ s).isSome then #[s] else s.parted (out s)).flatMap Task.get }
+  -- What the body goes on over, a little before and a little after, is within the solid at any time.
+  let soon := min 0.5 (0.01 * size / speed)
+  let inside := fun (f : Path) => (Array.range 17).all fun i =>
+    let p := f ((i.real + 0.5) / 17)
+    max (body.side (m.back soon (m.move 0 p))) (body.side (m.back 0 (m.move soon p))) < -1e-10 * size
+  -- Each with the way out there.
+  let curves := ((body.skins.map fun s => Task.spawn fun _ =>
+    let found : Array (Path × Pt) := match flat_ s with
+      | some z => if m.keeps (s.at_ 0.5 0.5) z size then #[] else (m.flats s z).map fun (_, _, f) => ((fun u => f u 0.5), z)
+      | none => (levels s (out s)).filterMap fun f =>
+        if (f 0.37 - f 0).len + (f 0.71 - f 0).len < 1e-7 * size then none else
+          let f := (tabled f (size * 1e-12)).at_
+          let (u, v) := s.foot (f 0.37) 0.5 0.5
+          some (f, (s.normal u v).unit)
+    found).flatMap Task.get).filter fun (f, _) => !inside f
+  -- In a plane that goes along itself one draws a part once if it goes across itself all along, else it folds over what
+  -- it drew, and the plane is taken.
+  let over_ := fun ((f, z) : Path × Pt) =>
+    let o := f 0.37
+    let across := (Array.range 17).map fun i => let t := i.real / 16; (f.rate t).unit.dot (z.cross (m.own 0 (f t))) / speed
+    !(across.all (· > 1e-6) || across.all (· < -1e-6)) && m.keeps o z size &&
+      #[0.0, 0.64, 1].all fun t => ((f t - o).dot z).abs < 1e-9 * size
+  let planes := (curves.filter over_).map fun (f, z) => (f 0.37, z)
+  -- Where one goes along itself, or stands still, what it draws turns back: cut there. All along, it draws nothing.
+  let goes := fun (f : Path) (t : Float) => ((f.rate t).unit.cross (m.own 0 (f t))).len / speed
+  let cut := fun (f : Path) => (f.cutAt (goes f) 1e-7).filter fun f =>
+    !inside f && (Array.range 9).any fun i => goes f ((i.real + 0.5) / 9) > 1e-7
+  -- One that lies along another draws the same; and one on what another draws, where all comes back to where it began.
+  let closed := spots.all fun p => (m.move 1 p - m.move 0 p).len < 1e-9 * size
+  let same := fun (f g : Path) => f.within g (1e-8 * size) || closed &&
+    let s : Skin := ⟨fun u v => m.move v (g u), .spline⟩; let cells := (s.grid 1e300).cells
+    #[0.01, 0.29, 0.63, 0.99].all fun (t : Float) =>
+      let p := m.move 0 (f t)
+      let c := cells.foldl (fun c d => if (d.p - p).len < (c.p - p).len then d else c) cells[0]!
+      let (u, v) := s.foot p c.u c.v
+      (s.at_ u v - p).len < 1e-8 * size
+  let lines := (outEdges body size ++ (curves.filter (!over_ ·)).map (·.1)).flatMap cut
+  let lines := lines.foldl (init := (#[] : Array Path)) fun l f => if l.any (same f) then l else l.push f
+  let walls : Array Wall := lines.flatMap fun f => (Array.range times).map fun k => fun u v => (f u, (k.real + v) / times.real)
+  m.drawn body walls times clear planes true
 
 end LeanKernel.Net

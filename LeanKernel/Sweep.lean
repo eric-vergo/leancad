@@ -165,13 +165,16 @@ def level (s : Skin) (g : Float → Float → Float) : Array (Float → Float ×
       i := j
   return out
 
-/-- Whether a sheet of a body looks out along its normal. -/
+/-- Whether a sheet of a body looks out along its normal: told where it bounds the body, wherever that is on it. -/
 def Skin.looksOut (s : Skin) (side : Pt → Float) (h : Float) : Bool := Id.run do
-  let mut sum := 0.0
-  for (u, v) in #[(0.5, 0.5), (0.31, 0.62), (0.67, 0.29)] do
-    let n := (s.normal u v).unit.smul h
-    sum := sum + side (s.at_ u v + n) - side (s.at_ u v - n)
-  return sum > 0
+  let at_ := fun (u v : Float) => let p := s.at_ u v; let n := (s.normal u v).unit.smul h; (side (p - n), side (p + n))
+  let first := #[(0.5, 0.5), (0.31, 0.62), (0.67, 0.29)].map fun (u, v) => at_ u v
+  for (a, b) in first do if (a < 0) != (b < 0) then return a < 0
+  for i in [0:64] do
+    let (a, b) := at_ (((i / 8).real + 0.47) / 8) (((i % 8).real + 0.53) / 8)
+    if (a < 0) != (b < 0) then return a < 0
+  -- (Nowhere: by which way that grows.)
+  return first.foldl (fun m (a, b) => m + b - a) 0.0 > 0
 
 /-- A curve that is slow to work out, as polynomials through places on it. -/
 structure Table where

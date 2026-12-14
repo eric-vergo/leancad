@@ -1,0 +1,178 @@
+/-
+Edges bevelled and blended by any section.
+
+Where two faces share an edge each has a way into it, square to the edge. A blend begins some way in on the one
+and ends some way in on the other, as far as is asked at each place of the edge, and goes between by a section drawn
+once for all of it: in the numbers `(x, y)` that are `(1, 0)` and `(0, 1)` at its two ends and `(0, 0)` at the edge.
+What changes is what lies between the section and the edge: cut from a convex one, filled in a concave one.
+-/
+import LeanKernel.Roll
+namespace LeanKernel.Net
+open scoped FloatConst
+
+/-- A section from `(1, 0)` to `(0, 1)`, by the cosine of the angle between the two ways into the faces. -/
+abbrev Section := Float → Float → Float × Float
+
+namespace Section
+/-- Straight: a bevel. -/
+def chord : Section := fun _ v => (1 - v, v)
+/-- Of the second degree and touching both faces, `w` the weight of its middle: the parabola at 1. -/
+def conic (w : Float) : Section := fun _ v =>
+  let a := (1 - v) * (1 - v); let c := v * v; let k := 1 / (a + c + 2 * w * v * (1 - v)); (a * k, c * k)
+/-- Round: the circle that touches both, where it begins as far in on both. -/
+def round : Section := fun c => conic ((1 - c) / 2).sqrt c
+/-- Of the fourth degree, with no bend where it meets the faces. -/
+def even : Section := fun _ v =>
+  let w := 1 - v; (w * w * w * w + 2 * w * w * w * v, v * v * v * v + 2 * v * v * v * w)
+end Section
+
+/-- An edge two faces share. -/
+structure Crease where
+  path : Path
+  /-- On either face, the place that far in from one of the edge. -/
+  a : Float → Float → Pt
+  b : Float → Float → Pt
+  convex : Bool
+  /-- The faces' ways out there. -/
+  outA : Path
+  outB : Path
+  /-- Whether each face is flat. -/
+  flat : Bool × Bool
+instance : Inhabited Crease := ⟨⟨fun _ => default, fun _ _ => default, fun _ _ => default, true, fun _ => default, fun _ => default, (true, true)⟩⟩
+
+/-- The edges of a body `pick` takes, each as far as it is one and a little past. -/
+def Shape.creases (s : Shape) (pick : Pt → Bool) : Array Crease := Id.run do
+  let outs := s.skins.map fun k => Task.spawn fun _ => let g := k.grid 1e300; (g.lo, g.hi)
+  let boxes := outs.map Task.get
+  let size := (boxes.foldl (fun m b => upper m b.2) boxes[0]!.2 - boxes.foldl (fun m b => lower m b.1) boxes[0]!.1).len / 1.7320508
+  let h := size * 1e-5
+  let grids := s.skins.map fun k => Task.spawn fun _ => k.grid (size / 16)
+  -- Those along borders two sheets share, and those where one goes through another.
+  let borders := (seams s.skins size).filterMap fun e =>
+    if e.owners.size != 2 then none else
+      let k := e.knots[0]!; let l := e.knots.back!
+      some (e.owners[0]!, e.owners[1]!, fun (t : Float) => ((e.on k l t).getD (if t < 0.5 then k else l)).par)
+  let mut crossings := #[]
+  for j in [0:s.skins.size] do for i in [0:j] do
+    let a := s.skins[i]!; let b := s.skins[j]!
+    let ga := grids[i]!.get; let gb := grids[j]!.get
+    if meets ga.lo ga.hi gb.lo gb.hi then
+      crossings := crossings.push (Task.spawn fun _ => (shared a b ga gb size).flatMap fun e => (e.evenly a b size).map fun f => (i, j, f))
+  let jobs := (borders ++ crossings.flatMap Task.get).map fun (i, j, f) => Task.spawn fun _ => Id.run do
+      let a := s.skins[i]!; let b := s.skins[j]!
+      let up := fun (k : Skin) (u v : Float) => (k.normal u v).unit
+      -- A place of it, and the ways from it in each sheet, square to it.
+      let both := fun (t : Float) => let x := f t; let n := up a x[0]! x[1]!; let m := up b x[2]! x[3]!; let e := (n.cross m).unit
+        (a.at_ x[0]! x[1]!, e.cross n, e.cross m)
+      -- Of the four parts about it the body has one or all but one: which, and whether it is the one.
+      let n := 32
+      let kinds := (Array.range n).map fun i =>
+        let (p, x, y) := both ((i.real + 0.5) / n.real)
+        if !((x.cross y).len > 1e-6) || !pick p then none else
+          let l := #[(1.0, 1.0), (1, -1), (-1, 1), (-1, -1)]
+          let has := l.map fun (a, b) => (s.side (p + (x.smul a + y.smul b).unit.smul (10 * h)) < 0 : Bool)
+          let one := fun (is : Bool) => if (has.filter (· == is)).size = 1 then (has.findIdx? (· == is)).map fun k => (l[k]!, is) else none
+          (one true).or (one false)
+      let mut out := #[]
+      let mut i := 0
+      for _ in [0:n] do
+        if i ≥ n then break
+        let kind := kinds[i]!
+        let mut k := i + 1
+        for _ in [0:n] do if k < n && kinds[k]! == kind then k := k + 1
+        let (from_, to) := (if i ≤ 1 then 0 else (i.real - 1) / n.real, if k + 1 ≥ n then 1 else (k.real + 1) / n.real)
+        i := k
+        let some ((sa, sb), convex) := kind | continue
+        let f := fun (t : Float) => f (from_ + (to - from_) * t)
+        let both := fun (t : Float) => both (from_ + (to - from_) * t)
+        out := out.push (Id.run do
+          let path := (tabled (fun t => (both t).1) (size * 1e-11)).at_
+          let ia := (tabled (fun t => (both t).2.1.smul sa) 1e-11).at_
+          let ib := (tabled (fun t => (both t).2.2.smul sb) 1e-11).at_
+          -- The way out of a face is off the other, or toward it where they close.
+          let out := fun (x y : Path) (t : Float) => let x := x t; let y := y t; (y - x.smul (x.dot y)).unit.smul (if convex then -1 else 1)
+          let far := fun (k : Skin) (i : Nat) (w : Path) (t d : Float) =>
+            let q := path t + (w t).smul d
+            match k.form with
+            | .plane .. => q
+            | _ => let x := f t; let (u, v) := k.footOut q x[i]! x[i + 1]!; k.at_ u v
+          let flat := fun (k : Skin) => match k.form with | .plane .. => true | _ => false
+          return (⟨path, far a 0 ia, far b 2 ib, convex, out ia ib, out ib ia, (flat a, flat b)⟩ : Crease))
+      return out
+  return jobs.flatMap Task.get
+
+/-- What a section is at a place of an edge: the edge there, the ways from it to its two ends, and the section itself. -/
+def Crease.at_ (r : Crease) (da db : Pt → Float) (sec : Section) (t : Float) : Pt × Pt × Pt × (Float → Float × Float) :=
+  let e := r.path t
+  let x := r.a t (da e) - e; let y := r.b t (db e) - e
+  (e, x, y, sec (x.unit.dot y.unit))
+
+/-- An edge with where its section ends on either face known beforehand: on a round one that is looked for. -/
+def Crease.set (r : Crease) (da db : Pt → Float) : Crease :=
+  let known := fun (far : Float → Float → Pt) (d : Pt → Float) =>
+    tabled (fun t => far t (d (r.path t))) (((r.path 0 - r.path 0.5).len + d (r.path 0.5)) * 1e-11)
+  let r := if r.flat.1 then r else let l := known r.a da; { r with a := fun t _ => l.at_ t }
+  if r.flat.2 then r else let l := known r.b db; { r with b := fun t _ => l.at_ t }
+
+def Crease.sheet (r : Crease) (da db : Pt → Float) (sec : Section) : Skin :=
+  ⟨fun u v => let (e, x, y, g) := r.at_ da db sec u; let (a, b) := g v; e + x.smul a + y.smul b, .spline⟩
+
+/-- Below zero in what lies between the sections of some edges and the edges. -/
+def between_ (l : Array Crease) (da db : Pt → Float) (sec : Section) : Pt → Float :=
+  let n := 24
+  let rows := l.map fun r =>
+    let q := (Array.range (n + 1)).map fun i => r.path (i.real / n.real)
+    let reach := q.foldl (fun m p => max m (max (da p) (db p))) 0
+    let step := (Array.range n).foldl (fun m i => max m (q[i + 1]! - q[i]!).len) 0 + 1.5 * reach
+    let g : Pt := ⟨step, step, step⟩
+    (r, q, reach, q.foldl lower q[0]! - g, q.foldl upper q[0]! + g)
+  fun p => Id.run do
+    let mut best := 1e300
+    for (r, q, reach, lo, hi) in rows do
+      let away := (p - ⟨max lo.x (min hi.x p.x), max lo.y (min hi.y p.y), max lo.z (min hi.z p.z)⟩).len
+      if away > 0 then best := min best (away + reach / 2); continue
+      let mut d := 1e300; let mut j := 0
+      for i in [0:n + 1] do
+        let e := (q[i]! - p).len
+        if e < d then d := e; j := i
+      let t := nearest r.path p (j.real / n.real)
+      let (e, x, y, g) := r.at_ da db sec t
+      let w := p - e
+      let xx := x.dot x; let yy := y.dot y; let c := x.dot y; let k := xx * yy - c * c
+      if !(k > 1e-24 * reach.pow 4) then best := min best (w.len + 1e-12); continue
+      let a := (w.dot x * yy - w.dot y * c) / k; let b := (w.dot y * xx - w.dot x * c) / k
+      let along := (w - x.smul a - y.smul b).len
+      let small := (min xx yy).sqrt
+      -- (A round face may stand out a little past the straight way between the edge and the end on it.)
+      let turn := max 0 (min (pi / 2) (Float.atan2 b a))
+      let mut v0 := 0.0; let mut v1 := 1.0
+      for _ in [0:50] do
+        let v := (v0 + v1) / 2
+        let (a, b) := g v
+        if Float.atan2 b a < turn then v0 := v else v1 := v
+      let (a', b') := g ((v0 + v1) / 2)
+      let deep := ((a * a + b * b).sqrt - (a' * a' + b' * b').sqrt) * small
+      let deep := if r.flat.1 then max deep (-b * small) else deep
+      let deep := if r.flat.2 then max deep (-a * small) else deep
+      -- (Not past its ends.)
+      let past := if t ≤ 0 || t ≥ 1 then (if along > 1e-9 * reach then along else -1e300) else -1e300
+      best := min best (max deep past)
+    return best
+
+/-- The edges `pick` takes bevelled or blended by a section, `da` and `db` in on their two faces at each place: the
+first is the one `first` holds a way out of. -/
+def Shape.blended (s : Shape) (pick : Pt → Bool) (da db : Pt → Float) (sec : Section := .round) (first : Pt → Bool := fun _ => true) : Shape :=
+  let l := (s.creases pick).map fun r =>
+    (if first (r.outA 0.5) then r else { r with a := r.b, b := r.a, outA := r.outB, outB := r.outA, flat := (r.flat.2, r.flat.1) }).set da db
+  let cut := l.filter (·.convex); let fill := l.filter (!·.convex)
+  let c := between_ cut da db sec; let f := between_ fill da db sec
+  -- What fills a corner ends where its edge does, with a face of its own, if no other goes on from there.
+  let caps := (Array.range fill.size).flatMap fun i => #[0.0, 1].filterMap fun t =>
+    let (e, x, y, g) := fill[i]!.at_ da db sec t
+    let near := 1e-6 * (x.len + y.len)
+    let on := (Array.range fill.size).any fun j => #[0.0, 1].any fun t' => (i != j || t' != t) && (fill[j]!.path t' - e).len < near
+    if on || near < 1e-300 then none else
+      some (⟨fun u v => let (a, b) := g v; e + (x.smul a + y.smul b).smul u, .plane e (x.cross y).unit⟩ : Skin)
+  ⟨s.skins ++ l.map (·.sheet da db sec) ++ caps, fun p => min (max (s.side p) (if cut.isEmpty then -1e300 else -(c p))) (if fill.isEmpty then 1e300 else f p), false⟩
+
+end LeanKernel.Net
