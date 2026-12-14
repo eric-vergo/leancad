@@ -232,8 +232,12 @@ def placesFor (f : Path) (tol : Float) : Option Nat × Float := Id.run do
 are one, so there is a way to go in its numbers that moves it nowhere, and at such a place the fold runs that way
 too. What meets is on either side of the place along that way: whether that is more along the first number. It opens by
 the fourth power of the way from there, so little that a sheet near the true one has its own well off the true one's:
-they are looked for on the near one, as that is quick, and found on the true. -/
-def tails (near true_ : Float → Float → Pt) : Array (Float × Float × Bool) := Id.run do
+they are looked for on the near one, as that is quick, and found on the true.
+
+And the places alone where one way moves a sheet nowhere, not on a fold: what is square to it turns right round about them,
+and it goes on from there through itself as well. An edge that slides along itself for a moment draws one, and the two faces
+it is between end there too: a corner for all, so by both numbers. -/
+def tails (near true_ : Float → Float → Pt) : Array (Float × Float × Bool × Bool) := Id.run do
   let mut out := #[]
   let ways := fun (f : Float → Float → Pt) (u v : Float) => (Path.rate (f · v) u, Path.rate (f u ·) v)
   let n := 8
@@ -245,8 +249,22 @@ def tails (near true_ : Float → Float → Pt) : Array (Float × Float × Bool)
     if l.all fun (p : Pt) => (0.0 : Float) < p.dot z then continue
     let z := z.smul (1 / z.dot z)
     let (u0, v0) := ((at_ (i - 1) + at_ i) / 2, (at_ (j - 1) + at_ j) / 2)
+    let inside := fun (t : Float) => t > 1e-4 && t < 1 - 1e-4
     let (a, b) := ways near u0 v0
     let d := (if a.len > b.len then a else b).unit
+    let stops := fun f x => root (fun x =>
+      let (a, b) := ways f x[0]! x[1]!; let p := (a.smul x[2]!.cos + b.smul x[2]!.sin).smul (1 / (a.len + b.len))
+      #[p.x, p.y, p.z]) x 1 1e-7
+    let alone := do
+      let x ← (stops near #[u0, v0, Float.atan2 (-(a.dot d)) (b.dot d)]).bind (stops true_)
+      let (u, v, c, s) := (x[0]!, x[1]!, x[2]!.cos, x[2]!.sin)
+      let h := 1e-4
+      let n := fun (p q : Float) => let (a, b) := ways true_ (u + h * p) (v + h * q); (a.cross b).unit
+      guard (((n c s).cross (n (-s) c)).len > 0.1)
+      return (u, v)
+    if let some (u, v) := alone then
+      if inside u && inside v && !out.any (fun (x, y, _) => (x - u).abs + (y - v).abs < 1e-4) then out := out.push (u, v, true, true)
+      continue
     -- The way that moves it nowhere, and how much the sheet covers.
     let still := fun f (u v : Float) => let (a, b) := ways f u v; let (x, y) := (b.dot d, -(a.dot d)); let k := 1 / (x * x + y * y).sqrt; (x * k, y * k)
     let much := fun f (u v : Float) => let (a, b) := ways f u v; (a.cross b).dot z
@@ -257,7 +275,7 @@ def tails (near true_ : Float → Float → Pt) : Array (Float × Float × Bool)
     if let some x := (found near #[u0, v0]).bind (found true_) then
       let (u, v) := (x[0]!, x[1]!)
       let (p, q) := still near u v
-      if u > 1e-4 && u < 1 - 1e-4 && v > 1e-4 && v < 1 - 1e-4 then out := out.push (u, v, p.abs > q.abs)
+      if inside u && inside v then out := out.push (u, v, p.abs > q.abs, p.abs ≤ q.abs)
   return out
 
 /-- A sheet as such nets, as many as hold it to `tol`: halved only across the way it is held the worst. Where one would
@@ -265,13 +283,16 @@ go through itself it is cut, and that before all else, so that none is halved by
 def netted (f : Float → Float → Pt) (tol : Float) : Array Skin := Id.run do
   let halves := fun (a b c d : Float) (deep : Nat) (x y : Float) (first : Bool) =>
     if first then #[(a, x, c, d, deep + 1), (x, b, c, d, deep + 1)] else #[(a, b, c, y, deep + 1), (a, b, y, d, deep + 1)]
-  let mut cuts : Array (Float × Float × Bool) := #[]
+  let mut cuts : Array (Float × Float × Bool × Bool) := #[]
   let mut out := #[]
   for _ in [0:4] do
     out := #[]
     let before := cuts.size
-    let mut todo := cuts.foldl (init := #[(0.0, 1.0, 0.0, 1.0, 0)]) fun l (x, y, first) => l.flatMap fun (a, b, c, d, deep) =>
-      if a < x && x < b && c < y && y < d then halves a b c d deep x y first else #[(a, b, c, d, deep)]
+    let mut todo := cuts.foldl (init := #[(0.0, 1.0, 0.0, 1.0, 0)]) fun l (x, y, byU, byV) => l.flatMap fun (a, b, c, d, deep) =>
+      if a < x && x < b && c < y && y < d then
+        (if byU then halves a b c d deep x y true else #[(a, b, c, d, deep)]).flatMap fun (a, b, c, d, deep) =>
+          if byV then halves a b c d deep x y false else #[(a, b, c, d, deep)]
+      else #[(a, b, c, d, deep)]
     for _ in [0:1024] do
       let some (a, b, c, d, deep) := todo.back? | break
       todo := todo.pop
@@ -287,9 +308,9 @@ def netted (f : Float → Float → Pt) (tol : Float) : Array Skin := Id.run do
         continue
       out := out.push ⟨net.at_, .spline⟩
       -- (One that was cut at is found again beside the cut.)
-      for (u, v, first) in tails net.at_ part do
+      for (u, v, by_) in tails net.at_ part do
         let (x, y) := (a + (b - a) * u, c + (d - c) * v)
-        if !cuts.any fun (p, q, _) => (x - p).abs < 1e-3 && (y - q).abs < 1e-3 then cuts := cuts.push (x, y, first)
+        if !cuts.any fun (p, q, _) => (x - p).abs < 1e-3 && (y - q).abs < 1e-3 then cuts := cuts.push (x, y, by_)
     if cuts.size = before then break
   return out
 
@@ -369,11 +390,49 @@ def wayFrom (g : Float → Pt) (s : Float) : Pt :=
     let at_ := fun (k : Float) => ((g (k * 2e-3)).unit - (g (k * -2e-3)).unit).smul 0.5
     ((at_ 1).smul 15 - (at_ 2).smul 6 + at_ 3).unit
 
+/-- The way out from a place `x + s` of a curve of a body to where all that is near it touches, about a place `x` that goes
+along the curve all the time: smooth over that. -/
+def Motion.touch (m : Motion) (f : Path) (x s t : Float) : Pt :=
+  let y := wayFrom (fun s => (f.rate (x + s)).cross (m.own t (f (x + s)))) s
+  if s < 0 then -y else y
+
+/-- How far from such a place what is drawn turns back, so far out: there it goes one way by the curve and by the time. -/
+def Motion.turnsBack (m : Motion) (f : Path) (x d t : Float) : Float := Id.run do
+  let at_ := fun (s t : Float) => m.move t (f (x + s) + (m.touch f x s t).smul d)
+  let h := 1e-3
+  let rate := fun (g : Float → Pt) => ((g h - g (-h)).smul 8 - (g (2 * h) - g (-2 * h))).smul (1 / (12 * h))
+  let turn := fun (s : Float) =>
+    let a := rate fun e => at_ (s + e) t; let b := rate fun e => at_ s (t + e)
+    let p := m.move t (f (x + s)); (a.cross b).dot (at_ s t - p)
+  let mut a := 0.0; let mut b := 1e-2; let mut fa := turn a; let mut fb := turn b
+  for _ in [0:12] do
+    let c := b - fb * (b - a) / (fb - fa)
+    if !(c.abs < 0.1) then return 0
+    a := b; fa := fb; b := c; fb := turn c
+    if (b - a).abs < 1e-11 then break
+  return b
+
+/-- How far round the place from its way out it is turned back where that place is at a time. -/
+def Motion.turnsBackAt (m : Motion) (f : Path) (x d : Float) (back : Float → Float) (t : Float) : Float := Id.run do
+  let z := (f.rate x).unit; let y := (m.touch f x 0 t).smul (if d > 0 then 1 else -1)
+  let seen := fun (e : Float) =>
+    let s := back e
+    m.back t (m.move e (f (x + s) + (m.touch f x s e).smul d)) - f x
+  let goes := (m.own t (f x)).dot z
+  let mut e := t
+  for _ in [0:12] do
+    let far := (seen e).dot z / goes
+    e := e - far
+    if far.abs < 1e-12 then break
+  let p := seen e
+  return Float.atan2 (p.dot (z.cross y)) (p.dot y)
+
 /-- What all that is within `r` of a closed curve of a body touches along: each side of the curve square to how it
 goes. Where it goes along itself that is no way at all, and beside it every way there is. Such moments are places
 by themselves, the way turning once about each, or a place of the curve all the time, where it turns round. The
 sheets are laid from those outwards, which is smooth; a sheet's inner border is then a part of the curve's own
-round section, along which what one side draws goes on into what the other does. -/
+round section, along which what one side draws goes on into what the other does; or, where it turns round all the time,
+into what that section draws. -/
 def Motion.tube (m : Motion) (f : Path) (r : Float) (times : Nat := 2) : Array Wall := Id.run do
   let w := fun (u t : Float) => (f.rate u).cross (m.own t (f u))
   let n := 96
@@ -418,6 +477,24 @@ def Motion.tube (m : Motion) (f : Path) (r : Float) (times : Nat := 2) : Array W
   if from_ < 1 then bands := bands.push (from_, 1, #[])
   let mut out : Array Wall := #[]
   for (t0, t1, l) in bands do
+    let parts := max 1 ((t1 - t0) * times.real).ceil.toUInt64.toNat
+    -- A place that goes along the curve all the time touches all round it: a quarter at a time, from where what is
+    -- drawn on either side of it turns back to where that does on the other.
+    let at_ := fun (l : Table) (t : Float) => (l.at_ ((t - t0) / (t1 - t0))).x
+    let turns := lines.map fun x =>
+      let told := fun (g : Float → Float) => tabled (fun v => ⟨g (t0 + (t1 - t0) * v), 0, 0⟩) 1e-9
+      let side := fun (d : Float) => let back := told (m.turnsBack f x d); (back, told (m.turnsBackAt f x d (at_ back)))
+      (x, side r, side (-r))
+    for (x, one, two) in turns do
+      let z := (f.rate x).unit
+      for p in [0:parts] do
+        for q in [0:4] do
+          out := out.push fun s v =>
+            let t := t0 + (t1 - t0) * (p.real + v) / parts.real
+            let a := at_ one.2 t; let b := pi + at_ two.2 t
+            let (a, b) := if q < 2 then (a, b) else (b, a + 2 * pi)
+            let a := a + (b - a) * ((q % 2).real + s) / 2; let y := m.touch f x 0 t
+            (f x + (y.smul a.cos + (z.cross y).smul a.sin).smul r, t)
     for d in #[r, -r] do
       let put := fun (u t : Float) (z : Pt) => (f u + z.smul d, t)
       let mut cuts : Array (Float × Bool) := lines.map (·, true)
@@ -434,7 +511,6 @@ def Motion.tube (m : Motion) (f : Path) (r : Float) (times : Nat := 2) : Array W
       if cuts.isEmpty then cuts := #[(0, false)]
       -- All round: no part over a quarter, none with a place where it is nothing at both its ends.
       let turned := (cuts.map fun (x, h) => (x - x.floor, h)).qsort (·.1 < ·.1)
-      let parts := max 1 ((t1 - t0) * times.real).ceil.toUInt64.toNat
       for i in [0:turned.size] do
         let (a, hard) := turned[i]!
         let (b, last) := if i + 1 < turned.size then turned[i + 1]! else let (x, h) := turned[0]!; (x + 1, h)
@@ -445,10 +521,17 @@ def Motion.tube (m : Motion) (f : Path) (r : Float) (times : Nat := 2) : Array W
           let x := a + (b - a) * q.real / many.real; let y := a + (b - a) * (q.real + 1) / many.real
           -- (Counted from the end where it is nothing.)
           let (x, y) := if q + 1 = many && last && !(q = 0 && hard) then (y, x) else (x, y)
+          let hard := turns.find? fun l => (round (l.1 - x)).abs < 1e-9
           for p in [0:parts] do
             out := out.push fun s v =>
               let t := t0 + (t1 - t0) * (p.real + v) / parts.real
-              put (x + (y - x) * s) t (wayFrom (fun s => w (x + (y - x) * s) t) s)
+              match hard with
+              | none => put (x + (y - x) * s) t (w (x + (y - x) * s) t).unit
+              | some (_, one, two) =>
+                let sign : Float := if y > x then 1 else -1
+                let from_ := at_ (if sign * d > 0 then one else two).1 t
+                let u := from_ + (y - x - from_) * s
+                put (x + u) t ((m.touch f x u t).smul sign)
   return out
 
 /-- What a flat face with four straight sides, or three, touches along: at each moment the line on
@@ -519,14 +602,17 @@ def Motion.drawn (m : Motion) (body : Shape) (walls : Array Wall) (times : Nat :
         let far := 1.07 * all.foldl (fun d p => max d (p - middle).len) 0
         let c := middle - w.smul ((middle - c).dot w)
         acc.push (o, z, flat (c + x.smul 0.0123) (x.smul far) ((w.cross x).smul far))
-    | _ => acc).map (·.2.2)
-  let sheets := walls ++ (own ++ (outEdges body size).map fun (e : Path) => (0, 1, fun u _ => e u)).flatMap fun ((a, b, f) : Float × Float × (Float → Float → Pt)) =>
+    | _ => acc)
+  -- (An edge in such a plane draws a part of it, which is there.)
+  let edges := (outEdges body size).filter fun e => !covers.any fun (o, z, _) =>
+    #[0.0, 0.31, 0.64, 1].all fun t => ((e t - o).dot z).abs < 1e-9 * size
+  let sheets := walls ++ (own ++ edges.map fun (e : Path) => (0, 1, fun u _ => e u)).flatMap fun ((a, b, f) : Float × Float × (Float → Float → Pt)) =>
     (Array.range times).map fun (k : Nat) => fun u v => let t := a + (b - a) * (k.real + v) / times.real; (f u t, t)
   let sheets := (sheets.map fun f => Task.spawn fun _ =>
     netted (fun u v => let (p, t) := f u v; m.move t p) (size * held)).flatMap Task.get
   let put := fun (t : Float) => skins.map fun k => (⟨fun u v => m.move t (k.at_ u v), k.form.map (m.move t)⟩ : Skin)
   let ends := if clear then #[] else put 0 ++ put 1
-  ⟨sheets ++ covers ++ ends, fun p => least (fun t => body.side (m.back t p)) rate (max 256 (times * 256)), false⟩
+  ⟨sheets ++ covers.map (·.2.2) ++ ends, fun p => least (fun t => body.side (m.back t p)) rate (max 256 (times * 256)), false⟩
 
 /-- A body carried along a way it sees as the same all the time. -/
 def Motion.steady (m : Motion) (body : Shape) (clear : Bool := false) (times : Nat := 1) : Shape :=
