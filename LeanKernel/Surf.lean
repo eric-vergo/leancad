@@ -27,7 +27,7 @@ def of (a : V3 Surd) : V3 α := ⟨Arith.of a.x, Arith.of a.y, Arith.of a.z⟩
 end V3
 
 instance : Arith Surd := ⟨id⟩
-instance : Arith Iv := ⟨Iv.ofSurd⟩
+instance : Arith Iv := ⟨fun x => Iv.ofSurd x⟩
 instance : Arith Val := ⟨Val.ofSurd⟩
 
 abbrev P3 := V3 Surd

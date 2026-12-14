@@ -226,28 +226,44 @@ def Fibre.hits (g : Fibre) (f : F3 → Float) (deg : Nat) (near : Float := 1e-7)
   let mut found : Array Hit := #[]
   match g with
   | .line _ _ lo hi =>
-    -- By its values at `deg + 1` places about the middle.
-    let m := (lo + hi) / 2
-    let h := (hi - lo) / 2
-    let at_ := fun x => f (g.at_ (m + h * x))
     let xs := (Array.range (deg + 1)).map fun i => (3.141592653589793 * (i.real + 0.5) / (deg + 1).real).cos
-    -- (Newton's differences, then the powers.)
-    let mut d := xs.map at_
-    for k in [1:deg + 1] do
-      for i' in [0:deg + 1 - k] do
-        let i := deg - i'
-        d := d.set! i ((d[i]! - d[i - 1]!) / (xs[i]! - xs[i - k]!))
-    let mut c : Array Float := #[d[deg]!]
-    for k' in [0:deg] do
-      let k := deg - 1 - k'
-      -- c ← c (x - xₖ) + dₖ
-      let mut e := (Array.replicate (c.size + 1) 0.0)
-      for i in [0:c.size] do
-        e := e.set! (i + 1) (e[i + 1]! + c[i]!)
-        e := e.set! i (e[i]! - xs[k]! * c[i]!)
-      c := e.set! 0 (e[0]! + d[k]!)
-    for z in allRoots (c.map fun x => (x, 0)) do
-      if z.2 ≥ -1e-18 || z.2.abs < near then found := found.push ⟨m + h * z.1, h * z.2.abs, false⟩
+    -- By its values at `deg + 1` places up to `h` about `m`: the roots, as so many `h` from there.
+    let about : Float → Float → Array Cx := fun m h => Id.run do
+      -- (Newton's differences, then the powers.)
+      let mut d : Array Float := xs.map fun x => f (g.at_ (m + h * x))
+      for k in [1:deg + 1] do
+        for i' in [0:deg + 1 - k] do
+          let i := deg - i'
+          d := d.set! i ((d[i]! - d[i - 1]!) / (xs[i]! - xs[i - k]!))
+      let mut c : Array Float := #[d[deg]!]
+      for k' in [0:deg] do
+        let k := deg - 1 - k'
+        -- c ← c (x - xₖ) + dₖ
+        let mut e := (Array.replicate (c.size + 1) 0.0)
+        for i in [0:c.size] do
+          e := e.set! (i + 1) (e[i + 1]! + c[i]!)
+          e := e.set! i (e[i]! - xs[k]! * c[i]!)
+        c := e.set! 0 (e[0]! + d[k]!)
+      return allRoots (c.map fun x => (x, 0))
+    let wide := (hi - lo) / 2
+    let mut m := (lo + hi) / 2
+    let mut h := wide
+    let mut roots := about m h
+    -- Where all lie near one another, as on a slender solid, values from far off do not tell them apart (they are a power of
+    -- how far off larger): so they are looked for again from where they are. But not so near that what `f` is
+    -- rounded by, some 10⁻¹⁶ of what it is far off, is no longer small beside its values: two that touch stay so.
+    let least := wide * 32 * (1e-16 : Float).pow (1 / deg.real)
+    for _ in [0:4] do
+      if roots.size < 2 then break
+      let a := roots.foldl (fun (x : Float) z => min x (z.1 - z.2.abs)) 1e300
+      let b := roots.foldl (fun (x : Float) z => max x (z.1 + z.2.abs)) (-1e300)
+      let next := max least (h * (b - a) * 0.625)
+      if !(next < h * 0.078125) then break
+      m := m + h * (a + b) / 2
+      h := next
+      roots := about m h
+    for z in roots do
+      if z.2 ≥ -1e-18 || h * z.2.abs < near * wide then found := found.push ⟨m + h * z.1, h * z.2.abs, false⟩
   | .ring .. =>
     -- On `z = cos + i sin` it is a polynomial over a power of `z`.
     let n := 2 * deg + 1

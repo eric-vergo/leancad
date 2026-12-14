@@ -363,10 +363,14 @@ def measure (f : Face) : Res Part := do
     let sum := Val.sum loops
     let v := sum.enclose
     let w := whole.enclose
+    let less := fun (k : Int) => sum - Val.ofSurd (Surd.ofRat k) * whole
     let k := (v.lo / (if v.lo < 0 then w.lo else w.hi)).floor
-    if k ≠ (v.hi / (if v.hi < 0 then w.hi else w.lo)).floor then
-      throw "a face on a ball too near nothing or the whole of it"
-    let area := sum - Val.ofSurd (Surd.ofRat k) * whole
+    let more := (v.hi / (if v.hi < 0 then w.hi else w.lo)).floor
+    -- (Too near so many whole balls to tell: by what is left over them.)
+    let over : Iv := if k = more then Iv.ofRat (-1) else (less more).enclose
+    if over.hasZero then throw "a face on a ball too near nothing or the whole of it"
+    let k := if over.lo > 0 then more else k
+    let area := less k
     return ⟨vector, area, signed f.out (r * area), c, f.loops.length - k⟩
   | .torus c a R r =>
     let len ← rootOf "a torus's axis" (a.dot a)

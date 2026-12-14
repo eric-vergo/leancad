@@ -3,6 +3,7 @@ import LeanKernel.Sweep
 import LeanKernel.Roll
 import LeanKernel.Carry
 import LeanKernel.Around
+import LeanKernel.Thread
 import LeanKernel.Closed
 import LeanKernel.Offset
 import LeanKernel.Ellipsoid
