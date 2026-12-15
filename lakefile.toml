@@ -9,6 +9,11 @@ autoImplicit = false
 [[lean_lib]]
 name = "LeanKernel"
 
+# Cases of brep-bench, a file to each. What one builds is built when it is asked for, not as the program starts.
+[[lean_lib]]
+name = "BrepBench"
+leanOptions = { compiler.extract_closed = false }
+
 [[lean_exe]]
 name = "kernel"
 root = "Main"

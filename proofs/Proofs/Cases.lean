@@ -5,6 +5,10 @@ A recipe is given its meaning as a set of points of space by the very polynomial
 works with, over the real numbers. On one side the set's volume is found, as Mathlib defines
 volume; on the other the kernel is run, by Lean's own proof checker. They are one number.
 -/
+import BrepBench.boolean.boxes_common
+import BrepBench.primitives.box
+import BrepBench.primitives.cylinder
+import BrepBench.primitives.sphere
 import Proofs.Slices
 import Proofs.Surd
 
@@ -50,11 +54,11 @@ def Solid.Right (s : Solid) : Prop :=
 
 def rat (q : ℚ) : Val := Val.ofSurd (Surd.ofRat q)
 
-theorem box_runs : Cases.box.volume? = some (rat 6000) := by decide +kernel
-theorem boxesCommon_runs : Cases.boxesCommon.volume? = some (rat 250) := by decide +kernel
-theorem sphere_runs : Cases.sphere.volume? = some ⟨[(⟨1, []⟩, Surd.ofRat (500 / 3))]⟩ := by
+theorem box_runs : BrepBench.primitives.box.shape.volume? = some (rat 6000) := by decide +kernel
+theorem boxesCommon_runs : BrepBench.boolean.boxes_common.shape.volume? = some (rat 250) := by decide +kernel
+theorem sphere_runs : BrepBench.primitives.sphere.shape.volume? = some ⟨[(⟨1, []⟩, Surd.ofRat (500 / 3))]⟩ := by
   decide +kernel
-theorem cylinder_runs : Cases.cylinder.volume? = some ⟨[(⟨1, []⟩, Surd.ofRat 250)]⟩ := by decide +kernel
+theorem cylinder_runs : BrepBench.primitives.cylinder.shape.volume? = some ⟨[(⟨1, []⟩, Surd.ofRat 250)]⟩ := by decide +kernel
 
 theorem rat_val {q : ℚ} (h : q ≠ 0) : (rat q).val = q := by
   have : ¬ (Surd.ofRat q).isZero = true := by simp [Surd.isZero, Surd.ofRat, h]
@@ -84,35 +88,35 @@ theorem volume_between (a b : Fin 3 → ℝ) :
     measurableSet_Icc.nullMeasurableSet).trans Real.volume_Icc_pi
 
 /-- **brep-bench's `primitives/box`.** -/
-theorem box_right : Cases.box.Right := by
+theorem box_right : BrepBench.primitives.box.shape.Right := by
   refine ⟨_, box_runs, ?_⟩
   have h := block_points ![0, 0, 0] ![10, 20, 30]
-  have e : Cases.box.points = _ := h
+  have e : BrepBench.primitives.box.shape.points = _ := h
   rw [e, volume_between, rat_val (by norm_num), Fin.prod_univ_three]
   rw [← ENNReal.ofReal_mul (by norm_num), ← ENNReal.ofReal_mul (by norm_num)]
   norm_num
 
 /-- **`boolean/boxes-common`**, a Boolean. -/
-theorem boxesCommon_right : Cases.boxesCommon.Right := by
+theorem boxesCommon_right : BrepBench.boolean.boxes_common.shape.Right := by
   refine ⟨_, boxesCommon_runs, ?_⟩
   have ha := block_points ![0, 0, 0] ![10, 10, 10]
   have hb := block_points ![5, 5, 0] ![15, 15, 10]
-  have e : Cases.boxesCommon.points = Cases.blockA.points ∩ Cases.blockB.points := rfl
-  have ha' : Cases.blockA.points = _ := ha
-  have hb' : Cases.blockB.points = _ := hb
+  have e : BrepBench.boolean.boxes_common.shape.points = BrepBench.blockA.points ∩ BrepBench.blockB.points := rfl
+  have ha' : BrepBench.blockA.points = _ := ha
+  have hb' : BrepBench.blockB.points = _ := hb
   rw [e, ha', hb', ← Set.preimage_inter, Set.Icc_inter_Icc, volume_between, rat_val (by norm_num),
     Fin.prod_univ_three, ← ENNReal.ofReal_mul (by norm_num), ← ENNReal.ofReal_mul (by norm_num)]
   norm_num
 
 /-- **`primitives/sphere`**: the kernel's `500/3 π`. -/
-theorem sphere_right : Cases.sphere.Right := by
+theorem sphere_right : BrepBench.primitives.sphere.shape.Right := by
   refine ⟨_, sphere_runs, ?_⟩
   have h0 : (0 : Surd).val = 0 := (Surd.val_ofRat ((0 : ℕ) : ℚ)).trans (by norm_num)
   have h5 : (5 : Surd).val = 5 := (Surd.val_ofRat ((5 : ℕ) : ℚ)).trans (by norm_num)
-  have e : Cases.sphere.points = Metric.closedBall (0 : Space) 5 := by
+  have e : BrepBench.primitives.sphere.shape.points = Metric.closedBall (0 : Space) 5 := by
     ext p
     rw [EuclideanSpace.closedBall_zero_eq _ (by norm_num)]
-    simp only [Cases.sphere, Cases.o, Solid.ball, Solid.points, Surf.points, Surf.poly, vec, coords, V3.dot,
+    simp only [BrepBench.primitives.sphere.shape, BrepBench.o, Solid.ball, Solid.points, Surf.points, Surf.poly, vec, coords, V3.dot,
       V3.of, Arith.of, List.forall_mem_cons, List.not_mem_nil, Set.mem_ofPred_eq, Surd.val_mul, h0, h5,
       Fin.sum_univ_three]
     simp [HSub.hSub, Sub.sub]
@@ -125,29 +129,29 @@ theorem sphere_right : Cases.sphere.Right := by
   ring
 
 /-- **`primitives/cylinder`**: the kernel's `250 π`, by its round profile, a rectangle. -/
-theorem cylinder_right : Cases.cylinder.Right := by
+theorem cylinder_right : BrepBench.primitives.cylinder.shape.Right := by
   refine ⟨_, cylinder_runs, ?_⟩
   have h0 : (0 : Surd).val = 0 := (Surd.val_ofRat ((0 : ℕ) : ℚ)).trans (by norm_num)
   have h10 : (10 : Surd).val = 10 := (Surd.val_ofRat ((10 : ℕ) : ℚ)).trans (by norm_num)
-  have e : Cases.cylinder.points = {x : Space | (inner ℝ (EuclideanSpace.single 2 1) (x - 0),
+  have e : BrepBench.primitives.cylinder.shape.points = {x : Space | (inner ℝ (EuclideanSpace.single 2 1) (x - 0),
       ‖x - 0‖ ^ 2 - inner ℝ (EuclideanSpace.single 2 1) (x - 0) ^ 2) ∈ Set.Icc (0 : ℝ) 10 ×ˢ Set.Iic (25 : ℝ)} := by
     ext p
-    have hc : p ∈ Cases.cylinder.points ↔ (Surf.cyl Cases.o (vec 0 0 10 - Cases.o) (5 * 5)).poly (coords p) ≤ 0 ∧
-        (Surf.plane (vec 0 0 10 - Cases.o) ((vec 0 0 10 - Cases.o).dot (vec 0 0 10))).poly (coords p) ≤ 0 ∧
-        (Surf.plane (-(vec 0 0 10 - Cases.o)) (-((vec 0 0 10 - Cases.o).dot Cases.o))).poly (coords p) ≤ 0 := by
-      simp only [Cases.cylinder, Solid.cylinder, Solid.points, List.forall_mem_cons, List.not_mem_nil]
+    have hc : p ∈ BrepBench.primitives.cylinder.shape.points ↔ (Surf.cyl BrepBench.o (vec 0 0 10 - BrepBench.o) (5 * 5)).poly (coords p) ≤ 0 ∧
+        (Surf.plane (vec 0 0 10 - BrepBench.o) ((vec 0 0 10 - BrepBench.o).dot (vec 0 0 10))).poly (coords p) ≤ 0 ∧
+        (Surf.plane (-(vec 0 0 10 - BrepBench.o)) (-((vec 0 0 10 - BrepBench.o).dot BrepBench.o))).poly (coords p) ≤ 0 := by
+      simp only [BrepBench.primitives.cylinder.shape, Solid.cylinder, Solid.points, List.forall_mem_cons, List.not_mem_nil]
       simp
       rw [Surf.points_eq (.cyl ..) (by simp), Surf.points_eq (.plane ..) (by simp), Surf.points_eq (.plane ..) (by simp)]
       simp only [Set.mem_ofPred_eq]
       tauto
     have hk : (1 : Surd) / (vec 0 0 10).dot (vec 0 0 10) = Surd.ofRat (1 / 100) := by decide +kernel
-    rw [hc, show vec 0 0 10 - Cases.o = vec 0 0 10 by decide +kernel,
-      show -((vec 0 0 10).dot Cases.o) = Surd.ofRat 0 by decide +kernel,
+    rw [hc, show vec 0 0 10 - BrepBench.o = vec 0 0 10 by decide +kernel,
+      show -((vec 0 0 10).dot BrepBench.o) = Surd.ofRat 0 by decide +kernel,
       show -(vec 0 0 10) = vec 0 0 (Surd.ofRat (-10)) by decide +kernel,
       show (5 * 5 : Surd) = Surd.ofRat 25 by decide +kernel]
     simp only [Surf.poly, hk]
     rw [show (vec 0 0 10).dot (vec 0 0 10) = Surd.ofRat 100 by decide +kernel]
-    simp only [Arith.of, V3.of, coords, vec, Cases.o, V3.dot, h0, h10, Surd.val_ofRat, Set.mem_ofPred_eq,
+    simp only [Arith.of, V3.of, coords, vec, BrepBench.o, V3.dot, h0, h10, Surd.val_ofRat, Set.mem_ofPred_eq,
       EuclideanSpace.real_norm_sq_eq, Fin.sum_univ_three, Set.mem_prod, Set.mem_Icc, Set.mem_Iic]
     simp [HSub.hSub, Sub.sub, EuclideanSpace.inner_single_left]
     constructor

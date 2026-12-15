@@ -2,7 +2,7 @@
 `kernel` builds every case; `kernel NAME …` those whose names hold one of the words given.
 One line of JSON to a case: its measures in closed form and as decimals.
 -/
-import LeanKernel
+import BrepBench
 open LeanKernel
 
 def quote (s : String) : String := "\"" ++ (s.replace "\\" "\\\\").replace "\"" "\\\"" ++ "\""
@@ -29,9 +29,10 @@ def main (args : List String) : IO UInt32 := do
   let (dir, args) := match args with
     | "step" :: dir :: rest => (some dir, rest)
     | _ => (none, args)
-  for (name, solid) in Cases.all do
+  for { name, solid, .. } in BrepBench.all do
     if !args.isEmpty && !args.any fun a => (name.splitOn a).length > 1 then continue
     let t0 ← IO.monoNanosNow
+    let solid := solid ()
     let line := told (solid.bind Solid.report)
     let t1 ← if line.length > 0 then IO.monoNanosNow else pure 0
     IO.println ("{\"case\": " ++ quote name ++ ", " ++ line ++ ", \"ms\": " ++ toString ((t1 - t0) / 1000000) ++ "}")

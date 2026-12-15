@@ -77,6 +77,37 @@ def decimal? (a : Val) (n : Nat) : Option String :=
   (a.enclose.decimal? n).orElse fun _ =>
     ([1, 2, 4, 8] : List Nat).findSome? fun k => (a.encloseTo (k * max Iv.bits (4 * n))).decimal? n
 
+/-- Whether `Σ n·acos(x) + k·π` is nothing, the numbers `n` and `k` rational and `π` where there is no cosine. Taken so
+many times that they are whole, the turns `x + i√(1 - x²)`, each to the power of its `n`, come to `(-1)^k` just where
+the sum is a whole number of full turns; and it is none of them where it lies within less than one about zero. -/
+def noTurn (l : List (Option Surd × Rat)) : Bool :=
+  let den := l.foldl (fun (d : Nat) t => d.lcm t.2.den) 1
+  let whole := l.map fun (x, q) => (x, (q * den).num)
+  let part := whole.foldl (fun g t => g.gcd t.2.natAbs) 0
+  let whole := whole.map fun (x, n) => (x, n / part)
+  let times := fun (a b : Surd × Surd) => (a.1 * b.1 - a.2 * b.2, a.1 * b.2 + a.2 * b.1)
+  let turn := whole.foldlM (init := ((1, 0) : Surd × Surd)) fun z (x, n) => do
+    let one ← match x with
+      | none => some ((-1, 0) : Surd × Surd)
+      | some x => (1 - x * x).sqrt?.map (x, ·)
+    let one := if n < 0 then (one.1, -one.2) else one
+    return times z ((Nat.toDigits 2 n.natAbs).foldl (fun z bit => let z := times z z; if bit = '1' then times z one else z) (1, 0))
+  let sum := sum (whole.map fun (x, n) => ⟨[(⟨if x.isNone then 1 else 0, x.toList⟩, Surd.ofRat n)]⟩)
+  let at_ := sum.encloseTo Iv.bits
+  turn == some (1, 0) && at_.hasZero && at_.hi - at_.lo < 2 * Iv.pi.lo
+
+/-- Whether it is nothing: told exactly, so never said of what is only near it. Arc cosines are brought together with `π`
+(`acos(1/3) + acos(-1/3) - π`); where that would take a root that is no sum of roots, or products of them, it is not said. -/
+def isZero (a : Val) : Bool :=
+  -- (A power of `π` goes with the arc cosines of one power less. A number alone is beside neither.)
+  a.terms.all (fun (m, _) => m.arcs.length = 1 || m.arcs.isEmpty && m.pow > 0) &&
+  let l := a.terms.map fun (m, c) => (m.pow + m.arcs.length, m.arcs.head?, c)
+  (l.map (·.1)).eraseDups.all fun p =>
+    let l := l.filter (·.1 = p)
+    -- (What is times one root, and what is times another, each come to nothing by themselves.)
+    (l.flatMap fun (_, _, c) => c.terms.map (·.1)).eraseDups.all fun m =>
+      noTurn (l.filterMap fun (_, x, c) => (c.terms.lookup m).map (x, ·))
+
 def toString (a : Val) : String :=
   match a.terms with
   | [] => "0"

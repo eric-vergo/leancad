@@ -33,7 +33,8 @@ cd proofs && lake build           # what is proved of it, with Mathlib
 | `Measure.lean` | Volume and area from the edges (Green, Gauss and Bonnet) |
 | `Skin.lean` | Solids grown, shrunk, hollowed and wrapped by a distance |
 | `Edit.lean` | Edges bevelled and rounded, sides drafted, faces deleted and moved |
-| `Ops.lean`, `Step.lean`, `Cases.lean` | Blocks, balls, extrusion, revolution, placing; STEP; cases of [brep-bench](https://github.com/bmander/brep-bench) |
+| `Ops.lean`, `Step.lean` | Blocks, balls, extrusion, revolution, placing; STEP |
+| `BrepBench/` | Cases of [brep-bench](https://github.com/bmander/brep-bench), [a file to each](#cases-of-brep-bench) |
 
 The trim is the rule of `lean/BRep` in [cadrs](https://github.com/netrondev/cadrs): cut along every crossing, then one decision a piece.
 `proofs/Proofs/BRep` holds the files copied from there (`Family`, `Boolean`, `Search`). They
@@ -93,9 +94,29 @@ Proved, on Lean's three standard axioms (`proofs/`):
 Not proved: signs, quotients and roots; the roots of polynomials (`Alg`); the enclosures; the trim and the measures in general;
 any area; the STEP writer. These are tested, not proved: by brep-bench, and by `Tests.lean`, which
 holds parts that touch to their exact volumes and random pairs of solids to laws of volume, and whose
-STEP files are checked by Open CASCADE. CI runs both.
+STEP files are checked by Open CASCADE. CI runs `Tests.lean` on every pull request, and brep-bench on what is merged to main.
 [What main passes now](https://netrondev.github.io/leancad/kernel.html?k=leancad), and
 [beside the other kernels](https://netrondev.github.io/leancad/).
+
+### Cases of brep-bench
+
+`BrepBench/boolean/boxes_cut.lean` is brep-bench's case `boolean/boxes-cut`: the solid, and the volume and area it has
+to have, after the formulas the bench gives. `lake exe tests` holds the kernel to them exactly, with no tolerance: what it
+gives less what the formula gives is to be nothing (`Val.isZero`).
+
+```lean
+namespace BrepBench.boolean.boxes_cut
+
+/-- One block cut by another. -/
+def solid (_ : Unit) : Res Solid := .ok (blockA \ blockB)
+
+def volume (_ : Unit) : Val := 1000 - 250
+
+def area (_ : Unit) : Val := 2 * 75 + 40 * 10
+```
+
+A new case is a new file, imported and named in `BrepBench.lean`. Only those belong here whose measures the bench gives as a
+formula and the kernel tells exactly; the whole bench has the rest.
 
 ## Where it is not exact
 

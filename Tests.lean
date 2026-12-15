@@ -2,7 +2,7 @@
 leancad's own tests: `tests DIR` runs them all and writes the STEP files made into a directory, for
 `.github/step.py` to read. Nothing is held to a tolerance: a volume is the closed form it has to be.
 -/
-import LeanKernel.Cases
+import BrepBench
 import LeanKernel.Alg
 open LeanKernel Solid
 
@@ -155,6 +155,31 @@ def ivChecks : List (String × Bool) :=
      some "3.14159265358979323846264338327950288419716939937510582097494459230781640628620900"),
    ("the arc tangent of 1 is a quarter of π", (Iv.atan 1).lo * 4 < Iv.pi.hi && Iv.pi.lo < (Iv.atan 1).hi * 4)]
 
+/-! ### cases of brep-bench, by the formulas it gives for them -/
+
+/-- What is wrong of a case, if anything is: its volume and its area are to be those of the formulas exactly. -/
+def wrong (c : BrepBench.Case) : Option String :=
+  match (c.solid ()).bind Solid.report with
+  | .error why => some s!"refused: {why}"
+  | .ok r =>
+    let off := fun (what : String) (got want : Val) => if (got - want).isZero then [] else [s!"{what} {got}, not {want}"]
+    match off "volume" r.volume (c.volume ()) ++ (match r.area with
+      | some area => off "area" area (c.area ())
+      | none => ["no area"]) with
+    | [] => none
+    | l => some (", ".intercalate l)
+
+/-- Measures that are nothing, and some that only come near it. -/
+def zeroChecks : List (String × Bool) :=
+  let acos := Val.acos
+  let third := Val.ofSurd (ratio 1 3)
+  [("acos(7/25) is π less twice acos(3/5)", (acos (ratio 7 25) + 2 * acos (ratio 3 5) - Val.pi).isZero),
+   ("and that with parts and roots before it", (Val.ofSurd (root 2) * third * (acos (ratio 7 25) + 2 * acos (ratio 3 5) - Val.pi)).isZero),
+   ("and with a power of π", (Val.pi * (acos (ratio 7 25) + 2 * acos (ratio 3 5) - Val.pi)).isZero),
+   ("a full turn is not nothing", !(acos (ratio 7 25) + 2 * acos (ratio 3 5) + Val.pi).isZero),
+   ("nor is an angle all but the same", !(acos (ratio 1 3) - acos (Surd.ofRat (1 / 3 + mkRat 1 (10 ^ 60)))).isZero),
+   ("nor a small number", !(Val.ofSurd (Surd.ofRat (mkRat 1 (10 ^ 60)))).isZero)]
+
 /-- What the kernel says it does not do yet: no failure, but counted. -/
 def known : List String := [
   "a face with a traced edge is not measured",
@@ -177,6 +202,22 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       IO.println s!"FAILED: {name}"
   IO.println s!"{rootChecks.length} checks of roots told exactly, {ivChecks.length} of enclosures"
+  for (name, ok) in zeroChecks do
+    if !ok then
+      failed := failed + 1
+      IO.println s!"FAILED nothing: {name}"
+  IO.println s!"{zeroChecks.length} checks of what is nothing"
+  let cases := BrepBench.all.map fun c => (c.name, Task.spawn fun _ => wrong c)
+  for (name, why) in cases do
+    if let some why := why.get then
+      failed := failed + 1
+      IO.println s!"FAILED {name}: {why}"
+  IO.println s!"{cases.length} cases of brep-bench, by their formulas"
+  -- (A file that is not in `BrepBench.lean` would be passed over without a word.)
+  let files := (← System.FilePath.walkDir "BrepBench").filter fun f => f.extension == some "lean" && f.fileStem != some "util"
+  if files.size != cases.length then
+    failed := failed + 1
+    IO.println s!"FAILED {files.size} files of cases, but {cases.length} in BrepBench.lean"
   let mut state : UInt64 := 88172645463325252
   let mut held := 0
   let mut refused := 0
