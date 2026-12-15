@@ -264,11 +264,17 @@ where
     let off ← rootOf "a torus at a height" off2
     return (some ((R + off) * (R + off)), some ((R - off) * (R - off)))
 
+/-- A place as a number: along a line its own, and round a closed curve the tangent of half its angle, from the end
+of `u` or, for the half that is further from that (`true`), from the other end. -/
+def At.num : At → Bool × Num
+  | .t x => (false, .quot x 1)
+  | .turn c s => if c.sign ≥ 0 then (false, .quot s (1 + c)) else (true, .quot (-s) (1 - c))
+
 /-- Where a curve meets a surface, for where no square root says it; none where it lies in it. How many places a line,
 circle or ellipse has, and which, are told exactly (`Alg`), and each is given as a rational as near it as a float of the
-solid's size is. (Only a followed curve is asked in floats.) -/
-def meetsNear (g : Curve) (s : Surf) (b : Box) : Res (Option (List At)) := do
-  let all := fun {α : Type} (p : Poly) (l : Option (List α)) (f : α → At) => match l with
+solid's size is, with the number itself (`At.num`). (Only a followed curve is asked in floats, and has none.) -/
+def meetsNear (g : Curve) (s : Surf) (b : Box) : Res (Option (List (At × Option (Bool × Num)))) := do
+  let all := fun {α : Type} (p : Poly) (l : Option (List α)) (f : α → At × Option (Bool × Num)) => match l with
     | some l => .ok (some (l.map f))
     | none => if p.isZero then .ok none else .error s!"where the {g} meets a {s.kind}: its places are not told apart"
   match g with
@@ -276,15 +282,15 @@ def meetsNear (g : Curve) (s : Surf) (b : Box) : Res (Option (List At)) := do
     -- (So many bits of `t` that `t v` is as near as that.)
     let size := max (b.hi.1 - b.lo.1) (max (b.hi.2.1 - b.lo.2.1) (b.hi.2.2 - b.lo.2.2))
     let bits := 53 + (if size > 0 then ((Iv.ofSurd (v.dot v)).hi / (size * size)).ceil.toNat.log2 / 2 + 1 else 0)
-    all (s.onLine p v) (s.meetsLine p v) fun x => At.t (Surd.ofRat (x.rat bits))
+    all (s.onLine p v) (s.meetsLine p v) fun x => (At.t (Surd.ofRat (x.rat bits)), some (false, .root x))
   | .circle c _ u w _ | .ellipse c u w =>
     -- (Still on the curve itself: a turn whose cosine and sine are rational. The tangent is no more than 1.)
     all (s.onRound c u w) (s.meetsRound c u w) fun (far, x) =>
       let t := x.rat 53
       let d := 1 + t * t
       let k : Rat := if far then -1 else 1
-      At.turn (Surd.ofRat (k * (1 - t * t) / d)) (Surd.ofRat (k * (2 * t) / d))
-  | .traced g => return (g.meets s).map fun l => l.map fun x => .t (Surd.ofRat (floatRat x))
+      (At.turn (Surd.ofRat (k * (1 - t * t) / d)) (Surd.ofRat (k * (2 * t) / d)), some (far, .root x))
+  | .traced g => return (g.meets s).map fun l => l.map fun x => (.t (Surd.ofRat (floatRat x)), none)
 
 end Curve
 

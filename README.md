@@ -105,6 +105,8 @@ Proved, on Lean's three standard axioms (`proofs/`):
   Tarski widened it, which `Proofs/Sturm.lean` proves.)
 - `meetsLine_spec`, `meetsRound_spec`: every place where a line, a circle or an ellipse meets a surface of any kind is found,
   once, and no other.
+- `Num.cmp_spec`: of two places on a line, circle or ellipse, however each was found, which comes first is told right, and that
+  they are one corner just where they are: no distance within which two are taken for one.
 - `box_right`, `boxesCommon_right`, `sphere_right`: for these three cases the volume the kernel
   gives, run inside the proof checker, is the volume of the recipe's set of points as Mathlib
   defines volume.

@@ -311,7 +311,7 @@ def edgesOf (tab : Table) (rule : Rule) (g : Curve) (more : List Surf) : Res (Li
     if l.isEmpty then none else some (s, l, i)
   let near := fun (s : Surf) (l : List Place) => do
     match g.meets s knots with
-    | .ok m => return (m, false)
+    | .ok m => return (m.map (·.map (·, none)), false)
     | .error why =>
       let holders := surfs.filter fun t => match g.meets t knots with | .ok none => true | _ => false
       -- Where a surface it lies on crosses this one in flat curves, it meets it in their planes.
@@ -321,7 +321,7 @@ def edgesOf (tab : Table) (rule : Rule) (g : Curve) (more : List Surf) : Res (Li
           let m ← flats.mapM fun f => (g.meets f).toOption.join
           some (m.flatten.filter fun a => (s.poly (g.point a)).isZero)
         | _ => none
-      if let some m := found then return (some m, false)
+      if let some m := found then return (some (m.map (·, none)), false)
       -- No root says where: then nearly.
       match (l.map (·.box)).mapM id with
       | some (b :: rest) => let m ← g.meetsNear s (rest.foldl Box.join b); return (m, m.isSome)
@@ -331,11 +331,15 @@ def edgesOf (tab : Table) (rule : Rule) (g : Curve) (more : List Surf) : Res (Li
   let met := met.map fun (i, s, m, rough) => (i, s, if rough then some [] else m)
   let on := met.filterMap fun (i, _, m) => if m.isNone then some i else none
   let cuts := (met.filterMap fun (_, _, m) => m).flatten
-  let cuts := cuts ++ ((← more.mapM fun (s : Surf) => g.meets s knots).filterMap id).flatten
-  -- (A corner found nearly is left to one found exactly, or to one before it.)
-  let same := fun (x y : Curve.At) => nearly (g.point x) (g.point y)
-  let rough := rough.foldl (fun acc x => if cuts.any (same x) || acc.any (same x) then acc else x :: acc) []
-  let cuts := cuts ++ rough
+  let cuts := cuts ++ ((← more.mapM fun (s : Surf) => g.meets s knots).filterMap id).flatten.map (·, none)
+  -- (A corner no root tells is left to one that is told by roots, or to one before it, where the two are one: which is
+  -- told by their numbers. Only on a followed curve, which has none, is it told by how near they are.)
+  let same := fun (x y : Curve.At × Option (Bool × Num)) => match x.2, y.2 with
+    | some (far, a), some (far', b) => far == far' && a.cmp b = 0
+    | _, _ => nearly (g.point x.1) (g.point y.1)
+  let sure := if rough.isEmpty then [] else cuts.map fun (x, _) => (x, match g with | .traced _ => none | _ => some x.num)
+  let rough := (rough.foldl (fun acc x => if sure.any (same x) || acc.any (same x) then acc else x :: acc) []).map (·.1)
+  let cuts := cuts.map (·.1) ++ rough
   let loose := rough.map g.point
   let tips := met.filterMap fun (_, s, m) =>
     match m, s, g with
@@ -370,13 +374,8 @@ def edgesOf (tab : Table) (rule : Rule) (g : Curve) (more : List Surf) : Res (Li
     let parts ← (ts.zip (ts.drop 1)).mapM fun (a, b) => do
       let m := (a + b) / 2
       let m := if m.round > a && m.round < b then m.round else m
-      -- (Where two touch all along, one place may be no telling one: then another.)
-      let tell := fun (m : Float) => let (p, w) := h.at_ m; usesNear surfs rule on p (F3.unit w)
-      let uses ← match tell m with
-        | .ok u => pure u
-        | .error why => match [0.31, 0.67, 0.13, 0.88].findSome? fun k => (tell (a + (b - a) * k)).toOption with
-          | some u => pure u
-          | none => throw why
+      let (p, w) := h.at_ m
+      let uses ← usesNear surfs rule on p (F3.unit w)
       return (Curve.At.t (Surd.ofRat (floatRat a)), Curve.At.t (Surd.ofRat (floatRat b)), uses)
     let l : List Edge := (joined parts).filterMap fun (a, b, u) => if u.isEmpty then none else some ⟨g, some (a, b), u, none⟩
     return (l, l.flatMap fun e => (e.ends.map fun (a, b) => [g.point a, g.point b]).getD [])

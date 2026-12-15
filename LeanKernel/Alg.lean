@@ -202,6 +202,20 @@ def rat (x : Alg) (bits : Nat) : Rat := let i := x.within bits; (i.lo + i.hi) / 
 
 end Alg
 
+/-- A number along a curve: a quotient of two sums of roots, the lower of them above zero, or a root of a
+polynomial. -/
+inductive Num where
+  | quot (n d : Surd)
+  | root (x : Alg)
+deriving Inhabited
+
+/-- -1 where it is below another, 1 above, 0 where they are one number, however each is written. -/
+def Num.cmp : Num → Num → Int
+  | quot n d, quot n' d' => (n * d' - n' * d).sign
+  | root x, quot n d => x.sign ⟨[-n, d]⟩
+  | quot n d, root x => -(x.sign ⟨[-n, d]⟩)
+  | root x, root y => x.cmp y
+
 /-- A surface's polynomial along the line `p + t d`, in `t`. -/
 def Surf.onLine (s : Surf) (p d : P3) : Poly :=
   s.poly (α := Poly) ⟨Poly.trim [p.x, d.x], Poly.trim [p.y, d.y], Poly.trim [p.z, d.z]⟩
