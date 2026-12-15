@@ -516,83 +516,191 @@ theorem halves_spec {b : Box} (h : b.Right) : ∃ x y, b.halves = [x, y] ∧ x.R
     · exact fun p m => (Box.mem_set.1 m).2.2.2
     · exact fun p m => (Box.mem_set.1 m).2.2.1
 
-theorem sole_spec : ∀ {t : Solid} {s : Surf} {flip : Bool}, t.Fit → sole t = some (s, flip) → s.Fit ∧ t.body = cutOff s flip := by
-  intro t s flip ht h
-  unfold sole at h; split at h
-  · obtain rfl := Option.some.inj h
-    exact ⟨ht _ (List.mem_singleton_self _), by ext p; simp [body, cutOff]⟩
-  · rename_i w v _
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
-    refine ⟨ht.2 _ (List.mem_singleton_self _), ?_⟩
-    have k : ∀ x : SignType, ¬ x = 1 ↔ x ≤ 0 := by decide
-    ext p; cases v <;> simp [body, cutOff, k]
-  · simp at h
+/-! ### What a solid has of a box -/
 
-/-- What is not told of a box is between the shares of it that are given. -/
-theorem part_spec {t : Solid} (ht : t.Fit) {b : Box} (hb : b.Right) :
-    let q := ((sole t).bind fun (s, flip) => b.share s flip).getD (0, 1)
-    0 ≤ b.volume * q.1 ∧ 0 ≤ b.volume * q.2 ∧ ENNReal.ofReal ((b.volume * q.1 : ℚ) : ℝ) ≤ volume (t.body ∩ b.set) ∧
-      volume (t.body ∩ b.set) ≤ ENNReal.ofReal ((b.volume * q.2 : ℚ) : ℝ) := by
-  dsimp only
-  rcases e : (sole t).bind (fun (s, flip) => b.share s flip) with _ | ⟨lo, hi⟩
-  · simp only [Option.getD_none, mul_zero, mul_one]
-    exact ⟨le_rfl, Box.volume_nonneg hb, by simp, (measure_mono Set.inter_subset_right).trans (Box.volume_spec hb).le⟩
-  · obtain ⟨⟨s, flip⟩, g, k⟩ := Option.bind_eq_some_iff.1 e
-    obtain ⟨hs, w⟩ := sole_spec ht g
-    obtain ⟨a, c, x, y⟩ := share_spec hs hb k
-    rw [w]; exact ⟨x, y, a, c⟩
+local instance : MeasurableSpace SignType := ⊤
+local instance : MeasurableSingletonClass SignType := ⟨fun _ => trivial⟩
 
-/-- **The volume of what of any recipe is in a box lies between the two numbers the kernel gives.** -/
+theorem sub_parts (a b : V3 ℝ) : (a - b).x = a.x - b.x ∧ (a - b).y = a.y - b.y ∧ (a - b).z = a.z - b.z := ⟨rfl, rfl, rfl⟩
+
+theorem cutOff_measurable (s : Surf) (flip : Bool) : MeasurableSet (cutOff s flip) := by
+  have m : Measurable fun p : R3 => s.sideAt (V3.at_ p) := by
+    have sg : Measurable (SignType.sign : ℝ → SignType) := by
+      refine measurable_to_countable' fun x => ?_
+      cases x
+      · convert measurableSet_singleton (0 : ℝ) using 1; ext x; simp [sign_eq_zero_iff]
+      · convert measurableSet_Iio (a := (0 : ℝ)) using 1; ext x; exact sign_eq_neg_one_iff
+      · convert measurableSet_Ioi (a := (0 : ℝ)) using 1; ext x; exact sign_eq_one_iff
+    have v : Measurable fun p : R3 => SignType.sign (s.poly (V3.at_ p)) := by
+      refine sg.comp (Continuous.measurable ?_)
+      cases s <;> simp only [Surf.poly, V3.dot, V3.of, V3.at_, sub_parts] <;> fun_prop
+    cases s with
+    | cone c a k2 =>
+      refine Measurable.ite (measurableSet_lt (Continuous.measurable ?_) measurable_const) measurable_const v
+      simp only [V3.dot, V3.of, V3.at_, sub_parts]; fun_prop
+    | torus c a R r =>
+      have k : Measurable fun p : R3 => Surf.twice c R r (V3.at_ p) := by
+        refine Continuous.measurable ?_
+        simp only [Surf.twice, V3.dot, V3.of, V3.at_, sub_parts]; fun_prop
+      have neg : MeasurableSet {p : R3 | Surf.twice c R r (V3.at_ p) < 0} := measurableSet_lt k measurable_const
+      refine Measurable.ite (MeasurableSet.const _) (Measurable.ite neg ((measurable_of_countable _).comp v)
+        (Measurable.ite ((measurableSet_eq_fun k measurable_const).inter (v (measurableSet_singleton 0))) measurable_const
+          measurable_const)) (Measurable.ite neg measurable_const v)
+    | _ => exact v
+  cases flip
+  · have e : cutOff s false = (fun p => s.sideAt (V3.at_ p)) ⁻¹' {x | x ≤ 0} := by ext p; simp [cutOff]
+    rw [e]; exact m trivial
+  · have e : cutOff s true = (fun p => s.sideAt (V3.at_ p)) ⁻¹' {x | ¬ x ≤ 0} := by ext p; simp [cutOff]
+    rw [e]; exact m trivial
+
+theorem prim_cons (s : Surf) (flip : Bool) (l : List (Surf × Bool)) (x : Option Box) :
+    body (prim ((s, flip) :: l) x) = cutOff s flip ∩ body (prim l x) := by
+  ext p; simp only [body, Set.mem_ofPred_eq, List.forall_mem_cons, Set.mem_inter_iff, cutOff]
+
+theorem body_measurable : ∀ s : Solid, MeasurableSet s.body
+  | .prim [] _ => by simp [body]
+  | .prim ((s, flip) :: l) x => by rw [prim_cons]; exact (cutOff_measurable s flip).inter (body_measurable (.prim l x))
+  | .union a b => (body_measurable a).union (body_measurable b)
+  | .inter a b => (body_measurable a).inter (body_measurable b)
+  | .diff a b => (body_measurable a).diff (body_measurable b)
+  | .refused _ => MeasurableSet.empty
+
+/-- What a set has of a box is between two shares of it. -/
+def Share (b : Box) (S : Set R3) (q : ℚ × ℚ) : Prop :=
+  (b.volume : ℝ) * q.1 ≤ volume.real (S ∩ b.set) ∧ volume.real (S ∩ b.set) ≤ b.volume * q.2
+
+theorem _root_.LeanKernel.Box.finite (b : Box) (S : Set R3) : volume (S ∩ b.set) ≠ ⊤ :=
+  ((measure_mono Set.inter_subset_right).trans_lt (by rw [Box.set, Real.volume_pi_Ioc]; exact ENNReal.prod_lt_top fun _ _ => ENNReal.ofReal_lt_top)).ne
+
+theorem _root_.LeanKernel.Box.real {b : Box} (hb : b.Right) : volume.real b.set = b.volume := by
+  rw [Measure.real, Box.volume_spec hb, ENNReal.toReal_ofReal (by exact_mod_cast Box.volume_nonneg hb)]
+
+theorem Share.both {b : Box} (hb : b.Right) {S T : Set R3} (hT : MeasurableSet T) {q r : ℚ × ℚ} (h : Share b S q) (k : Share b T r) :
+    Share b (S ∩ T) (Solid.both q r) := by
+  have e : volume.real ((S ∩ b.set) ∪ (T ∩ b.set)) + volume.real ((S ∩ b.set) ∩ (T ∩ b.set)) =
+      volume.real (S ∩ b.set) + volume.real (T ∩ b.set) :=
+    measureReal_union_add_inter (hT.inter b.measurable) (b.finite S) (b.finite T)
+  have i : (S ∩ b.set) ∩ (T ∩ b.set) = (S ∩ T) ∩ b.set := by ext p; simp only [Set.mem_inter_iff]; tauto
+  have u : volume.real ((S ∩ b.set) ∪ (T ∩ b.set)) ≤ b.volume := by
+    rw [← Box.real hb, ← Set.union_inter_distrib_right]
+    exact measureReal_mono Set.inter_subset_right (by simpa using b.finite Set.univ)
+  rw [i] at e
+  have v0 : (0 : ℝ) ≤ b.volume := by exact_mod_cast Box.volume_nonneg hb
+  refine ⟨?_, ?_⟩
+  · simp only [Solid.both]; push_cast; rw [mul_max_of_nonneg _ _ v0]
+    refine max_le (by rw [mul_zero]; exact measureReal_nonneg) ?_
+    have := h.1; have := k.1; linarith
+  · simp only [Solid.both]; push_cast; rw [mul_min_of_nonneg _ _ v0]
+    exact le_min ((measureReal_mono (Set.inter_subset_inter_left _ Set.inter_subset_left) (b.finite S)).trans h.2)
+      ((measureReal_mono (Set.inter_subset_inter_left _ Set.inter_subset_right) (b.finite T)).trans k.2)
+
+theorem Share.rest {b : Box} (hb : b.Right) {S : Set R3} (hS : MeasurableSet S) {q : ℚ × ℚ} (h : Share b S q) :
+    Share b Sᶜ (Solid.rest q) := by
+  have e := measureReal_inter_add_sdiff (μ := volume) (s := b.set) hS (by simpa using b.finite Set.univ)
+  rw [Box.real hb, Set.inter_comm, show b.set \ S = Sᶜ ∩ b.set by ext p; simp [and_comm]] at e
+  have := h.1; have := h.2
+  simp only [Share, Solid.rest]; push_cast; constructor <;> linarith
+
+theorem surf_share {b : Box} (hb : b.Right) {s : Surf} (hs : s.Fit) (flip : Bool) :
+    Share b (cutOff s flip) ((b.share s flip).getD (0, 1)) := by
+  rcases e : b.share s flip with _ | ⟨lo, hi⟩
+  · simp only [Share, Option.getD_none]; push_cast
+    rw [mul_zero, mul_one, ← Box.real hb]
+    exact ⟨measureReal_nonneg, measureReal_mono Set.inter_subset_right (by simpa using b.finite Set.univ)⟩
+  · obtain ⟨x, y, _, n⟩ := share_spec hs hb e
+    have x := ENNReal.toReal_mono (b.finite _) x; have y := ENNReal.toReal_mono ENNReal.ofReal_ne_top y
+    rw [ENNReal.toReal_ofReal (by exact_mod_cast n)] at y
+    simp only [Share, Option.getD_some, Measure.real]
+    exact ⟨by have := (Real.le_coe_toNNReal _).trans x; push_cast at this; exact this, by push_cast at y; exact y⟩
+
+/-- **What a solid has of a box is between the two shares given,** by its surfaces' own. -/
+theorem shares_spec {b : Box} (hb : b.Right) : ∀ {s : Solid}, s.Fit → Share b s.body (shares b s)
+  | .prim [] _, _ => by
+    simp [Share, shares, body, Box.real hb]
+  | .prim ((s, flip) :: l) x, h => by
+    rw [prim_cons]
+    exact (surf_share hb (h _ List.mem_cons_self) flip).both hb (body_measurable _)
+      (shares_spec hb (s := .prim l x) fun t m => h t (List.mem_cons_of_mem _ m))
+  | .union x y, h => by
+    have e : body (.union x y) = (x.bodyᶜ ∩ y.bodyᶜ)ᶜ := by simp [body]
+    rw [e]
+    exact (((shares_spec hb h.1).rest hb (body_measurable x)).both hb (body_measurable y).compl
+      ((shares_spec hb h.2).rest hb (body_measurable y))).rest hb ((body_measurable x).compl.inter (body_measurable y).compl)
+  | .inter x y, h => (shares_spec hb h.1).both hb (body_measurable y) (shares_spec hb h.2)
+  | .diff x y, h => (shares_spec hb h.1).both hb (body_measurable y).compl ((shares_spec hb h.2).rest hb (body_measurable y))
+  | .refused _, _ => by simp [Share, shares, body]
+
+/-- **The volume of what of any recipe is in a box lies between the two numbers the kernel gives,** however far it halves. -/
 theorem bounds_spec (fine : ℚ) : ∀ (n : ℕ) {s : Solid} {b : Box}, s.Fit → b.Right →
-    0 ≤ (bounds fine n s b).1 ∧ 0 ≤ (bounds fine n s b).2 ∧
-    ENNReal.ofReal (bounds fine n s b).1 ≤ volume (s.body ∩ b.set) ∧
-    volume (s.body ∩ b.set) ≤ ENNReal.ofReal (bounds fine n s b).2 := by
+    ((bounds fine n s b).1 : ℝ) ≤ volume.real (s.body ∩ b.set) ∧ volume.real (s.body ∩ b.set) ≤ (bounds fine n s b).2 := by
   intro n
   induction n with
   | zero =>
     intro s b hs hb
-    have v := Box.volume_spec hb; have v0 := Box.volume_nonneg hb
     have o := fun (p : R3) (m : p ∈ b.set) => over_spec (Box.holds m) hs
     unfold bounds
     rcases e : allOver b.ivs s with (_ | _) | t <;> simp only [e] at o ⊢
     · have z : s.body ∩ b.set = ∅ := Set.eq_empty_of_forall_notMem fun p m => by simpa using (o p m.2).1 m.1
       simp [z]
     · have z : s.body ∩ b.set = b.set := Set.inter_eq_right.2 fun p m => (o p m).2 trivial
-      rw [z, v]; exact ⟨v0, v0, le_rfl, le_rfl⟩
+      rw [z, Box.real hb]; exact ⟨le_rfl, le_rfl⟩
     · have z : s.body ∩ b.set = t.body ∩ b.set := Set.ext fun p =>
         ⟨fun m => ⟨(o p m.2).1.1 m.1, m.2⟩, fun m => ⟨(o p m.2).1.2 m.1, m.2⟩⟩
-      rw [z]; have q := part_spec (allOver_fit hs e) hb
-      split_ifs <;> exact q
+      have q := shares_spec hb (allOver_fit hs e)
+      rw [z]; unfold Share at q
+      split_ifs <;> (push_cast; exact q)
   | succ n ih =>
     intro s b hs hb
-    have v := Box.volume_spec hb; have v0 := Box.volume_nonneg hb
     have o := fun (p : R3) (m : p ∈ b.set) => over_spec (Box.holds m) hs
     unfold bounds
     rcases e : allOver b.ivs s with (_ | _) | t <;> simp only [e] at o ⊢
     · have z : s.body ∩ b.set = ∅ := Set.eq_empty_of_forall_notMem fun p m => by simpa using (o p m.2).1 m.1
       simp [z]
     · have z : s.body ∩ b.set = b.set := Set.inter_eq_right.2 fun p m => (o p m).2 trivial
-      rw [z, v]; exact ⟨v0, v0, le_rfl, le_rfl⟩
+      rw [z, Box.real hb]; exact ⟨le_rfl, le_rfl⟩
     · have z : s.body ∩ b.set = t.body ∩ b.set := Set.ext fun p =>
         ⟨fun m => ⟨(o p m.2).1.1 m.1, m.2⟩, fun m => ⟨(o p m.2).1.2 m.1, m.2⟩⟩
       have ht := allOver_fit hs e
       rw [z]
       split_ifs
-      · exact part_spec ht hb
+      · have q := shares_spec hb ht
+        unfold Share at q; push_cast; exact q
       obtain ⟨x, y, f, hx, hy, u, d⟩ := halves_spec hb
-      obtain ⟨x1, x2, x3, x4⟩ := ih ht hx
-      obtain ⟨y1, y2, y3, y4⟩ := ih ht hy
-      have w : volume (t.body ∩ b.set) = volume (t.body ∩ x.set) + volume (t.body ∩ y.set) := by
-        rw [← measure_inter_add_sdiff (t.body ∩ b.set) x.measurable]
-        congr 2
-        · rw [u]; ext p; simp only [Set.mem_inter_iff, Set.mem_union]; tauto
-        · rw [u]; ext p
-          have k : p ∈ x.set → p ∉ y.set := fun a => Set.disjoint_left.1 d a
-          simp only [Set.mem_inter_iff, Set.mem_union, Set.mem_sdiff]; tauto
+      have i := ih ht hx; have j := ih ht hy
+      have w : volume.real (t.body ∩ b.set) = volume.real (t.body ∩ x.set) + volume.real (t.body ∩ y.set) := by
+        rw [u, Set.inter_union_distrib_left]
+        exact measureReal_union (d.mono Set.inter_subset_right Set.inter_subset_right) ((body_measurable t).inter y.measurable)
+          (x.finite _) (y.finite _)
       rw [f, w]; dsimp only; push_cast
-      refine ⟨add_nonneg x1 y1, add_nonneg x2 y2, ?_, ?_⟩
-      · rw [ENNReal.ofReal_add (by exact_mod_cast x1) (by exact_mod_cast y1)]; exact add_le_add x3 y3
-      · rw [ENNReal.ofReal_add (by exact_mod_cast x2) (by exact_mod_cast y2)]; exact add_le_add x4 y4
+      exact ⟨add_le_add i.1 j.1, add_le_add i.2 j.2⟩
+
+/-- Each part that is given a box is in it. -/
+def Boxed : Solid → Prop
+  | .prim sides b => ∀ x ∈ b, body (.prim sides b) ⊆ {p | x.ivs.Rel Iv.Holds (V3.at_ p)}
+  | .union a b | .inter a b | .diff a b => a.Boxed ∧ b.Boxed
+  | .refused _ => True
+
+theorem join_spec {a b : Box} {p : V3 ℝ} (h : a.ivs.Rel Iv.Holds p ∨ b.ivs.Rel Iv.Holds p) : (a.join b).ivs.Rel Iv.Holds p := by
+  have lo : ∀ {x y : ℚ} {t : ℝ}, (x : ℝ) ≤ t ∨ (y : ℝ) ≤ t → ((min x y : ℚ) : ℝ) ≤ t := fun h => by push_cast; exact min_le_iff.2 h
+  have hi : ∀ {x y : ℚ} {t : ℝ}, t ≤ (x : ℝ) ∨ t ≤ (y : ℝ) → t ≤ ((max x y : ℚ) : ℝ) := fun h => by push_cast; exact le_max_iff.2 h
+  exact ⟨⟨lo (h.imp (·.1.1) (·.1.1)), hi (h.imp (·.1.2) (·.1.2))⟩, ⟨lo (h.imp (·.2.1.1) (·.2.1.1)), hi (h.imp (·.2.1.2) (·.2.1.2))⟩,
+    ⟨lo (h.imp (·.2.2.1) (·.2.2.1)), hi (h.imp (·.2.2.2) (·.2.2.2))⟩⟩
+
+/-- **The box a recipe tells holds all of it,** if its parts' own do. -/
+theorem extent_spec : ∀ {s : Solid}, s.Boxed → ∀ x ∈ s.extent, s.body ⊆ {p | x.ivs.Rel Iv.Holds (V3.at_ p)}
+  | .prim _ _, h => h
+  | .union a b, h => by
+    intro x m p q
+    simp only [extent, Option.mem_def, bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at m
+    obtain ⟨y, e, z, f, rfl⟩ := m
+    exact join_spec (q.imp (fun q => extent_spec h.1 y e q) (fun q => extent_spec h.2 z f q))
+  | .inter a b, h => by
+    intro x m p q
+    rcases (Option.orElse_eq_some _ _ _).1 m with e | ⟨_, e⟩
+    · exact extent_spec h.1 x e q.1
+    · exact extent_spec h.2 x e q.2
+  | .diff a b, h => fun x m _ q => extent_spec h.1 x m q.1
+  | .refused _, _ => by simp [extent]
 
 end Solid
 end LeanKernel

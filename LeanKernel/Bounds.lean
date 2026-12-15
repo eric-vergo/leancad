@@ -1,11 +1,10 @@
 /-
 Two numbers a solid's volume lies between, for any recipe: by the recipe alone, with no boundary found.
 
-A box is told to be all in the solid or all out of it by enclosures of the surfaces' polynomials over it, or
-else is halved. Where one surface alone is left, its polynomial is a linear one but for a bounded rest, and what a half
-space has of a box is exact. What else is not told when the halving ends is between nothing and the whole. That the volume
-is between the two is proved (`proofs/Proofs/Bounds.lean`), for every recipe, so this is also what the measures
-made from the boundary are held against.
+A box is told to be all in the solid or all out of it by enclosures of the surfaces' polynomials over it. Else each
+polynomial is a linear one over it but for a bounded rest, what a half space has of a box is exact, and the recipe puts
+the shares together. What leaves too much open is halved. That the volume is between the two is proved
+(`proofs/Proofs/Bounds.lean`), for every recipe, so this is also what the measures made from the boundary are held against.
 -/
 import LeanKernel.Solid
 namespace LeanKernel
@@ -99,26 +98,37 @@ where
       | some w => if w = flip then none else sideways rest
       | none => (sideways rest).map ((s, flip) :: ·)
 
-/-- The one surface that is not told, and whether it is out of it that the solid is; none where there are more. -/
-def sole : Solid → Option (Surf × Bool)
-  | prim [x] _ => some x
-  | diff (prim [] _) (prim [(s, flip)] _) => some (s, !flip)
-  | _ => none
+/-- The share of a box that two things have both, by the share that each has: no more than either, and no less than what
+they come to over the whole. -/
+def both (a b : Rat × Rat) : Rat × Rat := (max 0 (a.1 + b.1 - 1), min a.2 b.2)
+
+/-- The share that is not in a thing. -/
+def rest (a : Rat × Rat) : Rat × Rat := (1 - a.2, 1 - a.1)
+
+/-- No more and no less than the share of a box that a solid has, by what each surface has of it. -/
+def shares (b : Box) : Solid → Rat × Rat
+  | .prim sides _ => sides.foldr (fun (s, flip) q => both ((b.share s flip).getD (0, 1)) q) (1, 1)
+  | .union x y => rest (both (rest (shares b x)) (rest (shares b y)))
+  | .inter x y => both (shares b x) (shares b y)
+  | .diff x y => both (shares b x) (rest (shares b y))
+  | .refused _ => (0, 0)
 
 /-- No more and no less than the volume of what of a solid is in a box, which is halved `n` times at most: and not again
-where what is not told is no more than a share `fine` of it. -/
+where what is not told is no more than a volume `fine`. So the boxes are small where surfaces meet, along a line, and
+larger where one is alone. -/
 def bounds (fine : Rat) : Nat → Solid → Box → Rat × Rat
   | n, s, b => match allOver b.ivs s with
     | .inl true => (b.volume, b.volume)
     | .inl false => (0, 0)
     | .inr s =>
-      let (lo, hi) := ((sole s).bind fun (s, flip) => b.share s flip).getD (0, 1)
-      if hi - lo ≤ fine then (b.volume * lo, b.volume * hi) else
+      let (lo, hi) := shares b s
+      let (lo, hi) := (b.volume * lo, b.volume * hi)
+      if hi - lo ≤ fine then (lo, hi) else
       match n with
-      | 0 => (b.volume * lo, b.volume * hi)
+      | 0 => (lo, hi)
       | n + 1 => match b.halves with
         | [x, y] => let u := bounds fine n s x; let v := bounds fine n s y; (u.1 + v.1, u.2 + v.2)
-        | _ => (b.volume * lo, b.volume * hi)
+        | _ => (lo, hi)
 
 end Solid
 end LeanKernel

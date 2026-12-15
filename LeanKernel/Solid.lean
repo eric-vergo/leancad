@@ -76,14 +76,19 @@ def placed (s : Solid) (o i j k : P3) : Res Solid := do
 def moved (s : Solid) (o : P3) : Res Solid := s.placed o (vec 1 0 0) (vec 0 1 0) (vec 0 0 1)
 def scaled (s : Solid) (k : Surd) : Res Solid := s.placed (vec 0 0 0) (vec k 0 0) (vec 0 k 0) (vec 0 0 k)
 
-/-- The least of the boxes the parts of it are in that have one. -/
+/-- A box that holds it, where those of its parts tell one: of a union, only where both are held. -/
 def extent : Solid → Option Box
   | .prim _ b => b
-  | .union a b | .inter a b | .diff a b => match a.extent, b.extent with
-    | some x, some y => some (x.join y)
-    | x, none => x
-    | none, y => y
+  | .union a b => do return (← a.extent).join (← b.extent)
+  | .inter a b => a.extent <|> b.extent
+  | .diff a _ => a.extent
   | .refused _ => none
+
+/-- The boxes of its parts that have one. They tell how large a thing it is of, and may not hold it. -/
+def boxes : Solid → List Box
+  | .prim _ b => b.toList
+  | .union a b | .inter a b | .diff a b => a.boxes ++ b.boxes
+  | .refused _ => []
 
 /-- Why it is no solid, if any part of it was refused. -/
 def no : Solid → Option String

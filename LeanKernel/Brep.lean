@@ -579,7 +579,8 @@ of two, which is exact, and put back: so what is told in floating point is told 
 and a solid made larger or smaller is the same solid. -/
 def make (s : Solid) : Res Brep := do
   if let some why := s.no then throw why
-  let some b := s.extent | makeAs s
+  let b :: more := s.boxes | makeAs s
+  let b := more.foldl Box.join b
   let k := binade (max (b.hi.1 - b.lo.1) (max (b.hi.2.1 - b.lo.2.1) (b.hi.2.2 - b.lo.2.2))) / 16
   if k ≤ 0 || k = 1 then return ← makeAs s
   let b ← makeAs (← s.scaled (Surd.ofRat (1 / k)))
