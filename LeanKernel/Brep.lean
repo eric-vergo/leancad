@@ -254,10 +254,19 @@ def outward (s : Surf) (p : F3) : F3 :=
   | .torus _ _ R _ => if R.sign < 0 then (s.gradF p).smul (-1) else s.gradF p
   | _ => s.gradF p
 
+/-- Whether a point nearly where a surface's polynomial is zero is by the surface itself, and not by the part of its zeros
+that bounds nothing: a cone's other half, or what of a ring that crosses its axis is within it. -/
+def ownSheet (s : Surf) (p : F3) : Bool :=
+  match s with
+  | .cone c a _ => (p - P3.float c).dot (P3.float a) ≥ 0
+  | .torus c _ R r => (Surf.twice (α := Float) c R r p ≥ 0) == (R.sign > 0)
+  | _ => true
+
 /-- The same of a piece known only nearly, in floats: that it is on the surfaces `on` is taken as
 said, and of each other of them only which way it leaves it counts. -/
 def usesNear (tab : List Surf) (rule : Rule) (on : List Nat) (p way : F3) : Res (List Use) := do
   let n := tab.length
+  let on := on.filter fun i => (tab[i]?).any (ownSheet · p)
   let here := F3.exact p
   let far : Array (Thunk (Option Bool)) := (tab.zipIdx.map fun ((s, i) : Surf × Nat) =>
     Thunk.mk fun _ => if on.contains i then none else told (s.side here)).toArray
@@ -569,6 +578,7 @@ def binade (size : Rat) : Rat :=
 of two, which is exact, and put back: so what is told in floating point is told by how large a thing is beside the solid,
 and a solid made larger or smaller is the same solid. -/
 def make (s : Solid) : Res Brep := do
+  if let some why := s.no then throw why
   let some b := s.extent | makeAs s
   let k := binade (max (b.hi.1 - b.lo.1) (max (b.hi.2.1 - b.lo.2.1) (b.hi.2.2 - b.lo.2.2))) / 16
   if k ≤ 0 || k = 1 then return ← makeAs s

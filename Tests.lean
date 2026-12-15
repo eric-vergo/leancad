@@ -67,19 +67,26 @@ def draw (n : Nat) : StateM UInt64 Nat := modifyGet fun (s : UInt64) =>
   let s := s ^^^ (s <<< 13); let s := s ^^^ (s >>> 7); let s := s ^^^ (s <<< 17)
   ((s >>> 11).toNat % n, s)
 
-/-- A block, a cylinder along an axis or a ball, its numbers small and whole, so that they often just touch. -/
+/-- A block, a cylinder or a cone along an axis, a ball or a ring about one, its numbers small and whole, so that they often just touch. -/
 def shape : StateM UInt64 (String × Solid) := do
   let place := return ((← draw 5 : Int) - 2)
   let size := return ((← draw 5 : Int) + 1)
   let (x, y, z) := (← place, ← place, ← place)
   let r := (← draw 3 : Int) + 1
-  match ← draw 3 with
+  match ← draw 5 with
   | 0 => let (u, v, w) := (← size, ← size, ← size); return (s!"block {(x, y, z)} + {(u, v, w)}", b x y z (x + u) (y + v) (z + w))
   | 1 =>
     let h ← size
     let (u, v, w) : Int × Int × Int := match ← draw 3 with | 0 => (h, 0, 0) | 1 => (0, h, 0) | _ => (0, 0, h)
     return (s!"cylinder {(x, y, z)} + {(u, v, w)} r {r}", c x y z (x + u) (y + v) (z + w) r)
-  | _ => return (s!"ball {(x, y, z)} r {r}", ball (at_ x y z) (Surd.ofRat r))
+  | 2 => return (s!"ball {(x, y, z)} r {r}", ball (at_ x y z) (Surd.ofRat r))
+  | k =>
+    let h ← size
+    let (way, a) := match ← draw 3 with | 0 => ("x", at_ 1 0 0) | 1 => ("y", at_ 0 1 0) | _ => ("z", at_ 0 0 1)
+    if k = 3 then
+      let s ← draw 4
+      return (s!"cone {(x, y, z)} + {h} along {way}, r {r} to {s}", frustum (at_ x y z) (at_ x y z + a.smul (Surd.ofRat h)) (Surd.ofRat r) (Surd.ofRat s))
+    else return (s!"ring {(x, y, z)} about {way}, {h} and {r}", ring (at_ x y z) a (Surd.ofRat h) (Surd.ofRat r))
 
 /-! ### roots of polynomials, each told exactly: how many, where, and the signs there -/
 
@@ -199,9 +206,68 @@ def surdChecks : List (String × Bool) :=
    ("cos² + sin² = 1 at every third degree and its half",
      (List.range 60).all fun k => let (c, s) := degrees (mkRat (3 * k) 2); c * c + s * s == 1)]
 
+/-- Volumes worked out by hand. -/
+def handChecks : List (String × Res Solid × Val) :=
+  let n := fun (x : Rat) => Val.ofSurd (Surd.ofRat x)
+  let π := Val.pi
+  let p := fun (x y : Rat) => ((Surd.ofRat x, Surd.ofRat y) : P2)
+  let big := b (-9) (-9) (-9) 9 9 9
+  let up := at_ 0 0 1
+  let donut := ring (at_ 0 0 0) up 3 1
+  let horn := ring (at_ 0 0 0) up 2 2
+  let o := p 0 0
+  -- 60° to either side of `-x`, on rounds of 10 and 5.
+  let gap := fun (r s : Rat) => ((Surd.ofRat (-r / 2), Surd.ofRat (s * r / 2) * root 3) : P2)
+  let pie := [Leg.arc o true (p 10 0), .to o, .to (p 0 10)]
+  let clip := [Leg.arc o false (gap 10 (-1)), .to (gap 5 (-1)), .arc o true (gap 5 1), .to (gap 10 1)]
+  let slot := [Leg.arc o true (p (-5) 0), .to (p (-1) 0), .to (p (-1) 3), .to (p 1 3), .to (p 1 0), .to (p 5 0)]
+  [("a ring and a bore that touches it, cut", .ok (cuts big [donut, c 0 0 (-9) 0 0 9 2]), n 5832 - n 72 * π - n 6 * π * π),
+   ("a ring and a slab on it, cut", .ok (cuts big [donut, b (-9) (-9) 1 9 9 2]), n (5832 - 324) - n 6 * π * π),
+   ("a ring and a plate on it, cut as one", .ok (big \ (donut ∪ c 0 0 1 0 0 2 5)), n 5832 - n 25 * π - n 6 * π * π),
+   ("a ring and a plug in it, cut as one", .ok (big \ (donut ∪ c 0 0 0 0 0 1 2)), n 5832 - n 4 * π - n 6 * π * π),
+   ("a ring with no hole, and a rod down its middle", .ok (horn ∩ c 0 0 (-3) 0 0 3 1),
+     n (16 / 3) * π * π - Val.ofSurd (8 * root 3) * π),
+   ("three quarters of a disc", .ok (extrudePath (p 0 10) pie 0 1), n 75 * π),
+   ("a disc but for a third, less its middle", .ok (extrudePath (gap 10 1) clip 0 1), n 50 * π),
+   ("a disc of two arcs, drawn clockwise", .ok (extrudePath (p 5 0) [.arc o false (p (-5) 0), .arc o false (p 5 0)] 0 1), n 25 * π),
+   ("a disc of one arc", .ok (extrudePath (p 5 0) [.arc o true (p 5 0)] 0 1), n 25 * π),
+   ("half a disc with a slot beyond its chord", .ok (extrudePath (p 5 0) slot 0 1), n (25 / 2) * π - n 6),
+   ("three quarters of a disc about an axis out of it",
+     revolvePath (p 20 10) [.arc (p 20 0) true (p 30 0), .to (p 20 0), .to (p 20 10)],
+     -- (By Pappus: the whole disc's less the quarter's, its middle 40/3π out.)
+     n 2 * π * (n 1500 * π - n (1000 / 3))),
+   ("three quarters of a cylinder", .ok (sector (c 0 0 0 0 0 1 2) 0 (-1)), n 3 * π),
+   -- (A post leaned out by `tan = 15/8`: at a height `z` it is `1 + 15/4 z` wide, from `-15/8 z`.)
+   ("a post leaned far out, and a bar it comes to", do return (← (b 0 0 0 1 1 10).drafted (fun s => match s with | .plane n _ => n.z.isZero | _ => false)
+       up 0 (Surd.ofRat (8 / 17)) (Surd.ofRat (-15 / 17))) ∩ b 10 0 8 11 1 9, n 1),
+   -- (At a height `z` its arms are `2 z tan` narrower, and 15 and 20 long less `2 z tan`, `tan = 20/99`.)
+   ("an L whose sides all lean in", (extrude [p 0 0, p 20 0, p 20 5, p 5 5, p 5 15, p 0 15] 0 4).drafted
+       (fun s => match s with | .plane n _ => n.z.isZero | _ => false) up 0 (Surd.ofRat (99 / 101)) (Surd.ofRat (20 / 101)),
+     n (600 - 70 * (20 / 99) * 8 + 4 * (400 / 9801) * (64 / 3))),
+   ("a box in two halves, its sides leaning in", (b 0 0 0 5 10 4 ∪ b 5 0 0 10 10 4).drafted
+       (fun s => match s with | .plane n _ => n.z.isZero | _ => false) up 0 (Surd.ofRat (4 / 5)) (Surd.ofRat (3 / 5)),
+     n (400 - 40 * (3 / 4) * 8 + 4 * (9 / 16) * (64 / 3))),
+   ("a cube with a side that only touches an edge, grown", (prim ([(at_ 1 0 0, 10), (at_ 0 1 0, 10), (at_ 0 0 1, 10), (at_ (-1) 0 0, 0), (at_ 0 (-1) 0, 0), (at_ 0 0 (-1), 0), (at_ 1 1 0, 20)].map
+         fun (n, d) => (Surf.plane n d, false)) (some ⟨(0, 0, 0), (10, 10, 10)⟩)).sharply 1 fun _ => false, n 1728),
+   ("a cone that widens", .ok (frustum (at_ 0 0 0) (at_ 0 0 3) 1 2), n 7 * π),
+   ("a cone that does neither", .ok (frustum (at_ 0 0 0) (at_ 0 0 3) 2 2), n 12 * π)]
+
+/-- What is no solid, or is not done: each is to be refused, and no number given for it. -/
+def refusals : List (String × Res Solid) :=
+  let tall := c 0 0 0 0 0 10 5
+  [("a ball of radius 0", .ok (ball (at_ 0 0 0) 0)),
+   ("a block less a cylinder of no length", .ok (b 0 0 0 1 1 1 \ c 0 0 0 0 0 0 1)),
+   ("a rim rounded wider than its cylinder", filleted tall (fun p => p.z == 10) 6),
+   ("a block's edges all rounded wider than half of it", filleted (b 0 0 0 10 10 10) (fun _ => true) 6),
+   ("a foot rounded higher than its step", filleted (b 0 0 0 20 10 5 ∪ b 0 0 5 10 10 6) (fun p => p.x == 10 && p.z == 5) 3),
+   ("a round of a radius below nothing", filleted (b 0 0 0 10 10 10) (fun _ => true) (-1)),
+   ("an edge cut back past its face's other end", bevelled (b 0 0 0 4 10 10) (fun p => p.x == 0 && p.z == 10) (fun _ => false) (.two 6 6)),
+   ("a solid that turns in, its edges all cut back", chamferAll (extrude [(0, 0), (20, 0), (20, 5), (5, 5), (5, 15), (0, 15)] 0 4) 1 false)]
+
 /-- What the kernel says it does not do yet: no failure, but counted. -/
 def known : List String := [
   "a face with a traced edge is not measured",
+  "a torus's face with corners is not measured",
   "a loop is open"]  -- https://github.com/netrondev/leancad/issues/2
 
 def isZero (x : Iv) : Bool := x.hasZero && x.hi - x.lo < mkRat 1 (10 ^ 15)
@@ -249,6 +315,18 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       IO.println s!"FAILED {name}"
   IO.println s!"{zeroChecks.length} checks of what is nothing, {surdChecks.length} of exact numbers, {sizeChecks.length} of sizes"
+  for (name, s, want) in handChecks do
+    let wrong := match s.bind report with
+      | .ok r => if (r.volume - want).isZero then none else some s!"{r.volume}, not {want}"
+      | .error why => some s!"refused: {why}"
+    if let some why := wrong then
+      failed := failed + 1
+      IO.println s!"FAILED {name}: {why}"
+  for (name, s) in refusals do
+    if let .ok r := s.bind report then
+      failed := failed + 1
+      IO.println s!"FAILED {name}: not refused, but {r.volume}"
+  IO.println s!"{handChecks.length} volumes worked out by hand, {refusals.length} refusals"
   let cases := BrepBench.all.map fun c => (c.name, Task.spawn fun _ => wrong c)
   for (name, why) in cases do
     if let some why := why.get then
@@ -263,14 +341,16 @@ def main (args : List String) : IO UInt32 := do
   let mut state : UInt64 := 88172645463325252
   let mut held := 0
   let mut refused := 0
+  let mut pairs := #[]
   for _ in [0:1000] do
     let (((m, p), (n, q)), next) := (do return (← shape, ← shape) : StateM UInt64 _).run state
     state := next
-    let sums : Res Bool := do
+    pairs := pairs.push (m, n, Task.spawn fun _ => (do
       let v := fun (s : Solid) => return (← s.report).volume.enclose
       let both ← v (p ∩ q)
-      return isZero ((← v p) + (← v q) - (← v (p ∪ q)) - both) && isZero ((← v (p \ q)) + both - (← v p))
-    match sums with
+      return isZero ((← v p) + (← v q) - (← v (p ∪ q)) - both) && isZero ((← v (p \ q)) + both - (← v p)) : Res Bool))
+  for (m, n, sums) in pairs do
+    match sums.get with
     | .ok true => held := held + 1
     | .ok false => failed := failed + 1; IO.println s!"FAILED volumes do not add up: {m}, {n}"
     | .error why =>

@@ -3,13 +3,14 @@
 [![CI](https://github.com/netrondev/leancad/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/netrondev/leancad/actions/workflows/ci.yml?query=branch%3Amain)
 [![brep-bench](https://netrondev.github.io/leancad/badges/leancad.svg)](https://netrondev.github.io/leancad/kernel.html?k=leancad)
 
-A small B-rep kernel in Lean.
+A B-rep kernel in Lean: a small exact one, and beside it a larger engine in floating point for what that cannot say.
 
 An experiment: a CAD kernel written in Lean 4 that works in exact numbers wherever square
 roots can say a thing. There no test has a tolerance, and a solid's volume and area come out in
 closed form, such as `250·√2 + 8000/3·π - 6750·acos(1/3)`. Where they cannot, as on the curve two
 askew cylinders share, the curve is kept as what defines it and followed in floating point (see
-[Where it is not exact](#where-it-is-not-exact)). What it cannot do it refuses, saying why.
+[Where it is not exact](#where-it-is-not-exact)). What it cannot do it is to refuse, saying why; a number given for a solid it
+got wrong is the worst of its bugs, and `Tests.lean` holds each one found.
 
 ```
 lake build                        # the kernel: core Lean, no Mathlib
@@ -34,6 +35,7 @@ cd proofs && lake build           # what is proved of it, with Mathlib
 | `Skin.lean` | Solids grown, shrunk, hollowed and wrapped by a distance |
 | `Edit.lean` | Edges bevelled and rounded, sides drafted, faces deleted and moved |
 | `Ops.lean`, `Step.lean` | Blocks, balls, extrusion, revolution, placing; STEP |
+| `Net.lean`, `Sweep.lean`, `Carry.lean`, `Roll.lean`, `Follow.lean`, `Knit.lean`, `Loft.lean` and what is built on them | Sweeps, screws, lofts, splines, threads and rounds of any run of edges: solids bounded by sheets, all in floating point, with tolerances. It is most of the code, and nothing of it is exact or proved |
 | `BrepBench/` | Cases of [brep-bench](https://github.com/bmander/brep-bench), [a file to each](#cases-of-brep-bench) |
 
 The trim is the rule of `lean/BRep` in [cadrs](https://github.com/netrondev/cadrs): cut along every crossing, then one decision a piece.
@@ -99,7 +101,8 @@ Proved, on Lean's three standard axioms (`proofs/`):
   surface, and what is told of a whole box is so at each point of it.
 - `placed_spec`: a surface moved, turned or scaled has each carried point on the side that the point was on.
 - `Brep.tell_spec`, `settle_spec`, `idle_spec`, `faceAt_none`, `faceAt_some`: what is decided of a recipe from the sides that
-  are known holds whichever way the others are, and is where the solid, as a set of points, has its boundary.
+  are known holds whichever way the others are, and is where the solid, as a set of points, has its boundary. The last two ask
+  that the sides given hold all about the point; that the kernel's own steps off an edge (`sideJet`) give such is not proved.
 - `Poly.roots_spec`: the roots given of a polynomial of any degree are all its real roots, once each and in order; `Alg.sign_spec`,
   `cmp_spec`: the sign of another polynomial at one, and which of two is the larger, are told right. (By Sturm's theorem as
   Tarski widened it, which `Proofs/Sturm.lean` proves.)
@@ -107,11 +110,11 @@ Proved, on Lean's three standard axioms (`proofs/`):
   once, and no other.
 - `Num.cmp_spec`: of two places on a line, circle or ellipse, however each was found, which comes first is told right, and that
   they are one corner just where they are: no distance within which two are taken for one.
-- `box_right`, `boxesCommon_right`, `sphere_right`: for these three cases the volume the kernel
+- `box_right`, `boxesCommon_right`, `sphere_right`, `cylinder_right`: for these four cases the volume the kernel
   gives, run inside the proof checker, is the volume of the recipe's set of points as Mathlib
   defines volume.
 
-Not proved: that the kernel uses no root rounded (it keeps some as floats); where surfaces cross and what meets them; the trim and the measures in general;
+Not proved: that the kernel uses no root rounded (it keeps some as rationals near them); where surfaces cross and what meets them; the trim and the measures in general;
 any area; the STEP writer. These are tested, not proved: by brep-bench, and by `Tests.lean`, which
 holds parts that touch to their exact volumes and random pairs of solids to laws of volume, and whose
 STEP files are checked by Open CASCADE. CI runs `Tests.lean` on every pull request, and brep-bench on what is merged to main.
@@ -142,10 +145,12 @@ formula and the kernel tells exactly; the whole bench has the rest.
 
 - A crossing that is no line, circle or ellipse is followed in floating point, good to about 10⁻⁹,
   and so are the corners where such a curve is met. Where a line, circle or ellipse is met at a place
-  that no square roots say, how many corners there are is exact, and each is the float nearest where it is. Two corners within
-  10⁻⁶ of each other are then taken as one, if either is known only nearly. Which pieces are edges
+  that no square roots say, how many corners there are is exact, and each is a rational near where it is. Corners on one such
+  curve are told apart by what they are. Those on two curves, or on one that is followed, are taken as one within 10⁻⁶ of the
+  solid's size, if either is known only nearly. Which pieces are edges
   is still told by the sides of the surfaces, but there with a tolerance.
 - A solid with such an edge has no volume in closed form.
+- All that is bounded by sheets: sweeps, screws, lofts, splines, threads, and rounds that run along a chain of edges.
 - Nothing of this is proved.
 
 One input is rounded: an angle in degrees that is no number of square roots. A multiple of 3°, and a half, a quarter
@@ -168,7 +173,7 @@ def ring : Surf := .torus (vec 0 0 0) (vec 0 0 1) 2 1
 
 Where a line, circle or ellipse meets a surface and no square root says where, the boundary now takes how
 many places there are, and which, from these: a curve that touches is met once, and one that passes by is not
-met. Each place is still handed on as the float nearest it, so a corner there is known only nearly
+met. Each place is still handed on as a rational near it, so a corner there is known only nearly
 ([#10](https://github.com/netrondev/leancad/issues/10), item 2).
 
 ## What it refuses
@@ -178,11 +183,10 @@ met. Each place is still handed on as the float nearest it, so a corner there is
 - The root of a number that is below zero.
 - Some places where surfaces touch so closely that their sides are not told. One is a cylinder whose flat
   end just touches the side of another ([#2](https://github.com/netrondev/leancad/issues/2)).
-- Rounds that run along a chain of edges as one, or meet at a corner, but as balls rolled all
-  through a solid (`opened`, `filled`).
 - Growing a spheroid or an elliptic cylinder.
 
-There are no splines, helices or sweeps.
+- An edge rounded or bevelled wider than its faces, an outline, a ball or a cone of no size, and any solid whose boundary, as
+  found, does not close.
 
 ## Licence
 

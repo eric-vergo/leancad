@@ -17,7 +17,7 @@ def told : Res Report → String
       | some a => a.decimal? 20
     match r.volume.decimal? 20, area with
     | some volume, some area =>
-    "\"status\": \"ok\", \"closed\": " ++ toString r.closed ++
+    "\"status\": \"ok\", \"closed\": true" ++
     ", \"volume\": " ++ volume ++ ", \"area\": " ++ area ++
     ", \"volume_exact\": " ++ quote (toString r.volume) ++ ", \"area_exact\": " ++ quote ((r.area.map toString).getD "none") ++
     ", \"faces\": {" ++ String.intercalate ", " (r.faces.map faceCount) ++

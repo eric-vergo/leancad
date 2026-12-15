@@ -112,6 +112,14 @@ def apart (p : Poly) : Nat :=
 
 end Poly
 
+/-- The fraction of the smallest numbers from `lo` to `hi`, both above zero: the first place where they differ as
+continued fractions tells it. (`lo` itself after so many steps; that it lies between them is proved.) -/
+def simplest : Nat → Rat → Rat → Rat
+  | 0, lo, _ => lo
+  | n + 1, lo, hi =>
+    let k : Rat := lo.floor
+    if k = lo then lo else if k + 1 ≤ hi then k + 1 else k + 1 / simplest n (1 / (hi - k)) (1 / (lo - k))
+
 /-- A real root of a polynomial: the one root `p` has between `lo` and `hi`, where `p` has no root twice
 and neither of the two is a root of it; or `lo` itself, where the two are one number. -/
 structure Alg where
@@ -197,8 +205,11 @@ def within (x : Alg) (bits : Nat) : Iv :=
   let y := (List.range n).foldl (fun (y : Alg) _ => y.halve) x
   ⟨y.lo, y.hi⟩
 
-/-- A rational within `2^-bits` of it. -/
-def rat (x : Alg) (bits : Nat) : Rat := let i := x.within bits; (i.lo + i.hi) / 2
+/-- A rational within `2^-bits` of it: itself if it is one of the fewest digits there are between its two numbers. -/
+def rat (x : Alg) (bits : Nat) : Rat :=
+  let i := x.within bits
+  let r := if i.lo > 0 then simplest (2 * bits) i.lo i.hi else if i.hi < 0 then -(simplest (2 * bits) (-i.hi) (-i.lo)) else 0
+  if (x.p.eval (Surd.ofRat r)).sign = 0 then r else (i.lo + i.hi) / 2
 
 end Alg
 

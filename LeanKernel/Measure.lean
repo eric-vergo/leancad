@@ -35,10 +35,10 @@ def ways (c : Coedge) : Option (P3 × P3) :=
     let p := c.edge.curve.way a; let q := c.edge.curve.way b
     if c.fwd then (p, q) else (-q, -p)
 
-/-- The angle between two turns, from 0 up to a whole one. -/
+/-- The angle on from one turn to another, from just above nothing up to a whole one: on to itself is all round. -/
 def angle (a b : Surd × Surd) : Val :=
   let (c, s) := turnFrom a b
-  if s.sign < 0 then 2 * Val.pi - Val.acos c else Val.acos c
+  if s.sign < 0 || s.isZero && c.sign > 0 then 2 * Val.pi - Val.acos c else Val.acos c
 
 /-- The angle an arc turns through about its circle's axis. -/
 def sweep (c : Coedge) : Val :=
@@ -244,7 +244,10 @@ def ringSpans (f : Face) : Res (List Span) := do
         if (l.getLast?.map (·.2.2)).getD true then l ++ [(none, top, false)] else l
     let stops := l.filter (!·.2.2)
     (l.filter (·.2.2)).mapM fun (e, s, _) =>
-      match sortBy (fun x y => turnLt (turnFrom s x.2.1) (turnFrom s y.2.1)) stops with
+      -- (One at the very turn it starts from is all the way round.)
+      let sooner := fun (x y : Surd × Surd) => let round := fun (z : Surd × Surd) => z.2.isZero && z.1.sign > 0
+        !round x && (round y || turnLt x y)
+      match sortBy (fun x y => sooner (turnFrom s x.2.1) (turnFrom s y.2.1)) stops with
       | (g, t, _) :: _ => (.ok ⟨e, g, s, t, about⟩ : Res Span)
       | [] => throw "a torus's face open round"
   if all.all fun e => (match e.edge.curve with | .circle _ b .. => a.parallel b | _ => false) then
@@ -403,9 +406,9 @@ structure Report where
   faces : List (String × Int)
   edges : Nat
   vertices : Nat
-  closed : Bool
 
 def Brep.measure (b : Brep) : Res Report := do
+  if !b.closed then throw "the boundary found does not close"
   let faces ← b.faces
   let parts ← faces.mapM fun f => do return (f.surf.kind, ← f.measure)
   let third := fun (p : Face.Part) =>
@@ -414,7 +417,7 @@ def Brep.measure (b : Brep) : Res Report := do
     let n : Int := (parts.filter (·.1 = k)).foldl (fun n p => n + p.2.parts) 0
     if n = 0 then none else some (k, n)
   return ⟨Val.sum (parts.map fun p => third p.2), (parts.mapM fun (p : String × Face.Part) => p.2.area).map Val.sum, kinds,
-    b.edges.length, (b.vertices faces).length, b.closed⟩
+    b.edges.length, (b.vertices faces).length⟩
 
 /-- A recipe's measures. -/
 def Solid.report (s : Solid) : Res Report := do (← Brep.make s).measure

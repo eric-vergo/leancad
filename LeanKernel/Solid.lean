@@ -10,6 +10,8 @@ inductive Solid where
   | union (a b : Solid)
   | inter (a b : Solid)
   | diff (a b : Solid)
+  /-- What was asked for is no solid, and why: nothing made with it is one either. -/
+  | refused (why : String)
 deriving Repr, Inhabited
 
 namespace Solid
@@ -24,6 +26,7 @@ def holds : Solid → P3 → Bool
   | union a b, p => a.holds p || b.holds p
   | inter a b, p => a.holds p && b.holds p
   | diff a b, p => a.holds p && !b.holds p
+  | refused _, _ => false
 
 /-! ### Placing -/
 
@@ -34,6 +37,7 @@ def mapped (f : Surf → Res (Surf × Bool)) (g : Box → Box) : Solid → Res S
   | union a b => do return union (← a.mapped f g) (← b.mapped f g)
   | inter a b => do return inter (← a.mapped f g) (← b.mapped f g)
   | diff a b => do return diff (← a.mapped f g) (← b.mapped f g)
+  | refused why => throw why
 
 /-- `x·i + y·j + z·k` -/
 def _root_.LeanKernel.V3.way {α : Type} [Arith α] (i j k v : V3 α) : V3 α := i.smul v.x + j.smul v.y + k.smul v.z
@@ -79,6 +83,13 @@ def extent : Solid → Option Box
     | some x, some y => some (x.join y)
     | x, none => x
     | none, y => y
+  | .refused _ => none
+
+/-- Why it is no solid, if any part of it was refused. -/
+def no : Solid → Option String
+  | .prim .. => none
+  | .union a b | .inter a b | .diff a b => a.no <|> b.no
+  | .refused why => some why
 
 end Solid
 
@@ -124,6 +135,7 @@ def Solid.place : Solid → Option Place
     | _, _ => some ⟨none, []⟩
   | .inter a b => do (← a.place).meet (← b.place)
   | .diff a _ => a.place
+  | .refused _ => none
 
 /-- The recipe over its numbered surfaces. Outside of `limit` it does not matter: what is met
 with another matters in the other only, and what is cut in what it is cut from. -/
@@ -143,5 +155,6 @@ def Solid.number (limit : Option Place) (tab : Table) : Solid → Table × Rule
     let (tab, x) := a.number limit tab
     let (tab, y) := b.number (do (← limit).meet (← a.place)) tab
     (tab, .but x y)
+  | .refused _ => (tab, .all [])
 
 end LeanKernel

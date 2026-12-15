@@ -37,6 +37,7 @@ def Solid.points : Solid → Set Space
   | .union a b => a.points ∪ b.points
   | .inter a b => a.points ∩ b.points
   | .diff a b => a.points \ b.points
+  | .refused _ => ∅
 
 /-- What a closed form is worth: `π` and the arc cosines the real ones. -/
 noncomputable def Val.val (v : Val) : ℝ :=
@@ -119,7 +120,8 @@ theorem sphere_right : BrepBench.primitives.sphere.shape.Right := by
   have e : BrepBench.primitives.sphere.shape.points = Metric.closedBall (0 : Space) 5 := by
     ext p
     rw [EuclideanSpace.closedBall_zero_eq _ (by norm_num)]
-    simp only [BrepBench.primitives.sphere.shape, BrepBench.o, Solid.ball, Solid.points, Surf.points, Surf.poly, vec, coords, V3.dot,
+    rw [BrepBench.primitives.sphere.shape, Solid.ball, ite_eq_right (by decide +kernel)]
+    simp only [BrepBench.o, Solid.points, Surf.points, Surf.poly, vec, coords, V3.dot,
       V3.of, Arith.of, List.forall_mem_cons, List.not_mem_nil, Set.mem_ofPred_eq, h0, h25,
       Fin.sum_univ_three]
     simp [HSub.hSub, Sub.sub]
@@ -142,7 +144,9 @@ theorem cylinder_right : BrepBench.primitives.cylinder.shape.Right := by
     have hc : p ∈ BrepBench.primitives.cylinder.shape.points ↔ (Surf.cyl BrepBench.o (vec 0 0 10 - BrepBench.o) (5 * 5)).poly (coords p) ≤ 0 ∧
         (Surf.plane (vec 0 0 10 - BrepBench.o) ((vec 0 0 10 - BrepBench.o).dot (vec 0 0 10))).poly (coords p) ≤ 0 ∧
         (Surf.plane (-(vec 0 0 10 - BrepBench.o)) (-((vec 0 0 10 - BrepBench.o).dot BrepBench.o))).poly (coords p) ≤ 0 := by
-      simp only [BrepBench.primitives.cylinder.shape, Solid.cylinder, Solid.points, List.forall_mem_cons, List.not_mem_nil]
+      rw [BrepBench.primitives.cylinder.shape, Solid.cylinder]
+      rw [ite_eq_right (by decide +kernel)]
+      simp only [Solid.points, List.forall_mem_cons, List.not_mem_nil]
       simp
       rw [Surf.points_eq (.cyl ..) (by simp), Surf.points_eq (.plane ..) (by simp), Surf.points_eq (.plane ..) (by simp)]
       simp only [Set.mem_ofPred_eq]

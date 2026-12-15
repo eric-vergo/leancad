@@ -210,7 +210,10 @@ def meets (g : Curve) (s : Surf) (knots : Array (F3 × F3) := g.floats) : Res (O
     let way := a'.cross v
     if (way.dot (p - c')).isZero then
       -- (In a plane that holds the axis the torus is two circles.)
-      let b := way.cross a'
+      -- (Which way out of the axis: the line's own or, where that is along the axis, the way to it.)
+      let b := if way.isZero then p - c' - a'.smul (a'.dot (p - c') / a'.dot a') else way.cross a'
+      -- (On the axis itself it meets both where they cross.)
+      if b.isZero then return ← (Curve.line p v).meetsSquare (.sphere c' (r * r - R * R))
       let o := b.smul (R / (← rootOf "a torus's section" (b.dot b)))
       return some (← both (.line p v) (.sphere (c' + o) (r * r)) (.sphere (c' - o) (r * r)))
     -- Four of `t` at most: found where, about the middle, only its even powers are left.
