@@ -12,11 +12,17 @@ def faceCount (f : String × Int) : String := quote f.1 ++ ": " ++ toString f.2
 def told : Res Report → String
   | .error why => "\"status\": \"refused\", \"reason\": " ++ quote why
   | .ok r =>
+    let area : Option String := match r.area with
+      | none => some "null"
+      | some a => a.decimal? 20
+    match r.volume.decimal? 20, area with
+    | some volume, some area =>
     "\"status\": \"ok\", \"closed\": " ++ toString r.closed ++
-    ", \"volume\": " ++ r.volume.enclose.decimal 20 ++ ", \"area\": " ++ (r.area.map (·.enclose.decimal 20)).getD "null" ++
+    ", \"volume\": " ++ volume ++ ", \"area\": " ++ area ++
     ", \"volume_exact\": " ++ quote (toString r.volume) ++ ", \"area_exact\": " ++ quote ((r.area.map toString).getD "none") ++
     ", \"faces\": {" ++ String.intercalate ", " (r.faces.map faceCount) ++
     "}, \"edges\": " ++ toString r.edges ++ ", \"vertices\": " ++ toString r.vertices
+    | _, _ => "\"status\": \"refused\", \"reason\": " ++ quote "the volume or the area is not told to the 20 places it is written to"
 
 /-- `kernel step DIR …` writes each case's solid as STEP into a directory too. -/
 def main (args : List String) : IO UInt32 := do

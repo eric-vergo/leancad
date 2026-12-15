@@ -71,6 +71,12 @@ def enclose (a : Val) : Iv :=
       let y := a.encloseTo (k * Iv.bits)
       if y.hasZero then none else some y).getD x
 
+/-- As a decimal of `n` places, within a unit of the last: by more bits where those it has do not tell them (a
+place is less than four bits), and none where eight times as many still do not. -/
+def decimal? (a : Val) (n : Nat) : Option String :=
+  (a.enclose.decimal? n).orElse fun _ =>
+    ([1, 2, 4, 8] : List Nat).findSome? fun k => (a.encloseTo (k * max Iv.bits (4 * n))).decimal? n
+
 def toString (a : Val) : String :=
   match a.terms with
   | [] => "0"

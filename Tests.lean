@@ -84,9 +84,9 @@ def shape : StateM UInt64 (String × Solid) := do
 /-! ### roots of polynomials, each told exactly: how many, where, and the signs there -/
 
 def ints (l : List Int) : Poly := Poly.trim (l.map fun (k : Int) => Surd.ofRat k)
-def decimals (l : Option (List Alg)) : Option (List String) := l.map fun l => l.map fun x => (x.within 40).decimal 10
+def decimals (l : Option (List Alg)) : Option (List String) := l.map fun l => l.map fun x => ((x.within 40).decimal? 10).getD "not told"
 def halfTurns (l : Option (List (Bool × Alg))) : Option (List (Bool × String)) :=
-  l.map fun l => l.map fun (far, x) => (far, (x.within 40).decimal 10)
+  l.map fun l => l.map fun (far, x) => (far, ((x.within 40).decimal? 10).getD "not told")
 def nthRoot (p : Poly) (i : Nat) : Alg := (p.roots.getD [])[i]!
 /-- The ring of a disc of radius 1, 2 out from the middle, about `z`. -/
 def donut : Surf := .torus (at_ 0 0 0) (at_ 0 0 1) 2 1
@@ -138,6 +138,23 @@ def rootChecks : List (String × Bool) :=
    ("a circle of a torus lies in it", (donut.meetsRound (at_ 0 0 0) (at_ 3 0 0) (at_ 0 3 0)).isNone),
    ("a line in a plane meets it nowhere in particular", ((Surf.plane (at_ 0 0 1) 0).meetsLine (at_ 0 0 0) (at_ 1 0 0)).isNone)]
 
+/-! ### enclosures say what they know -/
+
+def ivChecks : List (String × Bool) :=
+  let third := Iv.ofRat (1 / 3)
+  [("a decimal of an enclosure that tells its places", (Iv.mk (1 / 3) (1 / 3)).decimal? 3 == some "0.333"),
+   ("no decimal of one too wide for them", ((Iv.mk 0 1).decimal? 3).isNone && ((Iv.mk 0 (mkRat 2 1000)).decimal? 3).isNone),
+   ("a product by `*` is not rounded", (third * third).lo == 1 / 9 && (third * third).hi == 1 / 9),
+   ("and by `mul` is, outward", (Iv.mul third third 4).lo == 1 / 16 && (Iv.mul third third 4).hi == 1 / 8),
+   ("no root of what is all below zero", (Iv.sqrt? ⟨-5, -5⟩).isNone),
+   ("the root of what only dips below zero starts at zero", (Iv.sqrt? ⟨-1, 4⟩).map (·.lo) == some 0),
+   ("π is where it is, to 26 places",
+     Iv.pi.lo > mkRat 31415926535897932384626433 (10 ^ 25) && Iv.pi.hi < mkRat 31415926535897932384626434 (10 ^ 25)
+       && Iv.pi.hi - Iv.pi.lo < mkRat 1 (10 ^ 26)),
+   ("and to 80 by more bits", ((Iv.piTo 300).decimal? 80) ==
+     some "3.14159265358979323846264338327950288419716939937510582097494459230781640628620899"),
+   ("the arc tangent of 1 is a quarter of π", (Iv.atan 1).lo * 4 < Iv.pi.hi && Iv.pi.lo < (Iv.atan 1).hi * 4)]
+
 /-- What the kernel says it does not do yet: no failure, but counted. -/
 def known : List String := [
   "a face with a traced edge is not measured",
@@ -155,11 +172,11 @@ def main (args : List String) : IO UInt32 := do
         failed := failed + 1
         IO.println s!"FAILED {t.name}, merge {merge}: {why}"
   IO.println s!"{2 * contacts.length} unions of parts that touch"
-  for (name, ok) in rootChecks do
+  for (name, ok) in rootChecks ++ ivChecks do
     if !ok then
       failed := failed + 1
-      IO.println s!"FAILED roots: {name}"
-  IO.println s!"{rootChecks.length} checks of roots told exactly"
+      IO.println s!"FAILED: {name}"
+  IO.println s!"{rootChecks.length} checks of roots told exactly, {ivChecks.length} of enclosures"
   let mut state : UInt64 := 88172645463325252
   let mut held := 0
   let mut refused := 0
