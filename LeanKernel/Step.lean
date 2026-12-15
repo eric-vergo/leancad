@@ -29,12 +29,19 @@ def put (text : String) : W Nat := fun s =>
       | none => let n := first + lines.size; .ok (n, ⟨lines.push text, points, known.insert text n⟩)
     else let n := lines.size; .ok (first + n, ⟨lines.push text, points, known⟩)
 
-def real (x : Iv) : String :=
+/-- A number's digits, to 17 places: none where its enclosure does not tell them. -/
+def digits (x : Iv) : Option String :=
   -- (What is all but nothing is written by its own digits, not by its places after the point, which it may have none of.)
   let least := if x.lo < 0 then -x.hi else x.lo
-  if least ≤ 0 || least * (10 ^ 9 : Nat) ≥ 1 then x.decimal 17 else
+  if least ≤ 0 || least * (10 ^ 9 : Nat) ≥ 1 then x.decimal? 17 else
     let k := (toString (1 / least).ceil.toNat).length
-    (Iv.mk (x.lo * (10 ^ k : Nat)) (x.hi * (10 ^ k : Nat))).decimal 17 ++ "E-" ++ toString k
+    ((Iv.mk (x.lo * (10 ^ k : Nat)) (x.hi * (10 ^ k : Nat))).decimal? 17).map fun t => t ++ "E-" ++ toString k
+
+/-- A number as it is written, or the refusal to write digits that are not told. -/
+def real (x : Iv) : W String :=
+  match digits x with
+  | some t => pure t
+  | none => throw "a number is not told to the 17 places it is written to"
 def ref (n : Nat) : String := "#" ++ toString n
 def refs (l : List Nat) : String := "(" ++ String.intercalate "," (l.map ref) ++ ")"
 end LeanKernel.Step
@@ -46,7 +53,7 @@ open scoped FloatConst
 /-- A number in decimals, to 10⁻¹³. -/
 def dec (x : Float) : String :=
   let a := x.abs
-  if a ≥ 1e5 || x.isNaN then Step.real (Iv.ofRat (floatRat x)) else
+  if a ≥ 1e5 || x.isNaN then ((Step.digits (Iv.ofRat (floatRat x))).getD "0.") else
     let n := (a * 1e13).round.toUInt64.toNat
     let part := toString (n % 10000000000000)
     let part := if n % 10000000000000 = 0 then "" else (("".pushn '0' (13 - part.length) ++ part).dropEndWhile '0').toString
@@ -115,20 +122,25 @@ end LeanKernel.Net
 namespace LeanKernel.Step
 open LeanKernel
 
-def triple (p : V3 Iv) : String := "(" ++ real p.x ++ "," ++ real p.y ++ "," ++ real p.z ++ ")"
+def triple (p : V3 Iv) : W String := do
+  return "(" ++ (← real p.x) ++ "," ++ (← real p.y) ++ "," ++ (← real p.z) ++ ")"
 
-def rootIv (x : Iv) : Iv := ⟨Iv.sqrtLo (max x.lo 0), Iv.sqrtHi x.hi⟩
-/-- The root of an exact number from zero up, that one to twice the bits: a root has half of those it is told by. -/
-def lengthIv (x : Surd) : Iv := rootIv (Iv.ofSurd x (2 * Iv.bits))
+/-- The root of an exact number, that one to twice the bits: a root has half of those it is told by. One below
+zero has none, and is refused: its sign is told exactly. -/
+def lengthIv (x : Surd) : W Iv :=
+  if x.sign < 0 then throw s!"the root of {x}, which is below zero, is asked for"
+  else pure (Iv.sqrtOfSquare (Iv.ofSurd x (2 * Iv.bits)))
+/-- How long a vector is: the root of a sum of squares. -/
+def lengthOf (p : P3) : Iv := Iv.sqrtOfSquare (Iv.ofSurd (p.dot p) (2 * Iv.bits))
 /-- One over a number above zero. -/
 def overIv (x : Iv) : Iv := ⟨Iv.down x.hi⁻¹, Iv.up x.lo⁻¹⟩
 def ivs (p : P3) : V3 Iv := V3.of p
-def unit (p : P3) : V3 Iv := (ivs p).smul (overIv (lengthIv (p.dot p)))
+def unit (p : P3) : V3 Iv := (ivs p).smul (overIv (lengthOf p))
 
-def point (p : P3) : W Nat := put ("CARTESIAN_POINT(''," ++ triple (ivs p) ++ ")")
+def point (p : P3) : W Nat := do put ("CARTESIAN_POINT(''," ++ (← triple (ivs p)) ++ ")")
 def direction (p : P3) : W Nat := do
   if p.isZero then throw "a direction of no length"
-  put ("DIRECTION(''," ++ triple (unit p) ++ ")")
+  put ("DIRECTION(''," ++ (← triple (unit p)) ++ ")")
 
 /-- Some direction square to another. -/
 def across (a : P3) : P3 :=
@@ -141,25 +153,26 @@ def frame (o z x : P3) : W Nat := do
 
 /-- The same of enclosures. -/
 def frameIv (o z x : V3 Iv) : W Nat := do
-  let one := fun (v : V3 Iv) => put ("DIRECTION(''," ++ triple (v.smul (overIv (rootIv (v.dot v)))) ++ ")")
-  let o ← put ("CARTESIAN_POINT(''," ++ triple o ++ ")")
+  let one := fun (v : V3 Iv) => do put ("DIRECTION(''," ++ (← triple (v.smul (overIv (Iv.sqrtOfSquare (v.dot v))))) ++ ")")
+  let o ← put ("CARTESIAN_POINT(''," ++ (← triple o) ++ ")")
   put ("AXIS2_PLACEMENT_3D(''," ++ ref o ++ "," ++ ref (← one z) ++ "," ++ ref (← one x) ++ ")")
 
 /-- An ellipse about `c`, its half axes found from any two it goes round by. -/
 def ellipse (c u w : P3) : W Nat := do
   let n := ivs (u.cross w)
   let write := fun (a b : V3 Iv) => do
-    put ("ELLIPSE(''," ++ ref (← frameIv (ivs c) n a) ++ "," ++ real (rootIv (a.dot a)) ++ "," ++ real (rootIv (b.dot b)) ++ ")")
+    put ("ELLIPSE(''," ++ ref (← frameIv (ivs c) n a) ++ "," ++ (← real (Iv.sqrtOfSquare (a.dot a))) ++ "," ++ (← real (Iv.sqrtOfSquare (b.dot b))) ++ ")")
   let cross := u.dot w
   if cross.isZero then write (ivs u) (ivs w)
   else
     -- At half the angle of (u² - w², 2 u·w).
     let s := Iv.ofSurd (u.dot u - w.dot w)
     let t := Iv.ofSurd (2 * cross)
-    let cos2 := s * overIv (rootIv (s * s + t * t))
+    let cos2 := s * overIv (Iv.sqrtOfSquare (s * s + t * t))
     let half := Iv.ofRat (1 / 2)
-    let co := rootIv (half * (Iv.ofRat 1 + cos2))
-    let si := rootIv (half * (Iv.ofRat 1 - cos2))
+    -- (One more or less a cosine is not below zero.)
+    let co := Iv.sqrtOfSquare (half * (Iv.ofRat 1 + cos2))
+    let si := Iv.sqrtOfSquare (half * (Iv.ofRat 1 - cos2))
     let si := if cross.sign < 0 then -si else si
     let (u, w) := (ivs u, ivs w)
     write (u.smul co + w.smul si) (w.smul co - u.smul si)
@@ -180,7 +193,7 @@ def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 �
       let d ← put ("VECTOR(''," ++ ref (← direction v) ++ ",1.)")
       put ("LINE(''," ++ ref (← point p) ++ "," ++ ref d ++ ")")
     | .circle o a u _ r2 => do
-      put ("CIRCLE(''," ++ ref (← frame o a u) ++ "," ++ real (lengthIv r2) ++ ")")
+      put ("CIRCLE(''," ++ ref (← frame o a u) ++ "," ++ (← real (← lengthIv r2)) ++ ")")
     | .ellipse c u w => ellipse c u w
     | .traced h => do
       let some (.t a, .t b) := ends | throw "an arc with no ends"
@@ -210,7 +223,7 @@ def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
   | .quad c a p q s => do
     -- Its section: ρ² = p + q z + s z², `z` from `c` in true lengths.
     let a2 := a.dot a
-    let up := overIv (lengthIv a2)
+    let up := overIv (lengthOf a)
     let e := across a
     let turned := fun (curve : Nat) (inward : Bool) => do
       let axis ← put ("AXIS1_PLACEMENT(''," ++ ref (← point c) ++ "," ++ ref (← direction a) ++ ")")
@@ -218,24 +231,24 @@ def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
     if s.isZero then
       let way := if q.sign < 0 then -a else a
       let f ← frame (c - a.smul (p / q)) (way.cross e) way
-      turned (← put ("PARABOLA(''," ++ ref f ++ "," ++ real (Iv.ofSurd (q.abs / 4) * up) ++ ")")) (q.sign < 0)
+      turned (← put ("PARABOLA(''," ++ ref f ++ "," ++ (← real (Iv.ofSurd (q.abs / 4) * up)) ++ ")")) (q.sign < 0)
     else
       let m := p - q * q / (4 * s)            -- ρ² in the middle
       let h := -(q / (2 * s))
       let o := c + a.smul h
-      let size := fun (x : Surd) => real (lengthIv x)
+      let size := fun (x : Surd) => do real (← lengthIv x)
       if s.sign < 0 then
         -- (Upright or lying, whichever is the longer, as it is written.)
         let f ← frame o (e.cross a) e
-        turned (← put ("ELLIPSE(''," ++ ref f ++ "," ++ size m ++ "," ++ size (-(m / s) * a2) ++ ")")) false
+        turned (← put ("ELLIPSE(''," ++ ref f ++ "," ++ (← size m) ++ "," ++ (← size (-(m / s) * a2)) ++ ")")) false
       else if m.sign > 0 then
         let f ← frame o (e.cross a) e
-        turned (← put ("HYPERBOLA(''," ++ ref f ++ "," ++ size m ++ "," ++ size (m / s * a2) ++ ")")) false
+        turned (← put ("HYPERBOLA(''," ++ ref f ++ "," ++ (← size m) ++ "," ++ (← size (m / s * a2)) ++ ")")) false
       else
         let below := match at_ with | some x => (a.dot (x - o)).sign < 0 | none => false
         let way := if below then -a else a
         let f ← frame o (way.cross e) way
-        turned (← put ("HYPERBOLA(''," ++ ref f ++ "," ++ size (-(m / s) * a2) ++ "," ++ size (-m) ++ ")")) below
+        turned (← put ("HYPERBOLA(''," ++ ref f ++ "," ++ (← size (-(m / s) * a2)) ++ "," ++ (← size (-m)) ++ ")")) below
   | .tube c u w => do
     let d ← put ("VECTOR(''," ++ ref (← direction (u.cross w)) ++ ",1.)")
     return (← put ("SURFACE_OF_LINEAR_EXTRUSION(''," ++ ref (← ellipse c u w) ++ "," ++ ref d ++ ")"), false)
@@ -246,7 +259,8 @@ def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
     let up : List (Surd × Surd × Surd) := [(0, -1, 1), (1, -1, h), (1, 0, 1), (1, 1, h), (0, 1, 1)]
     let net ← round.mapM fun (x, y, _) => do
       return refs (← up.mapM fun (r, z, _) => point (c + u.smul (x * r) + v.smul (y * r) + w.smul z))
-    let weights := round.map fun (_, _, k) => "(" ++ String.intercalate "," (up.map fun (_, _, l) => real (Iv.ofSurd (k * l))) ++ ")"
+    let weights ← round.mapM fun (_, _, k) => do
+      return "(" ++ String.intercalate "," (← up.mapM fun (_, _, l) => real (Iv.ofSurd (k * l))) ++ ")"
     let rows := fun (l : List String) => "(" ++ String.intercalate "," l ++ ")"
     return (← put ("(BOUNDED_SURFACE()B_SPLINE_SURFACE(2,2," ++ rows net ++ ",.UNSPECIFIED.,.F.,.F.,.F.)" ++
       "B_SPLINE_SURFACE_WITH_KNOTS((3,2,2,2,3),(3,2,3),(0.,0.25,0.5,0.75,1.),(0.,0.5,1.),.UNSPECIFIED.)" ++
@@ -266,18 +280,18 @@ where plain : Surf → W Nat
   | .sphere c r2 => do
     let o := P3.float c; let (z, x) := Net.poles ⟨o.x, o.y, o.z⟩ passed
     let way := fun ((x, y, z) : Int × Int × Int) => vec (Surd.ofRat x) (Surd.ofRat y) (Surd.ofRat z)
-    put ("SPHERICAL_SURFACE(''," ++ ref (← frame c (way z) (way x)) ++ "," ++ real (lengthIv r2) ++ ")")
+    put ("SPHERICAL_SURFACE(''," ++ ref (← frame c (way z) (way x)) ++ "," ++ (← real (← lengthIv r2)) ++ ")")
   | .cyl c a r2 => do
-    put ("CYLINDRICAL_SURFACE(''," ++ ref (← frame c a (across a)) ++ "," ++ real (lengthIv r2) ++ ")")
+    put ("CYLINDRICAL_SURFACE(''," ++ ref (← frame c a (across a)) ++ "," ++ (← real (← lengthIv r2)) ++ ")")
   | .cone c a k2 => do
     -- (Placed where its face has an edge, and the axis's own length out from its apex only if that tells none: whoever reads it
     -- has some sixteen digits, and by an apex far off, or where it is all but flat, they would not tell where the face is.)
     let h := ((at_.map fun p => (p - c).dot a / a.dot a).filter fun h => h.sign > 0).getD 1
     put ("CONICAL_SURFACE(''," ++ ref (← frame (c + a.smul h) a (across a)) ++ "," ++
-      real (lengthIv (k2 * a.dot a * (h * h))) ++ "," ++ real (atan (lengthIv k2)) ++ ")")
+      (← real (← lengthIv (k2 * a.dot a * (h * h)))) ++ "," ++ (← real (atan (← lengthIv k2))) ++ ")")
   | .torus c a R r => do
     let f ← frame c a (across a)
-    let sizes := ref f ++ "," ++ real (Iv.ofSurd R.abs) ++ "," ++ real (Iv.ofSurd r)
+    let sizes := ref f ++ "," ++ (← real (Iv.ofSurd R.abs)) ++ "," ++ (← real (Iv.ofSurd r))
     if (R - r).sign > 0 then put ("TOROIDAL_SURFACE(''," ++ sizes ++ ")")
     else put ("DEGENERATE_TOROIDAL_SURFACE(''," ++ sizes ++ "," ++ (if R.sign < 0 then ".F." else ".T.") ++ ")")
   | _ => throw "a surface not written"
@@ -550,11 +564,11 @@ def body (b : Brep) : W (List Nat) := do
       let third := (({ f with loops := loops } : Face).measure.toOption).map fun m =>
         Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of m.centre).dot m.vector + m.about)
       let box := match f.surf, loops with
-        | .sphere c r2, _ => some ((Box.point c).grow (Iv.sqrtHi (Iv.ofSurd r2).hi))
+        | .sphere c r2, _ => some ((Box.point c).grow (Iv.sqrtHi (max 0 (Iv.ofSurd r2).hi)))
         | .torus c _ R r, _ => some ((Box.point c).grow (up (R.abs + r)))
         | .quad c a p q s, [] =>
           let m := p - q * q / (4 * s)
-          some ((Box.point (c + a.smul (-(q / (2 * s))))).grow (Iv.sqrtHi (Iv.ofSurd (m - m / s * a.dot a)).hi))
+          some ((Box.point (c + a.smul (-(q / (2 * s))))).grow (Iv.sqrtHi (max 0 (Iv.ofSurd (m - m / s * a.dot a)).hi)))
         | _, _ => boxOf (loops.flatten.filterMap fun e => match e.ends with
           | some (p, q) => some ((Box.point p).join (Box.point q))
           | none => e.edge.curve.box?)

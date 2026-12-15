@@ -325,7 +325,7 @@ def Corner.between (c : Corner) (l : List P2) (s : List Solid) : Res Solid := do
           let m := (p + q).smul (Surd.ofRat (1 / 2)) - o
           let d := Iv.ofSurd (m.dot m)
           let less := decide ((k.dot ((p - o).cross (q - o))).sign ≥ 0)
-          let bulge : Rat := up c.at_.1 + (if less then -(Iv.sqrtLo d.lo) else Iv.sqrtHi d.hi)
+          let bulge : Rat := up c.at_.1 + (if less then -(Iv.sqrtLo (max 0 d.lo)) else Iv.sqrtHi d.hi)
           let aside : Rat := l.foldl (fun (m : Rat) (z : P2) => max m (up (z.1 - c.at_.1).abs + up (z.2 - c.at_.2).abs)) 0
           some (((Box.point p).join (Box.point q)).grow (bulge + 2 * aside))
         pure (fun s => if !x.faces.isEmpty && !y.faces.isEmpty then .ok (faces s) else do return faces (← wedge o k p q s), box)

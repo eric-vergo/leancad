@@ -277,7 +277,7 @@ def region (start : P2) (legs : List Leg) : Region :=
 
 /-- The box, flat at `z = 0`, of a disc's part left of its chord. -/
 def arcBox (c : P2) (r2 : Surd) (a b : P2) : Box :=
-  let r := Iv.sqrtHi (Iv.ofSurd r2).hi
+  let r := Iv.sqrtHi (max 0 (Iv.ofSurd r2).hi)
   let at_ := fun (p : P2) => Box.point (vec p.1 p.2 0)
   let o := at_ c
   -- (Each of the four furthest places, where it is left of the chord or may be.)

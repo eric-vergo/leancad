@@ -22,40 +22,56 @@ def up (q : Rat) (n : Nat := bits) : Rat := mkRat (q * (2 ^ n : Nat)).ceil (2 ^ 
 def ofRat (q : Rat) : Iv := ⟨q, q⟩
 def add (a b : Iv) : Iv := ⟨a.lo + b.lo, a.hi + b.hi⟩
 def neg (a : Iv) : Iv := ⟨-a.hi, -a.lo⟩
-def mul (a b : Iv) (n : Nat := bits) : Iv :=
+/-- The product as it is, nothing rounded. -/
+def times (a b : Iv) : Iv :=
   let p := a.lo * b.lo; let q := a.lo * b.hi; let r := a.hi * b.lo; let s := a.hi * b.hi
-  ⟨down (min (min p q) (min r s)) n, up (max (max p q) (max r s)) n⟩
+  ⟨min (min p q) (min r s), max (max p q) (max r s)⟩
+/-- The product rounded outward to `n` bits, which whoever asks names. -/
+def mul (a b : Iv) (n : Nat) : Iv := let x := times a b; ⟨down x.lo n, up x.hi n⟩
 
 instance : Add Iv := ⟨add⟩
 instance : Neg Iv := ⟨neg⟩
 instance : Sub Iv := ⟨fun a b => a + -b⟩
-instance : Mul Iv := ⟨fun a b => mul a b⟩
+/-- `*` rounds nothing, so it loses no precision that the code does not say it gives up: where shorter numbers
+are wanted, `mul` to so many bits. -/
+instance : Mul Iv := ⟨times⟩
 
 /-- Whether zero is in it. -/
 def hasZero (a : Iv) : Bool := a.lo ≤ 0 && 0 ≤ a.hi
 
+/-- No more, and no less, than the root of a number that is not below zero. (One below zero is taken as zero: whoever
+has an enclosure asks `sqrt?` or `sqrtOfSquare`, which say what they do with one.) -/
 def sqrtLo (q : Rat) (n : Nat := bits) : Rat := mkRat (Surd.isqrt (q * (4 ^ n : Nat)).floor.toNat) (2 ^ n)
 def sqrtHi (q : Rat) (n : Nat := bits) : Rat := mkRat (Surd.isqrt (q * (4 ^ n : Nat)).ceil.toNat + 1) (2 ^ n)
+
+/-- The root of what an enclosure holds. None where all of it is below zero: that is no number's root, and a
+mistake further up. A low end alone below zero is of a number that may be zero, and is taken as zero. -/
+def sqrt? (x : Iv) (n : Nat := bits) : Option Iv :=
+  if x.hi < 0 then none else some ⟨sqrtLo (max x.lo 0) n, sqrtHi x.hi n⟩
+
+/-- The root of an enclosure of a number known not to be below zero, as a sum of squares is: either end
+below zero is of the rounding, and is taken as zero. -/
+def sqrtOfSquare (x : Iv) (n : Nat := bits) : Iv := ⟨sqrtLo (max x.lo 0) n, sqrtHi (max x.hi 0) n⟩
 
 def ofSurd (x : Surd) (n : Nat := bits) : Iv :=
   x.terms.foldl (fun acc (m, q) =>
     acc + if m = 1 then ofRat q else mul (ofRat q) ⟨sqrtLo m n, sqrtHi m n⟩ n) (ofRat 0)
 
-/-- `x - x³/3 + x⁵/5 - …` for `x` from 0 to 1/2, `n` terms after the first: between its last
-two sums, its powers to `b` bits. -/
-def atanTerms (b : Nat) (x2 : Rat) : Nat → Nat → Rat → Rat → Rat → Iv
-  | 0, _, _, s, last => ⟨min s last, max s last⟩
+/-- `x - x³/3 + x⁵/5 - …` for `x` from 0 to 1, `n` terms after the first, each power and each sum an enclosure
+rounded outward to `b` bits. The terms fall in size and turn in sign, so the sum of them all lies between any two
+sums in a row: what is given is what holds the last two. -/
+def atanTerms (b : Nat) (x2 : Iv) : Nat → Nat → Iv → Iv → Iv → Iv
+  | 0, _, _, s, last => ⟨min s.lo last.lo, max s.hi last.hi⟩
   | n + 1, k, p, s, _ =>
-    let p := -(down (p * x2) b)
-    atanTerms b x2 n (k + 2) p (s + p / (k + 2 : Nat)) s
+    let p := neg (mul p x2 b)
+    let term : Iv := ⟨down (p.lo / (k + 2 : Nat)) b, up (p.hi / (k + 2 : Nat)) b⟩
+    atanTerms b x2 n (k + 2) p (s + term) s
 
+/-- The arc tangent of a number from 0 to 1/4. Each term there is less than a sixteenth of the one before, so
+tells four bits more: a quarter as many terms as bits, and one, leave the last two sums nearer than a bit apart.
+(How many terms only sets how near the two ends are, not whether the number is between them.) -/
 def atanSmall (x : Rat) (n : Nat := bits) : Iv :=
-  -- (Terms enough for a number up to 1/4: each tells four bits or more.)
-  let terms := n * 3 / 5
-  let a := atanTerms n (x * x) terms 1 x x 0
-  -- (Each of the powers was rounded by less than 2^-n.)
-  let e := mkRat ((terms + 4 : Nat) : Int) (2 ^ n)
-  ⟨down (a.lo - e) n, up (a.hi + e) n⟩
+  atanTerms n (ofRat (x * x)) (n / 4 + 1) 1 (ofRat x) (ofRat x) (ofRat 0)
 
 /-- `π = 16 atan(1/5) - 4 atan(1/239)`. -/
 def piTo (n : Nat) : Iv := mul (ofRat 16) (atanSmall (1 / 5) n) n - mul (ofRat 4) (atanSmall (1 / 239) n) n
@@ -77,14 +93,19 @@ def acos (x : Iv) (n : Nat := bits) : Iv :=
     2 * (if low then a.lo else a.hi)
   ⟨of (min x.hi 1) true, of (max x.lo 0) false⟩
 
-/-- As a decimal of `n` places, from the middle. -/
-def decimal (a : Iv) (n : Nat) : String :=
-  let m := (a.lo + a.hi) / 2
+/-- A rational as a decimal of `n` places, rounded to the nearest: within half a unit of the last place. -/
+def decimalOf (m : Rat) (n : Nat) : String :=
   let s := if m < 0 then "-" else ""
   let m := if m < 0 then -m else m
   let k := (m * (10 ^ n : Nat) + 1 / 2).floor.toNat
   let frac := toString (k % 10 ^ n)
   s!"{s}{k / 10 ^ n}.{"".pushn '0' (n - frac.length)}{frac}"
+
+/-- As a decimal of `n` places, from the middle: within a unit of the last place of the number enclosed, half
+of it from the middle to the number and half from the rounding. None where the two ends are further apart than
+that unit, as the digits are then not told: whoever asks goes to more bits, or refuses. -/
+def decimal? (a : Iv) (n : Nat) : Option String :=
+  if a.hi - a.lo > mkRat 1 (10 ^ n) then none else some (decimalOf ((a.lo + a.hi) / 2) n)
 
 end Iv
 end LeanKernel
