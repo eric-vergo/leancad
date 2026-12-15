@@ -8,6 +8,8 @@ always use the smarter way that is better in the long run than the easier way th
 
 if an exact mathematical answer exists, we should be able to match it exactly.
 
+never use magic numbers to get tests or cases to pass: no tolerance, step count, sample count or threshold picked or loosened until a result comes out right. every constant needs a reason that holds for any input: a tolerance scaled by the problem's size, a step or count derived from the geometry. if a case only passes with a tuned number, the method is wrong; fix the method.
+
 ## Simplifying composed formulas: discover, then prove
 
 The main nuance is separating discovering the cancellations from proving them. Lean is great at the second part, not the first.
