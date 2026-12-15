@@ -29,9 +29,22 @@ import BrepBench.boolean.tori_common
 import BrepBench.boolean.tube
 import BrepBench.boolean.tube_flush_ends
 import BrepBench.boolean.unequal_lens_aslant
+import BrepBench.chamfer.ball_in_conical_seat_distance_1_angle_45
+import BrepBench.chamfer.ball_in_conical_seat_distance_2_angle_30
+import BrepBench.chamfer.ball_in_conical_seat_distance_3_angle_15
+import BrepBench.chamfer.ball_on_plate_rim_distance_1_angle_50
+import BrepBench.chamfer.ball_on_plate_rim_distance_2_angle_40
 import BrepBench.chamfer.ball_on_plate_rim_distance_2_angle_45
+import BrepBench.chamfer.ball_on_post_two_distances
+import BrepBench.chamfer.ball_segment_rim_chamfered_to_its_center
+import BrepBench.chamfer.ball_segment_rim_two_distances
 import BrepBench.chamfer.block_ridge
+import BrepBench.chamfer.bored_ball_rim_chamfered_through_its_bore
+import BrepBench.chamfer.bored_ball_rim_two_distances
 import BrepBench.chamfer.box_top_asymmetric
+import BrepBench.chamfer.capped_frustum_rim_distance_1_angle_45
+import BrepBench.chamfer.capped_frustum_rim_distance_1_angle_60
+import BrepBench.chamfer.capped_frustum_rim_distance_2_angle_45
 import BrepBench.chamfer.cube_all_edges
 import BrepBench.chamfer.cube_all_edges_mitered
 import BrepBench.chamfer.cylinder_rim_to_point
@@ -42,11 +55,17 @@ import BrepBench.chamfer.hemisphere_rim_distance_2_angle_45
 import BrepBench.chamfer.hemisphere_rim_two_distances
 import BrepBench.chamfer.hole_through_post_at_plate_edge
 import BrepBench.chamfer.l_block_inside_consumed
+import BrepBench.chamfer.lens_rim_two_distances
 import BrepBench.chamfer.narrow_sector_rim_distance_2_angle_45
 import BrepBench.chamfer.octahedron_all_edges
 import BrepBench.chamfer.octahedron_all_edges_mitered
 import BrepBench.chamfer.spherical_sector_rim_distance_1_angle_45
+import BrepBench.chamfer.spherical_sector_rim_distance_2_angle_60
+import BrepBench.chamfer.spherical_sector_rim_distance_3_angle_30
+import BrepBench.chamfer.spherical_sector_rim_two_distances
 import BrepBench.chamfer.wide_sector_rim_distance_1_angle_45
+import BrepBench.chamfer.wide_sector_rim_distance_2_angle_30
+import BrepBench.chamfer.wide_sector_rim_distance_3_angle_20
 import BrepBench.draft.boss_on_plate
 import BrepBench.draft.box_about_its_middle
 import BrepBench.draft.box_cross_drilled
@@ -294,6 +313,7 @@ import BrepBench.tangent.coaxial_overlap
 import BrepBench.tangent.cone_hollowed_to_a_thousandth_wall
 import BrepBench.tangent.cone_tip_on_a_ball_aslant
 import BrepBench.tangent.cone_tip_on_face
+import BrepBench.tangent.cube_turned_a_hair
 import BrepBench.tangent.cylinder_bored_to_a_ten_thousandth_wall
 import BrepBench.tangent.cylinder_bored_to_a_thirty_thousandth_wall
 import BrepBench.tangent.cylinder_bored_to_a_thousandth_wall
@@ -402,9 +422,22 @@ def all : List Case := case_files
   boolean.tube
   boolean.tube_flush_ends
   boolean.unequal_lens_aslant
+  chamfer.ball_in_conical_seat_distance_1_angle_45
+  chamfer.ball_in_conical_seat_distance_2_angle_30
+  chamfer.ball_in_conical_seat_distance_3_angle_15
+  chamfer.ball_on_plate_rim_distance_1_angle_50
+  chamfer.ball_on_plate_rim_distance_2_angle_40
   chamfer.ball_on_plate_rim_distance_2_angle_45
+  chamfer.ball_on_post_two_distances
+  chamfer.ball_segment_rim_chamfered_to_its_center
+  chamfer.ball_segment_rim_two_distances
   chamfer.block_ridge
+  chamfer.bored_ball_rim_chamfered_through_its_bore
+  chamfer.bored_ball_rim_two_distances
   chamfer.box_top_asymmetric
+  chamfer.capped_frustum_rim_distance_1_angle_45
+  chamfer.capped_frustum_rim_distance_1_angle_60
+  chamfer.capped_frustum_rim_distance_2_angle_45
   chamfer.cube_all_edges
   chamfer.cube_all_edges_mitered
   chamfer.cylinder_rim_to_point
@@ -415,11 +448,17 @@ def all : List Case := case_files
   chamfer.hemisphere_rim_two_distances
   chamfer.hole_through_post_at_plate_edge
   chamfer.l_block_inside_consumed
+  chamfer.lens_rim_two_distances
   chamfer.narrow_sector_rim_distance_2_angle_45
   chamfer.octahedron_all_edges
   chamfer.octahedron_all_edges_mitered
   chamfer.spherical_sector_rim_distance_1_angle_45
+  chamfer.spherical_sector_rim_distance_2_angle_60
+  chamfer.spherical_sector_rim_distance_3_angle_30
+  chamfer.spherical_sector_rim_two_distances
   chamfer.wide_sector_rim_distance_1_angle_45
+  chamfer.wide_sector_rim_distance_2_angle_30
+  chamfer.wide_sector_rim_distance_3_angle_20
   draft.boss_on_plate
   draft.box_about_its_middle
   draft.box_cross_drilled
@@ -667,6 +706,7 @@ def all : List Case := case_files
   tangent.cone_hollowed_to_a_thousandth_wall
   tangent.cone_tip_on_a_ball_aslant
   tangent.cone_tip_on_face
+  tangent.cube_turned_a_hair
   tangent.cylinder_bored_to_a_ten_thousandth_wall
   tangent.cylinder_bored_to_a_thirty_thousandth_wall
   tangent.cylinder_bored_to_a_thousandth_wall

@@ -41,8 +41,8 @@ def hasZero (a : Iv) : Bool := a.lo ≤ 0 && 0 ≤ a.hi
 
 /-- No more, and no less, than the root of a number that is not below zero. (One below zero is taken as zero: whoever
 has an enclosure asks `sqrt?` or `sqrtOfSquare`, which say what they do with one.) -/
-def sqrtLo (q : Rat) (n : Nat := bits) : Rat := mkRat (Surd.isqrt (q * (4 ^ n : Nat)).floor.toNat) (2 ^ n)
-def sqrtHi (q : Rat) (n : Nat := bits) : Rat := mkRat (Surd.isqrt (q * (4 ^ n : Nat)).ceil.toNat + 1) (2 ^ n)
+def sqrtLo (q : Rat) (n : Nat := bits) : Rat := mkRat (Flat.isqrt (q * (4 ^ n : Nat)).floor.toNat) (2 ^ n)
+def sqrtHi (q : Rat) (n : Nat := bits) : Rat := mkRat (Flat.isqrt (q * (4 ^ n : Nat)).ceil.toNat + 1) (2 ^ n)
 
 /-- The root of what an enclosure holds. None where all of it is below zero: that is no number's root, and a
 mistake further up. A low end alone below zero is of a number that may be zero, and is taken as zero. -/
@@ -54,8 +54,10 @@ below zero is of the rounding, and is taken as zero. -/
 def sqrtOfSquare (x : Iv) (n : Nat := bits) : Iv := ⟨sqrtLo (max x.lo 0) n, sqrtHi (max x.hi 0) n⟩
 
 def ofSurd (x : Surd) (n : Nat := bits) : Iv :=
-  x.terms.foldl (fun acc (m, q) =>
+  match x with
+  | .flat x => x.terms.foldl (fun acc (m, q) =>
     acc + if m = 1 then ofRat q else mul (ofRat q) ⟨sqrtLo m n, sqrtHi m n⟩ n) (ofRat 0)
+  | .ext a b r => ofSurd a n + mul (ofSurd b n) (sqrtOfSquare (ofSurd r n) n) n
 
 /-- `x - x³/3 + x⁵/5 - …` for `x` from 0 to 1, `n` terms after the first, each power and each sum an enclosure
 rounded outward to `b` bits. The terms fall in size and turn in sign, so the sum of them all lies between any two

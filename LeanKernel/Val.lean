@@ -51,8 +51,8 @@ def acos (x : Surd) : Val :=
   let v := if a.isZero then part (1 / 2)
     else if a = 1 then 0
     else if a = Surd.ofRat (1 / 2) then part (1 / 3)
-    else if a = ⟨[(2, 1 / 2)]⟩ then part (1 / 4)
-    else if a = ⟨[(3, 1 / 2)]⟩ then part (1 / 6)
+    else if a = .flat ⟨[(2, 1 / 2)]⟩ then part (1 / 4)
+    else if a = .flat ⟨[(3, 1 / 2)]⟩ then part (1 / 6)
     else ⟨[(⟨0, [a]⟩, 1)]⟩
   if neg then pi - v else v
 
@@ -89,7 +89,7 @@ def noTurn (l : List (Option Surd × Rat)) : Bool :=
   let turn := whole.foldlM (init := ((1, 0) : Surd × Surd)) fun z (x, n) => do
     let one ← match x with
       | none => some ((-1, 0) : Surd × Surd)
-      | some x => (1 - x * x).sqrt?.map (x, ·)
+      | some x => (1 - x * x).root?.map (x, ·)
     let one := if n < 0 then (one.1, -one.2) else one
     return times z ((Nat.toDigits 2 n.natAbs).foldl (fun z bit => let z := times z z; if bit = '1' then times z one else z) (1, 0))
   let sum := sum (whole.map fun (x, n) => ⟨[(⟨if x.isNone then 1 else 0, x.toList⟩, Surd.ofRat n)]⟩)
@@ -100,19 +100,20 @@ def noTurn (l : List (Option Surd × Rat)) : Bool :=
 (`acos(1/3) + acos(-1/3) - π`); where that would take a root that is no sum of roots, or products of them, it is not said. -/
 def isZero (a : Val) : Bool :=
   -- (A power of `π` goes with the arc cosines of one power less. A number alone is beside neither.)
-  a.terms.all (fun (m, _) => m.arcs.length = 1 || m.arcs.isEmpty && m.pow > 0) &&
+  a.terms.all (fun (m, _) => m.arcs.length ≤ 1) &&
   let l := a.terms.map fun (m, c) => (m.pow + m.arcs.length, m.arcs.head?, c)
   (l.map (·.1)).eraseDups.all fun p =>
     let l := l.filter (·.1 = p)
+    if l.all fun (_, x, _) => x.isNone then (l.foldl (fun (s : Surd) t => s + t.2.2) 0).isZero else
     -- (What is times one root, and what is times another, each come to nothing by themselves.)
-    (l.flatMap fun (_, _, c) => c.terms.map (·.1)).eraseDups.all fun m =>
-      noTurn (l.filterMap fun (_, x, c) => (c.terms.lookup m).map (x, ·))
+    (l.flatMap fun (_, _, c) => c.parts.map (·.1)).eraseDups.all fun m =>
+      noTurn (l.filterMap fun (_, x, c) => (c.parts.lookup m).map (x, ·))
 
 def toString (a : Val) : String :=
   match a.terms with
   | [] => "0"
   | ts => (ts.zipIdx.map fun ((m, c), i) =>
-      let one := c.terms.length ≤ 1
+      let one := c.parts.length ≤ 1
       let minus := one && Surd.sign c < 0
       let c := if minus then -c else c
       let sgn := if minus then (if i = 0 then "-" else " - ") else (if i = 0 then "" else " + ")

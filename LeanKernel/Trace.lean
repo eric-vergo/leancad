@@ -41,8 +41,9 @@ def Rat.float (q : Rat) : Float :=
   let x := (n / d).scaleB (i - j)
   if q.num < 0 then -x else x
 
-def Surd.float (x : Surd) : Float :=
-  x.terms.foldl (fun acc (n, q) => acc + Rat.float q * n.toFloat.sqrt) 0
+def Surd.float : Surd → Float
+  | .flat x => x.terms.foldl (fun acc (n, q) => acc + Rat.float q * n.toFloat.sqrt) 0
+  | .ext a b r => a.float + b.float * r.float.sqrt
 
 /-- The very number a float is. -/
 def floatRat (x : Float) : Rat :=

@@ -33,17 +33,34 @@ def simplest : Nat → Rat → Rat → Rat
     let k : Rat := lo.floor
     if k = lo then lo else if k + 1 ≤ hi then k + 1 else k + 1 / simplest n (1 / (hi - k)) (1 / (lo - k))
 
-/-- An angle in degrees as its cosine and sine: exact for every 30° and 45°. Any other is told by its decimals only, so
+/-- The cosine and sine of an angle from 0 to 90°, where they are numbers of square roots: of whole threes of degrees,
+which are so many times 30° and 45° less so many times 36°, and of the halves of such. -/
+def rooted (a : Rat) : Option (Surd × Surd) :=
+  let turned := fun (x y : Surd × Surd) => (x.1 * y.1 - x.2 * y.2, x.1 * y.2 + x.2 * y.1)
+  let times := fun (n : Nat) (x : Surd × Surd) => n.repeat (turned x) (1, 0)
+  let h : Surd := Surd.ofRat (1 / 2)
+  let rec go : Nat → Rat → Option (Surd × Surd)
+    | 0, a => do
+      let a := a.num.toNat
+      let k ← (List.range 5).find? fun k => (a + 36 * k) % 15 = 0
+      let b := a + 36 * k
+      let (i, j) := if b % 30 = 0 then (b / 30, 0) else ((b + 360 - 45) / 30, 1)
+      let fifth := ((1 + root 5) * h * h, -(← (10 - 2 * root 5).root?) * h * h)
+      return turned (turned (times i (root 3 * h, h)) (times j (root 2 * h, root 2 * h))) (times k fifth)
+    | n + 1, a => do
+      let (c, _) ← go n (2 * a)
+      return (← ((1 + c) * h).root?, ← ((1 - c) * h).root?)
+  let halves := a.den.log2
+  if a.den = 2 ^ halves then go halves a else none
+
+/-- An angle in degrees as its cosine and sine: exact where they are numbers of square roots. Any other is told by its decimals only, so
 it is the simplest turn whose cosine and sine are both rational that is within 10⁻¹⁶ of them: the angle of a slope or of a
 triangle of whole numbers, as acos(4/5), comes out as exactly that. -/
 def degrees (a : Rat) : Surd × Surd :=
   let quarters := (a / 90).floor
   let rest := a - 90 * quarters
-  let h : Surd := Surd.ofRat (1 / 2)
   let (c, s) : Surd × Surd :=
-    if rest = 0 then (1, 0) else if rest = 30 then (root 3 * h, h) else if rest = 45 then (root 2 * h, root 2 * h)
-    else if rest = 60 then (h, root 3 * h)
-    else
+    (rooted rest).getD <|
       let pi := (Iv.pi.lo + Iv.pi.hi) / 2
       let (s, c) := sinCos (pi * rest / 360)
       let (t, off) := (s / c, mkRat 1 (10 ^ 16))

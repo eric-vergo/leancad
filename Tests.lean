@@ -180,6 +180,25 @@ def zeroChecks : List (String × Bool) :=
    ("nor is an angle all but the same", !(acos (ratio 1 3) - acos (Surd.ofRat (1 / 3 + mkRat 1 (10 ^ 60)))).isZero),
    ("nor a small number", !(Val.ofSurd (Surd.ofRat (mkRat 1 (10 ^ 60)))).isZero)]
 
+/-- Exact numbers that are one number, however they came about. -/
+def surdChecks : List (String × Bool) :=
+  -- (Each prime is past the divisors that are tried for a square.)
+  let (p, q) := (54193, 1000003)
+  let large := Surd.sqrtRat (p * p * q : Nat)
+  let x := root 2 + root 13
+  let deep := (3 + x).root?.getD 0
+  [("√(p² q) √q = p q", (large * root q - Surd.ofRat (p * q : Nat)).isZero && large * root q == Surd.ofRat (p * q : Nat)),
+   ("and over √q, p", large / root q == Surd.ofRat p),
+   ("a root of a root, squared", deep * deep == 3 + x && (deep * deep - 3 - x).isZero),
+   ("and one over it", (deep * deep.inv - 1).isZero),
+   ("a root that is of the same roots is found so", ((1 + x * deep) * (1 + x * deep)).sqrt? == some (1 + x * deep)),
+   ("√(5 - √5) √(5 + √5) = 2√5, though each is a root of its own",
+     match (5 - root 5).root?, (5 + root 5).root? with
+     | some a, some b => a * b == 2 * root 5 && !(a * b - 2 * root 5 - Surd.ofRat (mkRat 1 (10 ^ 60))).isZero
+     | _, _ => false),
+   ("cos² + sin² = 1 at every third degree and its half",
+     (List.range 60).all fun k => let (c, s) := degrees (mkRat (3 * k) 2); c * c + s * s == 1)]
+
 /-- What the kernel says it does not do yet: no failure, but counted. -/
 def known : List String := [
   "a face with a traced edge is not measured",
@@ -202,11 +221,11 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       IO.println s!"FAILED: {name}"
   IO.println s!"{rootChecks.length} checks of roots told exactly, {ivChecks.length} of enclosures"
-  for (name, ok) in zeroChecks do
+  for (name, ok) in zeroChecks ++ surdChecks do
     if !ok then
       failed := failed + 1
       IO.println s!"FAILED nothing: {name}"
-  IO.println s!"{zeroChecks.length} checks of what is nothing"
+  IO.println s!"{zeroChecks.length} checks of what is nothing, {surdChecks.length} of exact numbers"
   let cases := BrepBench.all.map fun c => (c.name, Task.spawn fun _ => wrong c)
   for (name, why) in cases do
     if let some why := why.get then

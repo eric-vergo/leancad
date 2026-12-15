@@ -61,7 +61,7 @@ theorem sphere_runs : BrepBench.primitives.sphere.shape.volume? = some ⟨[(⟨1
 theorem cylinder_runs : BrepBench.primitives.cylinder.shape.volume? = some ⟨[(⟨1, []⟩, Surd.ofRat 250)]⟩ := by decide +kernel
 
 theorem rat_val {q : ℚ} (h : q ≠ 0) : (rat q).val = q := by
-  have : ¬ (Surd.ofRat q).isZero = true := by simp [Surd.isZero, Surd.ofRat, h]
+  have : ¬ (Surd.ofRat q).isZero = true := by simp [Surd.isZero, Surd.ofRat, Flat.isZero, Flat.ofRat, h]
   simp [rat, Val.ofSurd, Val.insert, Val.val, this, Surd.val_ofRat]
 
 /-! ### What the volumes are -/
@@ -113,11 +113,12 @@ theorem sphere_right : BrepBench.primitives.sphere.shape.Right := by
   refine ⟨_, sphere_runs, ?_⟩
   have h0 : (0 : Surd).val = 0 := (Surd.val_ofRat ((0 : ℕ) : ℚ)).trans (by norm_num)
   have h5 : (5 : Surd).val = 5 := (Surd.val_ofRat ((5 : ℕ) : ℚ)).trans (by norm_num)
+  have h25 : (5 * 5 : Surd).val = 5 * 5 := by rw [Surd.val_mul (a := 5) (b := 5) trivial trivial, h5]
   have e : BrepBench.primitives.sphere.shape.points = Metric.closedBall (0 : Space) 5 := by
     ext p
     rw [EuclideanSpace.closedBall_zero_eq _ (by norm_num)]
     simp only [BrepBench.primitives.sphere.shape, BrepBench.o, Solid.ball, Solid.points, Surf.points, Surf.poly, vec, coords, V3.dot,
-      V3.of, Arith.of, List.forall_mem_cons, List.not_mem_nil, Set.mem_ofPred_eq, Surd.val_mul, h0, h5,
+      V3.of, Arith.of, List.forall_mem_cons, List.not_mem_nil, Set.mem_ofPred_eq, h0, h25,
       Fin.sum_univ_three]
     simp [HSub.hSub, Sub.sub]
     constructor <;> intro h <;> nlinarith

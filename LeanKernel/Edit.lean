@@ -38,40 +38,8 @@ inductive Bevel where
   | two (d e : Surd)
   | angle (d cos sin : Surd)
 
-/-- A point of a side near one of it that is too many roots to go on with: to 10⁻¹⁵, so that its
-place along the side is rational, as seen from `home`. -/
-def Side.near (s : Side) (p q home : P2) : P2 :=
-  let cut := fun (x : Surd) => mkRat ((Iv.ofSurd x).lo * (10 ^ 15 : Nat)).floor (10 ^ 15)
-  match s.centre with
-  | none =>
-    if (s.into.1.abs - s.into.2.abs).sign > 0 then
-      let x := home.1 + Surd.ofRat (cut (q.1 - home.1)); (x, p.2 + (x - p.1) * s.into.2 / s.into.1)
-    else let y := home.2 + Surd.ofRat (cut (q.2 - home.2)); (p.1 + (y - p.2) * s.into.1 / s.into.2, y)
-  | some c =>
-    let w := (p.1 - c.1, p.2 - c.2)
-    let v := (q.1 - c.1, q.2 - c.2)
-    let r := ((dot2 w w).sqrt?).getD 1
-    let x := (Iv.ofSurd (v.1 / r)).lo; let y := (Iv.ofSurd (v.2 / r)).lo
-    let turn := fun (x y : Rat) => let t := cut (Surd.ofRat (y / (1 + x))); let d := 1 + t * t; ((1 - t * t) / d, 2 * t / d)
-    let (x, y) := if x ≥ 0 then turn x y else let (x, y) := turn (-x) (-y); (-x, -y)
-    (c.1 + r * Surd.ofRat x, c.2 + r * Surd.ofRat y)
-
-/-- Whether two places of a section are of numbers to go on with: of one small root between them,
-and where the line through them is turned, its slope's square rational (its length, which its cone
-is measured by, is else the root of a root). -/
-def plain (turned : Bool) (x y : P2) : Bool :=
-  let roots := ([x.1, x.2, y.1, y.2].flatMap fun x => x.terms.map (·.1)).filter (· ≠ 1)
-  let d := (y.1 - x.1, y.2 - x.2)
-  (roots.all fun n => n < 1000000 && roots.all (· = n)) &&
-    (!turned || d.1.isZero || d.2.isZero || (let k := d.1 / d.2; (k * k).terms.all (·.1 = 1)))
-
 /-- The two ends of a bevel's section. -/
-def Bevel.ends (b : Bevel) (turned : Bool) (p : P2) (s t : Side) : Res (P2 × P2) := do
-  let (x, y) ← exact
-  -- (Any more would need roots of roots further on.)
-  let home := (s.centre.or t.centre).getD (0, 0)
-  return if plain turned x y then (x, y) else (s.near p x home, t.near p y home)
-where exact : Res (P2 × P2) := do
+def Bevel.ends (b : Bevel) (p : P2) (s t : Side) : Res (P2 × P2) := do
   match b with
   | .two d e => return (← s.chord p d, ← t.chord p e)
   | .angle d cos sin =>
@@ -91,10 +59,6 @@ where exact : Res (P2 × P2) := do
     | some c =>
       let w := (a.1 - c.1, a.2 - c.2)
       let v := (p.1 - c.1, p.2 - c.2)
-      let rounded := (Curve.roots (dot2 u u) (2 * dot2 w u) (dot2 w w - dot2 v v)).toOption.isNone
-      -- (Where its root is of a root, its square is taken to 10⁻³⁰.)
-      let cut := fun (x : Surd) => if rounded then Surd.ofRat (mkRat ((Iv.ofSurd x).lo * (10 ^ 30 : Nat)).floor (10 ^ 30)) else x
-      let (w, u) := ((cut w.1, cut w.2), (cut u.1, cut u.2))
       let l ← Curve.roots (dot2 u u) (2 * dot2 w u) (dot2 w w - dot2 v v)
       match l.filter (·.sign > 0) with
       | x :: rest => return (a, add2 a u (rest.foldl (fun x y => if (y - x).sign < 0 then y else x) x))
@@ -359,7 +323,7 @@ def Corner.apply (c : Corner) (solid : Solid) (a b : P2) (keep : Option Surf) : 
 /-- The edges `pick` takes bevelled; `first` holds the face each bevel is measured from first. -/
 def bevelled (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : Bevel) : Res Solid := do
   (← corners' (← Brep.make s) pick first).foldlM (init := s) fun s c => do
-    let (x, y) ← b.ends c.axis.isSome c.at_ c.first c.second
+    let (x, y) ← b.ends c.at_ c.first c.second
     c.apply s x y none
 
 /-- What a ball of radius `r` leaves beyond it, or fills, in a corner of three flat faces whose edges it has come

@@ -18,8 +18,8 @@ instance : Div Val := ⟨fun a b => match b.terms with
   | [(⟨0, []⟩, c)] => a * Val.ofSurd c.inv
   | _ => 0⟩
 scoped notation "π" => Val.pi
-/-- The root of a number, where it is a sum of roots too. -/
-def sqrt (x : Surd) : Surd := (x.sqrt?).getD 0
+/-- The root of a number not below zero. -/
+def sqrt (x : Surd) : Surd := (x.root?).getD 0
 scoped prefix:max "√" => sqrt
 def acos (x : Surd) : Val := Val.acos x
 /-- Of an angle in degrees, as the kernel takes it. -/
@@ -132,6 +132,11 @@ def widening (by_ : Surd) : Surf → Res (Option Surf) := fun s => if cylinders 
 def onHole (p : P3) : Bool := (p.x - 10) * (p.x - 10) + (p.y - 5) * (p.y - 5) = 4
 
 def hemisphere : Solid := ball o 5 ∩ halfSpace (-zAxis) 0
+/-- The ball in its seat, the concave edge between them bevelled from the seat. -/
+def conicalSeat (d : Surd) (angle : Rat) : Res Solid :=
+  (revolve [(0, -6), (8, -6), (8, 5), (0, 1)] ∪ ball o 5).bevelled (fun p => p.x * p.x + p.y * p.y = 16 && p.z = 3) cones (bevel d angle)
+def cappedFrustum (d : Surd) (angle : Rat) : Res Solid :=
+  (revolve [(0, 0), (2, 0), (4, 3), (0, 3)] ∪ (ball o 5 ∩ halfSpace (-zAxis) (-3))).bevelled (atHeight 3) cones (bevel d angle)
 def ballRim (d : Surd) (angle : Rat) : Res Solid :=
   (drill 0 0 8 (-6) 0 ∪ ball o 5).bevelled (fun p => p.x * p.x + p.y * p.y = 25) planes (bevel d angle)
 /-- The part of a ball of radius 5 in a cone from its centre, its rim bevelled from the cone. -/

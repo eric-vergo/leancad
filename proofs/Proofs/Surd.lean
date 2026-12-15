@@ -10,20 +10,20 @@ namespace LeanKernel
 /-- What a list of terms `(n, q)` stands for: the sum of `q √n`. -/
 noncomputable def termsVal (l : List (ℕ × ℚ)) : ℝ := (l.map fun t => (t.2 : ℝ) * √(t.1 : ℝ)).sum
 
-/-- The real number an exact one is. -/
-noncomputable def Surd.val (a : Surd) : ℝ := termsVal a.terms
+/-- The real number a sum of roots is. -/
+noncomputable def Flat.val (a : Flat) : ℝ := termsVal a.terms
 
 @[simp] theorem termsVal_nil : termsVal [] = 0 := rfl
 @[simp] theorem termsVal_cons (t : ℕ × ℚ) (l : List (ℕ × ℚ)) :
     termsVal (t :: l) = t.2 * √(t.1 : ℝ) + termsVal l := by simp [termsVal]
 
 theorem termsVal_put (n : ℕ) (q : ℚ) (l : List (ℕ × ℚ)) :
-    termsVal (Surd.put n q l) = q * √(n : ℝ) + termsVal l := by
+    termsVal (Flat.put n q l) = q * √(n : ℝ) + termsVal l := by
   induction l with
-  | nil => unfold Surd.put; split_ifs with h <;> simp [h]
+  | nil => unfold Flat.put; split_ifs with h <;> simp [h]
   | cons t l ih =>
     obtain ⟨m, r⟩ := t
-    unfold Surd.put
+    unfold Flat.put
     split_ifs with h1 h2 h3 h4
     · simp [h1]
     · simp
@@ -39,18 +39,18 @@ theorem termsVal_put (n : ℕ) (q : ℚ) (l : List (ℕ × ℚ)) :
       ring
 
 /-- Two roots taken for one's multiples are. -/
-theorem ratio_spec {n m : ℕ} {k : ℚ} (h : Surd.ratio? n m = some k) : √(n : ℝ) = k * √(m : ℝ) := by
-  unfold Surd.ratio? at h
+theorem ratio_spec {n m : ℕ} {k : ℚ} (h : Flat.ratio? n m = some k) : √(n : ℝ) = k * √(m : ℝ) := by
+  unfold Flat.ratio? at h
   split_ifs at h with c
   simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at c
   have hm : m ≠ 0 := c.1.2
   simp only at h
   split_ifs at h with e
   have m0 : (0 : ℝ) < m := by exact_mod_cast Nat.pos_of_ne_zero hm
-  have e' : ((Surd.isqrt (n * m) : ℕ) : ℝ) * (Surd.isqrt (n * m) : ℕ) = n * m := by exact_mod_cast e
-  have k' : (k : ℝ) = (Surd.isqrt (n * m) : ℕ) / (m : ℝ) := by
+  have e' : ((Flat.isqrt (n * m) : ℕ) : ℝ) * (Flat.isqrt (n * m) : ℕ) = n * m := by exact_mod_cast e
+  have k' : (k : ℝ) = (Flat.isqrt (n * m) : ℕ) / (m : ℝ) := by
     rw [← Option.some.inj h, Rat.mkRat_eq_div]; push_cast; rfl
-  have s : √(n : ℝ) * √(m : ℝ) = (Surd.isqrt (n * m) : ℕ) := by
+  have s : √(n : ℝ) * √(m : ℝ) = (Flat.isqrt (n * m) : ℕ) := by
     rw [← Real.sqrt_mul (Nat.cast_nonneg n), ← e', Real.sqrt_mul_self (Nat.cast_nonneg _)]
   rw [k', ← s]
   have := Real.mul_self_sqrt m0.le
@@ -58,8 +58,8 @@ theorem ratio_spec {n m : ℕ} {k : ℚ} (h : Surd.ratio? n m = some k) : √(n 
   linear_combination (-√(n : ℝ)) * this
 
 theorem termsVal_insert (n : ℕ) (q : ℚ) (l : List (ℕ × ℚ)) :
-    termsVal (Surd.insert n q l) = q * √(n : ℝ) + termsVal l := by
-  unfold Surd.insert
+    termsVal (Flat.insert n q l) = q * √(n : ℝ) + termsVal l := by
+  unfold Flat.insert
   split
   · rename_i m k h
     obtain ⟨t, -, ht⟩ := List.exists_of_findSome?_eq_some h
@@ -69,27 +69,27 @@ theorem termsVal_insert (n : ℕ) (q : ℚ) (l : List (ℕ × ℚ)) :
     rw [termsVal_put, ratio_spec hk]; push_cast; ring
   · exact termsVal_put n q l
 
-theorem Surd.val_ofRat (q : ℚ) : (Surd.ofRat q).val = q := by
-  unfold Surd.ofRat Surd.val
+theorem Flat.val_ofRat (q : ℚ) : (Flat.ofRat q).val = q := by
+  unfold Flat.ofRat Flat.val
   split_ifs with h <;> simp [h]
 
-theorem Surd.val_add (a b : Surd) : (a + b).val = a.val + b.val := by
-  change termsVal (a.terms.foldr (fun t acc => Surd.insert t.1 t.2 acc) b.terms) = _
-  unfold Surd.val
+theorem Flat.val_add (a b : Flat) : (a + b).val = a.val + b.val := by
+  change termsVal (a.terms.foldr (fun t acc => Flat.insert t.1 t.2 acc) b.terms) = _
+  unfold Flat.val
   induction a.terms with
   | nil => simp
   | cons t l ih => simp only [List.foldr_cons, termsVal_insert, ih, termsVal_cons]; ring
 
-theorem Surd.val_neg (a : Surd) : (-a).val = -a.val := by
+theorem Flat.val_neg (a : Flat) : (-a).val = -a.val := by
   change termsVal (a.terms.map fun t => (t.1, -t.2)) = _
-  unfold Surd.val
+  unfold Flat.val
   induction a.terms with
   | nil => simp
   | cons t l ih => simp only [List.map_cons, termsVal_cons, ih]; push_cast; ring
 
-theorem Surd.val_sub (a b : Surd) : (a - b).val = a.val - b.val := by
+theorem Flat.val_sub (a b : Flat) : (a - b).val = a.val - b.val := by
   change (a + -b).val = _
-  rw [Surd.val_add, Surd.val_neg]; ring
+  rw [Flat.val_add, Flat.val_neg]; ring
 
 /-- `√m √n = g √(m/g · n/g)`, `g` their greatest common divisor. -/
 theorem sqrt_mul_sqrt_gcd (m n : ℕ) :
@@ -106,30 +106,212 @@ theorem sqrt_mul_sqrt_gcd (m n : ℕ) :
       push_cast; ring
     rw [this, Real.sqrt_mul (by positivity), Real.sqrt_sq (by positivity)]
 
+/-- What `rootParts` finds is the number: `n = s² m`. -/
+theorem rootParts_go_spec (fuel d s k m : ℕ) {x y : ℕ} (h : Flat.rootParts.go fuel d s k m = some (x, y)) :
+    x ^ 2 * y = s ^ 2 * (k * m) := by
+  induction fuel generalizing d s k m with
+  | zero =>
+    simp only [Flat.rootParts.go, Option.some.injEq] at h
+    split_ifs at h with e <;> obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
+    · linear_combination (s ^ 2 * k) * e
+    · rfl
+  | succ fuel ih =>
+    simp only [Flat.rootParts.go] at h
+    split_ifs at h with c e c2 c1
+    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h); linear_combination (s ^ 2 * k) * e
+    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h); rfl
+    · rw [ih _ _ _ _ h]
+      obtain ⟨w, hw⟩ := Nat.dvd_of_mod_eq_zero c2
+      rcases Nat.eq_zero_or_pos (d * d) with z | z
+      · rw [hw, z]; simp [mul_self_eq_zero.1 z]
+      · rw [hw, Nat.mul_div_cancel_left _ z]; ring
+    · rw [ih _ _ _ _ h]
+      obtain ⟨w, hw⟩ := Nat.dvd_of_mod_eq_zero c1
+      rcases Nat.eq_zero_or_pos d with z | z
+      · rw [hw, z]; simp
+      · rw [hw, Nat.mul_div_cancel_left _ z]; ring
+    · exact ih _ _ _ _ h
+
+theorem rootParts_spec {n x y : ℕ} (h : Flat.rootParts n = some (x, y)) : x ^ 2 * y = n := by
+  unfold Flat.rootParts at h
+  simp only at h
+  split_ifs at h with e
+  · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h); linear_combination e
+  · rw [rootParts_go_spec _ _ _ _ _ h]; ring
+
+/-- A root whose squares are taken out is the root it was. -/
+theorem tidy_spec (large : Bool) (n : ℕ) (q : ℚ) :
+    ((Flat.tidy large n q).2 : ℝ) * √((Flat.tidy large n q).1 : ℝ) = q * √(n : ℝ) := by
+  unfold Flat.tidy
+  split_ifs with c
+  · split
+    · rename_i s m h
+      have e : ((s : ℝ) ^ 2) * m = n := by exact_mod_cast rootParts_spec h
+      rw [← e, Real.sqrt_mul (by positivity), Real.sqrt_sq (by positivity)]
+      push_cast; ring
+    · rfl
+  · rfl
+
 theorem termsVal_scale (n : ℕ) (q : ℚ) (l : List (ℕ × ℚ)) :
-    termsVal (Surd.scale n q l) = q * √(n : ℝ) * termsVal l := by
-  unfold Surd.scale
+    termsVal (Flat.scale n q l) = q * √(n : ℝ) * termsVal l := by
+  unfold Flat.scale
   induction l with
   | nil => simp
   | cons t l ih =>
-    simp only [List.foldr_cons, termsVal_insert, ih, termsVal_cons]
+    simp only [List.foldr_cons, termsVal_insert, tidy_spec, ih, termsVal_cons]
     have h := sqrt_mul_sqrt_gcd n t.1
     push_cast at h ⊢
     linear_combination (-(q : ℝ) * t.2) * h
 
 theorem termsVal_foldr_insert (l acc : List (ℕ × ℚ)) :
-    termsVal (l.foldr (fun s acc => Surd.insert s.1 s.2 acc) acc) = termsVal l + termsVal acc := by
+    termsVal (l.foldr (fun s acc => Flat.insert s.1 s.2 acc) acc) = termsVal l + termsVal acc := by
   induction l with
   | nil => simp
   | cons t l ih => simp only [List.foldr_cons, termsVal_insert, ih, termsVal_cons]; ring
 
-theorem Surd.val_mul (a b : Surd) : (a * b).val = a.val * b.val := by
-  change termsVal (a.terms.foldr (fun t acc => (Surd.scale t.1 t.2 b.terms).foldr
-    (fun s acc => Surd.insert s.1 s.2 acc) acc) []) = _
-  unfold Surd.val
+theorem Flat.val_mul (a b : Flat) : (a * b).val = a.val * b.val := by
+  change termsVal (a.terms.foldr (fun t acc => (Flat.scale t.1 t.2 b.terms).foldr
+    (fun s acc => Flat.insert s.1 s.2 acc) acc) []) = _
+  unfold Flat.val
   induction a.terms with
   | nil => simp
   | cons t l ih =>
     rw [List.foldr_cons, termsVal_foldr_insert, termsVal_scale, ih, termsVal_cons]; ring
 
+namespace Surd
+
+/-- The real number an exact one is. -/
+noncomputable def val : Surd → ℝ
+  | flat x => x.val
+  | ext a b r => a.val + b.val * √r.val
+
+/-- No root in it is of a number below zero. -/
+def Real : Surd → Prop
+  | flat _ => True
+  | ext a b r => a.Real ∧ b.Real ∧ r.Real ∧ 0 ≤ r.val
+
+theorem val_ofRat (q : ℚ) : (ofRat q).val = q := Flat.val_ofRat q
+
+theorem val_join (a b r : Surd) : (join a b r).val = a.val + b.val * √r.val := by
+  unfold join
+  split_ifs with h
+  · subst h; simp [val, Flat.val]
+  · rfl
+
+theorem real_join {a b r : Surd} (ha : a.Real) (hb : b.Real) (hr : r.Real) (h : 0 ≤ r.val) : (join a b r).Real := by
+  unfold join
+  split_ifs
+  · exact ha
+  · exact ⟨ha, hb, hr, h⟩
+
+theorem addIn_spec (x y : Surd) : (addIn x y).val = x.val + y.val ∧ (x.Real → y.Real → (addIn x y).Real) := by
+  induction x, y using addIn.induct with
+  | case1 x y => rw [addIn]; exact ⟨Flat.val_add x y, fun _ _ => trivial⟩
+  | case2 x c d s ih =>
+    rw [addIn]; refine ⟨?_, fun hx hy => ⟨ih.2 hx hy.1, hy.2⟩⟩
+    simp only [val] at ih ⊢; rw [ih.1]; ring
+  | case3 a b r y ih =>
+    rw [addIn]; refine ⟨?_, fun hx hy => ⟨ih.2 hx.1 hy, hx.2⟩⟩
+    simp only [val] at ih ⊢; rw [ih.1]; ring
+  | case4 a b r c d ih1 ih2 =>
+    rw [addIn, ite_eq_left rfl]
+    refine ⟨?_, fun hx hy => real_join (ih1.2 hx.1 hy.1) (ih2.2 hx.2.1 hy.2.1) hx.2.2.1 hx.2.2.2⟩
+    rw [val_join, ih1.1, ih2.1]; simp only [val]; ring
+  | case5 a b r c d s h1 h2 ih =>
+    rw [addIn, ite_eq_right h1, ite_eq_left h2]; refine ⟨?_, fun hx hy => ⟨ih.2 hx hy.1, hy.2⟩⟩
+    simp only [val] at ih ⊢; rw [ih.1]; ring
+  | case6 a b r c d s h1 h2 ih =>
+    rw [addIn, ite_eq_right h1, ite_eq_right h2]; refine ⟨?_, fun hx hy => ⟨ih.2 hx.1 hy, hx.2⟩⟩
+    simp only [val] at ih ⊢; rw [ih.1]; ring
+
+theorem add_spec (x y : Surd) : (x + y).val = x.val + y.val ∧ (x.Real → y.Real → (x + y).Real) := by
+  cases x <;> cases y
+  · exact ⟨Flat.val_add _ _, fun _ _ => trivial⟩
+  all_goals exact addIn_spec _ _
+
+theorem val_add (a b : Surd) : (a + b).val = a.val + b.val := (add_spec a b).1
+
+theorem neg_spec (x : Surd) : (-x).val = -x.val ∧ (x.Real → (-x).Real) := by
+  change (neg x).val = _ ∧ (_ → (neg x).Real)
+  induction x with
+  | flat x => exact ⟨Flat.val_neg x, fun _ => trivial⟩
+  | ext a b r iha ihb _ =>
+    refine ⟨?_, fun h => ⟨iha.2 h.1, ihb.2 h.2.1, h.2.2⟩⟩
+    simp only [neg, val]; rw [iha.1, ihb.1]; ring
+
+theorem val_neg (a : Surd) : (-a).val = -a.val := (neg_spec a).1
+
+theorem val_sub (a b : Surd) : (a - b).val = a.val - b.val := by
+  change (a + -b).val = _
+  rw [val_add, val_neg]; ring
+
+theorem mulOut_spec (x y : Surd) : (mulOut x y).val = x.val * y.val ∧ (x.Real → y.Real → (mulOut x y).Real) := by
+  induction x, y using mulOut.induct with
+  | case1 x y => rw [mulOut]; exact ⟨Flat.val_mul x y, fun _ _ => trivial⟩
+  | case2 x c d s ih1 ih2 =>
+    rw [mulOut]; refine ⟨?_, fun hx hy => ⟨ih1.2 hx hy.1, ih2.2 hx hy.2.1, hy.2.2⟩⟩
+    simp only [val]; rw [ih1.1, ih2.1]; ring
+  | case3 a b r y ih1 ih2 =>
+    rw [mulOut]; refine ⟨?_, fun hx hy => ⟨ih1.2 hx.1 hy, ih2.2 hx.2.1 hy, hx.2.2⟩⟩
+    simp only [val] at ih1 ih2 ⊢; rw [ih1.1, ih2.1]; ring
+
+/-- However many steps it is given: the product of two exact numbers with no root below zero. -/
+theorem mulIn_spec (n : ℕ) (x y : Surd) (hx : x.Real) (hy : y.Real) :
+    (mulIn n x y).val = x.val * y.val ∧ (mulIn n x y).Real := by
+  induction n generalizing x y with
+  | zero =>
+    cases x with
+    | flat x => cases y with
+      | flat y => exact ⟨Flat.val_mul x y, trivial⟩
+      | ext c d s => exact ⟨(mulOut_spec _ _).1, (mulOut_spec _ _).2 hx hy⟩
+    | ext a b r => exact ⟨(mulOut_spec _ _).1, (mulOut_spec _ _).2 hx hy⟩
+  | succ n ih =>
+    cases x with
+    | flat x => cases y with
+      | flat y => exact ⟨Flat.val_mul x y, trivial⟩
+      | ext c d s =>
+        have h1 := ih (flat x) c hx hy.1
+        have h2 := ih (flat x) d hx hy.2.1
+        refine ⟨?_, real_join h1.2 h2.2 hy.2.2.1 hy.2.2.2⟩
+        simp only [mulIn, val_join, h1.1, h2.1]; simp only [val]; ring
+    | ext a b r => cases y with
+      | flat y =>
+        have h1 := ih a (flat y) hx.1 hy
+        have h2 := ih b (flat y) hx.2.1 hy
+        refine ⟨?_, real_join h1.2 h2.2 hx.2.2.1 hx.2.2.2⟩
+        simp only [mulIn, val_join, h1.1, h2.1]; simp only [val]; ring
+      | ext c d s =>
+        simp only [mulIn]
+        split_ifs with e b'
+        · subst e
+          have ac := ih a c hx.1 hy.1
+          have bd := ih b d hx.2.1 hy.2.1
+          have bdr := ih _ r bd.2 hx.2.2.1
+          have ad := ih a d hx.1 hy.2.1
+          have bc := ih b c hx.2.1 hy.1
+          have l := add_spec (mulIn n a c) (mulIn n (mulIn n b d) r)
+          have m := add_spec (mulIn n a d) (mulIn n b c)
+          refine ⟨?_, real_join (l.2 ac.2 bdr.2) (m.2 ad.2 bc.2) hx.2.2.1 hx.2.2.2⟩
+          rw [val_join]
+          erw [l.1, m.1]
+          rw [ac.1, bdr.1, bd.1, ad.1, bc.1]
+          simp only [val]
+          have q := Real.mul_self_sqrt hx.2.2.2
+          linear_combination (-(b.val * d.val)) * q
+        · have h1 := ih (ext a b r) c hx hy.1
+          have h2 := ih (ext a b r) d hx hy.2.1
+          refine ⟨?_, real_join h1.2 h2.2 hy.2.2.1 hy.2.2.2⟩
+          rw [val_join, h1.1, h2.1]; simp only [val]; ring
+        · have h1 := ih a (ext c d s) hx.1 hy
+          have h2 := ih b (ext c d s) hx.2.1 hy
+          refine ⟨?_, real_join h1.2 h2.2 hx.2.2.1 hx.2.2.2⟩
+          rw [val_join, h1.1, h2.1]; simp only [val]; ring
+
+theorem val_mul {a b : Surd} (ha : a.Real) (hb : b.Real) : (a * b).val = a.val * b.val := (mulIn_spec _ a b ha hb).1
+theorem real_mul {a b : Surd} (ha : a.Real) (hb : b.Real) : (a * b).Real := (mulIn_spec _ a b ha hb).2
+theorem real_add {a b : Surd} (ha : a.Real) (hb : b.Real) : (a + b).Real := (add_spec a b).2 ha hb
+theorem real_neg {a : Surd} (ha : a.Real) : (-a).Real := (neg_spec a).2 ha
+theorem real_ofRat (q : ℚ) : (ofRat q).Real := trivial
+
+end Surd
 end LeanKernel

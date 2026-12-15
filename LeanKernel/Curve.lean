@@ -22,9 +22,9 @@ abbrev Res := Except String
 
 /-- A root that is needed exactly, or the reason there is none. -/
 def rootOf (what : String) (x : Surd) : Res Surd :=
-  match x.sqrt? with
+  match x.root? with
   | some r => .ok r
-  | none => .error s!"{what}: the root of {x} is no sum of rationals and roots of them"
+  | none => .error s!"{what}: the root of {x}, which is below zero or of numbers too long"
 
 namespace Curve
 
@@ -33,7 +33,8 @@ def mkCircle (c a : P3) (r2 : Surd) : Res Curve := do
   let es := [vec 1 0 0, vec 0 1 0, vec 0 0 1].map a.cross
   let ways := (es ++ es.map a.cross).filter (!·.isZero)
   let len ← rootOf "a circle's axis" (a.dot a)
-  match ways.findSome? fun e => (r2 / e.dot e).sqrt?.map e.smul with
+  let least := fun (root : Surd → Option Surd) => ways.findSome? fun e => (root (r2 / e.dot e)).map e.smul
+  match (least Surd.sqrt?).orElse fun _ => least Surd.root? with
   | some u => .ok (.circle c a u ((a.cross u).smul len.inv) r2)
   | none => .error s!"a circle of radius √({r2}) has no exact point in the directions tried"
 
