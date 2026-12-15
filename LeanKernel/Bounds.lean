@@ -2,7 +2,8 @@
 Two numbers a solid's volume lies between, for any recipe: by the recipe alone, with no boundary found.
 
 A box is told to be all in the solid or all out of it by enclosures of the surfaces' polynomials over it, or
-else is halved. What is not told when the halving ends is between nothing and the whole of it. That the volume
+else is halved. Where one surface alone is left, its polynomial is a linear one but for a bounded rest, and what a half
+space has of a box is exact. What else is not told when the halving ends is between nothing and the whole. That the volume
 is between the two is proved (`proofs/Proofs/Bounds.lean`), for every recipe, so this is also what the measures
 made from the boundary are held against.
 -/
@@ -10,6 +11,63 @@ import LeanKernel.Solid
 namespace LeanKernel
 
 def Box.volume (b : Box) : Rat := (b.hi.1 - b.lo.1) * (b.hi.2.1 - b.lo.2.1) * (b.hi.2.2 - b.lo.2.2)
+
+/-! ### What a surface cuts off a box -/
+
+/-- What a number comes to at a place `d` of a box, each of `d` from -1 to 1 between its sides: `mid + x d₁ + y d₂ + z d₃`,
+and no more than `off` from that. -/
+structure Linear where
+  mid : Rat
+  x : Rat
+  y : Rat
+  z : Rat
+  off : Rat
+deriving Repr
+
+namespace Linear
+
+def abs (q : Rat) : Rat := if q < 0 then -q else q
+
+/-- How far at most it is from its middle by its slopes. -/
+def reach (a : Linear) : Rat := abs a.x + abs a.y + abs a.z
+
+instance : Arith Linear where
+  add a b := ⟨a.mid + b.mid, a.x + b.x, a.y + b.y, a.z + b.z, a.off + b.off⟩
+  sub a b := ⟨a.mid - b.mid, a.x - b.x, a.y - b.y, a.z - b.z, a.off + b.off⟩
+  mul a b := ⟨a.mid * b.mid, a.mid * b.x + b.mid * a.x, a.mid * b.y + b.mid * a.y, a.mid * b.z + b.mid * a.z,
+    a.reach * b.reach + (abs a.mid + a.reach) * b.off + (abs b.mid + b.reach) * a.off + a.off * b.off⟩
+  of a := let i := Iv.ofSurd a; ⟨(i.lo + i.hi) / 2, 0, 0, 0, (i.hi - i.lo) / 2⟩
+
+end Linear
+
+/-- The share of a box where `x d₁ + y d₂ + z d₃ ≤ t`, each `d` from -1 to 1 across it and no slope nothing: the integral of
+the integral of the length along one side, each of which is a difference between two ends. -/
+def halfShare (x y z t : Rat) : Rat :=
+  let cube := fun (t : Rat) => let t := max t 0; t * t * t / 6
+  let along := fun (f : Rat → Rat) (a t : Rat) => (f (t + a) - f (t - a)) / a
+  along (along (along cube z) y) x t / 8
+
+/-- Whether a surface's side is the sign of its polynomial all over a box: not where a cone's other half, or what of a ring
+is within it, may be. -/
+def Surf.plain (s : Surf) (p : V3 Iv) : Bool :=
+  match s with
+  | .cone c a _ => ((V3.of a).dot (p - V3.of c) : Iv).lo ≥ 0
+  | .torus c _ R r => R.sign > 0 && (Surf.twice c R r p : Iv).lo ≥ 0
+  | _ => true
+
+/-- No more and no less than the share of a box that is within a surface, or out of it if `flip`. -/
+def Box.share (b : Box) (s : Surf) (flip : Bool) : Option (Rat × Rat) :=
+  if !s.plain b.ivs then none else
+    let half := fun (lo hi : Rat) => ((lo + hi) / 2, (hi - lo) / 2)
+    let (x, u) := half b.lo.1 b.hi.1; let (y, v) := half b.lo.2.1 b.hi.2.1; let (z, w) := half b.lo.2.2 b.hi.2.2
+    let f : Linear := s.poly ⟨⟨x, u, 0, 0, 0⟩, ⟨y, 0, v, 0, 0⟩, ⟨z, 0, 0, w, 0⟩⟩
+    if f.reach = 0 then none else
+      -- (Where it does not slope along a side it is taken to by so little that it counts for nothing.)
+      let little := f.reach / (2 ^ 40 : Nat)
+      let slope := fun (a : Rat) => if a = 0 then little else a
+      let share := halfShare (slope f.x) (slope f.y) (slope f.z)
+      let (lo, hi) := (share (-f.mid - f.off - 3 * little), share (-f.mid + f.off + 3 * little))
+      some (if flip then (1 - hi, 1 - lo) else (lo, hi))
 
 namespace Solid
 
@@ -41,16 +99,26 @@ where
       | some w => if w = flip then none else sideways rest
       | none => (sideways rest).map ((s, flip) :: ·)
 
-/-- No more and no less than the volume of what of a solid is in a box, which is halved `n` times at most. -/
-def bounds : Nat → Solid → Box → Rat × Rat
+/-- The one surface that is not told, and whether it is out of it that the solid is; none where there are more. -/
+def sole : Solid → Option (Surf × Bool)
+  | prim [x] _ => some x
+  | diff (prim [] _) (prim [(s, flip)] _) => some (s, !flip)
+  | _ => none
+
+/-- No more and no less than the volume of what of a solid is in a box, which is halved `n` times at most: and not again
+where what is not told is no more than a share `fine` of it. -/
+def bounds (fine : Rat) : Nat → Solid → Box → Rat × Rat
   | n, s, b => match allOver b.ivs s with
     | .inl true => (b.volume, b.volume)
     | .inl false => (0, 0)
-    | .inr s => match n with
-      | 0 => (0, b.volume)
+    | .inr s =>
+      let (lo, hi) := ((sole s).bind fun (s, flip) => b.share s flip).getD (0, 1)
+      if hi - lo ≤ fine then (b.volume * lo, b.volume * hi) else
+      match n with
+      | 0 => (b.volume * lo, b.volume * hi)
       | n + 1 => match b.halves with
-        | [x, y] => let u := bounds n s x; let v := bounds n s y; (u.1 + v.1, u.2 + v.2)
-        | _ => (0, b.volume)
+        | [x, y] => let u := bounds fine n s x; let v := bounds fine n s y; (u.1 + v.1, u.2 + v.2)
+        | _ => (b.volume * lo, b.volume * hi)
 
 end Solid
 end LeanKernel

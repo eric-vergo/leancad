@@ -165,12 +165,13 @@ def ivChecks : List (String × Bool) :=
 /-! ### every volume beside what is proved of it -/
 
 /-- Whether a volume is one the solid can have: between two numbers that are found from the recipe alone, and that it is
-proved to lie between (`proofs/Proofs/Bounds.lean`). The box is halved so often that a solid is told in some thousands. -/
+proved to lie between (`proofs/Proofs/Bounds.lean`). The box is halved into 2¹² at most, and not again where a hundredth of it
+is left open: how close the two come is a matter of time, and never of whether they hold. -/
 def within (s : Solid) (v : Val) : Bool :=
   match s.extent with
   | none => true
   | some box =>
-    let (lo, hi) := s.bounds 12 box
+    let (lo, hi) := s.bounds (1 / 100) 12 box
     let v := v.enclose
     v.hi ≥ lo && v.lo ≤ hi
 

@@ -112,7 +112,8 @@ Proved, on Lean's three standard axioms (`proofs/`):
 - `Num.cmp_spec`: of two places on a line, circle or ellipse, however each was found, which comes first is told right, and that
   they are one corner just where they are: no distance within which two are taken for one.
 - `bounds_spec`: for every recipe, whatever its surfaces are and however it is put together, the volume of what it has in a box
-  lies between the two numbers `Solid.bounds` gives. These come of the recipe alone, with no boundary found, and narrow slowly;
+  lies between the two numbers `Solid.bounds` gives. These come of the recipe alone, with no boundary found: a box that one surface crosses is cut by a half space,
+  whose share of it is exact (`volume_half`), and the rest is halved;
   `Tests.lean` holds each volume that is measured to them.
 - `box_right`, `boxesCommon_right`, `sphere_right`, `cylinder_right`: for these four cases the volume the kernel
   gives, run inside the proof checker, is the volume of the recipe's set of points as Mathlib
