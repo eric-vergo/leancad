@@ -1,4 +1,5 @@
 import LeanKernel.Cases
+import LeanKernel.Alg
 import LeanKernel.Sweep
 import LeanKernel.Roll
 import LeanKernel.Carry
