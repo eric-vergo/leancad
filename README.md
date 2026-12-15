@@ -93,11 +93,15 @@ Proved, on Lean's three standard axioms (`proofs/`):
 - `Surd.inv_spec`, `div_spec`, `sqrt_spec`, `root_spec`: quotients are right, and a root that is found is the root.
   These and the signs ask that a number be `Fit`, which the whole numbers and quotients are, and which every one of
   these operations keeps.
+- `Iv.ofSurd_spec`, `piTo_spec`, `atan_spec`, `acos_spec` and the rest: an enclosure holds the number it is of, to
+  however many bits it is asked for.
+- `Brep.tell_spec`, `settle_spec`, `idle_spec`, `faceAt_none`, `faceAt_some`: what is decided of a recipe from the sides that
+  are known holds whichever way the others are, and is where the solid, as a set of points, has its boundary.
 - `box_right`, `boxesCommon_right`, `sphere_right`: for these three cases the volume the kernel
   gives, run inside the proof checker, is the volume of the recipe's set of points as Mathlib
   defines volume.
 
-Not proved: the roots of polynomials (`Alg`); the enclosures; the trim and the measures in general;
+Not proved: the roots of polynomials (`Alg`); that the sides are known where they are said to be; the trim and the measures in general;
 any area; the STEP writer. These are tested, not proved: by brep-bench, and by `Tests.lean`, which
 holds parts that touch to their exact volumes and random pairs of solids to laws of volume, and whose
 STEP files are checked by Open CASCADE. CI runs `Tests.lean` on every pull request, and brep-bench on what is merged to main.
