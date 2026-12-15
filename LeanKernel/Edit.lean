@@ -406,14 +406,23 @@ def filled (s : Solid) (r : Surd) : Res Solid := do (← s.grown r).shrunk r
 /-- The solid with each face's surface changed: none deletes the face, and those beside it run
 on until they meet. Which side of the surfaces left is solid is told by the faces left: just
 within each the solid is, just out of it not; a part of space no face is beside is taken to be
-out of it. -/
+out of it. What comes of that is to be bounded by the faces left, each with the solid on the side it was on, and by no
+other: else it is refused. -/
 def edited (s : Solid) (change : Surf → Res (Option Surf)) : Res Solid := do
   let b ← Brep.make s
   -- (By the faces' own surfaces; where those do not tell the solid's parts apart, by all that it
   -- was drawn with.)
-  match editedBy b change false with
-  | .error "the faces left do not close" => editedBy b change true
-  | x => x
+  let faces := fun (b : Brep) => ((b.edges.flatMap fun e => e.uses.map fun u => (u.surf, u.out)) ++ b.whole).filterMap
+    fun (i, out) => (b.surfs[i]?).map (·, out)
+  let left ← (faces b).filterMapM fun (s, out) => do return (← change s).map (·, out)
+  let alike := fun ((s, out) : Surf × Bool) ((t, out') : Surf × Bool) => (s.same t).any fun turned => out == (out' != turned)
+  let sound := fun (made : Solid) => do
+    let now := faces (← Brep.make made)
+    if !(now.all (left.any <| alike ·) && left.all (now.any <| alike ·)) then throw "the faces left do not bound a solid"
+    return made
+  match (editedBy b change false).bind sound with
+  | .ok s => return s
+  | .error _ => sound (← editedBy b change true)
 where editedBy (b : Brep) (change : Surf → Res (Option Surf)) (all : Bool) : Res Solid := do
   let changed ← b.surfs.mapM change
   let faces := (b.edges.flatMap fun e => e.uses.map (·.surf)) ++ b.whole.map (·.1)

@@ -258,6 +258,17 @@ def refusals : List (String × Res Solid) :=
   [("a ball of radius 0", .ok (ball (at_ 0 0 0) 0)),
    ("a block less a cylinder of no length", .ok (b 0 0 0 1 1 1 \ c 0 0 0 0 0 0 1)),
    ("a rim rounded wider than its cylinder", filleted tall (fun p => p.z == 10) 6),
+   -- (Its corners' rounds are drawn by planes that are no faces, and do not go along with the walls.)
+   ("a rounded pocket with its walls moved and not its planes between", do
+      let p := fun (x y : Rat) => ((Surd.ofRat x, Surd.ofRat y) : P2)
+      let (start, legs) ← rounding [(p 10 10, 3), (p 40 10, 3), (p 40 30, 3), (p 10 30, 3)]
+      (b 0 0 0 50 40 20 \ extrudePath start legs 5 20).edited fun s => match s with
+        | .cyl c a _ => .ok (some (.cyl c a 16))
+        | .plane n d =>
+          let x := (d / (n.x + n.y + n.z)).abs
+          if !n.z.isZero || x == 0 || x == 50 || (x == 40 && n.x.isZero) then .ok (some s)
+          else .ok (some (.plane n ((if x == 10 then 9 else x + 1) * (n.x + n.y))))
+        | _ => .ok (some s)),
    ("a block's edges all rounded wider than half of it", filleted (b 0 0 0 10 10 10) (fun _ => true) 6),
    ("a foot rounded higher than its step", filleted (b 0 0 0 20 10 5 ∪ b 0 0 5 10 10 6) (fun p => p.x == 10 && p.z == 5) 3),
    ("a round of a radius below nothing", filleted (b 0 0 0 10 10 10) (fun _ => true) (-1)),
