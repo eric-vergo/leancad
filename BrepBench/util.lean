@@ -22,6 +22,8 @@ scoped notation "π" => Val.pi
 def sqrt (x : Surd) : Surd := (x.root?).getD 0
 scoped prefix:max "√" => sqrt
 def acos (x : Surd) : Val := Val.acos x
+def ln (y : Surd) : Val := if y.lt 1 then -Val.acosh ((y + y.inv) / 2) else Val.acosh ((y + y.inv) / 2)
+def arsinh (x : Surd) : Val := ln (x + √(x * x + 1))
 /-- Of an angle in degrees, as the kernel takes it. -/
 def cosd (a : Rat) : Surd := (degrees a).1
 def sind (a : Rat) : Surd := (degrees a).2
@@ -43,6 +45,11 @@ def octahedron (a : Surd) : Solid :=
   let s : List Surd := [1, -1]
   prim (s.flatMap fun x => s.flatMap fun y => s.map fun z => (.plane (vec x y z) a, false))
     (some ((Box.point o).grow (up a)))
+
+/-- The spheroid of radius `a` about the z axis and `c` up and down it. -/
+def spheroid (a c : Surd) : Solid :=
+  let r := up a
+  prim [(.quad o zAxis (a * a) 0 (-(a * a) / (c * c)), false)] (some ⟨(-r, -r, -(up c)), (r, r, up c)⟩)
 
 /-- The box many shells and offsets start from. -/
 def bench10 : Solid := block o (vec 10 8 6)

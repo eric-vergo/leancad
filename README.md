@@ -96,8 +96,12 @@ Proved, on Lean's three standard axioms (`proofs/`):
 - `Surd.inv_spec`, `div_spec`, `sqrt_spec`, `root_spec`: quotients are right, and a root that is found is the root.
   These and the signs ask that a number be `Fit`, which the whole numbers and quotients are, and which every one of
   these operations keeps.
-- `Iv.ofSurd_spec`, `piTo_spec`, `atan_spec`, `acos_spec` and the rest: an enclosure holds the number it is of, to
+- `Iv.ofSurd_spec`, `piTo_spec`, `atan_spec`, `acos_spec`, `acosh_spec` and the rest: an enclosure holds the number it is of, to
   however many bits it is asked for.
+- `Val.add_spec`, `sub_spec`, `mul_spec`, `encloseTo_spec`: measures in closed form, of `π`, arc cosines and logarithms, add and
+  multiply as the reals they are, and lie in their enclosures.
+- `rootSum_spec`: the closed form by which the area of a spheroid, paraboloid or hyperboloid is worked out is the integral
+  `∫ √(a h² + b h + c) dh`. (That the area is that integral is not proved.)
 - `side_spec`, `sideIv_spec`: the side of a surface the kernel tells a point is on is the side it is on, of every kind of
   surface, and what is told of a whole box is so at each point of it.
 - `placed_spec`: a surface moved, turned or scaled has each carried point on the side that the point was on.

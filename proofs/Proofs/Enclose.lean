@@ -1,11 +1,13 @@
 /-
-The enclosures hold the numbers they are of: sums, products, roots, exact numbers, π, arc tangents and arc cosines.
+The enclosures hold the numbers they are of: sums, products, roots, exact numbers, π, arc tangents, arc cosines and area cosines.
 -/
 import LeanKernel.Interval
 import Proofs.Nested
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Arctan
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.ArctanDeriv
 import Mathlib.Analysis.Real.Pi.Bounds
+import Mathlib.Analysis.SpecialFunctions.Arcosh
+import Mathlib.Analysis.SpecialFunctions.Artanh
 
 namespace LeanKernel.Iv
 
@@ -338,5 +340,158 @@ theorem acos_spec {a : Iv} {x : ℝ} (n : ℕ) (h : a.Holds x) (h0 : 0 ≤ x) (h
       push_cast at s ⊢; exact le_min s (t1 q0)
     have := (Real.arctan_strictMono.monotone m).trans b
     simp only [Bool.false_eq_true, ite_false]; push_cast at this ⊢; linarith
+
+/-! ### The area tangent and the area cosine -/
+
+/-- The first `n` terms of the area tangent's series. -/
+noncomputable def rising (n : ℕ) (x : ℝ) : ℝ := ∑ i ∈ Finset.range n, x ^ (2 * i + 1) / (2 * i + 1)
+
+theorem artanh_log {x : ℝ} (h : 0 ≤ x) (h1 : x < 1) : Real.artanh x = 1 / 2 * Real.log ((1 + x) / (1 - x)) :=
+  Real.artanh_eq_half_log ⟨by linarith, h1.le⟩
+
+theorem atanhTerms_spec (b : ℕ) {x : ℝ} {x2 : Iv} (h : 0 ≤ x) (h2 : x2.Holds (x ^ 2)) (lt : x2.hi < 1) :
+    ∀ (n j : ℕ) {p s : Iv}, p.Holds (x ^ (2 * j + 1)) → s.Holds (rising j x) →
+      (atanhTerms b x2 n (2 * j + 1) p s).Holds (Real.artanh x)
+  | 0, j, p, s, hp, hs => by
+    have lt' : (x2.hi : ℝ) < 1 := by exact_mod_cast lt
+    have x1 : x < 1 := by nlinarith [h2.2]
+    rw [artanh_log h x1]
+    refine ⟨hs.1.trans (Real.sum_range_le_log_div h x1 j), (Real.log_div_le_sum_range_add h x1 j).trans ?_⟩
+    simp only [atanhTerms]; push_cast
+    refine add_le_add hs.2 (div_le_div₀ ?_ hp.2 (by linarith) (by linarith [h2.2]))
+    exact (by positivity : (0 : ℝ) ≤ x ^ (2 * j + 1)).trans hp.2
+  | n + 1, j, p, s, hp, hs => by
+    rw [atanhTerms]
+    refine atanhTerms_spec b h h2 lt n (j + 1) (p := mul p x2 b) ?_ ?_
+    · have := holds_mulTo b hp h2
+      convert this using 1; ring
+    · rw [rising, Finset.sum_range_succ]
+      have k : (0 : ℝ) < 2 * (j : ℝ) + 1 := by positivity
+      refine holds_add hs ⟨(down_le _ b).trans ?_, le_trans ?_ (le_up _ b)⟩ <;> push_cast
+      · exact div_le_div_of_nonneg_right hp.1 k.le
+      · exact div_le_div_of_nonneg_right hp.2 k.le
+
+theorem atanhSmall_spec {x : ℚ} (n : ℕ) (h : 0 ≤ x) (h1 : x < 1) : (atanhSmall x n).Holds (Real.artanh x) := by
+  have h' : (0 : ℝ) ≤ x := by exact_mod_cast h
+  refine atanhTerms_spec n (x := x) h' ?_ (by change x * x < 1; nlinarith) _ 0 ?_ ?_
+  · have := holds_ofRat (x * x); push_cast at this; rwa [sq]
+  · simpa using holds_ofRat x
+  · simpa [rising] using holds_ofRat 0
+
+/-- Half the area, by its tangent. -/
+noncomputable def halved (x : ℝ) : ℝ := x / (1 + √(1 - x ^ 2))
+
+theorem halved_spec {x : ℝ} (h : 0 ≤ x) (h1 : x < 1) :
+    0 ≤ halved x ∧ halved x ≤ x ∧ Real.artanh x = 2 * Real.artanh (halved x) := by
+  have s := Real.mul_self_sqrt (show 0 ≤ 1 - x ^ 2 by nlinarith)
+  have s0 := Real.sqrt_nonneg (1 - x ^ 2)
+  have l : halved x ≤ x := div_le_self h (by linarith)
+  have p : 0 ≤ halved x := div_nonneg h (by linarith)
+  refine ⟨p, l, ?_⟩
+  rw [artanh_log h h1, artanh_log p (l.trans_lt h1)]
+  have e : (1 + x) / (1 - x) = ((1 + halved x) / (1 - halved x)) ^ 2 := by
+    unfold halved
+    generalize √(1 - x ^ 2) = r at s s0
+    have d : 1 - x ≠ 0 := by linarith
+    have d1 : 1 + r ≠ 0 := by linarith
+    have d2 : 1 + r - x ≠ 0 := by linarith
+    have : (1 + x / (1 + r)) / (1 - x / (1 + r)) = (1 + r + x) / (1 + r - x) := by field_simp
+    rw [this, div_pow, div_eq_div_iff d (pow_ne_zero 2 d2)]
+    linear_combination (2 * x) * s
+  rw [e, Real.log_pow]; push_cast; ring
+
+theorem halved_mono {x y : ℝ} (h : 0 ≤ x) (k : x ≤ y) : halved x ≤ halved y := by
+  unfold halved
+  have : √(1 - y ^ 2) ≤ √(1 - x ^ 2) := Real.sqrt_le_sqrt (by nlinarith)
+  have := Real.sqrt_nonneg (1 - y ^ 2)
+  exact div_le_div₀ (h.trans k) k (by linarith) (by linarith)
+
+theorem atanh_spec (n : ℕ) : ∀ (k : ℕ) {lo hi : ℚ} {x : ℝ}, 0 ≤ lo → (lo : ℝ) ≤ x → x ≤ hi → hi < 1 →
+    (atanh n k lo hi).Holds (Real.artanh x) := by
+  have small : ∀ {lo hi : ℚ} {x : ℝ}, 0 ≤ lo → (lo : ℝ) ≤ x → x ≤ hi → hi < 1 →
+      Iv.Holds ⟨(atanhSmall lo n).lo, (atanhSmall hi n).hi⟩ (Real.artanh x) := by
+    intro lo hi x l0 l h h1
+    have l0' : (0 : ℝ) ≤ lo := by exact_mod_cast l0
+    have h1' : (hi : ℝ) < 1 := by exact_mod_cast h1
+    have lh : lo ≤ hi := by exact_mod_cast l.trans h
+    exact ⟨(atanhSmall_spec n l0 (lh.trans_lt h1)).1.trans (Real.artanh_le_artanh (by linarith) (h.trans_lt h1') l),
+      (Real.artanh_le_artanh (by linarith) h1' h).trans (atanhSmall_spec n (l0.trans lh) h1).2⟩
+  intro k
+  induction k with
+  | zero => exact small
+  | succ k ih =>
+    intro lo hi x l0 l h h1
+    rw [atanh]
+    split
+    · exact small l0 l h h1
+    have l0' : (0 : ℝ) ≤ lo := by exact_mod_cast l0
+    have h1' : (hi : ℝ) < 1 := by exact_mod_cast h1
+    have x0 := l0'.trans l
+    obtain ⟨p, q, e⟩ := halved_spec x0 (h.trans_lt h1')
+    have r0 : 0 ≤ lo / (1 + sqrtHi (1 - lo * lo) n) := by
+      have : (0 : ℝ) ≤ sqrtHi (1 - lo * lo) n := (Real.sqrt_nonneg _).trans (le_sqrtHi _ n)
+      have : 0 ≤ sqrtHi (1 - lo * lo) n := by exact_mod_cast this
+      positivity
+    have m := ih (x := halved x) (hi := min hi (up (hi / (1 + sqrtLo (1 - hi * hi) n)) n)) (down_nonneg r0 n) ?_ ?_ ((min_le_left hi _).trans_lt h1)
+    · rw [e]; constructor
+      · have := m.1; push_cast; linarith
+      · have := m.2; push_cast at this ⊢; linarith
+    · refine (down_le _ n).trans (le_trans ?_ (halved_mono l0' l))
+      have s := le_sqrtHi (1 - lo * lo) n
+      unfold halved
+      push_cast at s ⊢
+      rw [sq]; gcongr
+    · push_cast
+      refine le_min (q.trans h) (le_trans (halved_mono x0 h) (le_trans ?_ (le_up _ n)))
+      have hh : 0 ≤ hi := by exact_mod_cast x0.trans h
+      have s := sqrtLo_le (q := 1 - hi * hi) (by nlinarith) n
+      have s1 : (0 : ℝ) ≤ sqrtLo (1 - hi * hi) n := by exact_mod_cast sqrtLo_nonneg _ n
+      have hh' : (0 : ℝ) ≤ hi := by exact_mod_cast hh
+      unfold halved
+      push_cast at s ⊢
+      rw [sq]; gcongr
+
+theorem arcosh_artanh {x : ℝ} (h : 1 ≤ x) : √((x - 1) / (x + 1)) < 1 ∧ Real.arcosh x = 2 * Real.artanh √((x - 1) / (x + 1)) := by
+  have q0 : 0 ≤ (x - 1) / (x + 1) := div_nonneg (by linarith) (by linarith)
+  have q1 : (x - 1) / (x + 1) < 1 := (div_lt_one (by linarith)).2 (by linarith)
+  have t1 : √((x - 1) / (x + 1)) < 1 := by rw [Real.sqrt_lt' one_pos]; simpa using q1
+  refine ⟨t1, ?_⟩
+  have t0 := Real.sqrt_nonneg ((x - 1) / (x + 1))
+  have t2 := Real.sq_sqrt q0
+  generalize √((x - 1) / (x + 1)) = t at t0 t1 t2
+  have m : t ∈ Set.Ioo (-1) 1 := ⟨by linarith, t1⟩
+  rw [← Real.arcosh_cosh (x := 2 * Real.artanh t) (by have := Real.artanh_nonneg t0; linarith)]
+  congr 1
+  have d : 0 < 1 - t ^ 2 := by nlinarith
+  have r := Real.sq_sqrt d.le
+  rw [Real.cosh_two_mul, Real.cosh_artanh m, Real.sinh_artanh m, div_pow, div_pow, r, t2]
+  have : 1 - (x - 1) / (x + 1) ≠ 0 := by rw [← t2]; exact d.ne'
+  have : x + 1 ≠ 0 := by linarith
+  field_simp; ring
+
+/-- **The enclosure of an area cosine holds it,** to any number of bits. -/
+theorem acosh_spec {a : Iv} {x : ℝ} (n : ℕ) (h : a.Holds x) (h1 : 1 ≤ x) : (acosh a n).Holds (Real.arcosh x) := by
+  have mono : ∀ {y z : ℝ}, 1 ≤ y → y ≤ z → √((y - 1) / (y + 1)) ≤ √((z - 1) / (z + 1)) := fun p q =>
+    Real.sqrt_le_sqrt (by rw [div_le_div_iff₀ (by linarith) (by linarith)]; nlinarith)
+  have nn : ∀ q : ℚ, 0 ≤ (max q 1 - 1) / (max q 1 + 1) := fun q => by
+    have := le_max_right q 1; exact div_nonneg (by linarith) (by linarith)
+  obtain ⟨t1, e⟩ := arcosh_artanh h1
+  unfold acosh
+  simp only
+  split
+  · refine ⟨by simpa using Real.arcosh_nonneg h1, ?_⟩
+    have c := Real.cosh_arcosh h1
+    have s := Real.self_le_sinh_iff.2 (Real.arcosh_nonneg h1)
+    have := Real.sinh_lt_cosh (Real.arcosh x)
+    push_cast; exact le_max_of_le_left (by linarith [h.2])
+  · rename_i hi
+    have m := atanh_spec n n (x := √((x - 1) / (x + 1))) (sqrtLo_nonneg ((max a.lo 1 - 1) / (max a.lo 1 + 1)) n) ?_ ?_ (not_le.1 hi)
+    · rw [e]; constructor
+      · have := m.1; push_cast; linarith
+      · have := m.2; push_cast; linarith
+    · refine (sqrtLo_le (nn _) n).trans ?_
+      push_cast; exact mono (le_max_right _ _) (max_le h.1 h1)
+    · refine le_trans ?_ (le_sqrtHi _ n)
+      push_cast; exact mono h1 (le_max_of_le_left h.2)
 
 end LeanKernel.Iv

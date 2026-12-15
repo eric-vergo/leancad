@@ -203,8 +203,27 @@ def heightTurn (o a : P3) (len : Surd) (c : Coedge) : Val :=
       | _ => flat
     if (a.dot (u.cross w)).sign < 0 then -v else v
 
+/-- `∫ √(a h² + b h + c) dh` up to `h`, from a place that is the same for all `h`. -/
+def rootSum (a b c h : Surd) : Res Val := do
+  let of := rootOf "a quadric's slant"
+  let r ← of (a * h * h + b * h + c)
+  if a.isZero then
+    return if b.isZero then r * h else 2 * r * r * r / (3 * b)
+  -- (`2 a h + b`, and how far the square is from that of one number.)
+  let k := 2 * a * h + b
+  let d := b * b - 4 * a * c
+  let flat := Val.ofSurd (k * r / (4 * a))
+  if d.isZero then return flat
+  let part := fun (x : Val) => do return flat - Val.ofSurd (d / (8 * a * (← of a.abs))) * x
+  if a.sign < 0 then
+    part (Val.ofSurd (Surd.ofRat (1 / 2)) * Val.pi - Val.acos (-k / (← of d)))
+  else
+    let x ← if d.sign > 0 then of (k * k / d) else of (4 * a * r * r / -d)
+    part (signed (k.sign > 0) (Val.acosh x))
+
 /-- Faces on a tube: the loops that run round it bound them in twos. -/
 def bands (a : P3) (loops : List (List Coedge)) (tip : Bool) : Int :=
+  if loops.isEmpty then 1 else
   let round := loops.filter fun l => !((Val.sum (l.map (turnAbout a))).terms.isEmpty)
   let flat := loops.length - round.length
   let n : Int := if tip then (round.length + 1) / 2 else round.length / 2
@@ -303,11 +322,8 @@ def measure (f : Face) : Res Part := do
     -- (x - c) · n dA = (ρ² - h ρρ') dh to a radian round, `ρ²` a square in `h`.
     let a2 := a.dot a
     let len ← rootOf "a quadric's axis" a2
-    let whole := fun (h : Surd) =>
-      -- ∫ p + q h + s h² - h (q / 2 + s h) dh
-      p * h + q * h * h / 4
-    let at_ ← all.mapM fun e => match e.edge.curve, e.edge.ends with
-      | .circle o _ .., none => .ok (Val.ofSurd (whole (a.dot (o - c) / a2)) * turnAbout a e)
+    let rounds ← all.mapM fun e => match e.edge.curve, e.edge.ends with
+      | .circle o _ .., none => .ok (a.dot (o - c) / a2, turnAbout a e)
       | _, _ => throw "a quadric's face with corners is not measured"
     -- Where it comes to its axis: `low` and `high` the two heights.
     let (low, high) ← do
@@ -320,14 +336,21 @@ def measure (f : Face) : Res Part := do
     let turn := (Val.sum (all.map (turnAbout a)))
     -- (An edge with the face above it runs forward about the axis, seen from out of it: that
     -- face is closed above by a vertex, and one below its edge by one below.)
-    let close ←
-      if all.isEmpty then pure (whole high - whole low)
-      else if turn.terms.isEmpty then pure (0 : Surd)
-      else if (turn.enclose.lo > 0) = f.out then pure (whole (if s.sign > 0 then low else high))
-      else pure (-(whole (if s.sign > 0 then high else low)))
-    let round := 2 * Val.pi * Val.ofSurd close
-    let about := Val.ofSurd len * (-(Val.sum at_) + signed f.out round)
-    return ⟨vector, none, about, c, bands a f.loops true⟩
+    let tips : List (Surd × Bool) :=
+      if all.isEmpty then [(high, true), (low, false)]
+      else if turn.terms.isEmpty then []
+      else if (turn.enclose.lo > 0) = f.out then [((if s.sign > 0 then low else high), true)]
+      else [((if s.sign > 0 then high else low), false)]
+    -- What is so much `up` to a height, to a radian round, all over the face.
+    let over := fun (up : Surd → Res Val) => do
+      let edges ← rounds.mapM fun (h, t) => do return (← up h) * t
+      let ends ← tips.mapM fun (h, top) => do return signed top (← up h)
+      return -(Val.sum edges) + signed f.out (2 * Val.pi * Val.sum ends)
+    -- ∫ p + q h + s h² - h (q / 2 + s h) dh
+    let about ← over fun h => .ok (Val.ofSurd (p * h + q * h * h / 4))
+    -- ρ √(a² + ρ'²) dh: the root of a square in `h`.
+    let area := over (rootSum (s * (a2 + s)) (q * (a2 + s)) (a2 * p + q * q / 4))
+    return ⟨vector, area.toOption.map (signed f.out), Val.ofSurd len * about, c, bands a f.loops true⟩
   | .tube c u w =>
     let a := u.cross w
     let len ← rootOf "an elliptic cylinder's axis" (a.dot a)

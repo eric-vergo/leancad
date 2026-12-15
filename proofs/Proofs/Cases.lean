@@ -11,6 +11,7 @@ import BrepBench.primitives.cylinder
 import BrepBench.primitives.sphere
 import Proofs.Slices
 import Proofs.Placed
+import Proofs.Closed
 
 namespace LeanKernel
 open MeasureTheory
@@ -44,10 +45,6 @@ def Solid.points : Solid → Set Space
   | .diff a b => a.points \ b.points
   | .refused _ => ∅
 
-/-- What a closed form is worth: `π` and the arc cosines the real ones. -/
-noncomputable def Val.val (v : Val) : ℝ :=
-  (v.terms.map fun t => t.2.val * Real.pi ^ t.1.pow * (t.1.arcs.map fun x => Real.arccos x.val).prod).sum
-
 /-- The volume the kernel gives a recipe. -/
 def Solid.volume? (s : Solid) : Option Val := s.report.toOption.map (·.volume)
 
@@ -70,7 +67,7 @@ theorem rat_val {q : ℚ} (h : q ≠ 0) : (rat q).val = q := by
     change ¬ (Flat.ofRat q).isZero = true
     rw [Flat.isZero_spec (Flat.fit_ofRat q), Flat.val_ofRat]
     exact_mod_cast h
-  simp [rat, Val.ofSurd, Val.insert, Val.val, this, Surd.val_ofRat]
+  simp [rat, Val.ofSurd, Val.insert, Val.val, Val.total, Val.Mono.val, this, Surd.val_ofRat]
 
 /-! ### What the volumes are -/
 
@@ -133,7 +130,7 @@ theorem sphere_right : BrepBench.primitives.sphere.shape.Right := by
     simp [HSub.hSub, Sub.sub]
     constructor <;> intro h <;> nlinarith
   rw [e, EuclideanSpace.volume_closedBall_fin_three]
-  simp only [Val.val, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, List.prod_nil, Surd.val_ofRat]
+  simp only [Val.val, Val.total, Val.Mono.val, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, List.prod_nil, Surd.val_ofRat]
   rw [← ENNReal.ofReal_pow (by norm_num), ← ENNReal.ofReal_mul (by norm_num)]
   congr 1
   push_cast
@@ -175,7 +172,7 @@ theorem cylinder_right : BrepBench.primitives.cylinder.shape.Right := by
   have e' : Set.Icc (0 : ℝ) 10 ×ˢ Set.Iic (25 : ℝ) ∩ {p | 0 ≤ p.2} = Set.Icc 0 10 ×ˢ Set.Icc 0 25 := by
     ext x; simp only [Set.mem_inter_iff, Set.mem_prod, Set.mem_Icc, Set.mem_Iic, Set.mem_ofPred_eq]; tauto
   rw [e', Measure.volume_eq_prod, Measure.prod_prod, Real.volume_Icc, Real.volume_Icc]
-  simp only [Val.val, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, List.prod_nil, Surd.val_ofRat]
+  simp only [Val.val, Val.total, Val.Mono.val, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, List.prod_nil, Surd.val_ofRat]
   rw [← ENNReal.ofReal_mul (by norm_num), ← ENNReal.ofReal_mul (by positivity)]
   congr 1
   push_cast

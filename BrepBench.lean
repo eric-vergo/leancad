@@ -160,9 +160,14 @@ import BrepBench.fillet.round_swallowing_a_tiny_face
 import BrepBench.fillet.slab_half_round
 import BrepBench.fillet.sliver_strip
 import BrepBench.geometry.horn_torus
+import BrepBench.geometry.hyperboloid
+import BrepBench.geometry.hyperboloid_of_two_sheets
+import BrepBench.geometry.hyperboloid_ruled
 import BrepBench.geometry.lemon
 import BrepBench.geometry.nurbs_cone
 import BrepBench.geometry.nurbs_sphere
+import BrepBench.geometry.oblate_spheroid
+import BrepBench.geometry.paraboloid
 import BrepBench.geometry.spindle_torus
 import BrepBench.geometry.torus_nearly_horn
 import BrepBench.loft.square_to_octagon
@@ -295,6 +300,7 @@ import BrepBench.singular.napkin_ring_poles_on_its_rims
 import BrepBench.singular.sectors_sharing_an_apex
 import BrepBench.singular.sectors_sharing_an_apex_ten_times_larger
 import BrepBench.spline.rational_cap
+import BrepBench.spline.rational_spheroid
 import BrepBench.sweep.circle_along_a_nearly_full_arc
 import BrepBench.sweep.circle_along_arc
 import BrepBench.sweep.duct_elbow
@@ -306,6 +312,7 @@ import BrepBench.sweep.round_cornered_pipe
 import BrepBench.sweep.square_along_a_nearly_full_arc
 import BrepBench.swept.box_slid_along_its_face
 import BrepBench.swept.box_slid_aslant
+import BrepBench.tangent.ball_in_a_paraboloid_cup
 import BrepBench.tangent.ball_in_band
 import BrepBench.tangent.bore_a_micron_from_the_wall
 import BrepBench.tangent.boxes_a_hair_apart_united
@@ -325,6 +332,8 @@ import BrepBench.tangent.inscribed_ball_common
 import BrepBench.tangent.inscribed_ball_union
 import BrepBench.tangent.knife_edge_dish
 import BrepBench.tangent.midsphere_common
+import BrepBench.tangent.paraboloid_tip_a_ten_thousandth_high
+import BrepBench.tangent.paraboloid_tip_on_face
 import BrepBench.tangent.pole_cap_a_ten_thousandth_high
 import BrepBench.tangent.small_box_widened_a_hundredth_cut
 import BrepBench.tangent.small_cone_widened_a_hundredth_cut
@@ -368,10 +377,6 @@ import BrepBench.thicken.torus_inner_half
 import BrepBench.thicken.tube
 import BrepBench.thicken.v_bracket_sharp
 
-/-!
-Cases of [brep-bench](https://github.com/bmander/brep-bench), a file to each under its name there: how the kernel
-builds it, and the volume and the area it has to have, after the formulas the bench gives.
--/
 open LeanKernel
 
 namespace BrepBench
@@ -553,9 +558,14 @@ def all : List Case := case_files
   fillet.slab_half_round
   fillet.sliver_strip
   geometry.horn_torus
+  geometry.hyperboloid
+  geometry.hyperboloid_of_two_sheets
+  geometry.hyperboloid_ruled
   geometry.lemon
   geometry.nurbs_cone
   geometry.nurbs_sphere
+  geometry.oblate_spheroid
+  geometry.paraboloid
   geometry.spindle_torus
   geometry.torus_nearly_horn
   loft.square_to_octagon
@@ -688,6 +698,7 @@ def all : List Case := case_files
   singular.sectors_sharing_an_apex
   singular.sectors_sharing_an_apex_ten_times_larger
   spline.rational_cap
+  spline.rational_spheroid
   sweep.circle_along_a_nearly_full_arc
   sweep.circle_along_arc
   sweep.duct_elbow
@@ -699,6 +710,7 @@ def all : List Case := case_files
   sweep.square_along_a_nearly_full_arc
   swept.box_slid_along_its_face
   swept.box_slid_aslant
+  tangent.ball_in_a_paraboloid_cup
   tangent.ball_in_band
   tangent.bore_a_micron_from_the_wall
   tangent.boxes_a_hair_apart_united
@@ -718,6 +730,8 @@ def all : List Case := case_files
   tangent.inscribed_ball_union
   tangent.knife_edge_dish
   tangent.midsphere_common
+  tangent.paraboloid_tip_a_ten_thousandth_high
+  tangent.paraboloid_tip_on_face
   tangent.pole_cap_a_ten_thousandth_high
   tangent.small_box_widened_a_hundredth_cut
   tangent.small_cone_widened_a_hundredth_cut
