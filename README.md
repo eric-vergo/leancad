@@ -139,7 +139,6 @@ met. Each place is still handed on as the float nearest it, so a corner there is
 - A number whose enclosure does not tell the digits it would be written to: 17 places in a STEP file, 20 in a
   report. The report's are worked out again to more bits first.
 - The root of a number that is below zero.
-
 - Some places where surfaces touch so closely that their sides are not told. One is a cylinder whose flat
   end just touches the side of another ([#2](https://github.com/netrondev/leancad/issues/2)).
 - Rounds that run along a chain of edges as one, or meet at a corner, but as balls rolled all

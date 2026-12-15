@@ -151,8 +151,8 @@ def ivChecks : List (String × Bool) :=
    ("π is where it is, to 26 places",
      Iv.pi.lo > mkRat 31415926535897932384626433 (10 ^ 25) && Iv.pi.hi < mkRat 31415926535897932384626434 (10 ^ 25)
        && Iv.pi.hi - Iv.pi.lo < mkRat 1 (10 ^ 26)),
-   ("and to 80 by more bits", ((Iv.piTo 300).decimal? 80) ==
-     some "3.14159265358979323846264338327950288419716939937510582097494459230781640628620899"),
+   ("and to 80 by more bits, the last rounded up", ((Iv.piTo 300).decimal? 80) ==
+     some "3.14159265358979323846264338327950288419716939937510582097494459230781640628620900"),
    ("the arc tangent of 1 is a quarter of π", (Iv.atan 1).lo * 4 < Iv.pi.hi && Iv.pi.lo < (Iv.atan 1).hi * 4)]
 
 /-- What the kernel says it does not do yet: no failure, but counted. -/
