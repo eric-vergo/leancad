@@ -36,4 +36,4 @@ Never skip the publishing: a case counts as fixed only once its page shows it. I
 before saying that it passes.
 
 It puts the new results into the last ones and makes the site again: http://localhost:8410/kernel.html?k=leancad. Without
-names it runs every case. A whole run (`./bench.sh`) is still needed before the kernel is committed.
+names it runs every case.
