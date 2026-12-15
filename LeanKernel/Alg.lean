@@ -7,6 +7,8 @@ How many roots lie between two numbers is told by the signs of a row of remainde
 the sign of any other polynomial at a root (Tarski). The polynomials' numbers are the kernel's exact
 ones, so nothing here has a tolerance: a line that touches a surface has one root there, not two or none.
 
+Where a line or a closed curve meets a surface is told so, whatever the surface's degree.
+
 Not here yet: sums and products of two such numbers, which want resultants.
 -/
 import LeanKernel.Surf
@@ -195,6 +197,9 @@ def within (x : Alg) (bits : Nat) : Iv :=
   let y := (List.range n).foldl (fun (y : Alg) _ => y.halve) x
   ⟨y.lo, y.hi⟩
 
+/-- A rational within `2^-bits` of it. -/
+def rat (x : Alg) (bits : Nat) : Rat := let i := x.within bits; (i.lo + i.hi) / 2
+
 end Alg
 
 /-- A surface's polynomial along the line `p + t d`, in `t`. -/
@@ -204,5 +209,37 @@ def Surf.onLine (s : Surf) (p d : P3) : Poly :=
 /-- Where a line meets a surface, as so many `d` from `p`: every place once, in order, and exactly, whatever
 the surface's degree. None where the line lies in the surface. -/
 def Surf.meetsLine (s : Surf) (p d : P3) : Option (List Alg) := (s.onLine p d).roots
+
+/-- A polynomial in `t` over a power of `1 + t²`: what a surface's polynomial comes to round a closed curve,
+`t` the tangent of half the angle. -/
+structure Turned where
+  num : Poly
+  k : Nat
+
+/-- Its top over the `k`-th power, which is no less than its own. -/
+def Turned.lift (a : Turned) (k : Nat) : Poly :=
+  (List.range (k - a.k)).foldl (fun (p : Poly) _ => Poly.mul p ⟨[1, 0, 1]⟩) a.num
+
+instance : Arith Turned where
+  add a b := let k := max a.k b.k; ⟨Poly.add (a.lift k) (b.lift k), k⟩
+  sub a b := let k := max a.k b.k; ⟨Poly.sub (a.lift k) (b.lift k), k⟩
+  mul a b := ⟨Poly.mul a.num b.num, a.k + b.k⟩
+  of c := ⟨Poly.const c, 0⟩
+
+/-- A surface's polynomial round `c + cos θ u + sin θ w`, in `t = tan (θ/2)`, less the power of `1 + t²` it is
+over, which is nowhere zero: `cos θ = (1 - t²) / (1 + t²)` and `sin θ = 2 t / (1 + t²)`. -/
+def Surf.onRound (s : Surf) (c u w : P3) : Poly :=
+  let at_ := fun (c u w : Surd) => (⟨Poly.trim [c + u, w + w, c - u], 1⟩ : Turned)
+  (s.poly (α := Turned) ⟨at_ c.x u.x w.x, at_ c.y u.y w.y, at_ c.z u.z w.z⟩).num
+
+/-- Where the closed curve `c + cos θ u + sin θ w` meets a surface: every place once, and exactly, as the
+tangent of half its angle, which is from -1 to 1. The angle is from `u` for the half of the curve about `u`
+(`false`), and from `-u` for the other half (`true`), so that none is at the tangent's end. None where the
+curve lies in the surface. -/
+def Surf.meetsRound (s : Surf) (c u w : P3) : Option (List (Bool × Alg)) := do
+  let near ← (s.onRound c u w).roots
+  let far ← (s.onRound c (-u) (-w)).roots
+  return (near.filter fun x => x.cmpRat (-1) ≥ 0 && x.cmpRat 1 ≤ 0).map (fun x => (false, x))
+    ++ (far.filter fun x => x.cmpRat (-1) > 0 && x.cmpRat 1 < 0).map (fun x => (true, x))
 
 end LeanKernel

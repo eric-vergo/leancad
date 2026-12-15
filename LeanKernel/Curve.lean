@@ -3,6 +3,7 @@ The curves surfaces cross in, where they are lines and circles, and the points w
 meets a further surface.
 -/
 import LeanKernel.Trace
+import LeanKernel.Alg
 namespace LeanKernel
 
 inductive Curve where
@@ -262,7 +263,9 @@ where
     let off ← rootOf "a torus at a height" off2
     return (some ((R + off) * (R + off)), some ((R - off) * (R - off)))
 
-/-- Where a line, circle or ellipse meets a surface, to about 10⁻¹²: for where no root says it. -/
+/-- Where a line, circle or ellipse meets a surface, for where no square root says it: how many places, and
+which, are told exactly (`Alg`), and each is given as the float nearest it. (By floats alone, to about 10⁻¹²,
+only where that does not tell, and on a followed curve.) -/
 def meetsNear (g : Curve) (s : Surf) (b : Box) : List At :=
   let lo : F3 := ⟨Rat.float b.lo.1, Rat.float b.lo.2.1, Rat.float b.lo.2.2⟩
   let hi : F3 := ⟨Rat.float b.hi.1, Rat.float b.hi.2.1, Rat.float b.hi.2.2⟩
@@ -271,21 +274,35 @@ def meetsNear (g : Curve) (s : Surf) (b : Box) : List At :=
   let held := s.held
   let f := fun (p : F3) => held.at_ p
   match g with
-  | .line p v =>
-    let p := P3.float p; let v := P3.float v
+  | .line p' v' =>
+    let p := P3.float p'; let v := P3.float v'
     let l2 := v.dot v
     let t := (m - p).dot v / l2; let h := h / l2.sqrt
-    let g := Fibre.line p v (t - h) (t + h)
-    ((real 1e-7 g (g.hits f s.degree)).map fun x => At.t (Surd.ofRat (floatRat x.v))).toList
+    if let some l := s.meetsLine p' v' then
+      -- Those in the span looked at, each as fine as a float of that span is.
+      let (lo, hi) := (floatRat (t - h), floatRat (t + h))
+      let bits := (((2 ^ 55 : Nat) : Rat) / (hi - lo)).ceil.toNat.log2 + 1
+      (l.filter fun x => x.cmpRat lo ≥ 0 && x.cmpRat hi ≤ 0).map fun x => At.t (Surd.ofRat (floatRat (Rat.float (x.rat bits))))
+    else
+      let g := Fibre.line p v (t - h) (t + h)
+      ((real 1e-7 g (g.hits f s.degree)).map fun x => At.t (Surd.ofRat (floatRat x.v))).toList
   | .circle c _ u w _ | .ellipse c u w =>
-    let g := Fibre.ring (P3.float c) (P3.float u) (P3.float w)
-    ((real 1e-7 g (g.hits f s.degree)).map fun x =>
-      -- (Still on the curve itself: a turn whose cosine and sine are rational.)
-      let x' := if x.v > 3.141592653589793 then x.v - tau else x.v
-      if x'.abs > 3.1415926 then At.turn (-1) 0 else
-        let t := floatRat (x' / 2).tan
+    if let some l := s.meetsRound c u w then
+      -- (Still on the curve itself: a turn whose cosine and sine are rational. The tangent is no more than 1, so
+      -- two bits past a float's 53 are as fine as a float of it is.)
+      l.map fun (far, x) =>
+        let t := floatRat (Rat.float (x.rat 55))
         let d := 1 + t * t
-        At.turn (Surd.ofRat ((1 - t * t) / d)) (Surd.ofRat (2 * t / d))).toList
+        let k : Rat := if far then -1 else 1
+        At.turn (Surd.ofRat (k * (1 - t * t) / d)) (Surd.ofRat (k * (2 * t) / d))
+    else
+      let g := Fibre.ring (P3.float c) (P3.float u) (P3.float w)
+      ((real 1e-7 g (g.hits f s.degree)).map fun x =>
+        let x' := if x.v > 3.141592653589793 then x.v - tau else x.v
+        if x'.abs > 3.1415926 then At.turn (-1) 0 else
+          let t := floatRat (x' / 2).tan
+          let d := 1 + t * t
+          At.turn (Surd.ofRat ((1 - t * t) / d)) (Surd.ofRat (2 * t / d))).toList
   | .traced g => ((g.meets s).getD []).map fun x => .t (Surd.ofRat (floatRat x))
 
 end Curve

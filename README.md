@@ -100,7 +100,8 @@ STEP files are checked by Open CASCADE. CI runs both.
 ## Where it is not exact
 
 - A crossing that is no line, circle or ellipse is followed in floating point, good to about 10⁻⁹,
-  and so are the corners where such a curve, or a root within a root, is met. Two corners within
+  and so are the corners where such a curve is met. Where a line, circle or ellipse is met at a root
+  within a root, how many corners there are is exact, and each is the float nearest where it is. Two corners within
   10⁻⁶ of each other are then taken as one, if either is known only nearly. Which pieces are edges
   is still told by the sides of the surfaces, but there with a tolerance.
 - A solid with such an edge has no volume in closed form.
@@ -128,7 +129,9 @@ def ring : Surf := .torus (vec 0 0 0) (vec 0 0 1) 2 1
 -- some [0]: a line that touches is met once, at 0 exactly
 ```
 
-The kernel's boundaries do not use these yet: a corner there is still a sum of square roots or a float
+Where a line, circle or ellipse meets a surface and no square root says where, the boundary now takes how
+many places there are, and which, from these: a curve that touches is met once, and one that passes by is not
+met. Each place is still handed on as the float nearest it, so a corner there is known only nearly
 ([#10](https://github.com/netrondev/leancad/issues/10), item 2).
 
 ## What it refuses

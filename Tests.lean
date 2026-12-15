@@ -85,6 +85,8 @@ def shape : StateM UInt64 (String × Solid) := do
 
 def ints (l : List Int) : Poly := Poly.trim (l.map fun (k : Int) => Surd.ofRat k)
 def decimals (l : Option (List Alg)) : Option (List String) := l.map fun l => l.map fun x => (x.within 40).decimal 10
+def halfTurns (l : Option (List (Bool × Alg))) : Option (List (Bool × String)) :=
+  l.map fun l => l.map fun (far, x) => (far, (x.within 40).decimal 10)
 def nthRoot (p : Poly) (i : Nat) : Alg := (p.roots.getD [])[i]!
 /-- The ring of a disc of radius 1, 2 out from the middle, about `z`. -/
 def donut : Surf := .torus (at_ 0 0 0) (at_ 0 0 1) 2 1
@@ -122,6 +124,18 @@ def rootChecks : List (String × Bool) :=
      match donut.meetsLine (vec root2 0 0) (at_ 1 0 0) with
      | some [_, _, x, _] => x.sign ⟨[root2 - 1, 1]⟩ == 0 && x.cmpRat 0 == -1
      | _ => false),
+   ("a circle aslant through a torus, by the tangents of its half angles",
+     halfTurns (donut.meetsRound (at_ 1 0 0) (at_ 2 0 1) (at_ 0 2 0))
+       == some [(false, "-0.4589911489"), (false, "0.4589911489"), (true, "-0.3525872612"), (true, "0.3525872612")]),
+   ("an ellipse through a torus",
+     halfTurns (donut.meetsRound (at_ 0 0 0) (vec 4 0 (1 / 2)) (at_ 0 1 1))
+       == some [(false, "-0.7597800023"), (false, "-0.4088334862"), (true, "-0.7597800023"), (true, "-0.4088334862")]),
+   ("a circle that touches a torus: once, where it starts",
+     match donut.meetsRound (at_ 3 1 0) (at_ 0 (-1) 0) (at_ 0 0 1) with
+     | some [(false, x)] => x.cmpRat 0 == 0
+     | _ => false),
+   ("a circle clear of a torus", halfTurns (donut.meetsRound (at_ 0 0 5) (at_ 1 0 0) (at_ 0 1 0)) == some []),
+   ("a circle of a torus lies in it", (donut.meetsRound (at_ 0 0 0) (at_ 3 0 0) (at_ 0 3 0)).isNone),
    ("a line in a plane meets it nowhere in particular", ((Surf.plane (at_ 0 0 1) 0).meetsLine (at_ 0 0 0) (at_ 1 0 0)).isNone)]
 
 /-- What the kernel says it does not do yet: no failure, but counted. -/
