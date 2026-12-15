@@ -88,11 +88,16 @@ Proved, on Lean's three standard axioms (`proofs/`):
 
 - `Surd.val_add`, `val_sub`, `val_mul`: the exact numbers add and multiply as the reals they are, roots of roots
   too, where no root in them is of a number below zero.
+- `Surd.sign_spec`, `lt_spec`, `le_spec`, `beq_spec`: what the kernel tells of their signs and order is so, by the quick look
+  at so many bits and by the recursion alike.
+- `Surd.inv_spec`, `div_spec`, `sqrt_spec`, `root_spec`: quotients are right, and a root that is found is the root.
+  These and the signs ask that a number be `Fit`, which the whole numbers and quotients are, and which every one of
+  these operations keeps.
 - `box_right`, `boxesCommon_right`, `sphere_right`: for these three cases the volume the kernel
   gives, run inside the proof checker, is the volume of the recipe's set of points as Mathlib
   defines volume.
 
-Not proved: signs, quotients and roots; the roots of polynomials (`Alg`); the enclosures; the trim and the measures in general;
+Not proved: the roots of polynomials (`Alg`); the enclosures; the trim and the measures in general;
 any area; the STEP writer. These are tested, not proved: by brep-bench, and by `Tests.lean`, which
 holds parts that touch to their exact volumes and random pairs of solids to laws of volume, and whose
 STEP files are checked by Open CASCADE. CI runs `Tests.lean` on every pull request, and brep-bench on what is merged to main.

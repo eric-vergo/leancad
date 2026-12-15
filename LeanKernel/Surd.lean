@@ -426,20 +426,28 @@ def last? : Surd → Option (Surd × Surd × Surd)
   | flat x => x.prime?.map fun p => let (a, b) := x.part p; (flat a, flat b, ofRat p)
   | ext a b r => some (a, b, r)
 
+/-- The root of a number above zero as it stands. -/
+def bare (r : Surd) : Option Surd := match r.rat? with
+  | some p => sqrtRat? p
+  | none => some (ext 0 1 r)
+
 /-- The root of a number above zero, where it is of the roots that are in the number, and of a rational's: if
 `√(a + b√r) = s + t√r` then `s² + t² r = a` and `2 s t = b`, so that `s²` is half of `a ± √(a² - b² r)`, which has no
 `√r` in it. -/
 def rootIn : Nat → Surd → Option Surd
-  | n, x => match x.rat?, n, x.last? with
-    | some q, _, _ => sqrtRat? q
-    | _, n + 1, some (a, b, r) => do
-      let norm := a * a - b * b * r
-      let m ← if norm.sign < 0 then none else rootIn n norm
-      let half := ofRat (1 / 2)
-      [(a + m) * half, (a - m) * half].findSome? fun t => if t.sign ≤ 0 then none else do
-        let s ← rootIn n t
-        return (s + b * half / s * (← match r.rat? with | some p => sqrtRat? p | none => some (ext 0 1 r))).abs
-    | _, _, _ => none
+  | 0, x => x.rat?.bind sqrtRat?
+  | n + 1, x => match x.rat? with
+    | some q => sqrtRat? q
+    | none => match x.last? with
+      | none => none
+      | some (a, b, r) => do
+        let norm := a * a - b * b * r
+        let m ← if norm.sign < 0 then none else rootIn n norm
+        let half := ofRat (1 / 2)
+        [(a + m) * half, (a - m) * half].findSome? fun t => if t.sign ≤ 0 then none else do
+          let s ← rootIn n t
+          let w ← bare r
+          return (s + b * half / s * w).abs
 
 /-- The root, where it is of no other roots than are in the number, or a sum of roots of whole numbers. -/
 def sqrt? (x : Surd) : Option Surd :=
