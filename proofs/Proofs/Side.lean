@@ -1,0 +1,228 @@
+/-
+Which side of a surface a point is on, as the kernel tells it in exact numbers, as it tells it over a whole box by
+enclosures, and as it is over the reals, are one; and a surface carried by a frame holds what was carried.
+-/
+import LeanKernel.Solid
+import Proofs.Enclose
+
+namespace LeanKernel
+
+noncomputable instance : Arith ℝ := ⟨Surd.val⟩
+
+/-! ### One polynomial, in numbers of any kind -/
+
+/-- Each number of the one is as `R` says to that of the other, whatever is worked out of them. -/
+structure Alike {α β : Type} [Arith α] [Arith β] (R : α → β → Prop) : Prop where
+  add : ∀ {a b c d}, R a b → R c d → R (a + c) (b + d)
+  sub : ∀ {a b c d}, R a b → R c d → R (a - c) (b - d)
+  mul : ∀ {a b c d}, R a b → R c d → R (a * c) (b * d)
+  of : ∀ {x : Surd}, x.Fit → R (Arith.of x) (Arith.of x)
+
+variable {α β : Type} [Arith α] [Arith β] {R : α → β → Prop}
+
+def V3.Rel (R : α → β → Prop) (a : V3 α) (b : V3 β) : Prop := R a.x b.x ∧ R a.y b.y ∧ R a.z b.z
+def V3.Fit (a : P3) : Prop := a.x.Fit ∧ a.y.Fit ∧ a.z.Fit
+
+theorem Alike.sub3 (h : Alike R) {a c : V3 α} {b d : V3 β} (k : a.Rel R b) (l : c.Rel R d) : (a - c).Rel R (b - d) :=
+  ⟨h.sub k.1 l.1, h.sub k.2.1 l.2.1, h.sub k.2.2 l.2.2⟩
+theorem Alike.dot (h : Alike R) {a c : V3 α} {b d : V3 β} (k : a.Rel R b) (l : c.Rel R d) : R (a.dot c) (b.dot d) :=
+  h.add (h.add (h.mul k.1 l.1) (h.mul k.2.1 l.2.1)) (h.mul k.2.2 l.2.2)
+theorem Alike.of3 (h : Alike R) {a : P3} (k : a.Fit) : (V3.of a : V3 α).Rel R (V3.of a) := ⟨h.of k.1, h.of k.2.1, h.of k.2.2⟩
+
+section
+open Surd
+theorem fit_dot {a b : P3} (h : a.Fit) (k : b.Fit) : (a.dot b).Fit :=
+  (add_fit (add_fit (mul_fit h.1 k.1).1 (mul_fit h.2.1 k.2.1).1).1 (mul_fit h.2.2 k.2.2).1).1
+theorem fit_cross {a b : P3} (h : a.Fit) (k : b.Fit) : (a.cross b).Fit :=
+  ⟨(sub_fit (mul_fit h.2.1 k.2.2).1 (mul_fit h.2.2 k.2.1).1).1, (sub_fit (mul_fit h.2.2 k.1).1 (mul_fit h.1 k.2.2).1).1,
+    (sub_fit (mul_fit h.1 k.2.1).1 (mul_fit h.2.1 k.1).1).1⟩
+theorem fit_inv {a : Surd} (h : a.Fit) : (1 / a).Fit := (div_spec (fit_ofRat 1) h).1
+end
+
+/-- The numbers a surface is given by are fit. -/
+def Surf.Fit : Surf → Prop
+  | .plane n d => n.Fit ∧ d.Fit
+  | .sphere c r2 => c.Fit ∧ r2.Fit
+  | .cyl c a r2 => c.Fit ∧ a.Fit ∧ r2.Fit
+  | .cone c a k2 => c.Fit ∧ a.Fit ∧ k2.Fit
+  | .torus c a R r => c.Fit ∧ a.Fit ∧ R.Fit ∧ r.Fit
+  | .quad c a p q s => c.Fit ∧ a.Fit ∧ p.Fit ∧ q.Fit ∧ s.Fit
+  | .tube c u w => c.Fit ∧ u.Fit ∧ w.Fit
+  | .egg c u v w => c.Fit ∧ u.Fit ∧ v.Fit ∧ w.Fit
+  | .saddle c u v w => c.Fit ∧ u.Fit ∧ v.Fit ∧ w.Fit
+
+theorem Alike.twice (h : Alike R) {c : P3} {r s : Surd} (hc : c.Fit) (hr : r.Fit) (hs : s.Fit) {p : V3 α} {q : V3 β}
+    (k : p.Rel R q) : R (Surf.twice c r s p) (Surf.twice c r s q) :=
+  h.add (h.dot (h.sub3 k (h.of3 hc)) (h.sub3 k (h.of3 hc)))
+    (h.of (Surd.sub_fit (Surd.mul_fit hr hr).1 (Surd.mul_fit hs hs).1).1)
+
+/-- **A surface's polynomial is one and the same, in whatever it is worked out.** -/
+theorem Alike.poly (h : Alike R) {s : Surf} (hs : s.Fit) {p : V3 α} {q : V3 β} (k : p.Rel R q) : R (s.poly p) (s.poly q) := by
+  have one : (1 : Surd).Fit := Surd.fit_ofRat 1
+  have four : (4 : Surd).Fit := Surd.fit_ofRat 4
+  cases s with
+  | plane n d => exact h.sub (h.dot (h.of3 hs.1) k) (h.of hs.2)
+  | sphere c r2 => have w := h.sub3 k (h.of3 hs.1); exact h.sub (h.dot w w) (h.of hs.2)
+  | cyl c a r2 =>
+    have w := h.sub3 k (h.of3 hs.1); have e := h.dot (h.of3 hs.2.1) w
+    exact h.sub (h.sub (h.dot w w) (h.mul (h.of (fit_inv (fit_dot hs.2.1 hs.2.1))) (h.mul e e))) (h.of hs.2.2)
+  | cone c a k2 =>
+    have w := h.sub3 k (h.of3 hs.1); have e := h.dot (h.of3 hs.2.1) w
+    exact h.sub (h.dot w w) (h.mul (h.of (Surd.div_spec (Surd.add_fit one hs.2.2).1 (fit_dot hs.2.1 hs.2.1)).1) (h.mul e e))
+  | torus c a r s =>
+    have w := h.sub3 k (h.of3 hs.1); have e := h.dot (h.of3 hs.2.1) w; have w2 := h.dot w w
+    have rr := Surd.mul_fit hs.2.2.1 hs.2.2.1
+    have t := h.add w2 (h.of (Surd.sub_fit rr.1 (Surd.mul_fit hs.2.2.2 hs.2.2.2).1).1)
+    exact h.sub (h.mul t t) (h.mul (h.of (Surd.mul_fit (Surd.mul_fit four hs.2.2.1).1 hs.2.2.1).1)
+      (h.sub w2 (h.mul (h.of (fit_inv (fit_dot hs.2.1 hs.2.1))) (h.mul e e))))
+  | quad c a p q s =>
+    have w := h.sub3 k (h.of3 hs.1); have aa := fit_dot hs.2.1 hs.2.1
+    have e := h.mul (h.of (fit_inv aa)) (h.dot (h.of3 hs.2.1) w)
+    exact h.sub (h.sub (h.sub (h.dot w w) (h.mul (h.of (Surd.add_fit aa hs.2.2.2.2).1) (h.mul e e)))
+      (h.mul (h.of hs.2.2.2.1) e)) (h.of hs.2.2.1)
+  | tube c u w =>
+    have v := h.sub3 k (h.of3 hs.1); have a := fit_cross hs.2.1 hs.2.2
+    have m := fit_cross hs.2.2 a; have n := fit_cross a hs.2.1
+    have x := h.mul (h.of (fit_inv (fit_dot hs.2.1 m))) (h.dot (h.of3 m) v)
+    have y := h.mul (h.of (fit_inv (fit_dot hs.2.2 n))) (h.dot (h.of3 n) v)
+    exact h.sub (h.add (h.mul x x) (h.mul y y)) (h.of one)
+  | egg c u v w =>
+    have d := h.sub3 k (h.of3 hs.1)
+    have x := h.mul (h.of (fit_inv (fit_dot hs.2.1 hs.2.1))) (h.dot (h.of3 hs.2.1) d)
+    have y := h.mul (h.of (fit_inv (fit_dot hs.2.2.1 hs.2.2.1))) (h.dot (h.of3 hs.2.2.1) d)
+    have z := h.mul (h.of (fit_inv (fit_dot hs.2.2.2 hs.2.2.2))) (h.dot (h.of3 hs.2.2.2) d)
+    exact h.sub (h.add (h.add (h.mul x x) (h.mul y y)) (h.mul z z)) (h.of one)
+  | saddle c u v w =>
+    have d := h.sub3 k (h.of3 hs.1)
+    have x := h.mul (h.of (fit_inv (fit_dot hs.2.1 hs.2.1))) (h.dot (h.of3 hs.2.1) d)
+    have y := h.mul (h.of (fit_inv (fit_dot hs.2.2.1 hs.2.2.1))) (h.dot (h.of3 hs.2.2.1) d)
+    have z := h.mul (h.of (fit_inv (fit_dot hs.2.2.2 hs.2.2.2))) (h.dot (h.of3 hs.2.2.2) d)
+    exact h.sub z (h.mul x y)
+
+/-- An exact number and the real it is. -/
+def Is (x : Surd) (y : ℝ) : Prop := x.Fit ∧ x.val = y
+
+theorem is_alike : Alike Is where
+  add h k := ⟨(Surd.add_fit h.1 k.1).1, by rw [Surd.val_add, h.2, k.2]⟩
+  sub h k := ⟨(Surd.sub_fit h.1 k.1).1, by rw [Surd.val_sub, h.2, k.2]⟩
+  mul h k := ⟨(Surd.mul_fit h.1 k.1).1, by rw [Surd.val_mul h.1.real k.1.real, h.2, k.2]⟩
+  of h := ⟨h, rfl⟩
+
+theorem holds_alike : Alike Iv.Holds where
+  add := Iv.holds_add
+  sub := Iv.holds_sub
+  mul := Iv.holds_mul
+  of h := Iv.ofSurd_spec _ h.real
+
+/-- The point of space an exact one is. -/
+noncomputable def V3.real (p : P3) : V3 ℝ := ⟨p.x.val, p.y.val, p.z.val⟩
+
+theorem is_real {p : P3} (h : p.Fit) : p.Rel Is p.real := ⟨⟨h.1, rfl⟩, ⟨h.2.1, rfl⟩, ⟨h.2.2, rfl⟩⟩
+
+/-! ### Sides -/
+
+/-- Which side of a surface a point of space is on: -1 within, 1 out, 0 on it. `Surf.side` over the reals. -/
+noncomputable def Surf.sideAt (s : Surf) (p : V3 ℝ) : SignType :=
+  let v := SignType.sign (s.poly p)
+  match s with
+  | .cone c a _ => if (V3.of a).dot (p - V3.of c) < 0 then 1 else v
+  | .torus c _ R r =>
+    let k := Surf.twice c R r p
+    if R.val < 0 then (if k < 0 then -v else if k = 0 ∧ v = 0 then 0 else 1) else if k < 0 then -1 else v
+  | _ => v
+
+theorem sign_lt {x : Surd} (h : x.Fit) : x.sign < 0 ↔ x.val < 0 := by
+  have z : ∀ s : SignType, (s : ℤ) < 0 ↔ s = -1 := by decide
+  rw [Surd.sign_spec h, z, sign_eq_neg_one_iff]
+
+/-- **The side the kernel tells is the side the point is on.** -/
+theorem side_spec {s : Surf} (hs : s.Fit) {p : P3} (hp : p.Fit) : s.side p = (s.sideAt p.real : ℤ) := by
+  have k := is_real hp
+  have v := is_alike.poly hs k
+  have e : (s.poly p).sign = (SignType.sign (s.poly p.real) : ℤ) := by rw [Surd.sign_spec v.1, v.2]
+  cases s with
+  | cone c a k2 =>
+    have h := is_alike.dot (is_alike.of3 (R := Is) hs.2.1) (is_alike.sub3 k (is_alike.of3 hs.1))
+    have l : (a.dot (p - c)).sign < 0 ↔ (V3.of a).dot (p.real - V3.of c) < 0 := (sign_lt h.1).trans (by rw [h.2])
+    simp only [Surf.side, Surf.sideAt, l]
+    split_ifs
+    · rfl
+    · exact e
+  | torus c a R r =>
+    have t := is_alike.twice hs.1 hs.2.2.1 hs.2.2.2 k
+    have l : (Surf.twice c R r p).sign < 0 ↔ Surf.twice c R r p.real < 0 := (sign_lt t.1).trans (by rw [t.2])
+    have z : (Surf.twice c R r p).sign = 0 ↔ Surf.twice c R r p.real = 0 := (Surd.sign_eq_zero t.1).trans (by rw [t.2])
+    have y : ((Surf.torus c a R r).poly p).sign = 0 ↔ SignType.sign ((Surf.torus c a R r).poly p.real) = 0 := by
+      rw [Surd.sign_eq_zero v.1, v.2, sign_eq_zero_iff]
+    simp only [Surf.side, Surf.sideAt, sign_lt hs.2.2.1, l, z, y, Bool.and_eq_true, decide_eq_true_iff]
+    rw [e]
+    generalize SignType.sign ((Surf.torus c a R r).poly p.real) = w
+    split_ifs <;> first | rfl | (cases w <;> rfl)
+  | _ => exact e
+
+/-- **What is told of a whole box is so at each point of it.** -/
+theorem sideIv_spec {s : Surf} (hs : s.Fit) {b : V3 Iv} {p : V3 ℝ} (k : b.Rel Iv.Holds p) {w : Bool}
+    (h : s.sideIv b = some w) : s.sideAt p = if w then -1 else 1 := by
+  have v := holds_alike.poly hs k
+  have neg : (s.poly b).hi < 0 → SignType.sign (s.poly p) = -1 := fun l =>
+    sign_neg (v.2.trans_lt (by exact_mod_cast l))
+  have pos : 0 < (s.poly b).lo → SignType.sign (s.poly p) = 1 := fun l =>
+    sign_pos (lt_of_lt_of_le (by exact_mod_cast l) v.1)
+  cases s with
+  | cone c a k2 =>
+    have e := holds_alike.dot (holds_alike.of3 (R := Iv.Holds) hs.2.1) (holds_alike.sub3 k (holds_alike.of3 hs.1))
+    simp only [Surf.sideIv, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_iff] at h
+    simp only [Surf.sideAt]
+    split_ifs at h with c1 c2
+    · obtain rfl := Option.some.inj h
+      rcases c1 with c1 | c1
+      · rw [ite_eq_left (e.2.trans_lt (by exact_mod_cast c1))]; rfl
+      · rw [pos c1]; simp
+    · obtain rfl := Option.some.inj h
+      rw [ite_eq_right (not_lt.2 (le_trans (by exact_mod_cast c2.2.le) e.1)), neg c2.1]; rfl
+  | torus c a R r =>
+    have e := holds_alike.twice hs.1 hs.2.2.1 hs.2.2.2 k
+    have en : (Surf.twice c R r b).hi < 0 → Surf.twice c R r p < 0 := fun l => e.2.trans_lt (by exact_mod_cast l)
+    have ep : 0 < (Surf.twice c R r b).lo → 0 < Surf.twice c R r p := fun l => lt_of_lt_of_le (by exact_mod_cast l) e.1
+    have z : ∀ s : SignType, (s : ℤ) > 0 ↔ s = 1 := by decide
+    have rp : R.sign > 0 ↔ 0 < R.val := by rw [Surd.sign_spec hs.2.2.1, z, sign_eq_one_iff]
+    simp only [Surf.sideIv, rp, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_iff] at h
+    have sq : R.val = 0 → (Surf.torus c a R r).poly p = Surf.twice c R r p * Surf.twice c R r p := by
+      intro o
+      have f : (4 * R * R).val = 0 := by
+        have four : (4 : Surd).Fit := Surd.fit_ofRat 4
+        rw [Surd.val_mul (Surd.mul_fit four hs.2.2.1).1.real hs.2.2.1.real, o, mul_zero]
+      change _ - (4 * R * R).val * _ = _
+      rw [f, zero_mul, sub_zero]; rfl
+    simp only [Surf.sideAt]
+    split_ifs at h with c0 c1 c2 c1 c2 <;> obtain rfl := Option.some.inj h
+    · rw [ite_eq_right (not_lt.2 c0.le)]
+      rcases c1 with c1 | c1
+      · rw [ite_eq_left (en c1)]; rfl
+      · rw [neg c1]; simp
+    · rw [ite_eq_right (not_lt.2 c0.le), ite_eq_right (not_lt.2 (ep c2.2).le), pos c2.1]; rfl
+    · rw [ite_eq_right Bool.false_ne_true]
+      rcases c1 with c1 | c1
+      · have k0 := ep c1
+        rw [ite_eq_right (not_lt.2 k0.le), ite_eq_right (show ¬(Surf.twice c R r p = 0 ∧ SignType.sign ((Surf.torus c a R r).poly p) = 0) from fun h => k0.ne' h.1)]
+        split_ifs with a1
+        · rfl
+        · exact absurd ‹_› (not_lt.2 k0.le)
+        · rw [sq (le_antisymm (not_lt.1 c0) (not_lt.1 a1)), sign_pos (mul_pos k0 k0)]
+      · have m := neg c1
+        split_ifs with a1 a2 a3 a4
+        · rw [m]; rfl
+        · rw [m] at a3; exact absurd a3.2 (by decide)
+        · rfl
+        · rw [sq (le_antisymm (not_lt.1 c0) (not_lt.1 a1)), sign_eq_neg_one_iff] at m
+          exact absurd m (not_lt.2 (mul_self_nonneg _))
+        · rw [sq (le_antisymm (not_lt.1 c0) (not_lt.1 a1)), sign_eq_neg_one_iff] at m
+          exact absurd m (not_lt.2 (mul_self_nonneg _))
+    · rw [ite_eq_left (en c2.1), ite_eq_left (en c2.1), pos c2.2]; simp
+  | _ =>
+    simp only [Surf.sideIv] at h
+    split_ifs at h with c1 c2 <;> obtain rfl := Option.some.inj h
+    · exact neg c1
+    · exact pos c2
+
+end LeanKernel

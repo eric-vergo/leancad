@@ -95,13 +95,16 @@ Proved, on Lean's three standard axioms (`proofs/`):
   these operations keeps.
 - `Iv.ofSurd_spec`, `piTo_spec`, `atan_spec`, `acos_spec` and the rest: an enclosure holds the number it is of, to
   however many bits it is asked for.
+- `side_spec`, `sideIv_spec`: the side of a surface the kernel tells a point is on is the side it is on, of every kind of
+  surface, and what is told of a whole box is so at each point of it.
+- `placed_spec`: a surface moved, turned or scaled has each carried point on the side that the point was on.
 - `Brep.tell_spec`, `settle_spec`, `idle_spec`, `faceAt_none`, `faceAt_some`: what is decided of a recipe from the sides that
   are known holds whichever way the others are, and is where the solid, as a set of points, has its boundary.
 - `box_right`, `boxesCommon_right`, `sphere_right`: for these three cases the volume the kernel
   gives, run inside the proof checker, is the volume of the recipe's set of points as Mathlib
   defines volume.
 
-Not proved: the roots of polynomials (`Alg`); that the sides are known where they are said to be; the trim and the measures in general;
+Not proved: the roots of polynomials (`Alg`); where curves cross and what meets them; the trim and the measures in general;
 any area; the STEP writer. These are tested, not proved: by brep-bench, and by `Tests.lean`, which
 holds parts that touch to their exact volumes and random pairs of solids to laws of volume, and whose
 STEP files are checked by Open CASCADE. CI runs `Tests.lean` on every pull request, and brep-bench on what is merged to main.

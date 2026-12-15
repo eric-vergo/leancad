@@ -35,6 +35,24 @@ def mapped (f : Surf → Res (Surf × Bool)) (g : Box → Box) : Solid → Res S
   | inter a b => do return inter (← a.mapped f g) (← b.mapped f g)
   | diff a b => do return diff (← a.mapped f g) (← b.mapped f g)
 
+/-- `x·i + y·j + z·k` -/
+def _root_.LeanKernel.V3.way {α : Type} [Arith α] (i j k v : V3 α) : V3 α := i.smul v.x + j.smul v.y + k.smul v.z
+
+/-- A surface carried by a frame of three ways of one length `l`, square to each other, `l2` its square. -/
+def _root_.LeanKernel.Surf.placed (s : Surf) (o i j k : P3) (l2 l : Surd) : Surf :=
+  let way := V3.way i j k
+  let at_ := fun (p : P3) => o + way p
+  match s with
+  | .plane n d => let m := way n; .plane m (d * l2 + m.dot o)
+  | .sphere c r2 => .sphere (at_ c) (r2 * l2)
+  | .cyl c a r2 => .cyl (at_ c) (way a) (r2 * l2)
+  | .cone c a k2 => .cone (at_ c) (way a) k2
+  | .torus c a R r => .torus (at_ c) (way a) (R * l) (r * l)
+  | .quad c a p q s => .quad (at_ c) (way a) (p * l2) (q * l2) (s * l2)
+  | .tube c u w => .tube (at_ c) (way u) (way w)
+  | .egg c u v w => .egg (at_ c) (way u) (way v) (way w)
+  | .saddle c u v w => .saddle (at_ c) (way u) (way v) (way w)
+
 /-- `(x, y, z)` carried to `o + x·i + y·j + z·k`: `i`, `j`, `k` of one length, square to each
 other. Their length scales the solid. -/
 def placed (s : Solid) (o i j k : P3) : Res Solid := do
@@ -42,18 +60,6 @@ def placed (s : Solid) (o i j k : P3) : Res Solid := do
   if j.dot j != l2 || k.dot k != l2 || !(i.dot j).isZero || !(j.dot k).isZero || !(k.dot i).isZero then
     throw "placed by a frame that is not square"
   let l ← rootOf "a frame's length" l2
-  let way := fun (v : P3) => i.smul v.x + j.smul v.y + k.smul v.z
-  let at_ := fun (p : P3) => o + way p
-  let surf := fun (s : Surf) => (match s with
-    | .plane n d => let m := way n; .plane m (d * l2 + m.dot o)
-    | .sphere c r2 => .sphere (at_ c) (r2 * l2)
-    | .cyl c a r2 => .cyl (at_ c) (way a) (r2 * l2)
-    | .cone c a k2 => .cone (at_ c) (way a) k2
-    | .torus c a R r => .torus (at_ c) (way a) (R * l) (r * l)
-    | .quad c a p q s => .quad (at_ c) (way a) (p * l2) (q * l2) (s * l2)
-    | .tube c u w => .tube (at_ c) (way u) (way w)
-    | .egg c u v w => .egg (at_ c) (way u) (way v) (way w)
-    | .saddle c u v w => .saddle (at_ c) (way u) (way v) (way w) : Surf)
   let box := fun (b : Box) =>
     let v := b.ivs
     let of := fun (o x y z : Surd) => Iv.ofSurd o + v.x * Iv.ofSurd x + v.y * Iv.ofSurd y + v.z * Iv.ofSurd z
@@ -61,7 +67,7 @@ def placed (s : Solid) (o i j k : P3) : Res Solid := do
     let y := of o.y i.y j.y k.y
     let z := of o.z i.z j.z k.z
     (⟨(x.lo, y.lo, z.lo), (x.hi, y.hi, z.hi)⟩ : Box)
-  s.mapped (fun s => .ok (surf s, false)) box
+  s.mapped (fun s => .ok (s.placed o i j k l2 l, false)) box
 
 def moved (s : Solid) (o : P3) : Res Solid := s.placed o (vec 1 0 0) (vec 0 1 0) (vec 0 0 1)
 def scaled (s : Solid) (k : Surd) : Res Solid := s.placed (vec 0 0 0) (vec k 0 0) (vec 0 k 0) (vec 0 0 k)

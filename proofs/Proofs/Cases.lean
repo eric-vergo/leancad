@@ -10,12 +10,11 @@ import BrepBench.primitives.box
 import BrepBench.primitives.cylinder
 import BrepBench.primitives.sphere
 import Proofs.Slices
-import Proofs.Sign
+import Proofs.Placed
 
 namespace LeanKernel
 open MeasureTheory
 
-noncomputable instance : Arith ℝ := ⟨Surd.val⟩
 
 abbrev Space := EuclideanSpace ℝ (Fin 3)
 def coords (p : Space) : V3 ℝ := ⟨p 0, p 1, p 2⟩

@@ -1,0 +1,285 @@
+/-
+A surface carried by a frame of three ways of one length, square to each other, holds just what was carried: so
+a solid moved, turned, or made larger or smaller is the same solid.
+-/
+import Proofs.Side
+
+namespace LeanKernel
+
+theorem V3.ext' {a b : V3 ℝ} (h : a.x = b.x) (k : a.y = b.y) (l : a.z = b.z) : a = b := by cases a; cases b; simp_all
+
+/-- Three ways of one length, its square `l2`, square to each other. -/
+structure Frame (i j k : V3 ℝ) (l2 : ℝ) : Prop where
+  ii : i.dot i = l2
+  jj : j.dot j = l2
+  kk : k.dot k = l2
+  ij : i.dot j = 0
+  jk : j.dot k = 0
+  ki : k.dot i = 0
+
+section
+variable {i j k : V3 ℝ} {l2 : ℝ}
+
+theorem smul_x (c : ℝ) (a : V3 ℝ) : (a.smul c).x = c * a.x := rfl
+theorem smul_y (c : ℝ) (a : V3 ℝ) : (a.smul c).y = c * a.y := rfl
+theorem smul_z (c : ℝ) (a : V3 ℝ) : (a.smul c).z = c * a.z := rfl
+theorem add_x (a b : V3 ℝ) : (a + b).x = a.x + b.x := rfl
+theorem add_y (a b : V3 ℝ) : (a + b).y = a.y + b.y := rfl
+theorem add_z (a b : V3 ℝ) : (a + b).z = a.z + b.z := rfl
+theorem sub_x (a b : V3 ℝ) : (a - b).x = a.x - b.x := rfl
+theorem sub_y (a b : V3 ℝ) : (a - b).y = a.y - b.y := rfl
+theorem sub_z (a b : V3 ℝ) : (a - b).z = a.z - b.z := rfl
+
+/-- Lengths and angles are carried. -/
+theorem Frame.dot (f : Frame i j k l2) (a b : V3 ℝ) : (V3.way i j k a).dot (V3.way i j k b) = l2 * a.dot b := by
+  have ii := f.ii; have jj := f.jj; have kk := f.kk; have ij := f.ij; have jk := f.jk; have ki := f.ki
+  simp only [V3.dot, V3.way, smul_x, smul_y, smul_z, add_x, add_y, add_z] at *
+  linear_combination a.x * b.x * ii + a.y * b.y * jj + a.z * b.z * kk + (a.x * b.y + a.y * b.x) * ij +
+    (a.y * b.z + a.z * b.y) * jk + (a.z * b.x + a.x * b.z) * ki
+
+theorem way_sub (o a b : V3 ℝ) : (o + V3.way i j k a) - (o + V3.way i j k b) = V3.way i j k (a - b) := by
+  apply V3.ext' <;> simp only [V3.way, smul_x, smul_y, smul_z, add_x, add_y, add_z, sub_x, sub_y, sub_z] <;> ring
+
+theorem dot_add (a b c : V3 ℝ) : a.dot (b + c) = a.dot b + a.dot c := by
+  simp only [V3.dot, add_x, add_y, add_z]; ring
+theorem dot_comm (a b : V3 ℝ) : a.dot b = b.dot a := by simp only [V3.dot]; ring
+
+/-- `w × (u × w)` along `v`, by lengths and angles alone; and `(u × w) × u`. -/
+theorem cross_dot (u w v : V3 ℝ) : (w.cross (u.cross w)).dot v = w.dot w * u.dot v - w.dot u * w.dot v := by
+  simp only [V3.dot, V3.cross]; ring
+theorem cross_dot' (u w v : V3 ℝ) : ((u.cross w).cross u).dot v = u.dot u * w.dot v - u.dot w * u.dot v := by
+  simp only [V3.dot, V3.cross]; ring
+end
+
+/-! ### The surface's numbers, as reals -/
+
+theorem of_real (p : P3) : (V3.of p : V3 ℝ) = p.real := rfl
+
+section
+open Surd
+variable {a b : P3}
+theorem real_dot (h : a.Fit) (k : b.Fit) : (a.dot b).val = a.real.dot b.real :=
+  (is_alike.dot (is_real h) (is_real k)).2
+theorem real_cross (h : a.Fit) (k : b.Fit) : (a.cross b).real = a.real.cross b.real := by
+  have m := fun {x y : Surd} (h : x.Fit) (k : y.Fit) => val_mul h.real k.real
+  apply V3.ext' <;> simp only [V3.real, V3.cross, val_sub]
+  · rw [m h.2.1 k.2.2, m h.2.2 k.2.1]
+  · rw [m h.2.2 k.1, m h.1 k.2.2]
+  · rw [m h.1 k.2.1, m h.2.1 k.1]
+theorem fit_smul {c : Surd} (hc : c.Fit) (h : a.Fit) : (a.smul c).Fit :=
+  ⟨(mul_fit hc h.1).1, (mul_fit hc h.2.1).1, (mul_fit hc h.2.2).1⟩
+theorem fit_add3 (h : a.Fit) (k : b.Fit) : (a + b).Fit := ⟨(add_fit h.1 k.1).1, (add_fit h.2.1 k.2.1).1, (add_fit h.2.2 k.2.2).1⟩
+theorem real_add (a b : P3) : (a + b).real = a.real + b.real := by
+  apply V3.ext' <;> exact val_add _ _
+theorem real_smul {c : Surd} (hc : c.Fit) (h : a.Fit) : (a.smul c).real = a.real.smul c.val := by
+  apply V3.ext'
+  · exact val_mul hc.real h.1.real
+  · exact val_mul hc.real h.2.1.real
+  · exact val_mul hc.real h.2.2.real
+
+variable {i j k : P3}
+theorem fit_way (hi : i.Fit) (hj : j.Fit) (hk : k.Fit) (h : a.Fit) : (V3.way i j k a).Fit :=
+  fit_add3 (fit_add3 (fit_smul h.1 hi) (fit_smul h.2.1 hj)) (fit_smul h.2.2 hk)
+theorem real_way (hi : i.Fit) (hj : j.Fit) (hk : k.Fit) (h : a.Fit) :
+    (V3.way i j k a).real = V3.way i.real j.real k.real a.real := by
+  unfold V3.way
+  rw [real_add, real_add, real_smul h.1 hi, real_smul h.2.1 hj, real_smul h.2.2 hk]; rfl
+theorem val_inv {x : Surd} (h : x.Fit) : (1 / x).val = 1 / x.val := by
+  have o : (1 : Surd).Fit := Surd.fit_ofRat 1
+  rw [(div_spec o h).2, val_one]
+end
+
+theorem sign_scaled {c x : ℝ} (h : 0 < c) : SignType.sign (c * x) = SignType.sign x := by
+  rw [sign_mul, sign_pos h, one_mul]
+
+/-- **A surface carried by a frame has each carried point on the side that the point was on.** -/
+theorem placed_spec {s : Surf} (hs : s.Fit) {o i j k : P3} {l2 l : Surd} (ho : o.Fit) (hi : i.Fit) (hj : j.Fit)
+    (hk : k.Fit) (h2 : l2.Fit) (hl : l.Fit) (f : Frame i.real j.real k.real l2.val) (ll : l.val = √l2.val) (pos : 0 < l2.val)
+    (p : V3 ℝ) : (s.placed o i j k l2 l).sideAt (o.real + V3.way i.real j.real k.real p) = s.sideAt p := by
+  have W := fun {a : P3} (h : a.Fit) => real_way hi hj hk h
+  have F := fun {a : P3} (h : a.Fit) => fit_way hi hj hk h
+  have A := fun {a : P3} (h : a.Fit) => (real_add o (V3.way i j k a)).trans (congrArg _ (W h))
+  have dd := fun {a b : P3} (h : a.Fit) (m : b.Fit) => (real_dot (F h) (F m)).trans (by rw [W h, W m, f.dot, ← real_dot h m])
+  have m := fun {x y : Surd} (h : x.Fit) (k : y.Fit) => Surd.val_mul h.real k.real
+  have l0 : 0 < l.val := ll ▸ Real.sqrt_pos.2 pos
+  have l22 : l.val * l.val = l2.val := by rw [ll, Real.mul_self_sqrt pos.le]
+  have n0 := pos.ne'
+  cases s with
+  | plane n d =>
+    have e : ((Surf.plane n d).placed o i j k l2 l).poly (o.real + V3.way i.real j.real k.real p) =
+        l2.val * (Surf.plane n d).poly p := by
+      change (V3.way i j k n).real.dot _ - (d * l2 + (V3.way i j k n).dot o).val = l2.val * (n.real.dot p - d.val)
+      rw [dot_add, Surd.val_add, m hs.2 h2, real_dot (F hs.1) ho, W hs.1, f.dot]; ring
+    change SignType.sign _ = SignType.sign _
+    rw [e, sign_scaled pos]
+  | sphere c r2 =>
+    have e : ((Surf.sphere c r2).placed o i j k l2 l).poly (o.real + V3.way i.real j.real k.real p) =
+        l2.val * (Surf.sphere c r2).poly p := by
+      change V3.dot (_ - (o + V3.way i j k c).real) (_ - (o + V3.way i j k c).real) - (r2 * l2).val = l2.val * (V3.dot (p - c.real) (p - c.real) - r2.val)
+      rw [A hs.1, way_sub, f.dot, m hs.2 h2]; ring
+    change SignType.sign _ = SignType.sign _
+    rw [e, sign_scaled pos]
+  | cyl c a r2 =>
+    have e : ((Surf.cyl c a r2).placed o i j k l2 l).poly (o.real + V3.way i.real j.real k.real p) =
+        l2.val * (Surf.cyl c a r2).poly p := by
+      change V3.dot (_ - (o + V3.way i j k c).real) (_ - (o + V3.way i j k c).real) - (1 / (V3.way i j k a).dot (V3.way i j k a)).val *
+        ((V3.way i j k a).real.dot (_ - (o + V3.way i j k c).real) * (V3.way i j k a).real.dot (_ - (o + V3.way i j k c).real)) - (r2 * l2).val =
+        l2.val * (V3.dot (p - c.real) (p - c.real) - (1 / a.dot a).val * (a.real.dot (p - c.real) * a.real.dot (p - c.real)) - r2.val)
+      rw [A hs.1, way_sub, W hs.2.1, f.dot, f.dot, m hs.2.2 h2, val_inv (fit_dot (F hs.2.1) (F hs.2.1)), dd hs.2.1 hs.2.1,
+        val_inv (fit_dot hs.2.1 hs.2.1)]
+      rcases eq_or_ne (a.dot a).val 0 with z | z
+      · rw [z]; simp; ring
+      · field_simp
+    change SignType.sign _ = SignType.sign _
+    rw [e, sign_scaled pos]
+  | cone c a k2 =>
+    have one : (1 : Surd).Fit := Surd.fit_ofRat 1
+    have g := (Surd.add_fit one hs.2.2).1
+    have h : (V3.of (V3.way i j k a) : V3 ℝ).dot (o.real + V3.way i.real j.real k.real p - V3.of (o + V3.way i j k c)) =
+        l2.val * (V3.of a : V3 ℝ).dot (p - V3.of c) := by
+      rw [of_real, of_real, A hs.1, way_sub, W hs.2.1, f.dot]; rfl
+    have e : ((Surf.cone c a k2).placed o i j k l2 l).poly (o.real + V3.way i.real j.real k.real p) =
+        l2.val * (Surf.cone c a k2).poly p := by
+      change V3.dot (_ - (o + V3.way i j k c).real) (_ - (o + V3.way i j k c).real) - ((1 + k2) / (V3.way i j k a).dot (V3.way i j k a)).val *
+        ((V3.way i j k a).real.dot (_ - (o + V3.way i j k c).real) * (V3.way i j k a).real.dot (_ - (o + V3.way i j k c).real)) =
+        l2.val * (V3.dot (p - c.real) (p - c.real) - ((1 + k2) / a.dot a).val * (a.real.dot (p - c.real) * a.real.dot (p - c.real)))
+      rw [A hs.1, way_sub, W hs.2.1, f.dot, f.dot, (Surd.div_spec g (fit_dot (F hs.2.1) (F hs.2.1))).2, dd hs.2.1 hs.2.1,
+        (Surd.div_spec g (fit_dot hs.2.1 hs.2.1)).2]
+      rcases eq_or_ne (a.dot a).val 0 with z | z
+      · rw [z]; simp
+      · field_simp
+    change (if (V3.of (V3.way i j k a) : V3 ℝ).dot (_ - V3.of (o + V3.way i j k c)) < 0 then (1 : SignType) else SignType.sign _) =
+      if (V3.of a : V3 ℝ).dot (p - V3.of c) < 0 then 1 else SignType.sign _
+    rw [h, e, sign_scaled pos]
+    simp only [mul_neg_iff, pos, pos.not_gt, true_and, false_and, or_false]
+  | torus c a R r =>
+    have four : (4 : Surd).Fit := Surd.fit_ofRat 4
+    have Rl := Surd.mul_fit hs.2.2.1 hl
+    have rl := Surd.mul_fit hs.2.2.2 hl
+    have q := fun {x y : Surd} (h : x.Fit) (k : y.Fit) => (Surd.val_sub (x * x) (y * y)).trans (by rw [m h h, m k k])
+    have b1 : ((R * l) * (R * l) - (r * l) * (r * l)).val = l2.val * (R * R - r * r).val := by
+      rw [q Rl.1 rl.1, q hs.2.2.1 hs.2.2.2, m hs.2.2.1 hl, m hs.2.2.2 hl, ← l22]; ring
+    have b2 : (4 * (R * l) * (R * l)).val = l2.val * (4 * R * R).val := by
+      rw [m (Surd.mul_fit four Rl.1).1 Rl.1, m four Rl.1, m (Surd.mul_fit four hs.2.2.1).1 hs.2.2.1, m four hs.2.2.1,
+        m hs.2.2.1 hl, ← l22]; ring
+    have t : Surf.twice (o + V3.way i j k c) (R * l) (r * l) (o.real + V3.way i.real j.real k.real p) =
+        l2.val * Surf.twice c R r p := by
+      change V3.dot (_ - (o + V3.way i j k c).real) (_ - (o + V3.way i j k c).real) + ((R * l) * (R * l) - (r * l) * (r * l)).val =
+        l2.val * (V3.dot (p - c.real) (p - c.real) + (R * R - r * r).val)
+      rw [A hs.1, way_sub, f.dot, b1]; ring
+    have e : ((Surf.torus c a R r).placed o i j k l2 l).poly (o.real + V3.way i.real j.real k.real p) =
+        (l2.val * l2.val) * (Surf.torus c a R r).poly p := by
+      change (V3.dot (_ - (o + V3.way i j k c).real) (_ - (o + V3.way i j k c).real) + ((R * l) * (R * l) - (r * l) * (r * l)).val) *
+          (V3.dot (_ - (o + V3.way i j k c).real) (_ - (o + V3.way i j k c).real) + ((R * l) * (R * l) - (r * l) * (r * l)).val) -
+          (4 * (R * l) * (R * l)).val * (V3.dot (_ - (o + V3.way i j k c).real) (_ - (o + V3.way i j k c).real) -
+            (1 / (V3.way i j k a).dot (V3.way i j k a)).val *
+            ((V3.way i j k a).real.dot (_ - (o + V3.way i j k c).real) * (V3.way i j k a).real.dot (_ - (o + V3.way i j k c).real))) =
+        (l2.val * l2.val) * ((V3.dot (p - c.real) (p - c.real) + (R * R - r * r).val) * (V3.dot (p - c.real) (p - c.real) + (R * R - r * r).val) -
+          (4 * R * R).val * (V3.dot (p - c.real) (p - c.real) - (1 / a.dot a).val * (a.real.dot (p - c.real) * a.real.dot (p - c.real))))
+      rw [A hs.1, way_sub, W hs.2.1, f.dot, f.dot, b1, b2, val_inv (fit_dot (F hs.2.1) (F hs.2.1)), dd hs.2.1 hs.2.1,
+        val_inv (fit_dot hs.2.1 hs.2.1)]
+      rcases eq_or_ne (a.dot a).val 0 with z | z
+      · rw [z]; simp; ring
+      · field_simp
+    have R0 : (R * l).val < 0 ↔ R.val < 0 := by
+      rw [m hs.2.2.1 hl]; simp only [mul_neg_iff, l0, l0.not_gt, and_true, and_false, false_or]
+    have k1 : Surf.twice (o + V3.way i j k c) (R * l) (r * l) (o.real + V3.way i.real j.real k.real p) < 0 ↔ Surf.twice c R r p < 0 := by
+      rw [t]; simp only [mul_neg_iff, pos, pos.not_gt, true_and, false_and, or_false]
+    have k2 : Surf.twice (o + V3.way i j k c) (R * l) (r * l) (o.real + V3.way i.real j.real k.real p) = 0 ↔ Surf.twice c R r p = 0 := by
+      rw [t, mul_eq_zero]; simp only [n0, false_or]
+    have v : SignType.sign ((Surf.torus (o + V3.way i j k c) (V3.way i j k a) (R * l) (r * l)).poly (o.real + V3.way i.real j.real k.real p)) =
+        SignType.sign ((Surf.torus c a R r).poly p) := by
+      refine Eq.trans ?_ (sign_scaled (mul_pos pos pos)); exact congrArg _ e
+    simp only [Surf.placed, Surf.sideAt, R0, k1, k2, v]
+  | quad c a x y z =>
+    have aa := fit_dot hs.2.1 hs.2.1
+    have aw := fit_dot (F hs.2.1) (F hs.2.1)
+    have e : ((Surf.quad c a x y z).placed o i j k l2 l).poly (o.real + V3.way i.real j.real k.real p) =
+        l2.val * (Surf.quad c a x y z).poly p := by
+      change V3.dot (_ - (o + V3.way i j k c).real) (_ - (o + V3.way i j k c).real) - ((V3.way i j k a).dot (V3.way i j k a) + z * l2).val *
+          (((1 / (V3.way i j k a).dot (V3.way i j k a)).val * (V3.way i j k a).real.dot (_ - (o + V3.way i j k c).real)) *
+            ((1 / (V3.way i j k a).dot (V3.way i j k a)).val * (V3.way i j k a).real.dot (_ - (o + V3.way i j k c).real))) -
+          (y * l2).val * ((1 / (V3.way i j k a).dot (V3.way i j k a)).val * (V3.way i j k a).real.dot (_ - (o + V3.way i j k c).real)) - (x * l2).val =
+        l2.val * (V3.dot (p - c.real) (p - c.real) - (a.dot a + z).val * (((1 / a.dot a).val * a.real.dot (p - c.real)) * ((1 / a.dot a).val * a.real.dot (p - c.real))) -
+          y.val * ((1 / a.dot a).val * a.real.dot (p - c.real)) - x.val)
+      rw [A hs.1, way_sub, W hs.2.1, f.dot, f.dot, Surd.val_add, Surd.val_add, m hs.2.2.1 h2, m hs.2.2.2.1 h2, m hs.2.2.2.2 h2,
+        val_inv aw, dd hs.2.1 hs.2.1, val_inv aa]
+      rcases eq_or_ne (a.dot a).val 0 with z | z
+      · rw [z]; simp; ring
+      · field_simp
+    change SignType.sign _ = SignType.sign _
+    rw [e, sign_scaled pos]
+  | tube c u w =>
+    have x0 := fit_cross hs.2.1 hs.2.2
+    have x1 := fit_cross (F hs.2.1) (F hs.2.2)
+    -- How far along each half axis, by lengths and angles alone.
+    have g : ∀ {u w : P3} {v : V3 ℝ}, u.Fit → w.Fit →
+        (1 / u.dot (w.cross (u.cross w))).val * (w.cross (u.cross w)).real.dot v =
+          (w.real.dot w.real * u.real.dot v - w.real.dot u.real * w.real.dot v) /
+            (w.real.dot w.real * u.real.dot u.real - w.real.dot u.real * w.real.dot u.real) := by
+      intro u w v hu hw
+      have c1 := fit_cross hu hw; have c2 := fit_cross hw c1
+      rw [val_inv (fit_dot hu c2), real_dot hu c2, real_cross hw c1, real_cross hu hw, dot_comm u.real, cross_dot, cross_dot]; ring
+    have g' : ∀ {u w : P3} {v : V3 ℝ}, u.Fit → w.Fit →
+        (1 / w.dot ((u.cross w).cross u)).val * ((u.cross w).cross u).real.dot v =
+          (u.real.dot u.real * w.real.dot v - u.real.dot w.real * u.real.dot v) /
+            (u.real.dot u.real * w.real.dot w.real - u.real.dot w.real * u.real.dot w.real) := by
+      intro u w v hu hw
+      have c1 := fit_cross hu hw; have c2 := fit_cross c1 hu
+      rw [val_inv (fit_dot hw c2), real_dot hw c2, real_cross c1 hu, real_cross hu hw, dot_comm w.real, cross_dot', cross_dot']; ring
+    have q : ∀ x y : ℝ, (l2.val * l2.val * x) / (l2.val * l2.val * y) = x / y := fun x y =>
+      mul_div_mul_left _ _ (mul_ne_zero n0 n0)
+    have e : ((Surf.tube c u w).placed o i j k l2 l).poly (o.real + V3.way i.real j.real k.real p) = (Surf.tube c u w).poly p := by
+      have one : ∀ {u w : P3}, u.Fit → w.Fit → ∀ q : V3 ℝ, (Surf.tube c u w).poly q = (Surf.tube c u w).poly q := fun _ _ _ => rfl
+      change ((1 / (V3.way i j k u).dot ((V3.way i j k w).cross ((V3.way i j k u).cross (V3.way i j k w)))).val *
+            ((V3.way i j k w).cross ((V3.way i j k u).cross (V3.way i j k w))).real.dot (_ - (o + V3.way i j k c).real)) *
+          ((1 / (V3.way i j k u).dot ((V3.way i j k w).cross ((V3.way i j k u).cross (V3.way i j k w)))).val *
+            ((V3.way i j k w).cross ((V3.way i j k u).cross (V3.way i j k w))).real.dot (_ - (o + V3.way i j k c).real)) +
+          ((1 / (V3.way i j k w).dot (((V3.way i j k u).cross (V3.way i j k w)).cross (V3.way i j k u))).val *
+            (((V3.way i j k u).cross (V3.way i j k w)).cross (V3.way i j k u)).real.dot (_ - (o + V3.way i j k c).real)) *
+          ((1 / (V3.way i j k w).dot (((V3.way i j k u).cross (V3.way i j k w)).cross (V3.way i j k u))).val *
+            (((V3.way i j k u).cross (V3.way i j k w)).cross (V3.way i j k u)).real.dot (_ - (o + V3.way i j k c).real)) - (1 : Surd).val =
+        ((1 / u.dot (w.cross (u.cross w))).val * (w.cross (u.cross w)).real.dot (p - c.real)) *
+          ((1 / u.dot (w.cross (u.cross w))).val * (w.cross (u.cross w)).real.dot (p - c.real)) +
+          ((1 / w.dot ((u.cross w).cross u)).val * ((u.cross w).cross u).real.dot (p - c.real)) *
+          ((1 / w.dot ((u.cross w).cross u)).val * ((u.cross w).cross u).real.dot (p - c.real)) - (1 : Surd).val
+      rw [A hs.1, way_sub, g hs.2.1 hs.2.2, g' hs.2.1 hs.2.2, g (F hs.2.1) (F hs.2.2), g' (F hs.2.1) (F hs.2.2), W hs.2.1, W hs.2.2]
+      simp only [f.dot]
+      rw [← q (w.real.dot w.real * u.real.dot (p - c.real) - _), ← q (u.real.dot u.real * w.real.dot (p - c.real) - _)]
+      ring_nf
+    change SignType.sign _ = SignType.sign _
+    rw [e]
+  | egg c u v w =>
+    have g : ∀ {u : P3}, u.Fit → (1 / (V3.way i j k u).dot (V3.way i j k u)).val *
+        (V3.way i j k u).real.dot (o.real + V3.way i.real j.real k.real p - (o + V3.way i j k c).real) =
+        (1 / u.dot u).val * u.real.dot (p - c.real) := by
+      intro u hu
+      rw [A hs.1, way_sub, W hu, f.dot, val_inv (fit_dot (F hu) (F hu)), dd hu hu, val_inv (fit_dot hu hu)]
+      rcases eq_or_ne (u.dot u).val 0 with z | z
+      · rw [z]; simp
+      · field_simp
+    have e : ((Surf.egg c u v w).placed o i j k l2 l).poly (o.real + V3.way i.real j.real k.real p) = (Surf.egg c u v w).poly p := by
+      have a1 := g hs.2.1; have a2 := g hs.2.2.1; have a3 := g hs.2.2.2
+      simp only [Surf.placed, Surf.poly, of_real]
+      simp only [Arith.of] at a1 a2 a3 ⊢
+      rw [a1, a2, a3]
+    change SignType.sign _ = SignType.sign _
+    rw [e]
+  | saddle c u v w =>
+    have g : ∀ {u : P3}, u.Fit → (1 / (V3.way i j k u).dot (V3.way i j k u)).val *
+        (V3.way i j k u).real.dot (o.real + V3.way i.real j.real k.real p - (o + V3.way i j k c).real) =
+        (1 / u.dot u).val * u.real.dot (p - c.real) := by
+      intro u hu
+      rw [A hs.1, way_sub, W hu, f.dot, val_inv (fit_dot (F hu) (F hu)), dd hu hu, val_inv (fit_dot hu hu)]
+      rcases eq_or_ne (u.dot u).val 0 with z | z
+      · rw [z]; simp
+      · field_simp
+    have e : ((Surf.saddle c u v w).placed o i j k l2 l).poly (o.real + V3.way i.real j.real k.real p) = (Surf.saddle c u v w).poly p := by
+      have a1 := g hs.2.1; have a2 := g hs.2.2.1; have a3 := g hs.2.2.2
+      simp only [Surf.placed, Surf.poly, of_real]
+      simp only [Arith.of] at a1 a2 a3 ⊢
+      rw [a1, a2, a3]
+    change SignType.sign _ = SignType.sign _
+    rw [e]
+
+end LeanKernel
