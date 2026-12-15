@@ -3,6 +3,7 @@ leancad's own tests: `tests DIR` runs them all and writes the STEP files made in
 `.github/step.py` to read. Nothing is held to a tolerance: a volume is the closed form it has to be.
 -/
 import LeanKernel.Cases
+import LeanKernel.Alg
 open LeanKernel Solid
 
 /-! ### parts that touch, united both ways -/
@@ -80,6 +81,49 @@ def shape : StateM UInt64 (String × Solid) := do
     return (s!"cylinder {(x, y, z)} + {(u, v, w)} r {r}", c x y z (x + u) (y + v) (z + w) r)
   | _ => return (s!"ball {(x, y, z)} r {r}", ball (at_ x y z) (Surd.ofRat r))
 
+/-! ### roots of polynomials, each told exactly: how many, where, and the signs there -/
+
+def ints (l : List Int) : Poly := Poly.trim (l.map fun (k : Int) => Surd.ofRat k)
+def decimals (l : Option (List Alg)) : Option (List String) := l.map fun l => l.map fun x => (x.within 40).decimal 10
+def nthRoot (p : Poly) (i : Nat) : Alg := (p.roots.getD [])[i]!
+/-- The ring of a disc of radius 1, 2 out from the middle, about `z`. -/
+def donut : Surf := .torus (at_ 0 0 0) (at_ 0 0 1) 2 1
+
+def rootChecks : List (String × Bool) :=
+  let root2 : Surd := Surd.sqrtRat 2
+  -- x² - 2√2 x + 1, whose roots are √2 - 1 and √2 + 1
+  let surds : Poly := ⟨[1, -(root2 + root2), 1]⟩
+  let touch := donut.onLine (at_ 3 0 0) (at_ 0 1 0)
+  [("x⁴ - x - 1 has two", decimals (ints [-1, -1, 0, 0, 1]).roots == some ["-0.7244919590", "1.2207440846"]),
+   ("a root twice is one root", decimals (ints [2, -3, 0, 1]).roots == some ["-2.0000000000", "1.0000000000"]),
+   ("eight in a row",
+     decimals (ints [40320, -109584, 118124, -67284, 22449, -4536, 546, -36, 1]).roots
+       == some ((List.range 8).map fun k => s!"{k + 1}.0000000000")),
+   ("none where there is none", decimals (ints [1, 0, 1]).roots == some []),
+   ("nothing has no roots to list", (ints []).roots.isNone),
+   ("√2 is one number by two polynomials", (nthRoot (ints [-2, 0, 1]) 1).cmp (nthRoot (ints [-4, 0, 0, 0, 1]) 1) == 0),
+   ("and above the cube root of 2",
+     (nthRoot (ints [-2, 0, 1]) 1).cmp (nthRoot (ints [-2, 0, 0, 1]) 0) == 1
+       && (nthRoot (ints [-2, 0, 0, 1]) 0).cmp (nthRoot (ints [-2, 0, 1]) 1) == -1),
+   ("the sign of x³ - 2 at √2 and at -√2",
+     (nthRoot (ints [-2, 0, 1]) 1).sign (ints [-2, 0, 0, 1]) == 1 && (nthRoot (ints [-2, 0, 1]) 0).sign (ints [-2, 0, 0, 1]) == -1),
+   ("numbers with roots in them: √2 - 1 is a root", (nthRoot surds 0).sign ⟨[1 - root2, 1]⟩ == 0),
+   ("and √2 + 1 is between 12/5 and 5/2", (nthRoot surds 1).cmpRat (12 / 5) == 1 && (nthRoot surds 1).cmpRat (5 / 2) == -1),
+   ("a line through a torus' middle",
+     decimals (donut.meetsLine (at_ 0 0 0) (at_ 1 0 0)) == some ["-3.0000000000", "-1.0000000000", "1.0000000000", "3.0000000000"]),
+   ("a line askew through a torus",
+     decimals (donut.meetsLine (vec (1 / 2) (-4) (1 / 3)) (vec (1 / 5) 1 (-(1 / 10)))) == some ["1.1140788286", "6.3619924879"]),
+   ("a line that touches a torus: once, at 0, and not through it",
+     match touch.roots with
+     | some [x] => x.cmpRat 0 == 0 && x.sign touch.deriv == 0
+     | _ => false),
+   ("a line that passes a torus by", decimals (donut.meetsLine (at_ 0 0 2) (at_ 1 0 0)) == some []),
+   ("a line from √2: the third place is 1 - √2",
+     match donut.meetsLine (vec root2 0 0) (at_ 1 0 0) with
+     | some [_, _, x, _] => x.sign ⟨[root2 - 1, 1]⟩ == 0 && x.cmpRat 0 == -1
+     | _ => false),
+   ("a line in a plane meets it nowhere in particular", ((Surf.plane (at_ 0 0 1) 0).meetsLine (at_ 0 0 0) (at_ 1 0 0)).isNone)]
+
 /-- What the kernel says it does not do yet: no failure, but counted. -/
 def known : List String := [
   "a face with a traced edge is not measured",
@@ -97,6 +141,11 @@ def main (args : List String) : IO UInt32 := do
         failed := failed + 1
         IO.println s!"FAILED {t.name}, merge {merge}: {why}"
   IO.println s!"{2 * contacts.length} unions of parts that touch"
+  for (name, ok) in rootChecks do
+    if !ok then
+      failed := failed + 1
+      IO.println s!"FAILED roots: {name}"
+  IO.println s!"{rootChecks.length} checks of roots told exactly"
   let mut state : UInt64 := 88172645463325252
   let mut held := 0
   let mut refused := 0

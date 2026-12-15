@@ -25,6 +25,7 @@ cd proofs && lake build           # what is proved of it, with Mathlib
 |---|---|
 | `Surd.lean` | Numbers: sums of `q √n`, with exact signs, quotients and some roots |
 | `Interval.lean`, `Val.lean` | Enclosures; measures in `π`, roots and arc cosines |
+| `Alg.lean` | Roots of polynomials of any degree, each kept as its polynomial and two rationals about it: how many, their order, and the sign of another polynomial at one, all exact |
 | `Surf.lean`, `Curve.lean` | Planes, balls, cylinders, cones, tori, quadrics of revolution, elliptic cylinders; the lines, circles and ellipses they cross in |
 | `Trace.lean` | Crossings that are none of these, from the roots one surface's polynomial has on the other's lines or circles |
 | `Solid.lean` | A solid as a recipe: within these surfaces, united, met, cut |
@@ -89,7 +90,7 @@ Proved, on Lean's three standard axioms (`proofs/`):
   gives, run inside the proof checker, is the volume of the recipe's set of points as Mathlib
   defines volume.
 
-Not proved: signs, quotients and roots; the enclosures; the trim and the measures in general;
+Not proved: signs, quotients and roots; the roots of polynomials (`Alg`); the enclosures; the trim and the measures in general;
 any area; the STEP writer. These are tested, not proved: by brep-bench, and by `Tests.lean`, which
 holds parts that touch to their exact volumes and random pairs of solids to laws of volume, and whose
 STEP files are checked by Open CASCADE. CI runs both.
@@ -113,6 +114,22 @@ Inputs are rounded in two places:
   (`Side.near`).
 
 Apart from the above, all that follows is exact for the input so rounded.
+
+### Roots that no sum of square roots can say
+
+`Alg.lean` keeps such a number exactly, as the one root a polynomial has between two rationals. Where a line
+meets a surface is told so whatever the surface's degree, a torus included:
+
+```lean
+def ring : Surf := .torus (vec 0 0 0) (vec 0 0 1) 2 1
+#eval (ring.meetsLine (vec (1/2) (-4) (1/3)) (vec (1/5) 1 (-(1/10)))).map (·.map fun x => (x.within 40).decimal 10)
+-- some ["1.1140788286", "6.3619924879"]: two places, each exact; the decimals are only how it is shown
+#eval (ring.meetsLine (vec 3 0 0) (vec 0 1 0)).map (·.map (·.cmpRat 0))
+-- some [0]: a line that touches is met once, at 0 exactly
+```
+
+The kernel's boundaries do not use these yet: a corner there is still a sum of square roots or a float
+([#10](https://github.com/netrondev/leancad/issues/10), item 2).
 
 ## What it refuses
 
