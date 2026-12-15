@@ -115,6 +115,9 @@ Proved, on Lean's three standard axioms (`proofs/`):
   box lies between the two numbers `Solid.bounds` gives. They come of the recipe alone, with no boundary found. A box that
   surfaces cross is cut by half spaces, whose shares of it are exact (`volume_half`), put together as the recipe puts them
   (`shares_spec`), and what leaves too much open is halved. `Tests.lean` holds each volume that is measured to them.
+- `alone_spec`: where two corners came out of different roots, and the kernel says that the surfaces that meet at both have
+  but one point in common about them, they are one. Where surfaces touch at a corner it never says so, and the two are
+  still told to be one by how near they are, which is not proved.
 - `volumeBetween_spec`: so does the whole solid's, where its recipe tells a box, which holds all of it if its parts' own
   do (`extent_spec`), as those of a block, a ball, a cylinder and a ring are proved to. `kernel` writes the two numbers,
   as `volume_between`, beside its reason where it refuses to measure a solid.

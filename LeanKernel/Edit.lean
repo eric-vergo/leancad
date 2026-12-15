@@ -135,7 +135,7 @@ def stopAt (b : Brep) (g : Edge) (p d e : P3) : Stop :=
   -- (One that only comes back the way it came, as beside a round wall that the edge touches, is no going on.)
   let goesOn := fun (w : P3) => d.parallel w && decide ((d.dot w).sign > 0)
   let runsOn := b.edges.any fun h => h.curve != g.curve && match h.ends with
-    | some (x, y) => (Brep.nearly (h.curve.point x) p && goesOn (h.curve.way x)) || (Brep.nearly (h.curve.point y) p && goesOn (-(h.curve.way y)))
+    | some (x, y) => (h.curve.point x == p && goesOn (h.curve.way x)) || (h.curve.point y == p && goesOn (-(h.curve.way y)))
     | none => false
   let met := if runsOn then [] else b.surfs.zipIdx.filterMap fun (s, i) =>
     if g.uses.any (·.surf = i) || s.side p ≠ 0 then none else
@@ -143,7 +143,7 @@ def stopAt (b : Brep) (g : Edge) (p d e : P3) : Stop :=
   let faces := met.filterMap fun (s, _, here, there) =>
     if here = there then none else some (s, (if here = 0 then decide (there < 0) else decide (here > 0)))
   let ending := b.edges.flatMap fun h => match h.ends with
-    | some (x, y) => if [x, y].any fun x => Brep.nearly (h.curve.point x) p then h.uses.map (·.surf) else []
+    | some (x, y) => if [x, y].any fun x => h.curve.point x == p then h.uses.map (·.surf) else []
     | none => []
   let beside := met.filterMap fun (s, i, here, there) =>
     if here = there && here ≠ 0 && ending.contains i then some (s, decide (here > 0)) else none
@@ -384,9 +384,9 @@ def filleted (s : Solid) (pick : P3 → Bool) (r : Surd) : Res Solid := do
       let out := [c.first, c.second].map fun s => i.smul s.out.1 + n.smul s.out.2
       [(x, c.convex, out), (y, c.convex, out)]
     | _, _, _, _ => []
-  let places := tips.foldl (fun acc (t, _) => if acc.any (Brep.nearly t.at_) then acc else t.at_ :: acc) ([] : List P3)
+  let places := tips.foldl (fun acc (t, _) => if acc.contains t.at_ then acc else t.at_ :: acc) ([] : List P3)
   return places.foldl (init := s) fun s p =>
-    let here := tips.filter fun (t, _) => Brep.nearly t.at_ p
+    let here := tips.filter fun (t, _) => t.at_ == p
     let faces := here.foldl (fun acc (_, _, l) => l.foldl (fun acc n => if acc.any (· == n) then acc else n :: acc) acc) ([] : List P3)
     match here with
     | [(_, k, _), (_, k', _), (_, k'', _)] => if k != k' || k != k'' then s else

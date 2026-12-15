@@ -146,9 +146,9 @@ def rounded (s : Solid) (radius : P3 → Option Surd) : Res Solid := do
       [a, b].map fun t => ⟨t.at_ + way c.at_, t.on, [way c.first.out, way c.second.out], c.convex, r,
         most (apart2 x c.at_) (apart2 y c.at_), c.run t x y d⟩
     | _, _, _, _ => []
-  let places := tips.foldl (fun acc t => if acc.any (Brep.nearly t.at_) then acc else t.at_ :: acc) ([] : List P3)
+  let places := tips.foldl (fun acc t => if acc.contains t.at_ then acc else t.at_ :: acc) ([] : List P3)
   places.foldlM (init := s) fun s p => do
-    let here := tips.filter fun t => Brep.nearly t.at_ p
+    let here := tips.filter fun t => t.at_ == p
     let put := fun (t : Tip) (x : Solid) => if t.convex then s \ x else s ∪ x
     match here with
     | [a, b] =>

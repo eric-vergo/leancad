@@ -289,10 +289,29 @@ def usesNear (tab : List Surf) (rule : Rule) (on : List Nat) (p way : F3) : Res 
       let g := (outward t p).dot (way.cross b)
       sideNear s t p a * (if g < 0 then -1 else 1) < 0) uses.flatten
 
-/-- How near two corners found in different ways are to be one. -/
+/-- How near two corners found in different ways are to be one, of a solid from 16 to 32 across (`make`), where nothing
+else tells. -/
 def oneCorner : Float := 1e-6
 
 def nearly (p q : P3) : Bool := F3.len (P3.float p - P3.float q) < oneCorner
+
+/-- A number all over a box, and how fast it goes up there along each way. -/
+structure Slope where
+  at_ : Iv
+  d : V3 Iv
+
+instance : Arith Slope where
+  add a b := ⟨a.at_ + b.at_, a.d + b.d⟩
+  sub a b := ⟨a.at_ - b.at_, a.d - b.d⟩
+  mul a b := ⟨a.at_ * b.at_, a.d.smul b.at_ + b.d.smul a.at_⟩
+  of a := ⟨Iv.ofSurd a, ⟨Iv.ofRat 0, Iv.ofRat 0, Iv.ofRat 0⟩⟩
+
+/-- Whether some three of these surfaces have no more than one point in common in a box: their ways up are never in
+one plane there, wherever in it each is taken. -/
+def alone (l : List Surf) (b : Box) : Bool :=
+  let v := b.ivs; let o := Iv.ofRat 0; let i := Iv.ofRat 1
+  let up := l.map fun s => (s.poly (⟨⟨v.x, ⟨i, o, o⟩⟩, ⟨v.y, ⟨o, i, o⟩⟩, ⟨v.z, ⟨o, o, i⟩⟩⟩ : V3 Slope)).d
+  up.any fun x => up.any fun y => up.any fun z => !(x.dot (y.cross z)).hasZero
 
 /-- Pieces of one curve in turn, those that go on alike made one. -/
 def joined : List (Curve.At × Curve.At × List Use) → List (Curve.At × Curve.At × List Use)
@@ -304,7 +323,7 @@ def joined : List (Curve.At × Curve.At × List Use) → List (Curve.At × Curve
 
 /-- The edges of one curve. It is cut also where `more` meet it: where two of one pair's curves
 cross each other no third surface need pass. With them, the corners that are known only nearly. -/
-def edgesOf (tab : Table) (rule : Rule) (g : Curve) (more : List Surf) : Res (List Edge × List P3) := do
+def edgesOf (tab : Table) (rule : Rule) (g : Curve) (more : List Surf) : Res (List Edge × List (P3 × List Surf)) := do
   let usesAt := fun surfs rule on p way => (usesAt surfs rule on p way).mapError (s!"{·}, on the {g}")
   let usesNear := fun surfs rule on p way => (usesNear surfs rule on p way).mapError (s!"{·}, on the {g}")
   let surfs := tab.map (·.1)
@@ -337,6 +356,7 @@ def edgesOf (tab : Table) (rule : Rule) (g : Curve) (more : List Surf) : Res (Li
       | _ => throw s!"{why} [{g} / {s.told}]"
   let met ← seen.mapM fun (s, l, i) => do return (i, s, ← near s l)
   let rough := (met.filterMap fun (_, _, m, rough) => if rough then m else none).flatten
+  let cutters := met.filterMap fun (_, s, m, _) => m.map fun m => (s, m.map (·.1))
   let met := met.map fun (i, s, m, rough) => (i, s, if rough then some [] else m)
   let on := met.filterMap fun (i, _, m) => if m.isNone then some i else none
   let cuts := (met.filterMap fun (_, _, m) => m).flatten
@@ -349,7 +369,10 @@ def edgesOf (tab : Table) (rule : Rule) (g : Curve) (more : List Surf) : Res (Li
   let sure := if rough.isEmpty then [] else cuts.map fun (x, _) => (x, match g with | .traced _ => none | _ => some x.num)
   let rough := (rough.foldl (fun acc x => if sure.any (same x) || acc.any (same x) then acc else x :: acc) []).map (·.1)
   let cuts := cuts.map (·.1) ++ rough
-  let loose := rough.map g.point
+  -- (Each with the surfaces that meet there: those the curve lies on, and what cuts it.)
+  let along := on.filterMap (surfs[·]?)
+  let through := fun (x : Curve.At) => (along ++ met.filterMap fun (_, s, _) => if (cutters.any fun (t, l) => t == s && l.contains x) then some s else none)
+  let loose := rough.map fun x => (g.point x, through x)
   let tips := met.filterMap fun (_, s, m) =>
     match m, s, g with
     | none, .cone c _ _, .line p v => some (Curve.At.t (v.dot (c - p) / v.dot v))
@@ -387,7 +410,7 @@ def edgesOf (tab : Table) (rule : Rule) (g : Curve) (more : List Surf) : Res (Li
       let uses ← usesNear surfs rule on p (F3.unit w)
       return (Curve.At.t (Surd.ofRat (floatRat a)), Curve.At.t (Surd.ofRat (floatRat b)), uses)
     let l : List Edge := (joined parts).filterMap fun (a, b, u) => if u.isEmpty then none else some ⟨g, some (a, b), u, none⟩
-    return (l, l.flatMap fun e => (e.ends.map fun (a, b) => [g.point a, g.point b]).getD [])
+    return (l, l.flatMap fun e => (e.ends.map fun (a, b) => [a, b].map fun x => (g.point x, through x)).getD [])
   | .circle .. | .ellipse .. =>
     let ts := sortBy turnLt (cuts.filterMap fun | .turn c s => some (c, s) | _ => none)
     let use := fun (m : Surd × Surd) =>
@@ -482,12 +505,23 @@ def between' (a b : Surd × Surd) : List (Surd × Surd) :=
 
 /-- The edges with each corner that is known only nearly put where others meet it: at one known
 exactly if there is one there. -/
-def settled (edges : List Edge) (rough : List P3) : List Edge :=
+def settled (edges : List Edge) (loose : List (P3 × List Surf)) : List Edge :=
+  let rough := loose.map (·.1)
   if rough.isEmpty then edges else
+    let of := fun p => ((loose.find? (·.1 == p)).map (·.2)).getD []
+    -- (One where the surfaces that meet at both have but one point in common about them, however far apart they came out.
+    -- Where surfaces touch at the corner, or a followed curve comes round to itself, that is never so, and how near the
+    -- two are is all that tells: it is not shown that they are one.)
+    let one := fun (p q : P3) =>
+      nearly p q ||
+        let shared := if !rough.contains p then (of q).filter (·.side p = 0) else (of p).filter (of q).contains
+        -- (Each is no further from the corner it stands for than the two are apart, or they would be told apart by less.)
+        let b := (Box.point p).join (Box.point q)
+        shared.length ≥ 3 && alone shared (b.grow (max (b.hi.1 - b.lo.1) (max (b.hi.2.1 - b.lo.2.1) (b.hi.2.2 - b.lo.2.2))))
     let all := edges.flatMap fun e => (e.ends.map fun (a, b) => [e.curve.point a, e.curve.point b]).getD []
     let sure := all.filter fun p => !rough.contains p
-    let homes := rough.foldl (fun acc p => if acc.any (nearly p) then acc else acc ++ [p]) sure
-    let home := fun p => if sure.contains p then p else (homes.find? (nearly p)).getD p
+    let homes := rough.foldl (fun acc p => if acc.any (one · p) then acc else acc ++ [p]) sure
+    let home := fun p => if sure.contains p then p else (homes.find? (one · p)).getD p
     edges.filterMap fun e => match e.ends with
       | none => some e
       | some (a, b) =>
