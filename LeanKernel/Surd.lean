@@ -108,10 +108,6 @@ instance : Neg Flat := ⟨neg⟩
 instance : Sub Flat := ⟨fun a b => a + -b⟩
 instance : Mul Flat := ⟨mul⟩
 
-def isZero (a : Flat) : Bool := a.terms.isEmpty
-/-- The same number, however it is written. -/
-instance : BEq Flat := ⟨fun a b => a.terms == b.terms || ((a.terms ++ b.terms).any (·.1 ≥ told) && (a - b).isZero)⟩
-
 /-- The value where it is rational. -/
 def rat? (a : Flat) : Option Rat :=
   match a.terms with
@@ -136,29 +132,40 @@ def part (p : Nat) (a : Flat) : Flat × Flat :=
     if nk.2 % 2 = 0 then (insert n q acc.1, acc.2) else (acc.1, insert n q acc.2)) ([], [])
   (Flat.mk both.1, Flat.mk both.2)
 
+/-- `p`, or a smaller divisor of it where it and `n` share no more than that, or share more once `n` is free of it. -/
+def common (p n : Nat) : Nat :=
+  let g := Nat.gcd p n
+  if g = 1 then p else
+    let h := Nat.gcd g (stripped g n).1
+    if h = 1 then g else h
+
+def commonAll (l : List (Nat × Rat)) (p : Nat) : Nat := l.foldl (fun p t => common p t.1) p
+
+/-- The same over and over till it stays: each time it does not it is halved at least. -/
+def settled (l : List (Nat × Rat)) : Nat → Nat → Nat
+  | 0, p => p
+  | fuel + 1, p => let q := commonAll l p; if q = p then p else settled l fuel q
+
 /-- A divisor of the numbers under the roots such that each of them, less its factors of it,
 shares nothing with it: no factoring is wanted for one. -/
 def prime? (a : Flat) : Option Nat :=
-  (a.terms.find? fun t => t.1 ≠ 1).map fun t =>
-    let once := fun p => a.terms.foldl (fun p s =>
-      let g := Nat.gcd p s.1
-      if g = 1 then p else
-        let h := Nat.gcd g (stripped g s.1).1
-        if h = 1 then g else h) p
-    let rec go : Nat → Nat → Nat
-      | 0, p => p
-      | fuel + 1, p => let q := once p; if q = p then p else go fuel q
-    go t.1.log2 t.1
+  (a.terms.find? fun t => t.1 ≠ 1).map fun t => settled a.terms t.1.log2 t.1
+
+/-- No fewer than the primes under its roots. -/
+def primes (x : Flat) : Nat := (x.terms.map fun t => t.1.log2).sum
+
+/-- What it is where every root is that of 1. -/
+def whole (x : Flat) : Rat := (x.terms.map (·.2)).sum
+
+def signRat (q : Rat) : Int := if q < 0 then -1 else if q = 0 then 0 else 1
 
 /-- The sign of `a + b√p` from those of `a`, `b` and `a² - p b²`, which has no `√p` in it.
 `fuel` is the most primes under the roots. -/
 def signIn : Nat → Flat → Int
-  | 0, _ => 0
+  | 0, x => signRat x.whole
   | fuel + 1, x =>
     match prime? x with
-    | none => match x.terms with
-      | [] => 0
-      | t :: _ => if t.2 < 0 then -1 else if t.2 = 0 then 0 else 1
+    | none => signRat x.whole
     | some p =>
       let (a, b) := part p x
       let sa := signIn fuel a
@@ -190,27 +197,26 @@ def sign (x : Flat) : Int :=
   match x.terms with
   | [] => 0
   | [t] => if t.2.num < 0 then -1 else if t.2.num = 0 || t.1 = 0 then 0 else 1
-  | _ => ((signBy 60 x).orElse fun _ => signBy 240 x).getD (signIn 64 x)
+  | _ => ((signBy 60 x).orElse fun _ => signBy 240 x).getD (signIn x.primes x)
 
-def lt (a b : Flat) : Bool := sign (a - b) < 0
-def le (a b : Flat) : Bool := sign (a - b) ≤ 0
+def isZero (a : Flat) : Bool := a.sign == 0
+/-- The same number, however it is written. -/
+instance : BEq Flat := ⟨fun a b => a.terms == b.terms || (a - b).isZero⟩
 
 /-- One over it: `1 / (a + b√p) = (a - b√p) / (a² - p b²)`. Zero for zero. -/
 def invIn : Nat → Flat → Flat
-  | 0, _ => ⟨[]⟩
+  | 0, x => ofRat x.whole⁻¹
   | fuel + 1, x =>
     match prime? x with
-    | none => match x.terms with
-      | [] => ⟨[]⟩
-      | t :: _ => ofRat t.2⁻¹
+    | none => ofRat x.whole⁻¹
     | some p =>
       let (a, b) := part p x
       let norm := a * a - ofRat p * b * b
-      -- (Nothing is left where `√p` is a whole number and `a = b√p`: then x = 2a.)
-      if signIn fuel norm = 0 then invIn fuel (a + a)
+      -- (Nothing is left where `√p` is a whole number: then x is zero, or a = b√p and x = 2a.)
+      if signIn fuel norm = 0 then if signIn (fuel + 1) x = 0 then ofRat 0 else invIn fuel (a + a)
       else (a - ⟨[tidy true p 1]⟩ * b) * invIn fuel norm
 
-def inv (x : Flat) : Flat := invIn 64 x
+def inv (x : Flat) : Flat := invIn x.primes x
 instance : Div Flat := ⟨fun a b => a * inv b⟩
 
 def sqrtRat? (q : Rat) : Option Flat :=
@@ -402,8 +408,8 @@ def invIn : Nat → Surd → Surd
   | 0, _ => default
   | n + 1, ext a b r =>
     let norm := a * a - b * b * r
-    -- (Nothing is left where `a = b√r`, and then x = 2a; or where it is zero itself.)
-    if norm.isZero then invIn n (a + a * flat (.ofRat (if sign (ext a b r) = 0 then -1 else 1)))
+    -- (Nothing is left where x is zero, or where a = b√r and x = 2a.)
+    if norm.isZero then if sign (ext a b r) = 0 then 0 else invIn n (a + a)
     else ext a (-b) r * invIn n norm
 
 def inv (x : Surd) : Surd := invIn x.count x

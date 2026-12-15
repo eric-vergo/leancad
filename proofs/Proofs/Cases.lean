@@ -10,7 +10,7 @@ import BrepBench.primitives.box
 import BrepBench.primitives.cylinder
 import BrepBench.primitives.sphere
 import Proofs.Slices
-import Proofs.Surd
+import Proofs.Sign
 
 namespace LeanKernel
 open MeasureTheory
@@ -61,7 +61,10 @@ theorem sphere_runs : BrepBench.primitives.sphere.shape.volume? = some ⟨[(⟨1
 theorem cylinder_runs : BrepBench.primitives.cylinder.shape.volume? = some ⟨[(⟨1, []⟩, Surd.ofRat 250)]⟩ := by decide +kernel
 
 theorem rat_val {q : ℚ} (h : q ≠ 0) : (rat q).val = q := by
-  have : ¬ (Surd.ofRat q).isZero = true := by simp [Surd.isZero, Surd.ofRat, Flat.isZero, Flat.ofRat, h]
+  have : ¬ (Surd.ofRat q).isZero = true := by
+    change ¬ (Flat.ofRat q).isZero = true
+    rw [Flat.isZero_spec (Flat.fit_ofRat q), Flat.val_ofRat]
+    exact_mod_cast h
   simp [rat, Val.ofSurd, Val.insert, Val.val, this, Surd.val_ofRat]
 
 /-! ### What the volumes are -/
