@@ -130,5 +130,11 @@ def bounds (fine : Rat) : Nat → Solid → Box → Rat × Rat
         | [x, y] => let u := bounds fine n s x; let v := bounds fine n s y; (u.1 + v.1, u.2 + v.2)
         | _ => (lo, hi)
 
+/-- No more and no less than a solid's volume, where its recipe tells a box: halved until a box leaves no more than
+2⁻ⁿ of the whole open. -/
+def volumeBetween (s : Solid) (n : Nat) : Option (Rat × Rat) := do
+  let b ← s.extent
+  if b.lo.1 ≤ b.hi.1 && b.lo.2.1 ≤ b.hi.2.1 && b.lo.2.2 ≤ b.hi.2.2 then some (s.bounds (b.volume / (2 ^ n : Nat)) n b) else none
+
 end Solid
 end LeanKernel

@@ -355,6 +355,15 @@ def main (args : List String) : IO UInt32 := do
     if let .ok r := s.bind report then
       failed := failed + 1
       IO.println s!"FAILED {name}: not refused, but {r.volume}"
+  -- (Two skew bars, which are not measured. The value is of the integral of what they share, by another program; they are
+  -- more than the thicker one, `162 π`, and less than the two, `234 π`.)
+  let bars := Solid.cylinder (vec (-9) 0 0) (vec 9 0 0) 3 ∪ Solid.cylinder (vec 0 (ratio 1 2) (-9)) (vec 0 (ratio 1 2) 9) 2
+  match bars.volumeBetween 16 with
+  | some (lo, hi) =>
+    if !(lo ≤ 665.5147 && 665.5148 ≤ hi && lo > 162 * Iv.pi.hi && hi < 234 * Iv.pi.lo) then
+      failed := failed + 1
+      IO.println s!"FAILED two skew bars are between {lo.floor} and {hi.ceil}"
+  | none => failed := failed + 1; IO.println "FAILED two skew bars are in no box"
   IO.println s!"{handChecks.length} volumes worked out by hand, {refusals.length} refusals"
   let cases := BrepBench.all.map fun c => (c.name, Task.spawn fun _ => wrong c)
   for (name, why) in cases do
