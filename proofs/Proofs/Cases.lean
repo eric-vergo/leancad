@@ -19,17 +19,22 @@ open MeasureTheory
 abbrev Space := EuclideanSpace ℝ (Fin 3)
 def coords (p : Space) : V3 ℝ := ⟨p 0, p 1, p 2⟩
 
-/-- The points within a surface, its boundary with them. -/
-def Surf.points : Surf → Set Space
-  | .cone c a k2 => {p | (Surf.cone c a k2).poly (coords p) ≤ 0 ∧ 0 ≤ (V3.of a).dot (coords p - V3.of c)}
-  | s => {p | s.poly (coords p) ≤ 0}
+/-- The points within a surface, its boundary with them: the side is the one the kernel is proved to tell (`side_spec`). -/
+def Surf.points (s : Surf) : Set Space := {p | s.sideAt (coords p) ≤ 0}
 
-/-- Of all but a cone, they are where the polynomial is not above zero. -/
-theorem Surf.points_eq (s : Surf) (h : ∀ c a k2, s ≠ .cone c a k2) : s.points = {p | s.poly (coords p) ≤ 0} := by
-  unfold Surf.points
-  split
-  · exact absurd rfl (h _ _ _)
-  · rfl
+/-- Of all but a cone and a ring, they are where the polynomial is not above zero. -/
+theorem Surf.points_eq (s : Surf) (h : ∀ c a k2, s ≠ .cone c a k2) (k : ∀ c a R r, s ≠ .torus c a R r) :
+    s.points = {p | s.poly (coords p) ≤ 0} := by
+  have z : ∀ x : ℝ, SignType.sign x ≤ 0 ↔ x ≤ 0 := fun x => by
+    rcases lt_trichotomy x 0 with l | rfl | l
+    · simp [sign_neg l, l.le]
+    · simp
+    · rw [sign_pos l]; exact ⟨fun n => absurd n (by decide), fun n => absurd l n.not_gt⟩
+  ext p
+  cases s with
+  | cone c a k2 => exact absurd rfl (h _ _ _)
+  | torus c a R r => exact absurd rfl (k _ _ _ _)
+  | _ => exact z _
 
 /-- A recipe's points. -/
 def Solid.points : Solid → Set Space
@@ -77,7 +82,8 @@ theorem block_points (a b : Fin 3 → ℚ) :
   have h0 : (0 : Surd).val = 0 := (Surd.val_ofRat ((0 : ℕ) : ℚ)).trans (by norm_num)
   have h1 : (1 : Surd).val = 1 := (Surd.val_ofRat ((1 : ℕ) : ℚ)).trans (by norm_num)
   ext p
-  simp only [Solid.block, Solid.points, Surf.points, Surf.poly, vec, coords, V3.dot, V3.of, Arith.of,
+  simp only [Solid.block, Solid.points, List.forall_mem_cons, Bool.false_eq_true, ite_false,
+    fun n d => Surf.points_eq (.plane n d) (by simp) (by simp), Surf.poly, vec, coords, V3.dot, V3.of, Arith.of,
     List.forall_mem_cons, List.not_mem_nil, Set.mem_ofPred_eq, Set.mem_preimage, Set.mem_Icc, Pi.le_def,
     Fin.forall_fin_succ, Fin.forall_fin_zero, Surd.val_neg, Surd.val_ofRat, h0, h1]
   simp
@@ -121,7 +127,7 @@ theorem sphere_right : BrepBench.primitives.sphere.shape.Right := by
     ext p
     rw [EuclideanSpace.closedBall_zero_eq _ (by norm_num)]
     rw [BrepBench.primitives.sphere.shape, Solid.ball, ite_eq_right (by decide +kernel)]
-    simp only [BrepBench.o, Solid.points, Surf.points, Surf.poly, vec, coords, V3.dot,
+    simp only [BrepBench.o, Solid.points, fun c r => Surf.points_eq (.sphere c r) (by simp) (by simp), Surf.poly, vec, coords, V3.dot,
       V3.of, Arith.of, List.forall_mem_cons, List.not_mem_nil, Set.mem_ofPred_eq, h0, h25,
       Fin.sum_univ_three]
     simp [HSub.hSub, Sub.sub]
@@ -148,7 +154,8 @@ theorem cylinder_right : BrepBench.primitives.cylinder.shape.Right := by
       rw [ite_eq_right (by decide +kernel)]
       simp only [Solid.points, List.forall_mem_cons, List.not_mem_nil]
       simp
-      rw [Surf.points_eq (.cyl ..) (by simp), Surf.points_eq (.plane ..) (by simp), Surf.points_eq (.plane ..) (by simp)]
+      rw [Surf.points_eq (.cyl ..) (by simp) (by simp), Surf.points_eq (.plane ..) (by simp) (by simp),
+        Surf.points_eq (.plane ..) (by simp) (by simp)]
       simp only [Set.mem_ofPred_eq]
       tauto
     have hk : (1 : Surd) / (vec 0 0 10).dot (vec 0 0 10) = Surd.ofRat (1 / 100) := by decide +kernel

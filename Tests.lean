@@ -162,13 +162,26 @@ def ivChecks : List (String × Bool) :=
      some "3.14159265358979323846264338327950288419716939937510582097494459230781640628620900"),
    ("the arc tangent of 1 is a quarter of π", (Iv.atan 1).lo * 4 < Iv.pi.hi && Iv.pi.lo < (Iv.atan 1).hi * 4)]
 
+/-! ### every volume beside what is proved of it -/
+
+/-- Whether a volume is one the solid can have: between two numbers that are found from the recipe alone, and that it is
+proved to lie between (`proofs/Proofs/Bounds.lean`). The box is halved so often that a solid is told in some thousands. -/
+def within (s : Solid) (v : Val) : Bool :=
+  match s.extent with
+  | none => true
+  | some box =>
+    let (lo, hi) := s.bounds 12 box
+    let v := v.enclose
+    v.hi ≥ lo && v.lo ≤ hi
+
 /-! ### cases of brep-bench, by the formulas it gives for them -/
 
 /-- What is wrong of a case, if anything is: its volume and its area are to be those of the formulas exactly. -/
 def wrong (c : BrepBench.Case) : Option String :=
-  match (c.solid ()).bind Solid.report with
+  match (do let s ← c.solid (); return (s, ← s.report) : Res (Solid × Report)) with
   | .error why => some s!"refused: {why}"
-  | .ok r =>
+  | .ok (s, r) =>
+    if !within s r.volume then some s!"a volume of {r.volume}, which it cannot have" else
     let off := fun (what : String) (got want : Val) => if (got - want).isZero then [] else [s!"{what} {got}, not {want}"]
     match off "volume" r.volume (c.volume ()) ++ (match r.area with
       | some area => off "area" area (c.area ())
@@ -236,6 +249,9 @@ def handChecks : List (String × Res Solid × Val) :=
      revolvePath (p 20 10) [.arc (p 20 0) true (p 30 0), .to (p 20 0), .to (p 20 10)],
      -- (By Pappus: the whole disc's less the quarter's, its middle 40/3π out.)
      n 2 * π * (n 1500 * π - n (1000 / 3))),
+   -- (Of the disc's part past the axis, turned: from `z` up it is `π ∫ (√(25 - z²) - 3)² dz`, to 4.)
+   ("a lemon's top", .ok (ring (at_ 0 0 0) up (-3) 5 ∩ b (-9) (-9) 3 9 9 9),
+     π * (n (34 - 37 / 3) - n 75 * (Val.acos (Surd.ofRat (3 / 5)) - Val.acos (Surd.ofRat (4 / 5))))),
    ("three quarters of a cylinder", .ok (sector (c 0 0 0 0 0 1 2) 0 (-1)), n 3 * π),
    -- (A post leaned out by `tan = 15/8`: at a height `z` it is `1 + 15/4 z` wide, from `-15/8 z`.)
    ("a post leaned far out, and a bar it comes to", do return (← (b 0 0 0 1 1 10).drafted (fun s => match s with | .plane n _ => n.z.isZero | _ => false)
@@ -358,8 +374,10 @@ def main (args : List String) : IO UInt32 := do
     state := next
     pairs := pairs.push (m, n, Task.spawn fun _ => (do
       let v := fun (s : Solid) => return (← s.report).volume.enclose
+      let all := (← (p ∪ q).report).volume
+      if !within (p ∪ q) all then throw s!"a volume of {all}, which it cannot have"
       let both ← v (p ∩ q)
-      return isZero ((← v p) + (← v q) - (← v (p ∪ q)) - both) && isZero ((← v (p \ q)) + both - (← v p)) : Res Bool))
+      return isZero ((← v p) + (← v q) - all.enclose - both) && isZero ((← v (p \ q)) + both - (← v p)) : Res Bool))
   for (m, n, sums) in pairs do
     match sums.get with
     | .ok true => held := held + 1

@@ -30,6 +30,7 @@ cd proofs && lake build           # what is proved of it, with Mathlib
 | `Surf.lean`, `Curve.lean` | Planes, balls, cylinders, cones, tori, quadrics of revolution, elliptic cylinders; the lines, circles and ellipses they cross in |
 | `Trace.lean` | Crossings that are none of these, from the roots one surface's polynomial has on the other's lines or circles |
 | `Solid.lean` | A solid as a recipe: within these surfaces, united, met, cut |
+| `Bounds.lean` | Two numbers a solid's volume lies between, for any recipe |
 | `Brep.lean` | The boundary: each crossing curve cut where a third surface meets it, and each piece told by the signs of exact jets a step to either side |
 | `Measure.lean` | Volume and area from the edges (Green, Gauss and Bonnet) |
 | `Skin.lean` | Solids grown, shrunk, hollowed and wrapped by a distance |
@@ -110,6 +111,9 @@ Proved, on Lean's three standard axioms (`proofs/`):
   once, and no other.
 - `Num.cmp_spec`: of two places on a line, circle or ellipse, however each was found, which comes first is told right, and that
   they are one corner just where they are: no distance within which two are taken for one.
+- `bounds_spec`: for every recipe, whatever its surfaces are and however it is put together, the volume of what it has in a box
+  lies between the two numbers `Solid.bounds` gives. These come of the recipe alone, with no boundary found, and narrow slowly;
+  `Tests.lean` holds each volume that is measured to them.
 - `box_right`, `boxesCommon_right`, `sphere_right`, `cylinder_right`: for these four cases the volume the kernel
   gives, run inside the proof checker, is the volume of the recipe's set of points as Mathlib
   defines volume.

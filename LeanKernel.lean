@@ -1,3 +1,4 @@
+import LeanKernel.Bounds
 import LeanKernel.Edit
 import LeanKernel.Alg
 import LeanKernel.Sweep

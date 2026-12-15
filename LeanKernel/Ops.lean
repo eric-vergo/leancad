@@ -117,7 +117,9 @@ def frustum (p q : P3) (r s : Surd) : Solid :=
 
 def ring (c a : P3) (R r : Surd) : Solid :=
   if r.sign ≤ 0 || R.isZero || a.isZero then refused "a ring with no radius or no axis" else
-  prim [(.torus c a R r, false)] (some ((Box.point c).grow (up (R + r))))
+  -- (With its middle past the axis, a lemon, it reaches furthest at its tips, on the axis.)
+  let reach := if R.sign < 0 then (Iv.sqrtOfSquare (.ofSurd (r * r - R * R))).hi else up (R + r)
+  prim [(.torus c a R r, false)] (some ((Box.point c).grow reach))
 
 /-- Every point with `ρ² ≤ p + q z + s z²` about the z axis, between two heights. -/
 def quadric (p q s lo hi : Surd) : Solid :=
