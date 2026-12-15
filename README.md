@@ -93,7 +93,7 @@ Proved, on Lean's three standard axioms (`proofs/`):
 Not proved: signs, quotients and roots; the roots of polynomials (`Alg`); the enclosures; the trim and the measures in general;
 any area; the STEP writer. These are tested, not proved: by brep-bench, and by `Tests.lean`, which
 holds parts that touch to their exact volumes and random pairs of solids to laws of volume, and whose
-STEP files are checked by Open CASCADE. CI runs both.
+STEP files are checked by Open CASCADE. CI runs `Tests.lean` on every pull request, and brep-bench on what is merged to main.
 [What main passes now](https://netrondev.github.io/leancad/kernel.html?k=leancad), and
 [beside the other kernels](https://netrondev.github.io/leancad/).
 

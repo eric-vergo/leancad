@@ -1,6 +1,6 @@
 name: CI
 
-# Three questions: is what is proved still proved, do leancad's own tests pass (Tests.lean), and does
+# Three questions: is what is proved still proved, do leancad's own tests pass (Tests.lean), and, on main, does
 # every case of brep-bench that passed before pass still. Those cases are not here but in the bench, with the results they are held to: a case
 # counts once its pass is committed there, in results/leancad.json.
 # What main achieves is put on https://netrondev.github.io/leancad, beside the other kernels' results
@@ -73,8 +73,10 @@ jobs:
         run: python3 .github/step.py made
 
   # Every case once, whatever came of it before: one job, so that the times are of one machine.
+  # It takes too long for a pull request: it runs on what is merged to main, or on any branch when started by hand.
   bench:
     name: brep-bench
+    if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
