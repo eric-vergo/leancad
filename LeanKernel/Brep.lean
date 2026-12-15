@@ -324,7 +324,7 @@ def edgesOf (tab : Table) (rule : Rule) (g : Curve) (more : List Surf) : Res (Li
       if let some m := found then return (some m, false)
       -- No root says where: then nearly.
       match (l.map (·.box)).mapM id with
-      | some (b :: rest) => return (some (g.meetsNear s (rest.foldl Box.join b)), true)
+      | some (b :: rest) => let m ← g.meetsNear s (rest.foldl Box.join b); return (m, m.isSome)
       | _ => throw s!"{why} [{g} / {s.told}]"
   let met ← seen.mapM fun (s, l, i) => do return (i, s, ← near s l)
   let rough := (met.filterMap fun (_, _, m, rough) => if rough then m else none).flatten
