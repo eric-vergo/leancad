@@ -645,7 +645,7 @@ end LeanKernel.Step
 
 /-- Solids as a STEP file, each a body of its own: as `Solid.unite` leaves them. -/
 def LeanKernel.Solid.steps (l : List LeanKernel.Solid) (name : String) : LeanKernel.Res String := do
-  LeanKernel.Step.file name (← l.mapM (·.boundary))
+  LeanKernel.Step.file name (← l.mapM Brep.make)
 
 /-- A recipe's solid as a STEP file. -/
 def LeanKernel.Solid.step (s : LeanKernel.Solid) (name : String) : LeanKernel.Res String := steps [s] name

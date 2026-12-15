@@ -538,8 +538,8 @@ def healed : Nat → List Edge → List Edge
       let rest := (l.zipIdx.filter fun (_, k) => k != i && k != j).map (·.1)
       healed fuel (match left with | [a, b] => if isOf a b then rest else { e with uses := left } :: rest | _ => rest)
 
-/-- The boundary of a recipe, or why this kernel does not make it. -/
-def make (solid : Solid) : Res Brep := do
+/-- The boundary of a recipe at the size it is. -/
+def makeAs (solid : Solid) : Res Brep := do
   let (tab, rule) := solid.number (some ⟨none, []⟩) []
   let surfs := tab.map (·.1)
   let curves := (← ((pairs tab).map fun (a, b) => Task.spawn fun _ => curvesOf surfs rule a b).mapM Task.get).flatten
@@ -559,6 +559,35 @@ def make (solid : Solid) : Res Brep := do
   let bare := surfs.zipIdx.filter fun (_, i) => !edges.any fun e => e.uses.any (·.surf = i)
   let whole ← bare.filterMapM fun (s, i) => do return (← wholeAt surfs rule i s).map (i, ·)
   return ⟨surfs, edges, whole⟩
+
+/-- The power of two that a size is from one up to two times of. -/
+def binade (size : Rat) : Rat :=
+  let e := (size.num.toNat.log2 : Int) - size.den.log2
+  let k : Rat := (2 : Rat) ^ e
+  if size < k then k / 2 else k
+
+/-- The boundary of a recipe, or why this kernel does not make it. It is made at one size whatever its own, by a power
+of two, which is exact, and put back: so what is told in floating point is told by how large a thing is beside the solid,
+and a solid made larger or smaller is the same solid. -/
+def make (s : Solid) : Res Brep := do
+  let some b := s.extent | makeAs s
+  let k := binade (max (b.hi.1 - b.lo.1) (max (b.hi.2.1 - b.lo.2.1) (b.hi.2.2 - b.lo.2.2))) / 16
+  if k ≤ 0 || k = 1 then return ← makeAs s
+  let b ← makeAs (← s.scaled (Surd.ofRat (1 / k)))
+  let up := fun (p : P3) => p.smul (Surd.ofRat k)
+  let surf := fun (s : Surf) => do
+    match ← (Solid.prim [(s, false)] none).scaled (Surd.ofRat k) with
+    | .prim [(s, _)] _ => return s
+    | _ => throw "a surface scaled"
+  let curve := fun (g : Curve) => (do match g with
+    | .line p v => return .line (up p) (up v)
+    | .circle c a u w r2 => return .circle (up c) a (up u) (up w) (r2 * Surd.ofRat (k * k))
+    | .ellipse c u w => return .ellipse (up c) (up u) (up w)
+    | .traced g => return .traced ⟨← surf g.a, ← surf g.b, g.knots.map fun (p, v) => (up p, up v)⟩ : Res Curve)
+  return ⟨← b.surfs.mapM surf,
+    ← b.edges.mapM fun e => do
+      return { e with curve := ← curve e.curve, tips := e.tips.map fun (p, q) => (up p, up q) },
+    b.whole⟩
 
 /-- Every edge has as many faces on its one side as on its other. -/
 def closed (b : Brep) : Bool :=

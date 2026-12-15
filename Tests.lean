@@ -206,6 +206,29 @@ def known : List String := [
 
 def isZero (x : Iv) : Bool := x.hasZero && x.hi - x.lo < mkRat 1 (10 ^ 15)
 
+/-- Solids whose edges are followed in floating point, as large as `k` makes them. -/
+def followed (k : Rat) : List (String × Solid) :=
+  let at_ := fun (x y z : Rat) => vec (Surd.ofRat (k * x)) (Surd.ofRat (k * y)) (Surd.ofRat (k * z))
+  let long := fun (x : Rat) => Surd.ofRat (k * x)
+  [("a ring less a bar", Solid.ring (at_ 0 0 0) (vec 0 0 1) (long 10) (long 3) \ Solid.cylinder (at_ 10 0 (-9)) (at_ 10 1 9) (long 2)),
+   ("two skew bars", Solid.cylinder (at_ (-9) 0 0) (at_ 9 0 0) (long 3) ∪ Solid.cylinder (at_ 0 (1 / 2) (-9)) (at_ 0 (1 / 2) 9) (long 2)),
+   ("half a ball less a skew bar", (Solid.ball (at_ 0 0 0) (long 5) \ Solid.cylinder (at_ 1 2 (-9)) (at_ 1 1 9) (long 2))
+     \ Solid.block (at_ 0 (-9) (-9)) (at_ 9 9 0))]
+
+/-- How many edges, faces and corners a solid has. -/
+def counts (s : Solid) : Res (Nat × Nat × Nat) := do
+  let b ← Brep.make s
+  let f ← b.faces
+  if !b.closed then throw "not closed"
+  return (b.edges.length, f.length, (b.vertices f).length)
+
+/-- A solid a thousand millionth as large, or so many times as large, is the same solid. -/
+def sizeChecks : List (String × Bool) :=
+  (followed 1).zipIdx.flatMap fun ((name, s), i) =>
+    let same := (counts s).toOption
+    [-9, -4, -1, 1, 2, 5, 9].map fun (e : Int) =>
+      (s!"{name}, 10^{e} times as large", same.isSome && ((followed ((10 : Rat) ^ e))[i]?.bind fun (_, s) => (counts s).toOption) == same)
+
 def main (args : List String) : IO UInt32 := do
   let dir := args.headD "."
   IO.FS.createDirAll dir
@@ -221,11 +244,11 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       IO.println s!"FAILED: {name}"
   IO.println s!"{rootChecks.length} checks of roots told exactly, {ivChecks.length} of enclosures"
-  for (name, ok) in zeroChecks ++ surdChecks do
+  for (name, ok) in zeroChecks ++ surdChecks ++ sizeChecks do
     if !ok then
       failed := failed + 1
-      IO.println s!"FAILED nothing: {name}"
-  IO.println s!"{zeroChecks.length} checks of what is nothing, {surdChecks.length} of exact numbers"
+      IO.println s!"FAILED {name}"
+  IO.println s!"{zeroChecks.length} checks of what is nothing, {surdChecks.length} of exact numbers, {sizeChecks.length} of sizes"
   let cases := BrepBench.all.map fun c => (c.name, Task.spawn fun _ => wrong c)
   for (name, why) in cases do
     if let some why := why.get then
