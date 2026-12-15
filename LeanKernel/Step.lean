@@ -563,13 +563,16 @@ def body (b : Brep) : W (List Nat) := do
       let n ← put ("ADVANCED_FACE(''," ++ refs bounds ++ "," ++ ref s ++ "," ++ tf (f.out != inward) ++ ")")
       let third := (({ f with loops := loops } : Face).measure.toOption).map fun m =>
         Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of m.centre).dot m.vector + m.about)
-      let box := match f.surf, loops with
-        | .sphere c r2, _ => some ((Box.point c).grow (Iv.sqrtHi (max 0 (Iv.ofSurd r2).hi)))
-        | .torus c _ R r, _ => some ((Box.point c).grow (up (R.abs + r)))
+      let round := fun (o : P3) (r2 : Surd) => do
+        let some r := (Iv.ofSurd r2).sqrt? | throw "a round face whose radius squared is below zero"
+        return some ((Box.point o).grow r.hi)
+      let box ← match f.surf, loops with
+        | .sphere c r2, _ => round c r2
+        | .torus c _ R r, _ => pure <| some ((Box.point c).grow (up (R.abs + r)))
         | .quad c a p q s, [] =>
           let m := p - q * q / (4 * s)
-          some ((Box.point (c + a.smul (-(q / (2 * s))))).grow (Iv.sqrtHi (max 0 (Iv.ofSurd (m - m / s * a.dot a)).hi)))
-        | _, _ => boxOf (loops.flatten.filterMap fun e => match e.ends with
+          round (c + a.smul (-(q / (2 * s)))) (m - m / s * a.dot a)
+        | _, _ => pure <| boxOf (loops.flatten.filterMap fun e => match e.ends with
           | some (p, q) => some ((Box.point p).join (Box.point q))
           | none => e.edge.curve.box?)
       made := ⟨n, own, third, box⟩ :: made

@@ -94,7 +94,8 @@ def block (lo hi : P3) : Solid :=
 /-- A box about the rounds of radius `r` square to `a` from `p` to `q`. -/
 def tubeBox (p q a : P3) (r : Surd) : Box :=
   let b := (Box.point p).join (Box.point q)
-  let reach := fun (x : Surd) => Iv.up (up r * Iv.sqrtHi (max 0 (up (1 - x * x / a.dot a))))
+  -- (The share of `a` that is not along the axis: a sum of two squares over one of three.)
+  let reach := fun (x : Surd) => Iv.up (up r * (Iv.sqrtOfSquare (.ofSurd (1 - x * x / a.dot a))).hi)
   -- (Nothing along an axis the rounds are square to, so that flush ends stay flush.)
   let reach := fun (x : Surd) => if (1 - x * x / a.dot a).isZero then 0 else reach x
   let (x, y, z) := (reach a.x, reach a.y, reach a.z)
@@ -125,6 +126,7 @@ def quadric (p q s lo hi : Surd) : Solid :=
   let rho2 := fun (z : Surd) => (Iv.ofSurd (p + q * z + s * z * z)).hi
   -- (Widest at an end or, where it closes in, in the middle.)
   let mid := if s.sign < 0 then rho2 (-(q / (2 * s))) else 0
+  -- (Where `ρ²` would be below zero there are no points, and nothing to hold.)
   let r := Iv.sqrtHi (max 0 (max mid (max (rho2 lo) (rho2 hi))))
   let z := (Box.point (vec 0 0 lo)).join (Box.point (vec 0 0 hi))
   prim [(.quad (vec 0 0 0) (vec 0 0 1) p q s, false), (.plane (vec 0 0 1) hi, false), (.plane (vec 0 0 (-1)) (-lo), false)]
@@ -294,7 +296,7 @@ def region (start : P2) (legs : List Leg) : Region :=
 
 /-- The box, flat at `z = 0`, of a disc's part left of its chord. -/
 def arcBox (c : P2) (r2 : Surd) (a b : P2) : Box :=
-  let r := Iv.sqrtHi (max 0 (Iv.ofSurd r2).hi)
+  let r := (Iv.sqrtOfSquare (.ofSurd r2)).hi
   let at_ := fun (p : P2) => Box.point (vec p.1 p.2 0)
   let o := at_ c
   -- (Each of the four furthest places, where it is left of the chord or may be.)
