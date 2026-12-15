@@ -101,7 +101,8 @@ Proved, on Lean's three standard axioms (`proofs/`):
 - `Val.add_spec`, `sub_spec`, `mul_spec`, `encloseTo_spec`: measures in closed form, of `π`, arc cosines and logarithms, add and
   multiply as the reals they are, and lie in their enclosures.
 - `rootSum_spec`: the closed form by which the area of a spheroid, paraboloid or hyperboloid is worked out is the integral
-  `∫ √(a h² + b h + c) dh`. (That the area is that integral is not proved.)
+  `∫ √(a h² + b h + c) dh`. `ringTo_spec`: the same of a ring's area and part of the volume. (That the areas
+  are those integrals is not proved.)
 - `side_spec`, `sideIv_spec`: the side of a surface the kernel tells a point is on is the side it is on, of every kind of
   surface, and what is told of a whole box is so at each point of it.
 - `placed_spec`: a surface moved, turned or scaled has each carried point on the side that the point was on.

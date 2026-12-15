@@ -379,4 +379,29 @@ theorem rootSum_spec {a b c lo hi : Surd} {s t : Val} {a' b' c' lo' hi' : ℝ} (
   · intro x hx; rw [Set.uIcc_of_le le] at hx; exact slant_deriv (pos x hx)
   · exact (by fun_prop : Continuous fun x => √(a' * x * x + b' * x + c')).intervalIntegrable _ _
 
+/-! ### A ring's area and what it adds to the volume, in the turn round its tube -/
+
+/-- What `ringTo` is worth. -/
+noncomputable def ringed (R r v : ℝ) : ℝ × ℝ :=
+  (R * r * v + r * r * sin v, 3 / 2 * R * r * r * v + r * ((R * R + r * r) * sin v + R * r * sin v * cos v / 2))
+
+theorem Val.Eq.add {x y : Val} {v w : ℝ} (a : x.Eq v) (b : y.Eq w) : (x + y).Eq (v + w) :=
+  ⟨(Val.add_spec a.1 b.1).1, by rw [(Val.add_spec a.1 b.1).2, a.2, b.2]⟩
+
+/-- **The kernel's two sums are `ringed`,** of which the slopes are the ring's area and its part of `(x - c) · n`, to a
+radian about the axis. -/
+theorem ringTo_spec {R r cs sn : Surd} {v : Val} {R' r' t : ℝ} (hR : R.Eq R') (hr : r.Eq r') (hv : v.Eq t) (hc : cs.Eq (cos t))
+    (hs : sn.Eq (sin t)) : (Face.ringTo R r v (cs, sn)).1.Eq (ringed R' r' t).1 ∧ (Face.ringTo R r v (cs, sn)).2.Eq (ringed R' r' t).2 ∧
+    HasDerivAt (fun t => (ringed R' r' t).1) (r' * (R' + r' * cos t)) t ∧
+    HasDerivAt (fun t => (ringed R' r' t).2) (r' * (r' + R' * cos t) * (R' + r' * cos t)) t := by
+  have h := eqOf (3 / 2)
+  push_cast at h
+  refine ⟨((hR.mul hr).form.mul hv).add ((hr.mul hr).mul hs).form,
+    ((((h.mul hR).mul hr).mul hr).form.mul hv).add
+      (hr.mul ((((hR.mul hR).add (hr.mul hr)).mul hs).add ((((hR.mul hr).mul hs).mul hc).div (eqNat 2)))).form, ?_, ?_⟩
+  · exact (((hasDerivAt_id' t).const_mul (R' * r')).fun_add ((hasDerivAt_sin t).const_mul (r' * r'))).congr_deriv (by ring)
+  · refine (((hasDerivAt_id' t).const_mul (3 / 2 * R' * r' * r')).fun_add ((((hasDerivAt_sin t).const_mul (R' * R' + r' * r')).fun_add
+      ((((hasDerivAt_sin t).const_mul (R' * r')).fun_mul (hasDerivAt_cos t)).div_const 2)).const_mul r')).congr_deriv ?_
+    linear_combination (-(R' * r' * r') / 2) * sin_sq_add_cos_sq t
+
 end LeanKernel

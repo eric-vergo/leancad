@@ -19,6 +19,7 @@ import BrepBench.boolean.linked_tori
 import BrepBench.boolean.napkin_ring
 import BrepBench.boolean.nested_shells
 import BrepBench.boolean.reuleaux_tetrahedron
+import BrepBench.boolean.ring_of_balls
 import BrepBench.boolean.sphere_lens
 import BrepBench.boolean.sphere_pocket
 import BrepBench.boolean.spheres_union
@@ -59,6 +60,7 @@ import BrepBench.chamfer.lens_rim_two_distances
 import BrepBench.chamfer.narrow_sector_rim_distance_2_angle_45
 import BrepBench.chamfer.octahedron_all_edges
 import BrepBench.chamfer.octahedron_all_edges_mitered
+import BrepBench.chamfer.sector_rim_distance_angle
 import BrepBench.chamfer.spherical_sector_rim_distance_1_angle_45
 import BrepBench.chamfer.spherical_sector_rim_distance_2_angle_60
 import BrepBench.chamfer.spherical_sector_rim_distance_3_angle_30
@@ -145,20 +147,27 @@ import BrepBench.fillet.box_one_edge
 import BrepBench.fillet.cylinder_rim
 import BrepBench.fillet.cylinder_rim_to_dome
 import BrepBench.fillet.eye_across_a_bar
+import BrepBench.fillet.frame_rim_lobe_into_reverse_arc
 import BrepBench.fillet.half_round_groove_knife_edges
 import BrepBench.fillet.hole_waist
 import BrepBench.fillet.knife_edge
 import BrepBench.fillet.l_block_inside_consumed
+import BrepBench.fillet.l_pocket_floor_round_as_tight_as_its_corners
+import BrepBench.fillet.l_prism_convex_edges
+import BrepBench.fillet.lobed_plate_rims
 import BrepBench.fillet.nearly_flat_ridge
 import BrepBench.fillet.notched_cube_inside_corner
 import BrepBench.fillet.octahedron_all_edges
 import BrepBench.fillet.plate_full_round
+import BrepBench.fillet.plate_rim_over_a_blended_lug
 import BrepBench.fillet.pocket_floor_round_as_tight_as_its_corners
 import BrepBench.fillet.rectangular_pyramid_all_edges
 import BrepBench.fillet.rib_end_rounded_a_hair_under_half_its_width
 import BrepBench.fillet.round_swallowing_a_tiny_face
+import BrepBench.fillet.rounded_block_top_rim
 import BrepBench.fillet.slab_half_round
 import BrepBench.fillet.sliver_strip
+import BrepBench.fillet.square_boss_root_mixed_corners
 import BrepBench.geometry.horn_torus
 import BrepBench.geometry.hyperboloid
 import BrepBench.geometry.hyperboloid_of_two_sheets
@@ -178,6 +187,7 @@ import BrepBench.nurbs.vault_tangent_plane
 import BrepBench.offset.ball_tipped_cone_shrunk_past_its_tip
 import BrepBench.offset.ball_tipped_cone_shrunk_twice_its_tip
 import BrepBench.offset.barrel_shrunk
+import BrepBench.offset.blind_bored_block_grown
 import BrepBench.offset.blind_bored_block_grown_past_its_bore
 import BrepBench.offset.box_grown
 import BrepBench.offset.box_shrunk
@@ -199,11 +209,13 @@ import BrepBench.offset.frustum_top_rounded_shrunk_past_its_round
 import BrepBench.offset.grooved_drum_grown
 import BrepBench.offset.l_block_grown
 import BrepBench.offset.l_block_grown_sharp
+import BrepBench.offset.l_block_rounded_inside_grown_past_its_round
 import BrepBench.offset.l_block_shrunk
 import BrepBench.offset.napkin_ring_grown
 import BrepBench.offset.plate_with_a_square_hole_grown
 import BrepBench.offset.plus_shaped_plate_grown
 import BrepBench.offset.plus_shaped_plate_shrunk
+import BrepBench.offset.pocketed_block_grown_past_its_corners
 import BrepBench.offset.recessed_plate_grown_past_its_recess
 import BrepBench.offset.rounded_frustum_shrunk_past_its_rounds
 import BrepBench.offset.rounded_frustum_shrunk_to_a_stub
@@ -219,6 +231,7 @@ import BrepBench.offset.turned_post_shrunk_past_its_round
 import BrepBench.offset.turned_post_shrunk_twice_past_its_round
 import BrepBench.offset.u_shaped_plate_grown
 import BrepBench.offset.wide_hole_plate_grown_by_its_hole
+import BrepBench.offset.windowed_plate_grown_past_its_corners
 import BrepBench.parts.flange
 import BrepBench.parts.pin_lug
 import BrepBench.parts.pocketed_tray
@@ -327,6 +340,7 @@ import BrepBench.tangent.cylinder_bored_to_a_thousandth_wall
 import BrepBench.tangent.cylinder_inscribed_through_a_cube
 import BrepBench.tangent.hairline_slot
 import BrepBench.tangent.half_balls_overlapping
+import BrepBench.tangent.half_tori_overlapping
 import BrepBench.tangent.ice_cream_cone
 import BrepBench.tangent.inscribed_ball_common
 import BrepBench.tangent.inscribed_ball_union
@@ -417,6 +431,7 @@ def all : List Case := case_files
   boolean.napkin_ring
   boolean.nested_shells
   boolean.reuleaux_tetrahedron
+  boolean.ring_of_balls
   boolean.sphere_lens
   boolean.sphere_pocket
   boolean.spheres_union
@@ -457,6 +472,7 @@ def all : List Case := case_files
   chamfer.narrow_sector_rim_distance_2_angle_45
   chamfer.octahedron_all_edges
   chamfer.octahedron_all_edges_mitered
+  chamfer.sector_rim_distance_angle
   chamfer.spherical_sector_rim_distance_1_angle_45
   chamfer.spherical_sector_rim_distance_2_angle_60
   chamfer.spherical_sector_rim_distance_3_angle_30
@@ -543,20 +559,27 @@ def all : List Case := case_files
   fillet.cylinder_rim
   fillet.cylinder_rim_to_dome
   fillet.eye_across_a_bar
+  fillet.frame_rim_lobe_into_reverse_arc
   fillet.half_round_groove_knife_edges
   fillet.hole_waist
   fillet.knife_edge
   fillet.l_block_inside_consumed
+  fillet.l_pocket_floor_round_as_tight_as_its_corners
+  fillet.l_prism_convex_edges
+  fillet.lobed_plate_rims
   fillet.nearly_flat_ridge
   fillet.notched_cube_inside_corner
   fillet.octahedron_all_edges
   fillet.plate_full_round
+  fillet.plate_rim_over_a_blended_lug
   fillet.pocket_floor_round_as_tight_as_its_corners
   fillet.rectangular_pyramid_all_edges
   fillet.rib_end_rounded_a_hair_under_half_its_width
   fillet.round_swallowing_a_tiny_face
+  fillet.rounded_block_top_rim
   fillet.slab_half_round
   fillet.sliver_strip
+  fillet.square_boss_root_mixed_corners
   geometry.horn_torus
   geometry.hyperboloid
   geometry.hyperboloid_of_two_sheets
@@ -576,6 +599,7 @@ def all : List Case := case_files
   offset.ball_tipped_cone_shrunk_past_its_tip
   offset.ball_tipped_cone_shrunk_twice_its_tip
   offset.barrel_shrunk
+  offset.blind_bored_block_grown
   offset.blind_bored_block_grown_past_its_bore
   offset.box_grown
   offset.box_shrunk
@@ -597,11 +621,13 @@ def all : List Case := case_files
   offset.grooved_drum_grown
   offset.l_block_grown
   offset.l_block_grown_sharp
+  offset.l_block_rounded_inside_grown_past_its_round
   offset.l_block_shrunk
   offset.napkin_ring_grown
   offset.plate_with_a_square_hole_grown
   offset.plus_shaped_plate_grown
   offset.plus_shaped_plate_shrunk
+  offset.pocketed_block_grown_past_its_corners
   offset.recessed_plate_grown_past_its_recess
   offset.rounded_frustum_shrunk_past_its_rounds
   offset.rounded_frustum_shrunk_to_a_stub
@@ -617,6 +643,7 @@ def all : List Case := case_files
   offset.turned_post_shrunk_twice_past_its_round
   offset.u_shaped_plate_grown
   offset.wide_hole_plate_grown_by_its_hole
+  offset.windowed_plate_grown_past_its_corners
   parts.flange
   parts.pin_lug
   parts.pocketed_tray
@@ -725,6 +752,7 @@ def all : List Case := case_files
   tangent.cylinder_inscribed_through_a_cube
   tangent.hairline_slot
   tangent.half_balls_overlapping
+  tangent.half_tori_overlapping
   tangent.ice_cream_cone
   tangent.inscribed_ball_common
   tangent.inscribed_ball_union

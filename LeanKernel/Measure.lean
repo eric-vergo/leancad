@@ -294,6 +294,81 @@ def ringSpans (f : Face) : Res (List Span) := do
       | _ => ((1, 0), true))
   else throw "a torus's face between circles of two kinds is not measured"
 
+/-- An area known but for so many times the whole surface's: more than none of it and less than all, with how many
+times the whole was taken off. -/
+def overWhole (what : String) (whole sum : Val) : Res (Val × Int) := do
+  let v := sum.enclose
+  let w := whole.enclose
+  let less := fun (k : Int) => sum - Val.ofSurd (Surd.ofRat k) * whole
+  let k := (v.lo / (if v.lo < 0 then w.lo else w.hi)).floor
+  let more := (v.hi / (if v.hi < 0 then w.hi else w.lo)).floor
+  -- (Too near so many wholes to tell: by what is left over them.)
+  let over : Iv := if k = more then Iv.ofRat (-1) else (less more).enclose
+  if over.hasZero then throw s!"a face on {what} too near nothing or the whole of it"
+  let k := if over.lo > 0 then more else k
+  return (less k, k)
+
+/-- The integrals of `r (R + r cos v)` and `r (r + R cos v) (R + r cos v)` up to a turn `v`, given with its cosine and sine. -/
+def ringTo (R r : Surd) (v : Val) (at_ : Surd × Surd) : Val × Val :=
+  (Val.ofSurd (R * r) * v + Val.ofSurd (r * r * at_.2),
+    Val.ofSurd (Surd.ofRat (3 / 2) * R * r * r) * v + Val.ofSurd (r * ((R * R + r * r) * at_.2 + R * r * at_.2 * at_.1 / 2)))
+
+/-- The area of a ring's face with corners, the integral of `(x - c) · n` over it as if it looked out, and its parts. With `u`
+the turn about the axis and `v` the turn round the tube, up the outside of it, these are integrals over `du dv`, so by
+Green's theorem of the two of `ringTo`, over `-du`, round the edges.
+`v` goes from `-tip` to `tip`: to the axis where the ring comes to it, and else all round, where a turn more of `v` at a loop
+makes them so much more as so many whole rings are. -/
+def ringPatch (f : Face) (c a : P3) (len R r : Surd) : Res (Val × Val × Int) := do
+  let split := (R - r).sign > 0
+  let tip : Surd × Surd ← if split then pure (-1, 0) else
+    pure (-(R / r), ← rootOf "where a torus meets its axis" (1 - R * R / (r * r)))
+  let add := fun (x y : Val × Val) => (x.1 + y.1, x.2 + y.2)
+  let by_ := fun (t : Val) (x : Val × Val) => (t * x.1, t * x.2)
+  let loops ← f.loops.mapM fun l => do
+    -- Along each edge, and about the axis at a corner on it: the turn, and where round the tube if it is about the axis.
+    let steps ← (l.zip (l.drop 1 ++ l.take 1)).mapM fun (e, next) => do
+      let some (m, u, w) := e.edge.curve.frame? | throw "a line on a torus"
+      let b := u.cross w
+      let o := m - c
+      if a.parallel b then
+        let rho ← rootOf "a torus's circle" (u.dot u)
+        return [(some ((rho - R) / r, a.dot o / (len * r)), turnAbout a e)]
+      else if !((a.dot b).isZero && (a.dot o).isZero && (o.dot o - R * R).isZero) then
+        throw "a torus's face with an edge that runs aslant on it is not measured"
+      let up := ((b.dot (a.cross o)).sign < 0) = e.fwd
+      let along := (none, if up = e.fwd then e.sweep else -e.sweep)
+      let some (_, p) := e.ends | return [along]
+      let some (m, _) := next.edge.curve.frame? | throw "a line on a torus"
+      if !((p - c).cross a).isZero then return [along]
+      -- (The face is on the left, seen from out of it: under the edge there, and over one at the bottom.)
+      let on := fun (x y : P3) => Coedge.angle (1, 0) (x.dot y / (R * R), (a.cross x).dot y / (R * R * len))
+      return [along, (some (tip.1, if up then tip.2 else -tip.2), if up = f.out then -(on (m - c) o) else on o (m - c))]
+    let steps := steps.flatten
+    let some i := steps.findIdx? (·.1.isSome) | throw "a torus's face with corners and no edge about its axis"
+    if !(Val.sum (steps.filterMap fun (at_, t) => if at_.isNone then some t else none)).isZero then
+      throw "a torus's face with corners that runs round its tube is not measured"
+    let start := (steps[i]?.bind (·.1)).getD tip
+    let (_, sums) := (steps.drop i ++ steps.take i).foldl (init := (signed (start.2.sign ≥ 0) (Val.acos start.1), ((0, 0) : Val × Val)))
+      fun (v, sums) (at_, t) => match at_ with
+        | none => (v + t, sums)
+        | some at_ => (v, add sums (by_ (-t) (ringTo R r v at_)))
+    let about := Val.sum (steps.filterMap fun (at_, t) => at_.map fun _ => t)
+    if !([0, 2 * Val.pi, -(2 * Val.pi)].any fun t => (about - t).isZero) then throw "a loop on a torus does not close"
+    return (sums, about)
+  -- (A loop that does not run round the axis is a hole, or the whole edge of a part.)
+  let (flat, round) := loops.partition (·.2.isZero)
+  let own := flat.filter fun l => (signed f.out l.1.1).enclose.lo > 0
+  let net := Val.sum (round.map (·.2))
+  -- What runs round it, with no other way about, goes on to the axis.
+  let close ← if net.isZero then pure (0, 0) else if split then throw "a torus's face open round" else
+    let top := (net.enclose.lo > 0) = f.out
+    pure (by_ net (ringTo R r (signed top (Val.acos tip.1)) (tip.1, if top then tip.2 else -tip.2)))
+  let (area, about) := loops.foldl (fun x l => add x l.1) close
+  let whole := by_ (4 * Val.pi) (ringTo R r (Val.acos tip.1) tip)
+  let (area, k) ← overWhole "a ring" whole.1 (signed f.out area)
+  return (area, signed f.out about - Val.ofSurd (Surd.ofRat k) * whole.2,
+    max 1 (own.length + (if split then round.length else round.length + 1) / 2))
+
 def measure (f : Face) : Res Part := do
   if f.loops.any fun l => l.any fun e => match e.edge.curve with | .traced _ => true | _ => false then
     throw "a face with a traced edge is not measured"
@@ -386,17 +461,7 @@ def measure (f : Face) : Res Part := do
         | _, _, _ => return 0
       return Val.ofSurd (2 * r2) * Val.pi - Val.sum edges - Val.sum corners
     -- The loops' own areas are the face's and whole balls more: so many are taken off.
-    let sum := Val.sum loops
-    let v := sum.enclose
-    let w := whole.enclose
-    let less := fun (k : Int) => sum - Val.ofSurd (Surd.ofRat k) * whole
-    let k := (v.lo / (if v.lo < 0 then w.lo else w.hi)).floor
-    let more := (v.hi / (if v.hi < 0 then w.hi else w.lo)).floor
-    -- (Too near so many whole balls to tell: by what is left over them.)
-    let over : Iv := if k = more then Iv.ofRat (-1) else (less more).enclose
-    if over.hasZero then throw "a face on a ball too near nothing or the whole of it"
-    let k := if over.lo > 0 then more else k
-    let area := less k
+    let (area, k) ← overWhole "a ball" whole (Val.sum loops)
     return ⟨vector, area, signed f.out (r * area), c, f.loops.length - k⟩
   | .torus c a R r =>
     let len ← rootOf "a torus's axis" (a.dot a)
@@ -404,7 +469,9 @@ def measure (f : Face) : Res Part := do
     if all.isEmpty && (R - r).sign ≥ 0 then
       let area := 2 * Val.pi * ring
       return ⟨vector, area, signed f.out (Val.ofSurd (Surd.ofRat (3 / 2) * r) * area), c, 1⟩
-    if all.any fun e => e.edge.ends.isSome then throw "a torus's face with corners is not measured"
+    if all.any fun e => e.edge.ends.isSome then
+      let (area, about, parts) ← ringPatch f c a len R r
+      return ⟨vector, area, signed f.out about, c, parts⟩
     let spans ← ringSpans f
     if spans.all fun s => s.about then
       let parts := spans.map fun ⟨_, _, s, t, _⟩ =>

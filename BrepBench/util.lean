@@ -22,6 +22,7 @@ scoped notation "π" => Val.pi
 def sqrt (x : Surd) : Surd := (x.root?).getD 0
 scoped prefix:max "√" => sqrt
 def acos (x : Surd) : Val := Val.acos x
+def asin (x : Surd) : Val := π / 2 - acos x
 def ln (y : Surd) : Val := if y.lt 1 then -Val.acosh ((y + y.inv) / 2) else Val.acosh ((y + y.inv) / 2)
 def arsinh (x : Surd) : Val := ln (x + √(x * x + 1))
 /-- Of an angle in degrees, as the kernel takes it. -/
@@ -76,6 +77,7 @@ def dumbbell : Solid :=
 def turnedRound (l : List (P2 × Surd)) : Res Solid := do let (s, legs) ← rounding l; revolvePath s legs
 /-- An upright outline with its corners rounded. -/
 def drawnRound (l : List (P2 × Surd)) (lo hi : Surd) : Res Solid := do let (s, legs) ← rounding l; return extrudePath s legs lo hi
+def window (lo hi : Surd) : Res Solid := drawnRound [((-10, -7), 2), ((10, -7), 2), ((10, 7), 2), ((-10, 7), 2)] lo hi
 def tray : Res Solid := drawnRound [((0, 0), 2), ((20, 0), 2), ((20, 14), 2), ((0, 14), 2)] 0 10
 def roundedFrustum (foot head : Surd) : Res Solid := turnedRound [((0, 0), 0), ((6, 0), foot), ((3, 6), head), ((0, 6), 0)]
 def puck (foot head : Surd) : Res Solid := turnedRound [((0, 0), 0), ((6, 0), foot), ((6, 10), head), ((0, 10), 0)]
