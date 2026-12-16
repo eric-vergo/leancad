@@ -223,6 +223,9 @@ Proved, on Lean's three standard axioms (`proofs/`):
   `Face.heightCubed` give the integral of the height of the edge's plane, or above the axis, over the section's length and
   over `t² dt`, or over `t` and what the section sweeps; and the cubic's length exactly, where the kernel finds how fast the
   section goes a square.
+- `footFrame_spec`, `sliceFrom_ellipse`: on a leaning cone of a round foot, the foot's half axes are turned together so
+  that the second is square to the tip's offset, and `Face.sliceFrom` along an ellipse of an edge is `t² / 2` of
+  `∫ |g × g'| dθ` along the foot `g`, once round or between the edge's ends.
 - `moment_round`, `moment_whole`, `moment_line`, `moment_bow`, `moment_cube`: what `Coedge.moment` gives on an arc or the
   whole of a circle or an ellipse, and on a piece of a line, a parabola, a hyperbola or a cubic, is half the integral of
   `x × dx` along it, forwards or back. `heightTurn_round`, `heightTurn_whole`, `turnAbout_round`, `turnAbout_whole`: `Face.heightTurn` is

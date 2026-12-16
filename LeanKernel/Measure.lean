@@ -321,6 +321,13 @@ def heightCubed (c v w : P3) (e : Coedge) : Res (Surd × Surd × Option Surd) :=
     else pure none
   return (way * high.over a b, (if e.fwd then 1 else -1) * (v'.cross w').dot up * (high.mul ⟨[0, 0, -k, 0, 1]⟩).over a b, length)
 
+/-- A round foot's half axes `u` and `w`, turned so that the first goes the way the foot lies aside of the tip, `m` off it. -/
+def footFrame (u w m : P3) : Res (P3 × P3) := do
+  let aside := u.smul (m.dot u) + w.smul (m.dot w)
+  if aside.isZero then return (u, w)
+  let u' := aside.smul (← rootOf "a leaning cone's foot" (u.dot u / aside.dot aside))
+  return (u', ((u.cross w).cross u').smul (1 / u.dot u))
+
 /-- On a leaning cone of a round foot: half of `∫ |x × dx|` from the tip along an edge, which is so much of it as lies between. At `t` of
 the way to the foot that is `t² / 2 ∫ |u × w + cos θ m × w - sin θ m × u| dθ`, `u` taken the way the foot lies aside of the tip, so
 that the three are square to one another but for the first two. -/
@@ -331,10 +338,7 @@ def sliceFrom (c u w m : P3) (e : Coedge) : Res Val := do
   let axis := u.cross w
   if !((u'.cross w').cross axis).isZero then throw "an edge of a leaning cone that is aslant on it is not measured"
   if !((u.dot w).isZero && (u.dot u - w.dot w).isZero) then throw "a leaning cone with no round foot is not measured"
-  let aside := u.smul (m.dot u) + w.smul (m.dot w)
-  let (u, w) ← if aside.isZero then pure (u, w) else do
-    let u' := aside.smul (← rootOf "a leaning cone's foot" (u.dot u / aside.dot aside))
-    pure (u', (axis.cross u').smul (1 / u.dot u))
+  let (u, w) ← footFrame u w m
   let (b, d) := (m.cross w, m.cross u)
   let t := axis.dot (o - c) / axis.dot m
   let (p, q, r) := (b.dot b - d.dot d, 2 * axis.dot b, axis.dot axis + d.dot d)
