@@ -1,6 +1,6 @@
 /-
-An exact measure: a sum of exact numbers times powers of `π`, arc cosines, inverse hyperbolic cosines for logarithms, and, where
-there is no closed form, the integrals they come to.
+An exact measure: a sum of exact numbers times powers of `π`, arc cosines, inverse hyperbolic cosines for logarithms,
+and, where there is no closed form, the integrals they come to.
 -/
 import LeanKernel.Integral
 namespace LeanKernel

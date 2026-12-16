@@ -121,7 +121,8 @@ theorem across_drawn (hn : n.Fit) (hd : d.Fit) (hc : c.Fit) (hu : u.Fit) (hw : w
     intro e; rw [(Surd.isZero_spec (fit_dot hn a)).2 e] at h; cases h
   rw [plane_poly, across h', drawn_real hn hd a hc, drawn_real hn z a hu, drawn_real hn z a hw, real_cross hu hw, Surd.val_nil]
 
-/-- A plane transverse to a parabolic cylinder meets it in exactly the parabola the kernel gives, and at no other point. -/
+/-- A plane transverse to a parabolic cylinder meets it in exactly the parabola the kernel gives, and at no other
+point. -/
 theorem planeTrough_spec (hn : n.Fit) (hd : d.Fit) (hc : c.Fit) (hu : u.Fit) (hw : w.Fit) (h : (n.dot (u.cross w)).isZero = false)
     (p : V3 ℝ) : ((Surf.plane n d).poly p = 0 ∧ (Surf.trough c u w).poly p = 0) ↔
       ∃ t, p = bowAt (V3.drawn n d (u.cross w) c).real (V3.drawn n 0 (u.cross w) u).real (V3.drawn n 0 (u.cross w) w).real false t := by
@@ -259,8 +260,8 @@ theorem round_all {a u q : V3 ℝ} {k r : ℝ} (hk : k * k = a.dot a) (k0 : k �
     have one := inv_mul_cancel₀ k0
     linear_combination r * e + r * y ^ 2 * (k⁻¹ * k + 1) * one
 
-/-- A circle the kernel builds is the circle requested: its frame parametrizes all the points perpendicular to its axis at
-that distance. -/
+/-- A circle the kernel builds is the circle requested: its frame parametrizes all the points perpendicular to its axis
+at that distance. -/
 theorem mkCircle_spec {c a : P3} {r2 : Surd} {g : Curve} (ha : a.Fit) (hr : r2.Fit) (h : Curve.mkCircle c a r2 = .ok g) :
     ∃ u w : P3, g = .circle c a u w r2 ∧ u.Fit ∧ w.Fit ∧ ∀ p : V3 ℝ, (a.real.dot (p - c.real) = 0 ∧ (p - c.real).dot (p - c.real) = r2.val) ↔
       ∃ x y, x ^ 2 + y ^ 2 = 1 ∧ p = c.real + u.real.smul x + w.real.smul y := by
@@ -340,8 +341,8 @@ theorem mkCircle_spec {c a : P3} {r2 : Surd} {g : Curve} (ha : a.Fit) (hr : r2.F
   · rintro rfl
     apply V3.ext' <;> simp only [add_x, add_y, add_z, sub_x, sub_y, sub_z] <;> ring
 
-/-- A plane and a sphere intersect in exactly the circle the kernel gives, and share no other point; where it gives none,
-they share at most one point. -/
+/-- A plane and a sphere intersect in exactly the circle the kernel gives, and share no other point; where it gives
+none, they share at most one point. -/
 theorem planeSphere_spec {n c : P3} {d r2 : Surd} {l : List Curve} (hn : n.Fit) (hd : d.Fit) (hc : c.Fit) (hr : r2.Fit)
     (n0 : n.real.dot n.real ≠ 0) (h : planeSphere n d c r2 = .ok l) :
     (l = [] ∧ ∀ p q : V3 ℝ, (Surf.plane n d).poly p = 0 → (Surf.sphere c r2).poly p = 0 → (Surf.plane n d).poly q = 0 →

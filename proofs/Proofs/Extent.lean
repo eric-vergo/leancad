@@ -175,7 +175,8 @@ theorem block_boxed {lo hi : P3} (hl : lo.Fit) (hh : hi.Fit) : (block lo hi).Box
     ⟨min_le_iff.2 (.inl ?_), le_max_iff.2 (.inr ?_)⟩⟩ <;>
     linarith [l.1.1, l.2.1.1, l.2.2.1, h.1.2, h.2.1.2, h.2.2.2]
 
-/-- A vector perpendicular to an axis reaches no further along `x` than the share of its length that is not along the axis. -/
+/-- A vector perpendicular to an axis reaches no further along `x` than the share of its length that is not along
+the axis. -/
 theorem square_reach {e a : V3 ℝ} {r : ℝ} (r0 : 0 ≤ r) (A : 0 < a.dot a) (s : a.dot e = 0) (h : e.dot e ≤ r * r) :
     |e.x| ≤ r * √(1 - a.x * a.x / a.dot a) ∧ |e.y| ≤ r * √(1 - a.y * a.y / a.dot a) ∧ |e.z| ≤ r * √(1 - a.z * a.z / a.dot a) := by
   have k : ∀ {x y z u v w : ℝ}, 0 < u * u + v * v + w * w → u * x + v * y + w * z = 0 → x * x + y * y + z * z ≤ r * r →

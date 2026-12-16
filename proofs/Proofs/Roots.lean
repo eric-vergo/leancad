@@ -1,5 +1,6 @@
 /-
-How many roots a polynomial has between two numbers, and the sign of another polynomial at them, as the kernel counts them.
+How many roots a polynomial has between two numbers, and the sign of another polynomial at them, as the kernel
+counts them.
 -/
 import Proofs.Poly
 import Proofs.Enclose
@@ -368,7 +369,8 @@ namespace LeanKernel.Poly
 /-- It has no repeated root. -/
 def Once (p : ℝ[X]) : Prop := ∀ c, p.eval c = 0 → (derivative p).eval c ≠ 0
 
-/-- A list of roots, each the number its own data describes, in increasing order, and all the roots between two numbers. -/
+/-- A list of roots, each the number its own data describes, in increasing order, and all the roots between two
+numbers. -/
 def All (l : List Alg) (p : ℝ[X]) (a b : ℝ) : Prop :=
   ∃ rs : List ℝ, List.Forall₂ Alg.Is l rs ∧ rs.Pairwise (· < ·) ∧ ∀ c, c ∈ rs ↔ p.eval c = 0 ∧ a < c ∧ c < b
 

@@ -46,8 +46,9 @@ def addTo {α β : Type} : List (α × List β) → β → List (α × List β)
   | (a, l) :: rest, b => (a, b :: l) :: rest
   | [], _ => []
 
-/-- The volume a tool of revolution sweeps as it is carried. Takes the profile `(ρ, z)` up one side, from its axis at the bottom
-to its axis at the top, never descending, so that at each height it is one disc; where its origin starts; and its moves. -/
+/-- The volume a tool of revolution sweeps as it is carried. Takes the profile `(ρ, z)` up one side, from its axis at
+the bottom to its axis at the top, never descending, so that at each height it is one disc; where its origin starts;
+and its moves. -/
 def carried (start : P2) (legs : List Leg) (here : P3) (course : List Go) : Res Solid := do
   let sides := ((start :: legs.map Leg.stop).zip legs)
   let up := sides.all fun (a, l) => match l with
@@ -96,7 +97,8 @@ def carried (start : P2) (legs : List Leg) (here : P3) (course : List Go) : Res 
         match go, runs with
         | .to p, _ => if p == here then (here, runs, falls) else (p, addTo runs (here, go), falls)
         | _, _ => (p, addTo runs (here, go), falls)
-  -- (Moving vertically, a tool that only widens sweeps no more than itself at its lowest position plus what its top sweeps.)
+  -- (Moving vertically, a tool that only widens sweeps no more than itself at its lowest position plus what its top
+  -- sweeps.)
   if !falls.isEmpty && !widens then throw "a tool carried along its axis that narrows on the way up"
   let falls ← falls.mapM fun (a, b) => do
     if !((a.x - b.x).isZero && (a.y - b.y).isZero) then throw "a tool carried aslant"

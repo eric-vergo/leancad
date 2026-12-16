@@ -927,7 +927,8 @@ theorem content_spec {x : Surd} (h : x.content = 0) : x.val = 0 := by
     have g := gcd_mkRat_zero h
     simp only [val]; rw [iha g.1, ihb g.2]; ring
 
-/-- The square root, kept as a new root where there is no other way to write it, is still the square root of the real. -/
+/-- The square root, kept as a new root where there is no other way to write it, is still the square root of the
+real. -/
 theorem root_spec {x y : Surd} (hx : x.Fit) (h : x.root? = some y) : y.Fit ∧ y.val = √x.val ∧ 0 ≤ x.val := by
   unfold root? at h
   cases e : x.sqrt? with

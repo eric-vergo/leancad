@@ -63,7 +63,8 @@ def solve (m : Array (Array Float)) : Option (Array Float) := Id.run do
 /-- Part of a curve, reparametrized over 0 to 1. -/
 def Path.part (f : Path) (a b : Float) : Path := fun t => f (a + (b - a) * t)
 
-/-- The highest degree a curve or surface is recognized as a polynomial of, and the degree of one that approximates another. -/
+/-- The highest degree a curve or surface is recognized as a polynomial of, and the degree of one that approximates
+another. -/
 def highest : Nat := 15
 def usual : Nat := 10
 
@@ -116,9 +117,9 @@ def polesOf (d : Nat) (l : Array Pt) (tol : Float) : Option (Array Pt) :=
 
 def Path.poles (f : Path) (tol : Float) (d : Nat := highest) : Option (Array Pt) := polesOf d ((spots d).map f) tol
 
-/-- A curve as polynomial pieces, each starting where the last ends: one if it approximates the curve, otherwise those of its
-halves. `f a b` is the part between two parameters, reparametrized from 0 to 1, where it exists; parts are split at integers,
-and a part that contains none is not split. -/
+/-- A curve as polynomial pieces, each starting where the last ends: one if it approximates the curve, otherwise those
+of its halves. `f a b` is the part between two parameters, reparametrized from 0 to 1, where it exists; parts are
+split at integers, and a part that contains none is not split. -/
 def fit (f : Float → Float → Float → Option Pt) (tol a b : Float) : Array (Array Pt) := go 30 a b
 where
   go : Nat → Float → Float → Array (Array Pt)

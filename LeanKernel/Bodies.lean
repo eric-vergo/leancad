@@ -23,7 +23,8 @@ open scoped FloatConst
 /-- The body enclosed by some surface patches, each complete and joined to others along its whole boundary. -/
 def bounded (skins : Array Skin) : Shape :=
   -- (The inside test is built separately, since the shape doesn't need it as it stands. A task, not a thunk: threads
-  -- waiting on a task make room for what it waits on itself, whereas a thunk's waiters take all the room and it never finishes.)
+  -- waiting on a task make room for what it waits on itself, whereas a thunk's waiters take all the room and it
+  -- never finishes.)
   let s : Task Shape := Task.spawn fun _ => closed skins
   ⟨skins, fun p => s.get.side p, true⟩
 
@@ -38,7 +39,8 @@ first parameter and `west` and `east` along its second, each pair running from t
 def coons (south north west east : Path) : Skin :=
   ⟨fun u v => (south u).mix (north u) v + (west v).mix (east v) u - ((south 0).mix (south 1) u).mix ((north 0).mix (north 1) u) v, .spline⟩
 
-/-- The volume between a surface and its offset by `d` along its normals, with ruled sides from one's boundary to the other's. -/
+/-- The volume between a surface and its offset by `d` along its normals, with ruled sides from one's boundary to the
+other's. -/
 def thick (s : Skin) (d : Float) : Shape :=
   let t := s.moved d
   bounded (#[s, t] ++ (Array.range 4).map fun (i : Nat) => ruled (s.border i) (t.border i))
@@ -159,14 +161,15 @@ def Row.far (r : Row) (p : Pt) (reach : Float := 0) : Float := Id.run do
         if p.x < x then odd := !odd
   return if odd then -far else far
 
-/-- A closed chain of curves in a frame's xy plane, star-shaped about `c`, extruded by `h`, with its inside given by distance
-as a sweep requires. (`prism` takes any profiles, holes included, and only decides what is inside.) -/
+/-- A closed chain of curves in a frame's xy plane, star-shaped about `c`, extruded by `h`, with its inside given by
+distance as a sweep requires. (`prism` takes any profiles, holes included, and only decides what is inside.) -/
 def drawnUp (f : Frame) (l : Array Path) (h : Float) (c : Pt := ⟨0, 0, 0⟩) : Shape :=
   let row := Row.of l
   ⟨(carried #[fun t => { f with o := f.at_ 0 0 (h * t) }] l c).skins, fun p =>
     let q := f.back p; max (row.far ⟨q.x, q.y, 0⟩) (max (-q.z) (q.z - h)), true⟩
 
-/-- The same with its walls tapered outward at an angle as they rise, each ruled: at every height the profile offset by that much. -/
+/-- The same with its walls tapered outward at an angle as they rise, each ruled: at every height the profile offset
+by that much. -/
 def splayed (f : Frame) (l : Array Path) (h angle : Float) (c : Pt := ⟨0, 0, 0⟩) : Shape :=
   let row := Row.of l; let k := angle.tan
   let at_ := fun (z : Float) => l.map fun (g : Path) => ((fun (t : Float) => let p := (g.beside (k * z)) t; f.at_ p.x p.y z) : Path)

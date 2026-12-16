@@ -65,7 +65,8 @@ def Thread.solid (t : Thread) : Shape :=
     else l.map fun (g : Turned) => fun (u v : Float) => mid.mix (g.path 0 u) v
   let ends : Array Skin := (#[t.start, t.stop] : Array Float).flatMap fun (h : Float) => across.map fun (f : Float → Float → Pt) =>
     (⟨fun (u v : Float) => t.spot (f u v) h, .plane (t.frame.at_ 0 0 h) t.frame.z⟩ : Skin)
-  -- Distance from a point of the half-plane to the profile: from its lines, if the profile is the region inside all of them.
+  -- Distance from a point of the half-plane to the profile: from its lines, if the profile is the region inside all
+  -- of them.
   let lines : Array (Pt × Pt) := l.map fun (g : Turned) =>
     let a := g.path 0 0; let w := g.path 0 1 - a; let z := (⟨w.y, -w.x, 0⟩ : Pt).unit
     (a, if (mid - a).dot z > 0 then -z else z)
@@ -106,7 +107,8 @@ refused.) -/
 def Thread.hobs (t : Thread) (blank : Shape) (n : Nat) (axis : Frame := {}) : Shape := Id.run do
   let l := t.outline.flatMap fun (g : Turned) => g.parted
   let m := (Motion.turning t.frame.o t.frame.z 0 (2 * pi)).andThen (Motion.turning axis.o axis.z 0 (-2 * pi / n.real))
-  -- Seen from beside it the thread slides along: which point of its profile passes at a height and an angle around it, and when.
+  -- Seen from beside it the thread slides along: which point of its profile passes at a height and an angle around
+  -- it, and when.
   let seen := fun (q : Pt) (h a : Float) => (t.spot q h, (a - t.angle q h) / (2 * pi))
   -- The heights and angles at which it reaches the blank, from a grid of points.
   let (lo, hi) := Turned.boxed l

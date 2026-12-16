@@ -20,7 +20,8 @@ open MeasureTheory
 abbrev Space := EuclideanSpace ℝ (Fin 3)
 def coords (p : Space) : V3 ℝ := ⟨p 0, p 1, p 2⟩
 
-/-- The points inside a surface, its boundary included. The side is the one the kernel is proved to compute (`side_spec`). -/
+/-- The points inside a surface, its boundary included. The side is the one the kernel is proved to compute
+(`side_spec`). -/
 def Surf.points (s : Surf) : Set Space := {p | s.sideAt (coords p) ≤ 0}
 
 /-- For every surface except a cone, a torus, and those defined by an ellipse's offset or revolution, the points are

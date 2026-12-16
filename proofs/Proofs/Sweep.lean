@@ -33,7 +33,8 @@ theorem nonneg_of_frontier {F : ℝ → X → ℝ} (h : ∀ t, Continuous (F t))
   have o : IsOpen {q | F t q < 0} := isOpen_lt (h t) continuous_const
   exact hp.2 (mem_interior.2 ⟨_, fun q hq => ⟨t, ht, le_of_lt hq⟩, o, not_le.1 hn⟩)
 
-/-- The boundary lies on the body's initial position, on its final position, or where it moves tangentially to itself. -/
+/-- The boundary lies on the body's initial position, on its final position, or where it moves tangentially to
+itself. -/
 theorem wall_or_end {F : ℝ → X → ℝ} (h : Continuous fun x : ℝ × X => F x.1 x.2) {p : X}
     (hp : p ∈ frontier (swept F)) :
     F 0 p = 0 ∨ F 1 p = 0 ∨ ∃ t ∈ Set.Ioo (0 : ℝ) 1, F t p = 0 ∧ deriv (fun s => F s p) t = 0 := by
@@ -84,9 +85,9 @@ theorem edge {f g : ℝ → ℝ} {t a b : ℝ} (hf : HasDerivAt f a t) (hg : Has
     have : Filter.Tendsto (fun s : ℝ => -s) (nhds (-t)) (nhds t) := by simpa using (continuous_neg (G := ℝ)).tendsto (-t)
     exact this.eventually out
 
-/-- The rate for a body with function `f`, when the fixed point `p` is at `q t` in the body's frame: the derivative of `f`
-along the point's velocity as seen from the body. For a rigid motion that velocity combines the rotation and the
-translation, reversed. -/
+/-- The rate for a body with function `f`, when the fixed point `p` is at `q t` in the body's frame: the derivative
+of `f` along the point's velocity as seen from the body. For a rigid motion that velocity combines the rotation and
+the translation, reversed. -/
 theorem rate {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [CompleteSpace E] {f : E → ℝ} {q : ℝ → E} {t : ℝ}
     {n v : E} (hf : HasGradientAt f n (q t)) (hq : HasDerivAt q v t) : HasDerivAt (fun s => f (q s)) (inner ℝ n v) t := by
   have := hf.hasFDerivAt.comp_hasDerivAt t hq

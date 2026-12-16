@@ -1,9 +1,9 @@
 /-
 A solid as a picture: an orthographic view, one line of sight per pixel.
 
-Along such a line each surface is inside or outside between consecutive roots of its polynomial there, and a recipe is inside on
-intervals built from its surfaces' intervals by the recipe itself. The first point where one starts is what is seen: no boundary is
-computed and no mesh is made. It is all in floating point, which is fine for a picture.
+Along such a line each surface is inside or outside between consecutive roots of its polynomial there, and a recipe is
+inside on intervals built from its surfaces' intervals by the recipe itself. The first point where one starts is what
+is seen: no boundary is computed and no mesh is made. It is all in floating point, which is fine for a picture.
 -/
 import LeanKernel.Ops
 import LeanKernel.Trace
@@ -90,9 +90,9 @@ instance : Arith Along where
     (List.range (i + 1)).foldl (fun (acc : Float) j => acc + a.c.getD j 0 * b.c.getD (i - j) 0) 0⟩
   of x := ⟨#[Surd.float x]⟩
 
-/-- Where the line `p + t d` is inside a surface: from its quadratic, where the surface is of degree two. Otherwise its roots split
-the line, complex roots included at the point where they come nearest to it, and each interval is classified at its midpoint, so
-that one split too many does no harm. -/
+/-- Where the line `p + t d` is inside a surface: from its quadratic, where the surface is of degree two. Otherwise
+its roots split the line, complex roots included at the point where they come nearest to it, and each interval is
+classified at its midpoint, so that one split too many does no harm. -/
 def within (s : Surf) (h : Held) (p d : F3) : Spans :=
   let square := fun (_ : Unit) =>
     let j := h.poly (α := JetF) (fun c => ⟨c, 0, 0⟩) (alongF p d ⟨0, 0, 0⟩)
@@ -136,8 +136,8 @@ def Sight.spans (p d : F3) : Sight → Spans
   | .inter a b => let l := a.spans p d; if l.isEmpty then l else both l (b.spans p d)
   | .diff a b => let l := a.spans p d; if l.isEmpty then l else both l (out (b.spans p d))
 
-/-- `one` for each of `n` pixels of a row from `i` on, with the part of the recipe that may be visible there: by bisection, so that
-whatever is far away is skipped for many pixels at once. -/
+/-- `one` for each of `n` pixels of a row from `i` on, with the part of the recipe that may be visible there: by
+bisection, so that whatever is far away is skipped for many pixels at once. -/
 partial def across {α : Type} (none_ : α) (frame : Nat → Nat → Frame) (one : Nat → Sight → α) (s : Sight) (i n : Nat) (acc : Array α) : Array α :=
   match s.narrowed (frame i n) with
   | none => acc ++ Array.replicate n none_
@@ -169,9 +169,9 @@ def png (width height : Nat) (colours : Array (UInt8 × UInt8 × UInt8)) (at_ : 
 
 end Draw
 
-/-- A solid viewed orthographically along `way`, `z` up, as a PNG of `size` pixels each way: its planar faces blue, its curved ones
-gold, each lighter the more it faces the light and the nearer it is. Also returns its approximate volume, from how much of the lines
-of sight lies inside it. -/
+/-- A solid viewed orthographically along `way`, `z` up, as a PNG of `size` pixels each way: its planar faces blue,
+its curved ones gold, each lighter the more it faces the light and the nearer it is. Also returns its approximate
+volume, from how much of the lines of sight lies inside it. -/
 def Solid.picture (s : Solid) (way : P3) (size : Nat) : Res (ByteArray × Float) := do
   let some box := s.extent | throw "a solid that tells no box is not drawn"
   let d := F3.unit (P3.float way)
@@ -185,8 +185,8 @@ def Solid.picture (s : Solid) (way : P3) (size : Nat) : Res (ByteArray × Float)
   let wide := max frame.wide frame.high
   let light := F3.unit (up.smul 2 - d.smul 2 - right)
   let step := 2 * wide / size.real
-  -- Each pixel takes four lines: the shade and whether the surface is curved, for each one that hits the solid, and how much of
-  -- each is inside.
+  -- Each pixel takes four lines: the shade and whether the surface is curved, for each one that hits the solid, and
+  -- how much of each is inside.
   let rows := (Array.range size).map fun j => Task.spawn fun _ => Draw.across ((0 : UInt8), (0 : Float))
       (fun i n => ⟨frame.x + (i.real + n.real / 2) * step - wide, frame.y + wide - (j.real + 0.5) * step, n.real * step / 2, step / 2⟩)
       (s := sight) (i := 0) (n := size) (acc := #[]) fun i sight => Id.run do

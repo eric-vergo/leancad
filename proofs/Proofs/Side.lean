@@ -12,7 +12,8 @@ noncomputable instance : Arith ℝ := ⟨Surd.val⟩
 
 /-! ### One polynomial, over any kind of number -/
 
-/-- Each number of one kind is related by `R` to the corresponding number of the other, whatever is computed from them. -/
+/-- Each number of one kind is related by `R` to the corresponding number of the other, whatever is computed from
+them. -/
 structure Alike {α β : Type} [Arith α] [Arith β] (R : α → β → Prop) : Prop where
   add : ∀ {a b c d}, R a b → R c d → R (a + c) (b + d)
   sub : ∀ {a b c d}, R a b → R c d → R (a - c) (b - d)
@@ -328,8 +329,8 @@ noncomputable def V3.aside (a : P3) (d : V3 ℝ) : ℝ × ℝ :=
   let h := (1 / a.dot a).val * a.real.dot d
   (√(d.dot d - (a.dot a).val * (h * h)), h)
 
-/-- A revolved conic contains exactly what the conic contains, in terms of the actual distance from the axis, even though
-the kernel takes no square root. -/
+/-- A revolved conic contains exactly what the conic contains, in terms of the actual distance from the axis, even
+though the kernel takes no square root. -/
 theorem spun_spec {c a : P3} (ha : a.Fit) (q : Conic) (p : V3 ℝ) :
     (Surf.spun c a q).sideAt p =
       let (ρ, h) := V3.aside a (p - c.real)

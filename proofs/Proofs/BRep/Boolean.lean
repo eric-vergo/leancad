@@ -12,8 +12,8 @@ variable {X : Type*} [TopologicalSpace X] {A B : Set X}
 
 /-! ### Union -/
 
-/-- A boundary point of a union of closed solids is a boundary point of one of them that the
-other does not hold in its interior. -/
+/-- A boundary point of a union of closed solids is a boundary point of one of them that does
+not lie in the other's interior. -/
 theorem frontier_union_subset_of_closed (hA : IsClosed A) (hB : IsClosed B) :
     frontier (A ∪ B) ⊆ (frontier A \ interior B) ∪ (frontier B \ interior A) := by
   intro x hx
@@ -28,7 +28,7 @@ theorem frontier_union_subset_of_closed (hA : IsClosed A) (hB : IsClosed B) :
   · exact Or.inl ⟨⟨subset_closure h, hA'⟩, hB'⟩
   · exact Or.inr ⟨⟨subset_closure h, hB'⟩, hA'⟩
 
-/-- A boundary point of one solid that the other does not hold at all is a boundary point of
+/-- A boundary point of one solid that does not lie in the other at all is a boundary point of
 the union. -/
 theorem frontier_diff_subset_frontier_union (hB : IsClosed B) :
     frontier A \ B ⊆ frontier (A ∪ B) := by
@@ -43,7 +43,7 @@ theorem frontier_diff_subset_frontier_union (hB : IsClosed B) :
     · exact absurd h hyB
   exact interior_maximal hsub hopen ⟨hint, hxB⟩
 
-/-- Off the two solids' common boundary the union's boundary is exactly: the part of each
+/-- Away from the two solids' common boundary, the union's boundary is exactly the part of each
 boundary outside the other solid. -/
 theorem frontier_union_diff_common (hA : IsClosed A) (hB : IsClosed B) :
     frontier (A ∪ B) \ (frontier A ∩ frontier B) = (frontier A \ B) ∪ (frontier B \ A) := by
@@ -67,7 +67,7 @@ theorem frontier_union_diff_common (hA : IsClosed A) (hB : IsClosed B) :
 /-! ### Intersection -/
 
 /-- A boundary point of an intersection of closed solids is a boundary point of one of them
-that the other holds. -/
+that lies in the other. -/
 theorem frontier_inter_subset_of_closed (hA : IsClosed A) (hB : IsClosed B) :
     frontier (A ∩ B) ⊆ (frontier A ∩ B) ∪ (frontier B ∩ A) := by
   intro x hx
@@ -99,11 +99,11 @@ theorem frontier_inter_interior_subset_frontier_inter :
 
 /-! ### Difference
 
-The difference of closed solids, made closed again: `closure (A \ B)`. -/
+The difference of closed solids, closed again: `closure (A \ B)`. -/
 
 /-- A boundary point of a difference of closed solids is a boundary point of the first that
-the second does not hold in its interior, or a boundary point of the second that the first
-holds. -/
+is not in the second's interior, or a boundary point of the second that lies in the
+first. -/
 theorem frontier_closure_diff_subset (hA : IsClosed A) (hB : IsClosed B) :
     frontier (closure (A \ B)) ⊆ (frontier A \ interior B) ∪ (frontier B ∩ A) := by
   intro x hx
@@ -130,7 +130,7 @@ theorem frontier_closure_diff_subset (hA : IsClosed A) (hB : IsClosed B) :
       subset_closure ⟨interior_subset hy.1, hy.2⟩
     exact interior_maximal hsub hopen ⟨hiA, hxB⟩
 
-/-- A boundary point of the first solid that the second does not hold is a boundary point of
+/-- A boundary point of the first solid that does not lie in the second is a boundary point of
 the difference. -/
 theorem frontier_diff_subset_frontier_closure_diff (hA : IsClosed A) (hB : IsClosed B) :
     frontier A \ B ⊆ frontier (closure (A \ B)) := by
@@ -205,8 +205,8 @@ theorem piece_subset_interior_or_disjoint_closure {P : Set X} (hP : IsPreconnect
     isClosed_closure.isOpen_compl hcov ⟨b, hbP, hoff b hbP hb⟩ ⟨a, haP, ha'⟩
   exact hz2 (interior_subset_closure hz1)
 
-/-- **Union, by pieces.** Cut `A`'s boundary along `B`'s into connected pieces. The pieces on
-the union's boundary are those with a point outside `B`: one point of a piece tells for all
+/-- Union, by pieces. Cut `A`'s boundary along `B`'s into connected pieces. The pieces on
+the union's boundary are those with a point outside `B`: one point of a piece decides for all
 of it. -/
 theorem union_kept_pieces {ι : Type*} (hB : IsClosed B) (P : ι → Set X)
     (hP : ∀ i, IsPreconnected (P i)) (hcover : frontier A \ frontier B = ⋃ i, P i) :
@@ -235,7 +235,7 @@ theorem union_kept_pieces {ι : Type*} (hB : IsClosed B) (P : ι → Set X)
     · have hxB : x ∉ B := fun hb => Set.disjoint_left.1 h hxi (subset_closure hb)
       exact ⟨frontier_diff_subset_frontier_union hB ⟨(hsub hxi).1, hxB⟩, hsub hxi⟩
 
-/-- **Intersection, by pieces.** Cut `A`'s boundary along `B`'s into connected pieces. The
+/-- Intersection, by pieces. Cut `A`'s boundary along `B`'s into connected pieces. The
 pieces on the intersection's boundary are those with a point in `B`. -/
 theorem inter_kept_pieces {ι : Type*} (hA : IsClosed A) (hB : IsClosed B) (P : ι → Set X)
     (hP : ∀ i, IsPreconnected (P i)) (hcover : frontier A \ frontier B = ⋃ i, P i) :
@@ -259,7 +259,7 @@ theorem inter_kept_pieces {ι : Type*} (hA : IsClosed A) (hB : IsClosed B) (P : 
     · exact ⟨frontier_inter_interior_subset_frontier_inter ⟨(hsub hxi).1, h hxi⟩, hsub hxi⟩
     · exact absurd (subset_closure hwB) (Set.disjoint_left.1 h hw)
 
-/-- **Difference, by pieces, the first solid's faces.** Cut `A`'s boundary along `B`'s into
+/-- Difference, by pieces, the first solid's faces. Cut `A`'s boundary along `B`'s into
 connected pieces. The pieces on the difference's boundary are those with a point outside
 `B`. -/
 theorem diff_kept_pieces {ι : Type*} (hA : IsClosed A) (hB : IsClosed B) (P : ι → Set X)
@@ -288,7 +288,7 @@ theorem diff_kept_pieces {ι : Type*} (hA : IsClosed A) (hB : IsClosed B) (P : �
     · have hxB : x ∉ B := fun hb => Set.disjoint_left.1 h hxi (subset_closure hb)
       exact ⟨frontier_diff_subset_frontier_closure_diff hA hB ⟨(hsub hxi).1, hxB⟩, hsub hxi⟩
 
-/-- **Difference, by pieces, the second solid's faces.** Cut `B`'s boundary along `A`'s into
+/-- Difference, by pieces, the second solid's faces. Cut `B`'s boundary along `A`'s into
 connected pieces. The pieces on the difference's boundary are those with a point in `A`,
 where `B` is the closure of its interior. -/
 theorem diff_kept_pieces_of_second {ι : Type*} (hA : IsClosed A) (hB : IsClosed B)
@@ -344,7 +344,7 @@ theorem closure_interior_closure_diff (hB : IsClosed B) (hrA : A ⊆ closure (in
         (isOpen_interior.inter hB.isOpen_compl)
     exact h1.trans (closure_mono h2)
 
-/-- **The regularized intersection.** Off the two solids' common boundary, the closure of
+/-- The regularized intersection. Away from the two solids' common boundary, the closure of
 the common interior has the boundary of the plain intersection, where each solid is the
 closure of its interior. -/
 theorem frontier_regularized_inter (hA : IsClosed A) (hB : IsClosed B)
@@ -384,7 +384,7 @@ theorem frontier_regularized_inter (hA : IsClosed A) (hB : IsClosed B)
   · rintro ⟨hx, hxc⟩
     exact ⟨(mem_frontier_iff_of_eventuallyEq (key x hxc)).2 hx, hxc⟩
 
-/-- **Regularized intersection, by pieces.** Cut `A`'s boundary along `B`'s into connected
+/-- Regularized intersection, by pieces. Cut `A`'s boundary along `B`'s into connected
 pieces. The pieces on the boundary of the closure of the common interior are those with a
 point in `B`, where each solid is the closure of its interior. -/
 theorem regularized_inter_kept_pieces {ι : Type*} (hA : IsClosed A) (hB : IsClosed B)
@@ -446,7 +446,7 @@ theorem notMem_closure_regularized_inter_of_opposite {x : X}
   rw [mem_closure_iff_frequently, Filter.not_frequently]
   exact h
 
-/-- Where the second solid holds no interior point of the first near a point, the difference
+/-- Where the second solid contains no interior point of the first near a point, the difference
 has the first solid's boundary there, the first being the closure of its interior. -/
 theorem mem_frontier_closure_diff_iff_of_opposite (hA : IsClosed A)
     (hrA : A ⊆ closure (interior A)) {x : X} (h : ∀ᶠ y in 𝓝 x, y ∈ interior A → y ∉ B) :

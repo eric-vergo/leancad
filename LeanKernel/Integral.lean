@@ -59,7 +59,8 @@ end Series
 
 namespace Integral
 
-/-- An integral's polynomials and the lower bound of its denominator, as far as they are known in integer multiples of `2⁻ᵇ`. -/
+/-- An integral's polynomials and the lower bound of its denominator, as far as they are known in integer multiples
+of `2⁻ᵇ`. -/
 structure Known where
   b : Nat
   num : List Fix
@@ -79,9 +80,9 @@ def series (i : Known) (k : Nat) (x h : Fix) : Option Series :=
   if d[0]!.lo ≤ 0 || (u[0]!.sqrt i.b).lo ≤ 0 then none else
     some (Series.mul i.b (Series.div i.b (Series.ofPoly k i.b i.num x h) d) (u.sqrt i.b))
 
-/-- An enclosure of the integral between two rationals from one power series, if that is within `fine`. About the midpoint `m`
-it is `Σ 2 h / (i + 1) · cᵢ` over the even `i`, with `h` half the interval's length and `cᵢ` the series about `m` in steps of `h`;
-the remainder is the next even term, with `cᵢ` then taken about some point of the interval. -/
+/-- An enclosure of the integral between two rationals from one power series, if that is within `fine`. About the
+midpoint `m` it is `Σ 2 h / (i + 1) · cᵢ` over the even `i`, with `h` half the interval's length and `cᵢ` the series
+about `m` in steps of `h`; the remainder is the next even term, with `cᵢ` taken about some point of the interval. -/
 def once (i : Known) (k : Nat) (fine : Int) (a b : Rat) : Option Fix := do
   let h := (b - a) / 2; let step := Fix.ofRat i.b h
   let over := fun (c : Fix) (j : Nat) => c.mul i.b (Fix.ofRat i.b (2 * h / (2 * j + 1 : Nat)))
@@ -91,8 +92,8 @@ def once (i : Known) (k : Nat) (fine : Int) (a b : Rat) : Option Fix := do
     let s ← series i (2 * k) (Fix.ofRat i.b ((a + b) / 2)) step
     some ((List.range k).foldl (fun (s' : Fix) j => s' + over s[2 * j]! j) last)
 
-/-- The same, to within about `fine` for each interval: where one series doesn't get that close, or the root reaches zero, the
-interval is halved, until the bound on the integrand there is tight enough. -/
+/-- The same, to within about `fine` for each interval: where one series doesn't get that close, or the root reaches
+zero, the interval is halved, until the bound on the integrand there is tight enough. -/
 def between (i : Known) (k : Nat) (fine : Int) (fuel : Nat) (a b : Rat) : Fix :=
   let all := rough i (Fix.ofIv i.b ⟨a, b⟩) (Fix.ofRat i.b (b - a))
   if all.hi - all.lo ≤ fine then all else
@@ -100,8 +101,9 @@ def between (i : Known) (k : Nat) (fine : Int) (fuel : Nat) (a b : Rat) : Fix :=
       | 0 => all
       | fuel + 1 => between i k fine fuel a ((a + b) / 2) + between i k fine fuel ((a + b) / 2) b
 
-/-- An enclosure of `∫ num / den · √under dt` from `lo` to `hi`, to about `n` bits, with everything computed to three times as
-many: a root near zero has half the bits of its argument. `den` is nowhere below `low` there, and `low` is positive. -/
+/-- An enclosure of `∫ num / den · √under dt` from `lo` to `hi`, to about `n` bits, with everything computed to three
+times as many: a root near zero has half the bits of its argument. `den` is nowhere below `low` there, and `low` is
+positive. -/
 def enclose (n : Nat) (num den under : List Iv) (low : Rat) (lo hi : Iv) : Iv :=
   let b := 3 * n
   let of := fun (l : List Iv) => l.map (Fix.ofIv b)

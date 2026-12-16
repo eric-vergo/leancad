@@ -37,7 +37,8 @@ def Turned.path (g : Turned) (z : Float) : Path := match g with
   | .line (a, b) (c, d) => Net.line ⟨a, b, z⟩ ⟨c, d, z⟩
   | .arc (x, y) r a b => fun t => let w := a + (b - a) * t; ⟨x + r * w.cos, y + r * w.sin, z⟩
 
-/-- A segment of a profile split into pieces: no arc over half a turn, and with `axis`, none on both sides of the line `x = 0`. -/
+/-- A segment of a profile split into pieces: no arc over half a turn, and with `axis`, none on both sides of the
+line `x = 0`. -/
 def Turned.parted (g : Turned) (axis : Bool := false) : Array Turned := match g with
   | .line (a, b) (c, d) =>
     if axis && a * c < 0 then let m := (0.0, b + (d - b) * a / (a - c)); #[.line (a, b) m, .line m (c, d)] else #[g]

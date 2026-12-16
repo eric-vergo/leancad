@@ -45,9 +45,9 @@ def rooted (a : Rat) : Option (Surd × Surd) :=
   let halves := a.den.log2
   if a.den = 2 ^ halves then go halves a else none
 
-/-- An angle in degrees as its cosine and sine: exact where they can be written with square roots. Any other angle is known
-only by its decimals, so it becomes the simplest rotation with rational cosine and sine within 10⁻¹⁶ of them: the angle of a
-slope or of an integer triangle, such as acos(4/5), comes out exact. -/
+/-- An angle in degrees as its cosine and sine: exact where they can be written with square roots. Any other angle is
+known only by its decimals, so it becomes the simplest rotation with rational cosine and sine within 10⁻¹⁶ of them: the
+angle of a slope or of an integer triangle, such as acos(4/5), comes out exact. -/
 def degrees (a : Rat) : Surd × Surd :=
   let quarters := (a / 90).floor
   let rest := a - 90 * quarters
@@ -271,8 +271,8 @@ def revolve (outline : List P2) : Solid :=
 
 /-! ### Outlines with arcs -/
 
-/-- The next piece of an outline from the point it has reached: straight, an arc about a centre (counter-clockwise or not),
-or a rational parabola with a control point between, whose weight squared is `w2` and whose end weights are 1. -/
+/-- The next piece of an outline from the point it has reached: straight, an arc about a centre (counter-clockwise or
+not), or a rational parabola with a control point between, whose weight squared is `w2` and whose end weights are 1. -/
 inductive Leg where
   | to (p : P2)
   | arc (centre : P2) (ccw : Bool) (p : P2)
@@ -305,8 +305,9 @@ def Leg.conics : P2 × Surd → List (P2 × Surd) → Res (List Leg)
   | _, [_] => throw "a spline of rational parabolas with a pole too few"
   | a, b :: p :: rest => return (← Leg.conic a b p) :: (← Leg.conics p rest)
 
-/-- The region between a curved leg and its chord `a b`, to the left of the chord: the part of a conic there. It is either an arc
-about a centre, with its radius squared, or tangent to the lines from a control point, with that point's weight squared. -/
+/-- The region between a curved leg and its chord `a b`, to the left of the chord: the part of a conic there. It is
+either an arc about a centre, with its radius squared, or tangent to the lines from a control point, with that point's
+weight squared. -/
 structure Cap where
   conic : Conic
   a : P2
@@ -325,8 +326,8 @@ def Cap.clear (c : Cap) : P2 × P2 → Bool
     x ≤ 0 && y ≤ 0 && (x < 0 || y < 0) ||
       f.sign ≥ 0 && g.sign ≥ 0 && (k.sign ≥ 0 || (k + 2 * m).sign ≤ 0 || (4 * m * f - k * k).sign ≥ 0)
 
-/-- The surface tangent to the lines from `at_ p` to `at_ a` and `at_ b` at those points, extruded perpendicular to them:
-`Conic.blend`. -/
+/-- The surface tangent to the lines from `at_ p` to `at_ a` and `at_ b` at those points, extruded perpendicular to
+them: `Conic.blend`. -/
 def bent (at_ : P2 → P3) (a p b : P2) (w2 : Surd) : Res Surf := do
   let half := Surd.ofRat (1 / 2)
   let (edge, mid, chord) := (at_ p, (at_ a + at_ b).smul half, (at_ b - at_ a).smul half)
@@ -336,8 +337,9 @@ def bent (at_ : P2 → P3) (a p b : P2) (w2 : Surd) : Res Surf := do
   let (u, w) ← squared (chord.smul (← rootOf "a conic's half axis" (1 - w2)).inv) ((edge - o).smul (← rootOf "a pole's weight" w2))
   return .tube o u w
 
-/-- The wall through the cubic with these four control points, extruded along `a`, and whether the point `inner` is on the side
-it is defined from. Where the cubic crosses itself, one part of it has the other side inside: no single wall covers both. -/
+/-- The wall through the cubic with these four control points, extruded along `a`, and whether the point `inner` is on
+the side it is defined from. Where the cubic crosses itself, one part of it has the other side inside: no single wall
+covers both. -/
 def cubicWall (p0 p1 p2 p3 a inner : P3) : Res (Surf × Bool) := do
   let across := fun (d : P3) => d - a.smul (d.dot a / a.dot a)
   let u := across ((p1 - p0).smul 3)
@@ -515,8 +517,8 @@ def turned (s : Solid) (cos sin : Surd) : Res Solid :=
 
 /-! ### Offset faces -/
 
-/-- A spheroid as its centre and three semi-axes, the last along its axis and the first two of equal length; and whether the
-last is longer. -/
+/-- A spheroid as its centre and three semi-axes, the last along its axis and the first two of equal length; and whether
+the last is longer. -/
 def Surf.spheroid? : Surf → Res (Option (P3 × P3 × P3 × P3 × Bool))
   | .quad c a p q s => do
     let m := p - q * q / (4 * s)
@@ -579,8 +581,8 @@ def Surf.out (s : Surf) (t : Surd) : Res (Option Surf) := do
 
 /-- A box containing everything a boundary bounds, where one can be determined: it contains the edges, and those faces
 that may extend past their edges. A planar face, or one on a cylinder, a cone or a slope round an ellipse, is swept by
-straight lines from edge to edge, or to the cone's apex, and a round along an ellipse by quarter circles that go from edge
-to edge the way neither passes. -/
+straight lines from edge to edge, or to the cone's apex, and a round along an ellipse by quarter circles that go from
+edge to edge the way neither passes. -/
 def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
   let edges ← b.edges.mapM fun e => match e.ends, e.curve with
     | some _, .line .. => some ((e.corners.map Box.point).foldl Box.join (Box.point (e.corners.headD (vec 0 0 0))))

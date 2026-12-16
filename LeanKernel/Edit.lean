@@ -241,8 +241,8 @@ def corners' (b : Brep) (pick : P3 → Bool) (first : Surf → Bool) : Res (List
   if l.isEmpty then throw "no such edge"
   return l
 
-/-- The surface tangent to both faces at the cross-section points `a` and `b` and curving between them as a conic, with the
-edge as its middle control point and that point's weight `√w2`, swept around the axis or along the edge. -/
+/-- The surface tangent to both faces at the cross-section points `a` and `b` and curving between them as a conic, with
+the edge as its middle control point and that point's weight `√w2`, swept around the axis or along the edge. -/
 def Corner.conic (c : Corner) (a b : P2) (w2 : Surd) : Res Surf := do
   if c.oval.isSome then throw "a conic along an elliptic edge is not done"
   if c.first.centre.isSome || c.second.centre.isSome then throw "a conic beside a round face is not done"
@@ -291,7 +291,8 @@ def Corner.disc (c : Corner) (o : P2) (r : Surd) : Res Surf := do
     let (p, i, n) := c.frame
     return .cyl (p + i.smul o.1 + n.smul o.2) (i.cross n) (r * r)
 
-/-- The parts made from some cross-section points carried along the edge or around it, limited to between its two stops. -/
+/-- The parts made from some cross-section points carried along the edge or around it, limited to between its two stops.
+-/
 def Corner.between (c : Corner) (l : List P2) (s : List Solid) : Res Solid := do
   let box := fun (l : List Box) => joinBoxes l
   let (limit, box) : (Solid → Res Solid) × Option Box ← match c.ends, c.axis with
@@ -339,8 +340,9 @@ def Corner.between (c : Corner) (l : List P2) (s : List Solid) : Res Solid := do
         let q := if y.faces.isEmpty then y.at_ else back m
         let all := x.faces ++ y.faces ++ x.beside ++ y.beside
         let faces := fun (s : Solid) => if all.isEmpty then s else s ∩ prim all none
-        -- No point of the arc from `p` to `q` is further from its chord than its midpoint is (past half a turn, from the
-        -- chord's own midpoint), and no point of the cross-section is further from the edge than twice its vertices are.
+        -- No point of the arc from `p` to `q` is further from its chord than its midpoint is (past half a turn, from
+        -- the chord's own midpoint), and no point of the cross-section is further from the edge than twice its vertices
+        -- are.
         let box := if !x.faces.isEmpty && !y.faces.isEmpty then box else
           let m := (p + q).smul (Surd.ofRat (1 / 2)) - o
           let d := Iv.sqrtOfSquare (.ofSurd (m.dot m))
@@ -392,9 +394,9 @@ where
     | diff a b, p => within a p && b.without p
     | refused _, _ => false
 
-/-- Refuses where an edge's new shape does not reach its two faces: halfway along it, at the cross-section points `a` and
-`b` where it should meet them, there was no solid, or the change at another edge leaves none from there on: toward the
-other of the two points, or, at a concave edge, toward the edge, now filled. -/
+/-- Refuses where an edge's new shape does not reach its two faces: halfway along it, at the cross-section points `a`
+and `b` where it should meet them, there was no solid, or the change at another edge leaves none from there on: toward
+the other of the two points, or, at a concave edge, toward the edge, now filled. -/
 def Corner.fits (c : Corner) (before after : Solid) (a b : P2) : Res Unit := do
   let (o, i, n) := c.frame
   let at_ := fun (q : P2) => o + i.smul q.1 + n.smul q.2
@@ -411,8 +413,8 @@ def bevelled (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : Bevel
   for (c, x, y) in l do c.fits s made x y
   return made
 
-/-- Chamfers the straight edges between planar faces that `pick` selects, each cut back straight between the points of a chamfer
-at one end and of one at the other: `b` gives each end's chamfer from where it is. -/
+/-- Chamfers the straight edges between planar faces that `pick` selects, each cut back straight between the points of a
+chamfer at one end and of one at the other: `b` gives each end's chamfer from where it is. -/
 def bevelledTo (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : P3 → Bevel) : Res Solid := do
   let l ← corners' (← Brep.make s) pick first
   let l ← l.mapM fun c => do
@@ -443,8 +445,9 @@ def bevelledTo (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : P3 
     c.fits s made (mid a a') (mid b b')
   return made
 
-/-- The edges `pick` selects, each shaped to a conic tangent to its faces where a chamfer's two ends would be: `w2` is the square
-of its middle control point's weight, so a half gives a quarter ellipse at a right-angled edge, and 1 a parabola. -/
+/-- The edges `pick` selects, each shaped to a conic tangent to its faces where a chamfer's two ends would be: `w2` is
+the square of its middle control point's weight, so a half gives a quarter ellipse at a right-angled edge, and 1 a
+parabola. -/
 def blended (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : Bevel) (w2 : Surd) : Res Solid := do
   if w2.sign ≤ 0 then throw "a pole's weight that is not above zero"
   let l ← (← corners' (← Brep.make s) pick first).mapM fun c => do return (c, ← b.ends c.at_ c.first c.second)
@@ -492,9 +495,9 @@ def filleted (s : Solid) (pick : P3 → Bool) (r : Surd) : Res Solid := do
       | none => s
     | _ => s
 
-/-- Fillets the straight edges between planar faces that `pick` selects, each with a radius varying linearly from the value of `r`
-at one end to its value at the other, its cross-sections perpendicular to the edge being circles tangent to both faces: so the
-fillet is made of lines that all meet where the radius would reach zero. -/
+/-- Fillets the straight edges between planar faces that `pick` selects, each with a radius varying linearly from the
+value of `r` at one end to its value at the other, its cross-sections perpendicular to the edge being circles tangent to
+both faces: so the fillet is made of lines that all meet where the radius would reach zero. -/
 def eased (s : Solid) (pick : P3 → Bool) (r : P3 → Surd) : Res Solid := do
   let l ← corners' (← Brep.make s) pick fun _ => false
   l.foldlM (init := s) fun s c => do
@@ -605,10 +608,10 @@ where editedBy (b : Brep) (change : Surf → Res (Option Surf)) (all : Bool) : R
 
 /-! ### Sides drafted -/
 
-/-- Drafts the sides `pick` selects by an angle (its cosine and sine) about their intersection with the
-plane `pull · x = level`, `pull` being a unit vector: they tilt inward as they rise along it. A surface is tilted as a whole,
-wherever it appears in the recipe, according to which side of it the solid's own face has the solid on: so the result
-is the same however the recipe is written. -/
+/-- Drafts the sides `pick` selects by an angle (its cosine and sine) about their intersection with the plane
+`pull · x = level`, `pull` being a unit vector: they tilt inward as they rise along it. A surface is tilted as a whole,
+wherever it appears in the recipe, according to which side of it the solid's own face has the solid on: so the result is
+the same however the recipe is written. -/
 def drafted (s : Solid) (pick : Surf → Bool) (pull : P3) (level cos sin : Surd) : Res Solid := do
   let b ← Brep.make s
   let faces := (b.edges.flatMap fun e => e.uses.map fun u => (u.surf, u.out)) ++ b.whole

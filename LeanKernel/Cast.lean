@@ -22,9 +22,10 @@ def withinPoly (l : Array Pt) (p : Pt) : Bool :=
     let a := l[i]!; let b := l[(i + 1) % l.size]!
     if (a.y > p.y) != (b.y > p.y) && p.x < a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x) then !odd else odd
 
-/-- The body with a profile of straight sides (its vertices, counterclockwise) at `level` in a frame, its walls leaning inward
-at an angle going down and outward going up: from the plane through `foot`, with `out` the body's outward direction there,
-up to the flat end at `top`. Every edge except those of that end is filleted by a ball of radius `r`. -/
+/-- The body with a profile of straight sides (its vertices, counterclockwise) at `level` in a frame, its walls
+leaning inward at an angle going down and outward going up: from the plane through `foot`, with `out` the body's
+outward direction there, up to the flat end at `top`. Every edge except those of that end is filleted by a ball of
+radius `r`. -/
 def casting (f : Frame) (l : Array (Float × Float)) (level top : Float) (foot out : Pt) (angle r : Float) : Res Shape := do
   let n := l.size
   let next := fun (i : Nat) => (i + 1) % n

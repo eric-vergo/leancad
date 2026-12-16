@@ -21,7 +21,8 @@ def Free (r : ℝ) (K : Set X) (c : X) : Prop := ∀ y ∈ K, r ≤ dist y c
 /-- The solid with its concave corners filled: every point that no ball outside it reaches. -/
 def filled (r : ℝ) (K : Set X) : Set X := {x | ∀ c, Free r K c → r ≤ dist x c}
 
-/-- The solid with its convex edges rounded: every point reached by balls inside it. It is the fill of the complement. -/
+/-- The solid with its convex edges rounded: every point reached by balls inside it. It is the fill of the
+complement. -/
 def rounded (r : ℝ) (K : Set X) : Set X := (filled r Kᶜ)ᶜ
 
 /-- The rounded solid is the union of the balls of that radius that lie inside it. -/

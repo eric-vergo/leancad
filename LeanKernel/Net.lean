@@ -2034,7 +2034,8 @@ def looksOf (skins : Array Skin) (side : Pt → Float) (p : Piece) (size : Float
     let inner := #[(k.par[2 * m]!, x), (k.par[2 * m + 1]!, y)].all fun ((c, d) : Float × Float) =>
       c - eps * d.abs > 1e-6 && c + eps * d.abs < 1 - 1e-6
     if !inner || !((way.dot (a.cross b)).abs > 0.2) then none else
-      -- (Whether its left half is above or below the first, and whether what is above that half is left or right of the first.)
+      -- (Whether its left half is above or below the first, and whether what is above that half is left or right of the
+      -- first.)
       let left : Bool := decide (b.dot (a.cross way) > 0); let over : Bool := decide ((b.cross way).dot a > 0)
       let there := fun (left over : Bool) => let x := if left then l else r; if over then x.1 else x.2
       some ((there left over, there (!left) over), (there left (!over), there (!left) (!over)))
@@ -2798,7 +2799,8 @@ def ovalOf (l : Array Pt) (tol : Float) : Option Oval := do
   let o := at_ 0; let x := (at_ 2 - o).unit; let z := ((at_ 2 - o).cross (at_ 4 - o)).unit; let y := z.cross x
   let far := l.foldl (fun m p => max m (p - o).len) 0
   let row := fun (k : Nat) => let w := (at_ k - o).smul (1 / far); let a := w.dot x; let b := w.dot y; #[a * a, a * b, b * b, a, b]
-  -- (Through the first point, so no constant term, and the rest is free up to scale: the fourth coefficient is 1, or else the fifth.)
+  -- (Through the first point, so no constant term, and the rest is free up to scale: the fourth coefficient is 1, or
+  -- else the fifth.)
   let c ← [3, 4].findSome? fun one => (solve ((Array.range 4).map fun k =>
       let r := row (k + 1); ((r.eraseIdxIfInBounds one).push (-r[one]!)))).map fun c => c.insertIdxIfInBounds one 1
   let (a, b, c, d, e) := (c[0]!, c[1]!, c[2]!, c[3]!, c[4]!)
@@ -3594,7 +3596,7 @@ def Net.body (n : Net) : W (List Nat) := do
   for g in [0:made.size] do
     let own := each.getD g #[]
     if own.isEmpty then continue
-    -- (About a place on it: from far off what is thin would be lost.)
+    -- (About a point on it: from far away, a thin part would be lost.)
     let a := (wholes[own[0]!]!).parts[0]!
     let c := (n.skins[a.skin]!).at_ 0.5 0.5
     let v := (own.map fun i => Task.spawn fun _ => (made[i]!).2.1 c).foldl (fun s t => s + t.get) 0
@@ -3610,9 +3612,9 @@ def Net.body (n : Net) : W (List Nat) := do
 def Shape.step (s : Shape) (name : String) : Except String String := do
   Step.wrap name (← s.net).body
 
-/-! ### Plain solids -/
+/-! ### Primitive solids -/
 
-/-- A frame: where from, and its three ways. -/
+/-- A coordinate frame: its origin and its three axes. -/
 structure Frame where
   o : Pt := ⟨0, 0, 0⟩
   x : Pt := ⟨1, 0, 0⟩
@@ -3625,15 +3627,15 @@ namespace Frame
 def way (f : Frame) (p : Pt) : Pt := f.x.smul p.x + f.y.smul p.y + f.z.smul p.z
 @[inline] def back (f : Frame) (p : Pt) : Pt := let d := p - f.o; ⟨d.dot f.x, d.dot f.y, d.dot f.z⟩
 def unway (f : Frame) (d : Pt) : Pt := ⟨d.dot f.x, d.dot f.y, d.dot f.z⟩
-/-- About an axis from `o` along `z`. (Its first way is none in particular, as what begins there
-would lie on some plane of symmetry else.) -/
+/-- A frame about an axis from `o` along `z`. (Its first axis points in no particular direction, since otherwise
+whatever starts there would lie on some plane of symmetry.) -/
 def along (o z : Pt) : Frame :=
   let z := z.unit; let a := z.across; let b := z.cross a
   let x := a.smul 0.7390851 + b.smul (1 - 0.7390851 * 0.7390851).sqrt
   ⟨o, x, z.cross x, z⟩
 end Frame
 
-/-- A flat sheet about `o`, of half sides `u` and `w`. -/
+/-- A flat rectangular surface centered at `o`, with half-sides `u` and `w`. -/
 def flat (o u w : Pt) : Skin := ⟨fun s t => o + u.smul (2 * s - 1) + w.smul (2 * t - 1), .plane o (u.cross w).unit⟩
 
 def halfSpace (o out : Pt) (reach : Float) : Shape :=
@@ -3650,15 +3652,15 @@ def boxIn (f : Frame) (lo hi : Pt) : Shape :=
 
 def box (lo hi : Pt) : Shape := boxIn {} lo hi
 
-/-- What a row of points in the half plane `(r, z)` turns into: straight between them, or round a
-middle. Each step is a sheet to each half turn. -/
+/-- What a sequence of points in the half-plane `(r, z)` revolves into: straight segments between them, or arcs about a
+center. Each segment gives one surface per half turn. -/
 inductive Turned where
   | line (a b : Float × Float)
-  /-- round `c`, from one angle to another -/
+  /-- about `c`, from one angle to another -/
   | arc (c : Float × Float) (r t0 t1 : Float)
 deriving Inhabited
 
-/-- What it turns into from one angle to another. -/
+/-- The surface it sweeps out from one angle to another. -/
 def Turned.over (f : Frame) (a b : Float) (g : Turned) : Skin :=
   let spin := fun (r z u : Float) => let t := a + (b - a) * u; f.at_ (r * t.cos) (r * t.sin) z
   match g with
@@ -3681,28 +3683,29 @@ def ball (o : Pt) (r : Float) : Shape :=
   ⟨(Turned.arc (0, 0) r (-pi / 2) (pi / 2)).skins { o }, fun p => (p - o).len - r, false⟩
 
 
-/-! ### Curves and sheets of them -/
+/-! ### Curves and surfaces made from them -/
 
 def line (a b : Pt) : Path := fun t => a.mix b t
 
-/-- The curve of Bézier's with these points. -/
+/-- The Bézier curve with these control points. -/
 def bez (l : Array Pt) : Path := fun t => Id.run do
   let mut l := l
   for _ in [1:l.size] do
     l := (Array.range (l.size - 1)).map fun i => (l[i]!).mix l[i + 1]! t
   return l[0]!
 
-/-- The spline of degree `d` on its knots, by the span `k` holds (so that it is one polynomial on
-each part between two knots, and beyond). -/
+/-- The spline of degree `d` on its knots, using the polynomial of span `k` (so that it is one polynomial on
+each interval between two knots, and beyond). -/
 def spline (d : Nat) (knots : Array Float) (l : Array Pt) (k : Nat) : Path := fun t => polar d knots l k (Array.replicate d t)
 
-/-- The points of Bézier's of a span of a spline: each is the spline's own at so many of the one end
-and the rest of the other. -/
+/-- The Bézier control points of a span of a spline: each is the spline's blossom at some copies of one end
+and the rest at the other. -/
 def spanPoints (d : Nat) (knots : Array Float) (l : Array Pt) (k : Nat) : Array Pt :=
-  -- (The end's numbers first.)
+  -- (The copies of the span's end come first.)
   (Array.range (d + 1)).map fun (m : Nat) => polar d knots l k (ofTwo d (d - m) knots[k + 1]! knots[k]!)
 
-/-- A span over 0 to 1, as the numbers by each power: the differences of those, times how many ways. -/
+/-- A span over 0 to 1, as the coefficients of each power: the differences of its control points, times binomial
+coefficients. -/
 def spanPowers (d : Nat) (knots : Array Float) (l : Array Pt) (k : Nat) : FloatArray := Id.run do
   let mut c := spanPoints d knots l k
   let mut out : Array Pt := #[]
@@ -3713,7 +3716,7 @@ def spanPowers (d : Nat) (knots : Array Float) (l : Array Pt) (k : Nat) : FloatA
     ways := ways * (d - m).real / (m + 1).real
   return floats out
 
-/-- A net of Bézier's points row after row, each times how many ways it comes. -/
+/-- A grid of Bézier control points, row by row, each multiplied by its binomial coefficient. -/
 def waysNet (c : Array (Array Pt)) : FloatArray := Id.run do
   let d := c.size - 1; let e := c[0]!.size - 1
   let mut out := FloatArray.empty
@@ -3727,9 +3730,9 @@ def waysNet (c : Array (Array Pt)) : FloatArray := Id.run do
     a := a * (d - i).real / (i + 1).real
   return out
 
-/-- What is left of its sum at two numbers: so many rows and so many points of this one, the next at `k`; what the rows before
-come to, and this one so far. (Each as `(… (p₀ t' + p₁ t) t' + p₂ t²) …`, `t'` what is left of `t` to 1. All in floats as
-they are: this is where most of the time goes.) -/
+/-- The rest of its sum at two parameters: how many rows remain and how many points of this row, the next at `k`; the sum
+of the rows before, and of this row so far. (Each in the form `(… (p₀ t' + p₁ t) t' + p₂ t²) …`, with `t'` = 1 - `t`. All
+in separate floats: this is where most of the time goes.) -/
 def waysSum (c : FloatArray) (e : Nat) (u u' v v' : Float) (i j k : Nat) (sx sy sz s x y z w : Float) : Pt :=
   match i, j with
   | i, j + 1 =>
@@ -3740,7 +3743,7 @@ def waysSum (c : FloatArray) (e : Nat) (u u' v v' : Float) (i j k : Nat) (sx sy 
     waysSum c e u u' v v' i e (k + 3) (sx * u' + s * x) (sy * u' + s * y) (sz * u' + s * z) (s * u) (c.get! k) (c.get! (k + 1)) (c.get! (k + 2)) 1
 termination_by (i, j)
 
-/-- The sheet with these points of Bézier's. -/
+/-- The surface with these Bézier control points. -/
 def bezier (c : Array (Array Pt)) : Skin :=
   let l := waysNet c
   ⟨at_ l (c.size - 1) (c[0]!.size - 1), .spline⟩
@@ -3753,12 +3756,12 @@ def powersFrom (c : FloatArray) (t x y z : Float) : Nat → Pt
 def powers (c : FloatArray) (t : Float) : Pt := powersFrom c t 0 0 0 (c.size / 3)
 
 
-/-- The spans of a spline that are not empty, each from 0 to 1. -/
+/-- The non-empty spans of a spline, each over 0 to 1. -/
 def spans (d : Nat) (knots : Array Float) (l : Array Pt) : Array Path :=
   let all := ((Array.range l.size).filter fun k => k ≥ d && knots[k + 1]! > knots[k]!).map (spanPowers d knots l)
   all.map powers
 
-/-- A closed even spline through its points round. -/
+/-- A closed uniform spline through its points, all the way round. -/
 def closedSpans (d : Nat) (l : Array Pt) : Array Path :=
   let n := l.size
   let m := l ++ l.extract 0 d
@@ -3767,19 +3770,19 @@ def closedSpans (d : Nat) (l : Array Pt) : Array Path :=
   let all := (Array.range n).map fun i => spanPowers d knots m (i + d)
   all.map powers
 
-/-- How a curve goes at a number. -/
+/-- The derivative of a curve at a parameter. -/
 def Path.rate (f : Path) (t : Float) : Pt :=
   let h := 1e-3
   ((f (t + h) - f (t - h)).smul 8 - (f (t + 2 * h) - f (t - 2 * h))).smul (1 / (12 * h))
-/-- The way to the right of a curve, looking against `z`: out, from one that goes round it. -/
+/-- The direction to the right of a curve, looking against `z`: outward, for a curve that goes round `z`. -/
 def Path.out (f : Path) (z : Pt := ⟨0, 0, 1⟩) : Path := fun t => ((f.rate t).cross z).unit
-/-- The curve that far to the right of it. -/
+/-- The curve offset that far to its right. -/
 def Path.beside (f : Path) (d : Float) (z : Pt := ⟨0, 0, 1⟩) : Path := fun t => f t + (f.out z t).smul d
 
-/-- The straight lines between two curves, at the same numbers of each. -/
+/-- The straight lines between two curves, at equal parameters on each. -/
 def ruled (a b : Path) (form : Form := .spline) : Skin := ⟨fun u v => (a u).mix (b u) v, form⟩
 
-/-- A flat face a closed row of curves bounds, all of which is seen from `c`, as a part to each. -/
+/-- A flat face bounded by a closed sequence of curves, all of it visible from `c`, as one piece per curve. -/
 def lid (c : Pt) (l : Array Path) : Array Skin :=
   let n := Id.run do
     let mut n : Pt := ⟨0, 0, 0⟩
@@ -3788,19 +3791,19 @@ def lid (c : Pt) (l : Array Path) : Array Skin :=
     return n.unit
   l.map fun f => ruled (fun _ => c) f (.plane c n)
 
-/-- A section carried along a path: `f` the place for each part of it, the next going on from the
-last, and the section of curves in the numbers of that place. Flat ends. -/
+/-- A section swept along a path: `f` gives the frame along each part of it, each continuing from the
+last, and the section is curves in that frame's coordinates. Flat ends. -/
 def carried (f : Array (Float → Frame)) (sec : Array Path) (middle : Pt := ⟨0, 0, 0⟩) : Shape :=
   let walls := f.flatMap fun f => sec.map fun g => (⟨fun u v => (f v).put (g u), .spline⟩ : Skin)
   let end_ := fun (p : Frame) => lid (p.put middle) (sec.map fun g u => p.put (g u))
   ⟨walls ++ end_ (f[0]! 0) ++ end_ (f.back! 1), fun _ => 1, true⟩
 
-/-- The curves of a polygon, and of a circle in as many parts. -/
+/-- The curves of a polygon, and of a circle split into `n` parts. -/
 def sides (l : Array Pt) : Array Path := l.mapIdx fun i p => line p l[(i + 1) % l.size]!
 def round (r : Float) (n : Nat := 2) (c : Pt := ⟨0, 0, 0⟩) : Array Path :=
   (Array.range n).map fun i t => let a := 2 * pi * (i.real + t) / n.real; c + ⟨r * a.cos, r * a.sin, 0⟩
 
-/-- What is under a sheet over a rectangle, in parts: the sheet's own cuts each way, and the floor. -/
+/-- What lies under a surface over a rectangle, in pieces: split as the surface is in each direction, and the floor. -/
 def under (top : Array (Array Skin)) (z : Float) : Array Skin := Id.run do
   let down := fun (p : Pt) => (⟨p.x, p.y, z⟩ : Pt)
   let nu := top.size
@@ -3820,7 +3823,7 @@ def under (top : Array (Array Skin)) (z : Float) : Array Skin := Id.run do
       if j + 1 = row.size then out := out.push (wall (s.at_ · 1))
   return out
 
-/-- The sheets of a spline of two numbers, a row of them to each span of the first. -/
+/-- The patches of a spline surface in two parameters, one row of them per span of the first. -/
 def splineNet (d e : Nat) (us vs : Array Float) (net : Array (Array Pt)) : Array (Array Skin) :=
   let spans := fun (d : Nat) (k : Array Float) (n : Nat) => (Array.range n).filter fun i => i ≥ d && k[i + 1]! > k[i]!
   let rows := (Array.range net[0]!.size).map fun j => net.map fun row => row[j]!

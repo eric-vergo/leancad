@@ -73,9 +73,9 @@ def same (p q : Conic) : Option Bool := do
   let l := p.list.zip q.list
   let (a, b) ← l.find? fun (a, b) => !(a.isZero && b.isZero)
   if (a * b).isZero || l.any fun (x, y) => !(x * b - y * a).isZero then none else some (decide ((a * b).sign < 0))
-/-- The conic tangent to the lines from `p` to `a` and to `b` at `a` and `b`, lying between them and the line from `a` to `b`: the
-rational quadratic with these control points, the middle weight being `√w2`. A half turns a right-angled corner into a quarter of an
-ellipse, and 1 gives a parabola. The negative side is the one away from `p`. -/
+/-- The conic tangent to the lines from `p` to `a` and to `b` at `a` and `b`, lying between them and the line from `a`
+to `b`: the rational quadratic with these control points, the middle weight being `√w2`. A half turns a right-angled
+corner into a quarter of an ellipse, and 1 gives a parabola. The negative side is the one away from `p`. -/
 def blend (a p b : Surd × Surd) (w2 : Surd) : Conic :=
   -- The linear function that is zero on the line through two of them and 1 at the third.
   let d := (p.1 - a.1) * (b.2 - a.2) - (p.2 - a.2) * (b.1 - a.1)
@@ -113,25 +113,25 @@ inductive Surf where
   /-- within the cubic `c + t² v + (t³ + b t) w`, on the side `v` points to, extruded along `v × w`: every polynomial
   cubic in a plane has this form, except those that move at constant speed in some direction, as `t, t³` does -/
   | wall (c v w : P3) (b : Surd)
-  /-- within the lines from `c` through the ellipse `c + m + cos θ u + sin θ w`, on both sides of `c`: a possibly oblique
-  cone, represented from `c` out to that ellipse -/
+  /-- within the lines from `c` through the ellipse `c + m + cos θ u + sin θ w`, on both sides of `c`: a possibly
+  oblique cone, represented from `c` out to that ellipse -/
   | horn (c u w m : P3)
   /-- within the ellipsoid with mutually perpendicular semi-axes `u`, `v` and `w` -/
   | egg (c u v w : P3)
-  /-- Such an ellipsoid offset outward by `s` times its longest semi-axis, or, for negative `s`, inward by that much. Its `u`
-  and `v` have equal length, and `w` is longer (`long`) or shorter. It is represented only as far in as its normals do not
-  yet meet: `s` from `-k`, where `k` is the shorter semi-axis's square over the longer's. With `v` zero, it is the same
-  offset of the cylinder extruded along `u × w` over the ellipse of `u` and `w`, `u` being the longer. -/
+  /-- Such an ellipsoid offset outward by `s` times its longest semi-axis, or, for negative `s`, inward by that much.
+  Its `u` and `v` have equal length, and `w` is longer (`long`) or shorter. It is represented only as far in as its
+  normals do not yet meet: `s` from `-k`, where `k` is the shorter semi-axis's square over the longer's. With `v` zero,
+  it is the same offset of the cylinder extruded along `u × w` over the ellipse of `u` and `w`, `u` being the longer. -/
   | husk (c u v w : P3) (long : Bool) (s : Surd)
   /-- within `s` times `|u|` of the flat elliptical plate about `c` with semi-axes `u` (the longer) and `w` -/
   | plate (c u w : P3) (s : Surd)
-  /-- within the ellipse about `c` with semi-axes `u` (the longer) and `w`, and, as it rises along `a` (perpendicular to both),
-  further in all round by the length of `u` per length of `a`; below the ellipse, further out by as much -/
+  /-- within the ellipse about `c` with semi-axes `u` (the longer) and `w`, and, as it rises along `a` (perpendicular to
+  both), further in all round by the length of `u` per length of `a`; below the ellipse, further out by as much -/
   | eave (c u w a : P3)
-  /-- The points beside the ellipse about `c` with semi-axes `u` (the longer) and `w` that are covered by a ball as wide as `a`
-  is long, as it rolls round touching the ellipse from inside, or from outside (`outer`), plus whatever lies further in that
-  direction at the same heights. `a` is perpendicular to both. The ball fits the ellipse where that bends the most: so it is
-  as far again to the ellipse's other side. -/
+  /-- The points beside the ellipse about `c` with semi-axes `u` (the longer) and `w` that are covered by a ball as wide
+  as `a` is long, as it rolls round touching the ellipse from inside, or from outside (`outer`), plus whatever lies
+  further in that direction at the same heights. `a` is perpendicular to both. The ball fits the ellipse where that
+  bends the most: so it is as far again to the ellipse's other side. -/
   | bead (c u w a : P3) (outer : Bool)
   /-- The inside of a conic revolved about `a`: its `x` is the distance from the axis, and its `y` the distance along it
   from `c` in units of `|a|`. -/
@@ -150,12 +150,12 @@ def shares (u v w : P3) (d : V3 α) : α × α × α :=
   (k * (V3.of (v.cross w)).dot d, k * (V3.of (w.cross u)).dot d, k * (V3.of (u.cross v)).dot d)
 
 /-- Where a point lies relative to the parallel (offset curve) of an ellipse at distance `√e`, with the ellipse's longer
-semi-axis 1 and its shorter one's square `k`. The point's coordinates, each over the semi-axis along it and squared, are `a`
-(along the longer) and `b`.
-The square of its distance is the maximum of `a t / (1 + t) + k b t / (k + t) - t` over `t > -k`, where that is concave
-throughout. So it exceeds `e` if that minus `e`, times `(1 + t) (k + t)`, has two roots there: a cubic `-x³ + c₂ x² + c₁ x + c₀`
-in `x = t + k`, whose third root is below. Returned are its discriminant, which tells whether it has three real roots; whether the
-point is outside the ellipse; and `c₂`, `c₁` and `c₀`, whose signs then give the number of positive roots (Descartes). -/
+semi-axis 1 and its shorter one's square `k`. The point's coordinates, each over the semi-axis along it and squared, are
+`a` (along the longer) and `b`. The square of its distance is the maximum of `a t / (1 + t) + k b t / (k + t) - t` over
+`t > -k`, where that is concave throughout. So it exceeds `e` if that minus `e`, times `(1 + t) (k + t)`, has two roots
+there: a cubic `-x³ + c₂ x² + c₁ x + c₀` in `x = t + k`, whose third root is below. Returned are its discriminant, which
+tells whether it has three real roots; whether the point is outside the ellipse; and `c₂`, `c₁` and `c₀`, whose signs
+then give the number of positive roots (Descartes). -/
 def parallel (a b : α) (k : Surd) (e : α) : α × α × α × α × α :=
   let of : Surd → α := Arith.of
   let kb := of k * b
@@ -197,10 +197,10 @@ def Twin.arith (m : α) : Arith (Twin α) where
   mul a b := ⟨a.x * b.x + m * (a.y * b.y), a.x * b.y + a.y * b.x⟩
   of s := ⟨Arith.of s, Arith.of 0⟩
 
-/-- For a point beside an ellipse, with `x` and `y` along its semi-axes and `t` up, and the ball `√s2` wide: `parallel` to the
-path of the ball's centre, `s` off; and, since at that height the ball spans offsets from `s - s √m` to `s + s √m`, with
-`m = 1 - t²`, the product of the values that decide those two, which contains no square root, and half their sum; then `m`
-and `t`. -/
+/-- For a point beside an ellipse, with `x` and `y` along its semi-axes and `t` up, and the ball `√s2` wide: `parallel`
+to the path of the ball's centre, `s` off; and, since at that height the ball spans offsets from `s - s √m` to
+`s + s √m`, with `m = 1 - t²`, the product of the values that decide those two, which contains no square root, and half
+their sum; then `m` and `t`. -/
 def rolled (x y t : α) (k s2 : Surd) : (α × α × α × α × α) × α × α × α × α :=
   let m := Arith.of 1 - t * t
   let v := (@parallel _ (Twin.arith m) ⟨x * x, Arith.of 0⟩ ⟨y * y, Arith.of 0⟩ k ⟨Arith.of s2 * (Arith.of 1 + m), Arith.of (2 * s2)⟩).1
@@ -211,16 +211,17 @@ def beaded (u w a : P3) (d : V3 α) : (α × α × α × α × α) × α × α �
   rolled (Arith.of (1 / u.dot u) * (V3.of u).dot d) (Arith.of (1 / w.dot w) * (V3.of w).dot d) (Arith.of (1 / a.dot a) * (V3.of a).dot d)
     (w.dot w / u.dot u) (a.dot a / u.dot u)
 
-/-- `parallel` for a point at offset `d` from an eave's centre, against the eave's outline at the point's height, and that
-height in units of `|a|`. -/
+/-- `parallel` for a point at offset `d` from an eave's centre, against the eave's outline at the point's height, and
+that height in units of `|a|`. -/
 def eaved (u w a : P3) (d : V3 α) : (α × α × α × α × α) × α :=
   let x := Arith.of (1 / u.dot u) * (V3.of u).dot d
   let y := Arith.of (1 / w.dot w) * (V3.of w).dot d
   let z := Arith.of (1 / a.dot a) * (V3.of a).dot d
   (parallel (x * x) (y * y) (w.dot w / u.dot u) (z * z), z)
 
-/-- `parallel` for a point at offset `d` from a plate's centre, where the point lies over the plate's plane: a distance `s`
-from its rim is, within the plane, a distance of the square root of the last of these, which is positive below that height. -/
+/-- `parallel` for a point at offset `d` from a plate's centre, where the point lies over the plate's plane: a distance
+`s` from its rim is, within the plane, a distance of the square root of the last of these, which is positive below that
+height. -/
 def plated (u w : P3) (s : Surd) (d : V3 α) : (α × α × α × α × α) × α :=
   let n := u.cross w
   let x := Arith.of (1 / u.dot u) * (V3.of u).dot d
@@ -229,8 +230,9 @@ def plated (u w : P3) (s : Surd) (d : V3 α) : (α × α × α × α × α) × �
   let e := Arith.of (s * s) - Arith.of (1 / (n.dot n * u.dot u)) * (z * z)
   (parallel (x * x) (y * y) (w.dot w / u.dot u) e, e)
 
-/-- The side of a parallel from the signs of those five, `inner` for one inside the ellipse. Where the cubic has a double
-root at zero, the parallel's zero set has an isolated point that is not part of it, unless no root is above zero. -/
+/-- The side of a parallel from the signs of those five, `inner` for one inside the ellipse. Where the cubic has a
+double root at zero, the parallel's zero set has an isolated point that is not part of it, unless no root is above zero.
+-/
 def huskSide {σ : Type} [Neg σ] [OfNat σ 0] [OfNat σ 1] [DecidableEq σ] (inner : Bool) (v out c2 c1 c0 : σ) : σ :=
   let lone := v = 0 ∧ c1 = 0 ∧ c0 = 0
   let far := if c2 = 1 ∨ c1 = 1 then (if lone then 1 else v) else if lone then 0 else -1
@@ -318,9 +320,9 @@ def eaveSide {σ : Type} [Neg σ] [OfNat σ 0] [OfNat σ 1] [DecidableEq σ] (v 
   if z = 0 then out else huskSide (z = 1) v out c2 c1 c0
 
 /-- The side for a bead, where `far` is a point's side of the path of the ball's centre, 1 beyond it: nothing beyond its
-heights, or across the ellipse, is in it; everything further than the ball's centre is; and of the rest, whatever is further
-than the nearer of the ball's two ends there. Nearer than the centre, a point is never beyond the further end: so it is
-inside where the two are distinguished, and otherwise as both are. -/
+heights, or across the ellipse, is in it; everything further than the ball's centre is; and of the rest, whatever is
+further than the nearer of the ball's two ends there. Nearer than the centre, a point is never beyond the further end:
+so it is inside where the two are distinguished, and otherwise as both are. -/
 def beadSide {σ : Type} [Neg σ] [OfNat σ 0] [OfNat σ 1] [DecidableEq σ] (outer : Bool) (out far n x m t : σ) : σ :=
   let off := if outer then out else -out
   if m = -1 then 1

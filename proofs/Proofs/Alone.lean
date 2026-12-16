@@ -64,7 +64,8 @@ theorem second_alike : Alike (fun (a : Secant) (b : ℝ) => a.q = b) where
   mul h k := congrArg₂ (· * ·) h k
   of _ := rfl
 
-/-- Two points of a box that lie on all the surfaces are equal when the kernel says the surfaces meet only once there. -/
+/-- Two points of a box that lie on all the surfaces are equal when the kernel says the surfaces meet only once
+there. -/
 theorem alone_spec {l : List Surf} (hl : ∀ s ∈ l, s.Fit) {b : Box} (h : Brep.alone l b = true) {p q : V3 ℝ}
     (hp : b.ivs.Rel Iv.Holds p) (hq : b.ivs.Rel Iv.Holds q) (zp : ∀ s ∈ l, s.poly p = 0) (zq : ∀ s ∈ l, s.poly q = 0) : p = q := by
   let d : V3 ℝ := ⟨p.x - q.x, p.y - q.y, p.z - q.z⟩

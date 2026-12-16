@@ -284,7 +284,8 @@ theorem faceAt_none_told {sides : ℕ → Set X} {r : Rule} {n i : ℕ} {within 
   | true => rw [v] at k; rw [frontier_congr (B := Set.univ) (k.mono fun y z => by simpa using z)]; simp
   | false => rw [v] at k; rw [frontier_congr (B := ∅) (k.mono fun y z => by simpa using z)]; simp
 
-/-- Where `faceAt` finds a face, the solid's boundary is the surface, with the solid inside or outside it as `faceAt` says. -/
+/-- Where `faceAt` finds a face, the solid's boundary is the surface, with the solid inside or outside it as
+`faceAt` says. -/
 theorem faceAt_some {sides : ℕ → Set X} {r : Rule} {n i : ℕ} {within : ℕ → Option Bool} {x : X} {v : Bool}
     (hn : ∀ i ∈ r.uses, i < n) (h : Near sides within i x) (e : faceAt r n i within = some (some v)) :
     (x ∈ frontier (body sides r) ↔ x ∈ frontier (sides i)) ∧ ∀ᶠ y in 𝓝 x, (y ∈ body sides r ↔ (y ∈ sides i ↔ v = true)) := by

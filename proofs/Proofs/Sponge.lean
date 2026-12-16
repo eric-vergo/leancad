@@ -13,7 +13,8 @@ namespace Examples
 close together and take twice as long. -/
 theorem bounds_run : ((spongeInBall 1).volumeBetween 8).any (fun b => 14 ≤ b.1 && b.2 ≤ 21) = true := by decide +kernel
 
-/-- The volume after one step, which the kernel gives as `95/12·π - 7`, lies between bounds computed inside the proof. -/
+/-- The volume after one step, which the kernel gives as `95/12·π - 7`, lies between bounds computed inside the
+proof. -/
 theorem volume_in_ball : volume.real (spongeInBall 1).body ∈ Set.Icc (14 : ℝ) 21 := by
   have h := volume_mem (by unfold spongeInBall; fit) (by unfold spongeInBall; boxed) 8 bounds_run
   exact_mod_cast h

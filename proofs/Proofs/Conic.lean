@@ -33,7 +33,8 @@ theorem conic_less (h : wa * (1 - t) ^ 2 + wb * (2 * t * (1 - t)) + wp * t ^ 2 �
       (wa * (1 - t) ^ 2 + wb * (2 * t * (1 - t)) + wp * t ^ 2) := by
   unfold conicAt; rw [eq_div_iff h, sub_mul, div_mul_cancel₀ _ h]; ring
 
-/-- About a centre: the vectors from both ends to the centre are perpendicular to the segment there, and equally long. -/
+/-- About a centre: the vectors from both ends to the centre are perpendicular to the segment there, and equally
+long. -/
 theorem conic_round (h : wa * (1 - t) ^ 2 + wb * (2 * t * (1 - t)) + wp * t ^ 2 ≠ 0) {a a' b b' p p' c c' : ℝ}
     (ea : (a - c) * (b - a) + (a' - c') * (b' - a') = 0) (ep : (p - c) * (p - b) + (p' - c') * (p' - b') = 0)
     (r : (a - c) ^ 2 + (a' - c') ^ 2 = (p - c) ^ 2 + (p' - c') ^ 2)
@@ -87,12 +88,12 @@ def LegSays (l : Leg) (a p : P2) (x y : ℝ → ℝ) : Prop :=
   match l with
   | .to q => q = p ∧ ∀ t, 0 ≤ t → t ≤ 1 → ∃ s, 0 ≤ s ∧ s ≤ 1 ∧
       x t = a.1.val + s * (p.1.val - a.1.val) ∧ y t = a.2.val + s * (p.2.val - a.2.val)
-  -- (As far from the centre as both its ends, and to the right of the chord between them when it turns counterclockwise.)
+  -- (As far from the centre as both its ends, and right of the chord between them when it turns counterclockwise.)
   | .arc c ccw q => q = p ∧ ∀ t, 0 ≤ t → t ≤ 1 →
       (x t - c.1.val) ^ 2 + (y t - c.2.val) ^ 2 = (a.1.val - c.1.val) ^ 2 + (a.2.val - c.2.val) ^ 2 ∧
       let off := (x t - a.1.val) * (p.2.val - a.2.val) - (y t - a.2.val) * (p.1.val - a.1.val)
       if ccw then 0 ≤ off else off ≤ 0
-  -- (By its nonnegative weights on the three control points: the middle one squared is `4 w2` times the others' product.)
+  -- (Nonnegative weights on the three control points: the middle one squared is `4 w2` times the others' product.)
   | .bend b w2 q => q = p ∧ ∀ t, 0 ≤ t → t ≤ 1 → ∃ α β γ : ℝ, 0 ≤ α ∧ 0 ≤ β ∧ 0 ≤ γ ∧ α + β + γ = 1 ∧ β ^ 2 = 4 * w2.val * (α * γ) ∧
       x t = α * a.1.val + β * b.1.val + γ * p.1.val ∧ y t = α * a.2.val + β * b.2.val + γ * p.2.val
 
