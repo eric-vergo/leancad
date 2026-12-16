@@ -53,6 +53,12 @@ def spheroid (a c : Surd) : Solid :=
   let r := up a
   prim [(.quad o zAxis (a * a) 0 (-(a * a) / (c * c)), false)] (some ⟨(-r, -r, -(up c)), (r, r, up c)⟩)
 
+/-- The elliptic cylinder of the half axes `a`, along x, and `b`, 10 high. -/
+def ovalDrum (a b : Surd) : Solid :=
+  prim [(.tube o (vec a 0 0) (vec 0 b 0), false), (.plane zAxis 10, false), (.plane (-zAxis) 0, false)] (some ⟨(-(up a), -(up b), 0), (up a, up b, 10)⟩)
+/-- How long such an ellipse is. -/
+def oval (a b : Surd) : Val := 2 * (Val.swing .one (b * b - a * a) 0 (a * a) (-1) 1).toOption.getD 0
+
 /-- The flat spheroid's area (6 about, 3 up), and half of what its two bends come to over it; and the long one's (3 and 6). -/
 def flatArea : Val := 72 * π + 12 * √3 * π * ln (2 + √3)
 def flatBend : Val := 6 * π + 8 * √3 * π * π / 3

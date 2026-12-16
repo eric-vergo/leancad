@@ -42,6 +42,14 @@ def sweep (c : Coedge) : Val :=
     | _ => 2 * Val.pi
   if c.fwd then v else -v
 
+/-- How long the parallel at `s` of the ellipse by `u`, the longer, and `w` is, and the area within it: those of the ellipse, `l` and
+`A`, come to `l + 2 π d` and `A + l d + π d²` at `d` out (Steiner). -/
+def _root_.LeanKernel.besideOf (u w : P3) (s : Surd) : Res (Val × Val) := do
+  let l := 2 * (← Val.swing .one (w.dot w - u.dot u) 0 (u.dot u) (-1) 1)
+  let d := s * (← rootOf "an ellipse's half axis" (u.dot u))
+  let area ← rootOf "an ellipse's area" (u.dot u * w.dot w)
+  return (l + Val.ofSurd (2 * d) * Val.pi, Val.ofSurd (area + d * d) * Val.pi + Val.ofSurd d * l)
+
 /-- Half the integral of `x × dx` along it. -/
 def moment (c : Coedge) : Res (V3 Val) := do
   if let .traced g := c.edge.curve then
@@ -56,6 +64,10 @@ def moment (c : Coedge) : Res (V3 Val) := do
     let (some (.t a, .t b), some (p, q)) := (c.edge.ends, c.ends) | throw "a conic with no ends"
     let part : Val := if back then Val.ofSurd (-1) * Val.log (b / a) else Val.ofSurd ((b * b * b - a * a * a) * Surd.ofRat (1 / 6))
     return V3.of ((o.cross (q - p)).smul (Surd.ofRat (1 / 2))) + (V3.of (u.cross w)).smul (if c.fwd then part else -part)
+  if let .beside _ u w s := c.edge.curve then
+    if c.edge.ends.isSome then throw "a part of an ellipse's parallel is not measured"
+    let (_, area) ← besideOf u w s
+    return (V3.of (u.cross w)).smul ((if c.fwd then area else -area) * Val.ofSurd (← rootOf "an ellipse's area" ((u.cross w).dot (u.cross w))).inv)
   match c.edge.curve.frame? with
   | none =>
     let some (p, q) := c.ends | throw "a line with no ends"
@@ -68,6 +80,11 @@ def moment (c : Coedge) : Res (V3 Val) := do
 
 end Coedge
 
+/-- In floats, the place beside that of an ellipse at an angle, `s` of `u` off it. -/
+def besideF (c u w : F3) (s angle : Float) : F3 :=
+  let n := u.smul (angle.cos / u.dot u) + w.smul (angle.sin / w.dot w)
+  c + u.smul angle.cos + w.smul angle.sin + n.smul (s * F3.len u / F3.len n)
+
 /-- Points along an edge as its face goes, to its end. -/
 def Coedge.trail (c : Coedge) : List F3 :=
   let l : List F3 := match c.edge.curve, c.edge.ends with
@@ -76,6 +93,7 @@ def Coedge.trail (c : Coedge) : List F3 :=
       let (a, b) := (Surd.float a, Surd.float b)
       (List.range 33).map fun i => P3.float p + (P3.float v).smul (a + (b - a) * i.toFloat / 32)
     | g@(.bow ..), some (.t a, .t b) => (List.range 33).map fun (i : Nat) => P3.float (g.point (.t (a + (b - a) * Surd.ofRat (mkRat i 32))))
+    | .beside o u w s, _ => (List.range 97).map fun i => besideF (P3.float o) (P3.float u) (P3.float w) (Surd.float s) (wholeTurn * i.toFloat / 96)
     | g, ends => match g.frame? with
       | some (o, u, w) =>
         let angle := fun | Curve.At.turn x y => Float.atan2 (Surd.float y) (Surd.float x) | _ => 0
@@ -235,11 +253,7 @@ def heightTurn (o a : P3) (len : Surd) (c : Coedge) : Val :=
 def heightAlong (c u w : P3) (e : Coedge) : Res Val := do
   let some (m, u', w') := e.edge.curve.frame? | return 0
   let axis := u.cross w
-  let (u, w) ← if (u.dot w).isZero then pure (u, w) else do
-    let (h, d) := (u.dot u - w.dot w, 2 * u.dot w)
-    let x := h + (← rootOf "an ellipse's axes" (h * h + d * d))
-    let l ← rootOf "an ellipse's axes" (x * x + d * d)
-    pure ((u.smul x + w.smul d).smul l.inv, (w.smul x - u.smul d).smul l.inv)
+  let (u, w) ← squared u w
   let (p, r) := (w.dot w - u.dot u, u.dot u)
   let len ← rootOf "an elliptic cylinder's axis" (axis.dot axis)
   -- (The edge is in a plane, which tells how high it is at an angle.)
@@ -701,6 +715,18 @@ def measure (f : Face) : Res Part := do
     let area := Val.sum (← all.mapM (sliceFrom c u w m))
     return ⟨vector, some (signed f.out (Val.ofSurd (-way) * area)), 0, c, if f.loops.length = 1 then 1 else bands (f.loops.map fun l => timesRound c (u.cross w) l ≠ 0) true⟩
   | .husk c u v w long s =>
+    if v.isZero then
+      -- Between sections square across it: so much longer than its ellipse all along.
+      let axis := u.cross w
+      let len ← rootOf "an elliptic cylinder's axis" (axis.dot axis)
+      let heights ← all.mapM fun e => match e.edge.curve, e.edge.ends with
+        | .beside o u' w' _, none =>
+          let h := axis.dot (o - c) / len
+          .ok (if ((axis.dot (u'.cross w')).sign > 0) == e.fwd then h else -h)
+        | _, _ => throw "a face on an elliptic cylinder's parallel that ends aslant is not measured"
+      let high := Val.ofSurd (-(heights.foldl (· + ·) 0))
+      let (l, section_) ← besideOf u w s
+      return ⟨vector, some (signed f.out (high * l)), 2 * high * section_, c, bands (f.loops.map fun _ => true) false⟩
     if !all.isEmpty then throw "a part of a spheroid's parallel is not measured"
     -- From the spheroid's own by how far `d` out it is (Steiner): `V + S d + M d² + 4/3 π d³` and `S + 2 M d + 4 π d²`, `M` half of what
     -- its two bends come to all over it.
@@ -818,7 +844,7 @@ def Brep.measure (b : Brep) : Res Report := do
   let parts ← faces.mapM fun f => do return (f.surf.kind, ← f.measure)
   let third := fun (p : Face.Part) =>
     Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of p.centre).dot p.vector + p.about)
-  let kinds := ["plane", "cylinder", "cone", "sphere", "torus", "quadric", "elliptic cylinder", "parabolic cylinder", "oblique cone", "spheroid's parallel", "ellipsoid", "saddle"].filterMap fun k =>
+  let kinds := ["plane", "cylinder", "cone", "sphere", "torus", "quadric", "elliptic cylinder", "parabolic cylinder", "oblique cone", "parallel of an ellipse", "ellipsoid", "saddle"].filterMap fun k =>
     let n : Int := (parts.filter (·.1 = k)).foldl (fun n p => n + p.2.parts) 0
     if n = 0 then none else some (k, n)
   return ⟨Val.sum (parts.map fun p => third p.2), (parts.mapM fun (p : String × Face.Part) => p.2.area).map Val.sum, kinds,

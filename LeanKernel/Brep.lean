@@ -509,7 +509,7 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
       return (Curve.At.t (Surd.ofRat (floatRat a)), Curve.At.t (Surd.ofRat (floatRat b)), uses)
     let l : List Edge := (joined parts).filterMap fun (a, b, u) => if u.isEmpty then none else some ⟨g, some (a, b), u, none⟩
     return (l, l.flatMap fun e => (e.ends.map fun (a, b) => [a, b].map fun x => (g.point x, through x)).getD [])
-  | .circle .. | .ellipse .. =>
+  | .circle .. | .ellipse .. | .beside .. =>
     let ts := sortBy turnLt (cuts.filterMap fun | .turn c s => some (c, s) | _ => none)
     match ts with
     | [] =>
@@ -589,7 +589,8 @@ def wholeAt (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) : Res (Option
     | .egg c u v w =>
       let l : List (Rat × Rat × Rat) := [(3/5, 4/5, 0), (2/3, 2/3, 1/3), (-2/7, 3/7, 6/7), (1/9, -4/9, 8/9), (-6/11, -2/11, -9/11), (2/15, 14/15, -1/3)]
       pure (l.map fun (x, y, z) => c + u.smul (Surd.ofRat x) + v.smul (Surd.ofRat y) + w.smul (Surd.ofRat z))
-    | .husk c u _ w long s => do
+    | .husk c u v w long s => do
+      if v.isZero then return none
       -- (Round its middle.)
       let r := (← rootOf "a spheroid's radius" (u.dot u)) + s * (← rootOf "a spheroid's half axis" (if long then w.dot w else u.dot u))
       let g ← Curve.mkCircle c w (r * r)
@@ -749,6 +750,7 @@ def make (s : Solid) : Res Brep := do
     | .line p v => return .line (up p) (up v)
     | .circle c a u w r2 => return .circle (up c) a (up u) (up w) (r2 * Surd.ofRat (k * k))
     | .ellipse c u w => return .ellipse (up c) (up u) (up w)
+    | .beside c u w s => return .beside (up c) (up u) (up w) s
     | .bow c u w back => return .bow (up c) (up u) (up w) back
     | .traced g => return .traced ⟨← surf g.a, ← surf g.b, g.knots.map fun (p, v) => (up p, up v)⟩ : Res Curve)
   return ⟨← b.surfs.mapM surf,

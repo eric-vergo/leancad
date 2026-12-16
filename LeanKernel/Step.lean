@@ -186,6 +186,17 @@ def vertex (p : P3) (k : Nat := 0) : W Nat := do
     modify fun s => { s with points := ((p, k), n) :: s.points }
     return n
 
+/-- The parallel, `s` of its longer half axis off, of an ellipse by `u` and `w`, from one angle to another. It is no conic and no
+quotient of splines, so it is written by a spline near it. (The ellipse with how far off it the curve is says it exactly, and so
+does a spheroid for a surface; but that is not read by all, nor a spheroid's at the ends of its axis.) -/
+def beside (c u w : P3) (s : Surd) (from_ to_ : Float) : W Nat := do
+  let (o, x, y) := (P3.float c, P3.float u, P3.float w)
+  let size := max (F3.len x) (F3.len y)
+  let on := fun (t : Float) => let p := besideF o x y (Surd.float s * size / F3.len x) t; (⟨p.x, p.y, p.z⟩ : Net.Pt)
+  let tol := size * 1e-11
+  Net.putChain (Net.fit (fun a b t => some (on (a + (b - a) * t))) tol from_ to_) tol
+def quarter : Float := Float.acos 0
+
 def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 × P3) := none)
     (which : Nat × Nat := (0, 0)) : W Nat := do
   let c ← match g with
@@ -195,6 +206,7 @@ def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 �
     | .circle o a u _ r2 => do
       put ("CIRCLE(''," ++ ref (← frame o a u) ++ "," ++ (← real (← lengthIv r2)) ++ ")")
     | .ellipse c u w => ellipse c u w
+    | .beside c u w s => beside c u w s 0 (4 * quarter)
     | .bow .. => do
       -- (The very part of it, as a quotient of two squares in `t`.)
       let some (a, b) := ends | throw "a conic with no ends"
@@ -230,20 +242,6 @@ def turnedOn (c a : P3) (curve : Nat) : W Nat := do
   let axis ← put ("AXIS1_PLACEMENT(''," ++ ref (← point c) ++ "," ++ ref (← direction a) ++ ")")
   put ("SURFACE_OF_REVOLUTION(''," ++ ref curve ++ "," ++ ref axis ++ ")")
 
-/-- What is turned about its axis to a spheroid's parallel, from the one end of it to the other. It is no conic and no quotient of
-splines, so it is written by a spline near it. (The spheroid with how far off it the surface is says it exactly, but at the ends of
-the axis not all who read that find its way out.) -/
-def beside (c u w : P3) (long : Bool) (s : Surd) : W Nat := do
-  let (o, x, y) := (P3.float c, P3.float u, P3.float w)
-  let size := F3.len (if long then y else x)
-  let on := fun (t : Float) =>
-    let n := x.smul (t.cos / x.dot x) + y.smul (t.sin / y.dot y)
-    let p := o + x.smul t.cos + y.smul t.sin + n.smul (Surd.float s * size / F3.len n)
-    (⟨p.x, p.y, p.z⟩ : Net.Pt)
-  let tol := size * 1e-11
-  let quarter := Float.acos 0
-  Net.putChain (Net.fit (fun a b t => some (on (a + (b - a) * t))) tol (-quarter) quarter) tol
-
 /-- A surface, and whether it is written facing inward. `at_` is a point of the face on it. -/
 def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
   | .quad c a p q s => do
@@ -273,7 +271,11 @@ def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
         let way := if below then -a else a
         let f ← frame o (way.cross e) way
         turned (← put ("HYPERBOLA(''," ++ ref f ++ "," ++ (← size (-(m / s) * a2)) ++ "," ++ (← size (-m)) ++ ")")) below
-  | .husk c u _ w long s => return (← turnedOn c w (← beside c u w long s), false)
+  | .husk c u v w _ s => do
+    if v.isZero then
+      let d ← put ("VECTOR(''," ++ ref (← direction (u.cross w)) ++ ",1.)")
+      return (← put ("SURFACE_OF_LINEAR_EXTRUSION(''," ++ ref (← beside c u w s 0 (4 * quarter)) ++ "," ++ ref d ++ ")"), false)
+    return (← turnedOn c w (← beside c u w s (-quarter) quarter), false)
   | .tube c u w => do
     let d ← put ("VECTOR(''," ++ ref (← direction (u.cross w)) ++ ",1.)")
     return (← put ("SURFACE_OF_LINEAR_EXTRUSION(''," ++ ref (← ellipse c u w) ++ "," ++ ref d ++ ")"), false)
@@ -500,7 +502,7 @@ def seams : Surf → W (List (Nat × Bool))
     return [(e, true), (e, false)]
   | .husk c u _ w long s => do
     let tip := w.smul (1 + s * (← rootOf "a spheroid's half axes" ((if long then w.dot w else u.dot u) / w.dot w)))
-    let e ← put ("EDGE_CURVE(''," ++ ref (← vertex (c - tip)) ++ "," ++ ref (← vertex (c + tip)) ++ "," ++ ref (← beside c u w long s) ++ ",.T.)")
+    let e ← put ("EDGE_CURVE(''," ++ ref (← vertex (c - tip)) ++ "," ++ ref (← vertex (c + tip)) ++ "," ++ ref (← beside c u w s (-quarter) quarter) ++ ",.T.)")
     return [(e, true), (e, false)]
   | .sphere c r2 => do
     let r ← rootOf "a ball's radius" r2
@@ -608,7 +610,7 @@ def body (b : Brep) : W (List Nat) := do
       let box ← match f.surf, loops with
         | .sphere c r2, _ => round c r2
         | .torus c _ R r, _ => pure <| some ((Box.point c).grow (up (R.abs + r)))
-        | .husk c u _ w long s, _ => pure <| some (Solid.Surf.huskBox c u w long s)
+        | .husk c u _ w long s, [] => pure <| some (Solid.Surf.huskBox c u w long s)
         | .quad c a p q s, [] =>
           let m := p - q * q / (4 * s)
           round (c + a.smul (-(q / (2 * s)))) (m - m / s * a.dot a)

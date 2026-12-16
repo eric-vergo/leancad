@@ -222,6 +222,7 @@ import BrepBench.offset.drilled_plate_grown
 import BrepBench.offset.drilled_plate_grown_by_its_hole
 import BrepBench.offset.drilled_plate_grown_past_its_hole
 import BrepBench.offset.dumbbell_split
+import BrepBench.offset.elliptic_cylinder_shrunk
 import BrepBench.offset.filleted_ball_on_plate_grown_past_its_fillet
 import BrepBench.offset.filleted_ball_on_plate_grown_twice_its_fillet
 import BrepBench.offset.filleted_blind_bore_grown_past_its_fillet
@@ -704,6 +705,7 @@ def all : List Case := case_files
   offset.drilled_plate_grown_by_its_hole
   offset.drilled_plate_grown_past_its_hole
   offset.dumbbell_split
+  offset.elliptic_cylinder_shrunk
   offset.filleted_ball_on_plate_grown_past_its_fillet
   offset.filleted_ball_on_plate_grown_twice_its_fillet
   offset.filleted_blind_bore_grown_past_its_fillet

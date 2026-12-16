@@ -449,10 +449,11 @@ def Surf.spheroid? : Surf → Res (Option (P3 × P3 × P3 × P3 × Bool))
 /-- A spheroid's parallel, from one at `s` by `t`. -/
 def Surf.huskOut (c u v w : P3) (long : Bool) (s t : Surd) : Res Surf := do
   let (short, far) := if long then (u, w) else (w, u)
+  if v.isZero && (s + t / (← rootOf "an ellipse's half axis" (u.dot u))).isZero then return .tube c u w
   let len ← rootOf "a spheroid's half axis" (far.dot far)
   let s := s + t / len
   if s.isZero then return .quad c w (u.dot u) 0 (-(u.dot u))
-  if (s + short.dot short / far.dot far).sign < 0 then throw "a spheroid's surface moved in past where its normals meet"
+  if (s + short.dot short / far.dot far).sign < 0 then throw "a surface over an ellipse moved in past where its normals meet"
   return .husk c u v w long s
 
 /-- A box round a spheroid's parallel. -/
@@ -479,6 +480,14 @@ def Surf.out (s : Surf) (t : Surd) : Res (Option Surf) := do
     if r.sign ≤ 0 then return none
     return some (.torus c a R r)
   | .husk c u v w long s => return some (← Surf.huskOut c u v w long s t)
+  | .tube c u w =>
+    let (u, w) ← squared u w
+    let way := (u.dot u - w.dot w).sign
+    if way = 0 then
+      let r := (← rootOf "a cylinder's radius" (u.dot u)) + t
+      return if r.sign ≤ 0 then none else some (.cyl c (u.cross w) (r * r))
+    let (u, w) := if way < 0 then (w, -u) else (u, w)
+    return some (← Surf.huskOut c u (vec 0 0 0) w false 0 t)
   | _ =>
     let some (c, u, v, w, long) ← Surf.spheroid? s | throw s!"a {s.kind}'s surface moved out is none of these"
     if (u.dot u - w.dot w).isZero then
@@ -497,7 +506,7 @@ def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
   let faces ← (b.surfs.zipIdx.filter fun (_, i) => used.contains i || b.whole.any (·.1 = i)).mapM fun (s, _) => match s with
     | .plane .. | .cyl .. | .tube .. | .trough .. => some []
     | .cone c _ _ | .horn c _ _ _ => some [Box.point c]
-    | .husk c u _ w long s => some [Surf.huskBox c u w long s]
+    | .husk c u v w long s => some (if v.isZero then [] else [Surf.huskBox c u w long s])
     | .sphere c r2 => some [(Box.point c).grow (Iv.sqrtOfSquare (.ofSurd r2)).hi]
     | .torus c _ R r => some [(Box.point c).grow (up (R.abs + r))]
     | _ => none

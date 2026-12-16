@@ -391,7 +391,7 @@ def shrunk (s : Solid) (t : Surd) : Res Solid := do
       let l ← sides.mapM fun (s, flip) => do
         match s with
         | .plane n d => return (← Solid.Surf.out (if flip then .plane (-n) (-d) else s) (-t)).map (·, false)
-        | .sphere .. | .cyl .. | .quad .. | .husk .. => return (← Solid.Surf.out s (if flip then t else -t)).map (·, flip)
+        | .sphere .. | .cyl .. | .quad .. | .husk .. | .tube .. => return (← Solid.Surf.out s (if flip then t else -t)).map (·, flip)
         | .cone .. => if flip then return none else return (← Solid.Surf.out s (-t)).map (·, false)
         | _ => return none
       return if l.all (·.isSome) then some (prim (l.filterMap id) box) else none

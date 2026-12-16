@@ -84,7 +84,8 @@ inductive Surf where
   | egg (c u v w : P3)
   /-- What is as far out of such an ellipsoid as `s` times its longest half axis, or, `s` below zero, as deep in it. Its `u` and `v`
   are of one length, `w` longer (`long`) or shorter. It is written as deep as its normals do not yet meet: `s` from `-k`, `k` the
-  shorter half axis's square to the longer's. -/
+  shorter half axis's square to the longer's. With `v` nothing it is as far from the cylinder drawn along `u × w` over the ellipse of
+  `u` and `w`, `u` the longer. -/
   | husk (c u v w : P3) (long : Bool) (s : Surd)
   /-- below the saddle `c + x u + y v + x y w`, `w` the way up: `u`, `v` and `w` square to one
   another, and the surface written where `x` and `y` are from -1 to 1 -/
@@ -262,7 +263,7 @@ def kind : Surf → String
   | plane .. => "plane" | sphere .. => "sphere" | cyl .. => "cylinder"
   | cone .. => "cone" | torus .. => "torus" | quad .. => "quadric" | tube .. => "elliptic cylinder" | trough .. => "parabolic cylinder" | horn .. => "oblique cone"
   | egg .. => "ellipsoid" | saddle .. => "saddle"
-  | husk .. => "spheroid's parallel"
+  | husk .. => "parallel of an ellipse"
 
 end Surf
 

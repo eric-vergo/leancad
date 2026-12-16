@@ -243,6 +243,12 @@ def handChecks : List (String × Res Solid × Val) :=
    ("a spheroid grown in two steps", do (← (BrepBench.spheroid 6 3).grown (1 / 2)).grown (1 / 2),
      144 * π + BrepBench.flatArea + BrepBench.flatBend + 4 * π / 3),
    ("a spheroid grown and shrunk back", do (← (BrepBench.spheroid 6 3).grown 1).shrunk 1, 144 * π),
+   ("an elliptic cylinder twice as large and turned, shrunk by 2", do
+      (← (BrepBench.ovalDrum 5 3).placed (vec 1 2 3) (vec (6 / 5) (8 / 5) 0) (vec (-(8 / 5)) (6 / 5) 0) (vec 0 0 2)).shrunk 2,
+     64 * (16 * π - BrepBench.oval 5 3)),
+   ("an elliptic cylinder hollowed", do
+      let s := BrepBench.ovalDrum 3 5
+      return s \ (← s.shrunk 1), 150 * π - 8 * (16 * π - BrepBench.oval 5 3)),
    ("a ring and a slab on it, cut", .ok (cuts big [donut, b (-9) (-9) 1 9 9 2]), n (5832 - 324) - n 6 * π * π),
    ("a ring and a plate on it, cut as one", .ok (big \ (donut ∪ c 0 0 1 0 0 2 5)), n 5832 - n 25 * π - n 6 * π * π),
    ("a ring and a plug in it, cut as one", .ok (big \ (donut ∪ c 0 0 0 0 0 1 2)), n 5832 - n 4 * π - n 6 * π * π),
@@ -283,6 +289,9 @@ def refusals : List (String × Res Solid) :=
    ("two spheroids' parallels that overlap", do
      let s ← (BrepBench.spheroid 6 3).grown 1
      return s ∪ (← s.moved (vec 3 0 0))),
+   ("an elliptic cylinder's parallel cut aslant", do return (← (BrepBench.ovalDrum 5 3).shrunk 1) ∩ halfSpace (vec 1 0 1) 4),
+   ("an elliptic cylinder's parallel and a rod along it", do
+     return (← (BrepBench.ovalDrum 5 3).shrunk 1) \ Solid.cylinder (vec 0 0 (-1)) (vec 0 0 11) 1),
    ("a spheroid shrunk past its least bend", (BrepBench.spheroid 6 3).shrunk 2),
    ("a ball of radius 0", .ok (ball (at_ 0 0 0) 0)),
    ("a block less a cylinder of no length", .ok (b 0 0 0 1 1 1 \ c 0 0 0 0 0 0 1)),
