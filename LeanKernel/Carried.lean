@@ -24,6 +24,19 @@ def section_ (off : Surd) (start : P2) (legs : List Leg) : P2 × List Leg :=
   let froms := start :: legs.map Leg.stop
   (at_ 1 start, legs.map (fun l => leg 1 l.stop l) ++ ((froms.zip legs).reverse.map fun (p, l) => leg (-1) p l))
 
+/-- A leg seen from above: where it starts and stops, and its centre and way round where it is an arc. -/
+def Go.plan : P3 × Go → List Surd × Option Bool
+  | (p, .to q) => ([p.x, p.y, q.x, q.y], none)
+  | (p, .round c ccw q) => ([p.x, p.y, q.1, q.2, c.1, c.2], some ccw)
+
+/-- Those of one plan put together, each from a level to a level, where the next begins no more than `room` above the last. -/
+def stacked {α κ : Type} [BEq κ] (room : Surd) (l : List (κ × α × Surd × Surd)) : List (α × Surd × Surd) :=
+  let l := sortBy (fun a b => Surd.lt a.2.2.1 b.2.2.1 || a.2.2.1 == b.2.2.1) l
+  (l.foldl (init := ([] : List (κ × α × Surd × Surd))) fun acc (k, a, lo, hi) =>
+    match acc.partition fun (j, _, _, top) => j == k && (lo - top - room).sign ≤ 0 with
+    | ((_, b, low, top) :: more, rest) => (k, b, low, if Surd.lt top hi then hi else top) :: more ++ rest
+    | ([], rest) => (k, a, lo, hi) :: rest).map (·.2)
+
 /-- One more to the first row. -/
 def addTo {α β : Type} : List (α × List β) → β → List (α × List β)
   | (a, l) :: rest, b => (a, b :: l) :: rest
@@ -38,7 +51,6 @@ def carried (start : P2) (legs : List Leg) (here : P3) (course : List Go) : Res 
     | .arc c ccw b => (b.2 - a.2).sign > 0 && [a, b].all fun p => let d := (p.1 - c.1).sign; if ccw then d ≥ 0 else d ≤ 0
   let head := (legs.getLast?.map Leg.stop).getD start
   if !(up && start.1.isZero && head.1.isZero) then throw "a tool whose outline does not go up from its axis to its axis"
-  let tool ← revolvePath start legs
   -- How wide it gets (an arc at the height of its centre, where it goes by that on its far side), and whether it only widens.
   let reach ← sides.mapM fun (a, l) => match l with
     | .arc c true b => if (c.2 - a.2).sign > 0 && (b.2 - c.2).sign > 0 then
@@ -50,7 +62,7 @@ def carried (start : P2) (legs : List Leg) (here : P3) (course : List Go) : Res 
     | .arc c ccw b => if ccw then (c.2 - b.2).sign ≥ 0 else (a.2 - c.2).sign ≥ 0
     | _ => true
   -- What it passes through between two places, with the ways it sets out and comes in.
-  let leg := fun (here : P3) (go : Go) => do
+  let leg := fun (legs : List Leg) (here : P3) (go : Go) => do
     match go with
     | .to stop =>
       let d := stop - here
@@ -80,15 +92,22 @@ def carried (start : P2) (legs : List Leg) (here : P3) (course : List Go) : Res 
         | _, _ => (p, addTo runs (here, go), falls)
   -- (Up and down, a tool that only widens passes through no more than where it is at its lowest and what its head does.)
   if !falls.isEmpty && !widens then throw "a tool carried along its axis that narrows on the way up"
-  let shafts ← falls.mapM fun (a, b) => do
+  let falls ← falls.mapM fun (a, b) => do
     if !((a.x - b.x).isZero && (a.y - b.y).isZero) then throw "a tool carried aslant"
-    let (lo, hi) := if (b.z - a.z).sign > 0 then (a, b) else (b, a)
-    let top := vec 0 0 head.2
-    return cylinder (lo + top) (hi + top) widest
+    return if Surd.lt a.z b.z then ([a.x, a.y], a, a.z, b.z) else ([a.x, a.y], a, b.z, a.z)
+  let shafts := (stacked 0 falls).map fun (p, lo, hi) => cylinder (vec p.x p.y (lo + head.2)) (vec p.x p.y (hi + head.2)) widest
+  -- (And carried along one plan at several levels it is as carried at the lowest of them with its head as high as at the
+  -- highest, if at each its widest part begins no higher than the last one's head is.)
+  let wide := (legs.map Leg.stop).foldl (fun (h : Surd) p => if (p.1 - widest).isZero && Surd.lt p.2 h then p.2 else h) head.2
+  let runs := runs.map fun (first, gos) => ((([first.x, first.y], none) :: gos.map Go.plan), (first, gos), first.z, first.z)
+  let runs := if widens then stacked (head.2 - wide) runs else runs.map (·.2)
   -- The legs, and of the tool itself what is ahead of the one that comes to a place and behind the one that leaves it.
-  let runs ← runs.mapM fun (first, gos) => do
+  let runs ← runs.mapM fun ((first, gos), lo, hi) => do
+    let raised := fun (p : P2) => if (p.2 - head.2).isZero then (p.1, p.2 + (hi - lo)) else p
+    let legs := legs.map fun l => match l with | .to p => .to (raised p) | .arc .. => l
+    let tool ← revolvePath start legs
     let here ← tool.moved first
-    let parts ← gos.reverse.mapM fun (p, go) => do return (p, stop p go, ← leg p go)
+    let parts ← gos.reverse.mapM fun (p, go) => do return (p, stop p go, ← leg legs p go)
     let some (_, last, _, _, out) := parts.getLast? | return [here]
     let into := (parts.head?.map (·.2.2.2.1)).getD out
     let part := fun (p : P3) (ahead behind : Option P3) => do

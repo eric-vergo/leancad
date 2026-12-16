@@ -11,6 +11,8 @@ import BrepBench.boolean.countersink_undercutting_a_counterbore
 import BrepBench.boolean.cross_drilled_cube
 import BrepBench.boolean.diamond_plug_square_bore
 import BrepBench.boolean.drilled_plate
+import BrepBench.boolean.elbow_tighter_than_its_tube
+import BrepBench.boolean.golf_ball
 import BrepBench.boolean.half_cylinder_boss_tangent
 import BrepBench.boolean.half_torus
 import BrepBench.boolean.hemisphere
@@ -70,6 +72,7 @@ import BrepBench.chamfer.wide_sector_rim_distance_2_angle_30
 import BrepBench.chamfer.wide_sector_rim_distance_3_angle_20
 import BrepBench.cnc.bull_nose_profile
 import BrepBench.cnc.flat_end_mill_profile
+import BrepBench.cnc.pocket_with_an_island
 import BrepBench.draft.boss_on_plate
 import BrepBench.draft.box_about_its_middle
 import BrepBench.draft.box_cross_drilled
@@ -150,9 +153,11 @@ import BrepBench.fillet.cylinder_rim
 import BrepBench.fillet.cylinder_rim_to_dome
 import BrepBench.fillet.eye_across_a_bar
 import BrepBench.fillet.frame_rim_lobe_into_reverse_arc
+import BrepBench.fillet.half_cylinder_every_edge_rounded
 import BrepBench.fillet.half_round_groove_knife_edges
 import BrepBench.fillet.hole_waist
 import BrepBench.fillet.knife_edge
+import BrepBench.fillet.l_block_end_mixed_corner
 import BrepBench.fillet.l_block_inside_consumed
 import BrepBench.fillet.l_pocket_floor_round_as_tight_as_its_corners
 import BrepBench.fillet.l_prism_convex_edges
@@ -214,6 +219,7 @@ import BrepBench.offset.l_block_grown_sharp
 import BrepBench.offset.l_block_rounded_inside_grown_past_its_round
 import BrepBench.offset.l_block_shrunk
 import BrepBench.offset.napkin_ring_grown
+import BrepBench.offset.nurbs_ball_grown
 import BrepBench.offset.plate_with_a_square_hole_grown
 import BrepBench.offset.plus_shaped_plate_grown
 import BrepBench.offset.plus_shaped_plate_shrunk
@@ -326,19 +332,30 @@ import BrepBench.sweep.mitered_pipe_on_cube_edges
 import BrepBench.sweep.round_cornered_pipe
 import BrepBench.sweep.square_along_a_nearly_full_arc
 import BrepBench.swept.ball_swung_groove
+import BrepBench.swept.bar_plunged_aslant_into_plate
+import BrepBench.swept.bar_swung_partway_into_ring_sector
+import BrepBench.swept.bar_turned_facing_the_axis
 import BrepBench.swept.box_slid_along_its_face
 import BrepBench.swept.box_slid_aslant
 import BrepBench.swept.bull_nose_along_line_arc_line
 import BrepBench.swept.bull_nose_swung_partway_into_ring_sector
+import BrepBench.swept.cube_spun_on_its_diagonal_inside_a_block
 import BrepBench.swept.domed_mill_swung_partway_into_ring_sector
 import BrepBench.swept.drill_pushed_through_plate
 import BrepBench.swept.drill_swung_partway_into_ring_sector
 import BrepBench.swept.drum_pushed_through_plate
 import BrepBench.swept.drum_swung_partway_into_ring_sector
 import BrepBench.swept.end_mill_slid_across_block
+import BrepBench.swept.end_mill_turned_about_a_line_through_its_end
+import BrepBench.swept.half_drum_swung_partway_into_ring_sector
+import BrepBench.swept.pin_swung_through_ring_sector
 import BrepBench.swept.ring_lying_flat_turned_whole
 import BrepBench.swept.ring_slid_flat_past_its_hole
+import BrepBench.swept.rounded_block_slid_aslant
+import BrepBench.swept.square_bar_on_its_edge_swung
+import BrepBench.swept.tilted_box_pushed_aslant_through_plate
 import BrepBench.swept.torus_slid_through_rod
+import BrepBench.swept.two_beads_slid_through_rod
 import BrepBench.swept.v_bit_engraving_stopped
 import BrepBench.swept.v_wheel_slid_across_block
 import BrepBench.tangent.ball_in_a_paraboloid_cup
@@ -439,6 +456,8 @@ def all : List Case := case_files
   boolean.cross_drilled_cube
   boolean.diamond_plug_square_bore
   boolean.drilled_plate
+  boolean.elbow_tighter_than_its_tube
+  boolean.golf_ball
   boolean.half_cylinder_boss_tangent
   boolean.half_torus
   boolean.hemisphere
@@ -498,6 +517,7 @@ def all : List Case := case_files
   chamfer.wide_sector_rim_distance_3_angle_20
   cnc.bull_nose_profile
   cnc.flat_end_mill_profile
+  cnc.pocket_with_an_island
   draft.boss_on_plate
   draft.box_about_its_middle
   draft.box_cross_drilled
@@ -578,9 +598,11 @@ def all : List Case := case_files
   fillet.cylinder_rim_to_dome
   fillet.eye_across_a_bar
   fillet.frame_rim_lobe_into_reverse_arc
+  fillet.half_cylinder_every_edge_rounded
   fillet.half_round_groove_knife_edges
   fillet.hole_waist
   fillet.knife_edge
+  fillet.l_block_end_mixed_corner
   fillet.l_block_inside_consumed
   fillet.l_pocket_floor_round_as_tight_as_its_corners
   fillet.l_prism_convex_edges
@@ -642,6 +664,7 @@ def all : List Case := case_files
   offset.l_block_rounded_inside_grown_past_its_round
   offset.l_block_shrunk
   offset.napkin_ring_grown
+  offset.nurbs_ball_grown
   offset.plate_with_a_square_hole_grown
   offset.plus_shaped_plate_grown
   offset.plus_shaped_plate_shrunk
@@ -754,19 +777,30 @@ def all : List Case := case_files
   sweep.round_cornered_pipe
   sweep.square_along_a_nearly_full_arc
   swept.ball_swung_groove
+  swept.bar_plunged_aslant_into_plate
+  swept.bar_swung_partway_into_ring_sector
+  swept.bar_turned_facing_the_axis
   swept.box_slid_along_its_face
   swept.box_slid_aslant
   swept.bull_nose_along_line_arc_line
   swept.bull_nose_swung_partway_into_ring_sector
+  swept.cube_spun_on_its_diagonal_inside_a_block
   swept.domed_mill_swung_partway_into_ring_sector
   swept.drill_pushed_through_plate
   swept.drill_swung_partway_into_ring_sector
   swept.drum_pushed_through_plate
   swept.drum_swung_partway_into_ring_sector
   swept.end_mill_slid_across_block
+  swept.end_mill_turned_about_a_line_through_its_end
+  swept.half_drum_swung_partway_into_ring_sector
+  swept.pin_swung_through_ring_sector
   swept.ring_lying_flat_turned_whole
   swept.ring_slid_flat_past_its_hole
+  swept.rounded_block_slid_aslant
+  swept.square_bar_on_its_edge_swung
+  swept.tilted_box_pushed_aslant_through_plate
   swept.torus_slid_through_rod
+  swept.two_beads_slid_through_rod
   swept.v_bit_engraving_stopped
   swept.v_wheel_slid_across_block
   tangent.ball_in_a_paraboloid_cup

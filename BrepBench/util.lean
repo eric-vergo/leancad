@@ -61,6 +61,23 @@ def drum (r h : Surd) : List Leg := [.to (r, 0), .to (r, h), .to (0, h)]
 def swungIn (start : P2) (legs : List Leg) : Res Solid := do
   return ringPart \ (← carried start legs (vec (10 * cosd (-140)) (10 * sind (-140)) 0) [.round (0, 0) true (10 * cosd 30, 10 * sind 30)])
 
+/-- The area and the length of a closed outline that goes anticlockwise: its corners' polygon, and on every arc what that has
+beyond its chord, `r² (φ - sin φ) / 2`. -/
+def outlined (start : P2) (legs : List Leg) : Val × Val :=
+  ((start :: legs.map Leg.stop).zip legs).foldl (init := ((0 : Val), (0 : Val))) fun (A, L) (p, l) =>
+    let q := l.stop
+    let A := A + (p.1 * q.2 - p.2 * q.1) / 2
+    match l with
+    | .to _ => (A, L + √((q.1 - p.1) ^ 2 + (q.2 - p.2) ^ 2 : Surd))
+    | .arc c ccw _ =>
+      let a : P2 := (p.1 - c.1, p.2 - c.2); let b : P2 := (q.1 - c.1, q.2 - c.2)
+      let r2 := a.1 ^ 2 + a.2 ^ 2
+      let way : Surd := if ccw then 1 else -1
+      let sin := (a.1 * b.2 - a.2 * b.1) / r2 * way
+      let turn := acos ((a.1 * b.1 + a.2 * b.2) / r2)
+      let turn := if sin.sign ≥ 0 then turn else 2 * π - turn
+      (A + way * (r2 / 2) * (turn - sin), L + √r2 * turn)
+
 /-- The box many shells and offsets start from. -/
 def bench10 : Solid := block o (vec 10 8 6)
 /-- A flat face looking straight up. -/

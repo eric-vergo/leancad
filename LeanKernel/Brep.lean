@@ -125,18 +125,23 @@ def pieces (g : Curve) (reach : List Place) : Option (List Box) :=
   | .line p v, _ => do
     let boxes ← reach.mapM (·.box)
     let (p, v) := ((V3.of p : V3 Iv), (V3.of v : V3 Iv))
-    return boxes.flatMap fun b =>
+    let spans := boxes.filterMap fun b =>
       let b := b.ivs
       let spans := [(p.x, v.x, b.x), (p.y, v.y, b.y), (p.z, v.z, b.z)].filterMap fun (p, v, b) =>
         if v.hasZero then none else some ((b - p) * ⟨1 / v.hi, 1 / v.lo⟩)
       match spans with
-      | [] => []
+      | [] => none
       | t :: more =>
         let t := more.foldl (fun (s t : Iv) => ⟨max s.lo t.lo, min s.hi t.hi⟩) t
-        if t.hi < t.lo then [] else (List.range n).map fun (i : Nat) =>
-          let at_ := fun (i : Nat) => t.lo + (t.hi - t.lo) * mkRat i n
-          let t : Iv := ⟨at_ i, at_ (i + 1)⟩
-          box (p.x + v.x * t) (p.y + v.y * t) (p.z + v.z * t)
+        if t.hi < t.lo then none else some t
+    -- (Those that run into one another as one: many places may share a stretch.)
+    let spans := (sortBy (fun (s t : Iv) => s.lo < t.lo || s.lo = t.lo && s.hi < t.hi) spans).foldl (init := ([] : List Iv)) fun l t => match l with
+      | s :: l => if t.lo ≤ s.hi then ⟨s.lo, max s.hi t.hi⟩ :: l else t :: s :: l
+      | [] => [t]
+    return spans.flatMap fun t => (List.range n).map fun (i : Nat) =>
+      let at_ := fun (i : Nat) => t.lo + (t.hi - t.lo) * mkRat i n
+      let t : Iv := ⟨at_ i, at_ (i + 1)⟩
+      box (p.x + v.x * t) (p.y + v.y * t) (p.z + v.z * t)
   | _, some (c, u, w) =>
     let (c, u, w) := ((V3.of c : V3 Iv), (V3.of u : V3 Iv), (V3.of w : V3 Iv))
     some <| (List.range n).flatMap fun (i : Nat) =>
@@ -397,7 +402,7 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
   let touches := fun (s : Surf) (b : Box) => (s.poly b.ivs).hasZero
   let seen := (tab.zip rooms).zipIdx.filterMap fun (((s, l), rooms), i) =>
     let l := l.filterMap fun (a : Place) => if a.box.any past then none else own.meet a
-    if l.isEmpty || all.any fun all => !(held.any fun b => rooms.any (·.meets b) && touches s b) && !all.all (touches s) then none
+    if l.isEmpty || all.any fun all => !(held.any fun b => touches s b && rooms.any (·.meets b)) && !all.all (touches s) then none
     else some (s, l, i)
   let near := fun (s : Surf) (l : List Place) => do
     match g.meets s knots with
