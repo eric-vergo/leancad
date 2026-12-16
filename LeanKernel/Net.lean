@@ -654,15 +654,16 @@ def nearest (f : Path) (p : Pt) (t : Float) : Float := Id.run do
 def Skin.border (s : Skin) (side : Nat) (t : Float) : Pt :=
   match side with | 0 => s.at_ 0 t | 1 => s.at_ 1 t | 2 => s.at_ t 0 | _ => s.at_ t 1
 
-/-- The numbers of a place of a sheet, with a border's where it is on that as near as a sheet is held. (A sheet that folds along a
-border runs off it slower than its numbers do: those found of a place on it may be well within.) -/
+/-- The parameters of a point of a surface, replaced by a border's where the point is on that border to within `held`. (A
+surface that folds along a border moves off it more slowly than its parameters do: those found for a point on it may be
+well inside.) -/
 def Skin.atRim (s : Skin) (p : Pt) (u v size : Float) : Float × Float :=
   if rim u || rim v then (u, v) else
     let e := if u < 0.5 then 0.0 else 1.0; let g := if v < 0.5 then 0.0 else 1.0
     let a := nearest (fun (t : Float) => s.at_ e t) p v; let b := nearest (fun (t : Float) => s.at_ t g) p u
     if (s.at_ e a - p).len < 2 * held * size then (e, a) else if (s.at_ b g - p).len < 2 * held * size then (b, g) else (u, v)
 
-/-- Where what is square to a sheet turns about along a border, next to a place: it folds there. -/
+/-- Where the normal of a surface flips along a border, near a given parameter: the surface folds there. -/
 def folds (square : Float → Pt) (v : Float) : Option Float := Id.run do
   let mut lo := max 0 (v - 0.05); let mut hi := min 1 (v + 0.05)
   let way := square lo
@@ -672,9 +673,9 @@ def folds (square : Float → Pt) (v : Float) : Option Float := Id.run do
     if way.dot (square m) > 0 then lo := m else hi := m
   return some ((lo + hi) / 2)
 
-/-- Where along a border two sheets share they are side by side, the nearest to a place of that: at no other does one more
-curve of theirs leave it. (`across` is how the one is inclined to the other, to one side or to the other.) None if they are
-so all along it, or nowhere near. -/
+/-- Where two surfaces that share a border are tangent along it, nearest to a given parameter on it: nowhere else can
+another of their curves leave the border. (`across` is the signed inclination of one to the other.) None if they are
+tangent all along it, or nowhere near. -/
 def besideAt (across : Float → Float) (v : Float) : Option Float := Id.run do
   let n := 16
   let lo := max 0 (v - 0.05); let hi := min 1 (v + 0.05)
@@ -683,7 +684,7 @@ def besideAt (across : Float → Float) (v : Float) : Option Float := Id.run do
   if worst l < 1e-3 then return none
   let mut best : Option Float := none
   for i in [0:n] do
-    -- (Of two that are as good as none the signs tell nothing.)
+    -- (For two values that are effectively zero, the signs mean nothing.)
     if (l[i]! < 0 : Bool) == (l[i + 1]! < 0 : Bool) || max l[i]!.abs l[i + 1]!.abs < 1e-5 then continue
     let mut a := at_ i; let mut b := at_ (i + 1)
     for _ in [0:50] do
@@ -693,8 +694,8 @@ def besideAt (across : Float → Float) (v : Float) : Option Float := Id.run do
     if best.all fun (y : Float) => (x - v).abs < (y - v).abs then best := some x
   return best
 
-/-- Five places of a curve at so many times `e` off a border it comes to, after those of it in `out`; and those of these
-that are further off. (Or off a line of the sheet within it, that way from there: up by 1 and down by -1.) -/
+/-- Five points of a curve at multiples of `e` from a border it reaches, following its points in `out`; and those of `out`
+that are further away. (Or from a parameter line inside the surface, in direction `into` from it: up for 1, down for -1.) -/
 def tellAt (a b : Skin) (out : Array Knot) (first side : Nat) (edge e tol : Float)
     (into : Float := if edge < 0.5 then 1 else -1) : Option (Array (Array Float) × Array Knot) := do
   let off := fun (k : Knot) => (k.par[side]! - edge).abs
@@ -706,7 +707,8 @@ def tellAt (a b : Skin) (out : Array Knot) (first side : Nat) (edge e tol : Floa
   let mut told : Array (Array Float) := #[]
   for j in [0:5] do
     let x := edge + into * e * (5 - j).toFloat
-    -- (Between the knots it is between, or from the last along its way; then as those before go on.)
+    -- (Interpolated between the knots it lies between, or extrapolated from the last along its direction; after that,
+    -- continued from those already found.)
     let g := if let some (p, q) := if told.size < 2 then ((out.extract first out.size).zip (out.extract (first + 1) out.size)).find? fun (p, q) =>
           off p ≥ (x - edge).abs && off q ≤ (x - edge).abs else none then
         let s := (x - p.par[side]!) / (q.par[side]! - p.par[side]!)
@@ -721,12 +723,13 @@ def tellAt (a b : Skin) (out : Array Knot) (first side : Nat) (edge e tol : Floa
     told := told.push (full z)
   return (told, kept)
 
-/-- A curve brought to such a border: what of it is told, and the last of it. The nearer it is told from the less it bends
-on the way, and the less is it known where it is: as near as where it ends is the least changed by one place fewer. -/
+/-- A curve brought to such a border: its computed points, and its end part. The closer to the border it is computed
+from, the less it bends on the way, and the less accurately its position is known: so it is computed from the distance at
+which its end point changes least when one point is dropped. -/
 def tailed (a b : Skin) (out : Array Knot) (side : Nat) (edge tol : Float) (both_ : Option Nat := none)
     (into : Float := if edge < 0.5 then 1 else -1) : Option (Array Knot × Tail) := do
   let off := fun (k : Knot) => (k.par[side]! - edge).abs
-  -- (From where on it only comes nearer.)
+  -- (The point from which on it only gets closer.)
   let first := (List.range (out.size - 1)).foldr (init := out.size - 1) fun i n =>
     if n = i + 1 && off out[i]! > off out[n]! then i else n
   let all := off out[first]! / 5
@@ -740,8 +743,8 @@ def tailed (a b : Skin) (out : Array Knot) (side : Nat) (edge tol : Float) (both
     if e < 1e-4 then break
     if let some x := from_ e then
       if x.1 < (best.map (·.1)).getD 1e300 then best := some x else break
-  -- (Nearer the border than the sheets are held to, any place by it would do for one of the curve, and what is told is as
-  -- good as none: beside where a sheet goes on through itself that is some way off in its numbers. Then from further off.)
+  -- (Closer to the border than `held`, any point by it would do as a point of the curve, and the result is worthless:
+  -- beside where a surface passes through itself, that can be far off in its parameters. Then compute from further away.)
   let parts := fun (x : Float × Tail × Array Knot) =>
     let (s, i) := if side < 2 then (a, 0) else (b, 2)
     let f := x.2.1.told.back!; let p := s.at_ f[i]! f[i + 1]!
@@ -758,17 +761,17 @@ def tailed (a b : Skin) (out : Array Knot) (side : Nat) (edge tol : Float) (both
   let (_, t0, kept) ← best
   let e := t0.off; let told := t0.told; let mut t := t0
   let way := (kept.back?.getD out[first]!).way
-  -- (A border of the other that it comes to with this one: both have it.)
+  -- (A border of the other surface that it reaches together with this one: both have it.)
   let mut turns := false
   if let some i := both_ then
     let on := fun (v : Float) => if side = 0 then (edge, v) else (v, edge)
-    -- (Next to a corner it is that.)
+    -- (Next to a vertex, it snaps to the vertex.)
     let corner := fun (v : Float) => if v < 1e-3 then 0 else if v > 1 - 1e-3 then 1 else v
     let fold := folds (fun v => a.normal (on v).1 (on v).2) (t.par edge)[1 - side]!
     let g := t.par edge; let there := if g[i]! < 0.5 then 0.0 else 1.0
     let on' := fun (v : Float) => if i = 2 then (there, v) else (v, there)
-    -- (What turns about fast may do so without a fold, and some way off where the curve ends: that is where the two are
-    -- side by side, as they are at a fold too.)
+    -- (A normal that turns fast may do so without a fold, some way from where the curve ends: it ends where the two are
+    -- tangent, as they are at a fold too.)
     let across := fun (v : Float) =>
       let p := a.at_ (on v).1 (on v).2
       let w := on' (nearest (fun (w : Float) => b.at_ (on' w).1 (on' w).2) p g[5 - i]!)
@@ -787,8 +790,8 @@ def tailed (a b : Skin) (out : Array Knot) (side : Nat) (edge tol : Float) (both
   let last := t.knot a edge way
   let par := last.par.map fun c => if c < 1e-5 then 0 else if c > 1 - 1e-5 then 1 else c
   let all := kept ++ told.map fun f => knotOf a b f way
-  -- (Where the sheet folds no numbers are told by the place. But there the curve runs out along the border, the closer the
-  -- nearer: it ends where they are one as far as a sheet is held, and the border goes on.)
+  -- (Where the surface folds, a point does not determine its parameters. But there the curve runs along the border,
+  -- closer the nearer it gets: it ends where they coincide to within `held`, and the border continues.)
   if let (true, some i) := (turns, both_) then
     let on := fun (j : Nat) (v : Float) => par.set! j v
     let put := fun (s : Skin) (j : Nat) (f : Array Float) => s.at_ f[j]! f[j + 1]!
@@ -803,14 +806,14 @@ def tailed (a b : Skin) (out : Array Knot) (side : Nat) (edge tol : Float) (both
         return (all.push ⟨p, k.way, f⟩, { t with stop := x })
   return (all.push { last with par, p := a.at_ par[0]! par[1]! }, t)
 
-/-- Whether a number that goes from one place to another within a sheet's ends, with such rates over the step at either, is past
-them in between. -/
+/-- Whether a parameter going from one value to another inside a surface's range, with the given derivatives over the step
+at each end, leaves that range in between. -/
 def leavesBetween (x y rx ry : Float) : Bool := #[0.1, 0.25, 0.4, 0.5, 0.6, 0.75, 0.9].any fun (t : Float) =>
   let s := 1 - t
   let z := x * (s * s * (1 + 2 * t)) + y * (t * t * (3 - 2 * t)) + t * s * (s * rx - t * ry)
   z < -1e-7 || z > 1 + 1e-7
 
-/-- The curve two sheets share, followed from a point to a border or round to where it began. -/
+/-- The intersection curve of two surfaces, traced from a point to a border or back round to where it began. -/
 def follow (a b : Skin) (x0 : Array Float) (sign : Float) (size : Float) : Array Knot × Bool × Option Tail := Id.run do
   let tol := size * 1e-11
   let w0 := (wayAt a b x0).unit.smul sign
@@ -818,14 +821,14 @@ def follow (a b : Skin) (x0 : Array Float) (sign : Float) (size : Float) : Array
   let mut out : Array Knot := #[start]
   let mut h := size / 100
   let mut gone := 0.0
-  let mut most := (wayAt a b x0).len     -- the most the two cross at
-  let mut asked := 0.0; let mut straight := false     -- the step that came to another curve, and whether it goes over it
+  let mut most := (wayAt a b x0).len     -- the steepest angle the two have crossed at
+  let mut asked := 0.0; let mut straight := false     -- the step that reached another curve, and whether to step over it
   for _ in [0:6000] do
     let k := out.back!
     let x := k.par
     let (da, db) := a.step x[0]! x[1]! k.way
     let (dc, dd) := b.step x[2]! x[3]! k.way
-    -- (No step is much longer than a narrow sheet is wide.)
+    -- (No step is much longer than a narrow surface is wide.)
     h := min h (max (1.5 / (worst #[da, db, dc, dd] + 1e-300)) (size * 1e-6))
     let next := #[x[0]! + h * da, x[1]! + h * db, x[2]! + h * dc, x[3]! + h * dd]
     let reach := 0.2 + 3 * h * worst #[da, db, dc, dd]
@@ -835,7 +838,7 @@ def follow (a b : Skin) (x0 : Array Float) (sign : Float) (size : Float) : Array
     match got with
     | none => h := h / 2
     | some y =>
-      -- (A border they share is on both all along, and no crossing: one that comes to it ends there.)
+      -- (A shared border lies on both all along and is not an intersection: a curve that reaches it ends there.)
       let edge := fun (y : Array Float) (i : Nat) => if y[i]! < 0.5 then 0.0 else 1.0
       let other := fun (y : Array Float) => #[2, 3].find? fun i => rim y[i]!
       let shared := fun (y : Array Float) => if !(rim y[0]! || rim y[1]!) || !(rim y[2]! || rim y[3]!) then none else
@@ -848,18 +851,18 @@ def follow (a b : Skin) (x0 : Array Float) (sign : Float) (size : Float) : Array
       let over := outside y
       let n := knotOf a b y k.way
       let turn := n.way.dot k.way
-      -- (Of two curves side by side each has the sheets the other way about: where they change it is on the next one,
-      -- or, if they do by however short a step, where two curves cross, and it goes straight on over that.)
+      -- (Of two curves side by side, each has the surfaces the other way round: where that flips, the step has landed
+      -- on the next curve, or, if it flips however short the step, it is where two curves cross, and it goes straight on.)
       let next_ := !straight && over.isEmpty && ((wayAt a b x).dot k.way) * ((wayAt a b y).dot n.way) < 0
       if next_ && asked == 0 then asked := h
       if next_ && h ≤ size * 1e-5 then h := asked; straight := true
       else if turn < 0.98 || ((n.p - k.p).unit.dot k.way) < 0.99 || next_ then h := h / 2
-      -- (Nor does it leave a sheet and come back in one step.)
+      -- (Nor may it leave a surface and come back within one step.)
       else if over.isEmpty && (let (ea, eb) := a.step y[0]! y[1]! n.way; let (ec, ed) := b.step y[2]! y[3]! n.way
           let r := #[da, db, dc, dd]; let q := #[ea, eb, ec, ed]
           (List.range 4).any fun (i : Nat) => leavesBetween x[i]! y[i]! (h * r[i]!) (h * q[i]!)) then h := h / 2
       else if over.isEmpty then
-        -- Round?
+        -- Back at the start?
         let d := start.p - k.p
         let along := d.dot k.way
         if gone > 3 * h && out.size > 3 && along > 0 && along ≤ h * 1.0001 && d.len < 1.5 * h &&
@@ -870,7 +873,7 @@ def follow (a b : Skin) (x0 : Array Float) (sign : Float) (size : Float) : Array
         most := max most cross
         if most > 1e-3 && cross < min 4e-3 (0.03 * most) then
           let off := fun (y : Array Float) (i : Nat) => min y[i]! (1 - y[i]!)
-          -- (On its way there, not along it.)
+          -- (Heading toward it, not running along it.)
           if let some i := (List.range 4).find? fun i =>
               off y i < 0.02 && off x i - off y i > 0.05 * worst (y.zipWith (· - ·) x) && lies a b y i (edge y i) size false then
             if let some (l, t) := tailed a b (out.push n) i (edge y i) tol then return (l, false, some t)
@@ -878,7 +881,7 @@ def follow (a b : Skin) (x0 : Array Float) (sign : Float) (size : Float) : Array
         out := out.push n; gone := gone + h; ok := true; asked := 0; straight := false
         if turn > 0.998 then h := min (h * 1.6) (size / 20)
       else
-        -- The border it comes to first.
+        -- The border it reaches first.
         let mut best : Option (Knot × Float) := none; let mut side := 0
         for i in over do
           let edge := if y[i]! < 0 then 0.0 else 1.0

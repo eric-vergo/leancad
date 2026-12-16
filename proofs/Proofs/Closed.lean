@@ -1,5 +1,5 @@
 /-
-A measure in closed form is worth what its terms say, its sums and products are right, and it lies in its enclosure.
+A measure in closed form has the value its terms give, its sums and products are correct, and it lies in its enclosure.
 -/
 import LeanKernel.Val
 import Proofs.Enclose
@@ -10,21 +10,21 @@ namespace LeanKernel.Val
 theorem fit_one : (1 : Surd).Fit := Surd.fit_ofRat 1
 theorem val_one : (1 : Surd).val = 1 := by rw [show (1 : Surd) = Surd.ofRat 1 from rfl, Surd.val_ofRat]; simp
 
-/-- What one of `arcs` stands for: the arc cosine, and of a number above 1 the area cosine. -/
+/-- The value of an entry of `arcs`: its arc cosine, or for a number above 1 its inverse hyperbolic cosine. -/
 noncomputable def arc (x : Surd) : ℝ := if 1 < x.val then Real.arcosh x.val else Real.arccos x.val
 
 noncomputable def Mono.val (m : Mono) : ℝ := Real.pi ^ m.pow * (m.arcs.map arc).prod * (m.swings.map Swing.val).prod
 
-/-- What a list of terms comes to. -/
+/-- The sum of a list of terms. -/
 noncomputable def total (l : List (Mono × Surd)) : ℝ := (l.map fun t => t.2.val * Mono.val t.1).sum
 
-/-- What a closed form is worth. -/
+/-- The value of a closed form. -/
 noncomputable def val (v : Val) : ℝ := total v.terms
 
-/-- A term's arcs are of numbers not below zero, and its integrals of fit ones between cosines. -/
+/-- A term's arcs are of nonnegative numbers, and its integrals between cosines are fit. -/
 def Mono.Fit (m : Mono) : Prop := (∀ x ∈ m.arcs, x.Fit ∧ 0 ≤ x.val) ∧ ∀ x ∈ m.swings, x.Fit
 
-/-- Every number in it is fit, and so is every term. -/
+/-- Every coefficient in it is fit, and so is every term. -/
 def Fit (v : Val) : Prop := ∀ t ∈ v.terms, t.2.Fit ∧ Mono.Fit t.1
 
 theorem insert_spec (m : Mono) {c : Surd} (hc : c.Fit) (hm : Mono.Fit m) : ∀ {l : List (Mono × Surd)},
@@ -133,10 +133,10 @@ theorem mul_spec {a b : Val} (ha : a.Fit) (hb : b.Fit) : (a * b).Fit ∧ (a * b)
 theorem wide_spec {x : Surd} (h : x.Fit) : wide x = true ↔ 1 < x.val := by
   rw [wide, Surd.lt_spec fit_one h, val_one]
 
-/-- So many bits are enough for its integrals. -/
+/-- `n` bits are enough for its integrals. -/
 def Told (v : Val) (n : ℕ) : Prop := ∀ t ∈ v.terms, ∀ x ∈ t.1.swings, x.Told n
 
-/-- **A measure lies in its enclosure,** to any number of bits that its integrals can be told by. -/
+/-- A measure lies in its enclosure, at any number of bits that is enough to evaluate its integrals. -/
 theorem encloseTo_spec (n : ℕ) {a : Val} (h : a.Fit) (told : a.Told n) : (a.encloseTo n).Holds a.val := by
   have ht : (if n = Iv.bits then Iv.pi else Iv.piTo n).Holds Real.pi := by split; exacts [Iv.pi_spec, Iv.piTo_spec n]
   unfold encloseTo
@@ -197,7 +197,8 @@ theorem encloseTo_spec (n : ℕ) {a : Val} (h : a.Fit) (told : a.Told n) : (a.en
       simp only [total, Mono.val, List.map_cons, List.sum_cons, List.length_range]; ring
     rw [e, List.foldl_cons]; exact this
 
-/-- **The enclosure gone by for signs holds it,** but where it is taken to be zero. -/
+/-- The enclosure used to decide signs contains the value, but where it still contains zero, the value is taken to be
+zero. -/
 theorem enclose_spec {a : Val} (h : a.Fit) (told : ∀ k ∈ [1, 3, 9], a.Told (k * Iv.bits)) : a.enclose.Holds a.val := by
   unfold enclose
   simp only
