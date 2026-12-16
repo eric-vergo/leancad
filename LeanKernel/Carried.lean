@@ -71,18 +71,25 @@ def carried (start : P2) (legs : List Leg) (here : P3) (course : List Go) : Res 
       let len ← rootOf "how far a tool is carried" (d.dot d)
       let (s, l) := section_ 0 start legs
       let way := d.smul len.inv
-      return (← (extrudePath s l 0 len).placed here (vec (-way.y) way.x 0) (vec 0 0 1) way, way, way)
+      return (← (extrudePath s l 0 len).placed here (vec (-way.y) way.x 0) (vec 0 0 1) way, way, way, (none : Option Solid))
     | .round c ccw p =>
       let a : P2 := (here.x - c.1, here.y - c.2); let b : P2 := (p.1 - c.1, p.2 - c.2)
       let r2 := a.1 * a.1 + a.2 * a.2
       if !(r2 - (b.1 * b.1 + b.2 * b.2)).isZero then throw "an arc whose ends are not as far from its centre"
       let r ← rootOf "an arc's radius" r2
-      if (r - widest).sign < 0 then throw "a tool carried round an arc tighter than it is wide"
+      -- (Round an arc tighter than the tool its section reaches past the centre, and is cut there. Where it is wide enough each
+      -- end's tool is taken past the line square to the way it goes; else past the wedge the arc turns through, as what is within
+      -- a tool's width of the arc's end and in that wedge is within it of the arc.)
+      let tight := (r - widest).sign < 0
       let (s, l) := section_ r start legs
+      let (s, l) ← if tight then Leg.clipped s l else pure (s, l)
       let way := fun (a : P2) => let k := if ccw then r.inv else -r.inv; vec (-(a.2 * k)) (a.1 * k) 0
       let (x, y) := if ccw then (a, b) else (b, a)
       let part := (← revolvePath s l).sector ((x.1 * y.1 + x.2 * y.2) / r2) ((x.1 * y.2 - x.2 * y.1) / r2)
-      return (← part.placed (vec c.1 c.2 here.z) (vec (x.1 / r) (x.2 / r) 0) (vec (-(x.2 / r)) (x.1 / r) 0) (vec 0 0 1), way a, way b)
+      let side := fun (u : P2) (k : Surd) => let n := vec (k * u.2) (-(k * u.1)) 0; prim [(.plane n (n.dot (vec c.1 c.2 0)), false)] none
+      let wedge := if (x.1 * y.2 - x.2 * y.1).sign ≥ 0 then side x 1 ∩ side y (-1) else side x 1 ∪ side y (-1)
+      return (← part.placed (vec c.1 c.2 here.z) (vec (x.1 / r) (x.2 / r) 0) (vec (-(x.2 / r)) (x.1 / r) 0) (vec 0 0 1), way a, way b,
+        if tight then some wedge else none)
   -- Level runs, with a move up or down between one and the next.
   let stop := fun (here : P3) (go : Go) => match go with | .to p => p | .round _ _ p => vec p.1 p.2 here.z
   let (_, runs, falls) := course.foldl (init := (here, [(here, ([] : List (P3 × Go)))], ([] : List (P3 × P3))))
@@ -110,15 +117,18 @@ def carried (start : P2) (legs : List Leg) (here : P3) (course : List Go) : Res 
     let tool ← revolvePath start legs
     let here ← tool.moved first
     let parts ← gos.reverse.mapM fun (p, go) => do return (p, stop p go, ← leg legs p go)
-    let some (_, last, _, _, out) := parts.getLast? | return [here]
-    let into := (parts.head?.map (·.2.2.2.1)).getD out
-    let part := fun (p : P3) (ahead behind : Option P3) => do
-      if ahead.isSome && ahead == behind then return [] else
+    let some (_, last, _, _, out, after) := parts.getLast? | return [here]
+    let (into, before) := (parts.head?.map fun x => (x.2.2.2.1, x.2.2.2.2.2)).getD (out, after)
+    let part := fun (p : P3) (ahead behind : Option P3) (came went : Option Solid) => do
+      let ahead := if came.isSome then none else ahead
+      let behind := if went.isSome then none else behind
+      if came.isNone && went.isNone && ahead.isSome && ahead == behind then return [] else
         let half := fun (n : P3) => ((.plane n (n.dot p), false) : Surf × Bool)
-        return [(← tool.moved p) ∩ prim (ahead.toList.map (fun w => half (-w)) ++ behind.toList.map half) none]
-    let joints ← (parts.zip (parts.drop 1)).mapM fun ((_, p, _, _, w), (_, _, _, w', _)) => part p (some w) (some w')
-    let ends ← if last == first then part first (some out) (some into) else
-      pure ((← part first none (some into)) ++ (← part last (some out) none))
+        return [((← tool.moved p) ∩ prim (ahead.toList.map (fun w => half (-w)) ++ behind.toList.map half) none).cuts
+          (came.toList ++ went.toList)]
+    let joints ← (parts.zip (parts.drop 1)).mapM fun ((_, p, _, _, w, t), (_, _, _, w', _, t')) => part p (some w) (some w') t t'
+    let ends ← if last == first then part first (some out) (some into) after before else
+      pure ((← part first none (some into) none before) ++ (← part last (some out) none after none))
     return parts.map (·.2.2.1) ++ joints.flatten ++ ends
   return unions (runs.flatten ++ shafts)
 

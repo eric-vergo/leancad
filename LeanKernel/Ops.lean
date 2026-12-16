@@ -481,6 +481,44 @@ def revolvePath (start : P2) (legs : List Leg) : Res Solid := do
   | some why => throw why
   | none => return s
 
+/-- Whether, going round `c` from `a` the way `ccw` says, `x` comes before `y`: by the half turn each is in, then by which
+way the one is from the other. -/
+def Leg.before (c a : P2) (ccw : Bool) (x y : P2) : Bool :=
+  let v := fun (p : P2) => ((p.1 - c.1, p.2 - c.2) : P2)
+  let turn := fun (p q : P2) => (if ccw then 1 else -1) * ((v p).1 * (v q).2 - (v p).2 * (v q).1).sign
+  let half := fun (p : P2) => let k := turn a p
+    if k > 0 || k == 0 && ((v a).1 * (v p).1 + (v a).2 * (v p).2).sign > 0 then 0 else 1
+  half x < half y || half x == half y && turn x y > 0
+
+/-- The part of a closed outline of lines and arcs where `ρ ≥ 0`: each leg cut where it crosses the axis, what is past it
+left out, and the axis drawn from where the outline comes to it to where it leaves it again. -/
+def Leg.clipped (start : P2) (legs : List Leg) : Res (P2 × List Leg) := do
+  let froms := start :: legs.map Leg.stop
+  -- Each leg as its pieces, each on one side of the axis.
+  let pieces ← (froms.zip legs).mapM fun (a, l) => do
+    match l with
+    | .to b =>
+      if a.1.sign * b.1.sign < 0 then
+        let x : P2 := (0, a.2 + (b.2 - a.2) * a.1 / (a.1 - b.1))
+        return [(a, Leg.to x), (x, Leg.to b)]
+      else return [(a, l)]
+    | .arc c ccw b =>
+      let h2 := (a.1 - c.1) * (a.1 - c.1) + (a.2 - c.2) * (a.2 - c.2) - c.1 * c.1
+      if h2.sign ≤ 0 then return [(a, l)]
+      let h ← rootOf "where an arc crosses the axis" h2
+      let xs := [((0 : Surd), c.2 - h), ((0 : Surd), c.2 + h)].filter fun x => x != a && x != b && Leg.before c a ccw x b
+      let xs := match xs with | [x, y] => if Leg.before c a ccw x y then [x, y] else [y, x] | xs => xs
+      return ((a :: xs).zip (xs ++ [b])).map fun (p, q) => (p, Leg.arc c ccw q)
+    | .bend .. => throw "an outline with a conic, cut at the axis"
+  -- (An arc from the axis to the axis is on its right going up anticlockwise, past the place furthest right.)
+  let kept := pieces.flatten.filter fun (p, l) => match l with
+    | .arc _ ccw q => if !p.1.isZero then p.1.sign > 0 else if !q.1.isZero then q.1.sign > 0 else ccw == Surd.lt p.2 q.2
+    | l => (p.1 + l.stop.1).sign ≥ 0
+  let (s, _) :: _ := kept | throw "an outline wholly past the axis"
+  let (last, out) := kept.foldl (init := (s, ([] : List Leg))) fun (cur, out) (p, l) =>
+    (l.stop, out ++ (if p == cur then [] else [Leg.to p]) ++ [l])
+  return (s, if last == s then out else out ++ [.to s])
+
 /-- An outline of straight sides, each corner rounded to the radius given with it (0 leaves it
 sharp): where it starts and its legs. -/
 def rounding (l : List (P2 × Surd)) : Res (P2 × List Leg) := do
