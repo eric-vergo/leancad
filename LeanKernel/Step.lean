@@ -1,26 +1,44 @@
-/-
-Writes a solid as STEP (AP214): exact surfaces and curves, with their numbers as decimals.
--/
 import LeanKernel.Ops
 import LeanKernel.Fit
 import Std.Data.HashMap
+
+/-!
+# Writing STEP files
+
+In this file we write a solid as a STEP file (AP214), with exact surfaces and curves and their numbers as decimals.
+
+## Main definitions
+
+* `Step.digits`, `Step.real`: the digits of a number, refused where its enclosure does not determine them.
+* `Net.putChain`: polynomial pieces written as one spline.
+* `Step.surface`: a surface as a STEP entity.
+* `Step.partsOf`: the loops of a face, grouped by the connected regions of the face.
+* `Step.body`, `Step.file`: a B-rep as STEP bodies, and a complete file.
+* `Solid.step`, `Solid.steps`: solids as a STEP file.
+
+## Tags
+
+STEP, AP214, ISO 10303-21, export, B-rep, B-spline
+-/
+
 namespace LeanKernel.Step
 open LeanKernel
 
 structure State where
   lines : Array String := #[]
   points : List ((P3 × Nat) × Nat) := []
-  /-- The points, directions, vectors and axis placements written so far, keyed by their text, so none is written twice. -/
+  /-- The points, directions, vectors and axis placements written so far, keyed by their text, so that none is written
+  twice. -/
   known : Std.HashMap String Nat := {}
 
-/-- The writer: the file so far, or the reason there is none. -/
+/-- The writer, which holds the file so far or the reason there is none. -/
 abbrev W := StateT State (Except String)
 
 /-- The number of the first entity after the header's own entities. -/
 def first : Nat := 10
 
 def put (text : String) : W Nat := fun s =>
-  -- (The state is destructured so that the line is added to it in place, not to a copy.)
+  -- We destructure the state so that the line is added to it in place, not to a copy.
   match s with
   | ⟨lines, points, known⟩ =>
     if ["CART", "DIRE", "VECT", "AXIS"].contains (text.take 4).toString then
@@ -29,15 +47,15 @@ def put (text : String) : W Nat := fun s =>
       | none => let n := first + lines.size; .ok (n, ⟨lines.push text, points, known.insert text n⟩)
     else let n := lines.size; .ok (first + n, ⟨lines.push text, points, known⟩)
 
-/-- A number's digits, to 17 places; none if its enclosure does not determine them. -/
+/-- The digits of a number, to 17 places. The result is `none` if its enclosure does not determine them. -/
 def digits (x : Iv) : Option String :=
-  -- (A number very close to zero is written by its own digits, not by its places after the point, where it may have none.)
+  -- A number very close to zero is written by its own digits, not by its places after the point, where it may have none.
   let least := if x.lo < 0 then -x.hi else x.lo
   if least ≤ 0 || least * (10 ^ 9 : Nat) ≥ 1 then x.decimal? 17 else
     let k := (toString (1 / least).ceil.toNat).length
     ((Iv.mk (x.lo * (10 ^ k : Nat)) (x.hi * (10 ^ k : Nat))).decimal? 17).map fun t => t ++ "E-" ++ toString k
 
-/-- A number as written, or a refusal to write digits that are not determined. -/
+/-- A number as written. We refuse to write digits that are not determined. -/
 def real (x : Iv) : W String :=
   match digits x with
   | some t => pure t
@@ -62,11 +80,12 @@ def dec (x : Float) : String :=
 def triple (p : Pt) : String := "(" ++ dec p.x ++ "," ++ dec p.y ++ "," ++ dec p.z ++ ")"
 def point (p : Pt) : W Nat := put ("CARTESIAN_POINT(''," ++ triple p ++ ")")
 
-/-- How a sphere's parameterization is to lie: the direction of its poles and, perpendicular to that, the direction its angle
-is measured from, as integer vectors. Where the parameters begin and end there is a seam from pole to pole, which readers draw
-where it crosses the face, so it must stay well clear of the points the face's edges pass through and of those between them and
-their mean. Takes the first choice that does, or else the one that comes closest; and where none does (as on a belt), one that
-keeps only the poles clear, where a single point takes the parameters of a whole turn. -/
+/-- How the parameterization of a sphere is to lie, given by the direction of its poles and, perpendicular to that, the
+direction its angle is measured from, as integer vectors. Where the parameters begin and end there is a seam from pole to pole,
+which readers draw where it crosses the face. The seam must therefore stay well clear of the points the face's edges pass
+through and of those between them and their mean. We take the first choice that does, or else the one that comes closest.
+Where none does, as on a belt, we take one that keeps only the poles clear, where a single point takes the parameters of a
+whole turn. -/
 def poles (o : Pt) (passed : Array Pt) : (Int × Int × Int) × (Int × Int × Int) :=
   let ways : List (Int × Int × Int) := [(0, 0, 1), (0, 1, 0), (1, 0, 0), (1, 2, 2), (2, -1, 2), (2, 2, -1), (-1, 2, 2)]
   let all := ways.flatMap fun ((x, y, z) : Int × Int × Int) =>
@@ -85,24 +104,25 @@ def poles (o : Pt) (passed : Array Pt) : (Int × Int × Int) × (Int × Int × I
   let w := first seam 0.3
   if seam w > 0.05 then w else first ends 0.1
 
-/-- The blossom of a polynomial given by its Bézier control points over `a` to `b`, at as many parameters as its degree: one
-de Casteljau step per parameter, so that the result is the control point of the spline that has those parameters as knots. -/
+/-- The blossom of a polynomial given by its Bézier control points over `a` to `b`, at as many parameters as its degree. We
+take one de Casteljau step per parameter, so that the result is the control point of the spline that has those parameters as
+knots. -/
 def blossom (l : Array Pt) (a b : Float) (at_ : Array Float) : Pt :=
   (at_.foldl (init := l) fun l t => (Array.range (l.size - 1)).map fun i => (l[i]!).mix l[i + 1]! ((t - a) / (b - a)))[0]!
 
-/-- A polynomial's control points, degree-elevated to as many as a polynomial of degree `d` has. -/
+/-- The control points of a polynomial, degree-elevated to as many as a polynomial of degree `d` has. -/
 def raised (d : Nat) (p : Array Pt) : Array Pt :=
   (List.range (d + 1 - p.size)).foldl (init := p) fun (p : Array Pt) _ =>
     let m := p.size
     (Array.range (m + 1)).map fun i => if i = 0 then p[0]! else if i = m then p[m - 1]! else (p[i]!).mix p[i - 1]! (i.real / m.real)
 
-/-- Polynomial pieces, each starting where the last ends, written as one spline, parameterized so that each piece continues at
-the speed the previous one arrived with, and with each knot repeated as few times as possible. -/
+/-- Polynomial pieces, each starting where the last ends, written as one spline. The spline is parameterized so that each
+piece continues at the speed the previous one arrived with, and each knot is repeated as few times as possible. -/
 def putChain (l : Array (Array Pt)) (tol : Float) : W Nat := do
   let n := l.size; let d := l.foldl (fun d p => max d (p.size - 1)) 1
-  -- (All raised to the highest degree present.)
+  -- We raise all pieces to the highest degree present.
   let l := l.map (raised d)
-  -- (A piece may come to rest at its end, and then its speed there says nothing.)
+  -- A piece may come to rest at its end, and then its speed there is no guide.
   let still := fun (p : Array Pt) (x : Float) => x < tol || x < 1e-4 * (p[d]! - p[0]!).len
   let mut ts := #[0.0, 1]
   for i in [1:n] do
@@ -126,12 +146,12 @@ open LeanKernel
 def triple (p : V3 Iv) : W String := do
   return "(" ++ (← real p.x) ++ "," ++ (← real p.y) ++ "," ++ (← real p.z) ++ ")"
 
-/-- The square root of an exact number, which is computed to twice the bits, since a root has half the bits of
-its argument. A negative number has no root and is refused; its sign is determined exactly. -/
+/-- The square root of an exact number, computed to twice the bits, since a root has half the bits of its
+argument. A negative number has no root and is refused. Its sign is determined exactly. -/
 def lengthIv (x : Surd) : W Iv :=
   if x.sign < 0 then throw s!"the root of {x}, which is below zero, is asked for"
   else pure (Iv.sqrtOfSquare (Iv.ofSurd x (2 * Iv.bits)))
-/-- The length of a vector: the square root of a sum of squares. -/
+/-- The length of a vector, the square root of a sum of squares. -/
 def lengthOf (p : P3) : Iv := Iv.sqrtOfSquare (Iv.ofSurd (p.dot p) (2 * Iv.bits))
 /-- The reciprocal of a positive number. -/
 def overIv (x : Iv) : Iv := ⟨Iv.down x.hi⁻¹, Iv.up x.lo⁻¹⟩
@@ -143,7 +163,7 @@ def direction (p : P3) : W Nat := do
   if p.isZero then throw "a direction of no length"
   put ("DIRECTION(''," ++ (← triple (unit p)) ++ ")")
 
-/-- Some direction perpendicular to another. -/
+/-- Some direction perpendicular to `a`. -/
 def across (a : P3) : P3 :=
   let x := a.cross (vec 1 0 0)
   let y := a.cross (vec 0 1 0)
@@ -152,13 +172,13 @@ def across (a : P3) : P3 :=
 def frame (o z x : P3) : W Nat := do
   put ("AXIS2_PLACEMENT_3D(''," ++ ref (← point o) ++ "," ++ ref (← direction z) ++ "," ++ ref (← direction x) ++ ")")
 
-/-- The same, for enclosures. -/
+/-- The same as `frame`, for enclosures. -/
 def frameIv (o z x : V3 Iv) : W Nat := do
   let one := fun (v : V3 Iv) => do put ("DIRECTION(''," ++ (← triple (v.smul (overIv (Iv.sqrtOfSquare (v.dot v))))) ++ ")")
   let o ← put ("CARTESIAN_POINT(''," ++ (← triple o) ++ ")")
   put ("AXIS2_PLACEMENT_3D(''," ++ ref o ++ "," ++ ref (← one z) ++ "," ++ ref (← one x) ++ ")")
 
-/-- An ellipse centered at `c`, its semi-axes found from any pair of conjugate semi-diameters. -/
+/-- An ellipse centered at `c`, with its semi-axes found from any pair of conjugate semi-diameters `u` and `w`. -/
 def ellipse (c u w : P3) : W Nat := do
   let n := ivs (u.cross w)
   let write := fun (a b : V3 Iv) => do
@@ -166,19 +186,19 @@ def ellipse (c u w : P3) : W Nat := do
   let cross := u.dot w
   if cross.isZero then write (ivs u) (ivs w)
   else
-    -- At half the angle of (u² - w², 2 u·w).
+    -- The semi-axes lie at half the angle of (u² - w², 2 u·w).
     let s := Iv.ofSurd (u.dot u - w.dot w)
     let t := Iv.ofSurd (2 * cross)
     let cos2 := s * overIv (Iv.sqrtOfSquare (s * s + t * t))
     let half := Iv.ofRat (1 / 2)
-    -- (One plus or minus a cosine is never negative.)
+    -- One plus or minus a cosine is never negative.
     let co := Iv.sqrtOfSquare (half * (Iv.ofRat 1 + cos2))
     let si := Iv.sqrtOfSquare (half * (Iv.ofRat 1 - cos2))
     let si := if cross.sign < 0 then -si else si
     let (u, w) := (ivs u, ivs w)
     write (u.smul co + w.smul si) (w.smul co - u.smul si)
 
-/-- The vertex at a point: the `k`th one there, where faces that only touch each get their own. -/
+/-- The vertex at the point `p`. It is the `k`th one there, where faces that only touch each get their own. -/
 def vertex (p : P3) (k : Nat := 0) : W Nat := do
   match (← get).points.find? (·.1 == (p, k)) with
   | some (_, n) => return n
@@ -188,20 +208,20 @@ def vertex (p : P3) (k : Nat := 0) : W Nat := do
     return n
 
 /-- The offset curve of the ellipse given by `u` and `w`, at `s` times its longer semi-axis, from one angle to another. It is
-neither a conic nor a rational spline, so it is written as a spline that approximates it. (The ellipse together with the offset
-distance represents it exactly, as a spheroid does for a surface; but not every reader supports that, nor a spheroid's at the ends
-of its axis.) -/
+neither a conic nor a rational spline, so we write a spline that approximates it. The ellipse together with the offset
+distance represents it exactly, as a spheroid does for a surface, but not every reader supports that, nor a spheroid's at the
+ends of its axis. -/
 def beside (c u w : P3) (s : Surd) (from_ to_ : Float) : W Nat := do
   let (o, x, y) := (P3.float c, P3.float u, P3.float w)
   let size := max (F3.len x) (F3.len y)
-  -- (Parameterized from 0 to `2²⁰`, since a piece is only cut at integer parameters.)
+  -- We parameterize it from 0 to `2²⁰`, since a piece is only cut at integer parameters.
   let on := fun (t : Float) =>
     let p := besideF o x y (Surd.float s * size / F3.len x) (from_ + (to_ - from_) * t / 1048576); (⟨p.x, p.y, p.z⟩ : Net.Pt)
   let tol := size * 1e-11
   Net.putChain (Net.fit (fun a b t => some (on (a + (b - a) * t))) tol 0 1048576) tol
 def quarter : Float := Float.acos 0
 
-/-- A cubic by its control points. -/
+/-- A cubic, given by its control points. -/
 def cubed (poles : List P3) : W Nat := do
   put ("B_SPLINE_CURVE_WITH_KNOTS('',3," ++ refs (← poles.mapM point) ++ ",.UNSPECIFIED.,.F.,.F.,(4,4),(0.,1.),.UNSPECIFIED.)")
 
@@ -216,7 +236,7 @@ def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 �
     | .ellipse c u w => ellipse c u w
     | .beside c u w s => beside c u w s 0 (4 * quarter)
     | .bow .. => do
-      -- (Exactly this piece of it, as a quotient of two quadratics in `t`.)
+      -- We write exactly this piece of it, as a quotient of two quadratics in `t`.
       let some (a, b) := ends | throw "a conic with no ends"
       let (shoulder, w2) := g.shoulder a b
       let poles ← [(tips.map (·.1)).getD (g.point a), shoulder, (tips.map (·.2)).getD (g.point b)].mapM point
@@ -253,9 +273,9 @@ def turnedOn (c a : P3) (curve : Nat) : W Nat := do
   let axis ← put ("AXIS1_PLACEMENT(''," ++ ref (← point c) ++ "," ++ ref (← direction a) ++ ")")
   put ("SURFACE_OF_REVOLUTION(''," ++ ref curve ++ "," ++ ref axis ++ ")")
 
-/-- The offset curves of an ellipse, each `s` times `u`'s length out from it, as the control points of polynomials over the
-same parameter spans: as many as approximate them all to within 10⁻¹¹ of the size. Also returns that count's knot multiplicities
-and knots. -/
+/-- The offset curves of an ellipse, each `s` times the length of `u` out from it, as the control points of polynomials over
+the same parameter spans. We use as many as approximate them all to within 10⁻¹¹ of the size, and also return the knot
+multiplicities and knots for that count. -/
 def followed (o x y : F3) (l : List Float) : W (List (Array Net.Pt) × String × String) := do
   let parts := fun (n : Nat) (s : Float) => ((List.range n).mapM fun (i : Nat) =>
     let l := (Net.spots Net.usual).map fun t => let p := besideF o x y s (4 * quarter * (i.toFloat + t) / n.toFloat); (⟨p.x, p.y, p.z⟩ : Net.Pt)
@@ -269,7 +289,7 @@ def followed (o x y : F3) (l : List Float) : W (List (Array Net.Pt) × String ×
     join ((List.range (n + 1)).map fun i => toString (if i = 0 || i = n then Net.usual + 1 else Net.usual)),
     join ((List.range (n + 1)).map fun i => toString i ++ "."))
 
-/-- A sloped surface around an ellipse between two heights, in multiples of its `a`: straight across. -/
+/-- A sloped surface around an ellipse between the heights `h` and `k`, in multiples of its `a`, straight across. -/
 def slope (c u w a : P3) (h k : Surd) : W Nat := do
   let (o, x, y, z) := (P3.float c, P3.float u, P3.float w, P3.float a)
   let (l, times, knots) ← followed o x y [-(Surd.float h), -(Surd.float k)]
@@ -279,7 +299,8 @@ def slope (c u w a : P3) (h k : Surd) : W Nat := do
   put ("B_SPLINE_SURFACE_WITH_KNOTS(''," ++ toString Net.usual ++ ",1,(" ++ String.intercalate "," net ++ "),.UNSPECIFIED.,.F.,.F.,.F.,(" ++
     times ++ "),(2,2),(" ++ knots ++ "),(0.,1.),.UNSPECIFIED.)")
 
-/-- A quarter-circle fillet along an ellipse, up along its `a`, or with `both` from as far below it: across it a rational spline. -/
+/-- A quarter-circle fillet along an ellipse, up along its `a`, and when `both` holds also from as far below it. Across it
+is a rational spline. -/
 def beading (c u w a : P3) (outer both : Bool) : W Nat := do
   let (o, x, y, z) := (P3.float c, P3.float u, P3.float w, P3.float a)
   let (l, times, knots) ← followed o x y [0, Surd.float (← Curve.beadOff u a outer)]
@@ -295,8 +316,8 @@ def beading (c u w a : P3) (outer both : Bool) : W Nat := do
     "GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_SURFACE((" ++ join (net.map fun _ => (if both then "(1.," ++ h ++ "," else "(") ++ "1.," ++ h ++ ",1.)") ++
     "))REPRESENTATION_ITEM('')SURFACE())")
 
-/-- The rounded rim of an offset plate, going out from its rim from below to above: across it a half circle, as a rational
-spline whose three control points are set by the offset outward and up; and along it polynomials, as many as approximate both
+/-- The rounded rim of an offset plate, going out from its rim from below to above. Across it is a half circle, as a rational
+spline whose three control points are set by the offset outward and up. Along it are polynomials, as many as approximate both
 the rim and the outward direction from it to within 10⁻¹¹ of the size. -/
 def rounding (c u w : P3) (s : Surd) : W Nat := do
   let (o, x, y) := (P3.float c, P3.float u, P3.float w)
@@ -316,8 +337,9 @@ def rounding (c u w : P3) (s : Surd) : W Nat := do
     "B_SPLINE_SURFACE_WITH_KNOTS((" ++ times ++ "),(3,2,3),(" ++ knots ++ "),(0.,1.,2.),.UNSPECIFIED.)" ++
     "GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_SURFACE((" ++ join (net.map fun _ => row) ++ "))REPRESENTATION_ITEM('')SURFACE())")
 
-/-- An offset plate, or the part of it on one side of a closed edge around it, as faces: the flat ones and the rounded one
-between, with their edges. `out`: whether its inside is the solid; `loops` are the face's own loops, already written. -/
+/-- An offset plate, or the part of it on one side of a closed edge around it, as faces. These are the flat faces and the
+rounded one between them, with their edges. The flag `out` records whether the inside of the plate is the solid, and `loops`
+are the face's own loops, already written. -/
 def plateFaces (c u w : P3) (s : Surd) (out : Bool) (sides : List Bool) (loops : List (List (Nat × Bool))) : W (List (Nat × List Nat)) := do
   let up := u.cross w
   let high := up.smul (s * (← rootOf "a plate's half axis" (u.dot u / up.dot up)))
@@ -333,10 +355,10 @@ def plateFaces (c u w : P3) (s : Surd) (out : Bool) (sides : List Bool) (loops :
   let n ← put ("ADVANCED_FACE(''," ++ refs bounds ++ "," ++ ref (← rounding c u w s) ++ "," ++ tf out ++ ")")
   return (n, loops.flatten.map (·.1) ++ flats.map (·.2.1)) :: flats.map fun ((n, e, _) : Nat × Nat × Bool) => (n, [e])
 
-/-- A surface, and whether it is written facing inward. `at_` is a point of the face on it. -/
+/-- A surface, and whether it is written facing inward. The point `at_` is a point of the face on it. -/
 def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
   | .quad c a p q s => do
-    -- Its section: ρ² = p + q z + s z², `z` from `c` in true lengths.
+    -- Its section is ρ² = p + q z + s z², with `z` measured from `c` in true lengths.
     let a2 := a.dot a
     let up := overIv (lengthOf a)
     let e := across a
@@ -346,12 +368,12 @@ def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
       let f ← frame (c - a.smul (p / q)) (way.cross e) way
       turned (← put ("PARABOLA(''," ++ ref f ++ "," ++ (← real (Iv.ofSurd (q.abs / 4) * up)) ++ ")")) (q.sign < 0)
     else
-      let m := p - q * q / (4 * s)            -- ρ² at the center
+      let m := p - q * q / (4 * s)            -- This is ρ² at the center.
       let h := -(q / (2 * s))
       let o := c + a.smul h
       let size := fun (x : Surd) => do real (← lengthIv x)
       if s.sign < 0 then
-        -- (Upright or lying, whichever is the longer, as it is written.)
+        -- Upright or lying, whichever is the longer, as it is written.
         let f ← frame o (e.cross a) e
         turned (← put ("ELLIPSE(''," ++ ref f ++ "," ++ (← size m) ++ "," ++ (← size (-(m / s) * a2)) ++ ")")) false
       else if m.sign > 0 then
@@ -380,7 +402,7 @@ def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
     let d ← put ("VECTOR(''," ++ ref (← direction (u.cross w)) ++ ",1.)")
     return (← put ("SURFACE_OF_LINEAR_EXTRUSION(''," ++ ref (← ellipse c u w) ++ "," ++ ref d ++ ")"), false)
   | .wall c v w b => do
-    -- (Only as much of it as the face's edges span.)
+    -- We write only as much of it as the face's edges span.
     let ts := passed.toList.flatMap fun p =>
       let d := (⟨p.x, p.y, p.z⟩ : F3) - P3.float c; let (x, y) := Surf.flat v w d; let t := (max x 0).sqrt
       let side := y * (x + Surd.float b)
@@ -388,10 +410,10 @@ def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
     let (lo, hi) := (ts.foldl min (ts.headD 0), ts.foldl max (ts.headD 0))
     let g ← cubed ((Curve.cube c v w b).poles (Surd.ofRat (floatRat lo)) (Surd.ofRat (floatRat hi)))
     let d ← put ("VECTOR(''," ++ ref (← direction (v.cross w)) ++ ",1.)")
-    -- (Between its self-intersections it winds around its interior the opposite way from beyond them.)
+    -- Between its self-intersections it winds around its interior the opposite way from beyond them.
     return (← put ("SURFACE_OF_LINEAR_EXTRUSION(''," ++ ref g ++ "," ++ ref d ++ ")"), b.sign ≥ 0 || lo + hi > 2 * (-(Surd.float b)).sqrt || lo + hi < -2 * (-(Surd.float b)).sqrt)
   | .trough c u w => do
-    -- (From its vertex.)
+    -- We place the parabola at its vertex.
     let t := -(u.dot w / (2 * w.dot w))
     let (o, v) := (c + u.smul t + w.smul (t * t), u + w.smul (2 * t))
     let f ← frame o (w.cross v) w
@@ -400,7 +422,7 @@ def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
     let g ← put ("PARABOLA(''," ++ ref f ++ "," ++ (← real far) ++ ")")
     return (← put ("SURFACE_OF_LINEAR_EXTRUSION(''," ++ ref g ++ "," ++ ref d ++ ")"), false)
   | .horn c u w m => do
-    -- Lines from its apex to the ellipse, which uses the nine control points of a circle.
+    -- It is made of lines from its apex to the ellipse, which uses the nine control points of a circle.
     let h := root 2 * Surd.ofRat (1 / 2)
     let round : List (Surd × Surd × Surd) := [(1, 0, 1), (1, 1, h), (0, 1, 1), (-1, 1, h), (-1, 0, 1), (-1, -1, h), (0, -1, 1), (1, -1, h), (1, 0, 1)]
     let net ← round.mapM fun (x, y, _) => do return refs [← point c, ← point (c + m + u.smul x + w.smul y)]
@@ -411,7 +433,7 @@ def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
       "GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_SURFACE(" ++ rows weights ++ ")REPRESENTATION_ITEM('')SURFACE())"),
       ((u.cross w).dot m).sign < 0)
   | .egg c u v w => do
-    -- The sphere's nine-by-five control net, stretched.
+    -- We use the nine-by-five control net of the sphere, stretched.
     let h := root 2 * Surd.ofRat (1 / 2)
     let round : List (Surd × Surd × Surd) := [(1, 0, 1), (1, 1, h), (0, 1, 1), (-1, 1, h), (-1, 0, 1), (-1, -1, h), (0, -1, 1), (1, -1, h), (1, 0, 1)]
     let up : List (Surd × Surd × Surd) := [(0, -1, 1), (1, -1, h), (1, 0, 1), (1, 1, h), (0, 1, 1)]
@@ -429,7 +451,7 @@ def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
     let net := [[← at_ (-1) (-1), ← at_ (-1) 1], [← at_ 1 (-1), ← at_ 1 1]]
     return (← put ("B_SPLINE_SURFACE_WITH_KNOTS('',1,1,(" ++ String.intercalate "," (net.map refs) ++
       "),.UNSPECIFIED.,.F.,.F.,.F.,(2,2),(2,2),(-1.,1.),(-1.,1.),.UNSPECIFIED.)"), ((u.cross v).dot w).sign < 0)
-  -- (A lemon's own normal, circle by circle, points inward.)
+  -- The own normal of a lemon, circle by circle, points inward.
   | s@(.torus _ _ R _) => do return (← plain s, R.sign < 0)
   | s => do return (← plain s, false)
 where plain : Surf → W Nat
@@ -442,8 +464,8 @@ where plain : Surf → W Nat
   | .cyl c a r2 => do
     put ("CYLINDRICAL_SURFACE(''," ++ ref (← frame c a (across a)) ++ "," ++ (← real (← lengthIv r2)) ++ ")")
   | .cone c a k2 => do
-    -- (Placed where its face has an edge, and at the axis's own length from its apex only if that gives none: a reader has
-    -- about sixteen digits, and with a distant apex, or a nearly flat cone, it could not locate the face.)
+    -- We place it where its face has an edge, and at the axis's own length from its apex only if that gives none. A reader
+    -- has about sixteen digits, and with a distant apex, or a nearly flat cone, it could not locate the face.
     let h := ((at_.map fun p => (p - c).dot a / a.dot a).filter fun h => h.sign > 0).getD 1
     put ("CONICAL_SURFACE(''," ++ ref (← frame (c + a.smul h) a (across a)) ++ "," ++
       (← real (← lengthIv (k2 * a.dot a * (h * h)))) ++ "," ++ (← real (atan (← lengthIv k2))) ++ ")")
@@ -454,8 +476,8 @@ where plain : Surf → W Nat
     else put ("DEGENERATE_TOROIDAL_SURFACE(''," ++ sizes ++ "," ++ (if R.sign < 0 then ".F." else ".T.") ++ ")")
   | _ => throw "a surface not written"
 
-/-- Whether a closed loop in the plane with normal `n` encloses a point of that plane: by how
-often a ray from the point crosses it, along the first of several directions that hits no vertex. -/
+/-- Whether a closed loop in the plane with normal `n` encloses the point `p` of that plane. We count
+how often a ray from the point crosses the loop, along the first of several directions that hits no vertex. -/
 def goesRound (n : P3) (l : List Coedge) (p : P3) : Res Bool := do
   let u := across n
   let w := n.cross u
@@ -468,7 +490,7 @@ def goesRound (n : P3) (l : List Coedge) (p : P3) : Res Bool := do
       | none => return none
       | some places =>
         let sides : List Curve.At := (e.edge.ends.map fun (a, b) => [a, b]).getD []
-        -- (At a vertex, or tangent: another direction is tried.)
+        -- At a vertex, or where the ray is tangent, we try another direction.
         if sides.any fun a => (m.dot (e.edge.curve.point a - p)).isZero then return none
         if e.edge.curve.frame?.isSome && places.length = 1 then return none
         let inside := places.filter fun (a : Curve.At) => (way.dot (e.edge.curve.point a - p)).sign > 0 &&
@@ -492,16 +514,16 @@ def goesRound (n : P3) (l : List Coedge) (p : P3) : Res Bool := do
 def areaF (l : List (Float × Float)) : Float :=
   (l.zip (l.drop 1 ++ l.take 1)).foldl (fun acc (a, b) => acc + (a.1 * b.2 - a.2 * b.1)) 0
 
-/-- The polygon's winding number around a point. -/
+/-- The winding number of the polygon around the point `p`. -/
 def woundF (l : List (Float × Float)) (p : Float × Float) : Float :=
   let t := (l.zip (l.drop 1 ++ l.take 1)).foldl (init := (0 : Float)) fun acc (a, b) =>
     let (x, y) := (a.1 - p.1, a.2 - p.2); let (z, w) := (b.1 - p.1, b.2 - p.2)
     acc + Float.atan2 (x * w - y * z) (x * z + y * w)
   (t / tau).round
 
-/-- A face's loops, grouped by the regions they bound: two belong to one region if every loop has both
-on the same side of it. For this the surface is mapped to a plane: a sphere by projection from the
-queried point, a tube with one of its ends at the plane's center. -/
+/-- The loops of a face, grouped by the regions they bound. Two loops belong to one region if every loop has
+both on the same side of it. For this we map the surface to a plane: a sphere by projection from the
+queried point, and a tube with one of its ends at the plane's center. -/
 def partsNear (f : Face) : Res (List (List (List Coedge))) := do
   if f.loops.length ≤ 1 then return [f.loops]
   let trails := f.loops.map fun l => l.flatMap (·.trail.dropLast)
@@ -517,12 +539,12 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
       some fun l p => let l := l.map flat
         if turned (areaF l) > 0 then woundF l (flat p) != 0 else woundF l (flat p) == 0
     | .sphere c _ => some fun l p =>
-        -- (Projected from `p` onto the far side's plane, `p` itself is outside every loop.)
+        -- Projected from `p` onto the plane of the far side, `p` itself is outside every loop.
         let o := P3.float c
         let a := F3.unit (p - o); let (e, g) := frameF a
         let r := F3.len (p - o)
         let flat := fun (q : F3) => let w := q - o; let k := 1 / (r - w.dot a + 1e-300); (k * w.dot e, k * w.dot g)
-        -- (The far side is seen from inside the sphere, so the orientation is reversed.)
+        -- The far side is seen from inside the sphere, so the orientation is reversed.
         turned (areaF (l.map flat)) > 0
     | .cyl c a _ | .cone c a _ | .quad c a .. | .tube c a _ | .horn c a .. =>
       let a := match f.surf with | .tube _ u w | .horn _ u w _ => u.cross w | _ => a
@@ -531,14 +553,14 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
       let lo := all.foldl min 1e300; let hi := all.foldl max (-1e300)
       let flat := fun (q : F3) =>
         let w := q - o
-        -- (Inverted, so that it is seen from outside the tube.)
+        -- We invert it, so that it is seen from outside the tube.
         let k := (-(w.dot a - lo) / (hi - lo + 1e-300)).exp
         let t := Float.atan2 (w.dot g) (w.dot e)
         (k * t.cos, k * t.sin)
       some fun l p => let l := l.map flat
         if turned (areaF l) > 0 then woundF l (flat p) != 0 else woundF l (flat p) == 0
     | .egg c u v w => some fun l p =>
-        -- (As for a sphere, after mapping it back to one.)
+        -- We proceed as for a sphere, after mapping it back to one.
         let o := P3.float c; let (u, v, w) := (P3.float u, P3.float v, P3.float w)
         let back := fun (q : F3) => let d := q - o; (⟨d.dot u / u.dot u, d.dot v / v.dot v, d.dot w / w.dot w⟩ : F3)
         let a := F3.unit (back p); let (e, g) := frameF a
@@ -571,9 +593,9 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
       if acc.any (·.1 = k) then acc.map fun (k', ls) => if k' = k then (k', ls ++ [l]) else (k', ls) else acc ++ [(k, [l])])
       |>.map (·.2)
 
-/-- A face's loops, as one list per connected region of the face. -/
+/-- The loops of a face, as one list per connected region of the face. -/
 def partsOf (f : Face) : Res (List (List (List Coedge))) := do
-  -- (What a crossing comes to says how many parts there are, but not which of them a loop is of.)
+  -- What a crossing comes to determines how many parts there are, but not which of them a loop is of.
   if f.loops.flatten.any fun e => e.edge.curve matches .traced _ || e.edge.curve matches .bow .. | .cube .. then return ← partsNear f
   let m ← match f.measure with
     | .ok m => pure m
@@ -599,10 +621,10 @@ def partsOf (f : Face) : Res (List (List (List Coedge))) := do
   | .torus .. =>
     return (← f.ringSpans).map fun s => (s.first.toList ++ s.last.toList).map ([·])
   | .cyl c a _ | .cone c a _ | .quad c a .. =>
-    -- Bands, paired off along the axis.
+    -- We pair off the bands along the axis.
     let round := f.loops.filter fun l => !((Val.sum (l.map (Face.turnAbout a))).terms.isEmpty)
     if round.length < f.loops.length then throw "which of a tube's bands a hole is in is not told"
-    -- (Each at its mean height, signed by its direction of turn about the axis.)
+    -- We place each band at its mean height, signed by its direction of turn about the axis.
     let height := fun (l : List Coedge) =>
       let v := (Val.sum (l.map (Face.heightTurn c a 1))).enclose
       let t := (Val.sum (l.map (Face.turnAbout a))).enclose
@@ -612,7 +634,7 @@ def partsOf (f : Face) : Res (List (List (List Coedge))) := do
     return Brep.byTwos l
   | _ => throw s!"which part of a {f.surf.kind} a hole is in is not told"
 
-/-- The boundary of a whole sphere or torus: an edge along its seams. -/
+/-- The boundary of a whole sphere or torus, which is an edge along its seams. -/
 def seams : Surf → W (List (Nat × Bool))
   | .egg c u _ w => do
     let e ← edge (Curve.ellipse c u w) (some (.turn 0 (-1), .turn 0 1))
@@ -636,7 +658,7 @@ def seams : Surf → W (List (Nat × Bool))
     return [(e, true), (e, false)]
   | .torus c a R r => do
     if (R - r).sign ≤ 0 then
-      -- An apple or a lemon: one seam up its outer side, from the axis back to the axis.
+      -- An apple or a lemon has one seam up its outer side, from the axis back to the axis.
       let .circle _ _ u _ _ ← Curve.mkCircle c a 1 | throw "no circle"
       let w := a.smul (r / (← rootOf "a torus's axis" (a.dot a)))
       let co := -(R / r)
@@ -648,15 +670,15 @@ def seams : Surf → W (List (Nat × Bool))
     let .circle _ _ u _ _ ← Curve.mkCircle c a ((R + r) * (R + r)) | throw "no circle"
     let len ← rootOf "a torus's axis" (a.dot a)
     let outer := Curve.circle c a u ((a.cross u).smul len.inv) ((R + r) * (R + r))
-    -- (Around the tube where the outer circle starts, up its outer side.)
+    -- The second seam goes around the tube where the outer circle starts, up its outer side.
     let tube := Curve.circle (c + u.smul (R / (R + r))) (u.cross a) (u.smul (r / (R + r))) (a.smul (r / len)) (r * r)
     let e ← edge outer none
     let t ← edge tube none
     return [(e, true), (t, true), (e, false), (t, false)]
   | _ => throw "a whole surface without end"
 
-/-- The seam of a horn torus's face from its one circle to the point where the horn closes: which of
-the two arcs from the circle to that point the face takes is determined by nothing else, since both end there. -/
+/-- The seam of a horn torus's face from its one circle to the point where the horn closes. Nothing else
+determines which of the two arcs from the circle to that point the face takes, since both end there. -/
 def hornSeam (f : Face) (loops : List (List Coedge)) : W (List (Nat × Bool)) := do
   let .torus c a R r := f.surf | return []
   if R ≠ r || loops.length ≠ 1 then return []
@@ -705,7 +727,7 @@ def body (b : Brep) : W (List Nat) := do
         let written ← loops.mapM fun l => l.mapM fun e => do
           let some n := number e | throw "an edge not written"
           return (n, e.fwd)
-        -- (Its edge runs around the side it has, as seen from outside it.)
+        -- Its edge runs around the side it has, as seen from outside it.
         let about : Curve → Option P3 := fun | .beside _ u w _ => some (u.cross w) | g => g.frame?.map fun (_, u, w) => u.cross w
         let sides := match loops.flatten.head?.map fun e => (e, about e.edge.curve) with
           | some (e, some n) => [((n.dot (u.cross w)).sign > 0) == (e.fwd == f.out)]
@@ -732,14 +754,15 @@ def body (b : Brep) : W (List Nat) := do
       let some_ := loops.flatten.findSome? fun e =>
         (e.ends.map (·.1)).or (e.edge.curve.frame?.map fun (c, u, _) => c + u)
       let (s, inward) ← if let .eave c u w a := f.surf then
-        -- (With its normal pointing out of its interior when taken as around the ellipse and then up.)
+        -- Its normal points out of its interior when taken as around the ellipse and then up.
         let l := (loops.flatten.filterMap fun e => match e.edge.curve with
           | .beside o .. | .ellipse o .. => some (a.dot (o - c) / a.dot a)
           | _ => none).mergeSort fun x y => (x - y).sign ≤ 0
         let [h, k] := l | throw "a slope round an ellipse that does not end above and below"
         pure (← slope c u w a h k, decide (((u.cross w).dot a).sign < 0))
       else if let .bead c u w a outer := f.surf then
-        -- (The half it lies in, above or below the ellipse. Around the ellipse then up points out of it where it is inside that half.)
+        -- This is the half it lies in, above or below the ellipse. Around the ellipse then up points out of it where it is
+        -- inside that half.
         let ends := loops.flatten.filterMap fun e => match e.edge.curve with
           | .beside o .. => some (a.dot (o - c)).sign
           | _ => none
@@ -773,7 +796,7 @@ def body (b : Brep) : W (List Nat) := do
         b.hi.1 ≤ a.hi.1 && b.hi.2.1 ≤ a.hi.2.1 && b.hi.2.2 ≤ a.hi.2.2
     | _, _ => false
   -- A shell faces inward if its volume is negative. If the volume is unknown, the shell must be
-  -- simple: alone, or not contained in any other shell's box.
+  -- simple, which means alone or not contained in any other shell's box.
   let found ← found.mapM fun (n, v, box) => do
     match v with
     | some v => return (n, v, box)
@@ -795,7 +818,7 @@ def body (b : Brep) : W (List Nat) := do
       let l ← voids.mapM fun v => put ("ORIENTED_CLOSED_SHELL('',*," ++ ref v ++ ",.T.)")
       put ("BREP_WITH_VOIDS(''," ++ ref o.1 ++ "," ++ refs l ++ ")")
 
-/-- Wraps what is written in a complete STEP file. -/
+/-- `wrap name body` wraps what `body` writes in a complete STEP file. -/
 def wrap (name : String) (body : W (List Nat)) : Res String := do
   let all : W Unit := do
     let solids ← body
@@ -822,7 +845,7 @@ def wrap (name : String) (body : W (List Nat)) : Res String := do
   let data := s.lines.toList.zipIdx.map fun (l, i) => ref (first + i) ++ "=" ++ l ++ ";\n"
   return head ++ String.join data ++ "ENDSEC;\nEND-ISO-10303-21;\n"
 
-/-- Bodies in one file: no two share an edge or a vertex. -/
+/-- Bodies in one file, where no two share an edge or a vertex. -/
 def file (name : String) (l : List Brep) : Res String := do
   if l.any (!·.closed) then throw "an edge without a face on each side"
   if l.all fun b => b.edges.isEmpty && b.whole.isEmpty then throw "nothing is left of it"
