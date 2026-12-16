@@ -249,5 +249,12 @@ theorem isZero_spec {a : Val} (wf : a.Fit) (h : a.isZero = true) : a.val = 0 := 
       have hx : x ∈ t.1.arcs := List.mem_of_mem_head? e
       exact (wf t (mem t mt).1).2.1 x hx
 
+/-- What every test of a volume or an area against its formula asks, `(got - want).isZero`: that they are one number. The
+measures the kernel makes are fit (`Closed`: sums, products, `π`; `Slant.acos_eq`, `acosh_eq`: its arcs). -/
+theorem eq_of_isZero {a b : Val} (ha : a.Fit) (hb : b.Fit) (h : (a - b).isZero = true) : a.val = b.val := by
+  have d := sub_spec ha hb
+  have := isZero_spec d.1 h
+  rw [d.2] at this; linarith
+
 end Val
 end LeanKernel
