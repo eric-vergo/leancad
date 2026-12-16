@@ -274,6 +274,19 @@ def heightAlong (c u w : P3) (e : Coedge) : Res Val := do
   let v := Val.ofSurd (at_ (m - c)) * flat - Val.ofSurd (at_ u) * cos - Val.ofSurd (at_ w) * sin
   return if on then v else -v
 
+/-- At `t` along the section `t u + t² w` of a parabolic cylinder: the integrals up to there of the height `h0 + h1 t + h2 t²` over
+its length, and over `t² dt`. `√R dt` is that length, `R = A t² + B t + C`; of `t √R` and `t² √R` each goes back to the one before
+it. -/
+def overPart (u w : P3) (h0 h1 h2 t : Surd) : Res (Val × Surd) := do
+  let (A, B, C) := (4 * w.dot w, 4 * u.dot w, u.dot u)
+  let s0 ← rootSum A B C t
+  let R := A * t * t + B * t + C
+  let R3 := R * (← rootOf "a parabola's length" R)
+  let s1 := Val.ofSurd (R3 / (3 * A)) - Val.ofSurd (B / (2 * A)) * s0
+  let s2 := Val.ofSurd (t * R3 / (4 * A)) - Val.ofSurd (5 * B / (8 * A)) * s1 - Val.ofSurd (C / (4 * A)) * s0
+  let t3 := t * t * t
+  return (Val.ofSurd h0 * s0 + Val.ofSurd h1 * s1 + Val.ofSurd h2 * s2, h0 * t3 / 3 + h1 * t3 * t / 4 + h2 * t3 * t * t / 5)
+
 /-- Along an edge on the parabolic cylinder of `u` and `w`: the integral of the height above `c` over the length of the section, and
 over `t² dt`. -/
 def heightOver (c u w : P3) (e : Coedge) : Res (Val × Surd) := do
@@ -286,17 +299,7 @@ def heightOver (c u w : P3) (e : Coedge) : Res (Val × Surd) := do
   let (h0, h1, h2) := (n.dot (o - c) * k, -(n.dot u * k), -(n.dot w * k))
   let m := w.cross axis
   let at_ := fun (p : P3) => m.dot (p - c) / m.dot u
-  -- `√R dt` is that length, `R = A t² + B t + C`; of `t √R` and `t² √R` each goes back to the one before it.
-  let (A, B, C) := (4 * w.dot w, 4 * u.dot w, u.dot u)
-  let part := fun (t : Surd) => do
-    let s0 ← rootSum A B C t
-    let R := A * t * t + B * t + C
-    let R3 := R * (← rootOf "a parabola's length" R)
-    let s1 := Val.ofSurd (R3 / (3 * A)) - Val.ofSurd (B / (2 * A)) * s0
-    let s2 := Val.ofSurd (t * R3 / (4 * A)) - Val.ofSurd (5 * B / (8 * A)) * s1 - Val.ofSurd (C / (4 * A)) * s0
-    let t3 := t * t * t
-    return (Val.ofSurd h0 * s0 + Val.ofSurd h1 * s1 + Val.ofSurd h2 * s2, h0 * t3 / 3 + h1 * t3 * t / 4 + h2 * t3 * t * t / 5)
-  let (a, b) := (← part (at_ p), ← part (at_ q))
+  let (a, b) := (← overPart u w h0 h1 h2 (at_ p), ← overPart u w h0 h1 h2 (at_ q))
   return (b.1 - a.1, b.2 - a.2)
 
 /-- Along an edge on the cubic cylinder of `v` and `w`: the integral of the height above `c` over `dt`; over what the section sweeps,

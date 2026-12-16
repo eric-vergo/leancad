@@ -219,6 +219,10 @@ Proved, on Lean's three standard axioms (`proofs/`):
 - `heightAlong_arc`, `heightAlong_whole`: what `Face.heightAlong` gives on an edge on an elliptic cylinder is the integral
   of the height of the edge's plane above the cylinder's section (`lift_on`: so far up, the section is on the plane), over
   the section's length between the edge's ends, or once round.
+- `heightOver_bow`, `heightCubed_cube`: on an edge on a parabolic or a cubic cylinder, `Face.heightOver` and
+  `Face.heightCubed` give the integral of the height of the edge's plane, or above the axis, over the section's length and
+  over `t² dt`, or over `t` and what the section sweeps; and the cubic's length exactly, where the kernel finds how fast the
+  section goes a square.
 - `moment_round`, `moment_whole`, `moment_line`, `moment_bow`, `moment_cube`: what `Coedge.moment` gives on an arc or the
   whole of a circle or an ellipse, and on a piece of a line, a parabola, a hyperbola or a cubic, is half the integral of
   `x × dx` along it, forwards or back. `heightTurn_round`, `heightTurn_whole`, `turnAbout_round`, `turnAbout_whole`: `Face.heightTurn` is
