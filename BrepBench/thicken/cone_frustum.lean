@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.thicken.cone_frustum
 
-/-- A conical sheet thickened along its normal, its rims cones. -/
+/-- A conical sheet thickened along its normal, with conical rim faces. -/
 def solid (_ : Unit) : Res Solid := Sheet.thickened ⟨revolve [(0, 0), (6, 0), (3, 4), (0, 4)], slice 0 4⟩ 1 0
 
 def volume (_ : Unit) : Val :=

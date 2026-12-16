@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.swept.domed_mill_swung_partway_into_ring_sector
 
-/-- A domed mill swung half way through a ring's part, out of its top. -/
+/-- A domed mill rotated halfway through a ring sector, out of its top. -/
 def solid (_ : Unit) : Res Solid := swungIn (0, -0.8) [.arc (0, 1.2) true (1, 1.2 - root 3), .to (1, 3), .to (0, 3)]
 
 def volume (_ : Unit) : Val :=

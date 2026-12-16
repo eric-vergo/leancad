@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.feature.rib_revolved_to_a_stop
 
-/-- A rib turned about a hub until it meets a stop. -/
+/-- A rib revolved about a hub until it meets a stop. -/
 def solid (_ : Unit) : Res Solid :=
   let hub := drill 0 0 10 0 10
   let (c, s) := degrees 120

@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.thicken.cup_past_its_bend
 
-/-- A cup's skin thickened inward past its bend's radius. -/
+/-- A cup-shaped sheet thickened inward past its bend's radius. -/
 def solid (_ : Unit) : Res Solid := do Sheet.thickened (← openCup 4 2 10) 0 3
 
 def volume (_ : Unit) : Val :=

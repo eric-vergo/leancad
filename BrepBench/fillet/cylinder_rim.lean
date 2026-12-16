@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.fillet.cylinder_rim
 
-/-- A cylinder with its top rim rounded. -/
+/-- A cylinder with its top rim filleted. -/
 def solid (_ : Unit) : Res Solid := (drill 0 0 5 0 10).filleted (atHeight 10) 1
 
 def volume (_ : Unit) : Val :=

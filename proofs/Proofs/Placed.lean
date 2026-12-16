@@ -1,14 +1,30 @@
-/-
-A surface carried by a frame of three ways of one length, square to each other, holds just what was carried: so
-a solid moved, turned, or made larger or smaller is the same solid.
--/
 import Proofs.Side
+
+/-!
+# Surfaces placed by a frame
+
+This file proves that a surface mapped by a frame of three mutually perpendicular vectors of equal length contains
+exactly the mapped points. So a solid that is translated, rotated, or scaled up or down is the same solid.
+
+## Main definitions
+
+* `LeanKernel.Frame i j k l2`: three mutually perpendicular vectors of equal length, with squared length `l2`.
+
+## Main statements
+
+* `LeanKernel.Frame.dot`: lengths and angles carry over through the frame.
+* `LeanKernel.placed_spec`: a surface mapped by a frame puts each mapped point on the same side as the original point.
+
+## Tags
+
+rigid motion, similarity, frame, translation, rotation, scaling
+-/
 
 namespace LeanKernel
 
 theorem V3.ext' {a b : V3 ℝ} (h : a.x = b.x) (k : a.y = b.y) (l : a.z = b.z) : a = b := by cases a; cases b; simp_all
 
-/-- Three ways of one length, its square `l2`, square to each other. -/
+/-- Three mutually perpendicular vectors of equal length, with squared length `l2`. -/
 structure Frame (i j k : V3 ℝ) (l2 : ℝ) : Prop where
   ii : i.dot i = l2
   jj : j.dot j = l2
@@ -30,7 +46,7 @@ theorem sub_x (a b : V3 ℝ) : (a - b).x = a.x - b.x := rfl
 theorem sub_y (a b : V3 ℝ) : (a - b).y = a.y - b.y := rfl
 theorem sub_z (a b : V3 ℝ) : (a - b).z = a.z - b.z := rfl
 
-/-- Lengths and angles are carried. -/
+/-- Lengths and angles carry over through the frame. -/
 theorem Frame.dot (f : Frame i j k l2) (a b : V3 ℝ) : (V3.way i j k a).dot (V3.way i j k b) = l2 * a.dot b := by
   have ii := f.ii; have jj := f.jj; have kk := f.kk; have ij := f.ij; have jk := f.jk; have ki := f.ki
   simp only [V3.dot, V3.way, smul_x, smul_y, smul_z, add_x, add_y, add_z] at *
@@ -44,14 +60,14 @@ theorem dot_add (a b c : V3 ℝ) : a.dot (b + c) = a.dot b + a.dot c := by
   simp only [V3.dot, add_x, add_y, add_z]; ring
 theorem dot_comm (a b : V3 ℝ) : a.dot b = b.dot a := by simp only [V3.dot]; ring
 
-/-- `w × (u × w)` along `v`, by lengths and angles alone; and `(u × w) × u`. -/
+/-- `w × (u × w)` dotted with `v`, in terms of dot products alone. The same holds for `(u × w) × u`. -/
 theorem cross_dot (u w v : V3 ℝ) : (w.cross (u.cross w)).dot v = w.dot w * u.dot v - w.dot u * w.dot v := by
   simp only [V3.dot, V3.cross]; ring
 theorem cross_dot' (u w v : V3 ℝ) : ((u.cross w).cross u).dot v = u.dot u * w.dot v - u.dot w * u.dot v := by
   simp only [V3.dot, V3.cross]; ring
 end
 
-/-! ### The surface's numbers, as reals -/
+/-! ### The surface's coefficients as reals -/
 
 theorem of_real (p : P3) : (V3.of p : V3 ℝ) = p.real := rfl
 
@@ -89,7 +105,8 @@ theorem val_inv {x : Surd} (h : x.Fit) : (1 / x).val = 1 / x.val := by
   rw [(div_spec o h).2, val_one]
 end
 
-/-- What a parallel is told by depends on the half axes' ratio only as a number, where what it is worked out in does. -/
+/-- An offset (`parallel`) depends on the semi-axis ratio only through its value, whenever the arithmetic that it is
+computed in does. -/
 theorem parallel_same {α : Type} [Arith α] (o : ∀ {x y : Surd}, x.val = y.val → (Arith.of x : α) = Arith.of y) {a b e : α} {k l : Surd}
     (hk : k.Fit) (hl : l.Fit) (h : k.val = l.val) : Surf.parallel a b k e = Surf.parallel a b l e := by
   have one : (1 : Surd).Fit := Surd.fit_ofRat 1
@@ -117,7 +134,7 @@ theorem rolled_same {x y t : ℝ} {k l s r : Surd} (hk : k.Fit) (hl : l.Fit) (h 
 theorem sign_scaled {c x : ℝ} (h : 0 < c) : SignType.sign (c * x) = SignType.sign x := by
   rw [sign_mul, sign_pos h, one_mul]
 
-/-- **A surface carried by a frame has each carried point on the side that the point was on.** -/
+/-- A surface mapped by a frame puts each mapped point on the same side as the original point. -/
 theorem placed_spec {s : Surf} (hs : s.Fit) {o i j k : P3} {l2 l : Surd} (ho : o.Fit) (hi : i.Fit) (hj : j.Fit)
     (hk : k.Fit) (h2 : l2.Fit) (hl : l.Fit) (f : Frame i.real j.real k.real l2.val) (ll : l.val = √l2.val) (pos : 0 < l2.val)
     (p : V3 ℝ) : (s.placed o i j k l2 l).sideAt (o.real + V3.way i.real j.real k.real p) = s.sideAt p := by
@@ -133,7 +150,7 @@ theorem placed_spec {s : Surf} (hs : s.Fit) {o i j k : P3} {l2 l : Surd} (ho : o
       Surf.shares (α := ℝ) (V3.way i j k u) (V3.way i j k w) (V3.way i j k m) (o.real + V3.way i.real j.real k.real p - (o + V3.way i j k c).real) =
         Surf.shares u w m (p - c.real) := by
     intro c u w m hc hu hw hm
-    -- Three ways span so much as they did, times what the frame's own span, which is not nothing.
+    -- The triple product of three mapped vectors is the original one times the frame's own. The latter is nonzero.
     have vol : ∀ a b v : V3 ℝ, ((V3.way i.real j.real k.real a).cross (V3.way i.real j.real k.real b)).dot (V3.way i.real j.real k.real v) =
         (i.real.cross j.real).dot k.real * (a.cross b).dot v := by
       intro a b v
@@ -158,12 +175,12 @@ theorem placed_spec {s : Surf} (hs : s.Fit) {o i j k : P3} {l2 l : Surd} (ho : o
       · rw [z]; simp
       · field_simp
     exact Prod.ext (share hw hm) (Prod.ext (share hm hu) (share hu hw))
-  -- How far along two ways a place is.
+  -- We compute the coordinates of a point along two directions.
   have evenly : ∀ {c u w : P3}, c.Fit → u.Fit → w.Fit →
       Surf.flat (α := ℝ) (V3.way i j k u) (V3.way i j k w) (o.real + V3.way i.real j.real k.real p - (o + V3.way i j k c).real) =
         Surf.flat u w (p - c.real) := by
     intro c u w hc hu hw
-    -- How far along each half axis, by lengths and angles alone.
+    -- We write the coordinate along each semi-axis in terms of dot products alone.
     have g : ∀ {u w : P3} {v : V3 ℝ}, u.Fit → w.Fit →
         (1 / u.dot (w.cross (u.cross w))).val * (w.cross (u.cross w)).real.dot v =
           (w.real.dot w.real * u.real.dot v - w.real.dot u.real * w.real.dot v) /
@@ -299,7 +316,7 @@ theorem placed_spec {s : Surf} (hs : s.Fit) {o i j k : P3} {l2 l : Surd} (ho : o
   | tube c u w =>
     have x0 := fit_cross hs.2.1 hs.2.2
     have x1 := fit_cross (F hs.2.1) (F hs.2.2)
-    -- How far along each half axis, by lengths and angles alone.
+    -- We write the coordinate along each semi-axis in terms of dot products alone.
     have g : ∀ {u w : P3} {v : V3 ℝ}, u.Fit → w.Fit →
         (1 / u.dot (w.cross (u.cross w))).val * (w.cross (u.cross w)).real.dot v =
           (w.real.dot w.real * u.real.dot v - w.real.dot u.real * w.real.dot v) /
@@ -458,7 +475,7 @@ theorem placed_spec {s : Surf} (hs : s.Fit) {o i j k : P3} {l2 l : Surd} (ho : o
     have ratio : ((V3.way i j k w).dot (V3.way i j k w) / (V3.way i j k u).dot (V3.way i j k u)).val = (w.dot w / u.dot u).val := by
       rw [(Surd.div_spec (fit_dot (F hw) (F hw)) (fit_dot (F hu) (F hu))).2, (Surd.div_spec (fit_dot hw hw) (fit_dot hu hu)).2,
         dd hw hw, dd hu hu, mul_div_mul_left _ _ n0]
-    -- The height, squared, to that of the half axis.
+    -- We take the squared height as a ratio to that of the semi-axis.
     have vol : ∀ a b v : V3 ℝ, ((V3.way i.real j.real k.real a).cross (V3.way i.real j.real k.real b)).dot (V3.way i.real j.real k.real v) =
         (i.real.cross j.real).dot k.real * (a.cross b).dot v := by
       intro a b v

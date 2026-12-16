@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.shell.oblate_spheroid_hollowed
 
-/-- A flat spheroid with walls 1 thick. -/
+/-- An oblate spheroid shelled closed, with walls 1 thick. -/
 def solid (_ : Unit) : Res Solid := do return spheroid 6 3 \ (← (spheroid 6 3).shrunk 1)
 
 def volume (_ : Unit) : Val := flatArea - flatBend + 4 * π / 3

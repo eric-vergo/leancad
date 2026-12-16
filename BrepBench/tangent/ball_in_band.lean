@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.tangent.ball_in_band
 
-/-- A ball in a band that touches its equator. -/
+/-- A sphere in a band tangent to its equator. -/
 def solid (_ : Unit) : Res Solid := .ok (ball o 5 ∪ drill 0 0 5 (-3) 3)
 
 def volume (_ : Unit) : Val :=

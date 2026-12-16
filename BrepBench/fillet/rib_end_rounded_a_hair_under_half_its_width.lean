@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.fillet.rib_end_rounded_a_hair_under_half_its_width
 
-/-- A rib's end rounded on both edges to a hair under half its width. -/
+/-- A rib's end filleted on both edges to just under half its width. -/
 def solid (_ : Unit) : Res Solid := (block o (vec 4 8 5)).filleted (fun p => p.y = 8 && (p.x = 0 || p.x = 4)) 1.99999995
 
 def volume (_ : Unit) : Val :=

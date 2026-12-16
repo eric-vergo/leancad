@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.swept.box_slid_along_its_face
 
-/-- A box slid along the plane of its faces. -/
+/-- A box slid in the plane of its faces. -/
 def solid (_ : Unit) : Res Solid := .ok (slidHull (corners o (vec 10 6 4)) (vec 8 5 0))
 
 def volume (_ : Unit) : Val :=

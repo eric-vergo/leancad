@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.fillet.rectangular_pyramid_all_edges
 
-/-- A pyramid on a rectangle with every edge rounded, its apex split. -/
+/-- A rectangular pyramid with every edge filleted, its apex split. -/
 def solid (_ : Unit) : Res Solid :=
   (hull [vec (-10) (-6) 0, vec 10 (-6) 0, vec 10 6 0, vec (-10) 6 0, vec 0 0 12]).opened 1.5
 

@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.edit.rounded_frustum_top_round_deleted
 
-/-- A cone frustum's rounded top rim deleted, its rounded base kept. -/
+/-- A cone frustum's top rim fillet deleted, its bottom fillet kept. -/
 def solid (_ : Unit) : Res Solid := do
 (← roundedFrustum 1.5 1.5).edited (without fun s => match s with | .torus c .. => (c.z - 3).sign > 0 | _ => false)
 

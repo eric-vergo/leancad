@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.tangent.cube_turned_a_hair
 
-/-- A cube united with itself turned a hair. -/
+/-- The union of a cube and a copy of itself rotated a hair. -/
 def solid (_ : Unit) : Res Solid := do
   let c := block (vec (-5) (-5) 0) (vec 5 5 10)
   let (x, y) := degrees 0.001

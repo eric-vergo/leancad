@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.scale.micron_balls_united
 
-/-- Two balls a few microns across, united. -/
+/-- The union of two spheres a few microns across. -/
 def solid (_ : Unit) : Res Solid := .ok (ball o 0.005 ∪ ball (vec 0.002 0.003 0.006) 0.004)
 
 def volume (_ : Unit) : Val :=

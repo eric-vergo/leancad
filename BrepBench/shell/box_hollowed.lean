@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.shell.box_hollowed
 
-/-- A box hollowed, its cavity closed. -/
+/-- A box shelled with a closed internal cavity. -/
 def solid (_ : Unit) : Res Solid := bench10.shell 1 fun _ => false
 
 def volume (_ : Unit) : Val :=

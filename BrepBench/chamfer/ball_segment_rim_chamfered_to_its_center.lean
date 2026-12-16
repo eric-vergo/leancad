@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.chamfer.ball_segment_rim_chamfered_to_its_center
 
-/-- A ball cut flat above its middle, its rim chamfered until the flat is gone. -/
+/-- A sphere cut flat above its centre, its rim chamfered until the flat face is gone. -/
 def solid (_ : Unit) : Res Solid := (ball o 5 ∩ halfSpace zAxis 3).bevelled (atHeight 3) planes (.two 4 1)
 
 def volume (_ : Unit) : Val :=

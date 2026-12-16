@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.blind_bored_block_grown_past_its_bore
 
-/-- A block with a deep blind bore grown past the bore's radius. -/
+/-- A block with a deep blind bore, offset outward past the bore's radius. -/
 def solid (_ : Unit) : Res Solid := (block (vec (-10) (-10) 0) (vec 10 10 10) \ drill 0 0 3 2 11).grown 4
 
 def volume (_ : Unit) : Val :=

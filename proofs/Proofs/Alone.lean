@@ -1,13 +1,30 @@
-/-
-Two corners are one where `Brep.alone` says so: between two points the surfaces' polynomials change by a slope
-that the enclosure of their gradients holds, and no way from the one to the other is level on all three.
--/
 import LeanKernel.Brep
 import Proofs.Side
 
+/-!
+# Isolated vertices
+
+This file proves that two vertices coincide when `Brep.alone` returns `true`. Between two points, each surface's
+polynomial changes by a slope that the interval enclosure of its gradient contains, and no direction from one point to
+the other is level on all three surfaces.
+
+## Main definitions
+
+* `LeanKernel.Secant`: a value at each of two points, and a slope that takes the one to the other.
+* `LeanKernel.Slope.Tells`: an interval slope encloses both values and the secant slope.
+
+## Main statements
+
+* `LeanKernel.alone_spec`: two points of a box that lie on all the surfaces are equal when `Brep.alone` holds.
+
+## Tags
+
+vertex, interval arithmetic, secant, uniqueness
+-/
+
 namespace LeanKernel
 
-/-- A number at each of two points, and a slope that takes it from the one to the other. -/
+/-- A value at each of two points, together with a slope that takes the one to the other. -/
 structure Secant where
   p : ℝ
   q : ℝ
@@ -19,7 +36,8 @@ noncomputable instance : Arith Secant where
   mul a b := ⟨a.p * b.p, a.q * b.q, a.g.smul b.p + b.g.smul a.q⟩
   of a := ⟨a.val, a.val, ⟨0, 0, 0⟩⟩
 
-/-- The box's slope holds both values and the slope between them, which is one of the two points `d` apart. -/
+/-- `Slope.Tells d a b` holds when the interval slope `a` encloses both values of `b` and its secant slope, which is the
+slope between two points `d` apart. -/
 def Slope.Tells (d : V3 ℝ) (a : Brep.Slope) (b : Secant) : Prop :=
   a.at_.Holds b.p ∧ a.at_.Holds b.q ∧ a.d.Rel Iv.Holds b.g ∧ b.p - b.q = b.g.dot d
 
@@ -51,7 +69,7 @@ theorem tells_alike (d : V3 ℝ) : Alike (Slope.Tells d) where
     change x.val - x.val = 0 * d.x + 0 * d.y + 0 * d.z
     ring
 
-/-- The two values of a surface's polynomial over the two points are those at each. -/
+/-- Evaluated on the pair of points, a surface's polynomial gives its value at each of them. -/
 theorem first_alike : Alike (fun (a : Secant) (b : ℝ) => a.p = b) where
   add h k := congrArg₂ (· + ·) h k
   sub h k := congrArg₂ (· - ·) h k
@@ -63,7 +81,8 @@ theorem second_alike : Alike (fun (a : Secant) (b : ℝ) => a.q = b) where
   mul h k := congrArg₂ (· * ·) h k
   of _ := rfl
 
-/-- **Two points of a box that the surfaces all go through are one,** where the kernel says that they have but one there. -/
+/-- Two points of a box that lie on all the surfaces are equal when the kernel determines that the surfaces meet only
+once there. -/
 theorem alone_spec {l : List Surf} (hl : ∀ s ∈ l, s.Fit) {b : Box} (h : Brep.alone l b = true) {p q : V3 ℝ}
     (hp : b.ivs.Rel Iv.Holds p) (hq : b.ivs.Rel Iv.Holds q) (zp : ∀ s ∈ l, s.poly p = 0) (zq : ∀ s ∈ l, s.poly q = 0) : p = q := by
   let d : V3 ℝ := ⟨p.x - q.x, p.y - q.y, p.z - q.z⟩

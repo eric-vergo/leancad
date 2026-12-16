@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.shell.cylinder_side_open
 
-/-- A cylinder shelled open at its side: two separate disks. -/
+/-- A cylinder shelled open at its side into two separate disks. -/
 def solid (_ : Unit) : Res Solid := (drill 0 0 5 0 10).shell 1 fun s => s.kind = "cylinder"
 
 def volume (_ : Unit) : Val :=

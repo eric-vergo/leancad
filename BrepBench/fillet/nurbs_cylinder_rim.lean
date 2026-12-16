@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.fillet.nurbs_cylinder_rim
 
-/-- A cylinder whose wall is a spline of four rational parabolas, with its top rim rounded. -/
+/-- A cylinder whose wall is a spline of four rational parabolas, with its top rim filleted. -/
 def solid (_ : Unit) : Res Solid := do
   let w : Surd := √2 / 2
   let legs ← Leg.conics ((5, 0), 1)

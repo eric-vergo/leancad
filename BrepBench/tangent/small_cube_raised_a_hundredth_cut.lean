@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.tangent.small_cube_raised_a_hundredth_cut
 
-/-- A small cube less itself raised a hundredth of its side. -/
+/-- A small cube minus a copy raised a hundredth of its side. -/
 def solid (_ : Unit) : Res Solid := .ok (smallCube 0 \ smallCube 0.000015)
 
 def volume (_ : Unit) : Val :=

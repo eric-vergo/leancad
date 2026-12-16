@@ -5,11 +5,11 @@ defaultTargets = ["LeanKernel", "kernel", "sponge"]
 [leanOptions]
 autoImplicit = false
 
-# Core Lean only: what is proved of it with Mathlib is a package of its own, in proofs/.
+# The kernel, in core Lean only. The Mathlib proofs about it are a separate package, in proofs/.
 [[lean_lib]]
 name = "LeanKernel"
 
-# Cases of brep-bench, a file to each. What one builds is built when it is asked for, not as the program starts.
+# The brep-bench cases, one file each. A case's solid is built when requested, not at program startup.
 [[lean_lib]]
 name = "BrepBench"
 leanOptions = { compiler.extract_closed = false }
@@ -18,12 +18,12 @@ leanOptions = { compiler.extract_closed = false }
 name = "kernel"
 root = "Main"
 
-# `lake exe tests DIR`: leancad's own tests, which CI runs before the bench.
+# `lake exe tests DIR` runs leancad's own tests, which CI runs before the bench.
 [[lean_exe]]
 name = "tests"
 root = "Tests"
 
-# `lake exe sponge out.png`: an example, which draws.
+# `lake exe sponge out.png` runs an example that renders an image.
 [[lean_lib]]
 name = "Examples"
 globs = ["Examples.+"]

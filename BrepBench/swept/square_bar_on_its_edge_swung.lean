@@ -3,10 +3,10 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.swept.square_bar_on_its_edge_swung
 
-/-- A square bar, standing on an edge of its side, swung a quarter turn about an axis beside it. -/
+/-- A square bar standing on one edge, swept a quarter turn about an axis beside it. -/
 def solid (_ : Unit) : Res Solid :=
   do
-    -- Where it starts and where it stops, and between them all that its widest level passes.
+    -- The bar where it starts and where it stops, and between them everything its widest horizontal section passes through.
     let bar := extrude [(4, 0), (6, -2), (8, 0), (6, 2)] 0 3
     return unions [bar, (revolve [(4, 0), (8, 0), (8, 3), (4, 3)]).sector 0 1, ← bar.turned 0 1]
 

@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.fillet.elliptic_hole_rim
 
-/-- An elliptic hole through a plate, its upper rim rounded by 1. -/
+/-- An elliptic hole through a plate, its upper rim filleted with radius 1. -/
 def solid (_ : Unit) : Res Solid :=
   let plate := block (vec (-15) (-10) 0) (vec 15 10 4) \ prim [(.tube o (vec 6 0 0) (vec 0 3 0), false), (.plane zAxis 5, false), (.plane (-zAxis) 1, false)]
     (some ⟨(-6, -3, -1), (6, 3, 5)⟩)

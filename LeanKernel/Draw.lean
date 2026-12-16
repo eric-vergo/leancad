@@ -1,27 +1,42 @@
-/-
-A solid as a picture: what is seen of it from far off, each place by a line of sight.
-
-Along such a line each surface is in or out from root to root of its polynomial there, and a recipe is in on stretches that come of its
-surfaces' by the recipe itself. The first place where one starts is what is seen: no boundary is found, and no mesh is made. It is all in
-floating point, as a picture may be.
--/
 import LeanKernel.Ops
 import LeanKernel.Trace
+
+/-!
+# Pictures of solids
+
+In this file we draw a solid as a picture: an orthographic view, with one line of sight per pixel.
+
+Along such a line each surface is inside or outside between consecutive roots of its polynomial there. A recipe is
+inside on intervals that the recipe itself builds from its surfaces' intervals. What is seen is the first point where
+one of these intervals starts. No boundary is computed and no mesh is made. It is all in floating point, which is fine
+for a picture.
+
+## Main definitions
+
+* `LeanKernel.Draw.Spans`: the parts of a line inside something.
+* `LeanKernel.Draw.Sight.spans`: the parts of a line inside a recipe.
+* `LeanKernel.Draw.png`: a PNG file.
+* `LeanKernel.Solid.picture`: a picture of a solid.
+
+## Tags
+
+picture, ray casting, orthographic view, PNG
+-/
 
 namespace LeanKernel
 open scoped FloatConst
 
 namespace Draw
 
-/-- A place on a line of sight where it goes in or out, and the surface there, if it is one. -/
+/-- A point on a line of sight where it enters or leaves, together with the surface there, if any. -/
 abbrev End := Float × Option Held
-/-- Where a line is in something: stretches apart from one another, in order. -/
+/-- The parts of a line inside something, as disjoint intervals in order. -/
 abbrev Spans := List (End × End)
 
 def far : Float := 1 / 0
 def all : Spans := [((-far, none), (far, none))]
 
-/-- Where it is in neither stretch's complement: in both. -/
+/-- `both l m` is the intersection of `l` and `m`, where the line is in neither list's complement. -/
 partial def both : Spans → Spans → Spans
   | (a, b) :: l, (c, d) :: m =>
     let lo := if a.1 < c.1 then c else a
@@ -35,7 +50,7 @@ def out (l : Spans) : Spans :=
     | [] => if from_.1 < far then [(from_, (far, none))] else []
   go (-far, none) l
 
-/-- Where `c + b t + a t²` is no more than zero. -/
+/-- `under s c b a` is where `c + b t + a t²` is no more than zero. -/
 def under (s : Held) (c b a : Float) : Spans :=
   let at_ := fun (t : Float) => (t, some s)
   if a == 0 then
@@ -44,13 +59,13 @@ def under (s : Held) (c b a : Float) : Spans :=
   else
     let disc := b * b - 4 * a * c
     if disc ≤ 0 then if a > 0 then [] else all else
-      -- (So that neither root is a difference of two like numbers.)
+      -- We compute the roots this way so that neither is a difference of two nearly equal numbers.
       let q := -(b + (if b < 0 then -1 else 1) * disc.sqrt) / 2
       let (x, y) := (q / a, c / q)
       let (x, y) := if x < y then (x, y) else (y, x)
       if a > 0 then [(at_ x, at_ y)] else [((-far, none), at_ x), (at_ y, (far, none))]
 
-/-- What of a picture a box is in: its middle there, and how far it goes from that, across and up. -/
+/-- The part of the picture that a box covers, given by its centre there and its half-extents across and up. -/
 structure Frame where
   x : Float
   y : Float
@@ -64,7 +79,8 @@ def Frame.of (right up : F3) (b : Box) : Frame :=
   let reach := fun (v : F3) => half.x * v.x.abs + half.y * v.y.abs + half.z * v.z.abs
   ⟨middle.dot right, middle.dot up, reach right, reach up⟩
 
-/-- A recipe with its surfaces' numbers as floats, worked out once for all lines, and what of the picture each part is in. -/
+/-- A recipe with its surfaces' coefficients as floats, computed once for all lines, together with the part of the
+picture that each primitive covers. -/
 inductive Sight where
   | prim (l : List (Surf × Held × Bool)) (frame : Option Frame)
   | union (a b : Sight)
@@ -78,7 +94,7 @@ def Sight.of (right up : F3) : Solid → Res Sight
   | .diff a b => do return .diff (← of right up a) (← of right up b)
   | .refused why => .error why
 
-/-- A polynomial of the way along a line, from the constant up. -/
+/-- A polynomial in the parameter along a line, with its coefficients from the constant term up. -/
 structure Along where
   c : Array Float
 
@@ -89,8 +105,9 @@ instance : Arith Along where
     (List.range (i + 1)).foldl (fun (acc : Float) j => acc + a.c.getD j 0 * b.c.getD (i - j) 0) 0⟩
   of x := ⟨#[Surd.float x]⟩
 
-/-- Where the line `p + t d` is within a surface: from its square, where it is of the second degree. Else its roots cut the line, those that
-are not real with them, by where they are nearest to it, and each stretch is told by its middle, so that one cut too many is none. -/
+/-- `within s h p d` is where the line `p + t d` is inside the surface `s`. Where the surface is of degree two, we find
+this from its quadratic. Otherwise its roots split the line, complex roots included at the point where they come
+nearest to it. We classify each interval at its midpoint, so that one split too many does no harm. -/
 def within (s : Surf) (h : Held) (p d : F3) : Spans :=
   let square := fun (_ : Unit) =>
     let j := h.poly (α := JetF) (fun c => ⟨c, 0, 0⟩) (alongF p d ⟨0, 0, 0⟩)
@@ -108,11 +125,11 @@ def within (s : Surf) (h : Held) (p d : F3) : Spans :=
       if !side m then acc else match acc with
         | (a, b) :: rest => if a.1 == span.2.1 then (span.1, b) :: rest else span :: acc
         | [] => [span]
-  -- (Of a cone the half that opens the way its axis goes.)
+  -- For a cone we take the nappe that opens in the direction of its axis.
   | .cone c a _ => both (square ()) (under h (-((p - P3.float c).dot (P3.float a))) (-(d.dot (P3.float a))) 0)
   | _ => square ()
 
-/-- What of a recipe may be seen in a part of the picture, if anything. -/
+/-- `s.narrowed w` is the part of the recipe `s` that may be visible in the region `w` of the picture, if any. -/
 def Sight.narrowed (w : Frame) : Sight → Option Sight
   | s@(.prim _ frame) =>
     if frame.any fun f => (w.x - f.x).abs > w.wide + f.wide || (w.y - f.y).abs > w.high + f.high then none else some s
@@ -126,7 +143,7 @@ def Sight.narrowed (w : Frame) : Sight → Option Sight
       | some b => .diff a b
       | none => a
 
-/-- Where a line is within a recipe. -/
+/-- `s.spans p d` is where the line `p + t d` is inside the recipe `s`. -/
 def Sight.spans (p d : F3) : Sight → Spans
   | .prim l _ => l.foldl (fun acc (s, h, flip) => if acc.isEmpty then acc else
       both acc (let w := within s h p d; if flip then out w else w)) all
@@ -134,8 +151,9 @@ def Sight.spans (p d : F3) : Sight → Spans
   | .inter a b => let l := a.spans p d; if l.isEmpty then l else both l (b.spans p d)
   | .diff a b => let l := a.spans p d; if l.isEmpty then l else both l (out (b.spans p d))
 
-/-- `one` of each of `n` places of a row from `i` on, with what of the recipe may be seen there: told by halves, so that what is far off is
-passed over for many places at once. -/
+/-- `across none_ frame one s i n acc` applies `one` to each of `n` pixels of a row from `i` on, with the part of the
+recipe that may be visible there. It works by bisection, so that whatever is far away is skipped for many pixels at
+once. -/
 partial def across {α : Type} (none_ : α) (frame : Nat → Nat → Frame) (one : Nat → Sight → α) (s : Sight) (i n : Nat) (acc : Array α) : Array α :=
   match s.narrowed (frame i n) with
   | none => acc ++ Array.replicate n none_
@@ -152,11 +170,12 @@ def adler (b : ByteArray) : UInt32 :=
   (y <<< 16) ||| x
 def four (n : UInt32) : ByteArray := ⟨#[(n >>> 24).toUInt8, (n >>> 16).toUInt8, (n >>> 8).toUInt8, n.toUInt8]⟩
 
-/-- A PNG of one byte to a place, the colour it has in a list of them; the first is none, and is seen through. -/
+/-- `png width height colours at_` is a PNG with one byte per pixel. Each byte is an
+index into the palette `colours`, and the palette's first entry is transparent. -/
 def png (width height : Nat) (colours : Array (UInt8 × UInt8 × UInt8)) (at_ : ByteArray) : ByteArray :=
   let part := fun (name : String) (data : ByteArray) => four data.size.toUInt32 ++ (name.toUTF8 ++ data) ++ four (crc (name.toUTF8 ++ data))
   let rows := (List.range height).foldl (fun acc y => (acc.push 0) ++ at_.extract (y * width) ((y + 1) * width)) ByteArray.empty
-  -- (As it is, in blocks of no more than 65535, the most that one holds.)
+  -- We store the data uncompressed, in blocks of at most 65535 bytes, the most that one block holds.
   let n := (rows.size + 65534) / 65535
   let blocks := (List.range n).foldl (init := (⟨#[0x78, 0x01]⟩ : ByteArray)) fun acc i =>
     let b := rows.extract (i * 65535) ((i + 1) * 65535)
@@ -167,8 +186,9 @@ def png (width height : Nat) (colours : Array (UInt8 × UInt8 × UInt8)) (at_ : 
 
 end Draw
 
-/-- A solid seen from far off along `way`, `z` up, as a PNG of so many places each way: its flat faces blue, its curved ones gold, each
-lighter the more it faces the light and the nearer it is. With the volume that the lines of sight are in it, about. -/
+/-- `s.picture way size` is the solid `s` viewed orthographically along `way`, with `z` up, as a PNG of `size` pixels
+each way. Its planar faces are blue and its curved ones gold, each lighter the more it faces the light and the nearer
+it is. It also returns the approximate volume of `s`, from how much of the lines of sight lies inside it. -/
 def Solid.picture (s : Solid) (way : P3) (size : Nat) : Res (ByteArray × Float) := do
   let some box := s.extent | throw "a solid that tells no box is not drawn"
   let d := F3.unit (P3.float way)
@@ -177,12 +197,13 @@ def Solid.picture (s : Solid) (way : P3) (size : Nat) : Res (ByteArray × Float)
   let up := right.cross d
   let sight ← Draw.Sight.of right up s
   let frame := Draw.Frame.of right up box
-  -- (The same along the way: how far off its middle is, and how deep it is about that.)
+  -- This is the same along the view direction: how far away the box's centre is, and its half-depth about that.
   let depth := Draw.Frame.of d up box
   let wide := max frame.wide frame.high
   let light := F3.unit (up.smul 2 - d.smul 2 - right)
   let step := 2 * wide / size.real
-  -- Each place is four lines: how light it is and whether it is curved, for each that meets the solid, and how much of it is in.
+  -- Each pixel takes four lines. For each line that hits the solid we record the shade and whether the surface is
+  -- curved, and for every line we record how much of it is inside.
   let rows := (Array.range size).map fun j => Task.spawn fun _ => Draw.across ((0 : UInt8), (0 : Float))
       (fun i n => ⟨frame.x + (i.real + n.real / 2) * step - wide, frame.y + wide - (j.real + 0.5) * step, n.real * step / 2, step / 2⟩)
       (s := sight) (i := 0) (n := size) (acc := #[]) fun i sight => Id.run do

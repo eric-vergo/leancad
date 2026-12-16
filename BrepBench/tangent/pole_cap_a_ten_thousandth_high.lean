@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.tangent.pole_cap_a_ten_thousandth_high
 
-/-- A ball's cap a ten-thousandth high, around its pole. -/
+/-- A spherical cap a ten-thousandth high, around the pole. -/
 def solid (_ : Unit) : Res Solid := .ok (ball o 5 ∩ halfSpace (vec 0 0 (-1)) (-4.9999))
 
 def volume (_ : Unit) : Val :=

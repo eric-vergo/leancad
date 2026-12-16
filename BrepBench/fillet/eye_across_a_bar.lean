@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.fillet.eye_across_a_bar
 
-/-- An eye across a bar, its roots rounded flush with the bar's sides. -/
+/-- An eye across a bar, its roots filleted flush with the bar's sides. -/
 def solid (_ : Unit) : Res Solid :=
   (block (vec (-40) (-8) (-5)) (vec 40 8 5) ∪ Solid.cylinder (vec 0 (-8) 0) (vec 0 8 0) 14).filleted
     (fun p => p.x * p.x = 171 && p.z * p.z = 25) 3

@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.fillet.variable_radius_concave_edge
 
-/-- An L with its inside edge filled, from a radius of 1 to 3. -/
+/-- An L with its inside edge filleted, from a radius of 1 to 3. -/
 def solid (_ : Unit) : Res Solid :=
   (block o (vec 20 10 4) ∪ block o (vec 6 10 12)).eased (fun p => p.x == 6 && p.z == 4) fun p => 1 + p.y / 5
 

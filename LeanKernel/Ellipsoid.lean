@@ -1,11 +1,24 @@
-/-
-The ellipsoid, among the bodies of sheets.
--/
 import LeanKernel.Net
+
+/-!
+# Ellipsoids
+
+In this file we define the solid ellipsoid, as one of the bodies bounded by freeform surfaces.
+
+## Main definitions
+
+* `LeanKernel.Net.ellipsoid`: the solid ellipsoid with a given center, axes and semi-axes.
+
+## Tags
+
+ellipsoid, freeform surface
+-/
+
 namespace LeanKernel.Net
 
-/-- All that is within an ellipsoid, by its middle and its axes' ways as a frame, and its half axes: a ball of radius 1,
-each of its ways drawn out. How far it says a place is out of it is never more than it is. -/
+/-- `ellipsoid f a b c` is the solid ellipsoid whose center and axis directions are given by the frame `f` and whose
+semi-axes are `a`, `b` and `c`. It is the ball of radius 1 stretched along each axis. The distance it reports from a
+point to the ellipsoid is never more than the true distance. -/
 def ellipsoid (f : Frame) (a b c : Float) : Shape :=
   let one := ball ⟨0, 0, 0⟩ 1
   let put : Pt → Pt := fun p => f.at_ (a * p.x) (b * p.y) (c * p.z)

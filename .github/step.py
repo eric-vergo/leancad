@@ -1,5 +1,6 @@
-"""Are the STEP files of a directory valid? Every edge of a shell is used once each way and one ring of faces is
-about every vertex, read from the text; and Open CASCADE, which shares no code with leancad, finds no fault."""
+"""Check that the STEP files of a directory are valid. Read from the text, every edge of a shell must be used once
+each way, and one ring of faces must lie about every vertex. Open CASCADE, which shares no code with leancad, must
+find no fault."""
 import collections
 import pathlib
 import re
@@ -15,7 +16,7 @@ def refs(text):
 
 
 def rings(pairs):
-    """How many parts what is given by twos hangs together in."""
+    """The number of connected components of the graph whose edges are the given pairs."""
     up = {}
 
     def top(x):

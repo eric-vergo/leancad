@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.drilled_plate_grown_by_its_hole
 
-/-- A drilled plate grown by its hole's radius. -/
+/-- A drilled plate offset outward by its hole's radius. -/
 def solid (_ : Unit) : Res Solid := (drilled 10 4 3).grown 3
 
 def volume (_ : Unit) : Val :=

@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.fillet.plate_full_round
 
-/-- A plate with every edge rounded to half its thickness. -/
+/-- A plate with every edge filleted to half its thickness. -/
 def solid (_ : Unit) : Res Solid := (block o (vec 40 30 6)).filleted (fun _ => true) 3
 
 def volume (_ : Unit) : Val :=

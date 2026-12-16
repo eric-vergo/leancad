@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.l_block_shrunk
 
-/-- An L-shaped plate shrunk by 1. -/
+/-- An L-shaped plate offset inward by 1. -/
 def solid (_ : Unit) : Res Solid := (lBlock 8).shrunk 1
 
 def volume (_ : Unit) : Val :=

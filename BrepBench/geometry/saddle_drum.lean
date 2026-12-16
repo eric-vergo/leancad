@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.geometry.saddle_drum
 
-/-- A round drum with a saddle for its top. -/
+/-- A cylindrical drum with a saddle-shaped top. -/
 def solid (_ : Unit) : Res Solid := .ok saddleDrum
 
 def volume (_ : Unit) : Val := 640 * π

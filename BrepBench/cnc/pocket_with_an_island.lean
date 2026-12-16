@@ -3,13 +3,13 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.cnc.pocket_with_an_island
 
-/-- A plate milled by three tools: a pocket about an island, a bore in that, and four drilled holes. -/
+/-- A plate machined with three tools: a pocket around an island, a bore in the island, and four drilled holes. -/
 def solid (_ : Unit) : Res Solid :=
   do
     let mill := fun (r : Surd) => drum r 30
-    -- Over to above a place, down to a depth, along, and up from where that ends.
+    -- We move to above a point, plunge to a depth, follow the path, and retract where it ends.
     let cut := fun (z : Surd) (a : P2) (l : List Go) (b : P2) => .to (vec a.1 a.2 5) :: .to (vec a.1 a.2 z) :: l ++ [Go.to (vec b.1 b.2 5)]
-    -- One pass of the raster, from the wall's path to it or to the island's and on from there.
+    -- One raster pass, from the wall's toolpath across, or to the island's toolpath and on past it.
     let pass := fun (z : Surd) (y : Nat) =>
       let off : Int := max 0 (max (32 - y) (y - 78))
       let x : Surd := 32 - root (49 - off * off).toNat

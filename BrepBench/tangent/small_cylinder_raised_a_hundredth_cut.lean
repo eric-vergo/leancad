@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.tangent.small_cylinder_raised_a_hundredth_cut
 
-/-- A small cylinder less itself raised a hundredth of its height. -/
+/-- A small cylinder minus a copy raised a hundredth of its height. -/
 def solid (_ : Unit) : Res Solid := .ok (smallPost 0 0.00075 0 \ smallPost 0 0.00075 0.000015)
 
 def volume (_ : Unit) : Val :=

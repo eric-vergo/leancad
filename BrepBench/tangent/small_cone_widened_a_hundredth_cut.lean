@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.tangent.small_cone_widened_a_hundredth_cut
 
-/-- A copy a hundredth wider less a small cone. -/
+/-- A copy a hundredth wider, minus a small cone. -/
 def solid (_ : Unit) : Res Solid := .ok (frustum o (vec 0 0 0.0015) 0.0007575 0 \ frustum o (vec 0 0 0.0015) 0.00075 0)
 
 def volume (_ : Unit) : Val :=

@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.thicken.angle_bracket_inward
 
-/-- A creased sheet thickened inside its crease, the moved faces crossing. -/
+/-- A creased sheet thickened on the inside of its crease, the offset faces crossing. -/
 def solid (_ : Unit) : Res Solid := Sheet.thickened bracket 0 1
 
 def volume (_ : Unit) : Val :=

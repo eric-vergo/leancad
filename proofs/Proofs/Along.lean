@@ -1,13 +1,31 @@
-/-
-A place along a curve as a number: which of two is further on, and whether two found in different ways are one.
--/
 import Proofs.Meets
+
+/-!
+# Positions along a curve
+
+In this file we treat a position along a curve as a number. We prove that comparing two such numbers determines which
+position comes later, and whether two positions computed in different ways are equal.
+
+## Main definitions
+
+* `LeanKernel.Num.Is`: `x.Is r` holds when `x` is the real number `r`.
+
+## Main statements
+
+* `LeanKernel.Num.cmp_spec`: `x.cmp y` is the sign of the difference of the two real numbers.
+* `LeanKernel.Num.same_spec`: two positions compare equal exactly when they are equal.
+* `LeanKernel.Curve.At.num_spec`: a position around a closed curve is the tangent of its half angle.
+
+## Tags
+
+curve parameter, comparison, exact arithmetic, half-angle tangent
+-/
 
 open Polynomial
 
 namespace LeanKernel.Num
 
-/-- It is the number `r`. -/
+/-- `x` is the real number `r`. -/
 def Is (x : Num) (r : ℝ) : Prop := match x with
   | .quot n d => n.Fit ∧ d.Fit ∧ 0 < d.val ∧ r = n.val / d.val
   | .root x => x.Is r
@@ -17,8 +35,8 @@ theorem root_quot {x : Alg} {r : ℝ} (h : x.Is r) {n d : Surd} (hn : n.Fit) (hd
   have q := Surd.div_spec hn hd
   rw [Alg.cmpAt_spec h q.1, q.2]
 
-/-- **Two places found in different ways are told to be one just where they are,** and else which comes first: no distance
-within which two are taken for one. -/
+/-- Two positions computed in different ways compare equal exactly when they are equal, and otherwise the comparison
+determines which comes first. There is no tolerance within which two positions are treated as one. -/
 theorem cmp_spec {x y : Num} {r s : ℝ} (h : x.Is r) (k : y.Is s) : x.cmp y = (SignType.sign (r - s) : ℤ) := by
   have flip : ∀ a b : ℝ, -(SignType.sign (a - b) : ℤ) = (SignType.sign (b - a) : ℤ) := by
     intro a b; rw [← neg_sub b a, Left.sign_neg]; cases SignType.sign (b - a) <;> rfl
@@ -47,7 +65,7 @@ end LeanKernel.Num
 
 namespace LeanKernel.Curve.At
 
-/-- A place round a closed curve is the number its own tangent of half the angle is. -/
+/-- A position around a closed curve is the tangent of its half angle. -/
 theorem num_spec {c s : Surd} (hc : c.Fit) (hs : s.Fit) (on : c.val ^ 2 + s.val ^ 2 = 1) :
     ∃ t : ℝ, (At.turn c s).num.2.Is t ∧ -1 ≤ t ∧ t ≤ 1 ∧
       let k : ℝ := if (At.turn c s).num.1 then -1 else 1

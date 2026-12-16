@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.geometry.ellipsoid_half
 
-/-- Its upper half. -/
+/-- The ellipsoid's upper half. -/
 def solid (_ : Unit) : Res Solid := .ok (egg ∩ halfSpace (-zAxis) 0)
 
 def volume (_ : Unit) : Val := 48 * π

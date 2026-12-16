@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.tangent.small_cube_raised_a_hundredth_common
 
-/-- A small cube and itself raised a hundredth of its side, their common part. -/
+/-- The intersection of a small cube and a copy raised a hundredth of its side. -/
 def solid (_ : Unit) : Res Solid := .ok (smallCube 0 ∩ smallCube 0.000015)
 
 def volume (_ : Unit) : Val :=

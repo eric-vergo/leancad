@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.shell.cylinder_open_top
 
-/-- A cylinder shelled with its top open: a cup. -/
+/-- A cylinder shelled with its top open into a cup. -/
 def solid (_ : Unit) : Res Solid := (drill 0 0 5 0 10).shell 1 fun s => s.kind = "plane" && !facing (-zAxis) 0 s
 
 def volume (_ : Unit) : Val :=

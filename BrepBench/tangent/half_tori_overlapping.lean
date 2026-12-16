@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.tangent.half_tori_overlapping
 
-/-- Two half tori of one torus, overlapping in a quarter of it. -/
+/-- Two halves of one torus, overlapping in a quarter of it. -/
 def solid (_ : Unit) : Res Solid :=
   .ok ((ring o zAxis 10 3 ∩ halfSpace (vec 0 0 (-1)) 0) ∪ (ring o zAxis 10 3 ∩ halfSpace (vec (-1) 0 0) 0))
 

@@ -4,8 +4,8 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.nurbs.drum_in_a_nurbs_sleeve
 
--- The sleeve's bore is the spline it is given as.
-/-- A drum united with a sleeve whose bore is a NURBS cylinder. -/
+-- The sleeve's bore is the given spline itself.
+/-- The union of a drum and a sleeve whose bore is a NURBS cylinder. -/
 def solid (_ : Unit) : Res Solid := do
   let h := root 2 / 2
   let round : Array (P2 × Surd) := #[((0, 5), 1), ((-5, 5), h), ((-5, 0), 1), ((-5, -5), h), ((0, -5), 1),

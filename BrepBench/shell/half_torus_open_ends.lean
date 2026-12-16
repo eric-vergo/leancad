@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.shell.half_torus_open_ends
 
-/-- A half torus shelled open at both ends: a curved pipe. -/
+/-- A half torus shelled open at both ends into a curved pipe. -/
 def solid (_ : Unit) : Res Solid := (ring o zAxis 6 2 ∩ halfSpace (vec 0 (-1) 0) 0).shell 0.5 fun s => s.kind = "plane"
 
 def volume (_ : Unit) : Val :=

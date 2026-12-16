@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.torus_shrunk
 
-/-- A torus shrunk by 1.5. -/
+/-- A torus offset inward by 1.5. -/
 def solid (_ : Unit) : Res Solid := (ring o zAxis 10 3).sharply (-1.5) fun _ => false
 
 def volume (_ : Unit) : Val :=

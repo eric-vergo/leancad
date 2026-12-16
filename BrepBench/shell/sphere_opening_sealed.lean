@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.shell.sphere_opening_sealed
 
-/-- A ball cut by a plane and shelled open there, the cavity never reaching it. -/
+/-- A sphere cut by a plane and shelled open at the cut, the cavity never reaching it. -/
 def solid (_ : Unit) : Res Solid := (ball o 5 ∩ halfSpace zAxis 4.5).shell 1 (facing zAxis 4.5)
 
 def volume (_ : Unit) : Val :=
