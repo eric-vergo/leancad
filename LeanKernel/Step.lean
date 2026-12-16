@@ -225,6 +225,25 @@ def atan (x : Iv) : Iv :=
     if q ≤ 1 then Iv.atan q else Iv.ofRat (1 / 2) * Iv.pi - Iv.atan q⁻¹
   ⟨(one x.lo).lo, (one x.hi).hi⟩
 
+/-- A curve turned about the line through `c` along `a`. -/
+def turnedOn (c a : P3) (curve : Nat) : W Nat := do
+  let axis ← put ("AXIS1_PLACEMENT(''," ++ ref (← point c) ++ "," ++ ref (← direction a) ++ ")")
+  put ("SURFACE_OF_REVOLUTION(''," ++ ref curve ++ "," ++ ref axis ++ ")")
+
+/-- What is turned about its axis to a spheroid's parallel, from the one end of it to the other. It is no conic and no quotient of
+splines, so it is written by a spline near it. (The spheroid with how far off it the surface is says it exactly, but at the ends of
+the axis not all who read that find its way out.) -/
+def beside (c u w : P3) (long : Bool) (s : Surd) : W Nat := do
+  let (o, x, y) := (P3.float c, P3.float u, P3.float w)
+  let size := F3.len (if long then y else x)
+  let on := fun (t : Float) =>
+    let n := x.smul (t.cos / x.dot x) + y.smul (t.sin / y.dot y)
+    let p := o + x.smul t.cos + y.smul t.sin + n.smul (Surd.float s * size / F3.len n)
+    (⟨p.x, p.y, p.z⟩ : Net.Pt)
+  let tol := size * 1e-11
+  let quarter := Float.acos 0
+  Net.putChain (Net.fit (fun a b t => some (on (a + (b - a) * t))) tol (-quarter) quarter) tol
+
 /-- A surface, and whether it is written facing inward. `at_` is a point of the face on it. -/
 def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
   | .quad c a p q s => do
@@ -232,9 +251,7 @@ def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
     let a2 := a.dot a
     let up := overIv (lengthOf a)
     let e := across a
-    let turned := fun (curve : Nat) (inward : Bool) => do
-      let axis ← put ("AXIS1_PLACEMENT(''," ++ ref (← point c) ++ "," ++ ref (← direction a) ++ ")")
-      return (← put ("SURFACE_OF_REVOLUTION(''," ++ ref curve ++ "," ++ ref axis ++ ")"), inward)
+    let turned := fun (curve : Nat) (inward : Bool) => do return (← turnedOn c a curve, inward)
     if s.isZero then
       let way := if q.sign < 0 then -a else a
       let f ← frame (c - a.smul (p / q)) (way.cross e) way
@@ -256,6 +273,7 @@ def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
         let way := if below then -a else a
         let f ← frame o (way.cross e) way
         turned (← put ("HYPERBOLA(''," ++ ref f ++ "," ++ (← size (-(m / s) * a2)) ++ "," ++ (← size (-m)) ++ ")")) below
+  | .husk c u _ w long s => return (← turnedOn c w (← beside c u w long s), false)
   | .tube c u w => do
     let d ← put ("VECTOR(''," ++ ref (← direction (u.cross w)) ++ ",1.)")
     return (← put ("SURFACE_OF_LINEAR_EXTRUSION(''," ++ ref (← ellipse c u w) ++ "," ++ ref d ++ ")"), false)
@@ -413,6 +431,7 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
         let a := F3.unit (back p); let (e, g) := frameF a
         let flat := fun (q : F3) => let d := back q; let k := 1 / (1 - d.dot a + 1e-300); (k * d.dot e, k * d.dot g)
         (turned (areaF (l.map flat)) > 0) == ((u.cross v).dot w > 0)
+    | .husk .. => none
     | .saddle _ u v w =>
       let (u, v, w) := (P3.float u, P3.float v, P3.float w)
       let flat := fun (p : F3) => (p.dot u, p.dot v * (if (u.cross v).dot w > 0 then 1 else -1))
@@ -478,6 +497,10 @@ def partsOf (f : Face) : Res (List (List (List Coedge))) := do
 def seams : Surf → W (List (Nat × Bool))
   | .egg c u _ w => do
     let e ← edge (Curve.ellipse c u w) (some (.turn 0 (-1), .turn 0 1))
+    return [(e, true), (e, false)]
+  | .husk c u _ w long s => do
+    let tip := w.smul (1 + s * (← rootOf "a spheroid's half axes" ((if long then w.dot w else u.dot u) / w.dot w)))
+    let e ← put ("EDGE_CURVE(''," ++ ref (← vertex (c - tip)) ++ "," ++ ref (← vertex (c + tip)) ++ "," ++ ref (← beside c u w long s) ++ ",.T.)")
     return [(e, true), (e, false)]
   | .sphere c r2 => do
     let r ← rootOf "a ball's radius" r2
@@ -585,6 +608,7 @@ def body (b : Brep) : W (List Nat) := do
       let box ← match f.surf, loops with
         | .sphere c r2, _ => round c r2
         | .torus c _ R r, _ => pure <| some ((Box.point c).grow (up (R.abs + r)))
+        | .husk c u _ w long s, _ => pure <| some (Solid.Surf.huskBox c u w long s)
         | .quad c a p q s, [] =>
           let m := p - q * q / (4 * s)
           round (c + a.smul (-(q / (2 * s)))) (m - m / s * a.dot a)

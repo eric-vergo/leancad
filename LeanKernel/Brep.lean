@@ -335,7 +335,7 @@ def sideNear (s t : Surf) (p d : F3) : Int :=
 /-- The way out of a surface at a point nearly on it. -/
 def outward (s : Surf) (p : F3) : F3 :=
   match s with
-  | .torus _ _ R _ => if R.sign < 0 then (s.gradF p).smul (-1) else s.gradF p
+  | .torus _ _ R _ | .husk _ _ _ _ _ R => if R.sign < 0 then (s.gradF p).smul (-1) else s.gradF p
   | _ => s.gradF p
 
 /-- Whether a point nearly where a surface's polynomial is zero is by the surface itself, and not by the part of its zeros
@@ -561,6 +561,8 @@ def curvesOf (tab : List Surf) (rule : Rule) (a b : Surf × List Place) : Res (L
       | _ => "they cross in no line, circle or ellipse"
     let places := places.filter fun p => !p.bare
     if places.isEmpty then return []
+    -- (What is followed of a spheroid's parallel is not shown to be all there is, and finding nothing is not that nothing is there.)
+    if [a.1, b.1].any (· matches .husk ..) then throw s!"{a.1.told} and {b.1.told}: where they cross is not told"
     match places.mapM (·.box) with
     | some (box :: rest) =>
       let arcs := traced a.1 b.1 (rest.foldl Box.join box)
@@ -587,6 +589,11 @@ def wholeAt (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) : Res (Option
     | .egg c u v w =>
       let l : List (Rat × Rat × Rat) := [(3/5, 4/5, 0), (2/3, 2/3, 1/3), (-2/7, 3/7, 6/7), (1/9, -4/9, 8/9), (-6/11, -2/11, -9/11), (2/15, 14/15, -1/3)]
       pure (l.map fun (x, y, z) => c + u.smul (Surd.ofRat x) + v.smul (Surd.ofRat y) + w.smul (Surd.ofRat z))
+    | .husk c u _ w long s => do
+      -- (Round its middle.)
+      let r := (← rootOf "a spheroid's radius" (u.dot u)) + s * (← rootOf "a spheroid's half axis" (if long then w.dot w else u.dot u))
+      let g ← Curve.mkCircle c w (r * r)
+      pure ((spots 2).map fun (x, y) => g.point (.turn x y))
     | .quad c a p q s => do
       -- (Only one closed at both ends has no edge: a spheroid, about its middle.)
       if s.sign ≥ 0 then pure [] else

@@ -140,6 +140,7 @@ theorem plain_spec {s : Surf} (hs : s.Fit) {b : V3 Iv} {p : V3 ℝ} (k : b.Rel I
     have n : ¬ R.val < 0 := fun n => by
       have := (sign_lt hs.2.2.1).2 n; have := of_decide_eq_true h1; omega
     simp only [Surf.sideAt]; rw [ite_eq_right n, ite_eq_right (not_lt.2 l)]; exact z _
+  | husk => cases h
   | _ => exact z _
 
 /-- What `halfShare` works out, over the reals. -/
@@ -523,6 +524,13 @@ local instance : MeasurableSingletonClass SignType := ⟨fun _ => trivial⟩
 
 theorem sub_parts (a b : V3 ℝ) : (a - b).x = a.x - b.x ∧ (a - b).y = a.y - b.y ∧ (a - b).z = a.z - b.z := ⟨rfl, rfl, rfl⟩
 
+theorem husked_continuous (c x y z : P3) (long : Bool) (r : Surd) :
+    let t := fun p : R3 => Surf.husked x y z long r (V3.at_ p - V3.of c)
+    (Continuous fun p => (t p).1) ∧ (Continuous fun p => (t p).2.1) ∧ (Continuous fun p => (t p).2.2.1) ∧
+      (Continuous fun p => (t p).2.2.2.1) ∧ Continuous fun p => (t p).2.2.2.2 := by
+  cases long <;> refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp only [Surf.husked, Surf.parallel, V3.dot, V3.of, V3.at_, sub_parts, ite_true, ite_false, Bool.false_eq_true] <;> fun_prop
+
 theorem cutOff_measurable (s : Surf) (flip : Bool) : MeasurableSet (cutOff s flip) := by
   have m : Measurable fun p : R3 => s.sideAt (V3.at_ p) := by
     have sg : Measurable (SignType.sign : ℝ → SignType) := by
@@ -533,7 +541,9 @@ theorem cutOff_measurable (s : Surf) (flip : Bool) : MeasurableSet (cutOff s fli
       · convert measurableSet_Ioi (a := (0 : ℝ)) using 1; ext x; exact sign_eq_one_iff
     have v : Measurable fun p : R3 => SignType.sign (s.poly (V3.at_ p)) := by
       refine sg.comp (Continuous.measurable ?_)
-      cases s <;> simp only [Surf.poly, V3.dot, V3.of, V3.at_, sub_parts] <;> fun_prop
+      cases s with
+      | husk c x y z long r => exact (husked_continuous c x y z long r).1
+      | _ => simp only [Surf.poly, V3.dot, V3.of, V3.at_, sub_parts]; fun_prop
     cases s with
     | cone c a k2 =>
       refine Measurable.ite (measurableSet_lt (Continuous.measurable ?_) measurable_const) measurable_const v
@@ -546,6 +556,12 @@ theorem cutOff_measurable (s : Surf) (flip : Bool) : MeasurableSet (cutOff s fli
       refine Measurable.ite (MeasurableSet.const _) (Measurable.ite neg ((measurable_of_countable _).comp v)
         (Measurable.ite ((measurableSet_eq_fun k measurable_const).inter (v (measurableSet_singleton 0))) measurable_const
           measurable_const)) (Measurable.ite neg measurable_const v)
+    | husk c x y z long r =>
+      obtain ⟨k1, k2, k3, k4, k5⟩ := husked_continuous c x y z long r
+      exact (measurable_of_countable fun t : SignType × SignType × SignType × SignType × SignType =>
+        Surf.huskSide (decide (r.val < 0)) t.1 t.2.1 t.2.2.1 t.2.2.2.1 t.2.2.2.2).comp
+          ((sg.comp k1.measurable).prodMk ((sg.comp k2.measurable).prodMk ((sg.comp k3.measurable).prodMk
+            ((sg.comp k4.measurable).prodMk (sg.comp k5.measurable)))))
     | _ => exact v
   cases flip
   · have e : cutOff s false = (fun p => s.sideAt (V3.at_ p)) ⁻¹' {x | x ≤ 0} := by ext p; simp [cutOff]

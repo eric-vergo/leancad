@@ -88,6 +88,8 @@ inductive Held where
   | quad (c a : F3) (j k q p : Float)
   /-- `x² + y² + g z² - e`, or `z - x y`, of `x = i (u · w)`, `y = j (v · w)`, `z = k (t · w)` -/
   | axes (c u v t : F3) (i j k g e : Float) (saddle : Bool)
+  /-- A spheroid's parallel, its numbers as they are. -/
+  | husk (s : Surf)
 
 def Surf.held (s : Surf) : Held :=
   match s with
@@ -114,6 +116,7 @@ def Surf.held (s : Surf) : Held :=
     .axes (P3.float c) (P3.float (w.cross m)) (P3.float (m.cross u)) (P3.float (u.cross w)) k k k (-1) 0 false
   | .egg c u v w => .axes (P3.float c) (P3.float u) (P3.float v) (P3.float w)
       (Surd.float (1 / u.dot u)) (Surd.float (1 / v.dot v)) (Surd.float (1 / w.dot w)) 1 1 false
+  | .husk .. => .husk s
   | .saddle c u v w => .axes (P3.float c) (P3.float u) (P3.float v) (P3.float w)
       (Surd.float (1 / u.dot u)) (Surd.float (1 / v.dot v)) (Surd.float (1 / w.dot w)) 1 1 true
 
@@ -136,6 +139,7 @@ def Held.poly {α : Type} [Arith α] (of : Float → α) (s : Held) (p : V3 α) 
     let w := p - all c
     let h := of j * (all a).dot w
     w.dot w - of k * (h * h) - of q * h - of r
+  | .husk s => s.poly p
   | .axes c u v t i j k g e saddle =>
     let w := p - all c
     let x := of i * (all u).dot w
@@ -364,6 +368,13 @@ def Surf.sheet (s : Surf) (b : Box) : Chart :=
   | .horn c u w m =>
     let (c, u, w, m) := (P3.float c, P3.float u, P3.float w, P3.float m)
     ⟨fun t => line c (F3.unit (m + u.smul (t + off).cos + w.smul (t + off).sin)), 0, tau⟩
+  | .husk c u v w long s =>
+    let (c, u, v, w) := (P3.float c, P3.float u, P3.float v, P3.float w)
+    let (a, b) := (F3.len u, F3.len w); let d := Surd.float s * (if long then b else a)
+    ⟨fun t =>
+      let n := ((t.cos / a) ^ 2 + (t.sin / b) ^ 2).sqrt
+      let k := t.cos * (1 + d / (a * a * n))
+      .ring (c + w.smul (t.sin * (1 + d / (b * b * n)))) (u.smul k) (v.smul k), -tau / 4, tau / 4⟩
   | .sphere c r2 =>
     let a := F3.unit ⟨0.3127, 0.4519, 0.8351⟩; let (e, f) := frameF a; let c := P3.float c; let r := (Surd.float r2).sqrt
     ⟨fun u => .ring (c + a.smul (r * u.sin)) (e.smul (r * u.cos)) (f.smul (r * u.cos)), -tau / 4, tau / 4⟩
@@ -555,7 +566,7 @@ def arcsOf (s t : Surf) (b : Box) : List Arc := Id.run do
 /-- Which of two surfaces is followed by its own lines or circles: one the other meets in few
 places, and with no end or tip of its own where that can be. -/
 def Surf.rank : Surf → Nat
-  | .cyl .. => 0 | .tube .. | .trough .. => 0 | .torus .. => 2 | .quad .. => 3 | .cone .. | .horn .. => 1 | .sphere .. => 4 | .plane .. => 5 | .egg .. => 4 | .saddle .. => 6
+  | .cyl .. => 0 | .tube .. | .trough .. => 0 | .torus .. => 2 | .quad .. => 3 | .cone .. | .horn .. => 1 | .sphere .. => 4 | .plane .. => 5 | .egg .. => 4 | .saddle .. => 6 | .husk .. => 4
 
 def traced (s t : Surf) (b : Box) : List Arc :=
   let first : Bool := match s, t with

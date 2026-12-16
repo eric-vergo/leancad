@@ -434,6 +434,31 @@ def turned (s : Solid) (cos sin : Surd) : Res Solid :=
 
 /-! ### Faces moved -/
 
+/-- A spheroid by its middle and three half axes, the last along its axis, the first two of one length; and whether the last is
+longer. -/
+def Surf.spheroid? : Surf → Res (Option (P3 × P3 × P3 × P3 × Bool))
+  | .quad c a p q s => do
+    let m := p - q * q / (4 * s)
+    if s.sign ≥ 0 || m.sign ≤ 0 then return none
+    let o := c + a.smul (-(q / (2 * s)))
+    let .circle _ _ u v _ ← Curve.mkCircle o a m | throw "no circle"
+    let w := a.smul (← rootOf "a spheroid's length" (-(m / s)))
+    return some (o, u, v, w, decide ((w.dot w - u.dot u).sign > 0))
+  | _ => return none
+
+/-- A spheroid's parallel, from one at `s` by `t`. -/
+def Surf.huskOut (c u v w : P3) (long : Bool) (s t : Surd) : Res Surf := do
+  let (short, far) := if long then (u, w) else (w, u)
+  let len ← rootOf "a spheroid's half axis" (far.dot far)
+  let s := s + t / len
+  if s.isZero then return .quad c w (u.dot u) 0 (-(u.dot u))
+  if (s + short.dot short / far.dot far).sign < 0 then throw "a spheroid's surface moved in past where its normals meet"
+  return .husk c u v w long s
+
+/-- A box round a spheroid's parallel. -/
+def Surf.huskBox (c u w : P3) (long : Bool) (s : Surd) : Box :=
+  (Box.point c).grow (Iv.sqrtOfSquare (.ofSurd ((if long then w.dot w else u.dot u) * ((1 + s) * (1 + s))))).hi
+
 /-- A surface moved out along its normals by `t`, in where it is below zero; none where nothing
 is left of what it holds. -/
 def Surf.out (s : Surf) (t : Surd) : Res (Option Surf) := do
@@ -453,7 +478,13 @@ def Surf.out (s : Surf) (t : Surd) : Res (Option Surf) := do
     let r := r + t
     if r.sign ≤ 0 then return none
     return some (.torus c a R r)
-  | _ => throw s!"a {s.kind}'s surface moved out is none of these"
+  | .husk c u v w long s => return some (← Surf.huskOut c u v w long s t)
+  | _ =>
+    let some (c, u, v, w, long) ← Surf.spheroid? s | throw s!"a {s.kind}'s surface moved out is none of these"
+    if (u.dot u - w.dot w).isZero then
+      let r := (← rootOf "a ball's radius" (u.dot u)) + t
+      return if r.sign ≤ 0 then none else some (.sphere c (r * r))
+    return some (← Surf.huskOut c u v w long 0 t)
 
 /-- A box that holds all a boundary bounds, where one is told: it holds the edges, and of the faces those that may go on
 past their edges. A flat face, a cylinder's or a cone's is drawn by straight lines from edge to edge, or to the cone's apex. -/
@@ -466,6 +497,7 @@ def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
   let faces ← (b.surfs.zipIdx.filter fun (_, i) => used.contains i || b.whole.any (·.1 = i)).mapM fun (s, _) => match s with
     | .plane .. | .cyl .. | .tube .. | .trough .. => some []
     | .cone c _ _ | .horn c _ _ _ => some [Box.point c]
+    | .husk c u _ w long s => some [Surf.huskBox c u w long s]
     | .sphere c r2 => some [(Box.point c).grow (Iv.sqrtOfSquare (.ofSurd r2)).hi]
     | .torus c _ R r => some [(Box.point c).grow (up (R.abs + r))]
     | _ => none

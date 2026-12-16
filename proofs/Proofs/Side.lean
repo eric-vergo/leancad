@@ -51,12 +51,42 @@ def Surf.Fit : Surf → Prop
   | .trough c u w => c.Fit ∧ u.Fit ∧ w.Fit
   | .horn c u w m => c.Fit ∧ u.Fit ∧ w.Fit ∧ m.Fit
   | .egg c u v w => c.Fit ∧ u.Fit ∧ v.Fit ∧ w.Fit
+  | .husk c u v w _ s => c.Fit ∧ u.Fit ∧ v.Fit ∧ w.Fit ∧ s.Fit
   | .saddle c u v w => c.Fit ∧ u.Fit ∧ v.Fit ∧ w.Fit
 
 theorem Alike.twice (h : Alike R) {c : P3} {r s : Surd} (hc : c.Fit) (hr : r.Fit) (hs : s.Fit) {p : V3 α} {q : V3 β}
     (k : p.Rel R q) : R (Surf.twice c r s p) (Surf.twice c r s q) :=
   h.add (h.dot (h.sub3 k (h.of3 hc)) (h.sub3 k (h.of3 hc)))
     (h.of (Surd.sub_fit (Surd.mul_fit hr hr).1 (Surd.mul_fit hs hs).1).1)
+
+/-- Five numbers told alike. -/
+def Five (R : α → β → Prop) (a : α × α × α × α × α) (b : β × β × β × β × β) : Prop :=
+  R a.1 b.1 ∧ R a.2.1 b.2.1 ∧ R a.2.2.1 b.2.2.1 ∧ R a.2.2.2.1 b.2.2.2.1 ∧ R a.2.2.2.2 b.2.2.2.2
+
+theorem Alike.parallel (h : Alike R) {a b : α} {a' b' : β} (ha : R a a') (hb : R b b') {k s : Surd} (hk : k.Fit) (hs : s.Fit) :
+    Five R (Surf.parallel a b k s) (Surf.parallel a' b' k s) := by
+  have n : ∀ q : ℕ, [q.AtLeastTwo] → (OfNat.ofNat q : Surd).Fit := fun q _ => Surd.fit_ofRat _
+  have one : (1 : Surd).Fit := Surd.fit_ofRat 1
+  have two := (Surd.mul_fit (n 2) hk).1
+  have ss := (Surd.mul_fit hs hs).1
+  have kb := h.mul (h.of hk) hb
+  have c2 := h.add (h.add ha kb) (h.of (Surd.sub_fit (Surd.sub_fit two one).1 ss).1)
+  have c1 := h.add (h.sub (h.mul kb (h.of (Surd.sub_fit one two).1)) (h.mul (h.of hk) ha))
+    (h.of (Surd.mul_fit (Surd.sub_fit hk ss).1 (Surd.sub_fit one hk).1).1)
+  have c0 := h.mul kb (h.of (Surd.mul_fit hk (Surd.sub_fit hk one).1).1)
+  exact ⟨h.sub (h.sub (h.sub (h.add (h.mul (h.mul c2 c2) (h.mul c1 c1)) (h.mul (h.of (n 4)) (h.mul c1 (h.mul c1 c1))))
+    (h.mul (h.of (n 4)) (h.mul (h.mul c2 (h.mul c2 c2)) c0))) (h.mul (h.of (n 18)) (h.mul (h.mul c2 c1) c0)))
+    (h.mul (h.of (n 27)) (h.mul c0 c0)), h.sub (h.add ha hb) (h.of one), c2, c1, c0⟩
+
+theorem Alike.husked (h : Alike R) {u v w : P3} {long : Bool} {s : Surd} (hu : u.Fit) (hv : v.Fit) (hw : w.Fit) (hs : s.Fit)
+    {d : V3 α} {e : V3 β} (k : d.Rel R e) : Five R (Surf.husked u v w long s d) (Surf.husked u v w long s e) := by
+  have x := h.mul (h.of (fit_inv (fit_dot hu hu))) (h.dot (h.of3 hu) k)
+  have y := h.mul (h.of (fit_inv (fit_dot hv hv))) (h.dot (h.of3 hv) k)
+  have z := h.mul (h.of (fit_inv (fit_dot hw hw))) (h.dot (h.of3 hw) k)
+  have r := h.add (h.mul x x) (h.mul y y)
+  cases long
+  · exact h.parallel r (h.mul z z) (Surd.div_spec (fit_dot hw hw) (fit_dot hu hu)).1 hs
+  · exact h.parallel (h.mul z z) r (Surd.div_spec (fit_dot hu hu) (fit_dot hw hw)).1 hs
 
 /-- **A surface's polynomial is one and the same, in whatever it is worked out.** -/
 theorem Alike.poly (h : Alike R) {s : Surf} (hs : s.Fit) {p : V3 α} {q : V3 β} (k : p.Rel R q) : R (s.poly p) (s.poly q) := by
@@ -108,6 +138,7 @@ theorem Alike.poly (h : Alike R) {s : Surf} (hs : s.Fit) {p : V3 α} {q : V3 β}
     have y := h.mul (h.of (fit_inv (fit_dot hs.2.2.1 hs.2.2.1))) (h.dot (h.of3 hs.2.2.1) d)
     have z := h.mul (h.of (fit_inv (fit_dot hs.2.2.2 hs.2.2.2))) (h.dot (h.of3 hs.2.2.2) d)
     exact h.sub (h.add (h.add (h.mul x x) (h.mul y y)) (h.mul z z)) (h.of one)
+  | husk c u v w long s => exact (h.husked hs.2.1 hs.2.2.1 hs.2.2.2.1 hs.2.2.2.2 (h.sub3 k (h.of3 hs.1))).1
   | saddle c u v w =>
     have d := h.sub3 k (h.of3 hs.1)
     have x := h.mul (h.of (fit_inv (fit_dot hs.2.1 hs.2.1))) (h.dot (h.of3 hs.2.1) d)
@@ -145,11 +176,18 @@ noncomputable def Surf.sideAt (s : Surf) (p : V3 ℝ) : SignType :=
   | .torus c _ R r =>
     let k := Surf.twice c R r p
     if R.val < 0 then (if k < 0 then -v else if k = 0 ∧ v = 0 then 0 else 1) else if k < 0 then -1 else v
+  | .husk c u v w long s =>
+    let t := Surf.husked u v w long s (p - V3.of c)
+    Surf.huskSide (decide (s.val < 0)) (SignType.sign t.1) (SignType.sign t.2.1) (SignType.sign t.2.2.1) (SignType.sign t.2.2.2.1)
+      (SignType.sign t.2.2.2.2)
   | _ => v
 
 theorem sign_lt {x : Surd} (h : x.Fit) : x.sign < 0 ↔ x.val < 0 := by
   have z : ∀ s : SignType, (s : ℤ) < 0 ↔ s = -1 := by decide
   rw [Surd.sign_spec h, z, sign_eq_neg_one_iff]
+
+theorem huskSide_int : ∀ (i : Bool) (v o c2 c1 c0 : SignType),
+    Surf.huskSide i (v : ℤ) (o : ℤ) (c2 : ℤ) (c1 : ℤ) (c0 : ℤ) = ((Surf.huskSide i v o c2 c1 c0 : SignType) : ℤ) := by decide
 
 /-- **The side the kernel tells is the side the point is on.** -/
 theorem side_spec {s : Surf} (hs : s.Fit) {p : P3} (hp : p.Fit) : s.side p = (s.sideAt p.real : ℤ) := by
@@ -174,6 +212,14 @@ theorem side_spec {s : Surf} (hs : s.Fit) {p : P3} (hp : p.Fit) : s.side p = (s.
     rw [e]
     generalize SignType.sign ((Surf.torus c a R r).poly p.real) = w
     split_ifs <;> first | rfl | (cases w <;> rfl)
+  | husk m x₁ x₂ x₃ long r =>
+    have f := is_alike.husked (u := x₁) (v := x₂) (w := x₃) (long := long) hs.2.1 hs.2.2.1 hs.2.2.2.1 hs.2.2.2.2 (is_alike.sub3 k (is_alike.of3 hs.1))
+    have g : ∀ {x : Surd} {y : ℝ}, Is x y → x.sign = (SignType.sign y : ℤ) := fun i => by rw [Surd.sign_spec i.1, i.2]
+    change (let t := Surf.husked x₁ x₂ x₃ long r (p - V3.of m)
+      Surf.huskSide (decide (r.sign < 0)) t.1.sign t.2.1.sign t.2.2.1.sign t.2.2.2.1.sign t.2.2.2.2.sign) = _
+    dsimp only
+    rw [g f.1, g f.2.1, g f.2.2.1, g f.2.2.2.1, g f.2.2.2.2, huskSide_int, decide_eq_decide.2 (sign_lt hs.2.2.2.2)]
+    rfl
   | _ => exact e
 
 /-- **What is told of a whole box is so at each point of it.** -/
@@ -235,6 +281,39 @@ theorem sideIv_spec {s : Surf} (hs : s.Fit) {b : V3 Iv} {p : V3 ℝ} (k : b.Rel 
         · rw [sq (le_antisymm (not_lt.1 c0) (not_lt.1 a1)), sign_eq_neg_one_iff] at m
           exact absurd m (not_lt.2 (mul_self_nonneg _))
     · rw [ite_eq_left (en c2.1), ite_eq_left (en c2.1), pos c2.2]; simp
+  | husk m x₁ x₂ x₃ long r =>
+    have f := holds_alike.husked (u := x₁) (v := x₂) (w := x₃) (long := long) hs.2.1 hs.2.2.1 hs.2.2.2.1 hs.2.2.2.2 (holds_alike.sub3 k (holds_alike.of3 hs.1))
+    have lo : ∀ {x : Iv} {y : ℝ}, Iv.Holds x y → 0 < x.lo → SignType.sign y = 1 := fun i l => sign_pos (lt_of_lt_of_le (by exact_mod_cast l) i.1)
+    have hi : ∀ {x : Iv} {y : ℝ}, Iv.Holds x y → x.hi < 0 → SignType.sign y = -1 := fun i l => sign_neg (i.2.trans_lt (by exact_mod_cast l))
+    have far : ∀ o c2 c1 c0 : SignType, c2 = 1 ∨ c1 = 1 → (o = 1 → Surf.huskSide false 1 o c2 c1 c0 = 1) ∧
+        (o = -1 → Surf.huskSide true 1 o c2 c1 c0 = -1) := by decide
+    have out : ∀ v o c2 c1 c0 : SignType, (o = 1 → Surf.huskSide true v o c2 c1 c0 = 1) ∧ (o = -1 → Surf.huskSide false v o c2 c1 c0 = -1) := by decide
+    have by_ : ∀ v o c2 c1 c0 : SignType, v = -1 ∨ c2 = -1 ∧ c1 = -1 →
+        Surf.huskSide true v o c2 c1 c0 = 1 ∧ Surf.huskSide false v o c2 c1 c0 = -1 := by decide
+    have sg : r.sign < 0 ↔ r.val < 0 := sign_lt hs.2.2.2.2
+    change (let t := Surf.husked x₁ x₂ x₃ long r (b - V3.of m)
+      let far := decide (t.1.lo > 0) && (decide (t.2.2.1.lo > 0) || decide (t.2.2.2.1.lo > 0))
+      let near := decide (t.1.hi < 0) || (decide (t.2.2.1.hi < 0) && decide (t.2.2.2.1.hi < 0))
+      if r.sign < 0 then if decide (t.2.1.lo > 0) || near then some false else if decide (t.2.1.hi < 0) && far then some true else none
+      else if decide (t.2.1.hi < 0) || near then some true else if decide (t.2.1.lo > 0) && far then some false else none) = some w at h
+    simp only [sg, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_iff] at h
+    change Surf.huskSide (decide (r.val < 0)) _ _ _ _ _ = _
+    have nearer := fun x => by_ (SignType.sign (Surf.husked x₁ x₂ x₃ long r (p - V3.of m)).1) (SignType.sign (Surf.husked x₁ x₂ x₃ long r (p - V3.of m)).2.1)
+      (SignType.sign (Surf.husked x₁ x₂ x₃ long r (p - V3.of m)).2.2.1) (SignType.sign (Surf.husked x₁ x₂ x₃ long r (p - V3.of m)).2.2.2.1)
+      (SignType.sign (Surf.husked x₁ x₂ x₃ long r (p - V3.of m)).2.2.2.2) (Or.imp (hi f.1) (And.imp (hi f.2.2.1) (hi f.2.2.2.1)) x)
+    split_ifs at h with c0 c1 c2 c1 c2 <;> obtain rfl := Option.some.inj h
+    · rw [decide_eq_true c0]
+      rcases c1 with c1 | c1
+      · exact (out _ _ _ _ _).1 (lo f.2.1 c1)
+      · exact (nearer c1).1
+    · rw [decide_eq_true c0, lo f.1 c2.2.1]
+      exact (far _ _ _ _ (c2.2.2.imp (lo f.2.2.1) (lo f.2.2.2.1))).2 (hi f.2.1 c2.1)
+    · rw [decide_eq_false c0]
+      rcases c1 with c1 | c1
+      · exact (out _ _ _ _ _).2 (hi f.2.1 c1)
+      · exact (nearer c1).2
+    · rw [decide_eq_false c0, lo f.1 c2.2.1]
+      exact (far _ _ _ _ (c2.2.2.imp (lo f.2.2.1) (lo f.2.2.2.1))).1 (lo f.2.1 c2.1)
   | _ =>
     simp only [Surf.sideIv] at h
     split_ifs at h with c1 c2 <;> obtain rfl := Option.some.inj h

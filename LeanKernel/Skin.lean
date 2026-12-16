@@ -200,6 +200,17 @@ def slab (f : Face) (loops : List (List Coedge)) (t : Surd) (inward : Bool) : Re
       return if lo.sign > 0 then whole hi \ whole lo else whole hi
     turned c a t' along all
   | .cyl c a _ | .cone c a _ => turned c a t' along all
+  | .quad .. | .husk .. =>
+    if !all.isEmpty then throw s!"a part of a {f.surf.kind}'s face moved along its normals is not done"
+    let some moved ← Solid.Surf.out f.surf t' | throw "a face moved in to nothing"
+    let (lo, hi) := if along then (f.surf, moved) else (moved, f.surf)
+    let box ← match hi with
+      | .husk c u _ w long s => pure (Surf.huskBox c u w long s)
+      | .sphere c r2 => pure ((Box.point c).grow (Iv.sqrtOfSquare (.ofSurd r2)).hi)
+      | s => do
+        let some (c, u, _, w, long) ← Surf.spheroid? s | throw "a surface without end"
+        pure (Surf.huskBox c u w long 0)
+    return prim [(hi, false), (lo, true)] (some box)
   | _ => throw s!"a {f.surf.kind}'s face moved along its normals is none of these surfaces"
 where
   /-- A face about an axis between circles about it, whole or between two of its sections. -/
@@ -380,7 +391,7 @@ def shrunk (s : Solid) (t : Surd) : Res Solid := do
       let l ← sides.mapM fun (s, flip) => do
         match s with
         | .plane n d => return (← Solid.Surf.out (if flip then .plane (-n) (-d) else s) (-t)).map (·, false)
-        | .sphere .. | .cyl .. => return (← Solid.Surf.out s (if flip then t else -t)).map (·, flip)
+        | .sphere .. | .cyl .. | .quad .. | .husk .. => return (← Solid.Surf.out s (if flip then t else -t)).map (·, flip)
         | .cone .. => if flip then return none else return (← Solid.Surf.out s (-t)).map (·, false)
         | _ => return none
       return if l.all (·.isSome) then some (prim (l.filterMap id) box) else none

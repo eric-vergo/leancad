@@ -610,6 +610,15 @@ def ringPatch (f : Face) (c a : P3) (len R r : Surd) : Res (Val × Val × Int) :
   return (area, signed f.out about - Val.ofSurd (Surd.ofRat k) * whole.2,
     max 1 (own.length + (if split then round.length else round.length + 1) / 2))
 
+/-- Whether all its edges lie in one plane through `c`, and it is to one side only of each. Of a surface that is its own image
+through `c`, the face is then the half to one side of that plane: the other half is its image. (An edge it is to both sides of, as
+where another surface only touches it, is a slit and parts nothing.) -/
+def halved (f : Face) (c : P3) : Bool :=
+  let all := f.loops.flatten
+  all.all (fun e => (all.filter fun d => { d with fwd := e.fwd }.is e).length = 1) && match all.mapM (·.edge.curve.frame?) with
+  | some l@((_, u, w) :: _) => let n := u.cross w; l.all fun (o, u, w) => n.parallel (u.cross w) && (n.dot (o - c)).isZero
+  | _ => false
+
 def measure (f : Face) : Res Part := do
   let crossings ← f.loops.mapM runs
   let traced := crossings.flatMap (·.2)
@@ -691,11 +700,23 @@ def measure (f : Face) : Res Part := do
     let way : Surd := if ((u.cross w).dot m).sign > 0 then 1 else -1
     let area := Val.sum (← all.mapM (sliceFrom c u w m))
     return ⟨vector, some (signed f.out (Val.ofSurd (-way) * area)), 0, c, if f.loops.length = 1 then 1 else bands (f.loops.map fun l => timesRound c (u.cross w) l ≠ 0) true⟩
+  | .husk c u v w long s =>
+    if !all.isEmpty then throw "a part of a spheroid's parallel is not measured"
+    -- From the spheroid's own by how far `d` out it is (Steiner): `V + S d + M d² + 4/3 π d³` and `S + 2 M d + 4 π d²`, `M` half of what
+    -- its two bends come to all over it.
+    let len := fun (a : P3) => rootOf "a spheroid's half axis" (a.dot a)
+    let (a, c') := (← len u, ← len w)
+    let d := s * (if long then c' else a)
+    let off ← rootOf "a spheroid's focus" (a * a - c' * c').abs
+    let part := if long then Val.acosh (c' / a) else Val.acos (c' / a)
+    let mean := Val.ofSurd (2 * c') * Val.pi + Val.ofSurd (2 * a * a / off) * Val.pi * part
+    let own := Val.ofSurd (2 * a * a) * Val.pi + Val.ofSurd (2 * a * c' * c' / off) * Val.pi * (if long then Val.acos (a / c') else Val.acosh (a / c'))
+    let area := own + Val.ofSurd (2 * d) * mean + Val.ofSurd (4 * d * d) * Val.pi
+    let volume := Val.ofSurd (4 * a * a * c' / 3) * Val.pi + Val.ofSurd d * own + Val.ofSurd (d * d) * mean + Val.ofSurd (4 * d * d * d / 3) * Val.pi
+    return ⟨vector, some area, signed f.out (3 * volume), c, 1⟩
   | .egg c u v w =>
     -- (A plane through the middle halves it. How much of it another cuts off no integral here tells.)
-    let half := match f.loops with
-      | [[e]] => e.edge.ends.isNone && e.edge.curve.frame?.any fun (o, u, w) => ((u.cross w).dot (c - o)).isZero
-      | _ => false
+    let half := f.halved c
     if !(all.isEmpty || half) then throw "an ellipsoid's face whose edge is not about its middle is not measured"
     let share : Surd := if half then Surd.ofRat (1 / 2) else 1
     let size := (u.cross v).dot w
@@ -760,6 +781,9 @@ def measure (f : Face) : Res Part := do
     if all.isEmpty && (R - r).sign ≥ 0 then
       let area := 2 * Val.pi * ring
       return ⟨vector, area, signed f.out (Val.ofSurd (Surd.ofRat (3 / 2) * r) * area), c, 1⟩
+    if (R - r).sign > 0 && f.halved c then
+      let area := Val.pi * ring
+      return ⟨vector, area, signed f.out (Val.ofSurd (Surd.ofRat (3 / 2) * r) * area), c, 1⟩
     if all.any fun e => e.edge.ends.isSome then
       let (area, about, parts) ← ringPatch f c a len R r
       return ⟨vector, area, signed f.out about, c, parts⟩
@@ -794,7 +818,7 @@ def Brep.measure (b : Brep) : Res Report := do
   let parts ← faces.mapM fun f => do return (f.surf.kind, ← f.measure)
   let third := fun (p : Face.Part) =>
     Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of p.centre).dot p.vector + p.about)
-  let kinds := ["plane", "cylinder", "cone", "sphere", "torus", "quadric", "elliptic cylinder", "parabolic cylinder", "oblique cone", "ellipsoid", "saddle"].filterMap fun k =>
+  let kinds := ["plane", "cylinder", "cone", "sphere", "torus", "quadric", "elliptic cylinder", "parabolic cylinder", "oblique cone", "spheroid's parallel", "ellipsoid", "saddle"].filterMap fun k =>
     let n : Int := (parts.filter (·.1 = k)).foldl (fun n p => n + p.2.parts) 0
     if n = 0 then none else some (k, n)
   return ⟨Val.sum (parts.map fun p => third p.2), (parts.mapM fun (p : String × Face.Part) => p.2.area).map Val.sum, kinds,

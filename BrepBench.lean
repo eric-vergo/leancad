@@ -214,6 +214,8 @@ import BrepBench.offset.blind_bored_block_grown
 import BrepBench.offset.blind_bored_block_grown_past_its_bore
 import BrepBench.offset.box_grown
 import BrepBench.offset.box_shrunk
+import BrepBench.offset.box_with_a_spheroidal_cavity_grown
+import BrepBench.offset.box_with_a_spheroidal_cavity_shrunk
 import BrepBench.offset.cone_grown
 import BrepBench.offset.cylinder_grown
 import BrepBench.offset.drilled_plate_grown
@@ -236,6 +238,7 @@ import BrepBench.offset.l_block_rounded_inside_grown_past_its_round
 import BrepBench.offset.l_block_shrunk
 import BrepBench.offset.napkin_ring_grown
 import BrepBench.offset.nurbs_ball_grown
+import BrepBench.offset.oblate_spheroid_grown
 import BrepBench.offset.plate_with_a_square_hole_grown
 import BrepBench.offset.plus_shaped_plate_grown
 import BrepBench.offset.plus_shaped_plate_shrunk
@@ -276,6 +279,7 @@ import BrepBench.scale.cylinders_crossed_a_million_from_the_origin
 import BrepBench.scale.drilled_plate_grown_by_its_hole_ten_times_larger
 import BrepBench.scale.micron_balls_united
 import BrepBench.scale.micron_cylinders_crossed
+import BrepBench.scale.villarceau_half_torus_ten_thousand_times_larger
 import BrepBench.scale.viviani_common_a_thousand_times_larger
 import BrepBench.scale.viviani_cut_a_thousand_times_larger
 import BrepBench.scale.viviani_union_a_thousand_times_larger
@@ -315,6 +319,8 @@ import BrepBench.shell.l_block_open_at_its_step_outward_sharp
 import BrepBench.shell.l_block_open_at_its_step_sharp
 import BrepBench.shell.l_block_open_top
 import BrepBench.shell.l_block_open_top_sharp
+import BrepBench.shell.oblate_spheroid_hollowed
+import BrepBench.shell.prolate_spheroid_hollowed
 import BrepBench.shell.puck_bottom_rounded_shelled_open_past_its_round
 import BrepBench.shell.round_consumed
 import BrepBench.shell.round_shrunk_to_an_edge
@@ -425,6 +431,7 @@ import BrepBench.tangent.tangent_tee_union
 import BrepBench.tangent.thin_lens
 import BrepBench.tangent.torus_in_drum
 import BrepBench.tangent.torus_through_a_square_slab
+import BrepBench.tangent.villarceau_half_torus
 import BrepBench.tangent.viviani_common
 import BrepBench.tangent.viviani_cut
 import BrepBench.tangent.viviani_union
@@ -689,6 +696,8 @@ def all : List Case := case_files
   offset.blind_bored_block_grown_past_its_bore
   offset.box_grown
   offset.box_shrunk
+  offset.box_with_a_spheroidal_cavity_grown
+  offset.box_with_a_spheroidal_cavity_shrunk
   offset.cone_grown
   offset.cylinder_grown
   offset.drilled_plate_grown
@@ -711,6 +720,7 @@ def all : List Case := case_files
   offset.l_block_shrunk
   offset.napkin_ring_grown
   offset.nurbs_ball_grown
+  offset.oblate_spheroid_grown
   offset.plate_with_a_square_hole_grown
   offset.plus_shaped_plate_grown
   offset.plus_shaped_plate_shrunk
@@ -751,6 +761,7 @@ def all : List Case := case_files
   scale.drilled_plate_grown_by_its_hole_ten_times_larger
   scale.micron_balls_united
   scale.micron_cylinders_crossed
+  scale.villarceau_half_torus_ten_thousand_times_larger
   scale.viviani_common_a_thousand_times_larger
   scale.viviani_cut_a_thousand_times_larger
   scale.viviani_union_a_thousand_times_larger
@@ -790,6 +801,8 @@ def all : List Case := case_files
   shell.l_block_open_at_its_step_sharp
   shell.l_block_open_top
   shell.l_block_open_top_sharp
+  shell.oblate_spheroid_hollowed
+  shell.prolate_spheroid_hollowed
   shell.puck_bottom_rounded_shelled_open_past_its_round
   shell.round_consumed
   shell.round_shrunk_to_an_edge
@@ -900,6 +913,7 @@ def all : List Case := case_files
   tangent.thin_lens
   tangent.torus_in_drum
   tangent.torus_through_a_square_slab
+  tangent.villarceau_half_torus
   tangent.viviani_common
   tangent.viviani_cut
   tangent.viviani_union

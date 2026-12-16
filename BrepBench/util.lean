@@ -53,6 +53,12 @@ def spheroid (a c : Surd) : Solid :=
   let r := up a
   prim [(.quad o zAxis (a * a) 0 (-(a * a) / (c * c)), false)] (some ⟨(-r, -r, -(up c)), (r, r, up c)⟩)
 
+/-- The flat spheroid's area (6 about, 3 up), and half of what its two bends come to over it; and the long one's (3 and 6). -/
+def flatArea : Val := 72 * π + 12 * √3 * π * ln (2 + √3)
+def flatBend : Val := 6 * π + 8 * √3 * π * π / 3
+def longArea : Val := 18 * π + 8 * √3 * π * π
+def longBend : Val := 12 * π + 2 * √3 * π * ln (2 + √3)
+
 /-- A ring of square section between the radii 8 and 12, from -1 to 1 up, its first 60°. -/
 def ringPart : Solid := (revolve [(8, -1), (12, -1), (12, 1), (8, 1)]).sector (cosd 60) (sind 60)
 /-- A drum's outline up its one side, its foot at the origin. -/

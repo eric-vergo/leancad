@@ -237,6 +237,12 @@ def handChecks : List (String × Res Solid × Val) :=
   let clip := [Leg.arc o false (gap 10 (-1)), .to (gap 5 (-1)), .arc o true (gap 5 1), .to (gap 10 1)]
   let slot := [Leg.arc o true (p (-5) 0), .to (p (-1) 0), .to (p (-1) 3), .to (p 1 3), .to (p 1 0), .to (p 5 0)]
   [("a ring and a bore that touches it, cut", .ok (cuts big [donut, c 0 0 (-9) 0 0 9 2]), n 5832 - n 72 * π - n 6 * π * π),
+   ("a spheroid's parallel, turned, twice as large and moved", do
+      (← (BrepBench.spheroid 6 3).grown 1).placed (vec 1 2 3) (vec (6 / 5) (8 / 5) 0) (vec (-(8 / 5)) (6 / 5) 0) (vec 0 0 2),
+     8 * (144 * π + BrepBench.flatArea + BrepBench.flatBend + 4 * π / 3)),
+   ("a spheroid grown in two steps", do (← (BrepBench.spheroid 6 3).grown (1 / 2)).grown (1 / 2),
+     144 * π + BrepBench.flatArea + BrepBench.flatBend + 4 * π / 3),
+   ("a spheroid grown and shrunk back", do (← (BrepBench.spheroid 6 3).grown 1).shrunk 1, 144 * π),
    ("a ring and a slab on it, cut", .ok (cuts big [donut, b (-9) (-9) 1 9 9 2]), n (5832 - 324) - n 6 * π * π),
    ("a ring and a plate on it, cut as one", .ok (big \ (donut ∪ c 0 0 1 0 0 2 5)), n 5832 - n 25 * π - n 6 * π * π),
    ("a ring and a plug in it, cut as one", .ok (big \ (donut ∪ c 0 0 0 0 0 1 2)), n 5832 - n 4 * π - n 6 * π * π),
@@ -273,7 +279,12 @@ def handChecks : List (String × Res Solid × Val) :=
 /-- What is no solid, or is not done: each is to be refused, and no number given for it. -/
 def refusals : List (String × Res Solid) :=
   let tall := c 0 0 0 0 0 10 5
-  [("a ball of radius 0", .ok (ball (at_ 0 0 0) 0)),
+  [("a spheroid's parallel cut through its middle", do return (← (BrepBench.spheroid 6 3).grown 1) ∩ halfSpace (vec 0 0 1) 0),
+   ("two spheroids' parallels that overlap", do
+     let s ← (BrepBench.spheroid 6 3).grown 1
+     return s ∪ (← s.moved (vec 3 0 0))),
+   ("a spheroid shrunk past its least bend", (BrepBench.spheroid 6 3).shrunk 2),
+   ("a ball of radius 0", .ok (ball (at_ 0 0 0) 0)),
    ("a block less a cylinder of no length", .ok (b 0 0 0 1 1 1 \ c 0 0 0 0 0 0 1)),
    ("a rim rounded wider than its cylinder", filleted tall (fun p => p.z == 10) 6),
    -- (Its corners' rounds are drawn by planes that are no faces, and do not go along with the walls.)
