@@ -610,7 +610,7 @@ def Surf.axis? : Surf → Option (P3 × P3)
 
 /-- Where two conics meet out of the axis. What is left of both without `ρ` is zero at the heights where they do. -/
 def Conic.meet (p q : Conic) : Res (List (Surd × Surd)) := do
-  let (b, c) := (fun (q : Conic) => (⟨[q.x, q.xy]⟩ : Poly), fun (q : Conic) => (⟨[q.o, q.y, q.yy]⟩ : Poly))
+  let (b, c) := (fun (q : Conic) => Poly.trim [q.x, q.xy], fun (q : Conic) => Poly.trim [q.o, q.y, q.yy])
   let cross := fun (f g f' g' : Poly) => Poly.sub (f.mul g') (f'.mul g)
   let (a, a') := (Poly.const p.xx, Poly.const q.xx)
   let (lin, con, low) := (cross a (b p) a' (b q), cross a (c p) a' (c q), cross (b p) (c p) (b q) (c q))
@@ -618,7 +618,9 @@ def Conic.meet (p q : Conic) : Res (List (Surd × Surd)) := do
   let hs ← solved (left.degree + 1) left
   return (← hs.mapM fun h => do
     let l := lin.eval h
-    let rhos ← if l.isZero then (·.filter fun x => (q.at_ x h).isZero) <$> Curve.roots p.xx (p.xy * h + p.x) (p.at_ 0 h) else pure [-(con.eval h / l)]
+    -- (Where they are alike there, the roots of one that is not the same at every `ρ` there.)
+    let (s, t) := if p.xx.isZero && (p.xy * h + p.x).isZero then (q, p) else (p, q)
+    let rhos ← if l.isZero then (·.filter fun x => (t.at_ x h).isZero) <$> Curve.roots s.xx (s.xy * h + s.x) (s.at_ 0 h) else pure [-(con.eval h / l)]
     return (rhos.filter (·.sign > 0)).map fun rho => (h, rho * rho)).flatten
 
 /-- A section as a conic, `a2` the square of the axis. -/
