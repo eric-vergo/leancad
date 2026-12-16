@@ -32,6 +32,7 @@ theorem Surd.Eq.neg_iff {x : Surd} {v : ℝ} (a : x.Eq v) : x.sign < 0 ↔ v < 0
 noncomputable def Weight.val : Weight → ℝ → ℝ
   | .one, _ => 1
   | .cos, s => s
+  | .square, s => s ^ 2
   | .«over» k, s => 1 / (s + k.val)
 
 /-- What is integrated, by the angle's cosine. -/
@@ -117,6 +118,9 @@ theorem part_spec (h : x.Fit) (told : x.Told n) (back : Bool) {lo hi : Surd} {v�
     | cos =>
       have : Continuous fun s : ℝ => if back then -s else s := by cases back <;> simp <;> fun_prop
       exact this.continuousOn
+    | square =>
+      have : Continuous fun s : ℝ => (if back then -s else s) ^ 2 := by cases back <;> simp <;> fun_prop
+      exact this.continuousOn
     | «over» k =>
       have k1 := (hk k w).2
       refine continuousOn_const.div (by
@@ -182,6 +186,18 @@ theorem part_spec (h : x.Fit) (told : x.Told n) (back : Bool) {lo hi : Surd} {v�
       rw [e]
       cases back <;> simp only [polyVal, List.foldr, facing, Weight.val, Bool.false_eq_true, ite_true, ite_false] <;>
         field_simp <;> ring
+  | square =>
+    simp only [w] at go
+    refine go (N := [2, 0, -4, 0, 2]) (D := [1, 0, 4, 0, 6, 0, 4, 0, 1]) (by simpa using whole [2, 0, -4, 0, 2])
+      (by simpa using whole [1, 0, 4, 0, 6, 0, 4, 0, 1]) (told_one _) (fun t => ?_) fun t => ?_
+    · simp only [polyVal, List.foldr, Rat.cast_one]
+      nlinarith [sq_nonneg t, sq_nonneg (t * t), sq_nonneg (t * t * t), sq_nonneg (t * t * t * t)]
+    · have p : 1 + t ^ 2 ≠ 0 := by positivity
+      have e : polyVal [1, 0, 4, 0, 6, 0, 4, 0, 1] t = (1 + t ^ 2) ^ 4 := by
+        simp only [polyVal, List.foldr]; ring
+      rw [e]
+      cases back <;> simp only [polyVal, List.foldr, facing, Weight.val, Bool.false_eq_true, ite_true, ite_false] <;>
+        field_simp <;> ring
   | «over» k =>
     have fk : k.Eq k.val := ⟨(hk k w).1, rfl⟩
     have k1 := (hk k w).2
@@ -238,6 +254,7 @@ theorem enclose_spec (h : x.Fit) (told : x.Told n) : (x.enclose n).Holds x.val :
       cases w : x.weight with
       | one => exact continuous_const
       | cos => exact continuous_cos
+      | square => exact continuous_cos.pow 2
       | «over» k => 
         have k1 := (h.2.2.2.2.2.2.2.2 k w).2
         have c : Continuous fun θ : ℝ => cos θ + k.val := by fun_prop

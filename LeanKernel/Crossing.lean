@@ -1,11 +1,12 @@
 /-
-What a curve that a round cylinder and another surface cross in comes to, exactly: all round, or from one place that is known
+What a curve that a round cylinder and another surface, or a cone and a ball, cross in comes to, exactly: all round, or from one place that is known
 exactly to another.
 
 Along a cylinder's line at an angle `θ` a surface of the second degree is `A z² + B z + C`, so that the curve stands at
 `z = m ± √D`, with `m` and `D` made of the angle's cosine and sine. What the faces on either side of it are measured by are
 `∮ z dθ`, `∮ z cos θ dθ` and `∮ z sin θ dθ`, and on a ball `∮ z dφ` about its middle: `m` gives a part of `π`, and the root an
-elliptic integral, or a closed form where the curve goes through a point in which the surfaces touch.
+elliptic integral, or a closed form where the curve goes through a point in which the surfaces touch. On a cone's line `z` is how far
+out it is from the apex, a ball is of the second degree in that too, and `∮ z² dθ` is asked for.
 
 Which of the two roots a run goes along, and which way, is read off the points it was followed by: no more than that.
 -/
@@ -32,14 +33,23 @@ def Face.rootSum (a b c h : Surd) : Res Val := do
     let x ← if d.sign > 0 then of (k * k / d) else of (4 * a * r * r / -d)
     part (signed (k.sign > 0) (Val.acosh x))
 
+/-- `∫ h √(a h² + b h + c) dh` up to `h`, from a place that is the same for all `h`. -/
+def Face.rootFirst (a b c h : Surd) : Res Val := do
+  let r ← rootOf "a crossing's slant" (a * h * h + b * h + c)
+  if !a.isZero then return Val.ofSurd (r * r * r / (3 * a)) - Val.ofSurd (b / (2 * a)) * (← rootSum a b c h)
+  return Val.ofSurd (if b.isZero then r * h * h / 2 else 2 * r * r * r * (3 * b * h - 2 * c) / (15 * b * b))
+
 /-- `∫ √(p s² + q s + r) dθ`, `s = cos θ`, over the angles from 0 to `π` with `s` from `lo` to `hi`, times a weight. -/
 def Val.swing (w : Weight) (p q r lo hi : Surd) : Res Val := do
   let of := rootOf "a crossing's integral"
   let atom : Res Val := do
     let m := if p.isZero then q.abs else p.abs
-    let back := w matches .one | .cos && q.sign > 0
+    -- (And one over what is below zero is, from the other side, one over what is above.)
+    let back : Bool := match w with | .over k => k.sign < 0 | _ => q.sign > 0
+    let odd := w matches .cos | .over _
+    let w := match w with | .over k => if back then .over (-k) else w | _ => w
     let (q, lo, hi) := if back then (-q, -hi, -lo) else (q, lo, hi)
-    let one : Surd := if back && w == .cos then -1 else 1
+    let one : Surd := if back && odd then -1 else 1
     return ⟨[(⟨0, [], [⟨w, p / m, q / m, r / m, lo, hi⟩]⟩, one * (← of m))]⟩
   -- Where the root is of `(1 - s) (r - p s)`, with `x` the cosine of half the angle it is `√2 √(1 - x²) √(a + b x²)`, and the
   -- angle goes by `2 dx / √(1 - x²)`.
@@ -58,6 +68,10 @@ def Val.swing (w : Weight) (p q r lo hi : Surd) : Res Val := do
     return some (k * (h.1 - l.1), k * (h.2 - l.2))
   match w with
   | .over _ => atom
+  | .square =>
+    if !(p.isZero && q.isZero) then atom else
+      let up := fun (s : Surd) => do return s * (← of (1 - s * s))
+      return Val.ofSurd ((← of r) / 2) * (Val.acos lo - Val.acos hi + Val.ofSurd ((← up lo) - (← up hi)))
   | _ =>
     let pick := fun (v : Val × Val) => if w == .one then v.1 else v.2
     if p.isZero && q.isZero then
@@ -70,7 +84,8 @@ def Val.swing (w : Weight) (p q r lo hi : Surd) : Res Val := do
 
 /-- A curve on a cylinder by its angle `θ` about the axis, from `e` on to `f`, both as long as the radius: so far along the axis
 from the cylinder's point as `m ± √(p cos² θ + q cos θ + r)`, `m` with the numbers `mean` of 1, the cosine, the sine, their
-squares and their product. -/
+squares and their product. On a cone `e` and `f` are of length one, and the point is at so many times `cos θ e + sin θ f + h k` from its
+apex, `flare` the `h`. -/
 structure Along where
   c : P3
   k : P3
@@ -78,9 +93,32 @@ structure Along where
   f : P3
   mean : Surd × Surd × Surd × Surd × Surd × Surd
   root : Option (Surd × Surd × Surd)
+  flare : Option Surd
+
+/-- The angle a point is at, by its cosine and sine, and how far on. -/
+def Along.place (a : Along) (p : P3) : (Surd × Surd) × Surd :=
+  let d := p - a.c
+  let z := d.dot a.k
+  match a.flare with
+  | none => let r2 := a.e.dot a.e; ((d.dot a.e / r2, d.dot a.f / r2), z)
+  | some h => ((d.dot a.e * h / z, d.dot a.f * h / z), z / h)
 
 /-- The curve that a cylinder and a surface of the second degree cross in. -/
 def Surf.crossed (s t : Surf) : Res Along := do
+  if let (.cone c a k2, .sphere o r2) := (s, t) then
+    -- Along a line of the cone a ball is a square in how far out it is: `(1 + h²) ρ² - 2 (d cos θ + h z) ρ + |o - c|² - r²`.
+    let of := rootOf "a crossing's frame"
+    let k := a.smul (← of (a.dot a)).inv
+    let w := o - c
+    let z := w.dot k
+    let aside := w - k.smul z
+    let d ← of (aside.dot aside)
+    if d.isZero then throw "a ball in a cone's middle crosses it in circles"
+    let e := aside.smul d.inv
+    let h := (← of k2).inv
+    let s := 1 + h * h
+    let (m, n) := (h * z / s, d / s)
+    return ⟨c, k, e, k.cross e, (m, n, 0, 0, 0, 0), some (n * n, 2 * m * n, m * m - (w.dot w - r2) / s), some h⟩
   let .cyl c a r2 := s | throw "a crossing with no round cylinder in it is not measured"
   if t matches .torus .. then throw "a cylinder's crossing with a ring is not measured"
   let of := rootOf "a crossing's frame"
@@ -101,7 +139,7 @@ def Surf.crossed (s t : Surf) : Res Along := do
   if zz.isZero then
     if !(xz.isZero && yz.isZero) || z.isZero then throw "a crossing that runs along a cylinder without end"
     let m := fun (a : Surd) => -a / z
-    return ⟨c, k, u, v, (m n, m x, m y, m xx, m yy, m xy), none⟩
+    return ⟨c, k, u, v, (m n, m x, m y, m xx, m yy, m xy), none, none⟩
   -- What is under the root, by the cosine and the sine; and `e` the way it is alike on both sides of, which way about so that
   -- the part that goes by the cosine falls.
   let w := 4 * zz * zz
@@ -120,7 +158,7 @@ def Surf.crossed (s t : Surf) : Res Along := do
   let aside := dxx * q * q - dxy * p * q + dyy * p * p
   let m := fun (a : Surd) => -a / (2 * zz)
   return ⟨c, k, u.smul p + v.smul q, v.smul p - u.smul q, (m z, m (xz * p + yz * q), m (yz * p - xz * q), 0, 0, 0),
-    some (along - aside, dx * p + dy * q, (z * z - 4 * zz * n) / w + aside)⟩
+    some (along - aside, dx * p + dy * q, (z * z - 4 * zz * n) / w + aside), none⟩
 
 /-- An angle, by its cosine and sine. -/
 abbrev Turn := Surd × Surd
@@ -151,8 +189,12 @@ structure Round where
   plain : Val
   cos : Val
   sin : Val
-  /-- The part that is the root's, with a weight. -/
-  root : Weight → Res Val
+  /-- The part that is the root's, with a weight, and (`true`) with the sine. -/
+  root : Weight → Bool → Res Val
+  /-- What a part of no root comes to, given as `Along.mean` is: and with the cosine, and the sine. -/
+  first : Surd × Surd × Surd × Surd × Surd × Surd → Val × Val × Val
+  /-- The cosines it has, where it does not go round. -/
+  span : Surd × Surd
 
 /-- What the first part of the height comes to from one turn to another, so far on. -/
 def Along.first (a : Along) (from_ to : Turn) (turn : Val) : Val × Val × Val :=
@@ -168,9 +210,9 @@ def Along.first (a : Along) (from_ to : Turn) (turn : Val) : Val × Val × Val :
   let all := fun (a b c d e f : Val) => Val.sum [n * a, x * b, y * c, xx * d, yy * e, xy * f]
   (all turn c s cc ss cs, all c cc cs ccc css ccs, all s cs ss ccs sss css)
 
-/-- What the root comes to from one turn on to another, counter-clockwise and less than all round, with a weight; and with
-the sine for one. -/
-def swept (p q r : Surd) (w : Weight) : Nat → Turn → Turn → Res (Val × Val)
+/-- What the root comes to from one turn on to another, counter-clockwise and less than all round, with a weight, and
+(`sine`) with the sine: of no weight but the cosine. -/
+def swept (p q r : Surd) (w : Weight) (sine : Bool) : Nat → Turn → Turn → Res Val
   | 0, _, _ => .error "a turn with no end"
   | fuel + 1, a, b => do
     -- (As far as the sine is of one sign the cosine tells the angle.)
@@ -178,11 +220,12 @@ def swept (p q r : Surd) (w : Weight) : Nat → Turn → Turn → Res (Val × Va
     let there := if above then b.2.sign ≥ 0 && Surd.lt b.1 a.1 else (b.2.sign < 0 || b.1 = 1) && Surd.lt a.1 b.1
     let stop : Surd := if there then b.1 else if above then -1 else 1
     let (lo, hi) := if above then (stop, a.1) else (a.1, stop)
-    let sin := (← Face.rootSum p q r hi) - (← Face.rootSum p q r lo)
-    let here := (← Val.swing w p q r lo hi, if above then sin else -sin)
+    let here ← if !sine then Val.swing w p q r lo hi else do
+      let up := if w == .cos then Face.rootFirst else Face.rootSum
+      let v := (← up p q r hi) - (← up p q r lo)
+      pure (if above then v else -v)
     if there || b = (stop, 0) then return here
-    let (v, s) ← swept p q r w fuel (stop, 0) b
-    return (here.1 + v, here.2 + s)
+    return here + (← swept p q r w sine fuel (stop, 0) b)
 
 /-- A run by the points it goes through, and its ends if it does not close. -/
 def Along.round (a : Along) (points : List F3) (ends : Option (P3 × P3)) : Res Round := do
@@ -192,8 +235,10 @@ def Along.round (a : Along) (points : List F3) (ends : Option (P3 × P3)) : Res 
     Surd.float n + Surd.float mx * x + Surd.float my * y + Surd.float xx * x * x + Surd.float yy * y * y + Surd.float xy * x * y
   let seen := points.map fun p =>
     let d := p - c
+    let z := d.dot k / a.flare.elim 1 Surd.float
+    let r2 := if a.flare.isSome then z else r2
     let (x, y) := (d.dot e / r2, d.dot f / r2)
-    (x, y, d.dot k, d.dot k - level x y)
+    (x, y, z, z - level x y)
   let steps := (seen.zip (seen.drop 1)).map fun ((x, y, z, _), (x', y', z', _)) =>
     ((x * y' - y * x').atan2 (x * x' + y * y'), (z + z') / 2)
   let turned := steps.foldl (fun s (t : Float × Float) => s + t.1) 0
@@ -205,11 +250,11 @@ def Along.round (a : Along) (points : List F3) (ends : Option (P3 × P3)) : Res 
           let d ← rootOf "where a crossing turns back" (q * q - 4 * p * r)
           pure [(-q - d) / (2 * p), (-q + d) / (2 * p)]
   if let some (from_, to) := ends then
-    let turnOf := fun (p : P3) => let d := p - a.c; let r2 := a.e.dot a.e; ((d.dot a.e / r2, d.dot a.f / r2) : Turn)
-    let (from_, to) := (turnOf from_, turnOf to)
+    let (from_, to) := ((a.place from_).1, (a.place to).1)
     let turn := Turn.by_ from_ to turned
-    let (plain, cos, sin) := a.first from_ to turn
-    let some (p, q, r) := a.root | return ⟨0, true, turn, plain, cos, sin, fun _ => .ok 0⟩
+    let first_ := fun m => ({ a with mean := m }).first from_ to turn
+    let (plain, cos, sin) := first_ a.mean
+    let some (p, q, r) := a.root | return ⟨0, true, turn, plain, cos, sin, fun _ _ => .ok 0, first_, (-1, 1)⟩
     -- Where it turns back: each time it goes from one root to the other it is at one of the angles they are one at. (A
     -- place at such an angle may lie on either side by what floats leave out: twice over at one angle is not at all.)
     let turns ← (roots.eraseDups.filter fun s => !(Surd.lt 1 s || Surd.lt s (-1))).flatMapM fun s => do
@@ -237,27 +282,27 @@ def Along.round (a : Along) (points : List F3) (ends : Option (P3 × P3)) : Res 
           if d < best then (s, d, s) else (s, best, at_)) ((0, 1 / 0, 0) : Float × Float × Float)).2.2
     let legs := (places.zip (places.drop 1)).zipIdx.map fun ((a, b), i) =>
       ((if i % 2 = 0 then side one else !side one), (if i % 2 = 0 then decide (first > 0) else !decide (first > 0)), a, b)
-    let sweep := fun (w : Weight) => do
+    let root := fun (w : Weight) (sine : Bool) => do
       let parts ← legs.mapM fun (high, on, a, b) => do
-        if a = b then return ((0, 0) : Val × Val)
-        let (v, s) ← if on then swept p q r w 4 a b else swept p q r w 4 b a
-        return if high = on then (v, s) else (-v, -s)
-      return (Val.sum (parts.map (·.1)), Val.sum (parts.map (·.2)))
-    let (v, s) ← sweep .one
-    return ⟨0, side one, turn, plain + v, cos + (← sweep .cos).1, sin + s, fun w => return (← sweep w).1⟩
+        if a = b then return (0 : Val)
+        let v ← if on then swept p q r w sine 4 a b else swept p q r w sine 4 b a
+        return if high = on then v else -v
+      return Val.sum parts
+    return ⟨0, side one, turn, plain + (← root .one false), cos + (← root .cos false), sin + (← root .one true), root, first_, (-1, 1)⟩
   let about : Int := if turned > wholeTurn / 2 then 1 else if turned < -(wholeTurn / 2) then -1 else 0
   let side := seen.foldl (fun s (t : Float × Float × Float × Float) => s + t.2.2.2) 0
   let turn := times (2 * about) Val.pi
-  let (plain, cos, sin) := a.first (1, 0) (1, 0) turn
+  let first_ := fun m => ({ a with mean := m }).first (1, 0) (1, 0) turn
+  let (plain, cos, sin) := first_ a.mean
   match a.root with
   | none =>
     if about = 0 then throw "a crossing that comes back without going round"
-    return ⟨about, true, turn, plain, cos, sin, fun _ => .ok 0⟩
+    return ⟨about, true, turn, plain, cos, sin, fun _ _ => .ok 0, first_, (-1, 1)⟩
   | some (p, q, r) =>
     if about ≠ 0 then
       let n := if side > 0 then about else -about
-      let root := fun (w : Weight) => do return times (2 * n) (← Val.swing w p q r (-1) 1)
-      return ⟨about, side > 0, turn, plain + (← root .one), cos + (← root .cos), sin, root⟩
+      let root := fun (w : Weight) (sine : Bool) => do if sine then return (0 : Val) else return times (2 * n) (← Val.swing w p q r (-1) 1)
+      return ⟨about, side > 0, turn, plain + (← root .one false), cos + (← root .cos false), sin, root, first_, (-1, 1)⟩
     -- It goes there along one root and back along the other, between the angles where they are one.
     let way : Int := if steps.foldl (fun s (t : Float × Float) => s + t.1 * t.2) 0 > 0 then 1 else -1
     let (x, y, _, _) := seen.foldl (fun (s t : Float × Float × Float × Float) => if t.2.2.2.abs > s.2.2.2.abs then t else s) (0, 0, 0, 0)
@@ -269,8 +314,10 @@ def Along.round (a : Along) (points : List F3) (ends : Option (P3 × P3)) : Res 
     let over := fun (s t : Surd) => s = t && !(p + q * t + r).isZero
     let both := over lo (-1) || over hi 1
     if both && lo = -1 && hi = 1 then throw "a crossing that turns back nowhere"
-    let root := fun (w : Weight) => do return times (if both then 4 * way else 2 * way) (← Val.swing w p q r lo hi)
-    let flat ← if both then pure (0 : Val) else pure ((← Face.rootSum p q r hi) - (← Face.rootSum p q r lo))
-    let sin := times (if y > 0 then 2 * way else -2 * way) flat
-    return ⟨0, true, 0, ← root .one, ← root .cos, sin, root⟩
+    let root := fun (w : Weight) (sine : Bool) => do
+      if !sine then return times (if both then 4 * way else 2 * way) (← Val.swing w p q r lo hi)
+      if both then return 0
+      let up := if w == .cos then Face.rootFirst else Face.rootSum
+      return times (if y > 0 then 2 * way else -2 * way) ((← up p q r hi) - (← up p q r lo))
+    return ⟨0, true, 0, ← root .one false, ← root .cos false, ← root .one true, root, first_, (lo, hi)⟩
 end LeanKernel

@@ -251,8 +251,7 @@ def heightAlong (c u w : P3) (e : Coedge) : Res Val := do
     | some (a, b) => do
       let turn := fun (p : P3) => let d := p - c; ((d.dot u / u.dot u, d.dot w / w.dot w) : Turn)
       let (a, b) := if on then (turn a, turn b) else (turn b, turn a)
-      let (flat, sin) ← swept p 0 r .one 4 a b
-      pure (flat, (← swept p 0 r .cos 4 a b).1, sin)
+      pure (← swept p 0 r .one false 4 a b, ← swept p 0 r .cos false 4 a b, ← swept p 0 r .one true 4 a b)
   let v := Val.ofSurd (at_ (m - c)) * flat - Val.ofSurd (at_ u) * cos - Val.ofSurd (at_ w) * sin
   return if on then v else -v
 
@@ -326,8 +325,9 @@ def runs (l : List Coedge) : Res (List Coedge × List Run) := do
         out := ⟨g, points, some (p, q)⟩ :: out; points := []; from_ := none
   return (plain, out)
 
-/-- The cylinder whose lines a run is measured by, the same for the faces on both sides. -/
-def Run.by_ (x : Run) : Surf := if x.arc.a matches .cyl .. then x.arc.a else x.arc.b
+/-- The cylinder, or else the cone, whose lines a run is measured by, the same for the faces on both sides. -/
+def Run.by_ (x : Run) : Surf :=
+  if x.arc.a matches .cyl .. then x.arc.a else if x.arc.b matches .cyl .. then x.arc.b else if x.arc.a matches .cone .. then x.arc.a else x.arc.b
 
 /-- What it comes to along a cylinder that is one of the two. -/
 def Run.about (x : Run) (s : Surf) : Res (Along × Round) := do
@@ -339,6 +339,14 @@ def Run.about (x : Run) (s : Surf) : Res (Along × Round) := do
 def Run.moment (x : Run) : Res (V3 Val) := do
   let (a, v) ← x.about x.by_
   let half := Surd.ofRat (1 / 2)
+  if let (some h, (m, n, _), some (_, _, r)) := (a.flare, a.mean, a.root) then
+    -- On a cone it is half of `c × dx` and of `ρ² (k - h cos θ e - h sin θ f) dθ`, `ρ² = 2 m² + Δ - m² ± 2 m √Δ`, `m` as the mean is.
+    let (one, cos, sin) := v.first (m * m + r, 4 * m * n, 0, 2 * n * n, 0, 0)
+    let by_ := fun (w w' : Weight) (sine : Bool) => do return Val.ofSurd (2 * m) * (← v.root w sine) + Val.ofSurd (2 * n) * (← v.root w' sine)
+    let (one, cos, sin) := (one + (← by_ .one .cos false), cos + (← by_ .cos .square false), sin + (← by_ .one .cos true))
+    let round := ((V3.of a.k).smul one - (V3.of (a.e.smul h)).smul cos - (V3.of (a.f.smul h)).smul sin).smul (Val.ofSurd half)
+    let some (p, q) := x.ends | return round
+    return round + V3.of ((a.c.cross (q - p)).smul half)
   let round := (V3.of (a.e.cross a.f)).smul (Val.ofSurd half * v.turn) - (V3.of a.e).smul v.cos - (V3.of a.f).smul v.sin
   let some (p, q) := x.ends | return round
   let at_ := fun (p : P3) => let d := p - a.c; a.c.cross p + (d.cross a.k).smul (d.dot a.k)
@@ -349,42 +357,80 @@ def loopMoment (l : List Coedge) : Res (V3 Val) := do
   let (plain, runs) ← runs l
   return ((← plain.mapM Coedge.moment) ++ (← runs.mapM Run.moment)).foldl (· + ·) (V3.of (vec 0 0 0))
 
+/-- The way from a ball's middle to the pole its face is measured from along a run: along the cylinder, or on from the cone's apex. -/
+def Run.pole (x : Run) (o : P3) : Res P3 := do
+  let k := match x.by_ with | .cyl _ a _ => a | .cone c .. => o - c | _ => vec 0 0 0
+  return k.smul (← rootOf "a ball's pole" (k.dot k)).inv
+
 /-- Of a ball's face about `o`, what a closed run bounds, but for so many times the whole ball's area: `r² - r z` to a radian about
 the middle along the cylinder's axis, as far from the pole above as a run along the higher root goes, and from the one below for the
 other. With the run's angle `θ` about the cylinder, `d` beside the middle, that radian goes by half of `1 + (c² - d²) / (c² + d² +
 2 c d cos θ)`, `c` the cylinder's radius. One that is cut short has all its part from the pole above. -/
 def ballRun (r : Surd) (o : P3) (x : Run) : Res Val := do
   let (a, v) ← x.about x.by_
-  let flat := fun (p : P3) => let w := p - o; w - a.k.smul (w.dot a.k)
+  let pole ← x.pole o
+  let flat := fun (p : P3) => let w := p - o; w - pole.smul (w.dot pole)
+  -- How far it turns about the poles: `more` above zero where what it goes about has them in it, zero where they are on that.
+  let turned := fun (more : Surd) => do match x.ends with
+    | none =>
+      let turn : Surd := Surd.ofRat v.about * (1 + Surd.ofRat more.sign)
+      -- (One through the lower pole has the half turn it makes in that point besides: it is there once, if it comes by where the
+      -- middle is.)
+      let here := (a.place o).1.1
+      let low := more.isZero && if v.about = 0 then !(Surd.lt here v.span.1 || Surd.lt v.span.2 here) else a.flare.isSome && !v.high
+      return Val.ofSurd ((if v.high || a.flare.isSome then turn else -turn) + if low then 2 else 0) * Val.pi
+    | some (p, q) =>
+      if more.isZero then throw "a crossing cut short on a bore through a ball's middle is not measured"
+      let (p, q) := (flat p, flat q)
+      let l ← rootOf "a corner on a ball" (p.dot p * q.dot q)
+      let pts := x.points.map fun x => P3.float (F3.exact x - o)
+      let k := P3.float pole
+      let turned := (pts.zip (pts.drop 1)).foldl (fun s (p, q) =>
+        let flat := fun (w : F3) => w - k.smul (w.dot k)
+        s + ((flat p).cross (flat q) |>.dot k).atan2 ((flat p).dot (flat q))) (0 : Float)
+      return Turn.by_ (1, 0) (p.dot q / l, (p.cross q).dot pole / l) turned
+  if let some h := a.flare then
+    -- About the line from the cone's apex, `l` long, the angle goes by that of the cone alone, and how high the ball is there by the
+    -- square of how far out: `z dφ = (-(z₀ - h d cos θ) / s ± v (s z₀ - h v) / (p² - v²) √Δ) dθ`, `v = d cos θ + h z₀`, `p² = s l²`.
+    let w := o - a.c
+    let (d, z) := (w.dot a.e, w.dot a.k)
+    let s := 1 + h * h
+    let p ← rootOf "a cone's apex from a ball's middle" (s * w.dot w)
+    let over := fun (c k : Surd) => do if c.isZero then return (0 : Val) else return Val.ofSurd c * (← v.root (.over k) false)
+    let root := Val.ofSurd h * (← v.root .one false) + (← over ((h * p - s * z) / (2 * d)) ((h * z - p) / d)) +
+      (← over (-(h * p + s * z) / (2 * d)) ((h * z + p) / d))
+    return Val.ofSurd (r * r) * (← turned (z - h * d)) + Val.ofSurd (r / s) * (v.first (z, -(h * d), 0, 0, 0, 0)).1 - Val.ofSurd r * root
   let w := flat a.c
   let c2 := a.e.dot a.e
   let d2 := w.dot w
   let twice := 2 * (← rootOf "a bore beside a ball's middle" (c2 * d2))
   let more := c2 - d2
   let half := Val.ofSurd (Surd.ofRat (1 / 2))
-  let beside ← if more.isZero then pure 0 else v.root (.over ((c2 + d2) / twice))
-  let z := (← v.root .one) + Val.ofSurd (more / twice) * beside
-  let round ← match x.ends with
-    | none =>
-      let turn : Surd := Surd.ofRat v.about * (1 + Surd.ofRat more.sign)
-      pure (Val.ofSurd (if v.high then r * r * turn else -(r * r * turn)) * Val.pi)
-    | some (p, q) => do
-      if more.isZero then throw "a crossing cut short on a bore through a ball's middle is not measured"
-      let (p, q) := (flat p, flat q)
-      let l ← rootOf "a corner on a ball" (p.dot p * q.dot q)
-      let pts := x.points.map fun x => P3.float (F3.exact x - o)
-      let k := P3.float a.k
-      let turned := (pts.zip (pts.drop 1)).foldl (fun s (p, q) =>
-        let flat := fun (w : F3) => w - k.smul (w.dot k)
-        s + ((flat p).cross (flat q) |>.dot k).atan2 ((flat p).dot (flat q))) (0 : Float)
-      pure (Val.ofSurd (r * r) * Turn.by_ (1, 0) (p.dot q / l, (p.cross q).dot a.k / l) turned)
-  return round - Val.ofSurd r * half * z
+  let beside ← if more.isZero then pure 0 else v.root (.over ((c2 + d2) / twice)) false
+  let z := (← v.root .one false) + Val.ofSurd (more / twice) * beside
+  return Val.ofSurd (r * r) * (← turned more) - Val.ofSurd r * half * z
 
-/-- The same of a circle on the ball whose plane is across the axis `k`. -/
+/-- What a part of a ball's face comes to more from the pole `n` than from `m`, for an edge from `p` to `q`, but for so many whole balls:
+the triangles of the two poles and the one end, and the other. The tangent of half a triangle's area is the volume its corners span,
+over one and the cosines of its sides. -/
+def ballShift (r2 : Surd) (o n m : P3) (ends : Option (P3 × P3)) : Res Val := do
+  if n == m then return 0
+  let some (p, q) := ends | throw "a circle in a ball's loop that is all round"
+  let r ← rootOf "a ball's radius" r2
+  let triangle := fun (a b c : P3) => do
+    let x := 1 + a.dot b + b.dot c + c.dot a; let y := (a.cross b).dot c
+    let l ← rootOf "a corner between a ball's poles" (x * x + y * y)
+    if l.isZero then throw "a ball's poles and a corner on one line"
+    return Val.ofSurd (2 * r2) * Coedge.angle (1, 0) (x / l, y / l)
+  let (p, q) := ((p - o).smul r.inv, (q - o).smul r.inv)
+  return (← triangle n p m) + (← triangle n m q)
+
+/-- The same of a circle on the ball, from the pole `k`. -/
 def ballRim (r : Surd) (o k : P3) (c : Coedge) : Res Val := do
   let .circle m a .. := c.edge.curve | throw "a line on a ball"
-  if !(a.cross k).isZero then throw "a ball's face with a crossing and a circle that is not across it is not measured"
-  return Val.ofSurd (r * (r - k.dot (m - o))) * (if (a.dot k).sign > 0 then c.sweep else -c.sweep)
+  let own ← if (a.cross k).isZero then pure k else pure (a.smul (← rootOf "a circle's axis" (a.dot a)).inv)
+  let part := Val.ofSurd (r * (r - own.dot (m - o))) * (if (a.dot own).sign > 0 then c.sweep else -c.sweep)
+  return part + (← ballShift (r * r) o k own c.ends)
 
 /-- Whether a loop runs round an axis. -/
 def round (a : P3) (l : List Coedge) : Bool := !((Val.sum (l.map (turnAbout a))).terms.isEmpty)
@@ -648,12 +694,9 @@ def measure (f : Face) : Res Part := do
       return ⟨vector, whole, signed f.out (r * whole), c, 1⟩
     -- On a ball: area = r² (2π - the edges' turning - the corners'), a loop at a time.
     let loops ← (f.loops.zip crossings).mapM fun (l, plain, own) => do
-      if let first :: more := own then
-        let axis := fun (x : Run) => match x.by_ with | .cyl _ a _ => a | _ => vec 0 0 0
-        if more.any fun x => !((axis x).cross (axis first)).isZero then throw "a ball's face with crossings two ways is not measured"
-        let len ← rootOf "a cylinder's axis" ((axis first).dot (axis first))
-        let k := (axis first).smul len.inv
-        let parts := (← own.mapM (ballRun r c)) ++ (← plain.mapM (ballRim r c k))
+      if let first :: _ := own then
+        let k ← first.pole c
+        let parts := (← own.mapM fun x => do return (← ballRun r c x) + (← ballShift r2 c k (← x.pole c) x.ends)) ++ (← plain.mapM (ballRim r c k))
         return (← overWhole "a ball" whole (signed f.out (Val.sum parts))).1
       let edges ← l.mapM fun e => do
         match e.edge.curve with

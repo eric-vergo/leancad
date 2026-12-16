@@ -334,6 +334,17 @@ def sizeChecks : List (String × Bool) :=
     [-9, -4, -1, 1, 2, 5, 9].map fun (e : Int) =>
       (s!"{name}, 10^{e} times as large", same.isSome && ((followed ((10 : Rat) ^ e))[i]?.bind fun (_, s) => (counts s).toOption) == same)
 
+/-- Balls in a bore and in a cone, their middles on its wall and beside it: no sum of other measures tells a part that is half a ball
+too much, so each is held between two numbers that go by no boundary. -/
+def borne : List (String × Solid) :=
+  let bore := Solid.cylinder (vec 0 0 (-9)) (vec 0 0 9) 2
+  let cone := fun (top wide : Surd) => Solid.frustum (vec 0 0 0) (vec 0 0 top) 0 wide
+  [("a small ball on a bore's wall", bore ∩ ball (vec 2 0 0) 1), ("a ball on a bore's wall", bore ∩ ball (vec 2 0 0) 3),
+   ("a large ball on a bore's wall", bore ∩ ball (vec 2 0 0) 5), ("a small ball on a cone's wall", cone 10 5 ∩ ball (vec 3 0 6) 1),
+   ("a ball on a wide cone's wall", cone 30 60 ∩ ball (vec 10 0 5) 2), ("a ball on a narrow cone's wall", cone 30 3 ∩ ball (vec 1 0 10) 5),
+   ("a ball in a cone", cone 10 5 ∩ ball (vec 1 0 6) 2), ("a ball about a cone's apex", cone 10 5 ∩ ball (vec (ratio 1 2) 0 1) 3),
+   ("a ball through a cone and its base", cone 10 5 ∩ ball (vec 3 0 9) 2)]
+
 def main (args : List String) : IO UInt32 := do
   let dir := args.headD "."
   IO.FS.createDirAll dir
@@ -357,6 +368,13 @@ def main (args : List String) : IO UInt32 := do
   for (name, s, want) in handChecks do
     let wrong := match s.bind report with
       | .ok r => if (r.volume - want).isZero then none else some s!"{r.volume}, not {want}"
+      | .error why => some s!"refused: {why}"
+    if let some why := wrong then
+      failed := failed + 1
+      IO.println s!"FAILED {name}: {why}"
+  for (name, s) in borne do
+    let wrong := match s.report with
+      | .ok r => if within s r.volume then none else some s!"{r.volume}, which it cannot have"
       | .error why => some s!"refused: {why}"
     if let some why := wrong then
       failed := failed + 1
@@ -399,7 +417,9 @@ def main (args : List String) : IO UInt32 := do
         let some a := r.area | throw "no area"
         return (r.volume.enclose, a.enclose)
       let all := (← (p ∪ q).report).volume
-      if !within (p ∪ q) all then throw s!"a volume of {all}, which it cannot have"
+      -- (What they share as well: a part wrong in the one and the other alike adds up.)
+      for (s, v) in [(p ∪ q, all), (p ∩ q, (← (p ∩ q).report).volume)] do
+        if !(v.terms.isEmpty && s.extent.isNone) && !within s v then throw s!"a volume of {v}, which it cannot have"
       let (vp, ap) ← v p; let (vq, aq) ← v q; let (vu, au) ← v (p ∪ q); let (vi, ai) ← v (p ∩ q)
       -- (The skins too: but for what they touch over, which is in neither, and so twice too little.)
       let skin := ap + aq - au - ai

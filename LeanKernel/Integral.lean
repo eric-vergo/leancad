@@ -114,10 +114,11 @@ def enclose (n : Nat) (num den under : List Iv) (low : Rat) (lo hi : Iv) : Iv :=
 
 end Integral
 
-/-- What the root is taken times: nothing, the cosine `s`, or `1 / (s + k)` with `k` above 1. -/
+/-- What the root is taken times: nothing, the cosine `s`, its square, or `1 / (s + k)` with `k` above 1. -/
 inductive Weight where
   | one
   | cos
+  | square
   | over (k : Surd)
 deriving BEq, DecidableEq, Repr, Inhabited
 
@@ -146,6 +147,7 @@ def part (x : Swing) (n : Nat) (back : Bool) (lo hi : Surd) : Iv :=
   match x.weight with
   | .one => go (whole [2]) (whole [1, 0, 2, 0, 1]) 1
   | .cos => go (whole (if back then [-2, 0, 2] else [2, 0, -2])) (whole [1, 0, 3, 0, 3, 0, 1]) 1
+  | .square => go (whole [2, 0, -4, 0, 2]) (whole [1, 0, 4, 0, 6, 0, 4, 0, 1]) 1
   | .over k =>
     let a := if back then k - 1 else k + 1; let c := if back then k + 1 else k - 1
     go (whole [2]) ([a, 0, a + c, 0, c].map of) (of (k - 1)).lo
@@ -156,7 +158,7 @@ def enclose (x : Swing) (n : Nat) : Iv :=
     if x.lo.sign < 0 then x.part n false 0 x.hi + x.part n true 0 (-x.lo) else x.part n false x.lo x.hi
 
 def toString (x : Swing) : String :=
-  let w := match x.weight with | .one => "" | .cos => "cos θ·" | .over k => s!"1/(cos θ + {k})·"
+  let w := match x.weight with | .one => "" | .cos => "cos θ·" | .square => "cos²θ·" | .over k => s!"1/(cos θ + {k})·"
   s!"∫[cos θ: {x.lo}..{x.hi}] {w}√(({x.p})cos²θ + ({x.q})cos θ + {x.r})dθ"
 
 end Swing
