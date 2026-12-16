@@ -191,6 +191,8 @@ Proved, on Lean's three standard axioms (`proofs/`):
   piece of a turn have each side's inequality.
 - `relation_spec`, `circled_spec`: the relation Gauss's elimination finds among a spline sheet's rows is one of them all, and
   not nothing; and the circle found through three places has its middle as far from each, in their plane.
+- `surf_plane`: every place of a spline sheet that `Spline.surf` finds flat, where its weight is not nothing, is on the
+  plane it gives: de Boor's mixing keeps what is square to all the weighted poles (`flat0_mixed`).
 - `Val.isZero_spec`: a measure that the kernel says is nothing is nothing, so that a test holding a volume or an area to its
   formula holds it exactly. `noTurn_spec`: a sum of whole multiples of arc and area cosines is nothing where their turns come
   round to one and it lies within less than a turn of nothing; `related_spec`, `inSpan_spec`: one of rational multiples is,
