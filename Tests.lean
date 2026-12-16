@@ -459,44 +459,59 @@ def borne : List (String × Solid) :=
    ("a ball in a cone", cone 10 5 ∩ ball (vec 1 0 6) 2), ("a ball about a cone's apex", cone 10 5 ∩ ball (vec (ratio 1 2) 0 1) 3),
    ("a ball through a cone and its base", cone 10 5 ∩ ball (vec 3 0 9) 2)]
 
+/-- A line as soon as it is written, also where the output is no terminal and would else be kept back to the end. -/
+def say (line : String) : IO Unit := do
+  let out ← IO.getStdout
+  out.putStrLn line
+  out.flush
+
 def main (args : List String) : IO UInt32 := do
   let dir := args.headD "."
+  -- (How many of the pairs of random solids: all 1000 if not said. CI asks for fewer, so that it stays short.)
+  let many := (args[1]?.bind String.toNat?).getD 1000
+  let start ← IO.monoMsNow
+  -- (A section's line says how long it has been since the one before.)
+  let since ← IO.mkRef start
+  let took : IO String := do
+    let now ← IO.monoMsNow
+    let ms := now - (← since.swap now)
+    return s!", {ms / 1000}.{(ms % 1000) / 100} s"
   IO.FS.createDirAll dir
   let mut failed := 0
   for t in contacts do
     for merge in [true, false] do
       if let some why ← t.wrong dir merge then
         failed := failed + 1
-        IO.println s!"FAILED {t.name}, merge {merge}: {why}"
-  IO.println s!"{2 * contacts.length} unions of parts that touch"
+        say s!"FAILED {t.name}, merge {merge}: {why}"
+  say s!"{2 * contacts.length} unions of parts that touch{← took}"
   for (name, ok) in rootChecks ++ ivChecks do
     if !ok then
       failed := failed + 1
-      IO.println s!"FAILED: {name}"
-  IO.println s!"{rootChecks.length} checks of roots told exactly, {ivChecks.length} of enclosures"
+      say s!"FAILED: {name}"
+  say s!"{rootChecks.length} checks of roots told exactly, {ivChecks.length} of enclosures{← took}"
   for (name, ok) in zeroChecks ++ surdChecks ++ sizeChecks do
     if !ok then
       failed := failed + 1
-      IO.println s!"FAILED {name}"
-  IO.println s!"{zeroChecks.length} checks of what is nothing, {surdChecks.length} of exact numbers, {sizeChecks.length} of sizes"
+      say s!"FAILED {name}"
+  say s!"{zeroChecks.length} checks of what is nothing, {surdChecks.length} of exact numbers, {sizeChecks.length} of sizes{← took}"
   for (name, s, want) in handChecks do
     let wrong := match s.bind report with
       | .ok r => if (r.volume - want).isZero then none else some s!"{r.volume}, not {want}"
       | .error why => some s!"refused: {why}"
     if let some why := wrong then
       failed := failed + 1
-      IO.println s!"FAILED {name}: {why}"
+      say s!"FAILED {name}: {why}"
   for (name, s) in borne do
     let wrong := match s.report with
       | .ok r => if within s r.volume then none else some s!"{r.volume}, which it cannot have"
       | .error why => some s!"refused: {why}"
     if let some why := wrong then
       failed := failed + 1
-      IO.println s!"FAILED {name}: {why}"
+      say s!"FAILED {name}: {why}"
   for (name, s) in refusals do
     if let .ok r := s.bind report then
       failed := failed + 1
-      IO.println s!"FAILED {name}: not refused, but {r.volume}"
+      say s!"FAILED {name}: not refused, but {r.volume}"
   -- (Two skew bars, which are not measured. The value is of the integral of what they share, by another program; they are
   -- more than the thicker one, `162 π`, and less than the two, `234 π`.)
   let bars := Solid.cylinder (vec (-9) 0 0) (vec 9 0 0) 3 ∪ Solid.cylinder (vec 0 (ratio 1 2) (-9)) (vec 0 (ratio 1 2) 9) 2
@@ -504,25 +519,40 @@ def main (args : List String) : IO UInt32 := do
   | some (lo, hi) =>
     if !(lo ≤ 665.5147 && 665.5148 ≤ hi && lo > 162 * Iv.pi.hi && hi < 234 * Iv.pi.lo) then
       failed := failed + 1
-      IO.println s!"FAILED two skew bars are between {lo.floor} and {hi.ceil}"
-  | none => failed := failed + 1; IO.println "FAILED two skew bars are in no box"
-  IO.println s!"{handChecks.length} volumes worked out by hand, {refusals.length} refusals"
-  let cases := BrepBench.all.map fun c => (c.name, Task.spawn fun _ => wrong c)
-  for (name, why) in cases do
-    if let some why := why.get then
-      failed := failed + 1
-      IO.println s!"FAILED {name}: {why}"
-  IO.println s!"{cases.length} cases of brep-bench, by their formulas"
+      say s!"FAILED two skew bars are between {lo.floor} and {hi.ceil}"
+  | none => failed := failed + 1; say "FAILED two skew bars are in no box"
+  say s!"{handChecks.length} volumes worked out by hand, {refusals.length} refusals{← took}"
+  -- (Each as it is done, with how long it took, so that a slow one is seen: on as many workers as `LEAN_NUM_THREADS` says, or as the machine has threads, each case alone on
+  -- one, so that the time is its own.)
+  let cases := BrepBench.all
+  let next ← IO.mkRef 0
+  let bad ← IO.mkRef 0
+  let threads := ((← IO.getEnv "LEAN_NUM_THREADS").bind String.toNat?).getD (System.Platform.Internal.getHardwareConcurrency ()).toNat
+  let workers ← (List.range (max 1 threads)).mapM fun _ =>
+    IO.asTask (prio := .dedicated) do
+      repeat
+        let i ← next.modifyGet fun i => (i, i + 1)
+        let some c := cases[i]? | break
+        let t ← IO.monoMsNow
+        let why ← IO.lazyPure fun _ => wrong c
+        let ms := (← IO.monoMsNow) - t
+        match why with
+        | some why => bad.modify (· + 1); say s!"FAILED {c.name}: {why}"
+        | none => say s!"  {c.name} {ms / 1000}.{(ms % 1000) / 100} s"
+  for w in workers do
+    if let .error e := w.get then failed := failed + 1; say s!"FAILED {e}"
+  failed := failed + (← bad.get)
+  say s!"{cases.length} cases of brep-bench, by their formulas{← took}"
   -- (A file that is not in `BrepBench.lean` would be passed over without a word.)
   let files := (← System.FilePath.walkDir "BrepBench").filter fun f => f.extension == some "lean" && f.fileStem != some "util"
   if files.size != cases.length then
     failed := failed + 1
-    IO.println s!"FAILED {files.size} files of cases, but {cases.length} in BrepBench.lean"
+    say s!"FAILED {files.size} files of cases, but {cases.length} in BrepBench.lean"
   let mut state : UInt64 := 88172645463325252
   let mut held := 0
   let mut refused := 0
   let mut pairs := #[]
-  for _ in [0:1000] do
+  for _ in [0:many] do
     let (((m, p), (n, q)), next) := (do return (← shape, ← shape) : StateM UInt64 _).run state
     state := next
     pairs := pairs.push (m, n, Task.spawn fun _ => (do
@@ -542,10 +572,10 @@ def main (args : List String) : IO UInt32 := do
   for (m, n, sums) in pairs do
     match sums.get with
     | .ok true => held := held + 1
-    | .ok false => failed := failed + 1; IO.println s!"FAILED volumes or areas do not add up: {m}, {n}"
+    | .ok false => failed := failed + 1; say s!"FAILED volumes or areas do not add up: {m}, {n}"
     | .error why =>
       if known.any fun k => (why.splitOn k).length > 1 then refused := refused + 1
-      else failed := failed + 1; IO.println s!"FAILED {m}, {n}: {why}"
-  IO.println s!"1000 pairs: volumes and areas add up for {held}, {refused} refused as known"
-  IO.println s!"{failed} failed"
+      else failed := failed + 1; say s!"FAILED {m}, {n}: {why}"
+  say s!"{many} pairs: volumes and areas add up for {held}, {refused} refused as known{← took}"
+  say s!"{failed} failed"
   return if failed = 0 then 0 else 1

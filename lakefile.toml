@@ -1,6 +1,6 @@
 name = "leancad"
 version = "0.1.0"
-defaultTargets = ["LeanKernel", "kernel"]
+defaultTargets = ["LeanKernel", "kernel", "sponge"]
 
 [leanOptions]
 autoImplicit = false
@@ -22,3 +22,12 @@ root = "Main"
 [[lean_exe]]
 name = "tests"
 root = "Tests"
+
+# `lake exe sponge out.png`: an example, which draws.
+[[lean_lib]]
+name = "Examples"
+globs = ["Examples.+"]
+
+[[lean_exe]]
+name = "sponge"
+root = "Examples.Sponge"

@@ -16,9 +16,86 @@ got wrong is the worst of its bugs, and `Tests.lean` holds each one found.
 lake build                        # the kernel: core Lean, no Mathlib
 .lake/build/bin/kernel            # every case; `kernel sphere` those with that word in their name
 .lake/build/bin/kernel step DIR   # and each as STEP
-lake exe tests DIR                # its own tests; the STEP files they make go into DIR
+lake exe tests DIR [N]            # its own tests, with N of the 1000 random pairs (CI: 100); the STEP files go into DIR
 cd proofs && lake build           # what is proved of it, with Mathlib
 ```
+
+## An example: a fractal in a ball
+
+<img src="Examples/sponge.png" width="420" align="right" alt="The Menger sponge after three steps, cut by a ball: its flat faces blue, the ball's gold">
+
+The [Menger sponge](https://en.wikipedia.org/wiki/Menger_sponge): cut a cube in 27, take away the middle one and the six that share a face
+with it, and do the same with each of the 20 that are left, and so on. To the kernel it is a cube and square bars to cut from it, and one
+Boolean more keeps what is in a ball:
+
+```lean
+import LeanKernel
+open LeanKernel Solid
+
+-- `cube` and `bars n`, the bars that step `n` takes away, are in Examples/Sponge.lean.
+def sponge : Nat → Solid
+  | 0 => cube
+  | n + 1 => cuts (sponge n) (bars (n + 1))
+
+def spongeInBall (n : Nat) : Solid := sponge n ∩ ball (vec 0 0 0) 2
+
+#eval (spongeInBall 1).report.toOption.map fun r => toString r.volume   -- "-7 + 95/12·π"
+```
+
+| Steps | The sponge | In the ball |
+|---|---|---|
+| 0 | `27` | `95/12·π` |
+| 1 | `20` | `-7 + 95/12·π` |
+| 2 | `400/27` | roots and arc cosines, in closed form too: about 12.960659 |
+
+The picture is of three steps, seen from a corner with no perspective. `Solid.picture` (`Draw.lean`) draws it, in Lean alone: along each line of
+sight it finds where every surface is crossed, and the recipe says which of those is seen first. Blue is the sponge's own flat faces, gold what the
+ball has cut.
+
+```
+lake exe sponge out.png           # the table and the picture; all of it is in Examples/Sponge.lean
+```
+
+## With Mathlib
+
+A solid is a set of points as well, `s.body : Set (Fin 3 → ℝ)`, so what Mathlib has for sets and measures can be said of it. The package in
+`proofs/` ties the two together. Of the same sponge, in [`proofs/Proofs/Sponge.lean`](proofs/Proofs/Sponge.lean):
+
+```lean
+import Proofs.Recipe
+import Examples.Sponge
+open LeanKernel Solid MeasureTheory Examples
+
+theorem bounds_run : ((spongeInBall 1).volumeBetween 8).any (fun b => 14 ≤ b.1 && b.2 ≤ 21) = true := by decide +kernel
+
+theorem volume_in_ball : volume.real (spongeInBall 1).body ∈ Set.Icc (14 : ℝ) 21 := by
+  have h := volume_mem (by unfold spongeInBall; fit) (by unfold spongeInBall; boxed) 8 bounds_run
+  exact_mod_cast h
+```
+
+`volume` is Mathlib's. `volumeBetween` halves space and finds two numbers that the volume lies between; `decide +kernel` has Lean's proof checker
+run it, and `volume_mem` says that what it finds is so. `fit` and `boxed` are tactics for what is asked of a recipe made of blocks, balls, cylinders
+and rings. It rests on Lean's three standard axioms alone. The closed forms of the table are the kernel's word: that they are right is
+proved only for [some solids](#what-is-proved-and-what-is-not) yet, and not for this one.
+
+To use it in a project of your own, on the same Lean (`lean-toolchain`):
+
+```toml
+# lakefile.toml: the kernel alone, which needs nothing but Lean
+[[require]]
+name = "leancad"
+git = "https://github.com/netrondev/leancad"
+rev = "main"
+
+# or with what is proved of it, which brings Mathlib
+[[require]]
+name = "leancad_proofs"
+git = "https://github.com/netrondev/leancad"
+rev = "main"
+subDir = "proofs"
+```
+
+then `import LeanKernel`, or `import Proofs.Recipe` for `volume_mem`, `fit` and `boxed`.
 
 ## How it works
 
@@ -37,6 +114,7 @@ cd proofs && lake build           # what is proved of it, with Mathlib
 | `Skin.lean` | Solids grown, shrunk, hollowed and wrapped by a distance |
 | `Edit.lean` | Edges bevelled and rounded, sides drafted, faces deleted and moved |
 | `Ops.lean`, `Step.lean` | Blocks, balls, extrusion, revolution, placing; STEP |
+| `Draw.lean` | A solid as a picture, by lines of sight, in floating point |
 | `Carried.lean` | What a turned tool passes through, carried along lines and arcs square to its axis |
 | `Net.lean`, `Sweep.lean`, `Carry.lean`, `Roll.lean`, `Follow.lean`, `Knit.lean`, `Loft.lean` and what is built on them | Sweeps, screws, lofts, splines, threads and rounds of any run of edges: solids bounded by sheets, all in floating point, with tolerances. It is most of the code, and nothing of it is exact or proved |
 | `BrepBench/` | Cases of [brep-bench](https://github.com/bmander/brep-bench), [a file to each](#cases-of-brep-bench) |

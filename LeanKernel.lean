@@ -18,3 +18,4 @@ import LeanKernel.Bodies
 import LeanKernel.Pipe
 import LeanKernel.Cast
 import LeanKernel.Carried
+import LeanKernel.Draw
