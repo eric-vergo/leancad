@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.tangent.paraboloid_tip_a_ten_thousandth_high
 
-/-- A paraboloid's tip a ten-thousandth high. -/
+/-- A paraboloid's tip, a ten-thousandth high. -/
 def solid (_ : Unit) : Res Solid := .ok (quadric 0 8 0 0 8 ∩ halfSpace zAxis 0.0001)
 
 def volume (_ : Unit) : Val :=

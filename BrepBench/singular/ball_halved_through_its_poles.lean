@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.singular.ball_halved_through_its_poles
 
-/-- A ball halved through its poles. -/
+/-- A sphere halved through its poles. -/
 def solid (_ : Unit) : Res Solid := .ok (ball o 5 ∩ halfSpace (vec (-1) 0 0) 0)
 
 def volume (_ : Unit) : Val :=

@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.cnc.flat_end_mill_profile
 
-/-- A flat end mill round a cross with round corners, in three laps, each deeper. -/
+/-- A flat end mill run around a cross with rounded corners in three passes, each deeper. -/
 def solid (_ : Unit) : Res Solid :=
   do
     let cross : List P2 := [(45, 10), (75, 10), (75, 30), (100, 30), (100, 60), (75, 60), (75, 80), (45, 80), (45, 60), (20, 60),

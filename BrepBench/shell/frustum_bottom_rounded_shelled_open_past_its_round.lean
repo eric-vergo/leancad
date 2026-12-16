@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.shell.frustum_bottom_rounded_shelled_open_past_its_round
 
-/-- A cone frustum with its bottom rim rounded, shelled open at its top past the round's radius. -/
+/-- A cone frustum with its bottom rim filleted, shelled open at its top past the fillet's radius. -/
 def solid (_ : Unit) : Res Solid := do (← roundedFrustum 1.5 0).hollowed 2 top
 
 def volume (_ : Unit) : Val :=

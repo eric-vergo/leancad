@@ -1,5 +1,6 @@
 /-
-Enclosures in whole numbers of `2⁻ᵇ`, and that the kernel's series of them hold the numbers of a function's power series.
+Enclosures in integer multiples of `2⁻ᵇ`, and the fact that the kernel's series of them contain the coefficients of a
+function's power series.
 -/
 import LeanKernel.Integral
 import Proofs.Enclose
@@ -12,7 +13,7 @@ namespace LeanKernel
 
 namespace Fix
 
-/-- A number is between the two ends. -/
+/-- A number lies between the two endpoints. -/
 def Holds (b : ℕ) (a : Fix) (x : ℝ) : Prop := (a.lo : ℝ) ≤ x * 2 ^ b ∧ x * 2 ^ b ≤ a.hi
 
 variable {b : ℕ} {u v : Fix} {x y : ℝ}
@@ -96,7 +97,7 @@ theorem isqrt_le (n : ℕ) : (Flat.isqrt n : ℝ) ≤ √n :=
 theorem le_isqrt (n : ℕ) : √(n : ℝ) ≤ Flat.isqrt n + 1 :=
   Real.sqrt_le_iff.2 ⟨by positivity, by rw [sq]; exact_mod_cast (Flat.isqrt_spec n).2.le⟩
 
-/-- (Of a number below zero too, whose root is none.) -/
+/-- (Also for a negative number, which has no square root.) -/
 theorem holds_sqrt (h : u.Holds b x) : (sqrt b u).Holds b √x := by
   have p := two_pos b
   rcases lt_or_ge x 0 with x0 | x0
@@ -133,7 +134,7 @@ end Fix
 
 open PowerSeries
 
-/-- A function's power series about a place. -/
+/-- A function's power series about a point. -/
 noncomputable def taylor (f : ℝ → ℝ) (x : ℝ) : ℝ⟦X⟧ := .mk fun k => iteratedDeriv k f x / k.factorial
 
 theorem taylor_deriv (f : ℝ → ℝ) (x : ℝ) : taylor (deriv f) x = PowerSeries.derivative (taylor f x) := by
@@ -152,7 +153,7 @@ theorem taylor_add {f g : ℝ → ℝ} {x : ℝ} (hf : AnalyticAt ℝ f x) (hg :
 
 theorem coeff_taylor_zero (f : ℝ → ℝ) (x : ℝ) : coeff 0 (taylor f x) = f x := by simp [taylor]
 
-/-- **The power series of a product is the product of them.** -/
+/-- The power series of a product is the product of the power series. -/
 theorem taylor_mul {f g : ℝ → ℝ} {x : ℝ} (hf : AnalyticAt ℝ f x) (hg : AnalyticAt ℝ g x) :
     taylor (fun t => f t * g t) x = taylor f x * taylor g x := by
   ext k
@@ -184,7 +185,7 @@ theorem taylor_id (x : ℝ) : taylor (fun t => t) x = C x + X := by
     simp only [taylor, coeff_mk, map_add, coeff_C, coeff_X]
     rw [iteratedDeriv_succ', iteratedDeriv_succ', this]; simp [iteratedDeriv_const]
 
-/-- That in steps of `h`. -/
+/-- The power series rescaled to steps of `h`. -/
 noncomputable def stepped (f : ℝ → ℝ) (x h : ℝ) : ℝ⟦X⟧ := rescale h (taylor f x)
 
 theorem stepped_mul {f g : ℝ → ℝ} {x : ℝ} (h : ℝ) (hf : AnalyticAt ℝ f x) (hg : AnalyticAt ℝ g x) :
@@ -194,7 +195,7 @@ theorem stepped_mul {f g : ℝ → ℝ} {x : ℝ} (h : ℝ) (hf : AnalyticAt ℝ
 theorem coeff_stepped_zero (f : ℝ → ℝ) (x h : ℝ) : coeff 0 (stepped f x h) = f x := by
   rw [stepped, coeff_rescale, coeff_taylor_zero]; simp
 
-/-- What a polynomial comes to, by its numbers from the constant up. -/
+/-- The value of a polynomial given by its coefficients, constant term first. -/
 noncomputable def polyVal (p : List ℝ) (t : ℝ) : ℝ := p.foldr (fun c s => s * t + c) 0
 
 theorem polyVal_analytic (p : List ℝ) (x : ℝ) : AnalyticAt ℝ (polyVal p) x := by
@@ -217,7 +218,7 @@ theorem stepped_cons (c : ℝ) (p : List ℝ) (x h : ℝ) :
 
 namespace Series
 
-/-- Each number of a power series is within the one of these. -/
+/-- Each coefficient of a power series lies in the corresponding enclosure. -/
 def Holds (b : ℕ) (s : Series) (F : ℝ⟦X⟧) : Prop := ∀ k < s.size, (s[k]!).Holds b (coeff k F)
 
 variable {b : ℕ}
@@ -284,7 +285,7 @@ theorem mul_spec {x y : Series} {F G : ℝ⟦X⟧} (hx : Holds b x F) (hy : Hold
   rw [mul, get_ofFn _ hk, coeff_prod]
   simpa using cross_spec hx hy k 0 (k + 1) (by omega) (fun i _ => by omega)
 
-/-- A row got by adding one after another, each from those before it. -/
+/-- A list built by appending entries one at a time, each computed from the ones before it. -/
 theorem push_spec (g : Series → ℕ → Fix) (F : ℝ⟦X⟧) (o : ℕ) (n : ℕ)
     (h : ∀ j < n, ∀ c : Series, c.size = o + j → Holds b c F → (g c j).Holds b (coeff (o + j) F)) {c : Series} (hs : c.size = o)
     (hc : Holds b c F) : ((List.range n).foldl (fun c j => c.push (g c j)) c).size = o + n ∧

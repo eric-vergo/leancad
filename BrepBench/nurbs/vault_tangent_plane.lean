@@ -4,7 +4,7 @@ open Net (pi Pt Shape Skin Frame Path rolled)
 
 namespace BrepBench.nurbs.vault_tangent_plane
 
-/-- A weighted barrel vault cut by the plane along its crown. -/
+/-- A weighted barrel vault cut by the plane tangent to its crown. -/
 def solid (_ : Unit) : Res Solid := do
   let vault : Spline := ⟨1, 2, #[0, 0, 1, 1], #[0, 0, 0, 1, 1, 1],
     (#[-12, 12] : Array Surd).map fun x => #[(vec x (-12) 10, 1), (vec x 0 26, 3 / 5), (vec x 12 10, 1)]⟩

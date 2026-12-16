@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.edit.turned_post_round_deleted
 
-/-- A turned post's rounded shoulder deleted: its cylinder and its cone meet again. -/
+/-- A turned post's shoulder fillet deleted: its cylinder and its cone meet again. -/
 def solid (_ : Unit) : Res Solid := do (← turnedPost 1).edited (without tori)
 
 def volume (_ : Unit) : Val :=

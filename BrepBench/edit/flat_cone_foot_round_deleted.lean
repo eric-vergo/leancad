@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.edit.flat_cone_foot_round_deleted
 
-/-- A flat cone's rounded foot, its round deleted. -/
+/-- A flat cone with a filleted base edge, the fillet deleted. -/
 def solid (_ : Unit) : Res Solid := do (← turnedRound [((0, 0), 0), ((6.5, 0), 0.15), ((0, 3.5), 0)]).edited (without tori)
 
 def volume (_ : Unit) : Val :=

@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.geometry.hyperboloid
 
-/-- A hyperboloid of one sheet, between two planes. -/
+/-- A hyperboloid of one sheet between two planes. -/
 def solid (_ : Unit) : Res Solid := .ok (quadric 16 0 (ratio 4 9) (-6) 6)
 
 def volume (_ : Unit) : Val :=

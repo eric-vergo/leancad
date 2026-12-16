@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.dumbbell_split
 
-/-- A dumbbell shrunk until it splits into two bodies. -/
+/-- A dumbbell offset inward until it splits into two bodies. -/
 def solid (_ : Unit) : Res Solid := dumbbell.shrunk 1.5
 
 def volume (_ : Unit) : Val :=

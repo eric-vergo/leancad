@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.edit.double_frustum_turned_rounds_deleted
 
-/-- Two cone frustums base to base, the upper made turned two radians about the axis, their rounded ridge deleted: the two cones meet again. -/
+/-- Two cone frustums base to base, the upper one rotated two radians about the axis, their ridge fillet deleted: the two cones meet again. -/
 def solid (_ : Unit) : Res Solid := do (← doubleFrustum).edited (without tori)
 
 def volume (_ : Unit) : Val :=

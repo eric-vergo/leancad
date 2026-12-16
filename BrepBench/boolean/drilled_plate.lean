@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.boolean.drilled_plate
 
-/-- A plate drilled nine times. -/
+/-- A plate with nine drilled holes. -/
 def solid (_ : Unit) : Res Solid := .ok <|
   cuts (block o (vec 100 20 10)) ((List.range 9).map fun k => drill (Surd.ofRat (10 * (k + 1 : Nat))) 10 2 (-1) 11)
 

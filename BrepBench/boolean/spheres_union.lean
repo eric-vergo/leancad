@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.boolean.spheres_union
 
-/-- Two overlapping balls, united. -/
+/-- The union of two overlapping spheres. -/
 def solid (_ : Unit) : Res Solid := .ok (ball o 5 ∪ ball (vec 6 0 0) 5)
 
 def volume (_ : Unit) : Val :=

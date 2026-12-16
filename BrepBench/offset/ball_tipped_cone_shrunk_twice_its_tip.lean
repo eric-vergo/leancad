@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.ball_tipped_cone_shrunk_twice_its_tip
 
-/-- A ball-tipped cone shrunk by twice its tip's radius. -/
+/-- A ball-tipped cone offset inward by twice its tip's radius. -/
 def solid (_ : Unit) : Res Solid := do (← ballTipped).shrunk 2
 
 def volume (_ : Unit) : Val :=

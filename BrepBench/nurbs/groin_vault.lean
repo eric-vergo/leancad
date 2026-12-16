@@ -4,8 +4,8 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.nurbs.groin_vault
 
--- A block under its arch, as the spline it is given as, and the same turned a quarter.
-/-- A groin vault: two weighted barrel vaults in common. -/
+-- A block under its arch, using the given spline, and the same rotated a quarter turn.
+/-- A groin vault: the intersection of two weighted barrel vaults. -/
 def solid (_ : Unit) : Res Solid := do
   let arch : Spline := ⟨1, 2, #[0, 0, 1, 1], #[0, 0, 0, 1, 1, 1],
     (#[-12, 12] : Array Surd).map fun x => #[(vec x (-12) 10, 1), (vec x 0 26, 3 / 5), (vec x 12 10, 1)]⟩

@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.edit.block_edge_round_deleted
 
-/-- A block's rounded edge deleted: the top and the side meet again. -/
+/-- A block's edge fillet deleted: the top and the side meet again. -/
 def solid (_ : Unit) : Res Solid := do
 (← (block o (vec 20 10 10)).filleted (fun p => p.x = 20 && p.z = 10) 2).edited (without cylinders)
 

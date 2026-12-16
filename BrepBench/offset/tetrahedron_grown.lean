@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.tetrahedron_grown
 
-/-- A regular tetrahedron grown by 1. -/
+/-- A regular tetrahedron offset outward by 1. -/
 def solid (_ : Unit) : Res Solid := (hull [vec 3 3 3, vec 3 (-3) (-3), vec (-3) 3 (-3), vec (-3) (-3) 3]).grown 1
 
 def volume (_ : Unit) : Val :=

@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.plate_with_a_square_hole_grown
 
-/-- A plate with a square hole grown by 1. -/
+/-- A plate with a square hole, offset outward by 1. -/
 def solid (_ : Unit) : Res Solid := (block o (vec 10 10 2) \ block (vec 3 3 (-1)) (vec 7 7 3)).grown 1
 
 def volume (_ : Unit) : Val :=

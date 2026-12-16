@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.chamfer.octahedron_all_edges_mitered
 
-/-- An octahedron with every edge chamfered, its corners mitered. -/
+/-- An octahedron with every edge chamfered, its vertices mitered. -/
 def solid (_ : Unit) : Res Solid := (octahedron 10).chamferAll (root 6) false
 
 def volume (_ : Unit) : Val :=

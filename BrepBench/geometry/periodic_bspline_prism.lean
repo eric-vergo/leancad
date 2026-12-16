@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.geometry.periodic_bspline_prism
 
-/-- A prism on a periodic spline of the second degree, whose poles are a square's corners: four parabolas from side to side. -/
+/-- A prism on a periodic quadratic spline whose control points are a square's vertices: four parabolas, from side to side. -/
 def solid (_ : Unit) : Res Solid :=
   .ok (extrudePath (0, 10) [.bend (-10, 10) 1 (-10, 0), .bend (-10, -10) 1 (0, -10), .bend (10, -10) 1 (10, 0), .bend (10, 10) 1 (0, 10)] 0 10)
 

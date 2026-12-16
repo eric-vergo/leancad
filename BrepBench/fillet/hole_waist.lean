@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.fillet.hole_waist
 
-/-- A hole whose two rim rounds meet at its waist. -/
+/-- A hole whose two rim fillets meet at its waist. -/
 def solid (_ : Unit) : Res Solid :=
   (block (vec (-10) (-10) 0) (vec 10 10 2) \ drill 0 0 3 (-1) 3).filleted (fun p => p.x * p.x + p.y * p.y = 9) 1
 

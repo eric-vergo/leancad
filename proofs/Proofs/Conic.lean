@@ -1,6 +1,7 @@
 /-
-A piece of a rational spline that the kernel reads as an arc of a circle is one, all along, and on the side it says; what it
-reads as straight is; and any other is on the conic that the kernel makes of its poles.
+A segment of a rational spline that the kernel classifies as a circular arc is one along its whole length, and lies on
+the side the kernel says; one it classifies as straight is straight; and any other lies on the conic that the kernel
+builds from its control points.
 -/
 import Proofs.Slant
 import Proofs.Side
@@ -9,7 +10,7 @@ import LeanKernel.Ops
 namespace LeanKernel
 open Solid
 
-/-- The place at `t` of the rational parabola by three poles, one of its two numbers. -/
+/-- One coordinate of the point at `t` on the rational quadratic curve with three control points. -/
 noncomputable def conicAt (wa wb wp a b p t : ℝ) : ℝ :=
   (wa * (1 - t) ^ 2 * a + wb * (2 * t * (1 - t)) * b + wp * t ^ 2 * p) / (wa * (1 - t) ^ 2 + wb * (2 * t * (1 - t)) + wp * t ^ 2)
 
@@ -26,13 +27,13 @@ theorem conic_under (ha : 0 < wa) (hb : 0 < wb) (hp : 0 < wp) (lo : 0 ≤ t) (hi
     have : 0 ≤ wa * (1 - t) ^ 2 := by positivity
     linarith
 
-/-- The place less any other: the same of the poles less that. -/
+/-- The point minus any other point: the same combination of the control points minus that point. -/
 theorem conic_less (h : wa * (1 - t) ^ 2 + wb * (2 * t * (1 - t)) + wp * t ^ 2 ≠ 0) (a b p c : ℝ) :
     conicAt wa wb wp a b p t - c = (wa * (1 - t) ^ 2 * (a - c) + wb * (2 * t * (1 - t)) * (b - c) + wp * t ^ 2 * (p - c)) /
       (wa * (1 - t) ^ 2 + wb * (2 * t * (1 - t)) + wp * t ^ 2) := by
   unfold conicAt; rw [eq_div_iff h, sub_mul, div_mul_cancel₀ _ h]; ring
 
-/-- About a centre: both ends' ways to it square to the piece there, and as long. -/
+/-- About a centre: the vectors from both ends to the centre are perpendicular to the segment there, and equally long. -/
 theorem conic_round (h : wa * (1 - t) ^ 2 + wb * (2 * t * (1 - t)) + wp * t ^ 2 ≠ 0) {a a' b b' p p' c c' : ℝ}
     (ea : (a - c) * (b - a) + (a' - c') * (b' - a') = 0) (ep : (p - c) * (p - b) + (p' - c') * (p' - b') = 0)
     (r : (a - c) ^ 2 + (a' - c') ^ 2 = (p - c) ^ 2 + (p' - c') ^ 2)
@@ -48,7 +49,7 @@ theorem conic_off (h : wa * (1 - t) ^ 2 + wb * (2 * t * (1 - t)) + wp * t ^ 2 �
       wb * (2 * t * (1 - t)) / (wa * (1 - t) ^ 2 + wb * (2 * t * (1 - t)) + wp * t ^ 2) * ((b - a) * (p' - b') - (b' - a') * (p - b)) := by
   rw [conic_less h, conic_less h]; simp only [div_mul_eq_mul_div, ← sub_div]; congr 1; ring
 
-/-- A pole straight between the ends. -/
+/-- A middle control point on the straight line between the ends. -/
 theorem conic_straight (wa0 : 0 < wa) (wb0 : 0 < wb) (wp0 : 0 < wp) (lo : 0 ≤ t) (hi : t ≤ 1) {a a' b b' p p' : ℝ}
     (t0 : (b - a) * (p' - b') - (b' - a') * (p - b) = 0) (s0 : 0 ≤ (b - a) * (p - b) + (b' - a') * (p' - b')) :
     ∃ s, 0 ≤ s ∧ s ≤ 1 ∧ conicAt wa wb wp a b p t = a + s * (p - a) ∧ conicAt wa wb wp a' b' p' t = a' + s * (p' - a') := by
@@ -63,7 +64,7 @@ theorem conic_straight (wa0 : 0 < wa) (wb0 : 0 < wb) (wp0 : 0 < wp) (lo : 0 ≤ 
     have y2 : b' = p' := by nlinarith [mul_self_nonneg (b - p), mul_self_nonneg (b' - p')]
     subst y1 y2
     exact ⟨0, le_rfl, zero_le_one, by rw [two, conic_less w.ne']; simp, by rw [two, conic_less w.ne']; simp⟩
-  -- How far along the pole is.
+  -- How far along the chord the middle control point lies.
   obtain ⟨m, m0, m1, e1, e2⟩ : ∃ m, 0 ≤ m ∧ m ≤ 1 ∧ b - a = m * (p - a) ∧ b' - a' = m * (p' - a') := by
     have pos : 0 < (p - a) * (p - a) + (p' - a') * (p' - a') := lt_of_le_of_ne (add_nonneg (mul_self_nonneg _) (mul_self_nonneg _)) (Ne.symm z)
     refine ⟨((b - a) * (p - a) + (b' - a') * (p' - a')) / ((p - a) * (p - a) + (p' - a') * (p' - a')), ?_, ?_, ?_, ?_⟩
@@ -81,21 +82,22 @@ theorem conic_straight (wa0 : 0 < wa) (wb0 : 0 < wb) (wp0 : 0 < wp) (lo : 0 ≤ 
   · rw [two, conic_less w.ne', e2]; ring
 end
 
-/-- What a leg says of the places of a piece from `a` to `p`. -/
+/-- What a leg asserts about the points of a segment from `a` to `p`. -/
 def LegSays (l : Leg) (a p : P2) (x y : ℝ → ℝ) : Prop :=
   match l with
   | .to q => q = p ∧ ∀ t, 0 ≤ t → t ≤ 1 → ∃ s, 0 ≤ s ∧ s ≤ 1 ∧
       x t = a.1.val + s * (p.1.val - a.1.val) ∧ y t = a.2.val + s * (p.2.val - a.2.val)
-  -- (As far from the centre as both its ends, and right of the way from one to the other where it turns left.)
+  -- (As far from the centre as both its ends, and to the right of the chord between them when it turns counterclockwise.)
   | .arc c ccw q => q = p ∧ ∀ t, 0 ≤ t → t ≤ 1 →
       (x t - c.1.val) ^ 2 + (y t - c.2.val) ^ 2 = (a.1.val - c.1.val) ^ 2 + (a.2.val - c.2.val) ^ 2 ∧
       let off := (x t - a.1.val) * (p.2.val - a.2.val) - (y t - a.2.val) * (p.1.val - a.1.val)
       if ccw then 0 ≤ off else off ≤ 0
-  -- (By its shares of the three poles, none below nothing: the middle one's squared is `4 w2` times the others' product.)
+  -- (By its nonnegative weights on the three control points: the middle one squared is `4 w2` times the others' product.)
   | .bend b w2 q => q = p ∧ ∀ t, 0 ≤ t → t ≤ 1 → ∃ α β γ : ℝ, 0 ≤ α ∧ 0 ≤ β ∧ 0 ≤ γ ∧ α + β + γ = 1 ∧ β ^ 2 = 4 * w2.val * (α * γ) ∧
       x t = α * a.1.val + β * b.1.val + γ * p.1.val ∧ y t = α * a.2.val + β * b.2.val + γ * p.2.val
 
-/-- **The conic made of three poles** has at a place, by its shares `α β γ` of them, `β² - 4 w2 α γ`: it is zero all along the piece. -/
+/-- The conic built from three control points has the value `β² - 4 w2 α γ` at the point with weights `α β γ` on them;
+this is zero all along the segment. -/
 theorem blend_spec {a b p : P2} {w2 : Surd} (a1 : a.1.Fit) (a2 : a.2.Fit) (b1 : b.1.Fit) (b2 : b.2.Fit) (p1 : p.1.Fit) (p2 : p.2.Fit)
     (hw : w2.Fit) (d : (b.1.val - a.1.val) * (p.2.val - a.2.val) - (b.2.val - a.2.val) * (p.1.val - a.1.val) ≠ 0)
     {α β γ : ℝ} (s : α + β + γ = 1) :
@@ -126,7 +128,7 @@ theorem blend_spec {a b p : P2} {w2 : Surd} (a1 : a.1.Fit) (a2 : a.2.Fit) (b1 : 
       a * X + b * Y + c * Z + d * x + e * y + f = β ^ 2 - 4 * w2.val * (α * γ) := by
     rintro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ rfl rfl rfl rfl rfl rfl h; exact h
   refine r q1 q2 q3 q4 q5 q6 ?_
-  -- (Each line is one of the shares.)
+  -- (Each line gives one of the weights.)
   have key : ∀ {fx fy fo gx gy go hx hy ho : ℝ}, fx * x + fy * y + fo = α → gx * x + gy * y + go = β → hx * x + hy * y + ho = γ →
       (gx * gx - 2 * w2.val * (fx * hx + fx * hx)) * (x * x) + 2 * (gx * gy - 2 * w2.val * (fx * hy + fy * hx)) * (x * y) +
         (gy * gy - 2 * w2.val * (fy * hy + fy * hy)) * (y * y) + 2 * (gx * go - 2 * w2.val * (fx * ho + fo * hx)) * x +

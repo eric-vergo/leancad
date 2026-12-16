@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.edit.ball_on_plate_root_round_deleted
 
-/-- A ball standing in a plate, its rounded root deleted: the plate and the ball meet again. -/
+/-- A sphere set into a plate, its root fillet deleted: the plate and the sphere meet again. -/
 def solid (_ : Unit) : Res Solid := do (← ballOnPlate 1).edited (without tori)
 
 def volume (_ : Unit) : Val :=

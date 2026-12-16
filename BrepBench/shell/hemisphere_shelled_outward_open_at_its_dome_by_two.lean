@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.shell.hemisphere_shelled_outward_open_at_its_dome_by_two
 
-/-- A half ball shelled outward by 2, open at its dome. -/
+/-- A hemisphere shelled outward by 2, open at its dome. -/
 def solid (_ : Unit) : Res Solid := hemisphereOut 2
 
 def volume (_ : Unit) : Val :=

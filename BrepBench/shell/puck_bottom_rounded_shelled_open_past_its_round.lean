@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.shell.puck_bottom_rounded_shelled_open_past_its_round
 
-/-- A puck with its bottom rim rounded, shelled open at its top past the round's radius. -/
+/-- A puck with its bottom rim filleted, shelled open at its top past the fillet's radius. -/
 def solid (_ : Unit) : Res Solid := do (← puck 2 0).hollowed 3 top
 
 def volume (_ : Unit) : Val := 360 * π - 2 * π * (24 * (1 - π / 4) - 2 * (10 - 3 * π) / 3) - π * 3 ^ 2 * 7

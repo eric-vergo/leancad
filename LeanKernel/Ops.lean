@@ -1,5 +1,5 @@
 /-
-What a user of the kernel builds with.
+The operations a user of the kernel builds solids with.
 -/
 import LeanKernel.Measure
 namespace LeanKernel
@@ -7,13 +7,13 @@ namespace LeanKernel
 instance : OfScientific Surd := ⟨fun m s e => Surd.ofRat (OfScientific.ofScientific m s e)⟩
 
 def ratio (a b : Int) : Surd := Surd.ofRat ((a : Rat) / (b : Rat))
-/-- The root of a whole number. -/
+/-- The square root of a natural number. -/
 def root (n : Nat) : Surd := Surd.sqrtRat n
 
-/-- The root of a rational from zero up. -/
+/-- The square root of a non-negative rational. -/
 def sqrt (q : Rat) : Surd := Surd.sqrtRat q
 
-/-- `x - x³/3! + x⁵/5! …` and `1 - x²/2! + …`, as rationals of 40 places, `x` up to 4. -/
+/-- `x - x³/3! + x⁵/5! …` and `1 - x²/2! + …`, as rationals to 40 decimal places, for `x` up to 4. -/
 def sinCos (x : Rat) : Rat × Rat :=
   let cut := fun (q : Rat) => mkRat (q * (10 ^ 40 : Nat)).floor (10 ^ 40)
   let rec go : Nat → Nat → Rat → Rat × Rat → Rat × Rat
@@ -25,8 +25,8 @@ def sinCos (x : Rat) : Rat × Rat :=
       go n (k + 1) t' acc
   go 60 0 1 (0, 0)
 
-/-- The cosine and sine of an angle from 0 to 90°, where they are numbers of square roots: of whole threes of degrees,
-which are so many times 30° and 45° less so many times 36°, and of the halves of such. -/
+/-- The cosine and sine of an angle from 0 to 90°, where they can be written with square roots: whole multiples of 3°,
+which are multiples of 30° and 45° minus a multiple of 36°, and halves of such angles. -/
 def rooted (a : Rat) : Option (Surd × Surd) :=
   let turned := fun (x y : Surd × Surd) => (x.1 * y.1 - x.2 * y.2, x.1 * y.2 + x.2 * y.1)
   let times := fun (n : Nat) (x : Surd × Surd) => n.repeat (turned x) (1, 0)
@@ -45,9 +45,9 @@ def rooted (a : Rat) : Option (Surd × Surd) :=
   let halves := a.den.log2
   if a.den = 2 ^ halves then go halves a else none
 
-/-- An angle in degrees as its cosine and sine: exact where they are numbers of square roots. Any other is told by its decimals only, so
-it is the simplest turn whose cosine and sine are both rational that is within 10⁻¹⁶ of them: the angle of a slope or of a
-triangle of whole numbers, as acos(4/5), comes out as exactly that. -/
+/-- An angle in degrees as its cosine and sine: exact where they can be written with square roots. Any other angle is known
+only by its decimals, so it becomes the simplest rotation with rational cosine and sine within 10⁻¹⁶ of them: the angle of a
+slope or of an integer triangle, such as acos(4/5), comes out exact. -/
 def degrees (a : Rat) : Surd × Surd :=
   let quarters := (a / 90).floor
   let rest := a - 90 * quarters
@@ -61,8 +61,8 @@ def degrees (a : Rat) : Surd × Surd :=
   match quarters % 4 with
   | 0 => (c, s) | 1 => (-s, c) | 2 => (-c, -s) | _ => (s, -c)
 
-/-- The angle of this cosine (between -1 and 1), in degrees, to some thirty places: `degrees` gives the cosine back, if
-its sine is rational too. -/
+/-- The angle with this cosine (between -1 and 1), in degrees, to about thirty places: `degrees` gives the cosine back
+exactly if its sine is rational too. -/
 def acosDeg (c : Rat) : Rat :=
   let x := (List.range 8).foldl (init := (3 / 2 : Rat)) fun x _ =>
     let (s, d) := sinCos x; let y := x + (d - c) / s; mkRat (y * (10 ^ 40 : Nat)).floor (10 ^ 40)
@@ -77,18 +77,18 @@ namespace Solid
 /-- The points with `n · x ≤ d`. -/
 def halfSpace (n : P3) (d : Surd) : Solid := prim [(.plane n d, false)] none
 
-/-- The block between two corners. -/
+/-- The block between two opposite corners. -/
 def block (lo hi : P3) : Solid :=
   prim [(.plane (vec 1 0 0) hi.x, false), (.plane (vec 0 1 0) hi.y, false), (.plane (vec 0 0 1) hi.z, false),
     (.plane (vec (-1) 0 0) (-lo.x), false), (.plane (vec 0 (-1) 0) (-lo.y), false),
     (.plane (vec 0 0 (-1)) (-lo.z), false)] (some ((Box.point lo).join (Box.point hi)))
 
-/-- A box about the rounds of radius `r` square to `a` from `p` to `q`. -/
+/-- A bounding box of the discs of radius `r` perpendicular to `a`, from `p` to `q`. -/
 def tubeBox (p q a : P3) (r : Surd) : Box :=
   let b := (Box.point p).join (Box.point q)
-  -- (The share of `a` that is not along the axis: a sum of two squares over one of three.)
+  -- (The fraction of `a` that is not along the coordinate axis: a sum of two squares over a sum of three.)
   let reach := fun (x : Surd) => Iv.up (up r * (Iv.sqrtOfSquare (.ofSurd (1 - x * x / a.dot a))).hi)
-  -- (Nothing along an axis the rounds are square to, so that flush ends stay flush.)
+  -- (No extent along an axis the discs are perpendicular to, so that flush ends stay flush.)
   let reach := fun (x : Surd) => if (1 - x * x / a.dot a).isZero then 0 else reach x
   let (x, y, z) := (reach a.x, reach a.y, reach a.z)
   ⟨(b.lo.1 - x, b.lo.2.1 - y, b.lo.2.2 - z), (b.hi.1 + x, b.hi.2.1 + y, b.hi.2.2 + z)⟩
@@ -104,7 +104,7 @@ def cylinder (p q : P3) (r : Surd) : Solid :=
   prim [(.cyl p a (r * r), false), (.plane a (a.dot q), false), (.plane (-a) (-(a.dot p)), false)]
     (some (tubeBox p q a r))
 
-/-- A cone from `p`, of radius `r`, to `q`, of radius `s`. -/
+/-- A truncated cone from `p`, with radius `r`, to `q`, with radius `s`. -/
 def frustum (p q : P3) (r s : Surd) : Solid :=
   if r == s then cylinder p q r else
   let (p, q, r, s) := if r.lt s then (q, p, s, r) else (p, q, r, s)
@@ -117,22 +117,22 @@ def frustum (p q : P3) (r s : Surd) : Solid :=
 
 def ring (c a : P3) (R r : Surd) : Solid :=
   if r.sign ≤ 0 || R.isZero || a.isZero then refused "a ring with no radius or no axis" else
-  -- (With its middle past the axis, a lemon, it reaches furthest at its tips, on the axis.)
+  -- (With its centre circle past the axis, a lemon reaches furthest at its tips, on the axis.)
   let reach := if R.sign < 0 then (Iv.sqrtOfSquare (.ofSurd (r * r - R * R))).hi else up (R + r)
   prim [(.torus c a R r, false)] (some ((Box.point c).grow reach))
 
 /-- Every point with `ρ² ≤ p + q z + s z²` about the z axis, between two heights. -/
 def quadric (p q s lo hi : Surd) : Solid :=
   let rho2 := fun (z : Surd) => (Iv.ofSurd (p + q * z + s * z * z)).hi
-  -- (Widest at an end or, where it closes in, in the middle.)
+  -- (Widest at an end or, where it narrows towards both ends, in the middle.)
   let mid := if s.sign < 0 then rho2 (-(q / (2 * s))) else 0
-  -- (Where `ρ²` would be below zero there are no points, and nothing to hold.)
+  -- (Where `ρ²` would be negative there are no points, and nothing to bound.)
   let r := Iv.sqrtHi (max 0 (max mid (max (rho2 lo) (rho2 hi))))
   let z := (Box.point (vec 0 0 lo)).join (Box.point (vec 0 0 hi))
   prim [(.quad (vec 0 0 0) (vec 0 0 1) p q s, false), (.plane (vec 0 0 1) hi, false), (.plane (vec 0 0 (-1)) (-lo), false)]
     (some ⟨(-r, -r, z.lo.2.2), (r, r, z.hi.2.2)⟩)
 
-/-- The ellipse of half axes `a` along x and `b` along y, drawn up from `lo` to `hi`. -/
+/-- The ellipse with semi-axes `a` along x and `b` along y, extruded from `lo` up to `hi`. -/
 def ellipticCylinder (a b lo hi : Surd) : Solid :=
   prim [(.tube (vec 0 0 0) (vec a 0 0) (vec 0 b 0), false), (.plane (vec 0 0 1) hi, false), (.plane (vec 0 0 (-1)) (-lo), false)]
     (some ((Box.point (vec a b lo)).join (Box.point (vec (-a) (-b) hi))))
@@ -148,19 +148,20 @@ def cuts (a : Solid) (l : List Solid) : Solid := l.foldl (· \ ·) a
 
 abbrev P2 := Surd × Surd
 
-/-- All within the parabola that starts towards `b` at `a` and comes from it to `c`, drawn up: it goes on past both. -/
+/-- Everything inside the parabola that leaves `a` towards `b` and comes from `b` to `c`, extruded upward; it continues
+past both ends. -/
 def parabolic (a b c : P2) : Solid :=
   let of := fun (p : P2) => vec p.1 p.2 0
   let (a, b, c) := (of a, of b, of c)
   let (u, w) := ((b - a).smul 2, a - b.smul 2 + c)
   prim [(.trough a u w, false)] none
 
-/-- Twice the area to the left of `a b` up to `c`. -/
+/-- Twice the signed area of `a b c`, positive with `c` to the left of `a b`. -/
 def left (a b c : P2) : Int := ((b.1 - a.1) * (c.2 - a.2) - (b.2 - a.2) * (c.1 - a.1)).sign
 
 def sides {α : Type} (l : List α) : List (α × α) := l.zip (l.drop 1 ++ l.take 1)
 
-/-- A counter-clockwise outline in convex parts, an ear at a time. -/
+/-- Splits a counter-clockwise outline into convex parts, one ear at a time. -/
 def earParts : Nat → List P2 → List (List P2)
   | 0, _ => []
   | fuel + 1, l =>
@@ -177,13 +178,13 @@ def earParts : Nat → List P2 → List (List P2)
       | some (t, rest) => t :: earParts fuel rest
       | none => []
 
-/-- An outline cut in two at a corner that turns in, along one of the corner's own two sides run
-on to the first side it meets: one from or to a point of `hubs` (an arc's centre, so that no cut
-runs on along a tangent of the arc), then one that meets it at a corner, then the nearer. -/
+/-- An outline split in two at a reflex vertex, along one of that vertex's two edges extended to
+the first edge it meets. Preferred is a cut from or to a point of `hubs` (an arc's centre, so that no
+cut extends along a tangent of the arc), then one that ends at a vertex, then the shorter. -/
 def cutIn (hubs l : List P2) : Option (List P2 × List P2) :=
   let turned := (List.range l.length).map fun k => l.drop k ++ l.take k
   let hit := fun (b d : P2) (rest : List P2) =>
-    -- `b + t d` on the side from x to y: the nearest, with how many corners go before it.
+    -- `b + t d` on the edge from x to y: the nearest, with the number of vertices before it.
     ((rest.zip (rest.drop 1)).zipIdx.filterMap fun ((x, y), i) =>
       let e := (y.1 - x.1, y.2 - x.2)
       let det := d.1 * e.2 - d.2 * e.1
@@ -197,7 +198,7 @@ def cutIn (hubs l : List P2) : Option (List P2 × List P2) :=
           | some k => if (h.1 - k.1).sign < 0 then some h else acc
           | none => some h) none
   let tidy := fun (l : List P2) =>
-    -- (No corner twice, none that does not turn.)
+    -- (No vertex twice, and none where the outline does not turn.)
     let l := (sides l).filterMap fun (a, b) => if a == b then none else some a
     let n := l.length
     (((l.drop (n - 1) ++ l).zip (l.zip (l.drop 1 ++ l.take 1))).filter fun (a, b, c) => left a b c ≠ 0).map (·.2.1)
@@ -215,8 +216,8 @@ def cutIn (hubs l : List P2) : Option (List P2 × List P2) :=
     | some k => if x.1 > k.1 || (x.1 = k.1 && (x.2.1 - k.2.1).sign < 0) then some x else acc
     | none => some x) none).map (·.2.2)
 
-/-- A counter-clockwise outline in convex parts: the whole where it is one, else cut along its
-own sides run on, so that the parts have no walls but the outline's. -/
+/-- A counter-clockwise outline in convex parts: the whole outline where it is convex, otherwise cut
+along extensions of its own edges, so that the parts have no walls other than the outline's. -/
 def slicedParts (hubs : List P2) : Nat → List P2 → Option (List (List P2))
   | 0, _ => none
   | fuel + 1, l =>
@@ -233,7 +234,7 @@ def ccw (l : List P2) : List P2 :=
   let twice := (sides l).foldl (fun acc (a, b) => acc + (a.1 * b.2 - a.2 * b.1)) (0 : Surd)
   if twice.sign < 0 then l.reverse else l
 
-/-- An outline in the plane `z = lo`, drawn up to `z = hi`. -/
+/-- An outline in the plane `z = lo`, extruded up to `z = hi`. -/
 def extrude (outline : List P2) (lo hi : Surd) : Solid :=
   unions ((convexParts outline.length (ccw outline)).map fun part =>
     let walls := (sides part).map fun (a, b) =>
@@ -243,8 +244,8 @@ def extrude (outline : List P2) (lo hi : Surd) : Solid :=
     prim (walls ++ [(.plane (vec 0 0 1) hi, false), (.plane (vec 0 0 (-1)) (-lo), false)])
       (match boxes with | b :: rest => some (rest.foldl Box.join b) | [] => none))
 
-/-- What lies left of the line from `a` to `b`, of points `(ρ, z)` turned about the z axis: a
-surface and whether it is out of it; nothing where the line is the axis. -/
+/-- The region left of the line from `a` to `b`, in points `(ρ, z)`, revolved about the z axis: a
+surface and whether the region is outside it; none where the line is the axis. -/
 def turnedSide (a b : P2) : Option (Surf × Bool) :=
   let z := vec 0 0 1
   -- `α ρ + β z ≤ γ`
@@ -253,16 +254,16 @@ def turnedSide (a b : P2) : Option (Surf × Bool) :=
   let γ := α * a.1 + β * a.2
   if α.isZero then some (Surf.plane (vec 0 0 β) γ, false)
   else if β.isZero then
-    -- (Beyond the axis it tells nothing.)
+    -- (Beyond the axis it constrains nothing.)
     if a.1.sign ≤ 0 then none else some (Surf.cyl (vec 0 0 0) z (a.1 * a.1), α.sign < 0)
   else
-    -- (Its apex, and the way its `ρ = (γ - β z) / α` opens.)
+    -- (Its apex, and the direction in which `ρ = (γ - β z) / α` opens.)
     let k := β / α
     some (Surf.cone (vec 0 0 (γ / β)) (vec 0 0 (-k)) (k * k), α.sign < 0)
 
 def joinBoxes (l : List Box) : Option Box := match l with | b :: rest => some (rest.foldl Box.join b) | [] => none
 
-/-- An outline of points `(ρ, z)`, `ρ ≥ 0`, turned whole about the z axis. -/
+/-- An outline of points `(ρ, z)`, `ρ ≥ 0`, revolved a full turn about the z axis. -/
 def revolve (outline : List P2) : Solid :=
   unions ((convexParts outline.length (ccw outline)).map fun part =>
     prim ((sides part).filterMap fun (a, b) => turnedSide a b) (joinBoxes (part.map fun p =>
@@ -270,8 +271,8 @@ def revolve (outline : List P2) : Solid :=
 
 /-! ### Outlines with arcs -/
 
-/-- On from where an outline has come to: straight, round a centre, counter-clockwise or not, or by the rational parabola of a
-pole between, the square of that one's weight `w2`, the ends' 1. -/
+/-- The next piece of an outline from the point it has reached: straight, an arc about a centre (counter-clockwise or not),
+or a rational parabola with a control point between, whose weight squared is `w2` and whose end weights are 1. -/
 inductive Leg where
   | to (p : P2)
   | arc (centre : P2) (ccw : Bool) (p : P2)
@@ -279,8 +280,9 @@ inductive Leg where
 
 def Leg.stop : Leg → P2 | to p => p | arc _ _ p => p | bend _ _ p => p
 
-/-- The leg of a rational parabola from `a` by the pole `b` to `p`, each with its weight. It is an arc of a
-circle where the pole is as far from both ends and the weight is the cosine of half the angle it turns by. -/
+/-- The leg of a rational parabola from `a` via the control point `b` to `p`, each with its weight. It is a
+circular arc where the control point is equidistant from both ends and the weight is the cosine of half the
+angle it turns through. -/
 def Leg.conic : P2 × Surd → P2 × Surd → P2 × Surd → Res Leg
   | (a, wa), (b, wb), (p, wp) =>
     let dot := fun (x y : P2) => x.1 * y.1 + x.2 * y.2
@@ -291,31 +293,31 @@ def Leg.conic : P2 × Surd → P2 × Surd → P2 × Surd → Res Leg
     if !(wa.sign > 0 && wb.sign > 0 && wp.sign > 0) then throw "a pole's weight that is not above zero"
     else if turn.isZero && (dot u v).sign ≥ 0 then return .to p
     else if !turn.isZero && dot u u == dot v v && 4 * (wb * wb) * dot u u == wa * wp * dot d d then
-      -- (The centre is on both the lines square to the piece at its ends.)
+      -- (The centre lies on both lines perpendicular to the curve at its ends.)
       let k := dot u d / turn
       return .arc (p.1 - v.2 * k, p.2 + v.1 * k) (turn.sign > 0) p
     else if turn.isZero then throw "a rational parabola that turns back on itself"
     else return .bend b (wb * wb / (wa * wp)) p
 
-/-- The legs of a spline of these, a pole between each two ends. -/
+/-- The legs of a spline of these, with a control point between each two ends. -/
 def Leg.conics : P2 × Surd → List (P2 × Surd) → Res (List Leg)
   | _, [] => return []
   | _, [_] => throw "a spline of rational parabolas with a pole too few"
   | a, b :: p :: rest => return (← Leg.conic a b p) :: (← Leg.conics p rest)
 
-/-- What a leg that is not straight has beyond its chord `a b`, to the left of that: what is there in a conic. It is round a centre, with
-its radius squared, or touches the lines from a pole, with that one's weight squared. -/
+/-- The region between a curved leg and its chord `a b`, to the left of the chord: the part of a conic there. It is either an arc
+about a centre, with its radius squared, or tangent to the lines from a control point, with that point's weight squared. -/
 structure Cap where
   conic : Conic
   a : P2
   b : P2
   by_ : (P2 × Surd) ⊕ (P2 × Surd)
 
-/-- Whether a side is clear of a cap: it runs all on the other side of the chord, or nowhere in the conic. -/
+/-- Whether an edge is clear of a cap: it lies entirely on the other side of the chord, or nowhere inside the conic. -/
 def Cap.clear (c : Cap) : P2 × P2 → Bool
   | (p, q) =>
     let (x, y) := (left c.a c.b p, left c.a c.b q)
-    -- (At `t` of the way along it the conic's number is `f + k t + m t²`.)
+    -- (At fraction `t` of the way along it, the conic's value is `f + k t + m t²`.)
     let mid := ((p.1 + q.1) / 2, (p.2 + q.2) / 2)
     let (f, g, h) := (c.conic.at_ p.1 p.2, c.conic.at_ q.1 q.2, c.conic.at_ mid.1 mid.2)
     let m := 2 * (f + g - 2 * h)
@@ -323,7 +325,8 @@ def Cap.clear (c : Cap) : P2 × P2 → Bool
     x ≤ 0 && y ≤ 0 && (x < 0 || y < 0) ||
       f.sign ≥ 0 && g.sign ≥ 0 && (k.sign ≥ 0 || (k + 2 * m).sign ≤ 0 || (4 * m * f - k * k).sign ≥ 0)
 
-/-- What touches the lines from `at_ p` to `at_ a` and `at_ b` there, drawn along the way square to them: `Conic.blend`. -/
+/-- The surface tangent to the lines from `at_ p` to `at_ a` and `at_ b` at those points, extruded perpendicular to them:
+`Conic.blend`. -/
 def bent (at_ : P2 → P3) (a p b : P2) (w2 : Surd) : Res Surf := do
   let half := Surd.ofRat (1 / 2)
   let (edge, mid, chord) := (at_ p, (at_ a + at_ b).smul half, (at_ b - at_ a).smul half)
@@ -333,8 +336,8 @@ def bent (at_ : P2 → P3) (a p b : P2) (w2 : Surd) : Res Surf := do
   let (u, w) ← squared (chord.smul (← rootOf "a conic's half axis" (1 - w2)).inv) ((edge - o).smul (← rootOf "a pole's weight" w2))
   return .tube o u w
 
-/-- The wall through the cubic of four poles drawn along `a`, and whether a place `inner` is to the side it is written from. One
-part of it where the cubic crosses itself has the other side within: there is no one wall of both. -/
+/-- The wall through the cubic with these four control points, extruded along `a`, and whether the point `inner` is on the side
+it is defined from. Where the cubic crosses itself, one part of it has the other side inside: no single wall covers both. -/
 def cubicWall (p0 p1 p2 p3 a inner : P3) : Res (Surf × Bool) := do
   let across := fun (d : P3) => d - a.smul (d.dot a / a.dot a)
   let u := across ((p1 - p0).smul 3)
@@ -342,7 +345,7 @@ def cubicWall (p0 p1 p2 p3 a inner : P3) : Res (Surf × Bool) := do
   let w := across (p3 - p2.smul 3 + p1.smul 3 - p0)
   let n := v.cross w
   if n == vec 0 0 0 then throw "a cubic that goes evenly some way, or is none"
-  -- (From `s` on, what is of `t` goes the way of `t³`.)
+  -- (Measured from `s`, the coefficient of `t` points the same way as that of `t³`.)
   let s := -((u.cross w).dot n / (2 * n.dot n))
   let way := u + v.smul (2 * s) + w.smul (3 * s * s)
   let b := way.dot w / w.dot w
@@ -354,7 +357,7 @@ def cubicWall (p0 p1 p2 p3 a inner : P3) : Res (Surf × Bool) := do
   | 0 => throw "a place on a wall that is to be to a side of it"
   | x => return (wall, x > 0)
 
-/-- What is within an odd number of some solids. -/
+/-- The points inside an odd number of the given solids. -/
 def odd : Nat → List Solid → Solid
   | 0, l => unions l
   | fuel + 1, l =>
@@ -362,16 +365,16 @@ def odd : Nat → List Solid → Solid
       let a := odd fuel (l.take (l.length / 2)); let b := odd fuel (l.drop (l.length / 2))
       (a \ b) ∪ (b \ a)
 
-/-- The solid over the region within a closed outline (the last leg runs back to the start), of what a convex flat part
-and an arc's cap each are of it. Where each cap is clear of all the other sides these bound a polygon, and the caps are
-each in it or out of it, to cut or to add: which, the way the polygon is drawn tells. Else nothing is told of how they
-lie, and needs not be: a point is within the outline that is within an odd number of them and of the triangles from one
-corner to each side. -/
+/-- The solid over the region inside a closed outline (the last leg runs back to the start), given what a convex planar
+part and an arc's cap each become. Where every cap is clear of all the other edges, the edges bound a polygon, and each
+cap lies inside it or outside it, to be cut or added; the polygon's orientation decides which. Otherwise nothing is
+determined about how they lie, and nothing needs to be: a point is inside the outline if it is inside an odd number of
+the caps and of the triangles from one vertex to each edge. -/
 def within (start : P2) (legs : List Leg) (flat : List P2 → Solid) (round : Cap → Solid) : Solid :=
   let starts := start :: legs.map Leg.stop
   let corners := starts.foldr (fun p acc => if acc.head? == some p then acc else p :: acc) ([] : List P2)
   let corners := if corners.getLast? == some start && corners.length > 1 then corners.dropLast else corners
-  -- (Each side of the polygon, with its cap and the way the arc turns if it is one's chord.)
+  -- (Each edge of the polygon, with its cap and the arc's turning direction if it is an arc's chord.)
   let all := (starts.zip (legs ++ (if starts.getLast? == some start then [] else [Leg.to start]))).filterMap fun (a, l) => match l with
     | .to b => if a == b then none else some ((a, b), (none : Option (Bool × Cap)))
     | .arc c turn b =>
@@ -395,12 +398,12 @@ def within (start : P2) (legs : List Leg) (flat : List P2 → Solid) (round : Ca
     let l := fan.map flat ++ caps.map fun (_, _, cap) => round cap
     odd l.length l
 
-/-- The box, flat at `z = 0`, of a disc's part left of its chord. -/
+/-- The bounding box, flat at `z = 0`, of the part of a disc left of its chord. -/
 def arcBox (c : P2) (r2 : Surd) (a b : P2) : Box :=
   let r := (Iv.sqrtOfSquare (.ofSurd r2)).hi
   let at_ := fun (p : P2) => Box.point (vec p.1 p.2 0)
   let o := at_ c
-  -- (Each of the four furthest places, where it is left of the chord or may be.)
+  -- (Each of the four extreme points along the axes, where it is, or may be, left of the chord.)
   let far := [(1, 0), (0, 1), (-1, 0), (0, -1)].filterMap fun ((x, y) : Rat × Rat) =>
     let d := (b.1 - a.1, b.2 - a.2)
     let way := Surd.ofRat x * d.2 * (-1) + Surd.ofRat y * d.1
@@ -412,12 +415,12 @@ def arcBox (c : P2) (r2 : Surd) (a b : P2) : Box :=
       some (⟨(o.lo.1 + x * r, o.lo.2.1 + y * r, 0), (o.hi.1 + x * r, o.hi.2.1 + y * r, 0)⟩ : Box)
   far.foldl Box.join ((at_ a).join (at_ b))
 
-/-- The same of a cap: one that touches the lines from a pole is between them and its chord. -/
+/-- The same for a cap: one tangent to the lines from a control point lies between them and its chord. -/
 def Cap.box (c : Cap) : Box := match c.by_ with
   | .inl (o, r2) => arcBox o r2 c.a c.b
   | .inr (p, _) => let at_ := fun (p : P2) => Box.point (vec p.1 p.2 0); ((at_ c.a).join (at_ c.b)).join (at_ p)
 
-/-- An outline drawn up from `z = lo` to `z = hi`. -/
+/-- An outline extruded from `z = lo` to `z = hi`. -/
 def extrudePath (start : P2) (legs : List Leg) (lo hi : Surd) : Solid :=
   let ends : List (Surf × Bool) := [(.plane (vec 0 0 1) hi, false), (.plane (vec 0 0 (-1)) (-lo), false)]
   let side := fun ((a, b) : P2 × P2) =>
@@ -437,7 +440,7 @@ def extrudePath (start : P2) (legs : List Leg) (lo hi : Surd) : Solid :=
           (some ⟨(b'.lo.1, b'.lo.2.1, z.lo.2.2), (b'.hi.1, b'.hi.2.1, z.hi.2.2)⟩)
       | .error why => refused why
 
-/-- An outline of points `(ρ, z)`, `ρ ≥ 0`, turned whole about the z axis. -/
+/-- An outline of points `(ρ, z)`, `ρ ≥ 0`, revolved a full turn about the z axis. -/
 def revolvePath (start : P2) (legs : List Leg) : Res Solid := do
   let s := within start legs
     (fun part => prim ((sides part).filterMap fun (a, b) => turnedSide a b)
@@ -456,8 +459,8 @@ def revolvePath (start : P2) (legs : List Leg) : Res Solid := do
   | some why => throw why
   | none => return s
 
-/-- An outline of straight sides, each corner rounded to the radius given with it (0 leaves it
-sharp): where it starts and its legs. -/
+/-- An outline of straight edges, each vertex filleted with the radius given with it (0 leaves it
+sharp): its start point and its legs. -/
 def rounding (l : List (P2 × Surd)) : Res (P2 × List Leg) := do
   let around := (l.drop (l.length - 1) ++ l).zip (l.zip (l.drop 1 ++ l.take 1))
   let parts ← around.mapM fun ((a, _), (p, r), (b, _)) => do
@@ -468,13 +471,13 @@ def rounding (l : List (P2 × Surd)) : Res (P2 × List Leg) := do
       return ((d.1 / len, d.2 / len) : P2)
     let u ← one a
     let v ← one b
-    -- From the corner to where the round starts: r / tan of half the angle between the sides.
+    -- From the vertex to where the fillet starts: r / tan of half the angle between the edges.
     let cos := u.1 * v.1 + u.2 * v.2
     let sin := u.1 * v.2 - u.2 * v.1
     let off := r * (1 + cos) / sin.abs
     let s := (p.1 + u.1 * off, p.2 + u.2 * off)
     let t := (p.1 + v.1 * off, p.2 + v.2 * off)
-    -- (Its centre, `r` square to a side on the other's side.)
+    -- (Its centre: `r` from one edge, perpendicular to it, towards the other edge.)
     let turn := sin.sign < 0        -- a left turn, coming along `-u` and going along `v`
     let n := if turn then (u.2, -u.1) else (-u.2, u.1)
     return ([.to s, .arc (s.1 + n.1 * r, s.2 + n.2 * r) turn t] : List Leg)

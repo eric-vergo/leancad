@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.wide_hole_plate_grown_by_its_hole
 
-/-- A plate with a wide hole, grown by the hole's radius. -/
+/-- A plate with a wide hole, offset outward by the hole's radius. -/
 def solid (_ : Unit) : Res Solid := (drilled 30 4 20).grown 20
 
 def volume (_ : Unit) : Val :=

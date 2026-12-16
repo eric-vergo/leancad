@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.rounded_hemisphere_shrunk_past_its_round
 
-/-- A hemisphere with its rim rounded, shrunk past the round's radius. -/
+/-- A hemisphere with its rim filleted, offset inward past the fillet's radius. -/
 def solid (_ : Unit) : Res Solid := do (← roundedHemisphere).shrunk 1.5
 
 def volume (_ : Unit) : Val :=

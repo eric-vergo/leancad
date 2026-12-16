@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.geometry.hyperboloid_ruled
 
-/-- A hyperboloid of one sheet by its rulings: they lean 45° about a waist of 5/√2. -/
+/-- A hyperboloid of one sheet given by its rulings: they lean at 45° around a waist of radius 5/√2. -/
 def solid (_ : Unit) : Res Solid := .ok (quadric (ratio 25 2) 0 (ratio 1 2) (-5) 5)
 
 def volume (_ : Unit) : Val :=

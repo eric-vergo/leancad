@@ -1,36 +1,36 @@
 /-
-Cast bodies: an outline of straight sides, its walls drafted, down to a flat floor that need not be level, and every edge
-rounded by one ball.
+Cast bodies: a profile of straight sides with drafted walls, down to a planar floor that need not be horizontal, and every
+edge filleted by one ball.
 
-The corners that turn in are filled first and what stands out is rounded after, the floor's edge all along, as a mould is
-made. The middle of the ball that rounds goes along the floor's edge as far in from each wall as it is round, and about a
-corner that turns in at twice that from the middle of what fills it. So every face is drawn just as far as it goes: walls,
-the rounds at the corners and along the floor, a ball at each corner that stands out.
+Concave vertices are filled first and convex edges filleted afterwards, including the whole edge of the floor, as a mould is
+made. The centre of the filleting ball runs along the floor's edge one radius in from each wall, and around a concave vertex
+at twice that from the centre of its fill. So every face is drawn exactly as far as it extends: walls, the fillets at the
+vertices and along the floor, and a sphere at each convex vertex.
 -/
 import LeanKernel.Round
 namespace LeanKernel.Net
 open scoped FloatConst
 
-/-- How far a place is from the straight line between two others. -/
+/-- Distance from a point to the line segment between two others. -/
 def fromLine (a b p : Pt) : Float :=
   let w := b - a; let t := max 0 (min 1 ((p - a).dot w / (w.dot w + 1e-300)))
   (p - (a + w.smul t)).len
 
-/-- Whether a place is within some corners in turn, seen along z. -/
+/-- Whether a point is inside the polygon with the given vertices in order, seen along z. -/
 def withinPoly (l : Array Pt) (p : Pt) : Bool :=
   (Array.range l.size).foldl (init := false) fun (odd : Bool) (i : Nat) =>
     let a := l[i]!; let b := l[(i + 1) % l.size]!
     if (a.y > p.y) != (b.y > p.y) && p.x < a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x) then !odd else odd
 
-/-- The body an outline of straight sides (its corners, round to the left) has at `level` of a frame, its walls leaning in by
-an angle as they go down and out as they go up: from the plane through `foot`, with `out` the way out of the body there, up
-to the flat end at `top`. Every edge but those of that end is rounded by a ball of radius `r`. -/
+/-- The body with a profile of straight sides (its vertices, counterclockwise) at `level` in a frame, its walls leaning inward
+at an angle going down and outward going up: from the plane through `foot`, with `out` the body's outward direction there,
+up to the flat end at `top`. Every edge except those of that end is filleted by a ball of radius `r`. -/
 def casting (f : Frame) (l : Array (Float × Float)) (level top : Float) (foot out : Pt) (angle r : Float) : Res Shape := do
   let n := l.size
   let next := fun (i : Nat) => (i + 1) % n
   let last := fun (i : Nat) => (i + n - 1) % n
   let down : Pt := out.unit; let up : Pt := -down; let sky : Pt := ⟨0, 0, 1⟩
-  -- Planes, each by its way and how far along that it is.
+  -- Planes, each given by its normal and its offset along it.
   let along : Array Pt := (Array.range n).map fun (i : Nat) =>
     let a := l[i]!; let b := l[next i]!; (⟨b.1 - a.1, b.2 - a.2, 0⟩ : Pt).unit
   let walls : Array (Pt × Float) := (Array.range n).map fun (i : Nat) =>
@@ -39,15 +39,15 @@ def casting (f : Frame) (l : Array (Float × Float)) (level top : Float) (foot o
   let ground : Pt × Float := (up, up.dot foot + r); let roof : Pt × Float := (sky, top + r)
   let turns : Array Float := (Array.range n).map fun (i : Nat) => (along[last i]!.cross along[i]!).z
   if n < 3 || turns.any (fun (t : Float) => !(t.abs > 1e-9)) then throw "an outline to cast with a corner that is none"
-  -- Where the walls at a corner, moved out by `d`, meet a plane.
+  -- Where the walls at a vertex, offset outward by `d`, meet a plane.
   let corner := fun (i : Nat) (d : Float) (c : Pt × Float) =>
     let (a, x) := walls[last i]!; let (b, y) := walls[i]!; let (c, z) := c
     (((b.cross c).smul (x + d) + (c.cross a).smul (y + d) + (a.cross b).smul z).smul (1 / a.dot (b.cross c)) : Pt)
   let outward : Array Bool := turns.map fun (t : Float) => decide (t > 0)
-  -- The middle of each corner's round, down at the floor and up at the end.
+  -- The centre of each vertex's fillet, at the floor and at the top end.
   let middle : Array (Pt × Pt) := (Array.range n).map fun (i : Nat) =>
     let d := if outward[i]! then -r else r; (corner i d ground, corner i d roof)
-  -- Where the ball's middle goes round a corner, in the plane of `level` through the middle of its round.
+  -- The path of the ball's centre around a vertex, in the plane normal to `level` through the centre of its fillet.
   let way := fun (i : Nat) (t : Float) => turnTo (-(walls[last i]!.1)) (-(walls[i]!.1)) t
   let spot := fun (i : Nat) (o level : Pt) (t : Float) => ((if outward[i]! then o else
     let w := (way i t).smul (2 * r); let d := middle[i]!.2 - middle[i]!.1
@@ -68,7 +68,7 @@ def casting (f : Frame) (l : Array (Float × Float)) (level top : Float) (foot o
       else #[⟨fun u v => (low i u).mix (high i u) v - (way i u).smul r, .cyl x d r⟩,
         rolled (fun u => low i u) (fun u => -(way i u)) (fun _ => down) r]
     #[wall, rim] ++ round
-  -- The two flat ends: that at the floor as it is where no corner turns in, else both wider than the body.
+  -- The two flat ends: the floor's as the polygon itself where no vertex is concave, otherwise both larger than the body.
   let ends := (Array.range n).flatMap fun (i : Nat) => #[low i 0, low i 1, high i 0, high i 1]
   let g : Pt := ⟨r, r, r⟩
   let lo := ends.foldl lower ends[0]! - g; let hi := ends.foldl upper ends[0]! + g
@@ -78,13 +78,13 @@ def casting (f : Frame) (l : Array (Float × Float)) (level top : Float) (foot o
   let floor := if outward.all id then facet ((Array.range n).map fun (i : Nat) => low i 0 + down.smul r)
     else #[flat o (on (m.x + h.x) m.y - o) (on m.x (m.y + h.y) - o)]
   let skins := (faces ++ floor).push (flat ⟨m.x, m.y, top⟩ ⟨h.x, 0, 0⟩ ⟨0, h.y, 0⟩)
-  -- What is within: all that is less than `r` from the sharp body that far in from walls and floor, and the corners filled.
+  -- The inside: everything less than `r` from the sharp body inset that far from walls and floor, plus the filled vertices.
   let core : Array (Pt × Pt) := (Array.range n).map fun (i : Nat) => (corner i (-r) ground, corner i (-r) roof)
   let base := core.map fun (c : Pt × Pt) => c.1
   let fills : Array Shape := ((Array.range n).filter fun (i : Nat) => !outward[i]!).map fun (i : Nat) =>
     let a : Pt := -(walls[last i]!.1); let b : Pt := -(walls[i]!.1)
     let (x, y) := middle[i]!
-    -- (Somewhat further from the middle of the fill than where the walls meet.)
+    -- (Somewhat farther from the centre of the fill than where the walls meet.)
     let reach := 1.2 * r * 2 / (a + b).len
     let s : Spine := ⟨line (x - (y - x).unit.smul (2 * reach)) y, fun _ => a, fun _ => b, r⟩
     s.footedAlong #[⟨fun t => low i t, fun t => -(way i t), fun _ => down, r⟩] (fun p => down.dot (p - foot)) r reach

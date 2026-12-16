@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.filleted_ball_on_plate_grown_past_its_fillet
 
-/-- A ball standing in a plate, its root filleted, grown past the fillet's radius. -/
+/-- A sphere set into a plate with a filleted root, offset outward past the fillet's radius. -/
 def solid (_ : Unit) : Res Solid := do (← ballOnPlate 1).grown 2
 
 def volume (_ : Unit) : Val :=

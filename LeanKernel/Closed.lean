@@ -1,26 +1,26 @@
 /-
-Bodies told by their sheets alone.
+Bodies defined by their boundary surfaces alone.
 
-Sheets that close round a body tell what is in it: a ray from a place there passes through them an
-odd number of times. Seen along a ray a small patch that turns one side to it all over is met once at
-most, and how often is then known; one that folds over may be met twice. Of rays along some ways the
-first that comes to none that may fold is taken, else what most say.
+Surfaces that enclose a body determine what is inside it: a ray from an inside point crosses them an
+odd number of times. Seen along a ray, a small patch that faces it with the same side everywhere is hit
+at most once, so the count is then certain; one that folds over may be hit twice. Of rays in several
+directions, the first that meets no patch that may fold is used; otherwise the majority decides.
 -/
 import LeanKernel.Roll
 namespace LeanKernel.Net
 open scoped FloatConst
 
-/-- How near along itself a ray may meet a patch and the place still be known: places are asked about
-no nearer a sheet than 5e-8 of the body's size (`Piece.clear`), and met to within 1e-10 of a sheet. -/
+/-- How close to grazing a ray may hit a patch with the hit still reliable: points are queried no closer
+to a surface than 5e-8 of the body's size (`Piece.clear`), and hits are found to within 1e-10 of a surface. -/
 def grazing : Float := 1e-10 / 5e-8
 
-/-- Whether a patch of a sheet, seen along `z`, turns one side to it all over: it does so at its corners, the
-middles of its sides and its own, and by more than it can turn from one of them to half way to the next (half as
-much as it does over the whole). `du` and `dv` are half of what it goes over. -/
+/-- Whether a patch of a surface, seen along `z`, faces it with the same side everywhere: it does so at its corners,
+the midpoints of its sides and its centre, by more than it can turn from one of those to halfway to the next (half as
+much as it turns over the whole patch). `du` and `dv` are half its parameter extent. -/
 def Patch.single (c : Patch) (s : Skin) (du dv : Float) : Bool := Id.run do
   let mut lo := 1e300; let mut hi := -1e300
   for i in [0:3] do for j in [0:3] do
-    -- (A hair within its rim, as a rim may be all one point, with no way out of its own.)
+    -- (Just inside its boundary, as a boundary may collapse to one point, with no normal of its own.)
     let in_ := 1 - 1.0 / 1024
     let (a, b) := s.rates (c.u + (i.real - 1) * du * in_) (c.v + (j.real - 1) * dv * in_)
     let z := (a.cross b).unit.z
@@ -28,57 +28,57 @@ def Patch.single (c : Patch) (s : Skin) (du dv : Float) : Bool := Id.run do
     lo := min lo z; hi := max hi z
   return (lo > 0 || hi < 0) && min lo.abs hi.abs > max grazing ((hi - lo) / 2)
 
-/-- How far along its two ways a patch goes from its middle, each a quarter further than its own border is measured. -/
+/-- How far a patch extends from its centre along its two axes, each a quarter beyond where its own boundary is measured. -/
 def Patch.spans (c : Patch) : Array (Pt × Float) :=
   c.ways.map fun ((w, _) : Pt × Float) => (w, 1.25 * c.q.foldl (fun (m : Float) (p : Pt) => max m ((p - c.p).dot w).abs) 0)
 
-/-- From how far on to how far a ray along `z` from a place is in the layer a patch is in, taken three times as thick. -/
+/-- The interval along a ray in `z` from a point over which it is in the patch's layer, taken three times as thick. -/
 def Patch.layer (c : Patch) (q : Pt) : Float × Float :=
   let h := (q - c.p).dot c.n; let more := c.high - c.low + 1e-12 * (q.len + c.p.len)
   let a := (c.low - more - h) / c.n.z; let b := (c.high + more - h) / c.n.z
   (min a b, max a b)
 
-/-- Where along its two ways such a ray passes a patch's plane, from its middle, 1 from side to side. -/
+/-- Where such a ray crosses a patch's plane, along its two axes from its centre, scaled to 1 from side to side. -/
 def Patch.passedAt (c : Patch) (q : Pt) : Float × Float :=
   let d := q - c.p; let t := -(d.dot c.n) / c.n.z
   let at_ := fun (w : Pt) => d.dot w + t * w.z
   (at_ (c.ways[0]!).1, at_ (c.ways[1]!).1)
 
-/-- How far from its middle a ray that passes its plane there is sure to meet it: up to its sides, less twice what tells its
-own border's places wrong by that. (None where it may be met twice.) -/
+/-- How far from its centre a ray that crosses its plane there is sure to hit it: up to its sides, less twice the error that
+measure makes for its own boundary points. (None where it may be hit twice.) -/
 def Patch.sure (c : Patch) (single : Bool) : Float :=
   if !single || c.folds then -1 else
     let ends : Array (Float × Float) := #[(-0.5, -0.5), (0, -0.5), (0.5, -0.5), (-0.5, 0), (0.5, 0), (-0.5, 0.5), (0, 0.5), (0.5, 0.5)]
     0.5 - 2 * (c.q.zip ends).foldl (fun (m : Float) ((p, u, v) : Pt × Float × Float) =>
       let (x, y) := c.passedAt p; max m (max (x - u).abs (y - v).abs)) 0
 
-/-- Whether a ray along `z` from a place passes by a patch for sure: what it may meet is in the layer the patch is in, and
-there no further along its two ways than it goes. (Where it folds its ways do not tell.) -/
+/-- Whether a ray along `z` from a point certainly misses a patch: any hit is in the patch's layer, and there no further
+along its two axes than the patch extends. (Where it folds, its axes decide nothing.) -/
 def Patch.missed (c : Patch) (spans : Array (Pt × Float)) (q : Pt) : Bool :=
   let d := q - c.p; let (lo, hi) := c.layer q
   !c.folds && (hi < 0 || spans.any fun ((w, far) : Pt × Float) =>
     let x := d.dot w + lo * w.z; let y := d.dot w + hi * w.z
     min x y > far || max x y < -far)
 
-/-- A patch of one of some sheets as a ray sees it: whether it is met once at most, how far along its two ways it goes, and
-half of what it goes over. -/
+/-- A patch of one of several surfaces as a ray sees it: whether it is hit at most once, how far it extends along its two
+axes, and half its parameter extent. -/
 structure Seen where
   skin : Nat
   c : Patch
   single : Bool
-  /-- how far from its middle it is met for sure -/
+  /-- how far from its centre it is certainly hit -/
   sure : Float
   spans : Array (Pt × Float)
   du : Float
   dv : Float
 deriving Inhabited
 
-/-- The inner side of some sheets that close round it, by how often a ray along `w` passes them. -/
+/-- The inside of some surfaces that enclose it, decided by how many times a ray along `w` crosses them. -/
 structure RayNet where
   f : Frame
   skins : Array Skin
   cells : Array Seen
-  /-- which of those are over a place, or it is in their box -/
+  /-- which of those lie over a point, that is, have it in their box -/
   over : Boxes
 
 def rayNet (skins : Array Skin) (w : Pt) : RayNet :=
@@ -93,21 +93,21 @@ def rayNet (skins : Array Skin) (w : Pt) : RayNet :=
     g.cells.map fun (c : Patch) => let single := c.single s du dv; (⟨i, c, single, c.sure single, c.spans, du, dv⟩ : Seen)).flatMap Task.get
   ⟨f, seen, cells, .of (cells.map fun (x : Seen) => ((⟨x.c.lo.x, x.c.lo.y, -1e300⟩ : Pt), x.c.hi))⟩
 
-/-- How many of them the ray from a place passes, and whether that is sure. -/
+/-- How many of them the ray from a point crosses, and whether that count is certain. -/
 def RayNet.count (r : RayNet) (p : Pt) : Nat × Bool := Id.run do
   let q := r.f.back p
   let mut n := 0; let mut sure := true
   for i in Boxes.gather q q r.over #[] do
     let ⟨skin, c, single, inner, spans, du, dv⟩ := r.cells[i]!
     if c.missed spans q then continue
-    -- (Well within its sides, and the place well under it, it is met.)
+    -- (Well within its sides, with the point well below it, the ray hits it.)
     let (x, y) := c.passedAt q
     if x.abs < inner && y.abs < inner && (c.layer q).1 > 0 then
       n := n + 1
       continue
     let s := r.skins[skin]!
     if !single then sure := false
-    -- (From its middle, and where that comes to nothing from its quarters.)
+    -- (Search from its centre, and if that finds nothing, from its quarter points.)
     let mut told := false
     for (du', dv') in #[(0.0, 0.0), (0.5, 0.5), (-0.5, -0.5), (0.5, -0.5), (-0.5, 0.5)] do
       if told then break
@@ -124,17 +124,17 @@ def RayNet.count (r : RayNet) (p : Pt) : Nat × Bool := Id.run do
         if (u - c.u).abs > 6 * du || (v - c.v).abs > 6 * dv then break
         at_ := s.at_ u v
         if k == 1 && e.abs + g.abs < 1e-10 then told := true; break
-      -- (Half open, as those beside it take the rest.)
+      -- (Half-open, as the neighbouring patches cover the rest.)
       if told && u ≥ c.u - du && u < c.u + du && v ≥ c.v - dv && v < c.v + dv && at_.z > q.z then n := n + 1
-      -- (Gone well away from it on a patch that turns little, it is not there.)
+      -- (Having gone well away from a patch that turns little, the hit is not on it.)
       if !told && ((u - c.u).abs > 6 * du || (v - c.v).abs > 6 * dv) then told := true
     if !told then sure := false
   return (n, sure)
 
-/-- The body some sheets close round. -/
+/-- The body some surfaces enclose. -/
 def closed (skins : Array Skin) : Shape :=
   let first := rayNet skins ⟨0.3127, 0.2419, 0.9185⟩
-  -- (The rest each made once it is asked for, which few places do. As a task, for it waits on others.)
+  -- (The other rays are each built only when needed, which few points need. Each as a task, since it waits on others.)
   let rest : Array (Thunk (Task RayNet)) := (#[(0.7713, -0.5231, 0.3625), (-0.2791, 0.8817, 0.3803), (-0.6733, -0.4391, 0.5949), (0.5207, 0.6833, -0.5118)] : Array (Float × Float × Float)).map
     fun ((x, y, z) : Float × Float × Float) => Thunk.mk fun _ => Task.spawn fun _ => rayNet skins ⟨x, y, z⟩
   let boxes : Array (Pt × Pt) := (skins.map fun s => Task.spawn fun _ => let g := s.grid 1e300; (g.lo, g.hi)).map Task.get
@@ -149,9 +149,9 @@ def closed (skins : Array Skin) : Shape :=
       odd := odd + n % 2
     return if odd * 2 > rest.size + 1 then -1 else 1, false⟩
 
-/-! ### Prisms on outlines of any curves -/
+/-! ### Prisms over profiles made of any curves -/
 
-/-- A curve of an outline, with places on it between which its y goes one way, and what it lies within. -/
+/-- A curve of a profile, with parameters on it between which its y is monotonic, and its bounding box. -/
 structure Outline where
   path : Path
   at_ : Array Float
@@ -159,11 +159,11 @@ structure Outline where
   lo : Pt
   hi : Pt
 
-/-- Curves that go round, each with places along it and the box those and what bulges between are in:
-all in the plane of x and y. -/
+/-- Closed curves, each with points along it and the box that holds those and what bulges out between them:
+all in the xy-plane. -/
 def outlined (l : Array Path) : Array Outline :=
   l.map fun f => Id.run do
-    -- Cut where y turns, so that between two places it goes one way.
+    -- Split where y turns back, so that between two points it is monotonic.
     let rise : Float → Float := fun t => (f (t + 1e-5)).y - (f (t - 1e-5)).y
     let mut at_ : Array Float := #[0.0]
     for i in [0:8] do
@@ -181,27 +181,27 @@ def outlined (l : Array Path) : Array Outline :=
     let g : Pt := ⟨2 * g, 2 * g, 0⟩
     return ⟨f, at_, q, lo - g, hi + g⟩
 
-/-- Where a function that goes one way from below zero to above it, or the other way, is zero. -/
+/-- The root of a monotonic function that goes from negative to positive, or the reverse. -/
 def passing (g : Float → Float) (a b : Float) : Float := Id.run do
   let mut a := a; let mut b := b
   let mut x := g a; let mut y := g b
   let mut t := a
   for i in [0:60] do
-    -- (By the line between the two, and from time to time by halves.)
+    -- (By the secant between the two, and every so often by bisection.)
     t := if i % 4 == 3 then (a + b) / 2 else max a (min b ((a * y - b * x) / (y - x)))
     let h := 1e-6
     let z := g t
     let d := (g (t + h) - g (t - h)) / (2 * h)
     let s := t - z / d
     if (s - t).abs < 1e-15 then return s
-    -- (And each by its slope, where that stays between.)
+    -- (And each refined by its slope, where that stays inside the bracket.)
     let (m, w) := if s > a && s < b then (s, g s) else (t, z)
     if w == 0 then return m
     if (w > 0) == (x > 0) then a := m; x := w else b := m; y := w
     if b - a < 1e-16 then break
   return t
 
-/-- Whether a place is within outlines: a ray along x passes them an odd number of times. -/
+/-- Whether a point is inside profiles: a ray along x crosses them an odd number of times. -/
 def within2 (l : Array Outline) (x y : Float) : Bool := Id.run do
   let mut odd := false
   for ⟨f, at_, q, lo, hi⟩ in l do
@@ -220,7 +220,7 @@ def within2 (l : Array Outline) (x y : Float) : Bool := Id.run do
         if x < there then odd := !odd
   return odd
 
-/-- Outlines in a frame's plane of x and y, the holes with the rest, carried up from it by `h`. -/
+/-- Profiles in a frame's xy-plane, holes included, extruded from it by `h`. -/
 def prism (f : Frame) (l : Array Path) (h : Float) : Shape :=
   let lo := l.foldl (fun m p => (Array.range 9).foldl (fun m i => lower m (p (i.real / 8))) m) (l[0]! 0)
   let hi := l.foldl (fun m p => (Array.range 9).foldl (fun m i => upper m (p (i.real / 8))) m) (l[0]! 0)
@@ -228,14 +228,14 @@ def prism (f : Frame) (l : Array Path) (h : Float) : Shape :=
   let m := (lo + hi).smul 0.5; let r := (hi - lo).smul 0.5
   let o := outlined l
   let lo' := o.foldl (fun m x => lower m x.lo) lo; let hi' := o.foldl (fun m x => upper m x.hi) hi
-  -- (Its ends are what their planes have within the walls.)
+  -- (Its end caps are the parts of their planes within the walls.)
   let end_ := fun (z : Float) => flat (f.at_ m.x m.y z) (f.x.smul (r.x + g)) (f.y.smul (r.y + g * 1.13))
   let up := if h > 0 then (0, h) else (h, 0)
   ⟨l.map (fun p =>
       let a := p 0; let b := p 1; let c := p 0.37
       let d := (b - a).unit
       let form := if ((c - a).cross d).len < 1e-12 * (b - a).len then Form.plane (f.put a) (f.way ⟨d.y, -d.x, 0⟩) else .spline
-      -- (A line that goes evenly is as good told by its ends.)
+      -- (A line parametrized evenly is just as well given by its ends.)
       let even := #[0.37, 0.71, 0.89].all fun (t : Float) => (p t - a.mix b t).len < 1e-12 * (b - a).len
       let o := f.at_ a.x a.y 0; let e := f.way ⟨b.x - a.x, b.y - a.y, 0⟩; let up := f.z.smul h
       if even then (⟨fun u v => o + e.smul u + up.smul v, form⟩ : Skin) else
@@ -245,7 +245,7 @@ def prism (f : Frame) (l : Array Path) (h : Float) : Shape :=
       if q.z < up.1 || q.z > up.2 || q.x < lo'.x || q.x > hi'.x || q.y < lo'.y || q.y > hi'.y then 1
       else if within2 o q.x q.y then -1 else 1, false⟩
 
-/-- What some planes, each by a way square to it and how far along that, shut in round a place. -/
+/-- The region some planes enclose around a point, each plane given by a normal and its offset along it. -/
 def cell (planes : Array (Pt × Float)) (inside : Pt) : Shape := Id.run do
   let unit := planes.map fun (n, d) =>
     let l := n.len; let n := n.smul (1 / l); let d := d / l
@@ -284,7 +284,7 @@ structure Nurbs where
   poles : Array Pole
 deriving Inhabited
 
-/-- The numbers by each power of a part of a spline, times its weight, and of that where it has one. -/
+/-- The polynomial coefficients of one span of a spline, times its weight, and of the weight where it has one. -/
 structure Span where
   top : FloatArray
   low : FloatArray
@@ -292,17 +292,17 @@ structure Span where
 def Span.at_ (s : Span) (t : Float) : Pt :=
   if s.low.size = 0 then powers s.top t else (powers s.top t).smul (1 / (powers s.low t).x)
 
-/-- Each of its spans, from 0 to 1. -/
+/-- Each of its spans, parametrized from 0 to 1. -/
 def Nurbs.spans (c : Nurbs) : Array Path :=
   let plain := c.poles.all fun p => p.w == 1
   let all := (Array.range c.poles.size).filter fun k => k ≥ c.d && c.knots[k + 1]! > c.knots[k]!
   let top := c.poles.map fun p => p.p.smul p.w
-  -- (The numbers first, whole, and then what uses them.)
+  -- (The coefficients first, in full, and then what uses them.)
   let data : Array Span := all.map fun k =>
     ⟨spanPowers c.d c.knots top k, if plain then FloatArray.empty else spanPowers c.d c.knots (c.poles.map fun p => ⟨p.w, 0, 0⟩) k⟩
   data.map Span.at_
 
-/-- A spline sheet by its rows of poles: a row to each span of the first number. -/
+/-- A spline surface from its rows of poles: a row for each span in the first parameter. -/
 def nurbsNet (d e : Nat) (us vs : Array Float) (net : Array (Array Pole)) : Array (Array Skin) :=
   let top := splineNet d e us vs (net.map (·.map fun p => p.p.smul p.w))
   if net.all (·.all fun p => p.w == 1) then top else

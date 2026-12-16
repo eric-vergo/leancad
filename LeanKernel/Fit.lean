@@ -1,12 +1,12 @@
 /-
-Curves as polynomials: how few of how low a degree follow one, to within so much. A curve that is a
-polynomial comes out as that very one.
+Curves as polynomials: the fewest pieces of the lowest degree that approximate one to within a tolerance. A curve that
+is a polynomial comes out as exactly that polynomial.
 -/
 import LeanKernel.Trace
 namespace LeanKernel.Net
 open scoped FloatConst
 
-/-- A point or a way. -/
+/-- A point or a vector. -/
 structure Pt where
   x : Float
   y : Float
@@ -35,7 +35,7 @@ def pi : Float := 3.141592653589793
 
 abbrev Path := Float → Pt
 
-/-- Equations in as many unknowns, each row with its right side last. -/
+/-- Solves `n` linear equations in `n` unknowns, each row with its right-hand side last. -/
 def solve (m : Array (Array Float)) : Option (Array Float) := Id.run do
   let n := m.size
   let mut m := m
@@ -60,16 +60,16 @@ def solve (m : Array (Array Float)) : Option (Array Float) := Id.run do
     x := x.set! i (s / (m[i]!)[i]!)
   return some x
 
-/-- A part of a curve, over the whole of 0 to 1. -/
+/-- Part of a curve, reparametrized over 0 to 1. -/
 def Path.part (f : Path) (a b : Float) : Path := fun t => f (a + (b - a) * t)
 
-/-- The highest degree a curve or a sheet is told to be a polynomial of, and that of one that follows another. -/
+/-- The highest degree a curve or surface is recognized as a polynomial of, and the degree of one that approximates another. -/
 def highest : Nat := 15
 def usual : Nat := 10
 
-/-- Where a polynomial is made to pass through a curve: closer together to the ends, where it would stray the most. -/
+/-- Where a polynomial is made to interpolate a curve: closer together toward the ends, where it would deviate the most. -/
 def node (d i : Nat) : Float := (1 - (pi * i.real / d.real).cos) / 2
-/-- Where it is asked then how far it strays. -/
+/-- Where its deviation is then checked. -/
 def checks : Array Float := #[0.03, 0.17, 0.41, 0.59, 0.83, 0.97]
 def spots (d : Nat) : Array Float := (Array.range (d + 1)).map (node d) ++ checks
 
@@ -78,17 +78,18 @@ def blendFrom (l : Array Pt) (w : Array Float) (i : Nat) (x y z : Float) : Nat �
   | n + 1 => let p := l[i]!; let k := w[i]!; blendFrom l w (i + 1) (x + p.x * k) (y + p.y * k) (z + p.z * k) n
 def blend (l : Array Pt) (w : Array Float) : Pt := blendFrom l w 0 0 0 0 w.size
 
-/-- How much of each of its values at its nodes a polynomial has at a number (Lagrange's). -/
+/-- The weight of each of a polynomial's values at its nodes in its value at `t` (Lagrange's). -/
 def weights (d : Nat) (t : Float) : Array Float :=
   let x := (Array.range (d + 1)).map (node d)
   (Array.range (d + 1)).map fun (a : Nat) => (Array.range (d + 1)).foldl
     (fun (w : Float) (b : Nat) => if b = a then w else w * ((t - x[b]!) / (x[a]! - x[b]!))) 1
 
-/-- For each degree and each lower one, how much of its values at its nodes it has at the spots of that. -/
+/-- For each degree and each lower one, the weights of its node values at the sample points of the lower degree. -/
 def lowered : Array (Thunk (Array (Array (Array Float)))) := (Array.range (highest + 1)).map fun (d : Nat) => Thunk.mk fun _ =>
   (Array.range d).map fun (e : Nat) => (spots e).map (weights d)
 
-/-- For each degree, what takes the values at the nodes to the points of Bézier's, and to those where it is asked. -/
+/-- For each degree, the matrices taking the values at the nodes to the Bézier control points, and to the values at the
+check points. -/
 def tables : Array (Array (Array Float) × Array (Array Float)) := (Array.range (highest + 1)).map fun d =>
   let choose := fun (k : Nat) => (List.range k).foldl (fun c i => c * (d - i).real / (i + 1).real) 1
   let basis := (Array.range (d + 1)).map fun i => let t := node d i
@@ -96,16 +97,16 @@ def tables : Array (Array (Array Float) × Array (Array Float)) := (Array.range 
   let cols := (Array.range (d + 1)).map fun c => (solve (basis.mapIdx fun r row => row.push (if r = c then 1 else 0))).getD #[]
   ((Array.range (d + 1)).map fun r => cols.map (·[r]!), checks.map (weights d))
 
-/-- The points of Bézier's of the polynomial with these values at its nodes. -/
+/-- The Bézier control points of the polynomial with these values at its nodes. -/
 def through (l : Array Pt) : Array Pt :=
   (tables[l.size - 1]!).1.mapIdx fun r w => if r = 0 then l[0]! else if r = l.size - 1 then l.back! else blend l w
 
-/-- How far a curve, given at the spots of a degree, is from the polynomial of that. -/
+/-- How far a curve, given at a degree's sample points, deviates from the polynomial of that degree. -/
 def strays (d : Nat) (l : Array Pt) : Float :=
   (tables[d]!).2.zipIdx.foldl (fun m (w, i) => max m (blend l w - l[d + 1 + i]!).len) 0
 
-/-- The points of Bézier's of a curve, given at the spots of a degree, if a polynomial of that follows it to within `tol`:
-of the lowest that does. -/
+/-- The Bézier control points of a curve given at a degree's sample points, if a polynomial of that degree approximates
+it to within `tol`: those of the lowest degree that does. -/
 def polesOf (d : Nat) (l : Array Pt) (tol : Float) : Option (Array Pt) :=
   if !(strays d l < tol) then none else
     let all := (lowered[d]!).get
@@ -115,8 +116,9 @@ def polesOf (d : Nat) (l : Array Pt) (tol : Float) : Option (Array Pt) :=
 
 def Path.poles (f : Path) (tol : Float) (d : Nat := highest) : Option (Array Pt) := polesOf d ((spots d).map f) tol
 
-/-- A curve as polynomials, each from where the last ends: one if that follows it, and else those of its halves. `f a b` is the
-part between two numbers, from 0 to 1, where it is found; parts are cut at whole numbers, and one that holds none is not cut. -/
+/-- A curve as polynomial pieces, each starting where the last ends: one if it approximates the curve, otherwise those of its
+halves. `f a b` is the part between two parameters, reparametrized from 0 to 1, where it exists; parts are split at integers,
+and a part that contains none is not split. -/
 def fit (f : Float → Float → Float → Option Pt) (tol a b : Float) : Array (Array Pt) := go 30 a b
 where
   go : Nat → Float → Float → Array (Array Pt)

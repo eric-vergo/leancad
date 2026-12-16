@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.fillet.l_block_end_mixed_corner
 
-/-- A concave edge rounded, and then the chain of three edges that it ends in at one end. -/
+/-- A concave edge filleted, then the chain of three edges it ends in at one end. -/
 def solid (_ : Unit) : Res Solid :=
   do
     -- (Drawn in the xz plane, along y from 0 to 10.)

@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.tangent.small_cube_turned_about_its_edge_common
 
-/-- A small cube and itself turned 1.2° about one of its edges, their common part. -/
+/-- The intersection of a small cube and a copy rotated 1.2° about one of its edges. -/
 def solid (_ : Unit) : Res Solid := do
   let (c, s) := degrees 1.2
   return cube 0.001 ∩ (← (cube 0.001).turned c s)

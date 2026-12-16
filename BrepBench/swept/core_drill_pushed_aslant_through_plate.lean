@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.swept.core_drill_pushed_aslant_through_plate
 
-/-- A plate that a ring, 1.5 to 2.5 about a line 30° from upright, is pushed through along that line: it leaves the core. -/
+/-- A plate pierced along a line 30° from vertical by an annulus of radii 1.5 to 2.5 around that line: it leaves the core. -/
 def solid (_ : Unit) : Res Solid :=
   let on := vec (sind 30) 0 (cosd 30)
   let bar := Solid.cylinder (vec 0 0 2 - on.smul 18) (vec 0 0 2 + on.smul 18)

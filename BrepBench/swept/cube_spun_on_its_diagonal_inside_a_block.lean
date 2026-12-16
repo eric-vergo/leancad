@@ -3,10 +3,10 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.swept.cube_spun_on_its_diagonal_inside_a_block
 
-/-- A cube spun about its long diagonal, cut out of a block. -/
+/-- A cube revolved about its long diagonal, cut out of a block. -/
 def solid (_ : Unit) : Res Solid :=
   do
-    -- Two cones from the ends of the diagonal, and between them what the six edges that do not meet it draw.
+    -- Two cones from the ends of the diagonal, and between them the surface traced by the six edges that don't touch it.
     let k := 1 / root 3
     let cone := revolve [(0, -3 * k), (2 * √(2 / 3 : Surd), -k), (0, -k)]
     let other := revolve [(0, 3 * k), (0, k), (2 * √(2 / 3 : Surd), k)]

@@ -1,5 +1,6 @@
 /-
-The enclosures hold the numbers they are of: sums, products, roots, exact numbers, π, arc tangents, arc cosines and area cosines.
+Each enclosure contains the number it encloses: sums, products, roots, exact numbers, π, arc tangents, arc cosines and
+inverse hyperbolic cosines.
 -/
 import LeanKernel.Interval
 import Proofs.Nested
@@ -49,7 +50,8 @@ theorem holds_neg {a : Iv} {x : ℝ} (h : a.Holds x) : (-a).Holds (-x) := by
 theorem holds_sub {a b : Iv} {x y : ℝ} (h : a.Holds x) (k : b.Holds y) : (a - b).Holds (x - y) := by
   rw [sub_eq_add_neg]; exact holds_add h (holds_neg k)
 
-/-- A product of two numbers, each between two, is between the least and the most of the four products of those. -/
+/-- If each of two numbers lies in an interval, their product lies between the least and greatest of the four products
+of the endpoints. -/
 theorem corner {x y c d u v lo hi : ℝ} (h1 : c ≤ x) (h2 : x ≤ d) (h3 : u ≤ y) (h4 : y ≤ v) (l1 : lo ≤ c * u)
     (l2 : lo ≤ c * v) (l3 : lo ≤ d * u) (l4 : lo ≤ d * v) (m1 : c * u ≤ hi) (m2 : c * v ≤ hi) (m3 : d * u ≤ hi)
     (m4 : d * v ≤ hi) : lo ≤ x * y ∧ x * y ≤ hi := by
@@ -71,7 +73,7 @@ theorem holds_mulTo {a b : Iv} {x y : ℝ} (n : ℕ) (h : a.Holds x) (k : b.Hold
   have m : (times a b).Holds (x * y) := holds_mul h k
   exact ⟨(down_le _ n).trans m.1, m.2.trans (le_up _ n)⟩
 
-/-- An enclosure with no zero in it is of no zero. -/
+/-- A number in an enclosure that excludes zero is nonzero. -/
 theorem hasZero_spec {a : Iv} {x : ℝ} (h : a.Holds x) (z : a.hasZero = false) : x ≠ 0 := by
   rintro rfl
   have l : a.lo ≤ 0 := by exact_mod_cast h.1
@@ -136,7 +138,7 @@ theorem sqrt?_spec {a b : Iv} {x : ℝ} {n : ℕ} (h : a.Holds x) (x0 : 0 ≤ x)
     push_cast; exact max_le h.1 x0
   · exact le_trans (Real.sqrt_le_sqrt h.2) (le_sqrtHi _ n)
 
-/-- **The enclosure of an exact number holds it.** -/
+/-- The enclosure of an exact number contains it. -/
 theorem ofSurd_spec (n : ℕ) {x : Surd} (hx : x.Real) : (ofSurd x n).Holds x.val := by
   induction x with
   | flat x =>
@@ -184,7 +186,7 @@ theorem series_deriv (n : ℕ) (x : ℝ) :
     · have : (1 + x ^ 2) ≠ 0 := by positivity
       field_simp; ring
 
-/-- The arc tangent less `n` terms has the sign of the next. -/
+/-- The arc tangent minus the first `n` terms of its series has the sign of the next term. -/
 theorem series_sign (n : ℕ) {x : ℝ} (h : 0 ≤ x) : 0 ≤ (-1) ^ n * (Real.arctan x - series n x) := by
   have m : MonotoneOn (fun x => (-1 : ℝ) ^ n * (Real.arctan x - series n x)) (Set.Ici 0) := by
     apply monotoneOn_of_deriv_nonneg (convex_Ici 0)
@@ -232,7 +234,7 @@ theorem atanSmall_spec {x : ℚ} (n : ℕ) (h : 0 ≤ x) : (atanSmall x n).Holds
   · simpa [series] using holds_ofRat x
   · simpa [series] using holds_ofRat 0
 
-/-- **The enclosure of π holds it,** to any number of bits. -/
+/-- The enclosure of π contains it, at any number of bits. -/
 theorem piTo_spec (n : ℕ) : (piTo n).Holds Real.pi := by
   have a := holds_mulTo n (holds_ofRat 16) (atanSmall_spec (x := 1 / 5) n (by norm_num))
   have b := holds_mulTo n (holds_ofRat 4) (atanSmall_spec (x := 1 / 239) n (by norm_num))
@@ -244,7 +246,7 @@ theorem piTo_spec (n : ℕ) : (piTo n).Holds Real.pi := by
 
 theorem pi_spec : pi.Holds Real.pi := piTo_spec bits
 
-/-- Half the angle, by its tangent. -/
+/-- Halving the angle, in terms of its tangent. -/
 theorem arctan_half {x : ℝ} (h : 0 ≤ x) : Real.arctan x = 2 * Real.arctan (x / (1 + √(1 + x ^ 2))) := by
   have s := Real.mul_self_sqrt (show 0 ≤ 1 + x ^ 2 by positivity)
   have s0 := Real.sqrt_nonneg (1 + x ^ 2)
@@ -341,9 +343,9 @@ theorem acos_spec {a : Iv} {x : ℝ} (n : ℕ) (h : a.Holds x) (h0 : 0 ≤ x) (h
     have := (Real.arctan_strictMono.monotone m).trans b
     simp only [Bool.false_eq_true, ite_false]; push_cast at this ⊢; linarith
 
-/-! ### The area tangent and the area cosine -/
+/-! ### The inverse hyperbolic tangent and cosine -/
 
-/-- The first `n` terms of the area tangent's series. -/
+/-- The first `n` terms of the series for the inverse hyperbolic tangent. -/
 noncomputable def rising (n : ℕ) (x : ℝ) : ℝ := ∑ i ∈ Finset.range n, x ^ (2 * i + 1) / (2 * i + 1)
 
 theorem artanh_log {x : ℝ} (h : 0 ≤ x) (h1 : x < 1) : Real.artanh x = 1 / 2 * Real.log ((1 + x) / (1 - x)) :=
@@ -378,7 +380,7 @@ theorem atanhSmall_spec {x : ℚ} (n : ℕ) (h : 0 ≤ x) (h1 : x < 1) : (atanhS
   · simpa using holds_ofRat x
   · simpa [rising] using holds_ofRat 0
 
-/-- Half the area, by its tangent. -/
+/-- Halving the hyperbolic angle, in terms of its hyperbolic tangent. -/
 noncomputable def halved (x : ℝ) : ℝ := x / (1 + √(1 - x ^ 2))
 
 theorem halved_spec {x : ℝ} (h : 0 ≤ x) (h1 : x < 1) :
@@ -469,7 +471,7 @@ theorem arcosh_artanh {x : ℝ} (h : 1 ≤ x) : √((x - 1) / (x + 1)) < 1 ∧ R
   have : x + 1 ≠ 0 := by linarith
   field_simp; ring
 
-/-- **The enclosure of an area cosine holds it,** to any number of bits. -/
+/-- The enclosure of an inverse hyperbolic cosine contains it, at any number of bits. -/
 theorem acosh_spec {a : Iv} {x : ℝ} (n : ℕ) (h : a.Holds x) (h1 : 1 ≤ x) : (acosh a n).Holds (Real.arcosh x) := by
   have mono : ∀ {y z : ℝ}, 1 ≤ y → y ≤ z → √((y - 1) / (y + 1)) ≤ √((z - 1) / (z + 1)) := fun p q =>
     Real.sqrt_le_sqrt (by rw [div_le_div_iff₀ (by linarith) (by linarith)]; nlinarith)

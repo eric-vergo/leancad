@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.recessed_plate_grown_past_its_recess
 
-/-- A plate with a shallow round recess grown past the recess's radius. -/
+/-- A plate with a shallow round recess, offset outward past the recess's radius. -/
 def solid (_ : Unit) : Res Solid := (block (vec (-10) (-10) 0) (vec 10 10 4) \ drill 0 0 3 3 5).grown 4
 
 def volume (_ : Unit) : Val :=

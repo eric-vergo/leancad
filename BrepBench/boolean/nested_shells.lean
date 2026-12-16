@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.boolean.nested_shells
 
-/-- Three bodies nested in each other's hollows. -/
+/-- Three bodies, each nested in another's cavity. -/
 def solid (_ : Unit) : Res Solid := .ok <|
   (ball o 10 \ ball (vec 1 0 0) 8) ∪ (ball (vec 1 1 0) 6 \ ball (vec 1 1 1) 4) ∪
     ball (vec 1 (ratio 3 2) (ratio 3 2)) 2

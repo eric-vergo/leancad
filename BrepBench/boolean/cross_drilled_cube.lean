@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.boolean.cross_drilled_cube
 
-/-- A cube drilled through on a grid three ways. -/
+/-- A cube drilled through on a grid along all three axes. -/
 def solid (_ : Unit) : Res Solid := .ok <|
   let a : List Surd := [ratio 15 2, 15, ratio 45 2]
   let r : Surd := ratio 5 2

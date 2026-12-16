@@ -4,7 +4,7 @@ open Net (pi Pt Shape Skin Frame Path rolled)
 
 namespace BrepBench.geometry.nurbs_sphere
 
-/-- A ball bounded by one NURBS surface with two poles. -/
+/-- A ball bounded by a single NURBS surface with two poles. -/
 def solid (_ : Unit) : Res Solid := (splineBall o).side o
 
 def volume (_ : Unit) : Val :=

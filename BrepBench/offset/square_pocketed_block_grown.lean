@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.square_pocketed_block_grown
 
-/-- A block with a square pocket grown by 1. -/
+/-- A block with a square pocket, offset outward by 1. -/
 def solid (_ : Unit) : Res Solid := (block o (vec 20 20 6) \ block (vec 6 6 3) (vec 14 14 7)).grown 1
 
 def volume (_ : Unit) : Val :=

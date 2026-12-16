@@ -1,58 +1,59 @@
 /-
-The solid a rigid body passes through under any motion.
+The solid swept by a rigid body under an arbitrary motion.
 
-Under a screw the body sees the same motion at every moment. Under another it does not, so where a
-face touches what is swept is no one curve: it is a surface in three numbers, two of the face and
-the time, where the face's normal is square to the way it goes there. That surface is found by
-which corners of a coarse net of boxes over the three numbers it is on either side of, and covered
-by four-sided parts: a place on it in each box it passes, a part about each side of a box it cuts.
-Two parts side by side have one border, the same from both, and a box against an end of the numbers
-is taken as flat, so that the parts end where the face does. Each place of a part is put on the
-surface itself. The net decides only how it is divided.
+Under a screw motion the body sees the same motion at every moment. Under any other it does not, so
+where a face touches the swept boundary is not a single curve: it is a surface in three parameters,
+two of the face and the time, where the face's normal is perpendicular to its velocity there. That
+surface is located by which vertices of a coarse grid of boxes over the three parameters lie on
+either side of it, and is covered by four-sided patches: a point on it in each box it passes through,
+and a patch around each box edge it crosses. Two adjacent patches share one border, the same from
+both, and a box against an end of the parameter range is treated as flat, so the patches end where
+the face does. Every point of a patch is projected onto the surface itself. The grid only decides
+how it is divided.
 
-The edges that stand out draw sheets too, whole: what is more than needed of one is within the
-solid, and is cut off along the borders of the faces' parts.
+The convex edges sweep surfaces too, whole ones: whatever is more than needed lies inside the
+solid, and is trimmed along the borders of the faces' patches.
 -/
 import LeanKernel.Touch
 import LeanKernel.Blend
 namespace LeanKernel.Net
 open scoped FloatConst
 
-/-- A motion by a number from 0 to 1, smooth a little past both: where a point of the body is, and
-which point of the body is somewhere. -/
+/-- A motion parametrised from 0 to 1, smooth a little beyond both ends: where a point of the body
+is, and which point of the body is at a given position. -/
 structure Motion where
   move : Float → Pt → Pt
   back : Float → Pt → Pt
 
 namespace Motion
-/-- How a point of the body goes. -/
+/-- The velocity of a point of the body. -/
 def way (m : Motion) (t : Float) (p : Pt) : Pt :=
   let h := 1e-3
   ((m.move (t + h) p - m.move (t - h) p).smul 8 - (m.move (t + 2 * h) p - m.move (t - 2 * h) p)).smul (1 / (12 * h))
-/-- The same in the body's own directions then. -/
+/-- The same velocity, in the body's own frame at that time. -/
 def own (m : Motion) (t : Float) (p : Pt) : Pt :=
   let h := 1e-3
   let at_ := fun (s : Float) => m.back t (m.move (t + s) p)
   ((at_ h - at_ (-h)).smul 8 - (at_ (2 * h) - at_ (-2 * h))).smul (1 / (12 * h))
 def slide (d : Pt) : Motion := ⟨fun t p => p + d.smul t, fun t p => p - d.smul t⟩
-/-- A frame carried along, with the body in the frame's own numbers. -/
+/-- A moving frame, with the body given in the frame's own coordinates. -/
 def riding (f : Float → Frame) : Motion := ⟨fun t => (f t).put, fun t => (f t).back⟩
 def turn (o z : Pt) (a : Float) (p : Pt) : Pt :=
   let d := p - o; let h := d.dot z; let w := d - z.smul h
   o + z.smul h + w.smul a.cos + (z.cross w).smul a.sin
-/-- One and then the other, at the same time. -/
+/-- One motion and then the other, at the same time. -/
 def andThen (a b : Motion) : Motion := ⟨fun t p => b.move t (a.move t p), fun t p => a.back t (b.back t p)⟩
 def turning (o z : Pt) (a b : Float) : Motion :=
   ⟨fun t => turn o z (a + (b - a) * t), fun t => turn o z (-(a + (b - a) * t))⟩
 def part (m : Motion) (a b : Float) : Motion := ⟨fun t => m.move (a + (b - a) * t), fun t => m.back (a + (b - a) * t)⟩
 end Motion
 
-/-! ### A surface in three numbers -/
+/-! ### A surface in three parameters -/
 
 private def Pt.set (p : Pt) (i : Nat) (x : Float) : Pt :=
   if i = 0 then { p with x } else if i = 1 then { p with y := x } else { p with z := x }
 
-/-- The place of a function's zero from one, along `d`. -/
+/-- The zero of a function reached from a point by moving along `d`. -/
 def onto0 (g : Pt → Float) (p d : Pt) : Pt := Id.run do
   let mut x := 0.0
   let h := 1e-5
@@ -66,8 +67,9 @@ def onto0 (g : Pt → Float) (p d : Pt) : Pt := Id.run do
     if e.abs < 1e-12 then break
   return p + d.smul x
 
-/-- The parts of the surface in the unit cube where a function is zero, by a net of so many boxes
-each way: each a place in the cube by two numbers, its four borders shared with those beside it. -/
+/-- The patches of a function's zero surface in the unit cube, from a grid with the given number of
+boxes along each axis. Each patch maps two parameters to a point in the cube, and shares its four
+borders with its neighbours. -/
 def level3 (g : Pt → Float) (n0 n1 n2 : Nat) : Array (Float → Float → Pt) := Id.run do
   let ns := #[n0, n1, n2]
   let place := ns.mapIdx fun d n => (Array.range (n + 1)).map fun i =>
@@ -80,10 +82,10 @@ def level3 (g : Pt → Float) (n0 n1 n2 : Nat) : Array (Float → Float → Pt) 
   let spot := fun (i : Array Nat) => at_ i[0]! i[1]! i[2]!
   let grad := fun (p : Pt) => let h := 1e-5
     (⟨g (p + ⟨h, 0, 0⟩) - g (p - ⟨h, 0, 0⟩), g (p + ⟨0, h, 0⟩) - g (p - ⟨0, h, 0⟩), g (p + ⟨0, 0, h⟩) - g (p - ⟨0, 0, h⟩)⟩ : Pt).smul (0.5 / h)
-  -- The boxes, with a flat one at each end: number c is from place c - 1 to place c.
+  -- The boxes, with a flat one at each end: box c runs from grid point c - 1 to grid point c.
   let w1 := n1 + 2; let w2 := n2 + 2
   let box := fun (c : Array Nat) => (c[0]! * w1 + c[1]!) * w2 + c[2]!
-  -- Of each box its twelve sides by the one part of the surface they are on, and a place on that.
+  -- For each box, its twelve edges labelled by the piece of the surface they cross, and a point on that piece.
   let mut parts : Array (Array Nat) := Array.replicate ((n0 + 2) * w1 * w2) #[]
   let mut spots : Array Pt := #[]
   for c0 in [0:n0 + 2] do for c1 in [0:w1] do for c2 in [0:w2] do
@@ -100,11 +102,11 @@ def level3 (g : Pt → Float) (n0 n1 n2 : Nat) : Array (Float → Float → Pt) 
     if !cut.any id then continue
     let mut group := Array.range 12
     let mut links : Array (Nat × Nat) := #[]
-    -- Each flat side: square to `d`, at either end of it.
+    -- Each box face: perpendicular to `d`, one at each end.
     for d in [0:3] do
       let x := (d + 1) % 3; let y := (d + 2) % 3
       for s in [0:2] do
-        -- (Along x, the others being y and d; along y, the others d and x.)
+        -- (Edges along x, the other axes being y and d; along y, the others being d and x.)
         let l := #[x * 4 + 2 * s, y * 4 + s + 2, x * 4 + 1 + 2 * s, y * 4 + s].filter (cut[·]!)
         if l.size = 2 then links := links.push (l[0]!, l[1]!)
         if l.size = 4 then
@@ -132,7 +134,7 @@ def level3 (g : Pt → Float) (n0 n1 n2 : Nat) : Array (Float → Float → Pt) 
         let mut d := grad p
         for i in [0:3] do if lo[i]! = hi[i]! then d := Pt.set d i 0
         let q := onto0 g p d.unit
-        -- (Kept to its box, or one beside it could have it.)
+        -- (Clamped to its box, or a neighbouring box could claim it.)
         let q' := lower (upper q low) high
         let done := (q - q').len < 1e-13
         p := q'
@@ -140,7 +142,7 @@ def level3 (g : Pt → Float) (n0 n1 n2 : Nat) : Array (Float → Float → Pt) 
       for e in l do mine := mine.set! e spots.size
       spots := spots.push p
     parts := parts.set! (box c) mine
-  -- The line on the surface from one place to another, each way the same.
+  -- The curve on the surface from one point to another, the same in either direction.
   let side := fun (a b : Nat) =>
     let flip := b < a
     let p := spots[min a b]!; let q := spots[max a b]!
@@ -170,29 +172,29 @@ def level3 (g : Pt → Float) (n0 n1 n2 : Nat) : Array (Float → Float → Pt) 
         onto0 g p n
   return out
 
-/-! ### A sheet that is slow to work out, as one that is not -/
+/-! ### A surface that is slow to evaluate, approximated by one that is fast -/
 
-/-- Places of a sheet at the squares of a net that is finer to its borders, so many each way. -/
+/-- Samples of a surface on a grid that is denser toward its borders, with a given count in each direction. -/
 structure Net2 where
   n : Nat
   m : Nat
   us : FloatArray
   vs : FloatArray
-  /-- three numbers to each place, along `v` first -/
+  /-- three coordinates per point, with `v` varying fastest -/
   pts : FloatArray
 
-/-- The weight of each place at `t`, and at the end what they come to together. (Written as functions that call
-themselves, here and below, for what a loop carries along is put in memory at each step.) -/
+/-- The weight of each sample at `t`, with their sum at the end. (Written as recursive functions, here and below,
+because the state a loop carries is allocated at each step.) -/
 def Net2.shares (n : Nat) (xs : FloatArray) (t : Float) : Nat → Float → FloatArray → FloatArray
   | 0, sum, l => l.push sum
   | k + 1, sum, l =>
     let i := n - k
     let e := t - xs.get! i
-    -- (At a place itself all the weight is its.)
+    -- (At a sample point itself, all the weight is on that point.)
     let w := (if i % 2 = 0 then 1.0 else -1.0) * (if i = 0 || i = n then 0.5 else 1.0) / (if e == 0 then 1e-100 else e)
     shares n xs t k (sum + w) (l.push w)
 
-/-- The places with their weights, row after row: `i`, `j` the place that is next and `k` its first number. -/
+/-- The weighted sum of the samples, row by row: `i`, `j` index the next sample and `k` its first coordinate. -/
 def Net2.sum (m : Nat) (a b pts : FloatArray) : Nat → Nat → Nat → Nat → Float → Float → Float → Float → Pt
   | 0, _, _, _, _, x, y, z => ⟨x, y, z⟩
   | left + 1, i, j, k, ai, x, y, z =>
@@ -216,7 +218,7 @@ def net2 (f : Float → Float → Pt) (n m : Nat) : Net2 := Id.run do
     pts := ((pts.push p.x).push p.y).push p.z
   return ⟨n, m, us, vs, pts⟩
 
-/-- How many places along a curve hold it to `tol`, if 16 do; and how far off it is with the most that were tried. -/
+/-- How many samples along a curve approximate it to within `tol`, if 16 do; and the error with the most that were tried. -/
 def placesFor (f : Path) (tol : Float) : Option Nat × Float := Id.run do
   let tests := #[0.043, 0.21, 0.43, 0.57, 0.86, 0.969]
   let true_ := tests.map f
@@ -229,15 +231,16 @@ def placesFor (f : Path) (tol : Float) : Option Nat × Float := Id.run do
     if off < tol then return (some n, off)
   return (none, off)
 
-/-- The places where a sheet's fold turns back on itself, and it goes on from there through itself: along a fold its two ways
-are one, so there is a way to go in its numbers that moves it nowhere, and at such a place the fold runs that way
-too. What meets is on either side of the place along that way: whether that is more along the first number. It opens by
-the fourth power of the way from there, so little that a sheet near the true one has its own well off the true one's:
-they are looked for on the near one, as that is quick, and found on the true.
+/-- The points where a surface's fold turns back on itself, and the surface goes on from there through itself. Along a fold
+its two tangent directions coincide, so some direction in its parameters doesn't move it, and at such a point the fold runs
+in that direction too. The self-intersection lies on either side of the point along that direction; the flag is whether
+that direction is mostly along the first parameter. It opens with the fourth power of the distance from there, so slowly
+that a surface close to the true one has its own such points well away from the true one's. They are searched for on the
+approximate surface, since that is fast, and refined on the true one.
 
-And the places alone where one way moves a sheet nowhere, not on a fold: what is square to it turns right round about them,
-and it goes on from there through itself as well. An edge that slides along itself for a moment draws one, and the two faces
-it is between end there too: a corner for all, so by both numbers. -/
+Also the isolated points, not on a fold, where one direction doesn't move a surface: the normal turns all the way around
+them, and the surface goes on from there through itself as well. An edge that slides along itself for a moment sweeps one,
+and the two faces it lies between end there too: a vertex for all of them, so split in both parameters. -/
 def tails (near true_ : Float → Float → Pt) : Array (Float × Float × Bool × Bool) := Id.run do
   let mut out := #[]
   let ways := fun (f : Float → Float → Pt) (u v : Float) => (Path.rate (f · v) u, Path.rate (f u ·) v)
@@ -266,11 +269,11 @@ def tails (near true_ : Float → Float → Pt) : Array (Float × Float × Bool 
     if let some (u, v) := alone then
       if inside u && inside v && !out.any (fun (x, y, _) => (x - u).abs + (y - v).abs < 1e-4) then out := out.push (u, v, true, true)
       continue
-    -- The way that moves it nowhere, and how much the sheet covers.
+    -- The direction that doesn't move it, and the surface's area element along `z`.
     let still := fun f (u v : Float) => let (a, b) := ways f u v; let (x, y) := (b.dot d, -(a.dot d)); let k := 1 / (x * x + y * y).sqrt; (x * k, y * k)
     let much := fun f (u v : Float) => let (a, b) := ways f u v; (a.cross b).dot z
-    -- (That is a rate of rates of rates, which a true sheet, itself known by rates, has to a few digits only: over
-    -- steps long enough to tell, as far as there is room for them.)
+    -- (That is a third derivative, which a true surface, itself computed from derivatives, has to only a few digits:
+    -- so use steps long enough to resolve it, as far as there is room for them.)
     let found := fun f x => root (fun x =>
       let (u, v) := (x[0]!, x[1]!); let (p, q) := still f u v
       let on := fun (s : Float) => much f (u + s * p) (v + s * q)
@@ -283,12 +286,12 @@ def tails (near true_ : Float → Float → Pt) : Array (Float × Float × Bool 
       if inside u && inside v then out := out.push (u, v, p.abs > q.abs, p.abs ≤ q.abs)
   return out
 
-/-- A sheet as such nets, as many as hold it to `tol`: halved only across the way it is held the worst. Where one would
-go through itself it is cut, and that before all else, so that none is halved by chance beside such a place. -/
+/-- A surface as such grids, as many as approximate it to within `tol`, each split only across the direction approximated
+worst. Where one would pass through itself it is cut there first, so that none is split by chance next to such a point. -/
 def netted (f : Float → Float → Pt) (tol : Float) : Array Skin := Id.run do
-  -- (On a plain surface it is that as it is, and needs no net unless it goes through itself.)
+  -- (An analytic surface is kept as it is, and needs no grid unless it passes through itself.)
   let form := (⟨f, .spline⟩ : Skin).plainly (tol * 1e-2)
-  -- (A flat one its net is as good as, and one told to be flat may be taken for wider than it is.)
+  -- (For a plane the grid is just as good, and a surface detected as planar may be taken for wider than it is.)
   if !(form matches .spline) && !(form matches .plane ..) then
     let s : Skin := ⟨f, form⟩
     let turns := (Array.range 256).map fun i =>
@@ -322,7 +325,7 @@ def netted (f : Float → Float → Pt) (tol : Float) : Array Skin := Id.run do
         todo := todo ++ halves a b c d deep ((a + b) / 2) ((c + d) / 2) (e > f)
         continue
       out := out.push ⟨net.at_, .spline⟩
-      -- (One that was cut at is found again beside the cut.)
+      -- (A point already cut at is found again next to the cut.)
       for (u, v, by_) in tails net.at_ part do
         let (x, y) := (a + (b - a) * u, c + (d - c) * v)
         if !cuts.any fun (p, q, _) => (x - p).abs < 1e-3 && (y - q).abs < 1e-3 then cuts := cuts.push (x, y, by_)
@@ -331,7 +334,7 @@ def netted (f : Float → Float → Pt) (tol : Float) : Array Skin := Id.run do
 
 /-! ### The sweep -/
 
-/-- Whether a curve lies all along another. -/
+/-- Whether a curve lies entirely along another. -/
 def Path.within (f g : Path) (tol : Float) : Bool :=
   let l := (Array.range 33).map fun i => g (i.real / 32)
   #[0.0, 0.29, 0.63, 1].all fun t =>
@@ -339,9 +342,9 @@ def Path.within (f g : Path) (tol : Float) : Bool :=
     let i := (Array.range 33).foldl (fun k i => if (l[i]! - p).len < (l[k]! - p).len then i else k) 0
     (g (nearest g p (i.real / 32)) - p).len < tol
 
-/-- The same body, told by how far a place is from its sheets and not only on which side: as far as that is or less, and just
-so far next to them. A body told by its sides alone (as `closed` is) is to be this before it is carried along: how far a
-place is off it then tells when it comes there, and that may be for a moment. -/
+/-- The same body, described by a point's distance from its surfaces and not only by which side the point is on: at most that
+distance, and exactly it near the surfaces. A body described by sides alone (as `closed` is) should become this before it is
+swept: a point's distance from it then determines when the body reaches the point, which may be for only a moment. -/
 def Shape.measured (s : Shape) : Shape :=
   let rough := (s.skins.map fun (k : Skin) => Task.spawn fun _ => let g := k.grid 1e300; (g.lo, g.hi)).map Task.get
   let size := (rough.foldl (fun (m : Pt) (b : Pt × Pt) => upper m b.2) rough[0]!.2 - rough.foldl (fun (m : Pt) (b : Pt × Pt) => lower m b.1) rough[0]!.1).len
@@ -351,13 +354,13 @@ def Shape.measured (s : Shape) : Shape :=
   ⟨s.skins, fun p =>
     let d := Boxes.nearest p (fun (i : Nat) =>
       let (k, c) := cells[i]!
-      -- (From further off than it is wide its box tells enough.)
+      -- (From further away than the cell is wide, its bounding box is accurate enough.)
       let off := offBox c.lo c.hi p
       if off > (c.hi - c.lo).len then off else
         let (u, v) := k.foot p c.u c.v; (k.at_ u v - p).len) tree size
     if s.side p < 0 then -d else d, s.plain⟩
 
-/-- The edges of a body that stand out, each as a curve. -/
+/-- The convex edges of a body, each as a curve. -/
 def outEdges (body : Shape) (size : Float) : Array Path := Id.run do
   let skins := body.skins
   let outs := skins.map fun s => s.looksOut body.side (size * 1e-5)
@@ -381,9 +384,9 @@ def outEdges (body : Shape) (size : Float) : Array Path := Id.run do
     out := out.push fun t => s.at_ (if byU then a[0]! + (b[0]! - a[0]!) * t else a[0]!) (if byU then a[1]! else a[1]! + (b[1]! - a[1]!) * t)
   return out
 
-/-- What a body draws under a motion taken in so many parts, each face by its branches, or else by a net of `net` boxes
-each way (the motion is to go on smoothly past its ends, or it will be by that); its ends left out if they are `clear` of
-all it is put to. -/
+/-- What a body sweeps under a motion split into `times` parts, each face by its branches, or else by a grid of `net` boxes
+each way (the motion is to go on smoothly past its ends, or it will be by that). The start and end positions are left out if
+they are `clear` of everything it is used with. -/
 def Motion.sweep (m : Motion) (body : Shape) (times : Nat := 4) (net : Nat := 3) (clear : Bool := false) : Shape :=
   let skins := body.skins
   let spots := skins.flatMap fun (s : Skin) => s.places.1
@@ -392,13 +395,13 @@ def Motion.sweep (m : Motion) (body : Shape) (times : Nat := 4) (net : Nat := 3)
   let corners := #[lo.x, hi.x].flatMap fun x => #[lo.y, hi.y].flatMap fun y => #[lo.z, hi.z].map fun z => (⟨x, y, z⟩ : Pt)
   let rate := 1.02 * ((Array.range 65).flatMap fun i => corners.map fun p => (m.way (i.real / 64) p).len).foldl max 1e-300
   let faces := skins.map fun s => Task.spawn fun _ =>
-    -- (Each in its own share of the speed, its normal by the body's own numbers.)
+    -- (Each as a fraction of the top speed, with its normal in the body's own coordinates.)
     let g := fun (p : Pt) =>
       let q := s.at_ p.x p.y; let n := match s.form with | .plane _ z => z | _ => (s.normal p.x p.y).unit
       (m.way p.z q).dot (m.move p.z (q + n) - m.move p.z q) / rate
     let most := (Array.range 5).foldl (fun k i => (Array.range 5).foldl (fun k j => (Array.range 5).foldl (fun k l =>
       max k (g ⟨0.07 + 0.21 * i.real, 0.05 + 0.22 * j.real, 0.03 + 0.23 * l.real⟩).abs) k) k) 0
-    -- (A flat one that keeps to its own plane draws a part of that.)
+    -- (A planar face that stays in its own plane sweeps a part of that plane.)
     if most < 1e-9 then match s.form with
       | .plane _ z =>
         let o := m.move 0.5 (s.at_ 0.5 0.5); let z := (m.move 0.5 (s.at_ 0.5 0.5 + z) - o).unit
@@ -408,7 +411,7 @@ def Motion.sweep (m : Motion) (body : Shape) (times : Nat := 4) (net : Nat := 3)
     else
       (((match branches g with | some l => l | none => level3 g net net times) : Array (Float → Float → Pt)).map fun (f : Float → Float → Pt) => Task.spawn fun _ =>
         netted (fun u v => let p := f u v; m.move p.z (s.at_ p.x p.y)) (size * held)).flatMap Task.get
-  -- (And those where its sheets run through each other, which no two have as a border.)
+  -- (And the edges where its surfaces pass through each other, which no two surfaces share as a border.)
   let known := outEdges body size
   let crossed : Array Path := if body.plain.isWhole then #[] else
     ((body.creases fun _ => true).filter fun (e : Crease) => e.convex && !known.any fun (f : Path) => Path.within e.path f (size * 1e-7)).map (·.path)
@@ -416,37 +419,38 @@ def Motion.sweep (m : Motion) (body : Shape) (times : Nat := 4) (net : Nat := 3)
     netted (fun u v => m.move ((k.real + v) / times.real) (e u)) (size * held)
   let put := fun (t : Float) => skins.map fun k => (⟨fun u v => m.move t (k.at_ u v), k.form.map (m.move t)⟩ : Skin)
   let ends := if clear then #[] else put 0 ++ put 1
-  -- (As deep as the body is there at some time: what is all within the solid bounds nothing.)
+  -- (The greatest depth inside the body at any time: anything entirely inside the solid bounds nothing.)
   let deep := fun (p : Pt) => (Array.range 65).foldl (init := 1e300) fun (d : Float) (i : Nat) => min d (body.side (m.back (i.real / 64) p))
   let shown := ((faces.flatMap Task.get ++ edges.flatMap Task.get).map fun (s : Skin) => Task.spawn fun _ =>
     if s.isWithin deep then #[] else #[s]).flatMap Task.get
   ⟨shown ++ ends,
     fun p => least (fun t => body.side (m.back t p)) rate (max 256 (times * 128)), false⟩
 
-/-! ### By what each face is
+/-! ### By face type
 
-A ball carried over a surface draws that surface moved out by its radius each way. A ring is a
-ball carried round a circle, a cylinder one carried along a line: what either draws under a motion
-is the surface its circle or its line draws, so moved. A flat face touches along a line at each
-moment, from one side of it to another, and draws what that line does. -/
+A sphere moved over a surface sweeps that surface offset by its radius on both sides. A torus is a
+sphere moved around a circle, and a cylinder one moved along a line: what either sweeps under a motion
+is the surface its circle or line sweeps, offset the same way. A planar face makes contact along a
+line at each moment, from one side of it to another, and sweeps what that line does. -/
 
-/-- What a body touches along: a place of it and a moment, by two numbers from 0 to 1. -/
+/-- Where a body makes contact: a point of it and a time, given by two parameters from 0 to 1. -/
 abbrev Wall := Float → Float → Pt × Float
 
-/-- The way something goes. If it is nothing at 0, and goes through it there, what it comes to: by its ways on both
-sides, which are each other's opposites. -/
+/-- The direction of a vector function. If it is zero at 0 and passes through zero there, its limiting direction, from
+its directions on both sides, which are opposite to each other. -/
 def wayFrom (g : Float → Pt) (s : Float) : Pt :=
   if s != 0 || (g 0).len > 1e-6 * (g 2e-3).len then (g s).unit else
     let at_ := fun (k : Float) => ((g (k * 2e-3)).unit - (g (k * -2e-3)).unit).smul 0.5
     ((at_ 1).smul 15 - (at_ 2).smul 6 + at_ 3).unit
 
-/-- The way out from a place `x + s` of a curve of a body to where all that is near it touches, about a place `x` that goes
-along the curve all the time: smooth over that. -/
+/-- The direction out from a point `x + s` on a curve of a body to where everything near it makes contact, about a point `x`
+that moves along the curve at all times; smooth across that point. -/
 def Motion.touch (m : Motion) (f : Path) (x s t : Float) : Pt :=
   let y := wayFrom (fun s => (f.rate (x + s)).cross (m.own t (f (x + s)))) s
   if s < 0 then -y else y
 
-/-- How far from such a place what is drawn turns back, so far out: there it goes one way by the curve and by the time. -/
+/-- How far from such a point the surface swept at that offset turns back: there it moves the same way along the curve
+and in time. -/
 def Motion.turnsBack (m : Motion) (f : Path) (x d t : Float) : Float := Id.run do
   let at_ := fun (s t : Float) => m.move t (f (x + s) + (m.touch f x s t).smul d)
   let h := 1e-3
@@ -462,7 +466,8 @@ def Motion.turnsBack (m : Motion) (f : Path) (x d t : Float) : Float := Id.run d
     if (b - a).abs < 1e-11 then break
   return b
 
-/-- How far round the place from its way out it is turned back where that place is at a time. -/
+/-- The angle around the curve, from the point's outward direction, at which the swept surface turns back where that point
+is at a given time. -/
 def Motion.turnsBackAt (m : Motion) (f : Path) (x d : Float) (back : Float → Float) (t : Float) : Float := Id.run do
   let z := (f.rate x).unit; let y := (m.touch f x 0 t).smul (if d > 0 then 1 else -1)
   let seen := fun (e : Float) =>
@@ -477,10 +482,10 @@ def Motion.turnsBackAt (m : Motion) (f : Path) (x d : Float) (back : Float → F
   let p := seen e
   return Float.atan2 (p.dot (z.cross y)) (p.dot y)
 
-/-- Where, from `x` to `y`, what depends on a place and a time comes the nearest to nothing, for each time from `t0` to `t1`,
-and the logarithm of how far from there it is twice that: none where that is nowhere under a 32nd of the way from `x`
-to `y`, which a net halved a few times holds as it is (either way it is the same surface). Its way turns about there, however near it comes, as `sinh` goes: evenly, if the
-places are counted so. -/
+/-- Where, between `x` and `y`, a function of a position and a time comes closest to zero, for each time from `t0` to `t1`,
+and the logarithm of how far from there it is twice that. None where that is nowhere under a 32nd of the way from `x`
+to `y`, which a grid halved a few times captures as it is (either way it is the same surface). Its direction turns about there,
+however close it comes, following `sinh`: evenly, if the points are spaced that way. -/
 def nearMiss (w : Float → Float → Pt) (x y t0 t1 : Float) : Option Table := do
   let n := 32; let h := 1e-4
   let at_ := fun (i j : Nat) => (x + (y - x) * i.real / n.real, j.real / n.real)
@@ -498,7 +503,7 @@ def nearMiss (w : Float → Float → Pt) (x y t0 t1 : Float) : Option Table := 
     return some (u, (w u t).len / ((w (u + h) t - w (u - h) t).len / (2 * h)))
   let (u, v) := at_ i j
   let _ ← found u v
-  -- (Followed from there both ways.)
+  -- (Traced from there in both directions.)
   let steps := 4 * n
   let mut l := Array.replicate (steps + 1) u
   for (to, many) in [(1.0, steps - 4 * j), (-1, 4 * j)] do
@@ -514,27 +519,27 @@ def nearMiss (w : Float → Float → Pt) (x y t0 t1 : Float) : Option Table := 
     | some (u, e) => ⟨u, e.log, 0⟩
     | none => ⟨seeds[0]!, 0, 0⟩) 1e-9
 
-/-- What all that is within `r` of a closed curve of a body touches along: each side of the curve square to how it
-goes. Where it goes along itself that is no way at all, and beside it every way there is. Such moments are places
-by themselves, the way turning once about each, or a place of the curve all the time, where it turns round. The
-sheets are laid from those outwards, which is smooth; a sheet's inner border is then a part of the curve's own
-round section, along which what one side draws goes on into what the other does; or, where it turns round all the time,
-into what that section draws. -/
+/-- Where everything within `r` of a closed curve of a body makes contact: on each side of the curve, perpendicular to its
+motion. Where the curve moves along itself there is no such direction, and next to it every direction occurs. Such moments
+are isolated points, around each of which the direction turns once, or a point of the curve at all times, around which it
+turns all the way. The surfaces are laid outward from those, which is smooth; a surface's inner border is then part of the
+curve's own circular cross-section, along which what one side sweeps continues into what the other does; or, where it turns
+all the way around at all times, into what that cross-section sweeps. -/
 def Motion.tube (m : Motion) (f : Path) (r : Float) (times : Nat := 2) : Array Wall := Id.run do
   let w := fun (u t : Float) => (f.rate u).cross (m.own t (f u))
   let n := 96
   let at_ := fun (i : Nat) => (i.real + 0.37) / n.real
   let net := (Array.range (n + 1)).map fun i => (Array.range (n + 1)).map fun j => w (at_ i) (j.real / n.real)
   let scale := net.foldl (fun k l => l.foldl (fun k p => max k p.len) k) 1e-300
-  -- The places where it is nothing all the time.
+  -- The points where it is zero at all times.
   let lines := (Array.range n).filterMap fun i =>
     if !(Array.range (n + 1)).all fun j => net[i]![j]!.dot net[i + 1]![j]! < 0 then none else
       let t := 0.31; let z := w (at_ (i + 1)) t - w (at_ i) t
       match root (fun x => #[(w x[0]! t).dot z / (z.len * scale)]) #[(at_ i + at_ (i + 1)) / 2] (1 / n.real) 1e-12 with
       | some x => if #[0.0, 0.47, 1].all fun t => (w x[0]! t).len < 1e-9 * scale then some x[0]! else none
       | none => none
-  let round := fun (x : Float) => x - x.round                  -- (How far round, the shorter way.)
-  -- The moments where it is nothing at a place.
+  let round := fun (x : Float) => x - x.round                  -- (How far around, the shorter way.)
+  -- The moments where it is zero at a single point.
   let mut spots : Array (Float × Float) := #[]
   for i in [0:n] do for j in [0:n] do
     let u := (at_ i + at_ (i + 1)) / 2; let t := (j.real + 0.5) / n.real
@@ -547,7 +552,7 @@ def Motion.tube (m : Motion) (f : Path) (r : Float) (times : Nat := 2) : Array W
     if (turn p q + turn q s + turn s c + turn c p).abs < pi then continue
     if let some x := root (fun x => let k := w x[0]! x[1]!; #[k.dot a / scale, k.dot b / scale]) #[u, t] (2 / n.real) 1e-12 then
       spots := spots.push (x[0]!, x[1]!)
-  -- Stretches of time, those with such moments, at most an eighth to each side, between the others.
+  -- Time intervals: those around such moments, reaching at most an eighth to each side, and the others between them.
   spots := spots.qsort (·.2 < ·.2)
   let mut bands : Array (Float × Float × Array (Float × Float)) := #[]
   let mut from_ := 0.0
@@ -565,8 +570,8 @@ def Motion.tube (m : Motion) (f : Path) (r : Float) (times : Nat := 2) : Array W
   let mut out : Array Wall := #[]
   for (t0, t1, l) in bands do
     let parts := max 1 ((t1 - t0) * times.real).ceil.toUInt64.toNat
-    -- A place that goes along the curve all the time touches all round it: a quarter at a time, from where what is
-    -- drawn on either side of it turns back to where that does on the other.
+    -- A point that moves along the curve at all times makes contact all the way around it: a quarter at a time, from
+    -- where the surface swept on one side of it turns back to where the one on the other side does.
     let at_ := fun (l : Table) (t : Float) => (l.at_ ((t - t0) / (t1 - t0))).x
     let turns := lines.map fun x =>
       let told := fun (g : Float → Float) => tabled (fun v => ⟨g (t0 + (t1 - t0) * v), 0, 0⟩) 1e-9
@@ -596,7 +601,7 @@ def Motion.tube (m : Motion) (f : Path) (r : Float) (times : Nat := 2) : Array W
             let (x, y) := at_ s
             put x y (wayFrom (fun s => let (x, y) := at_ s; w x y) s)
       if cuts.isEmpty then cuts := #[(0, false)]
-      -- All round: no part over a quarter, none with a place where it is nothing at both its ends.
+      -- All the way around: no piece longer than a quarter, and none that is zero at both of its ends.
       let turned := (cuts.map fun (x, h) => (x - x.floor, h)).qsort (·.1 < ·.1)
       for i in [0:turned.size] do
         let (a, hard) := turned[i]!
@@ -606,7 +611,7 @@ def Motion.tube (m : Motion) (f : Path) (r : Float) (times : Nat := 2) : Array W
         let many := max (if hard && last then 2 else 1) ((b - a) * 4 - 1e-9).ceil.toUInt64.toNat
         for q in [0:many] do
           let x := a + (b - a) * q.real / many.real; let y := a + (b - a) * (q.real + 1) / many.real
-          -- (Counted from the end where it is nothing.)
+          -- (Parametrised from the end where it is zero.)
           let (x, y) := if q + 1 = many && last && !(q = 0 && hard) then (y, x) else (x, y)
           let hard := turns.find? fun l => (round (l.1 - x)).abs < 1e-9
           for p in [0:parts] do
@@ -629,13 +634,13 @@ def Motion.tube (m : Motion) (f : Path) (r : Float) (times : Nat := 2) : Array W
                 put (x + u) t ((m.touch f x u t).smul sign)
   return out
 
-/-- What a flat face with four straight sides, or three, touches along: at each moment the line on
-it where it goes along itself. A part for each stretch of time the line keeps to two sides. -/
+/-- Where a planar face with four straight sides, or three, makes contact: at each moment, the line on
+it where it moves within its own plane. One patch for each time interval in which the line stays on the same two sides. -/
 def Motion.flats (m : Motion) (s : Skin) (z : Pt) : Array (Float × Float × (Float → Float → Pt)) := Id.run do
   let c := #[s.at_ 0 0, s.at_ 1 0, s.at_ 1 1, s.at_ 0 1]
   let l := (Array.range 4).filterMap fun i => if (c[i]! - c[(i + 3) % 4]!).len < 1e-12 * (c[0]! - c[2]!).len then none else some c[i]!
   let n := l.size
-  -- (A corner that goes along the face all the time does so but for rounding, which is to change no side.)
+  -- (A vertex that moves within the face's plane at all times does so up to rounding, which must not change any side.)
   let still := l.map fun p => (Array.range 17).all fun i =>
     let w := m.own (i.real / 16) p; (z.dot w).abs ≤ 1e-11 * (w.len + p.len)
   let h := fun (t : Float) (k : Nat) => if still[k]! then 0.0 else z.dot (m.own t l[k]!)
@@ -670,7 +675,7 @@ def Motion.flats (m : Motion) (s : Skin) (z : Pt) : Array (Float × Float × (Fl
     out := out.push (a, b, fun u t => (end_ on[0]! t).mix (end_ on[1]! t) u)
   return out
 
-/-- Whether a plane of a body goes along itself all the time. -/
+/-- Whether a plane of a body moves within itself at all times. -/
 def Motion.keeps (m : Motion) (o z : Pt) (size : Float) : Bool :=
   let x := z.across.smul size; let y := z.cross x
   (Array.range 9).all fun i =>
@@ -678,15 +683,15 @@ def Motion.keeps (m : Motion) (o z : Pt) (size : Float) : Bool :=
     let w := #[m.own t o, m.own t (o + x), m.own t (o + y)]
     w.all fun v => (v.dot z).abs < 1e-9 * (w.foldl (fun k v => max k v.len) 1e-300)
 
-/-- Whether the sides of a sheet, or what it has of them, are straight and gone along evenly. -/
+/-- Whether the sides of a surface patch, or those it has, are straight and uniformly parametrised. -/
 def Skin.straight (s : Skin) (size : Float) : Bool :=
   #[(0.37, 0.0), (0.37, 1), (0, 0.37), (1, 0.37)].all fun (u, v) =>
     let a := if v == 0 || v == 1 then s.at_ 0 v else s.at_ u 0; let b := if v == 0 || v == 1 then s.at_ 1 v else s.at_ u 1
     (s.at_ u v - a.mix b 0.37).len < 1e-9 * size
 
-/-- What a body draws, by what it touches along: `walls`, with its flat faces' and its edges', which are found; and
-the planes it touches, by a place and the way out, where they go along themselves. With `all`, `walls` has those of
-its flat faces and its edges already. -/
+/-- What a body sweeps, from where it makes contact: `walls`, plus those of its planar faces and its edges, which are
+computed here; and the planes it touches, each by a point and the outward normal, where they move within themselves. With
+`all`, `walls` already includes those of its planar faces and its edges. -/
 def Motion.drawn (m : Motion) (body : Shape) (walls : Array Wall) (times : Nat := 2) (clear : Bool := false)
     (planes : Array (Pt × Pt) := #[]) (all : Bool := false) : Shape :=
   let skins := body.skins
@@ -699,7 +704,7 @@ def Motion.drawn (m : Motion) (body : Shape) (walls : Array Wall) (times : Nat :
     | .plane _ z =>
       if s.straight size && !m.keeps (s.at_ 0.5 0.5) z size then m.flats s z else #[]
     | _ => #[]
-  -- (A flat one that keeps to its own plane draws a part of that.)
+  -- (A planar face that stays in its own plane sweeps a part of that plane.)
   let gone := (Array.range 33).flatMap fun i => corners.map (m.move (i.real / 32))
   let middle := (gone.foldl lower gone[0]! + gone.foldl upper gone[0]!).smul 0.5
   let planes := skins.filterMap (fun s => match s.form with | .plane _ z => some (s.at_ 0.5 0.5, z) | _ => none) ++ planes
@@ -713,7 +718,7 @@ def Motion.drawn (m : Motion) (body : Shape) (walls : Array Wall) (times : Nat :
   let edges := if !all then outEdges body size else #[]
   let sheets := walls ++ (own ++ edges.map fun (e : Path) => (0, 1, fun u _ => e u)).flatMap fun ((a, b, f) : Float × Float × (Float → Float → Pt)) =>
     (Array.range times).map fun (k : Nat) => fun u v => let t := a + (b - a) * (k.real + v) / times.real; (f u t, t)
-  -- (What is in such a plane draws a part of it, which is there.)
+  -- (Anything in such a plane sweeps a part of it, which is already there.)
   let sheets := sheets.filter fun f => !covers.any fun (o, z, _) =>
     #[(0.0, 0.0), (0.31, 1.0), (0.64, 0.2), (1.0, 0.7)].all fun ((u, v) : Float × Float) => (((f u v).1 - o).dot z).abs < 1e-9 * size
   let sheets := (sheets.map fun f => Task.spawn fun _ =>
@@ -722,19 +727,19 @@ def Motion.drawn (m : Motion) (body : Shape) (walls : Array Wall) (times : Nat :
   let ends := if clear then #[] else put 0 ++ put 1
   ⟨sheets ++ covers.map (·.2.2) ++ ends, fun p => least (fun t => body.side (m.back t p)) rate (max 256 (times * 256)), false⟩
 
-/-- A number near one where a function is zero, of which only what it is past there is asked, over how far past that is:
-what is left of the function when it is zero there for a reason of its own. -/
+/-- A function divided by how far `x` is past its zero `x0`, for `x` near `x0` and on one side only: what is left of the
+function when it is zero there for a reason of its own. -/
 def over (g : Float → Float) (x0 x : Float) (up : Bool) : Float :=
   let h := if up then 1e-3 else -1e-3
   let d := (x - x0) / h
   if d ≥ 1 then g x / (x - x0) else
-    -- (By the cubic through four places on that side.)
+    -- (From the cubic through four points on that side.)
     let at_ := fun (k : Float) => g (x0 + k * h) / (k * h)
     let (a, b, c, e) := (d - 1, d - 2, d - 3, d - 4)
     at_ 1 * (b * c * e / -6) + at_ 2 * (a * c * e / 2) + at_ 3 * (a * b * e / -2) + at_ 4 * (a * b * c / 6)
 
-/-- The first numbers of a sheet from its one end to its other between which a function is zero all along none, each
-with whether it is so there. -/
+/-- Values of a surface's first parameter, from one end to the other, between which the function is zero along no line
+of constant first parameter; each with whether it is zero along that line. -/
 def lying (g : Float → Float → Float) : Array (Float × Bool) := Id.run do
   let all := fun (u : Float) => (Array.range 9).all fun j => (g u ((j.real + 0.31) / 9.1)).abs < 1e-8
   let at_ := fun (i : Nat) => (i.real + 0.137) / 32.3
@@ -750,11 +755,11 @@ def lying (g : Float → Float → Float) : Array (Float × Bool) := Id.run do
     if x > 1e-6 && x < 1 - 1e-6 && all x then out := out.push (x, true)
   return out.push (1, all 1)
 
-/-- Whether a function is zero all over: a sheet that goes along itself touches everywhere, along no line. -/
+/-- Whether a function is zero everywhere: a surface that moves within itself makes contact everywhere, not along a line. -/
 def zeroAll (g : Float → Float → Float) : Bool :=
   (Array.range 81).all fun i => (g ((i / 9).real / 8) ((i % 9).real / 8)).abs < 1e-9
 
-/-- A sheet in parts, with the lines of its numbers along which a function is zero for their borders. -/
+/-- A surface split into patches, bordered by the parameter lines along which a function is zero. -/
 def Skin.parted (s : Skin) (g : Float → Float → Float) : Array Skin :=
   if zeroAll g then #[s] else
     let us := lying g; let vs := lying fun v u => g u v
@@ -762,8 +767,8 @@ def Skin.parted (s : Skin) (g : Float → Float → Float) : Array Skin :=
       let a := us[i]!.1; let b := us[i + 1]!.1; let c := vs[j]!.1; let d := vs[j + 1]!.1
       (⟨fun u v => s.at_ (a + (b - a) * u) (c + (d - c) * v), s.form⟩ : Skin)
 
-/-- The curves on a sheet where a function is zero, also where some cross: the lines of either of its numbers it is
-zero all along, and those between them of what is left when that is divided out. -/
+/-- The curves on a surface where a function is zero, including where some intersect: the parameter lines it is zero
+all along, and between them the zero curves of what is left when those are divided out. -/
 def levels (s : Skin) (g : Float → Float → Float) : Array Path := Id.run do
   if zeroAll g then return #[]
   let us := lying g; let vs := lying fun v u => g u v
@@ -781,7 +786,7 @@ def levels (s : Skin) (g : Float → Float → Float) : Array Path := Id.run do
     out := out ++ (level cell fun u v => let (u, v) := part u v; g u v).map fun f => fun t => let (u, v) := f t; cell.at_ u v
   return out
 
-/-- A curve cut where something told by its number comes to nothing. -/
+/-- A curve split where a function of its parameter comes down to zero. -/
 def Path.cutAt (f : Path) (g : Float → Float) (tol : Float) : Array Path := Id.run do
   let n := 64
   let l := (Array.range (n + 1)).map fun i => g (i.real / n.real)
@@ -798,8 +803,8 @@ def Path.cutAt (f : Path) (g : Float → Float) (tol : Float) : Array Path := Id
   let all := cuts.push 1
   return (Array.range cuts.size).map fun i => fun t => f (all[i]! + (all[i + 1]! - all[i]!) * t)
 
-/-- How the places of a body go at a moment, in its own directions. They go as one, so that changes evenly over the body: told
-at one place, and by how much it is more for each step along x, y and z. -/
+/-- The velocities of a body's points at one moment, in its own frame. The body moves rigidly, so this varies linearly over
+it: given at one point, plus how much it grows per unit step along x, y and z. -/
 structure Going where
   o : Pt
   x : Pt
@@ -812,7 +817,7 @@ def Motion.going (m : Motion) (t size : Float) : Going :=
   ⟨o, more ⟨size, 0, 0⟩, more ⟨0, size, 0⟩, more ⟨0, 0, size⟩⟩
 def Going.at_ (g : Going) (p : Pt) : Pt := g.o + g.x.smul p.x + g.y.smul p.y + g.z.smul p.z
 
-/-- What is square to a plain surface at a place, if it is told there: not on its own axis, as at the tip of a cone. -/
+/-- The normal of an analytic surface at a point, if it is defined there: not on its own axis, as at the apex of a cone. -/
 def Form.square (f : Form) (p : Pt) (size : Float) : Option Pt :=
   let off := fun (o z : Pt) => let w := p - o; (w - z.smul (w.dot z)).len > 1e-6 * size
   let told : Bool := match f with
@@ -821,7 +826,8 @@ def Form.square (f : Form) (p : Pt) (size : Float) : Option Pt :=
     | _ => true
   if told then (f.normal p).map Pt.unit else none
 
-/-- Whether a sheet on a plain surface has its way out as that has it all over, 1, or against it all over, -1; else 0. -/
+/-- Whether a patch on an analytic surface has the surface's outward normal everywhere (1), the opposite everywhere (-1),
+or neither (0). -/
 def Skin.sense (s : Skin) (size : Float) : Float := Id.run do
   let at_ := fun (k : Nat) => max 1e-3 (min (1 - 1e-3) (k.real / 8))
   let mut one := true; let mut other := true
@@ -833,8 +839,8 @@ def Skin.sense (s : Skin) (size : Float) : Float := Id.run do
     if !one && !other then return 0
   return if one then 1 else -1
 
-/-- A part of a circle: its middle, the ways from there to where it begins and to a quarter turn on, as long as it is wide, and
-how far round it goes. -/
+/-- An arc of a circle: its centre, the vectors from there to its start and to a quarter turn further on, each as long as the
+radius, and the angle it spans. -/
 structure Bow where
   c : Pt
   x : Pt
@@ -847,7 +853,7 @@ def Bow.back (g : Bow) : Bow :=
   let (c, s) := (g.a.cos, g.a.sin)
   { g with x := g.x.smul c + g.y.smul s, y := g.x.smul s - g.y.smul c }
 
-/-- A curve as a part of a circle, if it is that as near as `tol` at every place looked at. It goes round evenly then. -/
+/-- A curve as an arc, if it matches one to within `tol` at every point checked. It is then traversed at a constant rate. -/
 def Path.bow (f : Path) (tol : Float) : Option Bow := do
   let p := f 0
   let (c, z, _) ← circleOf p (f 0.3) (f 0.7) tol
@@ -862,19 +868,20 @@ def Path.bow (f : Path) (tol : Float) : Option Bow := do
   guard ((l.push last).all fun (q : Pt) => (g.at_ (turn q / a) - q).len < tol)
   return g
 
-/-- A curve held as either. (As a value: a curve told by cases would work out again which it is at each place asked.) -/
+/-- A curve stored as either. (As a value: a curve defined by cases would work out again which case it is at every point
+evaluated.) -/
 def drawnAt (g : Bow ⊕ Table) (t : Float) : Pt := match g with | .inl g => g.at_ t | .inr g => g.at_ t
 
-/-- Two that go on from one another round one circle as one, no more than half way round it. -/
+/-- Two arcs that continue each other around one circle, joined into one, if together they go at most half way around. -/
 def Bow.joined (a b : Bow) (tol : Float) : Option Bow :=
   let all := a.a + b.a
   if all > pi * (1 + 1e-6) then none else
     #[a, a.back].findSome? fun (a : Bow) => #[b, b.back].findSome? fun (b : Bow) =>
-      -- (Along the circle each ends as near as it was found to.)
+      -- (Along the circle, each ends only as accurately as it was found.)
       if (a.at_ 1 - b.at_ 0).len > 100 * tol || (a.at_ 0 - b.at_ 1).len < tol then none else
         Path.bow (fun (t : Float) => let t := t * all; if t ≤ a.a then a.at_ (t / a.a) else b.at_ ((t - a.a) / b.a)) tol
 
-/-- Some curves with those that go on from one another round one circle made one, as `Bow.joined` has it. -/
+/-- Curves, with those that continue each other around one circle merged into one, as `Bow.joined` does. -/
 def bowed (l : Array Path) (tol : Float) : Array Path := Id.run do
   let mut bows : Array Bow := #[]; let mut out : Array Path := #[]
   for f in l do
@@ -888,16 +895,16 @@ def bowed (l : Array Path) (tol : Float) : Array Path := Id.run do
       bows := bows.push g
   return out ++ bows.map fun (g : Bow) => g.at_
 
-/-- A body carried along a way it sees as the same all the time: what it touches along is the same curves all the while.
-Its sheets are parted along those of their lines that are such curves, for there what is drawn touches them, and one
-another, and a border is found where two that only touch are not. With `few` what it touches along round one circle is one
-curve, however many sheets of the body that is on. -/
+/-- A body moved by a motion that looks the same to it at all times: its contact curves stay the same throughout. Its
+surfaces are split along those parameter lines that are such curves, because there the swept surfaces touch them and one
+another, and a border is found where two that only touch are not. With `few`, the contact around one circle is one curve,
+however many of the body's surfaces it lies on. -/
 def Motion.steady (m : Motion) (body : Shape) (clear : Bool := false) (times : Nat := 1) (few : Bool := false) : Shape :=
   let spots := body.skins.flatMap fun s => #[s.at_ 0 0, s.at_ 1 0, s.at_ 0 1, s.at_ 1 1, s.at_ 0.5 0.5]
   let size := (spots.foldl upper spots[0]! - spots.foldl lower spots[0]!).len
   let speed := spots.foldl (fun k p => max k (m.own 0 p).len) 1e-300
   let going := m.going 0 (spots.foldl (fun (k : Float) (p : Pt) => max k p.len) size)
-  -- (Of a plain surface what is square to it is known at once, and is told which way it is out by `sense`.)
+  -- (An analytic surface's normal is known directly, and `sense` says which way is outward.)
   let out := fun (sense : Float) (s : Skin) (u v : Float) =>
     let p := s.at_ u v
     let told : Option Pt := if sense == 0 then none else s.form.square p size
@@ -911,37 +918,39 @@ def Motion.steady (m : Motion) (body : Shape) (clear : Bool := false) (times : N
       let sense := s.sense size
       (s.parted (out sense s)).map fun (part : Skin) => (part, sense)).flatMap Task.get
   let body : Shape := { body with skins := parts.map (·.1) }
-  -- What the body goes on over, a little before and a little after, is within the solid at any time.
+  -- What the body passes over, from a little before to a little after, lies inside the solid at all times.
   let soon := min 0.5 (0.01 * size / speed)
   let inside := fun (f : Path) => (Array.range 17).all fun i =>
     let p := f ((i.real + 0.5) / 17)
     max (body.side (m.back soon (m.move 0 p))) (body.side (m.back 0 (m.move soon p))) < -1e-10 * size
-  -- Each with the way out there.
+  -- Each with the outward normal there.
   let curves := ((parts.map fun ((s, sense) : Skin × Float) => Task.spawn fun _ =>
     let found : Array (Path × Pt) := match flat_ s with
       | some z => if m.keeps (s.at_ 0.5 0.5) z size then #[] else (m.flats s z).map fun (_, _, f) => ((fun u => f u 0.5), z)
       | none => (levels s (out sense s)).filterMap fun f =>
         if (f 0.37 - f 0).len + (f 0.71 - f 0).len < 1e-7 * size then none else
-          -- (Mostly it is a part of a circle, which is told by far fewer places.)
+          -- (Usually it's an arc, which needs far fewer points.)
           let f := drawnAt (match Path.bow f (size * 1e-10) with
             | some g => .inl g
             | none => .inr (tabled f (size * 1e-12)))
           let (u, v) := s.foot (f 0.37) 0.5 0.5
           some (f, (s.normal u v).unit)
     found).flatMap Task.get).filter fun (f, _) => !inside f
-  -- In a plane that goes along itself one draws a part once if it goes across itself all along, else it folds over what
-  -- it drew, and the plane is taken.
+  -- In a plane that moves within itself, a curve sweeps a region once if it moves across itself all along; otherwise it
+  -- folds over what it swept, and the plane is used instead.
   let over_ := fun ((f, z) : Path × Pt) =>
     let o := f 0.37
     let across := (Array.range 17).map fun i => let t := i.real / 16; (f.rate t).unit.dot (z.cross (going.at_ (f t))) / speed
     !(across.all (· > 1e-6) || across.all (· < -1e-6)) && m.keeps o z size &&
       #[0.0, 0.64, 1].all fun t => ((f t - o).dot z).abs < 1e-9 * size
   let planes := (curves.filter over_).map fun (f, z) => (f 0.37, z)
-  -- Where one goes along itself, or stands still, what it draws turns back: cut there. All along, it draws nothing.
+  -- Where a curve moves along itself, or stands still, what it sweeps turns back, so cut there. If that holds all along,
+  -- it sweeps nothing.
   let goes := fun (f : Path) (t : Float) => ((f.rate t).unit.cross (going.at_ (f t))).len / speed
   let cut := fun (f : Path) => (f.cutAt (goes f) 1e-7).filter fun f =>
     !inside f && (Array.range 9).any fun i => goes f ((i.real + 0.5) / 9) > 1e-7
-  -- One that lies along another draws the same; and one on what another draws, where all comes back to where it began.
+  -- A curve lying along another sweeps the same; so does one on another's swept surface, when everything returns to
+  -- where it began.
   let closed := spots.all fun p => (m.move 1 p - m.move 0 p).len < 1e-9 * size
   let same := fun (f g : Path) => f.within g (1e-8 * size) || closed &&
     let s : Skin := ⟨fun u v => m.move v (g u), .spline⟩; let cells := (s.grid 1e300).cells

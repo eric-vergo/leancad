@@ -1,5 +1,5 @@
 /-
-How many roots a polynomial has between two numbers, and the sign of another at them, as the kernel counts them.
+How many roots a polynomial has between two numbers, and the sign of another polynomial at them, as the kernel counts them.
 -/
 import Proofs.Poly
 import Proofs.Enclose
@@ -9,7 +9,7 @@ open Polynomial Sturm
 
 namespace LeanKernel.Poly
 
-/-! ### The row of remainders -/
+/-! ### The remainder sequence -/
 
 theorem chain_go : ∀ (n : ℕ) {a b : Poly}, a.Fit → b.Fit → b.c.length + 1 ≤ n →
     (∀ p ∈ chain.go (n + 1) a b, p.Fit) ∧
@@ -33,9 +33,9 @@ theorem chain_spec {a b : Poly} (ha : a.Fit) (hb : b.Fit) : (∀ p ∈ chain a b
     ∃ l, (chain a b).map real = a.real :: l ∧ l.headD 0 = b.real ∧ Linked (a.real :: l) :=
   chain_go (b.c.length + 1) ha hb le_rfl
 
-/-! ### Turns of sign -/
+/-! ### Sign changes -/
 
-/-- The turns along a row that comes after `s`. -/
+/-- The sign changes along a list that follows `s`. -/
 def after (s : ℤ) (l : List ℤ) : ℕ :=
   ((l.filter fun s => s != 0).foldl (fun (acc : ℕ × ℤ) s => (if acc.2 != 0 && acc.2 != s then acc.1 + 1 else acc.1, s)) (0, s)).1
 
@@ -61,7 +61,7 @@ theorem changes_cons {t : ℤ} (ht : t ≠ 0) (l : List ℤ) : changes (t :: l) 
   unfold changes after
   rw [List.filter_cons_of_pos (by simpa using ht), List.foldl_cons]; rfl
 
-/-- Where the first is not zero, the turns are half of what `S` counts. -/
+/-- Where the first polynomial is nonzero, the number of sign changes is half of what `S` counts. -/
 theorem after_S {y : ℝ} : ∀ {l : List ℝ[X]} {f : ℝ[X]}, Linked (f :: l) → f.eval y ≠ 0 →
     (2 * after (sg f y) (l.map (sg · y)) : ℤ) = S y (f :: l)
   | [], f, _, _ => by simp [S, after]
@@ -110,8 +110,8 @@ theorem turnsAt_spec {a b : Poly} (ha : a.Fit) (hb : b.Fit) {x : ℚ} (h : a.rea
   rw [m, e, List.map_cons, changes_cons (fun z => h (sg_zero.1 z))]
   exact after_S lk h
 
-/-- **The kernel's count is right:** over the roots of `p` between two numbers, at how many `q` is above zero less at how
-many it is below. -/
+/-- The kernel's count is correct: over the roots of `p` between two numbers, the number where `q` is positive minus the
+number where it is negative. -/
 theorem lost_spec {p m : Poly} {q : ℝ[X]} (hp : p.Fit) (hm : m.Fit) (e : m.real = derivative p.real * q) (p0 : p.real ≠ 0)
     (once : ∀ c, p.real.eval c = 0 → (derivative p.real).eval c ≠ 0) {a b : ℚ} (ab : a ≤ b) (ha : p.real.eval (a : ℝ) ≠ 0)
     (hb : p.real.eval (b : ℝ) ≠ 0) :
@@ -125,7 +125,7 @@ theorem lost_spec {p m : Poly} {q : ℝ[X]} (hp : p.Fit) (hm : m.Fit) (e : m.rea
     unfold lost; rw [← A, ← B]; simp only [Int.ofNat_eq_natCast]; ring
   cases l with
   | nil =>
-    -- What is multiplied is nothing: so at each root `q` is.
+    -- The product is zero, so `q` is zero at each root.
     have z : derivative p.real * q = 0 := by rw [← e, ← hd]; rfl
     have s : ∑ c ∈ p.real.roots.toFinset with (a : ℝ) < c ∧ c < b, sg q c = 0 := by
       refine Finset.sum_eq_zero fun c hc => sg_zero.2 ?_
@@ -147,7 +147,7 @@ theorem query_spec {p q : Poly} (hp : p.Fit) (hq : q.Fit) (p0 : p.real ≠ 0)
   have m := mul_spec d.1 hq
   exact lost_spec hp m.1 (by rw [m.2, d.2]) p0 once ab ha hb
 
-/-- And how many roots there are: each is counted once. -/
+/-- And the number of roots: each is counted once. -/
 theorem lost_one {p : Poly} (hp : p.Fit) (p0 : p.real ≠ 0)
     (once : ∀ c, p.real.eval c = 0 → (derivative p.real).eval c ≠ 0) {a b : ℚ} (ab : a ≤ b) (ha : p.real.eval (a : ℝ) ≠ 0)
     (hb : p.real.eval (b : ℝ) ≠ 0) :
@@ -161,14 +161,14 @@ end LeanKernel.Poly
 
 namespace LeanKernel.Alg
 
-/-- It is the one root of its polynomial between its two numbers; or the one number the two are. -/
+/-- `x` is the unique root of its polynomial between its two bounds, or the single number both bounds are. -/
 def Is (x : Alg) (r : ℝ) : Prop :=
   (x.lo = x.hi ∧ r = x.lo) ∨
     (x.lo < x.hi ∧ x.p.Fit ∧ x.p.real ≠ 0 ∧ (∀ c, x.p.real.eval c = 0 → (derivative x.p.real).eval c ≠ 0) ∧
       x.p.real.eval (x.lo : ℝ) ≠ 0 ∧ x.p.real.eval (x.hi : ℝ) ≠ 0 ∧
       ∀ c, (x.p.real.eval c = 0 ∧ (x.lo : ℝ) < c ∧ c < x.hi) ↔ c = r)
 
-/-- **The sign of a polynomial at a root is told right,** though the root be no sum of roots of numbers. -/
+/-- The sign of a polynomial at a root is computed correctly, even when the root can't be written with radicals. -/
 theorem sign_spec {x : Alg} {r : ℝ} (h : x.Is r) {q : Poly} (hq : q.Fit) : x.sign q = sg q.real r := by
   unfold sign
   rcases h with ⟨e, rfl⟩ | ⟨lt, hp, p0, once, ha, hb, one⟩
@@ -186,7 +186,7 @@ theorem lin_spec (m : ℚ) : (⟨[Surd.ofRat (-m), 1]⟩ : Poly).Fit ∧ (⟨[Su
   · simp at k; rw [← k, Surd.val_one]; exact one_ne_zero
   · simp [Poly.real, Surd.val_ofRat, Surd.val_one]; ring
 
-/-- Between its two numbers a polynomial has one sign before its root there and the other after it. -/
+/-- Between the two bounds, a polynomial has one sign before its root there and the opposite sign after it. -/
 theorem sides {p : ℝ[X]} {a b r : ℝ} (once : ∀ c, p.eval c = 0 → (derivative p).eval c ≠ 0) (ha : p.eval a ≠ 0) (hb : p.eval b ≠ 0)
     (one : ∀ c, (p.eval c = 0 ∧ a < c ∧ c < b) ↔ c = r) :
     ∃ σ : ℤ, σ ≠ 0 ∧ ∀ t, a ≤ t → t ≤ b → sg p t = σ * (SignType.sign (t - r) : ℤ) := by
@@ -220,7 +220,7 @@ theorem sides {p : ℝ[X]} {a b r : ℝ} (once : ∀ c, p.eval c = 0 → (deriva
   rw [this, sign_mul]
   cases SignType.sign (u.eval t) <;> cases SignType.sign (t - r) <;> rfl
 
-/-- Halved, it is the same number. -/
+/-- Halving the interval leaves the number unchanged. -/
 theorem halve_spec {x : Alg} {r : ℝ} (h : x.Is r) : x.halve.Is r := by
   unfold halve
   by_cases e : x.lo = x.hi
@@ -259,7 +259,7 @@ theorem halve_spec {x : Alg} {r : ℝ} (h : x.Is r) : x.halve.Is r := by
     · rintro ⟨z, u, v⟩; exact ⟨z, u, v.trans mbr⟩
     · rintro ⟨z, u, v⟩; exact ⟨z, u, by rw [(one c).1 ⟨z, u, v⟩]; exact k⟩
 
-/-- Halved as often as one likes it is the same root. -/
+/-- However often the interval is halved, it is the same root. -/
 theorem narrow_spec {x : Alg} {r : ℝ} (h : x.Is r) (bits : ℕ) : (x.narrow bits).Is r := by
   unfold narrow
   dsimp only
@@ -268,7 +268,7 @@ theorem narrow_spec {x : Alg} {r : ℝ} (h : x.Is r) (bits : ℕ) : (x.narrow bi
   | nil => exact h
   | cons _ l ih => exact ih (halve_spec h)
 
-/-- It is between its two numbers, however often halved. -/
+/-- The root lies between its two bounds, however often the interval is halved. -/
 theorem within_spec {x : Alg} {r : ℝ} (h : x.Is r) (bits : ℕ) : (x.within bits).Holds r := by
   have b : ∀ {x : Alg}, x.Is r → (x.lo : ℝ) ≤ r ∧ r ≤ x.hi := by
     rintro x (⟨e, rfl⟩ | ⟨_, _, _, _, _, _, one⟩)
@@ -276,7 +276,7 @@ theorem within_spec {x : Alg} {r : ℝ} (h : x.Is r) (bits : ℕ) : (x.within bi
     · have := (one r).2 rfl; exact ⟨this.2.1.le, this.2.2.le⟩
   exact b (narrow_spec h bits)
 
-/-- **Which side of a number it is on is told right,** by the sign its polynomial has there. -/
+/-- Which side of a number the root lies on is determined correctly, from the sign of its polynomial there. -/
 theorem cmpAt_spec {x : Alg} {r : ℝ} (h : x.Is r) {c : Surd} (hc : c.Fit) :
     x.cmpAt c = (SignType.sign (r - c.val) : ℤ) := by
   have z1 : ∀ s : SignType, (s : ℤ) ≥ 0 ↔ s ≠ -1 := by decide
@@ -320,7 +320,7 @@ theorem cmpAt_spec {x : Alg} {r : ℝ} (h : x.Is r) {c : Surd} (hc : c.Fit) :
 theorem cmpRat_spec {x : Alg} {r : ℝ} (h : x.Is r) (c : ℚ) : x.cmpRat c = (SignType.sign (r - c) : ℤ) := by
   unfold cmpRat; rw [cmpAt_spec h (Surd.fit_ofRat c), Surd.val_ofRat]
 
-/-- **Which of two roots is the larger is told right,** and that they are one where they are. -/
+/-- Which of two roots is larger is determined correctly, and they compare equal exactly when they are equal. -/
 theorem cmp_spec {x y : Alg} {r s : ℝ} (h : x.Is r) (k : y.Is s) : x.cmp y = (SignType.sign (r - s) : ℤ) := by
   have z1 : ∀ s : SignType, (s : ℤ) ≤ 0 ↔ s ≠ 1 := by decide
   have z2 : ∀ s : SignType, (s : ℤ) ≥ 0 ↔ s ≠ -1 := by decide
@@ -365,14 +365,14 @@ end LeanKernel.Alg
 
 namespace LeanKernel.Poly
 
-/-- It has no root twice. -/
+/-- It has no repeated root. -/
 def Once (p : ℝ[X]) : Prop := ∀ c, p.eval c = 0 → (derivative p).eval c ≠ 0
 
-/-- A row of roots, each what its own row of numbers says, in rising order, and all that there are between two numbers. -/
+/-- A list of roots, each the number its own data describes, in increasing order, and all the roots between two numbers. -/
 def All (l : List Alg) (p : ℝ[X]) (a b : ℝ) : Prop :=
   ∃ rs : List ℝ, List.Forall₂ Alg.Is l rs ∧ rs.Pairwise (· < ·) ∧ ∀ c, c ∈ rs ↔ p.eval c = 0 ∧ a < c ∧ c < b
 
-/-- **What is found between two numbers is every root there, once each, in rising order.** -/
+/-- What is found between two numbers is every root there, each once, in increasing order. -/
 theorem isolate_spec : ∀ (fuel : ℕ) {p : Poly} {a b : ℚ} {l : List Alg}, p.Fit → p.real ≠ 0 → Once p.real → a < b →
     p.real.eval (a : ℝ) ≠ 0 → p.real.eval (b : ℝ) ≠ 0 → isolate fuel p (chain p (deriv p)) a b = some l → All l p.real a b
   | 0, _, _, _, _, _, _, _, _, _, _, h => by simp [isolate] at h
@@ -405,7 +405,7 @@ theorem isolate_spec : ∀ (fuel : ℕ) {p : Poly} {a b : ℚ} {l : List Alg}, p
       have ev := eval_spec hp (Surd.fit_ofRat m)
       have hit : ((p.eval (Surd.ofRat m)).sign == 0) = true ↔ p.real.eval (m : ℝ) = 0 := by
         rw [beq_iff_eq, Surd.sign_eq_zero ev.1, ev.2, Surd.val_ofRat]
-      -- What is gone on with: it has no root in the middle, and else those of `p`.
+      -- The polynomial to continue with: it has no root at the midpoint, and otherwise the roots of `p`.
       obtain ⟨rest, er, rf, r0, ro, rm, rr⟩ : ∃ rest : Poly, rest = (if (p.eval (Surd.ofRat m)).sign == 0 then (divMod p ⟨[Surd.ofRat (-m), 1]⟩).1 else p) ∧
           rest.Fit ∧ rest.real ≠ 0 ∧ Once rest.real ∧ rest.real.eval (m : ℝ) ≠ 0 ∧
           ∀ c, c ≠ (m : ℝ) → (rest.real.eval c = 0 ↔ p.real.eval c = 0) := by
@@ -474,7 +474,7 @@ theorem isolate_spec : ∀ (fuel : ℕ) {p : Poly} {a b : ℚ} {l : List Alg}, p
             · exact .inr ⟨(rr c t.ne').2 z, t, v⟩
       · simp at h
 
-/-! ### What divides it and its slope -/
+/-! ### The common divisor with its derivative -/
 
 theorem linked_last : ∀ {l : List ℝ[X]} {f : ℝ[X]}, Linked (f :: l) → ∃ g, (f :: l).getLast? = some g ∧ g ∣ f ∧ g ∣ l.headD 0 ∧
     ∀ d, d ∣ f → d ∣ l.headD 0 → d ∣ g
@@ -490,7 +490,7 @@ theorem linked_last : ∀ {l : List ℝ[X]} {f : ℝ[X]}, Linked (f :: l) → �
       · have : l.headD 0 = q * g - f := by rw [← hq]; ring
         rw [this]; exact dvd_sub (Dvd.dvd.mul_left d2 q) d1
 
-/-- Without what divides it and its slope a polynomial has the same roots, each once. -/
+/-- Divided by its common divisor with its derivative, a polynomial has the same roots, each once. -/
 theorem once_of {p s g : ℝ[X]} (p0 : p ≠ 0) (e : p = s * g) (g1 : g ∣ derivative p)
     (g2 : ∀ d, d ∣ p → d ∣ derivative p → d ∣ g) : Once s ∧ ∀ c, s.eval c = 0 ↔ p.eval c = 0 := by
   have s0 : s ≠ 0 := fun z => p0 (by rw [e, z, zero_mul])
@@ -520,7 +520,7 @@ theorem once_of {p s g : ℝ[X]} (p0 : p ≠ 0) (e : p = s * g) (g1 : g ∣ deri
     rw [one c (sp c hc)] at this; exact lt_irrefl _ this
   · exact (rootMultiplicity_pos s0).1 (by rw [one c h]; exact one_pos)
 
-/-! ### How far out -/
+/-! ### Root bounds -/
 
 noncomputable def sizes (l : List Surd) : ℝ := (l.map fun a => |a.val|).sum
 
@@ -585,7 +585,7 @@ theorem above_spec {x : Surd} (h : x.Fit) : x.val ≤ above x := by
   have t : (((Iv.ofSurd x).hi.ceil : ℤ) : ℚ) ≤ ((above x : ℕ) : ℚ) := by exact_mod_cast Int.self_le_toNat _
   exact o.trans (by exact_mod_cast c.trans t)
 
-/-- **The roots the kernel gives are all the real roots,** each once, in rising order. -/
+/-- The roots the kernel returns are all the real roots, each once, in increasing order. -/
 theorem roots_spec {p : Poly} {l : List Alg} (hp : p.Fit) (h : p.roots = some l) : p.real ≠ 0 ∧
     ∃ rs : List ℝ, List.Forall₂ Alg.Is l rs ∧ rs.Pairwise (· < ·) ∧ ∀ c, c ∈ rs ↔ p.real.eval c = 0 := by
   unfold roots at h
@@ -603,7 +603,7 @@ theorem roots_spec {p : Poly} {l : List Alg} (hp : p.Fit) (h : p.roots = some l)
   have T := degree_spec tf t0
   dsimp only at h
   rw [tl, Option.getD_some] at h
-  -- What is left has each root once.
+  -- The remaining polynomial has each root exactly once.
   obtain ⟨s, es, sf, s0, so, sr⟩ : ∃ s : Poly, s = (if t.degree = 0 then p else (divMod p t).1) ∧ s.Fit ∧ s.real ≠ 0 ∧ Once s.real ∧
       ∀ c, s.real.eval c = 0 ↔ p.real.eval c = 0 := by
     refine ⟨_, rfl, ?_⟩

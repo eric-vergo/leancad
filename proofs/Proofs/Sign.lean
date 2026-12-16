@@ -1,12 +1,12 @@
 /-
-The sign of an exact number is the sign of the real number it is, and one over it is one over that: of sums of
-roots of whole numbers, whatever those are.
+The sign of an exact number is the sign of the real number it denotes, and its reciprocal is the reciprocal of that
+real: for sums of square roots of integers, whatever those are.
 -/
 import Proofs.Surd
 
 namespace LeanKernel.Flat
 
-/-! ### Whole roots -/
+/-! ### Integer square roots -/
 
 theorem isqrtBits_spec (n k r : ℕ) (h1 : r * r ≤ n) (h2 : n < (r + 2 ^ k) * (r + 2 ^ k)) :
     isqrtBits n k r * isqrtBits n k r ≤ n ∧ n < (isqrtBits n k r + 1) * (isqrtBits n k r + 1) := by
@@ -47,7 +47,7 @@ theorem rootFrom_spec (n fuel r : ℕ) (h : n < (r + 1) * (r + 1)) :
       calc r * r ≤ r * (n / r) := Nat.mul_le_mul_left r this
         _ ≤ n := by omega
 
-/-! ### What is left of a number without a factor -/
+/-! ### What remains of a number once a factor is removed -/
 
 theorem strip_dvd (p fuel n k : ℕ) : (strip p fuel n k).1 ∣ n := by
   induction fuel generalizing n k with
@@ -98,7 +98,7 @@ theorem stripped_free {p n : ℕ} (hp : 1 < p) (h0 : n ≠ 0) : ¬ p ∣ (stripp
   rw [ite_eq_right (by simp; omega)]
   exact strip_free hp _ _ _ h0 Nat.lt_log2_self
 
-/-! ### A divisor that each number is free of, once it is taken out -/
+/-! ### A divisor that each number is free of, once it is divided out -/
 
 theorem common_spec {p : ℕ} (n : ℕ) (hp : 1 < p) : common p n ∣ p ∧ 1 < common p n := by
   unfold common
@@ -161,12 +161,12 @@ theorem settled_spec (l : List (ℕ × ℚ)) (h0 : ∀ t ∈ l, t.1 ≠ 0) (fuel
       have i := ih c.2.1 (by rw [pow_succ] at h; nlinarith)
       exact ⟨i.1.trans c.1, i.2⟩
 
-/-! ### The primes under the roots -/
+/-! ### The primes under the square roots -/
 
-/-- `n` is above zero, and its primes are of `S`. -/
+/-- `n` is positive, and its prime factors are in `S`. -/
 def Of (S : Finset ℕ) (n : ℕ) : Prop := n ≠ 0 ∧ n.primeFactors ⊆ S
 
-/-- So is every number under a root. -/
+/-- The same holds for every number under a square root. -/
 def Over (S : Finset ℕ) (l : List (ℕ × ℚ)) : Prop := ∀ t ∈ l, Of S t.1
 
 variable {S : Finset ℕ}
@@ -248,7 +248,7 @@ theorem over_ofRat (q : ℚ) : Over S (ofRat q).terms := by
   · simp at ht
   · simp only [List.mem_singleton] at ht; subst ht; exact of_one
 
-/-! ### A number in two parts -/
+/-! ### A number split into two parts -/
 
 theorem strip_root (p n : ℕ) :
     √(n : ℝ) = ((p ^ ((stripped p n).2 / 2) : ℕ) : ℝ) * √((stripped p n).1 : ℝ) *
@@ -264,7 +264,7 @@ theorem strip_root (p n : ℕ) :
       Real.sqrt_mul (by positivity), Real.sqrt_sq (by positivity), Real.sqrt_mul (by positivity)]
     push_cast; ring
 
-/-- A number is `a + b√p`, and `a` and `b` have under their roots nothing of `p`. -/
+/-- A number is `a + b√p`, where no number under a square root in `a` or `b` has a factor of `p`. -/
 theorem part_spec {p : ℕ} {x : Flat} (hx : Over S x.terms)
     (hp : ∀ t ∈ x.terms, Nat.Coprime p (stripped p t.1).1) :
     x.val = (part p x).1.val + (part p x).2.val * √(p : ℝ) ∧
@@ -332,7 +332,7 @@ theorem signRat_spec (q : ℚ) : signRat q = (SignType.sign (q : ℝ) : ℤ) := 
   · simp [b]
   · rw [sign_pos (by exact_mod_cast lt_of_le_of_ne (not_lt.1 a) (Ne.symm b))]; rfl
 
-/-- The sign of `a + b s`, `s` above zero, from those of `a`, `b` and `a² - s² b²`. -/
+/-- The sign of `a + b s`, for positive `s`, from the signs of `a`, `b` and `a² - s² b²`. -/
 theorem sign_two (a b s : ℝ) (hs : 0 < s) :
     (SignType.sign (a + b * s) : ℤ) =
       if (SignType.sign b : ℤ) = 0 then (SignType.sign a : ℤ) else if (SignType.sign a : ℤ) = 0 then (SignType.sign b : ℤ)
@@ -389,7 +389,7 @@ theorem signIn_spec (fuel : ℕ) {S : Finset ℕ} {x : Flat} (hx : Over S x.term
       rw [ih c.2.1 k, ih c.2.2 k, ih (over_norm p c.2.1 c.2.2) k, val_norm, c.1]
       exact (sign_two _ _ _ (Real.sqrt_pos.2 (by have := s.1; positivity))).symm
 
-/-! ### The sign by so many bits -/
+/-! ### The sign at a given number of bits -/
 
 theorem about_spec (p : ℤ) (n : ℕ) (q : ℚ) :
     (about p n q : ℝ) ≤ |(q : ℝ)| * √(n : ℝ) * 2 ^ p ∧ |(q : ℝ)| * √(n : ℝ) * 2 ^ p < about p n q + 1 := by
@@ -489,9 +489,9 @@ theorem signBy_spec (bits : ℕ) {x : Flat} {s : ℤ} (h0 : x.terms ≠ []) (h :
     have := mul_nonpos_of_nonneg_of_nonpos p0.le n
     unfold val at this; linarith [e.2]
 
-/-! ### What it comes to -/
+/-! ### The result -/
 
-/-- No number under a root is zero: as each is that `ofRat` and `rootParts` make. -/
+/-- No number under a square root is zero, as is true of every number that `ofRat` and `rootParts` produce. -/
 def Fit (x : Flat) : Prop := ∀ t ∈ x.terms, t.1 ≠ 0
 
 theorem over_of_fit {x : Flat} (h : Fit x) : ∃ S : Finset ℕ, Over S x.terms ∧ S.card ≤ x.primes := by
@@ -517,7 +517,7 @@ theorem over_of_fit {x : Flat} (h : Fit x) : ∃ S : Finset ℕ, Over S x.terms 
         _ ≤ t.1 := Nat.le_of_dvd (Nat.pos_of_ne_zero n0) (Nat.prod_primeFactors_dvd _)
       exact (Nat.le_log2 n0).2 a
 
-/-- **The sign test is right.** -/
+/-- The sign test is correct. -/
 theorem sign_spec {x : Flat} (h : Fit x) : sign x = (SignType.sign x.val : ℤ) := by
   unfold sign
   split
@@ -543,7 +543,7 @@ theorem isZero_spec {x : Flat} (h : Fit x) : isZero x = true ↔ x.val = 0 := by
   have z : ∀ s : SignType, (s : ℤ) = 0 ↔ s = 0 := by decide
   rw [sign_spec h, beq_iff_eq, z, sign_eq_zero_iff]
 
-/-! ### One over it -/
+/-! ### The reciprocal -/
 
 theorem val_zero : (ofRat 0).val = 0 := by rw [val_ofRat]; simp
 
@@ -595,12 +595,12 @@ theorem invIn_spec (fuel : ℕ) {S : Finset ℕ} {x : Flat} (hx : Over S x.terms
         rw [mul_comm (√(p : ℝ))]
         field_simp
 
-/-- **One over a number is one over the real it is,** and nothing for nothing. -/
+/-- The reciprocal of a number is the reciprocal of the real it denotes, and zero for zero. -/
 theorem inv_spec {x : Flat} (h : Fit x) : (inv x).val = x.val⁻¹ := by
   obtain ⟨S, hS, c⟩ := over_of_fit h
   exact invIn_spec _ hS c
 
-/-! ### What is made of fit numbers is fit -/
+/-! ### Whatever is built from fit numbers is fit -/
 
 theorem fit_iff {x : Flat} : Fit x ↔ ∃ S, Over S x.terms :=
   ⟨fun h => (over_of_fit h).imp fun _ h => h.1, fun ⟨_, h⟩ t ht => (h t ht).1⟩

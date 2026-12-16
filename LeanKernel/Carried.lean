@@ -1,21 +1,23 @@
 /-
-What a turned tool passes through as it is carried along lines and arcs square to its axis, and up and down it: exactly.
+The exact volume a tool of revolution sweeps as it is carried along lines and arcs perpendicular to its axis, and along
+its axis.
 
-At each height such a tool is a disc, and what a disc passes through is what is no further from its path than it is wide. The
-place of the path nearest to a point is on a leg, and the point then square to it: in the upright section of the tool, drawn out
-along the line or turned about the arc's centre. Or it is where one leg goes on into the next, and the point ahead of the one and
-behind the other, or past an end: in that wedge of the tool itself. So these are all of it, however short the legs are.
+At each height such a tool is a disc, and the volume a disc sweeps is everything no farther from its path than its radius.
+The point of the path nearest to a given point is either on a segment, with the given point perpendicular to it: then it is
+in the tool's vertical cross-section, extruded along the line or revolved about the arc's centre. Or it is where one segment
+continues into the next, with the given point ahead of one and behind the other, or past an end: then it is in that wedge
+of the tool itself. So these pieces make up the whole volume, however short the segments are.
 -/
 import LeanKernel.Ops
 namespace LeanKernel.Solid
 
-/-- On from where a tool has come to, its axis up: straight to a place, or round a centre at the height it is at, all the way
-round where it ends where it begins. -/
+/-- One move from where the tool is, its axis vertical: straight to a point, or around a centre at its current height, a
+full circle where it ends where it begins. -/
 inductive Go where
   | to (p : P3)
   | round (centre : P2) (ccw : Bool) (p : P2)
 
-/-- The upright section of a tool, its axis `off` from the line `ρ = 0`, given the outline `(ρ, z)` up its one side. -/
+/-- The vertical cross-section of a tool, its axis `off` from the line `ρ = 0`, given the profile `(ρ, z)` up one side. -/
 def section_ (off : Surd) (start : P2) (legs : List Leg) : P2 × List Leg :=
   let at_ := fun (s : Surd) (p : P2) => ((off + s * p.1, p.2) : P2)
   let leg := fun (s : Surd) (stop : P2) (l : Leg) => match l with
@@ -25,12 +27,13 @@ def section_ (off : Surd) (start : P2) (legs : List Leg) : P2 × List Leg :=
   let froms := start :: legs.map Leg.stop
   (at_ 1 start, legs.map (fun l => leg 1 l.stop l) ++ ((froms.zip legs).reverse.map fun (p, l) => leg (-1) p l))
 
-/-- A leg seen from above: where it starts and stops, and its centre and way round where it is an arc. -/
+/-- A move seen from above: its start and end points, and its centre and direction where it is an arc. -/
 def Go.plan : P3 × Go → List Surd × Option Bool
   | (p, .to q) => ([p.x, p.y, q.x, q.y], none)
   | (p, .round c ccw q) => ([p.x, p.y, q.1, q.2, c.1, c.2], some ccw)
 
-/-- Those of one plan put together, each from a level to a level, where the next begins no more than `room` above the last. -/
+/-- Merges the entries with the same plan, each spanning one height to another, where the next starts no more than `room`
+above the last. -/
 def stacked {α κ : Type} [BEq κ] (room : Surd) (l : List (κ × α × Surd × Surd)) : List (α × Surd × Surd) :=
   let l := sortBy (fun a b => Surd.lt a.2.2.1 b.2.2.1 || a.2.2.1 == b.2.2.1) l
   (l.foldl (init := ([] : List (κ × α × Surd × Surd))) fun acc (k, a, lo, hi) =>
@@ -38,13 +41,13 @@ def stacked {α κ : Type} [BEq κ] (room : Surd) (l : List (κ × α × Surd ×
     | ((_, b, low, top) :: more, rest) => (k, b, low, if Surd.lt top hi then hi else top) :: more ++ rest
     | ([], rest) => (k, a, lo, hi) :: rest).map (·.2)
 
-/-- One more to the first row. -/
+/-- Adds one item to the first row. -/
 def addTo {α β : Type} : List (α × List β) → β → List (α × List β)
   | (a, l) :: rest, b => (a, b :: l) :: rest
   | [], _ => []
 
-/-- What a turned tool passes through as it is carried: the outline `(ρ, z)` up its one side, from its axis at the foot to its axis
-at the head, never down on the way, so that at each height it is one disc; where its origin starts, and where that goes. -/
+/-- The volume a tool of revolution sweeps as it is carried. Takes the profile `(ρ, z)` up one side, from its axis at the bottom
+to its axis at the top, never descending, so that at each height it is one disc; where its origin starts; and its moves. -/
 def carried (start : P2) (legs : List Leg) (here : P3) (course : List Go) : Res Solid := do
   let sides := ((start :: legs.map Leg.stop).zip legs)
   let up := sides.all fun (a, l) => match l with
@@ -53,7 +56,8 @@ def carried (start : P2) (legs : List Leg) (here : P3) (course : List Go) : Res 
     | .bend .. => false
   let head := (legs.getLast?.map Leg.stop).getD start
   if !(up && start.1.isZero && head.1.isZero) then throw "a tool whose outline does not go up from its axis to its axis by lines and arcs"
-  -- How wide it gets (an arc at the height of its centre, where it goes by that on its far side), and whether it only widens.
+  -- Its largest radius (an arc reaches it at the height of its centre, if it passes that height on its outer side), and
+  -- whether it only widens going up.
   let reach ← sides.mapM fun (a, l) => match l with
     | .arc c true b => if (c.2 - a.2).sign > 0 && (b.2 - c.2).sign > 0 then
         return c.1 + (← rootOf "an arc's radius" ((b.1 - c.1) * (b.1 - c.1) + (b.2 - c.2) * (b.2 - c.2)))
@@ -63,7 +67,7 @@ def carried (start : P2) (legs : List Leg) (here : P3) (course : List Go) : Res 
   let widens := sides.all fun (a, l) => (a.2 - head.2).isZero || (l.stop.1 - a.1).sign ≥ 0 && match l with
     | .arc c ccw b => if ccw then (c.2 - b.2).sign ≥ 0 else (a.2 - c.2).sign ≥ 0
     | _ => true
-  -- What it passes through between two places, with the ways it sets out and comes in.
+  -- The volume swept between two points, with the directions it leaves and arrives in.
   let leg := fun (legs : List Leg) (here : P3) (go : Go) => do
     match go with
     | .to stop =>
@@ -83,7 +87,7 @@ def carried (start : P2) (legs : List Leg) (here : P3) (course : List Go) : Res 
       let (x, y) := if ccw then (a, b) else (b, a)
       let part := (← revolvePath s l).sector ((x.1 * y.1 + x.2 * y.2) / r2) ((x.1 * y.2 - x.2 * y.1) / r2)
       return (← part.placed (vec c.1 c.2 here.z) (vec (x.1 / r) (x.2 / r) 0) (vec (-(x.2 / r)) (x.1 / r) 0) (vec 0 0 1), way a, way b)
-  -- Level runs, with a move up or down between one and the next.
+  -- Horizontal runs, with a vertical move between one and the next.
   let stop := fun (here : P3) (go : Go) => match go with | .to p => p | .round _ _ p => vec p.1 p.2 here.z
   let (_, runs, falls) := course.foldl (init := (here, [(here, ([] : List (P3 × Go)))], ([] : List (P3 × P3))))
     fun (here, runs, falls) go =>
@@ -92,18 +96,18 @@ def carried (start : P2) (legs : List Leg) (here : P3) (course : List Go) : Res 
         match go, runs with
         | .to p, _ => if p == here then (here, runs, falls) else (p, addTo runs (here, go), falls)
         | _, _ => (p, addTo runs (here, go), falls)
-  -- (Up and down, a tool that only widens passes through no more than where it is at its lowest and what its head does.)
+  -- (Moving vertically, a tool that only widens sweeps no more than itself at its lowest position plus what its top sweeps.)
   if !falls.isEmpty && !widens then throw "a tool carried along its axis that narrows on the way up"
   let falls ← falls.mapM fun (a, b) => do
     if !((a.x - b.x).isZero && (a.y - b.y).isZero) then throw "a tool carried aslant"
     return if Surd.lt a.z b.z then ([a.x, a.y], a, a.z, b.z) else ([a.x, a.y], a, b.z, a.z)
   let shafts := (stacked 0 falls).map fun (p, lo, hi) => cylinder (vec p.x p.y (lo + head.2)) (vec p.x p.y (hi + head.2)) widest
-  -- (And carried along one plan at several levels it is as carried at the lowest of them with its head as high as at the
-  -- highest, if at each its widest part begins no higher than the last one's head is.)
+  -- (Carried along one plan at several heights, it sweeps the same as at the lowest of them with its top raised to the
+  -- highest, provided at each height its widest part starts no higher than the previous one's top.)
   let wide := (legs.map Leg.stop).foldl (fun (h : Surd) p => if (p.1 - widest).isZero && Surd.lt p.2 h then p.2 else h) head.2
   let runs := runs.map fun (first, gos) => ((([first.x, first.y], none) :: gos.map Go.plan), (first, gos), first.z, first.z)
   let runs := if widens then stacked (head.2 - wide) runs else runs.map (·.2)
-  -- The legs, and of the tool itself what is ahead of the one that comes to a place and behind the one that leaves it.
+  -- The segments, and the parts of the tool itself ahead of the move arriving at a point and behind the move leaving it.
   let runs ← runs.mapM fun ((first, gos), lo, hi) => do
     let raised := fun (p : P2) => if (p.2 - head.2).isZero then (p.1, p.2 + (hi - lo)) else p
     let legs := legs.map fun l => match l with | .to p => .to (raised p) | _ => l

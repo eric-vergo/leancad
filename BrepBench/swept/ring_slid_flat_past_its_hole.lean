@@ -3,9 +3,9 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.swept.ring_slid_flat_past_its_hole
 
-/-- A ring slid flat by more than the hole in it. -/
+/-- A ring slid flat by more than the width of its hole. -/
 def solid (_ : Unit) : Res Solid :=
-  -- (The ring is at each height a disc with a hole that it passes over on its way.)
+  -- (At each height the ring is a disc with a hole, which it sweeps over as it moves.)
   carried (0, -2) [.to (6, -2), .arc (6, 0) true (6, 2), .to (0, 2)] o [.to (vec 15 0 0)]
 
 def volume (_ : Unit) : Val :=

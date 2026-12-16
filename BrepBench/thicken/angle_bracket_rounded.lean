@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.thicken.angle_bracket_rounded
 
-/-- A creased sheet thickened outside its crease, the corner rounded. -/
+/-- A creased sheet thickened on the outside of its crease, the corner filleted. -/
 def solid (_ : Unit) : Res Solid := Sheet.thickened bracket 1 0
 
 def volume (_ : Unit) : Val :=

@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.fillet.elliptic_section_cylinder_rim
 
-/-- A rod whose top rim is worked to a quarter of an ellipse, 1 across the top and 3 down the side. -/
+/-- A rod whose top rim is shaped to a quarter ellipse, 1 across the top and 3 down the side. -/
 def solid (_ : Unit) : Res Solid := pin 5 10 1 3
 
 def volume (_ : Unit) : Val :=

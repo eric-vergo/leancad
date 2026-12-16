@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.plus_shaped_plate_grown
 
-/-- A plus-shaped plate grown by 1. -/
+/-- A plus-shaped plate offset outward by 1. -/
 def solid (_ : Unit) : Res Solid := (extrude plus 0 2).grown 1
 
 def volume (_ : Unit) : Val :=

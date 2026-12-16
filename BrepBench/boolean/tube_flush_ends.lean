@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.boolean.tube_flush_ends
 
-/-- A tube cut flush. -/
+/-- A tube whose bore is cut flush with its ends. -/
 def solid (_ : Unit) : Res Solid := .ok (drill 0 0 5 0 10 \ drill 0 0 3 0 10)
 
 def volume (_ : Unit) : Val := π * (5 ^ 2 - 3 ^ 2) * 10

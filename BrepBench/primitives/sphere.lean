@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.primitives.sphere
 
-/-- A ball. -/
+/-- A sphere. -/
 def shape : Solid := ball o 5
 def solid (_ : Unit) : Res Solid := .ok shape
 

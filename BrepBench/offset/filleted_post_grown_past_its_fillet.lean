@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.filleted_post_grown_past_its_fillet
 
-/-- A post on a plate, filleted at its foot, grown past the fillet's radius. -/
+/-- A post on a plate, filleted at its base, offset outward past the fillet's radius. -/
 def solid (_ : Unit) : Res Solid := do
 (← revolvePath (0, -4) [.to (8, -4), .to (8, 0), .to (5, 0), .arc (5, 2) false (3, 2), .to (3, 8), .to (0, 8)]).grown 3
 

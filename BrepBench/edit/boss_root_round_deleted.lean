@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.edit.boss_root_round_deleted
 
-/-- A boss's rounded root deleted: the boss stands on the plate with a sharp foot. -/
+/-- A boss's root fillet deleted: the boss meets the plate at a sharp edge. -/
 def solid (_ : Unit) : Res Solid := do
 (← turnedRound [((0, -4), 0), ((8, -4), 0), ((8, 0), 0), ((3, 0), 1), ((3, 8), 0), ((0, 8), 0)]).edited (without tori)
 

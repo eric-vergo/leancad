@@ -1,16 +1,16 @@
 /-
-The kernel's exact numbers are the real numbers they are written as: sums, differences and
-products of them are the sums, differences and products of those.
+The kernel's exact numbers are the real numbers they are written as: their sums, differences and
+products are the sums, differences and products of those reals.
 -/
 import Mathlib
 import LeanKernel
 
 namespace LeanKernel
 
-/-- What a list of terms `(n, q)` stands for: the sum of `q √n`. -/
+/-- The value of a list of terms `(n, q)`: the sum of `q √n`. -/
 noncomputable def termsVal (l : List (ℕ × ℚ)) : ℝ := (l.map fun t => (t.2 : ℝ) * √(t.1 : ℝ)).sum
 
-/-- The real number a sum of roots is. -/
+/-- The real number that a sum of square roots denotes. -/
 noncomputable def Flat.val (a : Flat) : ℝ := termsVal a.terms
 
 @[simp] theorem termsVal_nil : termsVal [] = 0 := rfl
@@ -38,7 +38,7 @@ theorem termsVal_put (n : ℕ) (q : ℚ) (l : List (ℕ × ℚ)) :
     · simp only [termsVal_cons, ih]
       ring
 
-/-- Two roots taken for one's multiples are. -/
+/-- When one square root is taken to be a multiple of another, it is. -/
 theorem ratio_spec {n m : ℕ} {k : ℚ} (h : Flat.ratio? n m = some k) : √(n : ℝ) = k * √(m : ℝ) := by
   unfold Flat.ratio? at h
   split_ifs at h with c
@@ -91,7 +91,7 @@ theorem Flat.val_sub (a b : Flat) : (a - b).val = a.val - b.val := by
   change (a + -b).val = _
   rw [Flat.val_add, Flat.val_neg]; ring
 
-/-- `√m √n = g √(m/g · n/g)`, `g` their greatest common divisor. -/
+/-- `√m √n = g √(m/g · n/g)`, where `g` is their greatest common divisor. -/
 theorem sqrt_mul_sqrt_gcd (m n : ℕ) :
     √(m : ℝ) * √(n : ℝ) = (Nat.gcd m n : ℝ) * √((m / Nat.gcd m n * (n / Nat.gcd m n) : ℕ) : ℝ) := by
   obtain ⟨x, hx⟩ := Nat.gcd_dvd_left m n
@@ -106,7 +106,7 @@ theorem sqrt_mul_sqrt_gcd (m n : ℕ) :
       push_cast; ring
     rw [this, Real.sqrt_mul (by positivity), Real.sqrt_sq (by positivity)]
 
-/-- What `rootParts` finds is the number: `n = s² m`. -/
+/-- What `rootParts` finds recovers the number: `n = s² m`. -/
 theorem rootParts_go_spec (fuel d s k m : ℕ) {x y : ℕ} (h : Flat.rootParts.go fuel d s k m = some (x, y)) :
     x ^ 2 * y = s ^ 2 * (k * m) := by
   induction fuel generalizing d s k m with
@@ -139,7 +139,7 @@ theorem rootParts_spec {n x y : ℕ} (h : Flat.rootParts n = some (x, y)) : x ^ 
   · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h); linear_combination e
   · rw [rootParts_go_spec _ _ _ _ _ h]; ring
 
-/-- A root whose squares are taken out is the root it was. -/
+/-- Taking the square factors out of a square root leaves it unchanged. -/
 theorem tidy_spec (large : Bool) (n : ℕ) (q : ℚ) :
     ((Flat.tidy large n q).2 : ℝ) * √((Flat.tidy large n q).1 : ℝ) = q * √(n : ℝ) := by
   unfold Flat.tidy
@@ -180,12 +180,12 @@ theorem Flat.val_mul (a b : Flat) : (a * b).val = a.val * b.val := by
 
 namespace Surd
 
-/-- The real number an exact one is. -/
+/-- The real number that an exact number denotes. -/
 noncomputable def val : Surd → ℝ
   | flat x => x.val
   | ext a b r => a.val + b.val * √r.val
 
-/-- No root in it is of a number below zero. -/
+/-- No square root in it is of a negative number. -/
 def Real : Surd → Prop
   | flat _ => True
   | ext a b r => a.Real ∧ b.Real ∧ r.Real ∧ 0 ≤ r.val
@@ -255,7 +255,7 @@ theorem mulOut_spec (x y : Surd) : (mulOut x y).val = x.val * y.val ∧ (x.Real 
     rw [mulOut]; refine ⟨?_, fun hx hy => ⟨ih1.2 hx.1 hy, ih2.2 hx.2.1 hy, hx.2.2⟩⟩
     simp only [val] at ih1 ih2 ⊢; rw [ih1.1, ih2.1]; ring
 
-/-- However many steps it is given: the product of two exact numbers with no root below zero. -/
+/-- Whatever its step count: the product of two exact numbers with no square roots of negative numbers. -/
 theorem mulIn_spec (n : ℕ) (x y : Surd) (hx : x.Real) (hy : y.Real) :
     (mulIn n x y).val = x.val * y.val ∧ (mulIn n x y).Real := by
   induction n generalizing x y with

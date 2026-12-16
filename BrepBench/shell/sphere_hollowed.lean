@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.shell.sphere_hollowed
 
-/-- A ball hollowed, its cavity closed. -/
+/-- A sphere shelled with a closed internal cavity. -/
 def solid (_ : Unit) : Res Solid := (ball o 5).shell 1 fun _ => false
 
 def volume (_ : Unit) : Val :=

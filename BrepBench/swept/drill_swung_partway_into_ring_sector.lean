@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.swept.drill_swung_partway_into_ring_sector
 
-/-- A drill swung half way through a ring's part, out of its top. -/
+/-- A drill rotated halfway through a ring sector, out of its top. -/
 def solid (_ : Unit) : Res Solid := swungIn (0, -0.8) [.to (1, -0.8 + cotd 59), .to (1, 3), .to (0, 3)]
 
 def volume (_ : Unit) : Val :=

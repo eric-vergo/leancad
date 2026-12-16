@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.edit.hole_rim_round_deleted
 
-/-- A drilled block's rounded hole rim deleted: the top and the bore meet again. -/
+/-- A drilled block's hole-rim fillet deleted: the top and the bore meet again. -/
 def solid (_ : Unit) : Res Solid := do
 (← (block o (vec 20 10 10) \ drill 10 5 2 (-1) 11).filleted (fun p => onHole p && p.z = 10) 1).edited (without tori)
 

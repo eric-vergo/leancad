@@ -1,10 +1,10 @@
 /-
-Points, and the surfaces that bound solids: each the zeros of a polynomial, below zero within.
+Points, and the surfaces that bound solids: each the zero set of a polynomial that is negative inside.
 -/
 import LeanKernel.Val
 namespace LeanKernel
 
-/-- What the surfaces' polynomials are worked out in: numbers, jets and enclosures. -/
+/-- The types the surfaces' polynomials are evaluated in: exact numbers, jets and interval enclosures. -/
 class Arith (α : Type) extends Add α, Sub α, Mul α where
   of : Surd → α
 
@@ -34,12 +34,12 @@ abbrev P3 := V3 Surd
 instance : Neg P3 := ⟨fun a => ⟨-a.x, -a.y, -a.z⟩⟩
 def V3.isZero (a : P3) : Bool := a.x.isZero && a.y.isZero && a.z.isZero
 def V3.parallel (a b : P3) : Bool := (a.cross b).isZero
-/-- The first of its numbers that is not zero: divided by it, all vectors along one line are one. -/
+/-- The first nonzero component: dividing by it makes all vectors along one line equal. -/
 def V3.lead (a : P3) : Surd := if !a.x.isZero then a.x else if !a.y.isZero then a.y else a.z
 def vec (x y z : Surd) : P3 := ⟨x, y, z⟩
 instance : ToString P3 := ⟨fun p => s!"({p.x}, {p.y}, {p.z})"⟩
 
-/-- `c₀ + c₁ ε + c₂ ε²`, `ε` as small as one likes: where a point just off another lies. -/
+/-- `c₀ + c₁ ε + c₂ ε²` for an arbitrarily small `ε`: the position of a point just off another. -/
 structure Jet where
   c0 : Surd
   c1 : Surd
@@ -52,7 +52,7 @@ instance : Arith Jet where
   mul a b := ⟨a.c0 * b.c0, a.c0 * b.c1 + a.c1 * b.c0, a.c0 * b.c2 + a.c1 * b.c1 + a.c2 * b.c0⟩
   of c := ⟨c, 0, 0⟩
 
-/-- A conic, as what is not above zero of `xx x² + xy x y + yy y² + x x + y y + o`. -/
+/-- A conic, as the region where `xx x² + xy x y + yy y² + x x + y y + o` is not positive. -/
 structure Conic where
   xx : Surd
   xy : Surd
@@ -65,19 +65,19 @@ deriving BEq, DecidableEq, Repr, Inhabited
 namespace Conic
 def list (q : Conic) : List Surd := [q.xx, q.xy, q.yy, q.x, q.y, q.o]
 def at_ (q : Conic) (x y : Surd) : Surd := q.xx * x * x + q.xy * x * y + q.yy * y * y + q.x * x + q.y * y + q.o
-/-- The same by another measure of height, the old one `k` times as much as the new one is over `h`. -/
+/-- The same conic in another height coordinate: the old height is `k` times the amount the new one exceeds `h`. -/
 def along (q : Conic) (k h : Surd) : Conic :=
   ⟨q.xx, q.xy * k, q.yy * k * k, q.x - q.xy * k * h, q.y * k - 2 * q.yy * k * k * h, q.o - q.y * k * h + q.yy * k * k * h * h⟩
-/-- Whether two are one, and then whether what is in the one is out of the other. -/
+/-- Whether two conics are the same curve, and if so whether the inside of one is the outside of the other. -/
 def same (p q : Conic) : Option Bool := do
   let l := p.list.zip q.list
   let (a, b) ← l.find? fun (a, b) => !(a.isZero && b.isZero)
   if (a * b).isZero || l.any fun (x, y) => !(x * b - y * a).isZero then none else some (decide ((a * b).sign < 0))
-/-- What touches the lines from `p` to `a` and to `b` there, and lies between them and the line from `a` to `b`: the rational parabola of
-these poles, the middle one's weight the root of `w2`. A half makes of a right corner an ellipse's quarter, and 1 is a parabola. Below
-zero is what lies on the far side of it from `p`. -/
+/-- The conic tangent to the lines from `p` to `a` and to `b` at `a` and `b`, lying between them and the line from `a` to `b`: the
+rational quadratic with these control points, the middle weight being `√w2`. A half turns a right-angled corner into a quarter of an
+ellipse, and 1 gives a parabola. The negative side is the one away from `p`. -/
 def blend (a p b : Surd × Surd) (w2 : Surd) : Conic :=
-  -- What is zero on the line through two of them, and 1 at the third.
+  -- The linear function that is zero on the line through two of them and 1 at the third.
   let d := (p.1 - a.1) * (b.2 - a.2) - (p.2 - a.2) * (b.1 - a.1)
   let line := fun (u v : Surd × Surd) => let x := (u.2 - v.2) / d; let y := (v.1 - u.1) / d; (x, y, -(x * u.1 + y * u.2))
   let (f, g, h) := (line p b, line b a, line a p)
@@ -85,7 +85,7 @@ def blend (a p b : Surd × Surd) (w2 : Surd) : Conic :=
   ⟨part (·.1) (·.1), 2 * part (·.1) (·.2.1), part (·.2.1) (·.2.1), 2 * part (·.1) (·.2.2), 2 * part (·.2.1) (·.2.2), part (·.2.2) (·.2.2)⟩
 end Conic
 
-/-- The sign for every `ε` above zero and small enough; 0 where its three terms do not tell. -/
+/-- The sign for every small enough positive `ε`; 0 where its three terms do not determine it. -/
 def Jet.sign (a : Jet) : Int :=
   let s := a.c0.sign
   if s ≠ 0 then s else let s := a.c1.sign; if s ≠ 0 then s else a.c2.sign
@@ -97,62 +97,65 @@ inductive Surf where
   | sphere (c : P3) (r2 : Surd)
   /-- within `√r2` of the line through `c` along `a` -/
   | cyl (c a : P3) (r2 : Surd)
-  /-- from the apex `c` out along `a`, `k2` the square of the half angle's tangent -/
+  /-- from the apex `c` out along `a`; `k2` is the squared tangent of the half angle -/
   | cone (c a : P3) (k2 : Surd)
-  /-- The turn about `a` of the disc of radius `r`, `R` out from `c`: of what of it lies on that
-  side of the axis. A ring where `r < R`, an apple where it is more; a lemon where `R` is below
-  zero. -/
+  /-- The disc of radius `r` centred `R` out from `c`, revolved about `a`: only the part of it on
+  that side of the axis. A ring torus where `r < R`, an apple where `r` is larger; a lemon where `R`
+  is negative. -/
   | torus (c a : P3) (R r : Surd)
-  /-- no further from the line through `c` along `a` than the root of `p + q h + s h²`, `h` how
-  far along it from `c` in lengths of `a`: spheroids, paraboloids, hyperboloids -/
+  /-- no further from the line through `c` along `a` than the square root of `p + q h + s h²`, where
+  `h` is the distance along it from `c` in units of `|a|`: spheroids, paraboloids, hyperboloids -/
   | quad (c a : P3) (p q s : Surd)
-  /-- within the ellipse `c + cos θ u + sin θ w` drawn along `u × w` -/
+  /-- within the ellipse `c + cos θ u + sin θ w` extruded along `u × w` -/
   | tube (c u w : P3)
-  /-- within the parabola `c + t u + t² w`, drawn along `u × w` -/
+  /-- within the parabola `c + t u + t² w`, extruded along `u × w` -/
   | trough (c u w : P3)
-  /-- within the cubic `c + t² v + (t³ + b t) w`, on the side `v` goes, drawn along `v × w`: every polynomial cubic in a
-  plane is one, but those that go evenly some way, as `t, t³` does -/
+  /-- within the cubic `c + t² v + (t³ + b t) w`, on the side `v` points to, extruded along `v × w`: every polynomial
+  cubic in a plane has this form, except those that move at constant speed in some direction, as `t, t³` does -/
   | wall (c v w : P3) (b : Surd)
-  /-- within the lines from `c` through the ellipse `c + m + cos θ u + sin θ w`, on both sides of `c`: a cone that may lean,
-  written from `c` as far as that ellipse -/
+  /-- within the lines from `c` through the ellipse `c + m + cos θ u + sin θ w`, on both sides of `c`: a possibly oblique
+  cone, represented from `c` out to that ellipse -/
   | horn (c u w m : P3)
-  /-- within the ellipsoid of half axes `u`, `v` and `w`, square to one another -/
+  /-- within the ellipsoid with mutually perpendicular semi-axes `u`, `v` and `w` -/
   | egg (c u v w : P3)
-  /-- What is as far out of such an ellipsoid as `s` times its longest half axis, or, `s` below zero, as deep in it. Its `u` and `v`
-  are of one length, `w` longer (`long`) or shorter. It is written as deep as its normals do not yet meet: `s` from `-k`, `k` the
-  shorter half axis's square to the longer's. With `v` nothing it is as far from the cylinder drawn along `u × w` over the ellipse of
-  `u` and `w`, `u` the longer. -/
+  /-- Such an ellipsoid offset outward by `s` times its longest semi-axis, or, for negative `s`, inward by that much. Its `u`
+  and `v` have equal length, and `w` is longer (`long`) or shorter. It is represented only as far in as its normals do not
+  yet meet: `s` from `-k`, where `k` is the shorter semi-axis's square over the longer's. With `v` zero, it is the same
+  offset of the cylinder extruded along `u × w` over the ellipse of `u` and `w`, `u` being the longer. -/
   | husk (c u v w : P3) (long : Bool) (s : Surd)
-  /-- no further from the flat plate within the ellipse of `u`, the longer half axis, and `w` about `c` than `s` times `u` -/
+  /-- within `s` times `|u|` of the flat elliptical plate about `c` with semi-axes `u` (the longer) and `w` -/
   | plate (c u w : P3) (s : Surd)
-  /-- within the ellipse of `u`, the longer half axis, and `w` about `c`, and, as it rises, as much further in all round as `u` is long
-  over the way `a`, square to both; below it so much further out -/
+  /-- within the ellipse about `c` with semi-axes `u` (the longer) and `w`, and, as it rises along `a` (perpendicular to both),
+  further in all round by the length of `u` per length of `a`; below the ellipse, further out by as much -/
   | eave (c u w a : P3)
-  /-- What a ball as wide as `a` is long has of the places beside the ellipse of `u`, the longer half axis, and `w` about `c`, as it
-  rolls round touching it from within, or from outside (`outer`), and what is further that way at the same heights. `a` is square to
-  both. The ball fits the ellipse where that bends the most: so it is as far again to the ellipse's other side. -/
+  /-- The points beside the ellipse about `c` with semi-axes `u` (the longer) and `w` that are covered by a ball as wide as `a`
+  is long, as it rolls round touching the ellipse from inside, or from outside (`outer`), plus whatever lies further in that
+  direction at the same heights. `a` is perpendicular to both. The ball fits the ellipse where that bends the most: so it is
+  as far again to the ellipse's other side. -/
   | bead (c u w a : P3) (outer : Bool)
-  /-- The turn about `a` of what is in a conic: its `x` how far out from the axis, and its `y` how far along it from `c` in lengths of `a`. -/
+  /-- The inside of a conic revolved about `a`: its `x` is the distance from the axis, and its `y` the distance along it
+  from `c` in units of `|a|`. -/
   | spun (c a : P3) (q : Conic)
-  /-- below the saddle `c + x u + y v + x y w`, `w` the way up, of any three ways not in one plane; the surface is written where
-  `x` and `y` are from -1 to 1 -/
+  /-- below the saddle `c + x u + y v + x y w`, with `w` pointing up, for any three non-coplanar vectors; the surface is
+  represented where `x` and `y` are from -1 to 1 -/
   | saddle (c u v w : P3)
 deriving BEq, DecidableEq, Repr, Inhabited
 
 namespace Surf
 variable {α : Type} [Arith α]
 
-/-- How much of each of three ways, not in one plane, makes `d`. -/
+/-- The coefficients of `d` in the basis of three non-coplanar vectors. -/
 def shares (u v w : P3) (d : V3 α) : α × α × α :=
   let k : α := Arith.of (1 / u.dot (v.cross w))
   (k * (V3.of (v.cross w)).dot d, k * (V3.of (w.cross u)).dot d, k * (V3.of (u.cross v)).dot d)
 
-/-- How a place is to the parallel of an ellipse at the root of `e`, the ellipse's longer half axis 1 and its shorter one's square `k`. The place's
-coordinates squared, to the half axis along each, are `a` (along the longer) and `b`.
-The square of its distance is the greatest value of `a t / (1 + t) + k b t / (k + t) - t` above `t = -k`, where that bends down all
-along. So it is more than `e` if that less `e`, times `(1 + t) (k + t)`, has two roots there: a cubic `-x³ + c₂ x² + c₁ x + c₀` of
-`x = t + k`, which has its third below. Given are its discriminant, which tells whether it has three; whether the place is out of the
-ellipse; and `c₂`, `c₁` and `c₀`, whose signs then tell how many are above zero (Descartes). -/
+/-- Where a point lies relative to the parallel (offset curve) of an ellipse at distance `√e`, with the ellipse's longer
+semi-axis 1 and its shorter one's square `k`. The point's coordinates, each over the semi-axis along it and squared, are `a`
+(along the longer) and `b`.
+The square of its distance is the maximum of `a t / (1 + t) + k b t / (k + t) - t` over `t > -k`, where that is concave
+throughout. So it exceeds `e` if that minus `e`, times `(1 + t) (k + t)`, has two roots there: a cubic `-x³ + c₂ x² + c₁ x + c₀`
+in `x = t + k`, whose third root is below. Returned are its discriminant, which tells whether it has three real roots; whether the
+point is outside the ellipse; and `c₂`, `c₁` and `c₀`, whose signs then give the number of positive roots (Descartes). -/
 def parallel (a b : α) (k : Surd) (e : α) : α × α × α × α × α :=
   let of : Surd → α := Arith.of
   let kb := of k * b
@@ -162,21 +165,21 @@ def parallel (a b : α) (k : Surd) (e : α) : α × α × α × α × α :=
   (c2 * c2 * (c1 * c1) + of 4 * (c1 * (c1 * c1)) - of 4 * (c2 * (c2 * c2) * c0) - of 18 * (c2 * c1 * c0) - of 27 * (c0 * c0),
     a + b - of 1, c2, c1, c0)
 
-/-- `parallel` of a place `d` from a husk's middle. -/
+/-- `parallel` for a point at offset `d` from a husk's centre. -/
 def husked (u v w : P3) (long : Bool) (s : Surd) (d : V3 α) : α × α × α × α × α :=
   let x := Arith.of (1 / u.dot u) * (V3.of u).dot d
   let y := Arith.of (1 / v.dot v) * (V3.of v).dot d
   let z := Arith.of (1 / w.dot w) * (V3.of w).dot d
   if long then parallel (z * z) (x * x + y * y) (u.dot u / w.dot w) (Arith.of (s * s)) else parallel (x * x + y * y) (z * z) (w.dot w / u.dot u) (Arith.of (s * s))
 
-/-- How far along `v` and along `w` a place is, whatever it is square to both. -/
+/-- The coordinates of a point along `v` and along `w`, ignoring its component perpendicular to both. -/
 def flat (v w : P3) (d : V3 α) : α × α :=
   let a := v.cross w
   let m := w.cross a
   let n := a.cross v
   (Arith.of (1 / v.dot m) * (V3.of m).dot d, Arith.of (1 / w.dot n) * (V3.of n).dot d)
 
-/-- A conic as `p ρ + q`, at a place `d` from where its heights are told from: `p`, `q` and `ρ²`. -/
+/-- A conic written as `p ρ + q`, at a point offset `d` from the origin of its heights: `p`, `q` and `ρ²`. -/
 def turning (a : P3) (q : Conic) (d : V3 α) : α × α × α :=
   let of : Surd → α := Arith.of
   let h := of (1 / a.dot a) * (V3.of a).dot d
@@ -194,28 +197,30 @@ def Twin.arith (m : α) : Arith (Twin α) where
   mul a b := ⟨a.x * b.x + m * (a.y * b.y), a.x * b.y + a.y * b.x⟩
   of s := ⟨Arith.of s, Arith.of 0⟩
 
-/-- Of a place beside an ellipse, `x` and `y` along its half axes and `t` up, the round `√s2` wide: `parallel` to the way of the ball's middle, `s` off; and, as the ball is at
-that height from `s - s √m` off to `s + s √m`, `m = 1 - t²`, the product of what tells the two of them apart, in which is no root, and
-half their sum; then `m` and `t`. -/
+/-- For a point beside an ellipse, with `x` and `y` along its semi-axes and `t` up, and the ball `√s2` wide: `parallel` to the
+path of the ball's centre, `s` off; and, since at that height the ball spans offsets from `s - s √m` to `s + s √m`, with
+`m = 1 - t²`, the product of the values that decide those two, which contains no square root, and half their sum; then `m`
+and `t`. -/
 def rolled (x y t : α) (k s2 : Surd) : (α × α × α × α × α) × α × α × α × α :=
   let m := Arith.of 1 - t * t
   let v := (@parallel _ (Twin.arith m) ⟨x * x, Arith.of 0⟩ ⟨y * y, Arith.of 0⟩ k ⟨Arith.of s2 * (Arith.of 1 + m), Arith.of (2 * s2)⟩).1
   (parallel (x * x) (y * y) k (Arith.of s2), v.x * v.x - m * (v.y * v.y), v.x, m, t)
 
-/-- The same of a place `d` from a bead's middle, its height in lengths of `a`. -/
+/-- The same for a point at offset `d` from a bead's centre, with its height in units of `|a|`. -/
 def beaded (u w a : P3) (d : V3 α) : (α × α × α × α × α) × α × α × α × α :=
   rolled (Arith.of (1 / u.dot u) * (V3.of u).dot d) (Arith.of (1 / w.dot w) * (V3.of w).dot d) (Arith.of (1 / a.dot a) * (V3.of a).dot d)
     (w.dot w / u.dot u) (a.dot a / u.dot u)
 
-/-- `parallel` of a place `d` from an eave's middle, where the eave is at the place's height, and that height in lengths of `a`. -/
+/-- `parallel` for a point at offset `d` from an eave's centre, against the eave's outline at the point's height, and that
+height in units of `|a|`. -/
 def eaved (u w a : P3) (d : V3 α) : (α × α × α × α × α) × α :=
   let x := Arith.of (1 / u.dot u) * (V3.of u).dot d
   let y := Arith.of (1 / w.dot w) * (V3.of w).dot d
   let z := Arith.of (1 / a.dot a) * (V3.of a).dot d
   (parallel (x * x) (y * y) (w.dot w / u.dot u) (z * z), z)
 
-/-- `parallel` of a place `d` from a plate's middle, where that lies over the plane of the plate: as far from its brim as `s` is as far
-in the plane as the root of the last of these, which is above zero under that height. -/
+/-- `parallel` for a point at offset `d` from a plate's centre, where the point lies over the plate's plane: a distance `s`
+from its rim is, within the plane, a distance of the square root of the last of these, which is positive below that height. -/
 def plated (u w : P3) (s : Surd) (d : V3 α) : (α × α × α × α × α) × α :=
   let n := u.cross w
   let x := Arith.of (1 / u.dot u) * (V3.of u).dot d
@@ -224,14 +229,14 @@ def plated (u w : P3) (s : Surd) (d : V3 α) : (α × α × α × α × α) × �
   let e := Arith.of (s * s) - Arith.of (1 / (n.dot n * u.dot u)) * (z * z)
   (parallel (x * x) (y * y) (w.dot w / u.dot u) e, e)
 
-/-- The side of a parallel by the signs of those five, `inner` one within the ellipse. Where the cubic has a double root at zero,
-the parallel has a lone point in its zeros that is not of it, unless there is nothing above. -/
+/-- The side of a parallel from the signs of those five, `inner` for one inside the ellipse. Where the cubic has a double
+root at zero, the parallel's zero set has an isolated point that is not part of it, unless no root is above zero. -/
 def huskSide {σ : Type} [Neg σ] [OfNat σ 0] [OfNat σ 1] [DecidableEq σ] (inner : Bool) (v out c2 c1 c0 : σ) : σ :=
   let lone := v = 0 ∧ c1 = 0 ∧ c0 = 0
   let far := if c2 = 1 ∨ c1 = 1 then (if lone then 1 else v) else if lone then 0 else -1
   if inner then (if out = 0 ∨ out = 1 then 1 else -far) else if out = 1 then far else -1
 
-/-- The surface's polynomial. (A cone's is of both its halves: `side` tells them apart.) -/
+/-- The surface's polynomial. (A cone's covers both nappes: `side` distinguishes them.) -/
 def poly (s : Surf) (p' : V3 α) : α :=
   let of : Surd → α := Arith.of
   let p := p'
@@ -294,27 +299,28 @@ def poly (s : Surf) (p' : V3 α) : α :=
     let (x, y, z) := shares u v w (p' - V3.of c)
     z - x * y
 
-/-- The side of `p ρ + q`, `ρ` not below zero and `v` that of `q² - p² ρ²`. -/
+/-- The sign of `p ρ + q` for `ρ ≥ 0`, where `v` is the sign of `q² - p² ρ²`. -/
 def spunSide {σ : Type} [Neg σ] [OfNat σ 0] [OfNat σ 1] [DecidableEq σ] (p q v : σ) : σ :=
   if v = 0 then (if p = q then q else 0) else if v = 1 then q else p
 
-/-- Where a torus's polynomial is told apart from the part its tube covers twice: below zero
+/-- Distinguishes a torus's polynomial from the region its tube covers twice: negative
 there. -/
 def twice (c : P3) (R r : Surd) (p : V3 α) : α :=
   let w := p - V3.of c
   w.dot w + Arith.of (R * R - r * r)
 
-/-- The side of a plate's: over the plate by the height, and else by how far its brim is. -/
+/-- The side for a plate: over the plate, from the height; elsewhere, from the distance to its rim. -/
 def plateSide {σ : Type} [Neg σ] [OfNat σ 0] [OfNat σ 1] [DecidableEq σ] (v out c2 c1 c0 e : σ) : σ :=
   if out = 1 then huskSide false v 1 c2 c1 c0 else -e
 
-/-- The side of an eave's: by the ellipse itself at its own height, and else by one beside it. -/
+/-- The side for an eave: from the ellipse itself at its own height, and elsewhere from a parallel of it. -/
 def eaveSide {σ : Type} [Neg σ] [OfNat σ 0] [OfNat σ 1] [DecidableEq σ] (v out c2 c1 c0 z : σ) : σ :=
   if z = 0 then out else huskSide (z = 1) v out c2 c1 c0
 
-/-- The side of a bead's, `far` a place's side of the way of the ball's middle, 1 past it: none of it is past its heights, or across the ellipse; all is that is further than the ball's middle; and of
-the rest what is further than the nearer of the ball's two ends there. Nearer than that middle it is never past the further one: so
-it is in where the two are told apart, and else as both are. -/
+/-- The side for a bead, where `far` is a point's side of the path of the ball's centre, 1 beyond it: nothing beyond its
+heights, or across the ellipse, is in it; everything further than the ball's centre is; and of the rest, whatever is further
+than the nearer of the ball's two ends there. Nearer than the centre, a point is never beyond the further end: so it is
+inside where the two are distinguished, and otherwise as both are. -/
 def beadSide {σ : Type} [Neg σ] [OfNat σ 0] [OfNat σ 1] [DecidableEq σ] (outer : Bool) (out far n x m t : σ) : σ :=
   let off := if outer then out else -out
   if m = -1 then 1
@@ -324,7 +330,7 @@ def beadSide {σ : Type} [Neg σ] [OfNat σ 0] [OfNat σ 1] [DecidableEq σ] (ou
   else if far = 0 then (if m = 0 then 0 else -1)
   else if n = 1 then (if x = 1 then -1 else 1) else n
 
-/-- -1 within the surface's solid, 1 out of it, 0 on the surface. -/
+/-- -1 inside the surface's solid, 1 outside it, 0 on the surface. -/
 def side (s : Surf) (p : P3) : Int :=
   let v := (s.poly p).sign
   match s with
@@ -344,14 +350,14 @@ def side (s : Surf) (p : P3) : Int :=
     let ((v, o, c2, c1, c0), z) := eaved u w a (p - V3.of c)
     eaveSide v.sign o.sign c2.sign c1.sign c0.sign z.sign
   | spun c a q => let (x, y, _) := turning a q (p - V3.of c); spunSide x.sign y.sign v
-  -- (Nothing of the curve is behind `c`, but its polynomial may be zero at one place there.)
+  -- (No part of the curve is behind `c`, but its polynomial may be zero at one point there.)
   | wall c x y _ => let (h, _) := flat x y (p - V3.of c); if h.sign < (0 : Int) then 1 else v
   | bead c u w a outer =>
     let ((v, o, c2, c1, c0), n, x, m, t) := beaded u w a (p - V3.of c)
     beadSide outer o.sign (huskSide false v.sign 1 c2.sign c1.sign c0.sign) n.sign x.sign m.sign t.sign
   | _ => v
 
-/-- The same of a point moved by as little as one likes. -/
+/-- The same for a point moved by an arbitrarily small amount. -/
 def sideJet (s : Surf) (p : V3 Jet) : Int :=
   let v := (s.poly p).sign
   match s with
@@ -371,7 +377,7 @@ def sideJet (s : Surf) (p : V3 Jet) : Int :=
     let ((v, o, c2, c1, c0), z) := eaved u w a (p - V3.of c)
     eaveSide v.sign o.sign c2.sign c1.sign c0.sign z.sign
   | spun c a q => let (x, y, _) := turning a q (p - V3.of c); spunSide x.sign y.sign v
-  -- (Nothing of the curve is behind `c`, but its polynomial may be zero at one place there.)
+  -- (No part of the curve is behind `c`, but its polynomial may be zero at one point there.)
   | wall c x y _ => let (h, _) := flat x y (p - V3.of c); if h.sign < (0 : Int) then 1 else v
   | bead c u w a outer =>
     let ((v, o, c2, c1, c0), n, x, m, t) := beaded u w a (p - V3.of c)
@@ -380,13 +386,13 @@ def sideJet (s : Surf) (p : V3 Jet) : Int :=
 
 def along (p d e : P3) : V3 Jet := ⟨⟨p.x, d.x, e.x⟩, ⟨p.y, d.y, e.y⟩, ⟨p.z, d.z, e.z⟩⟩
 
-/-- How far a place is out of the ellipse about `c`, `1` as far as that is from its middle, squared. -/
+/-- How far a point is outside the ellipse about `c`, squared, in units where the ellipse is at `1` from its centre. -/
 def outOf (c u w : P3) (p : V3 α) : α :=
   let x := Arith.of (1 / u.dot u) * (V3.of u).dot (p - V3.of c)
   let y := Arith.of (1 / w.dot w) * (V3.of w).dot (p - V3.of c)
   x * x + y * y - Arith.of 1
 
-/-- The way out of the surface at a point of it, of any length. -/
+/-- The outward normal of the surface at a point on it, of any length. -/
 def grad (s : Surf) (p : P3) : P3 :=
   let o := vec 0 0 0
   let of := fun d => (s.poly (along p d o)).c1
@@ -397,7 +403,7 @@ def grad (s : Surf) (p : P3) : P3 :=
   | husk _ _ _ _ _ s => if s.sign < 0 then -g else g
   | bead c u w a outer =>
     let x := outOf c u w (along p o o)
-    -- (There it only touches the ellipse's wall, and its polynomial is that twice.)
+    -- (There it only touches the cylinder over the ellipse, and its polynomial has that one's zero twice over.)
     if (a.dot (p - c)).isZero && x.c0.isZero then
       let of := fun d => (outOf c u w (along p d o)).c1
       let g : P3 := ⟨of (vec 1 0 0), of (vec 0 1 0), of (vec 0 0 1)⟩
@@ -406,7 +412,8 @@ def grad (s : Surf) (p : P3) : P3 :=
   | eave c u w a =>
     let z : Int := (a.dot (p - c)).sign
     if z = 0 then
-      -- (There its two halves cross, so its polynomial has no slope: the ellipse's way out, and as steep as it rises.)
+      -- (There its two halves cross, so its polynomial has zero gradient: use the ellipse's outward normal, tilted as
+      -- steeply as the eave rises.)
       let of := fun d => (outOf c u w (along p d o)).c1
       let g : P3 := ⟨of (vec 1 0 0), of (vec 0 1 0), of (vec 0 0 1)⟩
       match (g.dot g * u.dot u).root? with
@@ -416,14 +423,14 @@ def grad (s : Surf) (p : P3) : P3 :=
   | plate c u w s => let out : Int := (plated u w s (p - V3.of c)).1.2.1.sign; if out ≤ 0 then -g else g
   | _ => g
 
-/-- A step from `p`, on the surface, along `d`, tangent to it, kept on it to second order. -/
+/-- A step from `p` on the surface along the tangent `d`, kept on the surface to second order. -/
 def step (s : Surf) (p d : P3) : V3 Jet :=
   let g := s.grad p
   let o := vec 0 0 0
   let bend := match s with
     | bead c u w a outer =>
       if (a.dot (p - c)).isZero && (outOf c u w (along p o o)).c0.isZero then
-        -- (As the ellipse does along it, and as the ball does up and down.)
+        -- (It curves as the ellipse does along it, and as the ball does up and down.)
         let t := g.cross a
         let k := d.dot t / t.dot t
         let round := (outOf c u w (along p t o)).c2 * (k * k)
@@ -433,16 +440,16 @@ def step (s : Surf) (p d : P3) : V3 Jet :=
       else (s.poly (along p d o)).c2 / (s.poly (along p g o)).c1 * g.dot g
     | eave c u w a =>
       if (a.dot (p - c)).isZero then
-        -- (It bends as the ellipse does, by how far `d` goes along that.)
+        -- (It curves as the ellipse does, by how far `d` goes along the ellipse.)
         let t := g.cross a
         let k := d.dot t / t.dot t
         (outOf c u w (along p t o)).c2 * (k * k)
       else (s.poly (along p d o)).c2 / (s.poly (along p g o)).c1 * g.dot g
-    -- (A polynomial that falls on the way out bends the other way.)
+    -- (A polynomial that decreases outward curves the other way.)
     | _ => (s.poly (along p d o)).c2 / (s.poly (along p g o)).c1 * g.dot g
   along p d (g.smul (-(bend / g.dot g)))
 
-/-- The same surface, and whether it faces the other way. -/
+/-- Whether two surfaces are the same, and if so whether one faces the opposite way. -/
 def same (s t : Surf) : Option Bool :=
   match s, t with
   | plane n d, plane m e =>
@@ -476,7 +483,7 @@ def kind : Surf → String
 
 end Surf
 
-/-- Whether all of some enclosures are within the surface's solid or out of it, where that is
+/-- Whether all of an enclosure is inside the surface's solid or all outside it, where that can be
 shown. -/
 def Surf.sideIv (s : Surf) (p : V3 Iv) : Option Bool :=
   let v := s.poly p
@@ -524,7 +531,7 @@ def Surf.sideIv (s : Surf) (p : V3 Iv) : Option Bool :=
     else if o.hi < 0 || near then some true else if o.lo > 0 && far then some false else none
   | _ => if v.hi < 0 then some true else if v.lo > 0 then some false else none
 
-/-- A box with its sides along the axes. -/
+/-- An axis-aligned box. -/
 structure Box where
   lo : Rat × Rat × Rat
   hi : Rat × Rat × Rat
@@ -545,7 +552,7 @@ def meet (a b : Box) : Option Box :=
   let hi := (min a.hi.1 b.hi.1, min a.hi.2.1 b.hi.2.1, min a.hi.2.2 b.hi.2.2)
   if lo.1 ≤ hi.1 && lo.2.1 ≤ hi.2.1 && lo.2.2 ≤ hi.2.2 then some ⟨lo, hi⟩ else none
 def ivs (b : Box) : V3 Iv := ⟨⟨b.lo.1, b.hi.1⟩, ⟨b.lo.2.1, b.hi.2.1⟩, ⟨b.lo.2.2, b.hi.2.2⟩⟩
-/-- In two across its longest side. -/
+/-- Splits it in two across its longest side. -/
 def halves (b : Box) : List Box :=
   let dx := b.hi.1 - b.lo.1; let dy := b.hi.2.1 - b.lo.2.1; let dz := b.hi.2.2 - b.lo.2.2
   if dy ≤ dx && dz ≤ dx then
@@ -560,18 +567,18 @@ def halves (b : Box) : List Box :=
 end Box
 
 /-- Where a surface's side can matter: in a box, if there is one, and on the kept side of some
-planes, `n · x ≤ d` each, as `Place.half` writes them and no two with one `n`. -/
+planes, each `n · x ≤ d` in the form `Place.half` gives, no two with the same `n`. -/
 structure Place where
   box : Option Box
   planes : List (P3 × Surd)
 deriving BEq, Repr, Inhabited
 
-/-- `n · x ≤ d` in the one way it is written: the first of `n` that is not zero is 1 or -1. Those that face
-one way have then one `n`, and those that face each other `n` and `-n`. -/
+/-- `n · x ≤ d` in canonical form: the first nonzero component of `n` is 1 or -1. Half-spaces facing the
+same way then share one `n`, and opposite-facing ones have `n` and `-n`. -/
 def Place.half (n : P3) (d : Surd) : P3 × Surd := let k := n.lead.abs.inv; (n.smul k, d * k)
 
-/-- A surface with its normal or its axis as short as may be: what is worked out of it grows no longer than it
-must. -/
+/-- A surface with its normal or axis as short as possible, so that what is computed from it grows no larger than
+necessary. -/
 def Surf.short : Surf → Surf
   | .plane n d => let (n, d) := Place.half n d; .plane n d
   | .cyl c a r2 => .cyl c (a.smul a.lead.abs.inv) r2
@@ -579,9 +586,9 @@ def Surf.short : Surf → Surf
   | .torus c a R r => .torus c (a.smul a.lead.abs.inv) R r
   | s => s
 
-/-- What is in both; none where that is nothing. -/
+/-- The intersection of two places; none where it is empty. -/
 def Place.meet (a b : Place) : Option Place :=
-  -- (Of two that face one way the tighter.)
+  -- (Of two planes facing the same way, the tighter.)
   let narrow := fun (l : List (P3 × Surd)) (n, d) =>
     if l.any (·.1 == n) then l.map fun (m, e) => (m, if m == n && d != e && (d - e).sign < 0 then d else e) else (n, d) :: l
   let planes := b.planes.foldl narrow a.planes
@@ -589,20 +596,20 @@ def Place.meet (a b : Place) : Option Place :=
   | some x, some y => (x.meet y).map fun z => ⟨some z, planes⟩
   | x, y => some ⟨x.or y, planes⟩
 
-/-- Whether it has no thickness: nothing in a box, or two planes that face each other at one
-place. A curve that two surfaces cross in there lies in that plane, and is found as the plane's
-own crossing with either; or they share single points. -/
+/-- Whether it has no thickness: a box of zero width, or two opposite-facing planes at the same
+position. An intersection curve of two surfaces there lies in that plane, and is found as the plane's
+own intersection with either surface; or the two share only isolated points. -/
 def Place.flat (a : Place) : Bool :=
   (match a.box with
     | some x => x.lo.1 = x.hi.1 || x.lo.2.1 = x.hi.2.1 || x.lo.2.2 = x.hi.2.2
     | none => false) ||
   a.planes.any fun (n, d) => let back := -n; a.planes.any fun (m, e) => m == back && (d + e).sign ≤ 0
 
-/-- Whether its box is shown to lie past one of its planes altogether: then nothing is in it. -/
+/-- Whether its box is shown to lie entirely beyond one of its planes, so that the place is empty. -/
 def Place.bare (a : Place) : Bool :=
   a.box.any fun b => a.planes.any fun (n, d) => decide ((0 : Rat) < ((Surf.plane n d).poly b.ivs).lo)
 
-/-- A surface in words, for a reason. -/
+/-- A surface described in words, for an error message. -/
 def Surf.told : Surf → String
   | .plane n d => s!"a plane ({n} · x = {d})"
   | .sphere c r2 => s!"a sphere (about {c}, r² = {r2})"
@@ -611,8 +618,8 @@ def Surf.told : Surf → String
   | .torus c a R r => s!"a torus (about {c} along {a}, {R} and {r})"
   | s => s!"a {s.kind}"
 
-/-- Whether some lines of a plane, `x a + y b ≤ d` each, leave room between them: a point strictly
-within all. One of the two is eliminated by pairs, and then the other. -/
+/-- Whether some half-planes, each `x a + y b ≤ d`, leave room between them: a point strictly
+inside all of them. One of the two coordinates is eliminated pairwise, and then the other. -/
 def roomy (l : List (Surd × Surd × Surd)) : Bool :=
   let none_ := l.filter (·.1.isZero)
   let up := l.filter (·.1.sign > 0)
@@ -630,8 +637,8 @@ def roomy (l : List (Surd × Surd × Surd)) : Bool :=
       (h - b).sign > 0
     | _, _ => true
 
-/-- Whether a place holds an open part of a plane. Where it does not, a curve of the plane there
-is part of another of the place's own lines. -/
+/-- Whether a place contains an open part of a plane. Where it does not, a curve of the plane there
+is part of another of the place's own boundary lines. -/
 def Place.opens (a : Place) (n : P3) (d : Surd) : Bool :=
   let x := n.cross (vec 1 0 0)
   let y := n.cross (vec 0 1 0)

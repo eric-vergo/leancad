@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.boolean.chain_of_three_balls
 
-/-- A chain of three balls. -/
+/-- A chain of three spheres. -/
 def solid (_ : Unit) : Res Solid := .ok chainOfThreeBalls
 
 def volume (_ : Unit) : Val := 4 * π * (5 ^ 3 + 4 ^ 3 + 3 ^ 3) / 3 - π * (6 / 7) ^ 2 * (3 * 5 - 6 / 7) / 3 - π * (8 / 7) ^ 2 * (3 * 4 - 8 / 7) / 3 - π * (4 / 5) ^ 2 * (3 * 4 - 4 / 5) / 3 - π * (6 / 5) ^ 2 * (3 * 3 - 6 / 5) / 3

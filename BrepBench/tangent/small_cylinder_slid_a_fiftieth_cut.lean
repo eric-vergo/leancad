@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.tangent.small_cylinder_slid_a_fiftieth_cut
 
-/-- A small cylinder less itself slid a fiftieth of its radius. -/
+/-- A small cylinder minus a copy shifted sideways a fiftieth of its radius. -/
 def solid (_ : Unit) : Res Solid := .ok (smallPost 0 0.00075 0 \ smallPost 0.000015 0.00075 0)
 
 def volume (_ : Unit) : Val :=

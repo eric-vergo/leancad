@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.cylinder_grown
 
-/-- A cylinder grown by 1. -/
+/-- A cylinder offset outward by 1. -/
 def solid (_ : Unit) : Res Solid := (drill 0 0 5 0 10).grown 1
 
 def volume (_ : Unit) : Val :=

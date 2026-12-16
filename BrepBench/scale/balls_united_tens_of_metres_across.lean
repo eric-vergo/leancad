@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.scale.balls_united_tens_of_metres_across
 
-/-- Two balls tens of metres across, united. -/
+/-- The union of two spheres tens of metres across. -/
 def solid (_ : Unit) : Res Solid := .ok (ball o 50000 ∪ ball (vec 20000 30000 60000) 40000)
 
 def volume (_ : Unit) : Val :=

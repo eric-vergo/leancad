@@ -436,7 +436,8 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
   let usesNear := fun surfs rule on p way => (usesNear surfs rule on p way).mapError (s!"{·}, on the {g}")
   let surfs := tab.map (·.1)
   let knots := g.floats
-  -- (Only the places the curve reaches matter. A line reaches a box where `p - x` is parallel to `v` for some `x` in it.)
+  -- (Only the places the curve reaches matter. A line reaches a box where `p - x` is parallel to `v` for some `x`
+  -- in it.)
   let own : Place := ⟨g.box?, []⟩
   let line := match g with | .line p v => some ((V3.of p : V3 Iv), (V3.of v : V3 Iv)) | _ => none
   let past := fun (b : Box) => match line with
@@ -587,7 +588,8 @@ def curvesOf (tab : List Surf) (rule : Rule) (a b : Surf × List Place) : Res (L
       | _ => "they cross in no line, circle or ellipse"
     let places := places.filter fun p => !p.bare
     if places.isEmpty then return []
-    -- (Tracing a spheroid's parallel is not shown to find all of it, and finding nothing doesn't mean nothing is there.)
+    -- (Tracing a spheroid's parallel is not shown to find all of it, and finding nothing does not mean nothing is
+    -- there.)
     if [a.1, b.1].any (· matches .husk .. | .plate .. | .eave .. | .bead .. | .spun ..) then throw s!"{a.1.told} and {b.1.told}: where they cross is not told"
     match places.mapM (·.box) with
     | some (box :: rest) =>

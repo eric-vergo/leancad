@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.tangent.tangent_tee_common
 
-/-- What two bars that cross have in common, the thinner one's wall touching the other's from within. -/
+/-- The intersection of two crossing cylinders, the thinner one's wall touching the other's from inside. -/
 def solid (_ : Unit) : Res Solid :=
   .ok (Solid.cylinder (vec (-15) 0 0) (vec 15 0 0) 5 ∩ Solid.cylinder (vec 0 (-15) 2) (vec 0 15 2) 3)
 

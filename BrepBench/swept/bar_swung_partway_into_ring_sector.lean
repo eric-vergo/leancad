@@ -3,18 +3,18 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.swept.bar_swung_partway_into_ring_sector
 
-/-- A small bar swung half way through a ring's part. -/
+/-- A small bar rotated halfway through a ring sector. -/
 def solid (_ : Unit) : Res Solid :=
   do
-    -- What has passed where it stops: up to its middle plane the ring between its inner face and its outer edges, and ahead of
-    -- that what is in front of its inner face, as far out as those edges and as far on as its side.
+    -- The region swept by the time it stops: up to its mid-plane, the ring between its inner face and its outer edges; beyond
+    -- that, the region in front of its inner face, out as far as those edges and on as far as its side.
     let passed := (revolve [(10, -0.6), (√121.25, -0.6), (√121.25, 0.6), (10, 0.6)]).sector (cosd 30) (sind 30)
     let ahead := drill 0 0 (√121.25) (-0.6) 0.6 ∩ block (vec 10 0 (-0.6)) (vec 12 0.5 0.6)
     return ringPart.cuts [passed, ← ahead.turned (cosd 30) (sind 30)]
 
 def volume (_ : Unit) : Val :=
   let R := √(121.25 : Surd)
-  -- How far from its middle plane the bar reaches, at each distance: by its inner face first, and then by its side.
+  -- How far the bar reaches from its mid-plane at each radius: first by its inner face, then by its side.
   let m := √(100.25 : Surd)
   let first := m ^ 2 * acos (10 / m) / 2 - 10 * (1 / 2) / 2
   let side := fun (x h : Surd) => x ^ 2 * asin (1 / 2 / x) / 2 + 1 / 2 * h / 2
@@ -23,7 +23,7 @@ def volume (_ : Unit) : Val :=
 
 def area (_ : Unit) : Val :=
   let R := √(121.25 : Surd)
-  -- How far from its middle plane the bar reaches, at each distance: by its inner face first, and then by its side.
+  -- How far the bar reaches from its mid-plane at each radius: first by its inner face, then by its side.
   let m := √(100.25 : Surd)
   let first := m ^ 2 * acos (10 / m) / 2 - 10 * (1 / 2) / 2
   let side := fun (x h : Surd) => x ^ 2 * asin (1 / 2 / x) / 2 + 1 / 2 * h / 2

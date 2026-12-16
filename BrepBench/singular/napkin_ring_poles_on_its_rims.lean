@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.singular.napkin_ring_poles_on_its_rims
 
-/-- A napkin ring with its ball's poles on its rims. -/
+/-- A napkin ring whose sphere's poles lie on its rims. -/
 def solid (_ : Unit) : Res Solid := .ok (ball o 5 \ drill 0 0 3 (-6) 6)
 
 def volume (_ : Unit) : Val :=

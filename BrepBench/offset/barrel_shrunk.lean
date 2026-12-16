@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.barrel_shrunk
 
-/-- A ball cut by two planes shrunk by 1. -/
+/-- A sphere cut by two planes, offset inward by 1. -/
 def solid (_ : Unit) : Res Solid := (ball o 5 ∩ halfSpace zAxis 3 ∩ halfSpace (-zAxis) 3).sharply (-1) fun _ => false
 
 def volume (_ : Unit) : Val := 176 * π / 3

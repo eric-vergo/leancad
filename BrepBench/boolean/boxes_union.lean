@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.boolean.boxes_union
 
-/-- Two overlapping blocks, united. -/
+/-- The union of two overlapping blocks. -/
 def solid (_ : Unit) : Res Solid := .ok (blockA ∪ blockB)
 
 def volume (_ : Unit) : Val := 2 * 1000 - 5 * 5 * 10

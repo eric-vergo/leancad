@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.shell.ball_tipped_cone_hollowed_past_its_tip
 
-/-- A ball-tipped cone hollowed to a wall thicker than its tip's radius. -/
+/-- A ball-tipped cone shelled closed, with a wall thicker than its tip's radius. -/
 def solid (_ : Unit) : Res Solid := do (← ballTipped).hollowed 1.5 fun _ => false
 
 def volume (_ : Unit) : Val :=

@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.geometry.periodic_bspline_ring
 
-/-- A closed spline of second degree by the four corners of a square, turned about the z axis: four parabolas. -/
+/-- A closed quadratic spline with a square's four vertices as control points, revolved about the z axis: four parabolas. -/
 def solid (_ : Unit) : Res Solid :=
   let m := fun (a b : P2) => (((a.1 + b.1) / 2, (a.2 + b.2) / 2) : P2)
   let (p, q, r, s) := (((13, 3) : P2), ((7, 3) : P2), ((7, -3) : P2), ((13, -3) : P2))

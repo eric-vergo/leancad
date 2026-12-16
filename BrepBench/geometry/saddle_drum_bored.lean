@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.geometry.saddle_drum_bored
 
-/-- A round drum with a saddle for its top, bored through. -/
+/-- A cylindrical drum with a saddle-shaped top, bored through. -/
 def solid (_ : Unit) : Res Solid := .ok (saddleDrum \ drill 0 0 3 (-1) 15)
 
 def volume (_ : Unit) : Val := 550 * π

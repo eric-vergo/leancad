@@ -459,7 +459,8 @@ def ballRun (r : Surd) (o : P3) (x : Run) : Res Val := do
       return Turn.by_ (1, 0) (p.dot q / l, (p.cross q).dot pole / l) turned
   if let some h := a.flare then
     -- About the line from the cone's apex, of length `l`, the angle depends on the cone's angle alone, and the sphere's height there
-    -- on the squared distance out: `z dφ = (-(z₀ - h d cos θ) / s ± v (s z₀ - h v) / (p² - v²) √Δ) dθ`, with `v = d cos θ + h z₀` and `p² = s l²`.
+    -- on the squared distance out: `z dφ = (-(z₀ - h d cos θ) / s ± v (s z₀ - h v) / (p² - v²) √Δ) dθ`,
+    -- with `v = d cos θ + h z₀` and `p² = s l²`.
     let w := o - a.c
     let (d, z) := (w.dot a.e, w.dot a.k)
     let s := 1 + h * h
@@ -680,7 +681,7 @@ def ruled (f : Face) (c u v w : P3) : Res (Val × Val) := do
     let (p, q) := (normal a - foot, normal b - foot)
     let way := q - p
     let len ← rootOf "a saddle's edge" (way.dot way)
-    -- How far the side is from the point nearest the centre, signed by whether that point is on its left, and from it how far along the side its ends are.
+    -- How far the side is from the point nearest the centre (signed by whether that point is on its left), and how far along it its ends are.
     let off := -(w.dot (p.cross way)) / (up * len) * signOf det
     let near ← rootOf "a saddle's edge" (high * high + off * off)
     let upTo := fun (p : P3) => do
@@ -785,13 +786,13 @@ def measure (f : Face) : Res Part := do
     let area := Val.sum (← all.mapM (sliceFrom c u w m))
     return ⟨vector, some (signed f.out (Val.ofSurd (-way) * area)), 0, c, if f.loops.length = 1 then 1 else bands (f.loops.map fun l => timesRound c (u.cross w) l ≠ 0) true⟩
   | .spun c a q =>
-    -- By its section, `ρ` and how high it is in true lengths: of `ρ dl` and of `ρ (ρ dh - h dρ)`, all round.
+    -- From its profile, with `ρ` and the height in true lengths: the integrals of `ρ dl` and of `ρ (ρ dh - h dρ)`, all the way around.
     let len ← rootOf "a turned conic's axis" (a.dot a)
     let (g, inward) ← Surf.profile (vec 0 0 0) (vec 0 0 len) q (vec 1 0 0)
     let out := f.out != inward
     let rims ← all.mapM fun e => do
       let (.circle o b _ _ r2, none) := ((e.edge.curve, e.edge.ends) : Curve × _) | throw "a turned conic's face with corners is not measured"
-      -- (And whether the face is on from it, the way the section goes.)
+      -- (And whether the face continues from it in the direction the profile runs.)
       return ((vec (← rootOf "a turned conic's circle" r2) 0 (a.dot (o - c) / len) : P3), decide ((e.fwd = out) = decide ((a.dot b).sign > 0)))
     let times := fun (k : Surd) (v : Res Val) => if k.isZero then (.ok 0 : Res Val) else v.map (Val.ofSurd k * ·)
     let parts : List (Val × Val) ← match g with
@@ -800,7 +801,7 @@ def measure (f : Face) : Res Part := do
         let stops := (rims.filter (!·.2)).map fun x => turn x.1
         let starts := (rims.filter (·.2)).map fun x => turn x.1
         if starts.length ≠ stops.length then throw "a turned conic's face open round"
-        -- (All the way round, where nothing bounds it.)
+        -- (All the way around, where nothing bounds it.)
         let ways ← if starts.isEmpty then pure [((1, 0), (-1, 0)), ((-1, 0), (1, 0))] else starts.mapM fun s => do
           let t :: _ := sortBy (fun x y => turnLt (turnFrom s x) (turnFrom s y)) stops | throw "a turned conic's face open round"
           return ((s, t) : Turn × Turn)
@@ -843,7 +844,7 @@ def measure (f : Face) : Res Part := do
       | .beside o .., none | .ellipse o .., none => some (a.dot (o - c) / a.dot a)
       | _, _ => none
     let end_ := fun (t : Surd) => (1 - t * t).isZero
-    -- (Or two, from as far under the ellipse as over it.)
+    -- (Or two, from as far below the ellipse as above it.)
     let quarters : Surd ← match heights with
       | [x, y] =>
         if x.isZero && end_ y || y.isZero && end_ x then .ok 1 else if end_ x && (x + y).isZero then .ok 2 else
@@ -877,7 +878,7 @@ def measure (f : Face) : Res Part := do
     return ⟨vector, some (signed f.out (Val.ofSurd steep * area)), over fun h => Val.ofSurd (2 * h) * plate - Val.ofSurd (m * h * h / 2) * l, c,
       bands (f.loops.map fun _ => true) false⟩
   | .plate c u w s =>
-    -- (Steiner, of a thing of no thickness: a plane through its middle halves it.)
+    -- (Steiner's formula for a body of zero thickness. A plane through its centre halves it.)
     let half := f.halved c
     if !(all.isEmpty || half) then throw "a plate's parallel with an edge that is not about its middle is not measured"
     let share : Surd := if half then Surd.ofRat (1 / 2) else 1
@@ -889,7 +890,7 @@ def measure (f : Face) : Res Part := do
     return ⟨vector, some (Val.ofSurd share * area), signed f.out (Val.ofSurd (3 * share) * volume), c, 1⟩
   | .husk c u v w long s =>
     if v.isZero then
-      -- Between sections square across it: so much longer than its ellipse all along.
+      -- Between cross-sections perpendicular to it: the same amount longer than its ellipse all along.
       let axis := u.cross w
       let len ← rootOf "an elliptic cylinder's axis" (axis.dot axis)
       let heights ← all.mapM fun e => match e.edge.curve, e.edge.ends with
@@ -901,8 +902,8 @@ def measure (f : Face) : Res Part := do
       let (l, section_) ← besideOf u w s
       return ⟨vector, some (signed f.out (high * l)), 2 * high * section_, c, bands (f.loops.map fun _ => true) false⟩
     if !all.isEmpty then throw "a part of a spheroid's parallel is not measured"
-    -- From the spheroid's own by how far `d` out it is (Steiner): `V + S d + M d² + 4/3 π d³` and `S + 2 M d + 4 π d²`, `M` half of what
-    -- its two bends come to all over it.
+    -- From the spheroid's own measures and the offset distance `d` (Steiner): `V + S d + M d² + 4/3 π d³` and `S + 2 M d + 4 π d²`,
+    -- where `M` is half the integral of its two principal curvatures over it.
     let len := fun (a : P3) => rootOf "a spheroid's half axis" (a.dot a)
     let (a, c') := (← len u, ← len w)
     let d := s * (if long then c' else a)
@@ -914,7 +915,7 @@ def measure (f : Face) : Res Part := do
     let volume := Val.ofSurd (4 * a * a * c' / 3) * Val.pi + Val.ofSurd d * own + Val.ofSurd (d * d) * mean + Val.ofSurd (4 * d * d * d / 3) * Val.pi
     return ⟨vector, some area, signed f.out (3 * volume), c, 1⟩
   | .egg c u v w =>
-    -- (A plane through the middle halves it. How much of it another cuts off no integral here tells.)
+    -- (A plane through the centre halves it. No integral here gives how much of it another plane cuts off.)
     let half := f.halved c
     if !(all.isEmpty || half) then throw "an ellipsoid's face whose edge is not about its middle is not measured"
     let share : Surd := if half then Surd.ofRat (1 / 2) else 1
@@ -923,14 +924,14 @@ def measure (f : Face) : Res Part := do
     let axes ← [u, v, w].mapM fun a => rootOf "an ellipsoid's half axis" (a.dot a)
     return ⟨vector, some (Val.ofSurd share * (← Val.ellipsoid axes)), signed f.out (Val.ofSurd (4 * size * share) * Val.pi), c, 1⟩
   | .saddle c u v w =>
-    -- Over a plane across `w` it is as steep at any place as it is far from `c`: a ring about `c` there is measured as a
-    -- surface of revolution's is. And `(x - c) · n dA` is what it is high, taken off: `∫ z ρ² / 4 dθ` in all from the middle out.
+    -- Over a plane perpendicular to `w`, its slope at any point is proportional to the distance from `c`, so a ring about `c` there
+    -- is measured as on a surface of revolution. And `(x - c) · n dA` is its height, negated: `∫ z ρ² / 4 dθ` in total from the centre out.
     if traced.isEmpty then
       let (area, about) ← ruled f c u v w
       return ⟨vector, some area, about, c, 1⟩
     let l2 := u.dot u
     if ![v.dot v - l2, u.dot v, v.dot w, w.dot u].all (·.isZero) then throw "a saddle's face that is not as steep both ways is not measured"
-    -- (A line through the axis is a ray from it, and turns through nothing.)
+    -- (A line through the axis is a ray from it, and turns through no angle.)
     if !all.all fun e => match e.edge.curve with
         | .line p t => (((p - c).cross t).dot w).isZero
         | _ => false then
@@ -952,7 +953,7 @@ def measure (f : Face) : Res Part := do
     let whole := Val.ofSurd (4 * r2) * Val.pi
     if f.loops.isEmpty then
       return ⟨vector, whole, signed f.out (r * whole), c, 1⟩
-    -- On a ball: area = r² (2π - the edges' turning - the corners'), a loop at a time.
+    -- On a sphere: area = r² (2π - the edges' turning - the vertices'), one loop at a time.
     let loops ← (f.loops.zip crossings).mapM fun (l, plain, own) => do
       if let first :: _ := own then
         let k ← first.pole c
@@ -974,12 +975,12 @@ def measure (f : Face) : Res Part := do
           return signed (f.out = (s ≥ 0)) (r2 * turn)
         | _, _, _ => return 0
       return Val.ofSurd (2 * r2) * Val.pi - Val.sum edges - Val.sum corners
-    -- The loops' own areas are the face's and whole balls more: so many are taken off.
+    -- The loops' own areas add up to the face's plus some whole spheres, which are subtracted.
     let (area, k) ← overWhole "a ball" whole (Val.sum loops)
     return ⟨vector, area, signed f.out (r * area), c, f.loops.length - k⟩
   | .torus c a R r =>
     let len ← rootOf "a torus's axis" (a.dot a)
-    let ring := Val.ofSurd (2 * R * r) * Val.pi   -- the area to a radian round
+    let ring := Val.ofSurd (2 * R * r) * Val.pi   -- the area per radian around
     if all.isEmpty && (R - r).sign ≥ 0 then
       let area := 2 * Val.pi * ring
       return ⟨vector, area, signed f.out (Val.ofSurd (Surd.ofRat (3 / 2) * r) * area), c, 1⟩
@@ -1029,9 +1030,9 @@ def Brep.measure (b : Brep) : Res Report := do
 /-- A recipe's measures. -/
 def Solid.report (s : Solid) : Res Report := do (← Brep.make s).measure
 
-/-- Solids brought together. Those that share volume are one. Those that share only area, touching, are one
-too if `merge`, and else stay bodies of their own, each with a face there. Those that share less, an edge or a
-point, are never one: they are bodies of their own either way. (Within one recipe, its boundary tells that.) -/
+/-- Combines solids. Solids that share volume become one. Solids that only touch, sharing area, become one too
+if `merge`, and otherwise stay separate bodies, each with a face there. Solids that share less, an edge or a
+point, never become one: they stay separate bodies either way. (Within one recipe, its boundary decides that.) -/
 def Solid.unite (l : List Solid) (merge : Bool := true) : Res (List Solid) := do
   let join := fun (l : List Solid) => match l with | a :: rest => [rest.foldl (· ∪ ·) a] | [] => []
   if merge then return join l

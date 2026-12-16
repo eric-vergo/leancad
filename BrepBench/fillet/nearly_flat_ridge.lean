@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.fillet.nearly_flat_ridge
 
-/-- A ridge nearly flat, rounded by a radius of 180. -/
+/-- A nearly flat ridge, filleted with radius 180. -/
 def solid (_ : Unit) : Res Solid :=
   (extrude [(0, 0), (8, 0), (8, 5), (4, 5 + 4 * tanDeg 0.5), (0, 5)] 0 6).filleted (fun p => p.x = 4 && p.y.sign > 0) 180
 

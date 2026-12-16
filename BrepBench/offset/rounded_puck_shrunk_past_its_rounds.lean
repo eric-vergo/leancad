@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.rounded_puck_shrunk_past_its_rounds
 
-/-- A rounded puck shrunk past its rounds' radius. -/
+/-- A filleted puck offset inward past its fillets' radius. -/
 def solid (_ : Unit) : Res Solid := do (← puck 2 2).shrunk 3
 
 def volume (_ : Unit) : Val := π * 3 ^ 2 * 4

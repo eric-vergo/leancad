@@ -3,11 +3,11 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.swept.end_mill_turned_about_a_line_through_its_end
 
-/-- A mill turned a third of a turn about a line that passes through its own flat end. -/
+/-- A mill rotated a third of a turn about a line through its own flat end. -/
 def solid (_ : Unit) : Res Solid :=
   do
     let mill := drill (3 / 2) 0 3 (-2) 4
-    -- Between where it starts and where it stops, all as far from the axis as it reaches.
+    -- Between where it starts and where it stops, everything as far from the axis as it reaches.
     let passed := (drill 0 0 (9 / 2) (-2) 4).sector (cosd 120) (sind 120)
     return (block (vec (-10) (-10) (-5)) (vec 10 10 0)).cuts [mill, passed, ← mill.turned (cosd 120) (sind 120)]
 

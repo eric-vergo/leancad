@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.boolean.skew_cylinders_united
 
-/-- Two equal bars that cross askew, their axes `18 / √45` apart and the sine of the angle between them `√(45 / 46)`. -/
+/-- Two equal cylinders crossing skew, their axes `18 / √45` apart and the sine of the angle between them `√(45 / 46)`. -/
 def solid (_ : Unit) : Res Solid :=
   .ok <|
     Solid.cylinder (vec 0 0 (-15)) (vec 0 0 15) 7.5 ∪

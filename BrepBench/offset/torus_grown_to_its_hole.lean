@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.torus_grown_to_its_hole
 
-/-- A torus grown just to its hole. -/
+/-- A torus offset outward just to its hole. -/
 def solid (_ : Unit) : Res Solid := (ring o zAxis 4 2).sharply 2 fun _ => false
 
 def volume (_ : Unit) : Val :=

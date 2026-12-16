@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.plus_shaped_plate_shrunk
 
-/-- A plus-shaped plate shrunk by 1. -/
+/-- A plus-shaped plate offset inward by 1. -/
 def solid (_ : Unit) : Res Solid := (extrude plus 0 4).shrunk 1
 
 def volume (_ : Unit) : Val :=

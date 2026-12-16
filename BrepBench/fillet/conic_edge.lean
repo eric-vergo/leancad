@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.fillet.conic_edge
 
-/-- A block with an edge blended by a parabola, 3 in from it on either face. -/
+/-- A block with an edge blended by a parabola, set back 3 from the edge on either face. -/
 def solid (_ : Unit) : Res Solid :=
   (block (vec 0 0 0) (vec 20 10 10)).blended (fun p => p.x == 20 && p.z == 10) (fun _ => false) (.two 3 3) 1
 

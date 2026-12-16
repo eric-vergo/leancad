@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.tangent.torus_through_a_square_slab
 
-/-- A torus through a square slab, touching its four sides. -/
+/-- A torus through a square slab, tangent to its four sides. -/
 def solid (_ : Unit) : Res Solid := .ok (ring o zAxis 10 3 ∪ block (vec (-13) (-13) (-1)) (vec 13 13 1))
 
 def volume (_ : Unit) : Val :=

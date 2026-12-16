@@ -3,10 +3,10 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.swept.torus_slid_through_rod
 
-/-- A ring on its edge slid up along a rod that its rim cuts into. -/
+/-- A torus standing on edge, slid up along a rod that its rim cuts into. -/
 def solid (_ : Unit) : Res Solid :=
   do
-    -- (Drawn with its axis up, and stood on its edge. At each height it is a disc with a hole that it passes over on its way.)
+    -- (Built with its axis vertical, then stood on edge. At each height it is a disc with a hole, which it sweeps over as it moves.)
     let groove ← carried (0, -2) [.to (6, -2), .arc (6, 0) true (6, 2), .to (0, 2)] (vec 11.5 (-9) 0) [.to (vec 11.5 29 0)]
     return drill 0 0 5 0 20 \ (← groove.upright)
 

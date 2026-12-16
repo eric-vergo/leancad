@@ -1,23 +1,23 @@
 /-
-Rounds that meet other rounds: past a face too narrow for the ball, at a corner whose third edge is left sharp, and
+Fillets that meet other fillets: across a face too narrow for the ball, at a vertex whose third edge is left sharp, and
 of different radii at once.
 
-A face both of whose edges are rounded, and on which the two would touch past each other, has no place for the ball: it
-rolls on from the one face beside it to the other, as if they ran on till they meet. Where two rounds end at a corner and
-the third edge there stays, each runs on past it, and what is beyond both is mitred.
+A face whose two edges are both filleted, and on which the two fillets would overlap, leaves no room for the ball: it
+rolls directly from the face on one side to the face on the other, as if they were extended until they meet. Where two
+fillets end at a vertex and the third edge there stays sharp, each is extended past it, and the part beyond both is mitred.
 -/
 import LeanKernel.Edit
 import LeanKernel.Mould
 namespace LeanKernel.Solid
 open LeanKernel
 
-/-- How far two places of a section are from each other, squared. -/
+/-- The squared distance between two points of a cross-section. -/
 def apart2 (a b : P2) : Surd := dot2 (a.1 - b.1, a.2 - b.2) (a.1 - b.1, a.2 - b.2)
 
-/-- Where two sides of a section meet, each run on back past the edge it starts at: `s` at `p`, `t` at `q`. -/
+/-- Where two sides of a cross-section meet, each extended backwards past the edge it starts at: `s` at `p`, `t` at `q`. -/
 def Side.meet (p : P2) (s : Side) (q : P2) (t : Side) : Res P2 := do
   let none_ := "a round with no room between its faces"
-  -- Where the line through `a` along `v` is as far from `c` as `b` is: the place nearer to `p`.
+  -- Where the line through `a` along `v` is as far from `c` as `b` is: the point nearer to `p`.
   let on := fun (a v c b : P2) => (do
     let w : P2 := (a.1 - c.1, a.2 - c.2)
     let l ← Curve.roots (dot2 v v) (2 * dot2 w v) (dot2 w w - apart2 b c)
@@ -31,14 +31,14 @@ def Side.meet (p : P2) (s : Side) (q : P2) (t : Side) : Res P2 := do
     | none, some c => on p s.into c q
     | some c, none => on q t.into c p
     | some c, some d =>
-      -- (On the line two circles share.)
+      -- (On the radical line of the two circles.)
       let n : P2 := (d.1 - c.1, d.2 - c.2)
       let k := (dot2 d d - dot2 c c + apart2 p c - apart2 q d) / 2
       on (add2 c n ((k - dot2 n c) / dot2 n n)) (-n.2, n.1) c p
   let back := fun (p : P2) (s : Side) => decide ((dot2 (x.1 - p.1, x.2 - p.2) s.into).sign < 0)
   if back p s && back q t then return x else throw none_
 
-/-- A side that starts at `p`, as it is at another place of it. -/
+/-- A side that starts at `p`, as it is at another point `x` of it. -/
 def Side.from_ (s : Side) (p x : P2) : Side :=
   match s.centre with
   | none => s
@@ -49,7 +49,7 @@ def Side.from_ (s : Side) (p x : P2) : Side :=
     let turn := fun (a : P2) => ((a.1 * cos - a.2 * sin, a.1 * sin + a.2 * cos) : P2)
     { s with into := turn s.into, out := turn s.out }
 
-/-- Another edge that runs beside this one, its section in the numbers of this one's. -/
+/-- Another edge that runs alongside this one, its cross-section in this one's coordinates. -/
 def Corner.seen (c d : Corner) : Option Corner :=
   let (p, i, n) := c.frame; let (q, j, m) := d.frame
   let middle := q + j.smul d.at_.1 + m.smul d.at_.2
@@ -72,8 +72,8 @@ def Corner.seen (c d : Corner) : Option Corner :=
       put (fun x => (x.1, x.2 * k)) fun x => (x.1, (q - p).dot n + x.2 * k)
   | _, _ => none
 
-/-- Of two edges with a face between them that a ball of radius `r` has no place on, the one edge it rolls along
-instead: where the faces on either side of that one would meet. -/
+/-- Of two edges with a face between them that has no room for a ball of radius `r`, the single edge the ball rolls along
+instead: where the faces on either side of that face would meet. -/
 def Corner.over (c d : Corner) (r : Surd) : Res (Option Corner) := do
   if c.convex != d.convex then return none
   let some d := c.seen d | return none
@@ -93,7 +93,7 @@ def Corner.over (c d : Corner) (r : Surd) : Res (Option Corner) := do
   let o ← Side.meet c.at_ s' d.at_ t'
   return some { c with at_ := o, first := s'.from_ c.at_ o, second := t'.from_ d.at_ o }
 
-/-- Some edges, each with its radius, with those put together between which a face goes. -/
+/-- Some edges, each with its radius, with those that have a face between them merged. -/
 def past : Nat → List (Corner × Surd) → Res (List (Corner × Surd))
   | 0, l => return l
   | k + 1, l => do
@@ -104,30 +104,30 @@ def past : Nat → List (Corner × Surd) → Res (List (Corner × Surd))
     | none => return l
     | some (c, i, j) => past k (c :: (l.zipIdx.filter fun x => x.2 != i && x.2 != j).map (·.1))
 
-/-- What a round between `x` and `y` of the section, outside the disc `d`, takes or fills about one end of its edge,
-run on that far to both sides. -/
+/-- What a fillet between `x` and `y` of the cross-section, outside the disc `d`, removes or fills around one end of its
+edge, extended that far to both sides. -/
 def Corner.run (c : Corner) (t : Stop) (x y : P2) (d : Surf) (far : Surd) : Res Solid := do
   let ends := some ((⟨t.at_ - t.on.smul far, -t.on, [], []⟩ : Stop), (⟨t.at_ + t.on.smul far, t.on, [], []⟩ : Stop))
   match ← Corner.apply { c with convex := false, ends := ends } (unions []) x y (some d) with
-  -- (The piece by itself, of what it was added to.)
+  -- (The piece on its own, without what it was added to.)
   | .union _ piece => return piece
   | s => return s
 
-/-- One end of a rounded straight edge between flat faces. -/
+/-- One end of a filleted straight edge between planar faces. -/
 structure Tip where
   at_ : P3
-  /-- The way on out of the edge, and the faces' ways out. -/
+  /-- The direction onward out of the edge, and the faces' outward normals. -/
   on : P3
   out : List P3
   convex : Bool
   r : Surd
-  /-- How far from the edge the round begins, squared. -/
+  /-- The squared distance from the edge to where the fillet begins. -/
   reach : Surd
-  /-- The round run on that far past the end. -/
+  /-- The fillet extended that far past the end. -/
   run : Surd → Res Solid
 
-/-- Edges rounded, each to the radius given for its middle, if there is one: past a face that has no place for the
-ball, by a ball at a corner of three alike, and mitred at one of two. -/
+/-- Fillets edges, each to the radius given for its midpoint, if there is one: across a face with no room for the
+ball, by a sphere at a vertex of three alike edges, and mitred at a vertex of two. -/
 def rounded (s : Solid) (radius : P3 → Option Surd) : Res Solid := do
   let l ← corners' (← Brep.make s) (fun p => (radius p).isSome) fun _ => false
   let l := l.filterMap fun c =>
@@ -154,7 +154,7 @@ def rounded (s : Solid) (radius : P3 → Option Surd) : Res Solid := do
     | [a, b] =>
       let across := a.on.cross b.on
       if a.convex != b.convex || across.isZero || !(a.out.any fun n => b.out.contains n) then return s
-      -- (No further than this along either are both: by the sine between them, squared.)
+      -- (Both lie within this distance along either one: from the squared sine of the angle between them.)
       let sin2 := across.dot across / (a.on.dot a.on * b.on.dot b.on)
       let far := fun (t : Tip) => Surd.ofRat (Iv.sqrtHi (up (4 * most a.reach b.reach / (sin2 * sin2 * t.on.dot t.on))))
       let x ← a.run (far a)
@@ -172,19 +172,19 @@ end LeanKernel.Solid
 
 namespace LeanKernel.Net
 
-/-- All that is not in a body: its edges that open are the other's corners to fill. -/
+/-- Everything not in a body: its convex edges become the complement's concave edges to fill. -/
 def Shape.outside (s : Shape) : Shape := ⟨s.skins, fun p => -(s.side p), false⟩
 
-/-- What some bodies have in common, every edge between two of them rounded by a ball that stays within them all, and
-each corner of three by that ball itself: the corner between two bodies' outsides is filled. Nothing further than
-`reach` from the ball's middle is cut. -/
+/-- The intersection of some bodies, every edge between two of them filleted by a ball that stays inside all of them, and
+each vertex of three by that ball itself: the concave edge between two bodies' outsides is filled. Nothing farther than
+`reach` from the ball's centre is cut. -/
 def roundedCommon (l : Array Shape) (r reach : Float) (pick : Pt → Bool := fun _ => true) : Shape :=
   let (ways, balls) := filledAll (l.map Shape.outside) r pick
   let s := (l.extract 1 l.size).foldl (fun a b => a ∩ b) l[0]!
   balls.foldl (init := if ways.isEmpty then s else s.rounded ways reach) fun t k =>
     match k.form with
     | .ball c _ =>
-      -- (Not where it touches three from out of one of them.)
+      -- (Not where it touches the three from outside one of them.)
       if !(s.side c < 0) then t else
         let to := fun (u v : Float) => (k.at_ u v - c).unit
         t.ballCorner c (to 0 0) (to 1 0) (to 0 1) r reach

@@ -1,5 +1,5 @@
 /-
-The curves two surfaces cross in are where they cross: all of it, and nothing else.
+The intersection curves of two surfaces are exactly where the surfaces intersect: all of it, and nothing else.
 -/
 import Proofs.Meets
 import Proofs.Extent
@@ -21,7 +21,8 @@ theorem drawn_real (hn : n.Fit) (hd : d.Fit) (ha : a.Fit) (hp : p.Fit) :
   rw [Solid.real_sub, real_smul q.1 ha, q.2, Surd.val_sub, real_dot hn hp, real_dot hn ha]
 end
 
-/-- How far along `u`, and along `w`, a point is from `c`, whatever it is along `u × w`: as a tube's polynomial has it. -/
+/-- The coordinates of a point relative to `c` along `u` and along `w`, whatever its component along `u × w`, as a
+tube's polynomial uses them. -/
 noncomputable def ofFirst (c u w p : V3 ℝ) : ℝ := 1 / u.dot (w.cross (u.cross w)) * (w.cross (u.cross w)).dot (p - c)
 noncomputable def ofSecond (c u w p : V3 ℝ) : ℝ := 1 / w.dot ((u.cross w).cross u) * ((u.cross w).cross u).dot (p - c)
 
@@ -45,7 +46,8 @@ theorem trough_poly {c u w : P3} (hu : u.Fit) (hw : w.Fit) (p : V3 ℝ) :
   rw [val_inv (fit_dot hu m), val_inv (fit_dot hw k), real_dot hu m, real_dot hw k, real_cross hw a, real_cross a hu, real_cross hu hw]
   unfold ofFirst ofSecond; ring
 
-/-- A plane across `u × w`: its points are told by how far along `u` and `w` they are, one for each two such numbers. -/
+/-- A plane transverse to `u × w`: its points are determined by their coordinates along `u` and `w`, one point for each
+pair of coordinates. -/
 theorem across {n c u w : V3 ℝ} {d : ℝ} (h : n.dot (u.cross w) ≠ 0) (p : V3 ℝ) (x y : ℝ) :
     (n.dot p = d ∧ ofFirst c u w p = x ∧ ofSecond c u w p = y) ↔
       p = (c - (u.cross w).smul ((n.dot c - d) / n.dot (u.cross w))) + (u - (u.cross w).smul ((n.dot u - 0) / n.dot (u.cross w))).smul x +
@@ -61,7 +63,7 @@ theorem across {n c u w : V3 ℝ} {d : ℝ} (h : n.dot (u.cross w) ≠ 0) (p : V
     exact h (by rw [← ea, x0, y0, z0]; simp [V3.dot])
   have e1 : u.dot (w.cross a) = a.dot a := by rw [ea]; simp only [V3.dot, V3.cross]; ring
   have e2 : w.dot (a.cross u) = a.dot a := by rw [ea]; simp only [V3.dot, V3.cross]; ring
-  -- The point by its three shares.
+  -- The point by its three components.
   have share : ∀ v : V3 ℝ, (u.smul ((w.cross a).dot v) + w.smul ((a.cross u).dot v) + a.smul (a.dot v)) = v.smul (a.dot a) := by
     intro v; rw [ea]; apply V3.ext' <;> simp only [V3.dot, V3.cross, V3.smul, add_x, add_y, add_z] <;> ring
   unfold ofFirst ofSecond
@@ -119,7 +121,7 @@ theorem across_drawn (hn : n.Fit) (hd : d.Fit) (hc : c.Fit) (hu : u.Fit) (hw : w
     intro e; rw [(Surd.isZero_spec (fit_dot hn a)).2 e] at h; cases h
   rw [plane_poly, across h', drawn_real hn hd a hc, drawn_real hn z a hu, drawn_real hn z a hw, real_cross hu hw, Surd.val_nil]
 
-/-- **A plane across a parabolic cylinder meets it in the one parabola the kernel gives,** and in no other point. -/
+/-- A plane transverse to a parabolic cylinder meets it in exactly the parabola the kernel gives, and at no other point. -/
 theorem planeTrough_spec (hn : n.Fit) (hd : d.Fit) (hc : c.Fit) (hu : u.Fit) (hw : w.Fit) (h : (n.dot (u.cross w)).isZero = false)
     (p : V3 ℝ) : ((Surf.plane n d).poly p = 0 ∧ (Surf.trough c u w).poly p = 0) ↔
       ∃ t, p = bowAt (V3.drawn n d (u.cross w) c).real (V3.drawn n 0 (u.cross w) u).real (V3.drawn n 0 (u.cross w) w).real false t := by
@@ -129,7 +131,7 @@ theorem planeTrough_spec (hn : n.Fit) (hd : d.Fit) (hc : c.Fit) (hu : u.Fit) (hw
   · rintro ⟨a, b⟩; exact ⟨_, (k _ _).1 ⟨a, rfl, b.symm⟩⟩
   · rintro ⟨t, e⟩; obtain ⟨a, b, f⟩ := (k t (t ^ 2)).2 e; exact ⟨a, by rw [b, f]⟩
 
-/-- **And an elliptic cylinder in the one ellipse.** -/
+/-- It meets an elliptic cylinder in exactly the ellipse the kernel gives. -/
 theorem planeTube_spec (hn : n.Fit) (hd : d.Fit) (hc : c.Fit) (hu : u.Fit) (hw : w.Fit) (h : (n.dot (u.cross w)).isZero = false)
     (p : V3 ℝ) : ((Surf.plane n d).poly p = 0 ∧ (Surf.tube c u w).poly p = 0) ↔
       ∃ x y, x ^ 2 + y ^ 2 = 1 ∧ p = (V3.drawn n d (u.cross w) c).real + (V3.drawn n 0 (u.cross w) u).real.smul x +
@@ -141,7 +143,7 @@ theorem planeTube_spec (hn : n.Fit) (hd : d.Fit) (hc : c.Fit) (hu : u.Fit) (hw :
   · rintro ⟨x, y, b, e⟩; obtain ⟨a, f, g⟩ := (k x y).2 e; exact ⟨a, by rw [f, g]; exact b⟩
 end
 
-/-! ### Planes, and balls -/
+/-! ### Planes and spheres -/
 
 theorem dot_self {v : V3 ℝ} : v.dot v = 0 ↔ v.x = 0 ∧ v.y = 0 ∧ v.z = 0 := by
   simp only [V3.dot]
@@ -163,7 +165,8 @@ theorem lead_spec {v : P3} (h : v.Fit) (z : v.isZero = false) : v.lead.Fit ∧ v
     | false => exact ⟨h.2.1, fun e => by rw [(Surd.isZero_spec h.2.1).2 e] at b; cases b⟩
     | true => exact ⟨h.2.2, fun e => by simp [V3.isZero, a, b, (Surd.isZero_spec h.2.2).2 e] at z⟩
 
-/-- **Two planes cross in the one line the kernel gives,** and share no other point; it gives none just where they are along each other. -/
+/-- Two planes intersect in exactly the line the kernel gives, and share no other point; the kernel gives no line
+exactly when they are parallel. -/
 theorem planePlane_spec {n m : P3} {d e : Surd} (hn : n.Fit) (hd : d.Fit) (hm : m.Fit) (he : e.Fit) :
     ((n.cross m).isZero = true ∧ planePlane n d m e = []) ∨ ∃ o v : P3, planePlane n d m e = [.line o v] ∧ o.Fit ∧ v.Fit ∧
       ∀ p : V3 ℝ, ((Surf.plane n d).poly p = 0 ∧ (Surf.plane m e).poly p = 0) ↔ ∃ t, p = o.real + v.real.smul t := by
@@ -189,7 +192,7 @@ theorem planePlane_spec {n m : P3} {d e : Surd} (hn : n.Fit) (hd : d.Fit) (hm : 
     generalize n.real = n at v0 ⊢; generalize m.real = m at v0 ⊢
     obtain ⟨v, ev⟩ : ∃ v, v = n.cross m := ⟨_, rfl⟩
     rw [← ev] at v0 ⊢
-    -- A point by its shares along the two normals' own ways and the line.
+    -- A point by its components along the directions derived from the two normals, and along the line.
     have share : ∀ p : V3 ℝ, (m.cross v).smul (n.dot p) + (v.cross n).smul (m.dot p) + v.smul (v.dot p) = p.smul (v.dot v) := by
       intro p; rw [ev]; apply V3.ext' <;> simp only [V3.dot, V3.cross, smul_x, smul_y, smul_z, add_x, add_y, add_z] <;> ring
     constructor
@@ -216,7 +219,8 @@ theorem planePlane_spec {n m : P3} {d e : Surd} (hn : n.Fit) (hd : d.Fit) (hm : 
       rw [lin, lin, n1, n2, n3, m1, m2, m3]
       constructor <;> field_simp <;> ring
 
-/-- A way square to `a` and the one square to both go round all that is square to `a`. -/
+/-- A vector perpendicular to `a`, together with the vector perpendicular to both, parametrizes the circle of all
+vectors perpendicular to `a` of that length. -/
 theorem round_all {a u q : V3 ℝ} {k r : ℝ} (hk : k * k = a.dot a) (k0 : k ≠ 0) (au : a.dot u = 0) (uu : u.dot u = r) :
     (a.dot q = 0 ∧ q.dot q = r) ↔ ∃ x y, x ^ 2 + y ^ 2 = 1 ∧ q = u.smul x + ((a.cross u).smul k⁻¹).smul y := by
   obtain ⟨b, eb⟩ : ∃ b, b = a.cross u := ⟨_, rfl⟩
@@ -232,7 +236,7 @@ theorem round_all {a u q : V3 ℝ} {k r : ℝ} (hk : k * k = a.dot a) (k0 : k �
     · have u0 := dot_self.1 (uu.trans r0); have q0 := dot_self.1 (qq.trans r0)
       refine ⟨1, 0, by norm_num, ?_⟩
       apply V3.ext' <;> simp only [smul_x, smul_y, smul_z, add_x, add_y, add_z, u0.1, u0.2.1, u0.2.2, q0.1, q0.2.1, q0.2.2] <;> ring
-    -- Any point by its shares along the two ways and `a`.
+    -- Any point by its components along the two directions and `a`.
     have share : (u.smul (a.dot a * q.dot u - a.dot u * a.dot q) + b.smul (q.dot b)) + a.smul (u.dot u * a.dot q - a.dot u * q.dot u) =
         q.smul (a.dot a * u.dot u - a.dot u * a.dot u) := by
       rw [eb]; apply V3.ext' <;> simp only [V3.dot, V3.cross, smul_x, smul_y, smul_z, add_x, add_y, add_z] <;> ring
@@ -255,7 +259,8 @@ theorem round_all {a u q : V3 ℝ} {k r : ℝ} (hk : k * k = a.dot a) (k0 : k �
     have one := inv_mul_cancel₀ k0
     linear_combination r * e + r * y ^ 2 * (k⁻¹ * k + 1) * one
 
-/-- **A circle the kernel makes is the circle asked for:** its frame goes round all the points square to its axis at that length. -/
+/-- A circle the kernel builds is the circle requested: its frame parametrizes all the points perpendicular to its axis at
+that distance. -/
 theorem mkCircle_spec {c a : P3} {r2 : Surd} {g : Curve} (ha : a.Fit) (hr : r2.Fit) (h : Curve.mkCircle c a r2 = .ok g) :
     ∃ u w : P3, g = .circle c a u w r2 ∧ u.Fit ∧ w.Fit ∧ ∀ p : V3 ℝ, (a.real.dot (p - c.real) = 0 ∧ (p - c.real).dot (p - c.real) = r2.val) ↔
       ∃ x y, x ^ 2 + y ^ 2 = 1 ∧ p = c.real + u.real.smul x + w.real.smul y := by
@@ -271,7 +276,7 @@ theorem mkCircle_spec {c a : P3} {r2 : Surd} {g : Curve} (ha : a.Fit) (hr : r2.F
   next u hu =>
   cases h
   have fv : ∀ {x y z : ℚ}, (vec (Surd.ofRat x) (Surd.ofRat y) (Surd.ofRat z)).Fit := ⟨Surd.fit_ofRat _, Surd.fit_ofRat _, Surd.fit_ofRat _⟩
-  -- Where it starts: some way square to the axis, as long as is asked.
+  -- Where it starts: some vector perpendicular to the axis, of the requested length.
   obtain ⟨root, ok, e, me, q, hq, rfl⟩ : ∃ root : Surd → Option Surd, (∀ {x y : Surd}, x.Fit → root x = some y → y.Fit ∧ y.val = √x.val ∧ 0 ≤ x.val) ∧
       ∃ e ∈ (([vec 1 0 0, vec 0 1 0, vec 0 0 1].map a.cross) ++ ([vec 1 0 0, vec 0 1 0, vec 0 0 1].map a.cross).map a.cross).filter (!·.isZero),
         ∃ q, root (r2 / e.dot e) = some q ∧ u = e.smul q := by
@@ -335,7 +340,8 @@ theorem mkCircle_spec {c a : P3} {r2 : Surd} {g : Curve} (ha : a.Fit) (hr : r2.F
   · rintro rfl
     apply V3.ext' <;> simp only [add_x, add_y, add_z, sub_x, sub_y, sub_z] <;> ring
 
-/-- **A plane and a ball cross in the one circle the kernel gives,** and share no other point; where it gives none they share one at most. -/
+/-- A plane and a sphere intersect in exactly the circle the kernel gives, and share no other point; where it gives none,
+they share at most one point. -/
 theorem planeSphere_spec {n c : P3} {d r2 : Surd} {l : List Curve} (hn : n.Fit) (hd : d.Fit) (hc : c.Fit) (hr : r2.Fit)
     (n0 : n.real.dot n.real ≠ 0) (h : planeSphere n d c r2 = .ok l) :
     (l = [] ∧ ∀ p q : V3 ℝ, (Surf.plane n d).poly p = 0 → (Surf.sphere c r2).poly p = 0 → (Surf.plane n d).poly q = 0 →
@@ -349,7 +355,7 @@ theorem planeSphere_spec {n c : P3} {d r2 : Surd} {l : List Curve} (hn : n.Fit) 
   have hf := Surd.sub_fit hr q.1
   have t := Surd.div_spec hs.1 nn
   have hv := fit_smul t.1 hn
-  -- A point of the plane, from the foot of the ball's middle on it.
+  -- A point of the plane, relative to the foot of the perpendicular from the sphere's centre.
   have foot : ∀ p : V3 ℝ, ((Surf.plane n d).poly p = 0 ∧ (Surf.sphere c r2).poly p = 0) ↔
       (n.real.dot (p - (c - n.smul ((n.dot c - d) / n.dot n)).real) = 0 ∧
         (p - (c - n.smul ((n.dot c - d) / n.dot n)).real).dot (p - (c - n.smul ((n.dot c - d) / n.dot n)).real) =

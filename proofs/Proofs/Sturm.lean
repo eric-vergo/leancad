@@ -1,9 +1,9 @@
 /-
-Sturm's theorem, as Tarski widened it: the turns of sign along a row of remainders, at one number less at another, are
-the roots of the first polynomial between the two, each counted by the sign of another polynomial there.
+Sturm's theorem, as generalized by Tarski: the sign changes along a remainder sequence at one number, minus those at
+another, count the roots of the first polynomial between the two, each weighted by the sign of another polynomial there.
 
-Along the line the turns change only at a root of the first, and there by that sign. So the turns, and what roots have
-been passed, are together the same everywhere.
+Along the line, the sign changes change only at a root of the first polynomial, and there by that sign. So the sign
+changes and the roots passed so far, taken together, are the same everywhere.
 -/
 import Mathlib.Analysis.Polynomial.Basic
 import Mathlib.Topology.LocallyConstant.Basic
@@ -17,14 +17,14 @@ open Polynomial Topology Filter
 
 namespace Sturm
 
-/-- A row in which any two and the next are as `f + h = q g`, nothing coming after the last. -/
+/-- A sequence in which every three consecutive entries satisfy `f + h = q g`, with zero after the last one. -/
 inductive Linked : List ℝ[X] → Prop
   | one (f) : Linked [f]
   | cons {f g l} (h : ∃ q, f + l.headD 0 = q * g) (t : Linked (g :: l)) : Linked (f :: g :: l)
 
 noncomputable def sg (f : ℝ[X]) (y : ℝ) : ℤ := (SignType.sign (f.eval y) : ℤ)
 
-/-- Twice the turns of sign along a row at `y`, a zero being half a turn from either sign. -/
+/-- Twice the number of sign changes along a sequence at `y`, a zero counting as half a change from either sign. -/
 noncomputable def S (y : ℝ) : List ℝ[X] → ℤ
   | f :: g :: l => |sg f y - sg g y| + S y (g :: l)
   | _ => 0
@@ -47,7 +47,7 @@ theorem sg_zero {f : ℝ[X]} {y : ℝ} : sg f y = 0 ↔ f.eval y = 0 := by
 theorem sg_neg {f g : ℝ[X]} {y : ℝ} (h : f.eval y = -g.eval y) : sg f y = -sg g y := by
   unfold sg; rw [h, Left.sign_neg]; cases SignType.sign (g.eval y) <;> rfl
 
-/-- Where the first is not zero the turns are the same all about. -/
+/-- Where the first polynomial is nonzero, the sign-change count is locally constant. -/
 theorem S_near {c : ℝ} : ∀ {l : List ℝ[X]} {f : ℝ[X]}, Linked (f :: l) → f.eval c ≠ 0 →
     ∀ᶠ y in 𝓝 c, S y (f :: l) = S c (f :: l)
   | [], f, _, _ => by simp [S]
@@ -78,7 +78,7 @@ theorem S_near {c : ℝ} : ∀ {l : List ℝ[X]} {f : ℝ[X]}, Linked (f :: l) �
         simp only [S]; rw [y1, y2, y3]
 termination_by l => l.length
 
-/-! ### What all of them are divided by -/
+/-! ### A common factor of all of them -/
 
 theorem Linked.divide {c : ℝ} : ∀ {l : List ℝ[X]} {f : ℝ[X]}, Linked (f :: l) → f.eval c = 0 → (∀ g ∈ l.head?, g.eval c = 0) →
     ∃ u m, Linked (u :: m) ∧ f :: l = (u :: m).map ((X - C c) * ·)
@@ -121,11 +121,11 @@ theorem S_divide {d : ℝ[X]} {y : ℝ} (h : d.eval y ≠ 0) : ∀ l : List ℝ[
       · rw [a]; rfl
     rw [this, one_mul]
 
-/-! ### Past a root -/
+/-! ### Passing a root -/
 
 variable {p q : ℝ[X]} {l : List ℝ[X]}
 
-/-- By a root that `p` has once the turns change by the sign of `q` there. -/
+/-- At a simple root of `p`, the sign-change count changes by the sign of `q` there. -/
 theorem S_root {c : ℝ} (h : Linked (p :: derivative p * q :: l)) (hp : p.eval c = 0) (hd : (derivative p).eval c ≠ 0) :
     ∃ v, (∀ᶠ y in 𝓝[<] c, S y (p :: derivative p * q :: l) = v + sg q c) ∧
       ∀ᶠ y in 𝓝[>] c, S y (p :: derivative p * q :: l) = v - sg q c := by
@@ -136,7 +136,7 @@ theorem S_root {c : ℝ} (h : Linked (p :: derivative p * q :: l)) (hp : p.eval 
   have right : ∀ᶠ y in 𝓝[>] c, sg (X - C c) y = 1 := eventually_nhdsWithin_of_forall fun y (hy : c < y) => by
     simp only [sg, eval_sub, eval_X, eval_C]; rw [sign_pos (by linarith)]; rfl
   by_cases hq : q.eval c = 0
-  · -- All of them are zero there: what they are, less that, is the same all about.
+  · -- All of them are zero there: with that factor divided out, the count is locally constant.
     obtain ⟨v, m, hv, e⟩ := h.divide hp (by simp [hq])
     have vu : v = u := mul_left_cancel₀ (X_sub_C_ne_zero c) (by rw [← hu]; simp at e; exact e.1.symm)
     have n := S_near hv (c := c) (by rw [vu, du]; exact hd)
@@ -169,9 +169,10 @@ theorem S_root {c : ℝ} (h : Linked (p :: derivative p * q :: l)) (hp : p.eval 
         rcases sg_cases (derivative p) c with a | a | a <;> rcases sg_cases q c with b | b | b <;>
           first | exact absurd a d0 | exact absurd b q0 | (rw [a, b]; first | (norm_num; done) | (norm_num; ring) | (simp; ring))
 
-/-! ### All along the line -/
+/-! ### Along the whole line -/
 
-/-- What is the same all about each place, but maybe at it, is the same at any two where it is so at them as well. -/
+/-- A function that is constant near each point, except perhaps at the point itself, takes the same value at any two
+points where it is also constant on a full neighbourhood. -/
 theorem glue {G : ℝ → ℤ} (h : ∀ c, ∃ v, ∀ᶠ y in 𝓝[≠] c, G y = v) {a b : ℝ} (ha : ∀ᶠ y in 𝓝 a, G y = G a)
     (hb : ∀ᶠ y in 𝓝 b, G y = G b) : G a = G b := by
   choose H hH using h
@@ -193,16 +194,16 @@ theorem glue {G : ℝ → ℤ} (h : ∀ c, ∃ v, ∀ᶠ y in 𝓝[≠] c, G y =
   rw [← same (ha.filter_mono nhdsWithin_le_nhds), ← same (hb.filter_mono nhdsWithin_le_nhds)]
   exact lc.apply_eq_of_preconnectedSpace a b
 
-/-- **Sturm's theorem, as Tarski widened it.** -/
+/-- Sturm's theorem, as generalized by Tarski. -/
 theorem tarski (h : Linked (p :: derivative p * q :: l)) (p0 : p ≠ 0) (once : ∀ c, p.eval c = 0 → (derivative p).eval c ≠ 0)
     {a b : ℝ} (ab : a ≤ b) (ha : p.eval a ≠ 0) (hb : p.eval b ≠ 0) :
     S a (p :: derivative p * q :: l) - S b (p :: derivative p * q :: l) =
       2 * ∑ c ∈ p.roots.toFinset with a < c ∧ c < b, sg q c := by
   classical
-  -- The turns, and twice the signs at the roots passed.
+  -- The sign changes, together with twice the signs at the roots passed.
   let P : ℝ → ℤ := fun t => ∑ c ∈ p.roots.toFinset with c < t, sg q c
   have mem : ∀ {c}, c ∈ p.roots.toFinset ↔ p.eval c = 0 := by simp [p0]
-  -- About a place, no root but it.
+  -- Near a point, there is no root other than the point itself.
   have alone : ∀ c, ∀ᶠ y in 𝓝 c, ∀ r ∈ p.roots.toFinset, r ≠ c → (r < y ↔ r < c) := by
     intro c
     rw [eventually_all_finset]

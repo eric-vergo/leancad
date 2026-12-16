@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.shell.box_walls_meeting
 
-/-- A box shelled to half its width: the walls meet and nothing is hollowed. -/
+/-- A box shelled to half its width: the walls meet and no cavity is left. -/
 def solid (_ : Unit) : Res Solid := bench10.shell 4 top
 
 def volume (_ : Unit) : Val :=

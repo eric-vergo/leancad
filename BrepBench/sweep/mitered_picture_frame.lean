@@ -5,7 +5,7 @@ namespace BrepBench.sweep.mitered_picture_frame
 
 /-- A picture frame: a rabbeted molding mitered around a rectangle. -/
 def solid (_ : Unit) : Res Solid := do
-  -- The side along y = -20, its section's (s, z) at (x, -20 - s, z), cut by the corners' planes.
+  -- The side along y = -20, with its section's (s, z) at (x, -20 - s, z), cut by the corner planes.
   let side := fun (o i j : P3) (half : Surd) => do
     let bar ← (extrude [(0, 2), (3, 2), (3, 0), (8, 0), (8, 6), (0, 6)] (-60) 60).placed o j zAxis (j.cross zAxis)
     return bar ∩ halfSpace (i - j) half ∩ halfSpace (-i - j) half
