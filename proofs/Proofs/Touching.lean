@@ -1,0 +1,100 @@
+/-
+**The round `touching` finds between two flat faces touches both**: where it touches each is on that face's line through
+the edge, and its centre is as far out from there, square to the face, as the round's radius.
+-/
+import LeanKernel.Edit
+import Proofs.Sheet
+
+namespace LeanKernel
+open Surd Solid
+
+/-- Where the two faces' lines, each moved out by `k`, cross. -/
+def crossOut (p : P2) (n m : P2) (k : Surd) : P2 :=
+  let d := dot2 n p + k; let e := dot2 m p + k; let det := n.1 * m.2 - n.2 * m.1
+  ((d * m.2 - n.2 * e) / det, (n.1 * e - d * m.1) / det)
+
+theorem touching_flat {p : P2} {s t : Side} (hs : s.centre = none) (ht : t.centre = none) {r : Surd} {convex : Bool}
+    {o a b : P2} (h : touching p s t r convex = .ok (o, a, b)) :
+    (s.out.1 * t.out.2 - s.out.2 * t.out.1).isZero = false ∧ o = crossOut p s.out t.out (if convex then -r else r) ∧
+      a = add2 o s.out (-(if convex then -r else r)) ∧ b = add2 o t.out (-(if convex then -r else r)) := by
+  simp only [touching, hs, ht] at h
+  generalize (if convex = true then -r else r) = k at h ⊢
+  cases z : (s.out.1 * t.out.2 - s.out.2 * t.out.1).isZero
+  · simp only [pure_bind, z, Bool.false_eq_true, ite_false] at h
+    have h := Except.ok.inj h
+    simp only [Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl, rfl⟩ := h
+    refine ⟨rfl, ?_, rfl, rfl⟩
+    split_ifs with c
+    · revert c; simp only [List.filter]; split <;> simp_all [crossOut]
+    · rfl
+  · simp [z] at h
+
+/-- A flat place's value, and that its numbers are fit. -/
+noncomputable def pv (q : P2) : ℝ × ℝ := (q.1.val, q.2.val)
+def pfit (q : P2) : Prop := q.1.Fit ∧ q.2.Fit
+
+/-- **Between two flat faces, the round `touching` finds touches each face's line through the edge, where its centre is
+`k` out along that face's way out: `r` on the side the material is not, of a convex edge, else on the other.** -/
+theorem touching_flat_spec {p : P2} {s t : Side} (hs : s.centre = none) (ht : t.centre = none) {r : Surd} {convex : Bool}
+    {o a b : P2} (h : touching p s t r convex = .ok (o, a, b)) (hp : pfit p) (hn : pfit s.out) (hm : pfit t.out)
+    (hr : r.Fit) (un : s.out.1.val ^ 2 + s.out.2.val ^ 2 = 1) (um : t.out.1.val ^ 2 + t.out.2.val ^ 2 = 1) :
+    let k := (if convex then -r else r).val
+    let n := pv s.out; let m := pv t.out
+    n.1 * (pv a).1 + n.2 * (pv a).2 = n.1 * (pv p).1 + n.2 * (pv p).2 ∧
+    m.1 * (pv b).1 + m.2 * (pv b).2 = m.1 * (pv p).1 + m.2 * (pv p).2 ∧
+    (pv o).1 - (pv a).1 = k * n.1 ∧ (pv o).2 - (pv a).2 = k * n.2 ∧
+    (pv o).1 - (pv b).1 = k * m.1 ∧ (pv o).2 - (pv b).2 = k * m.2 ∧ (k = r.val ∨ k = -r.val) := by
+  obtain ⟨z, rfl, rfl, rfl⟩ := touching_flat hs ht h
+  intro k n m
+  have fk : (if convex then -r else r).Fit := by split_ifs; exacts [(neg_fit hr).1, hr]
+  have ek : (if convex then -r else r).val = k := rfl
+  have kr : k = r.val ∨ k = -r.val := by simp only [k]; split_ifs; exacts [.inr (val_neg _), .inl rfl]
+  have mf := fun {x y : Surd} (hx : x.Fit) (hy : y.Fit) => (mul_fit hx hy).1
+  have mv := fun {x y : Surd} (hx : x.Fit) (hy : y.Fit) => val_mul hx.real hy.real
+  -- The crossing's numbers.
+  have fd : (dot2 s.out p + (if convex then -r else r)).Fit := (add_fit (add_fit (mf hn.1 hp.1) (mf hn.2 hp.2)).1 fk).1
+  have fe : (dot2 t.out p + (if convex then -r else r)).Fit := (add_fit (add_fit (mf hm.1 hp.1) (mf hm.2 hp.2)).1 fk).1
+  have fdet := (sub_fit (mf hn.1 hm.2) (mf hn.2 hm.1)).1
+  have det0 : (s.out.1 * t.out.2 - s.out.2 * t.out.1).val ≠ 0 := fun q => by rw [(isZero_spec fdet).2 q] at z; cases z
+  rw [val_sub, mv hn.1 hm.2, mv hn.2 hm.1] at det0
+  have x1 := div_spec (sub_fit (mf fd hm.2) (mf hn.2 fe)).1 fdet
+  have x2 := div_spec (sub_fit (mf hn.1 fe) (mf fd hm.1)).1 fdet
+  have dv : (dot2 s.out p + (if convex then -r else r)).val = n.1 * (pv p).1 + n.2 * (pv p).2 + k := by
+    simp only [dot2, val_add, mv hn.1 hp.1, mv hn.2 hp.2]; rfl
+  have ev : (dot2 t.out p + (if convex then -r else r)).val = m.1 * (pv p).1 + m.2 * (pv p).2 + k := by
+    simp only [dot2, val_add, mv hm.1 hp.1, mv hm.2 hp.2]; rfl
+  have o1 : (pv (crossOut p s.out t.out (if convex then -r else r))).1 =
+      ((n.1 * (pv p).1 + n.2 * (pv p).2 + k) * m.2 - n.2 * (m.1 * (pv p).1 + m.2 * (pv p).2 + k)) / (n.1 * m.2 - n.2 * m.1) := by
+    show (_ / _ : Surd).val = _
+    rw [x1.2, val_sub, val_sub, mv fd hm.2, mv hn.2 fe, mv hn.1 hm.2, mv hn.2 hm.1, dv, ev]; rfl
+  have o2 : (pv (crossOut p s.out t.out (if convex then -r else r))).2 =
+      (n.1 * (m.1 * (pv p).1 + m.2 * (pv p).2 + k) - (n.1 * (pv p).1 + n.2 * (pv p).2 + k) * m.1) / (n.1 * m.2 - n.2 * m.1) := by
+    show (_ / _ : Surd).val = _
+    rw [x2.2, val_sub, val_sub, mv hn.1 fe, mv fd hm.1, mv hn.1 hm.2, mv hn.2 hm.1, dv, ev]; rfl
+  have fo : pfit (crossOut p s.out t.out (if convex then -r else r)) := ⟨x1.1, x2.1⟩
+  have nk := (neg_fit fk).1
+  have av : ∀ w : P2, pfit w → pv (add2 (crossOut p s.out t.out (if convex then -r else r)) w (-(if convex then -r else r))) =
+      ((pv (crossOut p s.out t.out (if convex then -r else r))).1 - (pv w).1 * k,
+        (pv (crossOut p s.out t.out (if convex then -r else r))).2 - (pv w).2 * k) := fun w hw => by
+    simp only [add2, pv, val_add, mv hw.1 nk, mv hw.2 nk, val_neg, ek]; ring_nf
+  rw [av _ hn, av _ hm]
+  simp only [pv] at o1 o2 ⊢
+  rw [o1, o2]
+  simp only [n, m, pv] at un um det0 ⊢
+  have det1 : -(t.out.1.val * s.out.2.val) + s.out.1.val * t.out.2.val ≠ 0 := fun q => det0 (by linarith)
+  have hno : s.out.1.val * (((s.out.1.val * p.1.val + s.out.2.val * p.2.val + k) * t.out.2.val - s.out.2.val *
+      (t.out.1.val * p.1.val + t.out.2.val * p.2.val + k)) / (s.out.1.val * t.out.2.val - s.out.2.val * t.out.1.val)) +
+      s.out.2.val * ((s.out.1.val * (t.out.1.val * p.1.val + t.out.2.val * p.2.val + k) - (s.out.1.val * p.1.val +
+      s.out.2.val * p.2.val + k) * t.out.1.val) / (s.out.1.val * t.out.2.val - s.out.2.val * t.out.1.val)) =
+      s.out.1.val * p.1.val + s.out.2.val * p.2.val + k := by rw [mul_div_assoc', mul_div_assoc', ← add_div, div_eq_iff det0]; ring
+  have hmo : t.out.1.val * (((s.out.1.val * p.1.val + s.out.2.val * p.2.val + k) * t.out.2.val - s.out.2.val *
+      (t.out.1.val * p.1.val + t.out.2.val * p.2.val + k)) / (s.out.1.val * t.out.2.val - s.out.2.val * t.out.1.val)) +
+      t.out.2.val * ((s.out.1.val * (t.out.1.val * p.1.val + t.out.2.val * p.2.val + k) - (s.out.1.val * p.1.val +
+      s.out.2.val * p.2.val + k) * t.out.1.val) / (s.out.1.val * t.out.2.val - s.out.2.val * t.out.1.val)) =
+      t.out.1.val * p.1.val + t.out.2.val * p.2.val + k := by rw [mul_div_assoc', mul_div_assoc', ← add_div, div_eq_iff det0]; ring
+  refine ⟨?_, ?_, by ring, by ring, by ring, by ring, kr⟩
+  · linear_combination hno - k * un
+  · linear_combination hmo - k * um
+
+end LeanKernel

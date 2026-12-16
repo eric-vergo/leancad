@@ -193,6 +193,8 @@ Proved, on Lean's three standard axioms (`proofs/`):
   not nothing; and the circle found through three places has its middle as far from each, in their plane.
 - `surf_plane`: every place of a spline sheet that `Spline.surf` finds flat, where its weight is not nothing, is on the
   plane it gives: de Boor's mixing keeps what is square to all the weighted poles (`flat0_mixed`).
+- `touching_flat_spec`: between two flat faces, the round a fillet is cut by touches each face's line through the edge, and
+  its centre is the radius out from there, square to the face.
 - `Val.isZero_spec`: a measure that the kernel says is nothing is nothing, so that a test holding a volume or an area to its
   formula holds it exactly. `noTurn_spec`: a sum of whole multiples of arc and area cosines is nothing where their turns come
   round to one and it lies within less than a turn of nothing; `related_spec`, `inSpan_spec`: one of rational multiples is,
