@@ -249,6 +249,43 @@ theorem placed_spec {s : Surf} (hs : s.Fit) {o i j k : P3} {l2 l : Surd} (ho : o
       ring_nf
     change SignType.sign _ = SignType.sign _
     rw [e]
+  | trough c u w =>
+    have x0 := fit_cross hs.2.1 hs.2.2
+    have x1 := fit_cross (F hs.2.1) (F hs.2.2)
+    -- How far along each half axis, by lengths and angles alone.
+    have g : ∀ {u w : P3} {v : V3 ℝ}, u.Fit → w.Fit →
+        (1 / u.dot (w.cross (u.cross w))).val * (w.cross (u.cross w)).real.dot v =
+          (w.real.dot w.real * u.real.dot v - w.real.dot u.real * w.real.dot v) /
+            (w.real.dot w.real * u.real.dot u.real - w.real.dot u.real * w.real.dot u.real) := by
+      intro u w v hu hw
+      have c1 := fit_cross hu hw; have c2 := fit_cross hw c1
+      rw [val_inv (fit_dot hu c2), real_dot hu c2, real_cross hw c1, real_cross hu hw, dot_comm u.real, cross_dot, cross_dot]; ring
+    have g' : ∀ {u w : P3} {v : V3 ℝ}, u.Fit → w.Fit →
+        (1 / w.dot ((u.cross w).cross u)).val * ((u.cross w).cross u).real.dot v =
+          (u.real.dot u.real * w.real.dot v - u.real.dot w.real * u.real.dot v) /
+            (u.real.dot u.real * w.real.dot w.real - u.real.dot w.real * u.real.dot w.real) := by
+      intro u w v hu hw
+      have c1 := fit_cross hu hw; have c2 := fit_cross c1 hu
+      rw [val_inv (fit_dot hw c2), real_dot hw c2, real_cross c1 hu, real_cross hu hw, dot_comm w.real, cross_dot', cross_dot']; ring
+    have q : ∀ x y : ℝ, (l2.val * l2.val * x) / (l2.val * l2.val * y) = x / y := fun x y =>
+      mul_div_mul_left _ _ (mul_ne_zero n0 n0)
+    have e : ((Surf.trough c u w).placed o i j k l2 l).poly (o.real + V3.way i.real j.real k.real p) = (Surf.trough c u w).poly p := by
+      have one : ∀ {u w : P3}, u.Fit → w.Fit → ∀ q : V3 ℝ, (Surf.trough c u w).poly q = (Surf.trough c u w).poly q := fun _ _ _ => rfl
+      change ((1 / (V3.way i j k u).dot ((V3.way i j k w).cross ((V3.way i j k u).cross (V3.way i j k w)))).val *
+            ((V3.way i j k w).cross ((V3.way i j k u).cross (V3.way i j k w))).real.dot (_ - (o + V3.way i j k c).real)) *
+          ((1 / (V3.way i j k u).dot ((V3.way i j k w).cross ((V3.way i j k u).cross (V3.way i j k w)))).val *
+            ((V3.way i j k w).cross ((V3.way i j k u).cross (V3.way i j k w))).real.dot (_ - (o + V3.way i j k c).real)) -
+          (1 / (V3.way i j k w).dot (((V3.way i j k u).cross (V3.way i j k w)).cross (V3.way i j k u))).val *
+            (((V3.way i j k u).cross (V3.way i j k w)).cross (V3.way i j k u)).real.dot (_ - (o + V3.way i j k c).real) =
+        ((1 / u.dot (w.cross (u.cross w))).val * (w.cross (u.cross w)).real.dot (p - c.real)) *
+          ((1 / u.dot (w.cross (u.cross w))).val * (w.cross (u.cross w)).real.dot (p - c.real)) -
+          (1 / w.dot ((u.cross w).cross u)).val * ((u.cross w).cross u).real.dot (p - c.real)
+      rw [A hs.1, way_sub, g hs.2.1 hs.2.2, g' hs.2.1 hs.2.2, g (F hs.2.1) (F hs.2.2), g' (F hs.2.1) (F hs.2.2), W hs.2.1, W hs.2.2]
+      simp only [f.dot]
+      rw [← q (w.real.dot w.real * u.real.dot (p - c.real) - _), ← q (u.real.dot u.real * w.real.dot (p - c.real) - _)]
+      ring_nf
+    change SignType.sign _ = SignType.sign _
+    rw [e]
   | egg c u v w =>
     have g : ∀ {u : P3}, u.Fit → (1 / (V3.way i j k u).dot (V3.way i j k u)).val *
         (V3.way i j k u).real.dot (o.real + V3.way i.real j.real k.real p - (o + V3.way i j k c).real) =

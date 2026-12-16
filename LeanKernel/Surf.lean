@@ -75,6 +75,8 @@ inductive Surf where
   | quad (c a : P3) (p q s : Surd)
   /-- within the ellipse `c + cos θ u + sin θ w` drawn along `u × w` -/
   | tube (c u w : P3)
+  /-- within the parabola `c + t u + t² w`, drawn along `u × w` -/
+  | trough (c u w : P3)
   /-- within the ellipsoid of half axes `u`, `v` and `w`, square to one another -/
   | egg (c u v w : P3)
   /-- below the saddle `c + x u + y v + x y w`, `w` the way up: `u`, `v` and `w` square to one
@@ -118,6 +120,13 @@ def poly (s : Surf) (p' : V3 α) : α :=
     let x := of (1 / u.dot m) * (V3.of m).dot v
     let y := of (1 / w.dot n) * (V3.of n).dot v
     x * x + y * y - of 1
+  | trough c u w =>
+    let v := p' - V3.of c
+    let a := u.cross w
+    let m := w.cross a
+    let n := a.cross u
+    let x := of (1 / u.dot m) * (V3.of m).dot v
+    x * x - of (1 / w.dot n) * (V3.of n).dot v
   | egg c u v w =>
     let d := p' - V3.of c
     let x := of (1 / u.dot u) * (V3.of u).dot d
@@ -195,12 +204,12 @@ def same (s t : Surf) : Option Bool :=
   | tube c u w, tube c' u' w' =>
     if ((c - c').dot u).isZero && ((c - c').dot w).isZero && (u == u' || u == -u') && (w == w' || w == -w')
     then some false else none
-  | egg .., egg .. | saddle .., saddle .. => if s == t then some false else none
+  | egg .., egg .. | saddle .., saddle .. | trough .., trough .. => if s == t then some false else none
   | _, _ => none
 
 def kind : Surf → String
   | plane .. => "plane" | sphere .. => "sphere" | cyl .. => "cylinder"
-  | cone .. => "cone" | torus .. => "torus" | quad .. => "quadric" | tube .. => "elliptic cylinder"
+  | cone .. => "cone" | torus .. => "torus" | quad .. => "quadric" | tube .. => "elliptic cylinder" | trough .. => "parabolic cylinder"
   | egg .. => "ellipsoid" | saddle .. => "saddle"
 
 end Surf

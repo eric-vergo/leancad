@@ -258,10 +258,11 @@ def apart (tab : List Surf) (rule : Rule) (l turn : List Surf) (planes : List (P
 
 /-- Whether surface `i` is the boundary where the others' sides are as given: not at all, or
 with the solid within it (`some true`) or out of it. -/
-def faceAt (rule : Rule) (n i : Nat) (within : Nat → Option Bool) : Option (Option Bool) := do
-  let a ← settle rule (fun j => if j = i then some true else within j) n
-  let b ← settle rule (fun j => if j = i then some false else within j) n
-  return if a = b then none else some a
+def faceAt (rule : Rule) (n i : Nat) (within : Nat → Option Bool) : Option (Option Bool) :=
+  match settle rule (fun j => if j = i then some true else within j) n, settle rule (fun j => if j = i then some false else within j) n with
+  | some a, some b => some (if a = b then none else some a)
+  -- (It may go by a side not told, and by that alone: the same on either side of this one.)
+  | _, _ => if idle rule (fun j => if j = i then none else within j) n i then some none else none
 
 def told (s : Int) : Option Bool := if s < 0 then some true else if s > 0 then some false else none
 

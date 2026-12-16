@@ -152,6 +152,7 @@ import BrepBench.fillet.ball_and_post
 import BrepBench.fillet.boss_s_curve
 import BrepBench.fillet.box_all_edges
 import BrepBench.fillet.box_one_edge
+import BrepBench.fillet.conic_edge
 import BrepBench.fillet.cylinder_rim
 import BrepBench.fillet.cylinder_rim_to_dome
 import BrepBench.fillet.eye_across_a_bar
@@ -189,6 +190,7 @@ import BrepBench.geometry.nurbs_cone
 import BrepBench.geometry.nurbs_sphere
 import BrepBench.geometry.oblate_spheroid
 import BrepBench.geometry.paraboloid
+import BrepBench.geometry.periodic_bspline_prism
 import BrepBench.geometry.saddle_drum
 import BrepBench.geometry.saddle_drum_bored
 import BrepBench.geometry.spindle_torus
@@ -619,6 +621,7 @@ def all : List Case := case_files
   fillet.boss_s_curve
   fillet.box_all_edges
   fillet.box_one_edge
+  fillet.conic_edge
   fillet.cylinder_rim
   fillet.cylinder_rim_to_dome
   fillet.eye_across_a_bar
@@ -656,6 +659,7 @@ def all : List Case := case_files
   geometry.nurbs_sphere
   geometry.oblate_spheroid
   geometry.paraboloid
+  geometry.periodic_bspline_prism
   geometry.saddle_drum
   geometry.saddle_drum_bored
   geometry.spindle_torus

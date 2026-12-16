@@ -256,6 +256,31 @@ def heightAlong (c u w : P3) (e : Coedge) : Res Val := do
   let v := Val.ofSurd (at_ (m - c)) * flat - Val.ofSurd (at_ u) * cos - Val.ofSurd (at_ w) * sin
   return if on then v else -v
 
+/-- Along an edge on the parabolic cylinder of `u` and `w`: the integral of the height above `c` over the length of the section, and
+over `t² dt`. -/
+def heightOver (c u w : P3) (e : Coedge) : Res (Val × Surd) := do
+  if e.edge.curve matches .line .. then return (0, 0)
+  let (.bow o u' w' _, some (p, q)) := (e.edge.curve, e.ends) | throw "an edge of a parabolic cylinder that is no line or parabola"
+  let axis := u.cross w
+  let len ← rootOf "a parabolic cylinder's axis" (axis.dot axis)
+  let n := u'.cross w'
+  let k := len / n.dot axis
+  let (h0, h1, h2) := (n.dot (o - c) * k, -(n.dot u * k), -(n.dot w * k))
+  let m := w.cross axis
+  let at_ := fun (p : P3) => m.dot (p - c) / m.dot u
+  -- `√R dt` is that length, `R = A t² + B t + C`; of `t √R` and `t² √R` each goes back to the one before it.
+  let (A, B, C) := (4 * w.dot w, 4 * u.dot w, u.dot u)
+  let part := fun (t : Surd) => do
+    let s0 ← rootSum A B C t
+    let R := A * t * t + B * t + C
+    let R3 := R * (← rootOf "a parabola's length" R)
+    let s1 := Val.ofSurd (R3 / (3 * A)) - Val.ofSurd (B / (2 * A)) * s0
+    let s2 := Val.ofSurd (t * R3 / (4 * A)) - Val.ofSurd (5 * B / (8 * A)) * s1 - Val.ofSurd (C / (4 * A)) * s0
+    let t3 := t * t * t
+    return (Val.ofSurd h0 * s0 + Val.ofSurd h1 * s1 + Val.ofSurd h2 * s2, h0 * t3 / 3 + h1 * t3 * t / 4 + h2 * t3 * t * t / 5)
+  let (a, b) := (← part (at_ p), ← part (at_ q))
+  return (b.1 - a.1, b.2 - a.2)
+
 /-- A run of a loop along one crossing of two surfaces, with its ends if it does not close. -/
 structure Run where
   arc : Arc
@@ -581,6 +606,14 @@ def measure (f : Face) : Res Part := do
     -- (x - c) · n dA is |u × w| to a radian and a length.
     let area := do return signed f.out (-(Val.sum (← all.mapM (heightAlong c u w))))
     return ⟨vector, area.toOption, -(Val.ofSurd len * Val.sum (all.map (heightTurn c a len))), c, bands (f.loops.map (round a)) false⟩
+  | .trough c u w =>
+    let a := u.cross w
+    let len ← rootOf "a parabolic cylinder's axis" (a.dot a)
+    -- (x - c) · n dA is t² |u × w| to a length of the axis.
+    let loops ← f.loops.mapM fun l => do
+      let l ← l.mapM (heightOver c u w)
+      return (signed f.out (-(Val.sum (l.map (·.1)))), -(len * (l.map (·.2)).foldl (· + ·) 0))
+    return ⟨vector, some (Val.sum (loops.map (·.1))), Val.sum (loops.map fun l => Val.ofSurd l.2), c, (loops.filter (·.1.enclose.lo > 0)).length⟩
   | .egg c u v w =>
     if !all.isEmpty then throw "an ellipsoid's face with edges is not measured"
     let size := (u.cross v).dot w
@@ -681,7 +714,7 @@ def Brep.measure (b : Brep) : Res Report := do
   let parts ← faces.mapM fun f => do return (f.surf.kind, ← f.measure)
   let third := fun (p : Face.Part) =>
     Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of p.centre).dot p.vector + p.about)
-  let kinds := ["plane", "cylinder", "cone", "sphere", "torus", "quadric", "elliptic cylinder", "ellipsoid", "saddle"].filterMap fun k =>
+  let kinds := ["plane", "cylinder", "cone", "sphere", "torus", "quadric", "elliptic cylinder", "parabolic cylinder", "ellipsoid", "saddle"].filterMap fun k =>
     let n : Int := (parts.filter (·.1 = k)).foldl (fun n p => n + p.2.parts) 0
     if n = 0 then none else some (k, n)
   return ⟨Val.sum (parts.map fun p => third p.2), (parts.mapM fun (p : String × Face.Part) => p.2.area).map Val.sum, kinds,

@@ -148,6 +148,13 @@ def cuts (a : Solid) (l : List Solid) : Solid := l.foldl (· \ ·) a
 
 abbrev P2 := Surd × Surd
 
+/-- All within the parabola that starts towards `b` at `a` and comes from it to `c`, drawn up: it goes on past both. -/
+def parabolic (a b c : P2) : Solid :=
+  let of := fun (p : P2) => vec p.1 p.2 0
+  let (a, b, c) := (of a, of b, of c)
+  let (u, w) := ((b - a).smul 2, a - b.smul 2 + c)
+  prim [(.trough a u w, false)] none
+
 /-- Twice the area to the left of `a b` up to `c`. -/
 def left (a b c : P2) : Int := ((b.1 - a.1) * (c.2 - a.2) - (b.2 - a.2) * (c.1 - a.1)).sign
 
@@ -457,7 +464,7 @@ def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
     | _, g => g.box?
   let used := b.edges.flatMap fun e => e.uses.map (·.surf)
   let faces ← (b.surfs.zipIdx.filter fun (_, i) => used.contains i || b.whole.any (·.1 = i)).mapM fun (s, _) => match s with
-    | .plane .. | .cyl .. | .tube .. => some []
+    | .plane .. | .cyl .. | .tube .. | .trough .. => some []
     | .cone c _ _ => some [Box.point c]
     | .sphere c r2 => some [(Box.point c).grow (Iv.sqrtOfSquare (.ofSurd r2)).hi]
     | .torus c _ R r => some [(Box.point c).grow (up (R.abs + r))]

@@ -259,6 +259,15 @@ def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
   | .tube c u w => do
     let d ← put ("VECTOR(''," ++ ref (← direction (u.cross w)) ++ ",1.)")
     return (← put ("SURFACE_OF_LINEAR_EXTRUSION(''," ++ ref (← ellipse c u w) ++ "," ++ ref d ++ ")"), false)
+  | .trough c u w => do
+    -- (From its vertex.)
+    let t := -(u.dot w / (2 * w.dot w))
+    let (o, v) := (c + u.smul t + w.smul (t * t), u + w.smul (2 * t))
+    let f ← frame o (w.cross v) w
+    let far := Iv.ofSurd (v.dot v / 4) * overIv (lengthOf w)
+    let d ← put ("VECTOR(''," ++ ref (← direction (u.cross w)) ++ ",1.)")
+    let g ← put ("PARABOLA(''," ++ ref f ++ "," ++ (← real far) ++ ")")
+    return (← put ("SURFACE_OF_LINEAR_EXTRUSION(''," ++ ref g ++ "," ++ ref d ++ ")"), true)
   | .egg c u v w => do
     -- The ball's net of nine by five, stretched.
     let h := root 2 * Surd.ofRat (1 / 2)
@@ -399,6 +408,12 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
       some fun l p => let l := l.map flat
         if turned (areaF l) > 0 then woundF l (flat p) != 0 else woundF l (flat p) == 0
     | .torus .. => none
+    | .trough c u w =>
+      let (c, u, a) := (P3.float c, P3.float u, P3.float (u.cross w))
+      let x := a.cross (P3.float w)
+      let flat := fun (p : F3) => ((p - c).dot x * (if u.dot x > 0 then 1 else -1), -(p.dot a))
+      some fun l p => let l := l.map flat
+        if turned (areaF l) > 0 then woundF l (flat p) != 0 else woundF l (flat p) == 0
   match left with
   | none => return [f.loops]
   | some left =>

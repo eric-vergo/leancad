@@ -54,6 +54,7 @@ def _root_.LeanKernel.Surf.placed (s : Surf) (o i j k : P3) (l2 l : Surd) : Surf
   | .torus c a R r => .torus (at_ c) (way a) (R * l) (r * l)
   | .quad c a p q s => .quad (at_ c) (way a) (p * l2) (q * l2) (s * l2)
   | .tube c u w => .tube (at_ c) (way u) (way w)
+  | .trough c u w => .trough (at_ c) (way u) (way w)
   | .egg c u v w => .egg (at_ c) (way u) (way v) (way w)
   | .saddle c u v w => .saddle (at_ c) (way u) (way v) (way w)
 

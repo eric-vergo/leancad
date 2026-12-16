@@ -207,42 +207,88 @@ def Near (sides : ℕ → Set X) (within : ℕ → Option Bool) (i : ℕ) (x : X
   ∀ᶠ y in 𝓝 x, ∀ j v, j ≠ i → within j = some v → (y ∈ sides j ↔ v = true)
 
 open Classical in
-theorem faceAt_near {sides : ℕ → Set X} {r : Rule} {n i : ℕ} {within : ℕ → Option Bool} {x : X} {o : Option Bool}
-    (hn : ∀ i ∈ r.uses, i < n) (h : Near sides within i x) (e : faceAt r n i within = some o) :
-    ∃ a b : Bool, (o = if a = b then none else some a) ∧ ∀ᶠ y in 𝓝 x, (y ∈ body sides r ↔ (if y ∈ sides i then a else b) = true) := by
+theorem fills_near {sides : ℕ → Set X} {i : ℕ} {within : ℕ → Option Bool} {y : X}
+    (hy : ∀ j v, j ≠ i → within j = some v → (y ∈ sides j ↔ v = true)) {v : Bool} (hv : decide (y ∈ sides i) = v) :
+    Fills (fun j => decide (y ∈ sides j)) (fun j => if j = i then some v else within j) := by
+  intro j w k
+  dsimp only at k ⊢
+  split_ifs at k with c
+  · rw [c, hv]; exact Option.some.inj k
+  · rw [Bool.eq_iff_iff, decide_eq_true_iff]; exact hy j w c k
+
+/-- What `faceAt` goes by: the recipe on either side of the surface, or that the side makes no difference. -/
+theorem faceAt_cases {r : Rule} {n i : ℕ} {within : ℕ → Option Bool} {o : Option Bool} (e : faceAt r n i within = some o) :
+    (∃ a b : Bool, (o = if a = b then none else some a) ∧ settle r (fun j => if j = i then some true else within j) n = some a ∧
+      settle r (fun j => if j = i then some false else within j) n = some b) ∨
+    (o = none ∧ idle r (fun j => if j = i then none else within j) n i = true) := by
   unfold faceAt at e
-  obtain ⟨a, ha, e⟩ := Option.bind_eq_some_iff.1 e
-  obtain ⟨b, hb, e⟩ := Option.bind_eq_some_iff.1 e
-  refine ⟨a, b, (Option.some.inj e).symm, h.mono fun y hy => ?_⟩
-  have fills : ∀ v, decide (y ∈ sides i) = v →
-      Fills (fun j => decide (y ∈ sides j)) (fun j => if j = i then some v else within j) := by
-    intro v hv j w k
-    dsimp only at k ⊢
-    split_ifs at k with c
-    · rw [c, hv]; exact Option.some.inj k
-    · rw [Bool.eq_iff_iff, decide_eq_true_iff]; exact hy j w c k
+  split at e
+  · next a b ha hb => exact .inl ⟨a, b, (Option.some.inj e).symm, ha, hb⟩
+  · split_ifs at e with k
+    exact .inr ⟨(Option.some.inj e).symm, k⟩
+
+open Classical in
+theorem faceAt_near {sides : ℕ → Set X} {r : Rule} {n i : ℕ} {within : ℕ → Option Bool} {x : X} {a b : Bool}
+    (hn : ∀ i ∈ r.uses, i < n) (h : Near sides within i x) (ha : settle r (fun j => if j = i then some true else within j) n = some a)
+    (hb : settle r (fun j => if j = i then some false else within j) n = some b) :
+    ∀ᶠ y in 𝓝 x, (y ∈ body sides r ↔ (if y ∈ sides i then a else b) = true) := by
+  refine h.mono fun y hy => ?_
   change Rule.eval _ r = true ↔ _
   split_ifs with m
-  · rw [settle_spec hn (fills true (by simp [m])) ha]
-  · rw [settle_spec hn (fills false (by simp [m])) hb]
+  · rw [settle_spec hn (fills_near hy (by simp [m])) ha]
+  · rw [settle_spec hn (fills_near hy (by simp [m])) hb]
 
-/-- **Where `faceAt` finds no face, there is no boundary.** -/
+open Classical in
+/-- **Where `faceAt` finds no face, the surface is no boundary:** about there the solid is the same whichever side of it is taken. -/
 theorem faceAt_none {sides : ℕ → Set X} {r : Rule} {n i : ℕ} {within : ℕ → Option Bool} {x : X}
     (hn : ∀ i ∈ r.uses, i < n) (h : Near sides within i x) (e : faceAt r n i within = some none) :
-    x ∉ frontier (body sides r) := by
-  obtain ⟨a, b, o, k⟩ := faceAt_near hn h e
-  split_ifs at o with c
-  subst c
-  simp only [ite_self] at k
-  cases a with
-  | true => rw [frontier_congr (B := Set.univ) (k.mono fun y z => by simpa using z)]; simp
-  | false => rw [frontier_congr (B := ∅) (k.mono fun y z => by simpa using z)]; simp
+    ∀ᶠ y in 𝓝 x, r.eval (fun j => if j = i then true else decide (y ∈ sides j)) =
+      r.eval (fun j => if j = i then false else decide (y ∈ sides j)) := by
+  refine h.mono fun y hy => ?_
+  rcases faceAt_cases e with ⟨a, b, o, ha, hb⟩ | ⟨-, k⟩
+  · have fills : ∀ v, Fills (fun j => if j = i then v else decide (y ∈ sides j)) (fun j => if j = i then some v else within j) := by
+      intro v j w k
+      dsimp only at k ⊢
+      split_ifs at k ⊢ with c
+      · exact Option.some.inj k
+      · rw [Bool.eq_iff_iff, decide_eq_true_iff]; exact hy j w c k
+    split_ifs at o with c
+    rw [settle_spec hn (fills true) ha, settle_spec hn (fills false) hb, c]
+  · refine idle_spec hn (by simp) (fun j v c w => ?_) k
+    rw [if_neg c] at w
+    rw [Bool.eq_iff_iff, decide_eq_true_iff]; exact hy j v c w
+
+open Classical in
+/-- And where the sides of all the others are told, the solid has no boundary there. -/
+theorem faceAt_none_told {sides : ℕ → Set X} {r : Rule} {n i : ℕ} {within : ℕ → Option Bool} {x : X}
+    (hn : ∀ i ∈ r.uses, i < n) (h : Near sides within i x) (all : ∀ j ∈ r.uses, j ≠ i → (within j).isSome)
+    (e : faceAt r n i within = some none) : x ∉ frontier (body sides r) := by
+  have k : ∀ᶠ y in 𝓝 x, (y ∈ body sides r ↔ r.eval (fun j => if j = i then true else (within j).getD false) = true) := by
+    filter_upwards [faceAt_none hn h e, h] with y one hy
+    have own : ∀ v, r.eval (fun j => if j = i then v else decide (y ∈ sides j)) = r.eval (fun j => if j = i then v else (within j).getD false) :=
+      fun v => Rule.eval_congr fun j m => by
+        split_ifs with c
+        · rfl
+        · obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 (all j m c)
+          rw [hw, Option.getD_some, Bool.eq_iff_iff, decide_eq_true_iff]; exact hy j w c hw
+    have here : r.eval (fun j => decide (y ∈ sides j)) = r.eval (fun j => if j = i then decide (y ∈ sides i) else decide (y ∈ sides j)) :=
+      Rule.eval_congr fun j _ => by split_ifs with c <;> simp [*]
+    change Rule.eval _ r = true ↔ _
+    rw [here, ← own]
+    cases decide (y ∈ sides i) with
+    | true => rfl
+    | false => rw [one]
+  cases v : r.eval (fun j => if j = i then true else (within j).getD false) with
+  | true => rw [v] at k; rw [frontier_congr (B := Set.univ) (k.mono fun y z => by simpa using z)]; simp
+  | false => rw [v] at k; rw [frontier_congr (B := ∅) (k.mono fun y z => by simpa using z)]; simp
 
 /-- **Where `faceAt` finds a face, the boundary is the surface,** with the solid within it or out of it as it says. -/
 theorem faceAt_some {sides : ℕ → Set X} {r : Rule} {n i : ℕ} {within : ℕ → Option Bool} {x : X} {v : Bool}
     (hn : ∀ i ∈ r.uses, i < n) (h : Near sides within i x) (e : faceAt r n i within = some (some v)) :
     (x ∈ frontier (body sides r) ↔ x ∈ frontier (sides i)) ∧ ∀ᶠ y in 𝓝 x, (y ∈ body sides r ↔ (y ∈ sides i ↔ v = true)) := by
-  obtain ⟨a, b, o, k⟩ := faceAt_near hn h e
+  rcases faceAt_cases e with ⟨a, b, o, ha, hb⟩ | ⟨o, -⟩
+  swap; · cases o
+  have k := faceAt_near hn h ha hb
   split_ifs at o with c
   obtain rfl := Option.some.inj o
   have k : ∀ᶠ y in 𝓝 x, (y ∈ body sides r ↔ (y ∈ sides i ↔ v = true)) := k.mono fun y z => by
