@@ -124,7 +124,7 @@ def Track.of (f : Path) (n : Nat) : Track :=
   ⟨f, q, (Array.range n).foldl (fun (m : Float) (i : Nat) => max m (q[i + 1]! - q[i]!).len) 0⟩
 
 /-- `nearestIn f p t lo hi` is the parameter of the curve `f` nearest to `p`, between the parameters `lo` and `hi`, where
-the curve is farther, starting from `t`. We use **Newton's method** on the distance's first and second derivatives, and
+the curve is farther, starting from `t`. We use Newton's method on the distance's first and second derivatives, and
 bisect where a step leaves the bracket or finds no minimum. The second derivative matters. From a point near the
 curve's center of curvature it is close to zero, and any step that ignores it stops well short. -/
 def nearestIn (f : Path) (p : Pt) (t lo hi : Float) : Float := Id.run do

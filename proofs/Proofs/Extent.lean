@@ -1,9 +1,22 @@
-/-
-A solid's volume lies between the two numbers the kernel gives for it as a whole, and the bounding box assigned to
-each primitive shape contains it.
--/
 import LeanKernel.Ops
 import Proofs.Bounds
+
+/-!
+# Volume bounds and bounding boxes
+
+This file proves that a solid's volume lies between the two numbers the kernel gives for it as a whole, and that the
+bounding box assigned to each primitive shape contains the shape.
+
+## Main statements
+
+* `LeanKernel.Solid.volumeBetween_spec`: a solid's volume lies between the two numbers the kernel gives.
+* `LeanKernel.Solid.block_boxed`, `LeanKernel.Solid.ball_boxed`, `LeanKernel.Solid.cylinder_boxed`,
+  `LeanKernel.Solid.ring_boxed`: blocks, balls, cylinders and tori lie in their bounding boxes.
+
+## Tags
+
+bounding box, volume, interval arithmetic, torus, cylinder
+-/
 
 open MeasureTheory
 
@@ -200,7 +213,7 @@ theorem square_reach {e a : V3 ℝ} {r : ℝ} (r0 : 0 ≤ r) (A : 0 < a.dot a) (
   · have := k (x := e.z) (y := e.x) (z := e.y) (u := a.z) (v := a.x) (w := a.y) (by linarith) (by linarith) (by linarith)
     rwa [show a.z * a.z + a.x * a.x + a.y * a.y = a.x * a.x + a.y * a.y + a.z * a.z by ring] at this
 
-/-- The extent the kernel computes is at least that large. -/
+/-- The extent that the kernel computes is at least as large as the reach in `square_reach`. -/
 theorem reach_spec {a : P3} (ha : a.Fit) {x r : Surd} (hx : x.Fit) (hr : r.Fit) (r0 : 0 ≤ r.val) (n : x.val * x.val ≤ a.real.dot a.real) :
     r.val * √(1 - x.val * x.val / a.real.dot a.real) ≤ ((if (1 - x * x / a.dot a).isZero then 0 else
       Iv.up (up r * (Iv.sqrtOfSquare (.ofSurd (1 - x * x / a.dot a))).hi) : ℚ) : ℝ) := by
@@ -218,7 +231,8 @@ theorem reach_spec {a : P3} (ha : a.Fit) {x r : Surd} (hx : x.Fit) (hr : r.Fit) 
     push_cast
     exact mul_le_mul (up_spec hr) (Iv.sqrtOfSquare_spec Iv.bits (Iv.ofSurd_spec Iv.bits f.real) v0).2 (Real.sqrt_nonneg _) (r0.trans (up_spec hr))
 
-/-- Between the two ends of an axis, in each coordinate, and no further from it than `g`. -/
+/-- A coordinate of a point between the two ends of an axis, and no further from it than `g`, lies in the hull of the
+intervals of the two ends, enlarged by `g`. -/
 theorem mid {i j : Iv} {t u v d x : ℝ} {g : ℚ} (t0 : 0 ≤ t) (t1 : t ≤ 1) (I : i.Holds u) (J : j.Holds (u + v))
     (D : -(g : ℝ) ≤ d ∧ d ≤ g) (e : x = u + t * v + d) :
     ((min i.lo j.lo - g : ℚ) : ℝ) ≤ x ∧ x ≤ ((max i.hi j.hi + g : ℚ) : ℝ) := by
@@ -261,7 +275,7 @@ theorem cylinder_boxed {p q : P3} {r : Surd} (hp : p.Fit) (hq : q.Fit) (hr : r.F
   rw [(is_alike.dot (is_real ha) (is_real hq)).2] at m2
   have m3 : (V3.real (-a)).dot (V3.at_ s) - (-(a.dot p)).val ≤ 0 := m3
   rw [real_neg, Surd.val_neg, (is_alike.dot (is_real ha) (is_real hp)).2] at m3
-  -- A component along the axis, and the rest perpendicular to it.
+  -- We split `w` into a component along the axis and the rest, which is perpendicular to it.
   obtain ⟨t, ht⟩ : ∃ t, t = a.real.dot w / a.real.dot a.real := ⟨_, rfl⟩
   have ht' : a.real.dot w = t * a.real.dot a.real := by rw [ht, div_mul_cancel₀ _ A.ne']
   have wx : w.x = s 0 - p.real.x := rfl

@@ -1,8 +1,8 @@
-"""page.py, run in brep-bench's folder: builds its site (site/) with leancad's new results next to every
-other kernel's results as currently on brepbench.org.
+"""Run in brep-bench's folder, this script builds its site in site/, with leancad's new results next to every
+other kernel's results as they are on brepbench.org now.
 
-The bench's own harness/site.py generates the pages. For the other kernels only the leaderboard (board.json)
-is fetched; their per-case results stay on brepbench.org and are linked there."""
+The bench's own harness/site.py generates the pages. For the other kernels we fetch only the leaderboard,
+board.json. Their per-case results stay on brepbench.org, and the pages link to them there."""
 import importlib.util
 import json
 import urllib.request
@@ -10,14 +10,14 @@ from pathlib import Path
 
 THEIRS = "https://brepbench.org"
 OURS = "leancad"
-# fields of a kernel's results whose values are indices into one of the board's tables
+# The fields of a kernel's results whose values are indices into one of the board's tables.
 TABLES = {"why": "reasons", "workaround": "workarounds", "elegance": "elegance",
           "stepWhy": "stepReasons"}
 
 
 def joined(ours, theirs):
-    """The board `ours` with the other kernels from `theirs` added: their results reordered to match our
-    cases (cases they lack are marked missing), and their table indices remapped into our tables."""
+    """The board `ours` with the other kernels from `theirs` added. Their results are reordered to match our
+    cases, with the cases they lack marked missing, and their table indices are remapped into our tables."""
     if ours["outcomes"] != theirs["outcomes"] or ours["stepVerdicts"] != theirs["stepVerdicts"]:
         raise ValueError("brepbench.org's board is of another form than this harness's")
     at = {case[0]: i for i, case in enumerate(theirs["cases"])}
@@ -44,7 +44,7 @@ def joined(ours, theirs):
 
 
 def put(path, old, new):
-    """Replaces every `old` in the file with `new`; raises if `old` is not present."""
+    """Replace every `old` in the file at `path` with `new`. Raise an error if `old` is not present."""
     text = path.read_text(encoding="utf-8")
     if old not in text:
         raise ValueError(f"{path}: no {old!r}")
@@ -55,7 +55,7 @@ def main():
     spec = importlib.util.spec_from_file_location("bench_site", "harness/site.py")
     bench = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bench)
-    # the repository holding the cases that were run
+    # The repository that holds the cases that were run.
     bench.REPO = "https://github.com/rvdende/brep-bench"
     made = bench.board
 

@@ -1,11 +1,30 @@
-/-
-The kernel's polynomials are Mathlib's polynomials over the reals their coefficients denote: sums, products,
-derivatives, values, and remainders of division.
--/
 import LeanKernel.Alg
 import Proofs.Nested
 import Mathlib.Algebra.Polynomial.Derivative
 import Mathlib.Algebra.Polynomial.Div
+
+/-!
+# Polynomials
+
+This file proves that the kernel's polynomials are Mathlib's polynomials over the reals that their coefficients
+denote. We prove this for sums, products, derivatives, values, and remainders of division.
+
+## Main definitions
+
+* `LeanKernel.Poly.row`: a list of coefficients as a polynomial, starting from the constant term.
+* `LeanKernel.Poly.Fit`: the coefficients of a polynomial are fit, and the last one is nonzero.
+
+## Main statements
+
+* `LeanKernel.Poly.add_spec`, `LeanKernel.Poly.mul_spec`: sums and products.
+* `LeanKernel.Poly.deriv_spec`: derivatives.
+* `LeanKernel.Poly.eval_spec`: values.
+* `LeanKernel.Poly.divMod_spec`: division with remainder.
+
+## Tags
+
+polynomial, coefficient list, derivative, polynomial division
+-/
 
 open Polynomial
 
@@ -20,7 +39,7 @@ noncomputable def real (p : Poly) : ℝ[X] := row p.c
 
 def FitRow (l : List Surd) : Prop := ∀ a ∈ l, a.Fit
 
-/-- Its coefficients are fit, and the last one is nonzero. -/
+/-- A polynomial is fit when its coefficients are fit and the last one is nonzero. -/
 def Fit (p : Poly) : Prop := FitRow p.c ∧ ∀ a ∈ p.c.getLast?, a.val ≠ 0
 
 @[simp] theorem row_nil : row [] = 0 := rfl
@@ -191,7 +210,7 @@ theorem eval_spec {p : Poly} {x : Surd} (hp : p.Fit) (hx : x.Fit) : (p.eval x).F
     exact ⟨(Surd.add_fit this.head m.1).1, by rw [Surd.val_add, Surd.val_mul hx.real i.1.real, i.2]; simp⟩
 
 theorem deriv_spec {p : Poly} (hp : p.Fit) : (deriv p).Fit ∧ (deriv p).real = derivative p.real := by
-  -- Each coefficient times its index, with indices starting at `n`.
+  -- We multiply each coefficient by its index, with indices starting at `n`.
   have key : ∀ (l : List Surd) (n : ℕ), FitRow l →
       FitRow ((l.zipIdx n).map fun (a, i) => Surd.ofRat (i : ℚ) * a) ∧
         row ((l.zipIdx n).map fun (a, i) => Surd.ofRat (i : ℚ) * a) = C (n : ℝ) * row l + X * derivative (row l) := by
@@ -311,7 +330,7 @@ theorem divMod_spec {a b : Poly} (ha : a.Fit) (hb : b.Fit) (b0 : b.real ≠ 0) :
           rw [w.2.2, List.length_append, List.length_replicate, List.length_map]; omega
         dsimp only
         generalize hl : both (fun x y => x - y) r.c (List.replicate (r.c.length - b.c.length) (0 : Surd) ++ b.c.map fun x => r.lead / b.lead * x) = l at w W len
-        -- Its last coefficient is zero and can be dropped.
+        -- The last coefficient is zero, so we drop it.
         have top : row (l.take (r.c.length - 1)) = row l := by
           have rl : 0 < r.c.length := by omega
           obtain ⟨m, z, e⟩ : ∃ m z, l = m ++ [z] :=

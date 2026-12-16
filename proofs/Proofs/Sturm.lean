@@ -1,10 +1,3 @@
-/-
-Sturm's theorem, as generalized by Tarski: the sign changes along a remainder sequence at one number, minus those at
-another, count the roots of the first polynomial between the two, each weighted by the sign of another polynomial there.
-
-Along the line, the sign changes change only at a root of the first polynomial, and there by that sign. So the sign
-changes and the roots passed so far, taken together, are the same everywhere.
--/
 import Mathlib.Analysis.Polynomial.Basic
 import Mathlib.Topology.LocallyConstant.Basic
 import Mathlib.Topology.Algebra.Polynomial
@@ -12,6 +5,33 @@ import Mathlib.Topology.Order.LocalExtr
 import Mathlib.Algebra.Polynomial.Derivative
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Tactic
+
+/-!
+# Sturm's theorem
+
+In this file we prove **Sturm's theorem**, as generalized by Tarski. The sign changes along a remainder sequence at one
+number, minus those at another, count the roots of the first polynomial between the two, each weighted by the sign of
+another polynomial there.
+
+## Main definitions
+
+* `Sturm.Linked`: a sequence in which every three consecutive entries satisfy `f + h = q g`.
+* `Sturm.S y l`: twice the number of sign changes along the sequence `l` at `y`.
+
+## Main statements
+
+* `Sturm.S_root`: at a simple root of `p`, the sign-change count changes by the sign of `q` there.
+* `Sturm.tarski`: **Sturm's theorem**, as generalized by Tarski.
+
+## Implementation notes
+
+Along the line, the number of sign changes changes only at a root of the first polynomial, and there by that sign. So
+the sign changes and the roots passed so far, taken together, are the same everywhere.
+
+## Tags
+
+Sturm sequence, Sturm–Tarski theorem, real roots, sign changes, Tarski query
+-/
 
 open Polynomial Topology Filter
 
@@ -24,7 +44,7 @@ inductive Linked : List ℝ[X] → Prop
 
 noncomputable def sg (f : ℝ[X]) (y : ℝ) : ℤ := (SignType.sign (f.eval y) : ℤ)
 
-/-- Twice the number of sign changes along a sequence at `y`, a zero counting as half a change from either sign. -/
+/-- Twice the number of sign changes along a sequence at `y`. A zero counts as half a change from either sign. -/
 noncomputable def S (y : ℝ) : List ℝ[X] → ℤ
   | f :: g :: l => |sg f y - sg g y| + S y (g :: l)
   | _ => 0
@@ -136,7 +156,7 @@ theorem S_root {c : ℝ} (h : Linked (p :: derivative p * q :: l)) (hp : p.eval 
   have right : ∀ᶠ y in 𝓝[>] c, sg (X - C c) y = 1 := eventually_nhdsWithin_of_forall fun y (hy : c < y) => by
     simp only [sg, eval_sub, eval_X, eval_C]; rw [sign_pos (by linarith)]; rfl
   by_cases hq : q.eval c = 0
-  · -- All of them are zero there: with that factor divided out, the count is locally constant.
+  · -- All of them are zero there. With that factor divided out, the count is locally constant.
     obtain ⟨v, m, hv, e⟩ := h.divide hp (by simp [hq])
     have vu : v = u := mul_left_cancel₀ (X_sub_C_ne_zero c) (by rw [← hu]; simp at e; exact e.1.symm)
     have n := S_near hv (c := c) (by rw [vu, du]; exact hd)
@@ -194,16 +214,16 @@ theorem glue {G : ℝ → ℤ} (h : ∀ c, ∃ v, ∀ᶠ y in 𝓝[≠] c, G y =
   rw [← same (ha.filter_mono nhdsWithin_le_nhds), ← same (hb.filter_mono nhdsWithin_le_nhds)]
   exact lc.apply_eq_of_preconnectedSpace a b
 
-/-- Sturm's theorem, as generalized by Tarski. -/
+/-- **Sturm's theorem**, as generalized by Tarski. -/
 theorem tarski (h : Linked (p :: derivative p * q :: l)) (p0 : p ≠ 0) (once : ∀ c, p.eval c = 0 → (derivative p).eval c ≠ 0)
     {a b : ℝ} (ab : a ≤ b) (ha : p.eval a ≠ 0) (hb : p.eval b ≠ 0) :
     S a (p :: derivative p * q :: l) - S b (p :: derivative p * q :: l) =
       2 * ∑ c ∈ p.roots.toFinset with a < c ∧ c < b, sg q c := by
   classical
-  -- The sign changes, together with twice the signs at the roots passed.
+  -- We take the sign changes together with twice the signs at the roots passed.
   let P : ℝ → ℤ := fun t => ∑ c ∈ p.roots.toFinset with c < t, sg q c
   have mem : ∀ {c}, c ∈ p.roots.toFinset ↔ p.eval c = 0 := by simp [p0]
-  -- Near a point, there is no root other than the point itself.
+  -- Near a point there is no root other than the point itself.
   have alone : ∀ c, ∀ᶠ y in 𝓝 c, ∀ r ∈ p.roots.toFinset, r ≠ c → (r < y ↔ r < c) := by
     intro c
     rw [eventually_all_finset]

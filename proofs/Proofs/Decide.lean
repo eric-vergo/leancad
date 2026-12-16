@@ -1,12 +1,33 @@
-/-
-What the kernel decides about a recipe from the sides it knows (`Brep.tell`, `settle`, `idle`, `faceAt`) holds for the
-recipe's point set, whatever the unknown sides are, and as a statement about its frontier.
--/
 import LeanKernel.Brep
 import Mathlib.Topology.Closure
 import Mathlib.Topology.Neighborhoods
 import Mathlib.Topology.NhdsWithin
 import Mathlib.Tactic
+
+/-!
+# Deciding a recipe from known sides
+
+This file proves that what the kernel decides about a recipe from the sides it knows (`Brep.tell`, `settle`, `idle`,
+`faceAt`) holds for the recipe's point set, whatever the unknown sides are. It also holds as a statement about the
+point set's frontier.
+
+## Main definitions
+
+* `LeanKernel.Brep.Fills f within`: `f` is an assignment of sides consistent with everything known about them.
+* `LeanKernel.Brep.body sides r`: the point set of a recipe.
+
+## Main statements
+
+* `LeanKernel.Brep.tell_spec`, `LeanKernel.Brep.settle_spec`: what `tell` and `settle` return holds for any
+  assignment of the unknown sides.
+* `LeanKernel.Brep.idle_spec`: where a surface is idle, its side makes no difference to the recipe.
+* `LeanKernel.Brep.faceAt_none`: where `faceAt` finds no face, the surface is not a boundary.
+* `LeanKernel.Brep.faceAt_some`: where `faceAt` finds a face, the solid's boundary is the surface.
+
+## Tags
+
+recipe, CSG, Boolean formula, frontier, face classification
+-/
 
 open Topology
 
@@ -216,7 +237,7 @@ theorem fills_near {sides : ℕ → Set X} {i : ℕ} {within : ℕ → Option Bo
   · rw [c, hv]; exact Option.some.inj k
   · rw [Bool.eq_iff_iff, decide_eq_true_iff]; exact hy j w c k
 
-/-- What `faceAt` decides from: the recipe's value on either side of the surface, or the fact that the side makes no
+/-- `faceAt` decides from the recipe's value on either side of the surface, or from the fact that the side makes no
 difference. -/
 theorem faceAt_cases {r : Rule} {n i : ℕ} {within : ℕ → Option Bool} {o : Option Bool} (e : faceAt r n i within = some o) :
     (∃ a b : Bool, (o = if a = b then none else some a) ∧ settle r (fun j => if j = i then some true else within j) n = some a ∧
@@ -240,8 +261,8 @@ theorem faceAt_near {sides : ℕ → Set X} {r : Rule} {n i : ℕ} {within : ℕ
   · rw [settle_spec hn (fills_near hy (by simp [m])) hb]
 
 open Classical in
-/-- Where `faceAt` finds no face, the surface is not a boundary: near that point the solid is the same whichever side of
-the surface is taken. -/
+/-- Where `faceAt` finds no face, the surface is not a boundary. Near that point, the solid is the same whichever side
+of the surface is taken. -/
 theorem faceAt_none {sides : ℕ → Set X} {r : Rule} {n i : ℕ} {within : ℕ → Option Bool} {x : X}
     (hn : ∀ i ∈ r.uses, i < n) (h : Near sides within i x) (e : faceAt r n i within = some none) :
     ∀ᶠ y in 𝓝 x, r.eval (fun j => if j = i then true else decide (y ∈ sides j)) =

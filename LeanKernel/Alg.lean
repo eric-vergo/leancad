@@ -128,8 +128,8 @@ def above (x : Surd) : Nat := (Iv.ofSurd x).hi.ceil.toNat
 /-- The sum of the absolute values of the coefficients of `p`. -/
 def size (p : Poly) : Surd := p.c.foldl (fun acc a => acc + a.abs) (0 : Surd)
 
-/-- `apart p ch` is a `d` such that no two roots of `p` are within `2^-d` of each other. Here `p` has no
-repeated roots and `ch` is the chain of `p` and its derivative.
+/-- `apart p ch` is a `d` such that no two roots of `p` are within `2^-d` of each other. The polynomial `p`
+has no repeated roots, and `ch` is the chain of `p` and its derivative.
 
 By **Mahler's bound**, two roots of a polynomial of degree `n` and discriminant `D` are further apart than
 `√(3 |D|) / (n^(n/2+1) M^(n-1))`, and `M` is at most `size`. -/
@@ -161,8 +161,8 @@ deriving Repr, Inhabited
 namespace Poly
 
 /-- `isolate fuel p ch a b` lists the roots of `p` between `a` and `b` in increasing order, each alone in its own
-interval. Here `p` has no repeated roots and none at `a` or `b`, and `ch` is the chain of `p` and its derivative,
-which counts the roots.
+interval. The polynomial `p` has no repeated roots and none at `a` or `b`. The chain `ch` of `p` and its
+derivative counts the roots.
 
 We bisect the interval until it holds one root or none. A midpoint that is itself a root is returned as that
 number, and divided out of `p` for the two halves. The result is `none` if `fuel` runs out, which does not
@@ -240,7 +240,7 @@ def cmp (x y : Alg) : Int :=
   else if x.cmpRat y.lo ≤ 0 then -1
   else if x.cmpRat y.hi ≥ 0 then 1
   else
-    -- Here `x` lies inside the interval of `y`, where the polynomial of `y` changes sign once, at `y` itself.
+    -- Now `x` lies inside the interval of `y`, where the polynomial of `y` changes sign once, at `y` itself.
     let s := x.sign y.p
     if s = 0 then 0 else if s = (y.p.eval (Surd.ofRat y.lo)).sign then -1 else 1
 

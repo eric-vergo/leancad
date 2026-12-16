@@ -3,7 +3,7 @@
 #
 #   ./runsite.sh            http://localhost:8410, until Ctrl-C   (PORT=… for another port)
 #
-# It runs no benchmarks: ./bench.sh site does that and writes the results here.
+# It runs no benchmarks. Those come from ./bench.sh site, which writes the results here.
 set -u
 bench=${BREP_BENCH:-$(cd "$(dirname "$0")/.." && pwd)/brep-bench}; port=${PORT:-8410}
 case ${1:-} in -h|--help) sed -n '2,6s/^# \{0,1\}//p' "$0"; exit;; esac

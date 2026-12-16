@@ -1,14 +1,31 @@
-/-
-An elliptic integral lies in the kernel's enclosure of it. Over angles it is `∫ w(cos θ) √(p cos² θ + q cos θ + r) dθ`;
-substituting the tangent of the half angle makes it an integral of polynomials, whose enclosure is proved.
--/
 import Proofs.Quadrature
+
+/-!
+# Elliptic integrals
+
+This file proves that an elliptic integral lies in the kernel's enclosure of it. Over angles the integral is
+$\int w(\cos θ) \sqrt{p \cos^2 θ + q \cos θ + r}\,dθ$. Substituting the tangent of the half angle turns it into an
+integral of polynomials, whose enclosure is proved.
+
+## Main definitions
+
+* `LeanKernel.Swing.val`: the value of the integral that a `Swing` denotes.
+
+## Main statements
+
+* `LeanKernel.by_tangent`: the substitution of the tangent of the half angle.
+* `LeanKernel.Swing.enclose_spec`: an integral lies in its enclosure.
+
+## Tags
+
+elliptic integral, half-angle substitution, Weierstrass substitution, interval enclosure
+-/
 
 open MeasureTheory Set intervalIntegral Real
 
 namespace LeanKernel
 
-/-- A number the kernel has computed, and its real value. -/
+/-- `x.Eq v` says that `x` is a number the kernel has computed and that `v` is its real value. -/
 def Surd.Eq (x : Surd) (v : ℝ) : Prop := x.Fit ∧ x.val = v
 
 theorem eqOf (q : ℚ) : (Surd.ofRat q).Eq q := ⟨Surd.fit_ofRat q, Surd.val_ofRat q⟩
@@ -28,7 +45,7 @@ theorem Surd.Eq.neg_iff {x : Surd} {v : ℝ} (a : x.Eq v) : x.sign < 0 ↔ v < 0
   have z : ∀ s : SignType, (s : ℤ) < 0 ↔ s = -1 := by decide
   rw [Surd.sign_spec a.1, z, sign_eq_neg_one_iff, a.2]
 
-/-- What the square root is multiplied by. -/
+/-- The factor that multiplies the square root. -/
 noncomputable def Weight.val : Weight → ℝ → ℝ
   | .one, _ => 1
   | .cos, s => s
@@ -38,14 +55,14 @@ noncomputable def Weight.val : Weight → ℝ → ℝ
 /-- The integrand, in terms of the angle's cosine. -/
 noncomputable def swung (w : ℝ → ℝ) (p q r : ℝ) (θ : ℝ) : ℝ := w (cos θ) * √(p * cos θ ^ 2 + q * cos θ + r)
 
-/-- The value it denotes. -/
+/-- The value of the integral that `x` denotes. -/
 noncomputable def Swing.val (x : Swing) : ℝ := ∫ θ in arccos x.hi.val..arccos x.lo.val, swung x.weight.val x.p.val x.q.val x.r.val θ
 
 theorem cos_two_arctan (t : ℝ) : cos (2 * arctan t) = (1 - t ^ 2) / (1 + t ^ 2) := by
   have p : 0 < 1 + t ^ 2 := by positivity
   rw [cos_two_mul, cos_arctan, div_pow, one_pow, sq_sqrt p.le]; field_simp; ring
 
-/-- Substituting the tangent of the half angle. -/
+/-- The substitution of the tangent of the half angle. -/
 theorem by_tangent {w : ℝ → ℝ} {p q r s₀ s₁ : ℝ} (hw : ContinuousOn w (Icc (-1) 1)) (h0 : 0 ≤ s₀) (h : s₀ ≤ s₁) (h1 : s₁ ≤ 1) :
     ∫ θ in arccos s₁..arccos s₀, swung w p q r θ = ∫ t in √((1 - s₁) / (1 + s₁))..√((1 - s₀) / (1 + s₀)),
       w ((1 - t ^ 2) / (1 + t ^ 2)) * √(p * ((1 - t ^ 2) / (1 + t ^ 2)) ^ 2 + q * ((1 - t ^ 2) / (1 + t ^ 2)) + r) * (2 / (1 + t ^ 2)) := by
@@ -71,11 +88,11 @@ theorem from_back {w w' : ℝ → ℝ} {p q r s₀ s₁ : ℝ} (hw : ∀ s, w' s
 
 namespace Swing
 
-/-- Fit numbers, the cosines in increasing order, and `k` greater than 1. -/
+/-- A `Swing` is fit when its numbers are fit, its cosines are in increasing order, and its `k` is greater than 1. -/
 def Fit (x : Swing) : Prop := x.p.Fit ∧ x.q.Fit ∧ x.r.Fit ∧ x.lo.Fit ∧ x.hi.Fit ∧ -1 ≤ x.lo.val ∧ x.lo.val ≤ x.hi.val ∧ x.hi.val ≤ 1 ∧
   ∀ k, x.weight = .«over» k → k.Fit ∧ 1 < k.val
 
-/-- `n` bits are enough to distinguish its `k` from 1. -/
+/-- `x.Told n` says that `n` bits are enough to distinguish the `k` of `x` from 1. -/
 def Told (x : Swing) (n : ℕ) : Prop := ∀ k, x.weight = .«over» k → 0 < (Fix.ofRat (3 * n) (Iv.ofSurd (k - 1) (3 * n)).lo).lo
 
 variable {x : Swing} {n : ℕ}
@@ -87,7 +104,7 @@ theorem one_eq : (1 : Surd).Eq 1 := ⟨Surd.fit_ofRat 1, by rw [show (1 : Surd) 
 theorem zero_eq : (0 : Surd).Eq 0 := ⟨Surd.fit_ofRat 0, by rw [show (0 : Surd) = Surd.ofRat 0 from rfl, Surd.val_ofRat]; simp⟩
 theorem two_eq : (2 : Surd).Eq 2 := ⟨Surd.fit_ofRat 2, by rw [show (2 : Surd) = Surd.ofRat 2 from rfl, Surd.val_ofRat]; simp⟩
 
-/-- What the square root is multiplied by, measured from one side or the other. -/
+/-- The factor that multiplies the square root, with the angle measured from one side or the other. -/
 noncomputable def facing (w : Weight) (back : Bool) (s : ℝ) : ℝ := w.val (if back then -s else s)
 
 /-- The two endpoints in terms of the half angle's tangent, and what is under the square root. -/
@@ -141,7 +158,7 @@ theorem part_spec (h : x.Fit) (told : x.Told n) (back : Bool) {lo hi : Surd} {v�
       x.p - (if back then -x.q else x.q) + x.r].map fun x => Iv.ofSurd x (3 * n)) U :=
     .cons (of ((hp.add hq').add hr)) (.cons (of zero_eq) (.cons (of (two_eq.mul (hr.sub hp))) (.cons (of zero_eq)
       (.cons (of ((hp.sub hq').add hr)) .nil))))
-  -- What is under the square root is that polynomial divided by the square of `1 + t²`.
+  -- The radicand is that polynomial divided by the square of `1 + t²`.
   have root : ∀ t : ℝ, √(x.p.val * ((1 - t ^ 2) / (1 + t ^ 2)) ^ 2 + q * ((1 - t ^ 2) / (1 + t ^ 2)) + x.r.val) =
       √(polyVal U t) / (1 + t ^ 2) := fun t => by
     have p : 0 < 1 + t ^ 2 := by positivity
@@ -228,7 +245,7 @@ theorem part_spec (h : x.Fit) (told : x.Told n) (back : Bool) {lo hi : Surd} {v�
         have q : 0 < (k.val - 1) + (k.val + 1) * t ^ 2 := by nlinarith
         simp only [facing, Weight.val, ite_true, d, e]; simp only [polyVal, List.foldr]; field_simp; ring
 
-/-- An integral lies in its enclosure, provided the bits are enough to distinguish it from a divergent one. -/
+/-- An integral lies in its enclosure, provided that the bits are enough to distinguish it from a divergent one. -/
 theorem enclose_spec (h : x.Fit) (told : x.Told n) : (x.enclose n).Holds x.val := by
   obtain ⟨-, -, -, hlo, hhi⟩ := h.eqs
   have l := h.2.2.2.2.2.1; have le := h.2.2.2.2.2.2.1; have g := h.2.2.2.2.2.2.2.1

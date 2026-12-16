@@ -1,9 +1,22 @@
-/-
-Where a line, a circle, an ellipse, a parabola or a hyperbola meets a surface: every intersection point, exactly once,
-whatever the surface's degree.
--/
 import Proofs.Roots
 import Proofs.Placed
+
+/-!
+# Curves meeting surfaces
+
+In this file we prove that the kernel finds every point where a line, a circle, an ellipse, a parabola or a hyperbola
+meets a surface, exactly once, whatever the surface's degree.
+
+## Main statements
+
+* `LeanKernel.meetsLine_spec`: every point where a line meets a surface is found.
+* `LeanKernel.meetsRound_spec`: every point where a circle or an ellipse meets a surface is found.
+* `LeanKernel.meetsBow_spec`: every point where a parabola or a branch of a hyperbola meets a surface is found.
+
+## Tags
+
+curve-surface intersection, line, conic, polynomial roots, half-angle substitution
+-/
 
 open Polynomial
 
@@ -13,7 +26,7 @@ theorem fitrow {l : List Surd} (h : ∀ a ∈ l, a.Fit) : Poly.FitRow l := h
 
 /-! ### Along a line -/
 
-/-- A polynomial and its value at `t`. -/
+/-- `At t p x` says that `p` is a fit polynomial whose value at `t` is `x`. -/
 def At (t : ℝ) (p : Poly) (x : ℝ) : Prop := p.Fit ∧ p.real.eval t = x
 
 theorem at_alike (t : ℝ) : Alike (At t) where
@@ -39,7 +52,7 @@ theorem meetsLine_spec {s : Surf} (hs : s.Fit) {p d : P3} (hp : p.Fit) (hd : d.F
 
 /-! ### Around a closed curve -/
 
-/-- A polynomial over a power of `1 + t²`, and its value at `t`. -/
+/-- `Turned.At t a x` says that `a` is a fit polynomial over a power of `1 + t²` whose value at `t` is `x`. -/
 def Turned.At (t : ℝ) (a : Turned) (x : ℝ) : Prop := a.num.Fit ∧ a.num.real.eval t = x * (1 + t ^ 2) ^ a.k
 
 theorem lift_spec {t x : ℝ} {a : Turned} (h : a.At t x) {k : ℕ} (hk : a.k ≤ k) :
@@ -115,8 +128,9 @@ theorem forall2_filter {α β : Type*} {R : α → β → Prop} {f : α → Bool
     · rw [List.filter_cons_of_pos c, List.filter_cons_of_pos (by simpa using e.1 c)]; exact .cons r i
     · rw [List.filter_cons_of_neg c, List.filter_cons_of_neg (by simpa using fun k => c (e.2 k))]; exact i
 
-/-- Every point where a circle or an ellipse meets a surface is found exactly once: those on the half centred on `u`,
-its two endpoints included, and those on the half centred on `-u`, each by the tangent of half its angle from there. -/
+/-- Every point where a circle or an ellipse meets a surface is found exactly once. The points on the half centred on
+`u`, its two endpoints included, and those on the half centred on `-u` are each given by the tangent of half their
+angle from there. -/
 theorem meetsRound_spec {s : Surf} (hs : s.Fit) {c u w : P3} (hc : c.Fit) (hu : u.Fit) (hw : w.Fit) {l : List (Bool × Alg)}
     (h : s.meetsRound c u w = some l) : ∃ (near far : List Alg) (ns fs : List ℝ),
       l = near.map (false, ·) ++ far.map (true, ·) ∧ List.Forall₂ Alg.Is near ns ∧ List.Forall₂ Alg.Is far fs ∧
@@ -153,7 +167,7 @@ theorem row3 {a b c : Surd} (ha : a.Fit) (hb : b.Fit) (hc : c.Fit) (t : ℝ) :
   have r := Poly.trim_spec (l := [a, b, c]) (fun x m => by simp at m; rcases m with rfl | rfl | rfl <;> assumption)
   exact ⟨r.1, by rw [r.2.1]; simp; ring⟩
 
-/-- A polynomial over a power of `t`, and its value at `t`. -/
+/-- `Over.At t a x` says that `a` is a fit polynomial over a power of `t` whose value at `t` is `x`. -/
 def Over.At (t : ℝ) (a : Over) (x : ℝ) : Prop := a.num.Fit ∧ a.num.real.eval t = x * t ^ a.k
 
 theorem zeros_spec {p : Poly} (hp : p.Fit) (z : p.isZero = false) (t : ℝ) : ∀ n : ℕ,
@@ -196,7 +210,8 @@ theorem over_alike (t : ℝ) : Alike (Over.At t) where
     have s := Poly.const_spec h
     exact ⟨s.1, by change (Poly.const _).real.eval t = _ * _ ^ 0; rw [s.2, eval_C, pow_zero, mul_one]; rfl⟩
 
-/-- The point at `t` on the parabola `c + t u + t² w`, or (`back`) on the hyperbola `c + t u + t⁻¹ w`. -/
+/-- The point at `t` on the parabola `c + t u + t² w`. When `back` holds, it is the point on the hyperbola
+`c + t u + t⁻¹ w` instead. -/
 noncomputable def bowAt (c u w : V3 ℝ) (back : Bool) (t : ℝ) : V3 ℝ := c + u.smul t + w.smul (if back then t⁻¹ else t ^ 2)
 
 theorem onBow_spec {s : Surf} (hs : s.Fit) {c u w : P3} (hc : c.Fit) (hu : u.Fit) (hw : w.Fit) (back : Bool) (t : ℝ) :
@@ -232,8 +247,8 @@ theorem onBow_spec {s : Surf} (hs : s.Fit) {c u w : P3} (hc : c.Fit) (hu : u.Fit
 /-- The point at `t` on the cubic `c + t² v + (t³ + b t) w`. -/
 noncomputable def cubeAt (c v w : V3 ℝ) (b t : ℝ) : V3 ℝ := c + v.smul (t ^ 2) + w.smul (t ^ 3 + b * t)
 
-/-- The polynomial along a cubic is the surface's polynomial at that point: the cubic meets the surface exactly where it
-is zero. -/
+/-- The polynomial along a cubic is the surface's polynomial at that point. So the cubic meets the surface exactly where
+it is zero. -/
 theorem onCube_spec {s : Surf} (hs : s.Fit) {c v w : P3} (hc : c.Fit) (hv : v.Fit) (hw : w.Fit) {b : Surd} (hb : b.Fit) (t : ℝ) :
     (s.onCube c v w b).Fit ∧ (s.onCube c v w b).real.eval t = s.poly (cubeAt c.real v.real w.real b.val t) := by
   have one : ∀ {c v w : Surd}, c.Fit → v.Fit → w.Fit →

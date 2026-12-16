@@ -52,7 +52,7 @@ def Shape.around (s : Shape) (n : Nat) (reach : Float) (f : Frame := {}) : Shape
 
 A face is a map from three parameters in $[0, 1]$ to a point of the body and a time. Together the parameters cover the
 face and the time span in whatever way is simplest: a rotating worm, for example, is treated as sliding, with its faces
-stationary around it. We find the envelope here, where the face touches the volume it sweeps. An edge is the same with
+stationary around it. We find the envelope, where the face touches the volume it sweeps. An edge is the same with
 two parameters. We leave out anything that does not reach the other body.
 
 We do not draw the body's positions at the start and end of the motion. This is for a motion that continues as it

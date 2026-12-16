@@ -1,7 +1,3 @@
-/-
-Each enclosure contains the number it encloses: sums, products, roots, exact numbers, π, arc tangents, arc cosines and
-inverse hyperbolic cosines.
--/
 import LeanKernel.Interval
 import Proofs.Nested
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Arctan
@@ -10,9 +6,32 @@ import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.SpecialFunctions.Arcosh
 import Mathlib.Analysis.SpecialFunctions.Artanh
 
+/-!
+# Interval enclosures
+
+This file proves that each enclosure contains the number it encloses. We treat sums, products, roots, exact numbers,
+`π`, arc tangents, arc cosines and inverse hyperbolic cosines.
+
+## Main definitions
+
+* `LeanKernel.Iv.Holds a x`: the number `x` is in the enclosure `a`.
+
+## Main statements
+
+* `LeanKernel.Iv.holds_add`, `LeanKernel.Iv.holds_mul`: sums and products.
+* `LeanKernel.Iv.ofSurd_spec`: the enclosure of an exact number contains it.
+* `LeanKernel.Iv.piTo_spec`: the enclosure of `π` contains it.
+* `LeanKernel.Iv.atan_spec`, `LeanKernel.Iv.acos_spec`, `LeanKernel.Iv.acosh_spec`: arc tangents, arc cosines and
+  inverse hyperbolic cosines.
+
+## Tags
+
+interval arithmetic, enclosure, arc tangent, Machin's formula, alternating series
+-/
+
 namespace LeanKernel.Iv
 
-/-- The number is in the enclosure. -/
+/-- `a.Holds x` says that the number `x` is in the enclosure `a`. -/
 def Holds (a : Iv) (x : ℝ) : Prop := (a.lo : ℝ) ≤ x ∧ x ≤ a.hi
 
 theorem mkRat_real (a : ℤ) (n : ℕ) : ((mkRat a (2 ^ n) : ℚ) : ℝ) = a / 2 ^ n := by
@@ -165,7 +184,7 @@ theorem ofSurd_spec (n : ℕ) {x : Surd} (hx : x.Real) : (ofSurd x n).Holds x.va
 
 /-! ### Arc tangents -/
 
-/-- `x - x³/3 + x⁵/5 - …`, `n` terms. -/
+/-- The first `n` terms of the series `x - x³/3 + x⁵/5 - …` for the arc tangent. -/
 noncomputable def series (n : ℕ) (x : ℝ) : ℝ := ∑ k ∈ Finset.range n, (-1) ^ k * x ^ (2 * k + 1) / (2 * k + 1)
 
 theorem series_succ (n : ℕ) (x : ℝ) : series (n + 1) x = series n x + (-1) ^ n * x ^ (2 * n + 1) / (2 * n + 1) :=
@@ -246,7 +265,7 @@ theorem piTo_spec (n : ℕ) : (piTo n).Holds Real.pi := by
 
 theorem pi_spec : pi.Holds Real.pi := piTo_spec bits
 
-/-- Halving the angle, in terms of its tangent. -/
+/-- The tangent of half an angle, in terms of the tangent of the angle. -/
 theorem arctan_half {x : ℝ} (h : 0 ≤ x) : Real.arctan x = 2 * Real.arctan (x / (1 + √(1 + x ^ 2))) := by
   have s := Real.mul_self_sqrt (show 0 ≤ 1 + x ^ 2 by positivity)
   have s0 := Real.sqrt_nonneg (1 + x ^ 2)
@@ -380,7 +399,7 @@ theorem atanhSmall_spec {x : ℚ} (n : ℕ) (h : 0 ≤ x) (h1 : x < 1) : (atanhS
   · simpa using holds_ofRat x
   · simpa [rising] using holds_ofRat 0
 
-/-- Halving the hyperbolic angle, in terms of its hyperbolic tangent. -/
+/-- The hyperbolic tangent of half a hyperbolic angle, in terms of the hyperbolic tangent of the angle. -/
 noncomputable def halved (x : ℝ) : ℝ := x / (1 + √(1 - x ^ 2))
 
 theorem halved_spec {x : ℝ} (h : 0 ≤ x) (h1 : x < 1) :

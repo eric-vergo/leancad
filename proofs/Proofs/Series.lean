@@ -1,7 +1,3 @@
-/-
-Enclosures in integer multiples of `2⁻ᵇ`, and the fact that the kernel's series of them contain the coefficients of a
-function's power series.
--/
 import LeanKernel.Integral
 import Proofs.Enclose
 import Mathlib.Analysis.Calculus.IteratedDeriv.Lemmas
@@ -9,11 +5,35 @@ import Mathlib.Analysis.Analytic.Constructions
 import Mathlib.Analysis.Calculus.FDeriv.Analytic
 import Mathlib.RingTheory.PowerSeries.Derivative
 
+/-!
+# Power series enclosures
+
+In this file we define enclosures in integer multiples of $2^{-b}$, and we prove that the kernel's series of them
+contain the coefficients of a function's power series.
+
+## Main definitions
+
+* `LeanKernel.Fix.Holds b a x`: the number `x` lies between the two endpoints of `a`.
+* `LeanKernel.taylor f x`: the power series of `f` about `x`.
+* `LeanKernel.stepped f x h`: the power series rescaled to steps of `h`.
+* `LeanKernel.Series.Holds`: each coefficient of a power series lies in the corresponding enclosure.
+
+## Main statements
+
+* `LeanKernel.taylor_mul`: the power series of a product is the product of the power series.
+* `LeanKernel.Series.mul_spec`, `LeanKernel.Series.div_spec`, `LeanKernel.Series.sqrt_spec`: products, quotients and
+  square roots of series contain those of the power series.
+
+## Tags
+
+power series, Taylor series, fixed point, interval enclosure
+-/
+
 namespace LeanKernel
 
 namespace Fix
 
-/-- A number lies between the two endpoints. -/
+/-- `a.Holds b x` says that `x` lies between the two endpoints of `a`. -/
 def Holds (b : ℕ) (a : Fix) (x : ℝ) : Prop := (a.lo : ℝ) ≤ x * 2 ^ b ∧ x * 2 ^ b ≤ a.hi
 
 variable {b : ℕ} {u v : Fix} {x y : ℝ}
@@ -97,7 +117,8 @@ theorem isqrt_le (n : ℕ) : (Flat.isqrt n : ℝ) ≤ √n :=
 theorem le_isqrt (n : ℕ) : √(n : ℝ) ≤ Flat.isqrt n + 1 :=
   Real.sqrt_le_iff.2 ⟨by positivity, by rw [sq]; exact_mod_cast (Flat.isqrt_spec n).2.le⟩
 
-/-- (Also for a negative number, which has no square root.) -/
+/-- The square root of an enclosure of `x` encloses `√x`. This holds also for a negative number, which has no square
+root. -/
 theorem holds_sqrt (h : u.Holds b x) : (sqrt b u).Holds b √x := by
   have p := two_pos b
   rcases lt_or_ge x 0 with x0 | x0
@@ -285,7 +306,8 @@ theorem mul_spec {x y : Series} {F G : ℝ⟦X⟧} (hx : Holds b x F) (hy : Hold
   rw [mul, get_ofFn _ hk, coeff_prod]
   simpa using cross_spec hx hy k 0 (k + 1) (by omega) (fun i _ => by omega)
 
-/-- A list built by appending entries one at a time, each computed from the ones before it. -/
+/-- A list built by appending entries one at a time, each computed from the ones before it, encloses the
+coefficients. -/
 theorem push_spec (g : Series → ℕ → Fix) (F : ℝ⟦X⟧) (o : ℕ) (n : ℕ)
     (h : ∀ j < n, ∀ c : Series, c.size = o + j → Holds b c F → (g c j).Holds b (coeff (o + j) F)) {c : Series} (hs : c.size = o)
     (hc : Holds b c F) : ((List.range n).foldl (fun c j => c.push (g c j)) c).size = o + n ∧

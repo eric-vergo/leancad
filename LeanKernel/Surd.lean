@@ -1,12 +1,30 @@
-/-
-Exact numbers. First, finite sums `q₁√n₁ + q₂√n₂ + …`, each `q` rational and each `n` a natural number
-with no square factor, or none that was found: terms that are multiples of the same root are combined, and
-two sums are equal if their difference is zero. Built on them, `a + b√r` of numbers already of this kind: nested
-roots, as deep as they go. Their signs are decided exactly, so no test in the kernel has a tolerance.
+/-!
+# Exact numbers with square roots
+
+In this file we define exact numbers built from square roots, and decide their signs exactly, so that no test in the
+kernel has a tolerance.
+
+First we define `Flat`, the finite sums $q_1\sqrt{n_1} + q_2\sqrt{n_2} + \dots$, where each $q_i$ is rational and each
+$n_i$ is a natural number with no square factor, or none that was found. Terms that are multiples of the same root are
+combined, and two sums are equal if their difference is zero. On top of these we define `Surd`, the numbers `a + b√r`
+whose parts are already numbers of this kind, so that roots nest as deeply as they go.
+
+## Main definitions
+
+* `Flat`: a finite sum of rational multiples of square roots of natural numbers.
+* `Flat.sign`: the exact sign of such a sum.
+* `Surd`: a number `a + b√r` with nested roots.
+* `Surd.sign`, `Surd.inv`: the exact sign and the reciprocal of such a number.
+* `Surd.sqrt?`, `Surd.root?`: its square root.
+
+## Tags
+
+surd, square root, nested radical, exact arithmetic, sign
 -/
 namespace LeanKernel
 
-/-- A sum of `q * √n` over its pairs `(n, q)`: `n` increasing and square-free, no `q` zero. -/
+/-- A sum of `q * √n` over its pairs `(n, q)`. The radicands `n` are increasing and square-free, and no `q` is
+zero. -/
 structure Flat where
   terms : List (Nat × Rat)
 deriving DecidableEq, Repr, Inhabited
@@ -18,7 +36,7 @@ def ofRat (q : Rat) : Flat := ⟨if q = 0 then [] else [(1, q)]⟩
 instance : Coe Rat Flat := ⟨ofRat⟩
 instance (n : Nat) : OfNat Flat n := ⟨ofRat n⟩
 
-/-- The square root of a natural number, rounded down, found bit by bit from `2^k` down. -/
+/-- `isqrtBits n k r` is the square root of the natural number `n`, rounded down, found bit by bit from `2^k` down. -/
 def isqrtBits (n : Nat) : Nat → Nat → Nat
   | 0, r => r
   | k + 1, r =>
@@ -27,7 +45,7 @@ def isqrtBits (n : Nat) : Nat → Nat → Nat
 
 def isqrt (n : Nat) : Nat := isqrtBits n (n.log2 / 2 + 1) 0
 
-/-- Adds one term to a sum, placed in order by its radicand. -/
+/-- `put n q l` adds the term `q √n` to the sum `l`, placed in order by its radicand. -/
 def put (n : Nat) (q : Rat) : List (Nat × Rat) → List (Nat × Rat)
   | [] => if q = 0 then [] else [(n, q)]
   | (m, r) :: rest =>
@@ -36,14 +54,14 @@ def put (n : Nat) (q : Rat) : List (Nat × Rat) → List (Nat × Rat)
     else if n = m then (if q + r = 0 then rest else (m, q + r) :: rest)
     else (m, r) :: put n q rest
 
-/-- Below this, every square factor of a number is found (by `rootParts`, which tries no divisor above 20000), and no
-radicand has one. Above it, one may be left in. -/
+/-- Below this bound, `rootParts` finds every square factor of a number, since it tries no divisor above 20000, and no
+radicand has one. Above it, a square factor may be left in. -/
 def told : Nat := 20000 * 20000 * 20000
 
-/-- The square root of a natural number as `s √m`, `m` square-free; none where that would take
-more divisors than are tried. Once no divisor up to its cube root divides it, what is left is a
-prime, a product of two primes, or a prime's square. Where that is not reached, what is left stays
-unfactored, replaced by its root where it is a perfect square: signs do not need it square-free. -/
+/-- `rootParts n` is the square root of the natural number `n` written as `s √m`, with `m` square-free. It is `none`
+where that would take more divisors than are tried. Once no divisor up to its cube root divides it, what is left is a
+prime, a product of two primes, or the square of a prime. Where that is not reached, what is left stays unfactored, and
+is replaced by its root where it is a perfect square, since signs do not need it square-free. -/
 def rootParts (n : Nat) : Option (Nat × Nat) :=
   let r := isqrt n
   if r * r = n then some (r, 1)
@@ -61,29 +79,32 @@ def rootParts (n : Nat) : Option (Nat × Nat) :=
         else go fuel (d + 1) s k m
     go 20000 2 1 1 n
 
-/-- `q √n`, where `n` comes from larger radicands: a square factor not found in those is found once what is left is
-small enough. -/
+/-- `tidy large n q` is the term `q √n`, where `n` comes from larger radicands. A square factor not found in those is
+found once what is left is small enough. -/
 def tidy (large : Bool) (n : Nat) (q : Rat) : Nat × Rat :=
   if large && n < told then match rootParts n with
     | some (s, m) => (m, q * s)
     | none => (n, q)
   else (n, q)
 
-/-- The modulus 64 · 63 · 65 · 11 · 17 · 19 · 23 · 31: every radicand's residue by it is checked, and it fits in a word. -/
+/-- The modulus $64 \cdot 63 \cdot 65 \cdot 11 \cdot 17 \cdot 19 \cdot 23 \cdot 31$. We check every radicand's residue
+by it, and it fits in a word. -/
 def residues : Nat := 663924381120
 
-/-- Whether a product's residue modulo each of those can be a square's. (One mask bit per residue that can.) -/
+/-- `mayBeSquare r s` says whether the residue of the product of `r` and `s` modulo each of those factors can be the
+residue of a square. Each mask has one bit per residue that can. -/
 def mayBeSquare (r s : Nat) : Bool :=
   [(64, 0x202021202030213), (63, 0x402483012450293), (65, 0x1218a019866014613), (11, 0x23b), (17, 0x1a317), (19, 0x30af3), (23, 0x5335f), (31, 0x121d47b7)].all fun (p, squares) =>
     Nat.testBit squares ((r % p) * (s % p) % p)
 
-/-- `k` where `√n = k √m`, for two roots written differently: `n m` is then a perfect square, which is checked first
-by its residues. -/
+/-- `ratio? n m` is the `k` with `√n = k √m`, for two roots written differently. Then `n m` is a perfect square, which
+we check first by its residues. -/
 def ratio? (n m : Nat) : Option Rat :=
   if n < told && m < told || m = 0 || !mayBeSquare (n % residues) (m % residues) then none
   else let r := isqrt (n * m); if r * r = n * m then some (mkRat r m) else none
 
-/-- Adds one term to a sum, combined with a term it is a multiple of, if there is one. -/
+/-- `insert n q l` adds the term `q √n` to the sum `l`, combined with a term of which it is a multiple, if there is
+one. -/
 def insert (n : Nat) (q : Rat) (l : List (Nat × Rat)) : List (Nat × Rat) :=
   match l.findSome? fun t => if n = t.1 then none else (ratio? n t.1).map (t.1, ·) with
   | some (m, k) => put m (q * k) l
@@ -99,7 +120,7 @@ def scale (n : Nat) (q : Rat) (b : List (Nat × Rat)) : List (Nat × Rat) :=
     let (m, p) := tidy (n ≥ told || t.1 ≥ told) (n / g * (t.1 / g)) (q * t.2 * g)
     insert m p acc) []
 
-/-- `√m √n = g √(m/g · n/g)`, `g` their greatest common divisor. -/
+/-- The product of two sums, by `√m √n = g √(m/g · n/g)`, where `g` is the greatest common divisor of `m` and `n`. -/
 def mul (a b : Flat) : Flat :=
   ⟨a.terms.foldr (fun t acc => (scale t.1 t.2 b.terms).foldr (fun s acc => insert s.1 s.2 acc) acc) []⟩
 
@@ -108,22 +129,22 @@ instance : Neg Flat := ⟨neg⟩
 instance : Sub Flat := ⟨fun a b => a + -b⟩
 instance : Mul Flat := ⟨mul⟩
 
-/-- The value where it is rational. -/
+/-- The value of a sum, where it is rational. -/
 def rat? (a : Flat) : Option Rat :=
   match a.terms with
   | [] => some 0
   | [(1, q)] => some q
   | _ => none
 
-/-- `n` with every factor `p` divided out, and how many there were. -/
+/-- The number `n` with every factor `p` divided out, together with how many there were. -/
 def strip (p : Nat) : Nat → Nat → Nat → Nat × Nat
   | 0, n, k => (n, k)
   | fuel + 1, n, k => if n % p = 0 then strip p fuel (n / p) (k + 1) else (n, k)
 
 def stripped (p n : Nat) : Nat × Nat := if p ≤ 1 || n = 0 then (n, 0) else strip p n.log2 n 0
 
-/-- Splits it as `a + b√p`: the terms with an even number of factors `p`, and those with an odd
-number, divided by `√p`. -/
+/-- `part p` splits a sum as `a + b√p`. The part `a` holds the terms with an even number of factors `p`, and the part
+`b` those with an odd number, divided by `√p`. -/
 def part (p : Nat) (a : Flat) : Flat × Flat :=
   let both := a.terms.foldr (fun (t : Nat × Rat) (acc : List (Nat × Rat) × List (Nat × Rat)) =>
     let nk := stripped p t.1
@@ -132,7 +153,8 @@ def part (p : Nat) (a : Flat) : Flat × Flat :=
     if nk.2 % 2 = 0 then (insert n q acc.1, acc.2) else (acc.1, insert n q acc.2)) ([], [])
   (Flat.mk both.1, Flat.mk both.2)
 
-/-- `p`, or a smaller divisor of it where it and `n` share no more than that, or share more once `n` is free of it. -/
+/-- `common p n` is `p`, or a smaller divisor of it where it and `n` share no more than that, or share more once `n`
+is free of it. -/
 def common (p n : Nat) : Nat :=
   let g := Nat.gcd p n
   if g = 1 then p else
@@ -141,26 +163,27 @@ def common (p n : Nat) : Nat :=
 
 def commonAll (l : List (Nat × Rat)) (p : Nat) : Nat := l.foldl (fun p t => common p t.1) p
 
-/-- Repeats that until it stops changing: each time it changes, it at least halves. -/
+/-- `settled l fuel p` repeats `commonAll l` from `p` until it stops changing. Each time it changes, it at least
+halves. -/
 def settled (l : List (Nat × Rat)) : Nat → Nat → Nat
   | 0, p => p
   | fuel + 1, p => let q := commonAll l p; if q = p then p else settled l fuel q
 
-/-- A divisor of the radicands such that each of them, with its factors of it divided out, is
-coprime to it: finding one needs no factoring. -/
+/-- A divisor of the radicands such that each radicand, with its factors of the divisor divided out, is coprime to
+it. Finding one needs no factoring. -/
 def prime? (a : Flat) : Option Nat :=
   (a.terms.find? fun t => t.1 ≠ 1).map fun t => settled a.terms t.1.log2 t.1
 
-/-- At least the number of primes in its radicands. -/
+/-- A bound that is at least the number of primes in the radicands of a sum. -/
 def primes (x : Flat) : Nat := (x.terms.map fun t => t.1.log2).sum
 
-/-- Its value with every root taken as `√1`. -/
+/-- The value of a sum with every root taken as `√1`. -/
 def whole (x : Flat) : Rat := (x.terms.map (·.2)).sum
 
 def signRat (q : Rat) : Int := if q < 0 then -1 else if q = 0 then 0 else 1
 
-/-- The sign of `a + b√p` from those of `a`, `b` and `a² - p b²`, which is free of `√p`.
-`fuel` bounds the number of primes in the radicands. -/
+/-- The sign of `a + b√p`, found from the signs of `a`, `b` and `a² - p b²`, the last of which is free of `√p`.
+The `fuel` bounds the number of primes in the radicands. -/
 def signIn : Nat → Flat → Int
   | 0, x => signRat x.whole
   | fuel + 1, x =>
@@ -173,20 +196,20 @@ def signIn : Nat → Flat → Int
       if sb = 0 then sa else if sa = 0 then sb else if sa = sb then sa
       else sa * signIn fuel (a * a - ofRat p * b * b)
 
-/-- The square root of a natural number, rounded down, by Newton's method from a value above it:
-each step is closer until it lands. -/
+/-- `rootFrom n fuel r` is the square root of the natural number `n`, rounded down, by Newton's method from a value
+`r` above it. Each step is closer until it lands. -/
 def rootFrom (n : Nat) : Nat → Nat → Nat
   | 0, r => isqrtBits n (n.log2 / 2 + 1) 0 + 0 * r
   | fuel + 1, r => let t := (r + n / r) / 2; if t < r then rootFrom n fuel t else r
 
-/-- `|q| √n · 2^p` rounded down twice, so less than two below the true value. -/
+/-- `about p n q` is `|q| √n · 2^p` rounded down twice, so it is less than two below the true value. -/
 def about (p : Int) (n : Nat) (q : Rat) : Nat :=
   let top := q.num.natAbs * q.num.natAbs * n; let low := q.den * q.den
   let w := if p ≥ 0 then (top <<< (2 * p.toNat)) / low else top / (low <<< (2 * (-p).toNat))
   rootFrom w 40 (2 ^ (w.log2 / 2 + 1))
 
-/-- The sign, where it can be decided from each term to `bits` bits of the largest: none where the terms
-come too close to cancelling for that. -/
+/-- `signBy bits x` is the sign of `x`, where it can be decided from each term to `bits` bits of the largest. It is
+`none` where the terms come too close to cancelling for that. -/
 def signBy (bits : Nat) (x : Flat) : Option Int :=
   let size := fun (t : Nat × Rat) => ((t.2.num.natAbs.log2 * 2 + t.1.log2 : Nat) : Int) - 2 * (t.2.den.log2 : Int)
   let most := x.terms.foldl (fun m t => max m (size t)) (match x.terms with | t :: _ => size t | [] => 0)
@@ -201,10 +224,10 @@ def sign (x : Flat) : Int :=
   | _ => ((signBy 60 x).orElse fun _ => signBy 240 x).getD (signIn x.primes x)
 
 def isZero (a : Flat) : Bool := a.sign == 0
-/-- The same number, however it is written. -/
+/-- Two sums are equal when they are the same number, however they are written. -/
 instance : BEq Flat := ⟨fun a b => a.terms == b.terms || (a - b).isZero⟩
 
-/-- The reciprocal: `1 / (a + b√p) = (a - b√p) / (a² - p b²)`. Zero for zero. -/
+/-- The reciprocal, by `1 / (a + b√p) = (a - b√p) / (a² - p b²)`. The reciprocal of zero is zero. -/
 def invIn : Nat → Flat → Flat
   | 0, x => ofRat x.whole⁻¹
   | fuel + 1, x =>
@@ -213,7 +236,7 @@ def invIn : Nat → Flat → Flat
     | some p =>
       let (a, b) := part p x
       let norm := a * a - ofRat p * b * b
-      -- (The norm is zero where `√p` is an integer: then x is zero, or a = b√p and x = 2a.)
+      -- The norm is zero where `√p` is an integer. Then `x` is zero, or `a = b√p` and `x = 2a`.
       if signIn fuel norm = 0 then if signIn (fuel + 1) x = 0 then ofRat 0 else invIn fuel (a + a)
       else (a - ⟨[tidy true p 1]⟩ * b) * invIn fuel norm
 
@@ -223,7 +246,8 @@ instance : Div Flat := ⟨fun a b => a * inv b⟩
 def sqrtRat? (q : Rat) : Option Flat :=
   if q < 0 then none else if q = 0 then some ⟨[]⟩
   else do
-    -- (Each separately: they are coprime, and a square factor in either is found.) `s√m / (t√k) = s / (t k) √(m k)`
+    -- We take the roots of the numerator and the denominator separately, since they are coprime and a square factor
+    -- in either is found. Then `s√m / (t√k) = s / (t k) √(m k)`.
     let (s, m) ← rootParts q.num.toNat
     let (t, k) ← rootParts q.den
     return ⟨[(m * k, mkRat s (t * k))]⟩
@@ -231,8 +255,8 @@ def sqrtRat? (q : Rat) : Option Flat :=
 /-- The square root of a rational whose root is known to be findable, such as a small natural number. -/
 def sqrtRat (q : Rat) : Flat := (sqrtRat? q).getD ⟨[]⟩
 
-/-- The square root, where it is also such a sum: of a rational, or of `a + b√d` where that is
-the square of `√x ± √y`. -/
+/-- The square root of a sum, where it is also such a sum. This covers the root of a rational, and the root of
+`a + b√d` where that is the square of `√x ± √y`. -/
 def sqrt? (x : Flat) : Option Flat :=
   match x.rat? with
   | some q => sqrtRat? q
@@ -267,8 +291,8 @@ instance : ToString Flat := ⟨toString⟩
 
 end Flat
 
-/-- An exact number: a sum of roots of natural numbers, or `a + b√r` with `r` positive. The roots are in a fixed order
-(`before`), and `a` and `b` contain only roots that come before `√r` in it. -/
+/-- An exact number, either a sum of roots of natural numbers or `a + b√r` with `r` positive. The roots are in a fixed
+order, given by `before`, and `a` and `b` contain only roots that come before `√r` in it. -/
 inductive Surd where
   | flat (x : Flat)
   | ext (a b r : Surd)
@@ -281,12 +305,12 @@ def ofRat (q : Rat) : Surd := .flat (.ofRat q)
 instance : Coe Rat Surd := ⟨ofRat⟩
 instance (n : Nat) : OfNat Surd n := ⟨ofRat n⟩
 
-/-- How deeply its roots are nested. -/
+/-- The depth to which the roots of a number are nested. -/
 def depth : Surd → Nat
   | flat _ => 0
   | ext a b r => max (max a.depth b.depth) (r.depth + 1)
 
-/-- How many roots are written in it, nested ones included: at least as many as there are. -/
+/-- The number of roots written in a number, nested ones included. It is at least the number of roots there are. -/
 def count : Surd → Nat
   | flat _ => 0
   | ext a b r => a.count + b.count + r.count + 1
@@ -304,10 +328,10 @@ def order : Surd → Surd → Ordering
   | ext .., flat _ => .gt
   | ext a b r, ext c d s => (order r s).then <| (order a c).then (order b d)
 
-/-- Whether `√r` comes before `√s` in the order: the roots nested in a root come before it. -/
+/-- `before r s` says whether `√r` comes before `√s` in the order. The roots nested in a root come before it. -/
 def before (r s : Surd) : Bool := r.depth < s.depth || r.depth == s.depth && order r s == .lt
 
-/-- `a + b√r`, or just `a` where `b` is written as zero. -/
+/-- `join a b r` is `a + b√r`, or `a` alone where `b` is written as zero. -/
 def join (a b r : Surd) : Surd := if b = flat ⟨[]⟩ then a else ext a b r
 
 def addIn : Surd → Surd → Surd
@@ -319,7 +343,8 @@ def addIn : Surd → Surd → Surd
     else if before r s then ext (addIn (ext a b r) c) d s
     else ext (addIn a (ext c d s)) b r
 
-/-- (Two with no nested roots are added directly, which the proof checker can follow too.) -/
+/-- The sum of two numbers. Two numbers with no nested roots are added directly, which the proof checker can follow
+too. -/
 def add : Surd → Surd → Surd
   | flat x, flat y => flat (x + y)
   | x, y => addIn x y
@@ -328,14 +353,14 @@ def neg : Surd → Surd
   | flat x => flat (-x)
   | ext a b r => ext (neg a) (neg b) r
 
-/-- The product term by term, with nothing combined: correct, but longer than it needs to be. -/
+/-- The product term by term, with nothing combined. It is correct, but longer than it needs to be. -/
 def mulOut : Surd → Surd → Surd
   | flat x, flat y => flat (x * y)
   | x, ext c d s => ext (mulOut x c) (mulOut x d) s
   | ext a b r, flat y => ext (mulOut a (flat y)) (mulOut b (flat y)) r
 
-/-- `(a + b√r)(c + d√r) = ac + bd r + (ad + bc)√r`. Each step drops the last root in the order, so there are no more
-steps than roots. (And if there were more, the product would still be correct as it is.) -/
+/-- The product, by `(a + b√r)(c + d√r) = ac + bd r + (ad + bc)√r`. Each step drops the last root in the order, so
+there are no more steps than roots. If there were more, the product would still be correct as it is. -/
 def mulIn : Nat → Surd → Surd → Surd
   | _, flat x, flat y => flat (x * y)
   | 0, x, y => mulOut x y
@@ -353,7 +378,7 @@ instance : Neg Surd := ⟨neg⟩
 instance : Sub Surd := ⟨fun a b => a + -b⟩
 instance : Mul Surd := ⟨mul⟩
 
-/-- Two integers that bracket it scaled by `2^p`. -/
+/-- `x.between p` is a pair of integers that bracket `x` scaled by `2^p`. -/
 def between (p : Nat) : Surd → Int × Int
   | flat x => x.terms.foldl (init := ((0, 0) : Int × Int)) fun (lo, hi) (t : Nat × Rat) =>
       let a : Int := Flat.about p t.1 t.2
@@ -368,12 +393,12 @@ def between (p : Nat) : Surd → Int × Int
     let (e, f) := a.between p
     (e + (ends.foldl min (c * u)).fdiv one, f - (-(ends.foldl max (c * u))).fdiv one)
 
-/-- The sign, where `p` bits after the binary point decide it. -/
+/-- `signBy p x` is the sign of `x`, where `p` bits after the binary point decide it. -/
 def signBy (p : Nat) (x : Surd) : Option Int :=
   let (lo, hi) := x.between p
   if lo > 0 then some 1 else if hi < 0 then some (-1) else none
 
-/-- The sign of `a + b√r` from those of `a`, `b` and `a² - b² r`, which is free of `√r`. -/
+/-- The sign of `a + b√r`, found from the signs of `a`, `b` and `a² - b² r`, the last of which is free of `√r`. -/
 def signIn : Nat → Surd → Int
   | _, flat x => x.sign
   | 0, _ => 0
@@ -390,12 +415,12 @@ def isZero : Surd → Bool
   | flat x => x.isZero
   | x => x.sign == 0
 
-/-- The same number, however it is written. -/
+/-- Two numbers are equal when they are the same number, however they are written. -/
 instance : BEq Surd := ⟨fun
   | flat x, flat y => x == y
   | x, y => x = y || (x - y).isZero⟩
 
-/-- The value, where it is rational and written as such. -/
+/-- The value of a number, where it is rational and written as such. -/
 def rat? : Surd → Option Rat
   | flat x => x.rat?
   | _ => none
@@ -403,13 +428,13 @@ def rat? : Surd → Option Rat
 def lt (a b : Surd) : Bool := sign (a - b) < 0
 def le (a b : Surd) : Bool := sign (a - b) ≤ 0
 
-/-- The reciprocal: `1 / (a + b√r) = (a - b√r) / (a² - b² r)`. Zero for zero. -/
+/-- The reciprocal, by `1 / (a + b√r) = (a - b√r) / (a² - b² r)`. The reciprocal of zero is zero. -/
 def invIn : Nat → Surd → Surd
   | _, flat x => flat x.inv
   | 0, _ => default
   | n + 1, ext a b r =>
     let norm := a * a - b * b * r
-    -- (The norm is zero where x is zero, or where a = b√r and x = 2a.)
+    -- The norm is zero where `x` is zero, or where `a = b√r` and `x = 2a`.
     if norm.isZero then if sign (ext a b r) = 0 then 0 else invIn n (a + a)
     else ext a (-b) r * invIn n norm
 
@@ -422,7 +447,7 @@ def sqrtRat (q : Rat) : Surd := flat (.sqrtRat q)
 
 def abs (x : Surd) : Surd := if sign x < 0 then -x else x
 
-/-- A number as `a + b√r`, with `√r` the last of its roots; none where it is rational. -/
+/-- A number written as `a + b√r`, with `√r` the last of its roots. It is `none` where the number is rational. -/
 def last? : Surd → Option (Surd × Surd × Surd)
   | flat x => x.prime?.map fun p => let (a, b) := x.part p; (flat a, flat b, ofRat p)
   | ext a b r => some (a, b, r)
@@ -432,9 +457,9 @@ def bare (r : Surd) : Option Surd := match r.rat? with
   | some p => sqrtRat? p
   | none => some (ext 0 1 r)
 
-/-- The square root of a positive number, where it can be written with the roots already in the number and a rational's
-root: if `√(a + b√r) = s + t√r` then `s² + t² r = a` and `2 s t = b`, so `s²` is half of `a ± √(a² - b² r)`, which is free
-of `√r`. -/
+/-- The square root of a positive number, where it can be written with the roots already in the number and the root of
+a rational. If `√(a + b√r) = s + t√r` then `s² + t² r = a` and `2 s t = b`, so `s²` is half of `a ± √(a² - b² r)`,
+which is free of `√r`. -/
 def rootIn : Nat → Surd → Option Surd
   | 0, x => x.rat?.bind sqrtRat?
   | n + 1, x => match x.rat? with
@@ -450,7 +475,8 @@ def rootIn : Nat → Surd → Option Surd
           let w ← bare r
           return (s + b * half / s * w).abs
 
-/-- The square root, where it needs no roots other than those in the number, or is a sum of roots of natural numbers. -/
+/-- The square root of a number, where it needs no roots other than those in the number, or is a sum of roots of
+natural numbers. -/
 def sqrt? (x : Surd) : Option Surd :=
   match x with
   | flat y => y.sqrt?.map flat |>.orElse fun _ => if y.terms.length > 2 && x.sign > 0 then rootIn y.terms.length x else none
@@ -474,7 +500,7 @@ def root? (x : Surd) : Option Surd :=
       return ext 0 (← sqrtRat? c) (x * ofRat c⁻¹)
     | _ => none
 
-/-- Its terms: the rational coefficient of each product of roots. -/
+/-- The terms of a number, given as the rational coefficient of each product of roots. -/
 def parts : Surd → List ((Nat × List Surd) × Rat)
   | flat x => x.terms.map fun (n, q) => ((n, []), q)
   | ext a b r => a.parts ++ b.parts.map fun ((n, l), q) => ((n, r :: l), q)

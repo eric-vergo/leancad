@@ -228,8 +228,8 @@ def Spine.part (s : Spine) (a b : Float) : Spine :=
   ⟨f s.path, f s.a, f s.b, s.r⟩
 
 /-- `s.touches a b t` says whether the ball, lying outside the two bodies `a` and `b`, touches both at the point of its
-path with parameter `t`. It does when, at each contact point, the body lies just past the point and not just before
-it. -/
+path with parameter `t`. It does when, at each contact point, the body lies a little past the point and not a little
+before it. -/
 def Spine.touches (s : Spine) (a b : Pt → Float) (t : Float) : Bool :=
   let c := s.path t; let h := s.r * 1e-6
   let on := fun (side : Pt → Float) (w : Pt) => side (c + w.smul (s.r + h)) < 0 && side (c + w.smul (s.r - h)) > 0
