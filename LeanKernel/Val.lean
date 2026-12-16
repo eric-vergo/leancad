@@ -91,25 +91,44 @@ def decimal? (a : Val) (n : Nat) : Option String :=
   (a.enclose.decimal? n).orElse fun _ =>
     ([1, 2, 4, 8] : List Nat).findSome? fun k => (a.encloseTo (k * max Iv.bits (4 * n))).decimal? n
 
-/-- Whether `Σ n·acos(x) + k·π` is nothing, the numbers `n` and `k` rational and `π` where there is no cosine. Taken so
-many times that they are whole, the turns `x + i√(1 - x²)`, each to the power of its `n`, come to `(-1)^k` just where
-the sum is a whole number of full turns; and it is none of them where it lies within less than one about zero.
-The same of area cosines, `wide`, by `x + j√(x² - 1)` with `j² = 1`, which come round to 1 at nothing alone. -/
-def noTurn (wide : Bool) (l : List (Option Surd × Rat)) : Bool :=
-  let den := l.foldl (fun (d : Nat) t => d.lcm t.2.den) 1
-  let whole := l.map fun (x, q) => (x, (q * den).num)
-  let part := whole.foldl (fun g t => g.gcd t.2.natAbs) 0
-  let whole := whole.map fun (x, n) => (x, n / part)
-  let times := fun (a b : Surd × Surd) => ((if wide then a.1 * b.1 + a.2 * b.2 else a.1 * b.1 - a.2 * b.2), a.1 * b.2 + a.2 * b.1)
-  let turn := whole.foldlM (init := ((1, 0) : Surd × Surd)) fun z (x, n) => do
-    let one ← match x with
-      | none => some ((-1, 0) : Surd × Surd)
-      | some x => (if wide then x * x - 1 else 1 - x * x).root?.map (x, ·)
-    let one := if n < 0 then (one.1, -one.2) else one
-    return times z ((Nat.toDigits 2 n.natAbs).foldl (fun z bit => let z := times z z; if bit = '1' then times z one else z) (1, 0))
-  let sum := sum (whole.map fun (x, n) => ⟨[(⟨if x.isNone then 1 else 0, x.toList, []⟩, Surd.ofRat n)]⟩)
-  let at_ := sum.encloseTo Iv.bits
-  turn == some (1, 0) && (wide || at_.hasZero && at_.hi - at_.lo < 2 * Iv.pi.lo)
+/-- Two turns `(cos a, sin a)` and `(cos b, sin b)` made one, `(cos (a + b), sin (a + b))`; `wide` ones by `cosh` and
+`sinh`. -/
+def times (wide : Bool) (a b : Surd × Surd) : Surd × Surd :=
+  ((if wide then a.1 * b.1 + a.2 * b.2 else a.1 * b.1 - a.2 * b.2), a.1 * b.2 + a.2 * b.1)
+
+/-- A turn taken `n` times, by halves. -/
+def power (wide : Bool) (z : Surd × Surd) (n : Nat) : Surd × Surd :=
+  if n = 0 then (1, 0) else
+  let h := power wide (times wide z z) (n / 2)
+  if n % 2 = 1 then times wide z h else h
+termination_by n
+decreasing_by omega
+
+/-- What an arc is enclosed in: `π` where there is no cosine. -/
+def arcIv (wide : Bool) (x : Option Surd) (n : Nat := Iv.bits) : Iv :=
+  match x with
+  | none => Iv.piTo n
+  | some x => if wide then Iv.acosh (Iv.ofSurd x n) n else Iv.acos (Iv.ofSurd x n) n
+
+/-- A turn and the next arc's, `n` times: none where its sine is no sum of roots. -/
+def turnStep (wide : Bool) (z : Surd × Surd) (p : Option Surd × Int) : Option (Surd × Surd) := do
+  let one ← match p.1 with
+    | none => some ((-1, 0) : Surd × Surd)
+    | some x => (if wide then x * x - 1 else 1 - x * x).root?.map (x, ·)
+  let one := if p.2 < 0 then (one.1, -one.2) else one
+  return times wide z (power wide one p.2.natAbs)
+
+/-- What a sum of whole multiples of arcs is enclosed in. -/
+def arcSum (wide : Bool) (l : List (Option Surd × Int)) : Iv :=
+  l.foldl (fun acc p => acc + Iv.ofRat p.2 * arcIv wide p.1) (Iv.ofRat 0)
+
+/-- Whether `Σ n·acos(x) + k·π` is nothing, the numbers `n` and `k` whole and `π` where there is no cosine. The turns
+`x + i√(1 - x²)`, each to the power of its `n`, come to `(-1)^k` just where the sum is a whole number of full turns;
+and it is none of them where it lies within less than one about zero. The same of area cosines, `wide`, by
+`x + j√(x² - 1)` with `j² = 1`, which come round to 1 at nothing alone. -/
+def noTurn (wide : Bool) (l : List (Option Surd × Int)) : Bool :=
+  let at_ := arcSum wide l
+  l.foldlM (turnStep wide) (1, 0) == some (1, 0) && (wide || at_.hasZero && at_.hi - at_.lo < 2 * Iv.pi.lo)
 
 /-- The dot product of rational rows. -/
 def dotQ (a b : List Rat) : Rat := (List.zipWith (· * ·) a b).foldl (· + ·) 0
@@ -164,47 +183,56 @@ def relations (at_ : Nat → List Iv) : List (List Int) :=
   (reduced rows).map (·.take n) |>.filter fun k => k.any (· ≠ 0) &&
     ((List.zipWith (fun (x : Iv) (k : Int) => Iv.ofRat k * x) fine k).foldl (· + ·) (Iv.ofRat 0)).hasZero
 
+/-- A row less the multiples of those of a basis that clear it where each has its first number that is not nothing. -/
+def clearBy (basis : List (Nat × List Rat)) (x : List Rat) : List Rat :=
+  basis.foldl (fun x pr => let f := x.getD pr.1 0 / pr.2.getD pr.1 1; List.zipWith (fun a b => a - f * b) x pr.2) x
+
+/-- A basis with one row more, cleared by it, where anything of it is left. -/
+def addRow (basis : List (Nat × List Rat)) (r : List Rat) : List (Nat × List Rat) :=
+  let r := clearBy basis r
+  match r.findIdx? (· ≠ 0) with
+  | some p => basis ++ [(p, r)]
+  | none => basis
+
 /-- Whether `c` is a sum of rational multiples of the `rows` (Gauss). -/
 def inSpan (rows : List (List Rat)) (c : List Rat) : Bool :=
-  let clear := fun (basis : List (Nat × List Rat)) (x : List Rat) =>
-    basis.foldl (fun x (p, r) => let f := x.getD p 0 / r.getD p 1; List.zipWith (fun a b => a - f * b) x r) x
-  let basis := rows.foldl (fun basis r => let r := clear basis r
-    match r.findIdx? (· ≠ 0) with | some p => basis ++ [(p, r)] | none => basis) []
-  (clear basis c).all (· = 0)
+  rows.all (·.length = c.length) && (clearBy (rows.foldl addRow []) c).all (· = 0)
 
 /-- `noTurn` for any rational numbers: the sum is nothing where it is one of whole relations among its arcs (and `π`),
 each proved by `noTurn`, in rational parts. Taken so many times that they are whole, the numbers themselves may be
 far too large to raise a turn to (they are as long as those they are made of, as `tan 2°`), where the relations are
 short (`acos x + acos y = π/2`). Which relations there are, `relations` finds; that they hold, `noTurn` proves. -/
 def related (wide : Bool) (l : List (Option Surd × Rat)) : Bool :=
-  let xs := (l.map (·.1)).eraseDups
-  let c := xs.map fun x => (l.filter (·.1 == x)).foldl (· + ·.2) 0
+  let xs := l.map (·.1)
+  let c := l.map (·.2)
   c.all (· = 0) ||
-  let at_ := fun (b : Nat) => xs.map fun x => match x with
-    | none => Iv.piTo b
-    | some x => if wide then Iv.acosh (Iv.ofSurd x b) b else Iv.acos (Iv.ofSurd x b) b
-  let proved := (relations at_).filter fun n => noTurn wide (xs.zip (n.map fun (k : Int) => (k : Rat)))
+  let proved := (relations fun b => xs.map (arcIv wide · b)).filter fun n => noTurn wide (xs.zip n)
   inSpan (proved.map (·.map fun (k : Int) => (k : Rat))) c
+
+/-- Each of a list once, told apart as it is written: what are the same number written two ways are two, so that
+none is left out of the parts that are kept to it. -/
+def once {α : Type} [DecidableEq α] (l : List α) : List α := l.foldr (fun x acc => if x ∈ acc then acc else x :: acc) []
+
+/-- What an exact number is times the roots `m`. -/
+def coeff (c : Surd) (m : Nat × List Surd) : Rat := ((c.parts.filter (·.1 = m)).map (·.2)).sum
 
 /-- Whether it is nothing: told exactly, so never said of what is only near it. Arc cosines are brought together with `π`
 (`acos(1/3) + acos(-1/3) - π`); where that would take a root that is no sum of roots, or products of them, it is not said. -/
 def isZero (a : Val) : Bool :=
   -- (What is times one integral and what is times another each come to nothing by themselves: that two of them, or a few,
   -- go into one another is not said.)
-  (a.terms.map (·.1.swings)).eraseDups.all fun own =>
-  let a : Val := ⟨a.terms.filter (·.1.swings = own)⟩
+  (once (a.terms.map (·.1.swings))).all fun own =>
+  let ts := a.terms.filter (·.1.swings = own)
   -- (A power of `π` goes with the arc cosines of one power less. A number alone is beside neither.)
-  a.terms.all (fun (m, _) => m.arcs.length ≤ 1) &&
-  let l := a.terms.map fun (m, c) => (m.pow + m.arcs.length, m.arcs.head?, c)
-  (l.map (·.1)).eraseDups.all fun p =>
-    let l := l.filter (·.1 = p)
-    if l.all fun (_, x, _) => x.isNone then (l.foldl (fun (s : Surd) t => s + t.2.2) 0).isZero else
-    -- (What is times one root, and what is times another, each come to nothing by themselves.)
-    (l.flatMap fun (_, _, c) => c.parts.map (·.1)).eraseDups.all fun m =>
-      let l := l.filterMap fun (_, x, c) => (c.parts.lookup m).map (x, ·)
-      -- (Arcs and logarithms each come to nothing by themselves.)
-      let (up, round) := l.partition fun (x, _) => x.any wide
-      (up.isEmpty || related true up) && (round.isEmpty || related false round)
+  ts.all (·.1.arcs.length ≤ 1) &&
+  (once (ts.map fun t => t.1.pow + t.1.arcs.length)).all fun p =>
+    let ts := ts.filter fun t => t.1.pow + t.1.arcs.length = p
+    if ts.all (·.1.arcs.isEmpty) then (ts.foldl (fun (s : Surd) t => s + t.2) 0).isZero else
+    -- (What is times one root, and what is times another, each come to nothing by themselves; arcs and logarithms each
+    -- by themselves.)
+    (once (ts.flatMap fun t => t.2.parts.map (·.1))).all fun m =>
+      let l := (ts.map fun t => (t.1.arcs.head?, coeff t.2 m)).filter (·.2 ≠ 0)
+      related true (l.filter (·.1.any wide)) && related false (l.filter (!·.1.any wide))
 
 def toString (a : Val) : String :=
   match a.terms with
