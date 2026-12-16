@@ -453,6 +453,7 @@ past their edges. A flat face, a cylinder's or a cone's is drawn by straight lin
 def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
   let edges ← b.edges.mapM fun e => match e.ends, e.curve with
     | some _, .line .. => some ((e.corners.map Box.point).foldl Box.join (Box.point (e.corners.headD (vec 0 0 0))))
+    | some (a, b), g@(.bow ..) => some ([g.point a, (g.shoulder a b).1, g.point b].map Box.point |>.foldl Box.join (Box.point (g.point a)))
     | _, g => g.box?
   let used := b.edges.flatMap fun e => e.uses.map (·.surf)
   let faces ← (b.surfs.zipIdx.filter fun (_, i) => used.contains i || b.whole.any (·.1 = i)).mapM fun (s, _) => match s with

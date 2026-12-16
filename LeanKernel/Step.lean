@@ -195,6 +195,13 @@ def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 �
     | .circle o a u _ r2 => do
       put ("CIRCLE(''," ++ ref (← frame o a u) ++ "," ++ (← real (← lengthIv r2)) ++ ")")
     | .ellipse c u w => ellipse c u w
+    | .bow .. => do
+      -- (The very part of it, as a quotient of two squares in `t`.)
+      let some (a, b) := ends | throw "a conic with no ends"
+      let (shoulder, w2) := g.shoulder a b
+      let poles ← [(tips.map (·.1)).getD (g.point a), shoulder, (tips.map (·.2)).getD (g.point b)].mapM point
+      put ("(BOUNDED_CURVE()B_SPLINE_CURVE(2," ++ refs poles ++ ",.UNSPECIFIED.,.F.,.F.)B_SPLINE_CURVE_WITH_KNOTS((3,3),(0.,1.),.UNSPECIFIED.)" ++
+        "CURVE()GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_CURVE((1.," ++ (← real (← lengthIv w2)) ++ ",1.))REPRESENTATION_ITEM(''))")
     | .traced h => do
       let some (.t a, .t b) := ends | throw "an arc with no ends"
       let pt := fun (p : F3) => (⟨p.x, p.y, p.z⟩ : Net.Pt)
@@ -330,25 +337,6 @@ def goesRound (n : P3) (l : List Coedge) (p : P3) : Res Bool := do
   | some b => return b
   | none => throw "which part of a plane a hole is in is not told"
 
-/-- Points along an edge as its face goes, to its end but not with it. -/
-def trail (c : Coedge) : List F3 :=
-  let l : List F3 := match c.edge.curve, c.edge.ends with
-    | .traced g, some (.t a, .t b) => (g.part (Surd.float a) (Surd.float b)).map (·.1)
-    | .line p v, some (.t a, .t b) =>
-      let (a, b) := (Surd.float a, Surd.float b)
-      (List.range 33).map fun i => P3.float p + (P3.float v).smul (a + (b - a) * i.toFloat / 32)
-    | g, ends => match g.frame? with
-      | some (o, u, w) =>
-        let angle := fun | Curve.At.turn x y => Float.atan2 (Surd.float y) (Surd.float x) | _ => 0
-        let (a, b) := match ends with
-          | some (a, b) => let a := angle a; let b := angle b; (a, if b > a then b else b + tau)
-          | none => (0, tau)
-        (List.range 97).map fun i =>
-          let t := a + (b - a) * i.toFloat / 96
-          P3.float o + (P3.float u).smul t.cos + (P3.float w).smul t.sin
-      | none => []
-  (if c.fwd then l else l.reverse).dropLast
-
 /-- Twice the area a closed row of points in the plane goes round, counter-clockwise. -/
 def areaF (l : List (Float × Float)) : Float :=
   (l.zip (l.drop 1 ++ l.take 1)).foldl (fun acc (a, b) => acc + (a.1 * b.2 - a.2 * b.1)) 0
@@ -365,9 +353,9 @@ same side of it. The surface is laid on a plane for it, a ball by a view from th
 after, a tube with its one end at the plane's middle. -/
 def partsNear (f : Face) : Res (List (List (List Coedge))) := do
   if f.loops.length ≤ 1 then return [f.loops]
-  let trails := f.loops.map fun l => l.flatMap trail
+  let trails := f.loops.map fun l => l.flatMap (·.trail.dropLast)
   let mid := fun (l : List Coedge) => match l with
-    | c :: _ => let t := trail c; t.getD (t.length / 2) ⟨0, 0, 0⟩
+    | c :: _ => let t := c.trail.dropLast; t.getD (t.length / 2) ⟨0, 0, 0⟩
     | [] => ⟨0, 0, 0⟩
   let turned := fun (x : Float) => if f.out then x else -x
   -- Whether a point is to a loop's left.
@@ -422,7 +410,7 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
 /-- A face's loops, a list to each connected part of it. -/
 def partsOf (f : Face) : Res (List (List (List Coedge))) := do
   -- (What a crossing comes to says how many parts there are, but not which of them a loop is of.)
-  if f.loops.flatten.any fun e => e.edge.curve matches .traced _ then return ← partsNear f
+  if f.loops.flatten.any fun e => e.edge.curve matches .traced _ || e.edge.curve matches .bow .. then return ← partsNear f
   let m ← match f.measure with
     | .ok m => pure m
     | .error _ => return ← partsNear f
@@ -561,7 +549,7 @@ def body (b : Brep) : W (List Nat) := do
           ref (← loop l') ++ ",.T.)")]
       let some_ := loops.flatten.findSome? fun e =>
         (e.ends.map (·.1)).or (e.edge.curve.frame?.map fun (c, u, _) => c + u)
-      let (s, inward) ← surface some_ ((f.loops.flatten.flatMap trail).toArray.map fun p => ⟨p.x, p.y, p.z⟩) f.surf
+      let (s, inward) ← surface some_ ((f.loops.flatten.flatMap (Coedge.trail · |>.dropLast)).toArray.map fun p => ⟨p.x, p.y, p.z⟩) f.surf
       let n ← put ("ADVANCED_FACE(''," ++ refs bounds ++ "," ++ ref s ++ "," ++ tf (f.out != inward) ++ ")")
       let third := (({ f with loops := loops } : Face).measure.toOption).map fun m =>
         Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of m.centre).dot m.vector + m.about)

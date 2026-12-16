@@ -61,6 +61,11 @@ def acos (x : Surd) : Val :=
 /-- The area cosine of a number from 1 up: `ln y` is that of `(y + 1 / y) / 2`. -/
 def acosh (x : Surd) : Val := if x = 1 then 0 else ⟨[(⟨0, [x], []⟩, 1)]⟩
 
+/-- The logarithm of a number above zero. -/
+def log (x : Surd) : Val :=
+  let v := acosh ((x + x.inv) / 2)
+  if Surd.lt x 1 then -v else v
+
 /-- Whether one of `arcs` is for an area cosine. -/
 def wide (x : Surd) : Bool := Surd.lt 1 x
 

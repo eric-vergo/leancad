@@ -216,6 +216,7 @@ def corners' (b : Brep) (pick : P3 → Bool) (first : Surf → Bool) : Res (List
       let convex := if (m.dot i).isZero then bendsIn (rho, 0) x' y' else convex
       return some ⟨(rho, 0), x', y', convex, some (c, (u.cross v).smul (u.dot u).inv), (c, out, k), ends⟩
     | .ellipse .. => throw "a rim that is an ellipse"
+    | .bow .. => throw "a rim that is a conic"
     | .traced _ => throw "a rim that is no circle"
   if l.isEmpty then throw "no such edge"
   return l

@@ -121,6 +121,14 @@ one followed. -/
 def pieces (g : Curve) (reach : List Place) : Option (List Box) :=
   let n := 16
   let box := fun (x y z : Iv) => (⟨(x.lo, y.lo, z.lo), (x.hi, y.hi, z.hi)⟩ : Box)
+  -- (Those that run into one another as one: many places may share a stretch.)
+  let merged := fun (spans : List Iv) =>
+    (sortBy (fun (s t : Iv) => s.lo < t.lo || s.lo = t.lo && s.hi < t.hi) spans).foldl (init := ([] : List Iv)) fun l t => match l with
+      | s :: l => if t.lo ≤ s.hi then ⟨s.lo, max s.hi t.hi⟩ :: l else t :: s :: l
+      | [] => [t]
+  let parts := fun (n : Nat) (t : Iv) => (List.range n).map fun (i : Nat) =>
+    let at_ := fun (i : Nat) => t.lo + (t.hi - t.lo) * mkRat i n
+    (⟨at_ i, at_ (i + 1)⟩ : Iv)
   match g, g.frame? with
   | .line p v, _ => do
     let boxes ← reach.mapM (·.box)
@@ -134,14 +142,29 @@ def pieces (g : Curve) (reach : List Place) : Option (List Box) :=
       | t :: more =>
         let t := more.foldl (fun (s t : Iv) => ⟨max s.lo t.lo, min s.hi t.hi⟩) t
         if t.hi < t.lo then none else some t
-    -- (Those that run into one another as one: many places may share a stretch.)
-    let spans := (sortBy (fun (s t : Iv) => s.lo < t.lo || s.lo = t.lo && s.hi < t.hi) spans).foldl (init := ([] : List Iv)) fun l t => match l with
-      | s :: l => if t.lo ≤ s.hi then ⟨s.lo, max s.hi t.hi⟩ :: l else t :: s :: l
-      | [] => [t]
-    return spans.flatMap fun t => (List.range n).map fun (i : Nat) =>
-      let at_ := fun (i : Nat) => t.lo + (t.hi - t.lo) * mkRat i n
-      let t : Iv := ⟨at_ i, at_ (i + 1)⟩
-      box (p.x + v.x * t) (p.y + v.y * t) (p.z + v.z * t)
+    return (merged spans).flatMap fun t => (parts n t).map fun t => box (p.x + v.x * t) (p.y + v.y * t) (p.z + v.z * t)
+  | .bow c u w back, _ => do
+    let boxes ← reach.mapM (·.box)
+    -- (How far along `u`, and along `w`, a place in its plane is from `c`: `t`, and `t²` or `t⁻¹`.)
+    let m := u.cross w
+    let along := fun (u w : P3) => let n := m.cross w; ((V3.of (n.smul (n.dot u).inv) : V3 Iv), Iv.ofSurd (n.dot c / n.dot u))
+    let (a, b) := (along u w, along w u)
+    let (c, u, w) := ((V3.of c : V3 Iv), (V3.of u : V3 Iv), (V3.of w : V3 Iv))
+    let at_ := fun (t s : Iv) => box (c.x + u.x * t + w.x * s) (c.y + u.y * t + w.y * s) (c.z + u.z * t + w.z * s)
+    let over := fun (t : Iv) => (⟨1 / t.hi, 1 / t.lo⟩ : Iv)
+    let spans := boxes.filterMap fun x =>
+      let (t, s) := (a.1.dot x.ivs - a.2, b.1.dot x.ivs - b.2)
+      if !back then (if s.hi < 0 then none else some t) else
+        if t.hi ≤ 0 || s.hi ≤ 0 then none else
+          let t : Iv := ⟨max t.lo (1 / s.hi), if s.lo > 0 then min t.hi (1 / s.lo) else t.hi⟩
+          if t.hi < t.lo then none else some t
+    -- (Below one, where its vertex is, it runs along the other asymptote, by even steps of `t⁻¹`.)
+    return (merged spans).flatMap fun t =>
+      if !back then (parts n t).map fun t =>
+        let s := t * t
+        at_ t ⟨if t.hasZero then 0 else max 0 s.lo, s.hi⟩
+      else (if t.lo < 1 then (parts n (over ⟨t.lo, min t.hi 1⟩)).map fun s => at_ (over s) s else []) ++
+        (if t.hi > 1 then (parts n ⟨max t.lo 1, t.hi⟩).map fun t => at_ t (over t) else [])
   | _, some (c, u, w) =>
     let (c, u, w) := ((V3.of c : V3 Iv), (V3.of u : V3 Iv), (V3.of w : V3 Iv))
     some <| (List.range n).flatMap fun (i : Nat) =>
@@ -404,13 +427,15 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
     let l := l.filterMap fun (a : Place) => if a.box.any past then none else own.meet a
     if l.isEmpty || all.any fun all => !(held.any fun b => touches s b && rooms.any (·.meets b)) && !all.all (touches s) then none
     else some (s, l, i)
+  -- (Those it lies on, asked for once.)
+  let holders := Thunk.mk fun _ => surfs.filter fun t => (all.all fun all => all.all (touches t)) &&
+    match g.meets t knots with | .ok none => true | _ => false
   let near := fun (s : Surf) (l : List Place) => do
     match g.meets s knots with
     | .ok m => return (m.map (·.map (·, none)), false)
     | .error why =>
-      let holders := surfs.filter fun t => match g.meets t knots with | .ok none => true | _ => false
       -- Where a surface it lies on crosses this one in flat curves, it meets it in their planes.
-      let found := holders.findSome? fun t => match crossings t s with
+      let found := holders.get.findSome? fun t => match crossings t s with
         | .ok (some l) => do
           let flats ← l.mapM fun h => h.frame?.map fun (c, u, w) => let n := u.cross w; Surf.plane n (n.dot c)
           let m ← flats.mapM fun f => (g.meets f).toOption.join
@@ -450,17 +475,18 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
     let i := (V3.of p : V3 Iv)
     if reach.any (·.meets ⟨(i.x.lo, i.y.lo, i.z.lo), (i.x.hi, i.y.hi, i.z.hi)⟩) then usesAt surfs rule on p (g.way t) else return []
   match g with
-  | .line .. =>
+  | .line .. | .bow .. =>
     let ts := sortBy Surd.lt ((cuts ++ tips).filterMap fun | .t t => some t | _ => none)
     match ts, ts.getLast? with
     | first :: rest, some last =>
-      if !((← use (.t (first - 1))).isEmpty && (← use (.t (last + 1))).isEmpty) then
+      let back := g matches .bow _ _ _ true
+      if !((← use (.t (if back then first / 2 else first - 1))).isEmpty && (← use (.t (last + 1))).isEmpty) then
         throw "the solid goes on without end"
       let parts ← (ts.zip rest).mapM fun (a, b) => do
         return (Curve.At.t a, Curve.At.t b, ← use (.t (amid a b)))
       return ((joined parts).filterMap fun (a, b, u) => if u.isEmpty then none else some ⟨g, some (a, b), u, none⟩, loose)
     | _, _ =>
-      if !(← use (.t 0)).isEmpty then throw "the solid goes on without end"
+      if !(← use (.t 1)).isEmpty then throw "the solid goes on without end"
       return ([], [])
   | .traced h =>
     let number := fun (s : Surf) => surfs.findIdx? (· == s)
@@ -578,31 +604,41 @@ def between' (a b : Surd × Surd) : List (Surd × Surd) :=
   | none => []
   | some m => m :: ((between a m).toList ++ (between m b).toList)
 
+/-- A corner with what tells most of them apart, and the surfaces that meet there if it is known only nearly. -/
+structure Spot where
+  p : P3
+  box : Box
+  at_ : F3
+  loose : Option (List Surf) := none
+
+def Spot.same (a b : Spot) : Bool := (a.box.meet b.box).isSome && a.p == b.p
+
 /-- The edges with each corner that is known only nearly put where others meet it: at one known
 exactly if there is one there. -/
 def settled (edges : List Edge) (loose : List (P3 × List Surf)) : List Edge :=
-  let rough := loose.map (·.1)
-  if rough.isEmpty then edges else
-    let of := fun p => ((loose.find? (·.1 == p)).map (·.2)).getD []
+  if loose.isEmpty then edges else
+    let spot := fun (p : P3) => (⟨p, Box.point p, P3.float p, none⟩ : Spot)
+    let rough := loose.map fun (p, l) => { spot p with loose := some l }
+    let spot := fun (p : P3) => let s := spot p; { s with loose := (rough.find? s.same).bind (·.loose) }
     -- (One where the surfaces that meet at both have but one point in common about them, however far apart they came out.
     -- Where surfaces touch at the corner, or a followed curve comes round to itself, that is never so, and how near the
     -- two are is all that tells: it is not shown that they are one.)
-    let one := fun (p q : P3) =>
-      nearly p q ||
-        let shared := if !rough.contains p then (of q).filter (·.side p = 0) else (of p).filter (of q).contains
+    let one := fun (p q : Spot) =>
+      F3.len (p.at_ - q.at_) < oneCorner ||
+        let on := q.loose.getD []
+        let shared := match p.loose with | none => on.filter (·.side p.p = 0) | some l => l.filter on.contains
         -- (Each is no further from the corner it stands for than the two are apart, or they would be told apart by less.)
-        let b := (Box.point p).join (Box.point q)
+        let b := p.box.join q.box
         shared.length ≥ 3 && alone shared (b.grow (max (b.hi.1 - b.lo.1) (max (b.hi.2.1 - b.lo.2.1) (b.hi.2.2 - b.lo.2.2))))
-    let all := edges.flatMap fun e => (e.ends.map fun (a, b) => [e.curve.point a, e.curve.point b]).getD []
-    let sure := all.filter fun p => !rough.contains p
+    let ends := edges.map fun e => (e, e.ends.map fun (a, b) => (spot (e.curve.point a), spot (e.curve.point b)))
+    let sure := (ends.flatMap fun (_, l) => (l.map fun (p, q) => [p, q]).getD []).filter (·.loose.isNone)
     let homes := rough.foldl (fun acc p => if acc.any (one · p) then acc else acc ++ [p]) sure
-    let home := fun p => if sure.contains p then p else (homes.find? (one · p)).getD p
-    edges.filterMap fun e => match e.ends with
-      | none => some e
-      | some (a, b) =>
-        let p := e.curve.point a; let q := e.curve.point b
+    let home := fun (p : Spot) => if p.loose.isNone then p else (homes.find? (one · p)).getD p
+    ends.map fun (e, l) => match l with
+      | none => e
+      | some (p, q) =>
         let (p', q') := (home p, home q)
-        if p == p' && q == q' then some e else some { e with tips := some (p', q') }
+        if p.same p' && q.same q' then e else { e with tips := some (p'.p, q'.p) }
 
 /-- An edge cut at those of some points that are within it. -/
 def cutAt (e : Edge) (l : List P3) : List Edge :=
@@ -705,6 +741,7 @@ def make (s : Solid) : Res Brep := do
     | .line p v => return .line (up p) (up v)
     | .circle c a u w r2 => return .circle (up c) a (up u) (up w) (r2 * Surd.ofRat (k * k))
     | .ellipse c u w => return .ellipse (up c) (up u) (up w)
+    | .bow c u w back => return .bow (up c) (up u) (up w) back
     | .traced g => return .traced ⟨← surf g.a, ← surf g.b, g.knots.map fun (p, v) => (up p, up v)⟩ : Res Curve)
   return ⟨← b.surfs.mapM surf,
     ← b.edges.mapM fun e => do

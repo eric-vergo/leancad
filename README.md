@@ -27,7 +27,7 @@ cd proofs && lake build           # what is proved of it, with Mathlib
 | `Surd.lean` | Numbers: sums of `q √n`, and `a + b√r` of such as deep as they come, with exact signs, quotients and roots |
 | `Interval.lean`, `Integral.lean`, `Val.lean` | Enclosures; elliptic integrals, enclosed by power series to as many bits as are asked for; measures in `π`, roots, arc cosines and such integrals |
 | `Alg.lean` | Roots of polynomials of any degree, each kept as its polynomial and two rationals about it: how many, their order, and the sign of another polynomial at one, all exact |
-| `Surf.lean`, `Curve.lean` | Planes, balls, cylinders, cones, tori, quadrics of revolution, elliptic cylinders; the lines, circles and ellipses they cross in |
+| `Surf.lean`, `Curve.lean` | Planes, balls, cylinders, cones, tori, quadrics of revolution, elliptic cylinders; the lines, circles, ellipses, parabolas and hyperbolas they cross in |
 | `Trace.lean` | Crossings that are none of these, from the roots one surface's polynomial has on the other's lines or circles |
 | `Solid.lean` | A solid as a recipe: within these surfaces, united, met, cut |
 | `Bounds.lean` | Two numbers a solid's volume lies between, for any recipe |
@@ -164,7 +164,8 @@ formula and the kernel tells exactly; the whole bench has the rest.
 
 ## Where it is not exact
 
-- A crossing that is no line, circle or ellipse is followed in floating point, good to about 10⁻⁹,
+- A crossing that is no line, circle, ellipse, parabola or hyperbola, or a hyperbola whose asymptotes take a root within a root,
+  is followed in floating point, good to about 10⁻⁹,
   and so are the corners where such a curve is met. Where a line, circle or ellipse is met at a place
   that no square roots say, how many corners there are is exact, and each is a rational near where it is. Corners on one such
   curve are told apart by what they are. Those on two curves, or on one that is followed, are taken as one within 10⁻⁶ of the

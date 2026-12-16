@@ -273,6 +273,30 @@ def Surf.onRound (s : Surf) (c u w : P3) : Poly :=
   let at_ := fun (c u w : Surd) => (⟨Poly.trim [c + u, w + w, c - u], 1⟩ : Turned)
   (s.poly (α := Turned) ⟨at_ c.x u.x w.x, at_ c.y u.y w.y, at_ c.z u.z w.z⟩).num
 
+/-- A polynomial in `t` over a power of `t`. -/
+structure Over where
+  num : Poly
+  k : Nat
+
+def Over.lift (a : Over) (k : Nat) : Poly := if a.num.isZero then a.num else ⟨List.replicate (k - a.k) 0 ++ a.num.c⟩
+
+instance : Arith Over where
+  add a b := let k := max a.k b.k; ⟨Poly.add (a.lift k) (b.lift k), k⟩
+  sub a b := let k := max a.k b.k; ⟨Poly.sub (a.lift k) (b.lift k), k⟩
+  mul a b := ⟨Poly.mul a.num b.num, a.k + b.k⟩
+  of c := ⟨Poly.const c, 0⟩
+
+/-- A surface's polynomial along `c + t u + t² w`, or along `c + t u + t⁻¹ w` (`back`) times a power of `t`. -/
+def Surf.onBow (s : Surf) (c u w : P3) (back : Bool) : Poly :=
+  if back then
+    let at_ := fun (c u w : Surd) => (⟨Poly.trim [w, c, u], 1⟩ : Over)
+    (s.poly (α := Over) ⟨at_ c.x u.x w.x, at_ c.y u.y w.y, at_ c.z u.z w.z⟩).num
+  else s.poly (α := Poly) ⟨Poly.trim [c.x, u.x, w.x], Poly.trim [c.y, u.y, w.y], Poly.trim [c.z, u.z, w.z]⟩
+
+/-- Where such a curve meets a surface: every place once, in order, and exactly, `t` above zero where it goes by `t⁻¹`. -/
+def Surf.meetsBow (s : Surf) (c u w : P3) (back : Bool) : Option (List Alg) :=
+  (s.onBow c u w back).roots.map fun l => if back then l.filter fun x => x.cmpRat 0 > 0 else l
+
 /-- Where the closed curve `c + cos θ u + sin θ w` meets a surface: every place once, and exactly, as the
 tangent of half its angle, which is from -1 to 1. The angle is from `u` for the half of the curve about `u`
 (`false`), and from `-u` for the other half (`true`), so that none is at the tangent's end. None where the

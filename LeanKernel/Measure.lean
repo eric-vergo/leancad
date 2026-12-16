@@ -51,6 +51,11 @@ def moment (c : Coedge) : Res (V3 Val) := do
     let one := fun ((p, _), (q, _)) => (p.cross (q - p) : F3)
     let sum := (l.zip (l.drop 1)).foldl (fun acc x => acc + one x) (⟨0, 0, 0⟩ : F3)
     return V3.of (F3.exact (sum.smul (if c.fwd then 0.5 else -0.5)))
+  if let .bow o u w back := c.edge.curve then
+    -- `x × dx` about `o` is `t² u × w dt`, or `-2 t⁻¹ u × w dt`.
+    let (some (.t a, .t b), some (p, q)) := (c.edge.ends, c.ends) | throw "a conic with no ends"
+    let part : Val := if back then Val.ofSurd (-1) * Val.log (b / a) else Val.ofSurd ((b * b * b - a * a * a) * Surd.ofRat (1 / 6))
+    return V3.of ((o.cross (q - p)).smul (Surd.ofRat (1 / 2))) + (V3.of (u.cross w)).smul (if c.fwd then part else -part)
   match c.edge.curve.frame? with
   | none =>
     let some (p, q) := c.ends | throw "a line with no ends"
@@ -62,6 +67,26 @@ def moment (c : Coedge) : Res (V3 Val) := do
     | some (p, q) => return V3.of ((o.cross (q - p)).smul (Surd.ofRat (1 / 2))) + turned
 
 end Coedge
+
+/-- Points along an edge as its face goes, to its end. -/
+def Coedge.trail (c : Coedge) : List F3 :=
+  let l : List F3 := match c.edge.curve, c.edge.ends with
+    | .traced g, some (.t a, .t b) => (g.part (Surd.float a) (Surd.float b)).map (·.1)
+    | .line p v, some (.t a, .t b) =>
+      let (a, b) := (Surd.float a, Surd.float b)
+      (List.range 33).map fun i => P3.float p + (P3.float v).smul (a + (b - a) * i.toFloat / 32)
+    | g@(.bow ..), some (.t a, .t b) => (List.range 33).map fun (i : Nat) => P3.float (g.point (.t (a + (b - a) * Surd.ofRat (mkRat i 32))))
+    | g, ends => match g.frame? with
+      | some (o, u, w) =>
+        let angle := fun | Curve.At.turn x y => Float.atan2 (Surd.float y) (Surd.float x) | _ => 0
+        let (a, b) := match ends with
+          | some (a, b) => let a := angle a; let b := angle b; (a, if b > a then b else b + wholeTurn)
+          | none => (0, wholeTurn)
+        (List.range 97).map fun i =>
+          let t := a + (b - a) * i.toFloat / 96
+          P3.float o + (P3.float u).smul t.cos + (P3.float w).smul t.sin
+      | none => []
+  if c.fwd then l else l.reverse
 
 /-- Which of some edges out of a point the face goes on along, having come in by `last`: the
 face lies to the left, so the first one clockwise from the way back. Of two that set out alike
@@ -182,6 +207,15 @@ def turnAbout (a : P3) (c : Coedge) : Val :=
   match c.edge.curve.frame? with
   | some (_, u, w) => if (a.dot (u.cross w)).sign < 0 then -c.sweep else c.sweep
   | none => 0
+
+/-- How often a loop runs round an axis through `c`: a whole number, so that the points it goes through tell it. (Along a line on
+a tube it does not turn.) -/
+def timesRound (c a : P3) (l : List Coedge) : Int :=
+  let (o, k) := (P3.float c, F3.unit (P3.float a))
+  let turn := fun (e : Coedge) => if e.edge.curve matches .line .. then 0 else
+    let l := e.trail.map fun x => let d := x - o; d - k.smul (d.dot k)
+    (l.zip (l.drop 1)).foldl (fun s (p, q) => s + ((p.cross q).dot k).atan2 (p.dot q)) (0 : Float)
+  (floatRat ((l.foldl (fun s e => s + turn e) 0 / wholeTurn).round)).num
 
 /-- The integral of the height along `a` above `o`, over the turn about it. -/
 def heightTurn (o a : P3) (len : Surd) (c : Coedge) : Val :=
@@ -504,11 +538,10 @@ def measure (f : Face) : Res Part := do
     let round := (crossings.zip runs).map fun ((l, _), own) => !(Val.sum (l.map (turnAbout a) ++ own.map (·.turn))).enclose.hasZero
     return ⟨vector, area, signed f.out (r * area), c, bands round false⟩
   | .cone c a k2 =>
-    if f.loops.length > 1 && !traced.isEmpty then throw "a cone's face with a crossing and more than one loop is not measured"
     -- (Its normal leans back by one angle all over, so the vector area tells the area.)
     let sin ← rootOf "a cone's angle" (k2 / (1 + k2) * a.dot a)
     let area := signed f.out (-(vector.dot (V3.of (a.smul sin.inv))))
-    return ⟨vector, area, 0, c, bands (f.loops.map (round a)) true⟩
+    return ⟨vector, area, 0, c, bands (f.loops.map fun l => timesRound c a l ≠ 0) true⟩
   | .quad c a p q s =>
     -- (x - c) · n dA = (ρ² - h ρρ') dh to a radian round, `ρ²` a square in `h`.
     let a2 := a.dot a
