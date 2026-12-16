@@ -421,6 +421,8 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
 
 /-- A face's loops, a list to each connected part of it. -/
 def partsOf (f : Face) : Res (List (List (List Coedge))) := do
+  -- (What a crossing comes to says how many parts there are, but not which of them a loop is of.)
+  if f.loops.flatten.any fun e => e.edge.curve matches .traced _ then return ← partsNear f
   let m ← match f.measure with
     | .ok m => pure m
     | .error _ => return ← partsNear f

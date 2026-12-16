@@ -16,7 +16,7 @@ instance : Pow Val Nat := ⟨fun x n => n.repeat (· * x) 1⟩
 instance : OfScientific Val := ⟨fun m neg e => Val.ofSurd (OfScientific.ofScientific m neg e)⟩
 /-- By a number alone: there is no other quotient of measures, and one over `π` or an arc cosine is nothing. -/
 instance : Div Val := ⟨fun a b => match b.terms with
-  | [(⟨0, []⟩, c)] => a * Val.ofSurd c.inv
+  | [(⟨0, [], []⟩, c)] => a * Val.ofSurd c.inv
   | _ => 0⟩
 scoped notation "π" => Val.pi
 /-- The root of a number not below zero. -/
@@ -200,5 +200,34 @@ def turnedSpline (c : P3) (d : Nat) (ks : Array Rat) (l : Array (P2 × Surd)) : 
 def splineBall (c : P3) : Spline :=
   let h := root 2 / 2
   turnedSpline c 2 #[0, 0, 0, 1/2, 1/2, 1, 1, 1] #[((0, -5), 1), ((5, -5), h), ((5, 0), 1), ((5, 5), h), ((0, 5), 1)]
+
+
+/-! Shapes that two walls cross in: their sizes are the integrals the bench gives them by. -/
+/-- `∫ √(R² - (r cos θ - c)²) dθ` over the angles from 0 to `π` where the root is real, plain and times `cos θ`: along a wall of
+radius `r`, half of the stretch of each line within one of radius `R`, whose axis is `c` beside this one's. -/
+def within (r R c : Surd) : Val × Val :=
+  let lo := if (-1 : Surd).lt ((c - R) / r) then (c - R) / r else -1
+  let hi := if ((c + R) / r).lt 1 then (c + R) / r else 1
+  let of := fun (w : Weight) => ((Val.swing w (-r * r) (2 * r * c) (R * R - c * c) lo hi).toOption.getD 0)
+  (of .one, of .cos)
+/-- What two round bars `c` apart at their nearest have in common, the sine of the angle between them `sin`: its volume, and the
+part of each one's wall within the other. The wall of the first has `4 r` of those halves, as each is twice in a line and each
+angle on both sides. The volume is a third of `∮ x · n`, about a place of the first's axis: `r` times the first's wall, and for
+the second's that and `c` times what its normals come to, which is what the first's do the other way. -/
+def crossedBars (r R c sin : Surd) : Val × Val × Val :=
+  let (s, cos) := within r R c
+  let (t, _) := within R r c
+  let a := 4 * r / sin * s; let b := 4 * R / sin * t
+  (Val.ofSurd (Surd.ofRat (1 / 3)) * (r * a + R * b - c * (4 * r / sin * cos)), a, b)
+def saddleDrum : Solid :=
+  drill 0 0 8 0 15 ∩ prim [(.saddle (vec 0 0 10) (vec 10 0 0) (vec 0 10 0) (vec 0 0 12.5), false)] none
+
+/-- The part of a ball's skin of radius `R` outside a bore of radius `r` whose axis is `d` beside its middle, `d < r`. Each cap the
+bore takes is `∮ R (R - z) dφ` round its rim, `φ` the angle about the middle: over the bore's own angle `θ` that goes by half of
+`1 + (r² - d²) / (r² + d² + 2 r d cos θ)`, and `z = √(R² - r² - d² - 2 r d cos θ)`. -/
+def ballPastBore (R r d : Surd) : Val :=
+  let of := fun w => (Val.swing w 0 (-2 * r * d) (R * R - r * r - d * d) (-1) 1).toOption.getD 0
+  let rim := of .one + (r * r - d * d) / (2 * r * d) * of (.over ((r * r + d * d) / (2 * r * d)))
+  4 * Val.pi * R * R - 2 * (2 * Val.pi * R * R - R * rim)
 
 end BrepBench

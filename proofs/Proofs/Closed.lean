@@ -20,16 +20,19 @@ noncomputable def total (l : List (Mono × Surd)) : ℝ := (l.map fun t => t.2.v
 /-- What a closed form is worth. -/
 noncomputable def val (v : Val) : ℝ := total v.terms
 
-/-- Every number in it is fit, and those of `arcs` are not below zero. -/
-def Fit (v : Val) : Prop := ∀ t ∈ v.terms, t.2.Fit ∧ ∀ x ∈ t.1.arcs, x.Fit ∧ 0 ≤ x.val
+/-- A term's arcs are numbers not below zero, and it has no integral in it: what is proved here is of those alone. -/
+def Mono.Fit (m : Mono) : Prop := (∀ x ∈ m.arcs, x.Fit ∧ 0 ≤ x.val) ∧ m.swings = []
 
-theorem insert_spec (m : Mono) {c : Surd} (hc : c.Fit) (hm : ∀ x ∈ m.arcs, x.Fit ∧ 0 ≤ x.val) : ∀ {l : List (Mono × Surd)},
+/-- Every number in it is fit, and so is every term. -/
+def Fit (v : Val) : Prop := ∀ t ∈ v.terms, t.2.Fit ∧ Mono.Fit t.1
+
+theorem insert_spec (m : Mono) {c : Surd} (hc : c.Fit) (hm : Mono.Fit m) : ∀ {l : List (Mono × Surd)},
     Fit ⟨l⟩ → Fit ⟨insert m c l⟩ ∧ total (insert m c l) = c.val * Mono.val m + total l
   | [], _ => by
     rw [insert]
     split
     · rename_i z; rw [Surd.isZero_spec hc] at z; exact ⟨by simp [Fit], by simp [total, z]⟩
-    · exact ⟨by simpa [Fit] using ⟨hc, fun x h => hm x h⟩, by simp [total]⟩
+    · exact ⟨by simpa [Fit] using ⟨hc, hm⟩, by simp [total]⟩
   | (n, d) :: rest, h => by
     have hd : d.Fit := (h _ List.mem_cons_self).1
     have hr : Fit ⟨rest⟩ := fun t k => h t (List.mem_cons_of_mem _ k)
@@ -63,11 +66,11 @@ theorem insert_spec (m : Mono) {c : Surd} (hc : c.Fit) (hm : ∀ x ∈ m.arcs, x
         simp only [total, List.map_cons, List.sum_cons] at this ⊢; rw [this]; ring
 
 theorem ofSurd_spec {c : Surd} (h : c.Fit) : Fit (ofSurd c) ∧ val (ofSurd c) = c.val := by
-  have i := insert_spec ⟨0, []⟩ h (by simp) (l := []) (by simp [Fit])
+  have i := insert_spec ⟨0, [], []⟩ h (by simp [Mono.Fit]) (l := []) (by simp [Fit])
   exact ⟨i.1, i.2.trans (by simp [Mono.val, total])⟩
 
 theorem pi_spec : Fit pi ∧ val pi = Real.pi :=
-  ⟨by simpa [Fit, pi] using fit_one, by simp [val, total, pi, Mono.val, val_one]⟩
+  ⟨by simpa [Fit, pi, Mono.Fit] using fit_one, by simp [val, total, pi, Mono.val, val_one]⟩
 
 theorem add_spec {a b : Val} (ha : a.Fit) (hb : b.Fit) : (a + b).Fit ∧ (a + b).val = a.val + b.val := by
   obtain ⟨a⟩ := a
@@ -103,9 +106,9 @@ theorem mul_spec {a b : Val} (ha : a.Fit) (hb : b.Fit) : (a * b).Fit ∧ (a * b)
   obtain ⟨a⟩ := a
   obtain ⟨b⟩ := b
   change Fit ⟨a.foldr _ []⟩ ∧ total (a.foldr _ []) = total a * total b
-  have row : ∀ (t : Mono × Surd), t.2.Fit → (∀ x ∈ t.1.arcs, x.Fit ∧ 0 ≤ x.val) → ∀ (l acc : List (Mono × Surd)), Fit ⟨l⟩ →
-      Fit ⟨acc⟩ → Fit ⟨l.foldr (fun s acc => insert ⟨t.1.pow + s.1.pow, t.1.arcs ++ s.1.arcs⟩ (t.2 * s.2) acc) acc⟩ ∧
-      total (l.foldr (fun s acc => insert ⟨t.1.pow + s.1.pow, t.1.arcs ++ s.1.arcs⟩ (t.2 * s.2) acc) acc) =
+  have row : ∀ (t : Mono × Surd), t.2.Fit → Mono.Fit t.1 → ∀ (l acc : List (Mono × Surd)), Fit ⟨l⟩ →
+      Fit ⟨acc⟩ → Fit ⟨l.foldr (fun s acc => insert ⟨t.1.pow + s.1.pow, t.1.arcs ++ s.1.arcs, t.1.swings ++ s.1.swings⟩ (t.2 * s.2) acc) acc⟩ ∧
+      total (l.foldr (fun s acc => insert ⟨t.1.pow + s.1.pow, t.1.arcs ++ s.1.arcs, t.1.swings ++ s.1.swings⟩ (t.2 * s.2) acc) acc) =
         t.2.val * Mono.val t.1 * total l + total acc := by
     intro t t1 t2 l acc hl hacc
     induction l with
@@ -113,8 +116,8 @@ theorem mul_spec {a b : Val} (ha : a.Fit) (hb : b.Fit) : (a * b).Fit ∧ (a * b)
     | cons s l ih =>
       have i := ih fun t k => hl t (List.mem_cons_of_mem _ k)
       have h := hl s List.mem_cons_self
-      have k := insert_spec ⟨t.1.pow + s.1.pow, t.1.arcs ++ s.1.arcs⟩ (Surd.mul_fit t1 h.1).1
-        (fun x m => (List.mem_append.1 m).elim (t2 x) (h.2 x)) i.1
+      have k := insert_spec ⟨t.1.pow + s.1.pow, t.1.arcs ++ s.1.arcs, t.1.swings ++ s.1.swings⟩ (Surd.mul_fit t1 h.1).1
+        ⟨fun x m => (List.mem_append.1 m).elim (t2.1 x) (h.2.1 x), by simp [t2.2, h.2.2]⟩ i.1
       refine ⟨k.1, k.2.trans ?_⟩
       rw [i.2, Surd.val_mul t1.real h.1.real]
       simp only [total, Mono.val, List.map_cons, List.sum_cons, List.map_append, List.prod_append, pow_add]; ring
@@ -164,7 +167,8 @@ theorem encloseTo_spec (n : ℕ) {a : Val} (h : a.Fit) : (a.encloseTo n).Holds a
   suffices ∀ (l : List (Mono × Surd)) (acc : Iv) (x : ℝ), Fit ⟨l⟩ → acc.Holds x →
       (l.foldl (fun acc (t : Mono × Surd) => acc + t.1.arcs.foldl (fun (acc : Iv) x => acc.mul
         (if wide x then Iv.acosh (Iv.ofSurd x n) n else Iv.acos (Iv.ofSurd x n) n) n)
-          ((List.range t.1.pow).foldl (fun (acc : Iv) _ => acc.mul turn n) (Iv.ofSurd t.2 n))) acc).Holds (x + total l) by
+          (t.1.swings.foldl (fun (acc : Iv) x => acc.mul (x.enclose n) n)
+            ((List.range t.1.pow).foldl (fun (acc : Iv) _ => acc.mul turn n) (Iv.ofSurd t.2 n)))) acc).Holds (x + total l) by
     simpa [val] using this l (Iv.ofRat 0) 0 h (by simpa using Iv.holds_ofRat 0)
   intro l
   induction l with
@@ -172,11 +176,11 @@ theorem encloseTo_spec (n : ℕ) {a : Val} (h : a.Fit) : (a.encloseTo n).Holds a
   | cons t l ih =>
     intro acc x hl hx
     have h := hl t List.mem_cons_self
-    have p := arcs t.1.arcs _ _ h.2 (pows (List.range t.1.pow) _ _ (Iv.ofSurd_spec n h.1.real))
+    have p := arcs t.1.arcs _ _ h.2.1 (pows (List.range t.1.pow) _ _ (Iv.ofSurd_spec n h.1.real))
     have := ih _ _ (fun t k => hl t (List.mem_cons_of_mem _ k)) (Iv.holds_add hx p)
     have e : x + total (t :: l) = x + t.2.val * Real.pi ^ (List.range t.1.pow).length * (t.1.arcs.map arc).prod + total l := by
       simp only [total, Mono.val, List.map_cons, List.sum_cons, List.length_range]; ring
-    rw [e]; exact this
+    rw [e, List.foldl_cons, h.2.2]; exact this
 
 /-- **The enclosure gone by for signs holds it,** but where it is taken to be zero. -/
 theorem enclose_spec {a : Val} (h : a.Fit) : a.enclose.Holds a.val := by

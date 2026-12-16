@@ -25,13 +25,14 @@ cd proofs && lake build           # what is proved of it, with Mathlib
 | File | What |
 |---|---|
 | `Surd.lean` | Numbers: sums of `q √n`, and `a + b√r` of such as deep as they come, with exact signs, quotients and roots |
-| `Interval.lean`, `Val.lean` | Enclosures; measures in `π`, roots and arc cosines |
+| `Interval.lean`, `Integral.lean`, `Val.lean` | Enclosures; elliptic integrals, enclosed by power series to as many bits as are asked for; measures in `π`, roots, arc cosines and such integrals |
 | `Alg.lean` | Roots of polynomials of any degree, each kept as its polynomial and two rationals about it: how many, their order, and the sign of another polynomial at one, all exact |
 | `Surf.lean`, `Curve.lean` | Planes, balls, cylinders, cones, tori, quadrics of revolution, elliptic cylinders; the lines, circles and ellipses they cross in |
 | `Trace.lean` | Crossings that are none of these, from the roots one surface's polynomial has on the other's lines or circles |
 | `Solid.lean` | A solid as a recipe: within these surfaces, united, met, cut |
 | `Bounds.lean` | Two numbers a solid's volume lies between, for any recipe |
 | `Brep.lean` | The boundary: each crossing curve cut where a third surface meets it, and each piece told by the signs of exact jets a step to either side |
+| `Crossing.lean` | What a closed curve that a round cylinder and a surface of the second degree cross in comes to, exactly |
 | `Measure.lean` | Volume and area from the edges (Green, Gauss and Bonnet) |
 | `Skin.lean` | Solids grown, shrunk, hollowed and wrapped by a distance |
 | `Edit.lean` | Edges bevelled and rounded, sides drafted, faces deleted and moved |
@@ -100,7 +101,7 @@ Proved, on Lean's three standard axioms (`proofs/`):
 - `Iv.ofSurd_spec`, `piTo_spec`, `atan_spec`, `acos_spec`, `acosh_spec` and the rest: an enclosure holds the number it is of, to
   however many bits it is asked for.
 - `Val.add_spec`, `sub_spec`, `mul_spec`, `encloseTo_spec`: measures in closed form, of `π`, arc cosines and logarithms, add and
-  multiply as the reals they are, and lie in their enclosures.
+  multiply as the reals they are, and lie in their enclosures. (Those with an integral in them are not proved yet.)
 - `rootSum_spec`: the closed form by which the area of a spheroid, paraboloid or hyperboloid is worked out is the integral
   `∫ √(a h² + b h + c) dh`. `ringTo_spec`: the same of a ring's area and part of the volume. (That the areas
   are those integrals is not proved.)
@@ -166,7 +167,9 @@ formula and the kernel tells exactly; the whole bench has the rest.
   curve are told apart by what they are. Those on two curves, or on one that is followed, are taken as one within 10⁻⁶ of the
   solid's size, if either is known only nearly. Which pieces are edges
   is still told by the sides of the surfaces, but there with a tolerance.
-- A solid with such an edge has no volume in closed form.
+- A solid with such an edge is measured exactly where each goes all round as the crossing of a round cylinder with a surface of
+  the second degree. Where it is cut short at a corner, or neither surface is a round cylinder, it has no exact volume. (Which
+  of the crossing's two branches an edge is on, and which way it goes, is read off the points it is followed by.)
 - All that is bounded by sheets: sweeps, screws, lofts, splines, threads, and rounds that run along a chain of edges.
 - Nothing of this is proved.
 

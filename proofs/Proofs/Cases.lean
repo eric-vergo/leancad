@@ -58,9 +58,9 @@ def rat (q : ℚ) : Val := Val.ofSurd (Surd.ofRat q)
 
 theorem box_runs : BrepBench.primitives.box.shape.volume? = some (rat 6000) := by decide +kernel
 theorem boxesCommon_runs : BrepBench.boolean.boxes_common.shape.volume? = some (rat 250) := by decide +kernel
-theorem sphere_runs : BrepBench.primitives.sphere.shape.volume? = some ⟨[(⟨1, []⟩, Surd.ofRat (500 / 3))]⟩ := by
+theorem sphere_runs : BrepBench.primitives.sphere.shape.volume? = some ⟨[(⟨1, [], []⟩, Surd.ofRat (500 / 3))]⟩ := by
   decide +kernel
-theorem cylinder_runs : BrepBench.primitives.cylinder.shape.volume? = some ⟨[(⟨1, []⟩, Surd.ofRat 250)]⟩ := by decide +kernel
+theorem cylinder_runs : BrepBench.primitives.cylinder.shape.volume? = some ⟨[(⟨1, [], []⟩, Surd.ofRat 250)]⟩ := by decide +kernel
 
 theorem rat_val {q : ℚ} (h : q ≠ 0) : (rat q).val = q := by
   have : ¬ (Surd.ofRat q).isZero = true := by

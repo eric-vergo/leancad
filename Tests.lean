@@ -295,7 +295,11 @@ def refusals : List (String × Res Solid) :=
 
 /-- What the kernel says it does not do yet: no failure, but counted. -/
 def known : List String := [
-  "a face with a traced edge is not measured",
+  "a face with an edge that is part of a crossing is not measured",
+  "'s face with a crossing for an edge is not measured",
+  "a crossing with no round cylinder in it is not measured",
+  "a cylinder's crossing with a ring is not measured",
+  "a crossing that is not alike on two sides is not measured",
   "a torus's face with corners is not measured",
   "a loop is open"]  -- https://github.com/netrondev/leancad/issues/2
 

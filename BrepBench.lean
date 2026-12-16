@@ -20,8 +20,11 @@ import BrepBench.boolean.indexed_pattern
 import BrepBench.boolean.linked_tori
 import BrepBench.boolean.napkin_ring
 import BrepBench.boolean.nested_shells
+import BrepBench.boolean.offset_hole_sphere
+import BrepBench.boolean.plate_cross_drilled_through_its_holes
 import BrepBench.boolean.reuleaux_tetrahedron
 import BrepBench.boolean.ring_of_balls
+import BrepBench.boolean.skew_cylinders_united
 import BrepBench.boolean.sphere_lens
 import BrepBench.boolean.sphere_pocket
 import BrepBench.boolean.spheres_union
@@ -184,6 +187,8 @@ import BrepBench.geometry.nurbs_cone
 import BrepBench.geometry.nurbs_sphere
 import BrepBench.geometry.oblate_spheroid
 import BrepBench.geometry.paraboloid
+import BrepBench.geometry.saddle_drum
+import BrepBench.geometry.saddle_drum_bored
 import BrepBench.geometry.spindle_torus
 import BrepBench.geometry.torus_nearly_horn
 import BrepBench.loft.square_to_octagon
@@ -260,6 +265,9 @@ import BrepBench.scale.cylinders_crossed_a_million_from_the_origin
 import BrepBench.scale.drilled_plate_grown_by_its_hole_ten_times_larger
 import BrepBench.scale.micron_balls_united
 import BrepBench.scale.micron_cylinders_crossed
+import BrepBench.scale.viviani_common_a_thousand_times_larger
+import BrepBench.scale.viviani_cut_a_thousand_times_larger
+import BrepBench.scale.viviani_union_a_thousand_times_larger
 import BrepBench.shell.ball_tipped_cone_hollowed_past_its_tip
 import BrepBench.shell.ball_tipped_cone_shelled_open_past_its_tip
 import BrepBench.shell.bored_frustum_sealed_below_its_opening
@@ -366,11 +374,14 @@ import BrepBench.tangent.coaxial_overlap
 import BrepBench.tangent.cone_hollowed_to_a_thousandth_wall
 import BrepBench.tangent.cone_tip_on_a_ball_aslant
 import BrepBench.tangent.cone_tip_on_face
+import BrepBench.tangent.crossed_cylinders_a_hair_deep_united
 import BrepBench.tangent.cube_turned_a_hair
 import BrepBench.tangent.cylinder_bored_to_a_ten_thousandth_wall
 import BrepBench.tangent.cylinder_bored_to_a_thirty_thousandth_wall
 import BrepBench.tangent.cylinder_bored_to_a_thousandth_wall
 import BrepBench.tangent.cylinder_inscribed_through_a_cube
+import BrepBench.tangent.equal_cylinders_crossing_a_hair_apart
+import BrepBench.tangent.grazing_cylinders
 import BrepBench.tangent.hairline_slot
 import BrepBench.tangent.half_balls_overlapping
 import BrepBench.tangent.half_tori_overlapping
@@ -395,9 +406,14 @@ import BrepBench.tangent.small_cylinder_slid_a_fiftieth_common
 import BrepBench.tangent.small_cylinder_slid_a_fiftieth_cut
 import BrepBench.tangent.small_cylinder_slid_a_fiftieth_united
 import BrepBench.tangent.small_cylinder_widened_a_hundredth_cut
+import BrepBench.tangent.tangent_tee_common
+import BrepBench.tangent.tangent_tee_union
 import BrepBench.tangent.thin_lens
 import BrepBench.tangent.torus_in_drum
 import BrepBench.tangent.torus_through_a_square_slab
+import BrepBench.tangent.viviani_common
+import BrepBench.tangent.viviani_cut
+import BrepBench.tangent.viviani_union
 import BrepBench.tangent.wedge_a_millionth_steep
 import BrepBench.tangent.wide_cone_tip_on_a_block_aslant
 import BrepBench.thicken.angle_bracket_inward
@@ -465,8 +481,11 @@ def all : List Case := case_files
   boolean.linked_tori
   boolean.napkin_ring
   boolean.nested_shells
+  boolean.offset_hole_sphere
+  boolean.plate_cross_drilled_through_its_holes
   boolean.reuleaux_tetrahedron
   boolean.ring_of_balls
+  boolean.skew_cylinders_united
   boolean.sphere_lens
   boolean.sphere_pocket
   boolean.spheres_union
@@ -629,6 +648,8 @@ def all : List Case := case_files
   geometry.nurbs_sphere
   geometry.oblate_spheroid
   geometry.paraboloid
+  geometry.saddle_drum
+  geometry.saddle_drum_bored
   geometry.spindle_torus
   geometry.torus_nearly_horn
   loft.square_to_octagon
@@ -705,6 +726,9 @@ def all : List Case := case_files
   scale.drilled_plate_grown_by_its_hole_ten_times_larger
   scale.micron_balls_united
   scale.micron_cylinders_crossed
+  scale.viviani_common_a_thousand_times_larger
+  scale.viviani_cut_a_thousand_times_larger
+  scale.viviani_union_a_thousand_times_larger
   shell.ball_tipped_cone_hollowed_past_its_tip
   shell.ball_tipped_cone_shelled_open_past_its_tip
   shell.bored_frustum_sealed_below_its_opening
@@ -811,11 +835,14 @@ def all : List Case := case_files
   tangent.cone_hollowed_to_a_thousandth_wall
   tangent.cone_tip_on_a_ball_aslant
   tangent.cone_tip_on_face
+  tangent.crossed_cylinders_a_hair_deep_united
   tangent.cube_turned_a_hair
   tangent.cylinder_bored_to_a_ten_thousandth_wall
   tangent.cylinder_bored_to_a_thirty_thousandth_wall
   tangent.cylinder_bored_to_a_thousandth_wall
   tangent.cylinder_inscribed_through_a_cube
+  tangent.equal_cylinders_crossing_a_hair_apart
+  tangent.grazing_cylinders
   tangent.hairline_slot
   tangent.half_balls_overlapping
   tangent.half_tori_overlapping
@@ -840,9 +867,14 @@ def all : List Case := case_files
   tangent.small_cylinder_slid_a_fiftieth_cut
   tangent.small_cylinder_slid_a_fiftieth_united
   tangent.small_cylinder_widened_a_hundredth_cut
+  tangent.tangent_tee_common
+  tangent.tangent_tee_union
   tangent.thin_lens
   tangent.torus_in_drum
   tangent.torus_through_a_square_slab
+  tangent.viviani_common
+  tangent.viviani_cut
+  tangent.viviani_union
   tangent.wedge_a_millionth_steep
   tangent.wide_cone_tip_on_a_block_aslant
   thicken.angle_bracket_inward

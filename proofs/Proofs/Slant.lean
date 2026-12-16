@@ -217,8 +217,8 @@ theorem Val.Eq.neg {x : Val} {v : ℝ} (a : x.Eq v) : (-x).Eq (-v) := ⟨(Val.ne
 theorem Val.Eq.zero : (0 : Val).Eq 0 := by
   have := (eqOf 0).form; push_cast at this; exact this
 
-theorem one_arc {x : Surd} {v : ℝ} (a : x.Eq v) (v0 : 0 ≤ v) : Val.Eq ⟨[(⟨0, [x]⟩, 1)]⟩ (if 1 < v then arcosh v else arccos v) :=
-  ⟨by simpa [Val.Fit] using ⟨Val.fit_one, a.1, a.2 ▸ v0⟩, by
+theorem one_arc {x : Surd} {v : ℝ} (a : x.Eq v) (v0 : 0 ≤ v) : Val.Eq ⟨[(⟨0, [x], []⟩, 1)]⟩ (if 1 < v then arcosh v else arccos v) :=
+  ⟨by simpa [Val.Fit, Val.Mono.Fit] using ⟨Val.fit_one, a.1, a.2 ▸ v0⟩, by
     simp [Val.val, Val.total, Val.Mono.val, Val.val_one, Val.arc, a.2]⟩
 
 theorem acosh_eq {x : Surd} {v : ℝ} (a : x.Eq v) (v1 : 1 ≤ v) : (Val.acosh x).Eq (arcosh v) := by
@@ -238,7 +238,7 @@ theorem acos_eq {x : Surd} {v : ℝ} (a : x.Eq v) (lo : -1 ≤ v) (hi : v ≤ 1)
         else if y = Surd.ofRat (1 / 2) then Val.ofSurd (Surd.ofRat (1 / 3)) * Val.pi
         else if y = .flat ⟨[(2, 1 / 2)]⟩ then Val.ofSurd (Surd.ofRat (1 / 4)) * Val.pi
         else if y = .flat ⟨[(3, 1 / 2)]⟩ then Val.ofSurd (Surd.ofRat (1 / 6)) * Val.pi
-        else ⟨[(⟨0, [y]⟩, 1)]⟩) (arccos w) := by
+        else ⟨[(⟨0, [y], []⟩, 1)]⟩) (arccos w) := by
     intro y w b w0 w1
     have part : ∀ q : ℚ, (Val.ofSurd (Surd.ofRat q) * Val.pi).Eq (q * π) := fun q => (eqOf q).form.mul Val.pi_spec
     split
