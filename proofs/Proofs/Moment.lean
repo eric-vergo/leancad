@@ -445,4 +445,143 @@ theorem moment_whole {g : Curve} {o u w : P3} {uses : List Use} {fwd : Bool} {m 
         simp only [V3.integral, X, deriv_round, round3, V3.cross, V3.smul, comp, sin_two_pi, cos_two_pi, sin_zero,
           cos_zero] <;> ring
 
+theorem integral_trig (A B C p q : ℝ) :
+    ∫ t in p..q, (A + B * cos t + C * sin t) = A * (q - p) + B * (sin q - sin p) + C * (cos p - cos q) := by
+  have ii : ∀ f : ℝ → ℝ, Continuous f → IntervalIntegrable f MeasureTheory.volume p q := fun f h => h.intervalIntegrable _ _
+  rw [intervalIntegral.integral_add (ii _ (by fun_prop)) (ii _ (by fun_prop)),
+    intervalIntegral.integral_add (ii _ (by fun_prop)) (ii _ (by fun_prop)), intervalIntegral.integral_const,
+    intervalIntegral.integral_const_mul, intervalIntegral.integral_const_mul, integral_cos, integral_sin, smul_eq_mul]
+  ring
+
+/-- The height along `a` above `o` of a place on a circle or an ellipse. -/
+theorem round_height (a o m u w : V3 ℝ) (ℓ t : ℝ) :
+    a.dot (round3 m u w t - o) / ℓ = a.dot (m - o) / ℓ + a.dot u / ℓ * cos t + a.dot w / ℓ * sin t := by
+  simp only [V3.dot, round3, V3.sub_x, V3.sub_y, V3.sub_z]; ring
+
+/-- **`Face.heightTurn` on an arc of a circle or an ellipse is the integral of the height along `a` (of the length
+`len`) above `o`, over the turn about `a`**: the arc's own turn, the other way if it goes round `a` backwards. -/
+theorem heightTurn_round {g : Curve} {o a m u w : P3} {len x y x' y' : Surd} {ℓ : ℝ} {uses : List Use}
+    {tips : Option (P3 × P3)} {fwd : Bool}
+    (hg : (∃ b r2, g = .circle m b u w r2) ∨ g = .ellipse m u w) (ho : o.Fit) (ha : a.Fit) (hm : m.Fit) (hu : u.Fit)
+    (hw : w.Fit) (hl : len.Eq ℓ) (hx : x.Fit) (hy : y.Fit) (hx' : x'.Fit) (hy' : y'.Fit)
+    (ua : x.val ^ 2 + y.val ^ 2 = 1) (ub : x'.val ^ 2 + y'.val ^ 2 = 1) {α : ℝ} (cα : cos α = x.val)
+    (sα : sin α = y.val) :
+    let δ := (Coedge.angle (x, y) (x', y')).val
+    let X := round3 m.real u.real w.real
+    (Face.heightTurn o a len ⟨⟨g, some (.turn x y, .turn x' y'), uses, tips⟩, fwd⟩).Eq
+      ((if a.real.dot (u.real.cross w.real) < 0 then -1 else 1) *
+        ∫ t in (if fwd then α else α + δ)..(if fwd then α + δ else α), a.real.dot (X t - o.real) / ℓ) := by
+  intro δ X
+  obtain ⟨fa, -, -, cδ, sδ⟩ := angle_spec (a := (x, y)) (b := (x', y')) hx hy hx' hy' ua ub
+  have hcos : cos (α + δ) = x'.val := by
+    simp only [δ]; rw [cos_add, cα, sα, cδ, sδ]; linear_combination x'.val * ua
+  have hsin : sin (α + δ) = y'.val := by
+    simp only [δ]; rw [sin_add, cα, sα, cδ, sδ]; linear_combination y'.val * ua
+  have D : ∀ {p q : P3}, p.Fit → q.Fit → (V3.dot p q).Eq (p.real.dot q.real) := fun hp hq =>
+    ⟨fit_dot hp hq, real_dot hp hq⟩
+  have Δ : (Coedge.angle (x, y) (x', y')).Eq δ := ⟨fa, rfl⟩
+  have F := (D ha (fit_sub3 hm ho)).div hl
+  rw [real_sub3] at F
+  have Dd := ((D ha hu).mul ((show y'.Eq y'.val from ⟨hy', rfl⟩).sub ⟨hy, rfl⟩)).sub
+    ((D ha hw).mul ((show x'.Eq x'.val from ⟨hx', rfl⟩).sub ⟨hx, rfl⟩)) |>.div hl
+  have sg := (D ha (fit_cross hu hw)).neg_iff
+  rw [real_cross hu hw] at sg
+  have I : ∀ p q, ∫ t in p..q, a.real.dot (X t - o.real) / ℓ = a.real.dot (m.real - o.real) / ℓ * (q - p) +
+      a.real.dot u.real / ℓ * (sin q - sin p) + a.real.dot w.real / ℓ * (cos p - cos q) := fun p q => by
+    simp only [X, round_height, integral_trig]
+  rcases hg with ⟨b, r2, rfl⟩ | rfl <;>
+  · unfold Face.heightTurn
+    dsimp only [Curve.frame?, Coedge.sweep]
+    rw [I]
+    by_cases h : (V3.dot a (V3.cross u w)).sign < 0
+    · rw [if_pos h, if_pos (sg.1 h)]
+      cases fwd <;> simp only [Bool.false_eq_true, ite_true, ite_false, hcos, hsin, cα, sα]
+      · convert ((F.form.mul Δ.neg).add Dd.neg.form).neg using 1; ring
+      · convert ((F.form.mul Δ).add Dd.form).neg using 1; ring
+    · rw [if_neg h, if_neg (fun k => h (sg.2 k))]
+      cases fwd <;> simp only [Bool.false_eq_true, ite_true, ite_false, hcos, hsin, cα, sα]
+      · convert (F.form.mul Δ.neg).add Dd.neg.form using 1; ring
+      · convert (F.form.mul Δ).add Dd.form using 1; ring
+
+/-- **`Face.turnAbout` on an arc of a circle or an ellipse is its turn about `a`**: the arc's own, the other way if it
+goes round `a` backwards. -/
+theorem turnAbout_round {g : Curve} {a m u w : P3} {x y x' y' : Surd} {uses : List Use} {tips : Option (P3 × P3)}
+    {fwd : Bool} (hg : (∃ b r2, g = .circle m b u w r2) ∨ g = .ellipse m u w) (ha : a.Fit) (hu : u.Fit) (hw : w.Fit)
+    (hx : x.Fit) (hy : y.Fit) (hx' : x'.Fit) (hy' : y'.Fit) (ua : x.val ^ 2 + y.val ^ 2 = 1)
+    (ub : x'.val ^ 2 + y'.val ^ 2 = 1) {α : ℝ} :
+    let δ := (Coedge.angle (x, y) (x', y')).val
+    (Face.turnAbout a ⟨⟨g, some (.turn x y, .turn x' y'), uses, tips⟩, fwd⟩).Eq
+      ((if a.real.dot (u.real.cross w.real) < 0 then -1 else 1) *
+        ((if fwd then α + δ else α) - (if fwd then α else α + δ))) := by
+  intro δ
+  have Δ : (Coedge.angle (x, y) (x', y')).Eq δ := ⟨(angle_spec (a := (x, y)) (b := (x', y')) hx hy hx' hy' ua ub).1, rfl⟩
+  have sg := (show (V3.dot a (V3.cross u w)).Eq _ from ⟨fit_dot ha (fit_cross hu hw), real_dot ha (fit_cross hu hw)⟩).neg_iff
+  rw [real_cross hu hw] at sg
+  rcases hg with ⟨b, r2, rfl⟩ | rfl <;>
+  · unfold Face.turnAbout
+    dsimp only [Curve.frame?, Coedge.sweep]
+    by_cases h : (V3.dot a (V3.cross u w)).sign < 0
+    · rw [if_pos h, if_pos (sg.1 h)]
+      cases fwd <;> simp only [Bool.false_eq_true, ite_true, ite_false]
+      · convert Δ.neg.neg using 1; ring
+      · convert Δ.neg using 1; ring
+    · rw [if_neg h, if_neg (fun k => h (sg.2 k))]
+      cases fwd <;> simp only [Bool.false_eq_true, ite_true, ite_false]
+      · convert Δ.neg using 1; ring
+      · convert Δ using 1; ring
+
+/-- **`Face.turnAbout` on a whole circle or ellipse is a whole turn about `a`**, the one way or the other. -/
+theorem turnAbout_whole {g : Curve} {a m u w : P3} {uses : List Use} {tips : Option (P3 × P3)} {fwd : Bool}
+    (hg : (∃ b r2, g = .circle m b u w r2) ∨ g = .ellipse m u w) (ha : a.Fit) (hu : u.Fit) (hw : w.Fit) :
+    (Face.turnAbout a ⟨⟨g, none, uses, tips⟩, fwd⟩).Eq
+      ((if a.real.dot (u.real.cross w.real) < 0 then -1 else 1) * ((if fwd then 2 * π else 0) - (if fwd then 0 else 2 * π))) := by
+  have tp : (2 * Val.pi).Eq (2 * π) := (show (2 : Val).Eq 2 from (eqNat 2).form).mul Val.pi_spec
+  have sg := (show (V3.dot a (V3.cross u w)).Eq _ from ⟨fit_dot ha (fit_cross hu hw), real_dot ha (fit_cross hu hw)⟩).neg_iff
+  rw [real_cross hu hw] at sg
+  rcases hg with ⟨b, r2, rfl⟩ | rfl <;>
+  · unfold Face.turnAbout
+    dsimp only [Curve.frame?, Coedge.sweep]
+    by_cases h : (V3.dot a (V3.cross u w)).sign < 0
+    · rw [if_pos h, if_pos (sg.1 h)]
+      cases fwd <;> simp only [Bool.false_eq_true, ite_true, ite_false]
+      · convert tp.neg.neg using 1; ring
+      · convert tp.neg using 1; ring
+    · rw [if_neg h, if_neg (fun k => h (sg.2 k))]
+      cases fwd <;> simp only [Bool.false_eq_true, ite_true, ite_false]
+      · convert tp.neg using 1; ring
+      · convert tp using 1; ring
+
+/-- **`Face.heightTurn` on a whole circle or ellipse is the integral of the height along `a` above `o` once round
+`a`**, the one way or the other. -/
+theorem heightTurn_whole {g : Curve} {o a m u w : P3} {len : Surd} {ℓ : ℝ} {uses : List Use}
+    {tips : Option (P3 × P3)} {fwd : Bool}
+    (hg : (∃ b r2, g = .circle m b u w r2) ∨ g = .ellipse m u w) (ho : o.Fit) (ha : a.Fit) (hm : m.Fit) (hu : u.Fit)
+    (hw : w.Fit) (hl : len.Eq ℓ) :
+    let X := round3 m.real u.real w.real
+    (Face.heightTurn o a len ⟨⟨g, none, uses, tips⟩, fwd⟩).Eq
+      ((if a.real.dot (u.real.cross w.real) < 0 then -1 else 1) *
+        ∫ t in (if fwd then 0 else 2 * π)..(if fwd then 2 * π else 0), a.real.dot (X t - o.real) / ℓ) := by
+  intro X
+  have tp : (2 * Val.pi).Eq (2 * π) := (show (2 : Val).Eq 2 from (eqNat 2).form).mul Val.pi_spec
+  have F := (show (V3.dot a (m - o)).Eq _ from ⟨fit_dot ha (fit_sub3 hm ho), real_dot ha (fit_sub3 hm ho)⟩).div hl
+  rw [real_sub3] at F
+  have sg := (show (V3.dot a (V3.cross u w)).Eq _ from ⟨fit_dot ha (fit_cross hu hw), real_dot ha (fit_cross hu hw)⟩).neg_iff
+  rw [real_cross hu hw] at sg
+  have I : ∀ p q, ∫ t in p..q, a.real.dot (X t - o.real) / ℓ = a.real.dot (m.real - o.real) / ℓ * (q - p) +
+      a.real.dot u.real / ℓ * (sin q - sin p) + a.real.dot w.real / ℓ * (cos p - cos q) := fun p q => by
+    simp only [X, round_height, integral_trig]
+  rcases hg with ⟨b, r2, rfl⟩ | rfl <;>
+  · unfold Face.heightTurn
+    dsimp only [Curve.frame?, Coedge.sweep]
+    rw [I]
+    by_cases h : (V3.dot a (V3.cross u w)).sign < 0
+    · rw [if_pos h, if_pos (sg.1 h)]
+      cases fwd <;> simp only [Bool.false_eq_true, ite_true, ite_false, sin_two_pi, cos_two_pi, sin_zero, cos_zero]
+      · convert (F.form.mul tp.neg).neg using 1; ring
+      · convert (F.form.mul tp).neg using 1; ring
+    · rw [if_neg h, if_neg (fun k => h (sg.2 k))]
+      cases fwd <;> simp only [Bool.false_eq_true, ite_true, ite_false, sin_two_pi, cos_two_pi, sin_zero, cos_zero]
+      · convert F.form.mul tp.neg using 1; ring
+      · convert F.form.mul tp using 1; ring
+
 end LeanKernel

@@ -216,7 +216,8 @@ Proved, on Lean's three standard axioms (`proofs/`):
   place unless at its height neither is a square or a line in `ρ`.
 - `moment_round`, `moment_whole`, `moment_line`, `moment_bow`, `moment_cube`: what `Coedge.moment` gives on an arc or the
   whole of a circle or an ellipse, and on a piece of a line, a parabola, a hyperbola or a cubic, is half the integral of
-  `x × dx` along it, forwards or back. `log_eq`: `Val.log` is the logarithm. `over_spec`: `Poly.over` is the integral of
+  `x × dx` along it, forwards or back. `heightTurn_round`, `heightTurn_whole`, `turnAbout_round`, `turnAbout_whole`: `Face.heightTurn` is
+  the integral of the height along an axis over the turn about it, and `Face.turnAbout` that turn. `log_eq`: `Val.log` is the logarithm. `over_spec`: `Poly.over` is the integral of
   the polynomial. `angle_spec`: `Coedge.angle` from one turn to another is
   above nothing and at most a whole turn, with the cosine and sine of the turn between them.
 - `swing_spec`: what `Val.swing` answers is `∫ w(cos θ) √(p cos² θ + q cos θ + r) dθ` between the angles of two cosines,
