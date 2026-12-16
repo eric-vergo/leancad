@@ -36,6 +36,7 @@ cd proofs && lake build           # what is proved of it, with Mathlib
 | `Skin.lean` | Solids grown, shrunk, hollowed and wrapped by a distance |
 | `Edit.lean` | Edges bevelled and rounded, sides drafted, faces deleted and moved |
 | `Ops.lean`, `Step.lean` | Blocks, balls, extrusion, revolution, placing; STEP |
+| `Carried.lean` | What a turned tool passes through, carried along lines and arcs square to its axis |
 | `Net.lean`, `Sweep.lean`, `Carry.lean`, `Roll.lean`, `Follow.lean`, `Knit.lean`, `Loft.lean` and what is built on them | Sweeps, screws, lofts, splines, threads and rounds of any run of edges: solids bounded by sheets, all in floating point, with tolerances. It is most of the code, and nothing of it is exact or proved |
 | `BrepBench/` | Cases of [brep-bench](https://github.com/bmander/brep-bench), [a file to each](#cases-of-brep-bench) |
 
@@ -110,7 +111,7 @@ Proved, on Lean's three standard axioms (`proofs/`):
   are known holds whichever way the others are, and is where the solid, as a set of points, has its boundary. The last two ask
   that the sides given hold all about the point; that the kernel's own steps off an edge (`sideJet`) give such is not proved.
 - `Poly.roots_spec`: the roots given of a polynomial of any degree are all its real roots, once each and in order; `Alg.sign_spec`,
-  `cmp_spec`: the sign of another polynomial at one, and which of two is the larger, are told right. (By Sturm's theorem as
+  `cmpAt_spec`, `cmp_spec`: the sign of another polynomial at one, and which of it and a number, or of two, is the larger, are told right. (By Sturm's theorem as
   Tarski widened it, which `Proofs/Sturm.lean` proves.)
 - `meetsLine_spec`, `meetsRound_spec`: every place where a line, a circle or an ellipse meets a surface of any kind is found,
   once, and no other.

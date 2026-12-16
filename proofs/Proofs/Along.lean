@@ -12,19 +12,10 @@ def Is (x : Num) (r : ℝ) : Prop := match x with
   | .quot n d => n.Fit ∧ d.Fit ∧ 0 < d.val ∧ r = n.val / d.val
   | .root x => x.Is r
 
-theorem root_quot {x : Alg} {r : ℝ} (h : x.Is r) {n d : Surd} (hn : n.Fit) (hd : d.Fit) (d0 : 0 < d.val) :
-    x.sign ⟨[-n, d]⟩ = (SignType.sign (r - n.val / d.val) : ℤ) := by
-  have m := Surd.neg_fit hn
-  have f : (⟨[-n, d]⟩ : Poly).Fit := by
-    refine ⟨fun a k => ?_, fun a k => ?_⟩
-    · simp at k; rcases k with rfl | rfl
-      · exact m.1
-      · exact hd
-    · simp at k; rw [← k]; exact d0.ne'
-  rw [Alg.sign_spec h f]; unfold Sturm.sg
-  have e : (⟨[-n, d]⟩ : Poly).real.eval r = d.val * (r - n.val / d.val) := by
-    simp [Poly.real, Surd.val_neg]; field_simp; ring
-  rw [e, sign_mul, sign_pos d0, one_mul]
+theorem root_quot {x : Alg} {r : ℝ} (h : x.Is r) {n d : Surd} (hn : n.Fit) (hd : d.Fit) :
+    x.cmpAt (n / d) = (SignType.sign (r - n.val / d.val) : ℤ) := by
+  have q := Surd.div_spec hn hd
+  rw [Alg.cmpAt_spec h q.1, q.2]
 
 /-- **Two places found in different ways are told to be one just where they are,** and else which comes first: no distance
 within which two are taken for one. -/
@@ -43,9 +34,9 @@ theorem cmp_spec {x y : Num} {r s : ℝ} (h : x.Is r) (k : y.Is s) : x.cmp y = (
       rw [Surd.sign_spec c.1, Surd.val_sub, Surd.val_mul hn.real hd'.real, Surd.val_mul hn'.real hd.real]
       have e : n.val * d'.val - n'.val * d.val = d.val * d'.val * (n.val / d.val - n'.val / d'.val) := by field_simp
       rw [e, sign_mul, sign_pos (mul_pos d0 d0'), one_mul]
-    | root y => change -(y.sign ⟨[-n, d]⟩) = _; rw [root_quot k hn hd d0, flip]
+    | root y => change -(y.cmpAt (n / d)) = _; rw [root_quot k hn hd, flip]
   | root x => cases y with
-    | quot n d => obtain ⟨hn, hd, d0, rfl⟩ := k; exact root_quot h hn hd d0
+    | quot n d => obtain ⟨hn, hd, d0, rfl⟩ := k; exact root_quot h hn hd
     | root y => exact Alg.cmp_spec h k
 
 theorem same_spec {x y : Num} {r s : ℝ} (h : x.Is r) (k : y.Is s) : x.cmp y = 0 ↔ r = s := by

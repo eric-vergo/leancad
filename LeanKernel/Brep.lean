@@ -49,8 +49,14 @@ def turnLt (a b : Surd × Surd) : Bool :=
   let x := half a; let y := half b
   if x ≠ y then x < y else (a.1 * b.2 - a.2 * b.1).sign > 0
 
+/-- The same of enclosures, where they tell it. -/
+def turnLt? (a b : Iv × Iv) : Option Bool := do
+  let sign := fun (x : Iv) => if x.lo > 0 then some true else if x.hi < 0 then some false else none
+  let x ← sign a.2; let y ← sign b.2
+  if x ≠ y then return x else sign (a.1 * b.2 - a.2 * b.1)
+
 /-- The turn from `a` to `b`. -/
-def turnFrom (a b : Surd × Surd) : Surd × Surd :=
+def turnFrom {α : Type} [Add α] [Sub α] [Mul α] (a b : α × α) : α × α :=
   (a.1 * b.1 + a.2 * b.2, a.1 * b.2 - a.2 * b.1)
 
 /-- Rational places round a circle, `√`-free: `n` of them to each of eight parts. -/
@@ -67,9 +73,14 @@ def spots (n : Nat) : List (Surd × Surd) :=
 def between (a b : Surd × Surd) : Option (Surd × Surd) :=
   let to := turnFrom a b
   let whole := to.2.isZero && to.1.sign > 0
+  let about := fun (a : Surd × Surd) => (Iv.ofSurd a.1, Iv.ofSurd a.2)
+  let near := about a; let stop := about to
+  let inside := fun (m : Surd × Surd) =>
+    let x := turnFrom near (about m)
+    (!x.2.hasZero || turnLt (1, 0) (turnFrom a m)) && (whole || (turnLt? x stop).getD (turnLt (turnFrom a m) to))
   -- (About half way, where it is less than half a turn.)
   let half : Option (Surd × Surd) := if to.2.sign ≤ 0 then none else
-    let x := Iv.ofSurd (a.1 + b.1); let y := Iv.ofSurd (a.2 + b.2)
+    let x := near.1 + Iv.ofSurd b.1; let y := near.2 + Iv.ofSurd b.2
     let len := Iv.sqrtHi ((x * x + y * y).hi)
     let at_ := fun (x y : Rat) =>
       let t := y / (len + x)
@@ -78,12 +89,9 @@ def between (a b : Surd × Surd) : Option (Surd × Surd) :=
       ((1 - t * t) / d, 2 * t / d)
     let (c, s) := if x.lo ≥ 0 then at_ x.lo y.lo else let (c, s) := at_ (-x.lo) (-y.lo); (-c, -s)
     let m := (Surd.ofRat c, Surd.ofRat s)
-    let z := turnFrom a m
-    if turnLt (1, 0) z && turnLt z to then some m else none
-  if half.isSome && !((spots 1 ++ spots 2 ++ spots 4).any fun m => let x := turnFrom a m; turnLt (1, 0) x && turnLt x to) then half else
-  [1, 2, 4, 16, 64, 1024].findSome? fun n => (spots n).find? fun m =>
-    let x := turnFrom a m
-    !(x.2.isZero && x.1.sign > 0) && (whole || turnLt x to)
+    if inside m then some m else none
+  if half.isSome && !((spots 1 ++ spots 2 ++ spots 4).any inside) then half else
+  [1, 2, 4, 16, 64, 1024].findSome? fun n => (spots n).find? inside
 
 /-- A number strictly between two, about half way, in as few digits as tell it from both: what is worked out there is
 no longer than it must be. -/
@@ -96,6 +104,52 @@ def amid (a b : Surd) : Surd :=
   if Surd.lt a q && Surd.lt q b then q else m
 
 namespace Brep
+
+/-- A place with its planes as enclosures, made once: what is asked of many boxes. -/
+structure Room where
+  box : Option Box
+  planes : List (V3 Iv × Iv)
+
+def Room.of (a : Place) : Room := ⟨a.box, a.planes.map fun (n, d) => (V3.of n, Iv.ofSurd d)⟩
+/-- Whether a box may have something of it. -/
+def Room.meets (a : Room) (b : Box) : Bool :=
+  (a.box.all fun x => (b.meet x).isSome) && !a.planes.any fun (n, d) => (n.dot b.ivs - d).lo > 0
+
+/-- A curve by short pieces, a box about each: a line no further than some places go, if those have boxes, and a closed
+curve all round. (How many there are tells only how much is found to be out of the way, and nothing of the solid.) None of
+one followed. -/
+def pieces (g : Curve) (reach : List Place) : Option (List Box) :=
+  let n := 16
+  let box := fun (x y z : Iv) => (⟨(x.lo, y.lo, z.lo), (x.hi, y.hi, z.hi)⟩ : Box)
+  match g, g.frame? with
+  | .line p v, _ => do
+    let boxes ← reach.mapM (·.box)
+    let (p, v) := ((V3.of p : V3 Iv), (V3.of v : V3 Iv))
+    return boxes.flatMap fun b =>
+      let b := b.ivs
+      let spans := [(p.x, v.x, b.x), (p.y, v.y, b.y), (p.z, v.z, b.z)].filterMap fun (p, v, b) =>
+        if v.hasZero then none else some ((b - p) * ⟨1 / v.hi, 1 / v.lo⟩)
+      match spans with
+      | [] => []
+      | t :: more =>
+        let t := more.foldl (fun (s t : Iv) => ⟨max s.lo t.lo, min s.hi t.hi⟩) t
+        if t.hi < t.lo then [] else (List.range n).map fun (i : Nat) =>
+          let at_ := fun (i : Nat) => t.lo + (t.hi - t.lo) * mkRat i n
+          let t : Iv := ⟨at_ i, at_ (i + 1)⟩
+          box (p.x + v.x * t) (p.y + v.y * t) (p.z + v.z * t)
+  | _, some (c, u, w) =>
+    let (c, u, w) := ((V3.of c : V3 Iv), (V3.of u : V3 Iv), (V3.of w : V3 Iv))
+    some <| (List.range n).flatMap fun (i : Nat) =>
+      -- Half a turn is told by the tangent `t` of half its angle, from -1 to 1: the cosine falls as `t` goes from zero, and
+      -- the sine rises with `t` all the way.
+      let t : Iv := ⟨mkRat (2 * i : Nat) n - 1, mkRat (2 * i + 2 : Nat) n - 1⟩
+      let far := max (t.lo * t.lo) (t.hi * t.hi)
+      let close := if t.hasZero then 0 else min (t.lo * t.lo) (t.hi * t.hi)
+      let cos : Iv := ⟨(1 - far) / (1 + far), (1 - close) / (1 + close)⟩
+      let sin : Iv := ⟨2 * t.lo / (1 + t.lo * t.lo), 2 * t.hi / (1 + t.hi * t.hi)⟩
+      [(cos, sin), (-cos, -sin)].map fun (x, y) =>
+        box (c.x + u.x * x + w.x * y) (c.y + u.y * x + w.y * y) (c.z + u.z * x + w.z * y)
+  | _, none => none
 
 /-- What a recipe says by as few of the sides as tell it: each is asked for only where those before it leave it open. -/
 def tell (within : Nat → Option Bool) : Rule → Option Bool
@@ -209,9 +263,10 @@ def usesAt (tab : List Surf) (rule : Rule) (on : List Nat) (p way : P3) : Res (L
   let n := tab.length
   -- (Not on one whose polynomial is zero there but not its own side: a cone's other half.)
   let on := on.filter fun i => ((tab[i]?).map (·.side p)) = some 0
-  -- (Each told once it is asked for.)
+  -- (Each told once it is asked for: by an enclosure, where that is enough.)
+  let about : V3 Iv := V3.of p
   let far : Array (Thunk (Option Bool)) := (tab.zipIdx.map fun ((s, i) : Surf × Nat) =>
-    Thunk.mk fun _ => if on.contains i then none else told (s.side p)).toArray
+    Thunk.mk fun _ => if on.contains i then none else (s.sideIv about).orElse fun _ => told (s.side p)).toArray
   let uses ← on.mapM fun i => do
     let some s := tab[i]? | throw "no such surface"
     let d := (s.grad p).cross way
@@ -323,7 +378,7 @@ def joined : List (Curve.At × Curve.At × List Use) → List (Curve.At × Curve
 
 /-- The edges of one curve. It is cut also where `more` meet it: where two of one pair's curves
 cross each other no third surface need pass. With them, the corners that are known only nearly. -/
-def edgesOf (tab : Table) (rule : Rule) (g : Curve) (more : List Surf) : Res (List Edge × List (P3 × List Surf)) := do
+def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (more : List Surf) (reach : List Place) : Res (List Edge × List (P3 × List Surf)) := do
   let usesAt := fun surfs rule on p way => (usesAt surfs rule on p way).mapError (s!"{·}, on the {g}")
   let usesNear := fun surfs rule on p way => (usesNear surfs rule on p way).mapError (s!"{·}, on the {g}")
   let surfs := tab.map (·.1)
@@ -334,9 +389,16 @@ def edgesOf (tab : Table) (rule : Rule) (g : Curve) (more : List Surf) : Res (Li
   let past := fun (b : Box) => match line with
     | some (p, v) => let w := (p - b.ivs).cross v; !(w.x.hasZero && w.y.hasZero && w.z.hasZero)
     | none => false
-  let seen := tab.zipIdx.filterMap fun ((s, l), i) =>
+  -- (And a surface only on such pieces of it as come to it where two others that cross in it both matter: nothing begins or
+  -- ends elsewhere. One the curve may lie on is kept.)
+  let all := pieces g reach
+  let reach := reach.map Room.of
+  let held := (all.getD []).filter fun b => reach.any (·.meets b)
+  let touches := fun (s : Surf) (b : Box) => (s.poly b.ivs).hasZero
+  let seen := (tab.zip rooms).zipIdx.filterMap fun (((s, l), rooms), i) =>
     let l := l.filterMap fun (a : Place) => if a.box.any past then none else own.meet a
-    if l.isEmpty then none else some (s, l, i)
+    if l.isEmpty || all.any fun all => !(held.any fun b => rooms.any (·.meets b) && touches s b) && !all.all (touches s) then none
+    else some (s, l, i)
   let near := fun (s : Surf) (l : List Place) => do
     match g.meets s knots with
     | .ok m => return (m.map (·.map (·, none)), false)
@@ -377,19 +439,23 @@ def edgesOf (tab : Table) (rule : Rule) (g : Curve) (more : List Surf) : Res (Li
     match m, s, g with
     | none, .cone c _ _, .line p v => some (Curve.At.t (v.dot (c - p) / v.dot v))
     | _, _, _ => none
+  -- (Out of reach of any two that cross in it there is nothing to ask.)
+  let use := fun (t : Curve.At) =>
+    let p := g.point t
+    let i := (V3.of p : V3 Iv)
+    if reach.any (·.meets ⟨(i.x.lo, i.y.lo, i.z.lo), (i.x.hi, i.y.hi, i.z.hi)⟩) then usesAt surfs rule on p (g.way t) else return []
   match g with
   | .line .. =>
     let ts := sortBy Surd.lt ((cuts ++ tips).filterMap fun | .t t => some t | _ => none)
-    let use := fun t => usesAt surfs rule on (g.point (.t t)) (g.way (.t t))
     match ts, ts.getLast? with
     | first :: rest, some last =>
-      if !((← use (first - 1)).isEmpty && (← use (last + 1)).isEmpty) then
+      if !((← use (.t (first - 1))).isEmpty && (← use (.t (last + 1))).isEmpty) then
         throw "the solid goes on without end"
       let parts ← (ts.zip rest).mapM fun (a, b) => do
-        return (Curve.At.t a, Curve.At.t b, ← use (amid a b))
+        return (Curve.At.t a, Curve.At.t b, ← use (.t (amid a b)))
       return ((joined parts).filterMap fun (a, b, u) => if u.isEmpty then none else some ⟨g, some (a, b), u, none⟩, loose)
     | _, _ =>
-      if !(← use 0).isEmpty then throw "the solid goes on without end"
+      if !(← use (.t 0)).isEmpty then throw "the solid goes on without end"
       return ([], [])
   | .traced h =>
     let number := fun (s : Surf) => surfs.findIdx? (· == s)
@@ -413,17 +479,14 @@ def edgesOf (tab : Table) (rule : Rule) (g : Curve) (more : List Surf) : Res (Li
     return (l, l.flatMap fun e => (e.ends.map fun (a, b) => [a, b].map fun x => (g.point x, through x)).getD [])
   | .circle .. | .ellipse .. =>
     let ts := sortBy turnLt (cuts.filterMap fun | .turn c s => some (c, s) | _ => none)
-    let use := fun (m : Surd × Surd) =>
-      let p := Curve.At.turn m.1 m.2
-      usesAt surfs rule on (g.point p) (g.way p)
     match ts with
     | [] =>
-      let u ← use (1, 0)
+      let u ← use (.turn 1 0)
       return (if u.isEmpty then [] else [⟨g, none, u, none⟩], [])
     | first :: rest =>
       let parts ← (ts.zip (rest ++ [first])).mapM fun (a, b) => do
         let some m := between a b | throw "no place found between two cuts of a circle"
-        return (Curve.At.turn a.1 a.2, Curve.At.turn b.1 b.2, ← use m)
+        return (Curve.At.turn a.1 a.2, Curve.At.turn b.1 b.2, ← use (.turn m.1 m.2))
       match joined parts with
       | [(_, _, u)] => return (if u.isEmpty then [] else [⟨g, none, u, none⟩], [])
       | (a, b, u) :: more =>
@@ -435,7 +498,7 @@ def edgesOf (tab : Table) (rule : Rule) (g : Curve) (more : List Surf) : Res (Li
       | [] => return ([], [])
 
 /-- The curves of two surfaces, where both their sides can matter. -/
-def curvesOf (tab : List Surf) (rule : Rule) (a b : Surf × List Place) : Res (List (Curve × List Surf)) := do
+def curvesOf (tab : List Surf) (rule : Rule) (a b : Surf × List Place) : Res (List (Curve × List Surf × List Place)) := do
   let places := (a.2.flatMap fun p => b.2.filterMap p.meet).filter fun p => !p.flat &&
     [a.1, b.1].all fun
       | .plane n d => p.opens n d
@@ -450,9 +513,9 @@ def curvesOf (tab : List Surf) (rule : Rule) (a b : Surf × List Place) : Res (L
     -- (In one plane, circles are cut by each other's balls.)
     let rounds := l.filterMap fun | .circle c _ _ _ r2 => some (Surf.sphere c r2) | _ => none
     return (l.zip flats).map fun (g, own) => match own with
-      | none => (g, [])
+      | none => (g, [], places)
       | some own => (g, all.filter (fun p => (p.same own).isNone) ++
-          (if all.all fun p => (p.same own).isSome then rounds.filter fun b => (g.meets b).toOption.any (·.isSome) else []))
+          (if all.all fun p => (p.same own).isSome then rounds.filter fun b => (g.meets b).toOption.any (·.isSome) else []), places)
   | _ =>
     let why := match found with
       | .error e => e
@@ -462,7 +525,7 @@ def curvesOf (tab : List Surf) (rule : Rule) (a b : Surf × List Place) : Res (L
     match places.mapM (·.box) with
     | some (box :: rest) =>
       let arcs := traced a.1 b.1 (rest.foldl Box.join box)
-      return (arcs.filter fun g => (box :: rest).any fun b => (b.meet g.box).isSome).map fun g => (.traced g, [])
+      return (arcs.filter fun g => (box :: rest).any fun b => (b.meet g.box).isSome).map fun g => (.traced g, [], places)
     | _ => throw s!"{a.1.told} and {b.1.told}: {why}"
 
 def pairs {α : Type} : List α → List (α × α)
@@ -585,9 +648,12 @@ def makeAs (solid : Solid) : Res Brep := do
   let (tab, rule) := solid.number (some ⟨none, []⟩) []
   let surfs := tab.map (·.1)
   let curves := (← ((pairs tab).map fun (a, b) => Task.spawn fun _ => curvesOf surfs rule a b).mapM Task.get).flatten
-  let curves := (curves.map fun g => (g.1.key, g)).foldl (init := ([] : List ((Option Arc × List Surd) × Curve × List Surf))) fun acc (k, g) =>
-    if acc.any (·.1 == k) then acc.map (fun (k', h) => (k', h.1, if k' == k then h.2 ++ g.2 else h.2)) else (k, g) :: acc
-  let found ← (curves.map fun (_, g, more) => Task.spawn fun _ => edgesOf tab rule g more).mapM Task.get
+  -- (Each once. That two are not one their enclosures tell mostly.)
+  let curves := (curves.map fun g => let k := g.1.key; ((k, k.2.map (Iv.ofSurd ·)), g)).foldl (init := []) fun acc (k, g) =>
+    let same := fun (j : (Option Arc × List Surd) × List Iv) => (j.2.zip k.2).all (fun (a, b) => (a - b).hasZero) && j.1 == k.1
+    if acc.any (same ·.1) then acc.map fun (j, h) => (j, if same j then (h.1, h.2.1 ++ g.2.1, h.2.2 ++ g.2.2) else h) else (k, g) :: acc
+  let rooms := tab.map (·.2.map Room.of)
+  let found ← (curves.map fun (_, g, more, reach) => Task.spawn fun _ => edgesOf tab rooms rule g more reach).mapM Task.get
   let edges := settled (found.flatMap (·.1)) (found.flatMap (·.2))
   -- Where an edge of more faces than two ends on another of one of them, that one is of two bodies, or of one
   -- that meets itself there: it is cut.

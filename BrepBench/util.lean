@@ -13,6 +13,7 @@ namespace BrepBench
 
 instance : Pow Surd Nat := ⟨fun x n => n.repeat (· * x) 1⟩
 instance : Pow Val Nat := ⟨fun x n => n.repeat (· * x) 1⟩
+instance : OfScientific Val := ⟨fun m neg e => Val.ofSurd (OfScientific.ofScientific m neg e)⟩
 /-- By a number alone: there is no other quotient of measures, and one over `π` or an arc cosine is nothing. -/
 instance : Div Val := ⟨fun a b => match b.terms with
   | [(⟨0, []⟩, c)] => a * Val.ofSurd c.inv
@@ -51,6 +52,14 @@ def octahedron (a : Surd) : Solid :=
 def spheroid (a c : Surd) : Solid :=
   let r := up a
   prim [(.quad o zAxis (a * a) 0 (-(a * a) / (c * c)), false)] (some ⟨(-r, -r, -(up c)), (r, r, up c)⟩)
+
+/-- A ring of square section between the radii 8 and 12, from -1 to 1 up, its first 60°. -/
+def ringPart : Solid := (revolve [(8, -1), (12, -1), (12, 1), (8, 1)]).sector (cosd 60) (sind 60)
+/-- A drum's outline up its one side, its foot at the origin. -/
+def drum (r h : Surd) : List Leg := [.to (r, 0), .to (r, h), .to (0, h)]
+/-- What is left of it by a tool 10 from its axis that comes in from where it starts to half way through it, at 30°. -/
+def swungIn (start : P2) (legs : List Leg) : Res Solid := do
+  return ringPart \ (← carried start legs (vec (10 * cosd (-140)) (10 * sind (-140)) 0) [.round (0, 0) true (10 * cosd 30, 10 * sind 30)])
 
 /-- The box many shells and offsets start from. -/
 def bench10 : Solid := block o (vec 10 8 6)

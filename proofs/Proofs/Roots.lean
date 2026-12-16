@@ -112,25 +112,22 @@ theorem turnsAt_spec {a b : Poly} (ha : a.Fit) (hb : b.Fit) {x : ℚ} (h : a.rea
 
 /-- **The kernel's count is right:** over the roots of `p` between two numbers, at how many `q` is above zero less at how
 many it is below. -/
-theorem query_spec {p q : Poly} (hp : p.Fit) (hq : q.Fit) (p0 : p.real ≠ 0)
+theorem lost_spec {p m : Poly} {q : ℝ[X]} (hp : p.Fit) (hm : m.Fit) (e : m.real = derivative p.real * q) (p0 : p.real ≠ 0)
     (once : ∀ c, p.real.eval c = 0 → (derivative p.real).eval c ≠ 0) {a b : ℚ} (ab : a ≤ b) (ha : p.real.eval (a : ℝ) ≠ 0)
     (hb : p.real.eval (b : ℝ) ≠ 0) :
-    query p q a b = ∑ c ∈ p.real.roots.toFinset with (a : ℝ) < c ∧ c < b, sg q.real c := by
+    lost (chain p m) a b = ∑ c ∈ p.real.roots.toFinset with (a : ℝ) < c ∧ c < b, sg q c := by
   classical
-  have d := deriv_spec hp
-  have m := mul_spec d.1 hq
-  have e : (mul (deriv p) q).real = derivative p.real * q.real := by rw [m.2, d.2]
-  have A := turnsAt_spec hp m.1 ha
-  have B := turnsAt_spec hp m.1 hb
-  obtain ⟨-, l, el, hd, lk⟩ := chain_spec hp m.1
+  have A := turnsAt_spec hp hm ha
+  have B := turnsAt_spec hp hm hb
+  obtain ⟨-, l, el, hd, lk⟩ := chain_spec hp hm
   rw [el] at A B
-  have two : 2 * query p q a b = S a (p.real :: l) - S b (p.real :: l) := by
-    unfold query; dsimp only; rw [← A, ← B]; simp only [Int.ofNat_eq_natCast]; ring
+  have two : 2 * lost (chain p m) a b = S a (p.real :: l) - S b (p.real :: l) := by
+    unfold lost; rw [← A, ← B]; simp only [Int.ofNat_eq_natCast]; ring
   cases l with
   | nil =>
     -- What is multiplied is nothing: so at each root `q` is.
-    have z : derivative p.real * q.real = 0 := by rw [← e, ← hd]; rfl
-    have s : ∑ c ∈ p.real.roots.toFinset with (a : ℝ) < c ∧ c < b, sg q.real c = 0 := by
+    have z : derivative p.real * q = 0 := by rw [← e, ← hd]; rfl
+    have s : ∑ c ∈ p.real.roots.toFinset with (a : ℝ) < c ∧ c < b, sg q c = 0 := by
       refine Finset.sum_eq_zero fun c hc => sg_zero.2 ?_
       have r : p.real.eval c = 0 := by simpa [p0] using (Finset.mem_filter.1 hc).1
       have k := congrArg (Polynomial.eval c) z
@@ -138,19 +135,27 @@ theorem query_spec {p q : Poly} (hp : p.Fit) (hq : q.Fit) (p0 : p.real ≠ 0)
       exact (mul_eq_zero.1 k).resolve_left (once c r)
     rw [s]; simp [S] at two; exact two
   | cons g l =>
-    obtain rfl : g = derivative p.real * q.real := by rw [← e, ← hd]; rfl
+    obtain rfl : g = derivative p.real * q := by rw [← e, ← hd]; rfl
     have t := tarski lk p0 once (by exact_mod_cast ab) ha hb
     omega
 
-/-- And how many roots there are: each is counted once. -/
-theorem query_one {p : Poly} (hp : p.Fit) (p0 : p.real ≠ 0)
+theorem query_spec {p q : Poly} (hp : p.Fit) (hq : q.Fit) (p0 : p.real ≠ 0)
     (once : ∀ c, p.real.eval c = 0 → (derivative p.real).eval c ≠ 0) {a b : ℚ} (ab : a ≤ b) (ha : p.real.eval (a : ℝ) ≠ 0)
     (hb : p.real.eval (b : ℝ) ≠ 0) :
-    query p (const 1) a b = (p.real.roots.toFinset.filter fun c => (a : ℝ) < c ∧ c < b).card := by
-  have k := const_spec fit_one
-  rw [query_spec hp k.1 p0 once ab ha hb, Finset.card_eq_sum_ones, Nat.cast_sum]
+    query p q a b = ∑ c ∈ p.real.roots.toFinset with (a : ℝ) < c ∧ c < b, sg q.real c := by
+  have d := deriv_spec hp
+  have m := mul_spec d.1 hq
+  exact lost_spec hp m.1 (by rw [m.2, d.2]) p0 once ab ha hb
+
+/-- And how many roots there are: each is counted once. -/
+theorem lost_one {p : Poly} (hp : p.Fit) (p0 : p.real ≠ 0)
+    (once : ∀ c, p.real.eval c = 0 → (derivative p.real).eval c ≠ 0) {a b : ℚ} (ab : a ≤ b) (ha : p.real.eval (a : ℝ) ≠ 0)
+    (hb : p.real.eval (b : ℝ) ≠ 0) :
+    lost (chain p (deriv p)) a b = (p.real.roots.toFinset.filter fun c => (a : ℝ) < c ∧ c < b).card := by
+  have d := deriv_spec hp
+  rw [lost_spec (q := 1) hp d.1 (by rw [d.2, mul_one]) p0 once ab ha hb, Finset.card_eq_sum_ones, Nat.cast_sum]
   refine Finset.sum_congr rfl fun c _ => ?_
-  unfold sg; rw [k.2, eval_C, Surd.val_one, sign_one]; rfl
+  unfold sg; rw [eval_one, sign_one]; rfl
 
 end LeanKernel.Poly
 
@@ -172,18 +177,6 @@ theorem sign_spec {x : Alg} {r : ℝ} (h : x.Is r) {q : Poly} (hq : q.Fit) : x.s
     have : (x.p.real.roots.toFinset.filter fun c => (x.lo : ℝ) < c ∧ c < x.hi) = {r} := by
       ext c; simp [p0, one]
     rw [this, Finset.sum_singleton]
-
-theorem cmpRat_spec {x : Alg} {r : ℝ} (h : x.Is r) (c : ℚ) : x.cmpRat c = (SignType.sign (r - c) : ℤ) := by
-  have f : (⟨[Surd.ofRat (-c), 1]⟩ : Poly).Fit := by
-    refine ⟨fun a m => ?_, fun a m => ?_⟩
-    · simp at m; rcases m with rfl | rfl
-      · exact Surd.fit_ofRat _
-      · exact Poly.fit_one
-    · simp at m; rw [← m, Surd.val_one]; exact one_ne_zero
-  unfold cmpRat
-  rw [sign_spec h f]; unfold sg
-  congr 2
-  simp [Poly.real, Surd.val_ofRat, Surd.val_one]; ring
 
 theorem lin_spec (m : ℚ) : (⟨[Surd.ofRat (-m), 1]⟩ : Poly).Fit ∧ (⟨[Surd.ofRat (-m), 1]⟩ : Poly).real = X - C (m : ℝ) := by
   refine ⟨⟨fun a k => ?_, fun a k => ?_⟩, ?_⟩
@@ -266,17 +259,66 @@ theorem halve_spec {x : Alg} {r : ℝ} (h : x.Is r) : x.halve.Is r := by
     · rintro ⟨z, u, v⟩; exact ⟨z, u, v.trans mbr⟩
     · rintro ⟨z, u, v⟩; exact ⟨z, u, by rw [(one c).1 ⟨z, u, v⟩]; exact k⟩
 
+/-- Halved as often as one likes it is the same root. -/
+theorem narrow_spec {x : Alg} {r : ℝ} (h : x.Is r) (bits : ℕ) : (x.narrow bits).Is r := by
+  unfold narrow
+  dsimp only
+  generalize List.range _ = l
+  induction l generalizing x with
+  | nil => exact h
+  | cons _ l ih => exact ih (halve_spec h)
+
 /-- It is between its two numbers, however often halved. -/
 theorem within_spec {x : Alg} {r : ℝ} (h : x.Is r) (bits : ℕ) : (x.within bits).Holds r := by
   have b : ∀ {x : Alg}, x.Is r → (x.lo : ℝ) ≤ r ∧ r ≤ x.hi := by
     rintro x (⟨e, rfl⟩ | ⟨_, _, _, _, _, _, one⟩)
     · exact ⟨le_rfl, by rw [e]⟩
     · have := (one r).2 rfl; exact ⟨this.2.1.le, this.2.2.le⟩
-  have k : ∀ (l : List ℕ) (y : Alg), y.Is r → (l.foldl (fun (y : Alg) _ => y.halve) y).Is r := by
-    intro l; induction l with
-    | nil => intro y h; exact h
-    | cons _ l ih => intro y h; exact ih _ (halve_spec h)
-  exact b (k _ x h)
+  exact b (narrow_spec h bits)
+
+/-- **Which side of a number it is on is told right,** by the sign its polynomial has there. -/
+theorem cmpAt_spec {x : Alg} {r : ℝ} (h : x.Is r) {c : Surd} (hc : c.Fit) :
+    x.cmpAt c = (SignType.sign (r - c.val) : ℤ) := by
+  have z1 : ∀ s : SignType, (s : ℤ) ≥ 0 ↔ s ≠ -1 := by decide
+  have z2 : ∀ s : SignType, (s : ℤ) ≤ 0 ↔ s ≠ 1 := by decide
+  have ends : ∀ q : ℚ, (Surd.ofRat q - c).sign = (SignType.sign ((q : ℝ) - c.val) : ℤ) := fun q => by
+    rw [Surd.sign_spec (Surd.sub_fit (Surd.fit_ofRat q) hc).1, Surd.val_sub, Surd.val_ofRat]
+  unfold cmpAt
+  dsimp only
+  rw [ends, ends]
+  rcases h with ⟨e, rfl⟩ | ⟨lt, hp, p0, once, ha, hb, one⟩
+  · rw [ite_eq_left e]
+  obtain ⟨-, ar, rb⟩ := (one r).2 rfl
+  rw [ite_eq_right lt.ne]
+  split_ifs with c1 c2 c3 c4
+  · rw [z1, ne_eq, sign_eq_neg_one_iff, not_lt] at c1
+    rw [sign_pos (by linarith)]; rfl
+  · rw [z2, ne_eq, sign_eq_one_iff, not_lt] at c2
+    rw [sign_neg (by linarith)]; rfl
+  all_goals
+    rw [z1, ne_eq, not_not, sign_eq_neg_one_iff] at c1
+    rw [z2, ne_eq, not_not, sign_eq_one_iff] at c2
+    obtain ⟨σ, s0, hs⟩ := sides once ha hb one
+    have ev := Poly.eval_spec hp hc
+    have at_ : (x.p.eval c).sign = σ * (SignType.sign (c.val - r) : ℤ) := by
+      rw [Surd.sign_spec ev.1, ev.2]; exact hs c.val (by linarith) (by linarith)
+    have lo := hs x.lo le_rfl (ar.trans rb).le
+    rw [sign_neg (by linarith)] at lo
+    rw [at_] at c3
+    rcases lt_trichotomy r c.val with u | u | u
+  · exact absurd c3 (by rw [sign_pos (by linarith)]; simpa using s0)
+  · rw [u]; simp
+  · exact absurd c3 (by rw [sign_neg (by linarith)]; simpa using s0)
+  · rw [at_, Poly.sign_sg hp, lo, sign_pos (by linarith)] at c4
+    simp at c4; omega
+  · exact absurd (by rw [u]; simp) c3
+  · rw [sign_pos (by linarith)]; rfl
+  · rw [sign_neg (by linarith)]; rfl
+  · exact absurd (by rw [u]; simp) c3
+  · exact absurd (by rw [at_, Poly.sign_sg hp, lo, sign_neg (by linarith)]) c4
+
+theorem cmpRat_spec {x : Alg} {r : ℝ} (h : x.Is r) (c : ℚ) : x.cmpRat c = (SignType.sign (r - c) : ℤ) := by
+  unfold cmpRat; rw [cmpAt_spec h (Surd.fit_ofRat c), Surd.val_ofRat]
 
 /-- **Which of two roots is the larger is told right,** and that they are one where they are. -/
 theorem cmp_spec {x y : Alg} {r s : ℝ} (h : x.Is r) (k : y.Is s) : x.cmp y = (SignType.sign (r - s) : ℤ) := by
@@ -332,12 +374,12 @@ def All (l : List Alg) (p : ℝ[X]) (a b : ℝ) : Prop :=
 
 /-- **What is found between two numbers is every root there, once each, in rising order.** -/
 theorem isolate_spec : ∀ (fuel : ℕ) {p : Poly} {a b : ℚ} {l : List Alg}, p.Fit → p.real ≠ 0 → Once p.real → a < b →
-    p.real.eval (a : ℝ) ≠ 0 → p.real.eval (b : ℝ) ≠ 0 → isolate fuel p a b = some l → All l p.real a b
+    p.real.eval (a : ℝ) ≠ 0 → p.real.eval (b : ℝ) ≠ 0 → isolate fuel p (chain p (deriv p)) a b = some l → All l p.real a b
   | 0, _, _, _, _, _, _, _, _, _, _, h => by simp [isolate] at h
   | fuel + 1, p, a, b, l, hp, p0, once, ab, ha, hb, h => by
     classical
     rw [isolate] at h
-    have q := query_one hp p0 once ab.le ha hb
+    have q := lost_one hp p0 once ab.le ha hb
     have mem : ∀ {c}, c ∈ (p.real.roots.toFinset.filter fun c => (a : ℝ) < c ∧ c < b) ↔ p.real.eval c = 0 ∧ (a : ℝ) < c ∧ c < b := by
       simp [p0]
     dsimp only at h
@@ -393,7 +435,11 @@ theorem isolate_spec : ∀ (fuel : ℕ) {p : Poly} {a b : ℚ} {l : List Alg}, p
             rw [e] at o; simp [hc] at o; exact o.1
           · rw [e]; simp [sub_ne_zero.2 hc]
         · exact ⟨hp, p0, once, fun z => k (hit.2 z), fun _ _ => Iff.rfl⟩
-      rw [← er] at h
+      have same : (if (p.eval (Surd.ofRat m)).sign == 0 then chain rest (deriv rest) else chain p (deriv p)) = chain rest (deriv rest) := by
+        split_ifs with k
+        · rfl
+        · rw [er, ite_eq_right k]
+      rw [← er, same] at h
       split at h
       · rename_i l1 l2 h1 h2
         obtain rfl := Option.some.inj h
@@ -579,7 +625,11 @@ theorem roots_spec {p : Poly} {l : List Alg} (hp : p.Fit) (h : p.roots = some l)
       have e : p.real = (divMod p t).1.real * t.real := by rw [← add_zero (_ * _), ← rz]; exact m.2.2.1
       have o := once_of p0 e g2 g3
       exact ⟨m.1, fun z => p0 (by rw [e, z, zero_mul]), o.1, o.2⟩
-  rw [← es] at h
+  have same : (if t.degree = 0 then chain p (deriv p) else chain s (deriv s)) = chain s (deriv s) := by
+    split_ifs with k
+    · rw [es, ite_eq_left k]
+    · rfl
+  rw [← es, same] at h
   split_ifs at h with k
   · obtain rfl := Option.some.inj h
     obtain ⟨v, hv⟩ := natDegree_eq_zero.1 (show s.real.natDegree = 0 by

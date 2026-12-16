@@ -285,10 +285,11 @@ def meetsNear (g : Curve) (s : Surf) (b : Box) : Res (Option (List (At × Option
     -- (So many bits of `t` that `t v` is as near as that.)
     let size := max (b.hi.1 - b.lo.1) (max (b.hi.2.1 - b.lo.2.1) (b.hi.2.2 - b.lo.2.2))
     let bits := 53 + (if size > 0 then ((Iv.ofSurd (v.dot v)).hi / (size * size)).ceil.toNat.log2 / 2 + 1 else 0)
-    all (s.onLine p v) (s.meetsLine p v) fun x => (At.t (Surd.ofRat (x.rat bits)), some (false, .root x))
+    all (s.onLine p v) (s.meetsLine p v) fun x => let x := x.narrow bits; (At.t (Surd.ofRat (x.rat bits)), some (false, .root x))
   | .circle c _ u w _ | .ellipse c u w =>
     -- (Still on the curve itself: a turn whose cosine and sine are rational. The tangent is no more than 1.)
     all (s.onRound c u w) (s.meetsRound c u w) fun (far, x) =>
+      let x := x.narrow 53
       let t := x.rat 53
       let d := 1 + t * t
       let k : Rat := if far then -1 else 1

@@ -68,6 +68,8 @@ import BrepBench.chamfer.spherical_sector_rim_two_distances
 import BrepBench.chamfer.wide_sector_rim_distance_1_angle_45
 import BrepBench.chamfer.wide_sector_rim_distance_2_angle_30
 import BrepBench.chamfer.wide_sector_rim_distance_3_angle_20
+import BrepBench.cnc.bull_nose_profile
+import BrepBench.cnc.flat_end_mill_profile
 import BrepBench.draft.boss_on_plate
 import BrepBench.draft.box_about_its_middle
 import BrepBench.draft.box_cross_drilled
@@ -323,8 +325,22 @@ import BrepBench.sweep.mitered_picture_frame
 import BrepBench.sweep.mitered_pipe_on_cube_edges
 import BrepBench.sweep.round_cornered_pipe
 import BrepBench.sweep.square_along_a_nearly_full_arc
+import BrepBench.swept.ball_swung_groove
 import BrepBench.swept.box_slid_along_its_face
 import BrepBench.swept.box_slid_aslant
+import BrepBench.swept.bull_nose_along_line_arc_line
+import BrepBench.swept.bull_nose_swung_partway_into_ring_sector
+import BrepBench.swept.domed_mill_swung_partway_into_ring_sector
+import BrepBench.swept.drill_pushed_through_plate
+import BrepBench.swept.drill_swung_partway_into_ring_sector
+import BrepBench.swept.drum_pushed_through_plate
+import BrepBench.swept.drum_swung_partway_into_ring_sector
+import BrepBench.swept.end_mill_slid_across_block
+import BrepBench.swept.ring_lying_flat_turned_whole
+import BrepBench.swept.ring_slid_flat_past_its_hole
+import BrepBench.swept.torus_slid_through_rod
+import BrepBench.swept.v_bit_engraving_stopped
+import BrepBench.swept.v_wheel_slid_across_block
 import BrepBench.tangent.ball_in_a_paraboloid_cup
 import BrepBench.tangent.ball_in_band
 import BrepBench.tangent.bore_a_micron_from_the_wall
@@ -480,6 +496,8 @@ def all : List Case := case_files
   chamfer.wide_sector_rim_distance_1_angle_45
   chamfer.wide_sector_rim_distance_2_angle_30
   chamfer.wide_sector_rim_distance_3_angle_20
+  cnc.bull_nose_profile
+  cnc.flat_end_mill_profile
   draft.boss_on_plate
   draft.box_about_its_middle
   draft.box_cross_drilled
@@ -735,8 +753,22 @@ def all : List Case := case_files
   sweep.mitered_pipe_on_cube_edges
   sweep.round_cornered_pipe
   sweep.square_along_a_nearly_full_arc
+  swept.ball_swung_groove
   swept.box_slid_along_its_face
   swept.box_slid_aslant
+  swept.bull_nose_along_line_arc_line
+  swept.bull_nose_swung_partway_into_ring_sector
+  swept.domed_mill_swung_partway_into_ring_sector
+  swept.drill_pushed_through_plate
+  swept.drill_swung_partway_into_ring_sector
+  swept.drum_pushed_through_plate
+  swept.drum_swung_partway_into_ring_sector
+  swept.end_mill_slid_across_block
+  swept.ring_lying_flat_turned_whole
+  swept.ring_slid_flat_past_its_hole
+  swept.torus_slid_through_rod
+  swept.v_bit_engraving_stopped
+  swept.v_wheel_slid_across_block
   tangent.ball_in_a_paraboloid_cup
   tangent.ball_in_band
   tangent.bore_a_micron_from_the_wall
