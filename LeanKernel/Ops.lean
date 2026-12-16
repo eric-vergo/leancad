@@ -465,7 +465,7 @@ def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
   let used := b.edges.flatMap fun e => e.uses.map (·.surf)
   let faces ← (b.surfs.zipIdx.filter fun (_, i) => used.contains i || b.whole.any (·.1 = i)).mapM fun (s, _) => match s with
     | .plane .. | .cyl .. | .tube .. | .trough .. => some []
-    | .cone c _ _ => some [Box.point c]
+    | .cone c _ _ | .horn c _ _ _ => some [Box.point c]
     | .sphere c r2 => some [(Box.point c).grow (Iv.sqrtOfSquare (.ofSurd r2)).hi]
     | .torus c _ R r => some [(Box.point c).grow (up (R.abs + r))]
     | _ => none

@@ -468,7 +468,7 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
   let loose := rough.map fun x => (g.point x, through x)
   let tips := met.filterMap fun (_, s, m) =>
     match m, s, g with
-    | none, .cone c _ _, .line p v => some (Curve.At.t (v.dot (c - p) / v.dot v))
+    | none, .cone c _ _, .line p v | none, .horn c _ _ _, .line p v => some (Curve.At.t (v.dot (c - p) / v.dot v))
     | _, _, _ => none
   -- (Out of reach of any two that cross in it there is nothing to ask.)
   let use := fun (t : Curve.At) =>

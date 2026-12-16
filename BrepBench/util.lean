@@ -231,6 +231,10 @@ def eggArea : Val :=
   let E := (Val.secondKind (7 / 12) (√3 / 2)).toOption.getD 0; let F := (Val.firstKind (7 / 12) (√3 / 2)).toOption.getD 0
   18 * π + 48 / (√3 / 2) * π * (3 / 4 * E + 1 / 4 * F)
 
+/-- `∫ √(1 + s² (1 - k cos θ)²) dθ` over the angles as far either way as the cosine `c`: how much more than its radius a round that grows
+by `s` for so much along has to show, about the middle of it. -/
+def easedArc (s k c : Surd) : Val := 2 * (Val.swing .one (s * s * k * k) (-2 * s * s * k) (1 + s * s) c 1).toOption.getD 0
+
 /-- The part of a ball's skin of radius `R` outside a bore of radius `r` whose axis is `d` beside its middle, `d < r`. Each cap the
 bore takes is `∮ R (R - z) dφ` round its rim, `φ` the angle about the middle: over the bore's own angle `θ` that goes by half of
 `1 + (r² - d²) / (r² + d² + 2 r d cos θ)`, and `z = √(R² - r² - d² - 2 r d cos θ)`. -/

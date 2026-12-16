@@ -49,6 +49,7 @@ def Surf.Fit : Surf → Prop
   | .quad c a p q s => c.Fit ∧ a.Fit ∧ p.Fit ∧ q.Fit ∧ s.Fit
   | .tube c u w => c.Fit ∧ u.Fit ∧ w.Fit
   | .trough c u w => c.Fit ∧ u.Fit ∧ w.Fit
+  | .horn c u w m => c.Fit ∧ u.Fit ∧ w.Fit ∧ m.Fit
   | .egg c u v w => c.Fit ∧ u.Fit ∧ v.Fit ∧ w.Fit
   | .saddle c u v w => c.Fit ∧ u.Fit ∧ v.Fit ∧ w.Fit
 
@@ -93,6 +94,14 @@ theorem Alike.poly (h : Alike R) {s : Surf} (hs : s.Fit) {p : V3 α} {q : V3 β}
     have x := h.mul (h.of (fit_inv (fit_dot hs.2.1 m))) (h.dot (h.of3 m) v)
     have y := h.mul (h.of (fit_inv (fit_dot hs.2.2 n))) (h.dot (h.of3 n) v)
     exact h.sub (h.mul x x) y
+  | horn c u w m =>
+    have v := h.sub3 k (h.of3 hs.1)
+    have wm := fit_cross hs.2.2.1 hs.2.2.2; have mu := fit_cross hs.2.2.2 hs.2.1; have uw := fit_cross hs.2.1 hs.2.2.1
+    have d := h.of (fit_inv (fit_dot hs.2.1 wm))
+    have x := h.mul d (h.dot (h.of3 wm) v)
+    have y := h.mul d (h.dot (h.of3 mu) v)
+    have z := h.mul d (h.dot (h.of3 uw) v)
+    exact h.sub (h.add (h.mul x x) (h.mul y y)) (h.mul z z)
   | egg c u v w =>
     have d := h.sub3 k (h.of3 hs.1)
     have x := h.mul (h.of (fit_inv (fit_dot hs.2.1 hs.2.1))) (h.dot (h.of3 hs.2.1) d)

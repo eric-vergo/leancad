@@ -396,6 +396,32 @@ def filleted (s : Solid) (pick : P3 → Bool) (r : Surd) : Res Solid := do
       | none => s
     | _ => s
 
+/-- The straight edges between flat faces that `pick` takes, each rounded with a radius that goes evenly from what `r` says at its one end
+to what it says at the other, its sections square to the edge being circles that touch both faces: so the round is of lines that all
+come to where the radius would be nothing. -/
+def eased (s : Solid) (pick : P3 → Bool) (r : P3 → Surd) : Res Solid := do
+  let l ← corners' (← Brep.make s) pick fun _ => false
+  l.foldlM (init := s) fun s c => do
+    let (some (x, y), none, none, none) := (c.ends, c.axis, c.first.centre, c.second.centre) | throw "a round that grows is along a straight edge between flat faces"
+    let (_, i, n) := c.frame
+    let [a, b] := [c.first, c.second].map fun f => i.smul f.out.1 + n.smul f.out.2 | throw "an edge of two faces"
+    let (p, q, e, f) := if (r x.at_).lt (r y.at_) then (x.at_, y.at_, r x.at_, r y.at_) else (y.at_, x.at_, r y.at_, r x.at_)
+    if e.sign < 0 || e == f then throw "a round that grows from one radius, not below nothing, to another"
+    -- From the wider end: the circle's middle there, and where the radius comes to nothing.
+    let way := q - p
+    let tip := q - way.smul (f / (f - e))
+    let within : Surd := if c.convex then -1 else 1
+    let mid := (a + b).smul (within * f / (1 + a.dot b))
+    let foot := a.smul (within * f)
+    let side := fun (n p : P3) => (Surf.plane n (n.dot p), false)
+    -- What is between the circle and the edge: past the plane through the two lines it touches the faces along.
+    let past := (a + b).smul within
+    let touch := q + mid - foot
+    let chord := past - way.smul (past.dot (touch - tip) / way.dot (touch - tip))
+    let part := prim [side chord tip, side (a.smul (-within)) q, side (b.smul (-within)) q, side (-way) p, side way q] none
+    let round := prim [(.horn tip foot ((way.cross foot).smul (← rootOf "an edge's length" (way.dot way)).inv) (q + mid - tip), false)] none
+    return if c.convex then s \ (part \ round) else s ∪ (part \ round)
+
 /-- Every convex edge rounded to radius `r`, and every corner by a ball: every ball of that
 radius in the solid, together. -/
 def opened (s : Solid) (r : Surd) : Res Solid := do (← s.shrunk r).grown r

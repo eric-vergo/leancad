@@ -179,6 +179,10 @@ import BrepBench.fillet.rounded_block_top_rim
 import BrepBench.fillet.slab_half_round
 import BrepBench.fillet.sliver_strip
 import BrepBench.fillet.square_boss_root_mixed_corners
+import BrepBench.fillet.variable_radius_concave_edge
+import BrepBench.fillet.variable_radius_edge
+import BrepBench.fillet.variable_radius_obtuse_edge
+import BrepBench.fillet.variable_radius_to_a_point
 import BrepBench.geometry.ellipsoid
 import BrepBench.geometry.ellipsoid_half
 import BrepBench.geometry.elliptic_cylinder
@@ -650,6 +654,10 @@ def all : List Case := case_files
   fillet.slab_half_round
   fillet.sliver_strip
   fillet.square_boss_root_mixed_corners
+  fillet.variable_radius_concave_edge
+  fillet.variable_radius_edge
+  fillet.variable_radius_obtuse_edge
+  fillet.variable_radius_to_a_point
   geometry.ellipsoid
   geometry.ellipsoid_half
   geometry.elliptic_cylinder

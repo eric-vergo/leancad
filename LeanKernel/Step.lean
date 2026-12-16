@@ -268,6 +268,17 @@ def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
     let d ← put ("VECTOR(''," ++ ref (← direction (u.cross w)) ++ ",1.)")
     let g ← put ("PARABOLA(''," ++ ref f ++ "," ++ (← real far) ++ ")")
     return (← put ("SURFACE_OF_LINEAR_EXTRUSION(''," ++ ref g ++ "," ++ ref d ++ ")"), true)
+  | .horn c u w m => do
+    -- Lines from its tip to the ellipse, which goes by the nine poles of a circle.
+    let h := root 2 * Surd.ofRat (1 / 2)
+    let round : List (Surd × Surd × Surd) := [(1, 0, 1), (1, 1, h), (0, 1, 1), (-1, 1, h), (-1, 0, 1), (-1, -1, h), (0, -1, 1), (1, -1, h), (1, 0, 1)]
+    let net ← round.mapM fun (x, y, _) => do return refs [← point c, ← point (c + m + u.smul x + w.smul y)]
+    let weights ← round.mapM fun (_, _, k) => do let k ← real (Iv.ofSurd k); return "(" ++ k ++ "," ++ k ++ ")"
+    let rows := fun (l : List String) => "(" ++ String.intercalate "," l ++ ")"
+    return (← put ("(BOUNDED_SURFACE()B_SPLINE_SURFACE(2,1," ++ rows net ++ ",.UNSPECIFIED.,.F.,.F.,.F.)" ++
+      "B_SPLINE_SURFACE_WITH_KNOTS((3,2,2,2,3),(2,2),(0.,0.25,0.5,0.75,1.),(0.,1.),.UNSPECIFIED.)" ++
+      "GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_SURFACE(" ++ rows weights ++ ")REPRESENTATION_ITEM('')SURFACE())"),
+      ((u.cross w).dot m).sign < 0)
   | .egg c u v w => do
     -- The ball's net of nine by five, stretched.
     let h := root 2 * Surd.ofRat (1 / 2)
@@ -382,8 +393,8 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
         let flat := fun (q : F3) => let w := q - o; let k := 1 / (r - w.dot a + 1e-300); (k * w.dot e, k * w.dot g)
         -- (The far side is seen from within the ball, so the other way round.)
         turned (areaF (l.map flat)) > 0
-    | .cyl c a _ | .cone c a _ | .quad c a .. | .tube c a _ =>
-      let a := match f.surf with | .tube _ u w => u.cross w | _ => a
+    | .cyl c a _ | .cone c a _ | .quad c a .. | .tube c a _ | .horn c a .. =>
+      let a := match f.surf with | .tube _ u w | .horn _ u w _ => u.cross w | _ => a
       let a := F3.unit (P3.float a); let o := P3.float c; let (e, g) := frameF a
       let all := trails.flatten.map fun p => (p - o).dot a
       let lo := all.foldl min 1e300; let hi := all.foldl max (-1e300)

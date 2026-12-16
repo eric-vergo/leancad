@@ -379,7 +379,7 @@ def Surf.section? (s : Surf) (c a : P3) : Option Section :=
       let s := s * k * k
       some (.square (p - q * h + s * h * h) (q - 2 * s * h) s)
     else none
-  | .tube .. | .trough .. | .egg .. | .saddle .. => none
+  | .tube .. | .trough .. | .horn .. | .egg .. | .saddle .. => none
 
 def Surf.axis? : Surf → Option (P3 × P3)
   | .cyl c a _ | .cone c a _ | .torus c a _ _ | .quad c a _ _ _ => some (c, a)
@@ -445,6 +445,23 @@ def planeSphere (n : P3) (d : Surd) (c : P3) (r2 : Surd) : Res (List Curve) :=
   let s := n.dot c - d
   let off := r2 - s * s / n.dot n
   if off.sign ≤ 0 then .ok [] else (Curve.mkCircle (c - n.smul (s / n.dot n)) n off).map ([·])
+
+/-- A plane through a leaning cone's tip has the lines of it whose ends on its ellipse are in the plane; one along that ellipse has it
+again, larger or smaller. Others are not told here. -/
+def planeHorn (n : P3) (d : Surd) (c u w m : P3) : Res (Option (List Curve)) := do
+  let (x, y, z, s) := (n.dot u, n.dot w, n.dot m, d - n.dot c)
+  if s.isZero then
+    -- `x cos θ + y sin θ + z = 0`
+    let r2 := x * x + y * y
+    let off := r2 - z * z
+    if off.sign < 0 || r2.isZero then return some []
+    let foot := m - (u.smul x + w.smul y).smul (z / r2)
+    let k := (← rootOf "a plane's lines on a leaning cone" off) / r2
+    let aside := (w.smul x - u.smul y).smul k
+    return some (if off.isZero then [.line c foot] else [.line c (foot + aside), .line c (foot - aside)])
+  if x.isZero && y.isZero then
+    return some (if z.isZero then [] else [.ellipse (c + m.smul (s / z)) (u.smul (s / z)) (w.smul (s / z))])
+  return none
 
 /-- The curves two different surfaces cross in; none where they are not all lines, circles and
 ellipses, or not known here. -/
@@ -529,6 +546,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
       let some l ← Curve.meets (.bow c u w false) (.plane n d) | return none
       return some (l.map fun at_ => .line ((Curve.bow c u w false).point at_) a)
     | .plane n d, .cone c a k2 => planeCone n d c a k2
+    | .plane n d, .horn c u w m => planeHorn n d c u w m
     | .plane n d, .egg c u v w =>
       -- The circle of the ball that is stretched to it, stretched.
       let put := fun (p : P3) => u.smul p.x + v.smul p.y + w.smul p.z
@@ -611,7 +629,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
     | _, _ => return none : Res (Option (List Curve)))
   let rank : Surf → Nat
     | .plane .. => 0 | .sphere .. => 1 | .cyl .. => 2 | .cone .. => 3 | .torus .. => 4
-    | .quad .. => 5 | .tube .. => 6 | .egg .. => 7 | .saddle .. => 8 | .trough .. => 9
+    | .quad .. => 5 | .tube .. => 6 | .egg .. => 7 | .saddle .. => 8 | .trough .. => 9 | .horn .. => 10
   -- A ball that lies within a cylinder, or out of it, and may touch it at one point.
   if let some (o, r2, c, a, q2) := (match s, t with
       | .sphere o r2, .cyl c a q2 | .cyl c a q2, .sphere o r2 => some (o, r2, c, a, q2)

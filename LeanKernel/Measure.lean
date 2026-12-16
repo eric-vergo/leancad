@@ -280,6 +280,32 @@ def heightOver (c u w : P3) (e : Coedge) : Res (Val × Surd) := do
   let (a, b) := (← part (at_ p), ← part (at_ q))
   return (b.1 - a.1, b.2 - a.2)
 
+/-- On a leaning cone of a round foot: half of `∫ |x × dx|` from the tip along an edge, which is so much of it as lies between. At `t` of
+the way to the foot that is `t² / 2 ∫ |u × w + cos θ m × w - sin θ m × u| dθ`, `u` taken the way the foot lies aside of the tip, so
+that the three are square to one another but for the first two. -/
+def sliceFrom (c u w m : P3) (e : Coedge) : Res Val := do
+  if let .line p v := e.edge.curve then
+    if (v.cross (c - p)).isZero then return 0
+  let some (o, u', w') := e.edge.curve.frame? | throw "an edge of a leaning cone that is no line or ellipse of it"
+  let axis := u.cross w
+  if !((u'.cross w').cross axis).isZero then throw "an edge of a leaning cone that is aslant on it is not measured"
+  if !((u.dot w).isZero && (u.dot u - w.dot w).isZero) then throw "a leaning cone with no round foot is not measured"
+  let aside := u.smul (m.dot u) + w.smul (m.dot w)
+  let (u, w) ← if aside.isZero then pure (u, w) else do
+    let u' := aside.smul (← rootOf "a leaning cone's foot" (u.dot u / aside.dot aside))
+    pure (u', (axis.cross u').smul (1 / u.dot u))
+  let (b, d) := (m.cross w, m.cross u)
+  let t := axis.dot (o - c) / axis.dot m
+  let (p, q, r) := (b.dot b - d.dot d, 2 * axis.dot b, axis.dot axis + d.dot d)
+  let on := ((axis.dot (u'.cross w')).sign > 0) == e.fwd
+  let v ← match e.ends with
+    | none => do pure (2 * (← Val.swing .one p q r (-1) 1))
+    | some (x, y) => do
+      let turn := fun (x : P3) => let z := (x - o).smul t.inv; ((z.dot u / u.dot u, z.dot w / w.dot w) : Turn)
+      let (x, y) := if on then (turn x, turn y) else (turn y, turn x)
+      swept p q r .one false 4 x y
+  return Val.ofSurd (t * t / 2 * (if on then 1 else -1)) * v
+
 /-- A run of a loop along one crossing of two surfaces, with its ends if it does not close. -/
 structure Run where
   arc : Arc
@@ -660,6 +686,11 @@ def measure (f : Face) : Res Part := do
       let l ← l.mapM (heightOver c u w)
       return (signed f.out (-(Val.sum (l.map (·.1)))), -(len * (l.map (·.2)).foldl (· + ·) 0))
     return ⟨vector, some (Val.sum (loops.map (·.1))), Val.sum (loops.map fun l => Val.ofSurd l.2), c, (loops.filter (·.1.enclose.lo > 0)).length⟩
+  | .horn c u w m =>
+    -- (An edge that has the tip to its left goes with the foot's way round, if the tip is under it.)
+    let way : Surd := if ((u.cross w).dot m).sign > 0 then 1 else -1
+    let area := Val.sum (← all.mapM (sliceFrom c u w m))
+    return ⟨vector, some (signed f.out (Val.ofSurd (-way) * area)), 0, c, if f.loops.length = 1 then 1 else bands (f.loops.map fun l => timesRound c (u.cross w) l ≠ 0) true⟩
   | .egg c u v w =>
     -- (A plane through the middle halves it. How much of it another cuts off no integral here tells.)
     let half := match f.loops with
@@ -763,7 +794,7 @@ def Brep.measure (b : Brep) : Res Report := do
   let parts ← faces.mapM fun f => do return (f.surf.kind, ← f.measure)
   let third := fun (p : Face.Part) =>
     Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of p.centre).dot p.vector + p.about)
-  let kinds := ["plane", "cylinder", "cone", "sphere", "torus", "quadric", "elliptic cylinder", "parabolic cylinder", "ellipsoid", "saddle"].filterMap fun k =>
+  let kinds := ["plane", "cylinder", "cone", "sphere", "torus", "quadric", "elliptic cylinder", "parabolic cylinder", "oblique cone", "ellipsoid", "saddle"].filterMap fun k =>
     let n : Int := (parts.filter (·.1 = k)).foldl (fun n p => n + p.2.parts) 0
     if n = 0 then none else some (k, n)
   return ⟨Val.sum (parts.map fun p => third p.2), (parts.mapM fun (p : String × Face.Part) => p.2.area).map Val.sum, kinds,

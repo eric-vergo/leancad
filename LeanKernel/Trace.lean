@@ -86,8 +86,8 @@ inductive Held where
   | ring (c a : F3) (e f k : Float)
   /-- `w · w - k h² - q h - p`, `h = j (a · w)` -/
   | quad (c a : F3) (j k q p : Float)
-  /-- `x² + y² + z² - 1`, or `z - x y`, of `x = i (u · w)`, `y = j (v · w)`, `z = k (t · w)` -/
-  | axes (c u v t : F3) (i j k : Float) (saddle : Bool)
+  /-- `x² + y² + g z² - e`, or `z - x y`, of `x = i (u · w)`, `y = j (v · w)`, `z = k (t · w)` -/
+  | axes (c u v t : F3) (i j k g e : Float) (saddle : Bool)
 
 def Surf.held (s : Surf) : Held :=
   match s with
@@ -103,16 +103,19 @@ def Surf.held (s : Surf) : Held :=
     let a := u.cross w
     let m := w.cross a
     let n := a.cross u
-    .axes (P3.float c) (P3.float m) (P3.float n) ⟨0, 0, 0⟩ (Surd.float (1 / u.dot m)) (Surd.float (1 / w.dot n)) 0 false
+    .axes (P3.float c) (P3.float m) (P3.float n) ⟨0, 0, 0⟩ (Surd.float (1 / u.dot m)) (Surd.float (1 / w.dot n)) 0 1 1 false
   | .trough c u w =>
     -- (`x² - y`, as `z - x y` of `-y`, `x` and `-x`.)
     let a := u.cross w
     let m := P3.float (w.cross a); let n := P3.float (a.cross u); let i := Surd.float (1 / u.dot (w.cross a))
-    .axes (P3.float c) m (m.smul (-1)) (n.smul (-1)) i i (Surd.float (1 / w.dot (a.cross u))) true
+    .axes (P3.float c) m (m.smul (-1)) (n.smul (-1)) i i (Surd.float (1 / w.dot (a.cross u))) 1 1 true
+  | .horn c u w m =>
+    let k := Surd.float (1 / u.dot (w.cross m))
+    .axes (P3.float c) (P3.float (w.cross m)) (P3.float (m.cross u)) (P3.float (u.cross w)) k k k (-1) 0 false
   | .egg c u v w => .axes (P3.float c) (P3.float u) (P3.float v) (P3.float w)
-      (Surd.float (1 / u.dot u)) (Surd.float (1 / v.dot v)) (Surd.float (1 / w.dot w)) false
+      (Surd.float (1 / u.dot u)) (Surd.float (1 / v.dot v)) (Surd.float (1 / w.dot w)) 1 1 false
   | .saddle c u v w => .axes (P3.float c) (P3.float u) (P3.float v) (P3.float w)
-      (Surd.float (1 / u.dot u)) (Surd.float (1 / v.dot v)) (Surd.float (1 / w.dot w)) true
+      (Surd.float (1 / u.dot u)) (Surd.float (1 / v.dot v)) (Surd.float (1 / w.dot w)) 1 1 true
 
 /-- What `Surf.poly` is, in floats or their jets. -/
 def Held.poly {α : Type} [Arith α] (of : Float → α) (s : Held) (p : V3 α) : α :=
@@ -133,12 +136,12 @@ def Held.poly {α : Type} [Arith α] (of : Float → α) (s : Held) (p : V3 α) 
     let w := p - all c
     let h := of j * (all a).dot w
     w.dot w - of k * (h * h) - of q * h - of r
-  | .axes c u v t i j k saddle =>
+  | .axes c u v t i j k g e saddle =>
     let w := p - all c
     let x := of i * (all u).dot w
     let y := of j * (all v).dot w
     let z := of k * (all t).dot w
-    if saddle then z - x * y else x * x + y * y + z * z - of 1
+    if saddle then z - x * y else x * x + y * y + of g * (z * z) - of e
 
 def Held.at_ (s : Held) (p : F3) : Float := s.poly (α := Float) id p
 
@@ -358,6 +361,9 @@ def Surf.sheet (s : Surf) (b : Box) : Chart :=
       let o := -(q / (2 * s)); let k := disc.sqrt / (2 * s.abs)
       ⟨fun t => ring (o + k * t.sin), -tau / 4, tau / 4⟩
     else ⟨ring, at_ - h, at_ + h⟩
+  | .horn c u w m =>
+    let (c, u, w, m) := (P3.float c, P3.float u, P3.float w, P3.float m)
+    ⟨fun t => line c (F3.unit (m + u.smul (t + off).cos + w.smul (t + off).sin)), 0, tau⟩
   | .sphere c r2 =>
     let a := F3.unit ⟨0.3127, 0.4519, 0.8351⟩; let (e, f) := frameF a; let c := P3.float c; let r := (Surd.float r2).sqrt
     ⟨fun u => .ring (c + a.smul (r * u.sin)) (e.smul (r * u.cos)) (f.smul (r * u.cos)), -tau / 4, tau / 4⟩
@@ -549,7 +555,7 @@ def arcsOf (s t : Surf) (b : Box) : List Arc := Id.run do
 /-- Which of two surfaces is followed by its own lines or circles: one the other meets in few
 places, and with no end or tip of its own where that can be. -/
 def Surf.rank : Surf → Nat
-  | .cyl .. => 0 | .tube .. | .trough .. => 0 | .torus .. => 2 | .quad .. => 3 | .cone .. => 1 | .sphere .. => 4 | .plane .. => 5 | .egg .. => 4 | .saddle .. => 6
+  | .cyl .. => 0 | .tube .. | .trough .. => 0 | .torus .. => 2 | .quad .. => 3 | .cone .. | .horn .. => 1 | .sphere .. => 4 | .plane .. => 5 | .egg .. => 4 | .saddle .. => 6
 
 def traced (s t : Surf) (b : Box) : List Arc :=
   let first : Bool := match s, t with
