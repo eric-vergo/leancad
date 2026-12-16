@@ -26,7 +26,7 @@ sweep, tool path, extrude, revolve, exact volume
 namespace LeanKernel.Solid
 
 /-- One move of the tool from where it is, with its axis vertical. It goes either straight to a point, or around a
-centre at its current height, making a full circle when it ends where it begins. -/
+centre at its current height. A move around a centre that ends where it begins is a full circle. -/
 inductive Go where
   | to (p : P3)
   | round (centre : P2) (ccw : Bool) (p : P2)

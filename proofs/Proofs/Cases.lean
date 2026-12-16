@@ -85,7 +85,7 @@ def Solid.volume? (s : Solid) : Option Val := s.report.toOption.map (·.volume)
 def Solid.Right (s : Solid) : Prop :=
   ∃ v, s.volume? = some v ∧ volume s.points = ENNReal.ofReal v.val
 
-/-! ### The kernel's answers, computed by running it inside the proof checker -/
+/-! ### The kernel's results, computed by running it inside the proof checker -/
 
 def rat (q : ℚ) : Val := Val.ofSurd (Surd.ofRat q)
 

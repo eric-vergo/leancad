@@ -170,8 +170,8 @@ def adler (b : ByteArray) : UInt32 :=
   (y <<< 16) ||| x
 def four (n : UInt32) : ByteArray := ⟨#[(n >>> 24).toUInt8, (n >>> 16).toUInt8, (n >>> 8).toUInt8, n.toUInt8]⟩
 
-/-- `png width height colours at_` is a PNG with one byte per pixel, giving its index in the palette `colours`. The
-first entry is no colour, and is transparent. -/
+/-- `png width height colours at_` is a PNG with one byte per pixel. Each byte is an
+index into the palette `colours`, and the palette's first entry is transparent. -/
 def png (width height : Nat) (colours : Array (UInt8 × UInt8 × UInt8)) (at_ : ByteArray) : ByteArray :=
   let part := fun (name : String) (data : ByteArray) => four data.size.toUInt32 ++ (name.toUTF8 ++ data) ++ four (crc (name.toUTF8 ++ data))
   let rows := (List.range height).foldl (fun acc y => (acc.push 0) ++ at_.extract (y * width) ((y + 1) * width)) ByteArray.empty

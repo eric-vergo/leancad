@@ -4,7 +4,7 @@ import LeanKernel.Surd
 # Enclosures
 
 In this file we define enclosures: a lower and an upper rational with the number between them, rounded outward. We use
-them to choose a whole number of turns, to show that two surfaces' bounding boxes are disjoint, and to print answers as
+them to choose a whole number of turns, to show that two surfaces' bounding boxes are disjoint, and to print results as
 decimals. No side of a surface is decided by an enclosure.
 
 ## Main definitions

@@ -1,26 +1,43 @@
-/-
-The intersection curves of surfaces, where they are lines and conics, and the points where a
-curve meets another surface.
--/
 import LeanKernel.Trace
 import LeanKernel.Alg
+
+/-!
+# Intersection curves
+
+In this file we define `Curve`, the intersection curves of surfaces where they are lines and conics, and we compute the
+points where a curve meets another surface.
+
+## Main definitions
+
+* `Curve`: a line, a conic, a cubic, the parallel curve of an ellipse, or a traced arc of an intersection.
+* `Curve.meets`: where a curve meets a surface.
+* `Curve.meetsNear`: where a curve meets a surface, for cases that square roots cannot express.
+* `solved`: the real roots of a polynomial as exact numbers.
+* `Surf.planesOf`: the planes in which two quadrics intersect.
+* `crossings`: the intersection curves of two surfaces.
+
+## Tags
+
+intersection curve, line, circle, ellipse, parabola, hyperbola, conic, quadric, torus
+-/
+
 namespace LeanKernel
 
 inductive Curve where
-  /-- `p + t v` -/
+  /-- The line `p + t v`. -/
   | line (p v : P3)
-  /-- `c + cos θ u + sin θ w`: `u`, `w` perpendicular to each other, as long as the radius, and
-  counter-clockwise about `a` -/
+  /-- The circle `c + cos θ u + sin θ w`, where `u` and `w` are perpendicular to each other, as long as the radius, and
+  counter-clockwise about `a`. -/
   | circle (c a u w : P3) (r2 : Surd)
-  /-- `c + cos θ u + sin θ w`, `u` and `w` of any lengths and angle -/
+  /-- The ellipse `c + cos θ u + sin θ w`, with `u` and `w` of any lengths and angle. -/
   | ellipse (c u w : P3)
-  /-- The parabola `c + t u + t² w`; or, with `back`, the branch `c + t u + t⁻¹ w`, `t` positive, of the hyperbola centred at
-  `c` with asymptotes `u` and `w` -/
+  /-- The parabola `c + t u + t² w`. With `back`, it is instead the branch `c + t u + t⁻¹ w`, for positive `t`, of the
+  hyperbola centred at `c` with asymptotes `u` and `w`. -/
   | bow (c u w : P3) (back : Bool)
-  /-- The cubic `c + t² v + (t³ + b t) w` -/
+  /-- The cubic `c + t² v + (t³ + b t) w`. -/
   | cube (c v w : P3) (b : Surd)
-  /-- The parallel curve of the ellipse with semi-axes `u` and `w`, in its plane, offset outward by `s` times `|u|` (the longer);
-  or inward for negative `s`. Its parameters are those of the ellipse points they lie beside. -/
+  /-- The parallel curve of the ellipse with semi-axes `u` and `w`, in its plane, offset outward by `s` times `|u|`, the
+  longer semi-axis, or inward for negative `s`. Its parameters are those of the ellipse points they lie beside. -/
   | beside (c u w : P3) (s : Surd)
   /-- An arc of the intersection of two surfaces, where it is none of these. -/
   | traced (g : Arc)
@@ -28,13 +45,15 @@ deriving BEq, DecidableEq, Repr, Inhabited
 
 abbrev Res := Except String
 
-/-- A root that is needed exactly, or the reason there is none. -/
+/-- `rootOf what x` is the root of `x`, which is needed exactly, or an error about `what` that gives the reason there is
+none. -/
 def rootOf (what : String) (x : Surd) : Res Surd :=
   match x.root? with
   | some r => .ok r
   | none => .error s!"{what}: the root of {x}, which is below zero or of numbers too long"
 
-/-- An ellipse's semi-axes, the longer first: two conjugate directions of it made perpendicular, keeping the orientation. -/
+/-- The semi-axes of an ellipse, the longer first, from two conjugate directions `u` and `w` of it. We make the two
+directions perpendicular, keeping the orientation. -/
 def squared (u w : P3) : Res (P3 × P3) := do
   let longer := fun ((u, w) : P3 × P3) => if (u.dot u - w.dot w).sign < 0 then (w, -u) else (u, w)
   if (u.dot w).isZero then return longer (u, w)
@@ -43,8 +62,9 @@ def squared (u w : P3) : Res (P3 × P3) := do
   let l ← rootOf "an ellipse's axes" (x * x + d * d)
   return longer ((u.smul x + w.smul d).smul l.inv, (w.smul x - u.smul d).smul l.inv)
 
-/-- The profile of a conic of revolution in the half-plane `out` from its axis, `out` of unit length: an ellipse or a parabola in its own
-axes, oriented so that it curves around to its left, with `out` to the right and `a` up. Also whether that side is outside the conic. -/
+/-- The profile of a conic of revolution in the half-plane `out` from its axis, where `out` has unit length. It is an
+ellipse or a parabola in its own axes, oriented so that it curves around to its left, with `out` to the right and `a`
+up. The flag is whether that side is outside the conic. -/
 def Surf.profile (c a : P3) (q : Conic) (out : P3) : Res (Curve × Bool) := do
   let at_ := fun (x y : Surd) => out.smul x + a.smul y
   let right := fun (u w : P3) => ((u.cross w).dot (out.cross a)).sign < 0
@@ -57,31 +77,32 @@ def Surf.profile (c a : P3) (q : Conic) (out : P3) : Res (Curve × Bool) := do
     let (u, w) ← squared (at_ r 0) (at_ (-(q.xy * s)) (2 * q.xx * s))
     return (.ellipse (c + at_ x y) u (if right u w then -w else w), decide (q.xx.sign < 0))
   if det.sign < 0 then throw "a turned hyperbola's section is not done"
-  -- `m + t v + t² w`, with `t` the coordinate that appears squared.
+  -- The parabola is `m + t v + t² w`, with `t` the coordinate that appears squared.
   let k := if q.xx.isZero then q.x else q.y - q.xy * q.x / (2 * q.xx)
   if k.isZero then throw "a turned conic of two lines"
   let (m, v, w) := if q.xx.isZero then (at_ (-(q.o / k)) 0, at_ (-(q.y / k)) 1, at_ (-(q.yy / k)) 0) else
     let lean := fun (x : Surd) => at_ (q.xy * x / (2 * q.xx * k)) (-(x / k))
     (lean q.o, lean q.x + at_ 1 0, lean q.xx)
   if w.isZero then throw "a turned conic of two lines"
-  -- (From its vertex.)
+  -- We measure it from its vertex.
   let t := -(v.dot w / (2 * w.dot w))
   let (m, v) := (m + v.smul t + w.smul (t * t), v + w.smul (2 * t))
   let (x, y) := (m.dot out, m.dot a / a.dot a)
   let way := (2 * q.xx * x + q.xy * y + q.x) * w.dot out + (q.xy * x + 2 * q.yy * y + q.y) * (w.dot a / a.dot a)
   return (.bow (c + m) (if right v w then -v else v) w false, decide (way.sign > 0))
 
-/-- A conic revolved about an axis: one centred on the axis gives a quadric. -/
+/-- The conic `q` revolved about the axis through `c` along `a`. A conic centred on the axis gives a quadric. -/
 def Surf.turned (c a : P3) (q : Conic) : Surf :=
   if q.xy.isZero && q.x.isZero && q.xx.sign > 0 then .quad c a (-(q.o / q.xx)) (-(q.y / q.xx)) (-(q.yy / q.xx)) else .spun c a q
 
-/-- The parallel curve offset from an ellipse by `s` times `|u|`, the longer semi-axis. -/
+/-- The parallel curve offset from the ellipse with centre `c` and semi-axes `u` and `w` by `s` times `|u|`, the longer
+semi-axis. -/
 def Curve.aside (c u w : P3) (s : Surd) : Res Curve := do
   if s.isZero then return .ellipse c u w
   if (w.dot w / u.dot u + s).sign < 0 then throw "a curve beside an ellipse past where its normals meet"
   return .beside c u w s
 
-/-- An eave's cross-section at a height, measured in multiples of its `a`. -/
+/-- An eave's cross-section at height `h`, measured in multiples of its `a`. -/
 def Curve.eaveAt (c u w a : P3) (h : Surd) : Res Curve := aside (c + a.smul h) u w (-h)
 
 /-- How far the centre of a bead's sphere lies off its ellipse, relative to `|u|`. -/
@@ -89,17 +110,19 @@ def Curve.beadOff (u a : P3) (outer : Bool) : Res Surd := do
   let s ← rootOf "a round's radius" (a.dot a / u.dot u)
   return if outer then s else -s
 
-/-- Whether a point `x` off the ellipse at `t` belongs to the bead: on the sphere, and no further out than its centre, at `s`. -/
+/-- Whether a point `x` off the ellipse at `t` belongs to the bead. The point must lie on the sphere, and no further out
+than the sphere's centre, which is at `s`. -/
 def Curve.onBead (s t x : Surd) : Bool :=
   (x * x - 2 * (x * s) + s * s * (t * t)).isZero && (x * s).sign ≥ 0 && ((s - x) * s).sign ≥ 0
 
-/-- The two circular cylinders through an ellipse whose plane is oblique to them: the direction of each, and the semi-axes of the curve on
-it that lies `s` times the longer semi-axis `u` out from the ellipse's points. Those are that far from them, perpendicular to the ellipse. -/
+/-- The two circular cylinders through an ellipse whose plane is oblique to them. For each we give its direction and the
+semi-axes of the curve on it that lies `s` times the longer semi-axis `u` out from the ellipse's points. Those are that
+far from them, perpendicular to the ellipse. -/
 def Curve.plateRims (u w : P3) (s : Surd) : Res (List (P3 × P3 × P3)) := do
   let (u2, w2) := (u.dot u, w.dot w)
   let d := s * (← rootOf "an ellipse's half axis" u2)
   let r ← rootOf "an ellipse's half axis" w2
-  -- A direction perpendicular to `w`, of length 1, whose component along `u` is as long as `w`.
+  -- We want a direction `m` perpendicular to `w`, of length 1, whose component along `u` is as long as `w`.
   let up := u.cross w
   let k ← rootOf "how an ellipse leans" ((u2 - w2) / (u2 * up.dot up))
   return [k, -k].map fun k =>
@@ -108,7 +131,8 @@ def Curve.plateRims (u w : P3) (s : Surd) : Res (List (P3 × P3 × P3)) := do
 
 namespace Curve
 
-/-- A circle with a frame: its start point is sought perpendicular to `a`, among the directions available. -/
+/-- The circle with centre `c`, axis `a` and squared radius `r2`, with a frame. We seek its start point perpendicular to
+`a`, among the directions available. -/
 def mkCircle (c a : P3) (r2 : Surd) : Res Curve := do
   let es := [vec 1 0 0, vec 0 1 0, vec 0 0 1].map a.cross
   let ways := (es ++ es.map a.cross).filter (!·.isZero)
@@ -118,7 +142,7 @@ def mkCircle (c a : P3) (r2 : Surd) : Res Curve := do
   | some u => .ok (.circle c a u ((a.cross u).smul len.inv) r2)
   | none => .error s!"a circle of radius √({r2}) has no exact point in the directions tried"
 
-/-- A point on a curve: `t` along a line, a cosine and a sine around a circle. -/
+/-- A point on a curve, given by `t` along a line, or by a cosine and a sine around a circle. -/
 inductive At where
   | t (t : Surd)
   | turn (cos sin : Surd)
@@ -133,7 +157,7 @@ def point : Curve → At → P3
   | cube c v w b, .t t => c + v.smul (t * t) + w.smul (t * (t * t + b))
   | cube c .., _ => c
   | beside c u w s, .turn x y =>
-    -- (Where the root isn't exact it is approximated: it is only needed exactly at the ends of the axes.)
+    -- Where the root is not exact we approximate it, since it is only needed exactly at the ends of the axes.
     let k := w.dot w / u.dot u
     let r2 := x * x + y * y / k
     let r := if y.isZero then x.abs else (r2.root?).getD (Surd.ofRat (Iv.sqrtOfSquare (.ofSurd r2)).hi)
@@ -145,18 +169,18 @@ def point : Curve → At → P3
   | traced g, .t s => F3.exact (g.at_ (Surd.float s)).1
   | traced g, _ => (g.knots.head?.map (·.1)).getD (vec 0 0 0)
 
-/-- The parameter of a point, if the point is on the curve. Not used for a traced curve. -/
+/-- The parameter of `p`, if `p` is on the curve `g`. It is not used for a traced curve. -/
 def at? (g : Curve) (p : P3) : Option At :=
   let x : Option At := match g with
     | line o v => some (At.t (v.dot (p - o) / v.dot v))
     | circle c _ u w _ | ellipse c u w => some (At.turn (u.dot (p - c) / u.dot u) (w.dot (p - c) / w.dot w))
-    -- (The component perpendicular to `w` gives `t`.)
+    -- The component perpendicular to `w` gives `t`.
     | bow c u w _ => let n := (u.cross w).cross w; some (At.t (n.dot (p - c) / n.dot u))
-    -- (Where it crosses itself, no single `t` gives the point.)
+    -- Where it crosses itself, no single `t` gives the point.
     | cube c v w b => let (x, y) := Surf.flat v w (p - c)
       if (x + b).isZero then if x.isZero then some (.t 0) else none else some (.t (y / (x + b)))
     | beside .. | traced _ => none
-  -- (A circle's centre is also given by a cosine and a sine, but not of any angle.)
+  -- A cosine and a sine also give a circle's centre, though not those of any angle.
   x.filter fun x => g.point x == p && match x with | .turn c s => c * c + s * s == 1 | .t t => !(g matches .bow _ _ _ true) || t.sign > 0
 
 /-- The curve's tangent direction at a point. -/
@@ -175,7 +199,8 @@ def way : Curve → At → P3
   | traced g, .t s => F3.exact (g.at_ (Surd.float s)).2
   | traced g, _ => (g.knots.head?.map (·.2)).getD (vec 0 0 0)
 
-/-- Its curvature vector at a point: the rate of change of its unit tangent, across it. Not computed for a traced curve. -/
+/-- The curvature vector of a curve at a point, which is the rate of change of its unit tangent, across it. It is not
+computed for a traced curve. -/
 def bend : Curve → At → Option P3
   | line .., _ => some (vec 0 0 0)
   | traced _, _ | beside .., _ => none
@@ -197,43 +222,45 @@ def frame? : Curve → Option (P3 × P3 × P3)
   | circle c _ u w _ => some (c, u, w)
   | ellipse c u w => some (c, u, w)
 
-/-- Where the tangents of an open conic at two of its points meet: the arc between lies in the triangle of the three points, and is the
-quadratic rational spline on them, with a weight on the middle point whose square is the number returned. -/
+/-- Where the tangents of an open conic at two of its points meet. The arc between them lies in the triangle of the
+three points, and is the quadratic rational spline on them, with a weight on the middle point whose square is the
+number returned. -/
 def shoulder (g : Curve) (a b : At) : P3 × Surd := match g, a, b with
   | bow c u w back, .t a, .t b =>
     if back then (c + (u.smul (a * b) + w).smul (2 / (a + b)), (a + b) * (a + b) / (4 * a * b))
     else (c + u.smul ((a + b) / 2) + w.smul (a * b), 1)
   | _, _, _ => (g.point a, 1)
 
-/-- The control points of a segment of a cubic. -/
+/-- The control points of the segment of the cubic `g` from `a` to `b`. -/
 def poles (g : Curve) (a b : Surd) : List P3 :=
   let third := (b - a) * Surd.ofRat (1 / 3)
   let (p, q) := (g.point (.t a), g.point (.t b))
   [p, p + (g.way (.t a)).smul third, q - (g.way (.t b)).smul third, q]
 
-/-- A canonical form of a curve's point set: two curves have the same points if their keys are equal. -/
+/-- A canonical form of a curve's point set. Two curves have the same points if their keys are equal. -/
 def key : Curve → Option Arc × List Surd :=
   let of := fun (p : P3) => [p.x, p.y, p.z]
   let along := fun (v : P3) => v.smul v.lead.inv
   fun
   | line p v =>
-    -- (Its point where the direction's leading coordinate is zero.)
+    -- We take its point where the direction's leading coordinate is zero.
     let v := along v
     let at_ := if !v.x.isZero then p.x else if !v.y.isZero then p.y else p.z
     (none, of v ++ of (p - v.smul at_))
   | circle c a _ _ r2 => (none, of c ++ of (along a) ++ [r2])
-  -- (`u uᵀ + w wᵀ`, the same for any pair of conjugate semi-axes.)
+  -- We use `u uᵀ + w wᵀ`, which is the same for any pair of conjugate semi-axes.
   | ellipse c u w => (none, of c ++ of (u.smul u.x + w.smul w.x) ++ [u.y * u.y + w.y * w.y, u.y * u.z + w.y * w.z, u.z * u.z + w.z * w.z])
-  -- (The asymptote directions at any lengths, since `t` times a number is another valid `t`, in either order; and which branch it is.)
+  -- We use the asymptote directions at any lengths and in either order, since `t` times a number is another valid `t`.
+  -- We also record which branch it is.
   | bow c u w true =>
     let side := (u.smul w.lead.abs + w.smul u.lead.abs).lead.sign
     (none, of c ++ (if side < 0 then -1 else 1) :: of (u.smul w.x + w.smul u.x) ++ [u.y * w.y, u.y * w.z + u.z * w.y, u.z * w.z])
-  -- (About its vertex, where `u` is perpendicular to `w`.)
+  -- We take it about its vertex, where `u` is perpendicular to `w`.
   | bow c u w false =>
     let t := -(u.dot w / (2 * w.dot w))
     let (c, u, l) := (c + u.smul t + w.smul (t * t), u + w.smul (2 * t), w.lead.abs)
     (none, of c ++ of (w.smul l.inv) ++ of (u.smul (u.x / l)) ++ [u.y * u.y / l, u.y * u.z / l, u.z * u.z / l])
-  -- (The same for `t` scaled by any number.)
+  -- This is the same for `t` scaled by any number.
   | cube c v w b =>
     let l := v.lead.abs
     let w' := w.smul (l * l * l).inv
@@ -297,9 +324,9 @@ def roots (a b c : Surd) : Res (List Surd) := do
   let r ← rootOf "where a line meets a surface" disc
   return [(-b - r) * k, (-b + r) * k]
 
-/-- Every real root of a polynomial, each once, as an exact number. The gcd of the polynomial and its derivative holds its repeated
-roots, and the rest are roots of a lower-degree factor; a rational root is recognised as one and divided out. `fuel` is at least the
-degree. -/
+/-- Every real root of a polynomial, each once, as an exact number. The gcd of the polynomial and its derivative holds
+its repeated roots, and the rest are roots of a lower-degree factor. A rational root is recognised as one and divided
+out. The number `fuel` is at least the degree. -/
 def _root_.LeanKernel.solved : Nat → Poly → Res (List Surd)
   | 0, _ => return []
   | fuel + 1, p => do
@@ -311,7 +338,7 @@ def _root_.LeanKernel.solved : Nat → Poly → Res (List Surd)
     if twice.degree > 0 then
       let once := (p.divMod twice).1
       return (← solved fuel twice) ++ (← solved fuel (once.divMod (gcd once twice)).1)
-    -- (One symmetric about the mean of its roots is a quadratic in the squared distance from it.)
+    -- A polynomial symmetric about the mean of its roots is a quadratic in the squared distance from it.
     let mid := -(at_ (p.degree - 1) / (Surd.ofRat p.degree * at_ p.degree))
     let q := p.c.foldr (fun a (q : Poly) => (q.mul ⟨[mid, 1]⟩).add (.const a)) ⟨[]⟩
     if p.degree = 4 && (q.c.getD 1 0).isZero then
@@ -325,17 +352,17 @@ def _root_.LeanKernel.solved : Nat → Poly → Res (List Surd)
     | some r => return r :: (← solved fuel (p.divMod ⟨[-r, 1]⟩).1)
     | none => throw "what is at the roots of a polynomial of more than the second degree"
 
-/-- Where a curve meets a quadric: none where it lies on it. -/
+/-- Where the curve `g` meets the quadric `s`. It is `none` where the curve lies on the quadric. -/
 def meetsSquare (g : Curve) (s : Surf) : Res (Option (List At)) := do
   match g, s with
   | line p v, s =>
-    -- (A quadric along a line is a quadratic in t: its jet at 0 is all of it.)
+    -- A quadric along a line is a quadratic in t, so its jet at 0 is all of it.
     let j := s.poly (Surf.along p v (vec 0 0 0))
     if j.c0.isZero && j.c1.isZero && j.c2.isZero then return none
     let ts ← roots j.c2 j.c1 j.c0
     return some (ts.map .t)
   | circle c _ u w _, s | ellipse c u w, s =>
-    -- On the circle it is A + B cos + C sin + D cos² + E cos sin + F sin²: found from its
+    -- On the circle it is A + B cos + C sin + D cos² + E cos sin + F sin², which we find from its
     -- values at six points.
     let f := fun (x y : Surd) => s.poly (c + u.smul x + w.smul y)
     let half : Surd := Surd.ofRat (1 / 2)
@@ -345,11 +372,11 @@ def meetsSquare (g : Curve) (s : Surf) : Res (Option (List At)) := do
     let ad := (p + q) * half       -- A + D
     let af := (m + n) * half       -- A + F
     let e := f 1 1 - f 1 0 - f 0 1 + f 0 0
-    let d := ad - af               -- D - F: A + F + B cos + C sin + (D - F) cos² + E cos sin
+    let d := ad - af               -- D - F, so it is A + F + B cos + C sin + (D - F) cos² + E cos sin.
     if b.isZero && cc.isZero && d.isZero && e.isZero then
       return if af.isZero then none else some []
     if d.isZero && e.isZero then return some (← turns b cc af)
-    -- (Bounded away from zero all the way around, by the sizes of its terms.)
+    -- The sizes of its terms may bound it away from zero all the way around.
     let mid := af + d * half
     if (mid.abs - b.abs - cc.abs - (d.abs + e.abs) * half).sign > 0 then return some []
     let on := fun (xs : List Surd) (place : Surd → Surd → At) =>
@@ -363,7 +390,8 @@ def meetsSquare (g : Curve) (s : Surf) : Res (Option (List At)) := do
     if b.isZero && e.isZero then
       return some (← on (← roots (-d) cc (af + d)) fun y x => .turn x y)
     if b.isZero && cc.isZero then
-      -- A + F + (D - F) cos² + E cos sin, in terms of twice the angle; each point and the one opposite.
+      -- We write A + F + (D - F) cos² + E cos sin in terms of twice the angle, and take each point and the one
+      -- opposite.
       let twice ← turns (d * half) (e * half) (af + d * half)
       return some (← twice.foldlM (init := ([] : List At)) fun acc at_ => do
         let .turn x y := at_ | return acc
@@ -399,7 +427,7 @@ def floats : Curve → Array (F3 × F3)
   | traced g => g.floats
   | _ => #[]
 
-/-- Where a curve meets a surface: none where it lies on it. -/
+/-- Where the curve `g` meets the surface `s`. It is `none` where the curve lies on the surface. -/
 def meets (g : Curve) (s : Surf) (knots : Array (F3 × F3) := g.floats) : Res (Option (List At)) := do
   match g, s with
   | line p v, s@(.torus c' a' R r) =>
@@ -408,21 +436,21 @@ def meets (g : Curve) (s : Surf) (knots : Array (F3 × F3) := g.floats) : Res (O
       return some (← both (.line p v) (.cyl c' a' x) (.cyl c' a' y))
     let way := a'.cross v
     if (way.dot (p - c')).isZero then
-      -- (In a plane containing the axis, the torus is two circles.)
-      -- (Which direction away from the axis: the line's own or, where that is along the axis, the direction to the line.)
+      -- In a plane containing the axis, the torus is two circles.
+      -- The direction away from the axis is the line's own or, where that is along the axis, the direction to the line.
       let b := if way.isZero then p - c' - a'.smul (a'.dot (p - c') / a'.dot a') else way.cross a'
-      -- (On the axis itself it meets both circles where they intersect.)
+      -- On the axis itself it meets both circles where they intersect.
       if b.isZero then return ← (Curve.line p v).meetsSquare (.sphere c' (r * r - R * R))
       let o := b.smul (R / (← rootOf "a torus's section" (b.dot b)))
       return some (← both (.line p v) (.sphere (c' + o) (r * r)) (.sphere (c' - o) (r * r)))
-    -- Degree four in `t` at most: solved where, about the midpoint, only its even powers remain.
+    -- This has degree four in `t` at most. We solve it where, about the midpoint, only its even powers remain.
     let f := fun (t : Surd) => s.poly (p + v.smul t)
     let (e, f1, f1', f2, f2') := (f 0, f 1, f (-1), f 2, f (-2))
     let a := (f2 + f2' - 4 * (f1 + f1') + 6 * e) / 24
     let c := (f1 + f1' - 2 * e) / 2 - a
     let b := ((f2 - f2') - 2 * (f1 - f1')) / 12
     let d := (f1 - f1') / 2 - b
-    -- t = u + m: a u⁴ + c' u² + d' u + e'
+    -- With t = u + m it is a u⁴ + c' u² + d' u + e'.
     let m := -(b / (4 * a))
     let c' := c + 3 * b * m + 6 * a * m * m
     let d' := d + 2 * c * m + 3 * b * m * m + 4 * a * m * m * m
@@ -435,7 +463,7 @@ def meets (g : Curve) (s : Surf) (knots : Array (F3 × F3) := g.floats) : Res (O
       return [At.t (m + r), At.t (m - r)]
     return some l.flatten
   | circle c a u w r2, .torus c' a' R r =>
-    -- (On the circle it has degree four at most: zero at nine points means zero all the way around.)
+    -- On the circle it has degree four at most, so zero at nine points means zero all the way around.
     let places : List (Rat × Rat) := [(1, 0), (0, 1), (-1, 0), (0, -1), (3/5, 4/5), (-3/5, 4/5), (3/5, -4/5), (-3/5, -4/5), (4/5, 3/5)]
     if places.all fun (x, y) =>
         ((Surf.torus c' a' R r).poly (c + u.smul (Surd.ofRat x) + w.smul (Surd.ofRat y))).isZero then return none
@@ -461,7 +489,7 @@ def meets (g : Curve) (s : Surf) (knots : Array (F3 × F3) := g.floats) : Res (O
   | ellipse c u w, .plate c' u' w' s' =>
     if c == c' && (← plateRims u' w' s').any (fun (_, x, y) => (Surf.tube c u w).same (.tube c x y) == some false) then return none
     throw "where an ellipse meets a plate's parallel is not told"
-  -- (Either it lies on it or it lies entirely at another height of it.)
+  -- Either it lies on it or it lies entirely at another height of it.
   | beside c u w s, .eave c' u' w' a =>
     if (Surf.tube c u w).same (.tube c' u' w') == some false then
       return if (s + a.dot (c - c') / a.dot a).isZero then none else some []
@@ -487,33 +515,33 @@ def meets (g : Curve) (s : Surf) (knots : Array (F3 × F3) := g.floats) : Res (O
   | traced g, s => return (g.meets s knots).map fun l => l.map fun x => .t (Surd.ofRat (floatRat x))
   | g, s => g.meetsSquare s
 where
-  /-- Where it meets either of two surfaces. -/
+  /-- Where `g` meets either of the surfaces `s` and `t`. -/
   both (g : Curve) (s t : Surf) : Res (List At) := do
     let l ← g.meetsSquare s
     let m ← g.meetsSquare t
     return l.getD [] ++ m.getD []
-  /-- A torus's two circles at height `h` along its axis: their squared radii. -/
+  /-- The squared radii of a torus's two circles at height `h` along its axis. -/
   levels (_ a : P3) (R r h : Surd) : Res (Option Surd × Option Surd) := do
     let off2 := r * r - h * h / a.dot a
     if off2.sign < 0 then return (none, none)
     let off ← rootOf "a torus at a height" off2
     return (some ((R + off) * (R + off)), some ((R - off) * (R - off)))
 
-/-- A point as a number: along a line its own parameter, and around a closed curve the tangent of half its angle, measured
-from the end of `u` or, for the half further from it (`true`), from the opposite end. -/
+/-- A point as a number. Along a line this is its own parameter. Around a closed curve it is the tangent of half its
+angle, measured from the end of `u` or, for the half further from it (`true`), from the opposite end. -/
 def At.num : At → Bool × Num
   | .t x => (false, .quot x 1)
   | .turn c s => if c.sign ≥ 0 then (false, .quot s (1 + c)) else (true, .quot (-s) (1 - c))
 
-/-- Where a curve meets a surface, for cases that square roots can't express; none where it lies in it. How many
-intersection points a line, circle or ellipse has, and which, are determined exactly (`Alg`), and each is given as a rational
-as close as a float at the solid's size, with the exact number (`At.num`). (Only a traced curve is evaluated in floats, and
-has no exact number.) -/
+/-- Where the curve `g` meets the surface `s`, for cases that square roots cannot express. It is `none` where the curve
+lies in the surface. How many intersection points a line, circle or ellipse has, and which, are determined exactly
+(`Alg`). Each is given as a rational as close as a float at the solid's size, with the exact number (`At.num`). Only a
+traced curve is evaluated in floats, and has no exact number. -/
 def meetsNear (g : Curve) (s : Surf) (b : Box) : Res (Option (List (At × Option (Bool × Num)))) := do
   let all := fun {α : Type} (p : Poly) (l : Option (List α)) (f : α → At × Option (Bool × Num)) => match l with
     | some l => .ok (some (l.map f))
     | none => if p.isZero then .ok none else .error s!"where the {g} meets a {s.kind}: its places are not told apart"
-  -- (Enough bits of `t` that a direction whose squared length is at most this places the point that closely.)
+  -- We take enough bits of `t` that a direction whose squared length is at most this places the point that closely.
   let size := max (b.hi.1 - b.lo.1) (max (b.hi.2.1 - b.lo.2.1) (b.hi.2.2 - b.lo.2.2))
   let bits := fun (way2 : Rat) => 53 + (if size > 0 then (way2 / (size * size)).ceil.toNat.log2 / 2 + 1 else 0)
   let on := fun (bits : Nat) (x : Alg) => let x := x.narrow bits; (At.t (Surd.ofRat (x.rat bits)), some (false, Num.root x))
@@ -521,14 +549,16 @@ def meetsNear (g : Curve) (s : Surf) (b : Box) : Res (Option (List (At × Option
   | .line p v =>
     all (s.onLine p v) (s.meetsLine p v) (on (bits (Iv.ofSurd (v.dot v)).hi))
   | .bow c u w back =>
-    -- (Within reach of the box, `t⁻¹ w` is no longer than the box plus the distance to it from the centre, and nor is `t² w`.)
+    -- Within reach of the box, `t⁻¹ w` is no longer than the box plus the distance to it from the centre, and nor is
+    -- `t² w`.
     let far := b.join (Box.point c)
     let far := (far.hi.1 - far.lo.1) + (far.hi.2.1 - far.lo.2.1) + (far.hi.2.2 - far.lo.2.2)
     let (u2, w2) := (Iv.ofSurd (u.dot u), Iv.ofSurd (w.dot w))
     let way2 := if back then 2 * (u2.hi + far * far * far * far / w2.lo) else 2 * (u2.hi + 4 * (far * (1 + w2.hi) + u2.hi))
     all (s.onBow c u w back) (s.meetsBow c u w back) (on (bits way2))
   | .cube c v w k =>
-    -- (Within reach of the box, `t² v` is no longer than the distance to it from `c` over the sine of the angle from `v` to `w`.)
+    -- Within reach of the box, `t² v` is no longer than the distance to it from `c` over the sine of the angle from
+    -- `v` to `w`.
     let far := b.join (Box.point c)
     let far := (far.hi.1 - far.lo.1) + (far.hi.2.1 - far.lo.2.1) + (far.hi.2.2 - far.lo.2.2)
     let n := v.cross w
@@ -536,7 +566,8 @@ def meetsNear (g : Curve) (s : Surf) (b : Box) : Res (Option (List (At × Option
     let p := s.onCube c v w k
     all p p.roots (on (bits (3 * (4 * t2 * v2.hi + 9 * t2 * t2 * w2.hi + k2.hi * w2.hi))))
   | .circle c _ u w _ | .ellipse c u w =>
-    -- (Still exactly on the curve: an angle whose cosine and sine are rational. The tangent is at most 1.)
+    -- The point is still exactly on the curve, at an angle whose cosine and sine are rational. The tangent is at most
+    -- 1.
     all (s.onRound c u w) (s.meetsRound c u w) fun (far, x) =>
       let x := x.narrow 53
       let t := x.rat 53
@@ -548,12 +579,13 @@ def meetsNear (g : Curve) (s : Surf) (b : Box) : Res (Option (List (At × Option
 
 end Curve
 
-/-- A surface of revolution given by its profile: `h` along the axis, in lengths of the axis vector, and `ρ` the distance out. -/
+/-- A surface of revolution given by its profile, with `h` along the axis, in lengths of the axis vector, and `ρ` the
+distance out. -/
 inductive Section where
   | level (h : Surd)
-  /-- `ρ² = p + q h + s h²` -/
+  /-- The profile `ρ² = p + q h + s h²`. -/
   | square (p q s : Surd)
-  /-- The circle `(ρ - R)² + a² (h - h₀)² = r²` -/
+  /-- The circle `(ρ - R)² + a² (h - h₀)² = r²`. -/
   | round (R h r : Surd)
   | conic (q : Conic)
 
@@ -579,7 +611,7 @@ def Surf.section? (s : Surf) (c a : P3) : Option Section :=
     if a.parallel b && a.parallel (o - c) then some (.round R (at_ o) r) else none
   | .quad o b p q s =>
     if a.parallel b && a.parallel (o - c) then
-      -- (h' = (h - h₀) k, in its own units.)
+      -- In its own units the height is h' = (h - h₀) k.
       let h := at_ o
       let k := a.dot b / b.dot b
       let q := q * k
@@ -593,7 +625,8 @@ def Surf.axis? : Surf → Option (P3 × P3)
   | .cyl c a _ | .cone c a _ | .torus c a _ _ | .quad c a _ _ _ | .spun c a _ => some (c, a)
   | _ => none
 
-/-- Where two conics meet off the axis. Eliminating `ρ` from both leaves a polynomial that is zero at the heights where they meet. -/
+/-- Where two conics meet off the axis. Eliminating `ρ` from both leaves a polynomial that is zero at the heights
+where they meet. -/
 def Conic.meet (p q : Conic) : Res (List (Surd × Surd)) := do
   let (b, c) := (fun (q : Conic) => (⟨[q.x, q.xy]⟩ : Poly), fun (q : Conic) => (⟨[q.o, q.y, q.yy]⟩ : Poly))
   let cross := fun (f g f' g' : Poly) => Poly.sub (f.mul g') (f'.mul g)
@@ -613,16 +646,16 @@ def Section.conic? (a2 : Surd) : Section → Option Conic
   | .round R h r => some ⟨1, 0, a2, -(2 * R), -(2 * a2 * h), R * R + a2 * h * h - r * r⟩
   | .conic q => some q
 
-/-- Where two profiles meet: `h` and `ρ²`. -/
+/-- The points where the profiles `s` and `t` meet, each as `h` and `ρ²`. -/
 def Section.meet (a2 : Surd) (s t : Section) : Res (Option (List (Surd × Surd))) := do
   let height := fun (R h0 r h : Surd) => do
-    -- (The circle's two points at a height.)
+    -- `height` gives the circle's two points at a height.
     let off2 := r * r - a2 * (h - h0) * (h - h0)
     if off2.sign < 0 then return []
     let off ← rootOf "a ring's section" off2
     let at_ := fun rho => if Surd.sign rho > 0 then [(h, rho * rho)] else []
     return if off.isZero then at_ R else at_ (R + off) ++ at_ (R - off)
-  -- `ρ = m h + b` and a circle.
+  -- `slant` meets the line `ρ = m h + b` with a circle.
   let slant := fun (m b R h0 r : Surd) => do
     let d := b - R
     let hs ← Curve.roots (m * m + a2) (2 * (m * d - a2 * h0)) (d * d + a2 * h0 * h0 - r * r)
@@ -636,7 +669,7 @@ def Section.meet (a2 : Surd) (s t : Section) : Res (Option (List (Surd × Surd))
     if dR.isZero then
       if dh.isZero then return [] else height R h r (k / dh)
     else slant (-(dh / dR)) (k / dR) R h r
-  -- `ρ = m h + b` and a conic.
+  -- `across` meets the line `ρ = m h + b` with a conic.
   let across := fun (m b : Surd) (q : Conic) => do
     let hs ← Curve.roots (q.xx * m * m + q.xy * m + q.yy) (2 * q.xx * m * b + q.xy * b + q.x * m + q.y) (q.at_ b 0)
     return hs.filterMap fun h => let rho := m * h + b; if rho.sign > 0 then some (h, rho * rho) else none
@@ -668,7 +701,7 @@ def Section.meet (a2 : Surd) (s t : Section) : Res (Option (List (Surd × Surd))
   | .square p q s, .round R h0 r | .round R h0 r, .square p q s =>
     if q.isZero && s.isZero then return some (← slant 0 (← rootOf "a cylinder's radius" p) R h0 r)
     if s == -a2 then
-      -- A sphere: the circle centred on the axis itself.
+      -- For a sphere, the circle is centred on the axis itself.
       let h := q / (2 * a2)
       return some (← rounds 0 h (← rootOf "a ball's radius" (p + a2 * h * h)) R h0 r)
     if s.sign > 0 && (q * q - 4 * p * s).isZero then
@@ -677,10 +710,11 @@ def Section.meet (a2 : Surd) (s t : Section) : Res (Option (List (Surd × Surd))
       return some ((← slant m (-(m * tip)) R h0 r) ++ (← slant (-m) (m * tip) R h0 r))
     others
 
-/-- A point projected along `a` onto the plane `n · x = d`; for a direction, with `d` zero, the direction in the plane it projects to. -/
+/-- The point `p` projected along `a` onto the plane `n · x = d`. For a direction, with `d` zero, this is the
+direction in the plane that it projects to. -/
 def _root_.LeanKernel.V3.drawn (n : P3) (d : Surd) (a p : P3) : P3 := p - a.smul ((n.dot p - d) / n.dot a)
 
-/-- The intersection line of two planes, if they aren't parallel. -/
+/-- The intersection line of two planes, if they are not parallel. -/
 def planePlane (n : P3) (d : Surd) (m : P3) (e : Surd) : List Curve :=
   let v := n.cross m
   if v.isZero then [] else [.line (((m.cross v).smul d + (v.cross n).smul e).smul (1 / v.dot v)) (v.smul (1 / v.lead.abs))]
@@ -691,12 +725,12 @@ def planeSphere (n : P3) (d : Surd) (c : P3) (r2 : Surd) : Res (List Curve) :=
   let off := r2 - s * s / n.dot n
   if off.sign ≤ 0 then .ok [] else (Curve.mkCircle (c - n.smul (s / n.dot n)) n off).map ([·])
 
-/-- A plane through an oblique cone's apex cuts it in the rulings whose ends on its ellipse lie in the plane; a plane parallel to that
-ellipse cuts it in a copy of the ellipse, larger or smaller. Others are not handled here. -/
+/-- A plane through an oblique cone's apex cuts it in the rulings whose ends on its ellipse lie in the plane. A plane
+parallel to that ellipse cuts it in a copy of the ellipse, larger or smaller. Other planes are not handled here. -/
 def planeHorn (n : P3) (d : Surd) (c u w m : P3) : Res (Option (List Curve)) := do
   let (x, y, z, s) := (n.dot u, n.dot w, n.dot m, d - n.dot c)
   if s.isZero then
-    -- `x cos θ + y sin θ + z = 0`
+    -- The rulings in the plane satisfy `x cos θ + y sin θ + z = 0`.
     let r2 := x * x + y * y
     let off := r2 - z * z
     if off.sign < 0 || r2.isZero then return some []
@@ -707,7 +741,8 @@ def planeHorn (n : P3) (d : Surd) (c u w m : P3) : Res (Option (List Curve)) := 
   if x.isZero && y.isZero then
     return some (if z.isZero then [] else [.ellipse (c + m.smul (s / z)) (u.smul (s / z)) (w.smul (s / z))])
   if z.isZero then return none
-  -- At `p` along `(x, y)` and `q` perpendicular to that, `p² + q² = ((s - r p) / z)²`: an ellipse if the plane tilts less than the cone.
+  -- At `p` along `(x, y)` and `q` perpendicular to that, `p² + q² = ((s - r p) / z)²`. This is an ellipse if the plane
+  -- tilts less than the cone.
   let r2 := x * x + y * y
   let k := 1 - r2 / (z * z)
   if k.sign ≤ 0 then return none
@@ -723,8 +758,9 @@ def beadMeets (c u w a : P3) (outer : Bool) (p q : Surd) : Res (List Curve) := d
   let l ← Curve.roots (q * q + s * s) (2 * ((p - s) * q)) ((p - s) * (p - s) - s * s)
   (l.filter fun t => Curve.onBead s t (p + q * t)).mapM fun t => Curve.aside (c + a.smul t) u w (p + q * t)
 
-/-- The planes in which two quadrics intersect, if everything they share lies in such planes: among all `s - λ t` there is one that is a
-pair of planes, where the determinant that decides whether one is a cone, a square in `λ` of twice the degree, has a double root. -/
+/-- The planes in which two quadrics intersect, if everything they share lies in such planes. Then among all `s - λ t`
+there is one that is a pair of planes. There the determinant that decides whether one is a cone, a square in `λ` of
+twice the degree, has a double root. -/
 def Surf.planesOf (s t : Surf) : Res (Option (List (P3 × Surd))) := do
   let quadric := fun (s : Surf) => s matches .sphere .. | .cyl .. | .cone .. | .quad .. | .tube .. | .trough .. | .horn .. | .egg .. | .saddle ..
   if !(quadric s && quadric t) then return none
@@ -756,7 +792,7 @@ def Surf.planesOf (s t : Surf) : Res (Option (List (P3 × Surd))) := do
       match r with | [a, b, c, d] => let n := vec a b c; if n.isZero then none else some (n, -d) | _ => none)
     match all.find? fun i => !(on i i).isZero with
     | some i =>
-      -- (`mᵢᵢ` times it is the square of its row minus the form `rest`, which must also be a square.)
+      -- `mᵢᵢ` times it is the square of its row minus the form `rest`, which must also be a square.
       let rest := fun (j k : Nat) => on i j * on i k - on i i * on j k
       match all.find? fun k => !(rest k k).isZero with
       | none => return if all.all fun j => all.all fun k => (rest j k).isZero then planes [row i] else none
@@ -769,18 +805,19 @@ def Surf.planesOf (s t : Surf) : Res (Option (List (P3 × Surd))) := do
       let some (i, j) := all.findSome? fun i => (all.find? fun j => !(on i j).isZero).map (i, ·) | return none
       return if all.all fun a => all.all fun b => (on i a * on j b + on j a * on i b - on i j * on a b).isZero then planes [row i, row j] else none
 
-/-- The intersection curves of two different surfaces; none where they aren't all lines, circles and
-ellipses, or aren't handled here. -/
+/-- The intersection curves of two different surfaces. It is `none` where they are not all lines, circles and
+ellipses, or are not handled here. -/
 def crossings (s t : Surf) : Res (Option (List Curve)) := do
   let pair := fun (off2 : Surd) (what : String) (of : Surd → Res Curve) => do
-    -- (Two, one on either side; one where they touch; none where they miss.)
+    -- There are two curves, one on either side, where they cut. There is one where they touch, and none where they
+    -- miss.
     let sg := off2.sign
     if sg < 0 then return some []
     if sg = 0 then return some [← of 0]
     let r ← rootOf what off2
     return some [← of r, ← of (-r)]
   let line := fun (p v : P3) => (.ok (.line p v) : Res Curve)
-  -- A plane oblique to a surface of revolution about `a`: parametrised by its line of steepest slope `g` there.
+  -- We parametrise a plane oblique to a surface of revolution about `a` by its line of steepest slope `g` there.
   let aslant := fun (n : P3) (d : Surd) (s : Surf) (c a : P3) => do
     let short := fun (v : P3) => v.smul v.lead.abs.inv
     let b := short (a.cross n)
@@ -788,7 +825,8 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
     let q := c - n.smul ((n.dot c - d) / n.dot n)
     let j := s.poly (Surf.along q g (vec 0 0 0))
     let disc := j.c1 * j.c1 - 4 * j.c0 * j.c2
-    -- (With `x` along `g` and `y` along `b`, the surface is `c₀ + c₁ x + c₂ x² + b² y²`; a cone's other nappe isn't part of it.)
+    -- With `x` along `g` and `y` along `b`, the surface is `c₀ + c₁ x + c₂ x² + b² y²`. A cone's other nappe is not
+    -- part of it.
     let b2 := b.dot b
     let own := fun (p : P3) => match s with | .cone c a _ => (a.dot (p - c)).sign > 0 | _ => true
     if j.c2.isZero && !j.c1.isZero then
@@ -797,8 +835,8 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
     if j.c2.sign < 0 && !disc.isZero then
       let o := q + g.smul (-(j.c1 / (2 * j.c2)))
       let e := s.poly o
-      -- (At `α` along one asymptote and `β` along the other, `α β` is `e / 4 b²`. One root gives both directions.)
-      -- (Where it is a nested root, numbers along the curve get far longer than they're worth, so the curve is traced.)
+      -- At `α` along one asymptote and `β` along the other, `α β` is `e / 4 b²`. One root gives both directions.
+      -- Where it is a nested root, numbers along the curve get far longer than they are worth, so we trace the curve.
       let root ← rootOf "a hyperbola's slope" (-(b2 * j.c2))
       if !(root matches .flat _) then return none
       let g := g.smul (root / -j.c2)
@@ -818,7 +856,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
     match aslant n d (.cyl c a r2) c a with
     | .ok x => return x
     | .error _ =>
-      -- (Any frame of the cylinder itself, projected along it onto the plane.)
+      -- We project any frame of the cylinder itself along it onto the plane.
       let .circle _ _ u w _ ← Curve.mkCircle c a r2 | return none
       return some [.ellipse (V3.drawn n d a c) (V3.drawn n 0 a u) (V3.drawn n 0 a w)]
   let planeCone := fun (n : P3) (d : Surd) (c a : P3) (k2 : Surd) => do
@@ -843,7 +881,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
     | .plane n d, .tube c u w =>
       let a := u.cross w
       if !(n.dot a).isZero then return some [.ellipse (V3.drawn n d a c) (V3.drawn n 0 a u) (V3.drawn n 0 a w)]
-      -- n · (c + u cos + w sin) = d
+      -- We solve n · (c + u cos + w sin) = d.
       let some l ← Curve.meets (.ellipse c u w) (.plane n d) | return none
       return some (l.map fun at_ => .line ((Curve.ellipse c u w).point at_) a)
     | .plane n d, .trough c u w =>
@@ -859,14 +897,15 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
     | .plane n d, .cone c a k2 => planeCone n d c a k2
     | .plane n d, .horn c u w m => planeHorn n d c u w m
     | .plane n d, .egg c u v w =>
-      -- The circle on the sphere that is stretched into it, stretched the same way.
+      -- We take the circle on the sphere that is stretched into the ellipsoid, and stretch it the same way.
       let put := fun (p : P3) => u.smul p.x + v.smul p.y + w.smul p.z
       let l := some (← planeSphere (vec (n.dot u) (n.dot v) (n.dot w)) (d - n.dot c) (vec 0 0 0) 1)
       return l.map fun l => l.filterMap fun
         | .circle o _ a b _ => some (.ellipse (c + put o) (put a) (put b))
         | _ => none
     | .plane n d, .saddle c u v w =>
-      -- `i x + j y + k x y = e` in the saddle's own two directions: two lines where it reduces to `(k x + j) (k y + i) = 0`.
+      -- In the saddle's own two directions the plane is `i x + j y + k x y = e`. It is two lines where it reduces to
+      -- `(k x + j) (k y + i) = 0`.
       let (i, j, k, e) := (n.dot u, n.dot v, n.dot w, d - n.dot c)
       let x := fun (x : Surd) => Curve.line (c + u.smul x) (v + w.smul x)
       let y := fun (y : Surd) => Curve.line (c + v.smul y) (u + w.smul y)
@@ -874,7 +913,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
       if j.isZero then return some [x (e / i)]
       return if i.isZero then some [y (e / j)] else none
     | .plane n d, .husk c u v w long s =>
-      -- (It reaches as far along `n` as its spheroid does, plus the offset. A plane that cuts it is not handled here.)
+      -- It reaches as far along `n` as its spheroid does, plus the offset. A plane that cuts it is not handled here.
       let (i, j, k) := (n.dot u, n.dot v, n.dot w)
       if v.isZero then
         let axis := u.cross w
@@ -895,7 +934,8 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
     | .plane n d, .eave c u w a =>
       if n.parallel a then return some [← Curve.eaveAt c u w a ((d - n.dot c) / n.dot a)]
       return none
-    -- (A bead meets a surface lying along the same ellipse, `p + q t` off at a height of `t`, where they meet in a cross-section.)
+    -- A bead meets a surface lying along the same ellipse, `p + q t` off at a height of `t`, where they meet in a
+    -- cross-section.
     | .plane n d, .bead c u w a outer =>
       if !n.parallel a then return none
       let t := (d - n.dot c) / n.dot a
@@ -911,7 +951,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
         return some (← beadMeets c u w a outer (b.dot (c' - c) / b.dot b) (-(b.dot a / b.dot b)))
       return none
     | .eave c' u' w' b, .eave c u w a =>
-      -- (Each moves inward as much as it rises: `-t` and `p + q t`.)
+      -- Each moves inward as much as it rises, by `-t` and by `p + q t`.
       let (p, q) := (b.dot (c' - c) / b.dot b, -(b.dot a / b.dot b))
       if !((Surf.tube c u w).same (.tube c' u' w') == some false) then return none
       if (1 + q).isZero then return if p.isZero then none else some []
@@ -924,14 +964,14 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
     | .husk c' u' v' w' _ s, .eave c u w a =>
       if v'.isZero && (Surf.tube c u w).same (.tube c' u' w') == some false then return some [← Curve.eaveAt c u w a (-s)]
       return none
-    -- (A cylinder around its rim, which only touches it.)
+    -- A cylinder around a plate's rim only touches it.
     | .cyl c' a r2, .plate c u w s =>
       return (← Curve.plateRims u w s).findSome? fun (b, _, w') =>
         if a.parallel b && a.parallel (c - c') && r2 == w'.dot w' then (Curve.plateRims u w s).toOption.bind fun l =>
           l.findSome? fun (b', u', w') => if b' == b then some [.ellipse c u' w'] else none else none
     | .husk c' u' v' w' _ s', .plate c u w s =>
       return if v'.isZero && s == s' && (Surf.tube c u w).same (.tube c' u' w') == some false then some [.beside c u w s] else none
-    -- (Parallel surfaces of one spheroid, which never meet.)
+    -- Parallel surfaces of one spheroid never meet.
     | .quad c a p q s, .husk c' u v w _ _ =>
       return if !v.isZero && q.isZero && c == c' && a.parallel w && p == u.dot u && (s * w.dot w + p * a.dot a).isZero then some [] else none
     | .tube c u w, .husk c' u' v' w' _ _ =>
@@ -948,11 +988,11 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
         let o := b.smul (R / k)
         return some [← Curve.mkCircle (c + o) n (r * r), ← Curve.mkCircle (c - o) n (r * r)]
       -- The plane tangent to the tube from above on one side of the axis and from below on the
-      -- other cuts two circles of radius `R` (Villarceau circles).
+      -- other cuts two circles of radius `R`, the Villarceau circles.
       let n2 := n.dot n
       let a2 := a.dot a
       let na := n.dot a
-      -- (Parallel to the axis, it may miss or only touch it.)
+      -- Parallel to the axis, it may miss or only touch it.
       if na.isZero && ((d - n.dot c) * (d - n.dot c) - n2 * (R + r) * (R + r)).sign ≥ 0 && R.sign > 0 then return some []
       if (d - n.dot c).isZero && (na * na * R * R - n2 * a2 * (R * R - r * r)).isZero && (R - r).sign > 0 then
         let b := (a.cross n)
@@ -975,7 +1015,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
         line (c + d.smul s + b.smul off) a
     | .cone c a k2, .cone c' a' k2' =>
       if c != c' || k2 != k2' then return none
-      -- Same apex and same angle: in the plane between their axes.
+      -- With the same apex and the same angle, they meet in the plane between their axes.
       let n := a - a'.smul (← rootOf "two cones' axes" (a.dot a / a'.dot a'))
       let b := a.cross n
       let g := a - n.smul (a.dot n / n.dot n)
@@ -993,7 +1033,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
   let rank : Surf → Nat
     | .plane .. => 0 | .sphere .. => 1 | .cyl .. => 2 | .cone .. => 3 | .torus .. => 4
     | .quad .. => 5 | .tube .. => 6 | .egg .. => 7 | .saddle .. => 8 | .trough .. => 9 | .horn .. => 10 | .husk .. => 11 | .plate .. => 12 | .eave .. => 13 | .bead .. => 14 | .spun .. => 15 | .wall .. => 16
-  -- A sphere inside a cylinder or outside it, possibly touching it at one point.
+  -- A sphere may lie inside a cylinder or outside it, possibly touching it at one point.
   if let some (o, r2, c, a, q2) := (match s, t with
       | .sphere o r2, .cyl c a q2 | .cyl c a q2, .sphere o r2 => some (o, r2, c, a, q2)
       | _, _ => none) then
@@ -1015,7 +1055,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
   | none => pure ()
   match s, t with
   | .sphere o r2, .torus c a R r | .torus c a R r, .sphere o r2 =>
-    -- A sphere the size of the tube, centred on the tube's centre circle: tangent all the way around.
+    -- A sphere the size of the tube, centred on the tube's centre circle, is tangent all the way around.
     let w := o - c
     if r2 == r * r && (w.dot a).isZero && w.dot w == R * R && (R - r).sign > 0 then
       return some [← Curve.mkCircle o (a.cross w) r2]
@@ -1024,7 +1064,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
   if let some l ← if rank s ≤ rank t then go s t else go t s then return some l
   let some planes ← s.planesOf t | return none
   let some l := (← planes.mapM fun (n, d) => go (.plane n d) s).mapM id | return none
-  -- (A cone's other nappe isn't part of it.)
+  -- A cone's other nappe is not part of it.
   return some (l.flatten.filter fun g => g matches .line .. || (t.side (g.point (if g matches .bow .. then .t 1 else .turn 1 0))) = 0)
 
 end LeanKernel

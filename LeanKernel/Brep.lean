@@ -251,8 +251,8 @@ where
         | some false => some false
         | _ => none
 
-/-- `settle rule within n` evaluates `rule` where the sides of some of the `n` surfaces are undecided. It gives an
-answer only if every choice of those sides agrees. -/
+/-- `settle rule within n` evaluates `rule` where the sides of some of the `n` surfaces are undecided. It returns a
+result only if every choice of those sides agrees. -/
 def settle (rule : Rule) (within : Nat → Option Bool) (n : Nat) : Option Bool :=
   (tell within rule).orElse fun _ =>
   let unknown := (List.range n).filter fun i => (within i).isNone
@@ -317,9 +317,9 @@ def byTwos {α : Type} : List α → List (List α)
 pair. The segment is then an edge once per pair, with a face on either side. A pair that is one face continuing
 across is not an edge.
 
-The predicate `before o x y` is whether face `x` comes before `y`, going round the edge's direction from `o`. In this order
-the solid starts at a face the edge runs backwards along and ends at the next. Where the order is undecided, the
-faces form one edge if there are only two. -/
+The predicate `before o x y` is whether face `x` comes before `y`, going round the edge's direction from `o`.
+In this order the solid starts at a face the edge runs backwards along and ends at the next. Where the order is
+undecided, the faces form one edge if there are only two. -/
 def byWedge {α : Type} (before : α → α → α → Bool) (l : List (Use × α)) : Res (List Use) := do
   let goesOn := fun (u v : Use) => u.surf == v.surf && u.out == v.out
   let round : List Use := match l with

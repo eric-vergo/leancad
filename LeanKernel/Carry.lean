@@ -490,8 +490,8 @@ def Motion.turnsBack (m : Motion) (f : Path) (x d t : Float) : Float := Id.run d
     if (b - a).abs < 1e-11 then break
   return b
 
-/-- The angle around the curve, from the point's outward direction, at which the swept surface turns back where that point
-is at a given time. -/
+/-- The angle around the curve, from the point's outward direction, at which the swept surface turns back where that
+point is at a given time. -/
 def Motion.turnsBackAt (m : Motion) (f : Path) (x d : Float) (back : Float → Float) (t : Float) : Float := Id.run do
   let z := (f.rate x).unit; let y := (m.touch f x 0 t).smul (if d > 0 then 1 else -1)
   let seen := fun (e : Float) =>
@@ -548,9 +548,9 @@ def nearMiss (w : Float → Float → Pt) (x y t0 t1 : Float) : Option Table := 
 perpendicular to its motion. Where the curve moves along itself there is no such direction, and next to it every
 direction occurs. Such moments are isolated points, around each of which the direction turns once, or a point of the
 curve at all times, around which it turns all the way. We lay the surfaces outward from those, which is smooth. A
-surface's inner border is then part of the curve's own circular cross-section, along which what one side sweeps continues
-into what the other does. Where the direction turns all the way around at all times, it continues instead into what that
-cross-section sweeps. -/
+surface's inner border is then part of the curve's own circular cross-section, along which what one side sweeps
+continues into what the other does. Where the direction turns all the way around at all times, it continues instead
+into what that cross-section sweeps. -/
 def Motion.tube (m : Motion) (f : Path) (r : Float) (times : Nat := 2) : Array Wall := Id.run do
   let w := fun (u t : Float) => (f.rate u).cross (m.own t (f u))
   let n := 96
@@ -661,8 +661,9 @@ def Motion.tube (m : Motion) (f : Path) (r : Float) (times : Nat := 2) : Array W
                 put (x + u) t ((m.touch f x u t).smul sign)
   return out
 
-/-- Where a planar face with four straight sides, or three, makes contact. At each moment this is the line on it where it
-moves within its own plane. There is one patch for each time interval in which the line stays on the same two sides. -/
+/-- Where a planar face with four straight sides, or three, makes contact. At each moment this is the line on it where
+it moves within its own plane. There is one patch for each time interval in which the line stays on the same two
+sides. -/
 def Motion.flats (m : Motion) (s : Skin) (z : Pt) : Array (Float × Float × (Float → Float → Pt)) := Id.run do
   let c := #[s.at_ 0 0, s.at_ 1 0, s.at_ 1 1, s.at_ 0 1]
   let l := (Array.range 4).filterMap fun i => if (c[i]! - c[(i + 3) % 4]!).len < 1e-12 * (c[0]! - c[2]!).len then none else some c[i]!
@@ -754,8 +755,8 @@ def Motion.drawn (m : Motion) (body : Shape) (walls : Array Wall) (times : Nat :
   let ends := if clear then #[] else put 0 ++ put 1
   ⟨sheets ++ covers.map (·.2.2) ++ ends, fun p => least (fun t => body.side (m.back t p)) rate (max 256 (times * 256)), false⟩
 
-/-- `over g x0 x up` is `g x` divided by how far `x` is past the zero `x0` of `g`, for `x` near `x0` and on one side only.
-It is what is left of the function when it is zero there for a reason of its own. -/
+/-- `over g x0 x up` is `g x` divided by how far `x` is past the zero `x0` of `g`, for `x` near `x0` and on one side
+only. It is what is left of the function when it is zero there for a reason of its own. -/
 def over (g : Float → Float) (x0 x : Float) (up : Bool) : Float :=
   let h := if up then 1e-3 else -1e-3
   let d := (x - x0) / h
@@ -782,7 +783,8 @@ def lying (g : Float → Float → Float) : Array (Float × Bool) := Id.run do
     if x > 1e-6 && x < 1 - 1e-6 && all x then out := out.push (x, true)
   return out.push (1, all 1)
 
-/-- Whether `g` is zero everywhere. A surface that moves within itself makes contact everywhere instead of along a line. -/
+/-- Whether `g` is zero everywhere. A surface that moves within itself makes contact everywhere instead of along a
+line. -/
 def zeroAll (g : Float → Float → Float) : Bool :=
   (Array.range 81).all fun i => (g ((i / 9).real / 8) ((i % 9).real / 8)).abs < 1e-9
 
@@ -854,8 +856,8 @@ def Form.square (f : Form) (p : Pt) (size : Float) : Option Pt :=
     | _ => true
   if told then (f.normal p).map Pt.unit else none
 
-/-- Whether the patch `s` on an analytic surface has the surface's outward normal everywhere (1), the opposite everywhere
-(-1), or neither (0). -/
+/-- Whether the patch `s` on an analytic surface has the surface's outward normal everywhere (1), the opposite
+everywhere (-1), or neither (0). -/
 def Skin.sense (s : Skin) (size : Float) : Float := Id.run do
   let at_ := fun (k : Nat) => max 1e-3 (min (1 - 1e-3) (k.real / 8))
   let mut one := true; let mut other := true

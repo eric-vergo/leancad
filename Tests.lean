@@ -1,12 +1,17 @@
-/-
-leancad's own tests: `tests DIR` runs them all and writes the STEP files they produce into a directory, for
-`.github/step.py` to read. Nothing is checked to a tolerance: each volume must be exactly its closed form.
--/
 import BrepBench
 import LeanKernel.Alg
+
+/-!
+# Tests
+
+In this file we collect leancad's own tests. The command `tests DIR` runs them all and writes the STEP files they
+produce into the directory `DIR`, for `.github/step.py` to read. Nothing is checked to a tolerance, and each volume must
+be exactly its closed form.
+-/
+
 open LeanKernel Solid
 
-/-! ### touching parts, united both with and without merging -/
+/-! ### Touching parts, united both with and without merging -/
 
 def at_ (x y z : Int) : P3 := vec (Surd.ofRat x) (Surd.ofRat y) (Surd.ofRat z)
 def b (x y z x' y' z' : Int) : Solid := block (at_ x y z) (at_ x' y' z')
@@ -46,7 +51,7 @@ def contacts : List Contact := [
   ⟨"a pocket that touches a wall from within", [b (-1) (-3) (-3) 2 3 3 \ c 0 (-1) 0 0 1 0 2], "108 - 2·√3 - 16/3·π", 1, 1⟩,
   ⟨"a groove whose edge just comes to a wall", [b 0 (-2) (-2) 2 2 2 \ extrude [(0, 0), (1, -1), (1, 1)] (-1) 1], "30", 1, 1⟩]
 
-/-- What is wrong with a contact case, if anything. -/
+/-- A description of what is wrong with the contact case `t`, if anything. -/
 def Contact.wrong (t : Contact) (dir : String) (merge : Bool) : IO (Option String) := do
   let made : Res (String × String) := do
     let bodies ← unite t.parts merge
@@ -60,14 +65,15 @@ def Contact.wrong (t : Contact) (dir : String) (merge : Bool) : IO (Option Strin
     return if volume != t.volume then some s!"volume {volume}, not {t.volume}"
       else if solids != want then some s!"{solids} bodies, not {want}" else none
 
-/-! ### volume identities on random pairs: `V(A) + V(B) = V(A ∪ B) + V(A ∩ B)`, `V(A) = V(A \ B) + V(A ∩ B)` -/
+/-! ### Volume identities on random pairs: `V(A) + V(B) = V(A ∪ B) + V(A ∩ B)`, `V(A) = V(A \ B) + V(A ∩ B)` -/
 
-/-- A random number below `n`, and the next state (xorshift, so the pairs are the same every run). -/
+/-- A random number below `n`, together with the next state. We use xorshift, so the pairs are the same on every run. -/
 def draw (n : Nat) : StateM UInt64 Nat := modifyGet fun (s : UInt64) =>
   let s := s ^^^ (s <<< 13); let s := s ^^^ (s >>> 7); let s := s ^^^ (s <<< 17)
   ((s >>> 11).toNat % n, s)
 
-/-- A block, a cylinder or cone along an axis, or a ball or torus about one, with small integer dimensions so that they often just touch. -/
+/-- A block, a cylinder or cone along an axis, or a ball or torus about one, with small integer dimensions so that they
+often only touch. -/
 def shape : StateM UInt64 (String × Solid) := do
   let place := return ((← draw 5 : Int) - 2)
   let size := return ((← draw 5 : Int) + 1)
@@ -88,19 +94,19 @@ def shape : StateM UInt64 (String × Solid) := do
       return (s!"cone {(x, y, z)} + {h} along {way}, r {r} to {s}", frustum (at_ x y z) (at_ x y z + a.smul (Surd.ofRat h)) (Surd.ofRat r) (Surd.ofRat s))
     else return (s!"ring {(x, y, z)} about {way}, {h} and {r}", ring (at_ x y z) a (Surd.ofRat h) (Surd.ofRat r))
 
-/-! ### polynomial roots, each determined exactly: how many, where, and the signs there -/
+/-! ### Polynomial roots, each determined exactly: how many, where, and the signs there -/
 
 def ints (l : List Int) : Poly := Poly.trim (l.map fun (k : Int) => Surd.ofRat k)
 def decimals (l : Option (List Alg)) : Option (List String) := l.map fun l => l.map fun x => ((x.within 40).decimal? 10).getD "not told"
 def halfTurns (l : Option (List (Bool × Alg))) : Option (List (Bool × String)) :=
   l.map fun l => l.map fun (far, x) => (far, ((x.within 40).decimal? 10).getD "not told")
 def nthRoot (p : Poly) (i : Nat) : Alg := (p.roots.getD [])[i]!
-/-- The torus swept by a disc of radius 1, 2 from the centre, about `z`. -/
+/-- The torus swept about `z` by a disc of radius 1 at distance 2 from the centre. -/
 def donut : Surf := .torus (at_ 0 0 0) (at_ 0 0 1) 2 1
 
 def rootChecks : List (String × Bool) :=
   let root2 : Surd := Surd.sqrtRat 2
-  -- x² - 2√2 x + 1, whose roots are √2 - 1 and √2 + 1
+  -- This is `x² - 2√2 x + 1`, whose roots are `√2 - 1` and `√2 + 1`.
   let surds : Poly := ⟨[1, -(root2 + root2), 1]⟩
   let touch := donut.onLine (at_ 3 0 0) (at_ 0 1 0)
   [("x⁴ - x - 1 has two", decimals (ints [-1, -1, 0, 0, 1]).roots == some ["-0.7244919590", "1.2207440846"]),
@@ -145,7 +151,7 @@ def rootChecks : List (String × Bool) :=
    ("a circle of a torus lies in it", (donut.meetsRound (at_ 0 0 0) (at_ 3 0 0) (at_ 0 3 0)).isNone),
    ("a line in a plane meets it nowhere in particular", ((Surf.plane (at_ 0 0 1) 0).meetsLine (at_ 0 0 0) (at_ 1 0 0)).isNone)]
 
-/-! ### enclosures report what they know -/
+/-! ### Enclosures and what they determine -/
 
 def ivChecks : List (String × Bool) :=
   let third := Iv.ofRat (1 / 3)
@@ -162,12 +168,12 @@ def ivChecks : List (String × Bool) :=
      some "3.14159265358979323846264338327950288419716939937510582097494459230781640628620900"),
    ("the arc tangent of 1 is a quarter of π", (Iv.atan 1).lo * 4 < Iv.pi.hi && Iv.pi.lo < (Iv.atan 1).hi * 4)]
 
-/-! ### every volume checked against what is proved about it -/
+/-! ### Every volume checked against what is proved about it -/
 
-/-- Whether a volume is possible for the solid: between two bounds computed from the recipe alone, which it is proved to
-lie between (`proofs/Proofs/Bounds.lean`). A box is halved until no more than 2⁻¹⁰ of the whole is left undecided: how
-tight the bounds get is a matter of time, never of whether they hold. (Where the recipe gives no box, the bounding box of
-its boundary is used.) -/
+/-- `within s v` is `true` when the volume `v` is possible for the solid `s`, that is, when it lies between two bounds
+computed from the recipe alone. The volume is proved to lie between them in `proofs/Proofs/Bounds.lean`. A box is
+halved until no more than $2^{-10}$ of the whole is left undecided. How tight the bounds get is a matter of time, never
+of whether they hold. Where the recipe gives no box, we use the bounding box of its boundary. -/
 def within (s : Solid) (v : Val) : Bool :=
   match s.extent <|> (Brep.make s).toOption.bind Brep.extent with
   | none => false
@@ -178,7 +184,8 @@ def within (s : Solid) (v : Val) : Bool :=
 
 /-! ### brep-bench cases, checked against the formulas it gives for them -/
 
-/-- What is wrong with a case, if anything: its volume and area must equal the formulas exactly. -/
+/-- A description of what is wrong with the case `c`, if anything. Its volume and area must equal the formulas
+exactly. -/
 def wrong (c : BrepBench.Case) : Option String :=
   match (do let s ← c.solid (); return (s, ← s.report) : Res (Solid × Report)) with
   | .error why => some s!"refused: {why}"
@@ -204,7 +211,7 @@ def zeroChecks : List (String × Bool) :=
 
 /-- Exact numbers that are equal, however they were computed. -/
 def surdChecks : List (String × Bool) :=
-  -- (Each prime is larger than the divisors tried when looking for square factors.)
+  -- Each prime is larger than the divisors tried when looking for square factors.
   let (p, q) := (54193, 1000003)
   let large := Surd.sqrtRat (p * p * q : Nat)
   let x := root 2 + root 13
@@ -221,8 +228,9 @@ def surdChecks : List (String × Bool) :=
    ("cos² + sin² = 1 at every third degree and its half",
      (List.range 60).all fun k => let (c, s) := degrees (mkRat (3 * k) 2); c * c + s * s == 1)]
 
-/-- How much a fillet of radius `r` takes off the rim of an ellipse with semi-axes 5 and 3, or, for negative `r`, off a hole's: by
-Pappus, since an ellipse's total turning is `2π` whatever its shape. -/
+/-- How much a fillet of radius `r` takes off the rim of an ellipse with semi-axes 5 and 3, or, for negative `r`, off
+the rim of a hole. It follows from **Pappus's theorem**, since an ellipse's total turning is `2π` whatever its
+shape. -/
 def ovalRound (r : Surd) : Val :=
   (Val.ofSurd (r * r)) * (1 - Val.pi / 4) * BrepBench.oval 5 3 - Val.ofSurd (2 * r * r * r) * Val.pi * (5 / 6 - Val.pi / 4)
 
@@ -231,7 +239,8 @@ def ovalRing (R h : Surd) : Res Solid :=
   revolvePath (R + 5, h) [.bend (R + 5, h + 3) (1 / 2) (R, h + 3), .bend (R - 5, h + 3) (1 / 2) (R - 5, h),
     .bend (R - 5, h - 3) (1 / 2) (R, h - 3), .bend (R + 5, h - 3) (1 / 2) (R + 5, h)]
 
-/-- The region under the arch of the cubic with poles `(0, 0)`, `(0, 3)`, `(3, 3)` and `(3, 0)`, 27/5 in area, from the floor to a plane. -/
+/-- The region under the arch of the cubic with poles `(0, 0)`, `(0, 3)`, `(3, 3)` and `(3, 0)`, 27/5 in area, from
+the floor to a plane. -/
 def arch (n : P3) (d : Surd) : Res Solid := do
   let wall ← cubicWall (vec 0 0 0) (vec 0 3 0) (vec 3 3 0) (vec 3 0 0) (vec 0 0 1) (vec (3 / 2) 1 0)
   return prim [wall, (.plane (vec 0 (-1) 0) 0, false), (.plane (vec 0 0 (-1)) 0, false), (.plane n d, false)] (some ⟨(0, 0, 0), (3, 3, 2)⟩)
@@ -248,7 +257,7 @@ def handChecks : List (String × Res Solid × Val) :=
   let donut := ring (at_ 0 0 0) up 3 1
   let horn := ring (at_ 0 0 0) up 2 2
   let o := p 0 0
-  -- 60° to either side of `-x`, on circles of radius 10 and 5.
+  -- These points lie 60° to either side of `-x`, on circles of radius 10 and 5.
   let gap := fun (r s : Rat) => ((Surd.ofRat (-r / 2), Surd.ofRat (s * r / 2) * root 3) : P2)
   let pie := [Leg.arc o true (p 10 0), .to o, .to (p 0 10)]
   let clip := [Leg.arc o false (gap 10 (-1)), .to (gap 5 (-1)), .arc o true (gap 5 1), .to (gap 10 1)]
@@ -333,16 +342,16 @@ def handChecks : List (String × Res Solid × Val) :=
    ("half a disc with a slot beyond its chord", .ok (extrudePath (p 5 0) slot 0 1), n (25 / 2) * π - n 6),
    ("three quarters of a disc about an axis out of it",
      revolvePath (p 20 10) [.arc (p 20 0) true (p 30 0), .to (p 20 0), .to (p 20 10)],
-     -- (By Pappus: the whole disc's volume less the quarter's, whose centroid is 40/3π out.)
+     -- By Pappus's theorem, this is the whole disc's volume less the quarter's, whose centroid is 40/3π out.
      n 2 * π * (n 1500 * π - n (1000 / 3))),
-   -- (The part of the disc past the axis, revolved: from `z` up it is `π ∫ (√(25 - z²) - 3)² dz`, up to 4.)
+   -- This is the part of the disc past the axis, revolved. From `z` up it is `π ∫ (√(25 - z²) - 3)² dz`, up to 4.
    ("a lemon's top", .ok (ring (at_ 0 0 0) up (-3) 5 ∩ b (-9) (-9) 3 9 9 9),
      π * (n (34 - 37 / 3) - n 75 * (Val.acos (Surd.ofRat (3 / 5)) - Val.acos (Surd.ofRat (4 / 5))))),
    ("three quarters of a cylinder", .ok (sector (c 0 0 0 0 0 1 2) 0 (-1)), n 3 * π),
-   -- (A post drafted outward with `tan = 15/8`: at height `z` it is `1 + 15/4 z` wide, starting at `-15/8 z`.)
+   -- This is a post drafted outward with `tan = 15/8`. At height `z` it is `1 + 15/4 z` wide, starting at `-15/8 z`.
    ("a post leaned far out, and a bar it comes to", do return (← (b 0 0 0 1 1 10).drafted (fun s => match s with | .plane n _ => n.z.isZero | _ => false)
        up 0 (Surd.ofRat (8 / 17)) (Surd.ofRat (-15 / 17))) ∩ b 10 0 8 11 1 9, n 1),
-   -- (At height `z` its arms are `2 z tan` narrower, and 15 and 20 long less `2 z tan`, with `tan = 20/99`.)
+   -- At height `z` its arms are `2 z tan` narrower, and 15 and 20 long less `2 z tan`, where `tan = 20/99`.
    ("an L whose sides all lean in", (extrude [p 0 0, p 20 0, p 20 5, p 5 5, p 5 15, p 0 15] 0 4).drafted
        (fun s => match s with | .plane n _ => n.z.isZero | _ => false) up 0 (Surd.ofRat (99 / 101)) (Surd.ofRat (20 / 101)),
      n (600 - 70 * (20 / 99) * 8 + 4 * (400 / 9801) * (64 / 3))),
@@ -354,7 +363,7 @@ def handChecks : List (String × Res Solid × Val) :=
    ("a cone that widens", .ok (frustum (at_ 0 0 0) (at_ 0 0 3) 1 2), n 7 * π),
    ("a cone that does neither", .ok (frustum (at_ 0 0 0) (at_ 0 0 3) 2 2), n 12 * π)]
 
-/-- Inputs that are not valid solids, or not supported: each must be refused, with no value given for it. -/
+/-- Inputs that are not valid solids, or are not supported. Each must be refused, with no value given for it. -/
 def refusals : List (String × Res Solid) :=
   let tall := c 0 0 0 0 0 10 5
   [("a wall along a cubic that goes evenly one way", do return prim [← cubicWall (vec 0 0 0) (vec 1 0 0) (vec 2 3 0) (vec 3 3 0) (vec 0 0 1) (vec 1 3 0)] none),
@@ -390,7 +399,7 @@ def refusals : List (String × Res Solid) :=
    ("a ball of radius 0", .ok (ball (at_ 0 0 0) 0)),
    ("a block less a cylinder of no length", .ok (b 0 0 0 1 1 1 \ c 0 0 0 0 0 0 1)),
    ("a rim rounded wider than its cylinder", filleted tall (fun p => p.z == 10) 6),
-   -- (Its corner fillets are bounded by planes that are not faces, and do not move with the walls.)
+   -- Its corner fillets are bounded by planes that are not faces, and do not move with the walls.
    ("a rounded pocket with its walls moved and not its planes between", do
       let p := fun (x y : Rat) => ((Surd.ofRat x, Surd.ofRat y) : P2)
       let (start, legs) ← rounding [(p 10 10, 3), (p 40 10, 3), (p 40 30, 3), (p 10 30, 3)]
@@ -407,7 +416,7 @@ def refusals : List (String × Res Solid) :=
    ("an edge cut back past its face's other end", bevelled (b 0 0 0 4 10 10) (fun p => p.x == 0 && p.z == 10) (fun _ => false) (.two 6 6)),
    ("a solid that turns in, its edges all cut back", chamferAll (extrude [(0, 0), (20, 0), (20, 5), (5, 5), (5, 15), (0, 15)] 0 4) 1 false)]
 
-/-- What the kernel reports it does not support yet: not a failure, but counted. -/
+/-- The errors the kernel gives for what it does not support yet. These are counted, and are not failures. -/
 def known : List String := [
   "'s face with a crossing for an edge is not measured",
   "a cone's face with a crossing and more than one loop is not measured",
@@ -418,7 +427,8 @@ def known : List String := [
   "a crossing cut short on a bore through a ball's middle is not measured",
   "a loop is open"]  -- https://github.com/netrondev/leancad/issues/2
 
-/-- Whether two solids may touch back to back: a face of each lies on the same surface, facing opposite ways. -/
+/-- `backToBack p q` is `true` when the two solids may touch back to back, that is, when a face of each lies on the
+same surface, facing opposite ways. -/
 def backToBack (p q : Solid) : Res Bool := do
   let (l, m) := (← (← Brep.make p).faces, ← (← Brep.make q).faces)
   return l.any fun f => m.any fun g => (f.surf.same g.surf).any fun turned => (f.out == g.out) == turned
@@ -434,7 +444,7 @@ def followed (k : Rat) : List (String × Solid) :=
    ("half a ball less a skew bar", (Solid.ball (at_ 0 0 0) (long 5) \ Solid.cylinder (at_ 1 2 (-9)) (at_ 1 1 9) (long 2))
      \ Solid.block (at_ 0 (-9) (-9)) (at_ 9 9 0))]
 
-/-- How many edges, faces and vertices a solid has. -/
+/-- The numbers of edges, faces and vertices of a solid. -/
 def counts (s : Solid) : Res (Nat × Nat × Nat) := do
   let b ← Brep.make s
   let f ← b.faces
@@ -448,8 +458,8 @@ def sizeChecks : List (String × Bool) :=
     [-9, -4, -1, 1, 2, 5, 9].map fun (e : Int) =>
       (s!"{name}, 10^{e} times as large", same.isSome && ((followed ((10 : Rat) ^ e))[i]?.bind fun (_, s) => (counts s).toOption) == same)
 
-/-- Balls in a bore and in a cone, centred on the wall and beside it: no sum of other measures would catch a part that is half a
-ball too large, so each is checked between two bounds that do not use the boundary. -/
+/-- Balls in a bore and in a cone, centred on the wall and beside it. No sum of other measures would catch a part that
+is half a ball too large, so we check each between two bounds that do not use the boundary. -/
 def borne : List (String × Solid) :=
   let bore := Solid.cylinder (vec 0 0 (-9)) (vec 0 0 9) 2
   let cone := fun (top wide : Surd) => Solid.frustum (vec 0 0 0) (vec 0 0 top) 0 wide
@@ -467,10 +477,10 @@ def say (line : String) : IO Unit := do
 
 def main (args : List String) : IO UInt32 := do
   let dir := args.headD "."
-  -- (How many random pairs of solids to test: 1000 unless given. CI asks for fewer to keep the run short.)
+  -- This is how many random pairs of solids to test, 1000 unless given. CI passes fewer to keep the run short.
   let many := (args[1]?.bind String.toNat?).getD 1000
   let start ← IO.monoMsNow
-  -- (Each section's summary line shows the time since the previous one.)
+  -- Each section's summary line shows the time since the previous one.
   let since ← IO.mkRef start
   let took : IO String := do
     let now ← IO.monoMsNow
@@ -512,8 +522,8 @@ def main (args : List String) : IO UInt32 := do
     if let .ok r := s.bind report then
       failed := failed + 1
       say s!"FAILED {name}: not refused, but {r.volume}"
-  -- (Two skew bars, which the kernel does not measure. The value is the integral of what they share, computed by another
-  -- program; they are more than the thicker bar, `162 π`, and less than both bars together, `234 π`.)
+  -- These are two skew bars, which the kernel does not measure. The value is the integral of what they share, computed
+  -- by another program. Their union is more than the thicker bar, `162 π`, and less than both bars together, `234 π`.
   let bars := Solid.cylinder (vec (-9) 0 0) (vec 9 0 0) 3 ∪ Solid.cylinder (vec 0 (ratio 1 2) (-9)) (vec 0 (ratio 1 2) 9) 2
   match bars.volumeBetween 16 with
   | some (lo, hi) =>
@@ -522,8 +532,8 @@ def main (args : List String) : IO UInt32 := do
       say s!"FAILED two skew bars are between {lo.floor} and {hi.ceil}"
   | none => failed := failed + 1; say "FAILED two skew bars are in no box"
   say s!"{handChecks.length} volumes worked out by hand, {refusals.length} refusals{← took}"
-  -- (Each case is printed as it finishes, with how long it took, so slow ones stand out: on as many workers as `LEAN_NUM_THREADS`
-  -- says, or as the machine has threads, each case alone on one so that the time is its own.)
+  -- Each case is printed as it finishes, with how long it took, so that slow ones stand out. We use as many workers as
+  -- `LEAN_NUM_THREADS` gives, or as the machine has threads, with each case alone on one so that the time is its own.
   let cases := BrepBench.all
   let next ← IO.mkRef 0
   let bad ← IO.mkRef 0
@@ -543,7 +553,7 @@ def main (args : List String) : IO UInt32 := do
     if let .error e := w.get then failed := failed + 1; say s!"FAILED {e}"
   failed := failed + (← bad.get)
   say s!"{cases.length} cases of brep-bench, by their formulas{← took}"
-  -- (A case file not listed in `BrepBench.lean` would otherwise be skipped silently.)
+  -- A case file not listed in `BrepBench.lean` would otherwise be skipped silently.
   let files := (← System.FilePath.walkDir "BrepBench").filter fun f => f.extension == some "lean" && f.fileStem != some "util"
   if files.size != cases.length then
     failed := failed + 1
@@ -561,11 +571,12 @@ def main (args : List String) : IO UInt32 := do
         let some a := r.area | throw "no area"
         return (r.volume.enclose, a.enclose)
       let all := (← (p ∪ q).report).volume
-      -- (Their intersection as well: a part that is wrong in both alike would still add up.)
+      -- We check their intersection as well, since a part that is wrong in both alike would still add up.
       for (s, v) in [(p ∪ q, all), (p ∩ q, (← (p ∩ q).report).volume)] do
         if !(v.terms.isEmpty && s.extent.isNone) && !within s v then throw s!"a volume of {v}, which it cannot have"
       let (vp, ap) ← v p; let (vq, aq) ← v q; let (vu, au) ← v (p ∪ q); let (vi, ai) ← v (p ∩ q)
-      -- (Areas too, except where they touch: that is in neither, so the sum comes out short by twice that.)
+      -- Areas add up too, except where the solids touch. That area is in neither, so the sum comes out short by twice
+      -- that.
       let skin := ap + aq - au - ai
       return isZero (vp + vq - vu - vi) && isZero ((← v (p \ q)).1 + vi - vp) &&
         (isZero skin || skin.lo > 0 && (← backToBack p q)) : Res Bool))
