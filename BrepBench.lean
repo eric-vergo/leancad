@@ -195,6 +195,7 @@ import BrepBench.geometry.spindle_torus
 import BrepBench.geometry.torus_nearly_horn
 import BrepBench.loft.square_to_octagon
 import BrepBench.nurbs.drum_in_a_nurbs_sleeve
+import BrepBench.nurbs.flat_bspline_slabs_united
 import BrepBench.nurbs.groin_vault
 import BrepBench.nurbs.lens_of_two_nurbs_balls
 import BrepBench.nurbs.vault_tangent_plane
@@ -661,6 +662,7 @@ def all : List Case := case_files
   geometry.torus_nearly_horn
   loft.square_to_octagon
   nurbs.drum_in_a_nurbs_sleeve
+  nurbs.flat_bspline_slabs_united
   nurbs.groin_vault
   nurbs.lens_of_two_nurbs_balls
   nurbs.vault_tangent_plane
