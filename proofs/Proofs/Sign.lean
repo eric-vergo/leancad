@@ -1,8 +1,27 @@
-/-
-The sign of an exact number is the sign of the real number it denotes, and its reciprocal is the reciprocal of that
-real: for sums of square roots of integers, whatever those are.
--/
 import Proofs.Surd
+
+/-!
+# Signs and reciprocals of exact numbers
+
+This file proves that the sign of an exact number is the sign of the real number it denotes, and that its reciprocal
+is the reciprocal of that real. Both hold for sums of square roots of integers, whatever those integers are.
+
+## Main definitions
+
+* `LeanKernel.Flat.Of S n`: `n` is positive, and its prime factors are in `S`.
+* `LeanKernel.Flat.Fit`: no number under a square root is zero.
+
+## Main statements
+
+* `LeanKernel.Flat.part_spec`: a number is `a + b√p`, where no number under a square root in `a` or `b` has a factor
+  of `p`.
+* `LeanKernel.Flat.sign_spec`: the sign test is correct.
+* `LeanKernel.Flat.inv_spec`: the reciprocal of a number is the reciprocal of the real it denotes.
+
+## Tags
+
+sum of square roots, sign, reciprocal, exact arithmetic, field extension
+-/
 
 namespace LeanKernel.Flat
 
@@ -166,7 +185,7 @@ theorem settled_spec (l : List (ℕ × ℚ)) (h0 : ∀ t ∈ l, t.1 ≠ 0) (fuel
 /-- `n` is positive, and its prime factors are in `S`. -/
 def Of (S : Finset ℕ) (n : ℕ) : Prop := n ≠ 0 ∧ n.primeFactors ⊆ S
 
-/-- The same holds for every number under a square root. -/
+/-- Every number under a square root is positive, and its prime factors are in `S`. -/
 def Over (S : Finset ℕ) (l : List (ℕ × ℚ)) : Prop := ∀ t ∈ l, Of S t.1
 
 variable {S : Finset ℕ}
@@ -332,7 +351,7 @@ theorem signRat_spec (q : ℚ) : signRat q = (SignType.sign (q : ℝ) : ℤ) := 
   · simp [b]
   · rw [sign_pos (by exact_mod_cast lt_of_le_of_ne (not_lt.1 a) (Ne.symm b))]; rfl
 
-/-- The sign of `a + b s`, for positive `s`, from the signs of `a`, `b` and `a² - s² b²`. -/
+/-- For positive `s`, the sign of `a + b s` is determined by the signs of `a`, `b` and `a² - s² b²`. -/
 theorem sign_two (a b s : ℝ) (hs : 0 < s) :
     (SignType.sign (a + b * s) : ℤ) =
       if (SignType.sign b : ℤ) = 0 then (SignType.sign a : ℤ) else if (SignType.sign a : ℤ) = 0 then (SignType.sign b : ℤ)
@@ -491,7 +510,7 @@ theorem signBy_spec (bits : ℕ) {x : Flat} {s : ℤ} (h0 : x.terms ≠ []) (h :
 
 /-! ### The result -/
 
-/-- No number under a square root is zero, as is true of every number that `ofRat` and `rootParts` produce. -/
+/-- No number under a square root is zero. This is true of every number that `ofRat` and `rootParts` produce. -/
 def Fit (x : Flat) : Prop := ∀ t ∈ x.terms, t.1 ≠ 0
 
 theorem over_of_fit {x : Flat} (h : Fit x) : ∃ S : Finset ℕ, Over S x.terms ∧ S.card ≤ x.primes := by
@@ -595,7 +614,7 @@ theorem invIn_spec (fuel : ℕ) {S : Finset ℕ} {x : Flat} (hx : Over S x.terms
         rw [mul_comm (√(p : ℝ))]
         field_simp
 
-/-- The reciprocal of a number is the reciprocal of the real it denotes, and zero for zero. -/
+/-- The reciprocal of a number is the reciprocal of the real it denotes, and it is zero for zero. -/
 theorem inv_spec {x : Flat} (h : Fit x) : (inv x).val = x.val⁻¹ := by
   obtain ⟨S, hS, c⟩ := over_of_fit h
   exact invIn_spec _ hS c

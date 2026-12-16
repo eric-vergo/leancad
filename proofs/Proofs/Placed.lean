@@ -1,8 +1,24 @@
-/-
-A surface mapped by a frame of three mutually perpendicular vectors of equal length contains exactly the mapped
-points: so a solid that is translated, rotated, or scaled up or down is the same solid.
--/
 import Proofs.Side
+
+/-!
+# Surfaces placed by a frame
+
+This file proves that a surface mapped by a frame of three mutually perpendicular vectors of equal length contains
+exactly the mapped points. So a solid that is translated, rotated, or scaled up or down is the same solid.
+
+## Main definitions
+
+* `LeanKernel.Frame i j k l2`: three mutually perpendicular vectors of equal length, with squared length `l2`.
+
+## Main statements
+
+* `LeanKernel.Frame.dot`: lengths and angles carry over through the frame.
+* `LeanKernel.placed_spec`: a surface mapped by a frame puts each mapped point on the same side as the original point.
+
+## Tags
+
+rigid motion, similarity, frame, translation, rotation, scaling
+-/
 
 namespace LeanKernel
 
@@ -44,7 +60,7 @@ theorem dot_add (a b c : V3 ℝ) : a.dot (b + c) = a.dot b + a.dot c := by
   simp only [V3.dot, add_x, add_y, add_z]; ring
 theorem dot_comm (a b : V3 ℝ) : a.dot b = b.dot a := by simp only [V3.dot]; ring
 
-/-- `w × (u × w)` dotted with `v`, in terms of dot products alone; likewise `(u × w) × u`. -/
+/-- `w × (u × w)` dotted with `v`, in terms of dot products alone. The same holds for `(u × w) × u`. -/
 theorem cross_dot (u w v : V3 ℝ) : (w.cross (u.cross w)).dot v = w.dot w * u.dot v - w.dot u * w.dot v := by
   simp only [V3.dot, V3.cross]; ring
 theorem cross_dot' (u w v : V3 ℝ) : ((u.cross w).cross u).dot v = u.dot u * w.dot v - u.dot w * u.dot v := by
@@ -89,7 +105,7 @@ theorem val_inv {x : Surd} (h : x.Fit) : (1 / x).val = 1 / x.val := by
   rw [(div_spec o h).2, val_one]
 end
 
-/-- An offset (`parallel`) depends on the semi-axis ratio only through its value, whenever the arithmetic it is
+/-- An offset (`parallel`) depends on the semi-axis ratio only through its value, whenever the arithmetic that it is
 computed in does. -/
 theorem parallel_same {α : Type} [Arith α] (o : ∀ {x y : Surd}, x.val = y.val → (Arith.of x : α) = Arith.of y) {a b e : α} {k l : Surd}
     (hk : k.Fit) (hl : l.Fit) (h : k.val = l.val) : Surf.parallel a b k e = Surf.parallel a b l e := by
@@ -134,7 +150,7 @@ theorem placed_spec {s : Surf} (hs : s.Fit) {o i j k : P3} {l2 l : Surd} (ho : o
       Surf.shares (α := ℝ) (V3.way i j k u) (V3.way i j k w) (V3.way i j k m) (o.real + V3.way i.real j.real k.real p - (o + V3.way i j k c).real) =
         Surf.shares u w m (p - c.real) := by
     intro c u w m hc hu hw hm
-    -- The triple product of three mapped vectors is the original one times the frame's own, which is nonzero.
+    -- The triple product of three mapped vectors is the original one times the frame's own. The latter is nonzero.
     have vol : ∀ a b v : V3 ℝ, ((V3.way i.real j.real k.real a).cross (V3.way i.real j.real k.real b)).dot (V3.way i.real j.real k.real v) =
         (i.real.cross j.real).dot k.real * (a.cross b).dot v := by
       intro a b v
@@ -159,12 +175,12 @@ theorem placed_spec {s : Surf} (hs : s.Fit) {o i j k : P3} {l2 l : Surd} (ho : o
       · rw [z]; simp
       · field_simp
     exact Prod.ext (share hw hm) (Prod.ext (share hm hu) (share hu hw))
-  -- The coordinates of a point along two directions.
+  -- We compute the coordinates of a point along two directions.
   have evenly : ∀ {c u w : P3}, c.Fit → u.Fit → w.Fit →
       Surf.flat (α := ℝ) (V3.way i j k u) (V3.way i j k w) (o.real + V3.way i.real j.real k.real p - (o + V3.way i j k c).real) =
         Surf.flat u w (p - c.real) := by
     intro c u w hc hu hw
-    -- The coordinate along each semi-axis, in terms of dot products alone.
+    -- We write the coordinate along each semi-axis in terms of dot products alone.
     have g : ∀ {u w : P3} {v : V3 ℝ}, u.Fit → w.Fit →
         (1 / u.dot (w.cross (u.cross w))).val * (w.cross (u.cross w)).real.dot v =
           (w.real.dot w.real * u.real.dot v - w.real.dot u.real * w.real.dot v) /
@@ -300,7 +316,7 @@ theorem placed_spec {s : Surf} (hs : s.Fit) {o i j k : P3} {l2 l : Surd} (ho : o
   | tube c u w =>
     have x0 := fit_cross hs.2.1 hs.2.2
     have x1 := fit_cross (F hs.2.1) (F hs.2.2)
-    -- The coordinate along each semi-axis, in terms of dot products alone.
+    -- We write the coordinate along each semi-axis in terms of dot products alone.
     have g : ∀ {u w : P3} {v : V3 ℝ}, u.Fit → w.Fit →
         (1 / u.dot (w.cross (u.cross w))).val * (w.cross (u.cross w)).real.dot v =
           (w.real.dot w.real * u.real.dot v - w.real.dot u.real * w.real.dot v) /
@@ -459,7 +475,7 @@ theorem placed_spec {s : Surf} (hs : s.Fit) {o i j k : P3} {l2 l : Surd} (ho : o
     have ratio : ((V3.way i j k w).dot (V3.way i j k w) / (V3.way i j k u).dot (V3.way i j k u)).val = (w.dot w / u.dot u).val := by
       rw [(Surd.div_spec (fit_dot (F hw) (F hw)) (fit_dot (F hu) (F hu))).2, (Surd.div_spec (fit_dot hw hw) (fit_dot hu hu)).2,
         dd hw hw, dd hu hu, mul_div_mul_left _ _ n0]
-    -- The squared height, as a ratio to that of the semi-axis.
+    -- We take the squared height as a ratio to that of the semi-axis.
     have vol : ∀ a b v : V3 ℝ, ((V3.way i.real j.real k.real a).cross (V3.way i.real j.real k.real b)).dot (V3.way i.real j.real k.real v) =
         (i.real.cross j.real).dot k.real * (a.cross b).dot v := by
       intro a b v
