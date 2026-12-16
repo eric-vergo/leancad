@@ -253,8 +253,9 @@ def turnedOn (c a : P3) (curve : Nat) : W Nat := do
   let axis ← put ("AXIS1_PLACEMENT(''," ++ ref (← point c) ++ "," ++ ref (← direction a) ++ ")")
   put ("SURFACE_OF_REVOLUTION(''," ++ ref curve ++ "," ++ ref axis ++ ")")
 
-/-- The offset curves of an ellipse, each `s` times `u`'s length out from it, as the control points of polynomials over the same
-parameter spans: as many as approximate them all to within 10⁻¹¹ of the size. Also returns that count's knot multiplicities and knots. -/
+/-- The offset curves of an ellipse, each `s` times `u`'s length out from it, as the control points of polynomials over the
+same parameter spans: as many as approximate them all to within 10⁻¹¹ of the size. Also returns that count's knot multiplicities
+and knots. -/
 def followed (o x y : F3) (l : List Float) : W (List (Array Net.Pt) × String × String) := do
   let parts := fun (n : Nat) (s : Float) => ((List.range n).mapM fun (i : Nat) =>
     let l := (Net.spots Net.usual).map fun t => let p := besideF o x y s (4 * quarter * (i.toFloat + t) / n.toFloat); (⟨p.x, p.y, p.z⟩ : Net.Pt)
@@ -294,9 +295,9 @@ def beading (c u w a : P3) (outer both : Bool) : W Nat := do
     "GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_SURFACE((" ++ join (net.map fun _ => (if both then "(1.," ++ h ++ "," else "(") ++ "1.," ++ h ++ ",1.)") ++
     "))REPRESENTATION_ITEM('')SURFACE())")
 
-/-- The rounded rim of an offset plate, going out from its rim from below to above: across it a half circle, as a rational spline
-whose three control points are set by the offset outward and up; and along it polynomials, as many as approximate both the rim and the
-outward direction from it to within 10⁻¹¹ of the size. -/
+/-- The rounded rim of an offset plate, going out from its rim from below to above: across it a half circle, as a rational
+spline whose three control points are set by the offset outward and up; and along it polynomials, as many as approximate both
+the rim and the outward direction from it to within 10⁻¹¹ of the size. -/
 def rounding (c u w : P3) (s : Surd) : W Nat := do
   let (o, x, y) := (P3.float c, P3.float u, P3.float w)
   let d := Surd.float s * F3.len x
@@ -315,8 +316,8 @@ def rounding (c u w : P3) (s : Surd) : W Nat := do
     "B_SPLINE_SURFACE_WITH_KNOTS((" ++ times ++ "),(3,2,3),(" ++ knots ++ "),(0.,1.,2.),.UNSPECIFIED.)" ++
     "GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_SURFACE((" ++ join (net.map fun _ => row) ++ "))REPRESENTATION_ITEM('')SURFACE())")
 
-/-- An offset plate, or the part of it on one side of a closed edge around it, as faces: the flat ones and the rounded one between,
-with their edges. `out`: whether its inside is the solid; `loops` are the face's own loops, already written. -/
+/-- An offset plate, or the part of it on one side of a closed edge around it, as faces: the flat ones and the rounded one
+between, with their edges. `out`: whether its inside is the solid; `loops` are the face's own loops, already written. -/
 def plateFaces (c u w : P3) (s : Surd) (out : Bool) (sides : List Bool) (loops : List (List (Nat × Bool))) : W (List (Nat × List Nat)) := do
   let up := u.cross w
   let high := up.smul (s * (← rootOf "a plate's half axis" (u.dot u / up.dot up)))
@@ -738,7 +739,7 @@ def body (b : Brep) : W (List Nat) := do
         let [h, k] := l | throw "a slope round an ellipse that does not end above and below"
         pure (← slope c u w a h k, decide (((u.cross w).dot a).sign < 0))
       else if let .bead c u w a outer := f.surf then
-        -- (The half it belongs to, above or below the ellipse. Around the ellipse and then up points out of it where it is inside that half.)
+        -- (The half it lies in, above or below the ellipse. Around the ellipse then up points out of it where it is inside that half.)
         let ends := loops.flatten.filterMap fun e => match e.edge.curve with
           | .beside o .. => some (a.dot (o - c)).sign
           | _ => none

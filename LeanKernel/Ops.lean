@@ -486,7 +486,7 @@ def rounding (l : List (P2 × Surd)) : Res (P2 × List Leg) := do
   | Leg.to s :: rest => return (s, rest ++ [Leg.to s])
   | _ => throw "an outline of nothing"
 
-/-- The least convex solid that holds some points, not all in one plane. -/
+/-- The convex hull of some points, not all in one plane. -/
 def hull (points : List P3) : Solid :=
   let points := points.foldl (fun acc p => if acc.contains p then acc else p :: acc) ([] : List P3)
   let planes := (Brep.pairs points).flatMap fun (p, q) => points.filterMap fun r =>
@@ -498,25 +498,25 @@ def hull (points : List P3) : Solid :=
   let planes := planes.foldl (fun acc s => if acc.any fun t => t.same s = some false then acc else s :: acc) []
   prim (planes.map (·, false)) (joinBoxes (points.map Box.point))
 
-/-- The corners of the block between two. -/
+/-- The vertices of the block between two points. -/
 def corners (a b : P3) : List P3 :=
   [a.x, b.x].flatMap fun x => [a.y, b.y].flatMap fun y => [a.z, b.z].map fun z => vec x y z
 
-/-- What a convex solid with these corners passes through as it slides by `d`. -/
+/-- The volume swept by a convex solid with these vertices as it translates by `d`. -/
 def slidHull (points : List P3) (d : P3) : Solid := hull (points ++ points.map (· + d))
 
 /-! ### Placing -/
 
-/-- Drawn in the plane `y = 0`, its second coordinate up: `(x, y, z)` carried to `(x, -z, y)`. -/
+/-- A solid drawn in the plane `y = 0` with its second coordinate pointing up: `(x, y, z)` maps to `(x, -z, y)`. -/
 def upright (s : Solid) : Res Solid := s.placed (vec 0 0 0) (vec 1 0 0) (vec 0 0 1) (vec 0 (-1) 0)
-/-- Turned about the z axis by the angle of a cosine and a sine. -/
+/-- Rotated about the z axis by the angle with the given cosine and sine. -/
 def turned (s : Solid) (cos sin : Surd) : Res Solid :=
   s.placed (vec 0 0 0) (vec cos sin 0) (vec (-sin) cos 0) (vec 0 0 1)
 
-/-! ### Faces moved -/
+/-! ### Offset faces -/
 
-/-- A spheroid by its middle and three half axes, the last along its axis, the first two of one length; and whether the last is
-longer. -/
+/-- A spheroid as its centre and three semi-axes, the last along its axis and the first two of equal length; and whether the
+last is longer. -/
 def Surf.spheroid? : Surf → Res (Option (P3 × P3 × P3 × P3 × Bool))
   | .quad c a p q s => do
     let m := p - q * q / (4 * s)
@@ -527,7 +527,7 @@ def Surf.spheroid? : Surf → Res (Option (P3 × P3 × P3 × P3 × Bool))
     return some (o, u, v, w, decide ((w.dot w - u.dot u).sign > 0))
   | _ => return none
 
-/-- A spheroid's parallel, from one at `s` by `t`. -/
+/-- A spheroid's parallel surface, offset by `t` from the one at `s`. -/
 def Surf.huskOut (c u v w : P3) (long : Bool) (s t : Surd) : Res Surf := do
   let (short, far) := if long then (u, w) else (w, u)
   if v.isZero && (s + t / (← rootOf "an ellipse's half axis" (u.dot u))).isZero then return .tube c u w
@@ -537,12 +537,12 @@ def Surf.huskOut (c u v w : P3) (long : Bool) (s t : Surd) : Res Surf := do
   if (s + short.dot short / far.dot far).sign < 0 then throw "a surface over an ellipse moved in past where its normals meet"
   return .husk c u v w long s
 
-/-- A box round a spheroid's parallel. -/
+/-- A bounding box of a spheroid's parallel surface. -/
 def Surf.huskBox (c u w : P3) (long : Bool) (s : Surd) : Box :=
   (Box.point c).grow (Iv.sqrtOfSquare (.ofSurd ((if long then w.dot w else u.dot u) * ((1 + s) * (1 + s))))).hi
 
-/-- A surface moved out along its normals by `t`, in where it is below zero; none where nothing
-is left of what it holds. -/
+/-- A surface offset outward along its normals by `t`, inward where `t` is negative; none where
+nothing is left of the region it bounds. -/
 def Surf.out (s : Surf) (t : Surd) : Res (Option Surf) := do
   match s with
   | .plane n d => return some (.plane n (d + t * (← rootOf "a plane's normal" (n.dot n))))
@@ -553,7 +553,7 @@ def Surf.out (s : Surf) (t : Surd) : Res (Option Surf) := do
     let r := (← rootOf "a cylinder's radius" r2) + t
     return if r.sign ≤ 0 then none else some (.cyl c a (r * r))
   | .cone c a k2 =>
-    -- Its apex goes back by t / sin.
+    -- Its apex moves back by t / sin.
     let sin ← rootOf "a cone's angle" (k2 / (1 + k2) * a.dot a)
     return some (.cone (c - a.smul (t / sin)) a k2)
   | .torus c a R r =>
@@ -577,9 +577,10 @@ def Surf.out (s : Surf) (t : Surd) : Res (Option Surf) := do
       return if r.sign ≤ 0 then none else some (.sphere c (r * r))
     return some (← Surf.huskOut c u v w long 0 t)
 
-/-- A box that holds all a boundary bounds, where one is told: it holds the edges, and of the faces those that may go on
-past their edges. A flat face, a cylinder's, a cone's or a slope's round an ellipse is drawn by straight lines from edge to edge, or to the cone's apex, and
-a round along an ellipse by quarters of a circle that go from edge to edge the way neither passes. -/
+/-- A box containing everything a boundary bounds, where one can be determined: it contains the edges, and those faces
+that may extend past their edges. A planar face, or one on a cylinder, a cone or a slope round an ellipse, is swept by
+straight lines from edge to edge, or to the cone's apex, and a round along an ellipse by quarter circles that go from edge
+to edge the way neither passes. -/
 def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
   let edges ← b.edges.mapM fun e => match e.ends, e.curve with
     | some _, .line .. => some ((e.corners.map Box.point).foldl Box.join (Box.point (e.corners.headD (vec 0 0 0))))
@@ -601,22 +602,22 @@ def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
     | _ => none
   joinBoxes (edges ++ faces.flatten)
 
-/-- A part within some surfaces, and the box it is in, found from its own boundary. -/
+/-- A part bounded by some surfaces, with its bounding box computed from its own boundary. -/
 def boxed (sides : List (Surf × Bool)) : Res Solid := do
-  -- (Its flat sides alone may bound it. That is a box to look for the others' crossings in.)
+  -- (Its planar sides alone may bound it. That gives a box to search for the other surfaces' intersections in.)
   let flat := sides.filter fun (s, _) => match s with | .plane .. => true | _ => false
   let outer := (Brep.make (prim flat none)).toOption.bind Brep.extent
   if flat.length = sides.length && outer.isSome then return prim sides outer
   return prim sides ((← Brep.make (prim sides outer)).extent.or outer)
 
-/-- The recipe with each of its faces moved out by `t`, the moved faces run on until they meet,
-so that edges stay sharp; the surfaces `still` holds stay. It is the solid of every point at
-least `-t` inside for what is met and cut of balls, half spaces and the like. A union's parts
-would each be moved: refused. -/
+/-- The recipe with each face offset outward by `t`, the offset faces extended until they meet so
+that edges stay sharp; the surfaces `still` holds do not move. For intersections and differences of
+balls, half-spaces and the like, it is the solid of every point at least `-t` inside. A union's
+parts would each be offset separately: refused. -/
 def sharply (t : Surd) (still : Surf → Bool) : Solid → Res Solid
   | prim sides box => do
     let empty := prim [(.plane (vec 0 0 1) 0, false), (.plane (vec 0 0 (-1)) (-1), false)] (some ⟨(0, 0, 0), (0, 0, 0)⟩)
-    -- (A side that has no face of the part says nothing of it, and would if it were moved: it is left out.)
+    -- (A side that bounds no face of the part does not affect it, but would if it were offset: it is left out.)
     let faces := (Brep.make (prim sides box)).toOption.map fun b =>
       ((b.edges.flatMap fun e => e.uses.map (·.surf)) ++ b.whole.map (·.1)).filterMap (b.surfs[·]?)
     let sides : List (Surf × Bool) := match faces with
@@ -629,32 +630,32 @@ def sharply (t : Surd) (still : Surf → Bool) : Solid → Res Solid
       | none => return if flip then some none else none
     match l.mapM id with
     | none => return empty
-    -- (Moved in, it is in the box it was in.)
+    -- (Offset inward, it stays inside its original box.)
     | some l => if t.sign > 0 && box.isSome then boxed (l.filterMap id) else return prim (l.filterMap id) box
   | inter a b => do return inter (← a.sharply t still) (← b.sharply t still)
   | diff a b => do return diff (← a.sharply t still) (← b.sharply (-t) still)
   | union _ _ => throw "a union's faces are not moved one part at a time"
   | refused why => throw why
 
-/-- The solid less what is more than `t` in from its faces, those on the surfaces `opening`
-holds left out: they are the wall's rim. -/
+/-- The solid minus everything more than `t` inside its faces, leaving out the faces on the surfaces
+`opening` holds: they become the rim of the wall. -/
 def shell (s : Solid) (t : Surd) (opening : Surf → Bool) : Res Solid := do
   return s \ (← s.sharply (-t) opening)
 
-/-- An opening: the plane with this way out. -/
+/-- An opening: the plane with this outward normal. -/
 def facing (n : P3) (d : Surd) : Surf → Bool := fun s => ((Surf.plane n d).same s) = some false
 
-/-- The part of a solid from `+x` round to the angle of the given cosine and sine, up to a whole turn. -/
+/-- The part of a solid from `+x` around to the angle with the given cosine and sine, up to a full turn. -/
 def sector (s : Solid) (cos sin : Surd) : Solid :=
-  -- (Of more than half a turn, what is left of it is cut out.)
+  -- (For more than half a turn, the rest of the turn is cut out.)
   if sin.isZero && cos.sign > 0 then s else
   if sin.sign < 0 then s \ prim [(.plane (vec 0 1 0) 0, false), (.plane (vec sin (-cos) 0) 0, false)] none else
   s ∩ prim [(.plane (vec 0 (-1) 0) 0, false), (.plane (vec (-sin) cos 0) 0, false)] none
 
 /-! ### Chamfers, from the solid's own edges -/
 
-/-- A straight edge between two flat faces: its ends, and for each face the way into it square
-to the edge, of length one. -/
+/-- A straight edge between two planar faces: its ends, and for each face the unit direction into
+it perpendicular to the edge. -/
 def flatEdges (b : Brep) : Res (List (P3 × P3 × P3 × P3)) := b.edges.mapM fun e => do
   match e.uses, e.curve, e.ends with
   | [u, v], .line _ way, some (s, t) =>
@@ -666,12 +667,12 @@ def flatEdges (b : Brep) : Res (List (P3 × P3 × P3 × P3)) := b.edges.mapM fun
     return (e.curve.point s, e.curve.point t, ← into u, ← into v)
   | _, _, _ => throw "a chamfer of an edge that is not straight, between two faces"
 
-/-- Every edge of a convex flat-faced solid cut back by `d` along both its faces. Where
-`corners`, each corner is cut flat too, through the points `d` from both edges on its faces. -/
+/-- Every edge of a convex polyhedral solid chamfered back by `d` along both its faces. With
+`corners`, each vertex is cut flat too, through the points on its faces at distance `d` from both edges. -/
 def chamferAll (s : Solid) (d : Surd) (corners : Bool) : Res Solid := do
   let b ← Brep.make s
   let edges ← flatEdges b
-  -- (Convex: no corner beyond any face.)
+  -- (Convex: no vertex beyond any face.)
   for e in b.edges do for u in e.uses do
     if let some (.plane n x) := b.surfs[u.surf]? then
       if edges.any fun (p, q, _, _) => [p, q].any fun p => (n.dot p - x).sign * (if u.out then 1 else -1) > 0 then
@@ -687,10 +688,10 @@ def chamferAll (s : Solid) (d : Surd) (corners : Bool) : Res Solid := do
   let points := (edges.flatMap fun (p, q, _, _) => [p, q]).foldl
     (fun acc p => if acc.contains p then acc else p :: acc) ([] : List P3)
   points.foldlM (init := s') fun s' p => do
-    -- The edges at the corner, each with its way out and its faces' ways in.
+    -- The edges at the vertex, each with its outgoing direction and its faces' inward directions.
     let at_ := edges.filterMap fun (a, b, i, j) =>
       if a == p then some (b - a, i, j) else if b == p then some (a - b, i, j) else none
-    -- On a face with edges along `v` and `w`, in by `i` and `j`: the point `d` from both.
+    -- On a face with edges along `v` and `w` and inward directions `i` and `j`: the point at distance `d` from both.
     let marks := (Brep.pairs at_).filterMap fun ((v, i, i'), (w, j, j')) =>
       let n := v.cross w
       let pick := fun (a b : P3) => if (n.dot a).isZero then some a else if (n.dot b).isZero then some b else none

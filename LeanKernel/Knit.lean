@@ -19,7 +19,7 @@ namespace LeanKernel.Net
 open Step (W put ref refs)
 open scoped FloatConst
 
-/-- A surface patch as a spline: its degrees, how many spans it has in each direction, its parameter ranges, and its control points. -/
+/-- A surface patch as a spline: its degrees, how many spans it has each way, its parameter ranges, and its control points. -/
 structure Splined where
   du : Nat
   dv : Nat
@@ -32,7 +32,7 @@ deriving Inhabited
 
 /-! ### How a patch is oriented in its cell -/
 
-/-- One way a patch can be oriented in a cell: each of the cell's parameters forwards or reversed, and whether the two are swapped. -/
+/-- One way a patch can be oriented in a cell: each of the cell's parameters forwards or reversed, and whether they are swapped. -/
 structure Turn where
   swap : Bool
   first : Bool
@@ -153,7 +153,7 @@ def refined (d n e m : Nat) (l : Array Pt) : Array (Array Pt) :=
       blossom part 0 1 (ofTwo d j ((k % m).real / m.real) ((k % m + 1).real / m.real)))
 
 /-- Rows of polynomials of degree `d`, each in a row starting where the last ends, all over spans between the same parameters,
-as splines on one knot vector: the multiplicity of each parameter in it, as low as possible, and the control points of each row. -/
+as splines on one knot vector: each parameter's multiplicity in it, as low as possible, and the control points of each row. -/
 def knit (d : Nat) (ts : Array Float) (rows : Array (Array (Array Pt))) (tol : Float) : Array Nat × Array (Array Pt) := Id.run do
   let n := ts.size - 1
   if n = 1 then return (#[d + 1, d + 1], rows.map fun (l : Array (Array Pt)) => l[0]!)

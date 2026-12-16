@@ -65,20 +65,22 @@ def ovalDrum (a b : Surd) : Solid :=
 /-- The perimeter of such an ellipse. -/
 def oval (a b : Surd) : Val := 2 * (Val.swing .one (b * b - a * a) 0 (a * a) (-1) 1).toOption.getD 0
 
-/-- The volume of a convex solid offset by `d`, from its volume `v`, area `s` and mean curvature integral `m` over its edges and faces (Steiner). -/
+/-- The volume of a convex solid offset by `d`, from its volume `v`, area `s` and mean curvature integral `m` over its edges and
+faces (Steiner). -/
 def steiner (v s m : Val) (d : Surd) : Val := v + d * s + (d * d) * m + (4 * d * d * d / 3) * π
 def steinerArea (s m : Val) (d : Surd) : Val := s + (2 * d) * m + (4 * d * d) * π
 
 /-- The cylinder of radius 3 from z = -10 up to the plane through the origin tilted by the angle with this cosine and sine. -/
 def slantCut (cos sin : Surd) : Solid :=
   prim [(.cyl o zAxis 9, false), (.plane (-zAxis) 10, false), (.plane (vec (-sin) 0 cos) 0, false)] (some ⟨(-3, -3, -10), (3, 3, 9)⟩)
-/-- Its area, and its mean curvature integral: 10 π from the wall, 3 π² / 2 from the bottom rim, and from the slanted rim half the
-integral along it of the angle between the two faces' outward normals. A point and the one opposite it together make half a turn, so
-that is `π / 4` times the rim's length. -/
+/-- Its area, and its mean curvature integral: 10 π from the wall, 3 π² / 2 from the bottom rim, and from the slanted rim half
+the integral along it of the angle between the two faces' outward normals. A point and the one opposite it together make half a
+turn, so that is `π / 4` times the rim's length. -/
 def slantArea (cos : Surd) : Val := 69 * π + (9 / cos) * π
 def slantBend (cos : Surd) : Val := 10 * π + (3 / 2 : Surd) * π * π + (1 / 4 : Surd) * π * oval (3 / cos) 3
 
-/-- The oblate spheroid's area (6 around, 3 along the axis) and the integral of half its two principal curvatures over it; and the prolate one's (3 and 6). -/
+/-- The oblate spheroid's area (6 around, 3 along the axis) and the integral of half its two principal curvatures over it; and
+the prolate one's (3 and 6). -/
 def flatArea : Val := 72 * π + 12 * √3 * π * ln (2 + √3)
 def flatBend : Val := 6 * π + 8 * √3 * π * π / 3
 def longArea : Val := 18 * π + 8 * √3 * π * π
@@ -200,7 +202,8 @@ def squareToRound (k : Surd) : Solid :=
     prim [(s, !f)] none \ prim [(.horn a (p - up) (q - up) (up - a), false)] none
   frame \ (cut a p q ∪ cut b q r ∪ cut c r s ∪ cut d s p)
 where up' (k : Surd) : Rat := (Iv.ofSurd (40 * k)).hi
-/-- `4 √37 · 100` for the four walls, and for each cone `½ ∫ |x × dx|` around its quarter: `√(900 + (15 - 20 √2 cos ψ)²)`, `ψ` from the middle. -/
+/-- `4 √37 · 100` for the four walls, and for each cone `½ ∫ |x × dx|` around its quarter: `√(900 + (15 - 20 √2 cos ψ)²)`,
+`ψ` from the middle. -/
 def squareToRoundArea : Val :=
   1600 + 225 * π + Val.ofSurd (400 * √37) + 60 * (Val.swing .one 800 (-600 * √2) 1125 (√2 / 2) 1).toOption.getD 0
 

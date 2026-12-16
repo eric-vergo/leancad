@@ -1,16 +1,16 @@
 /-
-Solids as recipes: what is within given surfaces, joined, cut and met.
+Solids as recipes: what is inside given surfaces, combined by union, difference and intersection.
 -/
 import LeanKernel.Curve
 namespace LeanKernel
 
 inductive Solid where
-  /-- The points within every surface, or out of those marked `true`; the box holds it all. -/
+  /-- The points inside every surface, or outside those marked `true`; the box contains all of it. -/
   | prim (sides : List (Surf × Bool)) (box : Option Box)
   | union (a b : Solid)
   | inter (a b : Solid)
   | diff (a b : Solid)
-  /-- What was asked for is no solid, and why: nothing made with it is one either. -/
+  /-- What was requested is not a solid, and why: nothing built from it is one either. -/
   | refused (why : String)
 deriving Repr, Inhabited
 
@@ -20,7 +20,7 @@ instance : Union Solid := ⟨union⟩
 instance : Inter Solid := ⟨inter⟩
 instance : SDiff Solid := ⟨diff⟩
 
-/-- Whether the recipe holds a point. -/
+/-- Whether the recipe contains a point. -/
 def holds : Solid → P3 → Bool
   | prim sides _, p => sides.all fun (s, flip) => if flip then s.side p ≥ 0 else s.side p ≤ 0
   | union a b, p => a.holds p || b.holds p
@@ -30,7 +30,7 @@ def holds : Solid → P3 → Bool
 
 /-! ### Placing -/
 
-/-- The recipe with each surface and box changed. -/
+/-- The recipe with each surface and box transformed. -/
 def mapped (f : Surf → Res (Surf × Bool)) (g : Box → Box) : Solid → Res Solid
   | prim sides box => do
     return prim (← sides.mapM fun (s, flip) => do let (t, turn) ← f s; return (t, flip != turn)) (box.map g)
@@ -42,7 +42,7 @@ def mapped (f : Surf → Res (Surf × Bool)) (g : Box → Box) : Solid → Res S
 /-- `x·i + y·j + z·k` -/
 def _root_.LeanKernel.V3.way {α : Type} [Arith α] (i j k v : V3 α) : V3 α := i.smul v.x + j.smul v.y + k.smul v.z
 
-/-- A surface carried by a frame of three ways of one length `l`, square to each other, `l2` its square. -/
+/-- A surface transformed by a frame of three mutually perpendicular vectors of equal length `l`, with `l2` its square. -/
 def _root_.LeanKernel.Surf.placed (s : Surf) (o i j k : P3) (l2 l : Surd) : Surf :=
   let way := V3.way i j k
   let at_ := fun (p : P3) => o + way p
@@ -65,8 +65,8 @@ def _root_.LeanKernel.Surf.placed (s : Surf) (o i j k : P3) (l2 l : Surd) : Surf
   | .spun c a q => .spun (at_ c) (way a) ⟨q.xx, q.xy * l, q.yy * l2, q.x * l, q.y * l2, q.o * l2⟩
   | .saddle c u v w => .saddle (at_ c) (way u) (way v) (way w)
 
-/-- `(x, y, z)` carried to `o + x·i + y·j + z·k`: `i`, `j`, `k` of one length, square to each
-other. Their length scales the solid. -/
+/-- `(x, y, z)` mapped to `o + x·i + y·j + z·k`: `i`, `j`, `k` of equal length and mutually
+perpendicular. Their length scales the solid. -/
 def placed (s : Solid) (o i j k : P3) : Res Solid := do
   let l2 := i.dot i
   if j.dot j != l2 || k.dot k != l2 || !(i.dot j).isZero || !(j.dot k).isZero || !(k.dot i).isZero then
@@ -84,7 +84,7 @@ def placed (s : Solid) (o i j k : P3) : Res Solid := do
 def moved (s : Solid) (o : P3) : Res Solid := s.placed o (vec 1 0 0) (vec 0 1 0) (vec 0 0 1)
 def scaled (s : Solid) (k : Surd) : Res Solid := s.placed (vec 0 0 0) (vec k 0 0) (vec 0 k 0) (vec 0 0 k)
 
-/-- A box that holds it, where those of its parts tell one: of a union, only where both are held. -/
+/-- A box that contains it, where its parts give one: for a union, only where both have one. -/
 def extent : Solid → Option Box
   | .prim _ b => b
   | .union a b => do return (← a.extent).join (← b.extent)
@@ -92,13 +92,13 @@ def extent : Solid → Option Box
   | .diff a _ => a.extent
   | .refused _ => none
 
-/-- The boxes of its parts that have one. They tell how large a thing it is of, and may not hold it. -/
+/-- The boxes of those of its parts that have one. They indicate the scale of the object, and may not contain it. -/
 def boxes : Solid → List Box
   | .prim _ b => b.toList
   | .union a b | .inter a b | .diff a b => a.boxes ++ b.boxes
   | .refused _ => []
 
-/-- Why it is no solid, if any part of it was refused. -/
+/-- Why it is not a solid, if any part of it was refused. -/
 def no : Solid → Option String
   | .prim .. => none
   | .union a b | .inter a b | .diff a b => a.no <|> b.no
@@ -106,7 +106,7 @@ def no : Solid → Option String
 
 end Solid
 
-/-- A recipe over numbered surfaces: `lit i flip` is within surface `i`, or out of it. -/
+/-- A recipe over numbered surfaces: `lit i flip` is inside surface `i`, or outside it. -/
 inductive Rule where
   | lit (i : Nat) (flip : Bool)
   | all (l : List (Nat × Bool))
@@ -122,11 +122,11 @@ def Rule.eval (within : Nat → Bool) : Rule → Bool
   | and a b => a.eval within && b.eval within
   | but a b => a.eval within && !b.eval within
 
-/-- The different surfaces of a recipe, each with the places in which its side can matter. -/
+/-- The distinct surfaces of a recipe, each with the regions in which its side can matter. -/
 abbrev Table := List (Surf × List Place)
 
-/-- A surface's number in the table and whether it faces the other way, the table grown by it
-where it is new. -/
+/-- A surface's index in the table and whether it faces the opposite way, with the table extended
+by it where it is new. -/
 def Table.put (s : Surf) (at_ : Option Place) : Table → Table × Nat × Bool
   | [] => ([(s.short, at_.toList)], 0, false)
   | (t, l) :: rest =>
@@ -136,7 +136,7 @@ def Table.put (s : Surf) (at_ : Option Place) : Table → Table × Nat × Bool
       let (rest, i, flip) := put s at_ rest
       ((t, l) :: rest, i + 1, flip)
 
-/-- A place that holds all of a recipe. -/
+/-- A region that contains the whole recipe. -/
 def Solid.place : Solid → Option Place
   | .prim sides box => (⟨none, []⟩ : Place).meet ⟨box, sides.filterMap fun (s, flip) => match s with
     | .plane n d => some (if flip then Place.half (-n) (-d) else Place.half n d)
@@ -150,8 +150,8 @@ def Solid.place : Solid → Option Place
   | .diff a _ => a.place
   | .refused _ => none
 
-/-- The recipe over its numbered surfaces. Outside of `limit` it does not matter: what is met
-with another matters in the other only, and what is cut in what it is cut from. -/
+/-- The recipe over its numbered surfaces. Outside `limit` nothing matters: a part intersected
+with another matters only inside the other, and a part subtracted only inside what it is subtracted from. -/
 def Solid.number (limit : Option Place) (tab : Table) : Solid → Table × Rule
   | .prim sides box =>
     let own := do (← limit).meet (← (Solid.prim sides box).place)
