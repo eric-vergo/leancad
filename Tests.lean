@@ -301,6 +301,9 @@ def handChecks : List (String × Res Solid × Val) :=
       ((← (b 0 0 0 10 10 10).placed (vec 1 2 3) (vec (3 / 5) (4 / 5) 0) (vec (-(4 / 5)) (3 / 5) 0) (vec 0 0 1)).bevelledTo
         (fun p => 3 * p.x + 4 * p.y == 61 && 3 * p.y - 4 * p.x == 52) (fun _ => false) (fun p => let z := p.z - 3; .two (z / 5) (3 - z / 5))),
      n 1000 - n (25 / 3)),
+   ("what an elliptic cylinder and a round one as broad share", do
+      return (← (BrepBench.ovalDrum 3 2).moved (vec 0 0 (-5))) ∩ c (-9) 0 0 9 0 0 2, n 64),
+   ("a square of 60 blended into a disc over it", .ok (BrepBench.squareToRound (3 / 2)), n (28000 * 27 / 8) + n (2250 * 27 / 8) * π),
    ("a ring of elliptic section", ovalRing 10 0, 300 * π * π),
    ("a box with such a ring in it", do return b (-20) (-20) (-5) 20 20 5 \ (← ovalRing 10 0), n 16000 - 300 * π * π),
    ("half of such a ring", do return (← ovalRing 10 1) ∩ halfSpace (vec 0 0 1) 1, 150 * π * π),

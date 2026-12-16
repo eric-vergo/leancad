@@ -213,8 +213,11 @@ import BrepBench.geometry.saddle_drum_bored
 import BrepBench.geometry.spindle_torus
 import BrepBench.geometry.torus_nearly_horn
 import BrepBench.loft.square_to_octagon
+import BrepBench.loft.square_to_round
+import BrepBench.loft.square_to_round_three_times_larger
 import BrepBench.nurbs.drum_in_a_nurbs_sleeve
 import BrepBench.nurbs.flat_bspline_slabs_united
+import BrepBench.nurbs.folded_patch_notched_at_its_rim
 import BrepBench.nurbs.groin_vault
 import BrepBench.nurbs.lens_of_two_nurbs_balls
 import BrepBench.nurbs.vault_tangent_plane
@@ -717,8 +720,11 @@ def all : List Case := case_files
   geometry.spindle_torus
   geometry.torus_nearly_horn
   loft.square_to_octagon
+  loft.square_to_round
+  loft.square_to_round_three_times_larger
   nurbs.drum_in_a_nurbs_sleeve
   nurbs.flat_bspline_slabs_united
+  nurbs.folded_patch_notched_at_its_rim
   nurbs.groin_vault
   nurbs.lens_of_two_nurbs_balls
   nurbs.vault_tangent_plane

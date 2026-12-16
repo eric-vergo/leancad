@@ -5,9 +5,7 @@ namespace BrepBench.geometry.periodic_bspline_prism
 
 /-- A prism on a periodic spline of the second degree, whose poles are a square's corners: four parabolas from side to side. -/
 def solid (_ : Unit) : Res Solid :=
-  let part := fun (x y : Surd) => block (vec (if x.sign < 0 then x else 0) (if y.sign < 0 then y else 0) 0) (vec (if x.sign < 0 then 0 else x) (if y.sign < 0 then 0 else y) 10) ∩
-    parabolic (x, 0) (x, y) (0, y)
-  .ok (unions [part 10 10, part (-10) 10, part (-10) (-10), part 10 (-10)])
+  .ok (extrudePath (0, 10) [.bend (-10, 10) 1 (-10, 0), .bend (-10, -10) 1 (0, -10), .bend (10, -10) 1 (10, 0), .bend (10, 10) 1 (0, 10)] 0 10)
 
 def volume (_ : Unit) : Val := 10 * (400 - 4 * 50 / 3)
 

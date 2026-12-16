@@ -377,7 +377,7 @@ def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
     let far := Iv.ofSurd (v.dot v / 4) * overIv (lengthOf w)
     let d ← put ("VECTOR(''," ++ ref (← direction (u.cross w)) ++ ",1.)")
     let g ← put ("PARABOLA(''," ++ ref f ++ "," ++ (← real far) ++ ")")
-    return (← put ("SURFACE_OF_LINEAR_EXTRUSION(''," ++ ref g ++ "," ++ ref d ++ ")"), true)
+    return (← put ("SURFACE_OF_LINEAR_EXTRUSION(''," ++ ref g ++ "," ++ ref d ++ ")"), false)
   | .horn c u w m => do
     -- Lines from its tip to the ellipse, which goes by the nine poles of a circle.
     let h := root 2 * Surd.ofRat (1 / 2)

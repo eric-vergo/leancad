@@ -171,6 +171,7 @@ formula and the kernel tells exactly; the whole bench has the rest.
 
 ## Where it is not exact
 
+- (Two surfaces of the second degree that cross in plane curves are found to, by the two planes there are among all `s - λ t`.)
 - A crossing that is no line, circle, ellipse, parabola or hyperbola, or a hyperbola whose asymptotes take a root within a root,
   is followed in floating point, good to about 10⁻⁹,
   and so are the corners where such a curve is met. Where a line, circle or ellipse is met at a place

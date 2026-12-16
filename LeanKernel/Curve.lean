@@ -668,13 +668,68 @@ def planeHorn (n : P3) (d : Surd) (c u w m : P3) : Res (Option (List Curve)) := 
     return some (if off.isZero then [.line c foot] else [.line c (foot + aside), .line c (foot - aside)])
   if x.isZero && y.isZero then
     return some (if z.isZero then [] else [.ellipse (c + m.smul (s / z)) (u.smul (s / z)) (w.smul (s / z))])
-  return none
+  if z.isZero then return none
+  -- At `p` along `(x, y)` and `q` square to that, `p² + q² = ((s - r p) / z)²`: an ellipse if it leans on it by less than the cone does.
+  let r2 := x * x + y * y
+  let k := 1 - r2 / (z * z)
+  if k.sign ≤ 0 then return none
+  let at_ := fun (a b : Surd) => u.smul a + w.smul b - m.smul ((x * a + y * b) / z)
+  let far := s / (z * (← rootOf "a plane's ellipse on a leaning cone" r2))
+  let mid := -(s / (z * z * k))
+  return some [.ellipse (c + m.smul (s / z) + at_ (x * mid) (y * mid)) (at_ (x * far / k) (y * far / k))
+    ((at_ (-y * far) (x * far)).smul (← rootOf "a plane's ellipse on a leaning cone" k).inv)]
 
 /-- Where a bead is `p + q t` off its ellipse at a height of `t` lengths of its `a`. -/
 def beadMeets (c u w a : P3) (outer : Bool) (p q : Surd) : Res (List Curve) := do
   let s ← Curve.beadOff u a outer
   let l ← Curve.roots (q * q + s * s) (2 * ((p - s) * q)) ((p - s) * (p - s) - s * s)
   (l.filter fun t => Curve.onBead s t (p + q * t)).mapM fun t => Curve.aside (c + a.smul t) u w (p + q * t)
+
+/-- The planes that two surfaces of the second degree cross in, if all they share is in such: of all `s - λ t` there is one that is two
+planes, where what tells whether one is a cone, a square in `λ` of twice the degree, is zero twice over. -/
+def Surf.planesOf (s t : Surf) : Res (Option (List (P3 × Surd))) := do
+  let quadric := fun (s : Surf) => s matches .sphere .. | .cyl .. | .cone .. | .quad .. | .tube .. | .trough .. | .horn .. | .egg .. | .saddle ..
+  if !(quadric s && quadric t) then return none
+  let ways := [vec 1 0 0, vec 0 1 0, vec 0 0 1]
+  let half := Surd.ofRat (1 / 2)
+  let entry := fun (s : Surf) =>
+    let f := fun (p : P3) => s.poly p
+    let z := f (vec 0 0 0)
+    let one := ways.map fun e => (f e, f (-e))
+    ((List.range 4).map fun i => (List.range 4).map fun j =>
+      match ways[i]?, ways[j]?, one[i]?, one[j]? with
+      | some e, some g, some (x, x'), some (y, _) => if i = j then (x + x') * half - z else (f (e + g) - x - y + z) * half
+      | some _, none, some (x, x'), _ | none, some _, _, some (x, x') => (x - x') * half * half
+      | _, _, _, _ => z).toArray
+  let (m, n) := (entry s, entry t)
+  let of := fun (l : Array (List Surd)) (i j : Nat) => ((l.getD i []).getD j 0 : Surd)
+  let rec det : Nat → List Nat → Nat → Poly
+    | 0, _, _ => .const 1
+    | k + 1, cols, row => ((cols.zipIdx.map fun (c, i) =>
+        ((⟨[of m row c, -(of n row c)]⟩ : Poly).mul (det k (cols.erase c) (row + 1))).scale (if i % 2 = 0 then 1 else -1)).foldl Poly.add ⟨[]⟩)
+  let p := det 4 [0, 1, 2, 3] 0
+  if p.isZero then return none
+  let .ok l := solved 5 ((Poly.chain p p.deriv).getLast?.getD p) | return none
+  l.findSomeM? fun x => do
+    let on := fun (i j : Nat) => of m i j - x * of n i j
+    let all := List.range 4
+    let row := fun (i : Nat) => all.map (on i)
+    let planes := fun (l : List (List Surd)) => some (l.filterMap fun r =>
+      match r with | [a, b, c, d] => let n := vec a b c; if n.isZero then none else some (n, -d) | _ => none)
+    match all.find? fun i => !(on i i).isZero with
+    | some i =>
+      -- (`mᵢᵢ` times it is the square of its row less the form `rest`, which is to be a square too.)
+      let rest := fun (j k : Nat) => on i j * on i k - on i i * on j k
+      match all.find? fun k => !(rest k k).isZero with
+      | none => return if all.all fun j => all.all fun k => (rest j k).isZero then planes [row i] else none
+      | some k =>
+        if !(all.all fun a => all.all fun b => (rest a b * rest k k - rest k a * rest k b).isZero) then return none
+        if (rest k k).sign < 0 then return none
+        let by_ := (← rootOf "two planes" (rest k k)).inv
+        return planes [all.map fun j => on i j + by_ * rest k j, all.map fun j => on i j - by_ * rest k j]
+    | none =>
+      let some (i, j) := all.findSome? fun i => (all.find? fun j => !(on i j).isZero).map (i, ·) | return none
+      return if all.all fun a => all.all fun b => (on i a * on j b + on j a * on i b - on i j * on a b).isZero then planes [row i, row j] else none
 
 /-- The curves two different surfaces cross in; none where they are not all lines, circles and
 ellipses, or not known here. -/
@@ -867,16 +922,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
       return some (← planeSphere (n.smul 2) (r2 - r2' + c'.dot c' - c.dot c) c r2)
     | .cyl c a r2, .cyl c' a' r2' =>
       let w := c' - c
-      if !a.parallel a' then
-        -- Of one radius, with axes that meet: across the two planes between them.
-        if r2 != r2' || !(w.dot (a.cross a')).isZero then return none
-        let k ← rootOf "two cylinders' axes" (a.dot a / a'.dot a')
-        let x := a.cross a'
-        let o := c + a.smul ((w.cross a').dot x / x.dot x)
-        let one := fun (n : P3) => cylAslant n (n.dot o) c a r2
-        match ← one (a - a'.smul k), ← one (a + a'.smul k) with
-        | some l, some m => return some (l ++ m)
-        | _, _ => return none
+      if !a.parallel a' then return none
       let d := w - a.smul (w.dot a / a.dot a)
       let d2 := d.dot d
       if d2.isZero then return some []
@@ -885,12 +931,6 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
       pair ((r2 - s * s * d2) / b.dot b) "two cylinders' lines" fun off =>
         line (c + d.smul s + b.smul off) a
     | .cone c a k2, .cone c' a' k2' =>
-      if c != c' && k2 == k2' && a.parallel a' then
-        -- Of one angle and upright alike, they differ by a plane.
-        let f := fun (p : P3) => (Surf.cone c a k2).poly p - (Surf.cone c' a' k2').poly p
-        let f0 := f (vec 0 0 0)
-        let n := vec (f (vec 1 0 0) - f0) (f (vec 0 1 0) - f0) (f (vec 0 0 1) - f0)
-        return ← planeCone n (-f0) c a k2
       if c != c' || k2 != k2' then return none
       -- One apex and one angle: in the plane between their axes.
       let n := a - a'.smul (← rootOf "two cones' axes" (a.dot a / a'.dot a'))
@@ -938,6 +978,10 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
       return some [← Curve.mkCircle o (a.cross w) r2]
     return none
   | _, _ => pure ()
-  if rank s ≤ rank t then go s t else go t s
+  if let some l ← if rank s ≤ rank t then go s t else go t s then return some l
+  let some planes ← s.planesOf t | return none
+  let some l := (← planes.mapM fun (n, d) => go (.plane n d) s).mapM id | return none
+  -- (A cone's other half is none of it.)
+  return some (l.flatten.filter fun g => g matches .line .. || (t.side (g.point (if g matches .bow .. then .t 1 else .turn 1 0))) = 0)
 
 end LeanKernel

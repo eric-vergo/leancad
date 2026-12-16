@@ -184,6 +184,26 @@ def domed (a b h : Surd) : Val :=
   let s := √(a * a + b * b + h * h)
   let part := fun (a b : Surd) => Val.ofSurd (a * (a * a + 3 * h * h) / 6) * ln ((b + s) / √(a * a + h * h))
   Val.ofSurd (a * b * s / 3) + part a b + part b a - Val.ofSurd (h ^ 3 / 3) * (π / 2 - acos (a * b / √((a * a + h * h) * (b * b + h * h))))
+/-- All that is between a square of side `40 k` and a disc of radius `15 k` level above its middle, `30 k` up: walls from the square's
+sides to where the disc is nearest to them, and at the corners leaning cones. -/
+def squareToRound (k : Surd) : Solid :=
+  let turn := fun (p : P3) => vec (-p.y) p.x p.z
+  let half := fun (p q r s : P3) => let n := (q - p).cross (r - p); ((.plane n (n.dot p), decide ((n.dot (s - p)).sign > 0)) : Surf × Bool)
+  let up := vec 0 0 (30 * k)
+  let round := fun (a : P3) => (a, turn a, turn (turn a), turn (turn (turn a)))
+  let (a, b, c, d) := round (vec (20 * k) (20 * k) 0)
+  let (p, q, r, s) := round (up + vec (15 * k) 0 0)
+  let level := [((.plane (vec 0 0 1) (30 * k), false) : Surf × Bool), (.plane (vec 0 0 1) 0, true)]
+  let frame := prim ([half d a p o, half a b q o, half b c r o, half c d s o] ++ level) (some ⟨(-up' k, -up' k, 0), (up' k, up' k, up' k)⟩)
+  -- (At each corner what is beyond its two places on the disc, but for the cone.)
+  let cut := fun (a p q : P3) => let (s, f) := half a p q up
+    prim [(s, !f)] none \ prim [(.horn a (p - up) (q - up) (up - a), false)] none
+  frame \ (cut a p q ∪ cut b q r ∪ cut c r s ∪ cut d s p)
+where up' (k : Surd) : Rat := (Iv.ofSurd (40 * k)).hi
+/-- `4 √37 · 100` the four walls, and of each cone `½ ∫ |x × dx|` round its quarter: `√(900 + (15 - 20 √2 cos ψ)²)`, `ψ` from the middle. -/
+def squareToRoundArea : Val :=
+  1600 + 225 * π + Val.ofSurd (400 * √37) + 60 * (Val.swing .one 800 (-600 * √2) 1125 (√2 / 2) 1).toOption.getD 0
+
 /-- A rod of radius `r` along the z axis, its top rim worked to a quarter of an ellipse, `a` across the top and `b` down the side. -/
 def pin (r h a b : Surd) : Res Solid :=
   (Solid.cylinder o (vec 0 0 h) r).blended (atHeight h) (fun | .plane .. => true | _ => false) (.two a b) (1 / 2)
