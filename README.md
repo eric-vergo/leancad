@@ -204,6 +204,8 @@ Proved, on Lean's three standard axioms (`proofs/`):
   polynomial, times a number not nothing.
 - `way_line`, `way_parabola`, `way_hyperbola`, `way_cube`, `way_ellipse`: the way `Curve.way` gives at a place is the derivative
   there of the curve's point, as a function of the place.
+- `bend_parabola`, `bend_hyperbola`, `bend_cube`, `bend_ellipse`: the bend `Curve.bend` gives is the rate of the way over the
+  way's length squared.
 - `turnAt_spec`, `lineAt_spec`: where on a circle, an ellipse or a line `at?` says a point is puts the curve at the point, and
   every point of one is found, its half axes leaning to each other or not.
 - `squared_spec`: the half axes `squared` gives of an ellipse are its own: the given two turned together (so the same ellipse),

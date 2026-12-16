@@ -179,7 +179,8 @@ def way : Curve → At → P3
   | traced g, .t s => F3.exact (g.at_ (Surd.float s)).2
   | traced g, _ => (g.knots.head?.map (·.2)).getD (vec 0 0 0)
 
-/-- How it bends at a place: the rate of its way, to the length of one, across it. Not told of one followed. -/
+/-- How it bends at a place: the rate of its way, over the way's length squared. Its part across the way is the rate the way's
+direction turns at along the curve, and only that part is asked of it. Not told of one followed. -/
 def bend : Curve → At → Option P3
   | line .., _ => some (vec 0 0 0)
   | traced _, _ | beside .., _ => none
@@ -191,8 +192,8 @@ def bend : Curve → At → Option P3
       let v := g.way x
       some (w.smul ((if back then 2 * (t * t * t).inv else 2) / v.dot v))
     | cube _ v w _, .t t =>
-      let d := g.way x; let e := v.smul 2 + w.smul (6 * t)
-      some ((e - d.smul (e.dot d / d.dot d)).smul (d.dot d).inv)
+      let d := g.way x
+      some ((v.smul 2 + w.smul (6 * t)).smul (d.dot d).inv)
     | _, _ => none
 
 /-- A closed curve's centre and the two half axes it goes round by. -/
