@@ -5,12 +5,7 @@ namespace BrepBench.swept.bar_swung_partway_into_ring_sector
 
 /-- A small bar swung half way through a ring's part. -/
 def solid (_ : Unit) : Res Solid :=
-  do
-    -- What has passed where it stops: up to its middle plane the ring between its inner face and its outer edges, and ahead of
-    -- that what is in front of its inner face, as far out as those edges and as far on as its side.
-    let passed := (revolve [(10, -0.6), (√121.25, -0.6), (√121.25, 0.6), (10, 0.6)]).sector (cosd 30) (sind 30)
-    let ahead := drill 0 0 (√121.25) (-0.6) 0.6 ∩ block (vec 10 0 (-0.6)) (vec 12 0.5 0.6)
-    return ringPart.cuts [passed, ← ahead.turned (cosd 30) (sind 30)]
+  do return ringPart \ (← (block (vec 10 (-0.5) (-0.6)) (vec 11 0.5 0.6)).turn o (vec 0 0 1) (degrees (-140)) (degrees 30))
 
 def volume (_ : Unit) : Val :=
   let R := √(121.25 : Surd)

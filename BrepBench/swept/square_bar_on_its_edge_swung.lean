@@ -5,10 +5,7 @@ namespace BrepBench.swept.square_bar_on_its_edge_swung
 
 /-- A square bar, standing on an edge of its side, swung a quarter turn about an axis beside it. -/
 def solid (_ : Unit) : Res Solid :=
-  do
-    -- Where it starts and where it stops, and between them all that its widest level passes.
-    let bar := extrude [(4, 0), (6, -2), (8, 0), (6, 2)] 0 3
-    return unions [bar, (revolve [(4, 0), (8, 0), (8, 3), (4, 3)]).sector 0 1, ← bar.turned 0 1]
+  (extrude [(4, 0), (6, -2), (8, 0), (6, 2)] 0 3).turn o (vec 0 0 1) (1, 0) (0, 1)
 
 def volume (_ : Unit) : Val := 3 * (8 + π / 2 * (8 ^ 2 - 4 ^ 2) / 2)
 

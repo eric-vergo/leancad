@@ -725,9 +725,17 @@ def measure (f : Face) : Res Part := do
     -- (x - c) · n dA = (ρ² - h ρρ') dh to a radian round, `ρ²` a square in `h`.
     let a2 := a.dot a
     let len ← rootOf "a quadric's axis" a2
-    let rounds ← all.mapM fun e => match e.edge.curve, e.edge.ends with
-      | .circle o _ .., none => .ok (a.dot (o - c) / a2, turnAbout a e)
-      | _, _ => throw "a quadric's face with corners is not measured"
+    -- (Along an edge in a plane through the axis it does not turn: by Green's theorem, in the height and the turn, it adds nothing.)
+    let flat := fun (o n : P3) => (n.dot a).isZero && (n.dot (o - c)).isZero
+    let meridian := fun (g : Curve) => match g with
+      | .line p v => ((a.cross v).dot (p - c)).isZero
+      | .bow o u w _ => flat o (u.cross w)
+      | g => (g.frame?.map fun (o, u, w) => flat o (u.cross w)).getD false
+    let rounds ← (all.filter (!meridian ·.edge.curve)).mapM fun e => match e.edge.curve with
+      | .circle o b .. => if a.parallel b && ((o - c).cross a).isZero then .ok (a.dot (o - c) / a2, turnAbout a e)
+        else throw "a quadric's face with a circle aslant on it is not measured"
+      | _ => throw "a quadric's face with an edge aslant on it is not measured"
+    if rounds.isEmpty && !all.isEmpty then throw "a quadric's face between its own sections alone is not measured"
     -- Where it comes to its axis: `low` and `high` the two heights.
     let (low, high) ← do
       if s.isZero then pure (-(p / q), -(p / q)) else
@@ -736,7 +744,7 @@ def measure (f : Face) : Res Part := do
           let root ← rootOf "a quadric's vertex" root
           let x := (-q - root) / (2 * s); let y := (-q + root) / (2 * s)
           pure (if (x - y).sign < 0 then (x, y) else (y, x))
-    let turn := (Val.sum (all.map (turnAbout a)))
+    let turn := (Val.sum (rounds.map (·.2)))
     -- (An edge with the face above it runs forward about the axis, seen from out of it: that
     -- face is closed above by a vertex, and one below its edge by one below.)
     let tips : List (Surd × Bool) :=
@@ -748,7 +756,9 @@ def measure (f : Face) : Res Part := do
     let over := fun (up : Surd → Res Val) => do
       let edges ← rounds.mapM fun (h, t) => do return (← up h) * t
       let ends ← tips.mapM fun (h, top) => do return signed top (← up h)
-      return -(Val.sum edges) + signed f.out (2 * Val.pi * Val.sum ends)
+      -- (A tip closes as much of a turn as its edges go round, all of one where it has none.)
+      let whole := if all.isEmpty then 2 * Val.pi else signed (turn.enclose.lo > 0) turn
+      return -(Val.sum edges) + signed f.out (whole * Val.sum ends)
     -- ∫ p + q h + s h² - h (q / 2 + s h) dh
     let about ← over fun h => .ok (Val.ofSurd (p * h + q * h * h / 4))
     -- ρ √(a² + ρ'²) dh: the root of a square in `h`.

@@ -116,6 +116,7 @@ then `import LeanKernel`, or `import Proofs.Recipe` for `volume_mem`, `fit` and 
 | `Ops.lean`, `Step.lean` | Blocks, balls, extrusion, revolution, placing; STEP |
 | `Draw.lean` | A solid as a picture, by lines of sight, in floating point |
 | `Carried.lean` | What a turned tool passes through, carried along lines and arcs square to its axis |
+| `Spin.lean` | What a solid of convex parts with flat sides passes through as it turns about a line, a whole turn or part of one |
 | `Net.lean`, `Sweep.lean`, `Carry.lean`, `Roll.lean`, `Follow.lean`, `Knit.lean`, `Loft.lean` and what is built on them | Sweeps, screws, lofts, splines, threads and rounds of any run of edges: solids bounded by sheets, all in floating point, with tolerances. It is most of the code, and nothing of it is exact or proved |
 | `BrepBench/` | Cases of [brep-bench](https://github.com/bmander/brep-bench), [a file to each](#cases-of-brep-bench) |
 
