@@ -354,6 +354,27 @@ theorem placed_spec {s : Surf} (hs : s.Fit) {o i j k : P3} {l2 l : Surd} (ho : o
       rw [a1, a2, a3]
     change SignType.sign _ = SignType.sign _
     rw [e]
+  | eave c u w a =>
+    have g : ∀ {u : P3}, u.Fit → (1 / (V3.way i j k u).dot (V3.way i j k u)).val *
+        (V3.way i j k u).real.dot (V3.way i.real j.real k.real (p - c.real)) = (1 / u.dot u).val * u.real.dot (p - c.real) := by
+      intro u hu
+      rw [W hu, f.dot, val_inv (fit_dot (F hu) (F hu)), dd hu hu, val_inv (fit_dot hu hu)]
+      rcases eq_or_ne (u.dot u).val 0 with z | z
+      · rw [z]; simp
+      · field_simp
+    obtain ⟨hc, hu, hw, ha⟩ := hs
+    have q := fun {a b : P3} (ha : a.Fit) (hb : b.Fit) => (Surd.div_spec (fit_dot ha ha) (fit_dot hb hb)).1
+    have ratio : ((V3.way i j k w).dot (V3.way i j k w) / (V3.way i j k u).dot (V3.way i j k u)).val = (w.dot w / u.dot u).val := by
+      rw [(Surd.div_spec (fit_dot (F hw) (F hw)) (fit_dot (F hu) (F hu))).2, (Surd.div_spec (fit_dot hw hw) (fit_dot hu hu)).2,
+        dd hw hw, dd hu hu, mul_div_mul_left _ _ n0]
+    have e : Surf.eaved (V3.way i j k u) (V3.way i j k w) (V3.way i j k a) (o.real + V3.way i.real j.real k.real p - (o + V3.way i j k c).real) =
+        Surf.eaved u w a (p - c.real) := by
+      have a1 := g hu; have a2 := g hw; have a3 := g ha
+      rw [A hc, way_sub]
+      simp only [Surf.eaved, of_real]
+      simp only [Arith.of] at a1 a2 a3 ⊢
+      rw [a1, a2, a3, parallel_same (q (F hw) (F hu)) (q hw hu) ratio]
+    simp only [Surf.sideAt, Surf.placed, of_real, e]
   | plate c u w s =>
     have g : ∀ {u : P3}, u.Fit → (1 / (V3.way i j k u).dot (V3.way i j k u)).val *
         (V3.way i j k u).real.dot (V3.way i.real j.real k.real (p - c.real)) = (1 / u.dot u).val * u.real.dot (p - c.real) := by

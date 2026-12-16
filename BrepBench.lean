@@ -54,6 +54,8 @@ import BrepBench.chamfer.capped_frustum_rim_distance_2_angle_45
 import BrepBench.chamfer.cube_all_edges
 import BrepBench.chamfer.cube_all_edges_mitered
 import BrepBench.chamfer.cylinder_rim_to_point
+import BrepBench.chamfer.elliptic_cylinder_rim
+import BrepBench.chamfer.elliptic_hole_rim
 import BrepBench.chamfer.half_round_groove_knife_edges
 import BrepBench.chamfer.hemisphere_rim_chamfered_to_its_center
 import BrepBench.chamfer.hemisphere_rim_distance_1_angle_45
@@ -547,6 +549,8 @@ def all : List Case := case_files
   chamfer.cube_all_edges
   chamfer.cube_all_edges_mitered
   chamfer.cylinder_rim_to_point
+  chamfer.elliptic_cylinder_rim
+  chamfer.elliptic_hole_rim
   chamfer.half_round_groove_knife_edges
   chamfer.hemisphere_rim_chamfered_to_its_center
   chamfer.hemisphere_rim_distance_1_angle_45

@@ -52,7 +52,7 @@ def Surf.plain (s : Surf) (p : V3 Iv) : Bool :=
   match s with
   | .cone c a _ => ((V3.of a).dot (p - V3.of c) : Iv).lo ≥ 0
   | .torus c _ R r => R.sign > 0 && (Surf.twice c R r p : Iv).lo ≥ 0
-  | .husk .. | .plate .. => false
+  | .husk .. | .plate .. | .eave .. => false
   | _ => true
 
 /-- No more and no less than the share of a box that is within a surface, or out of it if `flip`. -/

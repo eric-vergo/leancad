@@ -257,6 +257,17 @@ def handChecks : List (String × Res Solid × Val) :=
      8 * BrepBench.steiner (90 * π) (BrepBench.slantArea (root 2 / 2)) (BrepBench.slantBend (root 2 / 2)) 1),
    ("a cylinder cut aslant at both its ends, grown", leaning.grown 1,
      BrepBench.steiner (90 * π) (60 * π + (18 * root 2) * π) (10 * π + (1 / 2 : Surd) * π * BrepBench.oval (3 * root 2) 3) 1),
+   ("an elliptic cylinder drawn by its shorter half axis, mirrored, with its upper rim cut back", do
+      ((← (BrepBench.ovalDrum 3 5).placed (vec 1 2 3) (vec (3 / 5) (4 / 5) 0) (vec (4 / 5) (-(3 / 5)) 0) (vec 0 0 1)).bevelled
+        (fun p => p.z == 13) (fun _ => false) (.two 1 1)),
+     150 * π - n (1 / 2) * BrepBench.oval 5 3 + n (1 / 3) * π),
+   ("an elliptic cylinder's rims cut back 1 in and 2 along it", (BrepBench.ovalDrum 5 3).bevelled (fun _ => true)
+        (fun | .plane .. => true | _ => false) (.two 1 2),
+     150 * π - n 2 * BrepBench.oval 5 3 + n (4 / 3) * π),
+   ("an elliptic post on a plate, its root filled", do
+      (b (-9) (-9) (-2) 9 9 0 ∪ BrepBench.ovalDrum 5 3).bevelled (fun p => p.z == 0 && (p.x * p.x - 81).sign < 0 && (p.y * p.y - 81).sign < 0)
+        (fun _ => false) (.two 1 1),
+     n 648 + 150 * π + n (1 / 2) * BrepBench.oval 5 3 + n (1 / 3) * π),
    ("a box with a grown elliptic cylinder in it", do return b (-9) (-9) (-9) 9 9 19 \ (← (BrepBench.ovalDrum 3 5).grown 1),
      n (18 * 18 * 28) - BrepBench.steiner (150 * π) (30 * π + 10 * BrepBench.oval 5 3) (10 * π + (1 / 2 : Surd) * π * BrepBench.oval 5 3) 1),
    ("a ring and a slab on it, cut", .ok (cuts big [donut, b (-9) (-9) 1 9 9 2]), n (5832 - 324) - n 6 * π * π),
@@ -303,6 +314,9 @@ def refusals : List (String × Res Solid) :=
    ("an elliptic cylinder's parallel and a rod along it", do
      return (← (BrepBench.ovalDrum 5 3).shrunk 1) \ Solid.cylinder (vec 0 0 (-1)) (vec 0 0 11) 1),
    ("a grown elliptic cylinder cut aslant by its end", do return (← (BrepBench.ovalDrum 5 3).grown 1) ∩ halfSpace (vec 1 0 1) 10),
+   ("an elliptic rim cut back past where its normals meet", (BrepBench.ovalDrum 5 3).bevelled (fun p => p.z == 10) (fun _ => false) (.two 2 2)),
+   ("an elliptic cylinder with its rim cut back, cut through its middle", do
+     return (← (BrepBench.ovalDrum 5 3).bevelled (fun p => p.z == 10) (fun _ => false) (.two 1 1)) ∩ halfSpace (vec 1 0 0) 0),
    ("a cylinder cut aslant, grown, and less itself", do
      let s := BrepBench.slantCut (root 2 / 2) (root 2 / 2)
      return (← s.grown 1) \ s),

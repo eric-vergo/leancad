@@ -244,6 +244,31 @@ def turnedOn (c a : P3) (curve : Nat) : W Nat := do
   let axis ← put ("AXIS1_PLACEMENT(''," ++ ref (← point c) ++ "," ++ ref (← direction a) ++ ")")
   put ("SURFACE_OF_REVOLUTION(''," ++ ref curve ++ "," ++ ref axis ++ ")")
 
+/-- The curves beside an ellipse, each `s` of `u` out of it, as the poles of polynomials from the same place to the same: as many as follow
+them all to within the size's 10⁻¹¹. With how many, and how that is written as knots. -/
+def followed (o x y : F3) (l : List Float) : W (List (Array Net.Pt) × String × String) := do
+  let parts := fun (n : Nat) (s : Float) => ((List.range n).mapM fun (i : Nat) =>
+    let l := (Net.spots Net.usual).map fun t => let p := besideF o x y s (4 * quarter * (i.toFloat + t) / n.toFloat); (⟨p.x, p.y, p.z⟩ : Net.Pt)
+    if Net.strays Net.usual l < F3.len x * 1e-11 then some (Net.through (l.extract 0 (Net.usual + 1))) else none)
+  let found : Option (Nat × List (List (Array Net.Pt))) := (List.range 12).findSome? fun k => do
+    let n := 4 * 2 ^ k
+    return (n, ← l.mapM (parts n))
+  let some (n, l) := found | throw "a curve beside an ellipse that no polynomials follow"
+  let join := String.intercalate ","
+  return (l.map fun l => l.head! ++ (l.tail.toArray.flatMap fun p => p.extract 1 p.size),
+    join ((List.range (n + 1)).map fun i => toString (if i = 0 || i = n then Net.usual + 1 else Net.usual)),
+    join ((List.range (n + 1)).map fun i => toString i ++ "."))
+
+/-- A slope round an ellipse between two heights, in lengths of its `a`: straight across. -/
+def slope (c u w a : P3) (h k : Surd) : W Nat := do
+  let (o, x, y, z) := (P3.float c, P3.float u, P3.float w, P3.float a)
+  let (l, times, knots) ← followed o x y [-(Surd.float h), -(Surd.float k)]
+  let [p, q] := l | throw "a slope with no ends"
+  let up := fun (p : Net.Pt) (h : Surd) => let d := z.smul (Surd.float h); Net.point ⟨p.x + d.x, p.y + d.y, p.z + d.z⟩
+  let net ← (p.zip q).toList.mapM fun ((p, q) : Net.Pt × Net.Pt) => do return refs [← up p h, ← up q k]
+  put ("B_SPLINE_SURFACE_WITH_KNOTS(''," ++ toString Net.usual ++ ",1,(" ++ String.intercalate "," net ++ "),.UNSPECIFIED.,.F.,.F.,.F.,(" ++
+    times ++ "),(2,2),(" ++ knots ++ "),(0.,1.),.UNSPECIFIED.)")
+
 /-- The round of a plate's parallel, out of its brim from under it to over it: across it half a circle, as the quotient of two
 splines, its three poles by how far out it is and up; and along it polynomials, as many as follow both the brim and the way out of it
 to within the size's 10⁻¹¹. -/
@@ -252,16 +277,8 @@ def rounding (c u w : P3) (s : Surd) : W Nat := do
   let d := Surd.float s * F3.len x
   let up := (F3.unit (x.cross y)).smul d
   let pt := fun (p : F3) => (⟨p.x, p.y, p.z⟩ : Net.Pt)
-  let tol := F3.len x * 1e-11
-  let parts := fun (n : Nat) (s : Float) => ((List.range n).mapM fun (i : Nat) =>
-    let l := (Net.spots Net.usual).map fun t => pt (besideF o x y s (4 * quarter * (i.toFloat + t) / n.toFloat))
-    if Net.strays Net.usual l < tol then some (Net.through (l.extract 0 (Net.usual + 1))) else none)
-  let found : Option (Nat × List (Array Net.Pt) × List (Array Net.Pt)) := (List.range 12).findSome? fun k => do
-    let n := 4 * 2 ^ k
-    return (n, ← parts n 0, ← parts n (Surd.float s))
-  let some (n, brim, out) := found | throw "a plate's brim that no polynomials follow"
-  let one := fun (l : List (Array Net.Pt)) => l.head! ++ (l.tail.toArray.flatMap fun p => p.extract 1 p.size)
-  let brim := one brim; let out := one out
+  let (l, times, knots) ← followed o x y [0, Surd.float s]
+  let [brim, out] := l | throw "a plate with no brim"
   let b := pt up
   let h ← real (Iv.ofSurd (root 2 * Surd.ofRat (1 / 2)))
   let net ← (brim.zip out).toList.mapM fun ((p, q) : Net.Pt × Net.Pt) => do
@@ -269,8 +286,6 @@ def rounding (c u w : P3) (s : Surd) : W Nat := do
   let row := "(1.," ++ h ++ ",1.," ++ h ++ ",1.)"
   let join := String.intercalate ","
   let deg := toString Net.usual
-  let times := join ((List.range (n + 1)).map fun i => if i = 0 || i = n then toString (Net.usual + 1) else deg)
-  let knots := join ((List.range (n + 1)).map fun i => toString i ++ ".")
   put ("(BOUNDED_SURFACE()B_SPLINE_SURFACE(" ++ deg ++ ",2,(" ++ join net ++ "),.UNSPECIFIED.,.F.,.F.,.F.)" ++
     "B_SPLINE_SURFACE_WITH_KNOTS((" ++ times ++ "),(3,2,3),(" ++ knots ++ "),(0.,1.,2.),.UNSPECIFIED.)" ++
     "GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_SURFACE((" ++ join (net.map fun _ => row) ++ "))REPRESENTATION_ITEM('')SURFACE())")
@@ -483,7 +498,7 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
         let a := F3.unit (back p); let (e, g) := frameF a
         let flat := fun (q : F3) => let d := back q; let k := 1 / (1 - d.dot a + 1e-300); (k * d.dot e, k * d.dot g)
         (turned (areaF (l.map flat)) > 0) == ((u.cross v).dot w > 0)
-    | .husk .. | .plate .. => none
+    | .husk .. | .plate .. | .eave .. => none
     | .saddle _ u v w =>
       let (u, v, w) := (P3.float u, P3.float v, P3.float w)
       let flat := fun (p : F3) => (p.dot u, p.dot v * (if (u.cross v).dot w > 0 then 1 else -1))
@@ -664,7 +679,14 @@ def body (b : Brep) : W (List Nat) := do
           ref (← loop l') ++ ",.T.)")]
       let some_ := loops.flatten.findSome? fun e =>
         (e.ends.map (·.1)).or (e.edge.curve.frame?.map fun (c, u, _) => c + u)
-      let (s, inward) ← surface some_ ((f.loops.flatten.flatMap (Coedge.trail · |>.dropLast)).toArray.map fun p => ⟨p.x, p.y, p.z⟩) f.surf
+      let (s, inward) ← if let .eave c u w a := f.surf then
+        -- (With its normal out of what is within it where it goes round the ellipse and then up.)
+        let l := (loops.flatten.filterMap fun e => match e.edge.curve with
+          | .beside o .. | .ellipse o .. => some (a.dot (o - c) / a.dot a)
+          | _ => none).mergeSort fun x y => (x - y).sign ≤ 0
+        let [h, k] := l | throw "a slope round an ellipse that does not end above and below"
+        pure (← slope c u w a h k, decide (((u.cross w).dot a).sign < 0))
+      else surface some_ ((f.loops.flatten.flatMap (Coedge.trail · |>.dropLast)).toArray.map fun p => ⟨p.x, p.y, p.z⟩) f.surf
       let n ← put ("ADVANCED_FACE(''," ++ refs bounds ++ "," ++ ref s ++ "," ++ tf (f.out != inward) ++ ")")
       let third := (({ f with loops := loops } : Face).measure.toOption).map fun m =>
         Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of m.centre).dot m.vector + m.about)

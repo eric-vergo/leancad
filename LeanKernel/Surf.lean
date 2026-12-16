@@ -89,6 +89,9 @@ inductive Surf where
   | husk (c u v w : P3) (long : Bool) (s : Surd)
   /-- no further from the flat plate within the ellipse of `u`, the longer half axis, and `w` about `c` than `s` times `u` -/
   | plate (c u w : P3) (s : Surd)
+  /-- within the ellipse of `u`, the longer half axis, and `w` about `c`, and, as it rises, as much further in all round as `u` is long
+  over the way `a`, square to both; below it so much further out -/
+  | eave (c u w a : P3)
   /-- below the saddle `c + x u + y v + x y w`, `w` the way up: `u`, `v` and `w` square to one
   another, and the surface written where `x` and `y` are from -1 to 1 -/
   | saddle (c u v w : P3)
@@ -118,6 +121,13 @@ def husked (u v w : P3) (long : Bool) (s : Surd) (d : V3 α) : α × α × α ×
   let y := Arith.of (1 / v.dot v) * (V3.of v).dot d
   let z := Arith.of (1 / w.dot w) * (V3.of w).dot d
   if long then parallel (z * z) (x * x + y * y) (u.dot u / w.dot w) (Arith.of (s * s)) else parallel (x * x + y * y) (z * z) (w.dot w / u.dot u) (Arith.of (s * s))
+
+/-- `parallel` of a place `d` from an eave's middle, where the eave is at the place's height, and that height in lengths of `a`. -/
+def eaved (u w a : P3) (d : V3 α) : (α × α × α × α × α) × α :=
+  let x := Arith.of (1 / u.dot u) * (V3.of u).dot d
+  let y := Arith.of (1 / w.dot w) * (V3.of w).dot d
+  let z := Arith.of (1 / a.dot a) * (V3.of a).dot d
+  (parallel (x * x) (y * y) (w.dot w / u.dot u) (z * z), z)
 
 /-- `parallel` of a place `d` from a plate's middle, where that lies over the plane of the plate: as far from its brim as `s` is as far
 in the plane as the root of the last of these, which is above zero under that height. -/
@@ -190,6 +200,7 @@ def poly (s : Surf) (p' : V3 α) : α :=
     let z := of (1 / w.dot w) * (V3.of w).dot d
     x * x + y * y + z * z - of 1
   | husk c u v w long s => (husked u v w long s (p' - V3.of c)).1
+  | eave c u w a => (eaved u w a (p' - V3.of c)).1.1
   -- (With the two planes of it: nothing all over it, and more than that.)
   | plate c u w s => let t := plated u w s (p' - V3.of c); t.1.1 * t.2
   | saddle c u v w =>
@@ -209,6 +220,10 @@ def twice (c : P3) (R r : Surd) (p : V3 α) : α :=
 def plateSide {σ : Type} [Neg σ] [OfNat σ 0] [OfNat σ 1] [DecidableEq σ] (v out c2 c1 c0 e : σ) : σ :=
   if out = 1 then huskSide false v 1 c2 c1 c0 else -e
 
+/-- The side of an eave's: by the ellipse itself at its own height, and else by one beside it. -/
+def eaveSide {σ : Type} [Neg σ] [OfNat σ 0] [OfNat σ 1] [DecidableEq σ] (v out c2 c1 c0 z : σ) : σ :=
+  if z = 0 then out else huskSide (z = 1) v out c2 c1 c0
+
 /-- -1 within the surface's solid, 1 out of it, 0 on the surface. -/
 def side (s : Surf) (p : P3) : Int :=
   let v := (s.poly p).sign
@@ -225,6 +240,9 @@ def side (s : Surf) (p : P3) : Int :=
   | plate c u w s =>
     let ((v, o, c2, c1, c0), e) := plated u w s (p - V3.of c)
     plateSide v.sign o.sign c2.sign c1.sign c0.sign e.sign
+  | eave c u w a =>
+    let ((v, o, c2, c1, c0), z) := eaved u w a (p - V3.of c)
+    eaveSide v.sign o.sign c2.sign c1.sign c0.sign z.sign
   | _ => v
 
 /-- The same of a point moved by as little as one likes. -/
@@ -243,9 +261,18 @@ def sideJet (s : Surf) (p : V3 Jet) : Int :=
   | plate c u w s =>
     let ((v, o, c2, c1, c0), e) := plated u w s (p - V3.of c)
     plateSide v.sign o.sign c2.sign c1.sign c0.sign e.sign
+  | eave c u w a =>
+    let ((v, o, c2, c1, c0), z) := eaved u w a (p - V3.of c)
+    eaveSide v.sign o.sign c2.sign c1.sign c0.sign z.sign
   | _ => v
 
 def along (p d e : P3) : V3 Jet := ⟨⟨p.x, d.x, e.x⟩, ⟨p.y, d.y, e.y⟩, ⟨p.z, d.z, e.z⟩⟩
+
+/-- How far a place is out of the ellipse about `c`, `1` as far as that is from its middle, squared. -/
+def outOf (c u w : P3) (p : V3 α) : α :=
+  let x := Arith.of (1 / u.dot u) * (V3.of u).dot (p - V3.of c)
+  let y := Arith.of (1 / w.dot w) * (V3.of w).dot (p - V3.of c)
+  x * x + y * y - Arith.of 1
 
 /-- The way out of the surface at a point of it, of any length. -/
 def grad (s : Surf) (p : P3) : P3 :=
@@ -255,13 +282,32 @@ def grad (s : Surf) (p : P3) : P3 :=
   match s with
   | torus _ _ R _ => if R.sign < 0 then -g else g
   | husk _ _ _ _ _ s => if s.sign < 0 then -g else g
+  | eave c u w a =>
+    let z : Int := (a.dot (p - c)).sign
+    if z = 0 then
+      -- (There its two halves cross, so its polynomial has no slope: the ellipse's way out, and as steep as it rises.)
+      let of := fun d => (outOf c u w (along p d o)).c1
+      let g : P3 := ⟨of (vec 1 0 0), of (vec 0 1 0), of (vec 0 0 1)⟩
+      match (g.dot g * u.dot u).root? with
+      | some r => g + a.smul (r / a.dot a)
+      | none => o
+    else if z > 0 then -g else g
   | plate c u w s => let out : Int := (plated u w s (p - V3.of c)).1.2.1.sign; if out ≤ 0 then -g else g
   | _ => g
 
 /-- A step from `p`, on the surface, along `d`, tangent to it, kept on it to second order. -/
 def step (s : Surf) (p d : P3) : V3 Jet :=
   let g := s.grad p
-  let bend := (s.poly (along p d (vec 0 0 0))).c2
+  let o := vec 0 0 0
+  let bend := match s with
+    | eave c u w a =>
+      if (a.dot (p - c)).isZero then
+        -- (It bends as the ellipse does, by how far `d` goes along that.)
+        let t := g.cross a
+        let k := d.dot t / t.dot t
+        (outOf c u w (along p t o)).c2 * (k * k)
+      else let b := (s.poly (along p d o)).c2; if (a.dot (p - c)).sign > 0 then -b else b
+    | _ => (s.poly (along p d o)).c2
   along p d (g.smul (-(bend / g.dot g)))
 
 /-- The same surface, and whether it faces the other way. -/
@@ -279,16 +325,17 @@ def same (s t : Surf) : Option Bool :=
   | quad c a p q s, quad c' a' p' q' s' =>
     if c == c' && a == a' && p == p' && q == q' && s == s' then some false else none
   | tube c u w, tube c' u' w' =>
-    if ((c - c').dot u).isZero && ((c - c').dot w).isZero && (u == u' || u == -u') && (w == w' || w == -w')
+    let one := fun (a b : P3) => a == b || a == -b
+    if ((c - c').dot u).isZero && ((c - c').dot w).isZero && (one u u' && one w w' || one u w' && one w u')
     then some false else none
-  | egg .., egg .. | saddle .., saddle .. | trough .., trough .. | horn .., horn .. | husk .., husk .. | plate .., plate .. => if s == t then some false else none
+  | egg .., egg .. | saddle .., saddle .. | trough .., trough .. | horn .., horn .. | husk .., husk .. | plate .., plate .. | eave .., eave .. => if s == t then some false else none
   | _, _ => none
 
 def kind : Surf → String
   | plane .. => "plane" | sphere .. => "sphere" | cyl .. => "cylinder"
   | cone .. => "cone" | torus .. => "torus" | quad .. => "quadric" | tube .. => "elliptic cylinder" | trough .. => "parabolic cylinder" | horn .. => "oblique cone"
   | egg .. => "ellipsoid" | saddle .. => "saddle"
-  | husk .. => "parallel of an ellipse" | plate .. => "parallel of an elliptic plate"
+  | husk .. => "parallel of an ellipse" | plate .. => "parallel of an elliptic plate" | eave .. => "slope round an ellipse"
 
 end Surf
 
@@ -305,6 +352,13 @@ def Surf.sideIv (s : Surf) (p : V3 Iv) : Option Bool :=
     if R.sign > 0 then
       if k.hi < 0 || v.hi < 0 then some true else if v.lo > 0 && k.lo > 0 then some false else none
     else if k.lo > 0 || v.hi < 0 then some false else if k.hi < 0 && v.lo > 0 then some true else none
+  | .eave c u w a =>
+    let ((v, o, c2, c1, _), z) := Surf.eaved u w a (p - V3.of c)
+    let far := v.lo > 0 && (c2.lo > 0 || c1.lo > 0)
+    let near := v.hi < 0 || (c2.hi < 0 && c1.hi < 0)
+    if z.lo > 0 then if o.lo > 0 || near then some false else if o.hi < 0 && far then some true else none
+    else if z.hi < 0 then if o.hi < 0 || near then some true else if o.lo > 0 && far then some false else none
+    else none
   | .plate c u w s =>
     let ((v, o, c2, c1, _), e) := Surf.plated u w s (p - V3.of c)
     if o.hi < 0 then if e.lo > 0 then some true else if e.hi < 0 then some false else none

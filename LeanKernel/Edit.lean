@@ -161,6 +161,8 @@ structure Corner where
   frame : P3 × P3 × P3
   /-- Where it starts and where it stops, if it does. -/
   ends : Option (Stop × Stop)
+  /-- The half axes of an elliptic edge, the longer first. Its section is at the end of that one. -/
+  oval : Option (P3 × P3)
 
 /-- The sections of the edges `pick` takes (told by a point of it and its two faces), the face
 `first` holds put first. -/
@@ -196,7 +198,7 @@ def corners' (b : Brep) (pick : P3 → Bool) (first : Surf → Bool) : Res (List
         return (⟨flat i, flat n, centre⟩ : Side)
       let (x', y') := (← side s n i, ← side t m j)
       let convex := if (m.dot i).isZero then bendsIn (0, 0) x' y' else convex
-      return some ⟨(0, 0), x', y', convex, none, (p, i, n), ends⟩
+      return some ⟨(0, 0), x', y', convex, none, (p, i, n), ends, none⟩
     | .circle c a u v _ =>
       let len ← rootOf "an axis" (a.dot a)
       let k := a.smul len.inv
@@ -214,8 +216,25 @@ def corners' (b : Brep) (pick : P3 → Bool) (first : Surf → Bool) : Res (List
         return (⟨flat i, flat n, centre⟩ : Side)
       let (x', y') := (← side s n i, ← side t m j)
       let convex := if (m.dot i).isZero then bendsIn (rho, 0) x' y' else convex
-      return some ⟨(rho, 0), x', y', convex, some (c, (u.cross v).smul (u.dot u).inv), (c, out, k), ends⟩
-    | .ellipse .. | .beside .. => throw "a rim that is an ellipse"
+      return some ⟨(rho, 0), x', y', convex, some (c, (u.cross v).smul (u.dot u).inv), (c, out, k), ends, none⟩
+    | .ellipse c u w =>
+      let (u, w) ← squared u w
+      let a := u.cross w
+      let k := a.smul (← rootOf "an axis" (a.dot a)).inv
+      let far ← rootOf "a rim's half axis" (u.dot u)
+      let out := u.smul far.inv
+      -- (At the end of the longer half axis, where the edge goes along the shorter: it runs about `u × w` as it did.)
+      let sides ← (← e.uses.mapM (beside b e (c + u) w)).mapM
+        fun (s, n, i) => do
+          match s with
+          | .plane m _ => if !m.parallel a then throw "an elliptic rim aslant to its face"
+          | .tube .. => if !(n.dot a).isZero then throw "an elliptic rim aslant to its face"
+          | _ => throw s!"an elliptic rim of a {s.kind}"
+          return (s, (⟨(i.dot out, i.dot k), (n.dot out, n.dot k), none⟩ : Side))
+      let [(s, x), (t, y)] := sides | throw "an edge of more faces than two"
+      let (x, y) := if first t && !first s then (y, x) else (x, y)
+      return some ⟨(far, 0), x, y, convex, some (c, k), (c, out, k), ends, some (u, w)⟩
+    | .beside .. => throw "a rim that is an ellipse's parallel"
     | .bow .. => throw "a rim that is a conic"
     | .traced _ => throw "a rim that is no circle"
   if l.isEmpty then throw "no such edge"
@@ -224,6 +243,16 @@ def corners' (b : Brep) (pick : P3 → Bool) (first : Surf → Bool) : Res (List
 /-- What lies left of a line of the section, all round or all along: nothing to tell where its two ends are one. -/
 def Corner.half (c : Corner) (a b : P2) : Res (Option (Surf × Bool)) := do
   if a == b then return none
+  if let some (u, w) := c.oval then
+    let (o, _, k) := c.frame
+    let far := c.at_.1
+    -- `x α + z β ≤ γ`, `x` how far out from the middle at the long half axis's end.
+    let (α, β) := (b.2 - a.2, a.1 - b.1)
+    let γ := α * a.1 + β * a.2
+    if α.isZero then return some (.plane (k.smul β) (β * k.dot o + γ), false)
+    if β.isZero then
+      return some (← if a.1 == far then pure (Surf.tube o u w) else Solid.Surf.huskOut o u (vec 0 0 0) w false 0 (a.1 - far), α.sign < 0)
+    return some (.eave (o + k.smul ((γ - α * far) / β)) u w (k.smul (far * α / β)), α.sign < 0)
   match c.axis with
   | some (o, k) =>
     let some s := turnedSide a b | return none
@@ -236,6 +265,7 @@ def Corner.half (c : Corner) (a b : P2) : Res (Option (Surf × Bool)) := do
 
 /-- The disc about a point of the section, all round or all along. -/
 def Corner.disc (c : Corner) (o : P2) (r : Surd) : Res Surf := do
+  if c.oval.isSome then throw "a round along an elliptic edge is not done"
   match c.axis with
   | some (p, k) =>
     let len ← rootOf "an axis" (k.dot k)
@@ -269,6 +299,12 @@ def Corner.between (c : Corner) (l : List P2) (s : List Solid) : Res Solid := do
       let sides := [(Surf.plane x.on (x.on.dot p), false), (Surf.plane y.on (y.on.dot q), false)] ++ x.faces ++ y.faces ++ x.beside ++ y.beside
       pure (fun s => .ok (s ∩ prim sides none), box (l.flatMap fun r => [p, q].map fun z => Box.point (z + i.smul r.1 + n.smul r.2)))
     | ends, some (o, k) => do
+      if let some (u, w) := c.oval then
+        if ends.isSome then throw "a part of an elliptic rim is not done"
+        let off := l.foldl (fun m z => max m (max (up (z.1 - c.at_.1).abs) (up z.2.abs))) 0
+        if l.any fun z => (u.dot u - w.dot w).sign != 0 && (w.dot w - (c.at_.1 - z.1) * c.at_.1).sign < 0 then
+          throw "an elliptic rim worked past where its normals meet"
+        return unions (s.map fun s => match s with | prim l _ => prim l (some ((Curve.roundBox o u w).grow off)) | s => s)
       let big := fun (f : P2 → Surd) => l.foldl (fun m x => max m (up (f x).abs)) 0
       let box := some ((Box.point o).grow (big (·.1) + big (·.2)))
       match ends with

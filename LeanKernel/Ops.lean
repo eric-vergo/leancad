@@ -508,11 +508,9 @@ def Surf.out (s : Surf) (t : Surd) : Res (Option Surf) := do
     return if s.sign ≤ 0 then none else some (.plate c u w s)
   | .tube c u w =>
     let (u, w) ← squared u w
-    let way := (u.dot u - w.dot w).sign
-    if way = 0 then
+    if (u.dot u - w.dot w).isZero then
       let r := (← rootOf "a cylinder's radius" (u.dot u)) + t
       return if r.sign ≤ 0 then none else some (.cyl c (u.cross w) (r * r))
-    let (u, w) := if way < 0 then (w, -u) else (u, w)
     return some (← Surf.huskOut c u (vec 0 0 0) w false 0 t)
   | _ =>
     let some (c, u, v, w, long) ← Surf.spheroid? s | throw s!"a {s.kind}'s surface moved out is none of these"
@@ -522,7 +520,7 @@ def Surf.out (s : Surf) (t : Surd) : Res (Option Surf) := do
     return some (← Surf.huskOut c u v w long 0 t)
 
 /-- A box that holds all a boundary bounds, where one is told: it holds the edges, and of the faces those that may go on
-past their edges. A flat face, a cylinder's or a cone's is drawn by straight lines from edge to edge, or to the cone's apex. -/
+past their edges. A flat face, a cylinder's, a cone's or a slope's round an ellipse is drawn by straight lines from edge to edge, or to the cone's apex. -/
 def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
   let edges ← b.edges.mapM fun e => match e.ends, e.curve with
     | some _, .line .. => some ((e.corners.map Box.point).foldl Box.join (Box.point (e.corners.headD (vec 0 0 0))))
@@ -530,7 +528,7 @@ def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
     | _, g => g.box?
   let used := b.edges.flatMap fun e => e.uses.map (·.surf)
   let faces ← (b.surfs.zipIdx.filter fun (_, i) => used.contains i || b.whole.any (·.1 = i)).mapM fun (s, _) => match s with
-    | .plane .. | .cyl .. | .tube .. | .trough .. => some []
+    | .plane .. | .cyl .. | .tube .. | .trough .. | .eave .. => some []
     | .plate c u w s => some [Surf.huskBox c u w false s]
     | .cone c _ _ | .horn c _ _ _ => some [Box.point c]
     | .husk c u v w long s => some (if v.isZero then [] else [Surf.huskBox c u w long s])

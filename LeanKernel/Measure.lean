@@ -716,6 +716,24 @@ def measure (f : Face) : Res Part := do
     let way : Surd := if ((u.cross w).dot m).sign > 0 then 1 else -1
     let area := Val.sum (← all.mapM (sliceFrom c u w m))
     return ⟨vector, some (signed f.out (Val.ofSurd (-way) * area)), 0, c, if f.loops.length = 1 then 1 else bands (f.loops.map fun l => timesRound c (u.cross w) l ≠ 0) true⟩
+  | .eave c u w a =>
+    -- Between two heights: with `d` so far out of its ellipse and `n` the way out there, its places less `c` go along its own way out by
+    -- as much as the ellipse's do along `n`, which all round is twice the ellipse's area, and as long as that is to a radian more.
+    let len ← rootOf "a slope's height" (a.dot a)
+    let far ← rootOf "an ellipse's half axis" (u.dot u)
+    if all.length ≠ 2 then throw "a slope round an ellipse that does not end above and below is not measured"
+    let ends ← all.mapM fun e => match e.edge.curve, e.edge.ends with
+      | .beside o u' w' _, none | .ellipse o u' w', none =>
+        if !(u'.cross w').parallel a then throw "a slope round an ellipse that ends aslant is not measured" else
+        .ok (a.dot (o - c) / len, ((a.dot (u'.cross w')).sign > 0) == e.fwd)
+      | _, _ => throw "a slope round an ellipse that ends aslant is not measured"
+    let (l, plate) ← besideOf u w 0
+    let m := far / len
+    let over := fun (up : Surd → Val) => -(Val.sum (ends.map fun (h, left) => if left then up h else -(up h)))
+    let area := over fun h => Val.ofSurd h * l - Val.ofSurd (m * h * h) * Val.pi
+    let steep ← rootOf "a slope's steepness" (1 + m * m)
+    return ⟨vector, some (signed f.out (Val.ofSurd steep * area)), over fun h => Val.ofSurd (2 * h) * plate - Val.ofSurd (m * h * h / 2) * l, c,
+      bands (f.loops.map fun _ => true) false⟩
   | .plate c u w s =>
     -- (Steiner, of a thing of no thickness: a plane through its middle halves it.)
     let half := f.halved c
@@ -857,7 +875,7 @@ def Brep.measure (b : Brep) : Res Report := do
   let parts ← faces.mapM fun f => do return (f.surf.kind, ← f.measure)
   let third := fun (p : Face.Part) =>
     Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of p.centre).dot p.vector + p.about)
-  let kinds := ["plane", "cylinder", "cone", "sphere", "torus", "quadric", "elliptic cylinder", "parabolic cylinder", "oblique cone", "parallel of an ellipse", "parallel of an elliptic plate", "ellipsoid", "saddle"].filterMap fun k =>
+  let kinds := ["plane", "cylinder", "cone", "sphere", "torus", "quadric", "elliptic cylinder", "parabolic cylinder", "oblique cone", "parallel of an ellipse", "parallel of an elliptic plate", "slope round an ellipse", "ellipsoid", "saddle"].filterMap fun k =>
     let n : Int := (parts.filter (·.1 = k)).foldl (fun n p => n + p.2.parts) 0
     if n = 0 then none else some (k, n)
   return ⟨Val.sum (parts.map fun p => third p.2), (parts.mapM fun (p : String × Face.Part) => p.2.area).map Val.sum, kinds,

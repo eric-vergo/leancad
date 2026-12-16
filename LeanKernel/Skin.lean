@@ -403,7 +403,6 @@ def grownRod (sides : List (Surf × Bool)) (t : Surd) : Res (Option Solid) := do
       let flat := prim [(.cyl c a r2, false), side (-n) c, (.plane n (d + t * len), false)] (some ((Box.point c).grow (up (r + t))))
       return ((n, c), [round, flat])
     let (u, w) ← squared u w
-    let (u, w) := if (u.dot u - w.dot w).sign < 0 then (w, -u) else (u, w)
     let s := t / (← rootOf "an ellipse's half axis" (u.dot u))
     -- (Square across an elliptic wall the plane is the end's own.)
     let m ← if n.parallel along then pure n else do

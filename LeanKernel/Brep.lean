@@ -336,6 +336,7 @@ def sideNear (s t : Surf) (p d : F3) : Int :=
 def outward (s : Surf) (p : F3) : F3 :=
   match s with
   | .torus _ _ R _ | .husk _ _ _ _ _ R => if R.sign < 0 then (s.gradF p).smul (-1) else s.gradF p
+  | .eave c _ _ a => if (p - P3.float c).dot (P3.float a) > 0 then (s.gradF p).smul (-1) else s.gradF p
   | _ => s.gradF p
 
 /-- Whether a point nearly where a surface's polynomial is zero is by the surface itself, and not by the part of its zeros
@@ -532,9 +533,11 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
 /-- The curves of two surfaces, where both their sides can matter. -/
 def curvesOf (tab : List Surf) (rule : Rule) (a b : Surf × List Place) : Res (List (Curve × List Surf × List Place)) := do
   let places := (a.2.flatMap fun p => b.2.filterMap p.meet).filter fun p => !p.flat &&
-    [a.1, b.1].all fun
-      | .plane n d => p.opens n d
-      | _ => true
+    [a.1, b.1].all fun s =>
+      -- (Nothing of a surface is in a box that is all within it or all out of it.)
+      p.box.all (fun b => (s.sideIv b.ivs).isNone) && match s with
+        | .plane n d => p.opens n d
+        | _ => true
   if places.isEmpty then return []
   let found := crossings a.1 b.1
   match found with
@@ -562,7 +565,7 @@ def curvesOf (tab : List Surf) (rule : Rule) (a b : Surf × List Place) : Res (L
     let places := places.filter fun p => !p.bare
     if places.isEmpty then return []
     -- (What is followed of a spheroid's parallel is not shown to be all there is, and finding nothing is not that nothing is there.)
-    if [a.1, b.1].any (· matches .husk .. | .plate ..) then throw s!"{a.1.told} and {b.1.told}: where they cross is not told"
+    if [a.1, b.1].any (· matches .husk .. | .plate .. | .eave ..) then throw s!"{a.1.told} and {b.1.told}: where they cross is not told"
     match places.mapM (·.box) with
     | some (box :: rest) =>
       let arcs := traced a.1 b.1 (rest.foldl Box.join box)
