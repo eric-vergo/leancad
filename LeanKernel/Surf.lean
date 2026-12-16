@@ -34,6 +34,8 @@ abbrev P3 := V3 Surd
 instance : Neg P3 := ⟨fun a => ⟨-a.x, -a.y, -a.z⟩⟩
 def V3.isZero (a : P3) : Bool := a.x.isZero && a.y.isZero && a.z.isZero
 def V3.parallel (a b : P3) : Bool := (a.cross b).isZero
+/-- On one line, and neither nothing: a way of nothing is parallel to every way. -/
+def V3.along (a b : P3) : Bool := (a.dot b).sign != 0 && a.parallel b
 /-- The first of its numbers that is not zero: divided by it, all vectors along one line are one. -/
 def V3.lead (a : P3) : Surd := if !a.x.isZero then a.x else if !a.y.isZero then a.y else a.z
 def vec (x y z : Surd) : P3 := ⟨x, y, z⟩
@@ -480,14 +482,14 @@ def step (s : Surf) (p d : P3) : V3 Jet :=
 def same (s t : Surf) : Option Bool :=
   match s, t with
   | plane n d, plane m e =>
-    if n.parallel m && (m.smul d - n.smul e).isZero then some (decide ((n.dot m).sign < 0)) else none
+    if n.along m && (m.smul d - n.smul e).isZero then some (decide ((n.dot m).sign < 0)) else none
   | sphere c r, sphere c' r' => if c == c' && r == r' then some false else none
   | cyl c a r, cyl c' a' r' =>
-    if a.parallel a' && a.parallel (c - c') && r == r' then some false else none
+    if a.along a' && a.parallel (c - c') && r == r' then some false else none
   | cone c a k, cone c' a' k' =>
     if c == c' && a.parallel a' && (a.dot a').sign > 0 && k == k' then some false else none
   | torus c a R r, torus c' a' R' r' =>
-    if c == c' && a.parallel a' && R == R' && r == r' then some false else none
+    if c == c' && a.along a' && R == R' && r == r' then some false else none
   | quad c a p q s, quad c' a' p' q' s' =>
     if c == c' && a == a' && p == p' && q == q' && s == s' then some false else none
   | tube c u w, tube c' u' w' =>
@@ -495,7 +497,7 @@ def same (s t : Surf) : Option Bool :=
     if ((c - c').dot u).isZero && ((c - c').dot w).isZero && (one u u' && one w w' || one u w' && one w u')
     then some false else none
   | spun c a q, spun c' a' q' =>
-    if a.parallel a' && a.parallel (c - c') then q.same (q'.along (a.dot a' / a'.dot a') (a.dot (c' - c) / a.dot a)) else none
+    if a.along a' && a.parallel (c - c') then q.same (q'.along (a.dot a' / a'.dot a') (a.dot (c' - c) / a.dot a)) else none
   | bead c u w a outer, bead c' u' w' a' outer' =>
     if c == c' && u == u' && w == w' && (a == a' || a == -a') && outer == outer' then some false else none
   | egg .., egg .. | lathe .., lathe .. | saddle .., saddle .. | trough .., trough .. | wall .., wall .. | horn .., horn .. | husk .., husk .. | plate .., plate .. | eave .., eave .. => if s == t then some false else none

@@ -184,6 +184,8 @@ Proved, on Lean's three standard axioms (`proofs/`):
   multiply as the reals they are, and lie in their enclosures.
 - `hull_holds`, `slidHull_holds`: what `hull` makes holds the convex hull of its points, and what `slidHull` makes holds every
   place a corner passes as it slides (that neither is any larger is not proved yet).
+- `same_plane`, `same_sphere`, `same_cyl`, `same_cone`, `same_torus`: when `Surf.same` finds two such surfaces one, every
+  point is on the same side of both (or, for planes it says face apart, on the other side).
 - `Val.isZero_spec`: a measure that the kernel says is nothing is nothing, so that a test holding a volume or an area to its
   formula holds it exactly. `noTurn_spec`: a sum of whole multiples of arc and area cosines is nothing where their turns come
   round to one and it lies within less than a turn of nothing; `related_spec`, `inSpan_spec`: one of rational multiples is,
