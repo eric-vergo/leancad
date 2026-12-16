@@ -5,6 +5,7 @@
 import Proofs.Angle
 import Proofs.Placed
 import Proofs.Hull
+import Proofs.Over
 
 namespace LeanKernel
 open Real
@@ -158,5 +159,290 @@ theorem moment_line {o v : P3} {a b : Surd} {uses : List Use} {fwd : Bool} {m : 
     simp only [show ∀ (p q r s t : ℝ), (p + t * q) * r - (s + t * r) * q = p * r - s * q from fun _ _ _ _ _ => by ring,
       const]
     congr 1 <;> ring
+
+/-- Along `o + f t u + g t w`. -/
+noncomputable def plane3 (o u w : V3 ℝ) (f g : ℝ → ℝ) (t : ℝ) : V3 ℝ :=
+  ⟨o.x + f t * u.x + g t * w.x, o.y + f t * u.y + g t * w.y, o.z + f t * u.z + g t * w.z⟩
+
+/-- One coordinate of `x × dx` along `o + f u + g w`, integrated: `o` across what it comes to, and `u × w` times the
+integral of `f g' - g f'`. -/
+theorem plane_part {f g f' g' : ℝ → ℝ} {a b : ℝ} (df : ∀ t ∈ Set.uIcc a b, HasDerivAt f (f' t) t)
+    (dg : ∀ t ∈ Set.uIcc a b, HasDerivAt g (g' t) t) (cf : ContinuousOn f' (Set.uIcc a b))
+    (cg : ContinuousOn g' (Set.uIcc a b)) (o1 o2 u1 u2 w1 w2 : ℝ) :
+    ∫ t in a..b, ((o1 + f t * u1 + g t * w1) * (f' t * u2 + g' t * w2) -
+      (o2 + f t * u2 + g t * w2) * (f' t * u1 + g' t * w1)) =
+      (f b - f a) * (o1 * u2 - o2 * u1) + (g b - g a) * (o1 * w2 - o2 * w1) +
+        (u1 * w2 - u2 * w1) * ∫ t in a..b, (f t * g' t - g t * f' t) := by
+  have cF : ContinuousOn f (Set.uIcc a b) := fun t ht => (df t ht).continuousAt.continuousWithinAt
+  have cG : ContinuousOn g (Set.uIcc a b) := fun t ht => (dg t ht).continuousAt.continuousWithinAt
+  have i1 : IntervalIntegrable f' MeasureTheory.volume a b := cf.intervalIntegrable
+  have i2 : IntervalIntegrable g' MeasureTheory.volume a b := cg.intervalIntegrable
+  have i3 : IntervalIntegrable (fun t => f t * g' t - g t * f' t) MeasureTheory.volume a b :=
+    ((cF.mul cg).sub (cG.mul cf)).intervalIntegrable
+  have e : ∀ t, (o1 + f t * u1 + g t * w1) * (f' t * u2 + g' t * w2) -
+      (o2 + f t * u2 + g t * w2) * (f' t * u1 + g' t * w1) =
+      (o1 * u2 - o2 * u1) * f' t + (o1 * w2 - o2 * w1) * g' t + (u1 * w2 - u2 * w1) * (f t * g' t - g t * f' t) :=
+    fun t => by ring
+  simp only [e]
+  rw [intervalIntegral.integral_add ((i1.const_mul _).add (i2.const_mul _)) (i3.const_mul _),
+    intervalIntegral.integral_add (i1.const_mul _) (i2.const_mul _), intervalIntegral.integral_const_mul,
+    intervalIntegral.integral_const_mul, intervalIntegral.integral_const_mul,
+    intervalIntegral.integral_eq_sub_of_hasDerivAt df i1, intervalIntegral.integral_eq_sub_of_hasDerivAt dg i2]
+  ring
+
+/-- **Half the integral of `x × dx` along `o + f u + g w`**, in closed form. -/
+theorem plane_moment {f g f' g' : ℝ → ℝ} {a b : ℝ} (df : ∀ t ∈ Set.uIcc a b, HasDerivAt f (f' t) t)
+    (dg : ∀ t ∈ Set.uIcc a b, HasDerivAt g (g' t) t) (cf : ContinuousOn f' (Set.uIcc a b))
+    (cg : ContinuousOn g' (Set.uIcc a b)) (o u w : V3 ℝ) :
+    (V3.integral (fun t => (plane3 o u w f g t).cross (plane3 ⟨0, 0, 0⟩ u w f' g' t)) a b).smul (1 / 2) =
+      (o.cross (plane3 o u w f g b - plane3 o u w f g a)).smul (1 / 2) +
+        (u.cross w).smul (1 / 2 * ∫ t in a..b, (f t * g' t - g t * f' t)) := by
+  have P := fun o1 o2 u1 u2 w1 w2 => plane_part df dg cf cg o1 o2 u1 u2 w1 w2
+  simp only [V3.integral, plane3, V3.cross, V3.smul, V3.add_x, V3.add_y, V3.add_z, V3.sub_x, V3.sub_y, V3.sub_z, zero_add]
+  simp only [P]
+  congr 1 <;> ring
+
+/-- **`Val.log` is the logarithm** of a number above nothing. -/
+theorem log_eq {x : Surd} {v : ℝ} (hx : x.Eq v) (v0 : 0 < v) : (Val.log x).Eq (Real.log v) := by
+  have hi : x.inv.Eq v⁻¹ := ⟨(Surd.inv_spec hx.1).1, by rw [(Surd.inv_spec hx.1).2, hx.2]⟩
+  have arg := (hx.add hi).div (eqNat 2)
+  have one : 1 ≤ (v + v⁻¹) / 2 := by
+    rw [le_div_iff₀ (by norm_num), ← sub_nonneg]
+    have : v + v⁻¹ - 2 = (v - 1) ^ 2 / v := by field_simp; ring
+    rw [show v + v⁻¹ - 1 * 2 = v + v⁻¹ - 2 by ring, this]; positivity
+  have ac := acosh_eq arg one
+  have ab : arcosh ((v + v⁻¹) / 2) = |Real.log v| := by
+    rw [← cosh_log v0, ← cosh_abs, arcosh_cosh (abs_nonneg _)]
+  unfold Val.log
+  dsimp only
+  split_ifs with k
+  · have l : v < 1 := by rw [← hx.2]; exact (Surd.lt_spec hx.1 Swing.one_eq.1).1 k |>.trans_eq Swing.one_eq.2
+    have := ac.neg
+    rwa [ab, abs_of_neg (Real.log_neg v0 l), neg_neg] at this
+  · have l : 1 ≤ v := by
+      rw [← hx.2]; refine le_of_not_gt fun h => k ((Surd.lt_spec hx.1 Swing.one_eq.1).2 (h.trans_eq Swing.one_eq.2.symm))
+    rwa [ab, abs_of_nonneg (Real.log_nonneg l)] at ac
+
+theorem V3.integral_congr {F G : ℝ → V3 ℝ} {a b : ℝ} (h : ∀ t ∈ Set.uIcc a b, F t = G t) :
+    V3.integral F a b = V3.integral G a b := by
+  simp only [V3.integral]
+  rw [intervalIntegral.integral_congr fun t ht => congrArg V3.x (h t ht),
+    intervalIntegral.integral_congr fun t ht => congrArg V3.y (h t ht),
+    intervalIntegral.integral_congr fun t ht => congrArg V3.z (h t ht)]
+
+theorem deriv_plane {o u w : V3 ℝ} {f g : ℝ → ℝ} {f' g' : ℝ} {t : ℝ} (df : HasDerivAt f f' t) (dg : HasDerivAt g g' t) :
+    V3.deriv (plane3 o u w f g) t = plane3 ⟨0, 0, 0⟩ u w (fun _ => f') (fun _ => g') t := by
+  have d : ∀ a b c : ℝ, _root_.deriv (fun s => a + f s * b + g s * c) t = 0 + f' * b + g' * c := fun a b c =>
+    ((df.mul_const b).const_add a |>.add (dg.mul_const c)).deriv.trans (by ring)
+  simp only [V3.deriv, plane3, d]
+
+/-- **`Coedge.moment` on a piece of a parabola or of a hyperbola, `o + t u + t² w` or `o + t u + w / t`, is half the
+integral of `x × dx` along it**, forwards or back; on a hyperbola the piece is on one side of `t = 0`. -/
+theorem moment_bow {o u w : P3} {a b : Surd} {back : Bool} {uses : List Use} {fwd : Bool} {m : V3 Val}
+    (ho : o.Fit) (hu : u.Fit) (hw : w.Fit) (ha : a.Fit) (hb : b.Fit) (side : back = true → 0 < a.val * b.val)
+    (e : Coedge.moment ⟨⟨.bow o u w back, some (.t a, .t b), uses, none⟩, fwd⟩ = .ok m) :
+    let X := plane3 o.real u.real w.real (fun t => t) (if back then fun t => t⁻¹ else fun t => t ^ 2)
+    m.Eq ((V3.integral (fun t => (X t).cross (V3.deriv X t)) (if fwd then a.val else b.val)
+      (if fwd then b.val else a.val)).smul (1 / 2)) := by
+  intro X
+  have half : (Surd.ofRat (1 / 2)).Fit := Surd.fit_ofRat _
+  have vhalf : (Surd.ofRat (1 / 2)).val = 1 / 2 := by rw [Surd.val_ofRat]; norm_num
+  have ea : a.Eq a.val := ⟨ha, rfl⟩
+  have eb : b.Eq b.val := ⟨hb, rfl⟩
+  set g : ℝ → ℝ := if back then fun t => t⁻¹ else fun t => t ^ 2 with hg
+  set g' : ℝ → ℝ := if back then fun t => -(t ^ 2)⁻¹ else fun t => 2 * t with hg'
+  -- Where it is gone along, `t` is not nothing on a hyperbola.
+  have nz : ∀ t ∈ Set.uIcc a.val b.val, back = true → t ≠ 0 := fun t ht hb' k => by
+    have := side hb'; rw [k] at ht
+    rcases le_total a.val b.val with l | l
+    · rw [Set.uIcc_of_le l] at ht; nlinarith [ht.1, ht.2]
+    · rw [Set.uIcc_of_ge l] at ht; nlinarith [ht.1, ht.2]
+  have dg : ∀ t ∈ Set.uIcc a.val b.val, HasDerivAt g (g' t) t := fun t ht => by
+    cases back
+    · simpa [hg, hg'] using hasDerivAt_pow 2 t
+    · simpa [hg, hg'] using hasDerivAt_inv (nz t ht rfl)
+  have cg : ContinuousOn g' (Set.uIcc a.val b.val) := by
+    cases back
+    · simp only [hg', Bool.false_eq_true, ite_false]; exact (continuous_const.mul continuous_id).continuousOn
+    · simp only [hg', ite_true]
+      exact ContinuousOn.neg (ContinuousOn.inv₀ (continuous_pow 2).continuousOn
+        fun t ht => pow_ne_zero 2 (nz t ht rfl))
+  have df : ∀ t ∈ Set.uIcc a.val b.val, HasDerivAt (fun t : ℝ => t) 1 t := fun t _ => hasDerivAt_id' t
+  have PM := fun (lo hi : ℝ) (h : Set.uIcc lo hi = Set.uIcc a.val b.val) =>
+    plane_moment (a := lo) (b := hi) (h ▸ df) (h ▸ dg) (h ▸ continuousOn_const) (h ▸ cg) o.real u.real w.real
+  -- The integral of `f g' - g f'`.
+  have I : ∀ lo hi, Set.uIcc lo hi = Set.uIcc a.val b.val →
+      1 / 2 * ∫ t in lo..hi, (t * g' t - g t * 1) =
+        if back then -Real.log (hi / lo) else (hi ^ 3 - lo ^ 3) / 6 := fun lo hi h => by
+    cases back
+    · simp only [hg, hg', Bool.false_eq_true, ite_false]
+      rw [intervalIntegral.integral_congr (g := fun t => t ^ 2) fun t _ => by ring, integral_pow]; ring
+    · simp only [hg, hg', ite_true]
+      rw [intervalIntegral.integral_congr (g := fun t => -2 * t⁻¹) fun t ht => by
+        have := nz t (h ▸ ht) rfl; field_simp; ring]
+      rw [intervalIntegral.integral_const_mul, integral_inv fun k => nz 0 (h ▸ k) rfl rfl]; ring
+  have conv : ∀ lo hi, Set.uIcc lo hi = Set.uIcc a.val b.val →
+      V3.integral (fun t => (X t).cross (V3.deriv X t)) lo hi =
+        V3.integral (fun t => (X t).cross (plane3 ⟨0, 0, 0⟩ u.real w.real (fun _ => 1) g' t)) lo hi := fun lo hi h =>
+    V3.integral_congr fun t ht => by
+      rw [deriv_plane (df t (h ▸ ht)) (dg t (h ▸ ht))]; rfl
+  have K : ∀ {p q : P3}, p.Fit → q.Fit → ∀ {S : Val} {σ : ℝ}, S.Eq σ →
+      (V3.of (V3.smul (Surd.ofRat (1 / 2)) (V3.cross o (q - p))) + V3.smul S (V3.of (V3.cross u w)) : V3 Val).Eq
+        ((o.real.cross (q.real - p.real)).smul (1 / 2) + (u.real.cross w.real).smul σ) := fun {p} {q} hp hq S σ hS => by
+    have R := of_add_smul (fit_smul half (fit_cross ho (fit_sub3 hq hp))) (fit_cross hu hw) hS
+    rwa [real_smul half (fit_cross ho (fit_sub3 hq hp)), real_cross ho (fit_sub3 hq hp), real_sub3, vhalf,
+      real_cross hu hw] at R
+  have gv : ∀ {t : Surd}, t.Fit → (if back = true then t.inv else t * t).Fit ∧
+      (if back = true then t.inv else t * t).val = g t.val := fun {t} ht => by
+    cases back
+    · exact ⟨(Surd.mul_fit ht ht).1, by simp [hg, Surd.val_mul ht.real ht.real, sq]⟩
+    · exact ⟨(Surd.inv_spec ht).1, by simp [hg, (Surd.inv_spec ht).2]⟩
+  have pt : ∀ {t : Surd}, t.Fit → (o + V3.smul t u + V3.smul (if back = true then t.inv else t * t) w).Fit ∧
+      (o + V3.smul t u + V3.smul (if back = true then t.inv else t * t) w).real = X t.val := fun {t} ht => by
+    refine ⟨fit_add3 (fit_add3 ho (fit_smul ht hu)) (fit_smul (gv ht).1 hw), ?_⟩
+    rw [real_add, real_add, real_smul ht hu, real_smul (gv ht).1 hw, (gv ht).2]; rfl
+  have part : ∀ {lo hi : Surd} {lo' hi' : ℝ}, lo.Eq lo' → hi.Eq hi' → (back = true → 0 < lo' * hi') →
+      (if back = true then Val.ofSurd (-1) * Val.log (hi / lo)
+        else Val.ofSurd ((hi * hi * hi - lo * lo * lo) * Surd.ofRat (1 / 6))).Eq
+        (if back then -Real.log (hi' / lo') else (hi' ^ 3 - lo' ^ 3) / 6) := fun {lo} {hi} {lo'} {hi'} el eh sd => by
+    cases back
+    · simp only [Bool.false_eq_true, ite_false]
+      have := ((((eh.mul eh).mul eh).sub ((el.mul el).mul el)).mul (eqOf (1 / 6))).form
+      convert this using 1; push_cast; ring
+    · simp only [ite_true]
+      have q0 : 0 < hi' / lo' := by
+        have := sd rfl; rcases lt_or_gt_of_ne (show lo' ≠ 0 by rintro rfl; simp at this) with l | l
+        · exact div_pos_of_neg_of_neg (by nlinarith) l
+        · exact div_pos (by nlinarith) l
+      have := Swing.one_eq.neg.form.mul (log_eq (eh.div el) q0)
+      convert this using 1; ring
+  unfold Coedge.moment at e
+  dsimp only [Curve.frame?, Coedge.ends, Coedge.sweep, Option.map, Option.getD, Curve.point] at e
+  cases fwd <;> simp only [Bool.false_eq_true, ite_false, ite_true] at e ⊢ <;> cases (Except.ok.inj e)
+  · have R := K (pt hb).1 (pt ha).1 (part ea eb side).neg
+    rw [(pt hb).2, (pt ha).2] at R
+    rw [conv _ _ (Set.uIcc_comm _ _), PM _ _ (Set.uIcc_comm _ _)]
+    convert R using 2
+    rw [I _ _ (Set.uIcc_comm _ _)]
+    cases back <;> simp only [Bool.false_eq_true, ite_false, ite_true]
+    · ring
+    · rw [show a.val / b.val = (b.val / a.val)⁻¹ by rw [inv_div], Real.log_inv]
+  · have R := K (pt ha).1 (pt hb).1 (part ea eb side)
+    rw [(pt hb).2, (pt ha).2] at R
+    rw [conv _ _ rfl, PM _ _ rfl]
+    convert R using 2
+    rw [I _ _ rfl]
+
+/-- **`Coedge.moment` on a piece of a cubic `o + t² u + t (t² + k) w` is half the integral of `x × dx` along it**,
+forwards or back. -/
+theorem moment_cube {o u w : P3} {a b k : Surd} {uses : List Use} {fwd : Bool} {m : V3 Val}
+    (ho : o.Fit) (hu : u.Fit) (hw : w.Fit) (ha : a.Fit) (hb : b.Fit) (hk : k.Fit)
+    (e : Coedge.moment ⟨⟨.cube o u w k, some (.t a, .t b), uses, none⟩, fwd⟩ = .ok m) :
+    let X := plane3 o.real u.real w.real (fun t => t ^ 2) (fun t => t * (t ^ 2 + k.val))
+    m.Eq ((V3.integral (fun t => (X t).cross (V3.deriv X t)) (if fwd then a.val else b.val)
+      (if fwd then b.val else a.val)).smul (1 / 2)) := by
+  intro X
+  have half : (Surd.ofRat (1 / 2)).Fit := Surd.fit_ofRat _
+  have vhalf : (Surd.ofRat (1 / 2)).val = 1 / 2 := by rw [Surd.val_ofRat]; norm_num
+  have df : ∀ t, HasDerivAt (fun t : ℝ => t ^ 2) (2 * t) t := fun t => by simpa using hasDerivAt_pow 2 t
+  have dg : ∀ t, HasDerivAt (fun t : ℝ => t * (t ^ 2 + k.val)) (3 * t ^ 2 + k.val) t := fun t => by
+    have := (hasDerivAt_id' t).mul (((hasDerivAt_pow 2 t)).add_const k.val)
+    convert this using 1; simp; ring
+  have PM := fun (lo hi : ℝ) => plane_moment (a := lo) (b := hi) (fun t _ => df t) (fun t _ => dg t)
+    (Continuous.continuousOn (continuous_const.mul continuous_id))
+    (Continuous.continuousOn ((continuous_const.mul (continuous_pow 2)).add continuous_const)) o.real u.real w.real
+  have conv : ∀ lo hi, V3.integral (fun t => (X t).cross (V3.deriv X t)) lo hi =
+      V3.integral (fun t => (X t).cross (plane3 ⟨0, 0, 0⟩ u.real w.real (fun t => 2 * t) (fun t => 3 * t ^ 2 + k.val) t))
+        lo hi := fun lo hi => V3.integral_congr fun t _ => by rw [deriv_plane (df t) (dg t)]; rfl
+  -- The polynomial the kernel integrates is `f g' - g f'`.
+  have fr : Poly.FitRow ({ c := [0, 0, -k, 0, 1] } : Poly).c := fun x m => by
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at m
+    rcases m with rfl | rfl | rfl | rfl | rfl
+    · exact Poly.fit_zero
+    · exact Poly.fit_zero
+    · exact (Surd.neg_fit hk).1
+    · exact Poly.fit_zero
+    · exact Poly.fit_one
+  have ov : ∀ lo hi : Surd, lo.Fit → hi.Fit → (({ c := [0, 0, -k, 0, 1] } : Poly).over lo hi / 2).Eq
+      (1 / 2 * ∫ t in lo.val..hi.val, (t ^ 2 * (3 * t ^ 2 + k.val) - t * (t ^ 2 + k.val) * (2 * t))) := fun lo hi hl hh => by
+    obtain ⟨f1, f2⟩ := Poly.over_spec fr hl hh
+    have := (show Surd.Eq _ _ from ⟨f1, f2⟩).div (eqNat 2)
+    convert this using 1
+    rw [mul_comm, ← div_eq_mul_one_div]; congr 2; funext t
+    simp only [Poly.real, Poly.row_cons, Poly.row_nil, Polynomial.eval_add, Polynomial.eval_C, Polynomial.eval_mul,
+      Polynomial.eval_X, Poly.val_zero, Surd.val_neg, Surd.val_ofRat, Rat.cast_one, Polynomial.eval_zero]
+    rw [show (1 : Surd).val = 1 from Swing.one_eq.2]; ring
+  have pt : ∀ {t : Surd}, t.Fit → (o + V3.smul (t * t) u + V3.smul (t * (t * t + k)) w).Fit ∧
+      (o + V3.smul (t * t) u + V3.smul (t * (t * t + k)) w).real = X t.val := fun {t} ht => by
+    have e1 := (show t.Eq t.val from ⟨ht, rfl⟩)
+    have tt := e1.mul e1
+    have g := e1.mul (tt.add (show k.Eq k.val from ⟨hk, rfl⟩))
+    refine ⟨fit_add3 (fit_add3 ho (fit_smul tt.1 hu)) (fit_smul g.1 hw), ?_⟩
+    rw [real_add, real_add, real_smul tt.1 hu, real_smul g.1 hw, tt.2, g.2]
+    apply V3.ext' <;> simp only [X, plane3, V3.real, V3.add_x, V3.add_y, V3.add_z, V3.smul] <;> ring
+  have K : ∀ {p q : P3}, p.Fit → q.Fit → ∀ {S : Surd} {σ : ℝ}, S.Eq σ →
+      (V3.of (V3.smul (Surd.ofRat (1 / 2)) (V3.cross o (q - p)) + V3.smul S (V3.cross u w)) : V3 Val).Eq
+        ((o.real.cross (q.real - p.real)).smul (1 / 2) + (u.real.cross w.real).smul σ) := fun {p} {q} hp hq S σ hS => by
+    have F := fit_add3 (fit_smul half (fit_cross ho (fit_sub3 hq hp))) (fit_smul hS.1 (fit_cross hu hw))
+    have R : (V3.smul (Surd.ofRat (1 / 2)) (V3.cross o (q - p)) + V3.smul S (V3.cross u w)).real =
+        (o.real.cross (q.real - p.real)).smul (1 / 2) + (u.real.cross w.real).smul σ := by
+      rw [real_add, real_smul half (fit_cross ho (fit_sub3 hq hp)), real_cross ho (fit_sub3 hq hp), real_sub3, vhalf,
+        real_smul hS.1 (fit_cross hu hw), real_cross hu hw, hS.2]
+    rw [← R]; exact ⟨Surd.Eq.form ⟨F.1, rfl⟩, Surd.Eq.form ⟨F.2.1, rfl⟩, Surd.Eq.form ⟨F.2.2, rfl⟩⟩
+  unfold Coedge.moment at e
+  dsimp only [Curve.frame?, Coedge.ends, Coedge.sweep, Option.map, Option.getD, Curve.point] at e
+  cases fwd <;> simp only [Bool.false_eq_true, ite_false, ite_true] at e ⊢ <;> cases (Except.ok.inj e)
+  · have R := K (pt hb).1 (pt ha).1 (ov a b ha hb).neg
+    rw [(pt hb).2, (pt ha).2] at R
+    rw [conv, PM]
+    convert R using 3
+    rw [intervalIntegral.integral_symm]; ring
+  · have R := K (pt ha).1 (pt hb).1 (ov a b ha hb)
+    rw [(pt hb).2, (pt ha).2] at R
+    rw [conv, PM]
+    exact R
+
+/-- **`Coedge.moment` on a whole circle or ellipse is half the integral of `x × dx` once round it**, forwards or
+back. -/
+theorem moment_whole {g : Curve} {o u w : P3} {uses : List Use} {fwd : Bool} {m : V3 Val}
+    (hg : (∃ a r2, g = .circle o a u w r2) ∨ g = .ellipse o u w) (hu : u.Fit) (hw : w.Fit)
+    (e : Coedge.moment ⟨⟨g, none, uses, none⟩, fwd⟩ = .ok m) :
+    let X := round3 o.real u.real w.real
+    m.Eq ((V3.integral (fun t => (X t).cross (V3.deriv X t)) (if fwd then 0 else 2 * π) (if fwd then 2 * π else 0)).smul
+      (1 / 2)) := by
+  intro X
+  have half : (Surd.ofRat (1 / 2)).Fit := Surd.fit_ofRat _
+  have vhalf : (Surd.ofRat (1 / 2)).val = 1 / 2 := by rw [Surd.val_ofRat]; norm_num
+  have F := fit_smul half (fit_cross hu hw)
+  have R : (V3.smul (Surd.ofRat (1 / 2)) (V3.cross u w)).real = (u.real.cross w.real).smul (1 / 2) := by
+    rw [real_smul half (fit_cross hu hw), real_cross hu hw, vhalf]
+  have tp : (2 * Val.pi).Eq (2 * π) := (show (2 : Val).Eq 2 from (eqNat 2).form).mul Val.pi_spec
+  have T : ∀ {S : Val} {σ : ℝ}, S.Eq σ → (V3.smul S (V3.of (V3.smul (Surd.ofRat (1 / 2)) (V3.cross u w))) : V3 Val).Eq
+      ((u.real.cross w.real).smul (1 / 2 * σ)) := fun {S} {σ} hS => by
+    have Q := congrArg (fun r : V3 ℝ => (r.x, r.y, r.z)) R
+    simp only [V3.real, Prod.mk.injEq] at Q
+    refine ⟨?_, ?_, ?_⟩
+    · convert hS.mul (Surd.Eq.form ⟨F.1, rfl⟩) using 1
+      · rfl
+      · rw [Q.1]; simp only [V3.smul, V3.real]; ring
+    · convert hS.mul (Surd.Eq.form ⟨F.2.1, rfl⟩) using 1
+      · rfl
+      · rw [Q.2.1]; simp only [V3.smul, V3.real]; ring
+    · convert hS.mul (Surd.Eq.form ⟨F.2.2, rfl⟩) using 1
+      · rfl
+      · rw [Q.2.2]; simp only [V3.smul, V3.real]; ring
+  have comp := fun (o1 o2 u1 u2 w1 w2 a b : ℝ) => round_part o1 o2 u1 u2 w1 w2 a b
+  rcases hg with ⟨a, r2, rfl⟩ | rfl <;>
+  · unfold Coedge.moment at e
+    dsimp only [Curve.frame?, Coedge.ends, Coedge.sweep, Option.map] at e
+    cases fwd <;> simp only [Bool.false_eq_true, ite_false, ite_true] at e ⊢ <;> cases (Except.ok.inj e)
+    · convert T tp.neg using 1
+      apply V3.ext' <;>
+        simp only [V3.integral, X, deriv_round, round3, V3.cross, V3.smul, comp, sin_two_pi, cos_two_pi, sin_zero,
+          cos_zero] <;> ring
+    · convert T tp using 1
+      apply V3.ext' <;>
+        simp only [V3.integral, X, deriv_round, round3, V3.cross, V3.smul, comp, sin_two_pi, cos_two_pi, sin_zero,
+          cos_zero] <;> ring
 
 end LeanKernel
