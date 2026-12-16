@@ -101,7 +101,7 @@ def layered (f : Frame) (sec : Float → Array Turned) (z0 z1 : Float) (c : Floa
   let walls := (Array.range n).map fun (i : Nat) => (⟨fun u v => f.put (place i (z0 + (z1 - z0) * v) u), .spline⟩ : Skin)
   let end_ := fun (z : Float) => lid (f.at_ c.1 c.2 z) ((Array.range n).map fun (i : Nat) => ((fun u => f.put (place i z u)) : Path))
   -- This is the steepest outward lean of its walls per unit height. The walls are nearer by that much than the
-  -- section's distance says.
+  -- section's distance gives.
   let h := (z1 - z0) / 16
   let lean := (Array.range n).foldl (init := 0.0) fun (m : Float) (i : Nat) => (Array.range 256).foldl (init := m) fun (m : Float) (j : Nat) =>
     let z := z0 + h * (j / 16).real; let u := ((j % 16).real + 0.5) / 16

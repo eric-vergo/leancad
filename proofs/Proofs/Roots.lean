@@ -1,10 +1,30 @@
-/-
-How many roots a polynomial has between two numbers, and the sign of another polynomial at them, as the kernel
-counts them.
--/
 import Proofs.Poly
 import Proofs.Enclose
 import Proofs.Sturm
+
+/-!
+# Counting and isolating roots
+
+In this file we prove that the kernel counts correctly how many roots a polynomial has between two numbers, and the
+sign of another polynomial at them. We also prove that the roots it isolates are all the real roots, each once.
+
+## Main definitions
+
+* `LeanKernel.Alg.Is x r`: `x` is the real root `r`.
+* `LeanKernel.Poly.Once p`: `p` has no repeated root.
+
+## Main statements
+
+* `LeanKernel.Poly.lost_spec`: the kernel's count of the roots of `p` weighted by the sign of `q` is correct.
+* `LeanKernel.Alg.sign_spec`: the sign of a polynomial at a root is computed correctly.
+* `LeanKernel.Alg.cmp_spec`: which of two roots is larger is determined correctly.
+* `LeanKernel.Poly.isolate_spec`: what is found between two numbers is every root there.
+* `LeanKernel.Poly.roots_spec`: the roots the kernel returns are all the real roots, each once, in increasing order.
+
+## Tags
+
+real root isolation, Sturm sequence, bisection, algebraic number, square-free part
+-/
 
 open Polynomial Sturm
 
@@ -62,7 +82,7 @@ theorem changes_cons {t : ℤ} (ht : t ≠ 0) (l : List ℤ) : changes (t :: l) 
   unfold changes after
   rw [List.filter_cons_of_pos (by simpa using ht), List.foldl_cons]; rfl
 
-/-- Where the first polynomial is nonzero, the number of sign changes is half of what `S` counts. -/
+/-- Where the first polynomial is nonzero, the number of sign changes is half the count `S`. -/
 theorem after_S {y : ℝ} : ∀ {l : List ℝ[X]} {f : ℝ[X]}, Linked (f :: l) → f.eval y ≠ 0 →
     (2 * after (sg f y) (l.map (sg · y)) : ℤ) = S y (f :: l)
   | [], f, _, _ => by simp [S, after]
@@ -111,8 +131,8 @@ theorem turnsAt_spec {a b : Poly} (ha : a.Fit) (hb : b.Fit) {x : ℚ} (h : a.rea
   rw [m, e, List.map_cons, changes_cons (fun z => h (sg_zero.1 z))]
   exact after_S lk h
 
-/-- The kernel's count is correct: over the roots of `p` between two numbers, the number where `q` is positive minus the
-number where it is negative. -/
+/-- The kernel's count is correct. Over the roots of `p` between two numbers, it is the number of roots where `q` is
+positive minus the number where `q` is negative. -/
 theorem lost_spec {p m : Poly} {q : ℝ[X]} (hp : p.Fit) (hm : m.Fit) (e : m.real = derivative p.real * q) (p0 : p.real ≠ 0)
     (once : ∀ c, p.real.eval c = 0 → (derivative p.real).eval c ≠ 0) {a b : ℚ} (ab : a ≤ b) (ha : p.real.eval (a : ℝ) ≠ 0)
     (hb : p.real.eval (b : ℝ) ≠ 0) :
@@ -148,7 +168,7 @@ theorem query_spec {p q : Poly} (hp : p.Fit) (hq : q.Fit) (p0 : p.real ≠ 0)
   have m := mul_spec d.1 hq
   exact lost_spec hp m.1 (by rw [m.2, d.2]) p0 once ab ha hb
 
-/-- And the number of roots: each is counted once. -/
+/-- The kernel's count of the roots of `p` between two numbers is correct, with each root counted once. -/
 theorem lost_one {p : Poly} (hp : p.Fit) (p0 : p.real ≠ 0)
     (once : ∀ c, p.real.eval c = 0 → (derivative p.real).eval c ≠ 0) {a b : ℚ} (ab : a ≤ b) (ha : p.real.eval (a : ℝ) ≠ 0)
     (hb : p.real.eval (b : ℝ) ≠ 0) :
@@ -162,14 +182,15 @@ end LeanKernel.Poly
 
 namespace LeanKernel.Alg
 
-/-- `x` is the unique root of its polynomial between its two bounds, or the single number both bounds are. -/
+/-- `x.Is r` states that `r` is the unique root of the polynomial of `x` between its two bounds, or the single number
+that both bounds are. -/
 def Is (x : Alg) (r : ℝ) : Prop :=
   (x.lo = x.hi ∧ r = x.lo) ∨
     (x.lo < x.hi ∧ x.p.Fit ∧ x.p.real ≠ 0 ∧ (∀ c, x.p.real.eval c = 0 → (derivative x.p.real).eval c ≠ 0) ∧
       x.p.real.eval (x.lo : ℝ) ≠ 0 ∧ x.p.real.eval (x.hi : ℝ) ≠ 0 ∧
       ∀ c, (x.p.real.eval c = 0 ∧ (x.lo : ℝ) < c ∧ c < x.hi) ↔ c = r)
 
-/-- The sign of a polynomial at a root is computed correctly, even when the root can't be written with radicals. -/
+/-- The sign of a polynomial at a root is computed correctly, even when the root cannot be written with radicals. -/
 theorem sign_spec {x : Alg} {r : ℝ} (h : x.Is r) {q : Poly} (hq : q.Fit) : x.sign q = sg q.real r := by
   unfold sign
   rcases h with ⟨e, rfl⟩ | ⟨lt, hp, p0, once, ha, hb, one⟩
@@ -199,7 +220,7 @@ theorem sides {p : ℝ[X]} {a b r : ℝ} (once : ∀ c, p.eval c = 0 → (deriva
     have pt : p.eval t = 0 := by rw [hu]; simp [z]
     have e := (one t).1 ⟨pt, lt_of_le_of_ne h1 (fun e => ha (e ▸ pt)), lt_of_le_of_ne h2 (fun e => hb (e ▸ pt))⟩
     exact ur (e ▸ z)
-  -- No root, so no change of sign.
+  -- There is no root, so there is no change of sign.
   have flat : ∀ s t, a ≤ s → s ≤ t → t ≤ b → sg u s = sg u t := by
     intro s t h1 h2 h3
     have c := u.continuous.continuousOn (s := Set.Icc s t)
@@ -366,11 +387,11 @@ end LeanKernel.Alg
 
 namespace LeanKernel.Poly
 
-/-- It has no repeated root. -/
+/-- `p` has no repeated root. -/
 def Once (p : ℝ[X]) : Prop := ∀ c, p.eval c = 0 → (derivative p).eval c ≠ 0
 
-/-- A list of roots, each the number its own data describes, in increasing order, and all the roots between two
-numbers. -/
+/-- A list of roots in increasing order, each the number its own data describes, which contains all the roots between
+two numbers. -/
 def All (l : List Alg) (p : ℝ[X]) (a b : ℝ) : Prop :=
   ∃ rs : List ℝ, List.Forall₂ Alg.Is l rs ∧ rs.Pairwise (· < ·) ∧ ∀ c, c ∈ rs ↔ p.eval c = 0 ∧ a < c ∧ c < b
 
@@ -407,7 +428,7 @@ theorem isolate_spec : ∀ (fuel : ℕ) {p : Poly} {a b : ℚ} {l : List Alg}, p
       have ev := eval_spec hp (Surd.fit_ofRat m)
       have hit : ((p.eval (Surd.ofRat m)).sign == 0) = true ↔ p.real.eval (m : ℝ) = 0 := by
         rw [beq_iff_eq, Surd.sign_eq_zero ev.1, ev.2, Surd.val_ofRat]
-      -- The polynomial to continue with: it has no root at the midpoint, and otherwise the roots of `p`.
+      -- We continue with a polynomial that has no root at the midpoint, and otherwise has the roots of `p`.
       obtain ⟨rest, er, rf, r0, ro, rm, rr⟩ : ∃ rest : Poly, rest = (if (p.eval (Surd.ofRat m)).sign == 0 then (divMod p ⟨[Surd.ofRat (-m), 1]⟩).1 else p) ∧
           rest.Fit ∧ rest.real ≠ 0 ∧ Once rest.real ∧ rest.real.eval (m : ℝ) ≠ 0 ∧
           ∀ c, c ≠ (m : ℝ) → (rest.real.eval c = 0 ↔ p.real.eval c = 0) := by

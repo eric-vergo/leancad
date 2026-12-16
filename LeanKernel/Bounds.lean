@@ -92,7 +92,7 @@ def Box.share (b : Box) (s : Surf) (flip : Bool) : Option (Rat × Rat) :=
 
 namespace Solid
 
-/-- `allOver p s` says what the recipe `s` is throughout the box `p`. It is either entirely inside or entirely outside,
+/-- `allOver p s` determines what the recipe `s` is throughout the box `p`. It is either entirely inside or entirely outside,
 or otherwise a recipe equal to `s` there, without the surfaces already decided. -/
 def allOver (p : V3 Iv) : Solid → Bool ⊕ Solid
   | prim sides b => match sideways sides with

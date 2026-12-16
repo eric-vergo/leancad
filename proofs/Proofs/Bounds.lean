@@ -1,13 +1,35 @@
-/-
-The volume of any recipe lies between the two numbers the kernel gives for it.
-
-A recipe's points are determined by the sides of its surfaces, as the kernel computes them and `side_spec` proves,
-whatever its surfaces are and however it is put together.
--/
 import LeanKernel.Bounds
 import Proofs.Side
 import Proofs.Halves
 import Mathlib.MeasureTheory.Measure.Lebesgue.VolumeOfBalls
+
+/-!
+# Volume bounds for any recipe
+
+This file proves that the volume of any recipe lies between the two numbers the kernel gives for it.
+
+A recipe's points are determined by the sides of its surfaces, as the kernel computes them and `side_spec` proves,
+whatever its surfaces are and however it is put together.
+
+## Main definitions
+
+* `LeanKernel.Solid.body`: a recipe's point set, including the surfaces that bound it.
+* `LeanKernel.Solid.Fit`: the numbers defining all the surfaces of a recipe are fit.
+* `LeanKernel.Box.set`: the points of a box, without its three lower faces.
+* `LeanKernel.Solid.Boxed`: each part of a recipe that is assigned a box lies inside it.
+
+## Main statements
+
+* `LeanKernel.half_spec`: the part of a box inside a half-space is the fraction `halfShare` gives.
+* `LeanKernel.share_spec`: the part of a box inside a surface lies between the two fractions `Box.share` gives.
+* `LeanKernel.Solid.bounds_spec`: the volume of the part of any recipe inside a box lies between the kernel's two
+  numbers.
+* `LeanKernel.Solid.extent_spec`: the box computed for a recipe contains all of it.
+
+## Tags
+
+volume, bounds, bisection, recipe, CSG, interval arithmetic
+-/
 
 open MeasureTheory
 
@@ -24,13 +46,13 @@ def Solid.body : Solid → Set R3
   | .diff a b => a.body \ b.body
   | .refused _ => ∅
 
-/-- The numbers defining all its surfaces are fit. -/
+/-- A recipe is fit when the numbers defining all its surfaces are fit. -/
 def Solid.Fit : Solid → Prop
   | .prim sides _ => ∀ s ∈ sides, s.1.Fit
   | .union a b | .inter a b | .diff a b => a.Fit ∧ b.Fit
   | .refused _ => True
 
-/-- The points of a box, without its three lower faces, so that its two halves share no point. -/
+/-- The points of a box, without its three lower faces. Without them, the two halves of a box share no point. -/
 def Box.set (b : Box) : Set R3 :=
   Set.univ.pi fun i => Set.Ioc (![(b.lo.1 : ℝ), b.lo.2.1, b.lo.2.2] i) (![(b.hi.1 : ℝ), b.hi.2.1, b.hi.2.2] i)
 
@@ -38,7 +60,7 @@ theorem Box.mem_set {b : Box} {p : R3} : p ∈ b.set ↔
     ((b.lo.1 : ℝ) < p 0 ∧ p 0 ≤ b.hi.1) ∧ ((b.lo.2.1 : ℝ) < p 1 ∧ p 1 ≤ b.hi.2.1) ∧ ((b.lo.2.2 : ℝ) < p 2 ∧ p 2 ≤ b.hi.2.2) := by
   simp [Box.set, Fin.forall_fin_succ]
 
-/-- Its two corners are in order in each coordinate. -/
+/-- A box is right when its two corners are in order in each coordinate. -/
 def Box.Right (b : Box) : Prop := b.lo.1 ≤ b.hi.1 ∧ b.lo.2.1 ≤ b.hi.2.1 ∧ b.lo.2.2 ≤ b.hi.2.2
 
 theorem Box.volume_nonneg {b : Box} (h : b.Right) : 0 ≤ b.volume :=
@@ -62,12 +84,12 @@ theorem Box.holds {b : Box} {p : R3} (h : p ∈ b.set) : b.ivs.Rel Iv.Holds (V3.
 
 namespace Linear
 
-/-- Its value at a point of the box, apart from the remainder. -/
+/-- The value of the linear form at a point of the box, apart from the remainder. -/
 noncomputable def flat (a : Linear) (d : V3 ℝ) : ℝ := a.mid + (a.x * d.x + a.y * d.y + a.z * d.z)
 
 def Within (d : V3 ℝ) : Prop := |d.x| ≤ 1 ∧ |d.y| ≤ 1 ∧ |d.z| ≤ 1
 
-/-- At that point the value is within `off` of this. -/
+/-- At the point `d`, the value `r` is within `off` of `a.flat d`. -/
 def Near (d : V3 ℝ) (a : Linear) (r : ℝ) : Prop := |r - a.flat d| ≤ a.off
 
 theorem abs_cast (q : ℚ) : ((abs q : ℚ) : ℝ) = |(q : ℝ)| := by
@@ -731,7 +753,8 @@ theorem surf_share {b : Box} (hb : b.Right) {s : Surf} (hs : s.Fit) (flip : Bool
     simp only [Share, Option.getD_some, Measure.real]
     exact ⟨by have := (Real.le_coe_toNNReal _).trans x; push_cast at this; exact this, by push_cast at y; exact y⟩
 
-/-- The part of a box inside a solid lies between the two fractions given, computed from those of its surfaces. -/
+/-- The part of a box inside a solid lies between the two fractions that `shares` computes from those of its
+surfaces. -/
 theorem shares_spec {b : Box} (hb : b.Right) : ∀ {s : Solid}, s.Fit → Share b s.body (shares b s)
   | .prim [] _, _ => by
     simp [Share, shares, body, Box.real hb]
@@ -748,8 +771,8 @@ theorem shares_spec {b : Box} (hb : b.Right) : ∀ {s : Solid}, s.Fit → Share 
   | .diff x y, h => (shares_spec hb h.1).both hb (body_measurable y).compl ((shares_spec hb h.2).rest hb (body_measurable y))
   | .refused _, _ => by simp [Share, shares, body]
 
-/-- The volume of the part of any recipe inside a box lies between the two numbers the kernel gives, however many times
-it bisects. -/
+/-- The volume of the part of any recipe inside a box lies between the two numbers the kernel gives, however many
+times it bisects. -/
 theorem bounds_spec (fine : ℚ) : ∀ (n : ℕ) {s : Solid} {b : Box}, s.Fit → b.Right →
     ((bounds fine n s b).1 : ℝ) ≤ volume.real (s.body ∩ b.set) ∧ volume.real (s.body ∩ b.set) ≤ (bounds fine n s b).2 := by
   intro n
