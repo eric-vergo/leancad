@@ -3,7 +3,7 @@ A family of solids over a compact space of parameters, and its union.
 
 Each member is `{x | F x t ≤ 0}` for a parameter `t`. Two members make a Boolean union, the
 instants of a motion make a sweep, the points of a second solid make a Minkowski sum: the
-union's boundary is told the same way in all of them.
+union's boundary is determined the same way in all of them.
 -/
 import Mathlib
 
@@ -13,16 +13,16 @@ open Set Topology Filter
 
 variable {X T : Type*} {F : X → T → ℝ}
 
-/-- The union of the family: the points some member holds. -/
+/-- The union of the family: the points that some member contains. -/
 def swept (F : X → T → ℝ) : Set X := {x | ∃ t, F x t ≤ 0}
 
-/-- The points some member holds strictly inside. -/
+/-- The points strictly inside some member. -/
 def buried (F : X → T → ℝ) : Set X := {x | ∃ t, F x t < 0}
 
-/-- The points no member holds strictly inside and some member touches. -/
+/-- The points strictly inside no member and touched by some member. -/
 def shell (F : X → T → ℝ) : Set X := {x | (∀ t, 0 ≤ F x t) ∧ ∃ t, F x t = 0}
 
-/-- The union of the members with parameters in `W` alone. -/
+/-- The union of only the members with parameters in `W`. -/
 def sweptOn (F : X → T → ℝ) (W : Set T) : Set X := {x | ∃ t ∈ W, F x t ≤ 0}
 
 theorem buried_subset_swept : buried F ⊆ swept F := fun _ ⟨t, ht⟩ => ⟨t, ht.le⟩
@@ -44,7 +44,7 @@ theorem swept_eq_buried_union_shell : swept F = buried F ∪ shell F := by
     · exact buried_subset_swept h
     · exact shell_subset_swept h
 
-/-- Outside the union every member is strictly away. -/
+/-- A point outside the union is strictly outside every member. -/
 theorem compl_swept : (swept F)ᶜ = {x | ∀ t, 0 < F x t} := by
   ext x
   constructor
@@ -81,7 +81,7 @@ theorem sweptOn_iUnion {ι : Type*} (W : ι → Set T) :
 
 variable [TopologicalSpace X] [TopologicalSpace T]
 
-/-- The buried points are open. -/
+/-- The set of buried points is open. -/
 theorem isOpen_buried (hF : Continuous (Function.uncurry F)) : IsOpen (buried F) := by
   have h : buried F = Prod.fst '' {p : X × T | Function.uncurry F p < 0} := by
     ext x
@@ -111,7 +111,7 @@ theorem buried_subset_interior_swept (hF : Continuous (Function.uncurry F)) :
     buried F ⊆ interior (swept F) :=
   interior_maximal buried_subset_swept (isOpen_buried hF)
 
-/-- **The boundary lies on the shell.** At a point of the union's boundary no member holds
+/-- The boundary lies on the shell. At a point of the union's boundary, no member contains
 the point strictly inside, and some member touches it. -/
 theorem frontier_swept_subset_shell [CompactSpace T] (hF : Continuous (Function.uncurry F)) :
     frontier (swept F) ⊆ shell F := by
@@ -124,7 +124,7 @@ theorem frontier_swept_subset_shell [CompactSpace T] (hF : Continuous (Function.
   rw [swept_eq_buried_union_shell] at hmem
   exact hmem.resolve_left hnb
 
-/-- The boundary is the part of the shell that points outside the union come up to. -/
+/-- The boundary is the part of the shell that is a limit of points outside the union. -/
 theorem frontier_swept_eq [CompactSpace T] (hF : Continuous (Function.uncurry F)) :
     frontier (swept F) = shell F ∩ closure (swept F)ᶜ := by
   apply Subset.antisymm
@@ -136,7 +136,7 @@ theorem frontier_swept_eq [CompactSpace T] (hF : Continuous (Function.uncurry F)
     rw [frontier_eq_closure_inter_closure]
     exact ⟨subset_closure (shell_subset_swept hs), hc⟩
 
-/-- A boundary point of a closed union of sets is a boundary point of a member that holds
+/-- A boundary point of a closed union of sets is a boundary point of a member that contains
 it. -/
 theorem frontier_iUnion_subset_of_isClosed {ι : Type*} {A : ι → Set X}
     (h : IsClosed (⋃ i, A i)) : frontier (⋃ i, A i) ⊆ ⋃ i, (A i ∩ frontier (A i)) := by
@@ -149,7 +149,7 @@ theorem frontier_iUnion_subset_of_isClosed {ι : Type*} {A : ι → Set X}
   refine mem_iUnion.2 ⟨i, hi, subset_closure hi, fun hint => hx'.2 ?_⟩
   exact interior_mono (subset_iUnion A i) hint
 
-/-- Whether a point is on a set's boundary is told by the set near the point. -/
+/-- Whether a point is on a set's boundary is determined by the set near the point. -/
 theorem mem_frontier_iff_of_eventuallyEq {A B : Set X} {x : X}
     (h : ∀ᶠ y in 𝓝 x, (y ∈ A ↔ y ∈ B)) : x ∈ frontier A ↔ x ∈ frontier B := by
   have hcl : ∀ {C D : Set X}, (∀ᶠ y in 𝓝 x, (y ∈ C ↔ y ∈ D)) → x ∈ closure C → x ∈ closure D := by
