@@ -13,6 +13,7 @@ between them to 10⁻⁹ or so. Which pieces are edges is told as of every curve
 surfaces about them.
 -/
 import LeanKernel.Surf
+import LeanKernel.Tol
 namespace LeanKernel
 
 /-- A small whole number as a float. (`Nat.toFloat` reads `2 ^ 53` from its digits each time.) -/

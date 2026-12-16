@@ -339,8 +339,8 @@ def sideNear (s t : Surf) (p d : F3) : Int :=
   let bend := ((s.poly (alongF p d ⟨0, 0, 0⟩)).c2 : Float)
   let f : JetF := t.poly (alongF p d (g.smul (-(bend / g.dot g))))
   let size := F3.len (t.gradF p)
-  let v : Int := if f.c1.abs > 1e-6 * size then (if f.c1 > 0 then 1 else -1)
-    else if f.c2.abs > 1e-6 * size then (if f.c2 > 0 then 1 else -1) else 0
+  let v : Int := if f.c1.abs > Tol.way * size then (if f.c1 > 0 then 1 else -1)
+    else if f.c2.abs > Tol.way * size then (if f.c2 > 0 then 1 else -1) else 0
   match t with
   | .spun c a q =>
     let (x, y, _) := Surf.turning (α := Float) a q (p - P3.float c)
@@ -393,17 +393,14 @@ def usesNear (tab : List Surf) (rule : Rule) (on : List Nat) (p way : F3) : Res 
     | _, _ => throw s!"two surfaces touch too closely to be told apart, about {repr p}"
   byWedge (fun (_, o) (s, a) (t, b) =>
     -- (Any number of a whole turn or more keeps their order.)
-    let turn := fun (a : F3) => let x := ((o.cross a).dot way).atan2 (o.dot a); if x < -1e-6 then x + 7 else x
+    let turn := fun (a : F3) => let x := ((o.cross a).dot way).atan2 (o.dot a); if x < -Tol.way then x + 7 else x
     let by_ := turn b - turn a
-    if by_.abs > 1e-6 then by_ > 0 else
+    if by_.abs > Tol.way then by_ > 0 else
       let g := (outward t p).dot (way.cross b)
       sideNear s t p a * (if g < 0 then -1 else 1) < 0) uses.flatten
 
-/-- How near two corners found in different ways are to be one, of a solid from 16 to 32 across (`make`), where nothing
-else tells. -/
-def oneCorner : Float := 1e-6
-
-def nearly (p q : P3) : Bool := F3.len (P3.float p - P3.float q) < oneCorner
+/-- Whether two corners found in different ways are one, where nothing else tells. -/
+def nearly (p q : P3) : Bool := F3.len (P3.float p - P3.float q) < Tol.corner
 
 /-- A number all over a box, and how fast it goes up there along each way. -/
 structure Slope where
@@ -523,7 +520,7 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
     let ts := cuts.filterMap fun | .t t => some (Surd.float t) | _ => none
     let ts := ((0 :: h.size.toFloat :: ts).toArray.qsort (· < ·)).toList
     -- (Cuts by several at one corner are one cut.)
-    let one := fun (a b : Float) => b - a < 1 && F3.len ((h.at_ a).1 - (h.at_ b).1) < oneCorner
+    let one := fun (a b : Float) => b - a < 1 && F3.len ((h.at_ a).1 - (h.at_ b).1) < Tol.corner
     let ts := (ts.foldl (fun acc t => match acc with
       | a :: rest => if one a t then (if t == h.size.toFloat && !rest.isEmpty then t :: rest else acc) else t :: acc
       | [] => [t]) []).reverse
@@ -673,7 +670,7 @@ def settled (edges : List Edge) (loose : List (P3 × List Surf)) : List Edge :=
     -- Where surfaces touch at the corner, or a followed curve comes round to itself, that is never so, and how near the
     -- two are is all that tells: it is not shown that they are one.)
     let one := fun (p q : Spot) =>
-      F3.len (p.at_ - q.at_) < oneCorner ||
+      F3.len (p.at_ - q.at_) < Tol.corner ||
         let on := q.loose.getD []
         let shared := match p.loose with | none => on.filter (·.side p.p = 0) | some l => l.filter on.contains
         -- (Each is no further from the corner it stands for than the two are apart, or they would be told apart by less.)

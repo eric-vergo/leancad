@@ -37,7 +37,9 @@ def put (n : Nat) (q : Rat) : List (Nat × Rat) → List (Nat × Rat)
     else (m, r) :: put n q rest
 
 /-- Below this every square in a number is found (`rootParts`, which tries no divisor above 20000), and no number under
-a root has one. Above it one may be left in. -/
+a root has one. Above it one may be left in. It is how much time to give that, and changes no answer: `sign`, `isZero`,
+`lt` and `==` are proved to be those of the numbers whatever it is (`Surd.sign_spec`, `isZero_spec`, `lt_spec`, `beq_spec` in
+`proofs/Proofs/Nested.lean`), which only says that two equal sums may be written two ways. -/
 def told : Nat := 20000 * 20000 * 20000
 
 /-- The root of a whole number as `s √m`, `m` square-free; none where that would take more
