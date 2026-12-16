@@ -106,4 +106,120 @@ theorem curve_roots_spec {a b c : Surd} (ha : a.Fit) (hb : b.Fit) (hc : c.Fit) {
         · refine ⟨_, List.mem_cons_self .., ?_⟩
           rw [v1]; field_simp; linarith
 
+/-- **`Curve.turns` gives where on the circle `a cos + b sin + c = 0`, and all of it**: each turn it gives is on the circle and
+the line, and each place on both is one it gives, unless `a` and `b` are both nothing. -/
+theorem turns_spec {a b c : Surd} (ha : a.Fit) (hb : b.Fit) (hc : c.Fit) {l : List Curve.At} (h : Curve.turns a b c = .ok l) :
+    (∀ t ∈ l, ∃ x y : Surd, t = Curve.At.turn x y ∧ x.Fit ∧ y.Fit ∧ x.val ^ 2 + y.val ^ 2 = 1 ∧ a.val * x.val + b.val * y.val + c.val = 0) ∧
+    (¬ (a.val = 0 ∧ b.val = 0) → ∀ X Y : ℝ, X ^ 2 + Y ^ 2 = 1 → a.val * X + b.val * Y + c.val = 0 →
+      ∃ x y : Surd, Curve.At.turn x y ∈ l ∧ x.val = X ∧ y.val = Y) := by
+  have mf := fun {x y : Surd} (hx : x.Fit) (hy : y.Fit) => (mul_fit hx hy).1
+  have mv := fun {x y : Surd} (hx : x.Fit) (hy : y.Fit) => val_mul hx.real hy.real
+  unfold Curve.turns at h
+  have fn := (add_fit (mf ha ha) (mf hb hb)).1
+  have en : (a * a + b * b).val = a.val ^ 2 + b.val ^ 2 := by rw [val_add, mv ha ha, mv hb hb]; ring
+  by_cases z : (a * a + b * b).isZero = true
+  · rw [if_pos z] at h; cases h
+    refine ⟨by simp, fun nz => absurd ?_ nz⟩
+    have := (isZero_spec fn).1 z; rw [en] at this
+    exact ⟨by nlinarith [sq_nonneg a.val, sq_nonneg b.val], by nlinarith [sq_nonneg a.val, sq_nonneg b.val]⟩
+  rw [if_neg z] at h
+  have n0 : a.val ^ 2 + b.val ^ 2 ≠ 0 := fun q => z ((isZero_spec fn).2 (by rw [en]; exact q))
+  have fD := (sub_fit fn (mf hc hc)).1
+  have eD : (a * a + b * b - c * c).val = a.val ^ 2 + b.val ^ 2 - c.val ^ 2 := by rw [val_sub, en, mv hc hc]; ring
+  have sD := sign_spec fD; rw [eD] at sD
+  have ik := inv_spec fn; rw [en] at ik
+  have m1 : (-(c * a) * (a * a + b * b).inv).Fit ∧ (-(c * a) * (a * a + b * b).inv).val = -(c.val * a.val) / (a.val ^ 2 + b.val ^ 2) :=
+    ⟨mf (neg_fit (mf hc ha)).1 ik.1, by rw [mv (neg_fit (mf hc ha)).1 ik.1, ik.2, val_neg, mv hc ha]; ring⟩
+  have m2 : (-(c * b) * (a * a + b * b).inv).Fit ∧ (-(c * b) * (a * a + b * b).inv).val = -(c.val * b.val) / (a.val ^ 2 + b.val ^ 2) :=
+    ⟨mf (neg_fit (mf hc hb)).1 ik.1, by rw [mv (neg_fit (mf hc hb)).1 ik.1, ik.2, val_neg, mv hc hb]; ring⟩
+  -- Each place on the line, by how far along it from its foot.
+  have along : ∀ X Y : ℝ, a.val * X + b.val * Y + c.val = 0 → ∃ t, X = -(c.val * a.val) / (a.val ^ 2 + b.val ^ 2) - b.val * t ∧
+      Y = -(c.val * b.val) / (a.val ^ 2 + b.val ^ 2) + a.val * t :=
+    fun X Y e => ⟨(a.val * Y - b.val * X) / (a.val ^ 2 + b.val ^ 2), by field_simp; linear_combination a.val * e,
+      by field_simp; linear_combination b.val * e⟩
+  have circle : ∀ t : ℝ, (-(c.val * a.val) / (a.val ^ 2 + b.val ^ 2) - b.val * t) ^ 2 +
+      (-(c.val * b.val) / (a.val ^ 2 + b.val ^ 2) + a.val * t) ^ 2 =
+      c.val ^ 2 / (a.val ^ 2 + b.val ^ 2) + (a.val ^ 2 + b.val ^ 2) * t ^ 2 := fun t => by field_simp; ring
+  have line : ∀ t : ℝ, a.val * (-(c.val * a.val) / (a.val ^ 2 + b.val ^ 2) - b.val * t) +
+      b.val * (-(c.val * b.val) / (a.val ^ 2 + b.val ^ 2) + a.val * t) + c.val = 0 := fun t => by field_simp; ring
+  -- On the circle, a place `t` along the line from its foot has `(a² + b²)² t² = a² + b² - c²`.
+  have on : ∀ t : ℝ, (-(c.val * a.val) / (a.val ^ 2 + b.val ^ 2) - b.val * t) ^ 2 +
+      (-(c.val * b.val) / (a.val ^ 2 + b.val ^ 2) + a.val * t) ^ 2 = 1 ↔
+      ((a.val ^ 2 + b.val ^ 2) * t) ^ 2 = a.val ^ 2 + b.val ^ 2 - c.val ^ 2 := fun t => by
+    rw [circle]; constructor <;> intro e
+    · field_simp at e; linear_combination e
+    · field_simp; linear_combination e
+  simp only at h
+  split_ifs at h with neg zero
+  · cases h
+    refine ⟨by simp, fun _ X Y o e => ?_⟩
+    obtain ⟨t, rfl, rfl⟩ := along X Y e
+    rw [circle] at o
+    have : a.val ^ 2 + b.val ^ 2 - c.val ^ 2 < 0 := by
+      rw [sD] at neg; rcases lt_trichotomy (a.val ^ 2 + b.val ^ 2 - c.val ^ 2) 0 with l | l | l
+      · exact l
+      · rw [l] at neg; simp at neg
+      · rw [sign_pos l] at neg; simp at neg
+    have np : 0 < a.val ^ 2 + b.val ^ 2 := lt_of_le_of_ne (by positivity) (Ne.symm n0)
+    have : c.val ^ 2 + (a.val ^ 2 + b.val ^ 2) ^ 2 * t ^ 2 = a.val ^ 2 + b.val ^ 2 := by
+      field_simp at o; linear_combination o
+    nlinarith [sq_nonneg ((a.val ^ 2 + b.val ^ 2) * t)]
+  · cases h
+    have D0 : a.val ^ 2 + b.val ^ 2 - c.val ^ 2 = 0 := by
+      rw [sD] at zero; rcases lt_trichotomy (a.val ^ 2 + b.val ^ 2 - c.val ^ 2) 0 with l | l | l
+      · rw [sign_neg l] at zero; simp at zero
+      · exact l
+      · rw [sign_pos l] at zero; simp at zero
+    refine ⟨fun t m => ?_, fun _ X Y o e => ?_⟩
+    · rw [List.mem_singleton] at m; subst m
+      refine ⟨_, _, rfl, m1.1, m2.1, ?_, ?_⟩
+      · rw [m1.2, m2.2]; have := (on 0).2 (by rw [D0]; ring); simpa using this
+      · rw [m1.2, m2.2]; simpa using line 0
+    · obtain ⟨t, rfl, rfl⟩ := along X Y e
+      have := (on t).1 o; rw [D0] at this
+      have t0 : t = 0 := by
+        have := pow_eq_zero_iff (n := 2) (by norm_num) |>.1 this
+        exact (mul_eq_zero.1 this).resolve_left n0
+      subst t0
+      exact ⟨_, _, List.mem_singleton_self _, by rw [m1.2]; ring, by rw [m2.2]; ring⟩
+  · cases e : rootOf "where a circle meets a surface" (a * a + b * b - c * c) with
+    | error _ => rw [e] at h; cases h
+    | ok r0 =>
+    rw [e] at h; cases h
+    obtain ⟨f0, v0⟩ := rootOf_spec fD e
+    rw [eD] at v0
+    have Dp : 0 ≤ a.val ^ 2 + b.val ^ 2 - c.val ^ 2 := by
+      rw [sD] at neg; rcases lt_trichotomy (a.val ^ 2 + b.val ^ 2 - c.val ^ 2) 0 with l | l | l
+      · rw [sign_neg l] at neg; simp at neg
+      · exact l.ge
+      · exact l.le
+    have fr := mf f0 ik.1
+    have vr : (r0 * (a * a + b * b).inv).val * (a.val ^ 2 + b.val ^ 2) = r0.val := by
+      rw [mv f0 ik.1, ik.2]; field_simp
+    have sq : ((a.val ^ 2 + b.val ^ 2) * (r0 * (a * a + b * b).inv).val) ^ 2 = a.val ^ 2 + b.val ^ 2 - c.val ^ 2 := by
+      rw [mul_comm, vr, v0, Real.sq_sqrt Dp]
+    have sq' : ((a.val ^ 2 + b.val ^ 2) * -(r0 * (a * a + b * b).inv).val) ^ 2 = a.val ^ 2 + b.val ^ 2 - c.val ^ 2 := by
+      rw [← sq]; ring
+    refine ⟨fun t m => ?_, fun _ X Y o e => ?_⟩
+    · simp only [List.mem_cons, List.not_mem_nil, or_false] at m
+      rcases m with rfl | rfl
+      · refine ⟨_, _, rfl, (sub_fit m1.1 (mf hb fr)).1, (add_fit m2.1 (mf ha fr)).1, ?_, ?_⟩
+        · rw [val_sub, val_add, m1.2, m2.2, mv hb fr, mv ha fr]; exact (on _).2 sq
+        · rw [val_sub, val_add, m1.2, m2.2, mv hb fr, mv ha fr]; exact line _
+      · refine ⟨_, _, rfl, (add_fit m1.1 (mf hb fr)).1, (sub_fit m2.1 (mf ha fr)).1, ?_, ?_⟩
+        · rw [val_add, val_sub, m1.2, m2.2, mv hb fr, mv ha fr]
+          have := (on (-(r0 * (a * a + b * b).inv).val)).2 sq'; rw [← this]; ring
+        · rw [val_add, val_sub, m1.2, m2.2, mv hb fr, mv ha fr]
+          have := line (-(r0 * (a * a + b * b).inv).val); rw [← this]; ring
+    · obtain ⟨t, rfl, rfl⟩ := along X Y e
+      have q := (on t).1 o; rw [← sq] at q
+      rcases sq_eq_sq_iff_eq_or_eq_neg.1 q with k | k
+      · have : t = (r0 * (a * a + b * b).inv).val := mul_left_cancel₀ n0 k
+        subst this
+        exact ⟨_, _, List.mem_cons_self .., by rw [val_sub, m1.2, mv hb fr], by rw [val_add, m2.2, mv ha fr]⟩
+      · have : t = -(r0 * (a * a + b * b).inv).val := mul_left_cancel₀ n0 (by rw [k]; ring)
+        subst this
+        exact ⟨_, _, List.mem_cons_of_mem _ (List.mem_singleton_self _), by rw [val_add, m1.2, mv hb fr]; ring,
+          by rw [val_sub, m2.2, mv ha fr]; ring⟩
+
 end LeanKernel
