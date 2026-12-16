@@ -41,8 +41,9 @@ def Rat.float (q : Rat) : Float :=
   let x := (n / d).scaleB (i - j)
   if q.num < 0 then -x else x
 
-def Surd.float (x : Surd) : Float :=
-  x.terms.foldl (fun acc (n, q) => acc + Rat.float q * n.toFloat.sqrt) 0
+def Surd.float : Surd → Float
+  | .flat x => x.terms.foldl (fun acc (n, q) => acc + Rat.float q * n.toFloat.sqrt) 0
+  | .ext a b r => a.float + b.float * r.float.sqrt
 
 /-- The very number a float is. -/
 def floatRat (x : Float) : Rat :=
@@ -85,8 +86,10 @@ inductive Held where
   | ring (c a : F3) (e f k : Float)
   /-- `w · w - k h² - q h - p`, `h = j (a · w)` -/
   | quad (c a : F3) (j k q p : Float)
-  /-- `x² + y² + z² - 1`, or `z - x y`, of `x = i (u · w)`, `y = j (v · w)`, `z = k (t · w)` -/
-  | axes (c u v t : F3) (i j k : Float) (saddle : Bool)
+  /-- `x² + y² + g z² - e`, or `z - x y`, of `x = i (u · w)`, `y = j (v · w)`, `z = k (t · w)` -/
+  | axes (c u v t : F3) (i j k g e : Float) (saddle : Bool)
+  /-- What is told by an ellipse's parallel, its numbers as they are. -/
+  | husk (s : Surf)
 
 def Surf.held (s : Surf) : Held :=
   match s with
@@ -102,11 +105,21 @@ def Surf.held (s : Surf) : Held :=
     let a := u.cross w
     let m := w.cross a
     let n := a.cross u
-    .axes (P3.float c) (P3.float m) (P3.float n) ⟨0, 0, 0⟩ (Surd.float (1 / u.dot m)) (Surd.float (1 / w.dot n)) 0 false
+    .axes (P3.float c) (P3.float m) (P3.float n) ⟨0, 0, 0⟩ (Surd.float (1 / u.dot m)) (Surd.float (1 / w.dot n)) 0 1 1 false
+  | .trough c u w =>
+    -- (`x² - y`, as `z - x y` of `-y`, `x` and `-x`.)
+    let a := u.cross w
+    let m := P3.float (w.cross a); let n := P3.float (a.cross u); let i := Surd.float (1 / u.dot (w.cross a))
+    .axes (P3.float c) m (m.smul (-1)) (n.smul (-1)) i i (Surd.float (1 / w.dot (a.cross u))) 1 1 true
+  | .horn c u w m =>
+    let k := Surd.float (1 / u.dot (w.cross m))
+    .axes (P3.float c) (P3.float (w.cross m)) (P3.float (m.cross u)) (P3.float (u.cross w)) k k k (-1) 0 false
   | .egg c u v w => .axes (P3.float c) (P3.float u) (P3.float v) (P3.float w)
-      (Surd.float (1 / u.dot u)) (Surd.float (1 / v.dot v)) (Surd.float (1 / w.dot w)) false
-  | .saddle c u v w => .axes (P3.float c) (P3.float u) (P3.float v) (P3.float w)
-      (Surd.float (1 / u.dot u)) (Surd.float (1 / v.dot v)) (Surd.float (1 / w.dot w)) true
+      (Surd.float (1 / u.dot u)) (Surd.float (1 / v.dot v)) (Surd.float (1 / w.dot w)) 1 1 false
+  | .husk .. | .plate .. | .eave .. | .bead .. | .spun .. | .wall .. => .husk s
+  | .saddle c u v w =>
+    let k := Surd.float (1 / u.dot (v.cross w))
+    .axes (P3.float c) (P3.float (v.cross w)) (P3.float (w.cross u)) (P3.float (u.cross v)) k k k 1 1 true
 
 /-- What `Surf.poly` is, in floats or their jets. -/
 def Held.poly {α : Type} [Arith α] (of : Float → α) (s : Held) (p : V3 α) : α :=
@@ -127,12 +140,13 @@ def Held.poly {α : Type} [Arith α] (of : Float → α) (s : Held) (p : V3 α) 
     let w := p - all c
     let h := of j * (all a).dot w
     w.dot w - of k * (h * h) - of q * h - of r
-  | .axes c u v t i j k saddle =>
+  | .husk s => s.poly p
+  | .axes c u v t i j k g e saddle =>
     let w := p - all c
     let x := of i * (all u).dot w
     let y := of j * (all v).dot w
     let z := of k * (all t).dot w
-    if saddle then z - x * y else x * x + y * y + z * z - of 1
+    if saddle then z - x * y else x * x + y * y + of g * (z * z) - of e
 
 def Held.at_ (s : Held) (p : F3) : Float := s.poly (α := Float) id p
 
@@ -322,6 +336,16 @@ def Surf.sheet (s : Surf) (b : Box) : Chart :=
   | .tube c u w =>
     let c := P3.float c; let e := P3.float u; let f := P3.float w; let a := F3.unit (e.cross f)
     ⟨fun t => line (c + e.smul (t + off).cos + f.smul (t + off).sin) a, 0, tau⟩
+  | .trough c u w =>
+    -- (No further along than where `t u`, or `t² w`, is out of reach.)
+    let c := P3.float c; let e := P3.float u; let f := P3.float w; let n := e.cross f
+    let x := n.cross f; let at_ := (m - c).dot x / e.dot x; let k := h * F3.len x / (e.dot x).abs
+    ⟨fun t => line (c + e.smul t + f.smul (t * t)) (F3.unit n), at_ - k, at_ + k⟩
+  | .wall c v w b =>
+    let c := P3.float c; let v := P3.float v; let w := P3.float w; let b := Surd.float b; let n := v.cross w
+    -- (No further along than where `t² v` is out of reach.)
+    let k := (h + F3.len (m - c)) * F3.len w / F3.len n
+    ⟨fun t => line (c + v.smul (t * t) + w.smul (t * (t * t + b))) (F3.unit n), -k.sqrt, k.sqrt⟩
   | .cone c a k2 =>
     let a := F3.unit (P3.float a); let (e, f) := frameF a; let c := P3.float c; let k := (Surd.float k2).sqrt
     ⟨fun u =>
@@ -347,6 +371,34 @@ def Surf.sheet (s : Surf) (b : Box) : Chart :=
       let o := -(q / (2 * s)); let k := disc.sqrt / (2 * s.abs)
       ⟨fun t => ring (o + k * t.sin), -tau / 4, tau / 4⟩
     else ⟨ring, at_ - h, at_ + h⟩
+  | .horn c u w m =>
+    let (c, u, w, m) := (P3.float c, P3.float u, P3.float w, P3.float m)
+    ⟨fun t => line c (F3.unit (m + u.smul (t + off).cos + w.smul (t + off).sin)), 0, tau⟩
+  -- (It is never followed: `curvesOf`.)
+  | .spun c .. => ⟨fun _ => .ring (P3.float c) ⟨0, 0, 0⟩ ⟨0, 0, 0⟩, 0, 0⟩
+  | .bead c u w a outer =>
+    let (c, u, w, a) := (P3.float c, P3.float u, P3.float w, P3.float a)
+    ⟨fun t =>
+      let out := (F3.unit (u.smul (t.cos / u.dot u) + w.smul (t.sin / w.dot w))).smul (if outer then F3.len a else -F3.len a)
+      .ring (c + u.smul t.cos + w.smul t.sin + out) out a, 0, tau⟩
+  | .eave c u w a =>
+    let (c, u, w, a) := (P3.float c, P3.float u, P3.float w, P3.float a)
+    ⟨fun t =>
+      let p := c + u.smul t.cos + w.smul t.sin
+      let out := F3.unit (u.smul (t.cos / u.dot u) + w.smul (t.sin / w.dot w))
+      line p (F3.unit (a - out.smul (F3.len u))), 0, tau⟩
+  | .plate c u w s =>
+    -- (Round it, from the middle of the one flat side over the brim to that of the other.)
+    let (c, u, w) := (P3.float c, P3.float u, P3.float w)
+    let up := (F3.unit (u.cross w)).smul (Surd.float s * F3.len u)
+    ⟨fun t => let k := min 1 (t.cos * 2); .ring (c + up.smul (if t > 0 then 1 else -1)) (u.smul k) (w.smul k), -tau / 4, tau / 4⟩
+  | .husk c u v w long s =>
+    let (c, u, v, w) := (P3.float c, P3.float u, P3.float v, P3.float w)
+    let (a, b) := (F3.len u, F3.len w); let d := Surd.float s * (if long then b else a)
+    ⟨fun t =>
+      let n := ((t.cos / a) ^ 2 + (t.sin / b) ^ 2).sqrt
+      let k := t.cos * (1 + d / (a * a * n))
+      .ring (c + w.smul (t.sin * (1 + d / (b * b * n)))) (u.smul k) (v.smul k), -tau / 4, tau / 4⟩
   | .sphere c r2 =>
     let a := F3.unit ⟨0.3127, 0.4519, 0.8351⟩; let (e, f) := frameF a; let c := P3.float c; let r := (Surd.float r2).sqrt
     ⟨fun u => .ring (c + a.smul (r * u.sin)) (e.smul (r * u.cos)) (f.smul (r * u.cos)), -tau / 4, tau / 4⟩
@@ -358,7 +410,7 @@ def Surf.sheet (s : Surf) (b : Box) : Chart :=
     ⟨fun t => .ring (P3.float c + (way a).smul t.sin) ((way e).smul t.cos) ((way f).smul t.cos), -tau / 4, tau / 4⟩
   | .saddle c u v w =>
     let (c, u, v, w) := (P3.float c, P3.float u, P3.float v, P3.float w)
-    let at_ := (m - c).dot u / u.dot u; let k := h / F3.len u
+    let n := v.cross w; let k := 1 / u.dot n; let at_ := k * (m - c).dot n; let k := h * (k * F3.len n).abs
     ⟨fun t => line (c + u.smul t) (F3.unit (v + w.smul t)), at_ - k, at_ + k⟩
   | .plane n d =>
     let n' := P3.float n; let l := F3.len n'; let n' := n'.smul (1 / l); let d := Surd.float d / l
@@ -538,7 +590,7 @@ def arcsOf (s t : Surf) (b : Box) : List Arc := Id.run do
 /-- Which of two surfaces is followed by its own lines or circles: one the other meets in few
 places, and with no end or tip of its own where that can be. -/
 def Surf.rank : Surf → Nat
-  | .cyl .. => 0 | .tube .. => 0 | .torus .. => 2 | .quad .. => 3 | .cone .. => 1 | .sphere .. => 4 | .plane .. => 5 | .egg .. => 4 | .saddle .. => 6
+  | .cyl .. => 0 | .tube .. | .trough .. | .wall .. => 0 | .torus .. => 2 | .quad .. => 3 | .cone .. | .horn .. => 1 | .sphere .. => 4 | .plane .. => 5 | .egg .. => 4 | .saddle .. => 6 | .husk .. | .plate .. => 4 | .eave .. => 1 | .bead .. | .spun .. => 2
 
 def traced (s t : Surf) (b : Box) : List Arc :=
   let first : Bool := match s, t with

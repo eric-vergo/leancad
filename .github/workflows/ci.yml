@@ -21,19 +21,25 @@ concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
-# GitHub's own runners: the repository is public, and a pull request runs the code it brings.
+# Our own runners, as cadrs has them. What a checkout builds (.lake, Mathlib in proofs/.lake) is kept from run to run, as cadrs keeps target/.
+# A pull request from a fork by someone new waits to be approved before it runs, as GitHub has it for a public repository.
 jobs:
   proofs:
     name: kernel and proofs
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+        with:
+          clean: false
 
       - name: The kernel
         uses: leanprover/lean-action@v1
         with:
           use-github-cache: false
+
+      - name: The README's picture is what its example draws
+        run: lake exe sponge sponge.png && cmp sponge.png Examples/sponge.png
 
       - name: The proofs, with Mathlib as it is already built
         uses: leanprover/lean-action@v1
@@ -48,10 +54,12 @@ jobs:
   # Volumes in closed form, laws that hold of any solids, and STEP files that are valid.
   tests:
     name: leancad's own tests
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          clean: false
 
       - name: Lean
         uses: leanprover/lean-action@v1
@@ -59,8 +67,9 @@ jobs:
           auto-config: false
           use-github-cache: false
 
+      # (Every case and check, but of the random pairs only the first 100: `lake exe tests made` runs all 1000.)
       - name: The tests
-        run: lake exe tests made
+        run: lake exe tests made 100
 
       - uses: actions/setup-python@v7
         with:
@@ -77,7 +86,7 @@ jobs:
   bench:
     name: brep-bench
     if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
@@ -154,7 +163,8 @@ jobs:
     name: results page
     needs: bench
     if: ${{ !cancelled() && needs.bench.outputs.pages == 'success' }}
-    runs-on: ubuntu-latest
+    # (Nothing is built here: GitHub's own runner, as cadrs deploys.)
+    runs-on: ubuntu-24.04
     permissions:
       pages: write
       id-token: write

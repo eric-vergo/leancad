@@ -186,6 +186,23 @@ def vertex (p : P3) (k : Nat := 0) : W Nat := do
     modify fun s => { s with points := ((p, k), n) :: s.points }
     return n
 
+/-- The parallel, `s` of its longer half axis off, of an ellipse by `u` and `w`, from one angle to another. It is no conic and no
+quotient of splines, so it is written by a spline near it. (The ellipse with how far off it the curve is says it exactly, and so
+does a spheroid for a surface; but that is not read by all, nor a spheroid's at the ends of its axis.) -/
+def beside (c u w : P3) (s : Surd) (from_ to_ : Float) : W Nat := do
+  let (o, x, y) := (P3.float c, P3.float u, P3.float w)
+  let size := max (F3.len x) (F3.len y)
+  -- (By numbers from 0 to `2²⁰`, as a part is cut at whole ones alone.)
+  let on := fun (t : Float) =>
+    let p := besideF o x y (Surd.float s * size / F3.len x) (from_ + (to_ - from_) * t / 1048576); (⟨p.x, p.y, p.z⟩ : Net.Pt)
+  let tol := size * 1e-11
+  Net.putChain (Net.fit (fun a b t => some (on (a + (b - a) * t))) tol 0 1048576) tol
+def quarter : Float := Float.acos 0
+
+/-- A cubic by its poles. -/
+def cubed (poles : List P3) : W Nat := do
+  put ("B_SPLINE_CURVE_WITH_KNOTS('',3," ++ refs (← poles.mapM point) ++ ",.UNSPECIFIED.,.F.,.F.,(4,4),(0.,1.),.UNSPECIFIED.)")
+
 def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 × P3) := none)
     (which : Nat × Nat := (0, 0)) : W Nat := do
   let c ← match g with
@@ -195,6 +212,17 @@ def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 �
     | .circle o a u _ r2 => do
       put ("CIRCLE(''," ++ ref (← frame o a u) ++ "," ++ (← real (← lengthIv r2)) ++ ")")
     | .ellipse c u w => ellipse c u w
+    | .beside c u w s => beside c u w s 0 (4 * quarter)
+    | .bow .. => do
+      -- (The very part of it, as a quotient of two squares in `t`.)
+      let some (a, b) := ends | throw "a conic with no ends"
+      let (shoulder, w2) := g.shoulder a b
+      let poles ← [(tips.map (·.1)).getD (g.point a), shoulder, (tips.map (·.2)).getD (g.point b)].mapM point
+      put ("(BOUNDED_CURVE()B_SPLINE_CURVE(2," ++ refs poles ++ ",.UNSPECIFIED.,.F.,.F.)B_SPLINE_CURVE_WITH_KNOTS((3,3),(0.,1.),.UNSPECIFIED.)" ++
+        "CURVE()GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_CURVE((1.," ++ (← real (← lengthIv w2)) ++ ",1.))REPRESENTATION_ITEM(''))")
+    | .cube .. => do
+      let some (.t a, .t b) := ends | throw "a cubic with no ends"
+      cubed (g.poles a b)
     | .traced h => do
       let some (.t a, .t b) := ends | throw "an arc with no ends"
       let pt := fun (p : F3) => (⟨p.x, p.y, p.z⟩ : Net.Pt)
@@ -218,6 +246,90 @@ def atan (x : Iv) : Iv :=
     if q ≤ 1 then Iv.atan q else Iv.ofRat (1 / 2) * Iv.pi - Iv.atan q⁻¹
   ⟨(one x.lo).lo, (one x.hi).hi⟩
 
+/-- A curve turned about the line through `c` along `a`. -/
+def turnedOn (c a : P3) (curve : Nat) : W Nat := do
+  let axis ← put ("AXIS1_PLACEMENT(''," ++ ref (← point c) ++ "," ++ ref (← direction a) ++ ")")
+  put ("SURFACE_OF_REVOLUTION(''," ++ ref curve ++ "," ++ ref axis ++ ")")
+
+/-- The curves beside an ellipse, each `s` of `u` out of it, as the poles of polynomials from the same place to the same: as many as follow
+them all to within the size's 10⁻¹¹. With how many, and how that is written as knots. -/
+def followed (o x y : F3) (l : List Float) : W (List (Array Net.Pt) × String × String) := do
+  let parts := fun (n : Nat) (s : Float) => ((List.range n).mapM fun (i : Nat) =>
+    let l := (Net.spots Net.usual).map fun t => let p := besideF o x y s (4 * quarter * (i.toFloat + t) / n.toFloat); (⟨p.x, p.y, p.z⟩ : Net.Pt)
+    if Net.strays Net.usual l < F3.len x * 1e-11 then some (Net.through (l.extract 0 (Net.usual + 1))) else none)
+  let found : Option (Nat × List (List (Array Net.Pt))) := (List.range 12).findSome? fun k => do
+    let n := 4 * 2 ^ k
+    return (n, ← l.mapM (parts n))
+  let some (n, l) := found | throw "a curve beside an ellipse that no polynomials follow"
+  let join := String.intercalate ","
+  return (l.map fun l => l.head! ++ (l.tail.toArray.flatMap fun p => p.extract 1 p.size),
+    join ((List.range (n + 1)).map fun i => toString (if i = 0 || i = n then Net.usual + 1 else Net.usual)),
+    join ((List.range (n + 1)).map fun i => toString i ++ "."))
+
+/-- A slope round an ellipse between two heights, in lengths of its `a`: straight across. -/
+def slope (c u w a : P3) (h k : Surd) : W Nat := do
+  let (o, x, y, z) := (P3.float c, P3.float u, P3.float w, P3.float a)
+  let (l, times, knots) ← followed o x y [-(Surd.float h), -(Surd.float k)]
+  let [p, q] := l | throw "a slope with no ends"
+  let up := fun (p : Net.Pt) (h : Surd) => let d := z.smul (Surd.float h); Net.point ⟨p.x + d.x, p.y + d.y, p.z + d.z⟩
+  let net ← (p.zip q).toList.mapM fun ((p, q) : Net.Pt × Net.Pt) => do return refs [← up p h, ← up q k]
+  put ("B_SPLINE_SURFACE_WITH_KNOTS(''," ++ toString Net.usual ++ ",1,(" ++ String.intercalate "," net ++ "),.UNSPECIFIED.,.F.,.F.,.F.,(" ++
+    times ++ "),(2,2),(" ++ knots ++ "),(0.,1.),.UNSPECIFIED.)")
+
+/-- A quarter of a round along an ellipse, up its `a`, or `both` from as far under it: across it a quotient of two splines. -/
+def beading (c u w a : P3) (outer both : Bool) : W Nat := do
+  let (o, x, y, z) := (P3.float c, P3.float u, P3.float w, P3.float a)
+  let (l, times, knots) ← followed o x y [0, Surd.float (← Curve.beadOff u a outer)]
+  let [p, q] := l | throw "a round with no ends"
+  let up := fun (k : Float) (p : Net.Pt) => Net.point ⟨p.x + k * z.x, p.y + k * z.y, p.z + k * z.z⟩
+  let h ← real (Iv.ofSurd (root 2 * Surd.ofRat (1 / 2)))
+  let net ← (p.zip q).toList.mapM fun ((p, q) : Net.Pt × Net.Pt) => do
+    let poles : List (Float × Net.Pt) := (if both then [(-1, q), (-1, p)] else []) ++ [(0, p), (1, p), (1, q)]
+    return refs (← poles.mapM fun (k, p) => up k p)
+  let join := String.intercalate ","
+  put ("(BOUNDED_SURFACE()B_SPLINE_SURFACE(" ++ toString Net.usual ++ ",2,(" ++ join net ++ "),.UNSPECIFIED.,.F.,.F.,.F.)" ++
+    "B_SPLINE_SURFACE_WITH_KNOTS((" ++ times ++ ")," ++ (if both then "(3,2,3),(" else "(3,3),(") ++ knots ++ (if both then "),(0.,1.,2.)" else "),(0.,1.)") ++ ",.UNSPECIFIED.)" ++
+    "GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_SURFACE((" ++ join (net.map fun _ => (if both then "(1.," ++ h ++ "," else "(") ++ "1.," ++ h ++ ",1.)") ++
+    "))REPRESENTATION_ITEM('')SURFACE())")
+
+/-- The round of a plate's parallel, out of its brim from under it to over it: across it half a circle, as the quotient of two
+splines, its three poles by how far out it is and up; and along it polynomials, as many as follow both the brim and the way out of it
+to within the size's 10⁻¹¹. -/
+def rounding (c u w : P3) (s : Surd) : W Nat := do
+  let (o, x, y) := (P3.float c, P3.float u, P3.float w)
+  let d := Surd.float s * F3.len x
+  let up := (F3.unit (x.cross y)).smul d
+  let pt := fun (p : F3) => (⟨p.x, p.y, p.z⟩ : Net.Pt)
+  let (l, times, knots) ← followed o x y [0, Surd.float s]
+  let [brim, out] := l | throw "a plate with no brim"
+  let b := pt up
+  let h ← real (Iv.ofSurd (root 2 * Surd.ofRat (1 / 2)))
+  let net ← (brim.zip out).toList.mapM fun ((p, q) : Net.Pt × Net.Pt) => do
+    return refs (← [p - b, q - b, q, q + b, p + b].mapM fun (p : Net.Pt) => Net.point p)
+  let row := "(1.," ++ h ++ ",1.," ++ h ++ ",1.)"
+  let join := String.intercalate ","
+  let deg := toString Net.usual
+  put ("(BOUNDED_SURFACE()B_SPLINE_SURFACE(" ++ deg ++ ",2,(" ++ join net ++ "),.UNSPECIFIED.,.F.,.F.,.F.)" ++
+    "B_SPLINE_SURFACE_WITH_KNOTS((" ++ times ++ "),(3,2,3),(" ++ knots ++ "),(0.,1.,2.),.UNSPECIFIED.)" ++
+    "GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_SURFACE((" ++ join (net.map fun _ => row) ++ "))REPRESENTATION_ITEM('')SURFACE())")
+
+/-- A plate's parallel, or the part to one side of a closed edge round it, as faces: the flat ones and the round between, with the edges
+they have. `out`: whether what is in it is the solid; `loops` are the face's own, written. -/
+def plateFaces (c u w : P3) (s : Surd) (out : Bool) (sides : List Bool) (loops : List (List (Nat × Bool))) : W (List (Nat × List Nat)) := do
+  let up := u.cross w
+  let high := up.smul (s * (← rootOf "a plate's half axis" (u.dot u / up.dot up)))
+  let bound := fun (l : List (Nat × Bool)) => do put ("FACE_BOUND(''," ++ ref (← loop l) ++ ",.T.)")
+  let flats ← sides.mapM fun top => do
+    let o := if top then c + high else c - high
+    let e ← edge (.ellipse o u w) none
+    let a := if top == out then up else -up
+    let p ← put ("PLANE(''," ++ ref (← frame o a u) ++ ")")
+    let n ← put ("ADVANCED_FACE(''," ++ refs [← bound [(e, top == out)]] ++ "," ++ ref p ++ ",.T.)")
+    return (n, e, top)
+  let bounds ← (loops ++ flats.map fun ((_, e, top) : Nat × Nat × Bool) => [(e, top != out)]).mapM bound
+  let n ← put ("ADVANCED_FACE(''," ++ refs bounds ++ "," ++ ref (← rounding c u w s) ++ "," ++ tf out ++ ")")
+  return (n, loops.flatten.map (·.1) ++ flats.map (·.2.1)) :: flats.map fun ((n, e, _) : Nat × Nat × Bool) => (n, [e])
+
 /-- A surface, and whether it is written facing inward. `at_` is a point of the face on it. -/
 def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
   | .quad c a p q s => do
@@ -225,9 +337,7 @@ def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
     let a2 := a.dot a
     let up := overIv (lengthOf a)
     let e := across a
-    let turned := fun (curve : Nat) (inward : Bool) => do
-      let axis ← put ("AXIS1_PLACEMENT(''," ++ ref (← point c) ++ "," ++ ref (← direction a) ++ ")")
-      return (← put ("SURFACE_OF_REVOLUTION(''," ++ ref curve ++ "," ++ ref axis ++ ")"), inward)
+    let turned := fun (curve : Nat) (inward : Bool) => do return (← turnedOn c a curve, inward)
     if s.isZero then
       let way := if q.sign < 0 then -a else a
       let f ← frame (c - a.smul (p / q)) (way.cross e) way
@@ -249,9 +359,54 @@ def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
         let way := if below then -a else a
         let f ← frame o (way.cross e) way
         turned (← put ("HYPERBOLA(''," ++ ref f ++ "," ++ (← size (-(m / s) * a2)) ++ "," ++ (← size (-m)) ++ ")")) below
+  | .husk c u v w _ s => do
+    if v.isZero then
+      let d ← put ("VECTOR(''," ++ ref (← direction (u.cross w)) ++ ",1.)")
+      return (← put ("SURFACE_OF_LINEAR_EXTRUSION(''," ++ ref (← beside c u w s 0 (4 * quarter)) ++ "," ++ ref d ++ ")"), false)
+    return (← turnedOn c w (← beside c u w s (-quarter) quarter), false)
+  | .spun c a q => do
+    let e := across a
+    let (g, inward) ← Surf.profile c a q (e.smul (← rootOf "a turned conic's axis" (e.dot e)).inv)
+    let curve ← match g with
+      | .bow m u w _ => do
+        put ("PARABOLA(''," ++ ref (← frame m (w.cross u) w) ++ "," ++ (← real (Iv.ofSurd (u.dot u / 4) * overIv (lengthOf w))) ++ ")")
+      | .ellipse m u w => ellipse m u w
+      | _ => throw "a turned conic of another kind"
+    return (← turnedOn c a curve, inward)
   | .tube c u w => do
     let d ← put ("VECTOR(''," ++ ref (← direction (u.cross w)) ++ ",1.)")
     return (← put ("SURFACE_OF_LINEAR_EXTRUSION(''," ++ ref (← ellipse c u w) ++ "," ++ ref d ++ ")"), false)
+  | .wall c v w b => do
+    -- (As much of it as the face's edges pass.)
+    let ts := passed.toList.flatMap fun p =>
+      let d := (⟨p.x, p.y, p.z⟩ : F3) - P3.float c; let (x, y) := Surf.flat v w d; let t := (max x 0).sqrt
+      let side := y * (x + Surd.float b)
+      if side > 0 then [t] else if side < 0 then [-t] else [t, -t]
+    let (lo, hi) := (ts.foldl min (ts.headD 0), ts.foldl max (ts.headD 0))
+    let g ← cubed ((Curve.cube c v w b).poles (Surd.ofRat (floatRat lo)) (Surd.ofRat (floatRat hi)))
+    let d ← put ("VECTOR(''," ++ ref (← direction (v.cross w)) ++ ",1.)")
+    -- (Between where it crosses itself it goes round what is within it the other way than beyond.)
+    return (← put ("SURFACE_OF_LINEAR_EXTRUSION(''," ++ ref g ++ "," ++ ref d ++ ")"), b.sign ≥ 0 || lo + hi > 2 * (-(Surd.float b)).sqrt || lo + hi < -2 * (-(Surd.float b)).sqrt)
+  | .trough c u w => do
+    -- (From its vertex.)
+    let t := -(u.dot w / (2 * w.dot w))
+    let (o, v) := (c + u.smul t + w.smul (t * t), u + w.smul (2 * t))
+    let f ← frame o (w.cross v) w
+    let far := Iv.ofSurd (v.dot v / 4) * overIv (lengthOf w)
+    let d ← put ("VECTOR(''," ++ ref (← direction (u.cross w)) ++ ",1.)")
+    let g ← put ("PARABOLA(''," ++ ref f ++ "," ++ (← real far) ++ ")")
+    return (← put ("SURFACE_OF_LINEAR_EXTRUSION(''," ++ ref g ++ "," ++ ref d ++ ")"), false)
+  | .horn c u w m => do
+    -- Lines from its tip to the ellipse, which goes by the nine poles of a circle.
+    let h := root 2 * Surd.ofRat (1 / 2)
+    let round : List (Surd × Surd × Surd) := [(1, 0, 1), (1, 1, h), (0, 1, 1), (-1, 1, h), (-1, 0, 1), (-1, -1, h), (0, -1, 1), (1, -1, h), (1, 0, 1)]
+    let net ← round.mapM fun (x, y, _) => do return refs [← point c, ← point (c + m + u.smul x + w.smul y)]
+    let weights ← round.mapM fun (_, _, k) => do let k ← real (Iv.ofSurd k); return "(" ++ k ++ "," ++ k ++ ")"
+    let rows := fun (l : List String) => "(" ++ String.intercalate "," l ++ ")"
+    return (← put ("(BOUNDED_SURFACE()B_SPLINE_SURFACE(2,1," ++ rows net ++ ",.UNSPECIFIED.,.F.,.F.,.F.)" ++
+      "B_SPLINE_SURFACE_WITH_KNOTS((3,2,2,2,3),(2,2),(0.,0.25,0.5,0.75,1.),(0.,1.),.UNSPECIFIED.)" ++
+      "GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_SURFACE(" ++ rows weights ++ ")REPRESENTATION_ITEM('')SURFACE())"),
+      ((u.cross w).dot m).sign < 0)
   | .egg c u v w => do
     -- The ball's net of nine by five, stretched.
     let h := root 2 * Surd.ofRat (1 / 2)
@@ -330,25 +485,6 @@ def goesRound (n : P3) (l : List Coedge) (p : P3) : Res Bool := do
   | some b => return b
   | none => throw "which part of a plane a hole is in is not told"
 
-/-- Points along an edge as its face goes, to its end but not with it. -/
-def trail (c : Coedge) : List F3 :=
-  let l : List F3 := match c.edge.curve, c.edge.ends with
-    | .traced g, some (.t a, .t b) => (g.part (Surd.float a) (Surd.float b)).map (·.1)
-    | .line p v, some (.t a, .t b) =>
-      let (a, b) := (Surd.float a, Surd.float b)
-      (List.range 33).map fun i => P3.float p + (P3.float v).smul (a + (b - a) * i.toFloat / 32)
-    | g, ends => match g.frame? with
-      | some (o, u, w) =>
-        let angle := fun | Curve.At.turn x y => Float.atan2 (Surd.float y) (Surd.float x) | _ => 0
-        let (a, b) := match ends with
-          | some (a, b) => let a := angle a; let b := angle b; (a, if b > a then b else b + tau)
-          | none => (0, tau)
-        (List.range 97).map fun i =>
-          let t := a + (b - a) * i.toFloat / 96
-          P3.float o + (P3.float u).smul t.cos + (P3.float w).smul t.sin
-      | none => []
-  (if c.fwd then l else l.reverse).dropLast
-
 /-- Twice the area a closed row of points in the plane goes round, counter-clockwise. -/
 def areaF (l : List (Float × Float)) : Float :=
   (l.zip (l.drop 1 ++ l.take 1)).foldl (fun acc (a, b) => acc + (a.1 * b.2 - a.2 * b.1)) 0
@@ -365,9 +501,9 @@ same side of it. The surface is laid on a plane for it, a ball by a view from th
 after, a tube with its one end at the plane's middle. -/
 def partsNear (f : Face) : Res (List (List (List Coedge))) := do
   if f.loops.length ≤ 1 then return [f.loops]
-  let trails := f.loops.map fun l => l.flatMap trail
+  let trails := f.loops.map fun l => l.flatMap (·.trail.dropLast)
   let mid := fun (l : List Coedge) => match l with
-    | c :: _ => let t := trail c; t.getD (t.length / 2) ⟨0, 0, 0⟩
+    | c :: _ => let t := c.trail.dropLast; t.getD (t.length / 2) ⟨0, 0, 0⟩
     | [] => ⟨0, 0, 0⟩
   let turned := fun (x : Float) => if f.out then x else -x
   -- Whether a point is to a loop's left.
@@ -385,8 +521,8 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
         let flat := fun (q : F3) => let w := q - o; let k := 1 / (r - w.dot a + 1e-300); (k * w.dot e, k * w.dot g)
         -- (The far side is seen from within the ball, so the other way round.)
         turned (areaF (l.map flat)) > 0
-    | .cyl c a _ | .cone c a _ | .quad c a .. | .tube c a _ =>
-      let a := match f.surf with | .tube _ u w => u.cross w | _ => a
+    | .cyl c a _ | .cone c a _ | .quad c a .. | .tube c a _ | .horn c a .. =>
+      let a := match f.surf with | .tube _ u w | .horn _ u w _ => u.cross w | _ => a
       let a := F3.unit (P3.float a); let o := P3.float c; let (e, g) := frameF a
       let all := trails.flatten.map fun p => (p - o).dot a
       let lo := all.foldl min 1e300; let hi := all.foldl max (-1e300)
@@ -405,12 +541,25 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
         let a := F3.unit (back p); let (e, g) := frameF a
         let flat := fun (q : F3) => let d := back q; let k := 1 / (1 - d.dot a + 1e-300); (k * d.dot e, k * d.dot g)
         (turned (areaF (l.map flat)) > 0) == ((u.cross v).dot w > 0)
+    | .husk .. | .plate .. | .eave .. | .bead .. | .spun .. => none
     | .saddle _ u v w =>
       let (u, v, w) := (P3.float u, P3.float v, P3.float w)
-      let flat := fun (p : F3) => (p.dot u, p.dot v * (if (u.cross v).dot w > 0 then 1 else -1))
+      let flat := fun (p : F3) => (p.dot (v.cross w), p.dot (w.cross u))
       some fun l p => let l := l.map flat
         if turned (areaF l) > 0 then woundF l (flat p) != 0 else woundF l (flat p) == 0
     | .torus .. => none
+    | .wall c v w b =>
+      let a := P3.float (v.cross w)
+      let flat := fun (p : F3) => let (x, y) := Surf.flat v w (p - P3.float c)
+        ((max x 0).sqrt * (if y * (x + Surd.float b) < 0 then -1 else 1), -(p.dot a))
+      some fun l p => let l := l.map flat
+        if turned (areaF l) > 0 then woundF l (flat p) != 0 else woundF l (flat p) == 0
+    | .trough c u w =>
+      let (c, u, a) := (P3.float c, P3.float u, P3.float (u.cross w))
+      let x := a.cross (P3.float w)
+      let flat := fun (p : F3) => ((p - c).dot x * (if u.dot x > 0 then 1 else -1), -(p.dot a))
+      some fun l p => let l := l.map flat
+        if turned (areaF l) > 0 then woundF l (flat p) != 0 else woundF l (flat p) == 0
   match left with
   | none => return [f.loops]
   | some left =>
@@ -421,6 +570,8 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
 
 /-- A face's loops, a list to each connected part of it. -/
 def partsOf (f : Face) : Res (List (List (List Coedge))) := do
+  -- (What a crossing comes to says how many parts there are, but not which of them a loop is of.)
+  if f.loops.flatten.any fun e => e.edge.curve matches .traced _ || e.edge.curve matches .bow .. | .cube .. then return ← partsNear f
   let m ← match f.measure with
     | .ok m => pure m
     | .error _ => return ← partsNear f
@@ -462,6 +613,10 @@ def partsOf (f : Face) : Res (List (List (List Coedge))) := do
 def seams : Surf → W (List (Nat × Bool))
   | .egg c u _ w => do
     let e ← edge (Curve.ellipse c u w) (some (.turn 0 (-1), .turn 0 1))
+    return [(e, true), (e, false)]
+  | .husk c u _ w long s => do
+    let tip := w.smul (1 + s * (← rootOf "a spheroid's half axes" ((if long then w.dot w else u.dot u) / w.dot w)))
+    let e ← put ("EDGE_CURVE(''," ++ ref (← vertex (c - tip)) ++ "," ++ ref (← vertex (c + tip)) ++ "," ++ ref (← beside c u w s (-quarter) quarter) ++ ",.T.)")
     return [(e, true), (e, false)]
   | .sphere c r2 => do
     let r ← rootOf "a ball's radius" r2
@@ -543,6 +698,20 @@ def body (b : Brep) : W (List Nat) := do
   for f in faces do
     let groups ← if f.loops.isEmpty then pure [[]] else partsOf f
     for loops in groups do
+      if let .plate c u w s := f.surf then
+        let written ← loops.mapM fun l => l.mapM fun e => do
+          let some n := number e | throw "an edge not written"
+          return (n, e.fwd)
+        -- (Its edge runs round the side it has, seen from out of it.)
+        let about : Curve → Option P3 := fun | .beside _ u w _ => some (u.cross w) | g => g.frame?.map fun (_, u, w) => u.cross w
+        let sides := match loops.flatten.head?.map fun e => (e, about e.edge.curve) with
+          | some (e, some n) => [((n.dot (u.cross w)).sign > 0) == (e.fwd == f.out)]
+          | _ => [true, false]
+        let m ← ({ f with loops := loops } : Face).measure
+        let third := Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of m.centre).dot m.vector + m.about)
+        for (n, own) in ← plateFaces c u w s f.out sides written do
+          made := ⟨n, own, if own.length > 1 then some third else some 0, some (Solid.Surf.huskBox c u w false s)⟩ :: made
+        continue
       let mut own : List Nat := []
       let mut bounds : List Nat := []
       if loops.isEmpty then
@@ -559,17 +728,35 @@ def body (b : Brep) : W (List Nat) := do
           ref (← loop l') ++ ",.T.)")]
       let some_ := loops.flatten.findSome? fun e =>
         (e.ends.map (·.1)).or (e.edge.curve.frame?.map fun (c, u, _) => c + u)
-      let (s, inward) ← surface some_ ((f.loops.flatten.flatMap trail).toArray.map fun p => ⟨p.x, p.y, p.z⟩) f.surf
+      let (s, inward) ← if let .eave c u w a := f.surf then
+        -- (With its normal out of what is within it where it goes round the ellipse and then up.)
+        let l := (loops.flatten.filterMap fun e => match e.edge.curve with
+          | .beside o .. | .ellipse o .. => some (a.dot (o - c) / a.dot a)
+          | _ => none).mergeSort fun x y => (x - y).sign ≤ 0
+        let [h, k] := l | throw "a slope round an ellipse that does not end above and below"
+        pure (← slope c u w a h k, decide (((u.cross w).dot a).sign < 0))
+      else if let .bead c u w a outer := f.surf then
+        -- (The half it is of, above the ellipse or under it. Round the ellipse and then up is out of it where it is within that.)
+        let ends := loops.flatten.filterMap fun e => match e.edge.curve with
+          | .beside o .. => some (a.dot (o - c)).sign
+          | _ => none
+        let a := if ends.any (· > 0) then a else -a
+        pure (← beading c u w a outer (ends.length == 2), decide (((u.cross w).dot a).sign < 0) != outer)
+      else surface some_ ((f.loops.flatten.flatMap (Coedge.trail · |>.dropLast)).toArray.map fun p => ⟨p.x, p.y, p.z⟩) f.surf
       let n ← put ("ADVANCED_FACE(''," ++ refs bounds ++ "," ++ ref s ++ "," ++ tf (f.out != inward) ++ ")")
       let third := (({ f with loops := loops } : Face).measure.toOption).map fun m =>
         Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of m.centre).dot m.vector + m.about)
-      let box := match f.surf, loops with
-        | .sphere c r2, _ => some ((Box.point c).grow (Iv.sqrtHi (max 0 (Iv.ofSurd r2).hi)))
-        | .torus c _ R r, _ => some ((Box.point c).grow (up (R.abs + r)))
+      let round := fun (o : P3) (r2 : Surd) => do
+        let some r := (Iv.ofSurd r2).sqrt? | throw "a round face whose radius squared is below zero"
+        return some ((Box.point o).grow r.hi)
+      let box ← match f.surf, loops with
+        | .sphere c r2, _ => round c r2
+        | .torus c _ R r, _ => pure <| some ((Box.point c).grow (up (R.abs + r)))
+        | .husk c u _ w long s, [] => pure <| some (Solid.Surf.huskBox c u w long s)
         | .quad c a p q s, [] =>
           let m := p - q * q / (4 * s)
-          some ((Box.point (c + a.smul (-(q / (2 * s))))).grow (Iv.sqrtHi (max 0 (Iv.ofSurd (m - m / s * a.dot a)).hi)))
-        | _, _ => boxOf (loops.flatten.filterMap fun e => match e.ends with
+          round (c + a.smul (-(q / (2 * s)))) (m - m / s * a.dot a)
+        | _, _ => pure <| boxOf (loops.flatten.filterMap fun e => match e.ends with
           | some (p, q) => some ((Box.point p).join (Box.point q))
           | none => e.edge.curve.box?)
       made := ⟨n, own, third, box⟩ :: made
@@ -642,7 +829,7 @@ end LeanKernel.Step
 
 /-- Solids as a STEP file, each a body of its own: as `Solid.unite` leaves them. -/
 def LeanKernel.Solid.steps (l : List LeanKernel.Solid) (name : String) : LeanKernel.Res String := do
-  LeanKernel.Step.file name (← l.mapM (·.boundary))
+  LeanKernel.Step.file name (← l.mapM Brep.make)
 
 /-- A recipe's solid as a STEP file. -/
 def LeanKernel.Solid.step (s : LeanKernel.Solid) (name : String) : LeanKernel.Res String := steps [s] name

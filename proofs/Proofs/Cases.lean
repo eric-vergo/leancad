@@ -10,27 +10,41 @@ import BrepBench.primitives.box
 import BrepBench.primitives.cylinder
 import BrepBench.primitives.sphere
 import Proofs.Slices
-import Proofs.Surd
+import Proofs.Placed
+import Proofs.Closed
 
 namespace LeanKernel
 open MeasureTheory
 
-noncomputable instance : Arith ℝ := ⟨Surd.val⟩
 
 abbrev Space := EuclideanSpace ℝ (Fin 3)
 def coords (p : Space) : V3 ℝ := ⟨p 0, p 1, p 2⟩
 
-/-- The points within a surface, its boundary with them. -/
-def Surf.points : Surf → Set Space
-  | .cone c a k2 => {p | (Surf.cone c a k2).poly (coords p) ≤ 0 ∧ 0 ≤ (V3.of a).dot (coords p - V3.of c)}
-  | s => {p | s.poly (coords p) ≤ 0}
+/-- The points within a surface, its boundary with them: the side is the one the kernel is proved to tell (`side_spec`). -/
+def Surf.points (s : Surf) : Set Space := {p | s.sideAt (coords p) ≤ 0}
 
-/-- Of all but a cone, they are where the polynomial is not above zero. -/
-theorem Surf.points_eq (s : Surf) (h : ∀ c a k2, s ≠ .cone c a k2) : s.points = {p | s.poly (coords p) ≤ 0} := by
-  unfold Surf.points
-  split
-  · exact absurd rfl (h _ _ _)
-  · rfl
+/-- Of all but a cone, a ring and what is told by an ellipse's parallel or turned, they are where the polynomial is not above zero. -/
+theorem Surf.points_eq (s : Surf) (h : ∀ c a k2, s ≠ .cone c a k2) (k : ∀ c a R r, s ≠ .torus c a R r)
+    (l : ∀ c u v w long r, s ≠ .husk c u v w long r) (m : ∀ c u w r, s ≠ .plate c u w r) (n : ∀ c u w a, s ≠ .eave c u w a)
+    (o : ∀ c u w a outer, s ≠ .bead c u w a outer) (q : ∀ c a q, s ≠ .spun c a q)
+    (r : ∀ c v w b, s ≠ .wall c v w b) :
+    s.points = {p | s.poly (coords p) ≤ 0} := by
+  have z : ∀ x : ℝ, SignType.sign x ≤ 0 ↔ x ≤ 0 := fun x => by
+    rcases lt_trichotomy x 0 with l | rfl | l
+    · simp [sign_neg l, l.le]
+    · simp
+    · rw [sign_pos l]; exact ⟨fun n => absurd n (by decide), fun n => absurd l n.not_gt⟩
+  ext p
+  cases s with
+  | cone c a k2 => exact absurd rfl (h _ _ _)
+  | torus c a R r => exact absurd rfl (k _ _ _ _)
+  | husk => exact absurd rfl (l _ _ _ _ _ _)
+  | plate => exact absurd rfl (m _ _ _ _)
+  | eave => exact absurd rfl (n _ _ _ _)
+  | bead => exact absurd rfl (o _ _ _ _ _)
+  | spun => exact absurd rfl (q _ _ _)
+  | wall => exact absurd rfl (r _ _ _ _)
+  | _ => exact z _
 
 /-- A recipe's points. -/
 def Solid.points : Solid → Set Space
@@ -38,10 +52,7 @@ def Solid.points : Solid → Set Space
   | .union a b => a.points ∪ b.points
   | .inter a b => a.points ∩ b.points
   | .diff a b => a.points \ b.points
-
-/-- What a closed form is worth: `π` and the arc cosines the real ones. -/
-noncomputable def Val.val (v : Val) : ℝ :=
-  (v.terms.map fun t => t.2.val * Real.pi ^ t.1.pow * (t.1.arcs.map fun x => Real.arccos x.val).prod).sum
+  | .refused _ => ∅
 
 /-- The volume the kernel gives a recipe. -/
 def Solid.volume? (s : Solid) : Option Val := s.report.toOption.map (·.volume)
@@ -56,13 +67,16 @@ def rat (q : ℚ) : Val := Val.ofSurd (Surd.ofRat q)
 
 theorem box_runs : BrepBench.primitives.box.shape.volume? = some (rat 6000) := by decide +kernel
 theorem boxesCommon_runs : BrepBench.boolean.boxes_common.shape.volume? = some (rat 250) := by decide +kernel
-theorem sphere_runs : BrepBench.primitives.sphere.shape.volume? = some ⟨[(⟨1, []⟩, Surd.ofRat (500 / 3))]⟩ := by
+theorem sphere_runs : BrepBench.primitives.sphere.shape.volume? = some ⟨[(⟨1, [], []⟩, Surd.ofRat (500 / 3))]⟩ := by
   decide +kernel
-theorem cylinder_runs : BrepBench.primitives.cylinder.shape.volume? = some ⟨[(⟨1, []⟩, Surd.ofRat 250)]⟩ := by decide +kernel
+theorem cylinder_runs : BrepBench.primitives.cylinder.shape.volume? = some ⟨[(⟨1, [], []⟩, Surd.ofRat 250)]⟩ := by decide +kernel
 
 theorem rat_val {q : ℚ} (h : q ≠ 0) : (rat q).val = q := by
-  have : ¬ (Surd.ofRat q).isZero = true := by simp [Surd.isZero, Surd.ofRat, h]
-  simp [rat, Val.ofSurd, Val.insert, Val.val, this, Surd.val_ofRat]
+  have : ¬ (Surd.ofRat q).isZero = true := by
+    change ¬ (Flat.ofRat q).isZero = true
+    rw [Flat.isZero_spec (Flat.fit_ofRat q), Flat.val_ofRat]
+    exact_mod_cast h
+  simp [rat, Val.ofSurd, Val.insert, Val.val, Val.total, Val.Mono.val, this, Surd.val_ofRat]
 
 /-! ### What the volumes are -/
 
@@ -74,7 +88,8 @@ theorem block_points (a b : Fin 3 → ℚ) :
   have h0 : (0 : Surd).val = 0 := (Surd.val_ofRat ((0 : ℕ) : ℚ)).trans (by norm_num)
   have h1 : (1 : Surd).val = 1 := (Surd.val_ofRat ((1 : ℕ) : ℚ)).trans (by norm_num)
   ext p
-  simp only [Solid.block, Solid.points, Surf.points, Surf.poly, vec, coords, V3.dot, V3.of, Arith.of,
+  simp only [Solid.block, Solid.points, List.forall_mem_cons, Bool.false_eq_true, ite_false,
+    fun n d => Surf.points_eq (.plane n d) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp), Surf.poly, vec, coords, V3.dot, V3.of, Arith.of,
     List.forall_mem_cons, List.not_mem_nil, Set.mem_ofPred_eq, Set.mem_preimage, Set.mem_Icc, Pi.le_def,
     Fin.forall_fin_succ, Fin.forall_fin_zero, Surd.val_neg, Surd.val_ofRat, h0, h1]
   simp
@@ -113,16 +128,18 @@ theorem sphere_right : BrepBench.primitives.sphere.shape.Right := by
   refine ⟨_, sphere_runs, ?_⟩
   have h0 : (0 : Surd).val = 0 := (Surd.val_ofRat ((0 : ℕ) : ℚ)).trans (by norm_num)
   have h5 : (5 : Surd).val = 5 := (Surd.val_ofRat ((5 : ℕ) : ℚ)).trans (by norm_num)
+  have h25 : (5 * 5 : Surd).val = 5 * 5 := by rw [Surd.val_mul (a := 5) (b := 5) trivial trivial, h5]
   have e : BrepBench.primitives.sphere.shape.points = Metric.closedBall (0 : Space) 5 := by
     ext p
     rw [EuclideanSpace.closedBall_zero_eq _ (by norm_num)]
-    simp only [BrepBench.primitives.sphere.shape, BrepBench.o, Solid.ball, Solid.points, Surf.points, Surf.poly, vec, coords, V3.dot,
-      V3.of, Arith.of, List.forall_mem_cons, List.not_mem_nil, Set.mem_ofPred_eq, Surd.val_mul, h0, h5,
+    rw [BrepBench.primitives.sphere.shape, Solid.ball, ite_eq_right (by decide +kernel)]
+    simp only [BrepBench.o, Solid.points, fun c r => Surf.points_eq (.sphere c r) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp), Surf.poly, vec, coords, V3.dot,
+      V3.of, Arith.of, List.forall_mem_cons, List.not_mem_nil, Set.mem_ofPred_eq, h0, h25,
       Fin.sum_univ_three]
     simp [HSub.hSub, Sub.sub]
     constructor <;> intro h <;> nlinarith
   rw [e, EuclideanSpace.volume_closedBall_fin_three]
-  simp only [Val.val, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, List.prod_nil, Surd.val_ofRat]
+  simp only [Val.val, Val.total, Val.Mono.val, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, List.prod_nil, Surd.val_ofRat]
   rw [← ENNReal.ofReal_pow (by norm_num), ← ENNReal.ofReal_mul (by norm_num)]
   congr 1
   push_cast
@@ -139,9 +156,12 @@ theorem cylinder_right : BrepBench.primitives.cylinder.shape.Right := by
     have hc : p ∈ BrepBench.primitives.cylinder.shape.points ↔ (Surf.cyl BrepBench.o (vec 0 0 10 - BrepBench.o) (5 * 5)).poly (coords p) ≤ 0 ∧
         (Surf.plane (vec 0 0 10 - BrepBench.o) ((vec 0 0 10 - BrepBench.o).dot (vec 0 0 10))).poly (coords p) ≤ 0 ∧
         (Surf.plane (-(vec 0 0 10 - BrepBench.o)) (-((vec 0 0 10 - BrepBench.o).dot BrepBench.o))).poly (coords p) ≤ 0 := by
-      simp only [BrepBench.primitives.cylinder.shape, Solid.cylinder, Solid.points, List.forall_mem_cons, List.not_mem_nil]
+      rw [BrepBench.primitives.cylinder.shape, Solid.cylinder]
+      rw [ite_eq_right (by decide +kernel)]
+      simp only [Solid.points, List.forall_mem_cons, List.not_mem_nil]
       simp
-      rw [Surf.points_eq (.cyl ..) (by simp), Surf.points_eq (.plane ..) (by simp), Surf.points_eq (.plane ..) (by simp)]
+      rw [Surf.points_eq (.cyl ..) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp), Surf.points_eq (.plane ..) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp),
+        Surf.points_eq (.plane ..) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)]
       simp only [Set.mem_ofPred_eq]
       tauto
     have hk : (1 : Surd) / (vec 0 0 10).dot (vec 0 0 10) = Surd.ofRat (1 / 100) := by decide +kernel
@@ -161,7 +181,7 @@ theorem cylinder_right : BrepBench.primitives.cylinder.shape.Right := by
   have e' : Set.Icc (0 : ℝ) 10 ×ˢ Set.Iic (25 : ℝ) ∩ {p | 0 ≤ p.2} = Set.Icc 0 10 ×ˢ Set.Icc 0 25 := by
     ext x; simp only [Set.mem_inter_iff, Set.mem_prod, Set.mem_Icc, Set.mem_Iic, Set.mem_ofPred_eq]; tauto
   rw [e', Measure.volume_eq_prod, Measure.prod_prod, Real.volume_Icc, Real.volume_Icc]
-  simp only [Val.val, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, List.prod_nil, Surd.val_ofRat]
+  simp only [Val.val, Val.total, Val.Mono.val, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, List.prod_nil, Surd.val_ofRat]
   rw [← ENNReal.ofReal_mul (by norm_num), ← ENNReal.ofReal_mul (by positivity)]
   congr 1
   push_cast

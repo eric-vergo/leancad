@@ -41,8 +41,8 @@ def hasZero (a : Iv) : Bool := a.lo ≤ 0 && 0 ≤ a.hi
 
 /-- No more, and no less, than the root of a number that is not below zero. (One below zero is taken as zero: whoever
 has an enclosure asks `sqrt?` or `sqrtOfSquare`, which say what they do with one.) -/
-def sqrtLo (q : Rat) (n : Nat := bits) : Rat := mkRat (Surd.isqrt (q * (4 ^ n : Nat)).floor.toNat) (2 ^ n)
-def sqrtHi (q : Rat) (n : Nat := bits) : Rat := mkRat (Surd.isqrt (q * (4 ^ n : Nat)).ceil.toNat + 1) (2 ^ n)
+def sqrtLo (q : Rat) (n : Nat := bits) : Rat := mkRat (Flat.isqrt (q * (4 ^ n : Nat)).floor.toNat) (2 ^ n)
+def sqrtHi (q : Rat) (n : Nat := bits) : Rat := mkRat (Flat.isqrt (q * (4 ^ n : Nat)).ceil.toNat + 1) (2 ^ n)
 
 /-- The root of what an enclosure holds. None where all of it is below zero: that is no number's root, and a
 mistake further up. A low end alone below zero is of a number that may be zero, and is taken as zero. -/
@@ -54,8 +54,10 @@ below zero is of the rounding, and is taken as zero. -/
 def sqrtOfSquare (x : Iv) (n : Nat := bits) : Iv := ⟨sqrtLo (max x.lo 0) n, sqrtHi (max x.hi 0) n⟩
 
 def ofSurd (x : Surd) (n : Nat := bits) : Iv :=
-  x.terms.foldl (fun acc (m, q) =>
+  match x with
+  | .flat x => x.terms.foldl (fun acc (m, q) =>
     acc + if m = 1 then ofRat q else mul (ofRat q) ⟨sqrtLo m n, sqrtHi m n⟩ n) (ofRat 0)
+  | .ext a b r => ofSurd a n + mul (ofSurd b n) (sqrtOfSquare (ofSurd r n) n) n
 
 /-- `x - x³/3 + x⁵/5 - …` for `x` from 0 to 1, `n` terms after the first, each power and each sum an enclosure
 rounded outward to `b` bits. The terms fall in size and turn in sign, so the sum of them all lies between any two
@@ -92,6 +94,30 @@ def acos (x : Iv) (n : Nat := bits) : Iv :=
     let a := atan (min t 1) n
     2 * (if low then a.lo else a.hi)
   ⟨of (min x.hi 1) true, of (max x.lo 0) false⟩
+
+/-- `x + x³/3 + x⁵/5 + …` for `x` below 1, each power and each sum rounded outward to `b` bits: what is left out is no
+more than the next power over `1 - x²`. -/
+def atanhTerms (b : Nat) (x2 : Iv) : Nat → Nat → Iv → Iv → Iv
+  | 0, _, p, s => ⟨s.lo, s.hi + p.hi / (1 - x2.hi)⟩
+  | n + 1, k, p, s => atanhTerms b x2 n (k + 2) (mul p x2 b) (s + ⟨down (p.lo / k) b, up (p.hi / k) b⟩)
+
+def atanhSmall (x : Rat) (n : Nat := bits) : Iv := atanhTerms n (ofRat (x * x)) (n / 4 + 1) 1 (ofRat x) (ofRat 0)
+
+/-- The area tangent of every number from `lo` to `hi`, from 0 to below 1: halved, as `tanh (t / 2)` is
+`x / (1 + √(1 - x²))`, till the series tells four bits a term. -/
+def atanh (n : Nat) : Nat → Rat → Rat → Iv
+  | 0, lo, hi => ⟨(atanhSmall lo n).lo, (atanhSmall hi n).hi⟩
+  | k + 1, lo, hi =>
+    if hi ≤ 1 / 4 then ⟨(atanhSmall lo n).lo, (atanhSmall hi n).hi⟩ else
+      let half := atanh n k (down (lo / (1 + sqrtHi (1 - lo * lo) n)) n) (min hi (up (hi / (1 + sqrtLo (1 - hi * hi) n)) n))
+      ⟨2 * half.lo, 2 * half.hi⟩
+
+/-- The area cosine of a number from 1 up, `ln (x + √(x² - 1))`. (It is never more than the number, which is what is told
+where that has fewer bits than it has digits.) -/
+def acosh (x : Iv) (n : Nat := bits) : Iv :=
+  let t2 := fun (x : Rat) => (max x 1 - 1) / (max x 1 + 1)
+  let lo := sqrtLo (t2 x.lo) n; let hi := sqrtHi (t2 x.hi) n
+  if hi ≥ 1 then ⟨0, max x.hi 1⟩ else let a := atanh n n lo hi; ⟨2 * a.lo, 2 * a.hi⟩
 
 /-- A rational as a decimal of `n` places, rounded to the nearest: within half a unit of the last place. -/
 def decimalOf (m : Rat) (n : Nat) : String :=

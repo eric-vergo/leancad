@@ -1,3 +1,4 @@
+import LeanKernel.Bounds
 import LeanKernel.Edit
 import LeanKernel.Alg
 import LeanKernel.Sweep
@@ -16,3 +17,5 @@ import LeanKernel.Plainer
 import LeanKernel.Bodies
 import LeanKernel.Pipe
 import LeanKernel.Cast
+import LeanKernel.Carried
+import LeanKernel.Draw

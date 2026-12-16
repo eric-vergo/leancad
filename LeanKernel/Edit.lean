@@ -38,40 +38,8 @@ inductive Bevel where
   | two (d e : Surd)
   | angle (d cos sin : Surd)
 
-/-- A point of a side near one of it that is too many roots to go on with: to 10⁻¹⁵, so that its
-place along the side is rational, as seen from `home`. -/
-def Side.near (s : Side) (p q home : P2) : P2 :=
-  let cut := fun (x : Surd) => mkRat ((Iv.ofSurd x).lo * (10 ^ 15 : Nat)).floor (10 ^ 15)
-  match s.centre with
-  | none =>
-    if (s.into.1.abs - s.into.2.abs).sign > 0 then
-      let x := home.1 + Surd.ofRat (cut (q.1 - home.1)); (x, p.2 + (x - p.1) * s.into.2 / s.into.1)
-    else let y := home.2 + Surd.ofRat (cut (q.2 - home.2)); (p.1 + (y - p.2) * s.into.1 / s.into.2, y)
-  | some c =>
-    let w := (p.1 - c.1, p.2 - c.2)
-    let v := (q.1 - c.1, q.2 - c.2)
-    let r := ((dot2 w w).sqrt?).getD 1
-    let x := (Iv.ofSurd (v.1 / r)).lo; let y := (Iv.ofSurd (v.2 / r)).lo
-    let turn := fun (x y : Rat) => let t := cut (Surd.ofRat (y / (1 + x))); let d := 1 + t * t; ((1 - t * t) / d, 2 * t / d)
-    let (x, y) := if x ≥ 0 then turn x y else let (x, y) := turn (-x) (-y); (-x, -y)
-    (c.1 + r * Surd.ofRat x, c.2 + r * Surd.ofRat y)
-
-/-- Whether two places of a section are of numbers to go on with: of one small root between them,
-and where the line through them is turned, its slope's square rational (its length, which its cone
-is measured by, is else the root of a root). -/
-def plain (turned : Bool) (x y : P2) : Bool :=
-  let roots := ([x.1, x.2, y.1, y.2].flatMap fun x => x.terms.map (·.1)).filter (· ≠ 1)
-  let d := (y.1 - x.1, y.2 - x.2)
-  (roots.all fun n => n < 1000000 && roots.all (· = n)) &&
-    (!turned || d.1.isZero || d.2.isZero || (let k := d.1 / d.2; (k * k).terms.all (·.1 = 1)))
-
 /-- The two ends of a bevel's section. -/
-def Bevel.ends (b : Bevel) (turned : Bool) (p : P2) (s t : Side) : Res (P2 × P2) := do
-  let (x, y) ← exact
-  -- (Any more would need roots of roots further on.)
-  let home := (s.centre.or t.centre).getD (0, 0)
-  return if plain turned x y then (x, y) else (s.near p x home, t.near p y home)
-where exact : Res (P2 × P2) := do
+def Bevel.ends (b : Bevel) (p : P2) (s t : Side) : Res (P2 × P2) := do
   match b with
   | .two d e => return (← s.chord p d, ← t.chord p e)
   | .angle d cos sin =>
@@ -91,10 +59,6 @@ where exact : Res (P2 × P2) := do
     | some c =>
       let w := (a.1 - c.1, a.2 - c.2)
       let v := (p.1 - c.1, p.2 - c.2)
-      let rounded := (Curve.roots (dot2 u u) (2 * dot2 w u) (dot2 w w - dot2 v v)).toOption.isNone
-      -- (Where its root is of a root, its square is taken to 10⁻³⁰.)
-      let cut := fun (x : Surd) => if rounded then Surd.ofRat (mkRat ((Iv.ofSurd x).lo * (10 ^ 30 : Nat)).floor (10 ^ 30)) else x
-      let (w, u) := ((cut w.1, cut w.2), (cut u.1, cut u.2))
       let l ← Curve.roots (dot2 u u) (2 * dot2 w u) (dot2 w w - dot2 v v)
       match l.filter (·.sign > 0) with
       | x :: rest => return (a, add2 a u (rest.foldl (fun x y => if (y - x).sign < 0 then y else x) x))
@@ -171,7 +135,7 @@ def stopAt (b : Brep) (g : Edge) (p d e : P3) : Stop :=
   -- (One that only comes back the way it came, as beside a round wall that the edge touches, is no going on.)
   let goesOn := fun (w : P3) => d.parallel w && decide ((d.dot w).sign > 0)
   let runsOn := b.edges.any fun h => h.curve != g.curve && match h.ends with
-    | some (x, y) => (Brep.nearly (h.curve.point x) p && goesOn (h.curve.way x)) || (Brep.nearly (h.curve.point y) p && goesOn (-(h.curve.way y)))
+    | some (x, y) => (h.curve.point x == p && goesOn (h.curve.way x)) || (h.curve.point y == p && goesOn (-(h.curve.way y)))
     | none => false
   let met := if runsOn then [] else b.surfs.zipIdx.filterMap fun (s, i) =>
     if g.uses.any (·.surf = i) || s.side p ≠ 0 then none else
@@ -179,7 +143,7 @@ def stopAt (b : Brep) (g : Edge) (p d e : P3) : Stop :=
   let faces := met.filterMap fun (s, _, here, there) =>
     if here = there then none else some (s, (if here = 0 then decide (there < 0) else decide (here > 0)))
   let ending := b.edges.flatMap fun h => match h.ends with
-    | some (x, y) => if [x, y].any fun x => Brep.nearly (h.curve.point x) p then h.uses.map (·.surf) else []
+    | some (x, y) => if [x, y].any fun x => h.curve.point x == p then h.uses.map (·.surf) else []
     | none => []
   let beside := met.filterMap fun (s, i, here, there) =>
     if here = there && here ≠ 0 && ending.contains i then some (s, decide (here > 0)) else none
@@ -197,6 +161,8 @@ structure Corner where
   frame : P3 × P3 × P3
   /-- Where it starts and where it stops, if it does. -/
   ends : Option (Stop × Stop)
+  /-- The half axes of an elliptic edge, the longer first. Its section is at the end of that one. -/
+  oval : Option (P3 × P3)
 
 /-- The sections of the edges `pick` takes (told by a point of it and its two faces), the face
 `first` holds put first. -/
@@ -232,7 +198,7 @@ def corners' (b : Brep) (pick : P3 → Bool) (first : Surf → Bool) : Res (List
         return (⟨flat i, flat n, centre⟩ : Side)
       let (x', y') := (← side s n i, ← side t m j)
       let convex := if (m.dot i).isZero then bendsIn (0, 0) x' y' else convex
-      return some ⟨(0, 0), x', y', convex, none, (p, i, n), ends⟩
+      return some ⟨(0, 0), x', y', convex, none, (p, i, n), ends, none⟩
     | .circle c a u v _ =>
       let len ← rootOf "an axis" (a.dot a)
       let k := a.smul len.inv
@@ -250,15 +216,54 @@ def corners' (b : Brep) (pick : P3 → Bool) (first : Surf → Bool) : Res (List
         return (⟨flat i, flat n, centre⟩ : Side)
       let (x', y') := (← side s n i, ← side t m j)
       let convex := if (m.dot i).isZero then bendsIn (rho, 0) x' y' else convex
-      return some ⟨(rho, 0), x', y', convex, some (c, (u.cross v).smul (u.dot u).inv), (c, out, k), ends⟩
-    | .ellipse .. => throw "a rim that is an ellipse"
+      return some ⟨(rho, 0), x', y', convex, some (c, (u.cross v).smul (u.dot u).inv), (c, out, k), ends, none⟩
+    | .ellipse c u w =>
+      let (u, w) ← squared u w
+      let a := u.cross w
+      let k := a.smul (← rootOf "an axis" (a.dot a)).inv
+      let far ← rootOf "a rim's half axis" (u.dot u)
+      let out := u.smul far.inv
+      -- (At the end of the longer half axis, where the edge goes along the shorter: it runs about `u × w` as it did.)
+      let sides ← (← e.uses.mapM (beside b e (c + u) w)).mapM
+        fun (s, n, i) => do
+          match s with
+          | .plane m _ => if !m.parallel a then throw "an elliptic rim aslant to its face"
+          | .tube .. => if !(n.dot a).isZero then throw "an elliptic rim aslant to its face"
+          | _ => throw s!"an elliptic rim of a {s.kind}"
+          return (s, (⟨(i.dot out, i.dot k), (n.dot out, n.dot k), none⟩ : Side))
+      let [(s, x), (t, y)] := sides | throw "an edge of more faces than two"
+      let (x, y) := if first t && !first s then (y, x) else (x, y)
+      return some ⟨(far, 0), x, y, convex, some (c, k), (c, out, k), ends, some (u, w)⟩
+    | .beside .. => throw "a rim that is an ellipse's parallel"
+    | .bow .. => throw "a rim that is a conic"
+    | .cube .. => throw "a rim that is a cubic"
     | .traced _ => throw "a rim that is no circle"
   if l.isEmpty then throw "no such edge"
   return l
 
+/-- What touches both faces at `a` and `b` of the section and bends between them as a conic, the middle pole of it the edge and that one's weight
+the root of `w2`, all round or all along. -/
+def Corner.conic (c : Corner) (a b : P2) (w2 : Surd) : Res Surf := do
+  if c.oval.isSome then throw "a conic along an elliptic edge is not done"
+  if c.first.centre.isSome || c.second.centre.isSome then throw "a conic beside a round face is not done"
+  let (p, i, n) := c.frame
+  if c.axis.isSome then return .turned p n (Conic.blend a c.at_ b w2)
+  let at_ := fun (x : P2) => p + i.smul x.1 + n.smul x.2
+  bent at_ a c.at_ b w2
+
 /-- What lies left of a line of the section, all round or all along: nothing to tell where its two ends are one. -/
 def Corner.half (c : Corner) (a b : P2) : Res (Option (Surf × Bool)) := do
   if a == b then return none
+  if let some (u, w) := c.oval then
+    let (o, _, k) := c.frame
+    let far := c.at_.1
+    -- `x α + z β ≤ γ`, `x` how far out from the middle at the long half axis's end.
+    let (α, β) := (b.2 - a.2, a.1 - b.1)
+    let γ := α * a.1 + β * a.2
+    if α.isZero then return some (.plane (k.smul β) (β * k.dot o + γ), false)
+    if β.isZero then
+      return some (← if a.1 == far then pure (Surf.tube o u w) else Solid.Surf.huskOut o u (vec 0 0 0) w false 0 (a.1 - far), α.sign < 0)
+    return some (.eave (o + k.smul ((γ - α * far) / β)) u w (k.smul (far * α / β)), α.sign < 0)
   match c.axis with
   | some (o, k) =>
     let some s := turnedSide a b | return none
@@ -271,6 +276,12 @@ def Corner.half (c : Corner) (a b : P2) : Res (Option (Surf × Bool)) := do
 
 /-- The disc about a point of the section, all round or all along. -/
 def Corner.disc (c : Corner) (o : P2) (r : Surd) : Res Surf := do
+  if let some (u, w) := c.oval then
+    let (p, _, k) := c.frame
+    let off := o.1 - c.at_.1
+    if !(off * off - r * r).isZero then throw "a round along an elliptic edge that does not touch its wall there"
+    if (w.dot w - r * c.at_.1).sign < 0 then throw "a round along an elliptic edge wider than where that bends the most"
+    return .bead (p + k.smul o.2) u w (k.smul r) (off.sign > 0)
   match c.axis with
   | some (p, k) =>
     let len ← rootOf "an axis" (k.dot k)
@@ -304,8 +315,17 @@ def Corner.between (c : Corner) (l : List P2) (s : List Solid) : Res Solid := do
       let sides := [(Surf.plane x.on (x.on.dot p), false), (Surf.plane y.on (y.on.dot q), false)] ++ x.faces ++ y.faces ++ x.beside ++ y.beside
       pure (fun s => .ok (s ∩ prim sides none), box (l.flatMap fun r => [p, q].map fun z => Box.point (z + i.smul r.1 + n.smul r.2)))
     | ends, some (o, k) => do
+      if let some (u, w) := c.oval then
+        if ends.isSome then throw "a part of an elliptic rim is not done"
+        let off := l.foldl (fun m z => max m (max (up (z.1 - c.at_.1).abs) (up z.2.abs))) 0
+        if l.any fun z => (u.dot u - w.dot w).sign != 0 && (w.dot w - (c.at_.1 - z.1) * c.at_.1).sign < 0 then
+          throw "an elliptic rim worked past where its normals meet"
+        return unions (s.map fun s => match s with | prim l _ => prim l (some ((Curve.roundBox o u w).grow off)) | s => s)
       let big := fun (f : P2 → Surd) => l.foldl (fun m x => max m (up (f x).abs)) 0
-      let box := some ((Box.point o).grow (big (·.1) + big (·.2)))
+      let box := if c.first.centre.isNone && c.second.centre.isNone then
+          -- (Straight sides are within the circles their corners go round by.)
+          joinBoxes (l.map fun z => Curve.discBox (o + k.smul z.2) k z.1)
+        else some ((Box.point o).grow (big (·.1) + big (·.2)))
       match ends with
       | none => pure (pure, box)
       | some (x, y) =>
@@ -323,9 +343,9 @@ def Corner.between (c : Corner) (l : List P2) (s : List Solid) : Res Solid := do
         -- chord's own middle), and none of the section further from the edge than twice its corners are.
         let box := if !x.faces.isEmpty && !y.faces.isEmpty then box else
           let m := (p + q).smul (Surd.ofRat (1 / 2)) - o
-          let d := Iv.ofSurd (m.dot m)
+          let d := Iv.sqrtOfSquare (.ofSurd (m.dot m))
           let less := decide ((k.dot ((p - o).cross (q - o))).sign ≥ 0)
-          let bulge : Rat := up c.at_.1 + (if less then -(Iv.sqrtLo (max 0 d.lo)) else Iv.sqrtHi d.hi)
+          let bulge : Rat := up c.at_.1 + (if less then -d.lo else d.hi)
           let aside : Rat := l.foldl (fun (m : Rat) (z : P2) => max m (up (z.1 - c.at_.1).abs + up (z.2 - c.at_.2).abs)) 0
           some (((Box.point p).join (Box.point q)).grow (bulge + 2 * aside))
         pure (fun s => if !x.faces.isEmpty && !y.faces.isEmpty then .ok (faces s) else do return faces (← wedge o k p q s), box)
@@ -356,11 +376,81 @@ def Corner.apply (c : Corner) (solid : Solid) (a b : P2) (keep : Option Surf) : 
     | some s => all \ prim [(s, false)] none
   return if c.convex then solid \ piece else solid ∪ piece
 
+/-- Whether a recipe is shown not to hold what a step out of a point comes to, not even at its boundary. -/
+def without : Solid → V3 Jet → Bool
+  | prim sides _, p => sides.any fun (s, flip) => if flip then s.sideJet p < 0 else s.sideJet p > 0
+  | union a b, p => a.without p && b.without p
+  | inter a b, p => a.without p || b.without p
+  | diff a b, p => a.without p || within b p
+  | refused _, _ => true
+where
+  /-- Whether it is shown to hold it, and all about it. -/
+  within : Solid → V3 Jet → Bool
+    | prim sides _, p => sides.all fun (s, flip) => if flip then s.sideJet p > 0 else s.sideJet p < 0
+    | union a b, p => within a p || within b p
+    | inter a b, p => within a p && within b p
+    | diff a b, p => within a p && b.without p
+    | refused _, _ => false
+
+/-- Refused where what an edge is worked to does not come to its two faces: half way along it, at the places `a` and `b`
+of the section where it is to meet them, there was no solid, or what was done at another edge leaves none from there on:
+toward the other of the two, or at a concave edge toward the edge, now filled. -/
+def Corner.fits (c : Corner) (before after : Solid) (a b : P2) : Res Unit := do
+  let (o, i, n) := c.frame
+  let at_ := fun (q : P2) => o + i.smul q.1 + n.smul q.2
+  let none_ := vec 0 0 0
+  for (p, q) in [(at_ a, at_ b), (at_ b, at_ a)] do
+    let q := if c.convex then q else at_ c.at_
+    if before.without (Surf.along p none_ none_) || after.without (Surf.along p (q - p) none_) then
+      throw s!"an edge worked wider than its faces, at {p}"
+
 /-- The edges `pick` takes bevelled; `first` holds the face each bevel is measured from first. -/
 def bevelled (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : Bevel) : Res Solid := do
-  (← corners' (← Brep.make s) pick first).foldlM (init := s) fun s c => do
-    let (x, y) ← b.ends c.axis.isSome c.at_ c.first c.second
-    c.apply s x y none
+  let l ← (← corners' (← Brep.make s) pick first).mapM fun c => do return (c, ← b.ends c.at_ c.first c.second)
+  let made ← l.foldlM (init := s) fun s (c, x, y) => c.apply s x y none
+  for (c, x, y) in l do c.fits s made x y
+  return made
+
+/-- The straight edges between flat faces that `pick` takes, each cut back straight between the places that a bevel at its one end and one
+at its other have: `b` says which from where they end. -/
+def bevelledTo (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : P3 → Bevel) : Res Solid := do
+  let l ← corners' (← Brep.make s) pick first
+  let l ← l.mapM fun c => do
+    let (some (x, y), none, none, none) := (c.ends, c.axis, c.first.centre, c.second.centre) | throw "a bevel that grows is along a straight edge between flat faces"
+    if !(x.faces.isEmpty && y.faces.isEmpty) then throw "a bevel that grows along an edge that does not end square"
+    let at_ := fun (p : P3) => do return (p, ← (b p).ends c.at_ c.first c.second)
+    return (c, ← at_ x.at_, ← at_ y.at_)
+  let half := Surd.ofRat (1 / 2)
+  let made ← l.foldlM (init := s) fun s (c, (p, a, b), (q, a', b')) => do
+    let (_, i, n) := c.frame
+    let on := fun (p : P3) (x : P2) => p + i.smul x.1 + n.smul x.2
+    let (k, l, k', l') := (on p a, on p b, on q a', on q b')
+    let side := fun (n p : P3) => (Surf.plane n (n.dot p), false)
+    -- (Flat, where the four places are in one plane.)
+    let (mid, along, over, bend) := ((k + l + k' + l').smul (half * half), (k' + l' - k - l).smul (half * half), (l + l' - k - k').smul (half * half),
+      (l' - k' - l + k).smul (half * half))
+    let cut := if (along.dot (over.cross bend)).isZero then
+        let m := (l - k + (l' - k')).cross (k' - k + (l' - l)); Surf.plane m (m.dot (if k == l then k' else k))
+      else .saddle mid along over bend
+    let within := cut.side ((p + q).smul half)
+    if within = 0 then throw "a bevel that takes nothing"
+    let out := fun (f : Side) => (i.smul f.out.1 + n.smul f.out.2).smul (if c.convex then 1 else -1)
+    let part := prim [side (out c.first) p, side (out c.second) p, side (p - q) p, side (q - p) q, (cut, within > 0)]
+      (joinBoxes ([p, q, k, l, k', l'].map Box.point))
+    return if c.convex then s \ part else s ∪ part
+  for (c, (_, a, b), (_, a', b')) in l do
+    let mid := fun (x y : P2) => (((x.1 + y.1) * half, (x.2 + y.2) * half) : P2)
+    c.fits s made (mid a a') (mid b b')
+  return made
+
+/-- The edges `pick` takes, each worked to a conic that touches its faces where a bevel's two ends would be: `w2` the square of its middle
+pole's weight, so that a half is an ellipse's quarter beside a square edge, and 1 a parabola. -/
+def blended (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : Bevel) (w2 : Surd) : Res Solid := do
+  if w2.sign ≤ 0 then throw "a pole's weight that is not above zero"
+  let l ← (← corners' (← Brep.make s) pick first).mapM fun c => do return (c, ← b.ends c.at_ c.first c.second)
+  let made ← l.foldlM (init := s) fun s (c, x, y) => do c.apply s x y (some (← c.conic x y w2))
+  for (c, x, y) in l do c.fits s made x y
+  return made
 
 /-- What a ball of radius `r` leaves beyond it, or fills, in a corner of three flat faces whose edges it has come
 along: past the planes square to each of them through its middle. -/
@@ -378,10 +468,12 @@ def cornered (at_ : P3) (r : Surd) (convex : Bool) (faces : List P3) (ways : Lis
 /-- The edges `pick` takes rounded to radius `r`, and by a ball each corner whose three edges all are: in what way
 other rounds meet is left as they cross. -/
 def filleted (s : Solid) (pick : P3 → Bool) (r : Surd) : Res Solid := do
+  if r.sign ≤ 0 then throw "a round of no radius"
   let l ← corners' (← Brep.make s) pick fun _ => false
-  let s ← l.foldlM (init := s) fun s c => do
-    let (o, x, y) ← touching c.at_ c.first c.second r c.convex
-    c.apply s x y (some (← c.disc o r))
+  let touched ← l.mapM fun c => do return (c, ← touching c.at_ c.first c.second r c.convex)
+  let made ← touched.foldlM (init := s) fun s (c, o, x, y) => do c.apply s x y (some (← c.disc o r))
+  for (c, _, x, y) in touched do c.fits s made x y
+  let s := made
   -- (Of each straight edge between flat faces its ends, with the ways there and the faces' ways out.)
   let tips := l.flatMap fun c => match c.ends, c.axis, c.first.centre, c.second.centre with
     | some (x, y), none, none, none =>
@@ -389,9 +481,9 @@ def filleted (s : Solid) (pick : P3 → Bool) (r : Surd) : Res Solid := do
       let out := [c.first, c.second].map fun s => i.smul s.out.1 + n.smul s.out.2
       [(x, c.convex, out), (y, c.convex, out)]
     | _, _, _, _ => []
-  let places := tips.foldl (fun acc (t, _) => if acc.any (Brep.nearly t.at_) then acc else t.at_ :: acc) ([] : List P3)
+  let places := tips.foldl (fun acc (t, _) => if acc.contains t.at_ then acc else t.at_ :: acc) ([] : List P3)
   return places.foldl (init := s) fun s p =>
-    let here := tips.filter fun (t, _) => Brep.nearly t.at_ p
+    let here := tips.filter fun (t, _) => t.at_ == p
     let faces := here.foldl (fun acc (_, _, l) => l.foldl (fun acc n => if acc.any (· == n) then acc else n :: acc) acc) ([] : List P3)
     match here with
     | [(_, k, _), (_, k', _), (_, k'', _)] => if k != k' || k != k'' then s else
@@ -400,59 +492,60 @@ def filleted (s : Solid) (pick : P3 → Bool) (r : Surd) : Res Solid := do
       | none => s
     | _ => s
 
+/-- The straight edges between flat faces that `pick` takes, each rounded with a radius that goes evenly from what `r` says at its one end
+to what it says at the other, its sections square to the edge being circles that touch both faces: so the round is of lines that all
+come to where the radius would be nothing. -/
+def eased (s : Solid) (pick : P3 → Bool) (r : P3 → Surd) : Res Solid := do
+  let l ← corners' (← Brep.make s) pick fun _ => false
+  l.foldlM (init := s) fun s c => do
+    let (some (x, y), none, none, none) := (c.ends, c.axis, c.first.centre, c.second.centre) | throw "a round that grows is along a straight edge between flat faces"
+    let (_, i, n) := c.frame
+    let [a, b] := [c.first, c.second].map fun f => i.smul f.out.1 + n.smul f.out.2 | throw "an edge of two faces"
+    let (p, q, e, f) := if (r x.at_).lt (r y.at_) then (x.at_, y.at_, r x.at_, r y.at_) else (y.at_, x.at_, r y.at_, r x.at_)
+    if e.sign < 0 || e == f then throw "a round that grows from one radius, not below nothing, to another"
+    -- From the wider end: the circle's middle there, and where the radius comes to nothing.
+    let way := q - p
+    let tip := q - way.smul (f / (f - e))
+    let within : Surd := if c.convex then -1 else 1
+    let mid := (a + b).smul (within * f / (1 + a.dot b))
+    let foot := a.smul (within * f)
+    let side := fun (n p : P3) => (Surf.plane n (n.dot p), false)
+    -- What is between the circle and the edge: past the plane through the two lines it touches the faces along.
+    let past := (a + b).smul within
+    let touch := q + mid - foot
+    let chord := past - way.smul (past.dot (touch - tip) / way.dot (touch - tip))
+    let part := prim [side chord tip, side (a.smul (-within)) q, side (b.smul (-within)) q, side (-way) p, side way q] none
+    let round := prim [(.horn tip foot ((way.cross foot).smul (← rootOf "an edge's length" (way.dot way)).inv) (q + mid - tip), false)] none
+    return if c.convex then s \ (part \ round) else s ∪ (part \ round)
+
 /-- Every convex edge rounded to radius `r`, and every corner by a ball: every ball of that
 radius in the solid, together. -/
 def opened (s : Solid) (r : Surd) : Res Solid := do (← s.shrunk r).grown r
 /-- Every concave edge filled to radius `r`. -/
 def filled (s : Solid) (r : Surd) : Res Solid := do (← s.grown r).shrunk r
 
-/-! ### Sides drafted -/
-
-/-- The sides `pick` takes leaned by an angle (its cosine and sine) about where they cross the
-plane `pull · x = level`, `pull` of length one: inward as they rise along it. -/
-def drafted (s : Solid) (pick : Surf → Bool) (pull : P3) (level cos sin : Surd) : Res Solid :=
-  go true s
-where
-  go (inside : Bool) : Solid → Res Solid
-    | prim sides box => do
-      let l ← sides.mapM fun (s, flip) => do
-        if !pick s then return (s, flip)
-        -- (Whether the material is on the surface's own inner side.)
-        let sin := if inside != flip then sin else -sin
-        match s with
-        | .plane n d =>
-          let len ← rootOf "a side's normal" (n.dot n)
-          let n := n.smul len.inv
-          if !(n.dot pull).isZero then throw "a side to draft that does not stand along the pull"
-          -- A point where it crosses the neutral plane: n · x = d and pull · x = level.
-          let p := n.smul (d / len) + pull.smul level
-          let m := n.smul cos + pull.smul sin
-          return (Surf.plane m (m.dot p), flip)
-        | .cyl c a r2 =>
-          if !a.parallel pull then throw "a round side to draft that does not stand along the pull"
-          let r ← rootOf "a cylinder's radius" r2
-          let tan := sin / cos
-          let o := c + pull.smul (level - pull.dot c)
-          return (Surf.cone (o + pull.smul (r / tan)) (if tan.sign > 0 then -pull else pull) (tan * tan), flip)
-        | _ => throw s!"a {s.kind} to draft"
-      return prim l (box.map fun b => b.grow ((b.hi.1 - b.lo.1) + (b.hi.2.1 - b.lo.2.1) + (b.hi.2.2 - b.lo.2.2)))
-    | union a b => do return union (← go inside a) (← go inside b)
-    | inter a b => do return inter (← go inside a) (← go inside b)
-    | diff a b => do return diff (← go inside a) (← go (!inside) b)
-
 /-! ### Faces deleted and moved -/
 
 /-- The solid with each face's surface changed: none deletes the face, and those beside it run
 on until they meet. Which side of the surfaces left is solid is told by the faces left: just
 within each the solid is, just out of it not; a part of space no face is beside is taken to be
-out of it. -/
+out of it. What comes of that is to be bounded by the faces left, each with the solid on the side it was on, and by no
+other: else it is refused. -/
 def edited (s : Solid) (change : Surf → Res (Option Surf)) : Res Solid := do
   let b ← Brep.make s
   -- (By the faces' own surfaces; where those do not tell the solid's parts apart, by all that it
   -- was drawn with.)
-  match editedBy b change false with
-  | .error "the faces left do not close" => editedBy b change true
-  | x => x
+  let faces := fun (b : Brep) => ((b.edges.flatMap fun e => e.uses.map fun u => (u.surf, u.out)) ++ b.whole).filterMap
+    fun (i, out) => (b.surfs[i]?).map (·, out)
+  let left ← (faces b).filterMapM fun (s, out) => do return (← change s).map (·, out)
+  let alike := fun ((s, out) : Surf × Bool) ((t, out') : Surf × Bool) => (s.same t).any fun turned => out == (out' != turned)
+  let sound := fun (made : Solid) => do
+    let now := faces (← Brep.make made)
+    if !(now.all (left.any <| alike ·) && left.all (now.any <| alike ·)) then throw "the faces left do not bound a solid"
+    return made
+  match (editedBy b change false).bind sound with
+  | .ok s => return s
+  | .error _ => sound (← editedBy b change true)
 where editedBy (b : Brep) (change : Surf → Res (Option Surf)) (all : Bool) : Res Solid := do
   let changed ← b.surfs.mapM change
   let faces := (b.edges.flatMap fun e => e.uses.map (·.surf)) ++ b.whole.map (·.1)
@@ -505,9 +598,58 @@ where editedBy (b : Brep) (change : Surf → Res (Option Surf)) (all : Bool) : R
       let more := part.erase side
       if looks side.1 side.2 || outs.any (holds more) then part else more
     if acc.any (holds · part) then acc else part :: acc.filter (!holds part ·)
-  let parts := cells.map fun l => prim (l.filterMap fun (i, within) =>
-    ((changed[i]?).join).map fun s => (s, !within)) none
+  let parts ← cells.mapM fun l => boxed (l.filterMap fun (i, within) =>
+    ((changed[i]?).join).map fun s => (s, !within))
   if parts.isEmpty then throw "no face is left"
   return unions parts
+
+/-! ### Sides drafted -/
+
+/-- The sides `pick` takes leaned by an angle (its cosine and sine) about where they cross the
+plane `pull · x = level`, `pull` of length one: inward as they rise along it. A surface is leaned as one, wherever the
+recipe has it, and by which side of it the solid's own face has the solid on: so it is the same however it is written. -/
+def drafted (s : Solid) (pick : Surf → Bool) (pull : P3) (level cos sin : Surd) : Res Solid := do
+  let b ← Brep.make s
+  let faces := (b.edges.flatMap fun e => e.uses.map fun u => (u.surf, u.out)) ++ b.whole
+  let picked := b.surfs.zipIdx.filterMap fun (t, i) => if (written s).any fun s => pick s && (t.same s).isSome then some (t, i) else none
+  let leant ← picked.filterMapM fun (t, i) => do
+    let outs := faces.filterMap fun (j, out) => if i = j then some out else none
+    let some out := outs.head? | return none
+    if outs.any (· != out) then throw "a surface to draft with the solid on either side of it"
+    return some (t, ← lean t (if out then sin else -sin))
+  go leant s
+where
+  /-- The surfaces of a recipe, as they are written. -/
+  written : Solid → List Surf
+    | prim sides _ => sides.map (·.1)
+    | union a b | inter a b | diff a b => written a ++ written b
+    | refused _ => []
+  /-- A surface leaned in as it rises, the solid within it. -/
+  lean (s : Surf) (sin : Surd) : Res Surf := do
+    match s with
+    | .plane n d =>
+      let len ← rootOf "a side's normal" (n.dot n)
+      let n := n.smul len.inv
+      if !(n.dot pull).isZero then throw "a side to draft that does not stand along the pull"
+      -- A point where it crosses the neutral plane: n · x = d and pull · x = level.
+      let p := n.smul (d / len) + pull.smul level
+      let m := n.smul cos + pull.smul sin
+      return .plane m (m.dot p)
+    | .cyl c a r2 =>
+      if !a.parallel pull then throw "a round side to draft that does not stand along the pull"
+      let r ← rootOf "a cylinder's radius" r2
+      let tan := sin / cos
+      let o := c + pull.smul (level - pull.dot c)
+      return .cone (o + pull.smul (r / tan)) (if tan.sign > 0 then -pull else pull) (tan * tan)
+    | _ => throw s!"a {s.kind} to draft"
+  go (leant : List (Surf × Surf)) : Solid → Res Solid
+    | prim sides box => do
+      let l := sides.map fun (s, flip) =>
+        (leant.findSome? fun (t, t') => (t.same s).map fun turned => (t', flip != turned)).getD (s, flip)
+      if l == sides || box.isNone then return prim l box else boxed l
+    | union a b => do return union (← go leant a) (← go leant b)
+    | inter a b => do return inter (← go leant a) (← go leant b)
+    | diff a b => do return diff (← go leant a) (← go leant b)
+    | refused why => throw why
 
 end LeanKernel.Solid

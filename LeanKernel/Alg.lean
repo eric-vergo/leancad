@@ -82,12 +82,13 @@ def changes (l : List Int) : Nat :=
 
 def turnsAt (ch : List Poly) (x : Rat) : Nat := changes (ch.map fun p => (p.eval (Surd.ofRat x)).sign)
 
+/-- How many more turns of sign there are at `a` than at `b`. -/
+def lost (ch : List Poly) (a b : Rat) : Int := Int.ofNat (turnsAt ch a) - Int.ofNat (turnsAt ch b)
+
 /-- Over the roots of `p` between `a` and `b`, neither of them a root: at how many `q` is above zero, less
 at how many it is below. With `q = 1` that is how many roots there are, each counted once. (Sturm's
 theorem as Tarski widened it: the turns of sign along the chain of `p` and `p′ q`, at `a` less at `b`.) -/
-def query (p q : Poly) (a b : Rat) : Int :=
-  let ch := chain p (mul (deriv p) q)
-  Int.ofNat (turnsAt ch a) - Int.ofNat (turnsAt ch b)
+def query (p q : Poly) (a b : Rat) : Int := lost (chain p (mul (deriv p) q)) a b
 
 /-- The absolute value of the resultant of the two a chain begins with, from the chain: over each three in
 a row, the middle one's first number to the power of the degrees between the outer two. -/
@@ -103,14 +104,22 @@ def size (p : Poly) : Surd := p.c.foldl (fun acc a => acc + a.abs) (0 : Surd)
 
 /-- `d` such that no two roots of `p`, which has none twice, are within `2^-d` of each other. By Mahler's
 bound: two roots of a polynomial of degree `n` and discriminant `D` are further apart than
-`√(3 |D|) / (n^(n/2+1) M^(n-1))`, and `M` is no more than `size`. -/
-def apart (p : Poly) : Nat :=
+`√(3 |D|) / (n^(n/2+1) M^(n-1))`, and `M` is no more than `size`. `ch` is the chain of `p` and its slope. -/
+def apart (p : Poly) (ch : List Poly) : Nat :=
   let n := p.degree
   let x := p.lead.abs * Surd.ofRat ((n ^ (n + 2) : Nat) : Rat) * npow p.size (2 * n - 2)
-    / (Surd.ofRat 3 * resultant (chain p (deriv p)))
+    / (Surd.ofRat 3 * resultant ch)
   ((above x).log2 + 1) / 2 + 1
 
 end Poly
+
+/-- The fraction of the smallest numbers from `lo` to `hi`, both above zero: the first place where they differ as
+continued fractions tells it. (`lo` itself after so many steps; that it lies between them is proved.) -/
+def simplest : Nat → Rat → Rat → Rat
+  | 0, lo, _ => lo
+  | n + 1, lo, hi =>
+    let k : Rat := lo.floor
+    if k = lo then lo else if k + 1 ≤ hi then k + 1 else k + 1 / simplest n (1 / (hi - k)) (1 / (lo - k))
 
 /-- A real root of a polynomial: the one root `p` has between `lo` and `hi`, where `p` has no root twice
 and neither of the two is a root of it; or `lo` itself, where the two are one number. -/
@@ -124,19 +133,20 @@ namespace Poly
 
 /-- The roots between `a` and `b` of `p`, which has no root twice and none at `a` or `b`: in rising order,
 each alone between its two numbers. The span is halved until one root or none is in it; a half's end that
-is itself a root is given as that number, and divided out of `p` for the halves. None where `fuel` runs
+is itself a root is given as that number, and divided out of `p` for the halves. `ch` is the chain of `p` and its slope, which counts them. None where `fuel` runs
 out, which it does not if it is more than the halvings that bring the span below `2^-apart`. -/
-def isolate : Nat → Poly → Rat → Rat → Option (List Alg)
-  | 0, _, _, _ => none
-  | fuel + 1, p, a, b =>
-    let n := query p (const (1 : Surd)) a b
+def isolate : Nat → Poly → List Poly → Rat → Rat → Option (List Alg)
+  | 0, _, _, _, _ => none
+  | fuel + 1, p, ch, a, b =>
+    let n := lost ch a b
     if n ≤ 0 then some []
     else if n = 1 then some [⟨p, a, b⟩]
     else
       let m := (a + b) / 2
       let hit := (p.eval (Surd.ofRat m)).sign == 0
       let rest := if hit then (divMod p ⟨[Surd.ofRat (-m), 1]⟩).1 else p
-      match isolate fuel rest a m, isolate fuel rest m b with
+      let ch := if hit then chain rest (deriv rest) else ch
+      match isolate fuel rest ch a m, isolate fuel rest ch m b with
       | some l, some r => some (l ++ (if hit then [⟨p, m, m⟩] else []) ++ r)
       | _, _ => none
 
@@ -146,13 +156,21 @@ def roots (p : Poly) : Option (List Alg) :=
   if p.isZero then none
   else
     -- (What divides it and its slope is its roots that are more than once.)
-    let twice := (chain p (deriv p)).getLast?.getD p
-    let p := if twice.degree = 0 then p else (divMod p twice).1
+    let ch := chain p (deriv p)
+    let twice := ch.getLast?.getD p
+    let once := twice.degree = 0
+    let p := if once then p else (divMod p twice).1
+    let ch := if once then ch else chain p (deriv p)
     if p.degree = 0 then some []
     else
       -- (Cauchy: no root is as far from zero as the sum of the sizes over the first number's.)
       let reach := above (p.size / p.lead.abs) + 1
-      isolate ((2 * reach).log2 + apart p + 2) p (-(reach : Rat)) (reach : Rat)
+      isolate ((2 * reach).log2 + apart p ch + 2) p ch (-(reach : Rat)) (reach : Rat)
+
+/-- Its integral. -/
+def over (p : Poly) (a b : Surd) : Surd :=
+  let q : Poly := ⟨0 :: p.c.zipIdx.map fun (x, i) => x * Surd.ofRat (mkRat 1 (i + 1))⟩
+  q.eval b - q.eval a
 
 instance : Arith Poly where
   add := Poly.add
@@ -168,8 +186,18 @@ namespace Alg
 def sign (x : Alg) (q : Poly) : Int :=
   if x.lo = x.hi then (q.eval (Surd.ofRat x.lo)).sign else Poly.query x.p q x.lo x.hi
 
-/-- Its sign less a rational. -/
-def cmpRat (x : Alg) (c : Rat) : Int := x.sign ⟨[Surd.ofRat (-c), 1]⟩
+/-- -1 where it is below a number, 1 above, 0 where it is that: between its two numbers its polynomial turns sign once,
+at itself, so that the sign there tells. -/
+def cmpAt (x : Alg) (c : Surd) : Int :=
+  let a := Surd.ofRat x.lo
+  if x.lo = x.hi then (a - c).sign
+  else if (a - c).sign ≥ 0 then 1
+  else if (Surd.ofRat x.hi - c).sign ≤ 0 then -1
+  else
+    let s := (x.p.eval c).sign
+    if s = 0 then 0 else if s = (x.p.eval a).sign then 1 else -1
+
+def cmpRat (x : Alg) (c : Rat) : Int := x.cmpAt (Surd.ofRat c)
 
 /-- -1 where it is below another, 1 above, 0 where they are one number, however each is written. -/
 def cmp (x y : Alg) : Int :=
@@ -192,15 +220,33 @@ def halve (x : Alg) : Alg :=
     else if s = (x.p.eval (Surd.ofRat x.lo)).sign then ⟨x.p, m, x.hi⟩ else ⟨x.p, x.lo, m⟩
 
 /-- Between two numbers no more than `2^-bits` apart: halved as often as its span has bits above that. -/
-def within (x : Alg) (bits : Nat) : Iv :=
+def narrow (x : Alg) (bits : Nat) : Alg :=
   let n := ((x.hi - x.lo) * (2 ^ bits : Nat)).ceil.toNat.log2 + 1
-  let y := (List.range n).foldl (fun (y : Alg) _ => y.halve) x
-  ⟨y.lo, y.hi⟩
+  (List.range n).foldl (fun (y : Alg) _ => y.halve) x
 
-/-- A rational within `2^-bits` of it. -/
-def rat (x : Alg) (bits : Nat) : Rat := let i := x.within bits; (i.lo + i.hi) / 2
+def within (x : Alg) (bits : Nat) : Iv := let y := x.narrow bits; ⟨y.lo, y.hi⟩
+
+/-- A rational within `2^-bits` of it: itself if it is one of the fewest digits there are between its two numbers. -/
+def rat (x : Alg) (bits : Nat) : Rat :=
+  let i := x.within bits
+  let r := if i.lo > 0 then simplest (2 * bits) i.lo i.hi else if i.hi < 0 then -(simplest (2 * bits) (-i.hi) (-i.lo)) else 0
+  if (x.p.eval (Surd.ofRat r)).sign = 0 then r else (i.lo + i.hi) / 2
 
 end Alg
+
+/-- A number along a curve: a quotient of two sums of roots, the lower of them above zero, or a root of a
+polynomial. -/
+inductive Num where
+  | quot (n d : Surd)
+  | root (x : Alg)
+deriving Inhabited
+
+/-- -1 where it is below another, 1 above, 0 where they are one number, however each is written. -/
+def Num.cmp : Num → Num → Int
+  | quot n d, quot n' d' => (n * d' - n' * d).sign
+  | root x, quot n d => x.cmpAt (n / d)
+  | quot n d, root x => -(x.cmpAt (n / d))
+  | root x, root y => x.cmp y
 
 /-- A surface's polynomial along the line `p + t d`, in `t`. -/
 def Surf.onLine (s : Surf) (p d : P3) : Poly :=
@@ -231,6 +277,35 @@ over, which is nowhere zero: `cos θ = (1 - t²) / (1 + t²)` and `sin θ = 2 t 
 def Surf.onRound (s : Surf) (c u w : P3) : Poly :=
   let at_ := fun (c u w : Surd) => (⟨Poly.trim [c + u, w + w, c - u], 1⟩ : Turned)
   (s.poly (α := Turned) ⟨at_ c.x u.x w.x, at_ c.y u.y w.y, at_ c.z u.z w.z⟩).num
+
+/-- A polynomial in `t` over a power of `t`. -/
+structure Over where
+  num : Poly
+  k : Nat
+
+def Over.lift (a : Over) (k : Nat) : Poly := if a.num.isZero then a.num else ⟨List.replicate (k - a.k) 0 ++ a.num.c⟩
+
+instance : Arith Over where
+  add a b := let k := max a.k b.k; ⟨Poly.add (a.lift k) (b.lift k), k⟩
+  sub a b := let k := max a.k b.k; ⟨Poly.sub (a.lift k) (b.lift k), k⟩
+  mul a b := ⟨Poly.mul a.num b.num, a.k + b.k⟩
+  of c := ⟨Poly.const c, 0⟩
+
+/-- A surface's polynomial along `c + t u + t² w`, or along `c + t u + t⁻¹ w` (`back`) times a power of `t`. -/
+def Surf.onBow (s : Surf) (c u w : P3) (back : Bool) : Poly :=
+  if back then
+    let at_ := fun (c u w : Surd) => (⟨Poly.trim [w, c, u], 1⟩ : Over)
+    (s.poly (α := Over) ⟨at_ c.x u.x w.x, at_ c.y u.y w.y, at_ c.z u.z w.z⟩).num
+  else s.poly (α := Poly) ⟨Poly.trim [c.x, u.x, w.x], Poly.trim [c.y, u.y, w.y], Poly.trim [c.z, u.z, w.z]⟩
+
+/-- A surface's polynomial along the cubic `c + t² v + (t³ + b t) w`. -/
+def Surf.onCube (s : Surf) (c v w : P3) (b : Surd) : Poly :=
+  let at_ := fun (c v w : Surd) => Poly.trim [c, b * w, v, w]
+  s.poly (α := Poly) ⟨at_ c.x v.x w.x, at_ c.y v.y w.y, at_ c.z v.z w.z⟩
+
+/-- Where such a curve meets a surface: every place once, in order, and exactly, `t` above zero where it goes by `t⁻¹`. -/
+def Surf.meetsBow (s : Surf) (c u w : P3) (back : Bool) : Option (List Alg) :=
+  (s.onBow c u w back).roots.map fun l => if back then l.filter fun x => x.cmpRat 0 > 0 else l
 
 /-- Where the closed curve `c + cos θ u + sin θ w` meets a surface: every place once, and exactly, as the
 tangent of half its angle, which is from -1 to 1. The angle is from `u` for the half of the curve about `u`

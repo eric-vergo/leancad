@@ -67,19 +67,26 @@ def draw (n : Nat) : StateM UInt64 Nat := modifyGet fun (s : UInt64) =>
   let s := s ^^^ (s <<< 13); let s := s ^^^ (s >>> 7); let s := s ^^^ (s <<< 17)
   ((s >>> 11).toNat % n, s)
 
-/-- A block, a cylinder along an axis or a ball, its numbers small and whole, so that they often just touch. -/
+/-- A block, a cylinder or a cone along an axis, a ball or a ring about one, its numbers small and whole, so that they often just touch. -/
 def shape : StateM UInt64 (String × Solid) := do
   let place := return ((← draw 5 : Int) - 2)
   let size := return ((← draw 5 : Int) + 1)
   let (x, y, z) := (← place, ← place, ← place)
   let r := (← draw 3 : Int) + 1
-  match ← draw 3 with
+  match ← draw 5 with
   | 0 => let (u, v, w) := (← size, ← size, ← size); return (s!"block {(x, y, z)} + {(u, v, w)}", b x y z (x + u) (y + v) (z + w))
   | 1 =>
     let h ← size
     let (u, v, w) : Int × Int × Int := match ← draw 3 with | 0 => (h, 0, 0) | 1 => (0, h, 0) | _ => (0, 0, h)
     return (s!"cylinder {(x, y, z)} + {(u, v, w)} r {r}", c x y z (x + u) (y + v) (z + w) r)
-  | _ => return (s!"ball {(x, y, z)} r {r}", ball (at_ x y z) (Surd.ofRat r))
+  | 2 => return (s!"ball {(x, y, z)} r {r}", ball (at_ x y z) (Surd.ofRat r))
+  | k =>
+    let h ← size
+    let (way, a) := match ← draw 3 with | 0 => ("x", at_ 1 0 0) | 1 => ("y", at_ 0 1 0) | _ => ("z", at_ 0 0 1)
+    if k = 3 then
+      let s ← draw 4
+      return (s!"cone {(x, y, z)} + {h} along {way}, r {r} to {s}", frustum (at_ x y z) (at_ x y z + a.smul (Surd.ofRat h)) (Surd.ofRat r) (Surd.ofRat s))
+    else return (s!"ring {(x, y, z)} about {way}, {h} and {r}", ring (at_ x y z) a (Surd.ofRat h) (Surd.ofRat r))
 
 /-! ### roots of polynomials, each told exactly: how many, where, and the signs there -/
 
@@ -155,13 +162,28 @@ def ivChecks : List (String × Bool) :=
      some "3.14159265358979323846264338327950288419716939937510582097494459230781640628620900"),
    ("the arc tangent of 1 is a quarter of π", (Iv.atan 1).lo * 4 < Iv.pi.hi && Iv.pi.lo < (Iv.atan 1).hi * 4)]
 
+/-! ### every volume beside what is proved of it -/
+
+/-- Whether a volume is one the solid can have: between two numbers that are found from the recipe alone, and that it is
+proved to lie between (`proofs/Proofs/Bounds.lean`). A box is halved until no more than 2⁻¹⁰ of the whole is left open in
+it: how close the two come is a matter of time, and never of whether they hold. (Where the recipe tells no box, it is
+the one its boundary is in.) -/
+def within (s : Solid) (v : Val) : Bool :=
+  match s.extent <|> (Brep.make s).toOption.bind Brep.extent with
+  | none => false
+  | some box =>
+    let (lo, hi) := s.bounds (box.volume / (2 ^ 10 : Nat)) 10 box
+    let v := v.enclose
+    v.hi ≥ lo && v.lo ≤ hi
+
 /-! ### cases of brep-bench, by the formulas it gives for them -/
 
 /-- What is wrong of a case, if anything is: its volume and its area are to be those of the formulas exactly. -/
 def wrong (c : BrepBench.Case) : Option String :=
-  match (c.solid ()).bind Solid.report with
+  match (do let s ← c.solid (); return (s, ← s.report) : Res (Solid × Report)) with
   | .error why => some s!"refused: {why}"
-  | .ok r =>
+  | .ok (s, r) =>
+    if !within s r.volume then some s!"a volume of {r.volume}, which it cannot have" else
     let off := fun (what : String) (got want : Val) => if (got - want).isZero then [] else [s!"{what} {got}, not {want}"]
     match off "volume" r.volume (c.volume ()) ++ (match r.area with
       | some area => off "area" area (c.area ())
@@ -180,60 +202,380 @@ def zeroChecks : List (String × Bool) :=
    ("nor is an angle all but the same", !(acos (ratio 1 3) - acos (Surd.ofRat (1 / 3 + mkRat 1 (10 ^ 60)))).isZero),
    ("nor a small number", !(Val.ofSurd (Surd.ofRat (mkRat 1 (10 ^ 60)))).isZero)]
 
+/-- Exact numbers that are one number, however they came about. -/
+def surdChecks : List (String × Bool) :=
+  -- (Each prime is past the divisors that are tried for a square.)
+  let (p, q) := (54193, 1000003)
+  let large := Surd.sqrtRat (p * p * q : Nat)
+  let x := root 2 + root 13
+  let deep := (3 + x).root?.getD 0
+  [("√(p² q) √q = p q", (large * root q - Surd.ofRat (p * q : Nat)).isZero && large * root q == Surd.ofRat (p * q : Nat)),
+   ("and over √q, p", large / root q == Surd.ofRat p),
+   ("a root of a root, squared", deep * deep == 3 + x && (deep * deep - 3 - x).isZero),
+   ("and one over it", (deep * deep.inv - 1).isZero),
+   ("a root that is of the same roots is found so", ((1 + x * deep) * (1 + x * deep)).sqrt? == some (1 + x * deep)),
+   ("√(5 - √5) √(5 + √5) = 2√5, though each is a root of its own",
+     match (5 - root 5).root?, (5 + root 5).root? with
+     | some a, some b => a * b == 2 * root 5 && !(a * b - 2 * root 5 - Surd.ofRat (mkRat 1 (10 ^ 60))).isZero
+     | _, _ => false),
+   ("cos² + sin² = 1 at every third degree and its half",
+     (List.range 60).all fun k => let (c, s) := degrees (mkRat (3 * k) 2); c * c + s * s == 1)]
+
+/-- What a round `r` wide takes off the rim of an ellipse of half axes 5 and 3, or, `r` below zero, off a hole's: Pappus, the sum of
+an ellipse's bends being `2π` whatever its shape. -/
+def ovalRound (r : Surd) : Val :=
+  (Val.ofSurd (r * r)) * (1 - Val.pi / 4) * BrepBench.oval 5 3 - Val.ofSurd (2 * r * r * r) * Val.pi * (5 / 6 - Val.pi / 4)
+
+/-- An ellipse of half axes 5 and 3 about `(R, h)`, turned. -/
+def ovalRing (R h : Surd) : Res Solid :=
+  revolvePath (R + 5, h) [.bend (R + 5, h + 3) (1 / 2) (R, h + 3), .bend (R - 5, h + 3) (1 / 2) (R - 5, h),
+    .bend (R - 5, h - 3) (1 / 2) (R, h - 3), .bend (R + 5, h - 3) (1 / 2) (R + 5, h)]
+
+/-- What is under the arch of the cubic of the poles `(0, 0)`, `(0, 3)`, `(3, 3)` and `(3, 0)`, 27/5 of it, from the floor to a plane. -/
+def arch (n : P3) (d : Surd) : Res Solid := do
+  let wall ← cubicWall (vec 0 0 0) (vec 0 3 0) (vec 3 3 0) (vec 3 0 0) (vec 0 0 1) (vec (3 / 2) 1 0)
+  return prim [wall, (.plane (vec 0 (-1) 0) 0, false), (.plane (vec 0 0 (-1)) 0, false), (.plane n d, false)] (some ⟨(0, 0, 0), (3, 3, 2)⟩)
+
+/-- Volumes worked out by hand. -/
+def handChecks : List (String × Res Solid × Val) :=
+  let leaning : Solid := prim [(.cyl (vec 0 0 0) (vec 0 0 1) 9, false), (.plane (vec (-1) 0 (-1)) 10, false), (.plane (vec (-1) 0 1) 0, false)]
+    (some ⟨(-3, -3, -13), (3, 3, 3)⟩)
+  let n := fun (x : Rat) => Val.ofSurd (Surd.ofRat x)
+  let π := Val.pi
+  let p := fun (x y : Rat) => ((Surd.ofRat x, Surd.ofRat y) : P2)
+  let big := b (-9) (-9) (-9) 9 9 9
+  let up := at_ 0 0 1
+  let donut := ring (at_ 0 0 0) up 3 1
+  let horn := ring (at_ 0 0 0) up 2 2
+  let o := p 0 0
+  -- 60° to either side of `-x`, on rounds of 10 and 5.
+  let gap := fun (r s : Rat) => ((Surd.ofRat (-r / 2), Surd.ofRat (s * r / 2) * root 3) : P2)
+  let pie := [Leg.arc o true (p 10 0), .to o, .to (p 0 10)]
+  let clip := [Leg.arc o false (gap 10 (-1)), .to (gap 5 (-1)), .arc o true (gap 5 1), .to (gap 10 1)]
+  let slot := [Leg.arc o true (p (-5) 0), .to (p (-1) 0), .to (p (-1) 3), .to (p 1 3), .to (p 1 0), .to (p 5 0)]
+  [("a ring and a bore that touches it, cut", .ok (cuts big [donut, c 0 0 (-9) 0 0 9 2]), n 5832 - n 72 * π - n 6 * π * π),
+   ("a spheroid's parallel, turned, twice as large and moved", do
+      (← (BrepBench.spheroid 6 3).grown 1).placed (vec 1 2 3) (vec (6 / 5) (8 / 5) 0) (vec (-(8 / 5)) (6 / 5) 0) (vec 0 0 2),
+     8 * (144 * π + BrepBench.flatArea + BrepBench.flatBend + 4 * π / 3)),
+   ("a spheroid grown in two steps", do (← (BrepBench.spheroid 6 3).grown (1 / 2)).grown (1 / 2),
+     144 * π + BrepBench.flatArea + BrepBench.flatBend + 4 * π / 3),
+   ("a spheroid grown and shrunk back", do (← (BrepBench.spheroid 6 3).grown 1).shrunk 1, 144 * π),
+   ("an elliptic cylinder twice as large and turned, shrunk by 2", do
+      (← (BrepBench.ovalDrum 5 3).placed (vec 1 2 3) (vec (6 / 5) (8 / 5) 0) (vec (-(8 / 5)) (6 / 5) 0) (vec 0 0 2)).shrunk 2,
+     64 * (16 * π - BrepBench.oval 5 3)),
+   ("an elliptic cylinder hollowed", do
+      let s := BrepBench.ovalDrum 3 5
+      return s \ (← s.shrunk 1), 150 * π - 8 * (16 * π - BrepBench.oval 5 3)),
+   ("a cylinder cut aslant, turned and twice as large, grown by 2", do
+      let h : Surd := root 2 / 2
+      (← (BrepBench.slantCut h h).placed (vec 1 2 3) (vec (6 / 5) (8 / 5) 0) (vec (-(8 / 5)) (6 / 5) 0) (vec 0 0 2)).grown 2,
+     8 * BrepBench.steiner (90 * π) (BrepBench.slantArea (root 2 / 2)) (BrepBench.slantBend (root 2 / 2)) 1),
+   ("a cylinder cut aslant at both its ends, grown", leaning.grown 1,
+     BrepBench.steiner (90 * π) (60 * π + (18 * root 2) * π) (10 * π + (1 / 2 : Surd) * π * BrepBench.oval (3 * root 2) 3) 1),
+   ("an elliptic cylinder drawn by its shorter half axis, mirrored, with its upper rim cut back", do
+      ((← (BrepBench.ovalDrum 3 5).placed (vec 1 2 3) (vec (3 / 5) (4 / 5) 0) (vec (4 / 5) (-(3 / 5)) 0) (vec 0 0 1)).bevelled
+        (fun p => p.z == 13) (fun _ => false) (.two 1 1)),
+     150 * π - n (1 / 2) * BrepBench.oval 5 3 + n (1 / 3) * π),
+   ("an elliptic cylinder's rims cut back 1 in and 2 along it", (BrepBench.ovalDrum 5 3).bevelled (fun _ => true)
+        (fun | .plane .. => true | _ => false) (.two 1 2),
+     150 * π - n 2 * BrepBench.oval 5 3 + n (4 / 3) * π),
+   ("an elliptic post on a plate, its root filled", do
+      (b (-9) (-9) (-2) 9 9 0 ∪ BrepBench.ovalDrum 5 3).bevelled (fun p => p.z == 0 && (p.x * p.x - 81).sign < 0 && (p.y * p.y - 81).sign < 0)
+        (fun _ => false) (.two 1 1),
+     n 648 + 150 * π + n (1 / 2) * BrepBench.oval 5 3 + n (1 / 3) * π),
+   ("an elliptic cylinder drawn by its shorter half axis, mirrored, with its upper rim rounded", do
+      ((← (BrepBench.ovalDrum 3 5).placed (vec 1 2 3) (vec (3 / 5) (4 / 5) 0) (vec (4 / 5) (-(3 / 5)) 0) (vec 0 0 1)).filleted (fun p => p.z == 13) 1),
+     150 * π - ovalRound 1),
+   ("a low elliptic cylinder, its rims rounded until they meet", (BrepBench.ovalDrum 5 3 ∩ halfSpace (vec 0 0 1) 2).filleted (fun _ => true) 1,
+     30 * π - 2 * ovalRound 1),
+   ("an elliptic pocket in a block, its floor's edge rounded and its rim too", do
+      (← (b (-9) (-9) (-9) 9 9 8 \ BrepBench.ovalDrum 5 3).filleted (fun p => p.z == 0 && (p.x * p.x - 81).sign < 0 && (p.y * p.y - 81).sign < 0) 1).filleted
+        (fun p => p.z == 8 && (p.x * p.x - 81).sign < 0 && (p.y * p.y - 81).sign < 0) 1,
+     n (18 * 18 * 17) - 120 * π + ovalRound 1 - ovalRound (-1)),
+   ("a rod cut short of where its rim's elliptic round begins", do return (← BrepBench.pin 5 10 1 3) ∩ halfSpace (vec 0 0 1) 7, 175 * π),
+   ("a hole with its rim rounded to a quarter of an ellipse, 1 across the top and 3 down", do
+      (b (-9) (-9) 0 9 9 10 \ c 0 0 (-1) 0 0 11 5).blended (fun p => p.z == 10 && (p.x * p.x - 81).sign < 0 && (p.y * p.y - 81).sign < 0)
+        (fun | .plane .. => true | _ => false) (.two 1 3) (1 / 2),
+     n 3240 - 250 * π - 2 * π * (15 * (1 - π / 4) + 3 * (5 / 6 - π / 4))),
+   ("a wall that bends as a parabola, its poles as a circle's", do
+     return extrudePath (5, 0) ((← Leg.conics ((5, 0), 1) [((5, 5), 1), ((0, 5), 1)]) ++ [Leg.to (0, 0)]) 0 1, n (125 / 6)),
+   ("a notch's inner edge filled by a bevel that grows from 1 to 5 one way and is 2 the other", do
+      (b 0 0 0 20 20 10 \ b 10 10 (-1) 21 21 11).bevelledTo (fun p => p.x == 10 && p.y == 10) (fun _ => false) (fun p => .two (1 + p.z * 2 / 5) 2),
+     n 3030),
+   ("a tipped cube, an edge of it bevelled from nothing to 2 and from 3 to 1", do
+      ((← (b 0 0 0 10 10 10).placed (vec 1 2 3) (vec (3 / 5) (4 / 5) 0) (vec (-(4 / 5)) (3 / 5) 0) (vec 0 0 1)).bevelledTo
+        (fun p => 3 * p.x + 4 * p.y == 61 && 3 * p.y - 4 * p.x == 52) (fun _ => false) (fun p => let z := p.z - 3; .two (z / 5) (3 - z / 5))),
+     n 1000 - n (25 / 3)),
+   ("what an elliptic cylinder and a round one as broad share", do
+      return (← (BrepBench.ovalDrum 3 2).moved (vec 0 0 (-5))) ∩ c (-9) 0 0 9 0 0 2, n 64),
+   ("a square of 60 blended into a disc over it", .ok (BrepBench.squareToRound (3 / 2)), n (28000 * 27 / 8) + n (2250 * 27 / 8) * π),
+   ("what is under an arch of a cubic", arch (vec 0 0 1) 2, n (54 / 5)),
+   ("the same under a slope", arch (vec (-1 / 3) 0 1) 1, n (81 / 10)),
+   ("a tipped box with such an arch cut into it", do
+      (b (-1) 0 0 4 3 2 \ (← arch (vec 0 0 1) 2)).placed (vec 1 2 3) (vec (3 / 5) (4 / 5) 0) (vec (-(4 / 5)) (3 / 5) 0) (vec 0 0 1),
+     n (30 - 54 / 5)),
+   ("a ring of elliptic section", ovalRing 10 0, 300 * π * π),
+   ("a box with such a ring in it", do return b (-20) (-20) (-5) 20 20 5 \ (← ovalRing 10 0), n 16000 - 300 * π * π),
+   ("half of such a ring", do return (← ovalRing 10 1) ∩ halfSpace (vec 0 0 1) 1, 150 * π * π),
+   ("a quarter of an ellipse turned about its own axis", revolvePath (5, 0) [.bend (5, 3) (1 / 2) (0, 3), .to (0, 0), .to (5, 0)], 50 * π),
+   ("an outline that a parabola is cut into, turned", revolvePath (10, 0) [.to (20, 0), .to (20, 5), .bend (15, 0) 1 (10, 5)], 1000 * π),
+   ("a box with a grown elliptic cylinder in it", do return b (-9) (-9) (-9) 9 9 19 \ (← (BrepBench.ovalDrum 3 5).grown 1),
+     n (18 * 18 * 28) - BrepBench.steiner (150 * π) (30 * π + 10 * BrepBench.oval 5 3) (10 * π + (1 / 2 : Surd) * π * BrepBench.oval 5 3) 1),
+   ("a ring and a slab on it, cut", .ok (cuts big [donut, b (-9) (-9) 1 9 9 2]), n (5832 - 324) - n 6 * π * π),
+   ("a ring and a plate on it, cut as one", .ok (big \ (donut ∪ c 0 0 1 0 0 2 5)), n 5832 - n 25 * π - n 6 * π * π),
+   ("a ring and a plug in it, cut as one", .ok (big \ (donut ∪ c 0 0 0 0 0 1 2)), n 5832 - n 4 * π - n 6 * π * π),
+   ("a ring with no hole, and a rod down its middle", .ok (horn ∩ c 0 0 (-3) 0 0 3 1),
+     n (16 / 3) * π * π - Val.ofSurd (8 * root 3) * π),
+   ("three quarters of a disc", .ok (extrudePath (p 0 10) pie 0 1), n 75 * π),
+   ("a disc but for a third, less its middle", .ok (extrudePath (gap 10 1) clip 0 1), n 50 * π),
+   ("a disc of two arcs, drawn clockwise", .ok (extrudePath (p 5 0) [.arc o false (p (-5) 0), .arc o false (p 5 0)] 0 1), n 25 * π),
+   ("a disc of one arc", .ok (extrudePath (p 5 0) [.arc o true (p 5 0)] 0 1), n 25 * π),
+   ("half a disc with a slot beyond its chord", .ok (extrudePath (p 5 0) slot 0 1), n (25 / 2) * π - n 6),
+   ("three quarters of a disc about an axis out of it",
+     revolvePath (p 20 10) [.arc (p 20 0) true (p 30 0), .to (p 20 0), .to (p 20 10)],
+     -- (By Pappus: the whole disc's less the quarter's, its middle 40/3π out.)
+     n 2 * π * (n 1500 * π - n (1000 / 3))),
+   -- (Of the disc's part past the axis, turned: from `z` up it is `π ∫ (√(25 - z²) - 3)² dz`, to 4.)
+   ("a lemon's top", .ok (ring (at_ 0 0 0) up (-3) 5 ∩ b (-9) (-9) 3 9 9 9),
+     π * (n (34 - 37 / 3) - n 75 * (Val.acos (Surd.ofRat (3 / 5)) - Val.acos (Surd.ofRat (4 / 5))))),
+   ("three quarters of a cylinder", .ok (sector (c 0 0 0 0 0 1 2) 0 (-1)), n 3 * π),
+   -- (A post leaned out by `tan = 15/8`: at a height `z` it is `1 + 15/4 z` wide, from `-15/8 z`.)
+   ("a post leaned far out, and a bar it comes to", do return (← (b 0 0 0 1 1 10).drafted (fun s => match s with | .plane n _ => n.z.isZero | _ => false)
+       up 0 (Surd.ofRat (8 / 17)) (Surd.ofRat (-15 / 17))) ∩ b 10 0 8 11 1 9, n 1),
+   -- (At a height `z` its arms are `2 z tan` narrower, and 15 and 20 long less `2 z tan`, `tan = 20/99`.)
+   ("an L whose sides all lean in", (extrude [p 0 0, p 20 0, p 20 5, p 5 5, p 5 15, p 0 15] 0 4).drafted
+       (fun s => match s with | .plane n _ => n.z.isZero | _ => false) up 0 (Surd.ofRat (99 / 101)) (Surd.ofRat (20 / 101)),
+     n (600 - 70 * (20 / 99) * 8 + 4 * (400 / 9801) * (64 / 3))),
+   ("a box in two halves, its sides leaning in", (b 0 0 0 5 10 4 ∪ b 5 0 0 10 10 4).drafted
+       (fun s => match s with | .plane n _ => n.z.isZero | _ => false) up 0 (Surd.ofRat (4 / 5)) (Surd.ofRat (3 / 5)),
+     n (400 - 40 * (3 / 4) * 8 + 4 * (9 / 16) * (64 / 3))),
+   ("a cube with a side that only touches an edge, grown", (prim ([(at_ 1 0 0, 10), (at_ 0 1 0, 10), (at_ 0 0 1, 10), (at_ (-1) 0 0, 0), (at_ 0 (-1) 0, 0), (at_ 0 0 (-1), 0), (at_ 1 1 0, 20)].map
+         fun (n, d) => (Surf.plane n d, false)) (some ⟨(0, 0, 0), (10, 10, 10)⟩)).sharply 1 fun _ => false, n 1728),
+   ("a cone that widens", .ok (frustum (at_ 0 0 0) (at_ 0 0 3) 1 2), n 7 * π),
+   ("a cone that does neither", .ok (frustum (at_ 0 0 0) (at_ 0 0 3) 2 2), n 12 * π)]
+
+/-- What is no solid, or is not done: each is to be refused, and no number given for it. -/
+def refusals : List (String × Res Solid) :=
+  let tall := c 0 0 0 0 0 10 5
+  [("a wall along a cubic that goes evenly one way", do return prim [← cubicWall (vec 0 0 0) (vec 1 0 0) (vec 2 3 0) (vec 3 3 0) (vec 0 0 1) (vec 1 3 0)] none),
+   ("a wall along a cubic on through where it crosses itself", do
+     return prim [← cubicWall (vec 0 0 0) (vec 9 6 0) (vec (-6) 6 0) (vec 3 0 0) (vec 0 0 1) (vec 1 1 0)] none),
+   ("a spheroid's parallel cut through its middle", do return (← (BrepBench.spheroid 6 3).grown 1) ∩ halfSpace (vec 0 0 1) 0),
+   ("two spheroids' parallels that overlap", do
+     let s ← (BrepBench.spheroid 6 3).grown 1
+     return s ∪ (← s.moved (vec 3 0 0))),
+   ("an elliptic cylinder's parallel cut aslant", do return (← (BrepBench.ovalDrum 5 3).shrunk 1) ∩ halfSpace (vec 1 0 1) 4),
+   ("an elliptic cylinder's parallel and a rod along it", do
+     return (← (BrepBench.ovalDrum 5 3).shrunk 1) \ Solid.cylinder (vec 0 0 (-1)) (vec 0 0 11) 1),
+   ("a grown elliptic cylinder cut aslant by its end", do return (← (BrepBench.ovalDrum 5 3).grown 1) ∩ halfSpace (vec 1 0 1) 10),
+   ("an elliptic rim cut back past where its normals meet", (BrepBench.ovalDrum 5 3).bevelled (fun p => p.z == 10) (fun _ => false) (.two 2 2)),
+   ("an elliptic rim rounded wider than where it bends the most", (BrepBench.ovalDrum 5 3).filleted (fun p => p.z == 10) 2),
+   ("an elliptic cylinder with its rim rounded, cut across the round", do
+     return (← (BrepBench.ovalDrum 5 3).filleted (fun p => p.z == 10) 1) ∩ halfSpace (vec 0 0 1) (19 / 2)),
+   ("an elliptic cylinder with its rim rounded, cut through its middle", do
+     return (← (BrepBench.ovalDrum 5 3).filleted (fun p => p.z == 10) 1) ∩ halfSpace (vec 1 0 0) 0),
+   ("an elliptic cylinder with its rim cut back, cut through its middle", do
+     return (← (BrepBench.ovalDrum 5 3).bevelled (fun p => p.z == 10) (fun _ => false) (.two 1 1)) ∩ halfSpace (vec 1 0 0) 0),
+   ("a cylinder cut aslant, grown, and less itself", do
+     let s := BrepBench.slantCut (root 2 / 2) (root 2 / 2)
+     return (← s.grown 1) \ s),
+   ("a spheroid shrunk past its least bend", (BrepBench.spheroid 6 3).shrunk 2),
+   ("a hyperbola turned", revolvePath (5, 0) [.bend (5, 5) 4 (0, 5), .to (0, 0)]),
+   ("a hyperbola drawn up", .ok (extrudePath (5, 0) [.bend (5, 5) 4 (0, 5), .to (0, 0)] 0 1)),
+   ("a ring of elliptic section cut upright", do return (← ovalRing 10 0) ∩ halfSpace (vec 1 0 0) 0),
+   ("a rod with its rim rounded to a quarter of an ellipse, halved", do return (← BrepBench.pin 5 10 1 3) ∩ halfSpace (vec 1 0 0) 0),
+   ("such a rod grown", do (← BrepBench.pin 5 10 1 3).grown 1),
+   ("a bevel that grows round a rim", tall.bevelledTo (fun p => p.z == 10) (fun _ => false) (fun p => .two (1 + p.x / 10) 1)),
+   ("a bevel that grows until it is wider than its faces", (b 0 0 0 4 4 10).bevelledTo (fun p => p.x == 0 && p.y == 0) (fun _ => false) (fun p => .two (1 + p.z) 1)),
+   ("a ball of radius 0", .ok (ball (at_ 0 0 0) 0)),
+   ("a block less a cylinder of no length", .ok (b 0 0 0 1 1 1 \ c 0 0 0 0 0 0 1)),
+   ("a rim rounded wider than its cylinder", filleted tall (fun p => p.z == 10) 6),
+   -- (Its corners' rounds are drawn by planes that are no faces, and do not go along with the walls.)
+   ("a rounded pocket with its walls moved and not its planes between", do
+      let p := fun (x y : Rat) => ((Surd.ofRat x, Surd.ofRat y) : P2)
+      let (start, legs) ← rounding [(p 10 10, 3), (p 40 10, 3), (p 40 30, 3), (p 10 30, 3)]
+      (b 0 0 0 50 40 20 \ extrudePath start legs 5 20).edited fun s => match s with
+        | .cyl c a _ => .ok (some (.cyl c a 16))
+        | .plane n d =>
+          let x := (d / (n.x + n.y + n.z)).abs
+          if !n.z.isZero || x == 0 || x == 50 || (x == 40 && n.x.isZero) then .ok (some s)
+          else .ok (some (.plane n ((if x == 10 then 9 else x + 1) * (n.x + n.y))))
+        | _ => .ok (some s)),
+   ("a block's edges all rounded wider than half of it", filleted (b 0 0 0 10 10 10) (fun _ => true) 6),
+   ("a foot rounded higher than its step", filleted (b 0 0 0 20 10 5 ∪ b 0 0 5 10 10 6) (fun p => p.x == 10 && p.z == 5) 3),
+   ("a round of a radius below nothing", filleted (b 0 0 0 10 10 10) (fun _ => true) (-1)),
+   ("an edge cut back past its face's other end", bevelled (b 0 0 0 4 10 10) (fun p => p.x == 0 && p.z == 10) (fun _ => false) (.two 6 6)),
+   ("a solid that turns in, its edges all cut back", chamferAll (extrude [(0, 0), (20, 0), (20, 5), (5, 5), (5, 15), (0, 15)] 0 4) 1 false)]
+
 /-- What the kernel says it does not do yet: no failure, but counted. -/
 def known : List String := [
-  "a face with a traced edge is not measured",
+  "'s face with a crossing for an edge is not measured",
+  "a cone's face with a crossing and more than one loop is not measured",
+  "a crossing with no round cylinder in it is not measured",
+  "a cylinder's crossing with a ring is not measured",
+  "a crossing that is not alike on two sides is not measured",
+  "a crossing cut short at a corner that no roots say is not measured",
+  "a crossing cut short on a bore through a ball's middle is not measured",
   "a loop is open"]  -- https://github.com/netrondev/leancad/issues/2
+
+/-- Whether two solids may touch back to back: a face of the one and of the other are of one surface, and look opposite ways. -/
+def backToBack (p q : Solid) : Res Bool := do
+  let (l, m) := (← (← Brep.make p).faces, ← (← Brep.make q).faces)
+  return l.any fun f => m.any fun g => (f.surf.same g.surf).any fun turned => (f.out == g.out) == turned
 
 def isZero (x : Iv) : Bool := x.hasZero && x.hi - x.lo < mkRat 1 (10 ^ 15)
 
+/-- Solids whose edges are followed in floating point, as large as `k` makes them. -/
+def followed (k : Rat) : List (String × Solid) :=
+  let at_ := fun (x y z : Rat) => vec (Surd.ofRat (k * x)) (Surd.ofRat (k * y)) (Surd.ofRat (k * z))
+  let long := fun (x : Rat) => Surd.ofRat (k * x)
+  [("a ring less a bar", Solid.ring (at_ 0 0 0) (vec 0 0 1) (long 10) (long 3) \ Solid.cylinder (at_ 10 0 (-9)) (at_ 10 1 9) (long 2)),
+   ("two skew bars", Solid.cylinder (at_ (-9) 0 0) (at_ 9 0 0) (long 3) ∪ Solid.cylinder (at_ 0 (1 / 2) (-9)) (at_ 0 (1 / 2) 9) (long 2)),
+   ("half a ball less a skew bar", (Solid.ball (at_ 0 0 0) (long 5) \ Solid.cylinder (at_ 1 2 (-9)) (at_ 1 1 9) (long 2))
+     \ Solid.block (at_ 0 (-9) (-9)) (at_ 9 9 0))]
+
+/-- How many edges, faces and corners a solid has. -/
+def counts (s : Solid) : Res (Nat × Nat × Nat) := do
+  let b ← Brep.make s
+  let f ← b.faces
+  if !b.closed then throw "not closed"
+  return (b.edges.length, f.length, (b.vertices f).length)
+
+/-- A solid a thousand millionth as large, or so many times as large, is the same solid. -/
+def sizeChecks : List (String × Bool) :=
+  (followed 1).zipIdx.flatMap fun ((name, s), i) =>
+    let same := (counts s).toOption
+    [-9, -4, -1, 1, 2, 5, 9].map fun (e : Int) =>
+      (s!"{name}, 10^{e} times as large", same.isSome && ((followed ((10 : Rat) ^ e))[i]?.bind fun (_, s) => (counts s).toOption) == same)
+
+/-- Balls in a bore and in a cone, their middles on its wall and beside it: no sum of other measures tells a part that is half a ball
+too much, so each is held between two numbers that go by no boundary. -/
+def borne : List (String × Solid) :=
+  let bore := Solid.cylinder (vec 0 0 (-9)) (vec 0 0 9) 2
+  let cone := fun (top wide : Surd) => Solid.frustum (vec 0 0 0) (vec 0 0 top) 0 wide
+  [("a small ball on a bore's wall", bore ∩ ball (vec 2 0 0) 1), ("a ball on a bore's wall", bore ∩ ball (vec 2 0 0) 3),
+   ("a large ball on a bore's wall", bore ∩ ball (vec 2 0 0) 5), ("a small ball on a cone's wall", cone 10 5 ∩ ball (vec 3 0 6) 1),
+   ("a ball on a wide cone's wall", cone 30 60 ∩ ball (vec 10 0 5) 2), ("a ball on a narrow cone's wall", cone 30 3 ∩ ball (vec 1 0 10) 5),
+   ("a ball in a cone", cone 10 5 ∩ ball (vec 1 0 6) 2), ("a ball about a cone's apex", cone 10 5 ∩ ball (vec (ratio 1 2) 0 1) 3),
+   ("a ball through a cone and its base", cone 10 5 ∩ ball (vec 3 0 9) 2)]
+
+/-- A line as soon as it is written, also where the output is no terminal and would else be kept back to the end. -/
+def say (line : String) : IO Unit := do
+  let out ← IO.getStdout
+  out.putStrLn line
+  out.flush
+
 def main (args : List String) : IO UInt32 := do
   let dir := args.headD "."
+  -- (How many of the pairs of random solids: all 1000 if not said. CI asks for fewer, so that it stays short.)
+  let many := (args[1]?.bind String.toNat?).getD 1000
+  let start ← IO.monoMsNow
+  -- (A section's line says how long it has been since the one before.)
+  let since ← IO.mkRef start
+  let took : IO String := do
+    let now ← IO.monoMsNow
+    let ms := now - (← since.swap now)
+    return s!", {ms / 1000}.{(ms % 1000) / 100} s"
   IO.FS.createDirAll dir
   let mut failed := 0
   for t in contacts do
     for merge in [true, false] do
       if let some why ← t.wrong dir merge then
         failed := failed + 1
-        IO.println s!"FAILED {t.name}, merge {merge}: {why}"
-  IO.println s!"{2 * contacts.length} unions of parts that touch"
+        say s!"FAILED {t.name}, merge {merge}: {why}"
+  say s!"{2 * contacts.length} unions of parts that touch{← took}"
   for (name, ok) in rootChecks ++ ivChecks do
     if !ok then
       failed := failed + 1
-      IO.println s!"FAILED: {name}"
-  IO.println s!"{rootChecks.length} checks of roots told exactly, {ivChecks.length} of enclosures"
-  for (name, ok) in zeroChecks do
+      say s!"FAILED: {name}"
+  say s!"{rootChecks.length} checks of roots told exactly, {ivChecks.length} of enclosures{← took}"
+  for (name, ok) in zeroChecks ++ surdChecks ++ sizeChecks do
     if !ok then
       failed := failed + 1
-      IO.println s!"FAILED nothing: {name}"
-  IO.println s!"{zeroChecks.length} checks of what is nothing"
-  let cases := BrepBench.all.map fun c => (c.name, Task.spawn fun _ => wrong c)
-  for (name, why) in cases do
-    if let some why := why.get then
+      say s!"FAILED {name}"
+  say s!"{zeroChecks.length} checks of what is nothing, {surdChecks.length} of exact numbers, {sizeChecks.length} of sizes{← took}"
+  for (name, s, want) in handChecks do
+    let wrong := match s.bind report with
+      | .ok r => if (r.volume - want).isZero then none else some s!"{r.volume}, not {want}"
+      | .error why => some s!"refused: {why}"
+    if let some why := wrong then
       failed := failed + 1
-      IO.println s!"FAILED {name}: {why}"
-  IO.println s!"{cases.length} cases of brep-bench, by their formulas"
+      say s!"FAILED {name}: {why}"
+  for (name, s) in borne do
+    let wrong := match s.report with
+      | .ok r => if within s r.volume then none else some s!"{r.volume}, which it cannot have"
+      | .error why => some s!"refused: {why}"
+    if let some why := wrong then
+      failed := failed + 1
+      say s!"FAILED {name}: {why}"
+  for (name, s) in refusals do
+    if let .ok r := s.bind report then
+      failed := failed + 1
+      say s!"FAILED {name}: not refused, but {r.volume}"
+  -- (Two skew bars, which are not measured. The value is of the integral of what they share, by another program; they are
+  -- more than the thicker one, `162 π`, and less than the two, `234 π`.)
+  let bars := Solid.cylinder (vec (-9) 0 0) (vec 9 0 0) 3 ∪ Solid.cylinder (vec 0 (ratio 1 2) (-9)) (vec 0 (ratio 1 2) 9) 2
+  match bars.volumeBetween 16 with
+  | some (lo, hi) =>
+    if !(lo ≤ 665.5147 && 665.5148 ≤ hi && lo > 162 * Iv.pi.hi && hi < 234 * Iv.pi.lo) then
+      failed := failed + 1
+      say s!"FAILED two skew bars are between {lo.floor} and {hi.ceil}"
+  | none => failed := failed + 1; say "FAILED two skew bars are in no box"
+  say s!"{handChecks.length} volumes worked out by hand, {refusals.length} refusals{← took}"
+  -- (Each as it is done, with how long it took, so that a slow one is seen: on as many workers as `LEAN_NUM_THREADS` says, or as the machine has threads, each case alone on
+  -- one, so that the time is its own.)
+  let cases := BrepBench.all
+  let next ← IO.mkRef 0
+  let bad ← IO.mkRef 0
+  let threads := ((← IO.getEnv "LEAN_NUM_THREADS").bind String.toNat?).getD (System.Platform.Internal.getHardwareConcurrency ()).toNat
+  let workers ← (List.range (max 1 threads)).mapM fun _ =>
+    IO.asTask (prio := .dedicated) do
+      repeat
+        let i ← next.modifyGet fun i => (i, i + 1)
+        let some c := cases[i]? | break
+        let t ← IO.monoMsNow
+        let why ← IO.lazyPure fun _ => wrong c
+        let ms := (← IO.monoMsNow) - t
+        match why with
+        | some why => bad.modify (· + 1); say s!"FAILED {c.name}: {why}"
+        | none => say s!"  {c.name} {ms / 1000}.{(ms % 1000) / 100} s"
+  for w in workers do
+    if let .error e := w.get then failed := failed + 1; say s!"FAILED {e}"
+  failed := failed + (← bad.get)
+  say s!"{cases.length} cases of brep-bench, by their formulas{← took}"
   -- (A file that is not in `BrepBench.lean` would be passed over without a word.)
   let files := (← System.FilePath.walkDir "BrepBench").filter fun f => f.extension == some "lean" && f.fileStem != some "util"
   if files.size != cases.length then
     failed := failed + 1
-    IO.println s!"FAILED {files.size} files of cases, but {cases.length} in BrepBench.lean"
+    say s!"FAILED {files.size} files of cases, but {cases.length} in BrepBench.lean"
   let mut state : UInt64 := 88172645463325252
   let mut held := 0
   let mut refused := 0
-  for _ in [0:1000] do
+  let mut pairs := #[]
+  for _ in [0:many] do
     let (((m, p), (n, q)), next) := (do return (← shape, ← shape) : StateM UInt64 _).run state
     state := next
-    let sums : Res Bool := do
-      let v := fun (s : Solid) => return (← s.report).volume.enclose
-      let both ← v (p ∩ q)
-      return isZero ((← v p) + (← v q) - (← v (p ∪ q)) - both) && isZero ((← v (p \ q)) + both - (← v p))
-    match sums with
+    pairs := pairs.push (m, n, Task.spawn fun _ => (do
+      let v := fun (s : Solid) => do
+        let r ← s.report
+        let some a := r.area | throw "no area"
+        return (r.volume.enclose, a.enclose)
+      let all := (← (p ∪ q).report).volume
+      -- (What they share as well: a part wrong in the one and the other alike adds up.)
+      for (s, v) in [(p ∪ q, all), (p ∩ q, (← (p ∩ q).report).volume)] do
+        if !(v.terms.isEmpty && s.extent.isNone) && !within s v then throw s!"a volume of {v}, which it cannot have"
+      let (vp, ap) ← v p; let (vq, aq) ← v q; let (vu, au) ← v (p ∪ q); let (vi, ai) ← v (p ∩ q)
+      -- (The skins too: but for what they touch over, which is in neither, and so twice too little.)
+      let skin := ap + aq - au - ai
+      return isZero (vp + vq - vu - vi) && isZero ((← v (p \ q)).1 + vi - vp) &&
+        (isZero skin || skin.lo > 0 && (← backToBack p q)) : Res Bool))
+  for (m, n, sums) in pairs do
+    match sums.get with
     | .ok true => held := held + 1
-    | .ok false => failed := failed + 1; IO.println s!"FAILED volumes do not add up: {m}, {n}"
+    | .ok false => failed := failed + 1; say s!"FAILED volumes or areas do not add up: {m}, {n}"
     | .error why =>
       if known.any fun k => (why.splitOn k).length > 1 then refused := refused + 1
-      else failed := failed + 1; IO.println s!"FAILED {m}, {n}: {why}"
-  IO.println s!"1000 pairs: volumes add up for {held}, {refused} refused as known"
-  IO.println s!"{failed} failed"
+      else failed := failed + 1; say s!"FAILED {m}, {n}: {why}"
+  say s!"{many} pairs: volumes and areas add up for {held}, {refused} refused as known{← took}"
+  say s!"{failed} failed"
   return if failed = 0 then 0 else 1

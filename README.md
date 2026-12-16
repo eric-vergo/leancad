@@ -3,37 +3,120 @@
 [![CI](https://github.com/netrondev/leancad/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/netrondev/leancad/actions/workflows/ci.yml?query=branch%3Amain)
 [![brep-bench](https://netrondev.github.io/leancad/badges/leancad.svg)](https://netrondev.github.io/leancad/kernel.html?k=leancad)
 
-A small B-rep kernel in Lean.
+A B-rep kernel in Lean: a small exact one, and beside it a larger engine in floating point for what that cannot say.
 
-An experiment: a CAD kernel written in Lean 4 that works in exact numbers wherever sums of square
+An experiment: a CAD kernel written in Lean 4 that works in exact numbers wherever square
 roots can say a thing. There no test has a tolerance, and a solid's volume and area come out in
 closed form, such as `250·√2 + 8000/3·π - 6750·acos(1/3)`. Where they cannot, as on the curve two
 askew cylinders share, the curve is kept as what defines it and followed in floating point (see
-[Where it is not exact](#where-it-is-not-exact)). What it cannot do it refuses, saying why.
+[Where it is not exact](#where-it-is-not-exact)). What it cannot do it is to refuse, saying why; a number given for a solid it
+got wrong is the worst of its bugs, and `Tests.lean` holds each one found.
 
 ```
 lake build                        # the kernel: core Lean, no Mathlib
 .lake/build/bin/kernel            # every case; `kernel sphere` those with that word in their name
 .lake/build/bin/kernel step DIR   # and each as STEP
-lake exe tests DIR                # its own tests; the STEP files they make go into DIR
+lake exe tests DIR [N]            # its own tests, with N of the 1000 random pairs (CI: 100); the STEP files go into DIR
 cd proofs && lake build           # what is proved of it, with Mathlib
 ```
+
+## An example: a fractal in a ball
+
+<img src="Examples/sponge.png" width="420" align="right" alt="The Menger sponge after three steps, cut by a ball: its flat faces blue, the ball's gold">
+
+The [Menger sponge](https://en.wikipedia.org/wiki/Menger_sponge): cut a cube in 27, take away the middle one and the six that share a face
+with it, and do the same with each of the 20 that are left, and so on. To the kernel it is a cube and square bars to cut from it, and one
+Boolean more keeps what is in a ball:
+
+```lean
+import LeanKernel
+open LeanKernel Solid
+
+-- `cube` and `bars n`, the bars that step `n` takes away, are in Examples/Sponge.lean.
+def sponge : Nat → Solid
+  | 0 => cube
+  | n + 1 => cuts (sponge n) (bars (n + 1))
+
+def spongeInBall (n : Nat) : Solid := sponge n ∩ ball (vec 0 0 0) 2
+
+#eval (spongeInBall 1).report.toOption.map fun r => toString r.volume   -- "-7 + 95/12·π"
+```
+
+| Steps | The sponge | In the ball |
+|---|---|---|
+| 0 | `27` | `95/12·π` |
+| 1 | `20` | `-7 + 95/12·π` |
+| 2 | `400/27` | roots and arc cosines, in closed form too: about 12.960659 |
+
+The picture is of three steps, seen from a corner with no perspective. `Solid.picture` (`Draw.lean`) draws it, in Lean alone: along each line of
+sight it finds where every surface is crossed, and the recipe says which of those is seen first. Blue is the sponge's own flat faces, gold what the
+ball has cut.
+
+```
+lake exe sponge out.png           # the table and the picture; all of it is in Examples/Sponge.lean
+```
+
+## With Mathlib
+
+A solid is a set of points as well, `s.body : Set (Fin 3 → ℝ)`, so what Mathlib has for sets and measures can be said of it. The package in
+`proofs/` ties the two together. Of the same sponge, in [`proofs/Proofs/Sponge.lean`](proofs/Proofs/Sponge.lean):
+
+```lean
+import Proofs.Recipe
+import Examples.Sponge
+open LeanKernel Solid MeasureTheory Examples
+
+theorem bounds_run : ((spongeInBall 1).volumeBetween 8).any (fun b => 14 ≤ b.1 && b.2 ≤ 21) = true := by decide +kernel
+
+theorem volume_in_ball : volume.real (spongeInBall 1).body ∈ Set.Icc (14 : ℝ) 21 := by
+  have h := volume_mem (by unfold spongeInBall; fit) (by unfold spongeInBall; boxed) 8 bounds_run
+  exact_mod_cast h
+```
+
+`volume` is Mathlib's. `volumeBetween` halves space and finds two numbers that the volume lies between; `decide +kernel` has Lean's proof checker
+run it, and `volume_mem` says that what it finds is so. `fit` and `boxed` are tactics for what is asked of a recipe made of blocks, balls, cylinders
+and rings. It rests on Lean's three standard axioms alone. The closed forms of the table are the kernel's word: that they are right is
+proved only for [some solids](#what-is-proved-and-what-is-not) yet, and not for this one.
+
+To use it in a project of your own, on the same Lean (`lean-toolchain`):
+
+```toml
+# lakefile.toml: the kernel alone, which needs nothing but Lean
+[[require]]
+name = "leancad"
+git = "https://github.com/netrondev/leancad"
+rev = "main"
+
+# or with what is proved of it, which brings Mathlib
+[[require]]
+name = "leancad_proofs"
+git = "https://github.com/netrondev/leancad"
+rev = "main"
+subDir = "proofs"
+```
+
+then `import LeanKernel`, or `import Proofs.Recipe` for `volume_mem`, `fit` and `boxed`.
 
 ## How it works
 
 | File | What |
 |---|---|
-| `Surd.lean` | Numbers: sums of `q √n`, with exact signs, quotients and some roots |
-| `Interval.lean`, `Val.lean` | Enclosures; measures in `π`, roots and arc cosines |
+| `Surd.lean` | Numbers: sums of `q √n`, and `a + b√r` of such as deep as they come, with exact signs, quotients and roots |
+| `Interval.lean`, `Integral.lean`, `Val.lean` | Enclosures; elliptic integrals, enclosed by power series to as many bits as are asked for; measures in `π`, roots, arc cosines and such integrals |
 | `Alg.lean` | Roots of polynomials of any degree, each kept as its polynomial and two rationals about it: how many, their order, and the sign of another polynomial at one, all exact |
-| `Surf.lean`, `Curve.lean` | Planes, balls, cylinders, cones, tori, quadrics of revolution, elliptic cylinders; the lines, circles and ellipses they cross in |
+| `Surf.lean`, `Curve.lean` | Planes, balls, cylinders, cones, tori, quadrics of revolution, elliptic and parabolic cylinders, walls along plane cubics, leaning cones, ellipsoids, what is within a distance of a spheroid or an ellipse, bevels and rounds along an ellipse, any conic turned about an axis, saddles; the lines, circles, ellipses, parabolas, hyperbolas and cubics they cross in |
 | `Trace.lean` | Crossings that are none of these, from the roots one surface's polynomial has on the other's lines or circles |
 | `Solid.lean` | A solid as a recipe: within these surfaces, united, met, cut |
+| `Bounds.lean` | Two numbers a solid's volume lies between, for any recipe |
 | `Brep.lean` | The boundary: each crossing curve cut where a third surface meets it, and each piece told by the signs of exact jets a step to either side |
+| `Crossing.lean` | What a closed curve that a round cylinder and a surface of the second degree cross in comes to, exactly |
 | `Measure.lean` | Volume and area from the edges (Green, Gauss and Bonnet) |
 | `Skin.lean` | Solids grown, shrunk, hollowed and wrapped by a distance |
 | `Edit.lean` | Edges bevelled and rounded, sides drafted, faces deleted and moved |
 | `Ops.lean`, `Step.lean` | Blocks, balls, extrusion, revolution, placing; STEP |
+| `Draw.lean` | A solid as a picture, by lines of sight, in floating point |
+| `Carried.lean` | What a turned tool passes through, carried along lines and arcs square to its axis |
+| `Net.lean`, `Sweep.lean`, `Carry.lean`, `Roll.lean`, `Follow.lean`, `Knit.lean`, `Loft.lean` and what is built on them | Sweeps, screws, lofts, splines, threads and rounds of any run of edges: solids bounded by sheets, all in floating point, with tolerances. It is most of the code, and nothing of it is exact or proved |
 | `BrepBench/` | Cases of [brep-bench](https://github.com/bmander/brep-bench), [a file to each](#cases-of-brep-bench) |
 
 The trim is the rule of `lean/BRep` in [cadrs](https://github.com/netrondev/cadrs): cut along every crossing, then one decision a piece.
@@ -86,13 +169,61 @@ def volumes (merge : Bool) : Res (List String) := do
 
 Proved, on Lean's three standard axioms (`proofs/`):
 
-- `Surd.val_add`, `val_sub`, `val_mul`: the exact numbers add and multiply as the reals they are.
-- `box_right`, `boxesCommon_right`, `sphere_right`: for these three cases the volume the kernel
+- `Surd.val_add`, `val_sub`, `val_mul`: the exact numbers add and multiply as the reals they are, roots of roots
+  too, where no root in them is of a number below zero.
+- `Surd.sign_spec`, `lt_spec`, `le_spec`, `beq_spec`: what the kernel tells of their signs and order is so, by the quick look
+  at so many bits and by the recursion alike.
+- `Surd.inv_spec`, `div_spec`, `sqrt_spec`, `root_spec`: quotients are right, and a root that is found is the root.
+  These and the signs ask that a number be `Fit`, which the whole numbers and quotients are, and which every one of
+  these operations keeps.
+- `Iv.ofSurd_spec`, `piTo_spec`, `atan_spec`, `acos_spec`, `acosh_spec` and the rest: an enclosure holds the number it is of, to
+  however many bits it is asked for.
+- `Val.add_spec`, `sub_spec`, `mul_spec`, `encloseTo_spec`: measures in closed form, of `π`, arc cosines and logarithms, add and
+  multiply as the reals they are, and lie in their enclosures.
+- `Swing.enclose_spec`: so do the elliptic integrals in them, `∫ √(p cos² θ + q cos θ + r) dθ` and those with a weight: a span's
+  integral is that of its power series and the next even number of it (`span_integral`, by Taylor's theorem), and the kernel's
+  series are the function's (`Series.mul_spec`, `div_spec`, `sqrt_spec`). It asks for bits enough to tell a weight's `k` from 1.
+- `rootSum_spec`: the closed form by which the area of a spheroid, paraboloid or hyperboloid is worked out is the integral
+  `∫ √(a h² + b h + c) dh`. `ringTo_spec`: the same of a ring's area and part of the volume. (That the areas
+  are those integrals is not proved.)
+- `side_spec`, `sideIv_spec`: the side of a surface the kernel tells a point is on is the side it is on, of every kind of
+  surface, and what is told of a whole box is so at each point of it.
+- `placed_spec`: a surface moved, turned or scaled has each carried point on the side that the point was on.
+- `Brep.tell_spec`, `settle_spec`, `idle_spec`, `faceAt_none`, `faceAt_some`: what is decided of a recipe from the sides that
+  are known holds whichever way the others are, and is where the solid, as a set of points, has its boundary. The last two ask
+  that the sides given hold all about the point; that the kernel's own steps off an edge (`sideJet`) give such is not proved.
+- `Poly.roots_spec`: the roots given of a polynomial of any degree are all its real roots, once each and in order; `Alg.sign_spec`,
+  `cmpAt_spec`, `cmp_spec`: the sign of another polynomial at one, and which of it and a number, or of two, is the larger, are told right. (By Sturm's theorem as
+  Tarski widened it, which `Proofs/Sturm.lean` proves.)
+- `meetsLine_spec`, `meetsRound_spec`, `meetsBow_spec`: every place where a line, a circle, an ellipse, a parabola or a
+  hyperbola's branch meets a surface of any kind is found, once, and no other.
+- `wall_spec`, `onCube_spec`: a place is on a wall along a cubic where the cubic passes and nowhere else, not where the cubic's polynomial is
+  zero apart from it; and the polynomial whose roots are where a cubic meets a surface is the surface's along it.
+- `planeTrough_spec`, `planeTube_spec`: a plane across a parabolic or an elliptic cylinder meets it in the one parabola or ellipse the
+  kernel gives, and in no other point. `planePlane_spec`, `planeSphere_spec`: so do two planes in their line, and a plane and a ball in
+  their circle. (Of the other surfaces' crossings this is not proved yet.)
+- `conic_spec`: a piece of a rational spline that the kernel reads as an arc of a circle is on that circle all along, on the side it
+  says, and one it reads as straight is; any other has its places on the conic made of its poles (`blend_spec`).
+- `spun_spec`: what the kernel says is in a conic turned about an axis is what the conic holds, of the distance from the axis itself.
+- `Num.cmp_spec`: of two places on a line, circle or ellipse, however each was found, which comes first is told right, and that
+  they are one corner just where they are: no distance within which two are taken for one.
+- `bounds_spec`: for every recipe, whatever its surfaces are and however it is put together, the volume of what it has in a
+  box lies between the two numbers `Solid.bounds` gives. They come of the recipe alone, with no boundary found. A box that
+  surfaces cross is cut by half spaces, whose shares of it are exact (`volume_half`), put together as the recipe puts them
+  (`shares_spec`), and what leaves too much open is halved. `Tests.lean` holds each volume that is measured to them.
+- `alone_spec`: where two corners came out of different roots, and the kernel says that the surfaces that meet at both have
+  but one point in common about them, they are one. Where surfaces touch at a corner it never says so, and the two are
+  still told to be one by how near they are, which is not proved.
+- `volumeBetween_spec`: so does the whole solid's, where its recipe tells a box, which holds all of it if its parts' own
+  do (`extent_spec`), as those of a block, a ball, a cylinder and a ring are proved to. `kernel` writes the two numbers,
+  as `volume_between`, beside its reason where it refuses to measure a solid.
+- `box_right`, `boxesCommon_right`, `sphere_right`, `cylinder_right`: for these four cases the volume the kernel
   gives, run inside the proof checker, is the volume of the recipe's set of points as Mathlib
   defines volume.
 
-Not proved: signs, quotients and roots; the roots of polynomials (`Alg`); the enclosures; the trim and the measures in general;
-any area; the STEP writer. These are tested, not proved: by brep-bench, and by `Tests.lean`, which
+Not proved: that the kernel uses no root rounded (it keeps some as rationals near them); where surfaces cross and what meets them; the trim and the measures in general;
+any area; the STEP writer (which writes a crossing that is no conic, and what an ellipse's parallel bounds, by splines
+within about 10⁻¹¹ of the size of it). These are tested, not proved: by brep-bench, and by `Tests.lean`, which
 holds parts that touch to their exact volumes and random pairs of solids to laws of volume, and whose
 STEP files are checked by Open CASCADE. CI runs `Tests.lean` on every pull request, and brep-bench on what is merged to main.
 [What main passes now](https://netrondev.github.io/leancad/kernel.html?k=leancad), and
@@ -120,31 +251,34 @@ formula and the kernel tells exactly; the whole bench has the rest.
 
 ## Where it is not exact
 
-- A crossing that is no line, circle or ellipse is followed in floating point, good to about 10⁻⁹,
-  and so are the corners where such a curve is met. Where a line, circle or ellipse is met at a root
-  within a root, how many corners there are is exact, and each is the float nearest where it is. Two corners within
-  10⁻⁶ of each other are then taken as one, if either is known only nearly. Which pieces are edges
+- (Two surfaces of the second degree that cross in plane curves are found to, by the two planes there are among all `s - λ t`.)
+- A crossing that is no line, circle, ellipse, parabola or hyperbola, or a hyperbola whose asymptotes take a root within a root,
+  is followed in floating point, good to about 10⁻⁹,
+  and so are the corners where such a curve is met. Where a line, circle or ellipse is met at a place
+  that no square roots say, how many corners there are is exact, and each is a rational near where it is. Corners on one such
+  curve are told apart by what they are. Those on two curves, or on one that is followed, are taken as one within 10⁻⁶ of the
+  solid's size, if either is known only nearly. Which pieces are edges
   is still told by the sides of the surfaces, but there with a tolerance.
-- A solid with such an edge has no volume in closed form.
-- Nothing of this is proved.
+- A solid with an edge that is followed is measured exactly where that is the crossing of a round cylinder with a surface of the second degree,
+  all round or from one corner that square roots tell to another. Where a corner is known only nearly, where neither surface is a
+  round cylinder, and on the face of a torus, it has no exact volume. (Which
+  of the crossing's two branches an edge is on, and which way it goes, is read off the points it is followed by.)
+- All that is bounded by sheets: sweeps, screws, lofts, splines, threads, and rounds that run along a chain of edges.
+- Nothing of this is proved, but that the integrals such a crossing comes to lie in their enclosures.
 
-Inputs are rounded in two places:
+One input is rounded: an angle in degrees that is no number of square roots. A multiple of 3°, and a half, a quarter
+and so on of one, is exact; any other, such as 20° or 50°, is the simplest turn within 10⁻¹⁶ whose cosine and sine
+are both rational (`degrees`). All that follows is exact for the angle so taken, and the formulas of `BrepBench/`
+take it so too.
 
-- An angle in degrees other than a multiple of 30 or 45 is taken to 10⁻¹³, as a turn whose cosine
-  and sine are both rational (`degrees`).
-- A bevel's end that would need a root within a root is moved along its face by at most 10⁻¹⁵
-  (`Side.near`).
-
-Apart from the above, all that follows is exact for the input so rounded.
-
-### Roots that no sum of square roots can say
+### Roots that no square root can say
 
 `Alg.lean` keeps such a number exactly, as the one root a polynomial has between two rationals. Where a line
 meets a surface is told so whatever the surface's degree, a torus included:
 
 ```lean
 def ring : Surf := .torus (vec 0 0 0) (vec 0 0 1) 2 1
-#eval (ring.meetsLine (vec (1/2) (-4) (1/3)) (vec (1/5) 1 (-(1/10)))).map (·.map fun x => (x.within 40).decimal 10)
+#eval (ring.meetsLine (vec (1/2) (-4) (1/3)) (vec (1/5) 1 (-(1/10)))).map (·.map fun x => ((x.within 40).decimal? 10).getD "not told")
 -- some ["1.1140788286", "6.3619924879"]: two places, each exact; the decimals are only how it is shown
 #eval (ring.meetsLine (vec 3 0 0) (vec 0 1 0)).map (·.map (·.cmpRat 0))
 -- some [0]: a line that touches is met once, at 0 exactly
@@ -152,7 +286,7 @@ def ring : Surf := .torus (vec 0 0 0) (vec 0 0 1) 2 1
 
 Where a line, circle or ellipse meets a surface and no square root says where, the boundary now takes how
 many places there are, and which, from these: a curve that touches is met once, and one that passes by is not
-met. Each place is still handed on as the float nearest it, so a corner there is known only nearly
+met. Each place is still handed on as a rational near it, so a corner there is known only nearly
 ([#10](https://github.com/netrondev/leancad/issues/10), item 2).
 
 ## What it refuses
@@ -162,11 +296,13 @@ met. Each place is still handed on as the float nearest it, so a corner there is
 - The root of a number that is below zero.
 - Some places where surfaces touch so closely that their sides are not told. One is a cylinder whose flat
   end just touches the side of another ([#2](https://github.com/netrondev/leancad/issues/2)).
-- Rounds that run along a chain of edges as one, or meet at a corner, but as balls rolled all
-  through a solid (`opened`, `filled`).
-- Growing a spheroid or an elliptic cylinder.
-
-There are no splines, helices or sweeps.
+- Growing an elliptic cylinder that is cut aslant, and cutting what is told by an ellipse's parallel (a spheroid or an elliptic
+  cylinder grown or shrunk, a cylinder cut aslant and grown, a bevel or a round along an elliptic rim) anywhere but along it or past it.
+- Growing a conic turned about an axis, and cutting one but by what is turned about the same axis, or where a polynomial of more than
+  the second degree is left to say where. A piece of an outline that is a hyperbola.
+- Rounding an elliptic rim wider than where it bends the most, and bevelling one further in than where the ellipse's normals meet.
+- An edge rounded or bevelled wider than its faces, an outline, a ball or a cone of no size, and any solid whose boundary, as
+  found, does not close.
 
 ## Licence
 
