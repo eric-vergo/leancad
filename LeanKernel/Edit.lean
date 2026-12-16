@@ -236,6 +236,7 @@ def corners' (b : Brep) (pick : P3 → Bool) (first : Surf → Bool) : Res (List
       return some ⟨(far, 0), x, y, convex, some (c, k), (c, out, k), ends, some (u, w)⟩
     | .beside .. => throw "a rim that is an ellipse's parallel"
     | .bow .. => throw "a rim that is a conic"
+    | .cube .. => throw "a rim that is a cubic"
     | .traced _ => throw "a rim that is no circle"
   if l.isEmpty then throw "no such edge"
   return l

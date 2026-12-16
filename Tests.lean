@@ -231,6 +231,11 @@ def ovalRing (R h : Surd) : Res Solid :=
   revolvePath (R + 5, h) [.bend (R + 5, h + 3) (1 / 2) (R, h + 3), .bend (R - 5, h + 3) (1 / 2) (R - 5, h),
     .bend (R - 5, h - 3) (1 / 2) (R, h - 3), .bend (R + 5, h - 3) (1 / 2) (R + 5, h)]
 
+/-- What is under the arch of the cubic of the poles `(0, 0)`, `(0, 3)`, `(3, 3)` and `(3, 0)`, 27/5 of it, from the floor to a plane. -/
+def arch (n : P3) (d : Surd) : Res Solid := do
+  let wall ← cubicWall (vec 0 0 0) (vec 0 3 0) (vec 3 3 0) (vec 3 0 0) (vec 0 0 1) (vec (3 / 2) 1 0)
+  return prim [wall, (.plane (vec 0 (-1) 0) 0, false), (.plane (vec 0 0 (-1)) 0, false), (.plane n d, false)] (some ⟨(0, 0, 0), (3, 3, 2)⟩)
+
 /-- Volumes worked out by hand. -/
 def handChecks : List (String × Res Solid × Val) :=
   let leaning : Solid := prim [(.cyl (vec 0 0 0) (vec 0 0 1) 9, false), (.plane (vec (-1) 0 (-1)) 10, false), (.plane (vec (-1) 0 1) 0, false)]
@@ -304,6 +309,11 @@ def handChecks : List (String × Res Solid × Val) :=
    ("what an elliptic cylinder and a round one as broad share", do
       return (← (BrepBench.ovalDrum 3 2).moved (vec 0 0 (-5))) ∩ c (-9) 0 0 9 0 0 2, n 64),
    ("a square of 60 blended into a disc over it", .ok (BrepBench.squareToRound (3 / 2)), n (28000 * 27 / 8) + n (2250 * 27 / 8) * π),
+   ("what is under an arch of a cubic", arch (vec 0 0 1) 2, n (54 / 5)),
+   ("the same under a slope", arch (vec (-1 / 3) 0 1) 1, n (81 / 10)),
+   ("a tipped box with such an arch cut into it", do
+      (b (-1) 0 0 4 3 2 \ (← arch (vec 0 0 1) 2)).placed (vec 1 2 3) (vec (3 / 5) (4 / 5) 0) (vec (-(4 / 5)) (3 / 5) 0) (vec 0 0 1),
+     n (30 - 54 / 5)),
    ("a ring of elliptic section", ovalRing 10 0, 300 * π * π),
    ("a box with such a ring in it", do return b (-20) (-20) (-5) 20 20 5 \ (← ovalRing 10 0), n 16000 - 300 * π * π),
    ("half of such a ring", do return (← ovalRing 10 1) ∩ halfSpace (vec 0 0 1) 1, 150 * π * π),
@@ -347,7 +357,10 @@ def handChecks : List (String × Res Solid × Val) :=
 /-- What is no solid, or is not done: each is to be refused, and no number given for it. -/
 def refusals : List (String × Res Solid) :=
   let tall := c 0 0 0 0 0 10 5
-  [("a spheroid's parallel cut through its middle", do return (← (BrepBench.spheroid 6 3).grown 1) ∩ halfSpace (vec 0 0 1) 0),
+  [("a wall along a cubic that goes evenly one way", do return prim [← cubicWall (vec 0 0 0) (vec 1 0 0) (vec 2 3 0) (vec 3 3 0) (vec 0 0 1) (vec 1 3 0)] none),
+   ("a wall along a cubic on through where it crosses itself", do
+     return prim [← cubicWall (vec 0 0 0) (vec 9 6 0) (vec (-6) 6 0) (vec 3 0 0) (vec 0 0 1) (vec 1 1 0)] none),
+   ("a spheroid's parallel cut through its middle", do return (← (BrepBench.spheroid 6 3).grown 1) ∩ halfSpace (vec 0 0 1) 0),
    ("two spheroids' parallels that overlap", do
      let s ← (BrepBench.spheroid 6 3).grown 1
      return s ∪ (← s.moved (vec 3 0 0))),

@@ -199,6 +199,10 @@ def beside (c u w : P3) (s : Surd) (from_ to_ : Float) : W Nat := do
   Net.putChain (Net.fit (fun a b t => some (on (a + (b - a) * t))) tol 0 1048576) tol
 def quarter : Float := Float.acos 0
 
+/-- A cubic by its poles. -/
+def cubed (poles : List P3) : W Nat := do
+  put ("B_SPLINE_CURVE_WITH_KNOTS('',3," ++ refs (← poles.mapM point) ++ ",.UNSPECIFIED.,.F.,.F.,(4,4),(0.,1.),.UNSPECIFIED.)")
+
 def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 × P3) := none)
     (which : Nat × Nat := (0, 0)) : W Nat := do
   let c ← match g with
@@ -216,6 +220,9 @@ def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 �
       let poles ← [(tips.map (·.1)).getD (g.point a), shoulder, (tips.map (·.2)).getD (g.point b)].mapM point
       put ("(BOUNDED_CURVE()B_SPLINE_CURVE(2," ++ refs poles ++ ",.UNSPECIFIED.,.F.,.F.)B_SPLINE_CURVE_WITH_KNOTS((3,3),(0.,1.),.UNSPECIFIED.)" ++
         "CURVE()GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_CURVE((1.," ++ (← real (← lengthIv w2)) ++ ",1.))REPRESENTATION_ITEM(''))")
+    | .cube .. => do
+      let some (.t a, .t b) := ends | throw "a cubic with no ends"
+      cubed (g.poles a b)
     | .traced h => do
       let some (.t a, .t b) := ends | throw "an arc with no ends"
       let pt := fun (p : F3) => (⟨p.x, p.y, p.z⟩ : Net.Pt)
@@ -369,6 +376,17 @@ def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
   | .tube c u w => do
     let d ← put ("VECTOR(''," ++ ref (← direction (u.cross w)) ++ ",1.)")
     return (← put ("SURFACE_OF_LINEAR_EXTRUSION(''," ++ ref (← ellipse c u w) ++ "," ++ ref d ++ ")"), false)
+  | .wall c v w b => do
+    -- (As much of it as the face's edges pass.)
+    let ts := passed.toList.flatMap fun p =>
+      let d := (⟨p.x, p.y, p.z⟩ : F3) - P3.float c; let (x, y) := Surf.flat v w d; let t := (max x 0).sqrt
+      let side := y * (x + Surd.float b)
+      if side > 0 then [t] else if side < 0 then [-t] else [t, -t]
+    let (lo, hi) := (ts.foldl min (ts.headD 0), ts.foldl max (ts.headD 0))
+    let g ← cubed ((Curve.cube c v w b).poles (Surd.ofRat (floatRat lo)) (Surd.ofRat (floatRat hi)))
+    let d ← put ("VECTOR(''," ++ ref (← direction (v.cross w)) ++ ",1.)")
+    -- (Between where it crosses itself it goes round what is within it the other way than beyond.)
+    return (← put ("SURFACE_OF_LINEAR_EXTRUSION(''," ++ ref g ++ "," ++ ref d ++ ")"), b.sign ≥ 0 || lo + hi > 2 * (-(Surd.float b)).sqrt || lo + hi < -2 * (-(Surd.float b)).sqrt)
   | .trough c u w => do
     -- (From its vertex.)
     let t := -(u.dot w / (2 * w.dot w))
@@ -530,6 +548,12 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
       some fun l p => let l := l.map flat
         if turned (areaF l) > 0 then woundF l (flat p) != 0 else woundF l (flat p) == 0
     | .torus .. => none
+    | .wall c v w b =>
+      let a := P3.float (v.cross w)
+      let flat := fun (p : F3) => let (x, y) := Surf.flat v w (p - P3.float c)
+        ((max x 0).sqrt * (if y * (x + Surd.float b) < 0 then -1 else 1), -(p.dot a))
+      some fun l p => let l := l.map flat
+        if turned (areaF l) > 0 then woundF l (flat p) != 0 else woundF l (flat p) == 0
     | .trough c u w =>
       let (c, u, a) := (P3.float c, P3.float u, P3.float (u.cross w))
       let x := a.cross (P3.float w)
@@ -547,7 +571,7 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
 /-- A face's loops, a list to each connected part of it. -/
 def partsOf (f : Face) : Res (List (List (List Coedge))) := do
   -- (What a crossing comes to says how many parts there are, but not which of them a loop is of.)
-  if f.loops.flatten.any fun e => e.edge.curve matches .traced _ || e.edge.curve matches .bow .. then return ← partsNear f
+  if f.loops.flatten.any fun e => e.edge.curve matches .traced _ || e.edge.curve matches .bow .. | .cube .. then return ← partsNear f
   let m ← match f.measure with
     | .ok m => pure m
     | .error _ => return ← partsNear f

@@ -116,7 +116,7 @@ def Surf.held (s : Surf) : Held :=
     .axes (P3.float c) (P3.float (w.cross m)) (P3.float (m.cross u)) (P3.float (u.cross w)) k k k (-1) 0 false
   | .egg c u v w => .axes (P3.float c) (P3.float u) (P3.float v) (P3.float w)
       (Surd.float (1 / u.dot u)) (Surd.float (1 / v.dot v)) (Surd.float (1 / w.dot w)) 1 1 false
-  | .husk .. | .plate .. | .eave .. | .bead .. | .spun .. => .husk s
+  | .husk .. | .plate .. | .eave .. | .bead .. | .spun .. | .wall .. => .husk s
   | .saddle c u v w =>
     let k := Surd.float (1 / u.dot (v.cross w))
     .axes (P3.float c) (P3.float (v.cross w)) (P3.float (w.cross u)) (P3.float (u.cross v)) k k k 1 1 true
@@ -341,6 +341,11 @@ def Surf.sheet (s : Surf) (b : Box) : Chart :=
     let c := P3.float c; let e := P3.float u; let f := P3.float w; let n := e.cross f
     let x := n.cross f; let at_ := (m - c).dot x / e.dot x; let k := h * F3.len x / (e.dot x).abs
     ⟨fun t => line (c + e.smul t + f.smul (t * t)) (F3.unit n), at_ - k, at_ + k⟩
+  | .wall c v w b =>
+    let c := P3.float c; let v := P3.float v; let w := P3.float w; let b := Surd.float b; let n := v.cross w
+    -- (No further along than where `t² v` is out of reach.)
+    let k := (h + F3.len (m - c)) * F3.len w / F3.len n
+    ⟨fun t => line (c + v.smul (t * t) + w.smul (t * (t * t + b))) (F3.unit n), -k.sqrt, k.sqrt⟩
   | .cone c a k2 =>
     let a := F3.unit (P3.float a); let (e, f) := frameF a; let c := P3.float c; let k := (Surd.float k2).sqrt
     ⟨fun u =>
@@ -585,7 +590,7 @@ def arcsOf (s t : Surf) (b : Box) : List Arc := Id.run do
 /-- Which of two surfaces is followed by its own lines or circles: one the other meets in few
 places, and with no end or tip of its own where that can be. -/
 def Surf.rank : Surf → Nat
-  | .cyl .. => 0 | .tube .. | .trough .. => 0 | .torus .. => 2 | .quad .. => 3 | .cone .. | .horn .. => 1 | .sphere .. => 4 | .plane .. => 5 | .egg .. => 4 | .saddle .. => 6 | .husk .. | .plate .. => 4 | .eave .. => 1 | .bead .. | .spun .. => 2
+  | .cyl .. => 0 | .tube .. | .trough .. | .wall .. => 0 | .torus .. => 2 | .quad .. => 3 | .cone .. | .horn .. => 1 | .sphere .. => 4 | .plane .. => 5 | .egg .. => 4 | .saddle .. => 6 | .husk .. | .plate .. => 4 | .eave .. => 1 | .bead .. | .spun .. => 2
 
 def traced (s t : Surf) (b : Box) : List Arc :=
   let first : Bool := match s, t with

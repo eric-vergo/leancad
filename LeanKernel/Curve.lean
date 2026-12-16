@@ -17,6 +17,8 @@ inductive Curve where
   /-- The parabola `c + t u + t² w`; or, `back`, the one branch `c + t u + t⁻¹ w`, `t` above zero, of the hyperbola with the
   asymptotes `u` and `w` about `c` -/
   | bow (c u w : P3) (back : Bool)
+  /-- The cubic `c + t² v + (t³ + b t) w` -/
+  | cube (c v w : P3) (b : Surd)
   /-- As far out of the ellipse of the half axes `u` and `w`, in its plane, as `s` times `u`, the longer; or, `s` below zero, in. Its
   places are those of the ellipse they lie beside. -/
   | beside (c u w : P3) (s : Surd)
@@ -128,6 +130,8 @@ def point : Curve → At → P3
   | ellipse c u w, .turn x y => c + u.smul x + w.smul y
   | bow c u w back, .t t => c + u.smul t + w.smul (if back then t.inv else t * t)
   | bow c .., _ => c
+  | cube c v w b, .t t => c + v.smul (t * t) + w.smul (t * (t * t + b))
+  | cube c .., _ => c
   | beside c u w s, .turn x y =>
     -- (Where the root is not told it is taken near: only at the ends of the axes is it asked for exactly.)
     let k := w.dot w / u.dot u
@@ -148,6 +152,9 @@ def at? (g : Curve) (p : P3) : Option At :=
     | circle c _ u w _ | ellipse c u w => some (At.turn (u.dot (p - c) / u.dot u) (w.dot (p - c) / w.dot w))
     -- (What is across `w` tells `t`.)
     | bow c u w _ => let n := (u.cross w).cross w; some (At.t (n.dot (p - c) / n.dot u))
+    -- (Where it crosses itself no one `t` tells the place.)
+    | cube c v w b => let (x, y) := Surf.flat v w (p - c)
+      if (x + b).isZero then if x.isZero then some (.t 0) else none else some (.t (y / (x + b)))
     | beside .. | traced _ => none
   -- (The middle of a circle is told by a cosine and a sine too, but of no angle.)
   x.filter fun x => g.point x == p && match x with | .turn c s => c * c + s * s == 1 | .t t => !(g matches .bow _ _ _ true) || t.sign > 0
@@ -160,6 +167,8 @@ def way : Curve → At → P3
   | beside _ u w _, .turn x y => w.smul x - u.smul y
   | beside _ _ w _, _ => w
   | bow _ u w back, .t t => u + w.smul (if back then -(t * t).inv else 2 * t)
+  | cube _ v w b, .t t => v.smul (2 * t) + w.smul (3 * t * t + b)
+  | cube _ _ w _, _ => w
   | circle _ a .., _ => a
   | ellipse _ u _, _ => u
   | bow _ u .., _ => u
@@ -177,11 +186,14 @@ def bend : Curve → At → Option P3
     | bow _ _ w back, .t t =>
       let v := g.way x
       some (w.smul ((if back then 2 * (t * t * t).inv else 2) / v.dot v))
+    | cube _ v w _, .t t =>
+      let d := g.way x; let e := v.smul 2 + w.smul (6 * t)
+      some ((e - d.smul (e.dot d / d.dot d)).smul (d.dot d).inv)
     | _, _ => none
 
 /-- A closed curve's centre and the two half axes it goes round by. -/
 def frame? : Curve → Option (P3 × P3 × P3)
-  | line .. | bow .. | beside .. | traced _ => none
+  | line .. | bow .. | cube .. | beside .. | traced _ => none
   | circle c _ u w _ => some (c, u, w)
   | ellipse c u w => some (c, u, w)
 
@@ -192,6 +204,12 @@ def shoulder (g : Curve) (a b : At) : P3 × Surd := match g, a, b with
     if back then (c + (u.smul (a * b) + w).smul (2 / (a + b)), (a + b) * (a + b) / (4 * a * b))
     else (c + u.smul ((a + b) / 2) + w.smul (a * b), 1)
   | _, _, _ => (g.point a, 1)
+
+/-- The poles of a part of a cubic. -/
+def poles (g : Curve) (a b : Surd) : List P3 :=
+  let third := (b - a) * Surd.ofRat (1 / 3)
+  let (p, q) := (g.point (.t a), g.point (.t b))
+  [p, p + (g.way (.t a)).smul third, q - (g.way (.t b)).smul third, q]
 
 /-- A curve's points, in the one way they are written: two curves are of the same points if theirs are one. -/
 def key : Curve → Option Arc × List Surd :=
@@ -215,6 +233,11 @@ def key : Curve → Option Arc × List Surd :=
     let t := -(u.dot w / (2 * w.dot w))
     let (c, u, l) := (c + u.smul t + w.smul (t * t), u + w.smul (2 * t), w.lead.abs)
     (none, of c ++ of (w.smul l.inv) ++ of (u.smul (u.x / l)) ++ [u.y * u.y / l, u.y * u.z / l, u.z * u.z / l])
+  -- (The same for `t` times any number.)
+  | cube c v w b =>
+    let l := v.lead.abs
+    let w' := w.smul (l * l * l).inv
+    (none, of c ++ of (v.smul l.inv) ++ of (w'.smul w.x) ++ [w'.y * w.y, w'.y * w.z, w'.z * w.z, b * l])
   | beside c u w s => (none, of c ++ of (u.smul u.x) ++ of (w.smul w.x) ++ [u.y * u.y, u.y * u.z, w.y * w.y, w.y * w.z, w.z * w.z, s])
   | traced g => (some g, [])
 
@@ -223,6 +246,7 @@ def toString : Curve → String
   | circle c a _ _ r2 => s!"circle about {c}, axis {a}, radius² {r2}"
   | ellipse c u w => s!"ellipse about {c} by {u} and {w}"
   | bow c u w back => s!"{if back then "hyperbola" else "parabola"} about {c} by {u} and {w}"
+  | cube c v w b => s!"cubic about {c} by {v}, {w} and {b}"
   | beside c u w s => s!"parallel, at {s}, of the ellipse about {c} by {u} and {w}"
   | traced g => s!"crossing of {g.a.told} and {g.b.told}"
 instance : ToString Curve := ⟨toString⟩
@@ -272,6 +296,33 @@ def roots (a b c : Surd) : Res (List Surd) := do
   if s = 0 then return [-b * k]
   let r ← rootOf "where a line meets a surface" disc
   return [(-b - r) * k, (-b + r) * k]
+
+/-- Every real root of a polynomial, each once, as a number: what divides it and its slope is its roots that are more than once, and
+those apart from the others are of a lower degree; a fraction is told as one, and divided out. `fuel` is no less than the degree. -/
+def _root_.LeanKernel.solved : Nat → Poly → Res (List Surd)
+  | 0, _ => return []
+  | fuel + 1, p => do
+    let at_ := fun (i : Nat) => p.c.getD i 0
+    if p.isZero then throw "every number is a root of nothing"
+    if p.degree ≤ 2 then return ← roots (at_ 2) (at_ 1) (at_ 0)
+    let gcd := fun (p q : Poly) => (Poly.chain p q).getLast?.getD p
+    let twice := gcd p p.deriv
+    if twice.degree > 0 then
+      let once := (p.divMod twice).1
+      return (← solved fuel twice) ++ (← solved fuel (once.divMod (gcd once twice)).1)
+    -- (One as great either side of the middle of its roots is of the second degree in the square of how far from it.)
+    let mid := -(at_ (p.degree - 1) / (Surd.ofRat p.degree * at_ p.degree))
+    let q := p.c.foldr (fun a (q : Poly) => (q.mul ⟨[mid, 1]⟩).add (.const a)) ⟨[]⟩
+    if p.degree = 4 && (q.c.getD 1 0).isZero then
+      let squares ← roots (q.c.getD 4 0) (q.c.getD 2 0) (q.c.getD 0 0)
+      return (← (squares.filter (·.sign ≥ 0)).mapM fun x => do
+        let r ← rootOf "where two surfaces cross" x
+        return [mid + r, mid - r]).flatten
+    let some l := p.roots | throw "the roots of a polynomial were not told apart"
+    if l.isEmpty then return []
+    match l.findSome? fun x => let r := Surd.ofRat (x.rat 53); if (p.eval r).isZero then some r else none with
+    | some r => return r :: (← solved fuel (p.divMod ⟨[-r, 1]⟩).1)
+    | none => throw "what is at the roots of a polynomial of more than the second degree"
 
 /-- Where a curve meets a surface of the second degree: none where it lies on it. -/
 def meetsSquare (g : Curve) (s : Surf) : Res (Option (List At)) := do
@@ -326,6 +377,10 @@ def meetsSquare (g : Curve) (s : Surf) : Res (Option (List At)) := do
     if p.degree > 2 then throw "where a conic meets a surface is no square root"
     let l ← roots (p.c.getD 2 0) (p.c.getD 1 0) (p.c.getD 0 0)
     return some ((if back then l.filter (·.sign > 0) else l).map .t)
+  | cube c v w b, s =>
+    let p := s.onCube c v w b
+    if p.isZero then return none
+    return some ((← solved (p.degree + 1) p).map .t)
   | beside c u w s, .plane n d =>
     let axis := u.cross w
     let off := d - n.dot c
@@ -470,6 +525,14 @@ def meetsNear (g : Curve) (s : Surf) (b : Box) : Res (Option (List (At × Option
     let (u2, w2) := (Iv.ofSurd (u.dot u), Iv.ofSurd (w.dot w))
     let way2 := if back then 2 * (u2.hi + far * far * far * far / w2.lo) else 2 * (u2.hi + 4 * (far * (1 + w2.hi) + u2.hi))
     all (s.onBow c u w back) (s.meetsBow c u w back) (on (bits way2))
+  | .cube c v w k =>
+    -- (In reach of the box `t² v` is no longer than the way to it from `c` is long over the sine from `v` to `w`.)
+    let far := b.join (Box.point c)
+    let far := (far.hi.1 - far.lo.1) + (far.hi.2.1 - far.lo.2.1) + (far.hi.2.2 - far.lo.2.2)
+    let n := v.cross w
+    let (v2, w2, k2, t2) := (Iv.ofSurd (v.dot v), Iv.ofSurd (w.dot w), Iv.ofSurd (k * k), far * far * (Iv.ofSurd (w.dot w / n.dot n)).hi + 1)
+    let p := s.onCube c v w k
+    all p p.roots (on (bits (3 * (4 * t2 * v2.hi + 9 * t2 * t2 * w2.hi + k2.hi * w2.hi))))
   | .circle c _ u w _ | .ellipse c u w =>
     -- (Still on the curve itself: a turn whose cosine and sine are rational. The tangent is no more than 1.)
     all (s.onRound c u w) (s.meetsRound c u w) fun (far, x) =>
@@ -522,38 +585,11 @@ def Surf.section? (s : Surf) (c a : P3) : Option Section :=
       some (.square (p - q * h + s * h * h) (q - 2 * s * h) s)
     else none
   | .spun o b q => if a.parallel b && a.parallel (o - c) then some (.conic (q.along (a.dot b / b.dot b) (at_ o))) else none
-  | .tube .. | .trough .. | .horn .. | .husk .. | .plate .. | .eave .. | .bead .. | .egg .. | .saddle .. => none
+  | .tube .. | .trough .. | .wall .. | .horn .. | .husk .. | .plate .. | .eave .. | .bead .. | .egg .. | .saddle .. => none
 
 def Surf.axis? : Surf → Option (P3 × P3)
   | .cyl c a _ | .cone c a _ | .torus c a _ _ | .quad c a _ _ _ | .spun c a _ => some (c, a)
   | _ => none
-
-/-- Every real root of a polynomial, each once, as a number: what divides it and its slope is its roots that are more than once, and
-those apart from the others are of a lower degree; a fraction is told as one, and divided out. `fuel` is no less than the degree. -/
-def solved : Nat → Poly → Res (List Surd)
-  | 0, _ => return []
-  | fuel + 1, p => do
-    let at_ := fun (i : Nat) => p.c.getD i 0
-    if p.isZero then throw "two turned surfaces that share a part of their sections"
-    if p.degree ≤ 2 then return ← Curve.roots (at_ 2) (at_ 1) (at_ 0)
-    let gcd := fun (p q : Poly) => (Poly.chain p q).getLast?.getD p
-    let twice := gcd p p.deriv
-    if twice.degree > 0 then
-      let once := (p.divMod twice).1
-      return (← solved fuel twice) ++ (← solved fuel (once.divMod (gcd once twice)).1)
-    -- (One as great either side of the middle of its roots is of the second degree in the square of how far from it.)
-    let mid := -(at_ (p.degree - 1) / (Surd.ofRat p.degree * at_ p.degree))
-    let q := p.c.foldr (fun a (q : Poly) => (q.mul ⟨[mid, 1]⟩).add (.const a)) ⟨[]⟩
-    if p.degree = 4 && (q.c.getD 1 0).isZero then
-      let squares ← Curve.roots (q.c.getD 4 0) (q.c.getD 2 0) (q.c.getD 0 0)
-      return (← (squares.filter (·.sign ≥ 0)).mapM fun x => do
-        let r ← rootOf "where two turned surfaces cross" x
-        return [mid + r, mid - r]).flatten
-    let some l := p.roots | throw "the roots of a polynomial were not told apart"
-    if l.isEmpty then return []
-    match l.findSome? fun x => let r := Surd.ofRat (x.rat 53); if (p.eval r).isZero then some r else none with
-    | some r => return r :: (← solved fuel (p.divMod ⟨[-r, 1]⟩).1)
-    | none => throw "two turned surfaces that cross at the roots of a polynomial of more than the second degree"
 
 /-- Where two conics meet out of the axis. What is left of both without `ρ` is zero at the heights where they do. -/
 def Conic.meet (p q : Conic) : Res (List (Surd × Surd)) := do
@@ -813,6 +849,11 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
       if !(n.dot a).isZero then return some [.bow (V3.drawn n d a c) (V3.drawn n 0 a u) (V3.drawn n 0 a w) false]
       let some l ← Curve.meets (.bow c u w false) (.plane n d) | return none
       return some (l.map fun at_ => .line ((Curve.bow c u w false).point at_) a)
+    | .plane n d, .wall c v w b =>
+      let a := v.cross w
+      if !(n.dot a).isZero then return some [.cube (V3.drawn n d a c) (V3.drawn n 0 a v) (V3.drawn n 0 a w) b]
+      let some l ← Curve.meets (.cube c v w b) (.plane n d) | return none
+      return some (l.map fun at_ => .line ((Curve.cube c v w b).point at_) a)
     | .plane n d, .cone c a k2 => planeCone n d c a k2
     | .plane n d, .horn c u w m => planeHorn n d c u w m
     | .plane n d, .egg c u v w =>
@@ -949,7 +990,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
     | _, _ => return none : Res (Option (List Curve)))
   let rank : Surf → Nat
     | .plane .. => 0 | .sphere .. => 1 | .cyl .. => 2 | .cone .. => 3 | .torus .. => 4
-    | .quad .. => 5 | .tube .. => 6 | .egg .. => 7 | .saddle .. => 8 | .trough .. => 9 | .horn .. => 10 | .husk .. => 11 | .plate .. => 12 | .eave .. => 13 | .bead .. => 14 | .spun .. => 15
+    | .quad .. => 5 | .tube .. => 6 | .egg .. => 7 | .saddle .. => 8 | .trough .. => 9 | .horn .. => 10 | .husk .. => 11 | .plate .. => 12 | .eave .. => 13 | .bead .. => 14 | .spun .. => 15 | .wall .. => 16
   -- A ball that lies within a cylinder, or out of it, and may touch it at one point.
   if let some (o, r2, c, a, q2) := (match s, t with
       | .sphere o r2, .cyl c a q2 | .cyl c a q2, .sphere o r2 => some (o, r2, c, a, q2)

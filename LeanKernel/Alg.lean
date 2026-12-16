@@ -167,6 +167,11 @@ def roots (p : Poly) : Option (List Alg) :=
       let reach := above (p.size / p.lead.abs) + 1
       isolate ((2 * reach).log2 + apart p ch + 2) p ch (-(reach : Rat)) (reach : Rat)
 
+/-- Its integral. -/
+def over (p : Poly) (a b : Surd) : Surd :=
+  let q : Poly := ⟨0 :: p.c.zipIdx.map fun (x, i) => x * Surd.ofRat (mkRat 1 (i + 1))⟩
+  q.eval b - q.eval a
+
 instance : Arith Poly where
   add := Poly.add
   sub := Poly.sub
@@ -292,6 +297,11 @@ def Surf.onBow (s : Surf) (c u w : P3) (back : Bool) : Poly :=
     let at_ := fun (c u w : Surd) => (⟨Poly.trim [w, c, u], 1⟩ : Over)
     (s.poly (α := Over) ⟨at_ c.x u.x w.x, at_ c.y u.y w.y, at_ c.z u.z w.z⟩).num
   else s.poly (α := Poly) ⟨Poly.trim [c.x, u.x, w.x], Poly.trim [c.y, u.y, w.y], Poly.trim [c.z, u.z, w.z]⟩
+
+/-- A surface's polynomial along the cubic `c + t² v + (t³ + b t) w`. -/
+def Surf.onCube (s : Surf) (c v w : P3) (b : Surd) : Poly :=
+  let at_ := fun (c v w : Surd) => Poly.trim [c, b * w, v, w]
+  s.poly (α := Poly) ⟨at_ c.x v.x w.x, at_ c.y v.y w.y, at_ c.z v.z w.z⟩
 
 /-- Where such a curve meets a surface: every place once, in order, and exactly, `t` above zero where it goes by `t⁻¹`. -/
 def Surf.meetsBow (s : Surf) (c u w : P3) (back : Bool) : Option (List Alg) :=

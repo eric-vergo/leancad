@@ -333,6 +333,27 @@ def bent (at_ : P2 → P3) (a p b : P2) (w2 : Surd) : Res Surf := do
   let (u, w) ← squared (chord.smul (← rootOf "a conic's half axis" (1 - w2)).inv) ((edge - o).smul (← rootOf "a pole's weight" w2))
   return .tube o u w
 
+/-- The wall through the cubic of four poles drawn along `a`, and whether a place `inner` is to the side it is written from. One
+part of it where the cubic crosses itself has the other side within: there is no one wall of both. -/
+def cubicWall (p0 p1 p2 p3 a inner : P3) : Res (Surf × Bool) := do
+  let across := fun (d : P3) => d - a.smul (d.dot a / a.dot a)
+  let u := across ((p1 - p0).smul 3)
+  let v := across ((p0 - p1.smul 2 + p2).smul 3)
+  let w := across (p3 - p2.smul 3 + p1.smul 3 - p0)
+  let n := v.cross w
+  if n == vec 0 0 0 then throw "a cubic that goes evenly some way, or is none"
+  -- (From `s` on, what is of `t` goes the way of `t³`.)
+  let s := -((u.cross w).dot n / (2 * n.dot n))
+  let way := u + v.smul (2 * s) + w.smul (3 * s * s)
+  let b := way.dot w / w.dot w
+  if b.sign < 0 then
+    let r ← rootOf "where a cubic crosses itself" (-b)
+    if [s - r, s + r].any fun t => t.sign > 0 && (t - 1).sign < 0 then throw "a cubic on past where its curve crosses itself"
+  let wall := Surf.wall (p0 + u.smul s + v.smul (s * s) + w.smul (s * s * s)) (v + w.smul (3 * s)) w b
+  match wall.side inner with
+  | 0 => throw "a place on a wall that is to be to a side of it"
+  | x => return (wall, x > 0)
+
 /-- What is within an odd number of some solids. -/
 def odd : Nat → List Solid → Solid
   | 0, l => unions l
@@ -560,10 +581,11 @@ def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
   let edges ← b.edges.mapM fun e => match e.ends, e.curve with
     | some _, .line .. => some ((e.corners.map Box.point).foldl Box.join (Box.point (e.corners.headD (vec 0 0 0))))
     | some (a, b), g@(.bow ..) => some ([g.point a, (g.shoulder a b).1, g.point b].map Box.point |>.foldl Box.join (Box.point (g.point a)))
+    | some (.t a, .t b), g@(.cube ..) => some ((g.poles a b).map Box.point |>.foldl Box.join (Box.point (g.point (.t a))))
     | _, g => g.box?
   let used := b.edges.flatMap fun e => e.uses.map (·.surf)
   let faces ← (b.surfs.zipIdx.filter fun (_, i) => used.contains i || b.whole.any (·.1 = i)).mapM fun (s, _) => match s with
-    | .plane .. | .cyl .. | .tube .. | .trough .. | .eave .. | .bead .. => some []
+    | .plane .. | .cyl .. | .tube .. | .trough .. | .wall .. | .eave .. | .bead .. => some []
     | .plate c u w s => some [Surf.huskBox c u w false s]
     | .cone c _ _ | .horn c _ _ _ => some [Box.point c]
     | .husk c u v w long s => some (if v.isZero then [] else [Surf.huskBox c u w long s])

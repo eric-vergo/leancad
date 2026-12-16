@@ -64,6 +64,11 @@ def moment (c : Coedge) : Res (V3 Val) := do
     let (some (.t a, .t b), some (p, q)) := (c.edge.ends, c.ends) | throw "a conic with no ends"
     let part : Val := if back then Val.ofSurd (-1) * Val.log (b / a) else Val.ofSurd ((b * b * b - a * a * a) * Surd.ofRat (1 / 6))
     return V3.of ((o.cross (q - p)).smul (Surd.ofRat (1 / 2))) + (V3.of (u.cross w)).smul (if c.fwd then part else -part)
+  if let .cube o v w k := c.edge.curve then
+    -- `x × dx` about `o` is `(t⁴ - b t²) v × w dt`.
+    let (some (.t a, .t b), some (p, q)) := (c.edge.ends, c.ends) | throw "a cubic with no ends"
+    let part := (⟨[0, 0, -k, 0, 1]⟩ : Poly).over a b / 2
+    return V3.of ((o.cross (q - p)).smul (Surd.ofRat (1 / 2)) + (v.cross w).smul (if c.fwd then part else -part))
   if let .beside _ u w s := c.edge.curve then
     if c.edge.ends.isSome then throw "a part of an ellipse's parallel is not measured"
     let (_, area) ← besideOf u w s
@@ -92,7 +97,7 @@ def Coedge.trail (c : Coedge) : List F3 :=
     | .line p v, some (.t a, .t b) =>
       let (a, b) := (Surd.float a, Surd.float b)
       (List.range 33).map fun i => P3.float p + (P3.float v).smul (a + (b - a) * i.toFloat / 32)
-    | g@(.bow ..), some (.t a, .t b) => (List.range 33).map fun (i : Nat) => P3.float (g.point (.t (a + (b - a) * Surd.ofRat (mkRat i 32))))
+    | g@(.bow ..), some (.t a, .t b) | g@(.cube ..), some (.t a, .t b) => (List.range 33).map fun (i : Nat) => P3.float (g.point (.t (a + (b - a) * Surd.ofRat (mkRat i 32))))
     | .beside o u w s, _ => (List.range 97).map fun i => besideF (P3.float o) (P3.float u) (P3.float w) (Surd.float s) (wholeTurn * i.toFloat / 96)
     | g, ends => match g.frame? with
       | some (o, u, w) =>
@@ -293,6 +298,25 @@ def heightOver (c u w : P3) (e : Coedge) : Res (Val × Surd) := do
     return (Val.ofSurd h0 * s0 + Val.ofSurd h1 * s1 + Val.ofSurd h2 * s2, h0 * t3 / 3 + h1 * t3 * t / 4 + h2 * t3 * t * t / 5)
   let (a, b) := (← part (at_ p), ← part (at_ q))
   return (b.1 - a.1, b.2 - a.2)
+
+/-- Along an edge on the cubic cylinder of `v` and `w`: the integral of the height above `c` over `dt`; over what the section sweeps,
+twice; and over its length, where that is of no root: where how fast it goes is a square, squared. -/
+def heightCubed (c v w : P3) (e : Coedge) : Res (Surd × Surd × Option Surd) := do
+  if e.edge.curve matches .line .. then return (0, 0, some 0)
+  let (.cube o v' w' k, some (.t a, .t b)) := (e.edge.curve, e.edge.ends) | throw "an edge of a cubic cylinder that is no line or cubic"
+  let axis := v.cross w
+  let up := axis.smul (← rootOf "a cubic cylinder's axis" (axis.dot axis)).inv
+  let high : Poly := ⟨[up.dot (o - c), k * up.dot w', up.dot v', up.dot w']⟩
+  let (v', w') := (v' - up.smul (up.dot v'), w' - up.smul (up.dot w'))
+  -- (The section is told from `c`, which any of these curves is drawn from. Its own `t` may go the other way than the surface's.)
+  let way : Surd := (if e.fwd then 1 else -1) * Surd.ofRat (w'.dot w).sign
+  let (l2, x) := (w'.dot w', w'.dot v')
+  let (p, q2) := (2 * x / (3 * l2), (6 * k * l2 + 4 * v'.dot v') / (9 * l2))
+  let q := (q2 - p * p) / 2
+  let length ← if 2 * k * x == 9 * l2 * p * q && k * k == 9 * q * q && (p * p - 4 * q).sign ≤ 0 then
+      pure (some (way * 3 * (← rootOf "a cubic's length" l2) * (high.mul ⟨[q, p, 1]⟩).over a b))
+    else pure none
+  return (way * high.over a b, (if e.fwd then 1 else -1) * (v'.cross w').dot up * (high.mul ⟨[0, 0, -k, 0, 1]⟩).over a b, length)
 
 /-- On a leaning cone of a round foot: half of `∫ |x × dx|` from the tip along an edge, which is so much of it as lies between. At `t` of
 the way to the foot that is `t² / 2 ∫ |u × w + cos θ m × w - sin θ m × u| dθ`, `u` taken the way the foot lies aside of the tip, so
@@ -744,6 +768,13 @@ def measure (f : Face) : Res Part := do
       let l ← l.mapM (heightOver c u w)
       return (signed f.out (-(Val.sum (l.map (·.1)))), -(len * (l.map (·.2)).foldl (· + ·) 0))
     return ⟨vector, some (Val.sum (loops.map (·.1))), Val.sum (loops.map fun l => Val.ofSurd l.2), c, (loops.filter (·.1.enclose.lo > 0)).length⟩
+  | .wall c v w _ =>
+    let loops ← f.loops.mapM (·.mapM (heightCubed c v w))
+    let sum := fun (l : List Surd) => l.foldl (· + ·) 0
+    let plain := loops.map fun l => sum (l.map (·.1))
+    let way := Surd.ofRat (sum plain).sign
+    let area := (loops.flatten.mapM fun ((_, _, x) : Surd × Surd × Option Surd) => x).map fun l => Val.ofSurd (way * sum l)
+    return ⟨vector, area, Val.ofSurd (-(sum (loops.flatten.map (·.2.1)))), c, (plain.filter fun x => (way * x).sign > 0).length⟩
   | .horn c u w m =>
     -- (An edge that has the tip to its left goes with the foot's way round, if the tip is under it.)
     let way : Surd := if ((u.cross w).dot m).sign > 0 then 1 else -1
@@ -985,7 +1016,7 @@ def Brep.measure (b : Brep) : Res Report := do
   let parts ← faces.mapM fun f => do return (f.surf.kind, ← f.measure)
   let third := fun (p : Face.Part) =>
     Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of p.centre).dot p.vector + p.about)
-  let kinds := ["plane", "cylinder", "cone", "sphere", "torus", "quadric", "elliptic cylinder", "parabolic cylinder", "oblique cone", "parallel of an ellipse", "parallel of an elliptic plate", "slope round an ellipse", "round along an ellipse", "turned conic", "ellipsoid", "saddle"].filterMap fun k =>
+  let kinds := ["plane", "cylinder", "cone", "sphere", "torus", "quadric", "elliptic cylinder", "parabolic cylinder", "cubic cylinder", "oblique cone", "parallel of an ellipse", "parallel of an elliptic plate", "slope round an ellipse", "round along an ellipse", "turned conic", "ellipsoid", "saddle"].filterMap fun k =>
     let n : Int := (parts.filter (·.1 = k)).foldl (fun n p => n + p.2.parts) 0
     if n = 0 then none else some (k, n)
   return ⟨Val.sum (parts.map fun p => third p.2), (parts.mapM fun (p : String × Face.Part) => p.2.area).map Val.sum, kinds,

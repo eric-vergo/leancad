@@ -27,7 +27,7 @@ cd proofs && lake build           # what is proved of it, with Mathlib
 | `Surd.lean` | Numbers: sums of `q √n`, and `a + b√r` of such as deep as they come, with exact signs, quotients and roots |
 | `Interval.lean`, `Integral.lean`, `Val.lean` | Enclosures; elliptic integrals, enclosed by power series to as many bits as are asked for; measures in `π`, roots, arc cosines and such integrals |
 | `Alg.lean` | Roots of polynomials of any degree, each kept as its polynomial and two rationals about it: how many, their order, and the sign of another polynomial at one, all exact |
-| `Surf.lean`, `Curve.lean` | Planes, balls, cylinders, cones, tori, quadrics of revolution, elliptic and parabolic cylinders, leaning cones, ellipsoids, what is within a distance of a spheroid or an ellipse, bevels and rounds along an ellipse, any conic turned about an axis, saddles; the lines, circles, ellipses, parabolas and hyperbolas they cross in |
+| `Surf.lean`, `Curve.lean` | Planes, balls, cylinders, cones, tori, quadrics of revolution, elliptic and parabolic cylinders, walls along plane cubics, leaning cones, ellipsoids, what is within a distance of a spheroid or an ellipse, bevels and rounds along an ellipse, any conic turned about an axis, saddles; the lines, circles, ellipses, parabolas, hyperbolas and cubics they cross in |
 | `Trace.lean` | Crossings that are none of these, from the roots one surface's polynomial has on the other's lines or circles |
 | `Solid.lean` | A solid as a recipe: within these surfaces, united, met, cut |
 | `Bounds.lean` | Two numbers a solid's volume lies between, for any recipe |
@@ -119,6 +119,8 @@ Proved, on Lean's three standard axioms (`proofs/`):
   Tarski widened it, which `Proofs/Sturm.lean` proves.)
 - `meetsLine_spec`, `meetsRound_spec`, `meetsBow_spec`: every place where a line, a circle, an ellipse, a parabola or a
   hyperbola's branch meets a surface of any kind is found, once, and no other.
+- `wall_spec`, `onCube_spec`: a place is on a wall along a cubic where the cubic passes and nowhere else, not where the cubic's polynomial is
+  zero apart from it; and the polynomial whose roots are where a cubic meets a surface is the surface's along it.
 - `planeTrough_spec`, `planeTube_spec`: a plane across a parabolic or an elliptic cylinder meets it in the one parabola or ellipse the
   kernel gives, and in no other point. `planePlane_spec`, `planeSphere_spec`: so do two planes in their line, and a plane and a ball in
   their circle. (Of the other surfaces' crossings this is not proved yet.)

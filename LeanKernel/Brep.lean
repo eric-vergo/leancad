@@ -177,6 +177,21 @@ def pieces (g : Curve) (reach : List Place) : Option (List Box) :=
       let sin : Iv := ⟨2 * t.lo / (1 + t.lo * t.lo), 2 * t.hi / (1 + t.hi * t.hi)⟩
       [(cos, sin), (-cos, -sin)].map fun (x, y) =>
         box (c.x + u.x * x + w.x * y) (c.y + u.y * x + w.y * y) (c.z + u.z * x + w.z * y)
+  | .cube c v w b, _ => do
+    -- (`t²` is how far along `v` a place in its plane is.)
+    let boxes ← reach.mapM (·.box)
+    let m := (v.cross w).cross w
+    let m := m.smul (m.dot v).inv
+    let (along, off) := ((V3.of m : V3 Iv), Iv.ofSurd (m.dot c))
+    let spans := boxes.filterMap fun x =>
+      let s := along.dot x.ivs - off
+      if s.hi < 0 then none else some (⟨-Iv.sqrtHi s.hi, Iv.sqrtHi s.hi⟩ : Iv)
+    let (c, v, w, b) := ((V3.of c : V3 Iv), (V3.of v : V3 Iv), (V3.of w : V3 Iv), Iv.ofSurd b)
+    return (merged spans).flatMap fun t => (parts n t).map fun t =>
+      let s := t * t
+      let s : Iv := ⟨if t.hasZero then 0 else max 0 s.lo, s.hi⟩
+      let z := t * (s + b)
+      box (c.x + v.x * s + w.x * z) (c.y + v.y * s + w.y * z) (c.z + v.z * s + w.z * z)
   | _, none => none
 
 /-- What a recipe says by as few of the sides as tell it: each is asked for only where those before it leave it open. -/
@@ -482,7 +497,7 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
     let i := (V3.of p : V3 Iv)
     if reach.any (·.meets ⟨(i.x.lo, i.y.lo, i.z.lo), (i.x.hi, i.y.hi, i.z.hi)⟩) then usesAt surfs rule on p (g.way t) else return []
   match g with
-  | .line .. | .bow .. =>
+  | .line .. | .bow .. | .cube .. =>
     let ts := sortBy Surd.lt ((cuts ++ tips).filterMap fun | .t t => some t | _ => none)
     match ts, ts.getLast? with
     | first :: rest, some last =>
@@ -772,6 +787,7 @@ def make (s : Solid) : Res Brep := do
     | .ellipse c u w => return .ellipse (up c) (up u) (up w)
     | .beside c u w s => return .beside (up c) (up u) (up w) s
     | .bow c u w back => return .bow (up c) (up u) (up w) back
+    | .cube c v w b => return .cube (up c) (up v) (up w) b
     | .traced g => return .traced ⟨← surf g.a, ← surf g.b, g.knots.map fun (p, v) => (up p, up v)⟩ : Res Curve)
   return ⟨← b.surfs.mapM surf,
     ← b.edges.mapM fun e => do

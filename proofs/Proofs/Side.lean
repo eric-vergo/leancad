@@ -51,6 +51,7 @@ def Surf.Fit : Surf → Prop
   | .quad c a p q s => c.Fit ∧ a.Fit ∧ p.Fit ∧ q.Fit ∧ s.Fit
   | .tube c u w => c.Fit ∧ u.Fit ∧ w.Fit
   | .trough c u w => c.Fit ∧ u.Fit ∧ w.Fit
+  | .wall c v w b => c.Fit ∧ v.Fit ∧ w.Fit ∧ b.Fit
   | .horn c u w m => c.Fit ∧ u.Fit ∧ w.Fit ∧ m.Fit
   | .egg c u v w => c.Fit ∧ u.Fit ∧ v.Fit ∧ w.Fit
   | .husk c u v w _ s => c.Fit ∧ u.Fit ∧ v.Fit ∧ w.Fit ∧ s.Fit
@@ -65,6 +66,13 @@ theorem Alike.shares (h : Alike R) {u v w : P3} (hu : u.Fit) (hv : v.Fit) (hw : 
       R (Surf.shares u v w d).2.2 (Surf.shares u v w e).2.2 :=
   have n := h.of (fit_inv (fit_dot hu (fit_cross hv hw)))
   ⟨h.mul n (h.dot (h.of3 (fit_cross hv hw)) k), h.mul n (h.dot (h.of3 (fit_cross hw hu)) k), h.mul n (h.dot (h.of3 (fit_cross hu hv)) k)⟩
+
+theorem Alike.flat (h : Alike R) {v w : P3} (hv : v.Fit) (hw : w.Fit) {d : V3 α} {e : V3 β} (k : d.Rel R e) :
+    R (Surf.flat v w d).1 (Surf.flat v w e).1 ∧ R (Surf.flat v w d).2 (Surf.flat v w e).2 :=
+  have a := fit_cross hv hw
+  have m := fit_cross hw a
+  have n := fit_cross a hv
+  ⟨h.mul (h.of (fit_inv (fit_dot hv m))) (h.dot (h.of3 m) k), h.mul (h.of (fit_inv (fit_dot hw n))) (h.dot (h.of3 n) k)⟩
 
 theorem Alike.turning (h : Alike R) {a : P3} {q : Conic} (ha : a.Fit) (hq : q.Fit) {d : V3 α} {e : V3 β} (k : d.Rel R e) :
     R (Surf.turning a q d).1 (Surf.turning a q e).1 ∧ R (Surf.turning a q d).2.1 (Surf.turning a q e).2.1 ∧
@@ -187,6 +195,10 @@ theorem Alike.poly (h : Alike R) {s : Surf} (hs : s.Fit) {p : V3 α} {q : V3 β}
     have x := h.mul (h.of (fit_inv (fit_dot hs.2.1 m))) (h.dot (h.of3 m) v)
     have y := h.mul (h.of (fit_inv (fit_dot hs.2.2 n))) (h.dot (h.of3 n) v)
     exact h.sub (h.mul x x) y
+  | wall c v w b =>
+    have t := h.flat hs.2.1 hs.2.2.1 (h.sub3 k (h.of3 hs.1))
+    have x := h.add t.1 (h.of hs.2.2.2)
+    exact h.sub (h.mul t.2 t.2) (h.mul t.1 (h.mul x x))
   | horn c u w m =>
     have t := h.shares hs.2.1 hs.2.2.1 hs.2.2.2 (h.sub3 k (h.of3 hs.1))
     exact h.sub (h.add (h.mul t.1 t.1) (h.mul t.2.1 t.2.1)) (h.mul t.2.2 t.2.2)
@@ -239,6 +251,7 @@ noncomputable def Surf.sideAt (s : Surf) (p : V3 ℝ) : SignType :=
   | .torus c _ R r =>
     let k := Surf.twice c R r p
     if R.val < 0 then (if k < 0 then -v else if k = 0 ∧ v = 0 then 0 else 1) else if k < 0 then -1 else v
+  | .wall c x y _ => if (Surf.flat x y (p - V3.of c)).1 < 0 then 1 else v
   | .spun c a q => let t := Surf.turning a q (p - V3.of c); Surf.spunSide (SignType.sign t.1) (SignType.sign t.2.1) v
   | .bead c u w a outer =>
     let t := Surf.beaded u w a (p - V3.of c)
@@ -342,6 +355,36 @@ theorem spun_spec {c a : P3} (ha : a.Fit) (q : Conic) (p : V3 ℝ) :
       q.xx.val * (ρ * ρ) + q.xy.val * (ρ * h) + q.yy.val * (h * h) + q.x.val * ρ + q.y.val * h + q.o.val := fun _ _ _ e => by rw [e]; ring
   exact key _ _ _ (Real.mul_self_sqrt n)
 
+/-- A wall's polynomial by how far along its two ways a place is. -/
+theorem wall_poly (c v w : P3) (b : Surd) (p : V3 ℝ) : (Surf.wall c v w b).poly p =
+    (Surf.flat v w (p - V3.of c) : ℝ × ℝ).2 * (Surf.flat v w (p - V3.of c) : ℝ × ℝ).2 - (Surf.flat v w (p - V3.of c) : ℝ × ℝ).1 *
+      (((Surf.flat v w (p - V3.of c) : ℝ × ℝ).1 + b.val) * ((Surf.flat v w (p - V3.of c) : ℝ × ℝ).1 + b.val)) := rfl
+
+/-- **What is on a wall drawn along a cubic is what the cubic passes**, and no more: not the place behind it where its polynomial is
+zero too. -/
+theorem wall_spec (c v w : P3) (b : Surd) (p : V3 ℝ) :
+    (Surf.wall c v w b).sideAt p = 0 ↔ ∃ t : ℝ, Surf.flat v w (p - V3.of c) = (t ^ 2, t ^ 3 + b.val * t) := by
+  simp only [Surf.sideAt, wall_poly]
+  generalize (Surf.flat v w (p - V3.of c) : ℝ × ℝ) = q
+  obtain ⟨x, y⟩ := q
+  dsimp only
+  split_ifs with n
+  · refine ⟨fun h => absurd h (by decide), fun ⟨t, h⟩ => ?_⟩
+    have := congrArg Prod.fst h
+    dsimp only at this
+    nlinarith [sq_nonneg t]
+  · rw [sign_eq_zero_iff]
+    have r := Real.sq_sqrt (not_lt.1 n)
+    constructor
+    · intro h
+      have f : (y - √x * (x + b.val)) * (y + √x * (x + b.val)) = 0 := by linear_combination h - (x + b.val) ^ 2 * r
+      rcases mul_eq_zero.1 f with f | f
+      · exact ⟨√x, Prod.ext r.symm (by dsimp only; linear_combination f - √x * r)⟩
+      · exact ⟨-√x, Prod.ext (by dsimp only; linear_combination -r) (by dsimp only; linear_combination f + √x * r)⟩
+    · rintro ⟨t, h⟩
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
+      ring
+
 /-- **The side the kernel tells is the side the point is on.** -/
 theorem side_spec {s : Surf} (hs : s.Fit) {p : P3} (hp : p.Fit) : s.side p = (s.sideAt p.real : ℤ) := by
   have k := is_real hp
@@ -365,6 +408,15 @@ theorem side_spec {s : Surf} (hs : s.Fit) {p : P3} (hp : p.Fit) : s.side p = (s.
     rw [e]
     generalize SignType.sign ((Surf.torus c a R r).poly p.real) = w
     split_ifs <;> first | rfl | (cases w <;> rfl)
+  | wall c x y b =>
+    have h := (is_alike.flat (R := Is) hs.2.1 hs.2.2.1 (is_alike.sub3 k (is_alike.of3 hs.1))).1
+    have l : (Surf.flat x y (p - V3.of c) : Surd × Surd).1.sign < 0 ↔ (Surf.flat x y (p.real - V3.of c) : ℝ × ℝ).1 < 0 :=
+      (sign_lt h.1).trans (by rw [h.2])
+    change (if (Surf.flat x y (p - V3.of c) : Surd × Surd).1.sign < 0 then 1 else _) = _
+    simp only [Surf.sideAt, l]
+    split_ifs
+    · rfl
+    · exact e
   | spun c a q =>
     have t := is_alike.turning hs.2.1 hs.2.2 (is_alike.sub3 k (is_alike.of3 hs.1))
     have g : ∀ {x : Surd} {y : ℝ}, Is x y → x.sign = (SignType.sign y : ℤ) := fun i => by rw [Surd.sign_spec i.1, i.2]
@@ -465,6 +517,23 @@ theorem sideIv_spec {s : Surf} (hs : s.Fit) {b : V3 Iv} {p : V3 ℝ} (k : b.Rel 
         · rw [sq (le_antisymm (not_lt.1 c0) (not_lt.1 a1)), sign_eq_neg_one_iff] at m
           exact absurd m (not_lt.2 (mul_self_nonneg _))
     · rw [ite_eq_left (en c2.1), ite_eq_left (en c2.1), pos c2.2]; simp
+  | wall c x y w =>
+    have e := (holds_alike.flat (R := Iv.Holds) hs.2.1 hs.2.2.1 (holds_alike.sub3 k (holds_alike.of3 hs.1))).1
+    simp only [Surf.sideIv, Bool.or_eq_true, decide_eq_true_iff] at h
+    simp only [Surf.sideAt]
+    split_ifs at h with c1 c2
+    · obtain rfl := Option.some.inj h
+      rcases c1 with c1 | c1
+      · rw [ite_eq_left (e.2.trans_lt (by exact_mod_cast c1))]; rfl
+      · rw [pos c1]; simp
+    · obtain rfl := Option.some.inj h
+      -- (Where it is below zero its `x` is not.)
+      have n := neg c2
+      rw [ite_eq_right (fun l => ?_), n]; · rfl
+      have z := sign_eq_neg_one_iff.1 n
+      rw [wall_poly] at z
+      nlinarith [mul_self_nonneg (Surf.flat x y (p - V3.of c) : ℝ × ℝ).2,
+        mul_nonneg (neg_nonneg.2 l.le) (mul_self_nonneg ((Surf.flat x y (p - V3.of c) : ℝ × ℝ).1 + w.val))]
   | spun c a q =>
     have t := holds_alike.turning hs.2.1 hs.2.2 (holds_alike.sub3 k (holds_alike.of3 hs.1))
     have lo : ∀ {x : Iv} {y : ℝ}, Iv.Holds x y → 0 < x.lo → SignType.sign y = 1 := fun i l => sign_pos (lt_of_lt_of_le (by exact_mod_cast l) i.1)

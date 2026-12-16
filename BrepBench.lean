@@ -212,6 +212,7 @@ import BrepBench.geometry.saddle_drum
 import BrepBench.geometry.saddle_drum_bored
 import BrepBench.geometry.spindle_torus
 import BrepBench.geometry.torus_nearly_horn
+import BrepBench.loft.square_spire_on_four_guides
 import BrepBench.loft.square_to_octagon
 import BrepBench.loft.square_to_round
 import BrepBench.loft.square_to_round_three_times_larger
@@ -719,6 +720,7 @@ def all : List Case := case_files
   geometry.saddle_drum_bored
   geometry.spindle_torus
   geometry.torus_nearly_horn
+  loft.square_spire_on_four_guides
   loft.square_to_octagon
   loft.square_to_round
   loft.square_to_round_three_times_larger

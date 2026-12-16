@@ -228,6 +228,22 @@ theorem onBow_spec {s : Surf} (hs : s.Fit) {c u w : P3} (hc : c.Fit) (hu : u.Fit
     obtain ⟨-, k, e⟩ := fit t (h rfl)
     rw [e, mul_eq_zero, or_iff_left (pow_ne_zero k (h rfl))]
 
+/-- The place at `t` of the cubic `c + t² v + (t³ + b t) w`. -/
+noncomputable def cubeAt (c v w : V3 ℝ) (b t : ℝ) : V3 ℝ := c + v.smul (t ^ 2) + w.smul (t ^ 3 + b * t)
+
+/-- **The polynomial along a cubic is the surface's there**: the cubic meets it where, and only where, that is zero. -/
+theorem onCube_spec {s : Surf} (hs : s.Fit) {c v w : P3} (hc : c.Fit) (hv : v.Fit) (hw : w.Fit) {b : Surd} (hb : b.Fit) (t : ℝ) :
+    (s.onCube c v w b).Fit ∧ (s.onCube c v w b).real.eval t = s.poly (cubeAt c.real v.real w.real b.val t) := by
+  have one : ∀ {c v w : Surd}, c.Fit → v.Fit → w.Fit →
+      At t (Poly.trim [c, b * w, v, w]) (c.val + t ^ 2 * v.val + (t ^ 3 + b.val * t) * w.val) := by
+    intro c v w hc hv hw
+    have m := Surd.mul_fit hb hw
+    have r := Poly.trim_spec (l := [c, b * w, v, w]) (fun x h => by simp at h; rcases h with rfl | rfl | rfl | rfl <;> first | assumption | exact m.1)
+    exact ⟨r.1, by rw [r.2.1]; simp [Surd.val_mul hb.real hw.real]; ring⟩
+  exact (at_alike t).poly hs (q := cubeAt c.real v.real w.real b.val t)
+    (p := ⟨Poly.trim [c.x, b * w.x, v.x, w.x], Poly.trim [c.y, b * w.y, v.y, w.y], Poly.trim [c.z, b * w.z, v.z, w.z]⟩)
+    ⟨one hc.1 hv.1 hw.1, one hc.2.1 hv.2.1 hw.2.1, one hc.2.2 hv.2.2 hw.2.2⟩
+
 /-- **Every place where a parabola, or a branch of a hyperbola, meets a surface is found, once, in order,** and no other. -/
 theorem meetsBow_spec {s : Surf} (hs : s.Fit) {c u w : P3} (hc : c.Fit) (hu : u.Fit) (hw : w.Fit) {back : Bool} {l : List Alg}
     (h : s.meetsBow c u w back = some l) : ∃ ts : List ℝ, List.Forall₂ Alg.Is l ts ∧ ts.Pairwise (· < ·) ∧
