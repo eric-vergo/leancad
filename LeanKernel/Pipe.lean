@@ -1,6 +1,6 @@
 /-
-What round bodies pass through, by the curve their middles go along: a ball's is a pipe with round ends, and that of a mill
-which stays upright over a level curve has, at each of its heights, the two curves beside that one.
+The volumes that round bodies sweep, given the curve their centers follow: a ball sweeps a pipe with round ends, and a
+cutter that stays upright over a horizontal curve sweeps, at each of its heights, the two offsets of that curve.
 -/
 import LeanKernel.Carry
 import LeanKernel.Bodies
@@ -9,8 +9,9 @@ import LeanKernel.Loft
 namespace LeanKernel.Net
 open scoped FloatConst
 
-/-- What a ball about `o` passes through as a motion carries it, in so many parts. Its way has to bend on no less than the
-ball, and may not go every way there is: some line has to be off it all along, from which its round is drawn. -/
+/-- The volume a ball centered at `o` sweeps as a motion carries it, in `times` parts. The path's radius of curvature
+must be no less than the ball's radius, and its tangent may not point in every direction: some line must stay off it
+the whole way, and the circular cross-section is drawn from that line. -/
 def Motion.pipe (m : Motion) (o : Pt) (r : Float) (times : Nat := 2) : Shape :=
   let f : Path := fun t => m.move t o
   let ways := (Array.range 65).map fun (i : Nat) => (f.rate (i.real / 64)).unit
@@ -18,17 +19,17 @@ def Motion.pipe (m : Motion) (o : Pt) (r : Float) (times : Nat := 2) : Shape :=
   let lines := (#[⟨0, 0, 1⟩, ⟨1, 0, 0⟩, ⟨0, 1, 0⟩, ⟨1, 1, 1⟩, ⟨-1, 1, 1⟩, ⟨1, -1, 1⟩, ⟨1, 1, -1⟩] : Array Pt).map Pt.unit
   let z := lines.foldl (fun (a b : Pt) => if along b < along a then b else a) lines[0]!
   let frame : Float → Frame := fun t => let w := (f.rate t).unit; let x := (z.cross w).unit; ⟨f t, x, w.cross x, w⟩
-  -- (What is drawn begins a little off `z`, as that may be a line the body it is put to is the same about.)
+  -- (The circle starts a little off `z`, since `z` may be an axis of symmetry of the body it is combined with.)
   let walls := ((Array.range times).flatMap fun (k : Nat) => (Array.range 4).map fun (i : Nat) => Task.spawn fun _ =>
     netted (fun u v => let a := pi * ((i.real + v) / 2 + 0.21); (frame ((k.real + u) / times.real)).at_ (r * a.cos) (r * a.sin) 0) (r * held)).flatMap Task.get
   let end_ := fun (t : Float) => (turned (frame t) #[.arc (0, 0) r (-pi / 2) 0, .arc (0, 0) r 0 (pi / 2)]).skins
   let track := Track.of f (max 64 (times * 32))
   ⟨walls ++ end_ 0 ++ end_ 1, fun p => track.far p - r, false⟩
 
-/-- What a body turned about an upright axis passes through as that runs along level curves, one going on from another. Its
-outline, how far out and how high over the curves, has to have a whole disc at each of its heights. Where a curve bends on
-less than the body is wide, the wall to its inner side folds over itself: it is parted there, so that what it draws before
-crosses what it draws after. -/
+/-- The volume a body of revolution about a vertical axis sweeps as that axis runs along horizontal curves, each
+continuing from the last. Its profile, as radius and height above the curves, must give a full disc at each of its
+heights. Where a curve's radius of curvature is less than the body's radius, the wall on its inner side folds over
+itself: it is split there, so that what is swept before intersects what is swept after. -/
 def routed (l : Array Path) (tool : Array Turned) (times : Nat := 4) : Shape :=
   let up : Pt := ⟨0, 0, 1⟩
   let wide := tool.foldl (init := 0.0) fun (m : Float) (g : Turned) => match g with
@@ -43,7 +44,7 @@ def routed (l : Array Path) (tool : Array Turned) (times : Nat := 4) : Shape :=
     let cuts := (((Array.range (times + 1)).map fun (i : Nat) => i.real / times.real) ++ folds).qsort (· < ·)
     let cuts := cuts.foldl (fun (l : Array Float) (t : Float) => if !l.isEmpty && t - l.back! < 1e-6 then l else l.push t) #[]
     (Array.range (cuts.size - 1)).map fun (i : Nat) => f.part cuts[i]! cuts[i + 1]!
-  -- Its walls to either side, and for each level part of the outline a flat sheet over all of it.
+  -- Its walls on either side, and for each horizontal segment of the profile a flat surface covering all of it.
   let level := fun (g : Turned) => match g with | .line (_, a) (_, b) => a == b | _ => false
   let sides := tool.filter fun (g : Turned) => !level g && !(g.start.1 == 0 && g.stop.1 == 0)
   let walls := parts.flatMap fun (f : Path) => (#[1.0, -1.0] : Array Float).flatMap fun (s : Float) => sides.map fun (g : Turned) =>

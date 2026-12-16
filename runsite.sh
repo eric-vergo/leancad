@@ -1,9 +1,9 @@
 #!/bin/bash
-# Show the brep-bench site, its pages made anew if there are newer results.
+# Serve the brep-bench site, regenerating its pages if there are newer results.
 #
-#   ./runsite.sh            http://localhost:8410, until Ctrl-C   (PORT=… for another)
+#   ./runsite.sh            http://localhost:8410, until Ctrl-C   (PORT=… for another port)
 #
-# It measures nothing: ./bench.sh site does, and puts the results here.
+# It runs no benchmarks: ./bench.sh site does that and writes the results here.
 set -u
 bench=${BREP_BENCH:-$(cd "$(dirname "$0")/.." && pwd)/brep-bench}; port=${PORT:-8410}
 case ${1:-} in -h|--help) sed -n '2,6s/^# \{0,1\}//p' "$0"; exit;; esac

@@ -1,12 +1,12 @@
 /-
-The fraction that stands for an angle's decimals lies where it was looked for.
+The fraction chosen to represent an angle's decimal value lies in the interval it was searched for in.
 -/
 import Mathlib
 import LeanKernel
 
 namespace LeanKernel
 
-/-- What `simplest` finds between two numbers above zero lies between them, however few steps it is given. -/
+/-- For two positive bounds, the result of `simplest` lies between them, whatever its step count. -/
 theorem simplest_mem (n : ℕ) : ∀ lo hi : ℚ, 0 < lo → lo ≤ hi → lo ≤ simplest n lo hi ∧ simplest n lo hi ≤ hi := by
   induction n with
   | zero => intro lo hi _ h; exact ⟨le_refl _, h⟩

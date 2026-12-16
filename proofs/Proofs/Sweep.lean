@@ -1,10 +1,11 @@
 /-
-What a moving body draws, and where its boundary is.
+The region swept by a moving body, and where its boundary lies.
 
-A body is where a function is not above zero; `F t p` is that function at time `t` for a place `p` that stands still. What
-the body passes through from time 0 to 1 is `swept F`. Its boundary is on the body's first place, on its last, or where the
-body moves along itself: where the rate of `F` is zero. This is the rule `Sweep.lean` and `Carry.lean` find walls by. At an
-edge, where two functions are zero, their rates are not both above zero nor both below: one that is zero itself counts.
+A body is the set where a function is nonpositive; `F t p` is that function at time `t` at a fixed point `p`. The
+region the body passes through from time 0 to 1 is `swept F`. Its boundary lies on the body's initial position, on its
+final position, or where the body moves tangentially to itself: where the time derivative of `F` is zero. `Sweep.lean`
+and `Carry.lean` find the side walls by this rule. At an edge, where two functions are zero, their time derivatives are
+neither both positive nor both negative; a derivative that is itself zero counts.
 -/
 import Mathlib
 
@@ -12,10 +13,10 @@ namespace Sweep
 
 variable {X : Type*} [TopologicalSpace X]
 
-/-- All that the body passes through. -/
+/-- Every point the body passes through. -/
 def swept (F : ℝ → X → ℝ) : Set X := {p | ∃ t ∈ Set.Icc (0 : ℝ) 1, F t p ≤ 0}
 
-/-- It is closed: what comes as near as one likes to it is in it. -/
+/-- The swept set is closed: it contains every limit of its points. -/
 theorem isClosed_swept {F : ℝ → X → ℝ} (h : Continuous fun x : ℝ × X => F x.1 x.2) : IsClosed (swept F) := by
   have c : IsClosed {x : Set.Icc (0 : ℝ) 1 × X | F x.1 x.2 ≤ 0} :=
     isClosed_le (h.comp ((continuous_subtype_val.comp continuous_fst).prodMk continuous_snd)) continuous_const
@@ -25,14 +26,14 @@ theorem isClosed_swept {F : ℝ → X → ℝ} (h : Continuous fun x : ℝ × X 
     · rintro ⟨⟨⟨t, ht⟩, q⟩, hp, rfl⟩; exact ⟨t, ht, hp⟩
   rw [e]; exact isClosedMap_snd_of_compactSpace _ c
 
-/-- Nothing on the boundary is ever within the body. -/
+/-- No boundary point is ever in the interior of the body. -/
 theorem nonneg_of_frontier {F : ℝ → X → ℝ} (h : ∀ t, Continuous (F t)) {p : X} (hp : p ∈ frontier (swept F))
     {t : ℝ} (ht : t ∈ Set.Icc (0 : ℝ) 1) : 0 ≤ F t p := by
   by_contra hn
   have o : IsOpen {q | F t q < 0} := isOpen_lt (h t) continuous_const
   exact hp.2 (mem_interior.2 ⟨_, fun q hq => ⟨t, ht, le_of_lt hq⟩, o, not_le.1 hn⟩)
 
-/-- The boundary is on the first place of the body, on its last, or where it goes along itself. -/
+/-- The boundary lies on the body's initial position, on its final position, or where it moves tangentially to itself. -/
 theorem wall_or_end {F : ℝ → X → ℝ} (h : Continuous fun x : ℝ × X => F x.1 x.2) {p : X}
     (hp : p ∈ frontier (swept F)) :
     F 0 p = 0 ∨ F 1 p = 0 ∨ ∃ t ∈ Set.Ioo (0 : ℝ) 1, F t p = 0 ∧ deriv (fun s => F s p) t = 0 := by
@@ -48,7 +49,7 @@ theorem wall_or_end {F : ℝ → X → ℝ} (h : Continuous fun x : ℝ × X => 
   filter_upwards [Ioo_mem_nhds a b] with s hs
   rw [zero]; exact pos ⟨hs.1.le, hs.2.le⟩
 
-/-- One that is zero and rises has been below zero just before. -/
+/-- A function that is zero and increasing was negative just before. -/
 theorem neg_before {f : ℝ → ℝ} {t a : ℝ} (h : HasDerivAt f a t) (zero : f t = 0) (ha : 0 < a) :
     ∀ᶠ s in nhdsWithin t (Set.Iio t), f s < 0 := by
   have := (hasDerivAt_iff_tendsto_slope.1 h).mono_left (nhdsWithin_mono t (show Set.Iio t ⊆ {t}ᶜ from fun s hs => ne_of_lt hs))
@@ -59,8 +60,9 @@ theorem neg_before {f : ℝ → ℝ} {t a : ℝ} (h : HasDerivAt f a t) (zero : 
   by_contra hn
   exact absurd this (not_lt.2 (div_nonpos_of_nonneg_of_nonpos (not_lt.1 hn) neg.le))
 
-/-- At an edge, where the body is where two functions are both not above zero: if neither way in time goes within it, zero is
-from the one's rate to the other's, themselves counted. A test that asks for one above and one below zero misses the rest. -/
+/-- At an edge of a body that is the set where two functions are both nonpositive: if the point enters the body in
+neither time direction, zero lies between the two rates, endpoints included. A test that asks for one positive and one
+negative misses the remaining cases. -/
 theorem edge {f g : ℝ → ℝ} {t a b : ℝ} (hf : HasDerivAt f a t) (hg : HasDerivAt g b t) (f0 : f t = 0) (g0 : g t = 0)
     (out : ∀ᶠ s in nhds t, 0 ≤ max (f s) (g s)) : a * b ≤ 0 := by
   have before : ∀ {f g : ℝ → ℝ} {a b t : ℝ}, HasDerivAt f a t → HasDerivAt g b t → f t = 0 → g t = 0 →
@@ -71,7 +73,7 @@ theorem edge {f g : ℝ → ℝ} {t a b : ℝ} (hf : HasDerivAt f a t) (hg : Has
   by_contra hn
   rcases mul_pos_iff.1 (not_le.1 hn) with h | h
   · exact before hf hg f0 g0 out h
-  · -- With time run backwards.
+  · -- With time reversed.
     have f' : HasDerivAt (fun s => f (-s)) (-a) (-t) := by
       have := HasDerivAt.comp (-t) (h₂ := f) (h₂' := a) (by rwa [neg_neg]) (hasDerivAt_neg (-t))
       rw [mul_neg, mul_one] at this; exact this
@@ -82,8 +84,9 @@ theorem edge {f g : ℝ → ℝ} {t a b : ℝ} (hf : HasDerivAt f a t) (hg : Has
     have : Filter.Tendsto (fun s : ℝ => -s) (nhds (-t)) (nhds t) := by simpa using (continuous_neg (G := ℝ)).tendsto (-t)
     exact this.eventually out
 
-/-- The rate, for a body whose own function is `f` and to which the place `p` is at `q t`: `f`'s slope along the way the place
-goes as the body sees it. For a rigid motion that way is the turn's and the slide's together, backwards. -/
+/-- The rate for a body with function `f`, when the fixed point `p` is at `q t` in the body's frame: the derivative of `f`
+along the point's velocity as seen from the body. For a rigid motion that velocity combines the rotation and the
+translation, reversed. -/
 theorem rate {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [CompleteSpace E] {f : E → ℝ} {q : ℝ → E} {t : ℝ}
     {n v : E} (hf : HasGradientAt f n (q t)) (hq : HasDerivAt q v t) : HasDerivAt (fun s => f (q s)) (inner ℝ n v) t := by
   have := hf.hasFDerivAt.comp_hasDerivAt t hq

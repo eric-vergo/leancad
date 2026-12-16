@@ -1,7 +1,7 @@
 /-
-`kernel` builds every case; `kernel NAME …` those whose names hold one of the words given.
-One line of JSON to a case: its measures in closed form and as decimals, or why it has none, and then, where its recipe
-tells a box, two numbers its volume is proved to lie between (`volumeBetween_spec`).
+`kernel` builds every case; `kernel NAME …` builds only those whose names contain one of the given words.
+Prints one line of JSON per case: its measures in closed form and as decimals, or the reason it has none, and then, where
+its recipe gives a bounding box, two numbers its volume is proved to lie between (`volumeBetween_spec`).
 -/
 import BrepBench
 open LeanKernel
@@ -25,13 +25,13 @@ def told : Res Report → String
     "}, \"edges\": " ++ toString r.edges ++ ", \"vertices\": " ++ toString r.vertices
     | _, _ => "\"status\": \"refused\", \"reason\": " ++ quote "the volume or the area is not told to the 20 places it is written to"
 
-/-- A rational to 6 places: no more than it, or no less. -/
+/-- A rational to 6 decimal places, rounded down (never more than it) or, with `up`, up (never less). -/
 def places (q : Rat) (up : Bool) : String :=
   let n : Nat := 10 ^ 6
   let k := if up then (q * (n : Rat)).ceil else (q * (n : Rat)).floor
   (if k < 0 then "-" else "") ++ toString (k.natAbs / n) ++ "." ++ ("000000" ++ toString (k.natAbs % n)).takeEnd 6
 
-/-- What is proved of the volume of a solid that is not measured: it is between these two. -/
+/-- For a solid whose volume was not computed, the two bounds its volume is proved to lie between. -/
 def range (s : Solid) : String :=
   match s.volumeBetween 16 with
   | some (lo, hi) => s!", \"volume_between\": [{places lo false}, {places hi true}]"

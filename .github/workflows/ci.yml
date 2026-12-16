@@ -1,9 +1,9 @@
 name: CI
 
-# Three questions: is what is proved still proved, do leancad's own tests pass (Tests.lean), and, on main, does
-# every case of brep-bench that passed before pass still. Those cases are not here but in the bench, with the results they are held to: a case
-# counts once its pass is committed there, in results/leancad.json.
-# What main achieves is put on https://netrondev.github.io/leancad, beside the other kernels' results
+# Checks three things: the proofs still hold, leancad's own tests (Tests.lean) pass, and, on main, every
+# brep-bench case that passed before still passes. Those cases and their expected results live in the bench; a
+# case counts as passing once its pass is committed there, in results/leancad.json.
+# Main's results are published at https://netrondev.github.io/leancad, next to the other kernels' results
 # as brepbench.org has them that day.
 on:
   push:
@@ -15,14 +15,14 @@ on:
 permissions:
   contents: read
 
-# A pull request's new commit cancels the run of its old one; every other run (main, the merge
-# queue, a manual one) is alone in its group, so none of them is ever cancelled.
+# A new commit on a pull request cancels the run for its previous commit. Every other run (main, the merge
+# queue, a manual run) gets its own group, so it is never cancelled.
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
-# Our own runners, as cadrs has them. What a checkout builds (.lake, Mathlib in proofs/.lake) is kept from run to run, as cadrs keeps target/.
-# A pull request from a fork by someone new waits to be approved before it runs, as GitHub has it for a public repository.
+# Self-hosted runners, set up as in cadrs. Build output (.lake, Mathlib in proofs/.lake) persists between runs, as cadrs keeps target/.
+# A pull request from a first-time contributor's fork waits for approval before it runs, as GitHub requires for a public repository.
 jobs:
   proofs:
     name: kernel and proofs
@@ -51,7 +51,7 @@ jobs:
         working-directory: proofs
         run: lake env lean --run axioms.lean
 
-  # Volumes in closed form, laws that hold of any solids, and STEP files that are valid.
+  # Closed-form volumes, properties that hold for any solids, and STEP file validity.
   tests:
     name: leancad's own tests
     runs-on: [self-hosted, linux, x64]
@@ -67,7 +67,7 @@ jobs:
           auto-config: false
           use-github-cache: false
 
-      # (Every case and check, but of the random pairs only the first 100: `lake exe tests made` runs all 1000.)
+      # (Every case and check, but only the first 100 random pairs: `lake exe tests made` runs all 1000.)
       - name: The tests
         run: lake exe tests made 100
 
@@ -81,8 +81,8 @@ jobs:
       - name: The STEP files they made are valid
         run: python3 .github/step.py made
 
-  # Every case once, whatever came of it before: one job, so that the times are of one machine.
-  # It takes too long for a pull request: it runs on what is merged to main, or on any branch when started by hand.
+  # Runs every case once, regardless of earlier results, in a single job so all timings come from one machine.
+  # Too slow for pull requests: it runs on pushes to main, or on any branch when triggered manually.
   bench:
     name: brep-bench
     if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
@@ -109,10 +109,10 @@ jobs:
             /kernels.json
             /results/leancad.json
 
-      # The bench's leancad cases are written against the commit of leancad its lakefile names, which can be one
-      # not yet merged here: built on this commit, they would not compile. So the bench is taken as it was last
-      # when the leancad it named was in this commit's history: its newest commit that names such a leancad,
-      # or, where a newer one names one that is not, the commit just before that newer one.
+      # The bench's leancad cases are written against the leancad commit pinned in its lakefile, which may not be
+      # merged here yet; built against this commit, they would not compile. So check out the last bench state whose
+      # pinned leancad is in this commit's history: its newest commit that pins such a leancad, or, if a newer commit
+      # pins one that isn't, the commit just before that newer one.
       - name: The bench as it was for this commit of leancad
         working-directory: brep-bench
         run: |
@@ -140,28 +140,28 @@ jobs:
         with:
           python-version: "3.12"
 
-      # The bench's measurer (harness/mass, harness/measure) and its drawings are Rust, built by cargo: without a toolchain
-      # every STEP file goes unmeasured and every case reads as crashed. Our runners' rustup has no default, and
-      # brep-bench pins none, so this job names one, for its own steps only.
+      # The bench's measurement tools (harness/mass, harness/measure) and its renderer are Rust, built with cargo. Without
+      # a toolchain no STEP file gets measured and every case shows as crashed. Our runners' rustup has no default and
+      # brep-bench pins none, so this job selects one, for its own steps only.
       - name: Rust
         run: |
           rustup toolchain install stable --profile minimal
           echo RUSTUP_TOOLCHAIN=stable >> "$GITHUB_ENV"
           RUSTUP_TOOLCHAIN=stable cargo -V
 
-      # It meshes the solids for the drawings; nothing is graded by it.
+      # Used to mesh the solids for the renderings; it isn't used for grading.
       - name: Open CASCADE
         run: python3 -m pip install cadquery-ocp
 
-      # The bench names a commit of leancad to build with: this one is put in its place.
+      # The bench pins a leancad commit to build with; override it with this checkout.
       - name: The bench's runner, on this kernel
         working-directory: brep-bench/kernels/leancad
         run: |
           echo '{"version": "1.3.0", "packages": [{"type": "path", "name": "leancad", "inherited": false, "dir": "../../../leancad"}]}' > overrides.json
           lake --packages=overrides.json build
 
-      # leancad alone, its version this commit. What is asked is whether a case passes, not how
-      # fast: the limits are wide, for a slower machine.
+      # Only leancad, versioned as this commit. The question is whether each case passes, not how
+      # fast, so the time limits are generous to allow for a slower machine.
       - name: Every case
         id: run
         working-directory: brep-bench
@@ -174,7 +174,7 @@ jobs:
         working-directory: brep-bench
         run: python3 ../leancad/.github/bench.py
 
-      # What main achieved is shown whether or not it lost a case.
+      # Main's results are published even if a case regressed.
       - name: The results as pages
         if: ${{ !cancelled() && steps.run.outcome == 'success' && github.ref == 'refs/heads/main' }}
         working-directory: brep-bench
@@ -195,7 +195,7 @@ jobs:
     name: results page
     needs: bench
     if: ${{ !cancelled() && needs.bench.outputs.pages == 'success' }}
-    # (Nothing is built here: GitHub's own runner, as cadrs deploys.)
+    # (Nothing is built here, so it uses a GitHub-hosted runner, as cadrs's deploy does.)
     runs-on: ubuntu-24.04
     permissions:
       pages: write

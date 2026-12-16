@@ -1,10 +1,10 @@
 /-
-Volume by slices: a set's volume is its sections' areas summed along any axis, and a round solid's is
-`π` times the area of its profile, drawn by height and by the square of the distance from the axis.
+Volume by slices: a set's volume is the integral of its cross-section areas along any axis, and the volume of a
+solid of revolution is `π` times the area of its profile, plotted by height and by squared distance from the axis.
 
-By the square, since discs then grow evenly: a ring from `u` to `v` has area `π (v - u)`. So a cylinder's
-profile is a rectangle, a cone's, a ball's and a spheroid's lie under a parabola, and nothing is said here
-of any one of them.
+Squared distance is used because discs then grow linearly: an annulus from `u` to `v` has area `π (v - u)`. So a
+cylinder's profile is a rectangle, the profiles of a cone, a ball and a spheroid lie under a parabola, and none of
+them is treated as a special case here.
 -/
 import Mathlib
 
@@ -16,7 +16,7 @@ open scoped RealInnerProductSpace ENNReal
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
   [MeasurableSpace E] [BorelSpace E] {a : E}
 
-/-- A height along an axis and a place square to it make a point, and volume is kept. -/
+/-- A height along an axis and a point in the perpendicular subspace give a point, and this map preserves volume. -/
 theorem measurePreserving_stack (ha : ‖a‖ = 1) :
     MeasurePreserving fun p : ℝ × (ℝ ∙ a)ᗮ => p.1 • a + (p.2 : E) := by
   have h := ((ℝ ∙ a).orthogonalDecomposition.symm.measurePreserving.comp
@@ -26,14 +26,14 @@ theorem measurePreserving_stack (ha : ‖a‖ = 1) :
   ext p
   simp [Submodule.orthogonalDecomposition_symm_apply]
 
-/-- **Volume by slices**, along any axis. -/
+/-- Volume by slices, along any axis. -/
 theorem volume_eq_lintegral (ha : ‖a‖ = 1) {s : Set E} (hs : MeasurableSet s) :
     volume s = ∫⁻ t : ℝ, volume {y : (ℝ ∙ a)ᗮ | t • a + (y : E) ∈ s} := by
   have h := measurePreserving_stack ha
   rw [← h.measure_preimage hs.nullMeasurableSet, Measure.volume_eq_prod, Measure.prod_apply (h.measurable hs)]
   rfl
 
-/-- In a plane the square of the distance from a point is spread evenly: `π` for each one of it. -/
+/-- In a plane, the squared distance from a point is spread uniformly: measure `π` per unit. -/
 theorem map_norm_sq {F : Type*} [NormedAddCommGroup F] [InnerProductSpace ℝ F] [FiniteDimensional ℝ F]
     [MeasurableSpace F] [BorelSpace F] (hF : Module.finrank ℝ F = 2) :
     (volume : Measure F).map (fun y => ‖y‖ ^ 2) = ENNReal.ofReal Real.pi • volume.restrict (Ici 0) := by
@@ -61,7 +61,7 @@ theorem map_norm_sq {F : Type*} [NormedAddCommGroup F] [InnerProductSpace ℝ F]
   · exact ne_top_of_le_ne_top (disc v ▸ fin v) (measure_mono Ioc_subset_Iic_self)
   · rw [step _ h (disc u ▸ fin u), step _ h (flat u ▸ fin u), disc, disc, flat, flat]
 
-/-- A round solid's volume, its axis through the origin. -/
+/-- Volume of a solid of revolution whose axis passes through the origin. -/
 theorem volume_round_zero (hE : Module.finrank ℝ E = 3) (ha : ‖a‖ = 1) {P : Set (ℝ × ℝ)} (hP : MeasurableSet P) :
     volume {x : E | (⟪a, x⟫, ‖x‖ ^ 2 - ⟪a, x⟫ ^ 2) ∈ P} = ENNReal.ofReal Real.pi * volume (P ∩ {p | 0 ≤ p.2}) := by
   have hF : Module.finrank ℝ (ℝ ∙ a)ᗮ = 2 := by
@@ -87,7 +87,7 @@ theorem volume_round_zero (hE : Module.finrank ℝ E = 3) (ha : ‖a‖ = 1) {P 
   rw [e, ← Measure.map_apply hm hT, map_norm_sq hF, smul_apply, Measure.restrict_apply hT, smul_eq_mul]
   rfl
 
-/-- **Volume of a round solid** about any axis: `π` times the area of its profile by height and squared
+/-- Volume of a solid of revolution about any axis: `π` times the area of its profile in height and squared
 distance. -/
 theorem volume_round (hE : Module.finrank ℝ E = 3) (ha : ‖a‖ = 1) (c : E) {P : Set (ℝ × ℝ)} (hP : MeasurableSet P) :
     volume {x : E | (⟪a, x - c⟫, ‖x - c‖ ^ 2 - ⟪a, x - c⟫ ^ 2) ∈ P} =

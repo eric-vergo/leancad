@@ -1,16 +1,17 @@
 /-
-A solid's volume and area in closed form, from its faces' edges.
+A solid's volume and area in closed form, computed from its faces' edges.
 
-A face's vector area is half the integral of `x × dx` round its edges, whatever surface it
-lies on. The volume is a third of the integral of `x · n`: about a point `c` of the surface's
-own (a plane's point, an axis, a centre, an apex) that is `c` times the vector area and, as
-`(x - c) · n` is the same all over, a known multiple of the area. Each area comes from the
-edges too: Green's theorem on a cylinder and a cone, Gauss and Bonnet's on a ball.
+A face's vector area is half the integral of `x × dx` around its edges, whatever surface it
+lies on. The volume is a third of the integral of `x · n`. Taken about a reference point `c` of
+the surface (a plane's point, an axis, a centre, an apex), that is `c` times the vector area
+plus, since `(x - c) · n` is constant over the surface, a known multiple of the area. Each area
+also comes from the edges: by Green's theorem on a cylinder and a cone, and by Gauss-Bonnet on
+a sphere.
 -/
 import LeanKernel.Crossing
 namespace LeanKernel
 
-/-- An edge as one face goes along it. -/
+/-- An edge as traversed by one face. -/
 structure Coedge where
   edge : Edge
   fwd : Bool
@@ -29,21 +30,21 @@ def ends (c : Coedge) : Option (P3 × P3) :=
     let (p, q) := c.edge.tips.getD (c.edge.curve.point a, c.edge.curve.point b)
     if c.fwd then (p, q) else (q, p)
 
-/-- The ways it sets out and comes in. -/
+/-- The tangent directions in which it leaves its start and arrives at its end. -/
 def ways (c : Coedge) : Option (P3 × P3) :=
   c.edge.ends.map fun (a, b) =>
     let p := c.edge.curve.way a; let q := c.edge.curve.way b
     if c.fwd then (p, q) else (-q, -p)
 
-/-- The angle an arc turns through about its circle's axis. -/
+/-- The angle an arc sweeps about its circle's axis. -/
 def sweep (c : Coedge) : Val :=
   let v := match c.edge.ends with
     | some (.turn x y, .turn x' y') => angle (x, y) (x', y')
     | _ => 2 * Val.pi
   if c.fwd then v else -v
 
-/-- How long the parallel at `s` of the ellipse by `u`, the longer, and `w` is, and the area within it: those of the ellipse, `l` and
-`A`, come to `l + 2 π d` and `A + l d + π d²` at `d` out (Steiner). -/
+/-- The length of the parallel curve at `s` of the ellipse with semi-axes `u` (the longer) and `w`, and the area it encloses. If
+the ellipse has length `l` and area `A`, the parallel at distance `d` has `l + 2 π d` and `A + l d + π d²` (Steiner). -/
 def _root_.LeanKernel.besideOf (u w : P3) (s : Surd) : Res (Val × Val) := do
   let l := 2 * (← Val.swing .one (w.dot w - u.dot u) 0 (u.dot u) (-1) 1)
   let d := s * (← rootOf "an ellipse's half axis" (u.dot u))
@@ -53,7 +54,7 @@ def _root_.LeanKernel.besideOf (u w : P3) (s : Surd) : Res (Val × Val) := do
 /-- Half the integral of `x × dx` along it. -/
 def moment (c : Coedge) : Res (V3 Val) := do
   if let .traced g := c.edge.curve then
-    -- (Roughly, by the chords between its points: it only tells one side from the other.)
+    -- (Approximated by the chords between its points: it is only used to tell one side from the other.)
     let some (.t a, .t b) := c.edge.ends | throw "an arc with no ends"
     let l := g.part (Surd.float a) (Surd.float b)
     let one := fun ((p, _), (q, _)) => (p.cross (q - p) : F3)
@@ -85,12 +86,12 @@ def moment (c : Coedge) : Res (V3 Val) := do
 
 end Coedge
 
-/-- In floats, the place beside that of an ellipse at an angle, `s` of `u` off it. -/
+/-- In floats, the point on an ellipse's parallel curve at a given angle, offset by `s` times `|u|`. -/
 def besideF (c u w : F3) (s angle : Float) : F3 :=
   let n := u.smul (angle.cos / u.dot u) + w.smul (angle.sin / w.dot w)
   c + u.smul angle.cos + w.smul angle.sin + n.smul (s * F3.len u / F3.len n)
 
-/-- Points along an edge as its face goes, to its end. -/
+/-- Points along an edge in its face's direction, up to its end. -/
 def Coedge.trail (c : Coedge) : List F3 :=
   let l : List F3 := match c.edge.curve, c.edge.ends with
     | .traced g, some (.t a, .t b) => (g.part (Surd.float a) (Surd.float b)).map (·.1)
@@ -111,21 +112,21 @@ def Coedge.trail (c : Coedge) : List F3 :=
       | none => []
   if c.fwd then l else l.reverse
 
-/-- Which of some edges out of a point the face goes on along, having come in by `last`: the
-face lies to the left, so the first one clockwise from the way back. Of two that set out alike
-the one that bends more that way is the later. -/
+/-- Which of the edges leaving a point the face continues along after arriving by `last`. The
+face lies to the left, so it's the first one clockwise from the reversed incoming direction. Of
+two that leave in the same direction, the one that curves more that way comes later. -/
 def onward (n : P3) (last : Coedge) (outs : List Coedge) : Res (Option Coedge) := do
   match outs, last.ways with
   | [], _ => return none
   | [c], _ => return some c
   | c :: rest, some (_, i) =>
     let bend := fun (c : Coedge) (start : Bool) => c.edge.ends.bind fun (a, b) => c.edge.curve.bend (if c.fwd = start then a else b)
-    -- Whether one of two that set out along `o` bends more to its right than the other.
+    -- Whether, of two edges leaving along `o`, one curves more to the right than the other.
     let right := fun (o : P3) (x y : Option P3) => (match x, y with | some x, some y => ((x - y).dot (o.cross n)).sign | _, _ => 0 : Int)
     let turn := fun (c : Coedge) => ((c.ways.map (·.1)).getD (vec 0 0 0), bend c true)
-    -- `x` before `y`, turns from just above nothing up to a whole one.
+    -- Whether `x` comes before `y`, ordering angles from just above zero up to a full turn.
     let before := fun ((x, u) : P3 × Option P3) ((y, v) : P3 × Option P3) => show Option Bool from
-      -- (The cosine and sine, the sine `n`'s length too long: that changes no order.)
+      -- (The cosine and sine. The sine is scaled by `n`'s length, which doesn't change the order.)
       let (c, s) := ((-i).dot x, (x.cross (-i)).dot n); let (c', s') := ((-i).dot y, (y.cross (-i)).dot n)
       let part := fun (o : P3) (w : Option P3) (c s : Surd) =>
         if s.sign > 0 then 1 else if s.sign < 0 then 3 else if c.sign < 0 then 2 else if right o w (bend last false) > 0 then 0 else 4
@@ -142,8 +143,8 @@ def onward (n : P3) (last : Coedge) (outs : List Coedge) : Res (Option Coedge) :
 
 def Coedge.is (c d : Coedge) : Bool := c.fwd = d.fwd && c.edge.ends == d.edge.ends && c.edge.curve == d.edge.curve
 
-/-- The loop on from the end of `last` back to `first`, with the edges not used. `out` is the
-way out of the face at a point. -/
+/-- The rest of the loop from the end of `last` back to `first`, and the unused edges. `out` gives
+the face's outward normal at a point. -/
 def follow (out : P3 → P3) (first : Coedge) : Nat → Coedge → List Coedge → Res (List Coedge × List Coedge)
   | 0, _, _ => .error "a loop does not close"
   | fuel + 1, last, rest => do
@@ -167,7 +168,7 @@ def loopsOf (out : P3 → P3) : Nat → List Coedge → Res (List (List Coedge))
       let (loop, rest) ← follow out c (rest.length + 1) c rest
       return (c :: loop) :: (← loopsOf out fuel rest)
 
-/-- The faces, one to a surface and the way it looks (its parts are counted by `Face.parts`). -/
+/-- The faces, one per surface and orientation (a face's separate parts are counted by `Face.parts`). -/
 def Brep.faces (b : Brep) : Res (List Face) := do
   let made ← (b.surfs.zipIdx.flatMap fun (s, i) => [(s, i, true), (s, i, false)]).filterMapM
     fun (s, i, out) => do
@@ -178,8 +179,8 @@ def Brep.faces (b : Brep) : Res (List Face) := do
   let whole := b.whole.filterMap fun (i, out) => (b.surfs[i]?).map fun s => (⟨s, out, []⟩ : Face)
   return made ++ whole
 
-/-- What shares something is one's: by that the faces are put in shells, each given by the edges it has, and
-the corners of faces in vertices. -/
+/-- Groups items that share something, transitively. This puts faces into shells, each face given by its edges,
+and face corners into vertices. -/
 def shells : Nat → List (Nat × List Nat) → List (List Nat)
   | 0, _ => []
   | _, [] => []
@@ -193,12 +194,12 @@ def shells : Nat → List (Nat × List Nat) → List (List Nat)
     let (got, rest) := grow rest.length [f] es rest
     got :: shells fuel rest
 
-/-- Which of the boundary's edges it goes along. -/
+/-- The index of the boundary edge it runs along. -/
 def Coedge.number (c : Coedge) (b : Brep) : Option Nat :=
   b.edges.findIdx? fun e => e.uses == c.edge.uses && e.curve == c.edge.curve && e.ends == c.edge.ends
 
-/-- The vertices, each with the ends of edges there, `2i` the start of edge `i` and `2i + 1` its end. Faces are
-about one vertex that are joined by edges there: where others only touch them, those have a vertex of their own. -/
+/-- The vertices, each with the edge ends there: `2i` is the start of edge `i` and `2i + 1` its end. Faces around
+a point share one vertex when they are joined by edges there; faces that only touch them there get a vertex of their own. -/
 def Brep.vertices (b : Brep) (faces : List Face) : List (P3 × List Nat) :=
   let corners := faces.flatMap fun f => f.loops.flatMap fun l => (l.zip (l.drop 1 ++ l.take 1)).filterMap fun (c, d) => do
     let (_, p) ← c.ends
@@ -209,30 +210,30 @@ def Brep.vertices (b : Brep) (faces : List Face) : List (P3 × List Nat) :=
 
 namespace Face
 
-/-- What a face comes to: its vector area, its area, the integral of `(x - c) · n` about its
-surface's own point `c`, and how many parts it is in. -/
+/-- A face's measures: its vector area, its area, the integral of `(x - c) · n` about its
+surface's reference point `c`, and how many parts it has. -/
 structure Part where
   vector : V3 Val
-  /-- None where it is no closed form here. -/
+  /-- None where there is no closed form here. -/
   area : Option Val
   about : Val
   centre : P3
   parts : Int
 
-/-- How far out of `c` along `a` (of any length, `len`) a circle's centre lies. -/
+/-- How far a circle's centre lies from `c` along `a` (of any length, `len`). -/
 def height (c a : P3) (len : Surd) (g : Curve) : Surd :=
   match g with
   | .circle o .. => a.dot (o - c) / len
   | _ => 0
 
-/-- A coedge's turn about an axis: nothing along a line. -/
+/-- A coedge's turn angle about an axis; zero along a line. -/
 def turnAbout (a : P3) (c : Coedge) : Val :=
   match c.edge.curve.frame? with
   | some (_, u, w) => if (a.dot (u.cross w)).sign < 0 then -c.sweep else c.sweep
   | none => 0
 
-/-- How often a loop runs round an axis through `c`: a whole number, so that the points it goes through tell it. (Along a line on
-a tube it does not turn.) -/
+/-- How many times a loop winds around an axis through `c`. It's a whole number, so sampled points along the loop determine
+it. (A line on a cylinder doesn't turn.) -/
 def timesRound (c a : P3) (l : List Coedge) : Int :=
   let (o, k) := (P3.float c, F3.unit (P3.float a))
   let turn := fun (e : Coedge) => if e.edge.curve matches .line .. then 0 else
@@ -240,7 +241,7 @@ def timesRound (c a : P3) (l : List Coedge) : Int :=
     (l.zip (l.drop 1)).foldl (fun s (p, q) => s + ((p.cross q).dot k).atan2 (p.dot q)) (0 : Float)
   (floatRat ((l.foldl (fun s e => s + turn e) 0 / wholeTurn).round)).num
 
-/-- The integral of the height along `a` above `o`, over the turn about it. -/
+/-- The integral of the height above `o` along `a`, with respect to the turn angle about that axis. -/
 def heightTurn (o a : P3) (len : Surd) (c : Coedge) : Val :=
   match c.edge.curve.frame? with
   | none => 0
@@ -253,8 +254,8 @@ def heightTurn (o a : P3) (len : Surd) (c : Coedge) : Val :=
       | _ => flat
     if (a.dot (u.cross w)).sign < 0 then -v else v
 
-/-- The integral of the height above `c` along an edge on the elliptic cylinder of `u` and `w`, over the length of its section:
-`√(|u|² sin² θ + |w|² cos² θ) dθ`, `u` and `w` taken square to each other. -/
+/-- The integral of the height above `c` along an edge on the elliptic cylinder with semi-axes `u` and `w`, with respect to the
+arc length of its cross-section, `√(|u|² sin² θ + |w|² cos² θ) dθ`, with `u` and `w` perpendicular. -/
 def heightAlong (c u w : P3) (e : Coedge) : Res Val := do
   let some (m, u', w') := e.edge.curve.frame? | return 0
   let axis := u.cross w

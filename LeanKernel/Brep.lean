@@ -1,47 +1,48 @@
 /-
-A recipe made into its boundary: faces on surfaces, each bounded by edges that lie on it.
+Converts a recipe into its boundary: faces on surfaces, each bounded by edges that lie on its surface.
 
-Every curve two surfaces cross in is cut where a third meets it. Along a piece between two
-cuts no surface changes sides, so one point of it tells the piece: on each surface that holds
-it, the boundary is there to its left, to its right, both or neither, and it is an edge where
-the two differ. (`cadrs/lean/BRep/Trim.lean`: one decision a piece.) The sides are told at a
-point a step off the edge as small as one likes, by the signs of exact jets.
+Every intersection curve of two surfaces is split where a third surface meets it. No surface
+changes sign along a segment between two splits, so one point of the segment classifies all of
+it: on each surface that contains it, the boundary lies to its left, to its right, on both sides
+or on neither, and the segment is an edge where the two sides differ. (`cadrs/lean/BRep/Trim.lean`:
+one decision per segment.) The sides are decided at a point an arbitrarily small step off the
+edge, from the signs of exact jets.
 -/
 import LeanKernel.Solid
 namespace LeanKernel
 
-/-- An edge's part in a face: the face's surface, whether the face looks out of that surface,
-and whether the edge runs the curve's way with the face on its left, seen from outside. -/
+/-- How an edge bounds a face: the face's surface, whether the face points out of that surface,
+and whether the edge runs in the curve's direction with the face on its left, seen from outside. -/
 structure Use where
   surf : Nat
   out : Bool
   fwd : Bool
 deriving BEq, DecidableEq, Repr, Inhabited
 
-/-- A piece of a curve between two places; a whole circle where there are none. -/
+/-- A segment of a curve between two points; the whole circle where there are none. -/
 structure Edge where
   curve : Curve
   ends : Option (Curve.At × Curve.At)
   uses : List Use
-  /-- Where its ends are, if they are known only nearly: the corners they share with others. -/
+  /-- The positions of its ends, if they are known only approximately: the vertices they share with other edges. -/
   tips : Option (P3 × P3) := none
 deriving Repr, Inhabited
 
 structure Brep where
   surfs : List Surf
   edges : List Edge
-  /-- The whole surfaces that are faces, with no edge: balls and rings. -/
+  /-- Whole surfaces that are faces with no edges: spheres and tori. -/
   whole : List (Nat × Bool)
 deriving Repr, Inhabited
 
-/-- Put in order by an exact test, equal ones once. -/
+/-- Inserts into a list sorted by an exact comparison, keeping equal elements only once. -/
 def insertBy {α : Type} (lt : α → α → Bool) (x : α) : List α → List α
   | [] => [x]
   | y :: rest => if lt x y then x :: y :: rest else if lt y x then y :: insertBy lt x rest else y :: rest
 
 def sortBy {α : Type} (lt : α → α → Bool) (l : List α) : List α := l.foldr (insertBy lt) []
 
-/-- Turns in order from 0 up to a whole one. -/
+/-- Orders angles, given as (cos, sin) pairs, from 0 up to a full turn. -/
 def turnLt (a b : Surd × Surd) : Bool :=
   let half := fun (a : Surd × Surd) =>
     let s := a.2.sign
@@ -49,7 +50,7 @@ def turnLt (a b : Surd × Surd) : Bool :=
   let x := half a; let y := half b
   if x ≠ y then x < y else (a.1 * b.2 - a.2 * b.1).sign > 0
 
-/-- The same of enclosures, where they tell it. -/
+/-- The same comparison on interval enclosures, where they decide it. -/
 def turnLt? (a b : Iv × Iv) : Option Bool := do
   let sign := fun (x : Iv) => if x.lo > 0 then some true else if x.hi < 0 then some false else none
   let x ← sign a.2; let y ← sign b.2
@@ -59,7 +60,7 @@ def turnLt? (a b : Iv × Iv) : Option Bool := do
 def turnFrom {α : Type} [Add α] [Sub α] [Mul α] (a b : α × α) : α × α :=
   (a.1 * b.1 + a.2 * b.2, a.1 * b.2 - a.2 * b.1)
 
-/-- Rational places round a circle, `√`-free: `n` of them to each of eight parts. -/
+/-- Rational points on the unit circle, free of `√`: `n` in each of the eight octants. -/
 def spots (n : Nat) : List (Surd × Surd) :=
   ((List.range n).map fun k =>
     let t : Rat := mkRat ((2 * k + 1 : Nat) : Int) (2 * n)
@@ -69,7 +70,7 @@ def spots (n : Nat) : List (Surd × Surd) :=
     [(c, s), (s, c), (-c, s), (-s, c), (c, -s), (s, -c), (-c, -s), (-s, -c)]).flatten.map
       fun (c, s) => (Surd.ofRat c, Surd.ofRat s)
 
-/-- A place strictly between two turns, going up from `a` to `b`. -/
+/-- A direction strictly between two angles, going counter-clockwise from `a` to `b`. -/
 def between (a b : Surd × Surd) : Option (Surd × Surd) :=
   let to := turnFrom a b
   let whole := to.2.isZero && to.1.sign > 0
@@ -78,7 +79,7 @@ def between (a b : Surd × Surd) : Option (Surd × Surd) :=
   let inside := fun (m : Surd × Surd) =>
     let x := turnFrom near (about m)
     (!x.2.hasZero || turnLt (1, 0) (turnFrom a m)) && (whole || (turnLt? x stop).getD (turnLt (turnFrom a m) to))
-  -- (About half way, where it is less than half a turn.)
+  -- (Roughly half way, when the span is less than half a turn.)
   let half : Option (Surd × Surd) := if to.2.sign ≤ 0 then none else
     let x := near.1 + Iv.ofSurd b.1; let y := near.2 + Iv.ofSurd b.2
     let len := Iv.sqrtHi ((x * x + y * y).hi)
@@ -93,11 +94,11 @@ def between (a b : Surd × Surd) : Option (Surd × Surd) :=
   if half.isSome && !((spots 1 ++ spots 2 ++ spots 4).any inside) then half else
   [1, 2, 4, 16, 64, 1024].findSome? fun n => (spots n).find? inside
 
-/-- A number strictly between two, about half way, in as few digits as tell it from both: what is worked out there is
-no longer than it must be. -/
+/-- A number strictly between two others, near the midpoint, with only as many digits as it takes to separate it from
+both, so that computations there stay as short as possible. -/
 def amid (a b : Surd) : Surd :=
   let m := (a + b) * Surd.ofRat (1 / 2)
-  -- (Steps of no more than a quarter of what is between them.)
+  -- (A grid step of at most a quarter of the gap between them.)
   let wide := (Iv.ofSurd (b - a)).lo
   let k : Nat := if 0 < wide then (1 / wide).ceil.toNat.log2 + 3 else 0
   let q := Surd.ofRat (mkRat ((Iv.ofSurd m).lo * (2 ^ k : Nat)).floor (2 ^ k))
@@ -105,23 +106,23 @@ def amid (a b : Surd) : Surd :=
 
 namespace Brep
 
-/-- A place with its planes as enclosures, made once: what is asked of many boxes. -/
+/-- A `Place` with its planes converted to interval enclosures once, for testing against many boxes. -/
 structure Room where
   box : Option Box
   planes : List (V3 Iv × Iv)
 
 def Room.of (a : Place) : Room := ⟨a.box, a.planes.map fun (n, d) => (V3.of n, Iv.ofSurd d)⟩
-/-- Whether a box may have something of it. -/
+/-- Whether a box may overlap it. -/
 def Room.meets (a : Room) (b : Box) : Bool :=
   (a.box.all fun x => (b.meet x).isSome) && !a.planes.any fun (n, d) => (n.dot b.ivs - d).lo > 0
 
-/-- A curve by short pieces, a box about each: a line no further than some places go, if those have boxes, and a closed
-curve all round. (How many there are tells only how much is found to be out of the way, and nothing of the solid.) None of
-one followed. -/
+/-- A curve as short segments, each with a bounding box: a line only as far as the given places reach, if they have boxes,
+and a closed curve all the way round. (The number of segments affects only how much is found to be out of the way, and
+nothing about the solid.) None for a traced curve. -/
 def pieces (g : Curve) (reach : List Place) : Option (List Box) :=
   let n := 16
   let box := fun (x y z : Iv) => (⟨(x.lo, y.lo, z.lo), (x.hi, y.hi, z.hi)⟩ : Box)
-  -- (Those that run into one another as one: many places may share a stretch.)
+  -- (Overlapping spans merged into one: many places may share a stretch.)
   let merged := fun (spans : List Iv) =>
     (sortBy (fun (s t : Iv) => s.lo < t.lo || s.lo = t.lo && s.hi < t.hi) spans).foldl (init := ([] : List Iv)) fun l t => match l with
       | s :: l => if t.lo ≤ s.hi then ⟨s.lo, max s.hi t.hi⟩ :: l else t :: s :: l
@@ -145,7 +146,7 @@ def pieces (g : Curve) (reach : List Place) : Option (List Box) :=
     return (merged spans).flatMap fun t => (parts n t).map fun t => box (p.x + v.x * t) (p.y + v.y * t) (p.z + v.z * t)
   | .bow c u w back, _ => do
     let boxes ← reach.mapM (·.box)
-    -- (How far along `u`, and along `w`, a place in its plane is from `c`: `t`, and `t²` or `t⁻¹`.)
+    -- (The coordinates along `u` and along `w` of a point in its plane, measured from `c`: `t`, and `t²` or `t⁻¹`.)
     let m := u.cross w
     let along := fun (u w : P3) => let n := m.cross w; ((V3.of (n.smul (n.dot u).inv) : V3 Iv), Iv.ofSurd (n.dot c / n.dot u))
     let (a, b) := (along u w, along w u)
@@ -158,7 +159,7 @@ def pieces (g : Curve) (reach : List Place) : Option (List Box) :=
         if t.hi ≤ 0 || s.hi ≤ 0 then none else
           let t : Iv := ⟨max t.lo (1 / s.hi), if s.lo > 0 then min t.hi (1 / s.lo) else t.hi⟩
           if t.hi < t.lo then none else some t
-    -- (Below one, where its vertex is, it runs along the other asymptote, by even steps of `t⁻¹`.)
+    -- (Below 1, where its vertex is, the branch runs along the other asymptote, so it is split in even steps of `t⁻¹`.)
     return (merged spans).flatMap fun t =>
       if !back then (parts n t).map fun t =>
         let s := t * t
@@ -168,8 +169,8 @@ def pieces (g : Curve) (reach : List Place) : Option (List Box) :=
   | _, some (c, u, w) =>
     let (c, u, w) := ((V3.of c : V3 Iv), (V3.of u : V3 Iv), (V3.of w : V3 Iv))
     some <| (List.range n).flatMap fun (i : Nat) =>
-      -- Half a turn is told by the tangent `t` of half its angle, from -1 to 1: the cosine falls as `t` goes from zero, and
-      -- the sine rises with `t` all the way.
+      -- Half a turn is parametrised by `t`, the tangent of the half angle, from -1 to 1: the cosine falls as `t` moves away
+      -- from zero, and the sine increases with `t` throughout.
       let t : Iv := ⟨mkRat (2 * i : Nat) n - 1, mkRat (2 * i + 2 : Nat) n - 1⟩
       let far := max (t.lo * t.lo) (t.hi * t.hi)
       let close := if t.hasZero then 0 else min (t.lo * t.lo) (t.hi * t.hi)
@@ -178,7 +179,7 @@ def pieces (g : Curve) (reach : List Place) : Option (List Box) :=
       [(cos, sin), (-cos, -sin)].map fun (x, y) =>
         box (c.x + u.x * x + w.x * y) (c.y + u.y * x + w.y * y) (c.z + u.z * x + w.z * y)
   | .cube c v w b, _ => do
-    -- (`t²` is how far along `v` a place in its plane is.)
+    -- (`t²` is the coordinate along `v` of a point in its plane.)
     let boxes ← reach.mapM (·.box)
     let m := (v.cross w).cross w
     let m := m.smul (m.dot v).inv
@@ -194,7 +195,8 @@ def pieces (g : Curve) (reach : List Place) : Option (List Box) :=
       box (c.x + v.x * s + w.x * z) (c.y + v.y * s + w.y * z) (c.z + v.z * s + w.z * z)
   | _, none => none
 
-/-- What a recipe says by as few of the sides as tell it: each is asked for only where those before it leave it open. -/
+/-- Evaluates a rule from as few surface sides as decide it: each side is queried only where the earlier ones leave the
+result open. -/
 def tell (within : Nat → Option Bool) : Rule → Option Bool
   | .lit i flip => (within i).map fun (x : Bool) => x != flip
   | .all l => all l
@@ -225,7 +227,7 @@ where
         | some false => some false
         | _ => none
 
-/-- What a recipe says where some sides are not told: an answer only if all ways agree. -/
+/-- Evaluates a rule where some sides are undecided: an answer only if every choice of those sides agrees. -/
 def settle (rule : Rule) (within : Nat → Option Bool) (n : Nat) : Option Bool :=
   (tell within rule).orElse fun _ =>
   let unknown := (List.range n).filter fun i => (within i).isNone
@@ -238,8 +240,8 @@ def settle (rule : Rule) (within : Nat → Option Bool) (n : Nat) : Option Bool 
       | _, _ => none
   if unknown.length > 6 then none else go unknown fun i => (within i).getD false
 
-/-- Whether the recipe is shown to say the same on either side of surface `i`, whichever sides of
-the surfaces not told are taken. -/
+/-- Whether the rule is shown to give the same result on either side of surface `i`, whatever sides
+are taken for the undecided surfaces. -/
 def idle (rule : Rule) (within : Nat → Option Bool) (n i : Nat) : Bool :=
   if (within i).isSome then true else
     let unknown := (List.range n).filter fun j => j ≠ i && (within j).isNone
@@ -248,11 +250,11 @@ def idle (rule : Rule) (within : Nat → Option Bool) (n i : Nat) : Bool :=
       | k :: rest, f => go rest (fun j => if j = k then true else f j) && go rest (fun j => if j = k then false else f j)
     unknown.length ≤ 6 && go unknown fun j => (within j).getD false
 
-/-- Whether some surfaces are shown to share no point that matters in a place, by halving its
-box: the search of `lean/BRep/Search.lean` in cadrs. A box is cleared where the enclosure over
-it of any one's polynomial has no zero, where it is beyond a plane, or where one of the surfaces `turn`
-bounds nothing all over it, or all but one of `holders` bound nothing there (so that no edge runs
-along the curve they share). `budget` boxes are looked at at most. -/
+/-- Whether some surfaces are shown to share no relevant point in a place, by bisecting its
+box: the search of `lean/BRep/Search.lean` in cadrs. A box is cleared where the enclosure of any
+one surface's polynomial over it has no zero, where it lies beyond a plane, where one of the surfaces
+`turn` bounds nothing anywhere in it, or where all but one of `holders` bound nothing there (so no
+edge runs along the curve they share). At most `budget` boxes are examined. -/
 def apart (tab : List Surf) (rule : Rule) (l turn : List Surf) (planes : List (P3 × Surd)) (budget : Nat) (b : Box)
     (holders : List Surf := []) : Bool :=
   let n := tab.length
@@ -271,12 +273,12 @@ def apart (tab : List Surf) (rule : Rule) (l turn : List Surf) (planes : List (P
         else b.halves.foldl (fun left b => left.bind fun left => go fuel left known b) (some left)
   (go 40 budget (Array.replicate n none) b).isSome
 
-/-- Whether surface `i` is the boundary where the others' sides are as given: not at all, or
-with the solid within it (`some true`) or out of it. -/
+/-- Whether surface `i` is the boundary when the other surfaces' sides are as given: not at all, with
+the solid inside it (`some true`), or with the solid outside it. -/
 def faceAt (rule : Rule) (n i : Nat) (within : Nat → Option Bool) : Option (Option Bool) :=
   match settle rule (fun j => if j = i then some true else within j) n, settle rule (fun j => if j = i then some false else within j) n with
   | some a, some b => some (if a = b then none else some a)
-  -- (It may go by a side not told, and by that alone: the same on either side of this one.)
+  -- (The result may depend on an undecided side, and on that alone: then it is the same on either side of this one.)
   | _, _ => if idle rule (fun j => if j = i then none else within j) n i then some none else none
 
 def told (s : Int) : Option Bool := if s < 0 then some true else if s > 0 then some false else none
@@ -285,10 +287,11 @@ def byTwos {α : Type} : List α → List (List α)
   | x :: y :: rest => [x, y] :: byTwos rest
   | l => l.map ([·])
 
-/-- The faces about a piece by twos, each two with nothing but solid between them: so that it can be an edge
-once for each two, with a face on either side. Two that are one face going on are no edge. `before o x y` is
-whether the face `x` is come to before `y`, going round the edge's way from `o`. (So the solid begins at a face
-the edge runs back along and ends at the next.) Where that is not told they are one edge if there are but two. -/
+/-- Pairs up the faces around a segment so that only solid lies between the two faces of each pair: the segment
+is then an edge once per pair, with a face on either side. A pair that is one face continuing across is not an
+edge. `before o x y` is whether face `x` comes before `y`, going round the edge's direction from `o`. (So the solid
+starts at a face the edge runs backwards along and ends at the next.) Where the order is undecided, the faces form
+one edge if there are only two. -/
 def byWedge {α : Type} (before : α → α → α → Bool) (l : List (Use × α)) : Res (List Use) := do
   let goesOn := fun (u v : Use) => u.surf == v.surf && u.out == v.out
   let round : List Use := match l with
@@ -302,12 +305,12 @@ def byWedge {α : Type} (before : α → α → α → Bool) (l : List (Use × �
   if bent.length > 2 then throw "faces that meet along an edge too closely to be told apart"
   return bent
 
-/-- A piece's part in the faces about it, told at a point of it. -/
+/-- How a segment bounds the faces around it, decided at one point on it. -/
 def usesAt (tab : List Surf) (rule : Rule) (on : List Nat) (p way : P3) : Res (List Use) := do
   let n := tab.length
-  -- (Not on one whose polynomial is zero there but not its own side: a cone's other half.)
+  -- (Not on a surface whose polynomial is zero there but whose own side is not: a cone's other nappe.)
   let on := on.filter fun i => ((tab[i]?).map (·.side p)) = some 0
-  -- (Each told once it is asked for: by an enclosure, where that is enough.)
+  -- (Each side is computed when first asked for: by an enclosure, where that is enough.)
   let about : V3 Iv := V3.of p
   let far : Array (Thunk (Option Bool)) := (tab.zipIdx.map fun ((s, i) : Surf × Nat) =>
     Thunk.mk fun _ => if on.contains i then none else (s.sideIv about).orElse fun _ => told (s.side p)).toArray
@@ -316,24 +319,24 @@ def usesAt (tab : List Surf) (rule : Rule) (on : List Nat) (p way : P3) : Res (L
     let d := (s.grad p).cross way
     let at_ := fun (d : P3) =>
       let q := s.step p d
-      -- (Each told once, however often the recipe asks for it.)
+      -- (Each computed once, however often the rule asks for it.)
       let near : List (Nat × Option Bool) := (on.filter (· ≠ i)).filterMap fun j => (tab[j]?).map fun t => (j, told (t.sideJet q))
       faceAt rule n i fun j => match near.lookup j with
         | some side => side
         | none => (far[j]?).bind fun (t : Thunk (Option Bool)) => t.get
     match at_ d, at_ (-d) with
     | some l, some r =>
-      -- (`d` is to the left of the curve's way seen from out of the surface.)
+      -- (`d` points to the left of the curve's direction, seen from outside the surface.)
       return (match l with | some out => [((⟨i, out, out⟩ : Use), s, d)] | none => []) ++
         (match r with | some out => [(⟨i, out, !out⟩, s, -d)] | none => [])
     | _, _ => throw s!"two surfaces touch too closely to be told apart, about {p}"
   byWedge (fun (_, o) (s, a) (t, b) =>
     let turn := fun (a : P3) => (o.dot a, (o.cross a).dot way)
-    -- (Where they set out alike, by which side of `b`'s surface the other bends to.)
+    -- (Where they start out in the same direction, by which side of `b`'s surface the other curves toward.)
     turnLt (turn a) (turn b) ||
       (!turnLt (turn b) (turn a) && t.sideJet (s.step p a) * ((t.grad p).dot (way.cross b)).sign < 0)) uses.flatten
 
-/-- Which side of the surface `t` a step from `p` along `d` comes to, kept on `s`, in floats. -/
+/-- Which side of surface `t` is reached by a step from `p` along `d`, kept on `s`; in floats. -/
 def sideNear (s t : Surf) (p d : F3) : Int :=
   let g := s.gradF p
   let bend := ((s.poly (alongF p d ⟨0, 0, 0⟩)).c2 : Float)
@@ -350,7 +353,7 @@ def sideNear (s t : Surf) (p d : F3) : Int :=
     if R.sign < 0 then (if k < 0 then -v else 1) else if k < 0 then -1 else v
   | _ => v
 
-/-- The way out of a surface at a point nearly on it. -/
+/-- The outward normal of a surface at a point close to it. -/
 def outward (s : Surf) (p : F3) : F3 :=
   match s with
   | .torus _ _ R _ | .husk _ _ _ _ _ R => if R.sign < 0 then (s.gradF p).smul (-1) else s.gradF p
@@ -358,8 +361,8 @@ def outward (s : Surf) (p : F3) : F3 :=
   | .eave c _ _ a => if (p - P3.float c).dot (P3.float a) > 0 then (s.gradF p).smul (-1) else s.gradF p
   | _ => s.gradF p
 
-/-- Whether a point nearly where a surface's polynomial is zero is by the surface itself, and not by the part of its zeros
-that bounds nothing: a cone's other half, or what of a ring that crosses its axis is within it. -/
+/-- Whether a point close to the zero set of a surface's polynomial lies on the surface itself, and not on the part of
+the zero set that bounds nothing: a cone's other nappe, or the inner part of a torus that crosses its axis. -/
 def ownSheet (s : Surf) (p : F3) : Bool :=
   match s with
   | .cone c a _ => (p - P3.float c).dot (P3.float a) ≥ 0
@@ -367,8 +370,8 @@ def ownSheet (s : Surf) (p : F3) : Bool :=
   | .torus c _ R r => (Surf.twice (α := Float) c R r p ≥ 0) == (R.sign > 0)
   | _ => true
 
-/-- The same of a piece known only nearly, in floats: that it is on the surfaces `on` is taken as
-said, and of each other of them only which way it leaves it counts. -/
+/-- The same for a segment known only approximately, in floats: that it lies on the surfaces `on` is
+taken as given, and for each of the others among them only the side a step off it reaches counts. -/
 def usesNear (tab : List Surf) (rule : Rule) (on : List Nat) (p way : F3) : Res (List Use) := do
   let n := tab.length
   let on := on.filter fun i => (tab[i]?).any (ownSheet · p)
@@ -387,20 +390,20 @@ def usesNear (tab : List Surf) (rule : Rule) (on : List Nat) (p way : F3) : Res 
         (match r with | some out => [(⟨i, out, !out⟩, s, d.smul (-1))] | none => [])
     | _, _ => throw s!"two surfaces touch too closely to be told apart, about {repr p}"
   byWedge (fun (_, o) (s, a) (t, b) =>
-    -- (Any number of a whole turn or more keeps their order.)
+    -- (Adding any amount of a full turn or more keeps their order.)
     let turn := fun (a : F3) => let x := ((o.cross a).dot way).atan2 (o.dot a); if x < -1e-6 then x + 7 else x
     let by_ := turn b - turn a
     if by_.abs > 1e-6 then by_ > 0 else
       let g := (outward t p).dot (way.cross b)
       sideNear s t p a * (if g < 0 then -1 else 1) < 0) uses.flatten
 
-/-- How near two corners found in different ways are to be one, of a solid from 16 to 32 across (`make`), where nothing
-else tells. -/
+/-- How close two vertices found in different ways must be to count as one, for a solid 16 to 32 across (`make`),
+where nothing else decides it. -/
 def oneCorner : Float := 1e-6
 
 def nearly (p q : P3) : Bool := F3.len (P3.float p - P3.float q) < oneCorner
 
-/-- A number all over a box, and how fast it goes up there along each way. -/
+/-- An enclosure of a value over a box, with its rate of increase along each axis there. -/
 structure Slope where
   at_ : Iv
   d : V3 Iv
@@ -411,8 +414,8 @@ instance : Arith Slope where
   mul a b := ⟨a.at_ * b.at_, a.d.smul b.at_ + b.d.smul a.at_⟩
   of a := ⟨Iv.ofSurd a, ⟨Iv.ofRat 0, Iv.ofRat 0, Iv.ofRat 0⟩⟩
 
-/-- Whether some three of these surfaces have no more than one point in common in a box: their ways up are never in
-one plane there, wherever in it each is taken. -/
+/-- Whether some three of these surfaces have at most one common point in a box: their gradients are never coplanar
+there, wherever in the box each is taken. -/
 def alone (l : List Surf) (b : Box) : Bool :=
   let v := b.ivs; let o := Iv.ofRat 0; let i := Iv.ofRat 1
   let up := l.map fun s => (s.poly (⟨⟨v.x, ⟨i, o, o⟩⟩, ⟨v.y, ⟨o, i, o⟩⟩, ⟨v.z, ⟨o, o, i⟩⟩⟩ : V3 Slope)).d

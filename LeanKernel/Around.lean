@@ -1,22 +1,23 @@
 /-
-Solids that are the same all round an axis, and what a tool draws on one that is.
+Solids with rotational symmetry about an axis, and what a tool sweeps over such a solid.
 
-One part of such a solid, between two flat walls from the axis, is all of it: it is worked out by itself, and the rest is
-that part turned (`Net.goneRound`), which is as exact as the part and takes no longer for more of them.
+One sector of such a solid, between two half-planes through the axis, determines all of it: the sector is computed on
+its own, and the rest is that sector rotated (`Net.goneRound`), which is as exact as the sector and costs no more for
+more sectors.
 -/
 import LeanKernel.Carry
 namespace LeanKernel.Net
 open scoped FloatConst
 
-/-- A shape `n` times evenly round a frame's third way. -/
+/-- A shape repeated `n` times, evenly spaced about a frame's z axis. -/
 def Shape.copies (s : Shape) (n : Nat) (f : Frame := {}) : Shape :=
   let turns : Array (Float × Float) := (Array.range n).map fun (k : Nat) => let a := 2 * pi * k.real / n.real; (a.cos, a.sin)
   let put := fun ((c, e) : Float × Float) (p : Pt) => let q := f.back p; f.at_ (c * q.x - e * q.y) (e * q.x + c * q.y) q.z
   ⟨turns.flatMap fun (t : Float × Float) => s.skins.map fun (k : Skin) => (⟨fun u v => put t (k.at_ u v), k.form.map (put t)⟩ : Skin),
     fun p => turns.foldl (init := 1e300) fun (d : Float) ((c, e) : Float × Float) => if d < 0 then d else min d (s.side (put (c, -e) p)), false⟩
 
-/-- A solid that is the same `n` times round a frame's third way, worked out by the part about its first, as far as
-`reach` from the frame's place. If it is not the same, or goes further, it is refused. -/
+/-- A solid with `n`-fold symmetry about a frame's z axis, computed from the sector around its x axis, out to `reach`
+from the frame's origin. If it is not symmetric, or extends further, it is refused. -/
 def Shape.around (s : Shape) (n : Nat) (reach : Float) (f : Frame := {}) : Shape :=
   let a := pi / n.real
   let x := fun (e : Float) => f.x.smul a.cos + f.y.smul (e * a.sin)
@@ -26,17 +27,18 @@ def Shape.around (s : Shape) (n : Nat) (reach : Float) (f : Frame := {}) : Shape
   let (one, two) := (out (-1), out 1)
   let off := fun (p : Pt) => let d := p - f.o; max (d.dot one) (d.dot two)
   let near := (s.skins.map fun (k : Skin) => Task.spawn fun _ =>
-    -- (To both at one place.)
+    -- (Reaches both at the same point.)
     if k.comesTo off && k.comesTo (fun (p : Pt) => max (off p) (s.side p)) then #[k] else #[]).flatMap Task.get
   ⟨near ++ #[wall (-1), wall 1], s.side, .part n⟩
 
-/-- What a body draws as it goes over another, `side`: its faces and its edges that stand out, each told as it is seen
-from there. A face is a place of the body and a moment by three numbers from 0 to 1, which one by one go over the face
-and the time in whatever way it is plainest (a worm that turns is seen to slide, its faces standing still round it);
-where it touches what it draws is found here. An edge is the same by two. What does not come to the other is left out.
-Where the body stands as the motion begins and ends is not drawn: it is for one that goes on as it began, or begins and
-ends clear of the other, and is refused elsewhere, its sheets being open. The side of it all is the body's, at any time of
-the motion. -/
+/-- The volume a body sweeps as it moves over another, `side`: swept from its faces and its protruding edges, each given
+as seen from the moving body. A face is a map from three parameters in [0, 1] to a point of the body and a time; together
+they cover the face and the time span in whatever way is simplest (a rotating worm is treated as sliding, its faces
+stationary around it). The envelope, where the face touches the volume it sweeps, is found here. An edge is the same
+with two parameters. Anything that does not reach the other body is left out. The body's positions at the start and end
+of the motion are not drawn: this is for a motion that continues as it began, or that begins and ends clear of the other
+body, and is refused otherwise, since its surfaces are open. A point is inside the result if it is inside the body at
+any time during the motion. -/
 def Motion.goesOver (m : Motion) (body : Shape) (side : Pt → Float) (faces : Array (Pt → Pt × Float)) (edges : Array (Float → Float → Pt × Float))
     (size : Float) (times : Nat := 2) : Shape :=
   let skins := body.skins
@@ -48,20 +50,20 @@ def Motion.goesOver (m : Motion) (body : Shape) (side : Pt → Float) (faces : A
     if (⟨f, .spline⟩ : Skin).comesTo side then (netted f (size * held)).filter fun (s : Skin) => s.comesTo side else #[]).flatMap Task.get
   let walls := (faces.map fun (f : Pt → Pt × Float) => Task.spawn fun _ =>
     let at_ := fun (p : Pt) => let (q, t) := f p; m.move t q
-    -- (Zero where its three ways are in one plane.)
+    -- (Zero where its three partial derivatives are coplanar.)
     let g := fun (p : Pt) =>
       let h := 1e-3
       let way := fun (d : Pt) => ((at_ (p + d) - at_ (p - d)).smul 8 - (at_ (p + d.smul 2) - at_ (p - d.smul 2))).smul (1 / (12 * h))
       ((way ⟨h, 0, 0⟩).cross (way ⟨0, h, 0⟩)).dot (way ⟨0, 0, h⟩)
-    -- Told by whichever of the numbers it has a branch along.
+    -- Solved along whichever coordinate it has branches along.
     let turned : Array (Pt → Pt) := #[fun p => p, fun p => ⟨p.x, p.z, p.y⟩, fun p => ⟨p.z, p.y, p.x⟩]
     let found := turned.findSome? fun (r : Pt → Pt) =>
       (branches fun (p : Pt) => g (r p)).map fun l => l.map fun (w : Float → Float → Pt) => fun (u v : Float) => r (w u v)
     let parts := match found with | some l => l | none => level3 g 6 6 6
     nets (parts.map fun (w : Float → Float → Pt) => fun (u v : Float) => at_ (w u v))).flatMap Task.get
-  -- (An edge in parts, of which those far off are left out before they are told any closer: not at its middle, along
-  -- which a face may touch. Few, as it is told about where it comes to the other alone: more of them come there in more
-  -- pieces, each crossed with all.)
+  -- (Each edge is split into parts, and those far away are dropped before they are refined further. The split is not at
+  -- the middle, along which a face may touch. There are few parts, as each is refined only where it reaches the other
+  -- body: more parts would reach it in more pieces, each intersected with all the others.)
   let n := 2
   let cut := fun (i : Nat) (u : Float) =>
     let place := fun (i : Nat) => if i = 0 then 0.0 else if i ≥ n then 1.0 else (i.real + 0.17) / n.real

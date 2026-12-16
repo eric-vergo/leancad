@@ -1,5 +1,6 @@
 /-
-A place along a curve as a number: which of two is further on, and whether two found in different ways are one.
+A position along a curve as a number: which of two positions comes later, and whether two positions computed in
+different ways are equal.
 -/
 import Proofs.Meets
 
@@ -7,7 +8,7 @@ open Polynomial
 
 namespace LeanKernel.Num
 
-/-- It is the number `r`. -/
+/-- `x` is the real number `r`. -/
 def Is (x : Num) (r : ℝ) : Prop := match x with
   | .quot n d => n.Fit ∧ d.Fit ∧ 0 < d.val ∧ r = n.val / d.val
   | .root x => x.Is r
@@ -17,8 +18,8 @@ theorem root_quot {x : Alg} {r : ℝ} (h : x.Is r) {n d : Surd} (hn : n.Fit) (hd
   have q := Surd.div_spec hn hd
   rw [Alg.cmpAt_spec h q.1, q.2]
 
-/-- **Two places found in different ways are told to be one just where they are,** and else which comes first: no distance
-within which two are taken for one. -/
+/-- Two positions computed in different ways compare equal exactly when they are equal, and otherwise the comparison
+says which comes first. There is no tolerance within which two positions are treated as one. -/
 theorem cmp_spec {x y : Num} {r s : ℝ} (h : x.Is r) (k : y.Is s) : x.cmp y = (SignType.sign (r - s) : ℤ) := by
   have flip : ∀ a b : ℝ, -(SignType.sign (a - b) : ℤ) = (SignType.sign (b - a) : ℤ) := by
     intro a b; rw [← neg_sub b a, Left.sign_neg]; cases SignType.sign (b - a) <;> rfl
@@ -47,7 +48,7 @@ end LeanKernel.Num
 
 namespace LeanKernel.Curve.At
 
-/-- A place round a closed curve is the number its own tangent of half the angle is. -/
+/-- A position around a closed curve is the tangent of its half angle. -/
 theorem num_spec {c s : Surd} (hc : c.Fit) (hs : s.Fit) (on : c.val ^ 2 + s.val ^ 2 = 1) :
     ∃ t : ℝ, (At.turn c s).num.2.Is t ∧ -1 ≤ t ∧ t ≤ 1 ∧
       let k : ℝ := if (At.turn c s).num.1 then -1 else 1
