@@ -89,4 +89,31 @@ theorem cone_poly {p q s : Surd} (hp : p.Fit) (hq : q.Fit) (hs : s.Fit) (s0 : s.
 
 end
 
+/-- **When `solidly` says so, four of the points are not in one plane.** -/
+theorem solidly_spec {l : List P3} (fit : ∀ x ∈ l, x.Fit) (h : Solid.solidly l = true) :
+    ∃ p ∈ l, ∃ q ∈ l, ∃ r ∈ l, ∃ s ∈ l,
+      (q.real - p.real).dot ((r.real - p.real).cross (s.real - p.real)) ≠ 0 := by
+  cases l with
+  | nil => simp [Solid.solidly] at h
+  | cons p l =>
+  simp only [Solid.solidly] at h
+  split at h
+  · cases h
+  rename_i q hq
+  split at h
+  · cases h
+  rename_i r hr
+  obtain ⟨s, ms, e⟩ := List.any_eq_true.1 h
+  have mq := List.mem_of_find?_eq_some hq; have mr := List.mem_of_find?_eq_some hr
+  have fp := fit p (List.mem_cons_self ..)
+  have fq := fit q (List.mem_cons_of_mem _ mq); have fr := fit r (List.mem_cons_of_mem _ mr)
+  have fs := fit s (List.mem_cons_of_mem _ ms)
+  refine ⟨p, List.mem_cons_self .., q, List.mem_cons_of_mem _ mq, r, List.mem_cons_of_mem _ mr, s,
+    List.mem_cons_of_mem _ ms, fun z => ?_⟩
+  have f := fit_dot (fit_sub3 fq fp) (fit_cross (fit_sub3 fr fp) (fit_sub3 fs fp))
+  have : (V3.dot (q - p) (V3.cross (r - p) (s - p))).isZero = true := by
+    rw [isZero_spec f, real_dot (fit_sub3 fq fp) (fit_cross (fit_sub3 fr fp) (fit_sub3 fs fp)),
+      real_cross (fit_sub3 fr fp) (fit_sub3 fs fp), real_sub3, real_sub3, real_sub3]; exact z
+  simp [this] at e
+
 end LeanKernel
