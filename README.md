@@ -27,7 +27,7 @@ cd proofs && lake build           # what is proved of it, with Mathlib
 | `Surd.lean` | Numbers: sums of `q √n`, and `a + b√r` of such as deep as they come, with exact signs, quotients and roots |
 | `Interval.lean`, `Integral.lean`, `Val.lean` | Enclosures; elliptic integrals, enclosed by power series to as many bits as are asked for; measures in `π`, roots, arc cosines and such integrals |
 | `Alg.lean` | Roots of polynomials of any degree, each kept as its polynomial and two rationals about it: how many, their order, and the sign of another polynomial at one, all exact |
-| `Surf.lean`, `Curve.lean` | Planes, balls, cylinders, cones, tori, quadrics of revolution, elliptic and parabolic cylinders, leaning cones, ellipsoids, spheroids' parallels, saddles; the lines, circles, ellipses, parabolas and hyperbolas they cross in |
+| `Surf.lean`, `Curve.lean` | Planes, balls, cylinders, cones, tori, quadrics of revolution, elliptic and parabolic cylinders, leaning cones, ellipsoids, what is within a distance of a spheroid or an ellipse, saddles; the lines, circles, ellipses, parabolas and hyperbolas they cross in |
 | `Trace.lean` | Crossings that are none of these, from the roots one surface's polynomial has on the other's lines or circles |
 | `Solid.lean` | A solid as a recipe: within these surfaces, united, met, cut |
 | `Bounds.lean` | Two numbers a solid's volume lies between, for any recipe |
@@ -139,8 +139,8 @@ Proved, on Lean's three standard axioms (`proofs/`):
   defines volume.
 
 Not proved: that the kernel uses no root rounded (it keeps some as rationals near them); where surfaces cross and what meets them; the trim and the measures in general;
-any area; the STEP writer (which writes a crossing that is no conic, and what is turned to a spheroid's parallel, by splines
-within 10⁻¹¹ of the size of it). These are tested, not proved: by brep-bench, and by `Tests.lean`, which
+any area; the STEP writer (which writes a crossing that is no conic, and what an ellipse's parallel bounds, by splines
+within about 10⁻¹¹ of the size of it). These are tested, not proved: by brep-bench, and by `Tests.lean`, which
 holds parts that touch to their exact volumes and random pairs of solids to laws of volume, and whose
 STEP files are checked by Open CASCADE. CI runs `Tests.lean` on every pull request, and brep-bench on what is merged to main.
 [What main passes now](https://netrondev.github.io/leancad/kernel.html?k=leancad), and
@@ -212,8 +212,8 @@ met. Each place is still handed on as a rational near it, so a corner there is k
 - The root of a number that is below zero.
 - Some places where surfaces touch so closely that their sides are not told. One is a cylinder whose flat
   end just touches the side of another ([#2](https://github.com/netrondev/leancad/issues/2)).
-- Growing a spheroid or an elliptic cylinder.
-
+- Growing an elliptic cylinder that is cut aslant, and cutting what is told by an ellipse's parallel (a spheroid or an elliptic
+  cylinder grown or shrunk, a cylinder cut aslant and grown) anywhere but along it or past it.
 - An edge rounded or bevelled wider than its faces, an outline, a ball or a cone of no size, and any solid whose boundary, as
   found, does not close.
 

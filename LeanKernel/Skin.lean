@@ -378,8 +378,45 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : B
     return some (bounded (.sphere p (t * t), false) (at_.flatMap (·.2.1)) (limits.map fun d => (.plane d (d.dot p), false)) (some ((Box.point p).grow (up t))))
   return slabs ++ tubes ++ balls
 
+/-- Every point within `t` of a round or an elliptic cylinder between two flat ends, however they lean; none where it is not one.
+Those by the wall are in the wall moved out, up to the planes through the places on it that are nearest to the ends' edges; and those
+by an end past such a plane are no further than `t` from the end itself. -/
+def grownRod (sides : List (Surf × Bool)) (t : Surd) : Res (Option Solid) := do
+  let flats := sides.filterMap fun | (.plane n d, flip) => some (if flip then (-n, -d) else (n, d)) | _ => none
+  let walls := sides.filter fun (s, _) => !(s matches .plane ..)
+  let ([(wall, false)], [_, _]) := (walls, flats) | return none
+  let along ← match wall with
+    | .cyl _ a _ => pure a
+    | .tube _ u w => pure (u.cross w)
+    | _ => return none
+  let b ← Brep.make (prim sides none)
+  if b.edges.length ≠ 2 || b.edges.any (·.ends.isSome) then return none
+  let some moved ← Solid.Surf.out wall t | return none
+  let side := fun (n p : P3) => (Surf.plane n (n.dot p), false)
+  let ends ← flats.mapM fun (n, d) => do
+    let some e := b.edges.find? fun e => ((e.curve.meets (.plane n d)).toOption.any (·.isNone)) | throw "an end with no edge"
+    let some (c, u, w) := e.curve.frame? | throw "an end with no round edge"
+    if let .circle _ a _ _ r2 := e.curve then
+      let r ← rootOf "a cylinder's radius" r2
+      let len ← rootOf "a plane's normal" (n.dot n)
+      let round := prim [(.torus c a r t, false), side (-n) c] (some ((Box.point c).grow (up (r + t))))
+      let flat := prim [(.cyl c a r2, false), side (-n) c, (.plane n (d + t * len), false)] (some ((Box.point c).grow (up (r + t))))
+      return ((n, c), [round, flat])
+    let (u, w) ← squared u w
+    let (u, w) := if (u.dot u - w.dot w).sign < 0 then (w, -u) else (u, w)
+    let s := t / (← rootOf "an ellipse's half axis" (u.dot u))
+    -- (Square across an elliptic wall the plane is the end's own.)
+    let m ← if n.parallel along then pure n else do
+      let some (_, x, y) := (← Curve.plateRims u w s).find? fun (a, _) => a.parallel along | throw "an elliptic cylinder cut aslant and grown is not done"
+      let m := x.cross y
+      pure (if (m.dot n).sign < 0 then -m else m)
+    return ((m, c), [prim [(.plate c u w s, false), side (-m) c] (some (Surf.huskBox c u w false s))])
+  return some (unions (prim ((moved, false) :: ends.map fun ((m, c), _) => side m c) none :: ends.flatMap (·.2)))
+
 /-- Every point within `t` of the solid. -/
 def grown (s : Solid) (t : Surd) : Res Solid := do
+  if let prim sides _ := s then
+    if let some x ← grownRod sides t then return x
   return unions (s :: (← near (← Brep.make s) t false fun _ => true))
 
 /-- Every point of the solid at least `t` from its outside. -/

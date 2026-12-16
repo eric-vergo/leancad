@@ -87,6 +87,8 @@ inductive Surf where
   shorter half axis's square to the longer's. With `v` nothing it is as far from the cylinder drawn along `u × w` over the ellipse of
   `u` and `w`, `u` the longer. -/
   | husk (c u v w : P3) (long : Bool) (s : Surd)
+  /-- no further from the flat plate within the ellipse of `u`, the longer half axis, and `w` about `c` than `s` times `u` -/
+  | plate (c u w : P3) (s : Surd)
   /-- below the saddle `c + x u + y v + x y w`, `w` the way up: `u`, `v` and `w` square to one
   another, and the surface written where `x` and `y` are from -1 to 1 -/
   | saddle (c u v w : P3)
@@ -95,17 +97,17 @@ deriving BEq, DecidableEq, Repr, Inhabited
 namespace Surf
 variable {α : Type} [Arith α]
 
-/-- How a place is to the parallel of an ellipse at `s`, the ellipse's longer half axis 1 and its shorter one's square `k`. The place's
+/-- How a place is to the parallel of an ellipse at the root of `e`, the ellipse's longer half axis 1 and its shorter one's square `k`. The place's
 coordinates squared, to the half axis along each, are `a` (along the longer) and `b`.
 The square of its distance is the greatest value of `a t / (1 + t) + k b t / (k + t) - t` above `t = -k`, where that bends down all
-along. So it is more than `s²` if that less `s²`, times `(1 + t) (k + t)`, has two roots there: a cubic `-x³ + c₂ x² + c₁ x + c₀` of
+along. So it is more than `e` if that less `e`, times `(1 + t) (k + t)`, has two roots there: a cubic `-x³ + c₂ x² + c₁ x + c₀` of
 `x = t + k`, which has its third below. Given are its discriminant, which tells whether it has three; whether the place is out of the
 ellipse; and `c₂`, `c₁` and `c₀`, whose signs then tell how many are above zero (Descartes). -/
-def parallel (a b : α) (k s : Surd) : α × α × α × α × α :=
+def parallel (a b : α) (k : Surd) (e : α) : α × α × α × α × α :=
   let of : Surd → α := Arith.of
   let kb := of k * b
-  let c2 := a + kb + of (2 * k - 1 - s * s)
-  let c1 := kb * of (1 - 2 * k) - of k * a + of ((k - s * s) * (1 - k))
+  let c2 := a + kb + of (2 * k - 1) - e
+  let c1 := kb * of (1 - 2 * k) - of k * a + (of k - e) * of (1 - k)
   let c0 := kb * of (k * (k - 1))
   (c2 * c2 * (c1 * c1) + of 4 * (c1 * (c1 * c1)) - of 4 * (c2 * (c2 * c2) * c0) - of 18 * (c2 * c1 * c0) - of 27 * (c0 * c0),
     a + b - of 1, c2, c1, c0)
@@ -115,7 +117,17 @@ def husked (u v w : P3) (long : Bool) (s : Surd) (d : V3 α) : α × α × α ×
   let x := Arith.of (1 / u.dot u) * (V3.of u).dot d
   let y := Arith.of (1 / v.dot v) * (V3.of v).dot d
   let z := Arith.of (1 / w.dot w) * (V3.of w).dot d
-  if long then parallel (z * z) (x * x + y * y) (u.dot u / w.dot w) s else parallel (x * x + y * y) (z * z) (w.dot w / u.dot u) s
+  if long then parallel (z * z) (x * x + y * y) (u.dot u / w.dot w) (Arith.of (s * s)) else parallel (x * x + y * y) (z * z) (w.dot w / u.dot u) (Arith.of (s * s))
+
+/-- `parallel` of a place `d` from a plate's middle, where that lies over the plane of the plate: as far from its brim as `s` is as far
+in the plane as the root of the last of these, which is above zero under that height. -/
+def plated (u w : P3) (s : Surd) (d : V3 α) : (α × α × α × α × α) × α :=
+  let n := u.cross w
+  let x := Arith.of (1 / u.dot u) * (V3.of u).dot d
+  let y := Arith.of (1 / w.dot w) * (V3.of w).dot d
+  let z := (V3.of n).dot d
+  let e := Arith.of (s * s) - Arith.of (1 / (n.dot n * u.dot u)) * (z * z)
+  (parallel (x * x) (y * y) (w.dot w / u.dot u) e, e)
 
 /-- The side of a parallel by the signs of those five, `inner` one within the ellipse. Where the cubic has a double root at zero,
 the parallel has a lone point in its zeros that is not of it, unless there is nothing above. -/
@@ -178,6 +190,8 @@ def poly (s : Surf) (p' : V3 α) : α :=
     let z := of (1 / w.dot w) * (V3.of w).dot d
     x * x + y * y + z * z - of 1
   | husk c u v w long s => (husked u v w long s (p' - V3.of c)).1
+  -- (With the two planes of it: nothing all over it, and more than that.)
+  | plate c u w s => let t := plated u w s (p' - V3.of c); t.1.1 * t.2
   | saddle c u v w =>
     let d := p' - V3.of c
     let x := of (1 / u.dot u) * (V3.of u).dot d
@@ -190,6 +204,10 @@ there. -/
 def twice (c : P3) (R r : Surd) (p : V3 α) : α :=
   let w := p - V3.of c
   w.dot w + Arith.of (R * R - r * r)
+
+/-- The side of a plate's: over the plate by the height, and else by how far its brim is. -/
+def plateSide {σ : Type} [Neg σ] [OfNat σ 0] [OfNat σ 1] [DecidableEq σ] (v out c2 c1 c0 e : σ) : σ :=
+  if out = 1 then huskSide false v 1 c2 c1 c0 else -e
 
 /-- -1 within the surface's solid, 1 out of it, 0 on the surface. -/
 def side (s : Surf) (p : P3) : Int :=
@@ -204,6 +222,9 @@ def side (s : Surf) (p : P3) : Int :=
   | husk c u v w long s =>
     let (v, o, c2, c1, c0) := husked u v w long s (p - V3.of c)
     huskSide (decide (s.sign < 0)) v.sign o.sign c2.sign c1.sign c0.sign
+  | plate c u w s =>
+    let ((v, o, c2, c1, c0), e) := plated u w s (p - V3.of c)
+    plateSide v.sign o.sign c2.sign c1.sign c0.sign e.sign
   | _ => v
 
 /-- The same of a point moved by as little as one likes. -/
@@ -219,6 +240,9 @@ def sideJet (s : Surf) (p : V3 Jet) : Int :=
   | husk c u v w long s =>
     let (v, o, c2, c1, c0) := husked u v w long s (p - V3.of c)
     huskSide (decide (s.sign < 0)) v.sign o.sign c2.sign c1.sign c0.sign
+  | plate c u w s =>
+    let ((v, o, c2, c1, c0), e) := plated u w s (p - V3.of c)
+    plateSide v.sign o.sign c2.sign c1.sign c0.sign e.sign
   | _ => v
 
 def along (p d e : P3) : V3 Jet := ⟨⟨p.x, d.x, e.x⟩, ⟨p.y, d.y, e.y⟩, ⟨p.z, d.z, e.z⟩⟩
@@ -231,6 +255,7 @@ def grad (s : Surf) (p : P3) : P3 :=
   match s with
   | torus _ _ R _ => if R.sign < 0 then -g else g
   | husk _ _ _ _ _ s => if s.sign < 0 then -g else g
+  | plate c u w s => let out : Int := (plated u w s (p - V3.of c)).1.2.1.sign; if out ≤ 0 then -g else g
   | _ => g
 
 /-- A step from `p`, on the surface, along `d`, tangent to it, kept on it to second order. -/
@@ -256,14 +281,14 @@ def same (s t : Surf) : Option Bool :=
   | tube c u w, tube c' u' w' =>
     if ((c - c').dot u).isZero && ((c - c').dot w).isZero && (u == u' || u == -u') && (w == w' || w == -w')
     then some false else none
-  | egg .., egg .. | saddle .., saddle .. | trough .., trough .. | horn .., horn .. | husk .., husk .. => if s == t then some false else none
+  | egg .., egg .. | saddle .., saddle .. | trough .., trough .. | horn .., horn .. | husk .., husk .. | plate .., plate .. => if s == t then some false else none
   | _, _ => none
 
 def kind : Surf → String
   | plane .. => "plane" | sphere .. => "sphere" | cyl .. => "cylinder"
   | cone .. => "cone" | torus .. => "torus" | quad .. => "quadric" | tube .. => "elliptic cylinder" | trough .. => "parabolic cylinder" | horn .. => "oblique cone"
   | egg .. => "ellipsoid" | saddle .. => "saddle"
-  | husk .. => "parallel of an ellipse"
+  | husk .. => "parallel of an ellipse" | plate .. => "parallel of an elliptic plate"
 
 end Surf
 
@@ -280,6 +305,12 @@ def Surf.sideIv (s : Surf) (p : V3 Iv) : Option Bool :=
     if R.sign > 0 then
       if k.hi < 0 || v.hi < 0 then some true else if v.lo > 0 && k.lo > 0 then some false else none
     else if k.lo > 0 || v.hi < 0 then some false else if k.hi < 0 && v.lo > 0 then some true else none
+  | .plate c u w s =>
+    let ((v, o, c2, c1, _), e) := Surf.plated u w s (p - V3.of c)
+    if o.hi < 0 then if e.lo > 0 then some true else if e.hi < 0 then some false else none
+    else if o.lo > 0 then
+      if v.hi < 0 || (c2.hi < 0 && c1.hi < 0) then some true else if v.lo > 0 && (c2.lo > 0 || c1.lo > 0) then some false else none
+    else none
   | .husk c u v w long s =>
     let (v, o, c2, c1, _) := Surf.husked u v w long s (p - V3.of c)
     let far := v.lo > 0 && (c2.lo > 0 || c1.lo > 0)

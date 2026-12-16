@@ -217,11 +217,13 @@ import BrepBench.offset.box_shrunk
 import BrepBench.offset.box_with_a_spheroidal_cavity_grown
 import BrepBench.offset.box_with_a_spheroidal_cavity_shrunk
 import BrepBench.offset.cone_grown
+import BrepBench.offset.cylinder_cut_at_thirty_degrees_grown
 import BrepBench.offset.cylinder_grown
 import BrepBench.offset.drilled_plate_grown
 import BrepBench.offset.drilled_plate_grown_by_its_hole
 import BrepBench.offset.drilled_plate_grown_past_its_hole
 import BrepBench.offset.dumbbell_split
+import BrepBench.offset.elliptic_cylinder_grown
 import BrepBench.offset.elliptic_cylinder_shrunk
 import BrepBench.offset.filleted_ball_on_plate_grown_past_its_fillet
 import BrepBench.offset.filleted_ball_on_plate_grown_twice_its_fillet
@@ -231,6 +233,7 @@ import BrepBench.offset.filleted_cone_boss_grown_past_its_fillet
 import BrepBench.offset.filleted_cone_boss_grown_twice_its_fillet
 import BrepBench.offset.filleted_post_grown_past_its_fillet
 import BrepBench.offset.flanged_drum_shrunk
+import BrepBench.offset.flat_elliptic_cylinder_grown
 import BrepBench.offset.frustum_top_rounded_shrunk_past_its_round
 import BrepBench.offset.grooved_drum_grown
 import BrepBench.offset.l_block_grown
@@ -250,6 +253,12 @@ import BrepBench.offset.rounded_frustum_shrunk_to_a_stub
 import BrepBench.offset.rounded_hemisphere_shrunk_past_its_round
 import BrepBench.offset.rounded_puck_shrunk_by_its_rounds
 import BrepBench.offset.rounded_puck_shrunk_past_its_rounds
+import BrepBench.offset.slant_cut_cylinder_grown
+import BrepBench.offset.slant_cut_cylinder_grown_by_a_half
+import BrepBench.offset.slant_cut_cylinder_grown_by_four
+import BrepBench.offset.slant_cut_cylinder_grown_by_one_and_a_half
+import BrepBench.offset.slant_cut_cylinder_grown_by_two
+import BrepBench.offset.slant_cut_cylinder_grown_past_its_ellipse_curvature
 import BrepBench.offset.square_pocketed_block_grown
 import BrepBench.offset.tetrahedron_grown
 import BrepBench.offset.torus_grown_past_its_hole
@@ -700,11 +709,13 @@ def all : List Case := case_files
   offset.box_with_a_spheroidal_cavity_grown
   offset.box_with_a_spheroidal_cavity_shrunk
   offset.cone_grown
+  offset.cylinder_cut_at_thirty_degrees_grown
   offset.cylinder_grown
   offset.drilled_plate_grown
   offset.drilled_plate_grown_by_its_hole
   offset.drilled_plate_grown_past_its_hole
   offset.dumbbell_split
+  offset.elliptic_cylinder_grown
   offset.elliptic_cylinder_shrunk
   offset.filleted_ball_on_plate_grown_past_its_fillet
   offset.filleted_ball_on_plate_grown_twice_its_fillet
@@ -714,6 +725,7 @@ def all : List Case := case_files
   offset.filleted_cone_boss_grown_twice_its_fillet
   offset.filleted_post_grown_past_its_fillet
   offset.flanged_drum_shrunk
+  offset.flat_elliptic_cylinder_grown
   offset.frustum_top_rounded_shrunk_past_its_round
   offset.grooved_drum_grown
   offset.l_block_grown
@@ -733,6 +745,12 @@ def all : List Case := case_files
   offset.rounded_hemisphere_shrunk_past_its_round
   offset.rounded_puck_shrunk_by_its_rounds
   offset.rounded_puck_shrunk_past_its_rounds
+  offset.slant_cut_cylinder_grown
+  offset.slant_cut_cylinder_grown_by_a_half
+  offset.slant_cut_cylinder_grown_by_four
+  offset.slant_cut_cylinder_grown_by_one_and_a_half
+  offset.slant_cut_cylinder_grown_by_two
+  offset.slant_cut_cylinder_grown_past_its_ellipse_curvature
   offset.square_pocketed_block_grown
   offset.tetrahedron_grown
   offset.torus_grown_past_its_hole

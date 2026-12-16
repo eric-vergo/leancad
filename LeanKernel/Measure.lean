@@ -629,7 +629,9 @@ through `c`, the face is then the half to one side of that plane: the other half
 where another surface only touches it, is a slit and parts nothing.) -/
 def halved (f : Face) (c : P3) : Bool :=
   let all := f.loops.flatten
-  all.all (fun e => (all.filter fun d => { d with fwd := e.fwd }.is e).length = 1) && match all.mapM (·.edge.curve.frame?) with
+  all.all (fun e => (all.filter fun d => { d with fwd := e.fwd }.is e).length = 1) && match all.mapM (fun e => match e.edge.curve with
+    | .beside c u w _ => some (c, u, w)
+    | g => g.frame?) with
   | some l@((_, u, w) :: _) => let n := u.cross w; l.all fun (o, u, w) => n.parallel (u.cross w) && (n.dot (o - c)).isZero
   | _ => false
 
@@ -714,6 +716,17 @@ def measure (f : Face) : Res Part := do
     let way : Surd := if ((u.cross w).dot m).sign > 0 then 1 else -1
     let area := Val.sum (← all.mapM (sliceFrom c u w m))
     return ⟨vector, some (signed f.out (Val.ofSurd (-way) * area)), 0, c, if f.loops.length = 1 then 1 else bands (f.loops.map fun l => timesRound c (u.cross w) l ≠ 0) true⟩
+  | .plate c u w s =>
+    -- (Steiner, of a thing of no thickness: a plane through its middle halves it.)
+    let half := f.halved c
+    if !(all.isEmpty || half) then throw "a plate's parallel with an edge that is not about its middle is not measured"
+    let share : Surd := if half then Surd.ofRat (1 / 2) else 1
+    let (l, _) ← besideOf u w 0
+    let plate := Val.ofSurd (← rootOf "an ellipse's area" (u.dot u * w.dot w)) * Val.pi
+    let d := s * (← rootOf "an ellipse's half axis" (u.dot u))
+    let area := 2 * plate + Val.ofSurd d * Val.pi * l + Val.ofSurd (4 * d * d) * Val.pi
+    let volume := Val.ofSurd (2 * d) * plate + Val.ofSurd (d * d / 2) * Val.pi * l + Val.ofSurd (4 * d * d * d / 3) * Val.pi
+    return ⟨vector, some (Val.ofSurd share * area), signed f.out (Val.ofSurd (3 * share) * volume), c, 1⟩
   | .husk c u v w long s =>
     if v.isZero then
       -- Between sections square across it: so much longer than its ellipse all along.
@@ -844,7 +857,7 @@ def Brep.measure (b : Brep) : Res Report := do
   let parts ← faces.mapM fun f => do return (f.surf.kind, ← f.measure)
   let third := fun (p : Face.Part) =>
     Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of p.centre).dot p.vector + p.about)
-  let kinds := ["plane", "cylinder", "cone", "sphere", "torus", "quadric", "elliptic cylinder", "parabolic cylinder", "oblique cone", "parallel of an ellipse", "ellipsoid", "saddle"].filterMap fun k =>
+  let kinds := ["plane", "cylinder", "cone", "sphere", "torus", "quadric", "elliptic cylinder", "parabolic cylinder", "oblique cone", "parallel of an ellipse", "parallel of an elliptic plate", "ellipsoid", "saddle"].filterMap fun k =>
     let n : Int := (parts.filter (·.1 = k)).foldl (fun n p => n + p.2.parts) 0
     if n = 0 then none else some (k, n)
   return ⟨Val.sum (parts.map fun p => third p.2), (parts.mapM fun (p : String × Face.Part) => p.2.area).map Val.sum, kinds,

@@ -88,7 +88,7 @@ inductive Held where
   | quad (c a : F3) (j k q p : Float)
   /-- `x² + y² + g z² - e`, or `z - x y`, of `x = i (u · w)`, `y = j (v · w)`, `z = k (t · w)` -/
   | axes (c u v t : F3) (i j k g e : Float) (saddle : Bool)
-  /-- A spheroid's parallel, its numbers as they are. -/
+  /-- What is told by an ellipse's parallel, its numbers as they are. -/
   | husk (s : Surf)
 
 def Surf.held (s : Surf) : Held :=
@@ -116,7 +116,7 @@ def Surf.held (s : Surf) : Held :=
     .axes (P3.float c) (P3.float (w.cross m)) (P3.float (m.cross u)) (P3.float (u.cross w)) k k k (-1) 0 false
   | .egg c u v w => .axes (P3.float c) (P3.float u) (P3.float v) (P3.float w)
       (Surd.float (1 / u.dot u)) (Surd.float (1 / v.dot v)) (Surd.float (1 / w.dot w)) 1 1 false
-  | .husk .. => .husk s
+  | .husk .. | .plate .. => .husk s
   | .saddle c u v w => .axes (P3.float c) (P3.float u) (P3.float v) (P3.float w)
       (Surd.float (1 / u.dot u)) (Surd.float (1 / v.dot v)) (Surd.float (1 / w.dot w)) 1 1 true
 
@@ -368,6 +368,11 @@ def Surf.sheet (s : Surf) (b : Box) : Chart :=
   | .horn c u w m =>
     let (c, u, w, m) := (P3.float c, P3.float u, P3.float w, P3.float m)
     ⟨fun t => line c (F3.unit (m + u.smul (t + off).cos + w.smul (t + off).sin)), 0, tau⟩
+  | .plate c u w s =>
+    -- (Round it, from the middle of the one flat side over the brim to that of the other.)
+    let (c, u, w) := (P3.float c, P3.float u, P3.float w)
+    let up := (F3.unit (u.cross w)).smul (Surd.float s * F3.len u)
+    ⟨fun t => let k := min 1 (t.cos * 2); .ring (c + up.smul (if t > 0 then 1 else -1)) (u.smul k) (w.smul k), -tau / 4, tau / 4⟩
   | .husk c u v w long s =>
     let (c, u, v, w) := (P3.float c, P3.float u, P3.float v, P3.float w)
     let (a, b) := (F3.len u, F3.len w); let d := Surd.float s * (if long then b else a)
@@ -566,7 +571,7 @@ def arcsOf (s t : Surf) (b : Box) : List Arc := Id.run do
 /-- Which of two surfaces is followed by its own lines or circles: one the other meets in few
 places, and with no end or tip of its own where that can be. -/
 def Surf.rank : Surf → Nat
-  | .cyl .. => 0 | .tube .. | .trough .. => 0 | .torus .. => 2 | .quad .. => 3 | .cone .. | .horn .. => 1 | .sphere .. => 4 | .plane .. => 5 | .egg .. => 4 | .saddle .. => 6 | .husk .. => 4
+  | .cyl .. => 0 | .tube .. | .trough .. => 0 | .torus .. => 2 | .quad .. => 3 | .cone .. | .horn .. => 1 | .sphere .. => 4 | .plane .. => 5 | .egg .. => 4 | .saddle .. => 6 | .husk .. | .plate .. => 4
 
 def traced (s t : Surf) (b : Box) : List Arc :=
   let first : Bool := match s, t with

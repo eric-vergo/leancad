@@ -59,6 +59,19 @@ def ovalDrum (a b : Surd) : Solid :=
 /-- How long such an ellipse is. -/
 def oval (a b : Surd) : Val := 2 * (Val.swing .one (b * b - a * a) 0 (a * a) (-1) 1).toOption.getD 0
 
+/-- What grows by `d` from a convex solid of the volume `v`, the area `s` and half its edges' and faces' bend `m` (Steiner). -/
+def steiner (v s m : Val) (d : Surd) : Val := v + d * s + (d * d) * m + (4 * d * d * d / 3) * π
+def steinerArea (s m : Val) (d : Surd) : Val := s + (2 * d) * m + (4 * d * d) * π
+
+/-- The cylinder of radius 3 from z = -10 up to the plane through the origin that leans by an angle of this cosine and sine. -/
+def slantCut (cos sin : Surd) : Solid :=
+  prim [(.cyl o zAxis 9, false), (.plane (-zAxis) 10, false), (.plane (vec (-sin) 0 cos) 0, false)] (some ⟨(-3, -3, -10), (3, 3, 9)⟩)
+/-- Its area, and its bend: 10 π of the wall, 3 π² / 2 of the foot's rim, and of the slanted rim half of what the angle between the
+two faces' ways out comes to along it: at each place and the one across from it that is half a turn together, so it is `π / 4` times
+how long the rim is. -/
+def slantArea (cos : Surd) : Val := 69 * π + (9 / cos) * π
+def slantBend (cos : Surd) : Val := 10 * π + (3 / 2 : Surd) * π * π + (1 / 4 : Surd) * π * oval (3 / cos) 3
+
 /-- The flat spheroid's area (6 about, 3 up), and half of what its two bends come to over it; and the long one's (3 and 6). -/
 def flatArea : Val := 72 * π + 12 * √3 * π * ln (2 + √3)
 def flatBend : Val := 6 * π + 8 * √3 * π * π / 3

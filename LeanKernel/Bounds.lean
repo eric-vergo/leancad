@@ -47,12 +47,12 @@ def halfShare (x y z t : Rat) : Rat :=
   along (along (along cube z) y) x t / 8
 
 /-- Whether a surface's side is the sign of its polynomial all over a box: not where a cone's other half, or what of a ring
-is within it, may be, nor taken to be so of a spheroid's parallel. -/
+is within it, may be, nor taken to be so of what is told by an ellipse's parallel. -/
 def Surf.plain (s : Surf) (p : V3 Iv) : Bool :=
   match s with
   | .cone c a _ => ((V3.of a).dot (p - V3.of c) : Iv).lo ≥ 0
   | .torus c _ R r => R.sign > 0 && (Surf.twice c R r p : Iv).lo ≥ 0
-  | .husk .. => false
+  | .husk .. | .plate .. => false
   | _ => true
 
 /-- No more and no less than the share of a box that is within a surface, or out of it if `flip`. -/

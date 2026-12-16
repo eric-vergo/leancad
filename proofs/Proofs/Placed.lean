@@ -90,25 +90,23 @@ theorem val_inv {x : Surd} (h : x.Fit) : (1 / x).val = 1 / x.val := by
 end
 
 /-- What a parallel is told by depends on the half axes' ratio only as a number. -/
-theorem parallel_same {a b : ℝ} {k l s : Surd} (hk : k.Fit) (hl : l.Fit) (hs : s.Fit) (e : k.val = l.val) :
-    Surf.parallel a b k s = Surf.parallel a b l s := by
+theorem parallel_same {a b e : ℝ} {k l : Surd} (hk : k.Fit) (hl : l.Fit) (h : k.val = l.val) :
+    Surf.parallel a b k e = Surf.parallel a b l e := by
   have one : (1 : Surd).Fit := Surd.fit_ofRat 1
   have two : (2 : Surd).Fit := Surd.fit_ofRat 2
-  have ss := (Surd.mul_fit hs hs).1
   have m := fun {x y : Surd} (h : x.Fit) (k : y.Fit) => Surd.val_mul h.real k.real
-  have t : ∀ {k : Surd}, k.Fit → (2 * k - 1 - s * s).val = (2 : Surd).val * k.val - (1 : Surd).val - s.val * s.val ∧
-      (1 - 2 * k).val = (1 : Surd).val - (2 : Surd).val * k.val ∧
-      ((k - s * s) * (1 - k)).val = (k.val - s.val * s.val) * ((1 : Surd).val - k.val) ∧
+  have t : ∀ {k : Surd}, k.Fit → (2 * k - 1).val = (2 : Surd).val * k.val - (1 : Surd).val ∧
+      (1 - 2 * k).val = (1 : Surd).val - (2 : Surd).val * k.val ∧ (1 - k).val = (1 : Surd).val - k.val ∧
       (k * (k - 1)).val = k.val * (k.val - (1 : Surd).val) := fun {k} h => by
     refine ⟨?_, ?_, ?_, ?_⟩
-    · rw [Surd.val_sub, Surd.val_sub, m two h, m hs hs]
     · rw [Surd.val_sub, m two h]
-    · rw [m (Surd.sub_fit h ss).1 (Surd.sub_fit one h).1, Surd.val_sub, Surd.val_sub, m hs hs]
+    · rw [Surd.val_sub, m two h]
+    · rw [Surd.val_sub]
     · rw [m h (Surd.sub_fit h one).1, Surd.val_sub]
   obtain ⟨a1, a2, a3, a4⟩ := t hk
   obtain ⟨b1, b2, b3, b4⟩ := t hl
   simp only [Surf.parallel, Arith.of]
-  rw [a1, a2, a3, a4, b1, b2, b3, b4, e]
+  rw [a1, a2, a3, a4, b1, b2, b3, b4, h]
 
 theorem sign_scaled {c x : ℝ} (h : 0 < c) : SignType.sign (c * x) = SignType.sign x := by
   rw [sign_mul, sign_pos h, one_mul]
@@ -356,6 +354,61 @@ theorem placed_spec {s : Surf} (hs : s.Fit) {o i j k : P3} {l2 l : Surd} (ho : o
       rw [a1, a2, a3]
     change SignType.sign _ = SignType.sign _
     rw [e]
+  | plate c u w s =>
+    have g : ∀ {u : P3}, u.Fit → (1 / (V3.way i j k u).dot (V3.way i j k u)).val *
+        (V3.way i j k u).real.dot (V3.way i.real j.real k.real (p - c.real)) = (1 / u.dot u).val * u.real.dot (p - c.real) := by
+      intro u hu
+      rw [W hu, f.dot, val_inv (fit_dot (F hu) (F hu)), dd hu hu, val_inv (fit_dot hu hu)]
+      rcases eq_or_ne (u.dot u).val 0 with z | z
+      · rw [z]; simp
+      · field_simp
+    obtain ⟨hc, hu, hw, h4⟩ := hs
+    have q := fun {a b : P3} (ha : a.Fit) (hb : b.Fit) => (Surd.div_spec (fit_dot ha ha) (fit_dot hb hb)).1
+    have ratio : ((V3.way i j k w).dot (V3.way i j k w) / (V3.way i j k u).dot (V3.way i j k u)).val = (w.dot w / u.dot u).val := by
+      rw [(Surd.div_spec (fit_dot (F hw) (F hw)) (fit_dot (F hu) (F hu))).2, (Surd.div_spec (fit_dot hw hw) (fit_dot hu hu)).2,
+        dd hw hw, dd hu hu, mul_div_mul_left _ _ n0]
+    -- The height, squared, to that of the half axis.
+    have vol : ∀ a b v : V3 ℝ, ((V3.way i.real j.real k.real a).cross (V3.way i.real j.real k.real b)).dot (V3.way i.real j.real k.real v) =
+        (i.real.cross j.real).dot k.real * (a.cross b).dot v := by
+      intro a b v
+      simp only [V3.dot, V3.cross, V3.way, smul_x, smul_y, smul_z, add_x, add_y, add_z]; ring
+    have whole : (i.real.cross j.real).dot k.real ^ 2 = l2.val ^ 3 := by
+      have ii := f.ii; have jj := f.jj; have kk := f.kk; have ij := f.ij; have jk := f.jk; have ki := f.ki
+      have gram : (i.real.cross j.real).dot k.real ^ 2 = i.real.dot i.real * (j.real.dot j.real * k.real.dot k.real - j.real.dot k.real ^ 2) -
+          i.real.dot j.real * (i.real.dot j.real * k.real.dot k.real - j.real.dot k.real * k.real.dot i.real) +
+          k.real.dot i.real * (i.real.dot j.real * j.real.dot k.real - j.real.dot j.real * k.real.dot i.real) := by
+        simp only [V3.dot, V3.cross]; ring
+      rw [gram, ii, jj, kk, ij, jk, ki]; ring
+    have sq : ∀ a b : V3 ℝ, (a.cross b).dot (a.cross b) = a.dot a * b.dot b - a.dot b ^ 2 := by
+      intro a b; simp only [V3.dot, V3.cross]; ring
+    have height : (1 / (((V3.way i j k u).cross (V3.way i j k w)).dot ((V3.way i j k u).cross (V3.way i j k w)) *
+          (V3.way i j k u).dot (V3.way i j k u))).val *
+        (((V3.way i j k u).cross (V3.way i j k w)).real.dot (V3.way i.real j.real k.real (p - c.real)) *
+          ((V3.way i j k u).cross (V3.way i j k w)).real.dot (V3.way i.real j.real k.real (p - c.real))) =
+        (1 / ((u.cross w).dot (u.cross w) * u.dot u)).val * ((u.cross w).real.dot (p - c.real) * (u.cross w).real.dot (p - c.real)) := by
+      have n := fit_cross hu hw; have n' := fit_cross (F hu) (F hw)
+      rw [val_inv (Surd.mul_fit (fit_dot n' n') (fit_dot (F hu) (F hu))).1, val_inv (Surd.mul_fit (fit_dot n n) (fit_dot hu hu)).1,
+        m (fit_dot n' n') (fit_dot (F hu) (F hu)), m (fit_dot n n) (fit_dot hu hu), real_dot n' n', real_dot n n, real_cross (F hu) (F hw),
+        real_cross hu hw, W hu, W hw, vol, sq, f.dot, f.dot, f.dot, sq, dd hu hu, real_dot hu hu]
+      generalize (i.real.cross j.real).dot k.real = v at whole
+      generalize (u.real.cross w.real).dot (p - c.real) = x
+      generalize u.real.dot u.real = uu
+      generalize w.real.dot w.real = ww
+      generalize u.real.dot w.real = uw
+      have e : (v * x) * (v * x) = l2.val ^ 3 * (x * x) := by rw [← whole]; ring
+      rw [e, show (l2.val * uu * (l2.val * ww) - (l2.val * uw) ^ 2) * (l2.val * uu) = l2.val ^ 3 * ((uu * ww - uw ^ 2) * uu) by ring]
+      have n3 := pow_ne_zero 3 n0
+      rcases eq_or_ne ((uu * ww - uw ^ 2) * uu) 0 with z | z
+      · rw [z]; simp
+      · field_simp
+    have e : Surf.plated (V3.way i j k u) (V3.way i j k w) s (o.real + V3.way i.real j.real k.real p - (o + V3.way i j k c).real) =
+        Surf.plated u w s (p - c.real) := by
+      have a1 := g hu; have a2 := g hw
+      rw [A hc, way_sub]
+      simp only [Surf.plated, of_real]
+      simp only [Arith.of] at a1 a2 ⊢
+      rw [a1, a2, height, parallel_same (q (F hw) (F hu)) (q hw hu) ratio]
+    simp only [Surf.sideAt, Surf.placed, of_real, e]
   | husk c u v w long s =>
     have g : ∀ {u : P3}, u.Fit → (1 / (V3.way i j k u).dot (V3.way i j k u)).val *
         (V3.way i j k u).real.dot (V3.way i.real j.real k.real (p - c.real)) = (1 / u.dot u).val * u.real.dot (p - c.real) := by
@@ -375,8 +428,8 @@ theorem placed_spec {s : Surf} (hs : s.Fit) {o i j k : P3} {l2 l : Surd} (ho : o
       have r := fun {a b : P3} (ha : a.Fit) (hb : b.Fit) => (Surd.div_spec (fit_dot ha ha) (fit_dot hb hb)).1
       simp only [Surf.husked, of_real]
       simp only [Arith.of] at a1 a2 a3 ⊢
-      rw [a1, a2, a3, parallel_same (r (F hs.2.1) (F hs.2.2.2.1)) (r hs.2.1 hs.2.2.2.1) hs.2.2.2.2 (q hs.2.1 hs.2.2.2.1),
-        parallel_same (r (F hs.2.2.2.1) (F hs.2.1)) (r hs.2.2.2.1 hs.2.1) hs.2.2.2.2 (q hs.2.2.2.1 hs.2.1)]
+      rw [a1, a2, a3, parallel_same (r (F hs.2.1) (F hs.2.2.2.1)) (r hs.2.1 hs.2.2.2.1) (q hs.2.1 hs.2.2.2.1),
+        parallel_same (r (F hs.2.2.2.1) (F hs.2.1)) (r hs.2.2.2.1 hs.2.1) (q hs.2.2.2.1 hs.2.1)]
     simp only [Surf.sideAt, Surf.placed, of_real, e]
   | saddle c u v w =>
     have g : ∀ {u : P3}, u.Fit → (1 / (V3.way i j k u).dot (V3.way i j k u)).val *

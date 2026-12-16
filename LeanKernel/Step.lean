@@ -192,9 +192,11 @@ does a spheroid for a surface; but that is not read by all, nor a spheroid's at 
 def beside (c u w : P3) (s : Surd) (from_ to_ : Float) : W Nat := do
   let (o, x, y) := (P3.float c, P3.float u, P3.float w)
   let size := max (F3.len x) (F3.len y)
-  let on := fun (t : Float) => let p := besideF o x y (Surd.float s * size / F3.len x) t; (⟨p.x, p.y, p.z⟩ : Net.Pt)
+  -- (By numbers from 0 to `2²⁰`, as a part is cut at whole ones alone.)
+  let on := fun (t : Float) =>
+    let p := besideF o x y (Surd.float s * size / F3.len x) (from_ + (to_ - from_) * t / 1048576); (⟨p.x, p.y, p.z⟩ : Net.Pt)
   let tol := size * 1e-11
-  Net.putChain (Net.fit (fun a b t => some (on (a + (b - a) * t))) tol from_ to_) tol
+  Net.putChain (Net.fit (fun a b t => some (on (a + (b - a) * t))) tol 0 1048576) tol
 def quarter : Float := Float.acos 0
 
 def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 × P3) := none)
@@ -241,6 +243,54 @@ def atan (x : Iv) : Iv :=
 def turnedOn (c a : P3) (curve : Nat) : W Nat := do
   let axis ← put ("AXIS1_PLACEMENT(''," ++ ref (← point c) ++ "," ++ ref (← direction a) ++ ")")
   put ("SURFACE_OF_REVOLUTION(''," ++ ref curve ++ "," ++ ref axis ++ ")")
+
+/-- The round of a plate's parallel, out of its brim from under it to over it: across it half a circle, as the quotient of two
+splines, its three poles by how far out it is and up; and along it polynomials, as many as follow both the brim and the way out of it
+to within the size's 10⁻¹¹. -/
+def rounding (c u w : P3) (s : Surd) : W Nat := do
+  let (o, x, y) := (P3.float c, P3.float u, P3.float w)
+  let d := Surd.float s * F3.len x
+  let up := (F3.unit (x.cross y)).smul d
+  let pt := fun (p : F3) => (⟨p.x, p.y, p.z⟩ : Net.Pt)
+  let tol := F3.len x * 1e-11
+  let parts := fun (n : Nat) (s : Float) => ((List.range n).mapM fun (i : Nat) =>
+    let l := (Net.spots Net.usual).map fun t => pt (besideF o x y s (4 * quarter * (i.toFloat + t) / n.toFloat))
+    if Net.strays Net.usual l < tol then some (Net.through (l.extract 0 (Net.usual + 1))) else none)
+  let found : Option (Nat × List (Array Net.Pt) × List (Array Net.Pt)) := (List.range 12).findSome? fun k => do
+    let n := 4 * 2 ^ k
+    return (n, ← parts n 0, ← parts n (Surd.float s))
+  let some (n, brim, out) := found | throw "a plate's brim that no polynomials follow"
+  let one := fun (l : List (Array Net.Pt)) => l.head! ++ (l.tail.toArray.flatMap fun p => p.extract 1 p.size)
+  let brim := one brim; let out := one out
+  let b := pt up
+  let h ← real (Iv.ofSurd (root 2 * Surd.ofRat (1 / 2)))
+  let net ← (brim.zip out).toList.mapM fun ((p, q) : Net.Pt × Net.Pt) => do
+    return refs (← [p - b, q - b, q, q + b, p + b].mapM fun (p : Net.Pt) => Net.point p)
+  let row := "(1.," ++ h ++ ",1.," ++ h ++ ",1.)"
+  let join := String.intercalate ","
+  let deg := toString Net.usual
+  let times := join ((List.range (n + 1)).map fun i => if i = 0 || i = n then toString (Net.usual + 1) else deg)
+  let knots := join ((List.range (n + 1)).map fun i => toString i ++ ".")
+  put ("(BOUNDED_SURFACE()B_SPLINE_SURFACE(" ++ deg ++ ",2,(" ++ join net ++ "),.UNSPECIFIED.,.F.,.F.,.F.)" ++
+    "B_SPLINE_SURFACE_WITH_KNOTS((" ++ times ++ "),(3,2,3),(" ++ knots ++ "),(0.,1.,2.),.UNSPECIFIED.)" ++
+    "GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_SURFACE((" ++ join (net.map fun _ => row) ++ "))REPRESENTATION_ITEM('')SURFACE())")
+
+/-- A plate's parallel, or the part to one side of a closed edge round it, as faces: the flat ones and the round between, with the edges
+they have. `out`: whether what is in it is the solid; `loops` are the face's own, written. -/
+def plateFaces (c u w : P3) (s : Surd) (out : Bool) (sides : List Bool) (loops : List (List (Nat × Bool))) : W (List (Nat × List Nat)) := do
+  let up := u.cross w
+  let high := up.smul (s * (← rootOf "a plate's half axis" (u.dot u / up.dot up)))
+  let bound := fun (l : List (Nat × Bool)) => do put ("FACE_BOUND(''," ++ ref (← loop l) ++ ",.T.)")
+  let flats ← sides.mapM fun top => do
+    let o := if top then c + high else c - high
+    let e ← edge (.ellipse o u w) none
+    let a := if top == out then up else -up
+    let p ← put ("PLANE(''," ++ ref (← frame o a u) ++ ")")
+    let n ← put ("ADVANCED_FACE(''," ++ refs [← bound [(e, top == out)]] ++ "," ++ ref p ++ ",.T.)")
+    return (n, e, top)
+  let bounds ← (loops ++ flats.map fun ((_, e, top) : Nat × Nat × Bool) => [(e, top != out)]).mapM bound
+  let n ← put ("ADVANCED_FACE(''," ++ refs bounds ++ "," ++ ref (← rounding c u w s) ++ "," ++ tf out ++ ")")
+  return (n, loops.flatten.map (·.1) ++ flats.map (·.2.1)) :: flats.map fun ((n, e, _) : Nat × Nat × Bool) => (n, [e])
 
 /-- A surface, and whether it is written facing inward. `at_` is a point of the face on it. -/
 def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
@@ -433,7 +483,7 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
         let a := F3.unit (back p); let (e, g) := frameF a
         let flat := fun (q : F3) => let d := back q; let k := 1 / (1 - d.dot a + 1e-300); (k * d.dot e, k * d.dot g)
         (turned (areaF (l.map flat)) > 0) == ((u.cross v).dot w > 0)
-    | .husk .. => none
+    | .husk .. | .plate .. => none
     | .saddle _ u v w =>
       let (u, v, w) := (P3.float u, P3.float v, P3.float w)
       let flat := fun (p : F3) => (p.dot u, p.dot v * (if (u.cross v).dot w > 0 then 1 else -1))
@@ -584,6 +634,20 @@ def body (b : Brep) : W (List Nat) := do
   for f in faces do
     let groups ← if f.loops.isEmpty then pure [[]] else partsOf f
     for loops in groups do
+      if let .plate c u w s := f.surf then
+        let written ← loops.mapM fun l => l.mapM fun e => do
+          let some n := number e | throw "an edge not written"
+          return (n, e.fwd)
+        -- (Its edge runs round the side it has, seen from out of it.)
+        let about : Curve → Option P3 := fun | .beside _ u w _ => some (u.cross w) | g => g.frame?.map fun (_, u, w) => u.cross w
+        let sides := match loops.flatten.head?.map fun e => (e, about e.edge.curve) with
+          | some (e, some n) => [((n.dot (u.cross w)).sign > 0) == (e.fwd == f.out)]
+          | _ => [true, false]
+        let m ← ({ f with loops := loops } : Face).measure
+        let third := Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of m.centre).dot m.vector + m.about)
+        for (n, own) in ← plateFaces c u w s f.out sides written do
+          made := ⟨n, own, if own.length > 1 then some third else some 0, some (Solid.Surf.huskBox c u w false s)⟩ :: made
+        continue
       let mut own : List Nat := []
       let mut bounds : List Nat := []
       if loops.isEmpty then

@@ -40,6 +40,19 @@ def squared (u w : P3) : Res (P3 × P3) := do
   let l ← rootOf "an ellipse's axes" (x * x + d * d)
   return ((u.smul x + w.smul d).smul l.inv, (w.smul x - u.smul d).smul l.inv)
 
+/-- The two round cylinders on an ellipse, its plane aslant to them: the way along each, and the half axes of what one as far out of it as
+`s` times the longer half axis `u` has over the ellipse's points. Those are as far from them, square to the ellipse. -/
+def Curve.plateRims (u w : P3) (s : Surd) : Res (List (P3 × P3 × P3)) := do
+  let (u2, w2) := (u.dot u, w.dot w)
+  let d := s * (← rootOf "an ellipse's half axis" u2)
+  let r ← rootOf "an ellipse's half axis" w2
+  -- A way square to `w`, of length 1, whose part along `u` is as long as `w`.
+  let up := u.cross w
+  let k ← rootOf "how an ellipse leans" ((u2 - w2) / (u2 * up.dot up))
+  return [k, -k].map fun k =>
+    let m := u.smul (r / u2) + up.smul k
+    (w.cross m, u + m.smul d, w.smul (1 + d / r))
+
 namespace Curve
 
 /-- A circle with a frame: its start is sought square to `a`, in the directions at hand. -/
@@ -328,6 +341,13 @@ def meets (g : Curve) (s : Surf) (knots : Array (F3 × F3) := g.floats) : Res (O
     if v'.isZero && (Surf.tube c u w).same (.tube c' u' w') == some false then return if s == s' then none else some []
     throw "where the parallel of an ellipse meets a spheroid's is not told"
   | _, .husk .. => throw "where a curve meets a spheroid's parallel is no square root"
+  | beside c u w s, .plate c' u' w' s' =>
+    if c == c' && s == s' && (Surf.tube c u w).same (.tube c' u' w') == some false then return none
+    throw "where the parallel of an ellipse meets a plate's is not told"
+  | ellipse c u w, .plate c' u' w' s' =>
+    if c == c' && (← plateRims u' w' s').any (fun (_, x, y) => (Surf.tube c u w).same (.tube c x y) == some false) then return none
+    throw "where an ellipse meets a plate's parallel is not told"
+  | _, .plate .. => throw "where a curve meets a plate's parallel is no square root"
   | traced g, s => return (g.meets s knots).map fun l => l.map fun x => .t (Surd.ofRat (floatRat x))
   | g, s => g.meetsSquare s
 where
@@ -420,7 +440,7 @@ def Surf.section? (s : Surf) (c a : P3) : Option Section :=
       let s := s * k * k
       some (.square (p - q * h + s * h * h) (q - 2 * s * h) s)
     else none
-  | .tube .. | .trough .. | .horn .. | .husk .. | .egg .. | .saddle .. => none
+  | .tube .. | .trough .. | .horn .. | .husk .. | .plate .. | .egg .. | .saddle .. => none
 
 def Surf.axis? : Surf → Option (P3 × P3)
   | .cyl c a _ | .cone c a _ | .torus c a _ _ | .quad c a _ _ _ => some (c, a)
@@ -613,6 +633,22 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
       let far := (← rootOf "how far a spheroid reaches" (i * i + j * j + k * k)) +
         s * (← rootOf "a spheroid's parallel" (n.dot n * (if long then w.dot w else u.dot u)))
       return if ((d - n.dot c).abs - far).sign ≥ 0 then some [] else none
+    | .plane n d, .plate c u w s =>
+      let axis := u.cross w
+      let (i, j, off) := (n.dot u, n.dot w, d - n.dot c)
+      let far := (← rootOf "how far an ellipse reaches" (i * i + j * j)) + s * (← rootOf "how far a plate does" (u.dot u * n.dot n))
+      if (off.abs - far).sign ≥ 0 then return some []
+      if !off.isZero then return none
+      if i.isZero && j.isZero then return some [.beside c u w s]
+      return (← Curve.plateRims u w s).findSome? fun (_, u', w') =>
+        if (n.dot u').isZero && (n.dot w').isZero then some [.ellipse c u' w'] else none
+    -- (One round its brim, which only touches it.)
+    | .cyl c' a r2, .plate c u w s =>
+      return (← Curve.plateRims u w s).findSome? fun (b, _, w') =>
+        if a.parallel b && a.parallel (c - c') && r2 == w'.dot w' then (Curve.plateRims u w s).toOption.bind fun l =>
+          l.findSome? fun (b', u', w') => if b' == b then some [.ellipse c u' w'] else none else none
+    | .husk c' u' v' w' _ s', .plate c u w s =>
+      return if v'.isZero && s == s' && (Surf.tube c u w).same (.tube c' u' w') == some false then some [.beside c u w s] else none
     -- (Parallels of one spheroid, which are nowhere at one place.)
     | .quad c a p q s, .husk c' u v w _ _ =>
       return if !v.isZero && q.isZero && c == c' && a.parallel w && p == u.dot u && (s * w.dot w + p * a.dot a).isZero then some [] else none
@@ -690,7 +726,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
     | _, _ => return none : Res (Option (List Curve)))
   let rank : Surf → Nat
     | .plane .. => 0 | .sphere .. => 1 | .cyl .. => 2 | .cone .. => 3 | .torus .. => 4
-    | .quad .. => 5 | .tube .. => 6 | .egg .. => 7 | .saddle .. => 8 | .trough .. => 9 | .horn .. => 10 | .husk .. => 11
+    | .quad .. => 5 | .tube .. => 6 | .egg .. => 7 | .saddle .. => 8 | .trough .. => 9 | .horn .. => 10 | .husk .. => 11 | .plate .. => 12
   -- A ball that lies within a cylinder, or out of it, and may touch it at one point.
   if let some (o, r2, c, a, q2) := (match s, t with
       | .sphere o r2, .cyl c a q2 | .cyl c a q2, .sphere o r2 => some (o, r2, c, a, q2)

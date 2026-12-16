@@ -223,6 +223,8 @@ def surdChecks : List (String × Bool) :=
 
 /-- Volumes worked out by hand. -/
 def handChecks : List (String × Res Solid × Val) :=
+  let leaning : Solid := prim [(.cyl (vec 0 0 0) (vec 0 0 1) 9, false), (.plane (vec (-1) 0 (-1)) 10, false), (.plane (vec (-1) 0 1) 0, false)]
+    (some ⟨(-3, -3, -13), (3, 3, 3)⟩)
   let n := fun (x : Rat) => Val.ofSurd (Surd.ofRat x)
   let π := Val.pi
   let p := fun (x y : Rat) => ((Surd.ofRat x, Surd.ofRat y) : P2)
@@ -249,6 +251,14 @@ def handChecks : List (String × Res Solid × Val) :=
    ("an elliptic cylinder hollowed", do
       let s := BrepBench.ovalDrum 3 5
       return s \ (← s.shrunk 1), 150 * π - 8 * (16 * π - BrepBench.oval 5 3)),
+   ("a cylinder cut aslant, turned and twice as large, grown by 2", do
+      let h : Surd := root 2 / 2
+      (← (BrepBench.slantCut h h).placed (vec 1 2 3) (vec (6 / 5) (8 / 5) 0) (vec (-(8 / 5)) (6 / 5) 0) (vec 0 0 2)).grown 2,
+     8 * BrepBench.steiner (90 * π) (BrepBench.slantArea (root 2 / 2)) (BrepBench.slantBend (root 2 / 2)) 1),
+   ("a cylinder cut aslant at both its ends, grown", leaning.grown 1,
+     BrepBench.steiner (90 * π) (60 * π + (18 * root 2) * π) (10 * π + (1 / 2 : Surd) * π * BrepBench.oval (3 * root 2) 3) 1),
+   ("a box with a grown elliptic cylinder in it", do return b (-9) (-9) (-9) 9 9 19 \ (← (BrepBench.ovalDrum 3 5).grown 1),
+     n (18 * 18 * 28) - BrepBench.steiner (150 * π) (30 * π + 10 * BrepBench.oval 5 3) (10 * π + (1 / 2 : Surd) * π * BrepBench.oval 5 3) 1),
    ("a ring and a slab on it, cut", .ok (cuts big [donut, b (-9) (-9) 1 9 9 2]), n (5832 - 324) - n 6 * π * π),
    ("a ring and a plate on it, cut as one", .ok (big \ (donut ∪ c 0 0 1 0 0 2 5)), n 5832 - n 25 * π - n 6 * π * π),
    ("a ring and a plug in it, cut as one", .ok (big \ (donut ∪ c 0 0 0 0 0 1 2)), n 5832 - n 4 * π - n 6 * π * π),
@@ -292,6 +302,10 @@ def refusals : List (String × Res Solid) :=
    ("an elliptic cylinder's parallel cut aslant", do return (← (BrepBench.ovalDrum 5 3).shrunk 1) ∩ halfSpace (vec 1 0 1) 4),
    ("an elliptic cylinder's parallel and a rod along it", do
      return (← (BrepBench.ovalDrum 5 3).shrunk 1) \ Solid.cylinder (vec 0 0 (-1)) (vec 0 0 11) 1),
+   ("a grown elliptic cylinder cut aslant by its end", do return (← (BrepBench.ovalDrum 5 3).grown 1) ∩ halfSpace (vec 1 0 1) 10),
+   ("a cylinder cut aslant, grown, and less itself", do
+     let s := BrepBench.slantCut (root 2 / 2) (root 2 / 2)
+     return (← s.grown 1) \ s),
    ("a spheroid shrunk past its least bend", (BrepBench.spheroid 6 3).shrunk 2),
    ("a ball of radius 0", .ok (ball (at_ 0 0 0) 0)),
    ("a block less a cylinder of no length", .ok (b 0 0 0 1 1 1 \ c 0 0 0 0 0 0 1)),

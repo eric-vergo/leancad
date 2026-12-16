@@ -480,6 +480,9 @@ def Surf.out (s : Surf) (t : Surd) : Res (Option Surf) := do
     if r.sign ≤ 0 then return none
     return some (.torus c a R r)
   | .husk c u v w long s => return some (← Surf.huskOut c u v w long s t)
+  | .plate c u w s =>
+    let s := s + t / (← rootOf "a plate's half axis" (u.dot u))
+    return if s.sign ≤ 0 then none else some (.plate c u w s)
   | .tube c u w =>
     let (u, w) ← squared u w
     let way := (u.dot u - w.dot w).sign
@@ -505,6 +508,7 @@ def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
   let used := b.edges.flatMap fun e => e.uses.map (·.surf)
   let faces ← (b.surfs.zipIdx.filter fun (_, i) => used.contains i || b.whole.any (·.1 = i)).mapM fun (s, _) => match s with
     | .plane .. | .cyl .. | .tube .. | .trough .. => some []
+    | .plate c u w s => some [Surf.huskBox c u w false s]
     | .cone c _ _ | .horn c _ _ _ => some [Box.point c]
     | .husk c u v w long s => some (if v.isZero then [] else [Surf.huskBox c u w long s])
     | .sphere c r2 => some [(Box.point c).grow (Iv.sqrtOfSquare (.ofSurd r2)).hi]

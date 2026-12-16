@@ -562,7 +562,7 @@ def curvesOf (tab : List Surf) (rule : Rule) (a b : Surf × List Place) : Res (L
     let places := places.filter fun p => !p.bare
     if places.isEmpty then return []
     -- (What is followed of a spheroid's parallel is not shown to be all there is, and finding nothing is not that nothing is there.)
-    if [a.1, b.1].any (· matches .husk ..) then throw s!"{a.1.told} and {b.1.told}: where they cross is not told"
+    if [a.1, b.1].any (· matches .husk .. | .plate ..) then throw s!"{a.1.told} and {b.1.told}: where they cross is not told"
     match places.mapM (·.box) with
     | some (box :: rest) =>
       let arcs := traced a.1 b.1 (rest.foldl Box.join box)
@@ -589,6 +589,9 @@ def wholeAt (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) : Res (Option
     | .egg c u v w =>
       let l : List (Rat × Rat × Rat) := [(3/5, 4/5, 0), (2/3, 2/3, 1/3), (-2/7, 3/7, 6/7), (1/9, -4/9, 8/9), (-6/11, -2/11, -9/11), (2/15, 14/15, -1/3)]
       pure (l.map fun (x, y, z) => c + u.smul (Surd.ofRat x) + v.smul (Surd.ofRat y) + w.smul (Surd.ofRat z))
+    | .plate c u w s => do
+      let up := u.cross w
+      pure [c + up.smul (s * (← rootOf "a plate's half axis" (u.dot u / up.dot up)))]
     | .husk c u v w long s => do
       if v.isZero then return none
       -- (Round its middle.)
