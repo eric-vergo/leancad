@@ -214,6 +214,9 @@ Proved, on Lean's three standard axioms (`proofs/`):
   is among them unless `a` and `b` are both nothing.
 - `meet_spec`: where two conics meet out of the axis, `Conic.meet` gives the height and the square of `ρ`, and every such
   place unless at its height neither is a square or a line in `ρ`.
+- `section_meet_sound`: each place `Section.meet` gives, as the height and the square of `ρ`, is on both sections of a
+  turned face, whichever two of level, square, round, conic or cubic they are. `slant_spec`, `rounds_spec`,
+  `across_spec` and `height_spec`: on a line or a level and a circle or a conic, every such place out of the axis is found.
 - `solved_spec`: the roots `solved` gives of a polynomial not nothing, its fuel no less than its degree, are roots of it, and
   every real root is among them.
 - `curve_roots_spec`: the roots `Curve.roots` gives of `a x² + b x + c` are roots, and every real root is among them

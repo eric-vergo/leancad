@@ -631,33 +631,38 @@ def Section.conic? (a2 : Surd) : Section → Option Conic
   | .conic q => some q
   | .cubic .. => none
 
+/-- Where the circle `(ρ - R)² + a² (h - h₀)² = r²` is at a height: its two places. -/
+def Section.height (a2 R h0 r h : Surd) : Res (List (Surd × Surd)) := do
+  let off2 := r * r - a2 * (h - h0) * (h - h0)
+  if off2.sign < 0 then return []
+  let off ← rootOf "a ring's section" off2
+  let at_ := fun rho => if Surd.sign rho > 0 then [(h, rho * rho)] else []
+  return if off.isZero then at_ R else at_ (R + off) ++ at_ (R - off)
+
+/-- Where `ρ = m h + b` meets the circle `(ρ - R)² + a² (h - h₀)² = r²`. -/
+def Section.slant (a2 m b R h0 r : Surd) : Res (List (Surd × Surd)) := do
+  let d := b - R
+  let hs ← Curve.roots (m * m + a2) (2 * (m * d - a2 * h0)) (d * d + a2 * h0 * h0 - r * r)
+  return hs.filterMap fun h =>
+    let rho := m * h + b
+    if rho.sign > 0 then some (h, rho * rho) else none
+
+/-- Where two circles meet: on the line their difference is. -/
+def Section.rounds (a2 R h r R' h' r' : Surd) : Res (List (Surd × Surd)) := do
+  let k := R * R - R' * R' + a2 * (h * h - h' * h') - r * r + r' * r'
+  let dR := 2 * (R - R')
+  let dh := 2 * a2 * (h - h')
+  if dR.isZero then
+    if dh.isZero then return [] else Section.height a2 R h r (k / dh)
+  else Section.slant a2 (-(dh / dR)) (k / dR) R h r
+
+/-- Where `ρ = m h + b` meets a conic. -/
+def Section.across (m b : Surd) (q : Conic) : Res (List (Surd × Surd)) := do
+  let hs ← Curve.roots (q.xx * m * m + q.xy * m + q.yy) (2 * q.xx * m * b + q.xy * b + q.x * m + q.y) (q.at_ b 0)
+  return hs.filterMap fun h => let rho := m * h + b; if rho.sign > 0 then some (h, rho * rho) else none
+
 /-- Where two sections meet: `h` and `ρ²`. -/
 def Section.meet (a2 : Surd) (s t : Section) : Res (Option (List (Surd × Surd))) := do
-  let height := fun (R h0 r h : Surd) => do
-    -- (The circle's two places at a height.)
-    let off2 := r * r - a2 * (h - h0) * (h - h0)
-    if off2.sign < 0 then return []
-    let off ← rootOf "a ring's section" off2
-    let at_ := fun rho => if Surd.sign rho > 0 then [(h, rho * rho)] else []
-    return if off.isZero then at_ R else at_ (R + off) ++ at_ (R - off)
-  -- `ρ = m h + b` and a circle.
-  let slant := fun (m b R h0 r : Surd) => do
-    let d := b - R
-    let hs ← Curve.roots (m * m + a2) (2 * (m * d - a2 * h0)) (d * d + a2 * h0 * h0 - r * r)
-    return hs.filterMap fun h =>
-      let rho := m * h + b
-      if rho.sign > 0 then some (h, rho * rho) else none
-  let rounds := fun (R h r R' h' r' : Surd) => do
-    let k := R * R - R' * R' + a2 * (h * h - h' * h') - r * r + r' * r'
-    let dR := 2 * (R - R')
-    let dh := 2 * a2 * (h - h')
-    if dR.isZero then
-      if dh.isZero then return [] else height R h r (k / dh)
-    else slant (-(dh / dR)) (k / dR) R h r
-  -- `ρ = m h + b` and a conic.
-  let across := fun (m b : Surd) (q : Conic) => do
-    let hs ← Curve.roots (q.xx * m * m + q.xy * m + q.yy) (2 * q.xx * m * b + q.xy * b + q.x * m + q.y) (q.at_ b 0)
-    return hs.filterMap fun h => let rho := m * h + b; if rho.sign > 0 then some (h, rho * rho) else none
   let others := do
     let (some p, some q) := (s.conic? a2, t.conic? a2) | return none
     return some (← p.meet q)
@@ -665,11 +670,11 @@ def Section.meet (a2 : Surd) (s t : Section) : Res (Option (List (Surd × Surd))
   | .level h, .conic q | .conic q, .level h =>
     return some (((← Curve.roots q.xx (q.xy * h + q.x) (q.at_ 0 h)).filter (·.sign > 0)).map fun rho => (h, rho * rho))
   | .square p m s, .conic q | .conic q, .square p m s =>
-    if m.isZero && s.isZero then return some (← across 0 (← rootOf "a cylinder's radius" p) q)
+    if m.isZero && s.isZero then return some (← Section.across 0 (← rootOf "a cylinder's radius" p) q)
     if s.sign > 0 && (m * m - 4 * p * s).isZero then
       let k ← rootOf "a cone's angle" s
       let b := m / (2 * k)
-      return some ((← across k b q) ++ (← across (-k) (-b) q))
+      return some ((← Section.across k b q) ++ (← Section.across (-k) (-b) q))
     others
   | .level h, .cubic o v w b | .cubic o v w b, .level h =>
     -- (Where the cubic is as high: `o.2 + t² v.2 + (t³ + b t) w.2 = h`.)
@@ -683,23 +688,23 @@ def Section.meet (a2 : Surd) (s t : Section) : Res (Option (List (Surd × Surd))
   | .level h, .square p q s | .square p q s, .level h =>
     let r2 := p + q * h + s * h * h
     return some (if r2.sign > 0 then [(h, r2)] else [])
-  | .level h, .round R h0 r | .round R h0 r, .level h => return some (← height R h0 r h)
+  | .level h, .round R h0 r | .round R h0 r, .level h => return some (← Section.height a2 R h0 r h)
   | .square p q s, .square p' q' s' =>
     let hs ← Curve.roots (s - s') (q - q') (p - p')
     return some (hs.filterMap fun h =>
       let r2 := p + q * h + s * h * h
       if r2.sign > 0 then some (h, r2) else none)
-  | .round R h r, .round R' h' r' => return some (← rounds R h r R' h' r')
+  | .round R h r, .round R' h' r' => return some (← Section.rounds a2 R h r R' h' r')
   | .square p q s, .round R h0 r | .round R h0 r, .square p q s =>
-    if q.isZero && s.isZero then return some (← slant 0 (← rootOf "a cylinder's radius" p) R h0 r)
+    if q.isZero && s.isZero then return some (← Section.slant a2 0 (← rootOf "a cylinder's radius" p) R h0 r)
     if s == -a2 then
       -- A ball: the circle about the axis itself.
       let h := q / (2 * a2)
-      return some (← rounds 0 h (← rootOf "a ball's radius" (p + a2 * h * h)) R h0 r)
+      return some (← Section.rounds a2 0 h (← rootOf "a ball's radius" (p + a2 * h * h)) R h0 r)
     if s.sign > 0 && (q * q - 4 * p * s).isZero then
       let m ← rootOf "a cone's angle" s
       let tip := -(q / (2 * s))
-      return some ((← slant m (-(m * tip)) R h0 r) ++ (← slant (-m) (m * tip) R h0 r))
+      return some ((← Section.slant a2 m (-(m * tip)) R h0 r) ++ (← Section.slant a2 (-m) (m * tip) R h0 r))
     others
 
 /-- A point carried along `a` to the plane `n · x = d`; a way, with `d` none, to the way along the plane it is drawn to. -/
