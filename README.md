@@ -117,8 +117,8 @@ Proved, on Lean's three standard axioms (`proofs/`):
 - `Poly.roots_spec`: the roots given of a polynomial of any degree are all its real roots, once each and in order; `Alg.sign_spec`,
   `cmpAt_spec`, `cmp_spec`: the sign of another polynomial at one, and which of it and a number, or of two, is the larger, are told right. (By Sturm's theorem as
   Tarski widened it, which `Proofs/Sturm.lean` proves.)
-- `meetsLine_spec`, `meetsRound_spec`: every place where a line, a circle or an ellipse meets a surface of any kind is found,
-  once, and no other.
+- `meetsLine_spec`, `meetsRound_spec`, `meetsBow_spec`: every place where a line, a circle, an ellipse, a parabola or a
+  hyperbola's branch meets a surface of any kind is found, once, and no other.
 - `Num.cmp_spec`: of two places on a line, circle or ellipse, however each was found, which comes first is told right, and that
   they are one corner just where they are: no distance within which two are taken for one.
 - `bounds_spec`: for every recipe, whatever its surfaces are and however it is put together, the volume of what it has in a

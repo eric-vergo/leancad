@@ -1,5 +1,5 @@
 /-
-Where a line, or a circle or an ellipse, meets a surface: every place, once, whatever the surface's degree.
+Where a line, a circle or an ellipse, or a parabola or a hyperbola, meets a surface: every place, once, whatever the surface's degree.
 -/
 import Proofs.Roots
 import Proofs.Placed
@@ -144,5 +144,110 @@ theorem meetsRound_spec {s : Surf} (hs : s.Fit) {c u w : P3} (hc : c.Fit) (hu : 
     push_cast; constructor <;> rintro ⟨x, y⟩ <;> constructor <;> linarith
   · rw [List.mem_filter, n3, (onRound_spec hs hc hu hw t).2, decide_eq_true_iff]
   · rw [List.mem_filter, f3, (onRound_spec hs hc (neg hu) (neg hw) t).2, decide_eq_true_iff]
+
+/-! ### Along a parabola, and a branch of a hyperbola -/
+
+theorem row3 {a b c : Surd} (ha : a.Fit) (hb : b.Fit) (hc : c.Fit) (t : ℝ) :
+    (Poly.trim [a, b, c]).Fit ∧ (Poly.trim [a, b, c]).real.eval t = a.val + t * b.val + t ^ 2 * c.val := by
+  have r := Poly.trim_spec (l := [a, b, c]) (fun x m => by simp at m; rcases m with rfl | rfl | rfl <;> assumption)
+  exact ⟨r.1, by rw [r.2.1]; simp; ring⟩
+
+/-- A polynomial over a power of `t`, and what it comes to at `t`. -/
+def Over.At (t : ℝ) (a : Over) (x : ℝ) : Prop := a.num.Fit ∧ a.num.real.eval t = x * t ^ a.k
+
+theorem zeros_spec {p : Poly} (hp : p.Fit) (z : p.isZero = false) (t : ℝ) : ∀ n : ℕ,
+    (⟨List.replicate n 0 ++ p.c⟩ : Poly).Fit ∧ (⟨List.replicate n 0 ++ p.c⟩ : Poly).isZero = false ∧
+      (⟨List.replicate n 0 ++ p.c⟩ : Poly).real.eval t = p.real.eval t * t ^ n
+  | 0 => ⟨by simpa using hp, by simpa using z, by simp⟩
+  | n + 1 => by
+    obtain ⟨f, y, e⟩ := zeros_spec hp z t n
+    have s := Poly.shift_spec f
+    rw [y] at s
+    simp only [Bool.false_eq_true, if_false] at s
+    refine ⟨s.1, by simp [Poly.isZero, List.replicate_succ], ?_⟩
+    have r := congrArg (Polynomial.eval t) s.2
+    rw [eval_mul, eval_X, e] at r
+    exact r.trans (by ring)
+
+theorem Over.lift_spec {t x : ℝ} {a : Over} (h : a.At t x) {k : ℕ} (hk : a.k ≤ k) :
+    (a.lift k).Fit ∧ (a.lift k).real.eval t = x * t ^ k := by
+  have p : t ^ k = t ^ a.k * t ^ (k - a.k) := by rw [← pow_add]; congr 1; omega
+  unfold Over.lift
+  split_ifs with z
+  · have n : a.num.real.eval t = 0 := by rw [(Poly.isZero_spec h.1).1 z, eval_zero]
+    exact ⟨h.1, by rw [p, ← mul_assoc, ← h.2, n, zero_mul]⟩
+  · have r := zeros_spec h.1 (by simpa using z) t (k - a.k)
+    exact ⟨r.1, by rw [r.2.2, h.2, p]; ring⟩
+
+theorem over_alike (t : ℝ) : Alike (Over.At t) where
+  add {a b c d} h k := by
+    have x := Over.lift_spec h (le_max_left a.k c.k); have y := Over.lift_spec k (le_max_right a.k c.k)
+    have s := Poly.add_spec x.1 y.1
+    exact ⟨s.1, by change (Poly.add _ _).real.eval t = _ * _ ^ (max a.k c.k); rw [s.2, eval_add, x.2, y.2]; ring⟩
+  sub {a b c d} h k := by
+    have x := Over.lift_spec h (le_max_left a.k c.k); have y := Over.lift_spec k (le_max_right a.k c.k)
+    have s := Poly.sub_spec x.1 y.1
+    exact ⟨s.1, by change (Poly.sub _ _).real.eval t = _ * _ ^ (max a.k c.k); rw [s.2, eval_sub, x.2, y.2]; ring⟩
+  mul {a b c d} h k := by
+    have s := Poly.mul_spec h.1 k.1
+    exact ⟨s.1, by change (Poly.mul _ _).real.eval t = _ * _ ^ (a.k + c.k); rw [s.2, eval_mul, h.2, k.2, pow_add]; ring⟩
+  of h := by
+    have s := Poly.const_spec h
+    exact ⟨s.1, by change (Poly.const _).real.eval t = _ * _ ^ 0; rw [s.2, eval_C, pow_zero, mul_one]; rfl⟩
+
+/-- The place at `t` of the parabola `c + t u + t² w`, or (`back`) of the hyperbola `c + t u + t⁻¹ w`. -/
+noncomputable def bowAt (c u w : V3 ℝ) (back : Bool) (t : ℝ) : V3 ℝ := c + u.smul t + w.smul (if back then t⁻¹ else t ^ 2)
+
+theorem onBow_spec {s : Surf} (hs : s.Fit) {c u w : P3} (hc : c.Fit) (hu : u.Fit) (hw : w.Fit) (back : Bool) (t : ℝ) :
+    (s.onBow c u w back).Fit ∧ ((back = true → t ≠ 0) →
+      ((s.onBow c u w back).real.eval t = 0 ↔ s.poly (bowAt c.real u.real w.real back t) = 0)) := by
+  cases back with
+  | false =>
+    have one : ∀ {c u w : Surd}, c.Fit → u.Fit → w.Fit → At t (Poly.trim [c, u, w]) (c.val + t * u.val + t ^ 2 * w.val) :=
+      fun hc hu hw => row3 hc hu hw t
+    have k := (at_alike t).poly hs (q := bowAt c.real u.real w.real false t)
+      (p := ⟨Poly.trim [c.x, u.x, w.x], Poly.trim [c.y, u.y, w.y], Poly.trim [c.z, u.z, w.z]⟩)
+      ⟨one hc.1 hu.1 hw.1, one hc.2.1 hu.2.1 hw.2.1, one hc.2.2 hu.2.2 hw.2.2⟩
+    refine ⟨k.1, fun _ => ?_⟩
+    have e := k.2
+    change (s.onBow c u w false).real.eval t = _ at e
+    rw [e]
+  | true =>
+    have fit : ∀ t : ℝ, t ≠ 0 → (s.onBow c u w true).Fit ∧ ∃ k : ℕ,
+        (s.onBow c u w true).real.eval t = s.poly (bowAt c.real u.real w.real true t) * t ^ k := by
+      intro t t0
+      have one : ∀ {c u w : Surd}, c.Fit → u.Fit → w.Fit → Over.At t ⟨Poly.trim [w, c, u], 1⟩ (c.val + t * u.val + t⁻¹ * w.val) := by
+        intro c u w hc hu hw
+        have r := row3 hw hc hu t
+        exact ⟨r.1, by rw [r.2]; field_simp; ring⟩
+      have k := (over_alike t).poly hs (q := bowAt c.real u.real w.real true t)
+        (p := ⟨⟨Poly.trim [w.x, c.x, u.x], 1⟩, ⟨Poly.trim [w.y, c.y, u.y], 1⟩, ⟨Poly.trim [w.z, c.z, u.z], 1⟩⟩)
+        ⟨one hc.1 hu.1 hw.1, one hc.2.1 hu.2.1 hw.2.1, one hc.2.2 hu.2.2 hw.2.2⟩
+      exact ⟨k.1, _, k.2⟩
+    refine ⟨(fit 1 one_ne_zero).1, fun h => ?_⟩
+    obtain ⟨-, k, e⟩ := fit t (h rfl)
+    rw [e, mul_eq_zero, or_iff_left (pow_ne_zero k (h rfl))]
+
+/-- **Every place where a parabola, or a branch of a hyperbola, meets a surface is found, once, in order,** and no other. -/
+theorem meetsBow_spec {s : Surf} (hs : s.Fit) {c u w : P3} (hc : c.Fit) (hu : u.Fit) (hw : w.Fit) {back : Bool} {l : List Alg}
+    (h : s.meetsBow c u w back = some l) : ∃ ts : List ℝ, List.Forall₂ Alg.Is l ts ∧ ts.Pairwise (· < ·) ∧
+      ∀ t, t ∈ ts ↔ s.poly (bowAt c.real u.real w.real back t) = 0 ∧ (back = true → 0 < t) := by
+  classical
+  obtain ⟨r, hr, e⟩ := Option.map_eq_some_iff.1 h
+  obtain ⟨-, ts, f, o, m⟩ := Poly.roots_spec (onBow_spec hs hc hu hw back 0).1 hr
+  cases back with
+  | false =>
+    obtain rfl : r = l := by simpa using e
+    exact ⟨ts, f, o, fun t => by rw [m, (onBow_spec hs hc hu hw false t).2 (by simp)]; simp⟩
+  | true =>
+    have z3 : ∀ s : SignType, (s : ℤ) > 0 ↔ s = 1 := by decide
+    rw [if_pos rfl] at e
+    subst e
+    refine ⟨_, forall2_filter (g := fun t : ℝ => 0 < t) (fun a b r => ?_) f, o.filter _, fun t => ?_⟩
+    · rw [decide_eq_true_iff, Alg.cmpRat_spec r, z3, sign_eq_one_iff]; simp
+    · rw [List.mem_filter, m, decide_eq_true_iff]
+      constructor
+      · rintro ⟨x, y⟩; exact ⟨((onBow_spec hs hc hu hw true t).2 fun _ => y.ne').1 x, fun _ => y⟩
+      · rintro ⟨x, y⟩; exact ⟨((onBow_spec hs hc hu hw true t).2 fun _ => (y rfl).ne').2 x, y rfl⟩
 
 end LeanKernel
