@@ -82,6 +82,28 @@ def Val.swing (w : Weight) (p q r lo hi : Surd) : Res Val := do
     if let some (v, v') ← half (-q) (-hi) (-lo) then return pick (v, -v')
     atom
 
+/-- `∫ dθ / √(1 - m sin² θ)` up to the angle whose sine is `s`, `m` from 0 to 1 and `s` from 0 up to below 1: from the other side of a
+right angle, by the cosine `u`, it is the root of `1 - m u²` over that, which is one half of `1 / (1 - √m u)` and of `1 / (1 + √m u)`. -/
+def Val.firstKind (m s : Surd) : Res Val := do
+  let of := rootOf "an elliptic integral's modulus"
+  if m.isZero then return Val.ofSurd (Surd.ofRat (1 / 2)) * Val.pi - Val.acos s
+  if (1 - m).isZero then return Val.acosh (← of (1 - s * s)).inv
+  let k := (← of m).inv
+  return Val.ofSurd (k / 2) * (← Val.swing (.over k) (-m) 0 1 (-s) s)
+
+/-- `∫ √(1 - m sin² θ) dθ` up to there. -/
+def Val.secondKind (m s : Surd) : Res Val := Val.swing .one (-m) 0 1 0 s
+
+/-- An ellipsoid's area by its half axes, as Legendre has it: with `a` the longest, `c` the shortest, and `cos φ = c / a`. -/
+def Val.ellipsoid (l : List Surd) : Res Val := do
+  let [c, b, a] := l.mergeSort fun a b => !Surd.lt b a | throw "an ellipsoid of other than three half axes"
+  if (a - c).isZero then return Val.ofSurd (4 * a * a) * Val.pi
+  let s2 := 1 - c * c / (a * a)
+  let s ← rootOf "an ellipsoid's half axes" s2
+  let m := (b * b - c * c) / (b * b * s2)
+  return 2 * Val.pi * Val.ofSurd (c * c) + Val.ofSurd (2 * a * b / s) * Val.pi *
+    (Val.ofSurd s2 * (← Val.secondKind m s) + Val.ofSurd (1 - s2) * (← Val.firstKind m s))
+
 /-- A curve on a cylinder by its angle `θ` about the axis, from `e` on to `f`, both as long as the radius: so far along the axis
 from the cylinder's point as `m ± √(p cos² θ + q cos θ + r)`, `m` with the numbers `mean` of 1, the cosine, the sine, their
 squares and their product. On a cone `e` and `f` are of length one, and the point is at so many times `cos θ e + sin θ f + h k` from its

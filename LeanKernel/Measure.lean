@@ -661,10 +661,16 @@ def measure (f : Face) : Res Part := do
       return (signed f.out (-(Val.sum (l.map (·.1)))), -(len * (l.map (·.2)).foldl (· + ·) 0))
     return ⟨vector, some (Val.sum (loops.map (·.1))), Val.sum (loops.map fun l => Val.ofSurd l.2), c, (loops.filter (·.1.enclose.lo > 0)).length⟩
   | .egg c u v w =>
-    if !all.isEmpty then throw "an ellipsoid's face with edges is not measured"
+    -- (A plane through the middle halves it. How much of it another cuts off no integral here tells.)
+    let half := match f.loops with
+      | [[e]] => e.edge.ends.isNone && e.edge.curve.frame?.any fun (o, u, w) => ((u.cross w).dot (c - o)).isZero
+      | _ => false
+    if !(all.isEmpty || half) then throw "an ellipsoid's face whose edge is not about its middle is not measured"
+    let share : Surd := if half then Surd.ofRat (1 / 2) else 1
     let size := (u.cross v).dot w
     let size := if size.sign < 0 then -size else size
-    return ⟨vector, none, signed f.out (Val.ofSurd (4 * size) * Val.pi), c, 1⟩
+    let axes ← [u, v, w].mapM fun a => rootOf "an ellipsoid's half axis" (a.dot a)
+    return ⟨vector, some (Val.ofSurd share * (← Val.ellipsoid axes)), signed f.out (Val.ofSurd (4 * size * share) * Val.pi), c, 1⟩
   | .saddle c u v w =>
     -- Over a plane across `w` it is as steep at any place as it is far from `c`: a ring about `c` there is measured as a
     -- surface of revolution's is. And `(x - c) · n dA` is what it is high, taken off: `∫ z ρ² / 4 dθ` in all from the middle out.

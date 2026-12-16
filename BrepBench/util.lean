@@ -225,6 +225,12 @@ def saddleDrum : Solid :=
 /-- How long the ellipse is whose half axes' squares are `a2` and `b2`: `∫ √(a² sin² θ + b² cos² θ) dθ` all round. -/
 def ellipseLength (a2 b2 : Surd) : Val := 2 * (Val.swing .one (b2 - a2) 0 a2 (-1) 1).toOption.getD 0
 
+def egg : Solid := prim [(.egg o (vec 6 0 0) (vec 0 4 0) (vec 0 0 3), false)] (some ⟨(-6, -4, -3), (6, 4, 3)⟩)
+/-- Its area, as Legendre has it: `2 π c² + 2 π a b / sin φ (E sin² φ + F cos² φ)`, `φ` 60° and the modulus' square 7/12. -/
+def eggArea : Val :=
+  let E := (Val.secondKind (7 / 12) (√3 / 2)).toOption.getD 0; let F := (Val.firstKind (7 / 12) (√3 / 2)).toOption.getD 0
+  18 * π + 48 / (√3 / 2) * π * (3 / 4 * E + 1 / 4 * F)
+
 /-- The part of a ball's skin of radius `R` outside a bore of radius `r` whose axis is `d` beside its middle, `d < r`. Each cap the
 bore takes is `∮ R (R - z) dφ` round its rim, `φ` the angle about the middle: over the bore's own angle `θ` that goes by half of
 `1 + (r² - d²) / (r² + d² + 2 r d cos θ)`, and `z = √(R² - r² - d² - 2 r d cos θ)`. -/

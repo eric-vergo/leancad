@@ -179,6 +179,8 @@ import BrepBench.fillet.rounded_block_top_rim
 import BrepBench.fillet.slab_half_round
 import BrepBench.fillet.sliver_strip
 import BrepBench.fillet.square_boss_root_mixed_corners
+import BrepBench.geometry.ellipsoid
+import BrepBench.geometry.ellipsoid_half
 import BrepBench.geometry.elliptic_cylinder
 import BrepBench.geometry.elliptic_hole
 import BrepBench.geometry.horn_torus
@@ -648,6 +650,8 @@ def all : List Case := case_files
   fillet.slab_half_round
   fillet.sliver_strip
   fillet.square_boss_root_mixed_corners
+  geometry.ellipsoid
+  geometry.ellipsoid_half
   geometry.elliptic_cylinder
   geometry.elliptic_hole
   geometry.horn_torus
