@@ -202,6 +202,8 @@ Proved, on Lean's three standard axioms (`proofs/`):
   `ρ² = p + q h + s h²` exactly: the quadric, the cylinder where it stays, and the cone where it is a square.
 - `quadricOf_spec`: the ball, cylinder, cone or turned quadric `quadricOf` makes of ten numbers has their quadric for its
   polynomial, times a number not nothing.
+- `squared_spec`: the half axes `squared` gives of an ellipse are its own: the given two turned together (so the same ellipse),
+  square to each other, the longer first.
 - `turns_spec`: the places `Curve.turns` gives on the circle where `a cos + b sin + c = 0` are on both, and every such place
   is among them unless `a` and `b` are both nothing.
 - `curve_roots_spec`: the roots `Curve.roots` gives of `a x² + b x + c` are roots, and every real root is among them
