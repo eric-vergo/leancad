@@ -345,6 +345,9 @@ def sideNear (s t : Surf) (p d : F3) : Int :=
   | .spun c a q =>
     let (x, y, _) := Surf.turning (α := Float) a q (p - P3.float c)
     if x * y > 0 then (if x > 0 then 1 else -1) else if x > 0 then -v else v
+  | .lathe c a o g k b =>
+    let (x, y, _) := Surf.lathed (α := Float) a o g k b (p - P3.float c)
+    if x * y > 0 then (if x > 0 then 1 else -1) else if x > 0 then -v else v
   | .torus c _ R r =>
     let k := Surf.twice (α := Float) c R r p
     if R.sign < 0 then (if k < 0 then -v else 1) else if k < 0 then -1 else v
@@ -355,6 +358,7 @@ def outward (s : Surf) (p : F3) : F3 :=
   match s with
   | .torus _ _ R _ | .husk _ _ _ _ _ R => if R.sign < 0 then (s.gradF p).smul (-1) else s.gradF p
   | .spun c a q => if (Surf.turning (α := Float) a q (p - P3.float c)).1 > 0 then (s.gradF p).smul (-1) else s.gradF p
+  | .lathe c a o g k b => if (Surf.lathed (α := Float) a o g k b (p - P3.float c)).1 > 0 then (s.gradF p).smul (-1) else s.gradF p
   | .eave c _ _ a => if (p - P3.float c).dot (P3.float a) > 0 then (s.gradF p).smul (-1) else s.gradF p
   | _ => s.gradF p
 
@@ -364,6 +368,7 @@ def ownSheet (s : Surf) (p : F3) : Bool :=
   match s with
   | .cone c a _ => (p - P3.float c).dot (P3.float a) ≥ 0
   | .spun c a q => let (x, y, _) := Surf.turning (α := Float) a q (p - P3.float c); x * y ≤ 0
+  | .lathe c a o g k b => let (x, y, _) := Surf.lathed (α := Float) a o g k b (p - P3.float c); x * y ≤ 0
   | .torus c _ R r => (Surf.twice (α := Float) c R r p ≥ 0) == (R.sign > 0)
   | _ => true
 
@@ -585,7 +590,7 @@ def curvesOf (tab : List Surf) (rule : Rule) (a b : Surf × List Place) : Res (L
     let places := places.filter fun p => !p.bare
     if places.isEmpty then return []
     -- (What is followed of a spheroid's parallel is not shown to be all there is, and finding nothing is not that nothing is there.)
-    if [a.1, b.1].any (· matches .husk .. | .plate .. | .eave .. | .bead .. | .spun ..) then throw s!"{a.1.told} and {b.1.told}: where they cross is not told"
+    if [a.1, b.1].any (· matches .husk .. | .plate .. | .eave .. | .bead .. | .spun .. | .lathe ..) then throw s!"{a.1.told} and {b.1.told}: where they cross is not told"
     match places.mapM (·.box) with
     | some (box :: rest) =>
       let arcs := traced a.1 b.1 (rest.foldl Box.join box)

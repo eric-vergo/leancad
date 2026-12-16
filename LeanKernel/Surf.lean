@@ -134,6 +134,9 @@ inductive Surf where
   | bead (c u w a : P3) (outer : Bool)
   /-- The turn about `a` of what is in a conic: its `x` how far out from the axis, and its `y` how far along it from `c` in lengths of `a`. -/
   | spun (c a : P3) (q : Conic)
+  /-- The turn about `a` of what is within a plane cubic: of `ρ`, how far out from the axis, and `h`, how far along it from `c` in lengths
+  of `a`, the cubic `o + t² v + (t³ + b t) w`, as a cubic cylinder's is drawn. -/
+  | lathe (c a : P3) (o v w : Surd × Surd) (b : Surd)
   /-- below the saddle `c + x u + y v + x y w`, `w` the way up, of any three ways not in one plane; the surface is written where
   `x` and `y` are from -1 to 1 -/
   | saddle (c u v w : P3)
@@ -182,6 +185,27 @@ def turning (a : P3) (q : Conic) (d : V3 α) : α × α × α :=
   let h := of (1 / a.dot a) * (V3.of a).dot d
   let r2 := d.dot d - of (a.dot a) * (h * h)
   (of q.xy * h + of q.x, of q.xx * r2 + of q.yy * (h * h) + of q.y * h + of q.o, r2)
+
+/-- A turned cubic as `p ρ + q`, at a place `d` from where its heights are told from: `p`, `q` and `ρ²`; and how far along `v` it is
+drawn, as `x ρ + y`: `x` and `y`. Its polynomial, of `X` along `v` and `Y` along `w`, is `Y² - X (X + b)²`. -/
+def lathed (a : P3) (o v w : Surd × Surd) (b : Surd) (d : V3 α) : α × α × α × α × α :=
+  let of : Surd → α := Arith.of
+  let h := of (1 / a.dot a) * (V3.of a).dot d
+  let r2 := d.dot d - of (a.dot a) * (h * h)
+  let k := 1 / (v.1 * w.2 - v.2 * w.1)
+  -- (`X ρ + x0` and `Y ρ + y0`, of `(ρ, h) - o` drawn by `v` and `w`.)
+  let (xr, x0) := (of (k * w.2), of (-(k * o.1 * w.2)) - of (k * w.1) * (h - of o.2))
+  let (yr, y0) := (of (-(k * v.2)), of (k * v.1) * (h - of o.2) + of (k * v.2 * o.1))
+  let q := x0 + of b
+  (of 2 * (yr * y0) - xr * xr * xr * r2 - xr * (of 2 * x0 * q + q * q),
+    yr * yr * r2 + y0 * y0 - xr * xr * r2 * (x0 + of 2 * q) - x0 * q * q, r2, xr, x0)
+
+/-- Where on a turned cubic's cubic its place `(ρ, h)` is: its `t`, but where the cubic crosses itself. -/
+def latheAt (o v w : Surd × Surd) (b rho h : Surd) : Option Surd :=
+  let det := v.1 * w.2 - v.2 * w.1
+  let q := (rho - o.1, h - o.2)
+  let (x, y) := ((q.1 * w.2 - q.2 * w.1) / det, (v.1 * q.2 - v.2 * q.1) / det)
+  if (x + b).isZero then none else some (y / (x + b))
 
 /-- Numbers `x + y √m`. -/
 structure Twin (α : Type) where
@@ -288,6 +312,7 @@ def poly (s : Surf) (p' : V3 α) : α :=
   | eave c u w a => (eaved u w a (p' - V3.of c)).1.1
   | bead c u w a _ => (beaded u w a (p' - V3.of c)).2.1
   | spun c a q => let (p, q, r2) := turning a q (p' - V3.of c); q * q - p * p * r2
+  | lathe c a o v w b => let (p, q, r2, _) := lathed a o v w b (p' - V3.of c); q * q - p * p * r2
   -- (With the two planes of it: nothing all over it, and more than that.)
   | plate c u w s => let t := plated u w s (p' - V3.of c); t.1.1 * t.2
   | saddle c u v w =>
@@ -344,6 +369,10 @@ def side (s : Surf) (p : P3) : Int :=
     let ((v, o, c2, c1, c0), z) := eaved u w a (p - V3.of c)
     eaveSide v.sign o.sign c2.sign c1.sign c0.sign z.sign
   | spun c a q => let (x, y, _) := turning a q (p - V3.of c); spunSide x.sign y.sign v
+  -- (As a cubic cylinder: nothing of the cubic is where it is drawn behind `o`.)
+  | lathe c a o g k b =>
+    let (x, y, r2, xr, x0) := lathed a o g k b (p - V3.of c)
+    if spunSide xr.sign x0.sign (x0 * x0 - xr * xr * r2).sign < (0 : Int) then 1 else spunSide x.sign y.sign v
   -- (Nothing of the curve is behind `c`, but its polynomial may be zero at one place there.)
   | wall c x y _ => let (h, _) := flat x y (p - V3.of c); if h.sign < (0 : Int) then 1 else v
   | bead c u w a outer =>
@@ -371,6 +400,10 @@ def sideJet (s : Surf) (p : V3 Jet) : Int :=
     let ((v, o, c2, c1, c0), z) := eaved u w a (p - V3.of c)
     eaveSide v.sign o.sign c2.sign c1.sign c0.sign z.sign
   | spun c a q => let (x, y, _) := turning a q (p - V3.of c); spunSide x.sign y.sign v
+  -- (As a cubic cylinder: nothing of the cubic is where it is drawn behind `o`.)
+  | lathe c a o g k b =>
+    let (x, y, r2, xr, x0) := lathed a o g k b (p - V3.of c)
+    if spunSide xr.sign x0.sign (x0 * x0 - xr * xr * r2).sign < (0 : Int) then 1 else spunSide x.sign y.sign v
   -- (Nothing of the curve is behind `c`, but its polynomial may be zero at one place there.)
   | wall c x y _ => let (h, _) := flat x y (p - V3.of c); if h.sign < (0 : Int) then 1 else v
   | bead c u w a outer =>
@@ -394,6 +427,7 @@ def grad (s : Surf) (p : P3) : P3 :=
   match s with
   | torus _ _ R _ => if R.sign < 0 then -g else g
   | spun c a q => let p : Surd := (turning a q (V3.of (p - c))).1; if p.sign > 0 then -g else g
+  | lathe c a o v w b => let p : Surd := (lathed a o v w b (V3.of (p - c))).1; if p.sign > 0 then -g else g
   | husk _ _ _ _ _ s => if s.sign < 0 then -g else g
   | bead c u w a outer =>
     let x := outOf c u w (along p o o)
@@ -464,7 +498,7 @@ def same (s t : Surf) : Option Bool :=
     if a.parallel a' && a.parallel (c - c') then q.same (q'.along (a.dot a' / a'.dot a') (a.dot (c' - c) / a.dot a)) else none
   | bead c u w a outer, bead c' u' w' a' outer' =>
     if c == c' && u == u' && w == w' && (a == a' || a == -a') && outer == outer' then some false else none
-  | egg .., egg .. | saddle .., saddle .. | trough .., trough .. | wall .., wall .. | horn .., horn .. | husk .., husk .. | plate .., plate .. | eave .., eave .. => if s == t then some false else none
+  | egg .., egg .. | lathe .., lathe .. | saddle .., saddle .. | trough .., trough .. | wall .., wall .. | horn .., horn .. | husk .., husk .. | plate .., plate .. | eave .., eave .. => if s == t then some false else none
   | _, _ => none
 
 def kind : Surf → String
@@ -472,7 +506,7 @@ def kind : Surf → String
   | cone .. => "cone" | torus .. => "torus" | quad .. => "quadric" | tube .. => "elliptic cylinder" | trough .. => "parabolic cylinder" | wall .. => "cubic cylinder" | horn .. => "oblique cone"
   | egg .. => "ellipsoid" | saddle .. => "saddle"
   | husk .. => "parallel of an ellipse" | plate .. => "parallel of an elliptic plate" | eave .. => "slope round an ellipse" | bead .. => "round along an ellipse"
-  | spun .. => "turned conic"
+  | spun .. => "turned conic" | lathe .. => "turned cubic"
 
 end Surf
 
@@ -503,6 +537,13 @@ def Surf.sideIv (s : Surf) (p : V3 Iv) : Option Bool :=
     if p.hi < 0 && (v.hi < 0 || q.hi < 0) || v.lo > 0 && q.hi < 0 then some true
     else if p.lo > 0 && (v.hi < 0 || q.lo > 0) || v.lo > 0 && q.lo > 0 then some false else none
   | .wall c x y _ => let (h, _) := Surf.flat x y (p - V3.of c); if h.hi < (0 : Rat) || v.lo > 0 then some false else if v.hi < 0 then some true else none
+  | .lathe c a o g k b =>
+    -- (`p ρ + q` surely below zero, or above.)
+    let below := fun (p q v : Iv) => p.hi < 0 && (v.hi < 0 || q.hi < 0) || v.lo > 0 && q.hi < 0
+    let above := fun (p q v : Iv) => p.lo > 0 && (v.hi < 0 || q.lo > 0) || v.lo > 0 && q.lo > 0
+    let (p, q, r2, xr, x0) := Surf.lathed a o g k b (p - V3.of c)
+    let x := x0 * x0 - xr * xr * r2
+    if below xr x0 x || above p q v then some false else if above xr x0 x && below p q v then some true else none
   | .eave c u w a =>
     let ((v, o, c2, c1, _), z) := Surf.eaved u w a (p - V3.of c)
     let far := v.lo > 0 && (c2.lo > 0 || c1.lo > 0)

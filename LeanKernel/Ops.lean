@@ -354,6 +354,31 @@ def cubicWall (p0 p1 p2 p3 a inner : P3) : Res (Surf × Bool) := do
   | 0 => throw "a place on a wall that is to be to a side of it"
   | x => return (wall, x > 0)
 
+/-- The cubic of four poles `(ρ, h)` turned about the axis through `c` along `a`, `ρ` how far out from it and `h` how far along it in
+lengths of `a`; and whether a place `inner` is to the side it is written from. As a cubic cylinder's, one part of it where the cubic crosses
+itself has the other side within. -/
+def turnedCubic (p0 p1 p2 p3 : Surd × Surd) (c a inner : P3) : Res (Surf × Bool) := do
+  let add := fun (x y : Surd × Surd) => (x.1 + y.1, x.2 + y.2)
+  let times := fun (k : Surd) (x : Surd × Surd) => (k * x.1, k * x.2)
+  let cross := fun (x y : Surd × Surd) => x.1 * y.2 - x.2 * y.1
+  let u := times 3 (add p1 (times (-1) p0))
+  let v := times 3 (add (add p0 (times (-2) p1)) p2)
+  let w := add (add p3 (times (-3) p2)) (add (times 3 p1) (times (-1) p0))
+  let n := cross v w
+  if n.isZero then throw "a cubic that goes evenly some way, or is none"
+  -- (From `s` on, what is of `t` goes the way of `t³`.)
+  let s := -(cross u w / (2 * n))
+  let way := add (add u (times (2 * s) v)) (times (3 * s * s) w)
+  let b := (way.1 * w.1 + way.2 * w.2) / (w.1 * w.1 + w.2 * w.2)
+  if b.sign < 0 then
+    let r ← rootOf "where a cubic crosses itself" (-b)
+    if [s - r, s + r].any fun t => t.sign > 0 && (t - 1).sign < 0 then throw "a cubic on past where its curve crosses itself"
+  let o := add (add p0 (times s u)) (add (times (s * s) v) (times (s * s * s) w))
+  let surf := Surf.lathe c a o (add v (times (3 * s) w)) w b
+  match surf.side inner with
+  | 0 => throw "a place on a turned cubic that is to be to a side of it"
+  | x => return (surf, x > 0)
+
 /-- What is within an odd number of some solids. -/
 def odd : Nat → List Solid → Solid
   | 0, l => unions l
@@ -584,7 +609,7 @@ def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
     | some (.t a, .t b), g@(.cube ..) => some ((g.poles a b).map Box.point |>.foldl Box.join (Box.point (g.point (.t a))))
     | _, g => g.box?
   let used := b.edges.flatMap fun e => e.uses.map (·.surf)
-  let faces ← (b.surfs.zipIdx.filter fun (_, i) => used.contains i || b.whole.any (·.1 = i)).mapM fun (s, _) => match s with
+  let faces ← (b.surfs.zipIdx.filter fun (_, i) => used.contains i || b.whole.any (·.1 = i)).mapM fun (s, i) => match s with
     | .plane .. | .cyl .. | .tube .. | .trough .. | .wall .. | .eave .. | .bead .. => some []
     | .plate c u w s => some [Surf.huskBox c u w false s]
     | .cone c _ _ | .horn c _ _ _ => some [Box.point c]
@@ -595,6 +620,24 @@ def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
       let .circle _ _ e _ _ ← (Curve.mkCircle c a 1).toOption | none
       let (.ellipse m u w, _) ← (Surf.profile c a q e).toOption | none
       some [(Box.point c).grow ([m - c, u, w].foldl (fun l v => l + (Iv.sqrtOfSquare (.ofSurd (v.dot v))).hi) 0)]
+    | .lathe c a o g k kb => do
+      -- Its cubic from the first of its rims and of where it comes to the axis to the last, which is in the hull of its four poles there:
+      -- turned, that is within the axis between their heights, grown by the furthest out of them.
+      let rims := b.edges.filterMap fun e => if !e.uses.any (·.surf == i) then none else match e.curve with
+        | .circle m _ _ _ r2 => do Surf.latheAt o g k kb (← (rootOf "a circle's radius" r2).toOption) (a.dot (m - c) / a.dot a)
+        | _ => none
+      let rho : Poly := Poly.trim [o.1, kb * k.1, g.1, k.1]
+      let ts := rims ++ (← (solved (rho.degree + 1) rho).toOption)
+      let lo ← ts.foldl (fun x y => if y.lt x then y else x) <$> ts.head?
+      let hi ← ts.foldl (fun x y => if x.lt y then y else x) <$> ts.head?
+      let at_ := fun (t : Surd) => (o.1 + t * t * g.1 + (t * t * t + kb * t) * k.1, o.2 + t * t * g.2 + (t * t * t + kb * t) * k.2)
+      let way := fun (t : Surd) => (2 * t * g.1 + (3 * t * t + kb) * k.1, 2 * t * g.2 + (3 * t * t + kb) * k.2)
+      let third := (hi - lo) * Surd.ofRat (1 / 3)
+      let poles := [at_ lo, ((at_ lo).1 + third * (way lo).1, (at_ lo).2 + third * (way lo).2),
+        ((at_ hi).1 - third * (way hi).1, (at_ hi).2 - third * (way hi).2), at_ hi]
+      let far := poles.foldl (fun r (p : Surd × Surd) => max r (up p.1.abs)) 0
+      let ends := poles.map fun p => Box.point (c + a.smul p.2)
+      some [(ends.foldl Box.join (ends.headD (Box.point c))).grow far]
     | _ => none
   joinBoxes (edges ++ faces.flatten)
 

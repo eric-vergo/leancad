@@ -63,6 +63,8 @@ def _root_.LeanKernel.Surf.placed (s : Surf) (o i j k : P3) (l2 l : Surd) : Surf
   | .eave c u w a => .eave (at_ c) (way u) (way w) (way a)
   | .bead c u w a outer => .bead (at_ c) (way u) (way w) (way a) outer
   | .spun c a q => .spun (at_ c) (way a) ⟨q.xx, q.xy * l, q.yy * l2, q.x * l, q.y * l2, q.o * l2⟩
+  -- (Its heights are of its axis, which is as much longer.)
+  | .lathe c a o v w b => .lathe (at_ c) (way a) (o.1 * l, o.2) (v.1 * l, v.2) (w.1 * l, w.2) b
   | .saddle c u v w => .saddle (at_ c) (way u) (way v) (way w)
 
 /-- `(x, y, z)` carried to `o + x·i + y·j + z·k`: `i`, `j`, `k` of one length, square to each

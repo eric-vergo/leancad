@@ -145,6 +145,7 @@ theorem plain_spec {s : Surf} (hs : s.Fit) {b : V3 Iv} {p : V3 ℝ} (k : b.Rel I
   | eave => cases h
   | bead => cases h
   | spun => cases h
+  | lathe => cases h
   | wall => cases h
   | _ => exact z _
 
@@ -588,6 +589,12 @@ theorem turning_continuous (c a : P3) (q : Conic) :
     (Continuous fun p => (t p).1) ∧ (Continuous fun p => (t p).2.1) ∧ Continuous fun p => (t p).2.2 := by
   refine ⟨?_, ?_, ?_⟩ <;> simp only [Surf.turning, V3.dot, V3.of, V3.at_, sub_parts] <;> fun_prop
 
+theorem lathed_continuous (c a : P3) (o v w : Surd × Surd) (b : Surd) :
+    let t := fun p : R3 => Surf.lathed a o v w b (V3.at_ p - V3.of c)
+    (Continuous fun p => (t p).1) ∧ (Continuous fun p => (t p).2.1) ∧ (Continuous fun p => (t p).2.2.1) ∧
+      (Continuous fun p => (t p).2.2.2.1) ∧ Continuous fun p => (t p).2.2.2.2 := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> simp only [Surf.lathed, V3.dot, V3.of, V3.at_, sub_parts] <;> fun_prop
+
 theorem eaved_continuous (c x y r : P3) :
     let t := fun p : R3 => Surf.eaved x y r (V3.at_ p - V3.of c)
     (Continuous fun p => (t p).1.1) ∧ (Continuous fun p => (t p).1.2.1) ∧ (Continuous fun p => (t p).1.2.2.1) ∧
@@ -616,6 +623,7 @@ theorem cutOff_measurable (s : Surf) (flip : Bool) : MeasurableSet (cutOff s fli
       | husk c x y z long r => exact (husked_continuous c x y z long r).1
       | wall c v w b => simp only [wall_poly, Surf.flat, V3.dot, V3.of, V3.at_, sub_parts]; fun_prop
       | spun c a q => have k := turning_continuous c a q; exact (k.2.1.mul k.2.1).sub ((k.1.mul k.1).mul k.2.2)
+      | lathe c a o g w b => have k := lathed_continuous c a o g w b; exact (k.2.1.mul k.2.1).sub ((k.1.mul k.1).mul k.2.2.1)
       | bead c x y a => exact (beaded_continuous c x y a).2.1
       | eave c x y a => exact (eaved_continuous c x y a).1
       | plate c x y r => have k := plated_continuous c x y r; exact k.1.mul k.2.2.2.2.2
@@ -639,6 +647,16 @@ theorem cutOff_measurable (s : Surf) (flip : Bool) : MeasurableSet (cutOff s fli
       obtain ⟨k1, k2, _⟩ := turning_continuous c a q
       exact (measurable_of_countable fun t : SignType × SignType × SignType => Surf.spunSide t.1 t.2.1 t.2.2).comp
         ((sg.comp k1.measurable).prodMk ((sg.comp k2.measurable).prodMk v))
+    | lathe c a o g w b =>
+      obtain ⟨k1, k2, k3, k4, k5⟩ := lathed_continuous c a o g w b
+      have sp := measurable_of_countable fun t : SignType × SignType × SignType => Surf.spunSide t.1 t.2.1 t.2.2
+      have x : Measurable fun p : R3 => SignType.sign ((Surf.lathed a o g w b (V3.at_ p - V3.of c)).2.2.2.2 *
+          (Surf.lathed a o g w b (V3.at_ p - V3.of c)).2.2.2.2 - (Surf.lathed a o g w b (V3.at_ p - V3.of c)).2.2.2.1 *
+          (Surf.lathed a o g w b (V3.at_ p - V3.of c)).2.2.2.1 * (Surf.lathed a o g w b (V3.at_ p - V3.of c)).2.2.1) :=
+        sg.comp ((k5.mul k5).sub ((k4.mul k4).mul k3)).measurable
+      have far := sp.comp ((sg.comp k4.measurable).prodMk ((sg.comp k5.measurable).prodMk x))
+      exact Measurable.ite (far (Set.to_countable {x : SignType | x < 0}).measurableSet) measurable_const
+        (sp.comp ((sg.comp k1.measurable).prodMk ((sg.comp k2.measurable).prodMk v)))
     | bead c x y r outer =>
       obtain ⟨⟨k1, k2, k3, k4, k5⟩, l1, l2, l3, l4⟩ := beaded_continuous c x y r
       exact (measurable_of_countable fun t : (SignType × SignType × SignType × SignType × SignType) × SignType × SignType × SignType × SignType =>

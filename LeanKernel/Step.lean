@@ -376,6 +376,28 @@ def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
   | .tube c u w => do
     let d ← put ("VECTOR(''," ++ ref (← direction (u.cross w)) ++ ",1.)")
     return (← put ("SURFACE_OF_LINEAR_EXTRUSION(''," ++ ref (← ellipse c u w) ++ "," ++ ref d ++ ")"), false)
+  | .lathe c a o g k b => do
+    let e := across a
+    let e := e.smul (← rootOf "a turned cubic's axis" (e.dot e)).inv
+    let at_ := fun (x : Surd × Surd) => e.smul x.1 + a.smul x.2
+    -- (As much of it as the face's edges pass, and on past them to where it comes to the axis, where a face of it may close.)
+    let fl := Surd.float
+    let (af, det) := (P3.float a, g.1 * k.2 - g.2 * k.1)
+    let ts := passed.toList.map fun p =>
+      let d := (⟨p.x, p.y, p.z⟩ : F3) - P3.float c
+      let h := d.dot af / af.dot af
+      let q := (F3.len (d - af.smul h) - fl o.1, h - fl o.2)
+      let (x, y) := ((q.1 * fl k.2 - q.2 * fl k.1) / fl det, (fl g.1 * q.2 - fl g.2 * q.1) / fl det)
+      Surd.ofRat (floatRat ((if y * (x + fl b) < 0 then -1 else 1) * (max x 0).sqrt))
+    let rho : Poly := Poly.trim [o.1, b * k.1, g.1, k.1]
+    let poles := (solved (rho.degree + 1) rho).toOption.getD []
+    let (lo, hi) := (ts.foldl (fun x y => if y.lt x then y else x) (ts.headD 0), ts.foldl (fun x y => if x.lt y then y else x) (ts.headD 0))
+    let lo := match poles.filter (·.lt lo) with | x :: l => l.foldl (fun x y => if x.lt y then y else x) x | [] => lo
+    let hi := match poles.filter (hi.lt ·) with | x :: l => l.foldl (fun x y => if y.lt x then y else x) x | [] => hi
+    let curve ← cubed ((Curve.cube (c + at_ o) (at_ g) (at_ k) b).poles lo hi)
+    -- (It is written with its outside to the right of the way the cubic goes: so on either side of where it crosses itself.)
+    let m := fl ((lo + hi) / 2)
+    return (← turnedOn c a curve, (m * m + fl b) * fl det > 0)
   | .wall c v w b => do
     -- (As much of it as the face's edges pass.)
     let ts := passed.toList.flatMap fun p =>
@@ -541,7 +563,7 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
         let a := F3.unit (back p); let (e, g) := frameF a
         let flat := fun (q : F3) => let d := back q; let k := 1 / (1 - d.dot a + 1e-300); (k * d.dot e, k * d.dot g)
         (turned (areaF (l.map flat)) > 0) == ((u.cross v).dot w > 0)
-    | .husk .. | .plate .. | .eave .. | .bead .. | .spun .. => none
+    | .husk .. | .plate .. | .eave .. | .bead .. | .spun .. | .lathe .. => none
     | .saddle _ u v w =>
       let (u, v, w) := (P3.float u, P3.float v, P3.float w)
       let flat := fun (p : F3) => (p.dot (v.cross w), p.dot (w.cross u))

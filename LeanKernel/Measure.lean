@@ -832,6 +832,51 @@ def measure (f : Face) : Res Part := do
       | _ => throw "a turned conic of another kind"
     let round := fun (l : List Val) => 2 * Val.pi * Val.sum l
     return ⟨vector, some (round (parts.map (·.1))), signed out (round (parts.map (·.2))), c, if rims.isEmpty then 1 else parts.length⟩
+  | .lathe c a o g k b =>
+    -- By its section: `ρ`, and how high it is in true lengths, as polynomials of the cubic's `t`. Of `ρ |c'| dt` and of `ρ (ρ h' - h ρ') dt`,
+    -- all round: from each rim the way the face goes on, to the next rim or to where the cubic comes to the axis, and the face closes
+    -- over it there.
+    let len ← rootOf "a turned cubic's axis" (a.dot a)
+    let cube := fun (x : Surd × Surd → Surd) => Poly.trim [x o, b * x k, x g, x k]
+    let (rho, high) := (cube (·.1), (cube (·.2)).mul (Poly.const len))
+    let det := g.1 * k.2 - g.2 * k.1
+    -- (Whether the face's outside is to the right of the way the cubic goes: so on either side of where it crosses itself.)
+    let right := fun (t : Surd) => decide ((t * t + b).sign * det.sign < 0) == f.out
+    let rims ← all.mapM fun e => do
+      let (.circle m _ u w r2, none) := ((e.edge.curve, e.edge.ends) : Curve × _) | throw "a turned cubic's face with corners is not measured"
+      let some t := Surf.latheAt o g k b (← rootOf "a turned cubic's circle" r2) (a.dot (m - c) / a.dot a)
+        | throw "a turned cubic's face from where its cubic crosses itself is not measured"
+      -- (On the way the cubic goes from there, if the rim goes round the axis that way of the face's outside.)
+      return (t, some (decide (((if e.fwd then 1 else -1) * (a.dot (u.cross w)).sign > (0 : Int)) == right t)))
+    let poles := (← solved (rho.degree + 1) rho).map ((·, (none : Option Bool)))
+    let events := sortBy (fun x y => x.1.lt y.1) (rims ++ poles)
+    let pieces ← if rims.isEmpty then
+        match ((poles.zip (poles.drop 1)).filter fun ((s, _), (t, _)) => (rho.eval ((s + t) / 2)).sign > 0) with
+        | [((s, _), (t, _))] => pure [(s, t)]
+        | _ => throw "a turned cubic's face with no rim is not measured"
+      else do
+        if events.head?.any (·.2 == some false) || events.getLast?.any (·.2 == some true) then throw "a turned cubic's face open along it"
+        (events.zip (events.drop 1)).filterMapM fun ((s, x), (t, y)) => do
+          if x == some true && y == some true || x == some false && y == some false then throw "a turned cubic's face open along it"
+          return if x == some true || y == some false then some (s, t) else none
+    let (drho, dhigh) := (rho.deriv, high.deriv)
+    let speed := (drho.mul drho).add (dhigh.mul dhigh)
+    let parts ← pieces.mapM fun (s, t) => do
+      if b.sign < 0 then
+        let r ← rootOf "where a cubic crosses itself" (-b)
+        if [r, -r].any fun x => s.lt x && x.lt t then throw "a turned cubic's face past where its cubic crosses itself is not measured"
+      let about := (rho.mul ((rho.mul dhigh).sub (high.mul drho))).over s t
+      -- (Its length where how fast it goes is a square: by the parts between where that is nothing.)
+      let area ← match speed.sqrt? with
+        | none => pure none
+        | some q => do
+          let cuts := (← solved (q.degree + 1) q).filter fun x => s.lt x && x.lt t
+          let at_ := sortBy (fun x y => x.lt y) (s :: t :: cuts)
+          pure (some ((at_.zip (at_.drop 1)).foldl (fun acc (x, y) => let v := (rho.mul q).over x y; acc + (if v.sign < 0 then -v else v)) (0 : Surd)))
+      return (area, if right ((s + t) / 2) then about else -about)
+    let round := fun (x : Surd) => 2 * Val.pi * Val.ofSurd x
+    let area := (parts.mapM fun (x : Option Surd × Surd) => x.1).map fun l => round (l.foldl (· + ·) 0)
+    return ⟨vector, area, round (parts.foldl (fun acc (x : Option Surd × Surd) => acc + x.2) 0), c, parts.length⟩
   | .bead c u w a outer =>
     -- A quarter of the ball's round from the ellipse to the way of its middle: by how long each place's parallel is, and for the volume
     -- by how far that goes along the way out there, all round `2 A + s L` and up and down.
@@ -1016,7 +1061,8 @@ def Brep.measure (b : Brep) : Res Report := do
   let parts ← faces.mapM fun f => do return (f.surf.kind, ← f.measure)
   let third := fun (p : Face.Part) =>
     Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of p.centre).dot p.vector + p.about)
-  let kinds := ["plane", "cylinder", "cone", "sphere", "torus", "quadric", "elliptic cylinder", "parabolic cylinder", "cubic cylinder", "oblique cone", "parallel of an ellipse", "parallel of an elliptic plate", "slope round an ellipse", "round along an ellipse", "turned conic", "ellipsoid", "saddle"].filterMap fun k =>
+  -- (Of each kind there is, in the order they come.)
+  let kinds := (parts.map (·.1)).eraseDups.filterMap fun k =>
     let n : Int := (parts.filter (·.1 = k)).foldl (fun n p => n + p.2.parts) 0
     if n = 0 then none else some (k, n)
   return ⟨Val.sum (parts.map fun p => third p.2), (parts.mapM fun (p : String × Face.Part) => p.2.area).map Val.sum, kinds,

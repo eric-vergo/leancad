@@ -172,6 +172,25 @@ def over (p : Poly) (a b : Surd) : Surd :=
   let q : Poly := ⟨0 :: p.c.zipIdx.map fun (x, i) => x * Surd.ofRat (mkRat 1 (i + 1))⟩
   q.eval b - q.eval a
 
+/-- `q`, its first number above zero, whose square `p` is, if there is one: from the top down, each number of `q` is what its square still
+lacks there, over twice the first. -/
+def sqrt? (p : Poly) : Option Poly := do
+  let p := trim p.c
+  if p.c.isEmpty then return p
+  if p.degree % 2 = 1 then none
+  let n := p.degree / 2
+  let top ← (p.c.getD (2 * n) 0).root?
+  let mut q : Array Surd := (Array.replicate (n + 1) 0).set! n top
+  for k' in [0:n] do
+    let k := n - 1 - k'
+    let mut s : Surd := 0
+    for i in [k + 1:n] do
+      let j := n + k - i
+      if k < j && j < n then s := s + q[i]! * q[j]!
+    q := q.set! k ((p.c.getD (n + k) 0 - s) / (2 * top))
+  let root := trim q.toList
+  if ((root.mul root).sub p).c.isEmpty then some root else none
+
 instance : Arith Poly where
   add := Poly.add
   sub := Poly.sub

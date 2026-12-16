@@ -117,6 +117,76 @@ theorem rolled_same {x y t : ℝ} {k l s r : Surd} (hk : k.Fit) (hl : l.Fit) (h 
 theorem sign_scaled {c x : ℝ} (h : 0 < c) : SignType.sign (c * x) = SignType.sign x := by
   rw [sign_mul, sign_pos h, one_mul]
 
+/-- A turned cubic's numbers at a point, in reals: `h` its height along the axis, `r2` its squared distance from it, `K` one over
+the profile's determinant. -/
+def lathR (h r2 K o1 o2 v1 v2 w1 w2 b : ℝ) : ℝ × ℝ × ℝ × ℝ × ℝ :=
+  let xr := K * w2
+  let x0 := -(K * o1 * w2) - K * w1 * (h - o2)
+  let yr := -(K * v2)
+  let y0 := K * v1 * (h - o2) + K * v2 * o1
+  let q := x0 + b
+  (2 * (yr * y0) - xr * xr * xr * r2 - xr * (2 * x0 * q + q * q), yr * yr * r2 + y0 * y0 - xr * xr * r2 * (x0 + 2 * q) - x0 * q * q,
+    r2, xr, x0)
+
+theorem lathed_real {a : P3} {o v w : Surd × Surd} {b : Surd} (ha : a.Fit) (o1 : o.1.Fit) (o2 : o.2.Fit) (v1 : v.1.Fit)
+    (v2 : v.2.Fit) (w1 : w.1.Fit) (w2 : w.2.Fit) (d : V3 ℝ) :
+    Surf.lathed a o v w b d = lathR ((1 / a.dot a).val * a.real.dot d) (d.dot d - (a.dot a).val * (((1 / a.dot a).val * a.real.dot d) *
+      ((1 / a.dot a).val * a.real.dot d))) (1 / (v.1 * w.2 - v.2 * w.1)).val o.1.val o.2.val v.1.val v.2.val w.1.val w.2.val b.val := by
+  have vm : ∀ {x y : Surd}, x.Fit → y.Fit → (x * y).val = x.val * y.val := fun h k => Surd.val_mul h.real k.real
+  have k : (1 / (v.1 * w.2 - v.2 * w.1)).Fit := by surd_fit
+  simp only [Surf.lathed, lathR, Arith.of, of_real]
+  have two : (2 : Surd).val = 2 := Surd.val_ofRat 2
+  simp (disch := surd_fit) only [vm, Surd.val_neg, Surd.val_sub, two]
+
+/-- Lengths across the axis grown by `L`: what is told across scales by it, what is told along it stays. -/
+theorem lathR_scaled {L : ℝ} (hL : 0 < L) (h r2 K o1 o2 v1 v2 w1 w2 b : ℝ) :
+    lathR h (L * L * r2) (K * (1 / L)) (o1 * L) o2 (v1 * L) v2 (w1 * L) w2 b =
+      ((1 / L) * (lathR h r2 K o1 o2 v1 v2 w1 w2 b).1, (lathR h r2 K o1 o2 v1 v2 w1 w2 b).2.1,
+        L * L * (lathR h r2 K o1 o2 v1 v2 w1 w2 b).2.2.1,
+        (1 / L) * (lathR h r2 K o1 o2 v1 v2 w1 w2 b).2.2.2.1, (lathR h r2 K o1 o2 v1 v2 w1 w2 b).2.2.2.2) := by
+  have := hL.ne'
+  refine Prod.ext ?_ (Prod.ext ?_ (Prod.ext rfl (Prod.ext ?_ ?_))) <;> simp only [lathR] <;> field_simp <;> ring
+
+/-- **What is in a turned cubic is what the cubic holds**, of the distance from the axis itself, though the kernel takes no root;
+and no more: not where the profile's `X` is below zero, behind the place where it crosses itself, where its polynomial is not above
+zero too. -/
+theorem lathe_spec {c a : P3} {o v w : Surd × Surd} {b : Surd} (ha : a.Fit) (o1 : o.1.Fit) (o2 : o.2.Fit) (v1 : v.1.Fit)
+    (v2 : v.2.Fit) (w1 : w.1.Fit) (w2 : w.2.Fit) (p : V3 ℝ) :
+    (Surf.lathe c a o v w b).sideAt p =
+      let (ρ, h) := V3.aside a (p - c.real)
+      let K := (1 / (v.1 * w.2 - v.2 * w.1)).val
+      let X := K * (w.2.val * (ρ - o.1.val) - w.1.val * (h - o.2.val))
+      let Y := K * (v.1.val * (h - o.2.val) - v.2.val * (ρ - o.1.val))
+      if X < 0 then 1 else SignType.sign (Y * Y - X * ((X + b.val) * (X + b.val))) := by
+  have n := aside_sq ha (p - c.real)
+  have sl : ∀ x : ℝ, SignType.sign x < 0 ↔ x < 0 := fun x => by
+    rcases lt_trichotomy x 0 with l | rfl | l
+    · simp [sign_neg l, l]
+    · simp
+    · simp [sign_pos l, not_lt.2 l.le]
+  change (let t := Surf.lathed a o v w b (p - V3.of c)
+    if Surf.spunSide (SignType.sign t.2.2.2.1) (SignType.sign t.2.2.2.2) (SignType.sign (t.2.2.2.2 * t.2.2.2.2 - t.2.2.2.1 * t.2.2.2.1 * t.2.2.1)) < 0
+    then 1 else Surf.spunSide (SignType.sign t.1) (SignType.sign t.2.1) (SignType.sign (t.2.1 * t.2.1 - t.1 * t.1 * t.2.2.1))) = _
+  rw [lathed_real ha o1 o2 v1 v2 w1 w2, of_real]
+  rw [V3.aside]
+  dsimp only
+  generalize (1 / a.dot a).val * a.real.dot (p - c.real) = h at n ⊢
+  generalize (p - c.real).dot (p - c.real) - (a.dot a).val * (h * h) = r2 at n ⊢
+  generalize (1 / (v.1 * w.2 - v.2 * w.1)).val = K
+  obtain ⟨ρ, ρ0, rfl⟩ : ∃ ρ, 0 ≤ ρ ∧ r2 = ρ * ρ := ⟨√r2, Real.sqrt_nonneg _, (Real.mul_self_sqrt n).symm⟩
+  rw [show (lathR h (ρ * ρ) K o.1.val o.2.val v.1.val v.2.val w.1.val w.2.val b.val).2.2.1 = ρ * ρ from rfl, spunSide_spec n,
+    spunSide_spec n, Real.sqrt_mul_self ρ0]
+  have kx : (lathR h (ρ * ρ) K o.1.val o.2.val v.1.val v.2.val w.1.val w.2.val b.val).2.2.2.1 * ρ +
+      (lathR h (ρ * ρ) K o.1.val o.2.val v.1.val v.2.val w.1.val w.2.val b.val).2.2.2.2 =
+      K * (w.2.val * (ρ - o.1.val) - w.1.val * (h - o.2.val)) := by simp only [lathR]; ring
+  have kf : (lathR h (ρ * ρ) K o.1.val o.2.val v.1.val v.2.val w.1.val w.2.val b.val).1 * ρ +
+      (lathR h (ρ * ρ) K o.1.val o.2.val v.1.val v.2.val w.1.val w.2.val b.val).2.1 =
+      K * (v.1.val * (h - o.2.val) - v.2.val * (ρ - o.1.val)) * (K * (v.1.val * (h - o.2.val) - v.2.val * (ρ - o.1.val))) -
+        K * (w.2.val * (ρ - o.1.val) - w.1.val * (h - o.2.val)) *
+          ((K * (w.2.val * (ρ - o.1.val) - w.1.val * (h - o.2.val)) + b.val) *
+            (K * (w.2.val * (ρ - o.1.val) - w.1.val * (h - o.2.val)) + b.val)) := by simp only [lathR]; ring
+  simp only [kx, kf, sl]
+
 /-- **A surface carried by a frame has each carried point on the side that the point was on.** -/
 theorem placed_spec {s : Surf} (hs : s.Fit) {o i j k : P3} {l2 l : Surd} (ho : o.Fit) (hi : i.Fit) (hj : j.Fit)
     (hk : k.Fit) (h2 : l2.Fit) (hl : l.Fit) (f : Frame i.real j.real k.real l2.val) (ll : l.val = √l2.val) (pos : 0 < l2.val)
@@ -399,6 +469,39 @@ theorem placed_spec {s : Surf} (hs : s.Fit) {o i j k : P3} {l2 l : Surd} (ho : o
     change Surf.spunSide (SignType.sign t'.1) (SignType.sign t'.2.1) (SignType.sign (t'.2.1 * t'.2.1 - t'.1 * t'.1 * t'.2.2)) =
       Surf.spunSide (SignType.sign t.1) (SignType.sign t.2.1) (SignType.sign (t.2.1 * t.2.1 - t.1 * t.1 * t.2.2))
     rw [v, x, y, sign_scaled l0, sign_scaled pos, sign_scaled (mul_pos pos pos)]
+  | lathe c a q v w b =>
+    obtain ⟨hc, ha, ⟨o1, o2⟩, ⟨v1, v2⟩, ⟨w1, w2⟩, hb⟩ := hs
+    let d : V3 ℝ := p - c.real
+    have b0 : (1 / (V3.way i j k a).dot (V3.way i j k a)).val * (V3.way i j k a).real.dot (V3.way i.real j.real k.real d) =
+        (1 / a.dot a).val * a.real.dot d := by
+      rw [W ha, f.dot, val_inv (fit_dot (F ha) (F ha)), dd ha ha, val_inv (fit_dot ha ha)]
+      rcases eq_or_ne (a.dot a).val 0 with z | z
+      · rw [z]; simp
+      · field_simp
+    have r : V3.dot (V3.way i.real j.real k.real d) (V3.way i.real j.real k.real d) - ((V3.way i j k a).dot (V3.way i j k a)).val *
+        (((1 / a.dot a).val * a.real.dot d) * ((1 / a.dot a).val * a.real.dot d)) =
+        l.val * l.val * (d.dot d - (a.dot a).val * (((1 / a.dot a).val * a.real.dot d) * ((1 / a.dot a).val * a.real.dot d))) := by
+      rw [f.dot, dd ha ha, l22]; ring
+    have kl : (1 / (v.1 * l * w.2 - v.2 * (w.1 * l))).val = (1 / (v.1 * w.2 - v.2 * w.1)).val * (1 / l.val) := by
+      rw [val_inv (by surd_fit), val_inv (by surd_fit), Surd.val_sub, Surd.val_sub, m (by surd_fit) w2, m v1 hl, m v2 (by surd_fit),
+        m w1 hl, m v1 w2, m v2 w1, one_div_mul_one_div, show v.1.val * l.val * w.2.val - v.2.val * (w.1.val * l.val) =
+          (v.1.val * w.2.val - v.2.val * w.1.val) * l.val by ring]
+    have e : (o.real + V3.way i.real j.real k.real p : V3 ℝ) - V3.of (o + V3.way i j k c) = V3.way i.real j.real k.real d := by
+      rw [of_real, A hc, way_sub]
+    simp only [Surf.sideAt, Surf.placed, Surf.poly, e]
+    rw [lathed_real (o := (q.1 * l, q.2)) (v := (v.1 * l, v.2)) (w := (w.1 * l, w.2)) (F ha) (Surd.mul_fit o1 hl).1 o2 (Surd.mul_fit v1 hl).1 v2
+      (Surd.mul_fit w1 hl).1 w2, lathed_real ha o1 o2 v1 v2 w1 w2, b0, r, kl, m o1 hl,
+      m v1 hl, m w1 hl, lathR_scaled l0, of_real c]
+    generalize lathR _ _ _ _ _ _ _ _ _ _ = t
+    have r2 := mul_pos l0 l0
+    have il := one_div_pos.2 l0
+    have v : t.2.1 * t.2.1 - 1 / l.val * t.1 * (1 / l.val * t.1) * (l.val * l.val * t.2.2.1) = t.2.1 * t.2.1 - t.1 * t.1 * t.2.2.1 := by
+      field_simp
+    have x : t.2.2.2.2 * t.2.2.2.2 - 1 / l.val * t.2.2.2.1 * (1 / l.val * t.2.2.2.1) * (l.val * l.val * t.2.2.1) =
+        t.2.2.2.2 * t.2.2.2.2 - t.2.2.2.1 * t.2.2.2.1 * t.2.2.1 := by
+      field_simp
+    dsimp only
+    rw [v, x, sign_scaled il, sign_scaled il]
   | bead c u w a outer =>
     have g : ∀ {u : P3}, u.Fit → (1 / (V3.way i j k u).dot (V3.way i j k u)).val *
         (V3.way i j k u).real.dot (V3.way i.real j.real k.real (p - c.real)) = (1 / u.dot u).val * u.real.dot (p - c.real) := by

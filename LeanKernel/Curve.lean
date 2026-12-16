@@ -480,6 +480,10 @@ def meets (g : Curve) (s : Surf) (knots : Array (F3 × F3) := g.floats) : Res (O
     if a.parallel a' && a.parallel (c - c') then return if s.side (c + u) = 0 then none else some []
     throw "where a circle meets a turned conic about another axis is no square root"
   | _, .spun .. => throw "where a curve meets a turned conic is no square root"
+  | circle c a u _ _, s@(.lathe c' a' ..) =>
+    if a.parallel a' && a.parallel (c - c') then return if s.side (c + u) = 0 then none else some []
+    throw "where a circle meets a turned cubic about another axis is not told"
+  | _, .lathe .. => throw "where a curve meets a turned cubic is not told"
   | _, .bead .. => throw "where a curve meets a round along an ellipse is no square root"
   | _, .eave .. => throw "where a curve meets a slope round an ellipse is no square root"
   | _, .plate .. => throw "where a curve meets a plate's parallel is no square root"
@@ -554,6 +558,8 @@ inductive Section where
   /-- The circle `(ρ - R)² + a² (h - h₀)² = r²` -/
   | round (R h r : Surd)
   | conic (q : Conic)
+  /-- The cubic `o + t² v + (t³ + b t) w` of `(ρ, h)` -/
+  | cubic (o v w : Surd × Surd) (b : Surd)
 
 /-- A surface's section by the axis through `c` along `a`, where that is one of its own. -/
 def Surf.section? (s : Surf) (c a : P3) : Option Section :=
@@ -585,10 +591,16 @@ def Surf.section? (s : Surf) (c a : P3) : Option Section :=
       some (.square (p - q * h + s * h * h) (q - 2 * s * h) s)
     else none
   | .spun o b q => if a.parallel b && a.parallel (o - c) then some (.conic (q.along (a.dot b / b.dot b) (at_ o))) else none
+  | .lathe o b p v w k =>
+    if a.parallel b && a.parallel (o - c) then
+      -- (Its own heights are `m h + e`.)
+      let (m, e) := (a.dot b / b.dot b, b.dot (c - o) / b.dot b)
+      some (.cubic (p.1, (p.2 - e) / m) (v.1, v.2 / m) (w.1, w.2 / m) k)
+    else none
   | .tube .. | .trough .. | .wall .. | .horn .. | .husk .. | .plate .. | .eave .. | .bead .. | .egg .. | .saddle .. => none
 
 def Surf.axis? : Surf → Option (P3 × P3)
-  | .cyl c a _ | .cone c a _ | .torus c a _ _ | .quad c a _ _ _ | .spun c a _ => some (c, a)
+  | .cyl c a _ | .cone c a _ | .torus c a _ _ | .quad c a _ _ _ | .spun c a _ | .lathe c a .. => some (c, a)
   | _ => none
 
 /-- Where two conics meet out of the axis. What is left of both without `ρ` is zero at the heights where they do. -/
@@ -610,6 +622,7 @@ def Section.conic? (a2 : Surd) : Section → Option Conic
   | .square p q s => some ⟨1, 0, -s, 0, -q, -p⟩
   | .round R h r => some ⟨1, 0, a2, -(2 * R), -(2 * a2 * h), R * R + a2 * h * h - r * r⟩
   | .conic q => some q
+  | .cubic .. => none
 
 /-- Where two sections meet: `h` and `ρ²`. -/
 def Section.meet (a2 : Surd) (s t : Section) : Res (Option (List (Surd × Surd))) := do
@@ -651,6 +664,13 @@ def Section.meet (a2 : Surd) (s t : Section) : Res (Option (List (Surd × Surd))
       let b := m / (2 * k)
       return some ((← across k b q) ++ (← across (-k) (-b) q))
     others
+  | .level h, .cubic o v w b | .cubic o v w b, .level h =>
+    -- (Where the cubic is as high: `o.2 + t² v.2 + (t³ + b t) w.2 = h`.)
+    let ts ← solved 4 (Poly.trim [o.2 - h, b * w.2, v.2, w.2])
+    return some (ts.filterMap fun t =>
+      let rho := o.1 + t * t * v.1 + (t * t * t + b * t) * w.1
+      if rho.sign > 0 then some (h, rho * rho) else none)
+  | .cubic .., _ | _, .cubic .. => return none
   | .conic _, _ | _, .conic _ => others
   | .level _, .level _ => return some []
   | .level h, .square p q s | .square p q s, .level h =>
@@ -990,7 +1010,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
     | _, _ => return none : Res (Option (List Curve)))
   let rank : Surf → Nat
     | .plane .. => 0 | .sphere .. => 1 | .cyl .. => 2 | .cone .. => 3 | .torus .. => 4
-    | .quad .. => 5 | .tube .. => 6 | .egg .. => 7 | .saddle .. => 8 | .trough .. => 9 | .horn .. => 10 | .husk .. => 11 | .plate .. => 12 | .eave .. => 13 | .bead .. => 14 | .spun .. => 15 | .wall .. => 16
+    | .quad .. => 5 | .tube .. => 6 | .egg .. => 7 | .saddle .. => 8 | .trough .. => 9 | .horn .. => 10 | .husk .. => 11 | .plate .. => 12 | .eave .. => 13 | .bead .. => 14 | .spun .. => 15 | .wall .. => 16 | .lathe .. => 17
   -- A ball that lies within a cylinder, or out of it, and may touch it at one point.
   if let some (o, r2, c, a, q2) := (match s, t with
       | .sphere o r2, .cyl c a q2 | .cyl c a q2, .sphere o r2 => some (o, r2, c, a, q2)

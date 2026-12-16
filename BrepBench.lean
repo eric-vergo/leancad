@@ -374,6 +374,7 @@ import BrepBench.singular.sectors_sharing_an_apex
 import BrepBench.singular.sectors_sharing_an_apex_ten_times_larger
 import BrepBench.spline.rational_cap
 import BrepBench.spline.rational_spheroid
+import BrepBench.spline.revolved_cubic_dome
 import BrepBench.sweep.circle_along_a_nearly_full_arc
 import BrepBench.sweep.circle_along_arc
 import BrepBench.sweep.duct_elbow
@@ -882,6 +883,7 @@ def all : List Case := case_files
   singular.sectors_sharing_an_apex_ten_times_larger
   spline.rational_cap
   spline.rational_spheroid
+  spline.revolved_cubic_dome
   sweep.circle_along_a_nearly_full_arc
   sweep.circle_along_arc
   sweep.duct_elbow
