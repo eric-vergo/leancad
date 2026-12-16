@@ -188,22 +188,6 @@ theorem rootOf_spec {what : String} {x r : Surd} (hx : x.Fit) (h : rootOf what x
     have := Surd.root_spec hx e; exact ⟨this.1, this.2.1⟩
   · simp at h
 
-/-- A number the kernel has worked out, and what it is. -/
-def Surd.Eq (x : Surd) (v : ℝ) : Prop := x.Fit ∧ x.val = v
-
-theorem eqOf (q : ℚ) : (Surd.ofRat q).Eq q := ⟨Surd.fit_ofRat q, Surd.val_ofRat q⟩
-theorem eqNat (n : ℕ) [n.AtLeastTwo] : (OfNat.ofNat n : Surd).Eq (OfNat.ofNat n) := by
-  have := eqOf (OfNat.ofNat n); push_cast at this; exact this
-theorem Surd.Eq.add {x y : Surd} {v w : ℝ} (a : x.Eq v) (b : y.Eq w) : (x + y).Eq (v + w) :=
-  ⟨(Surd.add_fit a.1 b.1).1, by rw [Surd.val_add, a.2, b.2]⟩
-theorem Surd.Eq.sub {x y : Surd} {v w : ℝ} (a : x.Eq v) (b : y.Eq w) : (x - y).Eq (v - w) :=
-  ⟨(Surd.sub_fit a.1 b.1).1, by rw [Surd.val_sub, a.2, b.2]⟩
-theorem Surd.Eq.neg {x : Surd} {v : ℝ} (a : x.Eq v) : (-x).Eq (-v) := ⟨(Surd.neg_fit a.1).1, by rw [Surd.val_neg, a.2]⟩
-theorem Surd.Eq.mul {x y : Surd} {v w : ℝ} (a : x.Eq v) (b : y.Eq w) : (x * y).Eq (v * w) :=
-  ⟨(Surd.mul_fit a.1 b.1).1, by rw [Surd.val_mul a.1.real b.1.real, a.2, b.2]⟩
-theorem Surd.Eq.div {x y : Surd} {v w : ℝ} (a : x.Eq v) (b : y.Eq w) : (x / y).Eq (v / w) :=
-  ⟨(Surd.div_spec a.1 b.1).1, by rw [(Surd.div_spec a.1 b.1).2, a.2, b.2]⟩
-
 /-- The same of a closed form. -/
 def Val.Eq (x : Val) (v : ℝ) : Prop := x.Fit ∧ x.val = v
 
@@ -269,9 +253,6 @@ theorem acos_eq {x : Surd} {v : ℝ} (a : x.Eq v) (lo : -1 ≤ v) (hi : v ≤ 1)
     simpa only [Val.acos, s, decide_false, Bool.false_eq_true, ite_false] using up a (not_lt.1 n) hi
 
 theorem Surd.Eq.isZero {x : Surd} {v : ℝ} (a : x.Eq v) : x.isZero = true ↔ v = 0 := by rw [Surd.isZero_spec a.1, a.2]
-theorem Surd.Eq.neg_iff {x : Surd} {v : ℝ} (a : x.Eq v) : x.sign < 0 ↔ v < 0 := by
-  have z : ∀ s : SignType, (s : ℤ) < 0 ↔ s = -1 := by decide
-  rw [Surd.sign_spec a.1, z, sign_eq_neg_one_iff, a.2]
 theorem Surd.Eq.pos_iff {x : Surd} {v : ℝ} (a : x.Eq v) : x.sign > 0 ↔ 0 < v := by
   have z : ∀ s : SignType, (s : ℤ) > 0 ↔ s = 1 := by decide
   rw [Surd.sign_spec a.1, z, sign_eq_one_iff, a.2]

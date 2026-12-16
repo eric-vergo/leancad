@@ -3,6 +3,7 @@ A measure in closed form is worth what its terms say, its sums and products are 
 -/
 import LeanKernel.Val
 import Proofs.Enclose
+import Proofs.Swing
 
 namespace LeanKernel.Val
 
@@ -12,7 +13,7 @@ theorem val_one : (1 : Surd).val = 1 := by rw [show (1 : Surd) = Surd.ofRat 1 fr
 /-- What one of `arcs` stands for: the arc cosine, and of a number above 1 the area cosine. -/
 noncomputable def arc (x : Surd) : ℝ := if 1 < x.val then Real.arcosh x.val else Real.arccos x.val
 
-noncomputable def Mono.val (m : Mono) : ℝ := Real.pi ^ m.pow * (m.arcs.map arc).prod
+noncomputable def Mono.val (m : Mono) : ℝ := Real.pi ^ m.pow * (m.arcs.map arc).prod * (m.swings.map Swing.val).prod
 
 /-- What a list of terms comes to. -/
 noncomputable def total (l : List (Mono × Surd)) : ℝ := (l.map fun t => t.2.val * Mono.val t.1).sum
@@ -20,8 +21,8 @@ noncomputable def total (l : List (Mono × Surd)) : ℝ := (l.map fun t => t.2.v
 /-- What a closed form is worth. -/
 noncomputable def val (v : Val) : ℝ := total v.terms
 
-/-- A term's arcs are numbers not below zero, and it has no integral in it: what is proved here is of those alone. -/
-def Mono.Fit (m : Mono) : Prop := (∀ x ∈ m.arcs, x.Fit ∧ 0 ≤ x.val) ∧ m.swings = []
+/-- A term's arcs are of numbers not below zero, and its integrals of fit ones between cosines. -/
+def Mono.Fit (m : Mono) : Prop := (∀ x ∈ m.arcs, x.Fit ∧ 0 ≤ x.val) ∧ ∀ x ∈ m.swings, x.Fit
 
 /-- Every number in it is fit, and so is every term. -/
 def Fit (v : Val) : Prop := ∀ t ∈ v.terms, t.2.Fit ∧ Mono.Fit t.1
@@ -117,7 +118,7 @@ theorem mul_spec {a b : Val} (ha : a.Fit) (hb : b.Fit) : (a * b).Fit ∧ (a * b)
       have i := ih fun t k => hl t (List.mem_cons_of_mem _ k)
       have h := hl s List.mem_cons_self
       have k := insert_spec ⟨t.1.pow + s.1.pow, t.1.arcs ++ s.1.arcs, t.1.swings ++ s.1.swings⟩ (Surd.mul_fit t1 h.1).1
-        ⟨fun x m => (List.mem_append.1 m).elim (t2.1 x) (h.2.1 x), by simp [t2.2, h.2.2]⟩ i.1
+        ⟨fun x m => (List.mem_append.1 m).elim (t2.1 x) (h.2.1 x), fun x m => (List.mem_append.1 m).elim (t2.2 x) (h.2.2 x)⟩ i.1
       refine ⟨k.1, k.2.trans ?_⟩
       rw [i.2, Surd.val_mul t1.real h.1.real]
       simp only [total, Mono.val, List.map_cons, List.sum_cons, List.map_append, List.prod_append, pow_add]; ring
@@ -132,8 +133,11 @@ theorem mul_spec {a b : Val} (ha : a.Fit) (hb : b.Fit) : (a * b).Fit ∧ (a * b)
 theorem wide_spec {x : Surd} (h : x.Fit) : wide x = true ↔ 1 < x.val := by
   rw [wide, Surd.lt_spec fit_one h, val_one]
 
-/-- **A closed form lies in its enclosure,** to any number of bits. -/
-theorem encloseTo_spec (n : ℕ) {a : Val} (h : a.Fit) : (a.encloseTo n).Holds a.val := by
+/-- So many bits are enough for its integrals. -/
+def Told (v : Val) (n : ℕ) : Prop := ∀ t ∈ v.terms, ∀ x ∈ t.1.swings, x.Told n
+
+/-- **A measure lies in its enclosure,** to any number of bits that its integrals can be told by. -/
+theorem encloseTo_spec (n : ℕ) {a : Val} (h : a.Fit) (told : a.Told n) : (a.encloseTo n).Holds a.val := by
   have ht : (if n = Iv.bits then Iv.pi else Iv.piTo n).Holds Real.pi := by split; exacts [Iv.pi_spec, Iv.piTo_spec n]
   unfold encloseTo
   simp only
@@ -163,38 +167,49 @@ theorem encloseTo_spec (n : ℕ) {a : Val} (h : a.Fit) : (a.encloseTo n).Holds a
         · rw [ite_eq_right (mt (wide_spec hy.1).1 w), arc, ite_eq_right w]; exact Iv.acos_spec n s hy.2 (not_lt.1 w)
       have := ih _ _ (fun y k => hl y (List.mem_cons_of_mem _ k)) (Iv.holds_mulTo n hx one)
       rw [List.map_cons, List.prod_cons, ← mul_assoc]; exact this
+  have swings : ∀ (l : List Swing) (acc : Iv) (x : ℝ), (∀ y ∈ l, y.Fit ∧ y.Told n) → acc.Holds x →
+      (l.foldl (fun (acc : Iv) x => acc.mul (x.enclose n) n) acc).Holds (x * (l.map Swing.val).prod) := by
+    intro l
+    induction l with
+    | nil => intro acc x _ hx; simpa using hx
+    | cons y l ih =>
+      intro acc x hl hx
+      have hy := hl y List.mem_cons_self
+      have := ih _ _ (fun y k => hl y (List.mem_cons_of_mem _ k)) (Iv.holds_mulTo n hx (Swing.enclose_spec hy.1 hy.2))
+      rw [List.map_cons, List.prod_cons, ← mul_assoc]; exact this
   obtain ⟨l⟩ := a
-  suffices ∀ (l : List (Mono × Surd)) (acc : Iv) (x : ℝ), Fit ⟨l⟩ → acc.Holds x →
+  suffices ∀ (l : List (Mono × Surd)) (acc : Iv) (x : ℝ), Fit ⟨l⟩ → Told ⟨l⟩ n → acc.Holds x →
       (l.foldl (fun acc (t : Mono × Surd) => acc + t.1.arcs.foldl (fun (acc : Iv) x => acc.mul
         (if wide x then Iv.acosh (Iv.ofSurd x n) n else Iv.acos (Iv.ofSurd x n) n) n)
           (t.1.swings.foldl (fun (acc : Iv) x => acc.mul (x.enclose n) n)
             ((List.range t.1.pow).foldl (fun (acc : Iv) _ => acc.mul turn n) (Iv.ofSurd t.2 n)))) acc).Holds (x + total l) by
-    simpa [val] using this l (Iv.ofRat 0) 0 h (by simpa using Iv.holds_ofRat 0)
+    simpa [val] using this l (Iv.ofRat 0) 0 h told (by simpa using Iv.holds_ofRat 0)
   intro l
   induction l with
-  | nil => intro acc x _ hx; simpa [total] using hx
+  | nil => intro acc x _ _ hx; simpa [total] using hx
   | cons t l ih =>
-    intro acc x hl hx
+    intro acc x hl ht hx
     have h := hl t List.mem_cons_self
-    have p := arcs t.1.arcs _ _ h.2.1 (pows (List.range t.1.pow) _ _ (Iv.ofSurd_spec n h.1.real))
-    have := ih _ _ (fun t k => hl t (List.mem_cons_of_mem _ k)) (Iv.holds_add hx p)
-    have e : x + total (t :: l) = x + t.2.val * Real.pi ^ (List.range t.1.pow).length * (t.1.arcs.map arc).prod + total l := by
+    have p := arcs t.1.arcs _ _ h.2.1 (swings t.1.swings _ _ (fun y k => ⟨h.2.2 y k, ht t List.mem_cons_self y k⟩)
+      (pows (List.range t.1.pow) _ _ (Iv.ofSurd_spec n h.1.real)))
+    have := ih _ _ (fun t k => hl t (List.mem_cons_of_mem _ k)) (fun t k => ht t (List.mem_cons_of_mem _ k)) (Iv.holds_add hx p)
+    have e : x + total (t :: l) = x + t.2.val * Real.pi ^ (List.range t.1.pow).length * (t.1.swings.map Swing.val).prod * (t.1.arcs.map arc).prod + total l := by
       simp only [total, Mono.val, List.map_cons, List.sum_cons, List.length_range]; ring
-    rw [e, List.foldl_cons, h.2.2]; exact this
+    rw [e, List.foldl_cons]; exact this
 
 /-- **The enclosure gone by for signs holds it,** but where it is taken to be zero. -/
-theorem enclose_spec {a : Val} (h : a.Fit) : a.enclose.Holds a.val := by
+theorem enclose_spec {a : Val} (h : a.Fit) (told : ∀ k ∈ [1, 3, 9], a.Told (k * Iv.bits)) : a.enclose.Holds a.val := by
   unfold enclose
   simp only
   split
-  · exact encloseTo_spec _ h
+  · exact encloseTo_spec _ h (by simpa using told 1 (by simp))
   · rename_i b
     cases e : ([3, 9] : List ℕ).findSome? _ with
-    | none => exact encloseTo_spec _ h
+    | none => exact encloseTo_spec _ h (by simpa using told 1 (by simp))
     | some y =>
-      obtain ⟨k, _, f⟩ := List.exists_of_findSome?_eq_some e
+      obtain ⟨k, hk, f⟩ := List.exists_of_findSome?_eq_some e
       split at f
       · exact absurd f (by simp)
-      · rw [← Option.some.inj f]; exact encloseTo_spec _ h
+      · rw [← Option.some.inj f]; exact encloseTo_spec _ h (told k (List.mem_cons_of_mem _ hk))
 
 end LeanKernel.Val

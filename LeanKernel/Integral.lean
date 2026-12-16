@@ -80,24 +80,26 @@ def series (i : Known) (k : Nat) (x h : Fix) : Option Series :=
   if d[0]!.lo ≤ 0 || (u[0]!.sqrt i.b).lo ≤ 0 then none else
     some (Series.mul i.b (Series.div i.b (Series.ofPoly k i.b i.num x h) d) (u.sqrt i.b))
 
-/-- What it lies in between two rationals, to within `fine` or so for each span it takes. Over one about its middle `m` it is
-`Σ 2 h / (i + 1) · cᵢ` over the even `i`, `h` half as long as the span and `cᵢ` the power series about `m` in steps of `h`; what is left
-out is the next even one, `cᵢ` then of some place of the span. Where that is not small, or the root comes to zero, the span is
-halved, until how large it gets there is bound enough. -/
-def between (i : Known) (k : Nat) (fine : Int) : Nat → Rat → Rat → Fix
-  | fuel, a, b =>
-    let m := (a + b) / 2; let h := (b - a) / 2; let step := Fix.ofRat i.b h
-    let span := Fix.ofIv i.b ⟨a, b⟩
-    let all := rough i span (Fix.ofRat i.b (b - a))
-    if all.hi - all.lo ≤ fine then all else
-      let over := fun (c : Fix) (j : Nat) => c.mul i.b (Fix.ofRat i.b (2 * h / (j + 1 : Nat)))
-      let last := (series i (2 * k + 1) span step).map fun s => over s[2 * k]! (2 * k)
-      let done := last.bind fun (last : Fix) => if last.hi - last.lo > fine then none else
-        (series i (2 * k) (Fix.ofRat i.b m) step).map fun s => (List.range k).foldl (fun (s' : Fix) j => s' + over s[2 * j]! (2 * j)) last
-      match done, fuel with
-      | some v, _ => v
-      | none, fuel + 1 => between i k fine fuel a m + between i k fine fuel m b
-      | none, 0 => all
+/-- What it lies in between two rationals by one power series, if that is to within `fine`. About the middle `m` it is
+`Σ 2 h / (i + 1) · cᵢ` over the even `i`, `h` half as long as the span and `cᵢ` the series about `m` in steps of `h`; what is left
+out is the next even one, `cᵢ` then of some place of the span. -/
+def once (i : Known) (k : Nat) (fine : Int) (a b : Rat) : Option Fix := do
+  let h := (b - a) / 2; let step := Fix.ofRat i.b h
+  let over := fun (c : Fix) (j : Nat) => c.mul i.b (Fix.ofRat i.b (2 * h / (2 * j + 1 : Nat)))
+  let wide ← series i (2 * k + 1) (Fix.ofIv i.b ⟨a, b⟩) step
+  let last := over wide[2 * k]! k
+  if last.hi - last.lo > fine then none else
+    let s ← series i (2 * k) (Fix.ofRat i.b ((a + b) / 2)) step
+    some ((List.range k).foldl (fun (s' : Fix) j => s' + over s[2 * j]! j) last)
+
+/-- The same to within `fine` or so for each span it takes: where one series does not tell it so near, or the root comes to zero,
+the span is halved, until how large it gets there is bound enough. -/
+def between (i : Known) (k : Nat) (fine : Int) (fuel : Nat) (a b : Rat) : Fix :=
+  let all := rough i (Fix.ofIv i.b ⟨a, b⟩) (Fix.ofRat i.b (b - a))
+  if all.hi - all.lo ≤ fine then all else
+    (once i k fine a b).getD <| match fuel with
+      | 0 => all
+      | fuel + 1 => between i k fine fuel a ((a + b) / 2) + between i k fine fuel ((a + b) / 2) b
 
 /-- What `∫ num / den · √under dt` from `lo` up to `hi` lies in, to about `n` bits, all given to three times as many: a root
 near nothing has half the bits of what is under it. `den` is nowhere there below `low`, which is above zero. -/
@@ -132,24 +134,26 @@ deriving BEq, DecidableEq, Repr, Inhabited
 
 namespace Swing
 
-/-- What it lies in, to about `n` bits: by the tangent `t` of half the angle, `s = (1 - t²) / (1 + t²)`, up to a right angle,
-and what is beyond one as from the other side. -/
-def enclose (x : Swing) (n : Nat) : Iv :=
+/-- What it lies in between two cosines from 0 to 1, to about `n` bits: by the tangent `t` of half the angle, `s = (1 - t²) /
+(1 + t²)`. With `back` the angles are from the other side, and `s` the cosine less than nothing. -/
+def part (x : Swing) (n : Nat) (back : Bool) (lo hi : Surd) : Iv :=
   let of := fun (x : Surd) => Iv.ofSurd x (3 * n)
-  let part := fun (back : Bool) (lo hi : Surd) =>
-    let t := fun (s : Surd) => (of ((1 - s) / (1 + s))).sqrtOfSquare (3 * n)
-    let q := if back then -x.q else x.q
-    let under := [x.p + q + x.r, 0, 2 * (x.r - x.p), 0, x.p - q + x.r].map of
-    let whole := fun (l : List Rat) => l.map Iv.ofRat
-    let (num, den, low) := match x.weight with
-      | .one => (whole [2], whole [1, 0, 2, 0, 1], (1 : Rat))
-      | .cos => (whole (if back then [-2, 0, 2] else [2, 0, -2]), whole [1, 0, 3, 0, 3, 0, 1], 1)
-      | .over k =>
-        let (a, c) := if back then (k - 1, k + 1) else (k + 1, k - 1)
-        (whole [2], [a, 0, a + c, 0, c].map of, (of (k - 1)).lo)
-    Integral.enclose n num den under low (t hi) (t lo)
-  let neg := fun (s : Surd) => decide (s.sign < 0)
-  if neg x.hi then part true (-x.hi) (-x.lo) else if neg x.lo then part false 0 x.hi + part true 0 (-x.lo) else part false x.lo x.hi
+  let t := fun (s : Surd) => (of ((1 - s) / (1 + s))).sqrtOfSquare (3 * n)
+  let q := if back then -x.q else x.q
+  let under := [x.p + q + x.r, 0, 2 * (x.r - x.p), 0, x.p - q + x.r].map of
+  let whole := fun (l : List Rat) => l.map Iv.ofRat
+  let go := fun (num den : List Iv) (low : Rat) => Integral.enclose n num den under low (t hi) (t lo)
+  match x.weight with
+  | .one => go (whole [2]) (whole [1, 0, 2, 0, 1]) 1
+  | .cos => go (whole (if back then [-2, 0, 2] else [2, 0, -2])) (whole [1, 0, 3, 0, 3, 0, 1]) 1
+  | .over k =>
+    let a := if back then k - 1 else k + 1; let c := if back then k + 1 else k - 1
+    go (whole [2]) ([a, 0, a + c, 0, c].map of) (of (k - 1)).lo
+
+/-- What it lies in, to about `n` bits: up to a right angle, and what is beyond one as from the other side. -/
+def enclose (x : Swing) (n : Nat) : Iv :=
+  if x.hi.sign < 0 then x.part n true (-x.hi) (-x.lo) else
+    if x.lo.sign < 0 then x.part n false 0 x.hi + x.part n true 0 (-x.lo) else x.part n false x.lo x.hi
 
 def toString (x : Swing) : String :=
   let w := match x.weight with | .one => "" | .cos => "cos θ·" | .over k => s!"1/(cos θ + {k})·"

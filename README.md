@@ -101,7 +101,10 @@ Proved, on Lean's three standard axioms (`proofs/`):
 - `Iv.ofSurd_spec`, `piTo_spec`, `atan_spec`, `acos_spec`, `acosh_spec` and the rest: an enclosure holds the number it is of, to
   however many bits it is asked for.
 - `Val.add_spec`, `sub_spec`, `mul_spec`, `encloseTo_spec`: measures in closed form, of `π`, arc cosines and logarithms, add and
-  multiply as the reals they are, and lie in their enclosures. (Those with an integral in them are not proved yet.)
+  multiply as the reals they are, and lie in their enclosures.
+- `Swing.enclose_spec`: so do the elliptic integrals in them, `∫ √(p cos² θ + q cos θ + r) dθ` and those with a weight: a span's
+  integral is that of its power series and the next even number of it (`span_integral`, by Taylor's theorem), and the kernel's
+  series are the function's (`Series.mul_spec`, `div_spec`, `sqrt_spec`). It asks for bits enough to tell a weight's `k` from 1.
 - `rootSum_spec`: the closed form by which the area of a spheroid, paraboloid or hyperboloid is worked out is the integral
   `∫ √(a h² + b h + c) dh`. `ringTo_spec`: the same of a ring's area and part of the volume. (That the areas
   are those integrals is not proved.)
