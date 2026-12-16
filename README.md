@@ -202,6 +202,8 @@ Proved, on Lean's three standard axioms (`proofs/`):
   `ρ² = p + q h + s h²` exactly: the quadric, the cylinder where it stays, and the cone where it is a square.
 - `quadricOf_spec`: the ball, cylinder, cone or turned quadric `quadricOf` makes of ten numbers has their quadric for its
   polynomial, times a number not nothing.
+- `curve_roots_spec`: the roots `Curve.roots` gives of `a x² + b x + c` are roots, and every real root is among them
+  unless `a` and `b` are both nothing.
 - `Val.isZero_spec`: a measure that the kernel says is nothing is nothing, so that a test holding a volume or an area to its
   formula holds it exactly. `noTurn_spec`: a sum of whole multiples of arc and area cosines is nothing where their turns come
   round to one and it lies within less than a turn of nothing; `related_spec`, `inSpan_spec`: one of rational multiples is,
