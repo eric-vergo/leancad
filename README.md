@@ -214,6 +214,9 @@ Proved, on Lean's three standard axioms (`proofs/`):
   is among them unless `a` and `b` are both nothing.
 - `meet_spec`: where two conics meet out of the axis, `Conic.meet` gives the height and the square of `ρ`, and every such
   place unless at its height neither is a square or a line in `ρ`.
+- `moment_round`, `moment_line`: what `Coedge.moment` gives on an arc of a circle or an ellipse, and on a piece of a line,
+  is half the integral of `x × dx` along it, forwards or back. `angle_spec`: `Coedge.angle` from one turn to another is
+  above nothing and at most a whole turn, with the cosine and sine of the turn between them.
 - `swing_spec`: what `Val.swing` answers is `∫ w(cos θ) √(p cos² θ + q cos θ + r) dθ` between the angles of two cosines,
   for each weight, wherever the square is not below nothing between them: as an elliptic integral with the scale taken
   out and from either side (`swingAtom_eq`), or in closed form where the root is nothing at a cosine of ±1
