@@ -149,7 +149,11 @@ def point : Curve → At → P3
 def at? (g : Curve) (p : P3) : Option At :=
   let x : Option At := match g with
     | line o v => some (At.t (v.dot (p - o) / v.dot v))
-    | circle c _ u w _ | ellipse c u w => some (At.turn (u.dot (p - c) / u.dot u) (w.dot (p - c) / w.dot w))
+    -- (Its half axes may lean to each other: how much of each the point is, of the two equations of what it has along them.)
+    | circle c _ u w _ | ellipse c u w =>
+      let (q, uw) := (p - c, u.dot w)
+      let det := u.dot u * w.dot w - uw * uw
+      some (At.turn ((w.dot w * u.dot q - uw * w.dot q) / det) ((u.dot u * w.dot q - uw * u.dot q) / det))
     -- (What is across `w` tells `t`.)
     | bow c u w _ => let n := (u.cross w).cross w; some (At.t (n.dot (p - c) / n.dot u))
     -- (Where it crosses itself no one `t` tells the place.)
