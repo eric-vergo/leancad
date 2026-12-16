@@ -212,6 +212,8 @@ Proved, on Lean's three standard axioms (`proofs/`):
   square to each other, the longer first.
 - `turns_spec`: the places `Curve.turns` gives on the circle where `a cos + b sin + c = 0` are on both, and every such place
   is among them unless `a` and `b` are both nothing.
+- `solved_spec`: the roots `solved` gives of a polynomial not nothing, its fuel no less than its degree, are roots of it, and
+  every real root is among them.
 - `curve_roots_spec`: the roots `Curve.roots` gives of `a x² + b x + c` are roots, and every real root is among them
   unless `a` and `b` are both nothing.
 - `Val.isZero_spec`: a measure that the kernel says is nothing is nothing, so that a test holding a volume or an area to its
