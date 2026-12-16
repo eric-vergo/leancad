@@ -92,12 +92,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           path: leancad
+          fetch-depth: 0
 
       - uses: actions/checkout@v7
         with:
           repository: rvdende/brep-bench
           ref: main
           path: brep-bench
+          fetch-depth: 0
+          filter: blob:none
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /cases/
@@ -105,6 +108,26 @@ jobs:
             /kernels/leancad/
             /kernels.json
             /results/leancad.json
+
+      # The bench's leancad cases are written against the commit of leancad its lakefile names, which can be one
+      # not yet merged here: built on this commit, they would not compile. So the bench is taken as it was last
+      # when the leancad it named was in this commit's history: its newest commit that names such a leancad,
+      # or, where a newer one names one that is not, the commit just before that newer one.
+      - name: The bench as it was for this commit of leancad
+        working-directory: brep-bench
+        run: |
+          newer=
+          for c in $(git log --format=%H -- kernels/leancad/lakefile.toml); do
+            rev=$(git show "$c:kernels/leancad/lakefile.toml" | sed -n 's/^rev = "\([0-9a-f]*\)"$/\1/p')
+            if [ -n "$rev" ] && git -C ../leancad merge-base --is-ancestor "$rev" HEAD 2>/dev/null; then
+              at=${newer:+$newer^}
+              git checkout -q "${at:-HEAD}"
+              echo "brep-bench at $(git log -1 --format='%h %s'), for leancad ${rev::7}"
+              exit 0
+            fi
+            newer=$c
+          done
+          echo "::error::no commit of brep-bench names a leancad in this commit's history"; exit 1
 
       - name: Lean
         uses: leanprover/lean-action@v1
