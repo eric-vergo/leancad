@@ -97,4 +97,47 @@ theorem touching_flat_spec {p : P2} {s t : Side} (hs : s.centre = none) (ht : t.
   · linear_combination hno - k * un
   · linear_combination hmo - k * um
 
+/-- **A bevel's ends between flat faces**: by two lengths, that far along each face from the edge; by a length and an angle,
+that far along the first, and the other end on the second face's line through the edge. -/
+theorem ends_flat {p : P2} {s t : Side} (hs : s.centre = none) (ht : t.centre = none) {bv : Bevel} {a c : P2}
+    (h : bv.ends p s t = .ok (a, c)) :
+    (∀ d e, bv = .two d e → a = add2 p s.into d ∧ c = add2 p t.into e) ∧
+    (∀ d cos sin, bv = .angle d cos sin → a = add2 p s.into d ∧
+      ∃ u : P2, (dot2 u t.out).isZero = false ∧ c = add2 a u (dot2 (p.1 - a.1, p.2 - a.2) t.out / dot2 u t.out)) := by
+  cases bv with
+  | two d e =>
+    simp only [Bevel.ends, Side.chord, hs, ht, pure_bind] at h
+    have h := Except.ok.inj h
+    simp only [Prod.mk.injEq] at h
+    exact ⟨fun d' e' q => (by cases q; exact ⟨h.1.symm, h.2.symm⟩), fun _ _ _ q => (by cases q)⟩
+  | angle d cos sin =>
+    simp only [Bevel.ends, Side.chord, hs, ht, pure_bind, Option.isSome_none, Bool.false_eq_true, ite_false] at h
+    refine ⟨fun _ _ q => (by cases q), fun d' cos' sin' q => ?_⟩
+    cases q
+    split_ifs at h
+    all_goals cases h <;> exact ⟨rfl, _, by simpa using ‹¬ (dot2 _ t.out).isZero = true›, rfl⟩
+
+/-- So the second end is on the second face's line through the edge. -/
+theorem on_line {p a u n : P2} (hp : pfit p) (ha : pfit a) (hu : pfit u) (hn : pfit n) (k : (dot2 u n).isZero = false) :
+    let c := add2 a u (dot2 (p.1 - a.1, p.2 - a.2) n / dot2 u n)
+    n.1.val * c.1.val + n.2.val * c.2.val = n.1.val * p.1.val + n.2.val * p.2.val := by
+  intro c
+  have mf := fun {x y : Surd} (hx : x.Fit) (hy : y.Fit) => (mul_fit hx hy).1
+  have mv := fun {x y : Surd} (hx : x.Fit) (hy : y.Fit) => val_mul hx.real hy.real
+  have fun' : (dot2 u n).Fit := (add_fit (mf hu.1 hn.1) (mf hu.2 hn.2)).1
+  have fx : (dot2 (p.1 - a.1, p.2 - a.2) n).Fit := (add_fit (mf (sub_fit hp.1 ha.1).1 hn.1) (mf (sub_fit hp.2 ha.2).1 hn.2)).1
+  have q := div_spec fx fun'
+  have k0 : (dot2 u n).val ≠ 0 := fun z => by rw [(isZero_spec fun').2 z] at k; cases k
+  have e1 : (u.1 * (dot2 (p.1 - a.1, p.2 - a.2) n / dot2 u n)).val = u.1.val * ((dot2 (p.1 - a.1, p.2 - a.2) n).val /
+      (dot2 u n).val) := by rw [mv hu.1 q.1, q.2]
+  have e2 : (u.2 * (dot2 (p.1 - a.1, p.2 - a.2) n / dot2 u n)).val = u.2.val * ((dot2 (p.1 - a.1, p.2 - a.2) n).val /
+      (dot2 u n).val) := by rw [mv hu.2 q.1, q.2]
+  simp only [c, add2, val_add, e1, e2]
+  simp only [dot2, val_add, mv hu.1 hn.1, mv hu.2 hn.2, mv (sub_fit hp.1 ha.1).1 hn.1, mv (sub_fit hp.2 ha.2).1 hn.2,
+    val_sub] at k0 ⊢
+  have key : (u.1.val * n.1.val + u.2.val * n.2.val) * (((p.1.val - a.1.val) * n.1.val + (p.2.val - a.2.val) * n.2.val) /
+      (u.1.val * n.1.val + u.2.val * n.2.val)) = (p.1.val - a.1.val) * n.1.val + (p.2.val - a.2.val) * n.2.val :=
+    mul_div_cancel₀ _ k0
+  linear_combination key
+
 end LeanKernel

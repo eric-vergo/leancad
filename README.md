@@ -195,6 +195,8 @@ Proved, on Lean's three standard axioms (`proofs/`):
   plane it gives: de Boor's mixing keeps what is square to all the weighted poles (`flat0_mixed`).
 - `touching_flat_spec`: between two flat faces, the round a fillet is cut by touches each face's line through the edge, and
   its centre is the radius out from there, square to the face.
+- `ends_flat`, `on_line`: between two flat faces, a bevel by two lengths ends that far along each face, and one by a length
+  and an angle ends on the second face's line through the edge.
 - `Val.isZero_spec`: a measure that the kernel says is nothing is nothing, so that a test holding a volume or an area to its
   formula holds it exactly. `noTurn_spec`: a sum of whole multiples of arc and area cosines is nothing where their turns come
   round to one and it lies within less than a turn of nothing; `related_spec`, `inSpan_spec`: one of rational multiples is,
