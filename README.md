@@ -335,7 +335,9 @@ formula and the kernel tells exactly; the whole bench has the rest.
 - A solid with an edge that is followed is measured exactly where that is the crossing of a round cylinder with a surface of the second degree,
   all round or from one corner that square roots tell to another. Where a corner is known only nearly, where neither surface is a
   round cylinder, and on the face of a torus, it has no exact volume. (Which
-  of the crossing's two branches an edge is on, and which way it goes, is read off the points it is followed by.)
+  of the crossing's two branches an edge is on, and which way it goes, is told exactly: from its corner, across both surfaces,
+  on along its branch to each angle where the branches meet and back along the other. One that closes with no corner known
+  exactly is told so at its knot farthest from where the branches meet, whose numbers are rationals kept with it.)
 - All that is bounded by sheets: sweeps, screws, lofts, splines, threads, and rounds that run along a chain of edges.
 - Nothing of this is proved, but that the integrals such a crossing comes to lie in their enclosures.
 

@@ -615,6 +615,17 @@ def at_ (g : Arc) (s : Float) : F3 × F3 :=
   | (p, v) :: _ => (P3.float p, P3.float v)
   | [] => (⟨0, 0, 0⟩, ⟨0, 0, 0⟩)
 
+/-- The way it goes at a number from 0 to `size`, exactly as its cubics have it there. -/
+def wayAt (g : Arc) (s : Surd) : Except String P3 := do
+  let some x := s.rat? | throw "a place on an arc that is not told by a fraction"
+  let i := min (g.size - 1) x.floor.toNat
+  let t := Surd.ofRat (x - i)
+  match g.knots.drop i with
+  | (p, v) :: (q, w) :: _ =>
+    return p.smul (6 * t * t - 6 * t) + v.smul (3 * t * t - 4 * t + 1) + q.smul (6 * t - 6 * t * t) + w.smul (3 * t * t - 2 * t)
+  | (_, v) :: _ => return v
+  | [] => throw "an arc with no knots"
+
 /-- Its knots as floats: for many places of it, or many surfaces it may meet, worked out once. -/
 def floats (g : Arc) : Array (F3 × F3) := (g.knots.map fun (p, v) => (P3.float p, P3.float v)).toArray
 
