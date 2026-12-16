@@ -278,6 +278,29 @@ inductive Leg where
 
 def Leg.stop : Leg → P2 | to p => p | arc _ _ p => p
 
+/-- The leg of a rational parabola from `a` by the pole `b` to `p`, each with its weight: an arc of a circle, or straight. It is an
+arc where the pole is as far from both ends and the weight is the cosine of half the angle it turns by. -/
+def Leg.conic : P2 × Surd → P2 × Surd → P2 × Surd → Res Leg
+  | (a, wa), (b, wb), (p, wp) =>
+    let dot := fun (x y : P2) => x.1 * y.1 + x.2 * y.2
+    let u : P2 := (b.1 - a.1, b.2 - a.2)
+    let v : P2 := (p.1 - b.1, p.2 - b.2)
+    let d : P2 := (p.1 - a.1, p.2 - a.2)
+    let turn := u.1 * v.2 - u.2 * v.1
+    if !(wa.sign > 0 && wb.sign > 0 && wp.sign > 0) then throw "a pole's weight that is not above zero"
+    else if turn.isZero && (dot u v).sign ≥ 0 then return .to p
+    else if !turn.isZero && dot u u == dot v v && 4 * (wb * wb) * dot u u == wa * wp * dot d d then
+      -- (The centre is on both the lines square to the piece at its ends.)
+      let k := dot u d / turn
+      return .arc (p.1 - v.2 * k, p.2 + v.1 * k) (turn.sign > 0) p
+    else throw "a rational parabola that is no arc of a circle"
+
+/-- The legs of a spline of these, a pole between each two ends. -/
+def Leg.conics : P2 × Surd → List (P2 × Surd) → Res (List Leg)
+  | _, [] => return []
+  | _, [_] => throw "a spline of rational parabolas with a pole too few"
+  | a, b :: p :: rest => return (← Leg.conic a b p) :: (← Leg.conics p rest)
+
 /-- An arc's part of its disc, beyond its chord: centre, radius squared and the chord, the part to the left of it. -/
 abbrev Cap := P2 × Surd × P2 × P2
 

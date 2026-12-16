@@ -307,6 +307,8 @@ def refusals : List (String × Res Solid) :=
      let s := BrepBench.slantCut (root 2 / 2) (root 2 / 2)
      return (← s.grown 1) \ s),
    ("a spheroid shrunk past its least bend", (BrepBench.spheroid 6 3).shrunk 2),
+   ("a wall that bends as a parabola, its poles as a circle's", do
+     return extrudePath (5, 0) ((← Leg.conics ((5, 0), 1) [((5, 5), 1), ((0, 5), 1)]) ++ [Leg.to (0, 0)]) 0 1),
    ("a ball of radius 0", .ok (ball (at_ 0 0 0) 0)),
    ("a block less a cylinder of no length", .ok (b 0 0 0 1 1 1 \ c 0 0 0 0 0 0 1)),
    ("a rim rounded wider than its cylinder", filleted tall (fun p => p.z == 10) 6),

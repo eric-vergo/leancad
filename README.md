@@ -122,6 +122,8 @@ Proved, on Lean's three standard axioms (`proofs/`):
 - `planeTrough_spec`, `planeTube_spec`: a plane across a parabolic or an elliptic cylinder meets it in the one parabola or ellipse the
   kernel gives, and in no other point. `planePlane_spec`, `planeSphere_spec`: so do two planes in their line, and a plane and a ball in
   their circle. (Of the other surfaces' crossings this is not proved yet.)
+- `conic_spec`: a piece of a rational spline that the kernel reads as an arc of a circle is on that circle all along, on the side it
+  says, and one it reads as straight is.
 - `Num.cmp_spec`: of two places on a line, circle or ellipse, however each was found, which comes first is told right, and that
   they are one corner just where they are: no distance within which two are taken for one.
 - `bounds_spec`: for every recipe, whatever its surfaces are and however it is put together, the volume of what it has in a

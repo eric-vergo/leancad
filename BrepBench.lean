@@ -168,6 +168,7 @@ import BrepBench.fillet.l_prism_convex_edges
 import BrepBench.fillet.lobed_plate_rims
 import BrepBench.fillet.nearly_flat_ridge
 import BrepBench.fillet.notched_cube_inside_corner
+import BrepBench.fillet.nurbs_cylinder_rim
 import BrepBench.fillet.octahedron_all_edges
 import BrepBench.fillet.plate_full_round
 import BrepBench.fillet.plate_rim_over_a_blended_lug
@@ -660,6 +661,7 @@ def all : List Case := case_files
   fillet.lobed_plate_rims
   fillet.nearly_flat_ridge
   fillet.notched_cube_inside_corner
+  fillet.nurbs_cylinder_rim
   fillet.octahedron_all_edges
   fillet.plate_full_round
   fillet.plate_rim_over_a_blended_lug
