@@ -635,6 +635,39 @@ def halved (f : Face) (c : P3) : Bool :=
   | some l@((_, u, w) :: _) => let n := u.cross w; l.all fun (o, u, w) => n.parallel (u.cross w) && (n.dot (o - c)).isZero
   | _ => false
 
+/-- The area of a saddle's face between lines of its own, and what `(x - c) · n dA` comes to over it. At `x` and `y` of it `n dA` is
+`u × v + x u × w - y v × w`, and that goes over a plane as they do: the area is how far from the middle the places of the one part of
+that plane are, all over it, which its sides tell one by one, each with the place nearest to the middle. -/
+def ruled (f : Face) (c u v w : P3) : Res (Val × Val) := do
+  let det := (u.cross v).dot w
+  let signOf := fun (x : Surd) => Surd.ofRat x.sign
+  let up ← rootOf "a saddle's way up" (w.dot w)
+  let high := det.abs / up
+  let foot := w.smul (det / w.dot w)
+  let edges ← f.loops.flatten.mapM fun e => do
+    let some (p, q) := e.ends | throw "a saddle's edge with no ends"
+    let place := fun (p : P3) => let (x, y, _) := Surf.shares u v w (p - c); (x, y)
+    let normal := fun ((x, y) : Surd × Surd) => u.cross v + (u.cross w).smul x - (v.cross w).smul y
+    let (a, b) := (place p, place q)
+    let (p, q) := (normal a - foot, normal b - foot)
+    let way := q - p
+    let len ← rootOf "a saddle's edge" (way.dot way)
+    -- How far the side is from the place nearest to the middle, which is to its left or not, and from that how far along it its ends are.
+    let off := -(w.dot (p.cross way)) / (up * len) * signOf det
+    let near ← rootOf "a saddle's edge" (high * high + off * off)
+    let upTo := fun (p : P3) => do
+      let t := p.dot way / len
+      if off.isZero || t.isZero then return (0 : Val)
+      let far ← rootOf "a saddle's corner" (near * near + t * t)
+      let round := Val.acos ((off * off * far + high * t * t) / ((off * off + t * t) * near))
+      return Val.ofSurd (off * t * far / 2) + Val.ofSurd (off * signOf t * (near * near / 2 + high * high)) * Val.acosh (far / near) -
+        Val.ofSurd (signOf t * signOf off * high * high * high) * round
+    let (x, y) := (a.1 + b.1, b.2 - a.2)
+    -- (`∫∫ x y` by the sides: one along which `x` stays, or `y`.)
+    return ((← upTo q) - (← upTo p), x * x * (b.2 + a.2) * y / 16)
+  let third := Surd.ofRat (1 / 3)
+  return (signed f.out (Val.ofSurd (third / (det * up)) * Val.sum (edges.map (·.1))), signed f.out (Val.ofSurd (-det * (edges.map (·.2)).foldl (· + ·) 0)))
+
 def measure (f : Face) : Res Part := do
   let crossings ← f.loops.mapM runs
   let traced := crossings.flatMap (·.2)
@@ -857,8 +890,11 @@ def measure (f : Face) : Res Part := do
   | .saddle c u v w =>
     -- Over a plane across `w` it is as steep at any place as it is far from `c`: a ring about `c` there is measured as a
     -- surface of revolution's is. And `(x - c) · n dA` is what it is high, taken off: `∫ z ρ² / 4 dθ` in all from the middle out.
+    if traced.isEmpty then
+      let (area, about) ← ruled f c u v w
+      return ⟨vector, some area, about, c, 1⟩
     let l2 := u.dot u
-    if !(v.dot v - l2).isZero then throw "a saddle's face that is not as steep both ways is not measured"
+    if ![v.dot v - l2, u.dot v, v.dot w, w.dot u].all (·.isZero) then throw "a saddle's face that is not as steep both ways is not measured"
     -- (A line through the axis is a ray from it, and turns through nothing.)
     if !all.all fun e => match e.edge.curve with
         | .line p t => (((p - c).cross t).dot w).isZero

@@ -617,7 +617,7 @@ theorem cutOff_measurable (s : Surf) (flip : Bool) : MeasurableSet (cutOff s fli
       | bead c x y a => exact (beaded_continuous c x y a).2.1
       | eave c x y a => exact (eaved_continuous c x y a).1
       | plate c x y r => have k := plated_continuous c x y r; exact k.1.mul k.2.2.2.2.2
-      | _ => simp only [Surf.poly, V3.dot, V3.of, V3.at_, sub_parts]; fun_prop
+      | _ => simp only [Surf.poly, Surf.shares, V3.dot, V3.of, V3.at_, sub_parts]; fun_prop
     cases s with
     | cone c a k2 =>
       refine Measurable.ite (measurableSet_lt (Continuous.measurable ?_) measurable_const) measurable_const v

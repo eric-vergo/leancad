@@ -410,6 +410,38 @@ def bevelled (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : Bevel
   for (c, x, y) in l do c.fits s made x y
   return made
 
+/-- The straight edges between flat faces that `pick` takes, each cut back straight between the places that a bevel at its one end and one
+at its other have: `b` says which from where they end. -/
+def bevelledTo (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : P3 → Bevel) : Res Solid := do
+  let l ← corners' (← Brep.make s) pick first
+  let l ← l.mapM fun c => do
+    let (some (x, y), none, none, none) := (c.ends, c.axis, c.first.centre, c.second.centre) | throw "a bevel that grows is along a straight edge between flat faces"
+    if !(x.faces.isEmpty && y.faces.isEmpty) then throw "a bevel that grows along an edge that does not end square"
+    let at_ := fun (p : P3) => do return (p, ← (b p).ends c.at_ c.first c.second)
+    return (c, ← at_ x.at_, ← at_ y.at_)
+  let half := Surd.ofRat (1 / 2)
+  let made ← l.foldlM (init := s) fun s (c, (p, a, b), (q, a', b')) => do
+    let (_, i, n) := c.frame
+    let on := fun (p : P3) (x : P2) => p + i.smul x.1 + n.smul x.2
+    let (k, l, k', l') := (on p a, on p b, on q a', on q b')
+    let side := fun (n p : P3) => (Surf.plane n (n.dot p), false)
+    -- (Flat, where the four places are in one plane.)
+    let (mid, along, over, bend) := ((k + l + k' + l').smul (half * half), (k' + l' - k - l).smul (half * half), (l + l' - k - k').smul (half * half),
+      (l' - k' - l + k).smul (half * half))
+    let cut := if (along.dot (over.cross bend)).isZero then
+        let m := (l - k + (l' - k')).cross (k' - k + (l' - l)); Surf.plane m (m.dot (if k == l then k' else k))
+      else .saddle mid along over bend
+    let within := cut.side ((p + q).smul half)
+    if within = 0 then throw "a bevel that takes nothing"
+    let out := fun (f : Side) => (i.smul f.out.1 + n.smul f.out.2).smul (if c.convex then 1 else -1)
+    let part := prim [side (out c.first) p, side (out c.second) p, side (p - q) p, side (q - p) q, (cut, within > 0)]
+      (joinBoxes ([p, q, k, l, k', l'].map Box.point))
+    return if c.convex then s \ part else s ∪ part
+  for (c, (_, a, b), (_, a', b')) in l do
+    let mid := fun (x y : P2) => (((x.1 + y.1) * half, (x.2 + y.2) * half) : P2)
+    c.fits s made (mid a a') (mid b b')
+  return made
+
 /-- The edges `pick` takes, each worked to a conic that touches its faces where a bevel's two ends would be: `w2` the square of its middle
 pole's weight, so that a half is an ellipse's quarter beside a square edge, and 1 a parabola. -/
 def blended (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : Bevel) (w2 : Surd) : Res Solid := do

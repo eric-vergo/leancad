@@ -179,6 +179,11 @@ infixl:60 " +++ " => fun (f g : Faces) => (fun s => f s || g s : Faces)
 /-- The faces in a plane, whichever way out. -/
 def lying (n : P3) (d : Surd) : Faces := fun s => ((Surf.plane n d).same s).isSome
 def atHeight (z : Surd) : P3 → Bool := fun p => p.z = z
+/-- `∫₀ᵃ ∫₀ᵇ √(x² + y² + h²) dy dx`, none of the three below nothing. -/
+def domed (a b h : Surd) : Val :=
+  let s := √(a * a + b * b + h * h)
+  let part := fun (a b : Surd) => Val.ofSurd (a * (a * a + 3 * h * h) / 6) * ln ((b + s) / √(a * a + h * h))
+  Val.ofSurd (a * b * s / 3) + part a b + part b a - Val.ofSurd (h ^ 3 / 3) * (π / 2 - acos (a * b / √((a * a + h * h) * (b * b + h * h))))
 /-- A rod of radius `r` along the z axis, its top rim worked to a quarter of an ellipse, `a` across the top and `b` down the side. -/
 def pin (r h a b : Surd) : Res Solid :=
   (Solid.cylinder o (vec 0 0 h) r).blended (atHeight h) (fun | .plane .. => true | _ => false) (.two a b) (1 / 2)

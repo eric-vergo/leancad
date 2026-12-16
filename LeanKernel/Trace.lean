@@ -117,8 +117,9 @@ def Surf.held (s : Surf) : Held :=
   | .egg c u v w => .axes (P3.float c) (P3.float u) (P3.float v) (P3.float w)
       (Surd.float (1 / u.dot u)) (Surd.float (1 / v.dot v)) (Surd.float (1 / w.dot w)) 1 1 false
   | .husk .. | .plate .. | .eave .. | .bead .. | .spun .. => .husk s
-  | .saddle c u v w => .axes (P3.float c) (P3.float u) (P3.float v) (P3.float w)
-      (Surd.float (1 / u.dot u)) (Surd.float (1 / v.dot v)) (Surd.float (1 / w.dot w)) 1 1 true
+  | .saddle c u v w =>
+    let k := Surd.float (1 / u.dot (v.cross w))
+    .axes (P3.float c) (P3.float (v.cross w)) (P3.float (w.cross u)) (P3.float (u.cross v)) k k k 1 1 true
 
 /-- What `Surf.poly` is, in floats or their jets. -/
 def Held.poly {α : Type} [Arith α] (of : Float → α) (s : Held) (p : V3 α) : α :=
@@ -404,7 +405,7 @@ def Surf.sheet (s : Surf) (b : Box) : Chart :=
     ⟨fun t => .ring (P3.float c + (way a).smul t.sin) ((way e).smul t.cos) ((way f).smul t.cos), -tau / 4, tau / 4⟩
   | .saddle c u v w =>
     let (c, u, v, w) := (P3.float c, P3.float u, P3.float v, P3.float w)
-    let at_ := (m - c).dot u / u.dot u; let k := h / F3.len u
+    let n := v.cross w; let k := 1 / u.dot n; let at_ := k * (m - c).dot n; let k := h * (k * F3.len n).abs
     ⟨fun t => line (c + u.smul t) (F3.unit (v + w.smul t)), at_ - k, at_ + k⟩
   | .plane n d =>
     let n' := P3.float n; let l := F3.len n'; let n' := n'.smul (1 / l); let d := Surd.float d / l

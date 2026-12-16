@@ -131,13 +131,18 @@ inductive Surf where
   | bead (c u w a : P3) (outer : Bool)
   /-- The turn about `a` of what is in a conic: its `x` how far out from the axis, and its `y` how far along it from `c` in lengths of `a`. -/
   | spun (c a : P3) (q : Conic)
-  /-- below the saddle `c + x u + y v + x y w`, `w` the way up: `u`, `v` and `w` square to one
-  another, and the surface written where `x` and `y` are from -1 to 1 -/
+  /-- below the saddle `c + x u + y v + x y w`, `w` the way up, of any three ways not in one plane; the surface is written where
+  `x` and `y` are from -1 to 1 -/
   | saddle (c u v w : P3)
 deriving BEq, DecidableEq, Repr, Inhabited
 
 namespace Surf
 variable {α : Type} [Arith α]
+
+/-- How much of each of three ways, not in one plane, makes `d`. -/
+def shares (u v w : P3) (d : V3 α) : α × α × α :=
+  let k : α := Arith.of (1 / u.dot (v.cross w))
+  (k * (V3.of (v.cross w)).dot d, k * (V3.of (w.cross u)).dot d, k * (V3.of (u.cross v)).dot d)
 
 /-- How a place is to the parallel of an ellipse at the root of `e`, the ellipse's longer half axis 1 and its shorter one's square `k`. The place's
 coordinates squared, to the half axis along each, are `a` (along the longer) and `b`.
@@ -257,11 +262,7 @@ def poly (s : Surf) (p' : V3 α) : α :=
     let x := of (1 / u.dot m) * (V3.of m).dot v
     x * x - of (1 / w.dot n) * (V3.of n).dot v
   | horn c u w m =>
-    let v := p' - V3.of c
-    let k := 1 / u.dot (w.cross m)
-    let x := of k * (V3.of (w.cross m)).dot v
-    let y := of k * (V3.of (m.cross u)).dot v
-    let z := of k * (V3.of (u.cross w)).dot v
+    let (x, y, z) := shares u w m (p' - V3.of c)
     x * x + y * y - z * z
   | egg c u v w =>
     let d := p' - V3.of c
@@ -276,10 +277,7 @@ def poly (s : Surf) (p' : V3 α) : α :=
   -- (With the two planes of it: nothing all over it, and more than that.)
   | plate c u w s => let t := plated u w s (p' - V3.of c); t.1.1 * t.2
   | saddle c u v w =>
-    let d := p' - V3.of c
-    let x := of (1 / u.dot u) * (V3.of u).dot d
-    let y := of (1 / v.dot v) * (V3.of v).dot d
-    let z := of (1 / w.dot w) * (V3.of w).dot d
+    let (x, y, z) := shares u v w (p' - V3.of c)
     z - x * y
 
 /-- The side of `p ρ + q`, `ρ` not below zero and `v` that of `q² - p² ρ²`. -/

@@ -129,6 +129,35 @@ theorem placed_spec {s : Surf} (hs : s.Fit) {o i j k : P3} {l2 l : Surd} (ho : o
   have l0 : 0 < l.val := ll ▸ Real.sqrt_pos.2 pos
   have l22 : l.val * l.val = l2.val := by rw [ll, Real.mul_self_sqrt pos.le]
   have n0 := pos.ne'
+  have shared : ∀ {c u w m : P3}, c.Fit → u.Fit → w.Fit → m.Fit →
+      Surf.shares (α := ℝ) (V3.way i j k u) (V3.way i j k w) (V3.way i j k m) (o.real + V3.way i.real j.real k.real p - (o + V3.way i j k c).real) =
+        Surf.shares u w m (p - c.real) := by
+    intro c u w m hc hu hw hm
+    -- Three ways span so much as they did, times what the frame's own span, which is not nothing.
+    have vol : ∀ a b v : V3 ℝ, ((V3.way i.real j.real k.real a).cross (V3.way i.real j.real k.real b)).dot (V3.way i.real j.real k.real v) =
+        (i.real.cross j.real).dot k.real * (a.cross b).dot v := by
+      intro a b v
+      simp only [V3.dot, V3.cross, V3.way, smul_x, smul_y, smul_z, add_x, add_y, add_z]; ring
+    have whole : (i.real.cross j.real).dot k.real ≠ 0 := by
+      have q : (i.real.cross j.real).dot k.real ^ 2 = l2.val ^ 3 := by
+        have ii := f.ii; have jj := f.jj; have kk := f.kk; have ij := f.ij; have jk := f.jk; have ki := f.ki
+        have gram : (i.real.cross j.real).dot k.real ^ 2 = i.real.dot i.real * (j.real.dot j.real * k.real.dot k.real - j.real.dot k.real ^ 2) -
+            i.real.dot j.real * (i.real.dot j.real * k.real.dot k.real - j.real.dot k.real * k.real.dot i.real) +
+            k.real.dot i.real * (i.real.dot j.real * j.real.dot k.real - j.real.dot j.real * k.real.dot i.real) := by
+          simp only [V3.dot, V3.cross]; ring
+        rw [gram, ii, jj, kk, ij, jk, ki]; ring
+      intro z; rw [z] at q; exact pow_ne_zero 3 n0 (by rw [← q]; ring)
+    have share : ∀ {a b : P3}, a.Fit → b.Fit → ((1 / (V3.way i j k u).dot ((V3.way i j k w).cross (V3.way i j k m))).val *
+        ((V3.way i j k a).cross (V3.way i j k b)).real.dot (o.real + V3.way i.real j.real k.real p - (o + V3.way i j k c).real)) =
+        (1 / u.dot (w.cross m)).val * (a.cross b).real.dot (p - c.real) := by
+      intro a b ha hb
+      rw [A hc, way_sub, real_cross (F ha) (F hb), W ha, W hb, vol, val_inv (fit_dot (F hu) (fit_cross (F hw) (F hm))),
+        val_inv (fit_dot hu (fit_cross hw hm)), real_dot (F hu) (fit_cross (F hw) (F hm)), real_dot hu (fit_cross hw hm), real_cross (F hw) (F hm),
+        real_cross hw hm, real_cross ha hb, W hu, W hw, W hm, dot_comm _ ((V3.way _ _ _ _).cross _), vol, dot_comm u.real]
+      rcases eq_or_ne ((w.real.cross m.real).dot u.real) 0 with z | z
+      · rw [z]; simp
+      · field_simp
+    exact Prod.ext (share hw hm) (Prod.ext (share hm hu) (share hu hw))
   cases s with
   | plane n d =>
     have e : ((Surf.plane n d).placed o i j k l2 l).poly (o.real + V3.way i.real j.real k.real p) =
@@ -312,36 +341,8 @@ theorem placed_spec {s : Surf} (hs : s.Fit) {o i j k : P3} {l2 l : Surd} (ho : o
     change SignType.sign _ = SignType.sign _
     rw [e]
   | horn c u w m =>
-    obtain ⟨hc, hu, hw, hm⟩ := hs
-    -- Three ways span so much as they did, times what the frame's own span, which is not nothing.
-    have vol : ∀ a b v : V3 ℝ, ((V3.way i.real j.real k.real a).cross (V3.way i.real j.real k.real b)).dot (V3.way i.real j.real k.real v) =
-        (i.real.cross j.real).dot k.real * (a.cross b).dot v := by
-      intro a b v
-      simp only [V3.dot, V3.cross, V3.way, smul_x, smul_y, smul_z, add_x, add_y, add_z]; ring
-    have whole : (i.real.cross j.real).dot k.real ≠ 0 := by
-      have q : (i.real.cross j.real).dot k.real ^ 2 = l2.val ^ 3 := by
-        have ii := f.ii; have jj := f.jj; have kk := f.kk; have ij := f.ij; have jk := f.jk; have ki := f.ki
-        have gram : (i.real.cross j.real).dot k.real ^ 2 = i.real.dot i.real * (j.real.dot j.real * k.real.dot k.real - j.real.dot k.real ^ 2) -
-            i.real.dot j.real * (i.real.dot j.real * k.real.dot k.real - j.real.dot k.real * k.real.dot i.real) +
-            k.real.dot i.real * (i.real.dot j.real * j.real.dot k.real - j.real.dot j.real * k.real.dot i.real) := by
-          simp only [V3.dot, V3.cross]; ring
-        rw [gram, ii, jj, kk, ij, jk, ki]; ring
-      intro z; rw [z] at q; exact pow_ne_zero 3 n0 (by rw [← q]; ring)
-    have share : ∀ {a b : P3}, a.Fit → b.Fit → ((1 / (V3.way i j k u).dot ((V3.way i j k w).cross (V3.way i j k m))).val *
-        ((V3.way i j k a).cross (V3.way i j k b)).real.dot (o.real + V3.way i.real j.real k.real p - (o + V3.way i j k c).real)) =
-        (1 / u.dot (w.cross m)).val * (a.cross b).real.dot (p - c.real) := by
-      intro a b ha hb
-      rw [A hc, way_sub, real_cross (F ha) (F hb), W ha, W hb, vol, val_inv (fit_dot (F hu) (fit_cross (F hw) (F hm))),
-        val_inv (fit_dot hu (fit_cross hw hm)), real_dot (F hu) (fit_cross (F hw) (F hm)), real_dot hu (fit_cross hw hm), real_cross (F hw) (F hm),
-        real_cross hw hm, real_cross ha hb, W hu, W hw, W hm, dot_comm _ ((V3.way _ _ _ _).cross _), vol, dot_comm u.real]
-      rcases eq_or_ne ((w.real.cross m.real).dot u.real) 0 with z | z
-      · rw [z]; simp
-      · field_simp
     have e : ((Surf.horn c u w m).placed o i j k l2 l).poly (o.real + V3.way i.real j.real k.real p) = (Surf.horn c u w m).poly p := by
-      have a1 := share hw hm; have a2 := share hm hu; have a3 := share hu hw
-      simp only [Surf.placed, Surf.poly, of_real]
-      simp only [Arith.of] at a1 a2 a3 ⊢
-      rw [a1, a2, a3]
+      simp only [Surf.placed, Surf.poly, of_real]; rw [shared hs.1 hs.2.1 hs.2.2.1 hs.2.2.2]
     change SignType.sign _ = SignType.sign _
     rw [e]
   | egg c u v w =>
@@ -515,19 +516,8 @@ theorem placed_spec {s : Surf} (hs : s.Fit) {o i j k : P3} {l2 l : Surd} (ho : o
         parallel_same (α := ℝ) id (r (F hs.2.2.2.1) (F hs.2.1)) (r hs.2.2.2.1 hs.2.1) (q hs.2.2.2.1 hs.2.1)]
     simp only [Surf.sideAt, Surf.placed, of_real, e]
   | saddle c u v w =>
-    have g : ∀ {u : P3}, u.Fit → (1 / (V3.way i j k u).dot (V3.way i j k u)).val *
-        (V3.way i j k u).real.dot (o.real + V3.way i.real j.real k.real p - (o + V3.way i j k c).real) =
-        (1 / u.dot u).val * u.real.dot (p - c.real) := by
-      intro u hu
-      rw [A hs.1, way_sub, W hu, f.dot, val_inv (fit_dot (F hu) (F hu)), dd hu hu, val_inv (fit_dot hu hu)]
-      rcases eq_or_ne (u.dot u).val 0 with z | z
-      · rw [z]; simp
-      · field_simp
     have e : ((Surf.saddle c u v w).placed o i j k l2 l).poly (o.real + V3.way i.real j.real k.real p) = (Surf.saddle c u v w).poly p := by
-      have a1 := g hs.2.1; have a2 := g hs.2.2.1; have a3 := g hs.2.2.2
-      simp only [Surf.placed, Surf.poly, of_real]
-      simp only [Arith.of] at a1 a2 a3 ⊢
-      rw [a1, a2, a3]
+      simp only [Surf.placed, Surf.poly, of_real]; rw [shared hs.1 hs.2.1 hs.2.2.1 hs.2.2.2]
     change SignType.sign _ = SignType.sign _
     rw [e]
 

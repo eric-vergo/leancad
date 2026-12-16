@@ -294,6 +294,13 @@ def handChecks : List (String × Res Solid × Val) :=
      n 3240 - 250 * π - 2 * π * (15 * (1 - π / 4) + 3 * (5 / 6 - π / 4))),
    ("a wall that bends as a parabola, its poles as a circle's", do
      return extrudePath (5, 0) ((← Leg.conics ((5, 0), 1) [((5, 5), 1), ((0, 5), 1)]) ++ [Leg.to (0, 0)]) 0 1, n (125 / 6)),
+   ("a notch's inner edge filled by a bevel that grows from 1 to 5 one way and is 2 the other", do
+      (b 0 0 0 20 20 10 \ b 10 10 (-1) 21 21 11).bevelledTo (fun p => p.x == 10 && p.y == 10) (fun _ => false) (fun p => .two (1 + p.z * 2 / 5) 2),
+     n 3030),
+   ("a tipped cube, an edge of it bevelled from nothing to 2 and from 3 to 1", do
+      ((← (b 0 0 0 10 10 10).placed (vec 1 2 3) (vec (3 / 5) (4 / 5) 0) (vec (-(4 / 5)) (3 / 5) 0) (vec 0 0 1)).bevelledTo
+        (fun p => 3 * p.x + 4 * p.y == 61 && 3 * p.y - 4 * p.x == 52) (fun _ => false) (fun p => let z := p.z - 3; .two (z / 5) (3 - z / 5))),
+     n 1000 - n (25 / 3)),
    ("a ring of elliptic section", ovalRing 10 0, 300 * π * π),
    ("a box with such a ring in it", do return b (-20) (-20) (-5) 20 20 5 \ (← ovalRing 10 0), n 16000 - 300 * π * π),
    ("half of such a ring", do return (← ovalRing 10 1) ∩ halfSpace (vec 0 0 1) 1, 150 * π * π),
@@ -362,6 +369,8 @@ def refusals : List (String × Res Solid) :=
    ("a ring of elliptic section cut upright", do return (← ovalRing 10 0) ∩ halfSpace (vec 1 0 0) 0),
    ("a rod with its rim rounded to a quarter of an ellipse, halved", do return (← BrepBench.pin 5 10 1 3) ∩ halfSpace (vec 1 0 0) 0),
    ("such a rod grown", do (← BrepBench.pin 5 10 1 3).grown 1),
+   ("a bevel that grows round a rim", tall.bevelledTo (fun p => p.z == 10) (fun _ => false) (fun p => .two (1 + p.x / 10) 1)),
+   ("a bevel that grows until it is wider than its faces", (b 0 0 0 4 4 10).bevelledTo (fun p => p.x == 0 && p.y == 0) (fun _ => false) (fun p => .two (1 + p.z) 1)),
    ("a ball of radius 0", .ok (ball (at_ 0 0 0) 0)),
    ("a block less a cylinder of no length", .ok (b 0 0 0 1 1 1 \ c 0 0 0 0 0 0 1)),
    ("a rim rounded wider than its cylinder", filleted tall (fun p => p.z == 10) 6),

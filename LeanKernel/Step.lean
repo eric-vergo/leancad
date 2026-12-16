@@ -526,7 +526,7 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
     | .husk .. | .plate .. | .eave .. | .bead .. | .spun .. => none
     | .saddle _ u v w =>
       let (u, v, w) := (P3.float u, P3.float v, P3.float w)
-      let flat := fun (p : F3) => (p.dot u, p.dot v * (if (u.cross v).dot w > 0 then 1 else -1))
+      let flat := fun (p : F3) => (p.dot (v.cross w), p.dot (w.cross u))
       some fun l p => let l := l.map flat
         if turned (areaF l) > 0 then woundF l (flat p) != 0 else woundF l (flat p) == 0
     | .torus .. => none

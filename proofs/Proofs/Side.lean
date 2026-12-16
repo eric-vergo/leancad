@@ -60,6 +60,12 @@ def Surf.Fit : Surf → Prop
   | .plate c u w s => c.Fit ∧ u.Fit ∧ w.Fit ∧ s.Fit
   | .saddle c u v w => c.Fit ∧ u.Fit ∧ v.Fit ∧ w.Fit
 
+theorem Alike.shares (h : Alike R) {u v w : P3} (hu : u.Fit) (hv : v.Fit) (hw : w.Fit) {d : V3 α} {e : V3 β} (k : d.Rel R e) :
+    R (Surf.shares u v w d).1 (Surf.shares u v w e).1 ∧ R (Surf.shares u v w d).2.1 (Surf.shares u v w e).2.1 ∧
+      R (Surf.shares u v w d).2.2 (Surf.shares u v w e).2.2 :=
+  have n := h.of (fit_inv (fit_dot hu (fit_cross hv hw)))
+  ⟨h.mul n (h.dot (h.of3 (fit_cross hv hw)) k), h.mul n (h.dot (h.of3 (fit_cross hw hu)) k), h.mul n (h.dot (h.of3 (fit_cross hu hv)) k)⟩
+
 theorem Alike.turning (h : Alike R) {a : P3} {q : Conic} (ha : a.Fit) (hq : q.Fit) {d : V3 α} {e : V3 β} (k : d.Rel R e) :
     R (Surf.turning a q d).1 (Surf.turning a q e).1 ∧ R (Surf.turning a q d).2.1 (Surf.turning a q e).2.1 ∧
       R (Surf.turning a q d).2.2 (Surf.turning a q e).2.2 := by
@@ -182,13 +188,8 @@ theorem Alike.poly (h : Alike R) {s : Surf} (hs : s.Fit) {p : V3 α} {q : V3 β}
     have y := h.mul (h.of (fit_inv (fit_dot hs.2.2 n))) (h.dot (h.of3 n) v)
     exact h.sub (h.mul x x) y
   | horn c u w m =>
-    have v := h.sub3 k (h.of3 hs.1)
-    have wm := fit_cross hs.2.2.1 hs.2.2.2; have mu := fit_cross hs.2.2.2 hs.2.1; have uw := fit_cross hs.2.1 hs.2.2.1
-    have d := h.of (fit_inv (fit_dot hs.2.1 wm))
-    have x := h.mul d (h.dot (h.of3 wm) v)
-    have y := h.mul d (h.dot (h.of3 mu) v)
-    have z := h.mul d (h.dot (h.of3 uw) v)
-    exact h.sub (h.add (h.mul x x) (h.mul y y)) (h.mul z z)
+    have t := h.shares hs.2.1 hs.2.2.1 hs.2.2.2 (h.sub3 k (h.of3 hs.1))
+    exact h.sub (h.add (h.mul t.1 t.1) (h.mul t.2.1 t.2.1)) (h.mul t.2.2 t.2.2)
   | egg c u v w =>
     have d := h.sub3 k (h.of3 hs.1)
     have x := h.mul (h.of (fit_inv (fit_dot hs.2.1 hs.2.1))) (h.dot (h.of3 hs.2.1) d)
@@ -205,11 +206,8 @@ theorem Alike.poly (h : Alike R) {s : Surf} (hs : s.Fit) {p : V3 α} {q : V3 β}
     exact h.mul t.1.1 t.2
   | husk c u v w long s => exact (h.husked hs.2.1 hs.2.2.1 hs.2.2.2.1 hs.2.2.2.2 (h.sub3 k (h.of3 hs.1))).1
   | saddle c u v w =>
-    have d := h.sub3 k (h.of3 hs.1)
-    have x := h.mul (h.of (fit_inv (fit_dot hs.2.1 hs.2.1))) (h.dot (h.of3 hs.2.1) d)
-    have y := h.mul (h.of (fit_inv (fit_dot hs.2.2.1 hs.2.2.1))) (h.dot (h.of3 hs.2.2.1) d)
-    have z := h.mul (h.of (fit_inv (fit_dot hs.2.2.2 hs.2.2.2))) (h.dot (h.of3 hs.2.2.2) d)
-    exact h.sub z (h.mul x y)
+    have t := h.shares hs.2.1 hs.2.2.1 hs.2.2.2 (h.sub3 k (h.of3 hs.1))
+    exact h.sub t.2.2 (h.mul t.1 t.2.1)
 
 /-- An exact number and the real it is. -/
 def Is (x : Surd) (y : ℝ) : Prop := x.Fit ∧ x.val = y

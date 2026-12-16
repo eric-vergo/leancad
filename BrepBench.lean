@@ -72,6 +72,7 @@ import BrepBench.chamfer.spherical_sector_rim_distance_1_angle_45
 import BrepBench.chamfer.spherical_sector_rim_distance_2_angle_60
 import BrepBench.chamfer.spherical_sector_rim_distance_3_angle_30
 import BrepBench.chamfer.spherical_sector_rim_two_distances
+import BrepBench.chamfer.variable_distance_edge
 import BrepBench.chamfer.wide_sector_rim_distance_1_angle_45
 import BrepBench.chamfer.wide_sector_rim_distance_2_angle_30
 import BrepBench.chamfer.wide_sector_rim_distance_3_angle_20
@@ -150,6 +151,7 @@ import BrepBench.feature.hole_through_the_upper_arm
 import BrepBench.feature.pad_down_to_cylinder
 import BrepBench.feature.post_up_to_dome
 import BrepBench.feature.rib_revolved_to_a_stop
+import BrepBench.fill.coons_patch_of_four_lines
 import BrepBench.fillet.ball_and_post
 import BrepBench.fillet.boss_s_curve
 import BrepBench.fillet.box_all_edges
@@ -574,6 +576,7 @@ def all : List Case := case_files
   chamfer.spherical_sector_rim_distance_2_angle_60
   chamfer.spherical_sector_rim_distance_3_angle_30
   chamfer.spherical_sector_rim_two_distances
+  chamfer.variable_distance_edge
   chamfer.wide_sector_rim_distance_1_angle_45
   chamfer.wide_sector_rim_distance_2_angle_30
   chamfer.wide_sector_rim_distance_3_angle_20
@@ -652,6 +655,7 @@ def all : List Case := case_files
   feature.pad_down_to_cylinder
   feature.post_up_to_dome
   feature.rib_revolved_to_a_stop
+  fill.coons_patch_of_four_lines
   fillet.ball_and_post
   fillet.boss_s_curve
   fillet.box_all_edges
