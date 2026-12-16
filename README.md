@@ -218,6 +218,8 @@ Proved, on Lean's three standard axioms (`proofs/`):
   for each weight, wherever the square is not below nothing between them: as an elliptic integral with the scale taken
   out and from either side (`swingAtom_eq`), or in closed form where the root is nothing at a cosine of ±1
   (`swingHalf_eq`, by the cosine of half the angle) or the square is a number.
+- `firstKind_spec`, `secondKind_spec`: `Val.firstKind` and `Val.secondKind` are Legendre's `F(φ, m)` and `E(φ, m)`,
+  `∫ dt / √(1 - m sin² t)` and `∫ √(1 - m sin² t) dt` from 0 to `φ`, for `m` from 0 to 1.
 - `rootFirst_spec`: what `Face.rootFirst` adds up between two heights is `∫ h √(a h² + b h + c) dh`. `rootSum_ends`:
   `Face.rootSum` gives `∫ √(a h² + b h + c) dh` also up to where the root is nothing, `slant` having no break there.
 - `section_meet_sound`: each place `Section.meet` gives, as the height and the square of `ρ`, is on both sections of a

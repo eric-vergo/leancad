@@ -482,4 +482,91 @@ theorem first_kind_real {m κ s : ℝ} (m0 : 0 < m) (m1 : m < 1) (hκ : κ = 1 /
     (Continuous.continuousOn (by fun_prop)) fun c hc => (Real.sqrt_pos.2 (by nlinarith [hc.2])).ne') s
   linear_combination (κ / 4) * two + (κ * κ * m / 2) * ar + (∫ t in (0 : ℝ)..arcsin s, 1 / √(1 - m * sin t ^ 2)) * kk
 
+/-- `∫ dt / cos t` from 0, below the right angle. -/
+theorem integral_sec {φ : ℝ} (φ0 : 0 ≤ φ) (φ1 : φ < π / 2) :
+    ∫ t in (0 : ℝ)..φ, 1 / √(1 - 1 * sin t ^ 2) = log ((1 + sin φ) / cos φ) := by
+  have cpos : ∀ t ∈ Set.uIcc 0 φ, 0 < cos t := fun t ht => by
+    rw [Set.uIcc_of_le φ0] at ht; exact cos_pos_of_mem_Ioo ⟨by linarith [ht.1, pi_pos], by linarith [ht.2]⟩
+  have spos : ∀ t ∈ Set.uIcc 0 φ, 0 ≤ sin t := fun t ht => by
+    rw [Set.uIcc_of_le φ0] at ht; exact sin_nonneg_of_nonneg_of_le_pi ht.1 (by linarith [ht.2, pi_pos])
+  rw [intervalIntegral.integral_congr (g := fun t => 1 / cos t) fun t ht => by
+    simp only [one_mul]; rw [← cos_sq', Real.sqrt_sq (cpos t ht).le]]
+  rw [intervalIntegral.integral_eq_sub_of_hasDerivAt (f := fun t => log ((1 + sin t) / cos t))]
+  · simp
+  · intro t ht
+    have c0 := cpos t ht
+    have s0 := spos t ht
+    have d := (((hasDerivAt_sin t).const_add 1).div (hasDerivAt_cos t) c0.ne').log (div_pos (by linarith) c0).ne'
+    refine d.congr_deriv ?_
+    have sc := sin_sq_add_cos_sq t
+    simp only [Pi.div_apply]
+    have : 1 + sin t ≠ 0 := by linarith
+    field_simp
+    linear_combination sc
+  · exact (continuousOn_const.div continuousOn_cos fun t ht => (cpos t ht).ne').intervalIntegrable
+
+/-- **`Val.firstKind` is Legendre's `F(φ, m)`**, `∫ dt / √(1 - m sin² t)` from 0 up to the angle whose sine is `s`, for `m`
+from 0 to 1 and `s` from 0 up to below 1. -/
+theorem firstKind_spec {m s : Surd} (fm : m.Fit) (fs : s.Fit) (s0 : 0 ≤ s.val) (s1 : s.val < 1) (m0 : 0 ≤ m.val)
+    (m1 : m.val ≤ 1) {v : Val} (e : Val.firstKind m s = .ok v) :
+    v.Eq (∫ t in (0 : ℝ)..arcsin s.val, 1 / √(1 - m.val * sin t ^ 2)) := by
+  have em : m.Eq m.val := ⟨fm, rfl⟩
+  have es : s.Eq s.val := ⟨fs, rfl⟩
+  unfold Val.firstKind at e
+  dsimp only at e
+  by_cases z : m.isZero = true
+  · rw [if_pos z] at e; cases (Except.ok.inj e)
+    have m00 := em.isZero.1 z
+    have := ((eqOf (1 / 2)).form.mul Val.pi_spec).sub (acos_eq es (by linarith) s1.le)
+    convert this using 1
+    simp [m00, arcsin_eq_pi_div_two_sub_arccos]; ring
+  rw [if_neg z] at e
+  have mz : m.val ≠ 0 := fun k => z (em.isZero.2 k)
+  by_cases o : (1 - m).isZero = true
+  · rw [if_pos o] at e
+    have m11 : m.val = 1 := by have := (Swing.one_eq.sub em).isZero.1 o; linarith
+    obtain ⟨w, hw, e⟩ := root_run (Swing.one_eq.sub (es.mul es)) e
+    cases (Except.ok.inj e)
+    have w0 : 0 < √(1 - s.val * s.val) := Real.sqrt_pos.2 (by nlinarith)
+    have w1 : √(1 - s.val * s.val) ≤ 1 := Real.sqrt_le_one.mpr (by nlinarith)
+    have hi : w.inv.Eq (√(1 - s.val * s.val))⁻¹ := ⟨(Surd.inv_spec hw.1).1, by rw [(Surd.inv_spec hw.1).2, hw.2]⟩
+    have := acosh_eq hi (one_le_inv_iff₀.2 ⟨w0, w1⟩)
+    convert this using 1
+    have φ1 : arcsin s.val < π / 2 := by
+      rw [← arcsin_one]; exact arcsin_lt_arcsin (by linarith) s1 le_rfl
+    rw [m11, integral_sec (arcsin_nonneg.2 s0) φ1, sin_arcsin (by linarith) s1.le, cos_arcsin]
+    unfold arcosh
+    congr 1
+    have rr := Real.sq_sqrt (show 0 ≤ 1 - s.val * s.val by nlinarith)
+    rw [show 1 - s.val ^ 2 = 1 - s.val * s.val by ring, inv_pow, rr]
+    have ne : 1 - s.val * s.val ≠ 0 := by nlinarith
+    have ne' : 1 - s.val ^ 2 ≠ 0 := by nlinarith
+    rw [show (1 - s.val * s.val)⁻¹ - 1 = (s.val / √(1 - s.val * s.val)) ^ 2 by rw [div_pow, rr]; field_simp; ring,
+      Real.sqrt_sq (div_nonneg s0 w0.le)]
+    field_simp
+  rw [if_neg o] at e
+  have m1' : m.val < 1 := lt_of_le_of_ne m1 fun k => o ((Swing.one_eq.sub em).isZero.2 (by linarith))
+  have m0' : 0 < m.val := lt_of_le_of_ne m0 (Ne.symm mz)
+  obtain ⟨ρ, hρ, e⟩ := root_run em e
+  have hk : ρ.inv.Eq (1 / √m.val) := ⟨(Surd.inv_spec hρ.1).1, by rw [(Surd.inv_spec hρ.1).2, hρ.2, one_div]⟩
+  cases ew : Val.swing (.«over» ρ.inv) (-m) 0 1 (-s) s with
+  | error _ => rw [ew] at e; simp [bind, Except.bind] at e
+  | ok w =>
+  rw [ew] at e; dsimp only [bind, Except.bind, pure, Except.pure] at e; cases (Except.ok.inj e)
+  have r0 : 0 < √m.val := Real.sqrt_pos.2 m0'
+  have r1 : √m.val < 1 := by rw [Real.sqrt_lt' one_pos]; simpa using m1'
+  have k1 : 1 < 1 / √m.val := by rw [lt_div_iff₀ r0]; simpa using r1
+  have ns := es.neg
+  have S := swing_spec em.neg.1 Swing.zero_eq.1 Swing.one_eq.1 ns.1 fs (by rw [ns.2]; linarith) (by rw [ns.2]; linarith)
+    s1.le (fun k h => by cases h; exact ⟨hk.1, by rw [hk.2, abs_of_pos (by linarith)]; exact k1⟩) (fun u hu => by
+      rw [em.neg.2, Swing.zero_eq.2, Swing.one_eq.2]; rw [ns.2] at hu
+      have : u ^ 2 ≤ 1 := by nlinarith [hu.1, hu.2]
+      nlinarith) ew
+  rw [em.neg.2, Swing.zero_eq.2, Swing.one_eq.2, ns.2] at S
+  have := (hk.div (eqNat 2)).form.mul S
+  convert this using 1
+  rw [← first_kind_real m0' m1' (κ := 1 / √m.val) rfl]
+  have wv : (Weight.«over» ρ.inv).val = fun u => 1 / (u + 1 / √m.val) := by funext u; simp only [Weight.val, hk.2]
+  rw [wv]
+
 end LeanKernel
