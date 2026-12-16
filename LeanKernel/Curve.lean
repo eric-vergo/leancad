@@ -780,7 +780,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
     let r ← rootOf what off2
     return some [← of r, ← of (-r)]
   let line := fun (p v : P3) => (.ok (.line p v) : Res Curve)
-  -- A plane aslant across a surface turned about `a`: by its line of steepest rise `g` there.
+  -- A plane oblique to a surface of revolution about `a`: parametrised by its line of steepest slope `g` there.
   let aslant := fun (n : P3) (d : Surd) (s : Surf) (c a : P3) => do
     let short := fun (v : P3) => v.smul v.lead.abs.inv
     let b := short (a.cross n)
@@ -788,7 +788,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
     let q := c - n.smul ((n.dot c - d) / n.dot n)
     let j := s.poly (Surf.along q g (vec 0 0 0))
     let disc := j.c1 * j.c1 - 4 * j.c0 * j.c2
-    -- (By `x` along `g` and `y` along `b` the surface is `c₀ + c₁ x + c₂ x² + b² y²`; and a cone's other half is none of it.)
+    -- (With `x` along `g` and `y` along `b`, the surface is `c₀ + c₁ x + c₂ x² + b² y²`; a cone's other nappe isn't part of it.)
     let b2 := b.dot b
     let own := fun (p : P3) => match s with | .cone c a _ => (a.dot (p - c)).sign > 0 | _ => true
     if j.c2.isZero && !j.c1.isZero then
@@ -797,8 +797,8 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
     if j.c2.sign < 0 && !disc.isZero then
       let o := q + g.smul (-(j.c1 / (2 * j.c2)))
       let e := s.poly o
-      -- (By so much `α` along the one asymptote and `β` along the other, `α β` is `e / 4 b²`. One root tells those two ways.)
-      -- (Where it is a root within a root, numbers along the curve are many times as long as it is worth: it is followed.)
+      -- (At `α` along one asymptote and `β` along the other, `α β` is `e / 4 b²`. One root gives both directions.)
+      -- (Where it is a nested root, numbers along the curve get far longer than they're worth, so the curve is traced.)
       let root ← rootOf "a hyperbola's slope" (-(b2 * j.c2))
       if !(root matches .flat _) then return none
       let g := g.smul (root / -j.c2)
@@ -818,7 +818,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
     match aslant n d (.cyl c a r2) c a with
     | .ok x => return x
     | .error _ =>
-      -- (Any frame of the cylinder's own, drawn along it to the plane.)
+      -- (Any frame of the cylinder itself, projected along it onto the plane.)
       let .circle _ _ u w _ ← Curve.mkCircle c a r2 | return none
       return some [.ellipse (V3.drawn n d a c) (V3.drawn n 0 a u) (V3.drawn n 0 a w)]
   let planeCone := fun (n : P3) (d : Surd) (c a : P3) (k2 : Surd) => do
@@ -859,14 +859,14 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
     | .plane n d, .cone c a k2 => planeCone n d c a k2
     | .plane n d, .horn c u w m => planeHorn n d c u w m
     | .plane n d, .egg c u v w =>
-      -- The circle of the ball that is stretched to it, stretched.
+      -- The circle on the sphere that is stretched into it, stretched the same way.
       let put := fun (p : P3) => u.smul p.x + v.smul p.y + w.smul p.z
       let l := some (← planeSphere (vec (n.dot u) (n.dot v) (n.dot w)) (d - n.dot c) (vec 0 0 0) 1)
       return l.map fun l => l.filterMap fun
         | .circle o _ a b _ => some (.ellipse (c + put o) (put a) (put b))
         | _ => none
     | .plane n d, .saddle c u v w =>
-      -- `i x + j y + k x y = e` by the saddle's own two ways: two lines where it comes to `(k x + j) (k y + i) = 0`.
+      -- `i x + j y + k x y = e` in the saddle's own two directions: two lines where it reduces to `(k x + j) (k y + i) = 0`.
       let (i, j, k, e) := (n.dot u, n.dot v, n.dot w, d - n.dot c)
       let x := fun (x : Surd) => Curve.line (c + u.smul x) (v + w.smul x)
       let y := fun (y : Surd) => Curve.line (c + v.smul y) (u + w.smul y)
@@ -874,7 +874,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
       if j.isZero then return some [x (e / i)]
       return if i.isZero then some [y (e / j)] else none
     | .plane n d, .husk c u v w long s =>
-      -- (It reaches as far along `n` as its spheroid does and so much more. One that it crosses is not told here.)
+      -- (It reaches as far along `n` as its spheroid does, plus the offset. A plane that cuts it is not handled here.)
       let (i, j, k) := (n.dot u, n.dot v, n.dot w)
       if v.isZero then
         let axis := u.cross w
@@ -895,7 +895,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
     | .plane n d, .eave c u w a =>
       if n.parallel a then return some [← Curve.eaveAt c u w a ((d - n.dot c) / n.dot a)]
       return none
-    -- (What lies beside one ellipse as it does, each `p + q t` off at a height of `t`, it meets where it does in a section.)
+    -- (A bead meets a surface lying along the same ellipse, `p + q t` off at a height of `t`, where they meet in a cross-section.)
     | .plane n d, .bead c u w a outer =>
       if !n.parallel a then return none
       let t := (d - n.dot c) / n.dot a
@@ -911,7 +911,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
         return some (← beadMeets c u w a outer (b.dot (c' - c) / b.dot b) (-(b.dot a / b.dot b)))
       return none
     | .eave c' u' w' b, .eave c u w a =>
-      -- (Each goes in by as much as it rises, `-t` and `p + q t`.)
+      -- (Each moves inward as much as it rises: `-t` and `p + q t`.)
       let (p, q) := (b.dot (c' - c) / b.dot b, -(b.dot a / b.dot b))
       if !((Surf.tube c u w).same (.tube c' u' w') == some false) then return none
       if (1 + q).isZero then return if p.isZero then none else some []
@@ -924,14 +924,14 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
     | .husk c' u' v' w' _ s, .eave c u w a =>
       if v'.isZero && (Surf.tube c u w).same (.tube c' u' w') == some false then return some [← Curve.eaveAt c u w a (-s)]
       return none
-    -- (One round its brim, which only touches it.)
+    -- (A cylinder around its rim, which only touches it.)
     | .cyl c' a r2, .plate c u w s =>
       return (← Curve.plateRims u w s).findSome? fun (b, _, w') =>
         if a.parallel b && a.parallel (c - c') && r2 == w'.dot w' then (Curve.plateRims u w s).toOption.bind fun l =>
           l.findSome? fun (b', u', w') => if b' == b then some [.ellipse c u' w'] else none else none
     | .husk c' u' v' w' _ s', .plate c u w s =>
       return if v'.isZero && s == s' && (Surf.tube c u w).same (.tube c' u' w') == some false then some [.beside c u w s] else none
-    -- (Parallels of one spheroid, which are nowhere at one place.)
+    -- (Parallel surfaces of one spheroid, which never meet.)
     | .quad c a p q s, .husk c' u v w _ _ =>
       return if !v.isZero && q.isZero && c == c' && a.parallel w && p == u.dot u && (s * w.dot w + p * a.dot a).isZero then some [] else none
     | .tube c u w, .husk c' u' v' w' _ _ =>
@@ -947,12 +947,12 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
         let k ← rootOf "a torus's section" (b.dot b)
         let o := b.smul (R / k)
         return some [← Curve.mkCircle (c + o) n (r * r), ← Curve.mkCircle (c - o) n (r * r)]
-      -- The plane that touches the tube above on the one side of the axis and below on the
-      -- other cuts two circles of radius `R` (Villarceau's).
+      -- The plane tangent to the tube from above on one side of the axis and from below on the
+      -- other cuts two circles of radius `R` (Villarceau circles).
       let n2 := n.dot n
       let a2 := a.dot a
       let na := n.dot a
-      -- (Upright, it may miss or only touch it.)
+      -- (Parallel to the axis, it may miss or only touch it.)
       if na.isZero && ((d - n.dot c) * (d - n.dot c) - n2 * (R + r) * (R + r)).sign ≥ 0 && R.sign > 0 then return some []
       if (d - n.dot c).isZero && (na * na * R * R - n2 * a2 * (R * R - r * r)).isZero && (R - r).sign > 0 then
         let b := (a.cross n)
@@ -975,7 +975,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
         line (c + d.smul s + b.smul off) a
     | .cone c a k2, .cone c' a' k2' =>
       if c != c' || k2 != k2' then return none
-      -- One apex and one angle: in the plane between their axes.
+      -- Same apex and same angle: in the plane between their axes.
       let n := a - a'.smul (← rootOf "two cones' axes" (a.dot a / a'.dot a'))
       let b := a.cross n
       let g := a - n.smul (a.dot n / n.dot n)
@@ -993,7 +993,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
   let rank : Surf → Nat
     | .plane .. => 0 | .sphere .. => 1 | .cyl .. => 2 | .cone .. => 3 | .torus .. => 4
     | .quad .. => 5 | .tube .. => 6 | .egg .. => 7 | .saddle .. => 8 | .trough .. => 9 | .horn .. => 10 | .husk .. => 11 | .plate .. => 12 | .eave .. => 13 | .bead .. => 14 | .spun .. => 15 | .wall .. => 16
-  -- A ball that lies within a cylinder, or out of it, and may touch it at one point.
+  -- A sphere inside a cylinder or outside it, possibly touching it at one point.
   if let some (o, r2, c, a, q2) := (match s, t with
       | .sphere o r2, .cyl c a q2 | .cyl c a q2, .sphere o r2 => some (o, r2, c, a, q2)
       | _, _ => none) then
@@ -1002,7 +1002,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
     if d2.sign > 0 then
       if let (some r, some q, some d) := (r2.sqrt?, q2.sqrt?, d2.sqrt?) then
         if (q - r - d).sign ≥ 0 || (d - q - r).sign ≥ 0 then return some []
-  -- Two surfaces turned about one axis cross in circles about it.
+  -- Two surfaces of revolution about the same axis intersect in circles about it.
   match (s.axis?).or t.axis? with
   | some (c, a) =>
     if let some x := s.section? c a then
@@ -1015,7 +1015,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
   | none => pure ()
   match s, t with
   | .sphere o r2, .torus c a R r | .torus c a R r, .sphere o r2 =>
-    -- A ball as big as the tube, with its centre on the tube's middle: touching all round it.
+    -- A sphere the size of the tube, centred on the tube's centre circle: tangent all the way around.
     let w := o - c
     if r2 == r * r && (w.dot a).isZero && w.dot w == R * R && (R - r).sign > 0 then
       return some [← Curve.mkCircle o (a.cross w) r2]
@@ -1024,7 +1024,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
   if let some l ← if rank s ≤ rank t then go s t else go t s then return some l
   let some planes ← s.planesOf t | return none
   let some l := (← planes.mapM fun (n, d) => go (.plane n d) s).mapM id | return none
-  -- (A cone's other half is none of it.)
+  -- (A cone's other nappe isn't part of it.)
   return some (l.flatten.filter fun g => g matches .line .. || (t.side (g.point (if g matches .bow .. then .t 1 else .turn 1 0))) = 0)
 
 end LeanKernel

@@ -1,17 +1,17 @@
 /-
-Edges bevelled and rounded, sides drafted, faces deleted and moved.
+Edge chamfers and fillets, drafted sides, and deleted and moved faces.
 -/
 import LeanKernel.Skin
 namespace LeanKernel.Solid
 open LeanKernel
 
-/-! ### Edges, in their section
+/-! ### Edges, by their cross-section
 
-Square to an edge, its two faces are lines or circles that cross at one point; a bevel is a
-chord between them and a round an arc that touches both. -/
+In the plane perpendicular to an edge, its two faces are lines or circles that intersect at one
+point; a chamfer is a chord between them and a fillet is an arc tangent to both. -/
 
-/-- A face's section at an edge: straight, or round a centre; `into` is its way from the edge, of
-length one. -/
+/-- A face's cross-section at an edge: straight, or an arc about a centre; `into` is its unit
+direction away from the edge. -/
 structure Side where
   into : P2
   out : P2
@@ -20,7 +20,7 @@ structure Side where
 def dot2 (a b : P2) : Surd := a.1 * b.1 + a.2 * b.2
 def add2 (a b : P2) (t : Surd) : P2 := (a.1 + b.1 * t, a.2 + b.2 * t)
 
-/-- The point of a side `d` from the edge in a straight line. -/
+/-- The point on a side at straight-line distance `d` from the edge. -/
 def Side.chord (s : Side) (p : P2) (d : Surd) : Res P2 := do
   match s.centre with
   | none => return add2 p s.into d
@@ -32,20 +32,20 @@ def Side.chord (s : Side) (p : P2) (d : Surd) : Res P2 := do
     let r ← rootOf "an arc's radius" r2
     return (c.1 + w.1 * co + s.into.1 * r * si, c.2 + w.2 * co + s.into.2 * r * si)
 
-/-- Where a bevel goes: `d` along the first face, and as far along the second, or at an angle
-(its cosine and sine) to the first. -/
+/-- Where a chamfer goes: `d` along the first face and `e` along the second, or `d` along the first
+at an angle (its cosine and sine) to it. -/
 inductive Bevel where
   | two (d e : Surd)
   | angle (d cos sin : Surd)
 
-/-- The two ends of a bevel's section. -/
+/-- The two ends of a chamfer's cross-section. -/
 def Bevel.ends (b : Bevel) (p : P2) (s t : Side) : Res (P2 × P2) := do
   match b with
   | .two d e => return (← s.chord p d, ← t.chord p e)
   | .angle d cos sin =>
     let a ← s.chord p d
     if s.centre.isSome then throw "a bevel's angle from a round face"
-    -- Back toward the edge, turned toward the other face.
+    -- Pointing back toward the edge, rotated toward the other face.
     let side := if (s.into.1 * t.into.2 - s.into.2 * t.into.1).sign < 0 then -1 else (1 : Surd)
     let back := (-s.into.1, -s.into.2)
     let sin := -(sin * side)
@@ -64,11 +64,11 @@ def Bevel.ends (b : Bevel) (p : P2) (s t : Side) : Res (P2 × P2) := do
       | x :: rest => return (a, add2 a u (rest.foldl (fun x y => if (y - x).sign < 0 then y else x) x))
       | [] => throw "a bevel that misses its face"
 
-/-- The disc of radius `r` that touches both sides near the edge: its centre, and where it
-touches them. In the solid where the edge is convex, else out of it. -/
+/-- The disc of radius `r` tangent to both sides near the edge: its centre and its two points of
+tangency. Inside the solid where the edge is convex, otherwise outside it. -/
 def touching (p : P2) (s t : Side) (r : Surd) (convex : Bool) : Res (P2 × P2 × P2) := do
   let k := if convex then -r else r
-  -- Each side moved by `k` along its way out: a line `n · x = d`, or a circle.
+  -- Each side offset by `k` along its outward normal: a line `n · x = d`, or a circle.
   let moved := fun (s : Side) => do
     match s.centre with
     | none => return (none, s.out, dot2 s.out p + k)
@@ -80,7 +80,7 @@ def touching (p : P2) (s t : Side) (r : Surd) (convex : Bool) : Res (P2 × P2 ×
   let x ← moved s
   let y ← moved t
   let onCircle := fun (n : P2) (d : Surd) (c : P2) (rr : Surd) => do
-    -- Where a line meets a circle, `n` of any length.
+    -- The intersections of a line and a circle; `n` may have any length.
     let n2 := dot2 n n
     let off := d - dot2 n c
     let h ← rootOf "a round's centre" ((rr * rr - off * off / n2) / n2)
@@ -112,7 +112,7 @@ def touching (p : P2) (s t : Side) (r : Surd) (convex : Bool) : Res (P2 × P2 ×
       return (add2 c w ((← rootOf "an arc's radius" (dot2 v v)) / len) : P2)
   return (o, ← touch s, ← touch t)
 
-/-- Whether the material lies between two sides that start the same way. -/
+/-- Whether the material lies between two sides that leave the edge in the same direction. -/
 def bendsIn (p : P2) (s t : Side) : Bool :=
   let bend := fun (s : Side) => match s.centre with
     | none => ((0, 0) : P2)
@@ -120,19 +120,19 @@ def bendsIn (p : P2) (s t : Side) : Bool :=
   let x := bend s; let y := bend t
   (dot2 s.out (y.1 - x.1, y.2 - x.2)).sign < 0
 
-/-- Where an edge ends: square to it, where the next runs on from it or a face crosses it so; else at what faces
-cross it, on the side it comes from. -/
+/-- Where an edge ends: perpendicular to it, where the next edge continues from it or a face crosses it
+perpendicularly; otherwise at the faces that cross it, on the side it comes from. -/
 structure Stop where
   at_ : P3
-  /-- The way on out of the edge. -/
+  /-- The direction continuing out of the edge. -/
   on : P3
   faces : List (Surf × Bool)
-  /-- Faces that it ends at and only touches, on the side it is on: what goes along it goes no further than they do. -/
+  /-- Faces that it ends at and only touches, on its side: anything running along it goes no further than they do. -/
   beside : List (Surf × Bool)
 
-/-- What is there where an edge, or the curve it is part of, leaves `p` by `d`, bending by `e`. -/
+/-- What is found where an edge, or the curve it lies on, leaves `p` in direction `d`, curving by `e`. -/
 def stopAt (b : Brep) (g : Edge) (p d e : P3) : Stop :=
-  -- (One that only comes back the way it came, as beside a round wall that the edge touches, is no going on.)
+  -- (An edge that only comes back the way it came, as beside a curved wall the edge touches, does not continue it.)
   let goesOn := fun (w : P3) => d.parallel w && decide ((d.dot w).sign > 0)
   let runsOn := b.edges.any fun h => h.curve != g.curve && match h.ends with
     | some (x, y) => (h.curve.point x == p && goesOn (h.curve.way x)) || (h.curve.point y == p && goesOn (-(h.curve.way y)))
@@ -150,22 +150,22 @@ def stopAt (b : Brep) (g : Edge) (p d e : P3) : Stop :=
   let square := faces.all fun (s, _) => match s with | .plane n _ => n.parallel d | _ => false
   ⟨p, d, if square then [] else faces, beside⟩
 
-/-- An edge with what its section is made of. -/
+/-- An edge with the parts of its cross-section. -/
 structure Corner where
   at_ : P2
   first : Side
   second : Side
   convex : Bool
-  /-- What is drawn over the section, carried to the edge: round its axis or along it. -/
+  /-- How what is drawn on the cross-section is carried along the edge: around its axis, or along it. -/
   axis : Option (P3 × P3)
   frame : P3 × P3 × P3
   /-- Where it starts and where it stops, if it does. -/
   ends : Option (Stop × Stop)
-  /-- The half axes of an elliptic edge, the longer first. Its section is at the end of that one. -/
+  /-- The semi-axes of an elliptic edge, the longer first. Its cross-section is at the end of the longer one. -/
   oval : Option (P3 × P3)
 
-/-- The sections of the edges `pick` takes (told by a point of it and its two faces), the face
-`first` holds put first. -/
+/-- The cross-sections of the edges `pick` selects (each determined by a point on it and its two
+faces), with the face `first` holds put first. -/
 def corners' (b : Brep) (pick : P3 → Bool) (first : Surf → Bool) : Res (List Corner) := do
   let l ← b.edges.filterMapM fun e => do
     let at_ : Curve.At := match e.curve, e.ends with
@@ -188,7 +188,7 @@ def corners' (b : Brep) (pick : P3 → Bool) (first : Surf → Bool) : Res (List
       (stop x true, stop y false)
     match e.curve with
     | .line _ v =>
-      -- Its section in the plane across it, along the first face and its way out.
+      -- Its cross-section in the perpendicular plane, along the first face and its outward normal.
       let flat := fun (w : P3) => ((w.dot i, w.dot n) : P2)
       let side := fun (s : Surf) (n i : P3) => do
         let centre ← match s with

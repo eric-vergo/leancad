@@ -2974,7 +2974,7 @@ def Skin.patched (s : Skin) (u0 u1 v0 v1 tol : Float) : Except String Splined :=
   let at_ := fun (u v : Float) => s.at_ (u0 + (u1 - u0) * u) (v0 + (v1 - v0) * v)
   let plain := fun (f : Float → Float → Pt) => (lines.mapM fun v => Path.poles (f · v) tol).map (·.foldl (fun d p => max d (p.size - 1)) 1)
   let whole := match plain at_, plain fun v u => at_ u v with | some d, some e => some (d, e) | _, _ => none
-  -- (Twice as many parts until they follow it, or no closer: then that is all it is known to.)
+  -- (Double the parts until they follow it, or get no closer: then that is as accurately as it is known.)
   let count := fun (f : Float → Float → Pt) => Id.run do
     let off := fun (n : Nat) => lines.foldl (init := 0.0) fun m v => (Array.range n).foldl (init := m) fun m i =>
       max m (strays usual ((spots usual).map fun t => f ((i.real + t) / n.real) v))
@@ -2992,50 +2992,52 @@ def Skin.patched (s : Skin) (u0 u1 v0 v1 tol : Float) : Except String Splined :=
     if i = d * n then 1 else ((i / d).real + node d (i % d)) / n.real
   let vs := places dv nv
   let pts := (places du nu).map fun u => vs.map (at_ u)
-  -- Heights one way, then the other.
+  -- Control points in one direction, then the other.
   let turn := fun (l : Array Pt) (d n : Nat) =>
     (Array.range n).foldl (fun out i => out ++ (through (l.extract (d * i) (d * i + d + 1))).extract 1 (d + 1)) #[l[0]!]
   let rows := pts.map fun l => turn l dv nv
   return ⟨du, dv, nu, nv, (u0, u1), (v0, v1), (Array.range (dv * nv + 1)).map fun j => turn (rows.map (·[j]!)) du nu⟩
 
-/-! ### Sheets that are one spline -/
+/-! ### Surfaces that form one spline -/
 
-/-- A sheet in its place among others: which it is, how it is turned there, and its points so. -/
+/-- A surface in its position among others: which it is, how it is oriented there, and its control points in that
+orientation. -/
 structure Cell where
   skin : Nat
   turn : Turn
   net : Splined
 deriving Inhabited
 
-/-- Sheets side by side in rows with no gaps, each of which goes on as the one before it in its row and as the one under it
-came, as many times as fast as its column is wider and its row higher than those; or, from one column to the next all the way
-up, only smoothly (`Splined.runsOn`). -/
+/-- Surfaces side by side in rows with no gaps, each continuing the one before it in its row and the one below it, with its
+parameter speed scaled by how much wider its column and taller its row are than theirs; or, from one column to the next all
+the way up, only smoothly (`Splined.runsOn`). -/
 structure Quilt where
   cells : Array (Array Cell)
   wide : Array Float
   high : Array Float
 deriving Inhabited
 
-/-- Turned a quarter round. -/
+/-- Rotated a quarter turn. -/
 def Quilt.quarter (q : Quilt) : Quilt :=
   let n := q.wide.size
   { cells := (Array.range n).map fun (i : Nat) => q.cells.map fun (row : Array Cell) => let c := row[n - 1 - i]!
       (⟨c.skin, c.turn.quarter, c.net.turned ⟨true, false, true⟩⟩ : Cell)
     wide := q.high, high := q.wide.reverse }
 
-/-- Turned over, its first row the last. -/
+/-- Flipped over, its first row becoming the last. -/
 def Quilt.over (q : Quilt) : Quilt :=
   { q with
     cells := q.cells.reverse.map fun (row : Array Cell) => row.map fun (c : Cell) =>
       (⟨c.skin, { c.turn with second := !c.turn.second }, c.net.turned ⟨false, false, true⟩⟩ : Cell)
     high := q.high.reverse }
 
-/-- Every way it can lie. -/
+/-- Every orientation it can have. -/
 def Quilt.ways (q : Quilt) : Array Quilt :=
   let l := (Array.range 3).foldl (init := #[q]) fun (l : Array Quilt) (_ : Nat) => l.push l.back!.quarter
   l ++ l.map (·.over)
 
-/-- With another after it, if each of its rows runs on into one of that, as high beside the others there as here. -/
+/-- Joined with another after it, if each of its rows continues into a row of that one, with the same height relative to
+the others there as here. -/
 def Quilt.onto (a b : Quilt) (tol : Float) : Option Quilt := do
   guard (b.high.size = a.high.size)
   guard ((a.high.zip b.high).all fun ((x, y) : Float × Float) => decide ((y * a.high[0]! - x * b.high[0]!).abs < 1e-7 * x * b.high[0]!))
@@ -3046,8 +3048,8 @@ def Quilt.onto (a b : Quilt) (tol : Float) : Option Quilt := do
   let k := a.wide.back! * fast[0]! / b.wide[0]!
   return { cells := rows.map (fun ((l, r) : Array Cell × Array Cell) => l ++ r), wide := a.wide ++ b.wide.map (· * k), high := a.high }
 
-/-- With a column more at its end, if there is a sheet for every row of it, one of them at least of those wanted. `next`: the
-sheet that goes on from the end of one, of those wanted or of all, and how many times as fast. -/
+/-- With one more column at its end, if there is a surface for every row, at least one of them among those wanted. `next`:
+the surface that continues from the end of one, among those wanted or among all, and its relative parameter speed. -/
 def Quilt.wider (q : Quilt) (next : Bool → Cell → Option (Cell × Float)) (tol : Float) : Option Quilt := do
   let last : Array Cell := q.cells.map fun (row : Array Cell) => row.back!
   let found : Array (Option (Cell × Float)) := last.map (next true)
@@ -3056,13 +3058,13 @@ def Quilt.wider (q : Quilt) (next : Bool → Cell → Option (Cell × Float)) (t
   let near := fun (x y : Float) => decide ((x - y).abs < 1e-7 * y)
   let k := (column[0]!).2
   guard (column.all fun (x : Cell × Float) => near x.2 k && (column.filter fun (y : Cell × Float) => y.1.skin = x.1.skin).size = 1)
-  -- (Each goes on as the one under it, as the others of its row do.)
+  -- (Each continues the one below it, as the others in its row do.)
   guard ((Array.range (column.size - 1)).all fun (r : Nat) =>
     let up := fun (c : Cell) => c.net.turned ⟨true, false, false⟩
     ((up (column[r]!).1).goesOn (up (column[r + 1]!).1) tol).any fun (x : Float) => near x (q.high[r + 1]! / q.high[r]!))
   return { q with cells := q.cells.mapIdx fun (r : Nat) (row : Array Cell) => row.push (column[r]!).1, wide := q.wide.push (q.wide.back! * k) }
 
-/-- Where a sheet is in the quilts. -/
+/-- Where a surface is in the quilts. -/
 structure Home where
   quilt : Nat
   row : Nat
@@ -3070,8 +3072,8 @@ structure Home where
   turn : Turn
 deriving Inhabited
 
-/-- Quilts put end to end as long as one runs on into another, and where each sheet is then that had its place in one of them.
-`beside`: the sheets that have a side at a place. -/
+/-- Quilts joined end to end as long as one continues into another, and the new position of each surface that had one in
+them. `beside`: the surfaces that have a side at a given point. -/
 def joined (l : Array Quilt) (homes : Array (Option Home)) (beside : Pt → Array Nat) (tol : Float) : Array Quilt × Array (Option Home) := Id.run do
   let mut left : Array Bool := Array.replicate l.size true
   let mut out : Array Quilt := #[]; let mut now : Array (Option Home) := Array.replicate homes.size none
@@ -3099,27 +3101,27 @@ def joined (l : Array Quilt) (homes : Array (Option Home)) (beside : Pt → Arra
     out := out.push q
   return (out, now)
 
-/-- Those of some sheets that are one spline with others of them, put together: each quilt as far as it goes on all along a
-side of it, where some of its sheets are not among those by any other sheet there is; and then such as run on into each other
-end to end. And where each of those is. -/
+/-- Of some surfaces, those that form one spline with others of them, put together: each quilt extended as far as it
+continues all along one of its sides, while some of the surfaces it gains are not yet in another quilt; and then the quilts
+that continue into each other end to end. Also where each of those surfaces is. -/
 def quilts (skins : Array Skin) (wanted : Array Nat) (tol : Float) : Array Quilt × Array (Option Home) := Id.run do
   let mut homes : Array (Option Home) := Array.replicate skins.size none
-  -- By the middles of their sides, with the ways out there: most have no other that goes on from them.
+  -- By the midpoints of their sides, with the normals there: most have no other surface continuing from them.
   let sides := (wanted.map fun (j : Nat) => Task.spawn fun _ => (Array.range 4).map fun (side : Nat) =>
     let x := borderPar side 0.5; (((skins[j]!).at_ x[0]! x[1]!, ((skins[j]!).normal x[0]! x[1]!).unit) : Pt × Pt)).map Task.get
   let boxes := Boxes.ofPlaces (sides.flatMap fun (l : Array (Pt × Pt)) => l.map (·.1))
   let beside := sides.mapIdx fun (i : Nat) (l : Array (Pt × Pt)) => l.any fun ((p, m) : Pt × Pt) =>
     (boxes.about p tol).any fun (k : Nat) => k / 4 != i && (m.cross ((sides[k / 4]!)[k % 4]!).2).len < 1e-6
   if !beside.any id then return (#[], homes)
-  -- What each is as polynomials. (Many may follow a sheet no nearer than could be, by a fold or a tip beside its face: then
-  -- it is left as it is.)
+  -- What each is as polynomials. (Many patches may follow a surface only as closely as they can, near a fold or a tip
+  -- beside its face: then it is left as it is.)
   let whole := fun (j : Nat) => (do
-    -- (Its neighbours are written in the degree it takes, so that is kept low.)
+    -- (Its neighbours are written in the degree it needs, so that is kept low.)
     let s ← ((skins[j]!).patched 0 1 0 1 tol).toOption
     let off := fun (n : Nat) => (Array.range (2 * n)).map fun (i : Nat) => (i.real + 0.47) / (2 * n.real)
     guard (s.nu * s.nv = 1 || (off s.nu).all fun (u : Float) => (off s.nv).all fun (v : Float) => ((skins[j]!).at_ u v - s.at_ u v).len < 10 * tol)
     return s : Option Splined)
-  -- (Found side by side for those; for the rest once it is asked for.)
+  -- (Computed in parallel for those; for the rest when first needed.)
   let mut nets : Array (Option (Task (Option Splined))) := Array.replicate skins.size none
   for i in [0:wanted.size] do
     let j := wanted[i]!
@@ -3129,7 +3131,7 @@ def quilts (skins : Array Skin) (wanted : Array Nat) (tol : Float) : Array Quilt
   let others := Thunk.mk fun _ =>
     let l := (Array.range skins.size).filter fun (j : Nat) => known[j]!.isNone
     ((l, Boxes.ofPlaces (l.flatMap fun (j : Nat) => (Array.range 4).map fun (side : Nat) => (skins[j]!).border side 0.5)) : Array Nat × Boxes)
-  -- The sheet that goes on from the end of one, none of `own`: of those wanted that have no place yet, or of all.
+  -- The surface continuing from the end of one, not in `own`: among those wanted that have no position yet, or among all.
   let next := fun (homes : Array (Option Home)) (own : Array Nat) (fresh : Bool) (a : Cell) =>
     let place := fun (j : Nat) (t : Turn) (u v : Float) => let (x, y) := t.at_ u v; (skins[j]!).at_ x y
     let ends := #[0.5, 0.0, 1].map fun (v : Float) => ((v, place a.skin a.turn 1 v) : Float × Pt)
@@ -3151,7 +3153,7 @@ def quilts (skins : Array Skin) (wanted : Array Nat) (tol : Float) : Array Quilt
     if !beside[i]! || homes[j]!.isSome then continue
     let some s := net j | continue
     let mut q : Quilt := ⟨#[#[⟨j, default, s.turned default⟩]], #[1], #[1]⟩
-    -- On from its end as far as that goes, and then from each other side of it, until it goes on from none.
+    -- Extend from its end as far as possible, then from each other side, until it extends from none.
     let mut still := 0
     for _ in [0:5 * wanted.size + 5] do
       if still = 4 then break
@@ -3165,7 +3167,7 @@ def quilts (skins : Array Skin) (wanted : Array Nat) (tol : Float) : Array Quilt
         let x := (q.cells[r]!)[c]!
         if homes[x.skin]!.isNone && mine[x.skin]! then homes := homes.set! x.skin (some ⟨out.size, r, c, x.turn⟩)
     out := out.push q
-  -- (Each of the rest one of its own.)
+  -- (Each of the rest gets a quilt of its own.)
   for i in [0:wanted.size] do
     let j := wanted[i]!
     if !beside[i]! || homes[j]!.isSome then continue
@@ -3174,12 +3176,13 @@ def quilts (skins : Array Skin) (wanted : Array Nat) (tol : Float) : Array Quilt
     out := out.push ⟨#[#[⟨j, default, s.turned default⟩]], #[1], #[1]⟩
   return joined out homes (fun (p : Pt) => (boxes.about p tol).map fun (k : Nat) => wanted[k / 4]!) tol
 
-/-- As much of its sheet as a face is on, by the line round it, and a little more for what that has between its places. -/
+/-- As much of its surface as a face lies on, from the loop around it, plus a small margin for the loop between its points. -/
 def Face.reach (f : Face) (skins : Array Skin) (pieces : Array Piece) : (Float × Float) × (Float × Float) :=
   let (u, v) := reachIn pieces skins[f.skin]! (f.loops[0]!)
   ((max 0 (u.1 - 1e-3), min 1 (u.2 + 1e-3)), (max 0 (v.1 - 1e-3), min 1 (v.2 + 1e-3)))
 
-/-- Whether a piece runs, as the one sheet has it, where that ends and the one at the other place goes on, both in one quilt. -/
+/-- Whether a piece runs, in the first surface's parameters, where that surface ends and the one at the other position
+continues, both in one quilt. -/
 def Piece.parts (p : Piece) (i j : Nat) (a b : Home) : Bool :=
   let on := fun (i : Nat) (a : Home) (off : Float × Float → Float) => (Array.range p.owners.size).any fun (s : Nat) =>
     p.owners[s]! = i && p.knots.all fun (k : Knot) => (off (a.turn.back k.par[2 * s]! k.par[2 * s + 1]!)).abs < 1e-4
@@ -3191,7 +3194,7 @@ def Piece.straight (p : Piece) (tol : Float) : Bool :=
   let a := p.knots[0]!; let b := p.knots.back!; let w := b.p - a.p
   w.len > tol && (p.knots.all fun x => let t := (x.p - a.p).dot w / w.dot w; -1e-9 ≤ t && t ≤ 1 + 1e-9 && (x.p - a.p.mix b.p t).len < tol) && p.along (fun _ => w) tol
 
-/-- The lines of its sheets an edge runs along, each with where on it the edge begins and ends. -/
+/-- The parameter lines of its surfaces that an edge runs along, each with where on it the edge begins and ends. -/
 def Piece.lines (p : Piece) (skins : Array Skin) (tol : Float) : Array (Path × Float × Float) :=
   let k := p.knots
   (Array.range (2 * p.owners.size)).filterMap fun i =>
@@ -3200,15 +3203,15 @@ def Piece.lines (p : Piece) (skins : Array Skin) (tol : Float) : Array (Path × 
     let at_ := fun (t : Float) => if i % 2 = 0 then s.at_ t c else s.at_ c t
     if k.all fun x => (at_ x.par[i]! - x.p).len < tol then some (at_, k[0]!.par[i]!, k.back!.par[i]!) else none
 
-/-- An edge as one polynomial, along a line of one of its sheets where that is one. -/
+/-- An edge as one polynomial, along a parameter line of one of its surfaces where that line is one. -/
 def Piece.plain (p : Piece) (skins : Array Skin) (tol : Float) : Option (Array Pt) :=
   (p.lines skins tol).foldl (init := none) fun best (f, a, b) =>
     match Path.poles (fun m => f (a + (b - a) * m)) tol, best with
     | some l, some m => some (if l.size < m.size then l else m)
     | l, m => l <|> m
 
-/-- The circle an edge runs along, if it does: by the whole of a line of its sheets where it is a part of one, as that of a
-short part is told by three places near each other no better than they are known. -/
+/-- The circle an edge runs along, if it does: from the whole of a parameter line of its surfaces where the edge is part of
+one, since for a short arc, three nearby points determine the circle no better than they are known. -/
 def Piece.arc (p : Piece) (skins : Array Skin) (tol : Float) : Option (Pt × Pt × Float) :=
   if p.knots.size < 4 then none else
     let lines := (p.lines skins tol).map fun (f, _) => (Array.range 25).map fun i => f (i.real / 24)
@@ -3223,73 +3226,74 @@ def Piece.arc (p : Piece) (skins : Array Skin) (tol : Float) : Option (Pt × Pt 
       guard (l.all on && p.knots.all (on ·.p) && p.along (fun x => z.cross (x - c)) tol)
       return (c, z, r)
 
-/-- Whether a sheet is on a plain surface, by so many places of it. -/
+/-- Whether a surface lies on an analytic surface, tested at a grid of its points. -/
 def Skin.lies (s : Skin) (f : Form) (tol : Float) : Bool :=
   (Array.range 49).all fun i => f.off (s.at_ ((i / 7).real / 6) ((i % 7).real / 6)) < tol
 
-/-- What a sheet is written as: a plain surface, if it is within `tol` of one. Where a line of it goes round a circle,
-that is about the axis of what it lies on, and how far from that axis the others go tells which that is: straight, a
-cylinder or a cone; round, a ring, or a ball about a place on the axis. -/
+/-- How a surface is written out: as an analytic surface, if it is within `tol` of one. Where one of its parameter lines
+runs round a circle, that circle is about the axis of the surface it lies on, and how far from that axis the other lines go
+determines which it is: straight, a cylinder or a cone; curved, a torus, or a sphere centered on the axis. -/
 def Skin.plainly (s : Skin) (tol : Float) : Form :=
   if s.form matches .spline then
     let lines : Array Path := #[fun t => s.at_ t 0.5, fun t => s.at_ 0.5 t]
     let round := lines.flatMap fun f => match circleOf (f 0) (f 0.3) (f 0.7) tol with
-      -- (Straight: a cylinder if the others go round a circle, seen along it.)
+      -- (Straight: a cylinder if the other lines go round a circle, seen along it.)
       | none => lines.filterMap fun g =>
         let z := (f 1 - f 0).unit; let flat := fun (t : Float) => g t - z.smul ((g t).dot z)
         (circleOf (flat 0) (flat 0.3) (flat 0.7) tol).map fun (c, _, r) => Form.cyl c z r
       | some (c, z, _) => lines.flatMap fun g =>
-        -- A place of it as how far from the axis and how far along that.
+        -- A point of it as its distance from the axis and its height along it.
         let turn := fun (t : Float) => let w := g t - c; let h := w.dot z; (⟨(w - z.smul h).len, h, 0⟩ : Pt)
         let a := turn 0; let d := turn 0.7
-        -- (One may go on through its tip.)
+        -- (It may continue through its apex.)
         #[d.x, -d.x].map (fun x => Form.cone (c + z.smul a.y) z a.x ((x - a.x) / (d.y - a.y))) ++
         match circleOf a (turn 0.3) d tol with
         | none => #[Form.cyl c z a.x]
         | some (m, _, r) => #[Form.ball (c + z.smul m.y) r] ++ #[Form.ring (c + z.smul m.y) z m.x r]
-    -- (A cylinder before a cone that is one.)
+    -- (A cylinder before a cone that is also one.)
     let round := round.filter (· matches .cyl ..) ++ round.filter fun f => !(f matches .cyl ..)
     ((#[Form.plane (s.at_ 0.5 0.5) (s.normal 0.5 0.5).unit] ++ round).find? (s.lies · tol)).getD .spline
   else s.form
 
-/-- An edge as polynomials that follow the curve itself, as it is found between its knots. -/
+/-- An edge as polynomials that follow the curve itself, as computed between its knots. -/
 def Piece.chain (p : Piece) (size tol : Float) : Array (Array Pt) :=
   fit (fun a b t =>
     let i := a.toUInt64.toNat; let j := b.toUInt64.toNat
     let k := p.knots[i]!; let l := p.knots[j]!
     if t == 0 then some k.p else if t == 1 then some l.p else
       let x := (p.on k l t).map (·.p)
-      -- (Not one of another curve by it.)
+      -- (Not a point of another curve next to it.)
       if j = i + 1 then some (x.getD (cubic k l t)) else x.filter fun x => p.off x size < size * 1e-6) tol 0 (p.knots.size - 1).real
 
-/-- A face as written: the faces it is made of, all on one surface, the way it looks against that one's own, and its loops,
-each edge with whether it runs its way. -/
+/-- A face as written: the faces it is made of, all on one surface, its orientation relative to that surface's own, and its
+loops, each edge with whether it runs in its own direction. -/
 structure Whole where
   parts : Array Face
   form : Form
   sense : Bool
   loops : Array (Array (Nat × Bool))
-  /-- how it is drawn, if it is, with the lines that draw it -/
+  /-- how it is swept or revolved, if it is, with the lines that generate it -/
   drawn : Option (Drawn × Array Path)
-  /-- the spline that its sheets are together, if they are more than one -/
+  /-- the spline its surfaces form together, if there is more than one -/
   knitted : Option Knitted
 deriving Inhabited
 
-/-- The faces with those that lie on one plain surface side by side made one, and the edges with those that go on along
-one line or circle made one: none is left that only parts what the sheets were made in. So are those on sheets that are
-one spline together, where that takes no more to write than they do one by one, and turns over nowhere they are: past the
-line it would turn at it goes back through itself, and a place there is not one place of it. -/
+/-- The faces, with adjacent ones that lie on one analytic surface merged, and the edges, with those that continue along
+one line or circle merged: no edge is left that only divides how the surfaces were made. The same goes for faces on
+surfaces that form one spline together, where that takes no more to write than they do separately, and it folds over
+nowhere they are: past the line where it would fold, it passes back through itself, and a point there is not a single
+point of it. -/
 def Net.whole (n : Net) (tol : Float) : Array Whole × Array Piece × Array (Array (Nat × Bool)) := Id.run do
   let forms := (n.faces.map fun f => Task.spawn fun _ => Id.run do
     let s := n.skins[f.skin]!; let form := s.plainly tol
     let t := trail n.pieces (f.loops[0]!); let (u, v) := t[t.size / 3]!
     let u := max 1e-3 (min 0.999 u); let v := max 1e-3 (min 0.999 v)
     let form := form.half (s.at_ u v)
-    -- (The plain ones' own way out may not be the sheet's.)
+    -- (The analytic surface's own outward normal may not be the surface's.)
     return (form, match form.normal (s.at_ u v) with
       | some m => (m.dot (s.normal u v) > 0) == f.out
       | none => f.out, if form matches .spline then (s.drawn tol).map (·.over n.pieces f) else none)).map Task.get
-  -- For each edge the places it has in the loops, and in them all the one after each.
+  -- For each edge, its uses in the loops, and across all loops, the use after each.
   let mut uses : Array (Nat × Nat × Bool) := #[]
   let mut next := #[]
   for i in [0:n.faces.size] do
@@ -3299,7 +3303,7 @@ def Net.whole (n : Net) (tol : Float) : Array Whole × Array Piece × Array (Arr
         uses := uses.push (i, (l[j]!).piece, (l[j]!).fwd); next := next.push (from_ + (j + 1) % l.size)
   let mut at_ : Array (Array Nat) := Array.replicate n.pieces.size #[]
   for i in [0:uses.size] do at_ := at_.modify (uses[i]!).2.1 (·.push i)
-  -- Those that are none of the plain ones nor drawn, as one spline where they are, and the edges between them in it.
+  -- Those that are neither analytic nor swept, as one spline where they form one, and the edges between them in it.
   let (quilts, homes) := quilts n.skins (Id.run do
     let mut seen := Array.replicate n.skins.size false; let mut l : Array Nat := #[]
     for i in [0:n.faces.size] do
@@ -3317,11 +3321,11 @@ def Net.whole (n : Net) (tol : Float) : Array Whole × Array Piece × Array (Arr
   let pairs := (at_.map fun l => Task.spawn fun _ => if l.size != 2 then none else
     let i := (uses[l[0]!]!).1; let j := (uses[l[1]!]!).1
     let (f, o, d) := forms[i]!; let (g, o', e) := forms[j]!
-    -- (The way out of one is the other's, if they look one way there.)
+    -- (The outward normal of one is the other's, if they face the same way there.)
     let q := n.pieces[(uses[l[0]!]!).2.1]!; let p := (q.knots[q.knots.size / 2]!).p
     let one := match f.normal p, g.normal p with | some a, some b => (a.dot b > 0) == (o == o') | _, _ => false
     if one && (n.skins[(n.faces[j]!).skin]!).lies f (2 * tol) then some (i, j) else
-    -- (Or drawn one way, and smooth where they meet.)
+    -- (Or swept the same way, and smooth where they meet.)
     let alike := match d, e with
       | some d, some e => d.turned == e.turned && (d.z.cross e.z).len * n.size < tol && (!d.turned || ((e.o - d.o).cross d.z).len < tol)
       | _, _ => false
@@ -3334,11 +3338,12 @@ def Net.whole (n : Net) (tol : Float) : Array Whole × Array Piece × Array (Arr
   let members := fun (group : Array Nat) => (Array.range n.faces.size).groupByKey (group[·]!)
   let row := fun (l : Array Nat) => Drawn.row (l.filterMap fun i => (forms[i]!).2.2) tol
   let group := groups n.faces.size pairs
-  -- (Those that make no row stay as they are.)
+  -- (Those that form no chain stay as they are.)
   let each := members group
   let free := fun (i : Nat) => let (f, _, d) := forms[i]!; (f matches .spline) && d.isNone
-  -- What those of each group on one quilt are as one spline: as much of it as they are on, if that turns over nowhere, and by no
-  -- more points than they take one by one and the edges between them, each no fewer than the spline has across it.
+  -- What the faces of each group on one quilt are as one spline: as much of it as they lie on, if that folds over nowhere,
+  -- and with no more points than they take separately plus the edges between them, each no fewer than the spline has across
+  -- it.
   let close := tol * 1e-3
   let knits : Array (Option Knitted) := ((Array.range n.faces.size).map fun (i : Nat) => Task.spawn fun _ => (do
     let l := each.getD i #[]
@@ -3367,15 +3372,16 @@ def Net.whole (n : Net) (tol : Float) : Array Whole × Array Piece × Array (Arr
   let group := if bad.any id then groups n.faces.size (pairs.filter fun (i, _) => !bad[group[i]!]!) else group
   let each := members group
   let of := fun (i : Nat) => group[(uses[i]!).1]!
-  -- (One drawn all round along a way by what is no ellipse has an end where its lines begin: the edge there stays, gone along
-  -- both ways. It has no turns for its numbers to go by, and whoever reads it would have to close it himself.)
+  -- (A surface swept all the way round along a direction by a profile that is not an ellipse has an end where its lines
+  -- begin: the edge there stays, used in both directions. Its parameters have no turns to go by, and whoever reads it would
+  -- have to close it themselves.)
   let seams := ((Array.range n.faces.size).map fun i => Task.spawn fun _ => (do
     guard (group[i]! = i); let d ← (forms[i]!).2.2; guard !d.turned
     let all := inRow (← row (each.getD i #[]))
     guard ((all 1 - all 0).len < tol && (ovalOf ((Array.range 41).map fun i => all (i.real / 40)) (tol * 1e-3)).isNone)
     return (d, d.flat (all 0)) : Option (Drawn × Pt))).map Task.get
-  -- (So does one on a sheet that is a spline, or on some that are one, that this does not go on over: where that has gone round
-  -- to where it began.)
+  -- (So does an edge on a surface that is a spline, or on several that form one, that this does not continue over: where
+  -- that has gone round to where it began.)
   let quilted := (Array.range n.faces.size).map fun (i : Nat) => (home i).isSome && (each.getD i #[]).size > 1
   let inner := at_.mapIdx fun p l => l.size = 2 && of l[0]! = of l[1]! && (!free (of l[0]!) || joints[p]!.isSome) &&
     !(seams[of l[0]!]!).any fun ((d, o) : Drawn × Pt) => (n.pieces[p]!).knots.all fun k => (d.flat k.p - o).len < tol

@@ -1,8 +1,8 @@
 /-
 The volume of any recipe lies between the two numbers the kernel gives for it.
 
-A recipe's points are told by the sides of its surfaces, as `side_spec` proves the kernel tells them, whatever its
-surfaces are and however it is put together.
+A recipe's points are determined by the sides of its surfaces, as the kernel computes them and `side_spec` proves,
+whatever its surfaces are and however it is put together.
 -/
 import LeanKernel.Bounds
 import Proofs.Side
@@ -16,7 +16,7 @@ namespace LeanKernel
 abbrev R3 := Fin 3 → ℝ
 def V3.at_ (p : R3) : V3 ℝ := ⟨p 0, p 1, p 2⟩
 
-/-- A recipe's points, the surfaces that bound it with them. -/
+/-- A recipe's point set, including the surfaces that bound it. -/
 def Solid.body : Solid → Set R3
   | .prim sides _ => {p | ∀ s ∈ sides, if s.2 then ¬ s.1.sideAt (V3.at_ p) ≤ 0 else s.1.sideAt (V3.at_ p) ≤ 0}
   | .union a b => a.body ∪ b.body
@@ -24,13 +24,13 @@ def Solid.body : Solid → Set R3
   | .diff a b => a.body \ b.body
   | .refused _ => ∅
 
-/-- The numbers of all its surfaces are fit. -/
+/-- The numbers defining all its surfaces are fit. -/
 def Solid.Fit : Solid → Prop
   | .prim sides _ => ∀ s ∈ sides, s.1.Fit
   | .union a b | .inter a b | .diff a b => a.Fit ∧ b.Fit
   | .refused _ => True
 
-/-- The points of a box, its three low sides left out: so that its halves share none. -/
+/-- The points of a box, without its three lower faces, so that its two halves share no point. -/
 def Box.set (b : Box) : Set R3 :=
   Set.univ.pi fun i => Set.Ioc (![(b.lo.1 : ℝ), b.lo.2.1, b.lo.2.2] i) (![(b.hi.1 : ℝ), b.hi.2.1, b.hi.2.2] i)
 
@@ -38,7 +38,7 @@ theorem Box.mem_set {b : Box} {p : R3} : p ∈ b.set ↔
     ((b.lo.1 : ℝ) < p 0 ∧ p 0 ≤ b.hi.1) ∧ ((b.lo.2.1 : ℝ) < p 1 ∧ p 1 ≤ b.hi.2.1) ∧ ((b.lo.2.2 : ℝ) < p 2 ∧ p 2 ≤ b.hi.2.2) := by
   simp [Box.set, Fin.forall_fin_succ]
 
-/-- Its two corners are in order. -/
+/-- Its two corners are in order in each coordinate. -/
 def Box.Right (b : Box) : Prop := b.lo.1 ≤ b.hi.1 ∧ b.lo.2.1 ≤ b.hi.2.1 ∧ b.lo.2.2 ≤ b.hi.2.2
 
 theorem Box.volume_nonneg {b : Box} (h : b.Right) : 0 ≤ b.volume :=
@@ -58,16 +58,16 @@ theorem Box.holds {b : Box} {p : R3} (h : p ∈ b.set) : b.ivs.Rel Iv.Holds (V3.
   obtain ⟨x, y, z⟩ := Box.mem_set.1 h
   exact ⟨⟨x.1.le, x.2⟩, ⟨y.1.le, y.2⟩, ⟨z.1.le, z.2⟩⟩
 
-/-! ### What a surface cuts off a box -/
+/-! ### The part of a box cut off by a surface -/
 
 namespace Linear
 
-/-- What it comes to at a place of the box, but for its rest. -/
+/-- Its value at a point of the box, apart from the remainder. -/
 noncomputable def flat (a : Linear) (d : V3 ℝ) : ℝ := a.mid + (a.x * d.x + a.y * d.y + a.z * d.z)
 
 def Within (d : V3 ℝ) : Prop := |d.x| ≤ 1 ∧ |d.y| ≤ 1 ∧ |d.z| ≤ 1
 
-/-- At the place it is a number no more than `off` from that. -/
+/-- At that point the value is within `off` of this. -/
 def Near (d : V3 ℝ) (a : Linear) (r : ℝ) : Prop := |r - a.flat d| ≤ a.off
 
 theorem abs_cast (q : ℚ) : ((abs q : ℚ) : ℝ) = |(q : ℝ)| := by
@@ -148,7 +148,7 @@ theorem plain_spec {s : Surf} (hs : s.Fit) {b : V3 Iv} {p : V3 ℝ} (k : b.Rel I
   | wall => cases h
   | _ => exact z _
 
-/-- What `halfShare` works out, over the reals. -/
+/-- What `halfShare` computes, over the reals. -/
 noncomputable def alongR (f : ℝ → ℝ) (a t : ℝ) : ℝ := (f (t + a) - f (t - a)) / a
 
 theorem halfShare_cast (x y z t : ℚ) : ((halfShare x y z t : ℚ) : ℝ) = alongR (alongR (alongR Halves.p3 z) y) x t / 8 := by
@@ -161,7 +161,7 @@ theorem along_shift {f : ℝ → ℝ} {x u : ℝ} (hu : u ≠ 0) (hx : x ≠ 0) 
     show t + x / u * m + w - x / u * (m + u) = t - x + w by field_simp; ring]
   field_simp
 
-/-- **What a half space has of a box is the share `halfShare` gives.** -/
+/-- The part of a box inside a half-space is the fraction `halfShare` gives. -/
 theorem half_spec {m u : Fin 3 → ℝ} (hu : ∀ i, 0 < u i) {x y z : ℚ} (hx : x ≠ 0) (hy : y ≠ 0) (hz : z ≠ 0) (t : ℚ) :
     0 ≤ ((halfShare x y z t : ℚ) : ℝ) ∧
     volume {p : R3 | (∀ i, p i ∈ Set.Ioc (m i - u i) (m i + u i)) ∧
@@ -198,7 +198,7 @@ theorem half_spec {m u : Fin 3 → ℝ} (hu : ∀ i, 0 < u i) {x y z : ℚ} (hx 
     rw [this, this, this]
     constructor <;> rintro ⟨h, k⟩ <;> exact ⟨h, by linarith⟩
 
-/-- What of a box is within a surface, or out of it. -/
+/-- The part of a box inside a surface, or outside it. -/
 def cutOff (s : Surf) (flip : Bool) : Set R3 := {p | if flip then ¬ s.sideAt (V3.at_ p) ≤ 0 else s.sideAt (V3.at_ p) ≤ 0}
 
 theorem Box.empty {b : Box} (h : ¬ (b.lo.1 < b.hi.1 ∧ b.lo.2.1 < b.hi.2.1 ∧ b.lo.2.2 < b.hi.2.2)) : b.set = ∅ :=
@@ -206,7 +206,7 @@ theorem Box.empty {b : Box} (h : ¬ (b.lo.1 < b.hi.1 ∧ b.lo.2.1 < b.hi.2.1 ∧
     obtain ⟨x, y, z⟩ := Box.mem_set.1 m
     exact h ⟨by exact_mod_cast x.1.trans_le x.2, by exact_mod_cast y.1.trans_le y.2, by exact_mod_cast z.1.trans_le z.2⟩
 
-/-- **What a surface has of a box is between the two shares `Box.share` gives.** -/
+/-- The part of a box inside a surface lies between the two fractions `Box.share` gives. -/
 theorem share_spec {s : Surf} (hs : s.Fit) {b : Box} (hb : b.Right) {flip : Bool} {lo hi : ℚ} (h : b.share s flip = some (lo, hi)) :
     ENNReal.ofReal ((b.volume * lo : ℚ) : ℝ) ≤ volume (cutOff s flip ∩ b.set) ∧
       volume (cutOff s flip ∩ b.set) ≤ ENNReal.ofReal ((b.volume * hi : ℚ) : ℝ) ∧
@@ -244,7 +244,7 @@ theorem share_spec {s : Surf} (hs : s.Fit) {b : Box} (hb : b.Right) {flip : Bool
   by_cases hr : f.reach = 0
   · simp [hr] at h
   rw [ite_eq_right hr] at h
-  -- The polynomial is near a linear one.
+  -- The polynomial is close to a linear one.
   let d : R3 → V3 ℝ := fun p => ⟨(p 0 - m 0) / u 0, (p 1 - m 1) / u 1, (p 2 - m 2) / u 2⟩
   have within : ∀ p ∈ b.set, Linear.Within (d p) := by
     intro p hp; rw [set_eq] at hp
@@ -268,7 +268,7 @@ theorem share_spec {s : Surf} (hs : s.Fit) {b : Box} (hb : b.Right) {flip : Bool
       have e : (((b.hi.2.2 - b.lo.2.2) / 2 : ℚ) : ℝ) = u 2 := rfl
       have g : (((b.lo.2.2 + b.hi.2.2) / 2 : ℚ) : ℝ) = m 2 := rfl
       simp only [Linear.Near, Linear.flat, V3.at_, d, e, g]; rw [mul_div_cancel₀ _ this]; simp
-  -- Slopes that are nothing taken as a little.
+  -- Zero slopes are replaced by a small one.
   set little : ℚ := f.reach / (2 ^ 40 : ℕ) with hl
   have reach0 : 0 ≤ f.reach := by
     have a0 : ∀ q, 0 ≤ Linear.abs q := fun q => by unfold Linear.abs; split_ifs <;> linarith
@@ -392,7 +392,7 @@ theorem sideways_spec {b : V3 Iv} {p : V3 ℝ} (k : b.Rel Iv.Holds p) : ∀ {sid
         | none => rw [f] at i; exact fun n => i fun t m => n t (List.mem_cons_of_mem _ m)
         | some l => rw [f] at i; exact ⟨by rw [List.forall_mem_cons, ← i.1]; exact ⟨And.right, fun r => ⟨t, r⟩⟩, i.2⟩
 
-/-- **What is told of a recipe all over a box is so at each of its points.** -/
+/-- What is determined about a recipe over a whole box holds at each point of it. -/
 theorem over_spec {b : V3 Iv} {p : R3} (k : b.Rel Iv.Holds (V3.at_ p)) : ∀ {s : Solid}, s.Fit →
     match allOver b s with
     | .inl w => p ∈ s.body ↔ w = true
@@ -470,7 +470,7 @@ theorem allOver_fit {b : V3 Iv} : ∀ {s t : Solid}, s.Fit → allOver b s = .in
     rcases p : allOver b x with (_ | _) | u <;> rcases q : allOver b y with (_ | _) | v <;> rw [p, q] at h <;> simp at h <;>
       subst h <;> first | exact i _ p | exact ⟨i _ p, j _ q⟩ | exact ⟨by simp [Fit], j _ q⟩
 
-/-- The halves of a box part it. -/
+/-- The two halves of a box partition it. -/
 theorem halves_spec {b : Box} (h : b.Right) : ∃ x y, b.halves = [x, y] ∧ x.Right ∧ y.Right ∧ b.set = x.set ∪ y.set ∧
     Disjoint x.set y.set := by
   have key : ∀ {x y : Box} (i : Fin 3) (m : ℝ), b.set = x.set ∪ y.set → (∀ p ∈ x.set, p i ≤ m) → (∀ p ∈ y.set, m < p i) →
@@ -522,7 +522,7 @@ theorem halves_spec {b : Box} (h : b.Right) : ∃ x y, b.halves = [x, y] ∧ x.R
     · exact fun p m => (Box.mem_set.1 m).2.2.2
     · exact fun p m => (Box.mem_set.1 m).2.2.1
 
-/-! ### What a solid has of a box -/
+/-! ### The part of a box inside a solid -/
 
 local instance : MeasurableSpace SignType := ⊤
 local instance : MeasurableSingletonClass SignType := ⟨fun _ => trivial⟩
@@ -539,7 +539,7 @@ theorem husked_continuous (c x y z : P3) (long : Bool) (r : Surd) :
 section
 variable {f g : R3 → Surf.Twin ℝ} {m : R3 → ℝ}
 
-/-- Numbers `x + y √m` that go continuously. -/
+/-- Numbers `x + y √m` that vary continuously. -/
 def Goes (f : R3 → Surf.Twin ℝ) : Prop := (Continuous fun p => (f p).x) ∧ Continuous fun p => (f p).y
 
 theorem Goes.add (a : Goes f) (b : Goes g) : Goes fun p => (Surf.Twin.arith (m p)).add (f p) (g p) := ⟨a.1.add b.1, a.2.add b.2⟩
@@ -683,7 +683,7 @@ theorem body_measurable : ∀ s : Solid, MeasurableSet s.body
   | .diff a b => (body_measurable a).diff (body_measurable b)
   | .refused _ => MeasurableSet.empty
 
-/-- What a set has of a box is between two shares of it. -/
+/-- The part of a box inside a set lies between two fractions of the box. -/
 def Share (b : Box) (S : Set R3) (q : ℚ × ℚ) : Prop :=
   (b.volume : ℝ) * q.1 ≤ volume.real (S ∩ b.set) ∧ volume.real (S ∩ b.set) ≤ b.volume * q.2
 
@@ -731,7 +731,7 @@ theorem surf_share {b : Box} (hb : b.Right) {s : Surf} (hs : s.Fit) (flip : Bool
     simp only [Share, Option.getD_some, Measure.real]
     exact ⟨by have := (Real.le_coe_toNNReal _).trans x; push_cast at this; exact this, by push_cast at y; exact y⟩
 
-/-- **What a solid has of a box is between the two shares given,** by its surfaces' own. -/
+/-- The part of a box inside a solid lies between the two fractions given, computed from those of its surfaces. -/
 theorem shares_spec {b : Box} (hb : b.Right) : ∀ {s : Solid}, s.Fit → Share b s.body (shares b s)
   | .prim [] _, _ => by
     simp [Share, shares, body, Box.real hb]
@@ -748,7 +748,8 @@ theorem shares_spec {b : Box} (hb : b.Right) : ∀ {s : Solid}, s.Fit → Share 
   | .diff x y, h => (shares_spec hb h.1).both hb (body_measurable y).compl ((shares_spec hb h.2).rest hb (body_measurable y))
   | .refused _, _ => by simp [Share, shares, body]
 
-/-- **The volume of what of any recipe is in a box lies between the two numbers the kernel gives,** however far it halves. -/
+/-- The volume of the part of any recipe inside a box lies between the two numbers the kernel gives, however many times
+it bisects. -/
 theorem bounds_spec (fine : ℚ) : ∀ (n : ℕ) {s : Solid} {b : Box}, s.Fit → b.Right →
     ((bounds fine n s b).1 : ℝ) ≤ volume.real (s.body ∩ b.set) ∧ volume.real (s.body ∩ b.set) ≤ (bounds fine n s b).2 := by
   intro n
@@ -792,7 +793,7 @@ theorem bounds_spec (fine : ℚ) : ∀ (n : ℕ) {s : Solid} {b : Box}, s.Fit �
       rw [f, w]; dsimp only; push_cast
       exact ⟨add_le_add i.1 j.1, add_le_add i.2 j.2⟩
 
-/-- Each part that is given a box is in it. -/
+/-- Each part that is assigned a box lies inside it. -/
 def Boxed : Solid → Prop
   | .prim sides b => ∀ x ∈ b, body (.prim sides b) ⊆ {p | x.ivs.Rel Iv.Holds (V3.at_ p)}
   | .union a b | .inter a b | .diff a b => a.Boxed ∧ b.Boxed
@@ -804,7 +805,7 @@ theorem join_spec {a b : Box} {p : V3 ℝ} (h : a.ivs.Rel Iv.Holds p ∨ b.ivs.R
   exact ⟨⟨lo (h.imp (·.1.1) (·.1.1)), hi (h.imp (·.1.2) (·.1.2))⟩, ⟨lo (h.imp (·.2.1.1) (·.2.1.1)), hi (h.imp (·.2.1.2) (·.2.1.2))⟩,
     ⟨lo (h.imp (·.2.2.1) (·.2.2.1)), hi (h.imp (·.2.2.2) (·.2.2.2))⟩⟩
 
-/-- **The box a recipe tells holds all of it,** if its parts' own do. -/
+/-- The box computed for a recipe contains all of it, provided the parts' own boxes contain them. -/
 theorem extent_spec : ∀ {s : Solid}, s.Boxed → ∀ x ∈ s.extent, s.body ⊆ {p | x.ivs.Rel Iv.Holds (V3.at_ p)}
   | .prim _ _, h => h
   | .union a b, h => by
