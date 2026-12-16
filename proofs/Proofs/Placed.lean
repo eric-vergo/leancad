@@ -360,6 +360,37 @@ theorem placed_spec {s : Surf} (hs : s.Fit) {o i j k : P3} {l2 l : Surd} (ho : o
       rw [a1, a2, a3]
     change SignType.sign _ = SignType.sign _
     rw [e]
+  | spun c a q =>
+    obtain ⟨hc, ha, q1, q2, q3, q4, q5, q6⟩ := hs
+    let d : V3 ℝ := p - c.real
+    let t := Surf.turning a q d
+    let t' := Surf.turning (V3.way i j k a) ⟨q.xx, q.xy * l, q.yy * l2, q.x * l, q.y * l2, q.o * l2⟩ (V3.way i.real j.real k.real d)
+    have b0 : (1 / (V3.way i j k a).dot (V3.way i j k a)).val * (V3.way i j k a).real.dot (V3.way i.real j.real k.real d) =
+        (1 / a.dot a).val * a.real.dot d := by
+      rw [W ha, f.dot, val_inv (fit_dot (F ha) (F ha)), dd ha ha, val_inv (fit_dot ha ha)]
+      rcases eq_or_ne (a.dot a).val 0 with z | z
+      · rw [z]; simp
+      · field_simp
+    have b : (Arith.of (1 / (V3.way i j k a).dot (V3.way i j k a)) : ℝ) * (V3.of (V3.way i j k a)).dot (V3.way i.real j.real k.real d) =
+        Arith.of (1 / a.dot a) * (V3.of a).dot d := b0
+    have r : t'.2.2 = l2.val * t.2.2 := by
+      change V3.dot _ _ - ((V3.way i j k a).dot (V3.way i j k a)).val * (_ * _) = l2.val * (V3.dot d d - (a.dot a).val * (_ * _))
+      rw [b, f.dot, dd ha ha]; ring
+    have x : t'.1 = l.val * t.1 := by
+      change (q.xy * l).val * (_ * _) + (q.x * l).val = l.val * (q.xy.val * (_ * _) + q.x.val)
+      rw [b, m q2 hl, m q4 hl]; ring
+    have y : t'.2.1 = l2.val * t.2.1 := by
+      change q.xx.val * t'.2.2 + (q.yy * l2).val * (_ * _) + (q.y * l2).val * _ + (q.o * l2).val =
+        l2.val * (q.xx.val * t.2.2 + q.yy.val * (_ * _) + q.y.val * _ + q.o.val)
+      rw [r, b, m q3 h2, m q5 h2, m q6 h2]; ring
+    have v : t'.2.1 * t'.2.1 - t'.1 * t'.1 * t'.2.2 = (l2.val * l2.val) * (t.2.1 * t.2.1 - t.1 * t.1 * t.2.2) := by
+      rw [x, y, r]; linear_combination (-(t.1 * t.1 * t.2.2 * l2.val)) * l22
+    have e : (o.real + V3.way i.real j.real k.real p : V3 ℝ) - V3.of (o + V3.way i j k c) = V3.way i.real j.real k.real d := by
+      rw [of_real, A hc, way_sub]
+    simp only [Surf.sideAt, Surf.placed, Surf.poly, e]
+    change Surf.spunSide (SignType.sign t'.1) (SignType.sign t'.2.1) (SignType.sign (t'.2.1 * t'.2.1 - t'.1 * t'.1 * t'.2.2)) =
+      Surf.spunSide (SignType.sign t.1) (SignType.sign t.2.1) (SignType.sign (t.2.1 * t.2.1 - t.1 * t.1 * t.2.2))
+    rw [v, x, y, sign_scaled l0, sign_scaled pos, sign_scaled (mul_pos pos pos)]
   | bead c u w a outer =>
     have g : ∀ {u : P3}, u.Fit → (1 / (V3.way i j k u).dot (V3.way i j k u)).val *
         (V3.way i j k u).real.dot (V3.way i.real j.real k.real (p - c.real)) = (1 / u.dot u).val * u.real.dot (p - c.real) := by

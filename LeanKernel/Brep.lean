@@ -327,6 +327,9 @@ def sideNear (s t : Surf) (p d : F3) : Int :=
   let v : Int := if f.c1.abs > 1e-6 * size then (if f.c1 > 0 then 1 else -1)
     else if f.c2.abs > 1e-6 * size then (if f.c2 > 0 then 1 else -1) else 0
   match t with
+  | .spun c a q =>
+    let (x, y, _) := Surf.turning (α := Float) a q (p - P3.float c)
+    if x * y > 0 then (if x > 0 then 1 else -1) else if x > 0 then -v else v
   | .torus c _ R r =>
     let k := Surf.twice (α := Float) c R r p
     if R.sign < 0 then (if k < 0 then -v else 1) else if k < 0 then -1 else v
@@ -336,6 +339,7 @@ def sideNear (s t : Surf) (p d : F3) : Int :=
 def outward (s : Surf) (p : F3) : F3 :=
   match s with
   | .torus _ _ R _ | .husk _ _ _ _ _ R => if R.sign < 0 then (s.gradF p).smul (-1) else s.gradF p
+  | .spun c a q => if (Surf.turning (α := Float) a q (p - P3.float c)).1 > 0 then (s.gradF p).smul (-1) else s.gradF p
   | .eave c _ _ a => if (p - P3.float c).dot (P3.float a) > 0 then (s.gradF p).smul (-1) else s.gradF p
   | _ => s.gradF p
 
@@ -344,6 +348,7 @@ that bounds nothing: a cone's other half, or what of a ring that crosses its axi
 def ownSheet (s : Surf) (p : F3) : Bool :=
   match s with
   | .cone c a _ => (p - P3.float c).dot (P3.float a) ≥ 0
+  | .spun c a q => let (x, y, _) := Surf.turning (α := Float) a q (p - P3.float c); x * y ≤ 0
   | .torus c _ R r => (Surf.twice (α := Float) c R r p ≥ 0) == (R.sign > 0)
   | _ => true
 
@@ -565,7 +570,7 @@ def curvesOf (tab : List Surf) (rule : Rule) (a b : Surf × List Place) : Res (L
     let places := places.filter fun p => !p.bare
     if places.isEmpty then return []
     -- (What is followed of a spheroid's parallel is not shown to be all there is, and finding nothing is not that nothing is there.)
-    if [a.1, b.1].any (· matches .husk .. | .plate .. | .eave .. | .bead ..) then throw s!"{a.1.told} and {b.1.told}: where they cross is not told"
+    if [a.1, b.1].any (· matches .husk .. | .plate .. | .eave .. | .bead .. | .spun ..) then throw s!"{a.1.told} and {b.1.told}: where they cross is not told"
     match places.mapM (·.box) with
     | some (box :: rest) =>
       let arcs := traced a.1 b.1 (rest.foldl Box.join box)
@@ -607,6 +612,15 @@ def wholeAt (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) : Res (Option
         let h := -(q / (2 * s))
         let g ← Curve.mkCircle (c + a.smul h) a (p + q * h + s * h * h)
         pure ((spots 2).map fun (x, y) => g.point (.turn x y))
+    | .spun c a q => do
+      -- (Only an ellipse's has none, about its section.)
+      if (4 * q.xx * q.yy - q.xy * q.xy).sign ≤ 0 then pure [] else
+        let .circle _ _ u w _ ← Curve.mkCircle c a 1 | return none
+        let (g, _) ← Surf.profile c a q u
+        pure ((spots 2 ++ spots 64).filterMap fun (x, y) =>
+          let d := g.point (.turn x y) - c
+          let rho := d.dot u
+          if rho.sign > 0 then some (c + (d - u.smul rho) + (u.smul (3 / 5) + w.smul (4 / 5)).smul rho) else none)
     | _ => pure []
   match points.findSome? fun p =>
     faceAt rule surfs.length i fun j => ((surfs[j]?).map fun t => told (t.side p)).join with

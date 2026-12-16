@@ -716,6 +716,58 @@ def measure (f : Face) : Res Part := do
     let way : Surd := if ((u.cross w).dot m).sign > 0 then 1 else -1
     let area := Val.sum (← all.mapM (sliceFrom c u w m))
     return ⟨vector, some (signed f.out (Val.ofSurd (-way) * area)), 0, c, if f.loops.length = 1 then 1 else bands (f.loops.map fun l => timesRound c (u.cross w) l ≠ 0) true⟩
+  | .spun c a q =>
+    -- By its section, `ρ` and how high it is in true lengths: of `ρ dl` and of `ρ (ρ dh - h dρ)`, all round.
+    let len ← rootOf "a turned conic's axis" (a.dot a)
+    let (g, inward) ← Surf.profile (vec 0 0 0) (vec 0 0 len) q (vec 1 0 0)
+    let out := f.out != inward
+    let rims ← all.mapM fun e => do
+      let (.circle o b _ _ r2, none) := ((e.edge.curve, e.edge.ends) : Curve × _) | throw "a turned conic's face with corners is not measured"
+      -- (And whether the face is on from it, the way the section goes.)
+      return ((vec (← rootOf "a turned conic's circle" r2) 0 (a.dot (o - c) / len) : P3), decide ((e.fwd = out) = decide ((a.dot b).sign > 0)))
+    let times := fun (k : Surd) (v : Res Val) => if k.isZero then (.ok 0 : Res Val) else v.map (Val.ofSurd k * ·)
+    let parts : List (Val × Val) ← match g with
+      | .ellipse m u w =>
+        let turn := fun (p : P3) => (((p - m).dot u / u.dot u, (p - m).dot w / w.dot w) : Turn)
+        let stops := (rims.filter (!·.2)).map fun x => turn x.1
+        let starts := (rims.filter (·.2)).map fun x => turn x.1
+        if starts.length ≠ stops.length then throw "a turned conic's face open round"
+        -- (All the way round, where nothing bounds it.)
+        let ways ← if starts.isEmpty then pure [((1, 0), (-1, 0)), ((-1, 0), (1, 0))] else starts.mapM fun s => do
+          let t :: _ := sortBy (fun x y => turnLt (turnFrom s x) (turnFrom s y)) stops | throw "a turned conic's face open round"
+          return ((s, t) : Turn × Turn)
+        ways.mapM fun (s, t) => do
+          let way := fun (k : Weight) (sine : Bool) => swept (w.dot w - u.dot u) 0 (u.dot u) k sine 4 s t
+          let area := (← times m.x (way .one false)) + (← times u.x (way .cos false)) + (← times w.x (way .one true))
+          let on := fun (f : Surd → Surd → Surd) => f t.1 t.2 - f s.1 s.2
+          let x := fun (c s : Surd) => u.x * c + w.x * s; let z := fun (c s : Surd) => u.z * c + w.z * s
+          let j := u.x * w.z - w.x * u.z
+          let half := Surd.ofRat (1 / 2)
+          return (area, Val.ofSurd (m.x * m.x * on z - m.x * m.z * on x + m.x * half * on (fun c s => x c s * z c s) -
+            m.z * half * on (fun c s => x c s * x c s) + j * on fun c s => u.x * s - w.x * c) + Val.ofSurd (3 * half * m.x * j) * Coedge.angle s t)
+      | .bow m u w _ =>
+        let at_ := fun (p : P3) => (p - m).dot u / u.dot u
+        (Brep.byTwos (sortBy (fun (x y : Surd × Bool) => x.1.lt y.1) (rims.map fun (p, b) => (at_ p, b)))).mapM fun l => do
+          let [(s, true), (t, false)] := l | throw "a turned conic's face open round"
+          let (A, C) := (4 * w.dot w, u.dot u)
+          let rec sum : List Surd → List Surd → List Surd
+            | x :: l, y :: m => (x + y) :: sum l m
+            | [], m => m
+            | l, [] => l
+          let mul := fun (p q : List Surd) => p.foldr (fun x acc => sum (q.map (x * ·)) (0 :: acc)) []
+          let (x, z) := ([m.x, u.x, w.x], [m.z, u.z, w.z])
+          let flow := mul x (sum (mul x [u.z, 2 * w.z]) ((mul z [u.x, 2 * w.x]).map (-·)))
+          let upTo := fun (t : Surd) => do
+            let s0 ← rootSum A 0 C t
+            let R := A * t * t + C
+            let R3 := R * (← rootOf "a parabola's length" R)
+            let area := Val.ofSurd m.x * s0 + Val.ofSurd (u.x * R3 / (3 * A)) + Val.ofSurd (w.x / (4 * A)) * (Val.ofSurd (t * R3) - Val.ofSurd C * s0)
+            return ((area, (flow.zipIdx.foldr (fun (k, i) acc => (acc + k * Surd.ofRat (1 / (i + 1))) * t) 0)) : Val × Surd)
+          let (a, b) := (← upTo s, ← upTo t)
+          return (b.1 - a.1, Val.ofSurd (b.2 - a.2))
+      | _ => throw "a turned conic of another kind"
+    let round := fun (l : List Val) => 2 * Val.pi * Val.sum l
+    return ⟨vector, some (round (parts.map (·.1))), signed out (round (parts.map (·.2))), c, if rims.isEmpty then 1 else parts.length⟩
   | .bead c u w a outer =>
     -- A quarter of the ball's round from the ellipse to the way of its middle: by how long each place's parallel is, and for the volume
     -- by how far that goes along the way out there, all round `2 A + s L` and up and down.
@@ -897,7 +949,7 @@ def Brep.measure (b : Brep) : Res Report := do
   let parts ← faces.mapM fun f => do return (f.surf.kind, ← f.measure)
   let third := fun (p : Face.Part) =>
     Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of p.centre).dot p.vector + p.about)
-  let kinds := ["plane", "cylinder", "cone", "sphere", "torus", "quadric", "elliptic cylinder", "parabolic cylinder", "oblique cone", "parallel of an ellipse", "parallel of an elliptic plate", "slope round an ellipse", "round along an ellipse", "ellipsoid", "saddle"].filterMap fun k =>
+  let kinds := ["plane", "cylinder", "cone", "sphere", "torus", "quadric", "elliptic cylinder", "parabolic cylinder", "oblique cone", "parallel of an ellipse", "parallel of an elliptic plate", "slope round an ellipse", "round along an ellipse", "turned conic", "ellipsoid", "saddle"].filterMap fun k =>
     let n : Int := (parts.filter (·.1 = k)).foldl (fun n p => n + p.2.parts) 0
     if n = 0 then none else some (k, n)
   return ⟨Val.sum (parts.map fun p => third p.2), (parts.mapM fun (p : String × Face.Part) => p.2.area).map Val.sum, kinds,

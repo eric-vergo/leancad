@@ -44,8 +44,9 @@ def Val.swing (w : Weight) (p q r lo hi : Surd) : Res Val := do
   let of := rootOf "a crossing's integral"
   let atom : Res Val := do
     let m := if p.isZero then q.abs else p.abs
-    -- (And one over what is below zero is, from the other side, one over what is above.)
-    let back : Bool := match w with | .over k => k.sign < 0 | _ => q.sign > 0
+    -- (And one over what is below zero is, from the other side, one over what is above. Alike from both sides it is told on the side it
+    -- has more of.)
+    let back : Bool := match w with | .over k => k.sign < 0 | _ => q.sign > 0 || q.isZero && (lo + hi).sign < 0
     let odd := w matches .cos | .over _
     let w := match w with | .over k => if back then .over (-k) else w | _ => w
     let (q, lo, hi) := if back then (-q, -hi, -lo) else (q, lo, hi)

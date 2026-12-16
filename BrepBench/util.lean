@@ -53,6 +53,12 @@ def spheroid (a c : Surd) : Solid :=
   let r := up a
   prim [(.quad o zAxis (a * a) 0 (-(a * a) / (c * c)), false)] (some ⟨(-r, -r, -(up c)), (r, r, up c)⟩)
 
+/-- `∫₀^(π/2) (m + a cos θ) √(a² sin² θ + b² cos² θ) dθ`, `a` the less: with the sine for the cosine in the first part, and as
+`∫₀¹ √(b² - (b² - a²) x²) dx`, `x` the sine, in the other. -/
+def pinArc (m a b : Surd) : Val :=
+  let c := √(b * b - a * a)
+  Val.ofSurd m * (Val.swing .one (-(c * c)) 0 (b * b) 0 1).toOption.getD 0 + Val.ofSurd (a * a / 2) + Val.ofSurd (a * b * b / (2 * c)) * asin (c / b)
+
 /-- The elliptic cylinder of the half axes `a`, along x, and `b`, 10 high. -/
 def ovalDrum (a b : Surd) : Solid :=
   prim [(.tube o (vec a 0 0) (vec 0 b 0), false), (.plane zAxis 10, false), (.plane (-zAxis) 0, false)] (some ⟨(-(up a), -(up b), 0), (up a, up b, 10)⟩)
@@ -94,6 +100,8 @@ def outlined (start : P2) (legs : List Leg) : Val × Val :=
     let A := A + (p.1 * q.2 - p.2 * q.1) / 2
     match l with
     | .to _ => (A, L + √((q.1 - p.1) ^ 2 + (q.2 - p.2) ^ 2 : Surd))
+    -- (None of the outlines it is asked of has one.)
+    | .bend .. => (A, L)
     | .arc c ccw _ =>
       let a : P2 := (p.1 - c.1, p.2 - c.2); let b : P2 := (q.1 - c.1, q.2 - c.2)
       let r2 := a.1 ^ 2 + a.2 ^ 2
@@ -171,6 +179,9 @@ infixl:60 " +++ " => fun (f g : Faces) => (fun s => f s || g s : Faces)
 /-- The faces in a plane, whichever way out. -/
 def lying (n : P3) (d : Surd) : Faces := fun s => ((Surf.plane n d).same s).isSome
 def atHeight (z : Surd) : P3 → Bool := fun p => p.z = z
+/-- A rod of radius `r` along the z axis, its top rim worked to a quarter of an ellipse, `a` across the top and `b` down the side. -/
+def pin (r h a b : Surd) : Res Solid :=
+  (Solid.cylinder o (vec 0 0 h) r).blended (atHeight h) (fun | .plane .. => true | _ => false) (.two a b) (1 / 2)
 def planes : Faces := fun s => s.kind = "plane"
 def cylinders : Faces := fun s => s.kind = "cylinder"
 def cones : Faces := fun s => s.kind = "cone"

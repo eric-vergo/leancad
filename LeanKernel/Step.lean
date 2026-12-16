@@ -357,6 +357,15 @@ def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
       let d ← put ("VECTOR(''," ++ ref (← direction (u.cross w)) ++ ",1.)")
       return (← put ("SURFACE_OF_LINEAR_EXTRUSION(''," ++ ref (← beside c u w s 0 (4 * quarter)) ++ "," ++ ref d ++ ")"), false)
     return (← turnedOn c w (← beside c u w s (-quarter) quarter), false)
+  | .spun c a q => do
+    let e := across a
+    let (g, inward) ← Surf.profile c a q (e.smul (← rootOf "a turned conic's axis" (e.dot e)).inv)
+    let curve ← match g with
+      | .bow m u w _ => do
+        put ("PARABOLA(''," ++ ref (← frame m (w.cross u) w) ++ "," ++ (← real (Iv.ofSurd (u.dot u / 4) * overIv (lengthOf w))) ++ ")")
+      | .ellipse m u w => ellipse m u w
+      | _ => throw "a turned conic of another kind"
+    return (← turnedOn c a curve, inward)
   | .tube c u w => do
     let d ← put ("VECTOR(''," ++ ref (← direction (u.cross w)) ++ ",1.)")
     return (← put ("SURFACE_OF_LINEAR_EXTRUSION(''," ++ ref (← ellipse c u w) ++ "," ++ ref d ++ ")"), false)
@@ -514,7 +523,7 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
         let a := F3.unit (back p); let (e, g) := frameF a
         let flat := fun (q : F3) => let d := back q; let k := 1 / (1 - d.dot a + 1e-300); (k * d.dot e, k * d.dot g)
         (turned (areaF (l.map flat)) > 0) == ((u.cross v).dot w > 0)
-    | .husk .. | .plate .. | .eave .. | .bead .. => none
+    | .husk .. | .plate .. | .eave .. | .bead .. | .spun .. => none
     | .saddle _ u v w =>
       let (u, v, w) := (P3.float u, P3.float v, P3.float w)
       let flat := fun (p : F3) => (p.dot u, p.dot v * (if (u.cross v).dot w > 0 then 1 else -1))

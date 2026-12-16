@@ -27,7 +27,7 @@ cd proofs && lake build           # what is proved of it, with Mathlib
 | `Surd.lean` | Numbers: sums of `q √n`, and `a + b√r` of such as deep as they come, with exact signs, quotients and roots |
 | `Interval.lean`, `Integral.lean`, `Val.lean` | Enclosures; elliptic integrals, enclosed by power series to as many bits as are asked for; measures in `π`, roots, arc cosines and such integrals |
 | `Alg.lean` | Roots of polynomials of any degree, each kept as its polynomial and two rationals about it: how many, their order, and the sign of another polynomial at one, all exact |
-| `Surf.lean`, `Curve.lean` | Planes, balls, cylinders, cones, tori, quadrics of revolution, elliptic and parabolic cylinders, leaning cones, ellipsoids, what is within a distance of a spheroid or an ellipse, bevels and rounds along an ellipse, saddles; the lines, circles, ellipses, parabolas and hyperbolas they cross in |
+| `Surf.lean`, `Curve.lean` | Planes, balls, cylinders, cones, tori, quadrics of revolution, elliptic and parabolic cylinders, leaning cones, ellipsoids, what is within a distance of a spheroid or an ellipse, bevels and rounds along an ellipse, any conic turned about an axis, saddles; the lines, circles, ellipses, parabolas and hyperbolas they cross in |
 | `Trace.lean` | Crossings that are none of these, from the roots one surface's polynomial has on the other's lines or circles |
 | `Solid.lean` | A solid as a recipe: within these surfaces, united, met, cut |
 | `Bounds.lean` | Two numbers a solid's volume lies between, for any recipe |
@@ -123,7 +123,8 @@ Proved, on Lean's three standard axioms (`proofs/`):
   kernel gives, and in no other point. `planePlane_spec`, `planeSphere_spec`: so do two planes in their line, and a plane and a ball in
   their circle. (Of the other surfaces' crossings this is not proved yet.)
 - `conic_spec`: a piece of a rational spline that the kernel reads as an arc of a circle is on that circle all along, on the side it
-  says, and one it reads as straight is.
+  says, and one it reads as straight is; any other has its places on the conic made of its poles (`blend_spec`).
+- `spun_spec`: what the kernel says is in a conic turned about an axis is what the conic holds, of the distance from the axis itself.
 - `Num.cmp_spec`: of two places on a line, circle or ellipse, however each was found, which comes first is told right, and that
   they are one corner just where they are: no distance within which two are taken for one.
 - `bounds_spec`: for every recipe, whatever its surfaces are and however it is put together, the volume of what it has in a
@@ -216,6 +217,8 @@ met. Each place is still handed on as a rational near it, so a corner there is k
   end just touches the side of another ([#2](https://github.com/netrondev/leancad/issues/2)).
 - Growing an elliptic cylinder that is cut aslant, and cutting what is told by an ellipse's parallel (a spheroid or an elliptic
   cylinder grown or shrunk, a cylinder cut aslant and grown, a bevel or a round along an elliptic rim) anywhere but along it or past it.
+- Growing a conic turned about an axis, and cutting one but by what is turned about the same axis, or where a polynomial of more than
+  the second degree is left to say where. A piece of an outline that is a hyperbola.
 - Rounding an elliptic rim wider than where it bends the most, and bevelling one further in than where the ellipse's normals meet.
 - An edge rounded or bevelled wider than its faces, an outline, a ball or a cone of no size, and any solid whose boundary, as
   found, does not close.

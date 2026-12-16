@@ -10,8 +10,8 @@ def solid (_ : Unit) : Res Solid :=
       (20, 30), (45, 30)]
     let (start, corners) ← rounding ((cross.drop 1 ++ cross.take 1).map (·, 6))
     let lap := fun (z : Surd) => ((.to start :: corners).map fun l => match l with
-      | .to p => Go.to (vec p.1 p.2 z)
-      | .arc c ccw p => .round c ccw p)
+      | .arc c ccw p => Go.round c ccw p
+      | l => .to (vec l.stop.1 l.stop.2 z))
     let here := vec 60 10
     return block (vec 0 0 (-15)) (vec 120 90 0) \ (← carried (0, 0) (drum 3 20) (here 5)
       ([-3, -6, -9].flatMap (fun z => .to (here z) :: lap z ++ [.to (here z)]) ++ [.to (here 5)]))

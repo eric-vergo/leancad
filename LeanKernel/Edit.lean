@@ -240,6 +240,16 @@ def corners' (b : Brep) (pick : P3 → Bool) (first : Surf → Bool) : Res (List
   if l.isEmpty then throw "no such edge"
   return l
 
+/-- What touches both faces at `a` and `b` of the section and bends between them as a conic, the middle pole of it the edge and that one's weight
+the root of `w2`, all round or all along. -/
+def Corner.conic (c : Corner) (a b : P2) (w2 : Surd) : Res Surf := do
+  if c.oval.isSome then throw "a conic along an elliptic edge is not done"
+  if c.first.centre.isSome || c.second.centre.isSome then throw "a conic beside a round face is not done"
+  let (p, i, n) := c.frame
+  if c.axis.isSome then return .turned p n (Conic.blend a c.at_ b w2)
+  let at_ := fun (x : P2) => p + i.smul x.1 + n.smul x.2
+  bent at_ a c.at_ b w2
+
 /-- What lies left of a line of the section, all round or all along: nothing to tell where its two ends are one. -/
 def Corner.half (c : Corner) (a b : P2) : Res (Option (Surf × Bool)) := do
   if a == b then return none
@@ -311,7 +321,10 @@ def Corner.between (c : Corner) (l : List P2) (s : List Solid) : Res Solid := do
           throw "an elliptic rim worked past where its normals meet"
         return unions (s.map fun s => match s with | prim l _ => prim l (some ((Curve.roundBox o u w).grow off)) | s => s)
       let big := fun (f : P2 → Surd) => l.foldl (fun m x => max m (up (f x).abs)) 0
-      let box := some ((Box.point o).grow (big (·.1) + big (·.2)))
+      let box := if c.first.centre.isNone && c.second.centre.isNone then
+          -- (Straight sides are within the circles their corners go round by.)
+          joinBoxes (l.map fun z => Curve.discBox (o + k.smul z.2) k z.1)
+        else some ((Box.point o).grow (big (·.1) + big (·.2)))
       match ends with
       | none => pure (pure, box)
       | some (x, y) =>
@@ -394,6 +407,15 @@ def Corner.fits (c : Corner) (before after : Solid) (a b : P2) : Res Unit := do
 def bevelled (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : Bevel) : Res Solid := do
   let l ← (← corners' (← Brep.make s) pick first).mapM fun c => do return (c, ← b.ends c.at_ c.first c.second)
   let made ← l.foldlM (init := s) fun s (c, x, y) => c.apply s x y none
+  for (c, x, y) in l do c.fits s made x y
+  return made
+
+/-- The edges `pick` takes, each worked to a conic that touches its faces where a bevel's two ends would be: `w2` the square of its middle
+pole's weight, so that a half is an ellipse's quarter beside a square edge, and 1 a parabola. -/
+def blended (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : Bevel) (w2 : Surd) : Res Solid := do
+  if w2.sign ≤ 0 then throw "a pole's weight that is not above zero"
+  let l ← (← corners' (← Brep.make s) pick first).mapM fun c => do return (c, ← b.ends c.at_ c.first c.second)
+  let made ← l.foldlM (init := s) fun s (c, x, y) => do c.apply s x y (some (← c.conic x y w2))
   for (c, x, y) in l do c.fits s made x y
   return made
 

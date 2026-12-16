@@ -160,6 +160,7 @@ import BrepBench.fillet.cylinder_rim_to_dome
 import BrepBench.fillet.elliptic_boss_root
 import BrepBench.fillet.elliptic_cylinder_rim
 import BrepBench.fillet.elliptic_hole_rim
+import BrepBench.fillet.elliptic_section_cylinder_rim
 import BrepBench.fillet.eye_across_a_bar
 import BrepBench.fillet.frame_rim_lobe_into_reverse_arc
 import BrepBench.fillet.half_cylinder_every_edge_rounded
@@ -175,6 +176,7 @@ import BrepBench.fillet.nearly_flat_ridge
 import BrepBench.fillet.notched_cube_inside_corner
 import BrepBench.fillet.nurbs_cylinder_rim
 import BrepBench.fillet.octahedron_all_edges
+import BrepBench.fillet.parabolic_cylinder_rim
 import BrepBench.fillet.plate_full_round
 import BrepBench.fillet.plate_rim_over_a_blended_lug
 import BrepBench.fillet.pocket_floor_round_as_tight_as_its_corners
@@ -203,6 +205,7 @@ import BrepBench.geometry.nurbs_sphere
 import BrepBench.geometry.oblate_spheroid
 import BrepBench.geometry.paraboloid
 import BrepBench.geometry.periodic_bspline_prism
+import BrepBench.geometry.periodic_bspline_ring
 import BrepBench.geometry.saddle_drum
 import BrepBench.geometry.saddle_drum_bored
 import BrepBench.geometry.spindle_torus
@@ -293,6 +296,7 @@ import BrepBench.scale.balls_united_a_million_from_the_origin
 import BrepBench.scale.balls_united_tens_of_metres_across
 import BrepBench.scale.cylinders_crossed_a_million_from_the_origin
 import BrepBench.scale.drilled_plate_grown_by_its_hole_ten_times_larger
+import BrepBench.scale.micro_cylinder_rim_rounded_unequally
 import BrepBench.scale.micron_balls_united
 import BrepBench.scale.micron_cylinders_crossed
 import BrepBench.scale.villarceau_half_torus_ten_thousand_times_larger
@@ -658,6 +662,7 @@ def all : List Case := case_files
   fillet.elliptic_boss_root
   fillet.elliptic_cylinder_rim
   fillet.elliptic_hole_rim
+  fillet.elliptic_section_cylinder_rim
   fillet.eye_across_a_bar
   fillet.frame_rim_lobe_into_reverse_arc
   fillet.half_cylinder_every_edge_rounded
@@ -673,6 +678,7 @@ def all : List Case := case_files
   fillet.notched_cube_inside_corner
   fillet.nurbs_cylinder_rim
   fillet.octahedron_all_edges
+  fillet.parabolic_cylinder_rim
   fillet.plate_full_round
   fillet.plate_rim_over_a_blended_lug
   fillet.pocket_floor_round_as_tight_as_its_corners
@@ -701,6 +707,7 @@ def all : List Case := case_files
   geometry.oblate_spheroid
   geometry.paraboloid
   geometry.periodic_bspline_prism
+  geometry.periodic_bspline_ring
   geometry.saddle_drum
   geometry.saddle_drum_bored
   geometry.spindle_torus
@@ -791,6 +798,7 @@ def all : List Case := case_files
   scale.balls_united_tens_of_metres_across
   scale.cylinders_crossed_a_million_from_the_origin
   scale.drilled_plate_grown_by_its_hole_ten_times_larger
+  scale.micro_cylinder_rim_rounded_unequally
   scale.micron_balls_united
   scale.micron_cylinders_crossed
   scale.villarceau_half_torus_ten_thousand_times_larger

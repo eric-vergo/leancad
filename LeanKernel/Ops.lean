@@ -270,16 +270,17 @@ def revolve (outline : List P2) : Solid :=
 
 /-! ### Outlines with arcs -/
 
-/-- On from where an outline has come to: straight, or round a centre, counter-clockwise or
-not. -/
+/-- On from where an outline has come to: straight, round a centre, counter-clockwise or not, or by the rational parabola of a
+pole between, the square of that one's weight `w2`, the ends' 1. -/
 inductive Leg where
   | to (p : P2)
   | arc (centre : P2) (ccw : Bool) (p : P2)
+  | bend (pole : P2) (w2 : Surd) (p : P2)
 
-def Leg.stop : Leg → P2 | to p => p | arc _ _ p => p
+def Leg.stop : Leg → P2 | to p => p | arc _ _ p => p | bend _ _ p => p
 
-/-- The leg of a rational parabola from `a` by the pole `b` to `p`, each with its weight: an arc of a circle, or straight. It is an
-arc where the pole is as far from both ends and the weight is the cosine of half the angle it turns by. -/
+/-- The leg of a rational parabola from `a` by the pole `b` to `p`, each with its weight. It is an arc of a
+circle where the pole is as far from both ends and the weight is the cosine of half the angle it turns by. -/
 def Leg.conic : P2 × Surd → P2 × Surd → P2 × Surd → Res Leg
   | (a, wa), (b, wb), (p, wp) =>
     let dot := fun (x y : P2) => x.1 * y.1 + x.2 * y.2
@@ -293,7 +294,8 @@ def Leg.conic : P2 × Surd → P2 × Surd → P2 × Surd → Res Leg
       -- (The centre is on both the lines square to the piece at its ends.)
       let k := dot u d / turn
       return .arc (p.1 - v.2 * k, p.2 + v.1 * k) (turn.sign > 0) p
-    else throw "a rational parabola that is no arc of a circle"
+    else if turn.isZero then throw "a rational parabola that turns back on itself"
+    else return .bend b (wb * wb / (wa * wp)) p
 
 /-- The legs of a spline of these, a pole between each two ends. -/
 def Leg.conics : P2 × Surd → List (P2 × Surd) → Res (List Leg)
@@ -301,20 +303,35 @@ def Leg.conics : P2 × Surd → List (P2 × Surd) → Res (List Leg)
   | _, [_] => throw "a spline of rational parabolas with a pole too few"
   | a, b :: p :: rest => return (← Leg.conic a b p) :: (← Leg.conics p rest)
 
-/-- An arc's part of its disc, beyond its chord: centre, radius squared and the chord, the part to the left of it. -/
-abbrev Cap := P2 × Surd × P2 × P2
+/-- What a leg that is not straight has beyond its chord `a b`, to the left of that: what is there in a conic. It is round a centre, with
+its radius squared, or touches the lines from a pole, with that one's weight squared. -/
+structure Cap where
+  conic : Conic
+  a : P2
+  b : P2
+  by_ : (P2 × Surd) ⊕ (P2 × Surd)
 
-/-- Whether a side is clear of a cap: it runs all on the other side of the chord, or all out of the disc. -/
-def Cap.clear : Cap → P2 × P2 → Bool
-  | (c, r2, a, b), (p, q) =>
-    let off := fun (p : P2) => ((p.1 - c.1) * (p.1 - c.1) + (p.2 - c.2) * (p.2 - c.2) - r2).sign ≥ 0
-    let d : P2 := (q.1 - p.1, q.2 - p.2)
-    let len := d.1 * d.1 + d.2 * d.2
-    let on := (c.1 - p.1) * d.1 + (c.2 - p.2) * d.2     -- how far along the side the centre is, times `len`
-    let by_ := (c.1 - p.1) * d.2 - (c.2 - p.2) * d.1
-    let (x, y) := (left a b p, left a b q)
+/-- Whether a side is clear of a cap: it runs all on the other side of the chord, or nowhere in the conic. -/
+def Cap.clear (c : Cap) : P2 × P2 → Bool
+  | (p, q) =>
+    let (x, y) := (left c.a c.b p, left c.a c.b q)
+    -- (At `t` of the way along it the conic's number is `f + k t + m t²`.)
+    let mid := ((p.1 + q.1) / 2, (p.2 + q.2) / 2)
+    let (f, g, h) := (c.conic.at_ p.1 p.2, c.conic.at_ q.1 q.2, c.conic.at_ mid.1 mid.2)
+    let m := 2 * (f + g - 2 * h)
+    let k := g - f - m
     x ≤ 0 && y ≤ 0 && (x < 0 || y < 0) ||
-      off p && off q && (on.sign ≤ 0 || (on - len).sign ≥ 0 || (by_ * by_ - r2 * len).sign ≥ 0)
+      f.sign ≥ 0 && g.sign ≥ 0 && (k.sign ≥ 0 || (k + 2 * m).sign ≤ 0 || (4 * m * f - k * k).sign ≥ 0)
+
+/-- What touches the lines from `at_ p` to `at_ a` and `at_ b` there, drawn along the way square to them: `Conic.blend`. -/
+def bent (at_ : P2 → P3) (a p b : P2) (w2 : Surd) : Res Surf := do
+  let half := Surd.ofRat (1 / 2)
+  let (edge, mid, chord) := (at_ p, (at_ a + at_ b).smul half, (at_ b - at_ a).smul half)
+  if w2 == 1 then return .trough ((edge + mid).smul half) chord ((mid - edge).smul half)
+  if (1 - w2).sign < 0 then throw "a hyperbola drawn along a line is not done"
+  let o := edge + (mid - edge).smul (1 - w2).inv
+  let (u, w) ← squared (chord.smul (← rootOf "a conic's half axis" (1 - w2)).inv) ((edge - o).smul (← rootOf "a pole's weight" w2))
+  return .tube o u w
 
 /-- What is within an odd number of some solids. -/
 def odd : Nat → List Solid → Solid
@@ -338,7 +355,12 @@ def within (start : P2) (legs : List Leg) (flat : List P2 → Solid) (round : Ca
     | .to b => if a == b then none else some ((a, b), (none : Option (Bool × Cap)))
     | .arc c turn b =>
       let r2 := (a.1 - c.1) * (a.1 - c.1) + (a.2 - c.2) * (a.2 - c.2)
-      some ((a, b), some (turn, if turn then (c, r2, b, a) else (c, r2, a, b)))
+      let (s, t) := if turn then (b, a) else (a, b)
+      some ((a, b), some (turn, ⟨⟨1, 0, 1, -2 * c.1, -2 * c.2, c.1 * c.1 + c.2 * c.2 - r2⟩, s, t, .inl (c, r2)⟩))
+    | .bend p w2 b =>
+      let turn := left a b p < 0
+      let (s, t) := if turn then (b, a) else (a, b)
+      some ((a, b), some (turn, ⟨Conic.blend s p t w2, s, t, .inr (p, w2)⟩))
   let caps := all.zipIdx.filterMap fun ((_, x), i) => x.map (i, ·)
   if caps.all fun (i, _, cap) => all.zipIdx.all fun ((side, _), j) => i == j || cap.clear side then
     let twice := (sides corners).foldl (fun acc (a, b) => acc + (a.1 * b.2 - a.2 * b.1)) (0 : Surd)
@@ -369,6 +391,11 @@ def arcBox (c : P2) (r2 : Surd) (a b : P2) : Box :=
       some (⟨(o.lo.1 + x * r, o.lo.2.1 + y * r, 0), (o.hi.1 + x * r, o.hi.2.1 + y * r, 0)⟩ : Box)
   far.foldl Box.join ((at_ a).join (at_ b))
 
+/-- The same of a cap: one that touches the lines from a pole is between them and its chord. -/
+def Cap.box (c : Cap) : Box := match c.by_ with
+  | .inl (o, r2) => arcBox o r2 c.a c.b
+  | .inr (p, _) => let at_ := fun (p : P2) => Box.point (vec p.1 p.2 0); ((at_ c.a).join (at_ c.b)).join (at_ p)
+
 /-- An outline drawn up from `z = lo` to `z = hi`. -/
 def extrudePath (start : P2) (legs : List Leg) (lo hi : Surd) : Solid :=
   let ends : List (Surf × Bool) := [(.plane (vec 0 0 1) hi, false), (.plane (vec 0 0 (-1)) (-lo), false)]
@@ -378,24 +405,31 @@ def extrudePath (start : P2) (legs : List Leg) (lo hi : Surd) : Solid :=
   within start legs
     (fun part => prim ((sides part).map side ++ ends)
       (joinBoxes (part.map fun p => (Box.point (vec p.1 p.2 lo)).join (Box.point (vec p.1 p.2 hi)))))
-    fun (c, r2, a, b) =>
-      let b' := arcBox c r2 a b
+    fun c =>
+      let b' := c.box
       let z := (Box.point (vec 0 0 lo)).join (Box.point (vec 0 0 hi))
-      prim ((Surf.cyl (vec c.1 c.2 0) (vec 0 0 1) r2, false) :: (if a == b then [] else [side (a, b)]) ++ ends)
-        (some ⟨(b'.lo.1, b'.lo.2.1, z.lo.2.2), (b'.hi.1, b'.hi.2.1, z.hi.2.2)⟩)
+      let wall : Res Surf := match c.by_ with
+        | .inl (o, r2) => .ok (Surf.cyl (vec o.1 o.2 0) (vec 0 0 1) r2)
+        | .inr (p, w2) => bent (fun p => vec p.1 p.2 0) c.a p c.b w2
+      match wall with
+      | .ok s => prim ((s, false) :: (if c.a == c.b then [] else [side (c.a, c.b)]) ++ ends)
+          (some ⟨(b'.lo.1, b'.lo.2.1, z.lo.2.2), (b'.hi.1, b'.hi.2.1, z.hi.2.2)⟩)
+      | .error why => refused why
 
 /-- An outline of points `(ρ, z)`, `ρ ≥ 0`, turned whole about the z axis. -/
 def revolvePath (start : P2) (legs : List Leg) : Res Solid := do
   let s := within start legs
     (fun part => prim ((sides part).filterMap fun (a, b) => turnedSide a b)
       (joinBoxes (part.map fun p => (Box.point (vec p.1 p.1 p.2)).join (Box.point (vec (-p.1) (-p.1) p.2)))))
-    fun (c, r2, a, b) =>
-      let b' := arcBox c r2 a b
+    fun c =>
+      let b' := c.box
       let out := b'.hi.1
-      let surf := if c.1.isZero then .ok (Surf.sphere (vec 0 0 c.2) r2) else
-        (rootOf "an arc's radius" r2).map fun r => Surf.torus (vec 0 0 c.2) (vec 0 0 1) c.1 r
+      let surf : Res Surf := match c.by_ with
+        | .inl (o, r2) => if o.1.isZero then .ok (Surf.sphere (vec 0 0 o.2) r2) else
+          (rootOf "an arc's radius" r2).map fun r => Surf.torus (vec 0 0 o.2) (vec 0 0 1) o.1 r
+        | .inr _ => .ok (.turned (vec 0 0 0) (vec 0 0 1) c.conic)
       match surf with
-      | .ok s => prim ((s, false) :: if a == b then [] else (turnedSide a b).toList) (some ⟨(-out, -out, b'.lo.2.1), (out, out, b'.hi.2.1)⟩)
+      | .ok s => prim ((s, false) :: if c.a == c.b then [] else (turnedSide c.a c.b).toList) (some ⟨(-out, -out, b'.lo.2.1), (out, out, b'.hi.2.1)⟩)
       | .error why => refused why
   match s.no with
   | some why => throw why
@@ -535,6 +569,10 @@ def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
     | .husk c u v w long s => some (if v.isZero then [] else [Surf.huskBox c u w long s])
     | .sphere c r2 => some [(Box.point c).grow (Iv.sqrtOfSquare (.ofSurd r2)).hi]
     | .torus c _ R r => some [(Box.point c).grow (up (R.abs + r))]
+    | .spun c a q => do
+      let .circle _ _ e _ _ ← (Curve.mkCircle c a 1).toOption | none
+      let (.ellipse m u w, _) ← (Surf.profile c a q e).toOption | none
+      some [(Box.point c).grow ([m - c, u, w].foldl (fun l v => l + (Iv.sqrtOfSquare (.ofSurd (v.dot v))).hi) 0)]
     | _ => none
   joinBoxes (edges ++ faces.flatten)
 

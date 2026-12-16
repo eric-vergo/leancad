@@ -61,6 +61,7 @@ def _root_.LeanKernel.Surf.placed (s : Surf) (o i j k : P3) (l2 l : Surd) : Surf
   | .plate c u w s => .plate (at_ c) (way u) (way w) s
   | .eave c u w a => .eave (at_ c) (way u) (way w) (way a)
   | .bead c u w a outer => .bead (at_ c) (way u) (way w) (way a) outer
+  | .spun c a q => .spun (at_ c) (way a) ⟨q.xx, q.xy * l, q.yy * l2, q.x * l, q.y * l2, q.o * l2⟩
   | .saddle c u v w => .saddle (at_ c) (way u) (way v) (way w)
 
 /-- `(x, y, z)` carried to `o + x·i + y·j + z·k`: `i`, `j`, `k` of one length, square to each

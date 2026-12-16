@@ -144,6 +144,7 @@ theorem plain_spec {s : Surf} (hs : s.Fit) {b : V3 Iv} {p : V3 ℝ} (k : b.Rel I
   | plate => cases h
   | eave => cases h
   | bead => cases h
+  | spun => cases h
   | _ => exact z _
 
 /-- What `halfShare` works out, over the reals. -/
@@ -581,6 +582,11 @@ theorem beaded_continuous (c x y a : P3) :
     simp only [V3.dot, V3.of, V3.at_, sub_parts]; fun_prop
   exact rolled_continuous (g x) (g y) (g a) _ _
 
+theorem turning_continuous (c a : P3) (q : Conic) :
+    let t := fun p : R3 => Surf.turning a q (V3.at_ p - V3.of c)
+    (Continuous fun p => (t p).1) ∧ (Continuous fun p => (t p).2.1) ∧ Continuous fun p => (t p).2.2 := by
+  refine ⟨?_, ?_, ?_⟩ <;> simp only [Surf.turning, V3.dot, V3.of, V3.at_, sub_parts] <;> fun_prop
+
 theorem eaved_continuous (c x y r : P3) :
     let t := fun p : R3 => Surf.eaved x y r (V3.at_ p - V3.of c)
     (Continuous fun p => (t p).1.1) ∧ (Continuous fun p => (t p).1.2.1) ∧ (Continuous fun p => (t p).1.2.2.1) ∧
@@ -607,6 +613,7 @@ theorem cutOff_measurable (s : Surf) (flip : Bool) : MeasurableSet (cutOff s fli
       refine sg.comp (Continuous.measurable ?_)
       cases s with
       | husk c x y z long r => exact (husked_continuous c x y z long r).1
+      | spun c a q => have k := turning_continuous c a q; exact (k.2.1.mul k.2.1).sub ((k.1.mul k.1).mul k.2.2)
       | bead c x y a => exact (beaded_continuous c x y a).2.1
       | eave c x y a => exact (eaved_continuous c x y a).1
       | plate c x y r => have k := plated_continuous c x y r; exact k.1.mul k.2.2.2.2.2
@@ -623,6 +630,10 @@ theorem cutOff_measurable (s : Surf) (flip : Bool) : MeasurableSet (cutOff s fli
       refine Measurable.ite (MeasurableSet.const _) (Measurable.ite neg ((measurable_of_countable _).comp v)
         (Measurable.ite ((measurableSet_eq_fun k measurable_const).inter (v (measurableSet_singleton 0))) measurable_const
           measurable_const)) (Measurable.ite neg measurable_const v)
+    | spun c a q =>
+      obtain ⟨k1, k2, _⟩ := turning_continuous c a q
+      exact (measurable_of_countable fun t : SignType × SignType × SignType => Surf.spunSide t.1 t.2.1 t.2.2).comp
+        ((sg.comp k1.measurable).prodMk ((sg.comp k2.measurable).prodMk v))
     | bead c x y r outer =>
       obtain ⟨⟨k1, k2, k3, k4, k5⟩, l1, l2, l3, l4⟩ := beaded_continuous c x y r
       exact (measurable_of_countable fun t : (SignType × SignType × SignType × SignType × SignType) × SignType × SignType × SignType × SignType =>

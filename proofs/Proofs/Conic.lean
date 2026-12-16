@@ -1,8 +1,9 @@
 /-
-A piece of a rational spline that the kernel reads as an arc of a circle is one, all along, and on the side it says; and what it
-reads as straight is.
+A piece of a rational spline that the kernel reads as an arc of a circle is one, all along, and on the side it says; what it
+reads as straight is; and any other is on the conic that the kernel makes of its poles.
 -/
 import Proofs.Slant
+import Proofs.Side
 import LeanKernel.Ops
 
 namespace LeanKernel
@@ -90,6 +91,55 @@ def LegSays (l : Leg) (a p : P2) (x y : ℝ → ℝ) : Prop :=
       (x t - c.1.val) ^ 2 + (y t - c.2.val) ^ 2 = (a.1.val - c.1.val) ^ 2 + (a.2.val - c.2.val) ^ 2 ∧
       let off := (x t - a.1.val) * (p.2.val - a.2.val) - (y t - a.2.val) * (p.1.val - a.1.val)
       if ccw then 0 ≤ off else off ≤ 0
+  -- (By its shares of the three poles, none below nothing: the middle one's squared is `4 w2` times the others' product.)
+  | .bend b w2 q => q = p ∧ ∀ t, 0 ≤ t → t ≤ 1 → ∃ α β γ : ℝ, 0 ≤ α ∧ 0 ≤ β ∧ 0 ≤ γ ∧ α + β + γ = 1 ∧ β ^ 2 = 4 * w2.val * (α * γ) ∧
+      x t = α * a.1.val + β * b.1.val + γ * p.1.val ∧ y t = α * a.2.val + β * b.2.val + γ * p.2.val
+
+/-- **The conic made of three poles** has at a place, by its shares `α β γ` of them, `β² - 4 w2 α γ`: it is zero all along the piece. -/
+theorem blend_spec {a b p : P2} {w2 : Surd} (a1 : a.1.Fit) (a2 : a.2.Fit) (b1 : b.1.Fit) (b2 : b.2.Fit) (p1 : p.1.Fit) (p2 : p.2.Fit)
+    (hw : w2.Fit) (d : (b.1.val - a.1.val) * (p.2.val - a.2.val) - (b.2.val - a.2.val) * (p.1.val - a.1.val) ≠ 0)
+    {α β γ : ℝ} (s : α + β + γ = 1) :
+    let q := Conic.blend a b p w2
+    let x := α * a.1.val + β * b.1.val + γ * p.1.val
+    let y := α * a.2.val + β * b.2.val + γ * p.2.val
+    q.xx.val * (x * x) + q.xy.val * (x * y) + q.yy.val * (y * y) + q.x.val * x + q.y.val * y + q.o.val = β ^ 2 - 4 * w2.val * (α * γ) := by
+  have e : ∀ {x : Surd}, x.Fit → x.Eq x.val := fun h => ⟨h, rfl⟩
+  have D := (((e b1).sub (e a1)).mul ((e p2).sub (e a2))).sub (((e b2).sub (e a2)).mul ((e p1).sub (e a1)))
+  have line : ∀ {u v : P2}, u.1.Fit → u.2.Fit → v.1.Fit → v.2.Fit → _ := fun {u v} u1 u2 v1 v2 =>
+    let X := ((e u2).sub (e v2)).div D
+    let Y := ((e v1).sub (e u1)).div D
+    And.intro X (And.intro Y ((X.mul (e u1)).add (Y.mul (e u2))).neg)
+  obtain ⟨fx, fy, fo⟩ := line b1 b2 p1 p2
+  obtain ⟨gx, gy, go⟩ := line p1 p2 a1 a2
+  obtain ⟨hx, hy, ho⟩ := line a1 a2 b1 b2
+  have part : ∀ {c e' f g h i : Surd} {c' e'' f' g' h' i' : ℝ}, c.Eq c' → e'.Eq e'' → f.Eq f' → g.Eq g' → h.Eq h' → i.Eq i' → _ :=
+    fun cg eg cf eh ef ch => (cg.mul eg).sub (((eqNat 2).mul (e hw)).mul ((cf.mul eh).add (ef.mul ch)))
+  intro q x y
+  have q1 := (part gx gx fx hx fx hx).2
+  have q2 := ((eqNat 2).mul (part gx gy fx hy fy hx)).2
+  have q3 := (part gy gy fy hy fy hy).2
+  have q4 := ((eqNat 2).mul (part gx go fx ho fo hx)).2
+  have q5 := ((eqNat 2).mul (part gy go fy ho fo hy)).2
+  have q6 := (part go go fo ho fo ho).2
+  have r : ∀ {a b c d e f a' b' c' d' e' f' X Y Z : ℝ}, a = a' → b = b' → c = c' → d = d' → e = e' → f = f' →
+      a' * X + b' * Y + c' * Z + d' * x + e' * y + f' = β ^ 2 - 4 * w2.val * (α * γ) →
+      a * X + b * Y + c * Z + d * x + e * y + f = β ^ 2 - 4 * w2.val * (α * γ) := by
+    rintro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ rfl rfl rfl rfl rfl rfl h; exact h
+  refine r q1 q2 q3 q4 q5 q6 ?_
+  -- (Each line is one of the shares.)
+  have key : ∀ {fx fy fo gx gy go hx hy ho : ℝ}, fx * x + fy * y + fo = α → gx * x + gy * y + go = β → hx * x + hy * y + ho = γ →
+      (gx * gx - 2 * w2.val * (fx * hx + fx * hx)) * (x * x) + 2 * (gx * gy - 2 * w2.val * (fx * hy + fy * hx)) * (x * y) +
+        (gy * gy - 2 * w2.val * (fy * hy + fy * hy)) * (y * y) + 2 * (gx * go - 2 * w2.val * (fx * ho + fo * hx)) * x +
+        2 * (gy * go - 2 * w2.val * (fy * ho + fo * hy)) * y + (go * go - 2 * w2.val * (fo * ho + fo * ho)) =
+      β ^ 2 - 4 * w2.val * (α * γ) := fun F G H => by rw [← F, ← G, ← H]; ring
+  obtain rfl : α = 1 - β - γ := by linarith
+  have flat : ∀ {n m k X : ℝ}, n * x + m * y - k = X * ((b.1.val - a.1.val) * (p.2.val - a.2.val) - (b.2.val - a.2.val) * (p.1.val - a.1.val)) →
+      n / ((b.1.val - a.1.val) * (p.2.val - a.2.val) - (b.2.val - a.2.val) * (p.1.val - a.1.val)) * x +
+        m / ((b.1.val - a.1.val) * (p.2.val - a.2.val) - (b.2.val - a.2.val) * (p.1.val - a.1.val)) * y -
+        k / ((b.1.val - a.1.val) * (p.2.val - a.2.val) - (b.2.val - a.2.val) * (p.1.val - a.1.val)) = X := fun h => by
+    rw [div_mul_eq_mul_div, div_mul_eq_mul_div, ← add_div, ← sub_div, h, mul_div_cancel_right₀ _ d]
+  have pull : ∀ {n m u v D : ℝ}, -(n / D * u + m / D * v) = -((n * u + m * v) / D) := fun {n m u v D} => by ring
+  apply key <;> rw [pull, ← sub_eq_add_neg] <;> apply flat <;> simp only [x, y] <;> ring
 
 theorem conic_spec {a b p : P2} {wa wb wp : Surd} {l : Leg} (a1 : a.1.Fit) (a2 : a.2.Fit) (b1 : b.1.Fit) (b2 : b.2.Fit)
     (p1 : p.1.Fit) (p2 : p.2.Fit) (ha : wa.Fit) (hb : wb.Fit) (hp : wp.Fit) (h : Leg.conic (a, wa) (b, wb) (p, wp) = .ok l) :
@@ -149,6 +199,19 @@ theorem conic_spec {a b p : P2} {wa wb wp : Surd} {l : Leg} (a1 : a.1.Fit) (a2 :
     · split_ifs with c
       · exact mul_nonneg part (turn.pos_iff.1 (by simpa using c)).le
       · exact mul_nonpos_of_nonneg_of_nonpos part (not_lt.1 fun l => c (by simpa using turn.pos_iff.2 l))
+  split at h
   · exact absurd h no
+  · obtain rfl := Except.ok.inj h
+    refine ⟨rfl, fun t lo hi => ?_⟩
+    have w := conic_under wa0 wb0 wp0 lo hi
+    have st : 0 ≤ t * (1 - t) := mul_nonneg lo (by linarith)
+    refine ⟨wa.val * (1 - t) ^ 2 / _, wb.val * (2 * t * (1 - t)) / _, wp.val * t ^ 2 / _, div_nonneg (by positivity) w.le,
+      div_nonneg (mul_nonneg wb0.le (by nlinarith)) w.le, div_nonneg (by positivity) w.le, ?_, ?_, ?_, ?_⟩
+    · rw [← add_div, ← add_div, div_self w.ne']
+    · rw [(((e hb).mul (e hb)).div ((e ha).mul (e hp))).2]
+      have := w.ne'
+      field_simp
+      ring
+    all_goals unfold conicAt; ring
 
 end LeanKernel

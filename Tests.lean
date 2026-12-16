@@ -226,6 +226,11 @@ an ellipse's bends being `2π` whatever its shape. -/
 def ovalRound (r : Surd) : Val :=
   (Val.ofSurd (r * r)) * (1 - Val.pi / 4) * BrepBench.oval 5 3 - Val.ofSurd (2 * r * r * r) * Val.pi * (5 / 6 - Val.pi / 4)
 
+/-- An ellipse of half axes 5 and 3 about `(R, h)`, turned. -/
+def ovalRing (R h : Surd) : Res Solid :=
+  revolvePath (R + 5, h) [.bend (R + 5, h + 3) (1 / 2) (R, h + 3), .bend (R - 5, h + 3) (1 / 2) (R - 5, h),
+    .bend (R - 5, h - 3) (1 / 2) (R, h - 3), .bend (R + 5, h - 3) (1 / 2) (R + 5, h)]
+
 /-- Volumes worked out by hand. -/
 def handChecks : List (String × Res Solid × Val) :=
   let leaning : Solid := prim [(.cyl (vec 0 0 0) (vec 0 0 1) 9, false), (.plane (vec (-1) 0 (-1)) 10, false), (.plane (vec (-1) 0 1) 0, false)]
@@ -282,6 +287,18 @@ def handChecks : List (String × Res Solid × Val) :=
       (← (b (-9) (-9) (-9) 9 9 8 \ BrepBench.ovalDrum 5 3).filleted (fun p => p.z == 0 && (p.x * p.x - 81).sign < 0 && (p.y * p.y - 81).sign < 0) 1).filleted
         (fun p => p.z == 8 && (p.x * p.x - 81).sign < 0 && (p.y * p.y - 81).sign < 0) 1,
      n (18 * 18 * 17) - 120 * π + ovalRound 1 - ovalRound (-1)),
+   ("a rod cut short of where its rim's elliptic round begins", do return (← BrepBench.pin 5 10 1 3) ∩ halfSpace (vec 0 0 1) 7, 175 * π),
+   ("a hole with its rim rounded to a quarter of an ellipse, 1 across the top and 3 down", do
+      (b (-9) (-9) 0 9 9 10 \ c 0 0 (-1) 0 0 11 5).blended (fun p => p.z == 10 && (p.x * p.x - 81).sign < 0 && (p.y * p.y - 81).sign < 0)
+        (fun | .plane .. => true | _ => false) (.two 1 3) (1 / 2),
+     n 3240 - 250 * π - 2 * π * (15 * (1 - π / 4) + 3 * (5 / 6 - π / 4))),
+   ("a wall that bends as a parabola, its poles as a circle's", do
+     return extrudePath (5, 0) ((← Leg.conics ((5, 0), 1) [((5, 5), 1), ((0, 5), 1)]) ++ [Leg.to (0, 0)]) 0 1, n (125 / 6)),
+   ("a ring of elliptic section", ovalRing 10 0, 300 * π * π),
+   ("a box with such a ring in it", do return b (-20) (-20) (-5) 20 20 5 \ (← ovalRing 10 0), n 16000 - 300 * π * π),
+   ("half of such a ring", do return (← ovalRing 10 1) ∩ halfSpace (vec 0 0 1) 1, 150 * π * π),
+   ("a quarter of an ellipse turned about its own axis", revolvePath (5, 0) [.bend (5, 3) (1 / 2) (0, 3), .to (0, 0), .to (5, 0)], 50 * π),
+   ("an outline that a parabola is cut into, turned", revolvePath (10, 0) [.to (20, 0), .to (20, 5), .bend (15, 0) 1 (10, 5)], 1000 * π),
    ("a box with a grown elliptic cylinder in it", do return b (-9) (-9) (-9) 9 9 19 \ (← (BrepBench.ovalDrum 3 5).grown 1),
      n (18 * 18 * 28) - BrepBench.steiner (150 * π) (30 * π + 10 * BrepBench.oval 5 3) (10 * π + (1 / 2 : Surd) * π * BrepBench.oval 5 3) 1),
    ("a ring and a slab on it, cut", .ok (cuts big [donut, b (-9) (-9) 1 9 9 2]), n (5832 - 324) - n 6 * π * π),
@@ -340,8 +357,11 @@ def refusals : List (String × Res Solid) :=
      let s := BrepBench.slantCut (root 2 / 2) (root 2 / 2)
      return (← s.grown 1) \ s),
    ("a spheroid shrunk past its least bend", (BrepBench.spheroid 6 3).shrunk 2),
-   ("a wall that bends as a parabola, its poles as a circle's", do
-     return extrudePath (5, 0) ((← Leg.conics ((5, 0), 1) [((5, 5), 1), ((0, 5), 1)]) ++ [Leg.to (0, 0)]) 0 1),
+   ("a hyperbola turned", revolvePath (5, 0) [.bend (5, 5) 4 (0, 5), .to (0, 0)]),
+   ("a hyperbola drawn up", .ok (extrudePath (5, 0) [.bend (5, 5) 4 (0, 5), .to (0, 0)] 0 1)),
+   ("a ring of elliptic section cut upright", do return (← ovalRing 10 0) ∩ halfSpace (vec 1 0 0) 0),
+   ("a rod with its rim rounded to a quarter of an ellipse, halved", do return (← BrepBench.pin 5 10 1 3) ∩ halfSpace (vec 1 0 0) 0),
+   ("such a rod grown", do (← BrepBench.pin 5 10 1 3).grown 1),
    ("a ball of radius 0", .ok (ball (at_ 0 0 0) 0)),
    ("a block less a cylinder of no length", .ok (b 0 0 0 1 1 1 \ c 0 0 0 0 0 0 1)),
    ("a rim rounded wider than its cylinder", filleted tall (fun p => p.z == 10) 6),

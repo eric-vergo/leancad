@@ -21,6 +21,7 @@ def section_ (off : Surd) (start : P2) (legs : List Leg) : P2 × List Leg :=
   let leg := fun (s : Surd) (stop : P2) (l : Leg) => match l with
     | .to _ => Leg.to (at_ s stop)
     | .arc c ccw _ => .arc (at_ s c) ccw (at_ s stop)
+    | .bend p w2 _ => .bend (at_ s p) w2 (at_ s stop)
   let froms := start :: legs.map Leg.stop
   (at_ 1 start, legs.map (fun l => leg 1 l.stop l) ++ ((froms.zip legs).reverse.map fun (p, l) => leg (-1) p l))
 
@@ -49,8 +50,9 @@ def carried (start : P2) (legs : List Leg) (here : P3) (course : List Go) : Res 
   let up := sides.all fun (a, l) => match l with
     | .to b => (b.2 - a.2).sign ≥ 0
     | .arc c ccw b => (b.2 - a.2).sign > 0 && [a, b].all fun p => let d := (p.1 - c.1).sign; if ccw then d ≥ 0 else d ≤ 0
+    | .bend .. => false
   let head := (legs.getLast?.map Leg.stop).getD start
-  if !(up && start.1.isZero && head.1.isZero) then throw "a tool whose outline does not go up from its axis to its axis"
+  if !(up && start.1.isZero && head.1.isZero) then throw "a tool whose outline does not go up from its axis to its axis by lines and arcs"
   -- How wide it gets (an arc at the height of its centre, where it goes by that on its far side), and whether it only widens.
   let reach ← sides.mapM fun (a, l) => match l with
     | .arc c true b => if (c.2 - a.2).sign > 0 && (b.2 - c.2).sign > 0 then
@@ -104,7 +106,7 @@ def carried (start : P2) (legs : List Leg) (here : P3) (course : List Go) : Res 
   -- The legs, and of the tool itself what is ahead of the one that comes to a place and behind the one that leaves it.
   let runs ← runs.mapM fun ((first, gos), lo, hi) => do
     let raised := fun (p : P2) => if (p.2 - head.2).isZero then (p.1, p.2 + (hi - lo)) else p
-    let legs := legs.map fun l => match l with | .to p => .to (raised p) | .arc .. => l
+    let legs := legs.map fun l => match l with | .to p => .to (raised p) | _ => l
     let tool ← revolvePath start legs
     let here ← tool.moved first
     let parts ← gos.reverse.mapM fun (p, go) => do return (p, stop p go, ← leg legs p go)
