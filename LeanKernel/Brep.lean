@@ -518,7 +518,14 @@ def curvesOf (tab : List Surf) (rule : Rule) (a b : Surf × List Place) : Res (L
     -- (In one plane, circles are cut by each other's balls.)
     let rounds := l.filterMap fun | .circle c _ _ _ r2 => some (Surf.sphere c r2) | _ => none
     return (l.zip flats).map fun (g, own) => match own with
-      | none => (g, [], places)
+      | none =>
+        -- (And lines by each other, where they cross.)
+        let across := l.filterMap fun h => match g, h with
+          | .line p v, .line q w =>
+            let n := v.cross w
+            if n.isZero || !(n.dot (q - p)).isZero then none else let n := n.cross w; some (Surf.plane n (n.dot q))
+          | _, _ => none
+        (g, across, places)
       | some own => (g, all.filter (fun p => (p.same own).isNone) ++
           (if all.all fun p => (p.same own).isSome then rounds.filter fun b => (g.meets b).toOption.any (·.isSome) else []), places)
   | _ =>

@@ -35,11 +35,6 @@ def ways (c : Coedge) : Option (P3 × P3) :=
     let p := c.edge.curve.way a; let q := c.edge.curve.way b
     if c.fwd then (p, q) else (-q, -p)
 
-/-- The angle on from one turn to another, from just above nothing up to a whole one: on to itself is all round. -/
-def angle (a b : Surd × Surd) : Val :=
-  let (c, s) := turnFrom a b
-  if s.sign < 0 || s.isZero && c.sign > 0 then 2 * Val.pi - Val.acos c else Val.acos c
-
 /-- The angle an arc turns through about its circle's axis. -/
 def sweep (c : Coedge) : Val :=
   let v := match c.edge.ends with
@@ -201,54 +196,82 @@ def heightTurn (o a : P3) (len : Surd) (c : Coedge) : Val :=
       | _ => flat
     if (a.dot (u.cross w)).sign < 0 then -v else v
 
-/-- A closed run of a loop along one crossing of two surfaces. -/
+/-- A run of a loop along one crossing of two surfaces, with its ends if it does not close. -/
 structure Run where
   arc : Arc
   points : List F3
+  ends : Option (P3 × P3)
 
-/-- A loop's runs along crossings, each from a corner back to it: at one that the loop comes by twice, two surfaces touch. -/
-def runs (l : List Coedge) : Res (List Run) := do
-  let followed := fun (c : Coedge) => match c.edge.curve with | .traced _ => true | _ => false
-  if !l.any followed then return []
-  if !l.all followed then throw "a face with an edge that is part of a crossing is not measured"
-  let starts := l.filterMap fun c => c.ends.map (·.1)
-  let twice := (starts.zipIdx.find? fun (p, i) => (starts.drop (i + 1)).contains p).elim 0 (·.2)
+/-- A loop's runs along crossings, and its edges that are no part of one. One all along a crossing is taken from a corner back to
+it, at one that the loop comes by twice: two surfaces touch there. Others are cut short, and their ends have to be known exactly. -/
+def runs (l : List Coedge) : Res (List Coedge × List Run) := do
+  let own := fun (c : Coedge) => match c.edge.curve with | .traced g => some (g.a, g.b) | _ => none
+  let part := fun (c : Coedge) => do
+    let (.traced g, some (.t a, .t b)) := (c.edge.curve, c.edge.ends) | throw "an arc with no ends"
+    let l := (g.part (Surd.float a) (Surd.float b)).map (·.1)
+    return (if c.fwd then l else l.reverse : List F3)
+  let plain := l.filter fun c => (own c).isNone
+  if plain.length = l.length then return (l, [])
+  let turned := fun (n : Nat) => l.drop n ++ l.take n
   let mut out : List Run := []; let mut points : List F3 := []; let mut from_ : Option P3 := none
-  for c in l.drop twice ++ l.take twice do
-    let (.traced g, some (.t a, .t b), some (p, q)) := (c.edge.curve, c.edge.ends, c.ends) | throw "an arc with no ends"
-    let own := (g.part (Surd.float a) (Surd.float b)).map (·.1)
-    points := points ++ (if c.fwd then own else own.reverse)
-    if from_.isNone then from_ := some p
-    if from_ == some q then
-      out := ⟨g, points⟩ :: out; points := []; from_ := none
-  if !points.isEmpty then throw "a crossing that does not close"
-  return out
+  if plain.isEmpty && (l.map own).eraseDups.length = 1 then
+    let starts := l.filterMap fun c => c.ends.map (·.1)
+    for c in turned ((starts.zipIdx.find? fun (p, i) => (starts.drop (i + 1)).contains p).elim 0 (·.2)) do
+      let (.traced g, some (p, q)) := (c.edge.curve, c.ends) | throw "an arc with no ends"
+      points := points ++ (← part c)
+      if from_.isNone then from_ := some p
+      if from_ == some q then
+        out := ⟨g, points, none⟩ :: out; points := []; from_ := none
+    if !points.isEmpty then throw "a crossing that does not close"
+    return ([], out)
+  -- (From where one ends, so that none is taken in two.)
+  let first := ((l.zip (turned 1)).findIdx? fun (c, d) => own c != own d).getD 0
+  let l := turned (first + 1)
+  for (c, d) in l.zip (l.drop 1 ++ [l.head!]) do
+    if let .traced g := c.edge.curve then
+      let some (p, q) := c.ends | throw "an arc with no ends"
+      points := points ++ (← part c)
+      if from_.isNone then from_ := some p
+      -- (Where the two surfaces touch, branches of it cross: each has its own way on from there.)
+      let touch := (g.a.poly q).isZero && (g.b.poly q).isZero && (g.a.grad q).parallel (g.b.grad q)
+      if own c != own d || c.is l.getLast! || touch then
+        let p := from_.getD p
+        if ![p, q].all fun p => [g.a, g.b].all fun s => (s.poly p).isZero then
+          throw "a crossing cut short at a corner that no roots say is not measured"
+        out := ⟨g, points, some (p, q)⟩ :: out; points := []; from_ := none
+  return (plain, out)
+
+/-- The cylinder whose lines a run is measured by, the same for the faces on both sides. -/
+def Run.by_ (x : Run) : Surf := if x.arc.a matches .cyl .. then x.arc.a else x.arc.b
 
 /-- What it comes to along a cylinder that is one of the two. -/
 def Run.about (x : Run) (s : Surf) : Res (Along × Round) := do
   let a ← s.crossed (if s == x.arc.a then x.arc.b else x.arc.a)
-  return (a, ← a.round x.points)
+  return (a, ← a.round x.points x.ends)
 
-/-- Half the integral of `x × dx` along it: by one of the cylinders, the same for the faces on both sides. -/
+/-- Half the integral of `x × dx` along it. With `x = c + ρ + z k`, `k` along the axis, that is half of `∫ ρ × dρ`, less
+`∫ z ρ dθ`, and what is at its ends: half of `c × x + z ρ × k`. -/
 def Run.moment (x : Run) : Res (V3 Val) := do
-  let (a, v) ← x.about (if x.arc.a matches .cyl .. then x.arc.a else x.arc.b)
-  return (V3.of (a.e.cross a.f)).smul (Val.ofSurd (Surd.ofRat v.about) * Val.pi) - (V3.of a.e).smul v.cos - (V3.of a.f).smul v.sin
+  let (a, v) ← x.about x.by_
+  let half := Surd.ofRat (1 / 2)
+  let round := (V3.of (a.e.cross a.f)).smul (Val.ofSurd half * v.turn) - (V3.of a.e).smul v.cos - (V3.of a.f).smul v.sin
+  let some (p, q) := x.ends | return round
+  let at_ := fun (p : P3) => let d := p - a.c; a.c.cross p + (d.cross a.k).smul (d.dot a.k)
+  return round + V3.of ((at_ q - at_ p).smul half)
 
 /-- A loop's vector area: half the integral of `x × dx` round it. -/
 def loopMoment (l : List Coedge) : Res (V3 Val) := do
-  let own ← match ← runs l with
-    | [] => l.mapM Coedge.moment
-    | l => l.mapM Run.moment
-  return own.foldl (· + ·) (V3.of (vec 0 0 0))
+  let (plain, runs) ← runs l
+  return ((← plain.mapM Coedge.moment) ++ (← runs.mapM Run.moment)).foldl (· + ·) (V3.of (vec 0 0 0))
 
-/-- Of a ball's face about `o`, what a run bounds, but for so many times the whole ball's area: `r² - r z` to a radian about the
-middle along the cylinder's axis, as far from the pole above as a run along the higher root goes, and from the one below for the
+/-- Of a ball's face about `o`, what a closed run bounds, but for so many times the whole ball's area: `r² - r z` to a radian about
+the middle along the cylinder's axis, as far from the pole above as a run along the higher root goes, and from the one below for the
 other. With the run's angle `θ` about the cylinder, `d` beside the middle, that radian goes by half of `1 + (c² - d²) / (c² + d² +
-2 c d cos θ)`, `c` the cylinder's radius. -/
+2 c d cos θ)`, `c` the cylinder's radius. One that is cut short has all its part from the pole above. -/
 def ballRun (r : Surd) (o : P3) (x : Run) : Res Val := do
-  let (a, v) ← x.about (if x.arc.a matches .cyl .. then x.arc.a else x.arc.b)
-  let w := o - a.c
-  let w := w - a.k.smul (w.dot a.k)
+  let (a, v) ← x.about x.by_
+  let flat := fun (p : P3) => let w := p - o; w - a.k.smul (w.dot a.k)
+  let w := flat a.c
   let c2 := a.e.dot a.e
   let d2 := w.dot w
   let twice := 2 * (← rootOf "a bore beside a ball's middle" (c2 * d2))
@@ -256,8 +279,27 @@ def ballRun (r : Surd) (o : P3) (x : Run) : Res Val := do
   let half := Val.ofSurd (Surd.ofRat (1 / 2))
   let beside ← if more.isZero then pure 0 else v.root (.over ((c2 + d2) / twice))
   let z := (← v.root .one) + Val.ofSurd (more / twice) * beside
-  let turn : Surd := Surd.ofRat v.about * (1 + Surd.ofRat more.sign)
-  return Val.ofSurd (if v.high then r * r * turn else -(r * r * turn)) * Val.pi - Val.ofSurd r * half * z
+  let round ← match x.ends with
+    | none =>
+      let turn : Surd := Surd.ofRat v.about * (1 + Surd.ofRat more.sign)
+      pure (Val.ofSurd (if v.high then r * r * turn else -(r * r * turn)) * Val.pi)
+    | some (p, q) => do
+      if more.isZero then throw "a crossing cut short on a bore through a ball's middle is not measured"
+      let (p, q) := (flat p, flat q)
+      let l ← rootOf "a corner on a ball" (p.dot p * q.dot q)
+      let pts := x.points.map fun x => P3.float (F3.exact x - o)
+      let k := P3.float a.k
+      let turned := (pts.zip (pts.drop 1)).foldl (fun s (p, q) =>
+        let flat := fun (w : F3) => w - k.smul (w.dot k)
+        s + ((flat p).cross (flat q) |>.dot k).atan2 ((flat p).dot (flat q))) (0 : Float)
+      pure (Val.ofSurd (r * r) * Turn.by_ (1, 0) (p.dot q / l, (p.cross q).dot a.k / l) turned)
+  return round - Val.ofSurd r * half * z
+
+/-- The same of a circle on the ball whose plane is across the axis `k`. -/
+def ballRim (r : Surd) (o k : P3) (c : Coedge) : Res Val := do
+  let .circle m a .. := c.edge.curve | throw "a line on a ball"
+  if !(a.cross k).isZero then throw "a ball's face with a crossing and a circle that is not across it is not measured"
+  return Val.ofSurd (r * (r - k.dot (m - o))) * (if (a.dot k).sign > 0 then c.sweep else -c.sweep)
 
 /-- Whether a loop runs round an axis. -/
 def round (a : P3) (l : List Coedge) : Bool := !((Val.sum (l.map (turnAbout a))).terms.isEmpty)
@@ -413,10 +455,11 @@ def ringPatch (f : Face) (c a : P3) (len R r : Surd) : Res (Val × Val × Int) :
 
 def measure (f : Face) : Res Part := do
   let crossings ← f.loops.mapM runs
-  let traced := crossings.flatten
-  if !traced.isEmpty && !(f.surf matches .cyl .. | .sphere .. | .saddle ..) then
+  let traced := crossings.flatMap (·.2)
+  if !traced.isEmpty && !(f.surf matches .cyl .. | .cone .. | .sphere .. | .saddle ..) then
     throw s!"a {f.surf.kind}'s face with a crossing for an edge is not measured"
-  let all := ((f.loops.zip crossings).filter (·.2.isEmpty)).flatMap (·.1)
+  let all := crossings.flatMap (·.1)
+  -- (Whether each runs round an axis, which the turns of its edges about it come to as a whole: nothing, or a full one.)
   let vs ← f.loops.mapM loopMoment
   let vector : V3 Val := ⟨Val.sum (vs.map (·.x)), Val.sum (vs.map (·.y)), Val.sum (vs.map (·.z))⟩
   match f.surf with
@@ -430,11 +473,12 @@ def measure (f : Face) : Res Part := do
   | .cyl c a r2 =>
     let r ← rootOf "a cylinder's radius" r2
     let len ← rootOf "a cylinder's axis" (a.dot a)
-    let runs ← crossings.mapM fun l => l.mapM fun x => return (← x.about f.surf).2
+    let runs ← crossings.mapM fun (_, l) => l.mapM fun x => return (← x.about f.surf).2
     let area := signed f.out (-(Val.ofSurd r * (Val.sum (all.map (heightTurn c a len)) + Val.sum (runs.flatten.map (·.plain)))))
-    let round := (f.loops.zip runs).map fun (l, own) => if own.isEmpty then round a l else (own.map (·.about)).sum ≠ 0
+    let round := (crossings.zip runs).map fun ((l, _), own) => !(Val.sum (l.map (turnAbout a) ++ own.map (·.turn))).enclose.hasZero
     return ⟨vector, area, signed f.out (r * area), c, bands round false⟩
   | .cone c a k2 =>
+    if f.loops.length > 1 && !traced.isEmpty then throw "a cone's face with a crossing and more than one loop is not measured"
     -- (Its normal leans back by one angle all over, so the vector area tells the area.)
     let sin ← rootOf "a cone's angle" (k2 / (1 + k2) * a.dot a)
     let area := signed f.out (-(vector.dot (V3.of (a.smul sin.inv))))
@@ -484,10 +528,14 @@ def measure (f : Face) : Res Part := do
     return ⟨vector, none, signed f.out (Val.ofSurd (4 * size) * Val.pi), c, 1⟩
   | .saddle c u v w =>
     -- Over a plane across `w` it is as steep at any place as it is far from `c`: a ring about `c` there is measured as a
-    -- surface of revolution's is, and what it is high comes to nothing round it.
+    -- surface of revolution's is. And `(x - c) · n dA` is what it is high, taken off: `∫ z ρ² / 4 dθ` in all from the middle out.
     let l2 := u.dot u
     if !(v.dot v - l2).isZero then throw "a saddle's face that is not as steep both ways is not measured"
-    if !all.isEmpty then throw "a saddle's face with a line for an edge is not measured"
+    -- (A line through the axis is a ray from it, and turns through nothing.)
+    if !all.all fun e => match e.edge.curve with
+        | .line p t => (((p - c).cross t).dot w).isZero
+        | _ => false then
+      throw "a saddle's face with an edge that is not about its middle is not measured"
     let k2 := w.dot w / (l2 * l2)
     let parts ← traced.mapM fun x => do
       let cyl := if x.arc.a matches .cyl .. then x.arc.a else x.arc.b
@@ -497,17 +545,23 @@ def measure (f : Face) : Res Part := do
       let s2 := 1 + k2 * a.e.dot a.e
       let s ← rootOf "a saddle's slope" s2
       let up : Surd := if (a.k.dot w).sign > 0 then 1 else -1
-      return Val.ofSurd (Surd.ofRat v.about * up * 2 * (s2 * s - 1) / (3 * k2)) * Val.pi
-    return ⟨vector, signed f.out (Val.sum parts), 0, c, 1⟩
+      let high := v.plain - Val.ofSurd ((c - a.c).dot a.k) * v.turn
+      return (Val.ofSurd (up * (s2 * s - 1) / (3 * k2)) * v.turn, Val.ofSurd (-(a.e.dot a.e) / 4) * high)
+    return ⟨vector, signed f.out (Val.sum (parts.map (·.1))), signed f.out (Val.sum (parts.map (·.2))), c, 1⟩
   | .sphere c r2 =>
     let r ← rootOf "a ball's radius" r2
     let whole := Val.ofSurd (4 * r2) * Val.pi
     if f.loops.isEmpty then
       return ⟨vector, whole, signed f.out (r * whole), c, 1⟩
     -- On a ball: area = r² (2π - the edges' turning - the corners'), a loop at a time.
-    let loops ← (f.loops.zip crossings).mapM fun (l, own) => do
-      if !own.isEmpty then
-        return (← overWhole "a ball" whole (signed f.out (Val.sum (← own.mapM (ballRun r c))))).1
+    let loops ← (f.loops.zip crossings).mapM fun (l, plain, own) => do
+      if let first :: more := own then
+        let axis := fun (x : Run) => match x.by_ with | .cyl _ a _ => a | _ => vec 0 0 0
+        if more.any fun x => !((axis x).cross (axis first)).isZero then throw "a ball's face with crossings two ways is not measured"
+        let len ← rootOf "a cylinder's axis" ((axis first).dot (axis first))
+        let k := (axis first).smul len.inv
+        let parts := (← own.mapM (ballRun r c)) ++ (← plain.mapM (ballRim r c k))
+        return (← overWhole "a ball" whole (signed f.out (Val.sum parts))).1
       let edges ← l.mapM fun e => do
         match e.edge.curve with
         | .circle _ a .. =>

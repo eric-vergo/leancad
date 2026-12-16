@@ -170,11 +170,12 @@ formula and the kernel tells exactly; the whole bench has the rest.
   curve are told apart by what they are. Those on two curves, or on one that is followed, are taken as one within 10⁻⁶ of the
   solid's size, if either is known only nearly. Which pieces are edges
   is still told by the sides of the surfaces, but there with a tolerance.
-- A solid with such an edge is measured exactly where each goes all round as the crossing of a round cylinder with a surface of
-  the second degree. Where it is cut short at a corner, or neither surface is a round cylinder, it has no exact volume. (Which
+- A solid with an edge that is followed is measured exactly where that is the crossing of a round cylinder with a surface of the second degree,
+  all round or from one corner that square roots tell to another. Where a corner is known only nearly, where neither surface is a
+  round cylinder, and on the face of a torus, it has no exact volume. (Which
   of the crossing's two branches an edge is on, and which way it goes, is read off the points it is followed by.)
 - All that is bounded by sheets: sweeps, screws, lofts, splines, threads, and rounds that run along a chain of edges.
-- Nothing of this is proved.
+- Nothing of this is proved, but that the integrals such a crossing comes to lie in their enclosures.
 
 One input is rounded: an angle in degrees that is no number of square roots. A multiple of 3°, and a half, a quarter
 and so on of one, is exact; any other, such as 20° or 50°, is the simplest turn within 10⁻¹⁶ whose cosine and sine

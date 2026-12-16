@@ -326,6 +326,7 @@ import BrepBench.singular.cone_halved_through_its_apex
 import BrepBench.singular.cylinder_hoof
 import BrepBench.singular.napkin_ring_poles_near_its_rims
 import BrepBench.singular.napkin_ring_poles_on_its_rims
+import BrepBench.singular.saddle_drum_cut_level_through_its_saddle
 import BrepBench.singular.sectors_sharing_an_apex
 import BrepBench.singular.sectors_sharing_an_apex_ten_times_larger
 import BrepBench.spline.rational_cap
@@ -787,6 +788,7 @@ def all : List Case := case_files
   singular.cylinder_hoof
   singular.napkin_ring_poles_near_its_rims
   singular.napkin_ring_poles_on_its_rims
+  singular.saddle_drum_cut_level_through_its_saddle
   singular.sectors_sharing_an_apex
   singular.sectors_sharing_an_apex_ten_times_larger
   spline.rational_cap

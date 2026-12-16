@@ -472,6 +472,14 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
       return l.map fun l => l.filterMap fun
         | .circle o _ a b _ => some (.ellipse (c + put o) (put a) (put b))
         | _ => none
+    | .plane n d, .saddle c u v w =>
+      -- `i x + j y + k x y = e` by the saddle's own two ways: two lines where it comes to `(k x + j) (k y + i) = 0`.
+      let (i, j, k, e) := (n.dot u, n.dot v, n.dot w, d - n.dot c)
+      let x := fun (x : Surd) => Curve.line (c + u.smul x) (v + w.smul x)
+      let y := fun (y : Surd) => Curve.line (c + v.smul y) (u + w.smul y)
+      if !k.isZero then return if (k * e + i * j).isZero then some [x (-(j / k)), y (-(i / k))] else none
+      if j.isZero then return some [x (e / i)]
+      return if i.isZero then some [y (e / j)] else none
     | .plane n d, .quad c a p q s => aslant n d (.quad c a p q s) c a
     | .plane n d, .torus c a R r =>
       if (n.dot a).isZero && (d - n.dot c).isZero then

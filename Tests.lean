@@ -295,13 +295,19 @@ def refusals : List (String × Res Solid) :=
 
 /-- What the kernel says it does not do yet: no failure, but counted. -/
 def known : List String := [
-  "a face with an edge that is part of a crossing is not measured",
   "'s face with a crossing for an edge is not measured",
+  "a cone's face with a crossing and more than one loop is not measured",
   "a crossing with no round cylinder in it is not measured",
   "a cylinder's crossing with a ring is not measured",
   "a crossing that is not alike on two sides is not measured",
-  "a torus's face with corners is not measured",
+  "a crossing cut short at a corner that no roots say is not measured",
+  "a crossing cut short on a bore through a ball's middle is not measured",
   "a loop is open"]  -- https://github.com/netrondev/leancad/issues/2
+
+/-- Whether two solids may touch back to back: a face of the one and of the other are of one surface, and look opposite ways. -/
+def backToBack (p q : Solid) : Res Bool := do
+  let (l, m) := (← (← Brep.make p).faces, ← (← Brep.make q).faces)
+  return l.any fun f => m.any fun g => (f.surf.same g.surf).any fun turned => (f.out == g.out) == turned
 
 def isZero (x : Iv) : Bool := x.hasZero && x.hi - x.lo < mkRat 1 (10 ^ 15)
 
@@ -388,18 +394,24 @@ def main (args : List String) : IO UInt32 := do
     let (((m, p), (n, q)), next) := (do return (← shape, ← shape) : StateM UInt64 _).run state
     state := next
     pairs := pairs.push (m, n, Task.spawn fun _ => (do
-      let v := fun (s : Solid) => return (← s.report).volume.enclose
+      let v := fun (s : Solid) => do
+        let r ← s.report
+        let some a := r.area | throw "no area"
+        return (r.volume.enclose, a.enclose)
       let all := (← (p ∪ q).report).volume
       if !within (p ∪ q) all then throw s!"a volume of {all}, which it cannot have"
-      let both ← v (p ∩ q)
-      return isZero ((← v p) + (← v q) - all.enclose - both) && isZero ((← v (p \ q)) + both - (← v p)) : Res Bool))
+      let (vp, ap) ← v p; let (vq, aq) ← v q; let (vu, au) ← v (p ∪ q); let (vi, ai) ← v (p ∩ q)
+      -- (The skins too: but for what they touch over, which is in neither, and so twice too little.)
+      let skin := ap + aq - au - ai
+      return isZero (vp + vq - vu - vi) && isZero ((← v (p \ q)).1 + vi - vp) &&
+        (isZero skin || skin.lo > 0 && (← backToBack p q)) : Res Bool))
   for (m, n, sums) in pairs do
     match sums.get with
     | .ok true => held := held + 1
-    | .ok false => failed := failed + 1; IO.println s!"FAILED volumes do not add up: {m}, {n}"
+    | .ok false => failed := failed + 1; IO.println s!"FAILED volumes or areas do not add up: {m}, {n}"
     | .error why =>
       if known.any fun k => (why.splitOn k).length > 1 then refused := refused + 1
       else failed := failed + 1; IO.println s!"FAILED {m}, {n}: {why}"
-  IO.println s!"1000 pairs: volumes add up for {held}, {refused} refused as known"
+  IO.println s!"1000 pairs: volumes and areas add up for {held}, {refused} refused as known"
   IO.println s!"{failed} failed"
   return if failed = 0 then 0 else 1
