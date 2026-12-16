@@ -1,132 +1,90 @@
 /-
-**`squared` finds an ellipse's own half axes**: what it gives of two half axes `u` and `w` is them turned together by an angle,
-`u cos + w sin` and `w cos - u sin`, which draw the same ellipse; square to each other, and the longer first.
+`squared`, an ellipse's half axes from any two ways of it: the two turned by one angle, square to each other, the longer first.
 -/
-import Proofs.Quadratic
+import Proofs.Half
+import Proofs.Moment
+import Proofs.Placed
 
 namespace LeanKernel
-open Surd
+open Real
 
-/-- Two half axes turned together, square to each other, the longer first. -/
-def Squared (u w U W : V3 ℝ) : Prop :=
-  ∃ co si : ℝ, co ^ 2 + si ^ 2 = 1 ∧ U = u.smul co + w.smul si ∧ W = w.smul co - u.smul si ∧ U.dot W = 0 ∧
-    W.dot W ≤ U.dot U
+/-- `U` and `W` are `u` and `w` turned by the angle of the cosine `c` and the sine `s`. -/
+def Rotated (u w U W : V3 ℝ) (c s : ℝ) : Prop :=
+  c ^ 2 + s ^ 2 = 1 ∧ U = V3.smul c u + V3.smul s w ∧ W = V3.smul c w + V3.smul (-s) u
 
-/-- Half axes turned together draw the same ellipse: each point of the one is a point of the other. -/
-theorem Squared.same {u w U W : V3 ℝ} (h : Squared u w U W) {c s : ℝ} (cs : c ^ 2 + s ^ 2 = 1) :
-    ∃ c' s' : ℝ, c' ^ 2 + s' ^ 2 = 1 ∧ u.smul c + w.smul s = U.smul c' + W.smul s' := by
-  obtain ⟨co, si, one, rfl, rfl, -, -⟩ := h
-  refine ⟨c * co + s * si, s * co - c * si, by linear_combination (co ^ 2 + si ^ 2) * cs + one, ?_⟩
-  refine V3.ext' ?_ ?_ ?_ <;> simp only [V3.smul, add_x, add_y, add_z, sub_x, sub_y, sub_z]
-  · linear_combination -(c * u.x + s * w.x) * one
-  · linear_combination -(c * u.y + s * w.y) * one
-  · linear_combination -(c * u.z + s * w.z) * one
+theorem V3.dot_self_nonneg (v : V3 ℝ) : 0 ≤ v.dot v := by simp only [V3.dot]; nlinarith [sq_nonneg v.x, sq_nonneg v.y, sq_nonneg v.z]
 
-/-- The longer first keeps them so: turned a quarter more, where the second is the longer. -/
-theorem squared_longer {u w U W : V3 ℝ} {co si : ℝ} (one : co ^ 2 + si ^ 2 = 1) (hU : U = u.smul co + w.smul si)
-    (hW : W = w.smul co - u.smul si) (o : U.dot W = 0) (swap : Bool) (hs : swap = true → U.dot U < W.dot W)
-    (hn : swap = false → W.dot W ≤ U.dot U) :
-    Squared u w (if swap then W else U) (if swap then ⟨-U.x, -U.y, -U.z⟩ else W) := by
-  cases swap
-  · exact ⟨co, si, one, hU, hW, o, hn rfl⟩
-  · refine ⟨-si, co, by linear_combination one, ?_, ?_, ?_, ?_⟩
-    · rw [hW]; apply V3.ext' <;> simp only [V3.smul, sub_x, sub_y, sub_z, add_x, add_y, add_z, ite_true] <;> ring
-    · rw [hU]; apply V3.ext' <;> simp only [V3.smul, sub_x, sub_y, sub_z, add_x, add_y, add_z, ite_true] <;> ring
-    · simp only [V3.dot, ite_true] at o ⊢; linear_combination -o
-    · have := hs rfl; simp only [V3.dot, ite_true] at this ⊢; linarith
-
-theorem shorter {U W : P3} (hU : U.Fit) (hW : W.Fit) :
-    ((U.dot U - W.dot W).sign < 0 ↔ U.real.dot U.real < W.real.dot W.real) := by
-  rw [sign_spec (sub_fit (fit_dot hU hU) (fit_dot hW hW)).1, val_sub, real_dot hU hU, real_dot hW hW]
-  rcases lt_trichotomy (U.real.dot U.real - W.real.dot W.real) 0 with k | k | k
-  · simp [sign_neg k]; linarith
-  · simp [k]; linarith
-  · simp [sign_pos k]; linarith
-
-/-- Kept or turned a quarter, by which is the longer. -/
-theorem longer_spec {U W : P3} (hU : U.Fit) (hW : W.Fit) {u w : V3 ℝ} {co si : ℝ} (one : co ^ 2 + si ^ 2 = 1)
-    (eU : U.real = u.smul co + w.smul si) (eW : W.real = w.smul co - u.smul si) (o : U.real.dot W.real = 0) {A B : P3}
-    (h : (if (U.dot U - W.dot W).sign < 0 then (W, -U) else (U, W)) = (A, B)) : A.Fit ∧ B.Fit ∧ Squared u w A.real B.real := by
-  split_ifs at h with c
-  · cases h
-    have := squared_longer one eU eW o true (fun _ => (shorter hU hW).1 c) (fun q => by cases q)
-    simp only [ite_true] at this
-    exact ⟨hW, fit_neg3 hU, by rw [real_neg3]; exact this⟩
-  · cases h
-    have := squared_longer one eU eW o false (fun q => by cases q) (fun _ => not_lt.1 fun k => c ((shorter hU hW).2 k))
-    simp only [Bool.false_eq_true, ite_false] at this
-    exact ⟨hU, hW, this⟩
-
-/-- **What `squared` gives of an ellipse's two half axes is its own half axes, the longer first.** -/
-theorem squared_spec {u w U W : P3} (hu : u.Fit) (hw : w.Fit) (h : squared u w = .ok (U, W)) :
-    U.Fit ∧ W.Fit ∧ Squared u.real w.real U.real W.real := by
-  unfold squared at h
-  by_cases z : (u.dot w).isZero = true
-  · rw [if_pos z] at h
-    have h := Except.ok.inj h
-    have o : u.real.dot w.real = 0 := by rw [← real_dot hu hw]; exact (isZero_spec (fit_dot hu hw)).1 z
-    exact longer_spec hu hw (co := 1) (si := 0) (by norm_num)
-      (by apply V3.ext' <;> simp [V3.smul, add_x, add_y, add_z]) (by apply V3.ext' <;> simp [V3.smul, sub_x, sub_y, sub_z]) o h
-  · rw [if_neg z] at h
-    have mf := fun {x y : Surd} (hx : x.Fit) (hy : y.Fit) => (mul_fit hx hy).1
-    have mv := fun {x y : Surd} (hx : x.Fit) (hy : y.Fit) => val_mul hx.real hy.real
-    have two : (2 : Surd).Fit := Surd.fit_ofRat 2
-    have v2 : (2 : Surd).val = 2 := by rw [show (2 : Surd) = Surd.ofRat 2 from rfl, Surd.val_ofRat]; norm_num
-    have fH := (sub_fit (fit_dot hu hu) (fit_dot hw hw)).1
-    have fd := mf two (fit_dot hu hw)
-    dsimp only at h
-    cases e1 : rootOf "an ellipse's axes" ((u.dot u - w.dot w) * (u.dot u - w.dot w) + 2 * u.dot w * (2 * u.dot w)) with
-    | error _ => rw [e1] at h; cases h
-    | ok R =>
-    rw [e1] at h
-    dsimp only [bind, Except.bind] at h
-    cases e2 : rootOf "an ellipse's axes" ((u.dot u - w.dot w + R) * (u.dot u - w.dot w + R) + 2 * u.dot w * (2 * u.dot w)) with
-    | error _ => rw [e2] at h; cases h
-    | ok L =>
-    rw [e2] at h
-    dsimp only [bind, Except.bind, pure, Except.pure] at h
-    have fR0 := (add_fit (mf fH fH) (mf fd fd)).1
-    obtain ⟨fR, vR⟩ := rootOf_spec fR0 e1
-    have fX := (add_fit fH fR).1
-    have fL0 := (add_fit (mf fX fX) (mf fd fd)).1
-    obtain ⟨fL, vL⟩ := rootOf_spec fL0 e2
-    have Li := inv_spec fL
-    have hH : (u.dot u - w.dot w).val = u.real.dot u.real - w.real.dot w.real := by
-      rw [val_sub, real_dot hu hu, real_dot hw hw]
-    have hD : (2 * u.dot w).val = 2 * u.real.dot w.real := by rw [mv two (fit_dot hu hw), v2, real_dot hu hw]
-    have d0 : u.real.dot w.real ≠ 0 := fun q => z ((isZero_spec (fit_dot hu hw)).2 (by rw [real_dot hu hw]; exact q))
-    have vX : (u.dot u - w.dot w + R).val = u.real.dot u.real - w.real.dot w.real + R.val := by rw [val_add, hH]
-    rw [val_add, mv fH fH, mv fd fd, hH, hD] at vR
-    rw [val_add, mv fX fX, mv fd fd, vX, hD] at vL
-    generalize hA : u.real.dot u.real = A at *
-    generalize hB : w.real.dot w.real = B at *
-    generalize hC : u.real.dot w.real = C at *
-    have RR : R.val ^ 2 = (A - B) ^ 2 + (2 * C) ^ 2 := by
-      rw [vR, Real.sq_sqrt (add_nonneg (mul_self_nonneg _) (mul_self_nonneg _))]; ring
-    have LL : L.val ^ 2 = (A - B + R.val) ^ 2 + (2 * C) ^ 2 := by
-      rw [vL, Real.sq_sqrt (add_nonneg (mul_self_nonneg _) (mul_self_nonneg _))]; ring
-    have L0 : L.val ≠ 0 := fun q => by
-      rw [q] at LL; nlinarith [sq_nonneg (A - B + R.val), sq_pos_of_ne_zero (mul_ne_zero (two_ne_zero (α := ℝ)) d0)]
-    have one : ((A - B + R.val) * L.inv.val) ^ 2 + (2 * C * L.inv.val) ^ 2 = 1 := by
-      rw [Li.2, mul_pow, mul_pow, ← add_mul, ← LL, inv_pow, mul_inv_cancel₀ (pow_ne_zero 2 L0)]
-    have fU0 := fit_add3 (fit_smul fX hu) (fit_smul fd hw)
-    have fW0 := fit_sub3 (fit_smul fX hw) (fit_smul fd hu)
-    have eU : (V3.smul L.inv (V3.smul (u.dot u - w.dot w + R) u + V3.smul (2 * u.dot w) w)).real =
-        u.real.smul ((A - B + R.val) * L.inv.val) + w.real.smul (2 * C * L.inv.val) := by
-      rw [real_smul Li.1 fU0, real_add, real_smul fX hu, real_smul fd hw, vX, hD]
-      apply V3.ext' <;> simp only [V3.smul, add_x, add_y, add_z] <;> ring
-    have eW : (V3.smul L.inv (V3.smul (u.dot u - w.dot w + R) w - V3.smul (2 * u.dot w) u)).real =
-        w.real.smul ((A - B + R.val) * L.inv.val) - u.real.smul (2 * C * L.inv.val) := by
-      rw [real_smul Li.1 fW0, real_sub3, real_smul fX hw, real_smul fd hu, vX, hD]
-      apply V3.ext' <;> simp only [V3.smul, sub_x, sub_y, sub_z] <;> ring
-    have o : (V3.smul L.inv (V3.smul (u.dot u - w.dot w + R) u + V3.smul (2 * u.dot w) w)).real.dot
-        (V3.smul L.inv (V3.smul (u.dot u - w.dot w + R) w - V3.smul (2 * u.dot w) u)).real = 0 := by
-      rw [eU, eW]
-      have turn : ∀ co si : ℝ, (u.real.smul co + w.real.smul si).dot (w.real.smul co - u.real.smul si) =
-          co * si * (w.real.dot w.real - u.real.dot u.real) + (co ^ 2 - si ^ 2) * u.real.dot w.real := fun co si => by
-        simp only [V3.dot, V3.smul, add_x, add_y, add_z, sub_x, sub_y, sub_z]; ring
-      rw [turn, hA, hB, hC]
-      linear_combination L.inv.val ^ 2 * C * RR
-    exact longer_spec (fit_smul Li.1 fU0) (fit_smul Li.1 fW0) one eU eW o (Except.ok.inj h)
+/-- **`squared` gives the half axes of the ellipse `c + cos θ u + sin θ w`**: `u` and `w` turned by one angle, square to
+each other, the longer first. -/
+theorem squared_spec {u w U W : P3} (hu : u.Fit) (hw : w.Fit) (e : squared u w = .ok (U, W)) :
+    U.Fit ∧ W.Fit ∧ (∃ c s, Rotated u.real w.real U.real W.real c s) ∧ U.real.dot W.real = 0 ∧
+      W.real.dot W.real ≤ U.real.dot U.real := by
+  have D : ∀ {p q : P3}, p.Fit → q.Fit → (V3.dot p q).Eq (p.real.dot q.real) := fun hp hq => ⟨fit_dot hp hq, real_dot hp hq⟩
+  -- The longer first: else turned on a right angle.
+  have L : ∀ {U0 W0 : P3}, U0.Fit → W0.Fit → (∃ c s, Rotated u.real w.real U0.real W0.real c s) →
+      U0.real.dot W0.real = 0 →
+      (if (V3.dot U0 U0 - V3.dot W0 W0).sign < 0 then (W0, -U0) else (U0, W0)) = (U, W) →
+      U.Fit ∧ W.Fit ∧ (∃ c s, Rotated u.real w.real U.real W.real c s) ∧ U.real.dot W.real = 0 ∧
+        W.real.dot W.real ≤ U.real.dot U.real := by
+    intro U0 W0 h1 h2 ⟨c, s, cs, eU, eW⟩ o k
+    have sg := ((D h1 h1).sub (D h2 h2)).neg_iff
+    split_ifs at k with l
+    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj k
+      refine ⟨h2, fit_neg3 h1, ⟨-s, c, by linear_combination cs, ?_, ?_⟩, ?_, ?_⟩
+      · rw [eW]; apply V3.ext' <;> simp only [V3.smul, V3.add_x, V3.add_y, V3.add_z] <;> ring
+      · rw [real_neg3, eU]; apply V3.ext' <;> simp only [V3.smul, V3.add_x, V3.add_y, V3.add_z] <;> ring
+      · rw [real_neg3]; simp only [V3.dot] at o ⊢; linear_combination -o
+      · have nn : ∀ v : V3 ℝ, (⟨-v.x, -v.y, -v.z⟩ : V3 ℝ).dot ⟨-v.x, -v.y, -v.z⟩ = v.dot v := fun v => by
+          simp only [V3.dot]; ring
+        rw [real_neg3, nn]; linarith [sg.1 l]
+    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj k
+      exact ⟨h1, h2, ⟨c, s, cs, eU, eW⟩, o, not_lt.1 fun k => l (sg.2 (by linarith))⟩
+  unfold squared at e
+  simp only at e
+  by_cases z : (V3.dot u w).isZero = true
+  · rw [if_pos z] at e
+    exact L hu hw ⟨1, 0, by norm_num, by apply V3.ext' <;> simp [V3.smul, V3.add_x, V3.add_y, V3.add_z],
+      by apply V3.ext' <;> simp [V3.smul, V3.add_x, V3.add_y, V3.add_z]⟩ ((D hu hw).isZero.1 z) (Except.ok.inj e)
+  rw [if_neg z] at e
+  have eh : (V3.dot u u - V3.dot w w).Eq (u.real.dot u.real - w.real.dot w.real) := (D hu hu).sub (D hw hw)
+  have ed : (2 * V3.dot u w).Eq (2 * u.real.dot w.real) := (show (2 : Surd).Eq 2 from Swing.two_eq).mul (D hu hw)
+  have d0 : 2 * u.real.dot w.real ≠ 0 := fun k => z ((D hu hw).isZero.2 (by linarith))
+  obtain ⟨ρ, eρ, -, e⟩ := root_run' ((eh.mul eh).add (ed.mul ed)) e
+  have ex := eh.add eρ
+  obtain ⟨l, el, -, e⟩ := root_run' ((ex.mul ex).add (ed.mul ed)) e
+  have li : l.inv.Eq _ := ⟨(Surd.inv_spec el.1).1, by rw [(Surd.inv_spec el.1).2, el.2]⟩
+  generalize hρ : √((u.real.dot u.real - w.real.dot w.real) * (u.real.dot u.real - w.real.dot w.real) +
+    2 * u.real.dot w.real * (2 * u.real.dot w.real)) = ρ' at ex li
+  have ρρ : ρ' * ρ' = (u.real.dot u.real - w.real.dot w.real) * (u.real.dot u.real - w.real.dot w.real) +
+      2 * u.real.dot w.real * (2 * u.real.dot w.real) := by
+    rw [← hρ]; exact Real.mul_self_sqrt (add_nonneg (mul_self_nonneg _) (mul_self_nonneg _))
+  generalize hx : u.real.dot u.real - w.real.dot w.real + ρ' = x at ex li
+  generalize hd : 2 * u.real.dot w.real = d at ed li d0
+  generalize hl : √(x * x + d * d) = l' at li
+  have ll : l' * l' = x * x + d * d := by
+    rw [← hl]; exact Real.mul_self_sqrt (add_nonneg (mul_self_nonneg _) (mul_self_nonneg _))
+  have l0 : l' ≠ 0 := fun k => d0 (by rw [k] at ll; nlinarith [sq_nonneg x, sq_nonneg d])
+  have F0 : ((u.smul (V3.dot u u - V3.dot w w + ρ) + w.smul (2 * V3.dot u w)).smul l.inv).Fit :=
+    fit_smul li.1 (fit_add3 (fit_smul ex.1 hu) (fit_smul ed.1 hw))
+  have G0 : ((w.smul (V3.dot u u - V3.dot w w + ρ) - u.smul (2 * V3.dot u w)).smul l.inv).Fit :=
+    fit_smul li.1 (fit_sub3 (fit_smul ex.1 hw) (fit_smul ed.1 hu))
+  have TU : ((u.smul (V3.dot u u - V3.dot w w + ρ) + w.smul (2 * V3.dot u w)).smul l.inv).real =
+      V3.smul (x * l'⁻¹) u.real + V3.smul (d * l'⁻¹) w.real := by
+    rw [real_smul li.1 (fit_add3 (fit_smul ex.1 hu) (fit_smul ed.1 hw)), real_add, real_smul ex.1 hu,
+      real_smul ed.1 hw, li.2, ex.2, ed.2]
+    apply V3.ext' <;> simp only [V3.smul, V3.add_x, V3.add_y, V3.add_z] <;> ring
+  have TW : ((w.smul (V3.dot u u - V3.dot w w + ρ) - u.smul (2 * V3.dot u w)).smul l.inv).real =
+      V3.smul (x * l'⁻¹) w.real + V3.smul (-(d * l'⁻¹)) u.real := by
+    rw [real_smul li.1 (fit_sub3 (fit_smul ex.1 hw) (fit_smul ed.1 hu)), real_sub3, real_smul ex.1 hw,
+      real_smul ed.1 hu, li.2, ex.2, ed.2]
+    apply V3.ext' <;> simp only [V3.smul, V3.add_x, V3.add_y, V3.add_z, V3.sub_x, V3.sub_y, V3.sub_z] <;> ring
+  refine L F0 G0 ⟨x * l'⁻¹, d * l'⁻¹, by field_simp; linear_combination -ll, TU, TW⟩ ?_ (Except.ok.inj e)
+  rw [TU, TW]
+  have dot_turn : ∀ (a b c f : ℝ), (V3.smul a u.real + V3.smul b w.real).dot (V3.smul c w.real + V3.smul f u.real) =
+      a * c * u.real.dot w.real + a * f * u.real.dot u.real + b * c * w.real.dot w.real + b * f * u.real.dot w.real :=
+    fun a b c f => by simp only [V3.dot, V3.smul, V3.add_x, V3.add_y, V3.add_z]; ring
+  rw [dot_turn]
+  rw [← hx] ; rw [← hd] at *
+  linear_combination (u.real.dot w.real * l'⁻¹ ^ 2) * ρρ
 
 end LeanKernel

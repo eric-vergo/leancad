@@ -243,6 +243,14 @@ def Along.first (a : Along) (from_ to : Turn) (turn : Val) : Val × Val × Val :
   let all := fun (a b c d e f : Val) => Val.sum [n * a, x * b, y * c, xx * d, yy * e, xy * f]
   (all turn c s cc ss cs, all c cc cs ccc css ccs, all s cs ss ccs sss css)
 
+/-- What the root comes to over the cosines from `lo` to `hi` on one half of the circle, `above` the line or below it, with a
+weight, or (`sine`) with the sine. -/
+def sweptHalf (p q r : Surd) (w : Weight) (sine above : Bool) (lo hi : Surd) : Res Val :=
+  if !sine then Val.swing w p q r lo hi else do
+    let up := if w == .cos then Face.rootFirst else Face.rootSum
+    let v := (← up p q r hi) - (← up p q r lo)
+    pure (if above then v else -v)
+
 /-- What the root comes to from one turn on to another, counter-clockwise and less than all round, with a weight, and
 (`sine`) with the sine: of no weight but the cosine. -/
 def swept (p q r : Surd) (w : Weight) (sine : Bool) : Nat → Turn → Turn → Res Val
@@ -250,14 +258,11 @@ def swept (p q r : Surd) (w : Weight) (sine : Bool) : Nat → Turn → Turn → 
   | fuel + 1, a, b => do
     -- (As far as the sine is of one sign the cosine tells the angle.)
     let above := a.2.sign > 0 || a.2.isZero && a.1.sign > 0
-    let there := if above then b.2.sign ≥ 0 && Surd.lt b.1 a.1 else (b.2.sign < 0 || b.1 = 1) && Surd.lt a.1 b.1
+    let there := if above then b.2.sign ≥ 0 && Surd.lt b.1 a.1 else (b.2.sign < 0 || b.1 == 1) && Surd.lt a.1 b.1
     let stop : Surd := if there then b.1 else if above then -1 else 1
     let (lo, hi) := if above then (stop, a.1) else (a.1, stop)
-    let here ← if !sine then Val.swing w p q r lo hi else do
-      let up := if w == .cos then Face.rootFirst else Face.rootSum
-      let v := (← up p q r hi) - (← up p q r lo)
-      pure (if above then v else -v)
-    if there || b = (stop, 0) then return here
+    let here ← sweptHalf p q r w sine above lo hi
+    if there || b.1 == stop && b.2.isZero then return here
     return here + (← swept p q r w sine fuel (stop, 0) b)
 
 /-- A run by the points it goes through, and its ends if it does not close. -/
