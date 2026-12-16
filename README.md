@@ -182,6 +182,8 @@ Proved, on Lean's three standard axioms (`proofs/`):
   however many bits it is asked for.
 - `Val.add_spec`, `sub_spec`, `mul_spec`, `encloseTo_spec`: measures in closed form, of `π`, arc cosines and logarithms, add and
   multiply as the reals they are, and lie in their enclosures.
+- `hull_holds`, `slidHull_holds`: what `hull` makes holds the convex hull of its points, and what `slidHull` makes holds every
+  place a corner passes as it slides (that neither is any larger is not proved yet).
 - `Val.isZero_spec`: a measure that the kernel says is nothing is nothing, so that a test holding a volume or an area to its
   formula holds it exactly. `noTurn_spec`: a sum of whole multiples of arc and area cosines is nothing where their turns come
   round to one and it lies within less than a turn of nothing; `related_spec`, `inSpan_spec`: one of rational multiples is,

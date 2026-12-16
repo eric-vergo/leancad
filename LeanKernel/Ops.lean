@@ -548,7 +548,8 @@ def rounding (l : List (P2 × Surd)) : Res (P2 × List Leg) := do
 
 /-- The least convex solid that holds some points, not all in one plane. -/
 def hull (points : List P3) : Solid :=
-  let points := points.foldl (fun acc p => if acc.contains p then acc else p :: acc) ([] : List P3)
+  -- (Twins told apart as they are written: a pair of the same point gives no plane, whichever way it is written.)
+  let points := points.foldl (fun acc p => if acc.any (fun q => decide (q = p)) then acc else p :: acc) ([] : List P3)
   let planes := (Brep.pairs points).flatMap fun (p, q) => points.filterMap fun r =>
     let n := (q - p).cross (r - p)
     if n.isZero then none else
