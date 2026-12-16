@@ -435,6 +435,17 @@ def Section.meet (a2 : Surd) (s t : Section) : Res (Option (List (Surd × Surd))
 /-- A point carried along `a` to the plane `n · x = d`; a way, with `d` none, to the way along the plane it is drawn to. -/
 def _root_.LeanKernel.V3.drawn (n : P3) (d : Surd) (a p : P3) : P3 := p - a.smul ((n.dot p - d) / n.dot a)
 
+/-- The line two planes cross in, if they are not along each other. -/
+def planePlane (n : P3) (d : Surd) (m : P3) (e : Surd) : List Curve :=
+  let v := n.cross m
+  if v.isZero then [] else [.line (((m.cross v).smul d + (v.cross n).smul e).smul (1 / v.dot v)) (v.smul (1 / v.lead.abs))]
+
+/-- The circle a plane and a ball cross in, if they do more than touch. -/
+def planeSphere (n : P3) (d : Surd) (c : P3) (r2 : Surd) : Res (List Curve) :=
+  let s := n.dot c - d
+  let off := r2 - s * s / n.dot n
+  if off.sign ≤ 0 then .ok [] else (Curve.mkCircle (c - n.smul (s / n.dot n)) n off).map ([·])
+
 /-- The curves two different surfaces cross in; none where they are not all lines, circles and
 ellipses, or not known here. -/
 def crossings (s t : Surf) : Res (Option (List Curve)) := do
@@ -445,12 +456,6 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
     if sg = 0 then return some [← of 0]
     let r ← rootOf what off2
     return some [← of r, ← of (-r)]
-  let planeSphere := fun (n : P3) (d : Surd) (c : P3) (r2 : Surd) => do
-    let n2 := n.dot n
-    let s := n.dot c - d
-    let off := r2 - s * s / n2
-    if off.sign ≤ 0 then return some []
-    return some [← Curve.mkCircle (c - n.smul (s / n2)) n off]
   let line := fun (p v : P3) => (.ok (.line p v) : Res Curve)
   -- A plane aslant across a surface turned about `a`: by its line of steepest rise `g` there.
   let aslant := fun (n : P3) (d : Surd) (s : Surf) (c a : P3) => do
@@ -502,12 +507,8 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
       fun off => line c (g + b.smul off)
   let go := fun (s t : Surf) => (do
     match s, t with
-    | .plane n d, .plane m e =>
-      let v := n.cross m
-      if v.isZero then return some []
-      let p := ((m.cross v).smul d + (v.cross n).smul e).smul (v.dot v).inv
-      return some [.line p (v.smul v.lead.abs.inv)]
-    | .plane n d, .sphere c r2 => planeSphere n d c r2
+    | .plane n d, .plane m e => return some (planePlane n d m e)
+    | .plane n d, .sphere c r2 => return some (← planeSphere n d c r2)
     | .plane n d, .cyl c a r2 =>
       if !(n.dot a).isZero then return ← cylAslant n d c a r2
       let n2 := n.dot n
@@ -531,7 +532,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
     | .plane n d, .egg c u v w =>
       -- The circle of the ball that is stretched to it, stretched.
       let put := fun (p : P3) => u.smul p.x + v.smul p.y + w.smul p.z
-      let l ← planeSphere (vec (n.dot u) (n.dot v) (n.dot w)) (d - n.dot c) (vec 0 0 0) 1
+      let l := some (← planeSphere (vec (n.dot u) (n.dot v) (n.dot w)) (d - n.dot c) (vec 0 0 0) 1)
       return l.map fun l => l.filterMap fun
         | .circle o _ a b _ => some (.ellipse (c + put o) (put a) (put b))
         | _ => none
@@ -565,7 +566,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
     | .sphere c r2, .sphere c' r2' =>
       let n := c' - c
       if n.isZero then return some []
-      planeSphere (n.smul 2) (r2 - r2' + c'.dot c' - c.dot c) c r2
+      return some (← planeSphere (n.smul 2) (r2 - r2' + c'.dot c' - c.dot c) c r2)
     | .cyl c a r2, .cyl c' a' r2' =>
       let w := c' - c
       if !a.parallel a' then
