@@ -183,6 +183,13 @@ jobs:
           cargo run --release --manifest-path harness/draw/Cargo.toml
           python3 ../leancad/.github/page.py
 
+      # A failure here leaves the docs page out, but the results are still published.
+      - name: The documentation page
+        if: ${{ !cancelled() && steps.run.outcome == 'success' && github.ref == 'refs/heads/main' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 leancad/.github/docs.py brep-bench/site
+
       - uses: actions/upload-pages-artifact@v5
         id: pages
         if: ${{ !cancelled() && steps.run.outcome == 'success' && github.ref == 'refs/heads/main' }}
