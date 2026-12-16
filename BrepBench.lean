@@ -178,6 +178,8 @@ import BrepBench.fillet.rounded_block_top_rim
 import BrepBench.fillet.slab_half_round
 import BrepBench.fillet.sliver_strip
 import BrepBench.fillet.square_boss_root_mixed_corners
+import BrepBench.geometry.elliptic_cylinder
+import BrepBench.geometry.elliptic_hole
 import BrepBench.geometry.horn_torus
 import BrepBench.geometry.hyperboloid
 import BrepBench.geometry.hyperboloid_of_two_sheets
@@ -348,12 +350,14 @@ import BrepBench.swept.box_slid_along_its_face
 import BrepBench.swept.box_slid_aslant
 import BrepBench.swept.bull_nose_along_line_arc_line
 import BrepBench.swept.bull_nose_swung_partway_into_ring_sector
+import BrepBench.swept.core_drill_pushed_aslant_through_plate
 import BrepBench.swept.cube_spun_on_its_diagonal_inside_a_block
 import BrepBench.swept.domed_mill_swung_partway_into_ring_sector
 import BrepBench.swept.drill_pushed_through_plate
 import BrepBench.swept.drill_swung_partway_into_ring_sector
 import BrepBench.swept.drum_pushed_through_plate
 import BrepBench.swept.drum_swung_partway_into_ring_sector
+import BrepBench.swept.ellipsoid_pushed_aslant_through_plate
 import BrepBench.swept.end_mill_slid_across_block
 import BrepBench.swept.end_mill_turned_about_a_line_through_its_end
 import BrepBench.swept.half_drum_swung_partway_into_ring_sector
@@ -640,6 +644,8 @@ def all : List Case := case_files
   fillet.slab_half_round
   fillet.sliver_strip
   fillet.square_boss_root_mixed_corners
+  geometry.elliptic_cylinder
+  geometry.elliptic_hole
   geometry.horn_torus
   geometry.hyperboloid
   geometry.hyperboloid_of_two_sheets
@@ -810,12 +816,14 @@ def all : List Case := case_files
   swept.box_slid_aslant
   swept.bull_nose_along_line_arc_line
   swept.bull_nose_swung_partway_into_ring_sector
+  swept.core_drill_pushed_aslant_through_plate
   swept.cube_spun_on_its_diagonal_inside_a_block
   swept.domed_mill_swung_partway_into_ring_sector
   swept.drill_pushed_through_plate
   swept.drill_swung_partway_into_ring_sector
   swept.drum_pushed_through_plate
   swept.drum_swung_partway_into_ring_sector
+  swept.ellipsoid_pushed_aslant_through_plate
   swept.end_mill_slid_across_block
   swept.end_mill_turned_about_a_line_through_its_end
   swept.half_drum_swung_partway_into_ring_sector

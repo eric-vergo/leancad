@@ -196,6 +196,32 @@ def heightTurn (o a : P3) (len : Surd) (c : Coedge) : Val :=
       | _ => flat
     if (a.dot (u.cross w)).sign < 0 then -v else v
 
+/-- The integral of the height above `c` along an edge on the elliptic cylinder of `u` and `w`, over the length of its section:
+`√(|u|² sin² θ + |w|² cos² θ) dθ`, `u` and `w` taken square to each other. -/
+def heightAlong (c u w : P3) (e : Coedge) : Res Val := do
+  let some (m, u', w') := e.edge.curve.frame? | return 0
+  let axis := u.cross w
+  let (u, w) ← if (u.dot w).isZero then pure (u, w) else do
+    let (h, d) := (u.dot u - w.dot w, 2 * u.dot w)
+    let x := h + (← rootOf "an ellipse's axes" (h * h + d * d))
+    let l ← rootOf "an ellipse's axes" (x * x + d * d)
+    pure ((u.smul x + w.smul d).smul l.inv, (w.smul x - u.smul d).smul l.inv)
+  let (p, r) := (w.dot w - u.dot u, u.dot u)
+  let len ← rootOf "an elliptic cylinder's axis" (axis.dot axis)
+  -- (The edge is in a plane, which tells how high it is at an angle.)
+  let n := u'.cross w'
+  let at_ := fun (v : P3) => n.dot v * len / n.dot axis
+  let on := ((axis.dot n).sign > 0) == e.fwd
+  let (flat, cos, sin) ← match e.ends with
+    | none => do pure (2 * (← Val.swing .one p 0 r (-1) 1), 0, 0)
+    | some (a, b) => do
+      let turn := fun (p : P3) => let d := p - c; ((d.dot u / u.dot u, d.dot w / w.dot w) : Turn)
+      let (a, b) := if on then (turn a, turn b) else (turn b, turn a)
+      let (flat, sin) ← swept p 0 r .one 4 a b
+      pure (flat, (← swept p 0 r .cos 4 a b).1, sin)
+  let v := Val.ofSurd (at_ (m - c)) * flat - Val.ofSurd (at_ u) * cos - Val.ofSurd (at_ w) * sin
+  return if on then v else -v
+
 /-- A run of a loop along one crossing of two surfaces, with its ends if it does not close. -/
 structure Run where
   arc : Arc
@@ -520,7 +546,8 @@ def measure (f : Face) : Res Part := do
     let a := u.cross w
     let len ← rootOf "an elliptic cylinder's axis" (a.dot a)
     -- (x - c) · n dA is |u × w| to a radian and a length.
-    return ⟨vector, none, -(Val.ofSurd len * Val.sum (all.map (heightTurn c a len))), c, bands (f.loops.map (round a)) false⟩
+    let area := do return signed f.out (-(Val.sum (← all.mapM (heightAlong c u w))))
+    return ⟨vector, area.toOption, -(Val.ofSurd len * Val.sum (all.map (heightTurn c a len))), c, bands (f.loops.map (round a)) false⟩
   | .egg c u v w =>
     if !all.isEmpty then throw "an ellipsoid's face with edges is not measured"
     let size := (u.cross v).dot w

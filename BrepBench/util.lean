@@ -222,6 +222,9 @@ def crossedBars (r R c sin : Surd) : Val × Val × Val :=
 def saddleDrum : Solid :=
   drill 0 0 8 0 15 ∩ prim [(.saddle (vec 0 0 10) (vec 10 0 0) (vec 0 10 0) (vec 0 0 12.5), false)] none
 
+/-- How long the ellipse is whose half axes' squares are `a2` and `b2`: `∫ √(a² sin² θ + b² cos² θ) dθ` all round. -/
+def ellipseLength (a2 b2 : Surd) : Val := 2 * (Val.swing .one (b2 - a2) 0 a2 (-1) 1).toOption.getD 0
+
 /-- The part of a ball's skin of radius `R` outside a bore of radius `r` whose axis is `d` beside its middle, `d < r`. Each cap the
 bore takes is `∮ R (R - z) dφ` round its rim, `φ` the angle about the middle: over the bore's own angle `θ` that goes by half of
 `1 + (r² - d²) / (r² + d² + 2 r d cos θ)`, and `z = √(R² - r² - d² - 2 r d cos θ)`. -/
