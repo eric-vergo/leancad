@@ -1,11 +1,33 @@
-/-
-The sign of a number with nested square roots is the sign of the real number it denotes.
-
-Its square roots are ordered: each is of numbers whose roots come before it. So the last of them appears in none of
-the coefficients beside it, and `a² - b² r` has one root fewer than `a + b√r`. Most of this file shows that sums and
-products preserve the ordering.
--/
 import Proofs.Sign
+
+/-!
+# Nested square roots
+
+This file proves that the sign of a number with nested square roots is the sign of the real number it denotes.
+
+## Main definitions
+
+* `LeanKernel.Surd.roots`: the numbers under the square roots of a number, including those under nested ones.
+* `LeanKernel.Surd.Fit`: the square roots of a number are ordered, each is of a positive number, and no integer under
+  a square root is zero.
+
+## Main statements
+
+* `LeanKernel.Surd.sign_spec`: the sign test is correct, however deeply the square roots are nested.
+* `LeanKernel.Surd.beq_spec`: two numbers compare equal exactly when they are equal.
+* `LeanKernel.Surd.inv_spec`: the reciprocal of a number is the reciprocal of the real it denotes.
+* `LeanKernel.Surd.sqrt_spec`, `LeanKernel.Surd.root_spec`: square roots are true square roots.
+
+## Implementation notes
+
+The square roots of a number are ordered, and each is of numbers whose roots come before it. So the last of them
+appears in none of the coefficients beside it, and $a^2 - b^2 r$ has one root fewer than $a + b\sqrt{r}$. Most of this
+file shows that sums and products preserve the ordering.
+
+## Tags
+
+nested radical, square root, sign, field tower, exact arithmetic
+-/
 
 namespace LeanKernel.Surd
 
@@ -115,7 +137,7 @@ theorem before_total {r s : Surd} (h : r ≠ s) (n : ¬ before r s = true) : bef
 
 /-! ### The square roots of a number -/
 
-/-- The numbers under its square roots, including those under nested ones. -/
+/-- The numbers under the square roots of a number, including those under nested ones. -/
 def roots : Surd → Finset Surd
   | flat _ => ∅
   | ext a b r => insert r (a.roots ∪ b.roots ∪ r.roots)
@@ -143,7 +165,8 @@ theorem depth_roots {x g : Surd} (h : g ∈ x.roots) : g.depth < x.depth := by
 
 theorem before_of_root {r g : Surd} (h : g ∈ r.roots) : before g r = true := before_iff.2 (.inl (depth_roots h))
 
-/-- Its square roots are ordered, each is of a positive number, and no integer under a square root is zero. -/
+/-- A number is fit when its square roots are ordered, each is of a positive number, and no integer under a square
+root is zero. -/
 def Fit : Surd → Prop
   | flat x => x.Fit
   | ext a b r => a.Fit ∧ b.Fit ∧ r.Fit ∧ 0 < r.val ∧ ∀ g ∈ a.roots ∪ b.roots, before g r = true
@@ -266,7 +289,7 @@ theorem sub_fit {x y : Surd} (hx : x.Fit) (hy : y.Fit) : (x - y).Fit ∧ (x - y)
 
 /-! ### Products -/
 
-/-- The roots left after one step: `√r` drops out, and no remaining root comes after it. -/
+/-- The roots left after one step are fewer. `√r` drops out, and no remaining root comes after it. -/
 theorem card_below {U V : Finset Surd} {r : Surd} (n : ℕ) (hr : r ∈ U) (hV : V ⊆ U) (o : ∀ g ∈ V, before g r = true)
     (h : U.card ≤ n + 1) : V.card ≤ n := by
   have : V ⊂ U := ⟨hV, fun k => before_irrefl r (o r (k hr))⟩
@@ -287,7 +310,7 @@ theorem mulIn_fit (n : ℕ) (x y : Surd) (hx : x.Fit) (hy : y.Fit) (h : (x.roots
       | ext c d s => exact absurd (e ▸ Finset.mem_union_right _ (mem_ext.2 (.inl rfl))) (Finset.notMem_empty s)
     | ext a b r => exact absurd (e ▸ Finset.mem_union_left _ (mem_ext.2 (.inl rfl))) (Finset.notMem_empty r)
   | succ n ih =>
-    -- Where `√s` is the last root, each coefficient beside it is multiplied by the whole of the other factor.
+    -- When `√s` is the last root, each coefficient beside it is multiplied by the whole of the other factor.
     have last : ∀ {x c d s : Surd}, x.Fit → (ext c d s).Fit → (∀ g ∈ x.roots, before g s = true) →
         (x.roots ∪ (ext c d s).roots).card ≤ n + 1 → ∀ {l m : Surd},
         ((x.roots ∪ c.roots).card ≤ n → l.Fit ∧ l.roots ⊆ x.roots ∪ c.roots) →
@@ -334,7 +357,7 @@ theorem mulIn_fit (n : ℕ) (x y : Surd) (hx : x.Fit) (hy : y.Fit) (h : (x.roots
         split_ifs with e k
         · subst e
           have mr : r ∈ (ext a b r).roots ∪ (ext c d r).roots := Finset.mem_union_left _ (mem_ext.2 (.inl rfl))
-          -- Everything in the coefficients of `√r`, and everything under it.
+          -- We collect everything in the coefficients of `√r`, and everything under it.
           have all : ∀ V : Finset Surd, V ⊆ a.roots ∪ b.roots ∪ (c.roots ∪ d.roots) ∪ r.roots →
               (∀ g ∈ V, before g r = true) ∧ V ⊆ (ext a b r).roots ∪ (ext c d r).roots := by
             intro V hV
@@ -467,7 +490,8 @@ theorem between_spec (p : ℕ) {x : Surd} (h : x.Real) :
     generalize (b.between p).2 = d at hb
     generalize (a.between p).1 = e at ha
     generalize (a.between p).2 = f at ha
-    -- A product of two numbers, each in an interval, lies between the least and greatest of the four endpoint products.
+    -- A product of two numbers, each in an interval, lies between the least and greatest of the four endpoint
+    -- products.
     have corner : ∀ (x y c d u v lo hi : ℝ), c ≤ x → x ≤ d → u ≤ y → y ≤ v → lo ≤ c * u → lo ≤ c * v → lo ≤ d * u →
         lo ≤ d * v → c * u ≤ hi → c * v ≤ hi → d * u ≤ hi → d * v ≤ hi → lo ≤ x * y ∧ x * y ≤ hi := by
       intro x y c d u v lo hi h1 h2 h3 h4 l1 l2 l3 l4 m1 m2 m3 m4
@@ -503,7 +527,7 @@ theorem between_spec (p : ℕ) {x : Surd} (h : x.Real) :
       push_cast at this
       linarith [ha.2]
 
-/-- Whatever sign `p` bits determine is correct. -/
+/-- Whatever sign is determined with `p` bits is correct. -/
 theorem signBy_spec (p : ℕ) {x : Surd} {s : ℤ} (hx : x.Real) (h : signBy p x = some s) :
     s = (SignType.sign x.val : ℤ) := by
   have b := between_spec p hx
@@ -651,7 +675,7 @@ theorem invIn_spec (n : ℕ) {x : Surd} (hx : x.Fit) (h : x.roots.card ≤ n) :
         have cv : (ext a (-b) r).val = a.val - b.val * √r.val := by simp only [val, val_neg]; ring
         rw [cv]; field_simp
 
-/-- The reciprocal of a number is the reciprocal of the real it denotes, and zero for zero. -/
+/-- The reciprocal of a number is the reciprocal of the real it denotes, and it is zero for zero. -/
 theorem inv_spec {x : Surd} (h : x.Fit) : x.inv.Fit ∧ x.inv.val = x.val⁻¹ :=
   let i := invIn_spec _ h (card_roots x); ⟨i.1, i.2.1⟩
 
@@ -875,7 +899,7 @@ theorem rootIn_spec (n : ℕ) {x y : Surd} (hx : x.Fit) (h : rootIn n x = some y
       field_simp
       rw [te]; ring
 
-/-- A square root the kernel finds is the true square root, and of a nonnegative number. -/
+/-- A square root that the kernel finds is the true square root, and it is of a nonnegative number. -/
 theorem sqrt_spec {x y : Surd} (hx : x.Fit) (h : x.sqrt? = some y) : y.Fit ∧ y.val = √x.val ∧ 0 ≤ x.val := by
   cases x with
   | flat x =>
@@ -927,7 +951,7 @@ theorem content_spec {x : Surd} (h : x.content = 0) : x.val = 0 := by
     have g := gcd_mkRat_zero h
     simp only [val]; rw [iha g.1, ihb g.2]; ring
 
-/-- The square root, kept as a new root where there is no other way to write it, is still the square root of the
+/-- Where there is no other way to write a square root, it is kept as a new root. It is still the square root of the
 real. -/
 theorem root_spec {x y : Surd} (hx : x.Fit) (h : x.root? = some y) : y.Fit ∧ y.val = √x.val ∧ 0 ≤ x.val := by
   unfold root? at h

@@ -25,7 +25,7 @@ open MeasureTheory Set intervalIntegral Real
 
 namespace LeanKernel
 
-/-- `x.Eq v` says that `x` is a number the kernel has computed and that `v` is its real value. -/
+/-- `x.Eq v` holds when `x` is a number the kernel has computed and that `v` is its real value. -/
 def Surd.Eq (x : Surd) (v : ℝ) : Prop := x.Fit ∧ x.val = v
 
 theorem eqOf (q : ℚ) : (Surd.ofRat q).Eq q := ⟨Surd.fit_ofRat q, Surd.val_ofRat q⟩
@@ -92,7 +92,7 @@ namespace Swing
 def Fit (x : Swing) : Prop := x.p.Fit ∧ x.q.Fit ∧ x.r.Fit ∧ x.lo.Fit ∧ x.hi.Fit ∧ -1 ≤ x.lo.val ∧ x.lo.val ≤ x.hi.val ∧ x.hi.val ≤ 1 ∧
   ∀ k, x.weight = .«over» k → k.Fit ∧ 1 < k.val
 
-/-- `x.Told n` says that `n` bits are enough to distinguish the `k` of `x` from 1. -/
+/-- `x.Told n` holds when `n` bits are enough to distinguish the `k` of `x` from 1. -/
 def Told (x : Swing) (n : ℕ) : Prop := ∀ k, x.weight = .«over» k → 0 < (Fix.ofRat (3 * n) (Iv.ofSurd (k - 1) (3 * n)).lo).lo
 
 variable {x : Swing} {n : ℕ}

@@ -7,7 +7,7 @@ import Mathlib.Tactic
 /-!
 # Deciding a recipe from known sides
 
-This file proves that what the kernel decides about a recipe from the sides it knows (`Brep.tell`, `settle`, `idle`,
+This file proves that what the kernel decides about a recipe from the known sides (`Brep.tell`, `settle`, `idle`,
 `faceAt`) holds for the recipe's point set, whatever the unknown sides are. It also holds as a statement about the
 point set's frontier.
 
@@ -223,7 +223,7 @@ theorem frontier_congr {A B : Set X} {x : X} (h : ∀ᶠ y in 𝓝 x, (y ∈ A �
     exact ⟨(m.1.and_eventually h).mono fun y k => k.2.1 k.1, (m.2.and_eventually h).mono fun y k n => k.1 (k.2.2 n)⟩
   exact ⟨g h, g (h.mono fun _ k => k.symm)⟩
 
-/-- Near `x`, the sides of every surface except `i` are as `within` says. -/
+/-- Near `x`, the sides of every surface except `i` are as `within` records. -/
 def Near (sides : ℕ → Set X) (within : ℕ → Option Bool) (i : ℕ) (x : X) : Prop :=
   ∀ᶠ y in 𝓝 x, ∀ j v, j ≠ i → within j = some v → (y ∈ sides j ↔ v = true)
 
@@ -306,7 +306,7 @@ theorem faceAt_none_told {sides : ℕ → Set X} {r : Rule} {n i : ℕ} {within 
   | false => rw [v] at k; rw [frontier_congr (B := ∅) (k.mono fun y z => by simpa using z)]; simp
 
 /-- Where `faceAt` finds a face, the solid's boundary is the surface, with the solid inside or outside it as
-`faceAt` says. -/
+`faceAt` determines. -/
 theorem faceAt_some {sides : ℕ → Set X} {r : Rule} {n i : ℕ} {within : ℕ → Option Bool} {x : X} {v : Bool}
     (hn : ∀ i ∈ r.uses, i < n) (h : Near sides within i x) (e : faceAt r n i within = some (some v)) :
     (x ∈ frontier (body sides r) ↔ x ∈ frontier (sides i)) ∧ ∀ᶠ y in 𝓝 x, (y ∈ body sides r ↔ (y ∈ sides i ↔ v = true)) := by

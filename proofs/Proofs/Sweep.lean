@@ -81,7 +81,7 @@ theorem neg_before {f : ℝ → ℝ} {t a : ℝ} (h : HasDerivAt f a t) (zero : 
   exact absurd this (not_lt.2 (div_nonpos_of_nonneg_of_nonpos (not_lt.1 hn) neg.le))
 
 /-- Consider an edge of a body that is the set where two functions are both nonpositive. If the point enters the body
-in neither time direction, then zero lies between the two rates, endpoints included. A test that asks for one positive
+in neither time direction, then zero lies between the two rates, endpoints included. A test that requires one positive
 and one negative rate misses the remaining cases. -/
 theorem edge {f g : ℝ → ℝ} {t a b : ℝ} (hf : HasDerivAt f a t) (hg : HasDerivAt g b t) (f0 : f t = 0) (g0 : g t = 0)
     (out : ∀ᶠ s in nhds t, 0 ≤ max (f s) (g s)) : a * b ≤ 0 := by

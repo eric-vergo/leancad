@@ -31,7 +31,7 @@ interval arithmetic, enclosure, arc tangent, Machin's formula, alternating serie
 
 namespace LeanKernel.Iv
 
-/-- `a.Holds x` says that the number `x` is in the enclosure `a`. -/
+/-- `a.Holds x` holds when the number `x` is in the enclosure `a`. -/
 def Holds (a : Iv) (x : ℝ) : Prop := (a.lo : ℝ) ≤ x ∧ x ≤ a.hi
 
 theorem mkRat_real (a : ℤ) (n : ℕ) : ((mkRat a (2 ^ n) : ℚ) : ℝ) = a / 2 ^ n := by

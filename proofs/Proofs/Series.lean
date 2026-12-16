@@ -33,7 +33,7 @@ namespace LeanKernel
 
 namespace Fix
 
-/-- `a.Holds b x` says that `x` lies between the two endpoints of `a`. -/
+/-- `a.Holds b x` holds when `x` lies between the two endpoints of `a`. -/
 def Holds (b : ℕ) (a : Fix) (x : ℝ) : Prop := (a.lo : ℝ) ≤ x * 2 ^ b ∧ x * 2 ^ b ≤ a.hi
 
 variable {b : ℕ} {u v : Fix} {x y : ℝ}

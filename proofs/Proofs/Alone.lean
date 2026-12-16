@@ -4,9 +4,9 @@ import Proofs.Side
 /-!
 # Isolated vertices
 
-This file proves that two vertices coincide when `Brep.alone` says so. Between two points, each surface's polynomial
-changes by a slope that the interval enclosure of its gradient contains, and no direction from one point to the other
-is level on all three surfaces.
+This file proves that two vertices coincide when `Brep.alone` returns `true`. Between two points, each surface's
+polynomial changes by a slope that the interval enclosure of its gradient contains, and no direction from one point to
+the other is level on all three surfaces.
 
 ## Main definitions
 
@@ -36,7 +36,7 @@ noncomputable instance : Arith Secant where
   mul a b := ⟨a.p * b.p, a.q * b.q, a.g.smul b.p + b.g.smul a.q⟩
   of a := ⟨a.val, a.val, ⟨0, 0, 0⟩⟩
 
-/-- `Slope.Tells d a b` says that the interval slope `a` encloses both values of `b` and its secant slope, which is the
+/-- `Slope.Tells d a b` holds when the interval slope `a` encloses both values of `b` and its secant slope, which is the
 slope between two points `d` apart. -/
 def Slope.Tells (d : V3 ℝ) (a : Brep.Slope) (b : Secant) : Prop :=
   a.at_.Holds b.p ∧ a.at_.Holds b.q ∧ a.d.Rel Iv.Holds b.g ∧ b.p - b.q = b.g.dot d
@@ -81,8 +81,8 @@ theorem second_alike : Alike (fun (a : Secant) (b : ℝ) => a.q = b) where
   mul h k := congrArg₂ (· * ·) h k
   of _ := rfl
 
-/-- Two points of a box that lie on all the surfaces are equal when the kernel says the surfaces meet only once
-there. -/
+/-- Two points of a box that lie on all the surfaces are equal when the kernel determines that the surfaces meet only
+once there. -/
 theorem alone_spec {l : List Surf} (hl : ∀ s ∈ l, s.Fit) {b : Box} (h : Brep.alone l b = true) {p q : V3 ℝ}
     (hp : b.ivs.Rel Iv.Holds p) (hq : b.ivs.Rel Iv.Holds q) (zp : ∀ s ∈ l, s.poly p = 0) (zq : ∀ s ∈ l, s.poly q = 0) : p = q := by
   let d : V3 ℝ := ⟨p.x - q.x, p.y - q.y, p.z - q.z⟩

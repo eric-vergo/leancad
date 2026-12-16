@@ -70,7 +70,7 @@ def _root_.LeanKernel.besideOf (u w : P3) (s : Surd) : Res (Val × Val) := do
 /-- Half the integral of `x × dx` along the coedge `c`. -/
 def moment (c : Coedge) : Res (V3 Val) := do
   if let .traced g := c.edge.curve then
-    -- We approximate it by the chords between the curve's points, since it only tells one side from the other.
+    -- We approximate it by the chords between the curve's points, since it is only used to distinguish the two sides.
     let some (.t a, .t b) := c.edge.ends | throw "an arc with no ends"
     let l := g.part (Surd.float a) (Surd.float b)
     let one := fun ((p, _), (q, _)) => (p.cross (q - p) : F3)
@@ -532,7 +532,7 @@ def ballRim (r : Surd) (o k : P3) (c : Coedge) : Res Val := do
 /-- Whether the loop `l` winds around the axis `a`. -/
 def round (a : P3) (l : List Coedge) : Bool := !((Val.sum (l.map (turnAbout a))).terms.isEmpty)
 
-/-- The number of faces on a tube. Loops that wind around the tube bound the faces in pairs, and `round` says which loops
+/-- The number of faces on a tube. Loops that wind around the tube bound the faces in pairs, and `round` records which loops
 do. -/
 def bands (round : List Bool) (tip : Bool) : Int :=
   if round.isEmpty then 1 else
@@ -736,7 +736,7 @@ def measure (f : Face) : Res Part := do
   if !traced.isEmpty && !(f.surf matches .cyl .. | .cone .. | .sphere .. | .saddle ..) then
     throw s!"a {f.surf.kind}'s face with a crossing for an edge is not measured"
   let all := crossings.flatMap (·.1)
-  -- The total turn of a loop's edges about an axis, which is zero or a full turn, tells whether the loop winds around it.
+  -- The total turn of a loop's edges about an axis, which is zero or a full turn, determines whether the loop winds around it.
   let vs ← f.loops.mapM loopMoment
   let vector : V3 Val := ⟨Val.sum (vs.map (·.x)), Val.sum (vs.map (·.y)), Val.sum (vs.map (·.z))⟩
   match f.surf with

@@ -203,7 +203,7 @@ def pieces (g : Curve) (reach : List Place) : Option (List Box) :=
       [(cos, sin), (-cos, -sin)].map fun (x, y) =>
         box (c.x + u.x * x + w.x * y) (c.y + u.y * x + w.y * y) (c.z + u.z * x + w.z * y)
   | .cube c v w b, _ => do
-    -- Here `t²` is the coordinate along `v` of a point in its plane.
+    -- The square `t²` is the coordinate along `v` of a point in its plane.
     let boxes ← reach.mapM (·.box)
     let m := (v.cross w).cross w
     let m := m.smul (m.dot v).inv
@@ -298,7 +298,7 @@ def apart (tab : List Surf) (rule : Rule) (l turn : List Surf) (planes : List (P
         else b.halves.foldl (fun left b => left.bind fun left => go fuel left known b) (some left)
   (go 40 budget (Array.replicate n none) b).isSome
 
-/-- `faceAt rule n i within` tells whether surface `i` is the boundary when the other surfaces' sides are as
+/-- `faceAt rule n i within` determines whether surface `i` is the boundary when the other surfaces' sides are as
 `within` gives them. It is `some none` if it is not the boundary, `some (some true)` if it is, with the solid inside
 it, and `some (some false)` if it is, with the solid outside it. It is `none` where the sides do not decide this. -/
 def faceAt (rule : Rule) (n i : Nat) (within : Nat → Option Bool) : Option (Option Bool) :=
@@ -317,7 +317,7 @@ def byTwos {α : Type} : List α → List (List α)
 pair. The segment is then an edge once per pair, with a face on either side. A pair that is one face continuing
 across is not an edge.
 
-Here `before o x y` is whether face `x` comes before `y`, going round the edge's direction from `o`. In this order
+The predicate `before o x y` is whether face `x` comes before `y`, going round the edge's direction from `o`. In this order
 the solid starts at a face the edge runs backwards along and ends at the next. Where the order is undecided, the
 faces form one edge if there are only two. -/
 def byWedge {α : Type} (before : α → α → α → Bool) (l : List (Use × α)) : Res (List Use) := do
@@ -348,14 +348,14 @@ def usesAt (tab : List Surf) (rule : Rule) (on : List Nat) (p way : P3) : Res (L
     let d := (s.grad p).cross way
     let at_ := fun (d : P3) =>
       let q := s.step p d
-      -- Each side is computed once, however often the rule asks for it.
+      -- Each side is computed once, however often the rule needs it.
       let near : List (Nat × Option Bool) := (on.filter (· ≠ i)).filterMap fun j => (tab[j]?).map fun t => (j, told (t.sideJet q))
       faceAt rule n i fun j => match near.lookup j with
         | some side => side
         | none => (far[j]?).bind fun (t : Thunk (Option Bool)) => t.get
     match at_ d, at_ (-d) with
     | some l, some r =>
-      -- Here `d` points to the left of the curve's direction, seen from outside the surface.
+      -- The vector `d` points to the left of the curve's direction, seen from outside the surface.
       return (match l with | some out => [((⟨i, out, out⟩ : Use), s, d)] | none => []) ++
         (match r with | some out => [(⟨i, out, !out⟩, s, -d)] | none => [])
     | _, _ => throw s!"two surfaces touch too closely to be told apart, about {p}"

@@ -56,7 +56,7 @@ theorem chain_spec {a b : Poly} (ha : a.Fit) (hb : b.Fit) : (∀ p ∈ chain a b
 
 /-! ### Sign changes -/
 
-/-- The sign changes along a list that follows `s`. -/
+/-- The number of sign changes along a list that follows `s`. -/
 def after (s : ℤ) (l : List ℤ) : ℕ :=
   ((l.filter fun s => s != 0).foldl (fun (acc : ℕ × ℤ) s => (if acc.2 != 0 && acc.2 != s then acc.1 + 1 else acc.1, s)) (0, s)).1
 

@@ -3,12 +3,12 @@ import Proofs.Meets
 /-!
 # Positions along a curve
 
-In this file we treat a position along a curve as a number. We prove that comparing two such numbers says which
+In this file we treat a position along a curve as a number. We prove that comparing two such numbers determines which
 position comes later, and whether two positions computed in different ways are equal.
 
 ## Main definitions
 
-* `LeanKernel.Num.Is`: `x.Is r` says that `x` is the real number `r`.
+* `LeanKernel.Num.Is`: `x.Is r` holds when `x` is the real number `r`.
 
 ## Main statements
 
@@ -36,7 +36,7 @@ theorem root_quot {x : Alg} {r : ℝ} (h : x.Is r) {n d : Surd} (hn : n.Fit) (hd
   rw [Alg.cmpAt_spec h q.1, q.2]
 
 /-- Two positions computed in different ways compare equal exactly when they are equal, and otherwise the comparison
-says which comes first. There is no tolerance within which two positions are treated as one. -/
+determines which comes first. There is no tolerance within which two positions are treated as one. -/
 theorem cmp_spec {x y : Num} {r s : ℝ} (h : x.Is r) (k : y.Is s) : x.cmp y = (SignType.sign (r - s) : ℤ) := by
   have flip : ∀ a b : ℝ, -(SignType.sign (a - b) : ℤ) = (SignType.sign (b - a) : ℤ) := by
     intro a b; rw [← neg_sub b a, Left.sign_neg]; cases SignType.sign (b - a) <;> rfl

@@ -207,7 +207,7 @@ theorem rootOf_spec {what : String} {x r : Surd} (hx : x.Fit) (h : rootOf what x
     have := Surd.root_spec hx e; exact ⟨this.1, this.2.1⟩
   · simp at h
 
-/-- The analogue of `Surd.Eq` for a closed form. `x.Eq v` says that `x` is fit and that its value is `v`. -/
+/-- The analogue of `Surd.Eq` for a closed form. `x.Eq v` holds when `x` is fit and that its value is `v`. -/
 def Val.Eq (x : Val) (v : ℝ) : Prop := x.Fit ∧ x.val = v
 
 theorem Surd.Eq.form {x : Surd} {v : ℝ} (a : x.Eq v) : (Val.ofSurd x).Eq v :=

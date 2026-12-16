@@ -38,7 +38,7 @@ open scoped RealInnerProductSpace
 section Sets
 variable {X : Type*} [PseudoMetricSpace X] {r : ℝ} {K L : Set X} {c x : X}
 
-/-- A ball of radius `r` centred at `c` fits outside the solid: no point of the solid is inside the ball. -/
+/-- A ball of radius `r` centred at `c` fits outside the solid `K`, that is, no point of `K` is inside the ball. -/
 def Free (r : ℝ) (K : Set X) (c : X) : Prop := ∀ y ∈ K, r ≤ dist y c
 
 /-- The solid `K` with its concave corners filled. It consists of every point that no ball of radius `r` outside `K`

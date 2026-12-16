@@ -1,28 +1,45 @@
-/-
-The volume a body sweeps along a path of segments, as a milling program gives them.
-
-Each segment is a motion that looks the same to the body at all times, and sweeps surface patches of its own; and the body
-itself stands where each segment begins and ends. Most of those patches bound nothing: where one segment continues smoothly
-from another, the body standing between them lies within what both sweep, which is determined from how the body moves there;
-and a path that comes back over itself sweeps the same walls again, which lie on the earlier ones. Of the rest, only those
-that have a face somewhere are kept, searched for in cells as fine as a fraction of the body, against the segments that come
-near each cell; and of those lying on one surface, only as many as cover it. One that shares its surface with no other is kept
-no wider than where it can have a face. Anything narrower than an eighth of such a cell may be missed, but not what shows of
-the body where the path bends slightly, nor what crosses a border from the next patch a segment sweeps: those are searched
-for where they are.
--/
 import LeanKernel.Carry
+
+/-!
+# Sweeping a body along a path
+
+In this file we compute the volume a body sweeps along a path of segments, as a milling program gives them.
+
+Each segment is a motion that looks the same to the body at all times, and it sweeps surface patches of its own. The body
+itself also stands where each segment begins and ends. Most of those patches bound nothing. Where one segment continues
+smoothly from another, the body standing between them lies within what both sweep, which is determined from how the body
+moves there. A path that comes back over itself sweeps the same walls again, and these lie on the earlier ones.
+
+Of the remaining patches we keep only those that have a face somewhere. We search for these in cells as fine as a fraction
+of the body, against the segments that come near each cell. Of the patches lying on one surface, we keep only as many as
+cover it. A patch that shares its surface with no other is kept no wider than where it can have a face. Anything narrower
+than an eighth of such a cell may be missed. What shows of the body where the path bends slightly, and what crosses a border
+from the next patch a segment sweeps, are searched for where they are, so these are never missed this way.
+
+## Main definitions
+
+* `Go`, `course`: a path of straight and circular segments, and the motions along it.
+* `Motion.lowest`: the minimum of a body's side function at a point along a motion.
+* `Skin.bare`: what there is of something on a surface patch, searched for in cells.
+* `stands`: whether a patch may have a face where one segment ends and the next begins.
+* `Shape.along`: the volume a body sweeps along a path.
+
+## Tags
+
+swept volume, milling, tool path, motion, envelope
+-/
+
 namespace LeanKernel.Net
 open scoped FloatConst
 
-/-- A segment of a path: straight to a point, or around an axis by an angle, right-handed. -/
+/-- A segment of a path, either straight to a point or around an axis by an angle, right-handed. -/
 inductive Go where
   | to (p : Pt)
   | round (o z : Pt) (a : Float)
 
-/-- The motions along a path, each starting where the last one stopped, of a body modeled at the origin and placed at
-`start` first. Around an axis the body turns with the path; for a body that is itself rotationally symmetric about that axis,
-this is the same as if it kept its orientation. -/
+/-- The motions along a path of a body modeled at the origin and placed at `start` first, each motion starting where the
+last one stopped. Around an axis the body turns with the path. For a body that is itself rotationally symmetric about that
+axis, this is the same as if it kept its orientation. -/
 def course (start : Pt) (l : Array Go) : Array Motion := Id.run do
   let mut f : Frame := { o := start }
   let mut out := #[]
@@ -40,15 +57,15 @@ def course (start : Pt) (l : Array Go) : Array Motion := Id.run do
     out := out.push m
   return out
 
-/-- Merges segments of a path that continue straight on from one another, as points read off a surface often do, into one
-segment, decided by where some points of the body go. -/
+/-- `straightened path spots tol` merges segments of a path that continue straight on from one another, as points read off a
+surface often do, into one segment. Whether they continue is decided by where the points `spots` of the body go. -/
 def straightened (path : Array Motion) (spots : Array Pt) (tol : Float) : Array Motion :=
   -- How far the body slides, if that is all it does.
   let slid := fun (m : Motion) =>
     let d := m.move 1 spots[0]! - m.move 0 spots[0]!
     if spots.all fun (p : Pt) => (m.move 1 p - m.move 0 p - d).len < tol && (m.move 0.41 p - m.move 0 p - d.smul 0.41).len < tol
       then some d else none
-  -- (Each with the segment it begins with.)
+  -- We keep each merged segment with the segment it begins with.
   let l := path.foldl (init := (#[] : Array (Motion × Motion × Option Pt))) fun out m => match out.back?, slid m with
     | some (_, first, some a), some b =>
       let d := a + b
@@ -73,20 +90,20 @@ def Skin.rows (s : Skin) : Array (Array Pt) :=
   let l := (Array.range 17).map fun i => i.real / 16
   l.flatMap fun a => #[l.map fun b => s.at_ a b, l.map fun b => s.at_ b a]
 
-/-- How far a point is outside a box. -/
+/-- How far the point `p` is outside a box. -/
 def outOf (box : Pt × Pt) (p : Pt) : Float := (p - upper box.1 (lower box.2 p)).len
 
 instance : Inhabited Motion := ⟨⟨fun _ p => p, fun _ p => p⟩⟩
 
-/-- The minimum of a body's side function at a point, plus `r`, along a motion that looks the same to the body at all times;
-or some negative value there. It changes no faster than the point moves in the body's frame, so far above zero much can be
-skipped; near zero it is sampled in steps of `step`. If `keen`, the minimum between samples is found too. -/
+/-- The minimum of a body's side function at `p`, plus `r`, along a motion that looks the same to the body at all times, or
+some negative value there. The function changes no faster than the point moves in the body's frame, so far above zero much
+can be skipped. Near zero it is sampled in steps of `step`. If `keen` holds, we also find the minimum between samples. -/
 def Motion.lowest (m : Motion) (side : Pt → Float) (p : Pt) (r step : Float) (keen : Bool) : Float := Id.run do
   let f := fun (t : Float) => side (m.back t p) + r
   let rate := 501 * (m.back 0.501 p - m.back 0.499 p).len + 1e-300
   let h := min 0.25 (step / rate)
   let tiny := 1e-11 * step
-  let mut a := 0.0; let mut b := 0.0          -- the last two samples
+  let mut a := 0.0; let mut b := 0.0          -- `a` and `b` are the last two samples.
   let mut fa := 1e300; let mut fb := f 0
   if fb < 0 then return fb
   let mut best := fb
@@ -96,7 +113,7 @@ def Motion.lowest (m : Motion) (side : Pt → Float) (p : Pt) (r step : Float) (
     let fc := if last then 1e300 else f c
     if fc < 0 then return fc
     if keen && fb ≤ fa && fb ≤ fc && fb < rate * (c - a) then
-      -- (Where it is level there is nothing to find, as all along a flat end that moves within its own plane.)
+      -- Where it is level there is nothing to find, as all along a flat end that moves within its own plane.
       let mid := b; let low := fb
       let level := fun (x fx : Float) => fx - low ≤ tiny && f ((mid + x) / 2) ≥ low - tiny
       if !(level a fa || level c fc) then
@@ -108,8 +125,9 @@ def Motion.lowest (m : Motion) (side : Pt → Float) (p : Pt) (r step : Float) (
     a := b; fa := fb; b := c; fb := fc
   return best
 
-/-- A segment of a path and the box the body stays within along it; and the box it stays within in a frame of its own,
-perpendicular to the axis it turns about or along its direction of travel, so that the box of a thin oblique sweep is thin too. -/
+/-- A segment of a path and the box the body stays within along it. We also keep the box it stays within in a frame of its
+own, perpendicular to the axis it turns about or along its direction of travel, so that the box of a thin oblique sweep is
+thin too. -/
 structure Pass where
   m : Motion
   box : Pt × Pt
@@ -136,7 +154,8 @@ def Pass.out (x : Pass) (p : Pt) : Float :=
   let e := outOf x.box p
   max e (outOf x.own (x.f.back p))
 
-/-- The minimum of that along any of several segments; for a segment whose boxes the point is outside, how far outside it is. -/
+/-- The minimum of `Motion.lowest` along any of several segments. For a segment whose boxes the point is outside, we use how
+far outside it is. -/
 def lowestOf (l : Array Pass) (side : Pt → Float) (r step : Float) (keen : Bool) (p : Pt) : Float := Id.run do
   let mut best := 1e300
   for x in l do
@@ -145,15 +164,15 @@ def lowestOf (l : Array Pass) (side : Pt → Float) (r step : Float) (keen : Boo
     if best < 0 then break
   return best
 
-/-- The same over all the segments at a point, with `tree` holding their boxes: first those whose box contains it, then those
-whose box is nearer than that value. -/
+/-- The same over all the segments at a point, with `tree` holding their boxes. We take first those whose box contains the
+point, then those whose box is nearer than the value found. -/
 def lowestIn (l : Array Pass) (tree : Boxes) (side : Pt → Float) (step : Float) (p : Pt) : Float :=
   let best := lowestOf ((tree.about p 0).map fun i => l[i]!) side 0 step true p
   if best < 0 then best else (tree.about p best).foldl (init := best) fun (m : Float) (i : Nat) =>
     if outOf (l[i]!).box p > 0 then min m ((l[i]!).out p) else m
 
-/-- A point of a curve where a function of position, which changes no faster than the point moves, is positive: searched for
-by halving, down to `stop`. -/
+/-- A point of the curve `f` where a function `g` of position, which changes no faster than the point moves, is positive. We
+search for it by halving, down to `stop`. -/
 def Path.above (f : Path) (g : Pt → Float) (stop : Float) : Nat → Float → Float → Option Pt
   | 0, _, _ => none
   | n + 1, t, h =>
@@ -164,7 +183,8 @@ def Path.above (f : Path) (g : Pt → Float) (stop : Float) : Nat → Float → 
       | some p => some p
       | none => above f g stop n (t + h / 2) (h / 2)
 
-/-- What is found of something on a surface patch: points of it, and the lowest and highest parameters it may lie between. -/
+/-- What is found of something on a surface patch, given by points of it and the lowest and highest parameters it may lie
+between. -/
 structure Bare where
   l : Array Pt := #[]
   lo : Float × Float := (1, 1)
@@ -173,11 +193,11 @@ structure Bare where
 def Bare.over (x : Bare) (u v h k : Float) : Bare :=
   { x with lo := (min x.lo.1 (u - h), min x.lo.2 (v - k)), hi := (max x.hi.1 (u + h), max x.hi.2 (v + k)) }
 
-/-- What there is of something on a surface patch within a box, and inside the region whose distance `within` measures: over
-the part of its parameter domain around `(u, v)` with half-widths `h` and `k`, the corners and center of each cell no larger
-than `fine` that `has` it, until there are `most`; after that only how far it may extend. A cell that has none is halved, the
-longer way first, down to `stop`. `about` is what is to be known within a given distance of a point, derived from what was
-known for the larger cell: nothing, if the cell certainly has none. -/
+/-- What there is of something on a surface patch within a box, and inside the region whose distance `within` measures. Over
+the part of the parameter domain around `(u, v)` with half-widths `h` and `k`, we collect the corners and center of each cell
+no larger than `fine` that `has` it, until there are `most`. After that we record only how far it may extend. A cell that has
+none is halved, the longer way first, down to `stop`. The function `about` gives what is to be known within a given distance
+of a point, derived from what was known for the larger cell. It gives nothing if the cell certainly has none. -/
 def Skin.bare {α : Type} (s : Skin) (box : Pt × Pt) (within : Pt → Float) (fine stop : Float) (most : Nat)
     (about : α → Pt → Float → Option α) (has : α → Float → Float → Float → Float → Bool) : Nat → α → Float → Float → Float → Float → Bare → Bare
   | 0, _, u, v, h, k, out => out.over u v h k
@@ -195,7 +215,7 @@ def Skin.bare {α : Type} (s : Skin) (box : Pt × Pt) (within : Pt → Float) (f
       if !enough && r ≤ fine && outOf box p == 0 && has a u v h k then
         { out.over u v h k with l := out.l ++ ((rim.extract 0 4).push p).filter fun q => outOf box q == 0 }
       else if r ≤ stop then out.over u v h k else
-        -- (Measured through its center: one that goes all the way around ends where it begins.)
+        -- We measure through the center of the cell, since a patch that goes all the way around ends where it begins.
         let long := (rim[5]! - p).len + (p - rim[7]!).len; let wide := (rim[6]! - p).len + (p - rim[4]!).len
         let us := if wide > 2 * long then #[(u, h)] else #[(u - h / 2, h / 2), (u + h / 2, h / 2)]
         let vs := if long > 2 * wide then #[(v, k)] else #[(v - k / 2, k / 2), (v + k / 2, k / 2)]
@@ -203,8 +223,8 @@ def Skin.bare {α : Type} (s : Skin) (box : Pt × Pt) (within : Pt → Float) (f
           bare s box within fine stop most about has n a u v h k out
 
 /-- What shows of a body's surface patch where one motion ends and the next begins lies between where the body stops moving
-outward under the first and where it starts to under the second, which may be narrow. Returns the point halfway between those,
-if there is one within `h` and `k` of the given parameters, and how far from it those lie, in parameters. -/
+outward under the first and where it starts to under the second, which may be narrow. We return the point halfway between
+those, if there is one within `h` and `k` of `u` and `v`, and how far from it those lie, in parameters. -/
 def Skin.between (s : Skin) (a b : Motion) (u v h k : Float) : Option (Float × Float × Float × Float) := Id.run do
   let both := fun (u v : Float) =>
     let q := s.at_ u v; let n := (s.normal u v).unit
@@ -219,13 +239,14 @@ def Skin.between (s : Skin) (a b : Motion) (u v h k : Float) : Option (Float × 
     x := x - off * du; y := y - off * dv
     if !((x - u).abs ≤ h && (y - v).abs ≤ k) then return none
   let (f, g) := both x y
-  -- (Where it only moves along itself there is nothing between.)
+  -- Where the patch only moves along itself there is nothing between.
   if !((f - g).abs > 1e-6) then return none
   let far := (f - g).abs / rate
   return some (x, y, min h far, min k far)
 
-/-- The same for a sphere: the part of it between the two half circles where each motion's sweep of it begins and ends, so that
-it shares its borders with those. None if the sphere continues in the same direction, or goes straight back. -/
+/-- The analogue of `Skin.between` for a sphere. It is the part of the sphere between the two half circles where the sweep of
+each motion begins and ends, so that it shares its borders with those. The result is `none` if the sphere continues in the
+same direction, or goes straight back. -/
 def Skin.lune (s : Skin) (a b : Motion) : Option Skin := match s.form with
   | .ball o r =>
     let x := (a.own 1 o).unit; let y := (b.own 0 o).unit; let z := x.cross y
@@ -234,7 +255,7 @@ def Skin.lune (s : Skin) (a b : Motion) : Option Skin := match s.form with
       some ⟨fun u v => let t := pi * (v - 0.5); o + ((turnTo f g u).smul t.cos + z.smul t.sin).smul r, s.form⟩
   | _ => none
 
-/-- Whether a point lies on a surface patch, searched from the nearest of its cells among those that may reach it. -/
+/-- Whether `p` lies on a surface patch, searched from the nearest of its cells among those that may reach it. -/
 def Skin.bears (s : Skin) (g : Grid) (tol : Float) (p : Pt) : Bool :=
   if outOf (g.lo, g.hi) p > tol then false else
     let l := g.cells.filter fun (c : Patch) =>
@@ -244,14 +265,14 @@ def Skin.bears (s : Skin) (g : Grid) (tol : Float) (p : Pt) : Bool :=
       let (u, v) := s.foot p c.u c.v
       (s.at_ u v - p).len < tol
 
-/-- The frame a rigid motion carries the standard frame to: the same motion in one step. -/
+/-- The frame a rigid motion carries the standard frame to, which gives the same motion in one step. -/
 def Frame.moved (put : Pt → Pt) : Frame :=
   let o := put ⟨0, 0, 0⟩; ⟨o, put ⟨1, 0, 0⟩ - o, put ⟨0, 1, 0⟩ - o, put ⟨0, 0, 1⟩ - o⟩
 
-/-- Whether a body's surface patch may have a face where one segment of a path ends and the next begins: by how fast the patch
-moves outward at 9 by 9 points of it, along the one and along the other. Where it moves inward at the end of the first, or
-outward at the start of the second, the body passes through what is outside it. If it continues as it moved, only what moves
-along itself is left. -/
+/-- Whether a body's surface patch may have a face where one segment of a path ends and the next begins. We decide this by how
+fast the patch moves outward at 9 by 9 points of it, along the one segment and along the other. Where it moves inward at the
+end of the first, or outward at the start of the second, the body passes through what is outside it. If it continues as it
+moved, only what moves along itself is left. -/
 def stands (a b : Array Float) : Bool :=
   let l := a.zip b
   let c := l.foldl (init := 0.0) (fun s (x, y) => s + x * y) / (l.foldl (init := 0.0) (fun s (_, y) => s + y * y) + 1e-300)
@@ -259,15 +280,15 @@ def stands (a b : Array Float) : Bool :=
   (Array.range 64).any fun i =>
     let k := i / 8 * 9 + i % 8
     let four := fun (l : Array Float) => #[l[k]!, l[k + 1]!, l[k + 9]!, l[k + 10]!]
-    -- (With some margin for bulging between the points.)
+    -- We leave some margin for bulging between the points.
     let most := fun (l : Array Float) => let hi := l.foldl max l[0]!; hi + 0.25 * (hi - l.foldl min l[0]!)
     if on then (four a ++ four b).all fun x => x.abs < 1e-7
     else !(most (four a) < -1e-7) && !(most ((four b).map fun x => -x) < -1e-7)
 
 /-- The volume a body sweeps along a path, each segment of which is a motion that looks the same to the body at all times. If
-it is to be combined with something, only as much as lies in the box of that thing's patches; and only the patches that reach
-the region `within` describes, if it gives a lower bound on how far a point is outside it: as a part does that all of it is
-worked out by. -/
+the result is to be combined with something, we compute only as much as lies in the box of that thing's patches `other`. We
+also keep only the patches that reach the region `within` describes, if it gives a lower bound on how far a point is outside
+it, as a part does that all of it is worked out by. -/
 def Shape.along (body : Shape) (path : Array Motion) (other : Array Skin := #[]) (within : Pt → Float := fun _ => -1) : Shape :=
   let (lo, hi) := boxed (body.skins.flatMap Skin.rows)
   let size := (hi - lo).len; let fine := size / 16; let near := size * 1e-7
@@ -279,7 +300,8 @@ def Shape.along (body : Shape) (path : Array Motion) (other : Array Skin := #[])
     fun x => meets x.box.1 x.box.2 room.1 room.2
   let boxes := Boxes.of (all.map fun x => x.box)
   let count := Array.range all.size
-  -- A segment that is another moved rigidly sweeps what that one does, moved the same way: the first such for each.
+  -- A segment that is another moved rigidly sweeps what that one does, moved the same way. We record the first such segment
+  -- for each.
   let carry := fun (a b : Motion) (p : Pt) => b.move 0 (a.back 0 p)
   let like := fun (a b : Motion) => #[0.37, 1.0].all fun t => corners.all fun p => (b.move t p - carry a b (a.move t p)).len < 1e-3 * near
   let first := (count.map fun i => Task.spawn fun _ => ((Array.range i).find? fun j => like (all[j]!).m (all[i]!).m).getD i).map Task.get
@@ -288,7 +310,7 @@ def Shape.along (body : Shape) (path : Array Motion) (other : Array Skin := #[])
     let sign : Float := if s.looksOut body.side (size * 1e-5) then 1 else -1
     let at_ := fun (k : Nat) => max 1e-3 (min (1 - 1e-3) (k.real / 8))
     (Array.range 81).map fun i => let (u, v) := (at_ (i / 9), at_ (i % 9)); (s.at_ u v, (s.normal u v).unit.smul sign)
-  -- What each sweeps, and how fast the body moves outward at those points, as a fraction of its speed.
+  -- What each segment sweeps, and how fast the body moves outward at those points, as a fraction of its speed.
   let drawn := (count.map fun i => Task.spawn fun _ =>
     if first[i]! != i then ((#[], #[]) : Array Skin × Array (Array Float)) else
       let m := (all[i]!).m
@@ -297,12 +319,12 @@ def Shape.along (body : Shape) (path : Array Motion) (other : Array Skin := #[])
       let still : Bool := speed < 1e-9 * size
       (if still then #[] else (m.steady body true (few := true)).skins, ways.map fun l => l.map fun x => if still then 0.0 else x.1 / speed)).map Task.get
   let ways := count.map fun i => (drawn[first[i]!]!).2
-  -- (A wall has no such point.)
+  -- A wall has no such point.
   let none' : Float → Float → Float → Float → Option (Float × Float × Float × Float) := fun _ _ _ _ => none
   let walls := count.flatMap fun i =>
     let j := first[i]!; let x := all[i]!; let put := (Frame.moved (carry (all[j]!).m x.m)).put
     (drawn[j]!).1.map fun s => (if j = i then s else (⟨fun u v => put (s.at_ u v), s.form.map put⟩ : Skin), x.box, none', some i)
-  -- The body where segments begin and end; where one continues from another it stands there only once.
+  -- The body where segments begin and end. Where one continues from another, the body stands there only once.
   let none_ := spots.map fun l => l.map fun _ => 0.0
   let joints := (Array.range (all.size + 1)).flatMap fun i =>
     let one := if i = 0 then none else some ((all[i - 1]!).m.move 1, ways[i - 1]!)
@@ -323,13 +345,14 @@ def Shape.along (body : Shape) (path : Array Motion) (other : Array Skin := #[])
     l.filterMap fun k =>
       let s := body.skins[k]!
       let lune := if goesOn then s.lune (all[i - 1]!).m (all[i]!).m else none
-      -- (One for all of a sphere's patches; and none where its two borders coincide.)
+      -- We keep one lune for all of a sphere's patches, and none where its two borders coincide.
       if lune.any (fun t => (t.at_ 0 0.5 - t.at_ 1 0.5).len < near) || lune.isSome && l.any (fun j => j < k && oneBall body.skins[j]! s) then none else
         let s := lune.getD s
         -- What shows of one may be too narrow to be found if the two directions are nearly the same.
         let narrow : Bool := goesOn && lune.isNone && (a[k]!.zip b[k]!).all fun ((x, y) : Float × Float) => (x - y).abs < 0.5
         some ((⟨fun u v => put (s.at_ u v), s.form.map put⟩ : Skin), room, if narrow then s.between (all[i - 1]!).m (all[i]!).m else none', (none : Option Nat))
-  -- Each with the box it can have a face in and its points there, if it reaches there; the largest first.
+  -- We record each patch with the box it can have a face in and its points there, if it reaches there. The largest come
+  -- first.
   let found : Array (Skin × Grid × (Pt × Pt) × Array Pt × (Float → Float → Float → Float → Option (Float × Float × Float × Float)) × Option Nat) :=
     ((walls ++ ends).map fun (s, box, mid, from_) => Task.spawn fun _ =>
       let (lo, hi) := (upper box.1 room.1 - pad, lower box.2 room.2 + pad)
@@ -353,7 +376,7 @@ def Shape.along (body : Shape) (path : Array Motion) (other : Array Skin := #[])
         if l.any fun (x : Pass) => x.holds p r && x.m.lowest body.side p r (max (r / 4) (fine / 32)) false < 0 then none else some l
       let g' : Pt := ⟨fine, fine, fine⟩
       let mine := (boxes.meeting (box.1 - g') (box.2 + g')).map fun (j : Nat) => all[j]!
-      -- (At three points not on one line: one that only touches the rest along a curve has none.)
+      -- We check at three points not on one line, since a patch that only touches the rest along a curve has no face.
       let shows := fun (l : Array Pass) (u v h k : Float) => #[(0.0, 0.0), (0.31, 0.0), (0.0, 0.31)].all fun ((a, b) : Float × Float) =>
         (lookAt s (lowestOf l body.side 0 (fine / 4) true) (u + a * h) (v + b * k) near).isSome
       let has := fun (l : Array Pass) (u v h k : Float) => shows l u v h k || match mid u v h k with
@@ -362,9 +385,9 @@ def Shape.along (body : Shape) (path : Array Motion) (other : Array Skin := #[])
       let flat_ : Bool := match s.form with | .plane _ _ => true | _ => false
       let look := fun (most : Nat) (x : Bare) => s.bare box within fine (fine / 8) most about has 32 mine 0.5 0.5 0.5 0.5 x
       let x := look 1 (if flat_ then { lo := (0, 0), hi := (1, 1) } else {})
-      -- What a wall shows may be narrower than that all along where it continues into the next patch it sweeps: there it shows
-      -- on the border, where that is outside all other segments. (Not on the borders where the segment begins and ends: the
-      -- next one stands there.)
+      -- What a wall shows may be narrower than that all along where it continues into the next patch it sweeps. There it
+      -- shows on the border, where that is outside all other segments. It does not show on the borders where the segment
+      -- begins and ends, since the next one stands there.
       let rim_ : Option Pt := match x.l.isEmpty, from_ with
         | true, some k =>
           let bared := fun (p : Pt) =>
@@ -377,7 +400,7 @@ def Shape.along (body : Shape) (path : Array Motion) (other : Array Skin := #[])
         | _, _ => none
       let x : Bare := match rim_ with | some p => { x with l := #[p] } | none => x
       if flat_ || x.l.isEmpty then (s, g, box, x.l, false) else
-      -- (For one that shares its surface with another, its whole face is searched, to see whether others cover it.)
+      -- For a patch that shares its surface with another, we search its whole face, to see whether others cover it.
       let shares := (Array.range 25).any fun k =>
         let p := s.at_ (((k / 5).real + 0.5) / 5) (((k % 5).real + 0.5) / 5)
         outOf box p == 0 && (tree.about p near).any fun (j : Nat) => j != i && on j p
@@ -386,7 +409,7 @@ def Shape.along (body : Shape) (path : Array Motion) (other : Array Skin := #[])
         let s : Skin := ⟨fun u v => s.at_ (a + (b - a) * u) (c + (d - c) * v), s.form⟩
         (s, s.grid (4 * fine), box, x.l, true)).map Task.get
   let kept := kept.filter fun (_, _, _, l, _) => !l.isEmpty
-  -- One flat patch for each plane, covering everything that has a face on it.
+  -- We make one flat patch for each plane, covering everything that has a face on it.
   let planes := kept.foldl (init := (#[] : Array (Pt × Pt × Pt × Pt))) fun acc (s, _, (lo, hi), _, _) => match s.form with
     | .plane o z =>
       (match acc.findIdx? fun (o', z', _, _) => (z.cross z').len < 1e-9 && ((o - o').dot z).abs < near with
@@ -398,10 +421,10 @@ def Shape.along (body : Shape) (path : Array Motion) (other : Array Skin := #[])
     let x := z.across.smul 0.8 + (z.cross z.across).smul 0.6
     let wide := 0.53 * (hi - lo).len + 2 * fine
     flat (c + x.smul (0.0123 * fine)) (x.smul wide) ((z.cross x).smul wide)
-  -- Of the others, none whose faces all lie on those that remain; the smallest are tested first.
+  -- Of the others, we drop each one whose faces all lie on those that remain, testing the smallest first.
   let rest := kept.filter fun (s, _) => match s.form with | .plane _ _ => false | _ => true
   let tree := Boxes.of (rest.map fun (_, h, _) => (h.lo, h.hi))
-  -- (One whose surface no other shares stays.)
+  -- A patch whose surface no other shares stays.
   let on := ((Array.range rest.size).map fun i => Task.spawn fun _ =>
     let (_, _, _, l, alone) := rest[i]!
     if alone then (#[#[]] : Array (Array Nat)) else

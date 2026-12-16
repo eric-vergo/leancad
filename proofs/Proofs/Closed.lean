@@ -153,7 +153,7 @@ theorem mul_spec {a b : Val} (ha : a.Fit) (hb : b.Fit) : (a * b).Fit ∧ (a * b)
 theorem wide_spec {x : Surd} (h : x.Fit) : wide x = true ↔ 1 < x.val := by
   rw [wide, Surd.lt_spec fit_one h, val_one]
 
-/-- `v.Told n` says that `n` bits are enough for the integrals of `v`. -/
+/-- `v.Told n` holds when `n` bits are enough for the integrals of `v`. -/
 def Told (v : Val) (n : ℕ) : Prop := ∀ t ∈ v.terms, ∀ x ∈ t.1.swings, x.Told n
 
 /-- A measure lies in its enclosure, at any number of bits that is enough to evaluate its integrals. -/

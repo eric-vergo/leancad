@@ -1,22 +1,37 @@
-/-
-Bodies between two cross-sections, with sloping sides, and bodies of a profile revolved about a line that may cross it.
-
-A convex body with planar walls is computed exactly, from its planes. Any other is made of surface patches: each wall
-ruled from one end to the other, and the inside decided at each height by the cross-section there.
--/
 import LeanKernel.Edit
 import LeanKernel.Closed
 
+/-!
+# Lofts, drafts and revolves
+
+In this file we define bodies between two cross-sections, with sloping sides, and bodies of a profile revolved about a
+line that may cross it.
+
+A convex body with planar walls is computed exactly, from its planes. Any other body is made of surface patches. Each
+wall is ruled from one end to the other, and the inside at each height is decided by the cross-section there.
+
+## Main definitions
+
+* `LeanKernel.Solid.loft`: the exact convex body between two planar sections.
+* `LeanKernel.Net.loft`: the body between two profiles, with ruled walls.
+* `LeanKernel.Net.drafted`: a profile swept up with its sides tilted.
+* `LeanKernel.Net.turnedThrough`: a profile revolved about a line that may cross it.
+
+## Tags
+
+loft, ruled surface, draft, revolve, convex hull, profile
+-/
+
 namespace LeanKernel.Solid
 
-/-- The body between two planar sections, each given by its vertices in order around it. With the same number of
-vertices they are joined pairwise. Otherwise each side goes to the part of the other section farthest out in its
-direction: a vertex, by a triangle, or a parallel side, by a trapezoid; joined that way they form the convex hull of
-both. Every wall must be planar and none concave: `Net.loft` handles the others. -/
+/-- `loft a b` is the body between two planar sections, each given by its vertices in order around it. With the same
+number of vertices they are joined pairwise. Otherwise each side goes to the part of the other section farthest out in
+its direction: to a vertex by a triangle, or to a parallel side by a trapezoid. Joined that way they form the convex
+hull of both. Every wall must be planar and none concave. `Net.loft` handles the others. -/
 def loft (a b : List P3) : Res Solid := do
   let body := hull (a ++ b)
   let .prim faces _ := body | throw "a loft of no body"
-  -- The number of the hull's faces that all of some vertices lie on.
+  -- `on l` is the number of the hull's faces that all the vertices `l` lie on.
   let on := fun (l : List P3) => (faces.filter fun (s, _) => l.all fun p => s.side p = 0).length
   if on a = 0 || on b = 0 then throw "a section of a loft that is not flat, or not at its end"
   if !(sides a ++ sides b).all fun (p, q) => on [p, q] ≥ 2 then throw "a section of a loft that turns in"
@@ -30,20 +45,20 @@ namespace LeanKernel.Net
 open scoped FloatConst
 
 
-/-! ### Profiles: here each runs counterclockwise, with its body on its left -/
+/-! ### Profiles, each running counterclockwise with its body on its left -/
 
-/-- A segment of a profile as a curve, at a height. -/
+/-- `g.path z` is the profile segment `g` as a curve, at height `z`. -/
 def Turned.path (g : Turned) (z : Float) : Path := match g with
   | .line (a, b) (c, d) => Net.line ⟨a, b, z⟩ ⟨c, d, z⟩
   | .arc (x, y) r a b => fun t => let w := a + (b - a) * t; ⟨x + r * w.cos, y + r * w.sin, z⟩
 
-/-- A segment of a profile split into pieces: no arc over half a turn, and with `axis`, none on both sides of the
-line `x = 0`. -/
+/-- `g.parted axis` is the profile segment `g` split into pieces. No piece is an arc over half a turn, and with
+`axis`, no piece lies on both sides of the line `x = 0`. -/
 def Turned.parted (g : Turned) (axis : Bool := false) : Array Turned := match g with
   | .line (a, b) (c, d) =>
     if axis && a * c < 0 then let m := (0.0, b + (d - b) * a / (a - c)); #[.line (a, b) m, .line m (c, d)] else #[g]
   | .arc (c, d) r a b =>
-    -- (Not a number where it doesn't reach that line, and so in no piece of it.)
+    -- Where the circle doesn't reach that line, `w` is not a number, and so it lies in no piece of the arc.
     let w := (-c / r).acos
     let turns : Array Float := if axis then #[-2, -1, 0, 1, 2] else #[]
     let marks := (turns.flatMap fun k => #[2 * pi * k + w, 2 * pi * k - w]).filter fun t => (t - a) * (t - b) < -1e-9
@@ -53,11 +68,11 @@ def Turned.parted (g : Turned) (axis : Bool := false) : Array Turned := match g 
       let n := if far < 1e-9 then 0 else if far > pi + 1e-9 then 2 else 1
       (Array.range n).map fun k => Turned.arc (c, d) r (s + (e - s) * k.real / n.real) (s + (e - s) * (k + 1).real / n.real)
 
-/-- The profile around some circles in order, along a line tangent to each consecutive pair. Each circle is given by its
-centre and its radius, which is negative where the profile turns clockwise around it. -/
+/-- `belted l` is the profile around the circles `l` in order, along a line tangent to each consecutive pair. Each
+circle is given by its centre and its radius, which is negative where the profile turns clockwise around it. -/
 def belted (l : Array ((Float × Float) × Float)) : Array Turned :=
   let n := l.size
-  -- The outward normal direction of the straight segment from one circle to the next.
+  -- `out i` is the direction of the outward normal of the straight segment from one circle to the next.
   let out := fun (i : Nat) =>
     let ((x, y), r) := l[i % n]!; let ((z, w), k) := l[(i + 1) % n]!
     let u := z - x; let v := w - y
@@ -70,11 +85,11 @@ def belted (l : Array ((Float × Float) × Float)) : Array Turned :=
     let g := arcs[i]!; let p := g.path 0 1; let q := arcs[(i + 1) % n]!.path 0 0
     #[g, .line (p.x, p.y) (q.x, q.y)]
 
-/-- The body between two planar ends whose cross-section at each height is bounded by its walls there: their first
-parameter runs around it and their second up it, in the frame's own coordinates. `within` classifies a point, given its
-height first. -/
+/-- `walled f walls z0 z1 within` is the body between two planar ends whose cross-section at each height is bounded by
+its walls there. The walls' first parameter runs around the body and their second up it, in the frame's own
+coordinates. `within` classifies a point, given its height first. -/
 def walled (f : Frame) (walls : Array Skin) (z0 z1 : Float) (within : Float → Float → Float → Bool) : Shape :=
-  -- An end is the part of its plane inside the walls; none where they close in to a point.
+  -- An end is the part of its plane inside the walls. There is none where the walls close in to a point.
   let end_ := fun (z v : Float) =>
     let l := walls.flatMap fun w => (Array.range 9).map fun i => w.at_ (i.real / 8) v
     let lo := l.foldl lower l[0]!; let hi := l.foldl upper l[0]!
@@ -86,8 +101,8 @@ def walled (f : Frame) (walls : Array Skin) (z0 z1 : Float) (within : Float → 
 
 /-! ### Lofts -/
 
-/-- The points of a convex profile farthest out in each direction: over a range of directions, an arc or a vertex. Where
-one ends and the next starts elsewhere, there is a straight side. -/
+/-- `furthest l` gives the points of the convex profile `l` farthest out in each direction. Over a range of directions
+these form an arc or a vertex. Where one ends and the next starts elsewhere, there is a straight side. -/
 def furthest (l : Array Turned) : Res (Array (Float × Float × (Float → Pt))) := do
   let mut out : Array (Float × Float × (Float → Pt)) := #[]
   let ways := fun (g : Turned) => match g with
@@ -104,11 +119,11 @@ def furthest (l : Array Turned) : Res (Array (Float × Float × (Float → Pt)))
     if t > 1e-9 then out := out.push (a, a + t, fun _ => p)
   return out
 
-/-- The body between the profile `a` in a frame's plane and `b` at height `h` above it, its walls ruled from one to the
-other. With the same number of segments they are joined pairwise, if requested. Otherwise they are matched by outward
-normal, both being convex: whatever either has farthest out in some direction goes to what the other has there, a side
-to a parallel side or to a vertex, an arc to an arc or to a vertex, so that each wall is developable. (A circle of zero
-radius is a point.) -/
+/-- `loft f a b h inStep` is the body between the profile `a` in the plane of the frame `f` and the profile `b` at
+height `h` above it, with its walls ruled from one to the other. With the same number of segments the profiles are
+joined pairwise, if `inStep` holds. Otherwise they are matched by outward normal, both being convex. Whatever either
+has farthest out in some direction goes to what the other has there: a side to a parallel side or to a vertex, and an
+arc to an arc or to a vertex. So each wall is developable. A circle of zero radius is a point. -/
 def loft (f : Frame) (a b : Array Turned) (h : Float) (inStep : Bool := true) : Res Shape := do
   let mut walls : Array Skin := #[]
   if inStep && a.size == b.size then
@@ -122,11 +137,11 @@ def loft (f : Frame) (a b : Array Turned) (h : Float) (inStep : Bool := true) : 
     if p.isEmpty || q.isEmpty then throw "a section of a loft that is nothing"
     let up := fun (p : Pt) => (⟨p.x, p.y, h⟩ : Pt)
     let wrap := fun (x : Float) => x - 2 * pi * (x / (2 * pi)).floor
-    -- The directions where either moves on to another element, measured around from one of them.
+    -- These are the directions where either profile moves on to another element, measured around from one of them.
     let o := p[0]!.1
     let cuts := ((p ++ q).map fun s => wrap (s.1 - o + 1e-9) - 1e-9).qsort (· < ·)
     let cuts := cuts.foldl (fun (l : Array Float) x => if l.isEmpty || x - l.back! > 2e-9 then l.push x else l) #[]
-    -- What is farthest out from each of them to the next.
+    -- `rows` holds what is farthest out from each of these directions to the next.
     let rows := (Array.range cuts.size).map fun i =>
       let s := o + cuts[i]!; let e := o + (if i + 1 < cuts.size then cuts[i + 1]! else cuts[0]! + 2 * pi)
       let m := (s + e) / 2
@@ -145,9 +160,9 @@ def loft (f : Frame) (a b : Array Turned) (h : Float) (inStep : Bool := true) : 
 
 /-! ### Drafts -/
 
-/-- The intersection point nearest `p` of two profile segments, each extended. -/
+/-- `g.meet k p` is the intersection point nearest `p` of the profile segments `g` and `k`, each extended. -/
 def Turned.meet (g k : Turned) (p : Pt) : Float × Float :=
-  -- A line given by a point and a direction, and a circle.
+  -- `round` meets a line, given by a point and a direction, with a circle.
   let round := fun (a b u v x y r : Float) =>
     let n := (u * u + v * v).sqrt; let u := u / n; let v := v / n
     let t := (x - a) * u + (y - b) * v; let off := (x - a) * v - (y - b) * u
@@ -161,12 +176,13 @@ def Turned.meet (g k : Turned) (p : Pt) : Float × Float :=
   | .line (a, b) (c, d), .arc (x, y) r _ _ => round a b (c - a) (d - b) x y r
   | .arc (x, y) r _ _, .line (a, b) (c, d) => round a b (c - a) (d - b) x y r
   | .arc (x, y) r _ _, .arc (z, w) s _ _ =>
-    -- (On the line through both points the two circles share.)
+    -- The intersection lies on the line through both points that the two circles share.
     let u := z - x; let v := w - y; let n := u * u + v * v; let t := (n + r * r - s * s) / (2 * n)
     round (x + t * u) (y + t * v) (-v) u x y r
 
-/-- A profile segment offset outward by `d`, up to where its neighbours, offset by the same amount, meet it; `sharp` says
-which ones end at a sharp vertex, the others are tangent to the next. -/
+/-- `mitred l sharp d i` is the segment `i` of the profile `l` offset outward by `d`, up to where its neighbours,
+offset by the same amount, meet it. `sharp` records which segments end at a sharp vertex. The others are tangent to the
+next. -/
 def mitred (l : Array Turned) (sharp : Array Bool) (d : Float) (i : Nat) : Turned :=
   let n := l.size
   let moved := fun (i : Nat) => match l[i % n]! with
@@ -185,9 +201,9 @@ def mitred (l : Array Turned) (sharp : Array Bool) (d : Float) (i : Nat) : Turne
       | some p => let w := Float.atan2 (p.2 - c.2) (p.1 - c.1); w - 2 * pi * ((w - t) / (2 * pi)).round
     .arc c r (turn first a) (turn last b)
 
-/-- The body a profile sweeps from height `z0` up to `z1`, its sides tilted by an angle about where they meet the plane
-at `level`, inward as they rise: a planar side stays planar, an arc becomes part of a cone about its own centre, and
-vertices stay sharp. -/
+/-- `drafted f l z0 z1 level angle` is the body that the profile `l` sweeps from height `z0` up to `z1`, with its sides
+tilted by `angle` about where they meet the plane at `level`, inward as they rise. A planar side stays planar, an arc
+becomes part of a cone about its own centre, and vertices stay sharp. -/
 def drafted (f : Frame) (l : Array Turned) (z0 z1 level angle : Float) : Res Shape := do
   let l := l.flatMap (·.parted)
   let n := l.size
@@ -209,9 +225,10 @@ def drafted (f : Frame) (l : Array Turned) (z0 z1 level angle : Float) : Res Sha
 
 /-! ### Revolving about a line that crosses the profile -/
 
-/-- Everything a profile sweeps as it revolves by an angle about a frame's z axis, from its x axis toward its y axis.
-The profile is given as distance out from that axis, negative on its other side, and distance along it. The part on the
-other side runs half a turn ahead: the body is the union of both. -/
+/-- `turnedThrough f l angle` is everything that the profile `l` sweeps as it revolves by `angle` about the z axis of
+the frame `f`, from its x axis toward its y axis. The profile is given as distance out from that axis, negative on its
+other side, and distance along it. The part on the other side runs half a turn ahead, and the body is the union of
+both. -/
 def turnedThrough (f : Frame) (l : Array Turned) (angle : Float) : Shape :=
   let whole : Bool := angle ≥ 2 * pi - 1e-9
   let n := max 1 (angle / pi - 1e-9).ceil.toUInt64.toNat
@@ -220,16 +237,17 @@ def turnedThrough (f : Frame) (l : Array Turned) (angle : Float) : Shape :=
     | .arc (c, d) r a b => Turned.arc (-c, d) r (pi - a) (pi - b)
   let walls := (l.flatMap (·.parted true)).flatMap fun g =>
     let x := (g.path 0 0.5).x
-    -- (Along the axis itself it sweeps nothing.)
+    -- Along the axis itself a segment sweeps nothing.
     if x == 0 then #[] else
       let (g, o) := if x > 0 then (g, 0.0) else (across g, pi)
       (Array.range n).map fun k =>
         let s := g.over f (o + angle * k.real / n.real) (o + angle * (k + 1).real / n.real)
-        -- (A torus whose tube reaches the axis is written out as a spline.)
+        -- A torus whose tube reaches the axis is written out as a spline.
         match s.form with
         | .ring _ _ R r => if R > r * (1 + 1e-9) then s else ({ s with form := .spline } : Skin)
         | _ => s
-  -- Its start and end, as planar patches that cover the whole profile; at half a turn, both lie in one plane.
+  -- These are its start and end, as planar patches that cover the whole profile. At half a turn, both lie in one
+  -- plane.
   let half : Bool := (angle - pi).abs < 1e-9
   let box := l.map fun g => match g with
     | .line (a, b) (c, d) => ((⟨min a c, min b d, 0⟩ : Pt), (⟨max a c, max b d, 0⟩ : Pt))
@@ -247,7 +265,7 @@ def turnedThrough (f : Frame) (l : Array Turned) (angle : Float) : Shape :=
       let p := (s * d, q.z)
       let far := l.foldl (fun m g => min m (g.far p)) 1e300
       let far := if l.foldl (fun n g => n + g.met p) 0 % 2 == 1 then -far else far
-      -- How far it is outside the wedge between the start and end angles.
+      -- This is how far the point is outside the wedge between the start and end angles.
       let a := -(s * q.y); let b := s * (q.y * angle.cos - q.x * angle.sin)
       if whole then far else max far (if angle ≤ pi then max a b else min a b)
     min (part 1) (part (-1)), false⟩

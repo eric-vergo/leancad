@@ -26,7 +26,7 @@ theorem fitrow {l : List Surd} (h : ∀ a ∈ l, a.Fit) : Poly.FitRow l := h
 
 /-! ### Along a line -/
 
-/-- `At t p x` says that `p` is a fit polynomial whose value at `t` is `x`. -/
+/-- `At t p x` holds when `p` is a fit polynomial whose value at `t` is `x`. -/
 def At (t : ℝ) (p : Poly) (x : ℝ) : Prop := p.Fit ∧ p.real.eval t = x
 
 theorem at_alike (t : ℝ) : Alike (At t) where
@@ -52,7 +52,7 @@ theorem meetsLine_spec {s : Surf} (hs : s.Fit) {p d : P3} (hp : p.Fit) (hd : d.F
 
 /-! ### Around a closed curve -/
 
-/-- `Turned.At t a x` says that `a` is a fit polynomial over a power of `1 + t²` whose value at `t` is `x`. -/
+/-- `Turned.At t a x` holds when `a` is a fit polynomial over a power of `1 + t²` whose value at `t` is `x`. -/
 def Turned.At (t : ℝ) (a : Turned) (x : ℝ) : Prop := a.num.Fit ∧ a.num.real.eval t = x * (1 + t ^ 2) ^ a.k
 
 theorem lift_spec {t x : ℝ} {a : Turned} (h : a.At t x) {k : ℕ} (hk : a.k ≤ k) :
@@ -167,7 +167,7 @@ theorem row3 {a b c : Surd} (ha : a.Fit) (hb : b.Fit) (hc : c.Fit) (t : ℝ) :
   have r := Poly.trim_spec (l := [a, b, c]) (fun x m => by simp at m; rcases m with rfl | rfl | rfl <;> assumption)
   exact ⟨r.1, by rw [r.2.1]; simp; ring⟩
 
-/-- `Over.At t a x` says that `a` is a fit polynomial over a power of `t` whose value at `t` is `x`. -/
+/-- `Over.At t a x` holds when `a` is a fit polynomial over a power of `t` whose value at `t` is `x`. -/
 def Over.At (t : ℝ) (a : Over) (x : ℝ) : Prop := a.num.Fit ∧ a.num.real.eval t = x * t ^ a.k
 
 theorem zeros_spec {p : Poly} (hp : p.Fit) (z : p.isZero = false) (t : ℝ) : ∀ n : ℕ,

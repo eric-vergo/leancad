@@ -204,7 +204,7 @@ noncomputable def val : Surd → ℝ
   | flat x => x.val
   | ext a b r => a.val + b.val * √r.val
 
-/-- `x.Real` says that no square root in `x` is of a negative number. -/
+/-- `x.Real` holds when no square root in `x` is of a negative number. -/
 def Real : Surd → Prop
   | flat _ => True
   | ext a b r => a.Real ∧ b.Real ∧ r.Real ∧ 0 ≤ r.val

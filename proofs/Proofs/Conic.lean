@@ -6,7 +6,7 @@ import LeanKernel.Ops
 # Conic segments of rational splines
 
 This file proves three facts about the segments of a rational spline. A segment that the kernel classifies as a
-circular arc is one along its whole length, and it lies on the side the kernel says. A segment that it classifies as
+circular arc is one along its whole length, and it lies on the side the kernel gives. A segment that it classifies as
 straight is straight. Any other segment lies on the conic that the kernel builds from its control points.
 
 ## Main definitions

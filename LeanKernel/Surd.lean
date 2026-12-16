@@ -91,7 +91,7 @@ def tidy (large : Bool) (n : Nat) (q : Rat) : Nat × Rat :=
 by it, and it fits in a word. -/
 def residues : Nat := 663924381120
 
-/-- `mayBeSquare r s` says whether the residue of the product of `r` and `s` modulo each of those factors can be the
+/-- `mayBeSquare r s` is `true` when the residue of the product of `r` and `s` modulo each of those factors can be the
 residue of a square. Each mask has one bit per residue that can. -/
 def mayBeSquare (r s : Nat) : Bool :=
   [(64, 0x202021202030213), (63, 0x402483012450293), (65, 0x1218a019866014613), (11, 0x23b), (17, 0x1a317), (19, 0x30af3), (23, 0x5335f), (31, 0x121d47b7)].all fun (p, squares) =>
@@ -328,7 +328,7 @@ def order : Surd → Surd → Ordering
   | ext .., flat _ => .gt
   | ext a b r, ext c d s => (order r s).then <| (order a c).then (order b d)
 
-/-- `before r s` says whether `√r` comes before `√s` in the order. The roots nested in a root come before it. -/
+/-- `before r s` is `true` when `√r` comes before `√s` in the order. The roots nested in a root come before it. -/
 def before (r s : Surd) : Bool := r.depth < s.depth || r.depth == s.depth && order r s == .lt
 
 /-- `join a b r` is `a + b√r`, or `a` alone where `b` is written as zero. -/
