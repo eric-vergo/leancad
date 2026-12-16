@@ -432,6 +432,9 @@ def Section.meet (a2 : Surd) (s t : Section) : Res (Option (List (Surd × Surd))
       return some ((← slant m (-(m * tip)) R h0 r) ++ (← slant (-m) (m * tip) R h0 r))
     return none
 
+/-- A point carried along `a` to the plane `n · x = d`; a way, with `d` none, to the way along the plane it is drawn to. -/
+def _root_.LeanKernel.V3.drawn (n : P3) (d : Surd) (a p : P3) : P3 := p - a.smul ((n.dot p - d) / n.dot a)
+
 /-- The curves two different surfaces cross in; none where they are not all lines, circles and
 ellipses, or not known here. -/
 def crossings (s t : Surf) : Res (Option (List Curve)) := do
@@ -489,9 +492,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
     | .error _ =>
       -- (Any frame of the cylinder's own, drawn along it to the plane.)
       let .circle _ _ u w _ ← Curve.mkCircle c a r2 | return none
-      let na := n.dot a
-      let lift := fun (v : P3) => v - a.smul (n.dot v / na)
-      return some [.ellipse (c - a.smul ((n.dot c - d) / na)) (lift u) (lift w)]
+      return some [.ellipse (V3.drawn n d a c) (V3.drawn n 0 a u) (V3.drawn n 0 a w)]
   let planeCone := fun (n : P3) (d : Surd) (c a : P3) (k2 : Surd) => do
     if !(n.dot c - d).isZero then return ← aslant n d (.cone c a k2) c a
     let b := a.cross n
@@ -517,19 +518,13 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
         line (foot + b.smul off) a
     | .plane n d, .tube c u w =>
       let a := u.cross w
-      let na := n.dot a
-      if !na.isZero then
-        let lift := fun (v : P3) => v - a.smul (n.dot v / na)
-        return some [.ellipse (c - a.smul ((n.dot c - d) / na)) (lift u) (lift w)]
+      if !(n.dot a).isZero then return some [.ellipse (V3.drawn n d a c) (V3.drawn n 0 a u) (V3.drawn n 0 a w)]
       -- n · (c + u cos + w sin) = d
       let some l ← Curve.meets (.ellipse c u w) (.plane n d) | return none
       return some (l.map fun at_ => .line ((Curve.ellipse c u w).point at_) a)
     | .plane n d, .trough c u w =>
       let a := u.cross w
-      let na := n.dot a
-      if !na.isZero then
-        let lift := fun (v : P3) => v - a.smul (n.dot v / na)
-        return some [.bow (c - a.smul ((n.dot c - d) / na)) (lift u) (lift w) false]
+      if !(n.dot a).isZero then return some [.bow (V3.drawn n d a c) (V3.drawn n 0 a u) (V3.drawn n 0 a w) false]
       let some l ← Curve.meets (.bow c u w false) (.plane n d) | return none
       return some (l.map fun at_ => .line ((Curve.bow c u w false).point at_) a)
     | .plane n d, .cone c a k2 => planeCone n d c a k2
