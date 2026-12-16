@@ -421,7 +421,7 @@ def alone (l : List Surf) (b : Box) : Bool :=
   let up := l.map fun s => (s.poly (⟨⟨v.x, ⟨i, o, o⟩⟩, ⟨v.y, ⟨o, i, o⟩⟩, ⟨v.z, ⟨o, o, i⟩⟩⟩ : V3 Slope)).d
   up.any fun x => up.any fun y => up.any fun z => !(x.dot (y.cross z)).hasZero
 
-/-- Pieces of one curve in turn, those that go on alike made one. -/
+/-- Consecutive segments of one curve, with neighbours that have the same uses merged into one. -/
 def joined : List (Curve.At × Curve.At × List Use) → List (Curve.At × Curve.At × List Use)
   | [] => []
   | (a, b, u) :: rest =>
@@ -429,21 +429,21 @@ def joined : List (Curve.At × Curve.At × List Use) → List (Curve.At × Curve
     | (b', c, v) :: more => if b == b' && u = v then (a, c, u) :: more else (a, b, u) :: (b', c, v) :: more
     | [] => [(a, b, u)]
 
-/-- The edges of one curve. It is cut also where `more` meet it: where two of one pair's curves
-cross each other no third surface need pass. With them, the corners that are known only nearly. -/
+/-- The edges of one curve. It is also split where the surfaces `more` meet it: two curves of one pair of surfaces
+can cross where no third surface passes. Returned with them: the vertices known only approximately. -/
 def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (more : List Surf) (reach : List Place) : Res (List Edge × List (P3 × List Surf)) := do
   let usesAt := fun surfs rule on p way => (usesAt surfs rule on p way).mapError (s!"{·}, on the {g}")
   let usesNear := fun surfs rule on p way => (usesNear surfs rule on p way).mapError (s!"{·}, on the {g}")
   let surfs := tab.map (·.1)
   let knots := g.floats
-  -- (Only the places the curve reaches tell. A line reaches a box where, for some `x` of that, `p - x` is along `v`.)
+  -- (Only the places the curve reaches matter. A line reaches a box where, for some `x` in it, `p - x` is parallel to `v`.)
   let own : Place := ⟨g.box?, []⟩
   let line := match g with | .line p v => some ((V3.of p : V3 Iv), (V3.of v : V3 Iv)) | _ => none
   let past := fun (b : Box) => match line with
     | some (p, v) => let w := (p - b.ivs).cross v; !(w.x.hasZero && w.y.hasZero && w.z.hasZero)
     | none => false
-  -- (And a surface only on such pieces of it as come to it where two others that cross in it both matter: nothing begins or
-  -- ends elsewhere. One the curve may lie on is kept.)
+  -- (And a surface only on those segments that reach it where both surfaces intersecting in the curve matter: nothing
+  -- starts or ends elsewhere. A surface the curve may lie on is kept.)
   let all := pieces g reach
   let reach := reach.map Room.of
   let held := (all.getD []).filter fun b => reach.any (·.meets b)
@@ -452,14 +452,14 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
     let l := l.filterMap fun (a : Place) => if a.box.any past then none else own.meet a
     if l.isEmpty || all.any fun all => !(held.any fun b => touches s b && rooms.any (·.meets b)) && !all.all (touches s) then none
     else some (s, l, i)
-  -- (Those it lies on, asked for once.)
+  -- (The surfaces it lies on, computed once.)
   let holders := Thunk.mk fun _ => surfs.filter fun t => (all.all fun all => all.all (touches t)) &&
     match g.meets t knots with | .ok none => true | _ => false
   let near := fun (s : Surf) (l : List Place) => do
     match g.meets s knots with
     | .ok m => return (m.map (·.map (·, none)), false)
     | .error why =>
-      -- Where a surface it lies on crosses this one in flat curves, it meets it in their planes.
+      -- Where a surface the curve lies on intersects this one in planar curves, the curve meets it in their planes.
       let found := holders.get.findSome? fun t => match crossings t s with
         | .ok (some l) => do
           let flats ← l.mapM fun h => h.frame?.map fun (c, u, w) => let n := u.cross w; Surf.plane n (n.dot c)
@@ -467,7 +467,7 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
           some (m.flatten.filter fun a => (s.poly (g.point a)).isZero)
         | _ => none
       if let some m := found then return (some (m.map (·, none)), false)
-      -- No root says where: then nearly.
+      -- No root gives the position: then find it approximately.
       match (l.map (·.box)).mapM id with
       | some (b :: rest) => let m ← g.meetsNear s (rest.foldl Box.join b); return (m, m.isSome)
       | _ => throw s!"{why} [{g} / {s.told}]"
@@ -478,15 +478,15 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
   let on := met.filterMap fun (i, _, m) => if m.isNone then some i else none
   let cuts := (met.filterMap fun (_, _, m) => m).flatten
   let cuts := cuts ++ ((← more.mapM fun (s : Surf) => g.meets s knots).filterMap id).flatten.map (·, none)
-  -- (A corner no root tells is left to one that is told by roots, or to one before it, where the two are one: which is
-  -- told by their numbers. Only on a followed curve, which has none, is it told by how near they are.)
+  -- (A vertex that no root determines gives way to one determined by roots, or to an earlier one, where the two
+  -- coincide; that is decided by their numbers. Only on a traced curve, which has none, is it decided by distance.)
   let same := fun (x y : Curve.At × Option (Bool × Num)) => match x.2, y.2 with
     | some (far, a), some (far', b) => far == far' && a.cmp b = 0
     | _, _ => nearly (g.point x.1) (g.point y.1)
   let sure := if rough.isEmpty then [] else cuts.map fun (x, _) => (x, match g with | .traced _ => none | _ => some x.num)
   let rough := (rough.foldl (fun acc x => if sure.any (same x) || acc.any (same x) then acc else x :: acc) []).map (·.1)
   let cuts := cuts.map (·.1) ++ rough
-  -- (Each with the surfaces that meet there: those the curve lies on, and what cuts it.)
+  -- (Each with the surfaces that meet there: those the curve lies on, and those that cut it.)
   let along := on.filterMap (surfs[·]?)
   let through := fun (x : Curve.At) => (along ++ met.filterMap fun (_, s, _) => if (cutters.any fun (t, l) => t == s && l.contains x) then some s else none)
   let loose := rough.map fun x => (g.point x, through x)
@@ -494,7 +494,7 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
     match m, s, g with
     | none, .cone c _ _, .line p v | none, .horn c _ _ _, .line p v => some (Curve.At.t (v.dot (c - p) / v.dot v))
     | _, _, _ => none
-  -- (Out of reach of any two that cross in it there is nothing to ask.)
+  -- (Out of reach of every pair of surfaces intersecting in it, there is nothing to evaluate.)
   let use := fun (t : Curve.At) =>
     let p := g.point t
     let i := (V3.of p : V3 Iv)
@@ -516,11 +516,11 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
   | .traced h =>
     let number := fun (s : Surf) => surfs.findIdx? (· == s)
     let own := [number h.a, number h.b].filterMap id
-    -- (Where three share it, it is followed once.)
+    -- (Where three surfaces share it, it is traced only once.)
     if !((on.take 2).all own.contains) || on.length < 2 then return ([], [])
     let ts := cuts.filterMap fun | .t t => some (Surd.float t) | _ => none
     let ts := ((0 :: h.size.toFloat :: ts).toArray.qsort (· < ·)).toList
-    -- (Cuts by several at one corner are one cut.)
+    -- (Cuts by several surfaces at one vertex count as one cut.)
     let one := fun (a b : Float) => b - a < 1 && F3.len ((h.at_ a).1 - (h.at_ b).1) < oneCorner
     let ts := (ts.foldl (fun acc t => match acc with
       | a :: rest => if one a t then (if t == h.size.toFloat && !rest.isEmpty then t :: rest else acc) else t :: acc
@@ -546,18 +546,18 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
       match joined parts with
       | [(_, _, u)] => return (if u.isEmpty then [] else [⟨g, none, u, none⟩], [])
       | (a, b, u) :: more =>
-        -- (The last goes on into the first where they are alike.)
+        -- (The last segment continues into the first where their uses match.)
         let parts := match more.getLast? with
           | some (c, _, v) => if u = v then (c, b, u) :: more.dropLast else (a, b, u) :: more
           | none => (a, b, u) :: more
         return (parts.filterMap fun (a, b, u) => if u.isEmpty then none else some ⟨g, some (a, b), u, none⟩, loose)
       | [] => return ([], [])
 
-/-- The curves of two surfaces, where both their sides can matter. -/
+/-- The intersection curves of two surfaces, in the places where the sides of both can matter. -/
 def curvesOf (tab : List Surf) (rule : Rule) (a b : Surf × List Place) : Res (List (Curve × List Surf × List Place)) := do
   let places := (a.2.flatMap fun p => b.2.filterMap p.meet).filter fun p => !p.flat &&
     [a.1, b.1].all fun s =>
-      -- (Nothing of a surface is in a box that is all within it or all out of it.)
+      -- (No part of a surface lies in a box that is entirely inside or entirely outside it.)
       p.box.all (fun b => (s.sideIv b.ivs).isNone) && match s with
         | .plane n d => p.opens n d
         | _ => true
@@ -565,14 +565,14 @@ def curvesOf (tab : List Surf) (rule : Rule) (a b : Surf × List Place) : Res (L
   let found := crossings a.1 b.1
   match found with
   | .ok (some l) =>
-    -- (Each with the planes of the others it may cross.)
+    -- (Each with the planes of the other curves it may cross.)
     let flats := l.map fun g => g.frame?.map fun (c, u, w) => let n := u.cross w; Surf.plane n (n.dot c)
     let all := flats.filterMap id
-    -- (In one plane, circles are cut by each other's balls.)
+    -- (In one plane, circles are split by each other's spheres.)
     let rounds := l.filterMap fun | .circle c _ _ _ r2 => some (Surf.sphere c r2) | _ => none
     return (l.zip flats).map fun (g, own) => match own with
       | none =>
-        -- (And lines by each other, where they cross.)
+        -- (And lines by each other, where they intersect.)
         let across := l.filterMap fun h => match g, h with
           | .line p v, .line q w =>
             let n := v.cross w
@@ -587,7 +587,7 @@ def curvesOf (tab : List Surf) (rule : Rule) (a b : Surf × List Place) : Res (L
       | _ => "they cross in no line, circle or ellipse"
     let places := places.filter fun p => !p.bare
     if places.isEmpty then return []
-    -- (What is followed of a spheroid's parallel is not shown to be all there is, and finding nothing is not that nothing is there.)
+    -- (Tracing a spheroid's parallel is not shown to find all of it, and finding nothing does not mean nothing is there.)
     if [a.1, b.1].any (· matches .husk .. | .plate .. | .eave .. | .bead .. | .spun ..) then throw s!"{a.1.told} and {b.1.told}: where they cross is not told"
     match places.mapM (·.box) with
     | some (box :: rest) =>
@@ -599,11 +599,11 @@ def pairs {α : Type} : List α → List (α × α)
   | [] => []
   | x :: rest => rest.map (x, ·) ++ pairs rest
 
-/-- A face with no edge is a whole ball or ring: one point of it tells. -/
+/-- A face with no edges is a whole sphere or torus: one point of it decides it. -/
 def wholeAt (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) : Res (Option Bool) := do
   let points ← match s with
     | .sphere c r2 => do
-      -- (Round three ways, as one may lie along another surface.)
+      -- (Circles in three directions, since one may lie along another surface.)
       let l ← [vec 0 0 1, vec 1 0 0, vec 2 2 1].mapM fun a => Curve.mkCircle c a r2
       pure (l.flatMap fun g => (spots 2).map fun (x, y) => g.point (.turn x y))
     | .torus c a R r => do

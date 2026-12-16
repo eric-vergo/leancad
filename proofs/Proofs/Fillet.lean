@@ -1,9 +1,9 @@
 /-
-Fillets, as sets of points: what a rolling ball fills or cuts, for any solid, and where the ball stands.
+Fillets as point sets: what a rolling ball fills in or cuts away, for any solid, and where the ball sits.
 
-The kernel finds a fillet by moving both surfaces by the radius along their normals, crossing them for the
-ball's centre, and going back along the normals to where it touches (`LeanKernel/Roll.lean`). That this is
-where a ball that rolls against the solid has to be is proved here, for solids of any shape.
+The kernel finds a fillet by offsetting both surfaces by the radius along their normals, intersecting the offsets
+to get the ball's centre, and going back along the normals to the contact points (`LeanKernel/Roll.lean`). This
+file proves, for solids of any shape, that this is where a ball rolling against the solid has to be.
 -/
 import Mathlib
 
@@ -15,16 +15,16 @@ open scoped RealInnerProductSpace
 section Sets
 variable {X : Type*} [PseudoMetricSpace X] {r : ℝ} {K L : Set X} {c x : X}
 
-/-- A ball of radius `r` about `c` has room outside the solid: nothing of it is inside the ball. -/
+/-- A ball of radius `r` centred at `c` fits outside the solid: no point of the solid is inside the ball. -/
 def Free (r : ℝ) (K : Set X) (c : X) : Prop := ∀ y ∈ K, r ≤ dist y c
 
-/-- The solid with its inward corners filled: all that no ball outside it reaches. -/
+/-- The solid with its concave corners filled: every point that no ball outside it reaches. -/
 def filled (r : ℝ) (K : Set X) : Set X := {x | ∀ c, Free r K c → r ≤ dist x c}
 
-/-- The solid with its outward edges rounded: what balls inside it reach. It is a fill of the outside. -/
+/-- The solid with its convex edges rounded: every point reached by balls inside it. It is the fill of the complement. -/
 def rounded (r : ℝ) (K : Set X) : Set X := (filled r Kᶜ)ᶜ
 
-/-- Rounded, a solid is the union of the balls of that radius in it. -/
+/-- The rounded solid is the union of the balls of that radius that lie inside it. -/
 theorem mem_rounded : x ∈ rounded r K ↔ ∃ c, ball c r ⊆ K ∧ x ∈ ball c r := by
   have key : ∀ c, Free r Kᶜ c ↔ ball c r ⊆ K := fun c =>
     ⟨fun h y hy => by_contra fun hk => absurd (h y hk) (not_le.2 hy), fun h y hy => not_lt.1 fun hd => hy (h hd)⟩
@@ -38,25 +38,25 @@ theorem rounded_subset : rounded r K ⊆ K := fun _ hx => let ⟨_, h, hc⟩ := 
 
 theorem filled_mono (h : K ⊆ L) : filled r K ⊆ filled r L := fun _ hx c hc => hx c fun y hy => hc y (h hy)
 
-/-- The ball has the same room outside the filled solid as outside the solid. -/
+/-- A ball fits outside the filled solid exactly when it fits outside the solid. -/
 theorem free_filled : Free r (filled r K) c ↔ Free r K c :=
   ⟨fun h y hy => h y (subset_filled hy), fun h _ hy => hy c h⟩
 
-/-- Filled once, there is nothing left to fill. -/
+/-- Filling is idempotent: after one fill there is nothing left to fill. -/
 theorem filled_filled : filled r (filled r K) = filled r K := by
   ext x; exact forall_congr' fun c => by rw [free_filled]
 
-/-- Rounded once, there is nothing left to round. -/
+/-- Rounding is idempotent: after one rounding there is nothing left to round. -/
 theorem rounded_rounded : rounded r (rounded r K) = rounded r K := by
   simp only [rounded, compl_compl, filled_filled]
 
-/-- A filled solid has its boundary. -/
+/-- A filled solid is closed: it contains its boundary. -/
 theorem isClosed_filled : IsClosed (filled r K) := by
   simp only [filled, ofPred_forall]
   exact isClosed_iInter fun c => isClosed_iInter fun _ => isClosed_le continuous_const (continuous_id.dist continuous_const)
 
-/-- A ball has room outside two bodies together when it has outside each: so the corner between them is told by the
-two bodies one at a time, as the kernel does. -/
+/-- A ball fits outside the union of two bodies exactly when it fits outside each, so the corner between them can be
+determined from each body separately, as the kernel does. -/
 theorem free_union : Free r (K ∪ L) c ↔ Free r K c ∧ Free r L c := by
   simp only [Free, mem_union, or_imp, forall_and]
 
@@ -65,7 +65,8 @@ end Sets
 section Contact
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] {r : ℝ} {K L : Set E} {c y z n m : E}
 
-/-- A way `w` that goes no nearer to any way into a half space stands square on it, looking out. -/
+/-- A direction `w` that makes no acute angle with any direction into a half-space is perpendicular to its boundary,
+pointing outward. -/
 theorem square_of_ways {w : E} (hn : n ≠ 0) (h : ∀ d : E, ⟪n, d⟫ < 0 → ⟪w, d⟫ ≤ 0) : w = (‖w‖ / ‖n‖) • n := by
   have hn0 : 0 < ‖n‖ := norm_pos_iff.2 hn
   have hnn : ⟪n, n⟫ = ‖n‖ ^ 2 := real_inner_self_eq_norm_sq n
@@ -76,7 +77,7 @@ theorem square_of_ways {w : E} (hn : n ≠ 0) (h : ∀ d : E, ⟪n, d⟫ < 0 →
   have hwn : 0 ≤ ⟪w, n⟫ := by
     have := h (-n) (by rw [inner_neg_right, hnn]; nlinarith [pow_pos hn0 2])
     rw [inner_neg_right] at this; linarith
-  -- A little off the side way into the half space, and as little as one likes.
+  -- Tilt the tangent direction slightly into the half-space, by as little as we like.
   have hwp : ⟪w, p⟫ ≤ 0 := by
     refine le_of_forall_pos_le_add fun e he => ?_
     have hd := h (p - (e / (⟪w, n⟫ + 1)) • n) (by
@@ -98,15 +99,15 @@ theorem square_of_ways {w : E} (hn : n ≠ 0) (h : ∀ d : E, ⟪n, d⟫ < 0 →
   have : ‖w‖ = k * ‖n‖ := by rw [hw, norm_smul, Real.norm_of_nonneg hk0]
   rw [this, mul_div_assoc, div_self hn0.ne', mul_one]; exact hw
 
-/-- **Where the ball stands.** A ball with room outside a solid, that touches it at a place where the solid's
-surface is `g = 0` with normal `n` (the solid where `g ≤ 0`), has its centre at the radius along that normal: on the
-surface moved by the radius. -/
+/-- Where the ball sits. A ball that fits outside a solid and touches it at a point where the solid's surface is
+`g = 0` with normal `n` (the solid being where `g ≤ 0`) has its centre one radius along that normal, on the surface
+offset by the radius. -/
 theorem centre_of_touch {g : E → ℝ} (hr : 0 ≤ r) (hfree : Free r K c) (hy : dist y c = r) (hg : g y = 0)
     (hgrad : HasFDerivAt g (innerSL ℝ n) y) (hK : ∀ᶠ z in 𝓝 y, g z ≤ 0 → z ∈ K) (hn : n ≠ 0) :
     c = y + (r / ‖n‖) • n := by
   have hw : ‖c - y‖ = r := by rw [← hy, dist_eq_norm, norm_sub_rev]
   have := square_of_ways (w := c - y) hn fun d hd => by
-    -- Going a little way `d` into the solid comes no nearer to the centre.
+    -- Moving a short way along `d` into the solid gets no closer to the centre.
     have hline : HasDerivAt (fun t : ℝ => y + t • d) d 0 := by
       simpa using ((hasDerivAt_id (0 : ℝ)).smul_const d).const_add y
     have hgd : HasDerivAt (fun t : ℝ => g (y + t • d)) ⟪n, d⟫ 0 := by
@@ -146,16 +147,16 @@ theorem centre_of_touch {g : E → ℝ} (hr : 0 ≤ r) (hfree : Free r K c) (hy 
   rw [hw] at this
   rw [← this]; abel
 
-/-- **The clock rule.** A ball that has room outside two bodies and touches both stands where the two surfaces, each
-moved by the radius along its normal, cross. -/
+/-- The clock rule. A ball that fits outside two bodies and touches both has its centre where the two surfaces, each
+offset by the radius along its normal, intersect. -/
 theorem centre_on_both {g h : E → ℝ} (hr : 0 ≤ r) (hfree : Free r (K ∪ L) c) (hy : dist y c = r) (hz : dist z c = r)
     (hgy : g y = 0) (hhz : h z = 0) (hg : HasFDerivAt g (innerSL ℝ n) y) (hh : HasFDerivAt h (innerSL ℝ m) z)
     (hK : ∀ᶠ p in 𝓝 y, g p ≤ 0 → p ∈ K) (hL : ∀ᶠ p in 𝓝 z, h p ≤ 0 → p ∈ L) (hn : n ≠ 0) (hm : m ≠ 0) :
     c = y + (r / ‖n‖) • n ∧ c = z + (r / ‖m‖) • m :=
   ⟨centre_of_touch hr (free_union.1 hfree).1 hy hgy hg hK hn, centre_of_touch hr (free_union.1 hfree).2 hz hhz hh hL hm⟩
 
-/-- Between two flat faces with unit normals `n` and `m` that meet at `e`, the ball's centre in the plane across the
-edge is `r / (1 + n·m)` of each normal out from the edge. -/
+/-- Between two planar faces with unit normals `n` and `m` that meet at `e`, the ball's centre in the plane
+perpendicular to the edge is `r / (1 + n·m)` times each normal out from the edge. -/
 theorem centre_between_planes {e : E} (hn : ‖n‖ = 1) (hm : ‖m‖ = 1) (h : 1 + ⟪n, m⟫ ≠ 0) :
     ⟪n, (e + (r / (1 + ⟪n, m⟫)) • (n + m)) - e⟫ = r ∧ ⟪m, (e + (r / (1 + ⟪n, m⟫)) • (n + m)) - e⟫ = r := by
   have h1 : ⟪n, n⟫ = 1 := by rw [real_inner_self_eq_norm_sq, hn]; norm_num

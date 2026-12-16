@@ -1,9 +1,9 @@
 /-
-The kernel's answer is the solid's true volume, for a few of brep-bench's cases.
+For a few of brep-bench's cases, the kernel's answer is the solid's true volume.
 
-A recipe is given its meaning as a set of points of space by the very polynomials the kernel
-works with, over the real numbers. On one side the set's volume is found, as Mathlib defines
-volume; on the other the kernel is run, by Lean's own proof checker. They are one number.
+A recipe is interpreted as a set of points in space, using the same polynomials the kernel
+works with, over the real numbers. On one side the set's volume is computed, as Mathlib defines
+volume; on the other the kernel is run by Lean's own proof checker. The two numbers are equal.
 -/
 import BrepBench.boolean.boxes_common
 import BrepBench.primitives.box
@@ -20,10 +20,11 @@ open MeasureTheory
 abbrev Space := EuclideanSpace ℝ (Fin 3)
 def coords (p : Space) : V3 ℝ := ⟨p 0, p 1, p 2⟩
 
-/-- The points within a surface, its boundary with them: the side is the one the kernel is proved to tell (`side_spec`). -/
+/-- The points inside a surface, its boundary included. The side is the one the kernel is proved to compute (`side_spec`). -/
 def Surf.points (s : Surf) : Set Space := {p | s.sideAt (coords p) ≤ 0}
 
-/-- Of all but a cone, a ring and what is told by an ellipse's parallel or turned, they are where the polynomial is not above zero. -/
+/-- For every surface except a cone, a torus, and those defined by an ellipse's offset or revolution, the points are
+where the polynomial is nonpositive. -/
 theorem Surf.points_eq (s : Surf) (h : ∀ c a k2, s ≠ .cone c a k2) (k : ∀ c a R r, s ≠ .torus c a R r)
     (l : ∀ c u v w long r, s ≠ .husk c u v w long r) (m : ∀ c u w r, s ≠ .plate c u w r) (n : ∀ c u w a, s ≠ .eave c u w a)
     (o : ∀ c u w a outer, s ≠ .bead c u w a outer) (q : ∀ c a q, s ≠ .spun c a q)
@@ -46,7 +47,7 @@ theorem Surf.points_eq (s : Surf) (h : ∀ c a k2, s ≠ .cone c a k2) (k : ∀ 
   | wall => exact absurd rfl (r _ _ _ _)
   | _ => exact z _
 
-/-- A recipe's points. -/
+/-- The point set of a recipe. -/
 def Solid.points : Solid → Set Space
   | .prim sides _ => {p | ∀ s ∈ sides, if s.2 then p ∉ s.1.points else p ∈ s.1.points}
   | .union a b => a.points ∪ b.points
@@ -54,14 +55,14 @@ def Solid.points : Solid → Set Space
   | .diff a b => a.points \ b.points
   | .refused _ => ∅
 
-/-- The volume the kernel gives a recipe. -/
+/-- The volume the kernel computes for a recipe. -/
 def Solid.volume? (s : Solid) : Option Val := s.report.toOption.map (·.volume)
 
-/-- A recipe is measured rightly: the kernel answers, and its answer is the set's volume. -/
+/-- The kernel measures a recipe correctly: it returns an answer, and that answer is the set's volume. -/
 def Solid.Right (s : Solid) : Prop :=
   ∃ v, s.volume? = some v ∧ volume s.points = ENNReal.ofReal v.val
 
-/-! ### What the kernel answers, by running it inside the proof checker -/
+/-! ### The kernel's answers, computed by running it inside the proof checker -/
 
 def rat (q : ℚ) : Val := Val.ofSurd (Surd.ofRat q)
 
@@ -78,9 +79,9 @@ theorem rat_val {q : ℚ} (h : q ≠ 0) : (rat q).val = q := by
     exact_mod_cast h
   simp [rat, Val.ofSurd, Val.insert, Val.val, Val.total, Val.Mono.val, this, Surd.val_ofRat]
 
-/-! ### What the volumes are -/
+/-! ### The true volumes -/
 
-/-- A block's points are those between its corners. -/
+/-- The points of a block are those between its two corners. -/
 theorem block_points (a b : Fin 3 → ℚ) :
     (Solid.block (vec (Surd.ofRat (a 0)) (Surd.ofRat (a 1)) (Surd.ofRat (a 2)))
       (vec (Surd.ofRat (b 0)) (Surd.ofRat (b 1)) (Surd.ofRat (b 2)))).points =
@@ -102,7 +103,7 @@ theorem volume_between (a b : Fin 3 → ℝ) :
   exact ((EuclideanSpace.volume_preserving_symm_measurableEquiv_toLp (Fin 3)).measure_preimage
     measurableSet_Icc.nullMeasurableSet).trans Real.volume_Icc_pi
 
-/-- **brep-bench's `primitives/box`.** -/
+/-- brep-bench's `primitives/box`. -/
 theorem box_right : BrepBench.primitives.box.shape.Right := by
   refine ⟨_, box_runs, ?_⟩
   have h := block_points ![0, 0, 0] ![10, 20, 30]
@@ -111,7 +112,7 @@ theorem box_right : BrepBench.primitives.box.shape.Right := by
   rw [← ENNReal.ofReal_mul (by norm_num), ← ENNReal.ofReal_mul (by norm_num)]
   norm_num
 
-/-- **`boolean/boxes-common`**, a Boolean. -/
+/-- `boolean/boxes-common`, a Boolean operation. -/
 theorem boxesCommon_right : BrepBench.boolean.boxes_common.shape.Right := by
   refine ⟨_, boxesCommon_runs, ?_⟩
   have ha := block_points ![0, 0, 0] ![10, 10, 10]
@@ -123,7 +124,7 @@ theorem boxesCommon_right : BrepBench.boolean.boxes_common.shape.Right := by
     Fin.prod_univ_three, ← ENNReal.ofReal_mul (by norm_num), ← ENNReal.ofReal_mul (by norm_num)]
   norm_num
 
-/-- **`primitives/sphere`**: the kernel's `500/3 π`. -/
+/-- `primitives/sphere`: the kernel's `500/3 π`. -/
 theorem sphere_right : BrepBench.primitives.sphere.shape.Right := by
   refine ⟨_, sphere_runs, ?_⟩
   have h0 : (0 : Surd).val = 0 := (Surd.val_ofRat ((0 : ℕ) : ℚ)).trans (by norm_num)
@@ -145,7 +146,7 @@ theorem sphere_right : BrepBench.primitives.sphere.shape.Right := by
   push_cast
   ring
 
-/-- **`primitives/cylinder`**: the kernel's `250 π`, by its round profile, a rectangle. -/
+/-- `primitives/cylinder`: the kernel's `250 π`, computed from its profile of revolution, a rectangle. -/
 theorem cylinder_right : BrepBench.primitives.cylinder.shape.Right := by
   refine ⟨_, cylinder_runs, ?_⟩
   have h0 : (0 : Surd).val = 0 := (Surd.val_ofRat ((0 : ℕ) : ℚ)).trans (by norm_num)

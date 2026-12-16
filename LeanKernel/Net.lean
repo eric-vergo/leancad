@@ -437,14 +437,15 @@ def Skin.grid (s : Skin) (fine : Float) : Grid := Id.run do
   return ⟨nu, nv, all, lo, hi, Thunk.mk fun _ => .of (all.map fun (c : Patch) => (c.lo, c.hi)), corners,
     Thunk.mk fun _ => all.map fun (c : Patch) => (s.normal c.u c.v).unit⟩
 
-/-- The middle of the line two flat ones have in common, by their corners, if that is longer than `least`. -/
+/-- The midpoint of the segment two flat quadrilaterals, given by their vertices, have in common, if it is longer
+than `least`. -/
 def inCommon (a b : Array Pt) (least : Float) : Option Pt := Id.run do
   let square := fun (q : Array Pt) => ((q[1]! - q[0]!).cross (q[3]! - q[0]!)).unit
   let n := square a; let m := square b
   if (n.cross m).len < 1e-4 then return none
   let w := (n.cross m).unit; let d := w.cross n
   let o := a[0]! + d.smul ((b[0]! - a[0]!).dot m / d.dot m)
-  -- (What each side leaves of the line through a place of both planes.)
+  -- (The interval each quadrilateral leaves of the line through a point of both planes.)
   let mut lo := -1e300; let mut hi := 1e300
   for (q, z) in #[(a, n), (b, m)] do
     for i in [0:4] do
@@ -458,20 +459,21 @@ def inCommon (a b : Array Pt) (least : Float) : Option Pt := Id.run do
 
 def sheetsOf (grids : Array Grid) : Boxes := .of (grids.map fun g => (g.lo, g.hi))
 
-/-- Whether a place over a patch may be on that, and not only on one further on: a long patch aslant lies in a box much
-larger than itself. (Where it folds its ways do not tell.) -/
+/-- Whether a point over a patch may lie on that patch, and not only on one further along: a long oblique patch lies in a
+box much larger than itself. (Where it folds, its parameter directions decide nothing.) -/
 def Patch.holds (c : Patch) (p : Pt) : Bool :=
   c.folds || c.ways.all fun ((w, far) : Pt × Float) => !(((p - c.p).dot w).abs > far)
 
-/-- From which numbers of a patch the foot of a place over it is looked for: its middle's, and where it folds those of the
-nearest of its places as well. (Two ways that run near along each other tell little as far off as its middle is.) -/
+/-- The parameters of a patch from which the foot of a point over it is searched for: its middle's, and where it folds,
+also those of the nearest of its points. (Two nearly parallel directions say little as far away as its middle.) -/
 def Grid.starts (g : Grid) (c : Patch) (p : Pt) : Array (Float × Float) :=
   if !c.folds then #[(c.u, c.v)] else
     let k := (Array.range c.q.size).foldl (fun (m i : Nat) => if (c.q[i]! - p).len < (c.q[m]! - p).len then i else m) 0
     let (i, j) := (#[(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)] : Array (Float × Float))[k]!
     #[(c.u, c.v), (c.u + 0.5 * i / g.nu.real, c.v + 0.5 * j / g.nv.real)]
 
-/-- Whether a patch, or one next to it, may reach the layer another is in, and there that one or one next to it. -/
+/-- Whether a patch, or a neighbour of it, may reach the slab another patch lies in, and within it that patch or a
+neighbour of it. -/
 def Patch.reaches (c d : Patch) : Bool := Id.run do
   let mut lo := (c.p - d.p).dot d.n; let mut hi := lo
   for p in c.q do let h := (p - d.p).dot d.n; lo := min lo h; hi := max hi h
@@ -487,13 +489,13 @@ def Patch.reaches (c d : Patch) : Bool := Id.run do
 
 def both (a b : Skin) (x : Array Float) : Pt := a.at_ x[0]! x[1]! - b.at_ x[2]! x[3]!
 
-/-- The way two sheets cross at numbers of each; of no length where they touch. -/
+/-- The direction in which two surfaces intersect, at parameters of each; zero where they are tangent. -/
 def wayAt (a b : Skin) (x : Array Float) : Pt :=
   let n := (a.normal x[0]! x[1]!).unit; let m := (b.normal x[2]! x[3]!).unit
   n.cross m
 
-/-- The point of both sheets in a plane across the curve: at each step, where their two planes
-and that one meet. -/
+/-- The point on both surfaces in a plane across the curve: at each step, the intersection of their two tangent
+planes and that plane. -/
 def onBoth (a b : Skin) (x : Array Float) (m w : Pt) (reach tol : Float) : Option (Array Float) := Id.run do
   let u0 := x[0]!; let v0 := x[1]!; let s0 := x[2]!; let t0 := x[3]!
   let mut u := u0; let mut v := v0; let mut s := s0; let mut t := t0
@@ -505,7 +507,7 @@ def onBoth (a b : Skin) (x : Array Float) (m w : Pt) (reach tol : Float) : Optio
     was := off
     let (au, av) := a.rates u v; let (bs, bt) := b.rates s t
     let n := au.cross av; let k := bs.cross bt
-    -- The place `p + d` with `d` square to `n`, on the other's plane and the one across.
+    -- The point `p + d` with `d` perpendicular to `n`, on the other's tangent plane and on the cross plane.
     let e := (q - p).dot k; let f := (m - p).dot w
     let det := n.dot (k.cross w)
     let d := ((w.cross n).smul e + (n.cross k).smul f).smul (1 / det)
@@ -523,13 +525,13 @@ def knotOf (a b : Skin) (x : Array Float) (near : Pt) : Knot :=
   let w := if w.len < 1e-7 then near.unit else w.unit
   ⟨a.at_ x[0]! x[1]!, if w.dot near < 0 then -w else w, x⟩
 
-/-- A step along a sheet, in its numbers. -/
+/-- A step along a surface, in its parameters. -/
 def Skin.step (s : Skin) (u v : Float) (d : Pt) : Float × Float :=
   let (a, b) := s.rates u v
   let n := a.cross b; let k := 1 / (n.dot n)
   ((d.cross b).dot n * k, (a.cross d).dot n * k)
 
-/-- The numbers of the point of a sheet nearest a place, from some near there. -/
+/-- The parameters of the point of a surface nearest a given point, starting from parameters near there. -/
 def Skin.foot (s : Skin) (p : Pt) (u v : Float) : Float × Float := Id.run do
   let mut u := u; let mut v := v; let mut was := 1e300
   for _ in [0:40] do
@@ -539,42 +541,43 @@ def Skin.foot (s : Skin) (p : Pt) (u v : Float) : Float × Float := Id.run do
     let x := max 0 (min 1 (u + k * a)); let y := max 0 (min 1 (v + k * b))
     let much := (x - u).abs + (y - v).abs
     u := x; v := y
-    -- (As near as it comes, also where the numbers hold no more, or a border it would go on past holds it.)
+    -- (Stops as close as it gets, also where the parameters stall, or a border it would cross holds it back.)
     if a.abs + b.abs < 1e-14 || (much < 1e-12 && much ≥ was * 0.5) then break
     was := much
   return (u, v)
 
-/-- Whether a number of a sheet is one of its borders', or next to it. -/
+/-- Whether a parameter of a surface is at one of its borders, or next to it. -/
 def rim (t : Float) : Bool := t.abs < 1e-4 || (t - 1).abs < 1e-4
 
-/-- Whether a border of one of two sheets lies on the other as well about a place: all along one of its own, where that
-only parts them, or else within it, the two looking one way there, where they touch. (Looked at beside the place: at it
-a sheet that folds there looks no way at all.) -/
+/-- Whether a border of one of two surfaces also lies on the other near a point: along one of the other's own borders,
+where that border only separates them, or else inside it, the two facing the same way there, where they touch. (Tested
+beside the point: at it, a surface that folds there faces no direction at all.) -/
 def lies (a b : Skin) (x : Array Float) (side : Nat) (edge size : Float) (parts : Bool) : Bool :=
   let (s, t, u, v, f, g) := if side < 2 then (a, b, x[0]!, x[1]!, x[2]!, x[3]!) else (b, a, x[2]!, x[3]!, x[0]!, x[1]!)
   #[0.06, -0.06].any fun d =>
     let (u, v) := if side % 2 = 0 then (edge, v + d) else (u + d, edge)
     let p := s.at_ u v
-    -- (Found from beside the place on that one too.)
+    -- (Searched for from beside the point on that surface too.)
     #[(0, 0), (d, 0), (-d, 0), (0, d), (0, -d)].any fun (i, j) =>
       let (f, g) := t.foot p (max 0 (min 1 (f + i))) (max 0 (min 1 (g + j)))
       (min (min f (1 - f)) (min g (1 - g)) < 1e-3) == parts && (t.at_ f g - p).len < size * 1e-8 &&
         (parts || ((s.normal u v).unit.cross (t.normal f g).unit).len < 1e-5)
 
-/-- What a sheet that stands for a slower one is held to it by, for a shape of size one. -/
+/-- The tolerance to which a surface standing in for a slower one matches it, for a shape of size one. -/
 def held : Float := 1e-9
 
-/-- Whether places one after another, from one near some numbers of a sheet, are all on it as far as a sheet is held: then
-nothing tells one of them from another as where it is passed. The numbers of the last. (Or all on a line of it, by `foot`.) -/
+/-- Whether points in sequence, starting near some parameters of a surface, all lie on it to within `held`: then nothing
+distinguishes one of them from another as where it is crossed. Returns the parameters of the last. (Or whether they all
+lie on a curve of it, with `foot`.) -/
 def Skin.keeps (s : Skin) (l : Array Pt) (u v size : Float) (foot : Pt → Float → Float → Float × Float := s.foot) :
     Option (Float × Float) :=
   l.foldlM (init := (u, v)) fun (u, v) p =>
     let (u, v) := foot p u v
     if (s.at_ u v - p).len < 2 * held * size then some (u, v) else none
 
-/-- Where two sheets are one, as far as they are held, from where a curve of theirs ends on to a corner of either that is
-ahead of it, it ends at that corner: the nearest. (One, not only along a line they share: they look one way there, and half
-way on to the corner.) -/
+/-- Where two surfaces coincide, to within `held`, from where a curve of theirs ends on to a vertex of either that lies
+ahead of it, the curve ends at that vertex: the nearest one. (Coincide as surfaces, not only along a shared line: they
+face the same way there, and halfway to the vertex.) -/
 def atCorner (a b : Skin) (n : Knot) (size : Float) : Knot := Id.run do
   let mut best := n; let mut near := 1e300
   if (wayAt a b n.par).len > 1e-3 then return n
@@ -590,20 +593,21 @@ def atCorner (a b : Skin) (n : Knot) (size : Float) : Knot := Id.run do
           best := { n with p, par := if i = 0 then #[u, v, f, g] else #[f, g, u, v] }; near := far
   return best
 
-/-- The last of a curve that ends on a border both its sheets have, or along which they touch. They part there by so
-little, the square of the way off it or so, that a common point is lost in how well each is known, and any place of the
-border is one. So it is told by places well off that, and runs on as the polynomial through them. On a border both have
-it ends at one place of that on either, which is told as well: where the sheet folds there, if it does. -/
+/-- The end part of a curve that ends on a border both its surfaces share, or along which they touch. There they
+separate by so little, roughly the square of the distance from the border, that a common point is lost in the accuracy
+of each surface, and any point of the border looks like one. So it is determined from points well away from the border,
+and continued as the polynomial through them. On a border both share, it ends at one point of that border on either
+surface, which is also determined: where the surface folds there, if it does. -/
 structure Tail where
   side : Nat
   edge : Float
-  /-- how far off the border the nearest of them is -/
+  /-- how far from the border the nearest of them is -/
   off : Float
   told : Array (Array Float)
-  /-- how far off the border it ends: there it is told from it no more -/
+  /-- how far from the border it ends: closer than that, it can no longer be told apart from the border -/
   stop : Float := 0
 
-/-- The numbers of both sheets on it, by the one that goes to the border. -/
+/-- The parameters of both surfaces along it, as a function of the one that goes to the border. -/
 def Tail.par (t : Tail) (x : Float) : Array Float := (Array.range 4).map fun j => Id.run do
   let mut q := t.told.map (·[j]!)
   for r in [1:q.size] do
@@ -618,18 +622,19 @@ def Tail.knot (t : Tail) (a : Skin) (x : Float) (near : Pt) : Knot :=
   let w := at_ (x + d) - (if (x - t.edge).abs < d.abs then at_ x else at_ (x - d))
   ⟨at_ x, if w.dot near < 0 then -w.unit else w.unit, t.par x⟩
 
-/-- Whether a place is on it. -/
+/-- Whether a point is on it. -/
 def Tail.has (t : Tail) (k : Knot) : Bool :=
   let x := k.par[t.side]!
   (x - t.edge).abs < t.off * 1.000001 && worst ((k.par.extract 0 4).zipWith (· - ·) (t.par x)) < 1e-2
 
-/-- Where it is so far from one place of it to another, by how far off the border: it may come there as the square of that. -/
+/-- The point a fraction `s` of the way from one of its points to another, measured by distance from the border: the
+curve may approach the border as the square of that. -/
 def Tail.on (t : Tail) (a : Skin) (k l : Knot) (s : Float) : Knot :=
   let off := fun (k : Knot) => let x := k.par[t.side]!
     if t.edge < 0.5 then max x t.stop else min x (1 - t.stop)
   t.knot a (off k + (off l - off k) * s) (l.p - k.p)
 
-/-- The number on a curve nearest a point, from one near there. -/
+/-- The parameter of the point of a curve nearest a given point, starting from one near there. -/
 def nearest (f : Path) (p : Pt) (t : Float) : Float := Id.run do
   let mut x := t
   for _ in [0:30] do
@@ -637,7 +642,7 @@ def nearest (f : Path) (p : Pt) (t : Float) : Float := Id.run do
     let d := (f (x + h) - f (x - h)).smul (0.5 / h)
     let g := 1e-4; let m := f x
     let bend := (f (x + g) + f (x - g) - m.smul 2).smul (1 / (g * g))
-    -- (With how it bends, else from far outside a tight bend the steps grow.)
+    -- (Uses the curvature; otherwise, from far outside a tight bend, the steps grow.)
     let k := d.dot d; let k' := k - (p - m).dot bend
     let e := (p - m).dot d / (if k' > 0.05 * k then k' else k)
     if !e.isFinite then return x
@@ -645,7 +650,7 @@ def nearest (f : Path) (p : Pt) (t : Float) : Float := Id.run do
     if e.abs < 1e-14 then break
   return x
 
-/-- A border of a sheet: the side it is at, `0` and `1` of the first number and then the second. -/
+/-- A border of a surface, by its side: `0` and `1` of the first parameter, then of the second. -/
 def Skin.border (s : Skin) (side : Nat) (t : Float) : Pt :=
   match side with | 0 => s.at_ 0 t | 1 => s.at_ 1 t | 2 => s.at_ t 0 | _ => s.at_ t 1
 

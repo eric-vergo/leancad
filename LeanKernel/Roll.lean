@@ -16,7 +16,7 @@ open scoped FloatConst
 def Skin.wider (s : Skin) (k : Float) : Skin :=
   ⟨fun u v => s.at_ (-k + (1 + 2 * k) * u) (-k + (1 + 2 * k) * v), s.form⟩
 
-/-- Rotates part way from one unit direction to another. (The angle comes from the half angle, which stays accurate when small.) -/
+/-- Part way round from one unit direction to another. (Uses the half angle, which is as accurate for a small one.) -/
 def turnTo (x y : Pt) (t : Float) : Pt :=
   let w := 2 * Float.atan2 (x - y).len (x + y).len
   if w < 1e-12 then x else x.smul ((w * (1 - t)).sin / w.sin) + y.smul ((w * t).sin / w.sin)
@@ -67,7 +67,8 @@ def Strand.evenly (s : Strand) (a b : Skin) (size : Float) : Array (Float → Ar
     i := j
   return out
 
-/-- The curve with its ends moved to where `tip` puts them, when it gives one. (Points beside an end, no further from it than it moved, go with it.) -/
+/-- The curve with its ends moved to where `tip` puts them, when it gives one. (Points beside an end, no further
+from it than it moved, go with it.) -/
 def Strand.tipped (s : Strand) (tip : Knot → Option Knot) : Strand := Id.run do
   if s.knots.size < 2 then return s
   let x := s.knots[0]!; let y := s.knots.back!
@@ -81,8 +82,8 @@ def Strand.tipped (s : Strand) (tip : Knot → Option Knot) : Strand := Id.run d
 /-- A surface's grid of patches, fine enough for its own size. -/
 def Skin.spread (s : Skin) : Grid := let g := s.grid 1e300; s.grid ((g.hi - g.lo).len / 1.7320508 / 16)
 
-/-- The intersection curves of two surfaces, each smooth in its parameter, with the size of their joint bounding box. `tip`: for
-that size, where a curve ends, if that is known better than from where a boundary crosses a surface. -/
+/-- The intersection curves of two surfaces, each smooth in its parameter, with the size of their joint bounding box.
+`tip`: for that size, where a curve ends, if that is known better than from where a boundary crosses a surface. -/
 def crossed (a b : Skin) (ga gb : Grid) (tip : Float → Knot → Option Knot := fun _ _ => none) : Array (Float → Array Float) × Float :=
   if !meets ga.lo ga.hi gb.lo gb.hi then (#[], 0) else
   -- (Nor if no patch of one comes near a patch of the other.)
@@ -90,11 +91,11 @@ def crossed (a b : Skin) (ga gb : Grid) (tip : Float → Knot → Option Knot :=
   let size := ((upper ga.hi gb.hi) - (lower ga.lo gb.lo)).len / 1.7320508
   ((shared a b ga gb size).flatMap fun s => (s.tipped (tip size)).evenly a b size, size)
 
-/-- Where a ball of radius `r` touches both its surfaces at one point, or at two diametrically opposite points, if a centre
-path ends there: near `k`, which is as accurate as the boundary crossing that found it. The two offset surfaces the centre lies
-on are tangent there too, so their distance apart fixes the point only to the square root of their accuracy. The directions
-from the centre to the two contact points fix it as well as anything does: they are parallel there. (Where the path ends at a
-surface's boundary, the result must still lie on that boundary.) -/
+/-- Where a ball of radius `r` touches both its surfaces at one point, or at two diametrically opposite points, if a
+centre path ends there: at `k`, as accurate as the boundary crossing that found it. The two offset surfaces the centre
+lies on are tangent there too, so their distance apart fixes the point only to the square root of their accuracy. The
+directions from the centre to the two contact points fix it as well as anything does: they are parallel there. (Where
+the path ends at a surface's boundary, the result must still lie on that boundary.) -/
 def lastTouch (a b a' b' : Skin) (r size : Float) (k : Knot) : Option Knot := do
   let way := fun (s s' : Skin) (u v : Float) => ((s.at_ u v - s'.at_ u v).smul (1 / r) : Pt)
   let n := (way a a' k.par[0]! k.par[1]!).unit; let m := (way b b' k.par[2]! k.par[3]!).unit

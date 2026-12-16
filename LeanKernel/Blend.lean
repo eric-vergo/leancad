@@ -1,27 +1,28 @@
 /-
-Edges bevelled and blended by any section.
+Edges chamfered and blended with any cross-section.
 
-Where two faces share an edge each has a way into it, square to the edge. A blend begins some way in on the one
-and ends some way in on the other, as far as is asked at each place of the edge, and goes between by a section drawn
-once for all of it: in the numbers `(x, y)` that are `(1, 0)` and `(0, 1)` at its two ends and `(0, 0)` at the edge.
-What changes is what lies between the section and the edge: cut from a convex one, filled in a concave one.
+Where two faces share an edge, each face has a direction into it from the edge, perpendicular to the edge. A blend
+starts some distance in on one face and ends some distance in on the other, as far as requested at each point of the
+edge, and between them follows a cross-section defined once for the whole edge: in coordinates `(x, y)` that are
+`(1, 0)` and `(0, 1)` at its two ends and `(0, 0)` at the edge. What changes is the material between the section and the
+edge: it is cut away at a convex edge and filled in at a concave one.
 -/
 import LeanKernel.Roll
 namespace LeanKernel.Net
 open scoped FloatConst
 
-/-- A section from `(1, 0)` to `(0, 1)`, by the cosine of the angle between the two ways into the faces. -/
+/-- A cross-section from `(1, 0)` to `(0, 1)`, given the cosine of the angle between the two directions into the faces. -/
 abbrev Section := Float → Float → Float × Float
 
 namespace Section
-/-- Straight: a bevel. -/
+/-- Straight: a chamfer. -/
 def chord : Section := fun _ v => (1 - v, v)
-/-- Of the second degree and touching both faces, `w` the weight of its middle: the parabola at 1. -/
+/-- A conic tangent to both faces, with `w` the weight of its middle point; `w = 1` gives the parabola. -/
 def conic (w : Float) : Section := fun _ v =>
   let a := (1 - v) * (1 - v); let c := v * v; let k := 1 / (a + c + 2 * w * v * (1 - v)); (a * k, c * k)
-/-- Round: the circle that touches both, where it begins as far in on both. -/
+/-- Circular: the circle tangent to both faces, when it starts the same distance in on each. -/
 def round : Section := fun c => conic ((1 - c) / 2).sqrt c
-/-- Of the fourth degree, with no bend where it meets the faces. -/
+/-- Quartic, with zero curvature where it meets the faces. -/
 def even : Section := fun _ v =>
   let w := 1 - v; (w * w * w * w + 2 * w * w * w * v, v * v * v * v + 2 * v * v * v * w)
 end Section
@@ -29,31 +30,31 @@ end Section
 /-- An edge two faces share. -/
 structure Crease where
   path : Path
-  /-- On either face, the place that far in from one of the edge. -/
+  /-- On each face, the point a given distance in from a point of the edge. -/
   a : Float → Float → Pt
   b : Float → Float → Pt
   convex : Bool
-  /-- The faces' ways out there. -/
+  /-- The faces' outward normals along the edge. -/
   outA : Path
   outB : Path
   /-- Whether each face is flat. -/
   flat : Bool × Bool
 instance : Inhabited Crease := ⟨⟨fun _ => default, fun _ _ => default, fun _ _ => default, true, fun _ => default, fun _ => default, (true, true)⟩⟩
 
-/-- The edges of a body `pick` takes, each as far as it is one and a little past. -/
+/-- The edges of a body that `pick` selects, each over its full length and slightly beyond. -/
 def Shape.creases (s : Shape) (pick : Pt → Bool) : Array Crease := Id.run do
   let outs := s.skins.map fun k => Task.spawn fun _ => let g := k.grid 1e300; (g.lo, g.hi)
   let boxes := outs.map Task.get
   let size := (boxes.foldl (fun m b => upper m b.2) boxes[0]!.2 - boxes.foldl (fun m b => lower m b.1) boxes[0]!.1).len / 1.7320508
   let h := size * 1e-5
   let grids := s.skins.map fun k => Task.spawn fun _ => k.grid (size / 16)
-  -- Those along borders two sheets share, and those where one goes through another.
+  -- Edges along boundaries two surface patches share, and those where one patch passes through another.
   let borders := (seams s.skins size).filterMap fun e =>
     if e.owners.size != 2 then none else
       let k := e.knots[0]!; let l := e.knots.back!
       some (e.owners[0]!, e.owners[1]!, fun (t : Float) => ((e.on k l t).getD (if t < 0.5 then k else l)).par)
   let mut crossings := #[]
-  -- (The sheets of one that is whole meet along their borders alone.)
+  -- (The patches of a whole body meet only along their boundaries.)
   if !s.plain.isWhole then for j in [0:s.skins.size] do for i in [0:j] do
     let a := s.skins[i]!; let b := s.skins[j]!
     let ga := grids[i]!.get; let gb := grids[j]!.get
@@ -62,10 +63,10 @@ def Shape.creases (s : Shape) (pick : Pt → Bool) : Array Crease := Id.run do
   let jobs := (borders ++ crossings.flatMap Task.get).map fun (i, j, f) => Task.spawn fun _ => Id.run do
       let a := s.skins[i]!; let b := s.skins[j]!
       let up := fun (k : Skin) (u v : Float) => (k.normal u v).unit
-      -- A place of it, and the ways from it in each sheet, square to it.
+      -- A point on the edge, and the directions from it within each patch, perpendicular to the edge.
       let both := fun (t : Float) => let x := f t; let n := up a x[0]! x[1]!; let m := up b x[2]! x[3]!; let e := (n.cross m).unit
         (a.at_ x[0]! x[1]!, e.cross n, e.cross m)
-      -- Of the four parts about it the body has one or all but one: which, and whether it is the one.
+      -- Of the four quadrants around it, the body occupies one or all but one: which one, and whether it is occupied.
       let n := 32
       let kinds := (Array.range n).map fun i =>
         let (p, x, y) := both ((i.real + 0.5) / n.real)
@@ -90,7 +91,7 @@ def Shape.creases (s : Shape) (pick : Pt → Bool) : Array Crease := Id.run do
           let path := (tabled (fun t => (both t).1) (size * 1e-11)).at_
           let ia := (tabled (fun t => (both t).2.1.smul sa) 1e-11).at_
           let ib := (tabled (fun t => (both t).2.2.smul sb) 1e-11).at_
-          -- The way out of a face is off the other, or toward it where they close.
+          -- A face's outward normal points away from the other face, or toward it at a concave edge.
           let out := fun (x y : Path) (t : Float) => let x := x t; let y := y t; (y - x.smul (x.dot y)).unit.smul (if convex then -1 else 1)
           let far := fun (k : Skin) (i : Nat) (w : Path) (t d : Float) =>
             let q := path t + (w t).smul d
@@ -102,13 +103,14 @@ def Shape.creases (s : Shape) (pick : Pt → Bool) : Array Crease := Id.run do
       return out
   return jobs.flatMap Task.get
 
-/-- What a section is at a place of an edge: the edge there, the ways from it to its two ends, and the section itself. -/
+/-- The cross-section at a point of an edge: the edge point, the vectors from it to the section's two ends, and the
+section itself. -/
 def Crease.at_ (r : Crease) (da db : Pt → Float) (sec : Section) (t : Float) : Pt × Pt × Pt × (Float → Float × Float) :=
   let e := r.path t
   let x := r.a t (da e) - e; let y := r.b t (db e) - e
   (e, x, y, sec (x.unit.dot y.unit))
 
-/-- An edge with where its section ends on either face known beforehand: on a round one that is looked for. -/
+/-- An edge with the ends of its section on each face computed in advance: on a curved face they are searched for. -/
 def Crease.set (r : Crease) (da db : Pt → Float) : Crease :=
   let known := fun (far : Float → Float → Pt) (d : Pt → Float) =>
     tabled (fun t => far t (d (r.path t))) (((r.path 0 - r.path 0.5).len + d (r.path 0.5)) * 1e-11)
@@ -118,8 +120,8 @@ def Crease.set (r : Crease) (da db : Pt → Float) : Crease :=
 def Crease.sheet (r : Crease) (da db : Pt → Float) (sec : Section) : Skin :=
   ⟨fun u v => let (e, x, y, g) := r.at_ da db sec u; let (a, b) := g v; e + x.smul a + y.smul b, .spline⟩
 
-/-- What lies between the sections of some edges and the edges: each with places on it, how far in it goes and what it lies
-within, held here so that they are worked out once. -/
+/-- The regions between some edges and their sections: each edge with sample points on it, how far in it reaches and the
+box it lies within, stored here so that they are computed once. -/
 structure Blends where
   da : Pt → Float
   db : Pt → Float
@@ -136,7 +138,7 @@ def between_ (l : Array Crease) (da db : Pt → Float) (sec : Section) : Blends 
     (r, q, reach, q.foldl lower q[0]! - g, q.foldl upper q[0]! + g)
   { da, db, sec, rows }
 
-/-- Below zero in it. -/
+/-- Negative inside it. -/
 def Blends.at_ (b : Blends) (p : Pt) : Float :=
   let ⟨da, db, sec, rows⟩ := b
   let n := 24
@@ -157,7 +159,7 @@ def Blends.at_ (b : Blends) (p : Pt) : Float :=
       let a := (w.dot x * yy - w.dot y * c) / k; let b := (w.dot y * xx - w.dot x * c) / k
       let along := (w - x.smul a - y.smul b).len
       let small := (min xx yy).sqrt
-      -- (A round face may stand out a little past the straight way between the edge and the end on it.)
+      -- (A curved face may bulge slightly past the straight line between the edge and the section's end on it.)
       let turn := max 0 (min (pi / 2) (Float.atan2 b a))
       let mut v0 := 0.0; let mut v1 := 1.0
       for _ in [0:50] do
@@ -173,14 +175,14 @@ def Blends.at_ (b : Blends) (p : Pt) : Float :=
       best := min best (max deep past)
     return best
 
-/-- The edges `pick` takes bevelled or blended by a section, `da` and `db` in on their two faces at each place: the
-first is the one `first` holds a way out of. -/
+/-- Chamfers or blends the edges `pick` selects with a cross-section, `da` and `db` in on their two faces at each point.
+The first face is the one whose outward normal satisfies `first`. -/
 def Shape.blended (s : Shape) (pick : Pt → Bool) (da db : Pt → Float) (sec : Section := .round) (first : Pt → Bool := fun _ => true) : Shape :=
   let l := (s.creases pick).map fun r =>
     (if first (r.outA 0.5) then r else { r with a := r.b, b := r.a, outA := r.outB, outB := r.outA, flat := (r.flat.2, r.flat.1) }).set da db
   let cut := l.filter (·.convex); let fill := l.filter (!·.convex)
   let c := between_ cut da db sec; let f := between_ fill da db sec
-  -- What fills a corner ends where its edge does, with a face of its own, if no other goes on from there.
+  -- A fill at a concave edge ends where its edge does, with a face of its own, unless another fill continues from there.
   let caps := (Array.range fill.size).flatMap fun i => #[0.0, 1].filterMap fun t =>
     let (e, x, y, g) := fill[i]!.at_ da db sec t
     let near := 1e-6 * (x.len + y.len)
