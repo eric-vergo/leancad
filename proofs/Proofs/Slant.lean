@@ -265,13 +265,12 @@ theorem root_run {what : String} {x : Surd} {v : ℝ} {α : Type} {f : Surd → 
 
 /-- **The kernel's closed form is `slant`,** so its slope is the root: whatever it answers, it is the integral. -/
 theorem rootSum_eq {a b c h : Surd} {s : Val} {a' b' c' h' : ℝ} (ha : a.Eq a') (hb : b.Eq b') (hc : c.Eq c') (hh : h.Eq h')
-    (pos : 0 < a' * h' * h' + b' * h' + c') (e : Face.rootSum a b c h = .ok s) : s.Eq (slant a' b' c' h') := by
+    (pos : 0 ≤ a' * h' * h' + b' * h' + c') (e : Face.rootSum a b c h = .ok s) : s.Eq (slant a' b' c' h') := by
   have two := eqNat 2
   have four := eqNat 4
   unfold Face.rootSum at e
   obtain ⟨r, hr, e⟩ := root_run (((ha.mul hh).mul hh).add (hb.mul hh) |>.add hc) e
-  have rr := Real.mul_self_sqrt pos.le
-  have r0 := Real.sqrt_pos.2 pos
+  have rr := Real.mul_self_sqrt pos
   simp only [ha.isZero, hb.isZero] at e
   split at e
   · rename_i a0
@@ -303,12 +302,12 @@ theorem rootSum_eq {a b c h : Surd} {s : Val} {a' b' c' h' : ℝ} (ha : a.Eq a')
   simp only [ha.neg_iff] at e
   split at e
   · rename_i an
-    have dp : 0 < b' * b' - 4 * a' * c' := by
-      nlinarith [mul_self_nonneg (2 * a' * h' + b'), mul_pos_of_neg_of_neg an (neg_lt_zero.2 pos)]
+    have dp : 0 < b' * b' - 4 * a' * c' := lt_of_le_of_ne (by
+      nlinarith [mul_self_nonneg (2 * a' * h' + b'), mul_nonneg (neg_nonneg.2 an.le) pos]) (Ne.symm d0)
     obtain ⟨t, ht, e⟩ := root_run hd e
     have lt : |-(2 * a' * h' + b') / √(b' * b' - 4 * a' * c')| ≤ 1 := by
       rw [abs_div, abs_neg, abs_of_pos (Real.sqrt_pos.2 dp), div_le_one (Real.sqrt_pos.2 dp)]
-      exact Real.abs_le_sqrt (by nlinarith [mul_pos_of_neg_of_neg an (neg_lt_zero.2 pos)])
+      exact Real.abs_le_sqrt (by nlinarith [mul_nonneg (neg_nonneg.2 an.le) pos])
     have arc := (((eqOf (1 / 2)).form.mul Val.pi_spec).sub (acos_eq (hk.neg.div ht) (abs_le.1 lt).1 (abs_le.1 lt).2))
     refine done arc ?_ e
     simp only [lean, an, ite_true]; push_cast; ring
@@ -335,7 +334,7 @@ theorem rootSum_eq {a b c h : Surd} {s : Val} {a' b' c' h' : ℝ} (ha : a.Eq a')
       simp only [this, decide_true, ite_true, sign_pos k]
       simpa using arc
   simp only [hd.pos_iff] at e
-  have q := mul_pos ap pos
+  have q := mul_nonneg ap.le pos
   split at e
   · rename_i dp
     obtain ⟨x, hx, e⟩ := root_run ((hk.mul hk).div hd) e
@@ -356,7 +355,7 @@ theorem rootSum_spec {a b c lo hi : Surd} {s t : Val} {a' b' c' lo' hi' : ℝ} (
     (e : Face.rootSum a b c lo = .ok s) (f : Face.rootSum a b c hi = .ok t) :
     (t - s).Eq (∫ x in lo'..hi', √(a' * x * x + b' * x + c')) := by
   rw [intervalIntegral.integral_eq_sub_of_hasDerivAt (f := slant a' b' c')]
-  · exact (rootSum_eq ha hb hc hh (pos _ ⟨le, le_rfl⟩) f).sub (rootSum_eq ha hb hc hl (pos _ ⟨le_rfl, le⟩) e)
+  · exact (rootSum_eq ha hb hc hh (pos _ ⟨le, le_rfl⟩).le f).sub (rootSum_eq ha hb hc hl (pos _ ⟨le_rfl, le⟩).le e)
   · intro x hx; rw [Set.uIcc_of_le le] at hx; exact slant_deriv (pos x hx)
   · exact (by fun_prop : Continuous fun x => √(a' * x * x + b' * x + c')).intervalIntegrable _ _
 

@@ -214,6 +214,12 @@ Proved, on Lean's three standard axioms (`proofs/`):
   is among them unless `a` and `b` are both nothing.
 - `meet_spec`: where two conics meet out of the axis, `Conic.meet` gives the height and the square of `ρ`, and every such
   place unless at its height neither is a square or a line in `ρ`.
+- `swing_spec`: what `Val.swing` answers is `∫ w(cos θ) √(p cos² θ + q cos θ + r) dθ` between the angles of two cosines,
+  for each weight, wherever the square is not below nothing between them: as an elliptic integral with the scale taken
+  out and from either side (`swingAtom_eq`), or in closed form where the root is nothing at a cosine of ±1
+  (`swingHalf_eq`, by the cosine of half the angle) or the square is a number.
+- `rootFirst_spec`: what `Face.rootFirst` adds up between two heights is `∫ h √(a h² + b h + c) dh`. `rootSum_ends`:
+  `Face.rootSum` gives `∫ √(a h² + b h + c) dh` also up to where the root is nothing, `slant` having no break there.
 - `section_meet_sound`: each place `Section.meet` gives, as the height and the square of `ρ`, is on both sections of a
   turned face, whichever two of level, square, round, conic or cubic they are. `slant_spec`, `rounds_spec`,
   `across_spec` and `height_spec`: on a line or a level and a circle or a conic, every such place out of the axis is found.

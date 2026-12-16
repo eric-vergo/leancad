@@ -39,34 +39,44 @@ def Face.rootFirst (a b c h : Surd) : Res Val := do
   if !a.isZero then return Val.ofSurd (r * r * r / (3 * a)) - Val.ofSurd (b / (2 * a)) * (← rootSum a b c h)
   return Val.ofSurd (if b.isZero then r * h * h / 2 else 2 * r * r * r * (3 * b * h - 2 * c) / (15 * b * b))
 
+/-- `∫ √(p s² + q s + r) dθ`, `s = cos θ`, over the angles from 0 to `π` with `s` from `lo` to `hi`, times a weight, as an elliptic
+integral: the root of the first of `|p|`, `|q|`, `|r|` that is not nothing taken out, so that what is left is the same for
+all multiples of the square. -/
+def Val.swingAtom (w : Weight) (p q r lo hi : Surd) : Res Val := do
+  let m := if !p.isZero then p.abs else if !q.isZero then q.abs else r.abs
+  -- (And one over what is below zero is, from the other side, one over what is above. Alike from both sides it is told on the side it
+  -- has more of.)
+  let back : Bool := match w with | .over k => k.sign < 0 | _ => q.sign > 0 || q.isZero && (lo + hi).sign < 0
+  let odd := w matches .cos | .over _
+  let w := match w with | .over k => if back then .over (-k) else w | _ => w
+  let (q, lo, hi) := if back then (-q, -hi, -lo) else (q, lo, hi)
+  let one : Surd := if back && odd then -1 else 1
+  return ⟨[(⟨0, [], [⟨w, p / m, q / m, r / m, lo, hi⟩]⟩, one * (← rootOf "a crossing's integral" m))]⟩
+
+/-- At the cosine `s`, `x` the cosine of half its angle: `∫ √(a + b x²) dx` and `∫ (2 x² - 1) √(a + b x²) dx` up to `x`, from a
+place that is the same for all `x`. -/
+def Val.halfPart (a b s : Surd) : Res (Val × Val) := do
+  let of := rootOf "a crossing's integral"
+  let x ← of ((1 + s) / 2)
+  let plain ← Face.rootSum b 0 a x
+  let root ← of (a + b * x * x)
+  let square := if b.isZero then Val.ofSurd (root * x * x * x / 3) else
+    Val.ofSurd (x * root * root * root / (4 * b)) - Val.ofSurd (a / (4 * b)) * plain
+  return (plain, 2 * square - plain)
+
+/-- The same where the root is of `(1 - s) (r - p s)`, `q'` the middle number: with `x` the cosine of half the angle it is
+`√2 √(1 - x²) √(a + b x²)`, and the angle goes by `2 dx / √(1 - x²)`. Weighed by one, and by the cosine. -/
+def Val.swingHalf (p q' r lo hi : Surd) : Res (Option (Val × Val)) := do
+  if !(p + q' + r).isZero then return none
+  let (a, b) := (r + p, -2 * p)
+  let l ← Val.halfPart a b lo; let h ← Val.halfPart a b hi
+  let k := Val.ofSurd (2 * Surd.sqrtRat 2)
+  return some (k * (h.1 - l.1), k * (h.2 - l.2))
+
 /-- `∫ √(p s² + q s + r) dθ`, `s = cos θ`, over the angles from 0 to `π` with `s` from `lo` to `hi`, times a weight. -/
 def Val.swing (w : Weight) (p q r lo hi : Surd) : Res Val := do
   let of := rootOf "a crossing's integral"
-  let atom : Res Val := do
-    let m := if p.isZero then q.abs else p.abs
-    -- (And one over what is below zero is, from the other side, one over what is above. Alike from both sides it is told on the side it
-    -- has more of.)
-    let back : Bool := match w with | .over k => k.sign < 0 | _ => q.sign > 0 || q.isZero && (lo + hi).sign < 0
-    let odd := w matches .cos | .over _
-    let w := match w with | .over k => if back then .over (-k) else w | _ => w
-    let (q, lo, hi) := if back then (-q, -hi, -lo) else (q, lo, hi)
-    let one : Surd := if back && odd then -1 else 1
-    return ⟨[(⟨0, [], [⟨w, p / m, q / m, r / m, lo, hi⟩]⟩, one * (← of m))]⟩
-  -- Where the root is of `(1 - s) (r - p s)`, with `x` the cosine of half the angle it is `√2 √(1 - x²) √(a + b x²)`, and the
-  -- angle goes by `2 dx / √(1 - x²)`.
-  let half := fun (q' lo hi : Surd) => do
-    if !(p + q' + r).isZero then return none
-    let a := r + p; let b := -2 * p
-    let part := fun (s : Surd) => do
-      let x ← of ((1 + s) / 2)
-      let plain ← Face.rootSum b 0 a x
-      let root ← of (a + b * x * x)
-      let square := if b.isZero then Val.ofSurd (root * x * x * x / 3) else
-        Val.ofSurd (x * root * root * root / (4 * b)) - Val.ofSurd (a / (4 * b)) * plain
-      return (plain, 2 * square - plain)
-    let l ← part lo; let h ← part hi
-    let k := Val.ofSurd (2 * Surd.sqrtRat 2)
-    return some (k * (h.1 - l.1), k * (h.2 - l.2))
+  let atom := Val.swingAtom w p q r lo hi
   match w with
   | .over _ => atom
   | .square =>
@@ -79,8 +89,8 @@ def Val.swing (w : Weight) (p q r lo hi : Surd) : Res Val := do
       let c ← of r
       let sin := fun (s : Surd) => of (1 - s * s)
       return pick (Val.ofSurd c * (Val.acos lo - Val.acos hi), Val.ofSurd (c * ((← sin lo) - (← sin hi))))
-    if let some v ← half q lo hi then return pick v
-    if let some (v, v') ← half (-q) (-hi) (-lo) then return pick (v, -v')
+    if let some v ← Val.swingHalf p q r lo hi then return pick v
+    if let some (v, v') ← Val.swingHalf p (-q) r (-hi) (-lo) then return pick (v, -v')
     atom
 
 /-- `∫ dθ / √(1 - m sin² θ)` up to the angle whose sine is `s`, `m` from 0 to 1 and `s` from 0 up to below 1: from the other side of a
