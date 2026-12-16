@@ -197,6 +197,8 @@ Proved, on Lean's three standard axioms (`proofs/`):
   its centre is the radius out from there, square to the face.
 - `ends_flat`, `on_line`: between two flat faces, a bevel by two lengths ends that far along each face, and one by a length
   and an angle ends on the second face's line through the edge.
+- `quad_poly`, `cyl_poly`, `cone_poly`: the surfaces a whole turn of a flat-sided solid is bounded by are, about the line,
+  `ρ² = p + q h + s h²` exactly: the quadric, the cylinder where it stays, and the cone where it is a square.
 - `Val.isZero_spec`: a measure that the kernel says is nothing is nothing, so that a test holding a volume or an area to its
   formula holds it exactly. `noTurn_spec`: a sum of whole multiples of arc and area cosines is nothing where their turns come
   round to one and it lies within less than a turn of nothing; `related_spec`, `inSpan_spec`: one of rational multiples is,

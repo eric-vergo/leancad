@@ -1,0 +1,92 @@
+/-
+**The surfaces a whole turn of a flat-sided solid is bounded by are what they are meant to be.** About the line through `c`
+along `a`, a place at height `h` (in lengths of `a`) and the square `ρ²` of its distance from the line is on the cylinder,
+cone or quadric `spinSides` makes of `ρ² = p + q h + s h²` exactly where that holds.
+-/
+import LeanKernel.Slide
+import Proofs.Touching
+
+namespace LeanKernel
+open Surd
+
+/-- Where `p + q h + s h²` is `s (h + T)²`, as the cone's numbers say. -/
+theorem cone_scalar {W H N T p q s : ℝ} (N0 : N ≠ 0) (s0 : s ≠ 0) (sq : q * q - 4 * p * s = 0) (hT : q / (2 * s) = T) :
+    W + 2 * T * H + T ^ 2 * N - (1 + s / N) / N * (H + T * N) ^ 2 =
+      W - N * (H / N) ^ 2 - (p + q * (H / N) + s * (H / N) ^ 2) := by
+  have t : 2 * s * T = q := by rw [← hT]; field_simp
+  have u : s * T ^ 2 = p := by
+    have : s * (s * T ^ 2 - p) = 0 := by linear_combination (2 * s * T + q) / 4 * t + sq / 4
+    linarith [(mul_eq_zero.1 this).resolve_left s0]
+  obtain ⟨x, rfl⟩ : ∃ x, H = x * N := ⟨H / N, by field_simp⟩
+  have k : (1 + s / N) / N * (x * N + T * N) ^ 2 = (N + s) * (x + T) ^ 2 := by field_simp
+  rw [k, mul_div_cancel_right₀ _ N0]
+  linear_combination -x * t - u
+
+section
+variable {c a : P3} (hc : c.Fit) (ha : a.Fit) (A : a.real.dot a.real ≠ 0) (v : V3 ℝ)
+
+/-- Its height along the line, in lengths of `a`. -/
+noncomputable def heightOf (c a : P3) (v : V3 ℝ) : ℝ := a.real.dot (v - c.real) / a.real.dot a.real
+/-- The square of its distance from the line. -/
+noncomputable def rho2 (c a : P3) (v : V3 ℝ) : ℝ :=
+  (v - c.real).dot (v - c.real) - a.real.dot a.real * heightOf c a v ^ 2
+
+include ha A in
+theorem quad_poly {p q s : Surd} (hp : p.Fit) (hq : q.Fit) (hs : s.Fit) :
+    (Surf.quad c a p q s).poly v = rho2 c a v - (p.val + q.val * heightOf c a v + s.val * heightOf c a v ^ 2) := by
+  have one : (1 : Surd).Fit := Surd.fit_ofRat 1
+  have faa := fit_dot ha ha
+  simp only [Surf.poly, of_real, of_val]
+  rw [val_add, real_dot ha ha, val_inv faa, real_dot ha ha]
+  simp only [rho2, heightOf]
+  field_simp
+  ring
+
+include ha A in
+theorem cyl_poly {p : Surd} (hp : p.Fit) : (Surf.cyl c a p).poly v = rho2 c a v - p.val := by
+  have faa := fit_dot ha ha
+  simp only [Surf.poly, of_real, of_val]
+  rw [val_inv faa, real_dot ha ha]
+  simp only [rho2, heightOf]
+  field_simp
+
+include hc ha A in
+/-- Where `p + q h + s h²` is a square, `s (h - tip)²`, the cone with its tip there, either way along the line. -/
+theorem cone_poly {p q s : Surd} (hp : p.Fit) (hq : q.Fit) (hs : s.Fit) (s0 : s.val ≠ 0)
+    (sq : (q * q - 4 * p * s).val = 0) (up : Bool) :
+    (Surf.cone (c + a.smul (-(q / (2 * s)))) (if up then a else -a) (s / a.dot a)).poly v =
+      rho2 c a v - (p.val + q.val * heightOf c a v + s.val * heightOf c a v ^ 2) := by
+  have one : (1 : Surd).Fit := Surd.fit_ofRat 1
+  have two : (2 : Surd).Fit := Surd.fit_ofRat 2
+  have four : (4 : Surd).Fit := Surd.fit_ofRat 4
+  have v2 : (2 : Surd).val = 2 := by rw [show (2 : Surd) = Surd.ofRat 2 from rfl, Surd.val_ofRat]; norm_num
+  have v4 : (4 : Surd).val = 4 := by rw [show (4 : Surd) = Surd.ofRat 4 from rfl, Surd.val_ofRat]; norm_num
+  have mv := fun {x y : Surd} (hx : x.Fit) (hy : y.Fit) => val_mul hx.real hy.real
+  have mf := fun {x y : Surd} (hx : x.Fit) (hy : y.Fit) => (mul_fit hx hy).1
+  have faa := fit_dot ha ha
+  have t := div_spec hq (mf two hs)
+  have ft := (neg_fit t.1).1
+  have k := div_spec hs faa
+  rw [val_sub, mv hq hq, mv (mf four hp) hs, mv four hp, v4] at sq
+  have fa' : (if up then a else -a).Fit := by split_ifs; exacts [ha, fit_neg3 ha]
+  have ea' : (if up then a else -a).real = if up then a.real else ⟨-a.real.x, -a.real.y, -a.real.z⟩ := by
+    split_ifs; rfl; exact real_neg3 a
+  simp only [Surf.poly, of_real, of_val]
+  rw [(div_spec (add_fit one k.1).1 (fit_dot fa' fa')).2, val_add, val_one, k.2, real_dot ha ha, real_dot fa' fa', ea',
+    real_add, real_smul ft ha, val_neg, t.2, mv two hs, v2]
+  simp only [rho2, heightOf]
+  set T := q.val / (2 * s.val)
+  have e1 : (v - (c.real + a.real.smul (-T))).dot (v - (c.real + a.real.smul (-T))) =
+      (v - c.real).dot (v - c.real) + 2 * T * a.real.dot (v - c.real) + T ^ 2 * a.real.dot a.real := by
+    simp only [V3.dot, V3.smul, add_x, add_y, add_z, sub_x, sub_y, sub_z]; ring
+  have e2 : ∀ u : V3 ℝ, (u = a.real ∨ u = ⟨-a.real.x, -a.real.y, -a.real.z⟩) →
+      u.dot u = a.real.dot a.real ∧ u.dot (v - (c.real + a.real.smul (-T))) * u.dot (v - (c.real + a.real.smul (-T))) =
+        (a.real.dot (v - c.real) + T * a.real.dot a.real) ^ 2 := by
+    rintro u (rfl | rfl) <;> constructor <;> simp only [V3.dot, V3.smul, add_x, add_y, add_z, sub_x, sub_y, sub_z] <;> ring
+  obtain ⟨d1, d2⟩ := e2 (if up then a.real else ⟨-a.real.x, -a.real.y, -a.real.z⟩) (by split_ifs <;> simp)
+  rw [e1, d1, d2]
+  exact cone_scalar A s0 (by linear_combination sq) rfl
+
+end
+
+end LeanKernel
