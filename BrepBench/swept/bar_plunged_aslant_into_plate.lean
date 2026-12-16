@@ -14,7 +14,8 @@ def volume (_ : Unit) : Val :=
   let h : Surd := 8 * √0.91
   let top := h - 6
   let s := 2.4 / h
-  -- (At offset `y`, the bar extends `w = 1 - |y|` up and down, and the region it sweeps there has area `8 (top + w) + 2 w s top`.)
+  -- At offset `y`, the bar extends `w = 1 - |y|` up and down, and the region it sweeps there has area
+  -- `8 (top + w) + 2 w s top`.
   800 - (16 * top + 8 + 2 * s * top)
 
 def area (_ : Unit) : Val :=
@@ -22,7 +23,7 @@ def area (_ : Unit) : Val :=
   let h : Surd := 8 * √0.91
   let top := h - 6
   let s := 2.4 / h
-  -- The opening; then the bar's upper sides, its end, and the walls traced by its side edges and by the edges of its ends.
+  -- The opening, then the bar's upper sides, its end, and the walls traced by its side edges and by the edges of its ends.
   640 - (16 + 2 * s) + 16 * √2 + 2 + 16 * top + 4 * top / h * √(h ^ 2 + 2 * 2.4 ^ 2)
 
 end BrepBench.swept.bar_plunged_aslant_into_plate

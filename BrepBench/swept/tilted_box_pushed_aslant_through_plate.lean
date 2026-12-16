@@ -22,7 +22,7 @@ def area (_ : Unit) : Val :=
   let flat := fun (x y z : Surd) (a : Surd) => ((x - z * (4 / 18)) * (a / 3), (y - z * (2 / 18)) * (a / 3))
   let l : List (Surd × Surd) := [flat 2 1 2 4, flat (-2) 2 1 3, flat 1 2 (-2) 2]
   let H := ((Brep.pairs l).map fun (p, q) => (p.1 * q.2 - p.2 * q.1).abs).foldl (· + ·) (0 : Surd)
-  -- (Each wall is a parallelogram: an edge of the hexagon, and the push through the plate.)
+  -- Each wall is a parallelogram spanned by an edge of the hexagon and the push through the plate.
   let wall := fun (p : Surd × Surd) =>
     let (x, y, z) : Surd × Surd × Surd := (16 / 18, 8 / 18, 4)
     √((p.2 * z) ^ 2 + (p.1 * z) ^ 2 + (p.1 * y - p.2 * x) ^ 2 : Surd)

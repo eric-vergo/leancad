@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.geometry.lemon
 
-/-- A lemon: a circular segment revolved about its chord. -/
+/-- A lemon, a circular segment revolved about its chord. -/
 def solid (_ : Unit) : Res Solid := .ok (ring o zAxis (-3) 5)
 
 def volume (_ : Unit) : Val :=

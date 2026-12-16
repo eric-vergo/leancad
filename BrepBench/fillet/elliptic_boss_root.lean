@@ -15,7 +15,7 @@ def volume (_ : Unit) : Val :=
 def area (_ : Unit) : Val :=
   let r : Surd := 2
   let l := oval 10 6
-  -- The plate and the boss's wall, less `r L + π r²` and `r L` respectively, plus the fillet.
+  -- We take the plate and the boss's wall, less `r L + π r²` and `r L` respectively, and add the fillet.
   2960 + 6 * l - (2 * r) * l - (r * r) * π + r * (π / 2) * l + (2 * r * r) * π * (π / 2 - 1)
 
 end BrepBench.fillet.elliptic_boss_root

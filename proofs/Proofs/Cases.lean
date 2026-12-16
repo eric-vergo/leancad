@@ -1,10 +1,3 @@
-/-
-For a few of brep-bench's cases, the kernel's answer is the solid's true volume.
-
-A recipe is interpreted as a set of points in space, using the same polynomials the kernel
-works with, over the real numbers. On one side the set's volume is computed, as Mathlib defines
-volume; on the other the kernel is run by Lean's own proof checker. The two numbers are equal.
--/
 import BrepBench.boolean.boxes_common
 import BrepBench.primitives.box
 import BrepBench.primitives.cylinder
@@ -13,6 +6,35 @@ import Proofs.Slices
 import Proofs.Placed
 import Proofs.Closed
 
+/-!
+# Exact volumes of brep-bench cases
+
+This file proves that, for a few of brep-bench's cases, the kernel's answer is the solid's true
+volume.
+
+A recipe is interpreted as a set of points in space, using the same polynomials the kernel
+works with, over the real numbers. On one side we compute the set's volume, as Mathlib defines
+volume. On the other side the kernel is run by Lean's own proof checker. The two numbers are
+equal.
+
+## Main definitions
+
+* `LeanKernel.Solid.points`: the point set of a recipe.
+* `LeanKernel.Solid.Right`: the kernel returns an answer for a recipe, and that answer is the
+  set's volume.
+
+## Main statements
+
+* `LeanKernel.box_right`: brep-bench's `primitives/box`.
+* `LeanKernel.boxesCommon_right`: `boolean/boxes-common`.
+* `LeanKernel.sphere_right`: `primitives/sphere`.
+* `LeanKernel.cylinder_right`: `primitives/cylinder`.
+
+## Tags
+
+brep-bench, volume, verification, recipe
+-/
+
 namespace LeanKernel
 open MeasureTheory
 
@@ -20,7 +42,7 @@ open MeasureTheory
 abbrev Space := EuclideanSpace ℝ (Fin 3)
 def coords (p : Space) : V3 ℝ := ⟨p 0, p 1, p 2⟩
 
-/-- The points inside a surface, its boundary included. The side is the one the kernel is proved to compute
+/-- The points inside a surface, its boundary included. The side is the one that the kernel is proved to compute
 (`side_spec`). -/
 def Surf.points (s : Surf) : Set Space := {p | s.sideAt (coords p) ≤ 0}
 
@@ -59,7 +81,7 @@ def Solid.points : Solid → Set Space
 /-- The volume the kernel computes for a recipe. -/
 def Solid.volume? (s : Solid) : Option Val := s.report.toOption.map (·.volume)
 
-/-- The kernel measures a recipe correctly: it returns an answer, and that answer is the set's volume. -/
+/-- The kernel measures a recipe correctly. It returns an answer, and that answer is the set's volume. -/
 def Solid.Right (s : Solid) : Prop :=
   ∃ v, s.volume? = some v ∧ volume s.points = ENNReal.ofReal v.val
 
@@ -104,7 +126,7 @@ theorem volume_between (a b : Fin 3 → ℝ) :
   exact ((EuclideanSpace.volume_preserving_symm_measurableEquiv_toLp (Fin 3)).measure_preimage
     measurableSet_Icc.nullMeasurableSet).trans Real.volume_Icc_pi
 
-/-- brep-bench's `primitives/box`. -/
+/-- The kernel's volume of brep-bench's `primitives/box` is correct. -/
 theorem box_right : BrepBench.primitives.box.shape.Right := by
   refine ⟨_, box_runs, ?_⟩
   have h := block_points ![0, 0, 0] ![10, 20, 30]
@@ -113,7 +135,7 @@ theorem box_right : BrepBench.primitives.box.shape.Right := by
   rw [← ENNReal.ofReal_mul (by norm_num), ← ENNReal.ofReal_mul (by norm_num)]
   norm_num
 
-/-- `boolean/boxes-common`, a Boolean operation. -/
+/-- The kernel's volume of `boolean/boxes-common`, a Boolean operation, is correct. -/
 theorem boxesCommon_right : BrepBench.boolean.boxes_common.shape.Right := by
   refine ⟨_, boxesCommon_runs, ?_⟩
   have ha := block_points ![0, 0, 0] ![10, 10, 10]
@@ -125,7 +147,7 @@ theorem boxesCommon_right : BrepBench.boolean.boxes_common.shape.Right := by
     Fin.prod_univ_three, ← ENNReal.ofReal_mul (by norm_num), ← ENNReal.ofReal_mul (by norm_num)]
   norm_num
 
-/-- `primitives/sphere`: the kernel's `500/3 π`. -/
+/-- The kernel's volume of `primitives/sphere`, `500/3 π`, is correct. -/
 theorem sphere_right : BrepBench.primitives.sphere.shape.Right := by
   refine ⟨_, sphere_runs, ?_⟩
   have h0 : (0 : Surd).val = 0 := (Surd.val_ofRat ((0 : ℕ) : ℚ)).trans (by norm_num)
@@ -147,7 +169,8 @@ theorem sphere_right : BrepBench.primitives.sphere.shape.Right := by
   push_cast
   ring
 
-/-- `primitives/cylinder`: the kernel's `250 π`, computed from its profile of revolution, a rectangle. -/
+/-- The kernel's volume of `primitives/cylinder`, `250 π`, is correct. We compute it from the cylinder's profile of
+revolution, which is a rectangle. -/
 theorem cylinder_right : BrepBench.primitives.cylinder.shape.Right := by
   refine ⟨_, cylinder_runs, ?_⟩
   have h0 : (0 : Surd).val = 0 := (Surd.val_ofRat ((0 : ℕ) : ℚ)).trans (by norm_num)

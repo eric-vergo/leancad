@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.edit.double_frustum_ridge_round_deleted
 
-/-- Two cone frustums base to base, their ridge fillet deleted: the two cones meet again. -/
+/-- Two cone frustums base to base, their ridge fillet deleted, so that the two cones meet again. -/
 def solid (_ : Unit) : Res Solid := do (← doubleFrustum).edited (without tori)
 
 def volume (_ : Unit) : Val :=

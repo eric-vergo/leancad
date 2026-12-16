@@ -3,7 +3,8 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.tangent.villarceau_half_torus
 
-/-- The half of a torus below the plane that touches its tube from above on one side and from below on the other, and so cuts it in two circles (Villarceau's). -/
+/-- The half of a torus below the plane that touches its tube from above on one side and from below on the other,
+and so cuts it in two Villarceau circles. -/
 def solid (_ : Unit) : Res Solid := .ok (ring o zAxis 5 3 ∩ halfSpace (vec (-3) 0 4) 0)
 
 def volume (_ : Unit) : Val := 45 * π * π

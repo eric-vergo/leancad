@@ -1,14 +1,29 @@
-/-
-A solid's volume and area in closed form, computed from its faces' edges.
-
-A face's vector area is half the integral of `x × dx` around its edges, whatever surface it
-lies on. The volume is a third of the integral of `x · n`. Taken about a reference point `c` of
-the surface (a plane's point, an axis, a centre, an apex), that is `c` times the vector area
-plus, since `(x - c) · n` is constant over the surface, a known multiple of the area. Each area
-also comes from the edges: by Green's theorem on a cylinder and a cone, and by Gauss-Bonnet on
-a sphere.
--/
 import LeanKernel.Crossing
+
+/-!
+# Volume and area
+
+In this file we compute a solid's volume and area in closed form from the edges of its faces.
+
+A face's vector area is half the integral of `x × dx` around its edges, whatever surface it lies on. The volume is a
+third of the integral of `x · n`. Taken about a reference point `c` of the surface (a plane's point, an axis, a centre,
+an apex), this integral is `c` times the vector area plus a known multiple of the area, since `(x - c) · n` is constant
+over the surface. Each area also comes from the edges: by **Green's theorem** on a cylinder and a cone, and by the
+**Gauss–Bonnet theorem** on a sphere.
+
+## Main definitions
+
+* `Brep.faces`: the faces of a boundary, each with its loops of coedges.
+* `Face.measure`: a face's vector area, its area and the integral of `(x - c) · n` over it.
+* `Brep.measure`: a boundary's volume and area, and how many faces, edges and vertices it has.
+* `Solid.report`: the measures of a recipe.
+* `Solid.unite`: combines solids into bodies.
+
+## Tags
+
+volume, area, vector area, Green's theorem, Gauss–Bonnet theorem, coedge, loop
+-/
+
 namespace LeanKernel
 
 /-- An edge as traversed by one face. -/

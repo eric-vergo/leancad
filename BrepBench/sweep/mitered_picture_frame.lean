@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.sweep.mitered_picture_frame
 
-/-- A picture frame: a rabbeted molding mitered around a rectangle. -/
+/-- A picture frame, made of a rabbeted molding mitered around a rectangle. -/
 def solid (_ : Unit) : Res Solid := do
   -- The side along y = -20, with its section's (s, z) at (x, -20 - s, z), cut by the corner planes.
   let side := fun (o i j : P3) (half : Surd) => do

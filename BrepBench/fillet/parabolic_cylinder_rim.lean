@@ -9,7 +9,7 @@ def solid (_ : Unit) : Res Solid := (Solid.cylinder o (vec 0 0 10) 5).blended (a
 def volume (_ : Unit) : Val := 250 * π - 92 / 15 * π
 
 def area (_ : Unit) : Val :=
-  -- `ρ = 5 - 2 (1 - t)²` times `4 √(1 - 2 t + 2 t²) dt`.
+  -- The blend face's area integrates `ρ = 5 - 2 (1 - t)²` times `4 √(1 - 2 t + 2 t²) dt`.
   114 * π + 2 * π * (33 / 4 + 37 / 8 * √2 * ln (1 + √2))
 
 end BrepBench.fillet.parabolic_cylinder_rim

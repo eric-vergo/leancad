@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.edit.rounded_box_top_rim_chain_deleted
 
-/-- A rounded box's top rim fillets deleted: the top and the walls meet again all the way round. -/
+/-- A rounded box's top rim fillets deleted, so that the top and the walls meet again all the way round. -/
 def solid (_ : Unit) : Res Solid := do
   -- The solid with the filleted rim is every point within 1 of a solid 1 smaller, cut off at its base.
   let core := ← drawnRound [((1, 1), 2), ((19, 1), 2), ((19, 11), 2), ((1, 11), 2)] (-5) 7

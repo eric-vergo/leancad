@@ -10,7 +10,7 @@ def solid (_ : Unit) : Res Solid := do
   let bar := prim [(.plane (vec 0 1 0) 5, false), (.plane (vec 0 (-1) 0) 5, false), (.plane zAxis 5, false),
     (.plane (-zAxis) 5, false), (.plane (vec (-1) 0 0) 0, false)] none
   let m := vec 1 (root 3) 0
-  -- The second leg: a copy of the first, placed with its start at the path's end, running back along -u.
+  -- The second leg is a copy of the first, placed with its start at the path's end and running back along -u.
   let second ← bar.placed (vec 20 (20 * root 3) 0) (-u) (zAxis.cross (-u)) zAxis
   return (bar ∩ halfSpace m 40) ∪ (second ∩ halfSpace (-m) (-40))
 

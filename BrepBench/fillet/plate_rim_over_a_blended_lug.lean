@@ -14,7 +14,7 @@ def volume (_ : Unit) : Val :=
   let φ := acos (8 / 17)
   let A := 3720 + 100 * π + 17 * φ
   let P := 150 + 20 * π + 34 * φ
-  -- (Pappus, about the centroid of the section the fillet removes from a corner.)
+  -- We use **Pappus's theorem** about the centroid of the section that the fillet removes from a corner.
   13 * A - (1 - π / 4) * 4 * P + 2 * π * 8 * (10 - 3 * π) / 12
 
 def area (_ : Unit) : Val :=

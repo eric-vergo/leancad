@@ -11,7 +11,7 @@ def solid (_ : Unit) : Res Solid :=
 
 def volume (_ : Unit) : Val :=
   let L := 40 + 5 * π
-  -- (The groove's cross-section, and the mill below the top.)
+  -- The groove's cross-section, and the part of the mill below the top.
   let A := 2 * (1.5 * 0.5 + π / 16) + 4
   let V := π * (1.5 ^ 2 * 0.5 + 2 * 1.5 * π / 16 + (0.125 - 0.125 / 3)) + 4 * π
   50 * 50 * 10 - (A * L + V)

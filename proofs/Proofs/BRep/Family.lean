@@ -1,11 +1,32 @@
-/-
-A family of solids over a compact space of parameters, and its union.
-
-Each member is `{x | F x t ≤ 0}` for a parameter `t`. Two members make a Boolean union, the
-instants of a motion make a sweep, the points of a second solid make a Minkowski sum: the
-union's boundary is determined the same way in all of them.
--/
 import Mathlib
+
+/-!
+# Families of solids
+
+In this file we study a family of solids over a compact space of parameters, and its union.
+
+Each member is `{x | F x t ≤ 0}` for a parameter `t`. Two members make a Boolean union, the instants of a motion make
+a sweep, and the points of a second solid make a Minkowski sum. The boundary of the union is determined the same way
+in all of them.
+
+## Main definitions
+
+* `BRep.swept F`: the union of the family.
+* `BRep.buried F`: the points strictly inside some member.
+* `BRep.shell F`: the points strictly inside no member and touched by some member.
+* `BRep.sweptOn F W`: the union of the members with parameters in `W`.
+
+## Main statements
+
+* `BRep.swept_eq_buried_union_shell`: every point of the union is buried or on the shell.
+* `BRep.isClosed_swept`: over a compact space of parameters, the union is closed.
+* `BRep.frontier_swept_subset_shell`: the boundary of the union lies on the shell.
+* `BRep.frontier_swept_eq`: the boundary is the part of the shell that is a limit of points outside the union.
+
+## Tags
+
+family of solids, union, sweep, Minkowski sum, boundary, envelope
+-/
 
 namespace BRep
 
@@ -13,7 +34,7 @@ open Set Topology Filter
 
 variable {X T : Type*} {F : X → T → ℝ}
 
-/-- The union of the family: the points that some member contains. -/
+/-- The union of the family, that is, the points that some member contains. -/
 def swept (F : X → T → ℝ) : Set X := {x | ∃ t, F x t ≤ 0}
 
 /-- The points strictly inside some member. -/
@@ -32,7 +53,7 @@ theorem shell_subset_swept : shell F ⊆ swept F := fun _ ⟨_, t, ht⟩ => ⟨t
 theorem disjoint_buried_shell : Disjoint (buried F) (shell F) :=
   Set.disjoint_left.2 fun _ ⟨t, ht⟩ ⟨h, _⟩ => absurd ht (not_lt.2 (h t))
 
-/-- A point of the union is buried or on the shell. -/
+/-- Every point of the union is buried or on the shell. -/
 theorem swept_eq_buried_union_shell : swept F = buried F ∪ shell F := by
   apply Subset.antisymm
   · rintro x ⟨t, ht⟩
@@ -93,7 +114,7 @@ theorem isOpen_buried (hF : Continuous (Function.uncurry F)) : IsOpen (buried F)
   rw [h]
   exact isOpenMap_fst _ (isOpen_lt hF continuous_const)
 
-/-- Over a compact space of parameters the union is closed. -/
+/-- Over a compact space of parameters, the union is closed. -/
 theorem isClosed_swept [CompactSpace T] (hF : Continuous (Function.uncurry F)) :
     IsClosed (swept F) := by
   have h : swept F = Prod.fst '' {p : X × T | Function.uncurry F p ≤ 0} := by
@@ -111,8 +132,8 @@ theorem buried_subset_interior_swept (hF : Continuous (Function.uncurry F)) :
     buried F ⊆ interior (swept F) :=
   interior_maximal buried_subset_swept (isOpen_buried hF)
 
-/-- The boundary lies on the shell. At a point of the union's boundary, no member contains
-the point strictly inside, and some member touches it. -/
+/-- The boundary of the union lies on the shell. At a point of the union's boundary, no member
+contains the point strictly inside, and some member touches it. -/
 theorem frontier_swept_subset_shell [CompactSpace T] (hF : Continuous (Function.uncurry F)) :
     frontier (swept F) ⊆ shell F := by
   intro x hx

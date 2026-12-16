@@ -15,13 +15,13 @@ def solid (_ : Unit) : Res Solid :=
 
 def volume (_ : Unit) : Val :=
   let r : Surd := 3
-  -- (Centre-to-centre distance: `2 R sin 15°`.)
+  -- The centre-to-centre distance is `2 R sin 15°`.
   let d := 5 * (√6 - √2)
   12 * (4 * π * r ^ 3 / 3) - 12 * (π * (4 * r + d) * (2 * r - d) ^ 2 / 12)
 
 def area (_ : Unit) : Val :=
   let r : Surd := 3
-  -- (Centre-to-centre distance: `2 R sin 15°`.)
+  -- The centre-to-centre distance is `2 R sin 15°`.
   let d := 5 * (√6 - √2)
   12 * (4 * π * r ^ 2) - 2 * 12 * (2 * π * r * (r - d / 2))
 

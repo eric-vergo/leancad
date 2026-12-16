@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.edit.l_block_step_deleted
 
-/-- An L-block's step deleted: the block is whole again. -/
+/-- An L-block's step deleted, so that the block is whole again. -/
 def solid (_ : Unit) : Res Solid := (lBlock 8).edited (without (lying (vec 1 0 0) 5 +++ lying (vec 0 1 0) 5))
 
 def volume (_ : Unit) : Val := 20 * 15 * 8

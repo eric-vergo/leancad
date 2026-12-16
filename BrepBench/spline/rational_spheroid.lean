@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.spline.rational_spheroid
 
-/-- A prolate spheroid: its half-profile is made of two quarters of the ellipse `x²/36 + z²/100 = 1`. -/
+/-- A prolate spheroid whose half-profile is made of two quarters of the ellipse `x²/36 + z²/100 = 1`. -/
 def solid (_ : Unit) : Res Solid := .ok (spheroid 6 10)
 
 def volume (_ : Unit) : Val :=

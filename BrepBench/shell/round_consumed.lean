@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.shell.round_consumed
 
-/-- A plate with filleted corners, shelled thicker than its fillet radius: the inside fillets are consumed. -/
+/-- A plate with filleted corners, shelled thicker than its fillet radius, so that the inside fillets are consumed. -/
 def solid (_ : Unit) : Res Solid := do (← tray).hollowed 3 top
 
 def volume (_ : Unit) : Val := 10 * (264 + 4 * π) - 7 * 14 * 8

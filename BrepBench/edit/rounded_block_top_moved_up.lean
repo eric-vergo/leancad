@@ -3,7 +3,8 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.edit.rounded_block_top_moved_up
 
--- Every face except the floor moves up with the top: the fillet with it, and the vertical faces slide along themselves.
+-- Every face except the floor moves up with the top. The fillet moves with it, and the vertical faces slide along
+-- themselves.
 /-- A block's top moved up, carrying its fillet with it. -/
 def solid (_ : Unit) : Res Solid := do
   (← (block o (vec 40 30 10)).filleted (fun p => p.y = 30 && p.z = 10) 3).edited fun (s : Surf) =>

@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.shell.dumbbell_neck_filled
 
-/-- A dumbbell plate shelled thicker than its neck: the inner walls cross and the neck fills in. -/
+/-- A dumbbell plate shelled thicker than its neck, so that the inner walls cross and the neck fills in. -/
 def solid (_ : Unit) : Res Solid := dumbbell.hollowed 1.5 top
 
 def volume (_ : Unit) : Val :=

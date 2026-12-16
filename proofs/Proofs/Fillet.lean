@@ -1,11 +1,34 @@
-/-
-Fillets as point sets: what a rolling ball fills in or cuts away, for any solid, and where the ball sits.
-
-The kernel finds a fillet by offsetting both surfaces by the radius along their normals, intersecting the offsets
-to get the ball's centre, and going back along the normals to the contact points (`LeanKernel/Roll.lean`). This
-file proves, for solids of any shape, that this is where a ball rolling against the solid has to be.
--/
 import Mathlib
+
+/-!
+# Fillets as point sets
+
+In this file we describe fillets as point sets: what a rolling ball fills in or cuts away, for any solid, and where
+the ball sits.
+
+The kernel finds a fillet by offsetting both surfaces by the radius along their normals, intersecting the offsets to
+get the ball's centre, and going back along the normals to the contact points (`LeanKernel/Roll.lean`). This file
+proves, for solids of any shape, that this is where a ball rolling against the solid has to be.
+
+## Main definitions
+
+* `Fillet.Free r K c`: a ball of radius `r` centred at `c` fits outside the solid `K`.
+* `Fillet.filled r K`: the solid `K` with its concave corners filled.
+* `Fillet.rounded r K`: the solid `K` with its convex edges rounded.
+
+## Main statements
+
+* `Fillet.mem_rounded`: the rounded solid is the union of the balls of radius `r` that lie inside it.
+* `Fillet.filled_filled`, `Fillet.rounded_rounded`: filling and rounding are idempotent.
+* `Fillet.free_union`: a ball fits outside a union exactly when it fits outside each part.
+* `Fillet.centre_of_touch`: a ball touching a solid has its centre one radius along the surface normal.
+* `Fillet.centre_on_both`: a ball touching two bodies has its centre where the two offset surfaces intersect.
+* `Fillet.centre_between_planes`: the centre of the ball between two planar faces.
+
+## Tags
+
+fillet, rolling ball, offset surface, morphological closing, morphological opening
+-/
 
 namespace Fillet
 
@@ -18,11 +41,12 @@ variable {X : Type*} [PseudoMetricSpace X] {r : ℝ} {K L : Set X} {c x : X}
 /-- A ball of radius `r` centred at `c` fits outside the solid: no point of the solid is inside the ball. -/
 def Free (r : ℝ) (K : Set X) (c : X) : Prop := ∀ y ∈ K, r ≤ dist y c
 
-/-- The solid with its concave corners filled: every point that no ball outside it reaches. -/
+/-- The solid `K` with its concave corners filled. It consists of every point that no ball of radius `r` outside `K`
+reaches. -/
 def filled (r : ℝ) (K : Set X) : Set X := {x | ∀ c, Free r K c → r ≤ dist x c}
 
-/-- The solid with its convex edges rounded: every point reached by balls inside it. It is the fill of the
-complement. -/
+/-- The solid `K` with its convex edges rounded. It consists of every point reached by balls of radius `r` inside `K`,
+and it is the fill of the complement. -/
 def rounded (r : ℝ) (K : Set X) : Set X := (filled r Kᶜ)ᶜ
 
 /-- The rounded solid is the union of the balls of that radius that lie inside it. -/
@@ -31,10 +55,10 @@ theorem mem_rounded : x ∈ rounded r K ↔ ∃ c, ball c r ⊆ K ∧ x ∈ ball
     ⟨fun h y hy => by_contra fun hk => absurd (h y hk) (not_le.2 hy), fun h y hy => not_lt.1 fun hd => hy (h hd)⟩
   simp only [rounded, filled, mem_compl_iff, mem_ofPred_eq, not_forall, not_le, key, mem_ball, exists_prop]
 
-/-- Filling only adds. -/
+/-- Filling only adds points. -/
 theorem subset_filled : K ⊆ filled r K := fun _ hx _ hc => hc _ hx
 
-/-- Rounding only takes away. -/
+/-- Rounding only takes points away. -/
 theorem rounded_subset : rounded r K ⊆ K := fun _ hx => let ⟨_, h, hc⟩ := mem_rounded.1 hx; h hc
 
 theorem filled_mono (h : K ⊆ L) : filled r K ⊆ filled r L := fun _ hx c hc => hx c fun y hy => hc y (h hy)
@@ -78,7 +102,7 @@ theorem square_of_ways {w : E} (hn : n ≠ 0) (h : ∀ d : E, ⟪n, d⟫ < 0 →
   have hwn : 0 ≤ ⟪w, n⟫ := by
     have := h (-n) (by rw [inner_neg_right, hnn]; nlinarith [pow_pos hn0 2])
     rw [inner_neg_right] at this; linarith
-  -- Tilt the tangent direction slightly into the half-space, by as little as we like.
+  -- We tilt the tangent direction slightly into the half-space, by as little as we like.
   have hwp : ⟪w, p⟫ ≤ 0 := by
     refine le_of_forall_pos_le_add fun e he => ?_
     have hd := h (p - (e / (⟪w, n⟫ + 1)) • n) (by
@@ -100,15 +124,15 @@ theorem square_of_ways {w : E} (hn : n ≠ 0) (h : ∀ d : E, ⟪n, d⟫ < 0 →
   have : ‖w‖ = k * ‖n‖ := by rw [hw, norm_smul, Real.norm_of_nonneg hk0]
   rw [this, mul_div_assoc, div_self hn0.ne', mul_one]; exact hw
 
-/-- Where the ball sits. A ball that fits outside a solid and touches it at a point where the solid's surface is
-`g = 0` with normal `n` (the solid being where `g ≤ 0`) has its centre one radius along that normal, on the surface
-offset by the radius. -/
+/-- Where the ball sits. Let the solid be where `g ≤ 0`, so that its surface is `g = 0`. A ball that fits outside
+the solid and touches it at a point where the surface has normal `n` has its centre one radius along that normal, on
+the surface offset by the radius. -/
 theorem centre_of_touch {g : E → ℝ} (hr : 0 ≤ r) (hfree : Free r K c) (hy : dist y c = r) (hg : g y = 0)
     (hgrad : HasFDerivAt g (innerSL ℝ n) y) (hK : ∀ᶠ z in 𝓝 y, g z ≤ 0 → z ∈ K) (hn : n ≠ 0) :
     c = y + (r / ‖n‖) • n := by
   have hw : ‖c - y‖ = r := by rw [← hy, dist_eq_norm, norm_sub_rev]
   have := square_of_ways (w := c - y) hn fun d hd => by
-    -- Moving a short way along `d` into the solid gets no closer to the centre.
+    -- Moving a short way along `d` into the solid brings us no closer to the centre.
     have hline : HasDerivAt (fun t : ℝ => y + t • d) d 0 := by
       simpa using ((hasDerivAt_id (0 : ℝ)).smul_const d).const_add y
     have hgd : HasDerivAt (fun t : ℝ => g (y + t • d)) ⟪n, d⟫ 0 := by

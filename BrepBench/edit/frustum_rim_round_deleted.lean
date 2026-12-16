@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.edit.frustum_rim_round_deleted
 
-/-- A cone frustum's top rim fillet deleted: the top and the cone meet again. -/
+/-- A cone frustum's top rim fillet deleted, so that the top and the cone meet again. -/
 def solid (_ : Unit) : Res Solid := do (← roundedFrustum 0 1).edited (without tori)
 
 def volume (_ : Unit) : Val :=

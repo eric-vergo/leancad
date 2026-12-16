@@ -11,7 +11,7 @@ def solid (_ : Unit) : Res Solid :=
   (block o (vec 40 30 5) ∪ boss).filleted root 2
 
 def volume (_ : Unit) : Val :=
-  -- (Pappus, with the centroid of the region the fillet fills `d` from the corner, times `4 - π`.)
+  -- We use **Pappus's theorem**, with the centroid of the region the fillet fills `d` from the corner, times `4 - π`.
   let d := 2 * (10 - 3 * π) / 3
   8360 + 50 * π + 2 * π * (3 * (4 - π) + d)
 

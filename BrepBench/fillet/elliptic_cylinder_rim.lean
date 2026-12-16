@@ -15,7 +15,8 @@ def volume (_ : Unit) : Val :=
 def area (_ : Unit) : Val :=
   let r : Surd := 2
   let l := oval 10 6
-  -- The top loses `r L - π r²`, the wall `r L`; the fillet's section is a quarter circle, centroid `2 r / π` from the ball's centre.
+  -- The top loses `r L - π r²` and the wall loses `r L`. The fillet's section is a quarter circle whose centroid is
+  -- `2 r / π` from the ball's centre.
   120 * π + 8 * l - (2 * r) * l + (r * r) * π + r * (π / 2) * l - (2 * r * r) * π * (π / 2 - 1)
 
 end BrepBench.fillet.elliptic_cylinder_rim

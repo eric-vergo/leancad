@@ -7,9 +7,9 @@ namespace BrepBench.cnc.pocket_with_an_island
 def solid (_ : Unit) : Res Solid :=
   do
     let mill := fun (r : Surd) => drum r 30
-    -- Move to above a point, plunge to a depth, follow the path, and retract where it ends.
+    -- We move to above a point, plunge to a depth, follow the path, and retract where it ends.
     let cut := fun (z : Surd) (a : P2) (l : List Go) (b : P2) => .to (vec a.1 a.2 5) :: .to (vec a.1 a.2 z) :: l ++ [Go.to (vec b.1 b.2 5)]
-    -- One raster pass: from the wall's toolpath across, or to the island's toolpath and on past it.
+    -- One raster pass, from the wall's toolpath across, or to the island's toolpath and on past it.
     let pass := fun (z : Surd) (y : Nat) =>
       let off : Int := max 0 (max (32 - y) (y - 78))
       let x : Surd := 32 - root (49 - off * off).toNat

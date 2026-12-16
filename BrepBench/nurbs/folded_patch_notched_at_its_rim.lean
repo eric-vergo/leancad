@@ -11,7 +11,8 @@ def solid (_ : Unit) : Res Solid :=
 def volume (_ : Unit) : Val := 6004271 / 10000000 - 2276771 / 20000000
 
 def area (_ : Unit) : Val :=
-  -- The floor, the eight walls, and the patch: `∫ √(101 / 100 + 9 x² / 25) dx`, at half width up to `x = 1/2`.
+  -- The area of the floor, the eight walls and the patch. The patch contributes `∫ √(101 / 100 + 9 x² / 25) dx`,
+  -- at half width up to `x = 1/2`.
   let on := fun (x : Surd) => let s := √(101 / 100 + 9 * x * x / 25); Val.ofSurd (x * s / 2) + 101 / 120 * ln ((3 * x / 5 + s) / √(101 / 100))
   (705 / 1000 + 26600692 / 10000000 : Surd) + on 1 - on (9 / 100) - (on (1 / 2) - on (9 / 100)) / 2
 

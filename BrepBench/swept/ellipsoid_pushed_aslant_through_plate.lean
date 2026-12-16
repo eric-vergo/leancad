@@ -3,9 +3,11 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.swept.ellipsoid_pushed_aslant_through_plate
 
-/-- A plate with an ellipsoid pushed obliquely through it: the swept volume is the cylinder enclosing it along the path. -/
+/-- A plate with an ellipsoid pushed obliquely through it. The swept volume is the cylinder enclosing the ellipsoid
+along the path. -/
 def solid (_ : Unit) : Res Solid :=
-  -- With the ellipsoid as a stretched unit ball, the direction is `(4 / 3, 3 / 2, 8)`; the cylinder passes through the circle perpendicular to it.
+  -- With the ellipsoid as a stretched unit ball, the direction is `(4 / 3, 3 / 2, 8)`. The cylinder passes through
+  -- the circle perpendicular to it.
   let (x, y) := ((vec (-3 / 2) (4 / 3) 0).smul (6 / √145), (vec (-32 / 3) (-12) (145 / 36)).smul (36 / √145 / √2449))
   let way : P3 := vec 4 3 12
   let stretched := fun (v : P3) => let p : P3 := vec (3 * v.x) (2 * v.y) (1.5 * v.z); p - way.smul (p.dot way / 169)

@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.edit.frustum_flat_deleted
 
-/-- A cone frustum's flat face deleted: the frustum is whole again. -/
+/-- A cone frustum's flat face deleted, so that the frustum is whole again. -/
 def solid (_ : Unit) : Res Solid :=
   (frustum o (vec 0 0 20) 6 3 ∩ halfSpace (vec 0 (-1) 0) 4).edited (without (lying (vec 0 (-1) 0) 4))
 

@@ -1,13 +1,37 @@
-/-
-The bisection search, and why it finds every intersection.
+import Proofs.BRep.Family
+
+/-!
+# The bisection search
+
+In this file we define the bisection search and prove that it finds every intersection.
 
 The patches of two surfaces are bisected together. A pair is discarded only when a bound shows
-that it contains no intersection, so every intersection lies in a pair the search keeps: none is
+that it contains no intersection, so every intersection lies in a pair the search keeps. None is
 missed by falling between the points of a grid.
-Ported from the kernel's own library (`cadrs/lean`, library `Sweep`) and restated with this
-library's definitions.
+
+## Main definitions
+
+* `BRep.Bare g x`: at no instant is `x` strictly inside the solid.
+* `BRep.search`: the bisection search.
+* `BRep.twice σ A B`: the pairs of parameters in `A` and `B` that the surface `σ` maps to the same
+  point.
+
+## Main statements
+
+* `BRep.search_complete`: the search loses nothing.
+* `BRep.crossings_found`: every intersection of two surfaces is found.
+* `BRep.injOn_of_slope_near`: a patch whose derivative stays close to one linear map does not
+  intersect itself.
+
+## Implementation notes
+
+This file was ported from the kernel's own library (`cadrs/lean`, library `Sweep`) and restated
+with this library's definitions.
+
+## Tags
+
+bisection, subdivision, surface intersection, self-intersection, completeness
 -/
-import Proofs.BRep.Family
 
 namespace BRep
 
@@ -15,7 +39,7 @@ open Set
 
 variable {B X : Type*}
 
-/-- A point is bare when at no instant is it strictly inside the solid. -/
+/-- A point `x` is bare when at no instant is it strictly inside the solid. -/
 def Bare {E T : Type*} (g : E → T → ℝ) (x : E) : Prop := ∀ t, 0 ≤ g x t
 
 theorem not_bare_iff {E T : Type*} {g : E → T → ℝ} {x : E} : ¬ Bare g x ↔ x ∈ buried g := by
@@ -49,8 +73,8 @@ theorem closedBall_subset_buried {E T : Type*} [PseudoMetricSpace E] {g : E → 
   have h3 := (abs_le.mp h1).2
   exact ⟨t, by linarith⟩
 
-/-- The bisection search. A box the bound rules out is dropped, a box that is small enough is
-kept, and any other box is split and its parts searched, to depth `n` at most. -/
+/-- The bisection search. A box that the bound rules out is dropped, a box that is small enough
+is kept, and any other box is split and its parts are searched, to depth `n` at most. -/
 def search (clear small : B → Bool) (split : B → List B) : ℕ → B → List B
   | 0, b => [b]
   | n + 1, b =>
@@ -108,7 +132,7 @@ theorem pair_split {P : B → Set X} {a b : B} {ka kb : List B} (ha : P a ⊆ �
   obtain ⟨d, hd, hxd⟩ := mem_iUnion₂.mp (hb hxb)
   exact mem_iUnion₂.mpr ⟨(c, d), List.pair_mem_product.mpr ⟨hc, hd⟩, hxc, hxd⟩
 
-/-- Bisecting only one patch of a pair: the pair's common points are covered by that patch's
+/-- When we bisect only one patch of a pair, the pair's common points are covered by that patch's
 parts, each paired with the whole other patch. -/
 theorem pair_split_left {P : B → Set X} {a b : B} {ka : List B} (ha : P a ⊆ ⋃ c ∈ ka, P c) :
     P a ∩ P b ⊆ ⋃ c ∈ ka, P c ∩ P b := by
@@ -116,9 +140,10 @@ theorem pair_split_left {P : B → Set X} {a b : B} {ka : List B} (ha : P a ⊆ 
   obtain ⟨c, hc, hxc⟩ := mem_iUnion₂.mp (ha hxa)
   exact mem_iUnion₂.mpr ⟨c, hc, hxc, hxb⟩
 
-/-- Every intersection is found. When the patches of two surfaces are searched together, each
-pair split into the pairs of its patches' parts, every bare point the two patches share lies in
-a pair the search keeps, provided a pair is ruled out only if it shares no bare point. -/
+/-- Every intersection is found. Suppose the patches of two surfaces are searched together, and
+each pair is split into the pairs of its patches' parts. Then every bare point the two patches
+share lies in a pair the search keeps, provided a pair is ruled out only if it shares no bare
+point. -/
 theorem crossings_found {P : B → Set X} {S : Set X} {clear small : B × B → Bool}
     {kids : B → List B} (hclear : ∀ c, clear c = true → Disjoint (P c.1 ∩ P c.2) S)
     (hkids : ∀ b, P b ⊆ ⋃ c ∈ kids b, P c) (n : ℕ) (a b : B) :
@@ -127,13 +152,14 @@ theorem crossings_found {P : B → Set X} {S : Set X} {clear small : B × B → 
   search_complete (fun c : B × B => P c.1 ∩ P c.2) S hclear
     (fun c => inter_subset_left.trans (pair_split (hkids c.1) (hkids c.2))) n (a, b)
 
-/-- Disjoint boxes contain no common point: the first bound by which a pair is ruled out. -/
+/-- Disjoint boxes contain no common point. This is the first bound by which a pair is ruled
+out. -/
 theorem disjoint_of_boxes {P : B → Set X} {box : B → Set X} (hbox : ∀ b, P b ⊆ box b)
     {a b : B} (h : Disjoint (box a) (box b)) (S : Set X) : Disjoint (P a ∩ P b) S :=
   Set.disjoint_left.mpr fun _ hx _ =>
     Set.disjoint_left.mp h (hbox a hx.1) (hbox b hx.2)
 
-/-- A patch inside a ball that is entirely buried contains no bare point: the bound that
+/-- A patch inside a ball that is entirely buried contains no bare point. This is the bound that
 restricts the search to the visible creases. -/
 theorem disjoint_of_buried {T : Type*} [PseudoMetricSpace X] {g : X → T → ℝ} {K : NNReal}
     (hg : ∀ t, LipschitzWith K fun x => g x t) {c : X} {r : ℝ} {t : T}
@@ -142,10 +168,10 @@ theorem disjoint_of_buried {T : Type*} [PseudoMetricSpace X] {g : X → T → �
   Set.disjoint_left.mpr fun _ hx hb =>
     not_bare_iff.mpr (closedBall_subset_buried hg h (hA hx.1)) hb
 
-/-- A patch that does not intersect itself. A patch over a convex parameter domain whose
-derivative stays closer to one linear map than that map's least stretch is injective: the
-search need not look for a self-intersection of the patch, nor for an intersection of two
-patches that together make up such a domain. -/
+/-- A patch that does not intersect itself. A patch over a convex parameter domain is injective
+when its derivative stays closer to one linear map than that map's least stretch. So the search
+need not look for a self-intersection of the patch, nor for an intersection of two patches that
+together make up such a domain. -/
 theorem injOn_of_slope_near {F G : Type*} [NormedAddCommGroup F] [NormedSpace ℝ F]
     [NormedAddCommGroup G] [NormedSpace ℝ G] {σ : F → G} {σ' : F → F →L[ℝ] G} {D : Set F}
     (hD : Convex ℝ D) (hσ : ∀ q ∈ D, HasFDerivWithinAt σ (σ' q) D q) {L : F →L[ℝ] G}
@@ -162,8 +188,9 @@ theorem injOn_of_slope_near {F G : Type*} [NormedAddCommGroup F] [NormedSpace �
 
 /-! ### A surface's self-intersections -/
 
-/-- The pairs of parameters, the first in `A` and the second in `B`, that the surface `σ`
-maps to the same point: where its patch over `A` intersects its patch over `B`. -/
+/-- The pairs of distinct parameters, the first in `A` and the second in `B`, that the surface
+`σ` maps to the same point. They describe where its patch over `A` intersects its patch over
+`B`. -/
 def twice {F : Type*} (σ : F → X) (A B : Set F) : Set (F × F) :=
   {p | p.1 ∈ A ∧ p.2 ∈ B ∧ p.1 ≠ p.2 ∧ σ p.1 = σ p.2}
 

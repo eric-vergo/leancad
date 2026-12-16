@@ -5,7 +5,7 @@ namespace BrepBench.swept.rounded_block_slid_aslant
 
 /-- A block with every edge filleted, slid obliquely. -/
 def solid (_ : Unit) : Res Solid :=
-  -- (The fillets wrap around the region swept by the block inside them.)
+  -- The fillets wrap around the region swept by the block inside them.
     let corners := [1, 9].flatMap fun x => [1, 5].flatMap fun y => [1, 3].map fun z => (vec x y z : P3)
     (slidHull corners (vec 8 5 3)).grown 1
 
