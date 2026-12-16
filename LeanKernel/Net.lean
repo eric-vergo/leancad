@@ -20,12 +20,12 @@ namespace LeanKernel.Net
 
 open scoped FloatConst
 
-/-- How a surface is written out: as splines, unless it is one of the analytic surfaces. -/
+/-- The form in which a surface is written out. It is written as splines unless it is one of the analytic surfaces. -/
 inductive Form where
   | spline
   | plane (o z : Pt)
   | cyl (o z : Pt) (r : Float)
-  /-- the radius at `o`, and its rate of growth along `z` -/
+  /-- A cone, given by its radius `r` at `o` and the rate `k` at which the radius grows along `z`. -/
   | cone (o z : Pt) (r k : Float)
   | ball (o : Pt) (r : Float)
   | ring (o z : Pt) (R r : Float)
@@ -42,9 +42,9 @@ def Form.map (f : Form) (move : Pt → Pt) : Form :=
   | .ball o r => .ball (move o) r
   | .ring o z R r => .ring (move o) (way o z) R r
 
-/-- The outward normal of an analytic surface as STEP defines it, from the surface's own parameters. On the inner part
-of a torus that passes through its own axis (`R` below zero) it points into the tube, as it does there from the far side
-of the axis. -/
+/-- `f.normal p` is the outward normal at `p` of the analytic surface `f`, as STEP defines it, computed from the
+surface's own parameters. On the inner part of a torus that passes through its own axis (`R < 0`), it points into the
+tube, as it does there from the far side of the axis. -/
 def Form.normal (f : Form) (p : Pt) : Option Pt := match f with
   | .spline => none
   | .plane _ z => some z
@@ -55,40 +55,41 @@ def Form.normal (f : Form) (p : Pt) : Option Pt := match f with
   | .ring o z R _ => let w := p - o; let e := (w - z.smul (w.dot z)).unit
     some ((w - e.smul R).unit.smul (if R < 0 then -1 else 1))
 
-/-- The nappe of the cone that the point lies on. -/
+/-- `f.half p` is the nappe of the cone `f` on which `p` lies. -/
 def Form.half (f : Form) (p : Pt) : Form := match f with
   | .cone o z r k => let h := (p - o).dot z; if r + k * h < 0 then .cone (o + z.smul h) z (-(r + k * h)) (-k) else f
   | _ => f
 
-/-- Distance from a point to an analytic surface; for a spline surface, `1e300`, as if from nothing. -/
+/-- `f.off p` is the distance from `p` to the analytic surface `f`. For a spline surface it is `1e300`, as if the
+surface were not there. -/
 def Form.off (f : Form) (p : Pt) : Float :=
   let split := fun (o z : Pt) => let w := p - o; let h := w.dot z; ((w - z.smul h).len, h)
   match f with
   | .spline => 1e300
   | .plane o z => ((p - o).dot z).abs
   | .cyl o z r => ((split o z).1 - r).abs
-  -- (Both nappes.)
+  -- This is the distance to both nappes.
   | .cone o z r k => let (d, h) := split o z; (d - (r + k * h).abs).abs / (1 + k * k).sqrt
   | .ball o r => ((p - o).len - r).abs
   | .ring o z R r => let (d, h) := split o z; (((d - R) * (d - R) + h * h).sqrt - r).abs
 
-/-- The circle through three points, as its center, its axis (about which they run counterclockwise), and its radius;
-none if they are within `tol` of collinear. -/
+/-- `circleOf p q s tol` is the circle through `p`, `q` and `s`, given by its center, its axis and its radius. The points
+run counterclockwise about the axis. It is `none` when the points are within `tol` of collinear. -/
 def circleOf (p q s : Pt) (tol : Float) : Option (Pt × Pt × Float) :=
   let a := q - p; let b := s - p; let n := a.cross b
   if n.len ≤ tol * max a.len b.len then none else
     let w := ((b.smul (a.dot a) - a.smul (b.dot b)).cross n).smul (0.5 / (n.dot n))
     some (p + w, n.unit, w.len)
 
-/-- A surface: a map of the unit square. -/
+/-- A surface, given as a map of the unit square. -/
 structure Skin where
   at_ : Float → Float → Pt
   form : Form := .spline
 instance : Inhabited Skin := ⟨⟨fun _ _ => default, .spline⟩⟩
 
-/-- The limit of a smooth curve at 0, extrapolated from its values at `h`, `2h`, … `n h`: the value at 0 of the unique
-polynomial of degree less than `n` through them. Each value is weighted by a binomial coefficient of alternating sign,
-since the `n`th difference of that polynomial is zero. -/
+/-- `limit n h f` is the limit at `0` of the smooth curve `f`, extrapolated from its values at `h`, `2h`, … `n h`. It
+is the value at `0` of the unique polynomial of degree less than `n` through those values. Each value is weighted by a
+binomial coefficient of alternating sign, since the `n`th difference of that polynomial is zero. -/
 def limit (n : Nat) (h : Float) (f : Float → Pt) : Pt := Id.run do
   let mut sum : Pt := ⟨0, 0, 0⟩
   let mut w := 1.0
@@ -100,7 +101,8 @@ def limit (n : Nat) (h : Float) (f : Float → Pt) : Pt := Id.run do
 def Skin.rates (s : Skin) (u v : Float) : Pt × Pt :=
   let h := 1e-5
   ((s.at_ (u + h) v - s.at_ (u - h) v).smul (0.5 / h), (s.at_ u (v + h) - s.at_ u (v - h)).smul (0.5 / h))
-/-- The normal of a surface, from its analytic form if it has one; at a tip, the limit of the normal there. -/
+/-- The normal of a surface. It is taken from the surface's analytic form if it has one. At a tip it is the limit of
+the normal there. -/
 def Skin.normal (s : Skin) (u v : Float) : Pt :=
   let (a, b) := s.rates u v
   let n := a.cross b
@@ -110,15 +112,15 @@ def Skin.normal (s : Skin) (u v : Float) : Pt :=
   | some w => if (w.dot n).abs > 0.5 * n.len then w.smul (if w.dot n < 0 then -n.len else n.len) else n
   | none => n
 
-/-- A surface offset along its normals. -/
+/-- `s.moved d` is the surface `s` offset by `d` along its normals. -/
 def Skin.moved (s : Skin) (d : Float) : Skin :=
-  -- (A flat one moves the same way everywhere, which its plane gives exactly.)
+  -- A flat surface moves the same way everywhere, and its plane gives that move exactly.
   if let .plane o z := s.form then
     let w := z.smul (if z.dot (s.normal 0.5 0.5) < 0 then -d else d)
     ⟨fun u v => s.at_ u v + w, .plane (o + w) z⟩
   else
   let square := fun (u v : Float) =>
-    -- (Fourth-order accurate, over longer steps: curves on the result are traced closely.)
+    -- These differences are fourth-order accurate over longer steps, so that curves on the result are traced closely.
     let h := 1e-3
     let rate := fun (f : Float → Pt) => (f h - f (-h)).smul 8 - (f (2 * h) - f (-2 * h))
     let a := rate fun t => s.at_ (u + t) v; let b := rate fun t => s.at_ u (v + t)
@@ -127,27 +129,28 @@ def Skin.moved (s : Skin) (d : Float) : Skin :=
     let (n, k) := square u v
     let in_ := fun (h : Float) => (square (u + (0.5 - u) * h) (v + (0.5 - v) * h)).1
     if n.len > 0.02 * k || n.len > 0.05 * (in_ 0.16).len then n.unit else
-      -- (Near a tip, where one tangent vanishes: extrapolated from eight points further in, where it is well defined.)
+      -- Near a tip one tangent vanishes. There we extrapolate the normal from eight points further in, where it is
+      -- well defined.
       (limit 8 0.02 fun h => (in_ h).unit).unit
   ⟨fun u v => s.at_ u v + (way u v).smul d, .spline⟩
 
-/-- How a solid's surfaces relate to its boundary. -/
+/-- How the surfaces of a solid relate to its boundary. -/
 inductive Made where
-  /-- they cover its boundary, and may cover more than that -/
+  /-- The surfaces cover the boundary, and may cover more than that. -/
   | over
-  /-- they are exactly its boundary, whole, each joined to others all the way round -/
+  /-- The surfaces are exactly the boundary, whole, and each is joined to others all the way round. -/
   | whole
-  /-- they cover the part between the last two, which are flat and share one axis: a wedge, `n` of which go round that
-  axis, so the whole is that part repeated `n` times. (Anything else made from it no longer is, and then lacks some of
-  its surfaces.) -/
+  /-- The surfaces cover the part between the last two, which are flat and share one axis. That part is a wedge, `n` of
+  which go round the axis, so the whole is the part repeated `n` times. Anything else made from such a solid is no longer
+  of this kind, and then lacks some of its surfaces. -/
   | part (n : Nat)
-/-- (Decided by whether they are its whole boundary.) -/
+/-- A boolean says whether the surfaces are the whole boundary. -/
 instance : Coe Bool Made := ⟨fun b => if b then .whole else .over⟩
 def Made.isWhole : Made → Bool
   | .whole => true
   | _ => false
 
-/-- A solid: a function below zero inside it, and the surfaces its boundary lies on. -/
+/-- A solid, given by a function that is below zero inside it and by the surfaces on which its boundary lies. -/
 structure Shape where
   skins : Array Skin
   side : Pt → Float
@@ -159,23 +162,24 @@ def upper (a b : Pt) : Pt := ⟨max a.x b.x, max a.y b.y, max a.z b.z⟩
 @[inline] def meets (alo ahi blo bhi : Pt) : Bool :=
   alo.x ≤ bhi.x && blo.x ≤ ahi.x && alo.y ≤ bhi.y && blo.y ≤ ahi.y && alo.z ≤ bhi.z && blo.z ≤ ahi.z
 
-/-- The coordinates of some points in sequence: reading them allocates nothing, unlike taking a point out of an array. -/
+/-- The coordinates of some points in sequence. Unlike taking a point out of an array, reading them allocates nothing. -/
 def floats (l : Array Pt) : FloatArray := l.foldl (fun (out : FloatArray) (p : Pt) => ((out.push p.x).push p.y).push p.z) FloatArray.empty
 
 /-! ### Spatial lookup -/
 
-/-- Distance from a point to a box. -/
+/-- `offBox lo hi p` is the distance from `p` to the box with corners `lo` and `hi`. -/
 def offBox (lo hi p : Pt) : Float := (p - upper lo (lower hi p)).len
 
-/-- Boxes, each with its index, split in halves by their centers until few are left together, each half with its
-bounding box: so whatever meets a box is found by looking only near it. -/
+/-- Boxes, each with its index, split in halves by their centers until few are left together. Each half carries its
+bounding box, so that whatever meets a given box is found by looking only near it. -/
 inductive Boxes where
   | few (l : Array (Nat × Pt × Pt))
   | halves (lo hi : Pt) (a b : Boxes)
 deriving Inhabited
 
 namespace Boxes
-/-- Split at most `n` times, each time across the axis along which their centers are spread widest. -/
+/-- `halved n l` splits the boxes `l` at most `n` times, each time across the axis along which their centers are spread
+widest. -/
 def halved : Nat → Array (Nat × Pt × Pt) → Boxes
   | 0, l => .few l
   | n + 1, l =>
@@ -190,7 +194,7 @@ def halved : Nat → Array (Nat × Pt × Pt) → Boxes
       if a.isEmpty || b.isEmpty then .few l else
         .halves (l.foldl (fun m x => lower m x.2.1) l[0]!.2.1) (l.foldl (fun m x => upper m x.2.2) l[0]!.2.2) (halved n a) (halved n b)
 
-/-- (A box that is empty, or has NaN coordinates, meets nothing.) -/
+/-- The spatial index of a list of boxes. A box that is empty, or has NaN coordinates, meets nothing. -/
 def of (l : Array (Pt × Pt)) : Boxes :=
   halved 48 ((l.mapIdx fun i x => (i, x.1, x.2)).filter fun x => meets x.2.1 x.2.2 x.2.1 x.2.2)
 def ofPlaces (l : Array Pt) : Boxes := of (l.map fun p => (p, p))
@@ -199,9 +203,9 @@ def gather (lo hi : Pt) : Boxes → Array Nat → Array Nat
   | .few l, out => l.foldl (fun out x => if meets x.2.1 x.2.2 lo hi then out.push x.1 else out) out
   | .halves c d a b, out => if meets c d lo hi then gather lo hi b (gather lo hi a out) else out
 
-/-- The indices of those that meet a box, in ascending order. -/
+/-- The indices of the boxes that meet the box from `lo` to `hi`, in ascending order. -/
 def meeting (t : Boxes) (lo hi : Pt) : Array Nat := (gather lo hi t #[]).qsort (· < ·)
-/-- Those within `near` of a point along each axis. -/
+/-- The indices of the boxes within `near` of `p` along each axis. -/
 def about (t : Boxes) (p : Pt) (near : Float) : Array Nat :=
   let g : Pt := ⟨near, near, near⟩
   t.meeting (p - g) (p + g)
@@ -209,8 +213,8 @@ def about (t : Boxes) (p : Pt) (near : Float) : Array Nat :=
 def off (p : Pt) : Boxes → Float
   | .few l => l.foldl (fun (m : Float) x => min m (offBox x.2.1 x.2.2 p)) 1e300
   | .halves lo hi _ _ => offBox lo hi p
-/-- The distance from a point to the nearest of them, each one's distance given by `far`, if that is less than `best`.
-(`far` is not called for any whose box is further away than one already found.) -/
+/-- `nearest p far t best` is the distance from `p` to the nearest of the boxes, if that is less than `best`. The
+distance to each is given by `far`. We do not call `far` for any box further away than a distance already found. -/
 def nearest (p : Pt) (far : Nat → Float) : Boxes → Float → Float
   | .few l, best => l.foldl (fun (best : Float) x => if offBox x.2.1 x.2.2 p ≥ best then best else
       let d := far x.1; if d < best then d else best) best
@@ -220,8 +224,8 @@ end Boxes
 
 namespace Shape
 def union (a b : Shape) : Shape := ⟨a.skins ++ b.skins, fun p => min (a.side p) (b.side p), false⟩
-/-- Of some surfaces, those that come near the bounding box of the others, and those far from it that lie inside what the
-others bound. (That region may be unbounded, as a half-space is, and contain them whole.) -/
+/-- `nearTo l others in_` keeps those surfaces of `l` that come near the bounding box of `others`, and those far from it
+that lie inside the region `others` bound. That region may be unbounded, as a half-space is, and contain them whole. -/
 def nearTo (l others : Array Skin) (in_ : Pt → Bool) : Array Skin := Id.run do
   let box := fun (s : Skin) => Id.run do
     let mut lo := s.at_ 0 0; let mut hi := lo; let mut step := 0.0
@@ -237,7 +241,7 @@ def nearTo (l others : Array Skin) (in_ : Pt → Bool) : Array Skin := Id.run do
   let own : Array (Pt × Pt) := (l.map fun s => Task.spawn fun _ => box s).map Task.get
   let mut lo : Pt := (box first).1; let mut hi : Pt := (box first).2
   for s in others do
-    -- (That box only grows: once all of them come near it, the remaining others change nothing.)
+    -- The box only grows. Once all of the surfaces come near it, the remaining others change nothing.
     if own.all fun x => meets x.1 x.2 lo hi then return l
     let x : Pt × Pt := box s
     lo := lower lo x.1; hi := upper hi x.2
@@ -247,8 +251,8 @@ def nearTo (l others : Array Skin) (in_ : Pt → Bool) : Array Skin := Id.run do
 def shares (a b : Shape) : Array Skin := nearTo a.skins b.skins fun p => b.side p < 0
 def inter (a b : Shape) : Shape := ⟨shares a b ++ shares b a, fun p => max (a.side p) (b.side p), false⟩
 def diff (a b : Shape) : Shape := ⟨a.skins ++ shares b a, fun p => max (a.side p) (-(b.side p)), false⟩
-/-- One body minus many others at once: the box its own surfaces lie in is computed once for all of them. (At a point
-already outside it, none of the others is evaluated.) -/
+/-- `a.less l` is the body `a` minus all the bodies of `l` at once. The box in which the surfaces of `a` lie is computed
+once for all of them. At a point already outside `a`, none of the others is evaluated. -/
 def less (a : Shape) (l : Array Shape) : Shape :=
   ⟨a.skins ++ nearTo (l.flatMap (·.skins)) a.skins (fun p => a.side p < 0), fun p => Id.run do
     let mut d := a.side p
@@ -256,7 +260,7 @@ def less (a : Shape) (l : Array Shape) : Shape :=
       if d > 0 then return d
       d := max d (-(b.side p))
     return d, false⟩
-/-- The union of many bodies. (At a point already inside one of them, no other is evaluated.) -/
+/-- The union of many bodies. At a point already inside one of them, no other is evaluated. -/
 def unite (l : Array Shape) : Shape :=
   ⟨l.flatMap (·.skins), fun p => Id.run do
     let mut d := 1e300
@@ -273,8 +277,9 @@ end Shape
 
 def worst (f : Array Float) : Float := f.foldl (fun m x => if x.abs > m then x.abs else if x.isNaN then 1e300 else m) 0
 
-/-- A common zero of as many functions as unknowns, found from a nearby start. None if it moves farther
-than `reach` from the start. (Derivatives are taken over `h`; a function known less accurately needs a larger one.) -/
+/-- `root f x0 reach tol h` is a common zero of the functions `f`, as many as there are unknowns, found by Newton's method
+from the nearby start `x0`. It is `none` if the iteration moves farther than `reach` from the start. Derivatives are
+taken over steps of `h`, and a function known less accurately needs a larger `h`. -/
 def root (f : Array Float → Array Float) (x0 : Array Float) (reach : Float) (tol : Float) (h : Float := 1e-6) :
     Option (Array Float) := Id.run do
   let n := x0.size
@@ -286,7 +291,7 @@ def root (f : Array Float → Array Float) (x0 : Array Float) (reach : Float) (t
     let off := worst y
     if off < tol * 1e-3 then return some x
     if off < tol && off ≥ was * 0.5 then return some x
-    -- (The same Jacobian is kept as long as it keeps working.)
+    -- We keep the same Jacobian as long as it keeps working.
     if step = 0 || off > was * 0.1 then
       let cols := (Array.range n).map fun i =>
         let a := f (x.set! i (x[i]! + h)); let b := f (x.set! i (x[i]! - h))
@@ -303,7 +308,7 @@ def root (f : Array Float → Array Float) (x0 : Array Float) (reach : Float) (t
 
 /-! ### Curves -/
 
-/-- A point of a curve: its position, its direction, and its parameters on each surface it lies on. -/
+/-- A point of a curve, given by its position, its direction and its parameters on each surface on which it lies. -/
 structure Knot where
   p : Pt
   way : Pt
@@ -313,24 +318,24 @@ deriving Inhabited
 structure Strand where
   owners : Array Nat
   knots : Array Knot
-  /-- which of them are vertices -/
+  /-- The indices of the knots that are vertices. -/
   nodes : Array Nat := #[]
-  /-- between two knots, the point a given fraction of the way from the first -/
+  /-- The point between two knots a given fraction of the way from the first. -/
   on : Knot → Knot → Float → Option Knot
-  /-- between two knots, where the curve crosses a surface, starting from a point near there -/
+  /-- The point between two knots where the curve crosses a surface, found from a nearby starting point. -/
   pass : Knot → Knot → Float → Skin → Float → Float → Option (Knot × Float × Float)
-  /-- the surfaces it crosses, each with the point, and the parameters there -/
+  /-- The surfaces the curve crosses, each with the crossing point and the surface's parameters there. -/
   hits : Array (Nat × Knot × Float × Float) := #[]
-  /-- those near a vertex it already has -/
+  /-- The crossings near a vertex the curve already has. -/
   near : Array (Nat × Knot × Float × Float) := #[]
-  /-- and those at that vertex itself -/
+  /-- The crossings at such a vertex itself. -/
   tips : Array (Nat × Knot × Float × Float) := #[]
 instance : Inhabited Strand := ⟨⟨#[], #[], #[], fun _ _ _ => none, fun _ _ _ _ _ _ => none, #[], #[], #[]⟩⟩
 
 /-- The bounding box of some knots. -/
 def boxOf (l : Array Knot) : Pt × Pt := l.foldl (fun (a, b) k => (lower a k.p, upper b k.p)) (l[0]!.p, l[0]!.p)
-/-- A box containing the curve through them, which between two knots strays no further from them than they are apart,
-enlarged by `more`. -/
+/-- `reachOf l more` is a box containing the curve through the knots `l`, enlarged by `more`. Between two knots the
+curve strays no further from them than they are apart. -/
 def reachOf (l : Array Knot) (more : Float) : Pt × Pt :=
   let r := (Array.range (l.size - 1)).foldl (fun m i => max m (l[i + 1]!.p - l[i]!.p).len) 0 + more
   let g : Pt := ⟨r, r, r⟩; let (a, b) := boxOf l
@@ -343,18 +348,18 @@ structure Patch where
   p : Pt
   lo : Pt
   hi : Pt
-  /-- its normal, from the cross product of its diagonals -/
+  /-- The normal of the patch, from the cross product of its diagonals. -/
   n : Pt
-  /-- how far below and above the plane through `p` it extends -/
+  /-- How far below and above the plane through `p` the patch extends. -/
   low : Float
   high : Float
-  /-- its corners and the midpoints of its sides -/
+  /-- The corners of the patch and the midpoints of its sides. -/
   q : Array Pt
-  /-- whether its two parameter directions are nearly parallel, or flip over, at a corner -/
+  /-- Whether the two parameter directions of the patch are nearly parallel, or flip over, at a corner. -/
   folds : Bool
-  /-- dual vectors giving how far a point is from its middle along its two parameter directions, 1 from side to side;
-  each with how far a point of it or of a neighbouring patch may be: half as far again as its own border, where that
-  bulges -/
+  /-- Dual vectors giving how far a point is from the middle of the patch along its two parameter directions, measured
+  so that it is 1 from side to side. Each comes with how far a point of the patch or of a neighbouring patch may be,
+  which is half as far again as its own border where that bulges. -/
   ways : Array (Pt × Float)
 deriving Inhabited
 
@@ -365,16 +370,16 @@ structure Grid where
   cells : Array Patch
   lo : Pt
   hi : Pt
-  /-- a spatial index of its patches, built when first needed -/
+  /-- A spatial index of the patches, built when first needed. -/
   tree : Thunk Boxes
-  /-- for a flat surface with four straight sides, its vertices in order around it; otherwise empty -/
+  /-- For a flat surface with four straight sides, its vertices in order around it. Otherwise it is empty. -/
   corners : Array Pt
-  /-- the normal of each patch at its middle, also built when first needed -/
+  /-- The normal of each patch at its middle, also built when first needed. -/
   square : Thunk (Array Pt)
 deriving Inhabited
 
 def Skin.grid (s : Skin) (fine : Float) : Grid := Id.run do
-  -- Enough patches to keep each within `fine` in length, or turning little.
+  -- We take enough patches that each is within `fine` in length and turns little.
   let count := fun (f : Float → Float → Pt) => Id.run do
     let mut most := 0.0; let mut bend := 0.0
     for j in [0:5] do
@@ -403,7 +408,7 @@ def Skin.grid (s : Skin) (fine : Float) : Grid := Id.run do
         for l in [0:3] do
           let p := (pts[2 * i + k]!)[2 * j + l]!
           a := lower a p; b := upper b p
-      -- (How far it bulges in between.)
+      -- This is how far the patch bulges in between its corners.
       let m := (pts[2 * i + 1]!)[2 * j + 1]!
       let c := (((pts[2 * i]!)[2 * j]! + (pts[2 * i + 2]!)[2 * j + 2]!).smul 0.5 - m).len +
         (((pts[2 * i]!)[2 * j + 2]! + (pts[2 * i + 2]!)[2 * j]!).smul 0.5 - m).len
@@ -437,15 +442,15 @@ def Skin.grid (s : Skin) (fine : Float) : Grid := Id.run do
   return ⟨nu, nv, all, lo, hi, Thunk.mk fun _ => .of (all.map fun (c : Patch) => (c.lo, c.hi)), corners,
     Thunk.mk fun _ => all.map fun (c : Patch) => (s.normal c.u c.v).unit⟩
 
-/-- The midpoint of the segment two flat quadrilaterals, given by their vertices, have in common, if it is longer
-than `least`. -/
+/-- `inCommon a b least` is the midpoint of the segment that the flat quadrilaterals with vertices `a` and `b` have in
+common, if that segment is longer than `least`. -/
 def inCommon (a b : Array Pt) (least : Float) : Option Pt := Id.run do
   let square := fun (q : Array Pt) => ((q[1]! - q[0]!).cross (q[3]! - q[0]!)).unit
   let n := square a; let m := square b
   if (n.cross m).len < 1e-4 then return none
   let w := (n.cross m).unit; let d := w.cross n
   let o := a[0]! + d.smul ((b[0]! - a[0]!).dot m / d.dot m)
-  -- (The interval each quadrilateral leaves of the line through a point of both planes.)
+  -- We cut the line through a point of both planes down to the interval that each quadrilateral leaves of it.
   let mut lo := -1e300; let mut hi := 1e300
   for (q, z) in #[(a, n), (b, m)] do
     for i in [0:4] do
@@ -459,21 +464,23 @@ def inCommon (a b : Array Pt) (least : Float) : Option Pt := Id.run do
 
 def sheetsOf (grids : Array Grid) : Boxes := .of (grids.map fun g => (g.lo, g.hi))
 
-/-- Whether a point over a patch may lie on that patch, and not only on one further along: a long oblique patch lies in a
-box much larger than itself. (Where it folds, its parameter directions decide nothing.) -/
+/-- `c.holds p` says whether a point `p` over the patch `c` may lie on that patch, and not only on one further along. This
+matters because a long oblique patch lies in a box much larger than itself. Where the patch folds, its parameter
+directions decide nothing. -/
 def Patch.holds (c : Patch) (p : Pt) : Bool :=
   c.folds || c.ways.all fun ((w, far) : Pt × Float) => !(((p - c.p).dot w).abs > far)
 
-/-- The parameters of a patch from which the foot of a point over it is searched for: its middle's, and where it folds,
-also those of the nearest of its points. (Two nearly parallel directions say little as far away as its middle.) -/
+/-- The parameters of a patch from which we search for the foot of a point over it. These are the parameters of its
+middle and, where it folds, also those of the nearest of its points, since two nearly parallel directions say little as
+far away as its middle. -/
 def Grid.starts (g : Grid) (c : Patch) (p : Pt) : Array (Float × Float) :=
   if !c.folds then #[(c.u, c.v)] else
     let k := (Array.range c.q.size).foldl (fun (m i : Nat) => if (c.q[i]! - p).len < (c.q[m]! - p).len then i else m) 0
     let (i, j) := (#[(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)] : Array (Float × Float))[k]!
     #[(c.u, c.v), (c.u + 0.5 * i / g.nu.real, c.v + 0.5 * j / g.nv.real)]
 
-/-- Whether a patch, or a neighbour of it, may reach the slab another patch lies in, and within it that patch or a
-neighbour of it. -/
+/-- `c.reaches d` says whether the patch `c`, or a neighbour of it, may reach the slab in which the patch `d` lies, and
+within that slab reach `d` or a neighbour of it. -/
 def Patch.reaches (c d : Patch) : Bool := Id.run do
   let mut lo := (c.p - d.p).dot d.n; let mut hi := lo
   for p in c.q do let h := (p - d.p).dot d.n; lo := min lo h; hi := max hi h
@@ -489,13 +496,14 @@ def Patch.reaches (c d : Patch) : Bool := Id.run do
 
 def both (a b : Skin) (x : Array Float) : Pt := a.at_ x[0]! x[1]! - b.at_ x[2]! x[3]!
 
-/-- The direction in which two surfaces intersect, at parameters of each; zero where they are tangent. -/
+/-- `wayAt a b x` is the direction of the intersection curve of the surfaces `a` and `b` at the parameters `x` of each.
+It is zero where they are tangent. -/
 def wayAt (a b : Skin) (x : Array Float) : Pt :=
   let n := (a.normal x[0]! x[1]!).unit; let m := (b.normal x[2]! x[3]!).unit
   n.cross m
 
-/-- The point on both surfaces in a plane across the curve: at each step, the intersection of their two tangent
-planes and that plane. -/
+/-- `onBoth a b x m w reach tol` is the point on both surfaces `a` and `b` in the plane through `m` across the curve,
+with normal `w`. At each step we move to the intersection of the two tangent planes and that plane. -/
 def onBoth (a b : Skin) (x : Array Float) (m w : Pt) (reach tol : Float) : Option (Array Float) := Id.run do
   let u0 := x[0]!; let v0 := x[1]!; let s0 := x[2]!; let t0 := x[3]!
   let mut u := u0; let mut v := v0; let mut s := s0; let mut t := t0
@@ -507,7 +515,8 @@ def onBoth (a b : Skin) (x : Array Float) (m w : Pt) (reach tol : Float) : Optio
     was := off
     let (au, av) := a.rates u v; let (bs, bt) := b.rates s t
     let n := au.cross av; let k := bs.cross bt
-    -- The point `p + d` with `d` perpendicular to `n`, on the other's tangent plane and on the cross plane.
+    -- This is the point `p + d`, with `d` perpendicular to `n`, on the other surface's tangent plane and on the cross
+    -- plane.
     let e := (q - p).dot k; let f := (m - p).dot w
     let det := n.dot (k.cross w)
     let d := ((w.cross n).smul e + (n.cross k).smul f).smul (1 / det)
@@ -525,13 +534,14 @@ def knotOf (a b : Skin) (x : Array Float) (near : Pt) : Knot :=
   let w := if w.len < 1e-7 then near.unit else w.unit
   ⟨a.at_ x[0]! x[1]!, if w.dot near < 0 then -w else w, x⟩
 
-/-- A step along a surface, in its parameters. -/
+/-- `s.step u v d` is the step `d` along the surface `s` at `(u, v)`, written in its parameters. -/
 def Skin.step (s : Skin) (u v : Float) (d : Pt) : Float × Float :=
   let (a, b) := s.rates u v
   let n := a.cross b; let k := 1 / (n.dot n)
   ((d.cross b).dot n * k, (a.cross d).dot n * k)
 
-/-- The parameters of the point of a surface nearest a given point, starting from parameters near there. -/
+/-- `s.foot p u v` is the parameters of the point of the surface `s` nearest `p`, found starting from the nearby
+parameters `(u, v)`. -/
 def Skin.foot (s : Skin) (p : Pt) (u v : Float) : Float × Float := Id.run do
   let mut u := u; let mut v := v; let mut was := 1e300
   for _ in [0:40] do
@@ -541,23 +551,24 @@ def Skin.foot (s : Skin) (p : Pt) (u v : Float) : Float × Float := Id.run do
     let x := max 0 (min 1 (u + k * a)); let y := max 0 (min 1 (v + k * b))
     let much := (x - u).abs + (y - v).abs
     u := x; v := y
-    -- (Stops as close as it gets, also where the parameters stall, or a border it would cross holds it back.)
+    -- We stop as close as we get, also where the parameters stall or a border we would cross holds them back.
     if a.abs + b.abs < 1e-14 || (much < 1e-12 && much ≥ was * 0.5) then break
     was := much
   return (u, v)
 
-/-- Whether a parameter of a surface is at one of its borders, or next to it. -/
+/-- Whether a parameter `t` of a surface is at one of its borders, or next to it. -/
 def rim (t : Float) : Bool := t.abs < 1e-4 || (t - 1).abs < 1e-4
 
-/-- Whether a border of one of two surfaces also lies on the other near a point: along one of the other's own borders,
-where that border only separates them, or else inside it, the two facing the same way there, where they touch. (Tested
-beside the point: at it, a surface that folds there faces no direction at all.) -/
+/-- Whether a border of one of the surfaces `a` and `b` also lies on the other near a point. With `parts` it must lie
+along one of the other's own borders, where that border only separates them. Otherwise it must lie inside the other,
+with the two facing the same way there, where they touch. We test beside the point, since at the point itself a surface
+that folds there faces no direction at all. -/
 def lies (a b : Skin) (x : Array Float) (side : Nat) (edge size : Float) (parts : Bool) : Bool :=
   let (s, t, u, v, f, g) := if side < 2 then (a, b, x[0]!, x[1]!, x[2]!, x[3]!) else (b, a, x[2]!, x[3]!, x[0]!, x[1]!)
   #[0.06, -0.06].any fun d =>
     let (u, v) := if side % 2 = 0 then (edge, v + d) else (u + d, edge)
     let p := s.at_ u v
-    -- (Searched for from beside the point on that surface too.)
+    -- We search from beside the point on that surface too.
     #[(0, 0), (d, 0), (-d, 0), (0, d), (0, -d)].any fun (i, j) =>
       let (f, g) := t.foot p (max 0 (min 1 (f + i))) (max 0 (min 1 (g + j)))
       (min (min f (1 - f)) (min g (1 - g)) < 1e-3) == parts && (t.at_ f g - p).len < size * 1e-8 &&
@@ -566,18 +577,20 @@ def lies (a b : Skin) (x : Array Float) (side : Nat) (edge size : Float) (parts 
 /-- The tolerance to which a surface standing in for a slower one matches it, for a shape of size one. -/
 def held : Float := 1e-9
 
-/-- Whether points in sequence, starting near some parameters of a surface, all lie on it to within `held`: then nothing
-distinguishes one of them from another as where it is crossed. Returns the parameters of the last. (Or whether they all
-lie on a curve of it, with `foot`.) -/
+/-- `s.keeps l u v size` says whether the points `l` in sequence, starting near the parameters `(u, v)` of the surface
+`s`, all lie on it to within `held`. If they do, nothing distinguishes one of them from another as the place where it is
+crossed, and we return the parameters of the last. Given `foot`, it says instead whether they all lie on a curve of the
+surface. -/
 def Skin.keeps (s : Skin) (l : Array Pt) (u v size : Float) (foot : Pt → Float → Float → Float × Float := s.foot) :
     Option (Float × Float) :=
   l.foldlM (init := (u, v)) fun (u, v) p =>
     let (u, v) := foot p u v
     if (s.at_ u v - p).len < 2 * held * size then some (u, v) else none
 
-/-- Where two surfaces coincide, to within `held`, from where a curve of theirs ends on to a vertex of either that lies
-ahead of it, the curve ends at that vertex: the nearest one. (Coincide as surfaces, not only along a shared line: they
-face the same way there, and halfway to the vertex.) -/
+/-- `atCorner a b n size` moves the end `n` of a curve of the surfaces `a` and `b` to a vertex. Where the two surfaces
+coincide to within `held` from the end of the curve on to a vertex of either that lies ahead of it, the curve ends at
+that vertex, the nearest such one. They must coincide as surfaces, not only along a shared line, so they face the same
+way there and halfway to the vertex. -/
 def atCorner (a b : Skin) (n : Knot) (size : Float) : Knot := Id.run do
   let mut best := n; let mut near := 1e300
   if (wayAt a b n.par).len > 1e-3 then return n
@@ -593,21 +606,24 @@ def atCorner (a b : Skin) (n : Knot) (size : Float) : Knot := Id.run do
           best := { n with p, par := if i = 0 then #[u, v, f, g] else #[f, g, u, v] }; near := far
   return best
 
-/-- The end part of a curve that ends on a border both its surfaces share, or along which they touch. There they
-separate by so little, roughly the square of the distance from the border, that a common point is lost in the accuracy
-of each surface, and any point of the border looks like one. So it is determined from points well away from the border,
-and continued as the polynomial through them. On a border both share, it ends at one point of that border on either
-surface, which is also determined: where the surface folds there, if it does. -/
+/-- The end part of a curve that ends on a border both its surfaces share, or along which they touch.
+
+Near such a border the surfaces separate by very little, roughly the square of the distance from the border, so a common
+point is lost in the accuracy of each surface and any point of the border looks like one. We therefore determine the
+curve from points well away from the border and continue it as the polynomial through them. On a border both surfaces
+share, the curve ends at one point of that border on either surface, which is also determined: where the surface folds
+there, if it does. -/
 structure Tail where
   side : Nat
   edge : Float
-  /-- how far from the border the nearest of them is -/
+  /-- How far from the border the nearest of the points is. -/
   off : Float
   told : Array (Array Float)
-  /-- how far from the border it ends: closer than that, it can no longer be told apart from the border -/
+  /-- How far from the border the curve ends. Closer than that, it can no longer be told apart from the border. -/
   stop : Float := 0
 
-/-- The parameters of both surfaces along it, as a function of the one that goes to the border. -/
+/-- `t.par x` is the parameters of both surfaces along the curve, as a function of the parameter `x` that goes to the
+border. -/
 def Tail.par (t : Tail) (x : Float) : Array Float := (Array.range 4).map fun j => Id.run do
   let mut q := t.told.map (·[j]!)
   for r in [1:q.size] do
@@ -622,19 +638,20 @@ def Tail.knot (t : Tail) (a : Skin) (x : Float) (near : Pt) : Knot :=
   let w := at_ (x + d) - (if (x - t.edge).abs < d.abs then at_ x else at_ (x - d))
   ⟨at_ x, if w.dot near < 0 then -w.unit else w.unit, t.par x⟩
 
-/-- Whether a point is on it. -/
+/-- Whether the knot `k` is on the curve. -/
 def Tail.has (t : Tail) (k : Knot) : Bool :=
   let x := k.par[t.side]!
   (x - t.edge).abs < t.off * 1.000001 && worst ((k.par.extract 0 4).zipWith (· - ·) (t.par x)) < 1e-2
 
-/-- The point a fraction `s` of the way from one of its points to another, measured by distance from the border: the
-curve may approach the border as the square of that. -/
+/-- `t.on a k l s` is the point a fraction `s` of the way from the knot `k` to the knot `l`, measured by distance from
+the border. We measure it so because the curve may approach the border as the square of that distance. -/
 def Tail.on (t : Tail) (a : Skin) (k l : Knot) (s : Float) : Knot :=
   let off := fun (k : Knot) => let x := k.par[t.side]!
     if t.edge < 0.5 then max x t.stop else min x (1 - t.stop)
   t.knot a (off k + (off l - off k) * s) (l.p - k.p)
 
-/-- The parameter of the point of a curve nearest a given point, starting from one near there. -/
+/-- `nearest f p t` is the parameter of the point of the curve `f` nearest `p`, found starting from the nearby
+parameter `t`. -/
 def nearest (f : Path) (p : Pt) (t : Float) : Float := Id.run do
   let mut x := t
   for _ in [0:30] do
@@ -642,7 +659,7 @@ def nearest (f : Path) (p : Pt) (t : Float) : Float := Id.run do
     let d := (f (x + h) - f (x - h)).smul (0.5 / h)
     let g := 1e-4; let m := f x
     let bend := (f (x + g) + f (x - g) - m.smul 2).smul (1 / (g * g))
-    -- (Uses the curvature; otherwise, from far outside a tight bend, the steps grow.)
+    -- We use the curvature, since otherwise the steps grow from far outside a tight bend.
     let k := d.dot d; let k' := k - (p - m).dot bend
     let e := (p - m).dot d / (if k' > 0.05 * k then k' else k)
     if !e.isFinite then return x
@@ -650,20 +667,22 @@ def nearest (f : Path) (p : Pt) (t : Float) : Float := Id.run do
     if e.abs < 1e-14 then break
   return x
 
-/-- A border of a surface, by its side: `0` and `1` of the first parameter, then of the second. -/
+/-- `s.border side` is a border of the surface `s`. Sides `0` and `1` are those of the first parameter, and sides `2`
+and `3` those of the second. -/
 def Skin.border (s : Skin) (side : Nat) (t : Float) : Pt :=
   match side with | 0 => s.at_ 0 t | 1 => s.at_ 1 t | 2 => s.at_ t 0 | _ => s.at_ t 1
 
-/-- The parameters of a point of a surface, replaced by a border's where the point is on that border to within `held`. (A
-surface that folds along a border moves off it more slowly than its parameters do: those found for a point on it may be
-well inside.) -/
+/-- `s.atRim p u v size` is the parameters `(u, v)` of the point `p` of the surface `s`, replaced by those on a border
+where `p` is on that border to within `held`. This is needed because a surface that folds along a border moves off it
+more slowly than its parameters do, so the parameters found for a point on it may be well inside. -/
 def Skin.atRim (s : Skin) (p : Pt) (u v size : Float) : Float × Float :=
   if rim u || rim v then (u, v) else
     let e := if u < 0.5 then 0.0 else 1.0; let g := if v < 0.5 then 0.0 else 1.0
     let a := nearest (fun (t : Float) => s.at_ e t) p v; let b := nearest (fun (t : Float) => s.at_ t g) p u
     if (s.at_ e a - p).len < 2 * held * size then (e, a) else if (s.at_ b g - p).len < 2 * held * size then (b, g) else (u, v)
 
-/-- Where the normal of a surface flips along a border, near a given parameter: the surface folds there. -/
+/-- `folds square v` is where the normal `square` of a surface flips along a border, near the parameter `v`. The
+surface folds there. -/
 def folds (square : Float → Pt) (v : Float) : Option Float := Id.run do
   let mut lo := max 0 (v - 0.05); let mut hi := min 1 (v + 0.05)
   let way := square lo

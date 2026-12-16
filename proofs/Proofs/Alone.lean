@@ -1,14 +1,30 @@
-/-
-Two vertices coincide when `Brep.alone` says so. Between two points, each surface's polynomial changes by a slope
-that the interval enclosure of its gradient contains, and no direction from one point to the other is level on all
-three surfaces.
--/
 import LeanKernel.Brep
 import Proofs.Side
 
+/-!
+# Isolated vertices
+
+This file proves that two vertices coincide when `Brep.alone` says so. Between two points, each surface's polynomial
+changes by a slope that the interval enclosure of its gradient contains, and no direction from one point to the other
+is level on all three surfaces.
+
+## Main definitions
+
+* `LeanKernel.Secant`: a value at each of two points, and a slope that takes the one to the other.
+* `LeanKernel.Slope.Tells`: an interval slope encloses both values and the secant slope.
+
+## Main statements
+
+* `LeanKernel.alone_spec`: two points of a box that lie on all the surfaces are equal when `Brep.alone` holds.
+
+## Tags
+
+vertex, interval arithmetic, secant, uniqueness
+-/
+
 namespace LeanKernel
 
-/-- A value at each of two points, and a slope that takes the one to the other. -/
+/-- A value at each of two points, together with a slope that takes the one to the other. -/
 structure Secant where
   p : ℝ
   q : ℝ
@@ -20,7 +36,8 @@ noncomputable instance : Arith Secant where
   mul a b := ⟨a.p * b.p, a.q * b.q, a.g.smul b.p + b.g.smul a.q⟩
   of a := ⟨a.val, a.val, ⟨0, 0, 0⟩⟩
 
-/-- The interval slope encloses both values and the secant slope, which is the slope between two points `d` apart. -/
+/-- `Slope.Tells d a b` says that the interval slope `a` encloses both values of `b` and its secant slope, which is the
+slope between two points `d` apart. -/
 def Slope.Tells (d : V3 ℝ) (a : Brep.Slope) (b : Secant) : Prop :=
   a.at_.Holds b.p ∧ a.at_.Holds b.q ∧ a.d.Rel Iv.Holds b.g ∧ b.p - b.q = b.g.dot d
 

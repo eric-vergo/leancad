@@ -1,13 +1,32 @@
-/-
-The region swept by a moving body, and where its boundary lies.
-
-A body is the set where a function is nonpositive; `F t p` is that function at time `t` at a fixed point `p`. The
-region the body passes through from time 0 to 1 is `swept F`. Its boundary lies on the body's initial position, on its
-final position, or where the body moves tangentially to itself: where the time derivative of `F` is zero. `Sweep.lean`
-and `Carry.lean` find the side walls by this rule. At an edge, where two functions are zero, their time derivatives are
-neither both positive nor both negative; a derivative that is itself zero counts.
--/
 import Mathlib
+
+/-!
+# Swept regions
+
+In this file we define the region `swept F` that a moving body passes through, and we prove where its boundary lies.
+
+A body is the set where a function is nonpositive, and `F t p` is that function at time `t` at a fixed point `p`. The
+region the body passes through from time 0 to 1 is `swept F`. Its boundary lies on the body's initial position, on its
+final position, or where the body moves tangentially to itself, that is, where the time derivative of `F` is zero.
+`Sweep.lean` and `Carry.lean` find the side walls by this rule. At an edge, where two functions are zero, their time
+derivatives are neither both positive nor both negative. A derivative that is itself zero counts.
+
+## Main definitions
+
+* `Sweep.swept`: every point the body passes through.
+
+## Main statements
+
+* `Sweep.isClosed_swept`: the swept set is closed.
+* `Sweep.wall_or_end`: the boundary lies on the initial position, on the final position, or where the body moves
+  tangentially to itself.
+* `Sweep.edge`: at an edge, zero lies between the two time derivatives.
+* `Sweep.rate`: the time derivative of a body's function at a point that moves in the body's frame.
+
+## Tags
+
+sweep, swept volume, envelope, boundary, rigid motion
+-/
 
 namespace Sweep
 
@@ -61,9 +80,9 @@ theorem neg_before {f : ℝ → ℝ} {t a : ℝ} (h : HasDerivAt f a t) (zero : 
   by_contra hn
   exact absurd this (not_lt.2 (div_nonpos_of_nonneg_of_nonpos (not_lt.1 hn) neg.le))
 
-/-- At an edge of a body that is the set where two functions are both nonpositive: if the point enters the body in
-neither time direction, zero lies between the two rates, endpoints included. A test that asks for one positive and one
-negative misses the remaining cases. -/
+/-- Consider an edge of a body that is the set where two functions are both nonpositive. If the point enters the body
+in neither time direction, then zero lies between the two rates, endpoints included. A test that asks for one positive
+and one negative rate misses the remaining cases. -/
 theorem edge {f g : ℝ → ℝ} {t a b : ℝ} (hf : HasDerivAt f a t) (hg : HasDerivAt g b t) (f0 : f t = 0) (g0 : g t = 0)
     (out : ∀ᶠ s in nhds t, 0 ≤ max (f s) (g s)) : a * b ≤ 0 := by
   have before : ∀ {f g : ℝ → ℝ} {a b t : ℝ}, HasDerivAt f a t → HasDerivAt g b t → f t = 0 → g t = 0 →
@@ -74,7 +93,7 @@ theorem edge {f g : ℝ → ℝ} {t a b : ℝ} (hf : HasDerivAt f a t) (hg : Has
   by_contra hn
   rcases mul_pos_iff.1 (not_le.1 hn) with h | h
   · exact before hf hg f0 g0 out h
-  · -- With time reversed.
+  · -- We run the same argument with time reversed.
     have f' : HasDerivAt (fun s => f (-s)) (-a) (-t) := by
       have := HasDerivAt.comp (-t) (h₂ := f) (h₂' := a) (by rwa [neg_neg]) (hasDerivAt_neg (-t))
       rw [mul_neg, mul_one] at this; exact this
@@ -85,9 +104,9 @@ theorem edge {f g : ℝ → ℝ} {t a b : ℝ} (hf : HasDerivAt f a t) (hg : Has
     have : Filter.Tendsto (fun s : ℝ => -s) (nhds (-t)) (nhds t) := by simpa using (continuous_neg (G := ℝ)).tendsto (-t)
     exact this.eventually out
 
-/-- The rate for a body with function `f`, when the fixed point `p` is at `q t` in the body's frame: the derivative
-of `f` along the point's velocity as seen from the body. For a rigid motion that velocity combines the rotation and
-the translation, reversed. -/
+/-- The rate for a body with function `f`, when the fixed point `p` is at `q t` in the body's frame, is the
+derivative of `f` along the point's velocity as seen from the body. For a rigid motion, that velocity combines the
+rotation and the translation, reversed. -/
 theorem rate {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [CompleteSpace E] {f : E → ℝ} {q : ℝ → E} {t : ℝ}
     {n v : E} (hf : HasGradientAt f n (q t)) (hq : HasDerivAt q v t) : HasDerivAt (fun s => f (q s)) (inner ℝ n v) t := by
   have := hf.hasFDerivAt.comp_hasDerivAt t hq

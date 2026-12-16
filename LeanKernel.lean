@@ -19,3 +19,10 @@ import LeanKernel.Pipe
 import LeanKernel.Cast
 import LeanKernel.Carried
 import LeanKernel.Draw
+
+/-!
+# LeanKernel
+
+This file imports the whole kernel: solids given as CSG recipes, their exact volumes and areas, Booleans, sweeps,
+revolves, lofts, fillets, chamfers, offsets, shells, drafts, edits, STEP output and pictures.
+-/

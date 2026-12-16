@@ -1,14 +1,33 @@
-/-
-A ball rolled between two surfaces, touching both.
-
-Its centre follows the intersection of the two surfaces, each offset by the ball's radius; that is
-found like any other intersection. Around its centre the ball sweeps the arc from one contact point
-to the other, so each fillet surface is that arc swept along the curve.
-
-The fillet fills a corner or is cut from an edge. Either way, what changes is the region between the
-ball and the corner, and whether a point is in it is decided by the nearest point of the curve.
--/
 import LeanKernel.Sweep
+
+/-!
+# Rolling-ball fillets
+
+In this file we construct fillets as the surfaces swept by a ball rolled between two surfaces while touching both.
+
+The centre of the ball follows the intersection curve of the two surfaces, each offset by the ball's radius, and we
+find it like any other intersection. Around its centre the ball sweeps the arc from one contact point to the other, so
+each fillet surface is that arc swept along the curve.
+
+A fillet either fills a corner or is cut from an edge. In both cases what changes is the region between the ball and
+the corner, and we decide whether a point lies in it by the nearest point of the curve.
+
+## Main definitions
+
+* `Spine`: the path of a ball's centre, with the directions from it to its two contact points.
+* `spinesAll`: the centre paths of a ball touching two lists of surfaces.
+* `ways`: the centre paths of a ball filling the corner between two bodies, or filleting their shared edge.
+* `leaning`: the centre paths of a ball that rests on an edge while touching another surface.
+* `rolling`: the centre paths of a ball that rolls on from surface to surface.
+* `Wedge`: the region between the ball and the corner along some centre paths.
+* `Shape.filled`, `Shape.rounded`: a corner filled by the ball, or an edge cut back to it.
+* `touching`: the centre of a ball touching three surfaces.
+
+## Tags
+
+fillet, rolling ball, offset, intersection curve, sweep, corner
+-/
+
 namespace LeanKernel.Net
 open scoped FloatConst
 

@@ -1,8 +1,25 @@
-/-
-A position along a curve as a number: which of two positions comes later, and whether two positions computed in
-different ways are equal.
--/
 import Proofs.Meets
+
+/-!
+# Positions along a curve
+
+In this file we treat a position along a curve as a number. We prove that comparing two such numbers says which
+position comes later, and whether two positions computed in different ways are equal.
+
+## Main definitions
+
+* `LeanKernel.Num.Is`: `x.Is r` says that `x` is the real number `r`.
+
+## Main statements
+
+* `LeanKernel.Num.cmp_spec`: `x.cmp y` is the sign of the difference of the two real numbers.
+* `LeanKernel.Num.same_spec`: two positions compare equal exactly when they are equal.
+* `LeanKernel.Curve.At.num_spec`: a position around a closed curve is the tangent of its half angle.
+
+## Tags
+
+curve parameter, comparison, exact arithmetic, half-angle tangent
+-/
 
 open Polynomial
 

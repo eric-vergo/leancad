@@ -487,6 +487,22 @@ import BrepBench.thicken.torus_inner_half
 import BrepBench.thicken.tube
 import BrepBench.thicken.v_bracket_sharp
 
+/-!
+# The brep-bench cases
+
+In this file we collect the brep-bench cases, each defined in its own file under `BrepBench/`, into the list
+`BrepBench.all`. Each case gives its solid and its exact volume and area.
+
+## Main definitions
+
+* `BrepBench.Case`: a case, with its name, its solid and its exact volume and area.
+* `BrepBench.all`: every case.
+
+## Tags
+
+benchmark, test case, B-rep, volume, area
+-/
+
 open LeanKernel
 
 namespace BrepBench
@@ -497,7 +513,8 @@ structure Case where
   volume : Unit → Val
   area : Unit → Val
 
-/-- The cases in these files: for `boolean.boxes_cut`, the case `boolean/boxes-cut`. -/
+/-- `case_files f₁ f₂ …` is the list of the cases defined in the files `f₁`, `f₂`, …. The case in the file
+`boolean.boxes_cut` is named `boolean/boxes-cut`. -/
 local macro "case_files " files:ident* : term => do
   let cases ← files.mapM fun file => do
     let part := fun (s : String) => Lean.mkIdent (.str file.getId s)
