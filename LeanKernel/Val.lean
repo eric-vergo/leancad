@@ -1,11 +1,12 @@
 /-
-A measure, exactly: a sum of exact numbers times powers of `π`, arc cosines, for logarithms area cosines, and where there is no
-closed form the integrals that they come to.
+An exact measure: a sum of exact numbers times powers of `π`, arc cosines, inverse hyperbolic cosines for logarithms, and, where
+there is no closed form, the integrals they come to.
 -/
 import LeanKernel.Integral
 namespace LeanKernel
 
-/-- `π^pow` times the arc cosines of `arcs`, each the area cosine `ln (x + √(x² - 1))` where the number is above 1. -/
+/-- `π^pow` times the arc cosines of `arcs`, each one the inverse hyperbolic cosine `ln (x + √(x² - 1))` where the number is
+greater than 1. -/
 structure Mono where
   pow : Nat
   arcs : List Surd
@@ -45,7 +46,7 @@ instance : Mul Val := ⟨mul⟩
 def pi : Val := ⟨[(⟨1, [], []⟩, 1)]⟩
 def sum (l : List Val) : Val := l.foldr (· + ·) 0
 
-/-- The arc cosine, as a part of `π` where the cosine is one of the known ones. -/
+/-- The arc cosine, as a fraction of `π` where the cosine is one of the known values. -/
 def acos (x : Surd) : Val :=
   let neg := Surd.sign x < 0
   let a := if neg then -x else x
@@ -58,15 +59,15 @@ def acos (x : Surd) : Val :=
     else ⟨[(⟨0, [a], []⟩, 1)]⟩
   if neg then pi - v else v
 
-/-- The area cosine of a number from 1 up: `ln y` is that of `(y + 1 / y) / 2`. -/
+/-- The inverse hyperbolic cosine of a number from 1 up: `ln y` is that of `(y + 1 / y) / 2`. -/
 def acosh (x : Surd) : Val := if x = 1 then 0 else ⟨[(⟨0, [x], []⟩, 1)]⟩
 
-/-- The logarithm of a number above zero. -/
+/-- The logarithm of a positive number. -/
 def log (x : Surd) : Val :=
   let v := acosh ((x + x.inv) / 2)
   if Surd.lt x 1 then -v else v
 
-/-- Whether one of `arcs` is for an area cosine. -/
+/-- Whether an element of `arcs` stands for an inverse hyperbolic cosine. -/
 def wide (x : Surd) : Bool := Surd.lt 1 x
 
 def encloseTo (n : Nat) (a : Val) : Iv :=
@@ -76,8 +77,8 @@ def encloseTo (n : Nat) (a : Val) : Iv :=
     let p := m.swings.foldl (fun (acc : Iv) x => acc.mul (x.enclose n) n) p
     acc + m.arcs.foldl (fun (acc : Iv) x => acc.mul (if wide x then Iv.acosh (Iv.ofSurd x n) n else Iv.acos (Iv.ofSurd x n) n) n) p) (Iv.ofRat 0)
 
-/-- What it lies in, clear of zero: whoever asks goes by its sign, and what is all but nothing (a face that has shrunk
-almost to a point) is told from nothing only by more bits. With zero in it still, it is taken to be zero. -/
+/-- An enclosure that excludes zero: callers go by its sign, and a value that is almost zero (a face that has shrunk
+almost to a point) is distinguished from zero only with more bits. If it still contains zero, it is taken to be zero. -/
 def enclose (a : Val) : Iv :=
   let x := a.encloseTo Iv.bits
   if a.terms.isEmpty || !x.hasZero then x else
@@ -85,16 +86,17 @@ def enclose (a : Val) : Iv :=
       let y := a.encloseTo (k * Iv.bits)
       if y.hasZero then none else some y).getD x
 
-/-- As a decimal of `n` places, within a unit of the last: by more bits where those it has do not tell them (a
-place is less than four bits), and none where eight times as many still do not. -/
+/-- As a decimal with `n` places, within one unit in the last: with more bits where the current ones don't determine
+them (a decimal place is less than four bits), and `none` where eight times as many still don't. -/
 def decimal? (a : Val) (n : Nat) : Option String :=
   (a.enclose.decimal? n).orElse fun _ =>
     ([1, 2, 4, 8] : List Nat).findSome? fun k => (a.encloseTo (k * max Iv.bits (4 * n))).decimal? n
 
-/-- Whether `Σ n·acos(x) + k·π` is nothing, the numbers `n` and `k` rational and `π` where there is no cosine. Taken so
-many times that they are whole, the turns `x + i√(1 - x²)`, each to the power of its `n`, come to `(-1)^k` just where
-the sum is a whole number of full turns; and it is none of them where it lies within less than one about zero.
-The same of area cosines, `wide`, by `x + j√(x² - 1)` with `j² = 1`, which come round to 1 at nothing alone. -/
+/-- Whether `Σ n·acos(x) + k·π` is zero, with `n` and `k` rational, and `π` where there is no cosine. Scaled until they
+are integers, the unit complex numbers `x + i√(1 - x²)`, each raised to its `n`, multiply to `(-1)^k` exactly when the
+sum is a whole number of full turns; and it is zero turns, not any other number, when it lies within less than one turn
+of zero. The same for inverse hyperbolic cosines (`wide`), using `x + j√(x² - 1)` with `j² = 1`, whose product is 1
+only at zero. -/
 def noTurn (wide : Bool) (l : List (Option Surd × Rat)) : Bool :=
   let den := l.foldl (fun (d : Nat) t => d.lcm t.2.den) 1
   let whole := l.map fun (x, q) => (x, (q * den).num)
@@ -111,23 +113,24 @@ def noTurn (wide : Bool) (l : List (Option Surd × Rat)) : Bool :=
   let at_ := sum.encloseTo Iv.bits
   turn == some (1, 0) && (wide || at_.hasZero && at_.hi - at_.lo < 2 * Iv.pi.lo)
 
-/-- Whether it is nothing: told exactly, so never said of what is only near it. Arc cosines are brought together with `π`
-(`acos(1/3) + acos(-1/3) - π`); where that would take a root that is no sum of roots, or products of them, it is not said. -/
+/-- Whether it is zero: decided exactly, so never claimed for a value that is only close to zero. Arc cosines are combined
+with `π` (`acos(1/3) + acos(-1/3) - π`); where that would need a root that is not a sum of roots or of their products, it
+is not claimed. -/
 def isZero (a : Val) : Bool :=
-  -- (What is times one integral and what is times another each come to nothing by themselves: that two of them, or a few,
-  -- go into one another is not said.)
+  -- (The terms multiplying one integral and those multiplying another must each sum to zero on their own: that two of
+  -- them, or a few, may be related is not considered.)
   (a.terms.map (·.1.swings)).eraseDups.all fun own =>
   let a : Val := ⟨a.terms.filter (·.1.swings = own)⟩
-  -- (A power of `π` goes with the arc cosines of one power less. A number alone is beside neither.)
+  -- (A power of `π` is grouped with the arc cosines of one power less. A plain number is grouped with neither.)
   a.terms.all (fun (m, _) => m.arcs.length ≤ 1) &&
   let l := a.terms.map fun (m, c) => (m.pow + m.arcs.length, m.arcs.head?, c)
   (l.map (·.1)).eraseDups.all fun p =>
     let l := l.filter (·.1 = p)
     if l.all fun (_, x, _) => x.isNone then (l.foldl (fun (s : Surd) t => s + t.2.2) 0).isZero else
-    -- (What is times one root, and what is times another, each come to nothing by themselves.)
+    -- (The terms multiplying one root, and those multiplying another, each sum to zero on their own.)
     (l.flatMap fun (_, _, c) => c.parts.map (·.1)).eraseDups.all fun m =>
       let l := l.filterMap fun (_, x, c) => (c.parts.lookup m).map (x, ·)
-      -- (Arcs and logarithms each come to nothing by themselves.)
+      -- (Arc cosines and logarithms each sum to zero on their own.)
       let (up, round) := l.partition fun (x, _) => x.any wide
       (up.isEmpty || noTurn true up) && (round.isEmpty || noTurn false round)
 

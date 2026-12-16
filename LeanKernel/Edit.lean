@@ -223,7 +223,7 @@ def corners' (b : Brep) (pick : P3 → Bool) (first : Surf → Bool) : Res (List
       let k := a.smul (← rootOf "an axis" (a.dot a)).inv
       let far ← rootOf "a rim's half axis" (u.dot u)
       let out := u.smul far.inv
-      -- (At the end of the longer half axis, where the edge goes along the shorter: it runs about `u × w` as it did.)
+      -- (At the end of the longer semi-axis, where the edge runs along the shorter: it goes around `u × w` as before.)
       let sides ← (← e.uses.mapM (beside b e (c + u) w)).mapM
         fun (s, n, i) => do
           match s with
@@ -241,8 +241,8 @@ def corners' (b : Brep) (pick : P3 → Bool) (first : Surf → Bool) : Res (List
   if l.isEmpty then throw "no such edge"
   return l
 
-/-- What touches both faces at `a` and `b` of the section and bends between them as a conic, the middle pole of it the edge and that one's weight
-the root of `w2`, all round or all along. -/
+/-- The surface tangent to both faces at the cross-section points `a` and `b` and curving between them as a conic, with the
+edge as its middle control point and that point's weight `√w2`, swept around the axis or along the edge. -/
 def Corner.conic (c : Corner) (a b : P2) (w2 : Surd) : Res Surf := do
   if c.oval.isSome then throw "a conic along an elliptic edge is not done"
   if c.first.centre.isSome || c.second.centre.isSome then throw "a conic beside a round face is not done"
@@ -251,13 +251,13 @@ def Corner.conic (c : Corner) (a b : P2) (w2 : Surd) : Res Surf := do
   let at_ := fun (x : P2) => p + i.smul x.1 + n.smul x.2
   bent at_ a c.at_ b w2
 
-/-- What lies left of a line of the section, all round or all along: nothing to tell where its two ends are one. -/
+/-- The region left of a line in the cross-section, swept around or along: none where its two ends coincide. -/
 def Corner.half (c : Corner) (a b : P2) : Res (Option (Surf × Bool)) := do
   if a == b then return none
   if let some (u, w) := c.oval then
     let (o, _, k) := c.frame
     let far := c.at_.1
-    -- `x α + z β ≤ γ`, `x` how far out from the middle at the long half axis's end.
+    -- `x α + z β ≤ γ`, where `x` is the distance out from the centre at the end of the longer semi-axis.
     let (α, β) := (b.2 - a.2, a.1 - b.1)
     let γ := α * a.1 + β * a.2
     if α.isZero then return some (.plane (k.smul β) (β * k.dot o + γ), false)
@@ -274,7 +274,7 @@ def Corner.half (c : Corner) (a b : P2) : Res (Option (Surf × Bool)) := do
     let m := i.smul (b.2 - a.2) - n.smul (b.1 - a.1)
     return some (.plane m (m.dot (o + i.smul a.1 + n.smul a.2)), false)
 
-/-- The disc about a point of the section, all round or all along. -/
+/-- The disc about a point of the cross-section, swept around or along. -/
 def Corner.disc (c : Corner) (o : P2) (r : Surd) : Res Surf := do
   if let some (u, w) := c.oval then
     let (p, _, k) := c.frame
@@ -291,13 +291,13 @@ def Corner.disc (c : Corner) (o : P2) (r : Surd) : Res Surf := do
     let (p, i, n) := c.frame
     return .cyl (p + i.smul o.1 + n.smul o.2) (i.cross n) (r * r)
 
-/-- What is between two stops, of some places of the section carried along the edge or round it. -/
+/-- The parts made from some cross-section points carried along the edge or around it, limited to between its two stops. -/
 def Corner.between (c : Corner) (l : List P2) (s : List Solid) : Res Solid := do
   let box := fun (l : List Box) => joinBoxes l
   let (limit, box) : (Solid → Res Solid) × Option Box ← match c.ends, c.axis with
     | some (x, y), none => do
       let (_, i, n) := c.frame
-      -- A place of the section goes on as far as the first of the faces there.
+      -- A cross-section point continues as far as the first of the faces there.
       let reach := fun (t : Stop) => do
         let on := t.faces.flatMap fun (s, _) => l.filterMap fun q =>
           let f : JetF := s.poly (alongF (P3.float (t.at_ + i.smul q.1 + n.smul q.2)) (P3.float t.on) ⟨0, 0, 0⟩)
@@ -307,7 +307,7 @@ def Corner.between (c : Corner) (l : List P2) (s : List Solid) : Res Solid := do
           match (l.filter (· > -1e-9)).mergeSort (· ≤ ·) with
           | [] => none
           | x :: rest => some (x, rest.head?)
-        -- (And not to where it comes to one again.)
+        -- (And not as far as where it reaches one again.)
         let far := on.foldl (fun m x => max m x.1) 0
         let next := on.foldl (fun m x => min m (x.2.getD (2 * x.1 + 1))) (2 * far + 1)
         return if t.faces.isEmpty then t.at_ else t.at_ + t.on.smul (Surd.ofRat (floatRat ((far + max far next) / 2)))
@@ -323,13 +323,13 @@ def Corner.between (c : Corner) (l : List P2) (s : List Solid) : Res Solid := do
         return unions (s.map fun s => match s with | prim l _ => prim l (some ((Curve.roundBox o u w).grow off)) | s => s)
       let big := fun (f : P2 → Surd) => l.foldl (fun m x => max m (up (f x).abs)) 0
       let box := if c.first.centre.isNone && c.second.centre.isNone then
-          -- (Straight sides are within the circles their corners go round by.)
+          -- (Straight sides lie within the circles their vertices sweep.)
           joinBoxes (l.map fun z => Curve.discBox (o + k.smul z.2) k z.1)
         else some ((Box.point o).grow (big (·.1) + big (·.2)))
       match ends with
       | none => pure (pure, box)
       | some (x, y) =>
-        -- (Where it does not end square it goes on half way round to its other end: the faces there end it.)
+        -- (Where it does not end perpendicularly, it continues halfway round to its other end: the faces there end it.)
         let turns := fun (p : P3) =>
           let u := x.at_ - o; let r := (u.dot u).inv; let w := p - o
           ((w.dot u * r, w.dot (k.cross u) * r) : Surd × Surd)
@@ -339,8 +339,8 @@ def Corner.between (c : Corner) (l : List P2) (s : List Solid) : Res Solid := do
         let q := if y.faces.isEmpty then y.at_ else back m
         let all := x.faces ++ y.faces ++ x.beside ++ y.beside
         let faces := fun (s : Solid) => if all.isEmpty then s else s ∩ prim all none
-        -- No place of the arc from `p` to `q` is further from its chord than its middle is (past half a turn, from the
-        -- chord's own middle), and none of the section further from the edge than twice its corners are.
+        -- No point of the arc from `p` to `q` is further from its chord than its midpoint is (past half a turn, from the
+        -- chord's own midpoint), and no point of the cross-section is further from the edge than twice its vertices are.
         let box := if !x.faces.isEmpty && !y.faces.isEmpty then box else
           let m := (p + q).smul (Surd.ofRat (1 / 2)) - o
           let d := Iv.sqrtOfSquare (.ofSurd (m.dot m))
@@ -352,17 +352,17 @@ def Corner.between (c : Corner) (l : List P2) (s : List Solid) : Res Solid := do
     | none, none => throw "an edge with no ends"
   limit (unions (s.map fun s => match s with | prim l _ => prim l box | s => s))
 
-/-- The solid without what is between the chord `a b` of a convex edge and the edge, but for what is in `keep`;
-or, at a concave one, with it filled. `a` is on the edge's first face. All of it is by the edge, from its one end
-to its other: what else there is of the solid stays. -/
+/-- The solid minus the region between the chord `a b` of a convex edge and the edge, except what is in `keep`;
+or, at a concave edge, with that region filled. `a` is on the edge's first face. The change stays along the edge,
+from one end to the other: the rest of the solid is kept. -/
 def Corner.apply (c : Corner) (solid : Solid) (a b : P2) (keep : Option Surf) : Res Solid := do
   let p := c.at_
-  -- (Where both are the edge itself its faces run on smoothly into each other: there is nothing to take or to fill.)
+  -- (Where both are the edge itself, its faces continue smoothly into each other: there is nothing to remove or fill.)
   if a == p && b == p then return solid
   -- (So that the edge lies to the left of the line from `a` to `b`.)
   let ((a, s), (b, t)) := if left a b p < 0 then ((b, c.second), (a, c.first)) else ((a, c.first), (b, c.second))
   let flat := prim (← [(a, b), (b, p), (p, a)].filterMapM fun (x, y) => c.half x y) none
-  -- Where a face is round, what is between it and its own chord.
+  -- Where a face is curved, the region between it and its own chord.
   let bulge := fun (s : Side) (x y z : P2) => do
     let some o := s.centre | return none
     if left x y o * left x y z ≤ 0 then return none
@@ -376,7 +376,7 @@ def Corner.apply (c : Corner) (solid : Solid) (a b : P2) (keep : Option Surf) : 
     | some s => all \ prim [(s, false)] none
   return if c.convex then solid \ piece else solid ∪ piece
 
-/-- Whether a recipe is shown not to hold what a step out of a point comes to, not even at its boundary. -/
+/-- Whether a recipe is shown not to contain the point a small step from a point reaches, not even on its boundary. -/
 def without : Solid → V3 Jet → Bool
   | prim sides _, p => sides.any fun (s, flip) => if flip then s.sideJet p < 0 else s.sideJet p > 0
   | union a b, p => a.without p && b.without p
@@ -384,7 +384,7 @@ def without : Solid → V3 Jet → Bool
   | diff a b, p => a.without p || within b p
   | refused _, _ => true
 where
-  /-- Whether it is shown to hold it, and all about it. -/
+  /-- Whether it is shown to contain it, with everything around it. -/
   within : Solid → V3 Jet → Bool
     | prim sides _, p => sides.all fun (s, flip) => if flip then s.sideJet p > 0 else s.sideJet p < 0
     | union a b, p => within a p || within b p
@@ -392,9 +392,9 @@ where
     | diff a b, p => within a p && b.without p
     | refused _, _ => false
 
-/-- Refused where what an edge is worked to does not come to its two faces: half way along it, at the places `a` and `b`
-of the section where it is to meet them, there was no solid, or what was done at another edge leaves none from there on:
-toward the other of the two, or at a concave edge toward the edge, now filled. -/
+/-- Refuses where an edge's new shape does not reach its two faces: halfway along it, at the cross-section points `a` and
+`b` where it should meet them, there was no solid, or the change at another edge leaves none from there on: toward the
+other of the two points, or, at a concave edge, toward the edge, now filled. -/
 def Corner.fits (c : Corner) (before after : Solid) (a b : P2) : Res Unit := do
   let (o, i, n) := c.frame
   let at_ := fun (q : P2) => o + i.smul q.1 + n.smul q.2
@@ -404,15 +404,15 @@ def Corner.fits (c : Corner) (before after : Solid) (a b : P2) : Res Unit := do
     if before.without (Surf.along p none_ none_) || after.without (Surf.along p (q - p) none_) then
       throw s!"an edge worked wider than its faces, at {p}"
 
-/-- The edges `pick` takes bevelled; `first` holds the face each bevel is measured from first. -/
+/-- Chamfers the edges `pick` selects; `first` holds the face each chamfer is measured from first. -/
 def bevelled (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : Bevel) : Res Solid := do
   let l ← (← corners' (← Brep.make s) pick first).mapM fun c => do return (c, ← b.ends c.at_ c.first c.second)
   let made ← l.foldlM (init := s) fun s (c, x, y) => c.apply s x y none
   for (c, x, y) in l do c.fits s made x y
   return made
 
-/-- The straight edges between flat faces that `pick` takes, each cut back straight between the places that a bevel at its one end and one
-at its other have: `b` says which from where they end. -/
+/-- Chamfers the straight edges between planar faces that `pick` selects, each cut back straight between the points of a chamfer
+at one end and of one at the other: `b` gives each end's chamfer from where it is. -/
 def bevelledTo (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : P3 → Bevel) : Res Solid := do
   let l ← corners' (← Brep.make s) pick first
   let l ← l.mapM fun c => do
@@ -426,7 +426,7 @@ def bevelledTo (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : P3 
     let on := fun (p : P3) (x : P2) => p + i.smul x.1 + n.smul x.2
     let (k, l, k', l') := (on p a, on p b, on q a', on q b')
     let side := fun (n p : P3) => (Surf.plane n (n.dot p), false)
-    -- (Flat, where the four places are in one plane.)
+    -- (Planar, where the four points are coplanar.)
     let (mid, along, over, bend) := ((k + l + k' + l').smul (half * half), (k' + l' - k - l).smul (half * half), (l + l' - k - k').smul (half * half),
       (l' - k' - l + k).smul (half * half))
     let cut := if (along.dot (over.cross bend)).isZero then

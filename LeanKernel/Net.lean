@@ -3385,7 +3385,7 @@ def Net.whole (n : Net) (tol : Float) : Array Whole × Array Piece × Array (Arr
   let quilted := (Array.range n.faces.size).map fun (i : Nat) => (home i).isSome && (each.getD i #[]).size > 1
   let inner := at_.mapIdx fun p l => l.size = 2 && of l[0]! = of l[1]! && (!free (of l[0]!) || joints[p]!.isSome) &&
     !(seams[of l[0]!]!).any fun ((d, o) : Drawn × Pt) => (n.pieces[p]!).knots.all fun k => (d.flat k.p - o).len < tol
-  -- Round each corner past what is taken out.
+  -- Around each vertex, skipping the edges that are removed.
   let after := fun (i : Nat) => Id.run do
     let mut j := next[i]!
     for _ in [0:uses.size] do
@@ -3402,9 +3402,9 @@ def Net.whole (n : Net) (tol : Float) : Array Whole × Array Piece × Array (Arr
       if seen[j]! then break
       seen := seen.set! j true; l := l.push (uses[j]!).2; j := after j
     loops := loops.modify (of i) (·.push l)
-  -- The edges at each corner; where there are but two, on one line or ellipse or smooth, the second goes into the first.
-  -- (Smooth in the numbers of the sheets it is on as well: over a fold of one, what is smooth in space turns there. Those of
-  -- one spline are one sheet, with its numbers.)
+  -- The edges at each vertex; where there are only two, on one line or ellipse, or smooth, the second is merged into the
+  -- first. (Smooth in the parameters of the surfaces it lies on as well: over a fold of one, what is smooth in space turns
+  -- back there. Surfaces in one spline count as one surface, with its parameters.)
   let sheet := fun (j : Nat) => (homes[j]!).elim j fun (h : Home) => n.skins.size + h.quilt
   let smooth := fun (i j c : Nat) =>
     let way := fun (i j' : Nat) => Id.run do
@@ -3438,7 +3438,7 @@ def Net.whole (n : Net) (tol : Float) : Array Whole × Array Piece × Array (Arr
     let p := if flip then back pieces[i]! else pieces[i]!
     let q := if flip' then back pieces[j]! else pieces[j]!
     let a := (p.knots.back!).way; let b := (q.knots[0]!).way
-    -- (Which of those gone into one is the one that ends there.)
+    -- (Which of the pieces merged into one is the one that ends there.)
     let endOf := fun (i : Nat) => (parts[i]!.find? fun (k, _) => n.pieces[k]!.first = c || n.pieces[k]!.last = c).elim i (·.1)
     let one : Piece := { owners := #[], knots := p.knots.pop ++ q.knots, first := p.first, last := q.last }
     if !smooth (endOf i) (endOf j) c || !(plain one || (a.dot b > 0 && (a.cross b).len < 1e-7 && !plain p && !plain q)) then continue
@@ -3449,7 +3449,7 @@ def Net.whole (n : Net) (tol : Float) : Array Whole × Array Piece × Array (Arr
     ends := ends.modify q.last (·.map fun k => if k = j then i else k)
   let wholes := ((Array.range n.faces.size).map fun i => Task.spawn fun _ => if group[i]! != i then none else
     let l := each.getD i #[]; let (form, sense, drawn) := forms[i]!
-    -- (They look as their spline does if its numbers go round as the sheet's do.)
+    -- (They face as their spline does if its parameters run round the same way as the surface's.)
     let sense := if quilted[i]! then sense == ((home i).map (·.turn.even)).getD true else sense
     some (⟨l.map (n.faces[·]!), form, sense,
       (loops[i]!).map fun l => l.filterMap fun (p, fwd) => if gone[p]! then none else some (p, fwd != turned[p]!),
@@ -3459,13 +3459,13 @@ def Net.whole (n : Net) (tol : Float) : Array Whole × Array Piece × Array (Arr
 def Net.body (n : Net) : W (List Nat) := do
   let tol := n.size * 1e-8
   let (wholes, pieces, parts) := n.whole tol
-  -- (A line, a circle or an ellipse only as near as sheets are held: what is further off is another curve.)
+  -- (A line, a circle or an ellipse only to within `held`: anything further off is another curve.)
   let before := n.pieces; let close := tol * 1e-3; let like := held * n.size
   let n := { n with pieces }
   let used := wholes.flatMap fun f => f.loops.flatten.map (·.1)
   let mut marks := Array.replicate n.pieces.size false
   let mut tips := Array.replicate n.corners.size false
-  -- What each edge runs along: none of the plain ones is followed by polynomials.
+  -- What each edge runs along: lines, circles and ellipses are not approximated by polynomials.
   for i in used do marks := marks.set! i true; tips := tips.set! (n.pieces[i]!).first true |>.set! (n.pieces[i]!).last true
   let mut vertices := #[]
   for i in [0:n.corners.size] do
@@ -3495,29 +3495,30 @@ def Net.body (n : Net) : W (List Nat) := do
         else match arc, oval with
         | some (c, z, r), _ => put ("CIRCLE(''," ++ ref (← frame c z (k[0]!.p - c).unit) ++ "," ++ dec r ++ ")")
         | none, some (e, z) => put ("ELLIPSE(''," ++ ref (← frame e.o z e.a.unit) ++ "," ++ dec e.a.len ++ "," ++ dec e.b.len ++ ")")
-        -- (To the very corners.)
+        -- (Right up to the vertices.)
         | none, none => putChain (polys.modify 0 (·.set! 0 k[0]!.p) |>.modify (polys.size - 1) fun l => l.set! (l.size - 1) k.back!.p) close
       edges := edges.set! i (← put ("EDGE_CURVE(''," ++ ref vertices[p.first]! ++ "," ++ ref vertices[p.last]! ++ "," ++ ref c ++ ",.T.)"))
-  -- Where a loop begins. Whoever reads it finds the middle of its first edge on the sheet, follows that to both its ends, and
-  -- then each edge from where the last one ended. So where the sheet comes back to a place just past the line it turns over at,
-  -- and one edge ends there at other numbers than the next sets out from, there it begins, and is gone into from neither. And
-  -- else where the rates of the sheet are the least square to each other, as the way a curve sets out is not told there, for how
-  -- square they are at the middle of the edge after it, which has to be found.
+  -- Where a loop begins. A reader finds the midpoint of its first edge on the surface, follows that edge to both its ends,
+  -- and then each edge from where the last one ended. So where the surface comes back to a point just past the line where it
+  -- wraps around, and one edge ends there at other parameters than the next starts from, the loop begins there, and neither
+  -- edge is reached from the other. Otherwise it begins where the surface's partial derivatives are least perpendicular to
+  -- each other, relative to how perpendicular they are at the midpoint of the edge after it, which has to be found: there the
+  -- direction in which a curve sets out is not determined.
   let begun := fun (f : Whole) (l : Array (Nat × Bool)) => Id.run do
     let uses : Array Use := f.parts.flatMap fun (g : Face) => g.loops.flatten
-    -- The sheet and its numbers where an edge sets out, half way on it, and where it ends.
+    -- The surface and its parameters where an edge starts, halfway along it, and where it ends.
     let on := l.map fun ((e, fwd) : Nat × Bool) =>
       let own := if fwd then parts[e]! else (parts[e]!).reverse
       let at_ := fun ((k, flip) : Nat × Bool) (half : Nat) =>
         let q := before[k]!; let fwd := fwd != flip; let m := q.knots.size - 1
         let (j, slot) := ((uses.find? fun (x : Use) => x.piece = k && x.fwd == fwd).map fun (x : Use) => (x.skin, x.slot)).getD (q.owners[0]!, 0)
-        -- (Half way: between the two knots next to it.)
+        -- (Halfway: between the two knots next to the middle.)
         let x := fun (i : Nat) => (q.knots[if fwd then i else m - i]!).par
         if half = 1 then
           let a := x (m / 2); let b := x ((m + 1) / 2)
           ((j, (a[2 * slot]! + b[2 * slot]!) / 2, (a[2 * slot + 1]! + b[2 * slot + 1]!) / 2) : Nat × Float × Float)
         else
-          -- (Come to from the knot next to it, along the edge: a corner may have the numbers of but one of its edges.)
+          -- (Approached from the neighbouring knot along the edge: a vertex may have the parameters of only one of its edges.)
           let end_ := fun (i : Nat) => q.knots[if fwd == (half == 0) then i else m - i]!
           let a := end_ 1; let b := end_ 0; let s := n.skins[j]!
           let (u, v) := (#[0.5, 0.75, 0.9, 0.97] : Array Float).foldl (init := (a.par[2 * slot]!, a.par[2 * slot + 1]!)) fun ((u, v) : Float × Float) (t : Float) =>
@@ -3533,9 +3534,9 @@ def Net.body (n : Net) : W (List Nat) := do
     let square := fun ((j, u, v) : Nat × Float × Float) => let (a, b) := (n.skins[j]!).rates u v; (a.cross b).len / (a.len * b.len + 1e-300)
     let least : Array Float := on.map fun ((a, m, _) : (Nat × Float × Float) × (Nat × Float × Float) × (Nat × Float × Float)) => square a / (square m + 1e-300)
     return (List.range l.size).foldl (init := 0) fun (m i : Nat) => if least[i]! < 0.9 * least[m]! then i else m
-  -- Faces, and those that share an edge together.
+  -- Faces, and which of them share edges.
   let mut made : Array (Nat × (Pt → Float) × Array Nat) := #[]
-  -- (The sheets to be written by points, those found side by side.)
+  -- (The surfaces to be written as control points, computed in parallel.)
   let sheets : Array (Task (Except String Knitted)) := wholes.map fun f => Task.spawn fun _ =>
     if f.drawn.isSome || f.knitted.isSome || !(f.form matches .spline) then throw "" else
       let a := f.parts[0]!; let (u, v) := a.reach n.skins before
@@ -3548,12 +3549,13 @@ def Net.body (n : Net) : W (List Nat) := do
       let l := l.extract first l.size ++ l.extract 0 first
       let o ← Step.loop (l.toList.map fun (e, fwd) => (edges[e]!, fwd))
       bounds := bounds ++ [← put ((if f.loops.size = 1 then "FACE_OUTER_BOUND(''," else "FACE_BOUND(''," ) ++ ref o ++ ",.T.)")]
-    -- (All of a ball or a ring, which has no edge.)
+    -- (A whole sphere or torus, which has no edge.)
     if bounds.isEmpty then
       let v ← put ("VERTEX_POINT(''," ++ ref (← point (s.at_ 0 0)) ++ ")")
       bounds := [← put ("FACE_BOUND(''," ++ ref (← put ("VERTEX_LOOP(''," ++ ref v ++ ")")) ++ ",.T.)")]
     let surface ← if let some (d, l) := f.drawn then do
-        -- (An ellipse all round its own way, but about an axis only if clear of it: it would pass each place twice else.)
+        -- (A whole ellipse when swept along a direction, but about an axis only if clear of it: otherwise it would pass each
+        -- point twice.)
         let c ← writeLine l close fun e => !d.turned || (d.flat e.o).x > e.a.len + tol
         let z ← put ("DIRECTION(''," ++ triple d.z ++ ")")
         if d.turned then put ("SURFACE_OF_REVOLUTION(''," ++ ref c ++ "," ++ ref (← put ("AXIS1_PLACEMENT(''," ++ ref (← point d.o) ++ "," ++ ref z ++ ")")) ++ ")")
@@ -3573,13 +3575,13 @@ def Net.body (n : Net) : W (List Nat) := do
         put ("SPHERICAL_SURFACE(''," ++ ref (← frame o (way z) (way x)) ++ "," ++ dec r ++ ")")
       | .ring o z R r =>
         let sizes := ref (← frame o z) ++ "," ++ dec R.abs ++ "," ++ dec r
-        -- (One that goes through itself on its axis is its outer part, or its inner one with its middle past the axis.)
+        -- (A torus that passes through itself on its axis is its outer part, or its inner part with its center past the axis.)
         if R > r then put ("TOROIDAL_SURFACE(''," ++ sizes ++ ")")
         else put ("DEGENERATE_TOROIDAL_SURFACE(''," ++ sizes ++ "," ++ (if R < 0 then ".F." else ".T.") ++ ")")
     let e ← put ("ADVANCED_FACE(''," ++ refs bounds ++ "," ++ ref surface ++ "," ++ tf (match f.drawn with | some (d, _) => d.like == f.sense | none => f.sense) ++ ")")
     let old := { n with pieces := before }
     made := made.push (e, fun c => f.parts.foldl (fun v g => v + old.third g c) 0, f.loops.flatten.map (·.1))
-  -- Those that share an edge together.
+  -- Group those that share an edge.
   let mut first := Array.replicate n.pieces.size made.size
   let mut pairs := #[]
   for i in [0:made.size] do

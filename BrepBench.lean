@@ -497,7 +497,7 @@ structure Case where
   volume : Unit → Val
   area : Unit → Val
 
-/-- The cases of these files: of `boolean.boxes_cut`, `boolean/boxes-cut`. -/
+/-- The cases in these files: for `boolean.boxes_cut`, the case `boolean/boxes-cut`. -/
 local macro "case_files " files:ident* : term => do
   let cases ← files.mapM fun file => do
     let part := fun (s : String) => Lean.mkIdent (.str file.getId s)

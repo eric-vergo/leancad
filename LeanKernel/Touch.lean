@@ -1,16 +1,17 @@
 /-
-Where a body touches what it draws, by few and large parts.
+Where a body touches the volume it sweeps, found as a few large patches.
 
-A line along one of the three numbers meets that surface so many times, and often each of those goes on over all of the
-other two: a branch, one part if it stays within the cube. Where it leaves through an end of the number it is told by, it
-is parted along that end, so that a part ends where the surface does, as those of `level3` do. What is no such branch is
-left to that: here nothing is guessed, each is followed over a net and has to take every zero found there.
+A line along one of the three coordinates crosses that surface a fixed number of times, and often each crossing continues
+over the whole range of the other two: a branch, one patch if it stays inside the cube. Where it leaves through an end of
+the coordinate it is solved for, it is split along that end, so that a patch ends where the surface does, as those of
+`level3` do. Anything that is not such a branch is left to `level3`: nothing is guessed here, each branch is traced over a
+grid and has to account for every zero found there.
 -/
 import LeanKernel.Roll
 namespace LeanKernel.Net
 open scoped FloatConst
 
-/-- A zero of a function from near there, by steps of a twentieth at the most. -/
+/-- A zero of a function, starting nearby, with steps of at most a twentieth. -/
 def zeroFrom (g : Float → Float) (x : Float) : Option Float := Id.run do
   let h := 1e-5
   let mut x := x
@@ -19,20 +20,20 @@ def zeroFrom (g : Float → Float) (x : Float) : Option Float := Id.run do
     let e := g x * (2 * h) / (g (x + h) - g (x - h))
     if !e.isFinite then return none
     x := x - max (-0.05) (min 0.05 e)
-    -- (As near as rounding lets it, if no nearer than the last time.)
+    -- (As close as rounding allows, if no closer than last time.)
     if e.abs < 1e-12 || (e.abs < 1e-7 && e.abs ≥ 0.5 * was) then return some x
     was := e.abs
   return none
 
-/-- A table by two numbers, `n` squares each way, straight between its places and on past them. -/
+/-- A table over two parameters, `n` cells each way, bilinear between its points and extrapolated beyond them. -/
 def tableAt (n : Nat) (l : Array Float) (a b : Float) : Float :=
   let i := min (n - 1) (a * n.real).floor.toUInt64.toNat; let j := min (n - 1) (b * n.real).floor.toUInt64.toNat
   let x := a * n.real - i.real; let y := b * n.real - j.real
   let k := i * (n + 1) + j
   (l[k]! * (1 - y) + l[k + 1]! * y) * (1 - x) + (l[k + n + 1]! * (1 - y) + l[k + n + 2]! * y) * x
 
-/-- The branch through a zero at one place of such a net, at all its places: each from those before it going on evenly.
-(Past 0 and 1 as well: the function is to be told there.) -/
+/-- The branch through a zero at one point of such a grid, at all its points: each starting from a linear continuation of
+the ones before it. (Also past 0 and 1: the function must be defined there.) -/
 def branchFrom (g : Pt → Float) (n k : Nat) (x : Float) : Option (Array Float) := do
   let w := n + 1
   let walk : Array Float → (Nat → Nat) → Nat → Option (Array Float) := fun l at_ many =>
@@ -51,8 +52,9 @@ def branchFrom (g : Pt → Float) (n k : Nat) (x : Float) : Option (Array Float)
     let l ← walk l (fun (r : Nat) => i * w + c + r * w) (n - i)
     walk l (fun (r : Nat) => i * w + c - r * w) i
 
-/-- The parts of a branch that are within the cube. Where it leaves that, it is to go one way all along one of the two
-numbers: then for each of the other it is within from one place to another, and parted where what those are changes. -/
+/-- The parts of a branch that lie inside the cube. Where it leaves the cube, it must be monotonic along one of the two
+parameters: then for each value of the other it is inside from one point to another, and it is split where the ends
+those points lie on change. -/
 def branchParts (g : Pt → Float) (n : Nat) (l : Array Float) : Option (Array (Float → Float → Pt)) := Id.run do
   let w := n + 1
   let whole := l.all fun (x : Float) => x ≥ 0 && x ≤ 1
@@ -67,7 +69,7 @@ def branchParts (g : Pt → Float) (n : Nat) (l : Array Float) : Option (Array (
   let put := fun (a b c : Float) => if swap then (⟨b, a, c⟩ : Pt) else ⟨a, b, c⟩
   let tell := fun (a b : Float) => let x := tableAt n l a b; (zeroFrom (fun (c : Float) => g (put a b c)) x).getD x
   if whole then return some #[fun (u v : Float) => put u v (tell u v)]
-  -- Where along `b` it comes to an end of the number it is told by.
+  -- Where along `b` it reaches an end of the coordinate it is solved for.
   let leaves := fun (a t : Float) =>
     let at_ := fun (j : Nat) => tableAt n l a (j.real / n.real) - t
     let x := match (Array.range n).find? fun (j : Nat) => at_ j * at_ (j + 1) ≤ 0 with
@@ -102,8 +104,8 @@ def branchParts (g : Pt → Float) (n : Nat) (l : Array Float) : Option (Array (
       put a b (match (if q == 0 then lo else if q == 1 then hi else none) with | some t => t | none => tell a b)
   return some out
 
-/-- The surface in the unit cube where a function is zero by its branches along the third number, if it is nothing else:
-none if one can not be followed, or a zero at the net's places is left that is on none. -/
+/-- The surface in the unit cube where a function is zero, as its branches along the third coordinate, if it is nothing
+else: `none` if one cannot be traced, or if a zero at the grid points is left over that lies on none of them. -/
 def branches (g : Pt → Float) : Option (Array (Float → Float → Pt)) := do
   let n := 16; let m := 32
   let w := n + 1
@@ -122,14 +124,14 @@ def branches (g : Pt → Float) : Option (Array (Float → Float → Pt)) := do
     for q in [0:l.size] do
       let x := l[q]!
       let rest := left[q]!.filter fun (y : Float) => (x - y).abs > 1e-6
-      -- (One that is within is one of those found, and no other's.)
+      -- (A zero inside the cube must be one of those found, and on no other branch.)
       if x > 1e-6 && x < 1 - 1e-6 && rest.size = left[q]!.size then none
       left := left.set! q rest
     out := out ++ (← branchParts g n l)
   if out.isEmpty || left.any (fun (l : Array Float) => !l.isEmpty) then none
   return out
 
-/-- Places of a sheet, and how far from one to the next at the most. -/
+/-- Sample points of a surface, and the largest distance from one to the next. -/
 def Skin.places (s : Skin) : Array Pt × Float :=
   let n := 8
   let l := (Array.range (n + 1)).map fun (i : Nat) => (Array.range (n + 1)).map fun (j : Nat) => s.at_ (i.real / n.real) (j.real / n.real)
@@ -137,12 +139,12 @@ def Skin.places (s : Skin) : Array Pt × Float :=
     max d (max (l[i]![j + 1]! - l[i]![j]!).len (l[j + 1]![i]! - l[j]![i]!).len)
   (l.flatten, step)
 
-/-- Whether a sheet may come to a solid, which is no nearer to a place than `side` says there. Looked at by parts, and one
-that may, by its size, by its four quarters, till they are small. -/
+/-- Whether a surface may reach a solid, which is no nearer to a point than `side` says there. Checked piece by piece,
+and a piece that may reach it, judging by its size, by its four quarters, until they are small. -/
 def Skin.comesTo (s : Skin) (side : Pt → Float) : Bool := Id.run do
   let n := 8
   let mut todo : Array (Nat × Nat × Nat) := (Array.range (n * n)).map fun (k : Nat) => (n, k / n, k % n)
-  -- (No more than there are down to the smallest.)
+  -- (No more iterations than there are pieces down to the smallest.)
   for _ in [0:n * n * 85] do
     let some (m, i, j) := todo.back? | return false
     todo := todo.pop
@@ -150,12 +152,12 @@ def Skin.comesTo (s : Skin) (side : Pt → Float) : Bool := Id.run do
     let o := at_ 0.5 0.5
     let far := (#[(0.0, 0.0), (0, 0.5), (0, 1), (0.5, 0), (0.5, 1), (1, 0), (1, 0.5), (1, 1)] : Array (Float × Float)).foldl
       (init := (0.0 : Float)) fun (d : Float) ((a, b) : Float × Float) => max d (at_ a b - o).len
-    -- (Half as far again as its border is, where that bulges.)
+    -- (Half as far again as its boundary, in case that bulges.)
     if side o ≥ 1.5 * far then continue
     if m ≥ 8 * n then return true
     todo := todo ++ #[(2 * m, 2 * i, 2 * j), (2 * m, 2 * i, 2 * j + 1), (2 * m, 2 * i + 1, 2 * j), (2 * m, 2 * i + 1, 2 * j + 1)]
   return true
-/-- Whether a sheet is all within a solid, which goes on round a place as far as `side` is below zero there. -/
+/-- Whether a surface lies entirely inside a solid, which extends around a point as far as `side` is negative there. -/
 def Skin.isWithin (s : Skin) (side : Pt → Float) : Bool :=
   let (l, step) := s.places; l.all fun (p : Pt) => side p < -step
 
