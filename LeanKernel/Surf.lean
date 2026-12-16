@@ -92,6 +92,10 @@ inductive Surf where
   /-- within the ellipse of `u`, the longer half axis, and `w` about `c`, and, as it rises, as much further in all round as `u` is long
   over the way `a`, square to both; below it so much further out -/
   | eave (c u w a : P3)
+  /-- What a ball as wide as `a` is long has of the places beside the ellipse of `u`, the longer half axis, and `w` about `c`, as it
+  rolls round touching it from within, or from outside (`outer`), and what is further that way at the same heights. `a` is square to
+  both. The ball fits the ellipse where that bends the most: so it is as far again to the ellipse's other side. -/
+  | bead (c u w a : P3) (outer : Bool)
   /-- below the saddle `c + x u + y v + x y w`, `w` the way up: `u`, `v` and `w` square to one
   another, and the surface written where `x` and `y` are from -1 to 1 -/
   | saddle (c u v w : P3)
@@ -121,6 +125,30 @@ def husked (u v w : P3) (long : Bool) (s : Surd) (d : V3 α) : α × α × α ×
   let y := Arith.of (1 / v.dot v) * (V3.of v).dot d
   let z := Arith.of (1 / w.dot w) * (V3.of w).dot d
   if long then parallel (z * z) (x * x + y * y) (u.dot u / w.dot w) (Arith.of (s * s)) else parallel (x * x + y * y) (z * z) (w.dot w / u.dot u) (Arith.of (s * s))
+
+/-- Numbers `x + y √m`. -/
+structure Twin (α : Type) where
+  x : α
+  y : α
+
+def Twin.arith (m : α) : Arith (Twin α) where
+  add a b := ⟨a.x + b.x, a.y + b.y⟩
+  sub a b := ⟨a.x - b.x, a.y - b.y⟩
+  mul a b := ⟨a.x * b.x + m * (a.y * b.y), a.x * b.y + a.y * b.x⟩
+  of s := ⟨Arith.of s, Arith.of 0⟩
+
+/-- Of a place beside an ellipse, `x` and `y` along its half axes and `t` up, the round `√s2` wide: `parallel` to the way of the ball's middle, `s` off; and, as the ball is at
+that height from `s - s √m` off to `s + s √m`, `m = 1 - t²`, the product of what tells the two of them apart, in which is no root, and
+half their sum; then `m` and `t`. -/
+def rolled (x y t : α) (k s2 : Surd) : (α × α × α × α × α) × α × α × α × α :=
+  let m := Arith.of 1 - t * t
+  let v := (@parallel _ (Twin.arith m) ⟨x * x, Arith.of 0⟩ ⟨y * y, Arith.of 0⟩ k ⟨Arith.of s2 * (Arith.of 1 + m), Arith.of (2 * s2)⟩).1
+  (parallel (x * x) (y * y) k (Arith.of s2), v.x * v.x - m * (v.y * v.y), v.x, m, t)
+
+/-- The same of a place `d` from a bead's middle, its height in lengths of `a`. -/
+def beaded (u w a : P3) (d : V3 α) : (α × α × α × α × α) × α × α × α × α :=
+  rolled (Arith.of (1 / u.dot u) * (V3.of u).dot d) (Arith.of (1 / w.dot w) * (V3.of w).dot d) (Arith.of (1 / a.dot a) * (V3.of a).dot d)
+    (w.dot w / u.dot u) (a.dot a / u.dot u)
 
 /-- `parallel` of a place `d` from an eave's middle, where the eave is at the place's height, and that height in lengths of `a`. -/
 def eaved (u w a : P3) (d : V3 α) : (α × α × α × α × α) × α :=
@@ -201,6 +229,7 @@ def poly (s : Surf) (p' : V3 α) : α :=
     x * x + y * y + z * z - of 1
   | husk c u v w long s => (husked u v w long s (p' - V3.of c)).1
   | eave c u w a => (eaved u w a (p' - V3.of c)).1.1
+  | bead c u w a _ => (beaded u w a (p' - V3.of c)).2.1
   -- (With the two planes of it: nothing all over it, and more than that.)
   | plate c u w s => let t := plated u w s (p' - V3.of c); t.1.1 * t.2
   | saddle c u v w =>
@@ -224,6 +253,18 @@ def plateSide {σ : Type} [Neg σ] [OfNat σ 0] [OfNat σ 1] [DecidableEq σ] (v
 def eaveSide {σ : Type} [Neg σ] [OfNat σ 0] [OfNat σ 1] [DecidableEq σ] (v out c2 c1 c0 z : σ) : σ :=
   if z = 0 then out else huskSide (z = 1) v out c2 c1 c0
 
+/-- The side of a bead's, `far` a place's side of the way of the ball's middle, 1 past it: none of it is past its heights, or across the ellipse; all is that is further than the ball's middle; and of
+the rest what is further than the nearer of the ball's two ends there. Nearer than that middle it is never past the further one: so
+it is in where the two are told apart, and else as both are. -/
+def beadSide {σ : Type} [Neg σ] [OfNat σ 0] [OfNat σ 1] [DecidableEq σ] (outer : Bool) (out far n x m t : σ) : σ :=
+  let off := if outer then out else -out
+  if m = -1 then 1
+  else if off = 0 ∧ t = 0 then 0
+  else if off = 0 ∨ off = -1 then 1
+  else if far = 1 then -1
+  else if far = 0 then (if m = 0 then 0 else -1)
+  else if n = 1 then (if x = 1 then -1 else 1) else n
+
 /-- -1 within the surface's solid, 1 out of it, 0 on the surface. -/
 def side (s : Surf) (p : P3) : Int :=
   let v := (s.poly p).sign
@@ -243,6 +284,9 @@ def side (s : Surf) (p : P3) : Int :=
   | eave c u w a =>
     let ((v, o, c2, c1, c0), z) := eaved u w a (p - V3.of c)
     eaveSide v.sign o.sign c2.sign c1.sign c0.sign z.sign
+  | bead c u w a outer =>
+    let ((v, o, c2, c1, c0), n, x, m, t) := beaded u w a (p - V3.of c)
+    beadSide outer o.sign (huskSide false v.sign 1 c2.sign c1.sign c0.sign) n.sign x.sign m.sign t.sign
   | _ => v
 
 /-- The same of a point moved by as little as one likes. -/
@@ -264,6 +308,9 @@ def sideJet (s : Surf) (p : V3 Jet) : Int :=
   | eave c u w a =>
     let ((v, o, c2, c1, c0), z) := eaved u w a (p - V3.of c)
     eaveSide v.sign o.sign c2.sign c1.sign c0.sign z.sign
+  | bead c u w a outer =>
+    let ((v, o, c2, c1, c0), n, x, m, t) := beaded u w a (p - V3.of c)
+    beadSide outer o.sign (huskSide false v.sign 1 c2.sign c1.sign c0.sign) n.sign x.sign m.sign t.sign
   | _ => v
 
 def along (p d e : P3) : V3 Jet := ⟨⟨p.x, d.x, e.x⟩, ⟨p.y, d.y, e.y⟩, ⟨p.z, d.z, e.z⟩⟩
@@ -282,6 +329,14 @@ def grad (s : Surf) (p : P3) : P3 :=
   match s with
   | torus _ _ R _ => if R.sign < 0 then -g else g
   | husk _ _ _ _ _ s => if s.sign < 0 then -g else g
+  | bead c u w a outer =>
+    let x := outOf c u w (along p o o)
+    -- (There it only touches the ellipse's wall, and its polynomial is that twice.)
+    if (a.dot (p - c)).isZero && x.c0.isZero then
+      let of := fun d => (outOf c u w (along p d o)).c1
+      let g : P3 := ⟨of (vec 1 0 0), of (vec 0 1 0), of (vec 0 0 1)⟩
+      if outer then -g else g
+    else g
   | eave c u w a =>
     let z : Int := (a.dot (p - c)).sign
     if z = 0 then
@@ -300,6 +355,16 @@ def step (s : Surf) (p d : P3) : V3 Jet :=
   let g := s.grad p
   let o := vec 0 0 0
   let bend := match s with
+    | bead c u w a outer =>
+      if (a.dot (p - c)).isZero && (outOf c u w (along p o o)).c0.isZero then
+        -- (As the ellipse does along it, and as the ball does up and down.)
+        let t := g.cross a
+        let k := d.dot t / t.dot t
+        let round := (outOf c u w (along p t o)).c2 * (k * k)
+        match (g.dot g * a.dot a).root? with
+        | some r => (if outer then -round else round) + r * (a.dot d * a.dot d) / (2 * (a.dot a * a.dot a))
+        | none => 0
+      else (s.poly (along p d o)).c2
     | eave c u w a =>
       if (a.dot (p - c)).isZero then
         -- (It bends as the ellipse does, by how far `d` goes along that.)
@@ -328,6 +393,8 @@ def same (s t : Surf) : Option Bool :=
     let one := fun (a b : P3) => a == b || a == -b
     if ((c - c').dot u).isZero && ((c - c').dot w).isZero && (one u u' && one w w' || one u w' && one w u')
     then some false else none
+  | bead c u w a outer, bead c' u' w' a' outer' =>
+    if c == c' && u == u' && w == w' && (a == a' || a == -a') && outer == outer' then some false else none
   | egg .., egg .. | saddle .., saddle .. | trough .., trough .. | horn .., horn .. | husk .., husk .. | plate .., plate .. | eave .., eave .. => if s == t then some false else none
   | _, _ => none
 
@@ -335,7 +402,7 @@ def kind : Surf → String
   | plane .. => "plane" | sphere .. => "sphere" | cyl .. => "cylinder"
   | cone .. => "cone" | torus .. => "torus" | quad .. => "quadric" | tube .. => "elliptic cylinder" | trough .. => "parabolic cylinder" | horn .. => "oblique cone"
   | egg .. => "ellipsoid" | saddle .. => "saddle"
-  | husk .. => "parallel of an ellipse" | plate .. => "parallel of an elliptic plate" | eave .. => "slope round an ellipse"
+  | husk .. => "parallel of an ellipse" | plate .. => "parallel of an elliptic plate" | eave .. => "slope round an ellipse" | bead .. => "round along an ellipse"
 
 end Surf
 
@@ -352,6 +419,15 @@ def Surf.sideIv (s : Surf) (p : V3 Iv) : Option Bool :=
     if R.sign > 0 then
       if k.hi < 0 || v.hi < 0 then some true else if v.lo > 0 && k.lo > 0 then some false else none
     else if k.lo > 0 || v.hi < 0 then some false else if k.hi < 0 && v.lo > 0 then some true else none
+  | .bead c u w a outer =>
+    let ((v, o, c2, c1, _), n, x, m, _) := Surf.beaded u w a (p - V3.of c)
+    if m.hi < 0 || (if outer then o.hi < 0 else o.lo > 0) then some false
+    else if m.lo > 0 && (if outer then o.lo > 0 else o.hi < 0) then
+      if v.lo > 0 && (c2.lo > 0 || c1.lo > 0) then some true
+      else if v.hi < 0 || (c2.hi < 0 && c1.hi < 0) then
+        if n.hi < 0 then some true else if n.lo > 0 then (if x.lo > 0 then some true else if x.hi < 0 then some false else none) else none
+      else none
+    else none
   | .eave c u w a =>
     let ((v, o, c2, c1, _), z) := Surf.eaved u w a (p - V3.of c)
     let far := v.lo > 0 && (c2.lo > 0 || c1.lo > 0)

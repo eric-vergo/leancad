@@ -269,6 +269,22 @@ def slope (c u w a : P3) (h k : Surd) : W Nat := do
   put ("B_SPLINE_SURFACE_WITH_KNOTS(''," ++ toString Net.usual ++ ",1,(" ++ String.intercalate "," net ++ "),.UNSPECIFIED.,.F.,.F.,.F.,(" ++
     times ++ "),(2,2),(" ++ knots ++ "),(0.,1.),.UNSPECIFIED.)")
 
+/-- A quarter of a round along an ellipse, up its `a`, or `both` from as far under it: across it a quotient of two splines. -/
+def beading (c u w a : P3) (outer both : Bool) : W Nat := do
+  let (o, x, y, z) := (P3.float c, P3.float u, P3.float w, P3.float a)
+  let (l, times, knots) ← followed o x y [0, Surd.float (← Curve.beadOff u a outer)]
+  let [p, q] := l | throw "a round with no ends"
+  let up := fun (k : Float) (p : Net.Pt) => Net.point ⟨p.x + k * z.x, p.y + k * z.y, p.z + k * z.z⟩
+  let h ← real (Iv.ofSurd (root 2 * Surd.ofRat (1 / 2)))
+  let net ← (p.zip q).toList.mapM fun ((p, q) : Net.Pt × Net.Pt) => do
+    let poles : List (Float × Net.Pt) := (if both then [(-1, q), (-1, p)] else []) ++ [(0, p), (1, p), (1, q)]
+    return refs (← poles.mapM fun (k, p) => up k p)
+  let join := String.intercalate ","
+  put ("(BOUNDED_SURFACE()B_SPLINE_SURFACE(" ++ toString Net.usual ++ ",2,(" ++ join net ++ "),.UNSPECIFIED.,.F.,.F.,.F.)" ++
+    "B_SPLINE_SURFACE_WITH_KNOTS((" ++ times ++ ")," ++ (if both then "(3,2,3),(" else "(3,3),(") ++ knots ++ (if both then "),(0.,1.,2.)" else "),(0.,1.)") ++ ",.UNSPECIFIED.)" ++
+    "GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_SURFACE((" ++ join (net.map fun _ => (if both then "(1.," ++ h ++ "," else "(") ++ "1.," ++ h ++ ",1.)") ++
+    "))REPRESENTATION_ITEM('')SURFACE())")
+
 /-- The round of a plate's parallel, out of its brim from under it to over it: across it half a circle, as the quotient of two
 splines, its three poles by how far out it is and up; and along it polynomials, as many as follow both the brim and the way out of it
 to within the size's 10⁻¹¹. -/
@@ -498,7 +514,7 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
         let a := F3.unit (back p); let (e, g) := frameF a
         let flat := fun (q : F3) => let d := back q; let k := 1 / (1 - d.dot a + 1e-300); (k * d.dot e, k * d.dot g)
         (turned (areaF (l.map flat)) > 0) == ((u.cross v).dot w > 0)
-    | .husk .. | .plate .. | .eave .. => none
+    | .husk .. | .plate .. | .eave .. | .bead .. => none
     | .saddle _ u v w =>
       let (u, v, w) := (P3.float u, P3.float v, P3.float w)
       let flat := fun (p : F3) => (p.dot u, p.dot v * (if (u.cross v).dot w > 0 then 1 else -1))
@@ -686,6 +702,13 @@ def body (b : Brep) : W (List Nat) := do
           | _ => none).mergeSort fun x y => (x - y).sign ≤ 0
         let [h, k] := l | throw "a slope round an ellipse that does not end above and below"
         pure (← slope c u w a h k, decide (((u.cross w).dot a).sign < 0))
+      else if let .bead c u w a outer := f.surf then
+        -- (The half it is of, above the ellipse or under it. Round the ellipse and then up is out of it where it is within that.)
+        let ends := loops.flatten.filterMap fun e => match e.edge.curve with
+          | .beside o .. => some (a.dot (o - c)).sign
+          | _ => none
+        let a := if ends.any (· > 0) then a else -a
+        pure (← beading c u w a outer (ends.length == 2), decide (((u.cross w).dot a).sign < 0) != outer)
       else surface some_ ((f.loops.flatten.flatMap (Coedge.trail · |>.dropLast)).toArray.map fun p => ⟨p.x, p.y, p.z⟩) f.surf
       let n ← put ("ADVANCED_FACE(''," ++ refs bounds ++ "," ++ ref s ++ "," ++ tf (f.out != inward) ++ ")")
       let third := (({ f with loops := loops } : Face).measure.toOption).map fun m =>

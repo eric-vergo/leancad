@@ -565,7 +565,7 @@ def curvesOf (tab : List Surf) (rule : Rule) (a b : Surf × List Place) : Res (L
     let places := places.filter fun p => !p.bare
     if places.isEmpty then return []
     -- (What is followed of a spheroid's parallel is not shown to be all there is, and finding nothing is not that nothing is there.)
-    if [a.1, b.1].any (· matches .husk .. | .plate .. | .eave ..) then throw s!"{a.1.told} and {b.1.told}: where they cross is not told"
+    if [a.1, b.1].any (· matches .husk .. | .plate .. | .eave .. | .bead ..) then throw s!"{a.1.told} and {b.1.told}: where they cross is not told"
     match places.mapM (·.box) with
     | some (box :: rest) =>
       let arcs := traced a.1 b.1 (rest.foldl Box.join box)

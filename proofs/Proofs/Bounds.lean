@@ -143,6 +143,7 @@ theorem plain_spec {s : Surf} (hs : s.Fit) {b : V3 Iv} {p : V3 ℝ} (k : b.Rel I
   | husk => cases h
   | plate => cases h
   | eave => cases h
+  | bead => cases h
   | _ => exact z _
 
 /-- What `halfShare` works out, over the reals. -/
@@ -533,6 +534,53 @@ theorem husked_continuous (c x y z : P3) (long : Bool) (r : Surd) :
   cases long <;> refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;>
     simp only [Surf.husked, Surf.parallel, V3.dot, V3.of, V3.at_, sub_parts, ite_true, ite_false, Bool.false_eq_true] <;> fun_prop
 
+section
+variable {f g : R3 → Surf.Twin ℝ} {m : R3 → ℝ}
+
+/-- Numbers `x + y √m` that go continuously. -/
+def Goes (f : R3 → Surf.Twin ℝ) : Prop := (Continuous fun p => (f p).x) ∧ Continuous fun p => (f p).y
+
+theorem Goes.add (a : Goes f) (b : Goes g) : Goes fun p => (Surf.Twin.arith (m p)).add (f p) (g p) := ⟨a.1.add b.1, a.2.add b.2⟩
+theorem Goes.sub (a : Goes f) (b : Goes g) : Goes fun p => (Surf.Twin.arith (m p)).sub (f p) (g p) := ⟨a.1.sub b.1, a.2.sub b.2⟩
+theorem Goes.mul (hm : Continuous m) (a : Goes f) (b : Goes g) : Goes fun p => (Surf.Twin.arith (m p)).mul (f p) (g p) :=
+  ⟨(a.1.mul b.1).add (hm.mul (a.2.mul b.2)), (a.1.mul b.2).add (a.2.mul b.1)⟩
+theorem Goes.of (s : Surd) : Goes fun p => (Surf.Twin.arith (m p)).of s := ⟨continuous_const, continuous_const⟩
+
+theorem Goes.parallel (hm : Continuous m) {e : R3 → Surf.Twin ℝ} (a : Goes f) (b : Goes g) (k : Surd) (he : Goes e) :
+    Goes fun p => (@Surf.parallel _ (Surf.Twin.arith (m p)) (f p) (g p) k (e p)).1 := by
+  have add := fun {f g : R3 → Surf.Twin ℝ} (a : Goes f) (b : Goes g) => a.add (m := m) b
+  have sub := fun {f g : R3 → Surf.Twin ℝ} (a : Goes f) (b : Goes g) => a.sub (m := m) b
+  have mul := fun {f g : R3 → Surf.Twin ℝ} (a : Goes f) (b : Goes g) => a.mul hm b
+  have of := Goes.of (m := m)
+  have kb := mul (of k) b
+  have c2 := sub (add (add a kb) (of (2 * k - 1))) he
+  have c1 := add (sub (mul kb (of (1 - 2 * k))) (mul (of k) a)) (mul (sub (of k) he) (of (1 - k)))
+  have c0 := mul kb (of (k * (k - 1)))
+  exact sub (sub (sub (add (mul (mul c2 c2) (mul c1 c1)) (mul (of 4) (mul c1 (mul c1 c1)))) (mul (of 4) (mul (mul c2 (mul c2 c2)) c0)))
+    (mul (of 18) (mul (mul c2 c1) c0))) (mul (of 27) (mul c0 c0))
+end
+
+theorem rolled_continuous {x y t : R3 → ℝ} (hx : Continuous x) (hy : Continuous y) (ht : Continuous t) (k s : Surd) :
+    let t := fun p : R3 => Surf.rolled (x p) (y p) (t p) k s
+    ((Continuous fun p => (t p).1.1) ∧ (Continuous fun p => (t p).1.2.1) ∧ (Continuous fun p => (t p).1.2.2.1) ∧
+      (Continuous fun p => (t p).1.2.2.2.1) ∧ Continuous fun p => (t p).1.2.2.2.2) ∧ (Continuous fun p => (t p).2.1) ∧
+      (Continuous fun p => (t p).2.2.1) ∧ (Continuous fun p => (t p).2.2.2.1) ∧ Continuous fun p => (t p).2.2.2.2 := by
+  have hm : Continuous fun p => (Arith.of 1 : ℝ) - t p * t p := by fun_prop
+  have v := Goes.parallel hm (f := fun p => ⟨x p * x p, Arith.of 0⟩) (g := fun p => ⟨y p * y p, Arith.of 0⟩)
+    (e := fun p => ⟨Arith.of s * (Arith.of 1 + (Arith.of 1 - t p * t p)), Arith.of (2 * s)⟩)
+    ⟨hx.mul hx, continuous_const⟩ ⟨hy.mul hy, continuous_const⟩ k ⟨continuous_const.mul (continuous_const.add hm), continuous_const⟩
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_⟩, (v.1.mul v.1).sub (hm.mul (v.2.mul v.2)), v.1, hm, ht⟩ <;>
+    simp only [Surf.rolled, Surf.parallel] <;> fun_prop
+
+theorem beaded_continuous (c x y a : P3) :
+    let t := fun p : R3 => Surf.beaded x y a (V3.at_ p - V3.of c)
+    ((Continuous fun p => (t p).1.1) ∧ (Continuous fun p => (t p).1.2.1) ∧ (Continuous fun p => (t p).1.2.2.1) ∧
+      (Continuous fun p => (t p).1.2.2.2.1) ∧ Continuous fun p => (t p).1.2.2.2.2) ∧ (Continuous fun p => (t p).2.1) ∧
+      (Continuous fun p => (t p).2.2.1) ∧ (Continuous fun p => (t p).2.2.2.1) ∧ Continuous fun p => (t p).2.2.2.2 := by
+  have g : ∀ u : P3, Continuous fun p : R3 => (Arith.of (1 / u.dot u) : ℝ) * (V3.of u).dot (V3.at_ p - V3.of c) := fun u => by
+    simp only [V3.dot, V3.of, V3.at_, sub_parts]; fun_prop
+  exact rolled_continuous (g x) (g y) (g a) _ _
+
 theorem eaved_continuous (c x y r : P3) :
     let t := fun p : R3 => Surf.eaved x y r (V3.at_ p - V3.of c)
     (Continuous fun p => (t p).1.1) ∧ (Continuous fun p => (t p).1.2.1) ∧ (Continuous fun p => (t p).1.2.2.1) ∧
@@ -559,6 +607,7 @@ theorem cutOff_measurable (s : Surf) (flip : Bool) : MeasurableSet (cutOff s fli
       refine sg.comp (Continuous.measurable ?_)
       cases s with
       | husk c x y z long r => exact (husked_continuous c x y z long r).1
+      | bead c x y a => exact (beaded_continuous c x y a).2.1
       | eave c x y a => exact (eaved_continuous c x y a).1
       | plate c x y r => have k := plated_continuous c x y r; exact k.1.mul k.2.2.2.2.2
       | _ => simp only [Surf.poly, V3.dot, V3.of, V3.at_, sub_parts]; fun_prop
@@ -574,6 +623,13 @@ theorem cutOff_measurable (s : Surf) (flip : Bool) : MeasurableSet (cutOff s fli
       refine Measurable.ite (MeasurableSet.const _) (Measurable.ite neg ((measurable_of_countable _).comp v)
         (Measurable.ite ((measurableSet_eq_fun k measurable_const).inter (v (measurableSet_singleton 0))) measurable_const
           measurable_const)) (Measurable.ite neg measurable_const v)
+    | bead c x y r outer =>
+      obtain ⟨⟨k1, k2, k3, k4, k5⟩, l1, l2, l3, l4⟩ := beaded_continuous c x y r
+      exact (measurable_of_countable fun t : (SignType × SignType × SignType × SignType × SignType) × SignType × SignType × SignType × SignType =>
+        Surf.beadSide outer t.1.2.1 (Surf.huskSide false t.1.1 1 t.1.2.2.1 t.1.2.2.2.1 t.1.2.2.2.2) t.2.1 t.2.2.1 t.2.2.2.1 t.2.2.2.2).comp
+          (((sg.comp k1.measurable).prodMk ((sg.comp k2.measurable).prodMk ((sg.comp k3.measurable).prodMk
+            ((sg.comp k4.measurable).prodMk (sg.comp k5.measurable))))).prodMk ((sg.comp l1.measurable).prodMk
+              ((sg.comp l2.measurable).prodMk ((sg.comp l3.measurable).prodMk (sg.comp l4.measurable)))))
     | eave c x y r =>
       obtain ⟨k1, k2, k3, k4, k5, k6⟩ := eaved_continuous c x y r
       exact (measurable_of_countable fun t : SignType × SignType × SignType × SignType × SignType × SignType =>

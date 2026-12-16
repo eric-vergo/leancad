@@ -221,6 +221,11 @@ def surdChecks : List (String × Bool) :=
    ("cos² + sin² = 1 at every third degree and its half",
      (List.range 60).all fun k => let (c, s) := degrees (mkRat (3 * k) 2); c * c + s * s == 1)]
 
+/-- What a round `r` wide takes off the rim of an ellipse of half axes 5 and 3, or, `r` below zero, off a hole's: Pappus, the sum of
+an ellipse's bends being `2π` whatever its shape. -/
+def ovalRound (r : Surd) : Val :=
+  (Val.ofSurd (r * r)) * (1 - Val.pi / 4) * BrepBench.oval 5 3 - Val.ofSurd (2 * r * r * r) * Val.pi * (5 / 6 - Val.pi / 4)
+
 /-- Volumes worked out by hand. -/
 def handChecks : List (String × Res Solid × Val) :=
   let leaning : Solid := prim [(.cyl (vec 0 0 0) (vec 0 0 1) 9, false), (.plane (vec (-1) 0 (-1)) 10, false), (.plane (vec (-1) 0 1) 0, false)]
@@ -268,6 +273,15 @@ def handChecks : List (String × Res Solid × Val) :=
       (b (-9) (-9) (-2) 9 9 0 ∪ BrepBench.ovalDrum 5 3).bevelled (fun p => p.z == 0 && (p.x * p.x - 81).sign < 0 && (p.y * p.y - 81).sign < 0)
         (fun _ => false) (.two 1 1),
      n 648 + 150 * π + n (1 / 2) * BrepBench.oval 5 3 + n (1 / 3) * π),
+   ("an elliptic cylinder drawn by its shorter half axis, mirrored, with its upper rim rounded", do
+      ((← (BrepBench.ovalDrum 3 5).placed (vec 1 2 3) (vec (3 / 5) (4 / 5) 0) (vec (4 / 5) (-(3 / 5)) 0) (vec 0 0 1)).filleted (fun p => p.z == 13) 1),
+     150 * π - ovalRound 1),
+   ("a low elliptic cylinder, its rims rounded until they meet", (BrepBench.ovalDrum 5 3 ∩ halfSpace (vec 0 0 1) 2).filleted (fun _ => true) 1,
+     30 * π - 2 * ovalRound 1),
+   ("an elliptic pocket in a block, its floor's edge rounded and its rim too", do
+      (← (b (-9) (-9) (-9) 9 9 8 \ BrepBench.ovalDrum 5 3).filleted (fun p => p.z == 0 && (p.x * p.x - 81).sign < 0 && (p.y * p.y - 81).sign < 0) 1).filleted
+        (fun p => p.z == 8 && (p.x * p.x - 81).sign < 0 && (p.y * p.y - 81).sign < 0) 1,
+     n (18 * 18 * 17) - 120 * π + ovalRound 1 - ovalRound (-1)),
    ("a box with a grown elliptic cylinder in it", do return b (-9) (-9) (-9) 9 9 19 \ (← (BrepBench.ovalDrum 3 5).grown 1),
      n (18 * 18 * 28) - BrepBench.steiner (150 * π) (30 * π + 10 * BrepBench.oval 5 3) (10 * π + (1 / 2 : Surd) * π * BrepBench.oval 5 3) 1),
    ("a ring and a slab on it, cut", .ok (cuts big [donut, b (-9) (-9) 1 9 9 2]), n (5832 - 324) - n 6 * π * π),
@@ -315,6 +329,11 @@ def refusals : List (String × Res Solid) :=
      return (← (BrepBench.ovalDrum 5 3).shrunk 1) \ Solid.cylinder (vec 0 0 (-1)) (vec 0 0 11) 1),
    ("a grown elliptic cylinder cut aslant by its end", do return (← (BrepBench.ovalDrum 5 3).grown 1) ∩ halfSpace (vec 1 0 1) 10),
    ("an elliptic rim cut back past where its normals meet", (BrepBench.ovalDrum 5 3).bevelled (fun p => p.z == 10) (fun _ => false) (.two 2 2)),
+   ("an elliptic rim rounded wider than where it bends the most", (BrepBench.ovalDrum 5 3).filleted (fun p => p.z == 10) 2),
+   ("an elliptic cylinder with its rim rounded, cut across the round", do
+     return (← (BrepBench.ovalDrum 5 3).filleted (fun p => p.z == 10) 1) ∩ halfSpace (vec 0 0 1) (19 / 2)),
+   ("an elliptic cylinder with its rim rounded, cut through its middle", do
+     return (← (BrepBench.ovalDrum 5 3).filleted (fun p => p.z == 10) 1) ∩ halfSpace (vec 1 0 0) 0),
    ("an elliptic cylinder with its rim cut back, cut through its middle", do
      return (← (BrepBench.ovalDrum 5 3).bevelled (fun p => p.z == 10) (fun _ => false) (.two 1 1)) ∩ halfSpace (vec 1 0 0) 0),
    ("a cylinder cut aslant, grown, and less itself", do

@@ -157,6 +157,9 @@ import BrepBench.fillet.box_one_edge
 import BrepBench.fillet.conic_edge
 import BrepBench.fillet.cylinder_rim
 import BrepBench.fillet.cylinder_rim_to_dome
+import BrepBench.fillet.elliptic_boss_root
+import BrepBench.fillet.elliptic_cylinder_rim
+import BrepBench.fillet.elliptic_hole_rim
 import BrepBench.fillet.eye_across_a_bar
 import BrepBench.fillet.frame_rim_lobe_into_reverse_arc
 import BrepBench.fillet.half_cylinder_every_edge_rounded
@@ -652,6 +655,9 @@ def all : List Case := case_files
   fillet.conic_edge
   fillet.cylinder_rim
   fillet.cylinder_rim_to_dome
+  fillet.elliptic_boss_root
+  fillet.elliptic_cylinder_rim
+  fillet.elliptic_hole_rim
   fillet.eye_across_a_bar
   fillet.frame_rim_lobe_into_reverse_arc
   fillet.half_cylinder_every_edge_rounded

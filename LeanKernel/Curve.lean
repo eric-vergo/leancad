@@ -41,11 +41,23 @@ def squared (u w : P3) : Res (P3 × P3) := do
   let l ← rootOf "an ellipse's axes" (x * x + d * d)
   return longer ((u.smul x + w.smul d).smul l.inv, (w.smul x - u.smul d).smul l.inv)
 
+/-- What is `s` of `u`, the longer half axis, out of an ellipse. -/
+def Curve.aside (c u w : P3) (s : Surd) : Res Curve := do
+  if s.isZero then return .ellipse c u w
+  if (w.dot w / u.dot u + s).sign < 0 then throw "a curve beside an ellipse past where its normals meet"
+  return .beside c u w s
+
 /-- What an eave is at a height, in lengths of its `a`. -/
-def Curve.eaveAt (c u w a : P3) (h : Surd) : Res Curve := do
-  if h.isZero then return .ellipse c u w
-  if (w.dot w / u.dot u - h).sign < 0 then throw "a slope round an ellipse up to where its normals meet"
-  return .beside (c + a.smul h) u w (-h)
+def Curve.eaveAt (c u w a : P3) (h : Surd) : Res Curve := aside (c + a.smul h) u w (-h)
+
+/-- How far off its ellipse the middle of a bead's ball goes, to `u`. -/
+def Curve.beadOff (u a : P3) (outer : Bool) : Res Surd := do
+  let s ← rootOf "a round's radius" (a.dot a / u.dot u)
+  return if outer then s else -s
+
+/-- Whether a place `x` off the ellipse at `t` is one of the bead's own: on the ball, and no further than its middle, `s` off. -/
+def Curve.onBead (s t x : Surd) : Bool :=
+  (x * x - 2 * (x * s) + s * s * (t * t)).isZero && (x * s).sign ≥ 0 && ((s - x) * s).sign ≥ 0
 
 /-- The two round cylinders on an ellipse, its plane aslant to them: the way along each, and the half axes of what one as far out of it as
 `s` times the longer half axis `u` has over the ellipse's points. Those are as far from them, square to the ellipse. -/
@@ -362,6 +374,15 @@ def meets (g : Curve) (s : Surf) (knots : Array (F3 × F3) := g.floats) : Res (O
   | ellipse c u w, .eave c' u' w' a =>
     if (Surf.tube c u w).same (.tube c' u' w') == some false then return if (a.dot (c - c')).isZero then none else some []
     throw "where an ellipse meets a slope round another is not told"
+  | beside c u w x, .bead c' u' w' a outer =>
+    if (Surf.tube c u w).same (.tube c' u' w') == some false then
+      return if onBead (← beadOff u' a outer) (a.dot (c - c') / a.dot a) x then none else some []
+    throw "where the parallel of an ellipse meets a round along another is not told"
+  | ellipse c u w, .bead c' u' w' a outer =>
+    if (Surf.tube c u w).same (.tube c' u' w') == some false then
+      return if onBead (← beadOff u' a outer) (a.dot (c - c') / a.dot a) 0 then none else some []
+    throw "where an ellipse meets a round along another is not told"
+  | _, .bead .. => throw "where a curve meets a round along an ellipse is no square root"
   | _, .eave .. => throw "where a curve meets a slope round an ellipse is no square root"
   | _, .plate .. => throw "where a curve meets a plate's parallel is no square root"
   | traced g, s => return (g.meets s knots).map fun l => l.map fun x => .t (Surd.ofRat (floatRat x))
@@ -456,7 +477,7 @@ def Surf.section? (s : Surf) (c a : P3) : Option Section :=
       let s := s * k * k
       some (.square (p - q * h + s * h * h) (q - 2 * s * h) s)
     else none
-  | .tube .. | .trough .. | .horn .. | .husk .. | .plate .. | .eave .. | .egg .. | .saddle .. => none
+  | .tube .. | .trough .. | .horn .. | .husk .. | .plate .. | .eave .. | .bead .. | .egg .. | .saddle .. => none
 
 def Surf.axis? : Surf → Option (P3 × P3)
   | .cyl c a _ | .cone c a _ | .torus c a _ _ | .quad c a _ _ _ => some (c, a)
@@ -539,6 +560,12 @@ def planeHorn (n : P3) (d : Surd) (c u w m : P3) : Res (Option (List Curve)) := 
   if x.isZero && y.isZero then
     return some (if z.isZero then [] else [.ellipse (c + m.smul (s / z)) (u.smul (s / z)) (w.smul (s / z))])
   return none
+
+/-- Where a bead is `p + q t` off its ellipse at a height of `t` lengths of its `a`. -/
+def beadMeets (c u w a : P3) (outer : Bool) (p q : Surd) : Res (List Curve) := do
+  let s ← Curve.beadOff u a outer
+  let l ← Curve.roots (q * q + s * s) (2 * ((p - s) * q)) ((p - s) * (p - s) - s * s)
+  (l.filter fun t => Curve.onBead s t (p + q * t)).mapM fun t => Curve.aside (c + a.smul t) u w (p + q * t)
 
 /-- The curves two different surfaces cross in; none where they are not all lines, circles and
 ellipses, or not known here. -/
@@ -661,6 +688,30 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
     | .plane n d, .eave c u w a =>
       if n.parallel a then return some [← Curve.eaveAt c u w a ((d - n.dot c) / n.dot a)]
       return none
+    -- (What lies beside one ellipse as it does, each `p + q t` off at a height of `t`, it meets where it does in a section.)
+    | .plane n d, .bead c u w a outer =>
+      if !n.parallel a then return none
+      let t := (d - n.dot c) / n.dot a
+      if (1 - t * t).sign < 0 then return some []
+      let s ← Curve.beadOff u a outer
+      return some [← Curve.aside (c + a.smul t) u w (s - s * (← rootOf "a round at a height" (1 - t * t)))]
+    | .tube c' u' w', .bead c u w a outer =>
+      if (Surf.tube c u w).same (.tube c' u' w') == some false then return some (← beadMeets c u w a outer 0 0) else return none
+    | .husk c' u' v' w' _ s, .bead c u w a outer =>
+      if v'.isZero && (Surf.tube c u w).same (.tube c' u' w') == some false then return some (← beadMeets c u w a outer s 0) else return none
+    | .eave c' u' w' b, .bead c u w a outer =>
+      if (Surf.tube c u w).same (.tube c' u' w') == some false then
+        return some (← beadMeets c u w a outer (b.dot (c' - c) / b.dot b) (-(b.dot a / b.dot b)))
+      return none
+    | .eave c' u' w' b, .eave c u w a =>
+      -- (Each goes in by as much as it rises, `-t` and `p + q t`.)
+      let (p, q) := (b.dot (c' - c) / b.dot b, -(b.dot a / b.dot b))
+      if !((Surf.tube c u w).same (.tube c' u' w') == some false) then return none
+      if (1 + q).isZero then return if p.isZero then none else some []
+      return some [← Curve.eaveAt c u w a (-(p / (1 + q)))]
+    | .bead c' u' w' a' _, .bead c u w a _ =>
+      let far := (a.dot (c - c')).abs - a.dot a - (a.dot a').abs
+      return if (Surf.tube c u w).same (.tube c' u' w') == some false && far.sign ≥ 0 then some [] else none
     | .tube c' u' w', .eave c u w a =>
       return if (Surf.tube c u w).same (.tube c' u' w') == some false then some [.ellipse c u w] else none
     | .husk c' u' v' w' _ s, .eave c u w a =>
@@ -749,7 +800,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
     | _, _ => return none : Res (Option (List Curve)))
   let rank : Surf → Nat
     | .plane .. => 0 | .sphere .. => 1 | .cyl .. => 2 | .cone .. => 3 | .torus .. => 4
-    | .quad .. => 5 | .tube .. => 6 | .egg .. => 7 | .saddle .. => 8 | .trough .. => 9 | .horn .. => 10 | .husk .. => 11 | .plate .. => 12 | .eave .. => 13
+    | .quad .. => 5 | .tube .. => 6 | .egg .. => 7 | .saddle .. => 8 | .trough .. => 9 | .horn .. => 10 | .husk .. => 11 | .plate .. => 12 | .eave .. => 13 | .bead .. => 14
   -- A ball that lies within a cylinder, or out of it, and may touch it at one point.
   if let some (o, r2, c, a, q2) := (match s, t with
       | .sphere o r2, .cyl c a q2 | .cyl c a q2, .sphere o r2 => some (o, r2, c, a, q2)

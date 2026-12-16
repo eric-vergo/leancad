@@ -265,7 +265,12 @@ def Corner.half (c : Corner) (a b : P2) : Res (Option (Surf × Bool)) := do
 
 /-- The disc about a point of the section, all round or all along. -/
 def Corner.disc (c : Corner) (o : P2) (r : Surd) : Res Surf := do
-  if c.oval.isSome then throw "a round along an elliptic edge is not done"
+  if let some (u, w) := c.oval then
+    let (p, _, k) := c.frame
+    let off := o.1 - c.at_.1
+    if !(off * off - r * r).isZero then throw "a round along an elliptic edge that does not touch its wall there"
+    if (w.dot w - r * c.at_.1).sign < 0 then throw "a round along an elliptic edge wider than where that bends the most"
+    return .bead (p + k.smul o.2) u w (k.smul r) (off.sign > 0)
   match c.axis with
   | some (p, k) =>
     let len ← rootOf "an axis" (k.dot k)

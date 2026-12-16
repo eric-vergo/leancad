@@ -716,6 +716,28 @@ def measure (f : Face) : Res Part := do
     let way : Surd := if ((u.cross w).dot m).sign > 0 then 1 else -1
     let area := Val.sum (← all.mapM (sliceFrom c u w m))
     return ⟨vector, some (signed f.out (Val.ofSurd (-way) * area)), 0, c, if f.loops.length = 1 then 1 else bands (f.loops.map fun l => timesRound c (u.cross w) l ≠ 0) true⟩
+  | .bead c u w a outer =>
+    -- A quarter of the ball's round from the ellipse to the way of its middle: by how long each place's parallel is, and for the volume
+    -- by how far that goes along the way out there, all round `2 A + s L` and up and down.
+    let heights := all.filterMap fun e => match e.edge.curve, e.edge.ends with
+      | .beside o .., none | .ellipse o .., none => some (a.dot (o - c) / a.dot a)
+      | _, _ => none
+    let end_ := fun (t : Surd) => (1 - t * t).isZero
+    -- (Or two, from as far under the ellipse as over it.)
+    let quarters : Surd ← match heights with
+      | [x, y] =>
+        if x.isZero && end_ y || y.isZero && end_ x then .ok 1 else if end_ x && (x + y).isZero then .ok 2 else
+          throw "a round along an ellipse that is not a quarter of one is not measured"
+      | _ => throw "a round along an ellipse that does not end above and below is not measured"
+    if all.length ≠ 2 then throw "a round along an ellipse that does not end above and below is not measured"
+    let r ← rootOf "a round's radius" (a.dot a)
+    let (l, plate) ← besideOf u w 0
+    let way : Surd := if outer then 1 else -1
+    let q := fun (x : Rat) => Val.ofSurd (Surd.ofRat x)
+    let area := Val.ofSurd r * (q (1 / 2) * Val.pi * l + Val.ofSurd (way * r) * Val.pi * (Val.pi - 2))
+    let about := Val.ofSurd (-r) * (Val.ofSurd (2 * way) * plate + Val.ofSurd r * l * (2 - q (3 / 4) * Val.pi) +
+      Val.ofSurd (way * r * r) * Val.pi * (4 - q (3 / 2) * Val.pi))
+    return ⟨vector, some (Val.ofSurd quarters * area), signed f.out (Val.ofSurd quarters * about), c, 1⟩
   | .eave c u w a =>
     -- Between two heights: with `d` so far out of its ellipse and `n` the way out there, its places less `c` go along its own way out by
     -- as much as the ellipse's do along `n`, which all round is twice the ellipse's area, and as long as that is to a radian more.
@@ -875,7 +897,7 @@ def Brep.measure (b : Brep) : Res Report := do
   let parts ← faces.mapM fun f => do return (f.surf.kind, ← f.measure)
   let third := fun (p : Face.Part) =>
     Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of p.centre).dot p.vector + p.about)
-  let kinds := ["plane", "cylinder", "cone", "sphere", "torus", "quadric", "elliptic cylinder", "parabolic cylinder", "oblique cone", "parallel of an ellipse", "parallel of an elliptic plate", "slope round an ellipse", "ellipsoid", "saddle"].filterMap fun k =>
+  let kinds := ["plane", "cylinder", "cone", "sphere", "torus", "quadric", "elliptic cylinder", "parabolic cylinder", "oblique cone", "parallel of an ellipse", "parallel of an elliptic plate", "slope round an ellipse", "round along an ellipse", "ellipsoid", "saddle"].filterMap fun k =>
     let n : Int := (parts.filter (·.1 = k)).foldl (fun n p => n + p.2.parts) 0
     if n = 0 then none else some (k, n)
   return ⟨Val.sum (parts.map fun p => third p.2), (parts.mapM fun (p : String × Face.Part) => p.2.area).map Val.sum, kinds,
