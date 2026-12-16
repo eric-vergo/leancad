@@ -195,12 +195,17 @@ def wrong (c : BrepBench.Case) : Option String :=
 def zeroChecks : List (String × Bool) :=
   let acos := Val.acos
   let third := Val.ofSurd (ratio 1 3)
+  let long := Val.ofSurd (Surd.ofRat (mkRat 231766162384084 6636914528439987))
   [("acos(7/25) is π less twice acos(3/5)", (acos (ratio 7 25) + 2 * acos (ratio 3 5) - Val.pi).isZero),
    ("and that with parts and roots before it", (Val.ofSurd (root 2) * third * (acos (ratio 7 25) + 2 * acos (ratio 3 5) - Val.pi)).isZero),
    ("and with a power of π", (Val.pi * (acos (ratio 7 25) + 2 * acos (ratio 3 5) - Val.pi)).isZero),
    ("a full turn is not nothing", !(acos (ratio 7 25) + 2 * acos (ratio 3 5) + Val.pi).isZero),
    ("nor is an angle all but the same", !(acos (ratio 1 3) - acos (Surd.ofRat (1 / 3 + mkRat 1 (10 ^ 60)))).isZero),
-   ("nor a small number", !(Val.ofSurd (Surd.ofRat (mkRat 1 (10 ^ 60)))).isZero)]
+   ("nor a small number", !(Val.ofSurd (Surd.ofRat (mkRat 1 (10 ^ 60)))).isZero),
+   -- (Two relations, `cos 2a = 2cos²a - 1` of `acos(1/3)` and of `acos(3/5)`, one times a number as long as `tan 2°`: the
+   -- whole numbers they come to are far too large to raise a turn to, the relations themselves are not.)
+   ("two relations in long parts", (long * (acos (ratio 7 25) + 2 * acos (ratio 3 5) - Val.pi) + 2 * acos (ratio 1 3) + acos (ratio 7 9) - Val.pi).isZero),
+   ("and not where one is all but so", !(long * (acos (ratio 7 25) + 2 * acos (ratio 3 5) - Val.pi) + 2 * acos (ratio 1 3) + acos (Surd.ofRat (7 / 9 + mkRat 1 (10 ^ 60))) - Val.pi).isZero)]
 
 /-- Exact numbers that are one number, however they came about. -/
 def surdChecks : List (String × Bool) :=

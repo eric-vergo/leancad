@@ -111,6 +111,81 @@ def noTurn (wide : Bool) (l : List (Option Surd × Rat)) : Bool :=
   let at_ := sum.encloseTo Iv.bits
   turn == some (1, 0) && (wide || at_.hasZero && at_.hi - at_.lo < 2 * Iv.pi.lo)
 
+/-- The dot product of rational rows. -/
+def dotQ (a b : List Rat) : Rat := (List.zipWith (· * ·) a b).foldl (· + ·) 0
+
+/-- Rows made orthogonal, each less its parts along those before it (Gram and Schmidt), and those parts. -/
+def orthogonal (b : List (List Rat)) : List (List Rat) × List (List Rat) :=
+  b.foldl (fun (star, mu) bi =>
+    let m := star.map fun s => dotQ bi s / dotQ s s
+    (star ++ [(star.zip m).foldl (fun acc (s, f) => List.zipWith (fun x y => x - f * y) acc s) bi], mu ++ [m])) ([], [])
+
+/-- A basis of independent whole rows reduced from the `k`-th on (Lenstra, Lenstra and Lovász, with `δ = 3/4`): each
+row less the whole multiples of those before it that take it nearest their span, and two swapped where the later is
+much the shorter. A swap takes the product of the Gram determinants, a whole number of at least one, down to under
+three quarters of itself, so the `fuel` that `reduced` gives is never all used. -/
+def lll (fuel k : Nat) (b : Array (List Int)) : Array (List Int) :=
+  match fuel with
+  | 0 => b
+  | fuel + 1 =>
+    if b.size ≤ k then b else
+    let q := fun (x : List Int) => x.map fun (y : Int) => (y : Rat)
+    let star := (orthogonal ((b.extract 0 k).toList.map q)).1
+    let bk := (List.range k).reverse.foldl (fun (bk : List Int) j =>
+      let f := (dotQ (q bk) star[j]! / dotQ star[j]! star[j]! + 1 / 2).floor
+      List.zipWith (fun x y => x - f * y) bk b[j]!) b[k]!
+    let b := b.set! k bk
+    if k = 0 then lll fuel 1 b else
+    let (star, mu) := orthogonal ((b.extract 0 (k + 1)).toList.map q)
+    let m := mu[k]![k - 1]!
+    if dotQ star[k]! star[k]! ≥ (3 / 4 - m * m) * dotQ star[k - 1]! star[k - 1]! then lll fuel (k + 1) b
+    else lll fuel (max (k - 1) 1) (b.swapIfInBounds (k - 1) k)
+
+/-- `lll` to the end: with `n` rows of squared length at most `B` the product of the Gram determinants is at most
+`B^(n(n+1)/2)`, so there are fewer than `3 n (n+1)/2 (log₂ B + 1)` swaps, and as many steps on again, and `n`. -/
+def reduced (b : List (List Int)) : List (List Int) :=
+  let n := b.length
+  let big := b.foldl (fun m x => max m (x.foldl (fun s (y : Int) => s + y.natAbs * y.natAbs) 0)) 1
+  (lll (n + 3 * n * (n + 1) * (Nat.log2 big + 1)) 0 b.toArray).toList
+
+/-- Whole vectors `n` that may take the numbers enclosed by `at_` to nothing, `Σ nᵢ vᵢ = 0`: those of a reduced basis
+of the rows `(eᵢ, ⌊s vᵢ⌉)`, `s` as large as the enclosures to `Iv.bits` are fine, along which the sum is enclosed about
+zero by enclosures twice as fine. The basis's other rows are as long as `s` to a power, and their sums as small as
+the same power of `1/s`: about as small as they are enclosed to the bits the rows were made with, but not to twice as
+many. Only found, not proved: whoever asks proves each before going by it. -/
+def relations (at_ : Nat → List Iv) : List (List Int) :=
+  let v := at_ Iv.bits
+  let wide := v.foldl (fun m x => max m (x.hi - x.lo)) 0
+  let s : Rat := if wide > 0 then ((1 / wide).floor : Int) else (2 ^ Iv.bits : Nat)
+  let n := v.length
+  let rows := v.zipIdx.map fun (x, i) =>
+    (List.range n).map (fun j => if i = j then (1 : Int) else 0) ++ [((x.lo + x.hi) / 2 * s + 1 / 2).floor]
+  let fine := at_ (2 * Iv.bits)
+  (reduced rows).map (·.take n) |>.filter fun k => k.any (· ≠ 0) &&
+    ((List.zipWith (fun (x : Iv) (k : Int) => Iv.ofRat k * x) fine k).foldl (· + ·) (Iv.ofRat 0)).hasZero
+
+/-- Whether `c` is a sum of rational multiples of the `rows` (Gauss). -/
+def inSpan (rows : List (List Rat)) (c : List Rat) : Bool :=
+  let clear := fun (basis : List (Nat × List Rat)) (x : List Rat) =>
+    basis.foldl (fun x (p, r) => let f := x.getD p 0 / r.getD p 1; List.zipWith (fun a b => a - f * b) x r) x
+  let basis := rows.foldl (fun basis r => let r := clear basis r
+    match r.findIdx? (· ≠ 0) with | some p => basis ++ [(p, r)] | none => basis) []
+  (clear basis c).all (· = 0)
+
+/-- `noTurn` for any rational numbers: the sum is nothing where it is one of whole relations among its arcs (and `π`),
+each proved by `noTurn`, in rational parts. Taken so many times that they are whole, the numbers themselves may be
+far too large to raise a turn to (they are as long as those they are made of, as `tan 2°`), where the relations are
+short (`acos x + acos y = π/2`). Which relations there are, `relations` finds; that they hold, `noTurn` proves. -/
+def related (wide : Bool) (l : List (Option Surd × Rat)) : Bool :=
+  let xs := (l.map (·.1)).eraseDups
+  let c := xs.map fun x => (l.filter (·.1 == x)).foldl (· + ·.2) 0
+  c.all (· = 0) ||
+  let at_ := fun (b : Nat) => xs.map fun x => match x with
+    | none => Iv.piTo b
+    | some x => if wide then Iv.acosh (Iv.ofSurd x b) b else Iv.acos (Iv.ofSurd x b) b
+  let proved := (relations at_).filter fun n => noTurn wide (xs.zip (n.map fun (k : Int) => (k : Rat)))
+  inSpan (proved.map (·.map fun (k : Int) => (k : Rat))) c
+
 /-- Whether it is nothing: told exactly, so never said of what is only near it. Arc cosines are brought together with `π`
 (`acos(1/3) + acos(-1/3) - π`); where that would take a root that is no sum of roots, or products of them, it is not said. -/
 def isZero (a : Val) : Bool :=
@@ -129,7 +204,7 @@ def isZero (a : Val) : Bool :=
       let l := l.filterMap fun (_, x, c) => (c.parts.lookup m).map (x, ·)
       -- (Arcs and logarithms each come to nothing by themselves.)
       let (up, round) := l.partition fun (x, _) => x.any wide
-      (up.isEmpty || noTurn true up) && (round.isEmpty || noTurn false round)
+      (up.isEmpty || related true up) && (round.isEmpty || related false round)
 
 def toString (a : Val) : String :=
   match a.terms with

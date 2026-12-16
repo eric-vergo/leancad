@@ -5,8 +5,9 @@ namespace BrepBench.swept.pin_swung_through_ring_sector
 
 /-- A pin that points out from an axis, swung about that right through a ring's part. -/
 def solid (_ : Unit) : Res Solid :=
-  -- (It reaches out to a ball, by the corners of its end.)
-    .ok (ringPart \ (block (vec (-13) (-13) (-1 / 2)) (vec 13 13 (1 / 2)) ∩ prim [(.sphere o (11 ^ 2 + 1 / 4), false)] (some ⟨(-12, -12, -12), (12, 12, 12)⟩)))
+  -- (It passes through the slab of its thickness, out to the ball that the corners of its far end reach, all across
+  -- the part: it starts and ends clear of it.)
+    .ok (ringPart \ (block (vec (-13) (-13) (-1 / 2)) (vec 13 13 (1 / 2)) ∩ prim [(.sphere o (11 * 11 + 1 / 4), false)] (some ⟨(-12, -12, -12), (12, 12, 12)⟩)))
 
 def volume (_ : Unit) : Val := π / 3 * 80 - π / 6 * (57.25 - 1 / 12)
 

@@ -288,6 +288,7 @@ import BrepBench.parts.flange
 import BrepBench.parts.pin_lug
 import BrepBench.parts.pocketed_tray
 import BrepBench.parts.shelf_bracket
+import BrepBench.parts.star_handle
 import BrepBench.parts.turned_shaft
 import BrepBench.parts.v_belt_pulley
 import BrepBench.primitives.box
@@ -797,6 +798,7 @@ def all : List Case := case_files
   parts.pin_lug
   parts.pocketed_tray
   parts.shelf_bracket
+  parts.star_handle
   parts.turned_shaft
   parts.v_belt_pulley
   primitives.box
