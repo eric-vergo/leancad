@@ -19,4 +19,5 @@ import LeanKernel.Pipe
 import LeanKernel.Cast
 import LeanKernel.Carried
 import LeanKernel.Spin
+import LeanKernel.Slide
 import LeanKernel.Draw
