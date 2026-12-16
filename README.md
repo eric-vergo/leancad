@@ -216,6 +216,9 @@ Proved, on Lean's three standard axioms (`proofs/`):
   place unless at its height neither is a square or a line in `ρ`.
 - `swept_spec`: what `swept` gives is the integral of `w(cos θ) √(p cos² θ + q cos θ + r)`, or of that with the sine,
   over the angles from one turn on to another counter-clockwise, a whole turn where they are one.
+- `heightAlong_arc`, `heightAlong_whole`: what `Face.heightAlong` gives on an edge on an elliptic cylinder is the integral
+  of the height of the edge's plane above the cylinder's section (`lift_on`: so far up, the section is on the plane), over
+  the section's length between the edge's ends, or once round.
 - `moment_round`, `moment_whole`, `moment_line`, `moment_bow`, `moment_cube`: what `Coedge.moment` gives on an arc or the
   whole of a circle or an ellipse, and on a piece of a line, a parabola, a hyperbola or a cubic, is half the integral of
   `x × dx` along it, forwards or back. `heightTurn_round`, `heightTurn_whole`, `turnAbout_round`, `turnAbout_whole`: `Face.heightTurn` is
