@@ -177,15 +177,6 @@ def swept (p q r : Surd) (w : Weight) (sine : Bool) : Nat → Turn → Turn → 
     if there || b.1 == stop && b.2.isZero then return here
     return here + (← swept p q r w sine fuel (stop, 0) b)
 
-/-- How far on from `a` a turn is, the one way about or the other, as an order: on to the half turn first, by the cosine, and
-then on. `none` for `a` itself. -/
-def Turn.ahead (a : Turn) (ccw : Bool) (x : Turn) : Option (Bool × Surd) :=
-  let (c, s) := if ccw then turnFrom a x else turnFrom x a
-  if s.isZero && c.sign > 0 then none
-  else if s.sign > 0 || s.isZero then some (true, -c) else some (false, c)
-
-def Turn.before (k l : Bool × Surd) : Bool := if k.1 != l.1 then k.1 else Surd.lt k.2 l.2
-
 /-- Of some turns, the first on from `pos` the one way about, with how far on it is: not `pos` itself. -/
 def Turn.first (pos : Turn) (ccw : Bool) (l : List Turn) : Option (Turn × (Bool × Surd)) :=
   l.foldl (fun b t => match Turn.ahead pos ccw t, b with

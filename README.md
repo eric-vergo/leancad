@@ -105,6 +105,7 @@ then `import LeanKernel`, or `import Proofs.Recipe` for `volume_mem`, `fit` and 
 | `Interval.lean`, `Integral.lean`, `Val.lean` | Enclosures; elliptic integrals, enclosed by power series to as many bits as are asked for; measures in `π`, roots, arc cosines and such integrals |
 | `Alg.lean` | Roots of polynomials of any degree, each kept as its polynomial and two rationals about it: how many, their order, and the sign of another polynomial at one, all exact |
 | `Surf.lean`, `Curve.lean` | Planes, balls, cylinders, cones, tori, quadrics of revolution, elliptic and parabolic cylinders, walls along plane cubics, leaning cones, ellipsoids, what is within a distance of a spheroid or an ellipse, bevels and rounds along an ellipse, any conic or plane cubic turned about an axis, saddles; the lines, circles, ellipses, parabolas, hyperbolas and cubics they cross in |
+| `Along.lean` | The crossing of a round cylinder with a surface of the second degree, or a cone with a ball: its points, ways and corners, and where a further surface meets it, exactly |
 | `Trace.lean` | Crossings that are none of these, from the roots one surface's polynomial has on the other's lines or circles |
 | `Solid.lean` | A solid as a recipe: within these surfaces, united, met, cut |
 | `Bounds.lean` | Two numbers a solid's volume lies between, for any recipe |
@@ -331,19 +332,23 @@ formula and the kernel tells exactly; the whole bench has the rest.
 ## Where it is not exact
 
 - (Two surfaces of the second degree that cross in plane curves are found to, by the two planes there are among all `s - λ t`.)
-- A crossing that is no line, circle, ellipse, parabola or hyperbola, or a hyperbola whose asymptotes take a root within a root,
-  is followed in floating point, good to about 10⁻⁹,
-  and so are the corners where such a curve is met. Where a line, circle or ellipse is met at a place
-  that no square roots say, how many corners there are is exact, and each is a rational near where it is. Corners on one such
-  curve are told apart by what they are. Those on two curves, or on one that is followed, are taken as one within 10⁻⁶ of the
-  solid's size, if either is known only nearly. Which pieces are edges
-  is still told by the sides of the surfaces, but there with a tolerance.
-- A solid with an edge that is followed is measured exactly where that is the crossing of a round cylinder with a surface of the second degree,
-  all round or from one corner that square roots tell to another. Where a corner is known only nearly, where neither surface is a
-  round cylinder, and on the face of a torus, it has no exact volume. (Which
-  of the crossing's two branches an edge is on, and which way it goes, is told exactly: from its corner, across both surfaces,
-  on along its branch to each angle where the branches meet and back along the other. One that closes with no corner known
-  exactly is told so at its knot farthest from where the branches meet, whose numbers are rationals kept with it.)
+- The crossing of a round cylinder with a surface of the second degree, alike on two sides, or of a cone with a ball, is a
+  curve of its own (`Along.lean`), with no floating point: a place on it is a turn about the axis and a root, its point exact;
+  where a further surface meets it is the roots of one polynomial in the tangent of half the angle, by `Alg`, every place once and
+  in order; its corners where the roots are one are told from a quadratic in the cosine; its pieces go from corner to corner
+  along a root, in the order of the angles (`ahead_before`), and which are edges is told by the sides of the surfaces at a
+  place within each, exactly. Where a further surface meets it at a place no square roots say, how many corners there are is
+  exact, and each is at a rational turn near it, on the crossing itself.
+- Any other crossing that is no line, circle, ellipse, parabola or hyperbola, or a hyperbola whose asymptotes take a root
+  within a root, is followed in floating point, good to about 10⁻⁹, and so are the corners where such a curve is met. Where a
+  line, circle or ellipse is met at a place that no square roots say, how many corners there are is exact, and each is a
+  rational near where it is. Corners on one such curve are told apart by what they are. Those on two curves, or on one that is
+  followed, are taken as one within `Tol.corner` of the solid's size, if either is known only nearly. Which pieces are edges is
+  still told by the sides of the surfaces, but there with a tolerance. Of brep-bench's cases none keeps such an edge: those
+  that follow one (crossings with a torus) find none of it in their faces.
+- A solid with a crossing for an edge is measured exactly all round or from one corner that square roots tell to another.
+  Where a corner is known only nearly, where neither surface is a round cylinder, and on the face of a torus, it has no exact
+  volume.
 - All that is bounded by sheets: sweeps, screws, lofts, splines, threads, and rounds that run along a chain of edges.
 - Nothing of this is proved, but that the integrals such a crossing comes to lie in their enclosures.
 

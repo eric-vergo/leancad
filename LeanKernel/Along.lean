@@ -68,24 +68,29 @@ def Along.onTurn (a : Along) (far : Bool) : V3 Wed × Turned :=
 
 /-- Where a crossing meets a surface: every place once, and exactly, as the tangent of half its angle, from -1 to 1, from `e` (`false`)
 or from `-e` for the half of it further from that (`true`), and on which root: the higher (`true`), the lower, or `none` where the
-two are one or there is none. None where it lies in the surface. -/
-def Along.meets (a : Along) (s : Surf) : Option (List (Bool × Alg × Option Bool)) := do
-  let chart := fun (far : Bool) => do
+two are one (where there is one root, it is the higher). Each between two numbers between which the crossing is all there, on that root. None where it lies in the surface. -/
+def Along.meets (a : Along) (s : Surf) : Res (Option (List (Bool × Alg × Option Bool))) := do
+  let chart := fun (far : Bool) => (do
     let (p, D) := a.onTurn far
     let (A, B) := (s.poly (α := Wed) p).split D
     let one := a.root.isNone
+    if A.num.isZero && (one || B.num.isZero) then return none
     let R := if one then A else A * A - B * B * D
-    let l ← R.num.roots
+    if R.num.isZero then throw "a crossing one root of which lies in a surface"
+    -- (Each between two numbers with no root of `D` between them but where it is one of `R`: any number there is on it.)
+    let some l := (if one then R else R * D).num.roots | throw "the roots of a polynomial were not told apart"
+    let l := if one then l else l.filter fun x => x.sign R.num == 0
     let l := l.filter fun x => if far then x.cmpRat (-1) > 0 && x.cmpRat 1 < 0 else x.cmpRat (-1) ≥ 0 && x.cmpRat 1 ≤ 0
-    return l.flatMap fun x =>
-      if one then [(far, x, none)]
+    return some (l.flatMap fun x =>
+      if one then [(far, x, some true)]
       else if x.sign B.num == 0 then
         let d := x.sign D.num
         if d < 0 then [] else if d == 0 then [(far, x, none)] else [(far, x, some true), (far, x, some false)]
       else
         let ab := x.sign (A * B).num
-        if ab == 0 then [(far, x, none)] else [(far, x, some (ab < 0))]
-  return (← chart false) ++ (← chart true)
+        if ab == 0 then [(far, x, none)] else [(far, x, some (ab < 0))]) : Res (Option (List (Bool × Alg × Option Bool))))
+  let (some near, some far) := (← chart false, ← chart true) | return none
+  return some (near ++ far)
 
 /-- The angle a point is at, by its cosine and sine, and how far on. -/
 def Along.place (a : Along) (p : P3) : (Surd × Surd) × Surd :=
@@ -185,6 +190,44 @@ def Along.way (a : Along) (x y : Surd) (high : Bool) : Option P3 := do
     | some h => (a.e.smul x + a.f.smul y + a.k.smul h).smul (two * m' + d') + turn.smul (two * (m + w))
   some (if high || a.root.isNone then v else -v)
 
+/-- The turn of the tangent `t` of half the angle from `e`, or `far` from `-e`. -/
+def turnOf (far : Bool) (t : Rat) : Turn :=
+  let d := 1 + t * t
+  let k : Rat := if far then -1 else 1
+  (Surd.ofRat (k * (1 - t * t) / d), Surd.ofRat (k * (2 * t) / d))
+
+/-- The way it goes at a turn on a root, as `Along.way`; where the roots cross there, along it on the one side (`true` the
+counter-clockwise) or the other, where the root goes on by so much that what is under it grows as its square. -/
+def Along.wayOn (a : Along) (x y : Surd) (high : Bool) (side : Option Bool) : Option P3 := do
+  let (d, d') := a.under x y
+  let some sd := side | a.way x y high
+  let some (p, q, _) := a.root | a.way x y high
+  if !(d.isZero && d'.isZero) then return ← a.way x y high
+  -- (`√D` goes on as `g |θ - θ₀|`, `2 g²` the rate of `D'`.)
+  let g ← ((2 * p * y * y - (2 * p * x + q) * x) / 2).root?
+  let (m, m') := a.level x y
+  let w' := if sd == high then g else -g
+  let turn := a.e.smul (-y) + a.f.smul x
+  let v := match a.flare with
+    | none => turn + a.k.smul (m' + w')
+    | some h => (a.e.smul x + a.f.smul y + a.k.smul h).smul (m' + w') + turn.smul m
+  return if high then v else -v
+
+/-- A box all of it is in. -/
+def Along.box (a : Along) : Box :=
+  let one : Iv := ⟨-1, 1⟩
+  let of : Surd → Iv := Iv.ofSurd
+  let (n, mx, my, xx, yy, xy) := a.mean
+  let m := of n + of mx * one + of my * one + of xx * one * one + of yy * one * one + of xy * one * one
+  let reach : Rat := match a.root with
+    | some (p, q, r) => let d := of p * one * one + of q * one + of r; if d.hi ≤ 0 then 0 else Iv.sqrtHi d.hi
+    | none => 0
+  let z : Iv := ⟨m.lo - reach, m.hi + reach⟩
+  let v : V3 Iv := V3.of a.c + match a.flare with
+    | none => (V3.of a.e).smul one + (V3.of a.f).smul one + (V3.of a.k).smul z
+    | some h => ((V3.of a.e).smul one + (V3.of a.f).smul one + (V3.of a.k).smul (of h)).smul z
+  ⟨(v.x.lo, v.y.lo, v.z.lo), (v.x.hi, v.y.hi, v.z.hi)⟩
+
 /-- The turns where its two roots are one: where it turns back from the one to the other (`false`), or where they cross (`true`).
 What is under the root is of the cosine alone, so these are where a quadratic in it is nothing; at a cosine of 1 or -1 a root of
 it once is one twice of the angle. A turn where the crossing is that point alone is left out. None where the numbers are too long. -/
@@ -207,5 +250,56 @@ def Along.backs (a : Along) : Option (List (Turn × Bool)) := do
   if disc.isZero then return ← at_ (-q / (2 * p)) true
   let root ← disc.root?
   return (← at_ ((-q + root) / (2 * p)) false) ++ (← at_ ((-q - root) / (2 * p)) false)
+
+/-- The turn from `a` to `b`. -/
+def turnFrom {α : Type} [Add α] [Sub α] [Mul α] (a b : α × α) : α × α :=
+  (a.1 * b.1 + a.2 * b.2, a.1 * b.2 - a.2 * b.1)
+
+/-- How far on from `a` a turn is, the one way about or the other, as an order: on to the half turn first, by the cosine, and
+then on. `none` for `a` itself. -/
+def Turn.ahead (a : Turn) (ccw : Bool) (x : Turn) : Option (Bool × Surd) :=
+  let (c, s) := if ccw then turnFrom a x else turnFrom x a
+  if s.isZero && c.sign > 0 then none
+  else if s.sign > 0 || s.isZero then some (true, -c) else some (false, c)
+
+def Turn.before (k l : Bool × Surd) : Bool := if k.1 != l.1 then k.1 else Surd.lt k.2 l.2
+
+/-- Of some corners, each a turn and the root it is on (`none` where it is on both), the first on from a turn along a root, the
+way it goes there: all round to the turn itself last. -/
+def Along.next (corners : List (Turn × Option Bool)) (pos : Turn) (high : Bool) : Option (Turn × Option Bool) :=
+  let at_ := fun (x : Turn) => (x.1 - pos.1).isZero && (x.2 - pos.2).isZero
+  let key := fun (x : Turn) => if at_ x then some (false, (1 : Surd)) else Turn.ahead pos high x
+  (corners.filter fun (_, h) => h.all (· == high)).foldl (fun (b : Option ((Turn × Option Bool) × (Bool × Surd))) c =>
+    match key c.1, b with
+    | none, _ => b
+    | some k, none => some (c, k)
+    | some k, some (_, k') => if Turn.before k k' then some (c, k) else b) none |>.map (·.1)
+
+/-- A box all of a piece of it is in: on a root, from one turn the way it goes along that root to another. -/
+def Along.arcBox (a : Along) (high : Bool) (x y : Turn) : V3 Iv :=
+  let of : Surd → Iv := Iv.ofSurd
+  -- (The cosine and sine over it: those at its ends, and 1 or -1 where it passes a quarter turn at which they are.)
+  let to := Turn.ahead x high y
+  let passes := fun (t : Turn) => match Turn.ahead x high t, to with
+    | some k, some l => !Turn.before l k
+    | _, none => true
+    | none, _ => true
+  let span := fun (u v : Surd) (top bottom : Bool) =>
+    let (i, j) := (of u, of v)
+    (⟨if bottom then -1 else min i.lo j.lo, if top then 1 else max i.hi j.hi⟩ : Iv)
+  let c := span x.1 y.1 (passes (1, 0)) (passes (-1, 0))
+  let s := span x.2 y.2 (passes (0, 1)) (passes (0, -1))
+  let (n, mx, my, xx, yy, xy) := a.mean
+  let m := of n + of mx * c + of my * s + of xx * c * c + of yy * s * s + of xy * c * s
+  let w : Iv := match a.root with
+    | none => ⟨0, 0⟩
+    | some (p, q, r) =>
+      let d := of p * c * c + of q * c + of r
+      let (lo, hi) := (if d.lo > 0 then Iv.sqrtLo d.lo else 0, if d.hi > 0 then Iv.sqrtHi d.hi else 0)
+      if high then ⟨lo, hi⟩ else ⟨-hi, -lo⟩
+  let z := m + w
+  V3.of a.c + match a.flare with
+    | none => (V3.of a.e).smul c + (V3.of a.f).smul s + (V3.of a.k).smul z
+    | some h => ((V3.of a.e).smul c + (V3.of a.f).smul s + (V3.of a.k).smul (of h)).smul z
 
 end LeanKernel

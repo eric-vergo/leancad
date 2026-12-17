@@ -60,6 +60,12 @@ def moment (c : Coedge) : Res (V3 Val) := do
     let l := p :: (if c.fwd then inner else inner.reverse) ++ [q]
     let sum := (l.zip (l.drop 1)).foldl (fun acc (p, q) => acc + p.cross (q - p)) (vec 0 0 0)
     return V3.of (sum.smul (Surd.ofRat (1 / 2)))
+  if let .crossed _ _ al := c.edge.curve then
+    -- (Roughly too, by the chords to a place within it.)
+    let (some (.on x y r _, .on x' y' _ _), some (p, q)) := (c.edge.ends, c.ends) | throw "a crossing with no ends"
+    let some m := (if r then between (x, y) (x', y') else between (x', y') (x, y)) | throw "no place found within a crossing's piece"
+    let some mid := al.at m.1 m.2 r | throw "a crossing's piece that is not there"
+    return V3.of ((p.cross (mid - p) + mid.cross (q - mid)).smul (Surd.ofRat (1 / 2)))
   if let .bow o u w back := c.edge.curve then
     -- `x × dx` about `o` is `t² u × w dt`, or `-2 t⁻¹ u × w dt`.
     let (some (.t a, .t b), some (p, q)) := (c.edge.ends, c.ends) | throw "a conic with no ends"
@@ -98,6 +104,9 @@ def besideF (c u w : F3) (s angle : Float) : F3 :=
 def Coedge.trail (c : Coedge) : List F3 :=
   let l : List F3 := match c.edge.curve, c.edge.ends with
     | .traced g, some (.t a, .t b) => (g.part (Surd.float a) (Surd.float b)).map (·.1)
+    | .crossed _ _ al, some (x, y) => match Curve.crossedSweep x y with
+      | some (from_, d, r) => (List.range 33).map fun i => al.floatAt (from_ + d * i.toFloat / 32) r
+      | none => []
     | .line p v, some (.t a, .t b) =>
       let (a, b) := (Surd.float a, Surd.float b)
       (List.range 33).map fun i => P3.float p + (P3.float v).smul (a + (b - a) * i.toFloat / 32)
@@ -254,6 +263,25 @@ def turnsAbout (c a : P3) (l : List Coedge) : Res Val := do
   return Val.sum (← l.mapM fun e => do
     match e.edge.curve with
     | .line .. => return 0
+    | .crossed _ _ al =>
+      -- (About its own axis, as far as the angle it turns through.)
+      let some (.on x y r _, .on x' y' _ _) := e.edge.ends | throw "a crossing with no ends"
+      let sign : Val := if e.fwd then 1 else -1
+      if al.k.parallel a && ((al.c - c).cross a).isZero then
+        let v := if r then Coedge.angle (x, y) (x', y') else -Coedge.angle (x', y') (x, y)
+        return (if (al.k.dot a).sign > 0 then v else -v) * sign
+      -- About another axis: a part all on one side of a plane through the axis turns about it by less than half a turn, so as
+      -- the turn from its one end to the other; else it is halved. (Past so many halvings it is refused, and not told wrong.)
+      let rec part (fuel : Nat) (s t : Turn) : Res Val := do
+        let (some p, some q) := (al.at s.1 s.2 r, al.at t.1 t.2 r) | throw "a crossing's piece that is not there"
+        let box := al.arcBox r s t - V3.of c
+        let across := box.smul (Iv.ofSurd (a.dot a)) - (V3.of a).smul (box.dot (V3.of a))
+        if (across.dot (V3.of (flat p))).lo > 0 && (across.dot (V3.of (flat q))).lo > 0 then return ← angle p q none
+        let some m := (if r then between s t else between t s) | throw "no place found within a crossing's piece"
+        match fuel with
+        | 0 => throw "how far a crossing turns about an axis it comes too near is not told"
+        | fuel + 1 => return (← part fuel s m) + (← part fuel m t)
+      return (← part 64 (x, y) (x', y')) * sign
     | .traced g =>
       let (some (.t s, .t t), some (p, q)) := (e.edge.ends, e.ends) | throw "an arc with no ends"
       let (some s, some t) := (s.rat?, t.rat?) | throw "a place on an arc that is not told by a fraction"
@@ -388,7 +416,9 @@ def sliceFrom (c u w m : P3) (e : Coedge) : Res Val := do
 
 /-- A run of a loop along one crossing of two surfaces, with its ends if it does not close. -/
 structure Run where
-  arc : Arc
+  /-- The two surfaces it is of. -/
+  a : Surf
+  b : Surf
   ends : Option (P3 × P3)
   /-- Where it sets out, and the way it goes there. -/
   start : P3
@@ -418,7 +448,13 @@ def setOut (c : Coedge) (g : Arc) (p : P3) : Res P3 := do
 /-- A loop's runs along crossings, and its edges that are no part of one. One all along a crossing is taken from a corner back to
 it, at one that the loop comes by twice: two surfaces touch there. Others are cut short, and their ends have to be known exactly. -/
 def runs (l : List Coedge) : Res (List Coedge × List Run) := do
-  let own := fun (c : Coedge) => match c.edge.curve with | .traced g => some (g.a, g.b) | _ => none
+  let own := fun (c : Coedge) => match c.edge.curve with | .traced g => some (g.a, g.b) | .crossed s t _ => some (s, t) | _ => none
+  -- (Where each sets out, and for an arc its knots: a crossing's way is told exactly.)
+  let along := fun (c : Coedge) (p : P3) => do match c.edge.curve with
+    | .traced g => return (← knotsAlong c g, ← setOut c g p)
+    | _ => match c.ways with
+      | some (w, _) => return ([], w)
+      | none => throw "a crossing with no ends"
   let plain := l.filter fun c => (own c).isNone
   if plain.length = l.length then return (l, [])
   let turned := fun (n : Nat) => l.drop n ++ l.take n
@@ -427,37 +463,38 @@ def runs (l : List Coedge) : Res (List Coedge × List Run) := do
   if plain.isEmpty && (l.map own).eraseDups.length = 1 then
     let starts := l.filterMap fun c => c.ends.map (·.1)
     for c in turned ((starts.zipIdx.find? fun (p, i) => (starts.drop (i + 1)).contains p).elim 0 (·.2)) do
-      let (.traced g, some (p, q)) := (c.edge.curve, c.ends) | throw "an arc with no ends"
-      open_ := true; knots := knots ++ (← knotsAlong c g)
-      if from_.isNone then from_ := some p; way ← setOut c g p
+      let (some (sa, sb), some (p, q)) := (own c, c.ends) | throw "an arc with no ends"
+      let (k, w) ← along c p
+      open_ := true; knots := knots ++ k
+      if from_.isNone then from_ := some p; way := w
       if from_ == some q then
-        out := ⟨g, none, q, way, knots⟩ :: out; open_ := false; from_ := none; knots := []
+        out := ⟨sa, sb, none, q, way, knots⟩ :: out; open_ := false; from_ := none; knots := []
     if open_ then throw "a crossing that does not close"
     return ([], out)
   -- (From where one ends, so that none is taken in two.)
   let first := ((l.zip (turned 1)).findIdx? fun (c, d) => own c != own d).getD 0
   let l := turned (first + 1)
   for (c, d) in l.zip (l.drop 1 ++ [l.head!]) do
-    if let .traced g := c.edge.curve then
+    if let some (sa, sb) := own c then
       let some (p, q) := c.ends | throw "an arc with no ends"
       open_ := true
-      if from_.isNone then from_ := some p; way ← setOut c g p
+      if from_.isNone then from_ := some p; way := (← along c p).2
       -- (Where the two surfaces touch, branches of it cross: each has its own way on from there.)
-      let touch := (g.a.poly q).isZero && (g.b.poly q).isZero && (g.a.grad q).parallel (g.b.grad q)
+      let touch := (sa.poly q).isZero && (sb.poly q).isZero && (sa.grad q).parallel (sb.grad q)
       if own c != own d || c.is l.getLast! || touch then
         let p := from_.getD p
-        if ![p, q].all fun p => [g.a, g.b].all fun s => (s.poly p).isZero then
+        if ![p, q].all fun p => [sa, sb].all fun s => (s.poly p).isZero then
           throw "a crossing cut short at a corner that no roots say is not measured"
-        out := ⟨g, some (p, q), p, way, []⟩ :: out; open_ := false; from_ := none
+        out := ⟨sa, sb, some (p, q), p, way, []⟩ :: out; open_ := false; from_ := none
   return (plain, out)
 
 /-- The cylinder, or else the cone, whose lines a run is measured by, the same for the faces on both sides. -/
 def Run.by_ (x : Run) : Surf :=
-  if x.arc.a matches .cyl .. then x.arc.a else if x.arc.b matches .cyl .. then x.arc.b else if x.arc.a matches .cone .. then x.arc.a else x.arc.b
+  if x.a matches .cyl .. then x.a else if x.b matches .cyl .. then x.b else if x.a matches .cone .. then x.a else x.b
 
 /-- What it comes to along a cylinder that is one of the two. -/
 def Run.about (x : Run) (s : Surf) : Res (Along × Round) := do
-  let a ← s.crossed (if s == x.arc.a then x.arc.b else x.arc.a)
+  let a ← s.crossed (if s == x.a then x.b else x.a)
   return (a, ← a.round x.start x.way x.knots x.ends)
 
 /-- Half the integral of `x × dx` along it. With `x = c + ρ + z k`, `k` along the axis, that is half of `∫ ρ × dρ`, less
@@ -1056,7 +1093,7 @@ def measure (f : Face) : Res Part := do
       throw "a saddle's face with an edge that is not about its middle is not measured"
     let k2 := w.dot w / (l2 * l2)
     let parts ← traced.mapM fun x => do
-      let cyl := if x.arc.a matches .cyl .. then x.arc.a else x.arc.b
+      let cyl := if x.a matches .cyl .. then x.a else x.b
       let (a, v) ← x.about cyl
       let off := (c - a.c).cross a.k
       if !(off.dot off).isZero then throw "a saddle's face with an edge that is not about its middle is not measured"

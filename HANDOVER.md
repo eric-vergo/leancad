@@ -228,8 +228,7 @@ Measured 2026-12-17, with a trace on each call of `traced` (`Brep.lean`), the ca
   tangent cylinders, `plate-cross-drilled-through-its-holes`, `skew-cylinders-united`, `offset-hole-sphere`, the
   saddle drums.
 
-So a curve kind for the crossing of a cylinder or cone with a quadric, exact, would take every kept traced edge
-off floating point. The plan, by what is there already:
+Done 2026-12-17: `Curve.crossed` (`Along.lean`), and since then no case keeps a traced edge. What it was, by what was there already:
 
 1. The parameter: `t = tan(θ/2)` about the axis, and which root. The height is a root of a quadratic in it, its
    numbers polynomials in `t` (as `Along`, which already measures these exactly, with the walk proved).
@@ -237,7 +236,8 @@ off floating point. The plan, by what is there already:
    root picked out as `Conic.meet` does (`Proofs/Meet.lean`). As `Surf.meetsRound` does for circles.
 3. In `Brep.lean`'s parts, cuts compared by their numbers, as for circles, not by `Tol.corner`; the sides
    at a part's middle at a rational `t` on the right root.
-4. Then the torus crossings, where the tracer only tells there is nothing: the same resultant, of degree four.
+4. Next: the torus crossings, where the tracer only tells there is nothing: `Along.meets` is of any degree already, but a
+   torus crossing is no `Along` (no root of a quadratic in a line's height); it wants a curve of its own the same way.
 
 ### For speed
 

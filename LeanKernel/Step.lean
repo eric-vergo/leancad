@@ -203,6 +203,9 @@ def quarter : Float := Float.acos 0
 def cubed (poles : List P3) : W Nat := do
   put ("B_SPLINE_CURVE_WITH_KNOTS('',3," ++ refs (← poles.mapM point) ++ ",.UNSPECIFIED.,.F.,.F.,(4,4),(0.,1.),.UNSPECIFIED.)")
 
+/-- How near a spline is drawn to a curve it stands for, of a curve of about this size: to some digits less than a float's. -/
+def fitTol (size : Float) : Float := size * 1e-11
+
 def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 × P3) := none)
     (which : Nat × Nat := (0, 0)) : W Nat := do
   let c ← match g with
@@ -228,8 +231,15 @@ def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 �
       let pt := fun (p : F3) => (⟨p.x, p.y, p.z⟩ : Net.Pt)
       let tip := fun (f : P3 × P3 → P3) (x : Curve.At) => pt (P3.float ((tips.map f).getD (g.point x)))
       let size := h.knots.foldl (fun m (p, _) => max m (pt (P3.float p) - pt (h.at_ 0).1).len) 0
-      let l := Net.fit (fun a b t => some (pt (h.on a b t))) (size * 1e-11) (Surd.float a) (Surd.float b)
-      Net.putChain (l.modify 0 (·.set! 0 (tip (·.1) (.t a))) |>.modify (l.size - 1) fun p => p.set! (p.size - 1) (tip (·.2) (.t b))) (size * 1e-11)
+      let l := Net.fit (fun a b t => some (pt (h.on a b t))) (fitTol size) (Surd.float a) (Surd.float b)
+      Net.putChain (l.modify 0 (·.set! 0 (tip (·.1) (.t a))) |>.modify (l.size - 1) fun p => p.set! (p.size - 1) (tip (·.2) (.t b))) (fitTol size)
+    | .crossed _ _ al => do
+      let some (x, y) := ends | throw "a crossing's piece with no ends"
+      let some (from_, d, r) := Curve.crossedSweep x y | throw "a crossing's piece with no ends"
+      let pt := fun (p : F3) => (⟨p.x, p.y, p.z⟩ : Net.Pt)
+      let size := (pt (P3.float (g.point x)) - pt (P3.float (g.point y))).len + (pt (P3.float al.e)).len
+      let l := Net.fit (fun lo hi t => some (pt (al.floatAt (from_ + (lo + t * (hi - lo)) * d) r))) (fitTol size) 0 1
+      Net.putChain (l.modify 0 (·.set! 0 (pt (P3.float (g.point x)))) |>.modify (l.size - 1) fun p => p.set! (p.size - 1) (pt (P3.float (g.point y)))) (fitTol size)
   let (a, b) := ends.getD (.turn 1 0, .turn 1 0)
   put ("EDGE_CURVE(''," ++ ref (← vertex ((tips.map (·.1)).getD (g.point a)) which.1) ++ "," ++
     ref (← vertex ((tips.map (·.2)).getD (g.point b)) which.2) ++ "," ++ ref c ++ ",.T.)")

@@ -23,6 +23,9 @@ inductive Curve where
   /-- As far out of the ellipse of the half axes `u` and `w`, in its plane, as `s` times `u`, the longer; or, `s` below zero, in. Its
   places are those of the ellipse they lie beside. -/
   | beside (c u w : P3) (s : Surd)
+  /-- What a round cylinder and a surface of the second degree, or a cone and a ball, cross in: `a` it, of `s` and `t`. It goes
+  counter-clockwise along the higher root and back along the lower. -/
+  | crossed (s t : Surf) (a : Along)
   /-- One of the arcs two surfaces share, where it is none of these. -/
   | traced (g : Arc)
 deriving BEq, DecidableEq, Repr, Inhabited
@@ -115,6 +118,9 @@ def mkCircle (c a : P3) (r2 : Surd) : Res Curve := do
 inductive At where
   | t (t : Surd)
   | turn (cos sin : Surd)
+  /-- On a crossing: at a turn on the higher root or the lower; where they are one, on which side of it (`true` the
+  counter-clockwise) the piece is that it ends. -/
+  | on (cos sin : Surd) (high : Bool) (side : Option Bool)
 deriving BEq, DecidableEq, Repr, Inhabited
 
 def point : Curve → At → P3
@@ -135,6 +141,8 @@ def point : Curve → At → P3
   | line p _, _ => p
   | circle c .., _ => c
   | ellipse c .., _ => c
+  | crossed _ _ a, .on x y high _ => (a.at x y high).getD a.c
+  | crossed _ _ a, _ => a.c
   | traced g, .t s => F3.exact (g.at_ (Surd.float s)).1
   | traced g, _ => (g.knots.head?.map (·.1)).getD (vec 0 0 0)
 
@@ -152,9 +160,9 @@ def at? (g : Curve) (p : P3) : Option At :=
     -- (Where it crosses itself no one `t` tells the place.)
     | cube c v w b => let (x, y) := Surf.flat v w (p - c)
       if (x + b).isZero then if x.isZero then some (.t 0) else none else some (.t (y / (x + b)))
-    | beside .. | traced _ => none
+    | beside .. | traced _ | crossed .. => none
   -- (The middle of a circle is told by a cosine and a sine too, but of no angle.)
-  x.filter fun x => g.point x == p && match x with | .turn c s => c * c + s * s == 1 | .t t => !(g matches .bow _ _ _ true) || t.sign > 0
+  x.filter fun x => g.point x == p && match x with | .turn c s => c * c + s * s == 1 | .t t => !(g matches .bow _ _ _ true) || t.sign > 0 | .on .. => true
 
 /-- The way the curve goes at a place. -/
 def way : Curve → At → P3
@@ -169,6 +177,8 @@ def way : Curve → At → P3
   | circle _ a .., _ => a
   | ellipse _ u _, _ => u
   | bow _ u .., _ => u
+  | crossed _ _ a, .on x y high side => (a.wayOn x y high side).getD (vec 0 0 0)
+  | crossed _ _ a, _ => a.k
   | traced g, .t s => F3.exact (g.at_ (Surd.float s)).2
   | traced g, _ => (g.knots.head?.map (·.2)).getD (vec 0 0 0)
 
@@ -176,7 +186,7 @@ def way : Curve → At → P3
 direction turns at along the curve, and only that part is asked of it. Not told of one followed. -/
 def bend : Curve → At → Option P3
   | line .., _ => some (vec 0 0 0)
-  | traced _, _ | beside .., _ => none
+  | traced _, _ | crossed .., _ | beside .., _ => none
   | g, x => match g, x with
     | circle _ _ u w _, .turn x y | ellipse _ u w, .turn x y =>
       let v := w.smul x - u.smul y
@@ -191,7 +201,7 @@ def bend : Curve → At → Option P3
 
 /-- A closed curve's centre and the two half axes it goes round by. -/
 def frame? : Curve → Option (P3 × P3 × P3)
-  | line .. | bow .. | cube .. | beside .. | traced _ => none
+  | line .. | bow .. | cube .. | beside .. | traced _ | crossed .. => none
   | circle c _ u w _ => some (c, u, w)
   | ellipse c u w => some (c, u, w)
 
@@ -237,6 +247,10 @@ def key : Curve → Option Arc × List Surd :=
     let w' := w.smul (l * l * l).inv
     (none, of c ++ of (v.smul l.inv) ++ of (w'.smul w.x) ++ [w'.y * w.y, w'.y * w.z, w'.z * w.z, b * l])
   | beside c u w s => (none, of c ++ of (u.smul u.x) ++ of (w.smul w.x) ++ [u.y * u.y, u.y * u.z, w.y * w.y, w.y * w.z, w.z * w.z, s])
+  | crossed _ _ a =>
+    let (n, mx, my, xx, yy, xy) := a.mean
+    let (p, q, r) := a.root.getD (0, 0, 0)
+    (none, of a.c ++ of a.k ++ of a.e ++ of a.f ++ [n, mx, my, xx, yy, xy, p, q, r, a.flare.getD 0])
   | traced g => (some g, [])
 
 def toString : Curve → String
@@ -246,8 +260,31 @@ def toString : Curve → String
   | bow c u w back => s!"{if back then "hyperbola" else "parabola"} about {c} by {u} and {w}"
   | cube c v w b => s!"cubic about {c} by {v}, {w} and {b}"
   | beside c u w s => s!"parallel, at {s}, of the ellipse about {c} by {u} and {w}"
+  | crossed s t _ => s!"crossing of {s.told} and {t.told}"
   | traced g => s!"crossing of {g.a.told} and {g.b.told}"
 instance : ToString Curve := ⟨toString⟩
+
+/-- A point of a crossing at an angle, on a root, in floats: for drawing. -/
+def _root_.LeanKernel.Along.floatAt (a : Along) (θ : Float) (high : Bool) : F3 :=
+  let f := Surd.float
+  let (cx, sy) := (θ.cos, θ.sin)
+  let (n, mx, my, xx, yy, xy) := a.mean
+  let m := f n + f mx * cx + f my * sy + f xx * cx * cx + f yy * sy * sy + f xy * cx * sy
+  let w := match a.root with | some (p, q, r) => (max 0 (f p * cx * cx + f q * cx + f r)).sqrt | none => 0
+  let z := m + (if high then w else -w)
+  let (c, e, fw, k) := (P3.float a.c, P3.float a.e, P3.float a.f, P3.float a.k)
+  match a.flare with
+  | none => c + e.smul cx + fw.smul sy + k.smul z
+  | some h => c + (e.smul cx + fw.smul sy + k.smul (f h)).smul z
+
+/-- A piece of a crossing from one corner to the next, on one root, in floats: the angle it sets out at and how far it turns,
+counter-clockwise along the higher root. -/
+def crossedSweep (x y : At) : Option (Float × Float × Bool) := do
+  let (.on ca sa r _, .on cb sb _ _) := (x, y) | none
+  let tau := 4 * Float.acos 0
+  let from_ := Float.atan2 (Surd.float sa) (Surd.float ca)
+  let d := Float.atan2 (Surd.float sb) (Surd.float cb) - from_
+  some (from_, (if r then (if d ≤ 0 then d + tau else d) else (if d ≥ 0 then d - tau else d)), r)
 
 /-- The box an ellipse just fits. -/
 def roundBox (c u w : P3) : Box :=
@@ -267,6 +304,7 @@ def discBox (c a : P3) (r : Surd) : Box :=
 
 /-- A box a whole closed curve fits. -/
 def box? (g : Curve) : Option Box := match g with
+  | .crossed _ _ a => some a.box
   | .traced g => some g.box
   | .beside c u w s => some ((roundBox c u w).grow (Iv.sqrtOfSquare (.ofSurd (s * s * u.dot u))).hi)
   | _ => g.frame?.map fun (c, u, w) => roundBox c u w
@@ -321,6 +359,24 @@ def _root_.LeanKernel.solved : Nat → Poly → Res (List Surd)
     match l.findSome? fun x => let r := Surd.ofRat (x.rat 53); if (p.eval r).isZero then some r else none with
     | some r => return r :: (← solved fuel (p.divMod ⟨[-r, 1]⟩).1)
     | none => throw "what is at the roots of a polynomial of more than the second degree"
+
+/-- The places where a crossing meets a surface, with the numbers they are: where the two roots are one, the turn itself; else one
+of rationals near enough that it is told from the others (as a circle's, the tangent being no more than 1), on its root. -/
+def crossedMeets (a : Along) (s : Surf) : Res (Option (List (At × Option (Bool × Num)))) := do
+  let some l ← a.meets s | return none
+  let some backs := a.backs | throw "where a crossing's roots are one is no square root"
+  -- (A place where the roots are one and the crossing goes on is a turn of `backs`; at any other it is that point alone, which
+  -- no piece of it passes, so that nothing is cut there.)
+  let l := l.filterMap fun (far, x, h) =>
+    match h with
+    | some high =>
+      let (c, s) := turnOf far ((x.narrow 53).rat 53)
+      some (At.on c s high none, some (far, Num.root x))
+    | none =>
+      let t := fun ((c, s) : Turn) => if far then -s / (1 - c) else s / (1 + c)
+      (backs.find? fun ((c, s), _) => (if far then (1 - c).sign > 0 else (1 + c).sign > 0) && x.cmpAt (t (c, s)) == 0).map
+        fun ((c, s), _) => (At.on c s true none, some (far, Num.root x))
+  return some l
 
 /-- Where a curve meets a surface of the second degree: none where it lies on it. -/
 def meetsSquare (g : Curve) (s : Surf) : Res (Option (List At)) := do
@@ -389,6 +445,7 @@ def meetsSquare (g : Curve) (s : Surf) : Res (Option (List At)) := do
     if (off.abs - far).sign ≥ 0 then return some []
     throw "where the parallel of an ellipse meets a plane is no square root"
   | beside .., _ => throw "where the parallel of an ellipse meets a surface is not told"
+  | crossed _ _ a, s => return (← crossedMeets a s).map (·.map (·.1))
   | traced _, _ => throw "a traced curve"
 
 /-- The knots of a traced one as floats. -/
@@ -504,7 +561,7 @@ where
 of `u` or, for the half that is further from that (`true`), from the other end. -/
 def At.num : At → Bool × Num
   | .t x => (false, .quot x 1)
-  | .turn c s => if c.sign ≥ 0 then (false, .quot s (1 + c)) else (true, .quot (-s) (1 - c))
+  | .turn c s | .on c s _ _ => if c.sign ≥ 0 then (false, .quot s (1 + c)) else (true, .quot (-s) (1 - c))
 
 /-- Where a curve meets a surface, for where no square root says it; none where it lies in it. How many places a line,
 circle or ellipse has, and which, are told exactly (`Alg`), and each is given as a rational as near it as a float of the
@@ -544,6 +601,7 @@ def meetsNear (g : Curve) (s : Surf) (b : Box) : Res (Option (List (At × Option
       let k : Rat := if far then -1 else 1
       (At.turn (Surd.ofRat (k * (1 - t * t) / d)) (Surd.ofRat (k * (2 * t) / d)), some (far, .root x))
   | .beside .. => throw "where the parallel of an ellipse meets a surface is not told"
+  | .crossed _ _ a => crossedMeets a s
   | .traced g => return (g.meets s).map fun l => l.map fun x => (.t (Surd.ofRat (floatRat x)), none)
 
 end Curve
