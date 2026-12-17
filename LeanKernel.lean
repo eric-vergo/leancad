@@ -9,6 +9,7 @@ import LeanKernel.Thread
 import LeanKernel.Closed
 import LeanKernel.Offset
 import LeanKernel.Ellipsoid
+import LeanKernel.Lofted
 import LeanKernel.Loft
 import LeanKernel.Follow
 import LeanKernel.Mould

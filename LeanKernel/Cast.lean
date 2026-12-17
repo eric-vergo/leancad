@@ -8,6 +8,7 @@ corner that turns in at twice that from the middle of what fills it. So every fa
 the rounds at the corners and along the floor, a ball at each corner that stands out.
 -/
 import LeanKernel.Round
+import LeanKernel.Mould
 namespace LeanKernel.Net
 open scoped FloatConst
 

@@ -1,10 +1,13 @@
 /-
 Shapes more than one case starts from.
 -/
-import LeanKernel
-import LeanKernel.Ellipsoid
-import LeanKernel.Bodies
-import LeanKernel.Pipe
+import LeanKernel.Plainer
+import LeanKernel.Edit
+import LeanKernel.Bounds
+import LeanKernel.Alg
+import LeanKernel.Carried
+import LeanKernel.Lofted
+import LeanKernel.Slide
 open LeanKernel Solid
 
 namespace BrepBench

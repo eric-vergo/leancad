@@ -7,7 +7,6 @@ rolls on from the one face beside it to the other, as if they ran on till they m
 the third edge there stays, each runs on past it, and what is beyond both is mitred.
 -/
 import LeanKernel.Edit
-import LeanKernel.Mould
 namespace LeanKernel.Solid
 open LeanKernel
 
@@ -169,25 +168,3 @@ def rounded (s : Solid) (radius : P3 → Option Surd) : Res Solid := do
     | _ => return s
 
 end LeanKernel.Solid
-
-namespace LeanKernel.Net
-
-/-- All that is not in a body: its edges that open are the other's corners to fill. -/
-def Shape.outside (s : Shape) : Shape := ⟨s.skins, fun p => -(s.side p), false⟩
-
-/-- What some bodies have in common, every edge between two of them rounded by a ball that stays within them all, and
-each corner of three by that ball itself: the corner between two bodies' outsides is filled. Nothing further than
-`reach` from the ball's middle is cut. -/
-def roundedCommon (l : Array Shape) (r reach : Float) (pick : Pt → Bool := fun _ => true) : Shape :=
-  let (ways, balls) := filledAll (l.map Shape.outside) r pick
-  let s := (l.extract 1 l.size).foldl (fun a b => a ∩ b) l[0]!
-  balls.foldl (init := if ways.isEmpty then s else s.rounded ways reach) fun t k =>
-    match k.form with
-    | .ball c _ =>
-      -- (Not where it touches three from out of one of them.)
-      if !(s.side c < 0) then t else
-        let to := fun (u v : Float) => (k.at_ u v - c).unit
-        t.ballCorner c (to 0 0) (to 1 0) (to 0 1) r reach
-    | _ => t
-
-end LeanKernel.Net

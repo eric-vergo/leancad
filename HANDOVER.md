@@ -239,6 +239,10 @@ Done 2026-12-17: `Curve.crossed` (`Along.lean`), and since then no case keeps a 
 4. Next: the torus crossings, where the tracer only tells there is nothing: `Along.meets` is of any degree already, but a
    torus crossing is no `Along` (no root of a quadratic in a line's height); it wants a curve of its own the same way.
 
+   The tested path, by imports (`.github/floats.py`, run in CI, which lets it shrink only): 26 modules, and of those only
+   `Trace`, `Step`, `Fit`, `Brep`, `Curve`, `Tol` and `Measure` name floats. `Net` and the sweeps, lofts, moulds and rolls on
+   sheets are not on it: no case's recipe is anything but surfaces (`Solid.prim`), and the bench imports none of them.
+
    What is traced now (2026-12-17), over all brep-bench cases: 101 times, of which 45 a plane along a torus's axis, 55 a
    cylinder and a torus, 1 two tori. Only traced curves still take floats on the measured path (`sideNear`, `outward`,
    `ownSheet`, `usesNear`); the rest of the floats there write STEP (`Coedge.trail`, `crossedSweep`).
