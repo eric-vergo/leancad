@@ -1,6 +1,5 @@
 import BrepBench.util
 open LeanKernel Solid BrepBench
-open Net (pi Pt Shape Skin Frame Path rolled)
 
 namespace BrepBench.nurbs.lens_of_two_nurbs_balls
 

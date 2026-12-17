@@ -225,6 +225,10 @@ def quarter : Float := Float.acos 0
 def cubed (poles : List P3) : W Nat := do
   put ("B_SPLINE_CURVE_WITH_KNOTS('',3," ++ refs (← poles.mapM point) ++ ",.UNSPECIFIED.,.F.,.F.,(4,4),(0.,1.),.UNSPECIFIED.)")
 
+/-- `fitTol size` is the tolerance to which a spline approximates the curve it represents, for a curve of about that
+size: a few digits short of float precision. -/
+def fitTol (size : Float) : Float := size * 1e-11
+
 def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 × P3) := none)
     (which : Nat × Nat := (0, 0)) : W Nat := do
   let c ← match g with
@@ -250,8 +254,15 @@ def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 �
       let pt := fun (p : F3) => (⟨p.x, p.y, p.z⟩ : Net.Pt)
       let tip := fun (f : P3 × P3 → P3) (x : Curve.At) => pt (P3.float ((tips.map f).getD (g.point x)))
       let size := h.knots.foldl (fun m (p, _) => max m (pt (P3.float p) - pt (h.at_ 0).1).len) 0
-      let l := Net.fit (fun a b t => some (pt (h.on a b t))) (size * 1e-11) (Surd.float a) (Surd.float b)
-      Net.putChain (l.modify 0 (·.set! 0 (tip (·.1) (.t a))) |>.modify (l.size - 1) fun p => p.set! (p.size - 1) (tip (·.2) (.t b))) (size * 1e-11)
+      let l := Net.fit (fun a b t => some (pt (h.on a b t))) (fitTol size) (Surd.float a) (Surd.float b)
+      Net.putChain (l.modify 0 (·.set! 0 (tip (·.1) (.t a))) |>.modify (l.size - 1) fun p => p.set! (p.size - 1) (tip (·.2) (.t b))) (fitTol size)
+    | .crossed _ _ al => do
+      let some (x, y) := ends | throw "a crossing's piece with no ends"
+      let some (from_, d, r) := Curve.crossedSweep x y | throw "a crossing's piece with no ends"
+      let pt := fun (p : F3) => (⟨p.x, p.y, p.z⟩ : Net.Pt)
+      let size := (pt (P3.float (g.point x)) - pt (P3.float (g.point y))).len + (pt (P3.float al.e)).len
+      let l := Net.fit (fun lo hi t => some (pt (al.floatAt (from_ + (lo + t * (hi - lo)) * d) r))) (fitTol size) 0 1
+      Net.putChain (l.modify 0 (·.set! 0 (pt (P3.float (g.point x)))) |>.modify (l.size - 1) fun p => p.set! (p.size - 1) (pt (P3.float (g.point y)))) (fitTol size)
   let (a, b) := ends.getD (.turn 1 0, .turn 1 0)
   put ("EDGE_CURVE(''," ++ ref (← vertex ((tips.map (·.1)).getD (g.point a)) which.1) ++ "," ++
     ref (← vertex ((tips.map (·.2)).getD (g.point b)) which.2) ++ "," ++ ref c ++ ",.T.)")
@@ -401,6 +412,30 @@ def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
   | .tube c u w => do
     let d ← put ("VECTOR(''," ++ ref (← direction (u.cross w)) ++ ",1.)")
     return (← put ("SURFACE_OF_LINEAR_EXTRUSION(''," ++ ref (← ellipse c u w) ++ "," ++ ref d ++ ")"), false)
+  | .lathe c a o g k b => do
+    let e := across a
+    let e := e.smul (← rootOf "a turned cubic's axis" (e.dot e)).inv
+    let at_ := fun (x : Surd × Surd) => e.smul x.1 + a.smul x.2
+    -- The part of it that the face's edges pass, extended past them to where it reaches the axis, where a face of it may
+    -- close.
+    let fl := Surd.float
+    let (af, det) := (P3.float a, g.1 * k.2 - g.2 * k.1)
+    let ts := passed.toList.map fun p =>
+      let d := (⟨p.x, p.y, p.z⟩ : F3) - P3.float c
+      let h := d.dot af / af.dot af
+      let q := (F3.len (d - af.smul h) - fl o.1, h - fl o.2)
+      let (x, y) := ((q.1 * fl k.2 - q.2 * fl k.1) / fl det, (fl g.1 * q.2 - fl g.2 * q.1) / fl det)
+      Surd.ofRat (floatRat ((if y * (x + fl b) < 0 then -1 else 1) * (max x 0).sqrt))
+    let rho : Poly := Poly.trim [o.1, b * k.1, g.1, k.1]
+    let poles := (solved (rho.degree + 1) rho).toOption.getD []
+    let (lo, hi) := (ts.foldl (fun x y => if y.lt x then y else x) (ts.headD 0), ts.foldl (fun x y => if x.lt y then y else x) (ts.headD 0))
+    let lo := match poles.filter (·.lt lo) with | x :: l => l.foldl (fun x y => if x.lt y then y else x) x | [] => lo
+    let hi := match poles.filter (hi.lt ·) with | x :: l => l.foldl (fun x y => if y.lt x then y else x) x | [] => hi
+    let curve ← cubed ((Curve.cube (c + at_ o) (at_ g) (at_ k) b).poles lo hi)
+    -- It is written with its outside to the right of the cubic's direction, which differs on the two sides of the point
+    -- where the cubic crosses itself.
+    let m := fl ((lo + hi) / 2)
+    return (← turnedOn c a curve, (m * m + fl b) * fl det > 0)
   | .wall c v w b => do
     -- We write only as much of it as the face's edges span.
     let ts := passed.toList.flatMap fun p =>
@@ -566,7 +601,7 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
         let a := F3.unit (back p); let (e, g) := frameF a
         let flat := fun (q : F3) => let d := back q; let k := 1 / (1 - d.dot a + 1e-300); (k * d.dot e, k * d.dot g)
         (turned (areaF (l.map flat)) > 0) == ((u.cross v).dot w > 0)
-    | .husk .. | .plate .. | .eave .. | .bead .. | .spun .. => none
+    | .husk .. | .plate .. | .eave .. | .bead .. | .spun .. | .lathe .. => none
     | .saddle _ u v w =>
       let (u, v, w) := (P3.float u, P3.float v, P3.float w)
       let flat := fun (p : F3) => (p.dot (v.cross w), p.dot (w.cross u))

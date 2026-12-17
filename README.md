@@ -55,7 +55,8 @@ The kernel is in `LeanKernel/`, the proofs are a separate package in `proofs/`, 
 | `Surd.lean` | Exact numbers: finite sums $\sum q_i \sqrt{n_i}$, and nested $a + b\sqrt{r}$ to any depth, with exact signs, division and square roots |
 | `Interval.lean`, `Integral.lean`, `Val.lean` | Interval enclosures; elliptic integrals, enclosed by power series to any precision; closed-form measures in $\pi$, roots, arc cosines and these integrals |
 | `Alg.lean` | Real roots of polynomials of any degree, each stored as its polynomial and an isolating interval with rational endpoints. Root counts, their order, and the sign of another polynomial at a root are exact |
-| `Surf.lean`, `Curve.lean` | Surfaces: planes, spheres, cylinders, cones, tori, quadrics of revolution, elliptic and parabolic cylinders, walls along plane cubics, oblique cones, ellipsoids, offsets of spheroids and ellipses, chamfers and fillets along an ellipse, conics revolved about an axis, and saddles. Curves: the lines, circles, ellipses, parabolas, hyperbolas and cubics in which they intersect |
+| `Surf.lean`, `Curve.lean` | Surfaces: planes, spheres, cylinders, cones, tori, quadrics of revolution, elliptic and parabolic cylinders, walls along plane cubics, oblique cones, ellipsoids, offsets of spheroids and ellipses, chamfers and fillets along an ellipse, conics and plane cubics revolved about an axis, and saddles. Curves: the lines, circles, ellipses, parabolas, hyperbolas and cubics in which they intersect |
+| `Along.lean` | The intersection curve of a circular cylinder and a quadric, or of a cone and a sphere: its points, tangent directions and vertices, and where a further surface meets it, all exact |
 | `Trace.lean` | Intersection curves of other kinds, found from the roots of one surface's polynomial along the other's lines or circles |
 | `Solid.lean` | A solid as a CSG recipe: the region bounded by some surfaces, combined by union, intersection and difference |
 | `Bounds.lean` | Lower and upper bounds for the volume of any recipe |
@@ -67,6 +68,8 @@ The kernel is in `LeanKernel/`, the proofs are a separate package in `proofs/`, 
 | `Ops.lean`, `Step.lean` | Blocks, balls, extrusion, revolution and rigid motions; STEP export |
 | `Draw.lean` | Rendering a solid by ray casting, in floating point |
 | `Carried.lean` | The volume swept by a revolved tool moving along lines and arcs perpendicular to its axis |
+| `Spin.lean` | The volume swept by a solid made of convex parts with planar faces as it rotates about a line, through a full revolution or part of one |
+| `Slide.lean` | The volume swept by a solid made of convex parts with planar faces, ellipsoids and spheres as it translates along a line |
 | `Net.lean`, `Sweep.lean`, `Carry.lean`, `Roll.lean`, `Follow.lean`, `Knit.lean`, `Loft.lean` and the files built on them | Sweeps, helical sweeps, lofts, splines, threads and fillets along chains of edges: solids bounded by freeform surfaces, computed in floating point with tolerances. This is most of the code, and none of it is exact or proved |
 | `BrepBench/` | Cases from [brep-bench](https://github.com/bmander/brep-bench), [one file per case](https://netrondev.github.io/leancad/docs/#brep-bench-cases) |
 

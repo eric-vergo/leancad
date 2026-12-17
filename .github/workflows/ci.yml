@@ -39,6 +39,12 @@ jobs:
         with:
           use-github-cache: false
 
+      - name: No more raw tolerances than there were
+        run: python3 .github/tolerances.py
+
+      - name: No more floats on the tested path than there were
+        run: python3 .github/floats.py
+
       - name: The README's picture is what its example draws
         run: lake exe sponge sponge.png && cmp sponge.png Examples/sponge.png
 

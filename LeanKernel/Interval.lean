@@ -54,6 +54,9 @@ instance : Mul Iv := ⟨times⟩
 /-- `a.hasZero` holds when zero is in `a`. -/
 def hasZero (a : Iv) : Bool := a.lo ≤ 0 && 0 ≤ a.hi
 
+/-- `a.signOf` is the sign of every number in `a`, if they all have one (`signOf_spec`). -/
+def signOf (a : Iv) : Option Int := if a.lo > 0 then some 1 else if a.hi < 0 then some (-1) else none
+
 /-- Lower and upper bounds on the square root of a nonnegative number. A negative number is taken as zero. Callers
 that hold an enclosure use `sqrt?` or `sqrtOfSquare`, which document what they do with a negative one. -/
 def sqrtLo (q : Rat) (n : Nat := bits) : Rat := mkRat (Flat.isqrt (q * (4 ^ n : Nat)).floor.toNat) (2 ^ n)

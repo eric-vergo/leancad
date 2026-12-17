@@ -17,6 +17,8 @@ sign of another polynomial at them. We also prove that the roots it isolates are
 
 * `LeanKernel.Poly.lost_spec`: the kernel's count of the roots of `p` weighted by the sign of `q` is correct.
 * `LeanKernel.Alg.sign_spec`: the sign of a polynomial at a root is computed correctly.
+* `LeanKernel.Alg.signs_spec`: and so at many roots at once, from enclosures where they tell it.
+* `LeanKernel.Poly.lostIn_spec`: signs of a chain from enclosures are its signs.
 * `LeanKernel.Alg.cmp_spec`: which of two roots is larger is determined correctly.
 * `LeanKernel.Poly.isolate_spec`: what is found between two numbers is every root there.
 * `LeanKernel.Poly.roots_spec`: the roots the kernel returns are all the real roots, each once, in increasing order.
@@ -178,6 +180,62 @@ theorem lost_one {p : Poly} (hp : p.Fit) (p0 : p.real ≠ 0)
   refine Finset.sum_congr rfl fun c _ => ?_
   unfold sg; rw [eval_one, sign_one]; rfl
 
+/-! ### Signs from enclosures -/
+
+/-- Where every number of an enclosure has one sign, `signOf` gives it. -/
+theorem _root_.LeanKernel.Iv.signOf_spec {a : Iv} {y : ℝ} {s : ℤ} (h : a.Holds y) (e : a.signOf = some s) :
+    (SignType.sign y : ℤ) = s := by
+  unfold Iv.signOf at e
+  split_ifs at e with p n
+  · obtain rfl := Option.some.inj e
+    have : (0 : ℝ) < y := lt_of_lt_of_le (by exact_mod_cast p) h.1
+    simp [sign_pos this]
+  · obtain rfl := Option.some.inj e
+    have : y < 0 := lt_of_le_of_lt h.2 (by exact_mod_cast n)
+    simp [sign_neg this]
+
+/-- `signOf` never gives zero. -/
+theorem _root_.LeanKernel.Iv.signOf_ne_zero {a : Iv} {s : ℤ} (e : a.signOf = some s) : s ≠ 0 := by
+  unfold Iv.signOf at e
+  split_ifs at e <;> obtain rfl := Option.some.inj e <;> decide
+
+/-- Horner's rule on enclosures of the coefficients encloses the polynomial's values on an enclosure. -/
+theorem ivAt_spec {t : ℝ} {x : Iv} (hx : x.Holds t) : ∀ {l : List Surd} {cs : List Iv},
+    List.Forall₂ (fun (a : Surd) (c : Iv) => c.Holds a.val) l cs → (ivAt cs x).Holds ((row l).eval t)
+  | [], [], .nil => by
+    simp only [ivAt, List.foldr_nil, row_nil, eval_zero]
+    simpa using Iv.holds_ofRat 0
+  | a :: l, c :: cs, .cons h r => by
+    have := Iv.holds_add h (Iv.holds_mulTo Iv.bits (ivAt_spec hx r) hx)
+    simp only [ivAt, List.foldr_cons] at this ⊢
+    rw [row_cons, eval_add, eval_C, eval_mul, eval_X]
+    convert this using 2; ring
+
+/-- `encl` encloses each coefficient. -/
+theorem encl_spec {p : Poly} (hp : p.Fit) : List.Forall₂ (fun (a : Surd) (c : Iv) => c.Holds a.val) p.c p.encl := by
+  unfold encl
+  rw [List.forall₂_map_right_iff]
+  exact List.forall₂_same.2 fun a ha => Iv.ofSurd_spec _ (hp.1 a ha).real
+
+/-- The sign that `signAt` gives is the sign of the polynomial. -/
+theorem signAt_spec {p : Poly} (hp : p.Fit) (x : ℚ) : p.signAt p.encl x = sg p.real x := by
+  unfold signAt
+  split
+  · rename_i s e
+    rw [← Iv.signOf_spec (ivAt_spec (Iv.holds_ofRat x) (encl_spec hp)) e]; rfl
+  · exact sign_sg hp x
+
+/-- `lostIn` with each polynomial's own enclosures is `lost`. -/
+theorem lostIn_spec {ch : List Poly} (hf : ∀ p ∈ ch, p.Fit) (a b : ℚ) :
+    lostIn (ch.map fun q => (q, q.encl)) a b = lost ch a b := by
+  have e : ∀ x : ℚ, (ch.map fun q => (q, q.encl)).map (fun (pc : Poly × List Iv) => pc.1.signAt pc.2 x) =
+      ch.map fun p => (p.eval (Surd.ofRat x)).sign := by
+    intro x; rw [List.map_map]
+    exact List.map_congr_left fun p hp => by
+      simp only [Function.comp_apply]; rw [signAt_spec (hf p hp), sign_sg (hf p hp)]
+  unfold lostIn lost turnsAt
+  simp only [e]
+
 end LeanKernel.Poly
 
 namespace LeanKernel.Alg
@@ -298,6 +356,101 @@ theorem within_spec {x : Alg} {r : ℝ} (h : x.Is r) (bits : ℕ) : (x.within bi
     · have := (one r).2 rfl; exact ⟨this.2.1.le, this.2.2.le⟩
   exact b (narrow_spec h bits)
 
+/-- The root lies between the two bounds of its interval. -/
+theorem Is.bounds {x : Alg} {r : ℝ} (h : x.Is r) : (x.lo : ℝ) ≤ r ∧ r ≤ x.hi := by
+  rcases h with ⟨e, rfl⟩ | ⟨_, _, _, _, _, _, one⟩
+  · exact ⟨le_rfl, by rw [e]⟩
+  · have := (one r).2 rfl; exact ⟨this.2.1.le, this.2.2.le⟩
+
+theorem halve_p (x : Alg) : x.halve.p = x.p := by
+  unfold halve; dsimp only; split_ifs <;> rfl
+
+/-- Where `halveBy` halves, it halves as `halve` does. -/
+theorem halveBy_spec {x y : Alg} {r : ℝ} (h : x.Is r) (e : x.halveBy x.p.encl = some y) : y = x.halve := by
+  unfold halveBy at e
+  split_ifs at e with k
+  rcases h with ⟨k', -⟩ | ⟨-, hp, -⟩
+  · exact absurd k' k
+  dsimp only at e
+  split at e
+  · rename_i s s0 es es0
+    obtain rfl := Option.some.inj e
+    have sm := Iv.signOf_spec (Poly.ivAt_spec (Iv.holds_ofRat _) (Poly.encl_spec hp)) es
+    have sl := Iv.signOf_spec (Poly.ivAt_spec (Iv.holds_ofRat _) (Poly.encl_spec hp)) es0
+    unfold halve
+    rw [ite_eq_right k]
+    dsimp only
+    rw [Poly.sign_sg hp, Poly.sign_sg hp]
+    unfold sg
+    rw [show x.p.real = Poly.row x.p.c from rfl, sm, sl, ite_eq_right (Iv.signOf_ne_zero es)]
+  · simp at e
+
+theorem tight_go {c : List Iv} {r : ℝ} : ∀ (l : List ℕ) (y : Alg), y.Is r → y.p.encl = c →
+    (l.foldl (fun y _ => (y.halveBy c).getD y) y).Is r ∧ (l.foldl (fun y _ => (y.halveBy c).getD y) y).p = y.p
+  | [], y, hy, _ => ⟨hy, rfl⟩
+  | _ :: l, y, hy, hc => by
+    simp only [List.foldl_cons]
+    have step : ((y.halveBy c).getD y).Is r ∧ ((y.halveBy c).getD y).p = y.p := by
+      cases e : y.halveBy c with
+      | none => exact ⟨hy, rfl⟩
+      | some z =>
+        rw [← hc] at e
+        rw [Option.getD_some, halveBy_spec hy e]
+        exact ⟨halve_spec hy, halve_p y⟩
+    obtain ⟨a, b⟩ := tight_go l _ step.1 (by rw [step.2, hc])
+    exact ⟨a, b.trans step.2⟩
+
+/-- `tight` keeps the root and its polynomial. -/
+theorem tight_spec {x : Alg} {r : ℝ} (h : x.Is r) : x.tight.Is r ∧ x.tight.p = x.p := by
+  unfold tight
+  exact tight_go _ x h rfl
+
+/-- A sign that `signFrom` gives is the sign of the polynomial at the root. -/
+theorem signFrom_spec {x : Alg} {r : ℝ} (h : x.Is r) {q : Poly} (hq : q.Fit) {s : ℤ} (e : x.signFrom q.encl = some s) :
+    x.sign q = s := by
+  dsimp only [signFrom] at e
+  obtain ⟨ti, -⟩ := tight_spec h
+  generalize x.tight = y at ti e
+  have b : Iv.Holds ⟨y.lo, y.hi⟩ r := ti.bounds
+  rw [sign_spec h hq, ← Iv.signOf_spec (Poly.ivAt_spec b (Poly.encl_spec hq)) e]; rfl
+
+theorem signs_go {q : Poly} (hq : q.Fit) (xs : List Alg) : ∀ (last : Option (List Surd × List Poly)),
+    (∀ x ∈ xs, ∃ r, x.Is r) → (∀ c ch, last = some (c, ch) → ch = Poly.chain ⟨c⟩ (Poly.mul (Poly.deriv ⟨c⟩) q)) →
+    signs.go q q.encl last xs = xs.map (·.sign q) := by
+  induction xs with
+  | nil => intros; rfl
+  | cons x rest ih =>
+    intro last hx hl
+    obtain ⟨r, hr⟩ := hx x List.mem_cons_self
+    have hrest : ∀ y ∈ rest, ∃ r, y.Is r := fun y hy => hx y (List.mem_cons_of_mem _ hy)
+    have fresh : ∀ c ch, some (x.p.c, Poly.chain x.p (Poly.mul (Poly.deriv x.p) q)) = some (c, ch) →
+        ch = Poly.chain ⟨c⟩ (Poly.mul (Poly.deriv ⟨c⟩) q) := fun c ch e => by cases e; rfl
+    rw [signs.go.eq_def, List.map_cons]
+    dsimp only
+    by_cases k : x.lo = x.hi
+    · rw [ite_eq_left k, ih last hrest hl]; unfold sign; rw [ite_eq_left k]
+    · rw [ite_eq_right k]
+      cases e : x.signFrom q.encl with
+      | some s => rw [ih last hrest hl, signFrom_spec hr hq e]
+      | none =>
+        dsimp only
+        rcases last with _ | ⟨c, ch⟩
+        · rw [ih _ hrest fresh]
+          unfold sign; rw [ite_eq_right k]; rfl
+        · dsimp only
+          by_cases hc : c = x.p.c
+          · have e := hl c ch rfl
+            rw [ite_eq_left hc, ih _ hrest (fun c' ch' e' => by cases e'; rw [e, hc])]
+            unfold sign; rw [ite_eq_right k, e, hc]; rfl
+          · rw [ite_eq_right hc, ih _ hrest fresh]
+            unfold sign; rw [ite_eq_right k]; rfl
+
+/-- `signs` gives the sign of the polynomial at each root, as `sign` does. -/
+theorem signs_spec {q : Poly} (hq : q.Fit) {xs : List Alg} (hx : ∀ x ∈ xs, ∃ r, x.Is r) :
+    signs q xs = xs.map (·.sign q) := by
+  unfold signs
+  exact signs_go hq xs none hx (fun _ _ e => by cases e)
+
 /-- Which side of a number the root lies on is determined correctly, from the sign of its polynomial there. -/
 theorem cmpAt_spec {x : Alg} {r : ℝ} (h : x.Is r) {c : Surd} (hc : c.Fit) :
     x.cmpAt c = (SignType.sign (r - c.val) : ℤ) := by
@@ -397,7 +550,8 @@ def All (l : List Alg) (p : ℝ[X]) (a b : ℝ) : Prop :=
 
 /-- What is found between two numbers is every root there, each once, in increasing order. -/
 theorem isolate_spec : ∀ (fuel : ℕ) {p : Poly} {a b : ℚ} {l : List Alg}, p.Fit → p.real ≠ 0 → Once p.real → a < b →
-    p.real.eval (a : ℝ) ≠ 0 → p.real.eval (b : ℝ) ≠ 0 → isolate fuel p (chain p (deriv p)) a b = some l → All l p.real a b
+    p.real.eval (a : ℝ) ≠ 0 → p.real.eval (b : ℝ) ≠ 0 → isolate fuel p ((chain p (deriv p)).map fun q => (q, q.encl)) a b = some l →
+      All l p.real a b
   | 0, _, _, _, _, _, _, _, _, _, _, h => by simp [isolate] at h
   | fuel + 1, p, a, b, l, hp, p0, once, ab, ha, hb, h => by
     classical
@@ -406,7 +560,7 @@ theorem isolate_spec : ∀ (fuel : ℕ) {p : Poly} {a b : ℚ} {l : List Alg}, p
     have mem : ∀ {c}, c ∈ (p.real.roots.toFinset.filter fun c => (a : ℝ) < c ∧ c < b) ↔ p.real.eval c = 0 ∧ (a : ℝ) < c ∧ c < b := by
       simp [p0]
     dsimp only at h
-    rw [q] at h
+    rw [lostIn_spec (chain_spec hp (deriv_spec hp).1).1, q] at h
     by_cases n0 : ((p.real.roots.toFinset.filter fun c => (a : ℝ) < c ∧ c < b).card : ℤ) ≤ 0
     · rw [ite_eq_left n0] at h
       obtain rfl := Option.some.inj h
@@ -458,7 +612,8 @@ theorem isolate_spec : ∀ (fuel : ℕ) {p : Poly} {a b : ℚ} {l : List Alg}, p
             rw [e] at o; simp [hc] at o; exact o.1
           · rw [e]; simp [sub_ne_zero.2 hc]
         · exact ⟨hp, p0, once, fun z => k (hit.2 z), fun _ _ => Iff.rfl⟩
-      have same : (if (p.eval (Surd.ofRat m)).sign == 0 then chain rest (deriv rest) else chain p (deriv p)) = chain rest (deriv rest) := by
+      have same : (if (p.eval (Surd.ofRat m)).sign == 0 then (chain rest (deriv rest)).map (fun q => (q, q.encl))
+          else (chain p (deriv p)).map (fun q => (q, q.encl))) = (chain rest (deriv rest)).map (fun q => (q, q.encl)) := by
         split_ifs with k
         · rfl
         · rw [er, ite_eq_right k]

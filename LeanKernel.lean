@@ -9,6 +9,7 @@ import LeanKernel.Thread
 import LeanKernel.Closed
 import LeanKernel.Offset
 import LeanKernel.Ellipsoid
+import LeanKernel.Lofted
 import LeanKernel.Loft
 import LeanKernel.Follow
 import LeanKernel.Mould
@@ -18,6 +19,8 @@ import LeanKernel.Bodies
 import LeanKernel.Pipe
 import LeanKernel.Cast
 import LeanKernel.Carried
+import LeanKernel.Spin
+import LeanKernel.Slide
 import LeanKernel.Draw
 
 /-!

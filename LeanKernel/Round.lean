@@ -1,5 +1,4 @@
 import LeanKernel.Edit
-import LeanKernel.Mould
 
 /-!
 # Fillets that meet other fillets
@@ -16,7 +15,6 @@ the part beyond both is mitred.
 
 * `LeanKernel.Solid.Corner.over`: the edge that the ball rolls along across a face with no room for it.
 * `LeanKernel.Solid.rounded`: a solid with some of its edges filleted.
-* `LeanKernel.Net.roundedCommon`: the intersection of some bodies with the edges between them filleted.
 
 ## Tags
 
@@ -186,25 +184,3 @@ def rounded (s : Solid) (radius : P3 → Option Surd) : Res Solid := do
     | _ => return s
 
 end LeanKernel.Solid
-
-namespace LeanKernel.Net
-
-/-- `s.outside` is everything not in the body `s`. Its convex edges become the complement's concave edges to fill. -/
-def Shape.outside (s : Shape) : Shape := ⟨s.skins, fun p => -(s.side p), false⟩
-
-/-- `roundedCommon l r reach pick` is the intersection of the bodies `l`. Every edge between two of them is filleted by
-a ball that stays inside all of them, and each vertex of three is rounded by that ball itself. We get this by filling
-the concave edge between two bodies' outsides. Nothing farther than `reach` from the ball's centre is cut. -/
-def roundedCommon (l : Array Shape) (r reach : Float) (pick : Pt → Bool := fun _ => true) : Shape :=
-  let (ways, balls) := filledAll (l.map Shape.outside) r pick
-  let s := (l.extract 1 l.size).foldl (fun a b => a ∩ b) l[0]!
-  balls.foldl (init := if ways.isEmpty then s else s.rounded ways reach) fun t k =>
-    match k.form with
-    | .ball c _ =>
-      -- We leave out a ball that touches the three bodies from outside one of them.
-      if !(s.side c < 0) then t else
-        let to := fun (u v : Float) => (k.at_ u v - c).unit
-        t.ballCorner c (to 0 0) (to 1 0) (to 0 1) r reach
-    | _ => t
-
-end LeanKernel.Net

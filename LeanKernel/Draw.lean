@@ -113,7 +113,7 @@ def within (s : Surf) (h : Held) (p d : F3) : Spans :=
     let j := h.poly (α := JetF) (fun c => ⟨c, 0, 0⟩) (alongF p d ⟨0, 0, 0⟩)
     under h j.c0 j.c1 j.c2
   match s with
-  | .torus .. | .husk .. | .plate .. | .eave .. | .bead .. | .spun .. | .wall .. =>
+  | .torus .. | .husk .. | .plate .. | .eave .. | .bead .. | .spun .. | .lathe .. | .wall .. =>
     let f : Along := h.poly (fun c => ⟨#[c]⟩) ⟨⟨#[p.x, d.x]⟩, ⟨#[p.y, d.y]⟩, ⟨#[p.z, d.z]⟩⟩
     let ts := ((allRoots (f.c.map (·, 0))).map (·.1)).qsort (· < ·) |>.toList
     let side := fun (t : Float) => s.side (F3.exact (p + d.smul t)) ≤ 0

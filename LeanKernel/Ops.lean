@@ -386,6 +386,32 @@ def cubicWall (p0 p1 p2 p3 a inner : P3) : Res (Surf × Bool) := do
   | 0 => throw "a place on a wall that is to be to a side of it"
   | x => return (wall, x > 0)
 
+/-- `turnedCubic p0 p1 p2 p3 c a inner` is the cubic with control points `(ρ, h)` revolved about the axis through `c`
+along `a`, with `ρ` the distance from the axis and `h` the distance along it in multiples of `a`, together with whether
+the point `inner` is on the side the surface is defined from. As for `cubicWall`, where the cubic crosses itself one
+part of it has the other side inside. -/
+def turnedCubic (p0 p1 p2 p3 : Surd × Surd) (c a inner : P3) : Res (Surf × Bool) := do
+  let add := fun (x y : Surd × Surd) => (x.1 + y.1, x.2 + y.2)
+  let times := fun (k : Surd) (x : Surd × Surd) => (k * x.1, k * x.2)
+  let cross := fun (x y : Surd × Surd) => x.1 * y.2 - x.2 * y.1
+  let u := times 3 (add p1 (times (-1) p0))
+  let v := times 3 (add (add p0 (times (-2) p1)) p2)
+  let w := add (add p3 (times (-3) p2)) (add (times 3 p1) (times (-1) p0))
+  let n := cross v w
+  if n.isZero then throw "a cubic that goes evenly some way, or is none"
+  -- Measured from `s`, the coefficient of `t` points the same way as that of `t³`.
+  let s := -(cross u w / (2 * n))
+  let way := add (add u (times (2 * s) v)) (times (3 * s * s) w)
+  let b := (way.1 * w.1 + way.2 * w.2) / (w.1 * w.1 + w.2 * w.2)
+  if b.sign < 0 then
+    let r ← rootOf "where a cubic crosses itself" (-b)
+    if [s - r, s + r].any fun t => t.sign > 0 && (t - 1).sign < 0 then throw "a cubic on past where its curve crosses itself"
+  let o := add (add p0 (times s u)) (add (times (s * s) v) (times (s * s * s) w))
+  let surf := Surf.lathe c a o (add v (times (3 * s) w)) w b
+  match surf.side inner with
+  | 0 => throw "a place on a turned cubic that is to be to a side of it"
+  | x => return (surf, x > 0)
+
 /-- `odd fuel l` is the set of points inside an odd number of the solids `l`. -/
 def odd : Nat → List Solid → Solid
   | 0, l => unions l
@@ -491,6 +517,46 @@ def revolvePath (start : P2) (legs : List Leg) : Res Solid := do
   | some why => throw why
   | none => return s
 
+/-- `Leg.before c a ccw x y` holds when, going around `c` from `a` in the direction `ccw`, `x` comes before `y`. We
+compare first the half turn each lies in, then the orientation of one relative to the other. -/
+def Leg.before (c a : P2) (ccw : Bool) (x y : P2) : Bool :=
+  let v := fun (p : P2) => ((p.1 - c.1, p.2 - c.2) : P2)
+  let turn := fun (p q : P2) => (if ccw then 1 else -1) * ((v p).1 * (v q).2 - (v p).2 * (v q).1).sign
+  let half := fun (p : P2) => let k := turn a p
+    if k > 0 || k == 0 && ((v a).1 * (v p).1 + (v a).2 * (v p).2).sign > 0 then 0 else 1
+  half x < half y || half x == half y && turn x y > 0
+
+/-- `Leg.clipped start legs` is the part of a closed outline of lines and arcs where `ρ ≥ 0`. Each leg is cut where it
+crosses the axis, the part beyond the axis is dropped, and a segment of the axis joins the point where the outline
+reaches it to the point where it leaves it again. -/
+def Leg.clipped (start : P2) (legs : List Leg) : Res (P2 × List Leg) := do
+  let froms := start :: legs.map Leg.stop
+  -- Each leg is split into pieces that each lie on one side of the axis.
+  let pieces ← (froms.zip legs).mapM fun (a, l) => do
+    match l with
+    | .to b =>
+      if a.1.sign * b.1.sign < 0 then
+        let x : P2 := (0, a.2 + (b.2 - a.2) * a.1 / (a.1 - b.1))
+        return [(a, Leg.to x), (x, Leg.to b)]
+      else return [(a, l)]
+    | .arc c ccw b =>
+      let h2 := (a.1 - c.1) * (a.1 - c.1) + (a.2 - c.2) * (a.2 - c.2) - c.1 * c.1
+      if h2.sign ≤ 0 then return [(a, l)]
+      let h ← rootOf "where an arc crosses the axis" h2
+      let xs := [((0 : Surd), c.2 - h), ((0 : Surd), c.2 + h)].filter fun x => x != a && x != b && Leg.before c a ccw x b
+      let xs := match xs with | [x, y] => if Leg.before c a ccw x y then [x, y] else [y, x] | xs => xs
+      return ((a :: xs).zip (xs ++ [b])).map fun (p, q) => (p, Leg.arc c ccw q)
+    | .bend .. => throw "an outline with a conic, cut at the axis"
+  -- An arc from the axis back to the axis lies on the positive side when it runs upward counterclockwise, passing
+  -- through its rightmost point.
+  let kept := pieces.flatten.filter fun (p, l) => match l with
+    | .arc _ ccw q => if !p.1.isZero then p.1.sign > 0 else if !q.1.isZero then q.1.sign > 0 else ccw == Surd.lt p.2 q.2
+    | l => (p.1 + l.stop.1).sign ≥ 0
+  let (s, _) :: _ := kept | throw "an outline wholly past the axis"
+  let (last, out) := kept.foldl (init := (s, ([] : List Leg))) fun (cur, out) (p, l) =>
+    (l.stop, out ++ (if p == cur then [] else [Leg.to p]) ++ [l])
+  return (s, if last == s then out else out ++ [.to s])
+
 /-- `rounding l` is the outline of straight edges `l` with each vertex filleted with the radius given with it, as
 its start point and its legs. A radius of 0 leaves the vertex sharp. -/
 def rounding (l : List (P2 × Surd)) : Res (P2 × List Leg) := do
@@ -520,7 +586,8 @@ def rounding (l : List (P2 × Surd)) : Res (P2 × List Leg) := do
 
 /-- `hull points` is the convex hull of `points`, which are not all in one plane. -/
 def hull (points : List P3) : Solid :=
-  let points := points.foldl (fun acc p => if acc.contains p then acc else p :: acc) ([] : List P3)
+  -- We remove duplicates by syntactic comparison. A pair of copies of one point spans no plane, however each is written.
+  let points := points.foldl (fun acc p => if acc.any (fun q => decide (q = p)) then acc else p :: acc) ([] : List P3)
   let planes := (Brep.pairs points).flatMap fun (p, q) => points.filterMap fun r =>
     let n := (q - p).cross (r - p)
     if n.isZero then none else
@@ -621,7 +688,7 @@ def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
     | some (.t a, .t b), g@(.cube ..) => some ((g.poles a b).map Box.point |>.foldl Box.join (Box.point (g.point (.t a))))
     | _, g => g.box?
   let used := b.edges.flatMap fun e => e.uses.map (·.surf)
-  let faces ← (b.surfs.zipIdx.filter fun (_, i) => used.contains i || b.whole.any (·.1 = i)).mapM fun (s, _) => match s with
+  let faces ← (b.surfs.zipIdx.filter fun (_, i) => used.contains i || b.whole.any (·.1 = i)).mapM fun (s, i) => match s with
     | .plane .. | .cyl .. | .tube .. | .trough .. | .wall .. | .eave .. | .bead .. => some []
     | .plate c u w s => some [Surf.huskBox c u w false s]
     | .cone c _ _ | .horn c _ _ _ => some [Box.point c]
@@ -632,6 +699,25 @@ def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
       let .circle _ _ e _ _ ← (Curve.mkCircle c a 1).toOption | none
       let (.ellipse m u w, _) ← (Surf.profile c a q e).toOption | none
       some [(Box.point c).grow ([m - c, u, w].foldl (fun l v => l + (Iv.sqrtOfSquare (.ofSurd (v.dot v))).hi) 0)]
+    | .lathe c a o g k kb => do
+      -- Its cubic runs from the first to the last of its rims and the points where it reaches the axis, and that piece lies
+      -- in the convex hull of its four control points there. Revolved, it lies within the segment of the axis between their
+      -- heights, enlarged by the farthest of them from the axis.
+      let rims := b.edges.filterMap fun e => if !e.uses.any (·.surf == i) then none else match e.curve with
+        | .circle m _ _ _ r2 => do Surf.latheAt o g k kb (← (rootOf "a circle's radius" r2).toOption) (a.dot (m - c) / a.dot a)
+        | _ => none
+      let rho : Poly := Poly.trim [o.1, kb * k.1, g.1, k.1]
+      let ts := rims ++ (← (solved (rho.degree + 1) rho).toOption)
+      let lo ← ts.foldl (fun x y => if y.lt x then y else x) <$> ts.head?
+      let hi ← ts.foldl (fun x y => if x.lt y then y else x) <$> ts.head?
+      let at_ := fun (t : Surd) => (o.1 + t * t * g.1 + (t * t * t + kb * t) * k.1, o.2 + t * t * g.2 + (t * t * t + kb * t) * k.2)
+      let way := fun (t : Surd) => (2 * t * g.1 + (3 * t * t + kb) * k.1, 2 * t * g.2 + (3 * t * t + kb) * k.2)
+      let third := (hi - lo) * Surd.ofRat (1 / 3)
+      let poles := [at_ lo, ((at_ lo).1 + third * (way lo).1, (at_ lo).2 + third * (way lo).2),
+        ((at_ hi).1 - third * (way hi).1, (at_ hi).2 - third * (way hi).2), at_ hi]
+      let far := poles.foldl (fun r (p : Surd × Surd) => max r (up p.1.abs)) 0
+      let ends := poles.map fun p => Box.point (c + a.smul p.2)
+      some [(ends.foldl Box.join (ends.headD (Box.point c))).grow far]
     | _ => none
   joinBoxes (edges ++ faces.flatten)
 

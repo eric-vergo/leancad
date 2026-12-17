@@ -5,9 +5,9 @@ namespace BrepBench.swept.bar_turned_facing_the_axis
 
 /-- A bar whose inclined face points toward an axis, rotated about that axis right through a ring sector. -/
 def solid (_ : Unit) : Res Solid :=
-  -- The face's centre line comes closest to the axis and sweeps a cone.
-    let t := tand 20
-    .ok (ringPart \ revolve [(10 - t, -1), (13, -1), (13, 1), (10 + t, 1)])
+  do
+    let bar ← (block (vec 0 (-2) (-3)) (vec 3 2 3)).placed (vec 10 0 0) (vec (cosd 20) 0 (-(sind 20))) (vec 0 1 0) (vec (sind 20) 0 (cosd 20))
+    return ringPart \ (← bar.turn o (vec 0 0 1) (degrees (-140)) (degrees 140))
 
 def volume (_ : Unit) : Val := π / 6 * (72 + 2 / 3 * tand 20 ^ 2)
 

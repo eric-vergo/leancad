@@ -1,6 +1,5 @@
 import BrepBench.util
 open LeanKernel Solid BrepBench
-open Net (pi Pt Shape Skin Frame Path rolled)
 
 namespace BrepBench.nurbs.vault_tangent_plane
 

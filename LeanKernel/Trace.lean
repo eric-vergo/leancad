@@ -1,4 +1,5 @@
 import LeanKernel.Surf
+import LeanKernel.Tol
 
 /-!
 # Traced intersection curves
@@ -138,7 +139,7 @@ def Surf.held (s : Surf) : Held :=
     .axes (P3.float c) (P3.float (w.cross m)) (P3.float (m.cross u)) (P3.float (u.cross w)) k k k (-1) 0 false
   | .egg c u v w => .axes (P3.float c) (P3.float u) (P3.float v) (P3.float w)
       (Surd.float (1 / u.dot u)) (Surd.float (1 / v.dot v)) (Surd.float (1 / w.dot w)) 1 1 false
-  | .husk .. | .plate .. | .eave .. | .bead .. | .spun .. | .wall .. => .husk s
+  | .husk .. | .plate .. | .eave .. | .bead .. | .spun .. | .lathe .. | .wall .. => .husk s
   | .saddle c u v w =>
     let k := Surd.float (1 / u.dot (v.cross w))
     .axes (P3.float c) (P3.float (v.cross w)) (P3.float (w.cross u)) (P3.float (u.cross v)) k k k 1 1 true
@@ -399,7 +400,7 @@ def Surf.sheet (s : Surf) (b : Box) : Chart :=
     let (c, u, w, m) := (P3.float c, P3.float u, P3.float w, P3.float m)
     ⟨fun t => line c (F3.unit (m + u.smul (t + off).cos + w.smul (t + off).sin)), 0, tau⟩
   -- This surface is never traced; see `curvesOf`.
-  | .spun c .. => ⟨fun _ => .ring (P3.float c) ⟨0, 0, 0⟩ ⟨0, 0, 0⟩, 0, 0⟩
+  | .spun c .. | .lathe c .. => ⟨fun _ => .ring (P3.float c) ⟨0, 0, 0⟩ ⟨0, 0, 0⟩, 0, 0⟩
   | .bead c u w a outer =>
     let (c, u, w, a) := (P3.float c, P3.float u, P3.float w, P3.float a)
     ⟨fun t =>
@@ -618,7 +619,7 @@ def arcsOf (s t : Surf) (b : Box) : List Arc := Id.run do
 /-- The rank that decides which of two surfaces is traced along its own lines or circles. We prefer one
 that the other meets in few points, and with no end or apex of its own where possible. -/
 def Surf.rank : Surf → Nat
-  | .cyl .. => 0 | .tube .. | .trough .. | .wall .. => 0 | .torus .. => 2 | .quad .. => 3 | .cone .. | .horn .. => 1 | .sphere .. => 4 | .plane .. => 5 | .egg .. => 4 | .saddle .. => 6 | .husk .. | .plate .. => 4 | .eave .. => 1 | .bead .. | .spun .. => 2
+  | .cyl .. => 0 | .tube .. | .trough .. | .wall .. => 0 | .torus .. => 2 | .quad .. => 3 | .cone .. | .horn .. => 1 | .sphere .. => 4 | .plane .. => 5 | .egg .. => 4 | .saddle .. => 6 | .husk .. | .plate .. => 4 | .eave .. => 1 | .bead .. | .spun .. | .lathe .. => 2
 
 def traced (s t : Surf) (b : Box) : List Arc :=
   let first : Bool := match s, t with
@@ -642,6 +643,18 @@ def at_ (g : Arc) (s : Float) : F3 × F3 :=
   | (p, v) :: (q, w) :: _ => amid (P3.float p, P3.float v) (P3.float q, P3.float w) (s - i.real)
   | (p, v) :: _ => (P3.float p, P3.float v)
   | [] => (⟨0, 0, 0⟩, ⟨0, 0, 0⟩)
+
+/-- `g.wayAt s` is the derivative of the arc `g` at the parameter `s`, between 0 and `size`, exactly as its cubics
+give it there. -/
+def wayAt (g : Arc) (s : Surd) : Except String P3 := do
+  let some x := s.rat? | throw "a place on an arc that is not told by a fraction"
+  let i := min (g.size - 1) x.floor.toNat
+  let t := Surd.ofRat (x - i)
+  match g.knots.drop i with
+  | (p, v) :: (q, w) :: _ =>
+    return p.smul (6 * t * t - 6 * t) + v.smul (3 * t * t - 4 * t + 1) + q.smul (6 * t - 6 * t * t) + w.smul (3 * t * t - 2 * t)
+  | (_, v) :: _ => return v
+  | [] => throw "an arc with no knots"
 
 /-- The knots of `g` as floats, computed once for evaluating many points of it or meeting many surfaces. -/
 def floats (g : Arc) : Array (F3 × F3) := (g.knots.map fun (p, v) => (P3.float p, P3.float v)).toArray

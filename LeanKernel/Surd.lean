@@ -55,7 +55,10 @@ def put (n : Nat) (q : Rat) : List (Nat × Rat) → List (Nat × Rat)
     else (m, r) :: put n q rest
 
 /-- Below this bound, `rootParts` finds every square factor of a number, since it tries no divisor above 20000, and no
-radicand has one. Above it, a square factor may be left in. -/
+radicand has one. Above it, a square factor may be left in. The bound only sets how much time this is given and changes
+no answer: `sign`, `isZero`, `lt` and `==` are proved to agree with the real numbers whatever it is (`Surd.sign_spec`,
+`isZero_spec`, `lt_spec` and `beq_spec` in `proofs/Proofs/Nested.lean`). It only decides whether two equal sums may be
+written in two ways. -/
 def told : Nat := 20000 * 20000 * 20000
 
 /-- `rootParts n` is the square root of the natural number `n` written as `s √m`, with `m` square-free. It is `none`

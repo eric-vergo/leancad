@@ -72,7 +72,7 @@ def Surf.plain (s : Surf) (p : V3 Iv) : Bool :=
   match s with
   | .cone c a _ => ((V3.of a).dot (p - V3.of c) : Iv).lo ≥ 0
   | .torus c _ R r => R.sign > 0 && (Surf.twice c R r p : Iv).lo ≥ 0
-  | .husk .. | .plate .. | .eave .. | .bead .. | .spun .. | .wall .. => false
+  | .husk .. | .plate .. | .eave .. | .bead .. | .spun .. | .lathe .. | .wall .. => false
   | _ => true
 
 /-- `b.share s flip` gives lower and upper bounds on the fraction of the box `b` that is inside the surface `s`, or

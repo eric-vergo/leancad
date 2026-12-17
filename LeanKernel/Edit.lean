@@ -261,7 +261,7 @@ def corners' (b : Brep) (pick : P3 → Bool) (first : Surf → Bool) : Res (List
     | .beside .. => throw "a rim that is an ellipse's parallel"
     | .bow .. => throw "a rim that is a conic"
     | .cube .. => throw "a rim that is a cubic"
-    | .traced _ => throw "a rim that is no circle"
+    | .traced _ | .crossed .. => throw "a rim that is no circle"
   if l.isEmpty then throw "no such edge"
   return l
 
@@ -424,17 +424,46 @@ where
     | diff a b, p => within a p && b.without p
     | refused _, _ => false
 
-/-- `c.fits before after a b` refuses where an edge's new shape does not reach its two faces. That is the case if,
-halfway along the edge, there was no solid at the cross-section points `a` and `b` where the shape should meet the
-faces. It is also the case if the change at another edge leaves no solid from there on, toward the other of the two
-points or, at a concave edge, toward the edge, now filled. -/
+/-- `surfsOf s` lists the surfaces that the recipe `s` is made of. -/
+def surfsOf : Solid → List Surf
+  | prim sides _ => sides.map (·.1)
+  | union a b | inter a b | diff a b => surfsOf a ++ surfsOf b
+  | refused _ => []
+
+/-- `c.spans solid p` gives the points at which to test an edge's new shape along a straight edge. The line through `p`
+parallel to the edge, between the edge's two ends, is cut by the surfaces that `solid` is made of, and the points are the
+middles of the pieces. Within one piece the solid neither starts nor stops on the line, so one point decides the whole
+piece. For an edge that is not straight, or where a crossing cannot be found, the only point is `p` itself. -/
+def Corner.spans (c : Corner) (solid : Solid) (p : P3) : List P3 :=
+  match c.axis, c.oval, c.ends with
+  | none, none, some (x, y) =>
+    let w := y.at_ - x.at_
+    let ww := w.dot w
+    let (lo, hi) := (w.dot (x.at_ - p) / ww, w.dot (y.at_ - p) / ww)
+    match (surfsOf solid).mapM (fun s => (Curve.line p w).meets s) with
+    | .ok found =>
+      let ts := (found.filterMap id).flatten.filterMap fun t => match t with
+        | .t t => if lo.lt t && t.lt hi then some t else none
+        | _ => none
+      let ts := (ts.foldl (fun acc t => if acc.any (· == t) then acc else t :: acc) []).mergeSort fun a b => a.le b
+      let cuts := lo :: ts ++ [hi]
+      (cuts.zip (cuts.drop 1)).map fun (a, b) => p + w.smul ((a + b) * Surd.ofRat (1 / 2))
+    | .error _ => [p]
+  | _, _, _ => [p]
+
+/-- `c.fits before after a b` refuses where an edge's new shape reaches one of its two faces nowhere along the edge. That is
+the case if, at every point of the line along which the shape should meet that face (`Corner.spans`), there was no solid,
+or the change at another edge leaves no solid from there on, toward the other of the two cross-section points or, at a
+concave edge, toward the edge, now filled. Where the line crosses a hole, the shape runs across the hole's mouth and is
+bounded by the face on either side of it. -/
 def Corner.fits (c : Corner) (before after : Solid) (a b : P2) : Res Unit := do
   let (o, i, n) := c.frame
   let at_ := fun (q : P2) => o + i.smul q.1 + n.smul q.2
   let none_ := vec 0 0 0
   for (p, q) in [(at_ a, at_ b), (at_ b, at_ a)] do
     let q := if c.convex then q else at_ c.at_
-    if before.without (Surf.along p none_ none_) || after.without (Surf.along p (q - p) none_) then
+    if (c.spans before p).all fun p' =>
+        before.without (Surf.along p' none_ none_) || after.without (Surf.along p' (q - p) none_) then
       throw s!"an edge worked wider than its faces, at {p}"
 
 /-- `s.bevelled pick first b` chamfers the edges that `pick` selects. The predicate `first` holds for the face each

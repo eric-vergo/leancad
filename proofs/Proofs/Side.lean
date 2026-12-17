@@ -78,6 +78,7 @@ def Surf.Fit : Surf → Prop
   | .egg c u v w => c.Fit ∧ u.Fit ∧ v.Fit ∧ w.Fit
   | .husk c u v w _ s => c.Fit ∧ u.Fit ∧ v.Fit ∧ w.Fit ∧ s.Fit
   | .spun c a q => c.Fit ∧ a.Fit ∧ q.Fit
+  | .lathe c a o v w b => c.Fit ∧ a.Fit ∧ (o.1.Fit ∧ o.2.Fit) ∧ (v.1.Fit ∧ v.2.Fit) ∧ (w.1.Fit ∧ w.2.Fit) ∧ b.Fit
   | .bead c u w a _ => c.Fit ∧ u.Fit ∧ w.Fit ∧ a.Fit
   | .eave c u w a => c.Fit ∧ u.Fit ∧ w.Fit ∧ a.Fit
   | .plate c u w s => c.Fit ∧ u.Fit ∧ w.Fit ∧ s.Fit
@@ -103,6 +104,34 @@ theorem Alike.turning (h : Alike R) {a : P3} {q : Conic} (ha : a.Fit) (hq : q.Fi
   have r2 := h.sub (h.dot k k) (h.mul (h.of (fit_dot ha ha)) (h.mul hh hh))
   exact ⟨h.add (h.mul (h.of hq.2.1) hh) (h.of hq.2.2.2.1), h.add (h.add (h.add (h.mul (h.of hq.1) r2) (h.mul (h.of hq.2.2.1) (h.mul hh hh)))
     (h.mul (h.of hq.2.2.2.2.1) hh)) (h.of hq.2.2.2.2.2), r2⟩
+
+/-- `surd_fit` proves that a value built from well-formed values by the ring operations is well-formed (`Fit`). -/
+syntax "surd_fit" : tactic
+macro_rules | `(tactic| surd_fit) => `(tactic| repeat' (first | assumption | exact Surd.fit_ofRat _ | exact fit_dot ‹_› ‹_› | refine (Surd.div_spec ?_ ?_).1 | refine (Surd.neg_fit ?_).1 | refine (Surd.add_fit ?_ ?_).1 | refine (Surd.sub_fit ?_ ?_).1 | refine (Surd.mul_fit ?_ ?_).1))
+
+theorem Alike.lathed (h : Alike R) {a : P3} {o v w : Surd × Surd} {b : Surd} (ha : a.Fit) (ho : o.1.Fit ∧ o.2.Fit)
+    (hv : v.1.Fit ∧ v.2.Fit) (hw : w.1.Fit ∧ w.2.Fit) (hb : b.Fit) {d : V3 α} {e : V3 β} (k : d.Rel R e) :
+    R (Surf.lathed a o v w b d).1 (Surf.lathed a o v w b e).1 ∧ R (Surf.lathed a o v w b d).2.1 (Surf.lathed a o v w b e).2.1 ∧
+      R (Surf.lathed a o v w b d).2.2.1 (Surf.lathed a o v w b e).2.2.1 ∧
+      R (Surf.lathed a o v w b d).2.2.2.1 (Surf.lathed a o v w b e).2.2.2.1 ∧
+      R (Surf.lathed a o v w b d).2.2.2.2 (Surf.lathed a o v w b e).2.2.2.2 := by
+  obtain ⟨o1, o2⟩ := ho; obtain ⟨v1, v2⟩ := hv; obtain ⟨w1, w2⟩ := hw
+  have aa := fit_dot ha ha
+  have hh := h.mul (h.of (fit_inv aa)) (h.dot (h.of3 ha) k)
+  have r2 := h.sub (h.dot k k) (h.mul (h.of aa) (h.mul hh hh))
+  have kf : (1 / (v.1 * w.2 - v.2 * w.1)).Fit := by surd_fit
+  have up := h.sub hh (h.of o2)
+  have xr := h.of (show (1 / (v.1 * w.2 - v.2 * w.1) * w.2).Fit by surd_fit)
+  have x0 := h.sub (h.of (show (-(1 / (v.1 * w.2 - v.2 * w.1) * o.1 * w.2)).Fit by surd_fit))
+    (h.mul (h.of (show (1 / (v.1 * w.2 - v.2 * w.1) * w.1).Fit by surd_fit)) up)
+  have yr := h.of (show (-(1 / (v.1 * w.2 - v.2 * w.1) * v.2)).Fit by surd_fit)
+  have y0 := h.add (h.mul (h.of (show (1 / (v.1 * w.2 - v.2 * w.1) * v.1).Fit by surd_fit)) up)
+    (h.of (show (1 / (v.1 * w.2 - v.2 * w.1) * v.2 * o.1).Fit by surd_fit))
+  have q := h.add x0 (h.of hb)
+  have two := h.of (Surd.fit_ofRat 2)
+  exact ⟨h.sub (h.sub (h.mul two (h.mul yr y0)) (h.mul (h.mul (h.mul xr xr) xr) r2)) (h.mul xr (h.add (h.mul (h.mul two x0) q) (h.mul q q))),
+    h.sub (h.sub (h.add (h.mul (h.mul yr yr) r2) (h.mul y0 y0)) (h.mul (h.mul (h.mul xr xr) r2) (h.add x0 (h.mul two q)))) (h.mul (h.mul x0 q) q),
+    r2, xr, x0⟩
 
 theorem Alike.twice (h : Alike R) {c : P3} {r s : Surd} (hc : c.Fit) (hr : r.Fit) (hs : s.Fit) {p : V3 α} {q : V3 β}
     (k : p.Rel R q) : R (Surf.twice c r s p) (Surf.twice c r s q) :=
@@ -233,6 +262,9 @@ theorem Alike.poly (h : Alike R) {s : Surf} (hs : s.Fit) {p : V3 α} {q : V3 β}
   | spun c a q =>
     have t := h.turning hs.2.1 hs.2.2 (h.sub3 k (h.of3 hs.1))
     exact h.sub (h.mul t.2.1 t.2.1) (h.mul (h.mul t.1 t.1) t.2.2)
+  | lathe c a o v w b =>
+    have t := h.lathed hs.2.1 hs.2.2.1 hs.2.2.2.1 hs.2.2.2.2.1 hs.2.2.2.2.2 (h.sub3 k (h.of3 hs.1))
+    exact h.sub (h.mul t.2.1 t.2.1) (h.mul (h.mul t.1 t.1) t.2.2.1)
   | bead c u w a _ => exact (h.beaded hs.2.1 hs.2.2.1 hs.2.2.2 (h.sub3 k (h.of3 hs.1))).2.1
   | eave c u w a => exact (h.eaved hs.2.1 hs.2.2.1 hs.2.2.2 (h.sub3 k (h.of3 hs.1))).1.1
   | plate c u w s =>
@@ -276,6 +308,10 @@ noncomputable def Surf.sideAt (s : Surf) (p : V3 ℝ) : SignType :=
     if R.val < 0 then (if k < 0 then -v else if k = 0 ∧ v = 0 then 0 else 1) else if k < 0 then -1 else v
   | .wall c x y _ => if (Surf.flat x y (p - V3.of c)).1 < 0 then 1 else v
   | .spun c a q => let t := Surf.turning a q (p - V3.of c); Surf.spunSide (SignType.sign t.1) (SignType.sign t.2.1) v
+  | .lathe c a o g w b =>
+    let t := Surf.lathed a o g w b (p - V3.of c)
+    if Surf.spunSide (SignType.sign t.2.2.2.1) (SignType.sign t.2.2.2.2) (SignType.sign (t.2.2.2.2 * t.2.2.2.2 - t.2.2.2.1 * t.2.2.2.1 * t.2.2.1)) < 0
+    then 1 else Surf.spunSide (SignType.sign t.1) (SignType.sign t.2.1) v
   | .bead c u w a outer =>
     let t := Surf.beaded u w a (p - V3.of c)
     Surf.beadSide outer (SignType.sign t.1.2.1) (Surf.huskSide false (SignType.sign t.1.1) 1 (SignType.sign t.1.2.2.1)
@@ -350,30 +386,32 @@ noncomputable def V3.aside (a : P3) (d : V3 ℝ) : ℝ × ℝ :=
   let h := (1 / a.dot a).val * a.real.dot d
   (√(d.dot d - (a.dot a).val * (h * h)), h)
 
+/-- A squared distance from an axis is nonnegative. -/
+theorem aside_sq {a : P3} (ha : a.Fit) (d : V3 ℝ) :
+    0 ≤ d.dot d - (a.dot a).val * ((1 / a.dot a).val * a.real.dot d * ((1 / a.dot a).val * a.real.dot d)) := by
+  have e : (a.dot a).val = a.real.dot a.real := (is_alike.dot (is_real ha) (is_real ha)).2
+  have i : (1 / a.dot a).val = 1 / (a.dot a).val := by
+    rw [(Surd.div_spec (x := 1) (Surd.fit_ofRat 1) (fit_dot ha ha)).2, Surd.val_one]
+  rw [i, e]
+  have sq : ∀ x : V3 ℝ, 0 ≤ x.dot x := fun x => by
+    change 0 ≤ x.x * x.x + x.y * x.y + x.z * x.z; nlinarith [mul_self_nonneg x.x, mul_self_nonneg x.y, mul_self_nonneg x.z]
+  rcases (sq a.real).eq_or_lt with z | z
+  · rw [← z]; simpa using sq d
+  · have l : a.real.dot d * a.real.dot d ≤ a.real.dot a.real * d.dot d := by
+      change (_ + _ + _) * (_ + _ + _) ≤ (_ + _ + _) * (_ + _ + _)
+      nlinarith [mul_self_nonneg (a.real.x * d.y - a.real.y * d.x), mul_self_nonneg (a.real.y * d.z - a.real.z * d.y),
+        mul_self_nonneg (a.real.z * d.x - a.real.x * d.z)]
+    rw [sub_nonneg, show a.real.dot a.real * (1 / a.real.dot a.real * a.real.dot d * (1 / a.real.dot a.real * a.real.dot d)) =
+      a.real.dot d * a.real.dot d / a.real.dot a.real by field_simp, div_le_iff₀ z]
+    linarith
+
 /-- A revolved conic contains exactly what the conic contains, in terms of the actual distance from the axis. This
 holds even though the kernel takes no square root. -/
 theorem spun_spec {c a : P3} (ha : a.Fit) (q : Conic) (p : V3 ℝ) :
     (Surf.spun c a q).sideAt p =
       let (ρ, h) := V3.aside a (p - c.real)
       SignType.sign (q.xx.val * (ρ * ρ) + q.xy.val * (ρ * h) + q.yy.val * (h * h) + q.x.val * ρ + q.y.val * h + q.o.val) := by
-  have n : 0 ≤ (Surf.turning a q (p - V3.of c : V3 ℝ)).2.2 := by
-    let d : V3 ℝ := p - V3.of c
-    change 0 ≤ d.dot d - (a.dot a).val * ((1 / a.dot a).val * a.real.dot d * ((1 / a.dot a).val * a.real.dot d))
-    have e : (a.dot a).val = a.real.dot a.real := (is_alike.dot (is_real ha) (is_real ha)).2
-    have i : (1 / a.dot a).val = 1 / (a.dot a).val := by
-      rw [(Surd.div_spec (x := 1) (Surd.fit_ofRat 1) (fit_dot ha ha)).2, Surd.val_one]
-    rw [i, e]
-    have sq : ∀ x : V3 ℝ, 0 ≤ x.dot x := fun x => by
-      change 0 ≤ x.x * x.x + x.y * x.y + x.z * x.z; nlinarith [mul_self_nonneg x.x, mul_self_nonneg x.y, mul_self_nonneg x.z]
-    rcases (sq a.real).eq_or_lt with z | z
-    · rw [← z]; simpa using sq d
-    · have l : a.real.dot d * a.real.dot d ≤ a.real.dot a.real * d.dot d := by
-        change (_ + _ + _) * (_ + _ + _) ≤ (_ + _ + _) * (_ + _ + _)
-        nlinarith [mul_self_nonneg (a.real.x * d.y - a.real.y * d.x), mul_self_nonneg (a.real.y * d.z - a.real.z * d.y),
-          mul_self_nonneg (a.real.z * d.x - a.real.x * d.z)]
-      rw [sub_nonneg, show a.real.dot a.real * (1 / a.real.dot a.real * a.real.dot d * (1 / a.real.dot a.real * a.real.dot d)) =
-        a.real.dot d * a.real.dot d / a.real.dot a.real by field_simp, div_le_iff₀ z]
-      linarith
+  have n : 0 ≤ (Surf.turning a q (p - V3.of c : V3 ℝ)).2.2 := aside_sq ha _
   refine (spunSide_spec n).trans (congrArg SignType.sign ?_)
   have key : ∀ r2 ρ h : ℝ, ρ * ρ = r2 → (q.xy.val * h + q.x.val) * ρ + (q.xx.val * r2 + q.yy.val * (h * h) + q.y.val * h + q.o.val) =
       q.xx.val * (ρ * ρ) + q.xy.val * (ρ * h) + q.yy.val * (h * h) + q.x.val * ρ + q.y.val * h + q.o.val := fun _ _ _ e => by rw [e]; ring
@@ -446,6 +484,17 @@ theorem side_spec {s : Surf} (hs : s.Fit) {p : P3} (hp : p.Fit) : s.side p = (s.
     have g : ∀ {x : Surd} {y : ℝ}, Is x y → x.sign = (SignType.sign y : ℤ) := fun i => by rw [Surd.sign_spec i.1, i.2]
     change Surf.spunSide (Surf.turning a q (p - V3.of c)).1.sign (Surf.turning a q (p - V3.of c)).2.1.sign ((Surf.spun c a q).poly p).sign = _
     rw [g t.1, g t.2.1, e, spunSide_int]
+    rfl
+  | lathe c a o x₁ x₂ b =>
+    have t := is_alike.lathed hs.2.1 hs.2.2.1 hs.2.2.2.1 hs.2.2.2.2.1 hs.2.2.2.2.2 (is_alike.sub3 k (is_alike.of3 hs.1))
+    have g : ∀ {x : Surd} {y : ℝ}, Is x y → x.sign = (SignType.sign y : ℤ) := fun i => by rw [Surd.sign_spec i.1, i.2]
+    have x := is_alike.sub (is_alike.mul t.2.2.2.2 t.2.2.2.2) (is_alike.mul (is_alike.mul t.2.2.2.1 t.2.2.2.1) t.2.2.1)
+    have key : ∀ s₁ s₂ : SignType, (if (s₁ : ℤ) < 0 then (1 : ℤ) else (s₂ : ℤ)) = ((if s₁ < 0 then 1 else s₂ : SignType) : ℤ) := by decide
+    change (let t := Surf.lathed a o x₁ x₂ b (p - V3.of c)
+      if Surf.spunSide t.2.2.2.1.sign t.2.2.2.2.sign (t.2.2.2.2 * t.2.2.2.2 - t.2.2.2.1 * t.2.2.2.1 * t.2.2.1).sign < (0 : Int) then 1
+      else Surf.spunSide t.1.sign t.2.1.sign ((Surf.lathe c a o x₁ x₂ b).poly p).sign) = _
+    dsimp only
+    rw [g t.2.2.2.1, g t.2.2.2.2, g x, g t.1, g t.2.1, e, spunSide_int, spunSide_int, key]
     rfl
   | bead m x₁ x₂ a outer =>
     have f := is_alike.beaded (u := x₁) (w := x₂) hs.2.1 hs.2.2.1 hs.2.2.2 (is_alike.sub3 k (is_alike.of3 hs.1))
@@ -569,6 +618,24 @@ theorem sideIv_spec {s : Surf} (hs : s.Fit) {b : V3 Iv} {p : V3 ℝ} (k : b.Rel 
     split_ifs at h with c0 c1 <;> obtain rfl := Option.some.inj h
     · exact in_ _ _ _ (c0.imp (And.imp (hi t.1) (Or.imp neg (hi t.2.1))) (And.imp pos (hi t.2.1)))
     · exact out _ _ _ (c1.imp (And.imp (lo t.1) (Or.imp neg (lo t.2.1))) (And.imp pos (lo t.2.1)))
+  | lathe c a o x₁ x₂ b =>
+    have t := holds_alike.lathed hs.2.1 hs.2.2.1 hs.2.2.2.1 hs.2.2.2.2.1 hs.2.2.2.2.2 (holds_alike.sub3 k (holds_alike.of3 hs.1))
+    have x := holds_alike.sub (holds_alike.mul t.2.2.2.2 t.2.2.2.2) (holds_alike.mul (holds_alike.mul t.2.2.2.1 t.2.2.2.1) t.2.2.1)
+    have lo : ∀ {x : Iv} {y : ℝ}, Iv.Holds x y → 0 < x.lo → SignType.sign y = 1 := fun i l => sign_pos (lt_of_lt_of_le (by exact_mod_cast l) i.1)
+    have hi : ∀ {x : Iv} {y : ℝ}, Iv.Holds x y → x.hi < 0 → SignType.sign y = -1 := fun i l => sign_neg (i.2.trans_lt (by exact_mod_cast l))
+    have in_ : ∀ x y v : SignType, x = -1 ∧ (v = -1 ∨ y = -1) ∨ v = 1 ∧ y = -1 → Surf.spunSide x y v = -1 := by decide
+    have out : ∀ x y v : SignType, x = 1 ∧ (v = -1 ∨ y = 1) ∨ v = 1 ∧ y = 1 → Surf.spunSide x y v = 1 := by decide
+    simp only [Surf.sideIv, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_iff] at h
+    simp only [Surf.sideAt]
+    split_ifs at h with c0 c1 <;> obtain rfl := Option.some.inj h
+    · change _ = (1 : SignType)
+      rcases c0 with c0 | c0
+      · rw [ite_eq_left (by rw [in_ _ _ _ (c0.imp (And.imp (hi t.2.2.2.1) (Or.imp (hi x) (hi t.2.2.2.2))) (And.imp (lo x) (hi t.2.2.2.2)))]; decide)]
+      · rw [out _ _ _ (c0.imp (And.imp (lo t.1) (Or.imp neg (lo t.2.1))) (And.imp pos (lo t.2.1)))]
+        exact ite_self _
+    · change _ = (-1 : SignType)
+      rw [ite_eq_right (by rw [out _ _ _ (c1.1.imp (And.imp (lo t.2.2.2.1) (Or.imp (hi x) (lo t.2.2.2.2))) (And.imp (lo x) (lo t.2.2.2.2)))]; decide)]
+      exact in_ _ _ _ (c1.2.imp (And.imp (hi t.1) (Or.imp neg (hi t.2.1))) (And.imp pos (hi t.2.1)))
   | bead m x₁ x₂ a outer =>
     have f := holds_alike.beaded (u := x₁) (w := x₂) hs.2.1 hs.2.2.1 hs.2.2.2 (holds_alike.sub3 k (holds_alike.of3 hs.1))
     have lo : ∀ {x : Iv} {y : ℝ}, Iv.Holds x y → 0 < x.lo → SignType.sign y = 1 := fun i l => sign_pos (lt_of_lt_of_le (by exact_mod_cast l) i.1)
