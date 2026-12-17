@@ -765,7 +765,7 @@ def halved (f : Face) (c : P3) : Bool :=
 
 /-- Of a saddle as steep both ways, scaled so that it is `high` over its middle: what is over the triangle from the place under
 the middle, by the foot of a side `off` from it (to its left or not), to `t` along that side, `∫₀ᵗ off (far³ - high³) / (off² + t²)`,
-`far² = near² + t²`, `near² = high² + off²` (`sideArea_deriv`). -/
+`far² = near² + t²`, `near² = high² + off²` (`edgeArea_deriv`, `sideArea_spec`). -/
 def sideArea (high off near t : Surd) : Res Val := do
   let signOf := fun (x : Surd) => Surd.ofRat x.sign
   if off.isZero || t.isZero then return (0 : Val)
