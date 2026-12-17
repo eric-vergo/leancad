@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.singular.saddle_drum_cut_level_through_its_saddle
 
-/-- A round drum with a saddle for its top, cut level through the saddle's middle. -/
+/-- A cylindrical drum with a saddle-shaped top, cut horizontally through the saddle's centre. -/
 def solid (_ : Unit) : Res Solid := .ok (saddleDrum ∩ halfSpace zAxis 10)
 
 def volume (_ : Unit) : Val := 640 * π - 128

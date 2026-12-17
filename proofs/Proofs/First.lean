@@ -1,18 +1,38 @@
-/-
-`∫ h √(a h² + b h + c) dh`, which the kernel adds up for what a crossing on a cylinder comes to along a cosine: the closed
-form `Face.rootFirst` answers is one whose slope is `h` times the root.
--/
 import Proofs.Slant
+
+/-!
+# The first moment of a square root of a quadratic
+
+In this file we prove that the closed form `Face.rootFirst` for `∫ h √(a h² + b h + c) dh` is correct: its derivative is
+`h` times the square root. The kernel uses this integral along an intersection curve on a cylinder, with the cosine of
+the angle as the variable of integration.
+
+## Main definitions
+
+* `LeanKernel.first a b c h`: the value of `Face.rootFirst` over the real numbers.
+
+## Main statements
+
+* `LeanKernel.first_deriv`: the derivative of `first` is `h √(a h² + b h + c)` where the quadratic is positive.
+* `LeanKernel.rootFirst_eq`: `Face.rootFirst` computes `first` exactly.
+* `LeanKernel.rootFirst_spec`: the difference of `Face.rootFirst` at two heights is the integral of `h` times the square
+  root between them.
+
+## Tags
+
+integral, square root, quadratic, antiderivative, first moment
+-/
 
 namespace LeanKernel
 open Real
 
-/-- What `rootFirst` is worth, over the real numbers. -/
+/-- `first a b c h` is the value of `Face.rootFirst` over the real numbers. -/
 noncomputable def first (a b c h : ℝ) : ℝ :=
   let r := √(a * h * h + b * h + c)
   if a ≠ 0 then r * r * r / (3 * a) - b / (2 * a) * slant a b c h
   else if b = 0 then r * h * h / 2 else 2 * r * r * r * (3 * b * h - 2 * c) / (15 * b * b)
 
+/-- Where the quadratic is positive, the derivative of `first` is `h` times its square root. -/
 theorem first_deriv {a b c h : ℝ} (pos : 0 < a * h * h + b * h + c) :
     HasDerivAt (first a b c) (h * √(a * h * h + b * h + c)) h := by
   have dq : HasDerivAt (fun h : ℝ => a * h * h + b * h + c) (2 * a * h + b) h := by
@@ -47,7 +67,7 @@ theorem first_deriv {a b c h : ℝ} (pos : 0 < a * h * h + b * h + c) :
     generalize √(a * h * h + b * h + c) = r at *
     field_simp; ring
 
-/-- **The kernel's closed form is `first`,** so its slope is `h` times the root. -/
+/-- The closed form `Face.rootFirst` computes `first` exactly, so its derivative is `h` times the square root. -/
 theorem rootFirst_eq {a b c h : Surd} {s : Val} {a' b' c' h' : ℝ} (ha : a.Eq a') (hb : b.Eq b') (hc : c.Eq c') (hh : h.Eq h')
     (pos : 0 ≤ a' * h' * h' + b' * h' + c') (e : Face.rootFirst a b c h = .ok s) : s.Eq (first a' b' c' h') := by
   unfold Face.rootFirst at e
@@ -76,7 +96,8 @@ theorem rootFirst_eq {a b c h : Surd} {s : Val} {a' b' c' h' : ℝ} (ha : a.Eq a
     exact ((((hr.mul hr).mul hr).div ((eqNat 3).mul ha)).form).sub
       ((hb.div ((eqNat 2).mul ha)).form.mul (rootSum_eq ha hb hc hh pos es))
 
-/-- **What the kernel adds up from one height to another is the integral of `h` times the root between them.** -/
+/-- The difference of `Face.rootFirst` between two heights is the integral of `h` times the square root between them,
+where the quadratic is positive. -/
 theorem rootFirst_spec {a b c lo hi : Surd} {s t : Val} {a' b' c' lo' hi' : ℝ} (ha : a.Eq a') (hb : b.Eq b') (hc : c.Eq c')
     (hl : lo.Eq lo') (hh : hi.Eq hi') (le : lo' ≤ hi') (pos : ∀ x ∈ Set.Icc lo' hi', 0 < a' * x * x + b' * x + c')
     (e : Face.rootFirst a b c lo = .ok s) (f : Face.rootFirst a b c hi = .ok t) :

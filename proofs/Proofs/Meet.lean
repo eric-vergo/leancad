@@ -1,18 +1,37 @@
-/-
-**`Conic.meet` gives where two conics meet out of the axis, and every such place**: at each height the resultant of the two
-squares in `ρ` is nothing; there, where it can, the one root they share is told by them both, and else is a root of one that is
-not alike at every `ρ`.
--/
 import Proofs.Solved
+
+/-!
+# Intersections of two profile conics
+
+This file proves that `Conic.meet` gives the points off the axis where two conics in the `(ρ, H)` plane intersect, and
+every such point. At each height of an intersection, the resultant in `ρ` of the two quadratics is zero. There the
+common root is determined by both quadratics where possible, and otherwise it is a root of one that is not constant
+in `ρ`.
+
+## Main definitions
+
+* `LeanKernel.sq A B C ρ`: the quadratic `A ρ² + B ρ + C`.
+* `LeanKernel.Conic.cv q ρ H`: the conic `q` at distance `ρ` from the axis and height `H`, as a quadratic in `ρ`.
+
+## Main statements
+
+* `LeanKernel.resultant_zero`: the resultant of two quadratics with a common root is zero.
+* `LeanKernel.shared_root`: where the resultant is zero, the root given by both quadratics is a common root.
+* `LeanKernel.meet_spec`: `Conic.meet` gives exactly the intersections of two conics off the axis.
+
+## Tags
+
+conic, resultant, surface of revolution, profile, intersection
+-/
 
 open Polynomial
 
 namespace LeanKernel
 
-/-- `A ρ² + B ρ + C`. -/
+/-- `sq A B C ρ` is the quadratic `A ρ² + B ρ + C`. -/
 def sq (A B C ρ : ℝ) : ℝ := A * ρ ^ 2 + B * ρ + C
 
-/-- Where two squares in `ρ` share a root, their resultant is nothing. -/
+/-- If two quadratics in `ρ` have a common root, their resultant is zero. -/
 theorem resultant_zero {A B C A' B' C' ρ : ℝ} (P : sq A B C ρ = 0) (Q : sq A' B' C' ρ = 0) :
     (A * C' - A' * C) ^ 2 - (A * B' - A' * B) * (B * C' - B' * C) = 0 := by
   unfold sq at P Q
@@ -20,16 +39,16 @@ theorem resultant_zero {A B C A' B' C' ρ : ℝ} (P : sq A B C ρ = 0) (Q : sq A
     (A * B' - A' * B) * B') * P + (-(2 * (A * B' - A' * B) * ρ + (A' * (A * ρ ^ 2 + B * ρ + C) - A * (A' * ρ ^ 2 + B' * ρ + C'))) * A -
     (A * B' - A' * B) * B) * Q
 
-/-- Of two lines in `ρ`, the same. -/
+/-- The same for two linear polynomials in `ρ`. -/
 theorem resultant_lines {B C B' C' ρ : ℝ} (P : sq 0 B C ρ = 0) (Q : sq 0 B' C' ρ = 0) : B * C' - B' * C = 0 := by
   unfold sq at P Q; linear_combination B * Q - B' * P
 
-/-- Where they share a root, it is told by them both. -/
+/-- A common root of two quadratics is determined by both: it is the root of a linear combination of them. -/
 theorem shared {A B C A' B' C' ρ : ℝ} (P : sq A B C ρ = 0) (Q : sq A' B' C' ρ = 0) :
     (A * B' - A' * B) * ρ + (A * C' - A' * C) = 0 := by
   unfold sq at P Q; linear_combination A * Q - A' * P
 
-/-- And what they tell is a root they share, if the resultant is nothing. -/
+/-- Conversely, if the resultant is zero, the root of that linear combination is a common root. -/
 theorem shared_root {A B C A' B' C' : ℝ} (l0 : A * B' - A' * B ≠ 0)
     (R : (A * C' - A' * C) ^ 2 - (A * B' - A' * B) * (B * C' - B' * C) = 0) :
     sq A B C (-((A * C' - A' * C) / (A * B' - A' * B))) = 0 ∧ sq A' B' C' (-((A * C' - A' * C) / (A * B' - A' * B))) = 0 := by
@@ -46,7 +65,7 @@ theorem shared_root {A B C A' B' C' : ℝ} (l0 : A * B' - A' * B ≠ 0)
   · have : (A * B' - A' * B) * v = 0 := by linear_combination A' * e2' - B' * e1
     exact (mul_eq_zero.1 this).resolve_left l0
 
-/-- A conic at `ρ` out of the axis and height `H`, as a square in `ρ`. -/
+/-- `q.cv ρ H` is the conic `q` at distance `ρ` from the axis and height `H`, as a quadratic in `ρ`. -/
 noncomputable def Conic.cv (q : Conic) (ρ H : ℝ) : ℝ :=
   sq q.xx.val (q.xy.val * H + q.x.val) (q.yy.val * H ^ 2 + q.y.val * H + q.o.val) ρ
 
@@ -62,7 +81,7 @@ theorem trim3 {a b c : Surd} (ha : a.Fit) (hb : b.Fit) (hc : c.Fit) :
     simp only [List.mem_cons, List.not_mem_nil, or_false] at m; rcases m with rfl | rfl | rfl <;> assumption)
   exact ⟨t.1, fun H => by rw [t.2.1]; simp; ring⟩
 
-/-- `f g' - f' g`, and its value. -/
+/-- The polynomial `f g' - f' g` is well-formed, and its value is `f g' - f' g` at every point. -/
 theorem cross_spec {f g f' g' : Poly} (hf : f.Fit) (hg : g.Fit) (hf' : f'.Fit) (hg' : g'.Fit) :
     ((f.mul g').sub (f'.mul g)).Fit ∧ ∀ H, ((f.mul g').sub (f'.mul g)).real.eval H =
       f.real.eval H * g'.real.eval H - f'.real.eval H * g.real.eval H := by
@@ -86,8 +105,8 @@ theorem at_val {q : Conic} (hq : q.Fit) {x h : Surd} (hx : x.Fit) (hh : h.Fit) :
     Conic.cv, sq]
   ring
 
-/-- **Where two conics meet out of the axis, `Conic.meet` gives the height and the square of `ρ`**; and every place they meet out
-of it, unless at its height neither is a square or a line in `ρ`. -/
+/-- `Conic.meet` gives the height and the squared distance `ρ²` of points where two conics intersect off the axis. It
+gives every such point, unless at its height neither conic is a nonconstant polynomial in `ρ`. -/
 theorem meet_spec {p q : Conic} (hp : p.Fit) (hq : q.Fit) {l : List (Surd × Surd)} (h : p.meet q = .ok l) :
     (∀ e ∈ l, e.1.Fit ∧ e.2.Fit ∧ ∃ ρ : ℝ, 0 < ρ ∧ ρ ^ 2 = e.2.val ∧ p.cv ρ e.1.val = 0 ∧ q.cv ρ e.1.val = 0) ∧
     (∀ H ρ : ℝ, 0 < ρ → p.cv ρ H = 0 → q.cv ρ H = 0 →
@@ -111,7 +130,7 @@ theorem meet_spec {p q : Conic} (hp : p.Fit) (hq : q.Fit) {l : List (Surd × Sur
   set con := ((Poly.const p.xx).mul (Poly.trim [q.o, q.y, q.yy])).sub ((Poly.const q.xx).mul (Poly.trim [p.o, p.y, p.yy]))
   set low := ((Poly.trim [p.x, p.xy]).mul (Poly.trim [q.o, q.y, q.yy])).sub ((Poly.trim [q.x, q.xy]).mul (Poly.trim [p.o, p.y, p.yy]))
   set left := if (p.xx.isZero && q.xx.isZero) = true then low else (con.mul con).sub (lin.mul low) with hleft
-  -- Its value at a height.
+  -- The value of `left` at a height.
   have fLeft : left.Fit := by rw [hleft]; split_ifs; exacts [fW, fR]
   have vLeft : ∀ H, left.real.eval H = 0 ↔ if (p.xx.isZero && q.xx.isZero) = true then
       (p.xy.val * H + p.x.val) * (q.yy.val * H ^ 2 + q.y.val * H + q.o.val) -
@@ -141,7 +160,7 @@ theorem meet_spec {p q : Conic} (hp : p.Fit) (hq : q.Fit) {l : List (Surd × Sur
   have F := mapM_ok e2
   have mf := fun {x y : Surd} (hx : x.Fit) (hy : y.Fit) => (Surd.mul_fit hx hy).1
   have mv := fun {x y : Surd} (hx : x.Fit) (hy : y.Fit) => Surd.val_mul hx.real hy.real
-  -- The roots of one conic at a height, the other nothing there too.
+  -- The roots in `ρ` of one conic at a height. `Conic.meet` keeps those at which the other conic vanishes too.
   have pick : ∀ (s t : Conic), s.Fit → t.Fit → ∀ (hh : Surd), hh.Fit → ∀ rs, Curve.roots s.xx (s.xy * hh + s.x) (s.at_ 0 hh) = .ok rs →
       (∀ r ∈ rs, r.Fit ∧ s.cv r.val hh.val = 0) ∧
       (¬ (s.xx.val = 0 ∧ s.xy.val * hh.val + s.x.val = 0) → ∀ ρ, s.cv ρ hh.val = 0 → ∃ r ∈ rs, r.val = ρ) := by
@@ -161,7 +180,7 @@ theorem meet_spec {p q : Conic} (hp : p.Fit) (hq : q.Fit) {l : List (Surd × Sur
     · simp [sign_neg k]; linarith
     · simp [k]
     · simp [sign_pos k]; exact k
-  -- The one root told by both, where the part of `ρ` in their difference is not nothing.
+  -- The common root determined by both conics, where the coefficient of `ρ` in their combination is nonzero.
   have told : ∀ hh : Surd, hh.Fit → ¬ (lin.eval hh).isZero = true →
       (-(con.eval hh / lin.eval hh)).Fit ∧ (-(con.eval hh / lin.eval hh)).val =
         -((p.xx.val * (q.yy.val * hh.val ^ 2 + q.y.val * hh.val + q.o.val) - q.xx.val * (p.yy.val * hh.val ^ 2 + p.y.val * hh.val + p.o.val)) /
@@ -241,7 +260,7 @@ theorem meet_spec {p q : Conic} (hp : p.Fit) (hq : q.Fit) {l : List (Surd × Sur
     · generalize hst : (if (p.xx.isZero && (p.xy * hh + p.x).isZero) = true then (q, p) else (p, q)) = st at fy
       have vb : ∀ c : Conic, c.Fit → (c.xy * hh + c.x).val = c.xy.val * hh.val + c.x.val := fun c hc => by
         rw [Surd.val_add, mv hc.2.1 fh]
-      -- The one solved is not alike at every `ρ`, and both are nothing at `ρ`.
+      -- The conic solved for is not constant in `ρ`, and both conics vanish at `ρ`.
       have pf : p.Fit := ⟨pa, pb, pc, pd, pe, pf⟩
       have qf : q.Fit := ⟨qa, qb, qc, qd, qe, qf⟩
       obtain ⟨s, t, est, fs, ft, nd', S0, T0⟩ : ∃ s t : Conic, st = (s, t) ∧ s.Fit ∧ t.Fit ∧

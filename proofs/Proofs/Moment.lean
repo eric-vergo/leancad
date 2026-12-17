@@ -1,27 +1,52 @@
-/-
-`Coedge.moment` on an arc of a circle or an ellipse: half the integral of `x × dx` along it, the arc gone round by
-`c + cos θ u + sin θ w` from one end to the other.
--/
 import Proofs.Angle
 import Proofs.Placed
 import Proofs.Hull
 import Proofs.Over
 
+/-!
+# Moments of edges
+
+This file proves that `Coedge.moment` is half the integral of `x × dx` along an edge, for lines, arcs and whole circles
+and ellipses parametrized by `c + cos θ u + sin θ w`, parabolas, hyperbolas and cubics. It also proves that
+`Face.turnAbout` is the angle an arc turns about an axis, and that `Face.heightTurn` is the integral of the height
+along the axis with respect to that angle.
+
+## Main definitions
+
+* `LeanKernel.V3.deriv`, `LeanKernel.V3.integral`: the derivative and the integral of a vector-valued function, one
+  coordinate at a time.
+* `LeanKernel.round3 o u w t`: the point `o + cos t u + sin t w` of a circle or an ellipse.
+* `LeanKernel.line3 o v t`, `LeanKernel.plane3 o u w f g t`: the points `o + t v` and `o + f t u + g t w`.
+
+## Main statements
+
+* `LeanKernel.moment_round`, `LeanKernel.moment_whole`: `Coedge.moment` on an arc, and on a whole circle or ellipse.
+* `LeanKernel.moment_line`, `LeanKernel.moment_bow`, `LeanKernel.moment_cube`: `Coedge.moment` on a segment, on an
+  arc of a parabola or a hyperbola, and on an arc of a cubic.
+* `LeanKernel.log_eq`: `Val.log` is the natural logarithm.
+* `LeanKernel.turnAbout_round`, `LeanKernel.turnAbout_whole`: `Face.turnAbout` is the angle about the axis.
+* `LeanKernel.heightTurn_round`, `LeanKernel.heightTurn_whole`: `Face.heightTurn` is the integral of the height.
+
+## Tags
+
+moment, line integral, cross product, ellipse, parabola, hyperbola, cubic, area
+-/
+
 namespace LeanKernel
 open Real
 
-/-- The slope of a path of vectors, one coordinate at a time. -/
+/-- `V3.deriv f t` is the derivative of the vector-valued function `f` at `t`, one coordinate at a time. -/
 noncomputable def V3.deriv (f : ℝ → V3 ℝ) (t : ℝ) : V3 ℝ :=
   ⟨_root_.deriv (fun s => (f s).x) t, _root_.deriv (fun s => (f s).y) t, _root_.deriv (fun s => (f s).z) t⟩
 
-/-- Its integral, one coordinate at a time. -/
+/-- `V3.integral f a b` is the integral of the vector-valued function `f` from `a` to `b`, one coordinate at a time. -/
 noncomputable def V3.integral (f : ℝ → V3 ℝ) (a b : ℝ) : V3 ℝ :=
   ⟨∫ t in a..b, (f t).x, ∫ t in a..b, (f t).y, ∫ t in a..b, (f t).z⟩
 
-/-- A vector of closed forms is worth a vector of reals. -/
+/-- `V3.Eq v r` holds when each coordinate of the vector of closed forms `v` denotes the same coordinate of `r`. -/
 def V3.Eq (v : V3 Val) (r : V3 ℝ) : Prop := v.x.Eq r.x ∧ v.y.Eq r.y ∧ v.z.Eq r.z
 
-/-- Round a circle or an ellipse by the angle. -/
+/-- `round3 o u w t` is the point `o + cos t u + sin t w` of a circle or an ellipse. -/
 noncomputable def round3 (o u w : V3 ℝ) (t : ℝ) : V3 ℝ :=
   ⟨o.x + cos t * u.x + sin t * w.x, o.y + cos t * u.y + sin t * w.y, o.z + cos t * u.z + sin t * w.z⟩
 
@@ -31,7 +56,7 @@ theorem deriv_round (o u w : V3 ℝ) (t : ℝ) :
     (((hasDerivAt_cos t).mul_const b).const_add a |>.add ((hasDerivAt_sin t).mul_const c)).deriv.trans (by ring)
   simp only [V3.deriv, round3, d]
 
-/-- One coordinate of `x × dx` round it, integrated. -/
+/-- The integral of one coordinate of `x × dx` along a circle or an ellipse. -/
 theorem round_part (o1 o2 u1 u2 w1 w2 a b : ℝ) :
     ∫ t in a..b, ((o1 + cos t * u1 + sin t * w1) * (-sin t * u2 + cos t * w2) -
       (o2 + cos t * u2 + sin t * w2) * (-sin t * u1 + cos t * w1)) =
@@ -55,15 +80,15 @@ theorem V3.sub_x (a b : V3 ℝ) : (a - b).x = a.x - b.x := rfl
 theorem V3.sub_y (a b : V3 ℝ) : (a - b).y = a.y - b.y := rfl
 theorem V3.sub_z (a b : V3 ℝ) : (a - b).z = a.z - b.z := rfl
 
-/-- Two vectors of exact numbers, the second times a closed form. -/
+/-- A vector of exact numbers plus another times a closed form denotes the corresponding real vector. -/
 theorem of_add_smul {X Y : P3} (hX : X.Fit) (hY : Y.Fit) {S : Val} {σ : ℝ} (hS : S.Eq σ) :
     (V3.of X + V3.smul S (V3.of Y) : V3 Val).Eq (X.real + Y.real.smul σ) :=
   ⟨(Surd.Eq.form ⟨hX.1, rfl⟩).add (hS.mul (Surd.Eq.form ⟨hY.1, rfl⟩)),
    (Surd.Eq.form ⟨hX.2.1, rfl⟩).add (hS.mul (Surd.Eq.form ⟨hY.2.1, rfl⟩)),
    (Surd.Eq.form ⟨hX.2.2, rfl⟩).add (hS.mul (Surd.Eq.form ⟨hY.2.2, rfl⟩))⟩
 
-/-- **`Coedge.moment` on an arc of a circle or an ellipse is half the integral of `x × dx` along it,** gone round from
-the end at the angle `α` by the angle the kernel gives, forwards or back as the face goes. -/
+/-- `Coedge.moment` on an arc of a circle or an ellipse is half the integral of `x × dx` along it, from the end at the
+angle `α` through the angle `Coedge.angle` gives, forwards or backwards according to the orientation of the coedge. -/
 theorem moment_round {g : Curve} {o u w : P3} {x y x' y' : Surd} {uses : List Use} {fwd : Bool} {m : V3 Val}
     (hg : (∃ a r2, g = .circle o a u w r2) ∨ g = .ellipse o u w) (ho : o.Fit) (hu : u.Fit) (hw : w.Fit)
     (hx : x.Fit) (hy : y.Fit) (hx' : x'.Fit) (hy' : y'.Fit)
@@ -115,7 +140,7 @@ theorem moment_round {g : Curve} {o u w : P3} {x y x' y' : Surd} {uses : List Us
       simp only [V3.add_x, V3.add_y, V3.add_z, V3.sub_x, V3.sub_y, V3.sub_z, V3.smul]
       congr 1 <;> ring
 
-/-- Along a line from `o + a v`. -/
+/-- `line3 o v t` is the point `o + t v` of a line. -/
 noncomputable def line3 (o v : V3 ℝ) (t : ℝ) : V3 ℝ := ⟨o.x + t * v.x, o.y + t * v.y, o.z + t * v.z⟩
 
 theorem deriv_line (o v : V3 ℝ) (t : ℝ) : V3.deriv (line3 o v) t = v := by
@@ -123,7 +148,7 @@ theorem deriv_line (o v : V3 ℝ) (t : ℝ) : V3.deriv (line3 o v) t = v := by
     (((hasDerivAt_id' t).mul_const b).const_add a).deriv.trans (by ring)
   simp only [V3.deriv, line3, d]
 
-/-- **`Coedge.moment` on a piece of a line is half the integral of `x × dx` along it**, forwards or back. -/
+/-- `Coedge.moment` on a segment of a line is half the integral of `x × dx` along it, forwards or backwards. -/
 theorem moment_line {o v : P3} {a b : Surd} {uses : List Use} {fwd : Bool} {m : V3 Val} (ho : o.Fit) (hv : v.Fit)
     (ha : a.Fit) (hb : b.Fit) (e : Coedge.moment ⟨⟨.line o v, some (.t a, .t b), uses, none⟩, fwd⟩ = .ok m) :
     let X := line3 o.real v.real
@@ -160,12 +185,12 @@ theorem moment_line {o v : P3} {a b : Surd} {uses : List Use} {fwd : Bool} {m : 
       const]
     congr 1 <;> ring
 
-/-- Along `o + f t u + g t w`. -/
+/-- `plane3 o u w f g t` is the point `o + f t u + g t w` of a plane curve. -/
 noncomputable def plane3 (o u w : V3 ℝ) (f g : ℝ → ℝ) (t : ℝ) : V3 ℝ :=
   ⟨o.x + f t * u.x + g t * w.x, o.y + f t * u.y + g t * w.y, o.z + f t * u.z + g t * w.z⟩
 
-/-- One coordinate of `x × dx` along `o + f u + g w`, integrated: `o` across what it comes to, and `u × w` times the
-integral of `f g' - g f'`. -/
+/-- The integral of one coordinate of `x × dx` along `o + f u + g w`: `o` crossed with the change of position, plus
+`u × w` times the integral of `f g' - g f'`. -/
 theorem plane_part {f g f' g' : ℝ → ℝ} {a b : ℝ} (df : ∀ t ∈ Set.uIcc a b, HasDerivAt f (f' t) t)
     (dg : ∀ t ∈ Set.uIcc a b, HasDerivAt g (g' t) t) (cf : ContinuousOn f' (Set.uIcc a b))
     (cg : ContinuousOn g' (Set.uIcc a b)) (o1 o2 u1 u2 w1 w2 : ℝ) :
@@ -190,7 +215,7 @@ theorem plane_part {f g f' g' : ℝ → ℝ} {a b : ℝ} (df : ∀ t ∈ Set.uIc
     intervalIntegral.integral_eq_sub_of_hasDerivAt df i1, intervalIntegral.integral_eq_sub_of_hasDerivAt dg i2]
   ring
 
-/-- **Half the integral of `x × dx` along `o + f u + g w`**, in closed form. -/
+/-- Half the integral of `x × dx` along `o + f u + g w`, in closed form. -/
 theorem plane_moment {f g f' g' : ℝ → ℝ} {a b : ℝ} (df : ∀ t ∈ Set.uIcc a b, HasDerivAt f (f' t) t)
     (dg : ∀ t ∈ Set.uIcc a b, HasDerivAt g (g' t) t) (cf : ContinuousOn f' (Set.uIcc a b))
     (cg : ContinuousOn g' (Set.uIcc a b)) (o u w : V3 ℝ) :
@@ -202,7 +227,7 @@ theorem plane_moment {f g f' g' : ℝ → ℝ} {a b : ℝ} (df : ∀ t ∈ Set.u
   simp only [P]
   congr 1 <;> ring
 
-/-- **`Val.log` is the logarithm** of a number above nothing. -/
+/-- `Val.log x` is the natural logarithm of `x`, for positive `x`. -/
 theorem log_eq {x : Surd} {v : ℝ} (hx : x.Eq v) (v0 : 0 < v) : (Val.log x).Eq (Real.log v) := by
   have hi : x.inv.Eq v⁻¹ := ⟨(Surd.inv_spec hx.1).1, by rw [(Surd.inv_spec hx.1).2, hx.2]⟩
   have arg := (hx.add hi).div (eqNat 2)
@@ -236,8 +261,8 @@ theorem deriv_plane {o u w : V3 ℝ} {f g : ℝ → ℝ} {f' g' : ℝ} {t : ℝ}
     ((df.mul_const b).const_add a |>.add (dg.mul_const c)).deriv.trans (by ring)
   simp only [V3.deriv, plane3, d]
 
-/-- **`Coedge.moment` on a piece of a parabola or of a hyperbola, `o + t u + t² w` or `o + t u + w / t`, is half the
-integral of `x × dx` along it**, forwards or back; on a hyperbola the piece is on one side of `t = 0`. -/
+/-- `Coedge.moment` on an arc of a parabola `o + t u + t² w` or of a hyperbola `o + t u + w / t` is half the integral of
+`x × dx` along it, forwards or backwards. On a hyperbola, the arc lies on one side of `t = 0`. -/
 theorem moment_bow {o u w : P3} {a b : Surd} {back : Bool} {uses : List Use} {fwd : Bool} {m : V3 Val}
     (ho : o.Fit) (hu : u.Fit) (hw : w.Fit) (ha : a.Fit) (hb : b.Fit) (side : back = true → 0 < a.val * b.val)
     (e : Coedge.moment ⟨⟨.bow o u w back, some (.t a, .t b), uses, none⟩, fwd⟩ = .ok m) :
@@ -251,7 +276,7 @@ theorem moment_bow {o u w : P3} {a b : Surd} {back : Bool} {uses : List Use} {fw
   have eb : b.Eq b.val := ⟨hb, rfl⟩
   set g : ℝ → ℝ := if back then fun t => t⁻¹ else fun t => t ^ 2 with hg
   set g' : ℝ → ℝ := if back then fun t => -(t ^ 2)⁻¹ else fun t => 2 * t with hg'
-  -- Where it is gone along, `t` is not nothing on a hyperbola.
+  -- On a hyperbola, `t` is nonzero along the arc.
   have nz : ∀ t ∈ Set.uIcc a.val b.val, back = true → t ≠ 0 := fun t ht hb' k => by
     have := side hb'; rw [k] at ht
     rcases le_total a.val b.val with l | l
@@ -333,8 +358,8 @@ theorem moment_bow {o u w : P3} {a b : Surd} {back : Bool} {uses : List Use} {fw
     convert R using 2
     rw [I _ _ rfl]
 
-/-- **`Coedge.moment` on a piece of a cubic `o + t² u + t (t² + k) w` is half the integral of `x × dx` along it**,
-forwards or back. -/
+/-- `Coedge.moment` on an arc of a cubic `o + t² u + t (t² + k) w` is half the integral of `x × dx` along it, forwards
+or backwards. -/
 theorem moment_cube {o u w : P3} {a b k : Surd} {uses : List Use} {fwd : Bool} {m : V3 Val}
     (ho : o.Fit) (hu : u.Fit) (hw : w.Fit) (ha : a.Fit) (hb : b.Fit) (hk : k.Fit)
     (e : Coedge.moment ⟨⟨.cube o u w k, some (.t a, .t b), uses, none⟩, fwd⟩ = .ok m) :
@@ -402,8 +427,8 @@ theorem moment_cube {o u w : P3} {a b k : Surd} {uses : List Use} {fwd : Bool} {
     rw [conv, PM]
     exact R
 
-/-- **`Coedge.moment` on a whole circle or ellipse is half the integral of `x × dx` once round it**, forwards or
-back. -/
+/-- `Coedge.moment` on a whole circle or ellipse is half the integral of `x × dx` over one revolution, forwards or
+backwards. -/
 theorem moment_whole {g : Curve} {o u w : P3} {uses : List Use} {fwd : Bool} {m : V3 Val}
     (hg : (∃ a r2, g = .circle o a u w r2) ∨ g = .ellipse o u w) (hu : u.Fit) (hw : w.Fit)
     (e : Coedge.moment ⟨⟨g, none, uses, none⟩, fwd⟩ = .ok m) :
@@ -453,13 +478,14 @@ theorem integral_trig (A B C p q : ℝ) :
     intervalIntegral.integral_const_mul, intervalIntegral.integral_const_mul, integral_cos, integral_sin, smul_eq_mul]
   ring
 
-/-- The height along `a` above `o` of a place on a circle or an ellipse. -/
+/-- The height along `a` above `o` of a point of a circle or an ellipse. -/
 theorem round_height (a o m u w : V3 ℝ) (ℓ t : ℝ) :
     a.dot (round3 m u w t - o) / ℓ = a.dot (m - o) / ℓ + a.dot u / ℓ * cos t + a.dot w / ℓ * sin t := by
   simp only [V3.dot, round3, V3.sub_x, V3.sub_y, V3.sub_z]; ring
 
-/-- **`Face.heightTurn` on an arc of a circle or an ellipse is the integral of the height along `a` (of the length
-`len`) above `o`, over the turn about `a`**: the arc's own turn, the other way if it goes round `a` backwards. -/
+/-- `Face.heightTurn` on an arc of a circle or an ellipse is the integral of the height above `o` along `a`, divided by
+the length `len` of `a`, with respect to the angle about `a`. That angle is the arc's own, negated if the arc turns
+about `a` in the negative direction. -/
 theorem heightTurn_round {g : Curve} {o a m u w : P3} {len x y x' y' : Surd} {ℓ : ℝ} {uses : List Use}
     {tips : Option (P3 × P3)} {fwd : Bool}
     (hg : (∃ b r2, g = .circle m b u w r2) ∨ g = .ellipse m u w) (ho : o.Fit) (ha : a.Fit) (hm : m.Fit) (hu : u.Fit)
@@ -503,8 +529,8 @@ theorem heightTurn_round {g : Curve} {o a m u w : P3} {len x y x' y' : Surd} {�
       · convert (F.form.mul Δ.neg).add Dd.neg.form using 1; ring
       · convert (F.form.mul Δ).add Dd.form using 1; ring
 
-/-- **`Face.turnAbout` on an arc of a circle or an ellipse is its turn about `a`**: the arc's own, the other way if it
-goes round `a` backwards. -/
+/-- `Face.turnAbout` on an arc of a circle or an ellipse is the angle it turns about `a`: the arc's own angle, negated
+if the arc turns about `a` in the negative direction. -/
 theorem turnAbout_round {g : Curve} {a m u w : P3} {x y x' y' : Surd} {uses : List Use} {tips : Option (P3 × P3)}
     {fwd : Bool} (hg : (∃ b r2, g = .circle m b u w r2) ∨ g = .ellipse m u w) (ha : a.Fit) (hu : u.Fit) (hw : w.Fit)
     (hx : x.Fit) (hy : y.Fit) (hx' : x'.Fit) (hy' : y'.Fit) (ua : x.val ^ 2 + y.val ^ 2 = 1)
@@ -530,7 +556,7 @@ theorem turnAbout_round {g : Curve} {a m u w : P3} {x y x' y' : Surd} {uses : Li
       · convert Δ.neg using 1; ring
       · convert Δ using 1; ring
 
-/-- **`Face.turnAbout` on a whole circle or ellipse is a whole turn about `a`**, the one way or the other. -/
+/-- `Face.turnAbout` on a whole circle or ellipse is `±2π`, according to the direction in which it turns about `a`. -/
 theorem turnAbout_whole {g : Curve} {a m u w : P3} {uses : List Use} {tips : Option (P3 × P3)} {fwd : Bool}
     (hg : (∃ b r2, g = .circle m b u w r2) ∨ g = .ellipse m u w) (ha : a.Fit) (hu : u.Fit) (hw : w.Fit) :
     (Face.turnAbout a ⟨⟨g, none, uses, tips⟩, fwd⟩).Eq
@@ -551,8 +577,8 @@ theorem turnAbout_whole {g : Curve} {a m u w : P3} {uses : List Use} {tips : Opt
       · convert tp.neg using 1; ring
       · convert tp using 1; ring
 
-/-- **`Face.heightTurn` on a whole circle or ellipse is the integral of the height along `a` above `o` once round
-`a`**, the one way or the other. -/
+/-- `Face.heightTurn` on a whole circle or ellipse is the integral of the height above `o` along `a` over one revolution
+about `a`, in either direction. -/
 theorem heightTurn_whole {g : Curve} {o a m u w : P3} {len : Surd} {ℓ : ℝ} {uses : List Use}
     {tips : Option (P3 × P3)} {fwd : Bool}
     (hg : (∃ b r2, g = .circle m b u w r2) ∨ g = .ellipse m u w) (ho : o.Fit) (ha : a.Fit) (hm : m.Fit) (hu : u.Fit)

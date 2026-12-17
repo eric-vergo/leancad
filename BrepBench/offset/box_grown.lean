@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.box_grown
 
-/-- A box grown by 1. -/
+/-- A box offset outward by 1. -/
 def solid (_ : Unit) : Res Solid := bench10.grown 1
 
 def volume (_ : Unit) : Val :=

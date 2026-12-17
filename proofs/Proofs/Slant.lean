@@ -1,16 +1,35 @@
-/-
-The area of a surface turned about an axis, its radius the root of a square in the height: the closed form the kernel
-adds up is one whose slope is the root of `a h² + b h + c`, so that the difference of two is the integral between them.
--/
 import LeanKernel.Measure
 import Proofs.Closed
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.InverseDeriv
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 
+/-!
+# Areas of surfaces of revolution
+
+In this file we compute the area of a surface of revolution whose radius is the square root of a quadratic in the
+height. The closed form that the kernel sums has derivative $\sqrt{a h^2 + b h + c}$, so the difference of two values
+is the integral between them.
+
+## Main definitions
+
+* `LeanKernel.slant`: the value of `rootSum` over the real numbers.
+* `LeanKernel.ringed`: the value of `ringTo`.
+
+## Main statements
+
+* `LeanKernel.slant_deriv`: the derivative of `slant` is the square root.
+* `LeanKernel.rootSum_spec`: what the kernel sums from one height to another is the integral of the square root.
+* `LeanKernel.ringTo_spec`: the kernel's sums for a torus are `ringed`.
+
+## Tags
+
+surface of revolution, surface area, antiderivative, torus, closed form
+-/
+
 namespace LeanKernel
 open Real
 
-/-- The part of it that is an arc or a logarithm: its slope is `√|a|` over the root. -/
+/-- The part that is an inverse cosine or a logarithm. Its derivative is `√|a|` divided by the square root. -/
 noncomputable def lean (a b c h : ℝ) : ℝ :=
   let r := √(a * h * h + b * h + c)
   let k := 2 * a * h + b
@@ -18,7 +37,7 @@ noncomputable def lean (a b c h : ℝ) : ℝ :=
   if a < 0 then 1 / 2 * π - arccos (-k / √d)
   else SignType.sign k * arcosh √(if 0 < d then k * k / d else 4 * a * r * r / -d)
 
-/-- What `rootSum` is worth, over the real numbers. -/
+/-- The value of `rootSum` over the real numbers. -/
 noncomputable def slant (a b c h : ℝ) : ℝ :=
   let r := √(a * h * h + b * h + c)
   let d := b * b - 4 * a * c
@@ -136,7 +155,7 @@ theorem lean_deriv {a b c h : ℝ} (pos : 0 < a * h * h + b * h + c) (a0 : a ≠
     rw [root]
     field_simp; linear_combination -ww
 
-/-- **Its slope is the root,** wherever the number under that is above zero. -/
+/-- The derivative of `slant a b c` is the square root, wherever the radicand is positive. -/
 theorem slant_deriv {a b c h : ℝ} (pos : 0 < a * h * h + b * h + c) :
     HasDerivAt (slant a b c) √(a * h * h + b * h + c) h := by
   have dk : HasDerivAt (fun h : ℝ => 2 * a * h + b) (2 * a) h := by
@@ -188,7 +207,7 @@ theorem rootOf_spec {what : String} {x r : Surd} (hx : x.Fit) (h : rootOf what x
     have := Surd.root_spec hx e; exact ⟨this.1, this.2.1⟩
   · simp at h
 
-/-- The same of a closed form. -/
+/-- The analogue of `Surd.Eq` for a closed form. `x.Eq v` holds when `x` is fit and that its value is `v`. -/
 def Val.Eq (x : Val) (v : ℝ) : Prop := x.Fit ∧ x.val = v
 
 theorem Surd.Eq.form {x : Surd} {v : ℝ} (a : x.Eq v) : (Val.ofSurd x).Eq v :=
@@ -216,7 +235,7 @@ theorem acosh_eq {x : Surd} {v : ℝ} (a : x.Eq v) (v1 : 1 ≤ v) : (Val.acosh x
 
 theorem acos_eq {x : Surd} {v : ℝ} (a : x.Eq v) (lo : -1 ≤ v) (hi : v ≤ 1) : (Val.acos x).Eq (arccos v) := by
   have z : ∀ s : SignType, (s : ℤ) < 0 ↔ s = -1 := by decide
-  -- Of a number not below zero.
+  -- We first treat a nonnegative number.
   have up : ∀ {y : Surd} {w : ℝ}, y.Eq w → 0 ≤ w → w ≤ 1 →
       Val.Eq (if y.isZero then Val.ofSurd (Surd.ofRat (1 / 2)) * Val.pi else if y = 1 then 0
         else if y = Surd.ofRat (1 / 2) then Val.ofSurd (Surd.ofRat (1 / 3)) * Val.pi
@@ -263,7 +282,7 @@ theorem root_run {what : String} {x : Surd} {v : ℝ} {α : Type} {f : Surd → 
   | error m => rw [e] at h; exact absurd h (by simp [bind, Except.bind])
   | ok r => rw [e] at h; exact ⟨r, a.2 ▸ rootOf_spec a.1 e, h⟩
 
-/-- **The kernel's closed form is `slant`,** so its slope is the root: whatever it answers, it is the integral. -/
+/-- The kernel's closed form is `slant`, so its derivative is the square root. Whatever it returns is the integral. -/
 theorem rootSum_eq {a b c h : Surd} {s : Val} {a' b' c' h' : ℝ} (ha : a.Eq a') (hb : b.Eq b') (hc : c.Eq c') (hh : h.Eq h')
     (pos : 0 ≤ a' * h' * h' + b' * h' + c') (e : Face.rootSum a b c h = .ok s) : s.Eq (slant a' b' c' h') := by
   have two := eqNat 2
@@ -313,7 +332,7 @@ theorem rootSum_eq {a b c h : Surd} {s : Val} {a' b' c' h' : ℝ} (ha : a.Eq a')
     simp only [lean, an, ite_true]; push_cast; ring
   rename_i an
   have ap : 0 < a' := lt_of_le_of_ne (not_lt.1 an) (Ne.symm a0)
-  -- Either way it is the area cosine of a number not below 1, with the sign of `k`.
+  -- Either way, it is the inverse hyperbolic cosine of a number at least 1, with the sign of `k`.
   have last : ∀ {x : Surd} {v : ℝ}, x.Eq √v → 1 ≤ v → (2 * a' * h' + b' = 0 → v = 1) →
       v = (if 0 < b' * b' - 4 * a' * c' then (2 * a' * h' + b') * (2 * a' * h' + b') / (b' * b' - 4 * a' * c')
         else 4 * a' * √(a' * h' * h' + b' * h' + c') * √(a' * h' * h' + b' * h' + c') / -(b' * b' - 4 * a' * c')) →
@@ -349,7 +368,7 @@ theorem rootSum_eq {a b c h : Surd} {s : Val} {a' b' c' h' : ℝ} (ha : a.Eq a')
     · rw [g, one_le_div dn]; nlinarith [mul_self_nonneg (2 * a' * h' + b')]
     · rw [g, div_eq_one_iff_eq dn.ne']; rw [k] at sq; linarith
 
-/-- **What the kernel adds up from one height to another is the integral of the root between them.** -/
+/-- What the kernel sums from one height to another is the integral of the square root between them. -/
 theorem rootSum_spec {a b c lo hi : Surd} {s t : Val} {a' b' c' lo' hi' : ℝ} (ha : a.Eq a') (hb : b.Eq b') (hc : c.Eq c')
     (hl : lo.Eq lo') (hh : hi.Eq hi') (le : lo' ≤ hi') (pos : ∀ x ∈ Set.Icc lo' hi', 0 < a' * x * x + b' * x + c')
     (e : Face.rootSum a b c lo = .ok s) (f : Face.rootSum a b c hi = .ok t) :
@@ -359,16 +378,16 @@ theorem rootSum_spec {a b c lo hi : Surd} {s t : Val} {a' b' c' lo' hi' : ℝ} (
   · intro x hx; rw [Set.uIcc_of_le le] at hx; exact slant_deriv (pos x hx)
   · exact (by fun_prop : Continuous fun x => √(a' * x * x + b' * x + c')).intervalIntegrable _ _
 
-/-! ### A ring's area and what it adds to the volume, in the turn round its tube -/
+/-! ### A torus's area and its contribution to the volume, by the angle around its tube -/
 
-/-- What `ringTo` is worth. -/
+/-- The value of `ringTo`. -/
 noncomputable def ringed (R r v : ℝ) : ℝ × ℝ :=
   (R * r * v + r * r * sin v, 3 / 2 * R * r * r * v + r * ((R * R + r * r) * sin v + R * r * sin v * cos v / 2))
 
 theorem Val.Eq.add {x y : Val} {v w : ℝ} (a : x.Eq v) (b : y.Eq w) : (x + y).Eq (v + w) :=
   ⟨(Val.add_spec a.1 b.1).1, by rw [(Val.add_spec a.1 b.1).2, a.2, b.2]⟩
 
-/-- **The kernel's two sums are `ringed`,** of which the slopes are the ring's area and its part of `(x - c) · n`, to a
+/-- The kernel's two sums are `ringed`. Their derivatives are the torus's area and its share of `(x - c) · n`, per
 radian about the axis. -/
 theorem ringTo_spec {R r cs sn : Surd} {v : Val} {R' r' t : ℝ} (hR : R.Eq R') (hr : r.Eq r') (hv : v.Eq t) (hc : cs.Eq (cos t))
     (hs : sn.Eq (sin t)) : (Face.ringTo R r v (cs, sn)).1.Eq (ringed R' r' t).1 ∧ (Face.ringTo R r v (cs, sn)).2.Eq (ringed R' r' t).2 ∧

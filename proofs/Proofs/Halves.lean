@@ -1,10 +1,27 @@
-/-
-What a half space has of a box.
-
-The length along one side is a difference of the part of a number above zero, `(t)₊`, at two ends, and each
-integral over the next side makes of that a difference of the next of `(t)₊`, `(t)₊²/2`, `(t)₊³/6`.
--/
 import Mathlib
+
+/-!
+# A box cut by a half-space
+
+In this file we compute the volume of the part of a box that lies in a half-space.
+
+The length along one side is a difference of the positive part $(t)_+$ at the two ends. Each integral over the next
+side turns that into a difference of the next function in the sequence $(t)_+$, $(t)_+^2/2$, $(t)_+^3/6$.
+
+## Main definitions
+
+* `Halves.along f a l h t`: the difference of `f` at the two ends of a side along which the slope is `a`.
+
+## Main statements
+
+* `Halves.length`: the length of the part of a side that lies in a half-line.
+* `Halves.slices`: a measure computed by slices, each of known size.
+* `Halves.volume_half`: the volume of the part of a box that lies in a half-space, whatever the plane's slope.
+
+## Tags
+
+box, half-space, volume, positive part, truncated power
+-/
 
 open MeasureTheory Set
 
@@ -41,7 +58,7 @@ theorem deriv3 : ∀ t, HasDerivAt p3 (p2 t) t := deriv_of cont3 cont2 (fun t h 
   have d := ((((hasDerivAt_id t).mul (hasDerivAt_id t)).mul (hasDerivAt_id t)).div_const 6).congr_of_eventuallyEq e
   convert d using 1; simp [p2, max_eq_left h.le]; ring
 
-/-- The difference of `f` at the two ends of a side, along which `a` is the slope. -/
+/-- The difference of `f` at the two ends of a side along which the slope is `a`. -/
 noncomputable def along (f : ℝ → ℝ) (a l h t : ℝ) : ℝ := (f (t - a * l) - f (t - a * h)) / a
 
 theorem along_cont {f : ℝ → ℝ} (hf : Continuous f) (a l h : ℝ) : Continuous (along f a l h) := by
@@ -51,7 +68,7 @@ theorem along_deriv {f g : ℝ → ℝ} (d : ∀ t, HasDerivAt f (g t) t) (a l h
   have k := fun c => (d (t - c)).comp_sub_const t c
   exact ((k (a * l)).sub (k (a * h))).div_const a
 
-/-- Summed over a side, what the slope makes of `g` is the difference of what `g` is the rise of. -/
+/-- Integrated over a side, `g` along the slope gives the difference of its antiderivative `f` at the two ends. -/
 theorem sum_along {f g : ℝ → ℝ} (d : ∀ t, HasDerivAt f (g t) t) (hg : Continuous g) {a : ℝ} (a0 : a ≠ 0) (l h t : ℝ) :
     ∫ x in l..h, g (t - a * x) = along f a l h t := by
   have k : ∀ x, HasDerivAt (fun x => -(f (t - a * x)) / a) (g (t - a * x)) x := by
@@ -68,7 +85,7 @@ theorem along_nonneg {f g : ℝ → ℝ} (d : ∀ t, HasDerivAt f (g t) t) (hg :
     {l h : ℝ} (lh : l ≤ h) (t : ℝ) : 0 ≤ along f a l h t := by
   rw [← sum_along d hg a0]; exact intervalIntegral.integral_nonneg lh fun _ _ => g0 _
 
-/-- The length of what of a side is in a half line. -/
+/-- The length of the part of a side that lies in a half-line. -/
 theorem length {a : ℝ} (a0 : a ≠ 0) {l h : ℝ} (lh : l ≤ h) (t : ℝ) :
     volume {x | x ∈ Ioc l h ∧ a * x ≤ t} = ENNReal.ofReal (along p1 a l h t) := by
   rcases lt_or_gt_of_ne a0 with n | p
@@ -116,7 +133,7 @@ theorem len_nonneg {a : ℝ} (a0 : a ≠ 0) {l h : ℝ} (lh : l ≤ h) (t : ℝ)
   · exact div_nonneg_of_nonpos (sub_nonpos.2 (mono (by nlinarith))) n.le
   · exact div_nonneg (sub_nonneg.2 (mono (by nlinarith))) p.le
 
-/-- A measure by slices, each of a known size. -/
+/-- A measure computed by slices, each of known size. -/
 theorem slices {α : Type*} [MeasureSpace α] [SFinite (volume : Measure α)] {S : Set (ℝ × α)} (hS : MeasurableSet S) {l h : ℝ} (lh : l ≤ h)
     {g : ℝ → ℝ} (hg : Continuous g) (g0 : ∀ x, 0 ≤ g x) (inside : ∀ x ∈ Ioc l h, volume (Prod.mk x ⁻¹' S) = ENNReal.ofReal (g x))
     (outside : ∀ x ∉ Ioc l h, Prod.mk x ⁻¹' S = ∅) : volume S = ENNReal.ofReal (∫ x in l..h, g x) := by
@@ -128,11 +145,11 @@ theorem slices {α : Type*} [MeasureSpace α] [SFinite (volume : Measure α)] {S
   · rw [indicator_of_mem m, inside x m]
   · rw [indicator_of_notMem m, outside x m, measure_empty]
 
-/-- **The volume of what of a box is in a half space,** whichever way it slopes. -/
+/-- The volume of the part of a box that lies in a half-space, whatever the plane's slope. -/
 theorem volume_half {a b c : ℝ} (a0 : a ≠ 0) (b0 : b ≠ 0) (c0 : c ≠ 0) {l h : Fin 3 → ℝ} (lh : ∀ i, l i ≤ h i) (t : ℝ) :
     volume {p : Fin 3 → ℝ | (∀ i, p i ∈ Ioc (l i) (h i)) ∧ a * p 0 + b * p 1 + c * p 2 ≤ t} =
       ENNReal.ofReal (along (along (along p3 c (l 2) (h 2)) b (l 1) (h 1)) a (l 0) (h 0) t) := by
-  -- In numbers one after another.
+  -- We integrate one coordinate after another.
   let S1 : ℝ → Set (Fin 1 → ℝ) := fun t => {p | p 0 ∈ Ioc (l 2) (h 2) ∧ c * p 0 ≤ t}
   let S2 : ℝ → Set (Fin 2 → ℝ) := fun t => {p | p 0 ∈ Ioc (l 1) (h 1) ∧ p 1 ∈ Ioc (l 2) (h 2) ∧ b * p 0 + c * p 1 ≤ t}
   have v1 : ∀ t, volume (S1 t) = ENNReal.ofReal (along p1 c (l 2) (h 2) t) := by

@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.l_block_grown
 
-/-- An L-shaped plate grown by 1. -/
+/-- An L-shaped plate offset outward by 1. -/
 def solid (_ : Unit) : Res Solid := (lBlock 8).grown 1
 
 def volume (_ : Unit) : Val :=

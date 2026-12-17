@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.scale.villarceau_half_torus_ten_thousand_times_larger
 
-/-- The same, ten thousand times as large. -/
+/-- The half torus cut in two Villarceau circles, ten thousand times as large. -/
 def solid (_ : Unit) : Res Solid := .ok (ring o zAxis 50000 30000 ∩ halfSpace (vec (-3) 0 4) 0)
 
 def volume (_ : Unit) : Val := 45000000000000 * π * π

@@ -1,17 +1,39 @@
-/-
-Which side of a surface a point is on, as the kernel tells it in exact numbers, as it tells it over a whole box by
-enclosures, and as it is over the reals, are one; and a surface carried by a frame holds what was carried.
--/
 import LeanKernel.Solid
 import Proofs.Enclose
+
+/-!
+# Sides of a surface
+
+This file proves that the side of a surface that a point lies on is the same in three computations: in the kernel's
+exact arithmetic, over a whole box by enclosures, and over the reals. It also proves that a surface mapped by a frame
+contains exactly the mapped points.
+
+## Main definitions
+
+* `LeanKernel.Alike R`: the relation `R` between two kinds of number is preserved by arithmetic.
+* `LeanKernel.Surf.Fit`: the numbers that define a surface are fit.
+* `LeanKernel.Surf.sideAt`: the side of a surface that a point lies on, over the reals.
+
+## Main statements
+
+* `LeanKernel.Alike.poly`: a surface's polynomial is the same, whatever arithmetic it is computed in.
+* `LeanKernel.side_spec`: the side that the kernel computes is the side the point lies on.
+* `LeanKernel.sideIv_spec`: what the kernel determines for a whole box holds at each point of it.
+* `LeanKernel.spun_spec`: a revolved conic contains exactly what the conic contains.
+
+## Tags
+
+implicit surface, point classification, exact arithmetic, interval arithmetic, surface of revolution
+-/
 
 namespace LeanKernel
 
 noncomputable instance : Arith ℝ := ⟨Surd.val⟩
 
-/-! ### One polynomial, in numbers of any kind -/
+/-! ### One polynomial, over any kind of number -/
 
-/-- Each number of the one is as `R` says to that of the other, whatever is worked out of them. -/
+/-- `Alike R` states that each number of one kind is related by `R` to the corresponding number of the other, whatever
+is computed from them. -/
 structure Alike {α β : Type} [Arith α] [Arith β] (R : α → β → Prop) : Prop where
   add : ∀ {a b c d}, R a b → R c d → R (a + c) (b + d)
   sub : ∀ {a b c d}, R a b → R c d → R (a - c) (b - d)
@@ -41,7 +63,7 @@ end
 
 def Conic.Fit (q : Conic) : Prop := q.xx.Fit ∧ q.xy.Fit ∧ q.yy.Fit ∧ q.x.Fit ∧ q.y.Fit ∧ q.o.Fit
 
-/-- The numbers a surface is given by are fit. -/
+/-- The numbers that define a surface are fit. -/
 def Surf.Fit : Surf → Prop
   | .plane n d => n.Fit ∧ d.Fit
   | .sphere c r2 => c.Fit ∧ r2.Fit
@@ -83,7 +105,7 @@ theorem Alike.turning (h : Alike R) {a : P3} {q : Conic} (ha : a.Fit) (hq : q.Fi
   exact ⟨h.add (h.mul (h.of hq.2.1) hh) (h.of hq.2.2.2.1), h.add (h.add (h.add (h.mul (h.of hq.1) r2) (h.mul (h.of hq.2.2.1) (h.mul hh hh)))
     (h.mul (h.of hq.2.2.2.2.1) hh)) (h.of hq.2.2.2.2.2), r2⟩
 
-/-- Fit numbers made of fit numbers. -/
+/-- `surd_fit` proves that a value built from well-formed values by the ring operations is well-formed (`Fit`). -/
 syntax "surd_fit" : tactic
 macro_rules | `(tactic| surd_fit) => `(tactic| repeat' (first | assumption | exact Surd.fit_ofRat _ | exact fit_dot ‹_› ‹_› | refine (Surd.div_spec ?_ ?_).1 | refine (Surd.neg_fit ?_).1 | refine (Surd.add_fit ?_ ?_).1 | refine (Surd.sub_fit ?_ ?_).1 | refine (Surd.mul_fit ?_ ?_).1))
 
@@ -116,7 +138,7 @@ theorem Alike.twice (h : Alike R) {c : P3} {r s : Surd} (hc : c.Fit) (hr : r.Fit
   h.add (h.dot (h.sub3 k (h.of3 hc)) (h.sub3 k (h.of3 hc)))
     (h.of (Surd.sub_fit (Surd.mul_fit hr hr).1 (Surd.mul_fit hs hs).1).1)
 
-/-- Five numbers told alike. -/
+/-- Two lists of five numbers, with each corresponding pair related by `R`. -/
 def Five (R : α → β → Prop) (a : α × α × α × α × α) (b : β × β × β × β × β) : Prop :=
   R a.1 b.1 ∧ R a.2.1 b.2.1 ∧ R a.2.2.1 b.2.2.1 ∧ R a.2.2.2.1 b.2.2.2.1 ∧ R a.2.2.2.2 b.2.2.2.2
 
@@ -144,7 +166,7 @@ theorem Alike.husked (h : Alike R) {u v w : P3} {long : Bool} {s : Surd} (hu : u
   · exact h.parallel r (h.mul z z) (Surd.div_spec (fit_dot hw hw) (fit_dot hu hu)).1 (h.of (Surd.mul_fit hs hs).1)
   · exact h.parallel (h.mul z z) r (Surd.div_spec (fit_dot hu hu) (fit_dot hw hw)).1 (h.of (Surd.mul_fit hs hs).1)
 
-/-- Numbers `x + y √m` agree where their parts do. -/
+/-- Numbers `x + y √m` are related when their parts are. -/
 theorem Alike.twin (h : Alike R) {m : α} {n : β} (k : R m n) :
     @Alike (Surf.Twin α) (Surf.Twin β) (Surf.Twin.arith m) (Surf.Twin.arith n) fun a b => R a.x b.x ∧ R a.y b.y :=
   @Alike.mk _ _ (Surf.Twin.arith m) (Surf.Twin.arith n) _ (fun a b => ⟨h.add a.1 b.1, h.add a.2 b.2⟩) (fun a b => ⟨h.sub a.1 b.1, h.sub a.2 b.2⟩)
@@ -188,7 +210,7 @@ theorem Alike.plated (h : Alike R) {u w : P3} {s : Surd} (hu : u.Fit) (hw : w.Fi
   have g := h.sub (h.of (Surd.mul_fit hs hs).1) (h.mul (h.of (fit_inv (Surd.mul_fit (fit_dot n n) (fit_dot hu hu)).1)) (h.mul z z))
   exact ⟨h.parallel (h.mul x x) (h.mul y y) (Surd.div_spec (fit_dot hw hw) (fit_dot hu hu)).1 g, g⟩
 
-/-- **A surface's polynomial is one and the same, in whatever it is worked out.** -/
+/-- A surface's polynomial is the same, whatever arithmetic it is computed in. -/
 theorem Alike.poly (h : Alike R) {s : Surf} (hs : s.Fit) {p : V3 α} {q : V3 β} (k : p.Rel R q) : R (s.poly p) (s.poly q) := by
   have one : (1 : Surd).Fit := Surd.fit_ofRat 1
   have four : (4 : Surd).Fit := Surd.fit_ofRat 4
@@ -253,7 +275,7 @@ theorem Alike.poly (h : Alike R) {s : Surf} (hs : s.Fit) {p : V3 α} {q : V3 β}
     have t := h.shares hs.2.1 hs.2.2.1 hs.2.2.2 (h.sub3 k (h.of3 hs.1))
     exact h.sub t.2.2 (h.mul t.1 t.2.1)
 
-/-- An exact number and the real it is. -/
+/-- `Is x y` states that `x` is a fit exact number and `y` is the real number it denotes. -/
 def Is (x : Surd) (y : ℝ) : Prop := x.Fit ∧ x.val = y
 
 theorem is_alike : Alike Is where
@@ -268,14 +290,15 @@ theorem holds_alike : Alike Iv.Holds where
   mul := Iv.holds_mul
   of h := Iv.ofSurd_spec _ h.real
 
-/-- The point of space an exact one is. -/
+/-- The real point that an exact point denotes. -/
 noncomputable def V3.real (p : P3) : V3 ℝ := ⟨p.x.val, p.y.val, p.z.val⟩
 
 theorem is_real {p : P3} (h : p.Fit) : p.Rel Is p.real := ⟨⟨h.1, rfl⟩, ⟨h.2.1, rfl⟩, ⟨h.2.2, rfl⟩⟩
 
 /-! ### Sides -/
 
-/-- Which side of a surface a point of space is on: -1 within, 1 out, 0 on it. `Surf.side` over the reals. -/
+/-- The side of a surface that a point lies on, which is -1 inside, 1 outside and 0 on it. This is `Surf.side` over
+the reals. -/
 noncomputable def Surf.sideAt (s : Surf) (p : V3 ℝ) : SignType :=
   let v := SignType.sign (s.poly p)
   match s with
@@ -358,12 +381,12 @@ theorem spunSide_spec {p q r2 : ℝ} (h : 0 ≤ r2) :
     · rw [sign_pos p0, sign_pos q0, sign_pos (by linarith : 0 < q + p * r)]
       generalize SignType.sign ((q - p * r) * (q + p * r)) = s; cases s <;> rfl
 
-/-- How far a place `d` is from the line along `a`, and how far along it in lengths of `a`. -/
+/-- The distance of a point `d` from the line along `a`, and its position along that line in units of `a`'s length. -/
 noncomputable def V3.aside (a : P3) (d : V3 ℝ) : ℝ × ℝ :=
   let h := (1 / a.dot a).val * a.real.dot d
   (√(d.dot d - (a.dot a).val * (h * h)), h)
 
-/-- A squared distance from an axis is not below zero. -/
+/-- A squared distance from an axis is nonnegative. -/
 theorem aside_sq {a : P3} (ha : a.Fit) (d : V3 ℝ) :
     0 ≤ d.dot d - (a.dot a).val * ((1 / a.dot a).val * a.real.dot d * ((1 / a.dot a).val * a.real.dot d)) := by
   have e : (a.dot a).val = a.real.dot a.real := (is_alike.dot (is_real ha) (is_real ha)).2
@@ -381,7 +404,9 @@ theorem aside_sq {a : P3} (ha : a.Fit) (d : V3 ℝ) :
     rw [sub_nonneg, show a.real.dot a.real * (1 / a.real.dot a.real * a.real.dot d * (1 / a.real.dot a.real * a.real.dot d)) =
       a.real.dot d * a.real.dot d / a.real.dot a.real by field_simp, div_le_iff₀ z]
     linarith
-/-- **What is in a turned conic is what the conic holds**: of the distance from the axis itself, though the kernel takes no root. -/
+
+/-- A revolved conic contains exactly what the conic contains, in terms of the actual distance from the axis. This
+holds even though the kernel takes no square root. -/
 theorem spun_spec {c a : P3} (ha : a.Fit) (q : Conic) (p : V3 ℝ) :
     (Surf.spun c a q).sideAt p =
       let (ρ, h) := V3.aside a (p - c.real)
@@ -392,13 +417,13 @@ theorem spun_spec {c a : P3} (ha : a.Fit) (q : Conic) (p : V3 ℝ) :
       q.xx.val * (ρ * ρ) + q.xy.val * (ρ * h) + q.yy.val * (h * h) + q.x.val * ρ + q.y.val * h + q.o.val := fun _ _ _ e => by rw [e]; ring
   exact key _ _ _ (Real.mul_self_sqrt n)
 
-/-- A wall's polynomial by how far along its two ways a place is. -/
+/-- A wall's polynomial in terms of a point's coordinates along its two directions. -/
 theorem wall_poly (c v w : P3) (b : Surd) (p : V3 ℝ) : (Surf.wall c v w b).poly p =
     (Surf.flat v w (p - V3.of c) : ℝ × ℝ).2 * (Surf.flat v w (p - V3.of c) : ℝ × ℝ).2 - (Surf.flat v w (p - V3.of c) : ℝ × ℝ).1 *
       (((Surf.flat v w (p - V3.of c) : ℝ × ℝ).1 + b.val) * ((Surf.flat v w (p - V3.of c) : ℝ × ℝ).1 + b.val)) := rfl
 
-/-- **What is on a wall drawn along a cubic is what the cubic passes**, and no more: not the place behind it where its polynomial is
-zero too. -/
+/-- What lies on a wall drawn along a cubic is exactly what the cubic passes through. The points behind it where its
+polynomial is also zero are excluded. -/
 theorem wall_spec (c v w : P3) (b : Surd) (p : V3 ℝ) :
     (Surf.wall c v w b).sideAt p = 0 ↔ ∃ t : ℝ, Surf.flat v w (p - V3.of c) = (t ^ 2, t ^ 3 + b.val * t) := by
   simp only [Surf.sideAt, wall_poly]
@@ -422,7 +447,7 @@ theorem wall_spec (c v w : P3) (b : Surd) (p : V3 ℝ) :
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
       ring
 
-/-- **The side the kernel tells is the side the point is on.** -/
+/-- The side that the kernel computes is the side the point lies on. -/
 theorem side_spec {s : Surf} (hs : s.Fit) {p : P3} (hp : p.Fit) : s.side p = (s.sideAt p.real : ℤ) := by
   have k := is_real hp
   have v := is_alike.poly hs k
@@ -506,7 +531,7 @@ theorem side_spec {s : Surf} (hs : s.Fit) {p : P3} (hp : p.Fit) : s.side p = (s.
     rfl
   | _ => exact e
 
-/-- **What is told of a whole box is so at each point of it.** -/
+/-- What the kernel determines for a whole box holds at each point of it. -/
 theorem sideIv_spec {s : Surf} (hs : s.Fit) {b : V3 Iv} {p : V3 ℝ} (k : b.Rel Iv.Holds p) {w : Bool}
     (h : s.sideIv b = some w) : s.sideAt p = if w then -1 else 1 := by
   have v := holds_alike.poly hs k
@@ -575,7 +600,7 @@ theorem sideIv_spec {s : Surf} (hs : s.Fit) {b : V3 Iv} {p : V3 ℝ} (k : b.Rel 
       · rw [ite_eq_left (e.2.trans_lt (by exact_mod_cast c1))]; rfl
       · rw [pos c1]; simp
     · obtain rfl := Option.some.inj h
-      -- (Where it is below zero its `x` is not.)
+      -- Where it is negative, its `x` is not.
       have n := neg c2
       rw [ite_eq_right (fun l => ?_), n]; · rfl
       have z := sign_eq_neg_one_iff.1 n

@@ -1,14 +1,29 @@
-/-
-`Face.heightCubed`: on an edge on a cubic cylinder, the integral of the height above the cylinder's section over the
-section's parameter, over what the section sweeps, and over its length where how fast it goes is a square.
--/
 import Proofs.Trough
 import Proofs.Over
+
+/-!
+# Integrals along an edge of a cubic cylinder
+
+In this file we prove that `Face.heightCubed` computes, along an edge on a cubic cylinder, three integrals of the
+height above the cross-section's plane: with respect to the cross-section's parameter `t`, with respect to twice the
+area that the cross-section sweeps, and with respect to the arc length. The last is given only where the squared speed
+is a perfect square, so that the length needs no square root. The kernel uses these integrals to measure faces on
+cubic cylinders exactly.
+
+## Main statements
+
+* `LeanKernel.Poly.mul_row`: `Poly.mul` is polynomial multiplication, also when the first factor has trailing zeros.
+* `LeanKernel.heightCubed_cube`: the three integrals `Face.heightCubed` returns on a cubic edge.
+
+## Tags
+
+cubic cylinder, cubic curve, line integral, swept area, arc length
+-/
 
 namespace LeanKernel
 open Real Set
 
-/-- `Poly.mul` where the first may end in zeros. -/
+/-- `Poly.mul` is polynomial multiplication, also when the first factor has trailing zero coefficients. -/
 theorem Poly.mul_row {p q : Poly} (hp : Poly.FitRow p.c) (hq : q.Fit) : (p.mul q).Fit ∧ (p.mul q).real = p.real * q.real := by
   unfold Poly.mul Poly.real
   have := hp
@@ -26,20 +41,24 @@ theorem Poly.mul_row {p q : Poly} (hp : Poly.FitRow p.c) (hq : q.Fit) : (p.mul q
     change _ + Polynomial.X * Poly.row _ = _
     rw [i.2]; unfold Poly.real; ring
 
+/-- The value of a polynomial of degree at most three. -/
 theorem row4 (a0 a1 a2 a3 : Surd) (t : ℝ) :
     (Poly.row [a0, a1, a2, a3]).eval t = a0.val + a1.val * t + a2.val * t ^ 2 + a3.val * t ^ 3 := by
   simp only [Poly.row_cons, Poly.row_nil, Polynomial.eval_add, Polynomial.eval_C, Polynomial.eval_mul,
     Polynomial.eval_X, Polynomial.eval_zero]; ring
 
+/-- Four well-formed coefficients form a well-formed row. -/
 theorem fitRow4 {a0 a1 a2 a3 : Surd} (h0 : a0.Fit) (h1 : a1.Fit) (h2 : a2.Fit) (h3 : a3.Fit) :
     Poly.FitRow [a0, a1, a2, a3] := fun x m => by
   simp only [List.mem_cons, List.not_mem_nil, or_false] at m
   rcases m with rfl | rfl | rfl | rfl <;> assumption
 
-/-- **`Face.heightCubed` on a cubic `o + t² v' + (t³ + k t) w'` of an edge on the cubic cylinder of `v` and `w`**: the
-integral of the height above `c` along the axis over `t`, as the section's `t` goes the way of the surface's; that over
-what the section sweeps, `t⁴ - k t²` times the area of its two ways; and, where the kernel finds how fast the section goes
-a square, the integral of the height over the section's length. -/
+/-- The integrals `Face.heightCubed` returns on an edge `o + t² v' + (t³ + k t) w'` of the cubic cylinder given by
+`v` and `w`. The first is the integral of the height `H t` above `c` along the axis with respect to `t`, with the sign
+of the direction in which the cross-section's `t` runs relative to the surface's. The second is the integral with
+respect to twice the swept area, `H t (t⁴ - k t²)` times the area spanned by the projected vectors `V` and `W`. The
+third, given when the kernel finds the squared speed to be a perfect square, is the integral of the height with
+respect to the arc length of the cross-section. -/
 theorem heightCubed_cube {c v w o v' w' : P3} {k a b : Surd} {e : Coedge} {x y : Surd} {z : Option Surd}
     (hc : c.Fit) (hv : v.Fit) (hw : w.Fit) (ho : o.Fit) (hv' : v'.Fit) (hw' : w'.Fit) (hk : k.Fit) (ha : a.Fit)
     (hb : b.Fit) (hg : e.edge.curve = .cube o v' w' k) (he : e.edge.ends = some (.t a, .t b))
@@ -93,7 +112,7 @@ theorem heightCubed_cube {c v w o v' w' : P3} {k a b : Surd} {e : Coedge} {x y :
     rw [Surd.val_ofRat, Surd.sign_spec (fit_dot fW hw), real_dot fW hw, rW]
     generalize SignType.sign (W.dot w.real) = s; cases s <;> simp
   have WAY := (F e.fwd).mul sgW
-  -- What it sweeps.
+  -- The integral with respect to the swept area.
   have Q2 : Poly.Fit ⟨[0, 0, -k, 0, 1]⟩ := ⟨fun x m => by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at m
       rcases m with rfl | rfl | rfl | rfl | rfl
@@ -114,7 +133,7 @@ theorem heightCubed_cube {c v w o v' w' : P3} {k a b : Surd} {e : Coedge} {x y :
   rw [real_cross fV fW, rV, rW, rU] at CR
   have xv := WAY.mul (show Surd.Eq _ _ from ⟨O.1, O.2⟩)
   have yv := ((F e.fwd).mul CR).mul (show Surd.Eq _ _ from ⟨O2.1, O2.2⟩)
-  -- The length, where the kernel finds how fast the section goes a square.
+  -- The integral with respect to arc length, when the kernel finds the squared speed to be a perfect square.
   have eL := D fW fW
   have eX := D fW fV
   have eVV := D fV fV

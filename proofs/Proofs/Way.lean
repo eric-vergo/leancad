@@ -1,17 +1,37 @@
-/-
-**`Curve.way` is how fast `Curve.point` goes**: on a line, a parabola, a hyperbola, a cubic, a circle and an ellipse, the way the
-kernel gives at a place is the derivative there of the point, as a function of the place.
--/
 import Proofs.At
+
+/-!
+# Tangents and curvature vectors of curves
+
+This file proves that `Curve.way` is the derivative of `Curve.point`. On a line, a parabola, a hyperbola, the kernel's
+cubic, a circle and an ellipse, the tangent the kernel gives at a parameter is the derivative of the point with respect
+to that parameter. It also proves that `Curve.bend` is the derivative of the tangent divided by the squared length of
+the tangent.
+
+## Main definitions
+
+* `LeanKernel.V3.Deriv f v τ`: `v` is the derivative of `f` at `τ`, componentwise.
+
+## Main statements
+
+* `LeanKernel.way_line`, `LeanKernel.way_parabola`, `LeanKernel.way_cube`, `LeanKernel.way_hyperbola`,
+  `LeanKernel.way_ellipse`: the tangent is the derivative of the point.
+* `LeanKernel.bend_parabola`, `LeanKernel.bend_hyperbola`, `LeanKernel.bend_cube`, `LeanKernel.bend_ellipse`: the
+  curvature vector is the derivative of the tangent over the tangent's squared length.
+
+## Tags
+
+curve, tangent, derivative, curvature, parametrization
+-/
 
 namespace LeanKernel
 open Surd
 
-/-- `v` is the derivative of `f` at `τ`, part by part. -/
+/-- `V3.Deriv f v τ` holds when `v` is the derivative of `f` at `τ`, componentwise. -/
 def V3.Deriv (f : ℝ → V3 ℝ) (v : V3 ℝ) (τ : ℝ) : Prop :=
   HasDerivAt (fun s => (f s).x) v.x τ ∧ HasDerivAt (fun s => (f s).y) v.y τ ∧ HasDerivAt (fun s => (f s).z) v.z τ
 
-/-- Of a cubic in `s`. -/
+/-- The derivative of a cubic polynomial in `s`. -/
 theorem poly3 (a b c d s : ℝ) : HasDerivAt (fun s => a + b * s + c * s ^ 2 + d * s ^ 3) (b + 2 * c * s + 3 * d * s ^ 2) s := by
   have := ((((hasDerivAt_id s).const_mul b).const_add a).add ((hasDerivAt_pow 2 s).const_mul c)).add
     ((hasDerivAt_pow 3 s).const_mul d)
@@ -19,7 +39,7 @@ theorem poly3 (a b c d s : ℝ) : HasDerivAt (fun s => a + b * s + c * s ^ 2 + d
   · funext x; simp only [Pi.add_apply, id]
   · norm_num; ring
 
-/-- The cubic `p + s u + s² w + s³ v`, of which the line, the parabola and the kernel's cubic are. -/
+/-- The derivative of the cubic `p + s u + s² w + s³ v`, which covers the line, the parabola and the kernel's cubic. -/
 theorem cubic_deriv (p u w v : V3 ℝ) (s : ℝ) :
     V3.Deriv (fun s => p + u.smul s + w.smul (s ^ 2) + v.smul (s ^ 3)) (u + w.smul (2 * s) + v.smul (3 * s ^ 2)) s := by
   refine ⟨?_, ?_, ?_⟩ <;> [convert poly3 p.x u.x w.x v.x s using 1; convert poly3 p.y u.y w.y v.y s using 1;
@@ -99,7 +119,8 @@ theorem way_hyperbola (hu : u.Fit) (hw : w.Fit) (ht : t.Fit) (t0 : t.val ≠ 0) 
     · exact (((hasDerivAt_id t.val).mul_const u.real.y).const_add c.real.y).add (k.mul_const w.real.y) |>.congr_deriv (by simp)
     · exact (((hasDerivAt_id t.val).mul_const u.real.z).const_add c.real.z).add (k.mul_const w.real.z) |>.congr_deriv (by simp)
 
-/-- Round a circle or an ellipse, by the angle whose cosine and sine the place is. -/
+/-- On a circle or an ellipse, parametrized by the angle whose cosine and sine the parameter gives, the tangent is the
+derivative of the point. -/
 theorem way_ellipse (hu : u.Fit) (hw : w.Fit) {x y : Surd} (hx : x.Fit) (hy : y.Fit) (g : Curve)
     (hg : g = .ellipse c u w ∨ ∃ a r2, g = .circle c a u w r2) {θ : ℝ} (cx : x.val = Real.cos θ) (sy : y.val = Real.sin θ) :
     (g.point (.turn x y)).real = c.real + u.real.smul (Real.cos θ) + w.real.smul (Real.sin θ) ∧
@@ -116,8 +137,8 @@ theorem way_ellipse (hu : u.Fit) (hw : w.Fit) {x y : Surd} (hx : x.Fit) (hy : y.
   · exact ((kc.mul_const u.real.z).const_add c.real.z).add (ks.mul_const w.real.z) |>.congr_deriv (by ring)
 end
 
-/-! **`Curve.bend` is the rate of the way, over the way's length squared**: its part across the way is how fast the way's direction
-turns along the curve's length. -/
+/-! `Curve.bend` is the derivative of the tangent divided by the squared length of the tangent. Its component
+perpendicular to the tangent is the rate at which the tangent direction rotates per unit arc length. -/
 
 section
 variable {c u v w : P3} {t : Surd}

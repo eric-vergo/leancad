@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.fillet.octahedron_all_edges
 
-/-- An octahedron with every edge rounded, four rounds meeting at each corner. -/
+/-- An octahedron with every edge filleted, four fillets meeting at each vertex. -/
 def solid (_ : Unit) : Res Solid := (octahedron 10).opened 2
 
 def volume (_ : Unit) : Val :=

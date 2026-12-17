@@ -1,14 +1,30 @@
-/-
-The closed form the kernel adds up for `∫ √(a h² + b h + c) dh` holds up to where the root is nothing, not only where it is above:
-`slant` goes on without a break there, and where it has no slope is at most two places.
--/
 import Proofs.Slant
 import Mathlib.MeasureTheory.Integral.DivergenceTheorem
+
+/-!
+# The integral of a square root of a quadratic up to its zeros
+
+In this file we prove that the closed form `Face.rootSum` that the kernel evaluates for `∫ √(a h² + b h + c) dh` is
+correct on every interval where the quadratic is nonnegative, including intervals that end where it is zero, not only
+those where it is positive. Its real counterpart `slant` is continuous there, and it fails to be differentiable at no
+more than two points, the zeros of the quadratic.
+
+## Main statements
+
+* `LeanKernel.slant_cont`: `slant` is continuous on an interval where the quadratic is nonnegative.
+* `LeanKernel.zeros_countable`: a nonzero quadratic has only countably many zeros.
+* `LeanKernel.rootSum_ends`: the difference of `Face.rootSum` at two heights is the integral of the square root
+  between them, wherever the quadratic is nonnegative.
+
+## Tags
+
+integral, square root, quadratic, antiderivative, fundamental theorem of calculus
+-/
 
 namespace LeanKernel
 open Real Set MeasureTheory
 
-/-- **`slant` has no break** over heights at which the square is not below nothing. -/
+/-- `slant` is continuous on an interval of heights at which the quadratic under the square root is nonnegative. -/
 theorem slant_cont {a b c lo hi : ℝ} (nn : ∀ x ∈ Icc lo hi, 0 ≤ a * x * x + b * x + c) :
     ContinuousOn (slant a b c) (Icc lo hi) := by
   by_cases a0 : a = 0
@@ -36,7 +52,7 @@ theorem slant_cont {a b c lo hi : ℝ} (nn : ∀ x ∈ Icc lo hi, 0 ≤ a * x * 
   have ap : 0 < a := lt_of_le_of_ne (not_lt.1 an) (Ne.symm a0)
   have sq : ∀ h, (2 * a * h + b) * (2 * a * h + b) = b * b - 4 * a * c + 4 * a * (a * h * h + b * h + c) := fun h => by ring
   by_cases dp : 0 < b * b - 4 * a * c
-  · -- The sign of `2 a h + b` is the same all over, as its square is no less than `d`.
+  · -- The sign of `2 a h + b` is constant on the interval, since its square is at least `d`.
     have k0 : ∀ x ∈ Icc lo hi, 2 * a * x + b ≠ 0 := fun x hx k => by
       have := sq x; rw [k] at this; nlinarith [nn x hx]
     have one : ∀ x ∈ Icc lo hi, 1 ≤ √((2 * a * x + b) * (2 * a * x + b) / (b * b - 4 * a * c)) := fun x hx => by
@@ -66,13 +82,13 @@ theorem slant_cont {a b c lo hi : ℝ} (nn : ∀ x ∈ Icc lo hi, 0 ≤ a * x * 
     refine (ac.const_smul ((SignType.sign (2 * a * x₀ + b) : ℝ))).congr fun x hx => ?_
     show lean a b c x = _
     simp only [lean, an, dp, ite_false, ite_true, same x hx, smul_eq_mul, Pi.smul_apply]
-  · -- Then the square is above nothing everywhere, and `lean` has a slope at each height.
+  · -- Then the quadratic is positive everywhere, and `lean` is differentiable at each height.
     have dn : b * b - 4 * a * c < 0 := lt_of_le_of_ne (not_lt.1 dp) d0
     intro x _
     have pos : 0 < a * x * x + b * x + c := by nlinarith [sq x, mul_self_nonneg (2 * a * x + b)]
     exact (lean_deriv pos a0 d0).continuousAt.continuousWithinAt
 
-/-- A square not nothing is nothing at a few heights only. -/
+/-- A quadratic that is not identically zero has only countably many zeros. -/
 theorem zeros_countable {a b c : ℝ} (n : ¬ (a = 0 ∧ b = 0 ∧ c = 0)) : {x : ℝ | a * x * x + b * x + c = 0}.Countable := by
   open Polynomial in
   have P0 : (C a * X ^ 2 + C b * X + C c : ℝ[X]) ≠ 0 := fun k => n (by
@@ -85,8 +101,8 @@ theorem zeros_countable {a b c : ℝ} (n : ¬ (a = 0 ∧ b = 0 ∧ c = 0)) : {x 
   simp only [Set.mem_ofPred_eq, Polynomial.IsRoot, eval_add, eval_mul, eval_C, eval_pow, eval_X] at hx ⊢
   linear_combination hx
 
-/-- **What the kernel adds up from one height to another is the integral of the root between them,** wherever the square is
-not below nothing: also up to where it is nothing. -/
+/-- The difference of `Face.rootSum` between two heights is the integral of the square root between them, wherever the
+quadratic is nonnegative, also when it is zero at an end. -/
 theorem rootSum_ends {a b c lo hi : Surd} {s t : Val} {a' b' c' lo' hi' : ℝ} (ha : a.Eq a') (hb : b.Eq b') (hc : c.Eq c')
     (hl : lo.Eq lo') (hh : hi.Eq hi') (le : lo' ≤ hi') (nn : ∀ x ∈ Icc lo' hi', 0 ≤ a' * x * x + b' * x + c')
     (e : Face.rootSum a b c lo = .ok s) (f : Face.rootSum a b c hi = .ok t) :

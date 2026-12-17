@@ -1,12 +1,27 @@
-/-
-**`Curve.roots` gives the real roots of `a x² + b x + c`, and all of them**: each it gives is one, and each there is, it gives,
-unless `a` and `b` are both nothing.
--/
 import Proofs.Quadric
+
+/-!
+# Real roots of quadratics
+
+This file proves that `Curve.roots a b c` gives exactly the real roots of `a x² + b x + c`, and that `Curve.turns a b c`
+gives exactly the points `(cos θ, sin θ)` of the unit circle on the line `a cos θ + b sin θ + c = 0`. Every value
+either gives is a solution, and every solution is among them, unless `a` and `b` are both zero.
+
+## Main statements
+
+* `LeanKernel.curve_roots_spec`: `Curve.roots` gives all the real roots of a quadratic, and only those.
+* `LeanKernel.turns_spec`: `Curve.turns` gives all the intersections of the unit circle with a line, and only those.
+
+## Tags
+
+quadratic equation, discriminant, unit circle, line, exact arithmetic
+-/
 
 namespace LeanKernel
 open Surd
 
+/-- `Curve.roots a b c` gives exactly the real roots of `a x² + b x + c`: each value it gives is a root, and each root
+is one it gives, unless `a` and `b` are both zero. -/
 theorem curve_roots_spec {a b c : Surd} (ha : a.Fit) (hb : b.Fit) (hc : c.Fit) {l : List Surd}
     (h : Curve.roots a b c = .ok l) :
     (∀ r ∈ l, r.Fit ∧ a.val * r.val ^ 2 + b.val * r.val + c.val = 0) ∧
@@ -106,8 +121,8 @@ theorem curve_roots_spec {a b c : Surd} (ha : a.Fit) (hb : b.Fit) (hc : c.Fit) {
         · refine ⟨_, List.mem_cons_self .., ?_⟩
           rw [v1]; field_simp; linarith
 
-/-- **`Curve.turns` gives where on the circle `a cos + b sin + c = 0`, and all of it**: each turn it gives is on the circle and
-the line, and each place on both is one it gives, unless `a` and `b` are both nothing. -/
+/-- `Curve.turns a b c` gives exactly the points of the unit circle where `a cos θ + b sin θ + c = 0`: each point it
+gives is on the circle and on the line, and each point on both is one it gives, unless `a` and `b` are both zero. -/
 theorem turns_spec {a b c : Surd} (ha : a.Fit) (hb : b.Fit) (hc : c.Fit) {l : List Curve.At} (h : Curve.turns a b c = .ok l) :
     (∀ t ∈ l, ∃ x y : Surd, t = Curve.At.turn x y ∧ x.Fit ∧ y.Fit ∧ x.val ^ 2 + y.val ^ 2 = 1 ∧ a.val * x.val + b.val * y.val + c.val = 0) ∧
     (¬ (a.val = 0 ∧ b.val = 0) → ∀ X Y : ℝ, X ^ 2 + Y ^ 2 = 1 → a.val * X + b.val * Y + c.val = 0 →
@@ -132,7 +147,7 @@ theorem turns_spec {a b c : Surd} (ha : a.Fit) (hb : b.Fit) (hc : c.Fit) {l : Li
     ⟨mf (neg_fit (mf hc ha)).1 ik.1, by rw [mv (neg_fit (mf hc ha)).1 ik.1, ik.2, val_neg, mv hc ha]; ring⟩
   have m2 : (-(c * b) * (a * a + b * b).inv).Fit ∧ (-(c * b) * (a * a + b * b).inv).val = -(c.val * b.val) / (a.val ^ 2 + b.val ^ 2) :=
     ⟨mf (neg_fit (mf hc hb)).1 ik.1, by rw [mv (neg_fit (mf hc hb)).1 ik.1, ik.2, val_neg, mv hc hb]; ring⟩
-  -- Each place on the line, by how far along it from its foot.
+  -- Each point of the line is the foot of the perpendicular from the origin plus `t` times the direction `(-b, a)`.
   have along : ∀ X Y : ℝ, a.val * X + b.val * Y + c.val = 0 → ∃ t, X = -(c.val * a.val) / (a.val ^ 2 + b.val ^ 2) - b.val * t ∧
       Y = -(c.val * b.val) / (a.val ^ 2 + b.val ^ 2) + a.val * t :=
     fun X Y e => ⟨(a.val * Y - b.val * X) / (a.val ^ 2 + b.val ^ 2), by field_simp; linear_combination a.val * e,
@@ -142,7 +157,7 @@ theorem turns_spec {a b c : Surd} (ha : a.Fit) (hb : b.Fit) (hc : c.Fit) {l : Li
       c.val ^ 2 / (a.val ^ 2 + b.val ^ 2) + (a.val ^ 2 + b.val ^ 2) * t ^ 2 := fun t => by field_simp; ring
   have line : ∀ t : ℝ, a.val * (-(c.val * a.val) / (a.val ^ 2 + b.val ^ 2) - b.val * t) +
       b.val * (-(c.val * b.val) / (a.val ^ 2 + b.val ^ 2) + a.val * t) + c.val = 0 := fun t => by field_simp; ring
-  -- On the circle, a place `t` along the line from its foot has `(a² + b²)² t² = a² + b² - c²`.
+  -- The point with parameter `t` lies on the unit circle exactly when `(a² + b²)² t² = a² + b² - c²`.
   have on : ∀ t : ℝ, (-(c.val * a.val) / (a.val ^ 2 + b.val ^ 2) - b.val * t) ^ 2 +
       (-(c.val * b.val) / (a.val ^ 2 + b.val ^ 2) + a.val * t) ^ 2 = 1 ↔
       ((a.val ^ 2 + b.val ^ 2) * t) ^ 2 = a.val ^ 2 + b.val ^ 2 - c.val ^ 2 := fun t => by

@@ -1,18 +1,36 @@
-/-
-**`squared` finds an ellipse's own half axes**: what it gives of two half axes `u` and `w` is them turned together by an angle,
-`u cos + w sin` and `w cos - u sin`, which draw the same ellipse; square to each other, and the longer first.
--/
 import Proofs.Quadratic
+
+/-!
+# The principal semi-axes of an ellipse
+
+This file proves that `squared` finds the principal semi-axes of an ellipse. Given two conjugate semi-axes `u` and `w`,
+it returns both rotated together by an angle, `u cos + w sin` and `w cos - u sin`. These trace the same ellipse, are
+perpendicular to each other, and the longer comes first.
+
+## Main definitions
+
+* `LeanKernel.Squared u w U W`: `U` and `W` are `u` and `w` rotated together, perpendicular, the longer first.
+
+## Main statements
+
+* `LeanKernel.Squared.same`: semi-axes rotated together trace the same ellipse.
+* `LeanKernel.squared_spec`: `squared` returns the principal semi-axes, the longer first.
+
+## Tags
+
+ellipse, principal axes, conjugate diameters, semi-axis
+-/
 
 namespace LeanKernel
 open Surd
 
-/-- Two half axes turned together, square to each other, the longer first. -/
+/-- `Squared u w U W` holds when `U` and `W` are the semi-axes `u` and `w` rotated together by an angle,
+perpendicular to each other, with `U` the longer. -/
 def Squared (u w U W : V3 ℝ) : Prop :=
   ∃ co si : ℝ, co ^ 2 + si ^ 2 = 1 ∧ U = u.smul co + w.smul si ∧ W = w.smul co - u.smul si ∧ U.dot W = 0 ∧
     W.dot W ≤ U.dot U
 
-/-- Half axes turned together draw the same ellipse: each point of the one is a point of the other. -/
+/-- Semi-axes rotated together trace the same ellipse: each point of one is a point of the other. -/
 theorem Squared.same {u w U W : V3 ℝ} (h : Squared u w U W) {c s : ℝ} (cs : c ^ 2 + s ^ 2 = 1) :
     ∃ c' s' : ℝ, c' ^ 2 + s' ^ 2 = 1 ∧ u.smul c + w.smul s = U.smul c' + W.smul s' := by
   obtain ⟨co, si, one, rfl, rfl, -, -⟩ := h
@@ -22,7 +40,8 @@ theorem Squared.same {u w U W : V3 ℝ} (h : Squared u w U W) {c s : ℝ} (cs : 
   · linear_combination -(c * u.y + s * w.y) * one
   · linear_combination -(c * u.z + s * w.z) * one
 
-/-- The longer first keeps them so: turned a quarter more, where the second is the longer. -/
+/-- Putting the longer semi-axis first preserves `Squared`: when the second is longer, the pair is rotated by a further
+quarter turn. -/
 theorem squared_longer {u w U W : V3 ℝ} {co si : ℝ} (one : co ^ 2 + si ^ 2 = 1) (hU : U = u.smul co + w.smul si)
     (hW : W = w.smul co - u.smul si) (o : U.dot W = 0) (swap : Bool) (hs : swap = true → U.dot U < W.dot W)
     (hn : swap = false → W.dot W ≤ U.dot U) :
@@ -43,7 +62,7 @@ theorem shorter {U W : P3} (hU : U.Fit) (hW : W.Fit) :
   · simp [k]; linarith
   · simp [sign_pos k]; linarith
 
-/-- Kept or turned a quarter, by which is the longer. -/
+/-- The pair, kept or rotated by a quarter turn according to which is longer, satisfies `Squared`. -/
 theorem longer_spec {U W : P3} (hU : U.Fit) (hW : W.Fit) {u w : V3 ℝ} {co si : ℝ} (one : co ^ 2 + si ^ 2 = 1)
     (eU : U.real = u.smul co + w.smul si) (eW : W.real = w.smul co - u.smul si) (o : U.real.dot W.real = 0) {A B : P3}
     (h : (if (U.dot U - W.dot W).sign < 0 then (W, -U) else (U, W)) = (A, B)) : A.Fit ∧ B.Fit ∧ Squared u w A.real B.real := by
@@ -57,7 +76,7 @@ theorem longer_spec {U W : P3} (hU : U.Fit) (hW : W.Fit) {u w : V3 ℝ} {co si :
     simp only [Bool.false_eq_true, ite_false] at this
     exact ⟨hU, hW, this⟩
 
-/-- **What `squared` gives of an ellipse's two half axes is its own half axes, the longer first.** -/
+/-- `squared` returns the principal semi-axes of the ellipse with conjugate semi-axes `u` and `w`, the longer first. -/
 theorem squared_spec {u w U W : P3} (hu : u.Fit) (hw : w.Fit) (h : squared u w = .ok (U, W)) :
     U.Fit ∧ W.Fit ∧ Squared u.real w.real U.real W.real := by
   unfold squared at h

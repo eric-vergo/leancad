@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.shell.cone_open_base
 
-/-- A cone shelled open at its base, its apex moved in. -/
+/-- A cone shelled open at its base, its apex moved inward. -/
 def solid (_ : Unit) : Res Solid := (frustum o (vec 0 0 8) 6 0).shell 1 (facing (-zAxis) 0)
 
 def volume (_ : Unit) : Val :=

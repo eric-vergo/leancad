@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.feature.pad_down_to_cylinder
 
--- (Run on down to the axis, inside the cylinder.)
+-- The pad is extended down to the axis, inside the cylinder.
 /-- A square pad extruded down to a cylinder. -/
 def solid (_ : Unit) : Res Solid :=
   .ok (Solid.cylinder (vec (-20) 0 0) (vec 20 0 0) 10 ∪ block (vec (-3) (-3) 0) (vec 3 3 15))

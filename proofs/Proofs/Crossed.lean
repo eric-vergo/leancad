@@ -1,26 +1,58 @@
-/-
-`Along.meets`: what a surface comes to along a crossing, `A + B w` where `w² = D`, so that it is nothing on the crossing just
-where `A² - B² D` is.
--/
 import Proofs.Meets
 import Proofs.Swing
 import Proofs.Slant
 
+/-!
+# Following an intersection curve on a cylinder or a cone
+
+In this file we prove the facts the kernel relies on when it follows an intersection curve `Along` of a circular
+cylinder or cone with a quadric. At the angle `θ` about the axis, the curve lies at the height `m ± √D` along the axis,
+where the mean `m` and the radicand `D` are polynomials in `cos θ` and `sin θ`. A further surface evaluated along
+the curve is `A + B w` with `w² = D`, so the curve meets that surface exactly where `A² - B² D` is zero and `D` is
+nonnegative; this is how `Along.meets` finds the intersection points exactly. We also prove that `Along.at` evaluates
+the curve, that `Along.backs` finds the angles where its two roots coincide, and that `Along.way` is its tangent.
+
+## Main definitions
+
+* `LeanKernel.WAt`, `LeanKernel.Wed.At`: the value of a polynomial in `w` whose coefficients are `Turned`s.
+* `LeanKernel.Along.Fit`: the coefficients of the curve are well-formed.
+* `LeanKernel.Along.meanAt`, `LeanKernel.Along.underAt`, `LeanKernel.Along.pointAt`: the mean, the radicand and the
+  point of the curve at a given angle.
+* `LeanKernel.turnAt`: the cosine and sine of an angle, in terms of the tangent of half the angle.
+
+## Main statements
+
+* `LeanKernel.split_spec`: `Wed.split` reduces a polynomial in `w` with `w² = d` to `A + B w`.
+* `LeanKernel.onTurn_spec`: a surface evaluated along the curve is `A + B w`.
+* `LeanKernel.meets_spec`: the curve meets a surface exactly where `A² - B² D = 0` and `D ≥ 0`.
+* `LeanKernel.at_spec`: `Along.at` is the point at `w = √D` on the higher root and at `w = -√D` on the lower root.
+* `LeanKernel.backs_sound`, `LeanKernel.backs_complete`: `Along.backs` finds the angles where the two roots coincide,
+  and leaves none out.
+* `LeanKernel.way_spec`, `LeanKernel.way_spec_cone`: `Along.way` is a multiple of the derivative of the curve with
+  respect to the angle, pointing counter-clockwise along the higher root and back along the lower root.
+
+## Tags
+
+intersection curve, cylinder, cone, quadric, radicand, tangent half-angle substitution, derivative
+-/
+
 namespace LeanKernel
 open Polynomial
 
-/-- A row of `Turned`s as a polynomial in `w`, and what it comes to at `t` and `w`. -/
+/-- `WAt t w l x` holds when the list `l` of `Turned`s, read as the coefficients of a polynomial in `w`, has the value
+`x` at the parameter `t` and at `w`. -/
 def WAt (t w : ℝ) : List Turned → ℝ → Prop
   | [], x => x = 0
   | c :: l, x => ∃ y z, Turned.At t c y ∧ WAt t w l z ∧ x = y + w * z
 
-/-- What a `Wed` comes to at `t` and `w`. -/
+/-- `a.At t w x` holds when the `Wed` `a` has the value `x` at the parameter `t` and at `w`. -/
 def Wed.At (t w : ℝ) (a : Wed) (x : ℝ) : Prop := WAt t w a.c x
 
+/-- `Wed.zero` has the value zero at every parameter. -/
 theorem zero_at (t : ℝ) : Turned.At t Wed.zero 0 :=
   ⟨⟨fun _ m => by simp [Wed.zero] at m, fun _ m => by simp [Wed.zero] at m⟩, by simp [Wed.zero, Poly.real]⟩
 
-/-- Two rows number by number, by a way of putting two together that goes through `w`. -/
+/-- Combining two coefficient lists term by term, with an operation that is additive in `w`, combines their values. -/
 theorem zip_at {t w : ℝ} {F : Turned → Turned → Turned} {g : ℝ → ℝ → ℝ}
     (hF : ∀ {a b x y}, Turned.At t a x → Turned.At t b y → Turned.At t (F a b) (g x y))
     (hg : ∀ a b c d, g (a + w * b) (c + w * d) = g a c + w * g b d) (h0 : g 0 0 = 0) :
@@ -44,6 +76,7 @@ theorem zip_at {t w : ℝ} {F : Turned → Turned → Turned} {g : ℝ → ℝ �
       obtain ⟨y0, z', hd, hz', rfl⟩ := hm
       exact ⟨g x0 y0, g z z', hF hc hd, zip_at hF hg h0 hz hz', hg _ _ _ _⟩
 
+/-- Multiplying every coefficient by `c` multiplies the value by the value of `c`. -/
 theorem map_at {t w : ℝ} {c : Turned} {v : ℝ} (hc : Turned.At t c v) :
     ∀ {m : List Turned} {y : ℝ}, WAt t w m y → WAt t w (m.map (c * ·)) (v * y)
   | [], y, h => by simp only [WAt] at h; subst h; simp [WAt]
@@ -51,6 +84,7 @@ theorem map_at {t w : ℝ} {c : Turned} {v : ℝ} (hc : Turned.At t c v) :
     obtain ⟨y0, z, hd, hz, rfl⟩ := h
     exact ⟨v * y0, v * z, (turned_alike t).mul hc hd, map_at hc hz, by ring⟩
 
+/-- The value of a `Wed` respects addition, subtraction, multiplication and constants. -/
 theorem wed_alike (t w : ℝ) : Alike (Wed.At t w) where
   add h k := zip_at (turned_alike t).add (fun _ _ _ _ => by ring) (by ring) h k
   sub h k := zip_at (turned_alike t).sub (fun _ _ _ _ => by ring) (by ring) h k
@@ -68,7 +102,7 @@ theorem wed_alike (t w : ℝ) : Alike (Wed.At t w) where
       convert this using 1; ring
   of hx := ⟨_, 0, (turned_alike t).of hx, rfl, by simp⟩
 
-/-- **`Wed.split` is the polynomial in `w` where `w² = d`**: `A + B w`. -/
+/-- `Wed.split` reduces a polynomial in `w`, with `w² = d`, to the form `A + B w`. -/
 theorem split_spec {t w : ℝ} {D : Turned} {d : ℝ} (hD : Turned.At t D d) (hw : w ^ 2 = d) :
     ∀ {l : List Turned} {x : ℝ}, WAt t w l x →
       ∃ α β, Turned.At t (Wed.split ⟨l⟩ D).1 α ∧ Turned.At t (Wed.split ⟨l⟩ D).2 β ∧ x = α + β * w
@@ -79,24 +113,24 @@ theorem split_spec {t w : ℝ} {D : Turned} {d : ℝ} (hD : Turned.At t D d) (hw
     refine ⟨y + d * β, α, (turned_alike t).add hc ((turned_alike t).mul hD hB), hA, ?_⟩
     rw [← hw]; ring
 
-/-- A crossing's numbers, well made. -/
+/-- The coefficients of the intersection curve `a` are well-formed. -/
 def Along.Fit (a : Along) : Prop :=
   V3.Fit a.c ∧ V3.Fit a.k ∧ V3.Fit a.e ∧ V3.Fit a.f ∧
   a.mean.1.Fit ∧ a.mean.2.1.Fit ∧ a.mean.2.2.1.Fit ∧ a.mean.2.2.2.1.Fit ∧ a.mean.2.2.2.2.1.Fit ∧ a.mean.2.2.2.2.2.Fit ∧
   (∀ p q r, a.root = some (p, q, r) → p.Fit ∧ q.Fit ∧ r.Fit) ∧ (∀ h, a.flare = some h → h.Fit)
 
-/-- Its mean at the turn `(X, Y)`. -/
+/-- The mean height `m` of the curve at the angle with cosine `X` and sine `Y`. -/
 noncomputable def Along.meanAt (a : Along) (X Y : ℝ) : ℝ :=
   a.mean.1.val + a.mean.2.1.val * X + a.mean.2.2.1.val * Y + a.mean.2.2.2.1.val * X * X + a.mean.2.2.2.2.1.val * Y * Y +
     a.mean.2.2.2.2.2.val * X * Y
 
-/-- What is under its root at the turn `(X, Y)`. -/
+/-- The radicand `D` of the curve at an angle with cosine `X`. It is zero when the curve has a single root. -/
 noncomputable def Along.underAt (a : Along) (X : ℝ) : ℝ :=
   match a.root with
   | some (p, q, r) => p.val * X * X + q.val * X + r.val
   | none => 0
 
-/-- Its point at the turn `(X, Y)`, `w` from its mean. -/
+/-- The point of the curve at the angle with cosine `X` and sine `Y`, at the height `w` above the mean. -/
 noncomputable def Along.pointAt (a : Along) (X Y w : ℝ) : V3 ℝ :=
   let z := a.meanAt X Y + w
   let one := fun (c e f k : Surd) => match a.flare with
@@ -104,13 +138,14 @@ noncomputable def Along.pointAt (a : Along) (X Y w : ℝ) : V3 ℝ :=
     | some h => c.val + z * (e.val * X + f.val * Y + h.val * k.val)
   ⟨one a.c.x a.e.x a.f.x a.k.x, one a.c.y a.e.y a.f.y a.k.y, one a.c.z a.e.z a.f.z a.k.z⟩
 
-/-- The turn of the tangent `t` of half the angle, from `e` or, `far`, from `-e`. -/
+/-- The cosine and sine of the angle whose half has tangent `t`, measured from `e`, or from `-e` when `far` holds. -/
 noncomputable def turnAt (far : Bool) (t : ℝ) : ℝ × ℝ :=
   let k : ℝ := if far then -1 else 1
   (k * (1 - t ^ 2) / (1 + t ^ 2), k * (2 * t) / (1 + t ^ 2))
 
-/-- **What a surface comes to along a crossing** (`Along.onTurn`, `Wed.split`): at the tangent `t` and `w` from the mean,
-`w²` what is under the root there, it is `A + B w`, of the two polynomials in `t` it gives. -/
+/-- A surface evaluated along the curve by `Along.onTurn` and `Wed.split` is `A + B w`, where `A` and `B` are the two
+rational functions of the half-angle tangent `t` that they return, and `w` is the height above the mean, with
+`w² = D`. -/
 theorem onTurn_spec {a : Along} (ha : a.Fit) {s : Surf} (hs : s.Fit) (far : Bool) (t w : ℝ)
     (hw : w ^ 2 = a.underAt (turnAt far t).1) :
     Turned.At t (a.onTurn far).2 (a.underAt (turnAt far t).1) ∧
@@ -190,12 +225,13 @@ theorem onTurn_spec {a : Along} (ha : a.Fit) {s : Surf} (hs : s.Fit) (far : Bool
   obtain ⟨α, β, hA, hB, e⟩ := split_spec hD hw (W.poly hs P)
   exact ⟨α, β, hA, hB, e.symm⟩
 
+/-- A `Turned` has at most one value at a given parameter. -/
 theorem Turned.At.unique {t x y : ℝ} {a : Turned} (h : a.At t x) (k : a.At t y) : x = y := by
   have p0 : (1 + t ^ 2) ^ a.k ≠ 0 := by positivity
   exact mul_right_cancel₀ p0 (h.2.symm.trans k.2)
 
-/-- **Where a surface meets a crossing** (`Along.meets`): at the tangent `t`, the crossing has a point in the surface just
-where `A² - B² D` is nothing there and `D` is not below nothing, `w = ± √D` from its mean. -/
+/-- At the half-angle tangent `t`, the curve has a point on the surface exactly when `A² - B² D` is zero and `D` is
+nonnegative there. The point is at the height `w = ±√D` above the mean. This is the test that `Along.meets` uses. -/
 theorem meets_spec {a : Along} (ha : a.Fit) {s : Surf} (hs : s.Fit) (far : Bool) (t : ℝ) {r : ℝ}
     (hR : Turned.At t (((s.poly (α := Wed) (a.onTurn far).1).split (a.onTurn far).2).1 *
       ((s.poly (α := Wed) (a.onTurn far).1).split (a.onTurn far).2).1 -
@@ -204,7 +240,7 @@ theorem meets_spec {a : Along} (ha : a.Fit) {s : Surf} (hs : s.Fit) (far : Bool)
     (∃ w, w ^ 2 = a.underAt (turnAt far t).1 ∧ s.poly (a.pointAt (turnAt far t).1 (turnAt far t).2 w) = 0) ↔
       r = 0 ∧ 0 ≤ a.underAt (turnAt far t).1 := by
   have T := turned_alike t
-  -- At any `w` on it, what `R` comes to is `α² - β² d`.
+  -- At any `w` on the curve, the value of `R` is `α² - β² d`.
   have val : ∀ w, w ^ 2 = a.underAt (turnAt far t).1 → ∃ α β, r = α ^ 2 - β ^ 2 * a.underAt (turnAt far t).1 ∧
       α + β * w = s.poly (a.pointAt (turnAt far t).1 (turnAt far t).2 w) ∧
       ∀ w', w' ^ 2 = a.underAt (turnAt far t).1 → α + β * w' = s.poly (a.pointAt (turnAt far t).1 (turnAt far t).2 w') := by
@@ -233,8 +269,8 @@ theorem meets_spec {a : Along} (ha : a.Fit) {s : Surf} (hs : s.Fit) (far : Bool)
       · have h2 : (-α / β) ^ 2 = d := by field_simp; linarith
         rw [← all _ h2]; field_simp; ring
 
-/-- **`Along.at` is the point `w` from the mean, `w = √D` on the higher root and `-√D` on the lower**, so that `meets_spec`
-is about the kernel's own points. -/
+/-- `Along.at` is the point at the height `w` above the mean, with `w = √D` on the higher root and `w = -√D` on the
+lower one. So `meets_spec` is about the points the kernel actually computes. -/
 theorem at_spec {a : Along} (ha : a.Fit) {x y : Surd} (hx : x.Fit) (hy : y.Fit) {high : Bool} {p : P3}
     (h : a.at x y high = some p) : ∃ w, w ^ 2 = a.underAt x.val ∧ (high = true → 0 ≤ w) ∧ (high = false → w ≤ 0) ∧
       p.real = a.pointAt x.val y.val w := by
@@ -247,7 +283,7 @@ theorem at_spec {a : Along} (ha : a.Fit) {x y : Surd} (hx : x.Fit) (hy : y.Fit) 
     (((((show n.Eq _ from ⟨h1, rfl⟩).add ((show mx.Eq _ from ⟨h2, rfl⟩).mul X)).add ((show my.Eq _ from ⟨h3, rfl⟩).mul Y)).add
       (((show xx.Eq _ from ⟨h4, rfl⟩).mul X).mul X)).add (((show yy.Eq _ from ⟨h5, rfl⟩).mul Y).mul Y)).add
       (((show xy.Eq _ from ⟨h6, rfl⟩).mul X).mul Y)
-  -- The root, and the height it is at.
+  -- The square root of the radicand, and the height it gives.
   obtain ⟨w, ww, hw, hsq, wp, wn⟩ : ∃ (w : Surd) (wv : ℝ), w.Eq wv ∧ wv ^ 2 = Along.underAt ⟨c, kk, e, f, (n, mx, my, xx, yy, xy), root, flare⟩ x.val ∧
       0 ≤ wv ∧ (if root.isNone then some 0 else (Along.under ⟨c, kk, e, f, (n, mx, my, xx, yy, xy), root, flare⟩ x y).1.root?) = some w := by
     rcases root with _ | ⟨P, Q, R⟩
@@ -288,7 +324,7 @@ theorem at_spec {a : Along} (ha : a.Fit) {x y : Surd} (hx : x.Fit) (hy : y.Fit) 
         | exact ((show _ from ⟨hc.2.1, rfl⟩ : c.y.Eq _).add (Z.mul (((X.mul ⟨he.2.1, rfl⟩).add (Y.mul ⟨hf.2.1, rfl⟩)).add (H.mul ⟨hk.2.1, rfl⟩)))).2.trans (by ring)
         | exact ((show _ from ⟨hc.2.2, rfl⟩ : c.z.Eq _).add (Z.mul (((X.mul ⟨he.2.2, rfl⟩).add (Y.mul ⟨hf.2.2, rfl⟩)).add (H.mul ⟨hk.2.2, rfl⟩)))).2.trans (by ring)
 
-/-- What `backsAt` gives is at the cosine it is asked of, and on the circle. -/
+/-- Each angle that `backsAt` returns has the requested cosine and lies on the unit circle. -/
 theorem backsAt_sound {p q c : Surd} {twice : Bool} (hc : c.Fit) {L : List (Turn × Bool)} (h : backsAt p q c twice = some L) :
     ∀ e ∈ L, e.1.1 = c ∧ e.1.2.Fit ∧ c.val ^ 2 + e.1.2.val ^ 2 = 1 := by
   have C : c.Eq c.val := ⟨hc, rfl⟩
@@ -321,8 +357,8 @@ theorem backsAt_sound {p q c : Surd} {twice : Bool} (hc : c.Fit) {L : List (Turn
           rintro e rfl; exact ⟨rfl, Poly.fit_zero, by rw [Poly.val_zero]; nlinarith⟩
         split at h <;> cases h <;> intro e m <;> split at m <;> simp at m <;> exact zero e m
 
-/-- **`Along.backs` gives turns where the crossing's two roots are one**: each on the circle, at a cosine where what is under
-the root is nothing. -/
+/-- Each angle that `Along.backs` returns is a point where the curve's two roots coincide: it lies on the unit circle and
+the radicand is zero at its cosine. -/
 theorem backs_sound {a : Along} (ha : a.Fit) {l : List (Turn × Bool)} (h : a.backs = some l) :
     ∀ e ∈ l, e.1.1.Fit ∧ e.1.2.Fit ∧ e.1.1.val ^ 2 + e.1.2.val ^ 2 = 1 ∧ a.underAt e.1.1.val = 0 := by
   obtain ⟨c0, kk, e0, f0, mean, root, flare⟩ := a
@@ -404,9 +440,11 @@ theorem backs_sound {a : Along} (ha : a.Fit) {l : List (Turn × Bool)} (h : a.ba
               · exact fine X1.1 (one 1 _ (by convert X1 using 2; ring) (by norm_num)) h1 e m
               · exact fine X2.1 (one (-1) _ (by convert X2 using 2; ring) (by norm_num)) h2 e m
 
+/-- A `Surd` that represents `v` also represents every real number equal to `v`. -/
 theorem eqTo {x : Surd} {v w : ℝ} (h : x.Eq v) (e : v = w) : x.Eq w := ⟨h.1, h.2.trans e⟩
 
-/-- Within a half turn, `backsAt` gives both turns at its cosine, once of the cosine, or twice where `p > 0`. -/
+/-- For a cosine strictly between `-1` and `1`, `backsAt` returns both angles with that cosine, for a simple root, and
+for a double root when `p > 0`. -/
 theorem backsAt_complete {p q c : Surd} {tw : Bool} (hc : c.Fit) (hp : p.Fit) {L : List (Turn × Bool)}
     (h : backsAt p q c tw = some L) (c1 : c.val ^ 2 < 1) (ht : tw = true → 0 < p.val) {s : ℝ} (hs : c.val ^ 2 + s ^ 2 = 1) :
     ∃ e ∈ L, e.1.1 = c ∧ e.1.2.val = s := by
@@ -450,8 +488,9 @@ theorem backsAt_complete {p q c : Surd} {tw : Bool} (hc : c.Fit) (hp : p.Fit) {L
       · have : p.sign > 0 := (show p.Eq p.val from ⟨hp, rfl⟩).pos_iff.2 (ht rfl)
         simp only [if_true, this, decide_true] at h; cases h; exact pick true
 
-/-- **`Along.backs` leaves out no turn within a half turn where the two roots are one and it goes on**: where what is under the
-root is nothing once of the cosine, or twice where it grows on both sides (`p > 0`), both turns at that cosine are given. -/
+/-- `Along.backs` leaves out no angle with nonzero sine at which the two roots coincide and the curve continues. When the
+radicand has a simple root in the cosine, or a double root around which it increases on both sides (`p > 0`),
+both angles with that cosine are returned. -/
 theorem backs_complete {a : Along} (ha : a.Fit) {l : List (Turn × Bool)} (h : a.backs = some l) {p q r : Surd}
     (hr : a.root = some (p, q, r)) {x s : ℝ} (hs : x ^ 2 + s ^ 2 = 1) (s0 : s ≠ 0) (z : a.underAt x = 0)
     (pq : p.val ≠ 0 ∨ q.val ≠ 0) (simple : 2 * p.val * x + q.val ≠ 0 ∨ 0 < p.val) :
@@ -464,7 +503,7 @@ theorem backs_complete {a : Along} (ha : a.Fit) {l : List (Turn × Bool)} (h : a
   have R : r.Eq r.val := ⟨fr, rfl⟩
   have zx : p.val * x * x + q.val * x + r.val = 0 := by simpa [Along.underAt] using z
   have x1 : x ^ 2 < 1 := by have := pow_pos (lt_of_le_of_ne (sq_nonneg s) (Ne.symm (pow_ne_zero 2 s0))) 1; nlinarith
-  -- Once one of the cosines `backsAt` is asked of is `x`:
+  -- It suffices that one of the cosines passed to `backsAt` is `x`.
   have got : ∀ {c : Surd} {tw : Bool} {L : List (Turn × Bool)}, c.Eq x → (tw = true → 0 < p.val) → backsAt p q c tw = some L →
       ∃ e ∈ L, e.1.1.val = x ∧ e.1.2.val = s := by
     intro c tw L hc ht hb
@@ -522,13 +561,14 @@ theorem backs_complete {a : Along} (ha : a.Fit) {l : List (Turn × Bool)} (h : a
               · obtain ⟨e, m, e1⟩ := got (eqTo ((Q.neg.sub RT).div ((eqNat 2).mul P)) (by rw [vrt]; field_simp; ring)) (by simp) h2
                 exact ⟨e, List.mem_append_right _ m, e1⟩
 
-/-- One coordinate of a crossing round a cylinder, at the angle `φ`, on the root `σ √D` (`σ` one or minus one). -/
+/-- One coordinate of the curve on a cylinder at the angle `φ`, on the root `m + σ √D`, where `σ` is `1` or `-1`. -/
 noncomputable def Along.coordAt (a : Along) (c e f k : Surd) (σ φ : ℝ) : ℝ :=
   c.val + e.val * Real.cos φ + f.val * Real.sin φ + k.val * (a.meanAt (Real.cos φ) (Real.sin φ) + σ * √(a.underAt (Real.cos φ)))
 
-/-- **The way along a crossing round a cylinder is its slope** (`Along.way`): at an angle where what is under the root is
-more than nothing, each coordinate of the point on the root `σ √D` changes with the angle as `σ` times the way, over `2 √D`:
-counter-clockwise along the higher root, back along the lower. -/
+/-- The derivative of the curve on a cylinder with respect to the angle. At an angle where the radicand `D` is
+positive, each coordinate of the point on the root `m + σ √D` has the derivative given here, a numerator over
+`2 √D`. `Along.way` is `σ` times this numerator, so it points counter-clockwise along the higher root and back along
+the lower root. -/
 theorem way_coord {a : Along} (ha : a.Fit) (hf : a.flare = none) {p q r : Surd} (hr : a.root = some (p, q, r)) {φ : ℝ}
     (D0 : 0 < a.underAt (Real.cos φ)) {σ : ℝ} (hσ : σ = 1 ∨ σ = -1) {c e f k : Surd} (fc : c.Fit) (fe : e.Fit) (ff : f.Fit)
     (fk : k.Fit) :
@@ -565,8 +605,9 @@ theorem way_coord {a : Along} (ha : a.Fit) (hf : a.flare = none) {p q r : Surd} 
     field_simp
     ring
 
-/-- **What `Along.way` gives round a cylinder is `σ` times the slope's numerator in `way_coord`**: so the point moves along
-`σ` times the way, as fast as the way over `2 √D`; counter-clockwise on the higher root, back on the lower. -/
+/-- On a cylinder, `Along.way` is `σ` times the numerator of the derivative in `way_coord`. So the point moves along
+`σ` times this vector at the rate of its length over `2 √D`: counter-clockwise on the higher root and back on the lower
+one. -/
 theorem way_spec {a : Along} (ha : a.Fit) (hf : a.flare = none) {p q r : Surd} (hr : a.root = some (p, q, r)) {x y : Surd}
     (hx : x.Fit) (hy : y.Fit) {high : Bool} {v : P3} (h : a.way x y high = some v) :
     let D := a.underAt x.val
@@ -622,13 +663,15 @@ theorem way_spec {a : Along} (ha : a.Fit) (hf : a.flare = none) {p q r : Surd} (
     · exact comp he.2.2 hf'.2.2 hk.2.2 false
     · exact comp he.2.2 hf'.2.2 hk.2.2 true
 
-/-- One coordinate of a crossing of a cone, its lines `e cos + f sin + h k` from `c`, at the angle `φ` and on the root `σ √D`. -/
+/-- One coordinate of the curve on a cone with apex `c` and rulings `e cos φ + f sin φ + h k`, at the angle `φ` and on
+the root `m + σ √D`. -/
 noncomputable def Along.coordCone (a : Along) (c e f k h : Surd) (σ φ : ℝ) : ℝ :=
   c.val + (a.meanAt (Real.cos φ) (Real.sin φ) + σ * √(a.underAt (Real.cos φ))) *
     (e.val * Real.cos φ + f.val * Real.sin φ + h.val * k.val)
 
-/-- **The same of a crossing of a cone** (`Along.way` with a flare): the slope of each coordinate is
-`(L (2 √D m' + σ D') + turn 2 √D (m + σ √D)) / (2 √D)`, `L` its line and `turn` how that turns. -/
+/-- The derivative of the curve on a cone, where `Along.way` has a `flare`. Each coordinate has the derivative
+`(L (2 √D m' + σ D') + L' 2 √D (m + σ √D)) / (2 √D)`, where `L` is the ruling and `L'` its derivative with respect to
+the angle. -/
 theorem way_cone {a : Along} {p q r : Surd} (hr : a.root = some (p, q, r)) {φ : ℝ}
     (D0 : 0 < a.underAt (Real.cos φ)) {σ : ℝ} {c e f k h : Surd} :
     HasDerivAt (a.coordCone c e f k h σ)
@@ -666,7 +709,7 @@ theorem way_cone {a : Along} {p q r : Surd} (hr : a.root = some (p, q, r)) {φ :
     field_simp
     ring
 
-/-- **What `Along.way` gives on a cone is `σ` times the slope's numerator in `way_cone`.** -/
+/-- On a cone, `Along.way` is `σ` times the numerator of the derivative in `way_cone`. -/
 theorem way_spec_cone {a : Along} (ha : a.Fit) {hv : Surd} (hf : a.flare = some hv) {p q r : Surd} (hr : a.root = some (p, q, r))
     {x y : Surd} (hx : x.Fit) (hy : y.Fit) {high : Bool} {v : P3} (h : a.way x y high = some v) :
     let D := a.underAt x.val

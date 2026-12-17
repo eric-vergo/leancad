@@ -1,5 +1,6 @@
-"""No file of the kernel gets more numbers like 1e-6 than it has: each such tolerance is to have a name in Tol.lean, with
-what it is and why it is as large as it is (issue #10). The counts below may only go down; lower one when a file's go."""
+"""Checks that no kernel file gains raw tolerance literals such as 1e-6. Each such tolerance should instead be named in
+Tol.lean, with what it is and why it has its size (issue #10). The counts below may only decrease; lower a file's count
+when its literals are removed."""
 import pathlib, re, sys
 
 held = {

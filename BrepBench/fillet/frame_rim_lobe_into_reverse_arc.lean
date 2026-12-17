@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.fillet.frame_rim_lobe_into_reverse_arc
 
-/-- A rim rounded where a lobe goes on into an arc the other way. -/
+/-- A rim filleted where a lobe continues into an arc curving the other way. -/
 def solid (_ : Unit) : Res Solid :=
   (extrudePath (5, 0) [.to (30, 0), .arc (30, -5) false (35, -5), .arc (45, -5) true (55, -5), .to (55, 0),
     .arc (60, 0) false (60, 5), .to (75, 5), .arc (75, 10) true (80, 10), .to (80, 35), .arc (75, 35) true (75, 40),

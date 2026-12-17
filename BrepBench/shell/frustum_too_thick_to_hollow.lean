@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.shell.frustum_too_thick_to_hollow
 
-/-- A cone frustum shelled open at its top, so thick that nothing is hollowed. -/
+/-- A cone frustum shelled open at its top, so thick that no cavity is left. -/
 def solid (_ : Unit) : Res Solid := (frustum o (vec 0 0 4) 6 3).shell 3.5 top
 
 def volume (_ : Unit) : Val :=

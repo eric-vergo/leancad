@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.boolean.plate_cross_drilled_through_its_holes
 
-/-- A plate drilled twice, and along its length through both holes. -/
+/-- A plate with two holes, then drilled lengthwise through both of them. -/
 def solid (_ : Unit) : Res Solid :=
   .ok <|
     cuts (block o (vec 14 8 4)) [drill 3.5 4 1.25 (-1) 5, drill 10.5 4 1.25 (-1) 5, Solid.cylinder (vec (-1) 4.5 2) (vec 15 4.5 2) 1.4]

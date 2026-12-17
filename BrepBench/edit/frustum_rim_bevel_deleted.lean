@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.edit.frustum_rim_bevel_deleted
 
-/-- A cone frustum's beveled top rim deleted: the top and the cone meet again. -/
+/-- A cone frustum's top rim chamfer deleted, so that the top and the cone meet again. -/
 def solid (_ : Unit) : Res Solid :=
   (revolve [(0, 0), (6, 0), (3.5, 5), (2, 6), (0, 6)]).edited (without fun s => match s with | .cone _ _ k2 => k2 ≠ ratio 1 4 | _ => false)
 

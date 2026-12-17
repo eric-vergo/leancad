@@ -1,17 +1,40 @@
-/-
-**What `Surf.second` takes is of the second degree**, and ten places tell such a polynomial: so `Surf.crossed` reads the
-surface it crosses aright.
--/
 import Proofs.Placed
 import Proofs.Crossed
 import Proofs.Slant
 
+/-!
+# Intersection curves with surfaces of degree two
+
+This file proves that every surface `Surf.second` accepts has a polynomial of degree at most two, and that ten values
+determine such a polynomial. So `Surf.crossed` reads the surface it intersects correctly. It then proves that the
+intersection curve `Surf.crossed` gives of a circular cylinder and a surface of degree two, or of a cone and a sphere,
+lies on both surfaces.
+
+## Main definitions
+
+* `LeanKernel.Aff3`, `LeanKernel.Quad3`: functions of three variables of degree at most one and at most two.
+* `LeanKernel.quad10 q a b d`: the quadratic with the ten coefficients `q`, at the point `(a, b, d)` of a frame.
+
+## Main statements
+
+* `LeanKernel.second_quad`: the polynomial of a surface `Surf.second` accepts is of degree at most two in any frame.
+* `LeanKernel.ten_places`: ten values determine a polynomial of degree at most two.
+* `LeanKernel.tenAt_spec`: `Surf.tenAt` gives the coefficients of such a surface in a frame.
+* `LeanKernel.crossedIn_spec`: `crossedIn` gives the intersection of a cylinder with a quadric.
+* `LeanKernel.crossed_cyl`: the intersection of a circular cylinder and a surface of degree two lies on both.
+* `LeanKernel.crossed_cone`: the intersection of a cone and a sphere lies on both.
+
+## Tags
+
+quadric, intersection curve, cylinder, cone, sphere, polynomial interpolation
+-/
+
 namespace LeanKernel
 
-/-- A function of three numbers of the first degree at most. -/
+/-- `Aff3 F` holds when `F` is a function of three variables of degree at most one. -/
 def Aff3 (F : ℝ → ℝ → ℝ → ℝ) : Prop := ∃ n x y z : ℝ, ∀ a b c, F a b c = n + x * a + y * b + z * c
 
-/-- A function of three numbers of the second degree at most. -/
+/-- `Quad3 F` holds when `F` is a function of three variables of degree at most two. -/
 def Quad3 (F : ℝ → ℝ → ℝ → ℝ) : Prop :=
   ∃ n x y z xx yy zz xy xz yz : ℝ, ∀ a b c,
     F a b c = n + x * a + y * b + z * c + xx * a * a + yy * b * b + zz * c * c + xy * a * b + xz * a * c + yz * b * c
@@ -56,21 +79,21 @@ theorem cmul (k : ℝ) (hF : Quad3 F) : Quad3 fun a b c => k * F a b c := by
   exact ⟨k * n, k * x, k * y, k * z, k * xx, k * yy, k * zz, k * xy, k * xz, k * yz, fun a b c => by simp only [h]; ring⟩
 end Quad3
 
-/-- Of the second degree, by how it is made of sums and products. -/
+/-- Proves that a function is of degree at most two from the way it is built from sums and products. -/
 macro "degree_two" : tactic => `(tactic| repeat' with_reducible (first
   | exact Aff3.const _ | exact Aff3.quad (Aff3.const _) | exact Aff3.fst | exact Aff3.snd | exact Aff3.thd
   | apply Quad3.add | apply Quad3.sub | apply Quad3.cmul | apply Aff3.add | apply Aff3.sub | apply Aff3.cmul
   | apply Aff3.mulc | apply Aff3.mul | apply Aff3.quad))
 
-/-- **What `Surf.second` takes is, about any frame, of the second degree.** -/
+/-- The polynomial of a surface that `Surf.second` accepts is of degree at most two in any frame. -/
 theorem second_quad {t : Surf} (ht : t.second = true) (c u v k : V3 ℝ) :
     Quad3 fun a b z => t.poly (c + u.smul a + v.smul b + k.smul z) := by
   cases t <;> simp only [Surf.second, Bool.false_eq_true] at ht <;>
     simp only [Surf.poly, Surf.shares, V3.dot, V3.smul, of_real, add_x, add_y, add_z, sub_x, sub_y, sub_z] <;>
     degree_two
 
-/-- **Ten places tell a polynomial of the second degree**, by the numbers `Surf.crossed` takes of it: at nothing, at one and
-minus one along each way, and at one along two ways at once. -/
+/-- Ten values determine a polynomial of degree at most two: those that `Surf.crossed` takes of it, at the origin, at 1
+and -1 along each axis, and at 1 along two axes at once. -/
 theorem ten_places {F : ℝ → ℝ → ℝ → ℝ} (hF : Quad3 F) (a b c : ℝ) :
     let n := F 0 0 0
     let x := (F 1 0 0 - F (-1) 0 0) / 2; let xx := (F 1 0 0 + F (-1) 0 0) / 2 - n
@@ -81,7 +104,7 @@ theorem ten_places {F : ℝ → ℝ → ℝ → ℝ} (hF : Quad3 F) (a b c : ℝ
   obtain ⟨n, x, y, z, xx, yy, zz, xy, xz, yz, h⟩ := hF
   simp only [h]; ring
 
-/-- A place about a frame, exact and real. -/
+/-- A point given in a frame, exactly and over the reals. -/
 theorem frame_is {c u v k : P3} (hc : c.Fit) (hu : u.Fit) (hv : v.Fit) (hk : k.Fit) {x y z : Surd} {a b d : ℝ} (hx : x.Eq a)
     (hy : y.Eq b) (hz : z.Eq d) :
     (c + u.smul x + v.smul y + k.smul z).Rel Is (c.real + u.real.smul a + v.real.smul b + k.real.smul d) := by
@@ -90,8 +113,8 @@ theorem frame_is {c u v k : P3} (hc : c.Fit) (hu : u.Fit) (hv : v.Fit) (hk : k.F
     is_alike.add (is_alike.add (is_alike.add ⟨hc.2.1, rfl⟩ (m hx hu.2.1)) (m hy hv.2.1)) (m hz hk.2.1),
     is_alike.add (is_alike.add (is_alike.add ⟨hc.2.2, rfl⟩ (m hx hu.2.2)) (m hy hv.2.2)) (m hz hk.2.2)⟩
 
-/-- **`Surf.tenAt` gives the numbers of a surface of the second degree about a frame**: they are fit, and its polynomial is
-theirs everywhere. -/
+/-- `Surf.tenAt` gives the coefficients of a surface of degree two in a frame: they are well-formed, and the polynomial
+of the surface is the quadratic with these coefficients everywhere. -/
 theorem tenAt_spec {t : Surf} (ht2 : t.second = true) (ht : t.Fit) {c u v k : P3} (hc : c.Fit) (hu : u.Fit) (hv : v.Fit)
     (hk : k.Fit) {n x y z xx yy zz xy xz yz : Surd} (h : t.tenAt c u v k = (n, x, y, z, xx, yy, zz, xy, xz, yz)) :
     (∀ s ∈ [n, x, y, z, xx, yy, zz, xy, xz, yz], s.Fit) ∧ ∀ a b d : ℝ,
@@ -127,8 +150,8 @@ theorem rootOf_eq {what : String} {x r : Surd} (hx : x.Fit) (h : rootOf what x =
     have := Surd.root_spec hx e; exact ⟨⟨this.1, this.2.1⟩, this.2.2⟩
   · simp at h
 
-/-- **`cylFrame` gives a frame about the axis**: `k` along it, of length one, and `u` and `v` square to it and each other, their
-squares the radius's. -/
+/-- `cylFrame` gives a frame about the axis: a unit vector `k` along it, and vectors `u` and `v` perpendicular to it and
+to each other, of length equal to the radius. -/
 theorem cylFrame_spec {a : P3} {r2 : Surd} (ha : a.Fit) (hr : r2.Fit) (a0 : (a.dot a).val ≠ 0) {k u v : P3}
     (h : cylFrame a r2 = .ok (k, u, v)) :
     k.Fit ∧ u.Fit ∧ v.Fit ∧ k.real.dot k.real = 1 ∧ u.real.dot k.real = 0 ∧ v.real.dot k.real = 0 ∧ u.real.dot v.real = 0 ∧
@@ -157,7 +180,7 @@ theorem cylFrame_spec {a : P3} {r2 : Surd} (ha : a.Fit) (hr : r2.Fit) (a0 : (a.d
     rw [rk]; simp only [V3.dot, smul_x, smul_y, smul_z] at SS ⊢; field_simp; linear_combination (-1 : ℝ) * SS
   have aK : a.real = k.real.smul S := by
     rw [rk]; apply V3.ext' <;> simp only [smul_x, smul_y, smul_z] <;> field_simp
-  -- For any first `u` square to `k` and not nothing:
+  -- For any nonzero first vector `u` perpendicular to `k`:
   have finish : ∀ u0 : P3, u0.Fit → u0.real.dot k.real = 0 → u0.real.dot u0.real ≠ 0 →
       rootOf "a crossing's frame" (r2 / u0.dot u0) = .ok m →
       k.Fit ∧ (u0.smul m).Fit ∧ (k.cross (u0.smul m)).Fit ∧ k.real.dot k.real = 1 ∧ (u0.smul m).real.dot k.real = 0 ∧
@@ -206,7 +229,7 @@ theorem cylFrame_spec {a : P3} {r2 : Surd} (ha : a.Fit) (hr : r2.Fit) (a0 : (a.d
       · exact h (mul_self_eq_zero.1 (by nlinarith))
       · exact h (mul_self_eq_zero.1 (by nlinarith))
 
-/-- **`alikeWay` gives a way of length one.** -/
+/-- `alikeWay` gives a unit vector. -/
 theorem alikeWay_spec {dx dy dxx dyy dxy p q : Surd} (f1 : dx.Fit) (f2 : dy.Fit) (f3 : dxx.Fit) (f4 : dyy.Fit) (f5 : dxy.Fit)
     (h : alikeWay dx dy dxx dyy dxy = .ok (p, q)) : p.Fit ∧ q.Fit ∧ p.val * p.val + q.val * q.val = 1 := by
   have norm : ∀ {p0 q0 len : Surd}, p0.Fit → q0.Fit → p0.val * p0.val + q0.val * q0.val ≠ 0 →
@@ -268,15 +291,16 @@ theorem alikeWay_spec {dx dy dxx dyy dxy p q : Surd} (f1 : dx.Fit) (f2 : dy.Fit)
   have := mul_self_nonneg (dxx - dyy + r).val
   exact c2 ((Surd.isZero_spec f5).2 (mul_self_eq_zero.1 (by nlinarith)))
 
-/-- The quadric of ten numbers about a frame, at `(a, b, d)` in it. -/
+/-- `quad10 q a b d` is the quadratic with the ten coefficients `q` in a frame, at the point `(a, b, d)` of the
+frame. -/
 noncomputable def quad10 (q : Surd × Surd × Surd × Surd × Surd × Surd × Surd × Surd × Surd × Surd) (a b d : ℝ) : ℝ :=
   let (n, x, y, z, xx, yy, zz, xy, xz, yz) := q
   n.val + x.val * a + y.val * b + z.val * d + xx.val * a * a + yy.val * b * b + zz.val * d * d + xy.val * a * b +
     xz.val * a * d + yz.val * b * d
 
-/-- **`crossedIn` gives the crossing of the cylinder of its frame with the quadric of its numbers**: its way across `e`, `f` is
-the frame's `u`, `v` turned by `(p, q)`, and at a turn `(X, Y)`, at `w` from its mean where `w²` is what is under its root, the
-quadric is nothing. -/
+/-- `crossedIn` gives the intersection curve of the cylinder of its frame with the quadric of its coefficients. Its
+directions `e` and `f` are the frame's `u` and `v` rotated by `(p, q)`, and the quadric vanishes at the angle with
+cosine `X` and sine `Y`, at the height `w` above the mean, wherever `w²` is the discriminant. -/
 theorem crossedIn_spec {c k u v : P3} {q : Surd × Surd × Surd × Surd × Surd × Surd × Surd × Surd × Surd × Surd}
     (fit : ∀ s ∈ [q.1, q.2.1, q.2.2.1, q.2.2.2.1, q.2.2.2.2.1, q.2.2.2.2.2.1, q.2.2.2.2.2.2.1, q.2.2.2.2.2.2.2.1,
       q.2.2.2.2.2.2.2.2.1, q.2.2.2.2.2.2.2.2.2], s.Fit) (hu : u.Fit) (hv : v.Fit) {al : Along} (h : crossedIn c k u v q = .ok al) :
@@ -295,7 +319,7 @@ theorem crossedIn_spec {c k u v : P3} {q : Surd × Surd × Surd × Surd × Surd 
   unfold crossedIn at h
   simp only [bind, Except.bind] at h
   split at h
-  · -- No square of the height: the height is a mean alone.
+  · -- No quadratic term in the height: the height is the mean alone.
     rename_i z0
     split at h
     · simp [throw, throwThe, MonadExceptOf.throw] at h
@@ -379,8 +403,8 @@ theorem dot_frame' (A U V K : V3 ℝ) (a b d : ℝ) :
     A.dot (U.smul a + V.smul b + K.smul d) = a * A.dot U + b * A.dot V + d * A.dot K := by
   simp only [V3.dot, add_x, add_y, add_z, smul_x, smul_y, smul_z]; ring
 
-/-- **The crossing `Surf.crossed` gives of a round cylinder and a surface of the second degree is on both**: at every turn, at
-either root, its point is on the cylinder and on the other surface. -/
+/-- The intersection curve `Surf.crossed` gives of a circular cylinder and a surface of degree two lies on both: at
+every angle, on either branch, its point is on the cylinder and on the other surface. -/
 theorem crossed_cyl {c a : P3} {r2 : Surd} {t : Surf} {al : Along} (hs : (Surf.cyl c a r2).Fit) (a0 : (a.dot a).val ≠ 0)
     (ht : t.Fit) (h : Surf.crossed (.cyl c a r2) t = .ok al) {X Y w : ℝ} (hXY : X * X + Y * Y = 1) (hw : w * w = al.underAt X) :
     (Surf.cyl c a r2).poly (al.pointAt X Y w) = 0 ∧ t.poly (al.pointAt X Y w) = 0 := by
@@ -426,15 +450,15 @@ theorem crossed_cyl {c a : P3} {r2 : Surd} {t : Surf} {al : Along} (hs : (Surf.c
   field_simp
   linear_combination r2.val * key
 
-/-- A point of a crossing of a cone: from its tip, as far out along its line as its height. -/
+/-- A point of an intersection curve on a cone: from the apex, along the ruling at its angle, as far as its height. -/
 theorem pointAt_flare {al : Along} {hS : Surd} (hf : al.flare = some hS) (X Y w : ℝ) :
     al.pointAt X Y w = al.c.real + (al.e.real.smul ((al.meanAt X Y + w) * X) + al.f.real.smul ((al.meanAt X Y + w) * Y) +
       al.k.real.smul ((al.meanAt X Y + w) * hS.val)) := by
   simp only [Along.pointAt, hf]
   apply V3.ext' <;> simp only [V3.real, add_x, add_y, add_z, smul_x, smul_y, smul_z] <;> ring
 
-/-- **The crossing `Surf.crossed` gives of a cone and a ball is on both**: at every turn, at either root, its point is on the
-cone and on the ball. -/
+/-- The intersection curve `Surf.crossed` gives of a cone and a sphere lies on both: at every angle, on either branch,
+its point is on the cone and on the sphere. -/
 theorem crossed_cone {c a o : P3} {k2 r2 : Surd} {al : Along} (hc : c.Fit) (ha : a.Fit) (hk : k2.Fit) (ho : o.Fit) (hr : r2.Fit)
     (a0 : (a.dot a).val ≠ 0) (k0 : k2.val ≠ 0) (h : Surf.crossed (.cone c a k2) (.sphere o r2) = .ok al) {X Y w : ℝ}
     (hXY : X * X + Y * Y = 1) (hw : w * w = al.underAt X) :
@@ -459,7 +483,7 @@ theorem crossed_cone {c a o : P3} {k2 r2 : Surd} {al : Along} (hc : c.Fit) (ha :
   simp only [pure, Except.pure, Except.ok.injEq] at hcc
   subst hcc
   clear h
-  -- The axis.
+  -- The unit axis.
   obtain ⟨L, aa⟩ := rootOf_eq (fit_dot ha ha) hl
   have aa0 : 0 < (a.dot a).val := lt_of_le_of_ne aa (Ne.symm a0)
   have S0 : 0 < √(a.dot a).val := Real.sqrt_pos.2 aa0
@@ -475,7 +499,7 @@ theorem crossed_cone {c a o : P3} {k2 r2 : Surd} {al : Along} (hc : c.Fit) (ha :
     rw [rk]; simp only [V3.dot, smul_x, smul_y, smul_z] at SS ⊢; field_simp; linear_combination (-1 : ℝ) * SS
   have aK : a.real = k.real.smul Ln := by
     rw [rk]; apply V3.ext' <;> simp only [smul_x, smul_y, smul_z] <;> field_simp
-  -- The ball's middle from the cone's tip, and its part across the axis.
+  -- The vector from the apex of the cone to the centre of the sphere, and its component perpendicular to the axis.
   have rsub : ∀ p q : P3, (p - q).real = p.real - q.real := fun p q => by apply V3.ext' <;> exact Surd.val_sub _ _
   have fsub : ∀ {p q : P3}, p.Fit → q.Fit → (p - q).Fit := fun hp hq =>
     ⟨(Surd.sub_fit hp.1 hq.1).1, (Surd.sub_fit hp.2.1 hq.2.1).1, (Surd.sub_fit hp.2.2 hq.2.2).1⟩
@@ -505,7 +529,7 @@ theorem crossed_cone {c a o : P3} {k2 r2 : Surd} {al : Along} (hc : c.Fit) (ha :
     have : W.real = A.real + k.real.smul z.val := by
       rw [rA]; apply V3.ext' <;> simp only [add_x, add_y, add_z, sub_x, sub_y, sub_z] <;> ring
     rw [this, re]; apply V3.ext' <;> simp only [add_x, add_y, add_z, smul_x, smul_y, smul_z] <;> field_simp <;> ring
-  -- And the third way.
+  -- The third vector of the frame.
   have ff := fit_cross hk' fe
   have rf := real_cross hk' fe
   generalize ef : k.cross e = f at ff rf ⊢
@@ -515,12 +539,12 @@ theorem crossed_cone {c a o : P3} {k2 r2 : Surd} {al : Along} (hc : c.Fit) (ha :
       (e.real.x * k.real.x + e.real.y * k.real.y + e.real.z * k.real.z) * EK
   have FK : f.real.dot k.real = 0 := by rw [rf]; simp only [V3.dot, V3.cross]; ring
   have FE : f.real.dot e.real = 0 := by rw [rf]; simp only [V3.dot, V3.cross]; ring
-  -- The cone's slope.
+  -- The slope of the cone.
   obtain ⟨G, kk⟩ := rootOf_eq hk hg
   have Ig := Surd.inv_spec G.1
   have HH : g.inv.val * g.inv.val * k2.val = 1 := by
     rw [Ig.2, G.2, ← mul_inv, Real.mul_self_sqrt kk, inv_mul_cancel₀ k0]
-  -- The numbers of the crossing.
+  -- The coefficients of the intersection curve.
   have Hh : g.inv.Eq g.inv.val := ⟨Ig.1, rfl⟩
   have Sx := Swing.one_eq.add (Hh.mul Hh)
   have s0 : 1 + g.inv.val * g.inv.val ≠ 0 := ne_of_gt (by nlinarith [mul_self_nonneg g.inv.val])
@@ -570,7 +594,7 @@ theorem crossed_cone {c a o : P3} {k2 r2 : Surd} {al : Along} (hc : c.Fit) (ha :
     field_simp
     ring
 
-/-- **`turnOf` is the turn `turnAt` of its tangent**, exact: so it is on the circle. -/
+/-- `turnOf far t` is exactly the point `turnAt far t` of the half-angle tangent `t`, so it lies on the unit circle. -/
 theorem turnOf_spec (far : Bool) (t : Rat) :
     (turnOf far t).1.Eq (turnAt far t).1 ∧ (turnOf far t).2.Eq (turnAt far t).2 ∧
       (turnAt far t).1 * (turnAt far t).1 + (turnAt far t).2 * (turnAt far t).2 = 1 := by

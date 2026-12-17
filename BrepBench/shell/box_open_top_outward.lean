@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.shell.box_open_top_outward
 
-/-- A box shelled outward with its top open, its edges rounded. -/
+/-- A box shelled outward with its top open, its edges filleted. -/
 def solid (_ : Unit) : Res Solid := do return (← bench10.wrapped 1 top) ∩ halfSpace zAxis 6
 
 def volume (_ : Unit) : Val :=

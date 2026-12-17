@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.boolean.linked_tori
 
-/-- Two separate rings linked through each other. -/
+/-- Two separate tori linked through each other. -/
 def solid (_ : Unit) : Res Solid := .ok (ring o zAxis 3 (ratio 1 2) ∪ ring (vec 3 0 0) (vec 0 1 0) 3 (ratio 1 2))
 
 def volume (_ : Unit) : Val :=

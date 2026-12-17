@@ -1,15 +1,37 @@
-/-
-**The flat sides and corners the kernel reads off a solid are so.** Every point of a solid is within the sides
-`flatSides` gives for it, and every corner `cornersOf` gives is within all the sides and on three of them that meet there
-alone.
--/
 import LeanKernel.Slide
 import Proofs.Same
+
+/-!
+# Faces and vertices of convex polyhedra
+
+In this file we prove that the half-spaces and vertices the kernel reads off a convex polyhedron are correct. Every
+point of a solid satisfies each half-space `n · x ≤ d` that `Solid.flatSides` returns for it, and every vertex that
+`Solid.cornersOf` returns satisfies all the half-spaces and lies on three of their planes whose normals are linearly
+independent, so that the three planes meet in that point alone. We also prove that `Solid.span` returns an interval of
+heights on which a list of linear constraints holds.
+
+## Main definitions
+
+* `LeanKernel.spanStep`: one step of the fold in `Solid.span`.
+
+## Main statements
+
+* `LeanKernel.flatSides_spec`: every point of the solid lies in each half-space `flatSides` returns.
+* `LeanKernel.cramer`: the point given by Cramer's rule lies on each of three planes.
+* `LeanKernel.cornersOf_spec`: every vertex `cornersOf` returns lies in all the half-spaces and on three independent
+  planes.
+* `LeanKernel.span_spec`: the interval `span` returns is nonempty, lies within the given bounds, and satisfies every
+  constraint.
+
+## Tags
+
+convex polyhedron, half-space, vertex, Cramer's rule, linear constraints
+-/
 
 namespace LeanKernel
 open Surd
 
-/-- What an `Option` map gives is each of something it was given. -/
+/-- Each element of the result of an `Option`-valued `mapM` is the image of some element of the input list. -/
 theorem mapM_of {α β : Type} {f : α → Option β} : ∀ {l : List α} {r : List β}, l.mapM f = some r → ∀ y ∈ r, ∃ x ∈ l, f x = some y
   | [], r, h, y, m => by
     have : r = [] := (Option.some.inj h).symm
@@ -29,13 +51,15 @@ theorem mapM_of {α β : Type} {f : α → Option β} : ∀ {l : List α} {r : L
     · exact ⟨a, List.mem_cons_self .., e⟩
     · obtain ⟨x, mx, ex⟩ := mapM_of e' y m; exact ⟨x, List.mem_cons_of_mem _ mx, ex⟩
 
+/-- The sign of a real number is at most zero exactly when the number is nonpositive. -/
 theorem sign_le_zero {v : ℝ} : (SignType.sign v ≤ 0) ↔ v ≤ 0 := by
   rcases lt_trichotomy v 0 with l | z | g
   · simp [sign_neg l, l.le]
   · simp [z]
   · simp [sign_pos g, not_le.2 g]
 
-/-- Each point of the solid has `n · x ≤ d` for every side `flatSides` reads off it, and their numbers are fit. -/
+/-- Each half-space `n · x ≤ d` that `flatSides` returns for a solid has well-formed `n` and `d`, and every point of the
+solid satisfies it. -/
 theorem flatSides_spec : ∀ {s : Solid} {l : List (P3 × Surd)}, s.Fit → Solid.flatSides s = some l →
     (∀ q ∈ l, q.1.Fit ∧ q.2.Fit) ∧ ∀ x ∈ s.body, ∀ q ∈ l, q.1.real.dot (V3.at_ x) ≤ q.2.val
   | .prim sides box, l, hs, h => by
@@ -73,7 +97,8 @@ theorem flatSides_spec : ∀ {s : Solid} {l : List (P3 × Surd)}, s.Fit → Soli
       · exact B.2 x mx.2 q m
   | .union _ _, _, _, h | .diff _ _, _, _, h | .refused _, _, _, h => by simp [Solid.flatSides] at h
 
-/-- What a fold that keeps the first of each value keeps is of the list. -/
+/-- Every element kept by a fold that keeps the first occurrence of each value comes from the accumulator or from the
+list. -/
 theorem mem_firsts : ∀ (l acc : List P3) {x : P3}, x ∈ l.foldl (fun acc p => if acc.contains p then acc else acc ++ [p]) acc →
     x ∈ acc ∨ x ∈ l
   | [], _, _, h => .inl h
@@ -87,7 +112,7 @@ theorem mem_firsts : ∀ (l acc : List P3) {x : P3}, x ∈ l.foldl (fun acc p =>
         · exact .inr (by simp at m; simp [m])
     · exact .inr (List.mem_cons_of_mem _ m)
 
-/-- Where three planes meet, by Cramer's rule, is on each. -/
+/-- The intersection point of three planes given by Cramer's rule lies on each of them. -/
 theorem cramer {u v w : V3 ℝ} {du dv dw : ℝ} (h : u.dot (v.cross w) ≠ 0) :
     let p := (((v.cross w).smul du + (w.cross u).smul dv + (u.cross v).smul dw).smul (1 / u.dot (v.cross w)))
     u.dot p = du ∧ v.dot p = dv ∧ w.dot p = dw := by
@@ -97,7 +122,8 @@ theorem cramer {u v w : V3 ℝ} {du dv dw : ℝ} (h : u.dot (v.cross w) ≠ 0) :
     simp only [p, V3.dot, V3.smul, add_x, add_y, add_z]; ring
   refine ⟨?_, ?_, ?_⟩ <;> rw [m] <;> field_simp <;> simp only [V3.dot, V3.cross, V3.smul, add_x, add_y, add_z] <;> ring
 
-/-- **Each corner `cornersOf` gives is within all the sides, and on three of them that meet there alone.** -/
+/-- Each vertex `cornersOf` returns is well-formed, lies in all the half-spaces, and lies on three of their planes whose
+normals are linearly independent. -/
 theorem cornersOf_spec {sides : List (P3 × Surd)} (fit : ∀ q ∈ sides, q.1.Fit ∧ q.2.Fit) {p : P3} (h : p ∈ Solid.cornersOf sides) :
     p.Fit ∧ (∀ q ∈ sides, q.1.real.dot p.real ≤ q.2.val) ∧ ∃ u ∈ sides, ∃ v ∈ sides, ∃ w ∈ sides,
       u.1.real.dot (v.1.real.cross w.1.real) ≠ 0 ∧ u.1.real.dot p.real = u.2.val ∧ v.1.real.dot p.real = v.2.val ∧
@@ -143,13 +169,13 @@ theorem cornersOf_spec {sides : List (P3 × Surd)} (fit : ∀ q ∈ sides, q.1.F
     exact sub_nonpos.1 (sign_nonpos k')
   all_goals rw [ep]; assumption
 
-/-- One step of `span`, as it is written there. -/
+/-- One step of the fold in `Solid.span`, written as in its definition. -/
 def spanStep : Surd × Surd → Surd × Surd → Option (Surd × Surd) := fun (lo, hi) (α, β) =>
   if β.isZero then (if α.sign ≤ 0 then some (lo, hi) else none)
   else let h := -α / β; if β.sign > 0 then some (lo, if Surd.lt h hi then h else hi)
     else some (if Surd.lt lo h then h else lo, hi)
 
-/-- Each step of `span` keeps what it had, in less room. -/
+/-- The fold in `span` only narrows the interval, and every constraint holds on the interval it ends with. -/
 theorem span_fold {l : List (Surd × Surd)} (fit : ∀ q ∈ l, q.1.Fit ∧ q.2.Fit) : ∀ {lo hi a b : Surd}, lo.Fit → hi.Fit →
     l.foldlM spanStep (lo, hi) = some (a, b) →
     a.Fit ∧ b.Fit ∧ lo.val ≤ a.val ∧ b.val ≤ hi.val ∧ ∀ q ∈ l, ∀ t : ℝ, a.val ≤ t → t ≤ b.val → q.1.val + q.2.val * t ≤ 0 := by
@@ -214,7 +240,8 @@ theorem span_fold {l : List (Surd × Surd)} (fit : ∀ q ∈ l, q.1.Fit ∧ q.2.
         have := (div_le_iff_of_neg bn).1 this
         linarith
 
-/-- **The heights `span` gives are all those of the room given, and each has `α + β h ≤ 0` for every pair.** -/
+/-- The interval `[a, b]` that `span lo hi l` returns has `a < b` and lies within `[lo, hi]`, and every height `t` in it
+satisfies `α + β t ≤ 0` for every pair `(α, β)` in `l`. -/
 theorem span_spec {lo hi a b : Surd} {l : List (Surd × Surd)} (fit : ∀ q ∈ l, q.1.Fit ∧ q.2.Fit) (hlo : lo.Fit) (hhi : hi.Fit)
     (h : Solid.span lo hi l = some (a, b)) : a.val < b.val ∧ lo.val ≤ a.val ∧ b.val ≤ hi.val ∧
       ∀ q ∈ l, ∀ t : ℝ, a.val ≤ t → t ≤ b.val → q.1.val + q.2.val * t ≤ 0 := by

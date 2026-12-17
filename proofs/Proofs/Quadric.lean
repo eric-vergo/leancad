@@ -1,18 +1,37 @@
-/-
-**The quadric `quadricOf` gives for ten numbers is theirs**: its polynomial is theirs times a number not nothing, whichever
-of a ball, a cylinder, a cone or a quadric turned about an axis it is.
--/
 import Proofs.Spun
+
+/-!
+# Quadrics of revolution from their coefficients
+
+This file proves that the surface `quadricOf` gives for ten coefficients is the quadric they define: its polynomial is
+a nonzero multiple of theirs, whether it is a sphere, a cylinder, a cone or another quadric of revolution.
+
+## Main definitions
+
+* `LeanKernel.quadric`: the quadratic polynomial with ten given coefficients, in the order of `squares`.
+
+## Main statements
+
+* `LeanKernel.rank_one`: a symmetric form whose rows are multiples of `n` is its trace times `(n · x)²` over `n · n`.
+* `LeanKernel.turn_form`: the polynomial of a quadric of revolution, in terms of its coefficients.
+* `LeanKernel.quadricOf_spec`: the polynomial of `quadricOf l` is a nonzero multiple of the polynomial of `l`.
+
+## Tags
+
+quadric, quadric of revolution, sphere, cylinder, cone, quadratic form
+-/
 
 namespace LeanKernel
 open Surd
 
-/-- The quadric of ten numbers, by `squares`' order, at a place. -/
+/-- `quadric a b c d e f g h i j x` is the quadratic polynomial with the coefficients `a`, ..., `j`, in the order of
+`squares`, evaluated at the point `x`. -/
 noncomputable def quadric (a b c d e f g h i j : Surd) (x : V3 ℝ) : ℝ :=
   a.val * x.x ^ 2 + b.val * x.y ^ 2 + c.val * x.z ^ 2 + d.val * x.x * x.y + e.val * x.x * x.z + f.val * x.y * x.z +
     g.val * x.x + h.val * x.y + i.val * x.z + j.val
 
-/-- A form of three that each row of is a multiple of `n`, as its rows are told by: its trace times `(n · x)²`, over `n · n`. -/
+/-- A symmetric quadratic form in three variables, each of whose rows is a multiple of `n`, equals its trace times
+`(n · x)²`, divided by `n · n`. -/
 theorem rank_one {r11 r22 r33 r12 r13 r23 β1 β2 β3 : ℝ} {n : V3 ℝ} (x : V3 ℝ)
     (e1 : (⟨r11, r12, r13⟩ : V3 ℝ) = n.smul β1) (e2 : (⟨r12, r22, r23⟩ : V3 ℝ) = n.smul β2)
     (e3 : (⟨r13, r23, r33⟩ : V3 ℝ) = n.smul β3) :
@@ -28,8 +47,9 @@ theorem rank_one {r11 r22 r33 r12 r13 r23 β1 β2 β3 : ℝ} {n : V3 ℝ} (x : V
     ((n.x * n.x + n.y * n.y + n.z * n.z) * x.x * x.z + (n.x * x.x + n.y * x.y + n.z * x.z) * (x.x * n.z - x.z * n.x)) * s13 +
     ((n.x * n.x + n.y * n.y + n.z * n.z) * x.y * x.z + (n.x * x.x + n.y * x.y + n.z * x.z) * (x.y * n.z - x.z * n.y)) * s23
 
-/-- About the line along `n` through `mid`, the foot of `-o` on the plane through nothing square to `n`, a turned quadric's
-polynomial is the form `x · x + (m / n · n) (n · x)² + 2 o · x + J`. -/
+/-- Let `mid` be the projection of `-o` onto the plane through the origin perpendicular to `n`. Then the polynomial of
+the quadric of revolution about the line through `mid` along `n` is the form
+`x · x + (m / n · n) (n · x)² + 2 o · x + J`. -/
 theorem turn_form {n o x : V3 ℝ} {J m : ℝ} (N : n.dot n ≠ 0) :
     let mid := n.smul (o.dot n / n.dot n) - o
     let H := n.dot (x - mid) / n.dot n
@@ -56,6 +76,8 @@ theorem ball_form {o x : V3 ℝ} {J : ℝ} :
     (x - (⟨-o.x, -o.y, -o.z⟩ : V3 ℝ)).dot (x - ⟨-o.x, -o.y, -o.z⟩) - (o.dot o - J) = x.dot x + 2 * o.dot x + J := by
   simp only [V3.dot, sub_x, sub_y, sub_z]; ring
 
+/-- The polynomial of the surface `quadricOf` gives for ten coefficients is a nonzero multiple of theirs, whether it is
+a sphere, a cylinder, a cone or another quadric of revolution. -/
 theorem quadricOf_spec {a b c d e f g h i j : Surd} (fit : ∀ x ∈ [a, b, c, d, e, f, g, h, i, j], x.Fit) {t : Surf}
     (hq : quadricOf [a, b, c, d, e, f, g, h, i, j] = some t) :
     ∃ κ : ℝ, κ ≠ 0 ∧ ∀ x, t.poly x = κ * quadric a b c d e f g h i j x := by
@@ -81,12 +103,13 @@ theorem quadricOf_spec {a b c d e f g h i j : Surd} (fit : ∀ x ∈ [a, b, c, d
       · simp only [List.mem_cons, List.not_mem_nil, or_false] at m; subst m
         exact (sub_fit fa (div_spec (mf (mf fd half.1) (mf fe half.1)) (mf ff half.1)).1).1
   have k0 : k.val ≠ 0 := fun z => by rw [(isZero_spec fk).2 z] at kz; cases kz
-  -- The form, as `k` times the ball's and the rows'.
+  -- The polynomial as `k (x · x)`, plus the quadratic form with the rows `rows k` of `quadricOf`, plus the linear and
+  -- constant terms.
   have form : ∀ x : V3 ℝ, quadric a b c d e f g h i j x = k.val * x.dot x + ((a - k).val * x.x ^ 2 + (b - k).val * x.y ^ 2 +
       (c - k).val * x.z ^ 2 + 2 * (d * Surd.ofRat (1 / 2)).val * x.x * x.y + 2 * (e * Surd.ofRat (1 / 2)).val * x.x * x.z +
       2 * (f * Surd.ofRat (1 / 2)).val * x.y * x.z) + (g.val * x.x + h.val * x.y + i.val * x.z) + j.val := fun x => by
     simp only [quadric, val_sub, mv fd half.1, mv fe half.1, mv ff half.1, half.2, V3.dot]; ring
-  -- The middle's way, from nothing.
+  -- The vector `o = (g, h, i) / (2 k)`. For a sphere, the centre is `-o`.
   have fo : (V3.smul (Surd.ofRat (1 / 2) / k) (vec g h i)).Fit := fit_smul (div_spec half.1 fk).1 ⟨fg, fh, fi⟩
   have eo : (V3.smul (Surd.ofRat (1 / 2) / k) (vec g h i)).real = (⟨g.val, h.val, i.val⟩ : V3 ℝ).smul (1 / (2 * k.val)) := by
     rw [real_smul (div_spec half.1 fk).1 ⟨fg, fh, fi⟩, (div_spec half.1 fk).2, half.2]; congr 1; field_simp
@@ -138,7 +161,7 @@ theorem quadricOf_spec {a b c d e f g h i j : Surd} (fit : ∀ x ∈ [a, b, c, d
     have r3 := mult _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_self ..)))
     simp only [V3.real, vec] at r1 r2 r3
     have R := fun x => rank_one x r1 r2 r3
-    -- The axis, of a length the kernel likes.
+    -- The axis, divided by the absolute value of its leading coordinate, as in `quadricOf`.
     obtain ⟨fl, l0⟩ := lead_spec fn0 nz
     have ab := abs_spec fl
     have iv := inv_spec ab.1
@@ -155,7 +178,7 @@ theorem quadricOf_spec {a b c d e f g h i j : Surd} (fit : ∀ x ∈ [a, b, c, d
     have fm := div_spec (sub_fit (add_fit (add_fit fa fb).1 fc).1 (mf three fk)).1 fk
     have em : ((a + b + c - 3 * k) / k).val = ((a - k).val + (b - k).val + (c - k).val) / k.val := by
       rw [fm.2, val_sub, val_add, val_add, mv three fk, v3, val_sub, val_sub, val_sub]; ring
-    -- The form, over `k`, as a turned quadric's.
+    -- The polynomial divided by `k`, in the form of a quadric of revolution.
     have key : ∀ x : V3 ℝ, x.dot x + ((a + b + c - 3 * k) / k).val / (V3.smul (V3.lead n0).abs.inv n0).real.dot
         (V3.smul (V3.lead n0).abs.inv n0).real * (V3.smul (V3.lead n0).abs.inv n0).real.dot x ^ 2 +
         2 * (V3.smul (Surd.ofRat (1 / 2) / k) (vec g h i)).real.dot x + (j / k).val =

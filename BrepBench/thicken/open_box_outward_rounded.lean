@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.thicken.open_box_outward_rounded
 
-/-- An open box's sheet thickened outward, its edges rounded. -/
+/-- An open box's sheet thickened outward, its edges filleted. -/
 def solid (_ : Unit) : Res Solid := Sheet.thickened openBox 1 0
 
 def volume (_ : Unit) : Val :=

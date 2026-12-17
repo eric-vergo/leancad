@@ -1,8 +1,9 @@
-"""What the tests reach of the kernel, by imports, and how much of that is in floats: it must not grow.
+"""Checks that the part of the kernel the tests reach through imports uses floats no more than it does now.
 
-Every module the test cases import, and what those import, is the tested path. Each one there that names `Float` is
-listed below with how many times; a module that comes onto the path with floats, or one that names them more often,
-fails this. One that names them less, or leaves the path, is to be lowered or taken off here.
+The tested path is every module the test cases import, together with what those modules import. Each module on it that
+mentions `Float` is listed in `KNOWN` with the number of mentions. The check fails when a module with floats joins the
+path, or when a module mentions them more often than listed. When a module mentions them less often, or leaves the
+path, its entry should be lowered or removed.
 """
 import glob, os, re, sys
 

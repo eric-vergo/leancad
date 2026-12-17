@@ -1,16 +1,36 @@
-/-
-**`solved` gives every real root of a polynomial, and only roots**: of the second degree by the formula, its roots more than once
-apart by what divides it and its slope, of the fourth degree even about its middle as a square in the square, and else by an exact
-root found and divided out.
--/
 import Proofs.Quadratic
 import Proofs.Roots
+
+/-!
+# Exact real roots of a polynomial
+
+This file proves that `solved` returns every real root of a polynomial, and only roots. A polynomial of degree at most
+two is solved by the quadratic formula. Repeated roots are split off through the gcd of the polynomial and its
+derivative. A quartic symmetric about the mean of its roots is solved as a quadratic in the squared distance from that
+mean. Otherwise an exact rational root is found and divided out.
+
+## Main definitions
+
+* `LeanKernel.Solves p l`: the list `l` consists of roots of `p` and contains all of them.
+
+## Main statements
+
+* `LeanKernel.Poly.gcd_spec`: the last element of the remainder chain is a gcd of the two polynomials.
+* `LeanKernel.Poly.divMod_exact`: division by a divisor leaves no remainder.
+* `LeanKernel.Poly.shift_spec'`: the coefficients of a polynomial shifted to be centred at `m`.
+* `LeanKernel.solved_spec`: `solved` returns exactly the real roots of a nonzero polynomial.
+
+## Tags
+
+polynomial, real roots, gcd, repeated root, quartic, exact arithmetic
+-/
 
 open Polynomial
 
 namespace LeanKernel.Poly
 
-/-- A row no longer than `n` is the sum of its numbers by the powers. -/
+/-- A coefficient list of length at most `n` denotes the sum of its coefficients times the corresponding powers of
+`X`. -/
 theorem row_sum : ∀ (l : List Surd) (n : ℕ), l.length ≤ n → row l = ∑ i ∈ Finset.range n, C (l.getD i 0).val * X ^ i
   | [], n, _ => by simp [val_zero]
   | a :: l, 0, h => by simp at h
@@ -19,7 +39,7 @@ theorem row_sum : ∀ (l : List Surd) (n : ℕ), l.length ≤ n → row l = ∑ 
     simp only [List.getD_cons_succ, List.getD_cons_zero, pow_zero, mul_one, pow_succ]
     rw [add_comm]; congr 1; refine Finset.sum_congr rfl fun i _ => by ring
 
-/-- What divides both of two, as the kernel finds it: the last of their chain. -/
+/-- The last element of the kernel's remainder chain of `a` and `b` is a greatest common divisor of `a` and `b`. -/
 theorem gcd_spec {a b : Poly} (ha : a.Fit) (hb : b.Fit) :
     ((chain a b).getLast?.getD a).Fit ∧ ((chain a b).getLast?.getD a).real ∣ a.real ∧
       ((chain a b).getLast?.getD a).real ∣ b.real ∧
@@ -32,7 +52,7 @@ theorem gcd_spec {a b : Poly} (ha : a.Fit) (hb : b.Fit) :
   rw [hd] at g2 g3
   exact ⟨fs G (List.mem_of_getLast? hG), g1, g2, g3⟩
 
-/-- Divided by what divides it, nothing is left over. -/
+/-- Division of `a` by a divisor `b` of `a` leaves no remainder. -/
 theorem divMod_exact {a b : Poly} (ha : a.Fit) (hb : b.Fit) (b0 : b.real ≠ 0) (d : b.real ∣ a.real) :
     (divMod a b).1.Fit ∧ (divMod a b).1.real * b.real = a.real := by
   obtain ⟨fq, fr, e, len⟩ := divMod_spec ha hb b0
@@ -53,7 +73,7 @@ theorem row_coeff : ∀ (l : List Surd) (i : ℕ), (row l).coeff i = (l.getD i 0
   | a :: l, 0 => by simp
   | a :: l, i + 1 => by simp [row_coeff l i]
 
-/-- `X + m`. -/
+/-- The coefficient list `[m, 1]` denotes `X + m`. -/
 theorem lin_spec {m : Surd} (hm : m.Fit) : (⟨[m, 1]⟩ : Poly).Fit ∧ (⟨[m, 1]⟩ : Poly).real = X + C m.val := by
   refine ⟨⟨fun a h => ?_, fun a h => ?_⟩, ?_⟩
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at h
@@ -63,7 +83,8 @@ theorem lin_spec {m : Surd} (hm : m.Fit) : (⟨[m, 1]⟩ : Poly).Fit ∧ (⟨[m,
   · simp at h; subst h; rw [Surd.val_one]; norm_num
   · simp [real, Surd.val_one]; ring
 
-/-- Of the polynomial its numbers make, about `m`: its value at `y` is the old one's at `m + y`. -/
+/-- The polynomial shifted to be centred at `m`, built from the coefficients by Horner's scheme: its value at `y` is
+the original polynomial's value at `m + y`. -/
 theorem shift_spec' {m : Surd} (hm : m.Fit) : ∀ l : List Surd, FitRow l →
     (l.foldr (fun a (q : Poly) => (q.mul ⟨[m, 1]⟩).add (.const a)) ⟨[]⟩).Fit ∧
     (l.foldr (fun a (q : Poly) => (q.mul ⟨[m, 1]⟩).add (.const a)) ⟨[]⟩).real = (row l).comp (X + C m.val)
@@ -78,7 +99,7 @@ theorem shift_spec' {m : Surd} (hm : m.Fit) : ∀ l : List Surd, FitRow l →
     simp only [List.foldr_cons]
     rw [A.2, M.2, K.2, e, L.2, row_cons, add_comp, mul_comp, C_comp, X_comp]; ring
 
-/-- A quartic about `m`, its numbers by the powers. -/
+/-- The coefficients of a quartic shifted to be centred at `m`. -/
 theorem quartic_comp (a0 a1 a2 a3 a4 m : ℝ) :
     (C a0 + C a1 * X + C a2 * X ^ 2 + C a3 * X ^ 3 + C a4 * X ^ 4 : ℝ[X]).comp (X + C m) =
       C (a0 + a1 * m + a2 * m ^ 2 + a3 * m ^ 3 + a4 * m ^ 4) + C (a1 + 2 * a2 * m + 3 * a3 * m ^ 2 + 4 * a4 * m ^ 3) * X +
@@ -124,7 +145,7 @@ theorem getD_fit' {l : List Surd} (h : FitRow l) (i : ℕ) : (l.getD i 0).Fit :=
   | none => exact fit_zero
   | some a => exact h a (List.mem_of_getElem? e)
 
-/-- Of a nonzero one, the degree the kernel counts is Mathlib's. -/
+/-- For a nonzero polynomial, the degree the kernel computes is Mathlib's `natDegree`. -/
 theorem degree_eq {p : Poly} (hp : p.Fit) (p0 : p.real ≠ 0) : p.degree = p.real.natDegree := by
   have := (degree_spec hp p0).1; unfold Poly.degree; omega
 
@@ -142,7 +163,7 @@ theorem forall₂_right {α β : Type} {R : α → β → Prop} : ∀ {l : List 
     · exact ⟨_, List.mem_cons_self .., h⟩
     · obtain ⟨a, ma, k⟩ := forall₂_right t b m; exact ⟨a, List.mem_cons_of_mem _ ma, k⟩
 
-/-- The roots `l` are of `p`, and all of them. -/
+/-- `Solves p l` holds when every element of `l` is a well-formed root of `p`, and every real root of `p` is in `l`. -/
 def Solves (p : ℝ[X]) (l : List Surd) : Prop := (∀ r ∈ l, r.Fit ∧ p.eval r.val = 0) ∧ ∀ x, p.eval x = 0 → ∃ r ∈ l, r.val = x
 
 theorem solved_spec : ∀ (fuel : ℕ) {p : Poly} {l : List Surd}, p.Fit → p.real ≠ 0 → p.real.natDegree ≤ fuel →
@@ -161,7 +182,7 @@ theorem solved_spec : ∀ (fuel : ℕ) {p : Poly} {l : List Surd}, p.Fit → p.r
     rw [if_neg (by simp [z])] at h
     have D := degree_eq hp p0
     split_ifs at h with d2
-    · -- Of the second degree.
+    · -- Degree at most two.
       have fr := hp.1
       have len : p.c.length ≤ 3 := by have := (degree_spec hp p0).1; omega
       have ev : ∀ x, p.real.eval x = (p.c.getD 2 0).val * x ^ 2 + (p.c.getD 1 0).val * x + (p.c.getD 0 0).val := fun x => by
@@ -180,7 +201,7 @@ theorem solved_spec : ∀ (fuel : ℕ) {p : Poly} {l : List Surd}, p.Fit → p.r
       · exact K k x e
     dsimp only at h
     split_ifs at h with tw bq
-    · -- What is more than once apart.
+    · -- Repeated roots, split off through the gcd with the derivative.
       set T := (chain p (deriv p)).getLast?.getD p with hT
       have dv := deriv_spec hp
       obtain ⟨fT, Tp, Td, -⟩ := gcd_spec hp dv.1
@@ -229,7 +250,7 @@ theorem solved_spec : ∀ (fuel : ℕ) {p : Poly} {l : List Surd}, p.Fit → p.r
           rw [← eS, eval_mul] at o
           obtain ⟨r, m, v⟩ := IS.2 x ((mul_eq_zero.1 o).resolve_right g)
           exact ⟨r, List.mem_append_right _ m, v⟩
-    · -- Of the fourth degree, even about its middle.
+    · -- A quartic symmetric about the mean of its roots.
       simp only [Bool.and_eq_true, decide_eq_true_eq] at bq
       obtain ⟨d4, q1⟩ := bq
       have fr := hp.1
@@ -267,7 +288,7 @@ theorem solved_spec : ∀ (fuel : ℕ) {p : Poly} {l : List Surd}, p.Fit → p.r
         have := (Surd.isZero_spec (getD_fit' fq.1 1)).1 q1; exact this
       have z3 : (p.c.getD 3 0).val + 4 * (p.c.getD 4 0).val * m.val = 0 := by rw [vm]; field_simp; ring
       rw [c1] at z1
-      -- At `m + y` it is a square in `y²`.
+      -- At `m + y` it is a quadratic in `y²`.
       have key : ∀ y, p.real.eval (m.val + y) = (q.c.getD 4 0).val * (y ^ 2) ^ 2 + (q.c.getD 2 0).val * y ^ 2 +
           (q.c.getD 0 0).val := fun y => by
         rw [← sh, eq, c4, c2, c0]; simp only [eval_add, eval_mul, eval_C, eval_X, eval_pow]
@@ -322,7 +343,7 @@ theorem solved_spec : ∀ (fuel : ℕ) {p : Poly} {l : List Surd}, p.Fit → p.r
         rcases le_or_gt 0 (x - m.val) with y0 | y0
         · exact ⟨m + R, List.mem_flatten.2 ⟨_, my, by simp⟩, by rw [Surd.val_add, vR, abs_of_nonneg y0]; ring⟩
         · exact ⟨m - R, List.mem_flatten.2 ⟨_, my, by simp⟩, by rw [Surd.val_sub, vR, abs_of_neg y0]; ring⟩
-    · -- An exact root, divided out.
+    · -- Otherwise an exact rational root is found and divided out.
       split at h
       · rename_i ls hr
         obtain ⟨-, rs, F, -, all⟩ := roots_spec hp hr

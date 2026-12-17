@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.edit.cube_corner_rounds_deleted
 
-/-- Three rounds meeting at a cube's corner deleted, with the ball between them. -/
+/-- Three fillets meeting at a cube's vertex deleted, along with the spherical corner patch between them. -/
 def solid (_ : Unit) : Res Solid := do (cube 10 ∩ (← (block (vec (-9) (-9) (-9)) (vec 8 8 8)).grown 2)).edited (without rounds)
 
 def volume (_ : Unit) : Val := 10 ^ 3

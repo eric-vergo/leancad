@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.thicken.bent_flange_past_its_bend
 
-/-- A bent sheet thickened inside its bend past the bend's radius. -/
+/-- A bent sheet thickened on the inside of its bend, past the bend's radius. -/
 def solid (_ : Unit) : Res Solid := do Sheet.thickened (← flange) 0 3
 
 def volume (_ : Unit) : Val :=

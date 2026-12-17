@@ -1,11 +1,27 @@
-/-
-A measure, exactly: a sum of exact numbers times powers of `π`, arc cosines, for logarithms area cosines, and where there is no
-closed form the integrals that they come to.
--/
 import LeanKernel.Integral
+
+/-!
+# Exact measures
+
+In this file we define `Val`, an exact measure. It is a sum of exact numbers times powers of `π`, arc cosines, inverse
+hyperbolic cosines for logarithms, and, where there is no closed form, the integrals that they come to.
+
+## Main definitions
+
+* `LeanKernel.Mono`: a product of a power of `π`, arc cosines and integrals.
+* `LeanKernel.Val`: an exact measure.
+* `LeanKernel.Val.enclose`: an enclosure of a measure that excludes zero.
+* `LeanKernel.Val.isZero`: an exact test for zero.
+
+## Tags
+
+exact arithmetic, closed form, arc cosine, logarithm, zero test
+-/
+
 namespace LeanKernel
 
-/-- `π^pow` times the arc cosines of `arcs`, each the area cosine `ln (x + √(x² - 1))` where the number is above 1. -/
+/-- `π^pow` times the arc cosines of `arcs`. Where the number is greater than 1, its factor is the inverse hyperbolic
+cosine `ln (x + √(x² - 1))` instead. -/
 structure Mono where
   pow : Nat
   arcs : List Surd
@@ -45,7 +61,7 @@ instance : Mul Val := ⟨mul⟩
 def pi : Val := ⟨[(⟨1, [], []⟩, 1)]⟩
 def sum (l : List Val) : Val := l.foldr (· + ·) 0
 
-/-- The arc cosine, as a part of `π` where the cosine is one of the known ones. -/
+/-- `acos x` is the arc cosine of `x`. Where the cosine is one of the known values, it is a fraction of `π`. -/
 def acos (x : Surd) : Val :=
   let neg := Surd.sign x < 0
   let a := if neg then -x else x
@@ -58,15 +74,16 @@ def acos (x : Surd) : Val :=
     else ⟨[(⟨0, [a], []⟩, 1)]⟩
   if neg then pi - v else v
 
-/-- The area cosine of a number from 1 up: `ln y` is that of `(y + 1 / y) / 2`. -/
+/-- `acosh x` is the inverse hyperbolic cosine of a number `x` from 1 up. The logarithm `ln y` is the inverse
+hyperbolic cosine of `(y + 1 / y) / 2`. -/
 def acosh (x : Surd) : Val := if x = 1 then 0 else ⟨[(⟨0, [x], []⟩, 1)]⟩
 
-/-- The logarithm of a number above zero. -/
+/-- `log x` is the logarithm of a positive number `x`. -/
 def log (x : Surd) : Val :=
   let v := acosh ((x + x.inv) / 2)
   if Surd.lt x 1 then -v else v
 
-/-- Whether one of `arcs` is for an area cosine. -/
+/-- `wide x` holds when the element `x` of `arcs` stands for an inverse hyperbolic cosine. -/
 def wide (x : Surd) : Bool := Surd.lt 1 x
 
 def encloseTo (n : Nat) (a : Val) : Iv :=
@@ -76,8 +93,9 @@ def encloseTo (n : Nat) (a : Val) : Iv :=
     let p := m.swings.foldl (fun (acc : Iv) x => acc.mul (x.enclose n) n) p
     acc + m.arcs.foldl (fun (acc : Iv) x => acc.mul (if wide x then Iv.acosh (Iv.ofSurd x n) n else Iv.acos (Iv.ofSurd x n) n) n) p) (Iv.ofRat 0)
 
-/-- What it lies in, clear of zero: whoever asks goes by its sign, and what is all but nothing (a face that has shrunk
-almost to a point) is told from nothing only by more bits. With zero in it still, it is taken to be zero. -/
+/-- `a.enclose` is an enclosure of `a` that excludes zero. Callers go by its sign, and a value that is almost zero, such
+as that of a face that has shrunk almost to a point, is distinguished from zero only with more bits. If the enclosure
+still contains zero, the value is taken to be zero. -/
 def enclose (a : Val) : Iv :=
   let x := a.encloseTo Iv.bits
   if a.terms.isEmpty || !x.hasZero then x else
@@ -85,18 +103,19 @@ def enclose (a : Val) : Iv :=
       let y := a.encloseTo (k * Iv.bits)
       if y.hasZero then none else some y).getD x
 
-/-- As a decimal of `n` places, within a unit of the last: by more bits where those it has do not tell them (a
-place is less than four bits), and none where eight times as many still do not. -/
+/-- `a.decimal? n` is `a` as a decimal with `n` places, within one unit in the last. Where the current bits don't
+determine the places, we use more bits, since a decimal place is less than four bits. It is `none` where eight times as
+many still don't determine them. -/
 def decimal? (a : Val) (n : Nat) : Option String :=
   (a.enclose.decimal? n).orElse fun _ =>
     ([1, 2, 4, 8] : List Nat).findSome? fun k => (a.encloseTo (k * max Iv.bits (4 * n))).decimal? n
 
-/-- Two turns `(cos a, sin a)` and `(cos b, sin b)` made one, `(cos (a + b), sin (a + b))`; `wide` ones by `cosh` and
-`sinh`. -/
+/-- `times wide a b` composes the rotations `(cos a, sin a)` and `(cos b, sin b)` into `(cos (a + b), sin (a + b))`.
+With `wide`, it does the same for `(cosh a, sinh a)` and `(cosh b, sinh b)`. -/
 def times (wide : Bool) (a b : Surd × Surd) : Surd × Surd :=
   ((if wide then a.1 * b.1 + a.2 * b.2 else a.1 * b.1 - a.2 * b.2), a.1 * b.2 + a.2 * b.1)
 
-/-- A turn taken `n` times, by halves. -/
+/-- `power wide z n` is the rotation `z` composed with itself `n` times, by repeated squaring. -/
 def power (wide : Bool) (z : Surd × Surd) (n : Nat) : Surd × Surd :=
   if n = 0 then (1, 0) else
   let h := power wide (times wide z z) (n / 2)
@@ -104,13 +123,15 @@ def power (wide : Bool) (z : Surd × Surd) (n : Nat) : Surd × Surd :=
 termination_by n
 decreasing_by omega
 
-/-- What an arc is enclosed in: `π` where there is no cosine. -/
+/-- `arcIv wide x n` encloses the arc cosine of `x`, or the inverse hyperbolic cosine with `wide`. With no `x` it
+encloses `π`. -/
 def arcIv (wide : Bool) (x : Option Surd) (n : Nat := Iv.bits) : Iv :=
   match x with
   | none => Iv.piTo n
   | some x => if wide then Iv.acosh (Iv.ofSurd x n) n else Iv.acos (Iv.ofSurd x n) n
 
-/-- A turn and the next arc's, `n` times: none where its sine is no sum of roots. -/
+/-- `turnStep wide z p` composes the rotation `z` with the rotation of the arc `p.1` taken `p.2` times. It is `none`
+when the sine of that arc is not a sum of roots. -/
 def turnStep (wide : Bool) (z : Surd × Surd) (p : Option Surd × Int) : Option (Surd × Surd) := do
   let one ← match p.1 with
     | none => some ((-1, 0) : Surd × Surd)
@@ -118,31 +139,34 @@ def turnStep (wide : Bool) (z : Surd × Surd) (p : Option Surd × Int) : Option 
   let one := if p.2 < 0 then (one.1, -one.2) else one
   return times wide z (power wide one p.2.natAbs)
 
-/-- What a sum of whole multiples of arcs is enclosed in. -/
+/-- `arcSum wide l` encloses the sum of the integer multiples `l` of arcs. -/
 def arcSum (wide : Bool) (l : List (Option Surd × Int)) : Iv :=
   l.foldl (fun acc p => acc + Iv.ofRat p.2 * arcIv wide p.1) (Iv.ofRat 0)
 
-/-- Whether `Σ n·acos(x) + k·π` is nothing, the numbers `n` and `k` whole and `π` where there is no cosine. The turns
-`x + i√(1 - x²)`, each to the power of its `n`, come to `(-1)^k` just where the sum is a whole number of full turns;
-and it is none of them where it lies within less than one about zero. The same of area cosines, `wide`, by
-`x + j√(x² - 1)` with `j² = 1`, which come round to 1 at nothing alone. -/
+/-- `noTurn wide l` holds when `Σ n·acos(x) + k·π` is zero, with `n` and `k` integers, and `π` where there is no
+cosine. The unit complex numbers `x + i√(1 - x²)`, each raised to its `n`, multiply to `(-1)^k` exactly when the sum is
+a whole number of full turns. The sum is zero turns, and no other number of turns, when it lies within less than one
+turn of zero. The same holds for inverse hyperbolic cosines (`wide`), using `x + j√(x² - 1)` with `j² = 1`, whose
+product is 1 only at zero. -/
 def noTurn (wide : Bool) (l : List (Option Surd × Int)) : Bool :=
   let at_ := arcSum wide l
   l.foldlM (turnStep wide) (1, 0) == some (1, 0) && (wide || at_.hasZero && at_.hi - at_.lo < 2 * Iv.pi.lo)
 
-/-- The dot product of rational rows. -/
+/-- `dotQ a b` is the dot product of the rational rows `a` and `b`. -/
 def dotQ (a b : List Rat) : Rat := (List.zipWith (· * ·) a b).foldl (· + ·) 0
 
-/-- Rows made orthogonal, each less its parts along those before it (Gram and Schmidt), and those parts. -/
+/-- `orthogonal b` is the Gram–Schmidt orthogonalization of the rows `b`: each row minus its projections onto the rows
+before it, together with the projection coefficients. -/
 def orthogonal (b : List (List Rat)) : List (List Rat) × List (List Rat) :=
   b.foldl (fun (star, mu) bi =>
     let m := star.map fun s => dotQ bi s / dotQ s s
     (star ++ [(star.zip m).foldl (fun acc (s, f) => List.zipWith (fun x y => x - f * y) acc s) bi], mu ++ [m])) ([], [])
 
-/-- A basis of independent whole rows reduced from the `k`-th on (Lenstra, Lenstra and Lovász, with `δ = 3/4`): each
-row less the whole multiples of those before it that take it nearest their span, and two swapped where the later is
-much the shorter. A swap takes the product of the Gram determinants, a whole number of at least one, down to under
-three quarters of itself, so the `fuel` that `reduced` gives is never all used. -/
+/-- `lll fuel k b` is the Lenstra–Lenstra–Lovász reduction, with `δ = 3/4`, of a basis `b` of independent integer
+rows, from row `k` on. Each row is reduced by the integer multiples of the rows before it that bring it closest to
+their span, and two adjacent rows are swapped when the later one is much shorter. A swap brings the product of the Gram
+determinants, an integer of at least one, below three quarters of itself, so the `fuel` that `reduced` supplies is
+never used up. -/
 def lll (fuel k : Nat) (b : Array (List Int)) : Array (List Int) :=
   match fuel with
   | 0 => b
@@ -160,18 +184,20 @@ def lll (fuel k : Nat) (b : Array (List Int)) : Array (List Int) :=
     if dotQ star[k]! star[k]! ≥ (3 / 4 - m * m) * dotQ star[k - 1]! star[k - 1]! then lll fuel (k + 1) b
     else lll fuel (max (k - 1) 1) (b.swapIfInBounds (k - 1) k)
 
-/-- `lll` to the end: with `n` rows of squared length at most `B` the product of the Gram determinants is at most
-`B^(n(n+1)/2)`, so there are fewer than `3 n (n+1)/2 (log₂ B + 1)` swaps, and as many steps on again, and `n`. -/
+/-- `reduced b` runs `lll` to completion. With `n` rows of squared length at most `B`, the product of the Gram
+determinants is at most `B^(n(n+1)/2)`, so there are fewer than `3 n (n+1)/2 (log₂ B + 1)` swaps. The fuel covers those,
+as many forward steps again, and `n` more. -/
 def reduced (b : List (List Int)) : List (List Int) :=
   let n := b.length
   let big := b.foldl (fun m x => max m (x.foldl (fun s (y : Int) => s + y.natAbs * y.natAbs) 0)) 1
   (lll (n + 3 * n * (n + 1) * (Nat.log2 big + 1)) 0 b.toArray).toList
 
-/-- Whole vectors `n` that may take the numbers enclosed by `at_` to nothing, `Σ nᵢ vᵢ = 0`: those of a reduced basis
-of the rows `(eᵢ, ⌊s vᵢ⌉)`, `s` as large as the enclosures to `Iv.bits` are fine, along which the sum is enclosed about
-zero by enclosures twice as fine. The basis's other rows are as long as `s` to a power, and their sums as small as
-the same power of `1/s`: about as small as they are enclosed to the bits the rows were made with, but not to twice as
-many. Only found, not proved: whoever asks proves each before going by it. -/
+/-- `relations at_` is a list of candidate integer relations `n` with `Σ nᵢ vᵢ = 0` among the numbers enclosed by `at_`.
+They are the rows of a reduced basis of the rows `(eᵢ, ⌊s vᵢ⌉)`, with `s` as large as the precision of the enclosures
+at `Iv.bits`, along which the sum is enclosed around zero at twice that precision. The other rows of the basis have
+length of the order of a power of `s`, and their sums are of the order of the same power of `1/s`: about as small as
+the enclosures used to build the rows, but not as small as those at twice the precision. The relations are only found
+here, not proved: the caller proves each before relying on it. -/
 def relations (at_ : Nat → List Iv) : List (List Int) :=
   let v := at_ Iv.bits
   let wide := v.foldl (fun m x => max m (x.hi - x.lo)) 0
@@ -183,25 +209,27 @@ def relations (at_ : Nat → List Iv) : List (List Int) :=
   (reduced rows).map (·.take n) |>.filter fun k => k.any (· ≠ 0) &&
     ((List.zipWith (fun (x : Iv) (k : Int) => Iv.ofRat k * x) fine k).foldl (· + ·) (Iv.ofRat 0)).hasZero
 
-/-- A row less the multiples of those of a basis that clear it where each has its first number that is not nothing. -/
+/-- `clearBy basis x` is the row `x` minus the multiples of the rows of `basis` that clear it at each row's pivot,
+its first nonzero entry. -/
 def clearBy (basis : List (Nat × List Rat)) (x : List Rat) : List Rat :=
   basis.foldl (fun x pr => let f := x.getD pr.1 0 / pr.2.getD pr.1 1; List.zipWith (fun a b => a - f * b) x pr.2) x
 
-/-- A basis with one row more, cleared by it, where anything of it is left. -/
+/-- `addRow basis r` adds `r`, cleared by `basis`, to `basis` when anything of it remains. -/
 def addRow (basis : List (Nat × List Rat)) (r : List Rat) : List (Nat × List Rat) :=
   let r := clearBy basis r
   match r.findIdx? (· ≠ 0) with
   | some p => basis ++ [(p, r)]
   | none => basis
 
-/-- Whether `c` is a sum of rational multiples of the `rows` (Gauss). -/
+/-- `inSpan rows c` holds when `c` is a rational linear combination of `rows`, by Gaussian elimination. -/
 def inSpan (rows : List (List Rat)) (c : List Rat) : Bool :=
   rows.all (·.length = c.length) && (clearBy (rows.foldl addRow []) c).all (· = 0)
 
-/-- `noTurn` for any rational numbers: the sum is nothing where it is one of whole relations among its arcs (and `π`),
-each proved by `noTurn`, in rational parts. Taken so many times that they are whole, the numbers themselves may be
-far too large to raise a turn to (they are as long as those they are made of, as `tan 2°`), where the relations are
-short (`acos x + acos y = π/2`). Which relations there are, `relations` finds; that they hold, `noTurn` proves. -/
+/-- `related wide l` is `noTurn` for rational coefficients. The sum is zero when its coefficients are a rational
+combination of integer relations among its arcs and `π`, each proved by `noTurn`. Scaled to integers, the coefficients
+themselves may be far too large to raise a rotation to, since they are as long as the numbers they are built from, as
+for `tan 2°`, while the relations are short, as `acos x + acos y = π/2`. `relations` finds which relations there are,
+and `noTurn` proves that they hold. -/
 def related (wide : Bool) (l : List (Option Surd × Rat)) : Bool :=
   let xs := l.map (·.1)
   let c := l.map (·.2)
@@ -209,27 +237,28 @@ def related (wide : Bool) (l : List (Option Surd × Rat)) : Bool :=
   let proved := (relations fun b => xs.map (arcIv wide · b)).filter fun n => noTurn wide (xs.zip n)
   inSpan (proved.map (·.map fun (k : Int) => (k : Rat))) c
 
-/-- Each of a list once, told apart as it is written: what are the same number written two ways are two, so that
-none is left out of the parts that are kept to it. -/
+/-- `once l` keeps the first occurrence of each element of `l`, compared syntactically. The same number written two
+ways counts twice, so that no part kept for it is dropped. -/
 def once {α : Type} [DecidableEq α] (l : List α) : List α := l.foldr (fun x acc => if x ∈ acc then acc else x :: acc) []
 
-/-- What an exact number is times the roots `m`. -/
+/-- `coeff c m` is the coefficient of the root monomial `m` in the exact number `c`. -/
 def coeff (c : Surd) (m : Nat × List Surd) : Rat := ((c.parts.filter (·.1 = m)).map (·.2)).sum
 
-/-- Whether it is nothing: told exactly, so never said of what is only near it. Arc cosines are brought together with `π`
-(`acos(1/3) + acos(-1/3) - π`); where that would take a root that is no sum of roots, or products of them, it is not said. -/
+/-- `a.isZero` holds when `a` is zero. This is decided exactly, so it never holds for a value that is only close to
+zero. Arc cosines are combined with `π`, as in `acos(1/3) + acos(-1/3) - π`. Where that would need a root that is not a
+sum of roots or of their products, `isZero` is false. -/
 def isZero (a : Val) : Bool :=
-  -- (What is times one integral and what is times another each come to nothing by themselves: that two of them, or a few,
-  -- go into one another is not said.)
+  -- The terms multiplying one integral and those multiplying another must each sum to zero on their own. We do not
+  -- consider that two of them, or a few, may be related.
   (once (a.terms.map (·.1.swings))).all fun own =>
   let ts := a.terms.filter (·.1.swings = own)
-  -- (A power of `π` goes with the arc cosines of one power less. A number alone is beside neither.)
+  -- A power of `π` is grouped with the arc cosines of one power less. A plain number is grouped with neither.
   ts.all (·.1.arcs.length ≤ 1) &&
   (once (ts.map fun t => t.1.pow + t.1.arcs.length)).all fun p =>
     let ts := ts.filter fun t => t.1.pow + t.1.arcs.length = p
     if ts.all (·.1.arcs.isEmpty) then (ts.foldl (fun (s : Surd) t => s + t.2) 0).isZero else
-    -- (What is times one root, and what is times another, each come to nothing by themselves; arcs and logarithms each
-    -- by themselves.)
+    -- The terms multiplying one root, and those multiplying another, each sum to zero on their own, and so do arc
+    -- cosines and logarithms.
     (once (ts.flatMap fun t => t.2.parts.map (·.1))).all fun m =>
       let l := (ts.map fun t => (t.1.arcs.head?, coeff t.2 m)).filter (·.2 ≠ 0)
       related true (l.filter (·.1.any wide)) && related false (l.filter (!·.1.any wide))

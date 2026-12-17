@@ -1,17 +1,36 @@
-/-
-The kernel's polynomials are Mathlib's, over the reals their numbers are: sums, products, slopes, values, and what is
-left over by division.
--/
 import LeanKernel.Alg
 import Proofs.Nested
 import Mathlib.Algebra.Polynomial.Derivative
 import Mathlib.Algebra.Polynomial.Div
 
+/-!
+# Polynomials
+
+This file proves that the kernel's polynomials are Mathlib's polynomials over the reals that their coefficients
+denote. We prove this for sums, products, derivatives, values, and remainders of division.
+
+## Main definitions
+
+* `LeanKernel.Poly.row`: a list of coefficients as a polynomial, starting from the constant term.
+* `LeanKernel.Poly.Fit`: the coefficients of a polynomial are fit, and the last one is nonzero.
+
+## Main statements
+
+* `LeanKernel.Poly.add_spec`, `LeanKernel.Poly.mul_spec`: sums and products.
+* `LeanKernel.Poly.deriv_spec`: derivatives.
+* `LeanKernel.Poly.eval_spec`: values.
+* `LeanKernel.Poly.divMod_spec`: division with remainder.
+
+## Tags
+
+polynomial, coefficient list, derivative, polynomial division
+-/
+
 open Polynomial
 
 namespace LeanKernel.Poly
 
-/-- A row of numbers as a polynomial, from the constant up. -/
+/-- A list of coefficients as a polynomial, starting from the constant term. -/
 noncomputable def row : List Surd → ℝ[X]
   | [] => 0
   | a :: l => C a.val + X * row l
@@ -20,7 +39,7 @@ noncomputable def real (p : Poly) : ℝ[X] := row p.c
 
 def FitRow (l : List Surd) : Prop := ∀ a ∈ l, a.Fit
 
-/-- Its numbers are fit, and the last of them is not zero. -/
+/-- A polynomial is fit when its coefficients are fit and the last one is nonzero. -/
 def Fit (p : Poly) : Prop := FitRow p.c ∧ ∀ a ∈ p.c.getLast?, a.val ≠ 0
 
 @[simp] theorem row_nil : row [] = 0 := rfl
@@ -42,7 +61,7 @@ theorem row_zeros (n : ℕ) : row (List.replicate n (0 : Surd)) = 0 := by
   | zero => rfl
   | succ n ih => rw [List.replicate_succ, row_cons, ih, val_zero]; simp
 
-/-! ### Without its last zeros -/
+/-! ### Trimming trailing zeros -/
 
 theorem trim_spec {l : List Surd} (h : FitRow l) : (trim l).Fit ∧ (trim l).real = row l ∧ (trim l).c.length ≤ l.length := by
   induction l using List.reverseRecOn with
@@ -70,7 +89,7 @@ theorem const_spec {x : Surd} (h : x.Fit) : (const x).Fit ∧ (const x).real = C
   have t := trim_spec (l := [x]) (fun a m => by simp at m; exact m ▸ h)
   exact ⟨t.1, t.2.1.trans (by simp)⟩
 
-/-! ### Number by number -/
+/-! ### Coefficient by coefficient -/
 
 theorem both_spec {f : Surd → Surd → Surd} {s : ℝ} (hf : ∀ {x y : Surd}, x.Fit → y.Fit → (f x y).Fit ∧ (f x y).val = x.val + s * y.val) :
     ∀ {a b : List Surd}, FitRow a → FitRow b → FitRow (both f a b) ∧ row (both f a b) = row a + C s * row b ∧
@@ -191,7 +210,7 @@ theorem eval_spec {p : Poly} {x : Surd} (hp : p.Fit) (hx : x.Fit) : (p.eval x).F
     exact ⟨(Surd.add_fit this.head m.1).1, by rw [Surd.val_add, Surd.val_mul hx.real i.1.real, i.2]; simp⟩
 
 theorem deriv_spec {p : Poly} (hp : p.Fit) : (deriv p).Fit ∧ (deriv p).real = derivative p.real := by
-  -- Each number times its place, the places beginning at `n`.
+  -- We multiply each coefficient by its index, with indices starting at `n`.
   have key : ∀ (l : List Surd) (n : ℕ), FitRow l →
       FitRow ((l.zipIdx n).map fun (a, i) => Surd.ofRat (i : ℚ) * a) ∧
         row ((l.zipIdx n).map fun (a, i) => Surd.ofRat (i : ℚ) * a) = C (n : ℝ) * row l + X * derivative (row l) := by
@@ -261,7 +280,7 @@ theorem degree_spec {p : Poly} (h : p.Fit) (n : p.real ≠ 0) :
   have e : p.lead = a := by simp [lead, ha]
   refine ⟨by unfold real; omega, e ▸ h.1 a (List.mem_of_getLast? ha), r.2.1.symm, e ▸ h.2 a ha⟩
 
-/-! ### What is left over -/
+/-! ### Division with remainder -/
 
 theorem term_spec {k : Surd} {n : ℕ} (hk : k.Fit) (k0 : k.val ≠ 0) : (term k n).Fit ∧ (term k n).real = C k.val * X ^ n := by
   refine ⟨⟨fun a m => ?_, fun a m => ?_⟩, ?_⟩
@@ -311,7 +330,7 @@ theorem divMod_spec {a b : Poly} (ha : a.Fit) (hb : b.Fit) (b0 : b.real ≠ 0) :
           rw [w.2.2, List.length_append, List.length_replicate, List.length_map]; omega
         dsimp only
         generalize hl : both (fun x y => x - y) r.c (List.replicate (r.c.length - b.c.length) (0 : Surd) ++ b.c.map fun x => r.lead / b.lead * x) = l at w W len
-        -- The last of it is nothing, and may be left out.
+        -- The last coefficient is zero, so we drop it.
         have top : row (l.take (r.c.length - 1)) = row l := by
           have rl : 0 < r.c.length := by omega
           obtain ⟨m, z, e⟩ : ∃ m z, l = m ++ [z] :=

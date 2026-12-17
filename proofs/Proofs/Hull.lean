@@ -1,21 +1,41 @@
-/-
-**What `hull` makes holds its points, and all between them.** Each of its planes is one through three of the points
-that has every point on its one side, and that side is kept: so each point is in the solid, and the solid, met of
-half-spaces, is convex. What a convex solid passes through as it slides is then within `slidHull` of its corners.
-
-(That it is no larger, that no point outside the points' convex hull is in it, is not proved here.)
--/
 import LeanKernel.Ops
 import Proofs.Placed
 import Proofs.Bounds
 import Mathlib.Analysis.Convex.Hull
 
+/-!
+# Convex hulls of points
+
+In this file we prove that the solid `Solid.hull` builds from a list of points contains their convex hull. Each of its
+planes passes through three of the points and has every point on one side, and the solid keeps that side. So each point
+lies in the solid, and the solid, as an intersection of half-spaces, is convex. It follows that `Solid.slidHull`
+contains everything a convex solid with those vertices passes through as it translates.
+
+We do not prove the converse here, that no point outside the convex hull of the points lies in the solid.
+
+## Main definitions
+
+* `LeanKernel.toR3`: a point of `V3 ℝ` as a point of `R3`.
+* `LeanKernel.Below pts n d`: every point of `pts` lies on the side `n · x ≤ d` of the plane.
+
+## Main statements
+
+* `LeanKernel.hull_eq`: `Solid.hull` is an intersection of half-spaces, each containing all the points.
+* `LeanKernel.hull_holds`: the convex hull of the points lies in `Solid.hull`.
+* `LeanKernel.slidHull_holds`: each vertex, translated by any fraction of `d`, lies in `Solid.slidHull`.
+
+## Tags
+
+convex hull, half-space, supporting plane, translation, swept volume
+-/
+
 namespace LeanKernel
 open Surd
 
-/-- A point of space, from its three numbers. -/
+/-- `toR3 v` is the point of `R3` with the coordinates of `v`. -/
 def toR3 (v : V3 ℝ) : R3 := ![v.x, v.y, v.z]
 
+/-- `V3.at_` undoes `toR3`. -/
 theorem at_toR3 (v : V3 ℝ) : V3.at_ (toR3 v) = v := by cases v; rfl
 
 section
@@ -28,22 +48,25 @@ theorem real_neg3 (a : P3) : (-a).real = ⟨-a.real.x, -a.real.y, -a.real.z⟩ :
   apply V3.ext' <;> exact val_neg _
 end
 
-/-- A plane with every one of the points on its side, or on it. -/
+/-- `Below pts n d` holds when `n` and `d` are well-formed and every point of `pts` satisfies `n · x ≤ d`. -/
 def Below (pts : List P3) (n : P3) (d : Surd) : Prop :=
   n.Fit ∧ d.Fit ∧ ∀ x ∈ pts, n.real.dot x.real - d.val ≤ 0
 
+/-- A real number whose sign is at most zero is nonpositive. -/
 theorem sign_nonpos {v : ℝ} (h : ((SignType.sign v : SignType) : ℤ) ≤ 0) : v ≤ 0 := by
   rcases lt_trichotomy v 0 with l | e | g
   · exact l.le
   · exact e.le
   · rw [sign_pos g] at h; simp at h
 
+/-- A real number whose sign is at least zero is nonnegative. -/
 theorem sign_nonneg' {v : ℝ} (h : 0 ≤ ((SignType.sign v : SignType) : ℤ)) : 0 ≤ v := by
   rcases lt_trichotomy v 0 with l | e | g
   · rw [sign_neg l] at h; simp at h
   · exact e.ge
   · exact g.le
 
+/-- Both entries of a pair from `Brep.pairs l` are elements of `l`. -/
 theorem mem_pairs {α : Type} {p q : α} : ∀ {l : List α}, (p, q) ∈ Brep.pairs l → p ∈ l ∧ q ∈ l
   | [], h => by simp [Brep.pairs] at h
   | x :: rest, h => by
@@ -52,7 +75,7 @@ theorem mem_pairs {α : Type} {p q : α} : ∀ {l : List α}, (p, q) ∈ Brep.pa
     · exact ⟨List.mem_cons_self .., List.mem_cons_of_mem _ m⟩
     · have := mem_pairs h; exact ⟨List.mem_cons_of_mem _ this.1, List.mem_cons_of_mem _ this.2⟩
 
-/-- What a fold that keeps some of a list keeps is of the list. -/
+/-- Every element kept by a fold that keeps some elements of a list comes from the accumulator or from the list. -/
 theorem mem_keep {α : Type} (keep : List α → α → Bool) :
     ∀ (l acc : List α) {x : α}, x ∈ l.foldl (fun acc s => if keep acc s then acc else s :: acc) acc → x ∈ acc ∨ x ∈ l
   | [], _, _, h => .inl h
@@ -66,7 +89,7 @@ theorem mem_keep {α : Type} (keep : List α → α → Bool) :
         · exact .inl m
     · exact .inr (List.mem_cons_of_mem _ m)
 
-/-- Every point is kept, as it is written. -/
+/-- The fold that drops repeated points keeps every point of the accumulator and of the list. -/
 theorem keep_all : ∀ (l acc : List P3) {x : P3}, x ∈ acc ∨ x ∈ l →
     x ∈ l.foldl (fun acc p => if acc.any (fun q => decide (q = p)) then acc else p :: acc) acc
   | [], _, _, h => by simpa using h
@@ -85,7 +108,7 @@ theorem keep_all : ∀ (l acc : List P3) {x : P3}, x ∈ acc ∨ x ∈ l →
       · exact .inl (List.mem_cons_self ..)
       · exact .inr m
 
-/-- A plane through three of the points, kept with the side the points are on. -/
+/-- A plane through three of the points, oriented so that all the points lie on its inner side, satisfies `Below`. -/
 theorem plane_of {pts : List P3} (fit : ∀ x ∈ pts, x.Fit) {p q r : P3} (hp : p ∈ pts) (hq : q ∈ pts) (hr : r ∈ pts)
     {s : Surf} (h : (let n := (q - p).cross (r - p)
       if n.isZero then none else
@@ -110,7 +133,8 @@ theorem plane_of {pts : List P3} (fit : ∀ x ∈ pts, x.Fit) {p q r : P3} (hp :
     have := sign_nonneg' (by rw [← v x mx]; exact of_decide_eq_true (List.all_eq_true.1 above _ (List.mem_map_of_mem mx)))
     rw [real_neg3, val_neg]; simp only [V3.dot] at this ⊢; linarith
 
-/-- What `hull` makes is the points' side of planes, each with all the points on that side. -/
+/-- `Solid.hull` is the intersection of the inner sides of planes, each of which has all the points on its inner
+side. -/
 theorem hull_eq {points : List P3} (fit : ∀ x ∈ points, x.Fit) :
     ∃ (L : List Surf) (box : Option Box), Solid.hull points = .prim (L.map (·, false)) box ∧
       ∀ pl ∈ L, ∃ n d, pl = Surf.plane n d ∧ Below points n d := by
@@ -126,9 +150,10 @@ theorem hull_eq {points : List P3} (fit : ∀ x ∈ points, x.Fit) :
   obtain ⟨n, d, rfl, nf, df, below⟩ := plane_of fit' (mem_pairs mpq).1 (mem_pairs mpq).2 mr e
   exact ⟨n, d, rfl, nf, df, fun x mx => below x (keep_all points [] (.inr mx))⟩
 
+/-- The side of a point relative to a plane is the sign of `n · v - d`. -/
 theorem plane_side {n : P3} {d : Surd} (v : V3 ℝ) : (Surf.plane n d).sideAt v = SignType.sign (n.real.dot v - d.val) := rfl
 
-/-- **Every point of the convex hull of the points is in what `hull` makes.** -/
+/-- Every point of the convex hull of the points lies in `Solid.hull`. -/
 theorem hull_holds {points : List P3} (fit : ∀ x ∈ points, x.Fit) :
     convexHull ℝ {y | ∃ x ∈ points, y = toR3 x.real} ⊆ (Solid.hull points).body := by
   obtain ⟨L, box, e, hL⟩ := hull_eq fit
@@ -150,7 +175,8 @@ theorem hull_holds {points : List P3} (fit : ∀ x ∈ points, x.Fit) :
     have e : d.val = s * d.val + t * d.val := by rw [← add_mul, hst, one_mul]
     nlinarith [mul_nonneg hs (neg_nonneg.2 A), mul_nonneg ht (neg_nonneg.2 B)]
 
-/-- **What a convex solid with these corners passes through as it slides by `d` is in what `slidHull` makes.** -/
+/-- Each vertex `x`, translated by `u d` for `0 ≤ u ≤ 1`, lies in `Solid.slidHull`. As that solid is convex, it contains
+everything a convex solid with these vertices passes through as it translates by `d`. -/
 theorem slidHull_holds {points : List P3} {d : P3} (fit : ∀ x ∈ points, x.Fit) (hd : d.Fit) {x : P3} (mx : x ∈ points)
     {u : ℝ} (u0 : 0 ≤ u) (u1 : u ≤ 1) : toR3 (x.real + d.real.smul u) ∈ (Solid.slidHull points d).body := by
   have f : ∀ y ∈ points ++ points.map (· + d), y.Fit := by

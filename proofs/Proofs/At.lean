@@ -1,12 +1,28 @@
-/-
-**`Curve.at?` finds where on a line, a circle or an ellipse a point is, and only there**: what it gives puts the curve at the
-point, and for a point on one whose ways are not along each other it gives the place.
--/
 import Proofs.Squared
+
+/-!
+# Parameters of points on lines, circles and ellipses
+
+In this file we prove that `Curve.at?` finds the parameter of a point on a line, a circle or an ellipse, and only of a
+point on the curve: the curve evaluated at the parameter it returns is the point. Conversely, every point of the curve
+is found, provided the line's direction is nonzero, or the half axes of the circle or ellipse are not parallel.
+
+## Main statements
+
+* `LeanKernel.beq3_spec`: equality of points is decided exactly.
+* `LeanKernel.turnAt_spec`: on a circle or an ellipse, `at?` returns the cosine and sine of a point on it, and of
+  every such point.
+* `LeanKernel.lineAt_spec`: on a line, `at?` returns the parameter of a point on it, and of every such point.
+
+## Tags
+
+curve parameter, point inversion, line, circle, ellipse
+-/
 
 namespace LeanKernel
 open Surd
 
+/-- Two well-formed points are equal under `==` exactly when they are equal as real vectors. -/
 theorem beq3_spec {a b : P3} (ha : a.Fit) (hb : b.Fit) : (a == b) = true ↔ a.real = b.real := by
   obtain ⟨ax, ay, az⟩ := a; obtain ⟨bx, by_, bz⟩ := b
   obtain ⟨fx, fy, fz⟩ := ha; obtain ⟨gx, gy, gz⟩ := hb
@@ -14,8 +30,8 @@ theorem beq3_spec {a b : P3} (ha : a.Fit) (hb : b.Fit) : (a == b) = true ↔ a.r
   simp only [Bool.and_eq_true, beq_spec fx gx, beq_spec fy gy,
     beq_spec fz gz, V3.real, V3.mk.injEq]
 
-/-- **On a circle or an ellipse, `at?` gives the cosine and sine of a point on it, and only of one on it.** Its half axes may lean to
-each other; where they are not along each other, every point of it is found. -/
+/-- On a circle or an ellipse, `at?` returns the cosine and sine of a point only if the point is on the curve. The half
+axes need not be perpendicular; when they are not parallel, every point of the curve is found. -/
 theorem turnAt_spec {c u w p : P3} (hc : c.Fit) (hu : u.Fit) (hw : w.Fit) (hp : p.Fit) (g : Curve)
     (hg : g = .ellipse c u w ∨ ∃ a r2, g = .circle c a u w r2) :
     (∀ x, g.at? p = some x → ∃ X Y : Surd, x = .turn X Y ∧ X.val ^ 2 + Y.val ^ 2 = 1 ∧
@@ -78,7 +94,8 @@ theorem turnAt_spec {c u w p : P3} (hc : c.Fit) (hu : u.Fit) (hw : w.Fit) (hp : 
     simp only [Bool.and_eq_true]
     exact ⟨(beq3_spec fpt hp).2 (by rw [ept, vA, vB, hX]), one.2 (by rw [vA, vB, o])⟩
 
-/-- **On a line, `at?` gives how far along a point on it is, and only for one on it**; every point of it, if its way is not nothing. -/
+/-- On a line, `at?` returns the parameter of a point only if the point is on the line. When the direction is nonzero,
+every point of the line is found. -/
 theorem lineAt_spec {o v p : P3} (ho : o.Fit) (hv : v.Fit) (hp : p.Fit) :
     (∀ x, (Curve.line o v).at? p = some x → ∃ t : Surd, x = .t t ∧ p.real = o.real + v.real.smul t.val) ∧
     (v.real ≠ ⟨0, 0, 0⟩ → ∀ T : ℝ, p.real = o.real + v.real.smul T →

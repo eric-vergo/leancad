@@ -1,15 +1,35 @@
-/-
-**The surfaces a whole turn of a flat-sided solid is bounded by are what they are meant to be.** About the line through `c`
-along `a`, a place at height `h` (in lengths of `a`) and the square `ρ²` of its distance from the line is on the cylinder,
-cone or quadric `spinSides` makes of `ρ² = p + q h + s h²` exactly where that holds.
--/
 import LeanKernel.Slide
 import Proofs.Touching
+
+/-!
+# The surfaces of a polyhedron revolved a full revolution
+
+This file proves that the surfaces bounding a convex polyhedron revolved about an axis are the intended ones. For the
+line through `c` along `a`, take a point at height `h` along the axis, measured in multiples of `a`, and at squared
+distance `ρ²` from the axis. The cylinder, cone or quadric that `Solid.spinSides` builds from `ρ² = p + q h + s h²`
+contains the point exactly when that equation holds.
+
+## Main definitions
+
+* `LeanKernel.heightOf c a v`: the height of `v` along the axis, in multiples of `a`.
+* `LeanKernel.rho2 c a v`: the squared distance of `v` from the axis.
+
+## Main statements
+
+* `LeanKernel.quad_poly`, `LeanKernel.cyl_poly`, `LeanKernel.cone_poly`: the polynomial of each surface is
+  `ρ² - (p + q h + s h²)`.
+* `LeanKernel.solidly_spec`: when `Solid.solidly` returns `true`, four of the points are not coplanar.
+
+## Tags
+
+surface of revolution, polyhedron, cylinder, cone, quadric
+-/
 
 namespace LeanKernel
 open Surd
 
-/-- Where `p + q h + s h²` is `s (h + T)²`, as the cone's numbers say. -/
+/-- When `p + q h + s h²` equals `s (h + T)²`, as the cone's parameters state, the cone's polynomial in scalar form
+equals `ρ² - (p + q h + s h²)`. -/
 theorem cone_scalar {W H N T p q s : ℝ} (N0 : N ≠ 0) (s0 : s ≠ 0) (sq : q * q - 4 * p * s = 0) (hT : q / (2 * s) = T) :
     W + 2 * T * H + T ^ 2 * N - (1 + s / N) / N * (H + T * N) ^ 2 =
       W - N * (H / N) ^ 2 - (p + q * (H / N) + s * (H / N) ^ 2) := by
@@ -25,9 +45,9 @@ theorem cone_scalar {W H N T p q s : ℝ} (N0 : N ≠ 0) (s0 : s ≠ 0) (sq : q 
 section
 variable {c a : P3} (hc : c.Fit) (ha : a.Fit) (A : a.real.dot a.real ≠ 0) (v : V3 ℝ)
 
-/-- Its height along the line, in lengths of `a`. -/
+/-- `heightOf c a v` is the height of `v` along the line through `c` along `a`, in multiples of `a`. -/
 noncomputable def heightOf (c a : P3) (v : V3 ℝ) : ℝ := a.real.dot (v - c.real) / a.real.dot a.real
-/-- The square of its distance from the line. -/
+/-- `rho2 c a v` is the squared distance of `v` from the line through `c` along `a`. -/
 noncomputable def rho2 (c a : P3) (v : V3 ℝ) : ℝ :=
   (v - c.real).dot (v - c.real) - a.real.dot a.real * heightOf c a v ^ 2
 
@@ -51,7 +71,8 @@ theorem cyl_poly {p : Surd} (hp : p.Fit) : (Surf.cyl c a p).poly v = rho2 c a v 
   field_simp
 
 include hc ha A in
-/-- Where `p + q h + s h²` is a square, `s (h - tip)²`, the cone with its tip there, either way along the line. -/
+/-- When `p + q h + s h²` is a perfect square `s (h - tip)²`, the cone with its apex at `tip`, opening in either
+direction along the line, has polynomial `ρ² - (p + q h + s h²)`. -/
 theorem cone_poly {p q s : Surd} (hp : p.Fit) (hq : q.Fit) (hs : s.Fit) (s0 : s.val ≠ 0)
     (sq : (q * q - 4 * p * s).val = 0) (up : Bool) :
     (Surf.cone (c + a.smul (-(q / (2 * s)))) (if up then a else -a) (s / a.dot a)).poly v =
@@ -89,7 +110,7 @@ theorem cone_poly {p q s : Surd} (hp : p.Fit) (hq : q.Fit) (hs : s.Fit) (s0 : s.
 
 end
 
-/-- **When `solidly` says so, four of the points are not in one plane.** -/
+/-- When `Solid.solidly l` returns `true`, some four points of `l` are not coplanar. -/
 theorem solidly_spec {l : List P3} (fit : ∀ x ∈ l, x.Fit) (h : Solid.solidly l = true) :
     ∃ p ∈ l, ∃ q ∈ l, ∃ r ∈ l, ∃ s ∈ l,
       (q.real - p.real).dot ((r.real - p.real).cross (s.real - p.real)) ≠ 0 := by

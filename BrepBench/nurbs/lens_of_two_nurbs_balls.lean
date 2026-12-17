@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.nurbs.lens_of_two_nurbs_balls
 
-/-- The lens common to two NURBS balls. -/
+/-- The lens-shaped intersection of two NURBS balls. -/
 def solid (_ : Unit) : Res Solid := do
   let (a, b) := (vec (-3) 0 0, vec 3 0 0)
   return (← (splineBall a).side a) ∩ (← (splineBall b).side b)

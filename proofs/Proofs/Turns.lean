@@ -1,22 +1,44 @@
-/-
-A sum of arc cosines (or of area cosines) is told nothing exactly: `Val.noTurn` of whole multiples, by the turns
-they come to, and `Val.related` of rational ones, by whole relations among them that `noTurn` proves.
-
-A turn is a pair of exact numbers `(cos t, sin t)`, or `(cosh t, sinh t)` where it is `wide`: `times` adds what
-two are of, and `power` multiplies what one is of. The relations themselves are found by floats in effect (by
-lattice reduction on enclosures), but only those `noTurn` proves are gone by, so how they are found is no part
-of what is proved.
--/
 import Proofs.Enclose
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
 import Mathlib.Analysis.SpecialFunctions.Arcosh
 
+/-!
+# Exact zero tests for sums of arc cosines
+
+This file proves that the kernel's exact tests that a sum of arc cosines, or of inverse hyperbolic cosines, is zero
+are sound. `Val.noTurn` handles integer multiples, by composing the rotations they amount to, and `Val.related`
+handles rational multiples, by integer relations among the arcs that `noTurn` proves.
+
+A rotation is a pair of exact numbers `(cos t, sin t)`, or `(cosh t, sinh t)` when `wide` holds: `times` adds the
+angles of two rotations, and `power` multiplies the angle of one by a natural number. The relations themselves are in
+effect found in floating point, by lattice reduction on enclosures, but only relations that `noTurn` proves are used,
+so how they are found is not part of what is proved.
+
+## Main definitions
+
+* `LeanKernel.Val.Law wide C S`: the addition laws for `cos` and `sin`, or for `cosh` and `sinh`.
+* `LeanKernel.Val.IsTurn C S z t`: the pair of exact numbers `z` is `(C t, S t)`.
+* `LeanKernel.Val.arcOf`, `LeanKernel.Val.arcTotal`: the value of an arc, and of a sum of integer multiples of arcs.
+
+## Main statements
+
+* `LeanKernel.Val.times_spec`, `LeanKernel.Val.power_spec`: composing rotations adds and multiplies their angles.
+* `LeanKernel.Val.noTurn_spec`: when `noTurn` holds, the sum of integer multiples of arcs is zero.
+* `LeanKernel.Val.inSpan_spec`: a rational combination of rows with zero weighted sum has zero weighted sum.
+* `LeanKernel.Val.related_spec`: when `related` holds, the sum of rational multiples of arcs is zero.
+
+## Tags
+
+arc cosine, inverse hyperbolic cosine, rotation, zero test, integer relation, exact arithmetic
+-/
+
 namespace LeanKernel.Val
 open Surd
 
-/-! ### Turns -/
+/-! ### Rotations -/
 
-/-- How `times wide` adds: `C` and `S` are `cos` and `sin`, or where `wide` `cosh` and `sinh`. -/
+/-- `Law wide C S` states the addition laws that `times wide` relies on: `C` and `S` behave as `cos` and `sin`, or as
+`cosh` and `sinh` when `wide` holds. -/
 structure Law (wide : Bool) (C S : ℝ → ℝ) : Prop where
   zero : C 0 = 1 ∧ S 0 = 0
   neg : ∀ a, C (-a) = C a ∧ S (-a) = -S a
@@ -31,7 +53,7 @@ theorem law_wide : Law true Real.cosh Real.sinh :=
   ⟨⟨Real.cosh_zero, Real.sinh_zero⟩, fun a => ⟨Real.cosh_neg a, Real.sinh_neg a⟩,
     fun a b => ⟨by simp [Real.cosh_add], by rw [Real.sinh_add]; ring⟩⟩
 
-/-- A pair of exact numbers that is `(C t, S t)`. -/
+/-- `IsTurn C S z t` holds when `z` is a pair of well-formed exact numbers with values `(C t, S t)`. -/
 def IsTurn (C S : ℝ → ℝ) (z : Surd × Surd) (t : ℝ) : Prop :=
   z.1.Fit ∧ z.2.Fit ∧ z.1.val = C t ∧ z.2.val = S t
 
@@ -80,23 +102,24 @@ theorem power_spec {wide : Bool} {C S : ℝ → ℝ} (L : Law wide C S) (n : ℕ
         rw [this]; ring
       rw [e]; exact h
 
-/-! ### Whole multiples: `noTurn` -/
+/-! ### Integer multiples: `noTurn` -/
 
-/-- What an arcOf is: `π` where there is no cosine. -/
+/-- `arcOf wide x` is `arccos x`, or `arcosh x` when `wide` holds, and `π` when there is no cosine. -/
 noncomputable def arcOf (wide : Bool) : Option Surd → ℝ
   | none => Real.pi
   | some x => if wide then Real.arcosh x.val else Real.arccos x.val
 
-/-- An arcOf as the kernel keeps one: of a fit number, from 0 to 1 for an arc cosine (`Val.acos` takes those below 0
-to `π` less theirs) and from 1 up for an area cosine; `π` only among arc cosines. -/
+/-- `Good wide x` holds when `x` is an arc as the kernel stores it: a well-formed number in `[0, 1]` for an arc cosine
+(`Val.acos` maps a negative cosine to `π` minus the arc cosine of its negation), or at least 1 for an inverse hyperbolic
+cosine. The arc `π` occurs only among arc cosines. -/
 def Good (wide : Bool) : Option Surd → Prop
   | none => wide = false
   | some x => x.Fit ∧ if wide then 1 ≤ x.val else 0 ≤ x.val ∧ x.val ≤ 1
 
-/-- The sum of whole multiples of arcs. -/
+/-- `arcTotal wide l` is the sum of the integer multiples of arcs in `l`. -/
 noncomputable def arcTotal (wide : Bool) (l : List (Option Surd × ℤ)) : ℝ := (l.map fun p => (p.2 : ℝ) * arcOf wide p.1).sum
 
-/-- `cos` and `sin`, or `cosh` and `sinh`. -/
+/-- `cosOf wide` and `sinOf wide` are `cos` and `sin`, or `cosh` and `sinh` when `wide` holds. -/
 noncomputable def cosOf (wide : Bool) : ℝ → ℝ := if wide then Real.cosh else Real.cos
 noncomputable def sinOf (wide : Bool) : ℝ → ℝ := if wide then Real.sinh else Real.sin
 
@@ -114,7 +137,7 @@ theorem one_fit {x : Surd} (hx : x.Fit) (wide : Bool) :
   · exact ⟨(sub_fit (fit_ofRat 1) m).1, by simp only [Bool.false_eq_true, ite_false]; rw [val_sub, e, val_one]; ring⟩
   · exact ⟨(sub_fit m (fit_ofRat 1)).1, by simp only [ite_true]; rw [val_sub, e, val_one]; ring⟩
 
-/-- The turn of one arcOf. -/
+/-- `unitOf wide x` is the rotation by the arc `arcOf wide x`. -/
 def unitOf (wide : Bool) : Option Surd → Option (Surd × Surd)
   | none => some ((-1, 0) : Surd × Surd)
   | some x => (if wide then x * x - 1 else 1 - x * x).root?.map (x, ·)
@@ -157,7 +180,7 @@ theorem turnStep_spec {wide : Bool} {z w : Surd × Surd} {A : ℝ} {p : Option S
   simp only [Option.some.injEq] at h; subst h
   have u := unitOf_spec g e
   have L := law wide
-  -- (Turned back where the number is below nothing.)
+  -- For a negative multiple, the rotation is reversed.
   have back : IsTurn (cosOf wide) (sinOf wide) (if n < 0 then (one.1, -one.2) else one)
       (if n < 0 then -arcOf wide x else arcOf wide x) := by
     split_ifs
@@ -211,7 +234,7 @@ theorem arcSum_spec {wide : Bool} (l : List (Option Surd × ℤ)) (g : ∀ p ∈
   have := this l (Iv.ofRat 0) 0 (by simpa using Iv.holds_ofRat 0) g
   simpa [arcSum] using this
 
-/-- What `noTurn` says is so: the sum of whole multiples of arcs is nothing. -/
+/-- When `noTurn wide l` holds, the sum of the integer multiples of arcs in `l` is zero. -/
 theorem noTurn_spec {wide : Bool} {l : List (Option Surd × ℤ)} (g : ∀ p ∈ l, Good wide p.1) (h : noTurn wide l = true) :
     arcTotal wide l = 0 := by
   simp only [noTurn, Bool.and_eq_true] at h
@@ -230,7 +253,7 @@ theorem noTurn_spec {wide : Bool} {l : List (Option Surd × ℤ)} (g : ∀ p ∈
     have c1 : w.1.val = 1 := by rw [(beq_spec f1 (fit_ofRat 1)).1 b.1]; exact val_one
     have c2 : w.2.val = 0 := by rw [(beq_spec f2 (fit_ofRat 0)).1 b.2]; exact val_nil
     cases wide
-    · -- (A whole number of turns, within less than one of nothing: none.)
+    · -- An integer number of full revolutions within less than one revolution of zero is zero.
       simp only [Bool.false_or, Bool.and_eq_true, decide_eq_true_eq] at rest
       obtain ⟨hz, wide⟩ := rest
       simp only [Iv.hasZero, Bool.and_eq_true, decide_eq_true_eq] at hz
@@ -258,7 +281,7 @@ theorem noTurn_spec {wide : Bool} {l : List (Option Surd × ℤ)} (g : ∀ p ∈
 
 /-! ### Rational multiples: `inSpan` and `related` -/
 
-/-- A row's sum against weights. -/
+/-- `weigh w x` is the sum of the rational row `x` against the real weights `w`. -/
 noncomputable def weigh (w : List ℝ) (x : List ℚ) : ℝ := (List.zipWith (fun (q : ℚ) (v : ℝ) => (q : ℝ) * v) x w).sum
 
 theorem weigh_sub (f : ℚ) : ∀ (x r : List ℚ) (w : List ℝ), x.length = r.length →
@@ -272,7 +295,7 @@ theorem weigh_sub (f : ℚ) : ∀ (x r : List ℚ) (w : List ℝ), x.length = r.
   | [], _ :: _, _, h => by simp at h
   | _ :: _, [], _, h => by simp at h
 
-/-- Rows of a length that weigh nothing. -/
+/-- `Null w n basis` holds when every row of `basis` has length `n` and weighs zero against `w`. -/
 def Null (w : List ℝ) (n : ℕ) (basis : List (ℕ × List ℚ)) : Prop := ∀ pr ∈ basis, weigh w pr.2 = 0 ∧ pr.2.length = n
 
 theorem clearBy_spec {w : List ℝ} {n : ℕ} : ∀ (basis : List (ℕ × List ℚ)) (x : List ℚ), Null w n basis →
@@ -309,7 +332,7 @@ theorem weigh_zero (w : List ℝ) : ∀ x : List ℚ, x.all (· = 0) = true → 
       simp only [weigh, List.zipWith_cons_cons, List.sum_cons] at this ⊢
       rw [this, h.1]; simp
 
-/-- What `inSpan` says is so: what weighs nothing in each row weighs nothing in `c`. -/
+/-- When `inSpan rows c` holds and every row weighs zero against `w`, so does `c`. -/
 theorem inSpan_spec {w : List ℝ} {rows : List (List ℚ)} {c : List ℚ} (z : ∀ r ∈ rows, weigh w r = 0)
     (h : inSpan rows c = true) : weigh w c = 0 := by
   simp only [inSpan, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at h
@@ -344,7 +367,7 @@ theorem weigh_map (wide : Bool) : ∀ l : List (Option Surd × ℚ),
     simp only [weigh, List.map_cons, List.zipWith_cons_cons, List.sum_cons] at this ⊢
     rw [this]
 
-/-- What `related` says is so: the sum of rational multiples of arcs is nothing. -/
+/-- When `related wide l` holds, the sum of the rational multiples of arcs in `l` is zero. -/
 theorem related_spec {wide : Bool} {l : List (Option Surd × ℚ)} (g : ∀ p ∈ l, Good wide p.1)
     (h : related wide l = true) : (l.map fun p => (p.2 : ℝ) * arcOf wide p.1).sum = 0 := by
   rw [← weigh_map]

@@ -1,14 +1,34 @@
-/-
-`Face.sliceFrom`: on a leaning cone of a round foot, half of `∫ |x × dx|` from the tip along an edge, so much of the cone as
-lies between the tip and the edge.
--/
 import Proofs.Cubed
+
+/-!
+# Area of an oblique cone between its apex and an edge
+
+This file proves that `Face.sliceFrom`, on an oblique cone with a circular base, is half of `∫ |x × dx|` from the apex
+along an edge, which is the area of the cone between the apex and the edge.
+
+## Main definitions
+
+* `LeanKernel.slice m U W θ`: the rate `|g × g'|` at which the cone from the origin to the base circle
+  `g θ = m + cos θ U + sin θ W` sweeps area as `θ` increases.
+
+## Main statements
+
+* `LeanKernel.footFrame_spec`: `Face.footFrame` rotates the semi-axes of the base together, so that the second is
+  perpendicular to the offset `m` of the base.
+* `LeanKernel.slice_sq`: the square of `slice` is a quadratic in `cos θ`.
+* `LeanKernel.sliceFrom_ellipse`: `Face.sliceFrom` on an elliptical edge is the area of the cone between the apex and
+  the edge.
+
+## Tags
+
+oblique cone, elliptic cone, surface area, ellipse, integral
+-/
 
 namespace LeanKernel
 open Real Set
 
-/-- **`footFrame` gives the foot's half axes turned together**, the second square to where the foot lies aside of the
-tip. -/
+/-- `Face.footFrame u w m` rotates the semi-axes `u` and `w` of the base together by one angle, so that the second is
+perpendicular to the offset `m` of the base from the apex. -/
 theorem footFrame_spec {u w m U W : P3} (hu : u.Fit) (hw : w.Fit) (hm : m.Fit)
     (o : u.real.dot w.real = 0) (l : u.real.dot u.real = w.real.dot w.real)
     (e : Face.footFrame u w m = .ok (U, W)) :
@@ -21,7 +41,7 @@ theorem footFrame_spec {u w m U W : P3} (hu : u.Fit) (hw : w.Fit) (hm : m.Fit)
   have rA : (V3.smul (V3.dot m u) u + V3.smul (V3.dot m w) w).real =
       V3.smul (m.real.dot u.real) u.real + V3.smul (m.real.dot w.real) w.real := by
     rw [real_add, real_smul emu.1 hu, real_smul emw.1 hw, emu.2, emw.2]
-  -- Where the foot lies aside of the tip, as much as it does.
+  -- The squared length of `(m · u) u + (m · w) w`, which is `|u|²` times the component of `m` in the plane of the base.
   have AA : (V3.smul (m.real.dot u.real) u.real + V3.smul (m.real.dot w.real) w.real).dot
       (V3.smul (m.real.dot u.real) u.real + V3.smul (m.real.dot w.real) w.real) =
       u.real.dot u.real * ((m.real.dot u.real) ^ 2 + (m.real.dot w.real) ^ 2) := by
@@ -36,7 +56,7 @@ theorem footFrame_spec {u w m U W : P3} (hu : u.Fit) (hw : w.Fit) (hm : m.Fit)
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj e)
     have z' := (isZero_dot fA).1 z
     rw [rA, AA] at z'
-    -- Neither way of the foot has any of `m` then, or the foot is nothing.
+    -- Then `m` has no component along either semi-axis, or the base has radius zero.
     have mw : m.real.dot w.real = 0 := by
       rcases mul_eq_zero.1 z' with k | k
       · obtain ⟨z1, z2, z3⟩ := dot_self.1 (l ▸ k : w.real.dot w.real = 0)
@@ -69,7 +89,7 @@ theorem footFrame_spec {u w m U W : P3} (hu : u.Fit) (hw : w.Fit) (hm : m.Fit)
     clear_value co si
     have einv := (show (1 : Surd).Eq 1 from Swing.one_eq).div (D hu hu)
     have fC := fit_cross (fit_cross hu hw) fU
-    -- `(u × w) × (co u + si w)` is `|u|² (co w - si u)`, the two half axes square and as long.
+    -- `(u × w) × (co u + si w) = |u|² (co w - si u)`, since the two semi-axes are perpendicular and of equal length.
     have T : (u.real.cross w.real).cross (V3.smul co u.real + V3.smul si w.real) =
         V3.smul (u.real.dot u.real) (V3.smul co w.real + V3.smul (-si) u.real) := by
       have o' := o; have l' := l
@@ -88,13 +108,14 @@ theorem footFrame_spec {u w m U W : P3} (hu : u.Fit) (hw : w.Fit) (hm : m.Fit)
 theorem cross_dot_cross (a b c d : V3 ℝ) : (a.cross b).dot (c.cross d) = a.dot c * b.dot d - a.dot d * b.dot c := by
   simp only [V3.dot, V3.cross]; ring
 
-/-- How fast a cone of the tip at nothing and the foot `m + cos θ U + sin θ W` sweeps area as `θ` goes, at the foot: `|g × g'|`. -/
+/-- `slice m U W θ` is the rate `|g × g'|` at which the cone from the origin to the base circle
+`g θ = m + cos θ U + sin θ W` sweeps area at the base as `θ` increases. -/
 noncomputable def slice (m U W : V3 ℝ) (θ : ℝ) : ℝ :=
   √(((m + V3.smul (cos θ) U + V3.smul (sin θ) W).cross (V3.smul (-sin θ) U + V3.smul (cos θ) W)).dot
     ((m + V3.smul (cos θ) U + V3.smul (sin θ) W).cross (V3.smul (-sin θ) U + V3.smul (cos θ) W)))
 
-/-- Where the foot's half axes are square and as long, and the second square to `m`, what `slice` is under the root is a
-square in `cos θ`, which the kernel integrates. -/
+/-- If the semi-axes `U` and `W` of the base are perpendicular and `W` is perpendicular to `m`, the radicand of `slice`
+is a quadratic in `cos θ`, which the kernel integrates. -/
 theorem slice_sq {m U W : V3 ℝ} (o : U.dot W = 0) (mW : m.dot W = 0) (θ : ℝ) :
     ((m + V3.smul (cos θ) U + V3.smul (sin θ) W).cross (V3.smul (-sin θ) U + V3.smul (cos θ) W)).dot
       ((m + V3.smul (cos θ) U + V3.smul (sin θ) W).cross (V3.smul (-sin θ) U + V3.smul (cos θ) W)) =
@@ -121,9 +142,10 @@ theorem map_ok {α β : Type} {x : Res α} {f : α → β} {y : β} (h : (f <$> 
   | error _ => simp [Functor.map, Except.map] at h
   | ok a => exact ⟨a, rfl, Except.ok.inj h⟩
 
-/-- **`Face.sliceFrom` on an ellipse of an edge on a leaning cone of a round foot is half of `∫ |x × dx|` from the tip
-along it**: the edge at `t` of the way from the tip `c` to the foot `c + m + cos θ U + sin θ W` sweeps `t² / 2` of the
-foot's `slice`, once round, or between the angles of its ends, the one way or the other. -/
+/-- On an oblique cone with a circular base, `Face.sliceFrom` on an elliptical edge is half of `∫ |x × dx|` from the
+apex along the edge. The edge at fraction `t` of the way from the apex `c` to the base `c + m + cos θ U + sin θ W`
+sweeps `t² / 2` times the `slice` of the base, over a full revolution, or between the angles of its ends in the
+direction of the edge. -/
 theorem sliceFrom_ellipse {c u w m o u' w' U W : P3} {e : Coedge} {v : Val}
     (hc : c.Fit) (hu : u.Fit) (hw : w.Fit) (hm : m.Fit) (ho : o.Fit) (hu' : u'.Fit) (hw' : w'.Fit)
     (hg : e.edge.curve = .ellipse o u' w') (hF : Face.footFrame u w m = .ok (U, W))
@@ -160,7 +182,7 @@ theorem sliceFrom_ellipse {c u w m o u' w' U W : P3} {e : Coedge} {v : Val}
   obtain ⟨_, hp, h⟩ := bind_ok h
   obtain rfl := (Except.ok.inj hp).symm
   dsimp only at h
-  -- The foot's half axes, turned, are square and as long, and go round as `u` and `w` do.
+  -- The rotated semi-axes of the base are perpendicular and of equal length, with the same orientation as `u` and `w`.
   have oUW : U.real.dot W.real = 0 := by
     rw [rU, rW]; simp only [V3.dot, V3.smul, add_x, add_y, add_z] at uw l ⊢; linear_combination (co ^ 2 - si ^ 2) * uw - co * si * l
   have UU : U.real.dot U.real = u.real.dot u.real := by
@@ -174,7 +196,7 @@ theorem sliceFrom_ellipse {c u w m o u' w' U W : P3} {e : Coedge} {v : Val}
     · linear_combination (u.real.y * w.real.z - u.real.z * w.real.y) * one
     · linear_combination (u.real.z * w.real.x - u.real.x * w.real.z) * one
     · linear_combination (u.real.x * w.real.y - u.real.y * w.real.x) * one
-  -- What is under the root.
+  -- The radicand.
   have eb := D (fit_cross hm fW) (fit_cross hm fW)
   have ed := D (fit_cross hm fU) (fit_cross hm fU)
   have eab := D (fit_cross hu hw) (fit_cross hm fW)
@@ -192,7 +214,7 @@ theorem sliceFrom_ellipse {c u w m o u' w' U W : P3} {e : Coedge} {v : Val}
       ((U.real.cross W.real).dot (U.real.cross W.real) + (m.real.cross U.real).dot (m.real.cross U.real)) := by
     intro s hs
     rw [← cos_arccos hs.1 hs.2, ← slice_sq oUW mW]; exact dot_self_nonneg _
-  -- How far along, and which way.
+  -- The fraction `t` of the way to the base, and the orientation.
   have et := (D (fit_cross hu hw) (fit_sub3 ho hc)).div (D (fit_cross hu hw) hm)
   rw [real_cross hu hw, real_sub3] at et
   have sg := (D (fit_cross hu hw) (fit_cross hu' hw')).pos_iff
@@ -211,7 +233,7 @@ theorem sliceFrom_ellipse {c u w m o u' w' U W : P3} {e : Coedge} {v : Val}
       (2 * (V3.cross u w).dot (V3.cross m W)).val * s + ((V3.cross u w).dot (V3.cross u w) +
         (V3.cross m U).dot (V3.cross m U)).val := fun s hs => by rw [ep.2, eq.2, er.2]; exact nq s hs
   refine ⟨fun he => ?_, fun X Y θX θY he hX hY ht pX pY => ?_⟩
-  · -- Once round: twice the half from `cos θ = 1` to `cos θ = -1`.
+  · -- A full revolution: twice the integral from `cos θ = 1` to `cos θ = -1`.
     rw [he] at h
     obtain ⟨a, ea, h⟩ := bind_ok h
     obtain ⟨_, hp, h⟩ := bind_ok h
@@ -231,7 +253,8 @@ theorem sliceFrom_ellipse {c u w m o u' w' U W : P3} {e : Coedge} {v : Val}
     rw [hw]
     have := ES.form.mul ((show (2 : Val).Eq 2 from Swing.two_eq.form).mul Sw)
     convert this using 1
-  · -- Between the ends: where the edge is `t` of the way to the foot, its points are the foot's, `t` as far out.
+  · -- Between the ends: where the edge is at fraction `t` of the way to the base, its points are those of the base,
+    -- scaled by `t` about the centre `o` of the edge.
     intro α β
     rw [he] at h
     obtain ⟨f, ef, h⟩ := bind_ok h

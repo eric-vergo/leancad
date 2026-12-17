@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.tangent.boxes_a_hair_apart_united
 
-/-- A block united with a copy whose faces stand a hair off its own. -/
+/-- The union of a block and a copy whose faces stand a hair off its own. -/
 def solid (_ : Unit) : Res Solid :=
   .ok (block o (vec 10 6 4) ∪ block (vec (-1e-7) 2e-7 (-1e-5)) (vec 10.000001 5.99999999 4.00000005))
 

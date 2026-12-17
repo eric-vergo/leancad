@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.scale.micro_cylinder_rim_rounded_unequally
 
-/-- A rod a tenth of a millimetre long, its top rim worked to a quarter of an ellipse. -/
+/-- A rod a tenth of a millimetre long, its top rim shaped to a quarter ellipse. -/
 def solid (_ : Unit) : Res Solid := pin (1 / 20) (1 / 10) (1 / 100) (3 / 100)
 
 def volume (_ : Unit) : Val :=

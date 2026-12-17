@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.ball_tipped_cone_shrunk_past_its_tip
 
-/-- A ball-tipped cone shrunk past its tip's radius. -/
+/-- A ball-tipped cone offset inward by more than its tip's radius. -/
 def solid (_ : Unit) : Res Solid := do (← ballTipped).shrunk 1.5
 
 def volume (_ : Unit) : Val :=

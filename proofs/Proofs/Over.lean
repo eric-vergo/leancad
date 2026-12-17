@@ -1,8 +1,21 @@
-/-
-`Poly.over`, the integral of a polynomial from one number to another.
--/
 import Proofs.Poly
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
+
+/-!
+# Definite integrals of polynomials
+
+This file proves that `LeanKernel.Poly.over p a b` is the integral of the polynomial `p` from `a` to `b`. The kernel
+integrates by raising each power by one and dividing its coefficient by the new exponent.
+
+## Main statements
+
+* `LeanKernel.Poly.eval_row`: evaluating a polynomial at a well-formed value gives the real value of the polynomial.
+* `LeanKernel.Poly.over_spec`: `Poly.over` is the integral of the polynomial.
+
+## Tags
+
+polynomial, antiderivative, definite integral, exact arithmetic
+-/
 
 open Polynomial
 
@@ -19,7 +32,8 @@ theorem eval_row {l : List Surd} {x : Surd} (hl : FitRow l) (hx : x.Fit) :
     rw [List.foldr_cons]
     exact ⟨(Surd.add_fit hl.head m.1).1, by rw [Surd.val_add, Surd.val_mul hx.real i.1.real, i.2]; simp⟩
 
-/-- Each number over its place, one on. -/
+/-- Dividing each coefficient by one more than its index gives an antiderivative: with the indices starting at `n`,
+the derivative of `X ^ (n + 1)` times the result is `X ^ n` times the original. -/
 private theorem up_spec (l : List Surd) (n : ℕ) (hl : FitRow l) :
     FitRow ((l.zipIdx n).map fun (x, i) => x * Surd.ofRat (mkRat 1 (i + 1))) ∧
       derivative (X ^ (n + 1) * row ((l.zipIdx n).map fun (x, i) => x * Surd.ofRat (mkRat 1 (i + 1)))) =
@@ -43,7 +57,7 @@ private theorem up_spec (l : List Surd) (n : ℕ) (hl : FitRow l) :
         show ((n + 1 : ℕ) : ℝ) * (a.val / ((n : ℝ) + 1)) = a.val by push_cast; field_simp]
       ring
 
-/-- **`Poly.over` is the integral of the polynomial** from the one number to the other. -/
+/-- `Poly.over p a b` is the integral of the polynomial `p` from `a` to `b`. -/
 theorem over_spec {p : Poly} {a b : Surd} (hp : FitRow p.c) (ha : a.Fit) (hb : b.Fit) :
     (p.over a b).Fit ∧ (p.over a b).val = ∫ t in a.val..b.val, p.real.eval t := by
   have U := up_spec p.c 0 hp

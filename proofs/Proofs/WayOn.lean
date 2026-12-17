@@ -1,13 +1,29 @@
-/-
-**Where a crossing's two roots are one** (`Along.wayOn`): what is under the root, `D = p cos² θ + q cos θ + r`, is nothing there
-and so is its slope; then `√D` goes on from there as `g |θ - θ₀|`, `g² = D''/2`, its slope `g` on the one side and `-g` on the other.
--/
 import Proofs.Crossed
+
+/-!
+# Tangents where the two branches of an intersection curve meet
+
+This file proves that `Along.wayOn` gives the one-sided tangents of an intersection curve on a cylinder at a point
+where its two branches meet. There the radicand `D = p cos² θ + q cos θ + r` and its derivative both vanish, so near
+`θ₀` the square root `√D` behaves like `g |θ - θ₀|` with `g² = D''/2`. Its one-sided derivative is `g` after `θ₀` and
+`-g` before it.
+
+## Main statements
+
+* `LeanKernel.under_split`: at a double root, `D` is `4 sin² ((θ - θ₀)/2)` times a function smooth through `θ₀`.
+* `LeanKernel.sqrt_under_sides`: the one-sided derivatives of `√D` at a double root are `g` and `-g`.
+* `LeanKernel.wayOn_spec`: each coordinate of the vector `Along.wayOn` gives is the one-sided derivative of that
+  coordinate along the branch.
+
+## Tags
+
+intersection curve, double root, one-sided derivative, tangent, cylinder
+-/
 
 namespace LeanKernel
 open Real Set
 
-/-- What is under the root, `4 sin² ((θ - θ₀)/2)` times what goes on smoothly through `θ₀`. -/
+/-- At a double root `θ₀`, the radicand is `4 sin² ((θ - θ₀)/2)` times a function that is smooth through `θ₀`. -/
 theorem under_split {p q r θ₀ : ℝ} (D0 : p * cos θ₀ * cos θ₀ + q * cos θ₀ + r = 0)
     (D'0 : (2 * p * cos θ₀ + q) * sin θ₀ = 0) (θ : ℝ) :
     p * cos θ * cos θ + q * cos θ + r =
@@ -24,8 +40,8 @@ theorem under_split {p q r θ₀ : ℝ} (D0 : p * cos θ₀ * cos θ₀ + q * co
   rw [hu]
   linear_combination (-2 * sin t * cos t) * D'0
 
-/-- **`√D` from a double root**: where what is under the root and its slope are nothing at `θ₀`, and `g² = D''/2` is more than
-nothing, `√D` grows with slope `g` going on from `θ₀`, and with slope `-g` coming to it. -/
+/-- When the radicand `D` and its derivative vanish at `θ₀`, and `g² = D''/2` is positive, `√D` has right derivative `g`
+and left derivative `-g` at `θ₀`. -/
 theorem sqrt_under_sides {p q r θ₀ g : ℝ} (D0 : p * cos θ₀ * cos θ₀ + q * cos θ₀ + r = 0)
     (D'0 : (2 * p * cos θ₀ + q) * sin θ₀ = 0) (hg : 0 < g)
     (hg2 : g ^ 2 = (2 * p * sin θ₀ ^ 2 - (2 * p * cos θ₀ + q) * cos θ₀) / 2) :
@@ -70,9 +86,9 @@ theorem sqrt_under_sides {p q r θ₀ g : ℝ} (D0 : p * cos θ₀ * cos θ₀ +
     rw [show 4 * sin ((θ - θ₀) / 2) ^ 2 = (-(2 * sin ((θ - θ₀) / 2))) ^ 2 by ring, Real.sqrt_sq (by linarith)]
     simp only [Pi.neg_apply, Pi.mul_apply]; ring
 
-/-- **A coordinate of a crossing round a cylinder from where its roots are one**: on the root `σ √D`, going on from `θ₀`
-(`sd`) or coming to it, it changes as the way round, `-e sin + f cos`, and along `k` as the mean's slope `m'` and `√D`'s, `σ g`
-going on and `-σ g` coming. -/
+/-- The one-sided derivative of a coordinate of an intersection curve on a cylinder, at a point where its branches meet.
+On the branch `σ √D`, after `θ₀` when `sd` holds and before it otherwise, the coordinate changes by `-e sin + f cos`
+around the axis, and along `k` by the derivative `m'` of the mean plus `σ g` after `θ₀` or `-σ g` before it. -/
 theorem wayOn_coord {a : Along} {p q r : Surd} (hr : a.root = some (p, q, r)) {φ : ℝ}
     (D0 : a.underAt (cos φ) = 0) (D'0 : (2 * p.val * cos φ + q.val) * sin φ = 0) {g : ℝ} (hg : 0 < g)
     (hg2 : g ^ 2 = (2 * p.val * sin φ ^ 2 - (2 * p.val * cos φ + q.val) * cos φ) / 2) (σ : ℝ) (c e f k : Surd) (sd : Bool) :
@@ -106,10 +122,11 @@ theorem wayOn_coord {a : Along} {p q r : Surd} (hr : a.root = some (p, q, r)) {�
     · simp only [ite_true]; ring
     · simp
 
-/-- **`Along.wayOn` where the roots are one is the slope from that side**: round a cylinder, at a turn where what is under the
-root and its slope are nothing and `g² = D''/2` is more than nothing, each coordinate of what it gives is `σ` times the slope of
-that coordinate on the root `σ √D`, going on from there (`sd`) or coming to it: counter-clockwise on the higher root, back on the
-lower, as `Along.way` is elsewhere (`way_spec`). -/
+/-- Where the two branches of an intersection curve on a cylinder meet, `Along.wayOn` gives the one-sided tangent. At an
+angle where the radicand and its derivative vanish and `g² = D''/2` is positive, each coordinate of the vector it gives
+is `σ` times the one-sided derivative of that coordinate on the branch `σ √D`, after the point when `sd` holds and
+before it otherwise. As with `Along.way` elsewhere (`way_spec`), it points counter-clockwise on the higher root and
+clockwise on the lower. -/
 theorem wayOn_spec {a : Along} (ha : a.Fit) (hf : a.flare = none) {p q r : Surd} (hr : a.root = some (p, q, r)) {x y : Surd}
     (hx : x.Fit) (hy : y.Fit) {φ : ℝ} (cx : cos φ = x.val) (sy : sin φ = y.val) (D0 : a.underAt x.val = 0)
     (D'0 : (2 * p.val * x.val + q.val) * y.val = 0) (G0 : 0 < (2 * p.val * y.val ^ 2 - (2 * p.val * x.val + q.val) * x.val) / 2)
@@ -125,7 +142,7 @@ theorem wayOn_spec {a : Along} (ha : a.Fit) (hf : a.flare = none) {p q r : Surd}
     rw [Real.sq_sqrt G0.le, cx, sy]
   have W := wayOn_coord hr (by rw [cx]; exact D0) (by rw [cx, sy]; exact D'0) hg hg2 σ (pick a.c) (pick a.e) (pick a.f) (pick a.k) sd
   convert W using 1
-  -- What `wayOn` gives.
+  -- We compute the vector that `wayOn` gives.
   obtain ⟨c0, kk, e0, f0, ⟨n, mx, my, xx, yy, xy⟩, root, flare⟩ := a
   cases hr; cases hf
   obtain ⟨hc, hk, he, hf', h1, h2, h3, h4, h5, h6, hr', hh⟩ := ha

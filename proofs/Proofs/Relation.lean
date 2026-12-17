@@ -1,20 +1,41 @@
-/-
-**What `relation` finds is a relation of all its rows**: Gauss's elimination, exactly. Each row it keeps is 1 at a place of
-its own and nothing at the others' places, and whatever is square to all it keeps is square to all it has been given.
--/
 import LeanKernel.Plainer
 import Proofs.Circled
+
+/-!
+# Linear relations by exact Gaussian elimination
+
+This file proves that `relation` finds a linear relation satisfied by all the rows it is given. It is Gaussian
+elimination in exact arithmetic. Each row it keeps is 1 at a pivot position of its own and zero at the pivots of the
+others, and a linear form that vanishes on every kept row vanishes on every row it was given.
+
+## Main definitions
+
+* `LeanKernel.V r i`: the real value of the `i`th entry of `r`, zero past its end.
+* `LeanKernel.ev n v r`: the linear form `v` applied to the first `n` entries of `r`.
+* `LeanKernel.Row n r`: `r` is a row of `n` well-formed values.
+* `LeanKernel.Kept n kept`: each row of `kept` is 1 at its own pivot position and zero at the pivots of the others.
+
+## Main statements
+
+* `LeanKernel.step_spec`: one elimination step preserves `Kept`.
+* `LeanKernel.relation_spec`: `relation` gives a row of `n` well-formed values, 1 at some position, whose weighted sum
+  with every given row is zero.
+
+## Tags
+
+Gaussian elimination, linear relation, null space, pivot, exact arithmetic
+-/
 
 namespace LeanKernel
 open Surd
 
-/-- A list's `i`th number, nothing past its end. -/
+/-- `V r i` is the real value of the `i`th entry of `r`, and zero past its end. -/
 noncomputable def V (r : List Surd) (i : ℕ) : ℝ := (r.getD i 0).val
 
-/-- A list as a row of `n`, against `v`. -/
+/-- `ev n v r` is the linear form `v` applied to the first `n` entries of `r`. -/
 noncomputable def ev (n : ℕ) (v : ℕ → ℝ) (r : List Surd) : ℝ := ∑ i ∈ Finset.range n, v i * V r i
 
-/-- A row of `n` fit numbers. -/
+/-- `Row n r` holds when `r` is a row of `n` well-formed values. -/
 def Row (n : ℕ) (r : List Surd) : Prop := r.length = n ∧ ∀ a ∈ r, a.Fit
 
 theorem zero_fit : (0 : Surd).Fit := Surd.fit_ofRat 0
@@ -44,7 +65,7 @@ theorem zipWith_all {P : Surd → Prop} {f : Surd → Surd → Surd} (hf : ∀ a
     · exact hf a b (hx a (by simp)) (hy b (by simp))
     · exact zipWith_all hf (fun a k => hx a (by simp [k])) (fun b k => hy b (by simp [k])) c m
 
-/-- Of `x`, take `y` as many times as `x` has at `p`. -/
+/-- `less x y p` is `x` minus `y` times the entry of `x` at position `p`. -/
 def less (x y : List Surd) (p : ℕ) : List Surd :=
   let k := x.getD p 0
   if k.isZero then x else List.zipWith (fun a b => a - k * b) x y
@@ -67,12 +88,13 @@ theorem ev_less {n : ℕ} {x y : List Surd} (hx : Row n x) (hy : Row n y) (p : �
   simp only [ev, (less_spec hx hy p).2, Finset.mul_sum, ← Finset.sum_sub_distrib]
   exact Finset.sum_congr rfl fun i _ => by ring
 
-/-- Kept rows: each of `n` fit numbers, 1 at its own place and nothing at the others'. -/
+/-- `Kept n kept` holds when each row of `kept` has `n` well-formed values, its pivot position is below `n`, and it is
+1 at its own pivot and zero at the pivots of the others. -/
 def Kept (n : ℕ) (kept : List (ℕ × List Surd)) : Prop :=
   ∀ e ∈ kept, Row n e.2 ∧ e.1 < n ∧ ∀ e' ∈ kept, V e.2 e'.1 = if e'.1 = e.1 then 1 else 0
 
-/-- A row less each kept row as many times as it has at that one's place: nothing at those places, and the same against
-whatever is square to them. -/
+/-- Subtracting from a row each kept row, times the row's entry at that kept row's pivot, makes the row zero at those
+pivots and leaves unchanged its value under any linear form that vanishes on them. -/
 theorem reduce_spec {n : ℕ} {kept : List (ℕ × List Surd)} (G : Kept n kept) :
     ∀ (l : List (ℕ × List Surd)), (∀ e ∈ l, e ∈ kept) → ∀ r, Row n r →
     Row n (l.foldl (fun r (p, b) => less r b p) r) ∧
@@ -107,7 +129,7 @@ theorem ev_map {n : ℕ} {r : List Surd} (hr : Row n r) {k : Surd} (hk : k.Fit) 
     ev n v (r.map (k * ·)) = k.val * ev n v r := by
   simp only [ev, (V_map hr hk).2, Finset.mul_sum]; exact Finset.sum_congr rfl fun i _ => by ring
 
-/-- One row more, as `relation` takes it. -/
+/-- `step n row kept x` is the elimination step of `relation` that adds the row `row x`. -/
 def step {α : Type} (n : ℕ) (row : α → List Surd) (kept : List (ℕ × List Surd)) (x : α) : List (ℕ × List Surd) :=
   if kept.length = n then kept else
     let r := kept.foldl (fun r (p, b) => less r b p) (row x)
@@ -190,7 +212,7 @@ theorem step_spec {α : Type} {n : ℕ} {row : α → List Surd} {kept : List (�
       exact this
     exact ⟨old, fun _ => by rw [← E v old, er]⟩
 
-/-- All the rows, one by one. -/
+/-- The elimination steps of all the rows, one by one. -/
 theorem fold_spec {α : Type} {n : ℕ} {row : α → List Surd} : ∀ (l : List α) (kept : List (ℕ × List Surd)), Kept n kept →
     (kept.map (·.1)).Nodup → (∀ x ∈ l, Row n (row x)) →
     Kept n (l.foldl (step n row) kept) ∧ ((l.foldl (step n row) kept).map (·.1)).Nodup ∧
@@ -210,7 +232,7 @@ theorem fold_spec {α : Type} {n : ℕ} {row : α → List Surd} : ∀ (l : List
     · exact ox fun k => c (by rw [I' (by rw [I1 k]; exact k), I1 k, k])
     · exact ol c y m
 
-/-- `n` places told apart, each below `n`, are all of them. -/
+/-- `n` distinct natural numbers below `n` are all the numbers below `n`. -/
 theorem all_places {n : ℕ} {l : List ℕ} (N : l.Nodup) (b : ∀ i ∈ l, i < n) (c : l.length = n) : ∀ i < n, i ∈ l := by
   have s : l.toFinset = Finset.range n := Finset.eq_of_subset_of_card_le (fun i m => by simpa using b i (by simpa using m))
     (by rw [Finset.card_range, List.toFinset_card_of_nodup N, c])
@@ -218,7 +240,8 @@ theorem all_places {n : ℕ} {l : List ℕ} (N : l.Nodup) (b : ∀ i ∈ l, i < 
   have : i ∈ l.toFinset := by rw [s]; exact Finset.mem_range.2 h
   exact List.mem_toFinset.1 this
 
-/-- **What `relation` finds is a row of `n` fit numbers, 1 at some place, and square to every row it is given.** -/
+/-- `relation` gives a row `w` of `n` well-formed values that is 1 at some position, and whose weighted sum with every
+given row is zero. -/
 theorem relation_spec {α : Type} {n : ℕ} {l : List α} {row : α → List Surd} (hl : ∀ x ∈ l, Row n (row x)) {w : List Surd}
     (h : relation n l row = some w) : Row n w ∧ (∃ i < n, V w i = 1) ∧ ∀ x ∈ l, ev n (V w) (row x) = 0 := by
   unfold relation at h

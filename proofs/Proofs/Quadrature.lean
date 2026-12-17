@@ -1,12 +1,31 @@
-/-
-**The kernel's enclosure of `∫ num / den · √under` holds it.** Over a span the integral is that of its power series about the
-middle, and what is left out is its next even number taken somewhere in the span (Taylor, Lagrange).
--/
 import Proofs.Series
 import Mathlib.Analysis.Calculus.Taylor
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
+
+/-!
+# Quadrature by power series
+
+In this file we prove that the kernel's enclosure of `∫ num / den · √under` contains it. Over an interval, the integral
+is that of the power series about the midpoint, and the remainder is the next even-order coefficient taken somewhere
+in the interval, by **Taylor's theorem** with the Lagrange remainder.
+
+## Main definitions
+
+* `LeanKernel.Integral.under`: the integrand.
+* `LeanKernel.Integral.Fits`: what is known of the integrand between two points.
+
+## Main statements
+
+* `LeanKernel.integral_pows`: integrals of powers over both halves of an interval.
+* `LeanKernel.span_integral`: an interval's integral from the power series about its midpoint.
+* `LeanKernel.Integral.enclose_spec`: the enclosure contains the integral.
+
+## Tags
+
+quadrature, Taylor series, Lagrange remainder, interval enclosure
+-/
 
 open PowerSeries MeasureTheory Set intervalIntegral
 
@@ -18,7 +37,8 @@ theorem sqrt_analytic {f : ℝ → ℝ} {x : ℝ} (h : AnalyticAt ℝ f x) (p : 
     rw [Real.sqrt_eq_rpow, Real.rpow_def_of_pos ht]
   exact ((h.log p).mul analyticAt_const).rexp.congr e.symm
 
-/-- The whole numbers of a span's halves: `∫ sʲ` from -1 to 1 is `2 / (j + 1)` for an even `j`, and nothing for an odd one. -/
+/-- Integrals of powers over both halves of an interval. The integral $\int_{-1}^{1} s^j\,ds$ is `2 / (j + 1)` for an
+even `j`, and zero for an odd one. -/
 theorem integral_pows (c : ℕ → ℝ) (k : ℕ) : ∫ s in (-1 : ℝ)..1, ∑ j ∈ Finset.range (2 * k), c j * s ^ j =
     ∑ j ∈ Finset.range k, c (2 * j) * (2 / (2 * j + 1)) := by
   rw [integral_finsetSum fun j _ => (by fun_prop : Continuous _).intervalIntegrable _ _]
@@ -31,7 +51,8 @@ theorem integral_pows (c : ℕ → ℝ) (k : ℕ) : ∫ s in (-1 : ℝ)..1, ∑ 
     simp only [intervalIntegral.integral_const_mul, integral_pow, a, e, one_pow]
     push_cast; ring
 
-/-- **A span's integral by its power series about the middle,** and a number between the bounds of the next even one. -/
+/-- An interval's integral is that of the power series about its midpoint, plus a number between the bounds of the next
+even-order coefficient. -/
 theorem span_integral {f : ℝ → ℝ} {m h l u : ℝ} {k : ℕ} (k0 : 0 < k) (h0 : 0 < h)
     (hf : ∀ t ∈ Icc (m - h) (m + h), AnalyticAt ℝ f t)
     (bound : ∀ t ∈ Icc (m - h) (m + h), l ≤ coeff (2 * k) (stepped f t h) ∧ coeff (2 * k) (stepped f t h) ≤ u) :
@@ -41,7 +62,7 @@ theorem span_integral {f : ℝ → ℝ} {m h l u : ℝ} {k : ℕ} (k0 : 0 < k) (
     constructor <;> nlinarith [hs.1, hs.2]
   have cont : ContinuousOn (fun s => f (h * s + m)) (Icc (-1) 1) := fun s hs =>
     ((hf _ (inside s hs)).continuousAt.comp (f := fun s => h * s + m) (by fun_prop)).continuousWithinAt
-  -- At each place the rest is so many times the power.
+  -- At each point, the remainder is a bounded multiple of the power.
   have rest : ∀ s ∈ Icc (-1 : ℝ) 1, l * s ^ (2 * k) ≤ f (h * s + m) - ∑ j ∈ Finset.range (2 * k), coeff j (stepped f m h) * s ^ j ∧
       f (h * s + m) - ∑ j ∈ Finset.range (2 * k), coeff j (stepped f m h) * s ^ j ≤ u * s ^ (2 * k) := by
     intro s hs
@@ -99,10 +120,10 @@ theorem span_integral {f : ℝ → ℝ} {m h l u : ℝ} {k : ℕ} (k0 : 0 < k) (
 
 namespace Integral
 
-/-- What is integrated. -/
+/-- The integrand. -/
 noncomputable def under (n d u : List ℝ) (t : ℝ) : ℝ := polyVal n t / polyVal d t * √(polyVal u t)
 
-/-- What is known of it, and that what is below the line stays above a bound, between two places. -/
+/-- What is known of the integrand between two points, together with a bound that its denominator stays above there. -/
 structure Fits (i : Known) (n d u : List ℝ) (a b : ℝ) : Prop where
   num : List.Forall₂ (Fix.Holds i.b) i.num n
   den : List.Forall₂ (Fix.Holds i.b) i.den d
@@ -260,8 +281,8 @@ theorem between_spec {k : ℕ} (k0 : 0 < k) (fine : ℤ) : ∀ (fuel : ℕ) {a b
       rw [← integral_add_adjacent_intervals (h1.integrable l') (h2.integrable g')]
       exact Fix.holds_add (ih l h1) (ih g h2)
 
-/-- **The enclosure holds the integral,** where what is below the line stays above a bound that so many bits can tell from
-nothing. -/
+/-- The enclosure contains the integral, provided that the denominator stays above a bound that `m` bits can
+distinguish from zero. -/
 theorem enclose_spec (m : ℕ) {n' d' u' : List Iv} {low : ℚ} {lo hi : Iv} (hn : List.Forall₂ Iv.Holds n' n) (hd : List.Forall₂ Iv.Holds d' d)
     (hu : List.Forall₂ Iv.Holds u' u) (ha : lo.Holds a) (hb : hi.Holds b) (ab : a ≤ b) (told : 0 < (Fix.ofRat (3 * m) low).lo)
     (hl : ∀ t ∈ Icc a b, (low : ℝ) ≤ polyVal d t) : (enclose m n' d' u' low lo hi).Holds (∫ t in a..b, under n d u t) := by

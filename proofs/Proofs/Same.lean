@@ -1,9 +1,23 @@
-/-
-**What `Surf.same` says of two surfaces is so**: when it finds planes, balls, cylinders, cones or rings one, every point is on the same
-side of both, or, when it says two planes face apart, on the other side of the one.
--/
 import Proofs.Crosses
 import Proofs.Hull
+
+/-!
+# Equal surfaces
+
+This file proves that `Surf.same` is correct for planes, spheres, cylinders, cones and tori. When it finds two such
+surfaces equal, every point is on the same side of both. When it finds two planes equal but facing opposite ways, every
+point is on opposite sides of them.
+
+## Main statements
+
+* `LeanKernel.same_plane`: two planes that `Surf.same` finds equal give the same side, or the opposite side.
+* `LeanKernel.same_sphere`, `LeanKernel.same_cyl`, `LeanKernel.same_cone`, `LeanKernel.same_torus`: two spheres,
+  cylinders, cones or tori that `Surf.same` finds equal give the same side at every point.
+
+## Tags
+
+surface equality, plane, sphere, cylinder, cone, torus, orientation
+-/
 
 namespace LeanKernel
 open Surd
@@ -61,7 +75,7 @@ theorem same_sphere {c c' : P3} {r r' : Surd} (hc : c.Fit) (hc' : c'.Fit) (hr : 
   simp only [Surf.poly, of_real, real_eq hc hc' e.1]
   change _ = SignType.sign (_ - r.val); rw [(beq_spec hr hr').1 e.2]; rfl
 
-/-- The square of the way from an axis is the same, told by any point and way of it. -/
+/-- The squared distance from an axis is the same whichever point and direction of the axis it is computed from. -/
 theorem axis_eq {a a' w w' : V3 ℝ} {l μ : ℝ} (A : a.dot a ≠ 0) (L : l ≠ 0) (ha : a' = a.smul l) (hw : w' = w + a.smul μ) :
     w'.dot w' - 1 / a'.dot a' * (a'.dot w' * a'.dot w') = w.dot w - 1 / a.dot a * (a.dot w * a.dot w) := by
   subst ha hw
@@ -70,7 +84,7 @@ theorem axis_eq {a a' w w' : V3 ℝ} {l μ : ℝ} (A : a.dot a ≠ 0) (L : l ≠
   field_simp
   ring
 
-/-- Ways on one line, the first not nothing: the second is a multiple of the first. -/
+/-- If `a` is nonzero and `a × b = 0`, then `b` is a multiple of `a`. -/
 theorem smul_of_cross {a b : V3 ℝ} (A : a.dot a ≠ 0) (cx : a.y * b.z - a.z * b.y = 0) (cy : a.z * b.x - a.x * b.z = 0)
     (cz : a.x * b.y - a.y * b.x = 0) : b = a.smul (a.dot b / a.dot a) := by
   apply V3.ext' <;> simp only [V3.smul] <;> field_simp <;> simp only [V3.dot] at A ⊢
@@ -106,7 +120,8 @@ theorem same_cyl {c c' a a' : P3} {r r' : Surd} (hc : c.Fit) (hc' : c'.Fit) (ha 
   refine axis_eq A L e1 (μ := a.real.dot (c.real - c'.real) / a.real.dot a.real) ?_
   rw [← e2]; apply V3.ext' <;> simp only [sub_x, sub_y, sub_z, add_x, add_y, add_z] <;> ring
 
-/-- How far along an axis, squared and over the axis's own square, is the same for any multiple of it. -/
+/-- The squared component of a vector along an axis, divided by the squared length of the axis, is the same for any
+nonzero multiple of the axis. -/
 theorem proj_eq {a a' w : V3 ℝ} {l X : ℝ} (A : a.dot a ≠ 0) (L : l ≠ 0) (ha : a' = a.smul l) :
     X / a'.dot a' * (a'.dot w * a'.dot w) = X / a.dot a * (a.dot w * a.dot w) := by
   subst ha
@@ -118,7 +133,8 @@ theorem of_val (x : Surd) : (Arith.of x : ℝ) = x.val := rfl
 
 theorem dot_smul (a w : V3 ℝ) (l : ℝ) : (a.smul l).dot w = l * a.dot w := by simp only [V3.dot, V3.smul]; ring
 
-/-- Two ways on one line, read from what `same` is told: the second a multiple of the first, by a number not zero. -/
+/-- If `a.parallel a'` holds and `a · a'` is nonzero, as `Surf.same` checks, then `a` is nonzero and `a'` is the
+multiple `(a · a' / a · a) a` of `a`. -/
 theorem along_spec {a a' : P3} (ha : a.Fit) (ha' : a'.Fit) (k : a.real.dot a'.real ≠ 0) (par : a.parallel a' = true) :
     a.real.dot a.real ≠ 0 ∧ a'.real = a.real.smul (a.real.dot a'.real / a.real.dot a.real) := by
   obtain ⟨cx, cy, cz⟩ := zero_parts (fit_cross ha ha') par

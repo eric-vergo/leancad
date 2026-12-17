@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.chamfer.ball_segment_rim_two_distances
 
-/-- A ball cut flat above its middle, its rim chamfered with two distances. -/
+/-- A sphere cut flat above its centre, its rim chamfered with two distances. -/
 def solid (_ : Unit) : Res Solid := (ball o 5 ∩ halfSpace zAxis 3).bevelled (atHeight 3) planes (.two 2 1)
 
 def volume (_ : Unit) : Val := π * (1114573 - 12258 * √11) / 7500

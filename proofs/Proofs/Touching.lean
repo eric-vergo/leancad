@@ -1,14 +1,32 @@
-/-
-**The round `touching` finds between two flat faces touches both**: where it touches each is on that face's line through
-the edge, and its centre is as far out from there, square to the face, as the round's radius.
--/
 import LeanKernel.Edit
 import Proofs.Sheet
+
+/-!
+# Fillets and chamfers between planar faces
+
+This file proves that the fillet disc `touching` finds between two planar faces is tangent to both. Each point of
+tangency lies on that face's line through the edge, and the centre lies one radius away from it, perpendicular to the
+face. It also proves where `Bevel.ends` puts the ends of a chamfer between planar faces.
+
+## Main definitions
+
+* `LeanKernel.crossOut p n m k`: the intersection of the two faces' lines, each offset by `k`.
+
+## Main statements
+
+* `LeanKernel.touching_flat_spec`: the fillet disc between two planar faces is tangent to both face lines.
+* `LeanKernel.ends_flat`: where the ends of a chamfer between planar faces lie.
+* `LeanKernel.on_line`: the second end of a chamfer given by a length and an angle lies on the second face's line.
+
+## Tags
+
+fillet, chamfer, tangent disc, offset line, planar face
+-/
 
 namespace LeanKernel
 open Surd Solid
 
-/-- Where the two faces' lines, each moved out by `k`, cross. -/
+/-- `crossOut p n m k` is the intersection of the two faces' lines through `p`, each offset by `k` along its normal. -/
 def crossOut (p : P2) (n m : P2) (k : Surd) : P2 :=
   let d := dot2 n p + k; let e := dot2 m p + k; let det := n.1 * m.2 - n.2 * m.1
   ((d * m.2 - n.2 * e) / det, (n.1 * e - d * m.1) / det)
@@ -30,12 +48,13 @@ theorem touching_flat {p : P2} {s t : Side} (hs : s.centre = none) (ht : t.centr
     · rfl
   · simp [z] at h
 
-/-- A flat place's value, and that its numbers are fit. -/
+/-- `pv q` is the real value of the planar point `q`, and `pfit q` states that its coordinates are well-formed. -/
 noncomputable def pv (q : P2) : ℝ × ℝ := (q.1.val, q.2.val)
 def pfit (q : P2) : Prop := q.1.Fit ∧ q.2.Fit
 
-/-- **Between two flat faces, the round `touching` finds touches each face's line through the edge, where its centre is
-`k` out along that face's way out: `r` on the side the material is not, of a convex edge, else on the other.** -/
+/-- Between two planar faces, the disc that `touching` finds is tangent to each face's line through the edge, with its
+centre at signed distance `k` along that face's outward normal from the point of tangency. Here `k` is `-r` for a
+convex edge and `r` otherwise. -/
 theorem touching_flat_spec {p : P2} {s t : Side} (hs : s.centre = none) (ht : t.centre = none) {r : Surd} {convex : Bool}
     {o a b : P2} (h : touching p s t r convex = .ok (o, a, b)) (hp : pfit p) (hn : pfit s.out) (hm : pfit t.out)
     (hr : r.Fit) (un : s.out.1.val ^ 2 + s.out.2.val ^ 2 = 1) (um : t.out.1.val ^ 2 + t.out.2.val ^ 2 = 1) :
@@ -52,7 +71,7 @@ theorem touching_flat_spec {p : P2} {s t : Side} (hs : s.centre = none) (ht : t.
   have kr : k = r.val ∨ k = -r.val := by simp only [k]; split_ifs; exacts [.inr (val_neg _), .inl rfl]
   have mf := fun {x y : Surd} (hx : x.Fit) (hy : y.Fit) => (mul_fit hx hy).1
   have mv := fun {x y : Surd} (hx : x.Fit) (hy : y.Fit) => val_mul hx.real hy.real
-  -- The crossing's numbers.
+  -- The coordinates of the intersection point are well-formed.
   have fd : (dot2 s.out p + (if convex then -r else r)).Fit := (add_fit (add_fit (mf hn.1 hp.1) (mf hn.2 hp.2)).1 fk).1
   have fe : (dot2 t.out p + (if convex then -r else r)).Fit := (add_fit (add_fit (mf hm.1 hp.1) (mf hm.2 hp.2)).1 fk).1
   have fdet := (sub_fit (mf hn.1 hm.2) (mf hn.2 hm.1)).1
@@ -97,8 +116,9 @@ theorem touching_flat_spec {p : P2} {s t : Side} (hs : s.centre = none) (ht : t.
   · linear_combination hno - k * un
   · linear_combination hmo - k * um
 
-/-- **A bevel's ends between flat faces**: by two lengths, that far along each face from the edge; by a length and an angle,
-that far along the first, and the other end on the second face's line through the edge. -/
+/-- The ends of a chamfer between planar faces. Given by two lengths, they lie that far along each face from the edge.
+Given by a length and an angle, the first lies that far along the first face, and the second is where the line from the
+first along a direction `u`, not parallel to the second face, meets the second face's line through the edge. -/
 theorem ends_flat {p : P2} {s t : Side} (hs : s.centre = none) (ht : t.centre = none) {bv : Bevel} {a c : P2}
     (h : bv.ends p s t = .ok (a, c)) :
     (∀ d e, bv = .two d e → a = add2 p s.into d ∧ c = add2 p t.into e) ∧
@@ -117,7 +137,7 @@ theorem ends_flat {p : P2} {s t : Side} (hs : s.centre = none) (ht : t.centre = 
     split_ifs at h
     all_goals cases h <;> exact ⟨rfl, _, by simpa using ‹¬ (dot2 _ t.out).isZero = true›, rfl⟩
 
-/-- So the second end is on the second face's line through the edge. -/
+/-- The second end of a chamfer given by a length and an angle lies on the second face's line through the edge. -/
 theorem on_line {p a u n : P2} (hp : pfit p) (ha : pfit a) (hu : pfit u) (hn : pfit n) (k : (dot2 u n).isZero = false) :
     let c := add2 a u (dot2 (p.1 - a.1, p.2 - a.2) n / dot2 u n)
     n.1.val * c.1.val + n.2.val * c.2.val = n.1.val * p.1.val + n.2.val * p.2.val := by

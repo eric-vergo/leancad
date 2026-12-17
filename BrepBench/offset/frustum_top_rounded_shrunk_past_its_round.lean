@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.frustum_top_rounded_shrunk_past_its_round
 
-/-- A cone frustum with its top rim rounded, shrunk past the round's radius. -/
+/-- A cone frustum with its top rim filleted, offset inward past the fillet's radius. -/
 def solid (_ : Unit) : Res Solid := do (← roundedFrustum 0 1.5).shrunk 2
 
 def volume (_ : Unit) : Val :=

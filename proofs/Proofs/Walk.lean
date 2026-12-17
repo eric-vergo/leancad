@@ -1,19 +1,43 @@
-/-
-`Along.walk`: the legs a run of a crossing is measured by form one chain from where it sets out to its end, turning back at
-each angle where the roots are one along the other root, the other way about.
--/
 import Proofs.Swept
+
+/-!
+# Walking a branch of an intersection curve
+
+This file proves that the legs into which `Along.walk` splits a branch of an intersection curve on a cylinder form one
+chain from its start to its end. At each angle where the two roots coincide, the walk turns back along the other root,
+in the opposite direction. Each leg goes to the first such angle, or to the end, in the order of the angles.
+
+## Main definitions
+
+* `LeanKernel.Chain goal pos high ccw legs`: the legs run from `pos` to `goal`, each continuing from the end of the
+  last on the other root in the opposite direction.
+* `LeanKernel.Turn.Fit t`: the two numbers of the unit vector `t` are well-formed.
+* `LeanKernel.aheadKey d`: the key `Turn.ahead` gives to the angle `d`.
+
+## Main statements
+
+* `LeanKernel.walk_chain`: the legs `Along.walk` gives form one chain.
+* `LeanKernel.firstBy_spec`, `LeanKernel.first_spec`: `firstBy` and `Turn.first` find the first element by its key.
+* `LeanKernel.next_spec`: `Along.next` gives the first corner after an angle along a root.
+* `LeanKernel.walk_next`: each leg of `Along.walk` goes to the first point that comes after its start.
+* `LeanKernel.ahead_before`: the order of `Turn.ahead` is the order of the angles.
+
+## Tags
+
+intersection curve, branch, double root, angle order, walk
+-/
 
 namespace LeanKernel
 
-/-- Legs that go on from `pos`, on the root `high`, the way `ccw`, to `goal`: each from where the last came to, on the other
-root and the other way about. -/
+/-- `Chain goal pos high ccw legs` holds when the legs run from `pos`, on the root `high` in the direction `ccw`, to
+`goal`, each starting where the last ended, on the other root and in the opposite direction. -/
 def Chain (goal : Turn) : Turn → Bool → Bool → List (Bool × Bool × Turn × Turn) → Prop
   | _, _, _, [] => False
   | pos, high, ccw, [(h, c, a, b)] => h = high ∧ c = ccw ∧ a = pos ∧ b = goal
   | pos, high, ccw, (h, c, a, b) :: rest => h = high ∧ c = ccw ∧ a = pos ∧ Chain goal b (!high) (!ccw) rest
 
-/-- One step of the walk: it is at its end, or it goes on to an angle where the roots are one and walks on from there. -/
+/-- One step of `Along.walk`: either it reaches its end, or it goes on to an angle where the roots coincide and walks on
+from there. -/
 theorem walk_step {backs through : List Turn} {goal : Turn} {toAt : Option Bool} {fuel : ℕ} {pos : Turn} {high ccw : Bool}
     {legs : List (Bool × Bool × Turn × Turn)} (h : Along.walk backs through goal toAt (fuel + 1) pos high ccw = .ok legs) :
     legs = [(high, ccw, pos, goal)] ∨
@@ -31,8 +55,8 @@ theorem walk_step {backs through : List Turn} {goal : Turn} {toAt : Option Bool}
        · rename_i v hv
          exact ⟨_, v, (Except.ok.inj h).symm, hv⟩)
 
-/-- **The legs `Along.walk` gives are one chain from where it sets out to its end**, each turning back where the last came to,
-and there are no more of them than it was let go. -/
+/-- The legs `Along.walk` gives form one chain from its start to its end, each turning back where the last ended, and
+there are at most as many legs as the fuel allows. -/
 theorem walk_chain {backs through : List Turn} {goal : Turn} {toAt : Option Bool} :
     ∀ (fuel : ℕ) (pos : Turn) (high ccw : Bool) {legs : List (Bool × Bool × Turn × Turn)},
       Along.walk backs through goal toAt fuel pos high ccw = .ok legs → Chain goal pos high ccw legs ∧ legs.length ≤ fuel := by
@@ -49,7 +73,7 @@ theorem walk_chain {backs through : List Turn} {goal : Turn} {toAt : Option Bool
       | nil => exact absurd c (by simp [Chain])
       | cons x xs => exact ⟨rfl, rfl, rfl, c⟩
 
-/-! ### Each leg goes to what comes first -/
+/-! ### Each leg goes to the first point after its start -/
 
 theorem before_iff {a b : Bool × Surd} (ha : a.2.Fit) (hb : b.2.Fit) :
     Turn.before a b = true ↔ (a.1 = true ∧ b.1 = false) ∨ (a.1 = b.1 ∧ a.2.val < b.2.val) := by
@@ -57,7 +81,7 @@ theorem before_iff {a b : Bool × Surd} (ha : a.2.Fit) (hb : b.2.Fit) :
   unfold Turn.before
   cases x <;> cases y <;> simp [Surd.lt_spec ha hb]
 
-/-- A turn's numbers, well made. -/
+/-- `Turn.Fit t` holds when both numbers of the unit vector `t` are well-formed. -/
 def Turn.Fit (t : Turn) : Prop := t.1.Fit ∧ t.2.Fit
 
 theorem ahead_fit {pos x : Turn} {ccw : Bool} {k : Bool × Surd} (hp : pos.Fit) (hx : x.Fit)
@@ -73,8 +97,8 @@ theorem ahead_fit {pos x : Turn} {ccw : Bool} {k : Bool × Surd} (hp : pos.Fit) 
   cases ccw <;> simp only [Bool.false_eq_true, ite_false, ite_true] at h <;> split_ifs at h <;> cases h <;>
     dsimp only <;> first | exact e1 | exact e2 | exact n1 | exact n2
 
-/-- **`firstBy` gives the first by its key**: one of them, with its key, and none of them keyed before it; none where none of
-them has a key. -/
+/-- `firstBy` gives an element of the list with its key such that no element has a key before it, or `none` when no
+element has a key. -/
 theorem firstBy_spec {β : Type} (key : β → Option (Bool × Surd)) :
     ∀ (l : List β), (∀ t ∈ l, ∀ k, key t = some k → k.2.Fit) →
       match firstBy key l with
@@ -82,7 +106,7 @@ theorem firstBy_spec {β : Type} (key : β → Option (Bool × Surd)) :
       | some (t, k) => t ∈ l ∧ key t = some k ∧
           ∀ t' ∈ l, ∀ k', key t' = some k' → Turn.before k' k = false := by
   intro l hl
-  -- (As the fold goes on, of what it has seen.)
+  -- The invariant of the fold, over the elements seen so far.
   let Inv := fun (seen : List β) (b : Option (β × (Bool × Surd))) => match b with
     | none => ∀ t ∈ seen, key t = none
     | some (t, k) => t ∈ seen ∧ key t = some k ∧
@@ -147,7 +171,7 @@ theorem firstBy_spec {β : Type} (key : β → Option (Bool × Surd)) :
   unfold firstBy
   exact this
 
-/-- What `Turn.first` finds is of the turns, that far on, and none of them comes before it. -/
+/-- `Turn.first` finds an element of the list together with its key, and no element of the list comes before it. -/
 theorem first_spec {pos : Turn} {ccw : Bool} (hp : pos.Fit) :
     ∀ (l : List Turn), (∀ t ∈ l, t.Fit) →
       match Turn.first pos ccw l with
@@ -160,8 +184,9 @@ theorem first_spec {pos : Turn} {ccw : Bool} (hp : pos.Fit) :
     revert S
     rcases firstBy (Turn.ahead pos ccw) l with _ | ⟨t, k⟩ <;> exact id
 
-/-- **`Along.next` is the first corner on from a turn along a root**: one on that root (or on both), with none other on it
-before it by `Turn.ahead`'s order, which is that of the angles (`ahead_before`), the turn itself coming last of all. -/
+/-- `Along.next` gives the first corner after an angle along a root. It is a corner on that root, or on both, and no
+other corner on it comes before it in the order of `Turn.ahead`, which is the order of the angles (`ahead_before`). A
+corner at the angle itself comes last. -/
 theorem next_spec {corners : List (Turn × Option Bool)} {pos : Turn} {high : Bool} (hp : pos.Fit)
     (hc : ∀ c ∈ corners, c.1.Fit) {c : Turn × Option Bool} (h : Along.next corners pos high = some c) :
     c ∈ corners ∧ c.2.all (· == high) = true ∧
@@ -191,9 +216,9 @@ theorem before_trans_not {a b c : Bool × Surd} (ha : a.2.Fit) (hb : b.2.Fit) (h
   obtain ⟨x, p⟩ := a; obtain ⟨y, q⟩ := b; obtain ⟨z, r⟩ := c
   cases x <;> cases y <;> cases z <;> simp_all <;> linarith
 
-/-- **Each leg of `Along.walk` goes to what comes first on from where it is, the way it goes**: to its end, where that is on
-the root it is on and no angle where the roots are one or cross comes before it; else to the first of the angles where the
-roots are one, with none where they cross before it, and on from there. -/
+/-- Each leg of `Along.walk` goes to the first point after its start in its direction. It goes to the end when the end
+is on its root and no angle where the roots coincide or cross comes before it. Otherwise it goes to the first angle
+where the roots coincide, with no angle where they cross before it, and the walk continues from there. -/
 theorem walk_next {backs through : List Turn} {goal : Turn} {toAt : Option Bool} {fuel : ℕ} {pos : Turn} {high ccw : Bool}
     {legs : List (Bool × Bool × Turn × Turn)} (hp : pos.Fit) (hg : goal.Fit) (fb : ∀ t ∈ backs, t.Fit)
     (ft : ∀ t ∈ through, t.Fit) (h : Along.walk backs through goal toAt (fuel + 1) pos high ccw = .ok legs) :
@@ -208,7 +233,7 @@ theorem walk_next {backs through : List Turn} {goal : Turn} {toAt : Option Bool}
   simp only at h
   generalize hB : Turn.first pos ccw backs = B at h SB
   generalize hT : Turn.first pos ccw through = T at h ST
-  -- What is not before `k` of either, by the first of each.
+  -- No element of either list comes before `k` when the first of each does not.
   have notB : ∀ k : Bool × Surd, k.2.Fit → (B.all fun x => !Turn.before x.2 k) = true →
       ∀ t ∈ backs, ∀ k', Turn.ahead pos ccw t = some k' → Turn.before k' k = false := by
     intro k fk nb t m k' e
@@ -236,7 +261,7 @@ theorem walk_next {backs through : List Turn} {goal : Turn} {toAt : Option Bool}
     rcases List.mem_append.1 m with m | m
     · exact notB k fk b t' m
     · exact notT k fk t t' m
-  -- On to the first of the angles where the roots are one.
+  -- Otherwise the leg goes to the first angle where the roots coincide.
   have goesOn : (match B with
       | some (t, k) =>
         if (!Option.all (fun x => !Turn.before x.2 k) T) = true then do
@@ -283,17 +308,18 @@ theorem walk_next {backs through : List Turn} {goal : Turn} {toAt : Option Bool}
       · rw [if_neg hc] at h; exact Or.inr (goesOn h)
   · rw [if_neg hA] at h; exact Or.inr (goesOn h)
 
-/-! ### `Turn.ahead` is the order of the angles -/
+/-! ### The order of `Turn.ahead` is the order of the angles -/
 
 open Real
 
-/-- The key `Turn.ahead` gives a turn `d` on: the first half turn before the rest, in each by the cosine as it goes. -/
+/-- `aheadKey d` is the key `Turn.ahead` gives to the angle `d`: angles up to `π` come first, by decreasing cosine, and
+the rest after them, by increasing cosine. -/
 noncomputable def aheadKey (d : ℝ) : Prop × ℝ := (d ≤ π, if d ≤ π then -cos d else cos d)
 
-/-- Of two angles strictly within a turn, one comes before the other by `Turn.ahead`'s order where it is less. -/
+/-- Of two angles in `(0, 2π)`, one comes before the other in the order of `Turn.ahead` exactly when it is smaller. -/
 theorem key_order {d e : ℝ} (d0 : 0 < d) (d1 : d < 2 * π) (e0 : 0 < e) (e1 : e < 2 * π) :
     ((d ≤ π ∧ ¬ e ≤ π) ∨ ((d ≤ π ↔ e ≤ π) ∧ (aheadKey d).2 < (aheadKey e).2)) ↔ d < e := by
-  -- (The cosine falls over the first half turn; past it, it is that of the angle short of the whole turn.)
+  -- The cosine decreases on `[0, π]`, and beyond `π` the cosine of `x` is that of `2π - x`.
   have fall : ∀ x y, 0 ≤ x → x ≤ π → 0 ≤ y → y ≤ π → (cos y < cos x ↔ x < y) := fun x y hx hx' hy hy' => by
     constructor
     · intro h; by_contra k; push Not at k
@@ -315,8 +341,8 @@ theorem key_order {d e : ℝ} (d0 : 0 < d) (d1 : d < 2 * π) (e0 : 0 < e) (e1 : 
     rw [back d, back e, fall (2 * π - e) (2 * π - d) (by linarith) (by linarith) (by linarith) (by linarith)]
     constructor <;> intro h <;> linarith
 
-/-- **What `Turn.ahead` says of a turn**, by the angle `d` on to it from where it looks, the one way about: nothing where that is
-a whole turn, that is where it looks from; else the key of that angle. -/
+/-- The key `Turn.ahead` gives in terms of the angle `d` to a unit vector, in its direction: `none` when `d` is `2π`,
+that is, at the starting vector itself, and otherwise the key of that angle. -/
 theorem ahead_of {c s : Surd} {d : ℝ} (fc : c.Fit) (fs : s.Fit) (hc : c.val = cos d) (hs : s.val = sin d) (d0 : 0 < d)
     (d1 : d ≤ 2 * π) :
     (if (s.isZero && decide (c.sign > 0)) = true then none
@@ -360,14 +386,14 @@ theorem ahead_of {c s : Surd} {d : ℝ} (fc : c.Fit) (fs : s.Fit) (hc : c.val = 
       · simp only [Bool.and_eq_true, not_and]
         intro k; linarith [z.1 k]
 
-/-- **`Turn.ahead`'s order is that of the angles**: of two turns, neither where it looks from, one comes before the other
-just where the angle on to it, the way it goes about, is the less. -/
+/-- The order of `Turn.ahead` is the order of the angles: of two unit vectors, neither the starting one, one comes
+before the other exactly when the angle to it, in the given direction, is smaller. -/
 theorem ahead_before {a x y : Turn} {ccw : Bool} (ha : a.Fit) (hx : x.Fit) (hy : y.Fit)
     (ua : a.1.val ^ 2 + a.2.val ^ 2 = 1) (ux : x.1.val ^ 2 + x.2.val ^ 2 = 1) (uy : y.1.val ^ 2 + y.2.val ^ 2 = 1)
     {kx ky : Bool × Surd} (ex : Turn.ahead a ccw x = some kx) (ey : Turn.ahead a ccw y = some ky) :
     Turn.before kx ky = true ↔
       (if ccw then Coedge.angle a x else Coedge.angle x a).val < (if ccw then Coedge.angle a y else Coedge.angle y a).val := by
-  -- (Of each: its key, by the angle on to it.)
+  -- The key of each, in terms of the angle to it.
   have one : ∀ {t : Turn} {k : Bool × Surd}, t.Fit → t.1.val ^ 2 + t.2.val ^ 2 = 1 → Turn.ahead a ccw t = some k →
       let d := (if ccw then Coedge.angle a t else Coedge.angle t a).val
       0 < d ∧ d < 2 * π ∧ k.2.Fit ∧ k.1 = decide (d ≤ π) ∧ k.2.val = (aheadKey d).2 := by

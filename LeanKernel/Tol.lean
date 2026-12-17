@@ -1,21 +1,37 @@
-/-
-The tolerances of what is found in floating point, each with what it is and why it is as large as it is. Nothing exact uses
-them: only places that are known nearly, on curves that are followed, and which way such a place goes.
+/-!
+# Floating-point tolerances
 
-A solid is built from 16 to 32 across (`make` scales it so), so that a length here is a part of its size.
+This file defines the tolerances for what is computed in floating point, each with what it measures and why it has the
+size it has. No exact computation uses them: they apply only to points that are known approximately, on curves that are
+traced, and to the direction a curve goes at such a point.
+
+A solid is built between 16 and 32 units across, since `make` scales it to that size, so a length here is a fraction
+of the solid's size.
+
+## Main definitions
+
+* `LeanKernel.Tol.rounding`: the machine epsilon of a float.
+* `LeanKernel.Tol.corner`: the distance within which two computed points are the same point.
+* `LeanKernel.Tol.way`: the tolerance within which two computed directions are the same direction.
+
+## Tags
+
+tolerance, floating point, rounding error, double root
 -/
 namespace LeanKernel.Tol
 
-/-- The rounding of a float: one in `2⁵²`. -/
+/-- The machine epsilon of a float, `2⁻⁵²`. -/
 def rounding : Float := 2 ^ (-52 : Float)
 
-/-- How near two places found in floats in different ways are to be one. A root where two surfaces touch, a double one, is
-found to no better than the square root of the rounding of its size, and two such finds are within twice that of the
-largest size there is, 32: `2 · 32 · 2⁻²⁶ = 2⁻²⁰`. -/
+/-- The distance within which two points computed in floating point by different methods are taken to be the same
+point. A double root, where two surfaces are tangent, is found only to within the square root of the rounding error
+relative to its size, and two such results are within twice that at the largest size there is, 32:
+`2 · 32 · 2⁻²⁶ = 2⁻²⁰`. -/
 def corner : Float := 2 * 32 * Float.sqrt rounding
 
-/-- How near a way found at such a place is to be taken as along another, as a part of a turn or of how fast it goes: as
-near as the place itself is known, by the same, as the ways bend over no less than the size of one across. -/
+/-- The tolerance within which a direction computed at such a point is taken to be the same as another, as an angle or
+relative to its speed. It equals `corner` for the same reason, since the directions change over a length of no less than
+one unit. -/
 def way : Float := corner
 
 end LeanKernel.Tol

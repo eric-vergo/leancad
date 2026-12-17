@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.turned_post_shrunk_twice_past_its_round
 
-/-- A turned post with its shoulder rounded, shrunk by 2, past the round. -/
+/-- A turned post with a filleted shoulder, offset inward by 2, past the fillet. -/
 def solid (_ : Unit) : Res Solid := do (← turnedPost 1).shrunk 2
 
 def volume (_ : Unit) : Val :=

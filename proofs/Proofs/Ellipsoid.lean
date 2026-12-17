@@ -1,19 +1,36 @@
-/-
-`Val.ellipsoid`: an ellipsoid's area as Legendre has it, by its half axes.
--/
 import Proofs.Half
 import Proofs.Moment
 import Proofs.Height
 
+/-!
+# The surface area of an ellipsoid
+
+In this file we prove that `Val.ellipsoid` computes the surface area of an ellipsoid from its semi-axes exactly, by
+**Legendre's formula** in terms of incomplete elliptic integrals of the first and second kinds.
+
+## Main definitions
+
+* `LeanKernel.legendre a b c`: Legendre's formula for the area of the ellipsoid with semi-axes `a ≥ b ≥ c`.
+
+## Main statements
+
+* `LeanKernel.sorted_three`: `Val.ellipsoid` sorts the semi-axes by their values.
+* `LeanKernel.ellipsoid_spec`: `Val.ellipsoid` is Legendre's area of the ellipsoid with the given positive semi-axes.
+
+## Tags
+
+ellipsoid, surface area, Legendre's formula, elliptic integral
+-/
+
 namespace LeanKernel
 open Real
 
-/-- The order `Val.ellipsoid` sorts half axes by is that of their values, where they are well made. -/
+/-- `Val.ellipsoid` sorts well-formed semi-axes in increasing order of their values. -/
 theorem sorted_three {l : List Surd} (fl : ∀ x ∈ l, x.Fit) {c b a : Surd}
     (h : l.mergeSort (fun a b => !Surd.lt b a) = [c, b, a]) :
     c ∈ l ∧ b ∈ l ∧ a ∈ l ∧ c.val ≤ b.val ∧ b.val ≤ a.val := by
   have mem : ∀ x, x ∈ [c, b, a] → x ∈ l := fun x m => by rw [← h] at m; exact List.mem_mergeSort.1 m
-  -- (Sorted as well made numbers, and then as they are.)
+  -- Sort the numbers as well-formed values first, then transfer the order to the numbers themselves.
   let L : List {x : Surd // x.Fit} := l.attach.map fun x => ⟨x.1, fl x.1 x.2⟩
   have hL : L.map Subtype.val = l := by simp [L]
   let le := fun (x y : {x : Surd // x.Fit}) => !Surd.lt y.1 x.1
@@ -39,8 +56,9 @@ theorem sorted_three {l : List Surd} (fl : ∀ x ∈ l, x.Fit) {c b a : Surd}
   · exact not_lt.1 fun k => by rw [← Surd.lt_spec hb hc] at k; simp [k] at cb
   · exact not_lt.1 fun k => by rw [← Surd.lt_spec ha hb] at k; simp [k] at ba
 
-/-- An ellipsoid's area as Legendre has it, by its longest half axis `a`, its middle one `b` and its shortest `c`: `4πa²` for a
-ball, else `2πc² + 2πab/sin φ · (sin²φ E(φ, m) + cos²φ F(φ, m))`, with `cos φ = c/a` and `m = a²(b² − c²)/(b²(a² − c²))`. -/
+/-- `legendre a b c` is **Legendre's formula** for the surface area of the ellipsoid with longest semi-axis `a`, middle
+semi-axis `b` and shortest semi-axis `c`. It is `4πa²` for a sphere, and otherwise
+`2πc² + 2πab/sin φ · (sin²φ E(φ, m) + cos²φ F(φ, m))`, with `cos φ = c/a` and `m = a²(b² − c²)/(b²(a² − c²))`. -/
 noncomputable def legendre (a b c : ℝ) : ℝ :=
   if a - c = 0 then 4 * a * a * π else
   let s2 := 1 - c * c / (a * a)
@@ -49,7 +67,7 @@ noncomputable def legendre (a b c : ℝ) : ℝ :=
     (s2 * (∫ t in (0 : ℝ)..arcsin √s2, √(1 - m * sin t ^ 2)) +
       (1 - s2) * ∫ t in (0 : ℝ)..arcsin √s2, 1 / √(1 - m * sin t ^ 2))
 
-/-- **`Val.ellipsoid` is Legendre's area**, exactly, of the ellipsoid with the half axes it is given, all of them more than 0. -/
+/-- `Val.ellipsoid` is exactly Legendre's area of the ellipsoid with the given semi-axes, all of them positive. -/
 theorem ellipsoid_spec {l : List Surd} (fl : ∀ x ∈ l, x.Fit) (pl : ∀ x ∈ l, 0 < x.val) {v : Val}
     (h : Val.ellipsoid l = .ok v) :
     ∃ c b a : Surd, l.Perm [c, b, a] ∧ c.val ≤ b.val ∧ b.val ≤ a.val ∧ v.Eq (legendre a.val b.val c.val) := by

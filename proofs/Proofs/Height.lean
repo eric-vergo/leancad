@@ -1,20 +1,42 @@
-/-
-`Face.heightAlong`: the integral of the height of an edge's plane above the section of an elliptic cylinder, over the length
-of the section between the edge's ends.
--/
 import Proofs.Whole
 import Proofs.Squared
 import Proofs.Crosses
 
+/-!
+# Integrals of the height along an edge of an elliptic cylinder
+
+In this file we prove that `Face.heightAlong` computes, for a planar edge on an elliptic cylinder, the integral of the
+height of the edge's plane above the cylinder's cross-section with respect to the arc length of the cross-section,
+between the edge's endpoints or once around the cylinder. The kernel uses this integral to measure faces on elliptic
+cylinders exactly.
+
+## Main definitions
+
+* `LeanKernel.ccw α β`: the counter-clockwise angle from `α` to `β`, in $(0, 2π]$.
+* `LeanKernel.lift`: the height of a plane along the cylinder's axis above a point of the cross-section.
+
+## Main statements
+
+* `LeanKernel.Squared.axis`: semi-axes rotated together stay perpendicular to the axis and span the same normal.
+* `LeanKernel.lift_on`: the point at the height `lift` above the cross-section lies on the plane.
+* `LeanKernel.heightAlong_arc`: `Face.heightAlong` on an arc between two points of the cylinder.
+* `LeanKernel.heightAlong_whole`: `Face.heightAlong` on an edge once around the cylinder.
+
+## Tags
+
+elliptic cylinder, line integral, arc length, planar section
+-/
+
 namespace LeanKernel
 open Real Set
 
-/-- How far on round the circle, counter-clockwise, the angle `β` lies from `α`: above nothing, and a whole turn where
-they are one. -/
+/-- `ccw α β` is the counter-clockwise angle from `α` to `β` around the circle. It is positive, and it is `2π` when the
+two angles give the same point of the circle. -/
 noncomputable def ccw (α β : ℝ) : ℝ :=
   place (cos β) (sin β) - place (cos α) (sin α) + if place (cos α) (sin α) < place (cos β) (sin β) then 0 else 2 * π
 
-/-- Half axes turned together keep the direction square to them, and are not nothing where it is not. -/
+/-- Semi-axes rotated together stay perpendicular to the original normal `u × w`, and their cross product is that
+normal, so it is nonzero when the original one is. -/
 theorem Squared.axis {u w U W : V3 ℝ} (h : Squared u w U W) :
     U.dot (u.cross w) = 0 ∧ W.dot (u.cross w) = 0 ∧ U.cross W = u.cross w := by
   obtain ⟨co, si, one, rfl, rfl, -, -⟩ := h
@@ -26,18 +48,21 @@ theorem Squared.axis {u w U W : V3 ℝ} (h : Squared u w U W) :
     · linear_combination (u.z * w.x - u.x * w.z) * one
     · linear_combination (u.x * w.y - u.y * w.x) * one
 
+/-- The cross product with a zero vector on the left is zero. -/
 theorem cross_zero_left (W : V3 ℝ) {U : V3 ℝ} (h : U.dot U = 0) : U.cross W = ⟨0, 0, 0⟩ := by
   obtain ⟨a, b, c⟩ := dot_self.1 h
   apply V3.ext' <;> simp [V3.cross, a, b, c]
 
+/-- The cross product with a zero vector on the right is zero. -/
 theorem cross_zero_right (U : V3 ℝ) {W : V3 ℝ} (h : W.dot W = 0) : U.cross W = ⟨0, 0, 0⟩ := by
   obtain ⟨a, b, c⟩ := dot_self.1 h
   apply V3.ext' <;> simp [V3.cross, a, b, c]
 
+/-- The squared length of a vector is nonnegative. -/
 theorem dot_self_nonneg (v : V3 ℝ) : 0 ≤ v.dot v := by
   simp only [V3.dot]; nlinarith [sq_nonneg v.x, sq_nonneg v.y, sq_nonneg v.z]
 
-/-- A place on the cylinder at the angle `θ`, and where its turn is. -/
+/-- The cosine and sine of the angle of a point on the cylinder at the angle `θ`, recovered from the point. -/
 theorem turn_of {c X U W a : V3 ℝ} {θ k : ℝ} (hU : U.dot U ≠ 0) (hW : W.dot W ≠ 0) (o : U.dot W = 0)
     (ua : U.dot a = 0) (wa : W.dot a = 0)
     (hX : X - c = V3.smul (cos θ) U + V3.smul (sin θ) W + V3.smul k a) :
@@ -48,18 +73,20 @@ theorem turn_of {c X U W a : V3 ℝ} {θ k : ℝ} (hU : U.dot U ≠ 0) (hW : W.d
     rw [hX]; simp only [V3.dot, V3.smul, add_x, add_y, add_z] at o ua wa ⊢; linear_combination cos θ * o + k * wa
   exact ⟨by rw [dU]; field_simp, by rw [dW]; field_simp⟩
 
+/-- A bind in `Res` that succeeds comes from a first step that succeeds. -/
 theorem bind_ok {α β : Type} {x : Res α} {f : α → Res β} {y : β} (h : (x >>= f) = .ok y) :
     ∃ a, x = .ok a ∧ f a = .ok y := by
   cases x with
   | error _ => simp [bind, Except.bind] at h
   | ok a => exact ⟨a, rfl, h⟩
 
-/-- The height along the axis `a` (of the length `ℓ`) of the plane of the normal `n` through `m`, above the place of the
-section at the angle `θ`. -/
+/-- The height along the axis `a`, of length `ℓ`, of the plane with normal `n` through `m`, above the point of the
+cross-section at the angle `θ`. -/
 noncomputable def lift (n m c U W a : V3 ℝ) (ℓ θ : ℝ) : ℝ :=
   (n.dot (m - c) - cos θ * n.dot U - sin θ * n.dot W) * ℓ / n.dot a
 
-/-- **It is the height of the plane there**: so far up the axis the place of the section is on the plane. -/
+/-- `lift` is the height of the plane there: the point of the cross-section moved this far up the axis lies on the
+plane. -/
 theorem lift_on {n m c U W a : V3 ℝ} {ℓ θ : ℝ} (hℓ : ℓ ≠ 0) (hn : n.dot a ≠ 0) :
     n.dot (c + V3.smul (cos θ) U + V3.smul (sin θ) W + V3.smul (lift n m c U W a ℓ θ / ℓ) a - m) = 0 := by
   have : lift n m c U W a ℓ θ / ℓ * n.dot a = n.dot (m - c) - cos θ * n.dot U - sin θ * n.dot W := by
@@ -67,6 +94,7 @@ theorem lift_on {n m c U W a : V3 ℝ} {ℓ θ : ℝ} (hℓ : ℓ ≠ 0) (hn : n
   simp only [V3.dot, V3.smul, add_x, add_y, add_z, sub_x, sub_y, sub_z] at this ⊢
   linear_combination this
 
+/-- Linearity of the integral, for the three terms that make up the height. -/
 theorem three {g : ℝ → ℝ} (hg : Continuous g) (X1 X2 X3 a b : ℝ) :
     X1 * (∫ θ in a..b, g θ) - X2 * (∫ θ in a..b, cos θ * g θ) - X3 * ∫ θ in a..b, sin θ * g θ =
       ∫ θ in a..b, (X1 - cos θ * X2 - sin θ * X3) * g θ := by
@@ -76,9 +104,10 @@ theorem three {g : ℝ → ℝ} (hg : Continuous g) (X1 X2 X3 a b : ℝ) :
     ← intervalIntegral.integral_sub (ii _ (by fun_prop)) (ii _ (by fun_prop))]
   congr 1; funext θ; ring
 
-/-- **`Face.heightAlong` on an arc of an edge between two places of the elliptic cylinder of `u` and `w` is the integral of
-the height of the edge's plane above the cylinder's section, over the length of the section between them**: from the place
-at the angle `θA` on to that at `θB` round its half axes where the edge goes the way the axis does, else back. -/
+/-- On an arc of an edge between two points of the elliptic cylinder with semi-axes `u` and `w`, `Face.heightAlong`
+is the integral of the height of the edge's plane above the cross-section with respect to its arc length between the
+two points. It runs counter-clockwise from the angle `θA` to `θB` when the edge runs in the direction of the axis, and
+otherwise from `θB` to `θA` with the opposite sign. -/
 theorem heightAlong_arc {c u w m u' w' U W A B : P3} {e : Coedge} {v : Val} {θA θB kA kB : ℝ}
     (hc : c.Fit) (hu : u.Fit) (hw : w.Fit) (hm : m.Fit) (hu' : u'.Fit) (hw' : w'.Fit) (hA : A.Fit) (hB : B.Fit)
     (hax : (u.real.cross w.real).dot (u.real.cross w.real) ≠ 0)
@@ -120,7 +149,7 @@ theorem heightAlong_arc {c u w m u' w' U W A B : P3} {e : Coedge} {v : Val} {θA
     rintro w (rfl | rfl) k h <;> cases h
   have S := fun {w : Weight} {sine : Bool} (hw : w = .one ∨ w = .cos) =>
     swept_spec (w := w) (sine := sine) ep.1 Swing.zero_eq.1 er.1 (hk hw) (fun _ => hw) nq 4
-  -- What is integrated, by the angle.
+  -- The integrand, as a function of the angle.
   have root : ∀ θ, √((V3.dot W W - V3.dot U U).val * cos θ ^ 2 + (0 : Surd).val * cos θ + (V3.dot U U).val) =
       √(W.real.dot W.real * cos θ ^ 2 + U.real.dot U.real * sin θ ^ 2) := fun θ => by
     rw [ep.2, er.2, Swing.zero_eq.2]; congr 1; linear_combination -(U.real.dot U.real) * sin_sq_add_cos_sq θ
@@ -136,12 +165,12 @@ theorem heightAlong_arc {c u w m u' w' U W A B : P3} {e : Coedge} {v : Val} {θA
       ∫ θ in x..y, sin θ * √(W.real.dot W.real * cos θ ^ 2 + U.real.dot U.real * sin θ ^ 2) := fun x y => by
     simp only [swungBy, swung, Weight.val, ite_true, one_mul, root]
   have unit := fun θ : ℝ => (show cos θ ^ 2 + sin θ ^ 2 = 1 by linear_combination cos_sq_add_sin_sq θ)
-  -- The angle the kernel goes on by.
+  -- The angle by which the kernel advances.
   have ang : ∀ {s t : Turn} {σ τ : ℝ}, s.1.Eq (cos σ) → s.2.Eq (sin σ) → t.1.Eq (cos τ) → t.2.Eq (sin τ) →
       (Coedge.angle s t).val = ccw σ τ := fun hs1 hs2 ht1 ht2 => by
     rw [angle_place hs1.1 hs2.1 ht1.1 ht2.1 (by rw [hs1.2, hs2.2]; exact unit _) (by rw [ht1.2, ht2.2]; exact unit _),
       hs1.2, hs2.2, ht1.2, ht2.2]; rfl
-  -- The heights.
+  -- The heights of the plane above the cross-section.
   obtain ⟨len, hl, -, h⟩ := root_run' (D (fit_cross hu hw) (fit_cross hu hw)) (by
     unfold Face.heightAlong at h; rw [hf, hsq] at h; exact h)
   rw [real_cross hu hw] at hl
@@ -204,8 +233,9 @@ theorem heightAlong_arc {c u w m u' w' U W A B : P3} {e : Coedge} {v : Val} {θA
     rw [one_mul]
     exact comb ac as bc bs e1 e2 e3
 
-/-- **`Face.heightAlong` on an edge once round the elliptic cylinder of `u` and `w` is the integral of the height of the
-edge's plane above the cylinder's section, over the section's length once round**, the one way or the other. -/
+/-- On an edge once around the elliptic cylinder with semi-axes `u` and `w`, `Face.heightAlong` is the integral of the
+height of the edge's plane above the cross-section with respect to its arc length once around, with the sign of the
+edge's direction. -/
 theorem heightAlong_whole {c u w m u' w' U W : P3} {e : Coedge} {v : Val}
     (hc : c.Fit) (hu : u.Fit) (hw : w.Fit) (hm : m.Fit) (hu' : u'.Fit) (hw' : w'.Fit)
     (hf : e.edge.curve.frame? = some (m, u', w')) (hsq : squared u w = .ok (U, W)) (he : e.ends = none)
@@ -235,7 +265,7 @@ theorem heightAlong_whole {c u w m u' w' U W : P3} {e : Coedge} {v : Val}
   obtain ⟨_, hp, h⟩ := bind_ok h
   obtain rfl := Except.ok.inj hp
   obtain rfl := (Except.ok.inj h).symm
-  -- Over half a turn, then once round.
+  -- Over half a revolution, then once around.
   have nq : ∀ s ∈ Icc (-1 : Surd).val (1 : Surd).val,
       0 ≤ (V3.dot W W - V3.dot U U).val * s ^ 2 + (0 : Surd).val * s + (V3.dot U U).val := by
     intro s hs

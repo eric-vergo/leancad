@@ -1,9 +1,22 @@
-/-
-A solid's volume lies between the two numbers the kernel gives for the whole of it, and the box each of the plain
-shapes is given holds it.
--/
 import LeanKernel.Ops
 import Proofs.Bounds
+
+/-!
+# Volume bounds and bounding boxes
+
+This file proves that a solid's volume lies between the two numbers the kernel gives for it as a whole, and that the
+bounding box assigned to each primitive shape contains the shape.
+
+## Main statements
+
+* `LeanKernel.Solid.volumeBetween_spec`: a solid's volume lies between the two numbers the kernel gives.
+* `LeanKernel.Solid.block_boxed`, `LeanKernel.Solid.ball_boxed`, `LeanKernel.Solid.cylinder_boxed`,
+  `LeanKernel.Solid.ring_boxed`: blocks, balls, cylinders and tori lie in their bounding boxes.
+
+## Tags
+
+bounding box, volume, interval arithmetic, torus, cylinder
+-/
 
 open MeasureTheory
 
@@ -18,7 +31,7 @@ theorem Box.shut (b : Box) : {p : R3 | b.ivs.Rel Iv.Holds (V3.at_ p)} =ᵐ[Measu
 
 namespace Solid
 
-/-- **A solid's volume lies between the two numbers the kernel gives,** whatever its surfaces are. -/
+/-- A solid's volume lies between the two numbers the kernel gives, whatever its surfaces are. -/
 theorem volumeBetween_spec {s : Solid} (hs : s.Fit) (hb : s.Boxed) {n : ℕ} {lo hi : ℚ} (h : s.volumeBetween n = some (lo, hi)) :
     (lo : ℝ) ≤ volume.real s.body ∧ volume.real s.body ≤ hi := by
   simp only [volumeBetween, bind, Option.bind_eq_some_iff] at h
@@ -31,14 +44,14 @@ theorem volumeBetween_spec {s : Solid} (hs : s.Fit) (hb : s.Boxed) {n : ℕ} {lo
     rw [← measureReal_congr (ae_eq_set_inter (by rfl) b.shut), i]
   rw [w]; rw [Option.some.inj h] at q; exact q
 
-/-! ### The boxes of the plain shapes -/
+/-! ### Bounding boxes of the primitive shapes -/
 
 theorem point_spec {c : P3} (hc : c.Fit) : (Box.point c).ivs.Rel Iv.Holds c.real :=
   ⟨Iv.ofSurd_spec _ hc.1.real, Iv.ofSurd_spec _ hc.2.1.real, Iv.ofSurd_spec _ hc.2.2.real⟩
 
 theorem up_spec {x : Surd} (hx : x.Fit) : x.val ≤ up x := (Iv.ofSurd_spec Iv.bits hx.real).2
 
-/-- What is no further off than `r` along each axis is in the box grown by it. -/
+/-- A point within `r` of a point of the box along each axis lies in the box enlarged by `r`. -/
 theorem grow_spec {b : Box} {p q : V3 ℝ} {r : ℚ} (h : b.ivs.Rel Iv.Holds q) (x : |p.x - q.x| ≤ r) (y : |p.y - q.y| ≤ r)
     (z : |p.z - q.z| ≤ r) : (b.grow r).ivs.Rel Iv.Holds p := by
   have k : ∀ {i : Iv} {s t : ℝ}, i.Holds s → |t - s| ≤ r → Iv.Holds ⟨i.lo - r, i.hi + r⟩ t := fun {i s t} h k => by
@@ -46,7 +59,7 @@ theorem grow_spec {b : Box} {p q : V3 ℝ} {r : ℚ} (h : b.ivs.Rel Iv.Holds q) 
     constructor <;> push_cast <;> linarith
   exact ⟨k (i := ⟨b.lo.1, b.hi.1⟩) h.1 x, k (i := ⟨b.lo.2.1, b.hi.2.1⟩) h.2.1 y, k (i := ⟨b.lo.2.2, b.hi.2.2⟩) h.2.2 z⟩
 
-/-- Its own length from a middle holds each of a point's parts. -/
+/-- The distance of a point from a centre bounds each coordinate of its offset from it. -/
 theorem parts_le {w : V3 ℝ} {r : ℝ} (r0 : 0 ≤ r) (h : w.dot w ≤ r * r) : |w.x| ≤ r ∧ |w.y| ≤ r ∧ |w.z| ≤ r := by
   simp only [V3.dot] at h
   refine ⟨?_, ?_, ?_⟩ <;> refine abs_le_of_sq_le_sq ?_ r0 <;> nlinarith [mul_self_nonneg w.x, mul_self_nonneg w.y, mul_self_nonneg w.z]
@@ -75,7 +88,7 @@ theorem not_sign_le {x : Surd} (hx : x.Fit) (h : ¬ x.sign ≤ 0) : 0 < x.val :=
   by_contra n
   exact h (by have := (sign_le x.val).2 (not_lt.1 n); revert this; generalize SignType.sign x.val = s; cases s <;> decide)
 
-/-- **A ball is in its box.** -/
+/-- A ball lies in its bounding box. -/
 theorem ball_boxed {c : P3} {r : Surd} (hc : c.Fit) (hr : r.Fit) : (ball c r).Boxed := by
   unfold ball; split_ifs with h
   · trivial
@@ -87,7 +100,7 @@ theorem ball_boxed {c : P3} {r : Surd} (hc : c.Fit) (hr : r.Fit) : (ball c r).Bo
   have u := up_spec hr
   exact grow_spec (point_spec hc) (x.trans u) (y.trans u) (z.trans u)
 
-/-- **A ring is in its box,** a lemon with it. -/
+/-- A torus lies in its bounding box, a spindle (lemon) torus included. -/
 theorem ring_boxed {c a : P3} {R r : Surd} (hc : c.Fit) (ha : a.Fit) (hR : R.Fit) (hr : r.Fit) : (ring c a R r).Boxed := by
   unfold ring
   by_cases h : (decide (r.sign ≤ 0) || R.isZero || a.isZero) = true
@@ -158,7 +171,7 @@ theorem ring_boxed {c a : P3} {R r : Surd} (hc : c.Fit) (ha : a.Fit) (hR : R.Fit
     rw [ite_eq_right n]
     exact grow_spec (point_spec hc) (x.trans u) (y.trans u) (z.trans u)
 
-/-- **A block is in its box.** -/
+/-- A block lies in its bounding box. -/
 theorem block_boxed {lo hi : P3} (hl : lo.Fit) (hh : hi.Fit) : (block lo hi).Boxed := by
   rintro x ⟨⟩ p q
   simp only [body, List.forall_mem_cons, Bool.false_eq_true, ite_false, Set.mem_ofPred_eq, Surf.sideAt, sign_le, Surf.poly, V3.dot, V3.of,
@@ -175,7 +188,8 @@ theorem block_boxed {lo hi : P3} (hl : lo.Fit) (hh : hi.Fit) : (block lo hi).Box
     ⟨min_le_iff.2 (.inl ?_), le_max_iff.2 (.inr ?_)⟩⟩ <;>
     linarith [l.1.1, l.2.1.1, l.2.2.1, h.1.2, h.2.1.2, h.2.2.2]
 
-/-- What is square to an axis reaches no further along `x` than the share of its length that is not along the axis. -/
+/-- A vector perpendicular to an axis reaches no further along `x` than the share of its length that is not along
+the axis. -/
 theorem square_reach {e a : V3 ℝ} {r : ℝ} (r0 : 0 ≤ r) (A : 0 < a.dot a) (s : a.dot e = 0) (h : e.dot e ≤ r * r) :
     |e.x| ≤ r * √(1 - a.x * a.x / a.dot a) ∧ |e.y| ≤ r * √(1 - a.y * a.y / a.dot a) ∧ |e.z| ≤ r * √(1 - a.z * a.z / a.dot a) := by
   have k : ∀ {x y z u v w : ℝ}, 0 < u * u + v * v + w * w → u * x + v * y + w * z = 0 → x * x + y * y + z * z ≤ r * r →
@@ -199,7 +213,7 @@ theorem square_reach {e a : V3 ℝ} {r : ℝ} (r0 : 0 ≤ r) (A : 0 < a.dot a) (
   · have := k (x := e.z) (y := e.x) (z := e.y) (u := a.z) (v := a.x) (w := a.y) (by linarith) (by linarith) (by linarith)
     rwa [show a.z * a.z + a.x * a.x + a.y * a.y = a.x * a.x + a.y * a.y + a.z * a.z by ring] at this
 
-/-- The reach the kernel works out is no less. -/
+/-- The extent that the kernel computes is at least as large as the reach in `square_reach`. -/
 theorem reach_spec {a : P3} (ha : a.Fit) {x r : Surd} (hx : x.Fit) (hr : r.Fit) (r0 : 0 ≤ r.val) (n : x.val * x.val ≤ a.real.dot a.real) :
     r.val * √(1 - x.val * x.val / a.real.dot a.real) ≤ ((if (1 - x * x / a.dot a).isZero then 0 else
       Iv.up (up r * (Iv.sqrtOfSquare (.ofSurd (1 - x * x / a.dot a))).hi) : ℚ) : ℝ) := by
@@ -217,7 +231,8 @@ theorem reach_spec {a : P3} (ha : a.Fit) {x r : Surd} (hx : x.Fit) (hr : r.Fit) 
     push_cast
     exact mul_le_mul (up_spec hr) (Iv.sqrtOfSquare_spec Iv.bits (Iv.ofSurd_spec Iv.bits f.real) v0).2 (Real.sqrt_nonneg _) (r0.trans (up_spec hr))
 
-/-- Between the two ends of an axis, along each way, and no further off it than `g`. -/
+/-- A coordinate of a point between the two ends of an axis, and no further from it than `g`, lies in the hull of the
+intervals of the two ends, enlarged by `g`. -/
 theorem mid {i j : Iv} {t u v d x : ℝ} {g : ℚ} (t0 : 0 ≤ t) (t1 : t ≤ 1) (I : i.Holds u) (J : j.Holds (u + v))
     (D : -(g : ℝ) ≤ d ∧ d ≤ g) (e : x = u + t * v + d) :
     ((min i.lo j.lo - g : ℚ) : ℝ) ≤ x ∧ x ≤ ((max i.hi j.hi + g : ℚ) : ℝ) := by
@@ -232,7 +247,7 @@ theorem mid {i j : Iv} {t u v d x : ℝ} {g : ℚ} (t0 : 0 ≤ t) (t1 : t ≤ 1)
     have b := mul_le_mul_of_nonneg_left (J.2.trans (le_max_right (i.hi : ℝ) j.hi)) t0
     linarith [D.2]
 
-/-- **A cylinder is in its box.** -/
+/-- A cylinder lies in its bounding box. -/
 theorem cylinder_boxed {p q : P3} {r : Surd} (hp : p.Fit) (hq : q.Fit) (hr : r.Fit) : (cylinder p q r).Boxed := by
   unfold cylinder; dsimp only; split_ifs with h
   · trivial
@@ -260,7 +275,7 @@ theorem cylinder_boxed {p q : P3} {r : Surd} (hp : p.Fit) (hq : q.Fit) (hr : r.F
   rw [(is_alike.dot (is_real ha) (is_real hq)).2] at m2
   have m3 : (V3.real (-a)).dot (V3.at_ s) - (-(a.dot p)).val ≤ 0 := m3
   rw [real_neg, Surd.val_neg, (is_alike.dot (is_real ha) (is_real hp)).2] at m3
-  -- So far along the axis, and the rest square to it.
+  -- We split `w` into a component along the axis and the rest, which is perpendicular to it.
   obtain ⟨t, ht⟩ : ∃ t, t = a.real.dot w / a.real.dot a.real := ⟨_, rfl⟩
   have ht' : a.real.dot w = t * a.real.dot a.real := by rw [ht, div_mul_cancel₀ _ A.ne']
   have wx : w.x = s 0 - p.real.x := rfl

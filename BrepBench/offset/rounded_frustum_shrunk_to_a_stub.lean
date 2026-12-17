@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.rounded_frustum_shrunk_to_a_stub
 
-/-- A rounded cone frustum shrunk to a stub. -/
+/-- A filleted cone frustum offset inward down to a stub. -/
 def solid (_ : Unit) : Res Solid := do (← roundedFrustum 1.5 1.5).shrunk 2.5
 
 def volume (_ : Unit) : Val :=

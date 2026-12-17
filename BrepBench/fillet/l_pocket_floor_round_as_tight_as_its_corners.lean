@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.fillet.l_pocket_floor_round_as_tight_as_its_corners
 
-/-- A pocket's floor rounded as tightly as its corners are. -/
+/-- A pocket's floor filleted as tightly as its corners are. -/
 def solid (_ : Unit) : Res Solid :=
   do
   let pocket ← drawnRound [((-12, -12), 1), ((12, -12), 1), ((12, 0), 1), ((0, 0), 3), ((0, 12), 1), ((-12, 12), 1)] 3 9

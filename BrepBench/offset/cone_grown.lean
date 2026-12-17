@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.cone_grown
 
-/-- A cone grown by 1. -/
+/-- A cone offset outward by 1. -/
 def solid (_ : Unit) : Res Solid := (frustum o (vec 0 0 4) 3 0).grown 1
 
 def volume (_ : Unit) : Val :=

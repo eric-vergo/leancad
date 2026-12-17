@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.shell.rounded_hemisphere_hollowed_past_its_round
 
-/-- A hemisphere with its rim rounded, hollowed with walls thicker than the round. -/
+/-- A hemisphere with its rim filleted, shelled closed with walls thicker than the fillet. -/
 def solid (_ : Unit) : Res Solid := do (← roundedHemisphere).hollowed 2 fun _ => false
 
 def volume (_ : Unit) : Val := π * (16 * 5 / 4 - (1 / 4 ^ 3 + 1) / 3 + √15 * (√15 / 16 + acos (-(1 / 4)))) + π * (25 * 15 / 4 - (5 ^ 3 - (5 / 4) ^ 3) / 3) - π * 1 ^ 2 * (3 * 3 - 1) / 3

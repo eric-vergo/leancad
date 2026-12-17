@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.edit.domed_post_round_deleted
 
-/-- A post capped by a ball, its rounded rim deleted: the cylinder and the ball meet again. -/
+/-- A post capped by a sphere, its rim fillet deleted, so that the cylinder and the sphere meet again. -/
 def solid (_ : Unit) : Res Solid := do (← domedPost).edited (without tori)
 
 def volume (_ : Unit) : Val :=

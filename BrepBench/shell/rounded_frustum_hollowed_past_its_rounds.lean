@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.shell.rounded_frustum_hollowed_past_its_rounds
 
-/-- A rounded cone frustum hollowed with walls thicker than its rounds. -/
+/-- A filleted cone frustum shelled closed, with walls thicker than its fillets. -/
 def solid (_ : Unit) : Res Solid := do (← roundedFrustum 1.5 1.5).hollowed 2 fun _ => false
 
 def volume (_ : Unit) : Val :=

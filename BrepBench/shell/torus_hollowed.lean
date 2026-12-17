@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.shell.torus_hollowed
 
-/-- A torus hollowed, its cavity closed. -/
+/-- A torus shelled with a closed internal cavity. -/
 def solid (_ : Unit) : Res Solid := (ring o zAxis 6 2).shell 0.5 fun _ => false
 
 def volume (_ : Unit) : Val :=

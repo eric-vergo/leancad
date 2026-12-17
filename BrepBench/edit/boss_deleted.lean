@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.edit.boss_deleted
 
-/-- A plate's boss deleted: the plate's top closes over where it stood. -/
+/-- A plate's boss deleted, so that the plate's top closes over where the boss stood. -/
 def solid (_ : Unit) : Res Solid :=
   (drill 0 0 8 (-4) 0 ∪ drill 0 0 3 0 8).edited (without (lying zAxis 8 +++ fun s => match s with | .cyl _ _ r2 => r2 = 9 | _ => false))
 

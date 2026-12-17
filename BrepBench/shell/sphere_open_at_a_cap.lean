@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.shell.sphere_open_at_a_cap
 
-/-- A ball cut by a plane and shelled open there: the rim meets the walls aslant. -/
+/-- A sphere cut by a plane and shelled open at the cut, where the rim meets the walls obliquely. -/
 def solid (_ : Unit) : Res Solid := (ball o 5 ∩ halfSpace zAxis 3).shell 1 (facing zAxis 3)
 
 def volume (_ : Unit) : Val :=

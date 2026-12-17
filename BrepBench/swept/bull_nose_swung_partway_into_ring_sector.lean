@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.swept.bull_nose_swung_partway_into_ring_sector
 
-/-- A bull-nose mill swung half way through a ring's part. -/
+/-- A bull-nose mill rotated halfway through a ring sector. -/
 def solid (_ : Unit) : Res Solid :=
   swungIn (0, -1 / 2) [.to (0.7, -1 / 2), .arc (0.7, -0.2) true (1, -0.2), .to (1, 1 / 2), .to (0, 1 / 2)]
 

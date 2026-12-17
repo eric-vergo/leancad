@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.thicken.spherical_cap
 
-/-- A spherical cap thickened outward, its rim a cone. -/
+/-- A spherical cap thickened outward, with a conical rim face. -/
 def solid (_ : Unit) : Res Solid := Sheet.thickened ⟨ball o 10, halfSpace (-zAxis) (-6)⟩ 2 0
 
 def volume (_ : Unit) : Val :=

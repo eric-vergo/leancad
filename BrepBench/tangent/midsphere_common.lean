@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.tangent.midsphere_common
 
-/-- A cube trimmed by the ball tangent to its edges. -/
+/-- A cube trimmed by the sphere tangent to its edges. -/
 def solid (_ : Unit) : Res Solid := .ok (block (vec (-5) (-5) (-5)) (vec 5 5 5) ∩ ball o (5 * root 2))
 
 def volume (_ : Unit) : Val :=

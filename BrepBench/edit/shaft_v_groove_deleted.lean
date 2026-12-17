@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.edit.shaft_v_groove_deleted
 
-/-- A shaft's V-groove deleted: the shaft is whole again. -/
+/-- A shaft's V-groove deleted, so that the shaft is whole again. -/
 def solid (_ : Unit) : Res Solid :=
   (revolve [(0, 0), (5, 0), (5, 8), (3, 10), (5, 12), (5, 20), (0, 20)]).edited (without cones)
 

@@ -1,16 +1,36 @@
-/-
-`swept`, what the root `√(p cos² θ + q cos θ + r)` comes to, with a weight or with the sine, as the angle goes on from one
-turn to another, counter-clockwise.
--/
 import Proofs.Angle
 import Proofs.Half
 import Proofs.Ends
 import Proofs.First
 
+/-!
+# Integrals of a square root between two angles
+
+This file proves that `swept` gives the integral of `√(p cos² θ + q cos θ + r)`, with a weight or times the sine, as
+the angle goes counter-clockwise from one unit vector `(cos, sin)` to another. It splits the range into pieces on which
+the sine keeps its sign, so that the cosine determines the angle on each.
+
+## Main definitions
+
+* `LeanKernel.place x y`: the angle in `[0, 2π)` of the unit vector `(x, y)`.
+* `LeanKernel.swungBy`: the integrand of `swept`, the weight times the root, optionally times the sine.
+
+## Main statements
+
+* `LeanKernel.angle_place`: `Coedge.angle a b` is the counter-clockwise angle from `a` to `b`, in `(0, 2π]`.
+* `LeanKernel.rootFirst_ends`: the difference of two values of `Face.rootFirst` is the integral of `x √R`.
+* `LeanKernel.sweptHalf_eq`: each piece of `swept` is the integral over its half of the circle.
+* `LeanKernel.swept_spec`: `swept` is the integral of the root from one angle to the other.
+
+## Tags
+
+integral, angle, square root, circle, periodicity
+-/
+
 namespace LeanKernel
 open Real Set
 
-/-- Two angles above nothing and at most a whole turn, of one cosine and one sine, are one. -/
+/-- Two angles in `(0, 2π]` with the same cosine and the same sine are equal. -/
 theorem turn_unique {x y : ℝ} (x0 : 0 < x) (x1 : x ≤ 2 * π) (y0 : 0 < y) (y1 : y ≤ 2 * π) (c : cos x = cos y)
     (s : sin x = sin y) : x = y := by
   have : cos (x - y) = 1 := by rw [cos_sub, c, s]; linear_combination sin_sq_add_cos_sq y
@@ -27,8 +47,8 @@ theorem turn_unique {x y : ℝ} (x0 : 0 < x) (x1 : x ≤ 2 * π) (y0 : 0 < y) (y
       omega)
   rw [this] at hn; simp at hn; linarith
 
-/-- Where a turn of length one lies round the circle, from nothing up to a whole turn: above the line, or on it at one, the
-arc cosine; below it, or on it at minus one, the whole turn less that. -/
+/-- `place x y` is the angle in `[0, 2π)` of the unit vector `(x, y)`. It is `arccos x` when `y` is positive, or zero
+with `x` positive, and `2π - arccos x` otherwise. -/
 noncomputable def place (x y : ℝ) : ℝ := if 0 < y ∨ (y = 0 ∧ 0 < x) then arccos x else 2 * π - arccos x
 
 theorem place_spec {x y : ℝ} (u : x ^ 2 + y ^ 2 = 1) :
@@ -65,8 +85,8 @@ theorem place_spec {x y : ℝ} (u : x ^ 2 + y ^ 2 = 1) :
       by rw [sin_sub, cos_two_pi, sin_two_pi, sin_arccos, sq, abs_of_nonpos y0]; ring, by linarith [arccos_le_pi x],
       by linarith, fun k => absurd k (by push Not; exact h), fun _ => ⟨rfl, by linarith [arccos_le_pi x]⟩⟩
 
-/-- **The angle the kernel gives from one turn to another** is how far on round the circle the second lies from the first:
-a whole turn more where it lies before it, or at it. -/
+/-- The angle `Coedge.angle a b` is the counter-clockwise angle from `a` to `b`. It is the difference of their places,
+plus `2π` when `b` does not come after `a`. -/
 theorem angle_place {a b : Turn} (h1 : a.1.Fit) (h2 : a.2.Fit) (h3 : b.1.Fit) (h4 : b.2.Fit)
     (ua : a.1.val ^ 2 + a.2.val ^ 2 = 1) (ub : b.1.val ^ 2 + b.2.val ^ 2 = 1) :
     (Coedge.angle a b).val = place b.1.val b.2.val - place a.1.val a.2.val +
@@ -85,8 +105,8 @@ theorem angle_place {a b : Turn} (h1 : a.1.Fit) (h2 : a.2.Fit) (h3 : b.1.Fit) (h
     · rw [add_zero, sin_sub, ca, cb, sa, sb]; ring
     · rw [sin_add_two_pi, sin_sub, ca, cb, sa, sb]; ring
 
-/-- An integral over angles from one of a given cosine and sine is that from where the turn lies, the integrand going
-round every whole turn. -/
+/-- For a `2π`-periodic integrand, an integral starting from any angle with a given cosine and sine equals the integral
+starting from the `place` of that unit vector. -/
 theorem from_place {F : ℝ → ℝ} (per : ∀ θ, F (θ + 2 * π) = F θ) {x y α A : ℝ} (u : x ^ 2 + y ^ 2 = 1)
     (cα : cos α = x) (sα : sin α = y) :
     ∫ θ in α..α + A, F θ = ∫ θ in place x y..place x y + A, F θ := by
@@ -99,7 +119,7 @@ theorem from_place {F : ℝ → ℝ} (per : ∀ θ, F (θ + 2 * π) = F θ) {x y
   simp only [pn] at e
   rw [e]; congr 1 <;> linarith
 
-/-- With the sine, the integral over the angles of a weight and the root is that over the cosines. -/
+/-- The integral over angles of `sin θ * g (cos θ)` is the integral of `g` over the cosines. -/
 theorem sine_sub {g : ℝ → ℝ} (hg : Continuous g) {lo hi : ℝ} (l1 : -1 ≤ lo) (h1 : hi ≤ 1) (l2 : lo ≤ 1) (h2 : -1 ≤ hi) :
     ∫ θ in arccos hi..arccos lo, sin θ * g (cos θ) = ∫ c in lo..hi, g c := by
   have := intervalIntegral.integral_comp_mul_deriv (a := arccos hi) (b := arccos lo) (f := cos) (f' := fun x => -sin x)
@@ -108,7 +128,7 @@ theorem sine_sub {g : ℝ → ℝ} (hg : Continuous g) {lo hi : ℝ} (l1 : -1 �
   rw [intervalIntegral.integral_symm hi lo, ← this, ← intervalIntegral.integral_neg]
   congr 1; funext θ; simp only [Function.comp]; ring
 
-/-- **`first` has no break** over heights at which the square is not below nothing. -/
+/-- `first` is continuous on an interval on which the radicand is nonnegative. -/
 theorem first_cont {a b c lo hi : ℝ} (nn : ∀ x ∈ Icc lo hi, 0 ≤ a * x * x + b * x + c) :
     ContinuousOn (first a b c) (Icc lo hi) := by
   have r : Continuous fun h => √(a * h * h + b * h + c) := Real.continuous_sqrt.comp (by fun_prop)
@@ -126,8 +146,8 @@ theorem first_cont {a b c lo hi : ℝ} (nn : ∀ x ∈ Icc lo hi, 0 ≤ a * x * 
     rw [e]
     exact (Continuous.continuousOn (((r.mul r).mul r).div_const _)).sub (continuousOn_const.mul (slant_cont nn))
 
-/-- **What the kernel adds up from one height to another is the integral of `h` times the root between them,** wherever the
-square is not below nothing: also up to where it is nothing. -/
+/-- The difference of two values of `Face.rootFirst` is the integral of `x` times the root between them, wherever the
+radicand is nonnegative, including up to points where it vanishes. -/
 theorem rootFirst_ends {a b c lo hi : Surd} {s t : Val} {a' b' c' lo' hi' : ℝ} (ha : a.Eq a') (hb : b.Eq b') (hc : c.Eq c')
     (hl : lo.Eq lo') (hh : hi.Eq hi') (le : lo' ≤ hi') (nn : ∀ x ∈ Icc lo' hi', 0 ≤ a' * x * x + b' * x + c')
     (e : Face.rootFirst a b c lo = .ok s) (f : Face.rootFirst a b c hi = .ok t) :
@@ -144,7 +164,8 @@ theorem rootFirst_ends {a b c lo hi : Surd} {s t : Val} {a' b' c' lo' hi' : ℝ}
     exact first_deriv (lt_of_le_of_ne (nn x (Ioo_subset_Icc_self hx)) (Ne.symm k))
   · exact (by fun_prop : Continuous fun x => x * √(a' * x * x + b' * x + c')).intervalIntegrable _ _
 
-/-- What `swept` integrates over the angle: the weight and the root, or with the sine those. -/
+/-- `swungBy W p q r sine θ` is the integrand of `swept`: the weight times the root, also times the sine when `sine`
+holds. -/
 noncomputable def swungBy (W : ℝ → ℝ) (p q r : ℝ) (sine : Bool) (θ : ℝ) : ℝ :=
   (if sine then sin θ else 1) * swung W p q r θ
 
@@ -156,8 +177,8 @@ theorem swungBy_back (W : ℝ → ℝ) (p q r : ℝ) (sine : Bool) (θ : ℝ) :
     swungBy W p q r sine (2 * π - θ) = (if sine then -1 else 1) * swungBy W p q r sine θ := by
   simp only [swungBy, swung, sin_two_pi_sub, cos_two_pi_sub]; split_ifs <;> ring
 
-/-- **One piece of `swept`, on one half of the circle, is the integral over the angles there** from the cosine `hi` to
-`lo` above the line, or from `lo` to `hi` below it. -/
+/-- One piece of `swept`, on one half of the circle, is the integral over the angles there: from the cosine `hi` to
+`lo` on the upper half, or from `lo` to `hi` on the lower half. -/
 theorem sweptHalf_eq {p q r lo hi : Surd} {w : Weight} {sine above : Bool} (hp : p.Fit) (hq : q.Fit) (hr : r.Fit)
     (hl : lo.Fit) (hh : hi.Fit) (l1 : -1 ≤ lo.val) (lh : lo.val ≤ hi.val) (h1 : hi.val ≤ 1)
     (hk : ∀ k, w = .«over» k → k.Fit ∧ 1 < |k.val|) (hs : sine = true → w = .one ∨ w = .cos)
@@ -180,7 +201,7 @@ theorem sweptHalf_eq {p q r lo hi : Surd} {w : Weight} {sine above : Bool} (hp :
     have hq' : q.Eq q.val := ⟨hq, rfl⟩
     have nn : ∀ x ∈ Icc lo.val hi.val, 0 ≤ p.val * x * x + q.val * x + r.val := fun x hx => by
       have := nq x hx; linarith [show p.val * x * x = p.val * x ^ 2 by ring]
-    -- With the sine the integral over the angles is that over the cosines.
+    -- With the sine, the integral over the angles is the integral over the cosines.
     have I : ∀ W : ℝ → ℝ, Continuous W → ∫ θ in arccos hi.val..arccos lo.val, swungBy W p.val q.val r.val true θ =
         ∫ x in lo.val..hi.val, W x * √(p.val * x * x + q.val * x + r.val) := fun W hW => by
       have := sine_sub (g := fun x => W x * √(p.val * x * x + q.val * x + r.val)) (by fun_prop) l1 h1 (lh.trans h1)
@@ -242,16 +263,16 @@ theorem swungBy_cont {w : Weight} (hk : ∀ k, w = .«over» k → k.Fit ∧ 1 <
 theorem place_one : place 1 0 = 0 := by simp [place, arccos_one]
 theorem place_neg_one : place (-1) 0 = π := by simp [place, arccos_neg_one]; ring
 
-/-- Two integrals end to end. -/
+/-- Two integrals over adjacent intervals add up to the integral over their union. -/
 theorem Val.Eq.adjacent {F : ℝ → ℝ} (hF : Continuous F) {h t : Val} {a s s' x : ℝ}
     (H : h.Eq (∫ θ in a..s, F θ)) (T : t.Eq (∫ θ in s..s + s', F θ)) (k : a + x = s + s') :
     (h + t).Eq (∫ θ in a..a + x, F θ) := by
   rw [k, ← intervalIntegral.integral_add_adjacent_intervals (hF.intervalIntegrable a s) (hF.intervalIntegrable _ _)]
   exact H.add T
 
-/-- **What `swept` gives is the integral of the root, with the weight or with the sine, over the angles from one turn on
-to the other**, counter-clockwise: a whole turn where they are one. The root is that of a square not below nothing
-for any cosine, and enough steps are let for it to go once round. -/
+/-- `swept` gives the integral of the root, with the weight or times the sine, over the angles counter-clockwise from
+one unit vector to the other, a full revolution when they coincide. This holds when the radicand is nonnegative for
+every cosine, for any fuel with which `swept` returns a value. -/
 theorem swept_spec {p q r : Surd} {w : Weight} {sine : Bool} (hp : p.Fit) (hq : q.Fit) (hr : r.Fit)
     (hk : ∀ k, w = .«over» k → k.Fit ∧ 1 < |k.val|) (hs : sine = true → w = .one ∨ w = .cos)
     (nq : ∀ s ∈ Icc (-1 : ℝ) 1, 0 ≤ p.val * s ^ 2 + q.val * s + r.val) :
@@ -286,7 +307,7 @@ theorem swept_spec {p q r : Surd} {w : Weight} {sine : Bool} (hp : p.Fit) (hq : 
   have x2 : a.1.val ≤ 1 := by nlinarith [sq_nonneg a.2.val]
   have y1 : -1 ≤ b.1.val := by nlinarith [sq_nonneg b.2.val]
   have y2 : b.1.val ≤ 1 := by nlinarith [sq_nonneg b.2.val]
-  -- Where `b` lies, at the ends of the line.
+  -- Where `b` lies when its cosine is `1` or `-1`.
   have at1 : b.1.val = 1 → b.2.val = 0 := fun k => by rw [k] at ub; nlinarith
   have atm : b.1.val = -1 → b.2.val = 0 := fun k => by rw [k] at ub; nlinarith
   have up1 : b.2.val = 0 → 0 < b.1.val → b.1.val = 1 := fun k l => by rw [k] at ub; nlinarith
@@ -306,7 +327,7 @@ theorem swept_spec {p q r : Surd} {w : Weight} {sine : Bool} (hp : p.Fit) (hq : 
   unfold swept at e
   generalize hA : (decide (a.2.sign > 0) || a.2.isZero && decide (a.1.sign > 0)) = A at e
   cases A
-  · -- Below the line, on to the cosine `b` or to one.
+  · -- On the lower half, up to the cosine of `b` or to `1`.
     have nA : ¬ (0 < a.2.val ∨ (a.2.val = 0 ∧ 0 < a.1.val)) := fun k => by
       have := Ab.2 k; rw [hA] at this; exact Bool.false_ne_true this
     obtain ⟨PA, PAπ⟩ := aL nA
@@ -342,7 +363,7 @@ theorem swept_spec {p q r : Surd} {w : Weight} {sine : Bool} (hp : p.Fit) (hq : 
         rw [angle_place o1.1 z.1 h3 h4 (by rw [o1.2, z.2]; norm_num) ub] at R
         simp only [o1.2, z.2, place_one] at R
         have nE : ¬ (b.1.val = 1 ∧ b.2.val = 0) := fun k => E ((stopE o1).2 k)
-        -- `b` lies on from one, and back from where `a` does.
+        -- `b` lies after the angle `0`, and not after `a`.
         have B0 : 0 < place b.1.val b.2.val := by
           rcases lt_or_eq_of_le b0 with l | l
           · exact l
@@ -386,7 +407,7 @@ theorem swept_spec {p q r : Surd} {w : Weight} {sine : Bool} (hp : p.Fit) (hq : 
       · have PB : place b.1.val b.2.val = 0 := by rw [(bU (.inr ⟨at1 l, by linarith⟩)).1, l, arccos_one]
         rw [PB, if_neg (by linarith)]
         convert H using 2; rw [l, arccos_one]; ring
-  · -- Above the line, on to the cosine `b` or to minus one.
+  · -- On the upper half, down to the cosine of `b` or to `-1`.
     obtain ⟨PA, PAπ⟩ := aU (Ab.1 hA)
     simp only [ite_true] at e
     have Tb : (decide (b.2.sign ≥ 0) && b.1.lt a.1) = true ↔ (0 ≤ b.2.val ∧ b.1.val < a.1.val) := by
@@ -421,7 +442,7 @@ theorem swept_spec {p q r : Surd} {w : Weight} {sine : Bool} (hp : p.Fit) (hq : 
         rw [angle_place m1.1 z.1 h3 h4 (by rw [m1.2, z.2]; norm_num) ub] at R
         simp only [m1.2, z.2, place_neg_one] at R
         have nE : ¬ (b.1.val = -1 ∧ b.2.val = 0) := fun k => E ((stopE m1).2 k)
-        -- Where `b` lies on from minus one, so it does from `a`.
+        -- `b` lies after `a` exactly when it lies after the angle `π`.
         have key : (place a.1.val a.2.val < place b.1.val b.2.val ↔ π < place b.1.val b.2.val) := by
           constructor
           · intro l

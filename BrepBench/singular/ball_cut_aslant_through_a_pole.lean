@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.singular.ball_cut_aslant_through_a_pole
 
-/-- A ball cut aslant through its pole. -/
+/-- A sphere cut obliquely through its pole. -/
 def solid (_ : Unit) : Res Solid := .ok (ball o 5 ∩ halfSpace (vec 1 0 1) 5)
 
 def volume (_ : Unit) : Val :=

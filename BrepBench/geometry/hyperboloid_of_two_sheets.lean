@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.geometry.hyperboloid_of_two_sheets
 
-/-- A cap of a hyperboloid of two sheets, from its vertex up. -/
+/-- A cap of a hyperboloid of two sheets, from its vertex upward. -/
 def solid (_ : Unit) : Res Solid := .ok (quadric (-16) 0 (ratio 16 9) 3 6)
 
 def volume (_ : Unit) : Val :=

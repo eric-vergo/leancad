@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.edit.ball_flat_deleted
 
-/-- A ball's flat deleted: the ball is whole again. -/
+/-- A truncated sphere's flat face deleted, so that the sphere is whole again. -/
 def solid (_ : Unit) : Res Solid := (ball o 5 ∩ halfSpace zAxis 3).edited (without planes)
 
 def volume (_ : Unit) : Val := 4 / 3 * π * 5 ^ 3

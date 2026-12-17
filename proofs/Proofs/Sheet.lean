@@ -1,13 +1,31 @@
-/-
-**A sheet `Spline.surf` finds flat is on its plane**: every place of it, where its weight is not nothing. De Boor's mixing is
-of twos, so what is square to all the poles, times their weights, is square to every place of the sheet.
--/
 import Proofs.Relation
+
+/-!
+# Planar spline surfaces
+
+This file proves that a spline surface that `LeanKernel.Spline.surf` finds planar lies on that plane, at every point
+where its weight is nonzero. De Boor's algorithm only takes affine combinations of pairs, so a linear form that vanishes
+on all the weighted control points vanishes at every point of the surface.
+
+## Main definitions
+
+* `LeanKernel.Flat0 n v X`: `X` is a row of `n` well-formed values, or empty, on which the linear form `v` vanishes.
+
+## Main statements
+
+* `LeanKernel.flat0_mixed`: de Boor's algorithm preserves rows on which `v` vanishes.
+* `LeanKernel.surf_plane`: every point of a spline surface that `Spline.surf` finds planar, where its weight is
+  nonzero, lies on the plane it gives.
+
+## Tags
+
+NURBS, spline surface, plane, de Boor's algorithm, linear relation
+-/
 
 namespace LeanKernel
 open Surd
 
-/-- A row of `n` fit numbers, or none, square to `v`. -/
+/-- `Flat0 n v X` holds when `X` is a row of `n` well-formed values, or empty, on which the linear form `v` vanishes. -/
 def Flat0 (n : ℕ) (v : ℕ → ℝ) (X : List Surd) : Prop := (X.length = n ∨ X = []) ∧ (∀ a ∈ X, a.Fit) ∧ ev n v X = 0
 
 theorem flat0_nil (n : ℕ) (v : ℕ → ℝ) : Flat0 n v [] :=
@@ -35,7 +53,7 @@ theorem flat0_mix {n : ℕ} {v : ℕ → ℝ} {X Y : List Surd} (hX : Flat0 n v 
     · simp only [List.zipWith_nil_right]; exact flat0_nil n v
   · simp only [List.zipWith_nil_left]; exact flat0_nil n v
 
-/-- **Mixed by de Boor, rows square to `v` are square to it.** -/
+/-- De Boor's algorithm, applied to rows on which `v` vanishes, gives a row on which `v` vanishes. -/
 theorem flat0_mixed {n : ℕ} {v : ℕ → ℝ} (d : ℕ) (ks : Array ℚ) (k : ℕ) (t : ℚ) {pole : ℕ → List Surd}
     (h : ∀ i, Flat0 n v (pole i)) : Flat0 n v (mixed d ks k t pole) := by
   unfold mixed
@@ -61,7 +79,8 @@ theorem default_surd : (default : Surd) = Surd.ofRat 0 := by simp [Surd.ofRat, F
 theorem ev_four (v : ℕ → ℝ) (X Y Z W : Surd) : ev 4 v [X, Y, Z, W] = v 0 * X.val + v 1 * Y.val + v 2 * Z.val + v 3 * W.val := by
   simp [ev, V, Finset.sum_range_succ]
 
-/-- **Every place of a sheet `Spline.surf` finds flat, where its weight is not nothing, is on the plane it gives.** -/
+/-- Every point of a spline surface that `Spline.surf` finds planar, where its weight is nonzero, lies on the plane it
+gives. -/
 theorem surf_plane {s : Spline} (fit : ∀ q ∈ s.poles, q.1.Fit ∧ q.2.Fit) {a b c d : Surd}
     (h : relation 4 s.poles lifted = some [a, b, c, d]) (x : (ℕ × ℚ) × (ℕ × ℚ)) {X Y Z W : Surd} (hx : s.at_ x = [X, Y, Z, W])
     (w0 : W.val ≠ 0) : (Surf.plane (vec a b c) (-d)).sideAt (s.place x).real = 0 := by

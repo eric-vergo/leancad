@@ -1,17 +1,36 @@
-/-
-`Face.heightOver`: on an edge on a parabolic cylinder, the integral of the height of the edge's plane above the cylinder's
-section, over the length of the section and over `t² dt`.
--/
 import Proofs.Height
+
+/-!
+# Heights above the cross-section of a parabolic cylinder
+
+This file proves that `Face.heightOver` is correct for an edge on a parabolic cylinder. It gives the integral of the
+height of the edge's plane above the cylinder's cross-section, with respect to the arc length of the cross-section and
+with respect to `t² dt`.
+
+## Main definitions
+
+* `LeanKernel.rootT`, `LeanKernel.rootTT`: antiderivatives of `t √R` and `t² √R`, with `R = A t² + B t + C`.
+* `LeanKernel.liftP`: the height of a plane above the point of the parabolic cross-section at `t`.
+
+## Main statements
+
+* `LeanKernel.rootT_deriv`: `rootT` and `rootTT` are antiderivatives of `t √R` and `t² √R`.
+* `LeanKernel.overPart_eq`: what `Face.overPart` gives at `t`.
+* `LeanKernel.heightOver_bow`: `Face.heightOver` on a parabolic edge is the integral of the plane's height.
+
+## Tags
+
+parabolic cylinder, arc length, integral, antiderivative, height
+-/
 
 namespace LeanKernel
 open Real Set
 
-/-- `∫ t √R dt`, `R = A t² + B t + C`, by the integral of the root. -/
+/-- `rootT A B C t` is an antiderivative of `t √R`, with `R = A t² + B t + C`, written using that of `√R`. -/
 noncomputable def rootT (A B C t : ℝ) : ℝ :=
   (A * t * t + B * t + C) * √(A * t * t + B * t + C) / (3 * A) - B / (2 * A) * slant A B C t
 
-/-- `∫ t² √R dt`, by the two before. -/
+/-- `rootTT A B C t` is an antiderivative of `t² √R`, written using the antiderivatives of `√R` and `t √R`. -/
 noncomputable def rootTT (A B C t : ℝ) : ℝ :=
   t * ((A * t * t + B * t + C) * √(A * t * t + B * t + C)) / (4 * A) - 5 * B / (8 * A) * rootT A B C t -
     C / (4 * A) * slant A B C t
@@ -40,7 +59,8 @@ theorem rootT_deriv {A B C t : ℝ} (A0 : A ≠ 0) (pos : 0 < A * t * t + B * t 
   field_simp
   linear_combination (-(8 * t * B + 16 * t ^ 2 * A)) * rr
 
-/-- **What `overPart` gives at `t`** is, at `t`, an integral of the height over the section's length, and one over `t² dt`. -/
+/-- `Face.overPart` gives at `t` an antiderivative of the height with respect to the arc length of the
+cross-section, and one with respect to `t² dt`. -/
 theorem overPart_eq {u w : P3} {h0 h1 h2 t : Surd} {H0 H1 H2 τ : ℝ} {P : Val} {Q : Surd} (hu : u.Fit) (hw : w.Fit)
     (e0 : h0.Eq H0) (e1 : h1.Eq H1) (e2 : h2.Eq H2) (ht : t.Eq τ)
     (pos : 0 ≤ 4 * w.real.dot w.real * τ * τ + 4 * u.real.dot w.real * τ + u.real.dot u.real)
@@ -76,12 +96,12 @@ theorem overPart_eq {u w : P3} {h0 h1 h2 t : Surd} {H0 H1 H2 τ : ℝ} {P : Val}
       ((((e2.mul t3).mul ht).mul ht).div (eqNat 5)))
     convert this using 1; push_cast; ring
 
-/-- The height along the axis `a` (of the length `ℓ`) of the plane of the normal `n` through `o`, above the place of the
-parabolic section at `t`. -/
+/-- `liftP n o c u w a ℓ t` is the height, along the axis `a` of length `ℓ`, of the plane through `o` with normal `n`
+above the point of the parabolic cross-section at `t`. -/
 noncomputable def liftP (n o c u w a : V3 ℝ) (ℓ t : ℝ) : ℝ :=
   (n.dot (o - c) - t * n.dot u - t ^ 2 * n.dot w) * ℓ / n.dot a
 
-/-- **It is the height of the plane there.** -/
+/-- The point at height `liftP` above the cross-section lies on the plane. -/
 theorem liftP_on {n o c u w a : V3 ℝ} {ℓ t : ℝ} (hℓ : ℓ ≠ 0) (hn : n.dot a ≠ 0) :
     n.dot (c + V3.smul t u + V3.smul (t ^ 2) w + V3.smul (liftP n o c u w a ℓ t / ℓ) a - o) = 0 := by
   have : liftP n o c u w a ℓ t / ℓ * n.dot a = n.dot (o - c) - t * n.dot u - t ^ 2 * n.dot w := by
@@ -89,9 +109,9 @@ theorem liftP_on {n o c u w a : V3 ℝ} {ℓ t : ℝ} (hℓ : ℓ ≠ 0) (hn : n
   simp only [V3.dot, V3.smul, add_x, add_y, add_z, sub_x, sub_y, sub_z] at this ⊢
   linear_combination this
 
-/-- **`Face.heightOver` on a parabola of an edge between two places of the parabolic cylinder of `u` and `w`** is the
-integral of the height of the edge's plane above the cylinder's section, over the section's length from the one place to
-the other, with that over `t² dt`. -/
+/-- On a parabolic edge between two points of the parabolic cylinder given by `u` and `w`, `Face.heightOver` gives the
+integral of the height of the edge's plane above the cylinder's cross-section, with respect to arc length from one point
+to the other, and the same integral with respect to `t² dt`. -/
 theorem heightOver_bow {c u w o u' w' p q : P3} {back : Bool} {e : Coedge} {x : Val} {y : Surd} {tp tq kp kq : ℝ}
     (hc : c.Fit) (hu : u.Fit) (hw : w.Fit) (ho : o.Fit) (hu' : u'.Fit) (hw' : w'.Fit) (hp : p.Fit) (hq : q.Fit)
     (hax : (u.real.cross w.real).dot (u.real.cross w.real) ≠ 0)
@@ -106,7 +126,7 @@ theorem heightOver_bow {c u w o u' w' p q : P3} {back : Bool} {e : Coedge} {x : 
       y.val = ∫ t in tp..tq, liftP n o.real c.real u.real w.real a √(a.dot a) t * t ^ 2 := by
   intro n a
   have D : ∀ {p q : P3}, p.Fit → q.Fit → (V3.dot p q).Eq (p.real.dot q.real) := fun hp hq => ⟨fit_dot hp hq, real_dot hp hq⟩
-  -- Where the section goes no slower than nothing, and how far along it each place is.
+  -- The cross-section has positive speed, and we find the parameter of each end point.
   have lag : a.dot a = u.real.dot u.real * w.real.dot w.real - u.real.dot w.real * u.real.dot w.real := by
     simp only [a, V3.dot, V3.cross]; ring
   have ww : 0 < w.real.dot w.real := lt_of_le_of_ne (dot_self_nonneg _) (fun z => hax (by
@@ -126,7 +146,7 @@ theorem heightOver_bow {c u w o u' w' p q : P3} {back : Bool} {e : Coedge} {x : 
     field_simp
     rw [← mU, real_cross hw (fit_cross hu hw), real_cross hu hw]
     simp only [V3.dot, V3.cross, V3.smul, add_x, add_y, add_z, a]; ring
-  -- The heights.
+  -- We compute the heights.
   unfold Face.heightOver at h
   rw [hg, he] at h
   simp only [Bool.false_eq_true, ite_false] at h
@@ -148,7 +168,7 @@ theorem heightOver_bow {c u w o u' w' p q : P3} {back : Bool} {e : Coedge} {x : 
   obtain ⟨B1, B2⟩ := B
   have PA := overPart_eq hu hw E0 E1 E2 (along hp pp) (pos tp).le eA
   have PB := overPart_eq hu hw E0 E1 E2 (along hq pq) (pos tq).le eB
-  -- The integrals, by what they are the slopes of.
+  -- We evaluate the integrals by their antiderivatives.
   have w0 : 4 * w.real.dot w.real ≠ 0 := by positivity
   have speed : ∀ t : ℝ, √(u.real.dot u.real + 4 * t * u.real.dot w.real + 4 * t ^ 2 * w.real.dot w.real) =
       √(4 * w.real.dot w.real * t * t + 4 * u.real.dot w.real * t + u.real.dot u.real) := fun t => by congr 1; ring

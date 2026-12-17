@@ -1,14 +1,28 @@
-/-
-**The circle `circled` finds through three places is so**: its middle is as far from each of them, in their plane, and its
-axis is square to that plane.
--/
 import LeanKernel.Plainer
 import Proofs.Corners
+
+/-!
+# The circle through three points
+
+In this file we prove that `circled p q s` finds the circle through three points: its centre is equidistant from the
+three points and lies in their plane, and its axis is perpendicular to that plane.
+
+## Main statements
+
+* `LeanKernel.circle_mid`: the circumcentre formula, for points given relative to the third one.
+* `LeanKernel.circled_spec`: the centre and axis that `circled` returns are well-formed, the centre is equidistant from
+  `p`, `q` and `s` and lies in their plane, and the axis is the nonzero normal of that plane.
+
+## Tags
+
+circumcentre, circle through three points, circumcircle
+-/
 
 namespace LeanKernel
 open Surd
 
-/-- Of three places not on one line, the middle by its formula is as far from each, and in their plane. -/
+/-- For three non-collinear points `0`, `a` and `b`, the centre `x` given by the circumcentre formula is equidistant
+from all three and lies in their plane. -/
 theorem circle_mid {a b : V3 ℝ} (h : (a.cross b).dot (a.cross b) ≠ 0) :
     let x := ((b.smul (a.dot a) - a.smul (b.dot b)).cross (a.cross b)).smul (2 * (a.cross b).dot (a.cross b))⁻¹
     2 * a.dot x = a.dot a ∧ 2 * b.dot x = b.dot b ∧ (a.cross b).dot x = 0 := by
@@ -18,6 +32,8 @@ theorem circle_mid {a b : V3 ℝ} (h : (a.cross b).dot (a.cross b) ≠ 0) :
     simp only [x, V3.dot, V3.smul]; ring
   refine ⟨?_, ?_, ?_⟩ <;> rw [m] <;> field_simp <;> simp only [V3.dot, V3.cross, V3.smul, sub_x, sub_y, sub_z] <;> ring
 
+/-- When `circled p q s` returns the centre `c` and the axis `n`, both are well-formed, `n` is the nonzero normal
+`(q - p) × (s - p)`, and `c` is equidistant from `p`, `q` and `s` and lies in their plane. -/
 theorem circled_spec {p q s c n : P3} (hp : p.Fit) (hq : q.Fit) (hs : s.Fit) (h : circled p q s = some (c, n)) :
     c.Fit ∧ n.Fit ∧ n.real = (q.real - p.real).cross (s.real - p.real) ∧ n.real.dot n.real ≠ 0 ∧
       (c.real - p.real).dot (c.real - p.real) = (c.real - q.real).dot (c.real - q.real) ∧

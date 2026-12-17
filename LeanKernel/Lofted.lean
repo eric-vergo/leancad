@@ -1,17 +1,30 @@
-/-
-Bodies between two flat sections with flat walls, convex: told exactly, by their planes.
--/
 import LeanKernel.Edit
+
+/-!
+# Exact convex lofts
+
+In this file we define the convex body with planar walls between two planar sections, computed exactly from its
+planes. Lofts with ruled or concave walls are in `Loft.lean`.
+
+## Main definitions
+
+* `LeanKernel.Solid.loft`: the exact convex body between two planar sections.
+
+## Tags
+
+loft, convex hull, planar section
+-/
+
 namespace LeanKernel.Solid
 
-/-- The body between two flat sections, each by its corners in the order they go round. With as many corners they are
-joined in step. Else each side goes to what of the other section is furthest out its way: a corner, by a triangle, or a
-side along it, by a trapezoid; so joined they are the two's hull. Every wall has to be flat and none to turn in:
-`Net.loft` has the others. -/
+/-- `loft a b` is the body between two planar sections, each given by its vertices in order around it. With the same
+number of vertices they are joined pairwise. Otherwise each side goes to the part of the other section farthest out in
+its direction: to a vertex by a triangle, or to a parallel side by a trapezoid. Joined that way they form the convex
+hull of both. Every wall must be planar and none concave. `Net.loft` handles the others. -/
 def loft (a b : List P3) : Res Solid := do
   let body := hull (a ++ b)
   let .prim faces _ := body | throw "a loft of no body"
-  -- On how many of the hull's faces some corners are, all of them.
+  -- `on l` is the number of the hull's faces that all the vertices `l` lie on.
   let on := fun (l : List P3) => (faces.filter fun (s, _) => l.all fun p => s.side p = 0).length
   if on a = 0 || on b = 0 then throw "a section of a loft that is not flat, or not at its end"
   if !(sides a ++ sides b).all fun (p, q) => on [p, q] ≥ 2 then throw "a section of a loft that turns in"

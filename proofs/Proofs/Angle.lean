@@ -1,14 +1,27 @@
-/-
-`Coedge.angle`, the angle on from one turn to another: from just above nothing up to a whole turn, with the cosine and sine
-of the turn from the one to the other.
--/
 import Proofs.Swung
+
+/-!
+# The angle between two directions
+
+In this file we prove that `Coedge.angle a b`, the angle from the unit vector `a` on to the unit vector `b`, lies in
+$(0, 2π]$, and that its cosine and sine are those of the rotation `turnFrom a b` from `a` to `b`. The kernel adds up
+these angles exactly to measure how far an arc or a branch of an intersection curve turns.
+
+## Main statements
+
+* `LeanKernel.angle_spec`: the angle is well-formed, positive and at most `2π`, with the cosine and sine of the
+  rotation from `a` to `b`.
+
+## Tags
+
+angle, arc cosine, rotation, unit vector
+-/
 
 namespace LeanKernel
 open Real
 
-/-- **The angle the kernel gives** from one turn to another, each of length one, is above nothing and at most a whole turn,
-and its cosine and sine are those of the turn between them. -/
+/-- The angle `Coedge.angle a b` between two unit vectors is positive and at most `2π`, and its cosine and sine are
+those of the rotation from `a` to `b`. -/
 theorem angle_spec {a b : Turn} (h1 : a.1.Fit) (h2 : a.2.Fit) (h3 : b.1.Fit) (h4 : b.2.Fit)
     (ua : a.1.val ^ 2 + a.2.val ^ 2 = 1) (ub : b.1.val ^ 2 + b.2.val ^ 2 = 1) :
     (Coedge.angle a b).Fit ∧ 0 < (Coedge.angle a b).val ∧ (Coedge.angle a b).val ≤ 2 * π ∧
@@ -31,7 +44,7 @@ theorem angle_spec {a b : Turn} (h1 : a.1.Fit) (h2 : a.2.Fit) (h3 : b.1.Fit) (h4
   unfold Coedge.angle turnFrom
   dsimp only
   split_ifs with k
-  · -- Below the line: the whole turn less the arc cosine.
+  · -- With a negative sine, or the same direction, the angle is `2π` minus the arc cosine.
     have v : (2 * Val.pi - Val.acos (a.1 * b.1 + a.2 * b.2)).Eq (2 * π - arccos c) := ((eqNat 2).form.mul Val.pi_spec).sub ac
     refine ⟨v.1, ?_⟩
     rw [v.2]
@@ -52,7 +65,7 @@ theorem angle_spec {a b : Turn} (h1 : a.1.Fit) (h2 : a.2.Fit) (h3 : b.1.Fit) (h4
       linarith [arccos_le_pi c, pi_pos]
     · have : c = 1 := by nlinarith
       rw [this, arccos_one]; linarith [pi_pos]
-  · -- Above it, or across: the arc cosine.
+  · -- With a nonnegative sine and a different direction, the angle is the arc cosine.
     refine ⟨ac.1, ?_⟩
     rw [ac.2]
     simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true, not_or, not_and] at k

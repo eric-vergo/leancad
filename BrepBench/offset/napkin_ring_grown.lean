@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.napkin_ring_grown
 
-/-- A napkin ring grown by 1. -/
+/-- A napkin ring offset outward by 1. -/
 def solid (_ : Unit) : Res Solid := (ball o 5 \ drill 0 0 3 (-6) 6).grown 1
 
 def volume (_ : Unit) : Val :=

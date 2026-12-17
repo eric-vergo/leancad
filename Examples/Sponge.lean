@@ -1,19 +1,32 @@
-/-
-The Menger sponge in a ball.
+import LeanKernel
+
+/-!
+# The Menger sponge in a ball
 
     lake exe sponge out.png
 
-A cube is cut in 27, and the one in its middle and the six that share a face with that are taken away. The same is done with each of the 20
-that are left, and so on: of a volume of 27 there is left `27 (20/27)ⁿ` after `n` steps, which goes to nothing.
+A cube is split into 27 cubes, and the center cube and the six that share a face with it are removed. The same is done
+to each of the 20 cubes that remain, and so on. From a volume of 27, a volume of `27 (20/27)ⁿ` remains after `n` steps,
+which tends to zero.
+
+## Main definitions
+
+* `Examples.sponge`: the sponge after `n` steps.
+* `Examples.spongeInBall`: the part of it inside a ball of radius 2.
+
+## Tags
+
+Menger sponge, fractal, ball, volume
 -/
-import LeanKernel
+
 open LeanKernel Solid
 
 namespace Examples
 
 def cube : Solid := block (vec (-3 / 2) (-3 / 2) (-3 / 2)) (vec (3 / 2) (3 / 2) (3 / 2))
 
-/-- What the step `n` takes away: square bars straight through the cube, the three ways, each in the middle of one of `3ⁿ⁻¹` by `3ⁿ⁻¹` squares. -/
+/-- `bars n` are the bars that step `n` removes. They are square bars straight through the cube along each of the
+three axes, each centered in one of `3ⁿ⁻¹` by `3ⁿ⁻¹` squares. -/
 def bars (n : Nat) : List Solid :=
   let w : Rat := 3 / (3 ^ n : Nat)
   let starts := (List.range (3 ^ (n - 1))).map fun (i : Nat) => (-3 / 2 + w + 3 * w * i : Rat)
@@ -25,7 +38,8 @@ def sponge : Nat → Solid
   | 0 => cube
   | n + 1 => cuts (sponge n) (bars (n + 1))
 
-/-- What of it is in a ball of radius 2, which cuts its corners and edges away. -/
+/-- `spongeInBall n` is the part of `sponge n` inside a ball of radius 2, which cuts away the sponge's vertices and
+edges. -/
 def spongeInBall (n : Nat) : Solid := sponge n ∩ ball (vec 0 0 0) 2
 
 end Examples

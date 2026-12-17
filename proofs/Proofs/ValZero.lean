@@ -1,18 +1,38 @@
-/-
-**What `Val.isZero` says is nothing is nothing.** A measure is a sum of exact numbers times powers of `π`, arc and
-area cosines, and integrals (`Val.val`, `Proofs.Closed`). It is told nothing by its parts: those times one product of integrals, then
-those of one power of `π` and arcs together, then what of their exact numbers is times one product of roots; each is
-nothing by itself (an exact sum, or arcs whose relations `related` proves, `Proofs.Turns`).
-
-That a part told nothing alone makes the whole nothing is all that is needed, so the parts may be told apart as finely
-as they are written: two that are one number written two ways are two parts, and each is looked at.
--/
 import Proofs.Turns
 import Proofs.Closed
 
+/-!
+# Soundness of the exact zero test for measures
+
+This file proves that a measure `Val.isZero` decides is zero is zero. A measure is a sum of exact numbers times powers
+of `π`, arc cosines, inverse hyperbolic cosines and integrals (`Val.val`, `Proofs.Closed`). It is decided to be zero
+part by part: first the terms with one product of integrals, then those with one total power of `π` and arcs, then the
+coefficients of one product of square roots. Each part must be zero by itself, either as an exact sum or as a
+combination of arcs whose relations `related` proves (`Proofs.Turns`).
+
+It suffices that each part being zero makes the whole zero, so the parts may be separated as finely as they are
+written: one number written in two ways gives two parts, and each is checked.
+
+## Main definitions
+
+* `LeanKernel.Val.rootsVal`: the value of a product of square roots.
+* `LeanKernel.Val.headVal`: the value of an arc, or `π`, as a term stores it.
+
+## Main statements
+
+* `LeanKernel.regroup`: a sum is the sum of its groups of terms with a common key.
+* `LeanKernel.Val.part_zero`: the arcs and `π` of one power, times one product of roots, sum to zero.
+* `LeanKernel.Val.isZero_spec`: when `Val.isZero` holds, the measure is zero.
+* `LeanKernel.Val.eq_of_isZero`: when `(a - b).isZero` holds, `a` and `b` are equal.
+
+## Tags
+
+exact arithmetic, zero test, arc cosine, measure, volume, area
+-/
+
 namespace LeanKernel
 
-/-! ### Sums by parts -/
+/-! ### Sums by groups -/
 
 theorem sum_filter {α : Type} (P : α → Bool) (f : α → ℝ) :
     ∀ l : List α, ((l.filter P).map f).sum = (l.map fun x => if P x then f x else 0).sum
@@ -31,7 +51,8 @@ theorem sum_ite_mem {β : Type} [DecidableEq β] (a : β) (v : ℝ) :
     · subst e; have := (List.nodup_cons.1 nd).1; simp [this]
     · simp [e]
 
-/-- A sum is that of its parts, each the terms of one key, where each key is among `K` once. -/
+/-- A sum equals the sum over the keys in `K` of the terms with that key, when each key occurs in `K` once and every
+term's key is in `K`. -/
 theorem regroup {α β : Type} [DecidableEq β] (key : α → β) (f : α → ℝ) (K : List β) (nd : K.Nodup) :
     ∀ l : List α, (∀ x ∈ l, key x ∈ K) →
       (l.map f).sum = (K.map fun k => ((l.filter fun x => decide (key x = k)).map f).sum).sum
@@ -67,7 +88,7 @@ theorem nodup_once {α : Type} [DecidableEq α] : ∀ l : List α, (once l).Nodu
     · exact nodup_once l
     · exact List.nodup_cons.2 ⟨h, nodup_once l⟩
 
-/-- A sum is nothing where each of its parts by a key is. -/
+/-- A sum is zero when the terms with each key sum to zero. -/
 theorem groups_zero {α β : Type} [DecidableEq β] (key : α → β) (f : α → ℝ) (l : List α)
     (h : ∀ k ∈ once (l.map key), ((l.filter fun x => decide (key x = k)).map f).sum = 0) : (l.map f).sum = 0 := by
   rw [regroup key f _ (nodup_once _) l fun x m => mem_once.2 (List.mem_map_of_mem m)]
@@ -75,9 +96,9 @@ theorem groups_zero {α β : Type} [DecidableEq β] (key : α → β) (f : α �
     obtain ⟨k, mk, rfl⟩ := List.mem_map.1 m
     exact h k mk
 
-/-! ### What a measure is -/
+/-! ### The value of a measure -/
 
-/-- What a product of roots is. -/
+/-- `rootsVal m` is the value of the product of square roots `m`. -/
 noncomputable def rootsVal (m : ℕ × List Surd) : ℝ := √(m.1 : ℝ) * (m.2.map fun r => √r.val).prod
 
 theorem parts_spec : ∀ c : Surd, c.val = (c.parts.map fun p => (p.2 : ℝ) * rootsVal p.1).sum
@@ -116,12 +137,13 @@ theorem sum_swap {α β : Type} (F : α → β → ℝ) (K : List β) :
   | [] => by simp
   | t :: l => by simp only [List.map_cons, List.sum_cons, sum_swap F K l, ← List.sum_map_add]
 
-/-- An arc's or `π`'s value, as a term has it. -/
+/-- `headVal x` is the value of the arc `x` as a term stores it, or `π` when there is none. -/
 noncomputable def headVal : Option Surd → ℝ
   | none => Real.pi
   | some x => arc x
 
-/-- The arcs and `π` of one power, times one product of roots, are nothing: by `related`, arcs and area cosines apart. -/
+/-- The arcs and `π` of one power, times one product of roots, sum to zero. This is proved by `related`, separately for
+arc cosines and inverse hyperbolic cosines. -/
 theorem part_zero (l : List (Option Surd × ℚ)) (g : ∀ q ∈ l, ∀ x, q.1 = some x → x.Fit ∧ 0 ≤ x.val)
     (h : (related true (l.filter (·.1.any wide)) && related false (l.filter (!·.1.any wide))) = true) :
     (l.map fun q => (q.2 : ℝ) * headVal q.1).sum = 0 := by
@@ -158,7 +180,7 @@ theorem part_zero (l : List (Option Surd × ℚ)) (g : ∀ q ∈ l, ∀ x, q.1 =
       simp only [Option.any_some] at k
       exact ⟨f, by simp only [ite_true]; exact ((wide_spec f).1 k).le⟩
 
-/-- What `Val.isZero` says is so: the measure is nothing. -/
+/-- When `Val.isZero` holds for a well-formed measure, its value is zero. -/
 theorem isZero_spec {a : Val} (wf : a.Fit) (h : a.isZero = true) : a.val = 0 := by
   unfold isZero at h
   rw [List.all_eq_true] at h
@@ -171,7 +193,7 @@ theorem isZero_spec {a : Val} (wf : a.Fit) (h : a.isZero = true) : a.val = 0 := 
   apply groups_zero (fun t : Mono × Surd => t.1.pow + t.1.arcs.length)
   intro p mp
   have h := h p mp
-  -- (What is known of each term of the part.)
+  -- What is known of each term of the part.
   have mem : ∀ t ∈ (a.terms.filter fun x => decide (x.1.swings = own)).filter
       (fun x => decide (x.1.pow + x.1.arcs.length = p)),
       t ∈ a.terms ∧ t.1.swings = own ∧ t.1.arcs.length ≤ 1 ∧ t.1.pow + t.1.arcs.length = p := by
@@ -182,7 +204,7 @@ theorem isZero_spec {a : Val} (wf : a.Fit) (h : a.isZero = true) : a.val = 0 := 
   generalize (a.terms.filter fun x => decide (x.1.swings = own)).filter
       (fun x => decide (x.1.pow + x.1.arcs.length = p)) = us at mem h
   split_ifs at h with empty
-  · -- (No arcs: a sum of exact numbers times `π^p` and the integrals.)
+  · -- No arcs: a sum of exact numbers times `π^p` and the integrals.
     try simp only [List.all_eq_true] at empty
     have e : ∀ t ∈ us, t.2.val * Mono.val t.1 = t.2.val * (Real.pi ^ p * (own.map Swing.val).prod) := by
       intro t mt
@@ -195,7 +217,7 @@ theorem isZero_spec {a : Val} (wf : a.Fit) (h : a.isZero = true) : a.val = 0 := 
     rw [(Surd.isZero_spec (foldSum_spec us 0 (Surd.fit_ofRat 0) fun t mt => (wf t (mem t mt).1).1).1).1 h,
       Surd.val_nil, zero_add] at v
     rw [← v, zero_mul]
-  · -- (Arcs: a power of `π` less, times each its arc or `π`, then by the roots.)
+  · -- Arcs: one lower power of `π`, times each term's arc or `π`, then grouped by products of roots.
     try simp only [List.all_eq_true] at h
     simp only [List.all_eq_true, not_forall] at empty
     obtain ⟨t0, m0, n0⟩ := empty
@@ -223,7 +245,7 @@ theorem isZero_spec {a : Val} (wf : a.Fit) (h : a.isZero = true) : a.val = 0 := 
       | _ :: _ :: _, sh, _ => simp at sh
     rw [List.map_congr_left e, List.sum_map_mul_right]
     convert zero_mul _ using 2
-    -- (By the roots.)
+    -- We group by products of roots.
     set K := once (us.flatMap fun t => t.2.parts.map (·.1))
     have byRoots : ∀ t ∈ us, t.2.val * headVal t.1.arcs.head? =
         (K.map fun m => (coeff t.2 m : ℝ) * headVal t.1.arcs.head? * rootsVal m).sum := by
@@ -249,8 +271,9 @@ theorem isZero_spec {a : Val} (wf : a.Fit) (h : a.isZero = true) : a.val = 0 := 
       have hx : x ∈ t.1.arcs := List.mem_of_mem_head? e
       exact (wf t (mem t mt).1).2.1 x hx
 
-/-- What every test of a volume or an area against its formula asks, `(got - want).isZero`: that they are one number. The
-measures the kernel makes are fit (`Closed`: sums, products, `π`; `Slant.acos_eq`, `acosh_eq`: its arcs). -/
+/-- Every test of a volume or an area against its formula checks `(got - want).isZero`, and this proves that the two
+are equal. The measures the kernel makes are well-formed: sums, products and `π` by `Proofs.Closed`, and its arcs by
+`acos_eq` and `acosh_eq` in `Proofs.Slant`. -/
 theorem eq_of_isZero {a b : Val} (ha : a.Fit) (hb : b.Fit) (h : (a - b).isZero = true) : a.val = b.val := by
   have d := sub_spec ha hb
   have := isZero_spec d.1 h

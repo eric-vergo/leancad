@@ -1,5 +1,5 @@
-"""bench.py, in brep-bench's folder, after its harness has run every case: fails where a case that
-passed in the results committed there (results/leancad.json) does not pass in the new ones."""
+"""Run in brep-bench's folder after its harness has run every case. The script fails if a case that passed in
+the results committed there, in results/leancad.json, does not pass in the new ones."""
 import json
 import subprocess
 import sys

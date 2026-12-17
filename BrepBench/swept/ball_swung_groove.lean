@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.swept.ball_swung_groove
 
-/-- A ball swung a quarter turn, half sunk in a block. -/
+/-- A sphere swept a quarter turn about an axis, half sunk into a block. -/
 def solid (_ : Unit) : Res Solid :=
   do return block (vec (-6) (-6) (-8)) (vec 18 18 0) \
     (← carried (0, -3) [.arc (0, 0) true (0, 3)] (vec 12 0 0) [.round (0, 0) true (0, 12)])

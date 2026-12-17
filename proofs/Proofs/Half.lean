@@ -1,24 +1,49 @@
-/-
-`Val.swingHalf`: where `p s² + q s + r` is nothing at `s = 1`, it is `(1 - s) (r - p s)`, and with `x` the cosine of half the
-angle the integral is one of `√(a + b x²)` and of `x² √(a + b x²)`, `a = r + p`, `b = -2 p`, which have closed forms.
--/
 import Proofs.Ends
 import Proofs.Swung
+
+/-!
+# Integrals by the cosine of the half angle
+
+In this file we prove that `Val.swing` computes `∫ w(cos θ) √(p cos² θ + q cos θ + r) dθ` exactly. The case that needs
+new work is `Val.swingHalf`: when the radicand `p s² + q s + r` is zero at `s = 1`, it factors as `(1 - s) (r - p s)`.
+With `x` the cosine of the half angle, the integral becomes one of `√(a + b x²)` and of `x² √(a + b x²)`, where
+`a = r + p` and `b = -2 p`, and both have closed forms. From this we also prove that `Val.secondKind` and
+`Val.firstKind` are the incomplete elliptic integrals of the second and first kinds.
+
+## Main definitions
+
+* `LeanKernel.sq3 a b x`: the closed form of `∫ x² √(a + b x²) dx` that the kernel uses.
+
+## Main statements
+
+* `LeanKernel.half_ftc`: the integral over the angle, in terms of an antiderivative in the cosine of the half angle.
+* `LeanKernel.halfPart_eq`: `Val.halfPart` computes `slant` and `2 sq3 - slant` at the cosine of the half angle.
+* `LeanKernel.swingHalf_eq`: `Val.swingHalf` computes the integrals with the weights one and the cosine.
+* `LeanKernel.swing_spec`: `Val.swing` computes the integral it is asked for.
+* `LeanKernel.secondKind_spec`: `Val.secondKind` is Legendre's `E(φ, m)`.
+* `LeanKernel.firstKind_spec`: `Val.firstKind` is Legendre's `F(φ, m)`.
+
+## Tags
+
+integral, half-angle substitution, square root, elliptic integral, antiderivative
+-/
 
 namespace LeanKernel
 open Real Set MeasureTheory intervalIntegral
 
+/-- The kernel's `√2` represents the real square root of two. -/
 theorem sqrt_two_eq : (Surd.sqrtRat 2).Eq √2 := by
   obtain ⟨y, hy⟩ : ∃ y, Flat.sqrtRat? 2 = some y := ⟨_, rfl⟩
   have e : Surd.sqrtRat 2 = .flat y := by simp [Surd.sqrtRat, Flat.sqrtRat, hy]
   have s := Surd.sqrtRat_spec' (q := 2) (y := .flat y) (by simp [Surd.sqrtRat?, hy])
   rw [e]; exact ⟨s.1, by rw [s.2.1]; norm_num⟩
 
-/-- `∫ x² √(a + b x²) dx`, as the kernel has it. -/
+/-- `sq3 a b x` is the closed form of `∫ x² √(a + b x²) dx` that the kernel uses. -/
 noncomputable def sq3 (a b x : ℝ) : ℝ :=
   if b = 0 then √(a + b * x * x) * x * x * x / 3
   else x * √(a + b * x * x) * √(a + b * x * x) * √(a + b * x * x) / (4 * b) - a / (4 * b) * slant b 0 a x
 
+/-- Where `a + b x²` is positive, the derivative of `sq3` is `x² √(a + b x²)`. -/
 theorem sq3_deriv {a b x : ℝ} (pos : 0 < a + b * x * x) : HasDerivAt (sq3 a b) (x * x * √(a + b * x * x)) x := by
   have dq : HasDerivAt (fun x : ℝ => a + b * x * x) (2 * b * x) x := by
     have := ((hasDerivAt_id' x).const_mul b |>.fun_mul (hasDerivAt_id' x)).const_add a
@@ -44,7 +69,7 @@ theorem sq3_deriv {a b x : ℝ} (pos : 0 < a + b * x * x) : HasDerivAt (sq3 a b)
     field_simp
     linear_combination rr
 
-/-- The root over the angle, by the cosine of half of it. -/
+/-- The square root of a radicand that vanishes at `cos θ = 1`, in terms of the sine and cosine of the half angle. -/
 theorem half_root {p q r θ : ℝ} (pqr : p + q + r = 0) (h0 : 0 ≤ θ) (h1 : θ ≤ 2 * π) :
     √(p * cos θ ^ 2 + q * cos θ + r) = √2 * sin (θ / 2) * √(r + p + -2 * p * cos (θ / 2) * cos (θ / 2)) := by
   have s0 : 0 ≤ sin (θ / 2) := sin_nonneg_of_nonneg_of_le_pi (by linarith) (by linarith)
@@ -56,18 +81,19 @@ theorem half_root {p q r θ : ℝ} (pqr : p + q + r = 0) (h0 : 0 ≤ θ) (h1 : �
     rw [c2, q']; linear_combination (-2 * (r + p + -2 * p * cos (θ / 2) * cos (θ / 2))) * sc
   rw [e, Real.sqrt_mul (by positivity), Real.sqrt_mul (by positivity), Real.sqrt_sq s0]
 
+/-- The cosine of half of `arccos s` is `√((1 + s) / 2)`. -/
 theorem cos_half_arccos {s : ℝ} (l : -1 ≤ s) (h : s ≤ 1) : cos (arccos s / 2) = √((1 + s) / 2) := by
   rw [cos_half (by linarith [arccos_nonneg s, pi_pos]) (arccos_le_pi s), cos_arccos l h]
 
-/-- **By the cosine of half the angle**: where the root is of `(1 - s) (r - p s)`, `G` whose slope is the weight at
-`2 x² - 1` times `√(a + b x²)` gives the integral. -/
+/-- The fundamental theorem of calculus in the cosine `x` of the half angle. When the radicand is `(1 - s) (r - p s)`, a
+function `G` whose derivative is the weight at `2 x² - 1` times `√(a + b x²)` gives the integral over the angle. -/
 theorem half_ftc {p q r a b lo hi : ℝ} {W G : ℝ → ℝ} (pqr : p + q + r = 0) (ha : a = r + p) (hb : b = -2 * p)
     (l1 : -1 ≤ lo) (lh : lo ≤ hi) (h1 : hi ≤ 1) (nn : ∀ s ∈ Icc lo hi, 0 ≤ r - p * s) (nz : ¬ (a = 0 ∧ b = 0))
     (hW : Continuous W) (hG : ContinuousOn G (Icc √((1 + lo) / 2) √((1 + hi) / 2)))
     (hg : ∀ x, 0 < a + b * x * x → HasDerivAt G (W (2 * x * x - 1) * √(a + b * x * x)) x) :
     ∫ θ in arccos hi..arccos lo, swung W p q r θ = 2 * √2 * (G √((1 + hi) / 2) - G √((1 + lo) / 2)) := by
   set X := fun s : ℝ => √((1 + s) / 2)
-  -- The cosine of half the angle, over the angles, is between those of the ends, where `a + b x²` is not below nothing.
+  -- Over the angles, the cosine of the half angle lies between its values at the ends, where `a + b x²` is nonnegative.
   have into : ∀ θ ∈ Icc (arccos hi) (arccos lo), cos (θ / 2) ∈ Icc (X lo) (X hi) := fun θ hθ => by
     have t0 : 0 ≤ θ := (arccos_nonneg hi).trans hθ.1
     have tπ : θ ≤ π := hθ.2.trans (arccos_le_pi lo)
@@ -112,7 +138,7 @@ theorem half_ftc {p q r a b lo hi : ℝ} {W G : ℝ → ℝ} (pqr : p + q + r = 
     ring
   · exact (Continuous.intervalIntegrable (by unfold swung; fun_prop) _ _)
 
-/-- A root the kernel takes is of a number not below nothing. -/
+/-- A square root that the kernel takes successfully is the square root of a nonnegative number. -/
 theorem root_run' {what : String} {x : Surd} {v : ℝ} {α : Type} {f : Surd → Res α} {y : α} (a : x.Eq v)
     (h : (rootOf what x >>= f) = .ok y) : ∃ r : Surd, r.Eq √v ∧ 0 ≤ v ∧ f r = .ok y := by
   cases e : rootOf what x with
@@ -125,7 +151,7 @@ theorem root_run' {what : String} {x : Surd} {v : ℝ} {α : Type} {f : Surd →
       have := Surd.root_spec a.1 k; exact ⟨_, ⟨this.1, by rw [this.2.1, a.2]⟩, a.2 ▸ this.2.2, h⟩
     · simp at e
 
-/-- **`Val.halfPart` is `slant` and `2 sq3 - slant`** at the cosine of half the angle. -/
+/-- `Val.halfPart` computes `slant` and `2 sq3 - slant` at the cosine of the half angle. -/
 theorem halfPart_eq {a b s : Surd} {a' b' s' : ℝ} (ha : a.Eq a') (hb : b.Eq b') (hs : s.Eq s') (s1 : -1 ≤ s')
     {u : Val × Val} (e : Val.halfPart a b s = .ok u) :
     u.1.Eq (slant b' 0 a' √((1 + s') / 2)) ∧
@@ -153,8 +179,8 @@ theorem halfPart_eq {a b s : Surd} {a' b' s' : ℝ} (ha : a.Eq a') (hb : b.Eq b'
       exact ((((hx.mul hR).mul hR).mul hR).div ((eqNat 4).mul hb)).form.sub ((ha.div ((eqNat 4).mul hb)).form.mul P)
   exact ⟨P, ((eqNat 2).form.mul sq).sub P⟩
 
-/-- **`Val.swingHalf` gives the integrals by one and by the cosine,** where the square under the root is not below
-nothing between the cosines. -/
+/-- `Val.swingHalf` computes the integrals with the weights one and the cosine, where the radicand is nonnegative
+between the two cosines. -/
 theorem swingHalf_eq {p q r lo hi : Surd} (hp : p.Fit) (hq : q.Fit) (hr : r.Fit) (hl : lo.Fit) (hh : hi.Fit)
     (l1 : -1 ≤ lo.val) (lh : lo.val ≤ hi.val) (h1 : hi.val ≤ 1)
     (nq : ∀ s ∈ Icc lo.val hi.val, 0 ≤ p.val * s ^ 2 + q.val * s + r.val)
@@ -188,7 +214,7 @@ theorem swingHalf_eq {p q r lo hi : Surd} (hp : p.Fit) (hq : q.Fit) (hr : r.Fit)
   have k := ((eqNat 2).mul sqrt_two_eq).form
   rcases lh.lt_or_eq with lh' | same
   swap
-  · -- Between one cosine and itself it is nothing, and so is what the kernel gives.
+  · -- From a cosine to itself the integral is zero, and so is the kernel's value.
     have zero : ∀ W : ℝ → ℝ, ∫ θ in arccos hi.val..arccos lo.val, swung W p.val q.val r.val θ = 0 := fun W => by
       rw [same, intervalIntegral.integral_same]
     rw [zero, zero]
@@ -196,7 +222,8 @@ theorem swingHalf_eq {p q r lo hi : Surd} (hp : p.Fit) (hq : q.Fit) (hr : r.Fit)
     constructor
     · have := k.mul (H'.1.sub L'.1); rwa [sub_self, mul_zero] at this
     · have := k.mul (H'.2.sub L'.2); rwa [sub_self, mul_zero] at this
-  -- Where the cosine is not 1 the root is of `(1 - s) (r - p s)`, and at 1 that holds as it holds just below.
+  -- Where the cosine is not 1, the radicand is `(1 - s) (r - p s)`, so `r - p s` is nonnegative; at 1 this follows by
+  -- continuity.
   have nn : ∀ s ∈ Icc lo.val hi.val, 0 ≤ r.val - p.val * s := by
     have below : ∀ s ∈ Icc lo.val hi.val, s < 1 → 0 ≤ r.val - p.val * s := fun s hs s1 => by
       have := nq s hs
@@ -213,7 +240,7 @@ theorem swingHalf_eq {p q r lo hi : Surd} (hp : p.Fit) (hq : q.Fit) (hr : r.Fit)
     rw [sh]
     exact cl.closure_subset_iff.2 (fun t (ht : t ∈ Ico lo.val hi.val) => below t ⟨ht.1, ht.2.le⟩ (ht.2.trans_le h1)) mem
   by_cases nz : r.val + p.val = 0 ∧ -2 * p.val = 0
-  · -- Then all three are nothing, and so is all of it.
+  · -- Then `p`, `q` and `r` are all zero, and so is the integral.
     obtain ⟨h1', h2'⟩ := nz
     have p0 : p.val = 0 := by linarith
     have r0 : r.val = 0 := by linarith
@@ -257,7 +284,7 @@ theorem swingHalf_eq {p q r lo hi : Surd} (hp : p.Fit) (hq : q.Fit) (hr : r.Fit)
   · rw [one]; have := k.mul (H'.1.sub L'.1); convert this using 1
   · rw [two]; have := k.mul (H'.2.sub L'.2); convert this using 1
 
-/-- The same where the root is nothing at the cosine -1: by the angles from the other side. -/
+/-- The same where the radicand is zero at the cosine `-1`, by measuring the angles from the other side. -/
 theorem swingHalf_flip {p q r lo hi : Surd} (hp : p.Fit) (hq : q.Fit) (hr : r.Fit) (hl : lo.Fit) (hh : hi.Fit)
     (l1 : -1 ≤ lo.val) (lh : lo.val ≤ hi.val) (h1 : hi.val ≤ 1)
     (nq : ∀ s ∈ Icc lo.val hi.val, 0 ≤ p.val * s ^ 2 + q.val * s + r.val)
@@ -278,9 +305,8 @@ theorem swingHalf_flip {p q r lo hi : Surd} (hp : p.Fit) (hq : q.Fit) (hr : r.Fi
   · have := swung_flip (W := id) (W' := id) (σ := -1) (fun s => by simp) p.val q.val r.val lo.val hi.val
     rw [← this, neg_one_mul]; exact B.neg
 
-/-- **`Val.swing` is the integral it is asked for,** `∫ w(cos θ) √(p cos² θ + q cos θ + r) dθ` between the angles of two
-cosines, wherever the square under the root is not below nothing between them and a weight's `k` is more than 1 from
-nothing. -/
+/-- `Val.swing` computes `∫ w(cos θ) √(p cos² θ + q cos θ + r) dθ` between the angles of two cosines, wherever the
+radicand is nonnegative between them and, for the weight `1 / (s + k)`, `|k| > 1`. -/
 theorem swing_spec {w : Weight} {p q r lo hi : Surd} (hp : p.Fit) (hq : q.Fit) (hr : r.Fit) (hl : lo.Fit) (hh : hi.Fit)
     (l1 : -1 ≤ lo.val) (lh : lo.val ≤ hi.val) (h1 : hi.val ≤ 1) (hk : ∀ k, w = .«over» k → k.Fit ∧ 1 < |k.val|)
     (nq : ∀ s ∈ Icc lo.val hi.val, 0 ≤ p.val * s ^ 2 + q.val * s + r.val) {v : Val}
@@ -290,7 +316,7 @@ theorem swing_spec {w : Weight} {p q r lo hi : Surd} (hp : p.Fit) (hq : q.Fit) (
   have el : lo.Eq lo.val := ⟨hl, rfl⟩
   have eh : hi.Eq hi.val := ⟨hh, rfl⟩
   have er : r.Eq r.val := ⟨hr, rfl⟩
-  -- Where `p` and `q` are nothing, the root is `√r` all along.
+  -- Where `p` and `q` are zero, the square root is the constant `√r`.
   have flat : p.isZero = true → q.isZero = true → ∀ W : ℝ → ℝ,
       ∫ θ in arccos hi.val..arccos lo.val, swung W p.val q.val r.val θ =
         √r.val * ∫ θ in arccos hi.val..arccos lo.val, W (cos θ) := fun zp zq W => by
@@ -304,7 +330,7 @@ theorem swing_spec {w : Weight} {p q r lo hi : Surd} (hp : p.Fit) (hq : q.Fit) (
     have := rootOf_spec (Swing.one_eq.sub ((show x.Eq x.val from ⟨hx, rfl⟩).mul ⟨hx, rfl⟩)).1 ey
     refine ⟨this.1, ?_⟩
     rw [this.2, sin_arccos, (Swing.one_eq.sub ((show x.Eq x.val from ⟨hx, rfl⟩).mul ⟨hx, rfl⟩)).2]; ring_nf
-  -- The two weights told by the halves.
+  -- The two weights that the half-angle method handles.
   have halves : ∀ {W : Weight} (pick : Val × Val → Val), W = .one ∨ W = .cos →
       (∀ {a b : Val} {x y : ℝ}, a.Eq x → b.Eq y → (pick (a, b)).Eq (if W = .one then x else y)) →
       (do
@@ -406,8 +432,8 @@ theorem swing_spec {w : Weight} {p q r lo hi : Surd} (hp : p.Fit) (hq : q.Fit) (
       exact halves (W := .cos) (fun v => if (Weight.cos == Weight.one) = true then v.1 else v.2) (.inr rfl)
         (fun _ b => by dsimp only; rw [if_neg (by decide)]; exact b) e
 
-/-- **`Val.secondKind` is Legendre's `E(φ, m)`**, `∫ √(1 - m sin² t) dt` from 0 up to the angle whose sine is `s`, for `m`
-up to 1 and `s` from 0 to 1. -/
+/-- `Val.secondKind` is Legendre's `E(φ, m)`, the integral `∫ √(1 - m sin² t) dt` from 0 to the angle whose sine is
+`s`, for `m ≤ 1` and `0 ≤ s ≤ 1`. -/
 theorem secondKind_spec {m s : Surd} (fm : m.Fit) (fs : s.Fit) (s0 : 0 ≤ s.val) (s1 : s.val ≤ 1) (m1 : m.val ≤ 1)
     {v : Val} (e : Val.secondKind m s = .ok v) :
     v.Eq (∫ t in (0 : ℝ)..arcsin s.val, √(1 - m.val * sin t ^ 2)) := by
@@ -426,7 +452,9 @@ theorem secondKind_spec {m s : Surd} (fm : m.Fit) (fs : s.Fit) (s0 : 0 ≤ s.val
   refine intervalIntegral.integral_congr fun t _ => ?_
   simp only [swung, Weight.val, one_mul, cos_pi_div_two_sub]; congr 1; ring
 
-/-- Over the angles of two cosines `±s`, what is the same at `θ` and `π - θ` is twice the part up to the right angle. -/
+/-- Between the angles with cosines `s` and `-s`, the integral of a function of `cos² θ`, which takes the same value at
+`θ` and `π - θ`, is twice the integral over one side of the right angle, written as `∫ f(sin² t) dt` from 0 to
+`arcsin s`. -/
 theorem about_right {f : ℝ → ℝ} (hf : ContinuousOn f (Icc 0 1)) (s : ℝ) :
     ∫ θ in arccos s..arccos (-s), f (cos θ ^ 2) = 2 * ∫ t in (0 : ℝ)..arcsin s, f (sin t ^ 2) := by
   have c : Continuous fun θ => f (cos θ ^ 2) :=
@@ -442,7 +470,8 @@ theorem about_right {f : ℝ → ℝ} (hf : ContinuousOn f (Icc 0 1)) (s : ℝ) 
     simp only [show π / 2 + t = t + π / 2 by ring, cos_add_pi_div_two, neg_sq]
   simp only [e1, e2]
 
-/-- One over the root, by a weight `1 / (u + k)` from both sides: `k² = 1 / m`. -/
+/-- The integral of one over the square root, in terms of the weight `1 / (u + κ)` taken from both sides, where
+`κ² = 1 / m`. -/
 theorem first_kind_real {m κ s : ℝ} (m0 : 0 < m) (m1 : m < 1) (hκ : κ = 1 / √m) :
     κ / 2 * ∫ θ in arccos s..arccos (-s), swung (fun u => 1 / (u + κ)) (-m) 0 1 θ =
       ∫ t in (0 : ℝ)..arcsin s, 1 / √(1 - m * sin t ^ 2) := by
@@ -457,7 +486,7 @@ theorem first_kind_real {m κ s : ℝ} (m0 : 0 < m) (m1 : m < 1) (hκ : κ = 1 /
     unfold swung; exact Continuous.mul (continuous_const.div (continuous_cos.add continuous_const) d1) (by fun_prop)
   have cg : Continuous (swung (fun u => 1 / (κ - u)) (-m) 0 1) := by
     unfold swung; exact Continuous.mul (continuous_const.div (continuous_const.sub continuous_cos) d2) (by fun_prop)
-  -- From the other side the weight is `1 / (k - u)`; the two together are `2 k m` over the root.
+  -- From the other side the weight is `1 / (κ - u)`; the two together give `2 κ m` over the square root.
   have flip := swung_flip (W := fun u => 1 / (u + κ)) (W' := fun u => 1 / (κ - u)) (σ := 1)
     (fun u => by rw [one_mul]; congr 1; ring) (-m) 0 1 (-s) s
   rw [one_mul, neg_neg, neg_zero] at flip
@@ -482,7 +511,7 @@ theorem first_kind_real {m κ s : ℝ} (m0 : 0 < m) (m1 : m < 1) (hκ : κ = 1 /
     (Continuous.continuousOn (by fun_prop)) fun c hc => (Real.sqrt_pos.2 (by nlinarith [hc.2])).ne') s
   linear_combination (κ / 4) * two + (κ * κ * m / 2) * ar + (∫ t in (0 : ℝ)..arcsin s, 1 / √(1 - m * sin t ^ 2)) * kk
 
-/-- `∫ dt / cos t` from 0, below the right angle. -/
+/-- The integral `∫ dt / cos t` from 0 to an angle below the right angle. -/
 theorem integral_sec {φ : ℝ} (φ0 : 0 ≤ φ) (φ1 : φ < π / 2) :
     ∫ t in (0 : ℝ)..φ, 1 / √(1 - 1 * sin t ^ 2) = log ((1 + sin φ) / cos φ) := by
   have cpos : ∀ t ∈ Set.uIcc 0 φ, 0 < cos t := fun t ht => by
@@ -505,8 +534,8 @@ theorem integral_sec {φ : ℝ} (φ0 : 0 ≤ φ) (φ1 : φ < π / 2) :
     linear_combination sc
   · exact (continuousOn_const.div continuousOn_cos fun t ht => (cpos t ht).ne').intervalIntegrable
 
-/-- **`Val.firstKind` is Legendre's `F(φ, m)`**, `∫ dt / √(1 - m sin² t)` from 0 up to the angle whose sine is `s`, for `m`
-from 0 to 1 and `s` from 0 up to below 1. -/
+/-- `Val.firstKind` is Legendre's `F(φ, m)`, the integral `∫ dt / √(1 - m sin² t)` from 0 to the angle whose sine is
+`s`, for `0 ≤ m ≤ 1` and `0 ≤ s < 1`. -/
 theorem firstKind_spec {m s : Surd} (fm : m.Fit) (fs : s.Fit) (s0 : 0 ≤ s.val) (s1 : s.val < 1) (m0 : 0 ≤ m.val)
     (m1 : m.val ≤ 1) {v : Val} (e : Val.firstKind m s = .ok v) :
     v.Eq (∫ t in (0 : ℝ)..arcsin s.val, 1 / √(1 - m.val * sin t ^ 2)) := by

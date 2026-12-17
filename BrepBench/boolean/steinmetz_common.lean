@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.boolean.steinmetz_common
 
-/-- Two crossed cylinders, their common part. -/
+/-- The intersection of two crossed cylinders. -/
 def solid (_ : Unit) : Res Solid := .ok (bars.1 ∩ bars.2)
 
 def volume (_ : Unit) : Val :=

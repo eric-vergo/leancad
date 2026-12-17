@@ -1,8 +1,22 @@
-/-
-**Where a plane crosses a saddle** (`planeSaddle`): every point of the lines, hyperbolas and parabolas it gives is on both.
--/
 import Proofs.Placed
 import Proofs.Slant
+
+/-!
+# Intersections of a plane and a saddle
+
+In this file we prove that the intersection curves `planeSaddle` finds between a plane and a saddle (a hyperbolic
+paraboloid `c + x u + y v + x y w`) lie on both surfaces. Depending on the plane, they are two lines, the two branches
+of a hyperbola, a single line, or a parabola.
+
+## Main statements
+
+* `LeanKernel.saddle_both`: a point `c + X u + Y v + X Y w` that satisfies the plane's equation lies on both surfaces.
+* `LeanKernel.planeSaddle_spec`: every point of every curve `planeSaddle` returns lies on the plane and on the saddle.
+
+## Tags
+
+plane section, saddle, hyperbolic paraboloid, hyperbola, parabola, intersection curve
+-/
 
 namespace LeanKernel
 
@@ -23,7 +37,7 @@ theorem rel_neg (h : p.Rel Is P) : (-p).Rel Is (P.smul (-1)) := by
   · change (-p.z).val = _; rw [Surd.val_neg, h.2.2.2]; ring
 end
 
-/-- **A point `c + X u + Y v + X Y w` that is on the plane is on both.** -/
+/-- A point `c + X u + Y v + X Y w` of the saddle that satisfies the plane's equation lies on both surfaces. -/
 theorem saddle_both {n c u v w : P3} {d : Surd} (hu : u.Fit) (hv : v.Fit) (hw : w.Fit)
     (det : u.real.dot (v.real.cross w.real) ≠ 0) {X Y : ℝ} {P : V3 ℝ}
     (hP : P = c.real + u.real.smul X + v.real.smul Y + w.real.smul (X * Y))
@@ -41,9 +55,9 @@ theorem saddle_both {n c u v w : P3} {d : Surd} (hu : u.Fit) (hv : v.Fit) (hw : 
     field_simp
     ring
 
-/-- **Every point of what `planeSaddle` gives is on the plane and on the saddle**: of its lines and its parabola at any `s`, of
-each branch of its hyperbola at any `s` but nothing; so long as the saddle's three ways are not in one plane, nor the plane's
-`n` square to all three. -/
+/-- Every point of the curves `planeSaddle` returns lies on the plane and on the saddle, at every nonzero parameter `s`
+(only the hyperbola's branches need `s ≠ 0`). This holds when the saddle's three vectors `u`, `v`, `w` are linearly
+independent and the plane's normal `n` is not perpendicular to all three. -/
 theorem planeSaddle_spec {n c u v w : P3} {d : Surd} (hn : n.Fit) (hc : c.Fit) (hu : u.Fit) (hv : v.Fit) (hw : w.Fit)
     (hd : d.Fit) (det : u.real.dot (v.real.cross w.real) ≠ 0)
     (n0 : ¬(n.real.dot u.real = 0 ∧ n.real.dot v.real = 0 ∧ n.real.dot w.real = 0)) {g : Curve}
@@ -83,7 +97,7 @@ theorem planeSaddle_spec {n c u v w : P3} {d : Surd} (hn : n.Fit) (hc : c.Fit) (
         (rel_smul S (rel_add (rel_of hu) (rel_smul A (rel_of hw))))) ?_ ?_
       · apply ext <;> simp only [add_x, add_y, add_z, smul_x, smul_y, smul_z] <;> ring
       · field_simp; linear_combination (-1 : ℝ) * C0
-  · -- A hyperbola, its two branches.
+  · -- A hyperbola, with its two branches.
     have kz : k ≠ 0 := fun e => by simp [(Surd.isZero_spec K.1).2 (K.2.trans e)] at hk
     have C := (K.mul E).add (I.mul J)
     have Cz : k * (d.val - n.real.dot c.real) + i * j ≠ 0 := fun e => hC ((Surd.isZero_spec C.1).2 (C.2.trans e))
@@ -103,7 +117,7 @@ theorem planeSaddle_spec {n c u v w : P3} {d : Surd} (hn : n.Fit) (hc : c.Fit) (
         (rel_add (rel_add RO (rel_smul S (rel_neg RU))) (rel_smul Sinv (rel_neg RW))) ?_ ?_
       · apply ext <;> simp only [add_x, add_y, add_z, sub_x, sub_y, sub_z, smul_x, smul_y, smul_z] <;> field_simp <;> ring
       · field_simp; ring
-  · -- With no `k` nor `j`: a line along `v`.
+  · -- With `k` and `j` zero: a line along `v`.
     have kz : k = 0 := by simpa using K.2.symm.trans ((Surd.isZero_spec K.1).1 (by simpa using hk))
     have jz : j = 0 := J.2.symm.trans ((Surd.isZero_spec J.1).1 hj)
     have iz : i ≠ 0 := fun e => n0 ⟨e, jz, kz⟩
@@ -114,7 +128,7 @@ theorem planeSaddle_spec {n c u v w : P3} {d : Surd} (hn : n.Fit) (hc : c.Fit) (
       (rel_smul S (rel_add (rel_of hv) (rel_smul A (rel_of hw))))) ?_ ?_
     · apply ext <;> simp only [add_x, add_y, add_z, smul_x, smul_y, smul_z] <;> ring
     · rw [kz, jz]; field_simp; ring
-  · -- With no `k` nor `i`: a line along `u`.
+  · -- With `k` and `i` zero: a line along `u`.
     have kz : k = 0 := by simpa using K.2.symm.trans ((Surd.isZero_spec K.1).1 (by simpa using hk))
     have iz : i = 0 := I.2.symm.trans ((Surd.isZero_spec I.1).1 hi)
     have jz : j ≠ 0 := fun e => hj ((Surd.isZero_spec J.1).2 (J.2.trans e))
@@ -125,7 +139,7 @@ theorem planeSaddle_spec {n c u v w : P3} {d : Surd} (hn : n.Fit) (hc : c.Fit) (
       (rel_smul S (rel_add (rel_of hu) (rel_smul A (rel_of hw))))) ?_ ?_
     · apply ext <;> simp only [add_x, add_y, add_z, smul_x, smul_y, smul_z] <;> ring
     · rw [kz, iz]; field_simp; ring
-  · -- With no `k`: a parabola.
+  · -- With `k` zero: a parabola.
     have kz : k = 0 := by simpa using K.2.symm.trans ((Surd.isZero_spec K.1).1 (by simpa using hk))
     have jz : j ≠ 0 := fun e => hj ((Surd.isZero_spec J.1).2 (J.2.trans e))
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hg

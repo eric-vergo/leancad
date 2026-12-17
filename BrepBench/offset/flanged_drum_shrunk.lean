@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.flanged_drum_shrunk
 
-/-- A flanged drum shrunk until its flange is gone. -/
+/-- A flanged drum offset inward until its flange disappears. -/
 def solid (_ : Unit) : Res Solid :=
   (revolve [(0, 0), (8, 0), (8, 2.2), (11, 2.2), (11, 3.8), (8, 3.8), (8, 6), (0, 6)]).shrunk 1
 

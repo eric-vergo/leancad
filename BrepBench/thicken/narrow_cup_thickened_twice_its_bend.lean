@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.thicken.narrow_cup_thickened_twice_its_bend
 
-/-- A narrow cup's skin thickened inward by twice its bend's radius. -/
+/-- A narrow cup-shaped sheet thickened inward by twice its bend's radius. -/
 def solid (_ : Unit) : Res Solid := do Sheet.thickened (← openCup 3 2 10) 0 4
 
 def volume (_ : Unit) : Val :=

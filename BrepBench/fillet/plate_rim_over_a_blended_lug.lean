@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.fillet.plate_rim_over_a_blended_lug
 
-/-- A plate's rim rounded past a lug blended into its side. -/
+/-- A plate's rim filleted past a lug that is blended into its side. -/
 def solid (_ : Unit) : Res Solid :=
   do
   let plate ← drawnRound [((-40, -25), 10), ((40, -25), 10), ((40, 25), 10), ((-40, 25), 10)] 0 13
@@ -14,7 +14,7 @@ def volume (_ : Unit) : Val :=
   let φ := acos (8 / 17)
   let A := 3720 + 100 * π + 17 * φ
   let P := 150 + 20 * π + 34 * φ
-  -- (Pappus, about the middle of what the round takes off a corner.)
+  -- We use **Pappus's theorem** about the centroid of the section that the fillet removes from a corner.
   13 * A - (1 - π / 4) * 4 * P + 2 * π * 8 * (10 - 3 * π) / 12
 
 def area (_ : Unit) : Val :=

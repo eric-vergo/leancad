@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.box_shrunk
 
-/-- A box shrunk by 1. -/
+/-- A box offset inward by 1. -/
 def solid (_ : Unit) : Res Solid := bench10.sharply (-1) fun _ => false
 
 def volume (_ : Unit) : Val :=

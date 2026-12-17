@@ -1,12 +1,24 @@
-/-
-The fraction that stands for an angle's decimals lies where it was looked for.
--/
 import Mathlib
 import LeanKernel
 
+/-!
+# Simplest fractions
+
+This file proves that the fraction chosen to represent an angle's decimal value lies in the interval it was searched
+for in.
+
+## Main statements
+
+* `LeanKernel.simplest_mem`: for two positive bounds, `simplest n lo hi` lies between them.
+
+## Tags
+
+simplest fraction, continued fraction, rational approximation, angle
+-/
+
 namespace LeanKernel
 
-/-- What `simplest` finds between two numbers above zero lies between them, however few steps it is given. -/
+/-- For bounds `0 < lo ≤ hi`, `simplest n lo hi` lies between `lo` and `hi`, whatever the step count `n`. -/
 theorem simplest_mem (n : ℕ) : ∀ lo hi : ℚ, 0 < lo → lo ≤ hi → lo ≤ simplest n lo hi ∧ simplest n lo hi ≤ hi := by
   induction n with
   | zero => intro lo hi _ h; exact ⟨le_refl _, h⟩

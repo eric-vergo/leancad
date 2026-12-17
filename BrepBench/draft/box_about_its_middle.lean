@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.draft.box_about_its_middle
 
-/-- A box drafted about its middle. -/
+/-- A box drafted about its mid-height. -/
 def solid (_ : Unit) : Res Solid := block o (vec 20 12 10) |> lean upright 5 5
 
 def volume (_ : Unit) : Val :=

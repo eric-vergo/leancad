@@ -1,8 +1,12 @@
-/-
-`lake env lean --run axioms.lean`, once the proofs are built: fails where anything in Proofs/ rests
-on more than Lean's three standard axioms, as an unfinished proof (`sorryAx`) does.
--/
 import Lean
+
+/-!
+# Axiom check
+
+Run `lake env lean --run axioms.lean` after building the proofs. It fails if anything in `Proofs/` depends on more
+than Lean's three standard axioms, as an unfinished proof (`sorryAx`) does.
+-/
+
 open Lean
 
 unsafe def main : IO UInt32 := do

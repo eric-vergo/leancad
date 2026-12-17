@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.tangent.small_box_widened_a_hundredth_cut
 
-/-- A copy a hundredth wider less a small square prism. -/
+/-- A copy a hundredth wider, minus a small square prism. -/
 def solid (_ : Unit) : Res Solid :=
   let post := fun (w : Surd) => block (vec (-w / 2) (-w / 2) 0) (vec (w / 2) (w / 2) 0.0015)
   .ok (post 0.001515 \ post 0.0015)

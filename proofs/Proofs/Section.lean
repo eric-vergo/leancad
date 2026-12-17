@@ -1,8 +1,29 @@
-/-
-**`Section.meet` gives where two sections of surfaces about one axis meet**: by height and the square of `ρ`, each a place on
-both, out of the axis.
--/
 import Proofs.Meet
+
+/-!
+# Intersections of profiles
+
+This file proves that `Section.meet` is sound. Every point it gives for the profiles of two surfaces about one axis,
+as a height and the square of the distance `ρ` from the axis, lies on both profiles, off the axis.
+
+## Main definitions
+
+* `LeanKernel.OnRound`: a point lies on the circle `(ρ - R)² + A (h - h₀)² = r²`.
+* `LeanKernel.Found e P`: `e` is a well-formed pair `(h, ρ²)` for some positive `ρ` with `P ρ h`.
+* `LeanKernel.Section.Holds`: a point lies on a profile.
+
+## Main statements
+
+* `LeanKernel.height_spec`, `LeanKernel.slant_spec`, `LeanKernel.rounds_spec`: the intersections of a circle with a
+  horizontal line, with a line, and with another circle.
+* `LeanKernel.across_spec`: the intersections of a line with a conic.
+* `LeanKernel.cone_lines`: a cone through the axis contains two lines.
+* `LeanKernel.section_meet_sound`: every point `Section.meet` gives lies on both profiles.
+
+## Tags
+
+surface of revolution, profile, circle, conic, cone, intersection
+-/
 
 namespace LeanKernel
 open Surd
@@ -21,10 +42,10 @@ theorem neg_iff {r : Surd} (fr : r.Fit) : r.sign < 0 ↔ r.val < 0 := by
   · simp [k]
   · simp [sign_pos k]; linarith
 
-/-- On the circle `(ρ - R)² + A (h - h₀)² = r²`. -/
+/-- `OnRound A R h0 r ρ h` holds when `(ρ, h)` lies on the circle `(ρ - R)² + A (h - h₀)² = r²`. -/
 def OnRound (A R h0 r ρ h : ℝ) : Prop := (ρ - R) ^ 2 + A * (h - h0) ^ 2 = r ^ 2
 
-/-- A place found: at `h`, `ρ` above nothing, its square told. -/
+/-- `Found e P` holds when `e` is a well-formed pair `(h, ρ²)` for some positive `ρ` with `P ρ h`. -/
 def Found (e : Surd × Surd) (P : ℝ → ℝ → Prop) : Prop :=
   e.1.Fit ∧ e.2.Fit ∧ ∃ ρ : ℝ, 0 < ρ ∧ ρ ^ 2 = e.2.val ∧ P ρ e.1.val
 
@@ -86,7 +107,7 @@ theorem height_spec {a2 R h0 r h : Surd} (fa : a2.Fit) (fR : R.Fit) (f0 : h0.Fit
       · exact ⟨_, List.mem_append_right _ ((at_ _ fm _).2 ⟨by rw [val_sub]; linarith, rfl⟩), rfl,
           by rw [mv fm fm, val_sub]; nlinarith⟩
 
-/-- The heights `hs`, each at `ρ = m h + b` where that is above nothing. -/
+/-- The points at the heights `hs` on the line `ρ = m h + b`, kept where `ρ` is positive. -/
 theorem line_found {m b : Surd} (fm : m.Fit) (fb : b.Fit) {hs : List Surd} {P : ℝ → ℝ → Prop}
     (hP : ∀ h ∈ hs, h.Fit ∧ P (m.val * h.val + b.val) h.val) :
     (∀ x ∈ hs.filterMap (fun h => if (m * h + b).sign > 0 then some (h, (m * h + b) * (m * h + b)) else none),
@@ -187,7 +208,8 @@ theorem across_spec {m b : Surd} {q : Conic} (fm : m.Fit) (fb : b.Fit) (hq : q.F
   refine ⟨L.1, fun nd H ρ ρ0 er on => L.2 H ρ ρ0 er (K nd H ?_)⟩
   rw [er, eq] at on; exact on
 
-/-- On two circles, on the line of their difference. -/
+/-- A point on one circle lies on a second circle exactly when it lies on the line given by the difference of their
+equations. -/
 theorem rounds_line {A R h r R' h' r' ρ H : ℝ} (o : OnRound A R h r ρ H) :
     OnRound A R' h' r' ρ H ↔ 2 * (R - R') * ρ + 2 * A * (h - h') * H =
       R * R - R' * R' + A * (h * h - h' * h') - r * r + r' * r' := by
@@ -274,11 +296,12 @@ theorem rounds_spec {a2 R h r R' h' r' : Surd} (fa : a2.Fit) (fR : R.Fit) (fh : 
     · have ln := (rounds_line o).1 o'
       field_simp; linarith
 
-/-- Which of the five a section is. -/
+/-- `s.kind` is the index of the kind of the profile `s`, among the five kinds. -/
 def Section.kind : Section → Nat
   | .level .. => 0 | .square .. => 1 | .round .. => 2 | .conic .. => 3 | .cubic .. => 4
 
-/-- Where a section is, at `ρ` out of the axis and height `h`, `A` the square of the axis. -/
+/-- `s.Holds A ρ h` holds when the point at distance `ρ` from the axis and at height `h` lies on the profile `s`, where
+`A` is the squared length of the axis. -/
 def Section.Holds (A : ℝ) : Section → ℝ → ℝ → Prop
   | .level h0, _, h => h = h0.val
   | .square p q s, ρ, h => ρ ^ 2 = p.val + q.val * h + s.val * h ^ 2
@@ -324,7 +347,7 @@ theorem Found.mono {x : Surd × Surd} {P Q : ℝ → ℝ → Prop} (h : Found x 
     Found x Q := by
   obtain ⟨f1, f2, ρ, ρ0, e, p⟩ := h; exact ⟨f1, f2, ρ, ρ0, e, k ρ ρ0 p⟩
 
-/-- Of two that are conics. -/
+/-- Every point `Conic.meet` gives for two profiles that are conics lies on both. -/
 theorem others_of {a2 : Surd} (fa : a2.Fit) {s t : Section} (hs : s.Fit) (ht : t.Fit) {p q : Conic}
     (hp : s.conic? a2 = some p) (hq : t.conic? a2 = some q) {l} (e : p.meet q = .ok l) :
     ∀ x ∈ l, Found x (fun ρ H => s.Holds a2.val ρ H ∧ t.Holds a2.val ρ H) := by
@@ -358,7 +381,8 @@ theorem level_conic {a2 h : Surd} {q : Conic} (fh : h.Fit) (hq : q.Fit) {l}
   refine ⟨fh, mf fr fr, r.val, (pos_iff fr).1 sg, by rw [mv fr fr]; ring, rfl, ?_⟩
   simp only [Section.Holds, Conic.cv, sq] at vr ⊢; linarith
 
-/-- A cone `ρ² = p + q h + s h²` with `q² = 4 p s`, `s` above nothing, is the two lines `ρ = ±(k h + q / 2k)`, `k² = s`. -/
+/-- A cone `ρ² = p + q h + s h²` with `q² = 4 p s` and `s` positive contains the two lines `ρ = ±(k h + q / 2k)`, where
+`k² = s`. -/
 theorem cone_lines {p q s k : ℝ} (k0 : 0 < k) (ks : k ^ 2 = s) (d : q * q - 4 * p * s = 0) (ρ H : ℝ) :
     (ρ = k * H + q / (2 * k) ∨ ρ = -k * H + -(q / (2 * k))) → ρ ^ 2 = p + q * H + s * H ^ 2 := by
   have : p = q ^ 2 / (4 * k ^ 2) := by
@@ -486,7 +510,7 @@ theorem level_cubic {a2 h b : Surd} {o v w : Surd × Surd} (fh : h.Fit)
       mv (mf ft ft) ft, mv ft ft, mv fb ft]; ring
   · linear_combination -rt
 
-/-- At a height where the square of `ρ` is above nothing. -/
+/-- At a height where `ρ² = p + q h + s h²` is positive, the point lies on the profile `Section.square p q s`. -/
 theorem square_at {A : ℝ} {p q s h : Surd} (fp : p.Fit) (fq : q.Fit) (fs : s.Fit) (fh : h.Fit) (k : (p + q * h + s * h * h).sign > 0)
     {Q : ℝ → ℝ → Prop} (hQ : ∀ ρ, ρ ^ 2 = p.val + q.val * h.val + s.val * h.val ^ 2 → Q ρ h.val) :
     Found (h, p + q * h + s * h * h) (fun ρ H => (Section.square p q s).Holds A ρ H ∧ Q ρ H) := by
@@ -703,8 +727,8 @@ theorem square_round {a2 p q s R h0 r : Surd} (fa : a2.Fit) (a0 : 0 < a2.val) (f
       | exact fun x m => (others_of fa (s := .round R h0 r) (t := .square p q s) ⟨fR, f0, fr⟩ ⟨fp, fq, fs⟩ hpq.1 hpq.2 em x m).swap
     · cases e
 
-/-- Of different kinds, the order does not matter, except for a square with a round or a conic, or a conic with a
-round, which can end as two conics met in the order given. -/
+/-- For profiles of different kinds, `Section.meet` does not depend on their order, except for a `square` with a
+`round` or a `conic`, or a `conic` with a `round`. These can end in `Conic.meet` of two conics in the order given. -/
 theorem meet_swap {a2 : Surd} {s t : Section}
     (k : s.kind ≠ t.kind ∧ s.kind * t.kind ≠ 2 ∧ s.kind * t.kind ≠ 3 ∧ s.kind * t.kind ≠ 6) :
     Section.meet a2 s t = Section.meet a2 t s := by
@@ -714,7 +738,8 @@ theorem meet_cubic {a2 : Surd} {s t : Section} (k : (s matches .cubic ..) ∧ ¬
       ¬ (s matches .level _) ∧ (t matches .cubic ..)) : Section.meet a2 s t = pure none := by
   cases s <;> cases t <;> simp at k <;> simp only [Section.meet]
 
-/-- **Each place `Section.meet` gives is on both sections**, at `ρ` above nothing: its height, and the square of `ρ`. -/
+/-- Every point `Section.meet` gives lies on both profiles, at a positive distance `ρ` from the axis. It is given by its
+height and `ρ²`. -/
 theorem section_meet_sound {a2 : Surd} (fa : a2.Fit) (a0 : 0 < a2.val) {s t : Section} (hs : s.Fit) (ht : t.Fit)
     {l : List (Surd × Surd)} (e : Section.meet a2 s t = .ok (some l)) :
     ∀ x ∈ l, Found x (fun ρ H => s.Holds a2.val ρ H ∧ t.Holds a2.val ρ H) := by

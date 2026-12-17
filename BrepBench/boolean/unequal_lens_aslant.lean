@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.boolean.unequal_lens_aslant
 
-/-- A lens of two unequal balls, one placed aslant. -/
+/-- A lens of two unequal spheres, one placed obliquely. -/
 def solid (_ : Unit) : Res Solid := .ok (ball o 5.511 ∩ ball (vec 4.231 3.467 2.653) 3.317)
 
 def volume (_ : Unit) : Val :=

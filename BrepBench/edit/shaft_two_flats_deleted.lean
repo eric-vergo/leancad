@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.edit.shaft_two_flats_deleted
 
-/-- A shaft's two opposite flats deleted: the shaft is whole again. -/
+/-- A shaft's two opposite flats deleted, so that the shaft is whole again. -/
 def solid (_ : Unit) : Res Solid :=
   (drill 0 0 5 0 20 ∩ block (vec (-4) (-6) (-1)) (vec 4 6 21)).edited (without (lying (vec 1 0 0) 4 +++ lying (vec (-1) 0 0) 4))
 

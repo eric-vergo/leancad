@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.fillet.half_round_groove_knife_edges
 
-/-- A block grooved to two knife edges, both rounded. -/
+/-- A block grooved down to two knife edges, both filleted. -/
 def solid (_ : Unit) : Res Solid := knifeGroove.filleted (atHeight 30) 3
 
 def volume (_ : Unit) : Val := 3000 - 160 * √15 + 160 * acos (1 / 4) - 35 * π

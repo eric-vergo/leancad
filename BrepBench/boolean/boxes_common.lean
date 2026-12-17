@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.boolean.boxes_common
 
-/-- Two overlapping blocks, their common part. -/
+/-- The intersection of two overlapping blocks. -/
 def shape : Solid := blockA ∩ blockB
 def solid (_ : Unit) : Res Solid := .ok shape
 

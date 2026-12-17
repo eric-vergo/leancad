@@ -1,21 +1,38 @@
-/-
-A saddle's area by its sides (`sideArea`, `ruled`): the closed form the kernel gives for each side is one whose slope along it is
-what is over it, so that the difference of two is the integral between them.
--/
 import Proofs.Slant
 import Proofs.Half
+
+/-!
+# Area of a saddle by its edges
+
+The kernel finds the area of a saddle face edge by edge (`Face.ruled`), with a closed form for each edge
+(`Face.sideArea`). This file proves that the derivative of that closed form along the edge is the integrand over the
+edge, so the difference of two of its values is the integral between them.
+
+## Main definitions
+
+* `LeanKernel.edgeArea`: the real value of `Face.sideArea`.
+
+## Main statements
+
+* `LeanKernel.edgeArea_deriv`: the derivative of `edgeArea` along an edge is the integrand over it.
+* `LeanKernel.sideArea_spec`: `Face.sideArea` computes `edgeArea`.
+
+## Tags
+
+hyperbolic paraboloid, saddle, surface area, antiderivative, arc cosine, inverse hyperbolic cosine
+-/
 
 namespace LeanKernel
 open Real
 
-/-- What `sideArea` is worth, over the real numbers. -/
+/-- `edgeArea high off t` is the value of `Face.sideArea` over the real numbers. -/
 noncomputable def edgeArea (high off t : ℝ) : ℝ :=
   let near := √(high * high + off * off)
   let far := √(near * near + t * t)
   off * t * far / 2 + off * SignType.sign t * (near * near / 2 + high * high) * arcosh (far / near) -
     SignType.sign t * SignType.sign off * high ^ 3 * arccos ((off * off * far + high * t * t) / ((off * off + t * t) * near))
 
-/-- Where it goes on, `t > 0`: its slope. -/
+/-- The derivative of `edgeArea high off` at `t > 0`. -/
 theorem edgeArea_deriv_pos {high off t : ℝ} (h0 : 0 < high) (o0 : off ≠ 0) (t0 : 0 < t) :
     HasDerivAt (edgeArea high off) (off * ((√(high * high + off * off + t * t)) ^ 3 - high ^ 3) / (off * off + t * t)) t := by
   have P : 0 < high * high + off * off := by nlinarith [mul_pos h0 h0, mul_self_nonneg off]
@@ -32,14 +49,14 @@ theorem edgeArea_deriv_pos {high off t : ℝ} (h0 : 0 < high) (o0 : off ≠ 0) (
     refine this.congr_deriv ?_
     have := Real.sqrt_pos.2 (Q x)
     simp only [Pi.mul_apply]; field_simp; ring
-  -- Near `t` the signs are those at `t`.
+  -- Near `t`, the signs are the signs at `t`.
   have e : edgeArea high off =ᶠ[nhds t] fun x => off * x * √(N * N + x * x) / 2 +
       off * (N * N / 2 + high * high) * arcosh (√(N * N + x * x) / N) -
       SignType.sign off * high ^ 3 * arccos ((off * off * √(N * N + x * x) + high * x * x) / ((off * off + x * x) * N)) := by
     filter_upwards [lt_mem_nhds t0] with x hx
     simp only [edgeArea, ← hN, sign_pos hx, SignType.coe_one, one_mul, mul_one]
   refine HasDerivAt.congr_of_eventuallyEq ?_ e
-  -- The three terms.
+  -- The derivatives of the three terms.
   have d1 := HasDerivAt.div_const (HasDerivAt.mul (HasDerivAt.const_mul off (hasDerivAt_id' t)) (hfar t)) 2
   have NF : N < F := lt_of_mul_self_lt_mul_self₀ F0.le (by nlinarith [mul_pos t0 t0])
   have q1 : 1 < F / N := (one_lt_div N0).2 NF
@@ -47,7 +64,7 @@ theorem edgeArea_deriv_pos {high off t : ℝ} (h0 : 0 < high) (o0 : off ≠ 0) (
     (HasDerivAt.comp t (h₂ := arcosh) (hasDerivAt_arcosh q1) (HasDerivAt.div_const (hfar t) N))
   have r2 : √((F / N) ^ 2 - 1) = t / N := by
     rw [Real.sqrt_eq_iff_mul_self_eq_of_pos (by positivity)]; field_simp; linear_combination -FF
-  -- (`A`, under the arc cosine, and its slope.)
+  -- The argument `A` of the arc cosine, and its derivative.
   have dA := HasDerivAt.div (HasDerivAt.add (HasDerivAt.const_mul (off * off) (hfar t))
       (HasDerivAt.mul (HasDerivAt.const_mul high (hasDerivAt_id' t)) (hasDerivAt_id' t)))
     (HasDerivAt.mul_const (HasDerivAt.const_add (off * off) (HasDerivAt.mul (hasDerivAt_id' t) (hasDerivAt_id' t))) N)
@@ -98,10 +115,11 @@ theorem edgeArea_neg (high off t : ℝ) : edgeArea high off (-t) = -edgeArea hig
   simp only [neg_mul_neg, Left.sign_neg, SignType.coe_neg]
   ring
 
-/-- **What `sideArea` is worth has for its slope what is over the side there**: `off (far³ - high³) / (off² + t²)`, by the
-angle about the middle that a step along the side turns through, `off / (off² + t²)`, and the area of the saddle within a
-circle of radius `ρ` about it, `(far³ - high³) / 3` for `far² = high² + ρ²` (as scaled). So the difference of two is the
-integral of that between them (`integral_eq_sub_of_hasDerivAt`). -/
+/-- The derivative of `edgeArea high off` at `t` is the integrand over the edge, `off (far³ - high³) / (off² + t²)`. It
+is the rate `off / (off² + t²)` at which the angle about the centre changes along the edge, times the area
+`(far³ - high³) / 3` of the saddle within a circle of radius `ρ` about the centre, where `far² = high² + ρ²`, in the
+scaled coordinates. So the difference of two values is the integral between them, by
+`intervalIntegral.integral_eq_sub_of_hasDerivAt`. -/
 theorem edgeArea_deriv {high off t : ℝ} (h0 : 0 < high) (o0 : off ≠ 0) (t0 : t ≠ 0) :
     HasDerivAt (edgeArea high off) (off * ((√(high * high + off * off + t * t)) ^ 3 - high ^ 3) / (off * off + t * t)) t := by
   rcases lt_or_gt_of_ne t0 with h | h
@@ -115,8 +133,8 @@ theorem edgeArea_deriv {high off t : ℝ} (h0 : 0 < high) (o0 : off ≠ 0) (t0 :
 theorem signOf_eq {x : Surd} {v : ℝ} (a : x.Eq v) : (Surd.ofRat (x.sign : ℚ)).Eq (SignType.sign v) :=
   ⟨Surd.fit_ofRat _, by rw [Surd.val_ofRat, Surd.sign_spec a.1, a.2]; rcases lt_trichotomy v 0 with k | k | k <;> simp [sign_neg, sign_pos, k]⟩
 
-/-- **`sideArea` is `edgeArea`**: whatever the kernel answers for a side is what that is worth, so that its differences are the
-integrals of `edgeArea_deriv`. -/
+/-- `Face.sideArea` computes `edgeArea`: any value the kernel returns for an edge is the value of `edgeArea`, so the
+differences of its values are the integrals given by `edgeArea_deriv`. -/
 theorem sideArea_spec {high off near t : Surd} {h o tv : ℝ} (hh : high.Eq h) (ho : off.Eq o) (ht : t.Eq tv)
     (hn : near.Eq √(h * h + o * o)) (h0 : 0 < h) {v : Val} (e : Face.sideArea high off near t = .ok v) :
     v.Eq (edgeArea h o tv) := by
@@ -142,7 +160,7 @@ theorem sideArea_spec {high off near t : Surd} {h o tv : ℝ} (hh : high.Eq h) (
   have F0 : 0 < F := hFv ▸ Real.sqrt_pos.2 Q
   have FF : F * F = Nv * Nv + tv * tv := hFv ▸ Real.mul_self_sqrt Q.le
   cases e
-  -- (What is under the arc cosine is within 1 of nothing.)
+  -- The argument of the arc cosine is at most 1 in absolute value.
   have S0 : 0 ≤ o * o + tv * tv := by nlinarith [mul_self_nonneg o, mul_self_nonneg tv]
   have A := (((ho.mul ho).mul hF).add ((hh.mul ht).mul ht)).div (((ho.mul ho).add (ht.mul ht)).mul N)
   have A1 : ((o * o * F + h * tv * tv) / ((o * o + tv * tv) * Nv)) ^ 2 ≤ 1 := by

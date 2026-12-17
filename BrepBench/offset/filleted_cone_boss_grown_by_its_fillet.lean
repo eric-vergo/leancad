@@ -3,7 +3,7 @@ open LeanKernel Solid BrepBench
 
 namespace BrepBench.offset.filleted_cone_boss_grown_by_its_fillet
 
-/-- A filleted cone boss grown by its fillet's radius. -/
+/-- A filleted cone boss offset outward by its fillet's radius. -/
 def solid (_ : Unit) : Res Solid := do (← coneBoss 1).grown 1
 
 def volume (_ : Unit) : Val :=

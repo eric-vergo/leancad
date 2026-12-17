@@ -1,18 +1,32 @@
-/-
-What `Val.swing` answers is the integral it is asked for, `∫ w(cos θ) √(p cos² θ + q cos θ + r) dθ` between two cosines: as an
-elliptic integral with the scale taken out and from whichever side it is told on, or in closed form where it has one.
--/
 import Proofs.First
+
+/-!
+# Correctness of the elliptic integral atom
+
+This file proves that `Val.swingAtom` denotes the integral `∫ w(cos θ) √(p cos² θ + q cos θ + r) dθ` between two
+cosines. It writes the integral as an elliptic integral with the square root of a scale factored out, evaluated from
+whichever side its weight and coefficients determine. This is the general case of `Val.swing`.
+
+## Main statements
+
+* `LeanKernel.swung_scale`: factoring the square root of a nonnegative scale out of the radicand.
+* `LeanKernel.swung_flip`: the same integral evaluated from the other side, with the weight reflected.
+* `LeanKernel.swingAtom_eq`: `Val.swingAtom` denotes the integral it is asked for.
+
+## Tags
+
+elliptic integral, closed form, symmetry, scaling
+-/
 
 namespace LeanKernel
 open Real MeasureTheory intervalIntegral
 
-/-- One integral, times a number. -/
+/-- A single integral times a coefficient `c` denotes `c` times the integral's value. -/
 theorem single_swing {S : Swing} {c : Surd} (hS : S.Fit) (hc : c.Fit) :
     Val.Eq ⟨[(⟨0, [], [S]⟩, c)]⟩ (c.val * S.val) :=
   ⟨by simpa [Val.Fit, Val.Mono.Fit] using ⟨hc, hS⟩, by simp [Val.val, Val.total, Val.Mono.val]⟩
 
-/-- The root of the scale taken out. -/
+/-- The square root of a nonnegative scale `m` factors out of the radicand. -/
 theorem swung_scale (W : ℝ → ℝ) {m p q r : ℝ} (m0 : 0 ≤ m) (z : m = 0 → p = 0 ∧ q = 0 ∧ r = 0) (a b : ℝ) :
     √m * ∫ θ in a..b, swung W (p / m) (q / m) (r / m) θ = ∫ θ in a..b, swung W p q r θ := by
   rw [← intervalIntegral.integral_const_mul]
@@ -22,7 +36,7 @@ theorem swung_scale (W : ℝ → ℝ) {m p q r : ℝ} (m0 : 0 ≤ m) (z : m = 0 
   · rw [mul_left_comm, ← Real.sqrt_mul m0.le]; congr 2; field_simp
   · obtain ⟨rfl, rfl, rfl⟩ := z m0.symm; subst m0; simp
 
-/-- From the other side, the weight turned with it. -/
+/-- The integral evaluated from the other side, with cosines negated and the weight reflected, has the same value. -/
 theorem swung_flip {W W' : ℝ → ℝ} {σ : ℝ} (hw : ∀ s, σ * W' s = W (-s)) (p q r lo hi : ℝ) :
     σ * ∫ θ in arccos (-lo)..arccos (-hi), swung W' p (-q) r θ = ∫ θ in arccos hi..arccos lo, swung W p q r θ := by
   rw [← intervalIntegral.integral_const_mul]
@@ -31,7 +45,8 @@ theorem swung_flip {W W' : ℝ → ℝ} {σ : ℝ} (hw : ∀ s, σ * W' s = W (-
   refine integral_congr fun θ _ => ?_
   simp only [swung]; ring
 
-/-- The scale the atom takes out: fit, not below nothing, and nothing only where all three are. -/
+/-- The scale that the atom factors out is well-formed and nonnegative, and it is zero only when all three coefficients
+are zero. -/
 theorem scale_spec {p q r : Surd} (hp : p.Fit) (hq : q.Fit) (hr : r.Fit) :
     let m := if (!p.isZero) = true then p.abs else if (!q.isZero) = true then q.abs else r.abs
     m.Fit ∧ 0 ≤ m.val ∧ (m.val = 0 → p.val = 0 ∧ q.val = 0 ∧ r.val = 0) := by
@@ -49,7 +64,7 @@ theorem scale_spec {p q r : Surd} (hp : p.Fit) (hq : q.Fit) (hr : r.Fit) :
     rw [k, (Surd.abs_spec hp).2]
     exact ⟨(Surd.abs_spec hp).1, abs_nonneg _, fun z => absurd (zp.2 (abs_eq_zero.1 z)) a⟩
 
-/-- What the atom comes to, once its integral is seen to be the one asked for, the scale out. -/
+/-- The atom denotes the requested integral, once its integral with the scale factored out is shown to match. -/
 theorem atom_done {W W' : Weight} {σ ρ m p q r q' lo hi lo' hi' : Surd} {σ' : ℝ} (hσ : σ.Eq σ') (hρ : ρ.Eq √m.val)
     (fm : m.Fit) (m0 : 0 ≤ m.val) (mz : m.val = 0 → p.val = 0 ∧ q.val = 0 ∧ r.val = 0) (hp : p.Fit) (hq' : q'.Fit)
     (hr : r.Fit) (hl' : lo'.Fit) (hh' : hi'.Fit) (b1 : -1 ≤ lo'.val) (b2 : lo'.val ≤ hi'.val) (b3 : hi'.val ≤ 1)
@@ -68,7 +83,8 @@ theorem atom_done {W W' : Weight} {σ ρ m p q r q' lo hi lo' hi' : Surd} {σ' :
   rw [(single_swing hS sr.1).2, sr.2, ← swung_scale W.val m0 mz, ← key]
   simp only [Swing.val, dp.2, dq.2, dr.2]; ring
 
-/-- **The atom is the integral asked for**, the cosines from the least up and a weight's `k` more than 1 from nothing. -/
+/-- `Val.swingAtom` denotes the integral it is asked for, when the cosines are increasing and the weight's `k` has
+absolute value greater than 1. -/
 theorem swingAtom_eq {w : Weight} {p q r lo hi : Surd} (hp : p.Fit) (hq : q.Fit) (hr : r.Fit) (hl : lo.Fit) (hh : hi.Fit)
     (b1 : -1 ≤ lo.val) (b2 : lo.val ≤ hi.val) (b3 : hi.val ≤ 1) (hk : ∀ k, w = .over k → k.Fit ∧ 1 < |k.val|) {v : Val}
     (e : Val.swingAtom w p q r lo hi = .ok v) :
