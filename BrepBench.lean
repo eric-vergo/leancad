@@ -17,14 +17,17 @@ import BrepBench.boolean.half_cylinder_boss_tangent
 import BrepBench.boolean.half_torus
 import BrepBench.boolean.hemisphere
 import BrepBench.boolean.indexed_pattern
+import BrepBench.boolean.lever_bored_again_flush
 import BrepBench.boolean.linked_tori
 import BrepBench.boolean.napkin_ring
 import BrepBench.boolean.nested_shells
 import BrepBench.boolean.offset_hole_sphere
+import BrepBench.boolean.pin_fin_heat_sink
 import BrepBench.boolean.plate_cross_drilled_through_its_holes
 import BrepBench.boolean.reuleaux_tetrahedron
 import BrepBench.boolean.ring_of_balls
 import BrepBench.boolean.skew_cylinders_united
+import BrepBench.boolean.slotted_panel
 import BrepBench.boolean.sphere_lens
 import BrepBench.boolean.sphere_pocket
 import BrepBench.boolean.spheres_union
@@ -54,6 +57,7 @@ import BrepBench.chamfer.capped_frustum_rim_distance_2_angle_45
 import BrepBench.chamfer.cube_all_edges
 import BrepBench.chamfer.cube_all_edges_mitered
 import BrepBench.chamfer.cylinder_rim_to_point
+import BrepBench.chamfer.edge_chamfer_across_a_bore
 import BrepBench.chamfer.elliptic_cylinder_rim
 import BrepBench.chamfer.elliptic_hole_rim
 import BrepBench.chamfer.half_round_groove_knife_edges
@@ -67,6 +71,7 @@ import BrepBench.chamfer.lens_rim_two_distances
 import BrepBench.chamfer.narrow_sector_rim_distance_2_angle_45
 import BrepBench.chamfer.octahedron_all_edges
 import BrepBench.chamfer.octahedron_all_edges_mitered
+import BrepBench.chamfer.rounded_l_plate_top_rim
 import BrepBench.chamfer.sector_rim_distance_angle
 import BrepBench.chamfer.spherical_sector_rim_distance_1_angle_45
 import BrepBench.chamfer.spherical_sector_rim_distance_2_angle_60
@@ -101,6 +106,7 @@ import BrepBench.edit.blind_bore_floor_bevel_deleted
 import BrepBench.edit.blind_bore_floor_round_deleted
 import BrepBench.edit.block_bevel_deleted
 import BrepBench.edit.block_edge_round_deleted
+import BrepBench.edit.block_end_moved_into_its_hole
 import BrepBench.edit.block_top_moved_up
 import BrepBench.edit.block_two_rounds_deleted
 import BrepBench.edit.boss_deleted
@@ -121,6 +127,7 @@ import BrepBench.edit.frustum_rim_bevel_deleted
 import BrepBench.edit.frustum_rim_round_deleted
 import BrepBench.edit.frustum_ring_groove_deleted
 import BrepBench.edit.half_torus_both_rims_rounds_deleted
+import BrepBench.edit.half_torus_flat_moved_down
 import BrepBench.edit.half_torus_outer_rim_round_deleted
 import BrepBench.edit.hemisphere_rim_round_deleted
 import BrepBench.edit.hole_both_rim_rounds_deleted
@@ -159,6 +166,7 @@ import BrepBench.fillet.box_one_edge
 import BrepBench.fillet.conic_edge
 import BrepBench.fillet.cylinder_rim
 import BrepBench.fillet.cylinder_rim_to_dome
+import BrepBench.fillet.edge_round_across_a_square_hole
 import BrepBench.fillet.elliptic_boss_root
 import BrepBench.fillet.elliptic_cylinder_rim
 import BrepBench.fillet.elliptic_hole_rim
@@ -284,6 +292,7 @@ import BrepBench.offset.turned_post_shrunk_twice_past_its_round
 import BrepBench.offset.u_shaped_plate_grown
 import BrepBench.offset.wide_hole_plate_grown_by_its_hole
 import BrepBench.offset.windowed_plate_grown_past_its_corners
+import BrepBench.parts.clevis
 import BrepBench.parts.flange
 import BrepBench.parts.pin_lug
 import BrepBench.parts.pocketed_tray
@@ -342,6 +351,7 @@ import BrepBench.shell.hemisphere_shelled_outward_open_at_its_dome
 import BrepBench.shell.hemisphere_shelled_outward_open_at_its_dome_by_a_half
 import BrepBench.shell.hemisphere_shelled_outward_open_at_its_dome_by_two
 import BrepBench.shell.hole_skin_merging_wall
+import BrepBench.shell.hopper_open_at_both_ends
 import BrepBench.shell.l_block_open_at_its_step_outward_sharp
 import BrepBench.shell.l_block_open_at_its_step_sharp
 import BrepBench.shell.l_block_open_top
@@ -544,14 +554,17 @@ def all : List Case := case_files
   boolean.half_torus
   boolean.hemisphere
   boolean.indexed_pattern
+  boolean.lever_bored_again_flush
   boolean.linked_tori
   boolean.napkin_ring
   boolean.nested_shells
   boolean.offset_hole_sphere
+  boolean.pin_fin_heat_sink
   boolean.plate_cross_drilled_through_its_holes
   boolean.reuleaux_tetrahedron
   boolean.ring_of_balls
   boolean.skew_cylinders_united
+  boolean.slotted_panel
   boolean.sphere_lens
   boolean.sphere_pocket
   boolean.spheres_union
@@ -581,6 +594,7 @@ def all : List Case := case_files
   chamfer.cube_all_edges
   chamfer.cube_all_edges_mitered
   chamfer.cylinder_rim_to_point
+  chamfer.edge_chamfer_across_a_bore
   chamfer.elliptic_cylinder_rim
   chamfer.elliptic_hole_rim
   chamfer.half_round_groove_knife_edges
@@ -594,6 +608,7 @@ def all : List Case := case_files
   chamfer.narrow_sector_rim_distance_2_angle_45
   chamfer.octahedron_all_edges
   chamfer.octahedron_all_edges_mitered
+  chamfer.rounded_l_plate_top_rim
   chamfer.sector_rim_distance_angle
   chamfer.spherical_sector_rim_distance_1_angle_45
   chamfer.spherical_sector_rim_distance_2_angle_60
@@ -628,6 +643,7 @@ def all : List Case := case_files
   edit.blind_bore_floor_round_deleted
   edit.block_bevel_deleted
   edit.block_edge_round_deleted
+  edit.block_end_moved_into_its_hole
   edit.block_top_moved_up
   edit.block_two_rounds_deleted
   edit.boss_deleted
@@ -648,6 +664,7 @@ def all : List Case := case_files
   edit.frustum_rim_round_deleted
   edit.frustum_ring_groove_deleted
   edit.half_torus_both_rims_rounds_deleted
+  edit.half_torus_flat_moved_down
   edit.half_torus_outer_rim_round_deleted
   edit.hemisphere_rim_round_deleted
   edit.hole_both_rim_rounds_deleted
@@ -686,6 +703,7 @@ def all : List Case := case_files
   fillet.conic_edge
   fillet.cylinder_rim
   fillet.cylinder_rim_to_dome
+  fillet.edge_round_across_a_square_hole
   fillet.elliptic_boss_root
   fillet.elliptic_cylinder_rim
   fillet.elliptic_hole_rim
@@ -811,6 +829,7 @@ def all : List Case := case_files
   offset.u_shaped_plate_grown
   offset.wide_hole_plate_grown_by_its_hole
   offset.windowed_plate_grown_past_its_corners
+  parts.clevis
   parts.flange
   parts.pin_lug
   parts.pocketed_tray
@@ -869,6 +888,7 @@ def all : List Case := case_files
   shell.hemisphere_shelled_outward_open_at_its_dome_by_a_half
   shell.hemisphere_shelled_outward_open_at_its_dome_by_two
   shell.hole_skin_merging_wall
+  shell.hopper_open_at_both_ends
   shell.l_block_open_at_its_step_outward_sharp
   shell.l_block_open_at_its_step_sharp
   shell.l_block_open_top
