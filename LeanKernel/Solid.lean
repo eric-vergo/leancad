@@ -91,6 +91,7 @@ def placed (s : Solid) (o i j k : P3) : Res Solid := do
   let l2 := i.dot i
   if j.dot j != l2 || k.dot k != l2 || !(i.dot j).isZero || !(j.dot k).isZero || !(k.dot i).isZero then
     throw "placed by a frame that is not square"
+  if l2.isZero then throw "placed by a frame of no length, which is no placement"
   let l ← rootOf "a frame's length" l2
   let box := fun (b : Box) =>
     let v := b.ivs
