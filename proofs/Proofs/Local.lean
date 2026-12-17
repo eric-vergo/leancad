@@ -69,17 +69,21 @@ theorem continuous_lin (f : Surf) : Continuous (lin f) := by
   cases f <;> first | exact continuous_const |
     (show Continuous fun x => dot _ x - _; simp only [dot, Fin.sum_univ_three]; fun_prop)
 
+theorem eventually_sign {X : Type*} [TopologicalSpace X] {g : X → ℝ} {x₀ : X} (hg : ContinuousAt g x₀)
+    (h : g x₀ ≠ 0) : ∀ᶠ x in 𝓝 x₀, SignType.sign (g x) = SignType.sign (g x₀) := by
+  rcases lt_or_gt_of_ne h with h | h
+  · filter_upwards [hg.eventually_lt continuousAt_const h] with x hx
+    rw [_root_.sign_neg hx, _root_.sign_neg h]
+  · filter_upwards [continuousAt_const.eventually_lt hg h] with x hx
+    rw [_root_.sign_pos hx, _root_.sign_pos h]
+
 /-- Near a point, every plane not through it keeps the side it puts the point on. -/
 theorem near_signs (fs : List Surf) (m : R3) :
     ∀ᶠ x in 𝓝 m, ∀ f ∈ fs, lin f m ≠ 0 → SignType.sign (lin f x) = SignType.sign (lin f m) := by
   refine (List.finite_toSet fs).eventually_all.2 fun f _ => ?_
   by_cases h : lin f m = 0
   · exact Eventually.of_forall fun _ h' => absurd h h'
-  rcases lt_or_gt_of_ne h with h | h
-  · filter_upwards [(continuous_lin f).continuousAt.eventually_lt continuousAt_const h] with x hx _
-    rw [_root_.sign_neg hx, _root_.sign_neg h]
-  · filter_upwards [continuousAt_const.eventually_lt (continuous_lin f).continuousAt h] with x hx _
-    rw [_root_.sign_pos hx, _root_.sign_pos h]
+  filter_upwards [eventually_sign (continuous_lin f).continuousAt h] with x hx _ using hx
 
 /-- The point view of a line of direction `e`: a vector `n` square to `e` meets `v` as its view `(n · u, n · u')`
 meets the view `(|e|² (u · v), u' · v)` of `v`, where `u` is square to `e` and `u' = e × u`, scaled by
@@ -116,17 +120,18 @@ noncomputable def sideOn (p q u : R3) (w : ℝ × ℝ) (f : Surf) : SignType :=
 def wedgeView (a₁ a₂ : ℝ × ℝ) (convex : Bool) (w : ℝ × ℝ) : Prop :=
   if convex then Sectors.dt a₁ w ≤ 0 ∧ Sectors.dt a₂ w ≤ 0 else Sectors.dt a₁ w ≤ 0 ∨ Sectors.dt a₂ w ≤ 0
 
-/-- The lines of the view: the two planes of the wedge and every surface of the recipe. -/
-noncomputable def viewLines (s : Solid) (p q n₁ n₂ : R3) : List (ℝ × ℝ) :=
-  view n₁ (q - p) n₁ :: view n₁ (q - p) n₂ :: s.surfsOf.map fun f => view n₁ (q - p) (normalOf f)
+/-- `ls` holds the lines of the view: the two planes of the wedge and every plane of the recipe through the line. -/
+def ViewLines (s : Solid) (p q n₁ n₂ : R3) (ls : List (ℝ × ℝ)) : Prop :=
+  view n₁ (q - p) n₁ ∈ ls ∧ view n₁ (q - p) n₂ ∈ ls ∧
+  ∀ f ∈ s.surfsOf, lin f p = 0 → lin f q = 0 → view n₁ (q - p) (normalOf f) ∈ ls
 
 /-- What decides that the segment from `p` to `q` is an edge of `s` between the two planes, from finitely many exact
 facts: the planes hold the segment, no surface crosses its inside, and the recipe is the wedge at every sample of the
-view along it. -/
-def EdgeCheck (s : Solid) (p q n₁ n₂ : R3) (d₁ d₂ : ℝ) (convex : Bool) : Prop :=
+view along it, for lines `ls` of the view. -/
+def EdgeCheck (s : Solid) (p q n₁ n₂ : R3) (d₁ d₂ : ℝ) (convex : Bool) (ls : List (ℝ × ℝ)) : Prop :=
   s.Flat ∧ p ≠ q ∧ cross n₁ n₂ ≠ 0 ∧ dot n₁ p = d₁ ∧ dot n₂ p = d₂ ∧ dot n₁ q = d₁ ∧ dot n₂ q = d₂ ∧
   (∀ f ∈ s.surfsOf, ¬(lin f p = 0 ∧ lin f q = 0) → 0 ≤ lin f p * lin f q) ∧
-  ∀ w ∈ Sectors.samples (viewLines s p q n₁ n₂),
+  ViewLines s p q n₁ n₂ ls ∧ ∀ w ∈ Sectors.samples ls,
     (s.verdict (sideOn p q n₁ w) ↔ wedgeView (view n₁ (q - p) n₁) (view n₁ (q - p) n₂) convex w)
 
 theorem lin_mix (f : Surf) {a b : ℝ} (ab : a + b = 1) (p q : R3) :
@@ -159,8 +164,8 @@ theorem sign_le_zero {x : ℝ} : SignType.sign x ≤ 0 ↔ x ≤ 0 := sign_nonpo
 
 /-- The check is sound: what it passes is an edge. -/
 theorem edge_of_check {s : Solid} {p q n₁ n₂ : R3} {d₁ d₂ : ℝ} {convex : Bool}
-    (h : EdgeCheck s p q n₁ n₂ d₁ d₂ convex) : Spec.Edge s p q n₁ n₂ d₁ d₂ convex := by
-  obtain ⟨flat, pq, cr, h1p, h2p, h1q, h2q, cross0, samp⟩ := h
+    {ls : List (ℝ × ℝ)} (h : EdgeCheck s p q n₁ n₂ d₁ d₂ convex ls) : Spec.Edge s p q n₁ n₂ d₁ d₂ convex := by
+  obtain ⟨flat, pq, cr, h1p, h2p, h1q, h2q, cross0, ⟨l₁, l₂, lf⟩, samp⟩ := h
   refine ⟨pq, cr, h1p, h2p, h1q, h2q, fun m hm => ?_⟩
   obtain ⟨a, b, a0, b0, ab, rfl⟩ := hm
   set m := a • p + b • q with hm
@@ -210,17 +215,17 @@ theorem edge_of_check {s : Solid} {p q n₁ n₂ : R3} {d₁ d₂ : ℝ} {convex
     · have := offLine f hf t
       rw [hx' f hf this.1, this.2]
   -- `W` has a sample on the same side of every line of the view.
-  obtain ⟨w, hw, sw⟩ := Sectors.sample_signs (viewLines s p q n₁ n₂) W
+  obtain ⟨w, hw, sw⟩ := Sectors.sample_signs ls W
   have same : ∀ f ∈ s.surfsOf, sideOn p q n₁ W f = sideOn p q n₁ w f := by
     intro f hf
     unfold sideOn
-    split_ifs
-    · exact (sw _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_map_of_mem hf)))).symm
+    split_ifs with t
+    · exact (sw _ (lf f hf t.1 t.2)).symm
     · rfl
   have s₁ : SignType.sign (Sectors.dt (view n₁ e n₁) w) = SignType.sign (Sectors.dt (view n₁ e n₁) W) :=
-    sw _ List.mem_cons_self
+    sw _ l₁
   have s₂ : SignType.sign (Sectors.dt (view n₁ e n₂) w) = SignType.sign (Sectors.dt (view n₁ e n₂) W) :=
-    sw _ (List.mem_cons_of_mem _ List.mem_cons_self)
+    sw _ l₂
   have wedgeW : x ∈ wedge n₁ n₂ d₁ d₂ convex ↔ wedgeView (view n₁ e n₁) (view n₁ e n₂) convex w := by
     have k₁ : dot n₁ x ≤ d₁ ↔ Sectors.dt (view n₁ e n₁) w ≤ 0 := by
       rw [← sign_le_zero, s₁, ← view_sign _ u1 u1 e0 u0, sign_le_zero, ← sub_nonpos]
