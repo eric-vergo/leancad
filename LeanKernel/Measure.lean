@@ -763,6 +763,17 @@ def halved (f : Face) (c : P3) : Bool :=
   | some l@((_, u, w) :: _) => let n := u.cross w; l.all fun (o, u, w) => n.parallel (u.cross w) && (n.dot (o - c)).isZero
   | _ => false
 
+/-- Of a saddle as steep both ways, scaled so that it is `high` over its middle: what is over the triangle from the place under
+the middle, by the foot of a side `off` from it (to its left or not), to `t` along that side, `∫₀ᵗ off (far³ - high³) / (off² + t²)`,
+`far² = near² + t²`, `near² = high² + off²` (`sideArea_deriv`). -/
+def sideArea (high off near t : Surd) : Res Val := do
+  let signOf := fun (x : Surd) => Surd.ofRat x.sign
+  if off.isZero || t.isZero then return (0 : Val)
+  let far ← rootOf "a saddle's corner" (near * near + t * t)
+  let round := Val.acos ((off * off * far + high * t * t) / ((off * off + t * t) * near))
+  return Val.ofSurd (off * t * far / 2) + Val.ofSurd (off * signOf t * (near * near / 2 + high * high)) * Val.acosh (far / near) -
+    Val.ofSurd (signOf t * signOf off * high * high * high) * round
+
 /-- The area of a saddle's face between lines of its own, and what `(x - c) · n dA` comes to over it. At `x` and `y` of it `n dA` is
 `u × v + x u × w - y v × w`, and that goes over a plane as they do: the area is how far from the middle the places of the one part of
 that plane are, all over it, which its sides tell one by one, each with the place nearest to the middle. -/
@@ -783,13 +794,7 @@ def ruled (f : Face) (c u v w : P3) : Res (Val × Val) := do
     -- How far the side is from the place nearest to the middle, which is to its left or not, and from that how far along it its ends are.
     let off := -(w.dot (p.cross way)) / (up * len) * signOf det
     let near ← rootOf "a saddle's edge" (high * high + off * off)
-    let upTo := fun (p : P3) => do
-      let t := p.dot way / len
-      if off.isZero || t.isZero then return (0 : Val)
-      let far ← rootOf "a saddle's corner" (near * near + t * t)
-      let round := Val.acos ((off * off * far + high * t * t) / ((off * off + t * t) * near))
-      return Val.ofSurd (off * t * far / 2) + Val.ofSurd (off * signOf t * (near * near / 2 + high * high)) * Val.acosh (far / near) -
-        Val.ofSurd (signOf t * signOf off * high * high * high) * round
+    let upTo := fun (p : P3) => sideArea high off near (p.dot way / len)
     let (x, y) := (a.1 + b.1, b.2 - a.2)
     -- (`∫∫ x y` by the sides: one along which `x` stays, or `y`.)
     return ((← upTo q) - (← upTo p), x * x * (b.2 + a.2) * y / 16)

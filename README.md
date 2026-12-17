@@ -229,6 +229,10 @@ Proved, on Lean's three standard axioms (`proofs/`):
   `∫ |g × g'| dθ` along the foot `g`, once round or between the edge's ends.
 - `ellipsoid_spec`: `Val.ellipsoid` is Legendre's area of the ellipsoid with the half axes it is given, exactly, its elliptic
   integrals of both kinds being `firstKind_spec` and `secondKind_spec`.
+- `sideArea_spec`, `edgeArea_deriv`: what the kernel gives for each side of a saddle's face (`sideArea`, which `ruled` adds up)
+  is a closed form whose slope along the side is what is over it there, `off (far³ - high³) / (off² + t²)`: the turn about the
+  middle a step along the side makes, times the area within that far of the middle; so the difference at its two ends is the
+  integral along it.
 - `backs_sound`, `backs_complete`: the turns `Along.backs` gives, where a crossing turns back from one root to the other or the
   two cross, are each on the circle at a cosine where what is under the root is nothing; and within a half turn none where it
   goes on is left out: at a root of it once, or twice where it grows on both sides, both turns at that cosine are given.
