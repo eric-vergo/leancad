@@ -417,7 +417,7 @@ def known : List String := [
   "'s face with a crossing for an edge is not measured",
   "a cone's face with a crossing and more than one loop is not measured",
   "a crossing with no round cylinder in it is not measured",
-  "a cylinder's crossing with a ring is not measured",
+  ", not of the second degree, is not measured",
   "a crossing that is not alike on two sides is not measured",
   "a crossing cut short at a corner that no roots say is not measured",
   "a crossing cut short on a bore through a ball's middle is not measured",

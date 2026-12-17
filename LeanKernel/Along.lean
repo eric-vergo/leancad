@@ -100,6 +100,59 @@ def Along.place (a : Along) (p : P3) : (Surd × Surd) × Surd :=
   | none => let r2 := a.e.dot a.e; ((d.dot a.e / r2, d.dot a.f / r2), z)
   | some h => ((d.dot a.e * h / z, d.dot a.f * h / z), z / h)
 
+/-- A frame about a round cylinder's axis `a`, its radius `√r2`: the axis's way `k`, of length one, and `u` and `v` square to it
+and to each other, as long as the radius. -/
+def cylFrame (a : P3) (r2 : Surd) : Res (P3 × P3 × P3) := do
+  let of := rootOf "a crossing's frame"
+  let k := a.smul (← of (a.dot a)).inv
+  let u := if k.x.isZero && k.y.isZero then (vec 1 0 0 : P3) else vec (-k.y) k.x 0
+  let u := u.smul (← of (r2 / u.dot u))
+  return (k, u, k.cross u)
+
+/-- A surface's polynomial about the frame `c`, `u`, `v`, `k`, as one of the second degree, by its values at ten places: its
+numbers `n`, `x`, `y`, `z`, `xx`, `yy`, `zz`, `xy`, `xz`, `yz`. -/
+def Surf.tenAt (t : Surf) (c u v k : P3) : Surd × Surd × Surd × Surd × Surd × Surd × Surd × Surd × Surd × Surd :=
+  let at_ := fun (x y z : Surd) => t.poly (c + u.smul x + v.smul y + k.smul z)
+  let n := at_ 0 0 0
+  let pair := fun (p q : Surd) => ((p - q) / 2, (p + q) / 2 - n)
+  let (x, xx) := pair (at_ 1 0 0) (at_ (-1) 0 0)
+  let (y, yy) := pair (at_ 0 1 0) (at_ 0 (-1) 0)
+  let (z, zz) := pair (at_ 0 0 1) (at_ 0 0 (-1))
+  (n, x, y, z, xx, yy, zz, at_ 1 1 0 - n - x - xx - y - yy, at_ 1 0 1 - n - x - xx - z - zz, at_ 0 1 1 - n - y - yy - z - zz)
+
+/-- The way, of length one, that `dx cos + dy sin + dxx cos² + dxy cos sin + dyy sin²` may be alike on both sides of: that of
+`(dx, dy)`, backwards so that the part by the cosine falls; with none, an axis of the part of the second degree. -/
+def alikeWay (dx dy dxx dyy dxy : Surd) : Res (Surd × Surd) := do
+  let of := rootOf "a crossing's frame"
+  let (p, q) : Surd × Surd ←
+    if !(dx.isZero && dy.isZero) then pure (-dx, -dy)
+    else if dxy.isZero then pure (1, 0)
+    else do let h := dxx - dyy; pure (h + (← of (h * h + dxy * dxy)), dxy)
+  let len ← of (p * p + q * q)
+  return (p / len, q / len)
+
+/-- The crossing of a round cylinder, its frame `c`, `k`, `u`, `v`, with the quadric of the numbers `q` about that frame. -/
+def crossedIn (c k u v : P3) (q : Surd × Surd × Surd × Surd × Surd × Surd × Surd × Surd × Surd × Surd) : Res Along := do
+  let (n, x, y, z, xx, yy, zz, xy, xz, yz) := q
+  if zz.isZero then
+    if !(xz.isZero && yz.isZero) || z.isZero then throw "a crossing that runs along a cylinder without end"
+    let m := fun (a : Surd) => -a / z
+    return ⟨c, k, u, v, (m n, m x, m y, m xx, m yy, m xy), none, none⟩
+  -- What is under the root, by the cosine and the sine; and `e` the way it is alike on both sides of, which way about so that
+  -- the part that goes by the cosine falls.
+  let w := 4 * zz * zz
+  let dx := (2 * z * xz - 4 * zz * x) / w; let dy := (2 * z * yz - 4 * zz * y) / w
+  let dxx := (xz * xz - 4 * zz * xx) / w; let dyy := (yz * yz - 4 * zz * yy) / w
+  let dxy := (2 * xz * yz - 4 * zz * xy) / w
+  let (p, q) ← alikeWay dx dy dxx dyy dxy
+  if !(q * dx - p * dy).isZero || !(2 * p * q * (dyy - dxx) + (p * p - q * q) * dxy).isZero then
+    throw "a crossing that is not alike on two sides is not measured"
+  let along := dxx * p * p + dxy * p * q + dyy * q * q
+  let aside := dxx * q * q - dxy * p * q + dyy * p * p
+  let m := fun (a : Surd) => -a / (2 * zz)
+  return ⟨c, k, u.smul p + v.smul q, v.smul p - u.smul q, (m z, m (xz * p + yz * q), m (yz * p - xz * q), 0, 0, 0),
+    some (along - aside, dx * p + dy * q, (z * z - 4 * zz * n) / w + aside), none⟩
+
 /-- The curve that a cylinder and a surface of the second degree cross in. -/
 def Surf.crossed (s t : Surf) : Res Along := do
   if let (.cone c a k2, .sphere o r2) := (s, t) then
@@ -117,45 +170,10 @@ def Surf.crossed (s t : Surf) : Res Along := do
     let (m, n) := (h * z / s, d / s)
     return ⟨c, k, e, k.cross e, (m, n, 0, 0, 0, 0), some (n * n, 2 * m * n, m * m - (w.dot w - r2) / s), some h⟩
   let .cyl c a r2 := s | throw "a crossing with no round cylinder in it is not measured"
-  if t matches .torus .. then throw "a cylinder's crossing with a ring is not measured"
-  let of := rootOf "a crossing's frame"
-  let k := a.smul (← of (a.dot a)).inv
-  let u := if k.x.isZero && k.y.isZero then (vec 1 0 0 : P3) else vec (-k.y) k.x 0
-  let u := u.smul (← of (r2 / u.dot u))
-  let v := k.cross u
-  -- The surface by its numbers, from its polynomial at ten places.
-  let at_ := fun (x y z : Surd) => t.poly (c + u.smul x + v.smul y + k.smul z)
-  let n := at_ 0 0 0
-  let pair := fun (p q : Surd) => ((p - q) / 2, (p + q) / 2 - n)
-  let (x, xx) := pair (at_ 1 0 0) (at_ (-1) 0 0)
-  let (y, yy) := pair (at_ 0 1 0) (at_ 0 (-1) 0)
-  let (z, zz) := pair (at_ 0 0 1) (at_ 0 0 (-1))
-  let xy := at_ 1 1 0 - n - x - xx - y - yy
-  let xz := at_ 1 0 1 - n - x - xx - z - zz
-  let yz := at_ 0 1 1 - n - y - yy - z - zz
-  if zz.isZero then
-    if !(xz.isZero && yz.isZero) || z.isZero then throw "a crossing that runs along a cylinder without end"
-    let m := fun (a : Surd) => -a / z
-    return ⟨c, k, u, v, (m n, m x, m y, m xx, m yy, m xy), none, none⟩
-  -- What is under the root, by the cosine and the sine; and `e` the way it is alike on both sides of, which way about so that
-  -- the part that goes by the cosine falls.
-  let w := 4 * zz * zz
-  let dx := (2 * z * xz - 4 * zz * x) / w; let dy := (2 * z * yz - 4 * zz * y) / w
-  let dxx := (xz * xz - 4 * zz * xx) / w; let dyy := (yz * yz - 4 * zz * yy) / w
-  let dxy := (2 * xz * yz - 4 * zz * xy) / w
-  let (p, q) : Surd × Surd ←
-    if !(dx.isZero && dy.isZero) then pure (-dx, -dy)
-    else if dxy.isZero then pure (1, 0)
-    else do let h := dxx - dyy; pure (h + (← of (h * h + dxy * dxy)), dxy)
-  let len ← of (p * p + q * q)
-  let (p, q) := (p / len, q / len)
-  if !(q * dx - p * dy).isZero || !(2 * p * q * (dyy - dxx) + (p * p - q * q) * dxy).isZero then
-    throw "a crossing that is not alike on two sides is not measured"
-  let along := dxx * p * p + dxy * p * q + dyy * q * q
-  let aside := dxx * q * q - dxy * p * q + dyy * p * p
-  let m := fun (a : Surd) => -a / (2 * zz)
-  return ⟨c, k, u.smul p + v.smul q, v.smul p - u.smul q, (m z, m (xz * p + yz * q), m (yz * p - xz * q), 0, 0, 0),
-    some (along - aside, dx * p + dy * q, (z * z - 4 * zz * n) / w + aside), none⟩
+  -- (It is told by its polynomial at ten places, which tell no more than one of the second degree.)
+  unless t.second do throw s!"a cylinder's crossing with {t.told}, not of the second degree, is not measured"
+  let (k, u, v) ← cylFrame a r2
+  crossedIn c k u v (t.tenAt c u v k)
 
 /-- Its mean at a turn, and how fast that changes as the angle grows. -/
 def Along.level (a : Along) (x y : Surd) : Surd × Surd :=

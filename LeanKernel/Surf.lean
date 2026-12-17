@@ -321,6 +321,12 @@ def poly (s : Surf) (p' : V3 α) : α :=
     let (x, y, z) := shares u v w (p' - V3.of c)
     z - x * y
 
+/-- Whether its polynomial is of the second degree at most: a plane, a quadric, or one told by coordinates that go as the place
+does (`shares`, or a dot with a fixed way). -/
+def second : Surf → Bool
+  | plane .. | sphere .. | cyl .. | cone .. | quad .. | tube .. | trough .. | horn .. | egg .. | saddle .. => true
+  | _ => false
+
 /-- The side of `p ρ + q`, `ρ` not below zero and `v` that of `q² - p² ρ²`. -/
 def spunSide {σ : Type} [Neg σ] [OfNat σ 0] [OfNat σ 1] [DecidableEq σ] (p q v : σ) : σ :=
   if v = 0 then (if p = q then q else 0) else if v = 1 then q else p
