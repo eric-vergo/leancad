@@ -13,7 +13,7 @@ import Proofs.Sectors
 
 namespace LeanKernel
 
-open Spec Filter Topology
+open Spec Filter Topology Matrix
 
 /-- A recipe's verdict on a point from the side of the point that each surface gives. -/
 def Solid.verdict : Solid → (Surf → SignType) → Prop
@@ -144,24 +144,13 @@ theorem lin_at {f : Surf} {m : R3} (h : lin f m = 0) (x : R3) : lin f x = dot (n
     linear_combination h
   all_goals simp [lin, normalOf, dot]
 
-theorem dot_self_pos {v : R3} (h : v ≠ 0) : 0 < dot v v := by
-  simp only [dot, Fin.sum_univ_three]
-  by_contra h'
-  have := not_lt.1 h'
-  have a0 := mul_self_nonneg (v 0)
-  have a1 := mul_self_nonneg (v 1)
-  have a2 := mul_self_nonneg (v 2)
-  apply h
-  funext i
-  fin_cases i
-  · exact mul_self_eq_zero.1 (show v 0 * v 0 = 0 by linarith)
-  · exact mul_self_eq_zero.1 (show v 1 * v 1 = 0 by linarith)
-  · exact mul_self_eq_zero.1 (show v 2 * v 2 = 0 by linarith)
+theorem dot_self_pos {n : R3} (h : n ≠ 0) : 0 < n ⬝ᵥ n :=
+  lt_of_le_of_ne (dotProduct_self_star_nonneg n) (Ne.symm fun e => h (dotProduct_self_eq_zero.1 e))
 
 theorem view_sign {n u e : R3} (v : R3) (hn : dot n e = 0) (hu : dot u e = 0) (e0 : e ≠ 0) (u0 : u ≠ 0) :
     SignType.sign (dot n v) = SignType.sign (Sectors.dt (view u e n) (viewOf u e v)) := by
   have k := edge_view v hn hu
-  have k0 := mul_pos (dot_self_pos e0) (dot_self_pos u0)
+  have k0 : 0 < dot e e * dot u u := mul_pos (dot_self_pos e0) (dot_self_pos u0)
   have : Sectors.dt (view u e n) (viewOf u e v) =
       dot n u * (dot e e * dot u v) + dot n (cross e u) * dot (cross e u) v := rfl
   rw [this, ← k, sign_mul, _root_.sign_pos k0, one_mul]

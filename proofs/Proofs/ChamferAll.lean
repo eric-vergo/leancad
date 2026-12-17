@@ -1,4 +1,5 @@
 import Proofs.Specs
+import Proofs.Local
 import Proofs.Mitre
 import Proofs.Primitives
 
@@ -166,9 +167,6 @@ def EdgesRight (s : Solid) (es : List (P3 × P3 × P3 × P3)) : Prop :=
   (∀ E ∈ es, E.1.Fit ∧ E.2.1.Fit ∧ E.2.2.1.Fit ∧ E.2.2.2.Fit ∧ ∃ n₁ n₂ d₁ d₂, Listed s E n₁ n₂ d₁ d₂) ∧
   ∀ p q n₁ n₂ d₁ d₂, Spec.Edge s p q n₁ n₂ d₁ d₂ true → ∃ E ∈ es, ∃ a b : ℝ, 0 < a ∧ 0 < b ∧
     (Listed s E (a • n₁) (b • n₂) (a * d₁) (b * d₂) ∨ Listed s E (b • n₂) (a • n₁) (b * d₂) (a * d₁))
-
-theorem dot_self_pos {n : R3} (h : n ≠ 0) : 0 < n ⬝ᵥ n :=
-  lt_of_le_of_ne (dotProduct_self_star_nonneg n) (Ne.symm fun e => h (dotProduct_self_eq_zero.1 e))
 
 /-- The bevel of a listed edge is the mitre of its two faces. -/
 theorem bevel_eq_mitre {s : Solid} {p q i j : P3} {d : Surd} {n₁ n₂ : R3} {d₁ d₂ : ℝ} (hp : p.Fit) (hq : q.Fit)
