@@ -293,6 +293,7 @@ import BrepBench.offset.u_shaped_plate_grown
 import BrepBench.offset.wide_hole_plate_grown_by_its_hole
 import BrepBench.offset.windowed_plate_grown_past_its_corners
 import BrepBench.parts.clevis
+import BrepBench.parts.enclosure_with_corner_posts
 import BrepBench.parts.flange
 import BrepBench.parts.pin_lug
 import BrepBench.parts.pocketed_tray
@@ -356,6 +357,7 @@ import BrepBench.shell.l_block_open_at_its_step_outward_sharp
 import BrepBench.shell.l_block_open_at_its_step_sharp
 import BrepBench.shell.l_block_open_top
 import BrepBench.shell.l_block_open_top_sharp
+import BrepBench.shell.l_tray_with_a_rounded_floor
 import BrepBench.shell.oblate_spheroid_hollowed
 import BrepBench.shell.prolate_spheroid_hollowed
 import BrepBench.shell.puck_bottom_rounded_shelled_open_past_its_round
@@ -830,6 +832,7 @@ def all : List Case := case_files
   offset.wide_hole_plate_grown_by_its_hole
   offset.windowed_plate_grown_past_its_corners
   parts.clevis
+  parts.enclosure_with_corner_posts
   parts.flange
   parts.pin_lug
   parts.pocketed_tray
@@ -893,6 +896,7 @@ def all : List Case := case_files
   shell.l_block_open_at_its_step_sharp
   shell.l_block_open_top
   shell.l_block_open_top_sharp
+  shell.l_tray_with_a_rounded_floor
   shell.oblate_spheroid_hollowed
   shell.prolate_spheroid_hollowed
   shell.puck_bottom_rounded_shelled_open_past_its_round
