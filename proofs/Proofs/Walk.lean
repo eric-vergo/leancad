@@ -247,4 +247,119 @@ theorem walk_next {backs through : List Turn} {goal : Turn} {toAt : Option Bool}
       · rw [if_neg hc] at h; exact Or.inr (goesOn h)
   · rw [if_neg hA] at h; exact Or.inr (goesOn h)
 
+/-! ### `Turn.ahead` is the order of the angles -/
+
+open Real
+
+/-- The key `Turn.ahead` gives a turn `d` on: the first half turn before the rest, in each by the cosine as it goes. -/
+noncomputable def aheadKey (d : ℝ) : Prop × ℝ := (d ≤ π, if d ≤ π then -cos d else cos d)
+
+/-- Of two angles strictly within a turn, one comes before the other by `Turn.ahead`'s order where it is less. -/
+theorem key_order {d e : ℝ} (d0 : 0 < d) (d1 : d < 2 * π) (e0 : 0 < e) (e1 : e < 2 * π) :
+    ((d ≤ π ∧ ¬ e ≤ π) ∨ ((d ≤ π ↔ e ≤ π) ∧ (aheadKey d).2 < (aheadKey e).2)) ↔ d < e := by
+  -- (The cosine falls over the first half turn; past it, it is that of the angle short of the whole turn.)
+  have fall : ∀ x y, 0 ≤ x → x ≤ π → 0 ≤ y → y ≤ π → (cos y < cos x ↔ x < y) := fun x y hx hx' hy hy' => by
+    constructor
+    · intro h; by_contra k; push Not at k
+      rcases k.lt_or_eq with k | k
+      · exact absurd (cos_lt_cos_of_nonneg_of_le_pi hy hx' k) (not_lt.2 h.le)
+      · rw [k] at h; exact lt_irrefl _ h
+    · exact cos_lt_cos_of_nonneg_of_le_pi hx hy'
+  have back : ∀ x, cos x = cos (2 * π - x) := fun x => by rw [cos_sub, cos_two_pi, sin_two_pi]; ring
+  unfold aheadKey
+  by_cases hd : d ≤ π <;> by_cases he : e ≤ π
+  · simp only [hd, he, if_true, true_and, not_true, and_false, false_or, iff_true, neg_lt_neg_iff]
+    exact fall d e d0.le hd e0.le he
+  · simp only [hd, he, if_true, if_false, true_and, not_false_eq_true, true_or, true_iff]
+    push Not at he; linarith
+  · simp only [hd, he, ite_true, ite_false, not_true_eq_false, false_and, and_false, false_or, false_iff, not_lt]
+    push Not at hd; linarith
+  · simp only [hd, he, if_false, false_and, false_or, iff_self, true_and, not_false_eq_true]
+    push Not at hd he
+    rw [back d, back e, fall (2 * π - e) (2 * π - d) (by linarith) (by linarith) (by linarith) (by linarith)]
+    constructor <;> intro h <;> linarith
+
+/-- **What `Turn.ahead` says of a turn**, by the angle `d` on to it from where it looks, the one way about: nothing where that is
+a whole turn, that is where it looks from; else the key of that angle. -/
+theorem ahead_of {c s : Surd} {d : ℝ} (fc : c.Fit) (fs : s.Fit) (hc : c.val = cos d) (hs : s.val = sin d) (d0 : 0 < d)
+    (d1 : d ≤ 2 * π) :
+    (if (s.isZero && decide (c.sign > 0)) = true then none
+      else if (decide (s.sign > 0) || s.isZero) = true then some (true, -c) else some (false, c)) =
+      if d = 2 * π then none else some (decide (d ≤ π), if d ≤ π then -c else c) := by
+  have es : s.Eq (sin d) := ⟨fs, hs⟩
+  have ec : c.Eq (cos d) := ⟨fc, hc⟩
+  have z := es.isZero
+  have sp := es.pos_iff
+  have cp := ec.pos_iff
+  have p := pi_pos
+  by_cases w : d = 2 * π
+  · subst w
+    rw [if_pos rfl, if_pos]
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
+    exact ⟨z.2 sin_two_pi, cp.2 (by rw [cos_two_pi]; norm_num)⟩
+  · rw [if_neg w]
+    have dl : d < 2 * π := lt_of_le_of_ne d1 w
+    by_cases h : d ≤ π
+    · have s0 : 0 ≤ sin d := sin_nonneg_of_nonneg_of_le_pi d0.le h
+      rw [if_neg, if_pos, decide_eq_true h, if_pos h]
+      · simp only [Bool.or_eq_true, decide_eq_true_eq]
+        rcases s0.lt_or_eq with k | k
+        · exact Or.inl (sp.2 k)
+        · exact Or.inr (z.2 k.symm)
+      · simp only [Bool.and_eq_true, decide_eq_true_eq, not_and]
+        intro k; rw [cp]
+        have : sin d = 0 := z.1 k
+        have : d = π := by
+          rcases h.lt_or_eq with h | h
+          · exact absurd this (sin_pos_of_pos_of_lt_pi d0 h).ne'
+          · exact h
+        rw [this, cos_pi]; norm_num
+    · push Not at h
+      have sn : sin d < 0 := by
+        have := sin_pos_of_pos_of_lt_pi (x := d - π) (by linarith) (by linarith)
+        rw [sin_sub_pi] at this; linarith
+      rw [if_neg, if_neg, decide_eq_false (not_le.2 h), if_neg (not_le.2 h)]
+      · simp only [Bool.or_eq_true, decide_eq_true_eq, not_or]
+        exact ⟨fun k => by linarith [sp.1 k], fun k => by linarith [z.1 k]⟩
+      · simp only [Bool.and_eq_true, not_and]
+        intro k; linarith [z.1 k]
+
+/-- **`Turn.ahead`'s order is that of the angles**: of two turns, neither where it looks from, one comes before the other
+just where the angle on to it, the way it goes about, is the less. -/
+theorem ahead_before {a x y : Turn} {ccw : Bool} (ha : a.Fit) (hx : x.Fit) (hy : y.Fit)
+    (ua : a.1.val ^ 2 + a.2.val ^ 2 = 1) (ux : x.1.val ^ 2 + x.2.val ^ 2 = 1) (uy : y.1.val ^ 2 + y.2.val ^ 2 = 1)
+    {kx ky : Bool × Surd} (ex : Turn.ahead a ccw x = some kx) (ey : Turn.ahead a ccw y = some ky) :
+    Turn.before kx ky = true ↔
+      (if ccw then Coedge.angle a x else Coedge.angle x a).val < (if ccw then Coedge.angle a y else Coedge.angle y a).val := by
+  -- (Of each: its key, by the angle on to it.)
+  have one : ∀ {t : Turn} {k : Bool × Surd}, t.Fit → t.1.val ^ 2 + t.2.val ^ 2 = 1 → Turn.ahead a ccw t = some k →
+      let d := (if ccw then Coedge.angle a t else Coedge.angle t a).val
+      0 < d ∧ d < 2 * π ∧ k.2.Fit ∧ k.1 = decide (d ≤ π) ∧ k.2.val = (aheadKey d).2 := by
+    intro t k ht ut e
+    have fk := ahead_fit ha ht e
+    unfold Turn.ahead turnFrom at e
+    cases ccw
+    · obtain ⟨-, l, h, c, s⟩ := angle_spec ht.1 ht.2 ha.1 ha.2 ut ua
+      have F := (show (t.1 * a.1 + t.2 * a.2).Eq _ from ((show t.1.Eq t.1.val from ⟨ht.1, rfl⟩).mul
+        ⟨ha.1, rfl⟩).add ((show t.2.Eq t.2.val from ⟨ht.2, rfl⟩).mul ⟨ha.2, rfl⟩))
+      have G := (show (t.1 * a.2 - t.2 * a.1).Eq _ from ((show t.1.Eq t.1.val from ⟨ht.1, rfl⟩).mul
+        ⟨ha.2, rfl⟩).sub ((show t.2.Eq t.2.val from ⟨ht.2, rfl⟩).mul ⟨ha.1, rfl⟩))
+      simp only [Bool.false_eq_true, if_false] at e ⊢
+      rw [ahead_of F.1 G.1 (F.2.trans c.symm) (G.2.trans s.symm) l h] at e
+      split_ifs at e with w hle <;> cases e <;> refine ⟨l, lt_of_le_of_ne h w, fk, rfl, ?_⟩ <;> unfold aheadKey <;>
+        simp only [hle, ite_true, ite_false, Surd.val_neg, F.2, c]
+    · obtain ⟨-, l, h, c, s⟩ := angle_spec ha.1 ha.2 ht.1 ht.2 ua ut
+      have F := (show (a.1 * t.1 + a.2 * t.2).Eq _ from ((show a.1.Eq a.1.val from ⟨ha.1, rfl⟩).mul
+        ⟨ht.1, rfl⟩).add ((show a.2.Eq a.2.val from ⟨ha.2, rfl⟩).mul ⟨ht.2, rfl⟩))
+      have G := (show (a.1 * t.2 - a.2 * t.1).Eq _ from ((show a.1.Eq a.1.val from ⟨ha.1, rfl⟩).mul
+        ⟨ht.2, rfl⟩).sub ((show a.2.Eq a.2.val from ⟨ha.2, rfl⟩).mul ⟨ht.1, rfl⟩))
+      simp only [if_true] at e ⊢
+      rw [ahead_of F.1 G.1 (F.2.trans c.symm) (G.2.trans s.symm) l h] at e
+      split_ifs at e with w hle <;> cases e <;> refine ⟨l, lt_of_le_of_ne h w, fk, rfl, ?_⟩ <;> unfold aheadKey <;>
+        simp only [hle, ite_true, ite_false, Surd.val_neg, F.2, c]
+  obtain ⟨x0, x1, fx, kx1, kx2⟩ := one hx ux ex
+  obtain ⟨y0, y1, fy, ky1, ky2⟩ := one hy uy ey
+  rw [before_iff fx fy, kx1, ky1, kx2, ky2, ← key_order x0 x1 y0 y1]
+  simp only [decide_eq_true_eq, decide_eq_false_iff_not, decide_eq_decide]
+
 end LeanKernel
