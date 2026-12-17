@@ -201,4 +201,69 @@ theorem plane_of_edge₂ {s : Solid} {p q n₁ n₂ : R3} {d₁ d₂ : ℝ} {con
     ∃ f ∈ s.surfsOf, lin f p = 0 ∧ lin f q = 0 ∧ ∃ c : ℝ, c ≠ 0 ∧ normalOf f = c • n₂ :=
   plane_of_edge₁ flat (edge_swap h)
 
+/-- A displacement whose view along `e`, in the frame of `u`, is `w`. -/
+noncomputable def liftView (u e : R3) (w : ℝ × ℝ) : R3 :=
+  (w.1 / (dot e e * dot u u)) • u + (w.2 / (dot e e * dot u u)) • cross e u
+
+theorem viewOf_liftView {u e : R3} (hu : dot u e = 0) (e0 : e ≠ 0) (u0 : u ≠ 0) (w : ℝ × ℝ) :
+    viewOf u e (liftView u e w) = w := by
+  have K0 : dot e e * dot u u ≠ 0 := (mul_pos (dot_self_pos e0) (dot_self_pos u0)).ne'
+  have a : dot u (cross e u) = 0 := by
+    simp only [dot, cross, Fin.sum_univ_three, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two,
+      Matrix.head_cons, Matrix.tail_cons]; ring
+  have b : dot (cross e u) u = 0 := by
+    simp only [dot, cross, Fin.sum_univ_three, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two,
+      Matrix.head_cons, Matrix.tail_cons]; ring
+  have c : dot (cross e u) (cross e u) = dot e e * dot u u := by
+    have : dot (cross e u) (cross e u) = dot e e * dot u u - dot u e * dot u e := by
+      simp only [dot, cross, Fin.sum_univ_three, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two,
+        Matrix.head_cons, Matrix.tail_cons]; ring
+    rw [this, hu]; ring
+  have L : ∀ x, dot x (liftView u e w) = w.1 / (dot e e * dot u u) * dot x u +
+      w.2 / (dot e e * dot u u) * dot x (cross e u) := fun x => by
+    rw [liftView, dot_def, dotProduct_add, dotProduct_smul, dotProduct_smul, smul_eq_mul, smul_eq_mul]; rfl
+  ext
+  · show dot e e * dot u (liftView u e w) = w.1
+    rw [L, a, mul_zero, add_zero, div_mul_eq_mul_div, mul_div_assoc', div_eq_iff K0]; ring
+  · show dot (cross e u) (liftView u e w) = w.2
+    rw [L, b, c, mul_zero, zero_add, div_mul_cancel₀ _ K0]
+
+theorem viewOf_smul (u e v : R3) (τ : ℝ) : viewOf u e (τ • v) = τ • viewOf u e v := by
+  ext
+  · simp only [viewOf, dot_def, dotProduct_smul, smul_eq_mul, Prod.smul_fst]; ring
+  · simp only [viewOf, dot_def, dotProduct_smul, smul_eq_mul, Prod.smul_snd]
+
+/-- The converse of the check: where the solid is the wedge near one point inside a segment that no other plane
+crosses, the check passes. -/
+theorem check_of_wedge {s : Solid} {p q n₁ n₂ : R3} {d₁ d₂ : ℝ} {convex : Bool} {ls : List (ℝ × ℝ)}
+    (hon : OnLine s p q n₁ n₂ d₁ d₂) (VL : ViewLines s p q n₁ n₂ ls) {m : R3} (hm : m ∈ openSegment ℝ p q)
+    (loc : ∃ ε > 0, ∀ x, dist2 x m < ε ^ 2 → (x ∈ s.body ↔ x ∈ wedge n₁ n₂ d₁ d₂ convex)) :
+    EdgeCheck s p q n₁ n₂ d₁ d₂ convex ls := by
+  have ⟨_, pq, cr, h1p, h2p, h1q, h2q, _⟩ := hon
+  refine ⟨hon, VL, fun w _ => ?_⟩
+  obtain ⟨ε₁, ε₁0, h₁⟩ := loc
+  obtain ⟨ε₂, ε₂0, h₂⟩ := local_view hon hm
+  have e0 : q - p ≠ 0 := sub_ne_zero.2 (Ne.symm pq)
+  have u0 := ne_of_cross cr
+  have u1 := perp_of_on h1p h1q
+  set v := liftView n₁ (q - p) w
+  have E : ∀ᶠ τ in 𝓝 (0 : ℝ), dist2 (m + τ • v) m < ε₁ ^ 2 ∧ dist2 (m + τ • v) m < ε₂ ^ 2 :=
+    (toward m v).eventually ((near_ball m ε₁0).and (near_ball m ε₂0))
+  have E' : ∀ᶠ τ in 𝓝[>] (0 : ℝ), dist2 (m + τ • v) m < ε₁ ^ 2 ∧ dist2 (m + τ • v) m < ε₂ ^ 2 :=
+    E.filter_mono nhdsWithin_le_nhds
+  obtain ⟨τ, ⟨d1, d2⟩, τ0⟩ := (E'.and self_mem_nhdsWithin).exists
+  replace τ0 : 0 < τ := τ0
+  have vw : viewOf n₁ (q - p) (m + τ • v - m) = τ • w := by
+    rw [add_sub_cancel_left, viewOf_smul, viewOf_liftView u1 e0 u0]
+  have sw : ∀ a ∈ ls, SignType.sign (Sectors.dt a w) = SignType.sign (Sectors.dt a (τ • w)) := fun a _ => by
+    have : Sectors.dt a (τ • w) = τ * Sectors.dt a w := by
+      simp only [Sectors.dt, Prod.smul_fst, Prod.smul_snd, smul_eq_mul]; ring
+    rw [this, sign_mul, _root_.sign_pos τ0, one_mul]
+  have C := sides_congr VL sw convex
+  have hw := h₁ _ d1
+  obtain ⟨a, b, -, -, ab, rfl⟩ := hm
+  rw [h₂ _ d2, wedge_view pq cr h1p h2p h1q h2q (on_mix h1p h1q ab) (on_mix h2p h2q ab), vw] at hw
+  rw [C.1, C.2]
+  exact hw
+
 end LeanKernel

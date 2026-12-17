@@ -125,13 +125,17 @@ def ViewLines (s : Solid) (p q n₁ n₂ : R3) (ls : List (ℝ × ℝ)) : Prop :
   view n₁ (q - p) n₁ ∈ ls ∧ view n₁ (q - p) n₂ ∈ ls ∧
   ∀ f ∈ s.surfsOf, lin f p = 0 → lin f q = 0 → view n₁ (q - p) (normalOf f) ∈ ls
 
-/-- What decides that the segment from `p` to `q` is an edge of `s` between the two planes, from finitely many exact
-facts: the planes hold the segment, no surface crosses its inside, and the recipe is the wedge at every sample of the
-view along it, for lines `ls` of the view. -/
-def EdgeCheck (s : Solid) (p q n₁ n₂ : R3) (d₁ d₂ : ℝ) (convex : Bool) (ls : List (ℝ × ℝ)) : Prop :=
+/-- The facts about the line from `p` to `q` alone: the recipe is of planes, the two planes hold the segment, and no
+other plane crosses its inside, so that its values at the ends are not of opposite signs. -/
+def OnLine (s : Solid) (p q n₁ n₂ : R3) (d₁ d₂ : ℝ) : Prop :=
   s.Flat ∧ p ≠ q ∧ cross n₁ n₂ ≠ 0 ∧ dot n₁ p = d₁ ∧ dot n₂ p = d₂ ∧ dot n₁ q = d₁ ∧ dot n₂ q = d₂ ∧
-  (∀ f ∈ s.surfsOf, ¬(lin f p = 0 ∧ lin f q = 0) → 0 ≤ lin f p * lin f q) ∧
-  ViewLines s p q n₁ n₂ ls ∧ ∀ w ∈ Sectors.samples ls,
+  ∀ f ∈ s.surfsOf, ¬(lin f p = 0 ∧ lin f q = 0) → 0 ≤ lin f p * lin f q
+
+/-- What decides that the segment from `p` to `q` is an edge of `s` between the two planes, from finitely many exact
+facts: the facts on the line, and the recipe is the wedge at every sample of the view along it, for lines `ls` of the
+view. -/
+def EdgeCheck (s : Solid) (p q n₁ n₂ : R3) (d₁ d₂ : ℝ) (convex : Bool) (ls : List (ℝ × ℝ)) : Prop :=
+  OnLine s p q n₁ n₂ d₁ d₂ ∧ ViewLines s p q n₁ n₂ ls ∧ ∀ w ∈ Sectors.samples ls,
     (s.verdict (sideOn p q n₁ w) ↔ wedgeView (view n₁ (q - p) n₁) (view n₁ (q - p) n₂) convex w)
 
 theorem lin_mix (f : Surf) {a b : ℝ} (ab : a + b = 1) (p q : R3) :
@@ -162,22 +166,29 @@ theorem view_sign {n u e : R3} (v : R3) (hn : dot n e = 0) (hu : dot u e = 0) (e
 
 theorem sign_le_zero {x : ℝ} : SignType.sign x ≤ 0 ↔ x ≤ 0 := sign_nonpos_iff
 
-/-- The check is sound: what it passes is an edge. -/
-theorem edge_of_check {s : Solid} {p q n₁ n₂ : R3} {d₁ d₂ : ℝ} {convex : Bool}
-    {ls : List (ℝ × ℝ)} (h : EdgeCheck s p q n₁ n₂ d₁ d₂ convex ls) : Spec.Edge s p q n₁ n₂ d₁ d₂ convex := by
-  obtain ⟨flat, pq, cr, h1p, h2p, h1q, h2q, cross0, ⟨l₁, l₂, lf⟩, samp⟩ := h
-  refine ⟨pq, cr, h1p, h2p, h1q, h2q, fun m hm => ?_⟩
+theorem ne_of_cross {n₁ n₂ : R3} (cr : cross n₁ n₂ ≠ 0) : n₁ ≠ 0 := by
+  rintro rfl; apply cr; ext i; fin_cases i <;> simp [cross]
+
+theorem perp_of_on {n p q : R3} {d : ℝ} (hp : dot n p = d) (hq : dot n q = d) : dot n (q - p) = 0 := by
+  simp only [dot, Fin.sum_univ_three, Pi.sub_apply] at hp hq ⊢; linarith
+
+theorem on_mix {n p q : R3} {d a b : ℝ} (hp : dot n p = d) (hq : dot n q = d) (ab : a + b = 1) :
+    dot n (a • p + b • q) = d := by
+  simp only [dot, Fin.sum_univ_three, Pi.add_apply, Pi.smul_apply, smul_eq_mul] at hp hq ⊢
+  linear_combination a * hp + b * hq + d * ab
+
+/-- Near a point of the segment, the recipe is the recipe of the view of `x - m`. -/
+theorem local_view {s : Solid} {p q n₁ n₂ : R3} {d₁ d₂ : ℝ} (h : OnLine s p q n₁ n₂ d₁ d₂) {m : R3}
+    (hm : m ∈ openSegment ℝ p q) : ∃ ε > 0, ∀ x, dist2 x m < ε ^ 2 →
+      (x ∈ s.body ↔ s.verdict (sideOn p q n₁ (viewOf n₁ (q - p) (x - m)))) := by
+  obtain ⟨flat, pq, cr, h1p, -, h1q, -, cross0⟩ := h
   obtain ⟨a, b, a0, b0, ab, rfl⟩ := hm
-  set m := a • p + b • q with hm
-  set e := q - p with he
-  have e0 : e ≠ 0 := sub_ne_zero.2 (Ne.symm pq)
-  have u0 : n₁ ≠ 0 := by rintro rfl; apply cr; ext i; fin_cases i <;> simp [cross]
-  have perpE : ∀ {n : R3} {d : ℝ}, dot n p = d → dot n q = d → dot n e = 0 := fun hp hq => by
-    simp only [e, dot, Fin.sum_univ_three, Pi.sub_apply] at hp hq ⊢; linarith
-  have u1 := perpE h1p h1q
+  have e0 : q - p ≠ 0 := sub_ne_zero.2 (Ne.symm pq)
+  have u0 := ne_of_cross cr
+  have u1 := perp_of_on h1p h1q
   -- Off the line, each surface keeps one side near `m`.
   have offLine : ∀ f ∈ s.surfsOf, ¬(lin f p = 0 ∧ lin f q = 0) →
-      lin f m ≠ 0 ∧ SignType.sign (lin f m) = SignType.sign (lin f p + lin f q) := by
+      lin f (a • p + b • q) ≠ 0 ∧ SignType.sign (lin f (a • p + b • q)) = SignType.sign (lin f p + lin f q) := by
     intro f hf nt
     have c := cross0 f hf nt
     rw [lin_mix f ab]
@@ -189,58 +200,74 @@ theorem edge_of_check {s : Solid} {p q n₁ n₂ : R3} {d₁ d₂ : ℝ} {convex
       mul_self_eq_zero.1 (le_antisymm (by rw [sq]; nlinarith [mul_pos a0 b0]) (mul_self_nonneg _))
     have P := (mul_eq_zero.1 ap).resolve_left a0.ne'
     refine ⟨P, (mul_eq_zero.1 (show b * lin f q = 0 by linarith)).resolve_left b0.ne'⟩
-  obtain ⟨ε, ε0, hε⟩ := Metric.eventually_nhds_iff.1 (near_signs s.surfsOf m)
+  obtain ⟨ε, ε0, hε⟩ := Metric.eventually_nhds_iff.1 (near_signs s.surfsOf (a • p + b • q))
   refine ⟨ε, ε0, fun x hx => ?_⟩
-  have dx : dist x m < ε := by
+  have dx : dist x (a • p + b • q) < ε := by
     rw [dist_pi_lt_iff ε0]
     intro i
     rw [Real.dist_eq]
     refine abs_lt_of_sq_lt_sq ?_ ε0.le
-    have : (x i - m i) ^ 2 ≤ dist2 x m := by
+    have : (x i - (a • p + b • q) i) ^ 2 ≤ dist2 x (a • p + b • q) := by
       simp only [dist2]
-      exact Finset.single_le_sum (f := fun j => (x j - m j) ^ 2) (fun j _ => sq_nonneg _) (Finset.mem_univ i)
+      exact Finset.single_le_sum (f := fun j => (x j - (a • p + b • q) j) ^ 2) (fun j _ => sq_nonneg _)
+        (Finset.mem_univ i)
     linarith
   have hx' := hε dx
-  set W := viewOf n₁ e (x - m)
-  -- Each surface gives `x` the side the view gives `W`.
-  have side : ∀ f ∈ s.surfsOf, SignType.sign (lin f x) = sideOn p q n₁ W f := by
-    intro f hf
-    unfold sideOn
+  rw [flat_body flat]
+  refine verdict_congr fun f hf => ?_
+  unfold sideOn
+  split_ifs with t
+  · have lm : lin f (a • p + b • q) = 0 := by rw [lin_mix f ab, t.1, t.2]; ring
+    rw [lin_at lm]
+    exact view_sign _ ((lin_at t.1 q).symm.trans t.2) u1 e0 u0
+  · have := offLine f hf t
+    rw [hx' f hf this.1, this.2]
+
+/-- The wedge is the wedge of the view of `x - m`, for `m` on both planes. -/
+theorem wedge_view {p q n₁ n₂ m : R3} {d₁ d₂ : ℝ} {convex : Bool} (pq : p ≠ q) (cr : cross n₁ n₂ ≠ 0)
+    (h1p : dot n₁ p = d₁) (h2p : dot n₂ p = d₂) (h1q : dot n₁ q = d₁) (h2q : dot n₂ q = d₂)
+    (m1 : dot n₁ m = d₁) (m2 : dot n₂ m = d₂) (x : R3) :
+    x ∈ wedge n₁ n₂ d₁ d₂ convex ↔
+      wedgeView (view n₁ (q - p) n₁) (view n₁ (q - p) n₂) convex (viewOf n₁ (q - p) (x - m)) := by
+  have e0 : q - p ≠ 0 := sub_ne_zero.2 (Ne.symm pq)
+  have u0 := ne_of_cross cr
+  have u1 := perp_of_on h1p h1q
+  have sub : ∀ {n : R3} {d : ℝ}, dot n m = d → dot n (x - m) = dot n x - d := fun hm => by
+    rw [← hm]; simp only [dot, Fin.sum_univ_three, Pi.sub_apply]; ring
+  have k₁ : dot n₁ x ≤ d₁ ↔ Sectors.dt (view n₁ (q - p) n₁) (viewOf n₁ (q - p) (x - m)) ≤ 0 := by
+    rw [← sign_le_zero, ← view_sign _ u1 u1 e0 u0, sign_le_zero, sub m1, sub_nonpos]
+  have k₂ : dot n₂ x ≤ d₂ ↔ Sectors.dt (view n₁ (q - p) n₂) (viewOf n₁ (q - p) (x - m)) ≤ 0 := by
+    rw [← sign_le_zero, ← view_sign _ (perp_of_on h2p h2q) u1 e0 u0, sign_le_zero, sub m2, sub_nonpos]
+  unfold wedge wedgeView
+  cases convex <;> simp only [Bool.false_eq_true, ↓reduceIte, Set.mem_ofPred_eq, k₁, k₂]
+
+/-- Two views on the same side of every line of the view give the same sides and the same wedge. -/
+theorem sides_congr {s : Solid} {p q n₁ n₂ : R3} {ls : List (ℝ × ℝ)} (VL : ViewLines s p q n₁ n₂ ls) {w W : ℝ × ℝ}
+    (sw : ∀ a ∈ ls, SignType.sign (Sectors.dt a w) = SignType.sign (Sectors.dt a W)) (convex : Bool) :
+    (s.verdict (sideOn p q n₁ w) ↔ s.verdict (sideOn p q n₁ W)) ∧
+      (wedgeView (view n₁ (q - p) n₁) (view n₁ (q - p) n₂) convex w ↔
+        wedgeView (view n₁ (q - p) n₁) (view n₁ (q - p) n₂) convex W) := by
+  obtain ⟨l₁, l₂, lf⟩ := VL
+  refine ⟨verdict_congr fun f hf => ?_, ?_⟩
+  · unfold sideOn
     split_ifs with t
-    · have lm : lin f m = 0 := by rw [lin_mix f ab, t.1, t.2]; ring
-      rw [lin_at lm]
-      refine view_sign _ ?_ u1 e0 u0
-      have := (lin_at t.1 q).symm.trans t.2
-      exact this
-    · have := offLine f hf t
-      rw [hx' f hf this.1, this.2]
-  -- `W` has a sample on the same side of every line of the view.
-  obtain ⟨w, hw, sw⟩ := Sectors.sample_signs ls W
-  have same : ∀ f ∈ s.surfsOf, sideOn p q n₁ W f = sideOn p q n₁ w f := by
-    intro f hf
-    unfold sideOn
-    split_ifs with t
-    · exact (sw _ (lf f hf t.1 t.2)).symm
+    · exact sw _ (lf f hf t.1 t.2)
     · rfl
-  have s₁ : SignType.sign (Sectors.dt (view n₁ e n₁) w) = SignType.sign (Sectors.dt (view n₁ e n₁) W) :=
-    sw _ l₁
-  have s₂ : SignType.sign (Sectors.dt (view n₁ e n₂) w) = SignType.sign (Sectors.dt (view n₁ e n₂) W) :=
-    sw _ l₂
-  have wedgeW : x ∈ wedge n₁ n₂ d₁ d₂ convex ↔ wedgeView (view n₁ e n₁) (view n₁ e n₂) convex w := by
-    have k₁ : dot n₁ x ≤ d₁ ↔ Sectors.dt (view n₁ e n₁) w ≤ 0 := by
-      rw [← sign_le_zero, s₁, ← view_sign _ u1 u1 e0 u0, sign_le_zero, ← sub_nonpos]
-      have : dot n₁ (x - m) = dot n₁ x - d₁ := by
-        simp only [hm, dot, Fin.sum_univ_three, Pi.sub_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul] at h1p h1q ⊢
-        linear_combination (-a) * h1p + (-b) * h1q - d₁ * ab
-      rw [this]
-    have k₂ : dot n₂ x ≤ d₂ ↔ Sectors.dt (view n₁ e n₂) w ≤ 0 := by
-      rw [← sign_le_zero, s₂, ← view_sign _ (perpE h2p h2q) u1 e0 u0, sign_le_zero, ← sub_nonpos]
-      have : dot n₂ (x - m) = dot n₂ x - d₂ := by
-        simp only [hm, dot, Fin.sum_univ_three, Pi.sub_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul] at h2p h2q ⊢
-        linear_combination (-a) * h2p + (-b) * h2q - d₂ * ab
-      rw [this]
-    unfold wedge wedgeView
-    cases convex <;> simp only [Bool.false_eq_true, ↓reduceIte, Set.mem_ofPred_eq, k₁, k₂]
-  rw [flat_body flat, verdict_congr side, verdict_congr same, samp w hw, wedgeW]
+  · unfold wedgeView
+    simp only [← sign_le_zero, sw _ l₁, sw _ l₂]
+
+/-- The check is sound: what it passes is an edge. -/
+theorem edge_of_check {s : Solid} {p q n₁ n₂ : R3} {d₁ d₂ : ℝ} {convex : Bool}
+    {ls : List (ℝ × ℝ)} (h : EdgeCheck s p q n₁ n₂ d₁ d₂ convex ls) : Spec.Edge s p q n₁ n₂ d₁ d₂ convex := by
+  obtain ⟨hon, VL, samp⟩ := h
+  have ⟨_, pq, cr, h1p, h2p, h1q, h2q, _⟩ := hon
+  refine ⟨pq, cr, h1p, h2p, h1q, h2q, fun m hm => ?_⟩
+  obtain ⟨ε, ε0, hε⟩ := local_view hon hm
+  refine ⟨ε, ε0, fun x hx => ?_⟩
+  obtain ⟨a, b, -, -, ab, rfl⟩ := hm
+  obtain ⟨w, hw, sw⟩ := Sectors.sample_signs ls (viewOf n₁ (q - p) (x - (a • p + b • q)))
+  have C := sides_congr VL sw convex
+  rw [hε x hx, wedge_view pq cr h1p h2p h1q h2q (on_mix h1p h1q ab) (on_mix h2p h2q ab), ← C.1, ← C.2]
+  exact samp w hw
 
 end LeanKernel
