@@ -426,4 +426,148 @@ theorem crossed_cyl {c a : P3} {r2 : Surd} {t : Surf} {al : Along} (hs : (Surf.c
   field_simp
   linear_combination r2.val * key
 
+/-- A point of a crossing of a cone: from its tip, as far out along its line as its height. -/
+theorem pointAt_flare {al : Along} {hS : Surd} (hf : al.flare = some hS) (X Y w : ℝ) :
+    al.pointAt X Y w = al.c.real + (al.e.real.smul ((al.meanAt X Y + w) * X) + al.f.real.smul ((al.meanAt X Y + w) * Y) +
+      al.k.real.smul ((al.meanAt X Y + w) * hS.val)) := by
+  simp only [Along.pointAt, hf]
+  apply V3.ext' <;> simp only [V3.real, add_x, add_y, add_z, smul_x, smul_y, smul_z] <;> ring
+
+/-- **The crossing `Surf.crossed` gives of a cone and a ball is on both**: at every turn, at either root, its point is on the
+cone and on the ball. -/
+theorem crossed_cone {c a o : P3} {k2 r2 : Surd} {al : Along} (hc : c.Fit) (ha : a.Fit) (hk : k2.Fit) (ho : o.Fit) (hr : r2.Fit)
+    (a0 : (a.dot a).val ≠ 0) (k0 : k2.val ≠ 0) (h : Surf.crossed (.cone c a k2) (.sphere o r2) = .ok al) {X Y w : ℝ}
+    (hXY : X * X + Y * Y = 1) (hw : w * w = al.underAt X) :
+    (Surf.cone c a k2).poly (al.pointAt X Y w) = 0 ∧ (Surf.sphere o r2).poly (al.pointAt X Y w) = 0 := by
+  unfold Surf.crossed at h
+  simp only [Except.bind, pure, Except.pure] at h
+  have hcc := h
+  unfold crossedCone at hcc
+  simp only [bind, Except.bind] at hcc
+  split at hcc
+  · cases hcc
+  rename_i l hl
+  split at hcc
+  · cases hcc
+  rename_i d hd
+  split at hcc
+  · simp [throw, throwThe, MonadExceptOf.throw] at hcc
+  rename_i d0
+  split at hcc
+  · cases hcc
+  rename_i g hg
+  simp only [pure, Except.pure, Except.ok.injEq] at hcc
+  subst hcc
+  clear h
+  -- The axis.
+  obtain ⟨L, aa⟩ := rootOf_eq (fit_dot ha ha) hl
+  have aa0 : 0 < (a.dot a).val := lt_of_le_of_ne aa (Ne.symm a0)
+  have S0 : 0 < √(a.dot a).val := Real.sqrt_pos.2 aa0
+  have SS : √(a.dot a).val * √(a.dot a).val = (a.dot a).val := Real.mul_self_sqrt aa
+  have I := Surd.inv_spec L.1
+  have hk' := fit_smul I.1 ha
+  generalize ek : V3.smul l.inv a = k at hd hk' hw ⊢
+  have rk : k.real = a.real.smul (√(a.dot a).val)⁻¹ := by rw [← ek, real_smul I.1 ha, I.2, L.2]
+  have da := real_dot ha ha
+  generalize √(a.dot a).val = Ln at S0 SS rk
+  rw [da] at SS a0
+  have KK : k.real.dot k.real = 1 := by
+    rw [rk]; simp only [V3.dot, smul_x, smul_y, smul_z] at SS ⊢; field_simp; linear_combination (-1 : ℝ) * SS
+  have aK : a.real = k.real.smul Ln := by
+    rw [rk]; apply V3.ext' <;> simp only [smul_x, smul_y, smul_z] <;> field_simp
+  -- The ball's middle from the cone's tip, and its part across the axis.
+  have rsub : ∀ p q : P3, (p - q).real = p.real - q.real := fun p q => by apply V3.ext' <;> exact Surd.val_sub _ _
+  have fsub : ∀ {p q : P3}, p.Fit → q.Fit → (p - q).Fit := fun hp hq =>
+    ⟨(Surd.sub_fit hp.1 hq.1).1, (Surd.sub_fit hp.2.1 hq.2.1).1, (Surd.sub_fit hp.2.2 hq.2.2).1⟩
+  have fW := fsub ho hc
+  generalize eW : o - c = W at hd fW hw ⊢
+  have fz := fit_dot fW hk'
+  have rz := real_dot fW hk'
+  generalize ez : W.dot k = z at hd fz rz hw ⊢
+  have fA := fsub fW (fit_smul fz hk')
+  have rA : (W - k.smul z).real = W.real - k.real.smul z.val := by rw [rsub, real_smul fz hk']
+  generalize eA : W - k.smul z = A at hd fA rA ⊢
+  have AK : A.real.dot k.real = 0 := by
+    rw [rA, rz]; simp only [V3.dot, sub_x, sub_y, sub_z, smul_x, smul_y, smul_z] at KK ⊢; linear_combination (-(W.real.x * k.real.x + W.real.y * k.real.y + W.real.z * k.real.z)) * KK
+  obtain ⟨Dd, dd⟩ := rootOf_eq (fit_dot fA fA) hd
+  rw [real_dot fA fA] at Dd dd
+  have d0' : d.val ≠ 0 := fun e => d0 ((Surd.isZero_spec Dd.1).2 e)
+  have DD : d.val * d.val = A.real.dot A.real := by rw [Dd.2]; exact Real.mul_self_sqrt dd
+  have Id := Surd.inv_spec Dd.1
+  have fe := fit_smul Id.1 fA
+  have re : (A.smul d.inv).real = A.real.smul d.val⁻¹ := by rw [real_smul Id.1 fA, Id.2]
+  generalize ee : A.smul d.inv = e at fe re ⊢
+  have EE : e.real.dot e.real = 1 := by
+    rw [re]; simp only [V3.dot, smul_x, smul_y, smul_z] at DD ⊢; field_simp; linear_combination (-1 : ℝ) * DD
+  have EK : e.real.dot k.real = 0 := by
+    rw [re]; simp only [V3.dot, smul_x, smul_y, smul_z] at AK ⊢; linear_combination d.val⁻¹ * AK
+  have Wr : W.real = k.real.smul z.val + e.real.smul d.val := by
+    have : W.real = A.real + k.real.smul z.val := by
+      rw [rA]; apply V3.ext' <;> simp only [add_x, add_y, add_z, sub_x, sub_y, sub_z] <;> ring
+    rw [this, re]; apply V3.ext' <;> simp only [add_x, add_y, add_z, smul_x, smul_y, smul_z] <;> field_simp <;> ring
+  -- And the third way.
+  have ff := fit_cross hk' fe
+  have rf := real_cross hk' fe
+  generalize ef : k.cross e = f at ff rf ⊢
+  have FF : f.real.dot f.real = 1 := by
+    rw [rf]; simp only [V3.dot, V3.cross] at KK EE EK ⊢
+    linear_combination (e.real.x * e.real.x + e.real.y * e.real.y + e.real.z * e.real.z) * KK + EE -
+      (e.real.x * k.real.x + e.real.y * k.real.y + e.real.z * k.real.z) * EK
+  have FK : f.real.dot k.real = 0 := by rw [rf]; simp only [V3.dot, V3.cross]; ring
+  have FE : f.real.dot e.real = 0 := by rw [rf]; simp only [V3.dot, V3.cross]; ring
+  -- The cone's slope.
+  obtain ⟨G, kk⟩ := rootOf_eq hk hg
+  have Ig := Surd.inv_spec G.1
+  have HH : g.inv.val * g.inv.val * k2.val = 1 := by
+    rw [Ig.2, G.2, ← mul_inv, Real.mul_self_sqrt kk, inv_mul_cancel₀ k0]
+  -- The numbers of the crossing.
+  have Hh : g.inv.Eq g.inv.val := ⟨Ig.1, rfl⟩
+  have Sx := Swing.one_eq.add (Hh.mul Hh)
+  have s0 : 1 + g.inv.val * g.inv.val ≠ 0 := ne_of_gt (by nlinarith [mul_self_nonneg g.inv.val])
+  have M := (Hh.mul (⟨fz, rfl⟩ : z.Eq z.val)).div Sx
+  have Nn := Surd.Eq.div (⟨Dd.1, rfl⟩ : d.Eq d.val) Sx
+  have WW : (W.dot W).Eq (W.real.dot W.real) := ⟨fit_dot fW fW, real_dot fW fW⟩
+  have R0 := Nn.mul Nn
+  have R1 := ((eqNat 2).mul M).mul Nn
+  have R2 := (M.mul M).sub ((WW.sub (⟨hr, rfl⟩ : r2.Eq r2.val)).div Sx)
+  have WW' : W.real.dot W.real = z.val * z.val + d.val * d.val := by
+    rw [Wr]; simp only [V3.dot, add_x, add_y, add_z, smul_x, smul_y, smul_z] at KK EE EK ⊢
+    linear_combination z.val * z.val * KK + d.val * d.val * EE + 2 * z.val * d.val * EK
+  have EF : e.real.dot f.real = 0 := by rw [← FE]; simp only [V3.dot]; ring
+  have KE : k.real.dot e.real = 0 := by rw [← EK]; simp only [V3.dot]; ring
+  have KF : k.real.dot f.real = 0 := by rw [← FK]; simp only [V3.dot]; ring
+  simp only [Along.underAt, R0.2, R1.2, R2.2, WW'] at hw
+  rw [pointAt_flare rfl]
+  simp only [Along.meanAt, M.2, Nn.2, Swing.zero_eq.2]
+  generalize ZZ : g.inv.val * z.val / (1 + g.inv.val * g.inv.val) + d.val / (1 + g.inv.val * g.inv.val) * X +
+    0 * Y + 0 * X * X + 0 * Y * Y + 0 * X * Y + w = Zv
+  have sd : ∀ U : V3 ℝ, (k.real.smul Ln).dot U = Ln * U.dot k.real := fun U => by
+    simp only [V3.dot, smul_x, smul_y, smul_z]; ring
+  have ofv : ∀ x : Surd, (Arith.of x : ℝ) = x.val := fun _ => rfl
+  have C := (Swing.one_eq.add (⟨hk, rfl⟩ : k2.Eq k2.val)).div (⟨fit_dot ha ha, da⟩ : (a.dot a).Eq (a.real.dot a.real))
+  constructor
+  · simp only [Surf.poly, of_real, ofv, C.2]
+    rw [show c.real + (e.real.smul (Zv * X) + f.real.smul (Zv * Y) + k.real.smul (Zv * g.inv.val)) - c.real =
+        e.real.smul (Zv * X) + f.real.smul (Zv * Y) + k.real.smul (Zv * g.inv.val) by
+      apply V3.ext' <;> simp only [add_x, add_y, add_z, sub_x, sub_y, sub_z] <;> ring]
+    rw [dot_frame, aK, dot_frame']
+    simp only [sd, EE, FF, KK, EF, EK, FK]
+    field_simp
+    linear_combination (norm := skip) Zv ^ 2 * hXY - Zv ^ 2 * HH
+    ring
+  · simp only [Surf.poly, of_real, ofv]
+    have oc : o.real = c.real + W.real := by
+      rw [← eW, rsub]; apply V3.ext' <;> simp only [add_x, add_y, add_z, sub_x, sub_y, sub_z] <;> ring
+    rw [oc, Wr, show c.real + (e.real.smul (Zv * X) + f.real.smul (Zv * Y) + k.real.smul (Zv * g.inv.val)) -
+        (c.real + (k.real.smul z.val + e.real.smul d.val)) =
+        e.real.smul (Zv * X - d.val) + f.real.smul (Zv * Y) + k.real.smul (Zv * g.inv.val - z.val) by
+      apply V3.ext' <;> simp only [add_x, add_y, add_z, sub_x, sub_y, sub_z, smul_x, smul_y, smul_z] <;> ring]
+    rw [dot_frame, EE, FF, KK, EF, EK, FK]
+    rw [← ZZ]
+    linear_combination (norm := skip) (g.inv.val * z.val / (1 + g.inv.val * g.inv.val) +
+      d.val / (1 + g.inv.val * g.inv.val) * X + 0 * Y + 0 * X * X + 0 * Y * Y + 0 * X * Y + w) ^ 2 * hXY +
+      (1 + g.inv.val * g.inv.val) * hw
+    field_simp
+    ring
+
 end LeanKernel

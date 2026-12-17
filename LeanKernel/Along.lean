@@ -153,22 +153,25 @@ def crossedIn (c k u v : P3) (q : Surd × Surd × Surd × Surd × Surd × Surd �
   return ⟨c, k, u.smul p + v.smul q, v.smul p - u.smul q, (m z, m (xz * p + yz * q), m (yz * p - xz * q), 0, 0, 0),
     some (along - aside, dx * p + dy * q, (z * z - 4 * zz * n) / w + aside), none⟩
 
+/-- The crossing of the cone at `c` along `a`, its slope's square `k2`, with the ball about `o`, its radius's square `r2`. -/
+def crossedCone (c a : P3) (k2 : Surd) (o : P3) (r2 : Surd) : Res Along := do
+  -- Along a line of the cone a ball is a square in how far out it is: `(1 + h²) ρ² - 2 (d cos θ + h z) ρ + |o - c|² - r²`.
+  let of := rootOf "a crossing's frame"
+  let k := a.smul (← of (a.dot a)).inv
+  let w := o - c
+  let z := w.dot k
+  let aside := w - k.smul z
+  let d ← of (aside.dot aside)
+  if d.isZero then throw "a ball in a cone's middle crosses it in circles"
+  let e := aside.smul d.inv
+  let h := (← of k2).inv
+  let s := 1 + h * h
+  let (m, n) := (h * z / s, d / s)
+  return ⟨c, k, e, k.cross e, (m, n, 0, 0, 0, 0), some (n * n, 2 * m * n, m * m - (w.dot w - r2) / s), some h⟩
+
 /-- The curve that a cylinder and a surface of the second degree cross in. -/
 def Surf.crossed (s t : Surf) : Res Along := do
-  if let (.cone c a k2, .sphere o r2) := (s, t) then
-    -- Along a line of the cone a ball is a square in how far out it is: `(1 + h²) ρ² - 2 (d cos θ + h z) ρ + |o - c|² - r²`.
-    let of := rootOf "a crossing's frame"
-    let k := a.smul (← of (a.dot a)).inv
-    let w := o - c
-    let z := w.dot k
-    let aside := w - k.smul z
-    let d ← of (aside.dot aside)
-    if d.isZero then throw "a ball in a cone's middle crosses it in circles"
-    let e := aside.smul d.inv
-    let h := (← of k2).inv
-    let s := 1 + h * h
-    let (m, n) := (h * z / s, d / s)
-    return ⟨c, k, e, k.cross e, (m, n, 0, 0, 0, 0), some (n * n, 2 * m * n, m * m - (w.dot w - r2) / s), some h⟩
+  if let (.cone c a k2, .sphere o r2) := (s, t) then return ← crossedCone c a k2 o r2
   let .cyl c a r2 := s | throw "a crossing with no round cylinder in it is not measured"
   -- (It is told by its polynomial at ten places, which tell no more than one of the second degree.)
   unless t.second do throw s!"a cylinder's crossing with {t.told}, not of the second degree, is not measured"

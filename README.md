@@ -239,6 +239,8 @@ Proved, on Lean's three standard axioms (`proofs/`):
   `cylFrame_spec` (the frame about the axis), `alikeWay_spec` and `crossedIn_spec` (the height solved for). Proving it found
   that a cubic surface (`wall`) was read as a quadric from its ten values, giving a curve off it; such surfaces now go to the
   tracer.
+- `crossed_cone`: the same of a cone and a ball (`crossedCone`): its point is on the cone and on the ball, at every turn and
+  either root, so long as the cone's axis and slope are not nothing.
 - `way_coord`, `way_spec`: round a cylinder, the way `Along.way` gives at a turn is the slope of the crossing's point there:
   each coordinate of the point on the root `σ √D` changes with the angle as `σ` times the way over `2 √D`, counter-clockwise
   along the higher root and back along the lower.
