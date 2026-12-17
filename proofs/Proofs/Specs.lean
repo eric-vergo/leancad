@@ -53,6 +53,8 @@ faces, and a convex solid of flat faces. How a round or a bevel ends where it me
 
 * `Spec.filleted`: along a straight edge between two flat faces, what a rolling ball leaves.
 * `Spec.bevelled`: along a straight edge between two flat faces, the cut through the two lines at the distances given.
+* `Spec.chamferAll`: a convex solid with every edge cut back by the same distance along both faces, the corners left
+  as the cuts meet (issue #1's mitred chamfer).
 * `Spec.drafted`: the chosen faces of a convex solid of flat faces, tilted about where they cross a plane.
 
 ## Queries
@@ -243,6 +245,21 @@ def bevelled : Prop := ∀ (s s' : Solid) (pick : P3 → Bool) (first : Surf →
   let b := p + e.val • into n₂ n₁
   let N := cross (b - a) (cross n₁ n₂)
   s'.body ∩ slab p q = (s.body \ {x ∈ wedge n₁ n₂ d₁ d₂ true | 0 < dot N (x - a) * dot N (p - a)}) ∩ slab p q
+
+/-- What a mitred chamfer of the convex edge between `n₁ · x ≤ d₁` and `n₂ · x ≤ d₂` keeps: the side of the plane
+through the lines at distance `e` into both faces, which in the faces' unit normals `uₖ = nₖ / |nₖ|` and offsets
+`hₖ = dₖ / |nₖ|` is `(u₁ + u₂) · x ≤ h₁ + h₂ - e √(1 - (u₁ · u₂)²)`. -/
+noncomputable def mitre (n₁ n₂ : R3) (d₁ d₂ e : ℝ) : Set R3 :=
+  let a₁ := Real.sqrt (dot n₁ n₁)
+  let a₂ := Real.sqrt (dot n₂ n₂)
+  {x | dot (a₁⁻¹ • n₁ + a₂⁻¹ • n₂) x ≤ d₁ / a₁ + d₂ / a₂ - e * Real.sqrt (1 - (dot n₁ n₂ / (a₁ * a₂)) ^ 2)}
+
+/-- `chamferAll s d false` is `s` cut back by `d` along both faces of every convex straight edge between two flat
+faces, the cuts meeting as they fall at the corners. The kernel takes only convex solids, where these are all the
+edges. -/
+def chamferAll : Prop := ∀ (s t : Solid) (d : Surd), s.Fit → d.Fit → 0 < d.val →
+  Solid.chamferAll s d false = .ok t →
+  t.body = s.body ∩ {x | ∀ p q n₁ n₂ d₁ d₂, Edge s p q n₁ n₂ d₁ d₂ true → x ∈ mitre n₁ n₂ d₁ d₂ d.val}
 
 /-! ### Faces drafted -/
 
