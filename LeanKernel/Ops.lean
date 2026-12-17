@@ -851,24 +851,33 @@ def pieces (planes : List (P3 × Surd)) (a b : P3 × Surd) : List (P3 × P3) :=
       (if ts.all (fun u => !t.lt u) then [(at_ t, at_ (t + 1))] else [])
   if ts.isEmpty then [(x₀, at_ 1)] else between ++ ends
 
-/-- The convex edges of a solid made only of planes, found from its recipe: each by its ends and, for each face, the
-unit vector from it into the face, square to it. Refused for a solid with a concave edge. -/
-def edges (s : Solid) : Res (List (P3 × P3 × P3 × P3)) := do
-  let planes ← s.surfsOf.mapM fun
-    | .plane n d => pure (n, d)
-    | _ => throw "a solid to chamfer all round that is not made only of planes"
-  let tries := (Brep.pairs planes).flatMap fun (a, b) =>
+/-- The plane of a surface, refused for any other surface. -/
+def planeOf : Surf → Res (P3 × Surd)
+  | .plane n d => pure (n, d)
+  | _ => throw "a solid to chamfer all round that is not made only of planes"
+
+/-- Every piece of every line where two of the planes meet, with the two planes turned each way. -/
+def tries (planes : List (P3 × Surd)) : List (P3 × P3 × P3 × P3 × Surd × Surd) :=
+  (Brep.pairs planes).flatMap fun (a, b) =>
     if zero (a.1.cross b.1) then [] else (pieces planes a b).flatMap fun (p, q) =>
       [((1 : Surd), (1 : Surd)), (1, -1), (-1, 1), (-1, -1)].map fun (σ, τ) =>
         (p, q, a.1.smul σ, b.1.smul τ, σ * a.2, τ * b.2)
-  if tries.any fun (p, q, n₁, n₂, d₁, d₂) => isEdge s p q n₁ n₂ d₁ d₂ false then
+
+/-- The unit vector from an edge along `e` into the face of normal `n`, square to both, away from the other face's
+normal `m`. -/
+def into (e n m : P3) : Res P3 := do
+  let w := n.cross e
+  let w := if (w.dot m).sign > 0 then -w else w
+  return w.smul (← rootOf "an edge's length" (w.dot w)).inv
+
+/-- The convex edges of a solid made only of planes, found from its recipe: each by its ends and, for each face, the
+unit vector from it into the face, square to it. Refused for a solid with a concave edge. -/
+def edges (s : Solid) : Res (List (P3 × P3 × P3 × P3)) := do
+  let ts := tries (← s.surfsOf.mapM planeOf)
+  if ts.any fun (p, q, n₁, n₂, d₁, d₂) => isEdge s p q n₁ n₂ d₁ d₂ false then
     throw "a solid to chamfer all round that is not convex"
-  (tries.filter fun (p, q, n₁, n₂, d₁, d₂) => isEdge s p q n₁ n₂ d₁ d₂ true).mapM fun (p, q, n₁, n₂, _, _) => do
-    let into := fun (n m : P3) => do
-      let w := n.cross (q - p)
-      let w := if (w.dot m).sign > 0 then -w else w
-      return w.smul (← rootOf "an edge's length" (w.dot w)).inv
-    return (p, q, ← into n₁ n₂, ← into n₂ n₁)
+  (ts.filter fun (p, q, n₁, n₂, d₁, d₂) => isEdge s p q n₁ n₂ d₁ d₂ true).mapM fun (p, q, n₁, n₂, _, _) =>
+    return (p, q, ← into (q - p) n₁ n₂, ← into (q - p) n₂ n₁)
 
 end PlaneEdges
 

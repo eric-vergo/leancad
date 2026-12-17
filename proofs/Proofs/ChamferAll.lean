@@ -14,8 +14,7 @@ back by `d` along both faces, the corners left as the cuts meet.
   (`bevel_eq_mitre`), whatever the scale of the faces' equations (`mitre_smul`) or their order (`mitre_swap`).
 * `chamferAll_of_edges`: so where the edges are right (`EdgesRight`), the result is `Spec.chamferAll`'s set.
 
-What is left for `Spec.chamferAll` itself is `EdgesRight` for what `PlaneEdges.edges` finds, from the exact edge check
-of `Local.lean` and `EdgePlanes.lean`.
+`EdgesRight.lean` shows the edges `PlaneEdges.edges` finds are right, and so proves `Spec.chamferAll`.
 -/
 
 namespace LeanKernel
@@ -147,7 +146,7 @@ theorem mitre_smul (n₁ n₂ : R3) (d₁ d₂ e a b : ℝ) (ha : 0 < a) (hb : 0
       (a * b) * (n₁ ⬝ᵥ n₂) / ((a * b) * (Real.sqrt (n₁ ⬝ᵥ n₁) * Real.sqrt (n₂ ⬝ᵥ n₂))) by ring_nf,
     mul_div_mul_left _ _ (mul_pos ha hb).ne']
 
-/-! ### The edges `Brep.make` gives -/
+/-! ### The edges the chamfer is given -/
 
 /-- The kernel's edge `(p, q, i, j)` is the convex edge of `s` from `p` to `q` between `n₁ · x ≤ d₁` and
 `n₂ · x ≤ d₂`, and `i` and `j` are the unit directions into the two faces, square to the edge. -/
@@ -157,7 +156,7 @@ def Listed (s : Solid) (E : P3 × P3 × P3 × P3) (n₁ n₂ : R3) (d₁ d₂ : 
   pt E.2.2.2 ⬝ᵥ pt E.2.2.2 = 1 ∧ pt E.2.2.2 ⬝ᵥ n₂ = 0 ∧ pt E.2.2.2 ⬝ᵥ (pt E.2.1 - pt E.1) = 0 ∧ pt E.2.2.2 ⬝ᵥ n₁ < 0
 
 /-- The edges are right for `s`: each is a convex edge of `s`, as `Listed` says, and every convex edge of `s` has
-one on the same two faces. This is what `Brep.make` must be proved to give. -/
+one on the same two faces. -/
 def EdgesRight (s : Solid) (es : List (P3 × P3 × P3 × P3)) : Prop :=
   (∀ E ∈ es, E.1.Fit ∧ E.2.1.Fit ∧ E.2.2.1.Fit ∧ E.2.2.2.Fit ∧ ∃ n₁ n₂ d₁ d₂, Listed s E n₁ n₂ d₁ d₂) ∧
   ∀ p q n₁ n₂ d₁ d₂, Spec.Edge s p q n₁ n₂ d₁ d₂ true → ∃ E ∈ es, ∃ a b : ℝ, 0 < a ∧ 0 < b ∧
@@ -209,8 +208,8 @@ theorem bevel_eq_mitre {s : Solid} {p q i j : P3} {d : Surd} {n₁ n₂ : R3} {d
   rw [P1, P2, C] at key
   exact key
 
-/-- **`chamferAll`, given the edges.** Where `Brep.make` gives the edges of `s` rightly, `chamferAll s d false` is
-`s` within the mitre of every convex edge: `Spec.chamferAll` for that solid. -/
+/-- **`chamferAll`, given the edges.** Where `PlaneEdges.edges` gives the edges of `s` rightly,
+`chamferAll s d false` is `s` within the mitre of every convex edge: `Spec.chamferAll` for that solid. -/
 theorem chamferAll_of_edges {s t : Solid} {d : Surd} (hd : d.Fit) (d0 : 0 < d.val)
     (h : Solid.chamferAll s d false = .ok t)
     (hE : ∀ es, PlaneEdges.edges s = .ok es → EdgesRight s es) :
