@@ -73,21 +73,22 @@ theorem ahead_fit {pos x : Turn} {ccw : Bool} {k : Bool × Surd} (hp : pos.Fit) 
   cases ccw <;> simp only [Bool.false_eq_true, ite_false, ite_true] at h <;> split_ifs at h <;> cases h <;>
     dsimp only <;> first | exact e1 | exact e2 | exact n1 | exact n2
 
-/-- What `Turn.first` finds is of the turns, that far on, and none of them comes before it. -/
-theorem first_spec {pos : Turn} {ccw : Bool} (hp : pos.Fit) :
-    ∀ (l : List Turn), (∀ t ∈ l, t.Fit) →
-      match Turn.first pos ccw l with
-      | none => ∀ t ∈ l, Turn.ahead pos ccw t = none
-      | some (t, k) => t ∈ l ∧ Turn.ahead pos ccw t = some k ∧
-          ∀ t' ∈ l, ∀ k', Turn.ahead pos ccw t' = some k' → Turn.before k' k = false := by
+/-- **`firstBy` gives the first by its key**: one of them, with its key, and none of them keyed before it; none where none of
+them has a key. -/
+theorem firstBy_spec {β : Type} (key : β → Option (Bool × Surd)) :
+    ∀ (l : List β), (∀ t ∈ l, ∀ k, key t = some k → k.2.Fit) →
+      match firstBy key l with
+      | none => ∀ t ∈ l, key t = none
+      | some (t, k) => t ∈ l ∧ key t = some k ∧
+          ∀ t' ∈ l, ∀ k', key t' = some k' → Turn.before k' k = false := by
   intro l hl
   -- (As the fold goes on, of what it has seen.)
-  let Inv := fun (seen : List Turn) (b : Option (Turn × (Bool × Surd))) => match b with
-    | none => ∀ t ∈ seen, Turn.ahead pos ccw t = none
-    | some (t, k) => t ∈ seen ∧ Turn.ahead pos ccw t = some k ∧
-        ∀ t' ∈ seen, ∀ k', Turn.ahead pos ccw t' = some k' → Turn.before k' k = false
-  have key : ∀ (r seen : List Turn) b, (∀ t ∈ seen ++ r, t.Fit) → Inv seen b →
-      Inv (seen ++ r) (r.foldl (fun b t => match Turn.ahead pos ccw t, b with
+  let Inv := fun (seen : List β) (b : Option (β × (Bool × Surd))) => match b with
+    | none => ∀ t ∈ seen, key t = none
+    | some (t, k) => t ∈ seen ∧ key t = some k ∧
+        ∀ t' ∈ seen, ∀ k', key t' = some k' → Turn.before k' k = false
+  have step : ∀ (r seen : List β) b, (∀ t ∈ seen ++ r, ∀ k, key t = some k → k.2.Fit) → Inv seen b →
+      Inv (seen ++ r) (r.foldl (fun b t => match key t, b with
         | none, _ => b
         | some k, none => some (t, k)
         | some k, some (_, k') => if Turn.before k k' then some (t, k) else b) b) := by
@@ -98,10 +99,9 @@ theorem first_spec {pos : Turn} {ccw : Bool} (hp : pos.Fit) :
       intro seen b hf hb
       rw [List.foldl_cons, show seen ++ x :: r = (seen ++ [x]) ++ r by simp]
       apply ih _ _ (by simpa using hf)
-      have fx : x.Fit := hf x (by simp)
-      have fk : ∀ t ∈ seen, ∀ k, Turn.ahead pos ccw t = some k → k.2.Fit :=
-        fun t m k h => ahead_fit hp (hf t (by simp [m])) h
-      cases ha : Turn.ahead pos ccw x with
+      have fk : ∀ t ∈ seen, ∀ k, key t = some k → k.2.Fit :=
+        fun t m k h => hf t (by simp [m]) k h
+      cases ha : key x with
       | none =>
         cases b with
         | none => intro t m; simp at m; rcases m with m | rfl; exact hb t m; exact ha
@@ -111,7 +111,7 @@ theorem first_spec {pos : Turn} {ccw : Bool} (hp : pos.Fit) :
           refine ⟨by simp [m], e, fun t' m' k' e' => ?_⟩
           simp at m'; rcases m' with m' | rfl; exact low t' m' k' e'; rw [ha] at e'; cases e'
       | some kx =>
-        have fkx := ahead_fit hp fx ha
+        have fkx := hf x (by simp) kx ha
         cases b with
         | none =>
           refine ⟨by simp, ha, fun t' m' k' e' => ?_⟩
@@ -143,9 +143,45 @@ theorem first_spec {pos : Turn} {ccw : Bool} (hp : pos.Fit) :
             simp at m'; rcases m' with m' | rfl
             · exact low t' m' k' e'
             · rw [ha] at e'; obtain rfl := Option.some.inj e'; simpa using bk
-  have := key l [] none (by simpa using hl) (by intro t m; simp at m)
-  unfold Turn.first
+  have := step l [] none (by simpa using hl) (by intro t m; simp at m)
+  unfold firstBy
   exact this
+
+/-- What `Turn.first` finds is of the turns, that far on, and none of them comes before it. -/
+theorem first_spec {pos : Turn} {ccw : Bool} (hp : pos.Fit) :
+    ∀ (l : List Turn), (∀ t ∈ l, t.Fit) →
+      match Turn.first pos ccw l with
+      | none => ∀ t ∈ l, Turn.ahead pos ccw t = none
+      | some (t, k) => t ∈ l ∧ Turn.ahead pos ccw t = some k ∧
+          ∀ t' ∈ l, ∀ k', Turn.ahead pos ccw t' = some k' → Turn.before k' k = false :=
+  fun l hl => by
+    have S := firstBy_spec (Turn.ahead pos ccw) l fun t m _ h => ahead_fit hp (hl t m) h
+    unfold Turn.first
+    revert S
+    rcases firstBy (Turn.ahead pos ccw) l with _ | ⟨t, k⟩ <;> exact id
+
+/-- **`Along.next` is the first corner on from a turn along a root**: one on that root (or on both), with none other on it
+before it by `Turn.ahead`'s order, which is that of the angles (`ahead_before`), the turn itself coming last of all. -/
+theorem next_spec {corners : List (Turn × Option Bool)} {pos : Turn} {high : Bool} (hp : pos.Fit)
+    (hc : ∀ c ∈ corners, c.1.Fit) {c : Turn × Option Bool} (h : Along.next corners pos high = some c) :
+    c ∈ corners ∧ c.2.all (· == high) = true ∧
+      let key := fun (x : Turn) => if ((x.1 - pos.1).isZero && (x.2 - pos.2).isZero) then some (false, (1 : Surd))
+        else Turn.ahead pos high x
+      ∃ k, key c.1 = some k ∧ ∀ c' ∈ corners, c'.2.all (· == high) = true → ∀ k', key c'.1 = some k' →
+        Turn.before k' k = false := by
+  have S := firstBy_spec (fun (x : Turn × Option Bool) =>
+    if ((x.1.1 - pos.1).isZero && (x.1.2 - pos.2).isZero) then some (false, (1 : Surd)) else Turn.ahead pos high x.1)
+    (corners.filter fun (_, h) => h.all (· == high)) (fun t m k e => by
+      split at e
+      · cases e; exact Surd.fit_ofRat 1
+      · exact ahead_fit hp (hc t (List.mem_filter.1 m).1) e)
+  unfold Along.next at h
+  simp only [Option.map_eq_some_iff] at h
+  obtain ⟨⟨t, k⟩, hf, rfl⟩ := h
+  rw [hf] at S
+  obtain ⟨m, e, low⟩ := S
+  have m' := List.mem_filter.1 m
+  exact ⟨m'.1, m'.2, k, e, fun c' mc hc' k' e' => low c' (List.mem_filter.2 ⟨mc, hc'⟩) k' e'⟩
 
 theorem before_trans_not {a b c : Bool × Surd} (ha : a.2.Fit) (hb : b.2.Fit) (hc : c.2.Fit)
     (h1 : Turn.before a b = false) (h2 : Turn.before b c = false) : Turn.before a c = false := by

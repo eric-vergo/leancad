@@ -264,16 +264,19 @@ def Turn.ahead (a : Turn) (ccw : Bool) (x : Turn) : Option (Bool × Surd) :=
 
 def Turn.before (k l : Bool × Surd) : Bool := if k.1 != l.1 then k.1 else Surd.lt k.2 l.2
 
+/-- Of some things, the first by a key (`Turn.before`), none for those with no key; of two alike, the one seen first. -/
+def firstBy {β : Type} (key : β → Option (Bool × Surd)) (l : List β) : Option (β × (Bool × Surd)) :=
+  l.foldl (fun b t => match key t, b with
+    | none, _ => b
+    | some k, none => some (t, k)
+    | some k, some (_, k') => if Turn.before k k' then some (t, k) else b) none
+
 /-- Of some corners, each a turn and the root it is on (`none` where it is on both), the first on from a turn along a root, the
 way it goes there: all round to the turn itself last. -/
 def Along.next (corners : List (Turn × Option Bool)) (pos : Turn) (high : Bool) : Option (Turn × Option Bool) :=
   let at_ := fun (x : Turn) => (x.1 - pos.1).isZero && (x.2 - pos.2).isZero
   let key := fun (x : Turn) => if at_ x then some (false, (1 : Surd)) else Turn.ahead pos high x
-  (corners.filter fun (_, h) => h.all (· == high)).foldl (fun (b : Option ((Turn × Option Bool) × (Bool × Surd))) c =>
-    match key c.1, b with
-    | none, _ => b
-    | some k, none => some (c, k)
-    | some k, some (_, k') => if Turn.before k k' then some (c, k) else b) none |>.map (·.1)
+  (firstBy (key ·.1) (corners.filter fun (_, h) => h.all (· == high))).map (·.1)
 
 /-- A box all of a piece of it is in: on a root, from one turn the way it goes along that root to another. -/
 def Along.arcBox (a : Along) (high : Bool) (x y : Turn) : V3 Iv :=

@@ -179,10 +179,7 @@ def swept (p q r : Surd) (w : Weight) (sine : Bool) : Nat → Turn → Turn → 
 
 /-- Of some turns, the first on from `pos` the one way about, with how far on it is: not `pos` itself. -/
 def Turn.first (pos : Turn) (ccw : Bool) (l : List Turn) : Option (Turn × (Bool × Surd)) :=
-  l.foldl (fun b t => match Turn.ahead pos ccw t, b with
-    | none, _ => b
-    | some k, none => some (t, k)
-    | some k, some (_, k') => if Turn.before k k' then some (t, k) else b) none
+  firstBy (Turn.ahead pos ccw) l
 
 /-- The legs of a run, along a root (`true` the higher) and the one way about (`true` counter-clockwise), from one turn to
 another: from `pos` on to the first angle where the roots are one, which it turns back at along the other, until it comes to `to`

@@ -229,6 +229,8 @@ Proved, on Lean's three standard axioms (`proofs/`):
   `∫ |g × g'| dθ` along the foot `g`, once round or between the edge's ends.
 - `ellipsoid_spec`: `Val.ellipsoid` is Legendre's area of the ellipsoid with the half axes it is given, exactly, its elliptic
   integrals of both kinds being `firstKind_spec` and `secondKind_spec`.
+- `firstBy_spec`, `next_spec`: of the corners on a crossing, `Along.next` gives one on the root it goes along, with none on it
+  before it in `Turn.ahead`'s order, the turn it sets out from last of all; `Turn.first` is the same fold (`firstBy`).
 - `walk_chain`, `walk_next`, `first_spec`, `ahead_before`: the legs `Along.walk` measures a crossing's run by are one chain from where it
   sets out to its end, the root and the way about turning at each; each goes to what comes first on from where it is, so that
   no angle where the roots are one is passed over, and none where they cross comes before. Which comes first is told by the angle on to
