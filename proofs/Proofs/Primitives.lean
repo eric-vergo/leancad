@@ -129,7 +129,7 @@ theorem cylinder_holds : cylinder := by
     rw [real_sub3] at A0; exact A0
   have key := tube_iff (x 0 - p.x.val) (x 1 - p.y.val) (x 2 - p.z.val) (q.x.val - p.x.val) (q.y.val - p.y.val)
     (q.z.val - p.z.val) (r.val ^ 2) A1
-  simp only [real_sub3, V3.real, V3.of, V3.at_, V3.dot, Arith.of, Surd.val_neg, Surd.val_sub] at key ⊢
+  simp only [V3.real, V3.of, V3.at_, V3.dot, Arith.of] at key ⊢
   simp only [dot, dist2, Fin.sum_univ_three, Pi.sub_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul, pt,
     Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons]
   have sx : ∀ a b : V3 ℝ, (a - b).x = a.x - b.x := fun _ _ => rfl
@@ -388,7 +388,7 @@ theorem sideAt_torus_nonpos (c a : P3) (R r : Surd) (p : V3 ℝ) (hR : ¬ R.val 
   rw [show (Surf.torus c a R r).sideAt p = if R.val < 0 then (if Surf.twice c R r p < 0 then -SignType.sign
       ((Surf.torus c a R r).poly p) else if Surf.twice c R r p = 0 ∧ SignType.sign ((Surf.torus c a R r).poly p) = 0
       then 0 else 1) else if Surf.twice c R r p < 0 then -1 else SignType.sign ((Surf.torus c a R r).poly p) from rfl,
-    if_neg hR]
+    ite_eq_right hR]
   split_ifs with h <;> simp [h, sign_nonpos_iff]
 
 /-- A point of space is its three coordinates. -/
@@ -417,7 +417,7 @@ theorem ring_holds : ring := by
     exact lt_of_le_of_ne (by linarith) (Ne.symm n)
   have e : ∀ y c R u : ℝ, y - (c + R * u) = (y - c) - R * u := fun _ _ _ _ => by ring
   ext x
-  simp only [Solid.body, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, Bool.false_eq_true,
+  simp only [Solid.body, List.mem_cons, List.not_mem_nil, or_false, forall_eq, Bool.false_eq_true,
     ↓reduceIte, sideAt_torus_nonpos _ _ _ _ _ (not_lt.2 Rp.le), Set.mem_ofPred_eq, Surf.poly, Surf.twice, exists_r3]
   rw [show (Arith.of (1 / V3.dot a a) : ℝ) = (1 / V3.dot a a).val from rfl, (Surd.div_spec one hd).2, o, real_dot ha ha,
     show (Arith.of (R * R - r * r) : ℝ) = (R * R - r * r).val from rfl, Surd.val_sub,
