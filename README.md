@@ -233,6 +233,10 @@ Proved, on Lean's three standard axioms (`proofs/`):
   sets out to its end, the root and the way about turning at each; each goes to what comes first on from where it is, so that
   no angle where the roots are one is passed over, and none where they cross comes before. Which comes first is told by the angle on to
   it, the way it goes about: `Turn.ahead`'s order, of cosines alone, is that of the angles.
+- `onTurn_spec`, `meets_spec`, `at_spec`: along a crossing (`Curve.crossed`), what a surface comes to at the tangent `t` of half
+  the angle is `A + B w`, `w` from the crossing's mean and `w² = D`, of the polynomials `Along.onTurn` and `Wed.split` give; so
+  the crossing has a point in the surface just where `A² - B² D`, whose roots `Along.meets` isolates, is nothing and `D` is not
+  below nothing; and the point `Along.at` gives is the one `w = ±√D` from the mean, on the higher root or the lower.
 - `moment_round`, `moment_whole`, `moment_line`, `moment_bow`, `moment_cube`: what `Coedge.moment` gives on an arc or the
   whole of a circle or an ellipse, and on a piece of a line, a parabola, a hyperbola or a cubic, is half the integral of
   `x × dx` along it, forwards or back. `heightTurn_round`, `heightTurn_whole`, `turnAbout_round`, `turnAbout_whole`: `Face.heightTurn` is
