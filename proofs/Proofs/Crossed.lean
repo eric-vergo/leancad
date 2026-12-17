@@ -4,6 +4,7 @@ where `A² - B² D` is.
 -/
 import Proofs.Meets
 import Proofs.Swing
+import Proofs.Slant
 
 namespace LeanKernel
 open Polynomial
@@ -286,5 +287,239 @@ theorem at_spec {a : Along} (ha : a.Fit) {x y : Surd} (hx : x.Fit) (hy : y.Fit) 
         | exact ((show _ from ⟨hc.1, rfl⟩ : c.x.Eq _).add (Z.mul (((X.mul ⟨he.1, rfl⟩).add (Y.mul ⟨hf.1, rfl⟩)).add (H.mul ⟨hk.1, rfl⟩)))).2.trans (by ring)
         | exact ((show _ from ⟨hc.2.1, rfl⟩ : c.y.Eq _).add (Z.mul (((X.mul ⟨he.2.1, rfl⟩).add (Y.mul ⟨hf.2.1, rfl⟩)).add (H.mul ⟨hk.2.1, rfl⟩)))).2.trans (by ring)
         | exact ((show _ from ⟨hc.2.2, rfl⟩ : c.z.Eq _).add (Z.mul (((X.mul ⟨he.2.2, rfl⟩).add (Y.mul ⟨hf.2.2, rfl⟩)).add (H.mul ⟨hk.2.2, rfl⟩)))).2.trans (by ring)
+
+/-- What `backsAt` gives is at the cosine it is asked of, and on the circle. -/
+theorem backsAt_sound {p q c : Surd} {twice : Bool} (hc : c.Fit) {L : List (Turn × Bool)} (h : backsAt p q c twice = some L) :
+    ∀ e ∈ L, e.1.1 = c ∧ e.1.2.Fit ∧ c.val ^ 2 + e.1.2.val ^ 2 = 1 := by
+  have C : c.Eq c.val := ⟨hc, rfl⟩
+  have U := Swing.one_eq.sub (C.mul C)
+  unfold backsAt at h
+  split at h
+  · cases h; simp
+  · cases hr : (1 - c * c).root? with
+    | none => rw [hr] at h; cases h
+    | some s =>
+      obtain ⟨fs, vs, d0⟩ := Surd.root_spec U.1 hr
+      rw [U.2] at vs d0
+      have s2 : s.val ^ 2 = 1 - c.val * c.val := by rw [vs, Real.sq_sqrt d0]
+      rw [hr] at h
+      simp only [Option.bind_eq_bind, Option.bind] at h
+      split at h
+      · have both : ∀ e ∈ [((c, s), twice), ((c, -s), twice)], e.1.1 = c ∧ e.1.2.Fit ∧ c.val ^ 2 + e.1.2.val ^ 2 = 1 := by
+          intro e m; simp at m
+          rcases m with rfl | rfl
+          · exact ⟨rfl, fs, by linarith⟩
+          · exact ⟨rfl, (Surd.neg_fit fs).1, by rw [Surd.val_neg]; linarith⟩
+        cases twice <;> simp only [Bool.false_eq_true, if_false, if_true] at h
+        · cases h; exact both
+        · split at h <;> cases h
+          · exact both
+          · simp
+      · rename_i z
+        have s0 : s.val = 0 := (Surd.isZero_spec fs).1 (by simpa using z)
+        have zero : ∀ e, e = ((c, (0 : Surd)), true) → e.1.1 = c ∧ e.1.2.Fit ∧ c.val ^ 2 + e.1.2.val ^ 2 = 1 := by
+          rintro e rfl; exact ⟨rfl, Poly.fit_zero, by rw [Poly.val_zero]; nlinarith⟩
+        split at h <;> cases h <;> intro e m <;> split at m <;> simp at m <;> exact zero e m
+
+/-- **`Along.backs` gives turns where the crossing's two roots are one**: each on the circle, at a cosine where what is under
+the root is nothing. -/
+theorem backs_sound {a : Along} (ha : a.Fit) {l : List (Turn × Bool)} (h : a.backs = some l) :
+    ∀ e ∈ l, e.1.1.Fit ∧ e.1.2.Fit ∧ e.1.1.val ^ 2 + e.1.2.val ^ 2 = 1 ∧ a.underAt e.1.1.val = 0 := by
+  obtain ⟨c0, kk, e0, f0, mean, root, flare⟩ := a
+  rcases root with _ | ⟨p, q, r⟩
+  · unfold Along.backs at h; cases h; simp
+  obtain ⟨fp, fq, fr⟩ := ha.2.2.2.2.2.2.2.2.2.2.1 p q r rfl
+  have P : p.Eq p.val := ⟨fp, rfl⟩
+  have Q : q.Eq q.val := ⟨fq, rfl⟩
+  have R : r.Eq r.val := ⟨fr, rfl⟩
+  have fine : ∀ {c : Surd} {tw : Bool} {L : List (Turn × Bool)}, c.Fit → p.val * c.val * c.val + q.val * c.val + r.val = 0 →
+      backsAt p q c tw = some L → ∀ e ∈ L, e.1.1.Fit ∧ e.1.2.Fit ∧ e.1.1.val ^ 2 + e.1.2.val ^ 2 = 1 ∧
+        Along.underAt ⟨c0, kk, e0, f0, mean, some (p, q, r), flare⟩ e.1.1.val = 0 := by
+    intro c tw L hc z hb e m
+    obtain ⟨e1, fe, u⟩ := backsAt_sound hc hb e m
+    rw [e1]; exact ⟨hc, fe, u, by simpa [Along.underAt] using z⟩
+  dsimp only [Along.backs] at h
+  split at h
+  · rename_i p0
+    have p0' : p.val = 0 := (Surd.isZero_spec fp).1 (by simpa using p0)
+    split at h
+    · cases h; simp
+    · rename_i q0
+      have q0' : q.val ≠ 0 := fun e => q0 (by rw [(Surd.isZero_spec fq).2 e])
+      have Cv := R.neg.div Q
+      try dsimp only at h
+      cases hb : backsAt p q (-r / q) false with
+      | none => rw [hb] at h; cases h
+      | some L =>
+        rw [hb] at h; cases h
+        exact fine Cv.1 (by rw [Cv.2, p0']; field_simp; ring) hb
+  · rename_i p0
+    have p0' : p.val ≠ 0 := fun e => p0 (by rw [(Surd.isZero_spec fp).2 e])
+    have Dv := (Q.mul Q).sub (((eqNat 4).mul P).mul R)
+    split at h
+    · cases h; simp
+    · split at h
+      · rename_i d0
+        have d0' : q.val * q.val - 4 * p.val * r.val = 0 := by rw [← Dv.2]; exact (Surd.isZero_spec Dv.1).1 (by simpa using d0)
+        have Cv := Q.neg.div ((eqNat 2).mul P)
+        try dsimp only at h
+        cases hb : backsAt p q (-q / (2 * p)) true with
+        | none => rw [hb] at h; cases h
+        | some L =>
+          rw [hb] at h; cases h
+          refine fine Cv.1 ?_ hb
+          rw [Cv.2]
+          have : p.val * (-q.val / (2 * p.val)) * (-q.val / (2 * p.val)) + q.val * (-q.val / (2 * p.val)) + r.val =
+            -(q.val * q.val - 4 * p.val * r.val) / (4 * p.val) := by field_simp; ring
+          rw [this, d0']; simp
+      · try dsimp only at h
+        cases hrt : (q * q - 4 * p * r).root? with
+        | none => rw [hrt] at h; cases h
+        | some rt =>
+          obtain ⟨frt, vrt, dd⟩ := Surd.root_spec Dv.1 hrt
+          rw [Dv.2] at vrt dd
+          have rt2 : rt.val ^ 2 = q.val * q.val - 4 * p.val * r.val := by rw [vrt, Real.sq_sqrt dd]
+          rw [hrt] at h
+          simp only [bind, Option.bind] at h
+          have one : ∀ (sg : ℝ) (x : Surd), x.Eq ((-q.val + sg * rt.val) / (2 * p.val)) → sg ^ 2 = 1 →
+              p.val * x.val * x.val + q.val * x.val + r.val = 0 := by
+            intro sg x hx s1
+            rw [hx.2]
+            have : p.val * ((-q.val + sg * rt.val) / (2 * p.val)) * ((-q.val + sg * rt.val) / (2 * p.val)) +
+              q.val * ((-q.val + sg * rt.val) / (2 * p.val)) + r.val =
+                (sg ^ 2 * rt.val ^ 2 - (q.val * q.val - 4 * p.val * r.val)) / (4 * p.val) := by field_simp; ring
+            rw [this, s1, rt2]; simp
+          have RT : rt.Eq rt.val := ⟨frt, rfl⟩
+          have X1 := (Q.neg.add RT).div ((eqNat 2).mul P)
+          have X2 := (Q.neg.sub RT).div ((eqNat 2).mul P)
+          cases h1 : backsAt p q ((-q + rt) / (2 * p)) false with
+          | none => rw [h1] at h; cases h
+          | some L1 =>
+            cases h2 : backsAt p q ((-q - rt) / (2 * p)) false with
+            | none => rw [h1, h2] at h; cases h
+            | some L2 =>
+              rw [h1, h2] at h; cases h
+              intro e m
+              rcases List.mem_append.1 m with m | m
+              · exact fine X1.1 (one 1 _ (by convert X1 using 2; ring) (by norm_num)) h1 e m
+              · exact fine X2.1 (one (-1) _ (by convert X2 using 2; ring) (by norm_num)) h2 e m
+
+theorem eqTo {x : Surd} {v w : ℝ} (h : x.Eq v) (e : v = w) : x.Eq w := ⟨h.1, h.2.trans e⟩
+
+/-- Within a half turn, `backsAt` gives both turns at its cosine, once of the cosine, or twice where `p > 0`. -/
+theorem backsAt_complete {p q c : Surd} {tw : Bool} (hc : c.Fit) (hp : p.Fit) {L : List (Turn × Bool)}
+    (h : backsAt p q c tw = some L) (c1 : c.val ^ 2 < 1) (ht : tw = true → 0 < p.val) {s : ℝ} (hs : c.val ^ 2 + s ^ 2 = 1) :
+    ∃ e ∈ L, e.1.1 = c ∧ e.1.2.val = s := by
+  have C : c.Eq c.val := ⟨hc, rfl⟩
+  have U := Swing.one_eq.sub (C.mul C)
+  have lo : -1 < c.val := by nlinarith
+  have hi : c.val < 1 := by nlinarith
+  unfold backsAt at h
+  split at h
+  · rename_i k
+    exfalso
+    simp only [Bool.or_eq_true, decide_eq_true_eq] at k
+    rcases k with k | k
+    · rw [Surd.Eq.pos_iff (C.sub Swing.one_eq)] at k; linarith
+    · rw [Surd.Eq.neg_iff (C.add Swing.one_eq)] at k; linarith
+  · cases hr : (1 - c * c).root? with
+    | none => rw [hr] at h; cases h
+    | some s0 =>
+      obtain ⟨fs, vs, d0⟩ := Surd.root_spec U.1 hr
+      rw [U.2] at vs d0
+      have pos : 0 < s0.val := by rw [vs]; exact Real.sqrt_pos.2 (by nlinarith)
+      have s2 : s0.val ^ 2 = 1 - c.val * c.val := by rw [vs, Real.sq_sqrt d0]
+      have either : s = s0.val ∨ s = -s0.val := by
+        have : (s - s0.val) * (s + s0.val) = 0 := by nlinarith
+        rcases mul_eq_zero.1 this with e | e
+        · left; linarith
+        · right; linarith
+      rw [hr] at h
+      simp only [bind, Option.bind] at h
+      have nz : (!s0.isZero) = true := by
+        simp only [Bool.not_eq_eq_eq_not, Bool.not_true]
+        exact Bool.eq_false_iff.2 fun z => by rw [(Surd.isZero_spec fs).1 z] at pos; exact lt_irrefl 0 pos
+      rw [if_pos nz] at h
+      have pick : ∀ tw' : Bool, ∃ e ∈ ([((c, s0), tw'), ((c, -s0), tw')] : List (Turn × Bool)), e.1.1 = c ∧ e.1.2.val = s := by
+        intro tw'
+        rcases either with e | e
+        · exact ⟨((c, s0), tw'), by simp, rfl, e.symm⟩
+        · exact ⟨((c, -s0), tw'), by simp, rfl, by rw [Surd.val_neg, e]⟩
+      cases tw
+      · simp only [Bool.false_eq_true, if_false] at h; cases h; exact pick false
+      · have : p.sign > 0 := (show p.Eq p.val from ⟨hp, rfl⟩).pos_iff.2 (ht rfl)
+        simp only [if_true, this, decide_true] at h; cases h; exact pick true
+
+/-- **`Along.backs` leaves out no turn within a half turn where the two roots are one and it goes on**: where what is under the
+root is nothing once of the cosine, or twice where it grows on both sides (`p > 0`), both turns at that cosine are given. -/
+theorem backs_complete {a : Along} (ha : a.Fit) {l : List (Turn × Bool)} (h : a.backs = some l) {p q r : Surd}
+    (hr : a.root = some (p, q, r)) {x s : ℝ} (hs : x ^ 2 + s ^ 2 = 1) (s0 : s ≠ 0) (z : a.underAt x = 0)
+    (pq : p.val ≠ 0 ∨ q.val ≠ 0) (simple : 2 * p.val * x + q.val ≠ 0 ∨ 0 < p.val) :
+    ∃ e ∈ l, e.1.1.val = x ∧ e.1.2.val = s := by
+  obtain ⟨c0, kk, e0, f0, mean, root, flare⟩ := a
+  cases hr
+  obtain ⟨fp, fq, fr⟩ := ha.2.2.2.2.2.2.2.2.2.2.1 p q r rfl
+  have P : p.Eq p.val := ⟨fp, rfl⟩
+  have Q : q.Eq q.val := ⟨fq, rfl⟩
+  have R : r.Eq r.val := ⟨fr, rfl⟩
+  have zx : p.val * x * x + q.val * x + r.val = 0 := by simpa [Along.underAt] using z
+  have x1 : x ^ 2 < 1 := by have := pow_pos (lt_of_le_of_ne (sq_nonneg s) (Ne.symm (pow_ne_zero 2 s0))) 1; nlinarith
+  -- Once one of the cosines `backsAt` is asked of is `x`:
+  have got : ∀ {c : Surd} {tw : Bool} {L : List (Turn × Bool)}, c.Eq x → (tw = true → 0 < p.val) → backsAt p q c tw = some L →
+      ∃ e ∈ L, e.1.1.val = x ∧ e.1.2.val = s := by
+    intro c tw L hc ht hb
+    obtain ⟨e, m, e1, e2⟩ := backsAt_complete hc.1 fp hb (by rw [hc.2]; exact x1) ht (by rw [hc.2]; exact hs)
+    exact ⟨e, m, by rw [e1, hc.2], e2⟩
+  dsimp only [Along.backs] at h
+  split at h
+  · rename_i p0
+    have p0' : p.val = 0 := (Surd.isZero_spec fp).1 (by simpa using p0)
+    have q0' : q.val ≠ 0 := pq.resolve_left (by simpa using p0')
+    have qz : q.isZero = false := Bool.eq_false_iff.2 fun e => q0' ((Surd.isZero_spec fq).1 e)
+    rw [if_neg (by simp [qz])] at h
+    cases hb : backsAt p q (-r / q) false with
+    | none => rw [hb] at h; cases h
+    | some L =>
+      rw [hb] at h; cases h
+      refine got (eqTo (R.neg.div Q) ?_) (by simp) hb
+      rw [p0'] at zx; field_simp; linarith
+  · rename_i p0
+    have p0' : p.val ≠ 0 := fun e => p0 (by rw [(Surd.isZero_spec fp).2 e])
+    have Dv := (Q.mul Q).sub (((eqNat 4).mul P).mul R)
+    have dsq : q.val * q.val - 4 * p.val * r.val = (2 * p.val * x + q.val) ^ 2 := by linear_combination (-4 * p.val) * zx
+    split at h
+    · rename_i k; exfalso
+      rw [Dv.neg_iff, dsq] at k; nlinarith [sq_nonneg (2 * p.val * x + q.val)]
+    · split at h
+      · rename_i d0
+        have d0' : (2 * p.val * x + q.val) ^ 2 = 0 := by
+          rw [← dsq, ← Dv.2]; exact (Surd.isZero_spec Dv.1).1 (by simpa using d0)
+        have lin : 2 * p.val * x + q.val = 0 := pow_eq_zero_iff (n := 2) (by norm_num) |>.1 d0'
+        cases hb : backsAt p q (-q / (2 * p)) true with
+        | none => rw [hb] at h; cases h
+        | some L =>
+          rw [hb] at h; cases h
+          refine got (eqTo (Q.neg.div ((eqNat 2).mul P)) ?_) (fun _ => simple.resolve_left (by simp [lin])) hb
+          field_simp; linarith
+      · cases hrt : (q * q - 4 * p * r).root? with
+        | none => rw [hrt] at h; cases h
+        | some rt =>
+          obtain ⟨frt, vrt, dd⟩ := Surd.root_spec Dv.1 hrt
+          rw [Dv.2, dsq, Real.sqrt_sq_eq_abs] at vrt
+          have RT : rt.Eq rt.val := ⟨frt, rfl⟩
+          rw [hrt] at h
+          simp only [bind, Option.bind] at h
+          cases h1 : backsAt p q ((-q + rt) / (2 * p)) false with
+          | none => rw [h1] at h; cases h
+          | some L1 =>
+            cases h2 : backsAt p q ((-q - rt) / (2 * p)) false with
+            | none => rw [h1, h2] at h; cases h
+            | some L2 =>
+              rw [h1, h2] at h; cases h
+              rcases abs_choice (2 * p.val * x + q.val) with e | e <;> rw [e] at vrt
+              · obtain ⟨e, m, e1⟩ := got (eqTo ((Q.neg.add RT).div ((eqNat 2).mul P)) (by rw [vrt]; field_simp; ring)) (by simp) h1
+                exact ⟨e, List.mem_append_left _ m, e1⟩
+              · obtain ⟨e, m, e1⟩ := got (eqTo ((Q.neg.sub RT).div ((eqNat 2).mul P)) (by rw [vrt]; field_simp; ring)) (by simp) h2
+                exact ⟨e, List.mem_append_right _ m, e1⟩
 
 end LeanKernel

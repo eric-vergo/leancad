@@ -228,28 +228,31 @@ def Along.box (a : Along) : Box :=
     | some h => ((V3.of a.e).smul one + (V3.of a.f).smul one + (V3.of a.k).smul (of h)).smul z
   ⟨(v.x.lo, v.y.lo, v.z.lo), (v.x.hi, v.y.hi, v.z.hi)⟩
 
-/-- The turns where its two roots are one: where it turns back from the one to the other (`false`), or where they cross (`true`).
-What is under the root is of the cosine alone, so these are where a quadratic in it is nothing; at a cosine of 1 or -1 a root of
-it once is one twice of the angle. A turn where the crossing is that point alone is left out. None where the numbers are too long. -/
+/-- Where what is under a crossing's root, `p c² + q c + r` in the cosine `c`, is nothing at `c`, once or twice of the cosine:
+the turns there, where it turns back from the one root to the other (`false`) or where they cross (`true`). At a cosine of 1
+or -1 a root of it once is one twice of the angle: one where it goes on on both sides; none where neither, the crossing that
+point alone. -/
+def backsAt (p q c : Surd) (twice : Bool) : Option (List (Turn × Bool)) := do
+  if (c - 1).sign > 0 || (c + 1).sign < 0 then return []
+  let s ← (1 - c * c).root?
+  if !s.isZero then
+    return if twice then (if p.sign > 0 then [((c, s), true), ((c, -s), true)] else []) else [((c, s), false), ((c, -s), false)]
+  -- (Within, the cosine is below 1 or above -1.)
+  let rising := if twice then p.sign > 0 else (2 * p * c + q).sign * c.sign < 0
+  return if rising then [((c, (0 : Surd)), true)] else []
+
+/-- The turns where its two roots are one (`backsAt`), what is under the root being of the cosine alone: where a quadratic in it
+is nothing. None where the numbers are too long. -/
 def Along.backs (a : Along) : Option (List (Turn × Bool)) := do
   let some (p, q, r) := a.root | some []
-  -- (At a root `c`, once or twice of the cosine: whether it goes on on both sides, or on neither.)
-  let at_ := fun (c : Surd) (twice : Bool) => (do
-    if (c - 1).sign > 0 || (c + 1).sign < 0 then return []
-    let s ← (1 - c * c).root?
-    if !s.isZero then
-      return if twice then (if p.sign > 0 then [((c, s), true), ((c, -s), true)] else []) else [((c, s), false), ((c, -s), false)]
-    -- (Within, the cosine is below 1 or above -1.)
-    let rising := if twice then p.sign > 0 else (2 * p * c + q).sign * c.sign < 0
-    return if rising then [((c, (0 : Surd)), true)] else [] : Option (List (Turn × Bool)))
   if p.isZero then
     if q.isZero then return []
-    return ← at_ (-r / q) false
+    return ← backsAt p q (-r / q) false
   let disc := q * q - 4 * p * r
   if disc.sign < 0 then return []
-  if disc.isZero then return ← at_ (-q / (2 * p)) true
+  if disc.isZero then return ← backsAt p q (-q / (2 * p)) true
   let root ← disc.root?
-  return (← at_ ((-q + root) / (2 * p)) false) ++ (← at_ ((-q - root) / (2 * p)) false)
+  return (← backsAt p q ((-q + root) / (2 * p)) false) ++ (← backsAt p q ((-q - root) / (2 * p)) false)
 
 /-- The turn from `a` to `b`. -/
 def turnFrom {α : Type} [Add α] [Sub α] [Mul α] (a b : α × α) : α × α :=
