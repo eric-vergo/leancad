@@ -2,6 +2,8 @@ always make sure kernel features like fillets and chamfers etc.. are only implem
 
 use lean to prove features and maximize the reliability and flexibilty of features.
 
+always search for existing lean code we can copy or rewrite (Mathlib, other Lean projects on GitHub, other provers' libraries to port) rather than invent it ourselves. Only if none exists should we invent. Keep the licence and say where copied code came from.
+
 use the minimum amount of code needed to get the maximum flexibility, usefulness and performance.
 
 always use the smarter way that is better in the long run than the easier way that is quicker to do. even if it takes more work.
