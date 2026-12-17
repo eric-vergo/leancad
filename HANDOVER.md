@@ -245,6 +245,12 @@ Done 2026-12-17: `Curve.crossed` (`Along.lean`), and since then no case keeps a 
 
    Now (after the saddle's hyperbolas and parabolas, and a plane's hyperbola on a cone with a root within a root, were told
    exactly): 197 times, all of them a torus with a plane (77), a cylinder (87), a ball (12), a cone (16) or a torus (5).
+   Why a box test cannot stand in for the tracer (tried 2026-12-17): over each face's box, halved up to 12 times, one of the
+   two surfaces of one sign, the box out of the faces' planes, or the recipe (by three-valued sides of all the others) not
+   hanging on both, clears only 59 of the 197. The others run where five to eight other surfaces of a rounded recipe are
+   still open in every box left (250 boxes at 10 halvings for a plane and a ring of radii 2 and 1 by a slanting wall). So the
+   traced arcs are real candidates, dropped only by `usesAt` at their points; to be rid of the tracer the crossings with a
+   ring must be told exactly, as curves of the fourth degree with corners in `Alg`.
    Before that (2026-12-17, counted by a `dbgTrace` at the call in `Brep.lean`, all cases): 221 times, none
    in error, and **no case keeps a traced edge** in its body (`b.edges` with `.traced`: 0 of 490). By kind: a plane and a torus
    77, a cylinder and a torus 87, a torus and a sphere 12, a cone and a torus 16, two tori 5, a cone and a plane 16, a plane
