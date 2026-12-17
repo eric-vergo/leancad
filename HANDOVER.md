@@ -218,6 +218,27 @@ allows the whole boat 2e-5.
    `swept/tumbling-benchy` is locked until it passes.
 9. Then the timeouts, the refusals and the cases not written.
 
+### Taking the tracer off the tested path (issue #10)
+
+Measured 2026-12-17, with a trace on each call of `traced` (`Brep.lean`), the cases on one worker:
+
+- 36 of the 490 cases call the tracer. 20 of them keep no traced edge: the torus crossings of the fillets
+  (plane, cylinder or sphere with a torus), where the tracer only tells that nothing crosses within the faces.
+- The 16 that keep traced edges are all a cylinder or cone with a quadric: the Viviani cases, crossed, grazing and
+  tangent cylinders, `plate-cross-drilled-through-its-holes`, `skew-cylinders-united`, `offset-hole-sphere`, the
+  saddle drums.
+
+So a curve kind for the crossing of a cylinder or cone with a quadric, exact, would take every kept traced edge
+off floating point. The plan, by what is there already:
+
+1. The parameter: `t = tan(θ/2)` about the axis, and which root. The height is a root of a quadratic in it, its
+   numbers polynomials in `t` (as `Along`, which already measures these exactly, with the walk proved).
+2. Where it meets a third surface: the resultant in `t` of the two, by `Alg` (exact count and order), the shared
+   root picked out as `Conic.meet` does (`Proofs/Meet.lean`). As `Surf.meetsRound` does for circles.
+3. In `Brep.lean`'s parts, cuts compared by their numbers, as for circles, not by `Tol.corner`; the sides
+   at a part's middle at a rational `t` on the right root.
+4. Then the torus crossings, where the tracer only tells there is nothing: the same resultant, of degree four.
+
 ### For speed
 
 Last profiled in sweeps: `Net2.at_`, `Strand.cut`, `Strand.onto`. The user passed on a workflow for closed forms, not

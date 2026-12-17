@@ -4,6 +4,7 @@ meets a further surface.
 -/
 import LeanKernel.Trace
 import LeanKernel.Alg
+import LeanKernel.Along
 namespace LeanKernel
 
 inductive Curve where
@@ -25,14 +26,6 @@ inductive Curve where
   /-- One of the arcs two surfaces share, where it is none of these. -/
   | traced (g : Arc)
 deriving BEq, DecidableEq, Repr, Inhabited
-
-abbrev Res := Except String
-
-/-- A root that is needed exactly, or the reason there is none. -/
-def rootOf (what : String) (x : Surd) : Res Surd :=
-  match x.root? with
-  | some r => .ok r
-  | none => .error s!"{what}: the root of {x}, which is below zero or of numbers too long"
 
 /-- An ellipse's half axes, the longer first: two ways of it taken square to each other, and turned the same way. -/
 def squared (u w : P3) : Res (P3 × P3) := do
