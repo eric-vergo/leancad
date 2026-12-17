@@ -243,8 +243,16 @@ Done 2026-12-17: `Curve.crossed` (`Along.lean`), and since then no case keeps a 
    `Trace`, `Step`, `Fit`, `Brep`, `Curve`, `Tol` and `Measure` name floats. `Net` and the sweeps, lofts, moulds and rolls on
    sheets are not on it: no case's recipe is anything but surfaces (`Solid.prim`), and the bench imports none of them.
 
-   What is traced now (2026-12-17), over all brep-bench cases: 101 times, of which 45 a plane along a torus's axis, 55 a
-   cylinder and a torus, 1 two tori. Only traced curves still take floats on the measured path (`sideNear`, `outward`,
+   What is traced now (2026-12-17, counted again by a `dbgTrace` at the call in `Brep.lean`, all cases): 221 times, none
+   in error, and **no case keeps a traced edge** in its body (`b.edges` with `.traced`: 0 of 490). By kind: a plane and a torus
+   77, a cylinder and a torus 87, a torus and a sphere 12, a cone and a torus 16, two tori 5, a cone and a plane 16, a plane
+   and a saddle 8. So what is followed is thrown away after: the curve misses the faces. E.g. `saddleDrum`'s saddle is
+   `z = 10 + xy/8` over a drum of radius 8, so `|xy| ≤ 32` on it, and its planes `z = 0, 15, 20` meet it where `xy = -80, 40,
+   80`: hyperbolas outside the drum, which the tracer follows inside the places' boxes. The exact way to drop these is to have
+   the curves exactly (hyperbolas and parabolas of a plane with a cone or a saddle; the torus's below), so that the exact
+   meetings with the other edges find nothing; the attribution to cases fails by `dbgTrace`, as the bench's solids are made
+   as the module starts, so match a call's surfaces against the cases' sources instead.
+   Before (counted otherwise): 101 times, of which 45 a plane along a torus's axis, 55 a cylinder and a torus, 1 two tori. Only traced curves still take floats on the measured path (`sideNear`, `outward`,
    `ownSheet`, `usesNear`); the rest of the floats there write STEP (`Coedge.trail`, `crossedSweep`).
    - A plane along a torus's axis is an `Along` with no `e`: by the tube's angle `φ`, `z = r sin φ` along the axis, the
      plane's distance `K` from the axis across, and `w = ±√((R + r cos φ)² - K²)` along the plane; but `Along.place` and the
