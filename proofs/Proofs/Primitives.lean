@@ -150,4 +150,154 @@ theorem cylinder_holds : cylinder := by
     obtain ⟨h1, h2, h3⟩ := key.2 ⟨t, ht, by linarith, by linarith⟩
     exact ⟨by linarith, by linarith, by linarith⟩
 
+/-- A frustum's cone and end planes, in the squared distance `d` from its start, the length `h` along its axis times the
+axis's length, and that length squared `S2`: inside the cone from its tip at `R / (R - S)` of the way, and between the
+planes, just where some foot at the fraction `t` of the way is at most `R + t (S - R)` away. -/
+theorem cone_core (d h S2 R S G P : ℝ) (Sp : 0 < S2) (RS : S < R) (S0 : 0 ≤ S) (eG : G = R / (R - S) * S2 - h)
+    (eP : P = d - 2 * (R / (R - S)) * h + (R / (R - S)) ^ 2 * S2 - (1 + (R - S) * (R - S) / S2) / S2 * (G * G)) :
+    (0 ≤ G ∧ P ≤ 0 ∧ h ≤ S2 ∧ 0 ≤ h) ↔
+    ∃ t ∈ Icc (0 : ℝ) 1, h - t * S2 = 0 ∧ d - 2 * t * h + t ^ 2 * S2 ≤ (R + t * (S - R)) ^ 2 := by
+  subst eG eP
+  have D : 0 < R - S := sub_pos.2 RS
+  have l1 : 1 ≤ R / (R - S) := (one_le_div D).2 (by linarith)
+  -- With the foot `τ = h / S2`, the cone's test is the distance from the axis against the radius there.
+  have e : ∀ τ, h = τ * S2 →
+      d - 2 * (R / (R - S)) * h + (R / (R - S)) ^ 2 * S2 - (1 + (R - S) * (R - S) / S2) / S2 *
+        ((R / (R - S) * S2 - h) * (R / (R - S) * S2 - h)) = (d - 2 * τ * h + τ ^ 2 * S2) - (R + τ * (S - R)) ^ 2 := by
+    intro τ ht; subst ht; field_simp; ring
+  constructor
+  · rintro ⟨-, k, hi, lo⟩
+    refine ⟨h / S2, ⟨div_nonneg lo Sp.le, (div_le_one Sp).2 hi⟩, by field_simp; ring, ?_⟩
+    have := e (h / S2) (by field_simp)
+    linarith
+  · rintro ⟨t, ⟨t0, t1⟩, ht, k⟩
+    have ht' : h = t * S2 := by linarith
+    refine ⟨?_, by rw [e t ht']; linarith, by rw [ht']; nlinarith, by rw [ht']; exact mul_nonneg t0 Sp.le⟩
+    rw [ht']; nlinarith
+
+/-- A point is inside a cone, or on it, just where it is on the side its axis points to from the tip and within the
+cone's slope of the axis. -/
+theorem sideAt_cone_nonpos (c a : P3) (k2 : Surd) (p : V3 ℝ) :
+    (Surf.cone c a k2).sideAt p ≤ 0 ↔ ¬ (V3.of a : V3 ℝ).dot (p - V3.of c) < 0 ∧ (Surf.cone c a k2).poly p ≤ 0 := by
+  rw [show (Surf.cone c a k2).sideAt p = if (V3.of a : V3 ℝ).dot (p - V3.of c) < 0 then 1
+    else SignType.sign ((Surf.cone c a k2).poly p) from rfl]
+  split_ifs with h
+  · simp [h]
+  · simp [h, sign_nonpos_iff]
+
+/-- The frustum's solid, its radii in order, is the frustum's points. -/
+theorem frustum_prim (p q : P3) (r s : Surd) (b : Option Box) (hp : p.Fit) (hq : q.Fit) (hr : r.Fit) (hs : s.Fit)
+    (RS : s.val < r.val) (S0 : 0 ≤ s.val) (A0 : (q - p).isZero = false) :
+    (Solid.prim [(Surf.cone (p + V3.smul (r / (r - s)) (q - p)) (-(q - p)) ((r - s) * (r - s) / V3.dot (q - p) (q - p)),
+        false), (Surf.plane (q - p) (V3.dot (q - p) q), false), (Surf.plane (-(q - p)) (-V3.dot (q - p) p), false)]
+        b).body =
+      {x | ∃ t ∈ Icc 0 1, dot (x - pt p - t • (pt q - pt p)) (pt q - pt p) = 0 ∧
+        dist2 x (pt p + t • (pt q - pt p)) ≤ (r.val + t * (s.val - r.val)) ^ 2} := by
+  have ha : (q - p).Fit := fit_sub3 hq hp
+  have hd := fit_dot ha ha
+  have hrs := (Surd.sub_fit hr hs).1
+  have hl := Surd.div_spec hr hrs
+  have hk := Surd.div_spec (Surd.mul_fit hrs hrs).1 hd
+  ext x
+  simp only [Solid.body, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, Bool.false_eq_true,
+    ↓reduceIte, sideAt_cone_nonpos, sideAt_plane_nonpos, Set.mem_ofPred_eq, Surf.poly]
+  have hn : (-(q - p)).Fit := fit_neg3 ha
+  have one : (1 : Surd).Fit := Surd.fit_ofRat _
+  have o : (1 : Surd).val = 1 := by show (Surd.ofRat _).val = _; rw [Surd.val_ofRat]; norm_num
+  have hF := Surd.div_spec (Surd.add_fit one hk.1).1 (fit_dot hn hn)
+  have nn : (V3.dot (-(q - p)) (-(q - p))).val = (V3.dot (q - p) (q - p)).val := by
+    rw [real_dot hn hn, real_dot ha ha, real_neg3]; simp only [V3.dot]; ring
+  have A1 : (q.x.val - p.x.val) * (q.x.val - p.x.val) + (q.y.val - p.y.val) * (q.y.val - p.y.val) +
+      (q.z.val - p.z.val) * (q.z.val - p.z.val) ≠ 0 := by
+    intro e
+    have z := (isZero_dot ha).2 (by rw [real_sub3]; exact e)
+    rw [A0] at z; exact Bool.false_ne_true z
+  have Sp : 0 < (q.x.val - p.x.val) * (q.x.val - p.x.val) + (q.y.val - p.y.val) * (q.y.val - p.y.val) +
+      (q.z.val - p.z.val) * (q.z.val - p.z.val) := by
+    have n0 := mul_self_nonneg (q.x.val - p.x.val)
+    have n1 := mul_self_nonneg (q.y.val - p.y.val)
+    have n2 := mul_self_nonneg (q.z.val - p.z.val)
+    exact lt_of_le_of_ne (by linarith) (Ne.symm A1)
+  rw [show (Arith.of ((1 + (r - s) * (r - s) / V3.dot (q - p) (q - p)) / V3.dot (-(q - p)) (-(q - p))) : ℝ) =
+      ((1 + (r - s) * (r - s) / V3.dot (q - p) (q - p)) / V3.dot (-(q - p)) (-(q - p))).val from rfl, hF.2, nn,
+    Surd.val_add, o, hk.2, Surd.val_mul hrs.real hrs.real, Surd.val_sub, real_dot ha ha, real_dot ha hq, Surd.val_neg,
+    real_dot ha hp]
+  have sx : ∀ a b : V3 ℝ, (a - b).x = a.x - b.x := fun _ _ => rfl
+  have sy : ∀ a b : V3 ℝ, (a - b).y = a.y - b.y := fun _ _ => rfl
+  have sz : ∀ a b : V3 ℝ, (a - b).z = a.z - b.z := fun _ _ => rfl
+  have tx : ∀ a b : P3, (a - b).x = a.x - b.x := fun _ _ => rfl
+  have ty : ∀ a b : P3, (a - b).y = a.y - b.y := fun _ _ => rfl
+  have tz : ∀ a b : P3, (a - b).z = a.z - b.z := fun _ _ => rfl
+  have ux : ∀ a b : P3, (a + b).x = a.x + b.x := fun _ _ => rfl
+  have uy : ∀ a b : P3, (a + b).y = a.y + b.y := fun _ _ => rfl
+  have uz : ∀ a b : P3, (a + b).z = a.z + b.z := fun _ _ => rfl
+  have nx : ∀ a : P3, (-a).x = -a.x := fun _ => rfl
+  have ny : ∀ a : P3, (-a).y = -a.y := fun _ => rfl
+  have nz : ∀ a : P3, (-a).z = -a.z := fun _ => rfl
+  have lv := hl.2
+  have mx : (r / (r - s) * (q.x - p.x)).val = r.val / (r.val - s.val) * (q.x.val - p.x.val) := by
+    rw [Surd.val_mul hl.1.real (show (q.x - p.x).Real from ha.1.real), lv, Surd.val_sub, Surd.val_sub]
+  have my : (r / (r - s) * (q.y - p.y)).val = r.val / (r.val - s.val) * (q.y.val - p.y.val) := by
+    rw [Surd.val_mul hl.1.real (show (q.y - p.y).Real from ha.2.1.real), lv, Surd.val_sub, Surd.val_sub]
+  have mz : (r / (r - s) * (q.z - p.z)).val = r.val / (r.val - s.val) * (q.z.val - p.z.val) := by
+    rw [Surd.val_mul hl.1.real (show (q.z - p.z).Real from ha.2.2.real), lv, Surd.val_sub, Surd.val_sub]
+  simp only [V3.real, V3.of, V3.at_, V3.dot, V3.smul, Arith.of, sx, sy, sz, ux, uy, uz, nx, ny, nz, mx, my,
+    mz, Surd.val_add, Surd.val_neg, tx, ty, tz, Surd.val_sub]
+  simp only [dot, dist2, Fin.sum_univ_three, Pi.sub_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul, pt,
+    Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons]
+  have core := fun G P => cone_core
+    ((x 0 - p.x.val) * (x 0 - p.x.val) + (x 1 - p.y.val) * (x 1 - p.y.val) + (x 2 - p.z.val) * (x 2 - p.z.val))
+    ((q.x.val - p.x.val) * (x 0 - p.x.val) + (q.y.val - p.y.val) * (x 1 - p.y.val) + (q.z.val - p.z.val) * (x 2 - p.z.val))
+    _ r.val s.val G P Sp RS S0
+  constructor
+  · rintro ⟨⟨h0, h1⟩, h2, h3⟩
+    obtain ⟨t, ht, e, k⟩ := (core _ _ (by ring) (by ring)).1 ⟨not_lt.1 h0, h1, by linarith, by linarith⟩
+    exact ⟨t, ht, by linarith, by linarith⟩
+  · rintro ⟨t, ht, e, k⟩
+    obtain ⟨h0, h1, h2, h3⟩ := (core _ _ rfl rfl).2 ⟨t, ht, by linarith, by linarith⟩
+    exact ⟨⟨not_lt.2 (by linear_combination h0), by linear_combination h1⟩, by linarith, by linarith⟩
+
+/-- A frustum is the same set from its other end, the fraction along it counted back. -/
+theorem frustum_swap (P Q : R3) (R S : ℝ) :
+    {x : R3 | ∃ t ∈ Icc (0 : ℝ) 1, dot (x - Q - t • (P - Q)) (P - Q) = 0 ∧
+      dist2 x (Q + t • (P - Q)) ≤ (S + t * (R - S)) ^ 2} =
+    {x | ∃ t ∈ Icc (0 : ℝ) 1, dot (x - P - t • (Q - P)) (Q - P) = 0 ∧
+      dist2 x (P + t • (Q - P)) ≤ (R + t * (S - R)) ^ 2} := by
+  have m : ∀ t : ℝ, t ∈ Icc (0 : ℝ) 1 → 1 - t ∈ Icc (0 : ℝ) 1 := fun t ⟨a, b⟩ => ⟨by linarith, by linarith⟩
+  have f : ∀ t : ℝ, Q + t • (P - Q) = P + (1 - t) • (Q - P) := fun t => by
+    ext i; simp only [Pi.add_apply, Pi.smul_apply, Pi.sub_apply, smul_eq_mul]; ring
+  have d : ∀ v : R3, dot v (P - Q) = -dot v (Q - P) := fun v => by
+    simp only [dot, Pi.sub_apply, ← Finset.sum_neg_distrib]; exact Finset.sum_congr rfl fun i _ => by ring
+  ext x
+  have g : ∀ t : ℝ, x - Q - t • (P - Q) = x - P - (1 - t) • (Q - P) := fun t => by
+    ext i; simp only [Pi.sub_apply, Pi.smul_apply, smul_eq_mul]; ring
+  constructor
+  · rintro ⟨t, ht, e, k⟩
+    refine ⟨1 - t, m t ht, ?_, ?_⟩
+    · rw [d, g, neg_eq_zero] at e; exact e
+    · rw [f] at k; convert k using 2; ring
+  · rintro ⟨t, ht, e, k⟩
+    refine ⟨1 - t, m t ht, ?_, ?_⟩
+    · rw [d, g, sub_sub_cancel, neg_eq_zero]; exact e
+    · rw [f, sub_sub_cancel]; convert k using 2; ring
+
+theorem frustum_holds : frustum := by
+  intro p q r s hp hq hr hs r0 s0 hno
+  unfold Solid.frustum at hno ⊢
+  dsimp only at hno ⊢
+  split_ifs at hno ⊢ with hrs
+  · have e := (Surd.beq_spec hr hs).1 hrs
+    rw [cylinder_holds p q r hp hq hr hno]
+    ext x
+    simp only [Set.mem_ofPred_eq, e, sub_self, mul_zero, add_zero]
+  all_goals try (simp [Solid.no] at hno; done)
+  · rename_i lt ok
+    simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at ok
+    exact (frustum_prim q p s r _ hq hp hs hr ((Surd.lt_spec hr hs).1 lt) r0 ok.2).trans (frustum_swap _ _ _ _)
+  · rename_i lt ok
+    simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at ok
+    have ne : r.val ≠ s.val := fun e => hrs ((Surd.beq_spec hr hs).2 e)
+    have le : s.val ≤ r.val := not_lt.1 fun h => lt ((Surd.lt_spec hr hs).2 h)
+    exact frustum_prim p q r s _ hp hq hr hs (lt_of_le_of_ne le (Ne.symm ne)) s0 ok.2
+
 end LeanKernel.Spec
