@@ -242,6 +242,8 @@ Proved, on Lean's three standard axioms (`proofs/`):
 - `mayBeSquare_of_sq`, `ratio_complete`: the test by what a product leaves over (`mayBeSquare`) never turns a square away, so
   past `told` `ratio?` finds the ratio of two roots whenever there is one; it only saves time.
 - `turnOf_spec`: the rational turn `turnOf` picks between corners is on the circle, the turn of its tangent.
+- `planeSaddle_spec`: every point of the lines, hyperbola branches and parabola `planeSaddle` gives for a plane and a saddle
+  is on both (`saddle_both`: a point `c + X u + Y v + X Y w` on the plane is on the saddle too).
 - `crossed_cone`: the same of a cone and a ball (`crossedCone`): its point is on the cone and on the ball, at every turn and
   either root, so long as the cone's axis and slope are not nothing.
 - `way_coord`, `way_spec`: round a cylinder, the way `Along.way` gives at a turn is the slope of the crossing's point there:

@@ -850,6 +850,26 @@ def Surf.planesOf (s t : Surf) : Res (Option (List (P3 × Surd))) := do
       let some (i, j) := all.findSome? fun i => (all.find? fun j => !(on i j).isZero).map (i, ·) | return none
       return if all.all fun a => all.all fun b => (on i a * on j b + on j a * on i b - on i j * on a b).isZero then planes [row i, row j] else none
 
+/-- Where the plane `n · x = d` crosses the saddle `c + x u + y v + x y w`: `i x + j y + k x y = e` by the saddle's own ways, two
+lines where that comes to `(k x + j) (k y + i) = 0`, else a hyperbola, or with no `k` a line or a parabola. -/
+def planeSaddle (n : P3) (d : Surd) (c u v w : P3) : List Curve :=
+  let (i, j, k, e) := (n.dot u, n.dot v, n.dot w, d - n.dot c)
+  let x := fun (x : Surd) => Curve.line (c + u.smul x) (v + w.smul x)
+  let y := fun (y : Surd) => Curve.line (c + v.smul y) (u + w.smul y)
+  let C := k * e + i * j
+  if !k.isZero then
+    if C.isZero then [x (-(j / k)), y (-(i / k))]
+    else
+      -- A hyperbola: with `k x + j = t`, `k y + i = C / t`; the branch `o + t U + t⁻¹ W` above zero, and below it the other.
+      let o := c - u.smul (j / k) - v.smul (i / k) + w.smul ((C + i * j) / (k * k))
+      let U := u.smul (1 / k) - w.smul (i / (k * k))
+      let W := v.smul (C / k) - w.smul (j * C / (k * k))
+      [.bow o U W true, .bow o (-U) (-W) true]
+  else if j.isZero then [x (e / i)]
+  else if i.isZero then [y (e / j)]
+  -- A parabola: along `x = t`, `y = (e - i t) / j`, and its height `x y`.
+  else [.bow (c + v.smul (e / j)) (u - v.smul (i / j) + w.smul (e / j)) (w.smul (-(i / j))) false]
+
 /-- The curves two different surfaces cross in; none where they are not all lines, circles and
 ellipses, or not known here. -/
 def crossings (s t : Surf) : Res (Option (List Curve)) := do
@@ -879,9 +899,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
       let o := q + g.smul (-(j.c1 / (2 * j.c2)))
       let e := s.poly o
       -- (By so much `α` along the one asymptote and `β` along the other, `α β` is `e / 4 b²`. One root tells those two ways.)
-      -- (Where it is a root within a root, numbers along the curve are many times as long as it is worth: it is followed.)
       let root ← rootOf "a hyperbola's slope" (-(b2 * j.c2))
-      if !(root matches .flat _) then return none
       let g := g.smul (root / -j.c2)
       let u := g + b; let w := (g - b).smul (e / (4 * b2))
       return some (([(u, w), (-u, -w)].filter fun (u, w) => own (o + u + w)).map fun (u, w) => .bow o u w true)
@@ -946,14 +964,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
       return l.map fun l => l.filterMap fun
         | .circle o _ a b _ => some (.ellipse (c + put o) (put a) (put b))
         | _ => none
-    | .plane n d, .saddle c u v w =>
-      -- `i x + j y + k x y = e` by the saddle's own two ways: two lines where it comes to `(k x + j) (k y + i) = 0`.
-      let (i, j, k, e) := (n.dot u, n.dot v, n.dot w, d - n.dot c)
-      let x := fun (x : Surd) => Curve.line (c + u.smul x) (v + w.smul x)
-      let y := fun (y : Surd) => Curve.line (c + v.smul y) (u + w.smul y)
-      if !k.isZero then return if (k * e + i * j).isZero then some [x (-(j / k)), y (-(i / k))] else none
-      if j.isZero then return some [x (e / i)]
-      return if i.isZero then some [y (e / j)] else none
+    | .plane n d, .saddle c u v w => return some (planeSaddle n d c u v w)
     | .plane n d, .husk c u v w long s =>
       -- (It reaches as far along `n` as its spheroid does and so much more. One that it crosses is not told here.)
       let (i, j, k) := (n.dot u, n.dot v, n.dot w)

@@ -243,7 +243,9 @@ Done 2026-12-17: `Curve.crossed` (`Along.lean`), and since then no case keeps a 
    `Trace`, `Step`, `Fit`, `Brep`, `Curve`, `Tol` and `Measure` name floats. `Net` and the sweeps, lofts, moulds and rolls on
    sheets are not on it: no case's recipe is anything but surfaces (`Solid.prim`), and the bench imports none of them.
 
-   What is traced now (2026-12-17, counted again by a `dbgTrace` at the call in `Brep.lean`, all cases): 221 times, none
+   Now (after the saddle's hyperbolas and parabolas, and a plane's hyperbola on a cone with a root within a root, were told
+   exactly): 197 times, all of them a torus with a plane (77), a cylinder (87), a ball (12), a cone (16) or a torus (5).
+   Before that (2026-12-17, counted by a `dbgTrace` at the call in `Brep.lean`, all cases): 221 times, none
    in error, and **no case keeps a traced edge** in its body (`b.edges` with `.traced`: 0 of 490). By kind: a plane and a torus
    77, a cylinder and a torus 87, a torus and a sphere 12, a cone and a torus 16, two tori 5, a cone and a plane 16, a plane
    and a saddle 8. So what is followed is thrown away after: the curve misses the faces. E.g. `saddleDrum`'s saddle is
