@@ -570,4 +570,14 @@ theorem crossed_cone {c a o : P3} {k2 r2 : Surd} {al : Along} (hc : c.Fit) (ha :
     field_simp
     ring
 
+/-- **`turnOf` is the turn `turnAt` of its tangent**, exact: so it is on the circle. -/
+theorem turnOf_spec (far : Bool) (t : Rat) :
+    (turnOf far t).1.Eq (turnAt far t).1 ∧ (turnOf far t).2.Eq (turnAt far t).2 ∧
+      (turnAt far t).1 * (turnAt far t).1 + (turnAt far t).2 * (turnAt far t).2 = 1 := by
+  have d0 : (1 + (t : ℝ) ^ 2) ≠ 0 := by positivity
+  refine ⟨⟨Surd.fit_ofRat _, ?_⟩, ⟨Surd.fit_ofRat _, ?_⟩, ?_⟩
+  · simp only [turnOf, Surd.val_ofRat, turnAt]; cases far <;> simp <;> push_cast <;> ring
+  · simp only [turnOf, Surd.val_ofRat, turnAt]; cases far <;> simp <;> push_cast <;> ring
+  · cases far <;> simp only [turnAt, Bool.false_eq_true, if_true, if_false] <;> field_simp <;> ring
+
 end LeanKernel
