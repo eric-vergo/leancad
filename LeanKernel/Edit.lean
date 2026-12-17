@@ -424,11 +424,6 @@ where
     | diff a b, p => within a p && b.without p
     | refused _, _ => false
 
-/-- `surfsOf s` lists the surfaces that the recipe `s` is made of. -/
-def surfsOf : Solid → List Surf
-  | prim sides _ => sides.map (·.1)
-  | union a b | inter a b | diff a b => surfsOf a ++ surfsOf b
-  | refused _ => []
 
 /-- `c.spans solid p` gives the points at which to test an edge's new shape along a straight edge. The line through `p`
 parallel to the edge, between the edge's two ends, is cut by the surfaces that `solid` is made of, and the points are the

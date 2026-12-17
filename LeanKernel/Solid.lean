@@ -45,6 +45,12 @@ def holds : Solid → P3 → Bool
   | diff a b, p => a.holds p && !b.holds p
   | refused _, _ => false
 
+/-- `surfsOf s` lists the surfaces that the recipe `s` is made of. -/
+def surfsOf : Solid → List Surf
+  | prim sides _ => sides.map (·.1)
+  | union a b | inter a b | diff a b => surfsOf a ++ surfsOf b
+  | refused _ => []
+
 /-! ### Placing -/
 
 /-- `s.mapped f g` is the recipe `s` with each surface transformed by `f` and each box by `g`. -/

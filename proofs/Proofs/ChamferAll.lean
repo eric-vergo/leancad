@@ -9,13 +9,13 @@ import Proofs.Primitives
 Issue #1's first operation from end to end: `chamferAll s d false`, every edge of a convex solid of flat faces cut
 back by `d` along both faces, the corners left as the cuts meet.
 
-* `chamferAll_ok`: what it gives is `s` cut by one half-space for each edge `Brep.make` and `flatEdges` give.
+* `chamferAll_ok`: what it gives is `s` cut by one half-space for each edge `PlaneEdges.edges` finds.
 * `body_bevelOf`: that half-space in real numbers, which `Mitre.bevel_plane` shows is the spec's `mitre`
   (`bevel_eq_mitre`), whatever the scale of the faces' equations (`mitre_smul`) or their order (`mitre_swap`).
 * `chamferAll_of_edges`: so where the edges are right (`EdgesRight`), the result is `Spec.chamferAll`'s set.
 
-What is left for `Spec.chamferAll` itself is `EdgesRight` for what `Brep.make` gives, which is part of proving
-`Brep.make`.
+What is left for `Spec.chamferAll` itself is `EdgesRight` for what `PlaneEdges.edges` finds, from the exact edge check
+of `Local.lean` and `EdgePlanes.lean`.
 -/
 
 namespace LeanKernel
@@ -115,19 +115,14 @@ theorem body_bevelOf {p q i j : P3} {d : Surd} (hp : p.Fit) (hq : q.Fit) (hi : i
 
 /-- What `chamferAll s d false` gives is `s` cut by the bevel of each straight edge of its B-rep. -/
 theorem chamferAll_ok {s t : Solid} {d : Surd} (h : Solid.chamferAll s d false = .ok t) :
-    ∃ b es, Brep.make s = .ok b ∧ Solid.flatEdges b = .ok es ∧ t = (es.map (bevelOf d)).foldl (· ∩ ·) s := by
+    ∃ es, PlaneEdges.edges s = .ok es ∧ t = (es.map (bevelOf d)).foldl (· ∩ ·) s := by
   unfold Solid.chamferAll at h
   simp only [bind, Except.bind] at h
   split at h
   · cases h
-  rename_i b hb
-  split at h
-  · cases h
   rename_i es hes
-  split at h
-  · cases h
   simp only [Bool.not_false, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
-  exact ⟨b, es, hb, hes, by rw [← h]; rfl⟩
+  exact ⟨es, hes, by rw [← h]; rfl⟩
 
 /-! ### The mitre, whatever the faces' equations -/
 
@@ -218,10 +213,10 @@ theorem bevel_eq_mitre {s : Solid} {p q i j : P3} {d : Surd} {n₁ n₂ : R3} {d
 `s` within the mitre of every convex edge: `Spec.chamferAll` for that solid. -/
 theorem chamferAll_of_edges {s t : Solid} {d : Surd} (hd : d.Fit) (d0 : 0 < d.val)
     (h : Solid.chamferAll s d false = .ok t)
-    (hE : ∀ b es, Brep.make s = .ok b → Solid.flatEdges b = .ok es → EdgesRight s es) :
+    (hE : ∀ es, PlaneEdges.edges s = .ok es → EdgesRight s es) :
     t.body = s.body ∩ {x | ∀ p q n₁ n₂ d₁ d₂, Spec.Edge s p q n₁ n₂ d₁ d₂ true → x ∈ mitre n₁ n₂ d₁ d₂ d.val} := by
-  obtain ⟨b, es, hb, hes, rfl⟩ := chamferAll_ok h
-  obtain ⟨H1, H2⟩ := hE b es hb hes
+  obtain ⟨es, hes, rfl⟩ := chamferAll_ok h
+  obtain ⟨H1, H2⟩ := hE es hes
   rw [body_foldl_inter]
   ext x
   simp only [Set.mem_inter_iff, Set.mem_ofPred_eq, List.mem_map, forall_exists_index, and_imp,
