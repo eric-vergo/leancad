@@ -522,4 +522,104 @@ theorem backs_complete {a : Along} (ha : a.Fit) {l : List (Turn × Bool)} (h : a
               · obtain ⟨e, m, e1⟩ := got (eqTo ((Q.neg.sub RT).div ((eqNat 2).mul P)) (by rw [vrt]; field_simp; ring)) (by simp) h2
                 exact ⟨e, List.mem_append_right _ m, e1⟩
 
+/-- One coordinate of a crossing round a cylinder, at the angle `φ`, on the root `σ √D` (`σ` one or minus one). -/
+noncomputable def Along.coordAt (a : Along) (c e f k : Surd) (σ φ : ℝ) : ℝ :=
+  c.val + e.val * Real.cos φ + f.val * Real.sin φ + k.val * (a.meanAt (Real.cos φ) (Real.sin φ) + σ * √(a.underAt (Real.cos φ)))
+
+/-- **The way along a crossing round a cylinder is its slope** (`Along.way`): at an angle where what is under the root is
+more than nothing, each coordinate of the point on the root `σ √D` changes with the angle as `σ` times the way, over `2 √D`:
+counter-clockwise along the higher root, back along the lower. -/
+theorem way_coord {a : Along} (ha : a.Fit) (hf : a.flare = none) {p q r : Surd} (hr : a.root = some (p, q, r)) {φ : ℝ}
+    (D0 : 0 < a.underAt (Real.cos φ)) {σ : ℝ} (hσ : σ = 1 ∨ σ = -1) {c e f k : Surd} (fc : c.Fit) (fe : e.Fit) (ff : f.Fit)
+    (fk : k.Fit) :
+    HasDerivAt (a.coordAt c e f k σ)
+      ((2 * √(a.underAt (Real.cos φ)) * (-e.val * Real.sin φ + f.val * Real.cos φ) +
+        k.val * (2 * √(a.underAt (Real.cos φ)) *
+          (a.mean.2.2.1.val * Real.cos φ - a.mean.2.1.val * Real.sin φ +
+            2 * (a.mean.2.2.2.2.1.val - a.mean.2.2.2.1.val) * Real.cos φ * Real.sin φ +
+            a.mean.2.2.2.2.2.val * (Real.cos φ * Real.cos φ - Real.sin φ * Real.sin φ)) +
+          σ * (-(2 * p.val * Real.cos φ + q.val) * Real.sin φ))) / (2 * √(a.underAt (Real.cos φ)))) φ := by
+  obtain ⟨c0, kk, e0, f0, ⟨n, mx, my, xx, yy, xy⟩, root, flare⟩ := a
+  cases hr
+  have U : ∀ x, Along.underAt ⟨c0, kk, e0, f0, (n, mx, my, xx, yy, xy), some (p, q, r), flare⟩ x = p.val * x * x + q.val * x + r.val :=
+    fun x => rfl
+  rw [U] at D0
+  simp only [U]
+  have s0 := Real.sqrt_pos.2 D0
+  have hc := Real.hasDerivAt_cos φ
+  have hs := Real.hasDerivAt_sin φ
+  have dD := HasDerivAt.add_const r.val (HasDerivAt.add (HasDerivAt.mul (HasDerivAt.const_mul p.val hc) hc)
+    (HasDerivAt.const_mul q.val hc))
+  have dR := HasDerivAt.sqrt dD (by simp only [Pi.add_apply, Pi.mul_apply]; exact D0.ne')
+  have dM := HasDerivAt.add (HasDerivAt.add (HasDerivAt.add (HasDerivAt.add (HasDerivAt.const_add n.val
+    (HasDerivAt.const_mul mx.val hc)) (HasDerivAt.const_mul my.val hs))
+    (HasDerivAt.mul (HasDerivAt.const_mul xx.val hc) hc)) (HasDerivAt.mul (HasDerivAt.const_mul yy.val hs) hs))
+    (HasDerivAt.mul (HasDerivAt.const_mul xy.val hc) hs)
+  have all := HasDerivAt.add (HasDerivAt.add (HasDerivAt.const_add c.val (HasDerivAt.const_mul e.val hc))
+    (HasDerivAt.const_mul f.val hs)) (HasDerivAt.const_mul k.val (HasDerivAt.add dM (HasDerivAt.const_mul σ dR)))
+  have σσ : σ * σ = 1 := by rcases hσ with rfl | rfl <;> norm_num
+  convert all using 1
+  · funext x; simp only [Along.coordAt, Along.meanAt, U, Pi.add_apply, Pi.mul_apply]
+  · simp only [Pi.add_apply, Pi.mul_apply]
+    generalize √(p.val * Real.cos φ * Real.cos φ + q.val * Real.cos φ + r.val) = S at s0 ⊢
+    field_simp
+    ring
+
+/-- **What `Along.way` gives round a cylinder is `σ` times the slope's numerator in `way_coord`**: so the point moves along
+`σ` times the way, as fast as the way over `2 √D`; counter-clockwise on the higher root, back on the lower. -/
+theorem way_spec {a : Along} (ha : a.Fit) (hf : a.flare = none) {p q r : Surd} (hr : a.root = some (p, q, r)) {x y : Surd}
+    (hx : x.Fit) (hy : y.Fit) {high : Bool} {v : P3} (h : a.way x y high = some v) :
+    let D := a.underAt x.val
+    let σ : ℝ := if high then 1 else -1
+    let m' := a.mean.2.2.1.val * x.val - a.mean.2.1.val * y.val + 2 * (a.mean.2.2.2.2.1.val - a.mean.2.2.2.1.val) * x.val * y.val +
+      a.mean.2.2.2.2.2.val * (x.val * x.val - y.val * y.val)
+    let d' := -(2 * p.val * x.val + q.val) * y.val
+    ∀ i : Fin 3, let pick := fun (u : P3) => match i with | 0 => u.x | 1 => u.y | 2 => u.z
+      (pick v).val = σ * (2 * √D * (-(pick a.e).val * y.val + (pick a.f).val * x.val) + (pick a.k).val * (2 * √D * m' + σ * d')) := by
+  obtain ⟨c0, kk, e0, f0, ⟨n, mx, my, xx, yy, xy⟩, root, flare⟩ := a
+  cases hr; cases hf
+  obtain ⟨hc, hk, he, hf', h1, h2, h3, h4, h5, h6, hr', hh⟩ := ha
+  obtain ⟨fp, fq, fr⟩ := hr' p q r rfl
+  have X : x.Eq x.val := ⟨hx, rfl⟩
+  have Y : y.Eq y.val := ⟨hy, rfl⟩
+  have U := ((((show p.Eq _ from ⟨fp, rfl⟩).mul X).mul X).add ((show q.Eq _ from ⟨fq, rfl⟩).mul X)).add (show r.Eq _ from ⟨fr, rfl⟩)
+  unfold Along.way at h
+  simp only [Along.under, Along.level, Option.isNone_some, Bool.false_eq_true, if_false] at h
+  cases hw : (p * x * x + q * x + r).root? with
+  | none => rw [hw] at h; cases h
+  | some w =>
+    obtain ⟨fw, vw, d0⟩ := Surd.root_spec U.1 hw
+    rw [hw] at h
+    simp only [Option.bind_eq_bind, Option.bind_some, Option.some.injEq] at h
+    subst h
+    intro D σ m' d' i
+    have W : w.Eq (√D) := ⟨fw, by rw [vw, U.2]; rfl⟩
+    have M' := (((((show my.Eq _ from ⟨h3, rfl⟩).mul X).sub ((show mx.Eq _ from ⟨h2, rfl⟩).mul Y)).add
+      ((((eqNat 2).mul ((show yy.Eq _ from ⟨h5, rfl⟩).sub (show xx.Eq _ from ⟨h4, rfl⟩))).mul X).mul Y)).add
+      ((show xy.Eq _ from ⟨h6, rfl⟩).mul ((X.mul X).sub (Y.mul Y))))
+    have D' := ((((eqNat 2).mul ⟨fp, rfl⟩).mul X).add (show q.Eq _ from ⟨fq, rfl⟩)).neg.mul Y
+    have comp : ∀ {e f k : Surd}, e.Fit → f.Fit → k.Fit → ∀ hi : Bool,
+        (if hi then 2 * w * (-y * e + x * f) + (2 * w * (my * x - mx * y + 2 * (yy - xx) * x * y + xy * (x * x - y * y)) +
+          (if hi then -(2 * p * x + q) * y else -(-(2 * p * x + q) * y))) * k
+         else -(2 * w * (-y * e + x * f) + (2 * w * (my * x - mx * y + 2 * (yy - xx) * x * y + xy * (x * x - y * y)) +
+          (if hi then -(2 * p * x + q) * y else -(-(2 * p * x + q) * y))) * k)).val =
+        (if hi then (1 : ℝ) else -1) * (2 * √D * (-e.val * y.val + f.val * x.val) + k.val * (2 * √D * m' +
+          (if hi then (1 : ℝ) else -1) * d')) := by
+      intro e f k fe ff fk hi
+      have T := ((eqNat 2).mul W).mul ((Y.neg.mul ⟨fe, rfl⟩).add (X.mul ⟨ff, rfl⟩))
+      cases hi
+      · have V := (T.add (((eqNat 2).mul W |>.mul M').add D'.neg |>.mul ⟨fk, rfl⟩)).neg
+        simp only [Bool.false_eq_true, if_false] at V ⊢
+        rw [V.2]; ring
+      · have V := T.add (((eqNat 2).mul W |>.mul M').add D' |>.mul ⟨fk, rfl⟩)
+        simp only [if_true] at V ⊢
+        rw [V.2]; ring
+    fin_cases i <;> cases high
+    · exact comp he.1 hf'.1 hk.1 false
+    · exact comp he.1 hf'.1 hk.1 true
+    · exact comp he.2.1 hf'.2.1 hk.2.1 false
+    · exact comp he.2.1 hf'.2.1 hk.2.1 true
+    · exact comp he.2.2 hf'.2.2 hk.2.2 false
+    · exact comp he.2.2 hf'.2.2 hk.2.2 true
+
 end LeanKernel

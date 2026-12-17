@@ -233,6 +233,9 @@ Proved, on Lean's three standard axioms (`proofs/`):
   is a closed form whose slope along the side is what is over it there, `off (far³ - high³) / (off² + t²)`: the turn about the
   middle a step along the side makes, times the area within that far of the middle; so the difference at its two ends is the
   integral along it.
+- `way_coord`, `way_spec`: round a cylinder, the way `Along.way` gives at a turn is the slope of the crossing's point there:
+  each coordinate of the point on the root `σ √D` changes with the angle as `σ` times the way over `2 √D`, counter-clockwise
+  along the higher root and back along the lower.
 - `backs_sound`, `backs_complete`: the turns `Along.backs` gives, where a crossing turns back from one root to the other or the
   two cross, are each on the circle at a cosine where what is under the root is nothing; and within a half turn none where it
   goes on is left out: at a root of it once, or twice where it grows on both sides, both turns at that cosine are given.
