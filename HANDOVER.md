@@ -239,6 +239,19 @@ Done 2026-12-17: `Curve.crossed` (`Along.lean`), and since then no case keeps a 
 4. Next: the torus crossings, where the tracer only tells there is nothing: `Along.meets` is of any degree already, but a
    torus crossing is no `Along` (no root of a quadratic in a line's height); it wants a curve of its own the same way.
 
+   What is traced now (2026-12-17), over all brep-bench cases: 101 times, of which 45 a plane along a torus's axis, 55 a
+   cylinder and a torus, 1 two tori. Only traced curves still take floats on the measured path (`sideNear`, `outward`,
+   `ownSheet`, `usesNear`); the rest of the floats there write STEP (`Coedge.trail`, `crossedSweep`).
+   - A plane along a torus's axis is an `Along` with no `e`: by the tube's angle `φ`, `z = r sin φ` along the axis, the
+     plane's distance `K` from the axis across, and `w = ±√((R + r cos φ)² - K²)` along the plane; but `Along.place` and the
+     exact `turnsAbout` take `e` as a cylinder's, so those must first be told apart.
+   - A cylinder along a torus's axis, by the tube's angle too: across to the cylinder's axis `(ρ² + δ² - ρc²) / 2δ`,
+     `ρ = R + r cos φ`, and `w² = ρ² - that²`, of the fourth degree in `cos φ`. So its corners are roots of a quartic, `Alg`
+     and not `Surd`: `Turn` of `Alg`, or the whole as a plane curve `F(t, z) = 0` told by its discriminant in `z` (Sturm
+     between the roots of it), which takes every torus crossing at once.
+   - Clearing the places by `apart` (halving boxes with exact enclosures) before tracing was tried: it takes 28 of the 129
+     off, but makes `fillet/lobed-plate-rims` 17 s → 62 s and `fillet/nurbs-cylinder-rim` 2.5 s → 44 s; not kept.
+
 ### For speed
 
 Last profiled in sweeps: `Net2.at_`, `Strand.cut`, `Strand.onto`. The user passed on a workflow for closed forms, not
