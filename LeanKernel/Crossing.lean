@@ -266,6 +266,13 @@ def Turn.ahead (a : Turn) (ccw : Bool) (x : Turn) : Option (Bool × Surd) :=
 
 def Turn.before (k l : Bool × Surd) : Bool := if k.1 != l.1 then k.1 else Surd.lt k.2 l.2
 
+/-- Of some turns, the first on from `pos` the one way about, with how far on it is: not `pos` itself. -/
+def Turn.first (pos : Turn) (ccw : Bool) (l : List Turn) : Option (Turn × (Bool × Surd)) :=
+  l.foldl (fun b t => match Turn.ahead pos ccw t, b with
+    | none, _ => b
+    | some k, none => some (t, k)
+    | some k, some (_, k') => if Turn.before k k' then some (t, k) else b) none
+
 /-- The legs of a run, along a root (`true` the higher) and the one way about (`true` counter-clockwise), from one turn to
 another: from `pos` on to the first angle where the roots are one, which it turns back at along the other, until it comes to `to`
 on the root it is on there (`none` where they are one). Through a place where the roots cross it is not measured. -/
@@ -274,10 +281,7 @@ def Along.walk (backs through : List Turn) (to : Turn) (toAt : Option Bool) :
   | 0, _, _, _ => .error "a crossing that does not come to its end"
   | fuel + 1, pos, high, ccw => do
     let key := Turn.ahead pos ccw
-    let first := fun (l : List Turn) => l.foldl (fun (b : Option (Turn × (Bool × Surd))) t => match key t, b with
-      | none, _ => b
-      | some k, none => some (t, k)
-      | some k, some (_, k') => if Turn.before k k' then some (t, k) else b) none
+    let first := Turn.first pos ccw
     let not_before := fun (k : Bool × Surd) (o : Option (Turn × (Bool × Surd))) => o.all fun (_, k') => !Turn.before k' k
     if toAt.all (· == high) then
       if let some k := key to then
