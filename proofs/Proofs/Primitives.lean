@@ -300,4 +300,140 @@ theorem frustum_holds : frustum := by
     have le : s.val ≤ r.val := not_lt.1 fun h => lt ((Surd.lt_spec hr hs).2 h)
     exact frustum_prim p q r s _ hp hq hr hs (lt_of_le_of_ne le (Ne.symm ne)) s0 ok.2
 
+/-- Bessel's inequality for the axis and a unit vector square to it: no more of `w` lies along the two than all of it. -/
+theorem bessel3 (w0 w1 w2 a0 a1 a2 u0 u1 u2 : ℝ) (S0 : 0 < (a0 * a0 + a1 * a1 + a2 * a2))
+    (hua : u0 * a0 + u1 * a1 + u2 * a2 = 0) (huu : u0 * u0 + u1 * u1 + u2 * u2 = 1) :
+    (w0 * u0 + w1 * u1 + w2 * u2) ^ 2 ≤ (w0 * w0 + w1 * w1 + w2 * w2) - 1 / (a0 * a0 + a1 * a1 + a2 * a2) * ((a0 * w0 + a1 * w1 + a2 * w2) * (a0 * w0 + a1 * w1 + a2 * w2)) := by
+  have key : (a0 * a0 + a1 * a1 + a2 * a2) * ((a0 * a0 + a1 * a1 + a2 * a2) * (w0 * w0 + w1 * w1 + w2 * w2) - (a0 * a0 + a1 * a1 + a2 * a2) * (w0 * u0 + w1 * u1 + w2 * u2) ^ 2 - (a0 * w0 + a1 * w1 + a2 * w2) ^ 2) =
+      ((a0 * a0 + a1 * a1 + a2 * a2) * w0 - (a0 * a0 + a1 * a1 + a2 * a2) * (w0 * u0 + w1 * u1 + w2 * u2) * u0 - (a0 * w0 + a1 * w1 + a2 * w2) * a0) ^ 2 + ((a0 * a0 + a1 * a1 + a2 * a2) * w1 - (a0 * a0 + a1 * a1 + a2 * a2) * (w0 * u0 + w1 * u1 + w2 * u2) * u1 - (a0 * w0 + a1 * w1 + a2 * w2) * a1) ^ 2 + ((a0 * a0 + a1 * a1 + a2 * a2) * w2 - (a0 * a0 + a1 * a1 + a2 * a2) * (w0 * u0 + w1 * u1 + w2 * u2) * u2 - (a0 * w0 + a1 * w1 + a2 * w2) * a2) ^ 2 := by
+    linear_combination (-(a0 * a0 + a1 * a1 + a2 * a2) ^ 2 * (w0 * u0 + w1 * u1 + w2 * u2) ^ 2) * huu + (-2 * (a0 * a0 + a1 * a1 + a2 * a2) * (w0 * u0 + w1 * u1 + w2 * u2) * (a0 * w0 + a1 * w1 + a2 * w2)) * hua
+  have n : 0 ≤ (a0 * a0 + a1 * a1 + a2 * a2) * (w0 * w0 + w1 * w1 + w2 * w2) - (a0 * a0 + a1 * a1 + a2 * a2) * (w0 * u0 + w1 * u1 + w2 * u2) ^ 2 - (a0 * w0 + a1 * w1 + a2 * w2) ^ 2 :=
+    le_of_mul_le_mul_left (by rw [mul_zero, key]; positivity) S0
+  rw [show 1 / (a0 * a0 + a1 * a1 + a2 * a2) * ((a0 * w0 + a1 * w1 + a2 * w2) * (a0 * w0 + a1 * w1 + a2 * w2)) =
+    (a0 * w0 + a1 * w1 + a2 * w2) ^ 2 / (a0 * a0 + a1 * a1 + a2 * a2) by ring, le_sub_comm, div_le_iff₀ S0]
+  linarith
+
+/-- Some unit vector is square to an axis. -/
+theorem perp3 (a0 a1 a2 : ℝ) : ∃ u0 u1 u2 : ℝ, u0 * a0 + u1 * a1 + u2 * a2 = 0 ∧ u0 * u0 + u1 * u1 + u2 * u2 = 1 := by
+  rcases (add_nonneg (mul_self_nonneg a0) (mul_self_nonneg a1)).lt_or_eq with h | h
+  · have n := Real.sqrt_pos.2 h
+    have nn := Real.mul_self_sqrt h.le
+    refine ⟨a1 / Real.sqrt (a0 * a0 + a1 * a1), -a0 / Real.sqrt (a0 * a0 + a1 * a1), 0, ?_, ?_⟩
+    · field_simp; ring
+    · rw [div_mul_div_comm, div_mul_div_comm, nn, ← add_div, mul_zero, add_zero, neg_mul_neg, add_comm (a1 * a1),
+        div_self h.ne']
+  · have a0z : a0 = 0 := by nlinarith [mul_self_nonneg a0, mul_self_nonneg a1]
+    exact ⟨1, 0, 0, by rw [a0z]; ring, by ring⟩
+
+
+/-- A point is within `√r2` of some point of the circle of radius `R` about the axis, just where the torus's two tests
+put it inside: nearer the centre than the circle's points are far, or no further from the circle than its tube. -/
+theorem circle3 (w0 w1 w2 a0 a1 a2 R r2 : ℝ) (Rp : 0 < R) (S0 : 0 < (a0 * a0 + a1 * a1 + a2 * a2)) :
+    (∃ u0 u1 u2 : ℝ, u0 * a0 + u1 * a1 + u2 * a2 = 0 ∧ u0 * u0 + u1 * u1 + u2 * u2 = 1 ∧
+      (w0 - R * u0) ^ 2 + (w1 - R * u1) ^ 2 + (w2 - R * u2) ^ 2 ≤ r2) ↔
+    (((w0 * w0 + w1 * w1 + w2 * w2) + (R * R - r2)) < 0 ∨ ¬ ((w0 * w0 + w1 * w1 + w2 * w2) + (R * R - r2)) < 0 ∧ ((w0 * w0 + w1 * w1 + w2 * w2) + (R * R - r2)) * ((w0 * w0 + w1 * w1 + w2 * w2) + (R * R - r2)) - 4 * R * R * ((w0 * w0 + w1 * w1 + w2 * w2) - 1 / (a0 * a0 + a1 * a1 + a2 * a2) * ((a0 * w0 + a1 * w1 + a2 * w2) * (a0 * w0 + a1 * w1 + a2 * w2))) ≤ 0) := by
+  -- The squared distance from the circle's point at `u` is `|w|² - 2 R (w · u) + R²`.
+  have dist : ∀ u0 u1 u2 : ℝ, u0 * u0 + u1 * u1 + u2 * u2 = 1 →
+      (w0 - R * u0) ^ 2 + (w1 - R * u1) ^ 2 + (w2 - R * u2) ^ 2 = (w0 * w0 + w1 * w1 + w2 * w2) - 2 * R * (w0 * u0 + w1 * u1 + w2 * u2) + R * R :=
+    fun u0 u1 u2 h => by linear_combination R * R * h
+  constructor
+  · rintro ⟨u0, u1, u2, hua, huu, hd⟩
+    have b := bessel3 w0 w1 w2 a0 a1 a2 u0 u1 u2 S0 hua huu
+    rw [dist u0 u1 u2 huu] at hd
+    by_cases hk0 : ((w0 * w0 + w1 * w1 + w2 * w2) + (R * R - r2)) < 0
+    · exact Or.inl hk0
+    refine Or.inr ⟨hk0, ?_⟩
+    have m := mul_self_le_mul_self (not_lt.1 hk0) (show ((w0 * w0 + w1 * w1 + w2 * w2) + (R * R - r2)) ≤ 2 * R * (w0 * u0 + w1 * u1 + w2 * u2) by linarith)
+    have := mul_le_mul_of_nonneg_left b (show 0 ≤ 4 * R * R by positivity)
+    nlinarith
+  · intro h
+    obtain ⟨v0, v1, v2, hva, hvv⟩ := perp3 a0 a1 a2
+    have ρ0 : 0 ≤ ((w0 * w0 + w1 * w1 + w2 * w2) - 1 / (a0 * a0 + a1 * a1 + a2 * a2) * ((a0 * w0 + a1 * w1 + a2 * w2) * (a0 * w0 + a1 * w1 + a2 * w2))) := le_trans (sq_nonneg _) (bessel3 w0 w1 w2 a0 a1 a2 v0 v1 v2 S0 hva hvv)
+    have ρρ := Real.mul_self_sqrt ρ0
+    have h2 : 0 ≤ 2 * R * √((w0 * w0 + w1 * w1 + w2 * w2) - 1 / (a0 * a0 + a1 * a1 + a2 * a2) * ((a0 * w0 + a1 * w1 + a2 * w2) * (a0 * w0 + a1 * w1 + a2 * w2))) := by positivity
+    have kle : ((w0 * w0 + w1 * w1 + w2 * w2) + (R * R - r2)) ≤ 2 * R * √((w0 * w0 + w1 * w1 + w2 * w2) - 1 / (a0 * a0 + a1 * a1 + a2 * a2) * ((a0 * w0 + a1 * w1 + a2 * w2) * (a0 * w0 + a1 * w1 + a2 * w2))) := by
+      rcases h with h | ⟨-, h⟩
+      · linarith
+      · by_contra hc
+        have := mul_self_lt_mul_self h2 (not_le.1 hc)
+        nlinarith
+    rcases ρ0.lt_or_eq with hp | hz
+    · obtain ⟨c, hc0⟩ : ∃ c, c = (a0 * w0 + a1 * w1 + a2 * w2) / (a0 * a0 + a1 * a1 + a2 * a2) := ⟨_, rfl⟩
+      have hc : c * (a0 * a0 + a1 * a1 + a2 * a2) = (a0 * w0 + a1 * w1 + a2 * w2) := by rw [hc0, div_mul_cancel₀ _ S0.ne']
+      have hcA : c * (a0 * w0 + a1 * w1 + a2 * w2) = 1 / (a0 * a0 + a1 * a1 + a2 * a2) * ((a0 * w0 + a1 * w1 + a2 * w2) * (a0 * w0 + a1 * w1 + a2 * w2)) := by rw [hc0]; ring
+      have ρp := Real.sqrt_pos.2 hp
+      generalize √((w0 * w0 + w1 * w1 + w2 * w2) - 1 / (a0 * a0 + a1 * a1 + a2 * a2) * ((a0 * w0 + a1 * w1 + a2 * w2) * (a0 * w0 + a1 * w1 + a2 * w2))) = ρ at ρρ ρp kle
+      have hua : ((w0 - c * a0) / ρ) * a0 + ((w1 - c * a1) / ρ) * a1 + ((w2 - c * a2) / ρ) * a2 = 0 := by
+        rw [div_mul_eq_mul_div, div_mul_eq_mul_div, div_mul_eq_mul_div, ← add_div, ← add_div, div_eq_zero_iff]
+        left; linear_combination (-1 : ℝ) * hc
+      have hwu : w0 * ((w0 - c * a0) / ρ) + w1 * ((w1 - c * a1) / ρ) + w2 * ((w2 - c * a2) / ρ) = ρ := by
+        rw [mul_div_assoc', mul_div_assoc', mul_div_assoc', ← add_div, ← add_div, div_eq_iff ρp.ne', ρρ]
+        linear_combination (-1 : ℝ) * hcA
+      have huu : ((w0 - c * a0) / ρ) * ((w0 - c * a0) / ρ) + ((w1 - c * a1) / ρ) * ((w1 - c * a1) / ρ) + ((w2 - c * a2) / ρ) * ((w2 - c * a2) / ρ) = 1 := by
+        rw [div_mul_div_comm, div_mul_div_comm, div_mul_div_comm, ← add_div, ← add_div,
+          div_eq_one_iff_eq (mul_pos ρp ρp).ne', ρρ]
+        linear_combination c * hc - hcA
+      exact ⟨_, _, _, hua, huu, by rw [dist _ _ _ huu, hwu]; linarith⟩
+    · have b := bessel3 w0 w1 w2 a0 a1 a2 v0 v1 v2 S0 hva hvv
+      rw [← hz] at b kle
+      have z : w0 * v0 + w1 * v1 + w2 * v2 = 0 := pow_eq_zero_iff (n := 2) two_ne_zero |>.1 (le_antisymm b (sq_nonneg _))
+      rw [Real.sqrt_zero, mul_zero] at kle
+      exact ⟨v0, v1, v2, hva, hvv, by rw [dist _ _ _ hvv, z]; linarith⟩
+
+/-- With its centre circle on the near side of the axis, a point is inside a torus, or on it, just where it is nearer
+the centre than the circle's points are far, or else its polynomial is not positive. -/
+theorem sideAt_torus_nonpos (c a : P3) (R r : Surd) (p : V3 ℝ) (hR : ¬ R.val < 0) :
+    (Surf.torus c a R r).sideAt p ≤ 0 ↔
+      Surf.twice c R r p < 0 ∨ ¬ Surf.twice c R r p < 0 ∧ (Surf.torus c a R r).poly p ≤ 0 := by
+  rw [show (Surf.torus c a R r).sideAt p = if R.val < 0 then (if Surf.twice c R r p < 0 then -SignType.sign
+      ((Surf.torus c a R r).poly p) else if Surf.twice c R r p = 0 ∧ SignType.sign ((Surf.torus c a R r).poly p) = 0
+      then 0 else 1) else if Surf.twice c R r p < 0 then -1 else SignType.sign ((Surf.torus c a R r).poly p) from rfl,
+    if_neg hR]
+  split_ifs with h <;> simp [h, sign_nonpos_iff]
+
+/-- A point of space is its three coordinates. -/
+theorem exists_r3 (P : R3 → Prop) : (∃ u : R3, P u) ↔ ∃ u0 u1 u2 : ℝ, P ![u0, u1, u2] :=
+  ⟨fun ⟨u, h⟩ => ⟨u 0, u 1, u 2, by convert h; ext i; fin_cases i <;> rfl⟩, fun ⟨_, _, _, h⟩ => ⟨_, h⟩⟩
+
+theorem ring_holds : ring := by
+  intro c a R r hc ha hR hr Rp hno
+  unfold Solid.ring at hno ⊢
+  dsimp only at hno ⊢
+  split_ifs at hno ⊢ with h
+  · simp [Solid.no] at hno
+  all_goals
+  simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at h
+  have hd := fit_dot ha ha
+  have one : (1 : Surd).Fit := Surd.fit_ofRat _
+  have o : (1 : Surd).val = 1 := by show (Surd.ofRat _).val = _; rw [Surd.val_ofRat]; norm_num
+  have four : (4 : Surd).val = 4 := by show (Surd.ofRat _).val = _; rw [Surd.val_ofRat]; norm_num
+  have f4 : (4 : Surd).Fit := Surd.fit_ofRat _
+  have h4 : (4 * R).val = 4 * R.val := by rw [Surd.val_mul f4.real hR.real, four]
+  have S0 : 0 < a.x.val * a.x.val + a.y.val * a.y.val + a.z.val * a.z.val := by
+    have n : a.real.dot a.real ≠ 0 := fun e => by rw [(isZero_dot ha).2 e] at h; exact Bool.false_ne_true h.2.symm
+    have n0 := mul_self_nonneg a.x.val
+    have n1 := mul_self_nonneg a.y.val
+    have n2 := mul_self_nonneg a.z.val
+    exact lt_of_le_of_ne (by linarith) (Ne.symm n)
+  have e : ∀ y c R u : ℝ, y - (c + R * u) = (y - c) - R * u := fun _ _ _ _ => by ring
+  ext x
+  simp only [Solid.body, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, Bool.false_eq_true,
+    ↓reduceIte, sideAt_torus_nonpos _ _ _ _ _ (not_lt.2 Rp.le), Set.mem_ofPred_eq, Surf.poly, Surf.twice, exists_r3]
+  rw [show (Arith.of (1 / V3.dot a a) : ℝ) = (1 / V3.dot a a).val from rfl, (Surd.div_spec one hd).2, o, real_dot ha ha,
+    show (Arith.of (R * R - r * r) : ℝ) = (R * R - r * r).val from rfl, Surd.val_sub,
+    Surd.val_mul hR.real hR.real, Surd.val_mul hr.real hr.real,
+    show (Arith.of (4 * R * R) : ℝ) = (4 * R * R).val from rfl, Surd.val_mul (Surd.mul_fit f4 hR).1.real hR.real,
+    h4]
+  simp only [V3.real, V3.of, V3.at_, V3.dot, Arith.of, dot, dist2, Fin.sum_univ_three, Pi.add_apply, Pi.smul_apply,
+    smul_eq_mul, pt, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons,
+    e, sq]
+  have := (circle3 (x 0 - c.x.val) (x 1 - c.y.val) (x 2 - c.z.val) a.x.val a.y.val a.z.val R.val (r.val * r.val) Rp
+    S0).symm
+  have sx : ∀ a b : V3 ℝ, (a - b).x = a.x - b.x := fun _ _ => rfl
+  have sy : ∀ a b : V3 ℝ, (a - b).y = a.y - b.y := fun _ _ => rfl
+  have sz : ∀ a b : V3 ℝ, (a - b).z = a.z - b.z := fun _ _ => rfl
+  simp only [sq] at this
+  simp only [sx, sy, sz]
+  exact this
+
 end LeanKernel.Spec
