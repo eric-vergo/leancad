@@ -177,16 +177,44 @@ theorem on_mix {n p q : R3} {d a b : ℝ} (hp : dot n p = d) (hq : dot n q = d) 
   simp only [dot, Fin.sum_univ_three, Pi.add_apply, Pi.smul_apply, smul_eq_mul] at hp hq ⊢
   linear_combination a * hp + b * hq + d * ab
 
-/-- Near a point of the segment, the recipe is the recipe of the view of `x - m`. -/
-theorem local_view {s : Solid} {p q n₁ n₂ : R3} {d₁ d₂ : ℝ} (h : OnLine s p q n₁ n₂ d₁ d₂) {m : R3}
-    (hm : m ∈ openSegment ℝ p q) : ∃ ε > 0, ∀ x, dist2 x m < ε ^ 2 →
-      (x ∈ s.body ↔ s.verdict (sideOn p q n₁ (viewOf n₁ (q - p) (x - m)))) := by
-  obtain ⟨flat, pq, cr, h1p, -, h1q, -, cross0⟩ := h
+/-- The side each surface gives the points near `m` that the view `w` along `e` shows. -/
+noncomputable def sideM (m e u : R3) (w : ℝ × ℝ) (f : Surf) : SignType :=
+  if lin f m = 0 then SignType.sign (Sectors.dt (view u e (normalOf f)) w) else SignType.sign (lin f m)
+
+theorem near_dist {x m : R3} {ε : ℝ} (ε0 : 0 < ε) (h : dist2 x m < ε ^ 2) : dist x m < ε := by
+  rw [dist_pi_lt_iff ε0]
+  intro i
+  rw [Real.dist_eq]
+  refine abs_lt_of_sq_lt_sq ?_ ε0.le
+  have : (x i - m i) ^ 2 ≤ dist2 x m := by
+    simp only [dist2]
+    exact Finset.single_le_sum (f := fun j => (x j - m j) ^ 2) (fun j _ => sq_nonneg _) (Finset.mem_univ i)
+  linarith
+
+/-- Near a point `m` where every plane through it holds the line along `e`, a solid of planes is the recipe of the
+view of `x - m` along `e`. -/
+theorem local_view {s : Solid} (flat : s.Flat) {m e u : R3} (e0 : e ≠ 0) (u0 : u ≠ 0) (ue : dot u e = 0)
+    (along : ∀ f ∈ s.surfsOf, lin f m = 0 → dot (normalOf f) e = 0) :
+    ∃ ε > 0, ∀ x, dist2 x m < ε ^ 2 → (x ∈ s.body ↔ s.verdict (sideM m e u (viewOf u e (x - m)))) := by
+  obtain ⟨ε, ε0, hε⟩ := Metric.eventually_nhds_iff.1 (near_signs s.surfsOf m)
+  refine ⟨ε, ε0, fun x hx => ?_⟩
+  have hx' := hε (near_dist ε0 hx)
+  rw [flat_body flat]
+  refine verdict_congr fun f hf => ?_
+  unfold sideM
+  split_ifs with t
+  · rw [lin_at t]
+    exact view_sign _ (along f hf t) ue e0 u0
+  · exact hx' f hf t
+
+/-- Inside a segment that no other plane crosses, the planes through a point are those holding the segment, and the
+others give it the side they give the segment. -/
+theorem inside {s : Solid} {p q n₁ n₂ : R3} {d₁ d₂ : ℝ} (h : OnLine s p q n₁ n₂ d₁ d₂) {m : R3}
+    (hm : m ∈ openSegment ℝ p q) :
+    (∀ f ∈ s.surfsOf, lin f m = 0 → dot (normalOf f) (q - p) = 0) ∧
+      ∀ f ∈ s.surfsOf, ∀ w, sideM m (q - p) n₁ w f = sideOn p q n₁ w f := by
+  obtain ⟨-, -, -, -, -, -, -, cross0⟩ := h
   obtain ⟨a, b, a0, b0, ab, rfl⟩ := hm
-  have e0 : q - p ≠ 0 := sub_ne_zero.2 (Ne.symm pq)
-  have u0 := ne_of_cross cr
-  have u1 := perp_of_on h1p h1q
-  -- Off the line, each surface keeps one side near `m`.
   have offLine : ∀ f ∈ s.surfsOf, ¬(lin f p = 0 ∧ lin f q = 0) →
       lin f (a • p + b • q) ≠ 0 ∧ SignType.sign (lin f (a • p + b • q)) = SignType.sign (lin f p + lin f q) := by
     intro f hf nt
@@ -200,28 +228,14 @@ theorem local_view {s : Solid} {p q n₁ n₂ : R3} {d₁ d₂ : ℝ} (h : OnLin
       mul_self_eq_zero.1 (le_antisymm (by rw [sq]; nlinarith [mul_pos a0 b0]) (mul_self_nonneg _))
     have P := (mul_eq_zero.1 ap).resolve_left a0.ne'
     refine ⟨P, (mul_eq_zero.1 (show b * lin f q = 0 by linarith)).resolve_left b0.ne'⟩
-  obtain ⟨ε, ε0, hε⟩ := Metric.eventually_nhds_iff.1 (near_signs s.surfsOf (a • p + b • q))
-  refine ⟨ε, ε0, fun x hx => ?_⟩
-  have dx : dist x (a • p + b • q) < ε := by
-    rw [dist_pi_lt_iff ε0]
-    intro i
-    rw [Real.dist_eq]
-    refine abs_lt_of_sq_lt_sq ?_ ε0.le
-    have : (x i - (a • p + b • q) i) ^ 2 ≤ dist2 x (a • p + b • q) := by
-      simp only [dist2]
-      exact Finset.single_le_sum (f := fun j => (x j - (a • p + b • q) j) ^ 2) (fun j _ => sq_nonneg _)
-        (Finset.mem_univ i)
-    linarith
-  have hx' := hε dx
-  rw [flat_body flat]
-  refine verdict_congr fun f hf => ?_
-  unfold sideOn
-  split_ifs with t
-  · have lm : lin f (a • p + b • q) = 0 := by rw [lin_mix f ab, t.1, t.2]; ring
-    rw [lin_at lm]
-    exact view_sign _ ((lin_at t.1 q).symm.trans t.2) u1 e0 u0
-  · have := offLine f hf t
-    rw [hx' f hf this.1, this.2]
+  have thru : ∀ f ∈ s.surfsOf, lin f (a • p + b • q) = 0 → lin f p = 0 ∧ lin f q = 0 := fun f hf z =>
+    by_contra fun nt => (offLine f hf nt).1 z
+  refine ⟨fun f hf z => (lin_at (thru f hf z).1 q).symm.trans (thru f hf z).2, fun f hf w => ?_⟩
+  unfold sideM sideOn
+  by_cases z : lin f (a • p + b • q) = 0
+  · rw [ite_eq_left z, ite_eq_left (thru f hf z)]
+  · have nt : ¬(lin f p = 0 ∧ lin f q = 0) := fun t => z (by rw [lin_mix f ab, t.1, t.2]; ring)
+    rw [ite_eq_right z, ite_eq_right nt, (offLine f hf nt).2]
 
 /-- The wedge is the wedge of the view of `x - m`, for `m` on both planes. -/
 theorem wedge_view {p q n₁ n₂ m : R3} {d₁ d₂ : ℝ} {convex : Bool} (pq : p ≠ q) (cr : cross n₁ n₂ ≠ 0)
@@ -262,12 +276,14 @@ theorem edge_of_check {s : Solid} {p q n₁ n₂ : R3} {d₁ d₂ : ℝ} {convex
   obtain ⟨hon, VL, samp⟩ := h
   have ⟨_, pq, cr, h1p, h2p, h1q, h2q, _⟩ := hon
   refine ⟨pq, cr, h1p, h2p, h1q, h2q, fun m hm => ?_⟩
-  obtain ⟨ε, ε0, hε⟩ := local_view hon hm
+  obtain ⟨al, same⟩ := inside hon hm
+  obtain ⟨ε, ε0, hε⟩ := local_view hon.1 (sub_ne_zero.2 (Ne.symm pq)) (ne_of_cross cr) (perp_of_on h1p h1q) al
   refine ⟨ε, ε0, fun x hx => ?_⟩
+  rw [hε x hx, verdict_congr fun f hf => same f hf _]
   obtain ⟨a, b, -, -, ab, rfl⟩ := hm
   obtain ⟨w, hw, sw⟩ := Sectors.sample_signs ls (viewOf n₁ (q - p) (x - (a • p + b • q)))
   have C := sides_congr VL sw convex
-  rw [hε x hx, wedge_view pq cr h1p h2p h1q h2q (on_mix h1p h1q ab) (on_mix h2p h2q ab), ← C.1, ← C.2]
+  rw [wedge_view pq cr h1p h2p h1q h2q (on_mix h1p h1q ab) (on_mix h2p h2q ab), ← C.1, ← C.2]
   exact samp w hw
 
 end LeanKernel

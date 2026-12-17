@@ -233,19 +233,21 @@ theorem viewOf_smul (u e v : R3) (τ : ℝ) : viewOf u e (τ • v) = τ • vie
   · simp only [viewOf, dot_def, dotProduct_smul, smul_eq_mul, Prod.smul_fst]; ring
   · simp only [viewOf, dot_def, dotProduct_smul, smul_eq_mul, Prod.smul_snd]
 
-/-- The converse of the check: where the solid is the wedge near one point inside a segment that no other plane
-crosses, the check passes. -/
+/-- The converse of the check: where the solid is the wedge near a point `m` of the line that every plane gives the
+side it gives the segment, the check passes. -/
 theorem check_of_wedge {s : Solid} {p q n₁ n₂ : R3} {d₁ d₂ : ℝ} {convex : Bool} {ls : List (ℝ × ℝ)}
-    (hon : OnLine s p q n₁ n₂ d₁ d₂) (VL : ViewLines s p q n₁ n₂ ls) {m : R3} (hm : m ∈ openSegment ℝ p q)
+    (hon : OnLine s p q n₁ n₂ d₁ d₂) (VL : ViewLines s p q n₁ n₂ ls) {m : R3} (m1 : dot n₁ m = d₁)
+    (m2 : dot n₂ m = d₂) (al : ∀ f ∈ s.surfsOf, lin f m = 0 → dot (normalOf f) (q - p) = 0)
+    (same : ∀ f ∈ s.surfsOf, ∀ w, sideM m (q - p) n₁ w f = sideOn p q n₁ w f)
     (loc : ∃ ε > 0, ∀ x, dist2 x m < ε ^ 2 → (x ∈ s.body ↔ x ∈ wedge n₁ n₂ d₁ d₂ convex)) :
     EdgeCheck s p q n₁ n₂ d₁ d₂ convex ls := by
-  have ⟨_, pq, cr, h1p, h2p, h1q, h2q, _⟩ := hon
+  have ⟨flat, pq, cr, h1p, h2p, h1q, h2q, _⟩ := hon
   refine ⟨hon, VL, fun w _ => ?_⟩
   obtain ⟨ε₁, ε₁0, h₁⟩ := loc
-  obtain ⟨ε₂, ε₂0, h₂⟩ := local_view hon hm
   have e0 : q - p ≠ 0 := sub_ne_zero.2 (Ne.symm pq)
   have u0 := ne_of_cross cr
   have u1 := perp_of_on h1p h1q
+  obtain ⟨ε₂, ε₂0, h₂⟩ := local_view flat e0 u0 u1 al
   set v := liftView n₁ (q - p) w
   have E : ∀ᶠ τ in 𝓝 (0 : ℝ), dist2 (m + τ • v) m < ε₁ ^ 2 ∧ dist2 (m + τ • v) m < ε₂ ^ 2 :=
     (toward m v).eventually ((near_ball m ε₁0).and (near_ball m ε₂0))
@@ -261,8 +263,7 @@ theorem check_of_wedge {s : Solid} {p q n₁ n₂ : R3} {d₁ d₂ : ℝ} {conve
     rw [this, sign_mul, _root_.sign_pos τ0, one_mul]
   have C := sides_congr VL sw convex
   have hw := h₁ _ d1
-  obtain ⟨a, b, -, -, ab, rfl⟩ := hm
-  rw [h₂ _ d2, wedge_view pq cr h1p h2p h1q h2q (on_mix h1p h1q ab) (on_mix h2p h2q ab), vw] at hw
+  rw [h₂ _ d2, verdict_congr fun f hf => same f hf _, wedge_view pq cr h1p h2p h1q h2q m1 m2, vw] at hw
   rw [C.1, C.2]
   exact hw
 
