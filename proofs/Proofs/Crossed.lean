@@ -622,4 +622,114 @@ theorem way_spec {a : Along} (ha : a.Fit) (hf : a.flare = none) {p q r : Surd} (
     · exact comp he.2.2 hf'.2.2 hk.2.2 false
     · exact comp he.2.2 hf'.2.2 hk.2.2 true
 
+/-- One coordinate of a crossing of a cone, its lines `e cos + f sin + h k` from `c`, at the angle `φ` and on the root `σ √D`. -/
+noncomputable def Along.coordCone (a : Along) (c e f k h : Surd) (σ φ : ℝ) : ℝ :=
+  c.val + (a.meanAt (Real.cos φ) (Real.sin φ) + σ * √(a.underAt (Real.cos φ))) *
+    (e.val * Real.cos φ + f.val * Real.sin φ + h.val * k.val)
+
+/-- **The same of a crossing of a cone** (`Along.way` with a flare): the slope of each coordinate is
+`(L (2 √D m' + σ D') + turn 2 √D (m + σ √D)) / (2 √D)`, `L` its line and `turn` how that turns. -/
+theorem way_cone {a : Along} {p q r : Surd} (hr : a.root = some (p, q, r)) {φ : ℝ}
+    (D0 : 0 < a.underAt (Real.cos φ)) {σ : ℝ} {c e f k h : Surd} :
+    HasDerivAt (a.coordCone c e f k h σ)
+      (((e.val * Real.cos φ + f.val * Real.sin φ + h.val * k.val) *
+          (2 * √(a.underAt (Real.cos φ)) *
+            (a.mean.2.2.1.val * Real.cos φ - a.mean.2.1.val * Real.sin φ +
+              2 * (a.mean.2.2.2.2.1.val - a.mean.2.2.2.1.val) * Real.cos φ * Real.sin φ +
+              a.mean.2.2.2.2.2.val * (Real.cos φ * Real.cos φ - Real.sin φ * Real.sin φ)) +
+            σ * (-(2 * p.val * Real.cos φ + q.val) * Real.sin φ)) +
+        (-e.val * Real.sin φ + f.val * Real.cos φ) *
+          (2 * √(a.underAt (Real.cos φ)) * (a.meanAt (Real.cos φ) (Real.sin φ) + σ * √(a.underAt (Real.cos φ))))) /
+        (2 * √(a.underAt (Real.cos φ)))) φ := by
+  obtain ⟨c0, kk, e0, f0, ⟨n, mx, my, xx, yy, xy⟩, root, flare⟩ := a
+  cases hr
+  have U : ∀ x, Along.underAt ⟨c0, kk, e0, f0, (n, mx, my, xx, yy, xy), some (p, q, r), flare⟩ x = p.val * x * x + q.val * x + r.val :=
+    fun x => rfl
+  rw [U] at D0
+  simp only [U]
+  have s0 := Real.sqrt_pos.2 D0
+  have hc := Real.hasDerivAt_cos φ
+  have hs := Real.hasDerivAt_sin φ
+  have dD := HasDerivAt.add_const r.val (HasDerivAt.add (HasDerivAt.mul (HasDerivAt.const_mul p.val hc) hc)
+    (HasDerivAt.const_mul q.val hc))
+  have dR := HasDerivAt.sqrt dD (by simp only [Pi.add_apply, Pi.mul_apply]; exact D0.ne')
+  have dM := HasDerivAt.add (HasDerivAt.add (HasDerivAt.add (HasDerivAt.add (HasDerivAt.const_add n.val
+    (HasDerivAt.const_mul mx.val hc)) (HasDerivAt.const_mul my.val hs))
+    (HasDerivAt.mul (HasDerivAt.const_mul xx.val hc) hc)) (HasDerivAt.mul (HasDerivAt.const_mul yy.val hs) hs))
+    (HasDerivAt.mul (HasDerivAt.const_mul xy.val hc) hs)
+  have dL := HasDerivAt.add_const (h.val * k.val) (HasDerivAt.add (HasDerivAt.const_mul e.val hc) (HasDerivAt.const_mul f.val hs))
+  have all := HasDerivAt.const_add c.val (HasDerivAt.mul (HasDerivAt.add dM (HasDerivAt.const_mul σ dR)) dL)
+  convert all using 1
+  · funext x; simp only [Along.coordCone, Along.meanAt, U, Pi.add_apply, Pi.mul_apply]
+  · simp only [Pi.add_apply, Pi.mul_apply, Along.meanAt]
+    generalize √(p.val * Real.cos φ * Real.cos φ + q.val * Real.cos φ + r.val) = S at s0 ⊢
+    field_simp
+    ring
+
+/-- **What `Along.way` gives on a cone is `σ` times the slope's numerator in `way_cone`.** -/
+theorem way_spec_cone {a : Along} (ha : a.Fit) {hv : Surd} (hf : a.flare = some hv) {p q r : Surd} (hr : a.root = some (p, q, r))
+    {x y : Surd} (hx : x.Fit) (hy : y.Fit) {high : Bool} {v : P3} (h : a.way x y high = some v) :
+    let D := a.underAt x.val
+    let σ : ℝ := if high then 1 else -1
+    let m' := a.mean.2.2.1.val * x.val - a.mean.2.1.val * y.val + 2 * (a.mean.2.2.2.2.1.val - a.mean.2.2.2.1.val) * x.val * y.val +
+      a.mean.2.2.2.2.2.val * (x.val * x.val - y.val * y.val)
+    let d' := -(2 * p.val * x.val + q.val) * y.val
+    ∀ i : Fin 3, let pick := fun (u : P3) => match i with | 0 => u.x | 1 => u.y | 2 => u.z
+      (pick v).val = σ * (((pick a.e).val * x.val + (pick a.f).val * y.val + hv.val * (pick a.k).val) * (2 * √D * m' + σ * d') +
+        (-(pick a.e).val * y.val + (pick a.f).val * x.val) * (2 * √D * (a.meanAt x.val y.val + σ * √D))) := by
+  obtain ⟨c0, kk, e0, f0, ⟨n, mx, my, xx, yy, xy⟩, root, flare⟩ := a
+  cases hr; cases hf
+  obtain ⟨hc, hk, he, hf', h1, h2, h3, h4, h5, h6, hr', hh⟩ := ha
+  obtain ⟨fp, fq, fr⟩ := hr' p q r rfl
+  have H : hv.Eq hv.val := ⟨hh hv rfl, rfl⟩
+  have X : x.Eq x.val := ⟨hx, rfl⟩
+  have Y : y.Eq y.val := ⟨hy, rfl⟩
+  have U := ((((show p.Eq _ from ⟨fp, rfl⟩).mul X).mul X).add ((show q.Eq _ from ⟨fq, rfl⟩).mul X)).add (show r.Eq _ from ⟨fr, rfl⟩)
+  unfold Along.way at h
+  simp only [Along.under, Along.level, Option.isNone_some, Bool.false_eq_true, if_false] at h
+  cases hw : (p * x * x + q * x + r).root? with
+  | none => rw [hw] at h; cases h
+  | some w =>
+    obtain ⟨fw, vw, d0⟩ := Surd.root_spec U.1 hw
+    rw [hw] at h
+    simp only [Option.bind_eq_bind, Option.bind_some, Option.some.injEq] at h
+    subst h
+    intro D σ m' d' i
+    have W : w.Eq (√D) := ⟨fw, by rw [vw, U.2]; rfl⟩
+    have M' := (((((show my.Eq _ from ⟨h3, rfl⟩).mul X).sub ((show mx.Eq _ from ⟨h2, rfl⟩).mul Y)).add
+      ((((eqNat 2).mul ((show yy.Eq _ from ⟨h5, rfl⟩).sub (show xx.Eq _ from ⟨h4, rfl⟩))).mul X).mul Y)).add
+      ((show xy.Eq _ from ⟨h6, rfl⟩).mul ((X.mul X).sub (Y.mul Y))))
+    have M := (((((show n.Eq _ from ⟨h1, rfl⟩).add ((show mx.Eq _ from ⟨h2, rfl⟩).mul X)).add ((show my.Eq _ from ⟨h3, rfl⟩).mul Y)).add
+      (((show xx.Eq _ from ⟨h4, rfl⟩).mul X).mul X)).add (((show yy.Eq _ from ⟨h5, rfl⟩).mul Y).mul Y)).add
+      (((show xy.Eq _ from ⟨h6, rfl⟩).mul X).mul Y)
+    have D' := ((((eqNat 2).mul ⟨fp, rfl⟩).mul X).add (show q.Eq _ from ⟨fq, rfl⟩)).neg.mul Y
+    have comp : ∀ {e f k : Surd}, e.Fit → f.Fit → k.Fit → ∀ hi : Bool,
+        (if hi then (2 * w * (my * x - mx * y + 2 * (yy - xx) * x * y + xy * (x * x - y * y)) +
+            (if hi then -(2 * p * x + q) * y else -(-(2 * p * x + q) * y))) * (x * e + y * f + hv * k) +
+          2 * w * (n + mx * x + my * y + xx * x * x + yy * y * y + xy * x * y + (if hi then w else -w)) * (-y * e + x * f)
+         else -((2 * w * (my * x - mx * y + 2 * (yy - xx) * x * y + xy * (x * x - y * y)) +
+            (if hi then -(2 * p * x + q) * y else -(-(2 * p * x + q) * y))) * (x * e + y * f + hv * k) +
+          2 * w * (n + mx * x + my * y + xx * x * x + yy * y * y + xy * x * y + (if hi then w else -w)) * (-y * e + x * f))).val =
+        (if hi then (1 : ℝ) else -1) * ((e.val * x.val + f.val * y.val + hv.val * k.val) * (2 * √D * m' +
+          (if hi then (1 : ℝ) else -1) * d') + (-e.val * y.val + f.val * x.val) *
+          (2 * √D * (Along.meanAt ⟨c0, kk, e0, f0, (n, mx, my, xx, yy, xy), some (p, q, r), some hv⟩ x.val y.val +
+            (if hi then (1 : ℝ) else -1) * √D))) := by
+      intro e f k fe ff fk hi
+      have L := ((X.mul ⟨fe, rfl⟩).add (Y.mul ⟨ff, rfl⟩)).add (H.mul ⟨fk, rfl⟩)
+      have T := (Y.neg.mul ⟨fe, rfl⟩).add (X.mul ⟨ff, rfl⟩)
+      cases hi
+      · have V := ((((((eqNat 2).mul W).mul M').add D'.neg).mul L).add ((((eqNat 2).mul W).mul (M.add W.neg)).mul T)).neg
+        simp only [Bool.false_eq_true, if_false] at V ⊢
+        rw [V.2]; simp only [Along.meanAt]; ring
+      · have V := (((((eqNat 2).mul W).mul M').add D').mul L).add ((((eqNat 2).mul W).mul (M.add W)).mul T)
+        simp only [if_true] at V ⊢
+        rw [V.2]; simp only [Along.meanAt]; ring
+    fin_cases i <;> cases high
+    · exact comp he.1 hf'.1 hk.1 false
+    · exact comp he.1 hf'.1 hk.1 true
+    · exact comp he.2.1 hf'.2.1 hk.2.1 false
+    · exact comp he.2.1 hf'.2.1 hk.2.1 true
+    · exact comp he.2.2 hf'.2.2 hk.2.2 false
+    · exact comp he.2.2 hf'.2.2 hk.2.2 true
+
 end LeanKernel

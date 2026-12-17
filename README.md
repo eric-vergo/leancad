@@ -236,6 +236,8 @@ Proved, on Lean's three standard axioms (`proofs/`):
 - `way_coord`, `way_spec`: round a cylinder, the way `Along.way` gives at a turn is the slope of the crossing's point there:
   each coordinate of the point on the root `σ √D` changes with the angle as `σ` times the way over `2 √D`, counter-clockwise
   along the higher root and back along the lower.
+- `way_cone`, `way_spec_cone`: the same on a cone, its points `c + z (e cos + f sin + h k)`: the slope is
+  `(L (2 √D m' + σ D') + turn 2 √D z) / (2 √D)` and `Along.way` gives `σ` times its numerator.
 - `backs_sound`, `backs_complete`: the turns `Along.backs` gives, where a crossing turns back from one root to the other or the
   two cross, are each on the circle at a cosine where what is under the root is nothing; and within a half turn none where it
   goes on is left out: at a root of it once, or twice where it grows on both sides, both turns at that cosine are given.
