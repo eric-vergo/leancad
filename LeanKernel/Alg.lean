@@ -104,6 +104,26 @@ def changes (l : List Int) : Nat :=
 
 def turnsAt (ch : List Poly) (x : Rat) : Nat := changes (ch.map fun p => (p.eval (Surd.ofRat x)).sign)
 
+/-- `Poly.ivAt cs x` encloses the values on the enclosure `x` of a polynomial whose coefficients are enclosed by `cs`,
+by Horner's rule, each product rounded outward to the precision `Iv.bits` (`ivAt_spec`). -/
+def ivAt (cs : List Iv) (x : Iv) : Iv := cs.foldr (fun a acc => a + Iv.mul acc x Iv.bits) (Iv.ofRat 0)
+
+/-- `p.encl` encloses each coefficient of `p`. -/
+def encl (p : Poly) : List Iv := p.c.map (Iv.ofSurd ·)
+
+/-- `p.signAt cs x` is the sign of `p` at `x`, where `cs` is `p.encl`: from the enclosure where that has one sign,
+and otherwise exactly (`signAt_spec`). -/
+def signAt (p : Poly) (cs : List Iv) (x : Rat) : Int :=
+  match (ivAt cs (Iv.ofRat x)).signOf with
+  | some s => s
+  | none => (p.eval (Surd.ofRat x)).sign
+
+/-- `lostIn ch a b` is `lost` for a chain given with the enclosures of its coefficients, which tell most signs without
+exact arithmetic (`lostIn_spec`). -/
+def lostIn (ch : List (Poly × List Iv)) (a b : Rat) : Int :=
+  let at_ := fun (x : Rat) => Int.ofNat (changes (ch.map fun (p, cs) => p.signAt cs x))
+  at_ a - at_ b
+
 /-- `lost ch a b` is how many more sign changes the chain `ch` has at `a` than at `b`. -/
 def lost (ch : List Poly) (a b : Rat) : Int := Int.ofNat (turnsAt ch a) - Int.ofNat (turnsAt ch b)
 
@@ -132,12 +152,22 @@ def size (p : Poly) : Surd := p.c.foldl (fun acc a => acc + a.abs) (0 : Surd)
 has no repeated roots, and `ch` is the chain of `p` and its derivative.
 
 By **Mahler's bound**, two roots of a polynomial of degree `n` and discriminant `D` are further apart than
-`√(3 |D|) / (n^(n/2+1) M^(n-1))`, and `M` is at most `size`. -/
+`√(3 |D|) / (n^(n/2+1) M^(n-1))`, and `M` is at most `size`. The bound only needs to be no smaller than that, so each
+number in it is taken from its enclosure: the magnitudes above from their upper ends, and the resultant, whose factors
+are the chain's leading coefficients, from their lower ends. Where an enclosure of one of those holds zero, the bound is
+computed exactly instead. -/
 def apart (p : Poly) (ch : List Poly) : Nat :=
   let n := p.degree
-  let x := p.lead.abs * Surd.ofRat ((n ^ (n + 2) : Nat) : Rat) * npow p.size (2 * n - 2)
-    / (Surd.ofRat 3 * resultant ch)
-  ((above x).log2 + 1) / 2 + 1
+  let pow := fun (q : Rat) (k : Nat) => (List.replicate k q).foldl (· * ·) 1
+  let high := fun (x : Surd) => let i := Iv.ofSurd x; max i.hi (-i.lo)
+  let low := fun (x : Surd) => let i := Iv.ofSurd x; max (max i.lo (-i.hi)) 0
+  let res := (ch.zip ((ch.drop 1).zip (ch.drop 2 ++ [(⟨[]⟩ : Poly)]))).foldl
+    (fun acc (a, b, c) => acc * pow (low b.lead) (a.degree - c.degree)) (1 : Rat)
+  let x : Rat :=
+    if res > 0 then high p.lead * ((n ^ (n + 2) : Nat) : Rat) * pow (p.c.foldl (· + high ·) 0) (2 * n - 2) / (3 * res)
+    else (above (p.lead.abs * Surd.ofRat ((n ^ (n + 2) : Nat) : Rat) * npow p.size (2 * n - 2)
+      / (Surd.ofRat 3 * resultant ch)) : Rat)
+  (x.ceil.toNat.log2 + 1) / 2 + 1
 
 end Poly
 
@@ -162,22 +192,22 @@ namespace Poly
 
 /-- `isolate fuel p ch a b` lists the roots of `p` between `a` and `b` in increasing order, each alone in its own
 interval. The polynomial `p` has no repeated roots and none at `a` or `b`. The chain `ch` of `p` and its
-derivative counts the roots.
+derivative, each with the enclosures of its coefficients, counts the roots.
 
 We bisect the interval until it holds one root or none. A midpoint that is itself a root is returned as that
 number, and divided out of `p` for the two halves. The result is `none` if `fuel` runs out, which does not
 happen if `fuel` exceeds the number of bisections that bring the interval below `2^-apart`. -/
-def isolate : Nat → Poly → List Poly → Rat → Rat → Option (List Alg)
+def isolate : Nat → Poly → List (Poly × List Iv) → Rat → Rat → Option (List Alg)
   | 0, _, _, _, _ => none
   | fuel + 1, p, ch, a, b =>
-    let n := lost ch a b
+    let n := lostIn ch a b
     if n ≤ 0 then some []
     else if n = 1 then some [⟨p, a, b⟩]
     else
       let m := (a + b) / 2
       let hit := (p.eval (Surd.ofRat m)).sign == 0
       let rest := if hit then (divMod p ⟨[Surd.ofRat (-m), 1]⟩).1 else p
-      let ch := if hit then chain rest (deriv rest) else ch
+      let ch := if hit then (chain rest (deriv rest)).map (fun q => (q, q.encl)) else ch
       match isolate fuel rest ch a m, isolate fuel rest ch m b with
       | some l, some r => some (l ++ (if hit then [⟨p, m, m⟩] else []) ++ r)
       | _, _ => none
@@ -198,7 +228,7 @@ def roots (p : Poly) : Option (List Alg) :=
       -- By Cauchy's bound, no root's absolute value reaches the sum of the absolute values of the coefficients,
       -- divided by that of the leading one.
       let reach := above (p.size / p.lead.abs) + 1
-      isolate ((2 * reach).log2 + apart p ch + 2) p ch (-(reach : Rat)) (reach : Rat)
+      isolate ((2 * reach).log2 + apart p ch + 2) p (ch.map fun q => (q, q.encl)) (-(reach : Rat)) (reach : Rat)
 
 /-- The integral of `p` from `a` to `b`. -/
 def over (p : Poly) (a b : Surd) : Surd :=
@@ -238,6 +268,44 @@ namespace Alg
 /-- The sign of the polynomial `q` at the root `x`. -/
 def sign (x : Alg) (q : Poly) : Int :=
   if x.lo = x.hi then (q.eval (Surd.ofRat x.lo)).sign else Poly.query x.p q x.lo x.hi
+
+/-- `x.halveBy cs` is `x.halve`, where `cs` is `x.p.encl`, when enclosures tell the signs it needs, and otherwise
+nothing (`halveBy_spec`). -/
+def halveBy (x : Alg) (cs : List Iv) : Option Alg :=
+  if x.lo = x.hi then none
+  else
+    let m := (x.lo + x.hi) / 2
+    match (Poly.ivAt cs (Iv.ofRat m)).signOf, (Poly.ivAt cs (Iv.ofRat x.lo)).signOf with
+    | some s, some s0 => some (if s = s0 then ⟨x.p, m, x.hi⟩ else ⟨x.p, x.lo, m⟩)
+    | _, _ => none
+
+/-- `x.tight` is the root `x` in an interval narrowed by halving (`Alg.halveBy`) for as long as enclosures tell the
+signs that takes, and no further than the precision `Iv.bits` those enclosures carry (`tight_spec`). -/
+def tight (x : Alg) : Alg :=
+  let cs := x.p.encl
+  (List.range Iv.bits).foldl (fun y _ => (y.halveBy cs).getD y) x
+
+/-- `x.signFrom cs` is the sign at the root `x` of the polynomial whose coefficients `cs` encloses, where its enclosure
+over the root's narrowed interval (`Alg.tight`) has one (`signFrom_spec`). -/
+def signFrom (x : Alg) (cs : List Iv) : Option Int := let y := x.tight; (Poly.ivAt cs ⟨y.lo, y.hi⟩).signOf
+
+/-- `signs q xs` is the sign of the polynomial `q` at each root in `xs`, as `xs.map (·.sign q)` (`signs_spec`). It is
+taken from enclosures where they tell it (`Alg.signFrom`), and otherwise from the Sturm–Tarski chain of the root's
+polynomial and `p′ q`, made once for a run of roots of one polynomial. -/
+def signs (q : Poly) (xs : List Alg) : List Int :=
+  let cs := q.encl
+  let rec go (last : Option (List Surd × List Poly)) : List Alg → List Int
+    | [] => []
+    | x :: rest =>
+      if x.lo = x.hi then (q.eval (Surd.ofRat x.lo)).sign :: go last rest
+      else match x.signFrom cs with
+        | some s => s :: go last rest
+        | none =>
+          let ch := match last with
+            | some (c, ch) => if c = x.p.c then ch else Poly.chain x.p (Poly.mul (Poly.deriv x.p) q)
+            | none => Poly.chain x.p (Poly.mul (Poly.deriv x.p) q)
+          Poly.lost ch x.lo x.hi :: go (some (x.p.c, ch)) rest
+  go none xs
 
 /-- `cmpAt x c` is -1 if `x` is below `c`, 1 if it is above and 0 if they are equal. Between the two bounds of
 `x` its polynomial changes sign once, at the root, so the sign at `c` decides. -/

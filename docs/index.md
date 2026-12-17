@@ -271,7 +271,8 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
 * `Poly.roots_spec`: the roots returned for a polynomial of any degree are exactly its real roots, each once and in
   increasing order. `Alg.sign_spec`, `cmpAt_spec`, `cmp_spec`: the sign of another polynomial at such a root, and
   comparisons with a number or between two roots, are correct. This uses Tarski's generalization of
-  **Sturm's theorem**, proved in `Proofs/Sturm.lean`.
+  **Sturm's theorem**, proved in `Proofs/Sturm.lean`. `lostIn_spec`, `signs_spec`: signs read from rational enclosures
+  where they are decided, and exactly only where they are not, are the same signs.
 * `meetsLine_spec`, `meetsRound_spec`, `meetsBow_spec`: every intersection point of a line, circle, ellipse, parabola or
   branch of a hyperbola with a surface of any kind is found exactly once, and no other point is returned.
 * `wall_spec`, `onCube_spec`: a point lies on a wall along a cubic exactly where the cubic passes, and not wherever the

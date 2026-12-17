@@ -103,16 +103,19 @@ def Along.meets (a : Along) (s : Surf) : Res (Option (List (Bool × Alg × Optio
     if R.num.isZero then throw "a crossing one root of which lies in a surface"
     -- Each root of `R` is isolated as a root of `R D`, so its interval holds no root of `D` other than possibly the
     -- root itself, and the curve is present at any number there.
-    let some l := (if one then R else R * D).num.roots | throw "the roots of a polynomial were not told apart"
-    let l := if one then l else l.filter fun x => x.sign R.num == 0
-    let l := l.filter fun x => if far then x.cmpRat (-1) > 0 && x.cmpRat 1 < 0 else x.cmpRat (-1) ≥ 0 && x.cmpRat 1 ≤ 0
-    return some (l.flatMap fun x =>
-      if one then [(far, x, some true)]
-      else if x.sign B.num == 0 then
-        let d := x.sign D.num
+    let some (l : List Alg) := (if one then R else R * D).num.roots | throw "the roots of a polynomial were not told apart"
+    let l := l.filter fun (x : Alg) => if far then x.cmpRat (-1) > 0 && x.cmpRat 1 < 0 else x.cmpRat (-1) ≥ 0 && x.cmpRat 1 ≤ 0
+    if one then return some (l.map fun x => (far, x, some true))
+    -- (Each sign at all the roots at once, so that its chain is made once: `Alg.signs`.)
+    let l := (l.zip (Alg.signs R.num l)).filterMap fun (x, r) => if r == 0 then some x else none
+    let d := Thunk.mk fun _ => Alg.signs D.num l
+    let ab := Thunk.mk fun _ => Alg.signs (A * B).num l
+    return some ((l.zip (Alg.signs B.num l)).zipIdx.flatMap fun ((x, b), i) =>
+      if b == 0 then
+        let d := d.get.getD i 0
         if d < 0 then [] else if d == 0 then [(far, x, none)] else [(far, x, some true), (far, x, some false)]
       else
-        let ab := x.sign (A * B).num
+        let ab := ab.get.getD i 0
         if ab == 0 then [(far, x, none)] else [(far, x, some (ab < 0))]) : Res (Option (List (Bool × Alg × Option Bool))))
   let (some near, some far) := (← chart false, ← chart true) | return none
   return some (near ++ far)
