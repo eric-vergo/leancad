@@ -187,16 +187,24 @@ structure Corner where
   /-- The semi-axes of an elliptic edge, the longer first. Its cross-section is at the end of the longer one. -/
   oval : Option (P3 × P3)
 
+/-- `e.middle` is the parameter of the middle of the edge `e`, or of a point near it on an arc: the point that `pick`
+is asked about. -/
+def _root_.LeanKernel.Edge.middle (e : Edge) : Curve.At :=
+  match e.curve, e.ends with
+  | .line .., some (.t x, .t y) => .t ((x + y) * Surd.ofRat (1 / 2))
+  | .line .., _ => .t 0
+  | _, some (.turn x y, .turn x' y') => ((LeanKernel.between (x, y) (x', y')).map fun ((c, s) : Surd × Surd) => Curve.At.turn c s).getD (.turn x y)
+  | _, some (x, _) => x
+  | _, none => .turn 1 0
+
+/-- `e.mark` is the point of the edge `e` that `pick` is asked about. -/
+def _root_.LeanKernel.Edge.mark (e : Edge) : P3 := e.curve.point e.middle
+
 /-- `corners' b pick first` is the list of cross-sections of the edges that `pick` selects. Each is determined by a
 point on the edge and its two faces, and the face for which `first` holds is put first. -/
 def corners' (b : Brep) (pick : P3 → Bool) (first : Surf → Bool) : Res (List Corner) := do
   let l ← b.edges.filterMapM fun e => do
-    let at_ : Curve.At := match e.curve, e.ends with
-      | .line .., some (.t x, .t y) => .t ((x + y) * Surd.ofRat (1 / 2))
-      | .line .., _ => .t 0
-      | _, some (.turn x y, .turn x' y') => ((LeanKernel.between (x, y) (x', y')).map fun ((c, s) : Surd × Surd) => Curve.At.turn c s).getD (.turn x y)
-      | _, some (x, _) => x
-      | _, none => .turn 1 0
+    let at_ := e.middle
     let p := e.curve.point at_
     if !pick p then return none
     let by_ ← e.uses.mapM (beside b e p (e.curve.way at_))
@@ -461,13 +469,20 @@ def Corner.fits (c : Corner) (before after : Solid) (a b : P2) : Res Unit := do
         before.without (Surf.along p' none_ none_) || after.without (Surf.along p' (q - p) none_) then
       throw s!"an edge worked wider than its faces, at {p}"
 
-/-- `s.bevelled pick first b` chamfers the edges that `pick` selects. The predicate `first` holds for the face each
-chamfer is measured from first. -/
-def bevelled (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : Bevel) : Res Solid := do
-  let l ← (← corners' (← Brep.make s) pick first).mapM fun c => do return (c, ← b.ends c.at_ c.first c.second)
+/-- `s.bevelledEach bevels first` chamfers, for each `(b, pick)` in `bevels`, the edges that `pick` selects by `b`,
+all found on the one boundary of `s`. The predicate `first` holds for the face each chamfer is measured from first. -/
+def bevelledEach (s : Solid) (bevels : List (Bevel × (P3 → Bool))) (first : Surf → Bool) : Res Solid := do
+  let brep ← Brep.make s
+  let l ← bevels.flatMapM fun (b, pick) => do
+    (← corners' brep pick first).mapM fun c => do return (c, ← b.ends c.at_ c.first c.second)
   let made ← l.foldlM (init := s) fun s (c, x, y) => c.apply s x y none
   for (c, x, y) in l do c.fits s made x y
   return made
+
+/-- `s.bevelled pick first b` chamfers the edges that `pick` selects. The predicate `first` holds for the face each
+chamfer is measured from first. -/
+def bevelled (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : Bevel) : Res Solid :=
+  s.bevelledEach [(b, pick)] first
 
 /-- `s.bevelledTo pick first b` chamfers the straight edges between planar faces that `pick` selects. Each is cut
 back straight between the points of a chamfer at one end and those of a chamfer at the other. The function `b` gives
