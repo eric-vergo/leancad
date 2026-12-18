@@ -563,16 +563,19 @@ def _root_.LeanKernel.Edge.outs (e : Edge) : List (P3 × P3) := match e.ends wit
   | some (x, y) => [(e.curve.point x, -(e.curve.way x)), (e.curve.point y, e.curve.way y)]
   | none => []
 
-/-- Whether the edge `h` runs on from the edge `e`: from an end of `e`, in the direction `e` leaves it. -/
-def _root_.LeanKernel.Edge.runsOn (e h : Edge) : Bool :=
-  e.outs.any fun (p, d) => h.outs.any fun (q, w) => p == q && d.parallel w && decide ((d.dot w).sign < 0)
+/-- Whether the edge `h` runs on from the edge `e` within the angle whose cosine is `k`: from an end of `e`, in a
+direction at most that angle from the one `e` leaves it in. With `k = 1`, only in that direction. -/
+def _root_.LeanKernel.Edge.runsOn (k : Rat) (e h : Edge) : Bool :=
+  e.outs.any fun (p, d) => h.outs.any fun (q, w) => p == q &&
+    let c := -(d.dot w)
+    decide (c.sign > 0) && decide ((c * c - d.dot d * w.dot w * Surd.ofRat (k * k)).sign ≥ 0)
 
-/-- `chained start among` is the edges `start`, with the edges of `among` that run on from them, and those that run on
-from those. -/
-def chained (start among : List Edge) : List Edge := go among.length start
+/-- `chained k alike start among` is the edges `start`, with the edges of `among` that run on from one of them within
+the angle whose cosine is `k` and are `alike` it, and so on from those. -/
+def chained (k : Rat) (alike : Edge → Edge → Bool) (start among : List Edge) : List Edge := go among.length start
 where go : Nat → List Edge → List Edge
   | 0, l => l
-  | n + 1, l => match among.find? fun h => !(l.any (·.mark == h.mark)) && l.any (·.runsOn h) with
+  | n + 1, l => match among.find? fun h => !(l.any (·.mark == h.mark)) && l.any fun e => e.runsOn k h && alike e h with
     | some h => go n (h :: l)
     | none => l
 
@@ -607,15 +610,19 @@ def filletedOnce (s : Solid) (pick : P3 → Bool) (r : Surd) : Res Solid := do
       | none => s
     | _ => return s
 
-/-- `s.filleted pick r` fillets the edges that `pick` selects with radius `r`, as `filletedOnce` does, and the edges
-that run on from them smoothly, along which the ball rolls on. Where both concave and convex edges are picked, the concave ones are filled first and the convex ones rounded after, since the order
+/-- `s.filleted pick r chain` fillets the edges that `pick` selects with radius `r`, as `filletedOnce` does, and the
+edges of the same convexity that run on from them within the angle whose cosine is `chain`, along which the ball rolls
+on: by default only those that run on smoothly. Where both concave and convex edges are picked, the concave ones are filled first and the convex ones rounded after, since the order
 changes the result. The convex ones are then the edges on their curves, by their points, and the edges the fills made that run on from
 those, as round a filled concave edge's end. -/
-def filleted (s : Solid) (pick : P3 → Bool) (r : Surd) : Res Solid := do
+def filleted (s : Solid) (pick : P3 → Bool) (r : Surd) (chain : Rat := 1) : Res Solid := do
   if r.sign ≤ 0 then throw "a round of no radius"
   let b ← Brep.make s
-  let chain := chained (b.edges.filter (pick ·.mark)) b.edges
-  let pick := fun p => chain.any (·.mark == p)
+  let convex := fun (e : Edge) => match corners' b (· == e.mark) fun _ => false with
+    | .ok [c] => some c.convex
+    | _ => none
+  let held := chained chain (fun e h => convex e == convex h) (b.edges.filter (pick ·.mark)) b.edges
+  let pick := fun p => held.any (·.mark == p)
   let l ← corners' b pick fun _ => false
   if l.all (·.convex) || l.all (!·.convex) then return ← s.filletedOnce pick r
   -- `corners'` keeps every edge picked, in order.
@@ -624,7 +631,7 @@ def filleted (s : Solid) (pick : P3 → Bool) (r : Surd) : Res Solid := do
   let curves := (picked.filter (·.2.convex)).map (·.1.curve.key)
   let b' ← Brep.make filled
   let made := b'.edges.filter fun e => !b.edges.any (·.curve.key == e.curve.key)
-  let round := chained (b'.edges.filter fun e => curves.contains e.curve.key) made
+  let round := chained 1 (fun _ _ => true) (b'.edges.filter fun e => curves.contains e.curve.key) made
   filled.filletedOnce (fun p => round.any (·.mark == p)) r
 
 /-- `s.eased pick r` fillets the straight edges between planar faces that `pick` selects, each with a radius varying
