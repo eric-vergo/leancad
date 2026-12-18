@@ -579,11 +579,11 @@ where go : Nat → List Edge → List Edge
     | some h => go n (h :: l)
     | none => l
 
-/-- `s.filletedOnce pick r` fillets the edges that `pick` selects with radius `r`, all at once, and rounds with a ball
+/-- `s.filletedOnce b pick r` fillets the edges of `s` that `pick` selects on its boundary `b` with radius `r`, all at once, and rounds with a ball
 each vertex whose three edges are all filleted. Where two convex fillets meet across a reflex corner of their common
 face, the ball swings round the concave edge there. Wherever other fillets meet, they are left as they intersect. -/
-def filletedOnce (s : Solid) (pick : P3 → Bool) (r : Surd) : Res Solid := do
-  let l ← corners' (← Brep.make s) pick fun _ => false
+def filletedOnce (s : Solid) (b : Brep) (pick : P3 → Bool) (r : Surd) : Res Solid := do
+  let l ← corners' b pick fun _ => false
   let touched ← l.mapM fun c => do return (c, ← touching c.at_ c.first c.second r c.convex)
   let made ← touched.foldlM (init := s) fun s (c, o, x, y) => do c.apply s x y (some (← c.disc o r))
   for (c, _, x, y) in touched do c.fits s made x y
@@ -624,15 +624,15 @@ def filleted (s : Solid) (pick : P3 → Bool) (r : Surd) (chain : Rat := 1) : Re
   let held := chained chain (fun e h => convex e == convex h) (b.edges.filter (pick ·.mark)) b.edges
   let pick := fun p => held.any (·.mark == p)
   let l ← corners' b pick fun _ => false
-  if l.all (·.convex) || l.all (!·.convex) then return ← s.filletedOnce pick r
+  if l.all (·.convex) || l.all (!·.convex) then return ← s.filletedOnce b pick r
   -- `corners'` keeps every edge picked, in order.
   let picked := (b.edges.filter (pick ·.mark)).zip l
-  let filled ← s.filletedOnce (fun p => picked.any fun (e, c) => !c.convex && e.mark == p) r
+  let filled ← s.filletedOnce b (fun p => picked.any fun (e, c) => !c.convex && e.mark == p) r
   let curves := (picked.filter (·.2.convex)).map (·.1.curve.key)
   let b' ← Brep.make filled
   let made := b'.edges.filter fun e => !b.edges.any (·.curve.key == e.curve.key)
   let round := chained 1 (fun _ _ => true) (b'.edges.filter fun e => curves.contains e.curve.key) made
-  filled.filletedOnce (fun p => round.any (·.mark == p)) r
+  filled.filletedOnce b' (fun p => round.any (·.mark == p)) r
 
 /-- `s.eased pick r` fillets the straight edges between planar faces that `pick` selects, each with a radius varying
 linearly from the value of `r` at one end to its value at the other. The cross-sections perpendicular to the edge are
