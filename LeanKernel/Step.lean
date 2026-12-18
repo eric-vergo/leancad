@@ -207,6 +207,10 @@ def vertex (p : P3) (k : Nat := 0) : W Nat := do
     modify fun s => { s with points := ((p, k), n) :: s.points }
     return n
 
+/-- A spline is fitted to a curve over `[0, cuts]`: `Net.fit` halves a part only at an integer, so this lets it halve
+each part twenty times, more than a curve of float precision needs. -/
+def cuts : Float := 1048576
+
 /-- The offset curve of the ellipse given by `u` and `w`, at `s` times its longer semi-axis, from one angle to another. It is
 neither a conic nor a rational spline, so we write a spline that approximates it. The ellipse together with the offset
 distance represents it exactly, as a spheroid does for a surface, but not every reader supports that, nor a spheroid's at the
@@ -214,11 +218,10 @@ ends of its axis. -/
 def beside (c u w : P3) (s : Surd) (from_ to_ : Float) : W Nat := do
   let (o, x, y) := (P3.float c, P3.float u, P3.float w)
   let size := max (F3.len x) (F3.len y)
-  -- We parameterize it from 0 to `2²⁰`, since a piece is only cut at integer parameters.
   let on := fun (t : Float) =>
-    let p := besideF o x y (Surd.float s * size / F3.len x) (from_ + (to_ - from_) * t / 1048576); (⟨p.x, p.y, p.z⟩ : Net.Pt)
+    let p := besideF o x y (Surd.float s * size / F3.len x) (from_ + (to_ - from_) * t / cuts); (⟨p.x, p.y, p.z⟩ : Net.Pt)
   let tol := size * 1e-11
-  Net.putChain (Net.fit (fun a b t => some (on (a + (b - a) * t))) tol 0 1048576) tol
+  Net.putChain (Net.fit (fun a b t => some (on (a + (b - a) * t))) tol 0 cuts) tol
 def quarter : Float := Float.acos 0
 
 /-- A cubic, given by its control points. -/
@@ -261,7 +264,7 @@ def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 �
       let some on := al.floatPiece x y | throw "a crossing's piece with no ends"
       let pt := fun (p : F3) => (⟨p.x, p.y, p.z⟩ : Net.Pt)
       let size := (pt (P3.float (g.point x)) - pt (P3.float (g.point y))).len + (pt (P3.float al.e)).len
-      let l := Net.fit (fun lo hi t => some (pt (on (lo + t * (hi - lo))))) (fitTol size) 0 1
+      let l := Net.fit (fun lo hi t => some (pt (on ((lo + t * (hi - lo)) / cuts)))) (fitTol size) 0 cuts
       Net.putChain (l.modify 0 (·.set! 0 (pt (P3.float (g.point x)))) |>.modify (l.size - 1) fun p => p.set! (p.size - 1) (pt (P3.float (g.point y)))) (fitTol size)
   let (a, b) := ends.getD (.turn 1 0, .turn 1 0)
   put ("EDGE_CURVE(''," ++ ref (← vertex ((tips.map (·.1)).getD (g.point a)) which.1) ++ "," ++
