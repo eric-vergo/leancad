@@ -774,30 +774,118 @@ def sector (s : Solid) (cos sin : Surd) : Solid :=
 
 /-! ### Chamfers, from the solid's own edges -/
 
-/-- `flatEdges b` lists each straight edge of `b` between two planar faces, given by its ends and, for each face, the
-unit direction into the face perpendicular to the edge. -/
-def flatEdges (b : Brep) : Res (List (P3 × P3 × P3 × P3)) := b.edges.mapM fun e => do
-  match e.uses, e.curve, e.ends with
-  | [u, v], .line _ way, some (s, t) =>
-    let into := fun (u : Use) => do
-      let some (.plane n _) := b.surfs[u.surf]? | throw "a chamfer by a face that is not flat"
-      let n := if u.out then n else -n
-      let w := n.cross (if u.fwd then way else -way)
-      return w.smul (← rootOf "an edge's length" (w.dot w)).inv
-    return (e.curve.point s, e.curve.point t, ← into u, ← into v)
-  | _, _, _ => throw "a chamfer of an edge that is not straight, between two faces"
+namespace PlaneEdges
+
+/-! ### The edges of a solid of planes
+
+The edges are found from the recipe, exactly. Each two planes meet in a line, and the other planes cross it at points
+that cut it into pieces. Along a piece no plane changes side but those holding the line, and seen along the line those
+are lines through a point, as two planes appear as edges in the view that shows their line as a point, where their
+dihedral angle is measured (Hawk, *Descriptive Geometry*, 6.1). Those lines cut the view into sectors, and the recipe's
+verdict at a sample of each sector and each ray between them decides whether the piece is an edge, and of which wedge.
+The proofs are in `proofs/Proofs/Sectors.lean`, `Local.lean` and `EdgePlanes.lean`. -/
+
+/-- `n · x - d` for a plane; zero for any other surface. -/
+def lin : Surf → P3 → Surd
+  | .plane n d, x => n.dot x - d
+  | _, _ => 0
+
+/-- The normal of a plane; zero for any other surface. -/
+def normalOf : Surf → P3
+  | .plane n _ => n
+  | _ => vec 0 0 0
+
+/-- The dot product of two vectors of a plane. -/
+def dt (a b : P2) : Surd := a.1 * b.1 + a.2 * b.2
+
+/-- The view along `e` of a normal `n`, in the frame of `u` and `e × u`. -/
+def view (u e n : P3) : P2 := (n.dot u, n.dot (e.cross u))
+
+/-- Zero, the directions along and across each line of a view, both ways, and the sums of two of them. Every
+direction of the view is on the same side of each line as one of these. -/
+def samples (ls : List P2) : List P2 :=
+  let r := (0, 0) :: ls.flatMap fun (x, y) => [(x, y), (-x, -y), (-y, x), (y, -x)]
+  r.flatMap fun a => r.map fun b => (a.1 + b.1, a.2 + b.2)
+
+/-- A recipe's verdict from the side each of its surfaces gives. -/
+def verdict : Solid → (Surf → Int) → Bool
+  | .prim sides _, σ => sides.all fun (s, flip) => if flip then σ s > 0 else σ s ≤ 0
+  | .union a b, σ => verdict a σ || verdict b σ
+  | .inter a b, σ => verdict a σ && verdict b σ
+  | .diff a b, σ => verdict a σ && !verdict b σ
+  | .refused _, _ => false
+
+/-- Whether a vector is zero. -/
+def zero (v : P3) : Bool := v.x.isZero && v.y.isZero && v.z.isZero
+
+/-- Whether the segment from `p` to `q` is an edge of the solid of planes `s` between the planes `n₁ · x = d₁` and
+`n₂ · x = d₂`, convex or not: the planes hold it, no other plane crosses its inside, and seen along it the recipe is
+the wedge at every sample of the view. -/
+def isEdge (s : Solid) (p q n₁ n₂ : P3) (d₁ d₂ : Surd) (convex : Bool) : Bool :=
+  let fs := s.surfsOf
+  let e := q - p
+  let on := fun f => (lin f p).isZero && (lin f q).isZero
+  let ls := view n₁ e n₁ :: view n₁ e n₂ :: (fs.filter on).map fun f => view n₁ e (normalOf f)
+  let side := fun (w : P2) (f : Surf) =>
+    if on f then (dt (view n₁ e (normalOf f)) w).sign else (lin f p + lin f q).sign
+  let inside := fun (n : P3) (w : P2) => (dt (view n₁ e n) w).sign ≤ 0
+  let wedge := fun (w : P2) => if convex then inside n₁ w && inside n₂ w else inside n₁ w || inside n₂ w
+  fs.all (· matches .plane ..) && !zero e && !zero (n₁.cross n₂) && n₁.dot p == d₁ && n₂.dot p == d₂ &&
+    n₁.dot q == d₁ && n₂.dot q == d₂ && fs.all (fun f => on f || (lin f p * lin f q).sign ≥ 0) &&
+    (samples ls).all fun w => verdict s (side w) == wedge w
+
+/-- The pieces of the line where the planes `a` and `b` meet, cut by the points where the other planes cross it, each
+given by two points of it: between two crossings with none between, and out from the first and the last crossing. -/
+def pieces (planes : List (P3 × Surd)) (a b : P3 × Surd) : List (P3 × P3) :=
+  let dir := a.1.cross b.1
+  let x₀ := ((b.1.cross dir).smul a.2 + (dir.cross a.1).smul b.2).smul (1 / dir.dot dir)
+  let at_ := fun t => x₀ + dir.smul t
+  -- Where several planes cross at one point, the point is kept once, so that each piece is given once.
+  let ts := (planes.filterMap fun (c, dc) =>
+    let cd := c.dot dir
+    if cd.isZero then none else some ((dc - c.dot x₀) / cd)).foldl (fun l t => if l.any (· == t) then l else t :: l) []
+  let between := ts.flatMap fun t => ts.filterMap fun t' =>
+    if t.lt t' && ts.all (fun u => !(t.lt u && u.lt t')) then some (at_ t, at_ t') else none
+  let ends := ts.flatMap fun t =>
+    (if ts.all (fun u => !u.lt t) then [(at_ (t - 1), at_ t)] else []) ++
+      (if ts.all (fun u => !t.lt u) then [(at_ t, at_ (t + 1))] else [])
+  if ts.isEmpty then [(x₀, at_ 1)] else between ++ ends
+
+/-- The plane of a surface, refused for any other surface. -/
+def planeOf : Surf → Res (P3 × Surd)
+  | .plane n d => pure (n, d)
+  | _ => throw "a solid to chamfer all round that is not made only of planes"
+
+/-- Every piece of every line where two of the planes meet, with the two planes turned each way. -/
+def tries (planes : List (P3 × Surd)) : List (P3 × P3 × P3 × P3 × Surd × Surd) :=
+  (Brep.pairs planes).flatMap fun (a, b) =>
+    if zero (a.1.cross b.1) then [] else (pieces planes a b).flatMap fun (p, q) =>
+      [((1 : Surd), (1 : Surd)), (1, -1), (-1, 1), (-1, -1)].map fun (σ, τ) =>
+        (p, q, a.1.smul σ, b.1.smul τ, σ * a.2, τ * b.2)
+
+/-- The unit vector from an edge along `e` into the face of normal `n`, square to both, away from the other face's
+normal `m`. -/
+def into (e n m : P3) : Res P3 := do
+  let w := n.cross e
+  let w := if (w.dot m).sign > 0 then -w else w
+  return w.smul (← rootOf "an edge's length" (w.dot w)).inv
+
+/-- The convex edges of a solid made only of planes, found from its recipe: each by its ends and, for each face, the
+unit vector from it into the face, square to it. Refused for a solid with a concave edge. -/
+def edges (s : Solid) : Res (List (P3 × P3 × P3 × P3)) := do
+  let ts := tries (← s.surfsOf.mapM planeOf)
+  if ts.any fun (p, q, n₁, n₂, d₁, d₂) => isEdge s p q n₁ n₂ d₁ d₂ false then
+    throw "a solid to chamfer all round that is not convex"
+  (ts.filter fun (p, q, n₁, n₂, d₁, d₂) => isEdge s p q n₁ n₂ d₁ d₂ true).mapM fun (p, q, n₁, n₂, _, _) =>
+    return (p, q, ← into (q - p) n₁ n₂, ← into (q - p) n₂ n₁)
+
+end PlaneEdges
 
 /-- `chamferAll s d corners` is the convex polyhedral solid `s` with every edge chamfered back by `d` along both its
 faces. With `corners`, each vertex is cut flat too, through the points on its faces at distance `d` from both
 edges. -/
 def chamferAll (s : Solid) (d : Surd) (corners : Bool) : Res Solid := do
-  let b ← Brep.make s
-  let edges ← flatEdges b
-  -- The solid is convex if no vertex lies beyond any face.
-  for e in b.edges do for u in e.uses do
-    if let some (.plane n x) := b.surfs[u.surf]? then
-      if edges.any fun (p, q, _, _) => [p, q].any fun p => (n.dot p - x).sign * (if u.out then 1 else -1) > 0 then
-        throw "a solid to chamfer all round that is not convex"
+  let edges ← PlaneEdges.edges s
   let cut := fun (p q r inside : P3) =>
     let n := (q - p).cross (r - p)
     let n := if (n.dot (inside - p)).sign > 0 then -n else n

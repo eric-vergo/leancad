@@ -45,6 +45,12 @@ def holds : Solid → P3 → Bool
   | diff a b, p => a.holds p && !b.holds p
   | refused _, _ => false
 
+/-- `surfsOf s` lists the surfaces that the recipe `s` is made of. -/
+def surfsOf : Solid → List Surf
+  | prim sides _ => sides.map (·.1)
+  | union a b | inter a b | diff a b => surfsOf a ++ surfsOf b
+  | refused _ => []
+
 /-! ### Placing -/
 
 /-- `s.mapped f g` is the recipe `s` with each surface transformed by `f` and each box by `g`. -/
@@ -91,6 +97,7 @@ def placed (s : Solid) (o i j k : P3) : Res Solid := do
   let l2 := i.dot i
   if j.dot j != l2 || k.dot k != l2 || !(i.dot j).isZero || !(j.dot k).isZero || !(k.dot i).isZero then
     throw "placed by a frame that is not square"
+  if l2.isZero then throw "placed by a frame of no length, which is no placement"
   let l ← rootOf "a frame's length" l2
   let box := fun (b : Box) =>
     let v := b.ivs

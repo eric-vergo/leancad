@@ -18,7 +18,7 @@ leanOptions = { compiler.extract_closed = false }
 name = "kernel"
 root = "Main"
 
-# `lake exe tests DIR` runs leancad's own tests, which CI runs before the bench.
+# `lake exe tests [DIR]` runs leancad's own tests, which CI runs before the bench, writing STEP files into DIR (`out/`).
 [[lean_exe]]
 name = "tests"
 root = "Tests"
