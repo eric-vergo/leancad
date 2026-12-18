@@ -312,6 +312,19 @@ def crossedSweep (x y : At) : Option (Float × Float × Bool) := do
   let d := Float.atan2 (Surd.float sb) (Surd.float cb) - from_
   some (from_, (if r then (if d ≤ 0 then d + tau else d) else (if d ≥ 0 then d - tau else d)), r)
 
+/-- A piece of an intersection curve from `x` to `y` on its root, in floats, as a function on `[0, 1]` that is smooth up to
+its ends. Where the roots are one, the root is the square root of a function with a simple zero there, so it rises as
+the square root of the angle: we take the angle from there as the square of the parameter, at that end alone. -/
+def _root_.LeanKernel.Along.floatPiece (a : Along) (x y : At) : Option (Float → F3) := do
+  let (from_, d, r) ← crossedSweep x y
+  let meet := fun (z : At) => match z with | .on _ _ _ s => s.isSome | _ => false
+  let s : Float → Float := match meet x, meet y with
+    | true, true => fun σ => σ * σ * (3 - 2 * σ)
+    | true, false => fun σ => σ * σ
+    | false, true => fun σ => σ * (2 - σ)
+    | false, false => id
+  some fun σ => a.floatAt (from_ + s σ * d) r
+
 /-- The tightest bounding box of an ellipse. -/
 def roundBox (c u w : P3) : Box :=
   let b := Box.point c

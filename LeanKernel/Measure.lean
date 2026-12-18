@@ -123,8 +123,8 @@ def besideF (c u w : F3) (s angle : Float) : F3 :=
 def Coedge.trail (c : Coedge) : List F3 :=
   let l : List F3 := match c.edge.curve, c.edge.ends with
     | .traced g, some (.t a, .t b) => (g.part (Surd.float a) (Surd.float b)).map (·.1)
-    | .crossed _ _ al, some (x, y) => match Curve.crossedSweep x y with
-      | some (from_, d, r) => (List.range 33).map fun i => al.floatAt (from_ + d * i.toFloat / 32) r
+    | .crossed _ _ al, some (x, y) => match al.floatPiece x y with
+      | some on => (List.range 33).map fun i => on (i.toFloat / 32)
       | none => []
     | .line p v, some (.t a, .t b) =>
       let (a, b) := (Surd.float a, Surd.float b)
