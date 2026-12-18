@@ -27,21 +27,8 @@ namespace LeanKernel.Flat
 
 /-! ### Integer square roots -/
 
-theorem isqrtBits_spec (n k r : ℕ) (h1 : r * r ≤ n) (h2 : n < (r + 2 ^ k) * (r + 2 ^ k)) :
-    isqrtBits n k r * isqrtBits n k r ≤ n ∧ n < (isqrtBits n k r + 1) * (isqrtBits n k r + 1) := by
-  induction k generalizing r with
-  | zero => simpa [isqrtBits] using ⟨h1, h2⟩
-  | succ k ih =>
-    simp only [isqrtBits]
-    split_ifs with c
-    · exact ih _ c (by rw [pow_succ] at h2; convert h2 using 2 <;> ring)
-    · exact ih _ h1 (not_le.1 c)
-
-theorem isqrt_spec (n : ℕ) : isqrt n * isqrt n ≤ n ∧ n < (isqrt n + 1) * (isqrt n + 1) := by
-  refine isqrtBits_spec n _ 0 (by simp) ?_
-  have h := Nat.lt_log2_self (n := n)
-  rw [Nat.zero_add, ← pow_add]
-  exact h.trans_le (Nat.pow_le_pow_right (by norm_num) (by omega))
+theorem isqrt_spec (n : ℕ) : isqrt n * isqrt n ≤ n ∧ n < (isqrt n + 1) * (isqrt n + 1) :=
+  ⟨Nat.sqrt_le n, Nat.lt_succ_sqrt n⟩
 
 theorem rootFrom_spec (n fuel r : ℕ) (h : n < (r + 1) * (r + 1)) :
     rootFrom n fuel r * rootFrom n fuel r ≤ n ∧ n < (rootFrom n fuel r + 1) * (rootFrom n fuel r + 1) := by

@@ -36,14 +36,8 @@ def ofRat (q : Rat) : Flat := ⟨if q = 0 then [] else [(1, q)]⟩
 instance : Coe Rat Flat := ⟨ofRat⟩
 instance (n : Nat) : OfNat Flat n := ⟨ofRat n⟩
 
-/-- `isqrtBits n k r` is the square root of the natural number `n`, rounded down, found bit by bit from `2^k` down. -/
-def isqrtBits (n : Nat) : Nat → Nat → Nat
-  | 0, r => r
-  | k + 1, r =>
-    let t := r + 2 ^ k
-    isqrtBits n k (if t * t ≤ n then t else r)
-
-def isqrt (n : Nat) : Nat := isqrtBits n (n.log2 / 2 + 1) 0
+/-- `isqrt n` is the square root of the natural number `n`, rounded down: Lean's `Nat.sqrt`, by Newton's method. -/
+def isqrt (n : Nat) : Nat := n.sqrt
 
 /-- `put n q l` adds the term `q √n` to the sum `l`, placed in order by its radicand. -/
 def put (n : Nat) (q : Rat) : List (Nat × Rat) → List (Nat × Rat)
@@ -202,7 +196,7 @@ def signIn : Nat → Flat → Int
 /-- `rootFrom n fuel r` is the square root of the natural number `n`, rounded down, by Newton's method from a value
 `r` above it. Each step is closer until it lands. -/
 def rootFrom (n : Nat) : Nat → Nat → Nat
-  | 0, r => isqrtBits n (n.log2 / 2 + 1) 0 + 0 * r
+  | 0, r => isqrt n + 0 * r
   | fuel + 1, r => let t := (r + n / r) / 2; if t < r then rootFrom n fuel t else r
 
 /-- `about p n q` is `|q| √n · 2^p` rounded down twice, so it is less than two below the true value. -/

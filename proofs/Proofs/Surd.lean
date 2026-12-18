@@ -158,6 +158,23 @@ theorem rootParts_spec {n x y : ℕ} (h : Flat.rootParts n = some (x, y)) : x ^ 
   · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h); linear_combination e
   · rw [rootParts_go_spec _ _ _ _ _ h]; ring
 
+/-- `rootParts` always finds a way to write the root, as far as it gets with the divisors it tries. -/
+theorem rootParts_go_isSome (fuel d s k m : ℕ) : (Flat.rootParts.go fuel d s k m).isSome := by
+  induction fuel generalizing d s k m with
+  | zero => simp only [Flat.rootParts.go]; split_ifs <;> rfl
+  | succ fuel ih => simp only [Flat.rootParts.go]; split_ifs <;> first | rfl | exact ih ..
+
+theorem rootParts_isSome (n : ℕ) : (Flat.rootParts n).isSome := by
+  unfold Flat.rootParts; simp only; split_ifs
+  · rfl
+  · exact rootParts_go_isSome ..
+
+/-- The root of a positive rational is always written. -/
+theorem sqrtRat?_isSome {q : ℚ} (h : 0 < q) : (Flat.sqrtRat? q).isSome := by
+  obtain ⟨⟨s, m⟩, hs⟩ := Option.isSome_iff_exists.1 (rootParts_isSome q.num.toNat)
+  obtain ⟨⟨t, k⟩, ht⟩ := Option.isSome_iff_exists.1 (rootParts_isSome q.den)
+  simp [Flat.sqrtRat?, not_lt.2 h.le, h.ne', hs, ht]
+
 /-- Taking the square factors out of a square root leaves it unchanged. -/
 theorem tidy_spec (large : Bool) (n : ℕ) (q : ℚ) :
     ((Flat.tidy large n q).2 : ℝ) * √((Flat.tidy large n q).1 : ℝ) = q * √(n : ℝ) := by

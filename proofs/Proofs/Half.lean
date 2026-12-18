@@ -33,7 +33,7 @@ open Real Set MeasureTheory intervalIntegral
 
 /-- The kernel's `√2` represents the real square root of two. -/
 theorem sqrt_two_eq : (Surd.sqrtRat 2).Eq √2 := by
-  obtain ⟨y, hy⟩ : ∃ y, Flat.sqrtRat? 2 = some y := ⟨_, rfl⟩
+  obtain ⟨y, hy⟩ : ∃ y, Flat.sqrtRat? 2 = some y := Option.isSome_iff_exists.1 (sqrtRat?_isSome (by norm_num))
   have e : Surd.sqrtRat 2 = .flat y := by simp [Surd.sqrtRat, Flat.sqrtRat, hy]
   have s := Surd.sqrtRat_spec' (q := 2) (y := .flat y) (by simp [Surd.sqrtRat?, hy])
   rw [e]; exact ⟨s.1, by rw [s.2.1]; norm_num⟩
