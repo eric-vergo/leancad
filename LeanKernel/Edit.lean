@@ -600,7 +600,7 @@ def filletedOnce (s : Solid) (pick : P3 → Bool) (r : Surd) : Res Solid := do
 
 /-- `s.filleted pick r` fillets the edges that `pick` selects with radius `r`, as `filletedOnce` does. Where both concave
 and convex edges are picked, the concave ones are filled first and the convex ones rounded after, since the order
-changes the result. The convex ones are then the edges on their curves, and the edges the fills made that run on from
+changes the result. The convex ones are then the edges on their curves, by their points, and the edges the fills made that run on from
 those, as round a filled concave edge's end. -/
 def filleted (s : Solid) (pick : P3 → Bool) (r : Surd) : Res Solid := do
   if r.sign ≤ 0 then throw "a round of no radius"
@@ -609,15 +609,15 @@ def filleted (s : Solid) (pick : P3 → Bool) (r : Surd) : Res Solid := do
   if l.all (·.convex) || l.all (!·.convex) then return ← s.filletedOnce pick r
   let marks := fun (k : Bool) => (l.filter (·.convex == k)).map (·.frame.1)
   let filled ← s.filletedOnce (marks false).contains r
-  let curves := (b.edges.filter fun e => (marks true).contains e.mark).map (·.curve)
+  let curves := (b.edges.filter fun e => (marks true).contains e.mark).map (·.curve.key)
   let b' ← Brep.make filled
-  let made := b'.edges.filter fun e => !b.edges.any (·.curve == e.curve)
+  let made := b'.edges.filter fun e => !b.edges.any (·.curve.key == e.curve.key)
   let rec grow : Nat → List Edge → List Edge
     | 0, l => l
     | n + 1, l => match made.find? fun h => !(l.any (·.mark == h.mark)) && l.any (·.runsOn h) with
       | some h => grow n (h :: l)
       | none => l
-  let round := grow made.length (b'.edges.filter fun e => curves.contains e.curve)
+  let round := grow made.length (b'.edges.filter fun e => curves.contains e.curve.key)
   filled.filletedOnce (fun p => round.any (·.mark == p)) r
 
 /-- `s.eased pick r` fillets the straight edges between planar faces that `pick` selects, each with a radius varying
