@@ -607,9 +607,10 @@ def filleted (s : Solid) (pick : P3 → Bool) (r : Surd) : Res Solid := do
   let b ← Brep.make s
   let l ← corners' b pick fun _ => false
   if l.all (·.convex) || l.all (!·.convex) then return ← s.filletedOnce pick r
-  let marks := fun (k : Bool) => (l.filter (·.convex == k)).map (·.frame.1)
-  let filled ← s.filletedOnce (marks false).contains r
-  let curves := (b.edges.filter fun e => (marks true).contains e.mark).map (·.curve.key)
+  -- `corners'` keeps every edge picked, in order.
+  let picked := (b.edges.filter (pick ·.mark)).zip l
+  let filled ← s.filletedOnce (fun p => picked.any fun (e, c) => !c.convex && e.mark == p) r
+  let curves := (picked.filter (·.2.convex)).map (·.1.curve.key)
   let b' ← Brep.make filled
   let made := b'.edges.filter fun e => !b.edges.any (·.curve.key == e.curve.key)
   let rec grow : Nat → List Edge → List Edge
