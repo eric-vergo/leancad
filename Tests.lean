@@ -481,7 +481,8 @@ def say (line : String) : IO Unit := do
   out.flush
 
 def main (args : List String) : IO UInt32 := do
-  let dir := args.headD "."
+  -- The STEP files go to `out/`, which git ignores, unless a directory is given.
+  let dir := args.headD "out"
   -- This is how many random pairs of solids to test, 1000 unless given. CI passes fewer to keep the run short.
   let many := (args[1]?.bind String.toNat?).getD 1000
   let start ← IO.monoMsNow
