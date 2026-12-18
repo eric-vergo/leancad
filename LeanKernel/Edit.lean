@@ -541,10 +541,36 @@ def cornered (at_ : P3) (r : Surd) (convex : Bool) (faces : List P3) (ways : Lis
         \ prim [(.sphere o (r * r), false)] none)
   | _ => none
 
-/-- `s.filleted pick r` fillets the edges that `pick` selects with radius `r`, and rounds with a ball each vertex
-whose three edges are all filleted. Wherever other fillets meet, they are left as they intersect. -/
-def filleted (s : Solid) (pick : P3 → Bool) (r : Surd) : Res Solid := do
-  if r.sign ≤ 0 then throw "a round of no radius"
+/-- `swung p r d d' l l'` is what a ball of radius `r` leaves beyond it at a vertex `p` where two convex edges it has
+rolled along share a planar face across a reflex corner of that face. Each edge continues past `p` in direction `d` or
+`d'`, and `l` and `l'` are the outward normals of its two faces. The ball's centre swings round the concave edge between
+the two other faces, on a circle of radius `r` in the plane `r` within the shared face. So it leaves the part of the
+cylinder of radius `r` about that edge that lies beyond both edges' ends and between the face and that plane, outside
+the horn torus the circle makes. It is a torus only where the concave edge is perpendicular to the shared face. -/
+def swung (p : P3) (r : Surd) (d d' : P3) (l l' : List P3) : Res (Option Solid) := do
+  let some f := l.find? (l'.contains ·) | return none
+  let (some a, some b) := (l.find? (· != f), l'.find? (· != f)) | return none
+  -- The corner is reflex where the second edge runs on out of the first edge's other face.
+  if (a.dot d').sign ≥ 0 then return none
+  if !(a.cross b).parallel f then throw "a round that swings round a concave edge aslant to its face"
+  let o := p - f.smul r
+  let side := fun (n q : P3) => (Surf.plane n (n.dot q), false)
+  return some (prim [(.cyl p f (r * r), false), side (-d) p, side (-d') p, side f p, side (-f) o] ((Box.point p).grow (up r))
+    \ prim [(.torus o f r r, false)] none)
+
+/-- The ends of the edge `e`, each with the direction out of the edge there. -/
+def _root_.LeanKernel.Edge.outs (e : Edge) : List (P3 × P3) := match e.ends with
+  | some (x, y) => [(e.curve.point x, -(e.curve.way x)), (e.curve.point y, e.curve.way y)]
+  | none => []
+
+/-- Whether the edge `h` runs on from the edge `e`: from an end of `e`, in the direction `e` leaves it. -/
+def _root_.LeanKernel.Edge.runsOn (e h : Edge) : Bool :=
+  e.outs.any fun (p, d) => h.outs.any fun (q, w) => p == q && d.parallel w && decide ((d.dot w).sign < 0)
+
+/-- `s.filletedOnce pick r` fillets the edges that `pick` selects with radius `r`, all at once, and rounds with a ball
+each vertex whose three edges are all filleted. Where two convex fillets meet across a reflex corner of their common
+face, the ball swings round the concave edge there. Wherever other fillets meet, they are left as they intersect. -/
+def filletedOnce (s : Solid) (pick : P3 → Bool) (r : Surd) : Res Solid := do
   let l ← corners' (← Brep.make s) pick fun _ => false
   let touched ← l.mapM fun c => do return (c, ← touching c.at_ c.first c.second r c.convex)
   let made ← touched.foldlM (init := s) fun s (c, o, x, y) => do c.apply s x y (some (← c.disc o r))
@@ -559,15 +585,41 @@ def filleted (s : Solid) (pick : P3 → Bool) (r : Surd) : Res Solid := do
       [(x, c.convex, out), (y, c.convex, out)]
     | _, _, _, _ => []
   let places := tips.foldl (fun acc (t, _) => if acc.contains t.at_ then acc else t.at_ :: acc) ([] : List P3)
-  return places.foldl (init := s) fun s p =>
+  places.foldlM (init := s) fun s p => do
     let here := tips.filter fun (t, _) => t.at_ == p
     let faces := here.foldl (fun acc (_, _, l) => l.foldl (fun acc n => if acc.any (· == n) then acc else n :: acc) acc) ([] : List P3)
     match here with
-    | [(_, k, _), (_, k', _), (_, k'', _)] => if k != k' || k != k'' then s else
+    | [(_, k, _), (_, k', _), (_, k'', _)] => if k != k' || k != k'' then return s else
       match cornered p r k faces (here.map (·.1.on)) with
-      | some x => if k then s \ x else s ∪ x
+      | some x => return if k then s \ x else s ∪ x
+      | none => return s
+    | [(t, true, l), (t', true, l')] => return match ← swung p r t.on t'.on l l' with
+      | some x => s \ x
       | none => s
-    | _ => s
+    | _ => return s
+
+/-- `s.filleted pick r` fillets the edges that `pick` selects with radius `r`, as `filletedOnce` does. Where both concave
+and convex edges are picked, the concave ones are filled first and the convex ones rounded after, since the order
+changes the result. The convex ones are then the edges on their curves, by their points, and the edges the fills made that run on from
+those, as round a filled concave edge's end. -/
+def filleted (s : Solid) (pick : P3 → Bool) (r : Surd) : Res Solid := do
+  if r.sign ≤ 0 then throw "a round of no radius"
+  let b ← Brep.make s
+  let l ← corners' b pick fun _ => false
+  if l.all (·.convex) || l.all (!·.convex) then return ← s.filletedOnce pick r
+  -- `corners'` keeps every edge picked, in order.
+  let picked := (b.edges.filter (pick ·.mark)).zip l
+  let filled ← s.filletedOnce (fun p => picked.any fun (e, c) => !c.convex && e.mark == p) r
+  let curves := (picked.filter (·.2.convex)).map (·.1.curve.key)
+  let b' ← Brep.make filled
+  let made := b'.edges.filter fun e => !b.edges.any (·.curve.key == e.curve.key)
+  let rec grow : Nat → List Edge → List Edge
+    | 0, l => l
+    | n + 1, l => match made.find? fun h => !(l.any (·.mark == h.mark)) && l.any (·.runsOn h) with
+      | some h => grow n (h :: l)
+      | none => l
+  let round := grow made.length (b'.edges.filter fun e => curves.contains e.curve.key)
+  filled.filletedOnce (fun p => round.any (·.mark == p)) r
 
 /-- `s.eased pick r` fillets the straight edges between planar faces that `pick` selects, each with a radius varying
 linearly from the value of `r` at one end to its value at the other. The cross-sections perpendicular to the edge are
