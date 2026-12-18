@@ -159,16 +159,18 @@ def stopAt (b : Brep) (g : Edge) (p d e : P3) : Stop :=
   let runsOn := b.edges.any fun h => h.curve != g.curve && match h.ends with
     | some (x, y) => (h.curve.point x == p && goesOn (h.curve.way x)) || (h.curve.point y == p && goesOn (-(h.curve.way y)))
     | none => false
-  let met := if runsOn then [] else b.surfs.zipIdx.filterMap fun (s, i) =>
-    if g.uses.any (·.surf = i) || s.side p ≠ 0 then none else
-      some (s, i, s.sideJet (Surf.along p (-d) e), s.sideJet (Surf.along p d e))
-  let faces := met.filterMap fun (s, _, here, there) =>
-    if here = there then none else some (s, (if here = 0 then decide (there < 0) else decide (here > 0)))
+  -- Only the surfaces of the faces that meet at `p` end the edge there: others the solid was made from, such as a chord
+  -- that a segment of its outline was cut by, have no face there.
   let ending := b.edges.flatMap fun h => match h.ends with
     | some (x, y) => if [x, y].any fun x => h.curve.point x == p then h.uses.map (·.surf) else []
     | none => []
-  let beside := met.filterMap fun (s, i, here, there) =>
-    if here = there && here ≠ 0 && ending.contains i then some (s, decide (here > 0)) else none
+  let met := if runsOn then [] else b.surfs.zipIdx.filterMap fun (s, i) =>
+    if g.uses.any (·.surf = i) || !ending.contains i || s.side p ≠ 0 then none else
+      some (s, i, s.sideJet (Surf.along p (-d) e), s.sideJet (Surf.along p d e))
+  let faces := met.filterMap fun (s, _, here, there) =>
+    if here = there then none else some (s, (if here = 0 then decide (there < 0) else decide (here > 0)))
+  let beside := met.filterMap fun (s, _, here, there) =>
+    if here = there && here ≠ 0 then some (s, decide (here > 0)) else none
   let square := faces.all fun (s, _) => match s with | .plane n _ => n.parallel d | _ => false
   ⟨p, d, if square then [] else faces, beside⟩
 
