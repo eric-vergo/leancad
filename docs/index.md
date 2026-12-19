@@ -376,6 +376,13 @@ The solid does not record that an angle was rounded: `degreesExactness` tells wh
 `Exactness.min` combines that with a report's. STEP files and pictures give coordinates as decimals, and are
 approximate however their boundary was found.
 
+Where a chamfer or a round along a straight edge ends at faces aslant to the edge, floating point places the plane that
+limits it there, and exact arithmetic then checks it (`Corner.between`). Where each of those faces keeps a half-space
+or the inside of a sphere, a cylinder or a cone, what they keep is convex, and the check is that one of them has the
+whole cross-section beyond it at that plane: exactly at the corners of the cross-section for a planar face, and over a
+box about it (`Surf.sideIv`) for the others. The plane then takes away nothing that the faces keep. Where this is not
+shown, as where the edge ends inside a bowl, the chamfer or round is refused.
+
 ### The floating-point tracer and the tested path
 
 This is the state, as of 2026-12-17, of taking the tracer (`traced`, called from `Brep.lean`) off the path that the
