@@ -27,8 +27,9 @@ The kernel's answers are computed by running the kernel inside Lean's proof chec
 
 ## Main statements
 
-* `LeanKernel.Solid.points_block`, `LeanKernel.Solid.points_ball`: the point set of a block is the
-  points between its corners, and that of a ball is a closed ball of Euclidean space.
+* `LeanKernel.Solid.points_ball`: the point set of a ball is a closed ball of Euclidean space.
+* `LeanKernel.Anchor.unitBlock_points`, `LeanKernel.Anchor.drilled_points`: the point sets of the
+  two parts, from the statements of the block and of the ball.
 * `LeanKernel.Anchor.unitBlock_meets`, `LeanKernel.Anchor.drilled_meets`: the two parts meet the
   conditions of `Spec.volume` and `Spec.area`, and the kernel reports a volume and an area for
   them.
@@ -66,16 +67,7 @@ theorem Solid.exists_report {s : Solid} {v a : Val} (hv : s.volume? = some v)
     simp only [Except.toOption, Option.map_some, Option.some.injEq] at hv
     exact ⟨r, rfl, hv, ha⟩
 
-/-! ### The point sets of a block and of a ball -/
-
-/-- The point set of a block is the points between its two corners. -/
-theorem Solid.points_block {lo hi : P3} (hl : lo.Fit) (hh : hi.Fit) (hx : lo.x.val ≤ hi.x.val)
-    (hy : lo.y.val ≤ hi.y.val) (hz : lo.z.val ≤ hi.z.val) :
-    (Solid.block lo hi).points = (WithLp.ofLp : Space → R3) ⁻¹' Icc (Spec.pt lo) (Spec.pt hi) := by
-  rw [Solid.points_eq_preimage_body, Spec.block_holds lo hi hl hh hx hy hz]
-  congr 1
-  ext x
-  simp only [mem_ofPred_eq, mem_Icc, Pi.le_def, forall_and]
+/-! ### The point set of a ball -/
 
 /-- The point set of a ball that the kernel does not refuse is a closed ball of Euclidean
 space. -/
@@ -102,6 +94,11 @@ private theorem pt_vec (a : Surd) : Spec.pt (vec a a a) = fun _ => a.val := by
   ext i
   fin_cases i <;> rfl
 
+/-- The points between two corners, as `Spec.block` writes them, are a box of coordinates. -/
+private theorem setOf_between (a b : R3) : {x : R3 | ∀ i, a i ≤ x i ∧ x i ≤ b i} = Icc a b := by
+  ext x
+  simp only [mem_ofPred_eq, mem_Icc, Pi.le_def, forall_and]
+
 /-! ### The unit block -/
 
 /-- The unit block. -/
@@ -121,10 +118,14 @@ theorem unitBlock_boxed : unitBlock.Boxed := by
 
 theorem unitBlock_flipped : unitBlock.flipped = [] := rfl
 
+/-- The point set of the unit block is the points with every coordinate between `0` and `1`, by
+the statement of the block (`Spec.block`). -/
 theorem unitBlock_points : unitBlock.points = (WithLp.ofLp : Space → R3) ⁻¹' Icc 0 1 := by
-  rw [unitBlock, Solid.points_block (by fit) (by fit) (by simp [vec, val_zero, val_one])
-    (by simp [vec, val_zero, val_one]) (by simp [vec, val_zero, val_one]), pt_vec, pt_vec,
-    val_zero, val_one]
+  rw [Solid.points_eq_preimage_body, unitBlock]
+  simp (disch := decide +kernel) only [Spec.block_holds (vec 0 0 0) (vec 1 1 1) (by fit) (by fit)
+    (by simp [vec, val_zero, val_one]) (by simp [vec, val_zero, val_one])
+    (by simp [vec, val_zero, val_one])]
+  rw [setOf_between, pt_vec, pt_vec, val_zero, val_one]
   rfl
 
 theorem unitBlock_bounded : Bornology.IsBounded unitBlock.points := by
@@ -199,11 +200,17 @@ theorem drilled_flipped : drilled.flipped = [] := by
 theorem drilled_points : drilled.points =
     ((WithLp.ofLp : Space → R3) ⁻¹' Icc 0 2) \
       Metric.closedBall (vec 1 1 1 : P3).toSpace (1 / 2) := by
-  have e : drilled.points = (Solid.block (vec 0 0 0) (vec 2 2 2)).points \
-    (Solid.ball (vec 1 1 1) (Surd.ofRat (1 / 2))).points := rfl
-  rw [e, Solid.points_block (by fit) (by fit) (by simp [vec, val_zero, val_two])
-    (by simp [vec, val_zero, val_two]) (by simp [vec, val_zero, val_two]), pt_vec, pt_vec,
-    val_zero, val_two, Solid.points_ball _ half_fit half_sign, Surd.val_ofRat]
+  have e : drilled.points =
+      (WithLp.ofLp : Space → R3) ⁻¹' (Solid.block (vec 0 0 0) (vec 2 2 2)).body \
+        (Solid.ball (vec 1 1 1) (Surd.ofRat (1 / 2))).points := by
+    rw [← Solid.points_eq_preimage_body]
+    rfl
+  rw [e]
+  simp (disch := decide +kernel) only [Spec.block_holds (vec 0 0 0) (vec 2 2 2) (by fit) (by fit)
+    (by simp [vec, val_zero, val_two]) (by simp [vec, val_zero, val_two])
+    (by simp [vec, val_zero, val_two])]
+  rw [setOf_between, pt_vec, pt_vec, val_zero, val_two, Solid.points_ball _ half_fit half_sign,
+    Surd.val_ofRat]
   norm_num
   rfl
 

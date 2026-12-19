@@ -138,7 +138,16 @@ private theorem toSpace_ne_zero_y {x y z : Surd} (h : y.val ≠ 0) : (vec x y z)
 private theorem toSpace_ne_zero_z {x y z : Surd} (h : z.val ≠ 0) : (vec x y z).toSpace ≠ 0 :=
   fun e => h (congrArg (· 2) e)
 
-/-- A block is proper: the normals of its six planes are not zero. -/
+/-- Each surface of a block is one of six planes, whose normals are along the three axes. -/
+private theorem Solid.mem_surfsOf_block {lo hi : P3} {f : Surf}
+    (hf : f ∈ (Solid.block lo hi).surfsOf) :
+    f ∈ [Surf.plane (vec 1 0 0) hi.x, .plane (vec 0 1 0) hi.y, .plane (vec 0 0 1) hi.z,
+      .plane (vec (-1) 0 0) (-lo.x), .plane (vec 0 (-1) 0) (-lo.y),
+      .plane (vec 0 0 (-1)) (-lo.z)] := by
+  unfold Solid.block at hf
+  grind [Solid.surfsOf]
+
+/-- A block is proper: each of its surfaces is a plane whose normal is not zero. -/
 theorem Solid.block_proper (lo hi : P3) : (Solid.block lo hi).Proper := by
   have o : (1 : Surd).val ≠ 0 := by
     rw [show (1 : Surd).val = 1 from Surd.val_ofRat 1]
@@ -147,9 +156,9 @@ theorem Solid.block_proper (lo hi : P3) : (Solid.block lo hi).Proper := by
     rw [Surd.val_neg, show (1 : Surd).val = 1 from Surd.val_ofRat 1]
     norm_num
   intro f hf
-  simp only [Solid.block, Solid.surfsOf, List.map_cons, List.map_nil, List.mem_cons,
-    List.not_mem_nil, or_false] at hf
-  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl
+  have k := Solid.mem_surfsOf_block hf
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at k
+  rcases k with rfl | rfl | rfl | rfl | rfl | rfl
   exacts [toSpace_ne_zero_x o, toSpace_ne_zero_y o, toSpace_ne_zero_z o, toSpace_ne_zero_x m,
     toSpace_ne_zero_y m, toSpace_ne_zero_z m]
 
@@ -166,12 +175,13 @@ theorem Solid.ball_proper (c : P3) {r : Surd} (hr : r.Fit) : (Solid.ball c r).Pr
     rw [Surd.val_mul hr.real hr.real]
     exact mul_pos p p
 
+/-- A block is tame: each of its surfaces is a plane whose normal is not zero. -/
 theorem Solid.block_tame (lo hi : P3) : (Solid.block lo hi).Tame := by
   intro f hf
   have p := Solid.block_proper lo hi f hf
-  simp only [Solid.block, Solid.surfsOf, List.map_cons, List.map_nil, List.mem_cons,
-    List.not_mem_nil, or_false] at hf
-  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl <;> exact Surf.tame_plane _ p
+  have k := Solid.mem_surfsOf_block hf
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at k
+  rcases k with rfl | rfl | rfl | rfl | rfl | rfl <;> exact Surf.tame_plane _ p
 
 theorem Solid.ball_tame (c : P3) (r : Surd) : (Solid.ball c r).Tame := by
   intro f hf
