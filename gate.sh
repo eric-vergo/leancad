@@ -5,6 +5,8 @@
 #   ./gate.sh                  every step below
 #   ./gate.sh --skip STEP,…    every step but these: a partial run, which is never a pass
 #   ./gate.sh --id NAME        the logs go to /tmp/NAME-gate (default: leancad); an earlier run's are moved aside
+#   ./gate.sh selftest         how the gate judges, checked on canned logs with stand-ins for lake and Python;
+#                              it builds nothing and ends "selftest PASS" (exit 0) or "selftest FAIL" (exit 1)
 #
 # Of CI's jobs, the gate runs "kernel and proofs" (proofs) and "leancad's own tests" (tests), every check of each,
 # with 1000 random pairs where CI runs 100; it does not install Open CASCADE, as CI does, but uses the interpreter in
@@ -48,8 +50,150 @@ cd "$(dirname "$self")" || exit 2
 steps="kernel tolerances floats picture proofs axioms tests step-files"
 listable="tests step-files"
 
+# selftest: run a copy of this script, in a scratch folder, with stand-ins for lake and Python that print canned
+# logs, once for every kind of outcome, and check each run's last line, exit status and step results.
+selftest() {
+  local tmp bin tree canned id n=0 bad=0
+  tmp=$(mktemp -d /tmp/gate-selftest.XXXXXX) || return 1
+  id=gate-selftest-$$
+  selftest_files="$tmp /tmp/$id-*-gate*"
+  trap 'rm -rf $selftest_files' EXIT
+  bin=$tmp/bin tree=$tmp/tree canned=$tmp/canned
+  mkdir -p "$bin" "$tree/Examples" "$tree/proofs" "$canned" || return 1
+  cp "$self" "$tree/gate.sh" || return 1
+  echo picture > "$tree/Examples/sponge.png"
+  cat > "$tree/known-failures.txt" <<'EOF'
+# Known failures of the selftest.
+tests FAILED listed pair: not told
+step-files FAILED listed.step: an edge not used once each way
+EOF
+  cp "$tree/known-failures.txt" "$tmp/known"
+  # The stand-ins: ST_KERNEL, ST_PROOFS, ST_AXIOMS, ST_TOLERANCES, ST_FLOATS and ST_OCP are exit statuses (default
+  # 0); ST_SPONGE is what the picture holds; ST_TESTS and ST_STEP name the canned logs of tests and step-files,
+  # which exit 1 when their log has a FAILED line, unless ST_TESTS_EXIT or ST_STEP_EXIT says otherwise.
+  cat > "$bin/lake" <<'EOF'
+#!/bin/sh
+case $1 in
+  build) case $PWD in */proofs) exit "${ST_PROOFS:-0}" ;; *) exit "${ST_KERNEL:-0}" ;; esac ;;
+  exe) case $2 in
+         sponge) echo "${ST_SPONGE:-picture}" > "$3"; exit 0 ;;
+         tests) mkdir -p "$3"; cat "$ST_TESTS"
+                if grep -q '^FAILED' "$ST_TESTS"; then exit "${ST_TESTS_EXIT:-1}"; fi; exit "${ST_TESTS_EXIT:-0}" ;;
+       esac ;;
+  env) exit "${ST_AXIOMS:-0}" ;;
+esac
+echo "lake stand-in: not expected: $*" >&2
+exit 99
+EOF
+  cat > "$bin/python" <<'EOF'
+#!/bin/sh
+case $1 in
+  -c) exit "${ST_OCP:-0}" ;;
+  .github/tolerances.py) exit "${ST_TOLERANCES:-0}" ;;
+  .github/floats.py) exit "${ST_FLOATS:-0}" ;;
+  .github/step.py) cat "$ST_STEP"
+                   if grep -q '^FAILED' "$ST_STEP"; then exit "${ST_STEP_EXIT:-1}"; fi; exit "${ST_STEP_EXIT:-0}" ;;
+esac
+echo "python stand-in: not expected: $*" >&2
+exit 99
+EOF
+  chmod +x "$bin/lake" "$bin/python"
+  local listed="FAILED listed pair: not told" other="FAILED other pair: wrong volume"
+  local slisted="FAILED listed.step: an edge not used once each way" sother="FAILED other.step: not valid"
+  printf '502 cases\n%s\n1000 pairs\n1 failed\n' "$listed" > "$canned/tests-pass"
+  printf '502 cases\n%s\n%s\n1000 pairs\n2 failed\n' "$listed" "$listed" > "$canned/tests-twice"
+  printf '502 cases\n%s\n%s\n1000 pairs\n2 failed\n' "$other" "$listed" > "$canned/tests-unlisted"
+  printf '502 cases\n1000 pairs\n0 failed\n' > "$canned/tests-gone"
+  printf '502 cases\n%s\n1000 pairs\n2 failed\n' "$listed" > "$canned/tests-count"
+  printf '502 cases\n%s\n' "$listed" > "$canned/tests-nocount"
+  printf '502 cases\n%s \n1000 pairs\n1 failed\n' "$listed" > "$canned/tests-space"
+  printf '%s\n45 of 46 STEP files valid\n' "$slisted" > "$canned/step-pass"
+  printf '%s\n%s\n44 of 46 STEP files valid\n' "$slisted" "$slisted" > "$canned/step-twice"
+  printf '%s\n%s\n44 of 46 STEP files valid\n' "$sother" "$slisted" > "$canned/step-unlisted"
+  printf '46 of 46 STEP files valid\n' > "$canned/step-gone"
+  printf '0 of 0 STEP files valid\n' > "$canned/step-none"
+  export ST_TESTS=$canned/tests-pass ST_STEP=$canned/step-pass
+
+  # expect NAME STATUS LAST ROW [GATE ARGUMENTS…]: a run must exit with STATUS, end with the line LAST, print the
+  # line ROW (unless it is empty), and print "GATE PASS" only if it passed.
+  expect() {
+    local name=$1 want=$2 last=$3 row=$4 out status got why=
+    shift 4
+    n=$((n + 1))
+    out=$(PATH="$bin:$PATH" PYTHON="$bin/python" "$BASH" "$tree/gate.sh" --id "$id-$n" "$@" 2>&1)
+    status=$?
+    got=$(printf '%s\n' "$out" | tail -n 1)
+    rm -rf "/tmp/$id-$n-gate"
+    [ "$status" = "$want" ] || why="$why; exit status $status, not $want"
+    [ "$got" = "$last" ] || why="$why; last line \"$got\", not \"$last\""
+    [ -z "$row" ] || printf '%s\n' "$out" | grep -qxF -e "$row" || why="$why; no line \"$row\""
+    if [ "$want" != 0 ] && printf '%s\n' "$out" | grep -q 'GATE PASS'; then why="$why; it says GATE PASS"; fi
+    if [ -z "$why" ]; then echo "ok    $name"; else echo "FAIL  $name$why"; bad=$((bad + 1)); fi
+  }
+
+  expect "every step passes, the listed failures each printed once" 0 "GATE PASS" "== tests: ok, known failures: 1"
+  expect "a skipped step is not a pass" 3 "GATE INCOMPLETE, not run: tests step-files" \
+    "== tests: not run (--skip)" --skip tests
+  expect "a step that needs a skipped one is not run" 3 "GATE INCOMPLETE, not run: proofs axioms" \
+    "== axioms: not run (needs proofs)" --skip proofs
+  expect "a skipped last step is not a pass" 3 "GATE INCOMPLETE, not run: step-files" "" --skip step-files
+  expect "every step skipped is not a pass" 3 \
+    "GATE INCOMPLETE, not run: kernel tolerances floats picture proofs axioms tests step-files" "" \
+    --skip kernel,tolerances,floats,picture,proofs,axioms,tests,step-files
+  ST_KERNEL=1 expect "a failed step with a skipped one fails" 1 "GATE FAIL" "== kernel: exit 1" --skip tests
+  ST_TESTS=$canned/tests-twice expect "a listed failure printed twice fails" 1 "GATE FAIL" \
+    "== tests: 1 FAILED lines more than known-failures.txt lists"
+  ST_TESTS=$canned/tests-unlisted expect "an unlisted failure fails" 1 "GATE FAIL" \
+    "== tests: 1 FAILED lines more than known-failures.txt lists"
+  ST_TESTS=$canned/tests-gone expect "a listed failure that is gone fails" 1 "GATE FAIL" \
+    "== tests: 1 listed failures no longer happen"
+  ST_TESTS=$canned/tests-count expect "a count that disagrees with the FAILED lines fails" 1 "GATE FAIL" \
+    "== tests: its count says 2 failed, 1 FAILED lines"
+  ST_TESTS=$canned/tests-nocount expect "a run with no count line fails" 1 "GATE FAIL" \
+    "== tests: did not finish (no count line), exit 1"
+  ST_TESTS_EXIT=134 expect "a crash after the count line fails" 1 "GATE FAIL" "== tests: exit 134"
+  ST_TESTS=$canned/tests-gone ST_TESTS_EXIT=1 expect "exit 1 with no failure fails" 1 "GATE FAIL" "== tests: exit 1"
+  ST_TESTS=$canned/tests-space expect "a FAILED line that differs by a space fails" 1 "GATE FAIL" \
+    "== tests: 1 FAILED lines more than known-failures.txt lists"
+  ST_STEP=$canned/step-twice expect "a listed STEP failure printed twice fails" 1 "GATE FAIL" \
+    "== step-files: 1 FAILED lines more than known-failures.txt lists"
+  ST_STEP=$canned/step-unlisted expect "an unlisted STEP failure fails" 1 "GATE FAIL" \
+    "== step-files: 1 FAILED lines more than known-failures.txt lists"
+  ST_STEP=$canned/step-gone expect "a listed STEP failure that is gone fails" 1 "GATE FAIL" \
+    "== step-files: 1 listed failures no longer happen"
+  ST_STEP=$canned/step-none expect "no STEP files fails" 1 "GATE FAIL" "== step-files: no STEP files"
+  ST_OCP=1 expect "no Open CASCADE fails" 1 "GATE FAIL" "== step-files: needs Open CASCADE (see its log)"
+  ST_SPONGE=other expect "another picture fails" 1 "GATE FAIL" "== picture: exit 1"
+  ST_TOLERANCES=1 expect "more tolerances fail" 1 "GATE FAIL" "== tolerances: exit 1"
+  ST_FLOATS=1 expect "more floats fail" 1 "GATE FAIL" "== floats: exit 1"
+  ST_PROOFS=1 expect "a failed proofs build fails" 1 "GATE FAIL" "== proofs: exit 1"
+  ST_AXIOMS=1 expect "a failed axiom check fails" 1 "GATE FAIL" "== axioms: exit 1"
+  expect "an unknown option is refused" 2 "unknown option --fast (./gate.sh --help)" "" --fast
+  expect "an unknown step to skip is refused" 2 "no step build to skip; the steps: $steps" "" --skip build
+  printf '%s\n' "tests $listed" >> "$tree/known-failures.txt"
+  expect "a row listed twice is refused" 2 "tests $listed" "known-failures.txt: listed more than once:"
+  printf '%s\n' "picture $listed" > "$tree/known-failures.txt"
+  expect "a row of a step that prints no FAILED lines is refused" 2 \
+    "known-failures.txt: not a step that prints FAILED lines ($listable): picture $listed" ""
+  cp "$tmp/known" "$tree/known-failures.txt"
+
+  local hint
+  PATH="$bin:$PATH" PYTHON="$bin/python" ST_OCP=1 "$BASH" "$tree/gate.sh" --id "$id-ocp" > /dev/null 2>&1
+  hint=$(cat "/tmp/$id-ocp-gate/step-files.log" 2>&1)
+  rm -rf "/tmp/$id-ocp-gate"
+  case $hint in
+    *'set PYTHON to the interpreter of a pinned'*) echo "ok    the hint for a missing OCP names PYTHON" ;;
+    *) echo "FAIL  the hint for a missing OCP names PYTHON; it says: $hint"; bad=$((bad + 1)) ;;
+  esac
+
+  echo "$n runs and a hint checked, $bad failed"
+  if [ "$bad" = 0 ]; then echo "selftest PASS"; return 0; fi
+  echo "selftest FAIL"; return 1
+}
+
 case ${1:-} in
   -h|--help) awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "$self"; exit 0 ;;
+  selftest) selftest; exit ;;
 esac
 py=${PYTHON:-python3}
 id=leancad
