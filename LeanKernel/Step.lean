@@ -856,8 +856,8 @@ def body (b : Brep) : W (List Nat) := do
   -- A void belongs to the smallest solid that is larger than it and whose box contains its own. Of two that are the
   -- same size, we take the later.
   let homes ← hollow.mapM fun h => do
-    let fit ← outer.filterM fun o => do
-      return holds o.2.2.2 h.2.2.2 && (← less (h.2.1.map (-·)) o.2.1)
+    let fit ← outer.filterM fun o =>
+      if holds o.2.2.2 h.2.2.2 then less (h.2.1.map (-·)) o.2.1 else pure false
     match fit with
     | first :: rest =>
       let o ← rest.foldlM (init := first) fun best o => do return if ← less best.2.1 o.2.1 then best else o
