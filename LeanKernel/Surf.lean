@@ -252,6 +252,8 @@ structure Twin (α : Type) where
   x : α
   y : α
 
+-- Passed explicitly where it is needed and never found by instance search, so it stays semireducible.
+set_option warn.classDefReducibility false in
 def Twin.arith (m : α) : Arith (Twin α) where
   add a b := ⟨a.x + b.x, a.y + b.y⟩
   sub a b := ⟨a.x - b.x, a.y - b.y⟩

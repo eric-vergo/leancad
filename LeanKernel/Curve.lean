@@ -1026,7 +1026,6 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
         s * (← rootOf "a spheroid's parallel" (n.dot n * (if long then w.dot w else u.dot u)))
       return if ((d - n.dot c).abs - far).sign ≥ 0 then some [] else none
     | .plane n d, .plate c u w s =>
-      let axis := u.cross w
       let (i, j, off) := (n.dot u, n.dot w, d - n.dot c)
       let far := (← rootOf "how far an ellipse reaches" (i * i + j * j)) + s * (← rootOf "how far a plate does" (u.dot u * n.dot n))
       if (off.abs - far).sign ≥ 0 then return some []
@@ -1062,7 +1061,7 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
     | .bead c' u' w' a' _, .bead c u w a _ =>
       let far := (a.dot (c - c')).abs - a.dot a - (a.dot a').abs
       return if (Surf.tube c u w).same (.tube c' u' w') == some false && far.sign ≥ 0 then some [] else none
-    | .tube c' u' w', .eave c u w a =>
+    | .tube c' u' w', .eave c u w _ =>
       return if (Surf.tube c u w).same (.tube c' u' w') == some false then some [.ellipse c u w] else none
     | .husk c' u' v' w' _ s, .eave c u w a =>
       if v'.isZero && (Surf.tube c u w).same (.tube c' u' w') == some false then return some [← Curve.eaveAt c u w a (-s)]

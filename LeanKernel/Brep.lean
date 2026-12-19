@@ -649,8 +649,8 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
       | [] => return ([], [])
 
 /-- `curvesOf tab rule a b` is the list of intersection curves of the surfaces `a` and `b`, in the places where the
-sides of both can matter. -/
-def curvesOf (tab : List Surf) (rule : Rule) (a b : Surf × List Place) : Res (List (Curve × List Surf × List Place)) := do
+sides of both can matter. The curves depend on `a` and `b` alone: `tab` and `rule` are not read. -/
+def curvesOf (_tab : List Surf) (_rule : Rule) (a b : Surf × List Place) : Res (List (Curve × List Surf × List Place)) := do
   let places := (a.2.flatMap fun p => b.2.filterMap p.meet).filter fun p => !p.flat &&
     [a.1, b.1].all fun s =>
       -- No part of a surface lies in a box that is entirely inside or entirely outside it.
