@@ -110,7 +110,7 @@ def near (t : ℝ) (K : Set R3) : Set R3 := {x | ∃ y ∈ K, dist2 x y ≤ t ^ 
 
 /-- `block lo hi` is the points between the two corners, its faces included. -/
 def block : Prop := ∀ lo hi : P3, lo.Fit → hi.Fit → lo.x.val ≤ hi.x.val → lo.y.val ≤ hi.y.val → lo.z.val ≤ hi.z.val →
-  (Solid.block lo hi).body = {x | ∀ i, pt lo i ≤ x i ∧ x i ≤ pt hi i}
+  (Solid.block lo hi).no = none → (Solid.block lo hi).body = {x | ∀ i, pt lo i ≤ x i ∧ x i ≤ pt hi i}
 
 /-- `ball c r` is the points at most `r` from `c`. -/
 def ball : Prop := ∀ (c : P3) (r : Surd), c.Fit → r.Fit → (Solid.ball c r).no = none →

@@ -366,7 +366,9 @@ def handChecks : List (String × Res Solid × Val) :=
    ("a cube with a side that only touches an edge, grown", (prim ([(at_ 1 0 0, 10), (at_ 0 1 0, 10), (at_ 0 0 1, 10), (at_ (-1) 0 0, 0), (at_ 0 (-1) 0, 0), (at_ 0 0 (-1), 0), (at_ 1 1 0, 20)].map
          fun (n, d) => (Surf.plane n d, false)) (some ⟨(0, 0, 0), (10, 10, 10)⟩)).sharply 1 fun _ => false, n 1728),
    ("a cone that widens", .ok (frustum (at_ 0 0 0) (at_ 0 0 3) 1 2), n 7 * π),
-   ("a cone that does neither", .ok (frustum (at_ 0 0 0) (at_ 0 0 3) 2 2), n 12 * π)]
+   ("a cone that does neither", .ok (frustum (at_ 0 0 0) (at_ 0 0 3) 2 2), n 12 * π),
+   ("an outline that repeats a point, drawn up", .ok (extrude [(0, 0), (1, 0), (0, 1), (0, 0)] 0 1), n (1 / 2)),
+   ("an outline that repeats a point, turned", .ok (revolve [(1, 0), (2, 0), (2, 0), (2, 1), (1, 1)]), n 3 * π)]
 
 /-- Inputs that are not valid solids, or are not supported. Each must be refused, with no value given for it. -/
 def refusals : List (String × Res Solid) :=
@@ -420,6 +422,39 @@ def refusals : List (String × Res Solid) :=
    ("a round of a radius below nothing", filleted (b 0 0 0 10 10 10) (fun _ => true) (-1)),
    ("an edge cut back past its face's other end", bevelled (b 0 0 0 4 10 10) (fun p => p.x == 0 && p.z == 10) (fun _ => false) (.two 6 6)),
    ("a solid that turns in, its edges all cut back", chamferAll (extrude [(0, 0), (20, 0), (20, 5), (5, 5), (5, 15), (0, 15)] 0 4) 1 false)]
+
+/-- Inputs that are not valid solids, each refused by a check of its own. Each must be refused, and the reason must
+contain the words given, so that it is that check which refuses it. -/
+def reasons : List (String × Res Solid × String) :=
+  let numbers := "whose numbers are not those of a surface of its kind"
+  [("a block cut by a half-space with no normal", .ok (b 0 0 0 1 1 1 ∩ halfSpace (at_ 0 0 0) 0), s!"a plane ((0, 0, 0) · x = 0) {numbers}"),
+   ("a block of no height", .ok (b 0 0 0 1 1 0), "a block with a side of no length"),
+   ("a lemon whose disc does not reach its axis", .ok (ring (at_ 0 0 0) (at_ 0 0 1) (-2) 1), s!"-2 and 1) {numbers}"),
+   ("a quadric of no points", .ok (quadric (-1) 0 0 0 1), s!"a quadric {numbers}"),
+   ("a quadric of only its axis", .ok (quadric 0 0 0 0 1), s!"a quadric {numbers}"),
+   ("a quadric of no height", .ok (quadric 1 0 0 1 1), "a quadric of no height"),
+   ("an elliptic cylinder of no width", .ok (ellipticCylinder 0 1 0 1), "an elliptic cylinder with no width or no height"),
+   ("an elliptic cylinder of no height", .ok (ellipticCylinder 1 1 1 1), "an elliptic cylinder with no width or no height"),
+   ("a block cut by a parabola through three points on a line", .ok (b 0 0 0 1 1 1 ∩ parabolic (0, 0) (1, 1) (2, 2)),
+     "a parabola through three points on a line"),
+   ("an outline drawn up by no height", .ok (extrude [(0, 0), (1, 0), (0, 1)] 1 1), "an outline drawn up by no height"),
+   ("a path drawn up by no height", .ok (extrudePath (0, 0) [.to (1, 0), .to (0, 1)] 1 1), "an outline drawn up by no height"),
+   ("an outline of three points on a line", .ok (extrude [(0, 0), (1, 0), (2, 0)] 0 1), "an outline whose signed area is zero"),
+   ("an outline of three points on a line, turned", .ok (revolve [(1, 0), (2, 0), (3, 0)]), "an outline whose signed area is zero"),
+   -- Its two loops go round opposite ways.
+   ("an outline that crosses itself into two equal loops", .ok (extrude [(0, 0), (1, 1), (1, 0), (0, 1)] 0 1),
+     "an outline whose signed area is zero"),
+   ("a sector of no angle", .ok (sector (c 0 0 0 0 0 1 1) 0 0), "a sector of no angle"),
+   ("a cylinder grown by minus its radius", (c 0 0 0 0 0 1 1).grown (-1), s!"1 and -1) {numbers}"),
+   ("a ring grown by minus its tube", (ring (at_ 0 0 0) (at_ 0 0 1) 3 1).grown (-1), s!"3 and 0) {numbers}"),
+   ("a block and what is outside a cone of no slope", .ok (b 2 2 2 3 3 3 ∩ prim [(.cone (at_ 0 0 0) (at_ 0 0 1) 0, true)] none),
+     s!"tan² = 0) {numbers}"),
+   ("a block and what is outside a cylinder of no radius", .ok (b 2 2 2 3 3 3 ∩ prim [(.cyl (at_ 0 0 0) (at_ 0 0 1) 0, true)] none),
+     s!"r² = 0) {numbers}"),
+   ("a block and an elliptic cylinder of two axes along one line",
+     .ok (b 0 0 0 1 1 1 ∩ prim [(.tube (at_ 0 0 0) (at_ 1 0 0) (at_ 2 0 0), false)] none), s!"an elliptic cylinder {numbers}"),
+   ("a block and a turned conic that does not vary",
+     .ok (b 0 0 0 1 1 1 ∩ prim [(.spun (at_ 0 0 0) (at_ 0 0 1) ⟨0, 0, 0, 0, 0, 1⟩, false)] none), s!"a turned conic {numbers}")]
 
 /-- The errors the kernel gives for what it does not support yet. These are counted, and are not failures. -/
 def known : List String := [
@@ -528,6 +563,15 @@ def main (args : List String) : IO UInt32 := do
     if let .ok r := s.bind report then
       failed := failed + 1
       say s!"FAILED {name}: not refused, but {r.volume}"
+  for (name, s, words) in reasons do
+    match s.bind report with
+    | .ok r =>
+      failed := failed + 1
+      say s!"FAILED {name}: not refused, but {r.volume}"
+    | .error why =>
+      if (why.splitOn words).length ≤ 1 then
+        failed := failed + 1
+        say s!"FAILED {name}: refused, but not with {words}: {why}"
   -- These are two skew bars, which the kernel does not measure. The value is the integral of what they share, computed
   -- by another program. Their union is more than the thicker bar, `162 π`, and less than both bars together, `234 π`.
   let bars := Solid.cylinder (vec (-9) 0 0) (vec 9 0 0) 3 ∪ Solid.cylinder (vec 0 (ratio 1 2) (-9)) (vec 0 (ratio 1 2) 9) 2
@@ -537,7 +581,7 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED two skew bars are between {lo.floor} and {hi.ceil}"
   | none => failed := failed + 1; say "FAILED two skew bars are in no box"
-  say s!"{handChecks.length} volumes worked out by hand, {refusals.length} refusals{← took}"
+  say s!"{handChecks.length} volumes worked out by hand, {refusals.length + reasons.length} refusals{← took}"
   -- Each case is printed as it finishes, with how long it took, so that slow ones stand out. We use as many workers as
   -- `LEAN_NUM_THREADS` gives, or as the machine has threads, with each case alone on one so that the time is its own.
   let cases := BrepBench.all

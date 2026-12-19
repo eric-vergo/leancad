@@ -173,6 +173,9 @@ theorem ring_boxed {c a : P3} {R r : Surd} (hc : c.Fit) (ha : a.Fit) (hR : R.Fit
 
 /-- A block lies in its bounding box. -/
 theorem block_boxed {lo hi : P3} (hl : lo.Fit) (hh : hi.Fit) : (block lo hi).Boxed := by
+  unfold block
+  split
+  · trivial
   rintro x ⟨⟩ p q
   simp only [body, List.forall_mem_cons, Bool.false_eq_true, ite_false, Set.mem_ofPred_eq, Surf.sideAt, sign_le, Surf.poly, V3.dot, V3.of,
     V3.at_, vec, Arith.of, Surd.val_neg] at q
@@ -339,7 +342,10 @@ theorem block_fit {lo hi : P3} (hl : lo.Fit) (hh : hi.Fit) : (block lo hi).Fit :
   have o : (1 : Surd).Fit := fit_one
   have z : (0 : Surd).Fit := Surd.fit_ofRat 0
   have m : (-1 : Surd).Fit := (Surd.neg_fit o).1
-  simp only [block, Fit, List.forall_mem_cons]
+  unfold block
+  split
+  · trivial
+  simp only [Fit, List.forall_mem_cons]
   exact ⟨⟨⟨o, z, z⟩, hh.1⟩, ⟨⟨z, o, z⟩, hh.2.1⟩, ⟨⟨z, z, o⟩, hh.2.2⟩, ⟨⟨m, z, z⟩, (Surd.neg_fit hl.1).1⟩,
     ⟨⟨z, m, z⟩, (Surd.neg_fit hl.2.1).1⟩, ⟨⟨z, z, m⟩, (Surd.neg_fit hl.2.2).1⟩, by simp⟩
 

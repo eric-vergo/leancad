@@ -31,12 +31,15 @@ theorem sideAt_plane_nonpos (n : P3) (d : Surd) (p : V3 ℝ) :
   rw [sign_nonpos_iff, sub_nonpos]
 
 theorem block_holds : block := by
-  intro lo hi _ _ _ _ _
+  intro lo hi _ _ _ _ _ hno
+  unfold Solid.block at hno ⊢
+  split_ifs at hno ⊢
+  · simp [Solid.no] at hno
   ext x
   have o : ((1 : Surd)).val = 1 := Surd.val_ofRat 1
   have z : ((0 : Surd)).val = 0 := Surd.val_ofRat 0
   have m : ((-1 : Surd)).val = -1 := by rw [Surd.val_neg, o]
-  simp only [Solid.body, Solid.block, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+  simp only [Solid.body, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
     Bool.false_eq_true, ↓reduceIte, sideAt_plane_nonpos, Set.mem_ofPred_eq, vec, V3.of, V3.dot, V3.at_, Arith.of, o, z,
     m, Surd.val_neg, one_mul, zero_mul, add_zero, zero_add, neg_one_mul, neg_le_neg_iff]
   have p0 : ∀ q : P3, pt q 0 = q.x.val := fun _ => rfl

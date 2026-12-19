@@ -100,6 +100,7 @@ def halfSpace (n : P3) (d : Surd) : Solid := prim [(.plane n d, false)] none
 
 /-- `block lo hi` is the block between the opposite corners `lo` and `hi`. -/
 def block (lo hi : P3) : Solid :=
+  if (hi - lo).x.isZero || (hi - lo).y.isZero || (hi - lo).z.isZero then refused "a block with a side of no length" else
   prim [(.plane (vec 1 0 0) hi.x, false), (.plane (vec 0 1 0) hi.y, false), (.plane (vec 0 0 1) hi.z, false),
     (.plane (vec (-1) 0 0) (-lo.x), false), (.plane (vec 0 (-1) 0) (-lo.y), false),
     (.plane (vec 0 0 (-1)) (-lo.z), false)] (some ((Box.point lo).join (Box.point hi)))
@@ -145,6 +146,7 @@ def ring (c a : P3) (R r : Surd) : Solid :=
 /-- `quadric p q s lo hi` is the set of points with `ρ² ≤ p + q z + s z²` about the z axis, between the heights
 `lo` and `hi`. -/
 def quadric (p q s lo hi : Surd) : Solid :=
+  if (hi - lo).isZero then refused "a quadric of no height" else
   let rho2 := fun (z : Surd) => (Iv.ofSurd (p + q * z + s * z * z)).hi
   -- The solid is widest at an end or, where it narrows towards both ends, in the middle.
   let mid := if s.sign < 0 then rho2 (-(q / (2 * s))) else 0
@@ -157,6 +159,7 @@ def quadric (p q s lo hi : Surd) : Solid :=
 /-- `ellipticCylinder a b lo hi` is the ellipse with semi-axes `a` along x and `b` along y, extruded from `lo` up to
 `hi`. -/
 def ellipticCylinder (a b lo hi : Surd) : Solid :=
+  if a.isZero || b.isZero || (hi - lo).isZero then refused "an elliptic cylinder with no width or no height" else
   prim [(.tube (vec 0 0 0) (vec a 0 0) (vec 0 b 0), false), (.plane (vec 0 0 1) hi, false), (.plane (vec 0 0 (-1)) (-lo), false)]
     (some ((Box.point (vec a b lo)).join (Box.point (vec (-a) (-b) hi))))
 
@@ -177,6 +180,7 @@ def parabolic (a b c : P2) : Solid :=
   let of := fun (p : P2) => vec p.1 p.2 0
   let (a, b, c) := (of a, of b, of c)
   let (u, w) := ((b - a).smul 2, a - b.smul 2 + c)
+  if (u.cross w).isZero then refused "a parabola through three points on a line" else
   prim [(.trough a u w, false)] none
 
 /-- `left a b c` is the sign of twice the signed area of `a b c`, positive with `c` to the left of `a b`. -/
@@ -254,14 +258,19 @@ def slicedParts (hubs : List P2) : Nat → List P2 → Option (List (List P2))
 def convexParts (fuel : Nat) (l : List P2) (hubs : List P2 := []) : List (List P2) :=
   (slicedParts hubs (2 * fuel) l).getD (earParts fuel l)
 
+/-- `twiceArea l` is twice the signed area the outline `l` encloses, positive where it goes round counter-clockwise. -/
+def twiceArea (l : List P2) : Surd := (sides l).foldl (fun acc (a, b) => acc + (a.1 * b.2 - a.2 * b.1)) (0 : Surd)
+
 def ccw (l : List P2) : List P2 :=
-  let twice := (sides l).foldl (fun acc (a, b) => acc + (a.1 * b.2 - a.2 * b.1)) (0 : Surd)
-  if twice.sign < 0 then l.reverse else l
+  if (twiceArea l).sign < 0 then l.reverse else l
 
 /-- `extrude outline lo hi` is the outline in the plane `z = lo`, extruded up to `z = hi`. -/
 def extrude (outline : List P2) (lo hi : Surd) : Solid :=
+  if (hi - lo).isZero then refused "an outline drawn up by no height" else
+  if (twiceArea outline).isZero then refused "an outline whose signed area is zero" else
   unions ((convexParts outline.length (ccw outline)).map fun part =>
-    let walls := (sides part).map fun (a, b) =>
+    -- A point the outline repeats is the end of no side.
+    let walls := ((sides part).filter fun (a, b) => a != b).map fun (a, b) =>
       let n := vec (b.2 - a.2) (a.1 - b.1) 0
       (Surf.plane n (n.dot (vec a.1 a.2 0)), false)
     let boxes := part.map fun p => (Box.point (vec p.1 p.2 lo)).join (Box.point (vec p.1 p.2 hi))
@@ -269,14 +278,15 @@ def extrude (outline : List P2) (lo hi : Surd) : Solid :=
       (match boxes with | b :: rest => some (rest.foldl Box.join b) | [] => none))
 
 /-- `turnedSide a b` is the region left of the line from `a` to `b`, in points `(ρ, z)`, revolved about the z axis.
-It is given as a surface and whether the region is outside it, and it is `none` where the line is the axis. -/
+It is given as a surface and whether the region is outside it, and it is `none` where the line is the axis, or where
+`a` and `b` are one point and there is no line. -/
 def turnedSide (a b : P2) : Option (Surf × Bool) :=
   let z := vec 0 0 1
   -- The region is `α ρ + β z ≤ γ`.
   let α := b.2 - a.2
   let β := a.1 - b.1
   let γ := α * a.1 + β * a.2
-  if α.isZero then some (Surf.plane (vec 0 0 β) γ, false)
+  if α.isZero then (if β.isZero then none else some (Surf.plane (vec 0 0 β) γ, false))
   else if β.isZero then
     -- Beyond the axis it constrains nothing.
     if a.1.sign ≤ 0 then none else some (Surf.cyl (vec 0 0 0) z (a.1 * a.1), α.sign < 0)
@@ -289,6 +299,7 @@ def joinBoxes (l : List Box) : Option Box := match l with | b :: rest => some (r
 
 /-- `revolve outline` is the outline of points `(ρ, z)`, `ρ ≥ 0`, revolved a full turn about the z axis. -/
 def revolve (outline : List P2) : Solid :=
+  if (twiceArea outline).isZero then refused "an outline whose signed area is zero" else
   unions ((convexParts outline.length (ccw outline)).map fun part =>
     prim ((sides part).filterMap fun (a, b) => turnedSide a b) (joinBoxes (part.map fun p =>
       (Box.point (vec p.1 p.1 p.2)).join (Box.point (vec (-p.1) (-p.1) p.2)))))
@@ -480,12 +491,13 @@ def Cap.box (c : Cap) : Box := match c.by_ with
 
 /-- `extrudePath start legs lo hi` is the outline extruded from `z = lo` to `z = hi`. -/
 def extrudePath (start : P2) (legs : List Leg) (lo hi : Surd) : Solid :=
+  if (hi - lo).isZero then refused "an outline drawn up by no height" else
   let ends : List (Surf × Bool) := [(.plane (vec 0 0 1) hi, false), (.plane (vec 0 0 (-1)) (-lo), false)]
   let side := fun ((a, b) : P2 × P2) =>
     let n := vec (b.2 - a.2) (a.1 - b.1) 0
     (Surf.plane n (n.dot (vec a.1 a.2 0)), false)
   within start legs
-    (fun part => prim ((sides part).map side ++ ends)
+    (fun part => prim (((sides part).filter fun (a, b) => a != b).map side ++ ends)
       (joinBoxes (part.map fun p => (Box.point (vec p.1 p.2 lo)).join (Box.point (vec p.1 p.2 hi)))))
     fun c =>
       let b' := c.box
@@ -767,6 +779,7 @@ def facing (n : P3) (d : Surd) : Surf → Bool := fun s => ((Surf.plane n d).sam
 /-- `s.sector cos sin` is the part of the solid `s` from `+x` around to the angle with cosine `cos` and sine `sin`,
 up to a full turn. -/
 def sector (s : Solid) (cos sin : Surd) : Solid :=
+  if sin.isZero && cos.isZero then refused "a sector of no angle" else
   -- For more than half a turn, the rest of the turn is cut out.
   if sin.isZero && cos.sign > 0 then s else
   if sin.sign < 0 then s \ prim [(.plane (vec 0 1 0) 0, false), (.plane (vec sin (-cos) 0) 0, false)] none else
