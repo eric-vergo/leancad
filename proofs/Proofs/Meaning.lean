@@ -9,11 +9,27 @@ single statement says so. A recipe has a meaning, a set of points of Mathlib's
 points, operations and reports are those of that meaning.
 
 Each statement is a `Prop`, as in `Proofs/Specs.lean`. One is proved by a theorem of that type,
-named after it with `_holds`; a statement with no such theorem is a goal. The empty meaning would
-satisfy most of these statements, so the list is read together with the statements of the
-primitives (`Spec.block` and the others in `Proofs/Specs.lean`) and with `Spec.notDegenerate`,
-which pin the meaning down. `Proofs/Anchors.lean` proves, for each statement with conditions, that
-a block and a block with a ball removed meet them.
+named after it with `_holds`; a statement with no such theorem is a goal. The proofs are in
+`Proofs/Points.lean`, `Proofs/Regular.lean`, `Proofs/Tame.lean` and `Proofs/Anchors.lean`.
+
+The empty meaning would satisfy most of these statements, so the list is read together with the
+statements of the primitives (`Spec.block` and the others in `Proofs/Specs.lean`) and with
+`Spec.notDegenerate`, which pin the meaning down. `Proofs/Anchors.lean` proves, for each statement
+with conditions, that a block and a block with a ball removed meet them.
+
+The statements use these words of the kernel and of its proofs.
+
+* A number of the kernel (`Surd`) is *fit* (`Surd.Fit`) when its square roots are ordered, each is
+  of a positive number, and no integer under a square root is zero. A point, a surface or a recipe
+  is fit when its numbers are. The exact arithmetic of the kernel is proved for fit numbers.
+* A recipe (`Solid`) is a tree of unions, intersections and differences of parts. A part is a
+  list of surfaces, each with a mark for the side taken, and an optional box that should hold the
+  part; a recipe is *inside its boxes* (`Solid.Boxed`) when each part with a box lies in it.
+* A *refused part* (`Solid.refused`) stands where an operation of the kernel could not make a
+  solid. `Solid.no` gives the reason of the first one in a recipe.
+* The *report* of a recipe (`Solid.report`) is the kernel's computation of its boundary and of its
+  measures. It gives a `Report`, with a volume and, where the kernel can compute it, an area, or
+  it refuses with a message.
 
 ## Points
 

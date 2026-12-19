@@ -44,6 +44,13 @@ on the surfaces of a recipe, and the statements about regularized point sets for
 * `LeanKernel.Surf.Tame`, `LeanKernel.Solid.Tame`: a surface with an open inside, an open
   outside and no volume of its own; a recipe whose surfaces are all tame.
 
+## Main statements
+
+* `LeanKernel.Solid.points_eq_preimage_body`: the point set is the point set in coordinates.
+* `LeanKernel.Solid.measurableSet_points`: the point set is a Borel set.
+* `LeanKernel.Solid.volume_points`: the point set and the point set in coordinates have the same
+  volume.
+
 ## Tags
 
 Euclidean space, point set, regularized set, regular closed set, CSG, recipe
@@ -127,5 +134,40 @@ structure Surf.Tame (f : Surf) : Prop where
 /-- A recipe is tame when each of its surfaces is tame. A refused part has no surface, so it is
 tame. -/
 def Solid.Tame (s : Solid) : Prop := ∀ f ∈ s.surfsOf, f.Tame
+
+/-! ### The point set in coordinates -/
+
+theorem coords_toSpace (p : P3) : coords p.toSpace = p.real := rfl
+
+theorem V3.toSpace_eq_iff (p q : P3) :
+    p.toSpace = q.toSpace ↔ p.x.val = q.x.val ∧ p.y.val = q.y.val ∧ p.z.val = q.z.val := by
+  constructor
+  · intro h
+    exact ⟨congrArg (· 0) h, congrArg (· 1) h, congrArg (· 2) h⟩
+  · rintro ⟨hx, hy, hz⟩
+    simp only [V3.toSpace, hx, hy, hz]
+
+/-- The point set of a recipe is its point set in coordinates, read through the coordinates of
+Euclidean space. -/
+theorem Solid.points_eq_preimage_body (s : Solid) :
+    s.points = (WithLp.ofLp : Space → R3) ⁻¹' s.body := by
+  induction s with
+  | prim sides box => rfl
+  | union a b iha ihb => simp only [Solid.points, Solid.body, iha, ihb, Set.preimage_union]
+  | inter a b iha ihb => simp only [Solid.points, Solid.body, iha, ihb, Set.preimage_inter]
+  | diff a b iha ihb => simp only [Solid.points, Solid.body, iha, ihb, Set.preimage_sdiff]
+  | refused why => rfl
+
+theorem Solid.measurableSet_points (s : Solid) : MeasurableSet s.points := by
+  rw [Solid.points_eq_preimage_body]
+  exact (Solid.body_measurable s).preimage (WithLp.measurable_ofLp 2 _)
+
+/-- The point set of a recipe and its point set in coordinates have the same volume. -/
+theorem Solid.volume_points (s : Solid) : volume s.points = volume s.body := by
+  rw [Solid.points_eq_preimage_body]
+  exact (PiLp.volume_preserving_ofLp (ι := Fin 3)).measure_preimage
+    (Solid.body_measurable s).nullMeasurableSet
+
+theorem Solid.isClosed_regular (s : Solid) : IsClosed s.regular := isClosed_closure
 
 end LeanKernel
