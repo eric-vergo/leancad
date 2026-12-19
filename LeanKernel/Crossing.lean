@@ -222,7 +222,7 @@ def Along.walk (backs through : List Turn) (to : Turn) (toAt : Option Bool) :
       if let some k := key to then
         if not_before k (first backs) && not_before k (first through) then return [(high, ccw, pos, to)]
     let some (t, k) := first backs | .error "a crossing that does not come to its end"
-    if !not_before k (first through) then .error "a crossing that goes on through where it touches is not measured"
+    if !not_before k (first through) then .error ⟨.unsupported, "a crossing that goes on through where it touches is not measured", []⟩
     return (high, ccw, pos, t) :: (← Along.walk backs through to toAt fuel t (!high) (!ccw))
 
 /-- `a.look start way` describes the branch at the point `start`, moving in the direction `way`. It returns the angle,
@@ -254,7 +254,7 @@ def Along.round (a : Along) (start way : P3) (knots : List (P3 × P3)) (ends : O
   let times := fun (n : Int) (v : Val) => (Val.ofSurd (Surd.ofRat n)) * v
   match a.root with
   | none =>
-    if spin.isZero then throw "a crossing that does not go about its cylinder"
+    if spin.isZero then refuse .unsupported "a crossing that does not go about its cylinder"
     let ccw : Bool := spin.sign > 0
     match ends with
     | none =>
@@ -285,7 +285,7 @@ def Along.round (a : Along) (start way : P3) (knots : List (P3 × P3)) (ends : O
   -- The direction it starts in. Where it starts at a turning point, it goes toward where the radicand is positive.
   let ccw : Bool ← if !spin.isZero then pure (spin.sign > 0) else do
     let grows := 2 * p * at_.1 + q
-    if grows.isZero || at_.2.isZero then throw "a crossing that sets out along its cylinder's line"
+    if grows.isZero || at_.2.isZero then refuse .unsupported "a crossing that sets out along its cylinder's line"
     pure (decide (grows.sign > 0) == decide (at_.2.sign < 0))
   match ends with
   | some (_, qe) =>
@@ -326,7 +326,7 @@ def Along.round (a : Along) (start way : P3) (knots : List (P3 × P3)) (ends : O
   -- coincide there, as at a point where the surfaces are tangent.
   let over := fun (s t : Surd) => s == t && !(p + q * t + r).isZero
   let both := over lo (-1) || over hi 1
-  if both && lo == -1 && hi == 1 then throw "a crossing that turns back nowhere"
+  if both && lo == -1 && hi == 1 then refuse .unsupported "a crossing that turns back nowhere"
   let root := fun (w : Weight) (sine : Bool) => do
     if !sine then return times (if both then 4 * way else 2 * way) (← Val.swing w p q r lo hi)
     if both then return 0

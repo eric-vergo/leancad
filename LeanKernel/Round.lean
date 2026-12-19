@@ -29,18 +29,18 @@ def apart2 (a b : P2) : Surd := dot2 (a.1 - b.1, a.2 - b.2) (a.1 - b.1, a.2 - b.
 /-- `Side.meet p s q t` is where the sides `s` and `t` of a cross-section meet, each extended backwards past the edge
 it starts at. The side `s` starts at `p`, and `t` starts at `q`. -/
 def Side.meet (p : P2) (s : Side) (q : P2) (t : Side) : Res P2 := do
-  let none_ := "a round with no room between its faces"
+  let none_ : Refusal := ⟨.invalid, "a round with no room between its faces", []⟩
   -- `on a v c b` is the point nearer to `p` where the line through `a` along `v` is as far from `c` as `b` is.
   let on := fun (a v c b : P2) => (do
     let w : P2 := (a.1 - c.1, a.2 - c.2)
     let l ← Curve.roots (dot2 v v) (2 * dot2 w v) (dot2 w w - apart2 b c)
     match l.map (add2 a v) with
     | x :: rest => return rest.foldl (fun x y => if (apart2 y p - apart2 x p).sign < 0 then y else x) x
-    | [] => throw none_ : Res P2)
+    | [] => throwThe Refusal none_ : Res P2)
   let x : P2 ← match s.centre, t.centre with
     | none, none =>
       let k := dot2 s.into t.out
-      if k.isZero then throw none_ else pure (add2 p s.into (dot2 (q.1 - p.1, q.2 - p.2) t.out / k))
+      if k.isZero then throwThe Refusal none_ else pure (add2 p s.into (dot2 (q.1 - p.1, q.2 - p.2) t.out / k))
     | none, some c => on p s.into c q
     | some c, none => on q t.into c p
     | some c, some d =>
@@ -49,7 +49,7 @@ def Side.meet (p : P2) (s : Side) (q : P2) (t : Side) : Res P2 := do
       let k := (dot2 d d - dot2 c c + apart2 p c - apart2 q d) / 2
       on (add2 c n ((k - dot2 n c) / dot2 n n)) (-n.2, n.1) c p
   let back := fun (p : P2) (s : Side) => decide ((dot2 (x.1 - p.1, x.2 - p.2) s.into).sign < 0)
-  if back p s && back q t then return x else throw none_
+  if back p s && back q t then return x else throwThe Refusal none_
 
 /-- `s.from_ p x` is the side `s`, which starts at `p`, as it is at another point `x` of it. -/
 def Side.from_ (s : Side) (p x : P2) : Side :=

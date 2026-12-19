@@ -1,4 +1,4 @@
-import LeanKernel.Surf
+import LeanKernel.Refusal
 import LeanKernel.Tol
 
 /-!
@@ -646,7 +646,7 @@ def at_ (g : Arc) (s : Float) : F3 × F3 :=
 
 /-- `g.wayAt s` is the derivative of the arc `g` at the parameter `s`, between 0 and `size`, exactly as its cubics
 give it there. -/
-def wayAt (g : Arc) (s : Surd) : Except String P3 := do
+def wayAt (g : Arc) (s : Surd) : Res P3 := do
   let some x := s.rat? | throw "a place on an arc that is not told by a fraction"
   let i := min (g.size - 1) x.floor.toNat
   let t := Surd.ofRat (x - i)

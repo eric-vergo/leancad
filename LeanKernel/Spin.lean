@@ -71,13 +71,13 @@ def solidly : List P3 → Bool
 line through `c` in the direction `a`. -/
 def spinSides (sides : List (P3 × Surd)) (c a : P3) : Res Solid := do
   let aa := a.dot a
-  if aa.isZero then throw "a line with no way"
+  if aa.isZero then refuse .invalid "a line with no way"
   -- `at_ p` is the height of the point `p` along the axis, in multiples of `a`. The square of its distance from the
   -- axis is `|p - c|² - aa · (at_ p)²`.
   let at_ := fun (p : P3) => a.dot (p - c) / aa
   let n := sides.length
   let corners := cornersOf sides
-  let first :: _ := corners | throw "a solid turned whole that has no corners"
+  let first :: _ := corners | refuse .unsupported "a solid turned whole that has no corners"
   let least := fun (f : P3 → Surd) => corners.foldl (fun m p => if Surd.lt (f p) m then f p else m) (f first)
   let (lo, hi) := (least at_, -least fun p => -(at_ p))
   let far := -least fun p => let w := p - c; -(w.dot w - aa * at_ p * at_ p)
@@ -139,7 +139,7 @@ def spinSides (sides : List (P3 × Surd)) (c a : P3) : Res Solid := do
 def spin : Solid → P3 → P3 → Res Solid
   | .union s t, c, a => do return (← spin s c a) ∪ (← spin t c a)
   | s, c, a => do
-    let some sides := flatSides s | throw "a solid turned whole that is not of convex parts of flat sides"
+    let some sides := flatSides s | refuse .unsupported "a solid turned whole that is not of convex parts of flat sides"
     spinSides sides c a
 
 /-!
@@ -164,10 +164,10 @@ the line through `c` in the direction `a`, from its position rotated by the angl
 angle `stop`, each given by its cosine and sine. Where the two angles coincide, it is a full revolution. -/
 def turn (s : Solid) (c a : P3) (start stop : Surd × Surd) : Res Solid := do
   let aa := a.dot a
-  if aa.isZero then throw "a line with no way"
+  if aa.isZero then refuse .invalid "a line with no way"
   let l ← rootOf "the length of a line turned about" aa
   for (co, si) in [start, stop] do
-    if !(co * co + si * si - 1).isZero then throw "a turn whose cosine and sine are not of one"
+    if !(co * co + si * si - 1).isZero then refuse .invalid "a turn whose cosine and sine are not of one"
   let rot := fun (co si : Surd) (v : P3) => turnWay a l co si v
   let placed := fun (s : Solid) (co si : Surd) =>
     s.placed (c - rot co si c) (rot co si (vec 1 0 0)) (rot co si (vec 0 1 0)) (rot co si (vec 0 0 1))
@@ -183,7 +183,7 @@ def turn (s : Solid) (c a : P3) (start stop : Surd × Surd) : Res Solid := do
     let side := fun ((n, d) : P3 × Surd) => prim [(.plane n d, false)] none
     if ((p.cross q).dot a).sign ≥ 0 then side (past p) ∩ side (before q) else side (past p) ∪ side (before q)
   -- Four quarter revolutions about the axis, and the planes through it of each face.
-  let some d := [vec 1 0 0, vec 0 1 0, vec 0 0 1].map (a.cross ·) |>.find? (· != vec 0 0 0) | throw "a line with no way"
+  let some d := [vec 1 0 0, vec 0 1 0, vec 0 0 1].map (a.cross ·) |>.find? (· != vec 0 0 0) | refuse .invalid "a line with no way"
   let quarter := [d, a.cross d, -d, -(a.cross d)]
   let steps := (Iv.ofSurd si).lo
   let pieces := fun (sides : List (P3 × Surd)) =>
@@ -219,7 +219,7 @@ def turn (s : Solid) (c a : P3) (start stop : Surd × Surd) : Res Solid := do
   let rec go : Solid → Res Solid
     | .union s t => do return (← go s) ∪ (← go t)
     | s => do
-      let some sides := flatSides s | throw "a solid turned that is not of convex parts of flat sides"
+      let some sides := flatSides s | refuse .unsupported "a solid turned that is not of convex parts of flat sides"
       one sides
   go s
 

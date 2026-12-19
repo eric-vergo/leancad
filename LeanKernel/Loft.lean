@@ -92,11 +92,11 @@ def furthest (l : Array Turned) : Res (Array (Float × Float × (Float → Pt)))
   for i in [0:l.size] do
     let g := l[i]!
     if let .arc (x, y) r a b := g then
-      if b < a then throw "a section that turns in, to loft to one of other parts"
+      if b < a then refuse .invalid "a section that turns in, to loft to one of other parts"
       out := out.push (a, b, fun w => ⟨x + r * w.cos, y + r * w.sin, 0⟩)
     let p := g.path 0 1
     let a := (ways g).2; let t := (ways l[(i + 1) % l.size]!).1 - a; let t := t - 2 * pi * (t / (2 * pi)).round
-    if t < -1e-9 then throw "a section that turns in, to loft to one of other parts"
+    if t < -1e-9 then refuse .invalid "a section that turns in, to loft to one of other parts"
     if t > 1e-9 then out := out.push (a, a + t, fun _ => p)
   return out
 
@@ -115,7 +115,7 @@ def loft (f : Frame) (a b : Array Turned) (h : Float) (inStep : Bool := true) : 
         walls := walls.push (ruled (part (g.path 0)) (part (k.path h)))
   else
     let p ← furthest (a.flatMap (·.parted)); let q ← furthest (b.flatMap (·.parted))
-    if p.isEmpty || q.isEmpty then throw "a section of a loft that is nothing"
+    if p.isEmpty || q.isEmpty then refuse .invalid "a section of a loft that is nothing"
     let up := fun (p : Pt) => (⟨p.x, p.y, h⟩ : Pt)
     let wrap := fun (x : Float) => x - 2 * pi * (x / (2 * pi)).floor
     -- These are the directions where either profile moves on to another element, measured around from one of them.
@@ -199,7 +199,7 @@ def drafted (f : Frame) (l : Array Turned) (z0 z1 level angle : Float) : Res Sha
           decide ((c - a) * (u - x) + (d - b) * (v - y) < -1e-9 * ((c - a) * (c - a) + (d - b) * (d - b)))
         | .arc _ _ a b, .arc _ r c d => decide (r < 0) || decide ((b - a) * (d - c) < -1e-9)
         | _, _ => true
-      if gone then throw "a side that its draft leaves nothing of before the end"
+      if gone then refuse .invalid "a side that its draft leaves nothing of before the end"
   let walls := (Array.range n).map fun i =>
     (⟨fun u v => let z := z0 + (z1 - z0) * v; (side z i).path z u, .spline⟩ : Skin)
   return walled f walls z0 z1 fun z x y => (Array.range n).foldl (fun m i => m + (side z i).met (x, y)) 0 % 2 == 1

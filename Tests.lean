@@ -533,6 +533,49 @@ def reasons : List (String × Res Solid × String) :=
    ("a block and a turned conic that does not vary",
      .ok (b 0 0 0 1 1 1 ∩ prim [(.spun (at_ 0 0 0) (at_ 0 0 1) ⟨0, 0, 0, 0, 0, 1⟩, false)] none), s!"a turned conic {numbers}")]
 
+/-- The refusal that stands in place of `r`, if there is one. -/
+def refusalOf {α : Type} (r : Res α) : Option Refusal :=
+  match r with
+  | .error why => some why
+  | .ok _ => none
+
+/-- Refusals of each kind, told apart by their kinds and not by their sentences, and what some of them are about. -/
+def kindChecks : List (String × Bool) :=
+  let refusal := fun (s : Res Solid) => refusalOf (s.bind report)
+  let flat := Surf.plane (vec 0 0 1) 0
+  let thin := Val.acos (ratio 1 3) - Val.acos (Surd.ofRat (1 / 3 + mkRat 1 (10 ^ 600)))
+  let parallel : Res Solid := do return (← (BrepBench.spheroid 6 3).grown 1) ∩ halfSpace (vec 0 0 1) 0
+  -- Each surface a refusal of the boundary is about is a surface of the recipe, though not always in the same numbers.
+  let ofRecipe := fun (s : Res Solid) (r : Refusal) =>
+    s.toOption.any fun s => r.surfs.all fun t => s.surfsOf.any fun u => (t.same u).isSome
+  [("a sentence thrown is a refusal of no kind, written as that sentence",
+     (refusalOf (throw "no reason" : Res Unit)).map (fun r => (r.kind, toString r)) == some (.unclassified, "no reason")),
+   ("a ball of radius 0 is not a solid, and the refusal is about its radius",
+     (refusal (.ok (ball (vec 0 0 0) 0))).map (fun r => (r.kind, r.numbers)) == some (.invalid, [0])),
+   ("a block cut by a half-space with no normal is not a solid, and the refusal is about that plane",
+     (refusal (.ok (block (vec 0 0 0) (vec 1 1 1) ∩ halfSpace (vec 0 0 0) 0))).map (fun r => (r.kind, r.surfs)) ==
+       some (.invalid, [.plane (vec 0 0 0) 0])),
+   ("a round of a radius below nothing is not a solid, and the refusal is about its radius",
+     (refusalOf (filleted (block (vec 0 0 0) (vec 10 10 10)) (fun _ => true) (-1))).map (fun r => (r.kind, r.numbers)) ==
+       some (.invalid, [-1])),
+   ("a spheroid's parallel cut through its middle is not supported, and the refusal is about two of its surfaces",
+     (refusal parallel).any fun r => r.kind == .unsupported && r.surfs.length == 2 && ofRecipe parallel r),
+   ("two copies of one plane touch too closely to be told apart, and the refusal is about both and the point",
+     (refusalOf (Brep.usesAt [flat, flat] (.or (.lit 0 false) (.lit 1 false)) [0, 1] (vec 0 0 0) (vec 1 0 0))).map
+       (fun r => (r.kind, r.operands)) == some (.tooClose, [.surf flat, .surf flat, .point (vec 0 0 0)])),
+   ("where a chamfer ends under a bowl is not decided",
+     (refusal (bevelled (block (vec 0 0 0) (vec 10 10 20) \ ball (vec 5 5 30) 15) (fun p => p.x == 0 && p.y == 0)
+       (fun _ => false) (.two 1 1))).map (·.kind) == some .undecided),
+   ("the sign of two arcs all but equal is not decided, and the refusal is about their difference",
+     (refusalOf (signOf "a sign" thin)).map (fun r => (r.kind, r.operands)) == some (.undecided, [.measure thin])),
+   ("the root of a number below zero is not given",
+     (refusalOf (rootOf "a number" (-1))).map (·.kind) == some .noRoot),
+   ("digits that an enclosure does not determine are not written",
+     (refusalOf ((Step.real ⟨0, 1⟩).run' {})).map (·.kind) == some .digits),
+   ("a rounded pocket with its walls moved and not its planes between does not close",
+     ((refusals.lookup "a rounded pocket with its walls moved and not its planes between").bind refusal).map (·.kind) ==
+       some .unclosed)]
+
 /-- The errors the kernel gives for what it does not support yet. These are counted, and are not failures. -/
 def known : List String := [
   "'s face with a crossing for an edge is not measured",
@@ -659,7 +702,7 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED {name}: not refused, but {r.volume}"
     | .error why =>
-      if (why.splitOn words).length ≤ 1 then
+      if (why.why.splitOn words).length ≤ 1 then
         failed := failed + 1
         say s!"FAILED {name}: refused, but not with {words}: {why}"
   -- These are two skew bars, which the kernel does not measure. The value is the integral of what they share, computed
@@ -672,6 +715,11 @@ def main (args : List String) : IO UInt32 := do
       say s!"FAILED two skew bars are between {lo.floor} and {hi.ceil}"
   | none => failed := failed + 1; say "FAILED two skew bars are in no box"
   say s!"{handChecks.length} volumes worked out by hand, {refusals.length + reasons.length} refusals{← took}"
+  for (name, ok) in kindChecks do
+    if !ok then
+      failed := failed + 1
+      say s!"FAILED {name}"
+  say s!"{kindChecks.length} refusals told apart by their kinds{← took}"
   -- Each case is printed as it finishes, with how long it took, so that slow ones stand out. We use as many workers as
   -- `LEAN_NUM_THREADS` gives, or as the machine has threads, with each case alone on one so that the time is its own.
   let cases := BrepBench.all
@@ -726,7 +774,7 @@ def main (args : List String) : IO UInt32 := do
     | .ok true => held := held + 1
     | .ok false => failed := failed + 1; say s!"FAILED volumes or areas do not add up: {m}, {n}"
     | .error why =>
-      if known.any fun k => (why.splitOn k).length > 1 then refused := refused + 1
+      if known.any fun k => (why.why.splitOn k).length > 1 then refused := refused + 1
       else failed := failed + 1; say s!"FAILED {m}, {n}: {why}"
   say s!"{many} pairs: volumes and areas add up for {held}, {refused} refused as known{← took}"
   say s!"{failed} failed"

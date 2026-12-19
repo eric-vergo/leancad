@@ -190,9 +190,9 @@ end Draw
 each way. Its planar faces are blue and its curved ones gold, each lighter the more it faces the light and the nearer
 it is. It also returns the approximate volume of `s`, from how much of the lines of sight lies inside it. -/
 def Solid.picture (s : Solid) (way : P3) (size : Nat) : Res (ByteArray × Float) := do
-  let some box := s.extent | throw "a solid that tells no box is not drawn"
+  let some box := s.extent | refuse .unsupported "a solid that tells no box is not drawn"
   let d := F3.unit (P3.float way)
-  if (way.cross (vec 0 0 1)).isZero then throw "a picture from straight above"
+  if (way.cross (vec 0 0 1)).isZero then refuse .unsupported "a picture from straight above"
   let right := F3.unit (d.cross ⟨0, 0, 1⟩)
   let up := right.cross d
   let sight ← Draw.Sight.of right up s

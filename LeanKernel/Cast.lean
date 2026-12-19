@@ -52,7 +52,7 @@ def casting (f : Frame) (l : Array (Float × Float)) (level top : Float) (foot o
     (w, w.dot ⟨l[i]!.1, l[i]!.2, level⟩)
   let ground : Pt × Float := (up, up.dot foot + r); let roof : Pt × Float := (sky, top + r)
   let turns : Array Float := (Array.range n).map fun (i : Nat) => (along[last i]!.cross along[i]!).z
-  if n < 3 || turns.any (fun (t : Float) => !(t.abs > 1e-9)) then throw "an outline to cast with a corner that is none"
+  if n < 3 || turns.any (fun (t : Float) => !(t.abs > 1e-9)) then refuse .invalid "an outline to cast with a corner that is none"
   -- `corner i d c` is where the walls at a vertex, offset outward by `d`, meet the plane `c`.
   let corner := fun (i : Nat) (d : Float) (c : Pt × Float) =>
     let (a, x) := walls[last i]!; let (b, y) := walls[i]!; let (c, z) := c
@@ -71,7 +71,7 @@ def casting (f : Frame) (l : Array (Float × Float)) (level top : Float) (foot o
   let high := fun (i : Nat) (t : Float) => spot i middle[i]!.2 sky t
   for i in [0:n] do
     if !((low (next i) 0 - low i 1).dot along[i]! > 0) || !((high (next i) 0 - high i 1).dot along[i]! > 0) then
-      throw "a side too short for the rounds at its ends"
+      refuse .invalid "a side too short for the rounds at its ends"
   let faces : Array Skin := (Array.range n).flatMap fun (i : Nat) =>
     let a := walls[last i]!.1; let b := walls[i]!.1; let m := b.smul r
     let p := low i 1; let q := low (next i) 0; let s := high i 1; let t := high (next i) 0

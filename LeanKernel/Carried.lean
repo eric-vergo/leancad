@@ -73,7 +73,7 @@ def carried (start : P2) (legs : List Leg) (here : P3) (course : List Go) : Res 
     | .arc c ccw b => (b.2 - a.2).sign > 0 && [a, b].all fun p => let d := (p.1 - c.1).sign; if ccw then d ≥ 0 else d ≤ 0
     | .bend .. => false
   let head := (legs.getLast?.map Leg.stop).getD start
-  if !(up && start.1.isZero && head.1.isZero) then throw "a tool whose outline does not go up from its axis to its axis by lines and arcs"
+  if !(up && start.1.isZero && head.1.isZero) then refuse .invalid "a tool whose outline does not go up from its axis to its axis by lines and arcs"
   -- We find the tool's largest radius, and whether it only widens going up. An arc reaches its largest radius at the
   -- height of its centre, if it passes that height on its outer side.
   let reach ← sides.mapM fun (a, l) => match l with
@@ -97,7 +97,7 @@ def carried (start : P2) (legs : List Leg) (here : P3) (course : List Go) : Res 
     | .round c ccw p =>
       let a : P2 := (here.x - c.1, here.y - c.2); let b : P2 := (p.1 - c.1, p.2 - c.2)
       let r2 := a.1 * a.1 + a.2 * a.2
-      if !(r2 - (b.1 * b.1 + b.2 * b.2)).isZero then throw "an arc whose ends are not as far from its centre"
+      if !(r2 - (b.1 * b.1 + b.2 * b.2)).isZero then refuse .invalid "an arc whose ends are not as far from its centre"
       let r ← rootOf "an arc's radius" r2
       -- Around an arc tighter than the tool, its cross-section reaches past the centre and is cut there. Where the arc is
       -- wide enough, each end's tool is cut at the line perpendicular to its direction. Otherwise it is cut at the wedge
@@ -124,9 +124,9 @@ def carried (start : P2) (legs : List Leg) (here : P3) (course : List Go) : Res 
         | _, _ => (p, addTo runs (here, go), falls)
   -- Moving vertically, a tool that only widens sweeps no more than itself at its lowest position plus what its top
   -- sweeps.
-  if !falls.isEmpty && !widens then throw "a tool carried along its axis that narrows on the way up"
+  if !falls.isEmpty && !widens then refuse .invalid "a tool carried along its axis that narrows on the way up"
   let falls ← falls.mapM fun (a, b) => do
-    if !((a.x - b.x).isZero && (a.y - b.y).isZero) then throw "a tool carried aslant"
+    if !((a.x - b.x).isZero && (a.y - b.y).isZero) then refuse .unsupported "a tool carried aslant"
     return if Surd.lt a.z b.z then ([a.x, a.y], a, a.z, b.z) else ([a.x, a.y], a, b.z, a.z)
   let shafts := (stacked 0 falls).map fun (p, lo, hi) => cylinder (vec p.x p.y (lo + head.2)) (vec p.x p.y (hi + head.2)) widest
   -- Carried along one plan at several heights, the tool sweeps the same as at the lowest of them with its top raised to

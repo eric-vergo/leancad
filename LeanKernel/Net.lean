@@ -3698,7 +3698,7 @@ def Net.body (n : Net) : W (List Nat) := do
       else match f.form with
       | .spline => (match f.knitted with
         | some k => k.put
-        | none => do (← sheet.get).put)
+        | none => do (← sheet.get.mapError Refusal.ofWhy).put)
       | .plane o z => put ("PLANE(''," ++ ref (← frame o z) ++ ")")
       | .cyl o z r => put ("CYLINDRICAL_SURFACE(''," ++ ref (← frame o z) ++ "," ++ dec r ++ ")")
       | .cone o z r k =>
@@ -3737,14 +3737,14 @@ def Net.body (n : Net) : W (List Nat) := do
     let sh ← put ("CLOSED_SHELL(''," ++ refs (own.toList.map fun i => (made[i]!).1) ++ ")")
     if v > 0 then solids := solids.push (sh, v) else hollows := hollows.push (sh, v)
   if solids.isEmpty then throw "a shell inside out"
-  if hollows.size > 0 && solids.size > 1 then throw "hollows among more solids than one"
+  if hollows.size > 0 && solids.size > 1 then refuse .unsupported "hollows among more solids than one"
   if hollows.isEmpty then solids.toList.mapM fun (s, _) => put ("MANIFOLD_SOLID_BREP(''," ++ ref s ++ ")")
   else
     let l ← hollows.mapM fun (h, _) => put ("ORIENTED_CLOSED_SHELL('',*," ++ ref h ++ ",.T.)")
     return [← put ("BREP_WITH_VOIDS(''," ++ ref (solids[0]!).1 ++ "," ++ refs l.toList ++ ")")]
 
 def Shape.step (s : Shape) (name : String) : Except String String := do
-  Step.wrap name (← s.net).body
+  (Step.wrap name (← s.net).body).mapError (·.why)
 
 /-! ### Primitive solids -/
 

@@ -98,7 +98,7 @@ def flatLoop (n : P3) (l : List Coedge) (ends : List (Surf × Bool)) (reach : P3
     let corners := points.map flat
     let corners := if (sides corners).all fun (a, b) => corners.all fun c => left a b c = 0 then [] else corners
     let parts := convexParts corners.length corners (if viaHubs then hubs.filterMap fun c => c.map flat else [])
-    if corners.length ≥ 3 && parts.isEmpty then throw "an outline that is in no convex parts"
+    if corners.length ≥ 3 && parts.isEmpty then refuse .unsupported "an outline that is in no convex parts"
     let wall := fun (a b : P3) => let m := (b - a).cross n; (Surf.plane m (m.dot a), false)
     let flats := parts.map fun part =>
       let part := part.map back
@@ -120,11 +120,11 @@ def flatLoop (n : P3) (l : List Coedge) (ends : List (Surf × Bool)) (reach : P3
             return some (left, prim ((.cyl c n r2, false) :: wall c a :: wall b c :: ends) (some near))
           else return some (left, prim ((.cyl c n r2, false) :: ends) (some near) \ prim [wall c b, wall a c] none)
         return some (left, prim ((.cyl c n r2, false) :: (if left then wall b a else wall a b) :: ends) (some near))
-      | _, _ => throw "a flat face with an edge that is no line or circle"
+      | _, _ => refuse .unsupported "a flat face with an edge that is no line or circle"
     let added := (arcs.filter (·.1)).map (·.2)
     let cut := (arcs.filter (!·.1)).map (·.2)
     match flats ++ added with
-    | [] => throw "an outline of nothing"
+    | [] => refuse .invalid "an outline of nothing"
     | all => return cuts (unions all) cut
 
 /-- The solid of every point, revolved about the z axis, that is left of some of the `lines` of its cross-section and
@@ -195,7 +195,7 @@ def slab (f : Face) (loops : List (List Coedge)) (t : Surd) (inward : Bool) : Re
       let o ← flatLoop out o ends reach
       let holes ← holes.mapM fun (l, _) => flatLoop (-out) l ends reach
       return cuts o holes
-    | _, _ => throw "a flat face of more outlines than one"
+    | _, _ => refuse .unsupported "a flat face of more outlines than one"
   | .sphere c r2 =>
     let r ← rootOf "a ball's radius" r2
     let (lo, hi) := if along then (r, r + t) else (r - t, r)
@@ -211,7 +211,7 @@ def slab (f : Face) (loops : List (List Coedge)) (t : Surd) (inward : Bool) : Re
         let w := o - c
         if w.isZero then return (Surf.plane (if (a.dot into).sign > 0 then -a else a) (if (a.dot into).sign > 0 then -(a.dot c) else a.dot c), false)
         return (Surf.cone c w (rr / w.dot w), (w.dot into).sign < 0)
-      | _ => throw "a ball's face with an edge that is no circle"
+      | _ => refuse .unsupported "a ball's face with an edge that is no circle"
     return prim (shell ++ limits) (some ((Box.point c).grow (up hi)))
   | .torus c a R r =>
     if all.isEmpty then
@@ -221,17 +221,17 @@ def slab (f : Face) (loops : List (List Coedge)) (t : Surd) (inward : Bool) : Re
     turned c a t' along all
   | .cyl c a _ | .cone c a _ => turned c a t' along all
   | .quad .. | .husk .. =>
-    if !all.isEmpty then throw s!"a part of a {f.surf.kind}'s face moved along its normals is not done"
-    let some moved ← Solid.Surf.out f.surf t' | throw "a face moved in to nothing"
+    if !all.isEmpty then refuse .unsupported s!"a part of a {f.surf.kind}'s face moved along its normals is not done"
+    let some moved ← Solid.Surf.out f.surf t' | refuse .invalid "a face moved in to nothing"
     let (lo, hi) := if along then (f.surf, moved) else (moved, f.surf)
     let box ← match hi with
       | .husk c u _ w long s => pure (Surf.huskBox c u w long s)
       | .sphere c r2 => pure ((Box.point c).grow (Iv.sqrtOfSquare (.ofSurd r2)).hi)
       | s => do
-        let some (c, u, _, w, long) ← Surf.spheroid? s | throw "a surface without end"
+        let some (c, u, _, w, long) ← Surf.spheroid? s | refuse .unsupported "a surface without end"
         pure (Surf.huskBox c u w long 0)
     return prim [(hi, false), (lo, true)] (some box)
-  | _ => throw s!"a {f.surf.kind}'s face moved along its normals is none of these surfaces"
+  | _ => refuse .unsupported s!"a {f.surf.kind}'s face moved along its normals is none of these surfaces"
 where
   /-- A face of revolution bounded by circles about its axis, either full or between two of its sections. -/
   turned (c a : P3) (t' : Surd) (along : Bool) (all : List Coedge) : Res Solid := do
@@ -268,7 +268,7 @@ where
           let cap := between [if d.2.sign > 0 then (e, o) else (o, e)] [(.sphere (vec 0 0 o.2) (t' * t'), false)] [o] t' 
           pure (s ∪ cap)
       | _, [p, q] => turnedSlab f.surf p q t'
-      | _, _ => throw s!"a {f.surf.kind}'s face between no two circles about its axis"
+      | _, _ => refuse .unsupported s!"a {f.surf.kind}'s face between no two circles about its axis"
     limit (← whole.onAxis c a) rest all
   /-- The solid `s` restricted to between two sections, where the face does not go all the way round. -/
   limit (s : Solid) (rest all : List Coedge) : Res Solid := do
@@ -277,8 +277,8 @@ where
     -- The circular edges run from one section to the other, counter-clockwise about `a`.
     let some e := all.find? (fun e => match e.edge.curve, e.edge.ends with
       | .circle o b .., some _ => a.parallel b && a.parallel (o - c)
-      | _, _ => false) | throw "a turned face between no arcs"
-    if rest.length ≠ 2 then throw "a turned face of more than four edges"
+      | _, _ => false) | refuse .unsupported "a turned face between no arcs"
+    if rest.length ≠ 2 then refuse .unsupported "a turned face of more than four edges"
     let some (p, q) := e.edge.ends.map fun (x, y) => (e.edge.curve.point x, e.edge.curve.point y) | throw "no arc"
     let turn := runs e a
     if turn then wedge c a p q s else wedge c a q p s
@@ -319,12 +319,12 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : B
       if !k && !k' then return (e, false, [])
       if k && k' then
         let s := (m'.dot i).sign
-        if s = 0 && (m.dot m').sign < 0 then throw "a knife's edge"
+        if s = 0 && (m.dot m').sign < 0 then refuse .unsupported "a knife's edge"
         return (e, true, if s < 0 then [(m, i, o), (m', i', o')] else [])
       let (m, i, i') := if k then (m, i, i') else (m', i', i)
       -- Only one face is kept. None of it is in the solid unless the two faces open wide.
       return (e, true, if (i.dot i').sign ≥ 0 then [] else [(m, i, o ++ o')])
-    | _ => throw "an edge of more faces than two"
+    | _ => refuse .unsupported "an edge of more faces than two"
   let size := joinBoxes (b.edges.filterMap fun e => match e.ends with
     | some (x, y) => some ((Box.point (e.curve.point x)).join (Box.point (e.curve.point y)))
     | none => e.curve.box?)
@@ -376,7 +376,7 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : B
       | some (x, y) =>
         let a := u.cross w
         return some (← wedge c a (e.curve.point x) (e.curve.point y) s)
-    | _, _ => throw "the tube about an edge that is no line or circle"
+    | _, _ => refuse .unsupported "the tube about an edge that is no line or circle"
   -- At each vertex we take the part of the ball that faces away from all its edges.
   let points := (b.edges.filterMap fun e => e.ends.map fun (x, y) => [e.curve.point x, e.curve.point y]).flatten
     |>.foldl (fun acc p => if acc.contains p then acc else p :: acc) ([] : List P3)
@@ -427,7 +427,7 @@ def grownRod (sides : List (Surf × Bool)) (t : Surd) : Res (Option Solid) := do
     let s := t / (← rootOf "an ellipse's half axis" (u.dot u))
     -- For an end perpendicular to an elliptic wall, the plane is the end's own.
     let m ← if n.parallel along then pure n else do
-      let some (_, x, y) := (← Curve.plateRims u w s).find? fun (a, _) => a.parallel along | throw "an elliptic cylinder cut aslant and grown is not done"
+      let some (_, x, y) := (← Curve.plateRims u w s).find? fun (a, _) => a.parallel along | refuse .unsupported "an elliptic cylinder cut aslant and grown is not done"
       let m := x.cross y
       pure (if (m.dot n).sign < 0 then -m else m)
     return ((m, c), [prim [(.plate c u w s, false), side (-m) c] (some (Surf.huskBox c u w false s))])

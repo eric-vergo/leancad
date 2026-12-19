@@ -376,7 +376,7 @@ def byWedge {α : Type} (before : α → α → α → Bool) (l : List (Use × �
     let key := fun (l : List Use) => (l.map fun u => 2 * u.surf + u.out.toNat).headD 0
     return (sortBy (fun a b => key a < key b) (twos.filter fun (l : List Use) => match l with | [u, v] => !goesOn u v | _ => true)).flatten
   let bent := (l.map (·.1)).filter fun u => (l.filter fun v => goesOn u v.1).length < 2
-  if bent.length > 2 then throw "faces that meet along an edge too closely to be told apart"
+  if bent.length > 2 then refuse .tooClose "faces that meet along an edge too closely to be told apart"
   return bent
 
 /-- `usesAt tab rule on p way` is how a segment bounds the faces around it, decided at the point `p` on it, where
@@ -404,7 +404,8 @@ def usesAt (tab : List Surf) (rule : Rule) (on : List Nat) (p way : P3) : Res (L
       -- The vector `d` points to the left of the curve's direction, seen from outside the surface.
       return (match l with | some out => [((⟨i, out, out⟩ : Use), s, d)] | none => []) ++
         (match r with | some out => [(⟨i, out, !out⟩, s, -d)] | none => [])
-    | _, _ => throw s!"two surfaces touch too closely to be told apart, about {p}"
+    | _, _ =>
+      refuse .tooClose s!"two surfaces touch too closely to be told apart, about {p}" ((on.filterMap (tab[·]?)).map .surf ++ [.point p])
   byWedge (fun (_, o) (s, a) (t, b) =>
     let turn := fun (a : P3) => (o.dot a, (o.cross a).dot way)
     -- Where they start out in the same direction, we order them by which side of `b`'s surface the other curves
@@ -472,7 +473,7 @@ def usesNear (tab : List Surf) (rule : Rule) (on : List Nat) (p way : F3) : Res 
     | some l, some r =>
       return (match l with | some out => [((⟨i, out, out⟩ : Use), s, d)] | none => []) ++
         (match r with | some out => [(⟨i, out, !out⟩, s, d.smul (-1))] | none => [])
-    | _, _ => throw s!"two surfaces touch too closely to be told apart, about {repr p}"
+    | _, _ => refuse .tooClose s!"two surfaces touch too closely to be told apart, about {repr p}" ((on.filterMap (tab[·]?)).map .surf)
   byWedge (fun (_, o) (s, a) (t, b) =>
     -- Adding any amount of a full turn or more keeps their order.
     let turn := fun (a : F3) => let x := ((o.cross a).dot way).atan2 (o.dot a); if x < -Tol.way then x + 7 else x
@@ -516,8 +517,8 @@ def joined : List (Curve.At × Curve.At × List Use) → List (Curve.At × Curve
 only approximately. The curve is also split where the surfaces `more` meet it, since two curves of one pair of
 surfaces can cross where no third surface passes. -/
 def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (more : List Surf) (reach : List Place) : Res (List Edge × List (P3 × List Surf)) := do
-  let usesAt := fun surfs rule on p way => (usesAt surfs rule on p way).mapError (s!"{·}, on the {g}")
-  let usesNear := fun surfs rule on p way => (usesNear surfs rule on p way).mapError (s!"{·}, on the {g}")
+  let usesAt := fun surfs rule on p way => (usesAt surfs rule on p way).mapError (·.reworded (s!"{·}, on the {g}"))
+  let usesNear := fun surfs rule on p way => (usesNear surfs rule on p way).mapError (·.reworded (s!"{·}, on the {g}"))
   let surfs := tab.map (·.1)
   let knots := g.floats
   -- Only the places the curve reaches matter. A line reaches a box where `p - x` is parallel to `v` for some `x`
@@ -555,7 +556,7 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
       -- Where no root gives the position, we find it approximately.
       match (l.map (·.box)).mapM id with
       | some (b :: rest) => let m ← g.meetsNear s (rest.foldl Box.join b); return (m, m.isSome)
-      | _ => throw s!"{why} [{g} / {s.told}]"
+      | _ => throwThe Refusal ((why.reworded (s!"{·} [{g} / {s.told}]")).about [.surf s])
   let met ← seen.mapM fun (s, l, i) => do return (i, s, ← near s l)
   let rough := (met.filterMap fun (_, _, m, rough) => if rough then m else none).flatten
   let cutters := met.filterMap fun (_, s, m, _) => m.map fun m => (s, m.map (·.1))
@@ -591,18 +592,18 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
     | first :: rest, some last =>
       let back := g matches .bow _ _ _ true
       if !((← use (.t (if back then first / 2 else first - 1))).isEmpty && (← use (.t (last + 1))).isEmpty) then
-        throw "the solid goes on without end"
+        refuse .unclosed "the solid goes on without end"
       let parts ← (ts.zip rest).mapM fun (a, b) => do
         return (Curve.At.t a, Curve.At.t b, ← use (.t (amid a b)))
       return ((joined parts).filterMap fun (a, b, u) => if u.isEmpty then none else some ⟨g, some (a, b), u, none⟩, loose)
     | _, _ =>
-      if !(← use (.t 1)).isEmpty then throw "the solid goes on without end"
+      if !(← use (.t 1)).isEmpty then refuse .unclosed "the solid goes on without end"
       return ([], [])
   | .crossed sa sb a =>
     let number := fun (s : Surf) => surfs.findIdx? (· == s)
     let own := [number sa, number sb].filterMap id
     if !((on.take 2).all own.contains) || on.length < 2 then return ([], [])
-    let some backs := a.backs | throw "where a crossing's roots are one is no square root"
+    let some backs := a.backs | refuse .noRoot "where a crossing's roots are one is no square root"
     let same := fun (x y : Turn) => (x.1 - y.1).isZero && (x.2 - y.2).isZero
     -- Its vertices: where it is cut, on the root it is on there; where the roots coincide, whether it turns back or
     -- crosses there, on both roots; and on a loop with none of those, at one angle of it.
@@ -709,12 +710,13 @@ def curvesOf (_tab : List Surf) (_rule : Rule) (a b : Surf × List Place) :
   | _ =>
     let why := match found with
       | .error e => e
-      | _ => "they cross in no line, circle or ellipse"
+      | _ => ⟨.unsupported, "they cross in no line, circle or ellipse", []⟩
     let places := places.filter fun p => !p.bare
     if places.isEmpty then return ([], false)
     -- Tracing a spheroid's parallel is not shown to find all of it, and finding nothing does not mean nothing is
     -- there.
-    if [a.1, b.1].any (· matches .husk .. | .plate .. | .eave .. | .bead .. | .spun .. | .lathe ..) then throw s!"{a.1.told} and {b.1.told}: where they cross is not told"
+    if [a.1, b.1].any (· matches .husk .. | .plate .. | .eave .. | .bead .. | .spun .. | .lathe ..) then
+      refuse .unsupported s!"{a.1.told} and {b.1.told}: where they cross is not told" [.surf a.1, .surf b.1]
     -- A cylinder and a quadric, or a cone and a sphere, meet in a curve that is represented exactly.
     match (Surf.crossed a.1 b.1).map (a.1, b.1, ·) <|> (Surf.crossed b.1 a.1).map (b.1, a.1, ·) with
     | .ok (s, t, al) => return ([(.crossed s t al, [], places)], false)
@@ -723,7 +725,7 @@ def curvesOf (_tab : List Surf) (_rule : Rule) (a b : Surf × List Place) :
     | some (box :: rest) =>
       let arcs := traced a.1 b.1 (rest.foldl Box.join box)
       return ((arcs.filter fun g => (box :: rest).any fun b => (b.meet g.box).isSome).map fun g => (.traced g, [], places), true)
-    | _ => throw s!"{a.1.told} and {b.1.told}: {why}"
+    | _ => throwThe Refusal ((why.reworded (s!"{a.1.told} and {b.1.told}: {·}")).about [.surf a.1, .surf b.1])
 
 def pairs {α : Type} : List α → List (α × α)
   | [] => []
@@ -914,12 +916,12 @@ We build it at one fixed size, whatever its own, by scaling by a power of two, w
 back. So what is decided in floating point is decided relative to the size of the solid, and a scaled copy of a solid
 gives the same solid. -/
 def make (s : Solid) : Res Brep := do
-  if let some why := s.no then throw why
+  if let some why := s.no then throwThe Refusal why
   let b :: more := s.boxes | makeAs s
   let b := more.foldl Box.join b
   let k := binade (max (b.hi.1 - b.lo.1) (max (b.hi.2.1 - b.lo.2.1) (b.hi.2.2 - b.lo.2.2))) / 16
   if k ≤ 0 || k = 1 then return ← makeAs s
-  let b ← makeAs (← s.scaled (Surd.ofRat (1 / k)))
+  let b ← (makeAs (← s.scaled (Surd.ofRat (1 / k)))).mapError (·.scaledBy (Surd.ofRat k))
   let up := fun (p : P3) => p.smul (Surd.ofRat k)
   let surf := fun (s : Surf) => do
     match ← (Solid.prim [(s, false)] none).scaled (Surd.ofRat k) with
