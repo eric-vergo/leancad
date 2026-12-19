@@ -19,7 +19,7 @@ def volume (_ : Unit) : Val :=
   let meet : P2 := (11 / 2 - 2 * √5 / 3, 4 / 3)
   let (k, h) : Surd × Surd := (221 / 4 / 65, √(25 / (65 / 2) - (221 / 4 / 65) ^ 2 : Surd))
   let stop : P2 := (11 / 2 * k - 3 / 2 * h, 3 / 2 * k + 11 / 2 * h)
-  let (A, L) := outlined start [.arc a false meet, .arc b false stop, .arc (0, 0) true start]
+  let (A, _) := outlined start [.arc a false meet, .arc b false stop, .arc (0, 0) true start]
   20 * A
 
 def area (_ : Unit) : Val :=
