@@ -20,8 +20,19 @@ sign, measure, enclosure, exact arithmetic
 namespace LeanKernel.Val
 
 /-- Where `Val.sign?` gives a sign for a well-formed measure, it is the sign of its value. -/
-def SignSpec : Prop :=
-  ∀ {a : Val}, a.Fit → (∀ k ∈ [1, 3, 9], a.Told (k * Iv.bits)) → ∀ {s : ℤ}, a.sign? = some s →
-    (SignType.sign a.val : ℤ) = s
+theorem sign?_spec {a : Val} (h : a.Fit) (told : ∀ k ∈ [1, 3, 9], a.Told (k * Iv.bits)) {s : ℤ}
+    (e : a.sign? = some s) : (SignType.sign a.val : ℤ) = s := by
+  unfold sign? at e
+  cases c : a.enclose.signOf with
+  | some t =>
+    rw [c] at e
+    obtain rfl := Option.some.inj e
+    exact Iv.signOf_spec (enclose_spec h told) c
+  | none =>
+    rw [c] at e
+    split_ifs at e with z
+    obtain rfl := Option.some.inj e
+    rw [isZero_spec h z]
+    simp
 
 end LeanKernel.Val

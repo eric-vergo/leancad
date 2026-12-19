@@ -260,6 +260,9 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   zero.
   `related_spec`, `inSpan_spec`: so is a sum of rational multiples, where it is made of such integer relations, which
   lattice reduction finds and `noTurn` proves (how they are found is not part of the proof).
+* `Val.sign?_spec`: the sign of a measure that the kernel goes by, such as which way a loop runs or which of two loops
+  is the larger, is its sign. It is decided by an enclosure that excludes zero, or as zero by `Val.isZero`. Where
+  neither decides it, as for a number too near zero for the precision of the enclosure, the kernel refuses.
 * `side_spec`, `sideIv_spec`: the side of a surface on which the kernel places a point is correct, for every kind of
   surface, and a result for a whole box holds at every point of it.
 * `placed_spec`: after a surface is translated, rotated or scaled, each transformed point lies on the same side as
