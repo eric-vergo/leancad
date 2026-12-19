@@ -1,0 +1,5 @@
+# The failures ./gate.sh accepts, one a line: the step (tests or step-files), a space, and the FAILED line the step
+# prints, exactly. The gate fails when a listed failure no longer happens; then its line is removed here.
+
+# One of the 1000 random pairs of the tests at their default count (CI runs the first 100, which do not reach it).
+tests FAILED cone (-1, (-1, 0)) + 1 along x, r 1 to 0, cylinder (0, (2, 0)) + (0, (0, 1)) r 3: how far a crossing turns about an axis it comes too near is not told
