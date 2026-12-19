@@ -5,6 +5,7 @@ import BrepBench.primitives.sphere
 import Proofs.Slices
 import Proofs.Placed
 import Proofs.Closed
+import Proofs.Space
 
 /-!
 # Exact volumes of brep-bench cases
@@ -12,14 +13,13 @@ import Proofs.Closed
 This file proves that, for a few of brep-bench's cases, the kernel's answer is the solid's true
 volume.
 
-A recipe is interpreted as a set of points in space, using the same polynomials the kernel
+A recipe is interpreted as a set of points in space (`Solid.points`), using the same polynomials the kernel
 works with, over the real numbers. On one side we compute the set's volume, as Mathlib defines
 volume. On the other side the kernel is run by Lean's own proof checker. The two numbers are
 equal.
 
 ## Main definitions
 
-* `LeanKernel.Solid.points`: the point set of a recipe.
 * `LeanKernel.Solid.Right`: the kernel returns an answer for a recipe, and that answer is the
   set's volume.
 
@@ -38,13 +38,6 @@ brep-bench, volume, verification, recipe
 namespace LeanKernel
 open MeasureTheory
 
-
-abbrev Space := EuclideanSpace ℝ (Fin 3)
-def coords (p : Space) : V3 ℝ := ⟨p 0, p 1, p 2⟩
-
-/-- The points inside a surface, its boundary included. The side is the one that the kernel is proved to compute
-(`side_spec`). -/
-def Surf.points (s : Surf) : Set Space := {p | s.sideAt (coords p) ≤ 0}
 
 /-- For every surface except a cone, a torus, those defined by an ellipse's offset or revolution, and a revolved cubic,
 the points are where the polynomial is nonpositive. -/
@@ -70,14 +63,6 @@ theorem Surf.points_eq (s : Surf) (h : ∀ c a k2, s ≠ .cone c a k2) (k : ∀ 
   | wall => exact absurd rfl (r _ _ _ _)
   | lathe => exact absurd rfl (t _ _ _ _ _ _)
   | _ => exact z _
-
-/-- The point set of a recipe. -/
-def Solid.points : Solid → Set Space
-  | .prim sides _ => {p | ∀ s ∈ sides, if s.2 then p ∉ s.1.points else p ∈ s.1.points}
-  | .union a b => a.points ∪ b.points
-  | .inter a b => a.points ∩ b.points
-  | .diff a b => a.points \ b.points
-  | .refused _ => ∅
 
 /-- The volume the kernel computes for a recipe. -/
 def Solid.volume? (s : Solid) : Option Val := s.report.toOption.map (·.volume)
