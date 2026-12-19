@@ -19,10 +19,11 @@
 # The Python scripts run with PYTHON (default python3). LEAN_NUM_THREADS, if set, is how many workers the tests use.
 #
 # known-failures.txt lists the failures the gate accepts, as lines "STEP LINE", where LINE is a FAILED line that the
-# step prints, exactly. Only tests and step-files print such lines. Such a step passes when it ran to its count line,
-# its count agrees with its FAILED lines, every FAILED line it printed is listed, and every line listed for it was
-# printed: a listed failure that no longer happens fails the gate, so that its line gets removed. Any other step
-# passes only when its command does.
+# step prints, exactly, each line once. Only tests and step-files print such lines. Such a step passes when it ran to
+# its count line, its count agrees with its FAILED lines, and its FAILED lines are those listed for it, each printed
+# exactly as many times as it is listed. A FAILED line printed more often than it is listed fails the gate, and so
+# does a listed failure that no longer happens, so that its line gets removed. Any other step passes only when its
+# command does.
 #
 # The last lines are a table of the steps, each with its result, its time and its log, a "not run:" line naming the
 # steps that did not run, if any, and then one of three lines:
@@ -96,20 +97,31 @@ note() {
 }
 
 # judge STEP STATUS COUNTED: the result of a step that prints FAILED lines, from its exit status, the number of
-# failures its count line gives (empty when there is none) and the known failures listed for it.
+# failures its count line gives (empty when there is none) and the known failures listed for it. The FAILED lines
+# are compared with the listed ones as counts: each printed line uses up one of the times its line is listed; a
+# printed line with none left goes to STEP.unlisted, and a listed line printed fewer times than listed goes to
+# STEP.gone once for each time it is missing.
 judge() {
   local step=$1 status=$2 counted=$3 failed=$logs/$1.failed listed=$logs/$1.listed n
   grep '^FAILED' "$logs/$step.log" > "$failed"
   grep "^$step " "$known" 2>/dev/null | sed "s/^$step //" > "$listed"
   n=$(wc -l < "$failed" | tr -d ' ')
-  grep -vxF -f "$listed" "$failed" > "$logs/$step.unlisted"
-  grep -vxF -f "$failed" "$listed" > "$logs/$step.gone"
+  awk -v listed="$listed" -v unlisted="$logs/$step.unlisted" -v gone="$logs/$step.gone" '
+    BEGIN {
+      while ((getline line < listed) > 0) { if (!(line in left)) order[++k] = line; left[line]++ }
+      printf "" > unlisted
+      printf "" > gone
+    }
+    { if (left[$0] > 0) left[$0]--; else print > unlisted }
+    END { for (i = 1; i <= k; i++) for (j = 0; j < left[order[i]]; j++) print order[i] > gone }
+  ' "$failed"
   if [ -z "$counted" ] || [ "$counted" != "$n" ]; then
     rm -f "$logs/$step.unlisted" "$logs/$step.gone"
     if [ -z "$counted" ]; then echo "did not finish (no count line), exit $status"
     else echo "its count says $counted failed, $n FAILED lines"; fi
   elif [ "$status" != 0 ] && [ "$status" != 1 ] || { [ "$status" = 1 ] && [ "$n" = 0 ]; }; then echo "exit $status"
-  elif [ -s "$logs/$step.unlisted" ]; then echo "$(wc -l < "$logs/$step.unlisted" | tr -d ' ') failures not in $known"
+  elif [ -s "$logs/$step.unlisted" ]; then
+    echo "$(wc -l < "$logs/$step.unlisted" | tr -d ' ') FAILED lines more than $known lists"
   elif [ -s "$logs/$step.gone" ]; then echo "$(wc -l < "$logs/$step.gone" | tr -d ' ') listed failures no longer happen"
   elif [ "$n" = 0 ]; then echo ok
   else echo "ok, known failures: $n"
@@ -171,7 +183,9 @@ done
 
 echo
 for s in $listable; do
-  if [ -s "$logs/$s.unlisted" ]; then echo "$s, failures not in $known:"; sed 's/^/  /' "$logs/$s.unlisted"; fi
+  if [ -s "$logs/$s.unlisted" ]; then
+    echo "$s, FAILED lines more than $known lists:"; sed 's/^/  /' "$logs/$s.unlisted"
+  fi
   if [ -s "$logs/$s.gone" ]; then
     echo "$s, listed failures that no longer happen (remove their lines):"; sed 's/^/  /' "$logs/$s.gone"
   fi
