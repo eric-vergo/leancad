@@ -225,6 +225,9 @@ def zeroChecks : List (String × Bool) :=
    ("the sign of a small number", (Val.ofSurd (Surd.ofRat (mkRat (-1) (10 ^ 60)))).sign? == some (-1)),
    ("the sign of a sliver told exactly", (Val.ofSurd sliver).sign? == some 1),
    ("no sign told for two arcs all but equal", (acos (ratio 1 3) - acos (Surd.ofRat (1 / 3 + mkRat 1 (10 ^ 600)))).sign? == none),
+   -- An angle that is a whole number of turns, within one turn of zero, is zero.
+   ("a whole number of turns as near zero as that is none",
+     (windsOf "a turn" (acos (ratio 1 3) - acos (Surd.ofRat (1 / 3 + mkRat 1 (10 ^ 600))))).toOption == some false),
    ("a slab as thin as a sliver has six faces",
      ((block (vec 0 0 0) (vec sliver 1 1)).report.toOption.map (·.faces)) == some [("plane", 6)]),
    -- Which of its two shells is the larger is a number times `π`, too near zero for an enclosure, with its sign exact.

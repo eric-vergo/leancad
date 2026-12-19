@@ -27,12 +27,21 @@ volume, area, vector area, Green's theorem, Gauss–Bonnet theorem, coedge, loop
 
 namespace LeanKernel
 
-/-- `signOf what a` is the sign of `a` (`Val.sign?`), which is needed decided, or an error about `what` where it is
-not. -/
+/-- `signOf what a` is the sign of `a` (`Val.sign?`), or an error about `what` where it is not decided. -/
 def signOf (what : String) (a : Val) : Res Int :=
   match a.sign? with
   | some s => .ok s
   | none => .error s!"{what} is not told"
+
+/-- `windsOf what a` is whether the angle `a`, a whole number of revolutions, is not zero. Where `Val.sign?` does
+not decide its sign, an enclosure of `a` that lies within one revolution of zero shows that it is zero, since no other
+whole number of revolutions lies there. It is an error about `what` where neither decides it. -/
+def windsOf (what : String) (a : Val) : Res Bool :=
+  match a.sign? with
+  | some s => .ok (s ≠ 0)
+  | none =>
+    let e := a.enclose
+    if -(2 * Iv.pi.lo) < e.lo && e.hi < 2 * Iv.pi.lo then .ok false else .error s!"{what} is not told"
 
 /-- An edge as traversed by one face. -/
 structure Coedge where
@@ -333,7 +342,7 @@ def turnsAbout (c a : P3) (l : List Coedge) : Res Val := do
 
 /-- `goesRound c a l` holds when the loop `l` winds around the axis through `c` along `a`. -/
 def goesRound (c a : P3) (l : List Coedge) : Res Bool := do
-  return (← signOf "whether a loop winds about an axis" (← turnsAbout c a l)) ≠ 0
+  windsOf "whether a loop winds about an axis" (← turnsAbout c a l)
 
 /-- The integral along the coedge `c` of the height above `o` along `a`, with respect to the turn angle about that
 axis. -/
@@ -652,7 +661,7 @@ def ballRim (r : Surd) (o k : P3) (c : Coedge) : Res Val := do
 def round (a : P3) (l : List Coedge) : Res Bool := do
   let turn := Val.sum (l.map (turnAbout a))
   if turn.terms.isEmpty then return false
-  return (← signOf "whether a loop winds about an axis" turn) ≠ 0
+  windsOf "whether a loop winds about an axis" turn
 
 /-- The number of faces on a tube. Loops that wind around the tube bound the faces in pairs, and `round` records which
 loops do. -/
@@ -885,8 +894,8 @@ def measure (f : Face) : Res Part := do
     let len ← rootOf "a cylinder's axis" (a.dot a)
     let runs ← crossings.mapM fun (_, l) => l.mapM fun x => return (← x.about f.surf).2
     let area := signed f.out (-(Val.ofSurd r * (Val.sum (all.map (heightTurn c a len)) + Val.sum (runs.flatten.map (·.plain)))))
-    let round ← (crossings.zip runs).mapM fun ((l, _), own) => do
-      return decide ((← signOf "whether a loop on a cylinder winds about its axis" (Val.sum (l.map (turnAbout a) ++ own.map (·.turn)))) ≠ 0)
+    let round ← (crossings.zip runs).mapM fun ((l, _), own) =>
+      windsOf "whether a loop on a cylinder winds about its axis" (Val.sum (l.map (turnAbout a) ++ own.map (·.turn)))
     return ⟨vector, area, signed f.out (r * area), c, bands round false⟩
   | .cone c a k2 =>
     -- Its normal is tilted back by the same angle everywhere, so the vector area gives the area.
@@ -918,8 +927,9 @@ def measure (f : Face) : Res Part := do
           let x := (-q - root) / (2 * s); let y := (-q + root) / (2 * s)
           pure (if (x - y).sign < 0 then (x, y) else (y, x))
     let turn := (Val.sum (rounds.map (·.2)))
-    let rising ← if all.isEmpty then pure false else do
-      pure (decide ((← signOf "which way a quadric's face turns about its axis" turn) > 0))
+    let winds ← if all.isEmpty then pure false else windsOf "whether a quadric's face winds about its axis" turn
+    let rising ← if winds then do pure (decide ((← signOf "which way a quadric's face turns about its axis" turn) > 0))
+      else pure false
     -- Seen from outside, an edge with the face above it runs forward about the axis. That
     -- face is closed above by a vertex, and a face below its edge by a vertex below.
     let tips : List (Surd × Bool) :=
