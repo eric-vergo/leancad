@@ -1,0 +1,177 @@
+import Proofs.Anchors
+
+/-!
+# Statements about reports that are false
+
+In this file we keep forms of the volume and area statements that ask less of a recipe than
+`Spec.volume` and `Spec.area` do, each with a proof that it is false. A change of `Spec.volume` or
+`Spec.area` that drops a condition can be compared with them.
+
+Two recipes show what the kernel reports where a condition fails. For both the kernel gives a
+report with the volume zero, and the regularized point set has a volume that is not zero.
+
+* `Refuted.misboxed` is the unit block with a box that does not hold it. It is not inside its box.
+* `Refuted.half` is the half-space `x ≤ 0`. It is not bounded.
+
+What the kernel reports for the two is found by running the kernel inside Lean's proof checker
+(`decide +kernel`), so these theorems are about the kernel as it is: if the kernel refused one of
+the two recipes, the theorems about that recipe would not hold.
+
+Nothing in this file shows that `Spec.volume` needs fit numbers or proper surfaces, and the only
+form of the area statement that is refuted is the one with no condition but fit numbers.
+
+## Main definitions
+
+* `LeanKernel.Refuted.volume`: the volume statement with no condition but fit numbers, for the
+  point set in coordinates, read as a real number.
+* `LeanKernel.Refuted.area`: the area statement with no condition but fit numbers, in the
+  Hausdorff measure `μH[2]`, read as a real number.
+
+## Main statements
+
+* `LeanKernel.Refuted.not_volume`, `LeanKernel.Refuted.not_area`: the two statements are false.
+* `LeanKernel.Refuted.volume_needs_boxed`, `LeanKernel.Refuted.volume_needs_bounded`:
+  `Spec.volume` is false without the condition that the recipe is inside its boxes, and without
+  the condition that it is bounded.
+
+## Tags
+
+specification, counterexample, bounding box, unbounded solid
+-/
+
+open MeasureTheory Set
+
+namespace LeanKernel.Refuted
+
+/-- The volume reported is the volume of the point set in coordinates, as a real number, for
+every recipe with fit numbers. This is false. -/
+def volume : Prop := ∀ (s : Solid) (r : Report), s.Fit → s.report = .ok r →
+  r.volume.val = (MeasureTheory.volume s.body).toReal
+
+/-- The area reported is the measure, in `μH[2]` and as a real number, of the boundary of the
+closure of the interior of the point set in coordinates, for every recipe with fit numbers. This is
+false. -/
+def area : Prop := ∀ (s : Solid) (r : Report) (a : Val), s.Fit → s.report = .ok r →
+  r.area = some a → a.val = (μH[2] (Spec.euclid '' frontier (closure (interior s.body)))).toReal
+
+private theorem val_zero : (0 : Surd).val = 0 := (Surd.val_ofRat ((0 : ℕ) : ℚ)).trans (by norm_num)
+private theorem val_one : (1 : Surd).val = 1 := (Surd.val_ofRat ((1 : ℕ) : ℚ)).trans (by norm_num)
+
+private theorem val_nil : (⟨[]⟩ : Val).val = 0 := by simp [Val.val, Val.total]
+
+/-! ### A recipe that is not inside its box -/
+
+/-- The unit block with a box that does not hold it: the six planes of the unit block, and the box
+from `(100, 100, 100)` to `(101, 101, 101)`. -/
+def misboxed : Solid :=
+  .prim [(.plane (vec 1 0 0) 1, false), (.plane (vec 0 1 0) 1, false),
+    (.plane (vec 0 0 1) 1, false), (.plane (vec (-1) 0 0) (-0), false),
+    (.plane (vec 0 (-1) 0) (-0), false), (.plane (vec 0 0 (-1)) (-0), false)]
+    (some ⟨(100, 100, 100), (101, 101, 101)⟩)
+
+/-- The block with a box that does not hold it has the point set of the unit block. -/
+theorem misboxed_points : misboxed.points = Anchor.unitBlock.points := rfl
+
+/-- The block with a box that does not hold it has the point set in coordinates of the unit
+block. -/
+theorem misboxed_body : misboxed.body = Anchor.unitBlock.body := rfl
+
+/-- The kernel reports the volume zero for the block with a box that does not hold it. -/
+theorem misboxed_volume? : misboxed.volume? = some ⟨[]⟩ := by decide +kernel
+
+/-- The kernel reports the area zero for the block with a box that does not hold it. -/
+theorem misboxed_area? : misboxed.area? = some ⟨[]⟩ := by decide +kernel
+
+/-- The volume statement with no condition but fit numbers is false: the kernel reports the volume
+`1` for the unit block and the volume zero for the same block with a box that does not hold it,
+and the two recipes have one point set. -/
+theorem not_volume : ¬ volume := by
+  intro h
+  obtain ⟨r, hr, hv, -⟩ := Solid.exists_report Anchor.unitBlock_volume? Anchor.unitBlock_area?
+  obtain ⟨r', hr', hv', -⟩ := Solid.exists_report misboxed_volume? misboxed_area?
+  have k := h _ r Anchor.unitBlock_fit hr
+  have k' := h misboxed r' Anchor.unitBlock_fit hr'
+  rw [misboxed_body, ← k, hv, hv', rat_val (by norm_num), val_nil] at k'
+  norm_num at k'
+
+/-- The area statement with no condition but fit numbers is false: the kernel reports the area
+`6` for the unit block and the area zero for the same block with a box that does not hold it, and
+the two recipes have one point set. -/
+theorem not_area : ¬ area := by
+  intro h
+  obtain ⟨r, hr, -, ha⟩ := Solid.exists_report Anchor.unitBlock_volume? Anchor.unitBlock_area?
+  obtain ⟨r', hr', -, ha'⟩ := Solid.exists_report misboxed_volume? misboxed_area?
+  have k := h _ r _ Anchor.unitBlock_fit hr ha
+  have k' := h misboxed r' _ Anchor.unitBlock_fit hr' ha'
+  rw [misboxed_body, ← k, rat_val (by norm_num), val_nil] at k'
+  norm_num at k'
+
+/-- `Spec.volume` is false without the condition that each part of the recipe is inside its
+box. -/
+theorem volume_needs_boxed : ∃ (s : Solid) (r : Report), s.Fit ∧ s.Proper ∧
+    Bornology.IsBounded s.points ∧ s.report = .ok r ∧
+    MeasureTheory.volume s.regular ≠ ENNReal.ofReal r.volume.val := by
+  obtain ⟨r, hr, hv, -⟩ := Solid.exists_report misboxed_volume? misboxed_area?
+  refine ⟨misboxed, r, Anchor.unitBlock_fit, Anchor.unitBlock_proper, Anchor.unitBlock_bounded,
+    hr, ?_⟩
+  rw [Solid.regular, misboxed_points, ← Solid.regular, Anchor.volume_unitBlock, hv, val_nil]
+  simp
+
+/-! ### A recipe that is not bounded -/
+
+/-- The half-space `x ≤ 0`. -/
+def half : Solid := Solid.halfSpace (vec 1 0 0) 0
+
+/-- The point set of the half-space `x ≤ 0` is the points whose first coordinate is not
+positive. -/
+theorem half_points : half.points = {x : Space | x 0 ≤ 0} := by
+  ext x
+  simp only [half, Solid.halfSpace, Solid.points, List.mem_singleton, forall_eq,
+    Bool.false_eq_true, ite_false, Surf.points, mem_ofPred_eq]
+  rw [plane_side, sign_nonpos_iff]
+  simp [V3.real, V3.dot, vec, coords, val_zero, val_one]
+
+theorem half_fit : half.Fit := by
+  simp only [half, Solid.halfSpace, Solid.Fit, List.mem_singleton, forall_eq]
+  exact ⟨by fit, by fit⟩
+
+theorem half_proper : half.Proper := by
+  intro f hf
+  simp only [half, Solid.halfSpace, Solid.surfsOf, List.map_cons, List.map_nil,
+    List.mem_singleton] at hf
+  subst hf
+  exact fun e => by simpa [V3.toSpace, vec, val_one] using congrArg (· 0) e
+
+theorem half_boxed : half.Boxed := fun _ h => nomatch h
+
+/-- The kernel reports the volume zero for the half-space `x ≤ 0`. -/
+theorem half_volume? : half.volume? = some ⟨[]⟩ := by decide +kernel
+
+/-- The kernel reports the area zero for the half-space `x ≤ 0`. -/
+theorem half_area? : half.area? = some ⟨[]⟩ := by decide +kernel
+
+/-- The regularized point set of the half-space holds a ball, so its volume is not zero. -/
+theorem volume_half_ne_zero : MeasureTheory.volume half.regular ≠ 0 := by
+  let c : Space := EuclideanSpace.single 0 (-2)
+  have s : Metric.ball c 1 ⊆ half.points := fun x hx => by
+    rw [Metric.mem_ball, dist_eq_norm] at hx
+    have k := (PiLp.norm_apply_le (x - c) 0).trans_lt hx
+    have c0 : c 0 = -2 := by simp [c]
+    rw [PiLp.sub_apply, Real.norm_eq_abs, c0] at k
+    rw [half_points]
+    show x 0 ≤ 0
+    linarith [(abs_lt.1 k).2]
+  have m : Metric.ball c 1 ⊆ half.regular :=
+    (interior_maximal s Metric.isOpen_ball).trans subset_closure
+  exact ((Metric.measure_ball_pos MeasureTheory.volume c one_pos).trans_le (measure_mono m)).ne'
+
+/-- `Spec.volume` is false without the condition that the recipe is bounded: the kernel reports
+the volume zero for a half-space. -/
+theorem volume_needs_bounded : ∃ (s : Solid) (r : Report), s.Fit ∧ s.Proper ∧ s.Boxed ∧
+    s.report = .ok r ∧ MeasureTheory.volume s.regular ≠ ENNReal.ofReal r.volume.val := by
+  obtain ⟨r, hr, hv, -⟩ := Solid.exists_report half_volume? half_area?
+  refine ⟨half, r, half_fit, half_proper, half_boxed, hr, ?_⟩
+  rw [hv, val_nil, ENNReal.ofReal_zero]
+  exact volume_half_ne_zero
+
+end LeanKernel.Refuted
