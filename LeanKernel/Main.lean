@@ -6,7 +6,7 @@ import BrepBench
 `kernel` builds every case, and `kernel NAME …` builds only the cases whose names contain one of the given words. For
 each case it prints one line of JSON: the case's measures in closed form and as decimals, and how exact the closed forms
 and the counts are (`exactness`: the case's `Exactness`, from its boundary and from the numbers of its recipe,
-`BrepBench.Case.report`), or the reason it has none. The decimals are rounded to 20 places, however exact the closed
+`BrepBench.Case.reportOf`), or the reason it has none. The decimals are rounded to 20 places, however exact the closed
 forms are.
 Where the case's recipe gives a bounding box, the line then gives two numbers that its volume is proved to lie between
 (`volumeBetween_spec`).
@@ -53,11 +53,12 @@ def main (args : List String) : IO UInt32 := do
   let (dir, args) := match args with
     | "step" :: dir :: rest => (some dir, rest)
     | _ => (none, args)
-  for { name, solid, input, .. } in BrepBench.all do
+  for c in BrepBench.all do
+    let name := c.name
     if !args.isEmpty && !args.any fun a => (name.splitOn a).length > 1 then continue
     let t0 ← IO.monoNanosNow
-    let solid := solid ()
-    let report := (solid.bind Solid.report).map fun r => { r with exactness := r.exactness.min input }
+    let solid := c.solid ()
+    let report := solid.bind c.reportOf
     let line := told report ++ match solid, report with
       | .ok s, .error _ => range s
       | _, _ => ""

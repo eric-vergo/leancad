@@ -529,10 +529,15 @@ structure Case where
   /-- How exact the numbers of the recipe are: `rounded` where it takes an angle in degrees that `degrees` rounds. -/
   input : Exactness := .exact
 
+/-- The measures of `s`, the solid of the case `c`, marked no more exact than the numbers of its recipe
+(`Case.input`). -/
+def Case.reportOf (c : Case) (s : Solid) : Res Report := do
+  let r ← s.report
+  return { r with exactness := r.exactness.min c.input }
+
 /-- The measures of the case `c`, marked no more exact than the numbers of its recipe (`Case.input`). -/
 def Case.report (c : Case) : Res Report := do
-  let r ← (← c.solid ()).report
-  return { r with exactness := r.exactness.min c.input }
+  c.reportOf (← c.solid ())
 
 /-- The cases whose recipes take an angle in degrees that `degrees` rounds. The test program checks this list against the
 recipes themselves (`BrepBench.angles`). -/

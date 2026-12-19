@@ -388,7 +388,7 @@ A recipe holds exact numbers, and does not record how they were found. `degreesE
 rounds an angle, and `Exactness.min` combines that with a report's mark into `rounded`. The bench lists the cases whose
 recipes take such an angle (`BrepBench.roundedCases`), the test program checks that list against the recipes
 (`BrepBench/angles.lean`), and the `kernel` program prints each case's combined mark as `exactness`
-(`BrepBench.Case.report`).
+(`BrepBench.Case.reportOf`).
 
 An operation that builds its recipe from the boundary of another solid, such as a chamfer, a round, a draft, a shell, an
 offset or an edit of faces, goes by that boundary as found. Where that boundary is approximate, the mark of the result
