@@ -498,8 +498,9 @@ def sizeChecks : List (String × Bool) :=
     [-9, -4, -1, 1, 2, 5, 9].map fun (e : Int) =>
       (s!"{name}, 10^{e} times as large", same.isSome && ((followed ((10 : Rat) ^ e))[i]?.bind fun (_, s) => (counts s).toOption) == same)
 
-/-- Balls in a bore and in a cone, centred on the wall and beside it. No sum of other measures would catch a part that
-is half a ball too large, so we check each between two bounds that do not use the boundary. -/
+/-- Balls in a bore and in a cone, centred on the wall and beside it, and a cone with its apex on a bore's wall. No sum
+of other measures would catch a part that is half a ball too large, so we check each between two bounds that do not use
+the boundary. -/
 def borne : List (String × Solid) :=
   let bore := Solid.cylinder (vec 0 0 (-9)) (vec 0 0 9) 2
   let cone := fun (top wide : Surd) => Solid.frustum (vec 0 0 0) (vec 0 0 top) 0 wide
@@ -507,7 +508,8 @@ def borne : List (String × Solid) :=
    ("a large ball on a bore's wall", bore ∩ ball (vec 2 0 0) 5), ("a small ball on a cone's wall", cone 10 5 ∩ ball (vec 3 0 6) 1),
    ("a ball on a wide cone's wall", cone 30 60 ∩ ball (vec 10 0 5) 2), ("a ball on a narrow cone's wall", cone 30 3 ∩ ball (vec 1 0 10) 5),
    ("a ball in a cone", cone 10 5 ∩ ball (vec 1 0 6) 2), ("a ball about a cone's apex", cone 10 5 ∩ ball (vec (ratio 1 2) 0 1) 3),
-   ("a ball through a cone and its base", cone 10 5 ∩ ball (vec 3 0 9) 2)]
+   ("a ball through a cone and its base", cone 10 5 ∩ ball (vec 3 0 9) 2),
+   ("a cone with its apex on a bore's wall", Solid.frustum (vec (-1) (-1) 0) (vec 0 (-1) 0) 1 0 ∩ Solid.cylinder (vec 0 2 0) (vec 0 2 1) 3)]
 
 /-- Prints a line immediately, even when output is not a terminal and would otherwise be buffered until the end. -/
 def say (line : String) : IO Unit := do

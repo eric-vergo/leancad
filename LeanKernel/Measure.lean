@@ -268,7 +268,9 @@ def turnAbout (a : P3) (c : Coedge) : Val :=
 number of revolutions. We add up each edge from one end to the other. A line on a cone does not turn about its axis. A
 plane meets each line through the axis at most once, so a conic on it turns about the axis in one direction, the one it
 starts in, and a closed conic goes around the axis as it goes around its own centre. An arc goes from each of its knots
-to the next, which are less than half a revolution apart. -/
+to the next, which are less than half a revolution apart. A loop that reaches the axis, as one through a cone's apex
+does, has no angle about it there. The face it bounds reaches the axis, so it is not a band round it, and we count the
+loop as not winding. -/
 def turnsAbout (c a : P3) (l : List Coedge) : Res Val := do
   let len ← rootOf "an axis" (a.dot a)
   let flat := fun (p : P3) => let d := p - c; d.smul (a.dot a) - a.smul (d.dot a)
@@ -282,6 +284,7 @@ def turnsAbout (c a : P3) (l : List Coedge) : Res Val := do
       | some true => Coedge.angle (1, 0) (co, si)
       | some false => -Coedge.angle (1, 0) (co, -si)
       | none => if si.isZero && co.sign > 0 then 0 else if si.sign < 0 then -Coedge.angle (1, 0) (co, -si) else Coedge.angle (1, 0) (co, si)
+  if l.any fun e => (e.ends.map fun (p, q) => (flat p).isZero || (flat q).isZero).getD false then return 0
   return Val.sum (← l.mapM fun e => do
     match e.edge.curve with
     | .line .. => return 0
