@@ -426,10 +426,29 @@ def exactnessChecks : List (String × Res Solid × Exactness) :=
    ("a ring less a rod through its tube", .ok (ring (vec 0 0 0) (vec 0 0 1) 3 1 \ Solid.cylinder (vec 3 0 (-5)) (vec 3 0 5) (ratio 1 2)),
      .approximate)]
 
-/-- Angles in degrees, and whether `degrees` gives them exactly, also as the bench's cases take them. -/
+/-- Angles in degrees, and whether `degrees` gives them exactly, also as the bench's cases take them. The exact
+cosine and sine of an angle are checked against the series `sinCos`, within 10⁻²⁰ by exact signs: `π` is known to
+better than 10⁻²⁵ and the series to 10⁻³⁸, while two different multiples of 3°/32 differ by more than 10⁻³ in their
+cosine or their sine. -/
 def angleChecks : List (String × Bool) :=
   let input := fun (name : String) => (BrepBench.all.find? (·.name == name)).map (·.input)
-  [("3° is exact", degreesExactness 3 == .exact),
+  let pi := (Iv.pi.lo + Iv.pi.hi) / 2
+  let near := fun (x : Surd) (q : Rat) =>
+    (x - Surd.ofRat (q - mkRat 1 (10 ^ 20))).sign > 0 && (Surd.ofRat (q + mkRat 1 (10 ^ 20)) - x).sign > 0
+  -- The series is summed at the angle taken from -180° to 180°, where it converges fast.
+  let right := fun (a : Rat) (cs : Surd × Surd) =>
+    let (s, c) := sinCos (pi * (a - 360 * ((a + 180) / 360).floor) / 180)
+    near cs.1 c && near cs.2 s
+  let halved := (List.range 6).flatMap fun h => (List.range (30 * 2 ^ h)).map fun k => mkRat (3 * k : Nat) (2 ^ h)
+  [("every multiple of 3° below 90°, halved up to five times, has its own cosine and sine",
+     halved.all fun a => (rooted a).any (right a)),
+   ("and they are exactly on the unit circle",
+     halved.all fun a => (rooted a).any fun (c, s) => (c * c + s * s - 1).isZero),
+   ("47.25° has a sine larger than its cosine, and 42.75° the reverse",
+     (rooted (189 / 4)).any (fun (c, s) => (s - c).sign > 0) && (rooted (171 / 4)).any (fun (c, s) => (c - s).sign > 0)),
+   ("degrees gives 47.25° turned by each whole quarter turn its own cosine and sine",
+     [0, 1, 2, 3].all fun q => let a := 189 / 4 + 90 * q; right a (degrees a)),
+   ("3° is exact", degreesExactness 3 == .exact),
    ("so are a quarter of 3°, 93° and -87°", [3 / 4, 93, -87].all (degreesExactness · == .exact)),
    ("1° and 20° are rounded", [1, 20].all (degreesExactness · == .rounded)),
    ("a value is as exact as the least exact of what it comes from",
