@@ -1,4 +1,5 @@
 import BrepBench
+import BrepBench.angles
 import LeanKernel.Alg
 
 /-!
@@ -278,6 +279,14 @@ def handChecks : List (String × Res Solid × Val) :=
   let n := fun (x : Rat) => Val.ofSurd (Surd.ofRat x)
   let π := Val.pi
   let p := fun (x y : Rat) => ((Surd.ofRat x, Surd.ofRat y) : P2)
+  -- Its top rises along `y`, so that its edge at `x = y = 0` ends aslant at the top. The plane that limits a chamfer or
+  -- a round of 4 there would lie, as a float, just short of where they reach.
+  let sloped := block (vec 0 0 0) (vec 10 10 20) ∩ halfSpace (vec 0 (-1) 3) 27
+  -- A cylinder cut flat at `y = 3`, under a steep slope. A chamfer or a round of its edge at `x = 4, y = 3` takes away a
+  -- cross-section that bulges past its corners where the cylinder curves, and the plane that limits it must clear that
+  -- bulge too, or it cuts the change short at the top.
+  let steep := Solid.cylinder (vec 0 0 0) (vec 0 0 400) 5 ∩ halfSpace (vec 0 1 0) 3 ∩ halfSpace (vec (-30) (-10) 1) 200
+  let rim := fun (p : P3) => p.x == 4 && p.y == 3
   let big := b (-9) (-9) (-9) 9 9 9
   let up := at_ 0 0 1
   let donut := ring (at_ 0 0 0) up 3 1
@@ -288,7 +297,14 @@ def handChecks : List (String × Res Solid × Val) :=
   let pie := [Leg.arc o true (p 10 0), .to o, .to (p 0 10)]
   let clip := [Leg.arc o false (gap 10 (-1)), .to (gap 5 (-1)), .arc o true (gap 5 1), .to (gap 10 1)]
   let slot := [Leg.arc o true (p (-5) 0), .to (p (-1) 0), .to (p (-1) 3), .to (p 1 3), .to (p 1 0), .to (p 5 0)]
-  [("a ring and a bore that touches it, cut", .ok (cuts big [donut, c 0 0 (-9) 0 0 9 2]), n 5832 - n 72 * π - n 6 * π * π),
+  [("a chamfer stopped by a sloping face", bevelled sloped (fun p => p.x == 0 && p.y == 0) (fun _ => false) (.two 4 4),
+     n (8920 / 9)),
+   ("a round stopped by a sloping face", filleted sloped (fun p => p.x == 0 && p.y == 0) 4, n (8144 / 9) + n (124 / 3) * π),
+   ("a chamfer of a curved edge stopped by a steep face", bevelled steep rim (fun _ => false) (.two (root 10) (root 10)),
+     n 3540 - Val.ofSurd (525 * root 10) + n 2500 * π + n 2500 * Val.acos (ratio 4 5)),
+   ("a round of a curved edge stopped by a steep face", filleted steep rim 3,
+     n 1410 + n 3085 * π + n 2500 * Val.acos (ratio 4 5)),
+   ("a ring and a bore that touches it, cut", .ok (cuts big [donut, c 0 0 (-9) 0 0 9 2]), n 5832 - n 72 * π - n 6 * π * π),
    ("a spheroid's parallel, turned, twice as large and moved", do
       (← (BrepBench.spheroid 6 3).grown 1).placed (vec 1 2 3) (vec (6 / 5) (8 / 5) 0) (vec (-(8 / 5)) (6 / 5) 0) (vec 0 0 2),
      8 * (144 * π + BrepBench.flatArea + BrepBench.flatBend + 4 * π / 3)),
@@ -392,6 +408,43 @@ def handChecks : List (String × Res Solid × Val) :=
    ("an outline that repeats a point, drawn up", .ok (extrude [(0, 0), (1, 0), (0, 1), (0, 0)] 0 1), n (1 / 2)),
    ("an outline that repeats a point, turned", .ok (revolve [(1, 0), (2, 0), (2, 0), (2, 1), (1, 1)]), n 3 * π)]
 
+/-! ### How exact the measures are -/
+
+/-- Solids, with how their boundaries are found and so how their measures are (`Exactness`). The second has vertices
+that no root expressible with square roots gives, but each is placed exactly on its surfaces. The third has such a
+vertex that is not. The fourth calls the tracer, though nothing it traces becomes an edge. The fifth is a chamfer that
+ends at a curved face, where exact arithmetic checks the plane that floating point places to limit it. The last keeps
+traced edges, so that it is not measured. -/
+def exactnessChecks : List (String × Res Solid × Exactness) :=
+  [("a block less a ball", .ok (block (vec 0 0 0) (vec 4 4 4) \ ball (vec 4 4 4) 2), .exact),
+   ("two cylinders crossing skew", BrepBench.boolean.skew_cylinders_united.solid (), .exact),
+   ("an elbow tighter than its tube", BrepBench.boolean.elbow_tighter_than_its_tube.solid (), .approximate),
+   ("two linked tori", BrepBench.boolean.linked_tori.solid (), .approximate),
+   ("a chamfer that ends under a dome",
+     bevelled (block (vec 0 0 0) (vec 10 10 20) ∩ ball (vec 5 5 0) 15) (fun p => p.x == 0 && p.y == 0) (fun _ => false) (.two 1 1),
+     .exact),
+   ("a ring less a rod through its tube", .ok (ring (vec 0 0 0) (vec 0 0 1) 3 1 \ Solid.cylinder (vec 3 0 (-5)) (vec 3 0 5) (ratio 1 2)),
+     .approximate)]
+
+/-- Angles in degrees, and whether `degrees` gives them exactly, also as the bench's cases take them. -/
+def angleChecks : List (String × Bool) :=
+  let input := fun (name : String) => (BrepBench.all.find? (·.name == name)).map (·.input)
+  [("3° is exact", degreesExactness 3 == .exact),
+   ("so are a quarter of 3°, 93° and -87°", [3 / 4, 93, -87].all (degreesExactness · == .exact)),
+   ("1° and 20° are rounded", [1, 20].all (degreesExactness · == .rounded)),
+   ("a value is as exact as the least exact of what it comes from",
+     Exactness.exact.min (degreesExactness 20) == .rounded && Exactness.approximate.min .rounded == .approximate),
+   ("cases that turn by 0.001°, by 20° and 140°, or from -140° take a rounded angle",
+     ["tangent/cube-turned-a-hair", "swept/bar-turned-facing-the-axis", "swept/drum-swung-partway-into-ring-sector"].all
+       (input · == some .rounded)),
+   ("cases chamfered at 45°, or drilled at multiples of 60°, do not",
+     ["chamfer/ball-in-conical-seat-distance-1-angle-45", "parts/flange"].all (input · == some .exact)),
+   ("the cases listed as taking a rounded angle are those whose recipes take one",
+     BrepBench.foundRounded.all BrepBench.roundedCases.contains && BrepBench.roundedCases.all BrepBench.foundRounded.contains),
+   ("a case that turns a cube by 1.2° is measured as rounded",
+     ((BrepBench.all.find? (·.name == "tangent/small-cube-turned-about-its-edge-common")).bind (·.report.toOption)).map
+       (·.exactness) == some .rounded)]
+
 /-- Inputs that are not valid solids, or are not supported. Each must be refused, with no value given for it. -/
 def refusals : List (String × Res Solid) :=
   let tall := c 0 0 0 0 0 10 5
@@ -443,7 +496,9 @@ def refusals : List (String × Res Solid) :=
    ("a foot rounded higher than its step", filleted (b 0 0 0 20 10 5 ∪ b 0 0 5 10 10 6) (fun p => p.x == 10 && p.z == 5) 3),
    ("a round of a radius below nothing", filleted (b 0 0 0 10 10 10) (fun _ => true) (-1)),
    ("an edge cut back past its face's other end", bevelled (b 0 0 0 4 10 10) (fun p => p.x == 0 && p.z == 10) (fun _ => false) (.two 6 6)),
-   ("a solid that turns in, its edges all cut back", chamferAll (extrude [(0, 0), (20, 0), (20, 5), (5, 5), (5, 15), (0, 15)] 0 4) 1 false)]
+   ("a solid that turns in, its edges all cut back", chamferAll (extrude [(0, 0), (20, 0), (20, 5), (5, 5), (5, 15), (0, 15)] 0 4) 1 false),
+   ("a chamfer that ends under a bowl, where what the bowl keeps is not convex",
+     bevelled (block (vec 0 0 0) (vec 10 10 20) \ ball (vec 5 5 30) 15) (fun p => p.x == 0 && p.y == 0) (fun _ => false) (.two 1 1))]
 
 /-- Inputs that are not valid solids, each refused by a check of its own. Each must be refused, and the reason must
 contain the words given, so that it is that check which refuses it. -/
@@ -569,6 +624,17 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED {name}"
   say s!"{zeroChecks.length} checks of what is nothing, {surdChecks.length} of exact numbers, {sizeChecks.length} of sizes{← took}"
+  for (name, s, want) in exactnessChecks do
+    let brep := (s.bind Brep.make).map (·.exactness)
+    let report := (s.bind report).map (·.exactness)
+    if brep.toOption != some want || report.toOption.any (· != want) then
+      failed := failed + 1
+      say s!"FAILED {name}: found {brep.toOption}, measured {report.toOption}, not {want}"
+  for (name, ok) in angleChecks do
+    if !ok then
+      failed := failed + 1
+      say s!"FAILED {name}"
+  say s!"{exactnessChecks.length} solids and {angleChecks.length} angles checked for how exact they are{← took}"
   for (name, s, want) in handChecks do
     let wrong := match s.bind report with
       | .ok r => if (r.volume - want).isZero then none else some s!"{r.volume}, not {want}"
@@ -628,7 +694,8 @@ def main (args : List String) : IO UInt32 := do
   failed := failed + (← bad.get)
   say s!"{cases.length} cases of brep-bench, by their formulas{← took}"
   -- A case file not listed in `BrepBench.lean` would otherwise be skipped silently.
-  let files := (← System.FilePath.walkDir "BrepBench").filter fun f => f.extension == some "lean" && f.fileStem != some "util"
+  let files := (← System.FilePath.walkDir "BrepBench").filter fun f => f.extension == some "lean" &&
+    f.fileStem != some "util" && f.fileStem != some "angles"
   if files.size != cases.length then
     failed := failed + 1
     say s!"FAILED {files.size} files of cases, but {cases.length} in BrepBench.lean"
