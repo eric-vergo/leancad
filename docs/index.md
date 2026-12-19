@@ -504,10 +504,27 @@ about, where the kernel has that at hand. The kinds are:
 * `unclosed`: a boundary that does not close, or a solid that goes on without end.
 * `unclassified`: any other. `throw` with a sentence alone gives this kind; `refuse` gives one of the others.
 
-What a refusal is about are surfaces, numbers, points and measures. A surface of the recipe that is not proper is given
-as it is in the recipe. A refusal while the boundary is built gives the surfaces as the kernel holds them, at the
-solid's own size: each is the same surface as one of the recipe's (`Surf.same`), though not always in the same numbers.
-A number is a value that was given, such as the radius of a ball, and a measure is a quantity whose sign was not decided.
+What a refusal is about are surfaces, numbers, points and measures, where the kernel has them at hand:
+
+* the two surfaces of a crossing that is not found or not measured, and the surface of a face that is not measured or
+  not moved along its normals;
+* the surfaces through a point where they touch too closely, and that point;
+* the surface that a curve was to meet;
+* the values given to a shape or an operation that refuses them, such as the corners of a block or the ends and radius
+  of a cylinder;
+* a surface of the recipe that is not proper, as it is in the recipe.
+
+Other refusals are about nothing. A refusal while the boundary is built gives the surfaces as the kernel holds them, at
+the solid's own size: each is the same surface as one of the recipe's (`Surf.same`), though not always in the same
+numbers. A number is a value that was given, such as the radius of a ball, and a measure is a quantity whose sign was
+not decided. A point in a sentence can be at the size the kernel works at, which is not always the solid's own; a point
+among the operands is at the solid's own size. A refusal does not name the operation that refused: a caller knows which
+of its calls it made, and within a recipe the surfaces a refusal is about lead back to the parts that made them.
+
+Read the sentence of a refusal `r` as `r.why`, or `toString r`, and compare sentences as `r.why == "…"`; a
+refusal is not compared with a sentence. In `Res`, `throw` takes a sentence, and `try … catch` gives its handler
+the sentence alone, so a refusal caught that way and thrown again is `unclassified`. Pass a refusal on whole with
+`throwThe Refusal`, and catch it with `tryCatchThe Refusal`.
 
 * A number whose enclosure is not tight enough for the digits it is written with: 17 places in a STEP file and 20 in a
   report. Reports are recomputed at higher precision first.
