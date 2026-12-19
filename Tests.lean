@@ -199,7 +199,7 @@ def wrong (c : BrepBench.Case) : Option String :=
     | l => some (", ".intercalate l)
 
 /-- `sliver` is `q √2 - p` for a fraction `p / q` just below `√2`, with `q` near `10 ^ 153`. It is positive, and no
-enclosure that `Val.enclose` gives of it tells it from zero. -/
+enclosure that `Val.enclose` gives of it tells it from zero: only `Surd.sign` does. -/
 def sliver : Surd :=
   let (p, q) := (List.range 200).foldl (fun (p, q) _ => (3 * p + 4 * q, 2 * p + 3 * q)) ((1 : Int), (1 : Int))
   Surd.ofRat q * root 2 - Surd.ofRat p
@@ -219,10 +219,17 @@ def zeroChecks : List (String × Bool) :=
    -- `tan 2°`. The integers they scale to are far too large to raise a rotation to, but the relations themselves are not.
    ("two relations in long parts", (long * (acos (ratio 7 25) + 2 * acos (ratio 3 5) - Val.pi) + 2 * acos (ratio 1 3) + acos (ratio 7 9) - Val.pi).isZero),
    ("and not where one is all but so", !(long * (acos (ratio 7 25) + 2 * acos (ratio 3 5) - Val.pi) + 2 * acos (ratio 1 3) + acos (Surd.ofRat (7 / 9 + mkRat 1 (10 ^ 60))) - Val.pi).isZero),
-   -- A sign is told by an enclosure, or as zero by `isZero`, and is not told otherwise.
+   -- A sign is told by an enclosure, exactly for a number times a power of `π`, or as zero by `isZero`, and is not told
+   -- otherwise.
    ("the sign of nothing told by isZero", (acos (ratio 7 25) + 2 * acos (ratio 3 5) - Val.pi).sign? == some 0),
    ("the sign of a small number", (Val.ofSurd (Surd.ofRat (mkRat (-1) (10 ^ 60)))).sign? == some (-1)),
-   ("no sign told for a sliver", (Val.ofSurd sliver).sign? == none)]
+   ("the sign of a sliver told exactly", (Val.ofSurd sliver).sign? == some 1),
+   ("no sign told for two arcs all but equal", (acos (ratio 1 3) - acos (Surd.ofRat (1 / 3 + mkRat 1 (10 ^ 600)))).sign? == none),
+   ("a slab as thin as a sliver has six faces",
+     ((block (vec 0 0 0) (vec sliver 1 1)).report.toOption.map (·.faces)) == some [("plane", 6)]),
+   -- Which of its two shells is the larger is a number times `π`, too near zero for an enclosure, with its sign exact.
+   ("a ball hollowed to a skin too thin for an enclosure is written as STEP",
+     ((ball (vec 0 0 0) (Surd.ofRat (1 + mkRat 1 (10 ^ 300))) \ ball (vec 0 0 0) 1).step "skin").toOption.isSome)]
 
 /-- Exact numbers that are equal, however they were computed. -/
 def surdChecks : List (String × Bool) :=
@@ -284,6 +291,7 @@ def handChecks : List (String × Res Solid × Val) :=
    ("a spheroid grown in two steps", do (← (BrepBench.spheroid 6 3).grown (1 / 2)).grown (1 / 2),
      144 * π + BrepBench.flatArea + BrepBench.flatBend + 4 * π / 3),
    ("a spheroid grown and shrunk back", do (← (BrepBench.spheroid 6 3).grown 1).shrunk 1, 144 * π),
+   ("a slab as thin as a sliver", .ok (block (vec 0 0 0) (vec sliver 1 1)), Val.ofSurd sliver),
    ("an elliptic cylinder twice as large and turned, shrunk by 2", do
       (← (BrepBench.ovalDrum 5 3).placed (vec 1 2 3) (vec (6 / 5) (8 / 5) 0) (vec (-(8 / 5)) (6 / 5) 0) (vec 0 0 2)).shrunk 2,
      64 * (16 * π - BrepBench.oval 5 3)),
@@ -429,8 +437,7 @@ def refusals : List (String × Res Solid) :=
    ("a foot rounded higher than its step", filleted (b 0 0 0 20 10 5 ∪ b 0 0 5 10 10 6) (fun p => p.x == 10 && p.z == 5) 3),
    ("a round of a radius below nothing", filleted (b 0 0 0 10 10 10) (fun _ => true) (-1)),
    ("an edge cut back past its face's other end", bevelled (b 0 0 0 4 10 10) (fun p => p.x == 0 && p.z == 10) (fun _ => false) (.two 6 6)),
-   ("a solid that turns in, its edges all cut back", chamferAll (extrude [(0, 0), (20, 0), (20, 5), (5, 5), (5, 15), (0, 15)] 0 4) 1 false),
-   ("a slab too thin for the way its faces run to be told", .ok (block (vec 0 0 0) (vec sliver 1 1)))]
+   ("a solid that turns in, its edges all cut back", chamferAll (extrude [(0, 0), (20, 0), (20, 5), (5, 5), (5, 15), (0, 15)] 0 4) 1 false)]
 
 /-- The errors the kernel gives for what it does not support yet. These are counted, and are not failures. -/
 def known : List String := [

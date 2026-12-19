@@ -280,13 +280,18 @@ def toString (a : Val) : String :=
 
 instance : ToString Val := ⟨toString⟩
 
-/-- `a.sign?` is the sign of `a`, as `-1`, `0` or `1`, where it is decided: by an enclosure that excludes zero, or by
-`isZero`, which decides zero exactly. It is `none` where neither decides it, as for a number too near zero for the bits
-`enclose` uses, or one that is zero in a way `isZero` does not see. -/
+/-- `a.sign?` is the sign of `a`, as `-1`, `0` or `1`, where it is decided: by an enclosure that excludes zero, by
+`Surd.sign`, which decides exactly the sign of a number times a power of `π` (one term with no arc cosines or
+integrals), or by `isZero`, which decides zero exactly. It is `none` where none of these decides it, as for a sum of
+such terms, or of arc cosines, that is too near zero for the bits `enclose` uses, or one that is zero in a way
+`isZero` does not see. -/
 def sign? (a : Val) : Option Int :=
   match a.enclose.signOf with
   | some s => some s
-  | none => if a.isZero then some 0 else none
+  | none =>
+    match a.terms with
+    | [(⟨_, [], []⟩, c)] => some c.sign
+    | _ => if a.isZero then some 0 else none
 
 end Val
 end LeanKernel
