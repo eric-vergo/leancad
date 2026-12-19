@@ -14,9 +14,11 @@ name = "LeanKernel"
 name = "BrepBench"
 leanOptions = { compiler.extract_closed = false }
 
+# `lake exe kernel` measures the brep-bench cases. Its root module is under `LeanKernel`, not a top-level `Main`, so
+# that a package that requires leancad can have a `Main` of its own.
 [[lean_exe]]
 name = "kernel"
-root = "Main"
+root = "LeanKernel.Main"
 
 # `lake exe tests [DIR]` runs leancad's own tests, which CI runs before the bench, writing STEP files into DIR (`out/`).
 [[lean_exe]]
