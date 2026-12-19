@@ -14,8 +14,8 @@ report with the volume zero, and the regularized point set has a volume that is 
 * `Refuted.half` is the half-space `x ≤ 0`. It is not bounded.
 
 What the kernel reports for the two is found by running the kernel inside Lean's proof checker
-(`decide +kernel`), so these theorems hold for the kernel as it is: a kernel that refuses one of
-the two recipes no longer has the theorems about it.
+(`decide +kernel`), so these theorems are about the kernel as it is: if the kernel refused one of
+the two recipes, the theorems about that recipe would not hold.
 
 Nothing in this file shows that `Spec.volume` needs fit numbers or proper surfaces, and the only
 form of the area statement that is refuted is the one with no condition but fit numbers.

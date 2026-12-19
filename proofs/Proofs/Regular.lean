@@ -39,14 +39,6 @@ section Regular
 
 variable {X : Type*} [TopologicalSpace X] {A B : Set X}
 
-theorem mem_interior_of_notMem_frontier {x : X} (h : x ∈ A) (n : x ∉ frontier A) : x ∈ interior A :=
-  by_contra fun i => n ⟨subset_closure h, i⟩
-
-theorem interior_frontier_eq_empty (h : IsNowhereDense (frontier A)) :
-    interior (frontier A) = ∅ := by
-  have e := h
-  rwa [IsNowhereDense, isClosed_frontier.closure_eq] at e
-
 /-- The closure of the interior of a union of two sets whose boundaries are nowhere dense is the
 union of the closures of their interiors. -/
 theorem closure_interior_union (hA : IsNowhereDense (frontier A))
@@ -58,8 +50,9 @@ theorem closure_interior_union (hA : IsNowhereDense (frontier A))
   refine closure_minimal (fun y hy => ?_) isClosed_closure
   refine mem_closure_iff.2 fun o ho yo => ?_
   have e : interior (frontier A ∪ frontier B) = ∅ := by
-    rw [interior_union_isClosed_of_interior_empty isClosed_frontier (interior_frontier_eq_empty hB)]
-    exact interior_frontier_eq_empty hA
+    rw [interior_union_isClosed_of_interior_empty isClosed_frontier
+      (isClosed_frontier.isNowhereDense_iff.1 hB)]
+    exact isClosed_frontier.isNowhereDense_iff.1 hA
   have n : ¬ o ∩ interior (A ∪ B) ⊆ frontier A ∪ frontier B := fun s => by
     have m := interior_maximal s (ho.inter isOpen_interior) ⟨yo, hy⟩
     rw [e] at m
@@ -67,8 +60,8 @@ theorem closure_interior_union (hA : IsNowhereDense (frontier A))
   obtain ⟨z, ⟨zo, zi⟩, zn⟩ := not_subset.1 n
   rw [mem_union, not_or] at zn
   rcases interior_subset zi with za | zb
-  · exact ⟨z, zo, .inl (mem_interior_of_notMem_frontier za zn.1)⟩
-  · exact ⟨z, zo, .inr (mem_interior_of_notMem_frontier zb zn.2)⟩
+  · exact ⟨z, zo, .inl ((self_sdiff_frontier A).subset ⟨za, zn.1⟩)⟩
+  · exact ⟨z, zo, .inr ((self_sdiff_frontier B).subset ⟨zb, zn.2⟩)⟩
 
 /-- The closure of the interior of an intersection is that of the intersection of the closures of
 the interiors. -/
@@ -104,7 +97,7 @@ theorem closure_interior_diff (A : Set X) (hB : IsNowhereDense (frontier B)) :
       have f : o ∩ U ∩ interior A ⊆ frontier B :=
         fun z hz => ⟨s hz, fun zb => (interior_subset hz.1.2).2 (subset_closure zb)⟩
       have m := interior_maximal f ((ho.inter isOpen_interior).inter isOpen_interior) ⟨⟨yo, yu⟩, ya⟩
-      rw [interior_frontier_eq_empty hB] at m
+      rw [isClosed_frontier.isNowhereDense_iff.1 hB] at m
       exact m
     obtain ⟨z, ⟨⟨zo, -⟩, za⟩, zb⟩ := not_subset.1 n
     refine ⟨z, zo, interior_maximal (t := interior A ∩ (closure B)ᶜ) (fun w hw => ?_)
@@ -115,6 +108,7 @@ end Regular
 
 /-! ### The boundary of a tame recipe -/
 
+/-- The points on a tame surface are a closed set. -/
 theorem Surf.Tame.isClosed_on {f : Surf} (h : f.Tame) :
     IsClosed {x : Space | f.sideAt (coords x) = 0} := by
   have e : {x : Space | f.sideAt (coords x) = 0} =
@@ -125,6 +119,7 @@ theorem Surf.Tame.isClosed_on {f : Surf} (h : f.Tame) :
   rw [e]
   exact (h.isOpen_inside.union h.isOpen_outside).isClosed_compl
 
+/-- The points inside a tame surface or on it are a closed set. -/
 theorem Surf.Tame.isClosed_points {f : Surf} (h : f.Tame) : IsClosed f.points := by
   have e : f.points = {x : Space | 0 < f.sideAt (coords x)}ᶜ := by
     ext x
@@ -132,6 +127,7 @@ theorem Surf.Tame.isClosed_points {f : Surf} (h : f.Tame) : IsClosed f.points :=
   rw [e]
   exact h.isOpen_outside.isClosed_compl
 
+/-- The boundary of the points inside a tame surface or on it lies on the surface. -/
 theorem Surf.Tame.frontier_points_subset {f : Surf} (h : f.Tame) :
     frontier f.points ⊆ {x : Space | f.sideAt (coords x) = 0} := by
   have i : {y : Space | f.sideAt (coords y) < 0} ⊆ interior f.points :=
@@ -144,6 +140,8 @@ theorem Surf.Tame.frontier_points_subset {f : Surf} (h : f.Tame) :
 /-- The points of space on a surface of a recipe. -/
 def Solid.seams (s : Solid) : Set Space := ⋃ f ∈ s.surfsOf, {x : Space | f.sideAt (coords x) = 0}
 
+/-- The points on a surface of a recipe whose surfaces are those of two recipes are the points on
+a surface of either. -/
 theorem Solid.seams_of_append {s a b : Solid} (h : s.surfsOf = a.surfsOf ++ b.surfsOf) :
     s.seams = a.seams ∪ b.seams := by
   ext x
@@ -154,6 +152,7 @@ theorem Solid.seams_of_append {s a b : Solid} (h : s.surfsOf = a.surfsOf ++ b.su
   · rintro (⟨f, hf, m⟩ | ⟨f, hf, m⟩)
     exacts [⟨f, .inl hf, m⟩, ⟨f, .inr hf, m⟩]
 
+/-- The boundary of the point set of a tame recipe lies on the surfaces of the recipe. -/
 theorem Solid.frontier_points_subset : ∀ {s : Solid}, s.Tame → frontier s.points ⊆ s.seams
   | .prim sides box, h => by
     induction sides with
@@ -199,9 +198,12 @@ theorem Solid.frontier_points_subset : ∀ {s : Solid}, s.Tame → frontier s.po
     rw [frontier_compl]
     exact hb
   | .refused _, _ => by simp [Solid.points]
+
+/-- The points on the surfaces of a tame recipe are a closed set. -/
 theorem Solid.Tame.isClosed_seams {s : Solid} (h : s.Tame) : IsClosed s.seams :=
   (List.finite_toSet s.surfsOf).isClosed_biUnion fun f hf => (h f hf).isClosed_on
 
+/-- The points on the surfaces of a tame recipe have volume zero. -/
 theorem Solid.Tame.volume_seams {s : Solid} (h : s.Tame) : volume s.seams = 0 :=
   (measure_biUnion_null_iff (List.finite_toSet s.surfsOf).countable).2 fun f hf =>
     (h f hf).volume_on
@@ -228,7 +230,6 @@ theorem Spec.regularVolume_holds : Spec.regularVolume := by
     by_cases m : x ∈ interior s.points
     · exact .inl (subset_closure m)
     · exact .inr ⟨subset_closure hx, m⟩
-
 
 theorem Spec.regularBooleans_holds : Spec.regularBooleans := fun a b ha hb =>
   have na := (Spec.nullFrontier_holds a ha).1

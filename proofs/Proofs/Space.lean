@@ -10,9 +10,11 @@ areas are the Euclidean ones.
 A recipe has two meanings. Its *point set* (`Solid.points`) reads a surface as the points inside
 it or on it, and union, intersection and difference as those of sets. Its *regularized point set*
 (`Solid.regular`) is the closure of the interior of the point set: the point set without the
-faces, edges and points that have no volume beside them, and with its boundary. The boundary that
-the kernel builds, and the volume and the area that it reports, are those of the regularized point
-set. The point set is what the proofs compute with.
+faces, edges and points that have no volume beside them, and with its boundary. The volume and the
+area that the kernel reports are meant to be those of the regularized point set: `Spec.volume` and
+`Spec.area` in `Proofs/Specs.lean` state this, and they are goals. That the boundary which the
+kernel builds is the boundary of the regularized point set is not stated yet. The point set is what
+the proofs compute with.
 
 `Solid.body` is the point set in coordinates, a set in `Fin 3 → ℝ`, where the distance of
 Mathlib is the largest difference of two coordinates and not the Euclidean distance. A statement
@@ -21,8 +23,8 @@ about distance, a ball, the area of a boundary or a rigid motion is made about `
 the two spaces share.
 
 A recipe can hold a surface that is not what its kind says, such as a plane whose normal is zero:
-every point of space is on it, or inside it, or outside it. The kernel's answers for such a recipe
-are not those of its point set, so the statements about what the kernel reports ask for a condition
+every point of space is on it, or inside it, or outside it. Such a surface bounds no solid, and the
+statements are not made for it: the statements about what the kernel reports ask for a condition
 on the surfaces of a recipe, and the statements about regularized point sets for another.
 
 * `Surf.Proper` is a condition on the numbers that define a surface. It is stated for planes,
@@ -70,8 +72,8 @@ def coords (p : Space) : V3 ℝ := ⟨p 0, p 1, p 2⟩
 the kernel's number denotes (`Surd.val`). -/
 noncomputable def V3.toSpace (p : P3) : Space := WithLp.toLp 2 ![p.x.val, p.y.val, p.z.val]
 
-/-- The points inside a surface, its boundary included. The side is the one that the kernel is proved to compute
-(`side_spec`). -/
+/-- The points inside a surface, its boundary included. The side is the one that the kernel is
+proved to compute (`side_spec`). -/
 def Surf.points (s : Surf) : Set Space := {p | s.sideAt (coords p) ≤ 0}
 
 /-- The point set of a recipe. A surface gives the points inside it or on it, or, where it is
@@ -137,8 +139,12 @@ def Solid.Tame (s : Solid) : Prop := ∀ f ∈ s.surfsOf, f.Tame
 
 /-! ### The point set in coordinates -/
 
+/-- The coordinates of the point of space that a point of the kernel denotes are the real numbers
+that its numbers denote. -/
 theorem coords_toSpace (p : P3) : coords p.toSpace = p.real := rfl
 
+/-- Two points of the kernel denote the same point of space just when their numbers denote the
+same real numbers. -/
 theorem V3.toSpace_eq_iff (p q : P3) :
     p.toSpace = q.toSpace ↔ p.x.val = q.x.val ∧ p.y.val = q.y.val ∧ p.z.val = q.z.val := by
   constructor
@@ -158,6 +164,7 @@ theorem Solid.points_eq_preimage_body (s : Solid) :
   | diff a b iha ihb => simp only [Solid.points, Solid.body, iha, ihb, Set.preimage_sdiff]
   | refused why => rfl
 
+/-- The point set of a recipe is a Borel set. -/
 theorem Solid.measurableSet_points (s : Solid) : MeasurableSet s.points := by
   rw [Solid.points_eq_preimage_body]
   exact (Solid.body_measurable s).preimage (WithLp.measurable_ofLp 2 _)
@@ -168,6 +175,7 @@ theorem Solid.volume_points (s : Solid) : volume s.points = volume s.body := by
   exact (PiLp.volume_preserving_ofLp (ι := Fin 3)).measure_preimage
     (Solid.body_measurable s).nullMeasurableSet
 
+/-- The regularized point set of a recipe is a closed set. -/
 theorem Solid.isClosed_regular (s : Solid) : IsClosed s.regular := isClosed_closure
 
 end LeanKernel

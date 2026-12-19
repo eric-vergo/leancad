@@ -26,7 +26,8 @@ The statements use these words of the kernel and of its proofs.
   list of surfaces, each with a mark for the side taken, and an optional box that should hold the
   part; a recipe is *inside its boxes* (`Solid.Boxed`) when each part with a box lies in it.
 * A *refused part* (`Solid.refused`) stands where an operation of the kernel could not make a
-  solid. `Solid.no` gives the reason of the first one in a recipe.
+  solid. `Solid.no` is the kernel's reason why a recipe is not a solid; it gives one for every
+  recipe with a refused part.
 * The *report* of a recipe (`Solid.report`) is the kernel's computation of its boundary and of its
   measures. It gives a `Report`, with a volume and, where the kernel can compute it, an area, or
   it refuses with a message.
@@ -97,7 +98,9 @@ def oneSpace : Prop := ∀ s : Solid, s.points = (WithLp.ofLp : Space → R3) �
 
 /-- Booleans. The point set of a union, an intersection or a difference of two recipes is the
 union, the intersection or the difference of their point sets. This is the plain reading;
-`Spec.regularBooleans` is the statement for regularized point sets. -/
+`Spec.regularBooleans` is the statement for regularized point sets. It holds by the definition of
+`Solid.points` and says nothing about what the kernel computes; it is stated so that the list is
+complete. -/
 def booleans : Prop := ∀ a b : Solid, (a ∪ b).points = a.points ∪ b.points ∧
   (a ∩ b).points = a.points ∩ b.points ∧ (a \ b).points = a.points \ b.points
 

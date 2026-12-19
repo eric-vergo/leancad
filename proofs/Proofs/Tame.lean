@@ -55,7 +55,7 @@ theorem Surf.Tame.of_sign {f : Surf} {g : Space → ℝ} (hg : Continuous g)
 /-! ### Planes -/
 
 /-- A plane of Euclidean space has volume zero. -/
-theorem volume_inner_eq {v : Space} (hv : v ≠ 0) (d : ℝ) :
+private theorem volume_inner_eq {v : Space} (hv : v ≠ 0) (d : ℝ) :
     volume {x : Space | inner ℝ v x = d} = 0 := by
   have vv : inner ℝ v v ≠ 0 := by simpa using hv
   let x₀ : Space := (d / inner ℝ v v) • v
@@ -76,6 +76,8 @@ theorem volume_inner_eq {v : Space} (hv : v ≠ 0) (d : ℝ) :
   rw [AffineSubspace.mem_mk', hK, vsub_eq_sub, add_sub_cancel_left] at m
   exact vv m
 
+/-- The inner product of the vector that `n` denotes with a point of space is the dot product of
+their coordinates. -/
 theorem inner_toSpace (n : P3) (x : Space) : inner ℝ n.toSpace x = n.real.dot (coords x) := by
   simp [V3.toSpace, coords, V3.real, V3.dot, PiLp.inner_apply, Fin.sum_univ_three]
   ring
@@ -102,6 +104,7 @@ theorem Surf.not_tame_plane_zero : ¬ (Surf.plane (vec 0 0 0) 0).Tame := by
 
 /-! ### Spheres -/
 
+/-- The squared distance of a point of space from the point that `c` denotes, in coordinates. -/
 theorem norm_sub_toSpace_sq (c : P3) (x : Space) :
     ‖x - c.toSpace‖ ^ 2 = (coords x - V3.of c).dot (coords x - V3.of c) := by
   rw [EuclideanSpace.norm_sq_eq, Fin.sum_univ_three]
@@ -183,6 +186,7 @@ theorem Solid.block_tame (lo hi : P3) : (Solid.block lo hi).Tame := by
   simp only [List.mem_cons, List.not_mem_nil, or_false] at k
   rcases k with rfl | rfl | rfl | rfl | rfl | rfl <;> exact Surf.tame_plane _ p
 
+/-- A ball is tame: its one surface, where the kernel does not refuse it, is a sphere. -/
 theorem Solid.ball_tame (c : P3) (r : Surd) : (Solid.ball c r).Tame := by
   intro f hf
   unfold Solid.ball at hf

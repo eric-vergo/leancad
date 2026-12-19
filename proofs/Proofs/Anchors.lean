@@ -80,6 +80,7 @@ theorem Solid.points_ball (c : P3) {r : Surd} (hr : r.Fit) (h : ¬ r.sign ≤ 0)
     sub_nonpos, Surd.val_mul hr.real hr.real, Metric.mem_closedBall, dist_eq_norm]
   rw [← sq, sq_le_sq₀ (norm_nonneg _) p.le]
 
+/-- A box of coordinates is a bounded set of Euclidean space. -/
 theorem isBounded_preimage_Icc (a b : R3) :
     Bornology.IsBounded ((WithLp.ofLp : Space → R3) ⁻¹' Icc a b) :=
   ((PiLp.homeomorph 2 (fun _ : Fin 3 => ℝ)).isCompact_preimage.2 isCompact_Icc).isBounded

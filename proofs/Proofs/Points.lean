@@ -20,8 +20,8 @@ names and about point sets, and two facts about reports.
 * `LeanKernel.Spec.pointTest_holds`: the kernel's test of a point agrees with the point set, except
   on a surface of which the recipe takes the outside.
 * `LeanKernel.Solid.exists_holds_notMem_points`: on such a surface the two differ.
-* `LeanKernel.Solid.no_eq_none_of_report`: a recipe for which the kernel gives a report has no
-  refused part.
+* `LeanKernel.Solid.no_eq_none_of_report`: where the kernel gives a report for a recipe,
+  `Solid.no` gives no reason against it, so the recipe has no refused part.
 * `LeanKernel.Spec.sameMeaning_of_volume_of_area`: the reports depend on the meaning only, if the
   volume and area statements hold.
 
@@ -142,7 +142,8 @@ theorem Solid.exists_holds_notMem_points :
 
 /-! ### Reports -/
 
-/-- A recipe for which the kernel gives a report has no refused part. -/
+/-- Where the kernel gives a report for a recipe, `Solid.no` gives no reason against it, so the
+recipe has no refused part. -/
 theorem Solid.no_eq_none_of_report {s : Solid} {r : Report} (h : s.report = .ok r) :
     s.no = none := by
   cases e : s.no with
