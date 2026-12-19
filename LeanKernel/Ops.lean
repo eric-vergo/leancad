@@ -8,6 +8,7 @@ In this file we define the operations a user of the kernel builds solids with.
 ## Main definitions
 
 * `degrees`: an angle in degrees as its cosine and sine, exact where possible.
+* `degreesExactness`: whether `degrees` gives an angle exactly or rounds it.
 * `Solid.block`, `Solid.ball`, `Solid.cylinder`, `Solid.frustum`, `Solid.ring`: primitive solids.
 * `Solid.extrude`, `Solid.revolve`: solids from outlines of straight edges.
 * `Solid.extrudePath`, `Solid.revolvePath`: solids from outlines with arcs and rational parabolas.
@@ -81,6 +82,11 @@ def degrees (a : Rat) : Surd × Surd :=
       (Surd.ofRat ((1 - t * t) / (1 + t * t)), Surd.ofRat (2 * t / (1 + t * t)))
   match quarters % 4 with
   | 0 => (c, s) | 1 => (-s, c) | 2 => (-c, -s) | _ => (s, -c)
+
+/-- `degreesExactness a` is how exact `degrees a` is: `exact` where square roots express the angle, as for a multiple
+of 3° or one halved any number of times, and `rounded` for any other angle, which `degrees` replaces by a nearby one. -/
+def degreesExactness (a : Rat) : Exactness :=
+  if (rooted (a - 90 * (a / 90).floor)).isSome then .exact else .rounded
 
 /-- `acosDeg c` is the angle, in degrees, whose cosine is `c`, to about thirty places. The cosine `c` lies between -1
 and 1. Applied to this angle, `degrees` gives the cosine back exactly if the sine is rational too. -/

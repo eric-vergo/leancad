@@ -328,16 +328,22 @@ def Corner.disc (c : Corner) (o : P2) (r : Surd) : Res Surf := do
     let (p, i, n) := c.frame
     return .cyl (p + i.smul o.1 + n.smul o.2) (i.cross n) (r * r)
 
-/-- `c.between l s` is the union of the parts `s`, made from the cross-section points `l` carried along the edge or
-around it, limited to between its two stops. -/
-def Corner.between (c : Corner) (l : List P2) (s : List Solid) : Res Solid := do
+/-- `c.between l hull s` is the union of the parts `s`, made from the cross-section points `l` carried along the edge or
+around it, limited to between its two stops. The cross-section lies within the polygon of the points `hull`. -/
+def Corner.between (c : Corner) (l hull : List P2) (s : List Solid) : Res Solid := do
   let box := fun (l : List Box) => joinBoxes l
   let (limit, box) : (Solid → Res Solid) × Option Box ← match c.ends, c.axis with
     | some (x, y), none => do
       let (_, i, n) := c.frame
-      -- A cross-section point continues as far as the first of the faces there.
-      let reach := fun (t : Stop) => do
-        let on := t.faces.flatMap fun (s, _) => l.filterMap fun q =>
+      -- A cross-section point continues as far as the first of the faces there. It does not continue as far as where it
+      -- reaches one again. Floating point places the plane that limits it, and exact arithmetic then checks it. Where each
+      -- face keeps a half-space or the inside of a sphere, a cylinder or a cone, what they keep is convex and holds the
+      -- edge's end, so it meets the cross-section carried along the edge over one stretch that starts there. Where one
+      -- face has the whole cross-section beyond it at the plane, nothing further out is kept either, and the plane takes
+      -- away nothing that the faces keep.
+      let reach := fun (t : Stop) => show Res P3 from do
+        if t.faces.isEmpty then return t.at_
+        let on := t.faces.flatMap fun (s, _) => hull.filterMap fun q =>
           let f : JetF := s.poly (alongF (P3.float (t.at_ + i.smul q.1 + n.smul q.2)) (P3.float t.on) ⟨0, 0, 0⟩)
           let l := if f.c2.abs < 1e-9 * f.c1.abs then [-f.c0 / f.c1] else
             let h := (max 0 (f.c1 * f.c1 - 4 * f.c2 * f.c0)).sqrt
@@ -348,7 +354,22 @@ def Corner.between (c : Corner) (l : List P2) (s : List Solid) : Res Solid := do
         -- It does not continue as far as where it reaches one again.
         let far := on.foldl (fun m x => max m x.1) 0
         let next := on.foldl (fun m x => min m (x.2.getD (2 * x.1 + 1))) (2 * far + 1)
-        return if t.faces.isEmpty then t.at_ else t.at_ + t.on.smul (Surd.ofRat (floatRat ((far + max far next) / 2)))
+        -- A face that a point crosses only once does not limit it further out, and where the faces' sides are shown
+        -- only for a box about the cross-section, it may have to be further out still.
+        let again := on.foldl (fun m x => (x.2.map (min m)).getD m) (2 * far + 1)
+        let at_ := fun (d : Rat) => t.at_ + t.on.smul (Surd.ofRat d)
+        let convex := t.faces.all fun (s, flip) => match s with
+          | .plane .. => true
+          | .sphere .. | .cyl .. | .cone .. => !flip
+          | _ => false
+        let beyond := fun (d : Rat) => convex && t.faces.any fun (s, flip) =>
+          let l := hull.map fun q => at_ d + i.smul q.1 + n.smul q.2
+          match s with
+          | .plane .. => l.all fun x => let v := s.side x; if flip then v < 0 else v > 0
+          | _ => (joinBoxes (l.map Box.point)).any fun b => s.sideIv b.ivs == some false
+        match ([far + max far next, far + max far again, 4 * far + 2].map fun x => floatRat (x / 2)).find? beyond with
+        | some d => return at_ d
+        | none => throw "where a change along an edge ends at faces aslant to it is not told"
       let (p, q) := (← reach x, ← reach y)
       let sides := [(Surf.plane x.on (x.on.dot p), false), (Surf.plane y.on (y.on.dot q), false)] ++ x.faces ++ y.faces ++ x.beside ++ y.beside
       pure (fun s => .ok (s ∩ prim sides none), box (l.flatMap fun r => [p, q].map fun z => Box.point (z + i.smul r.1 + n.smul r.2)))
@@ -411,7 +432,17 @@ def Corner.apply (c : Corner) (solid : Solid) (a b : P2) (keep : Option Surf) : 
     let some side ← c.half y x | return none
     return some (prim [side, (← c.disc o (← rootOf "an arc's radius" (dot2 w w)), false)] none)
   let parts := flat :: [← bulge t b p a, ← bulge s p a b].filterMap id
-  let all ← c.between [a, b, p] parts
+  -- The region between an arc and its chord lies within the triangle of the chord and the point where the tangents at
+  -- its ends meet.
+  let tips ← [(t, b, p, a), (s, p, a, b)].filterMapM fun (f, x, y, z) => do
+    let some o := f.centre | return none
+    if left x y o * left x y z ≤ 0 then return none
+    let (u, v) := ((x.1 - o.1, x.2 - o.2), (y.1 - o.1, y.2 - o.2))
+    let k := dot2 u u + dot2 u v
+    if k.sign ≤ 0 then throw "an arc of half a turn or more across an edge"
+    let f := dot2 u u / k
+    return some ((o.1 + (u.1 + v.1) * f, o.2 + (u.2 + v.2) * f) : P2)
+  let all ← c.between [a, b, p] ([a, b, p] ++ tips) parts
   let piece := match keep with
     | none => all
     | some s => all \ prim [(s, false)] none
