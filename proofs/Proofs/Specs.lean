@@ -64,7 +64,9 @@ faces, and a convex solid of flat faces. How a round or a bevel ends where it me
 * `Spec.area`: the area reported is the area of the boundary of the solid's regularized point set.
 
 Both are stated in Euclidean space (`Proofs/Space.lean`), for recipes that are fit, proper, inside their boxes and
-bounded. Without one of these conditions the statement is false (`Proofs/Refuted.lean`).
+bounded. `Proofs/Refuted.lean` proves that the volume statement is false without the condition that the recipe is
+inside its boxes, and without the condition that it is bounded, and that both statements are false with no condition
+but fit numbers.
 
 ## Not stated yet
 
