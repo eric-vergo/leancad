@@ -448,6 +448,8 @@ def angleChecks : List (String × Bool) :=
      (rooted (189 / 4)).any (fun (c, s) => (s - c).sign > 0) && (rooted (171 / 4)).any (fun (c, s) => (c - s).sign > 0)),
    ("degrees gives 47.25° turned by each whole quarter turn its own cosine and sine",
      [0, 1, 2, 3].all fun q => let a := 189 / 4 + 90 * q; right a (degrees a)),
+   ("rooted gives -47.25°, and 47.25° and two whole turns, their own cosine and sine, and -1° none",
+     [-189 / 4, 189 / 4 + 720].all (fun a => (rooted a).any (right a)) && (rooted (-1)).isNone),
    ("3° is exact", degreesExactness 3 == .exact),
    ("so are a quarter of 3°, 93° and -87°", [3 / 4, 93, -87].all (degreesExactness · == .exact)),
    ("1° and 20° are rounded", [1, 20].all (degreesExactness · == .rounded)),

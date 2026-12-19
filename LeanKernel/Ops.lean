@@ -45,17 +45,17 @@ def sinCos (x : Rat) : Rat × Rat :=
       go n (k + 1) t' acc
   go 60 0 1 (0, 0)
 
-/-- `rooted a` is the cosine and sine of the angle `a`, in degrees from 0° up, where they can be written with square
-roots. Such angles are the whole multiples of 3°, which are multiples of 30° and 45° minus a multiple of 36°, and
-such angles halved any number of times. Each halving takes the square roots of the doubled angle's cosine, with the
-signs of the quarter turn that the angle is in. -/
+/-- `rooted a` is the cosine and sine of the angle `a`, in degrees, where they can be written with square roots.
+Such angles are the whole multiples of 3°, which are multiples of 30° and 45° minus a multiple of 36°, and such angles
+halved any number of times. Each halving takes the square roots of the doubled angle's cosine, with the signs of the
+quarter turn that the angle is in. -/
 def rooted (a : Rat) : Option (Surd × Surd) :=
   let turned := fun (x y : Surd × Surd) => (x.1 * y.1 - x.2 * y.2, x.1 * y.2 + x.2 * y.1)
   let times := fun (n : Nat) (x : Surd × Surd) => n.repeat (turned x) (1, 0)
   let h : Surd := Surd.ofRat (1 / 2)
   let rec go : Nat → Rat → Option (Surd × Surd)
     | 0, a => do
-      let a := a.num.toNat
+      let a := (a.num % 360).toNat
       let k ← (List.range 5).find? fun k => (a + 36 * k) % 15 = 0
       let b := a + 36 * k
       let (i, j) := if b % 30 = 0 then (b / 30, 0) else ((b + 360 - 45) / 30, 1)
