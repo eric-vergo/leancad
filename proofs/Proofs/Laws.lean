@@ -16,11 +16,23 @@ type `Surf` would have to provide for these two laws, and no more: the bounds on
 structure does not include. A value whose numbers are never fit (`Fit` is `False`) meets the law
 of agreement vacuously, so for such a value the structure says only that its inside is a Borel set.
 
+Laws that are not needed for every proof are structures over a `Surf.Laws`: a proof that uses one
+takes it as a hypothesis, and a surface that has it gives one. A property that fails for some
+surfaces, such as having points of volume zero (the plane whose normal and offset are zero has every
+point of space on it), is a condition on a surface, stated on its side over the reals, and not a
+law here.
+
 ## Main definitions
 
 * `LeanKernel.Surf.Laws`: a surface given by its exact side and its side over the reals, with the
   laws that tie them.
 * `LeanKernel.Surf.laws`: the laws of a surface of the kernel.
+* `LeanKernel.Surf.Laws.Interval`: a test of a whole box of intervals, and that what it decides
+  holds at each point of the box.
+* `LeanKernel.Surf.Laws.Placement`: the surface placed by a square frame, and that it puts each
+  placed point on the side the point was on.
+* `LeanKernel.Surf.interval`, `LeanKernel.Surf.placement`: every surface of the kernel has an
+  interval test and placements that keep its sides (`sideIv_spec`, `placed_spec`).
 
 ## Tags
 
@@ -55,5 +67,43 @@ noncomputable def Surf.laws (s : Surf) : Surf.Laws where
   Fit := s.Fit
   side_spec := side_spec
   measurableSet_inside := (Solid.cutOff_measurable s false).preimage (WithLp.measurable_ofLp 2 _)
+
+namespace Surf.Laws
+
+/-- A test of a whole box of intervals: where it returns `some w`, every point of the box is
+strictly inside the surface if `w` and strictly outside it otherwise. -/
+structure Interval (L : Surf.Laws) where
+  /-- The side of a whole box: `some true` strictly inside, `some false` strictly outside,
+  `none` if not decided. -/
+  sideIv : V3 Iv → Option Bool
+  /-- For a surface whose numbers are fit, what the test decides for a box holds at each point of
+  it. -/
+  sideIv_spec : L.Fit → ∀ {b : V3 Iv} {p : V3 ℝ}, b.Rel Iv.Holds p → ∀ {w : Bool},
+    sideIv b = some w → L.sideAt p = if w then -1 else 1
+
+/-- The surface placed by a square frame. The frame `i`, `j`, `k` at `o` maps the point `p` to
+`o + p.x i + p.y j + p.z k`; `l2` is the frame's squared length and `l` its length. -/
+structure Placement (L : Surf.Laws) where
+  /-- The surface placed by the frame `i`, `j`, `k` at `o`, of squared length `l2` and length
+  `l`. -/
+  placed : P3 → P3 → P3 → P3 → Surd → Surd → Surf.Laws
+  /-- For a surface whose numbers are fit and a square frame of positive length whose numbers are
+  fit, the placed surface puts each placed point on the side the point was on. -/
+  placed_spec : L.Fit → ∀ {o i j k : P3} {l2 l : Surd}, o.Fit → i.Fit → j.Fit → k.Fit → l2.Fit →
+    l.Fit → Frame i.real j.real k.real l2.val → l.val = √l2.val → 0 < l2.val → ∀ p : V3 ℝ,
+    (placed o i j k l2 l).sideAt (o.real + V3.way i.real j.real k.real p) = L.sideAt p
+
+end Surf.Laws
+
+/-- Every surface of the kernel has an interval test, `Surf.sideIv`. -/
+def Surf.interval (s : Surf) : s.laws.Interval where
+  sideIv := s.sideIv
+  sideIv_spec hs _ _ k _ h := sideIv_spec hs k h
+
+/-- Every surface of the kernel can be placed by a square frame, `Surf.placed`. -/
+noncomputable def Surf.placement (s : Surf) : s.laws.Placement where
+  placed o i j k l2 l := (s.placed o i j k l2 l).laws
+  placed_spec hs _ _ _ _ _ _ ho hi hj hk h2 hl f ll pos p :=
+    placed_spec hs ho hi hj hk h2 hl f ll pos p
 
 end LeanKernel
