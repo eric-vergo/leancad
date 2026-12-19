@@ -261,6 +261,11 @@ def handChecks : List (String × Res Solid × Val) :=
   -- Its top rises along `y`, so that its edge at `x = y = 0` ends aslant at the top. The plane that limits a chamfer or
   -- a round of 4 there would lie, as a float, just short of where they reach.
   let sloped := block (vec 0 0 0) (vec 10 10 20) ∩ halfSpace (vec 0 (-1) 3) 27
+  -- A cylinder cut flat at `y = 3`, under a steep slope. A chamfer or a round of its edge at `x = 4, y = 3` takes away a
+  -- cross-section that bulges past its corners where the cylinder curves, and the plane that limits it must clear that
+  -- bulge too, or it cuts the change short at the top.
+  let steep := Solid.cylinder (vec 0 0 0) (vec 0 0 400) 5 ∩ halfSpace (vec 0 1 0) 3 ∩ halfSpace (vec (-30) (-10) 1) 200
+  let rim := fun (p : P3) => p.x == 4 && p.y == 3
   let big := b (-9) (-9) (-9) 9 9 9
   let up := at_ 0 0 1
   let donut := ring (at_ 0 0 0) up 3 1
@@ -274,6 +279,10 @@ def handChecks : List (String × Res Solid × Val) :=
   [("a chamfer stopped by a sloping face", bevelled sloped (fun p => p.x == 0 && p.y == 0) (fun _ => false) (.two 4 4),
      n (8920 / 9)),
    ("a round stopped by a sloping face", filleted sloped (fun p => p.x == 0 && p.y == 0) 4, n (8144 / 9) + n (124 / 3) * π),
+   ("a chamfer of a curved edge stopped by a steep face", bevelled steep rim (fun _ => false) (.two (root 10) (root 10)),
+     n 3540 - Val.ofSurd (525 * root 10) + n 2500 * π + n 2500 * Val.acos (ratio 4 5)),
+   ("a round of a curved edge stopped by a steep face", filleted steep rim 3,
+     n 1410 + n 3085 * π + n 2500 * Val.acos (ratio 4 5)),
    ("a ring and a bore that touches it, cut", .ok (cuts big [donut, c 0 0 (-9) 0 0 9 2]), n 5832 - n 72 * π - n 6 * π * π),
    ("a spheroid's parallel, turned, twice as large and moved", do
       (← (BrepBench.spheroid 6 3).grown 1).placed (vec 1 2 3) (vec (6 / 5) (8 / 5) 0) (vec (-(8 / 5)) (6 / 5) 0) (vec 0 0 2),

@@ -376,11 +376,13 @@ that lies exactly on all its surfaces is the root itself, since that rational li
 root. STEP files and pictures give coordinates as decimals, and are approximate however their boundary was found.
 
 Where a chamfer or a round along a straight edge ends at faces aslant to the edge, floating point places the plane that
-limits it there, and exact arithmetic then checks it (`Corner.between`). Where each of those faces keeps a half-space
-or the inside of a sphere, a cylinder or a cone, what they keep is convex, and the check is that one of them has the
-whole cross-section beyond it at that plane: exactly at the corners of the cross-section for a planar face, and over a
-box about it (`Surf.sideIv`) for the others. The plane then takes away nothing that the faces keep. Where this is not
-shown, as where the edge ends inside a bowl, the chamfer or round is refused.
+limits it there, and exact arithmetic then checks it (`Corner.between`). Where each of those faces keeps a half-space or
+the inside of a sphere, a cylinder or a cone, what they keep is convex, and the check is that one of them has the whole
+cross-section beyond it at that plane: exactly at the corners of a polygon that holds the cross-section for a planar
+face, and over a box about that polygon (`Surf.sideIv`) for the others. Where a side of the cross-section is an arc, the
+point where the tangents at its ends meet is a corner of that polygon, so that the polygon holds the arc's bulge. The
+plane then takes away nothing that the faces keep. Where this is not shown, as where the edge ends inside a bowl, the
+chamfer or round is refused.
 
 A recipe holds exact numbers, and does not record how they were found. `degreesExactness` tells whether `degrees`
 rounds an angle, and `Exactness.min` combines that with a report's mark into `rounded`. The bench lists the cases whose
