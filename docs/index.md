@@ -489,6 +489,26 @@ approximate ([#10](https://github.com/netrondev/leancad/issues/10), item 2).
 
 ## What it refuses
 
+A refusal is a `Refusal` (`LeanKernel/Refusal.lean`), and `Res` is `Except Refusal`. It holds the sentence that says
+why, which is what is printed, its kind, which a program can match on without reading the sentence, and what it is
+about, where the kernel has that at hand. The kinds are:
+
+* `invalid`: what was asked for is not a solid, or the operation does not apply to it, such as a ball of radius 0, a
+  surface whose numbers are not those of a surface of its kind, or a round wider than its faces.
+* `unsupported`: a case for which the kernel has no method, such as a face it does not measure, or where two surfaces
+  cross in a curve it does not find.
+* `tooClose`: surfaces that touch, or faces that meet along an edge, too closely to be told apart.
+* `undecided`: a sign, a winding or a placement that neither exact numbers nor enclosures decide.
+* `noRoot`: a number that square roots do not give, such as the root of a number below zero.
+* `digits`: digits that an enclosure does not determine, where a STEP file needs them.
+* `unclosed`: a boundary that does not close, or a solid that goes on without end.
+* `unclassified`: any other. `throw` with a sentence alone gives this kind; `refuse` gives one of the others.
+
+What a refusal is about are surfaces, numbers, points and measures. A surface of the recipe that is not proper is given
+as it is in the recipe. A refusal while the boundary is built gives the surfaces as the kernel holds them, at the
+solid's own size: each is the same surface as one of the recipe's (`Surf.same`), though not always in the same numbers.
+A number is a value that was given, such as the radius of a ball, and a measure is a quantity whose sign was not decided.
+
 * A number whose enclosure is not tight enough for the digits it is written with: 17 places in a STEP file and 20 in a
   report. Reports are recomputed at higher precision first.
 * The square root of a negative number.
