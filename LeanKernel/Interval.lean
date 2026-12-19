@@ -72,11 +72,23 @@ def sqrt? (x : Iv) (n : Nat := bits) : Option Iv :=
 zero comes from rounding, and is taken as zero. -/
 def sqrtOfSquare (x : Iv) (n : Nat := bits) : Iv := ⟨sqrtLo (max x.lo 0) n, sqrtHi (max x.hi 0) n⟩
 
+/-- `lg q` is a number of bits with `|q| < 2 ^ lg q`. -/
+def lg (q : Rat) : Nat := q.num.natAbs.log2 + 1 - q.den.log2
+
+/-- `mag x` is at least the size of `x` and of each of its terms. -/
+def mag : Surd → Rat
+  | .flat x => x.terms.foldl (fun s (m, q) => s + q.abs * (Flat.isqrt m + 1 : Nat)) 0
+  | .ext a b r => mag a + mag b * (Flat.isqrt (mag r).ceil.toNat + 1 : Nat)
+
+/-- An enclosure of `x`, a few times `2^-n` wide however large its terms are. A root multiplied by `q` is taken to
+`lg q` more bits, so that large terms which cancel leave no more than that. A root of an enclosure `2^-2k` wide is at
+most `2^-k` wide, so a radicand is taken to twice the bits its root needs. -/
 def ofSurd (x : Surd) (n : Nat := bits) : Iv :=
   match x with
   | .flat x => x.terms.foldl (fun acc (m, q) =>
-    acc + if m = 1 then ofRat q else mul (ofRat q) ⟨sqrtLo m n, sqrtHi m n⟩ n) (ofRat 0)
-  | .ext a b r => ofSurd a n + mul (ofSurd b n) (sqrtOfSquare (ofSurd r n) n) n
+    acc + if m = 1 then ofRat q else mul (ofRat q) ⟨sqrtLo m (n + lg q), sqrtHi m (n + lg q)⟩ n) (ofRat 0)
+  | .ext a b r => ofSurd a n + mul (ofSurd b (n + lg (mag r) / 2 + 1))
+      (sqrtOfSquare (ofSurd r (2 * (n + lg (mag b)))) (n + lg (mag b))) n
 
 /-- `atanTerms` sums `x - x³/3 + x⁵/5 - …` for `x` from 0 to 1, to `n` terms after the first, with each power and each
 sum an enclosure rounded outward to `b` bits. The terms decrease in size and alternate in sign, so the full sum lies
