@@ -1,4 +1,5 @@
 import LeanKernel.Alg
+import LeanKernel.Refusal
 
 /-!
 # Intersection curves of a cylinder and a quadric
@@ -25,14 +26,12 @@ intersection curve, cylinder, cone, sphere, quadric, half-angle tangent, exact r
 
 namespace LeanKernel
 
-abbrev Res := Except String
-
 /-- `rootOf what x` is the root of `x`, which is needed exactly, or an error about `what` that gives the reason there is
 none. -/
 def rootOf (what : String) (x : Surd) : Res Surd :=
   match x.root? with
   | some r => .ok r
-  | none => .error s!"{what}: the root of {x}, which is below zero or of numbers too long"
+  | none => .error ⟨.noRoot, s!"{what}: the root of {x}, which is below zero or of numbers too long", []⟩
 
 /-- An angle, given by its cosine and sine. -/
 abbrev Turn := Surd × Surd
@@ -100,10 +99,10 @@ def Along.meets (a : Along) (s : Surf) : Res (Option (List (Bool × Alg × Optio
     let one := a.root.isNone
     if A.num.isZero && (one || B.num.isZero) then return none
     let R := if one then A else A * A - B * B * D
-    if R.num.isZero then throw "a crossing one root of which lies in a surface"
+    if R.num.isZero then refuse .unsupported "a crossing one root of which lies in a surface"
     -- Each root of `R` is isolated as a root of `R D`, so its interval holds no root of `D` other than possibly the
     -- root itself, and the curve is present at any number there.
-    let some (l : List Alg) := (if one then R else R * D).num.roots | throw "the roots of a polynomial were not told apart"
+    let some (l : List Alg) := (if one then R else R * D).num.roots | refuse .undecided "the roots of a polynomial were not told apart"
     let l := l.filter fun (x : Alg) => if far then x.cmpRat (-1) > 0 && x.cmpRat 1 < 0 else x.cmpRat (-1) ≥ 0 && x.cmpRat 1 ≤ 0
     if one then return some (l.map fun x => (far, x, some true))
     -- (Each sign at all the roots at once, so that its chain is made once: `Alg.signs`.)
@@ -165,7 +164,7 @@ quadric with the coefficients `q` in that frame, as `Surf.tenAt` gives them. -/
 def crossedIn (c k u v : P3) (q : Surd × Surd × Surd × Surd × Surd × Surd × Surd × Surd × Surd × Surd) : Res Along := do
   let (n, x, y, z, xx, yy, zz, xy, xz, yz) := q
   if zz.isZero then
-    if !(xz.isZero && yz.isZero) || z.isZero then throw "a crossing that runs along a cylinder without end"
+    if !(xz.isZero && yz.isZero) || z.isZero then refuse .unsupported "a crossing that runs along a cylinder without end"
     let m := fun (a : Surd) => -a / z
     return ⟨c, k, u, v, (m n, m x, m y, m xx, m yy, m xy), none, none⟩
   -- This is the radicand in terms of the cosine and the sine. The direction `e` is the one it is symmetric about,
@@ -176,7 +175,7 @@ def crossedIn (c k u v : P3) (q : Surd × Surd × Surd × Surd × Surd × Surd �
   let dxy := (2 * xz * yz - 4 * zz * xy) / w
   let (p, q) ← alikeWay dx dy dxx dyy dxy
   if !(q * dx - p * dy).isZero || !(2 * p * q * (dyy - dxx) + (p * p - q * q) * dxy).isZero then
-    throw "a crossing that is not alike on two sides is not measured"
+    refuse .unsupported "a crossing that is not alike on two sides is not measured"
   let along := dxx * p * p + dxy * p * q + dyy * q * q
   let aside := dxx * q * q - dxy * p * q + dyy * p * p
   let m := fun (a : Surd) => -a / (2 * zz)
@@ -194,7 +193,7 @@ def crossedCone (c a : P3) (k2 : Surd) (o : P3) (r2 : Surd) : Res Along := do
   let z := w.dot k
   let aside := w - k.smul z
   let d ← of (aside.dot aside)
-  if d.isZero then throw "a ball in a cone's middle crosses it in circles"
+  if d.isZero then refuse .unsupported "a ball in a cone's middle crosses it in circles"
   let e := aside.smul d.inv
   let h := (← of k2).inv
   let s := 1 + h * h
@@ -204,9 +203,9 @@ def crossedCone (c a : P3) (k2 : Surd) (o : P3) (r2 : Surd) : Res Along := do
 /-- The intersection curve of a cylinder and a quadric, or of a cone and a sphere. -/
 def Surf.crossed (s t : Surf) : Res Along := do
   if let (.cone c a k2, .sphere o r2) := (s, t) then return ← crossedCone c a k2 o r2
-  let .cyl c a r2 := s | throw "a crossing with no round cylinder in it is not measured"
+  let .cyl c a r2 := s | refuse .unsupported "a crossing with no round cylinder in it is not measured"
   -- The surface is read from its polynomial at ten points, which determine no more than a quadric.
-  unless t.second do throw s!"a cylinder's crossing with {t.told}, not of the second degree, is not measured"
+  unless t.second do refuse .unsupported s!"a cylinder's crossing with {t.told}, not of the second degree, is not measured"
   let (k, u, v) ← cylFrame a r2
   crossedIn c k u v (t.tenAt c u v k)
 

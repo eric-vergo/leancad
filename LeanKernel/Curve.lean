@@ -67,18 +67,18 @@ def Surf.profile (c a : P3) (q : Conic) (out : P3) : Res (Curve × Bool) := do
   if det.sign > 0 then
     let (x, y) := ((q.xy * q.y - 2 * q.yy * q.x) / det, (q.xy * q.x - 2 * q.xx * q.y) / det)
     let k := -(q.at_ x y / q.xx)
-    if k.sign ≤ 0 then throw "a turned conic with nothing in it"
+    if k.sign ≤ 0 then refuse .invalid "a turned conic with nothing in it"
     let (r, s) := (← rootOf "a conic's half axis" k, ← rootOf "a conic's half axis" (k / det))
     let (u, w) ← squared (at_ r 0) (at_ (-(q.xy * s)) (2 * q.xx * s))
     return (.ellipse (c + at_ x y) u (if right u w then -w else w), decide (q.xx.sign < 0))
-  if det.sign < 0 then throw "a turned hyperbola's section is not done"
+  if det.sign < 0 then refuse .unsupported "a turned hyperbola's section is not done"
   -- The parabola is `m + t v + t² w`, with `t` the coordinate that appears squared.
   let k := if q.xx.isZero then q.x else q.y - q.xy * q.x / (2 * q.xx)
-  if k.isZero then throw "a turned conic of two lines"
+  if k.isZero then refuse .invalid "a turned conic of two lines"
   let (m, v, w) := if q.xx.isZero then (at_ (-(q.o / k)) 0, at_ (-(q.y / k)) 1, at_ (-(q.yy / k)) 0) else
     let lean := fun (x : Surd) => at_ (q.xy * x / (2 * q.xx * k)) (-(x / k))
     (lean q.o, lean q.x + at_ 1 0, lean q.xx)
-  if w.isZero then throw "a turned conic of two lines"
+  if w.isZero then refuse .invalid "a turned conic of two lines"
   -- We measure it from its vertex.
   let t := -(v.dot w / (2 * w.dot w))
   let (m, v) := (m + v.smul t + w.smul (t * t), v + w.smul (2 * t))
@@ -94,7 +94,7 @@ def Surf.turned (c a : P3) (q : Conic) : Surf :=
 semi-axis. -/
 def Curve.aside (c u w : P3) (s : Surd) : Res Curve := do
   if s.isZero then return .ellipse c u w
-  if (w.dot w / u.dot u + s).sign < 0 then throw "a curve beside an ellipse past where its normals meet"
+  if (w.dot w / u.dot u + s).sign < 0 then refuse .invalid "a curve beside an ellipse past where its normals meet"
   return .beside c u w s
 
 /-- An eave's cross-section at height `h`, measured in multiples of its `a`. -/
@@ -135,7 +135,7 @@ def mkCircle (c a : P3) (r2 : Surd) : Res Curve := do
   let least := fun (root : Surd → Option Surd) => ways.findSome? fun e => (root (r2 / e.dot e)).map e.smul
   match (least Surd.sqrt?).orElse fun _ => least Surd.root? with
   | some u => .ok (.circle c a u ((a.cross u).smul len.inv) r2)
-  | none => .error s!"a circle of radius √({r2}) has no exact point in the directions tried"
+  | none => .error ⟨.noRoot, s!"a circle of radius √({r2}) has no exact point in the directions tried", []⟩
 
 /-- A point on a curve, given by `t` along a line, or by a cosine and a sine around a circle. -/
 inductive At where
@@ -388,18 +388,18 @@ def _root_.LeanKernel.solved : Nat → Poly → Res (List Surd)
       return (← (squares.filter (·.sign ≥ 0)).mapM fun x => do
         let r ← rootOf "where two surfaces cross" x
         return [mid + r, mid - r]).flatten
-    let some l := p.roots | throw "the roots of a polynomial were not told apart"
+    let some l := p.roots | refuse .undecided "the roots of a polynomial were not told apart"
     if l.isEmpty then return []
     match l.findSome? fun x => let r := Surd.ofRat (x.rat 53); if (p.eval r).isZero then some r else none with
     | some r => return r :: (← solved fuel (p.divMod ⟨[-r, 1]⟩).1)
-    | none => throw "what is at the roots of a polynomial of more than the second degree"
+    | none => refuse .unsupported "what is at the roots of a polynomial of more than the second degree"
 
 /-- The points where the intersection curve `a` meets the surface `s`, with their exact parameters. Where the two roots
 coincide the point is that angle itself. Elsewhere it is given on its root by a rational angle close enough to tell it
 apart from the others, as for a circle, with the tangent of the half angle at most 1. -/
 def crossedMeets (a : Along) (s : Surf) : Res (Option (List (At × Option (Bool × Num)))) := do
   let some l ← a.meets s | return none
-  let some backs := a.backs | throw "where a crossing's roots are one is no square root"
+  let some backs := a.backs | refuse .noRoot "where a crossing's roots are one is no square root"
   -- A point where the roots coincide and the curve continues is an angle of `backs`. Any other such point is an
   -- isolated point that no piece of the curve passes through, so nothing is cut there.
   let l := l.filterMap fun (far, x, h) =>
@@ -460,11 +460,11 @@ def meetsSquare (g : Curve) (s : Surf) : Res (Option (List At)) := do
         let si ← rootOf "where an ellipse meets a surface" ((1 - x) * half)
         let si := if y.sign < 0 then -si else si
         return .turn co si :: .turn (-co) (-si) :: acc)
-    throw "a curve and a surface that meet in more than two points aslant are not done"
+    refuse .unsupported "a curve and a surface that meet in more than two points aslant are not done"
   | bow c u w back, s =>
     let p := s.onBow c u w back
     if p.isZero then return none
-    if p.degree > 2 then throw "where a conic meets a surface is no square root"
+    if p.degree > 2 then refuse .noRoot "where a conic meets a surface is no square root"
     let l ← roots (p.c.getD 2 0) (p.c.getD 1 0) (p.c.getD 0 0)
     return some ((if back then l.filter (·.sign > 0) else l).map .t)
   | cube c v w b, s =>
@@ -479,10 +479,10 @@ def meetsSquare (g : Curve) (s : Surf) : Res (Option (List At)) := do
     let (i, j) := (n.dot u, n.dot w)
     let far := (← rootOf "how far an ellipse reaches" (i * i + j * j)) + s * (← rootOf "how far its parallel does" (u.dot u * flat.dot flat))
     if (off.abs - far).sign ≥ 0 then return some []
-    throw "where the parallel of an ellipse meets a plane is no square root"
-  | beside .., _ => throw "where the parallel of an ellipse meets a surface is not told"
+    refuse .noRoot "where the parallel of an ellipse meets a plane is no square root"
+  | beside .., _ => refuse .unsupported "where the parallel of an ellipse meets a surface is not told"
   | crossed _ _ a, s => return (← crossedMeets a s).map (·.map (·.1))
-  | traced _, _ => throw "a traced curve"
+  | traced _, _ => refuse .unsupported "a traced curve"
 
 /-- The knots of a traced curve as floats. -/
 def floats : Curve → Array (F3 × F3)
@@ -517,7 +517,7 @@ def meets (g : Curve) (s : Surf) (knots : Array (F3 × F3) := g.floats) : Res (O
     let c' := c + 3 * b * m + 6 * a * m * m
     let d' := d + 2 * c * m + 3 * b * m * m + 4 * a * m * m * m
     let e' := f m
-    if !d'.isZero then throw "where a line meets a torus is no square root"
+    if !d'.isZero then refuse .noRoot "where a line meets a torus is no square root"
     let l ← (← roots a c' e').mapM fun x => do
       if x.sign < 0 then return []
       if x.isZero then return [At.t m]
@@ -539,45 +539,45 @@ def meets (g : Curve) (s : Surf) (knots : Array (F3 × F3) := g.floats) : Res (O
     if a.parallel a' then
       let (some p, some q) ← levels c' a' R r (a'.dot d) | return some []
       return some (← both (.circle c a u w r2) (.cyl c' a' p) (.cyl c' a' q))
-    throw "a circle aslant to a torus is not done"
-  | ellipse .., .torus .. => throw "an ellipse against a torus is not done"
+    refuse .unsupported "a circle aslant to a torus is not done"
+  | ellipse .., .torus .. => refuse .unsupported "an ellipse against a torus is not done"
   | beside c u w s, .husk c' u' v' w' _ s' =>
     if v'.isZero && (Surf.tube c u w).same (.tube c' u' w') == some false then return if s == s' then none else some []
-    throw "where the parallel of an ellipse meets a spheroid's is not told"
-  | _, .husk .. => throw "where a curve meets a spheroid's parallel is no square root"
+    refuse .unsupported "where the parallel of an ellipse meets a spheroid's is not told"
+  | _, .husk .. => refuse .noRoot "where a curve meets a spheroid's parallel is no square root"
   | beside c u w s, .plate c' u' w' s' =>
     if c == c' && s == s' && (Surf.tube c u w).same (.tube c' u' w') == some false then return none
-    throw "where the parallel of an ellipse meets a plate's is not told"
+    refuse .unsupported "where the parallel of an ellipse meets a plate's is not told"
   | ellipse c u w, .plate c' u' w' s' =>
     if c == c' && (← plateRims u' w' s').any (fun (_, x, y) => (Surf.tube c u w).same (.tube c x y) == some false) then return none
-    throw "where an ellipse meets a plate's parallel is not told"
+    refuse .unsupported "where an ellipse meets a plate's parallel is not told"
   -- Either it lies on it or it lies entirely at another height of it.
   | beside c u w s, .eave c' u' w' a =>
     if (Surf.tube c u w).same (.tube c' u' w') == some false then
       return if (s + a.dot (c - c') / a.dot a).isZero then none else some []
-    throw "where the parallel of an ellipse meets a slope round another is not told"
+    refuse .unsupported "where the parallel of an ellipse meets a slope round another is not told"
   | ellipse c u w, .eave c' u' w' a =>
     if (Surf.tube c u w).same (.tube c' u' w') == some false then return if (a.dot (c - c')).isZero then none else some []
-    throw "where an ellipse meets a slope round another is not told"
+    refuse .unsupported "where an ellipse meets a slope round another is not told"
   | beside c u w x, .bead c' u' w' a outer =>
     if (Surf.tube c u w).same (.tube c' u' w') == some false then
       return if onBead (← beadOff u' a outer) (a.dot (c - c') / a.dot a) x then none else some []
-    throw "where the parallel of an ellipse meets a round along another is not told"
+    refuse .unsupported "where the parallel of an ellipse meets a round along another is not told"
   | ellipse c u w, .bead c' u' w' a outer =>
     if (Surf.tube c u w).same (.tube c' u' w') == some false then
       return if onBead (← beadOff u' a outer) (a.dot (c - c') / a.dot a) 0 then none else some []
-    throw "where an ellipse meets a round along another is not told"
+    refuse .unsupported "where an ellipse meets a round along another is not told"
   | circle c a u _ _, s@(.spun c' a' _) =>
     if a.parallel a' && a.parallel (c - c') then return if s.side (c + u) = 0 then none else some []
-    throw "where a circle meets a turned conic about another axis is no square root"
-  | _, .spun .. => throw "where a curve meets a turned conic is no square root"
+    refuse .noRoot "where a circle meets a turned conic about another axis is no square root"
+  | _, .spun .. => refuse .noRoot "where a curve meets a turned conic is no square root"
   | circle c a u _ _, s@(.lathe c' a' ..) =>
     if a.parallel a' && a.parallel (c - c') then return if s.side (c + u) = 0 then none else some []
-    throw "where a circle meets a turned cubic about another axis is not told"
-  | _, .lathe .. => throw "where a curve meets a turned cubic is not told"
-  | _, .bead .. => throw "where a curve meets a round along an ellipse is no square root"
-  | _, .eave .. => throw "where a curve meets a slope round an ellipse is no square root"
-  | _, .plate .. => throw "where a curve meets a plate's parallel is no square root"
+    refuse .unsupported "where a circle meets a turned cubic about another axis is not told"
+  | _, .lathe .. => refuse .unsupported "where a curve meets a turned cubic is not told"
+  | _, .bead .. => refuse .noRoot "where a curve meets a round along an ellipse is no square root"
+  | _, .eave .. => refuse .noRoot "where a curve meets a slope round an ellipse is no square root"
+  | _, .plate .. => refuse .noRoot "where a curve meets a plate's parallel is no square root"
   | traced g, s => return (g.meets s knots).map fun l => l.map fun x => .t (Surd.ofRat (floatRat x))
   | g, s => g.meetsSquare s
 where
@@ -606,7 +606,7 @@ traced curve is evaluated in floats, and has no exact number. -/
 def meetsNear (g : Curve) (s : Surf) (b : Box) : Res (Option (List (At × Option (Bool × Num)))) := do
   let all := fun {α : Type} (p : Poly) (l : Option (List α)) (f : α → At × Option (Bool × Num)) => match l with
     | some l => .ok (some (l.map f))
-    | none => if p.isZero then .ok none else .error s!"where the {g} meets a {s.kind}: its places are not told apart"
+    | none => if p.isZero then .ok none else .error ⟨.undecided, s!"where the {g} meets a {s.kind}: its places are not told apart", []⟩
   -- We take enough bits of `t` that a direction whose squared length is at most this places the point that closely.
   let size := max (b.hi.1 - b.lo.1) (max (b.hi.2.1 - b.lo.2.1) (b.hi.2.2 - b.lo.2.2))
   let bits := fun (way2 : Rat) => 53 + (if size > 0 then (way2 / (size * size)).ceil.toNat.log2 / 2 + 1 else 0)
@@ -640,7 +640,7 @@ def meetsNear (g : Curve) (s : Surf) (b : Box) : Res (Option (List (At × Option
       let d := 1 + t * t
       let k : Rat := if far then -1 else 1
       (At.turn (Surd.ofRat (k * (1 - t * t) / d)) (Surd.ofRat (k * (2 * t) / d)), some (far, .root x))
-  | .beside .. => throw "where the parallel of an ellipse meets a surface is not told"
+  | .beside .. => refuse .unsupported "where the parallel of an ellipse meets a surface is not told"
   | .crossed _ _ a => crossedMeets a s
   | .traced g => return (g.meets s).map fun l => l.map fun x => (.t (Surd.ofRat (floatRat x)), none)
 

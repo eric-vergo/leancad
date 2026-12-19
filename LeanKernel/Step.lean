@@ -32,7 +32,7 @@ structure State where
   known : Std.HashMap String Nat := {}
 
 /-- The writer, which holds the file so far or the reason there is none. -/
-abbrev W := StateT State (Except String)
+abbrev W := StateT State Res
 
 /-- The number of the first entity after the header's own entities. -/
 def first : Nat := 10
@@ -59,7 +59,7 @@ def digits (x : Iv) : Option String :=
 def real (x : Iv) : W String :=
   match digits x with
   | some t => pure t
-  | none => throw "a number is not told to the 17 places it is written to"
+  | none => refuse .digits "a number is not told to the 17 places it is written to"
 def ref (n : Nat) : String := "#" ++ toString n
 def refs (l : List Nat) : String := "(" ++ String.intercalate "," (l.map ref) ++ ")"
 end LeanKernel.Step
@@ -149,7 +149,7 @@ def triple (p : V3 Iv) : W String := do
 /-- The square root of an exact number, computed to twice the bits, since a root has half the bits of its
 argument. A negative number has no root and is refused. Its sign is determined exactly. -/
 def lengthIv (x : Surd) : W Iv :=
-  if x.sign < 0 then throw s!"the root of {x}, which is below zero, is asked for"
+  if x.sign < 0 then refuse .noRoot s!"the root of {x}, which is below zero, is asked for"
   else pure (Iv.sqrtOfSquare (Iv.ofSurd x (2 * Iv.bits)))
 /-- The length of a vector, the square root of a sum of squares. -/
 def lengthOf (p : P3) : Iv := Iv.sqrtOfSquare (Iv.ofSurd (p.dot p) (2 * Iv.bits))
@@ -297,7 +297,7 @@ def followed (o x y : F3) (l : List Float) : W (List (Array Net.Pt) × String ×
   let found : Option (Nat × List (List (Array Net.Pt))) := (List.range 12).findSome? fun k => do
     let n := 4 * 2 ^ k
     return (n, ← l.mapM (parts n))
-  let some (n, l) := found | throw "a curve beside an ellipse that no polynomials follow"
+  let some (n, l) := found | refuse .unsupported "a curve beside an ellipse that no polynomials follow"
   let join := String.intercalate ","
   return (l.map fun l => l.head! ++ (l.tail.toArray.flatMap fun p => p.extract 1 p.size),
     join ((List.range (n + 1)).map fun i => toString (if i = 0 || i = n then Net.usual + 1 else Net.usual)),
@@ -512,7 +512,7 @@ where plain : Surf → W Nat
     let sizes := ref f ++ "," ++ (← real (Iv.ofSurd R.abs)) ++ "," ++ (← real (Iv.ofSurd r))
     if (R - r).sign > 0 then put ("TOROIDAL_SURFACE(''," ++ sizes ++ ")")
     else put ("DEGENERATE_TOROIDAL_SURFACE(''," ++ sizes ++ "," ++ (if R.sign < 0 then ".F." else ".T.") ++ ")")
-  | _ => throw "a surface not written"
+  | _ => refuse .unsupported "a surface not written"
 
 /-- Whether a closed loop in the plane with normal `n` encloses the point `p` of that plane. We count
 how often a ray from the point crosses the loop, along the first of several directions that hits no vertex. -/
@@ -546,7 +546,7 @@ def goesRound (n : P3) (l : List Coedge) (p : P3) : Res Bool := do
     | _ => none
   match found with
   | some b => return b
-  | none => throw "which part of a plane a hole is in is not told"
+  | none => refuse .undecided "which part of a plane a hole is in is not told"
 
 /-- Twice the signed area of a closed polygon in the plane, positive counter-clockwise. -/
 def areaF (l : List (Float × Float)) : Float :=
@@ -673,9 +673,9 @@ def partsOf (f : Face) : Res (List (List (List Coedge))) := do
       let t ← signOf "which way a rim turns about its axis" (Val.sum (l.map (Face.turnAbout a)))
       return (l, if t > 0 then v else -v)
     let l := (sortBy (fun x y => x.2.hi < y.2.lo) placed).map (·.1)
-    if l.length < round.length then throw "two rims of a tube at one height"
+    if l.length < round.length then refuse .unsupported "two rims of a tube at one height"
     return Brep.byTwos l
-  | _ => throw s!"which part of a {f.surf.kind} a hole is in is not told"
+  | _ => refuse .unsupported s!"which part of a {f.surf.kind} a hole is in is not told"
 
 /-- The boundary of a whole sphere or torus, which is an edge along its seams. -/
 def seams : Surf → W (List (Nat × Bool))
@@ -692,7 +692,7 @@ def seams : Surf → W (List (Nat × Bool))
     let e ← edge g (some (.turn 0 (-1), .turn 0 1))
     return [(e, true), (e, false)]
   | .quad c a p q s => do
-    if s.sign ≥ 0 then throw "a whole surface without end"
+    if s.sign ≥ 0 then refuse .unsupported "a whole surface without end"
     let m := p - q * q / (4 * s)
     let o := c + a.smul (-(q / (2 * s)))
     let .circle _ _ u _ _ ← Curve.mkCircle o a m | throw "no circle"
@@ -718,7 +718,7 @@ def seams : Surf → W (List (Nat × Bool))
     let e ← edge outer none
     let t ← edge tube none
     return [(e, true), (t, true), (e, false), (t, false)]
-  | _ => throw "a whole surface without end"
+  | _ => refuse .unsupported "a whole surface without end"
 
 /-- The seam of a horn torus's face from its one circle to the point where the horn closes. Nothing else
 determines which of the two arcs from the circle to that point the face takes, since both end there. -/
@@ -801,7 +801,7 @@ def body (b : Brep) : W (List Nat) := do
         let l := (loops.flatten.filterMap fun e => match e.edge.curve with
           | .beside o .. | .ellipse o .. => some (a.dot (o - c) / a.dot a)
           | _ => none).mergeSort fun x y => (x - y).sign ≤ 0
-        let [h, k] := l | throw "a slope round an ellipse that does not end above and below"
+        let [h, k] := l | refuse .unsupported "a slope round an ellipse that does not end above and below"
         pure (← slope c u w a h k, decide (((u.cross w).dot a).sign < 0))
       else if let .bead c u w a outer := f.surf then
         -- This is the half it lies in, above or below the ellipse. Around the ellipse then up points out of it where it is
@@ -844,7 +844,7 @@ def body (b : Brep) : W (List Nat) := do
     match v with
     | some v => return (n, some v, ← signOf "which way a shell faces" v, box)
     | none =>
-      if found.any fun (m, _, b) => m ≠ n && holds b box then throw "a shell within another, of no known volume"
+      if found.any fun (m, _, b) => m ≠ n && holds b box then refuse .unsupported "a shell within another, of no known volume"
       return (n, none, 1, box)
   let outer := found.filter fun s => s.2.2.1 > 0
   let hollow := found.filter fun s => s.2.2.1 ≤ 0
@@ -899,7 +899,7 @@ def wrap (name : String) (body : W (List Nat)) : Res String := do
 
 /-- Bodies in one file, where no two share an edge or a vertex. -/
 def file (name : String) (l : List Brep) : Res String := do
-  if l.any (!·.closed) then throw "an edge without a face on each side"
+  if l.any (!·.closed) then refuse .unclosed "an edge without a face on each side"
   if l.all fun b => b.edges.isEmpty && b.whole.isEmpty then throw "nothing is left of it"
   wrap name do return (← l.mapM fun b => do modify ({ · with points := [] }); body b).flatten
 

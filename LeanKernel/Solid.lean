@@ -75,7 +75,7 @@ inductive Solid where
   | inter (a b : Solid)
   | diff (a b : Solid)
   /-- What was requested is not a solid, and `why` gives the reason. Nothing built from it is a solid either. -/
-  | refused (why : String)
+  | refused (why : Refusal)
 deriving Repr, Inhabited
 
 namespace Solid
@@ -107,7 +107,7 @@ def mapped (f : Surf → Res (Surf × Bool)) (g : Box → Box) : Solid → Res S
   | union a b => do return union (← a.mapped f g) (← b.mapped f g)
   | inter a b => do return inter (← a.mapped f g) (← b.mapped f g)
   | diff a b => do return diff (← a.mapped f g) (← b.mapped f g)
-  | refused why => throw why
+  | refused why => throwThe Refusal why
 
 /-- `V3.way i j k v` is `x·i + y·j + z·k`, where `v` is `(x, y, z)`. -/
 def _root_.LeanKernel.V3.way {α : Type} [Arith α] (i j k v : V3 α) : V3 α := i.smul v.x + j.smul v.y + k.smul v.z
@@ -143,8 +143,8 @@ length and mutually perpendicular. Their length scales the solid. -/
 def placed (s : Solid) (o i j k : P3) : Res Solid := do
   let l2 := i.dot i
   if j.dot j != l2 || k.dot k != l2 || !(i.dot j).isZero || !(j.dot k).isZero || !(k.dot i).isZero then
-    throw "placed by a frame that is not square"
-  if l2.isZero then throw "placed by a frame of no length, which is no placement"
+    refuse .invalid "placed by a frame that is not square"
+  if l2.isZero then refuse .invalid "placed by a frame of no length, which is no placement"
   let l ← rootOf "a frame's length" l2
   let box := fun (b : Box) =>
     let v := b.ivs
@@ -154,6 +154,14 @@ def placed (s : Solid) (o i j k : P3) : Res Solid := do
     let z := of o.z i.z j.z k.z
     (⟨(x.lo, y.lo, z.lo), (x.hi, y.hi, z.hi)⟩ : Box)
   s.mapped (fun s => .ok (s.placed o i j k l2 l, false)) box
+
+/-- `r.scaledBy k` is the refusal `r` about a solid scaled by `1 / k`, made about the solid itself: its surfaces and
+points scaled by `k`, which is positive. Its numbers and measures are left out, since what they measure is not known. -/
+def _root_.LeanKernel.Refusal.scaledBy (r : Refusal) (k : Surd) : Refusal :=
+  { r with operands := r.operands.filterMap fun
+    | .surf s => some (.surf (s.placed (vec 0 0 0) (vec k 0 0) (vec 0 k 0) (vec 0 0 k) (k * k) k))
+    | .point p => some (.point (p.smul k))
+    | _ => none }
 
 def moved (s : Solid) (o : P3) : Res Solid := s.placed o (vec 1 0 0) (vec 0 1 0) (vec 0 0 1)
 def scaled (s : Solid) (k : Surd) : Res Solid := s.placed (vec 0 0 0) (vec k 0 0) (vec 0 k 0) (vec 0 0 k)
@@ -175,9 +183,9 @@ def boxes : Solid → List Box
 
 /-- `s.no` is the reason why `s` is not a solid, if any part of it was refused or is bounded by a surface that is not
 proper (`Surf.proper`). -/
-def no : Solid → Option String
+def no : Solid → Option Refusal
   | .prim sides _ => (sides.find? fun (s, _) => !s.proper).map fun (s, _) =>
-    s!"{s.told} whose numbers are not those of a surface of its kind"
+    ⟨.invalid, s!"{s.told} whose numbers are not those of a surface of its kind", [.surf s]⟩
   | .union a b | .inter a b | .diff a b => a.no <|> b.no
   | .refused why => some why
 

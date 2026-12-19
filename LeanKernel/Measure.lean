@@ -31,7 +31,7 @@ namespace LeanKernel
 def signOf (what : String) (a : Val) : Res Int :=
   match a.sign? with
   | some s => .ok s
-  | none => .error s!"{what} is not told"
+  | none => .error ⟨.undecided, s!"{what} is not told", [.measure a]⟩
 
 /-- `windsOf what a` is whether the angle `a`, a whole number of revolutions, is not zero. Where `Val.sign?` does
 not decide its sign, an enclosure of `a` that lies within one revolution of zero shows that it is zero, since no other
@@ -41,7 +41,8 @@ def windsOf (what : String) (a : Val) : Res Bool :=
   | some s => .ok (s ≠ 0)
   | none =>
     let e := a.enclose
-    if -(2 * Iv.pi.lo) < e.lo && e.hi < 2 * Iv.pi.lo then .ok false else .error s!"{what} is not told"
+    if -(2 * Iv.pi.lo) < e.lo && e.hi < 2 * Iv.pi.lo then .ok false
+    else .error ⟨.undecided, s!"{what} is not told", [.measure a]⟩
 
 /-- An edge as traversed by one face. -/
 structure Coedge where
@@ -112,7 +113,7 @@ def moment (c : Coedge) : Res (V3 Val) := do
     let part := (⟨[0, 0, -k, 0, 1]⟩ : Poly).over a b / 2
     return V3.of ((o.cross (q - p)).smul (Surd.ofRat (1 / 2)) + (v.cross w).smul (if c.fwd then part else -part))
   if let .beside _ u w s := c.edge.curve then
-    if c.edge.ends.isSome then throw "a part of an ellipse's parallel is not measured"
+    if c.edge.ends.isSome then refuse .unsupported "a part of an ellipse's parallel is not measured"
     let (_, area) ← besideOf u w s
     return (V3.of (u.cross w)).smul ((if c.fwd then area else -area) * Val.ofSurd (← rootOf "an ellipse's area" ((u.cross w).dot (u.cross w))).inv)
   match c.edge.curve.frame? with
@@ -194,13 +195,13 @@ def Coedge.is (c d : Coedge) : Bool := c.fwd = d.fwd && c.edge.ends == d.edge.en
 /-- `follow out first fuel last rest` is the rest of the loop from the end of `last` back to `first`, together with the
 unused edges. The function `out` gives the face's outward normal at a point. -/
 def follow (out : P3 → P3) (first : Coedge) : Nat → Coedge → List Coedge → Res (List Coedge × List Coedge)
-  | 0, _, _ => .error "a loop does not close"
+  | 0, _, _ => .error ⟨.unclosed, "a loop does not close", []⟩
   | fuel + 1, last, rest => do
     let some (_, here) := last.ends | return ([], rest)
     let at_ := fun (c : Coedge) => c.ends.any (·.1 == here)
     let outs := rest.filter at_ ++ (if at_ first then [first] else [])
     match ← onward (out here) last outs with
-    | none => throw s!"a loop is open at {here}"
+    | none => refuse .unclosed s!"a loop is open at {here}" [.point here]
     | some c =>
       if c.is first then return ([], rest)
       let (loop, rest) ← follow out first fuel c (rest.filter fun d => !d.is c)
@@ -322,7 +323,7 @@ def turnsAbout (c a : P3) (l : List Coedge) : Res Val := do
         if (across.dot (V3.of (flat p))).lo > 0 && (across.dot (V3.of (flat q))).lo > 0 then return ← angle p q none
         let some m := (if r then between s t else between t s) | throw "no place found within a crossing's piece"
         match fuel with
-        | 0 => throw "how far a crossing turns about an axis it comes too near is not told"
+        | 0 => refuse .undecided "how far a crossing turns about an axis it comes too near is not told"
         | fuel + 1 => return (← part fuel s m) + (← part fuel m t)
       return (← part 64 (x, y) (x', y')) * sign
     | .traced g =>
@@ -337,10 +338,10 @@ def turnsAbout (c a : P3) (l : List Coedge) : Res Val := do
         -- Its direction about the axis, from its direction at the start, or else at the end.
         let spin := fun (x w : P3) => ((x - c).cross w).dot a
         let s := if (spin p u).isZero then spin q v else spin p u
-        if s.isZero then throw "an edge that goes along its axis's plane at both ends is not measured"
+        if s.isZero then refuse .unsupported "an edge that goes along its axis's plane at both ends is not measured"
         angle p q (some (s.sign > 0))
       | _, _ =>
-        let some (_, u, w) := g.frame? | throw "an edge all round an axis that is no circle or ellipse is not measured"
+        let some (_, u, w) := g.frame? | refuse .unsupported "an edge all round an axis that is no circle or ellipse is not measured"
         return if decide ((a.dot (u.cross w)).sign > 0) == e.fwd then 2 * Val.pi else -(2 * Val.pi))
 
 /-- `goesRound c a l` holds when the loop `l` winds around the axis through `c` along `a`. -/
@@ -400,7 +401,7 @@ def overPart (u w : P3) (h0 h1 h2 t : Surd) : Res (Val × Surd) := do
 respect to the arc length of the cross-section, and with respect to `t² dt`. -/
 def heightOver (c u w : P3) (e : Coedge) : Res (Val × Surd) := do
   if e.edge.curve matches .line .. then return (0, 0)
-  let (.bow o u' w' _, some (p, q)) := (e.edge.curve, e.ends) | throw "an edge of a parabolic cylinder that is no line or parabola"
+  let (.bow o u' w' _, some (p, q)) := (e.edge.curve, e.ends) | refuse .unsupported "an edge of a parabolic cylinder that is no line or parabola"
   let axis := u.cross w
   let len ← rootOf "a parabolic cylinder's axis" (axis.dot axis)
   let n := u'.cross w'
@@ -416,7 +417,7 @@ to `dt`, with respect to twice the area that the cross-section sweeps, and with 
 given only where it needs no root, that is, where the squared speed is a perfect square. -/
 def heightCubed (c v w : P3) (e : Coedge) : Res (Surd × Surd × Option Surd) := do
   if e.edge.curve matches .line .. then return (0, 0, some 0)
-  let (.cube o v' w' k, some (.t a, .t b)) := (e.edge.curve, e.edge.ends) | throw "an edge of a cubic cylinder that is no line or cubic"
+  let (.cube o v' w' k, some (.t a, .t b)) := (e.edge.curve, e.edge.ends) | refuse .unsupported "an edge of a cubic cylinder that is no line or cubic"
   let axis := v.cross w
   let up := axis.smul (← rootOf "a cubic cylinder's axis" (axis.dot axis)).inv
   let high : Poly := ⟨[up.dot (o - c), k * up.dot w', up.dot v', up.dot w']⟩
@@ -447,10 +448,10 @@ the apex, so that the three are perpendicular to one another but for the first t
 def sliceFrom (c u w m : P3) (e : Coedge) : Res Val := do
   if let .line p v := e.edge.curve then
     if (v.cross (c - p)).isZero then return 0
-  let some (o, u', w') := e.edge.curve.frame? | throw "an edge of a leaning cone that is no line or ellipse of it"
+  let some (o, u', w') := e.edge.curve.frame? | refuse .unsupported "an edge of a leaning cone that is no line or ellipse of it"
   let axis := u.cross w
-  if !((u'.cross w').cross axis).isZero then throw "an edge of a leaning cone that is aslant on it is not measured"
-  if !((u.dot w).isZero && (u.dot u - w.dot w).isZero) then throw "a leaning cone with no round foot is not measured"
+  if !((u'.cross w').cross axis).isZero then refuse .unsupported "an edge of a leaning cone that is aslant on it is not measured"
+  if !((u.dot w).isZero && (u.dot u - w.dot w).isZero) then refuse .unsupported "a leaning cone with no round foot is not measured"
   let (u, w) ← footFrame u w m
   let (b, d) := (m.cross w, m.cross u)
   let t := axis.dot (o - c) / axis.dot m
@@ -493,7 +494,7 @@ def setOut (c : Coedge) (g : Arc) (p : P3) : Res P3 := do
   let n := (g.a.grad p).cross (g.b.grad p)
   if n.isZero then return k
   let o := k.dot n
-  if o.isZero then throw "an arc whose cubics go across it"
+  if o.isZero then refuse .unsupported "an arc whose cubics go across it"
   return if o.sign > 0 then n else -n
 
 /-- The edges of the loop `l` that are not part of a run, and its runs along intersection curves. A run covering a whole
@@ -522,7 +523,7 @@ def runs (l : List Coedge) : Res (List Coedge × List Run) := do
       if from_.isNone then from_ := some p; way := w
       if from_ == some q then
         out := ⟨sa, sb, none, q, way, knots⟩ :: out; open_ := false; from_ := none; knots := []
-    if open_ then throw "a crossing that does not close"
+    if open_ then refuse .unclosed "a crossing that does not close"
     return ([], out)
   -- We start where one run ends, so that none is split in two.
   let first := ((l.zip (turned 1)).findIdx? fun (c, d) => own c != own d).getD 0
@@ -537,7 +538,7 @@ def runs (l : List Coedge) : Res (List Coedge × List Run) := do
       if own c != own d || c.is l.getLast! || touch then
         let p := from_.getD p
         if ![p, q].all fun p => [sa, sb].all fun s => (s.poly p).isZero then
-          throw "a crossing cut short at a corner that no roots say is not measured"
+          refuse .unsupported "a crossing cut short at a corner that no roots say is not measured" [.surf sa, .surf sb]
         out := ⟨sa, sb, some (p, q), p, way, []⟩ :: out; open_ := false; from_ := none
   return (plain, out)
 
@@ -548,7 +549,8 @@ def Run.by_ (x : Run) : Surf :=
 
 /-- The measures of the run `x` along `s`, a cylinder that is one of its two surfaces. -/
 def Run.about (x : Run) (s : Surf) : Res (Along × Round) := do
-  let a ← s.crossed (if s == x.a then x.b else x.a)
+  let t := if s == x.a then x.b else x.a
+  let a ← (s.crossed t).mapError (·.about [.surf s, .surf t])
   return (a, ← a.round x.start x.way x.knots x.ends)
 
 /-- Half the integral of `x × dx` along the run. With `x = c + ρ + z k` and `k` along the axis, this is half of
@@ -601,7 +603,7 @@ def ballRun (r : Surd) (o : P3) (x : Run) : Res Val := do
       let low := more.isZero && if v.about = 0 then !(Surd.lt here v.span.1 || Surd.lt v.span.2 here) else a.flare.isSome && !v.high
       return Val.ofSurd ((if v.high || a.flare.isSome then turn else -turn) + if low then 2 else 0) * Val.pi
     | some (p, q) =>
-      if more.isZero then throw "a crossing cut short on a bore through a ball's middle is not measured"
+      if more.isZero then refuse .unsupported "a crossing cut short on a bore through a ball's middle is not measured" [.surf x.a, .surf x.b]
       let (p, q) := (flat p, flat q)
       let angle := fun (p q : P3) => do
         let l ← rootOf "a corner on a ball" (p.dot p * q.dot q)
@@ -643,12 +645,12 @@ the other. The tangent of half a triangle's area is the volume its vertices span
 sides. -/
 def ballShift (r2 : Surd) (o n m : P3) (ends : Option (P3 × P3)) : Res Val := do
   if n == m then return 0
-  let some (p, q) := ends | throw "a circle in a ball's loop that is all round"
+  let some (p, q) := ends | refuse .unsupported "a circle in a ball's loop that is all round"
   let r ← rootOf "a ball's radius" r2
   let triangle := fun (a b c : P3) => do
     let x := 1 + a.dot b + b.dot c + c.dot a; let y := (a.cross b).dot c
     let l ← rootOf "a corner between a ball's poles" (x * x + y * y)
-    if l.isZero then throw "a ball's poles and a corner on one line"
+    if l.isZero then refuse .unsupported "a ball's poles and a corner on one line"
     return Val.ofSurd (2 * r2) * Coedge.angle (1, 0) (x / l, y / l)
   let (p, q) := ((p - o).smul r.inv, (q - o).smul r.inv)
   return (← triangle n p m) + (← triangle n m q)
@@ -692,7 +694,7 @@ def ringSpans (f : Face) : Res (List Span) := do
   let .torus c a R r := f.surf | throw "a ring is wanted"
   let all := f.loops.flatten
   let len ← rootOf "a torus's axis" (a.dot a)
-  if all.any fun e => e.edge.ends.isSome then throw "a torus's face with corners is not measured"
+  if all.any fun e => e.edge.ends.isSome then refuse .unsupported "a torus's face with corners is not measured"
   let go := fun (e : Coedge) => (e.fwd = f.out)   -- as seen from outside the torus
   let tip ← if (R - r).sign > 0 then pure none else do
     let co := -(R / r)
@@ -715,7 +717,7 @@ def ringSpans (f : Face) : Res (List Span) := do
         !round x && (round y || turnLt x y)
       match sortBy (fun x y => sooner (turnFrom s x.2.1) (turnFrom s y.2.1)) stops with
       | (g, t, _) :: _ => (.ok ⟨e, g, s, t, about⟩ : Res Span)
-      | [] => throw "a torus's face open round"
+      | [] => refuse .unclosed "a torus's face open round"
   if all.all fun e => (match e.edge.curve with | .circle _ b .. => a.parallel b | _ => false) then
     -- The circles go about the axis, each at an angle around the tube.
     next true (← all.mapM fun (e : Coedge) => do
@@ -739,7 +741,7 @@ def ringSpans (f : Face) : Res (List Span) := do
         -- Up the outside of the tube, the circle's own axis points against the direction around.
         (at_, decide (go e = decide ((b.dot (a.cross w)).sign > 0)))
       | _ => ((1, 0), true))
-  else throw "a torus's face between circles of two kinds is not measured"
+  else refuse .unsupported "a torus's face between circles of two kinds is not measured"
 
 /-- `overWhole what whole sum` reduces `sum`, an area known only up to a multiple of the whole surface's area `whole`,
 to more than zero and less than the whole. It also gives how many times the whole was subtracted. -/
@@ -751,7 +753,7 @@ def overWhole (what : String) (whole sum : Val) : Res (Val × Int) := do
   let more := (v.hi / (if v.hi < 0 then w.hi else w.lo)).floor
   -- When the sum is too close to a multiple of the whole to decide, we use the remainder over it.
   let over : Iv := if k = more then Iv.ofRat (-1) else (less more).enclose
-  if over.hasZero then throw s!"a face on {what} too near nothing or the whole of it"
+  if over.hasZero then refuse .undecided s!"a face on {what} too near nothing or the whole of it"
   let k := if over.lo > 0 then more else k
   return (less k, k)
 
@@ -784,7 +786,7 @@ def ringPatch (f : Face) (c a : P3) (len R r : Surd) : Res (Val × Val × Int) :
         let rho ← rootOf "a torus's circle" (u.dot u)
         return [(some ((rho - R) / r, a.dot o / (len * r)), turnAbout a e)]
       else if !((a.dot b).isZero && (a.dot o).isZero && (o.dot o - R * R).isZero) then
-        throw "a torus's face with an edge that runs aslant on it is not measured"
+        refuse .unsupported "a torus's face with an edge that runs aslant on it is not measured"
       let up := ((b.dot (a.cross o)).sign < 0) = e.fwd
       let along := (none, if up = e.fwd then e.sweep else -e.sweep)
       let some (_, p) := e.ends | return [along]
@@ -794,16 +796,16 @@ def ringPatch (f : Face) (c a : P3) (len R r : Surd) : Res (Val × Val × Int) :
       let on := fun (x y : P3) => Coedge.angle (1, 0) (x.dot y / (R * R), (a.cross x).dot y / (R * R * len))
       return [along, (some (tip.1, if up then tip.2 else -tip.2), if up = f.out then -(on (m - c) o) else on o (m - c))]
     let steps := steps.flatten
-    let some i := steps.findIdx? (·.1.isSome) | throw "a torus's face with corners and no edge about its axis"
+    let some i := steps.findIdx? (·.1.isSome) | refuse .unsupported "a torus's face with corners and no edge about its axis"
     if !(Val.sum (steps.filterMap fun (at_, t) => if at_.isNone then some t else none)).isZero then
-      throw "a torus's face with corners that runs round its tube is not measured"
+      refuse .unsupported "a torus's face with corners that runs round its tube is not measured"
     let start := (steps[i]?.bind (·.1)).getD tip
     let (_, sums) := (steps.drop i ++ steps.take i).foldl (init := (signed (start.2.sign ≥ 0) (Val.acos start.1), ((0, 0) : Val × Val)))
       fun (v, sums) (at_, t) => match at_ with
         | none => (v + t, sums)
         | some at_ => (v, add sums (by_ (-t) (ringTo R r v at_)))
     let about := Val.sum (steps.filterMap fun (at_, t) => at_.map fun _ => t)
-    if !([0, 2 * Val.pi, -(2 * Val.pi)].any fun t => (about - t).isZero) then throw "a loop on a torus does not close"
+    if !([0, 2 * Val.pi, -(2 * Val.pi)].any fun t => (about - t).isZero) then refuse .unclosed "a loop on a torus does not close"
     return (sums, about)
   -- A loop that does not wind around the axis is a hole, or the whole boundary of a part.
   let turns ← loops.mapM fun l => signOf "whether a loop on a torus winds about its axis" l.2
@@ -812,7 +814,7 @@ def ringPatch (f : Face) (c a : P3) (len R r : Surd) : Res (Val × Val × Int) :
   let own ← flat.filterM fun l => do return (← signOf "which way a loop on a torus runs" (signed f.out l.1.1)) > 0
   let net := Val.sum (round.map (·.2))
   -- Whatever winds around it, with no other way to close, runs on to the axis.
-  let close ← if net.isZero then pure (0, 0) else if split then throw "a torus's face open round" else do
+  let close ← if net.isZero then pure (0, 0) else if split then refuse .unclosed "a torus's face open round" else do
     let top := ((← signOf "which way a torus's face winds about its axis" net) > 0) = f.out
     pure (by_ net (ringTo R r (signed top (Val.acos tip.1)) (tip.1, if top then tip.2 else -tip.2)))
   let (area, about) := loops.foldl (fun x l => add x l.1) close
@@ -878,7 +880,7 @@ def measure (f : Face) : Res Part := do
   let crossings ← f.loops.mapM runs
   let traced := crossings.flatMap (·.2)
   if !traced.isEmpty && !(f.surf matches .cyl .. | .cone .. | .sphere .. | .saddle ..) then
-    throw s!"a {f.surf.kind}'s face with a crossing for an edge is not measured"
+    refuse .unsupported s!"a {f.surf.kind}'s face with a crossing for an edge is not measured" [.surf f.surf]
   let all := crossings.flatMap (·.1)
   -- The total turn of a loop's edges about an axis, which is zero or a full turn, determines whether the loop winds
   -- around it.
@@ -918,9 +920,9 @@ def measure (f : Face) : Res Part := do
       | g => (g.frame?.map fun (o, u, w) => flat o (u.cross w)).getD false
     let rounds ← (all.filter (!meridian ·.edge.curve)).mapM fun e => match e.edge.curve with
       | .circle o b .. => if a.parallel b && ((o - c).cross a).isZero then .ok (a.dot (o - c) / a2, turnAbout a e)
-        else throw "a quadric's face with a circle aslant on it is not measured"
-      | _ => throw "a quadric's face with an edge aslant on it is not measured"
-    if rounds.isEmpty && !all.isEmpty then throw "a quadric's face between its own sections alone is not measured"
+        else refuse .unsupported "a quadric's face with a circle aslant on it is not measured" [.surf f.surf]
+      | _ => refuse .unsupported "a quadric's face with an edge aslant on it is not measured" [.surf f.surf]
+    if rounds.isEmpty && !all.isEmpty then refuse .unsupported "a quadric's face between its own sections alone is not measured" [.surf f.surf]
     -- The face reaches its axis at the two heights `low` and `high`.
     let (low, high) ← do
       if s.isZero then pure (-(p / q), -(p / q)) else
@@ -993,7 +995,7 @@ def measure (f : Face) : Res Part := do
     let (g, inward) ← Surf.profile (vec 0 0 0) (vec 0 0 len) q (vec 1 0 0)
     let out := f.out != inward
     let rims ← all.mapM fun e => do
-      let (.circle o b _ _ r2, none) := ((e.edge.curve, e.edge.ends) : Curve × _) | throw "a turned conic's face with corners is not measured"
+      let (.circle o b _ _ r2, none) := ((e.edge.curve, e.edge.ends) : Curve × _) | refuse .unsupported "a turned conic's face with corners is not measured" [.surf f.surf]
       -- We also note whether the face continues from it in the direction in which the profile runs.
       return ((vec (← rootOf "a turned conic's circle" r2) 0 (a.dot (o - c) / len) : P3), decide ((e.fwd = out) = decide ((a.dot b).sign > 0)))
     let times := fun (k : Surd) (v : Res Val) => if k.isZero then (.ok 0 : Res Val) else v.map (Val.ofSurd k * ·)
@@ -1002,10 +1004,10 @@ def measure (f : Face) : Res Part := do
         let turn := fun (p : P3) => (((p - m).dot u / u.dot u, (p - m).dot w / w.dot w) : Turn)
         let stops := (rims.filter (!·.2)).map fun x => turn x.1
         let starts := (rims.filter (·.2)).map fun x => turn x.1
-        if starts.length ≠ stops.length then throw "a turned conic's face open round"
+        if starts.length ≠ stops.length then refuse .unclosed "a turned conic's face open round" [.surf f.surf]
         -- Where nothing bounds it, the face goes all the way around.
         let ways ← if starts.isEmpty then pure [((1, 0), (-1, 0)), ((-1, 0), (1, 0))] else starts.mapM fun s => do
-          let t :: _ := sortBy (fun x y => turnLt (turnFrom s x) (turnFrom s y)) stops | throw "a turned conic's face open round"
+          let t :: _ := sortBy (fun x y => turnLt (turnFrom s x) (turnFrom s y)) stops | refuse .unclosed "a turned conic's face open round" [.surf f.surf]
           return ((s, t) : Turn × Turn)
         ways.mapM fun (s, t) => do
           let way := fun (k : Weight) (sine : Bool) => swept (w.dot w - u.dot u) 0 (u.dot u) k sine 4 s t
@@ -1019,7 +1021,7 @@ def measure (f : Face) : Res Part := do
       | .bow m u w _ =>
         let at_ := fun (p : P3) => (p - m).dot u / u.dot u
         (Brep.byTwos (sortBy (fun (x y : Surd × Bool) => x.1.lt y.1) (rims.map fun (p, b) => (at_ p, b)))).mapM fun l => do
-          let [(s, true), (t, false)] := l | throw "a turned conic's face open round"
+          let [(s, true), (t, false)] := l | refuse .unclosed "a turned conic's face open round" [.surf f.surf]
           let (A, C) := (4 * w.dot w, u.dot u)
           let rec sum : List Surd → List Surd → List Surd
             | x :: l, y :: m => (x + y) :: sum l m
@@ -1051,9 +1053,9 @@ def measure (f : Face) : Res Part := do
     -- where it crosses itself.
     let right := fun (t : Surd) => decide ((t * t + b).sign * det.sign < 0) == f.out
     let rims ← all.mapM fun e => do
-      let (.circle m _ u w r2, none) := ((e.edge.curve, e.edge.ends) : Curve × _) | throw "a turned cubic's face with corners is not measured"
+      let (.circle m _ u w r2, none) := ((e.edge.curve, e.edge.ends) : Curve × _) | refuse .unsupported "a turned cubic's face with corners is not measured" [.surf f.surf]
       let some t := Surf.latheAt o g k b (← rootOf "a turned cubic's circle" r2) (a.dot (m - c) / a.dot a)
-        | throw "a turned cubic's face from where its cubic crosses itself is not measured"
+        | refuse .unsupported "a turned cubic's face from where its cubic crosses itself is not measured" [.surf f.surf]
       -- The face continues from the rim in the cubic's direction when the rim goes around the axis in the direction that
       -- matches the face's outside.
       return (t, some (decide (((if e.fwd then 1 else -1) * (a.dot (u.cross w)).sign > (0 : Int)) == right t)))
@@ -1062,18 +1064,18 @@ def measure (f : Face) : Res Part := do
     let pieces ← if rims.isEmpty then
         match ((poles.zip (poles.drop 1)).filter fun ((s, _), (t, _)) => (rho.eval ((s + t) / 2)).sign > 0) with
         | [((s, _), (t, _))] => pure [(s, t)]
-        | _ => throw "a turned cubic's face with no rim is not measured"
+        | _ => refuse .unsupported "a turned cubic's face with no rim is not measured" [.surf f.surf]
       else do
-        if events.head?.any (·.2 == some false) || events.getLast?.any (·.2 == some true) then throw "a turned cubic's face open along it"
+        if events.head?.any (·.2 == some false) || events.getLast?.any (·.2 == some true) then refuse .unclosed "a turned cubic's face open along it" [.surf f.surf]
         (events.zip (events.drop 1)).filterMapM fun ((s, x), (t, y)) => do
-          if x == some true && y == some true || x == some false && y == some false then throw "a turned cubic's face open along it"
+          if x == some true && y == some true || x == some false && y == some false then refuse .unclosed "a turned cubic's face open along it" [.surf f.surf]
           return if x == some true || y == some false then some (s, t) else none
     let (drho, dhigh) := (rho.deriv, high.deriv)
     let speed := (drho.mul drho).add (dhigh.mul dhigh)
     let parts ← pieces.mapM fun (s, t) => do
       if b.sign < 0 then
         let r ← rootOf "where a cubic crosses itself" (-b)
-        if [r, -r].any fun x => s.lt x && x.lt t then throw "a turned cubic's face past where its cubic crosses itself is not measured"
+        if [r, -r].any fun x => s.lt x && x.lt t then refuse .unsupported "a turned cubic's face past where its cubic crosses itself is not measured" [.surf f.surf]
       let about := (rho.mul ((rho.mul dhigh).sub (high.mul drho))).over s t
       -- Its arc length, where the squared speed is a perfect square, from the pieces between the zeros of the speed.
       let area ← match speed.sqrt? with
@@ -1098,9 +1100,9 @@ def measure (f : Face) : Res Part := do
     let quarters : Surd ← match heights with
       | [x, y] =>
         if x.isZero && end_ y || y.isZero && end_ x then .ok 1 else if end_ x && (x + y).isZero then .ok 2 else
-          throw "a round along an ellipse that is not a quarter of one is not measured"
-      | _ => throw "a round along an ellipse that does not end above and below is not measured"
-    if all.length ≠ 2 then throw "a round along an ellipse that does not end above and below is not measured"
+          refuse .unsupported "a round along an ellipse that is not a quarter of one is not measured" [.surf f.surf]
+      | _ => refuse .unsupported "a round along an ellipse that does not end above and below is not measured" [.surf f.surf]
+    if all.length ≠ 2 then refuse .unsupported "a round along an ellipse that does not end above and below is not measured" [.surf f.surf]
     let r ← rootOf "a round's radius" (a.dot a)
     let (l, plate) ← besideOf u w 0
     let way : Surd := if outer then 1 else -1
@@ -1115,12 +1117,12 @@ def measure (f : Face) : Res Part := do
     -- ellipse's area, and as long as that is to a radian more.
     let len ← rootOf "a slope's height" (a.dot a)
     let far ← rootOf "an ellipse's half axis" (u.dot u)
-    if all.length ≠ 2 then throw "a slope round an ellipse that does not end above and below is not measured"
+    if all.length ≠ 2 then refuse .unsupported "a slope round an ellipse that does not end above and below is not measured" [.surf f.surf]
     let ends ← all.mapM fun e => match e.edge.curve, e.edge.ends with
       | .beside o u' w' _, none | .ellipse o u' w', none =>
-        if !(u'.cross w').parallel a then throw "a slope round an ellipse that ends aslant is not measured" else
+        if !(u'.cross w').parallel a then refuse .unsupported "a slope round an ellipse that ends aslant is not measured" [.surf f.surf] else
         .ok (a.dot (o - c) / len, ((a.dot (u'.cross w')).sign > 0) == e.fwd)
-      | _, _ => throw "a slope round an ellipse that ends aslant is not measured"
+      | _, _ => refuse .unsupported "a slope round an ellipse that ends aslant is not measured" [.surf f.surf]
     let (l, plate) ← besideOf u w 0
     let m := far / len
     let over := fun (up : Surd → Val) => -(Val.sum (ends.map fun (h, left) => if left then up h else -(up h)))
@@ -1131,7 +1133,7 @@ def measure (f : Face) : Res Part := do
   | .plate c u w s =>
     -- We use **Steiner's formula** for a body of zero thickness. A plane through its centre halves it.
     let half := f.halved c
-    if !(all.isEmpty || half) then throw "a plate's parallel with an edge that is not about its middle is not measured"
+    if !(all.isEmpty || half) then refuse .unsupported "a plate's parallel with an edge that is not about its middle is not measured" [.surf f.surf]
     let share : Surd := if half then Surd.ofRat (1 / 2) else 1
     let (l, _) ← besideOf u w 0
     let plate := Val.ofSurd (← rootOf "an ellipse's area" (u.dot u * w.dot w)) * Val.pi
@@ -1148,11 +1150,11 @@ def measure (f : Face) : Res Part := do
         | .beside o u' w' _, none =>
           let h := axis.dot (o - c) / len
           .ok (if ((axis.dot (u'.cross w')).sign > 0) == e.fwd then h else -h)
-        | _, _ => throw "a face on an elliptic cylinder's parallel that ends aslant is not measured"
+        | _, _ => refuse .unsupported "a face on an elliptic cylinder's parallel that ends aslant is not measured" [.surf f.surf]
       let high := Val.ofSurd (-(heights.foldl (· + ·) 0))
       let (l, section_) ← besideOf u w s
       return ⟨vector, some (signed f.out (high * l)), 2 * high * section_, c, bands (f.loops.map fun _ => true) false⟩
-    if !all.isEmpty then throw "a part of a spheroid's parallel is not measured"
+    if !all.isEmpty then refuse .unsupported "a part of a spheroid's parallel is not measured" [.surf f.surf]
     -- By **Steiner's formula**, the volume and the area follow from the spheroid's own measures and the offset distance
     -- `d`. They are `V + S d + M d² + 4/3 π d³` and `S + 2 M d + 4 π d²`, where `M` is half the integral of its two
     -- principal curvatures over it.
@@ -1169,7 +1171,7 @@ def measure (f : Face) : Res Part := do
   | .egg c u v w =>
     -- A plane through the centre halves it. No integral here gives how much of it another plane cuts off.
     let half := f.halved c
-    if !(all.isEmpty || half) then throw "an ellipsoid's face whose edge is not about its middle is not measured"
+    if !(all.isEmpty || half) then refuse .unsupported "an ellipsoid's face whose edge is not about its middle is not measured" [.surf f.surf]
     let share : Surd := if half then Surd.ofRat (1 / 2) else 1
     let size := (u.cross v).dot w
     let size := if size.sign < 0 then -size else size
@@ -1183,18 +1185,18 @@ def measure (f : Face) : Res Part := do
       let (area, about) ← ruled f c u v w
       return ⟨vector, some area, about, c, 1⟩
     let l2 := u.dot u
-    if ![v.dot v - l2, u.dot v, v.dot w, w.dot u].all (·.isZero) then throw "a saddle's face that is not as steep both ways is not measured"
+    if ![v.dot v - l2, u.dot v, v.dot w, w.dot u].all (·.isZero) then refuse .unsupported "a saddle's face that is not as steep both ways is not measured" [.surf f.surf]
     -- A line through the axis is a ray from it, and turns through no angle.
     if !all.all fun e => match e.edge.curve with
         | .line p t => (((p - c).cross t).dot w).isZero
         | _ => false then
-      throw "a saddle's face with an edge that is not about its middle is not measured"
+      refuse .unsupported "a saddle's face with an edge that is not about its middle is not measured" [.surf f.surf]
     let k2 := w.dot w / (l2 * l2)
     let parts ← traced.mapM fun x => do
       let cyl := if x.a matches .cyl .. then x.a else x.b
       let (a, v) ← x.about cyl
       let off := (c - a.c).cross a.k
-      if !(off.dot off).isZero then throw "a saddle's face with an edge that is not about its middle is not measured"
+      if !(off.dot off).isZero then refuse .unsupported "a saddle's face with an edge that is not about its middle is not measured" [.surf f.surf]
       let s2 := 1 + k2 * a.e.dot a.e
       let s ← rootOf "a saddle's slope" s2
       let up : Surd := if (a.k.dot w).sign > 0 then 1 else -1
@@ -1225,7 +1227,7 @@ def measure (f : Face) : Res Part := do
           let len ← rootOf "a corner on a ball" (i.dot i * o.dot o)
           let s := (i.cross o).dot (p - c) |>.sign
           let turn := Val.acos (i.dot o / len)
-          if s = 0 && (i.dot o).sign < 0 then throw "a cusp on a ball"
+          if s = 0 && (i.dot o).sign < 0 then refuse .unsupported "a cusp on a ball" [.surf f.surf]
           return signed (f.out = (s ≥ 0)) (r2 * turn)
         | _, _, _ => return 0
       return Val.ofSurd (2 * r2) * Val.pi - Val.sum edges - Val.sum corners
@@ -1272,7 +1274,7 @@ structure Report where
   exactness : Exactness
 
 def Brep.measure (b : Brep) : Res Report := do
-  if !b.closed then throw "the boundary found does not close"
+  if !b.closed then refuse .unclosed "the boundary found does not close"
   let faces ← b.faces
   let parts ← faces.mapM fun f => do return (f.surf.kind, ← f.measure)
   let third := fun (p : Face.Part) =>

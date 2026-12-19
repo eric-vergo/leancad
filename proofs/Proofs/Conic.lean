@@ -188,7 +188,7 @@ theorem conic_spec {a b p : P2} {wa wb wp : Surd} {l : Leg} (a1 : a.1.Fit) (a2 :
     rw [Surd.sign_spec i.1, z, Ne, sign_eq_neg_one_iff, i.2, not_lt]
   unfold Leg.conic at h
   dsimp only at h
-  have no : ∀ {m : String}, (throw m : Res Leg) ≠ .ok l := fun h => by cases h
+  have no : ∀ {k : Refusal.Kind} {m : String}, (refuse k m : Res Leg) ≠ .ok l := fun h => by cases h
   by_cases c0 : (!(decide (wa.sign > 0) && decide (wb.sign > 0) && decide (wp.sign > 0))) = true
   · rw [ite_eq_left c0] at h; exact absurd h no
   rw [ite_eq_right c0] at h

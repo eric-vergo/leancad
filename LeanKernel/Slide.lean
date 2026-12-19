@@ -30,7 +30,7 @@ def slidEgg (c u v w d : P3) : Res Solid := do
   -- perpendicular to it and to each other, `unit` scales them to unit length, and `out` maps them back to the
   -- ellipsoid.
   let way := vec (d.dot u / u.dot u) (d.dot v / v.dot v) (d.dot w / w.dot w)
-  let some a := [vec 1 0 0, vec 0 1 0, vec 0 0 1].map (way.cross ·) |>.find? (· != vec 0 0 0) | throw "a slide by nothing"
+  let some a := [vec 1 0 0, vec 0 1 0, vec 0 0 1].map (way.cross ·) |>.find? (· != vec 0 0 0) | refuse .invalid "a slide by nothing"
   let b := way.cross a
   let unit := fun (x : P3) => do return x.smul (1 / (← rootOf "the length of a way square to a slide" (x.dot x)))
   let out := fun (x : P3) => u.smul x.x + v.smul x.y + w.smul x.z
@@ -60,6 +60,6 @@ def slid : Solid → P3 → Res Solid
     | .prim [(.sphere c r2, false)] _ =>
       let r ← rootOf "a ball's radius" r2
       slidEgg c (vec r 0 0) (vec 0 r 0) (vec 0 0 r) d
-    | _ => throw "a solid slid that is not of convex parts of flat sides, ellipsoids and balls"
+    | _ => refuse .unsupported "a solid slid that is not of convex parts of flat sides, ellipsoids and balls"
 
 end LeanKernel.Solid

@@ -1,0 +1,119 @@
+import LeanKernel.Surf
+
+/-!
+# Refusals
+
+In this file we define the reason the kernel gives where it refuses: what it was asked for is not a solid, or it has no
+exact method for it. A refusal is its sentence, together with its kind, which a program can match on without reading
+the sentence, and, where the kernel has them at hand, the surfaces, numbers, points and measures it is about.
+
+## Main definitions
+
+* `LeanKernel.Refusal.Kind`: the kinds of refusal.
+* `LeanKernel.Refusal`: a refusal, with its kind, its sentence and its operands.
+* `LeanKernel.Res`: a result, or the refusal that stands in its place.
+* `LeanKernel.refuse`: refuses with a refusal of a given kind.
+
+A sentence alone is a refusal of the kind `unclassified`, so `throw "…"` still refuses with that sentence. A refusal
+is written as its sentence, so a refusal printed reads as the sentence alone.
+
+## Tags
+
+refusal, error, reason, kind
+-/
+
+namespace LeanKernel
+
+/-- The kinds of refusal. Each says what a program can do about it: give other input, or wait for a method the kernel
+does not have yet. -/
+inductive Refusal.Kind where
+  /-- What was asked for is not a solid, or the operation does not apply to it: a size, a radius, an angle or a frame
+  out of range, a surface whose numbers are not those of a surface of its kind, an outline that encloses nothing, or a
+  chamfer or round wider than the faces it works on. -/
+  | invalid
+  /-- A case for which the kernel has no method: what it does not measure, does not do, or does not write. -/
+  | unsupported
+  /-- Surfaces that touch, or faces that meet along an edge, too closely for the kernel to tell them apart. -/
+  | tooClose
+  /-- A sign, a winding or a placement that the kernel's exact numbers and enclosures do not decide, or roots that
+  they do not tell apart. -/
+  | undecided
+  /-- A number needed exactly that square roots do not give: the root of a number below zero or of numbers too long,
+  or a point where a curve meets a surface that is no square root. -/
+  | noRoot
+  /-- Digits of a number that its enclosure does not determine, where a file needs them. -/
+  | digits
+  /-- A boundary that does not close: a loop that is open, faces that do not close, or a solid that goes on without
+  end. -/
+  | unclosed
+  /-- A refusal not sorted into one of the kinds above. -/
+  | unclassified
+deriving BEq, DecidableEq, Repr, Inhabited
+
+/-- What a refusal is about. -/
+inductive Refusal.Operand where
+  /-- A surface of the solid that was refused: as its recipe gives it, or, where its boundary was being built, the same
+  surface (`Surf.same`) as the kernel holds it. -/
+  | surf (s : Surf)
+  /-- A number that was given, such as a radius out of range. -/
+  | number (x : Surd)
+  /-- A point of space. -/
+  | point (p : P3)
+  /-- A measure whose sign or size was not decided. -/
+  | measure (v : Val)
+deriving BEq, Repr, Inhabited
+
+/-- A refusal: the reason the kernel gives where it refuses. `why` is the sentence, `kind` the kind of refusal, and
+`operands` the surfaces, numbers, points and measures it is about, where the kernel has them at hand. -/
+structure Refusal where
+  /-- The kind of refusal. -/
+  kind : Refusal.Kind := .unclassified
+  /-- The sentence that says why. -/
+  why : String
+  /-- What the refusal is about, where the kernel has it at hand. -/
+  operands : List Refusal.Operand := []
+deriving Repr, Inhabited
+
+namespace Refusal
+
+/-- `ofWhy why` is the refusal with the sentence `why`, of the kind `unclassified`, about nothing. -/
+@[coe] def ofWhy (why : String) : Refusal := { why }
+
+instance : Coe String Refusal := ⟨ofWhy⟩
+
+instance : ToString Refusal := ⟨why⟩
+
+/-- `r.reworded f` is `r` with its sentence `why` replaced by `f why`, of the same kind and about the same
+operands. -/
+def reworded (r : Refusal) (f : String → String) : Refusal := { r with why := f r.why }
+
+/-- `r.about l` is `r` about the operands `l` too, after its own. -/
+def about (r : Refusal) (l : List Operand) : Refusal := { r with operands := r.operands ++ l }
+
+/-- The surfaces a refusal is about. -/
+def surfs (r : Refusal) : List Surf := r.operands.filterMap fun | .surf s => some s | _ => none
+
+/-- The numbers a refusal is about. -/
+def numbers (r : Refusal) : List Surd := r.operands.filterMap fun | .number x => some x | _ => none
+
+end Refusal
+
+/-- A result, or the refusal that stands in its place. -/
+abbrev Res := Except Refusal
+
+/-- A sentence thrown is a refusal of the kind `unclassified` (`Refusal.ofWhy`), so that `throw "…"` refuses with that
+sentence. This is the instance that `throw` takes in `Res`; a refusal of a kind is thrown with `refuse`. A handler
+given by `tryCatch` is given the sentence alone. -/
+instance (priority := high) : MonadExceptOf String Res where
+  throw why := .error (Refusal.ofWhy why)
+  tryCatch x handle := match x with
+    | .error r => handle r.why
+    | .ok a => .ok a
+
+/-- `refuse kind why operands` refuses with the sentence `why`, of the kind `kind`, about `operands`. It is
+`throwThe Refusal`, and reducible, so that it unfolds wherever `throw` does. -/
+abbrev refuse {m : Type → Type} {α : Type} [MonadExceptOf Refusal m] (kind : Refusal.Kind) (why : String)
+    (operands : List Refusal.Operand := []) : m α :=
+  MonadExceptOf.throw ({ kind, why, operands } : Refusal)
+
+end LeanKernel

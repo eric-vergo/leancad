@@ -19,7 +19,7 @@ def quote (s : String) : String := "\"" ++ (s.replace "\\" "\\\\").replace "\"" 
 def faceCount (f : String × Int) : String := quote f.1 ++ ": " ++ toString f.2
 
 def told : Res Report → String
-  | .error why => "\"status\": \"refused\", \"reason\": " ++ quote why
+  | .error why => "\"status\": \"refused\", \"reason\": " ++ quote why.why
   | .ok r =>
     let area : Option String := match r.area with
       | none => some "null"
@@ -68,5 +68,5 @@ def main (args : List String) : IO UInt32 := do
     if let some dir := dir then
       match solid.bind (·.step name) with
       | .ok text => IO.FS.writeFile (dir ++ "/" ++ name.replace "/" "_" ++ ".step") text
-      | .error why => IO.eprintln (name ++ ": " ++ why)
+      | .error why => IO.eprintln (name ++ ": " ++ why.why)
   return 0
