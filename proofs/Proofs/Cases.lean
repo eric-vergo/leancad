@@ -105,15 +105,20 @@ theorem rat_val {q : ℚ} (h : q ≠ 0) : (rat q).val = q := by
 
 /-! ### The true volumes -/
 
-/-- The points of a block are those between its two corners. -/
-theorem block_points (a b : Fin 3 → ℚ) :
+/-- The points of a block that has some length along each axis are those between its two corners. -/
+theorem block_points (a b : Fin 3 → ℚ)
+    (hno : (Solid.block (vec (Surd.ofRat (a 0)) (Surd.ofRat (a 1)) (Surd.ofRat (a 2)))
+      (vec (Surd.ofRat (b 0)) (Surd.ofRat (b 1)) (Surd.ofRat (b 2)))).no = none) :
     (Solid.block (vec (Surd.ofRat (a 0)) (Surd.ofRat (a 1)) (Surd.ofRat (a 2)))
       (vec (Surd.ofRat (b 0)) (Surd.ofRat (b 1)) (Surd.ofRat (b 2)))).points =
     (WithLp.ofLp : Space → Fin 3 → ℝ) ⁻¹' Set.Icc (fun i => (a i : ℝ)) (fun i => (b i : ℝ)) := by
+  unfold Solid.block at hno ⊢
+  split_ifs at hno ⊢
+  · simp [Solid.no] at hno
   have h0 : (0 : Surd).val = 0 := (Surd.val_ofRat ((0 : ℕ) : ℚ)).trans (by norm_num)
   have h1 : (1 : Surd).val = 1 := (Surd.val_ofRat ((1 : ℕ) : ℚ)).trans (by norm_num)
   ext p
-  simp only [Solid.block, Solid.points, List.forall_mem_cons, Bool.false_eq_true, ite_false,
+  simp only [Solid.points, List.forall_mem_cons, Bool.false_eq_true, ite_false,
     fun n d => Surf.points_eq (.plane n d) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp), Surf.poly, vec, coords, V3.dot, V3.of, Arith.of,
     List.forall_mem_cons, List.not_mem_nil, Set.mem_ofPred_eq, Set.mem_preimage, Set.mem_Icc, Pi.le_def,
     Fin.forall_fin_succ, Fin.forall_fin_zero, Surd.val_neg, Surd.val_ofRat, h0, h1]
@@ -130,7 +135,7 @@ theorem volume_between (a b : Fin 3 → ℝ) :
 /-- The kernel's volume of brep-bench's `primitives/box` is correct. -/
 theorem box_right : BrepBench.primitives.box.shape.Right := by
   refine ⟨_, box_runs, ?_⟩
-  have h := block_points ![0, 0, 0] ![10, 20, 30]
+  have h := block_points ![0, 0, 0] ![10, 20, 30] (by decide +kernel)
   have e : BrepBench.primitives.box.shape.points = _ := h
   rw [e, volume_between, rat_val (by norm_num), Fin.prod_univ_three]
   rw [← ENNReal.ofReal_mul (by norm_num), ← ENNReal.ofReal_mul (by norm_num)]
@@ -139,8 +144,8 @@ theorem box_right : BrepBench.primitives.box.shape.Right := by
 /-- The kernel's volume of `boolean/boxes-common`, a Boolean operation, is correct. -/
 theorem boxesCommon_right : BrepBench.boolean.boxes_common.shape.Right := by
   refine ⟨_, boxesCommon_runs, ?_⟩
-  have ha := block_points ![0, 0, 0] ![10, 10, 10]
-  have hb := block_points ![5, 5, 0] ![15, 15, 10]
+  have ha := block_points ![0, 0, 0] ![10, 10, 10] (by decide +kernel)
+  have hb := block_points ![5, 5, 0] ![15, 15, 10] (by decide +kernel)
   have e : BrepBench.boolean.boxes_common.shape.points = BrepBench.blockA.points ∩ BrepBench.blockB.points := rfl
   have ha' : BrepBench.blockA.points = _ := ha
   have hb' : BrepBench.blockB.points = _ := hb
