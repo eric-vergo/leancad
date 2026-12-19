@@ -526,6 +526,27 @@ structure Case where
   solid : Unit → Res Solid
   volume : Unit → Val
   area : Unit → Val
+  /-- How exact the numbers of the recipe are: `rounded` where it takes an angle in degrees that `degrees` rounds. -/
+  input : Exactness := .exact
+
+/-- The measures of the case `c`, marked no more exact than the numbers of its recipe (`Case.input`). -/
+def Case.report (c : Case) : Res Report := do
+  let r ← (← c.solid ()).report
+  return { r with exactness := r.exactness.min c.input }
+
+/-- The cases whose recipes take an angle in degrees that `degrees` rounds. The test program checks this list against the
+recipes themselves (`BrepBench.angles`). -/
+def roundedCases : List String := [
+  "chamfer/ball-on-plate-rim-distance-1-angle-50", "chamfer/ball-on-plate-rim-distance-2-angle-40",
+  "chamfer/wide-sector-rim-distance-3-angle-20", "draft/boss-on-plate", "draft/box-about-its-middle",
+  "draft/box-cross-drilled", "draft/box-four-sides", "draft/box-one-side", "draft/box-outward", "draft/pocket-walls",
+  "draft/rounded-box-sides", "draft/rounded-pocket-walls", "fillet/knife-edge", "fillet/nearly-flat-ridge",
+  "parts/star-handle", "sweep/circle-along-a-nearly-full-arc", "sweep/square-along-a-nearly-full-arc",
+  "swept/bar-swung-partway-into-ring-sector", "swept/bar-turned-facing-the-axis",
+  "swept/bull-nose-swung-partway-into-ring-sector", "swept/domed-mill-swung-partway-into-ring-sector",
+  "swept/drill-pushed-through-plate", "swept/drill-swung-partway-into-ring-sector",
+  "swept/drum-swung-partway-into-ring-sector", "tangent/cube-turned-a-hair",
+  "tangent/small-cube-turned-about-its-edge-common"]
 
 /-- `case_files f₁ f₂ …` is the list of the cases defined in the files `f₁`, `f₂`, …. The case in the file
 `boolean.boxes_cut` is named `boolean/boxes-cut`. -/
@@ -533,7 +554,8 @@ local macro "case_files " files:ident* : term => do
   let cases ← files.mapM fun file => do
     let part := fun (s : String) => Lean.mkIdent (.str file.getId s)
     let name := Lean.Syntax.mkStrLit ((file.getId.toString.replace "." "/").replace "_" "-")
-    `(Case.mk $name $(part "solid") $(part "volume") $(part "area"))
+    `(Case.mk $name $(part "solid") $(part "volume") $(part "area")
+      (if roundedCases.contains $name then .rounded else .exact))
   `([$cases,*])
 
 def all : List Case := case_files

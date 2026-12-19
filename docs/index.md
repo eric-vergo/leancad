@@ -366,15 +366,14 @@ halves, quarters and so on, are exact. Any other angle, such as 20° or 50°, is
 10⁻¹⁶ whose cosine and sine are both rational (`degrees`). Everything after that is exact for the rounded angle, and the
 formulas in `BrepBench/` use the same rounding.
 
-Each report says how its measures were obtained (`Report.exactness`, which is `Brep.exactness`), and the `kernel`
-program prints it as `exactness`. It is `exact` where exact arithmetic alone decided the boundary. It is `approximate`
-where floating point decided any of it: where the tracer was called for a pair of surfaces, whether or not anything it
-traced became an edge; where a vertex that no root gives was placed at a nearby rational that lies off one of its
-surfaces; or where vertices were moved to others by their distance (`Edge.tips`). A vertex placed at a rational that
-lies exactly on all its surfaces is the root itself, since that rational lies in the interval that isolates the root.
-The solid does not record that an angle was rounded: `degreesExactness` tells whether `degrees` rounds an angle, and
-`Exactness.min` combines that with a report's. STEP files and pictures give coordinates as decimals, and are
-approximate however their boundary was found.
+Each report says how its measures were obtained from the recipe (`Report.exactness`, which is `Brep.exactness`). The
+mark is about the closed forms of the volume and the area, and the counts of faces, edges and vertices; decimals
+written from the closed forms are rounded. It is `exact` where exact arithmetic alone decided the boundary. It is
+`approximate` where floating point decided any of it: where the tracer was called for a pair of surfaces, whether or not
+anything it traced became an edge; where a vertex that no root gives was placed at a nearby rational that lies off one
+of its surfaces; or where vertices were moved to others by their distance (`Edge.tips`). A vertex placed at a rational
+that lies exactly on all its surfaces is the root itself, since that rational lies in the interval that isolates the
+root. STEP files and pictures give coordinates as decimals, and are approximate however their boundary was found.
 
 Where a chamfer or a round along a straight edge ends at faces aslant to the edge, floating point places the plane that
 limits it there, and exact arithmetic then checks it (`Corner.between`). Where each of those faces keeps a half-space
@@ -382,6 +381,16 @@ or the inside of a sphere, a cylinder or a cone, what they keep is convex, and t
 whole cross-section beyond it at that plane: exactly at the corners of the cross-section for a planar face, and over a
 box about it (`Surf.sideIv`) for the others. The plane then takes away nothing that the faces keep. Where this is not
 shown, as where the edge ends inside a bowl, the chamfer or round is refused.
+
+A recipe holds exact numbers, and does not record how they were found. `degreesExactness` tells whether `degrees`
+rounds an angle, and `Exactness.min` combines that with a report's mark into `rounded`. The bench lists the cases whose
+recipes take such an angle (`BrepBench.roundedCases`), the test program checks that list against the recipes
+(`BrepBench/angles.lean`), and the `kernel` program prints each case's combined mark as `exactness`
+(`BrepBench.Case.report`).
+
+An operation that builds its recipe from the boundary of another solid, such as a chamfer, a round, a draft, a shell, an
+offset or an edit of faces, goes by that boundary as found. Where that boundary is approximate, the mark of the result
+does not show it.
 
 ### The floating-point tracer and the tested path
 

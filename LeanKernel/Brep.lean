@@ -71,9 +71,10 @@ structure Brep where
   edges : List Edge
   /-- The whole surfaces that are faces with no edges, such as spheres and tori. -/
   whole : List (Nat × Bool)
-  /-- How the boundary was found. It is `approximate` where floating point decided any part of it: where a curve was
-  traced, whether or not any of it became an edge, where a vertex that no root gives was placed at a nearby rational
-  off one of its surfaces, and where vertices were moved to others by their distance (`settled`, `Edge.tips`). -/
+  /-- How the boundary was found from the recipe. It is `approximate` where floating point decided any part of it: where
+  a curve was traced, whether or not any of it became an edge, where a vertex that no root gives was placed at a nearby
+  rational off one of its surfaces, and where vertices were moved to others by their distance (`settled`,
+  `Edge.tips`). It does not cover how the numbers of the recipe were found, as by `degrees`. -/
   exactness : Exactness
 deriving Repr, Inhabited
 

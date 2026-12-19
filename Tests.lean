@@ -1,4 +1,5 @@
 import BrepBench
+import BrepBench.angles
 import LeanKernel.Alg
 
 /-!
@@ -392,13 +393,24 @@ def exactnessChecks : List (String × Res Solid × Exactness) :=
    ("a ring less a rod through its tube", .ok (ring (vec 0 0 0) (vec 0 0 1) 3 1 \ Solid.cylinder (vec 3 0 (-5)) (vec 3 0 5) (ratio 1 2)),
      .approximate)]
 
-/-- Angles in degrees, and whether `degrees` gives them exactly. -/
+/-- Angles in degrees, and whether `degrees` gives them exactly, also as the bench's cases take them. -/
 def angleChecks : List (String × Bool) :=
+  let input := fun (name : String) => (BrepBench.all.find? (·.name == name)).map (·.input)
   [("3° is exact", degreesExactness 3 == .exact),
    ("so are a quarter of 3°, 93° and -87°", [3 / 4, 93, -87].all (degreesExactness · == .exact)),
    ("1° and 20° are rounded", [1, 20].all (degreesExactness · == .rounded)),
    ("a value is as exact as the least exact of what it comes from",
-     Exactness.exact.min (degreesExactness 20) == .rounded && Exactness.approximate.min .rounded == .approximate)]
+     Exactness.exact.min (degreesExactness 20) == .rounded && Exactness.approximate.min .rounded == .approximate),
+   ("cases that turn by 0.001°, by 20° and 140°, or from -140° take a rounded angle",
+     ["tangent/cube-turned-a-hair", "swept/bar-turned-facing-the-axis", "swept/drum-swung-partway-into-ring-sector"].all
+       (input · == some .rounded)),
+   ("cases chamfered at 45°, or drilled at multiples of 60°, do not",
+     ["chamfer/ball-in-conical-seat-distance-1-angle-45", "parts/flange"].all (input · == some .exact)),
+   ("the cases listed as taking a rounded angle are those whose recipes take one",
+     BrepBench.foundRounded.all BrepBench.roundedCases.contains && BrepBench.roundedCases.all BrepBench.foundRounded.contains),
+   ("a case that turns a cube by 1.2° is measured as rounded",
+     ((BrepBench.all.find? (·.name == "tangent/small-cube-turned-about-its-edge-common")).bind (·.report.toOption)).map
+       (·.exactness) == some .rounded)]
 
 /-- Inputs that are not valid solids, or are not supported. Each must be refused, with no value given for it. -/
 def refusals : List (String × Res Solid) :=
@@ -605,7 +617,8 @@ def main (args : List String) : IO UInt32 := do
   failed := failed + (← bad.get)
   say s!"{cases.length} cases of brep-bench, by their formulas{← took}"
   -- A case file not listed in `BrepBench.lean` would otherwise be skipped silently.
-  let files := (← System.FilePath.walkDir "BrepBench").filter fun f => f.extension == some "lean" && f.fileStem != some "util"
+  let files := (← System.FilePath.walkDir "BrepBench").filter fun f => f.extension == some "lean" &&
+    f.fileStem != some "util" && f.fileStem != some "angles"
   if files.size != cases.length then
     failed := failed + 1
     say s!"FAILED {files.size} files of cases, but {cases.length} in BrepBench.lean"
