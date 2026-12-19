@@ -382,6 +382,14 @@ def exactnessChecks : List (String × Res Solid × Exactness) :=
    ("a ring less a rod through its tube", .ok (ring (vec 0 0 0) (vec 0 0 1) 3 1 \ Solid.cylinder (vec 3 0 (-5)) (vec 3 0 5) (ratio 1 2)),
      .approximate)]
 
+/-- Angles in degrees, and whether `degrees` gives them exactly. -/
+def angleChecks : List (String × Bool) :=
+  [("3° is exact", degreesExactness 3 == .exact),
+   ("so are a quarter of 3°, 93° and -87°", [3 / 4, 93, -87].all (degreesExactness · == .exact)),
+   ("1° and 20° are rounded", [1, 20].all (degreesExactness · == .rounded)),
+   ("a value is as exact as the least exact of what it comes from",
+     Exactness.exact.min (degreesExactness 20) == .rounded && Exactness.approximate.min .rounded == .approximate)]
+
 /-- Inputs that are not valid solids, or are not supported. Each must be refused, with no value given for it. -/
 def refusals : List (String × Res Solid) :=
   let tall := c 0 0 0 0 0 10 5
@@ -558,7 +566,11 @@ def main (args : List String) : IO UInt32 := do
     if brep.toOption != some want || report.toOption.any (· != want) then
       failed := failed + 1
       say s!"FAILED {name}: found {brep.toOption}, measured {report.toOption}, not {want}"
-  say s!"{exactnessChecks.length} solids checked for how exact they are{← took}"
+  for (name, ok) in angleChecks do
+    if !ok then
+      failed := failed + 1
+      say s!"FAILED {name}"
+  say s!"{exactnessChecks.length} solids and {angleChecks.length} angles checked for how exact they are{← took}"
   -- Each case is printed as it finishes, with how long it took, so that slow ones stand out. We use as many workers as
   -- `LEAN_NUM_THREADS` gives, or as the machine has threads, with each case alone on one so that the time is its own.
   let cases := BrepBench.all

@@ -372,7 +372,9 @@ where floating point decided any of it: where the tracer was called for a pair o
 traced became an edge; where a vertex that no root gives was placed at a nearby rational that lies off one of its
 surfaces; or where vertices were moved to others by their distance (`Edge.tips`). A vertex placed at a rational that
 lies exactly on all its surfaces is the root itself, since that rational lies in the interval that isolates the root.
-STEP files and pictures give coordinates as decimals, and are approximate however their boundary was found.
+The solid does not record that an angle was rounded: `degreesExactness` tells whether `degrees` rounds an angle, and
+`Exactness.min` combines that with a report's. STEP files and pictures give coordinates as decimals, and are
+approximate however their boundary was found.
 
 ### The floating-point tracer and the tested path
 
