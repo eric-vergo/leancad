@@ -3,7 +3,7 @@
 # whether it all passed.
 #
 #   ./gate.sh                  every step below
-#   ./gate.sh --skip STEP,…    every step but these, which the summary names as not run
+#   ./gate.sh --skip STEP,…    every step but these: a partial run, which is never a pass
 #   ./gate.sh --id NAME        the logs go to /tmp/NAME-gate (default: leancad); an earlier run's are moved aside
 #
 # The steps, in this order:
@@ -24,14 +24,22 @@
 # printed: a listed failure that no longer happens fails the gate, so that its line gets removed. Any other step
 # passes only when its command does.
 #
-# The last lines are a table of the steps, each with its result, its time and its log, the steps not run, and then
-# GATE PASS or GATE FAIL. The exit status is 0 for GATE PASS, 1 for GATE FAIL, and 2 for a bad option or a bad
-# known-failures.txt.
+# The last lines are a table of the steps, each with its result, its time and its log, a "not run:" line naming the
+# steps that did not run, if any, and then one of three lines:
+#   GATE PASS                    every step ran and passed; exit status 0. Only this outcome is a pass.
+#   GATE FAIL                    a step that ran failed; exit status 1, whether or not other steps were not run.
+#   GATE INCOMPLETE, not run: …  every step that ran passed, but the steps named did not run (--skip, or a step
+#                                that needs a skipped one); exit status 3. This is not a pass.
+# A bad option or a bad known-failures.txt ends the run before any step, with exit status 2.
 set -u
-cd "$(dirname "$0")" || exit 2
-case ${1:-} in -h|--help) sed -n '2,29s/^# \{0,1\}//p' "$0"; exit;; esac
+self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0") || exit 2
+cd "$(dirname "$self")" || exit 2
 steps="kernel tolerances floats picture proofs axioms tests step-files"
 listable="tests step-files"
+
+case ${1:-} in
+  -h|--help) awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "$self"; exit 0 ;;
+esac
 py=${PYTHON:-python3}
 id=leancad
 skip=" "
@@ -70,6 +78,8 @@ logs=/tmp/$id-gate
 mkdir -p "$logs" || exit 2
 table=()
 fail=0
+passed=" "
+failed_steps=" "
 notrun=""
 
 # note STEP RESULT TIME: one row of the summary; a result that does not start with "ok" or "not run" fails the gate.
@@ -77,7 +87,11 @@ note() {
   local log=-
   [ -f "$logs/$1.log" ] && log=$logs/$1.log
   table+=("$(printf '%-11s %-44s %6s  %s' "$1" "$2" "$3" "$log")")
-  case $2 in ok*) ;; 'not run'*) notrun="$notrun $1" ;; *) fail=1 ;; esac
+  case $2 in
+    ok*) passed="$passed$1 " ;;
+    'not run'*) notrun="$notrun $1" ;;
+    *) failed_steps="$failed_steps$1 "; fail=1 ;;
+  esac
   echo "== $1: $2"
 }
 
@@ -124,9 +138,12 @@ step() {
   note "$name" "$result" "$(( $(date +%s) - t0 )) s"
 }
 
-# needs STEP OTHER: succeed unless OTHER was skipped, in which case STEP is noted as not run.
+# needs STEP OTHER: succeed unless STEP or OTHER was skipped, in which case STEP is noted as not run.
 needs() {
-  case $skip in *" $2 "*) case $skip in *" $1 "*) ;; *) note "$1" "not run (needs $2)" "" ;; esac; return 1 ;; esac
+  case $skip in
+    *" $1 "*) note "$1" "not run (--skip)" ""; return 1 ;;
+    *" $2 "*) note "$1" "not run (needs $2)" ""; return 1 ;;
+  esac
 }
 
 # check_step_files: the STEP files step, which needs Open CASCADE; without it the step fails and says how to get it.
@@ -147,6 +164,11 @@ needs axioms proofs && step axioms sh -c 'cd proofs && lake env lean --run axiom
 step tests lake exe tests "$logs/made" 1000
 needs step-files tests && step step-files check_step_files
 
+# A step with no result of its own fails the gate: a pass needs every step to have passed.
+for s in $steps; do
+  case "$passed$failed_steps $notrun " in *" $s "*) ;; *) note "$s" "no result" "" ;; esac
+done
+
 echo
 for s in $listable; do
   if [ -s "$logs/$s.unlisted" ]; then echo "$s, failures not in $known:"; sed 's/^/  /' "$logs/$s.unlisted"; fi
@@ -157,5 +179,6 @@ done
 printf '%-11s %-44s %6s  %s\n' step result time log
 printf '%s\n' "${table[@]}"
 [ -z "$notrun" ] || echo "not run:$notrun"
-if [ $fail = 0 ]; then echo "GATE PASS"; exit 0; fi
-echo "GATE FAIL"; exit 1
+if [ $fail != 0 ]; then echo "GATE FAIL"; exit 1; fi
+if [ -n "$notrun" ]; then echo "GATE INCOMPLETE, not run:$notrun"; exit 3; fi
+echo "GATE PASS"; exit 0
