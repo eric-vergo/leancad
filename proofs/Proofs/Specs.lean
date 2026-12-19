@@ -2,6 +2,7 @@ import LeanKernel
 import Proofs.Bounds
 import Proofs.Closed
 import Proofs.Fillet
+import Proofs.Space
 
 /-!
 # What each operation must do
@@ -59,8 +60,11 @@ faces, and a convex solid of flat faces. How a round or a bevel ends where it me
 
 ## Queries
 
-* `Spec.volume`: the volume reported is the volume of the solid's point set.
-* `Spec.area`: the area reported is the area of the solid's boundary.
+* `Spec.volume`: the volume reported is the volume of the solid's regularized point set.
+* `Spec.area`: the area reported is the area of the boundary of the solid's regularized point set.
+
+Both are stated in Euclidean space (`Proofs/Space.lean`), for recipes that are fit, proper, inside their boxes and
+bounded. Without one of these conditions the statement is false (`Proofs/Refuted.lean`).
 
 ## Not stated yet
 
@@ -280,11 +284,27 @@ def drafted : Prop := ∀ (s s' : Solid) (pick : Surf → Bool) (pull : P3) (lev
 
 /-! ### Queries -/
 
-/-- The volume reported is the volume of the solid's point set. -/
-def volume : Prop := ∀ (s : Solid) (r : Report), s.Fit → s.report = .ok r → r.volume.val = (MeasureTheory.volume s.body).toReal
+/-- The volume reported is the volume of the solid. Let the recipe `s` be fit, proper (`Solid.Proper`), inside its
+boxes (`Solid.Boxed`) and bounded, and let the kernel's computation of its boundary and measures, `s.report`, give
+the report `r`. Then the real number that the reported volume denotes, `r.volume.val`, is not negative, and it is
+the Lebesgue measure of the regularized point set `s.regular`, the closure of the interior of the point set.
 
-/-- The area reported is the area of the boundary of the solid's point set, without what has no volume beside it. -/
-def area : Prop := ∀ (s : Solid) (r : Report) (a : Val), s.Fit → s.report = .ok r → r.area = some a →
-  a.val = (MeasureTheory.Measure.hausdorffMeasure 2 (euclid '' frontier (closure (interior s.body)))).toReal
+The measure is an extended nonnegative real, so that an infinite volume is not read as zero. Where the kernel
+refuses, as it does for a recipe with a refused part (`Solid.no_eq_none_of_report`), nothing is claimed. The
+statement says nothing about a recipe with a surface that is not a plane, a sphere, a circular cylinder, a cone or
+a torus: no such surface is proper. -/
+def volume : Prop := ∀ (s : Solid) (r : Report), s.Fit → s.Proper → s.Boxed → Bornology.IsBounded s.points →
+  s.report = .ok r → 0 ≤ r.volume.val ∧ MeasureTheory.volume s.regular = ENNReal.ofReal r.volume.val
+
+/-- The area reported is the area of the solid's boundary. Let the recipe `s` be fit, proper (`Solid.Proper`),
+inside its boxes (`Solid.Boxed`) and bounded, and let the kernel's report `r` hold an area `a`. Then the real number
+that `a` denotes is not negative, and it is the measure of the boundary (`frontier`) of the regularized point set
+`s.regular` in the two-dimensional Hausdorff measure `μHE[2]`, which Mathlib scales so that it is the area on a
+plane of Euclidean space.
+
+The measure is an extended nonnegative real. Nothing is claimed where the kernel refuses or reports no area, or
+about a recipe with a surface that is not proper. -/
+def area : Prop := ∀ (s : Solid) (r : Report) (a : Val), s.Fit → s.Proper → s.Boxed → Bornology.IsBounded s.points →
+  s.report = .ok r → r.area = some a → 0 ≤ a.val ∧ μHE[2] (frontier s.regular) = ENNReal.ofReal a.val
 
 end LeanKernel.Spec
