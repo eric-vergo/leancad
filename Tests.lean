@@ -198,6 +198,12 @@ def wrong (c : BrepBench.Case) : Option String :=
     | [] => none
     | l => some (", ".intercalate l)
 
+/-- `sliver` is `q √2 - p` for a fraction `p / q` just below `√2`, with `q` near `10 ^ 153`. It is positive, and no
+enclosure that `Val.enclose` gives of it tells it from zero. -/
+def sliver : Surd :=
+  let (p, q) := (List.range 200).foldl (fun (p, q) _ => (3 * p + 4 * q, 2 * p + 3 * q)) ((1 : Int), (1 : Int))
+  Surd.ofRat q * root 2 - Surd.ofRat p
+
 /-- Quantities that are exactly zero, and some that only come close to it. -/
 def zeroChecks : List (String × Bool) :=
   let acos := Val.acos
@@ -212,7 +218,11 @@ def zeroChecks : List (String × Bool) :=
    -- Two relations, `cos 2a = 2cos²a - 1` for `acos(1/3)` and for `acos(3/5)`, one multiplied by a number as long as
    -- `tan 2°`. The integers they scale to are far too large to raise a rotation to, but the relations themselves are not.
    ("two relations in long parts", (long * (acos (ratio 7 25) + 2 * acos (ratio 3 5) - Val.pi) + 2 * acos (ratio 1 3) + acos (ratio 7 9) - Val.pi).isZero),
-   ("and not where one is all but so", !(long * (acos (ratio 7 25) + 2 * acos (ratio 3 5) - Val.pi) + 2 * acos (ratio 1 3) + acos (Surd.ofRat (7 / 9 + mkRat 1 (10 ^ 60))) - Val.pi).isZero)]
+   ("and not where one is all but so", !(long * (acos (ratio 7 25) + 2 * acos (ratio 3 5) - Val.pi) + 2 * acos (ratio 1 3) + acos (Surd.ofRat (7 / 9 + mkRat 1 (10 ^ 60))) - Val.pi).isZero),
+   -- A sign is told by an enclosure, or as zero by `isZero`, and is not told otherwise.
+   ("the sign of nothing told by isZero", (acos (ratio 7 25) + 2 * acos (ratio 3 5) - Val.pi).sign? == some 0),
+   ("the sign of a small number", (Val.ofSurd (Surd.ofRat (mkRat (-1) (10 ^ 60)))).sign? == some (-1)),
+   ("no sign told for a sliver", (Val.ofSurd sliver).sign? == none)]
 
 /-- Exact numbers that are equal, however they were computed. -/
 def surdChecks : List (String × Bool) :=
@@ -419,7 +429,8 @@ def refusals : List (String × Res Solid) :=
    ("a foot rounded higher than its step", filleted (b 0 0 0 20 10 5 ∪ b 0 0 5 10 10 6) (fun p => p.x == 10 && p.z == 5) 3),
    ("a round of a radius below nothing", filleted (b 0 0 0 10 10 10) (fun _ => true) (-1)),
    ("an edge cut back past its face's other end", bevelled (b 0 0 0 4 10 10) (fun p => p.x == 0 && p.z == 10) (fun _ => false) (.two 6 6)),
-   ("a solid that turns in, its edges all cut back", chamferAll (extrude [(0, 0), (20, 0), (20, 5), (5, 5), (5, 15), (0, 15)] 0 4) 1 false)]
+   ("a solid that turns in, its edges all cut back", chamferAll (extrude [(0, 0), (20, 0), (20, 5), (5, 5), (5, 15), (0, 15)] 0 4) 1 false),
+   ("a slab too thin for the way its faces run to be told", .ok (block (vec 0 0 0) (vec sliver 1 1)))]
 
 /-- The errors the kernel gives for what it does not support yet. These are counted, and are not failures. -/
 def known : List String := [
