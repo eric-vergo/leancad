@@ -1,10 +1,18 @@
 #!/bin/bash
-# Run on this machine what CI runs (.github/workflows/ci.yml), with all 1000 random pairs of the tests, and say
-# whether it all passed.
+# Run on this machine the checks of upstream's CI (.github/workflows/ci.yml), with all 1000 random pairs of the
+# tests, and say whether they all passed.
 #
 #   ./gate.sh                  every step below
 #   ./gate.sh --skip STEP,…    every step but these: a partial run, which is never a pass
 #   ./gate.sh --id NAME        the logs go to /tmp/NAME-gate (default: leancad); an earlier run's are moved aside
+#
+# Of CI's jobs, the gate runs "kernel and proofs" (proofs) and "leancad's own tests" (tests), every check of each,
+# with 1000 random pairs where CI runs 100; it does not install Open CASCADE, as CI does, but uses the interpreter in
+# PYTHON. It does not run "brep-bench" (bench), nor "results page" (page), which only publishes what bench measured.
+# bench checks out the external brep-bench repository at the head of its main branch, builds its tools with Rust and
+# runs every case of the bench, with a time limit of three hours; CI runs it on pushes to main and by hand, never on
+# a pull request. Its result depends on that repository as it is on the day as much as on this commit, and upstream
+# judges a pull request without it.
 #
 # The steps, in this order:
 #   kernel      lake build: the kernel, its program and the sponge example
@@ -14,9 +22,11 @@
 #   proofs      lake build in proofs/, with Mathlib as it is already built
 #   axioms      lake env lean --run axioms.lean in proofs/: nothing rests on more than the standard axioms
 #   tests       lake exe tests with all 1000 random pairs (CI runs 100); the STEP files go to the logs folder
-#   step-files  .github/step.py on those STEP files; it needs Open CASCADE (python3 -m pip install cadquery-ocp)
+#   step-files  .github/step.py on those STEP files; it needs Open CASCADE, the Python module OCP
 # Every step runs whatever the steps before it gave, except axioms without proofs and step-files without tests.
-# The Python scripts run with PYTHON (default python3). LEAN_NUM_THREADS, if set, is how many workers the tests use.
+# The Python scripts run with the interpreter in PYTHON (default python3); step-files expects it to be that of a
+# pinned environment that has OCP (the package cadquery-ocp). LEAN_NUM_THREADS, if set, is how many workers the
+# tests use.
 #
 # known-failures.txt lists the failures the gate accepts, as lines "STEP LINE", where LINE is a FAILED line that the
 # step prints, exactly, each line once. Only tests and step-files print such lines. Such a step passes when it ran to
@@ -158,10 +168,11 @@ needs() {
   esac
 }
 
-# check_step_files: the STEP files step, which needs Open CASCADE; without it the step fails and says how to get it.
+# check_step_files: the STEP files step, which needs Open CASCADE; without it the step fails and says what it needs.
 check_step_files() {
   if ! "$py" -c 'import OCP' 2>/dev/null; then
-    echo "Open CASCADE is not installed for $py: python3 -m pip install cadquery-ocp, set PYTHON, or --skip step-files"
+    echo "Open CASCADE (the Python module OCP) is not available to $py: set PYTHON to the interpreter of a pinned"
+    echo "environment that has the package cadquery-ocp, or --skip step-files (a partial run, never a pass)"
     return 3
   fi
   "$py" .github/step.py "$logs/made"
