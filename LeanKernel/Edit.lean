@@ -456,19 +456,34 @@ def Corner.spans (c : Corner) (solid : Solid) (p : P3) : List P3 :=
     | .error _ => [p]
   | _, _, _ => [p]
 
-/-- `c.fits before after a b` refuses where an edge's new shape reaches one of its two faces nowhere along the edge. That is
-the case if, at every point of the line along which the shape should meet that face (`Corner.spans`), there was no solid,
-or the change at another edge leaves no solid from there on, toward the other of the two cross-section points or, at a
-concave edge, toward the edge, now filled. Where the line crosses a hole, the shape runs across the hole's mouth and is
-bounded by the face on either side of it. -/
+/-- `c.fits before after a b` refuses where an edge's new shape, which meets its first face at `a` and its second at `b`,
+reaches one of its two faces nowhere along the edge. That is the case if, at every point of the line along which the
+shape should meet that face (`Corner.spans`), there was no solid, or the change at another edge leaves no solid from there
+on, toward the other of the two cross-section points or, at a concave edge, toward the edge, now filled. It is also the
+case where the face ended before the shape reached it, so that the shape only meets the surface the face lies on: there
+a step along the face's cross-section toward the edge, and then into the solid, leaves it, or then out of it, stays in.
+Where the line crosses a hole, the shape runs across the hole's mouth and is bounded by the face on either side of it. -/
 def Corner.fits (c : Corner) (before after : Solid) (a b : P2) : Res Unit := do
   let (o, i, n) := c.frame
   let at_ := fun (q : P2) => o + i.smul q.1 + n.smul q.2
+  let in3 := fun (q : P2) => i.smul q.1 + n.smul q.2
   let none_ := vec 0 0 0
-  for (p, q) in [(at_ a, at_ b), (at_ b, at_ a)] do
-    let q := if c.convex then q else at_ c.at_
+  for (x, s, y) in [(a, c.first, b), (b, c.second, a)] do
+    let (p, q) := (at_ x, if c.convex then at_ y else at_ c.at_)
+    -- The face's outward normal at `x`, which on a curved face points the way it does at the edge, and the step along
+    -- the cross-section toward the edge: `x + ε t + ε² bend` stays on it, as on an arc about `m`, with `|t| = |x - m|`.
+    let (out, t, bend) : P2 × P2 × P2 := match s.centre with
+      | none => (s.out, s.into, (0, 0))
+      | some m =>
+        let w := (x.1 - m.1, x.2 - m.2)
+        let out := if (dot2 s.out (c.at_.1 - m.1, c.at_.2 - m.2)).sign < 0 then (-w.1, -w.2) else w
+        let t := if (dot2 (-w.2, w.1) (c.at_.1 - x.1, c.at_.2 - x.2)).sign < 0 then (w.2, -w.1) else (-w.2, w.1)
+        (out, t, (-w.1 * Surd.ofRat (1 / 2), -w.2 * Surd.ofRat (1 / 2)))
+    let t := if x == c.at_ then (0, 0) else if s.centre.isNone then (-t.1, -t.2) else t
+    let onFace := fun (p' : P3) (k : Surd) => Surf.along p' (in3 t) (in3 (bend.1 + out.1 * k, bend.2 + out.2 * k))
     if (c.spans before p).all fun p' =>
-        before.without (Surf.along p' none_ none_) || after.without (Surf.along p' (q - p) none_) then
+        before.without (Surf.along p' none_ none_) || after.without (Surf.along p' (q - p) none_) ||
+          before.without (onFace p' (-1)) || without.within before (onFace p' 1) then
       throw s!"an edge worked wider than its faces, at {p}"
 
 /-- `s.bevelledEach bevels first` chamfers, for each `(b, pick)` in `bevels`, the edges that `pick` selects by `b`,
