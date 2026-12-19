@@ -36,8 +36,8 @@ The kernel's answers are computed by running the kernel inside Lean's proof chec
 * `LeanKernel.Anchor.unitBlock_volume`, `LeanKernel.Anchor.drilled_volume`: what `Spec.volume`
   says of the two parts is true.
 * `LeanKernel.Spec.notDegenerate_holds`: the statement `Spec.notDegenerate`.
-* `LeanKernel.Anchor.unitBlock_placed`, `LeanKernel.Anchor.drilled_placed`: the kernel places the
-  two parts by a square frame.
+* `LeanKernel.Anchor.unitBlock_placed`, `LeanKernel.Anchor.drilled_placed`: the two parts, with a
+  square frame, meet the conditions of `Spec.placedSimilar`.
 
 ## Tags
 
@@ -98,6 +98,18 @@ private theorem pt_vec (a : Surd) : Spec.pt (vec a a a) = fun _ => a.val := by
 private theorem setOf_between (a b : R3) : {x : R3 | ∀ i, a i ≤ x i ∧ x i ≤ b i} = Icc a b := by
   ext x
   simp only [mem_ofPred_eq, mem_Icc, Pi.le_def, forall_and]
+
+/-- A computation whose result, read as an option, holds a value gives that value. -/
+private theorem exists_ok {ε α : Type} {x : Except ε α} (h : x.toOption.isSome = true) :
+    ∃ a, x = .ok a := by
+  cases x with
+  | error _ => simp [Except.toOption] at h
+  | ok a => exact ⟨a, rfl⟩
+
+/-- The numbers of the square frame by which the two parts are placed are fit. -/
+private theorem frame_fit : (vec 1 2 3 : P3).Fit ∧ (vec 0 2 0 : P3).Fit ∧
+    (vec (-2) 0 0 : P3).Fit ∧ (vec 0 0 2 : P3).Fit :=
+  ⟨by fit, by fit, by fit, by fit⟩
 
 /-! ### The unit block -/
 
@@ -161,12 +173,13 @@ theorem unitBlock_volume (r : Report) (h : unitBlock.report = .ok r) :
   rw [hv', volume_unitBlock]
   simp
 
-/-- The kernel places the unit block by a square frame, so the conditions of `Spec.placedSimilar`
-can be met. -/
-theorem unitBlock_placed :
-    (unitBlock.placed (vec 1 2 3) (vec 0 2 0) (vec (-2) 0 0) (vec 0 0 2)).toOption.isSome =
-      true := by
-  decide +kernel
+/-- The unit block, with a square frame, meets the conditions of `Spec.placedSimilar`: the numbers
+of the block and of the frame are fit, and the kernel places the block by the frame. -/
+theorem unitBlock_placed : unitBlock.Fit ∧ (vec 1 2 3 : P3).Fit ∧ (vec 0 2 0 : P3).Fit ∧
+    (vec (-2) 0 0 : P3).Fit ∧ (vec 0 0 2 : P3).Fit ∧
+    ∃ s', unitBlock.placed (vec 1 2 3) (vec 0 2 0) (vec (-2) 0 0) (vec 0 0 2) = .ok s' :=
+  ⟨unitBlock_fit, frame_fit.1, frame_fit.2.1, frame_fit.2.2.1, frame_fit.2.2.2,
+    exists_ok (by decide +kernel)⟩
 
 /-! ### A block with a ball removed -/
 
@@ -270,10 +283,14 @@ theorem drilled_meets : drilled.Fit ∧ drilled.Proper ∧ drilled.Boxed ∧
     push_cast
     ring
 
-/-- The kernel places the block with a ball removed by a square frame. -/
-theorem drilled_placed :
-    (drilled.placed (vec 1 2 3) (vec 0 2 0) (vec (-2) 0 0) (vec 0 0 2)).toOption.isSome = true := by
-  decide +kernel
+/-- The block with a ball removed, with a square frame, meets the conditions of
+`Spec.placedSimilar`: the numbers of the recipe and of the frame are fit, and the kernel places
+the recipe by the frame. -/
+theorem drilled_placed : drilled.Fit ∧ (vec 1 2 3 : P3).Fit ∧ (vec 0 2 0 : P3).Fit ∧
+    (vec (-2) 0 0 : P3).Fit ∧ (vec 0 0 2 : P3).Fit ∧
+    ∃ s', drilled.placed (vec 1 2 3) (vec 0 2 0) (vec (-2) 0 0) (vec 0 0 2) = .ok s' :=
+  ⟨drilled_fit, frame_fit.1, frame_fit.2.1, frame_fit.2.2.1, frame_fit.2.2.2,
+    exists_ok (by decide +kernel)⟩
 
 /-- What `Spec.volume` says of the block with a ball removed is true. -/
 theorem drilled_volume (r : Report) (h : drilled.report = .ok r) :
