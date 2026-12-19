@@ -1232,6 +1232,8 @@ structure Report where
   faces : List (String × Int)
   edges : Nat
   vertices : Nat
+  /-- How the volume, the area and the counts were obtained from the recipe (`Brep.exactness`). -/
+  exactness : Exactness
 
 def Brep.measure (b : Brep) : Res Report := do
   if !b.closed then throw "the boundary found does not close"
@@ -1244,7 +1246,7 @@ def Brep.measure (b : Brep) : Res Report := do
     let n : Int := (parts.filter (·.1 = k)).foldl (fun n p => n + p.2.parts) 0
     if n = 0 then none else some (k, n)
   return ⟨Val.sum (parts.map fun p => third p.2), (parts.mapM fun (p : String × Face.Part) => p.2.area).map Val.sum, kinds,
-    b.edges.length, (b.vertices faces).length⟩
+    b.edges.length, (b.vertices faces).length, b.exactness⟩
 
 /-- The measures of the recipe `s`. -/
 def Solid.report (s : Solid) : Res Report := do (← Brep.make s).measure

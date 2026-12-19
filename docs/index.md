@@ -366,6 +366,14 @@ halves, quarters and so on, are exact. Any other angle, such as 20° or 50°, is
 10⁻¹⁶ whose cosine and sine are both rational (`degrees`). Everything after that is exact for the rounded angle, and the
 formulas in `BrepBench/` use the same rounding.
 
+Each report says how its measures were obtained (`Report.exactness`, which is `Brep.exactness`), and the `kernel`
+program prints it as `exactness`. It is `exact` where exact arithmetic alone decided the boundary. It is `approximate`
+where floating point decided any of it: where the tracer was called for a pair of surfaces, whether or not anything it
+traced became an edge; where a vertex that no root gives was placed at a nearby rational that lies off one of its
+surfaces; or where vertices were moved to others by their distance (`Edge.tips`). A vertex placed at a rational that
+lies exactly on all its surfaces is the root itself, since that rational lies in the interval that isolates the root.
+STEP files and pictures give coordinates as decimals, and are approximate however their boundary was found.
+
 ### The floating-point tracer and the tested path
 
 This is the state, as of 2026-12-17, of taking the tracer (`traced`, called from `Brep.lean`) off the path that the

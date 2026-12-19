@@ -368,6 +368,20 @@ def handChecks : List (String × Res Solid × Val) :=
    ("a cone that widens", .ok (frustum (at_ 0 0 0) (at_ 0 0 3) 1 2), n 7 * π),
    ("a cone that does neither", .ok (frustum (at_ 0 0 0) (at_ 0 0 3) 2 2), n 12 * π)]
 
+/-! ### How exact the measures are -/
+
+/-- Solids, with how their boundaries are found and so how their measures are (`Exactness`). The second has vertices
+that no root expressible with square roots gives, but each is placed exactly on its surfaces. The third has such a
+vertex that is not. The fourth calls the tracer, though nothing it traces becomes an edge, and the last keeps traced
+edges, so that it is not measured. -/
+def exactnessChecks : List (String × Res Solid × Exactness) :=
+  [("a block less a ball", .ok (block (vec 0 0 0) (vec 4 4 4) \ ball (vec 4 4 4) 2), .exact),
+   ("two cylinders crossing skew", BrepBench.boolean.skew_cylinders_united.solid (), .exact),
+   ("an elbow tighter than its tube", BrepBench.boolean.elbow_tighter_than_its_tube.solid (), .approximate),
+   ("two linked tori", BrepBench.boolean.linked_tori.solid (), .approximate),
+   ("a ring less a rod through its tube", .ok (ring (vec 0 0 0) (vec 0 0 1) 3 1 \ Solid.cylinder (vec 3 0 (-5)) (vec 3 0 5) (ratio 1 2)),
+     .approximate)]
+
 /-- Inputs that are not valid solids, or are not supported. Each must be refused, with no value given for it. -/
 def refusals : List (String × Res Solid) :=
   let tall := c 0 0 0 0 0 10 5
@@ -538,6 +552,13 @@ def main (args : List String) : IO UInt32 := do
       say s!"FAILED two skew bars are between {lo.floor} and {hi.ceil}"
   | none => failed := failed + 1; say "FAILED two skew bars are in no box"
   say s!"{handChecks.length} volumes worked out by hand, {refusals.length} refusals{← took}"
+  for (name, s, want) in exactnessChecks do
+    let brep := (s.bind Brep.make).map (·.exactness)
+    let report := (s.bind report).map (·.exactness)
+    if brep.toOption != some want || report.toOption.any (· != want) then
+      failed := failed + 1
+      say s!"FAILED {name}: found {brep.toOption}, measured {report.toOption}, not {want}"
+  say s!"{exactnessChecks.length} solids checked for how exact they are{← took}"
   -- Each case is printed as it finishes, with how long it took, so that slow ones stand out. We use as many workers as
   -- `LEAN_NUM_THREADS` gives, or as the machine has threads, with each case alone on one so that the time is its own.
   let cases := BrepBench.all

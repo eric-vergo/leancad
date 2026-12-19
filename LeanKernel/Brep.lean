@@ -15,6 +15,7 @@ point an arbitrarily small step off the edge, from the signs of exact jets.
 
 * `Use`: how an edge bounds a face.
 * `Edge`: a segment of an intersection curve, with the faces it bounds.
+* `Exactness`: how a value that the kernel reports was obtained.
 * `Brep`: a boundary, given by its surfaces, its edges and its faces with no edges.
 * `Brep.make`: the boundary of a recipe, or the reason it is refused.
 * `Brep.closed`: whether every edge has as many faces on one side as on the other.
@@ -45,11 +46,35 @@ structure Edge where
   tips : Option (P3 × P3) := none
 deriving Repr, Inhabited
 
+/-- How a value that the kernel reports was obtained, from the most exact kind to the least. -/
+inductive Exactness where
+  /-- By exact arithmetic alone, from the numbers of the recipe. -/
+  | exact
+  /-- By exact arithmetic from numbers rounded on purpose to nearby rationals, as an angle in degrees that square roots
+  do not express is by `degrees`. It is exact for a solid near the one described. -/
+  | rounded
+  /-- With floating point in some part of it: along a curve traced in floating point, or where vertices were told apart
+  by their distance (`Tol.corner`). No bound on its error is known. -/
+  | approximate
+deriving BEq, DecidableEq, Repr, Inhabited
+
+instance : ToString Exactness := ⟨fun | .exact => "exact" | .rounded => "rounded" | .approximate => "approximate"⟩
+
+/-- `a.min b` is the less exact of `a` and `b`, which is how exact a value obtained from both is. -/
+def Exactness.min : Exactness → Exactness → Exactness
+  | .approximate, _ | _, .approximate => .approximate
+  | .rounded, _ | _, .rounded => .rounded
+  | .exact, .exact => .exact
+
 structure Brep where
   surfs : List Surf
   edges : List Edge
   /-- The whole surfaces that are faces with no edges, such as spheres and tori. -/
   whole : List (Nat × Bool)
+  /-- How the boundary was found. It is `approximate` where floating point decided any part of it: where a curve was
+  traced, whether or not any of it became an edge, where a vertex that no root gives was placed at a nearby rational
+  off one of its surfaces, and where vertices were moved to others by their distance (`settled`, `Edge.tips`). -/
+  exactness : Exactness
 deriving Repr, Inhabited
 
 /-- `insertBy lt x l` inserts `x` into the list `l`, sorted by the exact comparison `lt`, keeping equal elements
@@ -649,15 +674,17 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
       | [] => return ([], [])
 
 /-- `curvesOf tab rule a b` is the list of intersection curves of the surfaces `a` and `b`, in the places where the
-sides of both can matter. The curves depend on `a` and `b` alone: `tab` and `rule` are not read. -/
-def curvesOf (_tab : List Surf) (_rule : Rule) (a b : Surf × List Place) : Res (List (Curve × List Surf × List Place)) := do
+sides of both can matter. The curves depend on `a` and `b` alone: `tab` and `rule` are not read. It also gives whether
+they were traced in floating point (`traced`), which holds even where nothing was found. -/
+def curvesOf (_tab : List Surf) (_rule : Rule) (a b : Surf × List Place) :
+    Res (List (Curve × List Surf × List Place) × Bool) := do
   let places := (a.2.flatMap fun p => b.2.filterMap p.meet).filter fun p => !p.flat &&
     [a.1, b.1].all fun s =>
       -- No part of a surface lies in a box that is entirely inside or entirely outside it.
       p.box.all (fun b => (s.sideIv b.ivs).isNone) && match s with
         | .plane n d => p.opens n d
         | _ => true
-  if places.isEmpty then return []
+  if places.isEmpty then return ([], false)
   let found := crossings a.1 b.1
   match found with
   | .ok (some l) =>
@@ -666,7 +693,7 @@ def curvesOf (_tab : List Surf) (_rule : Rule) (a b : Surf × List Place) : Res 
     let all := flats.filterMap id
     -- In one plane, circles are split by each other's spheres.
     let rounds := l.filterMap fun | .circle c _ _ _ r2 => some (Surf.sphere c r2) | _ => none
-    return (l.zip flats).map fun (g, own) => match own with
+    return ((l.zip flats).map fun (g, own) => match own with
       | none =>
         -- Lines are split by each other, where they intersect.
         let across := l.filterMap fun h => match g, h with
@@ -676,24 +703,25 @@ def curvesOf (_tab : List Surf) (_rule : Rule) (a b : Surf × List Place) : Res 
           | _, _ => none
         (g, across, places)
       | some own => (g, all.filter (fun p => (p.same own).isNone) ++
-          (if all.all fun p => (p.same own).isSome then rounds.filter fun b => (g.meets b).toOption.any (·.isSome) else []), places)
+          (if all.all fun p => (p.same own).isSome then rounds.filter fun b => (g.meets b).toOption.any (·.isSome) else []), places),
+      false)
   | _ =>
     let why := match found with
       | .error e => e
       | _ => "they cross in no line, circle or ellipse"
     let places := places.filter fun p => !p.bare
-    if places.isEmpty then return []
+    if places.isEmpty then return ([], false)
     -- Tracing a spheroid's parallel is not shown to find all of it, and finding nothing does not mean nothing is
     -- there.
     if [a.1, b.1].any (· matches .husk .. | .plate .. | .eave .. | .bead .. | .spun .. | .lathe ..) then throw s!"{a.1.told} and {b.1.told}: where they cross is not told"
     -- A cylinder and a quadric, or a cone and a sphere, meet in a curve that is represented exactly.
     match (Surf.crossed a.1 b.1).map (a.1, b.1, ·) <|> (Surf.crossed b.1 a.1).map (b.1, a.1, ·) with
-    | .ok (s, t, al) => return [(.crossed s t al, [], places)]
+    | .ok (s, t, al) => return ([(.crossed s t al, [], places)], false)
     | .error _ =>
     match places.mapM (·.box) with
     | some (box :: rest) =>
       let arcs := traced a.1 b.1 (rest.foldl Box.join box)
-      return (arcs.filter fun g => (box :: rest).any fun b => (b.meet g.box).isSome).map fun g => (.traced g, [], places)
+      return ((arcs.filter fun g => (box :: rest).any fun b => (b.meet g.box).isSome).map fun g => (.traced g, [], places), true)
     | _ => throw s!"{a.1.told} and {b.1.told}: {why}"
 
 def pairs {α : Type} : List α → List (α × α)
@@ -846,7 +874,8 @@ def healed : Nat → List Edge → List Edge
 def makeAs (solid : Solid) : Res Brep := do
   let (tab, rule) := solid.number (some ⟨none, []⟩) []
   let surfs := tab.map (·.1)
-  let curves := (← ((pairs tab).map fun (a, b) => Task.spawn fun _ => curvesOf surfs rule a b).mapM Task.get).flatten
+  let met ← ((pairs tab).map fun (a, b) => Task.spawn fun _ => curvesOf surfs rule a b).mapM Task.get
+  let curves := (met.map (·.1)).flatten
   -- We keep each curve once. Their enclosures usually show that two curves are distinct.
   let curves := (curves.map fun g => let k := g.1.key; ((k, k.2.map (Iv.ofSurd ·)), g)).foldl (init := []) fun acc (k, g) =>
     let same := fun (j : (Option Arc × List Surd) × List Iv) => (j.2.zip k.2).all (fun (a, b) => (a - b).hasZero) && j.1 == k.1
@@ -865,7 +894,12 @@ def makeAs (solid : Solid) : Res Brep := do
   let edges := if many.isEmpty then edges else healed edges.length edges
   let bare := surfs.zipIdx.filter fun (_, i) => !edges.any fun e => e.uses.any (·.surf = i)
   let whole ← bare.filterMapM fun (s, i) => do return (← wholeAt surfs rule i s).map (i, ·)
-  return ⟨surfs, edges, whole⟩
+  -- A vertex that no root gives is placed at a nearby rational, within the interval that isolates its root. It is
+  -- exact where it lies on every surface through it, as it then is that root. Otherwise, or where floats moved it
+  -- (`settled`), the boundary is approximate.
+  let rough := found.any fun (_, l) => l.any fun (p, on) => on.isEmpty || on.any fun s => !(s.poly p).isZero
+  let floats := met.any (·.2) || rough || edges.any fun e => e.curve matches .traced _ || e.tips.isSome
+  return ⟨surfs, edges, whole, if floats then .approximate else .exact⟩
 
 /-- `binade size` is the power of two `k` with `k ≤ size < 2k`. -/
 def binade (size : Rat) : Rat :=
@@ -902,7 +936,7 @@ def make (s : Solid) : Res Brep := do
   return ⟨← b.surfs.mapM surf,
     ← b.edges.mapM fun e => do
       return { e with curve := ← curve e.curve, tips := e.tips.map fun (p, q) => (up p, up q) },
-    b.whole⟩
+    b.whole, b.exactness⟩
 
 /-- `b.closed` is whether every edge of `b` has as many faces on one side as on the other. -/
 def closed (b : Brep) : Bool :=
