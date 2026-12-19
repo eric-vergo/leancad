@@ -155,8 +155,8 @@ def placed (s : Solid) (o i j k : P3) : Res Solid := do
     (⟨(x.lo, y.lo, z.lo), (x.hi, y.hi, z.hi)⟩ : Box)
   s.mapped (fun s => .ok (s.placed o i j k l2 l, false)) box
 
-/-- `r.scaledBy k` is the refusal `r` about a solid scaled by `1 / k`, made about the solid itself: its surfaces and points
-scaled by `k`, which is positive. Its numbers and measures are left out, since what they measure is not known. -/
+/-- `r.scaledBy k` is the refusal `r` about a solid scaled by `1 / k`, made about the solid itself: its surfaces and
+points scaled by `k`, which is positive. Its numbers and measures are left out, since what they measure is not known. -/
 def _root_.LeanKernel.Refusal.scaledBy (r : Refusal) (k : Surd) : Refusal :=
   { r with operands := r.operands.filterMap fun
     | .surf s => some (.surf (s.placed (vec 0 0 0) (vec k 0 0) (vec 0 k 0) (vec 0 0 k) (k * k) k))

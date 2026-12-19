@@ -72,7 +72,7 @@ structure Refusal where
   why : String
   /-- What the refusal is about, where the kernel has it at hand. -/
   operands : List Refusal.Operand := []
-deriving BEq, Repr, Inhabited
+deriving Repr, Inhabited
 
 namespace Refusal
 

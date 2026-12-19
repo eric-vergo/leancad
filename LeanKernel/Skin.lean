@@ -221,8 +221,8 @@ def slab (f : Face) (loops : List (List Coedge)) (t : Surd) (inward : Bool) : Re
     turned c a t' along all
   | .cyl c a _ | .cone c a _ => turned c a t' along all
   | .quad .. | .husk .. =>
-    if !all.isEmpty then refuse .unsupported s!"a part of a {f.surf.kind}'s face moved along its normals is not done"
-    let some moved ← Solid.Surf.out f.surf t' | refuse .invalid "a face moved in to nothing"
+    if !all.isEmpty then refuse .unsupported s!"a part of a {f.surf.kind}'s face moved along its normals is not done" [.surf f.surf]
+    let some moved ← Solid.Surf.out f.surf t' | refuse .invalid "a face moved in to nothing" [.surf f.surf]
     let (lo, hi) := if along then (f.surf, moved) else (moved, f.surf)
     let box ← match hi with
       | .husk c u _ w long s => pure (Surf.huskBox c u w long s)
@@ -231,7 +231,7 @@ def slab (f : Face) (loops : List (List Coedge)) (t : Surd) (inward : Bool) : Re
         let some (c, u, _, w, long) ← Surf.spheroid? s | refuse .unsupported "a surface without end"
         pure (Surf.huskBox c u w long 0)
     return prim [(hi, false), (lo, true)] (some box)
-  | _ => refuse .unsupported s!"a {f.surf.kind}'s face moved along its normals is none of these surfaces"
+  | _ => refuse .unsupported s!"a {f.surf.kind}'s face moved along its normals is none of these surfaces" [.surf f.surf]
 where
   /-- A face of revolution bounded by circles about its axis, either full or between two of its sections. -/
   turned (c a : P3) (t' : Surd) (along : Bool) (all : List Coedge) : Res Solid := do
@@ -268,7 +268,7 @@ where
           let cap := between [if d.2.sign > 0 then (e, o) else (o, e)] [(.sphere (vec 0 0 o.2) (t' * t'), false)] [o] t' 
           pure (s ∪ cap)
       | _, [p, q] => turnedSlab f.surf p q t'
-      | _, _ => refuse .unsupported s!"a {f.surf.kind}'s face between no two circles about its axis"
+      | _, _ => refuse .unsupported s!"a {f.surf.kind}'s face between no two circles about its axis" [.surf f.surf]
     limit (← whole.onAxis c a) rest all
   /-- The solid `s` restricted to between two sections, where the face does not go all the way round. -/
   limit (s : Solid) (rest all : List Coedge) : Res Solid := do

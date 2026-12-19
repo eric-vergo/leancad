@@ -106,7 +106,7 @@ def halfSpace (n : P3) (d : Surd) : Solid := prim [(.plane n d, false)] none
 
 /-- `block lo hi` is the block between the opposite corners `lo` and `hi`. -/
 def block (lo hi : P3) : Solid :=
-  if (hi - lo).x.isZero || (hi - lo).y.isZero || (hi - lo).z.isZero then refused ⟨.invalid, "a block with a side of no length", []⟩ else
+  if (hi - lo).x.isZero || (hi - lo).y.isZero || (hi - lo).z.isZero then refused ⟨.invalid, "a block with a side of no length", [.point lo, .point hi]⟩ else
   prim [(.plane (vec 1 0 0) hi.x, false), (.plane (vec 0 1 0) hi.y, false), (.plane (vec 0 0 1) hi.z, false),
     (.plane (vec (-1) 0 0) (-lo.x), false), (.plane (vec 0 (-1) 0) (-lo.y), false),
     (.plane (vec 0 0 (-1)) (-lo.z), false)] (some ((Box.point lo).join (Box.point hi)))
@@ -128,7 +128,7 @@ def ball (c : P3) (r : Surd) : Solid :=
 /-- `cylinder p q r` is the cylinder of radius `r` from `p` to `q`. -/
 def cylinder (p q : P3) (r : Surd) : Solid :=
   let a := q - p
-  if r.sign ≤ 0 || a.isZero then refused ⟨.invalid, "a cylinder with no radius or no length", []⟩ else
+  if r.sign ≤ 0 || a.isZero then refused ⟨.invalid, "a cylinder with no radius or no length", [.point p, .point q, .number r]⟩ else
   prim [(.cyl p a (r * r), false), (.plane a (a.dot q), false), (.plane (-a) (-(a.dot p)), false)]
     (some (tubeBox p q a r))
 
@@ -136,7 +136,7 @@ def cylinder (p q : P3) (r : Surd) : Solid :=
 def frustum (p q : P3) (r s : Surd) : Solid :=
   if r == s then cylinder p q r else
   let (p, q, r, s) := if r.lt s then (q, p, s, r) else (p, q, r, s)
-  if s.sign < 0 || (q - p).isZero then refused ⟨.invalid, "a cone with a radius below nothing, or no length", []⟩ else
+  if s.sign < 0 || (q - p).isZero then refused ⟨.invalid, "a cone with a radius below nothing, or no length", [.point p, .point q, .number r, .number s]⟩ else
   let a := q - p
   let tip := p + a.smul (r / (r - s))
   prim [(.cone tip (-a) ((r - s) * (r - s) / a.dot a), false), (.plane a (a.dot q), false),
@@ -144,7 +144,7 @@ def frustum (p q : P3) (r s : Surd) : Solid :=
     (some (tubeBox p q a r))
 
 def ring (c a : P3) (R r : Surd) : Solid :=
-  if r.sign ≤ 0 || R.isZero || a.isZero then refused ⟨.invalid, "a ring with no radius or no axis", []⟩ else
+  if r.sign ≤ 0 || R.isZero || a.isZero then refused ⟨.invalid, "a ring with no radius or no axis", [.point c, .number R, .number r]⟩ else
   -- With its centre circle past the axis, a lemon reaches furthest at its tips, on the axis.
   let reach := if R.sign < 0 then (Iv.sqrtOfSquare (.ofSurd (r * r - R * R))).hi else up (R + r)
   prim [(.torus c a R r, false)] (some ((Box.point c).grow reach))
@@ -152,7 +152,7 @@ def ring (c a : P3) (R r : Surd) : Solid :=
 /-- `quadric p q s lo hi` is the set of points with `ρ² ≤ p + q z + s z²` about the z axis, between the heights
 `lo` and `hi`. -/
 def quadric (p q s lo hi : Surd) : Solid :=
-  if (hi - lo).isZero then refused ⟨.invalid, "a quadric of no height", []⟩ else
+  if (hi - lo).isZero then refused ⟨.invalid, "a quadric of no height", [.number lo, .number hi]⟩ else
   let rho2 := fun (z : Surd) => (Iv.ofSurd (p + q * z + s * z * z)).hi
   -- The solid is widest at an end or, where it narrows towards both ends, in the middle.
   let mid := if s.sign < 0 then rho2 (-(q / (2 * s))) else 0
@@ -165,7 +165,7 @@ def quadric (p q s lo hi : Surd) : Solid :=
 /-- `ellipticCylinder a b lo hi` is the ellipse with semi-axes `a` along x and `b` along y, extruded from `lo` up to
 `hi`. -/
 def ellipticCylinder (a b lo hi : Surd) : Solid :=
-  if a.isZero || b.isZero || (hi - lo).isZero then refused ⟨.invalid, "an elliptic cylinder with no width or no height", []⟩ else
+  if a.isZero || b.isZero || (hi - lo).isZero then refused ⟨.invalid, "an elliptic cylinder with no width or no height", [.number a, .number b, .number lo, .number hi]⟩ else
   prim [(.tube (vec 0 0 0) (vec a 0 0) (vec 0 b 0), false), (.plane (vec 0 0 1) hi, false), (.plane (vec 0 0 (-1)) (-lo), false)]
     (some ((Box.point (vec a b lo)).join (Box.point (vec (-a) (-b) hi))))
 
@@ -186,7 +186,7 @@ def parabolic (a b c : P2) : Solid :=
   let of := fun (p : P2) => vec p.1 p.2 0
   let (a, b, c) := (of a, of b, of c)
   let (u, w) := ((b - a).smul 2, a - b.smul 2 + c)
-  if (u.cross w).isZero then refused ⟨.invalid, "a parabola through three points on a line", []⟩ else
+  if (u.cross w).isZero then refused ⟨.invalid, "a parabola through three points on a line", [.point a, .point b, .point c]⟩ else
   prim [(.trough a u w, false)] none
 
 /-- `left a b c` is the sign of twice the signed area of `a b c`, positive with `c` to the left of `a b`. -/
@@ -272,7 +272,7 @@ def ccw (l : List P2) : List P2 :=
 
 /-- `extrude outline lo hi` is the outline in the plane `z = lo`, extruded up to `z = hi`. -/
 def extrude (outline : List P2) (lo hi : Surd) : Solid :=
-  if (hi - lo).isZero then refused ⟨.invalid, "an outline drawn up by no height", []⟩ else
+  if (hi - lo).isZero then refused ⟨.invalid, "an outline drawn up by no height", [.number lo, .number hi]⟩ else
   if (twiceArea outline).isZero then refused ⟨.invalid, "an outline whose signed area is zero", []⟩ else
   unions ((convexParts outline.length (ccw outline)).map fun part =>
     -- A point the outline repeats is the end of no side.
@@ -497,7 +497,7 @@ def Cap.box (c : Cap) : Box := match c.by_ with
 
 /-- `extrudePath start legs lo hi` is the outline extruded from `z = lo` to `z = hi`. -/
 def extrudePath (start : P2) (legs : List Leg) (lo hi : Surd) : Solid :=
-  if (hi - lo).isZero then refused ⟨.invalid, "an outline drawn up by no height", []⟩ else
+  if (hi - lo).isZero then refused ⟨.invalid, "an outline drawn up by no height", [.number lo, .number hi]⟩ else
   let ends : List (Surf × Bool) := [(.plane (vec 0 0 1) hi, false), (.plane (vec 0 0 (-1)) (-lo), false)]
   let side := fun ((a, b) : P2 × P2) =>
     let n := vec (b.2 - a.2) (a.1 - b.1) 0
@@ -652,7 +652,7 @@ def Surf.huskOut (c u v w : P3) (long : Bool) (s t : Surd) : Res Surf := do
   let len ← rootOf "a spheroid's half axis" (far.dot far)
   let s := s + t / len
   if s.isZero then return .quad c w (u.dot u) 0 (-(u.dot u))
-  if (s + short.dot short / far.dot far).sign < 0 then refuse .invalid "a surface over an ellipse moved in past where its normals meet"
+  if (s + short.dot short / far.dot far).sign < 0 then refuse .invalid "a surface over an ellipse moved in past where its normals meet" [.number t]
   return .husk c u v w long s
 
 /-- `Surf.huskBox c u w long s` is a bounding box of a spheroid's parallel surface. -/
@@ -785,7 +785,7 @@ def facing (n : P3) (d : Surd) : Surf → Bool := fun s => ((Surf.plane n d).sam
 /-- `s.sector cos sin` is the part of the solid `s` from `+x` around to the angle with cosine `cos` and sine `sin`,
 up to a full turn. -/
 def sector (s : Solid) (cos sin : Surd) : Solid :=
-  if sin.isZero && cos.isZero then refused ⟨.invalid, "a sector of no angle", []⟩ else
+  if sin.isZero && cos.isZero then refused ⟨.invalid, "a sector of no angle", [.number cos, .number sin]⟩ else
   -- For more than half a turn, the rest of the turn is cut out.
   if sin.isZero && cos.sign > 0 then s else
   if sin.sign < 0 then s \ prim [(.plane (vec 0 1 0) 0, false), (.plane (vec sin (-cos) 0) 0, false)] none else

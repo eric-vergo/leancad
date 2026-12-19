@@ -316,7 +316,7 @@ def Corner.disc (c : Corner) (o : P2) (r : Surd) : Res Surf := do
   if let some (u, w) := c.oval then
     let (p, _, k) := c.frame
     let off := o.1 - c.at_.1
-    if !(off * off - r * r).isZero then refuse .invalid "a round along an elliptic edge that does not touch its wall there"
+    if !(off * off - r * r).isZero then refuse .unsupported "a round along an elliptic edge that does not touch its wall there"
     if (w.dot w - r * c.at_.1).sign < 0 then refuse .invalid "a round along an elliptic edge wider than where that bends the most"
     return .bead (p + k.smul o.2) u w (k.smul r) (off.sign > 0)
   match c.axis with
@@ -500,7 +500,7 @@ def Corner.fits (c : Corner) (before after : Solid) (a b : P2) : Res Unit := do
     let q := if c.convex then q else at_ c.at_
     if (c.spans before p).all fun p' =>
         before.without (Surf.along p' none_ none_) || after.without (Surf.along p' (q - p) none_) then
-      refuse .invalid s!"an edge worked wider than its faces, at {p}"
+      refuse .invalid s!"an edge worked wider than its faces, at {p}" [.point p]
 
 /-- `s.bevelledEach bevels first` chamfers, for each `(b, pick)` in `bevels`, the edges that `pick` selects by `b`,
 all found on the one boundary of `s`. The predicate `first` holds for the face each chamfer is measured from first. -/
@@ -554,7 +554,7 @@ def bevelledTo (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : P3 
 chamfer's two ends would be. The number `w2` is the square of the weight of the conic's middle control point. A `w2`
 of one half gives a quarter ellipse at a right-angled edge, and 1 gives a parabola. -/
 def blended (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : Bevel) (w2 : Surd) : Res Solid := do
-  if w2.sign ≤ 0 then refuse .invalid "a pole's weight that is not above zero"
+  if w2.sign ≤ 0 then refuse .invalid "a pole's weight that is not above zero" [.number w2]
   let l ← (← corners' (← Brep.make s) pick first).mapM fun c => do return (c, ← b.ends c.at_ c.first c.second)
   let made ← l.foldlM (init := s) fun s (c, x, y) => do c.apply s x y (some (← c.conic x y w2))
   for (c, x, y) in l do c.fits s made x y
@@ -677,7 +677,7 @@ def eased (s : Solid) (pick : P3 → Bool) (r : P3 → Surd) : Res Solid := do
     let (_, i, n) := c.frame
     let [a, b] := [c.first, c.second].map fun f => i.smul f.out.1 + n.smul f.out.2 | throw "an edge of two faces"
     let (p, q, e, f) := if (r x.at_).lt (r y.at_) then (x.at_, y.at_, r x.at_, r y.at_) else (y.at_, x.at_, r y.at_, r x.at_)
-    if e.sign < 0 || e == f then refuse .invalid "a round that grows from one radius, not below nothing, to another"
+    if e.sign < 0 || e == f then refuse .invalid "a round that grows from one radius, not below nothing, to another" [.number e, .number f]
     -- From the wider end we find the circle's centre there, and the point where the radius reaches zero.
     let way := q - p
     let tip := q - way.smul (f / (f - e))

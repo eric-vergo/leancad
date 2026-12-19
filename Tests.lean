@@ -545,6 +545,10 @@ def kindChecks : List (String × Bool) :=
   let flat := Surf.plane (vec 0 0 1) 0
   let thin := Val.acos (ratio 1 3) - Val.acos (Surd.ofRat (1 / 3 + mkRat 1 (10 ^ 600)))
   let parallel : Res Solid := do return (← (BrepBench.spheroid 6 3).grown 1) ∩ halfSpace (vec 0 0 1) 0
+  -- A torus that a ball cuts, and one that a ball crosses where the kernel has no exact curve for the crossing.
+  let cut : Res Solid := .ok (ring (at_ (-1) 2 1) (at_ 0 1 0) 5 3 ∪ ball (at_ 2 (-1) 2) 2)
+  let crossed : Res Solid := .ok (ball (at_ (-1) (-1) 1) 3 ∪ ring (at_ (-2) 2 1) (at_ 0 1 0) 4 2)
+  let given : Refusal := { kind := .noRoot, why := "x", operands := [.number 1] }
   -- Each surface a refusal of the boundary is about is a surface of the recipe, though not always in the same numbers.
   let ofRecipe := fun (s : Res Solid) (r : Refusal) =>
     s.toOption.any fun s => r.surfs.all fun t => s.surfsOf.any fun u => (t.same u).isSome
@@ -574,7 +578,26 @@ def kindChecks : List (String × Bool) :=
      (refusalOf ((Step.real ⟨0, 1⟩).run' {})).map (·.kind) == some .digits),
    ("a rounded pocket with its walls moved and not its planes between does not close",
      ((refusals.lookup "a rounded pocket with its walls moved and not its planes between").bind refusal).map (·.kind) ==
-       some .unclosed)]
+       some .unclosed),
+   ("a refusal passed on with more words keeps its kind and what it is about",
+     let r := given.reworded (· ++ ", on a line")
+     (r.kind, r.why, r.operands) == (.noRoot, "x, on a line", [.number 1])),
+   ("a refusal made about more keeps its kind, and its own operands first",
+     let r := given.about [.number 2, .point (vec 1 2 3)]
+     (r.kind, r.why, r.operands) == (.noRoot, "x", [.number 1, .number 2, .point (vec 1 2 3)])),
+   ("a refusal about a solid scaled by one half is about the solid: its points twice as far out, its numbers left out",
+     let r := ({ given with operands := [.point (vec 1 2 3), .number 5] } : Refusal).scaledBy 2
+     (r.kind, r.operands) == (.noRoot, [.point (vec 2 4 6)])),
+   ("a cylinder of no length is not a solid, and the refusal is about its ends and its radius",
+     (refusal (.ok (c 0 0 0 0 0 0 1))).map (fun r => (r.kind, r.operands)) ==
+       some (.invalid, [.point (at_ 0 0 0), .point (at_ 0 0 0), .number 1])),
+   ("a rim rounded wider than its cylinder is not a solid, and the refusal is about the point where it is too wide",
+     ((refusals.lookup "a rim rounded wider than its cylinder").bind refusal).map (fun r => (r.kind, r.operands)) ==
+       some (.invalid, [.point (vec 0 (-1) 10)])),
+   ("a torus's face that a ball cuts is not measured, and the refusal is about that torus",
+     (refusal cut).any fun r => r.kind == .unsupported && r.surfs.length == 1 && r.surfs.all (· matches .torus ..) && ofRecipe cut r),
+   ("where a ball and a torus cross is not measured, and the refusal is about both",
+     (refusal crossed).any fun r => r.kind == .unsupported && r.surfs.length == 2 && ofRecipe crossed r)]
 
 /-- The errors the kernel gives for what it does not support yet. These are counted, and are not failures. -/
 def known : List String := [

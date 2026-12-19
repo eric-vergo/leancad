@@ -359,14 +359,14 @@ def byTwos {α : Type} : List α → List (List α)
   | x :: y :: rest => [x, y] :: byTwos rest
   | l => l.map ([·])
 
-/-- `byWedge before l` pairs up the faces around a segment so that only solid lies between the two faces of each
-pair. The segment is then an edge once per pair, with a face on either side. A pair that is one face continuing
-across is not an edge.
+/-- `byWedge about before l` pairs up the faces around a segment so that only solid lies between the two faces of
+each pair. The segment is then an edge once per pair, with a face on either side. A pair that is one face continuing
+across is not an edge. Where faces meet too closely to be paired, it refuses about the operands `about`.
 
 The predicate `before o x y` is whether face `x` comes before `y`, going round the edge's direction from `o`.
 In this order the solid starts at a face the edge runs backwards along and ends at the next. Where the order is
 undecided, the faces form one edge if there are only two. -/
-def byWedge {α : Type} (before : α → α → α → Bool) (l : List (Use × α)) : Res (List Use) := do
+def byWedge {α : Type} (about : List Refusal.Operand) (before : α → α → α → Bool) (l : List (Use × α)) : Res (List Use) := do
   let goesOn := fun (u v : Use) => u.surf == v.surf && u.out == v.out
   let round : List Use := match l with
     | (_, o) :: _ :: _ :: _ => (sortBy (fun x y => before o x.2 y.2) l).map (·.1)
@@ -376,7 +376,7 @@ def byWedge {α : Type} (before : α → α → α → Bool) (l : List (Use × �
     let key := fun (l : List Use) => (l.map fun u => 2 * u.surf + u.out.toNat).headD 0
     return (sortBy (fun a b => key a < key b) (twos.filter fun (l : List Use) => match l with | [u, v] => !goesOn u v | _ => true)).flatten
   let bent := (l.map (·.1)).filter fun u => (l.filter fun v => goesOn u v.1).length < 2
-  if bent.length > 2 then refuse .tooClose "faces that meet along an edge too closely to be told apart"
+  if bent.length > 2 then refuse .tooClose "faces that meet along an edge too closely to be told apart" about
   return bent
 
 /-- `usesAt tab rule on p way` is how a segment bounds the faces around it, decided at the point `p` on it, where
@@ -389,6 +389,8 @@ def usesAt (tab : List Surf) (rule : Rule) (on : List Nat) (p way : P3) : Res (L
   let about : V3 Iv := V3.of p
   let far : Array (Thunk (Option Bool)) := (tab.zipIdx.map fun ((s, i) : Surf × Nat) =>
     Thunk.mk fun _ => if on.contains i then none else (s.sideIv about).orElse fun _ => told (s.side p)).toArray
+  -- A refusal here is about the surfaces through the point, and the point.
+  let touched := (on.filterMap (tab[·]?)).map .surf ++ [.point p]
   let uses ← on.mapM fun i => do
     let some s := tab[i]? | throw "no such surface"
     let d := (s.grad p).cross way
@@ -405,8 +407,8 @@ def usesAt (tab : List Surf) (rule : Rule) (on : List Nat) (p way : P3) : Res (L
       return (match l with | some out => [((⟨i, out, out⟩ : Use), s, d)] | none => []) ++
         (match r with | some out => [(⟨i, out, !out⟩, s, -d)] | none => [])
     | _, _ =>
-      refuse .tooClose s!"two surfaces touch too closely to be told apart, about {p}" ((on.filterMap (tab[·]?)).map .surf ++ [.point p])
-  byWedge (fun (_, o) (s, a) (t, b) =>
+      refuse .tooClose s!"two surfaces touch too closely to be told apart, about {p}" touched
+  byWedge touched (fun (_, o) (s, a) (t, b) =>
     let turn := fun (a : P3) => (o.dot a, (o.cross a).dot way)
     -- Where they start out in the same direction, we order them by which side of `b`'s surface the other curves
     -- toward.
@@ -463,6 +465,7 @@ def usesNear (tab : List Surf) (rule : Rule) (on : List Nat) (p way : F3) : Res 
   let here := F3.exact p
   let far : Array (Thunk (Option Bool)) := (tab.zipIdx.map fun ((s, i) : Surf × Nat) =>
     Thunk.mk fun _ => if on.contains i then none else told (s.side here)).toArray
+  let touched := (on.filterMap (tab[·]?)).map .surf ++ [.point here]
   let uses ← on.mapM fun i => do
     let some s := tab[i]? | throw "no such surface"
     let d := F3.unit ((outward s p).cross way)
@@ -473,8 +476,8 @@ def usesNear (tab : List Surf) (rule : Rule) (on : List Nat) (p way : F3) : Res 
     | some l, some r =>
       return (match l with | some out => [((⟨i, out, out⟩ : Use), s, d)] | none => []) ++
         (match r with | some out => [(⟨i, out, !out⟩, s, d.smul (-1))] | none => [])
-    | _, _ => refuse .tooClose s!"two surfaces touch too closely to be told apart, about {repr p}" ((on.filterMap (tab[·]?)).map .surf)
-  byWedge (fun (_, o) (s, a) (t, b) =>
+    | _, _ => refuse .tooClose s!"two surfaces touch too closely to be told apart, about {repr p}" touched
+  byWedge touched (fun (_, o) (s, a) (t, b) =>
     -- Adding any amount of a full turn or more keeps their order.
     let turn := fun (a : F3) => let x := ((o.cross a).dot way).atan2 (o.dot a); if x < -Tol.way then x + 7 else x
     let by_ := turn b - turn a
@@ -555,7 +558,9 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
       if let some m := found then return (some (m.map (·, none)), false)
       -- Where no root gives the position, we find it approximately.
       match (l.map (·.box)).mapM id with
-      | some (b :: rest) => let m ← g.meetsNear s (rest.foldl Box.join b); return (m, m.isSome)
+      | some (b :: rest) =>
+        let m ← (g.meetsNear s (rest.foldl Box.join b)).mapError (·.about [.surf s])
+        return (m, m.isSome)
       | _ => throwThe Refusal ((why.reworded (s!"{·} [{g} / {s.told}]")).about [.surf s])
   let met ← seen.mapM fun (s, l, i) => do return (i, s, ← near s l)
   let rough := (met.filterMap fun (_, _, m, rough) => if rough then m else none).flatten
@@ -563,7 +568,7 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
   let met := met.map fun (i, s, m, rough) => (i, s, if rough then some [] else m)
   let on := met.filterMap fun (i, _, m) => if m.isNone then some i else none
   let cuts := (met.filterMap fun (_, _, m) => m).flatten
-  let cuts := cuts ++ ((← more.mapM fun (s : Surf) => g.meets s knots).filterMap id).flatten.map (·, none)
+  let cuts := cuts ++ ((← more.mapM fun (s : Surf) => (g.meets s knots).mapError (·.about [.surf s])).filterMap id).flatten.map (·, none)
   -- A vertex that no root determines gives way to one determined by roots, or to an earlier one, where the two
   -- coincide. We decide this by their numbers, and only on a traced curve, which has none, by distance.
   let same := fun (x y : Curve.At × Option (Bool × Num)) => match x.2, y.2 with
