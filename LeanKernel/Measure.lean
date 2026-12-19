@@ -927,7 +927,12 @@ def measure (f : Face) : Res Part := do
           let x := (-q - root) / (2 * s); let y := (-q + root) / (2 * s)
           pure (if (x - y).sign < 0 then (x, y) else (y, x))
     let turn := (Val.sum (rounds.map (·.2)))
-    let winds ← if all.isEmpty then pure false else windsOf "whether a quadric's face winds about its axis" turn
+    -- A face whose edges are all circles about the axis turns a whole number of revolutions about it. One with an edge
+    -- on a meridian can reach the axis and turn by part of a revolution, and only its sign tells whether it winds.
+    let winds ← if all.isEmpty then pure false
+      else if all.any (meridian ·.edge.curve) then
+        do pure ((← signOf "whether a quadric's face winds about its axis" turn) ≠ 0)
+      else windsOf "whether a quadric's face winds about its axis" turn
     let rising ← if winds then do pure (decide ((← signOf "which way a quadric's face turns about its axis" turn) > 0))
       else pure false
     -- Seen from outside, an edge with the face above it runs forward about the axis. That
