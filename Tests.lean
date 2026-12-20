@@ -1111,6 +1111,15 @@ def kindChecks : List (String × Bool) :=
      about "a paraboloid that opens downwards, cut below its tip, outside a cylinder along its axis the other way"
        [paraboloid true, .plane (at_ 0 0 1) (-1), .cyl (at_ 0 0 0) (at_ 0 0 1) 1] &&
      ((refusals.lookup "a parabolic cylinder alone").bind refusal).map (·.kind) == some .unclosed),
+   ("hulls that span a solid keep their areas and their faces",
+     let has := fun (s : Solid) (area : Option Val) (f e v : Nat) => match s.report with
+       | .ok r => (area.all fun a => r.area.any fun x => (x - a).isZero) &&
+         r.faces.foldl (fun k p => k + p.2) 0 == (f : Int) && r.edges == e && r.vertices == v
+       | .error _ => false
+     has (hull [at_ 0 0 0, at_ 1 0 0, at_ 0 1 0, at_ 0 0 1])
+       (some (Val.ofSurd (ratio 3 2) + Val.ofSurd (ratio 1 2) * Val.ofSurd (root 3))) 4 6 4 &&
+     has (slidHull [at_ 0 0 0, at_ 1 0 0, at_ 1 1 0, at_ 0 1 0] (at_ 0 0 1)) (some (Val.ofSurd 6)) 6 12 8 &&
+     has (hull [at_ 0 0 0, at_ 1 0 0, at_ 0 1 0, vec 0 0 (ratio 1 1000000)]) none 4 6 4),
    ("the sides of a part with no box give it its area",
      let area := fun (s : Solid) (v : Val) => match s.report with
        | .ok r => r.area.any fun a => (a - v).isZero
