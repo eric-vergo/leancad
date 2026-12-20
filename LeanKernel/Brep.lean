@@ -1,4 +1,5 @@
 import LeanKernel.Solid
+import Std.Data.HashMap
 
 /-!
 # Boundary representation
@@ -943,6 +944,85 @@ nothing but its exactness, which is the least of how it was found (`makeScaled`)
 def make (s : Solid) : Res Brep := do
   let b ← makeScaled s.bare
   return { b with exactness := b.exactness.min s.exactness }
+
+/-! ### A memo of the curves -/
+
+/-- What `curvesOf` gives. -/
+abbrev Curves := Res (List (Curve × List Surf × List Place) × Bool)
+
+/-- Two surfaces as a table holds them, each with its regions: all that `curvesOf` reads. Keys are equal only where they
+are written alike, number for number, since `curvesOf` writes its curves from its arguments as they are written. -/
+structure Memo.Key where
+  a : Surf × List Place
+  b : Surf × List Place
+deriving DecidableEq
+
+section Hash
+
+/-- A hash of a rational number, from its numerator and denominator. -/
+local instance : Hashable Rat := ⟨fun q => mixHash (hash q.num) (hash q.den)⟩
+
+deriving instance Hashable for Flat, Surd, V3, Conic, Surf, Box, Place, Memo.Key
+
+end Hash
+
+/-- A memo of `curvesOf`, which a caller keeps from one boundary to the next: what it gave for each key, with the number
+of the step that last read or wrote it, the latest the largest. It keeps at most `limit` answers, and drops those that
+were read or written longest ago first. -/
+structure Memo where
+  /-- How many answers it keeps at most. -/
+  limit : Nat
+  /-- The answers, each with the step that last read or wrote it. -/
+  map : Std.HashMap Memo.Key (Nat × Curves) := {}
+  /-- The number of steps so far. -/
+  step : Nat := 0
+
+/-- `m.Sound` holds when each answer of the memo `m` is what `curvesOf` gives for its key. -/
+def Memo.Sound (m : Memo) : Prop :=
+  ∀ (k : Memo.Key) (n : Nat) (v : Curves), m.map[k]? = some (n, v) → v = curvesOf [] (.all []) k.a k.b
+
+/-- `m.keep l` is the memo `m` with the answers `l`, in order, each read or written at a new step. Where it then holds
+more than `m.limit` answers, those of the earliest steps are dropped. -/
+def Memo.keep (m : Memo) (l : List (Memo.Key × Curves)) : Memo :=
+  let (map, step) := l.foldl (fun (map, step) (k, v) => (map.insert k (step, v), step + 1)) (m.map, m.step)
+  if map.size ≤ m.limit then { m with map, step } else
+    -- Each answer has a step of its own, so exactly `limit` of them are at or after the `limit`-th latest.
+    let last := ((map.toList.map (·.2.1)).mergeSort (· ≥ ·))[m.limit - 1]?.getD step
+    { m with map := map.filter fun _ (n, _) => m.limit > 0 && n ≥ last, step }
+
+/-- `m.find surfs rule k` is a task that gives what `curvesOf surfs rule` gives for the key `k`: the answer of the memo
+`m` where it has one, and else a new task that finds it. -/
+def Memo.find (m : Memo) (surfs : List Surf) (rule : Rule) (k : Memo.Key) : Task Curves :=
+  match m.map[k]? with
+  | some (_, v) => .pure v
+  | none => Task.spawn fun _ => curvesOf surfs rule k.a k.b
+
+/-- `makeAsWith m solid` is `makeAs solid`, with what `curvesOf` gives read from the memo `m` where it has it, and the
+memo with what this boundary needed. -/
+def makeAsWith (m : Memo) (solid : Solid) : Res (Brep × Memo) := do
+  let (tab, rule) := solid.number (some ⟨none, []⟩) []
+  let surfs := tab.map (·.1)
+  let keys := (pairs tab).map fun (a, b) => (⟨a, b⟩ : Memo.Key)
+  let got := (keys.map (m.find surfs rule)).map Task.get
+  let met ← got.mapM id
+  return (← assemble tab rule met, m.keep (keys.zip got))
+
+/-- `makeScaledWith m s` is `makeScaled s`, built as `makeAsWith` builds it, with the memo it gives. -/
+def makeScaledWith (m : Memo) (s : Solid) : Res (Brep × Memo) := do
+  if let some why := s.no then throwThe Refusal why
+  let b :: more := s.boxes | makeAsWith m s
+  let b := more.foldl Box.join b
+  let k := binade (max (b.hi.1 - b.lo.1) (max (b.hi.2.1 - b.lo.2.1) (b.hi.2.2 - b.lo.2.2))) / 16
+  if k ≤ 0 || k = 1 then return ← makeAsWith m s
+  let (b, m) ← (makeAsWith m (← s.scaled (Surd.ofRat (1 / k)))).mapError (·.scaledBy (Surd.ofRat k))
+  return (← b.scaledBack k, m)
+
+/-- `makeWith m s` is `make s`, with the curves of pairs of surfaces that the memo `m` holds read from it rather than
+found again, and the memo with the curves this boundary needed. The memo's keys are the surfaces and regions at the
+size the boundary is built at, after `make` scales the recipe. -/
+def makeWith (m : Memo) (s : Solid) : Res (Brep × Memo) := do
+  let (b, m) ← makeScaledWith m s.bare
+  return ({ b with exactness := b.exactness.min s.exactness }, m)
 
 /-- `b.closed` is whether every edge of `b` has as many faces on one side as on the other. -/
 def closed (b : Brep) : Bool :=
