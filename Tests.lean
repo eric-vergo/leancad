@@ -1032,6 +1032,99 @@ def noteChecks : List (String × Bool) :=
      rough.any fun s => found s == some .approximate && found (.note roundedNote s) == some .approximate)] ++
   ways.map fun (name, s) => (s!"{name}, rounded, is rounded", marks (.ok s) (.ok (.note roundedNote s)))
 
+/-! ### Marks that operations pass on -/
+
+/-- A block, and a ring about it that does not reach it. Floating point finds that the ring meets none of the block's
+faces, so the boundary is approximate. It is an approximate input of `markOps`. -/
+def roughBlock : Solid := block (vec (-1) (-1) (-1)) (vec 1 1 1) ∪ ring (vec 0 0 0) (vec 0 0 1) 4 1
+
+/-- A block cut by two cylinders that cross and by a plane that meets their crossing at corners that no roots give, so
+that the boundary is approximate. It is an approximate input of `markOps`. -/
+def roughCut : Solid :=
+  block (vec (-4) (-4) (-4)) (vec 4 4 4) ∩ Solid.cylinder (vec 0 0 (-5)) (vec 0 0 5) 2 ∩
+    Solid.cylinder (vec (-5) (ratio 1 2) 0) (vec 5 (ratio 1 2) 0) 3 ∩ halfSpace (vec 1 1 1) (ratio 1 3)
+
+/-- A part of a ring bounded by a plane through its tube, whose crossing floating point traces, so that the boundary is
+approximate. It is an approximate input of `markOps`. -/
+def roughPart : Solid :=
+  prim [(.torus (vec 0 0 0) (vec 0 0 1) 4 1, false), (.plane (vec 1 0 0) 4, false)] (some ⟨(-5, -5, -1), (5, 5, 1)⟩)
+
+/-- Whether `s` is a recipe that its own notes mark `approximate` (`Solid.exactness`), with a boundary, and a report
+where it has one, marked so. -/
+def markedRough (s : Res Solid) : Bool := match s with
+  | .ok s => s.exactness == .approximate && (Brep.make s).toOption.any (·.exactness == .approximate) &&
+    s.report.toOption.all (·.exactness == .approximate)
+  | .error _ => false
+
+/-- Whether `s` is a recipe with no mark below `exact` in it, and with a report marked `exact`. -/
+def markedExact (s : Res Solid) : Bool := match s with
+  | .ok s => s.exactness == .exact && s.report.toOption.any (·.exactness == .exact)
+  | .error _ => false
+
+/-- Operations that read the boundary of what they are given, each with an input whose boundary is approximate and one
+whose boundary is exact. What each makes from the first must be marked approximate (`markedRough`), and what it makes
+from the second exact (`markedExact`). -/
+def markOps : List (String × Solid × Solid × (Solid → Res Solid)) :=
+  let cube := block (vec (-1) (-1) (-1)) (vec 1 1 1)
+  let edge := fun (p : P3) => p.z == 1 && p.y == 1
+  let walls := fun (s : Surf) => match s with | .plane n _ => n.z.isZero | _ => false
+  let top := facing (vec 0 0 1) 1
+  let lift : Surf → Res (Option Surf) := fun t =>
+    pure (some (if (t.same (.plane (vec 0 0 1) 1)).isSome then .plane (vec 0 0 1) (ratio 3 2) else t))
+  [("chamfered", roughBlock, cube, (·.bevelled edge (fun _ => false) (.two (ratio 1 4) (ratio 1 4)))),
+   ("chamfered by a bevel that grows", roughBlock, cube,
+     (·.bevelledTo edge (fun _ => false) fun p => .two (ratio 1 4 + p.x * ratio 1 16) (ratio 1 4))),
+   ("blended", roughBlock, cube, (·.blended edge (fun _ => false) (.two (ratio 1 4) (ratio 1 4)) (ratio 1 2))),
+   ("filleted", roughBlock, cube, (·.filleted edge (ratio 1 4))),
+   ("eased", roughBlock, cube, (·.eased edge fun p => ratio 1 8 + p.x * ratio 1 32)),
+   ("rounded", roughBlock, cube, (·.rounded fun p => if edge p then some (ratio 1 4) else none)),
+   ("drafted", roughBlock, cube, (·.drafted walls (vec 0 0 1) 0 (ratio 4 5) (ratio 3 5))),
+   ("grown", roughBlock, cube, (·.grown (ratio 1 4))),
+   ("shrunk", roughBlock, cube, (·.shrunk (ratio 1 4))),
+   ("hollowed", roughBlock, cube, (·.hollowed (ratio 1 4) top)),
+   ("wrapped", roughBlock, cube, (·.wrapped (ratio 1 4) top)),
+   ("with its top moved, where it has one", roughCut, cube, (·.edited lift)),
+   ("offset with sharp edges", roughPart, cube, (·.sharply (ratio (-1) 4) fun _ => false)),
+   ("shelled", roughPart, cube, (·.shell (ratio 1 4) fun _ => false)),
+   ("united with a block it meets, apart from what only touches", ring (vec 0 0 0) (vec 0 0 1) 4 1, cube, fun s => do
+     let l ← unite [s, block (vec 3 (-1) (-1)) (vec 5 1 1), block (vec 6 (-1) (-1)) (vec 7 1 1)] false
+     return unions l)]
+
+/-- The marks of recipes that say how exact they are themselves, with `Solid.withMark`, and of operations that keep
+them. -/
+def markChecks : List (String × Bool) :=
+  let cube := block (vec 0 0 0) (vec 1 1 1)
+  let mark := fun (s : Res Solid) => (s.bind report).toOption.map (·.exactness)
+  let rounded := cube.withMark .rounded
+  let (c, z) := (vec 5 0 0, vec 0 0 1)
+  [("a block marked rounded is rounded", mark (.ok rounded) == some .rounded),
+   ("and has the volume of the bare block", (rounded.report.toOption.map (·.volume.toString)) ==
+     (cube.report.toOption.map (·.volume.toString))),
+   ("a block marked exact is the block", reprStr (cube.withMark .exact) == reprStr cube),
+   ("a rounded block marked exact stays rounded", mark (.ok (rounded.withMark .exact)) == some .rounded),
+   ("a rounded block marked approximate is approximate",
+     mark (.ok (rounded.withMark .approximate)) == some .approximate),
+   ("a rounded block marked rounded again gets no second note", reprStr (rounded.withMark .rounded) == reprStr rounded),
+   ("a rounded block and an exact one, united, are rounded",
+     mark (.ok (rounded ∪ block (vec 2 0 0) (vec 3 1 1))) == some .rounded),
+   ("a block marked rounded, turned whole about a line beside it, is rounded",
+     mark (spin rounded c z) == some .rounded),
+   ("a block turned by an angle of 20° is rounded", mark (cube.turnedBy (Angle.ofDegrees 20)) == some .rounded),
+   ("and by one of 30° exact", mark (cube.turnedBy (Angle.ofDegrees 30)) == some .exact),
+   ("a ring's sector to 350° is rounded, and to 345° exact",
+     mark (.ok ((ring (vec 0 0 0) z 10 2).sectorBy (Angle.ofDegrees 350))) == some .rounded &&
+       mark (.ok ((ring (vec 0 0 0) z 10 2).sectorBy (Angle.ofDegrees 345))) == some .exact),
+   ("a block swept from 20° to 30° about a line beside it is rounded",
+     mark (cube.turnBy c z (Angle.ofDegrees 20) (Angle.ofDegrees 30)) == some .rounded),
+   ("a block with its sides drafted by 20° is rounded, and by 30° exact",
+     [(20, Exactness.rounded), (30, .exact)].all fun (a, m) =>
+       mark (cube.draftedBy (fun s => match s with | .plane n _ => n.z.isZero | _ => false) z 0 (Angle.ofDegrees a))
+         == some m),
+   ("a block with an edge chamfered at 20° is rounded, and at 45° exact",
+     [(20, Exactness.rounded), (45, .exact)].all fun (a, m) =>
+       mark (cube.bevelled (fun p => p.z == 1 && p.y == 1) (fun _ => false)
+         (.angled (ratio 1 4) (Angle.ofDegrees a))) == some m)]
+
 /-! ### Tags of faces and edges -/
 
 /-- A plate with two holes, the plate and each hole tagged, the right hole of radius `r` at `x`. -/
@@ -1403,6 +1496,22 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED {name}"
   say s!"{noted.length} recipes with notes on them, {noteChecks.length} checks of notes{← took}"
+  -- Each operation is run on both its inputs side by side.
+  let marked := markOps.map fun (name, rough, exact, f) =>
+    (name, Task.spawn fun _ => (markedRough (f rough), markedExact (f exact)))
+  for (name, ok) in marked do
+    let (rough, exact) := ok.get
+    if !rough then
+      failed := failed + 1
+      say s!"FAILED {name}, from an approximate boundary: not marked approximate"
+    if !exact then
+      failed := failed + 1
+      say s!"FAILED {name}, from an exact boundary: not marked exact"
+  for (name, ok) in markChecks do
+    if !ok then
+      failed := failed + 1
+      say s!"FAILED {name}"
+  say s!"{marked.length} operations that read a boundary, {markChecks.length} checks of marks{← took}"
   let ops := (taggedOps ++ editedThen).map fun (name, s, f) => (name, Task.spawn fun _ => sameBare (f s.bare) (f s))
   for (name, ok) in ops do
     if !ok.get then
