@@ -159,12 +159,12 @@ theorem sqrt?_spec {a b : Iv} {x : ℝ} {n : ℕ} (h : a.Holds x) (x0 : 0 ≤ x)
 
 /-- The enclosure of an exact number contains it. -/
 theorem ofSurd_spec (n : ℕ) {x : Surd} (hx : x.Real) : (ofSurd x n).Holds x.val := by
-  induction x with
+  induction x generalizing n with
   | flat x =>
     simp only [ofSurd, Surd.val, Flat.val]
     suffices ∀ (l : List (ℕ × ℚ)) (a : Iv) (v : ℝ), a.Holds v →
         (l.foldl (fun acc (t : ℕ × ℚ) => acc + if t.1 = 1 then ofRat t.2 else
-          mul (ofRat t.2) ⟨sqrtLo t.1 n, sqrtHi t.1 n⟩ n) a).Holds (v + termsVal l) by
+          mul (ofRat t.2) ⟨sqrtLo t.1 (n + lg t.2), sqrtHi t.1 (n + lg t.2)⟩ n) a).Holds (v + termsVal l) by
       simpa using this x.terms (ofRat 0) 0 (by simpa using holds_ofRat 0)
     intro l
     induction l with
@@ -176,11 +176,11 @@ theorem ofSurd_spec (n : ℕ) {x : Surd} (hx : x.Real) : (ofSurd x n).Holds x.va
       split_ifs with c
       · rw [c]; simpa using holds_ofRat t.2
       · refine holds_mulTo n (holds_ofRat _) ⟨?_, ?_⟩
-        · exact_mod_cast sqrtLo_le (q := (t.1 : ℚ)) (by positivity) n
-        · exact_mod_cast le_sqrtHi (t.1 : ℚ) n
+        · exact_mod_cast sqrtLo_le (q := (t.1 : ℚ)) (by positivity) _
+        · exact_mod_cast le_sqrtHi (t.1 : ℚ) _
   | ext a b r iha ihb ihr =>
     simp only [ofSurd, Surd.val]
-    exact holds_add (iha hx.1) (holds_mulTo n (ihb hx.2.1) (sqrtOfSquare_spec n (ihr hx.2.2.1) hx.2.2.2))
+    exact holds_add (iha n hx.1) (holds_mulTo n (ihb _ hx.2.1) (sqrtOfSquare_spec _ (ihr _ hx.2.2.1) hx.2.2.2))
 
 /-! ### Arc tangents -/
 
