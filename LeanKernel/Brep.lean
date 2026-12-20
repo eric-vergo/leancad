@@ -858,11 +858,10 @@ def healed : Nat → List Edge → List Edge
       let rest := (l.zipIdx.filter fun (_, k) => k != i && k != j).map (·.1)
       healed fuel (match left with | [a, b] => if isOf a b then rest else { e with uses := left } :: rest | _ => rest)
 
-/-- `makeAs solid` is the boundary of the recipe `solid`, built at its own size. -/
-def makeAs (solid : Solid) : Res Brep := do
-  let (tab, rule) := solid.number (some ⟨none, []⟩) []
+/-- `assemble tab rule met` is the boundary of the recipe over the surfaces of the table `tab` that `rule` gives, where
+`met` is what `curvesOf` gives for each of the table's `pairs`, in order. -/
+def assemble (tab : Table) (rule : Rule) (met : List (List (Curve × List Surf × List Place) × Bool)) : Res Brep := do
   let surfs := tab.map (·.1)
-  let met ← ((pairs tab).map fun (a, b) => Task.spawn fun _ => curvesOf surfs rule a b).mapM Task.get
   let curves := (met.map (·.1)).flatten
   -- We keep each curve once. Their enclosures usually show that two curves are distinct.
   let curves := (curves.map fun g => let k := g.1.key; ((k, k.2.map (Iv.ofSurd ·)), g)).foldl (init := []) fun acc (k, g) =>
@@ -889,26 +888,21 @@ def makeAs (solid : Solid) : Res Brep := do
   let floats := met.any (·.2) || rough || edges.any fun e => e.curve matches .traced _ || e.tips.isSome
   return ⟨surfs, edges, whole, if floats then .approximate else .exact⟩
 
+/-- `makeAs solid` is the boundary of the recipe `solid`, built at its own size. -/
+def makeAs (solid : Solid) : Res Brep := do
+  let (tab, rule) := solid.number (some ⟨none, []⟩) []
+  let surfs := tab.map (·.1)
+  let met ← ((pairs tab).map fun (a, b) => Task.spawn fun _ => curvesOf surfs rule a b).mapM Task.get
+  assemble tab rule met
+
 /-- `binade size` is the power of two `k` with `k ≤ size < 2k`. -/
 def binade (size : Rat) : Rat :=
   let e := (size.num.toNat.log2 : Int) - size.den.log2
   let k : Rat := (2 : Rat) ^ e
   if size < k then k / 2 else k
 
-/-- `makeScaled s` is the boundary of the recipe `s`, or the reason this kernel does not build it, with the exactness
-of how it was found. It reads no note's mark, so it is meant for a recipe without notes: `make` gives the boundary of
-any recipe, and lowers its mark to that of the notes.
-
-We build it at one fixed size, whatever its own, by scaling by a power of two, which is exact, and then scale it
-back. So what is decided in floating point is decided relative to the size of the solid, and a scaled copy of a solid
-gives the same solid. -/
-def makeScaled (s : Solid) : Res Brep := do
-  if let some why := s.no then throwThe Refusal why
-  let b :: more := s.boxes | makeAs s
-  let b := more.foldl Box.join b
-  let k := binade (max (b.hi.1 - b.lo.1) (max (b.hi.2.1 - b.lo.2.1) (b.hi.2.2 - b.lo.2.2))) / 16
-  if k ≤ 0 || k = 1 then return ← makeAs s
-  let b ← (makeAs (← s.scaled (Surd.ofRat (1 / k)))).mapError (·.scaledBy (Surd.ofRat k))
+/-- `b.scaledBack k` is the boundary `b` of a solid scaled by `1 / k`, scaled by `k` back to that solid's own size. -/
+def scaledBack (b : Brep) (k : Rat) : Res Brep := do
   let up := fun (p : P3) => p.smul (Surd.ofRat k)
   let surf := fun (s : Surf) => do
     match ← (Solid.prim [(s, false)] none).scaled (Surd.ofRat k) with
@@ -927,6 +921,21 @@ def makeScaled (s : Solid) : Res Brep := do
     ← b.edges.mapM fun e => do
       return { e with curve := ← curve e.curve, tips := e.tips.map fun (p, q) => (up p, up q) },
     b.whole, b.exactness⟩
+
+/-- `makeScaled s` is the boundary of the recipe `s`, or the reason this kernel does not build it, with the exactness
+of how it was found. It reads no note's mark, so it is meant for a recipe without notes: `make` gives the boundary of
+any recipe, and lowers its mark to that of the notes.
+
+We build it at one fixed size, whatever its own, by scaling by a power of two, which is exact, and then scale it
+back. So what is decided in floating point is decided relative to the size of the solid, and a scaled copy of a solid
+gives the same solid. -/
+def makeScaled (s : Solid) : Res Brep := do
+  if let some why := s.no then throwThe Refusal why
+  let b :: more := s.boxes | makeAs s
+  let b := more.foldl Box.join b
+  let k := binade (max (b.hi.1 - b.lo.1) (max (b.hi.2.1 - b.lo.2.1) (b.hi.2.2 - b.lo.2.2))) / 16
+  if k ≤ 0 || k = 1 then return ← makeAs s
+  (← (makeAs (← s.scaled (Surd.ofRat (1 / k)))).mapError (·.scaledBy (Surd.ofRat k))).scaledBack k
 
 /-- `make s` is the boundary of the recipe `s`, or the reason this kernel does not build it. The notes in `s` change
 nothing but its exactness, which is the least of how it was found (`makeScaled`) and of the mark of every note in `s`
