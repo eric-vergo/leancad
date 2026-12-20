@@ -389,6 +389,16 @@ def domeBare (outside : Bool) : Res Solid := do
   let (dome, flip) ← turnedCubic (9, 0) (12, 4) (9, 10) (0, 10) (at_ 0 0 0) (at_ 0 0 1) (at_ 0 0 5)
   return prim [(dome, flip != outside), (.plane (at_ 0 0 (-1)) 0, false)] none
 
+/-- A paraboloid `ρ² ≤ z` below `z = 1`, as `boxed` makes it; or above `z = 1`, where it opens. -/
+def paraboloidBoxed : Res Solid := boxed [(.quad (at_ 0 0 0) (at_ 0 0 1) 0 1 0, false), (.plane (at_ 0 0 1) 1, false)]
+def paraboloidOpen : Res Solid :=
+  boxed [(.quad (at_ 0 0 0) (at_ 0 0 1) 0 1 0, false), (.plane (at_ 0 0 (-1)) (-1), false)]
+
+/-- The surface `s` of an edit, with a plane whose normal points up moved to the height `h`. -/
+def moveTop (h : Surd) (s : Surf) : Res (Option Surf) := match s with
+  | .plane n d => .ok (some (.plane n (if n.x.isZero && n.y.isZero && n.z.sign > 0 then n.z * h else d)))
+  | s => .ok (some s)
+
 /-- The spire of the bench, in parts with no box. -/
 def spireBare : Res Solid := do
   let l ← [(1, 0), (0, 1), (-1, 0), (0, -1)].mapM fun ((x, y) : Int × Int) => do
@@ -683,7 +693,11 @@ def handChecks : List (String × Res Solid × Val) :=
    ("a paraboloid below z = 4, in a part with no box",
      .ok (prim [(.quad (at_ 0 0 0) (at_ 0 0 1) 0 1 0, false), (.plane (at_ 0 0 1) 4, false)] none), n 8 * π),
    ("the spire of the bench, in parts with no box", spireBare, n (329832 / 35)),
-   ("the dome of the bench, in a part with no box", domeBare false, n (27459 / 35) * π)]
+   ("the dome of the bench, in a part with no box", domeBare false, n (27459 / 35) * π),
+   -- Quadrics that open, cut across their axis, have an end. `edited` and `boxed` give them no box.
+   ("a paraboloid with its top moved down, edited", (quadric 0 1 0 0 2).edited (moveTop 1), n (1 / 2) * π),
+   ("a hyperboloid with its top moved down, edited", (quadric 1 0 1 (-1) 1).edited (moveTop 0), n (4 / 3) * π),
+   ("a paraboloid below z = 1, boxed", paraboloidBoxed, n (1 / 2) * π)]
 
 /-! ### How exact the measures are -/
 
@@ -822,7 +836,8 @@ def refusals : List (String × Res Solid) :=
    ("a block less a ball, its planes deleted", (b (-2) (-2) (-2) 2 2 2 \ ball (at_ 0 0 0) 1).edited fun s =>
      match s with | .plane .. => .ok none | s => .ok (some s)),
    ("a quarter of the spire between one of its planes only", spireQuarter false),
-   ("the outside of the dome of the bench above its base", domeBare true)]
+   ("the outside of the dome of the bench above its base", domeBare true),
+   ("a paraboloid above z = 1, where it opens, boxed", paraboloidOpen)]
 
 /-- Inputs that are not valid solids, each refused by a check of its own. Each must be refused, and the reason must
 contain the words given, so that it is that check which refuses it. -/
@@ -1155,10 +1170,11 @@ def kindChecks : List (String × Bool) :=
      cupOpen.toOption.any (·.boxes.isEmpty) &&
        (refusal cupOpen).any fun r => r.kind == .unclosed && r.surfs.length == 2 && ofRecipe cupOpen r),
    ("parts without end that boxed makes, or that an edit leaves, go on without end",
-     (refusals.drop (refusals.length - 9)).all fun (_, s) => (refusal s).any (·.kind == .unclosed))]
+     (refusals.drop (refusals.length - 10)).all fun (_, s) => (refusal s).any (·.kind == .unclosed))]
 
 /-- Boxes that `boxed` gives parts that have an end: the unit cube's exact, the others' those of their boundaries,
-wider by `2⁻¹⁰⁰` where a radius is a square root. -/
+wider by `2⁻¹⁰⁰` where a radius is a square root; and none to a part without end, and whether parts are shown to have
+an end. -/
 def boxChecks : List (String × Bool) :=
   let w : Rat := 1 + 1 / 2 ^ 100
   let boxesOf := fun (s : Res Solid) => s.toOption.map Solid.boxes
@@ -1172,6 +1188,7 @@ def boxChecks : List (String × Bool) :=
    ("the quarters of the spire of the bench have the boxes of their edges",
      boxesOf (BrepBench.loft.square_spire_on_four_guides.solid ()) == some [⟨(0, -15, 0), (15, 15, 24)⟩,
        ⟨(-15, 0, 0), (15, 15, 24)⟩, ⟨(-15, -15, 0), (0, 15, 24)⟩, ⟨(-15, -15, 0), (15, 0, 24)⟩]),
+   ("a paraboloid cut where it opens has no box", paraboloidOpen.toOption.any (·.boxes.isEmpty)),
    ("a quarter of the spire is shown to have an end between both its planes, and not between one",
      (spireQuarter true).toOption.any (·.bounded) && (spireQuarter false).toOption.any fun s => !s.bounded)]
 
