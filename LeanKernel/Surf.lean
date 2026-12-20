@@ -631,7 +631,7 @@ def Surf.sideIv (s : Surf) (p : V3 Iv) : Option Bool :=
 structure Box where
   lo : Rat × Rat × Rat
   hi : Rat × Rat × Rat
-deriving BEq, Repr, Inhabited
+deriving BEq, DecidableEq, Repr, Inhabited
 
 namespace Box
 def point (p : P3) : Box :=
@@ -667,7 +667,7 @@ planes. Each plane is a half-space `n · x ≤ d` in the form `Place.half` gives
 structure Place where
   box : Option Box
   planes : List (P3 × Surd)
-deriving BEq, Repr, Inhabited
+deriving BEq, DecidableEq, Repr, Inhabited
 
 /-- `Place.half n d` is the half-space `n · x ≤ d` in canonical form, where the first nonzero component of `n` is 1
 or -1. Half-spaces facing the same way then share one `n`, and opposite-facing ones have `n` and `-n`. -/
