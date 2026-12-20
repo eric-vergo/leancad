@@ -530,6 +530,24 @@ determine how many intersection points there are and which ones: a tangent curve
 that misses it is not counted. Each point is still passed on as a nearby rational, however, so a vertex there is only
 approximate ([#10](https://github.com/netrondev/leancad/issues/10), item 2).
 
+Such numbers can be added and multiplied exactly, and their negatives and reciprocals taken, with a result of the same
+kind (`Alg.add`, `Alg.mul`, `Alg.neg`, `Alg.inv`, and `Alg.addSurd`, `Alg.mulSurd` with a sum of square roots). The
+polynomial of a sum or product is found by elimination in the ring of polynomials in two variables modulo the two
+polynomials, and then checked there by evaluating it again; it divides their resultant, and is often of lower degree.
+Its square-free part is kept, and the root is picked out by narrowing both intervals until the interval of the result
+holds one root of it and none at its ends. A result that is rational comes out as that number:
+
+```lean
+def sqrt2 : Alg := ((Poly.trim [-2, 0, 1]).roots.getD [])[1]!
+def sqrt3 : Alg := ((Poly.trim [-3, 0, 1]).roots.getD [])[1]!
+#eval (sqrt2.add sqrt3).map (·.p.c.map toString)   -- some ["1", "0", "-10", "0", "1"]: a root of x⁴ - 10x² + 1
+#eval (sqrt2.mul sqrt2).map fun z => (z.lo, z.hi)   -- some (2, 2): exactly 2
+```
+
+The sum of a point where a line meets the torus above and √3 takes about 3 ms; the sum and product of points on two
+different lines through it, of degree 16, about 150 ms. Each may give `none`, as `roots` does when it runs out of steps;
+none of the cases tested does.
+
 ## What it refuses
 
 A refusal is a `Refusal` (`LeanKernel/Refusal.lean`), and `Res` is `Except Refusal`. It holds the sentence that says
