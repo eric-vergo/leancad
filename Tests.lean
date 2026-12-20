@@ -361,6 +361,12 @@ def flatTriangle : Solid :=
   prim ((planesOnly [(0, 1, 0, 0), (0, -1, 0, 0), (-1, 0, 0, 0), (0, 0, -1, 0), (1, 0, 1, 1)]).surfsOf.map (·, false))
     (some ⟨(0, 0, 0), (1, 0, 1)⟩)
 
+/-- The paraboloid `ρ² ≤ h` about the `z` axis, or about the axis pointing down where `down` holds. -/
+def paraboloid (down : Bool := false) : Surf := .quad (at_ 0 0 0) (at_ 0 0 (if down then -1 else 1)) 0 1 0
+
+/-- A part with no box bounded by the surface `s` and the plane `n · x ≤ d`. -/
+def cutOnce (s : Surf) (n : P3) (d : Surd) : Solid := prim [(s, false), (.plane n d, false)] none
+
 /-- Volumes worked out by hand. -/
 def handChecks : List (String × Res Solid × Val) :=
   let leaning : Solid := prim [(.cyl (vec 0 0 0) (vec 0 0 1) 9, false), (.plane (vec (-1) 0 (-1)) 10, false), (.plane (vec (-1) 0 1) 0, false)]
@@ -746,6 +752,12 @@ def refusals : List (String × Res Solid) :=
    ("the outside of a ball, in a part with no box", .ok (prim [(.sphere (at_ 0 0 0) 1, true)] none)),
    ("a block and a half-space", .ok (b 0 0 0 1 1 1 ∪ halfSpace (at_ 0 0 1) (-5))),
    ("a half-space less a block", .ok (halfSpace (at_ 0 0 1) 5 \ b 0 0 0 2 2 2)),
+   ("a slab of two half-spaces cut together", .ok (halfSpace (at_ 0 0 1) 1 ∩ halfSpace (at_ 0 0 (-1)) 0)),
+   ("a cylinder cut on one side, in a part with no box",
+     .ok (cutOnce (.cyl (at_ 0 0 0) (at_ 0 0 1) 1) (at_ 0 0 1) 1)),
+   ("a cylinder cut on one side by a half-space",
+     .ok (prim [(.cyl (at_ 0 0 0) (at_ 0 0 1) 1, false)] none ∩ halfSpace (at_ 0 0 1) 1)),
+   ("a paraboloid cut on the side where it opens", .ok (cutOnce paraboloid (at_ 0 0 (-1)) (-1))),
    ("a bowl of half-spaces without end, slid", bowlOpen.slid (at_ 0 0 1)),
    ("a bowl of half-spaces without end, turned whole", bowlOpen.spin (at_ 10 0 0) (at_ 0 0 1)),
    ("a bowl of half-spaces without end, turned a quarter", bowlOpen.turn (at_ 10 0 0) (at_ 0 0 1) (1, 0) (0, 1)),
@@ -1035,6 +1047,10 @@ def kindChecks : List (String × Bool) :=
      about "the outside of a ball, in a part with no box" [.sphere (at_ 0 0 0) 1] &&
      about "a block and a half-space" [.plane (at_ 0 0 1) (-5)] &&
      about "a half-space less a block" [.plane (at_ 0 0 1) 5] &&
+     about "a slab of two half-spaces cut together" [.plane (at_ 0 0 1) 1, .plane (at_ 0 0 (-1)) 0] &&
+     about "a cylinder cut on one side, in a part with no box" [.cyl (at_ 0 0 0) (at_ 0 0 1) 1, .plane (at_ 0 0 1) 1] &&
+     about "a cylinder cut on one side by a half-space" [.cyl (at_ 0 0 0) (at_ 0 0 1) 1, .plane (at_ 0 0 1) 1] &&
+     about "a paraboloid cut on the side where it opens" [paraboloid, .plane (at_ 0 0 (-1)) (-1)] &&
      ((refusals.lookup "a parabolic cylinder alone").bind refusal).map (·.kind) == some .unclosed),
    ("the sides of a part with no box give it its area",
      let area := fun (s : Solid) (v : Val) => match s.report with
