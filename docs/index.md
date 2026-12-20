@@ -311,6 +311,10 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   tracer.
 * `crossed_cone`: the same for a cone and a sphere (`crossedCone`): at every angle and on either branch, its point is on
   the cone and on the sphere, provided the cone's axis and slope are not zero.
+* `tubed_on`: the intersection curve that `Surf.tubed` gives for a ring torus and a plane, or a cylinder, a cone or a
+  sphere about an axis parallel to the torus's, lies on both: at every angle round the tube, at either square root $w$
+  of the radicand there, its point is on the torus (`torus_on`) and on the other surface (`tubeOf_spec`, with
+  `towardAxis_spec` for the frame toward the other axis).
 * `mayBeSquare_of_sq`, `ratio_complete`: the residue test `mayBeSquare` never rejects a perfect square, so above `told`
   `ratio?` finds the ratio of two square roots whenever there is one; the test only saves time.
 * `turnOf_spec`: the rational angle that `turnOf` picks between vertices lies on the unit circle, at the point given by
