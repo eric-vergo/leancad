@@ -29,7 +29,7 @@ soon as the recipes it is given are.
 * `LeanKernel.Spec.hullBoxed`, `LeanKernel.Spec.slidHullBoxed`: proved (`hullBoxed_holds`, `slidHullBoxed_holds`).
 * `LeanKernel.hull_below`: a point of the hull is on the side of each plane that all the points are on.
 * `LeanKernel.Spec.quadricBoxed`, `LeanKernel.Spec.extrudeBoxed`, `LeanKernel.Spec.revolveBoxed`,
-  `LeanKernel.Spec.boxedBoxed`: goals, not proved.
+  `LeanKernel.Spec.partsTurn`, `LeanKernel.Spec.boxedBoxed`: goals, not proved.
 
 ## Tags
 
@@ -78,6 +78,13 @@ a goal: it is not proved. It is false without the second condition: the kernel a
 ends. -/
 def revolveBoxed : Prop := ∀ outline : List Solid.P2, (∀ p ∈ outline, p.1.Fit ∧ p.2.Fit) →
   (∀ p ∈ outline, 0 ≤ p.1.val) → SimpleOutline outline → (Solid.revolve outline).Boxed
+
+/-- Each convex part that the kernel makes of a simple outline whose signed area is not zero has three points that
+are not on one line. This is a goal: it is not proved. A part on one line has a line without end on the left of each
+of its sides, and a box that ends. -/
+def partsTurn : Prop := ∀ outline : List Solid.P2, (∀ p ∈ outline, p.1.Fit ∧ p.2.Fit) → SimpleOutline outline →
+  (Solid.twiceArea outline).isZero = false → ∀ part ∈ Solid.convexParts outline.length (Solid.ccw outline),
+    ∃ a ∈ part, ∃ b ∈ part, ∃ c ∈ part, Solid.left a b c ≠ 0
 
 /-- The convex hull of points that are not all in one plane (`Solid.solidly`) is inside its box. Without the
 condition the kernel's hull is a part without end in a box that ends. -/
