@@ -1057,12 +1057,16 @@ def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
     | _ => none
   joinBoxes (edges ++ faces.flatten)
 
+/-- `planarSides sides` is the sides among `sides` that lie on planes, in their order. -/
+def planarSides (sides : List (Surf × Bool)) : List (Surf × Bool) :=
+  sides.filter fun (s, _) => match s with | .plane .. => true | _ => false
+
 /-- `boxed sides` is a part bounded by the surfaces `sides`, with its bounding box computed from its own boundary. It is
-no more exact than the boundaries it builds for that (`Solid.withMark`): a box from an approximate boundary can miss
-some of the part. -/
+no more exact than the boundaries it builds for that, of its planar sides (`planarSides`) and of all its sides
+(`Solid.withMark`): a box from an approximate boundary can miss some of the part. -/
 def boxed (sides : List (Surf × Bool)) : Res Solid := do
   -- Its planar sides alone may bound it. That gives a box to search for the other surfaces' intersections in.
-  let flat := sides.filter fun (s, _) => match s with | .plane .. => true | _ => false
+  let flat := planarSides sides
   let planes := (Brep.make (prim flat none)).toOption
   let outer := planes.bind Brep.extent
   let mark := (planes.map (·.exactness)).getD .exact

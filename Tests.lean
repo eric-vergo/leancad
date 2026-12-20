@@ -1049,6 +1049,16 @@ approximate. It is an approximate input of `markOps`. -/
 def roughPart : Solid :=
   prim [(.torus (vec 0 0 0) (vec 0 0 1) 4 1, false), (.plane (vec 1 0 0) 4, false)] (some ⟨(-5, -5, -1), (5, 5, 1)⟩)
 
+/-- The sides of two elliptic cylinders that cross at right angles, half axes 5000 and 4000 about the z-axis and 3000
+and 6000 about the x-axis, inside a cube of planes at 100000. Floating point traces their crossing, so the boundary
+of all the sides is approximate, while that of the planes alone is exact. It is an approximate input of `markChecks`.
+The box `boxed` takes from that boundary ends at about x = 4999.963, short of the point (4999.99, 0, 0) of the part. -/
+def crossedTubes : List (Surf × Bool) :=
+  [(.tube (vec 0 0 0) (vec 5000 0 0) (vec 0 4000 0), false), (.tube (vec 0 0 0) (vec 0 3000 0) (vec 0 0 6000), false),
+   (.plane (vec 1 0 0) 100000, false), (.plane (vec (-1) 0 0) 100000, false),
+   (.plane (vec 0 1 0) 100000, false), (.plane (vec 0 (-1) 0) 100000, false),
+   (.plane (vec 0 0 1) 100000, false), (.plane (vec 0 0 (-1)) 100000, false)]
+
 /-- Whether `s` is a recipe that its own notes mark `approximate` (`Solid.exactness`), with a boundary, and a report
 where it has one, marked so. -/
 def markedRough (s : Res Solid) : Bool := match s with
@@ -1123,7 +1133,11 @@ def markChecks : List (String × Bool) :=
    ("a block with an edge chamfered at 20° is rounded, and at 45° exact",
      [(20, Exactness.rounded), (45, .exact)].all fun (a, m) =>
        mark (cube.bevelled (fun p => p.z == 1 && p.y == 1) (fun _ => false)
-         (.angled (ratio 1 4) (Angle.ofDegrees a))) == some m)]
+         (.angled (ratio 1 4) (Angle.ofDegrees a))) == some m),
+   ("crossing elliptic cylinders, boxed, are approximate, and so is their tip past x = 4999.97",
+     markedRough (boxed crossedTubes) &&
+       markedRough (do return (← boxed crossedTubes) ∩ halfSpace (vec (-1) 0 0) (ratio (-499997) 100))),
+   ("their planes alone, boxed, are exact", markedExact (boxed (planarSides crossedTubes)))]
 
 /-! ### Tags of faces and edges -/
 
