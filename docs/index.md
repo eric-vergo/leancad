@@ -663,7 +663,7 @@ about, where the kernel has that at hand. The kinds are:
 * `undecided`: a sign, a winding or a placement that neither exact numbers nor enclosures decide.
 * `noRoot`: a number that square roots do not give, such as the root of a number below zero.
 * `digits`: digits that an enclosure does not determine, where a STEP file needs them.
-* `unclosed`: a boundary that does not close, or a solid that goes on without end.
+* `unclosed`: a boundary that does not close, or a solid that goes on without end or is not shown to have one.
 * `unclassified`: any other. `throw` with a sentence alone gives this kind; `refuse` gives one of the others.
 
 What a refusal is about are surfaces, numbers, points and measures, where the kernel has them at hand:
@@ -675,7 +675,8 @@ What a refusal is about are surfaces, numbers, points and measures, where the ke
 * the values given to a shape or an operation that refuses them, such as the corners of a block or the ends and radius
   of a cylinder;
 * a surface of the recipe that is not proper, as it is in the recipe;
-* the surfaces of the parts of a recipe that have no end, and the planes of a part without end that is slid or turned;
+* the surfaces of the parts of a recipe that are not shown to have an end, and the planes of a part without end that
+  is slid or turned;
 * the ends of the edge of a bevel that would take nothing away.
 
 Other refusals are about nothing. A refusal while the boundary is built gives the surfaces as the kernel holds them, at

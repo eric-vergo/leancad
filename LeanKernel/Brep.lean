@@ -968,7 +968,7 @@ def makeScaled (s : Solid) : Res Brep := do
 parts it finds no end for (`Solid.endlessSurfs`). -/
 def checked (s : Solid) : Res Unit := do
   if let some why := s.no then throwThe Refusal why
-  unless s.bounded do refuse .unclosed "the solid goes on without end" (s.endlessSurfs.map .surf)
+  unless s.bounded do refuse .unclosed "the solid is not shown to have an end" (s.endlessSurfs.map .surf)
 
 /-- `makeUnbounded s` is the boundary of the recipe `s`, as `make` builds it, without its test that `s` has an end
 (`Solid.bounded`). It is for the kernel's own calls on a part it builds, which may go on without end, as the part
