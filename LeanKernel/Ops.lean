@@ -548,8 +548,10 @@ def within (start : P2) (legs : List Leg) (flat : List P2 → Solid) (round : Ca
       let (s, t) := if turn then (b, a) else (a, b)
       some ((a, b), some (turn, ⟨Conic.blend s p t w2, s, t, .inr (p, w2)⟩))
   let caps := all.zipIdx.filterMap fun ((_, x), i) => x.map (i, ·)
-  if caps.all fun (i, _, cap) => all.zipIdx.all fun ((side, _), j) => i == j || cap.clear side then
-    let twice := (sides corners).foldl (fun acc (a, b) => acc + (a.1 * b.2 - a.2 * b.1)) (0 : Surd)
+  let twice := (sides corners).foldl (fun acc (a, b) => acc + (a.1 * b.2 - a.2 * b.1)) (0 : Surd)
+  -- Where the corners enclose no area, as for a whole circle, they do not tell which way the outline turns, and the
+  -- points inside are those inside an odd number of caps.
+  if !twice.isZero && caps.all fun (i, _, cap) => all.zipIdx.all fun ((side, _), j) => i == j || cap.clear side then
     let (added, cut) := caps.partition fun (_, turn, _) => turn == (twice.sign ≥ 0)
     cuts (unions ((convexParts corners.length (ccw corners)).map flat ++ added.map fun (_, _, cap) => round cap))
       (cut.map fun (_, _, cap) => round cap)

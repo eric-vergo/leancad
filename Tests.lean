@@ -536,7 +536,10 @@ def handChecks : List (String × Res Solid × Val) :=
    ("an apple of a circular arc to the axis, turned", revolvePath (p 0 (-1)) [.arc (p 1 0) true (p 0 1), .to (p 0 (-1))],
      n (10 / 3) * π + n 3 * π * π),
    ("a conic arc from the axis back to it, drawn up", .ok (extrudePath (p 0 (-1)) [.bend (p 2 0) (ratio 1 4) (p 0 1), .to (p 0 (-1))] 0 1),
-     n (-2 / 3) + Val.ofSurd (ratio 8 27 * root 3) * π)]
+     n (-2 / 3) + Val.ofSurd (ratio 8 27 * root 3) * π),
+   -- Its corners enclose nothing, and do not tell which way it turns.
+   ("a whole circle drawn clockwise", .ok (extrudePath (p 1 0) [.arc o false (p 1 0)] 0 1), π),
+   ("a whole circle drawn clockwise, turned", revolvePath (p 2 0) [.arc (p 3 0) false (p 2 0)], n 6 * π * π)]
 
 /-! ### How exact the measures are -/
 
