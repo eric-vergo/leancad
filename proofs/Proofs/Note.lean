@@ -190,9 +190,13 @@ theorem Spec.noteSeen_holds : Spec.noteSeen := fun _ _ _ => ⟨rfl, rfl, rfl, rf
     (note n s).bounds fine k b = s.bounds fine k b := by
   rw [Solid.bounds, Solid.bounds, Solid.allOver]
 
+@[simp] theorem Solid.volumeBetweenUnchecked_note (n : Note) (s : Solid) (k : Nat) :
+    (note n s).volumeBetweenUnchecked k = s.volumeBetweenUnchecked k := by
+  simp only [Solid.volumeBetweenUnchecked, Solid.extent_note, Solid.bounds_note]
+
 @[simp] theorem Solid.volumeBetween_note (n : Note) (s : Solid) (k : Nat) :
     (note n s).volumeBetween k = s.volumeBetween k := by
-  simp only [Solid.volumeBetween, Solid.extent_note, Solid.bounds_note]
+  simp only [Solid.volumeBetween, Solid.no_note, Solid.volumeBetweenUnchecked_note]
 
 theorem Spec.noteDrawn_holds : Spec.noteDrawn := fun n s way size depth =>
   ⟨Solid.picture_note n s way size, Solid.volumeBetween_note n s depth⟩

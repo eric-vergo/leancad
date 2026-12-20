@@ -189,8 +189,11 @@ end Draw
 
 /-- `s.picture way size` is the solid `s` viewed orthographically along `way`, with `z` up, as a PNG of `size` pixels
 each way. Its planar faces are blue and its curved ones gold, each lighter the more it faces the light and the nearer
-it is. It also returns the approximate volume of `s`, from how much of the lines of sight lies inside it. -/
+it is. It also returns the approximate volume of `s`, from how much of the lines of sight lies inside it. A recipe that
+`Brep.make` refuses for what it is, one with a part refused or not proper (`Solid.no`), or one not shown to have an end
+(`Solid.bounded`), is refused with the same reason (`Brep.checked`). -/
 def Solid.picture (s : Solid) (way : P3) (size : Nat) : Res (ByteArray × Float) := do
+  Brep.checked s
   let some box := s.extent | refuse .unsupported "a solid that tells no box is not drawn"
   let d := F3.unit (P3.float way)
   if (way.cross (vec 0 0 1)).isZero then refuse .unsupported "a picture from straight above"

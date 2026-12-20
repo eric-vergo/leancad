@@ -1049,7 +1049,10 @@ def kindChecks : List (String × Bool) :=
      about "a bowl of half-spaces without end, turned whole" bowlOpen &&
      about "a bowl of half-spaces without end, turned a quarter" bowlOpen &&
      about "an octant slid" octantOpen && about "an octant turned whole" octantOpen &&
-     about "an octant turned a quarter" octantOpen)]
+     about "an octant turned a quarter" octantOpen),
+   ("a recipe with a surface that is not proper has no bounds on its volume, though it has a box",
+     let flawed := b 0 0 0 1 1 1 ∩ prim [(.plane (at_ 0 0 0) 1, false)] none
+     flawed.volumeBetween 4 == none && (flawed.volumeBetweenUnchecked 4).isSome)]
 
 /-! ### Notes on parts of a recipe -/
 

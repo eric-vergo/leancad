@@ -197,6 +197,11 @@ theorem not_isBounded_half : ¬ Bornology.IsBounded half.points := by
 /-- The kernel refuses the half-space `x ≤ 0`, a recipe without end: it gives it no volume and no area. -/
 theorem half_refused : half.volume? = none ∧ half.area? = none := by decide +kernel
 
+/-- The kernel draws no picture of the half-space `x ≤ 0`, and refuses it as a recipe without end. -/
+theorem half_not_drawn :
+    (match half.picture (vec 1 1 1) 8 with | .error r => r.kind == .unclosed | .ok _ => false) = true := by
+  decide +kernel
+
 /-- The regularized point set of the half-space holds a ball, so its volume is not zero. -/
 theorem volume_half_ne_zero : MeasureTheory.volume half.regular ≠ 0 := by
   let c : Space := EuclideanSpace.single 0 (-2)
@@ -312,21 +317,28 @@ set_option maxRecDepth 100000 in
 theorem skewEgg_refused :
     skewEgg.no.isSome = true ∧ (skewEgg.surfsOf.all fun f => f.proper) = false := by decide +kernel
 
+/-- The kernel draws no picture of it, and gives no bounds on its volume, as it refuses it. -/
+theorem skewEgg_not_drawn : (skewEgg.picture (vec 1 1 1) 8).toOption.isNone = true ∧ skewEgg.volumeBetween 7 = none := by
+  decide +kernel
+
 /-- It is not proper: the vectors of its ellipsoid are not perpendicular. -/
 theorem skewEgg_not_proper : ¬ skewEgg.Proper := fun h =>
   Surf.skewEgg_refused.2.2 (h _ (by simp [skewEgg, Solid.surfsOf]))
 
 set_option maxRecDepth 100000 in
-/-- The kernel's bounds on its volume, with seven bisections, run inside the proof checker. -/
+/-- The kernel's bounds on its volume, with seven bisections, run inside the proof checker. These are the bounds
+without the kernel's checks: `volumeBetween` gives none for it, as the kernel refuses it. -/
 theorem skewEgg_bounds :
-    (skewEgg.volumeBetween 7).any (fun b => 5 ≤ b.1 && b.2 ≤ 45) = true := by decide +kernel
+    (skewEgg.volumeBetweenUnchecked 7).any (fun b => 5 ≤ b.1 && b.2 ≤ 45) = true := by decide +kernel
 
 /-- The volume of the ellipsoid with vectors that are not perpendicular is at least 5. The triple
 product of its three vectors gives `4π/3`, which is less than 4.2: the kernel measures an
 ellipsoid from that triple product, which gives the volume only where the vectors are
 perpendicular, and so it refuses this recipe (`skewEgg_refused`). -/
 theorem skewEgg_volume_ge : 5 ≤ MeasureTheory.volume.real skewEgg.body := by
-  have h := (Solid.volume_mem skewEgg_fit skewEgg_boxed 7 skewEgg_bounds).1
-  exact_mod_cast h
+  obtain ⟨⟨a, b⟩, e, h⟩ := (Option.any_eq_true _ _).1 skewEgg_bounds
+  simp only [Bool.and_eq_true, decide_eq_true_iff] at h
+  have k := Solid.volumeBetweenUnchecked_spec skewEgg_fit skewEgg_boxed e
+  exact le_trans (by exact_mod_cast h.1) k.1
 
 end LeanKernel.Refuted
