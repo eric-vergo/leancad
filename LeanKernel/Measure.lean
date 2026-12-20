@@ -102,6 +102,15 @@ def moment (c : Coedge) : Res (V3 Val) := do
     let some m := (if r then between (x, y) (x', y') else between (x', y') (x, y)) | throw "no place found within a crossing's piece"
     let some mid := al.at m.1 m.2 r | throw "a crossing's piece that is not there"
     return V3.of ((p.cross (mid - p) + mid.cross (q - mid)).smul (Surd.ofRat (1 / 2)))
+  if let .tubed _ _ al := c.edge.curve then
+    -- We approximate this one by the chords through thirty-one points inside it, so that a piece from a vertex all the
+    -- way round to it is not taken as no area.
+    let (some (.on x y r m, .on x' y' _ m'), some (p, q)) := (c.edge.ends, c.ends) | throw "a crossing with no ends"
+    let some inner := (List.range 31).mapM fun (i : Nat) => al.piece r (x, y) (x', y') m.isSome m'.isSome (mkRat (i + 1) 32)
+      | throw "a crossing's piece that is not there"
+    let l := p :: (if c.fwd then inner else inner.reverse) ++ [q]
+    let sum := (l.zip (l.drop 1)).foldl (fun acc (p, q) => acc + p.cross (q - p)) (vec 0 0 0)
+    return V3.of (sum.smul (Surd.ofRat (1 / 2)))
   if let .bow o u w back := c.edge.curve then
     -- About `o`, `x × dx` is `t² u × w dt`, or `-2 t⁻¹ u × w dt` when `back` holds.
     let (some (.t a, .t b), some (p, q)) := (c.edge.ends, c.ends) | throw "a conic with no ends"
@@ -335,6 +344,7 @@ def turnsAbout (c a : P3) (l : List Coedge) : Res Val := do
         | 0 => refuse .undecided "how far a crossing turns about an axis it comes too near is not told"
         | fuel + 1 => return (← part fuel s m) + (← part fuel m t)
       return (← part 64 (x, y) (x', y')) * sign
+    | .tubed .. => refuse .unsupported "how far a crossing round a torus's tube turns about an axis is not measured"
     | .traced g =>
       let (some (.t s, .t t), some (p, q)) := (e.edge.ends, e.ends) | throw "an arc with no ends"
       let (some s, some t) := (s.rat?, t.rat?) | throw "a place on an arc that is not told by a fraction"

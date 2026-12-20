@@ -944,6 +944,9 @@ def reasons : List (String × Res Solid × String) :=
    ("a ring cut through its hole by a plane", .ok (tube ∩ halfSpace (vec 1 0 0) 1), "a torus's face with a crossing for an edge is not measured"),
    ("a ring cut by a plane that touches it inside", .ok (tube ∩ halfSpace (vec 1 0 0) 3), "a torus's face with a crossing for an edge is not measured"),
    ("a ring less a bar through its tube", .ok (tube \ Solid.cylinder (vec 4 0 (-2)) (vec 4 0 2) 1), "a torus's face with a crossing for an edge is not measured"),
+   -- Its flat face has one outline, of two edges round the tube that meet at its two vertices.
+   ("a ring cut through its tube by a plane, hollowed with its round face open",
+     (tube ∩ halfSpace (vec 1 0 0) 4).hollowed (ratio 1 4) (· matches .torus ..), "a flat face with an edge that is no line or circle"),
    ("an outline whose sides cross", .ok (extrude [(0, 0), (2, 2), (2, 0), (0, 1)] 0 1),
      "an outline that is not simple: its sides from (0, 0) to (2, 2) and from (2, 0) to (0, 1) meet"),
    ("an outline whose sides cross, turned", .ok (revolve [(1, 0), (3, 2), (3, 0), (1, 1)]), "an outline that is not simple"),
