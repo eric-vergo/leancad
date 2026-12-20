@@ -152,6 +152,52 @@ def rootChecks : List (String × Bool) :=
    ("a circle of a torus lies in it", (donut.meetsRound (at_ 0 0 0) (at_ 3 0 0) (at_ 0 3 0)).isNone),
    ("a line in a plane meets it nowhere in particular", ((Surf.plane (at_ 0 0 1) 0).meetsLine (at_ 0 0 0) (at_ 1 0 0)).isNone)]
 
+/-! ### Sums and products of roots -/
+
+/-- `isolated z` is `true` when `z` is a single number, or when its polynomial has each root once and the one root
+between its bounds, neither of which is a root. -/
+def isolated (z : Alg) : Bool :=
+  z.lo == z.hi || ((Poly.chain z.p (Poly.deriv z.p)).getLast?.map (·.degree) == some 0 &&
+    (z.p.eval (Surd.ofRat z.lo)).sign != 0 && (z.p.eval (Surd.ofRat z.hi)).sign != 0 &&
+    Poly.lost (Poly.chain z.p (Poly.deriv z.p)) z.lo z.hi == 1)
+
+def sumChecks : List (String × Bool) :=
+  let root2 := nthRoot (ints [-2, 0, 1]) 1
+  let root3 := nthRoot (ints [-3, 0, 1]) 1
+  let single (z : Option Alg) (q : Rat) : Bool := z.any fun z => z.lo == q && z.hi == q
+  let between (z : Option Alg) (lo hi : Rat) : Bool :=
+    z.any fun z => isolated z && z.cmpRat lo == 1 && z.cmpRat hi == -1
+  -- The first point where a line meets the torus, at 1.1140788285…
+  let first := ((donut.meetsLine (vec (1 / 2) (-4) (1 / 3)) (vec (1 / 5) 1 (-(1 / 10)))).getD [])[0]!
+  -- √2 as a root of (x² + 1)² (x² - 2), and √3 of (x² + 1)² (x² - 3): each has a double complex root.
+  let twice2 : Alg := ⟨ints [-2, 0, -3, 0, 0, 0, 1], 1, 2⟩
+  let twice3 : Alg := ⟨ints [-3, 0, -5, 0, -1, 0, 1], 1, 2⟩
+  -- √2 as a root of (x² - 2)(x - 1), and √(13/4) of (4x² - 13)(x - 2). Their sum is 3.2169…, and 1 + 2 = 3 is a root of
+  -- the polynomial of the sum at the lower end of the sum of their intervals.
+  let near2 : Alg := ⟨ints [2, -2, -1, 1], 5 / 4, 3 / 2⟩
+  let near13 : Alg := ⟨ints [26, -13, -8, 4], 7 / 4, 15 / 8⟩
+  [("√2 + √3 is the root of x⁴ - 10x² + 1 between 3 and 4",
+     between (root2.add root3) 3 4 && (root2.add root3).any (·.sign (ints [1, 0, -10, 0, 1]) == 0)),
+   ("√2 √2 is the single number 2", single (root2.mul root2) 2),
+   ("√2 + (-√2) is the single number 0", single (root2.add root2.neg) 0),
+   ("-√2 is the root of x² - 2 below 0", root2.neg.cmpRat 0 == -1 && root2.neg.sign (ints [-2, 0, 1]) == 0),
+   ("1/√2 √2 is the single number 1", single (root2.inv.bind (·.mul root2)) 1),
+   ("1/√2 is the root of 2x² - 1 above 0",
+     between root2.inv (7 / 10) (5 / 7) && root2.inv.any (·.sign (ints [-1, 0, 2]) == 0)),
+   ("0 has no reciprocal, as a number or as a root of x² - 3x",
+     (Alg.ofRat 0).inv.isNone && (Alg.mk (ints [0, -3, 1]) (-1 / 3) 1).inv.isNone),
+   ("√2 + 1/2 and √2 · 0", between (root2.add (Alg.ofRat (1 / 2))) (19 / 10) 2 && single (root2.mul (Alg.ofRat 0)) 0),
+   ("the negative root of x² - x - 1 times √2, between -0.875 and -0.874",
+     between ((nthRoot (ints [-1, -1, 1]) 0).mul root2) (-(7 / 8)) (-(874 / 1000))),
+   ("a torus's point plus √3, 2.84612963615…",
+     between (first.addSurd (Surd.sqrtRat 3)) (mkRat 28461296361 (10 ^ 10)) (mkRat 28461296362 (10 ^ 10))),
+   ("and times √3, 1.92964113474…",
+     between (first.mulSurd (Surd.sqrtRat 3)) (mkRat 19296411347 (10 ^ 10)) (mkRat 19296411348 (10 ^ 10))),
+   ("√2 + √3 from polynomials with double complex roots has a polynomial with each root once",
+     between (twice2.add twice3) 3 4 && (twice2.add twice3).any (·.sign (ints [1, 0, -10, 0, 1]) == 0)),
+   ("√2 + √(13/4), with a root of its polynomial where the first interval begins",
+     between (near2.add near13) (16 / 5) (13 / 4) && (near2.add near13).any (·.sign (ints [25, 0, -168, 0, 16]) == 0))]
+
 /-! ### Enclosures and what they determine -/
 
 def ivChecks : List (String × Bool) :=
@@ -884,11 +930,11 @@ def main (args : List String) : IO UInt32 := do
         failed := failed + 1
         say s!"FAILED {t.name}, merge {merge}: {why}"
   say s!"{2 * contacts.length} unions of parts that touch{← took}"
-  for (name, ok) in rootChecks ++ ivChecks do
+  for (name, ok) in rootChecks ++ sumChecks ++ ivChecks do
     if !ok then
       failed := failed + 1
       say s!"FAILED: {name}"
-  say s!"{rootChecks.length} checks of roots told exactly, {ivChecks.length} of enclosures{← took}"
+  say s!"{rootChecks.length} checks of roots told exactly, {sumChecks.length} of their sums and products, {ivChecks.length} of enclosures{← took}"
   for (name, ok) in zeroChecks ++ surdChecks ++ sizeChecks do
     if !ok then
       failed := failed + 1
