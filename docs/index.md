@@ -740,7 +740,10 @@ The kernel refuses:
   part does or their sides together give one, and a difference where what it takes from does. Half-spaces that no point
   is in all of have an end, and so does the union of no solids: both are measured as nothing. `Brep.make` refuses such a
   recipe, and so `report`, `unite`, STEP files and each operation that reads a recipe's boundary; the parts the kernel
-  builds for itself within an operation are built without the test (`Brep.makeUnbounded`).
+  builds for itself within an operation are built without the test (`Brep.makeUnbounded`). `boxed` gives a part the box
+  of its boundary only where its sides pass the test, since the boundary of a part without end can have a small box: the
+  outside of a ball has the ball's. A part that does not pass gets no box, so a recipe with it is measured where the
+  rest of the recipe gives it an end, as the outside of a ball cut by a block is, and refused otherwise.
 * A part of planes without end slid (`slid`), turned whole (`spin`) or turned part of the way (`turn`), as
   `unclosed`, about its planes. A flat part, such as a square, is turned as a solid part is: it sweeps a solid.
 * No bounds on the volume (`volumeBetween`) of a recipe with a part that is refused or whose surface is not proper

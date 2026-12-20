@@ -365,6 +365,17 @@ def flatTriangle : Solid :=
 def planeSides (l : List (Int × Int × Int × Int)) : List (Surf × Bool) :=
   l.map fun (x, y, z, d) => (.plane (at_ x y z) (Surd.ofRat d), false)
 
+/-- The outside of the unit ball, and a cylinder with one end, as `boxed` makes them. They have no end. -/
+def outsideBall : Res Solid := boxed [(.sphere (at_ 0 0 0) 1, true)]
+def cupOpen : Res Solid := boxed [(.cyl (at_ 0 0 0) (at_ 0 0 1) 1, false), (.plane (at_ 0 0 (-1)) 0, false)]
+
+/-- The unit cube, the unit ball, a cylinder with both ends and a cone below `z = 1`, as `boxed` makes them. -/
+def cubeBoxed : Res Solid :=
+  boxed (planeSides [(1, 0, 0, 1), (0, 1, 0, 1), (0, 0, 1, 1), (-1, 0, 0, 0), (0, -1, 0, 0), (0, 0, -1, 0)])
+def ballBoxed : Res Solid := boxed [(.sphere (at_ 0 0 0) 1, false)]
+def drumBoxed : Res Solid := boxed ((.cyl (at_ 0 0 0) (at_ 0 0 1) 1, false) :: planeSides [(0, 0, -1, 0), (0, 0, 1, 1)])
+def coneBoxed : Res Solid := boxed ((.cone (at_ 0 0 0) (at_ 0 0 1) 1, false) :: planeSides [(0, 0, 1, 1)])
+
 /-- One quarter of the spire of the bench, under a cubic wall between two vertical planes and two levels, in a part
 with no box, or between one of the planes only. -/
 def spireQuarter (both : Bool) : Res Solid := do
@@ -651,6 +662,16 @@ def handChecks : List (String × Res Solid × Val) :=
      n (3 / 2) * π),
    ("a square turned a quarter about an axis parallel to it, a unit away",
      flatSquare'.turn (at_ 0 0 0) (at_ 0 0 1) (1, 0) (0, 1), n (1 / 4) * π),
+   -- A part without end that `boxed` makes has no box, so what a block cuts from it is measured whole.
+   ("a cylinder with one end, cut by a block", do return (← cupOpen) ∩ b (-5) (-5) 0 5 5 10, n 10 * π),
+   ("a block cut by a cylinder with one end", do return b (-5) (-5) 0 5 5 10 ∩ (← cupOpen), n 10 * π),
+   ("a block cut by the outside of a ball", do return b (-2) (-2) (-2) 2 2 2 ∩ (← outsideBall), n 64 - n (4 / 3) * π),
+   ("the outside of a ball cut by a block", do return (← outsideBall) ∩ b (-2) (-2) (-2) 2 2 2, n 64 - n (4 / 3) * π),
+   -- Parts that `boxed` gives a box keep their values.
+   ("the unit cube of six half-spaces, boxed", cubeBoxed, n 1),
+   ("the unit ball, boxed", ballBoxed, n (4 / 3) * π),
+   ("a cylinder with both ends, boxed", drumBoxed, π),
+   ("a cone below z = 1, boxed", coneBoxed, n (1 / 3) * π),
    -- Parts where half-spaces cut off a cone, a quadric, a cubic cylinder or a turned cubic have an end without a box.
    ("a cone below z = 1, in a part with no box",
      .ok (prim [(.cone (at_ 0 0 0) (at_ 0 0 1) 1, false), (.plane (at_ 0 0 1) 1, false)] none), n (1 / 3) * π),
@@ -791,6 +812,15 @@ def refusals : List (String × Res Solid) :=
    ("an octant turned a quarter", octantOpen.turn (at_ 10 0 0) (at_ 0 0 1) (1, 0) (0, 1)),
    ("a flat triangle with an edge on the axis, turned a quarter",
      flatTriangle.turn (at_ 0 0 0) (at_ 0 0 1) (1, 0) (0, 1)),
+   ("the outside of a ball, boxed", outsideBall),
+   ("the outside of a ring, boxed", boxed [(.torus (at_ 0 0 0) (at_ 0 0 1) 3 1, true)]),
+   ("the outside of a ball above z = 0, boxed",
+     boxed [(.sphere (at_ 0 0 0) 1, true), (.plane (at_ 0 0 (-1)) 0, false)]),
+   ("a cylinder with one end, boxed", cupOpen),
+   ("a cone above z = 1, boxed", boxed [(.cone (at_ 0 0 0) (at_ 0 0 1) 1, false), (.plane (at_ 0 0 (-1)) (-1), false)]),
+   ("a paraboloid open upward, boxed", boxed [(.quad (at_ 0 0 0) (at_ 0 0 1) 0 1 0, false)]),
+   ("a block less a ball, its planes deleted", (b (-2) (-2) (-2) 2 2 2 \ ball (at_ 0 0 0) 1).edited fun s =>
+     match s with | .plane .. => .ok none | s => .ok (some s)),
    ("a quarter of the spire between one of its planes only", spireQuarter false),
    ("the outside of the dome of the bench above its base", domeBare true)]
 
@@ -1117,7 +1147,33 @@ def kindChecks : List (String × Bool) :=
      (refusalOf ((b 0 0 0 1 1 1).placed (at_ 0 0 0) (at_ 1 0 0) (at_ 0 2 0) (at_ 0 0 1))).map (·.operands) ==
        some [.point (at_ 1 0 0), .point (at_ 0 2 0), .point (at_ 0 0 1)] &&
      (refusalOf (Leg.conic ((0, 0), 0) ((1, 1), 1) ((2, 0), 1))).map (·.operands) ==
-       some [.number 0, .number 1, .number 1])]
+       some [.number 0, .number 1, .number 1]),
+   ("the outside of a ball, as boxed makes it, has no box and goes on without end, about its sphere",
+     outsideBall.toOption.any (·.boxes.isEmpty) &&
+       (refusal outsideBall).any fun r => r.kind == .unclosed && r.surfs == [.sphere (at_ 0 0 0) 1]),
+   ("a cylinder with one end, as boxed makes it, has no box and goes on without end, about its surfaces",
+     cupOpen.toOption.any (·.boxes.isEmpty) &&
+       (refusal cupOpen).any fun r => r.kind == .unclosed && r.surfs.length == 2 && ofRecipe cupOpen r),
+   ("parts without end that boxed makes, or that an edit leaves, go on without end",
+     (refusals.drop (refusals.length - 9)).all fun (_, s) => (refusal s).any (·.kind == .unclosed))]
+
+/-- Boxes that `boxed` gives parts that have an end: the unit cube's exact, the others' those of their boundaries,
+wider by `2⁻¹⁰⁰` where a radius is a square root. -/
+def boxChecks : List (String × Bool) :=
+  let w : Rat := 1 + 1 / 2 ^ 100
+  let boxesOf := fun (s : Res Solid) => s.toOption.map Solid.boxes
+  [("the unit cube of six half-spaces has the box [0, 1]³", boxesOf cubeBoxed == some [⟨(0, 0, 0), (1, 1, 1)⟩]),
+   ("the unit ball has the box [-1, 1]³", boxesOf ballBoxed == some [⟨(-w, -w, -w), (w, w, w)⟩]),
+   ("a cylinder with both ends has the box [-1, 1]² × [0, 1]", boxesOf drumBoxed == some [⟨(-w, -w, 0), (w, w, 1)⟩]),
+   ("a cone below z = 1 has the box [-1, 1]² × [0, 1]", boxesOf coneBoxed == some [⟨(-w, -w, 0), (w, w, 1)⟩]),
+   ("the dome of the bench has the box of its cubic's poles turned",
+     boxesOf (BrepBench.spline.revolved_cubic_dome.solid ()) ==
+       some [⟨(-27 / 2, -27 / 2, -17), (27 / 2, 27 / 2, 47 / 2)⟩]),
+   ("the quarters of the spire of the bench have the boxes of their edges",
+     boxesOf (BrepBench.loft.square_spire_on_four_guides.solid ()) == some [⟨(0, -15, 0), (15, 15, 24)⟩,
+       ⟨(-15, 0, 0), (15, 15, 24)⟩, ⟨(-15, -15, 0), (0, 15, 24)⟩, ⟨(-15, -15, 0), (15, 0, 24)⟩]),
+   ("a quarter of the spire is shown to have an end between both its planes, and not between one",
+     (spireQuarter true).toOption.any (·.bounded) && (spireQuarter false).toOption.any fun s => !s.bounded)]
 
 /-! ### Notes on parts of a recipe -/
 
@@ -1574,11 +1630,11 @@ def main (args : List String) : IO UInt32 := do
       say s!"FAILED two skew bars are between {lo.floor} and {hi.ceil}"
   | none => failed := failed + 1; say "FAILED two skew bars are in no box"
   say s!"{handChecks.length} volumes worked out by hand, {refusals.length + reasons.length} refusals{← took}"
-  for (name, ok) in kindChecks do
+  for (name, ok) in kindChecks ++ boxChecks do
     if !ok then
       failed := failed + 1
       say s!"FAILED {name}"
-  say s!"{kindChecks.length} refusals told apart by their kinds{← took}"
+  say s!"{kindChecks.length} refusals told apart by their kinds, {boxChecks.length} checks of boxes{← took}"
   -- Each recipe is measured three times, so the recipes are measured side by side.
   let noted := notedRecipes.map fun (name, s) => (name, Task.spawn fun _ =>
     let bare := s.bind report
