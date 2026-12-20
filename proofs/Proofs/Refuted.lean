@@ -29,8 +29,9 @@ perpendicular, within a block. The kernel accepts it, each of its surfaces passe
 and its volume is at least 5 (`Refuted.skewEgg_volume_ge`). The kernel reports `4π/3` for it when
 run outside the proof checker, which cannot evaluate that report.
 
-Nothing in this file shows that `Spec.volume` needs fit numbers or proper surfaces, and the only
-form of the area statement that is refuted is the one with no condition but fit numbers.
+No theorem in this file shows that `Spec.volume` needs fit numbers or proper surfaces: what the
+kernel reports for `skewEgg` is known only from a run outside the proof checker. The only form of
+the area statement that is refuted is the one with no condition but fit numbers.
 
 ## Main definitions
 
