@@ -5,7 +5,8 @@ import Proofs.Specs
 # Recipes with an end
 
 In this file we prove that the kernel's test that a recipe has an end (`Solid.bounded`) is passed by every recipe the
-kernel reports on, and that it is right for a part with a box that holds it and for a part of half-spaces.
+kernel reports on, and that it is right for a part with a box that holds it, for a part of half-spaces, and for every
+recipe whose parts are each a part of half-spaces or a part with a box that holds it.
 
 A part of half-spaces is tested by Fourier–Motzkin elimination (`Solid.eliminate`): each half-space that it makes is
 a sum of two of the half-spaces it is given, each times a number that is not negative, so every point in all of those
@@ -18,6 +19,9 @@ no point in it.
 * `LeanKernel.Solid.bounded_of_report`: a recipe the kernel reports on passes its test of an end.
 * `LeanKernel.Spec.boundedPoints_boxed`: a part with a box that holds it is bounded.
 * `LeanKernel.Spec.boundedPoints_planes`: a part of half-spaces that passes the test is bounded.
+* `LeanKernel.Spec.boundedPoints_ofPlanes`: a recipe whose parts are all bounded by planes alone, each inside its box
+  where it has one, that passes the test is bounded. An intersection is read through the sides of both its parts
+  (`Solid.sides?`), which hold every point of it (`Solid.points_subset_sides`).
 
 `Spec.boundedPoints`, the test's statement for every recipe, is not proved here.
 
@@ -289,5 +293,98 @@ theorem Spec.boundedPoints_planes (sides : List (Surf × Bool)) (hp : ∀ x ∈ 
   intro p hp'
   obtain ⟨⟨a0, b0⟩, ⟨a1, b1⟩, ⟨a2, b2⟩⟩ := k (coords p) fun r hr => (Solid.halvesOf_holds hf hp' r hr).2.2
   refine ⟨fun i => ?_, fun i => ?_⟩ <;> fin_cases i <;> assumption
+
+
+namespace Solid
+
+/-- Every part of the recipe `s` is bounded by planes alone. -/
+def OfPlanes : Solid → Prop
+  | .prim sides _ => ∀ x ∈ sides, ∃ n d, x.1 = .plane n d
+  | .union a b | .inter a b | .diff a b => a.OfPlanes ∧ b.OfPlanes
+  | .refused _ => True
+  | .note _ s => s.OfPlanes
+
+/-- Every point of a recipe is inside each side that `sides?` reads from it, or outside those marked `true`. -/
+theorem points_subset_sides : ∀ {s : Solid} {l : List (Surf × Bool)}, s.sides? = some l →
+    s.points ⊆ (Solid.prim l none).points
+  | .prim sides _, l, h => by
+    simp only [sides?, Option.some.injEq] at h
+    subst h
+    exact fun p hp => hp
+  | .inter a b, l, h => by
+    intro p hp
+    simp only [points, mem_inter_iff] at hp
+    simp only [sides?] at h
+    split at h
+    · rename_i x y ha hb
+      simp only [Option.some.injEq] at h
+      subst h
+      intro s hs
+      rcases List.mem_append.1 hs with hs | hs
+      · exact points_subset_sides ha hp.1 s hs
+      · exact points_subset_sides hb hp.2 s hs
+    · rename_i x ha _
+      simp only [Option.some.injEq] at h
+      subst h
+      exact points_subset_sides ha hp.1
+    · exact points_subset_sides h hp.2
+  | .diff a _, l, h => fun _ hp => points_subset_sides (s := a) h hp.1
+  | .note _ s, l, h => points_subset_sides (s := s) h
+  | .union .., _, h | .refused _, _, h => by simp [sides?] at h
+
+/-- The sides that `sides?` reads from a recipe are sides of its parts: each is a plane where every part is bounded by
+planes alone, and fit where the recipe is. -/
+theorem sides?_mem : ∀ {s : Solid} {l : List (Surf × Bool)}, s.sides? = some l → ∀ x ∈ l,
+    (s.OfPlanes → ∃ n d, x.1 = .plane n d) ∧ (s.Fit → x.1.Fit)
+  | .prim sides _, l, h, x, hx => by
+    simp only [sides?, Option.some.injEq] at h
+    subst h
+    exact ⟨fun hp => hp x hx, fun hf => hf x hx⟩
+  | .inter a b, l, h, x, hx => by
+    simp only [sides?] at h
+    split at h
+    · rename_i y z ha hb
+      simp only [Option.some.injEq] at h
+      subst h
+      rcases List.mem_append.1 hx with hx | hx
+      · exact ⟨fun hp => (sides?_mem ha x hx).1 hp.1, fun hf => (sides?_mem ha x hx).2 hf.1⟩
+      · exact ⟨fun hp => (sides?_mem hb x hx).1 hp.2, fun hf => (sides?_mem hb x hx).2 hf.2⟩
+    · rename_i y ha _
+      simp only [Option.some.injEq] at h
+      subst h
+      exact ⟨fun hp => (sides?_mem ha x hx).1 hp.1, fun hf => (sides?_mem ha x hx).2 hf.1⟩
+    · exact ⟨fun hp => (sides?_mem h x hx).1 hp.2, fun hf => (sides?_mem h x hx).2 hf.2⟩
+  | .diff a _, l, h, x, hx =>
+    ⟨fun hp => (sides?_mem (s := a) h x hx).1 hp.1, fun hf => (sides?_mem (s := a) h x hx).2 hf.1⟩
+  | .note _ s, l, h, x, hx => sides?_mem (s := s) h x hx
+  | .union .., _, h, _, _ | .refused _, _, h, _, _ => by simp [sides?] at h
+
+end Solid
+
+/-- A recipe whose parts are all bounded by planes alone, with its parts inside their boxes, that passes the kernel's
+test of an end is bounded: the case of `Spec.boundedPoints` for recipes of planes. -/
+theorem Spec.boundedPoints_ofPlanes : ∀ (s : Solid), s.OfPlanes → s.Fit → s.Boxed → s.bounded = true →
+    Bornology.IsBounded s.points
+  | .prim sides none, hp, hf, _, h => Spec.boundedPoints_planes sides hp hf h
+  | .prim sides (some b), _, _, hb, _ => Spec.boundedPoints_boxed sides b hb
+  | .union a b, hp, hf, hb, h => by
+    simp only [Solid.bounded, Bool.and_eq_true] at h
+    exact (Spec.boundedPoints_ofPlanes a hp.1 hf.1 hb.1 h.1).union
+      (Spec.boundedPoints_ofPlanes b hp.2 hf.2 hb.2 h.2)
+  | .inter a b, hp, hf, hb, h => by
+    simp only [Solid.bounded, Bool.or_eq_true] at h
+    rcases h with (h | h) | h
+    · exact (Spec.boundedPoints_ofPlanes a hp.1 hf.1 hb.1 h).subset inter_subset_left
+    · exact (Spec.boundedPoints_ofPlanes b hp.2 hf.2 hb.2 h).subset inter_subset_right
+    · obtain ⟨l, hl, k⟩ := (Option.any_eq_true _ _).1 h
+      have planes := fun x hx => (Solid.sides?_mem hl x hx).1 hp
+      have fit : (Solid.prim l none).Fit := fun x hx => (Solid.sides?_mem hl x hx).2 hf
+      have : (Solid.prim l none).bounded = true := by simpa [Solid.bounded] using k
+      exact (Spec.boundedPoints_planes l planes fit this).subset (Solid.points_subset_sides hl)
+  | .diff a _, hp, hf, hb, h =>
+    (Spec.boundedPoints_ofPlanes a hp.1 hf.1 hb.1 (by simpa [Solid.bounded] using h)).subset Set.sdiff_subset
+  | .refused _, _, _, _, _ => Bornology.isBounded_empty
+  | .note _ s, hp, hf, hb, h =>
+    Spec.boundedPoints_ofPlanes s hp hf hb (by simpa [Solid.bounded] using h)
 
 end LeanKernel

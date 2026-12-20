@@ -512,8 +512,10 @@ def sides? : Solid → Option (List (Surf × Bool))
 with a box counts as bounded, since its box is taken to hold it (`Boxed` in the proofs), and so does a part whose
 sides bound it (`boundedBy`). A union is bounded when both its parts are; an intersection when either part is, or
 when the sides of both bound it together (`sides?`); a difference when what it takes from is. A refused part has no
-points. Where it cannot tell, it says `false`: it never says `true` for a recipe without end whose parts lie in their
-boxes and whose surfaces are proper. `Brep.make` refuses a recipe for which it is `false`. -/
+points. Where it cannot tell, it says `false`. It is meant never to say `true` for a recipe without end whose parts lie
+in their boxes and whose surfaces are proper; that is `Spec.boundedPoints` in the proofs, which is proved there for
+recipes of parts with boxes and parts of half-spaces, and not yet for the other sides it reads. `Brep.make` refuses a
+recipe for which it is `false`. -/
 def bounded : Solid → Bool
   | .prim sides box => box.isSome || boundedBy sides
   | .union a b => a.bounded && b.bounded
