@@ -109,7 +109,7 @@ instance (a b : Exactness) : Decidable (a < b) := inferInstanceAs (Decidable (a 
 /-! ### Notes -/
 
 /-- A note on a part of a recipe. It changes no point of the part: it says how exact the part's numbers are, and gives
-the part names. A value found from a recipe is no more exact than the mark of any note in it. -/
+the part names. The boundary of a recipe and its report are no more exact than the mark of any note in it. -/
 structure Note where
   /-- How the numbers of the part were obtained. -/
   mark : Exactness := .exact

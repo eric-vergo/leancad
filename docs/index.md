@@ -133,11 +133,13 @@ def nothing := Solid.note { mark := .rounded } (block (vec 5 5 5) (vec 6 6 6))
   of the mark of every note in the recipe (`Solid.exactness`), also of a note on a part that turns out not to matter.
   The order is `approximate < rounded < exact`, and `Exactness.min` takes the lesser. A recipe with no note below
   `exact` gets the report it would get without its notes.
-* An operation keeps the notes on the parts it returns, also one that reads a recipe's shape, such as `spin`, `turn`,
-  `slid`, `grown` and `shrunk`: a noted block turns, slides and grows as the bare block does, and the result has the
-  note around it. Where an operation builds a new part from numbers it reads through a note inside a part, as `spin`
-  reads the half-spaces of an intersection, the new part has a note with the least mark it read (`Solid.markedAs`), and
-  no tags.
+* An operation that reads a recipe's shape, such as `spin`, `turn`, `slid`, `grown` and `shrunk`, keeps the notes on
+  the parts it returns: a noted block turns, slides and grows as the bare block does, and the result has the note around
+  it. Where an operation builds a new part from numbers it reads through a note inside a part, as `spin` reads the
+  half-spaces of an intersection, the new part has a note with the least mark it read (`Solid.markedAs`), and no tags.
+* An operation whose result holds its input, such as a chamfer, a round, a shell, an offset, a draft or a placement,
+  keeps the input's notes in it. `edited` and `wrapped` build a new recipe from the boundary of their input alone, and
+  keep none of its notes: neither their tags nor their marks reach the result.
 
 ## What is proved
 
