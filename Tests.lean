@@ -416,7 +416,40 @@ def handChecks : List (String × Res Solid × Val) :=
    -- rounds cut the slab back along a crease halfway up, each to its own disc.
    ("a slab's top and foot rounded in turn, more than half its height each", do
       filleted (← filleted (b 0 0 0 10 10 4) (fun p => p.x == 10 && p.z == 4) 3) (fun p => p.x == 10 && p.z == 0) 3,
-     n 280 - Val.ofSurd (20 * root 2) + n 90 * Val.acos (ratio 1 3))]
+     n 280 - Val.ofSurd (20 * root 2) + n 90 * Val.acos (ratio 1 3)),
+   -- The ball is wider than the step's front is high, so it rides the front's top edge: its centre is √5 out from the
+   -- front and 3 above the foot, and it fills the rectangle of sides √5 and 1 beside the front less its disc.
+   ("a foot rounded higher than its step, riding the step's top edge",
+     filleted (b 0 0 0 20 10 5 ∪ b 0 0 5 10 10 6) (fun p => p.x == 10 && p.z == 5) 3,
+     n 1100 + Val.ofSurd (20 * root 5) - n 45 * Val.acos (ratio 2 3)),
+   -- The same, the other way round: the step faces the other way along `x`, so that the ball rides its foot from the
+   -- other side.
+   ("a round wider than its step's front, riding the step's foot, the step turned the other way",
+     filleted (b 0 0 0 20 10 5 ∪ b 10 0 5 20 10 6) (fun p => p.x == 10 && p.z == 6) 2,
+     n 1100 - Val.ofSurd (15 * root 3) + n (20 / 3) * π),
+   -- A wall 2 thick and 3 high on a plate, its foot rounded by 4: the ball rides the wall's top edge, √15 out from the
+   -- wall and 4 above the plate. The plate's top runs on past the wall's other side, where the mirror image of the ball
+   -- about the wall's face would touch it, as far from the foot.
+   ("a thin wall's foot rounded wider than the wall is high",
+     filleted (b (-10) 0 0 10 10 2 ∪ b (-1) 0 2 1 10 5) (fun p => p.x == 1 && p.z == 2) 4,
+     n 460 + Val.ofSurd (35 * root 15) - n 80 * Val.acos (ratio 1 4)),
+   -- The same about a post of radius 2 and height 3, rounded by 5: the ball rides the post's rim, √21 out from it.
+   ("a post's foot rounded wider than the post is high",
+     filleted (b (-10) (-10) 0 10 10 2 ∪ c 0 0 0 0 0 5 2) (fun p => p.z == 2 && (p.x * p.x + p.y * p.y - 4).isZero) 5,
+     n 800 + Val.ofSurd (153 + 16 * root 21) * π - Val.ofSurd (50 + 25 * root 21) * π * Val.acos (ratio 2 5)),
+   -- A wall whose sides lean out by 1/2 over its height of 3: the ball rides the wall's top edge, √15 out from it, and
+   -- its mirror image about the plumb line there is the nearer to the foot.
+   ("a leaning wall's foot rounded wider than the wall is high",
+     filleted (b (-10) 0 0 10 2 10 ∪ extrude [(-1, 2), (1, 2), (3 / 2, 5), (-3 / 2, 5)] 0 10) (fun p => p.x == 1 && p.y == 2) 4,
+     n (965 / 2) + Val.ofSurd (35 * root 15) - n 80 * Val.acos (ratio 1 4)),
+   -- A wall standing on a drum of radius 10, one face through the drum's axis: the ball rides that face's top edge, at
+   -- `(0, 13)`, and its centre lies 15 from the axis, at `(-√15939, 369) / 26`, where it touches the drum two thirds of
+   -- the way out. Its mirror image about the face would touch the drum beyond the wall's other face. The value is that
+   -- of the drum and the wall united with the block from the face to that touch less the drum and the ball.
+   ("a wall's foot on a drum rounded wider than the wall is high",
+     filleted (c 0 0 0 0 10 0 10 ∪ b 0 0 5 2 10 13) (fun p => p.x == 0 && p.z == 10) 5,
+     n 260 - Val.ofSurd (40 * root 6) + Val.ofSurd (15 / 2 * root 1771) + n 1000 * π - n 125 * Val.acos (ratio 27 50) -
+       n 500 * Val.acos (123 / 325 * root 6 - 1 / 650 * root 1771))]
 
 /-! ### How exact the measures are -/
 
@@ -524,7 +557,6 @@ def refusals : List (String × Res Solid) :=
           else .ok (some (.plane n ((if x == 10 then 9 else x + 1) * (n.x + n.y))))
         | _ => .ok (some s)),
    ("a block's edges all rounded wider than half of it", filleted (b 0 0 0 10 10 10) (fun _ => true) 6),
-   ("a foot rounded higher than its step", filleted (b 0 0 0 20 10 5 ∪ b 0 0 5 10 10 6) (fun p => p.x == 10 && p.z == 5) 3),
    ("a round of a radius below nothing", filleted (b 0 0 0 10 10 10) (fun _ => true) (-1)),
    ("an edge cut back past its face's other end", bevelled (b 0 0 0 4 10 10) (fun p => p.x == 0 && p.z == 10) (fun _ => false) (.two 6 6)),
    ("a solid that turns in, its edges all cut back", chamferAll (extrude [(0, 0), (20, 0), (20, 5), (5, 5), (5, 15), (0, 15)] 0 4) 1 false),

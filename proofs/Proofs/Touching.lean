@@ -38,15 +38,22 @@ theorem touching_flat {p : P2} {s t : Side} (hs : s.centre = none) (ht : t.centr
   simp only [touching, hs, ht] at h
   generalize (if convex = true then -r else r) = k at h ⊢
   cases z : (s.out.1 * t.out.2 - s.out.2 * t.out.1).isZero
-  · simp only [pure_bind, z, Bool.false_eq_true, ite_false] at h
-    have h := Except.ok.inj h
-    simp only [Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl, rfl⟩ := h
-    refine ⟨rfl, ?_, rfl, rfl⟩
-    split_ifs with c
-    · revert c; simp only [List.filter]; split <;> simp_all [crossOut]
-    · rfl
+  · simp only [pure_bind, z, Bool.false_eq_true, ite_false, List.filter_cons, List.filter_nil] at h
+    -- The one place is kept, or the round is refused.
+    split_ifs at h
+    all_goals first
+      | (cases h; done)
+      | (simp only [List.isEmpty_nil, not_true_eq_false] at *; done)
+      | (have h := Except.ok.inj h
+         simp only [Prod.mk.injEq] at h
+         obtain ⟨rfl, rfl, rfl⟩ := h
+         first
+           | exact ⟨rfl, rfl, rfl, rfl⟩
+           | (refine ⟨rfl, ?_, rfl, rfl⟩
+              revert ‹(convex && _) = true›
+              simp only [List.filter]; split <;> simp_all [crossOut]))
   · simp [z] at h
+    cases h
 
 /-- `pv q` is the real value of the planar point `q`, and `pfit q` states that its coordinates are well-formed. -/
 noncomputable def pv (q : P2) : ℝ × ℝ := (q.1.val, q.2.val)
