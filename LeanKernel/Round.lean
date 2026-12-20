@@ -117,11 +117,13 @@ def past : Nat → List (Corner × Surd) → Res (List (Corner × Surd))
     | none => return l
     | some (c, i, j) => past k (c :: (l.zipIdx.filter fun x => x.2 != i && x.2 != j).map (·.1))
 
-/-- `c.run t x y d far` is what a fillet between `x` and `y` of the cross-section, outside the disc `d`, removes or
-fills around the end `t` of its edge, extended `far` to both sides. -/
-def Corner.run (c : Corner) (t : Stop) (x y : P2) (d : Surf) (far : Surd) : Res Solid := do
+/-- `c.run t x y d tags named far` is what a fillet between `x` and `y` of the cross-section, outside the disc `d`,
+removes or fills around the end `t` of its edge, extended `far` to both sides. Its face carries the tags `tags`, as
+`Corner.apply` gives them. -/
+def Corner.run (c : Corner) (t : Stop) (x y : P2) (d : Surf) (tags : List String) (named : List (Surf × List String))
+    (far : Surd) : Res Solid := do
   let ends := some ((⟨t.at_ - t.on.smul far, -t.on, [], []⟩ : Stop), (⟨t.at_ + t.on.smul far, t.on, [], []⟩ : Stop))
-  match ← Corner.apply { c with convex := false, ends := ends } (unions []) x y (some d) with
+  match ← Corner.apply { c with convex := false, ends := ends } (unions []) x y (some d) (tags := tags) (named := named) with
   -- We take the piece on its own, without what it was added to.
   | .union _ piece => return piece
   | s => return s
@@ -138,27 +140,33 @@ structure Tip where
   reach : Surd
   /-- `run d` is the fillet extended `d` past the end. -/
   run : Surd → Res Solid
+  /-- The tags that both faces of the edge carry. -/
+  tags : List String := []
 
 /-- `s.rounded radius` fillets the edges of `s`, each to the radius given for its midpoint, if there is one. The
 fillets also cross a face with no room for the ball. A vertex of three alike edges gets a sphere, and at a vertex of two
-the fillets are mitred. -/
+the fillets are mitred. Each fillet's face carries the tags that both faces of its edge carry, and a sphere's those that
+every face at its vertex carries. -/
 def rounded (s : Solid) (radius : P3 → Option Surd) : Res Solid := do
-  let l ← corners' (← Brep.make s) (fun p => (radius p).isSome) fun _ => false
+  let brep ← Brep.make s
+  let named := s.surfTags
+  let l ← corners' brep (fun p => (radius p).isSome) fun _ => false
   let l := l.filterMap fun c =>
     let (o, i, n) := c.frame
     (radius (o + i.smul c.at_.1 + n.smul c.at_.2)).map fun r => (c, r)
   let l ← (← past l.length l).mapM fun (c, r) => do
     let (o, x, y) ← touching c.at_ c.first c.second r c.convex
     return (c, r, x, y, ← c.disc o r)
-  let s ← l.foldlM (init := s) fun s (c, _, x, y, d) => c.apply s x y (some d)
+  let s ← l.foldlM (init := s) fun s (c, _, x, y, d) => c.apply s x y (some d) (tags := c.tagsIn brep named) (named := named)
   let most := fun (a b : Surd) => if (a - b).sign > 0 then a else b
   let tips : List Tip := l.flatMap fun (c, r, x, y, d) =>
     match c.ends, c.axis, c.first.centre, c.second.centre with
     | some (a, b), none, none, none =>
       let (_, i, n) := c.frame
       let way := fun (v : P2) => i.smul v.1 + n.smul v.2
+      let tags := c.tagsIn brep named
       [a, b].map fun t => ⟨t.at_ + way c.at_, t.on, [way c.first.out, way c.second.out], c.convex, r,
-        most (apart2 x c.at_) (apart2 y c.at_), c.run t x y d⟩
+        most (apart2 x c.at_) (apart2 y c.at_), c.run t x y d tags named, tags⟩
     | _, _, _, _ => []
   let places := tips.foldl (fun acc t => if acc.contains t.at_ then acc else t.at_ :: acc) ([] : List P3)
   places.foldlM (init := s) fun s p => do
@@ -179,7 +187,7 @@ def rounded (s : Solid) (radius : P3 → Option Surd) : Res Solid := do
       if a.convex != b.convex || a.convex != c.convex || a.r != b.r || a.r != c.r then return s
       let faces := (here.flatMap (·.out)).foldl (fun acc n => if acc.contains n then acc else n :: acc) ([] : List P3)
       match cornered p a.r a.convex faces (here.map (·.on)) with
-      | some x => return put a x
+      | some x => return put a (x.withTagsIn (sharedOf (here.map (·.tags))) named)
       | none => return s
     | _ => return s
 

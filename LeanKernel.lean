@@ -23,6 +23,7 @@ import LeanKernel.Carried
 import LeanKernel.Spin
 import LeanKernel.Slide
 import LeanKernel.Draw
+import LeanKernel.Tags
 
 /-!
 # LeanKernel

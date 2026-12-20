@@ -111,7 +111,8 @@ def volumes (merge : Bool) : Res (List String) := do
 
 A part of a recipe can carry a note: `Solid.note n s` is the solid `s` with the note `n` on it, as Lean's
 `Expr.mdata` carries data on a term that the term's meaning ignores. A note (`Note`) has a mark, `mark : Exactness`,
-`exact` unless given, and tags, `tags : List String`, empty unless given. Nothing in the kernel sets either yet.
+`exact` unless given, and tags, `tags : List String`, empty unless given. The kernel sets no mark; tags name parts
+(section "Tags").
 
 ```lean
 import LeanKernel
@@ -136,10 +137,54 @@ def nothing := Solid.note { mark := .rounded } (block (vec 5 5 5) (vec 6 6 6))
 * An operation that reads a recipe's shape, such as `spin`, `turn`, `slid`, `grown` and `shrunk`, keeps the notes on
   the parts it returns: a noted block turns, slides and grows as the bare block does, and the result has the note around
   it. Where an operation builds a new part from numbers it reads through a note inside a part, as `spin` reads the
-  half-spaces of an intersection, the new part has a note with the least mark it read (`Solid.markedAs`), and no tags.
+  half-spaces of an intersection, the new part has a note with the least mark it read and the tags that every surface
+  it read carries (`Solid.markedAs`). A tag on only some of those surfaces is dropped, since the new part does not keep
+  them apart.
 * An operation whose result holds its input, such as a chamfer, a round, a shell, an offset, a draft or a placement,
   keeps the input's notes in it. `edited` and `wrapped` build a new recipe from the boundary of their input alone, and
-  keep none of its notes: neither their tags nor their marks reach the result.
+  keep none of its marks; they carry its tags as section "Tags" says.
+
+## Tags
+
+A note's tags name a part of a recipe. `s.tagged t` is `s` with a note of the one tag `t`. The faces of the boundary
+carry the tags of the parts they lie on (`Brep.faceTags`, in `LeanKernel/Tags.lean`), and edges are named by their faces
+(`Brep.edgeTags`).
+
+```lean
+import LeanKernel
+open LeanKernel Solid
+
+def plate := block (vec 0 0 0) (vec 10 6 1)
+def bore := cylinder (vec 3 3 (-1)) (vec 3 3 2) 1
+def part := plate.tagged "plate" \ bore.tagged "bore"
+
+#eval do return ((← Brep.make part).faceTags part).map (·.tags)
+  -- [["plate"], ["plate"], ["plate"], ["plate"], ["plate"], ["plate"], ["bore"]]
+```
+
+* `b.faceTags s` gives each face of `b = Brep.make s` in the order of `Brep.faces`, as its surface's index in
+  `Brep.surfs`, its side and its tags. Its length and order are those of `Brep.faces`, which is proved
+  (`Brep.faceTags_faces`). A face carries the tags of every part of `s` that has its surface, matched by
+  `Surf.same`: where two parts share a surface, as two halves of a block share their top, the face there carries both
+  names. Faces are matched to the recipe after the boundary is built, and nothing that builds it reads a tag, so a tag
+  changes no point, measure, count or refusal.
+* A tag survives every change of the recipe that does not touch its part: a face is found by its surface, not by the
+  position of its surface in the recipe.
+* `b.edgeTags s` names each edge by its faces, as `faceTags` gives them, and by how many edges before it in
+  `Brep.edges` bound the same faces. Along a line or a conic the edges come in the curve's order, decided exactly;
+  along a traced curve they come in the order of its parameters, which are found in floating point.
+* Faces that an operation makes carry tags too, and only where there are some, so a recipe without tags is built as
+  before. A chamfer's, a blend's or a round's face carries the tags that both faces of its edge carry, and what a ball
+  leaves at a vertex those that every face there carries. An offset piece carries the tags of its face, or those that
+  every face at its edge or vertex carries. Each part that `edited` builds from faces carries the tags that all its
+  faces carry, and a tag on only some of them is dropped, since a note names every surface of its part. A part that an
+  operation adds keeps only those of its tags that each of its surfaces already carries in the input
+  (`Solid.withTagsIn`), so no face of the input gains a name; a new face may then carry fewer tags. Without its notes,
+  what an operation gives for a tagged recipe is what it gives for the recipe without tags, so a later operation takes
+  it alike.
+* `r.tagsIn s` gives the tags of each surface a refusal `r` of `Brep.make s` is about.
+* A tag is the user's text. The kernel neither checks nor escapes it: a line break or a right-to-left override passes
+  through as written, and a reader that shows a tag must treat it as untrusted.
 
 ## A memo of curves
 
@@ -385,6 +430,8 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   changes the boundary and the report only in their mark, which becomes the lesser of theirs and the note's.
   `exactness_le_of_report`, `report_le_of_mem`: a report is no more exact than the least mark of its recipe, and so than
   any note on any part of it (`Solid.notes`).
+* `Brep.faceTags_faces`: the names of the faces that `Brep.faceTags` gives line up with the faces of `Brep.faces`:
+  there are as many, and each gives the surface and the side of the face in its place.
 
 The following are not proved: that the kernel never uses a rounded root (some roots are stored as nearby rationals);
 where surfaces intersect and what meets them; trimming and measurement in general; any area; and the STEP writer, which
