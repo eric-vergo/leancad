@@ -12,6 +12,7 @@ angle round the tube, on either root, wherever its radicand is not below zero.
 
 * `LeanKernel.levelOf`, `LeanKernel.underOf`: the level across the axis and the radicand of such a curve at an angle.
 * `LeanKernel.Tubed.pointAt`: the point of such a curve at an angle round the tube and an offset from its level.
+* `LeanKernel.Tubed.Fit`: the coefficients of such a curve are fit.
 
 ## Main statements
 
@@ -19,6 +20,8 @@ angle round the tube, on either root, wherever its radicand is not below zero.
 * `LeanKernel.towardAxis_spec`: `towardAxis` gives a unit vector across the torus's axis toward a parallel axis.
 * `LeanKernel.tubeOf_spec`: `tubeOf` gives a level and a radicand whose points lie on the other surface.
 * `LeanKernel.tubed_on`: the intersection curve `Surf.tubed` gives lies on both surfaces.
+* `LeanKernel.Tubed.at_spec`: `Tubed.at` gives the point `Tubed.pointAt` at a root of the radicand.
+* `LeanKernel.tubed_at_on`: each point `Tubed.at` gives of a curve `Surf.tubed` gives lies on both surfaces.
 
 ## Tags
 
@@ -506,5 +509,27 @@ theorem tubed_on {s t : Surf} {a : Tubed} (hs : s.Fit) (ht : t.Fit) (h : Surf.tu
     rw [pt]
     exact ⟨torus_on ⟨hc, hax, hR, hr⟩ KK NN NK aK lpos.ne' hXY hA, ht0⟩
   all_goals simp [Surf.tubed] at h
+
+/-- The coefficients of a curve round a torus's tube are fit. -/
+def Tubed.Fit (a : Tubed) : Prop := a.c.Fit ∧ a.n.Fit ∧ a.u.Fit ∧ a.f.Fit ∧ MeanFit a.mean ∧ RootFit a.root
+
+/-- `Surf.tubed` gives a curve with fit coefficients for fit surfaces. -/
+theorem tubed_fit {s t : Surf} {a : Tubed} (hs : s.Fit) (ht : t.Fit) (h : Surf.tubed s t = .ok a) : a.Fit := by
+  sorry
+
+/-- `Tubed.at` is the point `Tubed.pointAt` at the offset `w` along `u`, where `w` is a root of the radicand: not below
+zero on the higher root and not above zero on the lower one. So `tubed_on` is about the points the kernel computes. -/
+theorem Tubed.at_spec {a : Tubed} (ha : a.Fit) {x y : Surd} (hx : x.Fit) (hy : y.Fit) {high : Bool} {p : P3}
+    (h : a.at x y high = some p) :
+    ∃ w, w * w = underOf a.root x.val y.val ∧ (high = true → 0 ≤ w) ∧ (high = false → w ≤ 0) ∧
+      p.real = a.pointAt x.val y.val w := by
+  sorry
+
+/-- Each point that `Tubed.at` gives of the intersection curve `Surf.tubed` gives of a torus and a surface, at an angle
+round the tube, lies on both surfaces. -/
+theorem tubed_at_on {s t : Surf} {a : Tubed} (hs : s.Fit) (ht : t.Fit) (h : Surf.tubed s t = .ok a) {x y : Surd}
+    (hx : x.Fit) (hy : y.Fit) (hxy : x.val * x.val + y.val * y.val = 1) {high : Bool} {p : P3}
+    (hp : a.at x y high = some p) : s.poly p.real = 0 ∧ t.poly p.real = 0 := by
+  sorry
 
 end LeanKernel
