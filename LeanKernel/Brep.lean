@@ -53,8 +53,8 @@ structure Brep where
   /-- How the boundary was found from the recipe. It is `approximate` where floating point decided any part of it: where
   a curve was traced, whether or not any of it became an edge, where a vertex that no root gives was placed at a nearby
   rational off one of its surfaces, and where vertices were moved to others by their distance (`settled`,
-  `Edge.tips`). It is no more exact than the mark of any note in the recipe (`Solid.exactness`). It does not cover how
-  the numbers of the recipe were found where no note says so, as by `degrees`. -/
+  `Edge.tips`). As `make` gives it, it is no more exact than the mark of any note in the recipe (`Solid.exactness`).
+  It does not cover how the numbers of the recipe were found where no note says so, as by `degrees`. -/
   exactness : Exactness
 deriving Repr, Inhabited
 
@@ -896,7 +896,8 @@ def binade (size : Rat) : Rat :=
   if size < k then k / 2 else k
 
 /-- `makeScaled s` is the boundary of the recipe `s`, or the reason this kernel does not build it, with the exactness
-of how it was found.
+of how it was found. It reads no note's mark, so it is meant for a recipe without notes: `make` gives the boundary of
+any recipe, and lowers its mark to that of the notes.
 
 We build it at one fixed size, whatever its own, by scaling by a power of two, which is exact, and then scale it
 back. So what is decided in floating point is decided relative to the size of the solid, and a scaled copy of a solid
