@@ -1030,23 +1030,31 @@ def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
     | _ => none
   joinBoxes (edges ++ faces.flatten)
 
-/-- `boxed sides` is a part bounded by the surfaces `sides`, with its bounding box computed from its own boundary. -/
+/-- `boxed sides` is a part bounded by the surfaces `sides`, with its bounding box computed from its own boundary. It is
+no more exact than the boundaries it builds for that (`Solid.withMark`): a box from an approximate boundary can miss
+some of the part. -/
 def boxed (sides : List (Surf × Bool)) : Res Solid := do
   -- Its planar sides alone may bound it. That gives a box to search for the other surfaces' intersections in.
   let flat := sides.filter fun (s, _) => match s with | .plane .. => true | _ => false
-  let outer := (Brep.make (prim flat none)).toOption.bind Brep.extent
-  if flat.length = sides.length && outer.isSome then return prim sides outer
-  return prim sides ((← Brep.make (prim sides outer)).extent.or outer)
+  let planes := (Brep.make (prim flat none)).toOption
+  let outer := planes.bind Brep.extent
+  let mark := (planes.map (·.exactness)).getD .exact
+  if flat.length = sides.length && outer.isSome then return (prim sides outer).withMark mark
+  let b ← Brep.make (prim sides outer)
+  return (prim sides (b.extent.or outer)).withMark (mark.min b.exactness)
 
 /-- `s.sharply t still` is the recipe `s` with each face offset outward by `t`, and the offset faces extended until
 they meet so that edges stay sharp. The surfaces for which `still` holds do not move. For intersections and
 differences of balls, half-spaces and the like, it is the solid of every point at least `-t` inside. A union is
-refused, since its parts would each be offset separately. -/
+refused, since its parts would each be offset separately. Where the boundary of a part decides which of its sides
+bound a face, the part offset is no more exact than that boundary (`Solid.withMark`). -/
 def sharply (t : Surd) (still : Surf → Bool) : Solid → Res Solid
   | prim sides box => do
     let empty := prim [(.plane (vec 0 0 1) 0, false), (.plane (vec 0 0 (-1)) (-1), false)] (some ⟨(0, 0, 0), (0, 0, 0)⟩)
-    -- A side that bounds no face of the part does not affect it, but would if it were offset, so we leave it out.
-    let faces := (Brep.make (prim sides box)).toOption.map fun b =>
+    -- A side that bounds no face of the part does not affect it, but would if it were offset, so we leave it out. The
+    -- part's boundary decides that, so what is made is no more exact than it.
+    let found := (Brep.make (prim sides box)).toOption
+    let faces := found.map fun b =>
       ((b.edges.flatMap fun e => e.uses.map (·.surf)) ++ b.whole.map (·.1)).filterMap (b.surfs[·]?)
     let sides : List (Surf × Bool) := match faces with
       | some (f :: l) => sides.filter fun ((s, _) : Surf × Bool) => (f :: l).any fun t => (t.same s).isSome
@@ -1056,10 +1064,11 @@ def sharply (t : Surd) (still : Surf → Bool) : Solid → Res Solid
       match ← Surf.out s (if flip then -t else t) with
       | some s => return some (some (s, flip))
       | none => return if flip then some none else none
-    match l.mapM id with
-    | none => return empty
-    -- Offset inward, it stays inside its original box.
-    | some l => if t.sign > 0 && box.isSome then boxed (l.filterMap id) else return prim (l.filterMap id) box
+    let made ← match l.mapM id with
+      | none => pure empty
+      -- Offset inward, it stays inside its original box.
+      | some l => if t.sign > 0 && box.isSome then boxed (l.filterMap id) else pure (prim (l.filterMap id) box)
+    return made.withMark ((found.map (·.exactness)).getD .exact)
   | inter a b => do return inter (← a.sharply t still) (← b.sharply t still)
   | diff a b => do return diff (← a.sharply t still) (← b.sharply (-t) still)
   | union _ _ => refuse .unsupported "a union's faces are not moved one part at a time"

@@ -146,7 +146,8 @@ structure Tip where
 /-- `s.rounded radius` fillets the edges of `s`, each to the radius given for its midpoint, if there is one. The
 fillets also cross a face with no room for the ball. A vertex of three alike edges gets a sphere, and at a vertex of two
 the fillets are mitred. Each fillet's face carries the tags that both faces of its edge carry, and a sphere's those that
-every face at its vertex carries. -/
+every face at its vertex carries. What it makes is no more exact than the boundary of `s` it reads
+(`Solid.withMark`). -/
 def rounded (s : Solid) (radius : P3 → Option Surd) : Res Solid := do
   let brep ← Brep.make s
   let named := s.surfTags
@@ -169,7 +170,7 @@ def rounded (s : Solid) (radius : P3 → Option Surd) : Res Solid := do
         most (apart2 x c.at_) (apart2 y c.at_), c.run t x y d tags named, tags⟩
     | _, _, _, _ => []
   let places := tips.foldl (fun acc t => if acc.contains t.at_ then acc else t.at_ :: acc) ([] : List P3)
-  places.foldlM (init := s) fun s p => do
+  let made ← places.foldlM (init := s) fun s p => do
     let here := tips.filter fun t => t.at_ == p
     let put := fun (t : Tip) (x : Solid) => if t.convex then s \ x else s ∪ x
     match here with
@@ -190,5 +191,6 @@ def rounded (s : Solid) (radius : P3 → Option Surd) : Res Solid := do
       | some x => return put a (x.withTagsIn (sharedOf (here.map (·.tags))) named)
       | none => return s
     | _ => return s
+  return made.withMark brep.exactness
 
 end LeanKernel.Solid
