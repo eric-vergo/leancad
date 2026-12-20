@@ -6,9 +6,9 @@ import Proofs.Thin
 In this file we prove the statement `Spec.tame`: a proper surface whose numbers are fit is tame. We also prove that the
 kernel's test of a surface (`Surf.proper`) is the condition `Surf.Proper` on its numbers, for eleven of the twelve
 kinds of surface for which that condition is stated, so that the surfaces of those kinds of a recipe the kernel
-accepts are proper. The twelfth kind is the ellipsoid: the kernel's test asks that its three vectors are linearly
-independent, and the condition that they are mutually perpendicular, as the kernel takes them to be when it measures
-one. A proper surface of any kind passes the kernel's test.
+accepts are proper. The twelfth kind is the ellipsoid: the kernel's test asks only that its three vectors are linearly
+independent, while `Surf.Proper` asks that they are mutually perpendicular, as the kernel takes them to be when it
+measures one. A proper surface of any kind passes the kernel's test.
 
 The side of a point from a surface of most kinds is the sign of the surface's polynomial. The two strict sides are
 then open, and the zero set of the polynomial has volume zero because the polynomial is not the zero polynomial
