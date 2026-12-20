@@ -1093,6 +1093,7 @@ def markOps : List (String × Solid × Solid × (Solid → Res Solid)) :=
    ("shrunk", roughBlock, cube, (·.shrunk (ratio 1 4))),
    ("hollowed", roughBlock, cube, (·.hollowed (ratio 1 4) top)),
    ("wrapped", roughBlock, cube, (·.wrapped (ratio 1 4) top)),
+   ("thickened as a sheet", roughBlock, cube, fun s => ({ of := s } : Sheet).thickened (ratio 1 4) 0),
    ("with its top moved, where it has one", roughCut, cube, (·.edited lift)),
    ("offset with sharp edges", roughPart, cube, (·.sharply (ratio (-1) 4) fun _ => false)),
    ("shelled", roughPart, cube, (·.shell (ratio 1 4) fun _ => false)),
@@ -1126,6 +1127,9 @@ def markChecks : List (String × Bool) :=
        mark (.ok ((ring (vec 0 0 0) z 10 2).sectorBy (Angle.ofDegrees 345))) == some .exact),
    ("a block swept from 20° to 30° about a line beside it is rounded",
      mark (cube.turnBy c z (Angle.ofDegrees 20) (Angle.ofDegrees 30)) == some .rounded),
+   ("and from 30° to 20° rounded, and from 30° to 45° exact",
+     mark (cube.turnBy c z (Angle.ofDegrees 30) (Angle.ofDegrees 20)) == some .rounded &&
+       mark (cube.turnBy c z (Angle.ofDegrees 30) (Angle.ofDegrees 45)) == some .exact),
    ("a block with its sides drafted by 20° is rounded, and by 30° exact",
      [(20, Exactness.rounded), (30, .exact)].all fun (a, m) =>
        mark (cube.draftedBy (fun s => match s with | .plane n _ => n.z.isZero | _ => false) z 0 (Angle.ofDegrees a))
@@ -1134,6 +1138,14 @@ def markChecks : List (String × Bool) :=
      [(20, Exactness.rounded), (45, .exact)].all fun (a, m) =>
        mark (cube.bevelled (fun p => p.z == 1 && p.y == 1) (fun _ => false)
          (.angled (ratio 1 4) (Angle.ofDegrees a))) == some m),
+   ("and so with a bevel that grows",
+     [(20, Exactness.rounded), (45, .exact)].all fun (a, m) =>
+       mark (cube.bevelledTo (fun p => p.z == 1 && p.y == 1) (fun _ => false)
+         fun _ => .angled (ratio 1 4) (Angle.ofDegrees a)) == some m),
+   ("and with a blend",
+     [(20, Exactness.rounded), (45, .exact)].all fun (a, m) =>
+       mark (cube.blended (fun p => p.z == 1 && p.y == 1) (fun _ => false)
+         (.angled (ratio 1 4) (Angle.ofDegrees a)) (ratio 1 2)) == some m),
    ("crossing elliptic cylinders, boxed, are approximate, and so is their tip past x = 4999.97",
      markedRough (boxed crossedTubes) &&
        markedRough (do return (← boxed crossedTubes) ∩ halfSpace (vec (-1) 0 0) (ratio (-499997) 100))),
@@ -1141,7 +1153,9 @@ def markChecks : List (String × Bool) :=
    ("parts edited from an approximate boundary given to it are approximate",
      [false, true].all fun all => markedRough do
        let b ← Brep.make roughBlock
-       Solid.edited.editedBy b (fun t => pure (match t with | .torus .. => none | t => some t)) all [])]
+       Solid.edited.editedBy b (fun t => pure (match t with | .torus .. => none | t => some t)) all []),
+   ("an approximate sheet thickened by nothing is approximate",
+     markedRough (({ of := roughBlock } : Sheet).thickened 0 0))]
 
 /-! ### Tags of faces and edges -/
 
