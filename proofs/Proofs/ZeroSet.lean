@@ -8,18 +8,19 @@ import Mathlib.Topology.Algebra.MvPolynomial
 /-!
 # The zero set of a real polynomial has measure zero
 
-In this file we prove that the zero set of a polynomial in finitely many real variables that is not the zero
-polynomial has Lebesgue measure zero.
+In this file we prove that the zero set of a polynomial in finitely many real variables that is not
+the zero polynomial has Lebesgue measure zero.
 
-The proof is by induction on the number of variables. A polynomial in `n + 1` variables that is not zero is a
-polynomial in the first variable whose leading coefficient is a polynomial in the other `n` variables that is not
-zero. Where that coefficient does not vanish, which by induction is almost everywhere, the polynomial has finitely
-many roots in the first variable. So almost every section of the zero set is finite, and the zero set has measure
-zero by Tonelli's theorem.
+The proof is by induction on the number of variables. A polynomial in `n + 1` variables that is not
+zero is a polynomial in the first variable whose leading coefficient is a polynomial in the other
+`n` variables that is not zero. Where that coefficient does not vanish, which by induction is almost
+everywhere, the polynomial has finitely many roots in the first variable. So almost every section
+of the zero set is finite, and the zero set has measure zero by Tonelli's theorem.
 
 ## Main statements
 
-* `MvPolynomial.volume_zeros_eq_zero`: the zero set of a nonzero polynomial on `ι → ℝ` has measure zero.
+* `MvPolynomial.volume_zeros_eq_zero`: the zero set of a nonzero polynomial on `ι → ℝ` has measure
+  zero.
 * `MvPolynomial.volume_zeros_euclideanSpace_eq_zero`: the same on `EuclideanSpace ℝ ι`.
 
 ## Tags
@@ -68,12 +69,14 @@ private theorem volume_zeros_fin {n : ℕ} {p : MvPolynomial (Fin n) ℝ} (hp : 
       rwa [Polynomial.coeff_map, Polynomial.coeff_zero] at c
     have sec : (fun y : ℝ => (y, s)) ⁻¹' T = {y | (q.map (eval s)).IsRoot y} := by
       ext y
-      simp only [Set.mem_preimage, Set.mem_ofPred_eq, T, Polynomial.IsRoot.def, hq, eval_eq_eval_mv_eval']
+      simp only [Set.mem_preimage, Set.mem_ofPred_eq, T, Polynomial.IsRoot.def, hq,
+        eval_eq_eval_mv_eval']
     rw [sec]
     exact (Polynomial.finite_setOfPred_isRoot m0).measure_zero volume
 
-/-- **The zero set of a nonzero polynomial has measure zero**: for a polynomial `p` in finitely many real variables
-that is not the zero polynomial, the set of points where `p` vanishes has Lebesgue measure zero. -/
+/-- **The zero set of a nonzero polynomial has measure zero**: for a polynomial `p` in finitely many
+real variables that is not the zero polynomial, the set of points where `p` vanishes has Lebesgue
+measure zero. -/
 theorem volume_zeros_eq_zero {ι : Type*} [Fintype ι] {p : MvPolynomial ι ℝ} (hp : p ≠ 0) :
     volume {x : ι → ℝ | eval x p = 0} = 0 := by
   let f := Fintype.equivFin ι
@@ -85,15 +88,15 @@ theorem volume_zeros_eq_zero {ι : Type*} [Fintype ι] {p : MvPolynomial ι ℝ}
     have c : (MeasurableEquiv.piCongrLeft (fun _ : Fin (Fintype.card ι) => ℝ) f) x ∘ f = x :=
       funext fun i => Equiv.piCongrLeft_apply_apply (fun _ => ℝ) f x i
     simp only [Set.mem_ofPred_eq, Set.mem_preimage, eval_rename, c]
-  rw [pre, (volume_measurePreserving_piCongrLeft (fun _ : Fin (Fintype.card ι) => ℝ) f).measure_preimage
-    (isClosed_zeros _).measurableSet.nullMeasurableSet]
+  rw [pre, (volume_measurePreserving_piCongrLeft (fun _ : Fin (Fintype.card ι) => ℝ)
+    f).measure_preimage (isClosed_zeros _).measurableSet.nullMeasurableSet]
   exact volume_zeros_fin r0
 
-/-- The zero set of a nonzero polynomial has measure zero in Euclidean space: for a polynomial `p` in finitely
-many real variables that is not the zero polynomial, the set of points of `EuclideanSpace ℝ ι` at whose coordinates
-`p` vanishes has Lebesgue measure zero. -/
-theorem volume_zeros_euclideanSpace_eq_zero {ι : Type*} [Fintype ι] {p : MvPolynomial ι ℝ} (hp : p ≠ 0) :
-    volume {x : EuclideanSpace ℝ ι | eval x.ofLp p = 0} = 0 := by
+/-- The zero set of a nonzero polynomial has measure zero in Euclidean space: for a polynomial `p`
+in finitely many real variables that is not the zero polynomial, the set of points of
+`EuclideanSpace ℝ ι` at whose coordinates `p` vanishes has Lebesgue measure zero. -/
+theorem volume_zeros_euclideanSpace_eq_zero {ι : Type*} [Fintype ι] {p : MvPolynomial ι ℝ}
+    (hp : p ≠ 0) : volume {x : EuclideanSpace ℝ ι | eval x.ofLp p = 0} = 0 := by
   have h := (PiLp.volume_preserving_ofLp ι).measure_preimage
     (isClosed_zeros p).measurableSet.nullMeasurableSet
   exact h.trans (volume_zeros_eq_zero hp)
