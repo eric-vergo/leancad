@@ -749,7 +749,26 @@ def wholeAt (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) : Res (Option
         let g ← Curve.mkCircle (c + a.smul h) a (p + q * h + s * h * h)
         pure ((spots 2).map fun (x, y) => g.point (.turn x y))
     | .spun c a q => do
-      -- Only a revolved ellipse has no edges. We sample it around its profile.
+      if q.crossesAxis then
+        -- A face that reaches the axis can close over it with no edges. We sample it on lines through a point where
+        -- it meets the axis, `(0, h)`, each of which meets it once more.
+        let .circle _ _ u w _ ← Curve.mkCircle c a 1 | return none
+        let h ← if q.yy.isZero then pure (-(q.o / q.y)) else do
+          let r ← rootOf "where a turned conic meets its axis" (q.y * q.y - 4 * q.yy * q.o)
+          pure ((r - q.y) / (2 * q.yy))
+        let slopes : List Rat := [0, 1, -1, 2, -2, 1/2, -1/2, 3, -3, 1/3, -1/3]
+        let points := slopes.filterMap fun m =>
+          let m := Surd.ofRat m
+          let den := q.xx + q.xy * m + q.yy * m * m
+          let rho := -((q.xy * h + q.x) + (2 * q.yy * h + q.y) * m) / den
+          if den.isZero || rho.sign ≤ 0 then none else
+            some (c + a.smul (h + m * rho) + (u.smul (3 / 5) + w.smul (4 / 5)).smul rho)
+        match points.findSome? fun p => faceAt rule surfs.length i fun j => ((surfs[j]?).map fun t => told (t.side p)).join with
+        -- A surface with no edges is all on the boundary or none of it.
+        | some none => return none
+        | some (some _) => refuse .unsupported "a turned conic's face that reaches its axis is not measured" [.surf s]
+        | none => if points.isEmpty then return none else throw s!"no clear point found on a {s.kind}"
+      -- Only a revolved ellipse has no edges otherwise. We sample it around its profile.
       if (4 * q.xx * q.yy - q.xy * q.xy).sign ≤ 0 then pure [] else
         let .circle _ _ u w _ ← Curve.mkCircle c a 1 | return none
         let (g, _) ← Surf.profile c a q u

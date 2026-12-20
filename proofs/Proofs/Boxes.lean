@@ -11,15 +11,15 @@ import Proofs.Spun
 A recipe is inside its boxes (`Solid.Boxed`) when each of its parts that is assigned a box lies in it. The volume
 bounds (`Solid.volumeBetween_spec`) and the statements about reports ask for this. In this file we state it for
 constructors of the kernel that assign a box, and prove it for a truncated cone, an elliptic cylinder, the
-placements and the convex hull of points that are not all in one plane. The statements for `quadric`, `extrude`,
-`revolve` and `boxed` are goals.
+placements, the convex hull of points that are not all in one plane, and extruded and revolved outlines. The
+statements for `quadric` and `boxed` are goals.
 
-For `extrude` and `revolve` we prove the statement with one condition in place of a simple outline: each convex part
-that the kernel makes of the outline has three points that are not on one line. For an outline of given numbers the
-proof checker decides this condition. That it holds for each simple outline is the goal `Spec.partsTurn`, and the
-two statements follow from it. A part is the region on the left of its sides, and a point of that region is in each
-half-plane that holds the points of the part (`part_below`). A revolved part is such a region in the distance from
-the axis and the height (`Solid.turnedSide_spec`).
+For `extrude` and `revolve` we prove the statement with no condition on the outline. The kernel refuses an outline
+whose convex parts do not each enclose some area (`Solid.cutWhole`), so each part has three points that are not on
+one line (`exists_left_ne_zero_of_twiceArea`), and `revolve` refuses an outline with a point behind the axis. A
+part is the region on the left of its sides, and a point of that region is in each half-plane that holds the points
+of the part (`part_below`). A revolved part is such a region in the distance from the axis and the height
+(`Solid.turnedSide_spec`).
 
 The hull is the part that the planes through three of its points bound, each on the side of the points. A point
 outside the box is beyond a plane that has all the points on one side, and so it is beyond a plane through three of
@@ -37,11 +37,10 @@ soon as the recipes it is given are.
 * `LeanKernel.Spec.hullBoxed`, `LeanKernel.Spec.slidHullBoxed`: proved (`hullBoxed_holds`, `slidHullBoxed_holds`).
 * `LeanKernel.hull_below`: a point of the hull is on the side of each plane that all the points are on.
 * `LeanKernel.Solid.extrude_boxed`, `LeanKernel.Solid.revolve_boxed`: an extruded or revolved outline is inside its
-  boxes, when no convex part of it is on one line.
-* `LeanKernel.Spec.extrudeBoxed_of_partsTurn`, `LeanKernel.Spec.revolveBoxed_of_partsTurn`: the two statements
-  follow from `LeanKernel.Spec.partsTurn`.
-* `LeanKernel.Spec.quadricBoxed`, `LeanKernel.Spec.extrudeBoxed`, `LeanKernel.Spec.revolveBoxed`,
-  `LeanKernel.Spec.partsTurn`, `LeanKernel.Spec.boxedBoxed`: goals, not proved.
+  boxes.
+* `LeanKernel.Spec.extrudeBoxed`, `LeanKernel.Spec.revolveBoxed`: proved (`extrudeBoxed_holds`,
+  `revolveBoxed_holds`).
+* `LeanKernel.Spec.quadricBoxed`, `LeanKernel.Spec.partsTurn`, `LeanKernel.Spec.boxedBoxed`: goals, not proved.
 
 ## Tags
 
@@ -78,24 +77,23 @@ def placedBoxed : Prop := ∀ (s s' : Solid) (o i j k : P3), s.Fit → o.Fit →
 def quadricBoxed : Prop := ∀ p q s lo hi : Surd, p.Fit → q.Fit → s.Fit → lo.Fit → hi.Fit →
   (Solid.quadric p q s lo hi).Boxed
 
-/-- An extruded outline is inside its boxes, when the outline is simple. This is a goal: it is not proved. It follows
-from `partsTurn` (`extrudeBoxed_of_partsTurn`). It is false without the condition: the outline
-`(2, 0), (0, 2), (1, 0), (0, 1), (0, 0)` touches itself at `(1, 0)`, the kernel accepts its extrusion, and one part
-of that is a sheet without end in a box that ends. -/
+/-- An extruded outline is inside its boxes, when the outline is simple. It holds also without the condition
+(`Solid.extrude_boxed`): the kernel refuses an outline that is not simple, such as
+`(2, 0), (0, 2), (1, 0), (0, 1), (0, 0)`, which touches itself at `(1, 0)` and of which one convex part would be a
+sheet without end in a box that ends. -/
 def extrudeBoxed : Prop := ∀ (outline : List Solid.P2) (lo hi : Surd), (∀ p ∈ outline, p.1.Fit ∧ p.2.Fit) → lo.Fit →
   hi.Fit → SimpleOutline outline → (Solid.extrude outline lo hi).Boxed
 
-/-- A revolved outline is inside its boxes, when the outline is simple and no point of it is behind the axis. This is
-a goal: it is not proved. It follows from `partsTurn` (`revolveBoxed_of_partsTurn`). It is false without the second
-condition: the kernel accepts the outline `(-2, 0), (-1, 0), (-1, 1), (-2, 1)`, which lies behind the axis, and its
-part holds points without end in a box that ends. -/
+/-- A revolved outline is inside its boxes, when the outline is simple and no point of it is behind the axis. It holds
+also without the conditions (`Solid.revolve_boxed`): the kernel refuses an outline with a point behind the axis, such
+as `(-2, 0), (-1, 0), (-1, 1), (-2, 1)`, whose part would hold points without end in a box that ends. -/
 def revolveBoxed : Prop := ∀ outline : List Solid.P2, (∀ p ∈ outline, p.1.Fit ∧ p.2.Fit) →
   (∀ p ∈ outline, 0 ≤ p.1.val) → SimpleOutline outline → (Solid.revolve outline).Boxed
 
 /-- Each convex part that the kernel makes of a simple outline whose signed area is not zero has three points that
-are not on one line. This is a goal: it is not proved. It is all that the statements for `extrude` and `revolve`
-still need (`Solid.extrude_boxed`, `Solid.revolve_boxed`). A part on one line has a line without end on the left of
-each of its sides, and a box that ends. -/
+are not on one line. This is a goal: it is not proved. The statements for `extrude` and `revolve` do not need it:
+the kernel refuses an outline whose convex parts do not each enclose some area (`Solid.cutWhole`). A part on one line
+has a line without end on the left of each of its sides, and a box that ends. -/
 def partsTurn : Prop := ∀ outline : List Solid.P2, (∀ p ∈ outline, p.1.Fit ∧ p.2.Fit) → SimpleOutline outline →
   (Solid.twiceArea outline).isZero = false → ∀ part ∈ Solid.convexParts outline.length (Solid.ccw outline),
     ∃ a ∈ part, ∃ b ∈ part, ∃ c ∈ part, Solid.left a b c ≠ 0
@@ -773,11 +771,10 @@ theorem Solid.hull_boxed {points : List P3} (fit : ∀ p ∈ points, p.Fit) (hs 
 
 namespace Solid
 
-/-- An extruded outline is inside its boxes, when each convex part that the kernel makes of the outline has three
-points that are not on one line. -/
+/-- An extruded outline is inside its boxes. The kernel refuses an outline whose convex parts do not each enclose some
+area (`cutWhole`), and so each part has three points that are not on one line. -/
 theorem extrude_boxed {outline : List P2} {lo hi : Surd} (fit : ∀ p ∈ outline, p.1.Fit ∧ p.2.Fit) (hl : lo.Fit)
-    (hh : hi.Fit) (turn : ∀ part ∈ convexParts outline.length (ccw outline),
-      ∃ a ∈ part, ∃ b ∈ part, ∃ c ∈ part, left a b c ≠ 0) : (extrude outline lo hi).Boxed := by
+    (hh : hi.Fit) : (extrude outline lo hi).Boxed := by
   have z : (0 : Surd).Fit := Surd.fit_ofRat 0
   have z0 : (0 : Surd).val = 0 := Surd.val_nil
   have o1 : (1 : Surd).val = 1 := Surd.val_one
@@ -786,9 +783,17 @@ theorem extrude_boxed {outline : List P2} {lo hi : Surd} (fit : ∀ p ∈ outlin
   split_ifs
   · trivial
   · trivial
+  dsimp only
+  split
+  · trivial
+  split_ifs with cut
+  · trivial
+  simp only [Bool.not_eq_true', Bool.not_eq_false] at cut
   refine unions_boxed fun s ms => ?_
   obtain ⟨part, mp, rfl⟩ := List.mem_map.1 ms
-  obtain ⟨fp, conv⟩ := convexParts_spec kept_fit (fun p m => fit p (mem_of_mem_ccw m)) part mp
+  obtain ⟨fp, conv⟩ := convexParts_spec kept_fit (fun p m => fit p (mem_of_mem_tidied (mem_of_mem_ccw m))) part mp
+  have turn := exists_left_ne_zero_of_twiceArea fp
+    (twiceArea_pos_of_cutWhole cut part mp).ne'
   intro B hB y hy
   have hB : joinBoxes (part.map fun p => (Box.point (vec p.1 p.2 lo)).join (Box.point (vec p.1 p.2 hi))) = some B := hB
   have each : ∀ p ∈ part, B.ivs.Rel Iv.Holds (vec p.1 p.2 lo).real ∧ B.ivs.Rel Iv.Holds (vec p.1 p.2 hi).real :=
@@ -825,8 +830,8 @@ theorem extrude_boxed {outline : List P2} {lo hi : Surd} (fit : ∀ p ∈ outlin
       have : cross2 (pt2 s.1) (pt2 s.2) ((V3.at_ y).x, (V3.at_ y).y) = 0 := by
         simp only [cross2, pt2, h1, h2, sub_self, zero_mul]
       exact this.ge
-  obtain ⟨a, ma, -⟩ := turn part mp
-  have xy := part_in_box fp conv (turn part mp) side fun p m => ⟨(each p m).1.1, (each p m).1.2.1⟩
+  have xy := part_in_box fp conv turn side fun p m => ⟨(each p m).1.1, (each p m).1.2.1⟩
+  obtain ⟨a, ma, -⟩ := turn
   have za := each a ma
   simp only [Set.mem_ofPred_eq, V3.Rel, Iv.Holds, Box.ivs]
   exact ⟨xy.1, xy.2, by linarith [za.1.2.2.1], by linarith [za.2.2.2.2]⟩
@@ -960,19 +965,35 @@ theorem turnedSide_spec {a b : P2} (fa : a.1.Fit ∧ a.2.Fit) (fb : b.1.Fit ∧ 
           linarith [mul_self_lt_mul_self (not_lt.1 Tn) (not_le.1 n)]
         nlinarith [mul_nonneg (sub_nonneg.2 this) αp.le]
 
-/-- A revolved outline is inside its boxes, when no point of the outline is behind the axis and each convex part that
-the kernel makes of the outline has three points that are not on one line. -/
-theorem revolve_boxed {outline : List P2} (fit : ∀ p ∈ outline, p.1.Fit ∧ p.2.Fit)
-    (front : ∀ p ∈ outline, 0 ≤ p.1.val) (turn : ∀ part ∈ convexParts outline.length (ccw outline),
-      ∃ a ∈ part, ∃ b ∈ part, ∃ c ∈ part, left a b c ≠ 0) : (revolve outline).Boxed := by
+/-- A revolved outline is inside its boxes. The kernel refuses an outline with a point behind the axis, and one whose
+convex parts do not each enclose some area (`cutWhole`), and so each part has three points that are not on one line. -/
+theorem revolve_boxed {outline : List P2} (fit : ∀ p ∈ outline, p.1.Fit ∧ p.2.Fit) : (revolve outline).Boxed := by
   unfold revolve
   split_ifs
   · trivial
+  split
+  · trivial
+  rename_i behind
+  have front : ∀ p ∈ outline, 0 ≤ p.1.val := fun p m => sign_cast_nonneg_iff.1
+    (Surd.sign_spec (fit p m).1 ▸ not_lt.1 (by simpa using List.find?_eq_none.1 behind p m))
+  -- The signed area was found not zero above.
+  unfold revolveCut
+  split_ifs
+  dsimp only
+  split
+  · trivial
+  split_ifs with off cut
+  · trivial
+  · trivial
+  simp only [Bool.not_eq_true', Bool.not_eq_false] at cut
   refine unions_boxed fun s ms => ?_
   obtain ⟨part, mp, rfl⟩ := List.mem_map.1 ms
-  obtain ⟨hp, conv⟩ := convexParts_spec kept_nonneg
-    (fun p m => ⟨fit p (mem_of_mem_ccw m), front p (mem_of_mem_ccw m)⟩) part mp
+  have mp := (List.mem_filter.1 mp).1
+  obtain ⟨hp, conv⟩ := convexParts_spec kept_nonneg (fun p m =>
+    ⟨fit p (mem_of_mem_tidied (mem_of_mem_ccw m)), front p (mem_of_mem_tidied (mem_of_mem_ccw m))⟩) part mp
   have fp : ∀ p ∈ part, p.1.Fit ∧ p.2.Fit := fun p m => (hp p m).1
+  have turn := exists_left_ne_zero_of_twiceArea fp
+    (twiceArea_pos_of_cutWhole cut part mp).ne'
   intro B hB y hy
   have each : ∀ p ∈ part, B.ivs.Rel Iv.Holds (vec p.1 p.1 p.2).real ∧
       B.ivs.Rel Iv.Holds (vec (-p.1) (-p.1) p.2).real := fun p m =>
@@ -991,7 +1012,7 @@ theorem revolve_boxed {outline : List P2} (fit : ∀ p ∈ outline, p.1.Fit ∧ 
     -- A vertical side that goes up on the axis has the part on the axis.
     by_contra k
     have k := not_le.1 k
-    obtain ⟨a, ma, b, mb, c, mc, ne⟩ := turn part mp
+    obtain ⟨a, ma, b, mb, c, mc, ne⟩ := turn
     have zero : ∀ c ∈ part, c.1.val = 0 := fun c mc => by
       have h := cross2_nonneg_of_turns fp conv ms mc
       simp only [cross2, pt2] at h
@@ -1003,17 +1024,17 @@ theorem revolve_boxed {outline : List P2} (fit : ∀ p ∈ outline, p.1.Fit ∧ 
     refine cross2_ne_zero_of_left (fp _ ma) (fp _ mb) (fp _ mc) ne ?_
     simp only [cross2, pt2, zero a ma, zero b mb, zero c mc]
     ring
-  have r1 := part_below fp conv (turn part mp) side (α := 1) (β := 0) (M := B.hi.1) fun p m => by
+  have r1 := part_below fp conv turn side (α := 1) (β := 0) (M := B.hi.1) fun p m => by
     linarith [(each p m).1.1.2]
-  have r2 := part_below fp conv (turn part mp) side (α := 1) (β := 0) (M := -B.lo.1) fun p m => by
+  have r2 := part_below fp conv turn side (α := 1) (β := 0) (M := -B.lo.1) fun p m => by
     linarith [(each p m).2.1.1]
-  have r3 := part_below fp conv (turn part mp) side (α := 1) (β := 0) (M := B.hi.2.1) fun p m => by
+  have r3 := part_below fp conv turn side (α := 1) (β := 0) (M := B.hi.2.1) fun p m => by
     linarith [(each p m).1.2.1.2]
-  have r4 := part_below fp conv (turn part mp) side (α := 1) (β := 0) (M := -B.lo.2.1) fun p m => by
+  have r4 := part_below fp conv turn side (α := 1) (β := 0) (M := -B.lo.2.1) fun p m => by
     linarith [(each p m).2.2.1.1]
-  have z1 := part_below fp conv (turn part mp) side (α := 0) (β := -1) (M := -B.lo.2.2) fun p m => by
+  have z1 := part_below fp conv turn side (α := 0) (β := -1) (M := -B.lo.2.2) fun p m => by
     linarith [(each p m).1.2.2.1]
-  have z2 := part_below fp conv (turn part mp) side (α := 0) (β := 1) (M := B.hi.2.2) fun p m => by
+  have z2 := part_below fp conv turn side (α := 0) (β := 1) (M := B.hi.2.2) fun p m => by
     linarith [(each p m).1.2.2.2]
   have x1 : (V3.at_ y).x ≤ ρ := by
     by_contra q
@@ -1029,13 +1050,6 @@ theorem revolve_boxed {outline : List P2} (fit : ∀ p ∈ outline, p.1.Fit ∧ 
     linarith [mul_self_lt_mul_self hρ (lt_neg_of_lt_neg (not_le.1 q)), mul_self_nonneg (V3.at_ y).x]
   simp only [Set.mem_ofPred_eq, V3.Rel, Iv.Holds, Box.ivs]
   exact ⟨⟨by linarith, by linarith⟩, ⟨by linarith, by linarith⟩, by linarith, by linarith⟩
-
-/-- `revolve_boxed`, with the kernel's sign of a number as the condition that no point is behind the axis. This
-form of the condition can be decided. -/
-theorem revolve_boxed_of_sign {outline : List P2} (fit : ∀ p ∈ outline, p.1.Fit ∧ p.2.Fit)
-    (front : ∀ p ∈ outline, 0 ≤ p.1.sign) (turn : ∀ part ∈ convexParts outline.length (ccw outline),
-      ∃ a ∈ part, ∃ b ∈ part, ∃ c ∈ part, left a b c ≠ 0) : (revolve outline).Boxed :=
-  revolve_boxed fit (fun p m => sign_cast_nonneg_iff.1 (Surd.sign_spec (fit p m).1 ▸ front p m)) turn
 
 end Solid
 
@@ -1061,23 +1075,9 @@ theorem slidHullBoxed_of_hullBoxed (h : hullBoxed) : slidHullBoxed := fun points
 
 theorem slidHullBoxed_holds : slidHullBoxed := slidHullBoxed_of_hullBoxed hullBoxed_holds
 
-/-- The statement for `extrude` follows from that for the parts of an outline. -/
-theorem extrudeBoxed_of_partsTurn (h : partsTurn) : extrudeBoxed := fun outline lo hi fit hl hh simple => by
-  cases area : (Solid.twiceArea outline).isZero with
-  | true =>
-    unfold Solid.extrude
-    simp only [area, ↓reduceIte]
-    split_ifs <;> trivial
-  | false => exact Solid.extrude_boxed fit hl hh (h outline fit simple area)
+theorem extrudeBoxed_holds : extrudeBoxed := fun _ _ _ fit hl hh _ => Solid.extrude_boxed fit hl hh
 
-/-- The statement for `revolve` follows from that for the parts of an outline. -/
-theorem revolveBoxed_of_partsTurn (h : partsTurn) : revolveBoxed := fun outline fit front simple => by
-  cases area : (Solid.twiceArea outline).isZero with
-  | true =>
-    unfold Solid.revolve
-    simp only [area, ↓reduceIte]
-    trivial
-  | false => exact Solid.revolve_boxed fit front (h outline fit simple area)
+theorem revolveBoxed_holds : revolveBoxed := fun _ fit _ _ => Solid.revolve_boxed fit
 
 end Spec
 

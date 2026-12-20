@@ -48,10 +48,11 @@ def Surf.varies (s : Surf) : Bool :=
   (l ++ axes ++ l.flatMap fun v => axes.flatMap fun e => [v + e, v - e]).any fun d => (s.onLine o d).c.length > 1
 
 /-- `s.proper` holds when the numbers of the surface `s` are those of a surface of its kind, and its polynomial is not
-constant. Its vectors are not zero and span what they are said to, its radii and the slope of a cone are positive, and
-its polynomial varies (`Surf.varies`). This does not make its zero set a surface: that of a proper turned conic or
-turned cubic can still be empty, a line, or a surface its polynomial only touches. Every surface of a solid that the
-kernel accepts is proper (`Solid.no`). -/
+constant. Its vectors are not zero and span what they are said to, the semi-axes of an ellipsoid are perpendicular, its
+radii and the slope of a cone are positive, and its polynomial varies (`Surf.varies`). A turned conic's conic is proper
+(`Conic.proper`): it has a point off the axis where its polynomial is zero and its gradient is not. A turned cubic is
+tested no further than its vectors, so its zero set can still be empty, a line, or a surface its polynomial only
+touches. Every surface of a solid that the kernel accepts is proper (`Solid.no`). -/
 def Surf.proper (s : Surf) : Bool :=
   let pos := fun (x : Surd) => x.sign > 0
   let spans := fun (u w : P3) => !(u.cross w).isZero
@@ -66,11 +67,12 @@ def Surf.proper (s : Surf) : Bool :=
     | .quad _ a p q s => !a.isZero && (pos s || pos (q * q - 4 * p * s) || s.isZero && pos p)
     | .tube _ u w | .trough _ u w | .wall _ u w _ => spans u w
     | .horn _ u w m | .saddle _ u w m => !(u.dot (w.cross m)).isZero
-    | .egg _ u v w => !(u.dot (v.cross w)).isZero
+    -- An ellipsoid's semi-axes are perpendicular.
+    | .egg _ u v w => !(u.dot (v.cross w)).isZero && (u.dot v).isZero && (v.dot w).isZero && (w.dot u).isZero
     | .husk _ u _ w .. => !u.isZero && !w.isZero
     | .plate _ u w s => spans u w && pos s
     | .eave _ u w a | .bead _ u w a _ => spans u w && !a.isZero
-    | .spun _ a _ => !a.isZero
+    | .spun _ a q => !a.isZero && q.proper
     | .lathe _ a _ v w _ => !a.isZero && !(v.1 * w.2 - v.2 * w.1).isZero) && s.varies
 
 /-! ### Exactness -/

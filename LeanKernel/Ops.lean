@@ -275,11 +275,75 @@ def twiceArea (l : List P2) : Surd := (sides l).foldl (fun acc (a, b) => acc + (
 def ccw (l : List P2) : List P2 :=
   if (twiceArea l).sign < 0 then l.reverse else l
 
-/-- `extrude outline lo hi` is the outline in the plane `z = lo`, extruded up to `z = hi`. -/
+/-- `tidied l` is the closed outline through the points `l` with each point that repeats the one before it left out,
+the first point counting as the one after the last. Its signed area is that of `l`. -/
+def tidied (l : List P2) : List P2 :=
+  let l := l.foldr (fun p acc => if acc.head? == some p then acc else p :: acc) []
+  if l.length > 1 && l.getLast? == l.head? then l.dropLast else l
+
+/-- `toldPoint p` writes the point `p` of an outline. -/
+def toldPoint (p : P2) : String := s!"({p.1}, {p.2})"
+
+/-- `segmentsMeet a b c d` lists points where the segments from `a` to `b` and from `c` to `d` meet: where they
+cross, the ends of either that lie on the other, and, where they overlap along a stretch, a point inside it. It is
+empty exactly where they do not meet. -/
+def segmentsMeet (a b c d : P2) : List P2 :=
+  let on := fun (p q x : P2) =>
+    left p q x = 0 && ((x.1 - p.1) * (x.1 - q.1)).sign ≤ 0 && ((x.2 - p.2) * (x.2 - q.2)).sign ≤ 0
+  let e : P2 := (b.1 - a.1, b.2 - a.2)
+  let f : P2 := (d.1 - c.1, d.2 - c.2)
+  if left a b c * left a b d < 0 && left c d a * left c d b < 0 then
+    let k := ((c.1 - a.1) * f.2 - (c.2 - a.2) * f.1) / (e.1 * f.2 - e.2 * f.1)
+    [(a.1 + e.1 * k, a.2 + e.2 * k)]
+  else
+    let ends := ([a, b].filter (on c d ·) ++ [c, d].filter (on a b ·)).eraseDups
+    -- Two different points in common lie on one line, and so does the stretch between them.
+    match ends with
+    | p :: q :: _ => ends ++ [((p.1 + q.1) / 2, (p.2 + q.2) / 2)]
+    | _ => ends
+
+/-- `crossed l` is the first two sides of the closed outline through the points `l` that meet other than where one
+ends and the next starts, with the points where they meet. The outline is simple where there are none. No point of
+`l` is the one before it. -/
+def crossed (l : List P2) : Option ((P2 × P2) × (P2 × P2) × List P2) :=
+  let s := (sides l).zipIdx
+  s.findSome? fun ((a, b), i) => (s.drop (i + 1)).findSome? fun ((c, d), j) =>
+    -- Two sides that follow each other share the corner between them.
+    let shared := (if j = i + 1 then [b] else []) ++ (if i = 0 && j + 1 = s.length then [a] else [])
+    match (segmentsMeet a b c d).filter (!shared.contains ·) with
+    | [] => none
+    | at_ => some ((a, b), (c, d), at_)
+
+/-- `notSimple l at_` is the refusal of the closed outline through the points `l` where it is not simple: two of its
+sides meet other than where one ends and the next starts. It is about the points where they meet, placed in space by
+`at_`. No point of `l` is the one before it. -/
+def notSimple (l : List P2) (at_ : P2 → P3) : Option Refusal :=
+  (crossed l).map fun ((a, b), (c, d), ps) =>
+    ⟨.invalid, s!"an outline that is not simple: its sides from {toldPoint a} to {toldPoint b} and from {toldPoint c} to {toldPoint d} meet",
+      ps.map fun p => .point (at_ p)⟩
+
+/-- `cutWhole l parts` holds when the convex parts `parts` of the counter-clockwise outline `l` each enclose some
+area, and together as much as `l`, so that no part lies on a line and none of `l` is left out. -/
+def cutWhole (l : List P2) (parts : List (List P2)) : Bool :=
+  parts.all (fun p => (twiceArea p).sign > 0) && (parts.foldl (fun acc p => acc + twiceArea p) 0) == twiceArea l
+
+/-- `extrude outline lo hi` is the outline in the plane `z = lo`, extruded up to `z = hi`. The outline is closed: its
+last point is joined to its first. A point that repeats the one before it, the first counting as the one after the
+last, is left out (`tidied`). The rest must be a simple outline: no two of its sides meet other than where one ends
+and the next starts, so an outline that crosses itself, runs back along itself, as a slit or a spike does, or touches
+itself at a corner is refused (`notSimple`). Its signed area must not be zero, and the convex parts it is cut into
+must each enclose some area and together make it up (`cutWhole`). -/
 def extrude (outline : List P2) (lo hi : Surd) : Solid :=
   if (hi - lo).isZero then refused ⟨.invalid, "an outline drawn up by no height", [.number lo, .number hi]⟩ else
   if (twiceArea outline).isZero then refused ⟨.invalid, "an outline whose signed area is zero", []⟩ else
-  unions ((convexParts outline.length (ccw outline)).map fun part =>
+  let outline := tidied outline
+  match notSimple outline fun p => vec p.1 p.2 lo with
+  | some why => refused why
+  | none =>
+  let parts := convexParts outline.length (ccw outline)
+  if !cutWhole (ccw outline) parts then
+    refused ⟨.unsupported, "an outline not cut into convex parts that make it up", []⟩ else
+  unions (parts.map fun part =>
     -- A point the outline repeats is the end of no side.
     let walls := ((sides part).filter fun (a, b) => a != b).map fun (a, b) =>
       let n := vec (b.2 - a.2) (a.1 - b.1) 0
@@ -308,12 +372,37 @@ def turnedSide (a b : P2) : Option (Surf × Bool) :=
 
 def joinBoxes (l : List Box) : Option Box := match l with | b :: rest => some (rest.foldl Box.join b) | [] => none
 
-/-- `revolve outline` is the outline of points `(ρ, z)`, `ρ ≥ 0`, revolved a full turn about the z axis. -/
-def revolve (outline : List P2) : Solid :=
+/-- `revolveCut outline` is the part at `ρ ≥ 0` of the outline of points `(ρ, z)`, revolved a full turn about the z
+axis. It reads the outline as `extrude` does: closed, without the points that repeat the one before, and refused unless
+it is simple. Unlike `revolve`, it takes an outline that reaches past the axis, as the kernel's own outlines can, such
+as the section of a cone offset past its apex; a recipe states its outline at `ρ ≥ 0` and takes `revolve`. An
+outline with no point at `ρ > 0` is refused, since its part at `ρ ≥ 0` is at most a piece of the axis. -/
+def revolveCut (outline : List P2) : Solid :=
   if (twiceArea outline).isZero then refused ⟨.invalid, "an outline whose signed area is zero", []⟩ else
-  unions ((convexParts outline.length (ccw outline)).map fun part =>
+  let outline := tidied outline
+  match notSimple outline fun p => vec p.1 0 p.2 with
+  | some why => refused why
+  | none =>
+  if !outline.any (·.1.sign > 0) then
+    refused ⟨.invalid, "an outline with no point off the axis at ρ above 0",
+      (outline.take 1).map fun p => .point (vec p.1 0 p.2)⟩ else
+  let parts := convexParts outline.length (ccw outline)
+  if !cutWhole (ccw outline) parts then
+    refused ⟨.unsupported, "an outline not cut into convex parts that make it up", []⟩ else
+  -- A convex part with no point at `ρ > 0` has only a piece of the axis at `ρ ≥ 0`, and its sides, which constrain
+  -- nothing past the axis, would bound no solid; it is left out.
+  unions ((parts.filter fun part => part.any (·.1.sign > 0)).map fun part =>
     prim ((sides part).filterMap fun (a, b) => turnedSide a b) (joinBoxes (part.map fun p =>
       (Box.point (vec p.1 p.1 p.2)).join (Box.point (vec (-p.1) (-p.1) p.2)))))
+
+/-- `revolve outline` is the outline of points `(ρ, z)`, `ρ ≥ 0`, revolved a full turn about the z axis. An outline
+with a point at `ρ < 0` is refused; its sides may lie on the axis. It is read as `extrude` reads an outline: closed,
+without the points that repeat the one before, and refused unless it is simple (`revolveCut`). -/
+def revolve (outline : List P2) : Solid :=
+  if (twiceArea outline).isZero then refused ⟨.invalid, "an outline whose signed area is zero", []⟩ else
+  match outline.find? (·.1.sign < 0) with
+  | some p => refused ⟨.invalid, "an outline that reaches past the axis, to ρ below 0", [.point (vec p.1 0 p.2)]⟩
+  | none => revolveCut outline
 
 /-! ### Outlines with arcs -/
 
@@ -465,8 +554,10 @@ def within (start : P2) (legs : List Leg) (flat : List P2 → Solid) (round : Ca
       let (s, t) := if turn then (b, a) else (a, b)
       some ((a, b), some (turn, ⟨Conic.blend s p t w2, s, t, .inr (p, w2)⟩))
   let caps := all.zipIdx.filterMap fun ((_, x), i) => x.map (i, ·)
-  if caps.all fun (i, _, cap) => all.zipIdx.all fun ((side, _), j) => i == j || cap.clear side then
-    let twice := (sides corners).foldl (fun acc (a, b) => acc + (a.1 * b.2 - a.2 * b.1)) (0 : Surd)
+  let twice := (sides corners).foldl (fun acc (a, b) => acc + (a.1 * b.2 - a.2 * b.1)) (0 : Surd)
+  -- Where the corners enclose no area, as for a whole circle, they do not tell which way the outline turns, and the
+  -- points inside are those inside an odd number of caps.
+  if !twice.isZero && caps.all fun (i, _, cap) => all.zipIdx.all fun ((side, _), j) => i == j || cap.clear side then
     let (added, cut) := caps.partition fun (_, turn, _) => turn == (twice.sign ≥ 0)
     cuts (unions ((convexParts corners.length (ccw corners)).map flat ++ added.map fun (_, _, cap) => round cap))
       (cut.map fun (_, _, cap) => round cap)
@@ -500,15 +591,202 @@ def Cap.box (c : Cap) : Box := match c.by_ with
   | .inl (o, r2) => arcBox o r2 c.a c.b
   | .inr (p, _) => let at_ := fun (p : P2) => Box.point (vec p.1 p.2 0); ((at_ c.a).join (at_ c.b)).join (at_ p)
 
-/-- `extrudePath start legs lo hi` is the outline extruded from `z = lo` to `z = hi`. -/
+/-! ### Simple outlines with arcs -/
+
+/-- `line a b` is the linear function `(α, β, γ)`, read as `α x + β y + γ`, that is zero on the line through `a` and
+`b` and positive to its left. -/
+def line (a b : P2) : Surd × Surd × Surd := (a.2 - b.2, b.1 - a.1, a.1 * b.2 - a.2 * b.1)
+
+/-- `Leg.carrier a l` is the line, circle or conic that the leg `l` from `a` lies on, as a conic that is zero there.
+A line is a conic with no terms of the second degree. -/
+def Leg.carrier (a : P2) : Leg → Conic
+  | .to b => let (α, β, γ) := line a b; ⟨0, 0, 0, α, β, γ⟩
+  | .arc c _ _ => ⟨1, 0, 1, -2 * c.1, -2 * c.2, 2 * c.1 * a.1 + 2 * c.2 * a.2 - a.1 * a.1 - a.2 * a.2⟩
+  | .bend p w2 b => Conic.blend a p b w2
+
+/-- `Leg.along a l` is the line, circle or conic of the leg `l` from `a` as the point `(X t / D t, Y t / D t)`, with
+`X`, `Y` and `D` the polynomials it gives, and `D` above zero from `t = 0` on. A line is gone along from `a` at
+`t = 0` to its other end at `t = 1`, a circle from `a` round the way the arc turns, at the tangent of half the angle,
+and a conic from `a` to its other end at `t = ∞`. The one point that no `t` gives, if there is one, comes last: the
+point across the circle from `a`, or the conic's other end. -/
+def Leg.along (a : P2) : Leg → (Poly × Poly × Poly) × Option P2
+  | .to b => ((Poly.trim [a.1, b.1 - a.1], Poly.trim [a.2, b.2 - a.2], Poly.const 1), none)
+  | .arc c ccw _ =>
+    let u : P2 := (a.1 - c.1, a.2 - c.2)
+    let v : P2 := if ccw then (-u.2, u.1) else (u.2, -u.1)
+    ((Poly.trim [c.1 + u.1, 2 * v.1, c.1 - u.1], Poly.trim [c.2 + u.2, 2 * v.2, c.2 - u.2], Poly.trim [1, 0, 1]),
+      some (c.1 - u.1, c.2 - u.2))
+  | .bend p w2 b =>
+    ((Poly.trim [w2 * a.1, 2 * w2 * p.1, b.1], Poly.trim [w2 * a.2, 2 * w2 * p.2, b.2], Poly.trim [w2, 2 * w2, 1]),
+      some b)
+
+/-- `Leg.bounds a l` lists linear functions, each as `line` gives one, that are at least zero exactly at the points of
+the leg `l` from `a` among those of its line, circle or conic. A segment lies between its ends, an arc to one side of
+its chord, all of a circle where it ends where it starts, and a conic arc in the triangle of its ends and its pole. -/
+def Leg.bounds (a : P2) : Leg → List (Surd × Surd × Surd)
+  | .to b => [(b.1 - a.1, b.2 - a.2, -(a.1 * (b.1 - a.1) + a.2 * (b.2 - a.2))),
+      (a.1 - b.1, a.2 - b.2, -(b.1 * (a.1 - b.1) + b.2 * (a.2 - b.2)))]
+  | .arc _ ccw b => if a == b then [] else [line (if ccw then b else a) (if ccw then a else b)]
+  | .bend p _ b =>
+    let k : Surd := Surd.ofRat (left a p b)
+    [line a p, line p b, line b a].map fun (α, β, γ) => (k * α, k * β, k * γ)
+
+/-- `Leg.inside a l` is a point of the leg `l` from `a` that is neither of its ends. -/
+def Leg.inside (a : P2) : Leg → P2
+  | .to b => ((a.1 + b.1) / 2, (a.2 + b.2) / 2)
+  | .arc c ccw b =>
+    let u : P2 := (a.1 - c.1, a.2 - c.2)
+    let v : P2 := if ccw then (-u.2, u.1) else (u.2, -u.1)
+    let (x, y) := (b.1 - c.1, b.2 - c.2)
+    -- Where the arc turns less than half a turn, we take the point at half the tangent of half its angle, and
+    -- otherwise the point a quarter turn on.
+    let s := x * v.1 + y * v.2
+    if s.sign > 0 then
+      let t := s / (2 * (u.1 * u.1 + u.2 * u.2 + x * u.1 + y * u.2))
+      let k := (1 + t * t).inv
+      (c.1 + ((1 - t * t) * u.1 + 2 * t * v.1) * k, c.2 + ((1 - t * t) * u.2 + 2 * t * v.2) * k)
+    else (c.1 + v.1, c.2 + v.2)
+  | .bend p w2 b => let k := (3 * w2 + 1).inv; ((w2 * a.1 + 2 * w2 * p.1 + b.1) * k, (w2 * a.2 + 2 * w2 * p.2 + b.2) * k)
+
+/-- `Leg.box a l` is a box that holds the leg `l` from `a`. -/
+def Leg.box (a : P2) : Leg → Box
+  | .to b => (Box.point (vec a.1 a.2 0)).join (Box.point (vec b.1 b.2 0))
+  | .arc c ccw b =>
+    let r2 := (a.1 - c.1) * (a.1 - c.1) + (a.2 - c.2) * (a.2 - c.2)
+    if ccw then arcBox c r2 b a else arcBox c r2 a b
+  | .bend p _ b => ((Box.point (vec a.1 a.2 0)).join (Box.point (vec p.1 p.2 0))).join (Box.point (vec b.1 b.2 0))
+
+/-- `Leg.holds a l x` is whether the point `x` of the line, circle or conic of the leg `l` from `a` is on the leg. -/
+def Leg.holds (a : P2) (l : Leg) (x : P2) : Bool :=
+  (Leg.bounds a l).all fun (α, β, γ) => (α * x.1 + β * x.2 + γ).sign ≥ 0
+
+/-- `Leg.exactly z` is the root `z` as a number, where its polynomial is of the first degree, or where it is rational and
+the simplest fraction in a narrow interval about it. Otherwise it is `none`. -/
+def Leg.exactly (z : Alg) : Option Surd :=
+  if z.lo = z.hi then some (Surd.ofRat z.lo) else
+  match z.p.c with
+  | [a, b] => some (-a / b)
+  | _ =>
+    let y := z.tight
+    let r : Rat :=
+      if y.lo ≤ 0 && 0 ≤ y.hi then 0 else if 0 < y.lo then simplest 64 y.lo y.hi else -simplest 64 (-y.hi) (-y.lo)
+    if y.lo ≤ r && r ≤ y.hi && (z.p.eval (Surd.ofRat r)).isZero then some (Surd.ofRat r) else none
+
+/-- `Leg.meets (a, l) (b, m) shared` lists the points where the leg `l` from `a` and the leg `m` from `b` meet,
+other than the points `shared`, which both end at. It is empty exactly where they meet nowhere else. A point where they
+meet that `Leg.exactly` does not give is replaced by the ends of both legs. It is `none` where the roots that decide it
+are not found. -/
+def Leg.meets (x y : P2 × Leg) (shared : List P2) : Option (List P2) := do
+  let rank := fun (l : Leg) => match l with | .to _ => 0 | .arc .. => 1 | .bend .. => 2
+  -- We go along the leg of lower degree, and meet it with the curve of the other.
+  let ((a, l), (b, m)) := if rank x.2 ≤ rank y.2 then (x, y) else (y, x)
+  let ends := [a, l.stop, b, m.stop].eraseDups
+  if ((Leg.box a l).meet (Leg.box b m)).isNone then return []
+  if let (.to p, .to q) := (l, m) then return (segmentsMeet a p b q).filter (!shared.contains ·)
+  let both := fun (z : P2) => Leg.holds a l z && Leg.holds b m z && !shared.contains z
+  let q := Leg.carrier b m
+  let ((X, Y, D), far) := Leg.along a l
+  let f := Poly.scale q.xx (X * X) + Poly.scale q.xy (X * Y) + Poly.scale q.yy (Y * Y) +
+    (Poly.scale q.x X + Poly.scale q.y Y) * D + Poly.scale q.o (D * D)
+  if f.isZero then
+    -- Both lie on one curve. They meet along a stretch where a point inside either is on the other, or an end of
+    -- either is inside the other.
+    let along := [Leg.inside a l, Leg.inside b m].filter fun z => Leg.holds a l z && Leg.holds b m z
+    return (along ++ [a, l.stop, b, m.stop].filter both).eraseDups
+  let roots ← f.roots
+  let on := fun (z : Alg) ((α, β, γ) : Surd × Surd × Surd) =>
+    z.sign (Poly.scale α X + Poly.scale β Y + Poly.scale γ D) * z.sign D ≥ 0
+  let hits := roots.filter fun z => z.sign D ≠ 0 &&
+    (Leg.bounds a l ++ Leg.bounds b m).all (on z) &&
+    !shared.any fun s => z.sign (X - Poly.scale s.1 D) = 0 && z.sign (Y - Poly.scale s.2 D) = 0
+  let found := hits.map fun z => match Leg.exactly z with
+    | some t => let k := (D.eval t).inv; [(X.eval t * k, Y.eval t * k)]
+    | none => ends
+  let far := (far.filter fun z => (q.at_ z.1 z.2).isZero && both z).toList
+  return (found.flatten ++ far).eraseDups
+
+/-- `Leg.pieces start legs` is the outline from `start` along `legs` as the kernel reads it: each leg with the point
+it starts from, a straight leg of no length left out, and a straight leg back to `start` added where the last leg
+stops elsewhere. -/
+def Leg.pieces (start : P2) (legs : List Leg) : List (P2 × Leg) :=
+  let starts := start :: legs.map Leg.stop
+  (starts.zip (legs ++ (if starts.getLast? == some start then [] else [Leg.to start]))).filter fun
+    | (a, .to b) => a != b
+    | _ => true
+
+/-- `Leg.toldAs a l` writes the leg `l` from `a` as a refusal names it. -/
+def Leg.toldAs (a : P2) : Leg → String
+  | .to b => s!"side from {toldPoint a} to {toldPoint b}"
+  | .arc _ _ b => s!"arc from {toldPoint a} to {toldPoint b}"
+  | .bend _ _ b => s!"conic arc from {toldPoint a} to {toldPoint b}"
+
+/-- `Leg.unfit a l` is the reason the leg `l` from `a` is not a curve of its kind, if it is not: an arc of no radius
+or one that ends off its circle, and a conic arc whose weight is not above zero or whose pole is on the line through
+its ends. -/
+def Leg.unfit (a : P2) : Leg → Option String
+  | .to _ => none
+  | .arc c _ b =>
+    let r2 := fun (p : P2) => (p.1 - c.1) * (p.1 - c.1) + (p.2 - c.2) * (p.2 - c.2)
+    if (r2 a).isZero then some "an arc of no radius"
+    else if !(r2 a - r2 b).isZero then some "an arc that ends off its circle" else none
+  | .bend p w2 b =>
+    if w2.sign ≤ 0 then some "a conic arc whose weight is not above zero"
+    else if left a p b = 0 then some "a conic arc whose pole is on the line through its ends" else none
+
+/-- `Leg.notSimple start legs at_` is the refusal of the outline from `start` along `legs`, as `Leg.pieces` reads it,
+where it is not simple: it has no leg; a leg is not a curve of its kind (`Leg.unfit`); a leg ends where it starts, as
+a whole circle does, and is not the only leg; or two of its legs meet other than where one ends and the next starts.
+The last two refuse an outline that touches itself at a corner. It is about the points where they meet, placed in
+space by `at_`, or else about the ends of the leg or legs. -/
+def Leg.notSimple (start : P2) (legs : List Leg) (at_ : P2 → P3) : Option Refusal :=
+  let s := (Leg.pieces start legs).zipIdx
+  if s.isEmpty then some ⟨.invalid, "an outline with no legs", [.point (at_ start)]⟩ else
+  (s.findSome? fun ((a, l), _) => (Leg.unfit a l).map fun why =>
+    ⟨.invalid, why, [a, l.stop].map fun p => .point (at_ p)⟩) <|>
+  -- Two legs that follow each other may meet only at the corner between them, which a leg that ends where it starts
+  -- shares with both of its neighbours.
+  (if s.length < 2 then none else s.findSome? fun ((a, l), _) => if l.stop != a then none else
+    some ⟨.invalid, s!"an outline that is not simple: its {Leg.toldAs a l} ends where it starts, among other legs",
+      [.point (at_ a)]⟩) <|>
+  s.findSome? fun ((a, l), i) => (s.drop (i + 1)).findSome? fun ((b, m), j) =>
+    -- Two legs that follow each other share the corner between them.
+    let shared := (if j = i + 1 then [l.stop] else []) ++ (if i = 0 && j + 1 = s.length then [a] else [])
+    match Leg.meets (a, l) (b, m) shared with
+    | none => some ⟨.unsupported, s!"whether an outline's {Leg.toldAs a l} and {Leg.toldAs b m} meet is not told",
+        [a, l.stop, b, m.stop].map fun p => .point (at_ p)⟩
+    | some [] => none
+    | some ps => some ⟨.invalid, s!"an outline that is not simple: its {Leg.toldAs a l} and {Leg.toldAs b m} meet",
+        ps.map fun p => .point (at_ p)⟩
+
+/-- `Leg.past a l` is whether the leg `l` from `a`, both of whose ends are at `ρ ≥ 0`, reaches `ρ < 0`. An arc does
+where the point of its circle nearest `ρ = -∞` is on it and past the axis. A conic arc is `(w2 a + 2 w2 t p + t² b) / D`
+with `D > 0` for `t ≥ 0`, and the first coordinate of that numerator is below zero somewhere exactly where it has its
+least value at some `t > 0` and that value is below zero. -/
+def Leg.past (a : P2) : Leg → Res Bool
+  | .to _ => return false
+  | .arc c ccw b => do
+    let r2 := (a.1 - c.1) * (a.1 - c.1) + (a.2 - c.2) * (a.2 - c.2)
+    if !(c.1.sign < 0 || (c.1 * c.1 - r2).sign < 0) then return false
+    let r ← rootOf "an arc's radius" r2
+    return Leg.holds a (.arc c ccw b) (c.1 - r, c.2)
+  | .bend p w2 b => return p.1.sign < 0 && (a.1 * b.1 - w2 * p.1 * p.1).sign < 0
+
+/-- `extrudePath start legs lo hi` is the outline from `start` along `legs`, extruded from `z = lo` to `z = hi`. The
+outline is read as `Leg.pieces` reads it: a straight leg of no length is left out, and a straight leg back to `start`
+is added where the last leg stops elsewhere. It must be simple: an outline with no legs, with an arc that ends off its
+circle, with a leg that ends where it starts among other legs, or one whose legs meet other than where one ends and
+the next starts, is refused (`Leg.notSimple`). -/
 def extrudePath (start : P2) (legs : List Leg) (lo hi : Surd) : Solid :=
   if (hi - lo).isZero then refused ⟨.invalid, "an outline drawn up by no height", [.number lo, .number hi]⟩ else
+  match Leg.notSimple start legs fun p => vec p.1 p.2 lo with
+  | some why => refused why
+  | none =>
   let ends : List (Surf × Bool) := [(.plane (vec 0 0 1) hi, false), (.plane (vec 0 0 (-1)) (-lo), false)]
   let side := fun ((a, b) : P2 × P2) =>
     let n := vec (b.2 - a.2) (a.1 - b.1) 0
     (Surf.plane n (n.dot (vec a.1 a.2 0)), false)
   within start legs
-    (fun part => prim (((sides part).filter fun (a, b) => a != b).map side ++ ends)
+    (fun part => prim ((sides part).map side ++ ends)
       (joinBoxes (part.map fun p => (Box.point (vec p.1 p.2 lo)).join (Box.point (vec p.1 p.2 hi)))))
     fun c =>
       let b' := c.box
@@ -521,8 +799,16 @@ def extrudePath (start : P2) (legs : List Leg) (lo hi : Surd) : Solid :=
           (some ⟨(b'.lo.1, b'.lo.2.1, z.lo.2.2), (b'.hi.1, b'.hi.2.1, z.hi.2.2)⟩)
       | .error why => refused why
 
-/-- `revolvePath start legs` is the outline of points `(ρ, z)`, `ρ ≥ 0`, revolved a full turn about the z axis. -/
+/-- `revolvePath start legs` is the outline of points `(ρ, z)`, `ρ ≥ 0`, revolved a full turn about the z axis. It is
+read as `extrudePath` reads it, and refused unless it is simple. An outline with a point at `ρ < 0`, or with an arc or
+a conic arc that reaches past the axis (`Leg.past`), is refused; its legs may lie on the axis. The face of a conic arc
+that runs from the axis back to it is not measured (`Face.measure`). -/
 def revolvePath (start : P2) (legs : List Leg) : Res Solid := do
+  let at_ := fun (p : P2) => vec p.1 0 p.2
+  if let some why := Leg.notSimple start legs at_ then throwThe Refusal why
+  for (a, l) in Leg.pieces start legs do
+    if a.1.sign < 0 || (← Leg.past a l) then
+      throwThe Refusal ⟨.invalid, "an outline that reaches past the axis, to ρ below 0", [a, l.stop].map (.point ∘ at_)⟩
   let s := within start legs
     (fun part => prim ((sides part).filterMap fun (a, b) => turnedSide a b)
       (joinBoxes (part.map fun p => (Box.point (vec p.1 p.1 p.2)).join (Box.point (vec (-p.1) (-p.1) p.2)))))
