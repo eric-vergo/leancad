@@ -732,14 +732,15 @@ The kernel refuses:
   `unclosed`, about the surfaces of the parts that have no end. A part with a box counts as having one. Of a part
   without a box the test reads the sides: the inside of a ball, an ellipsoid, a torus, a quadric that closes or an
   ellipse turned about an axis; cylinders, circular or elliptic, or a surface at a distance from an elliptic one, along
-  two axes that are not parallel, or along one and cut both ways along it by half-spaces; and half-spaces, by
-  Fourier–Motzkin elimination, which decides exactly whether they bound a region. Other surfaces, and the outsides of
-  surfaces other than planes, are not read, so a part without a box that only they bound is refused although it has an
-  end. A union has an end where both its parts do, an intersection where either part does or their sides together give
-  one, and a difference where what it takes from does. Half-spaces that no point is in all of have an end, and so does
-  the union of no solids: both are measured as nothing. `Brep.make` refuses such a recipe, and so `report`, `unite`,
-  STEP files and each operation that reads a recipe's boundary; the parts the kernel builds for itself within an
-  operation are built without the test (`Brep.makeUnbounded`).
+  two axes that are not parallel, or along one and cut both ways along it by half-spaces; the inside of a cone, a
+  quadric, a cubic cylinder or a turned cubic where half-spaces cut it off (`endsWithin`, whose docstring gives the
+  reason for each); and half-spaces, by Fourier–Motzkin elimination, which decides exactly whether they bound a region.
+  Other surfaces, and the outsides of surfaces other than planes, are not read, so a part without a box that only they
+  bound is refused although it has an end. A union has an end where both its parts do, an intersection where either
+  part does or their sides together give one, and a difference where what it takes from does. Half-spaces that no point
+  is in all of have an end, and so does the union of no solids: both are measured as nothing. `Brep.make` refuses such a
+  recipe, and so `report`, `unite`, STEP files and each operation that reads a recipe's boundary; the parts the kernel
+  builds for itself within an operation are built without the test (`Brep.makeUnbounded`).
 * A part of planes without end slid (`slid`), turned whole (`spin`) or turned part of the way (`turn`), as
   `unclosed`, about its planes. A flat part, such as a square, is turned as a solid part is: it sweeps a solid.
 * No bounds on the volume (`volumeBetween`) of a recipe with a part that is refused or whose surface is not proper

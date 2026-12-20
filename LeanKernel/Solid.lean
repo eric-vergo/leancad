@@ -352,6 +352,18 @@ def halvesBounded (rows : List (P3 × Surd)) : Bool :=
     (l.any fun (n, d) => (c n).sign = 0 && d.sign < 0) ||
       (l.any fun (n, _) => (c n).sign > 0) && l.any fun (n, _) => (c n).sign < 0
 
+/-- `feasible rows` holds when some point is in all of the half-spaces `n · x ≤ d` of `rows`: when no half-space with
+no coefficient and a negative bound is left after the three coordinates are eliminated (`eliminate`). -/
+def feasible (rows : List (P3 × Surd)) : Bool :=
+  (eliminate V3.z (eliminate V3.y (eliminate V3.x rows))).all fun (_, d) => d.sign ≥ 0
+
+/-- `boundedAbove f rows` holds when `f · x` is bounded above on the points in all of the half-spaces `n · x ≤ d` of
+`rows`: when there are none, or when no direction `r` that all of them keep (`n · r ≤ 0`) has `f · r` above zero.
+Where some point is in all of them, those points are a point of a bounded polyhedron plus such a direction
+(Minkowski–Weyl), so this decides exactly. -/
+def boundedAbove (f : P3) (rows : List (P3 × Surd)) : Bool :=
+  !feasible rows || !feasible ((-f, -1) :: rows.map fun (n, _) => (n, 0))
+
 /-- `closedBy sides` holds where one of `sides` keeps the inside of a ball, an ellipsoid, a torus, a quadric that closes
 (`ρ² ≤ p + q h + s h²` with `s` below zero) or an ellipse turned about an axis. -/
 def closedBy (sides : List (Surf × Bool)) : Bool :=
@@ -379,15 +391,51 @@ def linesOf (sides : List (Surf × Bool)) : List P3 :=
     | .husk _ u v w _ _ => if v.isZero then some (u.cross w) else none
     | _ => none
 
+/-- `endsWithin sides` holds where one of `sides` keeps the inside of a cone, a quadric, a cubic cylinder or a turned
+cubic that the half-spaces of the planes among `sides` cut off. In the coordinates `X` and `Y` in which a cubic's
+polynomial is `Y² - X (X + b)²` (`Surf.wall`, `Surf.lathe`), its inside is where `X ≥ 0` and `Y² ≤ X (X + b)²`, so
+`Y` is bounded wherever `X` is.
+
+* A cone, where one half-space `n · x ≤ d` grows along every direction `r` of the cone from its apex: `n · a > 0` and
+  `(n · a)² (1 + k²) > k² |n|² |a|²`, with `k` the tangent of its half angle. Then `n · r` is at least a fixed
+  multiple of the distance from the apex, which the half-space bounds.
+* A quadric `ρ² ≤ p + q h + s h²`, where the half-spaces bound its height `h` both ways (`boundedAbove`), or one
+  way where `s` is zero and the sign of `q` bounds it the other, as `ρ²` is not negative. Then `ρ²` is bounded.
+* A cubic cylinder, where the half-spaces bound `X` from above (`boundedAbove`) and cut both ways along its axis.
+  Then `X` and `Y` are bounded, and so is the distance along the axis.
+* A turned cubic whose `X` does not grow with the distance from the axis, where the half-spaces bound from above the
+  part of `X` that grows with the height (`boundedAbove`). Then `X` is bounded, so `Y` is, and so are the distance
+  from the axis and the height. -/
+def endsWithin (sides : List (Surf × Bool)) : Bool :=
+  let halves := halvesOf sides
+  sides.any fun (s, flip) => match s, flip with
+    | .cone _ a k2, false => halves.any fun (n, _) =>
+      (n.dot a).sign > 0 && ((n.dot a) * (n.dot a) * (1 + k2) - k2 * n.dot n * a.dot a).sign > 0
+    -- `X` is the coordinate along `v` that `Surf.flat` gives, a positive multiple of `m · x`.
+    | .wall _ v w _, false =>
+      let a := v.cross w
+      let m := w.cross a
+      boundedAbove (m.smul (v.dot m)) halves && halves.any (fun (n, _) => (n.dot a).sign > 0) &&
+        halves.any fun (n, _) => (n.dot a).sign < 0
+    -- Where `s` is zero, `p + q h` is not negative inside, which bounds `h` from below where `q` is positive.
+    | .quad _ a _ q s, false => !a.isZero &&
+      (boundedAbove a halves || s.sign == 0 && q.sign < 0) && (boundedAbove (-a) halves || s.sign == 0 && q.sign > 0)
+    -- `X` is `k (w₂ ρ - w₁ h)` and a constant, with `k` the inverse of `v₁ w₂ - v₂ w₁` (`Surf.lathed`).
+    | .lathe _ a _ v w _, false =>
+      let det := v.1 * w.2 - v.2 * w.1
+      !det.isZero && (w.2 * det).sign ≤ 0 && boundedAbove (a.smul (-(w.1 * det))) halves
+    | _, _ => false
+
 /-- `boundedBy sides` holds when the points inside the surfaces `sides`, or outside those marked `true`, are shown to
 be bounded: where one keeps the inside of a ball, an ellipsoid, a torus, a quadric that closes (`ρ² ≤ p + q h + s h²`
-with `s` below zero) or an ellipse turned about an axis; where two cylinders keep their insides along axes that are
+with `s` below zero) or an ellipse turned about an axis; where the half-spaces cut off a cone, a cubic cylinder or a
+turned cubic (`endsWithin`); where two cylinders keep their insides along axes that are
 not parallel, each circular or elliptic, or a surface at a distance from an elliptic one; where one or more such
 cylinders along one axis are cut both ways along it by half-spaces; and otherwise where the half-spaces bound it
 (`halvesBounded`). Other surfaces are not read, which only makes it say `false` more often. It reads surfaces as
 `Surf.proper` makes them, and is meant for those. -/
 def boundedBy (sides : List (Surf × Bool)) : Bool :=
-  closedBy sides || match linesOf sides with
+  closedBy sides || endsWithin sides || match linesOf sides with
     | [] => halvesBounded (halvesOf sides)
     | a :: rest => rest.any (fun b => !(a.cross b).isZero) ||
       ((halvesOf sides).any fun (n, _) => (n.dot a).sign > 0) && (halvesOf sides).any fun (n, _) => (n.dot a).sign < 0

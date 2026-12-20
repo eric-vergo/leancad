@@ -361,6 +361,31 @@ def flatTriangle : Solid :=
   prim ((planesOnly [(0, 1, 0, 0), (0, -1, 0, 0), (-1, 0, 0, 0), (0, 0, -1, 0), (1, 0, 1, 1)]).surfsOf.map (·, false))
     (some ⟨(0, 0, 0), (1, 0, 1)⟩)
 
+/-- The sides `n · x ≤ d` of the half-spaces `l`. -/
+def planeSides (l : List (Int × Int × Int × Int)) : List (Surf × Bool) :=
+  l.map fun (x, y, z, d) => (.plane (at_ x y z) (Surd.ofRat d), false)
+
+/-- One quarter of the spire of the bench, under a cubic wall between two vertical planes and two levels, in a part
+with no box, or between one of the planes only. -/
+def spireQuarter (both : Bool) : Res Solid := do
+  let wall ← cubicWall (at_ 9 0 0) (at_ 15 0 8) (at_ 12 0 19) (at_ 0 0 24) (at_ 0 1 0) (at_ 1 0 1)
+  let planes := [(-1, -1, 0, 0), (0, 0, -1, 0), (0, 0, 1, 24)]
+  return prim (wall :: planeSides (if both then (-1, 1, 0, 0) :: planes else planes)) none
+
+/-- The dome of the bench, a cubic turned about `z` above its base, in a part with no box; or the outside of the
+cubic above that base. -/
+def domeBare (outside : Bool) : Res Solid := do
+  let (dome, flip) ← turnedCubic (9, 0) (12, 4) (9, 10) (0, 10) (at_ 0 0 0) (at_ 0 0 1) (at_ 0 0 5)
+  return prim [(dome, flip != outside), (.plane (at_ 0 0 (-1)) 0, false)] none
+
+/-- The spire of the bench, in parts with no box. -/
+def spireBare : Res Solid := do
+  let l ← [(1, 0), (0, 1), (-1, 0), (0, -1)].mapM fun ((x, y) : Int × Int) => do
+    let at' := fun (r z : Int) => at_ (r * x) (r * y) z
+    let wall ← cubicWall (at' 9 0) (at' 15 8) (at' 12 19) (at' 0 24) (at_ (-y) x 0) (at' 1 1)
+    return prim (wall :: planeSides [(-x - y, x - y, 0, 0), (y - x, -x - y, 0, 0), (0, 0, -1, 0), (0, 0, 1, 24)]) none
+  return unions l
+
 /-- Volumes worked out by hand. -/
 def handChecks : List (String × Res Solid × Val) :=
   let leaning : Solid := prim [(.cyl (vec 0 0 0) (vec 0 0 1) 9, false), (.plane (vec (-1) 0 (-1)) 10, false), (.plane (vec (-1) 0 1) 0, false)]
@@ -625,7 +650,19 @@ def handChecks : List (String × Res Solid × Val) :=
    ("a square turned a half about an axis in its plane", flatSquare.turn (at_ 0 0 0) (at_ 0 0 1) (1, 0) (-1, 0),
      n (3 / 2) * π),
    ("a square turned a quarter about an axis parallel to it, a unit away",
-     flatSquare'.turn (at_ 0 0 0) (at_ 0 0 1) (1, 0) (0, 1), n (1 / 4) * π)]
+     flatSquare'.turn (at_ 0 0 0) (at_ 0 0 1) (1, 0) (0, 1), n (1 / 4) * π),
+   -- Parts where half-spaces cut off a cone, a quadric, a cubic cylinder or a turned cubic have an end without a box.
+   ("a cone below z = 1, in a part with no box",
+     .ok (prim [(.cone (at_ 0 0 0) (at_ 0 0 1) 1, false), (.plane (at_ 0 0 1) 1, false)] none), n (1 / 3) * π),
+   -- Its base is the ellipse where the plane `2 z - x = 1` cuts the cone, of area `π √5 / (3 √3)`, `1 / √5` from
+   -- the apex.
+   ("a cone cut aslant, in a part with no box",
+     .ok (prim [(.cone (at_ 0 0 0) (at_ 0 0 1) 1, false), (.plane (at_ (-1) 0 2) 1, false)] none),
+     n (1 / 27) * Val.ofSurd (root 3) * π),
+   ("a paraboloid below z = 4, in a part with no box",
+     .ok (prim [(.quad (at_ 0 0 0) (at_ 0 0 1) 0 1 0, false), (.plane (at_ 0 0 1) 4, false)] none), n 8 * π),
+   ("the spire of the bench, in parts with no box", spireBare, n (329832 / 35)),
+   ("the dome of the bench, in a part with no box", domeBare false, n (27459 / 35) * π)]
 
 /-! ### How exact the measures are -/
 
@@ -753,7 +790,9 @@ def refusals : List (String × Res Solid) :=
    ("an octant turned whole", octantOpen.spin (at_ 10 0 0) (at_ 0 0 1)),
    ("an octant turned a quarter", octantOpen.turn (at_ 10 0 0) (at_ 0 0 1) (1, 0) (0, 1)),
    ("a flat triangle with an edge on the axis, turned a quarter",
-     flatTriangle.turn (at_ 0 0 0) (at_ 0 0 1) (1, 0) (0, 1))]
+     flatTriangle.turn (at_ 0 0 0) (at_ 0 0 1) (1, 0) (0, 1)),
+   ("a quarter of the spire between one of its planes only", spireQuarter false),
+   ("the outside of the dome of the bench above its base", domeBare true)]
 
 /-- Inputs that are not valid solids, each refused by a check of its own. Each must be refused, and the reason must
 contain the words given, so that it is that check which refuses it. -/
