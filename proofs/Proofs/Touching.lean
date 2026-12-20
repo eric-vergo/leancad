@@ -117,26 +117,39 @@ theorem touching_flat_spec {p : P2} {s t : Side} (hs : s.centre = none) (ht : t.
   · linear_combination hmo - k * um
 
 /-- The ends of a chamfer between planar faces. Given by two lengths, they lie that far along each face from the edge.
-Given by a length and an angle, the first lies that far along the first face, and the second is where the line from the
-first along a direction `u`, not parallel to the second face, meets the second face's line through the edge. -/
+Given by a length and an angle, as its cosine and sine or as an `Angle`, the first lies that far along the first face,
+and the second is where the line from the first along a direction `u`, not parallel to the second face, meets the
+second face's line through the edge. -/
 theorem ends_flat {p : P2} {s t : Side} (hs : s.centre = none) (ht : t.centre = none) {bv : Bevel} {a c : P2}
     (h : bv.ends p s t = .ok (a, c)) :
     (∀ d e, bv = .two d e → a = add2 p s.into d ∧ c = add2 p t.into e) ∧
-    (∀ d cos sin, bv = .angle d cos sin → a = add2 p s.into d ∧
+    (∀ d cos sin, (bv = .angle d cos sin ∨ ∃ m, bv = .angled d ⟨cos, sin, m⟩) → a = add2 p s.into d ∧
       ∃ u : P2, (dot2 u t.out).isZero = false ∧ c = add2 a u (dot2 (p.1 - a.1, p.2 - a.2) t.out / dot2 u t.out)) := by
   cases bv with
   | two d e =>
     simp only [Bevel.ends, Side.chord, hs, ht, pure_bind] at h
     have h := Except.ok.inj h
     simp only [Prod.mk.injEq] at h
-    exact ⟨fun d' e' q => (by cases q; exact ⟨h.1.symm, h.2.symm⟩), fun _ _ _ q => (by cases q)⟩
+    exact ⟨fun d' e' q => (by cases q; exact ⟨h.1.symm, h.2.symm⟩),
+      fun _ _ _ q => (by rcases q with q | ⟨_, q⟩ <;> cases q)⟩
   | angle d cos sin =>
     simp only [Bevel.ends, Side.chord, hs, ht, pure_bind, Option.isSome_none, Bool.false_eq_true, ite_false] at h
     refine ⟨fun _ _ q => (by cases q), fun d' cos' sin' q => ?_⟩
-    cases q
-    split_ifs at h
-    all_goals cases h <;> exact ⟨rfl, _, by simpa using ‹¬ (dot2 _ t.out).isZero = true›, rfl⟩
-  | angled d a => exact ⟨fun _ _ q => (by cases q), fun _ _ _ q => (by cases q)⟩
+    rcases q with q | ⟨_, q⟩
+    · cases q
+      split_ifs at h
+      all_goals cases h <;> exact ⟨rfl, _, by simpa using ‹¬ (dot2 _ t.out).isZero = true›, rfl⟩
+    · cases q
+  | angled d θ =>
+    obtain ⟨cos, sin, m⟩ := θ
+    simp only [Bevel.ends, Side.chord, hs, ht, pure_bind, Option.isSome_none, Bool.false_eq_true, ite_false] at h
+    refine ⟨fun _ _ q => (by cases q), fun d' cos' sin' q => ?_⟩
+    rcases q with q | ⟨_, q⟩
+    · cases q
+    · cases q
+      split_ifs at h
+      all_goals cases h
+      all_goals exact ⟨rfl, _, by simpa using ‹¬ (dot2 _ t.out).isZero = true›, rfl⟩
 
 /-- The second end of a chamfer given by a length and an angle lies on the second face's line through the edge. -/
 theorem on_line {p a u n : P2} (hp : pfit p) (ha : pfit a) (hu : pfit u) (hn : pfit n) (k : (dot2 u n).isZero = false) :
