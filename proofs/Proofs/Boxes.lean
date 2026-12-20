@@ -1,13 +1,21 @@
+import Proofs.Facets
 import Proofs.Kinds
 import Proofs.Placing
+import Proofs.Same
+import Proofs.Spun
 
 /-!
 # The boxes of the constructors
 
 A recipe is inside its boxes (`Solid.Boxed`) when each of its parts that is assigned a box lies in it. The volume
 bounds (`Solid.volumeBetween_spec`) and the statements about reports ask for this. In this file we state it for
-constructors of the kernel that assign a box, and prove it for a truncated cone, an elliptic cylinder and the
-placements. The statements for `quadric`, `extrude`, `revolve`, `hull`, `slidHull` and `boxed` are goals.
+constructors of the kernel that assign a box, and prove it for a truncated cone, an elliptic cylinder, the
+placements and the convex hull of points that are not all in one plane. The statements for `quadric`, `extrude`,
+`revolve` and `boxed` are goals.
+
+The hull is the part that the planes through three of its points bound, each on the side of the points. A point
+outside the box is beyond a plane that has all the points on one side, and so it is beyond a plane through three of
+them (`exists_facet`), which the kernel keeps.
 
 A constructor that assigns no box, such as `halfSpace`, `parabolic` or `sector`, is inside its boxes at once, or as
 soon as the recipes it is given are.
@@ -18,12 +26,14 @@ soon as the recipes it is given are.
   (`frustumBoxed_holds`, `ellipticCylinderBoxed_holds`, `placedBoxed_holds`).
 * `LeanKernel.Solid.moved_boxed`, `LeanKernel.Solid.scaled_boxed`, `LeanKernel.Solid.upright_boxed`,
   `LeanKernel.Solid.turned_boxed`: the placements keep a recipe inside its boxes.
+* `LeanKernel.Spec.hullBoxed`, `LeanKernel.Spec.slidHullBoxed`: proved (`hullBoxed_holds`, `slidHullBoxed_holds`).
+* `LeanKernel.hull_below`: a point of the hull is on the side of each plane that all the points are on.
 * `LeanKernel.Spec.quadricBoxed`, `LeanKernel.Spec.extrudeBoxed`, `LeanKernel.Spec.revolveBoxed`,
-  `LeanKernel.Spec.hullBoxed`, `LeanKernel.Spec.slidHullBoxed`, `LeanKernel.Spec.boxedBoxed`: goals, not proved.
+  `LeanKernel.Spec.boxedBoxed`: goals, not proved.
 
 ## Tags
 
-bounding box, recipe, frustum, elliptic cylinder, placement
+bounding box, recipe, frustum, elliptic cylinder, placement, convex hull
 -/
 
 open MeasureTheory Set
@@ -67,13 +77,12 @@ a goal: it is not proved. -/
 def revolveBoxed : Prop := ∀ outline : List Solid.P2, (∀ p ∈ outline, p.1.Fit ∧ p.2.Fit) →
   (∀ p ∈ outline, 0 ≤ p.1.val) → SimpleOutline outline → (Solid.revolve outline).Boxed
 
-/-- The convex hull of points that are not all in one plane (`Solid.solidly`) is inside its box. This is a goal: it
-is not proved. Without the condition the kernel's hull is a part without end in a box that ends. -/
+/-- The convex hull of points that are not all in one plane (`Solid.solidly`) is inside its box. Without the
+condition the kernel's hull is a part without end in a box that ends. -/
 def hullBoxed : Prop := ∀ points : List P3, (∀ p ∈ points, p.Fit) → Solid.solidly points = true →
   (Solid.hull points).Boxed
 
-/-- The hull of points and of their copies moved by `d`, when these are not all in one plane, is inside its box. It
-follows from `hullBoxed` (`slidHullBoxed_of_hullBoxed`), which is not proved. -/
+/-- The hull of points and of their copies moved by `d`, when these are not all in one plane, is inside its box. -/
 def slidHullBoxed : Prop := ∀ (points : List P3) (d : P3), (∀ p ∈ points, p.Fit) → d.Fit →
   Solid.solidly (points ++ points.map (· + d)) = true → (Solid.slidHull points d).Boxed
 
@@ -445,7 +454,6 @@ theorem ellipticCylinder_boxed {a b lo hi : Surd} (ha : a.Fit) (hb : b.Fit) (hl 
     push_cast
     exact le_max_iff.2 (.inr (hz.trans H.2.2.2))
 
-
 /-! ### Constructors that assign no box -/
 
 /-- A half-space is assigned no box. -/
@@ -484,6 +492,253 @@ theorem cuts_boxed {a : Solid} {l : List Solid} (ha : a.Boxed) (hl : ∀ s ∈ l
 
 end Solid
 
+/-! ### Convex hulls -/
+
+/-- A fold that keeps some elements of a list keeps all that it has. -/
+theorem keep_subset {α : Type} (keep : List α → α → Bool) : ∀ (l acc : List α),
+    acc ⊆ l.foldl (fun acc s => if keep acc s then acc else s :: acc) acc
+  | [], _ => fun _ h => h
+  | s :: l, acc => fun x h => by
+    refine keep_subset keep l _ ?_
+    dsimp only
+    split_ifs
+    · exact h
+    · exact List.mem_cons_of_mem _ h
+
+/-- A fold that keeps some elements of a list keeps each element, or passes it over at a list that it keeps. -/
+theorem keep_or {α : Type} (keep : List α → α → Bool) : ∀ (l acc : List α) {x : α}, x ∈ l →
+    x ∈ l.foldl (fun acc s => if keep acc s then acc else s :: acc) acc ∨
+      ∃ seen, keep seen x = true ∧ seen ⊆ l.foldl (fun acc s => if keep acc s then acc else s :: acc) acc
+  | s :: l, acc, x, h => by
+    rcases List.mem_cons.1 h with rfl | h
+    · by_cases k : keep acc x = true
+      · refine .inr ⟨acc, k, fun y hy => keep_subset keep l _ ?_⟩
+        simp only [k, ↓reduceIte]
+        exact hy
+      · refine .inl (keep_subset keep l _ ?_)
+        simp only [k]
+        exact List.mem_cons_self ..
+    · exact keep_or keep l _ h
+
+/-- Both orders of two different elements of a list cannot be missing from its pairs. -/
+theorem pairs_mem {α : Type} {p q : α} (ne : p ≠ q) : ∀ {l : List α}, p ∈ l → q ∈ l →
+    (p, q) ∈ Brep.pairs l ∨ (q, p) ∈ Brep.pairs l
+  | x :: rest, hp, hq => by
+    simp only [Brep.pairs, List.mem_append, List.mem_map, Prod.mk.injEq]
+    rcases List.mem_cons.1 hp with e | hp' <;> rcases List.mem_cons.1 hq with f | hq'
+    · exact absurd (e.trans f.symm) ne
+    · exact .inl (.inl ⟨q, hq', e.symm, rfl⟩)
+    · exact .inr (.inl ⟨p, hp', f.symm, rfl⟩)
+    · exact (pairs_mem ne hp' hq').imp .inr .inr
+
+/-- A point that one of the boxes holds is in the box that joins them. -/
+theorem joinBoxes_spec {v : V3 ℝ} {b : Box} (k : b.ivs.Rel Iv.Holds v) {l : List Box} {B : Box} (m : b ∈ l)
+    (h : Solid.joinBoxes l = some B) : B.ivs.Rel Iv.Holds v := by
+  have fold : ∀ (rest : List Box) (b0 : Box), b0.ivs.Rel Iv.Holds v ∨ b ∈ rest →
+      (rest.foldl Box.join b0).ivs.Rel Iv.Holds v := by
+    intro rest
+    induction rest with
+    | nil => intro b0 h; exact h.resolve_right (by simp)
+    | cons c rest ih =>
+      intro b0 h
+      refine ih _ ?_
+      rcases h with h | h
+      · exact .inl (Solid.join_spec (.inl h))
+      · rcases List.mem_cons.1 h with rfl | h
+        · exact .inl (Solid.join_spec (.inr k))
+        · exact .inr h
+  cases l with
+  | nil => cases h
+  | cons b0 rest =>
+    simp only [Solid.joinBoxes, Option.some.injEq] at h
+    subst h
+    refine fold rest b0 ?_
+    rcases List.mem_cons.1 m with rfl | m
+    · exact .inl k
+    · exact .inr m
+
+/-- The sign of a real number that is at most zero is at most zero, as an integer. -/
+theorem sign_cast_nonpos {v : ℝ} (h : v ≤ 0) : ((SignType.sign v : SignType) : ℤ) ≤ 0 := by
+  rcases h.lt_or_eq with l | e
+  · rw [sign_neg l]; simp
+  · rw [e]; simp
+
+/-- The sign of a real number that is at least zero is at least zero, as an integer. -/
+theorem sign_cast_nonneg {v : ℝ} (h : 0 ≤ v) : 0 ≤ ((SignType.sign v : SignType) : ℤ) := by
+  rcases h.lt_or_eq with l | e
+  · rw [_root_.sign_pos l]; simp
+  · rw [← e]; simp
+
+/-- A point of the hull of points that are not all in one plane is on the side of each plane that all the points are
+on. -/
+theorem hull_below {points : List P3} (fit : ∀ p ∈ points, p.Fit) (hs : Solid.solidly points = true) {y : R3}
+    (hy : y ∈ (Solid.hull points).body) {n : V3 ℝ} {d : ℝ} (below : ∀ p ∈ points, n.dot p.real ≤ d) :
+    n.dot (V3.at_ y) ≤ d := by
+  set pts := points.foldl (fun acc p => if acc.any (fun q => decide (q = p)) then acc else p :: acc) ([] : List P3)
+    with hpts
+  have sub : ∀ x ∈ pts, x ∈ points := fun x m =>
+    (mem_keep (fun acc p => acc.any fun q => decide (q = p)) points [] m).resolve_left (by simp)
+  have sup : ∀ x ∈ points, x ∈ pts := fun x m => keep_all points [] (.inr m)
+  have fit' : ∀ x ∈ pts, x.Fit := fun x m => fit x (sub x m)
+  have dsub : ∀ a b c : V3 ℝ, a.dot (b - c) = a.dot b - a.dot c := fun a b c => by
+    simp only [V3.dot, sub_x, sub_y, sub_z]; ring
+  -- No plane holds all the points.
+  obtain ⟨a, ma, b, mb, c, mc, e, me, det⟩ := solidly_spec fit hs
+  have nf : ∀ m c' : V3 ℝ, (∀ x ∈ pts.map V3.real, m.dot (x - c') = 0) → m.x = 0 ∧ m.y = 0 ∧ m.z = 0 := by
+    intro m c' h
+    have d : ∀ x ∈ points, m.dot (x.real - a.real) = 0 := fun x mx => by
+      have h1 := h x.real (List.mem_map_of_mem (sup x mx))
+      have h2 := h a.real (List.mem_map_of_mem (sup a ma))
+      rw [dsub] at h1 h2 ⊢
+      linarith
+    exact eq_zero_of_dot_eq_zero det (d b mb) (d c mc) (d e me)
+  -- The planes of the hull, before the kernel drops those it has already.
+  set cand : P3 → P3 → P3 → Option Surf := fun p q r =>
+    let n := (q - p).cross (r - p)
+    if n.isZero then none else
+      let d := n.dot p
+      let s := pts.map fun x => (n.dot x - d).sign
+      if s.all (· ≤ 0) then some (Surf.plane n d) else if s.all (· ≥ 0) then some (.plane (-n) (-d)) else none
+    with hcand
+  set planes := (Brep.pairs pts).flatMap fun (p, q) => pts.filterMap fun r => cand p q r with hplanes
+  set kept := planes.foldl (fun acc s => if acc.any fun t => t.same s = some false then acc else s :: acc) []
+    with hkept
+  have form : Solid.hull points = .prim (kept.map (·, false)) (Solid.joinBoxes (pts.map Box.point)) := rfl
+  rw [form] at hy
+  have inside : ∀ t ∈ kept, t.sideAt (V3.at_ y) ≤ 0 := fun t mt => by
+    have := hy (t, false) (List.mem_map_of_mem mt)
+    simpa using this
+  by_contra above
+  obtain ⟨p, hp, q, hq, r, hr, N0, alt⟩ := exists_facet nf (fun x hx => by
+    obtain ⟨x', mx', rfl⟩ := List.mem_map.1 hx
+    exact below x' (sub x' mx')) (not_le.1 above)
+  obtain ⟨p, mp, rfl⟩ := List.mem_map.1 hp
+  obtain ⟨q, mq, rfl⟩ := List.mem_map.1 hq
+  obtain ⟨r, mr, rfl⟩ := List.mem_map.1 hr
+  -- A plane through three of the points, with the pair that spans it in the kernel's order, cuts the point off.
+  have cut : ∀ p ∈ pts, ∀ q ∈ pts, (p, q) ∈ Brep.pairs pts →
+      ((q.real - p.real).cross (r.real - p.real)).dot ((q.real - p.real).cross (r.real - p.real)) ≠ 0 →
+      ((∀ x ∈ pts.map V3.real, ((q.real - p.real).cross (r.real - p.real)).dot (x - p.real) ≤ 0) ∧
+          0 < ((q.real - p.real).cross (r.real - p.real)).dot (V3.at_ y - p.real) ∨
+        (∀ x ∈ pts.map V3.real, 0 ≤ ((q.real - p.real).cross (r.real - p.real)).dot (x - p.real)) ∧
+          ((q.real - p.real).cross (r.real - p.real)).dot (V3.at_ y - p.real) < 0) → False := by
+    intro p mp q mq mpq N0 alt
+    have fp := fit' p mp
+    have nkf : ((q - p).cross (r - p)).Fit := fit_cross (fit_sub3 (fit' q mq) fp) (fit_sub3 (fit' r mr) fp)
+    have nkr : ((q - p).cross (r - p)).real = (q.real - p.real).cross (r.real - p.real) := by
+      rw [real_cross (fit_sub3 (fit' q mq) fp) (fit_sub3 (fit' r mr) fp), real_sub3, real_sub3]
+    have dkf := fit_dot nkf fp
+    have dkv : (((q - p).cross (r - p)).dot p).val = ((q.real - p.real).cross (r.real - p.real)).dot p.real := by
+      rw [real_dot nkf fp, nkr]
+    have v : ∀ x ∈ pts, ((((q - p).cross (r - p)).dot x - ((q - p).cross (r - p)).dot p).sign : ℤ) =
+        ((SignType.sign (((q.real - p.real).cross (r.real - p.real)).dot (x.real - p.real)) : SignType) : ℤ) := by
+      intro x mx
+      rw [Surd.sign_spec (Surd.sub_fit (fit_dot nkf (fit' x mx)) dkf).1, Surd.val_sub, real_dot nkf (fit' x mx), dkv,
+        nkr, dsub]
+    have nz : ((q - p).cross (r - p)).isZero = false := by
+      rw [Bool.eq_false_iff]
+      intro z
+      exact N0 (by rw [← nkr]; exact (isZero_dot nkf).1 z)
+    -- The plane that the kernel makes for these three points.
+    obtain ⟨n₀, d₀, fn, fd, mem, pos⟩ : ∃ (n₀ : P3) (d₀ : Surd), n₀.Fit ∧ d₀.Fit ∧ Surf.plane n₀ d₀ ∈ planes ∧
+        0 < n₀.real.dot (V3.at_ y) - d₀.val := by
+      rcases alt with ⟨le, lt⟩ | ⟨ge, gt⟩
+      · have all : (pts.map fun x => (((q - p).cross (r - p)).dot x - ((q - p).cross (r - p)).dot p).sign).all
+            (· ≤ 0) = true := by
+          refine List.all_eq_true.2 fun s ms => ?_
+          obtain ⟨x, mx, rfl⟩ := List.mem_map.1 ms
+          rw [v x mx]
+          exact decide_eq_true (sign_cast_nonpos (le _ (List.mem_map_of_mem mx)))
+        refine ⟨_, _, nkf, dkf, List.mem_flatMap.2 ⟨(p, q), mpq, List.mem_filterMap.2 ⟨r, mr, ?_⟩⟩, ?_⟩
+        · simp only [hcand, nz, Bool.false_eq_true, ↓reduceIte, all]
+        · rw [dkv, nkr, ← dsub]; exact lt
+      · have nall : (pts.map fun x => (((q - p).cross (r - p)).dot x - ((q - p).cross (r - p)).dot p).sign).all
+            (· ≤ 0) = false := by
+          rw [Bool.eq_false_iff]
+          intro all
+          refine N0 ?_
+          obtain ⟨zx, zy, zz⟩ := nf _ p.real fun x hx => by
+            obtain ⟨x, mx, rfl⟩ := List.mem_map.1 hx
+            refine le_antisymm ?_ (ge _ (List.mem_map_of_mem mx))
+            have := of_decide_eq_true (List.all_eq_true.1 all _ (List.mem_map_of_mem mx))
+            rw [v x mx] at this
+            exact sign_nonpos this
+          simp only [V3.dot, zx, zy, zz]
+          ring
+        have all : (pts.map fun x => (((q - p).cross (r - p)).dot x - ((q - p).cross (r - p)).dot p).sign).all
+            (· ≥ 0) = true := by
+          refine List.all_eq_true.2 fun s ms => ?_
+          obtain ⟨x, mx, rfl⟩ := List.mem_map.1 ms
+          rw [v x mx]
+          exact decide_eq_true (sign_cast_nonneg (ge _ (List.mem_map_of_mem mx)))
+        refine ⟨_, _, fit_neg3 nkf, (Surd.neg_fit dkf).1, List.mem_flatMap.2 ⟨(p, q), mpq,
+          List.mem_filterMap.2 ⟨r, mr, ?_⟩⟩, ?_⟩
+        · simp only [hcand, nz, Bool.false_eq_true, ↓reduceIte, nall, all]
+        · rw [real_neg3, Surd.val_neg, dkv, nkr]
+          rw [dsub] at gt
+          simp only [V3.dot] at gt ⊢
+          linarith
+    -- The kernel keeps that plane, or one with the same side.
+    have out : ∀ t : Surf, t.sideAt (V3.at_ y) ≤ 0 → t ≠ .plane n₀ d₀ := by
+      rintro _ h rfl
+      rw [plane_side, Solid.sign_le] at h
+      linarith
+    rcases keep_or (fun acc s => acc.any fun t => t.same s = some false) planes [] mem with k | ⟨seen, k, ss⟩
+    · exact out _ (inside _ k) rfl
+    · obtain ⟨t, mt, same⟩ := List.any_eq_true.1 k
+      have same := of_decide_eq_true same
+      have mk := ss mt
+      have mt' := (mem_keep (fun acc s => acc.any fun t => t.same s = some false) planes [] mk).resolve_left (by simp)
+      obtain ⟨⟨p', q'⟩, mpq', h⟩ := List.mem_flatMap.1 mt'
+      obtain ⟨r', mr', e'⟩ := List.mem_filterMap.1 h
+      obtain ⟨n, d, rfl, nf', df', -⟩ := plane_of fit' (mem_pairs mpq').1 (mem_pairs mpq').2 mr' e'
+      have side := same_plane nf' fn df' fd same (V3.at_ y)
+      simp only [Bool.false_eq_true, ↓reduceIte, one_mul] at side
+      have le := inside _ mk
+      rw [← side, plane_side, Solid.sign_le] at le
+      linarith
+  have ne : p ≠ q := by
+    rintro rfl
+    refine N0 ?_
+    simp only [V3.dot, V3.cross, sub_x, sub_y, sub_z]
+    ring
+  rcases pairs_mem ne mp mq with m | m
+  · exact cut p mp q mq m N0 alt
+  · refine cut q mq p mp m ?_ ?_
+    · intro z
+      refine N0 ?_
+      simp only [V3.dot, V3.cross, sub_x, sub_y, sub_z] at z ⊢
+      linear_combination z
+    · simp only [facet_swap p.real q.real r.real]
+      rcases alt with ⟨le, lt⟩ | ⟨ge, gt⟩
+      · exact .inr ⟨fun x hx => by linarith [le x hx], by linarith⟩
+      · exact .inl ⟨fun x hx => by linarith [ge x hx], by linarith⟩
+
+/-- The convex hull of points that are not all in one plane lies inside its box. -/
+theorem Solid.hull_boxed {points : List P3} (fit : ∀ p ∈ points, p.Fit) (hs : Solid.solidly points = true) :
+    (Solid.hull points).Boxed := by
+  have form : ∃ sides, Solid.hull points = .prim sides (Solid.joinBoxes
+      ((points.foldl (fun acc p => if acc.any (fun q => decide (q = p)) then acc else p :: acc)
+        ([] : List P3)).map Box.point)) := ⟨_, rfl⟩
+  obtain ⟨sides, form⟩ := form
+  have H := fun (y : R3) (hy : y ∈ (Solid.hull points).body) => @hull_below points fit hs y hy
+  rw [form] at H ⊢
+  intro B hB y hy
+  have each : ∀ p ∈ points, B.ivs.Rel Iv.Holds p.real := fun p mp =>
+    joinBoxes_spec (point_spec (fit p mp)) (List.mem_map_of_mem (keep_all points [] (.inr mp))) hB
+  simp only [V3.Rel, Iv.Holds, Box.ivs] at each
+  have x1 := H y hy (n := ⟨-1, 0, 0⟩) (d := -B.lo.1) fun p mp => by simp only [V3.dot]; linarith [(each p mp).1.1]
+  have x2 := H y hy (n := ⟨1, 0, 0⟩) (d := B.hi.1) fun p mp => by simp only [V3.dot]; linarith [(each p mp).1.2]
+  have y1 := H y hy (n := ⟨0, -1, 0⟩) (d := -B.lo.2.1) fun p mp => by
+    simp only [V3.dot]; linarith [(each p mp).2.1.1]
+  have y2 := H y hy (n := ⟨0, 1, 0⟩) (d := B.hi.2.1) fun p mp => by simp only [V3.dot]; linarith [(each p mp).2.1.2]
+  have z1 := H y hy (n := ⟨0, 0, -1⟩) (d := -B.lo.2.2) fun p mp => by
+    simp only [V3.dot]; linarith [(each p mp).2.2.1]
+  have z2 := H y hy (n := ⟨0, 0, 1⟩) (d := B.hi.2.2) fun p mp => by simp only [V3.dot]; linarith [(each p mp).2.2.2]
+  simp only [V3.dot] at x1 x2 y1 y2 z1 z2
+  simp only [Set.mem_ofPred_eq, V3.Rel, Iv.Holds, Box.ivs]
+  exact ⟨⟨by linarith, by linarith⟩, ⟨by linarith, by linarith⟩, ⟨by linarith, by linarith⟩⟩
+
 namespace Spec
 
 theorem frustumBoxed_holds : frustumBoxed := fun _ _ _ _ hp hq hr hs => Solid.frustum_boxed hp hq hr hs
@@ -494,6 +749,8 @@ theorem ellipticCylinderBoxed_holds : ellipticCylinderBoxed := fun _ _ _ _ ha hb
 theorem placedBoxed_holds : placedBoxed := fun _ _ _ _ _ _ hs ho hi hj hk h hb =>
   Solid.placed_boxed hs ho hi hj hk h hb
 
+theorem hullBoxed_holds : hullBoxed := fun _ hp hs => Solid.hull_boxed hp hs
+
 /-- The statement for `slidHull` follows from that for `hull`: a slid hull is a hull. -/
 theorem slidHullBoxed_of_hullBoxed (h : hullBoxed) : slidHullBoxed := fun points d hp hd hs =>
   h _ (fun p m => by
@@ -501,6 +758,8 @@ theorem slidHullBoxed_of_hullBoxed (h : hullBoxed) : slidHullBoxed := fun points
     · exact hp p m
     · obtain ⟨q, mq, rfl⟩ := List.mem_map.1 m
       exact fit_add3 (hp q mq) hd) hs
+
+theorem slidHullBoxed_holds : slidHullBoxed := slidHullBoxed_of_hullBoxed hullBoxed_holds
 
 end Spec
 
