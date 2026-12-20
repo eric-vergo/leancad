@@ -64,7 +64,7 @@ def cornersOf (sides : List (P3 × Surd)) : List P3 :=
 line through `c` in the direction `a`. -/
 def spinSides (sides : List (P3 × Surd)) (c a : P3) : Res Solid := do
   let aa := a.dot a
-  if aa.isZero then refuse .invalid "a line with no way"
+  if aa.isZero then refuse .invalid "a line with no way" [.point a]
   -- `at_ p` is the height of the point `p` along the axis, in multiples of `a`. The square of its distance from the
   -- axis is `|p - c|² - aa · (at_ p)²`.
   let at_ := fun (p : P3) => a.dot (p - c) / aa
@@ -170,10 +170,11 @@ flat, such as a square, sweeps a solid as a solid part does. A part that is not 
 is refused as `unclosed`, about its planes. -/
 def turn (s : Solid) (c a : P3) (start stop : Surd × Surd) : Res Solid := do
   let aa := a.dot a
-  if aa.isZero then refuse .invalid "a line with no way"
+  if aa.isZero then refuse .invalid "a line with no way" [.point a]
   let l ← rootOf "the length of a line turned about" aa
   for (co, si) in [start, stop] do
-    if !(co * co + si * si - 1).isZero then refuse .invalid "a turn whose cosine and sine are not of one"
+    if !(co * co + si * si - 1).isZero then
+      refuse .invalid "a turn whose cosine and sine are not of one" [.number co, .number si]
   let rot := fun (co si : Surd) (v : P3) => turnWay a l co si v
   let placed := fun (s : Solid) (co si : Surd) =>
     s.placed (c - rot co si c) (rot co si (vec 1 0 0)) (rot co si (vec 0 1 0)) (rot co si (vec 0 0 1))
@@ -189,7 +190,8 @@ def turn (s : Solid) (c a : P3) (start stop : Surd × Surd) : Res Solid := do
     let side := fun ((n, d) : P3 × Surd) => prim [(.plane n d, false)] none
     if ((p.cross q).dot a).sign ≥ 0 then side (past p) ∩ side (before q) else side (past p) ∪ side (before q)
   -- Four quarter revolutions about the axis, and the planes through it of each face.
-  let some d := [vec 1 0 0, vec 0 1 0, vec 0 0 1].map (a.cross ·) |>.find? (· != vec 0 0 0) | refuse .invalid "a line with no way"
+  let some d := [vec 1 0 0, vec 0 1 0, vec 0 0 1].map (a.cross ·) |>.find? (· != vec 0 0 0)
+    | refuse .invalid "a line with no way" [.point a]
   let quarter := [d, a.cross d, -d, -(a.cross d)]
   let steps := (Iv.ofSurd si).lo
   let pieces := fun (sides : List (P3 × Surd)) =>

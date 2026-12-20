@@ -141,8 +141,10 @@ def cylinder (p q : P3) (r : Surd) : Solid :=
 /-- `frustum p q r s` is the truncated cone from `p`, with radius `r`, to `q`, with radius `s`. -/
 def frustum (p q : P3) (r s : Surd) : Solid :=
   if r == s then cylinder p q r else
+  let given : List Refusal.Operand := [.point p, .point q, .number r, .number s]
   let (p, q, r, s) := if r.lt s then (q, p, s, r) else (p, q, r, s)
-  if s.sign < 0 || (q - p).isZero then refused ⟨.invalid, "a cone with a radius below nothing, or no length", [.point p, .point q, .number r, .number s]⟩ else
+  if s.sign < 0 || (q - p).isZero then
+    refused ⟨.invalid, "a cone with a radius below nothing, or no length", given⟩ else
   let a := q - p
   let tip := p + a.smul (r / (r - s))
   prim [(.cone tip (-a) ((r - s) * (r - s) / a.dot a), false), (.plane a (a.dot q), false),
@@ -427,7 +429,8 @@ def Leg.conic : P2 × Surd → P2 × Surd → P2 × Surd → Res Leg
     let v : P2 := (p.1 - b.1, p.2 - b.2)
     let d : P2 := (p.1 - a.1, p.2 - a.2)
     let turn := u.1 * v.2 - u.2 * v.1
-    if !(wa.sign > 0 && wb.sign > 0 && wp.sign > 0) then refuse .invalid "a pole's weight that is not above zero"
+    if !(wa.sign > 0 && wb.sign > 0 && wp.sign > 0) then
+      refuse .invalid "a pole's weight that is not above zero" [.number wa, .number wb, .number wp]
     else if turn.isZero && (dot u v).sign ≥ 0 then return .to p
     else if !turn.isZero && dot u u == dot v v && 4 * (wb * wb) * dot u u == wa * wp * dot d d then
       -- The centre lies on both lines perpendicular to the curve at its ends.

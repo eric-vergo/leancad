@@ -30,7 +30,8 @@ def slidEgg (c u v w d : P3) : Res Solid := do
   -- perpendicular to it and to each other, `unit` scales them to unit length, and `out` maps them back to the
   -- ellipsoid.
   let way := vec (d.dot u / u.dot u) (d.dot v / v.dot v) (d.dot w / w.dot w)
-  let some a := [vec 1 0 0, vec 0 1 0, vec 0 0 1].map (way.cross ·) |>.find? (· != vec 0 0 0) | refuse .invalid "a slide by nothing"
+  let some a := [vec 1 0 0, vec 0 1 0, vec 0 0 1].map (way.cross ·) |>.find? (· != vec 0 0 0)
+    | refuse .invalid "a slide by nothing" [.point d]
   let b := way.cross a
   let unit := fun (x : P3) => do return x.smul (1 / (← rootOf "the length of a way square to a slide" (x.dot x)))
   let out := fun (x : P3) => u.smul x.x + v.smul x.y + w.smul x.z

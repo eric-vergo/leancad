@@ -1052,7 +1052,33 @@ def kindChecks : List (String × Bool) :=
      about "an octant turned a quarter" octantOpen),
    ("a recipe with a surface that is not proper has no bounds on its volume, though it has a box",
      let flawed := b 0 0 0 1 1 1 ∩ prim [(.plane (at_ 0 0 0) 1, false)] none
-     flawed.volumeBetween 4 == none && (flawed.volumeBetweenUnchecked 4).isSome)]
+     flawed.volumeBetween 4 == none && (flawed.volumeBetweenUnchecked 4).isSome),
+   ("where a ball and a torus cross is not measured, and the refusal is about the ball and the torus",
+     (refusal crossed).any fun r => r.surfs.any (· matches .sphere ..) && r.surfs.any (· matches .torus ..)),
+   ("an elliptic cylinder's parallel and a rod along it are refused about a cylinder of the recipe",
+     match refusals.lookup "an elliptic cylinder's parallel and a rod along it" with
+     | some s => (refusal s).any fun r => r.surfs.any (· matches .cyl ..) && ofRecipe s r
+     | none => false),
+   ("a crossing cut short at a corner is not measured, and the refusal is about the cone and the torus that cross",
+     let pair : Res Solid := .ok (frustum (at_ 2 0 2) (at_ 2 2 2) 1 3 ∪ ring (at_ 1 2 (-1)) (at_ 1 0 0) 5 1)
+     (refusal pair).any fun r => r.surfs.length == 2 && r.surfs.any (· matches .cone ..) &&
+       r.surfs.any (· matches .torus ..) && ofRecipe pair r),
+   ("faces around an edge too close to be told apart are refused about what the caller names",
+     match Brep.byWedge [.number 7] (fun (_ _ _ : Unit) => false) [(⟨0, false, true⟩, ()), (⟨1, false, true⟩, ()),
+       (⟨2, false, true⟩, ())] with
+     | Except.error r => r.kind == .tooClose && r.operands == [.number 7]
+     | Except.ok _ => false),
+   ("shapes and operations that refuse their values are about them, in the order given",
+     (match frustum (at_ 0 0 0) (at_ 0 0 1) (-2) 1 with
+       | .refused r => r.operands == [.point (at_ 0 0 0), .point (at_ 0 0 1), .number (-2), .number 1]
+       | _ => false) &&
+     (refusalOf ((b 0 0 0 1 1 1).spin (at_ 0 0 0) (at_ 0 0 0))).map (·.operands) == some [.point (at_ 0 0 0)] &&
+     (refusalOf ((b 0 0 0 1 1 1).turn (at_ 0 0 0) (at_ 0 0 1) (1, 1) (0, 1))).map (·.operands) ==
+       some [.number 1, .number 1] &&
+     (refusalOf ((b 0 0 0 1 1 1).placed (at_ 0 0 0) (at_ 1 0 0) (at_ 0 2 0) (at_ 0 0 1))).map (·.operands) ==
+       some [.point (at_ 1 0 0), .point (at_ 0 2 0), .point (at_ 0 0 1)] &&
+     (refusalOf (Leg.conic ((0, 0), 0) ((1, 1), 1) ((2, 0), 1))).map (·.operands) ==
+       some [.number 0, .number 1, .number 1])]
 
 /-! ### Notes on parts of a recipe -/
 

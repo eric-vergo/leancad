@@ -306,7 +306,7 @@ def turnsAbout (c a : P3) (l : List Coedge) : Res Val := do
   return Val.sum (← l.mapM fun e => do
     match e.edge.curve with
     | .line .. => return 0
-    | .crossed _ _ al =>
+    | .crossed sa sb al =>
       -- About its own axis, it turns through the angle between its ends.
       let some (.on x y r _, .on x' y' _ _) := e.edge.ends | throw "a crossing with no ends"
       let sign : Val := if e.fwd then 1 else -1
@@ -323,7 +323,8 @@ def turnsAbout (c a : P3) (l : List Coedge) : Res Val := do
         if (across.dot (V3.of (flat p))).lo > 0 && (across.dot (V3.of (flat q))).lo > 0 then return ← angle p q none
         let some m := (if r then between s t else between t s) | throw "no place found within a crossing's piece"
         match fuel with
-        | 0 => refuse .undecided "how far a crossing turns about an axis it comes too near is not told"
+        | 0 =>
+          refuse .undecided "how far a crossing turns about an axis it comes too near is not told" [.surf sa, .surf sb]
         | fuel + 1 => return (← part fuel s m) + (← part fuel m t)
       return (← part 64 (x, y) (x', y')) * sign
     | .traced g =>
@@ -548,10 +549,12 @@ def Run.by_ (x : Run) : Surf :=
   if x.a matches .cyl .. then x.a else if x.b matches .cyl .. then x.b else if x.a matches .cone .. then x.a else x.b
 
 /-- The measures of the run `x` along `s`, a cylinder that is one of its two surfaces. -/
-def Run.about (x : Run) (s : Surf) : Res (Along × Round) := do
+def Run.about (x : Run) (s : Surf) : Res (Along × Round) :=
   let t := if s == x.a then x.b else x.a
-  let a ← (s.crossed t).mapError (·.about [.surf s, .surf t])
-  return (a, ← a.round x.start x.way x.knots x.ends)
+  let go : Res (Along × Round) := do
+    let a ← s.crossed t
+    return (a, ← a.round x.start x.way x.knots x.ends)
+  go.mapError (·.about [.surf s, .surf t])
 
 /-- Half the integral of `x × dx` along the run. With `x = c + ρ + z k` and `k` along the axis, this is half of
 `∫ ρ × dρ`, minus `∫ z ρ dθ`, plus half of `c × x + z ρ × k` evaluated at the run's ends. -/
@@ -694,7 +697,8 @@ def ringSpans (f : Face) : Res (List Span) := do
   let .torus c a R r := f.surf | throw "a ring is wanted"
   let all := f.loops.flatten
   let len ← rootOf "a torus's axis" (a.dot a)
-  if all.any fun e => e.edge.ends.isSome then refuse .unsupported "a torus's face with corners is not measured"
+  if all.any fun e => e.edge.ends.isSome then
+    refuse .unsupported "a torus's face with corners is not measured" [.surf f.surf]
   let go := fun (e : Coedge) => (e.fwd = f.out)   -- as seen from outside the torus
   let tip ← if (R - r).sign > 0 then pure none else do
     let co := -(R / r)
@@ -717,7 +721,7 @@ def ringSpans (f : Face) : Res (List Span) := do
         !round x && (round y || turnLt x y)
       match sortBy (fun x y => sooner (turnFrom s x.2.1) (turnFrom s y.2.1)) stops with
       | (g, t, _) :: _ => (.ok ⟨e, g, s, t, about⟩ : Res Span)
-      | [] => refuse .unclosed "a torus's face open round"
+      | [] => refuse .unclosed "a torus's face open round" [.surf f.surf]
   if all.all fun e => (match e.edge.curve with | .circle _ b .. => a.parallel b | _ => false) then
     -- The circles go about the axis, each at an angle around the tube.
     next true (← all.mapM fun (e : Coedge) => do
@@ -741,7 +745,7 @@ def ringSpans (f : Face) : Res (List Span) := do
         -- Up the outside of the tube, the circle's own axis points against the direction around.
         (at_, decide (go e = decide ((b.dot (a.cross w)).sign > 0)))
       | _ => ((1, 0), true))
-  else refuse .unsupported "a torus's face between circles of two kinds is not measured"
+  else refuse .unsupported "a torus's face between circles of two kinds is not measured" [.surf f.surf]
 
 /-- `overWhole what whole sum` reduces `sum`, an area known only up to a multiple of the whole surface's area `whole`,
 to more than zero and less than the whole. It also gives how many times the whole was subtracted. -/
@@ -786,7 +790,7 @@ def ringPatch (f : Face) (c a : P3) (len R r : Surd) : Res (Val × Val × Int) :
         let rho ← rootOf "a torus's circle" (u.dot u)
         return [(some ((rho - R) / r, a.dot o / (len * r)), turnAbout a e)]
       else if !((a.dot b).isZero && (a.dot o).isZero && (o.dot o - R * R).isZero) then
-        refuse .unsupported "a torus's face with an edge that runs aslant on it is not measured"
+        refuse .unsupported "a torus's face with an edge that runs aslant on it is not measured" [.surf f.surf]
       let up := ((b.dot (a.cross o)).sign < 0) = e.fwd
       let along := (none, if up = e.fwd then e.sweep else -e.sweep)
       let some (_, p) := e.ends | return [along]
@@ -796,16 +800,18 @@ def ringPatch (f : Face) (c a : P3) (len R r : Surd) : Res (Val × Val × Int) :
       let on := fun (x y : P3) => Coedge.angle (1, 0) (x.dot y / (R * R), (a.cross x).dot y / (R * R * len))
       return [along, (some (tip.1, if up then tip.2 else -tip.2), if up = f.out then -(on (m - c) o) else on o (m - c))]
     let steps := steps.flatten
-    let some i := steps.findIdx? (·.1.isSome) | refuse .unsupported "a torus's face with corners and no edge about its axis"
+    let some i := steps.findIdx? (·.1.isSome)
+      | refuse .unsupported "a torus's face with corners and no edge about its axis" [.surf f.surf]
     if !(Val.sum (steps.filterMap fun (at_, t) => if at_.isNone then some t else none)).isZero then
-      refuse .unsupported "a torus's face with corners that runs round its tube is not measured"
+      refuse .unsupported "a torus's face with corners that runs round its tube is not measured" [.surf f.surf]
     let start := (steps[i]?.bind (·.1)).getD tip
     let (_, sums) := (steps.drop i ++ steps.take i).foldl (init := (signed (start.2.sign ≥ 0) (Val.acos start.1), ((0, 0) : Val × Val)))
       fun (v, sums) (at_, t) => match at_ with
         | none => (v + t, sums)
         | some at_ => (v, add sums (by_ (-t) (ringTo R r v at_)))
     let about := Val.sum (steps.filterMap fun (at_, t) => at_.map fun _ => t)
-    if !([0, 2 * Val.pi, -(2 * Val.pi)].any fun t => (about - t).isZero) then refuse .unclosed "a loop on a torus does not close"
+    if !([0, 2 * Val.pi, -(2 * Val.pi)].any fun t => (about - t).isZero) then
+      refuse .unclosed "a loop on a torus does not close" [.surf f.surf]
     return (sums, about)
   -- A loop that does not wind around the axis is a hole, or the whole boundary of a part.
   let turns ← loops.mapM fun l => signOf "whether a loop on a torus winds about its axis" l.2
@@ -814,7 +820,8 @@ def ringPatch (f : Face) (c a : P3) (len R r : Surd) : Res (Val × Val × Int) :
   let own ← flat.filterM fun l => do return (← signOf "which way a loop on a torus runs" (signed f.out l.1.1)) > 0
   let net := Val.sum (round.map (·.2))
   -- Whatever winds around it, with no other way to close, runs on to the axis.
-  let close ← if net.isZero then pure (0, 0) else if split then refuse .unclosed "a torus's face open round" else do
+  let close ← if net.isZero then pure (0, 0)
+    else if split then refuse .unclosed "a torus's face open round" [.surf f.surf] else do
     let top := ((← signOf "which way a torus's face winds about its axis" net) > 0) = f.out
     pure (by_ net (ringTo R r (signed top (Val.acos tip.1)) (tip.1, if top then tip.2 else -tip.2)))
   let (area, about) := loops.foldl (fun x l => add x l.1) close

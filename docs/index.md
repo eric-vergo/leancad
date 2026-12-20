@@ -674,7 +674,9 @@ What a refusal is about are surfaces, numbers, points and measures, where the ke
 * the surface that a curve was to meet;
 * the values given to a shape or an operation that refuses them, such as the corners of a block or the ends and radius
   of a cylinder;
-* a surface of the recipe that is not proper, as it is in the recipe.
+* a surface of the recipe that is not proper, as it is in the recipe;
+* the surfaces of the parts of a recipe that have no end, and the planes of a part without end that is slid or turned;
+* the ends of the edge of a bevel that would take nothing away.
 
 Other refusals are about nothing. A refusal while the boundary is built gives the surfaces as the kernel holds them, at
 the solid's own size: each is the same surface as one of the recipe's (`Surf.same`), though not always in the same
@@ -687,6 +689,8 @@ Read the sentence of a refusal `r` as `r.why`, or `toString r`, and compare sent
 refusal is not compared with a sentence. In `Res`, `throw` takes a sentence, and `try … catch` gives its handler
 the sentence alone, so a refusal caught that way and thrown again is `unclassified`. Pass a refusal on whole with
 `throwThe Refusal`, and catch it with `tryCatchThe Refusal`.
+
+The kernel refuses:
 
 * A number whose enclosure is not tight enough for the digits it is written with: 17 places in a STEP file and 20 in a
   report. Reports are recomputed at higher precision first.

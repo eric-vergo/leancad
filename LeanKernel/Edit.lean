@@ -621,7 +621,7 @@ def bevelledTo (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : P3 
         let m := (l - k + (l' - k')).cross (k' - k + (l' - l)); Surf.plane m (m.dot (if k == l then k' else k))
       else .saddle mid along over bend
     let within := cut.side ((p + q).smul half)
-    if within = 0 then refuse .invalid "a bevel that takes nothing"
+    if within = 0 then refuse .invalid "a bevel that takes nothing" [.point p, .point q]
     let out := fun (f : Side) => (i.smul f.out.1 + n.smul f.out.2).smul (if c.convex then 1 else -1)
     let part := (prim [side (out c.first) p, side (out c.second) p, side (p - q) p, side (q - p) q, (cut, within > 0)]
       (joinBoxes ([p, q, k, l, k', l'].map Box.point))).withTagsIn (c.tagsIn brep named) named
