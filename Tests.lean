@@ -1070,8 +1070,9 @@ def main (args : List String) : IO UInt32 := do
     if !ok then
       failed := failed + 1
       say s!"FAILED {name}"
-  -- Each worker passes its memo from one case to the next, so that a case is built from a memo that others left, the
-  -- first from an empty one. The memo keeps 4096 answers, fewer than some cases need.
+  -- Each worker passes its memo from one case to the next, so that a case is built from a memo that others left, but
+  -- every third case, and the first of each worker, from an empty one. `memoWrong` then builds each case again from
+  -- the memo it left, which holds that case's own pairs. The memo keeps 4096 answers, fewer than some cases need.
   let next ← IO.mkRef 0
   bad.set 0
   let workers ← (List.range (max 1 threads)).mapM fun _ =>
@@ -1081,7 +1082,7 @@ def main (args : List String) : IO UInt32 := do
         let i ← next.modifyGet fun i => (i, i + 1)
         let some c := cases[i]? | break
         let some s := (c.solid ()).toOption | continue
-        let (why, m) ← IO.lazyPure fun _ => memoWrong memo s
+        let (why, m) ← IO.lazyPure fun _ => memoWrong (if i % 3 == 0 then { limit := 4096 } else memo) s
         memo := m
         if let some why := why then bad.modify (· + 1); say s!"FAILED {c.name}, from a memo: {why}"
   for w in workers do
