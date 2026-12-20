@@ -375,17 +375,23 @@ def joinBoxes (l : List Box) : Option Box := match l with | b :: rest => some (r
 /-- `revolveCut outline` is the part at `ρ ≥ 0` of the outline of points `(ρ, z)`, revolved a full turn about the z
 axis. It reads the outline as `extrude` does: closed, without the points that repeat the one before, and refused unless
 it is simple. Unlike `revolve`, it takes an outline that reaches past the axis, as the kernel's own outlines can, such
-as the section of a cone offset past its apex. -/
+as the section of a cone offset past its apex; a recipe states its outline at `ρ ≥ 0` and takes `revolve`. An
+outline with no point at `ρ > 0` is refused, since its part at `ρ ≥ 0` is at most a piece of the axis. -/
 def revolveCut (outline : List P2) : Solid :=
   if (twiceArea outline).isZero then refused ⟨.invalid, "an outline whose signed area is zero", []⟩ else
   let outline := tidied outline
   match notSimple outline fun p => vec p.1 0 p.2 with
   | some why => refused why
   | none =>
+  if !outline.any (·.1.sign > 0) then
+    refused ⟨.invalid, "an outline with no point off the axis at ρ above 0",
+      (outline.take 1).map fun p => .point (vec p.1 0 p.2)⟩ else
   let parts := convexParts outline.length (ccw outline)
   if !cutWhole (ccw outline) parts then
     refused ⟨.unsupported, "an outline not cut into convex parts that make it up", []⟩ else
-  unions (parts.map fun part =>
+  -- A convex part with no point at `ρ > 0` has only a piece of the axis at `ρ ≥ 0`, and its sides, which constrain
+  -- nothing past the axis, would bound no solid; it is left out.
+  unions ((parts.filter fun part => part.any (·.1.sign > 0)).map fun part =>
     prim ((sides part).filterMap fun (a, b) => turnedSide a b) (joinBoxes (part.map fun p =>
       (Box.point (vec p.1 p.1 p.2)).join (Box.point (vec (-p.1) (-p.1) p.2)))))
 

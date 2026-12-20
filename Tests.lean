@@ -557,7 +557,12 @@ def handChecks : List (String × Res Solid × Val) :=
    ("a turned circle through its axis, between two planes",
      .ok (prim [(.spun (vec 0 0 0) (vec 0 0 1) ⟨1, 0, 1, -1, 0, -1⟩, false)] none \
        (halfSpace (vec 0 0 (-1)) (ratio (-1) 2) ∪ halfSpace (vec 0 0 1) (ratio (-1) 2))),
-     n (23 / 12) * π + n (5 / 8) * π * Val.acos (ratio 3 5))]
+     n (23 / 12) * π + n (5 / 8) * π * Val.acos (ratio 3 5)),
+   -- Outlines past the axis, cut at it: a convex part wholly past the axis bounds nothing there and is left out.
+   ("an outline across the axis with a step past it, cut at the axis and turned",
+     .ok (revolveCut [p 1 0, p 1 2, p (-3) 2, p (-3) 1, p (-2) 1, p (-2) 0]), n 2 * π),
+   ("an outline across the axis with a step past it below, cut at the axis and turned",
+     .ok (revolveCut [p (-3) 0, p 1 0, p 1 1, p (-2) 1, p (-2) 2, p (-3) 2]), π)]
 
 /-! ### How exact the measures are -/
 
@@ -788,7 +793,9 @@ def reasons : List (String × Res Solid × String) :=
    ("a turned parabola through its axis, within a cylinder",
      .ok (prim [(.spun (at_ 0 0 0) (at_ 0 0 1) ⟨0, 0, 1, -1, 0, -1⟩, false)] none ∩
        Solid.cylinder (vec 0 0 (ratio (-3) 2)) (vec 0 0 (ratio 3 2)) 3),
-     "a turned conic's face that reaches its axis is not measured")]
+     "a turned conic's face that reaches its axis is not measured"),
+   ("a square behind the axis, cut at the axis and turned", .ok (revolveCut [(-2, 0), (-1, 0), (-1, 1), (-2, 1)]),
+     "an outline with no point off the axis at ρ above 0")]
 
 /-- The refusal that stands in place of `r`, if there is one. -/
 def refusalOf {α : Type} (r : Res α) : Option Refusal :=
@@ -877,7 +884,8 @@ def kindChecks : List (String × Bool) :=
        "an arc that ends off its circle", "a conic arc of weight zero", "a conic arc whose pole is between its ends",
        "a triangle behind the axis, turned", "a square behind the axis, turned",
        "a square that touches the axis from behind, turned", "a three-quarter disc that reaches past the axis, turned",
-       "an arc behind the axis, turned", "a conic arc that reaches past the axis, turned"].all fun name =>
+       "an arc behind the axis, turned", "a conic arc that reaches past the axis, turned",
+       "a square behind the axis, cut at the axis and turned"].all fun name =>
        ((reasons.lookup name).bind fun (s, _) => refusal s).any (·.kind == .invalid)),
    ("an outline whose sides cross is refused about the point where they cross",
      ((reasons.lookup "an outline whose sides cross").bind fun (s, _) => refusal s).map (·.operands) ==

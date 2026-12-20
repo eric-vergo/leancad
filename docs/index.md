@@ -622,7 +622,8 @@ the sentence alone, so a refusal caught that way and thrown again is `unclassifi
   not supported where the convex parts the kernel cuts it into do not each enclose some area and together make it up;
   no simple outline is known to come to this.
 * An outline to be turned that has a point, an arc or a conic arc past the axis, at ρ below 0. Its sides may lie on the
-  axis.
+  axis. `revolveCut`, which turns the part of an outline at ρ of 0 or above, refuses an outline with no point at ρ
+  above 0.
 * A turned conic whose conic has no point off the axis where its gradient is not zero and its mirror image across the
   axis does not pass (`Conic.proper`), such as one centred on the axis, which the surface's polynomial only touches, one
   of no points, or a line given twice; and an ellipsoid whose semi-axes are not perpendicular. Both are surfaces whose
