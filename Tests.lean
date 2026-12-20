@@ -186,12 +186,18 @@ def within (s : Solid) (v : Val) : Bool :=
 /-! ### brep-bench cases, checked against the formulas it gives for them -/
 
 /-- A description of what is wrong with the case `c`, if anything. Its volume and area must equal the formulas
-exactly. -/
+exactly. Tagged with its name, each of its faces carries the name, in the order of `Brep.faces`. -/
 def wrong (c : BrepBench.Case) : Option String :=
-  match (do let s ← c.solid (); return (s, ← s.report) : Res (Solid × Report)) with
+  match (do
+    let s ← c.solid ()
+    let t := s.tagged c.name
+    let b ← Brep.make t
+    return (s, t, b, ← b.measure, ← b.faces) : Res (Solid × Solid × Brep × Report × List Face)) with
   | .error why => some s!"refused: {why}"
-  | .ok (s, r) =>
+  | .ok (s, t, b, r, faces) =>
     if !within s r.volume then some s!"a volume of {r.volume}, which it cannot have" else
+    if (b.faceTags t).map (fun f => (b.surfs[f.surf]?, f.out, f.tags)) != faces.map (fun f => (some f.surf, f.out, [c.name]))
+    then some "its faces are not named in the order of Brep.faces" else
     let off := fun (what : String) (got want : Val) => if (got - want).isZero then [] else [s!"{what} {got}, not {want}"]
     match off "volume" r.volume (c.volume ()) ++ (match r.area with
       | some area => off "area" area (c.area ())
@@ -705,7 +711,7 @@ def kindChecks : List (String × Bool) :=
 
 /-- A note as a user who names a part gives it: tags, and an exact mark. One tag holds a line break and a right-to-left
 override, which nothing reads. -/
-def tagged : Note := { tags := ["bracket", "left\n\u202Eside"] }
+def taggedNote : Note := { tags := ["bracket", "left\n\u202Eside"] }
 
 /-- A note that marks the numbers of a part as rounded, as an angle in degrees that `degrees` rounds makes them. -/
 def roundedNote : Note := { mark := .rounded, tags := ["turned"] }
@@ -765,26 +771,26 @@ def noteChecks : List (String × Bool) :=
   let found := fun (s : Solid) => (Brep.make s).toOption.map (·.exactness)
   [("the less exact is the smaller", decide (Exactness.approximate < .rounded ∧ Exactness.rounded < .exact) &&
      !decide (Exactness.exact ≤ .rounded) && Exactness.rounded.min .exact == .rounded),
-   ("a tagged block turns whole as the bare one does", same (spin cube o z) (spin (.note tagged cube) o z)),
-   ("and keeps its note", (spin (.note tagged cube) o z).toOption.any (·.peeled.1 == [tagged])),
-   ("a tagged union of two blocks turns whole", same (spin two o z) (spin (.note tagged two) o z)),
-   ("and partway", same (turn two o z start stop) (turn (.note tagged two) o z start stop)),
-   ("a block cut by a tagged half-space turns whole", same (spin cut o z) (spin (notedInside tagged cut) o z)),
-   ("and partway", same (turn cut o z start stop) (turn (notedInside tagged cut) o z start stop)),
-   ("a tagged block slides", same (slid cube (at_ 0 0 3)) (slid (.note tagged cube) (at_ 0 0 3))),
-   ("a tagged rod grows", same (rod.grown 1) ((Solid.note tagged rod).grown 1)),
-   ("as a rod, which keeps its note", ((Solid.note tagged rod).grown 1).toOption.any (·.peeled.1 == [tagged])),
-   ("a tagged block shrinks", same (cube.shrunk (ratio 1 4)) ((Solid.note tagged cube).shrunk (ratio 1 4))),
-   ("a block cut by a tagged half-space shrinks", same (cut.shrunk (ratio 1 4)) ((notedInside tagged cut).shrunk (ratio 1 4))),
+   ("a tagged block turns whole as the bare one does", same (spin cube o z) (spin (.note taggedNote cube) o z)),
+   ("and keeps its note", (spin (.note taggedNote cube) o z).toOption.any (·.peeled.1 == [taggedNote])),
+   ("a tagged union of two blocks turns whole", same (spin two o z) (spin (.note taggedNote two) o z)),
+   ("and partway", same (turn two o z start stop) (turn (.note taggedNote two) o z start stop)),
+   ("a block cut by a tagged half-space turns whole", same (spin cut o z) (spin (notedInside taggedNote cut) o z)),
+   ("and partway", same (turn cut o z start stop) (turn (notedInside taggedNote cut) o z start stop)),
+   ("a tagged block slides", same (slid cube (at_ 0 0 3)) (slid (.note taggedNote cube) (at_ 0 0 3))),
+   ("a tagged rod grows", same (rod.grown 1) ((Solid.note taggedNote rod).grown 1)),
+   ("as a rod, which keeps its note", ((Solid.note taggedNote rod).grown 1).toOption.any (·.peeled.1 == [taggedNote])),
+   ("a tagged block shrinks", same (cube.shrunk (ratio 1 4)) ((Solid.note taggedNote cube).shrunk (ratio 1 4))),
+   ("a block cut by a tagged half-space shrinks", same (cut.shrunk (ratio 1 4)) ((notedInside taggedNote cut).shrunk (ratio 1 4))),
    ("a tagged block is offset with sharp edges",
-     same (cube.sharply 1 fun _ => false) ((Solid.note tagged cube).sharply 1 fun _ => false)),
-   ("a tagged post is drafted", same (drafted post) (drafted (.note tagged post))),
-   ("a tagged block is placed", same (frame cube) (frame (.note tagged cube))),
+     same (cube.sharply 1 fun _ => false) ((Solid.note taggedNote cube).sharply 1 fun _ => false)),
+   ("a tagged post is drafted", same (drafted post) (drafted (.note taggedNote post))),
+   ("a tagged block is placed", same (frame cube) (frame (.note taggedNote cube))),
    ("and refused alike by a frame that is not square",
-     same (cube.placed o (at_ 1 0 0) (at_ 0 2 0) z) ((Solid.note tagged cube).placed o (at_ 1 0 0) (at_ 0 2 0) z)),
+     same (cube.placed o (at_ 1 0 0) (at_ 0 2 0) z) ((Solid.note taggedNote cube).placed o (at_ 1 0 0) (at_ 0 2 0) z)),
    ("blocks that touch, one tagged, are kept apart as the bare ones are",
-     ((unite [.note tagged (b 0 0 0 1 1 1), b 1 0 0 2 1 1] false).toOption.map (·.length)) == some 2),
-   ("and lies between the same bounds", (Solid.note tagged cut).volumeBetween 6 == cut.volumeBetween 6),
+     ((unite [.note taggedNote (b 0 0 0 1 1 1), b 1 0 0 2 1 1] false).toOption.map (·.length)) == some 2),
+   ("and lies between the same bounds", (Solid.note taggedNote cut).volumeBetween 6 == cut.volumeBetween 6),
    ("a rounded block turned whole is rounded", marks (spin cube o z) (spin (.note roundedNote cube) o z)),
    ("and one cut by a rounded half-space", marks (spin cut o z) (spin (notedInside roundedNote cut) o z)),
    ("and turned partway", marks (turn cut o z start stop) (turn (notedInside roundedNote cut) o z start stop)),
@@ -802,6 +808,139 @@ def noteChecks : List (String × Bool) :=
    ("an approximate boundary stays approximate under a rounded note",
      rough.any fun s => found s == some .approximate && found (.note roundedNote s) == some .approximate)] ++
   ways.map fun (name, s) => (s!"{name}, rounded, is rounded", marks (.ok s) (.ok (.note roundedNote s)))
+
+/-! ### Tags of faces and edges -/
+
+/-- A plate with two holes, the plate and each hole tagged, the right hole of radius `r` at `x`. -/
+def holed (x : Int) (r : Surd) : Solid :=
+  .diff (.diff ((b 0 0 0 10 6 1).tagged "plate") ((c 3 3 (-1) 3 3 2 1).tagged "left"))
+    ((Solid.cylinder (at_ x 3 (-1)) (at_ x 3 2) r).tagged "right")
+
+/-- The kind, side and tags of each face of the boundary of `s`, in the order of `Brep.faces`. -/
+def faceNames (s : Solid) : Option (List (String × Bool × List String)) := do
+  let b ← (Brep.make s).toOption
+  return (b.faceTags s).map fun f => (((b.surfs[f.surf]?).map Surf.kind).getD "", f.out, f.tags)
+
+/-- The tags of each face of the boundary of `s` that lies on the surface `t`. -/
+def tagsOnSurf (s : Solid) (t : Surf) : Option (List (List String)) := do
+  let b ← (Brep.make s).toOption
+  return ((b.faceTags s).filter fun f => (b.surfs[f.surf]?).any fun u => (u.same t).isSome).map (·.tags)
+
+/-- The tags of each face of the boundary of `s` on a surface that none of `l` is, as an operation makes. -/
+def tagsOffSurfs (s : Solid) (l : List Surf) : Option (List (List String)) := do
+  let b ← (Brep.make s).toOption
+  return ((b.faceTags s).filter fun f => (b.surfs[f.surf]?).any fun u => !l.any fun t => (u.same t).isSome).map (·.tags)
+
+/-- The surface of the side of a cylinder from `at_ x 3 _`, as `Solid.cylinder` writes it. -/
+def bore (x : Int) (r : Surd) : Surf := .cyl (at_ x 3 0) (at_ 0 0 1) (r * r)
+
+/-- A block of two halves stacked, each tagged: the lower `low`, the upper `high`. -/
+def stacked : Solid := (b 0 0 0 2 2 1).tagged "low" ∪ (b 0 0 1 2 2 2).tagged "high"
+
+/-- Operations given a recipe with tagged parts. Each must give what it gives for the bare recipe: tags change no
+value. -/
+def taggedOps : List (String × Solid × (Solid → Res Solid)) :=
+  let top := fun (p : P3) => p.z == 2
+  let rim := fun (p : P3) => p.z == 1 && ((p.x - 3) * (p.x - 3) + (p.y - 3) * (p.y - 3)) == 1
+  let lift := fun (t : Surf) => if (t.same (.plane (at_ 0 0 1) 2)).isSome then pure (some (.plane (at_ 0 0 1) 3))
+    else pure (some t)
+  [("the top edges of two stacked halves, chamfered", stacked, (·.bevelled top (fun _ => false) (.two 1 1))),
+   ("filleted", stacked, (·.filleted top (ratio 1 2))),
+   ("blended", stacked, (·.blended top (fun _ => false) (.two 1 1) (ratio 1 2))),
+   ("rounded", stacked, (·.rounded fun p => if top p then some (ratio 1 2) else none)),
+   ("eased", stacked, (·.eased top fun p => ratio 1 4 + (p.x + p.y) * ratio 1 16)),
+   ("cut back by a bevel that grows", stacked,
+     (·.bevelledTo top (fun _ => false) fun p => .two (ratio 1 4 + p.x * ratio 1 8) (ratio 1 4))),
+   ("their top face lifted", stacked, (·.edited lift)),
+   ("grown", stacked, (·.grown (ratio 1 4))),
+   ("shrunk", stacked, (·.shrunk (ratio 1 4))),
+   ("hollowed", stacked, (·.hollowed (ratio 1 4) (facing (at_ 0 0 1) 2))),
+   ("wrapped", stacked, (·.wrapped (ratio 1 4) (facing (at_ 0 0 1) 2))),
+   ("the rim of a plate's tagged hole, chamfered", holed 7 1,
+     (·.bevelled rim (fun _ => false) (.two (ratio 1 4) (ratio 1 4))))]
+
+def tagChecks : List (String × Bool) :=
+  let plate := List.replicate 6 ("plane", true, ["plate"])
+  let cube := (b 0 0 0 2 2 2).tagged "cube"
+  let cubeSurfs := surfsOf (b 0 0 0 2 2 2)
+  let top := fun (p : P3) => p.z == 2 && p.x == 2
+  let halves := (b 0 0 0 1 1 1).tagged "a" ∪ (b 1 0 0 2 1 1).tagged "b"
+  let lift := fun (t : Surf) => if (t.same (.plane (at_ 0 0 1) 1)).isSome then pure (some (.plane (at_ 0 0 1) 2))
+    else pure (some t)
+  let half := Solid.cylinder (at_ 0 0 0) (at_ 0 0 2) 1 ∩ halfSpace (at_ 1 0 0) 0
+  let odd := "a\nline\u202Eback"
+  let dot := (Solid.prim [(.sphere (at_ 0 0 0) 0, false)] none).tagged "dot"
+  [("every face of a plate with two tagged holes carries the name of its part",
+     faceNames (holed 7 1) == some (plate ++ [("cylinder", false, ["left"]), ("cylinder", false, ["right"])])),
+   ("the right hole made wider, the left hole keeps its name", tagsOnSurf (holed 7 (ratio 3 2)) (bore 3 1) == some [["left"]]),
+   ("and the plate its own", tagsOnSurf (holed 7 (ratio 3 2)) (.plane (at_ 0 0 1) 1) == some [["plate"]]),
+   ("and the right hole its own", tagsOnSurf (holed 7 (ratio 3 2)) (bore 7 (ratio 3 2)) == some [["right"]]),
+   ("the right hole moved, the left hole keeps its name", tagsOnSurf (holed 8 1) (bore 3 1) == some [["left"]]),
+   ("a slot cut first, the holes and the plate keep their names",
+     let slotted := cuts ((b 0 0 0 10 6 1).tagged "plate")
+       [b 4 (-1) (-1) 6 1 2, (c 3 3 (-1) 3 3 2 1).tagged "left", (c 7 3 (-1) 7 3 2 1).tagged "right"]
+     tagsOnSurf slotted (bore 3 1) == some [["left"]] && tagsOnSurf slotted (bore 7 1) == some [["right"]] &&
+       tagsOnSurf slotted (.plane (at_ 0 0 1) 1) == some [["plate"]]),
+   ("two tagged halves that share a face have no face between them",
+     (Brep.make halves).toOption.map (fun bh => (bh.faceTags halves).length) == some 6 &&
+       tagsOnSurf halves (.plane (at_ 1 0 0) 1) == some []),
+   ("and measure as the bare halves", sameOutcome halves.report (b 0 0 0 1 1 1 ∪ b 1 0 0 2 1 1).report),
+   ("and their shared top face carries both names", tagsOnSurf halves (.plane (at_ 0 0 1) 1) == some [["a", "b"]]),
+   ("a tag with a line break and a right-to-left override passes through as written",
+     faceNames ((b 0 0 0 1 1 1).tagged odd) == some (List.replicate 6 ("plane", true, [odd]))),
+   ("a chamfer's face carries the tags of both faces of its edge",
+     tagsOffSurfs ((cube.bevelled top (fun _ => false) (.two 1 1)).toOption.getD cube) cubeSurfs == some [["cube"]]),
+   ("a round's face too", tagsOffSurfs ((cube.filleted top 1).toOption.getD cube) cubeSurfs == some [["cube"]]),
+   ("a chamfer between faces of two parts carries no tag, and adds none to them",
+     ((holed 7 1).bevelled (fun p => p.z == 1 && ((p.x - 3) * (p.x - 3) + (p.y - 3) * (p.y - 3)) == 1)
+       (fun _ => false) (.two (ratio 1 4) (ratio 1 4))).toOption.any fun s =>
+         tagsOnSurf s (bore 3 1) == some [["left"]] && tagsOnSurf s (.plane (at_ 0 0 1) 1) == some [["plate"]] &&
+           (faceNames s).any fun l => l.any (·.1 == "cone") && l.all fun (k, _, t) => k != "cone" || t.isEmpty),
+   ("a face of an edited plate keeps its name, moved or not",
+     ((holed 7 1).edited lift).toOption.any fun s =>
+       tagsOnSurf s (.plane (at_ 0 0 1) 2) == some [["plate"]] && tagsOnSurf s (bore 3 1) == some [["left"]] &&
+         tagsOnSurf s (bore 7 1) == some [["right"]]),
+   ("and the stacked halves keep theirs, edited",
+     (stacked.edited fun t => pure (some t)).toOption.any fun s =>
+       tagsOnSurf s (.plane (at_ 0 0 1) 2) == some [["high"]] && tagsOnSurf s (.plane (at_ 0 0 (-1)) 0) == some [["low"]] &&
+         tagsOnSurf s (.plane (at_ 1 0 0) 2) == some [["low", "high"]]),
+   ("a grown block's faces, edges and corners carry its name",
+     ((cube.grown (ratio 1 4)).toOption.bind faceNames).any fun l => l.length == 26 && l.all (·.2.2 == ["cube"])),
+   ("a block turned whole from two parts that carry one tag keeps it",
+     ((spin ((b 1 0 0 3 2 2).tagged "t" ∩ (halfSpace (at_ 1 1 0) 4).tagged "t") (at_ 0 0 0) (at_ 0 0 1)).toOption.bind
+       faceNames).any fun l => !l.isEmpty && l.all (·.2.2 == ["t"])),
+   ("and a tag of only one of them reaches none of its faces",
+     ((spin ((b 1 0 0 3 2 2).tagged "t" ∩ halfSpace (at_ 1 1 0) 4) (at_ 0 0 0) (at_ 0 0 1)).toOption.bind
+       faceNames).any fun l => !l.isEmpty && l.all (·.2.2.isEmpty)),
+   ("two faces that meet in two edges name them first and second",
+     (Brep.make half).toOption.any fun bh =>
+       let kind := fun (f : FaceTags) => ((bh.surfs[f.surf]?).map Surf.kind).getD ""
+       ((bh.edgeTags half).filter fun e => (e.faces.map kind).mergeSort (· ≤ ·) == ["cylinder", "plane"] &&
+         e.faces.any fun f => (bh.surfs[f.surf]?).any fun u => (u.same (.plane (at_ 1 0 0) 0)).isSome).map (·.nth) ==
+         [0, 1]),
+   ("a bevel that grows along an edge of one part adds no tag to the faces of another where it ends",
+     (((b (-1) 0 0 3 2 2).tagged "x" ∩ (b 0 (-1) (-1) 2 3 3).tagged "y").bevelledTo (fun p => p.y == 2 && p.z == 2)
+       (fun _ => false) fun p => .two (ratio 1 4 + p.x * ratio 1 8) (ratio 1 4)).toOption.any fun s =>
+         tagsOnSurf s (.plane (at_ 1 0 0) 2) == some [["y"]] && tagsOnSurf s (.plane (at_ (-1) 0 0) 0) == some [["y"]]),
+   ("a hollowed plate's own faces gain no name of its holes",
+     ((holed 7 1).hollowed (ratio 1 4) (facing (at_ 0 0 (-1)) 0)).toOption.any fun s =>
+       tagsOnSurf s (.plane (at_ 0 0 1) 1) == some [["plate"]] && tagsOnSurf s (bore 3 1) == some [["left"]]),
+   ("a block less a half-space it does not reach keeps its six named faces, and the plane none",
+     let cut := (b 0 0 0 2 2 2).tagged "cube" \ (halfSpace (at_ 0 0 (-1)) (-3)).tagged "air"
+     (Brep.make cut).toOption.any fun br => br.surfs.length == 7 &&
+       (br.faceTags cut).map (·.tags) == List.replicate 6 ["cube"]),
+   ("a ball's one whole face carries its name",
+     let ball := (Solid.ball (at_ 0 0 0) 1).tagged "ball"
+     (Brep.make ball).toOption.any fun br => br.faceTags ball == [⟨0, true, ["ball"]⟩]),
+   ("two blocks that touch along an edge give both sides of a plane they share both names",
+     let touch := (b 0 0 0 1 1 1).tagged "a" ∪ (b 1 1 0 2 2 1).tagged "b"
+     (Brep.make touch).toOption.any (fun br => (br.faceTags touch).length == 10) &&
+       tagsOnSurf touch (.plane (at_ 1 0 0) 1) == some [["a", "b"], ["a", "b"]] &&
+       tagsOnSurf touch (.plane (at_ 1 0 0) 0) == some [["a"]] && tagsOnSurf touch (.plane (at_ 1 0 0) 2) == some [["b"]]),
+   ("a refusal names the tags of its surfaces",
+     match Brep.make dot with
+     | .error r => r.tagsIn dot == [["dot"]]
+     | .ok _ => false)]
 
 /-- The errors the kernel gives for what it does not support yet. These are counted, and are not failures. -/
 def known : List String := [
@@ -950,7 +1089,7 @@ def main (args : List String) : IO UInt32 := do
   -- Each recipe is measured three times, so the recipes are measured side by side.
   let noted := notedRecipes.map fun (name, s) => (name, Task.spawn fun _ =>
     let bare := s.bind report
-    [s.map (Solid.note tagged), s.map (notedInside tagged)].all fun t => sameOutcome bare (t.bind report))
+    [s.map (Solid.note taggedNote), s.map (notedInside taggedNote)].all fun t => sameOutcome bare (t.bind report))
   for (name, ok) in noted do
     if !ok.get then
       failed := failed + 1
@@ -960,6 +1099,16 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED {name}"
   say s!"{noted.length} recipes with notes on them, {noteChecks.length} checks of notes{← took}"
+  let ops := taggedOps.map fun (name, s, f) => (name, Task.spawn fun _ => sameOutcome ((f s.bare).bind report) ((f s).bind report))
+  for (name, ok) in ops do
+    if !ok.get then
+      failed := failed + 1
+      say s!"FAILED {name}, of tagged parts: not what it gives bare"
+  for (name, ok) in tagChecks do
+    if !ok then
+      failed := failed + 1
+      say s!"FAILED {name}"
+  say s!"{ops.length} operations on tagged parts, {tagChecks.length} checks of tags{← took}"
   -- Each case is printed as it finishes, with how long it took, so that slow ones stand out. We use as many workers as
   -- `LEAN_NUM_THREADS` gives, or as the machine has threads, with each case alone on one so that the time is its own.
   let cases := BrepBench.all
