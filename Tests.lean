@@ -457,7 +457,27 @@ def handChecks : List (String × Res Solid × Val) :=
      filleted (extrude [(-3, -5), (19 / 2, -5), (19 / 2, -2), (7 / 2, 0), (0, 0), (0, 3), (-1, 13), (-3, 13)] 0 10)
        (fun p => p.x == 0 && p.y == 0) 4,
      n (182695 / 202) + Val.ofSurd ((2560 / 101 + 320 / 101 * root 101) * (root 101 - 4).root?.getD 0) -
-       n 80 * Val.acos (1 - 8 / 101 * root 101))]
+       n 80 * Val.acos (1 - 8 / 101 * root 101)),
+   -- A wall 1 thick and 3 high on a ledge 1 wide, its foot rounded by 4: the ball rides the ledge's end, at `(1, 2)`, and
+   -- touches the wall √7 above the ledge, short of the wall's top, which it would have to ride were the ledge wide.
+   ("a wall's foot on a narrow ledge rounded wider than the ledge, touching the wall below its top",
+     filleted (b (-10) 0 0 1 10 2 ∪ b (-1) 0 2 0 10 5) (fun p => p.x == 0 && p.z == 2) 4,
+     n 250 + Val.ofSurd (25 * root 7) - n 80 * Val.acos (ratio 3 4)),
+   -- The same with a wall 1 high, rounded by 3: the ball rides both the wall's top edge and the ledge's end, its centre
+   -- beyond the line between them from the foot, and fills the triangle between them less its disc.
+   ("a wall's foot on a narrow ledge rounded wider than both, riding the wall's top and the ledge's end",
+     filleted (b (-10) 0 0 1 10 2 ∪ b (-1) 0 2 0 10 3) (fun p => p.x == 0 && p.z == 2) 3,
+     n 235 + Val.ofSurd (5 * root 17) - n 45 * Val.acos (ratio 8 9)),
+   -- A wall 2 high on a drum of radius 10 that is cut off 11/4 beside it, its foot rounded by 4: the ball rides the
+   -- wall's top edge and touches the drum short of where it is cut off, which it would roll past were the wall high.
+   -- Its centre is at `(√55/2, 27/2)`. The value is that of the solid united with the block from the wall to that touch
+   -- less the drum and the ball.
+   ("a wall's foot on a drum cut off beside it rounded wider than the wall is high, touching the drum",
+     filleted ((c 0 0 0 0 10 0 10 ∩ block (vec (-20) 0 (-20)) (vec (11 / 4) 10 20)) ∪ b (-2) 0 5 0 10 12)
+       (fun p => p.x == 0 && p.z == 10) 4,
+     n 240 - Val.ofSurd (40 * root 6) + Val.ofSurd (30 * root 55 + 55 / 8 * root 1479) + n 500 * π -
+       n 80 * Val.acos (ratio 17 28) + n 500 * Val.acos (11 / 200 + 3 / 100 * root 986) +
+       n 500 * Val.acos (11 / 1120 * root 55 + 27 / 1120 * root 1479))]
 
 /-! ### How exact the measures are -/
 
