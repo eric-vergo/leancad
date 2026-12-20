@@ -135,6 +135,10 @@ def proper (q : Conic) : Bool :=
     (!zero b && pos (-e / b) && zero (a * e * e - d * e * b + f * b * b)) ||
     (zero b && zero e && !zero d &&
       if zero a then pos (-f / d) else pos (d * d - 4 * a * f) && (pos (-f / a) || pos (-d / a)))
+
+/-- `q.crossesAxis` holds when the conic `q` crosses the line `x = 0`, so that it has points on both sides of it: it
+meets the line at two points, or at one where it is not tangent to it. -/
+def crossesAxis (q : Conic) : Bool := (q.y * q.y - 4 * q.yy * q.o).sign > 0 || q.yy.isZero && !q.y.isZero
 end Conic
 
 /-- `a.sign` is the sign of the jet `a` for every small enough positive `ε`. It is 0 where its three terms do not

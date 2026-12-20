@@ -788,7 +788,8 @@ def extrudePath (start : P2) (legs : List Leg) (lo hi : Surd) : Solid :=
 
 /-- `revolvePath start legs` is the outline of points `(ρ, z)`, `ρ ≥ 0`, revolved a full turn about the z axis. It is
 read as `extrudePath` reads it, and refused unless it is simple. An outline with a point at `ρ < 0`, or with an arc or
-a conic arc that reaches past the axis (`Leg.past`), is refused; its legs may lie on the axis. -/
+a conic arc that reaches past the axis (`Leg.past`), is refused; its legs may lie on the axis. The face of a conic arc
+that runs from the axis back to it is not measured (`Face.measure`). -/
 def revolvePath (start : P2) (legs : List Leg) : Res Solid := do
   let at_ := fun (p : P2) => vec p.1 0 p.2
   if let some why := Leg.notSimple start legs at_ then throwThe Refusal why

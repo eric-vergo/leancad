@@ -626,4 +626,6 @@ the sentence alone, so a refusal caught that way and thrown again is `unclassifi
   axis does not pass (`Conic.proper`), such as one centred on the axis, which the surface's polynomial only touches, one
   of no points, or a line given twice; and an ellipsoid whose semi-axes are not perpendicular. Both are surfaces whose
   numbers are not those of a surface of their kind.
+* The face of a turned conic that reaches its axis, such as a conic arc turned from the axis back to it, is not
+  measured.
 

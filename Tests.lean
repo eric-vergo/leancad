@@ -541,7 +541,12 @@ def handChecks : List (String × Res Solid × Val) :=
    ("a whole circle drawn clockwise", .ok (extrudePath (p 1 0) [.arc o false (p 1 0)] 0 1), π),
    ("a whole circle drawn clockwise, turned", revolvePath (p 2 0) [.arc (p 3 0) false (p 2 0)], n 6 * π * π),
    ("a torus as a turned conic", .ok (prim [(.spun (vec 0 0 0) (vec 0 0 1) ⟨1, 0, 1, -4, 0, 3⟩, false)] none), n 4 * π * π),
-   ("an ellipsoid of semi-axes 1, 2 and 3", .ok (prim [(.egg (vec 0 0 0) (vec 1 0 0) (vec 0 2 0) (vec 0 0 3), false)] none), n 8 * π)]
+   ("an ellipsoid of semi-axes 1, 2 and 3", .ok (prim [(.egg (vec 0 0 0) (vec 1 0 0) (vec 0 2 0) (vec 0 0 3), false)] none), n 8 * π),
+   ("a conic arc off the axis, turned", revolvePath (p 1 (-1)) [.bend (p 3 0) (ratio 1 4) (p 1 1), .to (p 1 (-1))],
+     n (4 / 3) * π + Val.ofSurd (ratio 16 81 * root 3) * π * π),
+   ("a conic arc off the axis between sides from the axis, turned",
+     revolvePath (p 0 (-1)) [.to (p 1 (-1)), .bend (p 2 0) (ratio 1 4) (p 1 1), .to (p 0 1), .to (p 0 (-1))],
+     n 2 * π + Val.ofSurd (ratio 16 81 * root 3) * π * π)]
 
 /-! ### How exact the measures are -/
 
@@ -748,7 +753,15 @@ def reasons : List (String × Res Solid × String) :=
    ("a block and an ellipsoid whose axes are not square to each other",
      .ok (b (-2) (-2) (-2) 2 2 2 ∩ prim [(.egg (at_ 0 0 0) (at_ 1 0 0) (at_ 1 1 0) (at_ 0 1 1), false)] none), s!"an ellipsoid {numbers}"),
    ("such an ellipsoid slid", (prim [(.egg (at_ 0 0 0) (at_ 1 0 0) (at_ 1 1 0) (at_ 0 1 1), false)] none).slid (at_ 1 0 0),
-     s!"an ellipsoid {numbers}")]
+     s!"an ellipsoid {numbers}"),
+   ("a conic arc from the axis back to it, turned", revolvePath (0, -1) [.bend (2, 0) (1 / 4) (0, 1), .to (0, -1)],
+     "a turned conic's face that reaches its axis is not measured"),
+   ("a parabola from the axis back to it, turned", revolvePath (0, -1) [.bend (2, 0) 1 (0, 1), .to (0, -1)],
+     "a turned conic's face that reaches its axis is not measured"),
+   ("a hyperbola from the axis back to it, turned", revolvePath (0, -1) [.bend (2, 0) 4 (0, 1), .to (0, -1)],
+     "a turned conic's face that reaches its axis is not measured"),
+   ("a conic arc from the axis to a side, turned", revolvePath (0, -1) [.bend (2, 0) (1 / 4) (1, 1), .to (0, 1), .to (0, -1)],
+     "a turned conic's face that reaches its axis is not measured")]
 
 /-- The refusal that stands in place of `r`, if there is one. -/
 def refusalOf {α : Type} (r : Res α) : Option Refusal :=
@@ -858,7 +871,12 @@ def kindChecks : List (String × Bool) :=
        "a block and a turned conic of a line given twice", "a block and an ellipsoid whose axes are not square to each other",
        "such an ellipsoid slid"].all fun name =>
        ((reasons.lookup name).bind fun (s, _) => refusal s).any fun r =>
-         r.kind == .invalid && r.surfs.length == 1 && r.surfs.all (· matches .spun .. | .egg ..))]
+         r.kind == .invalid && r.surfs.length == 1 && r.surfs.all (· matches .spun .. | .egg ..)),
+   ("a turned conic's face that reaches its axis is not supported, and the refusal is about that turned conic",
+     ["a conic arc from the axis back to it, turned", "a parabola from the axis back to it, turned",
+       "a hyperbola from the axis back to it, turned", "a conic arc from the axis to a side, turned"].all fun name =>
+       ((reasons.lookup name).bind fun (s, _) => refusal s).any fun r =>
+         r.kind == .unsupported && r.surfs.length == 1 && r.surfs.all (· matches .spun ..))]
 
 /-! ### Notes on parts of a recipe -/
 

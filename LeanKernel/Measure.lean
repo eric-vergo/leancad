@@ -999,15 +999,23 @@ def measure (f : Face) : Res Part := do
       -- We also note whether the face continues from it in the direction in which the profile runs.
       return ((vec (← rootOf "a turned conic's circle" r2) 0 (a.dot (o - c) / len) : P3), decide ((e.fwd = out) = decide ((a.dot b).sign > 0)))
     let times := fun (k : Surd) (v : Res Val) => if k.isZero then (.ok 0 : Res Val) else v.map (Val.ofSurd k * ·)
+    -- Where the conic crosses the axis, a face on it can close over the axis, and its part past the axis is not on it.
+    let reaches : Refusal := ⟨.unsupported, "a turned conic's face that reaches its axis is not measured", [.surf f.surf]⟩
+    let open_ : Refusal :=
+      if q.crossesAxis then reaches else ⟨.unclosed, "a turned conic's face open round", [.surf f.surf]⟩
     let parts : List (Val × Val) ← match g with
       | .ellipse m u w =>
         let turn := fun (p : P3) => (((p - m).dot u / u.dot u, (p - m).dot w / w.dot w) : Turn)
         let stops := (rims.filter (!·.2)).map fun x => turn x.1
         let starts := (rims.filter (·.2)).map fun x => turn x.1
-        if starts.length ≠ stops.length then refuse .unclosed "a turned conic's face open round" [.surf f.surf]
+        if starts.length ≠ stops.length then throwThe Refusal open_
+        if starts.isEmpty && q.crossesAxis then throwThe Refusal reaches
         -- Where nothing bounds it, the face goes all the way around.
         let ways ← if starts.isEmpty then pure [((1, 0), (-1, 0)), ((-1, 0), (1, 0))] else starts.mapM fun s => do
-          let t :: _ := sortBy (fun x y => turnLt (turnFrom s x) (turnFrom s y)) stops | refuse .unclosed "a turned conic's face open round" [.surf f.surf]
+          let t :: _ := sortBy (fun x y => turnLt (turnFrom s x) (turnFrom s y)) stops | throwThe Refusal open_
+          -- The profile is nearest the axis, and past it if it crosses it, a half turn from `(u.x, w.x)`.
+          let near : Turn := (-u.x, -w.x)
+          if q.crossesAxis && near != s && turnLt (turnFrom s near) (turnFrom s t) then throwThe Refusal reaches
           return ((s, t) : Turn × Turn)
         ways.mapM fun (s, t) => do
           let way := fun (k : Weight) (sine : Bool) => swept (w.dot w - u.dot u) 0 (u.dot u) k sine 4 s t
@@ -1021,7 +1029,10 @@ def measure (f : Face) : Res Part := do
       | .bow m u w _ =>
         let at_ := fun (p : P3) => (p - m).dot u / u.dot u
         (Brep.byTwos (sortBy (fun (x y : Surd × Bool) => x.1.lt y.1) (rims.map fun (p, b) => (at_ p, b)))).mapM fun l => do
-          let [(s, true), (t, false)] := l | refuse .unclosed "a turned conic's face open round" [.surf f.surf]
+          let [(s, true), (t, false)] := l | throwThe Refusal open_
+          -- Its distance from the axis, `m.x + τ u.x + τ² w.x`, is least between the rims where it is below zero.
+          let low := -(u.x / (2 * w.x))
+          if w.x.sign > 0 && (s.lt low && low.lt t) && (m.x * 4 * w.x - u.x * u.x).sign < 0 then throwThe Refusal reaches
           let (A, C) := (4 * w.dot w, u.dot u)
           let rec sum : List Surd → List Surd → List Surd
             | x :: l, y :: m => (x + y) :: sum l m
