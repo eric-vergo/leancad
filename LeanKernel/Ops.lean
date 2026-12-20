@@ -1008,9 +1008,11 @@ def Surf.out (s : Surf) (t : Surd) : Res (Option Surf) := do
     return some (← Surf.huskOut c u v w long 0 t)
 
 /-- `b.extent` is a box containing everything the boundary `b` bounds, where one can be determined. It contains the
-edges, and those faces that may extend past their edges. A planar face, or one on a cylinder, a cone or a slope round
-an ellipse, is swept by straight lines from edge to edge, or to the cone's apex. A round along an ellipse is swept by
-quarter circles that go from edge to edge the way neither passes. -/
+edges, and those faces that may extend past their edges. A planar face, or one on a cylinder, a cone or a slope round an
+ellipse, is swept by straight lines from edge to edge, or to the cone's apex. A round along an ellipse lies within the
+width of the ball that rolls along it of the ellipse, so it gets the box of the ellipse grown by that width. This holds
+where every face ends at its edges: the boundary of a part without end can have faces that go on past them, and a box
+that misses most of the part, so `Solid.boxed` asks its sides to show an end first. -/
 def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
   let edges ← b.edges.mapM fun e => match e.ends, e.curve with
     | some _, .line .. => some ((e.corners.map Box.point).foldl Box.join (Box.point (e.corners.headD (vec 0 0 0))))
@@ -1019,7 +1021,8 @@ def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
     | _, g => g.box?
   let used := b.edges.flatMap fun e => e.uses.map (·.surf)
   let faces ← (b.surfs.zipIdx.filter fun (_, i) => used.contains i || b.whole.any (·.1 = i)).mapM fun (s, i) => match s with
-    | .plane .. | .cyl .. | .tube .. | .trough .. | .wall .. | .eave .. | .bead .. => some []
+    | .plane .. | .cyl .. | .tube .. | .trough .. | .wall .. | .eave .. => some []
+    | .bead c u w a _ => some [(Curve.roundBox c u w).grow (Iv.sqrtOfSquare (.ofSurd (a.dot a))).hi]
     | .plate c u w s => some [Surf.huskBox c u w false s]
     | .cone c _ _ | .horn c _ _ _ => some [Box.point c]
     | .husk c u v w long s => some (if v.isZero then [] else [Surf.huskBox c u w long s])
