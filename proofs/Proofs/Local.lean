@@ -22,6 +22,7 @@ def Solid.verdict : Solid → (Surf → SignType) → Prop
   | .inter a b, σ => a.verdict σ ∧ b.verdict σ
   | .diff a b, σ => a.verdict σ ∧ ¬b.verdict σ
   | .refused _, _ => False
+  | .note _ s, σ => s.verdict σ
 
 theorem body_verdict (s : Solid) (x : R3) : x ∈ s.body ↔ s.verdict fun f => f.sideAt (V3.at_ x) := by
   induction s with
@@ -30,6 +31,7 @@ theorem body_verdict (s : Solid) (x : R3) : x ∈ s.body ↔ s.verdict fun f => 
   | inter a b iha ihb => exact and_congr iha ihb
   | diff a b iha ihb => exact and_congr iha (not_congr ihb)
   | refused => exact Iff.rfl
+  | note n s ih => exact ih
 
 theorem verdict_congr {s : Solid} {σ τ : Surf → SignType} (h : ∀ f ∈ s.surfsOf, σ f = τ f) :
     s.verdict σ ↔ s.verdict τ := by
@@ -48,6 +50,7 @@ theorem verdict_congr {s : Solid} {σ τ : Surf → SignType} (h : ∀ f ∈ s.s
     simp only [Solid.surfsOf, List.mem_append] at h
     exact and_congr (iha fun f hf => h f (.inl hf)) (not_congr (ihb fun f hf => h f (.inr hf)))
   | refused => exact Iff.rfl
+  | note n s ih => exact ih h
 
 /-- The affine function of a plane, `n · x - d`, which is zero on it and negative inside; zero for other surfaces. -/
 noncomputable def lin : Surf → R3 → ℝ

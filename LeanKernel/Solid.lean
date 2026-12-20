@@ -9,15 +9,20 @@ and intersection.
 ## Main definitions
 
 * `LeanKernel.Surf.proper`: whether a surface's numbers are those of a surface of its kind, and its polynomial varies.
+* `LeanKernel.Exactness`: how a value that the kernel reports was obtained, ordered from the least exact kind to the
+  most.
+* `LeanKernel.Note`: a note on a part of a recipe, with a mark of how exact its numbers are and names for it.
 * `LeanKernel.Solid`: the recipe.
 * `LeanKernel.Solid.holds`: whether a recipe contains a point.
+* `LeanKernel.Solid.exactness`: the least mark of the notes in a recipe.
+* `LeanKernel.Solid.bare`: a recipe without its notes.
 * `LeanKernel.Solid.placed`: a recipe moved and scaled by a frame.
 * `LeanKernel.Rule`: a recipe over numbered surfaces.
 * `LeanKernel.Solid.number`: a recipe over its numbered surfaces.
 
 ## Tags
 
-CSG, solid, union, intersection, difference
+CSG, solid, union, intersection, difference, note
 -/
 
 namespace LeanKernel
@@ -68,6 +73,50 @@ def Surf.proper (s : Surf) : Bool :=
     | .spun _ a _ => !a.isZero
     | .lathe _ a _ v w _ => !a.isZero && !(v.1 * w.2 - v.2 * w.1).isZero) && s.varies
 
+/-! ### Exactness -/
+
+/-- How a value that the kernel reports was obtained, from the most exact kind to the least. -/
+inductive Exactness where
+  /-- By exact arithmetic alone, from the numbers of the recipe. -/
+  | exact
+  /-- By exact arithmetic from numbers rounded on purpose to nearby rationals, as an angle in degrees that square roots
+  do not express is by `degrees`. It is exact for a solid near the one described. -/
+  | rounded
+  /-- With floating point in some part of it: along a curve traced in floating point, or where vertices were told apart
+  by their distance (`Tol.corner`). No bound on its error is known. -/
+  | approximate
+deriving BEq, DecidableEq, Repr, Inhabited
+
+instance : ToString Exactness := ⟨fun | .exact => "exact" | .rounded => "rounded" | .approximate => "approximate"⟩
+
+/-- `a.min b` is the less exact of `a` and `b`, which is how exact a value obtained from both is. -/
+def Exactness.min : Exactness → Exactness → Exactness
+  | .approximate, _ | _, .approximate => .approximate
+  | .rounded, _ | _, .rounded => .rounded
+  | .exact, .exact => .exact
+
+/-- `a ≤ b` holds when `a` is no more exact than `b`, that is when `a.min b` is `a`. So
+`approximate < rounded < exact`. -/
+instance : LE Exactness := ⟨fun a b => a.min b = a⟩
+
+/-- `a < b` holds when `a` is less exact than `b`. -/
+instance : LT Exactness := ⟨fun a b => a ≤ b ∧ ¬b ≤ a⟩
+
+instance (a b : Exactness) : Decidable (a ≤ b) := inferInstanceAs (Decidable (a.min b = a))
+
+instance (a b : Exactness) : Decidable (a < b) := inferInstanceAs (Decidable (a ≤ b ∧ ¬b ≤ a))
+
+/-! ### Notes -/
+
+/-- A note on a part of a recipe. It changes no point of the part: it says how exact the part's numbers are, and gives
+the part names. The boundary of a recipe and its report are no more exact than the mark of any note in it. -/
+structure Note where
+  /-- How the numbers of the part were obtained. -/
+  mark : Exactness := .exact
+  /-- Names given to the part, as a user wrote them. -/
+  tags : List String := []
+deriving BEq, DecidableEq, Repr, Inhabited
+
 inductive Solid where
   /-- The points inside every surface, or outside those marked `true`. The box contains all of it. -/
   | prim (sides : List (Surf × Bool)) (box : Option Box)
@@ -76,6 +125,8 @@ inductive Solid where
   | diff (a b : Solid)
   /-- What was requested is not a solid, and `why` gives the reason. Nothing built from it is a solid either. -/
   | refused (why : Refusal)
+  /-- The solid `s` with the note `n` on it. It has the points of `s`. -/
+  | note (n : Note) (s : Solid)
 deriving Repr, Inhabited
 
 namespace Solid
@@ -91,12 +142,43 @@ def holds : Solid → P3 → Bool
   | inter a b, p => a.holds p && b.holds p
   | diff a b, p => a.holds p && !b.holds p
   | refused _, _ => false
+  | note _ s, p => s.holds p
 
 /-- `surfsOf s` lists the surfaces that the recipe `s` is made of. -/
 def surfsOf : Solid → List Surf
   | prim sides _ => sides.map (·.1)
   | union a b | inter a b | diff a b => surfsOf a ++ surfsOf b
   | refused _ => []
+  | note _ s => surfsOf s
+
+/-- `s.exactness` is the least mark of the notes in the recipe `s`, and `exact` where it has none. Every note counts,
+also one on a part that turns out not to matter. -/
+def exactness : Solid → Exactness
+  | prim .. | refused _ => .exact
+  | union a b | inter a b | diff a b => a.exactness.min b.exactness
+  | note n s => n.mark.min s.exactness
+
+/-- `s.bare` is the recipe `s` without its notes. It has the same points. -/
+def bare : Solid → Solid
+  | prim sides box => prim sides box
+  | union a b => union a.bare b.bare
+  | inter a b => inter a.bare b.bare
+  | diff a b => diff a.bare b.bare
+  | refused why => refused why
+  | note _ s => s.bare
+
+/-- `s.peeled` is the notes around the recipe `s`, the outermost first, and what they are around. -/
+def peeled : Solid → List Note × Solid
+  | note n s => let (l, t) := s.peeled; (n :: l, t)
+  | s => ([], s)
+
+/-- `s.noted l` is the recipe `s` with the notes `l` around it, the first outermost. So `t.noted t.peeled.1` puts back
+the notes that `peeled` takes off. -/
+def noted (s : Solid) (l : List Note) : Solid := l.foldr note s
+
+/-- `r.markedAs s` is the recipe `r`, built from numbers read out of the recipe `s`, with a note of the mark of `s`
+around it where that is not `exact`. -/
+def markedAs (r s : Solid) : Solid := if s.exactness == .exact then r else note { mark := s.exactness } r
 
 /-! ### Placing -/
 
@@ -108,6 +190,7 @@ def mapped (f : Surf → Res (Surf × Bool)) (g : Box → Box) : Solid → Res S
   | inter a b => do return inter (← a.mapped f g) (← b.mapped f g)
   | diff a b => do return diff (← a.mapped f g) (← b.mapped f g)
   | refused why => throwThe Refusal why
+  | note n s => do return note n (← s.mapped f g)
 
 /-- `V3.way i j k v` is `x·i + y·j + z·k`, where `v` is `(x, y, z)`. -/
 def _root_.LeanKernel.V3.way {α : Type} [Arith α] (i j k v : V3 α) : V3 α := i.smul v.x + j.smul v.y + k.smul v.z
@@ -174,12 +257,14 @@ def extent : Solid → Option Box
   | .inter a b => a.extent <|> b.extent
   | .diff a _ => a.extent
   | .refused _ => none
+  | .note _ s => s.extent
 
 /-- The boxes of those of its parts that have one. They indicate the scale of the object, and may not contain it. -/
 def boxes : Solid → List Box
   | .prim _ b => b.toList
   | .union a b | .inter a b | .diff a b => a.boxes ++ b.boxes
   | .refused _ => []
+  | .note _ s => s.boxes
 
 /-- `s.no` is the reason why `s` is not a solid, if any part of it was refused or is bounded by a surface that is not
 proper (`Surf.proper`). -/
@@ -188,6 +273,7 @@ def no : Solid → Option Refusal
     ⟨.invalid, s!"{s.told} whose numbers are not those of a surface of its kind", [.surf s]⟩
   | .union a b | .inter a b | .diff a b => a.no <|> b.no
   | .refused why => some why
+  | .note _ s => s.no
 
 end Solid
 
@@ -234,6 +320,7 @@ def Solid.place : Solid → Option Place
   | .inter a b => do (← a.place).meet (← b.place)
   | .diff a _ => a.place
   | .refused _ => none
+  | .note _ s => s.place
 
 /-- `s.number limit tab` is the recipe `s` over its numbered surfaces. Outside `limit` nothing matters. A part
 intersected with another matters only inside the other, and a part subtracted only inside what it is subtracted
@@ -255,5 +342,6 @@ def Solid.number (limit : Option Place) (tab : Table) : Solid → Table × Rule
     let (tab, y) := b.number (do (← limit).meet (← a.place)) tab
     (tab, .but x y)
   | .refused _ => (tab, .all [])
+  | .note _ s => s.number limit tab
 
 end LeanKernel

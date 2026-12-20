@@ -78,13 +78,14 @@ def Surf.points (s : Surf) : Set Space := {p | s.sideAt (coords p) ≤ 0}
 
 /-- The point set of a recipe. A surface gives the points inside it or on it, or, where it is
 marked `true`, the points strictly outside it. Union, intersection and difference are those of
-sets. A refused part has no points. -/
+sets. A refused part has no points. A note changes no point. -/
 def Solid.points : Solid → Set Space
   | .prim sides _ => {p | ∀ s ∈ sides, if s.2 then p ∉ s.1.points else p ∈ s.1.points}
   | .union a b => a.points ∪ b.points
   | .inter a b => a.points ∩ b.points
   | .diff a b => a.points \ b.points
   | .refused _ => ∅
+  | .note _ s => s.points
 
 /-- The regularized point set of a recipe: the closure of the interior of its point set. It is a
 closed set, and it leaves out every part of the point set that has no volume beside it, such as the
@@ -97,6 +98,7 @@ def Solid.flipped : Solid → List Surf
   | .prim sides _ => (sides.filter (·.2)).map (·.1)
   | .union a b | .inter a b | .diff a b => a.flipped ++ b.flipped
   | .refused _ => []
+  | .note _ s => s.flipped
 
 /-- A surface is proper when the numbers that define it give a surface of its kind:
 
@@ -163,6 +165,7 @@ theorem Solid.points_eq_preimage_body (s : Solid) :
   | inter a b iha ihb => simp only [Solid.points, Solid.body, iha, ihb, Set.preimage_inter]
   | diff a b iha ihb => simp only [Solid.points, Solid.body, iha, ihb, Set.preimage_sdiff]
   | refused why => rfl
+  | note n s ih => exact ih
 
 /-- The point set of a recipe is a Borel set. -/
 theorem Solid.measurableSet_points (s : Solid) : MeasurableSet s.points := by

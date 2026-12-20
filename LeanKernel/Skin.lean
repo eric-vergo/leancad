@@ -435,8 +435,9 @@ def grownRod (sides : List (Surf × Bool)) (t : Surd) : Res (Option Solid) := do
 
 /-- The set of points within `t` of the solid `s`. -/
 def grown (s : Solid) (t : Surd) : Res Solid := do
-  if let prim sides _ := s then
-    if let some x ← grownRod sides t then return x
+  -- The notes around a rod do not hide it, and stay around what it grows into.
+  if let (notes, prim sides _) := s.peeled then
+    if let some x ← grownRod sides t then return x.noted notes
   return unions (s :: (← near (← Brep.make s) t false fun _ => true))
 
 /-- The set of points of the solid `s` at least `t` from its outside. -/
@@ -456,7 +457,8 @@ def shrunk (s : Solid) (t : Surd) : Res Solid := do
       match ← each a, ← each b with
       | some a, some b => return some (a ∩ b)
       | _, _ => return none
-    | _ => return none
+    | note n s => do return (← each s).map (note n)
+    | union .. | diff .. | refused _ => return none
   if let some x ← each s then return x
   return cuts s (← near (← Brep.make s) t true fun _ => true)
 

@@ -31,6 +31,7 @@ theorem surfs_fit {s : Solid} (h : s.Fit) : ∀ f ∈ s.surfsOf, f.Fit := by
     simp only [Solid.surfsOf, List.mem_append] at hf
     exact hf.elim (iha h.1 f) (ihb h.2 f)
   | refused => intro f hf; simp [Solid.surfsOf] at hf
+  | note n s ih => exact ih h
 
 theorem lin_fit {f : Surf} (hf : f.Fit) {x : P3} (hx : x.Fit) :
     (lin f x).Fit ∧ (lin f x).val = LeanKernel.lin f (pt x) := by
@@ -121,6 +122,7 @@ theorem verdict_iff {s : Solid} {σ : Surf → ℤ} {τ : Surf → SignType} (h 
     simp only [verdict, Solid.verdict, Bool.and_eq_true, Bool.not_eq_true', ← Bool.not_eq_true,
       iha fun f hf => h f (.inl hf), ihb fun f hf => h f (.inr hf)]
   | refused => simp [verdict, Solid.verdict]
+  | note n s ih => exact ih h
 
 theorem zero_iff {v : P3} (h : v.Fit) : zero v = true ↔ pt v = 0 := by
   simp only [zero, Bool.and_eq_true, Surd.isZero_spec h.1, Surd.isZero_spec h.2.1, Surd.isZero_spec h.2.2]

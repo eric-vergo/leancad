@@ -778,6 +778,7 @@ def sharply (t : Surd) (still : Surf → Bool) : Solid → Res Solid
   | diff a b => do return diff (← a.sharply t still) (← b.sharply (-t) still)
   | union _ _ => refuse .unsupported "a union's faces are not moved one part at a time"
   | refused why => throwThe Refusal why
+  | note n s => do return note n (← s.sharply t still)
 
 /-- `s.shell t opening` is the solid `s` minus everything more than `t` inside its faces. The faces on the surfaces
 for which `opening` holds are left out, and they become the rim of the wall. -/
@@ -838,6 +839,7 @@ def verdict : Solid → (Surf → Int) → Bool
   | .inter a b, σ => verdict a σ && verdict b σ
   | .diff a b, σ => verdict a σ && !verdict b σ
   | .refused _, _ => false
+  | .note _ s, σ => verdict s σ
 
 /-- Whether a vector is zero. -/
 def zero (v : P3) : Bool := v.x.isZero && v.y.isZero && v.z.isZero
