@@ -111,9 +111,10 @@ def volumes (merge : Bool) : Res (List String) := do
 
 A part of a recipe can carry a note: `Solid.note n s` is the solid `s` with the note `n` on it, as Lean's
 `Expr.mdata` carries data on a term that the term's meaning ignores. A note (`Note`) has a mark, `mark : Exactness`,
-`exact` unless given, and tags, `tags : List String`, empty unless given. The kernel sets a mark only through
-`Solid.withMark`, where an operation reads a boundary or takes an `Angle` (section "Where it is not exact"); tags name
-parts (section "Tags").
+`exact` unless given, and tags, `tags : List String`, empty unless given. An operation that reads a boundary or
+takes an `Angle` marks what it makes with `Solid.withMark` (section "Where it is not exact"), and one that builds a
+part from numbers it reads through notes passes their marks on with `Solid.markedAs` (below); tags name parts
+(section "Tags").
 
 ```lean
 import LeanKernel
@@ -510,8 +511,8 @@ lies at a rational place along the curve it is found on, and otherwise the refus
 One input is rounded: an angle in degrees whose cosine and sine `degrees` does not write with square roots. Whole
 multiples of 3°, and such angles halved any number of times, are exact (`rooted`). Some other angles, such as 360°/17,
 have a cosine and sine written with square roots too, but `degrees` does not find them. Any other angle, such as 20° or
-50°, is replaced by the simplest rotation within 10⁻¹⁶ whose cosine and sine are both rational (`degrees`). Everything after that is exact for the rounded angle, and the
-formulas in `BrepBench/` use the same rounding.
+50°, is replaced by the simplest rotation within 10⁻¹⁶ whose cosine and sine are both rational (`degrees`). Everything
+after that is exact for the rounded angle, and the formulas in `BrepBench/` use the same rounding.
 
 Each report says how its measures were obtained from the recipe (`Report.exactness`, which is `Brep.exactness`). The
 mark is about the closed forms of the volume and the area, and the counts of faces, edges and vertices; decimals
@@ -561,8 +562,8 @@ mark as `exactness`.
 
 An operation that builds its recipe from the boundary of another solid, such as a chamfer, a round, a draft, a shell, an
 offset, an edit of faces, or `Solid.unite` where it keeps solids apart, goes by that boundary as found, and marks what it
-makes no more exact than each boundary it read (`Solid.withMark`). Where each is exact, it makes the recipe it made
-before any mark. A part that `boxed` bounds with a box from an approximate boundary can reach past that box, and it is
+makes no more exact than each boundary it read (`Solid.withMark`). Where each is exact, what it makes carries no mark
+of its own. A part that `boxed` bounds with a box from an approximate boundary can reach past that box, and it is
 marked so.
 
 ### The floating-point tracer and the tested path
