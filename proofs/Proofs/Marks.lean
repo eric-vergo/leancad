@@ -16,8 +16,9 @@ makes is no more exact than that boundary.
 * `LeanKernel.Spec.markLowers`: it can only lower the least mark of a recipe, and it drops no note.
 * `LeanKernel.Spec.markReport`: a report of a recipe marked so is no more exact than the mark.
 * `LeanKernel.Spec.angleOfDegrees`: an `Angle` from degrees is `rounded` exactly where `degreesExactness` says so.
-* `LeanKernel.Spec.angleMarks`, `LeanKernel.Spec.bevelAngleMark`: what an operation makes from an `Angle` is no more
-  exact than the angle.
+* `LeanKernel.Spec.angleMarks`, `LeanKernel.Spec.bevelAngleMark`, `LeanKernel.Spec.bevelledEachAngleMark`,
+  `LeanKernel.Spec.bevelledToAngleMark`, `LeanKernel.Spec.blendedAngleMark`: what an operation makes from an `Angle`
+  is no more exact than the angle.
 * `LeanKernel.Spec.bevelledEachMark` and the statements after it: what an operation makes from the boundary of a solid
   is no more exact than that boundary, one statement for each operation.
 
@@ -69,6 +70,24 @@ def bevelAngleMark : Prop := ∀ (s t : Solid) (b : Brep) pick first (d : Surd) 
   Brep.make s = .ok b → Solid.corners' b pick first = .ok (c :: l) → s.bevelled pick first (.angled d a) = .ok t →
     t.exactness ≤ a.mark
 
+/-- Chamfers, each by its own bevel, are no more exact than the angle of any of those bevels given by an `Angle` that
+chamfers an edge. -/
+def bevelledEachAngleMark : Prop := ∀ (s t : Solid) (b : Brep) bevels pick first (d : Surd) (a : Angle)
+    (c : Solid.Corner) l,
+  Brep.make s = .ok b → (.angled d a, pick) ∈ bevels → Solid.corners' b pick first = .ok (c :: l) →
+    s.bevelledEach bevels first = .ok t → t.exactness ≤ a.mark
+
+/-- A chamfer that grows along its edges, by a bevel at an `Angle` at each end, is no more exact than the angle where
+it chamfers an edge. -/
+def bevelledToAngleMark : Prop := ∀ (s t : Solid) (b : Brep) pick first (d : Surd) (a : Angle) (c : Solid.Corner) l,
+  Brep.make s = .ok b → Solid.corners' b pick first = .ok (c :: l) →
+    s.bevelledTo pick first (fun _ => .angled d a) = .ok t → t.exactness ≤ a.mark
+
+/-- A blend by a bevel at an `Angle` that shapes an edge is no more exact than the angle. -/
+def blendedAngleMark : Prop := ∀ (s t : Solid) (b : Brep) pick first (d : Surd) (a : Angle) w2 (c : Solid.Corner) l,
+  Brep.make s = .ok b → Solid.corners' b pick first = .ok (c :: l) → s.blended pick first (.angled d a) w2 = .ok t →
+    t.exactness ≤ a.mark
+
 /-- Chamfers, each by its own bevel, are no more exact than the boundary they are found on. -/
 def bevelledEachMark : Prop := ∀ (s t : Solid) (b : Brep) bevels first,
   Brep.make s = .ok b → s.bevelledEach bevels first = .ok t → t.exactness ≤ b.exactness
@@ -101,6 +120,10 @@ def easedMark : Prop := ∀ (s t : Solid) (b : Brep) pick r,
 /-- An edit of faces is no more exact than the boundary of the solid it edits. -/
 def editedMark : Prop := ∀ (s t : Solid) (b : Brep) change,
   Brep.make s = .ok b → s.edited change = .ok t → t.exactness ≤ b.exactness
+
+/-- The parts that an edit of faces makes from a given boundary are no more exact than it. -/
+def editedByMark : Prop := ∀ (b : Brep) change all named (t : Solid),
+  Solid.edited.editedBy b change all named = .ok t → t.exactness ≤ b.exactness
 
 /-- A draft is no more exact than the boundary of the solid it drafts. -/
 def draftedMark : Prop := ∀ (s t : Solid) (b : Brep) pick pull level cos sin,
@@ -153,9 +176,14 @@ It is stated without a proof, for the reason `Spec.openedMark` gives. -/
 def filledMark : Prop := ∀ (s u : Solid) (b : Brep) r,
   Brep.make s = .ok b → s.filled r = .ok u → u.exactness ≤ b.exactness
 
-/-- A part with a box from its own boundary is no more exact than a boundary it builds of some of its sides. -/
-def boxedMark : Prop := ∀ (sides : List (Surf × Bool)) (t : Solid),
-  Solid.boxed sides = .ok t → ∃ l box b, l ⊆ sides ∧ Brep.make (.prim l box) = .ok b ∧ t.exactness ≤ b.exactness
+/-- A part with a box from its own boundary is no more exact than each boundary it builds: that of its planar sides
+alone, and, unless those alone give it a box, that of all its sides within the box of the first. -/
+def boxedMark : Prop := ∀ (sides : List (Surf × Bool)) (t : Solid), Solid.boxed sides = .ok t →
+  let flat := Brep.make (.prim (Solid.planarSides sides) none)
+  let outer := flat.toOption.bind Brep.extent
+  (∀ b, flat = .ok b → t.exactness ≤ b.exactness) ∧
+    (∀ b, ¬((Solid.planarSides sides).length = sides.length ∧ outer.isSome) → Brep.make (.prim sides outer) = .ok b →
+      t.exactness ≤ b.exactness)
 
 /-- A part offset with sharp edges is no more exact than its boundary. -/
 def sharplyMark : Prop := ∀ (sides : List (Surf × Bool)) box (b : Brep) (u : Solid) t still,
@@ -383,23 +411,6 @@ theorem Spec.thickenedMark_holds : Spec.thickenedMark := fun sh u b out in_ shar
   simp only [Solid.Sheet.thickened, h1, ok_bind] at h
   peel h
   exact ok_withMark h
-
-private theorem toOption_eq_some {ε α : Type} {e : Except ε α} {a : α} (h : e.toOption = some a) : e = .ok a := by
-  cases e <;> simp_all [Except.toOption]
-
-theorem Spec.boxedMark_holds : Spec.boxedMark := fun sides t h => by
-  unfold Solid.boxed at h
-  dsimp only at h
-  split at h
-  · rename_i hc
-    obtain ⟨-, hs⟩ := Bool.and_eq_true_iff.1 hc
-    obtain ⟨box, hbox⟩ := Option.isSome_iff_exists.1 hs
-    obtain ⟨c, hc', -⟩ := Option.bind_eq_some_iff.1 hbox
-    refine ⟨_, _, c, fun _ hx => List.mem_of_mem_filter hx, toOption_eq_some hc', ?_⟩
-    simp only [hc', Option.map_some, Option.getD_some] at h
-    exact ok_withMark h
-  · peel h
-    exact ⟨_, _, _, List.Subset.refl _, ‹_›, Exactness.le_trans (ok_withMark h) (Exactness.min_le_right _ _)⟩
 
 theorem Spec.sharplyMark_holds : Spec.sharplyMark := fun sides box b u t still h1 h => by
   simp only [Solid.sharply, h1, Except.toOption, Option.map, Option.getD] at h
