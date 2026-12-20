@@ -374,13 +374,17 @@ def boundedAbove (f : P3) (rows : List (P3 × Surd)) : Bool :=
   !feasible rows || !feasible ((-f, -1) :: rows.map fun (n, _) => (n, 0))
 
 /-- `closedBy sides` holds where one of `sides` keeps the inside of a ball, an ellipsoid, a torus, a quadric that closes
-(`ρ² ≤ p + q h + s h²` with `s` below zero) or an ellipse turned about an axis. -/
+(`ρ² ≤ p + q h + s h²` with `s` below zero), an ellipse turned about an axis, the points near a flat elliptical plate,
+or a surface at a distance from an ellipsoid whose three semi-axes span space. -/
 def closedBy (sides : List (Surf × Bool)) : Bool :=
   sides.any fun (s, flip) => !flip && match s with
     | .sphere .. | .egg .. | .torus .. => true
     | .quad _ _ _ _ k => k.sign < 0
     -- The inside of a turned conic is where the conic is not positive at the distance from the axis and the height.
     | .spun _ _ q => q.xx.sign > 0 && (4 * q.xx * q.yy - q.xy * q.xy).sign > 0
+    | .plate .. => true
+    -- Inside, the three coordinates along its semi-axes are bounded, and so is a point where they span space.
+    | .husk _ u v w _ _ => !v.isZero && !(u.dot (v.cross w)).isZero
     | _ => false
 
 /-- `halvesOf sides` is the half-spaces `n · x ≤ d` of the planes among `sides`, each turned about where it is marked

@@ -433,6 +433,12 @@ def oneShort : List (String × Res (List (Surf × Bool))) :=
 def spindle : Res (Surf × Bool) := turnedCubic (0, 0) (5, 2) (5, 8) (0, 10) (at_ 0 0 0) (at_ 0 0 1) (at_ 1 0 5)
 def domeCubic : Res (Surf × Bool) := turnedCubic (9, 0) (12, 4) (9, 10) (0, 10) (at_ 0 0 0) (at_ 0 0 1) (at_ 0 0 5)
 
+/-- A plate of radius 2 grown by 1, the unit ball grown by a half as a spheroid's parallel, and a spheroid of semi-axes
+2, 2 and 1 grown by 1, as `boxed` makes them. -/
+def plateBoxed : Res Solid := boxed [(.plate (at_ 0 0 0) (at_ 2 0 0) (at_ 0 2 0) (1 / 2), false)]
+def huskBall : Res Solid := boxed [(.husk (at_ 0 0 0) (at_ 1 0 0) (at_ 0 1 0) (at_ 0 0 1) false (1 / 2), false)]
+def huskBoxed : Res Solid := boxed [(.husk (at_ 0 0 0) (at_ 2 0 0) (at_ 0 2 0) (at_ 0 0 1) false (1 / 2), false)]
+
 /-- Volumes worked out by hand. -/
 def handChecks : List (String × Res Solid × Val) :=
   let leaning : Solid := prim [(.cyl (vec 0 0 0) (vec 0 0 1) 9, false), (.plane (vec (-1) 0 (-1)) 10, false), (.plane (vec (-1) 0 1) 0, false)]
@@ -724,10 +730,16 @@ def handChecks : List (String × Res Solid × Val) :=
    ("a paraboloid with its top moved down, edited", (quadric 0 1 0 0 2).edited (moveTop 1), n (1 / 2) * π),
    ("a hyperboloid with its top moved down, edited", (quadric 1 0 1 (-1) 1).edited (moveTop 0), n (4 / 3) * π),
    ("a paraboloid below z = 1, boxed", paraboloidBoxed, n (1 / 2) * π),
+   -- A plate and a spheroid's parallel close by themselves. By Steiner's formula, the solid within `r` of a convex one
+   -- is `V + S r + M r² + 4/3 π r³`.
+   ("a plate of radius 2 grown by 1, boxed", plateBoxed, n (28 / 3) * π + n 2 * π * π),
    ("the unit ball grown by a half as a spheroid's parallel, with a box given",
      .ok (prim [(.husk (at_ 0 0 0) (at_ 1 0 0) (at_ 0 1 0) (at_ 0 0 1) false (1 / 2), false)]
        (some ⟨(-2, -2, -2), (2, 2, 2)⟩)),
-     n (9 / 2) * π)]
+     n (9 / 2) * π),
+   ("the unit ball grown by a half as a spheroid's parallel, boxed", huskBall, n (9 / 2) * π),
+   ("a spheroid of semi-axes 2, 2 and 1 grown by 1, boxed", huskBoxed,
+     n (50 / 3) * π + n (8 / 9) * Val.ofSurd (root 3) * π * π + n (4 / 3) * Val.ofSurd (root 3) * π * Val.acosh 2)]
 
 /-! ### How exact the measures are -/
 
@@ -1208,7 +1220,7 @@ def kindChecks : List (String × Bool) :=
 /-- Boxes that `boxed` gives parts that have an end: the unit cube's exact, the others' those of their boundaries,
 wider by `2⁻¹⁰⁰` where a radius is a square root; and none to a part without end, and whether parts are shown to have
 an end. Turned cubics that close over their axis are refused. Each condition of `Solid.endsWithin` is needed for one of
-the parts `oneShort`, which meet the others. -/
+the parts `oneShort`, which meet the others. Parts that the test does not show to have an end are refused. -/
 def boxChecks : List (String × Bool) :=
   let w : Rat := 1 + 1 / 2 ^ 100
   let boxesOf := fun (s : Res Solid) => s.toOption.map Solid.boxes
@@ -1226,13 +1238,24 @@ def boxChecks : List (String × Bool) :=
    ("a paraboloid cut where it opens has no box", paraboloidOpen.toOption.any (·.boxes.isEmpty)),
    ("a quarter of the spire is shown to have an end between both its planes, and not between one",
      (spireQuarter true).toOption.any (·.bounded) && (spireQuarter false).toOption.any fun s => !s.bounded),
+   ("a plate grown and a spheroid's parallel get the boxes of their boundaries",
+     [plateBoxed, huskBall, huskBoxed].all fun s => s.toOption.any (!·.boxes.isEmpty)),
    -- The boundary of a turned cubic that closes over its axis has no edge on it, and its face is not measured.
    ("a spindle, alone, refused as not supported", refused .unsupported (do boxed [← spindle])),
    ("the cubic of the dome of the bench, alone, refused as not supported", refused .unsupported (do boxed [← domeCubic])),
    ("the cubic of the dome of the bench below the plane on its top, refused as not supported",
      refused .unsupported (do boxed ((← domeCubic) :: planeSides [(0, 0, 1, 10)]))),
    ("a block and a spindle apart from it, refused as not supported",
-     refused .unsupported (do return b 20 20 20 21 21 21 ∪ (← boxed [← spindle])))] ++
+     refused .unsupported (do return b 20 20 20 21 21 21 ∪ (← boxed [← spindle]))),
+   -- These parts have an end, but the test does not show it, so they are refused.
+   ("a double cone between z = 0 and z = 1 is not shown to have an end",
+     refused .unclosed (boxed ((.horn (at_ 0 0 0) (at_ 1 0 0) (at_ 0 1 0) (at_ 0 0 1), false) ::
+       planeSides [(0, 0, -1, 0), (0, 0, 1, 1)]))),
+   ("a parabolic cylinder between three planes is not shown to have an end",
+     refused .unclosed (boxed ((.trough (at_ 0 0 0) (at_ 1 0 0) (at_ 0 0 1), false) ::
+       planeSides [(0, 0, 1, 1), (0, -1, 0, 0), (0, 1, 0, 1)]))),
+   ("a cone that two half-spaces cut off only together is not shown to have an end",
+     refused .unclosed (boxed ((.cone (at_ 0 0 0) (at_ 0 0 1) 1, false) :: planeSides [(1, 0, 1, 1), (-1, 0, 1, 1)])))] ++
   oneShort.map fun (name, s) => (s!"{name} is not shown to have an end, gets no box, and is refused as without end",
     s.toOption.any fun s => !Solid.boundedBy s && (boxed s).toOption.any (·.boxes.isEmpty) &&
       (refusalOf (report (prim s none))).any (·.kind == .unclosed))

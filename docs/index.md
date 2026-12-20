@@ -730,13 +730,15 @@ The kernel refuses:
   plane. The refusal is `invalid`, about the points that the hull was given.
 * A recipe without end: one that the kernel's test of an end (`Solid.bounded`) does not pass. The refusal is
   `unclosed`, about the surfaces of the parts that have no end. A part with a box counts as having one. Of a part
-  without a box the test reads the sides: the inside of a ball, an ellipsoid, a torus, a quadric that closes or an
-  ellipse turned about an axis; cylinders, circular or elliptic, or a surface at a distance from an elliptic one, along
+  without a box the test reads the sides: the inside of a ball, an ellipsoid, a torus, a quadric that closes, an
+  ellipse turned about an axis, the points near a flat elliptical plate, or a surface at a distance from an ellipsoid;
+  cylinders, circular or elliptic, or a surface at a distance from an elliptic one, along
   two axes that are not parallel, or along one and cut both ways along it by half-spaces; the inside of a cone, a
   quadric, a cubic cylinder or a turned cubic where half-spaces cut it off (`endsWithin`, whose docstring gives the
   reason for each); and half-spaces, by Fourier–Motzkin elimination, which decides exactly whether they bound a region.
   Other surfaces, and the outsides of surfaces other than planes, are not read, so a part without a box that only they
-  bound is refused although it has an end. A union has an end where both its parts do, an intersection where either
+  bound is refused although it has an end, as not shown to have one: so are a double cone between two planes, a
+  parabolic cylinder between three planes, and a cone that two half-spaces cut off only together. A union has an end where both its parts do, an intersection where either
   part does or their sides together give one, and a difference where what it takes from does. Half-spaces that no point
   is in all of have an end, and so does the union of no solids: both are measured as nothing. `Brep.make` refuses such a
   recipe, and so `report`, `unite`, STEP files and each operation that reads a recipe's boundary; the parts the kernel
