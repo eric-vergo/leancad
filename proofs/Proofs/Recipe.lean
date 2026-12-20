@@ -42,9 +42,8 @@ none. It proves the same for their sectors, unions, intersections and difference
 or `turned`, use `Solid.placed_boxed` and the theorems beside it in `Proofs/Boxes.lean`.
 
 It also proves it for the hull of points that are written out and are not all in one plane (`hull`, `slidHull`),
-and for an outline that is written out and is extruded or revolved (`extrude`, `revolve`). For these the proof
-checker runs the kernel: on the points of a hull, and on the convex parts of an outline, none of which may be on one
-line. A revolved outline must have no point behind the axis. -/
+and for an outline that is written out and is extruded or revolved (`extrude`, `revolve`). For a hull the proof
+checker runs the kernel on its points. -/
 macro "boxed" : tactic => `(tactic| repeat' first
   | exact Solid.block_boxed (by fit) (by fit) | exact Solid.ball_boxed (by fit) (by fit)
   | exact Solid.cylinder_boxed (by fit) (by fit) (by fit) | exact Solid.ring_boxed (by fit) (by fit) (by fit) (by fit)
@@ -53,8 +52,8 @@ macro "boxed" : tactic => `(tactic| repeat' first
   | exact Solid.halfSpace_boxed _ _ | exact Solid.parabolic_boxed _ _ _ | apply Solid.sector_boxed
   | exact Spec.slidHullBoxed_holds _ _ (by fit) (by fit) (by decide +kernel)
   | exact Solid.hull_boxed (by fit) (by decide +kernel)
-  | exact Solid.extrude_boxed (by fit) (by fit) (by fit) (by decide +kernel)
-  | exact Solid.revolve_boxed_of_sign (by fit) (by decide +kernel) (by decide +kernel)
+  | exact Solid.extrude_boxed (by fit) (by fit) (by fit)
+  | exact Solid.revolve_boxed (by fit)
   | refine ⟨?_, ?_⟩)
 
 /-- A solid's volume lies between two numbers whenever the kernel's own bounds, evaluated by the proof checker with `n`

@@ -115,8 +115,8 @@ def Solid.flipped : Solid → List Surf
   have two vectors that are linearly independent;
 * an oblique cone (`horn`) and a saddle have three vectors that are linearly independent;
 * an ellipsoid (`egg`) has three vectors that are not zero and are mutually perpendicular, its
-  semi-axes. The kernel's own test (`Surf.proper`) asks only that they are linearly independent,
-  and the kernel measures an ellipsoid as one with perpendicular semi-axes.
+  semi-axes. The kernel's own test (`Surf.proper`) asks that they are linearly independent and
+  mutually perpendicular, and the kernel measures an ellipsoid as one with perpendicular semi-axes.
 
 The condition is stated for these twelve kinds only: no surface of another kind is proper. The
 side of a point from an offset ellipsoid (`husk`), a plate, an eave or a bead is read from the

@@ -30,6 +30,8 @@ Booleans, placement, offsets, edge and face features, and queries.
 
 * `Spec.extrudePath`: an outline of lines, arcs and conics, extruded.
 * `Spec.revolvePath`: such an outline in `(ρ, z)`, turned a full turn about the z axis.
+* `Spec.extrudeSimple`, `Spec.revolveSimple`, `Spec.extrudePathSimple`, `Spec.revolvePathSimple`: an outline these
+  accept is simple, read as the kernel reads it.
 
 ## Booleans
 
@@ -169,6 +171,34 @@ def Simple (start : Solid.P2) (legs : List Solid.Leg) : Prop :=
 def region (start : Solid.P2) (legs : List Solid.Leg) : Set (ℝ × ℝ) :=
   let curve := ⋃ P ∈ pieces start legs, P
   closure {x | x ∉ curve ∧ Bornology.IsBounded (connectedComponentIn curveᶜ x)}
+
+/-- The numbers of a leg are fit: its point, and its centre, or its pole and weight. -/
+def legFit : Solid.Leg → Prop
+  | .to b => b.1.Fit ∧ b.2.Fit
+  | .arc c _ b => c.1.Fit ∧ c.2.Fit ∧ b.1.Fit ∧ b.2.Fit
+  | .bend p w2 b => p.1.Fit ∧ p.2.Fit ∧ w2.Fit ∧ b.1.Fit ∧ b.2.Fit
+
+/-- An outline that `extrudePath` accepts is simple, read as the kernel reads it (`Solid.Leg.pieces`): with each
+straight leg of no length left out, and a straight leg back to its start added where it stops elsewhere. -/
+def extrudePathSimple : Prop := ∀ (start : Solid.P2) (legs : List Solid.Leg) (lo hi : Surd), start.1.Fit →
+  start.2.Fit → (∀ l ∈ legs, legFit l) → (Solid.extrudePath start legs lo hi).no = none →
+  Simple start ((Solid.Leg.pieces start legs).map Prod.snd)
+
+/-- An outline that `revolvePath` accepts is simple, read as the kernel reads it (`Solid.Leg.pieces`). -/
+def revolvePathSimple : Prop := ∀ (start : Solid.P2) (legs : List Solid.Leg) (s : Solid), start.1.Fit →
+  start.2.Fit → (∀ l ∈ legs, legFit l) → Solid.revolvePath start legs = .ok s → s.no = none →
+  Simple start ((Solid.Leg.pieces start legs).map Prod.snd)
+
+/-- An outline of points that `extrude` accepts is simple, read as the kernel reads it (`Solid.tidied`): with each
+point that repeats the one before it left out, and its last point joined to its first. -/
+def extrudeSimple : Prop := ∀ (outline : List Solid.P2) (lo hi : Surd) (p : Solid.P2) (rest : List Solid.P2),
+  (∀ q ∈ outline, q.1.Fit ∧ q.2.Fit) → (Solid.extrude outline lo hi).no = none → Solid.tidied outline = p :: rest →
+  Simple p (rest.map .to ++ [.to p])
+
+/-- An outline of points that `revolve` accepts is simple, read as the kernel reads it (`Solid.tidied`). -/
+def revolveSimple : Prop := ∀ (outline : List Solid.P2) (p : Solid.P2) (rest : List Solid.P2),
+  (∀ q ∈ outline, q.1.Fit ∧ q.2.Fit) → (Solid.revolve outline).no = none → Solid.tidied outline = p :: rest →
+  Simple p (rest.map .to ++ [.to p])
 
 /-! ### Profiles -/
 

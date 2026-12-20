@@ -6,7 +6,8 @@ import Proofs.Specs
 The kernel splits an outline into parts before it extrudes or revolves it (`Solid.convexParts`). In this file we
 prove what the boxes of those constructors need of a part: it passes the kernel's test that each of its points is on
 the left of each of its sides, or on it, and its numbers are fit. We do not prove here that the parts fill the
-outline, or that a part has three points that are not on one line.
+outline. A part that encloses some area, as the kernel's check of its cut asks (`Solid.cutWhole`), has three points
+that are not on one line (`exists_left_ne_zero_of_twiceArea`).
 
 We also prove the fact of plane geometry that gives a part its box. Let each point of an outline be on the left of
 each side, or on it, and let three points of it not be on one line. Then a point on the left of each side, or on it,
@@ -25,6 +26,9 @@ has a whole line on the left of each side, or on it.
 * `LeanKernel.cutIn_spec`: the two outlines of a cut have their points in each set that the cuts stay in.
 * `LeanKernel.convexParts_spec`: each part passes the test and has its points in such a set.
 * `LeanKernel.part_below`, `LeanKernel.part_in_box`: the fact of plane geometry for a part of the kernel.
+* `LeanKernel.exists_left_ne_zero_of_twiceArea`: an outline that encloses some area has three points that are not on
+  one line.
+* `LeanKernel.mem_of_mem_tidied`: the outline that the kernel reads has only points of the outline given.
 
 ## Tags
 
@@ -576,5 +580,110 @@ theorem part_in_box {part : List Solid.P2} (fit : ∀ p ∈ part, p.1.Fit ∧ p.
   have c := part_below fit conv turn hy (α := 0) (β := -1) (M := -y₀) fun p mp => by linarith [(box p mp).2.1]
   have d := part_below fit conv turn hy (α := 0) (β := 1) (M := y₁) fun p mp => by linarith [(box p mp).2.2]
   exact ⟨⟨by linarith, by linarith⟩, by linarith, by linarith⟩
+
+/-! ### Outlines that enclose some area -/
+
+/-- Along the sides of a list, the changes of a function from the first end of each side to its second add up to zero:
+each entry is where one side ends and where another starts. -/
+theorem sum_sides_sub {α : Type} (l : List α) (f : α → ℝ) :
+    ((Solid.sides l).map fun s => f s.2 - f s.1).sum = 0 := by
+  have len : (l.drop 1 ++ l.take 1).length = l.length := by cases l <;> simp
+  have perm := @List.perm_append_comm _ (l.drop 1) (l.take 1)
+  rw [List.take_append_drop] at perm
+  have sub : ∀ L : List (α × α),
+      (L.map fun s => f s.2 - f s.1).sum = ((L.map Prod.snd).map f).sum - ((L.map Prod.fst).map f).sum := by
+    intro L
+    induction L with
+    | nil => simp
+    | cons s L ih =>
+      simp only [List.map_cons, List.sum_cons, ih]
+      ring
+  rw [Solid.sides, sub, List.map_snd_zip len.le, List.map_fst_zip len.ge, (perm.map f).sum_eq, sub_self]
+
+open Spec in
+/-- The kernel's twice the signed area of an outline with fit numbers is fit, and it is the sum over the sides of the
+outline of the cross products of their ends. -/
+theorem twiceArea_spec {l : List Solid.P2} (fit : ∀ p ∈ l, p.1.Fit ∧ p.2.Fit) :
+    (Solid.twiceArea l).Fit ∧
+      (Solid.twiceArea l).val = ((Solid.sides l).map fun s => s.1.1.val * s.2.2.val - s.1.2.val * s.2.1.val).sum := by
+  have step : ∀ (L : List (Solid.P2 × Solid.P2)) (acc : Surd), acc.Fit →
+      (∀ s ∈ L, (s.1.1.Fit ∧ s.1.2.Fit) ∧ s.2.1.Fit ∧ s.2.2.Fit) →
+      (L.foldl (fun acc ((a, b) : Solid.P2 × Solid.P2) => acc + (a.1 * b.2 - a.2 * b.1)) acc).Fit ∧
+      (L.foldl (fun acc ((a, b) : Solid.P2 × Solid.P2) => acc + (a.1 * b.2 - a.2 * b.1)) acc).val =
+        acc.val + (L.map fun s => s.1.1.val * s.2.2.val - s.1.2.val * s.2.1.val).sum := by
+    intro L
+    induction L with
+    | nil => intro acc h _; exact ⟨h, by simp⟩
+    | cons s L ih =>
+      intro acc h hL
+      obtain ⟨a, b⟩ := s
+      obtain ⟨⟨a1, a2⟩, b1, b2⟩ := hL (a, b) (List.mem_cons_self ..)
+      have d := (Surd.sub_fit (Surd.mul_fit a1 b2).1 (Surd.mul_fit a2 b1).1).1
+      obtain ⟨f, v⟩ := ih _ (Surd.add_fit h d).1 fun t m => hL t (List.mem_cons_of_mem _ m)
+      refine ⟨f, ?_⟩
+      rw [List.foldl_cons, v, Surd.val_add, Surd.val_sub, Surd.val_mul a1.real b2.real, Surd.val_mul a2.real b1.real,
+        List.map_cons, List.sum_cons]
+      ring
+  have k := step (Solid.sides l) 0 (Surd.fit_ofRat 0) fun s m =>
+    ⟨fit _ (mem_of_mem_sides m).1, fit _ (mem_of_mem_sides m).2⟩
+  rw [Surd.val_nil, zero_add] at k
+  exact k
+
+open Spec in
+/-- An outline with fit numbers whose twice signed area, as the kernel finds it, is not zero has three points that are
+not on one line. -/
+theorem exists_left_ne_zero_of_twiceArea {l : List Solid.P2} (fit : ∀ p ∈ l, p.1.Fit ∧ p.2.Fit)
+    (h : (Solid.twiceArea l).sign ≠ 0) : ∃ a ∈ l, ∃ b ∈ l, ∃ c ∈ l, Solid.left a b c ≠ 0 := by
+  by_contra n
+  simp only [not_exists, not_and, ne_eq, not_not] at n
+  obtain ⟨f, v⟩ := twiceArea_spec fit
+  have zero : ((Solid.sides l).map fun s => s.1.1.val * s.2.2.val - s.1.2.val * s.2.1.val).sum = 0 := by
+    cases l with
+    | nil => simp [Solid.sides]
+    | cons p rest =>
+      have fp := fit p (List.mem_cons_self ..)
+      have each : ∀ s ∈ Solid.sides (p :: rest), s.1.1.val * s.2.2.val - s.1.2.val * s.2.1.val =
+          (p.1.val * s.2.2.val - p.2.val * s.2.1.val) - (p.1.val * s.1.2.val - p.2.val * s.1.1.val) := by
+        intro s ms
+        have m := mem_of_mem_sides ms
+        have k := n p (List.mem_cons_self ..) s.1 m.1 s.2 m.2
+        rw [left_spec fp (fit _ m.1) (fit _ m.2)] at k
+        have c : cross2 (pt2 p) (pt2 s.1) (pt2 s.2) = 0 :=
+          le_antisymm (sign_cast_nonpos_iff.1 k.le) (sign_cast_nonneg_iff.1 k.ge)
+        simp only [cross2, pt2] at c
+        linear_combination c
+      rw [List.map_congr_left each]
+      exact sum_sides_sub _ fun x : Solid.P2 => p.1.val * x.2.val - p.2.val * x.1.val
+  refine h ?_
+  rw [Surd.sign_spec f, v, zero]
+  simp
+
+/-- Each part that `Solid.cutWhole` passes encloses some area, as the kernel finds it. -/
+theorem twiceArea_pos_of_cutWhole {l : List Solid.P2} {parts : List (List Solid.P2)}
+    (h : Solid.cutWhole l parts = true) : ∀ part ∈ parts, 0 < (Solid.twiceArea part).sign := by
+  unfold Solid.cutWhole at h
+  simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at h
+  exact h.1
+
+/-- Each point of the outline as the kernel reads it (`Solid.tidied`) is a point of the outline given. -/
+theorem mem_of_mem_tidied {l : List Solid.P2} {p : Solid.P2} (h : p ∈ Solid.tidied l) : p ∈ l := by
+  have kept : ∀ l : List Solid.P2,
+      ∀ p ∈ l.foldr (fun p acc => if acc.head? == some p then acc else p :: acc) [], p ∈ l := by
+    intro l
+    induction l with
+    | nil => simp
+    | cons q l ih =>
+      intro p m
+      rw [List.foldr_cons] at m
+      split_ifs at m
+      · exact List.mem_cons_of_mem _ (ih p m)
+      · rcases List.mem_cons.1 m with rfl | m
+        · exact List.mem_cons_self ..
+        · exact List.mem_cons_of_mem _ (ih p m)
+  unfold Solid.tidied at h
+  dsimp only at h
+  split_ifs at h
+  · exact kept l p (List.dropLast_subset _ h)
+  · exact kept l p h
 
 end LeanKernel
