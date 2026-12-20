@@ -222,6 +222,15 @@ def pieces (g : Curve) (reach : List Place) : Option (List Box) :=
             | none => (V3.of a.e).smul x + (V3.of a.f).smul y + (V3.of a.k).smul z
             | some h => ((V3.of a.e).smul x + (V3.of a.f).smul y + (V3.of a.k).smul (of h)).smul z
           box v.x v.y v.z
+  | .tubed _ _ a, _ =>
+    -- For each step round the tube, as for a closed curve, the radicand bounds the offset on each root.
+    some <| (List.range n).flatMap fun (i : Nat) =>
+      let t : Iv := ⟨mkRat (2 * i : Nat) n - 1, mkRat (2 * i + 2 : Nat) n - 1⟩
+      let far := max (t.lo * t.lo) (t.hi * t.hi)
+      let close := if t.hasZero then 0 else min (t.lo * t.lo) (t.hi * t.hi)
+      let cos : Iv := ⟨(1 - far) / (1 + far), (1 - close) / (1 + close)⟩
+      let sin : Iv := ⟨2 * t.lo / (1 + t.lo * t.lo), 2 * t.hi / (1 + t.hi * t.hi)⟩
+      [(cos, sin), (-cos, -sin)].flatMap fun (x, y) => a.boxesAt x y
   | _, some (c, u, w) =>
     let (c, u, w) := ((V3.of c : V3 Iv), (V3.of u : V3 Iv), (V3.of w : V3 Iv))
     some <| (List.range n).flatMap fun (i : Nat) =>
@@ -590,7 +599,8 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
     | _, _ =>
       if !(← use (.t 1)).isEmpty then refuse .unclosed "the solid goes on without end"
       return ([], [])
-  | .crossed sa sb a =>
+  | .crossed .. | .tubed .. =>
+    let some (sa, sb, a) := g.branched? | return ([], [])
     let number := fun (s : Surf) => surfs.findIdx? (· == s)
     let own := [number sa, number sb].filterMap id
     if !((on.take 2).all own.contains) || on.length < 2 then return ([], [])
@@ -600,7 +610,7 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
     -- crosses there, on both roots; and on a loop with none of those, at one angle of it.
     let cut := cuts.filterMap fun | .on c s h _ => some ((c, s), if backs.any (same (c, s) ·.1) then none else some h) | _ => none
     let loops : List (Turn × Option Bool) :=
-      if !backs.isEmpty then [] else if a.root.isNone then [((1, 0), some true)]
+      if !backs.isEmpty then [] else if a.one then [((1, 0), some true)]
       else if ((a.under 1 0).1.sign > 0) then [((1, 0), some true), ((1, 0), some false)] else []
     let corners := (cut ++ backs.map (fun (x : Turn × Bool) => (x.1, (none : Option Bool))) ++ loops).foldl (fun (acc : List (Turn × Option Bool)) (t, h) =>
       if acc.any fun (t', h') => same t t' && h == h' then acc else acc ++ [(t, h)]) []
@@ -614,12 +624,11 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
     let parts ← leaves.mapM fun (t, r, side) => do
       let some (t', h') := Along.next corners t r | throw "a crossing's piece that comes to no corner"
       let some (m : Turn) := (if r then between t t' else between t' t) | throw "no place found between two corners of a crossing"
-      let (some p, some way) := (a.at m.1 m.2 r, a.way m.1 m.2 r) | throw "a crossing that is not there between two corners"
+      let (some p, some way) := (a.point m.1 m.2 r, a.way m.1 m.2 r) | throw "a crossing that is not there between two corners"
       let i := (V3.of p : V3 Iv)
       -- On a cone, only the part beyond its apex in the direction it opens belongs to it. A piece at the apex or on the
       -- other nappe belongs to no face.
-      let sheet : Bool := a.flare.isNone || decide (((p - a.c).dot a.k).sign > 0)
-      let u ← if !sheet then pure [] else if reach.any (·.meets ⟨(i.x.lo, i.y.lo, i.z.lo), (i.x.hi, i.y.hi, i.z.hi)⟩) then usesAt surfs rule on p way else pure []
+      let u ← if !a.sheet p then pure [] else if reach.any (·.meets ⟨(i.x.lo, i.y.lo, i.z.lo), (i.x.hi, i.y.hi, i.z.hi)⟩) then usesAt surfs rule on p way else pure []
       return (Curve.At.on t.1 t.2 r side, Curve.At.on t'.1 t'.2 r (if h'.isNone then some (!r) else none), (u : List Use))
     let l : List Edge := parts.filterMap fun (x, y, u) => if u.isEmpty then none else some ⟨g, some (x, y), u, none⟩
     -- Each end, with the surfaces that meet there.
@@ -711,6 +720,11 @@ def curvesOf (_tab : List Surf) (_rule : Rule) (a b : Surf × List Place) :
     -- A cylinder and a quadric, or a cone and a sphere, meet in a curve that is represented exactly.
     match (Surf.crossed a.1 b.1).map (a.1, b.1, ·) <|> (Surf.crossed b.1 a.1).map (b.1, a.1, ·) with
     | .ok (s, t, al) => return ([(.crossed s t al, [], places)], false)
+    | .error _ =>
+    -- A torus and a plane, or a surface about an axis parallel to the torus's, meet in a curve that is represented
+    -- exactly round the torus's tube.
+    match (Surf.tubed a.1 b.1).map (a.1, b.1, ·) <|> (Surf.tubed b.1 a.1).map (b.1, a.1, ·) with
+    | .ok (s, t, al) => return ([(.tubed s t al, [], places)], false)
     | .error _ =>
     match places.mapM (·.box) with
     | some (box :: rest) =>
@@ -941,6 +955,7 @@ def scaledBack (b : Brep) (k : Rat) : Res Brep := do
     | .bow c u w back => return .bow (up c) (up u) (up w) back
     | .cube c v w b => return .cube (up c) (up v) (up w) b
     | .crossed s t _ => do let (s, t) := (← surf s, ← surf t); return .crossed s t (← Surf.crossed s t)
+    | .tubed s t _ => do let (s, t) := (← surf s, ← surf t); return .tubed s t (← Surf.tubed s t)
     | .traced g => return .traced ⟨← surf g.a, ← surf g.b, g.knots.map fun (p, v) => (up p, up v)⟩ : Res Curve)
   return ⟨← b.surfs.mapM surf,
     ← b.edges.mapM fun e => do

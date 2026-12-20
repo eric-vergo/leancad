@@ -1,6 +1,7 @@
 import LeanKernel.Trace
 import LeanKernel.Alg
 import LeanKernel.Along
+import LeanKernel.Tubed
 
 /-!
 # Intersection curves
@@ -43,6 +44,9 @@ inductive Curve where
   /-- The intersection curve `a` of the surfaces `s` and `t`, a circular cylinder and a quadric, or a cone and a sphere.
   It runs counter-clockwise along the higher root and back along the lower. -/
   | crossed (s t : Surf) (a : Along)
+  /-- The intersection curve `a` of the torus `s` and the surface `t`, taken round the torus's tube. It runs
+  counter-clockwise along the higher root and back along the lower. -/
+  | tubed (s t : Surf) (a : Tubed)
   /-- An arc of the intersection of two surfaces, where it is none of these. -/
   | traced (g : Arc)
 deriving BEq, DecidableEq, Repr, Inhabited
@@ -166,6 +170,8 @@ def point : Curve → At → P3
   | ellipse c .., _ => c
   | crossed _ _ a, .on x y high _ => (a.at x y high).getD a.c
   | crossed _ _ a, _ => a.c
+  | tubed _ _ a, .on x y high _ => (a.at x y high).getD a.c
+  | tubed _ _ a, _ => a.c
   | traced g, .t s => F3.exact (g.at_ (Surd.float s)).1
   | traced g, _ => (g.knots.head?.map (·.1)).getD (vec 0 0 0)
 
@@ -183,7 +189,7 @@ def at? (g : Curve) (p : P3) : Option At :=
     -- Where it crosses itself, no single `t` gives the point.
     | cube c v w b => let (x, y) := Surf.flat v w (p - c)
       if (x + b).isZero then if x.isZero then some (.t 0) else none else some (.t (y / (x + b)))
-    | beside .. | traced _ | crossed .. => none
+    | beside .. | traced _ | crossed .. | tubed .. => none
   -- A cosine and a sine also give a circle's centre, though not those of any angle.
   x.filter fun x => g.point x == p && match x with | .turn c s => c * c + s * s == 1 | .t t => !(g matches .bow _ _ _ true) || t.sign > 0 | .on .. => true
 
@@ -202,6 +208,8 @@ def way : Curve → At → P3
   | bow _ u .., _ => u
   | crossed _ _ a, .on x y high side => (a.wayOn x y high side).getD (vec 0 0 0)
   | crossed _ _ a, _ => a.k
+  | tubed _ _ a, .on x y high side => (a.wayOn x y high side).getD (vec 0 0 0)
+  | tubed _ _ a, _ => a.f
   | traced g, .t s => F3.exact (g.at_ (Surd.float s)).2
   | traced g, _ => (g.knots.head?.map (·.2)).getD (vec 0 0 0)
 
@@ -210,7 +218,7 @@ tangent is the curvature vector, the rate of change of the unit tangent, and onl
 computed for a traced curve. -/
 def bend : Curve → At → Option P3
   | line .., _ => some (vec 0 0 0)
-  | traced _, _ | crossed .., _ | beside .., _ => none
+  | traced _, _ | crossed .., _ | tubed .., _ | beside .., _ => none
   | g, x => match g, x with
     | circle _ _ u w _, .turn x y | ellipse _ u w, .turn x y =>
       let v := w.smul x - u.smul y
@@ -225,7 +233,7 @@ def bend : Curve → At → Option P3
 
 /-- A closed curve's centre and the two semi-axes that parametrise it. -/
 def frame? : Curve → Option (P3 × P3 × P3)
-  | line .. | bow .. | cube .. | beside .. | traced _ | crossed .. => none
+  | line .. | bow .. | cube .. | beside .. | traced _ | crossed .. | tubed .. => none
   | circle c _ u w _ => some (c, u, w)
   | ellipse c u w => some (c, u, w)
 
@@ -277,6 +285,9 @@ def key : Curve → Option Arc × List Surd :=
     let (n, mx, my, xx, yy, xy) := a.mean
     let (p, q, r) := a.root.getD (0, 0, 0)
     (none, of a.c ++ of a.k ++ of a.e ++ of a.f ++ [n, mx, my, xx, yy, xy, p, q, r, a.flare.getD 0])
+  | tubed _ _ a =>
+    let (n, mx, my, xx, yy, xy) := a.mean
+    (none, of a.c ++ of a.n ++ of a.u ++ of a.f ++ [n, mx, my, xx, yy, xy, a.root.1] ++ a.root.2.flatMap fun (p, q, r) => [p, q, r])
   | traced g => (some g, [])
 
 def toString : Curve → String
@@ -286,9 +297,16 @@ def toString : Curve → String
   | bow c u w back => s!"{if back then "hyperbola" else "parabola"} about {c} by {u} and {w}"
   | cube c v w b => s!"cubic about {c} by {v}, {w} and {b}"
   | beside c u w s => s!"parallel, at {s}, of the ellipse about {c} by {u} and {w}"
-  | crossed s t _ => s!"crossing of {s.told} and {t.told}"
+  | crossed s t _ | tubed s t _ => s!"crossing of {s.told} and {t.told}"
   | traced g => s!"crossing of {g.a.told} and {g.b.told}"
 instance : ToString Curve := ⟨toString⟩
+
+/-- The surfaces of an intersection curve with two roots over an angle, with the curve as the boundary is cut from it,
+or `none` for any other curve. -/
+def branched? : Curve → Option (Surf × Surf × Branched)
+  | crossed s t a => some (s, t, a.branched)
+  | tubed s t a => some (s, t, a.branched t)
+  | _ => none
 
 /-- The point of an intersection curve at the angle `θ` on the root `high`, in floats, for drawing. -/
 def _root_.LeanKernel.Along.floatAt (a : Along) (θ : Float) (high : Bool) : F3 :=
@@ -338,6 +356,7 @@ def discBox (c a : P3) (r : Surd) : Box :=
 /-- A bounding box of a whole closed curve. -/
 def box? (g : Curve) : Option Box := match g with
   | .crossed _ _ a => some a.box
+  | .tubed _ _ a => some a.box
   | .traced g => some g.box
   | .beside c u w s => some ((roundBox c u w).grow (Iv.sqrtOfSquare (.ofSurd (s * s * u.dot u))).hi)
   | _ => g.frame?.map fun (c, u, w) => roundBox c u w
@@ -394,15 +413,14 @@ def _root_.LeanKernel.solved : Nat → Poly → Res (List Surd)
     | some r => return r :: (← solved fuel (p.divMod ⟨[-r, 1]⟩).1)
     | none => refuse .unsupported "what is at the roots of a polynomial of more than the second degree"
 
-/-- The points where the intersection curve `a` meets the surface `s`, with their exact parameters. Where the two roots
+/-- `turnMeets l backs` is the points `l` where an intersection curve with two roots meets a surface, as `Along.meets`
+gives them, with their exact parameters, where `backs` is the angles at which its roots coincide. Where the two roots
 coincide the point is that angle itself. Elsewhere it is given on its root by a rational angle close enough to tell it
 apart from the others, as for a circle, with the tangent of the half angle at most 1. -/
-def crossedMeets (a : Along) (s : Surf) : Res (Option (List (At × Option (Bool × Num)))) := do
-  let some l ← a.meets s | return none
-  let some backs := a.backs | refuse .noRoot "where a crossing's roots are one is no square root"
+def turnMeets (l : List (Bool × Alg × Option Bool)) (backs : List (Turn × Bool)) : List (At × Option (Bool × Num)) :=
   -- A point where the roots coincide and the curve continues is an angle of `backs`. Any other such point is an
   -- isolated point that no piece of the curve passes through, so nothing is cut there.
-  let l := l.filterMap fun (far, x, h) =>
+  l.filterMap fun (far, x, h) =>
     match h with
     | some high =>
       let (c, s) := turnOf far ((x.narrow 53).rat 53)
@@ -411,7 +429,20 @@ def crossedMeets (a : Along) (s : Surf) : Res (Option (List (At × Option (Bool 
       let t := fun ((c, s) : Turn) => if far then -s / (1 - c) else s / (1 + c)
       (backs.find? fun ((c, s), _) => (if far then (1 - c).sign > 0 else (1 + c).sign > 0) && x.cmpAt (t (c, s)) == 0).map
         fun ((c, s), _) => (At.on c s true none, some (far, Num.root x))
-  return some l
+
+/-- The points where the intersection curve `a` meets the surface `s`, with their exact parameters, as `turnMeets`
+gives them. -/
+def crossedMeets (a : Along) (s : Surf) : Res (Option (List (At × Option (Bool × Num)))) := do
+  let some l ← a.meets s | return none
+  let some backs := a.backs | refuse .noRoot "where a crossing's roots are one is no square root"
+  return some (turnMeets l backs)
+
+/-- The points where the intersection curve `a` on a torus meets the surface `s`, with their exact parameters, as
+`turnMeets` gives them. -/
+def tubedMeets (a : Tubed) (s : Surf) : Res (Option (List (At × Option (Bool × Num)))) := do
+  let some l ← a.meets s | return none
+  let some backs := a.backs | refuse .noRoot "where a crossing's roots are one is no square root"
+  return some (turnMeets l backs)
 
 /-- Where the curve `g` meets the quadric `s`. It is `none` where the curve lies on the quadric. -/
 def meetsSquare (g : Curve) (s : Surf) : Res (Option (List At)) := do
@@ -482,6 +513,7 @@ def meetsSquare (g : Curve) (s : Surf) : Res (Option (List At)) := do
     refuse .noRoot "where the parallel of an ellipse meets a plane is no square root"
   | beside .., _ => refuse .unsupported "where the parallel of an ellipse meets a surface is not told"
   | crossed _ _ a, s => return (← crossedMeets a s).map (·.map (·.1))
+  | tubed _ _ a, s => return (← tubedMeets a s).map (·.map (·.1))
   | traced _, _ => refuse .unsupported "a traced curve"
 
 /-- The knots of a traced curve as floats. -/
@@ -642,6 +674,7 @@ def meetsNear (g : Curve) (s : Surf) (b : Box) : Res (Option (List (At × Option
       (At.turn (Surd.ofRat (k * (1 - t * t) / d)) (Surd.ofRat (k * (2 * t) / d)), some (far, .root x))
   | .beside .. => refuse .unsupported "where the parallel of an ellipse meets a surface is not told"
   | .crossed _ _ a => crossedMeets a s
+  | .tubed _ _ a => tubedMeets a s
   | .traced g => return (g.meets s).map fun l => l.map fun x => (.t (Surd.ofRat (floatRat x)), none)
 
 end Curve
