@@ -711,6 +711,10 @@ def noteChecks : List (String × Bool) :=
    ("a rounded rod grown is rounded", marks (rod.grown 1) ((Solid.note roundedNote rod).grown 1)),
    ("a rounded block offset is rounded", marks (cube.sharply 1 fun _ => false) ((Solid.note roundedNote cube).sharply 1 fun _ => false)),
    ("a rounded block placed is rounded", marks (frame cube) (frame (.note roundedNote cube))),
+   ("a rounded block turned partway is rounded",
+     marks (turn cube o z start stop) (turn (.note roundedNote cube) o z start stop)),
+   ("a rounded block shrunk is rounded", marks (cube.shrunk (ratio 1 4)) ((Solid.note roundedNote cube).shrunk (ratio 1 4))),
+   ("a rounded post drafted is rounded", marks (drafted post) (drafted (.note roundedNote post))),
    ("a rounded part taken away where it takes nothing still counts",
      marks (.ok (b 0 0 0 2 2 2)) (.ok (b 0 0 0 2 2 2 \ .note roundedNote (b 5 5 5 6 6 6))) &&
        ((b 0 0 0 2 2 2 \ .note roundedNote (b 5 5 5 6 6 6)).report.toOption.any fun r => (r.volume - 8).isZero)),
