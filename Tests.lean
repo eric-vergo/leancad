@@ -581,6 +581,8 @@ def kindChecks : List (String × Bool) :=
   -- A torus that a ball cuts, and one that a ball crosses where the kernel has no exact curve for the crossing.
   let cut : Res Solid := .ok (ring (at_ (-1) 2 1) (at_ 0 1 0) 5 3 ∪ ball (at_ 2 (-1) 2) 2)
   let crossed : Res Solid := .ok (ball (at_ (-1) (-1) 1) 3 ∪ ring (at_ (-2) 2 1) (at_ 0 1 0) 4 2)
+  -- An elliptic drum with a round boss on its top, its rim nearer the boss than a round of 5/2 reaches.
+  let bossed : Res Solid := .ok (BrepBench.ovalDrum 5 (Surd.ofRat (9 / 2)) ∪ c 0 0 0 0 0 12 3)
   let given : Refusal := { kind := .noRoot, why := "x", operands := [.number 1] }
   -- Each surface a refusal of the boundary is about is a surface of the recipe, though not always in the same numbers.
   let ofRecipe := fun (s : Res Solid) (r : Refusal) =>
@@ -630,7 +632,14 @@ def kindChecks : List (String × Bool) :=
    ("a torus's face that a ball cuts is not measured, and the refusal is about that torus",
      (refusal cut).any fun r => r.kind == .unsupported && r.surfs.length == 1 && r.surfs.all (· matches .torus ..) && ofRecipe cut r),
    ("where a ball and a torus cross is not measured, and the refusal is about both",
-     (refusal crossed).any fun r => r.kind == .unsupported && r.surfs.length == 2 && ofRecipe crossed r)]
+     (refusal crossed).any fun r => r.kind == .unsupported && r.surfs.length == 2 && ofRecipe crossed r),
+   ("a round of an elliptic rim that would roll on past its face is not supported, and the refusal is about the next face",
+     let rounded := bossed.bind fun s => filleted s (fun p => p.z == 10 && (p.x * p.x + p.y * p.y - 9).sign > 0) (ratio 5 2)
+     (refusal rounded).any fun r =>
+       r.kind == .unsupported && r.surfs.length == 1 && r.surfs.all (· matches .cyl ..) && ofRecipe bossed r),
+   ("a chamfer wider than its step's front is not a solid, and the refusal is about where it would meet the front's plane",
+     ((refusals.lookup "a chamfer wider than its step's front, which would meet the front's plane below the step").bind
+       refusal).map (fun r => (r.kind, r.operands)) == some (.invalid, [.point (vec 10 5 4)]))]
 
 /-- The errors the kernel gives for what it does not support yet. These are counted, and are not failures. -/
 def known : List String := [

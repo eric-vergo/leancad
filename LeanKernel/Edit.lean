@@ -274,7 +274,7 @@ def corners' (b : Brep) (pick : P3 → Bool) (first : Surf → Bool) : Res (List
       let [(s, x), (t, y)] := sides | refuse .unsupported "an edge of more faces than two"
       let (x, y) := if first t && !first s then (y, x) else (x, y)
       return some ⟨(far, 0), x, y, convex, some (c, k), (c, out, k), ends, some (u, w), (us, ut),
-        fun _ _ _ => throw "a round rolled on past an elliptic edge's faces"⟩
+        fun s _ _ => refuse .unsupported "a round rolled on past an elliptic edge's faces" [.surf s]⟩
     | .beside .. => refuse .unsupported "a rim that is an ellipse's parallel"
     | .bow .. => refuse .unsupported "a rim that is a conic"
     | .cube .. => refuse .unsupported "a rim that is a cubic"
@@ -722,7 +722,7 @@ where
         | some (q, _, s) => (dot2 (x.1 - q.1, x.2 - q.2) s.into).sign < 0
         | none => false
       match fuel with
-      | 0 => throw "a round that rolls on past more faces than there are edges"
+      | 0 => refuse .unsupported "a round that rolls on past more faces than there are edges" [.number r]
       | fuel + 1 =>
       match touching c.at_ sa sb r c.convex pa pb with
       | .error e =>
