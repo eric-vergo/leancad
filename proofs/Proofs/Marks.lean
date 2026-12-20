@@ -239,6 +239,35 @@ private theorem foldl_le {α : Type} (f : Exactness → α → Exactness) (hf : 
   | [], a => Exactness.le_refl a
   | x :: l, a => Exactness.le_trans (foldl_le f hf l (f a x)) (hf a x)
 
+private theorem foldl_le_of_mem {α : Type} (f : Exactness → α → Exactness) (hf : ∀ m x, f m x ≤ m) {y : α}
+    {k : Exactness} (hy : ∀ m, f m y ≤ k) : ∀ (l : List α) (a : Exactness), y ∈ l → l.foldl f a ≤ k
+  | [], _, h => by cases h
+  | x :: l, a, h => by
+    rcases List.mem_cons.1 h with rfl | h
+    · exact Exactness.le_trans (foldl_le f hf l _) (hy a)
+    · exact foldl_le_of_mem f hf hy l _ h
+
+private theorem mapM_cons_ok {ε α β : Type} {f : α → Except ε β} {x : α} {xs : List α} {ys : List β}
+    (h : (x :: xs).mapM f = .ok ys) : ∃ y ys', ys = y :: ys' := by
+  simp only [List.mapM_cons] at h
+  obtain ⟨y, -, h⟩ := bind_eq_ok.1 h
+  obtain ⟨ys', -, h⟩ := bind_eq_ok.1 h
+  cases h
+  exact ⟨y, ys', rfl⟩
+
+private theorem mapM_ok_mem {ε α β : Type} {f : α → Except ε β} :
+    ∀ {xs : List α} {ys : List β}, xs.mapM f = .ok ys → ∀ x ∈ xs, ∃ y ∈ ys, f x = .ok y
+  | [], _, _, _, hx => by cases hx
+  | x :: xs, ys, h, z, hz => by
+    simp only [List.mapM_cons] at h
+    obtain ⟨y, hy, h⟩ := bind_eq_ok.1 h
+    obtain ⟨ys', hys, h⟩ := bind_eq_ok.1 h
+    cases h
+    rcases List.mem_cons.1 hz with rfl | hz
+    · exact ⟨y, List.mem_cons_self .., hy⟩
+    · obtain ⟨y', hy', e⟩ := mapM_ok_mem hys z hz
+      exact ⟨y', List.mem_cons_of_mem _ hy', e⟩
+
 /-- A boundary is no more exact than the least mark of its recipe. -/
 theorem Brep.exactness_le_of_make {s : Solid} {b : Brep} (h : Brep.make s = .ok b) : b.exactness ≤ s.exactness := by
   rw [Brep.make_eq] at h
@@ -298,6 +327,24 @@ theorem Spec.bevelledEachMark_holds : Spec.bevelledEachMark := fun s t b bevels 
   · exact Exactness.le_refl _
   · exact Exactness.min_le_left _ _
 
+theorem Spec.bevelledEachAngleMark_holds : Spec.bevelledEachAngleMark :=
+    fun s t b bevels pick first d a c l h1 hm h2 h => by
+  simp only [Solid.bevelledEach, h1, ok_bind] at h
+  obtain ⟨found, hf, h⟩ := bind_eq_ok.1 h
+  peel h
+  refine Exactness.le_trans (ok_withMark h) ?_
+  obtain ⟨y, hy, hfy⟩ := mapM_ok_mem hf _ hm
+  simp only [h2, ok_bind] at hfy
+  obtain ⟨r, hr, hfy⟩ := bind_eq_ok.1 hfy
+  cases hfy
+  obtain ⟨z, zs, rfl⟩ := mapM_cons_ok hr
+  refine foldl_le_of_mem _ (fun m x => ?_) (fun m => ?_) _ _ hy
+  · split
+    · exact Exactness.le_refl _
+    · exact Exactness.min_le_left _ _
+  · simp only [List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte]
+    exact Exactness.min_le_right _ _
+
 theorem Spec.bevelledMark_holds : Spec.bevelledMark := fun s t b _ first _ h1 h =>
   Spec.bevelledEachMark_holds s t b _ first h1 h
 
@@ -322,6 +369,25 @@ theorem Spec.bevelledToMark_holds : Spec.bevelledToMark := fun s t b pick first 
   refine Exactness.le_trans (ok_withMark h) (foldl_le _ (fun m x => ?_) _ _)
   rcases x with ⟨_, ⟨_, _⟩, ⟨_, _⟩⟩
   exact Exactness.le_trans (Exactness.min_le_left _ _) (Exactness.min_le_left _ _)
+
+theorem Spec.bevelledToAngleMark_holds : Spec.bevelledToAngleMark := fun s t b pick first d a c l h1 h2 h => by
+  simp only [Solid.bevelledTo, h1, h2, ok_bind] at h
+  obtain ⟨r, hr, h⟩ := bind_eq_ok.1 h
+  peel h
+  refine Exactness.le_trans (ok_withMark h) ?_
+  obtain ⟨z, zs, rfl⟩ := mapM_cons_ok hr
+  exact foldl_le_of_mem _ (fun _ _ => Exactness.le_trans (Exactness.min_le_left _ _) (Exactness.min_le_left _ _))
+    (fun _ => Exactness.min_le_right _ _) _ _ (List.mem_cons_self ..)
+
+theorem Spec.blendedAngleMark_holds : Spec.blendedAngleMark := fun s t b pick first d a w2 c l h1 h2 h => by
+  simp only [Solid.blended, h1, h2, ok_bind] at h
+  split at h
+  · cases h
+  obtain ⟨r, hr, h⟩ := bind_eq_ok.1 h
+  peel h
+  refine Exactness.le_trans (ok_withMark h) ?_
+  obtain ⟨z, zs, rfl⟩ := mapM_cons_ok hr
+  exact Exactness.min_le_right _ _
 
 theorem Spec.blendedMark_holds : Spec.blendedMark := fun s t b pick first bevel w2 h1 h => by
   simp only [Solid.blended, h1, ok_bind] at h
@@ -360,6 +426,11 @@ theorem Spec.editedMark_holds : Spec.editedMark := fun s t b change h1 h => by
   simp only [Solid.edited, h1, ok_bind] at h
   repeat' (first | obtain ⟨_, _, h⟩ := bind_eq_ok.1 h | split at h)
   all_goals exact Exactness.le_trans (ok_withMark h) (Exactness.min_le_left _ _)
+
+theorem Spec.editedByMark_holds : Spec.editedByMark := fun b change all named t h => by
+  simp only [Solid.edited.editedBy] at h
+  repeat' (first | obtain ⟨_, _, h⟩ := bind_eq_ok.1 h | split at h)
+  all_goals exact ok_withMark h
 
 theorem Spec.draftedMark_holds : Spec.draftedMark := fun s t b pick pull level cos sin h1 h => by
   simp only [Solid.drafted, h1, ok_bind] at h
@@ -412,6 +483,23 @@ theorem Spec.thickenedMark_holds : Spec.thickenedMark := fun sh u b out in_ shar
   peel h
   exact ok_withMark h
 
+theorem Spec.boxedMark_holds : Spec.boxedMark := fun sides t h => by
+  unfold Solid.boxed at h
+  dsimp only at h
+  refine ⟨fun b hb => ?_, fun b hn hb => ?_⟩
+  · simp only [hb, Except.toOption, Option.map_some, Option.getD_some] at h
+    split at h
+    · exact ok_withMark h
+    · obtain ⟨c, -, h⟩ := bind_eq_ok.1 h
+      exact Exactness.le_trans (ok_withMark h) (Exactness.min_le_left _ _)
+  · split at h
+    · rename_i hc
+      exact absurd ⟨of_decide_eq_true (Bool.and_eq_true_iff.1 hc).1, (Bool.and_eq_true_iff.1 hc).2⟩ hn
+    · obtain ⟨c, hc, h⟩ := bind_eq_ok.1 h
+      rw [hb] at hc
+      cases hc
+      exact Exactness.le_trans (ok_withMark h) (Exactness.min_le_right _ _)
+
 theorem Spec.sharplyMark_holds : Spec.sharplyMark := fun sides box b u t still h1 h => by
   simp only [Solid.sharply, h1, Except.toOption, Option.map, Option.getD] at h
   repeat' (first | obtain ⟨_, _, h⟩ := bind_eq_ok.1 h | split at h)
@@ -427,19 +515,6 @@ private theorem pairs_map {α β : Type} (g : α → β) :
     ∀ l : List α, Brep.pairs (l.map g) = (Brep.pairs l).map fun p => (g p.1, g p.2)
   | [] => rfl
   | x :: l => by simp [Brep.pairs, pairs_map g l, Function.comp_def]
-
-private theorem mapM_ok_mem {ε α β : Type} {f : α → Except ε β} :
-    ∀ {xs : List α} {ys : List β}, xs.mapM f = .ok ys → ∀ x ∈ xs, ∃ y ∈ ys, f x = .ok y
-  | [], _, _, _, hx => by cases hx
-  | x :: xs, ys, h, z, hz => by
-    simp only [List.mapM_cons] at h
-    obtain ⟨y, hy, h⟩ := bind_eq_ok.1 h
-    obtain ⟨ys', hys, h⟩ := bind_eq_ok.1 h
-    cases h
-    rcases List.mem_cons.1 hz with rfl | hz
-    · exact ⟨y, List.mem_cons_self .., hy⟩
-    · obtain ⟨y', hy', e⟩ := mapM_ok_mem hys z hz
-      exact ⟨y', List.mem_cons_of_mem _ hy', e⟩
 
 private theorem foldl_min_le {α : Type} (g : α → Exactness) :
     ∀ (l : List α) (e : Exactness) (y : α), y ∈ l → l.foldl (fun m x => m.min (g x)) e ≤ g y
