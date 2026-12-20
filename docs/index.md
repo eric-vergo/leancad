@@ -723,7 +723,7 @@ The kernel refuses:
   of no points, or a line given twice; and an ellipsoid whose semi-axes are not perpendicular. Both are surfaces whose
   numbers are not those of a surface of their kind.
 * The face of a turned conic that reaches its axis, such as a conic arc turned from the axis back to it, is not
-  measured.
+  measured. Nor is the face of a turned cubic with no edge on it, such as a cubic from the axis back to it turned whole.
 * A hull of points that span no solid: fewer than four points, or points all in one plane (`solidly`). `slidHull`
   refuses the points and the points moved when together they span no solid, as when the points lie on one line, or in
   one plane that the move is parallel to; `loft` refuses sections that together span no solid, such as two in one

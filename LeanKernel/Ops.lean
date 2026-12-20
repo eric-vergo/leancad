@@ -1055,17 +1055,20 @@ def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
   joinBoxes (edges ++ faces.flatten)
 
 /-- `boxed sides` is a part bounded by the surfaces `sides`. Where the sides are shown to give it an end
-(`Solid.boundedBy`), it gets a bounding box computed from its own boundary. Otherwise it gets none: the box of the
-boundary of a part without end can miss most of it, as the outside of a ball has the ball's box. Such a part is an
-ordinary part with no box, which `Brep.make` measures where the rest of its recipe gives it an end and refuses
-otherwise. -/
+(`Solid.boundedBy`), it gets a bounding box computed from its own boundary, or, where that boundary is not
+built alone, the box of its planes where they bound it by themselves. Otherwise it gets none: the box of the boundary
+of a part without end can miss most of it, as the outside of a ball has the ball's box. Such a part is an ordinary part
+with no box, which `Brep.make` measures where the rest of its recipe gives it an end and refuses otherwise. -/
 def boxed (sides : List (Surf × Bool)) : Res Solid := do
   if !boundedBy sides then return prim sides none
   -- Its planar sides alone may bound it. That gives a box to search for the other surfaces' intersections in.
   let flat := sides.filter fun (s, _) => match s with | .plane .. => true | _ => false
   let outer := (Brep.makeUnbounded (prim flat none)).toOption.bind Brep.extent
   if flat.length = sides.length && outer.isSome then return prim sides outer
-  return prim sides ((← Brep.makeUnbounded (prim sides outer)).extent.or outer)
+  -- A boundary that is not built alone may still be built in a recipe that cuts the part, where it is checked again.
+  match Brep.makeUnbounded (prim sides outer) with
+  | .ok b => return prim sides (b.extent.or outer)
+  | .error _ => return prim sides outer
 
 /-- `s.sharply t still` is the recipe `s` with each face offset outward by `t`, and the offset faces extended until
 they meet so that edges stay sharp. The surfaces for which `still` holds do not move. For intersections and

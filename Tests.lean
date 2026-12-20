@@ -407,6 +407,10 @@ def spireBare : Res Solid := do
     return prim (wall :: planeSides [(-x - y, x - y, 0, 0), (y - x, -x - y, 0, 0), (0, 0, -1, 0), (0, 0, 1, 24)]) none
   return unions l
 
+/-- A spindle, a cubic from its axis back to it turned about it, and the cubic of the dome of the bench, alone. -/
+def spindle : Res (Surf × Bool) := turnedCubic (0, 0) (5, 2) (5, 8) (0, 10) (at_ 0 0 0) (at_ 0 0 1) (at_ 1 0 5)
+def domeCubic : Res (Surf × Bool) := turnedCubic (9, 0) (12, 4) (9, 10) (0, 10) (at_ 0 0 0) (at_ 0 0 1) (at_ 0 0 5)
+
 /-- Volumes worked out by hand. -/
 def handChecks : List (String × Res Solid × Val) :=
   let leaning : Solid := prim [(.cyl (vec 0 0 0) (vec 0 0 1) 9, false), (.plane (vec (-1) 0 (-1)) 10, false), (.plane (vec (-1) 0 1) 0, false)]
@@ -1174,10 +1178,11 @@ def kindChecks : List (String × Bool) :=
 
 /-- Boxes that `boxed` gives parts that have an end: the unit cube's exact, the others' those of their boundaries,
 wider by `2⁻¹⁰⁰` where a radius is a square root; and none to a part without end, and whether parts are shown to have
-an end. -/
+an end. Turned cubics that close over their axis are refused. -/
 def boxChecks : List (String × Bool) :=
   let w : Rat := 1 + 1 / 2 ^ 100
   let boxesOf := fun (s : Res Solid) => s.toOption.map Solid.boxes
+  let refused := fun (k : Refusal.Kind) (s : Res Solid) => (refusalOf (s.bind report)).any (·.kind == k)
   [("the unit cube of six half-spaces has the box [0, 1]³", boxesOf cubeBoxed == some [⟨(0, 0, 0), (1, 1, 1)⟩]),
    ("the unit ball has the box [-1, 1]³", boxesOf ballBoxed == some [⟨(-w, -w, -w), (w, w, w)⟩]),
    ("a cylinder with both ends has the box [-1, 1]² × [0, 1]", boxesOf drumBoxed == some [⟨(-w, -w, 0), (w, w, 1)⟩]),
@@ -1190,7 +1195,14 @@ def boxChecks : List (String × Bool) :=
        ⟨(-15, 0, 0), (15, 15, 24)⟩, ⟨(-15, -15, 0), (0, 15, 24)⟩, ⟨(-15, -15, 0), (15, 0, 24)⟩]),
    ("a paraboloid cut where it opens has no box", paraboloidOpen.toOption.any (·.boxes.isEmpty)),
    ("a quarter of the spire is shown to have an end between both its planes, and not between one",
-     (spireQuarter true).toOption.any (·.bounded) && (spireQuarter false).toOption.any fun s => !s.bounded)]
+     (spireQuarter true).toOption.any (·.bounded) && (spireQuarter false).toOption.any fun s => !s.bounded),
+   -- The boundary of a turned cubic that closes over its axis has no edge on it, and its face is not measured.
+   ("a spindle, alone, refused as not supported", refused .unsupported (do boxed [← spindle])),
+   ("the cubic of the dome of the bench, alone, refused as not supported", refused .unsupported (do boxed [← domeCubic])),
+   ("the cubic of the dome of the bench below the plane on its top, refused as not supported",
+     refused .unsupported (do boxed ((← domeCubic) :: planeSides [(0, 0, 1, 10)]))),
+   ("a block and a spindle apart from it, refused as not supported",
+     refused .unsupported (do return b 20 20 20 21 21 21 ∪ (← boxed [← spindle])))]
 
 /-! ### Notes on parts of a recipe -/
 

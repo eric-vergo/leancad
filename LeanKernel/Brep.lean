@@ -783,6 +783,20 @@ def wholeAt (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) : Res (Option
           let d := g.point (.turn x y) - c
           let rho := d.dot u
           if rho.sign > 0 then some (c + (d - u.smul rho) + (u.smul (3 / 5) + w.smul (4 / 5)).smul rho) else none)
+    | .lathe c a o v w b => do
+      -- A turned cubic with no edges closes over its axis, where its cubic runs from the axis back to it, or goes on
+      -- without end. Its face is not measured: where a point of it decides that it is one, it is refused. We take
+      -- points of its profile off the axis, where the parameter `t` of `o + t² v + (t³ + b t) w` is one of a few.
+      let .circle _ _ u e _ ← Curve.mkCircle c a 1 | return none
+      let ts : List Rat := [0, 1 / 2, -1 / 2, 1, -1, 1 / 4, -1 / 4, 2, -2, 1 / 8, -1 / 8, 4, -4, 1 / 16, -1 / 16, 8, -8]
+      let points := ts.filterMap fun t =>
+        let t := Surd.ofRat t
+        let rho := o.1 + t * t * v.1 + (t * t * t + b * t) * w.1
+        let h := o.2 + t * t * v.2 + (t * t * t + b * t) * w.2
+        if rho.sign ≤ 0 then none else some (c + a.smul h + (u.smul (3 / 5) + e.smul (4 / 5)).smul rho)
+      match points.findSome? fun p => faceAt rule surfs.length i fun j => ((surfs[j]?).map fun t => told (t.side p)).join with
+      | some none => return none
+      | _ => refuse .unsupported "a turned cubic's face with no edges is not measured" [.surf s]
     | _ => pure []
   match points.findSome? fun p =>
     faceAt rule surfs.length i fun j => ((surfs[j]?).map fun t => told (t.side p)).join with
