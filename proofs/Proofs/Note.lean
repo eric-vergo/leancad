@@ -18,7 +18,8 @@ the report change only in their mark, which is the least of how the boundary was
   (`Solid.points_note`, `Solid.body_note`, `Solid.regular_note`).
 * `LeanKernel.Spec.noteSeen`: the kernel's queries and the conditions on a recipe see through a note (`Solid.no_note`,
   `Solid.holds_note`, `Solid.fit_note` and the others below).
-* `LeanKernel.Spec.noteDrawn`: a note changes neither the picture of a recipe nor the bounds on its volume.
+* `LeanKernel.Spec.noteDrawn`: a note changes neither the picture of a recipe nor the bounds on its volume
+  (`Solid.picture_note`, `Solid.volumeBetween_note`).
 * `LeanKernel.Spec.noteMake`: a note changes the boundary and the report in their mark alone (`Brep.make_note`,
   `Solid.report_note`).
 * `LeanKernel.Spec.noteExact`: a note whose mark is `exact`, such as one that only gives tags, changes neither.
@@ -27,7 +28,7 @@ the report change only in their mark, which is the least of how the boundary was
 * `LeanKernel.Spec.reportNoteMarks`: a report is no more exact than any note in its recipe, on any part of it
   (`Solid.exactness_le_of_mem`, `Solid.report_le_of_mem`).
 
-Each statement but `Spec.noteDrawn` is proved here, as `Spec.notePoints_holds` and so on.
+Each statement is proved here, as `Spec.notePoints_holds` and so on.
 
 ## Tags
 
@@ -179,6 +180,22 @@ end Solid
 theorem Spec.notePoints_holds : Spec.notePoints := fun _ _ => ⟨rfl, rfl, rfl⟩
 
 theorem Spec.noteSeen_holds : Spec.noteSeen := fun _ _ _ => ⟨rfl, rfl, rfl, rfl, rfl, .rfl, .rfl, .rfl, .rfl⟩
+
+/-! ### Pictures and bounds -/
+
+@[simp] theorem Solid.picture_note (n : Note) (s : Solid) (way : P3) (size : Nat) :
+    (note n s).picture way size = s.picture way size := rfl
+
+@[simp] theorem Solid.bounds_note (fine : Rat) (k : Nat) (n : Note) (s : Solid) (b : Box) :
+    (note n s).bounds fine k b = s.bounds fine k b := by
+  rw [Solid.bounds, Solid.bounds, Solid.allOver]
+
+@[simp] theorem Solid.volumeBetween_note (n : Note) (s : Solid) (k : Nat) :
+    (note n s).volumeBetween k = s.volumeBetween k := by
+  simp only [Solid.volumeBetween, Solid.extent_note, Solid.bounds_note]
+
+theorem Spec.noteDrawn_holds : Spec.noteDrawn := fun n s way size depth =>
+  ⟨Solid.picture_note n s way size, Solid.volumeBetween_note n s depth⟩
 
 /-! ### Boundaries and reports -/
 
