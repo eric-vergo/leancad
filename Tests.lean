@@ -539,7 +539,9 @@ def handChecks : List (String × Res Solid × Val) :=
      n (-2 / 3) + Val.ofSurd (ratio 8 27 * root 3) * π),
    -- Its corners enclose nothing, and do not tell which way it turns.
    ("a whole circle drawn clockwise", .ok (extrudePath (p 1 0) [.arc o false (p 1 0)] 0 1), π),
-   ("a whole circle drawn clockwise, turned", revolvePath (p 2 0) [.arc (p 3 0) false (p 2 0)], n 6 * π * π)]
+   ("a whole circle drawn clockwise, turned", revolvePath (p 2 0) [.arc (p 3 0) false (p 2 0)], n 6 * π * π),
+   ("a torus as a turned conic", .ok (prim [(.spun (vec 0 0 0) (vec 0 0 1) ⟨1, 0, 1, -4, 0, 3⟩, false)] none), n 4 * π * π),
+   ("an ellipsoid of semi-axes 1, 2 and 3", .ok (prim [(.egg (vec 0 0 0) (vec 1 0 0) (vec 0 2 0) (vec 0 0 3), false)] none), n 8 * π)]
 
 /-! ### How exact the measures are -/
 
@@ -731,7 +733,22 @@ def reasons : List (String × Res Solid × String) :=
      "an outline that reaches past the axis"),
    ("an arc behind the axis, turned", revolvePath (0, -1) [.arc (1, 0) false (0, 1), .to (0, -1)], "an outline that reaches past the axis"),
    ("a conic arc that reaches past the axis, turned", revolvePath (1, -1) [.bend (-2, 0) 1 (1, 1), .to (1, -1)],
-     "an outline that reaches past the axis")]
+     "an outline that reaches past the axis"),
+   ("a ball as a turned circle", .ok (prim [(.spun (at_ 0 0 0) (at_ 0 0 1) ⟨1, 0, 1, 0, 0, -1⟩, false)] none), s!"a turned conic {numbers}"),
+   ("a ball as a turned circle, in its box",
+     .ok (prim [(.spun (at_ 0 0 0) (at_ 0 0 1) ⟨1, 0, 1, 0, 0, -1⟩, false)] (some ⟨(-1, -1, -1), (1, 1, 1)⟩)), s!"a turned conic {numbers}"),
+   ("a spheroid as a turned ellipse", .ok (prim [(.spun (at_ 0 0 0) (at_ 0 0 1) ⟨1, 0, 4, 0, 0, -1⟩, false)] none),
+     s!"a turned conic {numbers}"),
+   ("a block and a turned conic of no points", .ok (b 0 0 0 1 1 1 ∩ prim [(.spun (at_ 0 0 0) (at_ 0 0 1) ⟨1, 0, 0, 0, 0, 1⟩, false)] none),
+     s!"a turned conic {numbers}"),
+   ("a block and a turned conic of only its axis",
+     .ok (b 0 0 0 1 1 1 ∩ prim [(.spun (at_ 0 0 0) (at_ 0 0 1) ⟨1, 0, 0, 0, 0, 0⟩, false)] none), s!"a turned conic {numbers}"),
+   ("a block and a turned conic of a line given twice",
+     .ok (b 0 0 0 1 1 1 ∩ prim [(.spun (at_ 0 0 0) (at_ 0 0 1) ⟨1, 0, 0, -2, 0, 1⟩, false)] none), s!"a turned conic {numbers}"),
+   ("a block and an ellipsoid whose axes are not square to each other",
+     .ok (b (-2) (-2) (-2) 2 2 2 ∩ prim [(.egg (at_ 0 0 0) (at_ 1 0 0) (at_ 1 1 0) (at_ 0 1 1), false)] none), s!"an ellipsoid {numbers}"),
+   ("such an ellipsoid slid", (prim [(.egg (at_ 0 0 0) (at_ 1 0 0) (at_ 1 1 0) (at_ 0 1 1), false)] none).slid (at_ 1 0 0),
+     s!"an ellipsoid {numbers}")]
 
 /-- The refusal that stands in place of `r`, if there is one. -/
 def refusalOf {α : Type} (r : Res α) : Option Refusal :=
@@ -834,7 +851,14 @@ def kindChecks : List (String × Bool) :=
      ((reasons.lookup "an arc that touches a conic arc").bind fun (s, _) => refusal s).map (·.operands) == some [.point (vec 2 2 0)]),
    ("an outline behind the axis is refused about its first point there, placed in space",
      ((reasons.lookup "a triangle behind the axis, turned").bind fun (s, _) => refusal s).map (·.operands) ==
-       some [.point (vec (-3) 0 0)])]
+       some [.point (vec (-3) 0 0)]),
+   ("turned conics and ellipsoids that are not surfaces of their kind are not solids, and the refusal is about them",
+     ["a ball as a turned circle", "a ball as a turned circle, in its box", "a spheroid as a turned ellipse",
+       "a block and a turned conic of no points", "a block and a turned conic of only its axis",
+       "a block and a turned conic of a line given twice", "a block and an ellipsoid whose axes are not square to each other",
+       "such an ellipsoid slid"].all fun name =>
+       ((reasons.lookup name).bind fun (s, _) => refusal s).any fun r =>
+         r.kind == .invalid && r.surfs.length == 1 && r.surfs.all (· matches .spun .. | .egg ..))]
 
 /-! ### Notes on parts of a recipe -/
 

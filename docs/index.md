@@ -622,4 +622,8 @@ the sentence alone, so a refusal caught that way and thrown again is `unclassifi
   no simple outline is known to come to this.
 * An outline to be turned that has a point, an arc or a conic arc past the axis, at ρ below 0. Its sides may lie on the
   axis.
+* A turned conic whose conic has no point off the axis where its gradient is not zero and its mirror image across the
+  axis does not pass (`Conic.proper`), such as one centred on the axis, which the surface's polynomial only touches, one
+  of no points, or a line given twice; and an ellipsoid whose semi-axes are not perpendicular. Both are surfaces whose
+  numbers are not those of a surface of their kind.
 

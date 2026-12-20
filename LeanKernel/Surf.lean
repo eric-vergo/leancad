@@ -109,6 +109,32 @@ def blend (a p b : Surd × Surd) (w2 : Surd) : Conic :=
   let (f, g, h) := (line p b, line b a, line a p)
   let part := fun (c : Surd × Surd × Surd → Surd) (e : Surd × Surd × Surd → Surd) => c g * e g - 2 * w2 * (c f * e h + e f * c h)
   ⟨part (·.1) (·.1), 2 * part (·.1) (·.2.1), part (·.2.1) (·.2.1), 2 * part (·.1) (·.2.2), 2 * part (·.2.1) (·.2.2), part (·.2.2) (·.2.2)⟩
+/-- `q.proper` holds when the conic `q`, turned about the axis `x = 0`, gives a surface: it has a point at `x > 0`
+where its gradient is not zero and whose mirror image across the axis is not on it. The polynomial of the turned conic
+is the product of `q` and its mirror image, so at that point it is zero and its gradient is not. It decides this
+exactly. Where `yy` is not zero, it holds exactly when some vertical line `x = r`, `r > 0`, meets the conic twice,
+where the quadratic in `y` has two roots: at most one of them is on the mirror image, as the two meet only where
+`xy y + x` is zero. Where `yy` is zero, the conic is `y (xy x + y) + (xx x² + x x + o)`; it holds where a vertical
+line meets it once, off the mirror image, where it has a vertical line `x = c`, `c > 0`, that crosses another, or
+where it is two vertical lines, or one, at least one of them at `x > 0` and not across the axis from the other. -/
+def proper (q : Conic) : Bool :=
+  let pos := fun (x : Surd) => x.sign > 0
+  let zero := fun (x : Surd) => x.isZero
+  let (a, b, c, d, e, f) := (q.xx, q.xy, q.yy, q.x, q.y, q.o)
+  if zero b && zero d then false
+  else if !zero c then
+    -- Some `r > 0` has `(b r + e)² - 4 c (a r² + d r + f) = δ2 r² + δ1 r + δ0 > 0`.
+    let δ2 := b * b - 4 * a * c
+    let δ1 := 2 * b * e - 4 * c * d
+    let δ0 := e * e - 4 * c * f
+    pos δ2 || pos δ0 || pos δ1 && (zero δ2 || pos (δ1 * δ1 - 4 * δ2 * δ0))
+  else
+    -- At `x = r` the point on it is `y = -(a r² + d r + f) / (b r + e)`, where `xy y + x` is
+    -- `(d e - b f - a b r²) / (b r + e)`.
+    (!(zero b && zero e) && !(zero (a * b) && zero (d * e - b * f))) ||
+    (!zero b && pos (-e / b) && zero (a * e * e - d * e * b + f * b * b)) ||
+    (zero b && zero e && !zero d &&
+      if zero a then pos (-f / d) else pos (d * d - 4 * a * f) && (pos (-f / a) || pos (-d / a)))
 end Conic
 
 /-- `a.sign` is the sign of the jet `a` for every small enough positive `ε`. It is 0 where its three terms do not
