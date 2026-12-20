@@ -107,6 +107,38 @@ def volumes (merge : Bool) : Res (List String) := do
 * A single body may still touch itself along an edge or at a point. It remains one body, with an edge and a vertex there
   for each side.
 
+## Notes
+
+A part of a recipe can carry a note: `Solid.note n s` is the solid `s` with the note `n` on it, as Lean's
+`Expr.mdata` carries data on a term that the term's meaning ignores. A note (`Note`) has a mark, `mark : Exactness`,
+`exact` unless given, and tags, `tags : List String`, empty unless given. Nothing in the kernel sets either yet.
+
+```lean
+import LeanKernel
+open LeanKernel Solid
+
+def plate := block (vec 0 0 0) (vec 4 4 1)
+def named := Solid.note { tags := ["plate"] } plate
+def rounded := Solid.note { mark := .rounded } plate
+def nothing := Solid.note { mark := .rounded } (block (vec 5 5 5) (vec 6 6 6))
+
+#eval do return toString (← named.report).volume                  -- "16", as for the plate
+#eval do return toString (← rounded.report).exactness             -- "rounded"
+#eval do return toString (← (plate \ nothing).report).exactness   -- "rounded", though it takes nothing away
+```
+
+* A note changes no point: `.note n s` holds the points of `s` (`Solid.holds`), with its surfaces, its boxes and its
+  reason for a refusal. Its volume, area and counts are those of `s`.
+* The mark of the boundary (`Brep.exactness`, and so `Report.exactness`) is the least of how the boundary was found and
+  of the mark of every note in the recipe (`Solid.exactness`), also of a note on a part that turns out not to matter.
+  The order is `approximate < rounded < exact`, and `Exactness.min` takes the lesser. A recipe with no note below
+  `exact` gets the report it would get without its notes.
+* An operation keeps the notes on the parts it returns, also one that reads a recipe's shape, such as `spin`, `turn`,
+  `slid`, `grown` and `shrunk`: a noted block turns, slides and grows as the bare block does, and the result has the
+  note around it. Where an operation builds a new part from numbers it reads through a note inside a part, as `spin`
+  reads the half-spaces of an intersection, the new part has a note with the least mark it read (`Solid.markedAs`), and
+  no tags.
+
 ## What is proved
 
 The following are proved in `proofs/`, using only Lean's three standard axioms.
