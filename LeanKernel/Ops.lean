@@ -728,14 +728,20 @@ def Leg.unfit (a : P2) : Leg → Option String
     else if left a p b = 0 then some "a conic arc whose pole is on the line through its ends" else none
 
 /-- `Leg.notSimple start legs at_` is the refusal of the outline from `start` along `legs`, as `Leg.pieces` reads it,
-where it is not simple: it has no leg; a leg is not a curve of its kind (`Leg.unfit`); or two of its legs meet other
-than where one ends and the next starts, which also refuses an outline that touches itself at a corner. It is about
-the points where they meet, placed in space by `at_`, or else about the ends of the leg or legs. -/
+where it is not simple: it has no leg; a leg is not a curve of its kind (`Leg.unfit`); a leg ends where it starts, as
+a whole circle does, and is not the only leg; or two of its legs meet other than where one ends and the next starts.
+The last two refuse an outline that touches itself at a corner. It is about the points where they meet, placed in
+space by `at_`, or else about the ends of the leg or legs. -/
 def Leg.notSimple (start : P2) (legs : List Leg) (at_ : P2 → P3) : Option Refusal :=
   let s := (Leg.pieces start legs).zipIdx
   if s.isEmpty then some ⟨.invalid, "an outline with no legs", [.point (at_ start)]⟩ else
   (s.findSome? fun ((a, l), _) => (Leg.unfit a l).map fun why =>
     ⟨.invalid, why, [a, l.stop].map fun p => .point (at_ p)⟩) <|>
+  -- Two legs that follow each other may meet only at the corner between them, which a leg that ends where it starts
+  -- shares with both of its neighbours.
+  (if s.length < 2 then none else s.findSome? fun ((a, l), _) => if l.stop != a then none else
+    some ⟨.invalid, s!"an outline that is not simple: its {Leg.toldAs a l} ends where it starts, among other legs",
+      [.point (at_ a)]⟩) <|>
   s.findSome? fun ((a, l), i) => (s.drop (i + 1)).findSome? fun ((b, m), j) =>
     -- Two legs that follow each other share the corner between them.
     let shared := (if j = i + 1 then [l.stop] else []) ++ (if i = 0 && j + 1 = s.length then [a] else [])
@@ -762,7 +768,8 @@ def Leg.past (a : P2) : Leg → Res Bool
 /-- `extrudePath start legs lo hi` is the outline from `start` along `legs`, extruded from `z = lo` to `z = hi`. The
 outline is read as `Leg.pieces` reads it: a straight leg of no length is left out, and a straight leg back to `start`
 is added where the last leg stops elsewhere. It must be simple: an outline with no legs, with an arc that ends off its
-circle, or one whose legs meet other than where one ends and the next starts, is refused (`Leg.notSimple`). -/
+circle, with a leg that ends where it starts among other legs, or one whose legs meet other than where one ends and
+the next starts, is refused (`Leg.notSimple`). -/
 def extrudePath (start : P2) (legs : List Leg) (lo hi : Surd) : Solid :=
   if (hi - lo).isZero then refused ⟨.invalid, "an outline drawn up by no height", [.number lo, .number hi]⟩ else
   match Leg.notSimple start legs fun p => vec p.1 p.2 lo with
