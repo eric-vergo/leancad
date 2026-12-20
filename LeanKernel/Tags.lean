@@ -17,6 +17,7 @@ surfaces are those of the recipe scaled and scaled back, which may be written di
 * `LeanKernel.Brep.faceSides`: the surface and side of each face, in the order of `Brep.faces`.
 * `LeanKernel.Brep.faceTags`: the tags of each face, in the order of `Brep.faces`.
 * `LeanKernel.Brep.edgeTags`: the faces of each edge, with its place among the edges between them.
+* `LeanKernel.Solid.withTagsIn`: a part that an operation adds, with the tags it may carry.
 * `LeanKernel.Refusal.tagsIn`: the tags of the surfaces a refusal is about.
 
 ## Tags
@@ -80,6 +81,13 @@ end Brep
 def sharedOf : List (List String) → List String
   | [] => []
   | l :: rest => l.filter fun t => rest.all (·.contains t)
+
+/-- `s.withTagsIn l named` is `s` with a note of those tags of `l` that each surface of `s` carries in a recipe whose
+surfaces, with their tags, are `named` (`Solid.surfTags`), where that recipe has the surface. A part that an operation
+adds to that recipe with this note gives no face on one of the recipe's own surfaces a tag it did not have. -/
+def Solid.withTagsIn (s : Solid) (l : List String) (named : List (Surf × List String)) : Solid :=
+  let sides := (Solid.surfsOf s).filter fun t => named.any fun (u, _) => (t.same u).isSome
+  s.withTags (l.filter fun tag => sides.all fun t => (t.tagsIn named).contains tag)
 
 /-- `r.tagsIn s` is, for each surface that the refusal `r` is about, the tags of the parts of the recipe `s` that have
 it (`Surf.tagsIn`). A refusal of `Brep.make s` gives its surfaces at the size of `s`. -/
