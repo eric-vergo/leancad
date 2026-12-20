@@ -614,9 +614,10 @@ the sentence alone, so a refusal caught that way and thrown again is `unclassifi
   computed boundary does not close.
 * An outline that is not simple: two of its sides or legs cross, touch, overlap or run back along each other, as a slit
   or a spike out of it does, or it touches itself at a corner. The refusal names the two and is about the points where
-  they meet. Before the test, an outline of points has each point that repeats the one before it left out, and its last
-  point is joined to its first; a path has each straight leg of no length left out, and a straight leg back to its start
-  added where it stops elsewhere. A path with no legs, an arc of no radius or that ends off its circle, and a conic arc
+  they meet. A leg that ends where it starts, as a whole circle does, is refused where it is not the only leg. Before
+  the test, an outline of points has each point that repeats the one before it left out, and its last point is joined
+  to its first; a path has each straight leg of no length left out, and a straight leg back to its start added where it
+  stops elsewhere. A path with no legs, an arc of no radius or that ends off its circle, and a conic arc
   whose weight is not above zero or whose pole is on the line through its ends are refused too. An outline of points is
   not supported where the convex parts the kernel cuts it into do not each enclose some area and together make it up;
   no simple outline is known to come to this.
