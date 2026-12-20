@@ -5,11 +5,10 @@ import Proofs.Thin
 # Proper surfaces of every kind are tame
 
 In this file we prove the statement `Spec.tame`: a proper surface whose numbers are fit is tame. We also prove that the
-kernel's test of a surface (`Surf.proper`) is the condition `Surf.Proper` on its numbers, for eleven of the twelve
-kinds of surface for which that condition is stated, so that the surfaces of those kinds of a recipe the kernel
-accepts are proper. The twelfth kind is the ellipsoid: the kernel's test asks only that its three vectors are linearly
-independent, while `Surf.Proper` asks that they are mutually perpendicular, as the kernel takes them to be when it
-measures one. A proper surface of any kind passes the kernel's test.
+kernel's test of a surface (`Surf.proper`) is the condition `Surf.Proper` on its numbers, for each of the twelve kinds
+of surface for which that condition is stated, so that the surfaces of those kinds of a recipe the kernel accepts are
+proper. For an ellipsoid both ask that its three vectors are mutually perpendicular, as the kernel takes them to be
+when it measures one. A proper surface of any kind passes the kernel's test.
 
 The side of a point from a surface of most kinds is the sign of the surface's polynomial. The two strict sides are
 then open, and the zero set of the polynomial has volume zero because the polynomial is not the zero polynomial
@@ -44,7 +43,8 @@ of the polynomial everywhere, and the two strict sides are open for a reason of 
 * `LeanKernel.Surf.Proper.proper_eq_true`: a proper surface passes the kernel's test.
 * `LeanKernel.Surf.exists_proper_not_proper`, `LeanKernel.Surf.not_tame_bareHusk`: the kernel's test passes a
   surface that is not proper, an offset ellipsoid with no offset, and that surface is not tame.
-* `LeanKernel.Surf.skewEgg_proper`: the kernel's test passes an ellipsoid whose vectors are not perpendicular.
+* `LeanKernel.Surf.skewEgg_refused`: the kernel's test refuses an ellipsoid whose vectors are linearly independent and
+  not perpendicular.
 * `LeanKernel.Solid.proper_of_accepted`, `LeanKernel.Solid.Proper.tame`: a fit recipe that the kernel accepts, with
   surfaces only of the tested kinds, is proper, and a proper recipe is tame.
 
@@ -59,14 +59,13 @@ namespace LeanKernel
 
 /-! ### The statements -/
 
-/-- The kinds of surface for which the kernel's test of a surface is the condition `Surf.Proper`: every kind but an
-ellipsoid (`egg`), whose vectors the test does not ask to be perpendicular, and the six kinds for which the condition
-is not stated, an offset ellipsoid (`husk`), a plate, an eave, a bead, a turned conic (`spun`) and a turned cubic
-(`lathe`). -/
+/-- The kinds of surface for which the kernel's test of a surface is the condition `Surf.Proper`: every kind but the
+six for which the condition is not stated, an offset ellipsoid (`husk`), a plate, an eave, a bead, a turned conic
+(`spun`) and a turned cubic (`lathe`). -/
 def Surf.Tested : Surf → Prop
-  | .egg .. | .husk .. | .plate .. | .eave .. | .bead .. | .spun .. | .lathe .. => False
+  | .husk .. | .plate .. | .eave .. | .bead .. | .spun .. | .lathe .. => False
   | .plane .. | .sphere .. | .cyl .. | .cone .. | .torus .. | .quad .. | .tube .. | .trough .. | .wall .. | .horn ..
-  | .saddle .. => True
+  | .egg .. | .saddle .. => True
 
 /-- Whether a surface is of a kind for which the kernel's test is the condition can be decided. -/
 instance : DecidablePred Surf.Tested := fun f => by
@@ -76,7 +75,7 @@ namespace Spec
 
 /-- The kernel's test of a surface is the condition on its numbers. For a surface whose numbers are fit, of a kind
 in `Surf.Tested`, the kernel's test `Surf.proper` holds just when the surface is proper. The kernel's test also
-passes surfaces of the other kinds that are not proper (`Surf.exists_proper_not_proper`, `Surf.skewEgg_proper`). -/
+passes surfaces of the other kinds that are not proper (`Surf.exists_proper_not_proper`). -/
 def properTest : Prop := ∀ f : Surf, f.Fit → f.Tested → (f.proper = true ↔ f.Proper)
 
 /-- The surfaces of the tested kinds of a recipe that the kernel accepts are proper. Let the recipe `s` be fit, and
@@ -1049,14 +1048,37 @@ theorem exists_quadratic_pos (p q s : ℝ) :
 
 /-! ### The kernel's test of a surface -/
 
-/-- The kernel's test of an ellipsoid asks that its three vectors are linearly independent. -/
+/-- Three vectors that are not zero and are mutually perpendicular have a triple product that is not zero. -/
+theorem triple_ne_zero_of_perp {u v w : V3 ℝ} (hu : u.dot u ≠ 0) (hv : v.dot v ≠ 0) (hw : w.dot w ≠ 0)
+    (uv : u.dot v = 0) (uw : u.dot w = 0) (vw : v.dot w = 0) : u.dot (v.cross w) ≠ 0 := by
+  intro h
+  have e : u.dot (v.cross w) * u.dot (v.cross w) = u.dot u * v.dot v * w.dot w + 2 * u.dot v * v.dot w * u.dot w -
+      u.dot u * (v.dot w * v.dot w) - v.dot v * (u.dot w * u.dot w) - w.dot w * (u.dot v * u.dot v) := by
+    simp only [V3.dot, V3.cross]
+    ring
+  rw [h, uv, uw, vw] at e
+  exact mul_ne_zero (mul_ne_zero hu hv) hw (by linarith)
+
+/-- The vectors of a proper ellipsoid are linearly independent. -/
+theorem Surf.linearIndependent_of_proper_egg {c u v w : P3} (h : (Surf.egg c u v w).Proper) :
+    LinearIndependent ℝ ![u.toSpace, v.toSpace, w.toSpace] := by
+  obtain ⟨u0, v0, w0, uv, uw, vw⟩ := h
+  rw [inner_toSpace, coords_toSpace] at uv uw vw
+  exact (linearIndependent_triple_iff u v w).2 (triple_ne_zero_of_perp ((toSpace_ne_zero_iff u).1 u0)
+    ((toSpace_ne_zero_iff v).1 v0) ((toSpace_ne_zero_iff w).1 w0) uv uw vw)
+
+/-- The kernel's test of an ellipsoid asks that its three vectors are linearly independent and mutually
+perpendicular. -/
 theorem Surf.proper_egg_iff {c u v w : P3} (hf : (Surf.egg c u v w).Fit) :
-    (Surf.egg c u v w).proper = true ↔ LinearIndependent ℝ ![u.toSpace, v.toSpace, w.toSpace] := by
+    (Surf.egg c u v w).proper = true ↔ LinearIndependent ℝ ![u.toSpace, v.toSpace, w.toSpace] ∧
+      inner ℝ u.toSpace v.toSpace = 0 ∧ inner ℝ v.toSpace w.toSpace = 0 ∧ inner ℝ w.toSpace u.toSpace = 0 := by
   obtain ⟨-, hu, hv, hw⟩ := id hf
   simp only [Surf.proper, Bool.and_eq_true, Bool.not_eq_true',
     isZero_eq_false (fit_dot hu (fit_cross hv hw)), real_dot hu (fit_cross hv hw), real_cross hv hw,
-    linearIndependent_triple_iff]
-  exact ⟨fun h => h.1, fun h => ⟨h, Surf.varies_egg hf (dot_self_ne_zero_of_triple h)⟩⟩
+    Surd.isZero_spec (fit_dot hu hv), Surd.isZero_spec (fit_dot hv hw), Surd.isZero_spec (fit_dot hw hu),
+    real_dot hu hv, real_dot hv hw, real_dot hw hu, linearIndependent_triple_iff, inner_toSpace, coords_toSpace]
+  exact ⟨fun h => ⟨h.1.1.1.1, h.1.1.1.2, h.1.1.2, h.1.2⟩,
+    fun h => ⟨⟨⟨⟨h.1, h.2.1⟩, h.2.2.1⟩, h.2.2.2⟩, Surf.varies_egg hf (dot_self_ne_zero_of_triple h.1)⟩⟩
 
 /-- The kernel's test of a surface of a kind in `Surf.Tested` holds just when the surface is proper. -/
 theorem Surf.proper_iff {f : Surf} (hf : f.Fit) (hs : f.Tested) : f.proper = true ↔ f.Proper := by
@@ -1126,33 +1148,23 @@ theorem Surf.proper_iff {f : Surf} (hf : f.Fit) (hs : f.Tested) : f.proper = tru
       isZero_eq_false (fit_dot hu (fit_cross hv hw)), real_dot hu (fit_cross hv hw), real_cross hv hw,
       linearIndependent_triple_iff]
     exact ⟨fun h => h.1, fun h => ⟨h, Surf.varies_saddle hf h⟩⟩
-  | egg | husk | plate | eave | bead | spun | lathe => exact hs.elim
-
-/-- Three vectors that are not zero and are mutually perpendicular have a triple product that is not zero. -/
-theorem triple_ne_zero_of_perp {u v w : V3 ℝ} (hu : u.dot u ≠ 0) (hv : v.dot v ≠ 0) (hw : w.dot w ≠ 0)
-    (uv : u.dot v = 0) (uw : u.dot w = 0) (vw : v.dot w = 0) : u.dot (v.cross w) ≠ 0 := by
-  intro h
-  have e : u.dot (v.cross w) * u.dot (v.cross w) = u.dot u * v.dot v * w.dot w + 2 * u.dot v * v.dot w * u.dot w -
-      u.dot u * (v.dot w * v.dot w) - v.dot v * (u.dot w * u.dot w) - w.dot w * (u.dot v * u.dot v) := by
-    simp only [V3.dot, V3.cross]
-    ring
-  rw [h, uv, uw, vw] at e
-  exact mul_ne_zero (mul_ne_zero hu hv) hw (by linarith)
-
-/-- The vectors of a proper ellipsoid are linearly independent. -/
-theorem Surf.linearIndependent_of_proper_egg {c u v w : P3} (h : (Surf.egg c u v w).Proper) :
-    LinearIndependent ℝ ![u.toSpace, v.toSpace, w.toSpace] := by
-  obtain ⟨u0, v0, w0, uv, uw, vw⟩ := h
-  rw [inner_toSpace, coords_toSpace] at uv uw vw
-  exact (linearIndependent_triple_iff u v w).2 (triple_ne_zero_of_perp ((toSpace_ne_zero_iff u).1 u0)
-    ((toSpace_ne_zero_iff v).1 v0) ((toSpace_ne_zero_iff w).1 w0) uv uw vw)
+  | egg c u v w =>
+    rw [Surf.proper_egg_iff hf]
+    constructor
+    · rintro ⟨h, uv, vw, wu⟩
+      refine ⟨by simpa using h.ne_zero 0, by simpa using h.ne_zero 1, by simpa using h.ne_zero 2, uv, ?_, vw⟩
+      rwa [real_inner_comm]
+    · intro h
+      have li := Surf.linearIndependent_of_proper_egg h
+      obtain ⟨-, -, -, uv, uw, vw⟩ := h
+      exact ⟨li, uv, vw, by rwa [real_inner_comm]⟩
+  | husk | plate | eave | bead | spun | lathe => exact hs.elim
 
 /-- A proper surface whose numbers are fit passes the kernel's test. -/
 theorem Surf.Proper.proper_eq_true {f : Surf} (h : f.Proper) (hf : f.Fit) : f.proper = true := by
   cases f with
-  | egg c u v w => exact (Surf.proper_egg_iff hf).2 (Surf.linearIndependent_of_proper_egg h)
   | husk | plate | eave | bead | spun | lathe => exact h.elim
-  | plane | sphere | cyl | cone | torus | quad | tube | trough | wall | horn | saddle =>
+  | plane | sphere | cyl | cone | torus | quad | tube | trough | wall | horn | egg | saddle =>
     exact (Surf.proper_iff hf trivial).2 h
 
 namespace Spec
@@ -1255,13 +1267,15 @@ theorem Surf.not_tame_bareHusk : ¬ Surf.bareHusk.Tame := by
   rw [e]
   positivity
 
+/-! ### An ellipsoid that the kernel's test refuses -/
+
 /-- An ellipsoid whose three vectors are linearly independent and not perpendicular. -/
 def Surf.skewEgg : Surf := .egg (vec 0 0 0) (vec 1 0 0) (vec 1 1 0) (vec 0 1 1)
 
-/-- The kernel's test passes an ellipsoid whose vectors are not perpendicular, and it is not proper. The kernel
-measures an ellipsoid as one whose semi-axes are its three vectors, which they are only where they are perpendicular:
-see `Refuted.skewEgg_volume_ge` for the volume of this one and for what the kernel reports. -/
-theorem Surf.skewEgg_proper : Surf.skewEgg.Fit ∧ Surf.skewEgg.proper = true ∧ ¬ Surf.skewEgg.Proper := by
+/-- The kernel's test refuses an ellipsoid whose vectors are linearly independent and not perpendicular, and it is not
+proper. The kernel measures an ellipsoid as one whose semi-axes are its three vectors, which they are only where they
+are perpendicular: see `Refuted.skewEgg_volume_ge` for the volume of this one. -/
+theorem Surf.skewEgg_refused : Surf.skewEgg.Fit ∧ Surf.skewEgg.proper = false ∧ ¬ Surf.skewEgg.Proper := by
   refine ⟨by repeat' first | exact Surd.fit_ofRat _ | refine ⟨?_, ?_⟩, by decide +kernel, fun h => ?_⟩
   have k := h.2.2.2.1
   have v0 : Surd.val 0 = 0 := (Surd.val_ofRat ((0 : ℕ) : ℚ)).trans (by norm_num)
