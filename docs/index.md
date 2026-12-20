@@ -500,13 +500,14 @@ as formulas, and which the kernel computes exactly, belong here; the full bench 
   each point is the middle of an enclosure to 100 bits; the spline written follows those points.
 * Any other intersection curve that is not a line, circle, ellipse, parabola or hyperbola, or a hyperbola whose
   asymptotes require a nested root, is traced in floating point to about 10⁻⁹, as are the vertices where something
-  crosses such a curve. These are a torus's intersections with a cylinder aslant its axis and with another torus, and
-  those of a torus that is no ring. When a line, circle or ellipse is crossed at a point that cannot be expressed with square roots,
-  the number of vertices is still exact, and each is represented by a nearby rational. Vertices on the same curve of
-  this kind are distinguished exactly. Vertices on two different curves, or on a traced curve, are identified within
-  `Tol.corner` of the model size if either is approximate. Which pieces become edges is still decided by the sides of
-  the surfaces, but with a tolerance. No brep-bench case keeps such an edge: the cases that trace one (intersections
-  with a torus) find no part of it within their faces.
+  crosses such a curve. These are a torus's intersections with a cylinder or a cone aslant its axis, with another torus
+  and with any surface other than a plane, a cylinder, a cone or a sphere, and those of a torus that is no ring. When a
+  line, circle or ellipse is crossed at a point that cannot be expressed with square roots, the number of vertices is
+  still exact, and each is represented by a nearby rational. Vertices on the same curve of this kind are distinguished
+  exactly. Vertices on two different curves, or on a traced curve, are identified within `Tol.corner` of the model size
+  if either is approximate. Which pieces become edges is still decided by the sides of the surfaces, but with a
+  tolerance. No brep-bench case keeps such an edge: the cases that trace one (intersections with a torus) find no part
+  of it within their faces.
 * A solid with an intersection curve as an edge is measured exactly, whether the edge is a full loop or runs between two
   vertices expressible with square roots. If a vertex is only approximate, if neither surface is a circular cylinder,
   or on a torus face, there is no exact volume. A face with an edge round a torus's tube is not measured at all.
