@@ -19,13 +19,13 @@ condition that the recipe is bounded: the test counts a part with a box as bound
 its points bounded only where the part is inside its box (`Spec.boundedPoints`).
 
 A third recipe is made by the kernel itself. `Refuted.outside` is the outside of the unit ball as
-`Solid.boxed` makes it, with the box that the kernel computes from the part's boundary. The part has
-no end, and its box ends: it is not inside its box (`Refuted.not_boxed_outside`). The kernel reports
-the volume `-4π/3` for it.
+`Solid.boxed` makes it. Its sides do not pass the kernel's test of an end, so `Solid.boxed` gives it
+no box (`Refuted.outside_eq`), where the box of its boundary, the unit sphere, would not hold it, and
+the kernel refuses it (`Refuted.outside_refused`). So it refutes no statement here.
 
 What the kernel reports for these recipes is found by running the kernel inside Lean's proof
 checker (`decide +kernel`), so these theorems are about the kernel as it is: if the kernel refused
-the first or the third, measured the second, or gave the third no box, the theorems about that
+the first, measured the second or the third, or gave the third a box, the theorems about that
 recipe would not hold.
 
 A fourth recipe shows why `Solid.Proper` and the kernel's own test of a surface ask that the
@@ -50,9 +50,8 @@ form of the area statement that is refuted is the one with no condition but fit 
 * `LeanKernel.Refuted.volume_needs_boxed`: `Spec.volume` is false without the condition that the
   recipe is inside its boxes.
 * `LeanKernel.Refuted.half_refused`: the kernel refuses a half-space, which has no end.
-* `LeanKernel.Refuted.not_boxed_outside`: a part that `Solid.boxed` makes is not inside its box.
-* `LeanKernel.Refuted.not_volume_of_outside`: the first statement is false also because the kernel
-  reports a negative volume for that part.
+* `LeanKernel.Refuted.outside_eq`, `LeanKernel.Refuted.outside_refused`: `Solid.boxed` gives the
+  outside of a ball no box, and the kernel refuses it, as it has no end.
 * `LeanKernel.Refuted.skewEgg_refused`, `LeanKernel.Refuted.skewEgg_not_proper`,
   `LeanKernel.Refuted.skewEgg_volume_ge`: the kernel refuses an ellipsoid that is not proper, and
   its volume is at least 5.
@@ -217,82 +216,37 @@ theorem volume_half_ne_zero : MeasureTheory.volume half.regular ≠ 0 := by
     (interior_maximal s Metric.isOpen_ball).trans subset_closure
   exact ((Metric.measure_ball_pos MeasureTheory.volume c one_pos).trans_le (measure_mono m)).ne'
 
-/-! ### A part that `boxed` makes outside its box -/
+/-! ### The outside of a ball, which `boxed` gives no box -/
 
-/-- The outside of the unit ball, as a part with the box that the kernel computes for it
-(`Solid.boxed`). -/
+/-- The outside of the unit ball, as `Solid.boxed` makes it. -/
 def outside : Res Solid := Solid.boxed [(.sphere (vec 0 0 0) 1, true)]
 
-set_option maxRecDepth 100000 in
-/-- The kernel gives the outside of the unit ball a box that ends below `x = 2`. -/
-theorem outside_eq : ∃ b : Box,
-    outside = .ok (.prim [(.sphere (vec 0 0 0) 1, true)] (some b)) ∧ b.hi.1 < 2 := by
+/-- The kernel gives the outside of the unit ball no box: its sides do not pass the test of an end
+(`Solid.boundedBy`), so `Solid.boxed` does not take the box of its boundary, the unit sphere, which
+would not hold it. -/
+theorem outside_eq : outside = .ok (.prim [(.sphere (vec 0 0 0) 1, true)] none) := by
   have h : (match outside with
-    | .ok (.prim l (some b)) =>
-      decide (l = [(Surf.sphere (vec 0 0 0) 1, true)]) && decide (b.hi.1 < 2)
+    | .ok (.prim l none) => decide (l = [(Surf.sphere (vec 0 0 0) 1, true)])
     | _ => false) = true := by decide +kernel
   revert h
   generalize outside = w
   intro h
   match w, h with
-  | .ok (.prim l (some b)), h =>
-    simp only [Bool.and_eq_true, decide_eq_true_iff] at h
-    obtain ⟨rfl, hb⟩ := h
-    exact ⟨b, rfl, hb⟩
+  | .ok (.prim l none), h =>
+    simp only [decide_eq_true_iff] at h
+    rw [h]
 
-/-- The part that `Solid.boxed` makes of the outside of the unit ball is not inside its box: the
-point `(3, 0, 0)` is in the part, and the box ends below `x = 2`. So `Solid.boxed` does not always
-give a part inside its box. -/
-theorem not_boxed_outside : ∃ s : Solid, outside = .ok s ∧ s.Fit ∧ ¬ s.Boxed := by
-  obtain ⟨b, e, hb⟩ := outside_eq
-  refine ⟨_, e, ?_, fun h => ?_⟩
-  · simp only [Solid.Fit, List.mem_singleton, forall_eq]
-    exact ⟨⟨Surd.fit_ofRat 0, Surd.fit_ofRat 0, Surd.fit_ofRat 0⟩, Surd.fit_ofRat 1⟩
-  · have m : (![3, 0, 0] : R3) ∈ (Solid.prim [(.sphere (vec 0 0 0) 1, true)] (some b)).body := by
-      simp only [Solid.body, List.forall_mem_cons, ite_true, mem_ofPred_eq, Surf.sideAt,
-        Solid.sign_le, Surf.poly, V3.dot, V3.of, V3.at_, vec, Arith.of, val_zero, val_one, sub_x,
-        sub_y, sub_z]
-      norm_num
-    have k := (h b rfl m).1.2
-    simp only [Box.ivs, V3.at_] at k
-    have hb' : (b.hi.1 : ℝ) < 2 := by exact_mod_cast hb
-    norm_num at k
-    linarith
+/-- The part that `Solid.boxed` makes of the outside of the unit ball is inside its boxes, as it has
+none. -/
+theorem outside_boxed : ∃ s : Solid, outside = .ok s ∧ s.Fit ∧ s.Boxed := by
+  refine ⟨_, outside_eq, ?_, fun _ h => nomatch h⟩
+  simp only [Solid.Fit, List.mem_singleton, forall_eq]
+  exact ⟨⟨Surd.fit_ofRat 0, Surd.fit_ofRat 0, Surd.fit_ofRat 0⟩, Surd.fit_ofRat 1⟩
 
-set_option maxRecDepth 100000 in
-/-- The kernel reports the volume `-4π/3` for the outside of the unit ball as `Solid.boxed` makes
-it. -/
-theorem outside_volume? : (match outside with | .ok s => s.volume? | _ => none) =
-    some ⟨[(⟨1, [], []⟩, Surd.ofRat (-4 / 3))]⟩ := by decide +kernel
-
-set_option maxRecDepth 100000 in
-/-- The kernel reports the area `4π` for the outside of the unit ball as `Solid.boxed` makes it. -/
-theorem outside_area? : (match outside with | .ok s => s.area? | _ => none) =
-    some ⟨[(⟨1, [], []⟩, Surd.ofRat 4)]⟩ := by decide +kernel
-
-/-- The volume statement with no condition but fit numbers is false also for a part that
-`Solid.boxed` makes: the kernel reports a negative volume for the outside of the unit ball, and no
-set has one. -/
-theorem not_volume_of_outside : ¬ volume := by
-  intro h
-  obtain ⟨b, e, -⟩ := outside_eq
-  have hf : (Solid.prim [(.sphere (vec 0 0 0) 1, true)] (some b)).Fit := by
-    simp only [Solid.Fit, List.mem_singleton, forall_eq]
-    exact ⟨⟨Surd.fit_ofRat 0, Surd.fit_ofRat 0, Surd.fit_ofRat 0⟩, Surd.fit_ofRat 1⟩
-  have v := outside_volume?
-  have a := outside_area?
-  rw [e] at v a
-  obtain ⟨r, hr, hv, -⟩ := Solid.exists_report v a
-  have k := h _ r hf hr
-  have neg : (⟨[(⟨1, [], []⟩, Surd.ofRat (-4 / 3))]⟩ : Val).val < 0 := by
-    simp only [Val.val, Val.total, Val.Mono.val, Surd.val_ofRat, List.map_cons, List.map_nil,
-      List.sum_cons, List.sum_nil, List.prod_nil, pow_one, mul_one, add_zero]
-    have := Real.pi_pos
-    push_cast
-    linarith
-  rw [hv] at k
-  linarith [ENNReal.toReal_nonneg
-    (a := MeasureTheory.volume (Solid.prim [(.sphere (vec 0 0 0) 1, true)] (some b)).body)]
+/-- The kernel refuses the outside of the unit ball as `Solid.boxed` makes it, a recipe without end: it
+gives it no volume and no area. -/
+theorem outside_refused : (Solid.prim [(.sphere (vec 0 0 0) 1, true)] none).volume? = none ∧
+    (Solid.prim [(.sphere (vec 0 0 0) 1, true)] none).area? = none := by decide +kernel
 
 /-! ### An ellipsoid that is not proper, which the kernel refuses -/
 
