@@ -524,15 +524,22 @@ def bounded : Solid → Bool
   | .refused _ => true
   | .note _ s => s.bounded
 
+/-- `s.endless` is whether the recipe `s` passes `bounded`, and, where it does not, the surfaces of the parts it finds
+no end for, as the recipe gives them. It tests each part once. -/
+def endless : Solid → Bool × List Surf
+  | .prim sides box => if box.isSome || boundedBy sides then (true, []) else (false, sides.map (·.1))
+  | .union a b => let (x, l) := a.endless; let (y, m) := b.endless; (x && y, l ++ m)
+  | .inter a b =>
+    let (x, l) := a.endless
+    let (y, m) := b.endless
+    if x || y || (Solid.inter a b).sides?.any boundedBy then (true, []) else (false, l ++ m)
+  | .diff a _ => a.endless
+  | .refused _ => (true, [])
+  | .note _ s => s.endless
+
 /-- `s.endlessSurfs` is the surfaces of the parts of the recipe `s` that `bounded` finds no end for, as the recipe
-gives them: what a refusal of a recipe without end is about. -/
-def endlessSurfs : Solid → List Surf
-  | .prim sides box => if box.isSome || boundedBy sides then [] else sides.map (·.1)
-  | .union a b => a.endlessSurfs ++ b.endlessSurfs
-  | .inter a b => if (Solid.inter a b).bounded then [] else a.endlessSurfs ++ b.endlessSurfs
-  | .diff a _ => a.endlessSurfs
-  | .refused _ => []
-  | .note _ s => s.endlessSurfs
+gives them (`endless`): what a refusal of a recipe without end is about. -/
+def endlessSurfs (s : Solid) : List Surf := s.endless.2
 
 end Solid
 
