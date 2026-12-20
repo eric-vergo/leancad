@@ -232,7 +232,8 @@ def within (s : Solid) (v : Val) : Bool :=
 /-! ### brep-bench cases, checked against the formulas it gives for them -/
 
 /-- A description of what is wrong with the case `c`, if anything. Its volume and area must equal the formulas
-exactly. Tagged with its name, each of its faces carries the name, in the order of `Brep.faces`. -/
+exactly. Tagged with its name, each of its faces carries the name, in the order of `Brep.faces`. Where its recipe
+takes an angle that `degrees` rounds (`BrepBench.foundRounded`), the kernel must report it no more than `rounded`. -/
 def wrong (c : BrepBench.Case) : Option String :=
   match (do
     let s ← c.solid ()
@@ -244,6 +245,8 @@ def wrong (c : BrepBench.Case) : Option String :=
     if !within s r.volume then some s!"a volume of {r.volume}, which it cannot have" else
     if (b.faceTags t).map (fun f => (b.surfs[f.surf]?, f.out, f.tags)) != faces.map (fun f => (some f.surf, f.out, [c.name]))
     then some "its faces are not named in the order of Brep.faces" else
+    if BrepBench.foundRounded.contains c.name && r.exactness == .exact then
+      some "it takes a rounded angle, but it is reported exact" else
     let off := fun (what : String) (got want : Val) => if (got - want).isZero then [] else [s!"{what} {got}, not {want}"]
     match off "volume" r.volume (c.volume ()) ++ (match r.area with
       | some area => off "area" area (c.area ())
@@ -593,7 +596,6 @@ cosine and sine of an angle are checked against the series `sinCos`, within 10�
 better than 10⁻²⁵ and the series to 10⁻³⁸, while two different multiples of 3°/32 differ by more than 10⁻³ in their
 cosine or their sine. -/
 def angleChecks : List (String × Bool) :=
-  let input := fun (name : String) => (BrepBench.all.find? (·.name == name)).map (·.input)
   let pi := (Iv.pi.lo + Iv.pi.hi) / 2
   let near := fun (x : Surd) (q : Rat) =>
     (x - Surd.ofRat (q - mkRat 1 (10 ^ 20))).sign > 0 && (Surd.ofRat (q + mkRat 1 (10 ^ 20)) - x).sign > 0
@@ -601,11 +603,12 @@ def angleChecks : List (String × Bool) :=
   let right := fun (a : Rat) (cs : Surd × Surd) =>
     let (s, c) := sinCos (pi * (a - 360 * ((a + 180) / 360).floor) / 180)
     near cs.1 c && near cs.2 s
-  let halved := (List.range 6).flatMap fun h => (List.range (30 * 2 ^ h)).map fun k => mkRat (3 * k : Nat) (2 ^ h)
+  -- Each multiple of 3°/32 below 90°, with its cosine and sine, worked out once for both checks.
+  let pairs := (List.range 960).map fun k => let a := mkRat (3 * k : Nat) 32; (a, rooted a)
   [("every multiple of 3° below 90°, halved up to five times, has its own cosine and sine",
-     halved.all fun a => (rooted a).any (right a)),
+     pairs.all fun (a, r) => r.any (right a)),
    ("and they are exactly on the unit circle",
-     halved.all fun a => (rooted a).any fun (c, s) => (c * c + s * s - 1).isZero),
+     pairs.all fun (_, r) => r.any fun (c, s) => (c * c + s * s - 1).isZero),
    ("47.25° has a sine larger than its cosine, and 42.75° the reverse",
      (rooted (189 / 4)).any (fun (c, s) => (s - c).sign > 0) && (rooted (171 / 4)).any (fun (c, s) => (c - s).sign > 0)),
    ("degrees gives 47.25° turned by each whole quarter turn its own cosine and sine",
@@ -619,11 +622,11 @@ def angleChecks : List (String × Bool) :=
      Exactness.exact.min (degreesExactness 20) == .rounded && Exactness.approximate.min .rounded == .approximate),
    ("cases that turn by 0.001°, by 20° and 140°, or from -140° take a rounded angle",
      ["tangent/cube-turned-a-hair", "swept/bar-turned-facing-the-axis", "swept/drum-swung-partway-into-ring-sector"].all
-       (input · == some .rounded)),
+       BrepBench.foundRounded.contains),
    ("cases chamfered at 45°, or drilled at multiples of 60°, do not",
-     ["chamfer/ball-in-conical-seat-distance-1-angle-45", "parts/flange"].all (input · == some .exact)),
-   ("the cases listed as taking a rounded angle are those whose recipes take one",
-     BrepBench.foundRounded.all BrepBench.roundedCases.contains && BrepBench.roundedCases.all BrepBench.foundRounded.contains),
+     ["chamfer/ball-in-conical-seat-distance-1-angle-45", "parts/flange"].all (!BrepBench.foundRounded.contains ·)),
+   ("an angle of 20° is rounded, and one of 30° exact",
+     (Angle.ofDegrees 20).mark == .rounded && (Angle.ofDegrees 30).mark == .exact),
    ("a case that turns a cube by 1.2° is measured as rounded",
      ((BrepBench.all.find? (·.name == "tangent/small-cube-turned-about-its-edge-common")).bind (·.report.toOption)).map
        (·.exactness) == some .rounded)]

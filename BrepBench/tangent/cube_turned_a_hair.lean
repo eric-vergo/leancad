@@ -6,8 +6,7 @@ namespace BrepBench.tangent.cube_turned_a_hair
 /-- The union of a cube and a copy of itself rotated a hair. -/
 def solid (_ : Unit) : Res Solid := do
   let c := block (vec (-5) (-5) 0) (vec 5 5 10)
-  let (x, y) := degrees 0.001
-  return c ∪ (← c.turned x y)
+  return c ∪ (← c.turnedBy (Angle.ofDegrees 0.001))
 
 def volume (_ : Unit) : Val :=
   let s : Surd := 10

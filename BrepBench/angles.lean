@@ -5,8 +5,9 @@ import BrepBench
 # Which cases take a rounded angle
 
 `degrees` replaces an angle that square roots do not express by a nearby one, and a recipe that takes such an angle
-describes a solid near the one meant. Nothing in the solid records it, so the bench lists those cases by hand
-(`BrepBench.roundedCases`). This file finds them in the recipes, for the test program to check that list against.
+describes a solid near the one meant. A recipe that takes it as an `Angle` is marked so by the operation it is given
+to, and one that takes it as a plain number marks itself (`Solid.withMark`). This file finds the cases that take one in
+the recipes, for the test program to check that each reports `rounded` from the kernel alone.
 
 ## Main definitions
 
@@ -37,9 +38,10 @@ partial def elementsOf (l : Expr) : TermElabM (Option (List Expr)) := do
 
 open Lean Meta Elab Term in
 /-- `roundedIn fuel e` is whether the term `e` takes an angle that `degrees` rounds. It looks through the bench's own
-definitions that `e` uses, with their arguments put in, for every angle given to `degrees`, `tanDeg` or `acosDeg`, and
-through `List.map` and `List.flatMap` over each element of a list written out. An angle that is not a closed term
-there counts as rounded, and so does all of `e` when looking through it takes more than `fuel` steps. -/
+definitions that `e` uses, with their arguments put in, for every angle given to `degrees`, `Angle.ofDegrees`,
+`tanDeg` or `acosDeg`, and through `List.map` and `List.flatMap` over each element of a list written out. An angle
+that is not a closed term there counts as rounded, and so does all of `e` when looking through it takes more than
+`fuel` steps. -/
 partial def roundedIn (fuel : IO.Ref Nat) (e : Expr) : TermElabM Bool := do
   let left ← fuel.modifyGet fun n => (n, n - 1)
   if left = 0 then return true
@@ -53,7 +55,7 @@ partial def roundedIn (fuel : IO.Ref Nat) (e : Expr) : TermElabM Bool := do
         if let some xs ← elementsOf args[3]! then
           return ← xs.anyM fun x => roundedIn fuel (args[2]!.beta #[x])
       if n == ``LeanKernel.acosDeg then return true
-      if n == ``LeanKernel.degrees || n == ``LeanKernel.tanDeg then
+      if n == ``LeanKernel.degrees || n == ``LeanKernel.Angle.ofDegrees || n == ``LeanKernel.tanDeg then
         let some a := args[0]? | return true
         if a.hasLooseBVars || a.hasFVar || a.hasMVar then return true
         if ← unsafe evalExpr Bool (mkConst ``Bool) (mkApp (mkConst ``BrepBench.roundsAngle) a) then return true
@@ -76,7 +78,7 @@ def casesIn (e : Expr) : List (String × Expr) := Id.run do
   while !todo.isEmpty do
     let x := todo.head!
     todo := todo.tail!
-    if x.isAppOfArity ``Case.mk 5 then
+    if x.isAppOfArity ``Case.mk 4 then
       if let .lit (.strVal name) := x.getArg! 0 then out := out ++ [(name, x.getArg! 1)]
     else match x with
       | .app f a => todo := f :: a :: todo

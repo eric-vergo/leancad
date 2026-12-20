@@ -105,9 +105,11 @@ def ringPart : Solid := (revolve [(8, -1), (12, -1), (12, 1), (8, 1)]).sector (c
 /-- The profile of a drum up one side, with its base at the origin. -/
 def drum (r h : Surd) : List Leg := [.to (r, 0), .to (r, h), .to (0, h)]
 /-- What remains of `ringPart` after a tool 10 from its axis comes in from where the ring starts to halfway through it,
-at 30°. -/
+at 30°. The tool starts where the cosine and sine of -140° put it, rounded as `degrees` rounds them. -/
 def swungIn (start : P2) (legs : List Leg) : Res Solid := do
-  return ringPart \ (← carried start legs (vec (10 * cosd (-140)) (10 * sind (-140)) 0) [.round (0, 0) true (10 * cosd 30, 10 * sind 30)])
+  let tool ← carried start legs (vec (10 * cosd (-140)) (10 * sind (-140)) 0)
+    [.round (0, 0) true (10 * cosd 30, 10 * sind 30)]
+  return ringPart \ tool.withMark (degreesExactness (-140))
 
 /-- The area and the perimeter of a closed counter-clockwise profile. The area is that of the polygon of its vertices, plus on
 every arc the area beyond its chord, `r² (φ - sin φ) / 2`. -/
@@ -234,10 +236,10 @@ def rounds : Faces := fun s => s.kind = "cylinder" || s.kind = "sphere"
 /-- The four vertical flat sides, and any other vertical flat faces. -/
 def upright : Faces := fun s => match s with | .plane n _ => n.z.isZero | _ => false
 /-- A chamfer by a distance and an angle in degrees. -/
-def bevel (d : Surd) (angle : Rat) : Bevel := let (c, s) := degrees angle; .angle d c s
+def bevel (d : Surd) (angle : Rat) : Bevel := .angled d (Angle.ofDegrees angle)
 /-- The faces `pick` selects, tilted inward by `angle` degrees as they rise from the height `level`. -/
 def lean (pick : Faces) (level : Surd) (angle : Rat) (s : Solid) : Res Solid :=
-  let (c, t) := degrees angle; s.drafted pick zAxis level c t
+  s.draftedBy pick zAxis level (Angle.ofDegrees angle)
 def without (pick : Faces) : Surf → Res (Option Surf) := fun s => .ok (if pick s then none else some s)
 /-- One flat face moved outward by the distance `by_`. -/
 def moving (n : P3) (d by_ : Surd) : Surf → Res (Option Surf) := fun s =>
