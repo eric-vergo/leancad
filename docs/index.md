@@ -244,9 +244,11 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
 * `rootSum_spec`: the closed form for the area of a spheroid, paraboloid or hyperboloid equals the integral
   $\int \sqrt{a h^2 + b h + c}\,dh$. `ringTo_spec` proves the same for the area of a torus and part of its volume.
   That these areas are given by those integrals is not proved.
-* `hull_holds`, `slidHull_holds`: the solid that `hull` builds contains the convex hull of its points, and the solid
-  that `slidHull` builds contains every position a vertex passes through as it slides. That neither contains more than
-  this is not yet proved.
+* `hull_holds`, `slidHull_holds`: the solid that `hull` builds from points that span a solid (`solidly`) contains
+  the convex hull of its points, and the solid that `slidHull` builds, where the points and the points moved span a
+  solid, contains every position a vertex passes through as it slides. `hull` refuses points that span no solid, and a
+  refused part has no points, so the condition is the one the kernel tests. That neither contains more than this is
+  not yet proved.
 * `same_plane`, `same_sphere`, `same_cyl`, `same_cone`, `same_torus`: when `Surf.same` finds that two such surfaces
   coincide, every point lies on the same side of both, or, for two planes it reports as facing opposite ways, on
   opposite sides.
