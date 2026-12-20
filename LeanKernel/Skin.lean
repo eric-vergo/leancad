@@ -150,7 +150,7 @@ def turnedSlab (s : Surf) (p q : P2) (t : Surd) : Res Solid := do
       | .cyl .. => if (p.1 + t).sign < 0 then -p.1 else t
       | _ => t
     let off := fun (x : P2) => (x.1 + m.1 * t, x.2 + m.2 * t)
-    return revolve [p, q, off q, off p]
+    return revolveCut [p, q, off q, off p]
   | .torus _ _ R r =>
     -- We take a sector of the tube's cross-section, counter-clockwise from `p` to `q`, of at most half a revolution.
     let o := vec 0 0 0; let z := vec 0 0 1
@@ -369,7 +369,7 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : B
           -- Only one face is kept. We take the face itself, extended and offset.
           let (x, y) := (flat m, flat (-i))
           let far := fun (p : P2) => ((p.1 + y.1 * reach, p.2 + y.2 * reach) : P2)
-          (revolve [(rho, h), off x t, far (off x t), far (rho, h)]).onAxis c a
+          (revolveCut [(rho, h), off x t, far (off x t), far (rho, h)]).onAxis c a
         | _ => throw "an arc's tube by no face"
       match ends with
       | none => return some s

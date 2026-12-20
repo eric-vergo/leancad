@@ -413,6 +413,11 @@ as formulas, and which the kernel computes exactly, belong here; the full bench 
   edges.
 * None of this is proved, except that the integrals for such intersections lie in their enclosures.
 
+Whether an outline is simple is decided exactly. Two sides meet where rationals and square roots say; a side, an arc or a
+conic arc against an arc or a conic arc meet at the real roots of one polynomial of degree at most four, found by `Alg`.
+The point where two sides meet is given exactly; where an arc or a conic arc meets something, the point is given where it
+lies at a rational place along the curve it is found on, and otherwise the refusal is about the ends of both instead.
+
 One input is rounded: an angle in degrees that cannot be expressed with square roots. Multiples of 3°, and their
 halves, quarters and so on, are exact. Any other angle, such as 20° or 50°, is replaced by the simplest rotation within
 10⁻¹⁶ whose cosine and sine are both rational (`degrees`). Everything after that is exact for the rounded angle, and the
@@ -607,4 +612,14 @@ the sentence alone, so a refusal caught that way and thrown again is `unclassifi
   where the ellipse's normals meet.
 * A fillet or chamfer wider than the adjacent faces, an empty outline, a ball or cone of zero size, and any solid whose
   computed boundary does not close.
+* An outline that is not simple: two of its sides or legs cross, touch, overlap or run back along each other, as a slit
+  or a spike out of it does, or it touches itself at a corner. The refusal names the two and is about the points where
+  they meet. Before the test, an outline of points has each point that repeats the one before it left out, and its last
+  point is joined to its first; a path has each straight leg of no length left out, and a straight leg back to its start
+  added where it stops elsewhere. A path with no legs, an arc of no radius or that ends off its circle, and a conic arc
+  whose weight is not above zero or whose pole is on the line through its ends are refused too. An outline of points is
+  not supported where the convex parts the kernel cuts it into do not each enclose some area and together make it up;
+  no simple outline is known to come to this.
+* An outline to be turned that has a point, an arc or a conic arc past the axis, at ρ below 0. Its sides may lie on the
+  axis.
 

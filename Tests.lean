@@ -523,7 +523,20 @@ def handChecks : List (String × Res Solid × Val) :=
        (fun p => p.x == 0 && p.z == 10) 4,
      n 240 - Val.ofSurd (40 * root 6) + Val.ofSurd (30 * root 55 + 55 / 8 * root 1479) + n 500 * π -
        n 80 * Val.acos (ratio 17 28) + n 500 * Val.acos (11 / 200 + 3 / 100 * root 986) +
-       n 500 * Val.acos (11 / 1120 * root 55 + 27 / 1120 * root 1479))]
+       n 500 * Val.acos (11 / 1120 * root 55 + 27 / 1120 * root 1479)),
+   -- A point that repeats the one before it is left out, so the corner it hides turns as it should.
+   ("an L with its inner corner given twice", .ok (extrude [p 0 0, p 2 0, p 2 1, p 1 1, p 1 1, p 1 2, p 0 2] 0 1), n 3),
+   ("an L with its inner corner given twice, turned", .ok (revolve [p 0 0, p 2 0, p 2 1, p 1 1, p 1 1, p 1 2, p 0 2]), n 5 * π),
+   ("a star of four points with its inner corners each given twice",
+     .ok (extrude [p 4 0, (ratio 1 2, ratio 1 2), (ratio 1 2, ratio 1 2), p 0 4, (ratio (-1) 2, ratio 1 2),
+       (ratio (-1) 2, ratio 1 2), p (-4) 0, (ratio (-1) 2, ratio (-1) 2), (ratio (-1) 2, ratio (-1) 2), p 0 (-4),
+       (ratio 1 2, ratio (-1) 2), (ratio 1 2, ratio (-1) 2)] 0 1), n 8),
+   ("a lemon of a circular arc to the axis, turned", revolvePath (p 0 (-1)) [.arc (p (-1) 0) true (p 0 1), .to (p 0 (-1))],
+     n (10 / 3) * π - π * π),
+   ("an apple of a circular arc to the axis, turned", revolvePath (p 0 (-1)) [.arc (p 1 0) true (p 0 1), .to (p 0 (-1))],
+     n (10 / 3) * π + n 3 * π * π),
+   ("a conic arc from the axis back to it, drawn up", .ok (extrudePath (p 0 (-1)) [.bend (p 2 0) (ratio 1 4) (p 0 1), .to (p 0 (-1))] 0 1),
+     n (-2 / 3) + Val.ofSurd (ratio 8 27 * root 3) * π)]
 
 /-! ### How exact the measures are -/
 
@@ -670,7 +683,52 @@ def reasons : List (String × Res Solid × String) :=
    ("a block and an elliptic cylinder of two axes along one line",
      .ok (b 0 0 0 1 1 1 ∩ prim [(.tube (at_ 0 0 0) (at_ 1 0 0) (at_ 2 0 0), false)] none), s!"an elliptic cylinder {numbers}"),
    ("a block and a turned conic that does not vary",
-     .ok (b 0 0 0 1 1 1 ∩ prim [(.spun (at_ 0 0 0) (at_ 0 0 1) ⟨0, 0, 0, 0, 0, 1⟩, false)] none), s!"a turned conic {numbers}")]
+     .ok (b 0 0 0 1 1 1 ∩ prim [(.spun (at_ 0 0 0) (at_ 0 0 1) ⟨0, 0, 0, 0, 0, 1⟩, false)] none), s!"a turned conic {numbers}"),
+   ("an outline whose sides cross", .ok (extrude [(0, 0), (2, 2), (2, 0), (0, 1)] 0 1),
+     "an outline that is not simple: its sides from (0, 0) to (2, 2) and from (2, 0) to (0, 1) meet"),
+   ("an outline whose sides cross, turned", .ok (revolve [(1, 0), (3, 2), (3, 0), (1, 1)]), "an outline that is not simple"),
+   ("a star of five points drawn in one line", .ok (extrude [(0, 3), (2, -3), (-3, 1), (3, 1), (-2, -3)] 0 1),
+     "an outline that is not simple"),
+   ("a square with a slit", .ok (extrude [(0, 0), (2, 0), (2, 2), (1, 2), (1, 1), (1, 2), (0, 2)] 0 1),
+     "an outline that is not simple: its sides from (2, 2) to (1, 2) and from (1, 1) to (1, 2) meet"),
+   ("a square with a slit, as a path", .ok (extrudePath (0, 0) [.to (2, 0), .to (2, 2), .to (1, 2), .to (1, 1), .to (1, 2), .to (0, 2)] 0 1),
+     "an outline that is not simple: its side from (2, 2) to (1, 2) and side from (1, 1) to (1, 2) meet"),
+   ("a square with a slit, turned", .ok (revolve [(1, 0), (3, 0), (3, 2), (2, 2), (2, 1), (2, 2), (1, 2)]), "an outline that is not simple"),
+   ("a square with a slit, turned as a path", revolvePath (1, 0) [.to (3, 0), .to (3, 2), .to (2, 2), .to (2, 1), .to (2, 2), .to (1, 2)],
+     "an outline that is not simple"),
+   ("an L with a slit", .ok (extrude [(0, 0), (4, 0), (4, 2), (2, 2), (1, 1), (2, 2), (2, 4), (0, 4)] 0 1), "an outline that is not simple"),
+   ("a square with a spike out of it", .ok (extrude [(0, 0), (2, 0), (2, 2), (1, 2), (1, 3), (1, 2), (0, 2)] 0 1),
+     "an outline that is not simple"),
+   ("two squares that touch at a corner", .ok (extrude [(0, 0), (1, 0), (1, 1), (2, 1), (2, 2), (1, 2), (1, 1), (0, 1)] 0 1),
+     "an outline that is not simple: its sides from (1, 0) to (1, 1) and from (1, 2) to (1, 1) meet"),
+   ("an outline that touches itself, one part of it a sheet", .ok (extrude [(2, 0), (0, 2), (1, 0), (0, 1), (0, 0)] 0 1),
+     "an outline that is not simple"),
+   ("a path that crosses itself", .ok (extrudePath (0, 0) [.to (1, 1), .to (1, 0), .to (0, 1)] 0 1), "an outline that is not simple"),
+   ("a path that crosses itself, turned", revolvePath (1, 0) [.to (2, 1), .to (2, 0), .to (1, 1)], "an outline that is not simple"),
+   ("a path of three points on a line", .ok (extrudePath (0, 0) [.to (1, 0), .to (2, 0)] 0 1), "an outline that is not simple"),
+   ("a side that crosses an arc", .ok (extrudePath (0, 0) [.arc (1, 0) true (2, 0), .to (0, -2), .to (0, 0)] 0 1),
+     "an outline that is not simple: its arc from (0, 0) to (2, 0) and side from (2, 0) to (0, -2) meet"),
+   ("a side that crosses a conic arc", .ok (extrudePath (0, 0) [.bend (2, 4) 1 (4, 0), .to (0, 1), .to (0, 0)] 0 1),
+     "an outline that is not simple: its conic arc from (0, 0) to (4, 0) and side from (4, 0) to (0, 1) meet"),
+   ("an arc that touches a conic arc", .ok (extrudePath (0, 0) [.bend (2, 4) 1 (4, 0), .arc (2, 0) true (0, 0)] 0 1),
+     "an outline that is not simple: its conic arc from (0, 0) to (4, 0) and arc from (4, 0) to (0, 0) meet"),
+   ("a path with no legs", .ok (extrudePath (0, 0) [] 0 1), "an outline with no legs"),
+   ("a path of one point", .ok (extrudePath (0, 0) [.to (0, 0)] 0 1), "an outline with no legs"),
+   ("an arc that ends off its circle", .ok (extrudePath (1, 0) [.arc (0, 0) true (0, 2), .to (1, 0)] 0 1),
+     "an arc that ends off its circle"),
+   ("a conic arc of weight zero", .ok (extrudePath (0, 0) [.bend (1, 1) 0 (2, 0)] 0 1), "a conic arc whose weight is not above zero"),
+   ("a conic arc whose pole is between its ends", .ok (extrudePath (0, 0) [.bend (1, 0) 1 (2, 0), .to (1, 1)] 0 1),
+     "a conic arc whose pole is on the line through its ends"),
+   ("a triangle behind the axis, turned", .ok (revolve [(-3, 0), (-1, 0), (-1, 1)]),
+     "an outline that reaches past the axis, to ρ below 0"),
+   ("a square behind the axis, turned", .ok (revolve [(-2, 0), (-1, 0), (-1, 1), (-2, 1)]), "an outline that reaches past the axis"),
+   ("a square that touches the axis from behind, turned", .ok (revolve [(-1, 0), (0, 0), (0, 1), (-1, 1)]),
+     "an outline that reaches past the axis"),
+   ("a three-quarter disc that reaches past the axis, turned", revolvePath (0, 0) [.to (1, 0), .arc (0, 0) false (0, 1), .to (0, 0)],
+     "an outline that reaches past the axis"),
+   ("an arc behind the axis, turned", revolvePath (0, -1) [.arc (1, 0) false (0, 1), .to (0, -1)], "an outline that reaches past the axis"),
+   ("a conic arc that reaches past the axis, turned", revolvePath (1, -1) [.bend (-2, 0) 1 (1, 1), .to (1, -1)],
+     "an outline that reaches past the axis")]
 
 /-- The refusal that stands in place of `r`, if there is one. -/
 def refusalOf {α : Type} (r : Res α) : Option Refusal :=
@@ -745,7 +803,35 @@ def kindChecks : List (String × Bool) :=
        r.kind == .unsupported && r.surfs.length == 1 && r.surfs.all (· matches .cyl ..) && ofRecipe bossed r),
    ("a chamfer wider than its step's front is not a solid, and the refusal is about where it would meet the front's plane",
      ((refusals.lookup "a chamfer wider than its step's front, which would meet the front's plane below the step").bind
-       refusal).map (fun r => (r.kind, r.operands)) == some (.invalid, [.point (vec 10 5 4)]))]
+       refusal).map (fun r => (r.kind, r.operands)) == some (.invalid, [.point (vec 10 5 4)])),
+   ("outlines that are not simple, or reach past the axis, are not solids",
+     ["an outline whose sides cross", "an outline whose sides cross, turned", "a star of five points drawn in one line",
+       "a square with a slit", "a square with a slit, as a path", "a square with a slit, turned",
+       "a square with a slit, turned as a path", "an L with a slit", "a square with a spike out of it",
+       "two squares that touch at a corner", "an outline that touches itself, one part of it a sheet",
+       "a path that crosses itself", "a path that crosses itself, turned", "a path of three points on a line",
+       "a side that crosses an arc",
+       "a side that crosses a conic arc", "an arc that touches a conic arc", "a path with no legs", "a path of one point",
+       "an arc that ends off its circle", "a conic arc of weight zero", "a conic arc whose pole is between its ends",
+       "a triangle behind the axis, turned", "a square behind the axis, turned",
+       "a square that touches the axis from behind, turned", "a three-quarter disc that reaches past the axis, turned",
+       "an arc behind the axis, turned", "a conic arc that reaches past the axis, turned"].all fun name =>
+       ((reasons.lookup name).bind fun (s, _) => refusal s).any (·.kind == .invalid)),
+   ("an outline whose sides cross is refused about the point where they cross",
+     ((reasons.lookup "an outline whose sides cross").bind fun (s, _) => refusal s).map (·.operands) ==
+       some [.point (vec (ratio 2 3) (ratio 2 3) 0)]),
+   ("a square with a slit is refused about the point where the slit meets the square",
+     ((reasons.lookup "a square with a slit").bind fun (s, _) => refusal s).map (·.operands) == some [.point (vec 1 2 0)]),
+   ("a path whose side crosses an arc is refused about the point where they cross",
+     ((reasons.lookup "a side that crosses an arc").bind fun (s, _) => refusal s).map (·.operands) == some [.point (vec 1 (-1) 0)]),
+   ("a path whose side crosses a conic arc is refused about the point where they cross",
+     ((reasons.lookup "a side that crosses a conic arc").bind fun (s, _) => refusal s).map (·.operands) ==
+       some [.point (vec (ratio 1 2) (ratio 7 8) 0)]),
+   ("a path whose arc touches a conic arc is refused about the point where they touch",
+     ((reasons.lookup "an arc that touches a conic arc").bind fun (s, _) => refusal s).map (·.operands) == some [.point (vec 2 2 0)]),
+   ("an outline behind the axis is refused about its first point there, placed in space",
+     ((reasons.lookup "a triangle behind the axis, turned").bind fun (s, _) => refusal s).map (·.operands) ==
+       some [.point (vec (-3) 0 0)])]
 
 /-! ### Notes on parts of a recipe -/
 
