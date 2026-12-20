@@ -959,10 +959,35 @@ deriving DecidableEq
 
 section Hash
 
-/-- A hash of a rational number, from its numerator and denominator. -/
-local instance : Hashable Rat := ⟨fun q => mixHash (hash q.num) (hash q.den)⟩
+/-! The surfaces and numbers of a key get no `Hashable` instance of their own: their `==` compares numbers however
+they are written, and a hash by how they are written would not agree with it. -/
 
-deriving instance Hashable for Flat, Surd, V3, Conic, Surf, Box, Place, Memo.Key
+/-- A hash of a rational number, from its numerator and denominator. -/
+private def hashRat (q : Rat) : UInt64 := mixHash (hash q.num) (hash q.den)
+
+/-- A hash of a number by how it is written: its terms, and for a root, its parts. -/
+private def hashSurd : Surd → UInt64
+  | .flat x => x.terms.foldl (fun h (n, q) => mixHash h (mixHash (hash n) (hashRat q))) 11
+  | .ext a b r => mixHash (hashSurd a) (mixHash (hashSurd b) (hashSurd r))
+
+/-- A hash of a point by how its coordinates are written. -/
+private def hashP3 (p : P3) : UInt64 := mixHash (hashSurd p.x) (mixHash (hashSurd p.y) (hashSurd p.z))
+
+/-- A hash of a region by how its box and its planes are written. -/
+private def hashPlace (p : Place) : UInt64 :=
+  let box := (p.box.map fun b => [b.lo.1, b.lo.2.1, b.lo.2.2, b.hi.1, b.hi.2.1, b.hi.2.2].foldl
+    (fun h q => mixHash h (hashRat q)) 3).getD 5
+  p.planes.foldl (fun h (n, d) => mixHash h (mixHash (hashP3 n) (hashSurd d))) box
+
+/-- A hash of a surface with its regions: the surface's kind and where it is placed (`Surf.frame`), and its regions. -/
+private def hashSide (s : Surf × List Place) : UInt64 :=
+  let (o, l) := s.1.frame
+  let surf := l.foldl (fun h v => mixHash h (hashP3 v)) (mixHash (hash s.1.kind) (hashP3 o))
+  s.2.foldl (fun h p => mixHash h (hashPlace p)) surf
+
+/-- A key hashes by how its surfaces and regions are written, so keys that are equal, compared by structure, hash
+alike. -/
+instance : Hashable Memo.Key := ⟨fun k => mixHash (hashSide k.a) (hashSide k.b)⟩
 
 end Hash
 
