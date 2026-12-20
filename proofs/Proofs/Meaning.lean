@@ -123,7 +123,8 @@ def pointTest : Prop := ∀ (s : Solid) (p : P3), s.Fit → p.Fit → (∀ f ∈
 /-- Proper surfaces are tame. For a proper surface whose numbers are fit, the points strictly
 inside it and the points strictly outside it are open sets, and the points on it have volume zero.
 The statement covers the kinds of surface that can be proper: planes, spheres, circular cylinders,
-cones and tori. -/
+cones, tori, quadrics of revolution, elliptic, parabolic and cubic cylinders, oblique cones,
+ellipsoids and saddles. -/
 def tame : Prop := ∀ f : Surf, f.Fit → f.Proper → f.Tame
 
 /-- Null boundary. The boundary (`frontier`) of the point set of a tame recipe is nowhere dense
