@@ -85,8 +85,8 @@ def Bevel.ends (b : Bevel) (p : P2) (s t : Side) : Res (P2 × P2) := do
 
 /-- `touching p s t r convex` is the disc of radius `r` tangent to both sides near the edge, given by its centre and
 its two points of tangency. The disc is inside the solid where the edge is convex, and outside it otherwise. Each side
-runs through the edge `p`, or through `ps` and `pt`, where the disc has rolled on past the edge's faces. The disc
-touches each side at or past where the side starts; where none does, it is refused. -/
+runs through the edge `p`, or through `ps` and `pt`, where the disc has rolled on past the edge's faces. Of two
+centres, it keeps those whose disc touches each side at or past where the side starts, and refuses where neither does. -/
 def touching (p : P2) (s t : Side) (r : Surd) (convex : Bool) (ps : P2 := p) (pt : P2 := p) : Res (P2 × P2 × P2) := do
   let k := if convex then -r else r
   -- We offset each side by `k` along its outward normal, which gives a line `n · x = d` or a circle.
@@ -117,12 +117,17 @@ def touching (p : P2) (s t : Side) (r : Surd) (convex : Bool) (ps : P2 := p) (pt
       let n := (2 * (c'.1 - c.1), 2 * (c'.2 - c.2))
       onCircle n (dot2 c' c' - dot2 c c + rr * rr - rr' * rr') c rr
   -- Where the disc rides a turn there are two centres, mirror images of each other, and the nearer to the edge may be
-  -- the one whose disc touches the other side behind where that side starts, off its face.
+  -- the one whose disc touches the other side behind where that side starts, off its face. One place is left to
+  -- `Corner.rolled`, which tells which side then rides its turn.
   let onward := fun (o : P2) (s : Side) (q : P2) => match s.centre with
     | none => let x := add2 o s.out (-k); decide ((dot2 (x.1 - q.1, x.2 - q.2) s.into).sign ≥ 0)
     | some c => q == c || decide ((dot2 (o.1 - c.1, o.2 - c.2) s.into).sign ≥ 0)
-  let places := places.filter fun o => onward o s ps && onward o t pt
-  if places.isEmpty then refuse .invalid "a round that touches a face's surface only off the face" [.number r]
+  let places ← match places with
+    | [o] => pure [o]
+    | _ =>
+      let kept := places.filter fun o => onward o s ps && onward o t pt
+      if kept.isEmpty then refuse .invalid "a round that touches a face's surface only off the face" [.number r]
+      pure kept
   let far := fun (q : P2) => dot2 (q.1 - p.1, q.2 - p.2) (q.1 - p.1, q.2 - p.2)
   -- Where there is a choice, the centre is ahead of the edge.
   let way := (s.into.1 + t.into.1, s.into.2 + t.into.2)

@@ -449,7 +449,15 @@ def handChecks : List (String × Res Solid × Val) :=
    ("a wall's foot on a drum rounded wider than the wall is high",
      filleted (c 0 0 0 0 10 0 10 ∪ b 0 0 5 2 10 13) (fun p => p.x == 0 && p.z == 10) 5,
      n 260 - Val.ofSurd (40 * root 6) + Val.ofSurd (15 / 2 * root 1771) + n 1000 * π - n 125 * Val.acos (ratio 27 50) -
-       n 500 * Val.acos (123 / 325 * root 6 - 1 / 650 * root 1771))]
+       n 500 * Val.acos (123 / 325 * root 6 - 1 / 650 * root 1771)),
+   -- A wall 3 high that then leans back, on a floor 7/2 wide that then slopes down, its foot rounded by 4: the ball
+   -- touches the leaning face just above the wall and rides the floor's end, at `(7/2, 0)`. The value is that of the
+   -- solid united with the outline from the foot to both touches less the ball.
+   ("a foot rounded past both its faces' ends, touching the face beyond the one and riding the end of the other",
+     filleted (extrude [(-3, -5), (19 / 2, -5), (19 / 2, -2), (7 / 2, 0), (0, 0), (0, 3), (-1, 13), (-3, 13)] 0 10)
+       (fun p => p.x == 0 && p.y == 0) 4,
+     n (182695 / 202) + Val.ofSurd ((2560 / 101 + 320 / 101 * root 101) * (root 101 - 4).root?.getD 0) -
+       n 80 * Val.acos (1 - 8 / 101 * root 101))]
 
 /-! ### How exact the measures are -/
 
