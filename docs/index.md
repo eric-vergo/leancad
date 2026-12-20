@@ -431,6 +431,10 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   and tori. When `kernel` refuses to measure a solid, it prints these bounds as `volume_between` along with the reason.
 * `Brep.makeWith_fst`, `Brep.makeWith_sound`: from a memo whose every answer is what `curvesOf` gives for its key,
   `makeWith` gives the boundary, or the refusal, that `make` gives, and the memo it returns is such a memo again.
+* `Solid.bounded_of_report`, `Spec.boundedPoints_boxed`, `Spec.boundedPoints_planes`: every recipe the kernel reports
+  on passes its test of an end (`Solid.bounded`), and the test is right for a part with a box that holds it and for a
+  part of half-spaces, which it tests by Fourier–Motzkin elimination. That it is right for every recipe
+  (`Spec.boundedPoints`) is not yet proved.
 * `box_right`, `boxesCommon_right`, `sphere_right`, `cylinder_right`: for these four cases, the volume computed by the
   kernel, evaluated inside the proof checker, equals the Lebesgue measure of the recipe's point set.
 * `points_note`, `holds_note`, `picture_note`, `volumeBetween_note`, `Brep.make_note`, `report_note`: a note changes no

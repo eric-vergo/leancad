@@ -1,0 +1,277 @@
+import Proofs.Anchors
+import Proofs.Specs
+
+/-!
+# Recipes with an end
+
+In this file we prove that the kernel's test that a recipe has an end (`Solid.bounded`) is passed by every recipe the
+kernel reports on, and that it is right for a part with a box that holds it and for a part of half-spaces.
+
+A part of half-spaces is tested by Fourier–Motzkin elimination (`Solid.eliminate`): each half-space that it makes is
+a sum of two of the half-spaces it is given, each times a number that is not negative, so every point in all of those
+is in it. After the two other coordinates are eliminated, a half-space with a positive coefficient bounds a coordinate
+from above, one with a negative coefficient bounds it from below, and one with no coefficient and a negative bound has
+no point in it.
+
+## Main statements
+
+* `LeanKernel.Solid.bounded_of_report`: a recipe the kernel reports on passes its test of an end.
+* `LeanKernel.Spec.boundedPoints_boxed`: a part with a box that holds it is bounded.
+* `LeanKernel.Spec.boundedPoints_planes`: a part of half-spaces that passes the test is bounded.
+
+`Spec.boundedPoints`, the test's statement for every recipe, is not proved here.
+
+## Tags
+
+bounded, Fourier–Motzkin elimination, half-space, polyhedron
+-/
+
+open Set
+
+namespace LeanKernel
+
+/-- Where the kernel gives a report for a recipe, the recipe passes its test of an end. -/
+theorem Solid.bounded_of_report {s : Solid} {r : Report} (h : s.report = .ok r) : s.bounded = true := by
+  have hn := Solid.no_eq_none_of_report h
+  cases e : s.bounded with
+  | true => rfl
+  | false =>
+    have : s.report = .error ⟨.unclosed, "the solid goes on without end", s.endlessSurfs.map .surf⟩ := by
+      simp [Solid.report, Brep.make, Brep.checked, hn, e, bind, Except.bind, refuse, MonadExceptOf.throw]
+    rw [this] at h
+    cases h
+
+namespace Solid
+
+/-! ### Half-spaces -/
+
+/-- The half-space `n · x ≤ d` of a row `(n, d)` holds the point `x`, and its numbers are fit. -/
+def RowHolds (x : V3 ℝ) (r : P3 × Surd) : Prop := r.1.Fit ∧ r.2.Fit ∧ r.1.real.dot x ≤ r.2.val
+
+/-- `c` reads a coordinate of a vector of the kernel as `cr` reads it of a vector of reals. -/
+structure Coord (c : P3 → Surd) (cr : V3 ℝ → ℝ) : Prop where
+  fit : ∀ n : P3, n.Fit → (c n).Fit
+  val : ∀ n : P3, (c n).val = cr n.real
+  add : ∀ a b : V3 ℝ, cr (a + b) = cr a + cr b
+  smul : ∀ (k : ℝ) (a : V3 ℝ), cr (a.smul k) = k * cr a
+
+theorem coord_x : Coord V3.x V3.x := ⟨fun _ h => h.1, fun _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
+theorem coord_y : Coord V3.y V3.y := ⟨fun _ h => h.2.1, fun _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
+theorem coord_z : Coord V3.z V3.z := ⟨fun _ h => h.2.2, fun _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
+
+theorem dot_combine (n m x : V3 ℝ) (k k' : ℝ) : (n.smul k + m.smul k').dot x = k * n.dot x + k' * m.dot x := by
+  simp only [V3.dot, V3.smul, add_x, add_y, add_z]; ring
+
+/-- A row that `eliminate` sums from two rows, with its numbers read as reals. -/
+theorem combine_real {c : P3 → Surd} {cr : V3 ℝ → ℝ} (hc : Coord c cr) {n m : P3} {d e : Surd} (hn : n.Fit)
+    (hm : m.Fit) (hd : d.Fit) (he : e.Fit) :
+    (n.smul (-c m) + m.smul (c n)).Fit ∧ (d * -c m + e * c n).Fit ∧
+      (n.smul (-c m) + m.smul (c n)).real = n.real.smul (-(c m).val) + m.real.smul (c n).val ∧
+      (d * -c m + e * c n).val = d.val * -(c m).val + e.val * (c n).val := by
+  have fm := hc.fit m hm
+  have fn := hc.fit n hn
+  have fm' := (Surd.neg_fit fm).1
+  refine ⟨fit_add3 (fit_smul fm' hn) (fit_smul fn hm), (Surd.add_fit (Surd.mul_fit hd fm').1 (Surd.mul_fit he fn).1).1,
+    ?_, ?_⟩
+  · rw [real_add, real_smul fm' hn, real_smul fn hm, Surd.val_neg]
+  · rw [Surd.val_add, Surd.val_mul hd.real fm'.real, Surd.val_mul he.real fn.real, Surd.val_neg]
+
+/-- Every point in all the rows is in every row that `eliminate` makes of them. -/
+theorem eliminate_holds {c : P3 → Surd} {cr : V3 ℝ → ℝ} (hc : Coord c cr) {rows : List (P3 × Surd)} {x : V3 ℝ}
+    (h : ∀ r ∈ rows, RowHolds x r) : ∀ r ∈ eliminate c rows, RowHolds x r := by
+  intro r hr
+  simp only [eliminate, List.mem_append, List.mem_filter, List.mem_flatMap, List.mem_map] at hr
+  rcases hr with ⟨hr, -⟩ | ⟨⟨n, d⟩, ⟨hnd, pn⟩, ⟨m, e⟩, ⟨hme, pm⟩, rfl⟩
+  · exact h r hr
+  obtain ⟨fn, fd, ln⟩ := h _ hnd
+  obtain ⟨fm, fe, lm⟩ := h _ hme
+  obtain ⟨f1, f2, e1, e2⟩ := combine_real hc fn fm fd fe
+  refine ⟨f1, f2, ?_⟩
+  simp only at ln lm pn pm ⊢
+  rw [e1, e2, dot_combine]
+  have a : 0 < (c n).val := (Surd.decide_sign_pos (hc.fit n fn)).1 (by simpa using pn)
+  have b : (c m).val < 0 := (sign_lt (hc.fit m fm)).1 (by simpa using pm)
+  have := mul_le_mul_of_nonneg_left ln (neg_nonneg.2 b.le)
+  have := mul_le_mul_of_nonneg_left lm a.le
+  linarith
+
+/-- The rows that `eliminate c` makes have no term along `c`. -/
+theorem eliminate_self {c : P3 → Surd} {cr : V3 ℝ → ℝ} (hc : Coord c cr) {rows : List (P3 × Surd)}
+    (h : ∀ r ∈ rows, r.1.Fit ∧ r.2.Fit) : ∀ r ∈ eliminate c rows, cr r.1.real = 0 := by
+  intro r hr
+  simp only [eliminate, List.mem_append, List.mem_filter, List.mem_flatMap, List.mem_map] at hr
+  rcases hr with ⟨hr, z⟩ | ⟨⟨n, d⟩, ⟨hnd, -⟩, ⟨m, e⟩, ⟨hme, -⟩, rfl⟩
+  · rw [← hc.val]
+    exact (Surd.sign_eq_zero (hc.fit _ (h r hr).1)).1 (by simpa using z)
+  obtain ⟨fn, fd⟩ := h _ hnd
+  obtain ⟨fm, fe⟩ := h _ hme
+  rw [(combine_real hc fn fm fd fe).2.2.1, hc.add, hc.smul, hc.smul, ← hc.val, ← hc.val]
+  ring
+
+/-- A coordinate that no row has a term along has none along it in the rows that `eliminate` makes. -/
+theorem eliminate_keeps {c u : P3 → Surd} {cr ur : V3 ℝ → ℝ} (hc : Coord c cr) (hu : Coord u ur)
+    {rows : List (P3 × Surd)} (h : ∀ r ∈ rows, r.1.Fit ∧ r.2.Fit ∧ ur r.1.real = 0) :
+    ∀ r ∈ eliminate c rows, ur r.1.real = 0 := by
+  intro r hr
+  simp only [eliminate, List.mem_append, List.mem_filter, List.mem_flatMap, List.mem_map] at hr
+  rcases hr with ⟨hr, -⟩ | ⟨⟨n, d⟩, ⟨hnd, -⟩, ⟨m, e⟩, ⟨hme, -⟩, rfl⟩
+  · exact (h r hr).2.2
+  obtain ⟨fn, fd, zn⟩ := h _ hnd
+  obtain ⟨fm, fe, zm⟩ := h _ hme
+  rw [(combine_real hc fn fm fd fe).2.2.1, hu.add, hu.smul, hu.smul]
+  simp only at zn zm
+  rw [zn, zm]
+  ring
+
+
+/-- The rows that `eliminate` makes of rows with fit numbers have fit numbers. -/
+theorem eliminate_fit {c : P3 → Surd} {cr : V3 ℝ → ℝ} (hc : Coord c cr) {rows : List (P3 × Surd)}
+    (h : ∀ r ∈ rows, r.1.Fit ∧ r.2.Fit) : ∀ r ∈ eliminate c rows, r.1.Fit ∧ r.2.Fit := by
+  intro r hr
+  simp only [eliminate, List.mem_append, List.mem_filter, List.mem_flatMap, List.mem_map] at hr
+  rcases hr with ⟨hr, -⟩ | ⟨⟨n, d⟩, ⟨hnd, -⟩, ⟨m, e⟩, ⟨hme, -⟩, rfl⟩
+  · exact h r hr
+  obtain ⟨fn, fd⟩ := h _ hnd
+  obtain ⟨fm, fe⟩ := h _ hme
+  exact ⟨(combine_real hc fn fm fd fe).1, (combine_real hc fn fm fd fe).2.1⟩
+
+/-- Where the test of `halvesBounded` for one coordinate passes, that coordinate is bounded on the points in all the
+rows. -/
+theorem axis_bounds {c u w : P3 → Surd} {cr ur wr : V3 ℝ → ℝ} (hc : Coord c cr) (hu : Coord u ur) (hw : Coord w wr)
+    (hdot : ∀ n x : V3 ℝ, ur n = 0 → wr n = 0 → n.dot x = cr n * cr x) {rows : List (P3 × Surd)}
+    (hf : ∀ r ∈ rows, r.1.Fit ∧ r.2.Fit)
+    (h : ((eliminate w (eliminate u rows)).any (fun r => (c r.1).sign = 0 && r.2.sign < 0) ||
+      (eliminate w (eliminate u rows)).any (fun r => (c r.1).sign > 0) &&
+        (eliminate w (eliminate u rows)).any fun r => (c r.1).sign < 0) = true) :
+    ∃ a b : ℝ, ∀ x : V3 ℝ, (∀ r ∈ rows, r.1.real.dot x ≤ r.2.val) → a ≤ cr x ∧ cr x ≤ b := by
+  have f1 := eliminate_fit hu hf
+  have f2 := eliminate_fit hw f1
+  have z1 : ∀ r ∈ eliminate u rows, r.1.Fit ∧ r.2.Fit ∧ ur r.1.real = 0 :=
+    fun r hr => ⟨(f1 r hr).1, (f1 r hr).2, eliminate_self hu hf r hr⟩
+  have zu := eliminate_keeps hw hu z1
+  have zw := eliminate_self hw f1
+  -- Each row left reads the coordinate alone.
+  have read : ∀ x : V3 ℝ, (∀ r ∈ rows, r.1.real.dot x ≤ r.2.val) →
+      ∀ r ∈ eliminate w (eliminate u rows), (c r.1).val * cr x ≤ r.2.val := by
+    intro x hx r hr
+    have k := eliminate_holds hw (eliminate_holds hu fun r hr => ⟨(hf r hr).1, (hf r hr).2, hx r hr⟩) r hr
+    rw [hc.val, ← hdot _ _ (zu r hr) (zw r hr)]
+    exact k.2.2
+  simp only [Bool.or_eq_true, Bool.and_eq_true, List.any_eq_true] at h
+  rcases h with ⟨r, hr, k⟩ | ⟨⟨r, hr, k⟩, ⟨q, hq, l⟩⟩
+  · refine ⟨0, 0, fun x hx => absurd (read x hx r hr) ?_⟩
+    simp only [decide_eq_true_eq] at k
+    rw [(Surd.sign_eq_zero (hc.fit _ (f2 r hr).1)).1 k.1, zero_mul, not_le]
+    exact (sign_lt (f2 r hr).2).1 k.2
+  · have a : 0 < (c r.1).val := (Surd.decide_sign_pos (hc.fit _ (f2 r hr).1)).1 k
+    have b : (c q.1).val < 0 := (sign_lt (hc.fit _ (f2 q hq).1)).1 (by simpa using l)
+    refine ⟨q.2.val / (c q.1).val, r.2.val / (c r.1).val, fun x hx => ⟨?_, ?_⟩⟩
+    · rw [div_le_iff_of_neg b, mul_comm]
+      exact read x hx q hq
+    · rw [le_div_iff₀ a, mul_comm]
+      exact read x hx r hr
+
+/-- Where `halvesBounded` passes, the points in all the rows lie in a box. -/
+theorem halvesBounded_spec {rows : List (P3 × Surd)} (hf : ∀ r ∈ rows, r.1.Fit ∧ r.2.Fit)
+    (h : halvesBounded rows = true) : ∃ a b : V3 ℝ, ∀ x : V3 ℝ, (∀ r ∈ rows, r.1.real.dot x ≤ r.2.val) →
+      (a.x ≤ x.x ∧ x.x ≤ b.x) ∧ (a.y ≤ x.y ∧ x.y ≤ b.y) ∧ (a.z ≤ x.z ∧ x.z ≤ b.z) := by
+  simp only [halvesBounded, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
+  obtain ⟨hx, hy, hz⟩ := h
+  obtain ⟨a0, b0, k0⟩ := axis_bounds coord_x coord_y coord_z
+    (fun n x u w => by simp only [V3.dot] at u w ⊢; rw [u, w]; ring) hf hx
+  obtain ⟨a1, b1, k1⟩ := axis_bounds coord_y coord_z coord_x
+    (fun n x u w => by simp only [V3.dot] at u w ⊢; rw [u, w]; ring) hf hy
+  obtain ⟨a2, b2, k2⟩ := axis_bounds coord_z coord_x coord_y
+    (fun n x u w => by simp only [V3.dot] at u w ⊢; rw [u, w]; ring) hf hz
+  exact ⟨⟨a0, a1, a2⟩, ⟨b0, b1, b2⟩, fun x hx => ⟨k0 x hx, k1 x hx, k2 x hx⟩⟩
+
+/-! ### Parts of half-spaces -/
+
+theorem real_neg_dot (n : P3) (x : V3 ℝ) : (-n).real.dot x = -n.real.dot x := by
+  change (-n.x).val * x.x + (-n.y).val * x.y + (-n.z).val * x.z = -(n.x.val * x.x + n.y.val * x.y + n.z.val * x.z)
+  rw [Surd.val_neg, Surd.val_neg, Surd.val_neg]
+  ring
+
+/-- Every point of a part is in each half-space that its planes give. -/
+theorem halvesOf_holds {sides : List (Surf × Bool)} {box : Option Box} (hf : ∀ x ∈ sides, x.1.Fit) {p : Space}
+    (hp : p ∈ (Solid.prim sides box).points) :
+    ∀ r ∈ halvesOf sides, r.1.Fit ∧ r.2.Fit ∧ r.1.real.dot (coords p) ≤ r.2.val := by
+  intro r hr
+  simp only [halvesOf, List.mem_filterMap] at hr
+  obtain ⟨⟨s, flip⟩, hs, e⟩ := hr
+  have k := hp _ hs
+  cases s with
+  | plane n d =>
+    obtain ⟨fn, fd⟩ := hf _ hs
+    simp only [Option.some.injEq] at e
+    subst e
+    simp only [Surf.points, Set.mem_ofPred_eq, plane_side, sign_nonpos_iff] at k
+    cases flip with
+    | false =>
+      simp only [Bool.false_eq_true, ite_false, sub_nonpos] at k ⊢
+      exact ⟨fn, fd, k⟩
+    | true =>
+      simp only [ite_true, not_le, sub_pos] at k ⊢
+      refine ⟨⟨(Surd.neg_fit fn.1).1, (Surd.neg_fit fn.2.1).1, (Surd.neg_fit fn.2.2).1⟩, (Surd.neg_fit fd).1, ?_⟩
+      rw [real_neg_dot, Surd.val_neg]
+      linarith
+  | _ => simp at e
+
+/-- Where every side of a part is a plane, its test of an end is `halvesBounded` of its half-spaces. -/
+theorem boundedBy_planes {sides : List (Surf × Bool)} (hp : ∀ x ∈ sides, ∃ n d, x.1 = .plane n d)
+    (h : boundedBy sides = true) : halvesBounded (halvesOf sides) = true := by
+  have closed : closedBy sides = false := by
+    rw [closedBy, List.any_eq_false]
+    intro x hx
+    obtain ⟨n, d, e⟩ := hp x hx
+    obtain ⟨s, flip⟩ := x
+    simp only at e
+    subst e
+    simp
+  have lines : linesOf sides = [] := by
+    rw [linesOf, List.filterMap_eq_nil_iff]
+    intro x hx
+    obtain ⟨n, d, e⟩ := hp x hx
+    obtain ⟨s, flip⟩ := x
+    simp only at e
+    subst e
+    cases flip <;> rfl
+  simpa [boundedBy, closed, lines] using h
+
+end Solid
+
+/-- A part with a box that holds it is bounded: the case of `Spec.boundedPoints` for a part with a box. -/
+theorem Spec.boundedPoints_boxed (sides : List (Surf × Bool)) (b : Box) (h : (Solid.prim sides (some b)).Boxed) :
+    Bornology.IsBounded (Solid.prim sides (some b)).points := by
+  rw [Solid.points_eq_preimage_body]
+  refine (isBounded_preimage_Icc ![(b.lo.1 : ℝ), b.lo.2.1, b.lo.2.2] ![(b.hi.1 : ℝ), b.hi.2.1, b.hi.2.2]).subset ?_
+  intro p hp
+  obtain ⟨⟨a0, b0⟩, ⟨a1, b1⟩, ⟨a2, b2⟩⟩ := h b rfl hp
+  refine ⟨fun i => ?_, fun i => ?_⟩ <;> fin_cases i <;> assumption
+
+/-- A part of half-spaces that passes the kernel's test of an end is bounded: the case of `Spec.boundedPoints` for a
+part of planes. -/
+theorem Spec.boundedPoints_planes (sides : List (Surf × Bool)) (hp : ∀ x ∈ sides, ∃ n d, x.1 = .plane n d)
+    (hf : (Solid.prim sides none).Fit) (h : (Solid.prim sides none).bounded = true) :
+    Bornology.IsBounded (Solid.prim sides none).points := by
+  have hb : Solid.boundedBy sides = true := by simpa [Solid.bounded] using h
+  have fits : ∀ r ∈ Solid.halvesOf sides, r.1.Fit ∧ r.2.Fit := by
+    intro r hr
+    simp only [Solid.halvesOf, List.mem_filterMap] at hr
+    obtain ⟨⟨s, flip⟩, hs, e⟩ := hr
+    cases s with
+    | plane n d =>
+      obtain ⟨fn, fd⟩ := hf _ hs
+      simp only [Option.some.injEq] at e
+      subst e
+      cases flip
+      · exact ⟨fn, fd⟩
+      · exact ⟨⟨(Surd.neg_fit fn.1).1, (Surd.neg_fit fn.2.1).1, (Surd.neg_fit fn.2.2).1⟩, (Surd.neg_fit fd).1⟩
+    | _ => simp at e
+  obtain ⟨a, b, k⟩ := Solid.halvesBounded_spec fits (Solid.boundedBy_planes hp hb)
+  refine (isBounded_preimage_Icc ![a.x, a.y, a.z] ![b.x, b.y, b.z]).subset ?_
+  intro p hp'
+  obtain ⟨⟨a0, b0⟩, ⟨a1, b1⟩, ⟨a2, b2⟩⟩ := k (coords p) fun r hr => (Solid.halvesOf_holds hf hp' r hr).2.2
+  refine ⟨fun i => ?_, fun i => ?_⟩ <;> fin_cases i <;> assumption
+
+end LeanKernel
