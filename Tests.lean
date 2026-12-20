@@ -406,7 +406,17 @@ def handChecks : List (String × Res Solid × Val) :=
    ("a cone that widens", .ok (frustum (at_ 0 0 0) (at_ 0 0 3) 1 2), n 7 * π),
    ("a cone that does neither", .ok (frustum (at_ 0 0 0) (at_ 0 0 3) 2 2), n 12 * π),
    ("an outline that repeats a point, drawn up", .ok (extrude [(0, 0), (1, 0), (0, 1), (0, 0)] 0 1), n (1 / 2)),
-   ("an outline that repeats a point, turned", .ok (revolve [(1, 0), (2, 0), (2, 0), (2, 1), (1, 1)]), n 3 * π)]
+   ("an outline that repeats a point, turned", .ok (revolve [(1, 0), (2, 0), (2, 0), (2, 1), (1, 1)]), n 3 * π),
+   -- The ball is wider than the step's front is high, so it rides the step's foot: it touches the top √3 back from the
+   -- front, and takes away the triangle of sides √3 and 1 less the part of its disc beyond the chord of 60°.
+   ("a round wider than its step's front, riding the step's foot",
+     filleted (b 0 0 0 20 10 5 ∪ b 0 0 5 10 10 6) (fun p => p.x == 10 && p.z == 6) 2,
+     n 1100 - Val.ofSurd (15 * root 3) + n (20 / 3) * π),
+   -- The second ball keeps to the front's plane past where the first round ends the front, 1 above the foot, and the two
+   -- rounds cut the slab back along a crease halfway up, each to its own disc.
+   ("a slab's top and foot rounded in turn, more than half its height each", do
+      filleted (← filleted (b 0 0 0 10 10 4) (fun p => p.x == 10 && p.z == 4) 3) (fun p => p.x == 10 && p.z == 0) 3,
+     n 280 - Val.ofSurd (20 * root 2) + n 90 * Val.acos (ratio 1 3))]
 
 /-! ### How exact the measures are -/
 
@@ -519,7 +529,9 @@ def refusals : List (String × Res Solid) :=
    ("an edge cut back past its face's other end", bevelled (b 0 0 0 4 10 10) (fun p => p.x == 0 && p.z == 10) (fun _ => false) (.two 6 6)),
    ("a solid that turns in, its edges all cut back", chamferAll (extrude [(0, 0), (20, 0), (20, 5), (5, 5), (5, 15), (0, 15)] 0 4) 1 false),
    ("a chamfer that ends under a bowl, where what the bowl keeps is not convex",
-     bevelled (block (vec 0 0 0) (vec 10 10 20) \ ball (vec 5 5 30) 15) (fun p => p.x == 0 && p.y == 0) (fun _ => false) (.two 1 1))]
+     bevelled (block (vec 0 0 0) (vec 10 10 20) \ ball (vec 5 5 30) 15) (fun p => p.x == 0 && p.y == 0) (fun _ => false) (.two 1 1)),
+   ("a chamfer wider than its step's front, which would meet the front's plane below the step",
+     bevelled (b 0 0 0 20 10 5 ∪ b 0 0 5 10 10 6) (fun p => p.x == 10 && p.z == 6) (fun _ => false) (.two 2 2))]
 
 /-- Inputs that are not valid solids, each refused by a check of its own. Each must be refused, and the reason must
 contain the words given, so that it is that check which refuses it. -/
