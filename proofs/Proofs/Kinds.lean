@@ -35,7 +35,8 @@ of the polynomial everywhere, and the two strict sides are open for a reason of 
 ## Main statements
 
 * `LeanKernel.Spec.properTest`: the kernel's test of a surface is the condition on its numbers.
-* `LeanKernel.Spec.acceptedProper`: the surfaces of a recipe that the kernel accepts are proper.
+* `LeanKernel.Spec.acceptedProper`: the surfaces of the tested kinds (`Surf.Tested`) of a recipe that the kernel
+  accepts are proper.
 * `LeanKernel.Spec.tame_holds`: a proper surface is tame.
 * `LeanKernel.linearIndependent_pair_iff`, `LeanKernel.linearIndependent_triple_iff`: vectors of the kernel are
   linearly independent just when their cross product, or their triple product, is not zero.
@@ -43,8 +44,8 @@ of the polynomial everywhere, and the two strict sides are open for a reason of 
 * `LeanKernel.Surf.exists_proper_not_proper`, `LeanKernel.Surf.not_tame_bareHusk`: the kernel's test passes a
   surface that is not proper, an offset ellipsoid with no offset, and that surface is not tame.
 * `LeanKernel.Surf.skewEgg_proper`: the kernel's test passes an ellipsoid whose vectors are not perpendicular.
-* `LeanKernel.Solid.proper_of_accepted`, `LeanKernel.Solid.Proper.tame`: a recipe the kernel accepts is proper, and
-  a proper recipe is tame.
+* `LeanKernel.Solid.proper_of_accepted`, `LeanKernel.Solid.Proper.tame`: a fit recipe that the kernel accepts, with
+  surfaces only of the tested kinds, is proper, and a proper recipe is tame.
 
 ## Tags
 
@@ -77,8 +78,8 @@ in `Surf.Tested`, the kernel's test `Surf.proper` holds just when the surface is
 passes surfaces of the other kinds that are not proper (`Surf.exists_proper_not_proper`, `Surf.skewEgg_proper`). -/
 def properTest : Prop := ∀ f : Surf, f.Fit → f.Tested → (f.proper = true ↔ f.Proper)
 
-/-- The surfaces of a recipe that the kernel accepts are proper. Let the recipe `s` be fit, and let the kernel accept
-it (`s.no = none`). Then each surface of `s` of a kind in `Surf.Tested` is proper. -/
+/-- The surfaces of the tested kinds of a recipe that the kernel accepts are proper. Let the recipe `s` be fit, and
+let the kernel accept it (`s.no = none`). Then each surface of `s` of a kind in `Surf.Tested` is proper. -/
 def acceptedProper : Prop := ∀ s : Solid, s.Fit → s.no = none → ∀ f ∈ s.surfsOf, f.Tested → f.Proper
 
 end Spec
