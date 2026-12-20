@@ -392,6 +392,12 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   comparisons with a number or between two roots, are correct. This uses Tarski's generalization of
   **Sturm's theorem**, proved in `Proofs/Sturm.lean`. `lostIn_spec`, `signs_spec`: signs read from rational enclosures
   where they are decided, and exactly only where they are not, are the same signs.
+* `Alg.add_spec`, `mul_spec`, `neg_spec`, `inv_spec`, `addSurd_spec`, `mulSurd_spec`: the sum, product, negative and
+  reciprocal of such roots, and their sum and product with an exact number, are those of the real numbers; a
+  reciprocal is given only for a root that is not zero. The polynomial of a sum or product vanishes there because the
+  kernel checks it in the ring of polynomials modulo the two polynomials (`annihilator_spec`); how it is found is not
+  part of the proof, nor that it is always found. `sqrtOf_two_three`: for √2 and √3 the kernel gives a sum, a product
+  and a reciprocal.
 * `meetsLine_spec`, `meetsRound_spec`, `meetsBow_spec`: every intersection point of a line, circle, ellipse, parabola or
   branch of a hyperbola with a surface of any kind is found exactly once, and no other point is returned.
 * `wall_spec`, `onCube_spec`: a point lies on a wall along a cubic exactly where the cubic passes, and not wherever the
@@ -611,6 +617,24 @@ When a line, circle or ellipse meets a surface at points not expressible with sq
 determine how many intersection points there are and which ones: a tangent curve meets the surface once, and a curve
 that misses it is not counted. Each point is still passed on as a nearby rational, however, so a vertex there is only
 approximate ([#10](https://github.com/netrondev/leancad/issues/10), item 2).
+
+Such numbers can be added and multiplied exactly, and their negatives and reciprocals taken, with a result of the same
+kind (`Alg.add`, `Alg.mul`, `Alg.neg`, `Alg.inv`, and `Alg.addSurd`, `Alg.mulSurd` with a sum of square roots). The
+polynomial of a sum or product is found by elimination in the ring of polynomials in two variables modulo the two
+polynomials, and then checked there by evaluating it again; it divides their resultant, and is often of lower degree.
+Its square-free part is kept, and the root is picked out by narrowing both intervals until the interval of the result
+holds one root of it and none at its ends. A result that is rational comes out as that number:
+
+```lean
+def sqrt2 : Alg := ((Poly.trim [-2, 0, 1]).roots.getD [])[1]!
+def sqrt3 : Alg := ((Poly.trim [-3, 0, 1]).roots.getD [])[1]!
+#eval (sqrt2.add sqrt3).map (·.p.c.map toString)   -- some ["1", "0", "-10", "0", "1"]: a root of x⁴ - 10x² + 1
+#eval (sqrt2.mul sqrt2).map fun z => (z.lo, z.hi)   -- some (2, 2): exactly 2
+```
+
+The sum of a point where a line meets the torus above and √3 takes about 3 ms; the sum and product of points on two
+different lines through it, of degree 16, about 150 ms. Each may give `none`, as `roots` does when it runs out of steps;
+none of the cases tested does.
 
 ## What it refuses
 

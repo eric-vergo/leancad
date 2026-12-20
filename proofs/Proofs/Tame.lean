@@ -6,7 +6,10 @@ import Proofs.Extent
 # Proper planes and spheres are tame
 
 In this file we prove the statement `Spec.tame` for two kinds of surface: a plane whose normal is
-not zero and a sphere are tame. A block and a ball are then proper and tame recipes.
+not zero and a sphere are tame. A block and a ball are then proper and tame recipes. The other kinds
+of surface that can be proper (circular cylinders, cones, tori, quadrics of revolution, elliptic,
+parabolic and cubic cylinders, oblique cones, ellipsoids and saddles) are in `Proofs/Kinds.lean`,
+with the proof of the statement itself (`Spec.tame_holds`).
 
 The side of a point from a plane or a sphere is the sign of a continuous function, so the two
 strict sides are open, and the surface itself is a plane or a sphere of Euclidean space, which has
@@ -31,10 +34,10 @@ open MeasureTheory Set
 
 namespace LeanKernel
 
-private theorem sign_lt_zero_iff {a : ℝ} : SignType.sign a < 0 ↔ a < 0 := by
+theorem sign_lt_zero_iff {a : ℝ} : SignType.sign a < 0 ↔ a < 0 := by
   rw [lt_iff_not_ge, sign_nonneg_iff, not_le]
 
-private theorem zero_lt_sign_iff {a : ℝ} : 0 < SignType.sign a ↔ 0 < a := by
+theorem zero_lt_sign_iff {a : ℝ} : 0 < SignType.sign a ↔ 0 < a := by
   rw [lt_iff_not_ge, sign_nonpos_iff, not_le]
 
 /-- A surface is tame when the side of a point from it is the sign of a continuous function whose
