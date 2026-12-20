@@ -899,6 +899,8 @@ def tagChecks : List (String × Bool) :=
   let halves := (b 0 0 0 1 1 1).tagged "a" ∪ (b 1 0 0 2 1 1).tagged "b"
   let lift := fun (t : Surf) => if (t.same (.plane (at_ 0 0 1) 1)).isSome then pure (some (.plane (at_ 0 0 1) 2))
     else pure (some t)
+  let raise : Surf → Res (Option Surf) := fun t =>
+    if (t.same (.plane (at_ 0 0 1) 2)).isSome then pure (some (.plane (at_ 0 0 1) 3)) else pure (some t)
   let half := Solid.cylinder (at_ 0 0 0) (at_ 0 0 2) 1 ∩ halfSpace (at_ 1 0 0) 0
   let odd := "a\nline\u202Eback"
   let dot := (Solid.prim [(.sphere (at_ 0 0 0) 0, false)] none).tagged "dot"
@@ -928,6 +930,9 @@ def tagChecks : List (String × Bool) :=
        (fun _ => false) (.two (ratio 1 4) (ratio 1 4))).toOption.any fun s =>
          tagsOnSurf s (bore 3 1) == some [["left"]] && tagsOnSurf s (.plane (at_ 0 0 1) 1) == some [["plate"]] &&
            (faceNames s).any fun l => l.any (·.1 == "cone") && l.all fun (k, _, t) => k != "cone" || t.isEmpty),
+   ("a block tagged once keeps its name on every face, edited with its top moved or with no change",
+     [raise, fun t => pure (some t)].all fun change =>
+       ((cube.edited change).toOption.bind faceNames).any fun l => l.length == 6 && l.all (·.2.2 == ["cube"])),
    ("a plate edited keeps on every face the names that all its faces carry",
      (((holed 7 1).tagged "part").edited lift).toOption.any fun s =>
        (faceNames s).any fun l => l.length == 8 && l.all (·.2.2 == ["part"])),
