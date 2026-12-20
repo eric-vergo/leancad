@@ -783,6 +783,21 @@ def angleChecks : List (String × Bool) :=
      ((BrepBench.all.find? (·.name == "tangent/small-cube-turned-about-its-edge-common")).bind (·.report.toOption)).map
        (·.exactness) == some .rounded)]
 
+/-- Parts without end that `boxed` makes, or that an edit leaves. Each is refused as having no end. -/
+def endlessBoxed : List (String × Res Solid) :=
+  [("the outside of a ball, boxed", outsideBall),
+   ("the outside of a ring, boxed", boxed [(.torus (at_ 0 0 0) (at_ 0 0 1) 3 1, true)]),
+   ("the outside of a ball above z = 0, boxed",
+     boxed [(.sphere (at_ 0 0 0) 1, true), (.plane (at_ 0 0 (-1)) 0, false)]),
+   ("a cylinder with one end, boxed", cupOpen),
+   ("a cone above z = 1, boxed", boxed [(.cone (at_ 0 0 0) (at_ 0 0 1) 1, false), (.plane (at_ 0 0 (-1)) (-1), false)]),
+   ("a paraboloid open upward, boxed", boxed [(.quad (at_ 0 0 0) (at_ 0 0 1) 0 1 0, false)]),
+   ("a block less a ball, its planes deleted", (b (-2) (-2) (-2) 2 2 2 \ ball (at_ 0 0 0) 1).edited fun s =>
+     match s with | .plane .. => .ok none | s => .ok (some s)),
+   ("a quarter of the spire between one of its planes only", spireQuarter false),
+   ("the outside of the dome of the bench above its base", domeBare true),
+   ("a paraboloid above z = 1, where it opens, boxed", paraboloidOpen)]
+
 /-- Inputs that are not valid solids, or are not supported. Each must be refused, with no value given for it. -/
 def refusals : List (String × Res Solid) :=
   let tall := c 0 0 0 0 0 10 5
@@ -851,19 +866,7 @@ def refusals : List (String × Res Solid) :=
    ("an octant turned whole", octantOpen.spin (at_ 10 0 0) (at_ 0 0 1)),
    ("an octant turned a quarter", octantOpen.turn (at_ 10 0 0) (at_ 0 0 1) (1, 0) (0, 1)),
    ("a flat triangle with an edge on the axis, turned a quarter",
-     flatTriangle.turn (at_ 0 0 0) (at_ 0 0 1) (1, 0) (0, 1)),
-   ("the outside of a ball, boxed", outsideBall),
-   ("the outside of a ring, boxed", boxed [(.torus (at_ 0 0 0) (at_ 0 0 1) 3 1, true)]),
-   ("the outside of a ball above z = 0, boxed",
-     boxed [(.sphere (at_ 0 0 0) 1, true), (.plane (at_ 0 0 (-1)) 0, false)]),
-   ("a cylinder with one end, boxed", cupOpen),
-   ("a cone above z = 1, boxed", boxed [(.cone (at_ 0 0 0) (at_ 0 0 1) 1, false), (.plane (at_ 0 0 (-1)) (-1), false)]),
-   ("a paraboloid open upward, boxed", boxed [(.quad (at_ 0 0 0) (at_ 0 0 1) 0 1 0, false)]),
-   ("a block less a ball, its planes deleted", (b (-2) (-2) (-2) 2 2 2 \ ball (at_ 0 0 0) 1).edited fun s =>
-     match s with | .plane .. => .ok none | s => .ok (some s)),
-   ("a quarter of the spire between one of its planes only", spireQuarter false),
-   ("the outside of the dome of the bench above its base", domeBare true),
-   ("a paraboloid above z = 1, where it opens, boxed", paraboloidOpen)]
+     flatTriangle.turn (at_ 0 0 0) (at_ 0 0 1) (1, 0) (0, 1))] ++ endlessBoxed
 
 /-- Inputs that are not valid solids, each refused by a check of its own. Each must be refused, and the reason must
 contain the words given, so that it is that check which refuses it. -/
@@ -1196,7 +1199,7 @@ def kindChecks : List (String × Bool) :=
      cupOpen.toOption.any (·.boxes.isEmpty) &&
        (refusal cupOpen).any fun r => r.kind == .unclosed && r.surfs.length == 2 && ofRecipe cupOpen r),
    ("parts without end that boxed makes, or that an edit leaves, go on without end",
-     (refusals.drop (refusals.length - 10)).all fun (_, s) => (refusal s).any (·.kind == .unclosed))]
+     endlessBoxed.all fun (_, s) => (refusal s).any (·.kind == .unclosed))]
 
 /-- Boxes that `boxed` gives parts that have an end: the unit cube's exact, the others' those of their boundaries,
 wider by `2⁻¹⁰⁰` where a radius is a square root; and none to a part without end, and whether parts are shown to have
