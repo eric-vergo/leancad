@@ -9,6 +9,8 @@ and intersection.
 ## Main definitions
 
 * `LeanKernel.Surf.proper`: whether a surface's numbers are those of a surface of its kind, and its polynomial varies.
+* `LeanKernel.Exactness`: how a value that the kernel reports was obtained, ordered from the least exact kind to the
+  most.
 * `LeanKernel.Solid`: the recipe.
 * `LeanKernel.Solid.holds`: whether a recipe contains a point.
 * `LeanKernel.Solid.placed`: a recipe moved and scaled by a frame.
@@ -67,6 +69,39 @@ def Surf.proper (s : Surf) : Bool :=
     | .eave _ u w a | .bead _ u w a _ => spans u w && !a.isZero
     | .spun _ a _ => !a.isZero
     | .lathe _ a _ v w _ => !a.isZero && !(v.1 * w.2 - v.2 * w.1).isZero) && s.varies
+
+/-! ### Exactness -/
+
+/-- How a value that the kernel reports was obtained, from the most exact kind to the least. -/
+inductive Exactness where
+  /-- By exact arithmetic alone, from the numbers of the recipe. -/
+  | exact
+  /-- By exact arithmetic from numbers rounded on purpose to nearby rationals, as an angle in degrees that square roots
+  do not express is by `degrees`. It is exact for a solid near the one described. -/
+  | rounded
+  /-- With floating point in some part of it: along a curve traced in floating point, or where vertices were told apart
+  by their distance (`Tol.corner`). No bound on its error is known. -/
+  | approximate
+deriving BEq, DecidableEq, Repr, Inhabited
+
+instance : ToString Exactness := ⟨fun | .exact => "exact" | .rounded => "rounded" | .approximate => "approximate"⟩
+
+/-- `a.min b` is the less exact of `a` and `b`, which is how exact a value obtained from both is. -/
+def Exactness.min : Exactness → Exactness → Exactness
+  | .approximate, _ | _, .approximate => .approximate
+  | .rounded, _ | _, .rounded => .rounded
+  | .exact, .exact => .exact
+
+/-- `a ≤ b` holds when `a` is no more exact than `b`, that is when `a.min b` is `a`. So
+`approximate < rounded < exact`. -/
+instance : LE Exactness := ⟨fun a b => a.min b = a⟩
+
+/-- `a < b` holds when `a` is less exact than `b`. -/
+instance : LT Exactness := ⟨fun a b => a ≤ b ∧ ¬b ≤ a⟩
+
+instance (a b : Exactness) : Decidable (a ≤ b) := inferInstanceAs (Decidable (a.min b = a))
+
+instance (a b : Exactness) : Decidable (a < b) := inferInstanceAs (Decidable (a ≤ b ∧ ¬b ≤ a))
 
 inductive Solid where
   /-- The points inside every surface, or outside those marked `true`. The box contains all of it. -/

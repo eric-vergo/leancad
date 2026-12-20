@@ -15,7 +15,6 @@ point an arbitrarily small step off the edge, from the signs of exact jets.
 
 * `Use`: how an edge bounds a face.
 * `Edge`: a segment of an intersection curve, with the faces it bounds.
-* `Exactness`: how a value that the kernel reports was obtained.
 * `Brep`: a boundary, given by its surfaces, its edges and its faces with no edges.
 * `Brep.make`: the boundary of a recipe, or the reason it is refused.
 * `Brep.closed`: whether every edge has as many faces on one side as on the other.
@@ -45,26 +44,6 @@ structure Edge where
   shares with other edges. -/
   tips : Option (P3 × P3) := none
 deriving Repr, Inhabited
-
-/-- How a value that the kernel reports was obtained, from the most exact kind to the least. -/
-inductive Exactness where
-  /-- By exact arithmetic alone, from the numbers of the recipe. -/
-  | exact
-  /-- By exact arithmetic from numbers rounded on purpose to nearby rationals, as an angle in degrees that square roots
-  do not express is by `degrees`. It is exact for a solid near the one described. -/
-  | rounded
-  /-- With floating point in some part of it: along a curve traced in floating point, or where vertices were told apart
-  by their distance (`Tol.corner`). No bound on its error is known. -/
-  | approximate
-deriving BEq, DecidableEq, Repr, Inhabited
-
-instance : ToString Exactness := ⟨fun | .exact => "exact" | .rounded => "rounded" | .approximate => "approximate"⟩
-
-/-- `a.min b` is the less exact of `a` and `b`, which is how exact a value obtained from both is. -/
-def Exactness.min : Exactness → Exactness → Exactness
-  | .approximate, _ | _, .approximate => .approximate
-  | .rounded, _ | _, .rounded => .rounded
-  | .exact, .exact => .exact
 
 structure Brep where
   surfs : List Surf
