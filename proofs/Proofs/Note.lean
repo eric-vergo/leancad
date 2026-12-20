@@ -20,10 +20,11 @@ the report change only in their mark, which is the least of how the boundary was
 * `LeanKernel.Spec.noteMake`: a note changes the boundary and the report in their mark alone (`Brep.make_note`,
   `Solid.report_note`).
 * `LeanKernel.Spec.noteExact`: a note whose mark is `exact`, such as one that only gives tags, changes neither.
-* `LeanKernel.Spec.reportMark`: a report is no more exact than any note in its recipe
-  (`Solid.exactness_le_of_report`).
+* `LeanKernel.Spec.reportMark`: a report is no more exact than the least mark of its recipe (`Solid.exactness`).
+* `LeanKernel.Spec.reportNoteMarks`: a report is no more exact than any note in its recipe, on any part of it
+  (`Solid.notes`).
 
-Each statement is proved here, as `Spec.notePoints_holds` and so on.
+Each statement but `Spec.reportMark` and `Spec.reportNoteMarks` is proved here, as `Spec.notePoints_holds` and so on.
 
 ## Tags
 
@@ -31,6 +32,13 @@ note, metadata, exactness, mark, tag
 -/
 
 namespace LeanKernel
+
+/-- The notes in the recipe `s`, on every part of it, also on a part that turns out not to matter, the outermost
+first. -/
+def Solid.notes : Solid → List Note
+  | .prim .. | .refused _ => []
+  | .union a b | .inter a b | .diff a b => a.notes ++ b.notes
+  | .note n s => n :: s.notes
 
 namespace Spec
 
@@ -68,9 +76,15 @@ def noteMake : Prop := ∀ (n : Note) (s : Solid),
 def noteExact : Prop := ∀ (n : Note) (s : Solid), n.mark = .exact →
   Brep.make (.note n s) = Brep.make s ∧ (Solid.note n s).report = s.report
 
-/-- A report is no more exact than any note in its recipe: where the kernel gives the report `r` for the recipe `s`,
-its mark is at most the least mark of the notes in `s` (`Solid.exactness`). -/
+/-- A report is no more exact than the least mark of its recipe: where the kernel gives the report `r` for the
+recipe `s`, its mark is at most `Solid.exactness s`. -/
 def reportMark : Prop := ∀ (s : Solid) (r : Report), s.report = .ok r → r.exactness ≤ s.exactness
+
+/-- A report is no more exact than any note in its recipe: where the kernel gives the report `r` for the recipe `s`,
+its mark is at most the mark of each note on any part of `s` (`Solid.notes`), also on a part that turns out not to
+matter. -/
+def reportNoteMarks : Prop :=
+  ∀ (s : Solid) (r : Report) (n : Note), s.report = .ok r → n ∈ s.notes → r.exactness ≤ n.mark
 
 end Spec
 
