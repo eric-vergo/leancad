@@ -141,6 +141,39 @@ def nothing := Solid.note { mark := .rounded } (block (vec 5 5 5) (vec 6 6 6))
   keeps the input's notes in it. `edited` and `wrapped` build a new recipe from the boundary of their input alone, and
   keep none of its notes: neither their tags nor their marks reach the result.
 
+## A memo of curves
+
+An editor builds the boundary of a recipe again after each change, and most pairs of surfaces in it are the same as
+the last time. `Brep.makeWith m s` gives what `Brep.make s` gives, but finds the curves where two surfaces meet in the
+memo `m` where it holds them, and returns the memo with the curves this boundary needed, to pass to the next call.
+
+```lean
+import LeanKernel
+open LeanKernel Solid
+
+def plate := block (vec 0 0 0) (vec 10 6 1)
+def hole (x : Surd) := cylinder (vec x 3 (-1)) (vec x 3 2) 1
+
+#eval do
+  let (_, m) ← Brep.makeWith { limit := 4096 } ((plate \ hole 3) \ hole 7)
+  -- 21 of its 45 pairs of surfaces, those of the plate and the first hole, are found in the memo.
+  let (b, _) ← Brep.makeWith m ((plate \ hole 3) \ hole 8)
+  return b.edges.length
+```
+
+* From a memo whose every answer is what the kernel finds for its key, `makeWith` gives the boundary, or the refusal,
+  that `make` gives, and the memo it returns is such a memo again (`Brep.makeWith_fst`, `Brep.makeWith_sound`). It
+  checks, scales and marks a recipe as `make` does.
+* A key is the two surfaces with their regions, as the table of the recipe holds them at the size the boundary is
+  built at, after `make` scales the recipe by a power of two. Keys are equal only where they are written alike, number
+  for number: the curves are written from the surfaces as they are written, so two surfaces that are equal but written
+  otherwise do not share an answer. The scale moves only where the size of the recipe crosses a power of two, and then
+  nothing is found.
+* A part that changes changes the regions of the surfaces around it, so its pairs are found afresh, and so are those
+  of every surface whose region includes it: a change to an outer part, such as the plate above, finds nothing.
+* The memo keeps at most `limit` answers, which the caller sets, and when it is full drops those read or written
+  longest ago first.
+
 ## What is proved
 
 The following are proved in `proofs/`, using only Lean's three standard axioms.
