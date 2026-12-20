@@ -407,6 +407,28 @@ def spireBare : Res Solid := do
     return prim (wall :: planeSides [(-x - y, x - y, 0, 0), (y - x, -x - y, 0, 0), (0, 0, -1, 0), (0, 0, 1, 24)]) none
   return unions l
 
+/-- Sides without end that each fail one condition of `Solid.endsWithin` and meet the others. -/
+def oneShort : List (String × Res (List (Surf × Bool))) :=
+  let wall := cubicWall (at_ 9 0 0) (at_ 15 0 8) (at_ 12 0 19) (at_ 0 0 24) (at_ 0 1 0) (at_ 1 0 1)
+  -- Its `X` is `ρ - 1`, which grows with the distance from the axis.
+  let grows : Surf := .lathe (at_ 0 0 0) (at_ 0 0 1) (1, 0) (1, 0) (0, 1) 0
+  -- Its `X` is the height and its `Y` the distance from the axis: `ρ² ≤ z³`.
+  let horn : Surf := .lathe (at_ 0 0 0) (at_ 0 0 1) (0, 0) (0, 1) (1, 0) 0
+  [("a cone and a half-space that leans more than the cone", .ok ((.cone (at_ 0 0 0) (at_ 0 0 1) 1, false) ::
+     planeSides [(2, 0, 1, 2)])),
+   ("a hyperboloid of one sheet above z = 0", .ok ((.quad (at_ 0 0 0) (at_ 0 0 1) 1 (-1) 1, false) ::
+     planeSides [(0, 0, -1, 0)])),
+   ("a paraboloid that opens downward, alone", .ok [(.quad (at_ 0 0 0) (at_ 0 0 1) 0 (-1) 0, false)]),
+   ("a cubic wall between two planes along its axis only", do
+     return (← wall) :: planeSides [(0, 1, 0, 1), (0, -1, 0, 1)]),
+   ("a cubic wall cut across its profile only", do
+     return (← wall) :: planeSides [(-1, 0, 0, 0), (0, 0, -1, 0), (0, 0, 1, 24)]),
+   ("a cubic wall cut across its profile and one way along its axis", do
+     return (← wall) :: planeSides [(-1, 0, 0, 0), (0, 0, -1, 0), (0, 0, 1, 24), (0, -1, 0, 0)]),
+   ("a turned cubic that grows away from its axis", .ok [(grows, false)]),
+   ("a turned cubic that grows with its height, alone", .ok [(horn, false)]),
+   ("a turned cubic that grows with its height, above z = 1", .ok ((horn, false) :: planeSides [(0, 0, -1, -1)]))]
+
 /-- A spindle, a cubic from its axis back to it turned about it, and the cubic of the dome of the bench, alone. -/
 def spindle : Res (Surf × Bool) := turnedCubic (0, 0) (5, 2) (5, 8) (0, 10) (at_ 0 0 0) (at_ 0 0 1) (at_ 1 0 5)
 def domeCubic : Res (Surf × Bool) := turnedCubic (9, 0) (12, 4) (9, 10) (0, 10) (at_ 0 0 0) (at_ 0 0 1) (at_ 0 0 5)
@@ -1178,7 +1200,8 @@ def kindChecks : List (String × Bool) :=
 
 /-- Boxes that `boxed` gives parts that have an end: the unit cube's exact, the others' those of their boundaries,
 wider by `2⁻¹⁰⁰` where a radius is a square root; and none to a part without end, and whether parts are shown to have
-an end. Turned cubics that close over their axis are refused. -/
+an end. Turned cubics that close over their axis are refused. Each condition of `Solid.endsWithin` is needed for one of
+the parts `oneShort`, which meet the others. -/
 def boxChecks : List (String × Bool) :=
   let w : Rat := 1 + 1 / 2 ^ 100
   let boxesOf := fun (s : Res Solid) => s.toOption.map Solid.boxes
@@ -1202,7 +1225,10 @@ def boxChecks : List (String × Bool) :=
    ("the cubic of the dome of the bench below the plane on its top, refused as not supported",
      refused .unsupported (do boxed ((← domeCubic) :: planeSides [(0, 0, 1, 10)]))),
    ("a block and a spindle apart from it, refused as not supported",
-     refused .unsupported (do return b 20 20 20 21 21 21 ∪ (← boxed [← spindle])))]
+     refused .unsupported (do return b 20 20 20 21 21 21 ∪ (← boxed [← spindle])))] ++
+  oneShort.map fun (name, s) => (s!"{name} is not shown to have an end, gets no box, and is refused as without end",
+    s.toOption.any fun s => !Solid.boundedBy s && (boxed s).toOption.any (·.boxes.isEmpty) &&
+      (refusalOf (report (prim s none))).any (·.kind == .unclosed))
 
 /-! ### Notes on parts of a recipe -/
 
