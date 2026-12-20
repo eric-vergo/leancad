@@ -199,10 +199,10 @@ def wrong (c : BrepBench.Case) : Option String :=
     | [] => none
     | l => some (", ".intercalate l)
 
-/-- `sliver` is `q √2 - p` for a fraction `p / q` just below `√2`, with `q` near `10 ^ 153`. It is positive, and no
+/-- `sliver` is `q √2 - p` for a fraction `p / q` just below `√2`, with `q` near `10 ^ 306`. It is positive, and no
 enclosure that `Val.enclose` gives of it tells it from zero: only `Surd.sign` does. -/
 def sliver : Surd :=
-  let (p, q) := (List.range 200).foldl (fun (p, q) _ => (3 * p + 4 * q, 2 * p + 3 * q)) ((1 : Int), (1 : Int))
+  let (p, q) := (List.range 400).foldl (fun (p, q) _ => (3 * p + 4 * q, 2 * p + 3 * q)) ((1 : Int), (1 : Int))
   Surd.ofRat q * root 2 - Surd.ofRat p
 
 /-- Quantities that are exactly zero, and some that only come close to it. -/
