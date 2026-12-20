@@ -515,7 +515,58 @@ def Tubed.Fit (a : Tubed) : Prop := a.c.Fit ∧ a.n.Fit ∧ a.u.Fit ∧ a.f.Fit 
 
 /-- `Surf.tubed` gives a curve with fit coefficients for fit surfaces. -/
 theorem tubed_fit {s t : Surf} {a : Tubed} (hs : s.Fit) (ht : t.Fit) (h : Surf.tubed s t = .ok a) : a.Fit := by
-  sorry
+  cases s
+  case torus c ax R r =>
+    obtain ⟨hc, hax, hR, hr⟩ := hs
+    simp only [Surf.tubed, bind, Except.bind] at h
+    by_cases hring : (decide (r.sign > 0) && decide ((R - r).sign > 0)) = true
+    swap
+    · simp [hring] at h
+    by_cases h0 : (ax.dot ax).isZero = true
+    · simp [hring, h0] at h
+    simp only [hring, h0, ite_true, Bool.false_eq_true, ite_false] at h
+    split at h
+    · cases h
+    rename_i l hl
+    split at h
+    · cases h
+    rename_i v hv
+    obtain ⟨n, m, d⟩ := v
+    have ha : a = ⟨c, n, (ax.smul l.inv).cross n, (ax.smul l.inv).smul r, m, d⟩ := by
+      split at h
+      · simp at h
+      split at h
+      · simp at h
+      simpa [pure, Except.pure] using h.symm
+    subst ha
+    obtain ⟨L, aa⟩ := rootOf_eq (fit_dot hax hax) hl
+    rw [real_dot hax hax] at L aa
+    have a0 : ax.real.dot ax.real ≠ 0 := fun z =>
+      h0 ((Surd.isZero_spec (fit_dot hax hax)).2 (by rw [real_dot hax hax]; exact z))
+    have ll : l.val * l.val = ax.real.dot ax.real := by rw [L.2]; exact Real.mul_self_sqrt aa
+    have I := Surd.inv_spec L.1
+    have fk := fit_smul I.1 hax
+    have rk : (ax.smul l.inv).real = ax.real.smul l.val⁻¹ := by rw [real_smul I.1 hax, I.2]
+    have KK : (ax.smul l.inv).real.dot (ax.smul l.inv).real = 1 := by
+      have lpos : 0 < l.val := by rw [L.2]; exact Real.sqrt_pos.2 (lt_of_le_of_ne aa (Ne.symm a0))
+      rw [rk]; simp only [V3.dot, smul_x, smul_y, smul_z] at ll ⊢; field_simp; linear_combination (-1 : ℝ) * ll
+    obtain ⟨fn, fm, fd, -⟩ := tubeOf_spec hc fk hR hr ht KK hv
+    exact ⟨hc, fn, fit_cross fk fn, fit_smul hr fk, fm, fd⟩
+  all_goals simp [Surf.tubed] at h
+
+/-- The value of the radicand that `Tubed.underJet` folds up, factor by factor. -/
+private theorem underJet_c0 {x y : Surd} (hx : x.Fit) (hy : y.Fit) :
+    ∀ (l : List (Surd × Surd × Surd)) (acc : Jet) (v : ℝ), (∀ g ∈ l, g.1.Fit ∧ g.2.1.Fit ∧ g.2.2.Fit) → acc.c0.Eq v →
+      (l.foldl (fun acc g => acc * Tubed.factorAt g x y) acc).c0.Eq
+        (v * (l.map fun g => g.1.val + g.2.1.val * x.val + g.2.2.val * y.val).prod)
+  | [], _, v, _, h => by simpa using h
+  | (p, q, r) :: l, acc, v, hl, h => by
+    obtain ⟨hp, hq, hr⟩ := hl (p, q, r) (by simp)
+    have e : (acc * Tubed.factorAt (p, q, r) x y).c0.Eq (v * (p.val + q.val * x.val + r.val * y.val)) :=
+      h.mul ((((show p.Eq p.val from ⟨hp, rfl⟩).add ((show q.Eq q.val from ⟨hq, rfl⟩).mul ⟨hx, rfl⟩)).add
+        ((show r.Eq r.val from ⟨hr, rfl⟩).mul ⟨hy, rfl⟩)))
+    have := underJet_c0 hx hy l _ _ (fun g hg => hl g (List.mem_cons_of_mem _ hg)) e
+    simpa only [List.foldl_cons, List.map_cons, List.prod_cons, mul_assoc] using this
 
 /-- `Tubed.at` is the point `Tubed.pointAt` at the offset `w` along `u`, where `w` is a root of the radicand: not below
 zero on the higher root and not above zero on the lower one. So `tubed_on` is about the points the kernel computes. -/
@@ -523,13 +574,42 @@ theorem Tubed.at_spec {a : Tubed} (ha : a.Fit) {x y : Surd} (hx : x.Fit) (hy : y
     (h : a.at x y high = some p) :
     ∃ w, w * w = underOf a.root x.val y.val ∧ (high = true → 0 ≤ w) ∧ (high = false → w ≤ 0) ∧
       p.real = a.pointAt x.val y.val w := by
-  sorry
+  obtain ⟨c, n, u, f, ⟨m0, mx, my, xx, yy, xy⟩, ⟨κ, l⟩⟩ := a
+  obtain ⟨hc, hn, hu, hf, ⟨h1, h2, h3, h4, h5, h6⟩, hκ, hl⟩ := ha
+  have X : x.Eq x.val := ⟨hx, rfl⟩
+  have Y : y.Eq y.val := ⟨hy, rfl⟩
+  have M : (m0 + mx * x + my * y + xx * x * x + yy * y * y + xy * x * y).Eq
+      (levelOf (m0, mx, my, xx, yy, xy) x.val y.val) :=
+    (((((show m0.Eq _ from ⟨h1, rfl⟩).add ((show mx.Eq _ from ⟨h2, rfl⟩).mul X)).add ((show my.Eq _ from ⟨h3, rfl⟩).mul Y)).add
+      (((show xx.Eq _ from ⟨h4, rfl⟩).mul X).mul X)).add (((show yy.Eq _ from ⟨h5, rfl⟩).mul Y).mul Y)).add
+      (((show xy.Eq _ from ⟨h6, rfl⟩).mul X).mul Y)
+  have U := underJet_c0 hx hy l ⟨κ, 0, 0⟩ κ.val hl ⟨hκ, rfl⟩
+  simp only [Tubed.at, Tubed.under, Tubed.underJet, Tubed.level] at h
+  cases hr : (List.foldl (fun acc g => acc * Tubed.factorAt g x y) (⟨κ, 0, 0⟩ : Jet) l).c0.root? with
+  | none => simp [hr] at h
+  | some w =>
+    simp only [hr, Option.bind_eq_bind, Option.bind_some, Option.some.injEq] at h
+    subst h
+    obtain ⟨fw, vw, d0⟩ := Surd.root_spec U.1 hr
+    have W : (if high then w else -w).Eq (if high then w.val else -w.val) := by
+      cases high
+      · exact (show w.Eq w.val from ⟨fw, rfl⟩).neg
+      · exact ⟨fw, rfl⟩
+    refine ⟨if high then w.val else -w.val, ?_, fun hi => by simp [hi, vw, Real.sqrt_nonneg],
+      fun hi => by simp [hi, vw, Real.sqrt_nonneg], ?_⟩
+    · have ww : w.val * w.val = underOf (κ, l) x.val y.val := by
+        rw [vw, Real.mul_self_sqrt d0, U.2]; rfl
+      cases high <;> simp [ww]
+    · rw [real_add, real_add, real_add, real_smul M.1 hn, real_smul hy hf, real_smul W.1 hu, M.2, W.2]
+      rfl
 
 /-- Each point that `Tubed.at` gives of the intersection curve `Surf.tubed` gives of a torus and a surface, at an angle
 round the tube, lies on both surfaces. -/
 theorem tubed_at_on {s t : Surf} {a : Tubed} (hs : s.Fit) (ht : t.Fit) (h : Surf.tubed s t = .ok a) {x y : Surd}
     (hx : x.Fit) (hy : y.Fit) (hxy : x.val * x.val + y.val * y.val = 1) {high : Bool} {p : P3}
     (hp : a.at x y high = some p) : s.poly p.real = 0 ∧ t.poly p.real = 0 := by
-  sorry
+  obtain ⟨w, hw, -, -, e⟩ := Tubed.at_spec (tubed_fit hs ht h) hx hy hp
+  rw [e]
+  exact tubed_on hs ht h hxy hw
 
 end LeanKernel
