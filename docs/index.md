@@ -728,18 +728,28 @@ The kernel refuses:
   refuses the points and the points moved when together they span no solid, as when the points lie on one line, or in
   one plane that the move is parallel to; `loft` refuses sections that together span no solid, such as two in one
   plane. The refusal is `invalid`, about the points that the hull was given.
-* A recipe without end: one that the kernel's test of an end (`Solid.bounded`) does not pass. The refusal is
-  `unclosed`, about the surfaces of the parts that have no end. A part with a box counts as having one. Of a part
-  without a box the test reads the sides: the inside of a ball, an ellipsoid, a torus, a quadric that closes or an
-  ellipse turned about an axis; cylinders, circular or elliptic, or a surface at a distance from an elliptic one, along
-  two axes that are not parallel, or along one and cut both ways along it by half-spaces; and half-spaces, by
-  Fourier–Motzkin elimination, which decides exactly whether they bound a region. Other surfaces, and the outsides of
-  surfaces other than planes, are not read, so a part without a box that only they bound is refused although it has an
-  end. A union has an end where both its parts do, an intersection where either part does or their sides together give
-  one, and a difference where what it takes from does. Half-spaces that no point is in all of have an end, and so does
-  the union of no solids: both are measured as nothing. `Brep.make` refuses such a recipe, and so `report`, `unite`,
-  STEP files and each operation that reads a recipe's boundary; the parts the kernel builds for itself within an
-  operation are built without the test (`Brep.makeUnbounded`).
+* A recipe that is not shown to have an end: one that the kernel's test of an end (`Solid.bounded`) does not pass.
+  The refusal is `unclosed`, about the surfaces of the parts it finds no end for. A part with a box counts as having
+  one. Of a part without a box the test reads the sides (`Solid.boundedBy`):
+  * the inside of a ball, an ellipsoid, a torus, a quadric that closes or an ellipse turned about an axis;
+  * a saddle, where half-spaces bound the two coordinates it is drawn over, and its height on its other side;
+  * sides that bound the part along the axis of one of them (`Solid.boundedAlong`): a cylinder along it, circular or
+    elliptic, or a surface at a distance from an elliptic one, cut both ways along it by half-spaces, by the outside of
+    a cone or a quadric about it, or by a turned conic about it; or a cone, a quadric or a turned conic about it that
+    keeps the part near its axis where the height along it is bounded, cut both ways by half-spaces across the axis,
+    or on one side by itself, as a cone is at its apex and a paraboloid at its tip;
+  * two such cylinders along axes that are not parallel;
+  * half-spaces, by Fourier–Motzkin elimination, which decides exactly whether they bound a region, so a part of
+    planes alone that the test refuses has no end.
+
+  Other surfaces (horns, troughs, walls, plates, eaves, beads, turned cubics, surfaces at a distance from an
+  ellipsoid), and sides that bound a part only together in other ways, such as a paraboloid cut by a plane aslant, are
+  not read, so a part without a box that only they bound is refused although it has an end. A union has an end where
+  both its parts do, an intersection where either part does or their sides together give one, and a difference where
+  what it takes from does. Half-spaces that no point is in all of have an end, and so does the union of no solids: both
+  are measured as nothing. `Brep.make` refuses such a recipe, and so `report`, `unite`, STEP files and each
+  operation that reads a recipe's boundary; the parts the kernel builds for itself within an operation are built
+  without the test (`Brep.makeUnbounded`).
 * A part of planes without end slid (`slid`), turned whole (`spin`) or turned part of the way (`turn`), as
   `unclosed`, about its planes. A flat part, such as a square, is turned as a solid part is: it sweeps a solid.
 * No bounds on the volume (`volumeBetween`) of a recipe with a part that is refused or whose surface is not proper

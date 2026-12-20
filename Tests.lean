@@ -367,6 +367,14 @@ def paraboloid (down : Bool := false) : Surf := .quad (at_ 0 0 0) (at_ 0 0 (if d
 /-- A part with no box bounded by the surface `s` and the plane `n · x ≤ d`. -/
 def cutOnce (s : Surf) (n : P3) (d : Surd) : Solid := prim [(s, false), (.plane n d, false)] none
 
+/-- The turned parabola `ρ² + ρ ≤ z`. -/
+def turnedParabola : Surf := .spun (at_ 0 0 0) (at_ 0 0 1) ⟨1, 0, 0, 1, -1, 0⟩
+
+/-- Each plane whose normal points up moved to `k` times its distance from the origin. -/
+def topScaled (k : Surd) : Surf → Res (Option Surf)
+  | .plane n d => .ok (some (.plane n (if n.z.sign > 0 then d * k else d)))
+  | s => .ok (some s)
+
 /-- Volumes worked out by hand. -/
 def handChecks : List (String × Res Solid × Val) :=
   let leaning : Solid := prim [(.cyl (vec 0 0 0) (vec 0 0 1) 9, false), (.plane (vec (-1) 0 (-1)) 10, false), (.plane (vec (-1) 0 1) 0, false)]
@@ -625,6 +633,30 @@ def handChecks : List (String × Res Solid × Val) :=
    ("a block under two roofs that meet in a valley", .ok valley, n (5000 / 3)),
    ("a block under two roofs that meet in a valley, its corner cut off",
      .ok (valley ∩ halfSpace (at_ (-1) (-1) 0) (-1)), n (19909 / 12)),
+   ("a paraboloid with its top moved down, rebuilt with no box", (quadric 0 1 0 0 2).edited (topScaled (ratio 1 2)),
+     n (1 / 2) * π),
+   ("a hyperboloid of one sheet with its top moved to its waist, rebuilt with no box",
+     (quadric 1 0 1 (-1) 1).edited (topScaled 0), n (4 / 3) * π),
+   ("a paraboloid cut across its axis, boxed from its boundary",
+     boxed [(paraboloid, false), (.plane (at_ 0 0 1) 1, false)], n (1 / 2) * π),
+   ("a paraboloid about an axis pointing down, cut across it", .ok (cutOnce (paraboloid true) (at_ 0 0 (-1)) 1),
+     n (1 / 2) * π),
+   ("a cone cut across its axis, in a part with no box", .ok (cutOnce (.cone (at_ 0 0 0) (at_ 0 0 1) 1) (at_ 0 0 1) 1),
+     n (1 / 3) * π),
+   ("a turned parabola cut across its axis, outside a cylinder, in a part with no box",
+     .ok (prim [(turnedParabola, false), (.plane (at_ 0 0 1) 6, false), (.cyl (at_ 0 0 0) (at_ 0 0 1) 1, true)] none),
+     n (35 / 6) * π),
+   ("the solid under a saddle over a square, above its floor, in parts with no box",
+     .ok (planesOnly [(1, 0, 0, 10), (-1, 0, 0, 0), (0, 1, 0, 10), (0, -1, 0, 0), (0, 0, -1, 0)] ∩
+       prim [(.saddle (at_ 0 0 0) (at_ 1 0 0) (at_ 0 1 0) (at_ 0 0 1), false)] none), n 2500),
+   ("the solid under a saddle over a square, rebuilt from its faces with no box",
+     do (← BrepBench.fill.coons_patch_of_four_lines.solid ()).edited fun s => .ok (some s), n 750),
+   ("a cylinder outside a hyperboloid of one sheet, in a part with no box",
+     .ok (prim [(.cyl (at_ 0 0 0) (at_ 0 0 1) 4, false), (.quad (at_ 0 0 0) (at_ 0 0 1) 1 0 1, true)] none),
+     Val.ofSurd (4 * root 3) * π),
+   ("an outline that a parabola is cut into, turned, rebuilt from its faces with no box",
+     do (← revolvePath (10, 0) [.to (20, 0), .to (20, 5), .bend (15, 0) 1 (10, 5)]).edited fun s => .ok (some s),
+     n 1000 * π),
    -- A flat part turned sweeps a solid: the square, from 1 to 2 out, sweeps a quarter or a half of a ring of area 3π.
    ("a square turned a quarter about an axis in its plane", flatSquare.turn (at_ 0 0 0) (at_ 0 0 1) (1, 0) (0, 1),
      n (3 / 4) * π),
@@ -758,6 +790,21 @@ def refusals : List (String × Res Solid) :=
    ("a cylinder cut on one side by a half-space",
      .ok (prim [(.cyl (at_ 0 0 0) (at_ 0 0 1) 1, false)] none ∩ halfSpace (at_ 0 0 1) 1)),
    ("a paraboloid cut on the side where it opens", .ok (cutOnce paraboloid (at_ 0 0 (-1)) (-1))),
+   ("a paraboloid about an axis pointing down, cut on the side where it opens",
+     .ok (cutOnce (paraboloid true) (at_ 0 0 1) 1)),
+   ("a hyperboloid of one sheet cut on one side",
+     .ok (cutOnce (.quad (at_ 0 0 0) (at_ 0 0 1) 1 0 1) (at_ 0 0 1) 1)),
+   ("a cone cut on the side where it opens",
+     .ok (cutOnce (.cone (at_ 0 0 0) (at_ 0 0 1) 1) (at_ 0 0 (-1)) (-1))),
+   ("a turned parabola cut on the side where it opens", .ok (cutOnce turnedParabola (at_ 0 0 (-1)) (-2))),
+   ("a saddle over a square, with no floor",
+     .ok (planesOnly [(1, 0, 0, 10), (-1, 0, 0, 0), (0, 1, 0, 10), (0, -1, 0, 0)] ∩
+       prim [(.saddle (at_ 0 0 0) (at_ 1 0 0) (at_ 0 1 0) (at_ 0 0 1), false)] none)),
+   ("a paraboloid that opens downwards, cut below its tip, outside a cylinder along its axis the other way",
+     .ok (prim [(paraboloid true, false), (.plane (at_ 0 0 1) (-1), false), (.cyl (at_ 0 0 0) (at_ 0 0 1) 1, true)]
+       none)),
+   ("a saddle over a strip, with a floor", .ok (planesOnly [(1, 0, 0, 10), (-1, 0, 0, 0), (0, 0, -1, 0)] ∩
+     prim [(.saddle (at_ 0 0 0) (at_ 1 0 0) (at_ 0 1 0) (at_ 0 0 1), false)] none)),
    ("a bowl of half-spaces without end, slid", bowlOpen.slid (at_ 0 0 1)),
    ("a bowl of half-spaces without end, turned whole", bowlOpen.spin (at_ 10 0 0) (at_ 0 0 1)),
    ("a bowl of half-spaces without end, turned a quarter", bowlOpen.turn (at_ 10 0 0) (at_ 0 0 1) (1, 0) (0, 1)),
@@ -1051,6 +1098,18 @@ def kindChecks : List (String × Bool) :=
      about "a cylinder cut on one side, in a part with no box" [.cyl (at_ 0 0 0) (at_ 0 0 1) 1, .plane (at_ 0 0 1) 1] &&
      about "a cylinder cut on one side by a half-space" [.cyl (at_ 0 0 0) (at_ 0 0 1) 1, .plane (at_ 0 0 1) 1] &&
      about "a paraboloid cut on the side where it opens" [paraboloid, .plane (at_ 0 0 (-1)) (-1)] &&
+     about "a paraboloid about an axis pointing down, cut on the side where it opens"
+       [paraboloid true, .plane (at_ 0 0 1) 1] &&
+     about "a hyperboloid of one sheet cut on one side" [.quad (at_ 0 0 0) (at_ 0 0 1) 1 0 1, .plane (at_ 0 0 1) 1] &&
+     about "a cone cut on the side where it opens" [.cone (at_ 0 0 0) (at_ 0 0 1) 1, .plane (at_ 0 0 (-1)) (-1)] &&
+     about "a turned parabola cut on the side where it opens" [turnedParabola, .plane (at_ 0 0 (-1)) (-2)] &&
+     about "a saddle over a strip, with a floor" ((planesOnly [(1, 0, 0, 10), (-1, 0, 0, 0), (0, 0, -1, 0)]).surfsOf ++
+       [.saddle (at_ 0 0 0) (at_ 1 0 0) (at_ 0 1 0) (at_ 0 0 1)]) &&
+     about "a saddle over a square, with no floor"
+       ((planesOnly [(1, 0, 0, 10), (-1, 0, 0, 0), (0, 1, 0, 10), (0, -1, 0, 0)]).surfsOf ++
+         [.saddle (at_ 0 0 0) (at_ 1 0 0) (at_ 0 1 0) (at_ 0 0 1)]) &&
+     about "a paraboloid that opens downwards, cut below its tip, outside a cylinder along its axis the other way"
+       [paraboloid true, .plane (at_ 0 0 1) (-1), .cyl (at_ 0 0 0) (at_ 0 0 1) 1] &&
      ((refusals.lookup "a parabolic cylinder alone").bind refusal).map (·.kind) == some .unclosed),
    ("the sides of a part with no box give it its area",
      let area := fun (s : Solid) (v : Val) => match s.report with

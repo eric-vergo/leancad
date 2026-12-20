@@ -236,7 +236,23 @@ theorem boundedBy_planes {sides : List (Surf × Bool)} (hp : ∀ x ∈ sides, �
     simp only at e
     subst e
     cases flip <;> rfl
-  simpa [boundedBy, closed, lines] using h
+  have saddle : saddleBy sides = false := by
+    rw [saddleBy, List.any_eq_false]
+    intro x hx
+    obtain ⟨n, d, e⟩ := hp x hx
+    obtain ⟨s, flip⟩ := x
+    simp only at e
+    subst e
+    simp
+  have axes : axesOf sides = [] := by
+    rw [axesOf, List.filterMap_eq_nil_iff]
+    intro x hx
+    obtain ⟨n, d, e⟩ := hp x hx
+    obtain ⟨s, flip⟩ := x
+    simp only at e
+    subst e
+    rfl
+  simpa [boundedBy, closed, saddle, lines, axes] using h
 
 end Solid
 
