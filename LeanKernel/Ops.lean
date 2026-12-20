@@ -45,10 +45,11 @@ def sinCos (x : Rat) : Rat × Rat :=
       go n (k + 1) t' acc
   go 60 0 1 (0, 0)
 
-/-- `rooted a` is the cosine and sine of the angle `a`, in degrees, where they can be written with square roots.
-Such angles are the whole multiples of 3°, which are multiples of 30° and 45° minus a multiple of 36°, and such angles
-halved any number of times. Each halving takes the square roots of the doubled angle's cosine, with the signs of the
-quarter turn that the angle is in. -/
+/-- `rooted a` is the cosine and sine of the angle `a`, in degrees, where `a` is a whole multiple of 3° or such an
+angle halved any number of times, written with square roots, and `none` for any other angle. A whole multiple of 3° is
+a sum of multiples of 30° and 45° less a multiple of 36°. Each halving takes the square roots of $(1 + c)/2$ and
+$(1 - c)/2$, where $c$ is the cosine of the doubled angle, with the signs of the quarter turn that the angle is in. Some
+other angles have a cosine and sine written with square roots too, such as 360°/17, but `rooted` gives none for them. -/
 def rooted (a : Rat) : Option (Surd × Surd) :=
   let turned := fun (x y : Surd × Surd) => (x.1 * y.1 - x.2 * y.2, x.1 * y.2 + x.2 * y.1)
   let times := fun (n : Nat) (x : Surd × Surd) => n.repeat (turned x) (1, 0)
@@ -71,10 +72,13 @@ def rooted (a : Rat) : Option (Surd × Surd) :=
   let halves := a.den.log2
   if a.den = 2 ^ halves then go halves a else none
 
-/-- `degrees a` is the angle `a`, in degrees, as its cosine and sine. They are exact where they can be written with
-square roots. Any other angle is known only by its decimals, so it becomes the simplest rotation with rational cosine
-and sine within 10⁻¹⁶ of them. The angle of a slope or of an integer triangle, such as $\arccos(4/5)$, then comes out
-exact. -/
+/-- `degrees a` is the angle `a`, in degrees, as its cosine and sine. They are exact where `rooted` gives them, for a
+whole multiple of 3° or such an angle halved any number of times. Any other angle is known only by its decimals, so it
+becomes the simplest rotation with rational cosine and sine within 10⁻¹⁶ of them. The angle of a slope or of an integer
+triangle, such as $\arccos(4/5)$, then comes out exact.
+
+What is made from these numbers does not carry the rounding: a recipe that takes them is marked by nothing. An
+`Angle` from `Angle.ofDegrees` carries it, and `Solid.withMark` marks a recipe that takes them. -/
 def degrees (a : Rat) : Surd × Surd :=
   let quarters := (a / 90).floor
   let rest := a - 90 * quarters
@@ -88,19 +92,38 @@ def degrees (a : Rat) : Surd × Surd :=
   match quarters % 4 with
   | 0 => (c, s) | 1 => (-s, c) | 2 => (-c, -s) | _ => (s, -c)
 
-/-- `degreesExactness a` is how exact `degrees a` is: `exact` where square roots express the angle, as for a multiple
-of 3° or one halved any number of times, and `rounded` for any other angle, which `degrees` replaces by a nearby one. -/
+/-- `degreesExactness a` is how exact `degrees a` is: `exact` where `rooted` gives the angle's cosine and sine, for a
+whole multiple of 3° or one halved any number of times, and `rounded` for any other angle, which `degrees` replaces by
+a nearby one. -/
 def degreesExactness (a : Rat) : Exactness :=
   if (rooted (a - 90 * (a / 90).floor)).isSome then .exact else .rounded
 
 /-- `acosDeg c` is the angle, in degrees, whose cosine is `c`, to about thirty places. The cosine `c` lies between -1
-and 1. Applied to this angle, `degrees` gives the cosine back exactly if the sine is rational too. -/
+and 1. Applied to this angle, `degrees` gives the cosine back exactly if the sine is rational too. What is made from
+this number does not carry its rounding (`Solid.withMark`). -/
 def acosDeg (c : Rat) : Rat :=
   let x := (List.range 8).foldl (init := (3 / 2 : Rat)) fun x _ =>
     let (s, d) := sinCos x; let y := x + (d - c) / s; mkRat (y * (10 ^ 40 : Nat)).floor (10 ^ 40)
   x * 360 / (Iv.pi.lo + Iv.pi.hi)
 
+/-- `tanDeg a` is the tangent of the angle `a`, in degrees, from `degrees a`, so it is rounded where that is. What is
+made from this number does not carry the rounding (`Solid.withMark`). -/
 def tanDeg (a : Rat) : Surd := let (c, s) := degrees a; s / c
+
+/-- An `Angle` is an angle given by its cosine `cos` and sine `sin`, with how exact they are. An operation that takes
+an `Angle` marks what it makes no more exact than the angle (`Solid.withMark`). -/
+structure Angle where
+  /-- The cosine of the angle. -/
+  cos : Surd
+  /-- The sine of the angle. -/
+  sin : Surd
+  /-- How exact `cos` and `sin` are: `rounded` where they are those of an angle near the one meant. -/
+  mark : Exactness := .exact
+
+/-- `Angle.ofDegrees a` is the angle `a`, in degrees, as `degrees a` gives it, marked as `degreesExactness a` says. -/
+def Angle.ofDegrees (a : Rat) : Angle :=
+  let (cos, sin) := degrees a
+  { cos, sin, mark := degreesExactness a }
 
 def up (x : Surd) : Rat := (Iv.ofSurd x).hi
 
@@ -922,6 +945,10 @@ def upright (s : Solid) : Res Solid := s.placed (vec 0 0 0) (vec 1 0 0) (vec 0 0
 def turned (s : Solid) (cos sin : Surd) : Res Solid :=
   s.placed (vec 0 0 0) (vec cos sin 0) (vec (-sin) cos 0) (vec 0 0 1)
 
+/-- `s.turnedBy a` is the solid `s` rotated about the z axis by the angle `a`, no more exact than `a`. -/
+def turnedBy (s : Solid) (a : Angle) : Res Solid := do
+  return (← s.turned a.cos a.sin).withMark a.mark
+
 /-! ### Offset faces -/
 
 /-- `s.spheroid?` gives a spheroid as its centre and three semi-axes, the last along its axis and the first two of
@@ -1091,6 +1118,10 @@ def sector (s : Solid) (cos sin : Surd) : Solid :=
   if sin.isZero && cos.sign > 0 then s else
   if sin.sign < 0 then s \ prim [(.plane (vec 0 1 0) 0, false), (.plane (vec sin (-cos) 0) 0, false)] none else
   s ∩ prim [(.plane (vec 0 (-1) 0) 0, false), (.plane (vec (-sin) cos 0) 0, false)] none
+
+/-- `s.sectorBy a` is the part of the solid `s` from `+x` around to the angle `a`, up to a full turn, no more exact
+than `a`. -/
+def sectorBy (s : Solid) (a : Angle) : Solid := (s.sector a.cos a.sin).withMark a.mark
 
 /-! ### Chamfers, from the solid's own edges -/
 

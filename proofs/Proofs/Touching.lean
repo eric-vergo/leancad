@@ -136,6 +136,7 @@ theorem ends_flat {p : P2} {s t : Side} (hs : s.centre = none) (ht : t.centre = 
     cases q
     split_ifs at h
     all_goals cases h <;> exact ⟨rfl, _, by simpa using ‹¬ (dot2 _ t.out).isZero = true›, rfl⟩
+  | angled d a => exact ⟨fun _ _ q => (by cases q), fun _ _ _ q => (by cases q)⟩
 
 /-- The second end of a chamfer given by a length and an angle lies on the second face's line through the edge. -/
 theorem on_line {p a u n : P2} (hp : pfit p) (ha : pfit a) (hu : pfit u) (hn : pfit n) (k : (dot2 u n).isZero = false) :

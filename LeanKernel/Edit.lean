@@ -52,16 +52,22 @@ def Side.chord (s : Side) (p : P2) (d : Surd) : Res P2 := do
     return (c.1 + w.1 * co + s.into.1 * r * si, c.2 + w.2 * co + s.into.2 * r * si)
 
 /-- A `Bevel` specifies where a chamfer goes. It is either `d` along the first face and `e` along the second, or `d`
-along the first face at an angle to it, given by its cosine and sine. -/
+along the first face at an angle to it, given by its cosine and sine or as an `Angle`. -/
 inductive Bevel where
   | two (d e : Surd)
   | angle (d cos sin : Surd)
+  | angled (d : Surd) (a : Angle)
+
+/-- How exact the bevel `b` is: that of its angle where it has an `Angle`, and `exact` otherwise. -/
+def Bevel.mark : Bevel → Exactness
+  | .angled _ a => a.mark
+  | _ => .exact
 
 /-- `b.ends p s t` is the pair of ends of the cross-section of the chamfer `b`. -/
 def Bevel.ends (b : Bevel) (p : P2) (s t : Side) : Res (P2 × P2) := do
   match b with
   | .two d e => return (← s.chord p d, ← t.chord p e)
-  | .angle d cos sin =>
+  | .angle d cos sin | .angled d { cos, sin, .. } =>
     let a ← s.chord p d
     if s.centre.isSome then refuse .unsupported "a bevel's angle from a round face"
     -- The direction `u` points back toward the edge, rotated toward the other face.
@@ -581,15 +587,17 @@ def Corner.fits (c : Corner) (before after : Solid) (a b : P2) (sa : P2 × Side 
 /-- `s.bevelledEach bevels first` chamfers, for each `(b, pick)` in `bevels`, the edges that `pick` selects by `b`,
 all found on the one boundary of `s`. The predicate `first` holds for the face each chamfer is measured from first.
 Each chamfer's face carries the tags that both faces of its edge carry (`Corner.tagsIn`). What it makes is no more
-exact than the boundary of `s` it reads (`Solid.withMark`). -/
+exact than the boundary of `s` it reads, nor than any bevel that chamfers an edge (`Bevel.mark`, `Solid.withMark`). -/
 def bevelledEach (s : Solid) (bevels : List (Bevel × (P3 → Bool))) (first : Surf → Bool) : Res Solid := do
   let brep ← Brep.make s
-  let l ← bevels.flatMapM fun (b, pick) => do
-    (← corners' brep pick first).mapM fun c => do return (c, ← b.ends c.at_ c.first c.second)
+  let found ← bevels.mapM fun (b, pick) => do
+    return (b.mark, ← (← corners' brep pick first).mapM fun c => do return (c, ← b.ends c.at_ c.first c.second))
+  let l := found.flatMap (·.2)
   let named := s.surfTags
   let made ← l.foldlM (init := s) fun s (c, x, y) => c.apply s x y none (tags := c.tagsIn brep named) (named := named)
   for (c, x, y) in l do c.fits s made x y
-  return made.withMark brep.exactness
+  -- A bevel that chamfers no edge leaves no mark.
+  return made.withMark (found.foldl (fun m (k, l) => if l.isEmpty then m else m.min k) brep.exactness)
 
 /-- `s.bevelled pick first b` chamfers the edges that `pick` selects. The predicate `first` holds for the face each
 chamfer is measured from first. -/
@@ -599,7 +607,8 @@ def bevelled (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : Bevel
 /-- `s.bevelledTo pick first b` chamfers the straight edges between planar faces that `pick` selects. Each is cut
 back straight between the points of a chamfer at one end and those of a chamfer at the other. The function `b` gives
 each end's chamfer from the position of that end. The part cut away or added carries the tags that both faces of its
-edge carry. What it makes is no more exact than the boundary of `s` it reads (`Solid.withMark`). -/
+edge carry. What it makes is no more exact than the boundary of `s` it reads, nor than the bevels at the ends of
+the edges it chamfers (`Bevel.mark`, `Solid.withMark`). -/
 def bevelledTo (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : P3 → Bevel) : Res Solid := do
   let brep ← Brep.make s
   let named := s.surfTags
@@ -630,12 +639,13 @@ def bevelledTo (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : P3 
   for (c, (_, a, b), (_, a', b')) in l do
     let mid := fun (x y : P2) => (((x.1 + y.1) * half, (x.2 + y.2) * half) : P2)
     c.fits s made (mid a a') (mid b b')
-  return made.withMark brep.exactness
+  return made.withMark (l.foldl (fun m (_, (p, _), (q, _)) => (m.min (b p).mark).min (b q).mark) brep.exactness)
 
 /-- `s.blended pick first b w2` shapes each edge that `pick` selects to a conic tangent to its faces where a
 chamfer's two ends would be. The number `w2` is the square of the weight of the conic's middle control point. A `w2`
 of one half gives a quarter ellipse at a right-angled edge, and 1 gives a parabola. Each new face carries the tags that
-both faces of its edge carry. What it makes is no more exact than the boundary of `s` it reads (`Solid.withMark`). -/
+both faces of its edge carry. What it makes is no more exact than the boundary of `s` it reads, nor, where it chamfers
+an edge, than `b` (`Bevel.mark`, `Solid.withMark`). -/
 def blended (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : Bevel) (w2 : Surd) : Res Solid := do
   if w2.sign ≤ 0 then refuse .invalid "a pole's weight that is not above zero" [.number w2]
   let brep ← Brep.make s
@@ -644,7 +654,7 @@ def blended (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : Bevel)
   let made ← l.foldlM (init := s) fun s (c, x, y) => do
     c.apply s x y (some (← c.conic x y w2)) (tags := c.tagsIn brep named) (named := named)
   for (c, x, y) in l do c.fits s made x y
-  return made.withMark brep.exactness
+  return made.withMark (if l.isEmpty then brep.exactness else brep.exactness.min b.mark)
 
 /-- `cornered at_ r convex faces ways` is what a ball of radius `r` leaves beyond it, or fills, at a vertex of three
 planar faces whose edges it has rolled along. This region lies beyond the planes through the ball's centre
@@ -1062,6 +1072,10 @@ where
     | diff a b => do return diff (← go leant a) (← go leant b)
     | refused why => throwThe Refusal why
     | note n s => do return note n (← go leant s)
+
+/-- `s.draftedBy pick pull level a` is `s.drafted pick pull level` by the angle `a`, no more exact than `a`. -/
+def draftedBy (s : Solid) (pick : Surf → Bool) (pull : P3) (level : Surd) (a : Angle) : Res Solid := do
+  return (← s.drafted pick pull level a.cos a.sin).withMark a.mark
 
 end LeanKernel.Solid
 
