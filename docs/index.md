@@ -395,6 +395,8 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   changes the boundary and the report only in their mark, which becomes the lesser of theirs and the note's.
   `exactness_le_of_report`, `report_le_of_mem`: a report is no more exact than the least mark of its recipe, and so than
   any note on any part of it (`Solid.notes`).
+* `Brep.faceTags_faces`: the names of the faces that `Brep.faceTags` gives line up with the faces of `Brep.faces`:
+  there are as many, and each gives the surface and the side of the face in its place.
 
 The following are not proved: that the kernel never uses a rounded root (some roots are stored as nearby rationals);
 where surfaces intersect and what meets them; trimming and measurement in general; any area; and the STEP writer, which

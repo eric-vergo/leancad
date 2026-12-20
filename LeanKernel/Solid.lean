@@ -17,7 +17,11 @@ and intersection.
 * `LeanKernel.Solid.exactness`: the least mark of the notes in a recipe.
 * `LeanKernel.Solid.bare`: a recipe without its notes.
 * `LeanKernel.Solid.tagged`: a recipe with a note that names it.
+* `LeanKernel.Solid.withTags`: a recipe with a note of some tags, where there are any.
 * `LeanKernel.Solid.surfTags`: the surfaces of a recipe, each with the tags of the notes around it.
+* `LeanKernel.Solid.tags`: every tag of the notes in a recipe.
+* `LeanKernel.Solid.sharedTags`: the tags that every surface of a recipe carries.
+* `LeanKernel.Surf.tagsIn`: the tags of a surface among the surfaces of a recipe.
 * `LeanKernel.Solid.placed`: a recipe moved and scaled by a frame.
 * `LeanKernel.Rule`: a recipe over numbered surfaces.
 * `LeanKernel.Solid.number`: a recipe over its numbered surfaces.
