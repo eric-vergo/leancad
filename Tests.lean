@@ -1261,11 +1261,54 @@ def say (line : String) : IO Unit := do
   out.putStrLn line
   out.flush
 
+/-! ### A memo of curves, against building afresh -/
+
+/-- Whether two outcomes of building a boundary agree: boundaries written alike, or refusals of one kind, in one
+sentence, about the same operands. -/
+def sameBrep (x y : Res Brep) : Bool :=
+  match x, y with
+  | .ok p, .ok q => reprStr p == reprStr q
+  | .error r, .error q => r.kind == q.kind && r.why == q.why && r.operands == q.operands
+  | _, _ => false
+
+/-- What is wrong, if anything, with building the recipe `s` from the memo `m` that other recipes left, and then again
+from the memo that this gives, against building it without a memo; and the memo to pass on. -/
+def memoWrong (m : Brep.Memo) (s : Solid) : Option String × Brep.Memo :=
+  let want := Brep.make s
+  match Brep.makeWith m s with
+  | .error e => (if sameBrep want (.error e) then none else some s!"refused with a memo: {e}", m)
+  | .ok (b, m') =>
+    if !sameBrep want (.ok b) then (some "not what it builds without a memo", m') else
+    match Brep.makeWith m' s with
+    | .ok (b', _) => (if sameBrep want (.ok b') then none else some "not what it builds again from its own memo", m')
+    | .error e => (some s!"refused again from its own memo: {e}", m')
+
+/-- The keys of the memo `m`, from the latest read or written. -/
+def memoKeys (m : Brep.Memo) : List Brep.Memo.Key :=
+  ((m.map.toList.mergeSort fun x y => x.2.1 ≥ y.2.1).map (·.1))
+
+/-- Checks of what a memo keeps when it is full. -/
+def memoChecks : List (String × Bool) :=
+  let key := fun (d : Int) => (⟨(.plane (vec 1 0 0) (Surd.ofRat d), []), (.plane (vec 0 1 0) 0, [])⟩ : Brep.Memo.Key)
+  let put := fun (m : Brep.Memo) (l : List Int) => m.keep (l.map fun d => (key d, .ok ([], false)))
+  let m := put { limit := 2 } [1, 2, 3]
+  [("a memo of two keeps the last two answers", memoKeys m == [key 3, key 2]),
+   ("an answer read again is kept over one read before it", memoKeys (put m [2, 4]) == [key 4, key 2]),
+   ("a memo of none keeps none", (put { limit := 0 } [1]).map.isEmpty),
+   ("a key written with other numbers, though equal, finds nothing",
+     let one := Surd.ext (Surd.ofRat 1) (Surd.ofRat 0) (Surd.ofRat 2)
+     let other : Brep.Memo.Key := ⟨(.plane (vec 1 0 0) one, []), (.plane (vec 0 1 0) 0, [])⟩
+     one == Surd.ofRat 1 && (put { limit := 2 } [1]).map[other]?.isNone),
+   ("keys differ in their regions",
+     (⟨(.plane (vec 1 0 0) 1, [⟨none, []⟩]), (.plane (vec 0 1 0) 0, [])⟩ : Brep.Memo.Key) != key 1)]
+
 def main (args : List String) : IO UInt32 := do
   -- The STEP files go to `out/`, which git ignores, unless a directory is given.
   let dir := args.headD "out"
   -- This is how many random pairs of solids to test, 1000 unless given. CI passes fewer to keep the run short.
   let many := (args[1]?.bind String.toNat?).getD 1000
+  -- This is how many of those pairs are built from a memo as well, 25 unless given.
+  let memoMany := (args[2]?.bind String.toNat?).getD 25
   let start ← IO.monoMsNow
   -- Each section's summary line shows the time since the previous one.
   let since ← IO.mkRef start
@@ -1398,9 +1441,15 @@ def main (args : List String) : IO UInt32 := do
   let mut held := 0
   let mut refused := 0
   let mut pairs := #[]
-  for _ in [0:many] do
+  let mut memoPairs := #[]
+  for i in [0:many] do
     let (((m, p), (n, q)), next) := (do return (← shape, ← shape) : StateM UInt64 _).run state
     state := next
+    -- The union is built from the memo that building one of the pair left, which holds some of its pairs of surfaces.
+    if i < memoMany then
+      memoPairs := memoPairs.push (m, n, Task.spawn fun _ =>
+        let (first, memo) := memoWrong { limit := 4096 } p
+        first <|> (memoWrong memo (p ∪ q)).1)
     pairs := pairs.push (m, n, Task.spawn fun _ => (do
       let v := fun (s : Solid) => do
         let r ← s.report
@@ -1424,5 +1473,30 @@ def main (args : List String) : IO UInt32 := do
       if known.any fun k => (why.why.splitOn k).length > 1 then refused := refused + 1
       else failed := failed + 1; say s!"FAILED {m}, {n}: {why}"
   say s!"{many} pairs: volumes and areas add up for {held}, {refused} refused as known{← took}"
+  for (name, ok) in memoChecks do
+    if !ok then
+      failed := failed + 1
+      say s!"FAILED {name}"
+  -- Each worker passes its memo from one case to the next, so that a case is built from a memo that others left, but
+  -- every third case, and the first of each worker, from an empty one. `memoWrong` then builds each case again from
+  -- the memo it left, which holds that case's own pairs. The memo keeps 4096 answers, fewer than some cases need.
+  let next ← IO.mkRef 0
+  bad.set 0
+  let workers ← (List.range (max 1 threads)).mapM fun _ =>
+    IO.asTask (prio := .dedicated) do
+      let mut memo : Brep.Memo := { limit := 4096 }
+      repeat
+        let i ← next.modifyGet fun i => (i, i + 1)
+        let some c := cases[i]? | break
+        let some s := (c.solid ()).toOption | continue
+        let (why, m) ← IO.lazyPure fun _ => memoWrong (if i % 3 == 0 then { limit := 4096 } else memo) s
+        memo := m
+        if let some why := why then bad.modify (· + 1); say s!"FAILED {c.name}, from a memo: {why}"
+  for w in workers do
+    if let .error e := w.get then failed := failed + 1; say s!"FAILED {e}"
+  for (m, n, why) in memoPairs do
+    if let some why := why.get then failed := failed + 1; say s!"FAILED {m}, {n}, from a memo: {why}"
+  failed := failed + (← bad.get)
+  say s!"{memoChecks.length} checks of a memo, {cases.length} cases and {memoPairs.size} pairs built from one{← took}"
   say s!"{failed} failed"
   return if failed = 0 then 0 else 1

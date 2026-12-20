@@ -1,4 +1,5 @@
 import LeanKernel.Solid
+import Std.Data.HashMap
 
 /-!
 # Boundary representation
@@ -16,7 +17,12 @@ point an arbitrarily small step off the edge, from the signs of exact jets.
 * `Use`: how an edge bounds a face.
 * `Edge`: a segment of an intersection curve, with the faces it bounds.
 * `Brep`: a boundary, given by its surfaces, its edges and its faces with no edges.
+* `Brep.assemble`: the boundary of a recipe over a table of surfaces, from the curves of each pair of them.
+* `Brep.scaledBack`: a boundary built at another size, at the size of its solid.
 * `Brep.make`: the boundary of a recipe, or the reason it is refused.
+* `Brep.Memo`: what `curvesOf` gave for pairs of surfaces with their regions, kept from one boundary to the next.
+* `Brep.makeWith`: the boundary of a recipe, as `Brep.make` gives it, with the curves found in a memo where it holds
+  them.
 * `Brep.closed`: whether every edge has as many faces on one side as on the other.
 
 ## Tags
@@ -877,11 +883,10 @@ def healed : Nat → List Edge → List Edge
       let rest := (l.zipIdx.filter fun (_, k) => k != i && k != j).map (·.1)
       healed fuel (match left with | [a, b] => if isOf a b then rest else { e with uses := left } :: rest | _ => rest)
 
-/-- `makeAs solid` is the boundary of the recipe `solid`, built at its own size. -/
-def makeAs (solid : Solid) : Res Brep := do
-  let (tab, rule) := solid.number (some ⟨none, []⟩) []
+/-- `assemble tab rule met` is the boundary of the recipe over the surfaces of the table `tab` that `rule` gives, where
+`met` is what `curvesOf` gives for each of the table's `pairs`, in order. -/
+def assemble (tab : Table) (rule : Rule) (met : List (List (Curve × List Surf × List Place) × Bool)) : Res Brep := do
   let surfs := tab.map (·.1)
-  let met ← ((pairs tab).map fun (a, b) => Task.spawn fun _ => curvesOf surfs rule a b).mapM Task.get
   let curves := (met.map (·.1)).flatten
   -- We keep each curve once. Their enclosures usually show that two curves are distinct.
   let curves := (curves.map fun g => let k := g.1.key; ((k, k.2.map (Iv.ofSurd ·)), g)).foldl (init := []) fun acc (k, g) =>
@@ -908,26 +913,21 @@ def makeAs (solid : Solid) : Res Brep := do
   let floats := met.any (·.2) || rough || edges.any fun e => e.curve matches .traced _ || e.tips.isSome
   return ⟨surfs, edges, whole, if floats then .approximate else .exact⟩
 
+/-- `makeAs solid` is the boundary of the recipe `solid`, built at its own size. -/
+def makeAs (solid : Solid) : Res Brep := do
+  let (tab, rule) := solid.number (some ⟨none, []⟩) []
+  let surfs := tab.map (·.1)
+  let met ← ((pairs tab).map fun (a, b) => Task.spawn fun _ => curvesOf surfs rule a b).mapM Task.get
+  assemble tab rule met
+
 /-- `binade size` is the power of two `k` with `k ≤ size < 2k`. -/
 def binade (size : Rat) : Rat :=
   let e := (size.num.toNat.log2 : Int) - size.den.log2
   let k : Rat := (2 : Rat) ^ e
   if size < k then k / 2 else k
 
-/-- `makeScaled s` is the boundary of the recipe `s`, or the reason this kernel does not build it, with the exactness
-of how it was found. It reads no note's mark, so it is meant for a recipe without notes: `make` gives the boundary of
-any recipe, and lowers its mark to that of the notes.
-
-We build it at one fixed size, whatever its own, by scaling by a power of two, which is exact, and then scale it
-back. So what is decided in floating point is decided relative to the size of the solid, and a scaled copy of a solid
-gives the same solid. -/
-def makeScaled (s : Solid) : Res Brep := do
-  if let some why := s.no then throwThe Refusal why
-  let b :: more := s.boxes | makeAs s
-  let b := more.foldl Box.join b
-  let k := binade (max (b.hi.1 - b.lo.1) (max (b.hi.2.1 - b.lo.2.1) (b.hi.2.2 - b.lo.2.2))) / 16
-  if k ≤ 0 || k = 1 then return ← makeAs s
-  let b ← (makeAs (← s.scaled (Surd.ofRat (1 / k)))).mapError (·.scaledBy (Surd.ofRat k))
+/-- `b.scaledBack k` is the boundary `b` of a solid scaled by `1 / k`, scaled by `k` back to that solid's own size. -/
+def scaledBack (b : Brep) (k : Rat) : Res Brep := do
   let up := fun (p : P3) => p.smul (Surd.ofRat k)
   let surf := fun (s : Surf) => do
     match ← (Solid.prim [(s, false)] none).scaled (Surd.ofRat k) with
@@ -947,12 +947,131 @@ def makeScaled (s : Solid) : Res Brep := do
       return { e with curve := ← curve e.curve, tips := e.tips.map fun (p, q) => (up p, up q) },
     b.whole, b.exactness⟩
 
+/-- `makeScaled s` is the boundary of the recipe `s`, or the reason this kernel does not build it, with the exactness
+of how it was found. It reads no note's mark, so it is meant for a recipe without notes: `make` gives the boundary of
+any recipe, and lowers its mark to that of the notes.
+
+We build it at one fixed size, whatever its own, by scaling by a power of two, which is exact, and then scale it
+back. So what is decided in floating point is decided relative to the size of the solid, and a scaled copy of a solid
+gives the same solid. -/
+def makeScaled (s : Solid) : Res Brep := do
+  if let some why := s.no then throwThe Refusal why
+  let b :: more := s.boxes | makeAs s
+  let b := more.foldl Box.join b
+  let k := binade (max (b.hi.1 - b.lo.1) (max (b.hi.2.1 - b.lo.2.1) (b.hi.2.2 - b.lo.2.2))) / 16
+  if k ≤ 0 || k = 1 then return ← makeAs s
+  (← (makeAs (← s.scaled (Surd.ofRat (1 / k)))).mapError (·.scaledBy (Surd.ofRat k))).scaledBack k
+
 /-- `make s` is the boundary of the recipe `s`, or the reason this kernel does not build it. The notes in `s` change
 nothing but its exactness, which is the least of how it was found (`makeScaled`) and of the mark of every note in `s`
 (`Solid.exactness`). -/
 def make (s : Solid) : Res Brep := do
   let b ← makeScaled s.bare
   return { b with exactness := b.exactness.min s.exactness }
+
+/-! ### A memo of the curves -/
+
+/-- What `curvesOf` gives. -/
+abbrev Curves := Res (List (Curve × List Surf × List Place) × Bool)
+
+/-- Two surfaces as a table holds them, each with its regions: all that `curvesOf` reads. Keys are equal only where they
+are written alike, number for number, since `curvesOf` writes its curves from its arguments as they are written. -/
+structure Memo.Key where
+  a : Surf × List Place
+  b : Surf × List Place
+deriving DecidableEq
+
+section Hash
+
+/-! The surfaces and numbers of a key get no `Hashable` instance of their own: their `==` compares numbers however
+they are written, and a hash by how they are written would not agree with it. -/
+
+/-- A hash of a rational number, from its numerator and denominator. -/
+private def hashRat (q : Rat) : UInt64 := mixHash (hash q.num) (hash q.den)
+
+/-- A hash of a number by how it is written: its terms, and for a root, its parts. -/
+private def hashSurd : Surd → UInt64
+  | .flat x => x.terms.foldl (fun h (n, q) => mixHash h (mixHash (hash n) (hashRat q))) 11
+  | .ext a b r => mixHash (hashSurd a) (mixHash (hashSurd b) (hashSurd r))
+
+/-- A hash of a point by how its coordinates are written. -/
+private def hashP3 (p : P3) : UInt64 := mixHash (hashSurd p.x) (mixHash (hashSurd p.y) (hashSurd p.z))
+
+/-- A hash of a region by how its box and its planes are written. -/
+private def hashPlace (p : Place) : UInt64 :=
+  let box := (p.box.map fun b => [b.lo.1, b.lo.2.1, b.lo.2.2, b.hi.1, b.hi.2.1, b.hi.2.2].foldl
+    (fun h q => mixHash h (hashRat q)) 3).getD 5
+  p.planes.foldl (fun h (n, d) => mixHash h (mixHash (hashP3 n) (hashSurd d))) box
+
+/-- A hash of a surface with its regions: the surface's kind and where it is placed (`Surf.frame`), and its regions. -/
+private def hashSide (s : Surf × List Place) : UInt64 :=
+  let (o, l) := s.1.frame
+  let surf := l.foldl (fun h v => mixHash h (hashP3 v)) (mixHash (hash s.1.kind) (hashP3 o))
+  s.2.foldl (fun h p => mixHash h (hashPlace p)) surf
+
+/-- A key hashes by how its surfaces and regions are written, so keys that are equal, compared by structure, hash
+alike. -/
+instance : Hashable Memo.Key := ⟨fun k => mixHash (hashSide k.a) (hashSide k.b)⟩
+
+end Hash
+
+/-- A memo of `curvesOf`, which a caller keeps from one boundary to the next: what it gave for each key, with the number
+of the step that last read or wrote it, the latest the largest. It keeps at most `limit` answers, and drops those that
+were read or written longest ago first. -/
+structure Memo where
+  /-- How many answers it keeps at most. -/
+  limit : Nat
+  /-- The answers, each with the step that last read or wrote it. -/
+  map : Std.HashMap Memo.Key (Nat × Curves) := {}
+  /-- The number of steps so far. -/
+  step : Nat := 0
+
+/-- `m.Sound` holds when each answer of the memo `m` is what `curvesOf` gives for its key. -/
+def Memo.Sound (m : Memo) : Prop :=
+  ∀ (k : Memo.Key) (n : Nat) (v : Curves), m.map[k]? = some (n, v) → v = curvesOf [] (.all []) k.a k.b
+
+/-- `m.keep l` is the memo `m` with the answers `l`, in order, each read or written at a new step. Where it then holds
+more than `m.limit` answers, those of the earliest steps are dropped. -/
+def Memo.keep (m : Memo) (l : List (Memo.Key × Curves)) : Memo :=
+  let (map, step) := l.foldl (fun (map, step) (k, v) => (map.insert k (step, v), step + 1)) (m.map, m.step)
+  if map.size ≤ m.limit then { m with map, step } else
+    -- Each answer has a step of its own, so exactly `limit` of them are at or after the `limit`-th latest.
+    let last := ((map.toList.map (·.2.1)).mergeSort (· ≥ ·))[m.limit - 1]?.getD step
+    { m with map := map.filter fun _ (n, _) => m.limit > 0 && n ≥ last, step }
+
+/-- `m.find surfs rule k` is a task that gives what `curvesOf surfs rule` gives for the key `k`: the answer of the memo
+`m` where it has one, and else a new task that finds it. -/
+def Memo.find (m : Memo) (surfs : List Surf) (rule : Rule) (k : Memo.Key) : Task Curves :=
+  match m.map[k]? with
+  | some (_, v) => .pure v
+  | none => Task.spawn fun _ => curvesOf surfs rule k.a k.b
+
+/-- `makeAsWith m solid` is `makeAs solid`, with what `curvesOf` gives read from the memo `m` where it has it, and the
+memo with what this boundary needed. -/
+def makeAsWith (m : Memo) (solid : Solid) : Res (Brep × Memo) := do
+  let (tab, rule) := solid.number (some ⟨none, []⟩) []
+  let surfs := tab.map (·.1)
+  let keys := (pairs tab).map fun (a, b) => (⟨a, b⟩ : Memo.Key)
+  -- As in `makeAs`, the first pair that is refused, in order, gives the refusal.
+  let met ← (keys.map (m.find surfs rule)).mapM Task.get
+  return (← assemble tab rule met, m.keep (keys.zip (met.map .ok)))
+
+/-- `makeScaledWith m s` is `makeScaled s`, built as `makeAsWith` builds it, with the memo it gives. -/
+def makeScaledWith (m : Memo) (s : Solid) : Res (Brep × Memo) := do
+  if let some why := s.no then throwThe Refusal why
+  let b :: more := s.boxes | makeAsWith m s
+  let b := more.foldl Box.join b
+  let k := binade (max (b.hi.1 - b.lo.1) (max (b.hi.2.1 - b.lo.2.1) (b.hi.2.2 - b.lo.2.2))) / 16
+  if k ≤ 0 || k = 1 then return ← makeAsWith m s
+  let (b, m) ← (makeAsWith m (← s.scaled (Surd.ofRat (1 / k)))).mapError (·.scaledBy (Surd.ofRat k))
+  return (← b.scaledBack k, m)
+
+/-- `makeWith m s` is `make s`, with the curves of pairs of surfaces that the memo `m` holds read from it rather than
+found again, and the memo with the curves this boundary needed. The memo's keys are the surfaces and regions at the
+size the boundary is built at, after `make` scales the recipe. -/
+def makeWith (m : Memo) (s : Solid) : Res (Brep × Memo) := do
+  let (b, m) ← makeScaledWith m s.bare
+  return ({ b with exactness := b.exactness.min s.exactness }, m)
 
 /-- `b.closed` is whether every edge of `b` has as many faces on one side as on the other. -/
 def closed (b : Brep) : Bool :=
