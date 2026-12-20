@@ -304,8 +304,9 @@ the Lebesgue measure of the regularized point set `s.regular`, the closure of th
 
 The measure is an extended nonnegative real, so that an infinite volume is not read as zero. Where the kernel
 refuses, as it does for a recipe with a refused part (`Solid.no_eq_none_of_report`), nothing is claimed. The
-statement says nothing about a recipe with a surface that is not a plane, a sphere, a circular cylinder, a cone or
-a torus: no such surface is proper. -/
+statement says nothing about a recipe with an offset ellipsoid, a plate, an eave, a bead, a turned conic or a turned
+cubic: no surface of these kinds is proper. A surface of another kind is proper under the condition on its numbers
+that `Surf.Proper` gives for its kind. -/
 def volume : Prop := ∀ (s : Solid) (r : Report), s.Fit → s.Proper → s.Boxed → Bornology.IsBounded s.points →
   s.report = .ok r → 0 ≤ r.volume.val ∧ MeasureTheory.volume s.regular = ENNReal.ofReal r.volume.val
 
@@ -316,7 +317,8 @@ that `a` denotes is not negative, and it is the measure of the boundary (`fronti
 plane of Euclidean space.
 
 The measure is an extended nonnegative real. Nothing is claimed where the kernel refuses or reports no area, or
-about a recipe with a surface that is not proper. -/
+about a recipe with a surface that is not proper: an offset ellipsoid, a plate, an eave, a bead, a turned conic or a
+turned cubic, or a surface of another kind whose numbers do not meet the condition of `Surf.Proper`. -/
 def area : Prop := ∀ (s : Solid) (r : Report) (a : Val), s.Fit → s.Proper → s.Boxed → Bornology.IsBounded s.points →
   s.report = .ok r → r.area = some a → 0 ≤ a.val ∧ μHE[2] (frontier s.regular) = ENNReal.ofReal a.val
 

@@ -28,8 +28,9 @@ statements are not made for it: the statements about what the kernel reports ask
 on the surfaces of a recipe, and the statements about regularized point sets for another.
 
 * `Surf.Proper` is a condition on the numbers that define a surface. It is stated for planes,
-  spheres, circular cylinders, cones and tori. No surface of another kind is proper, so a statement
-  that asks for it says nothing about a recipe with such a surface.
+  spheres, circular cylinders, cones, tori, quadrics of revolution, elliptic, parabolic and cubic
+  cylinders, oblique cones, ellipsoids and saddles. No surface of another kind is proper, so a
+  statement that asks for it says nothing about a recipe with such a surface.
 * `Surf.Tame` is the condition on point sets that the topology of regularized sets needs: the two
   strict sides of the surface are open, and the surface itself has volume zero.
 
@@ -107,18 +108,38 @@ def Solid.flipped : Solid → List Surf
 * a circular cylinder has a nonzero axis and a positive squared radius;
 * a cone has a nonzero axis and a positive squared slope;
 * a torus has a nonzero axis and a positive tube radius, and its centre circle has either a
-  positive radius or a negative one that the tube radius exceeds (a lemon).
+  positive radius or a negative one that the tube radius exceeds (a lemon);
+* a quadric of revolution has a nonzero axis, and its squared radius `p + q h + s h²` is positive
+  at some height `h`;
+* an elliptic cylinder (`tube`), a parabolic cylinder (`trough`) and a cubic cylinder (`wall`)
+  have two vectors that are linearly independent;
+* an oblique cone (`horn`) and a saddle have three vectors that are linearly independent;
+* an ellipsoid (`egg`) has three vectors that are not zero and are mutually perpendicular, its
+  semi-axes. The kernel's own test (`Surf.proper`) asks only that they are linearly independent,
+  and the kernel measures an ellipsoid as one with perpendicular semi-axes.
 
-The condition is stated for these five kinds only: no surface of another kind is proper. A number
-is read as the real number it denotes (`Surd.val`), which is the number meant when the number is
-fit (`Surd.Fit`). -/
+The condition is stated for these twelve kinds only: no surface of another kind is proper. The
+side of a point from an offset ellipsoid (`husk`), a plate, an eave or a bead is read from the
+roots of a cubic, and that from a turned conic (`spun`) or a turned cubic (`lathe`) from a curve
+beside the axis; the conditions under which the zero set of one of these is a surface of its kind
+are not stated here. The kernel's own test (`Surf.proper`) passes surfaces of these six kinds, one
+of them a `husk` that is not tame: see `Proofs/Kinds.lean`.
+
+A number is read as the real number it denotes (`Surd.val`), which is the number meant when the
+number is fit (`Surd.Fit`). -/
 def Surf.Proper : Surf → Prop
   | .plane n _ => n.toSpace ≠ 0
   | .sphere _ r2 => 0 < r2.val
   | .cyl _ a r2 => a.toSpace ≠ 0 ∧ 0 < r2.val
   | .cone _ a k2 => a.toSpace ≠ 0 ∧ 0 < k2.val
   | .torus _ a R r => a.toSpace ≠ 0 ∧ 0 < r.val ∧ (0 < R.val ∨ R.val < 0 ∧ -R.val < r.val)
-  | _ => False
+  | .quad _ a p q s => a.toSpace ≠ 0 ∧ ∃ h : ℝ, 0 < p.val + q.val * h + s.val * h ^ 2
+  | .tube _ u w | .trough _ u w | .wall _ u w _ => LinearIndependent ℝ ![u.toSpace, w.toSpace]
+  | .horn _ u w m | .saddle _ u w m => LinearIndependent ℝ ![u.toSpace, w.toSpace, m.toSpace]
+  | .egg _ u v w => u.toSpace ≠ 0 ∧ v.toSpace ≠ 0 ∧ w.toSpace ≠ 0 ∧
+    inner ℝ u.toSpace v.toSpace = 0 ∧ inner ℝ u.toSpace w.toSpace = 0 ∧
+    inner ℝ v.toSpace w.toSpace = 0
+  | .husk .. | .plate .. | .eave .. | .bead .. | .spun .. | .lathe .. => False
 
 /-- A recipe is proper when each of its surfaces is proper. A refused part has no surface, so it
 is proper. -/
