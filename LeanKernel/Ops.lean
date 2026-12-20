@@ -1052,9 +1052,9 @@ def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
 def boxed (sides : List (Surf × Bool)) : Res Solid := do
   -- Its planar sides alone may bound it. That gives a box to search for the other surfaces' intersections in.
   let flat := sides.filter fun (s, _) => match s with | .plane .. => true | _ => false
-  let outer := (Brep.make (prim flat none)).toOption.bind Brep.extent
+  let outer := (Brep.makeUnbounded (prim flat none)).toOption.bind Brep.extent
   if flat.length = sides.length && outer.isSome then return prim sides outer
-  return prim sides ((← Brep.make (prim sides outer)).extent.or outer)
+  return prim sides ((← Brep.makeUnbounded (prim sides outer)).extent.or outer)
 
 /-- `s.sharply t still` is the recipe `s` with each face offset outward by `t`, and the offset faces extended until
 they meet so that edges stay sharp. The surfaces for which `still` holds do not move. For intersections and
@@ -1064,7 +1064,7 @@ def sharply (t : Surd) (still : Surf → Bool) : Solid → Res Solid
   | prim sides box => do
     let empty := prim [(.plane (vec 0 0 1) 0, false), (.plane (vec 0 0 (-1)) (-1), false)] (some ⟨(0, 0, 0), (0, 0, 0)⟩)
     -- A side that bounds no face of the part does not affect it, but would if it were offset, so we leave it out.
-    let faces := (Brep.make (prim sides box)).toOption.map fun b =>
+    let faces := (Brep.makeUnbounded (prim sides box)).toOption.map fun b =>
       ((b.edges.flatMap fun e => e.uses.map (·.surf)) ++ b.whole.map (·.1)).filterMap (b.surfs[·]?)
     let sides : List (Surf × Bool) := match faces with
       | some (f :: l) => sides.filter fun ((s, _) : Surf × Bool) => (f :: l).any fun t => (t.same s).isSome

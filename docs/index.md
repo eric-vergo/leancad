@@ -718,4 +718,16 @@ the sentence alone, so a refusal caught that way and thrown again is `unclassifi
   refuses the points and the points moved when together they span no solid, as when the points lie on one line, or in
   one plane that the move is parallel to; `loft` refuses sections that together span no solid, such as two in one
   plane. The refusal is `invalid`, about the points that the hull was given.
+* A recipe without end: one that the kernel's test of an end (`Solid.bounded`) does not pass. The refusal is
+  `unclosed`, about the surfaces of the parts that have no end. A part with a box counts as having one. Of a part
+  without a box the test reads the sides: the inside of a ball, an ellipsoid, a torus, a quadric that closes or an
+  ellipse turned about an axis; cylinders, circular or elliptic, or a surface at a distance from an elliptic one, along
+  two axes that are not parallel, or along one and cut both ways along it by half-spaces; and half-spaces, by
+  Fourier–Motzkin elimination, which decides exactly whether they bound a region. Other surfaces, and the outsides of
+  surfaces other than planes, are not read, so a part without a box that only they bound is refused although it has an
+  end. A union has an end where both its parts do, an intersection where either part does or their sides together give
+  one, and a difference where what it takes from does. Half-spaces that no point is in all of have an end, and so does
+  the union of no solids: both are measured as nothing. `Brep.make` refuses such a recipe, and so `report`, `unite`,
+  STEP files and each operation that reads a recipe's boundary; the parts the kernel builds for itself within an
+  operation are built without the test (`Brep.makeUnbounded`).
 

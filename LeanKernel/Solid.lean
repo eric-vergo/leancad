@@ -23,6 +23,9 @@ and intersection.
 * `LeanKernel.Solid.sharedTags`: the tags that every surface of a recipe carries.
 * `LeanKernel.Surf.tagsIn`: the tags of a surface among the surfaces of a recipe.
 * `LeanKernel.Solid.placed`: a recipe moved and scaled by a frame.
+* `LeanKernel.Solid.halvesBounded`, `LeanKernel.Solid.boundedBy`: whether half-spaces, or the sides of a part, bound
+  it.
+* `LeanKernel.Solid.bounded`: whether a recipe is shown to have an end.
 * `LeanKernel.Rule`: a recipe over numbered surfaces.
 * `LeanKernel.Solid.number`: a recipe over its numbered surfaces.
 
@@ -322,6 +325,108 @@ def no : Solid → Option Refusal
   | .union a b | .inter a b | .diff a b => a.no <|> b.no
   | .refused why => some why
   | .note _ s => s.no
+
+/-! ### Recipes with an end -/
+
+/-- `eliminate c rows` is a list of half-spaces `n · x ≤ d` that every point in all of the half-spaces `rows` lies in,
+with no term along the coordinate `c`: the rows with `c n` zero, and each sum of a row with `c n` above zero and a row
+with `c n` below zero, each times the other's coefficient, which cancels it (Fourier–Motzkin elimination). It has a
+point in it exactly where `rows` has one there, whatever the coordinate `c`. -/
+def eliminate (c : P3 → Surd) (rows : List (P3 × Surd)) : List (P3 × Surd) :=
+  let up := rows.filter fun (n, _) => (c n).sign > 0
+  let down := rows.filter fun (n, _) => (c n).sign < 0
+  rows.filter (fun (n, _) => (c n).sign = 0) ++ up.flatMap fun (n, d) => down.map fun (m, e) =>
+    (n.smul (-c m) + m.smul (c n), d * -c m + e * c n)
+
+/-- `halvesBounded rows` holds when the points in all of the half-spaces `n · x ≤ d` of `rows` lie between two bounds in
+each coordinate, or there are none. For each coordinate, it eliminates the other two (`eliminate`). What is left bounds
+that coordinate from above where a half-space has a positive coefficient for it, from below where one has a negative
+one, and shows that no point is in them all where a half-space has no coefficient and a negative `d`. This decides
+exactly whether the points are bounded. -/
+def halvesBounded (rows : List (P3 × Surd)) : Bool :=
+  let axes : List ((P3 → Surd) × (P3 → Surd) × (P3 → Surd)) :=
+    [(V3.x, V3.y, V3.z), (V3.y, V3.z, V3.x), (V3.z, V3.x, V3.y)]
+  axes.all fun (c, u, w) =>
+    let l := eliminate w (eliminate u rows)
+    (l.any fun (n, d) => (c n).sign = 0 && d.sign < 0) ||
+      (l.any fun (n, _) => (c n).sign > 0) && l.any fun (n, _) => (c n).sign < 0
+
+/-- `closedBy sides` holds where one of `sides` keeps the inside of a ball, an ellipsoid, a torus, a quadric that closes
+(`ρ² ≤ p + q h + s h²` with `s` below zero) or an ellipse turned about an axis. -/
+def closedBy (sides : List (Surf × Bool)) : Bool :=
+  sides.any fun (s, flip) => !flip && match s with
+    | .sphere .. | .egg .. | .torus .. => true
+    | .quad _ _ _ _ k => k.sign < 0
+    -- The inside of a turned conic is where the conic is not positive at the distance from the axis and the height.
+    | .spun _ _ q => q.xx.sign > 0 && (4 * q.xx * q.yy - q.xy * q.xy).sign > 0
+    | _ => false
+
+/-- `halvesOf sides` is the half-spaces `n · x ≤ d` of the planes among `sides`, each turned about where it is marked
+`true`. -/
+def halvesOf (sides : List (Surf × Bool)) : List (P3 × Surd) :=
+  sides.filterMap fun (s, flip) => match s with
+    | .plane n d => some (if flip then (-n, -d) else (n, d))
+    | _ => none
+
+/-- `linesOf sides` is the axes of the cylinders among `sides` that keep their insides, each within a distance of a
+line along its axis: circular and elliptic cylinders, and surfaces at a distance from an elliptic one, as
+`Surf.huskOut` gives them. -/
+def linesOf (sides : List (Surf × Bool)) : List P3 :=
+  sides.filterMap fun (s, flip) => if flip then none else match s with
+    | .cyl _ a _ => some a
+    | .tube _ u w => some (u.cross w)
+    | .husk _ u v w _ _ => if v.isZero then some (u.cross w) else none
+    | _ => none
+
+/-- `boundedBy sides` holds when the points inside the surfaces `sides`, or outside those marked `true`, are shown to
+be bounded: where one keeps the inside of a ball, an ellipsoid, a torus, a quadric that closes (`ρ² ≤ p + q h + s h²`
+with `s` below zero) or an ellipse turned about an axis; where two cylinders keep their insides along axes that are
+not parallel, each circular or elliptic, or a surface at a distance from an elliptic one; where one or more such
+cylinders along one axis are cut both ways along it by half-spaces; and otherwise where the half-spaces bound it
+(`halvesBounded`). Other surfaces are not read, which only makes it say `false` more often. It reads surfaces as
+`Surf.proper` makes them, and is meant for those. -/
+def boundedBy (sides : List (Surf × Bool)) : Bool :=
+  closedBy sides || match linesOf sides with
+    | [] => halvesBounded (halvesOf sides)
+    | a :: rest => rest.any (fun b => !(a.cross b).isZero) ||
+      ((halvesOf sides).any fun (n, _) => (n.dot a).sign > 0) && (halvesOf sides).any fun (n, _) => (n.dot a).sign < 0
+
+/-- `s.sides?` is a list of sides whose insides, or outsides for those marked `true`, hold every point of the recipe
+`s`, where one is read from its parts: the sides of a part, those of both parts of an intersection, and those of what
+a difference takes from. -/
+def sides? : Solid → Option (List (Surf × Bool))
+  | .prim sides _ => some sides
+  | .inter a b => match a.sides?, b.sides? with
+    | some x, some y => some (x ++ y)
+    | some x, none => some x
+    | none, y => y
+  | .diff a _ => a.sides?
+  | .note _ s => s.sides?
+  | .union .. | .refused _ => none
+
+/-- `s.bounded` holds when the recipe `s` is shown to have an end, so that its points lie in a bounded region. A part
+with a box counts as bounded, since its box is taken to hold it (`Boxed` in the proofs), and so does a part whose
+sides bound it (`boundedBy`). A union is bounded when both its parts are; an intersection when either part is, or
+when the sides of both bound it together (`sides?`); a difference when what it takes from is. A refused part has no
+points. Where it cannot tell, it says `false`: it never says `true` for a recipe without end whose parts lie in their
+boxes and whose surfaces are proper. `Brep.make` refuses a recipe for which it is `false`. -/
+def bounded : Solid → Bool
+  | .prim sides box => box.isSome || boundedBy sides
+  | .union a b => a.bounded && b.bounded
+  | .inter a b => a.bounded || b.bounded || ((Solid.inter a b).sides?.any boundedBy)
+  | .diff a _ => a.bounded
+  | .refused _ => true
+  | .note _ s => s.bounded
+
+/-- `s.endlessSurfs` is the surfaces of the parts of the recipe `s` that `bounded` finds no end for, as the recipe
+gives them: what a refusal of a recipe without end is about. -/
+def endlessSurfs : Solid → List Surf
+  | .prim sides box => if box.isSome || boundedBy sides then [] else sides.map (·.1)
+  | .union a b => a.endlessSurfs ++ b.endlessSurfs
+  | .inter a b => if (Solid.inter a b).bounded then [] else a.endlessSurfs ++ b.endlessSurfs
+  | .diff a _ => a.endlessSurfs
+  | .refused _ => []
+  | .note _ s => s.endlessSurfs
 
 end Solid
 

@@ -864,7 +864,7 @@ def filleted (s : Solid) (pick : P3 → Bool) (r : Surd) (chain : Rat := 1) : Re
   let picked := (b.edges.filter (pick ·.mark)).zip l
   let filled ← s.filletedOnce b (fun p => picked.any fun (e, c) => !c.convex && e.mark == p) r
   let curves := (picked.filter (·.2.convex)).map (·.1.curve.key)
-  let b' ← Brep.make filled
+  let b' ← Brep.makeUnbounded filled
   let made := b'.edges.filter fun e => !b.edges.any (·.curve.key == e.curve.key)
   let round := chained 1 (fun _ _ => true) (b'.edges.filter fun e => curves.contains e.curve.key) made
   filled.filletedOnce b' (fun p => round.any (·.mark == p)) r
@@ -926,7 +926,7 @@ def edited (s : Solid) (change : Surf → Res (Option Surf)) : Res Solid := do
   let left ← (faces b).filterMapM fun (s, out) => do return (← change s).map (·, out)
   let alike := fun ((s, out) : Surf × Bool) ((t, out') : Surf × Bool) => (s.same t).any fun turned => out == (out' != turned)
   let sound := fun (made : Solid) => do
-    let now := faces (← Brep.make made)
+    let now := faces (← Brep.makeUnbounded made)
     if !(now.all (left.any <| alike ·) && left.all (now.any <| alike ·)) then refuse .unclosed "the faces left do not bound a solid"
     return made
   let named := s.surfTags

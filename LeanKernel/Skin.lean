@@ -420,7 +420,7 @@ def grownRod (sides : List (Surf × Bool)) (t : Surd) : Res (Option Solid) := do
     | .cyl _ a _ => pure a
     | .tube _ u w => pure (u.cross w)
     | _ => return none
-  let b ← Brep.make (prim sides none)
+  let b ← Brep.makeUnbounded (prim sides none)
   if b.edges.length ≠ 2 || b.edges.any (·.ends.isSome) then return none
   let some moved ← Solid.Surf.out wall t | return none
   let side := fun (n p : P3) => (Surf.plane n (n.dot p), false)

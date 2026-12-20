@@ -324,6 +324,20 @@ def arch (n : P3) (d : Surd) : Res Solid := do
   let wall ← cubicWall (vec 0 0 0) (vec 0 3 0) (vec 3 3 0) (vec 3 0 0) (vec 0 0 1) (vec (3 / 2) 1 0)
   return prim [wall, (.plane (vec 0 (-1) 0) 0, false), (.plane (vec 0 0 (-1)) 0, false), (.plane n d, false)] (some ⟨(0, 0, 0), (3, 3, 2)⟩)
 
+/-- The tetrahedron `x, y, z ≥ 0`, `x + y + z ≤ 1`, as four half-spaces, and its mirror image across `x = 0`. -/
+def halvesTetra : Solid := halfSpace (at_ (-1) 0 0) 0 ∩ halfSpace (at_ 0 (-1) 0) 0 ∩ halfSpace (at_ 0 0 (-1)) 0 ∩
+  halfSpace (at_ 1 1 1) 1
+def halvesTetra' : Solid := halfSpace (at_ 1 0 0) 0 ∩ halfSpace (at_ 0 (-1) 0) 0 ∩ halfSpace (at_ 0 0 (-1)) 0 ∩
+  halfSpace (at_ (-1) 1 1) 1
+
+/-- A block under two roofs that meet in a valley along its diagonal. -/
+def valley : Solid := block (vec 0 0 0) (vec 10 10 20) ∩
+  (halfSpace (vec (ratio (-1) 2) (ratio 1 2) 1) 15 ∪ halfSpace (vec (ratio 1 2) (ratio (-1) 2) 1) 15)
+
+/-- A cylinder cut by two planes, in a part with no box. -/
+def cappedBare : Solid :=
+  prim [(.cyl (at_ 0 0 0) (at_ 0 0 1) 1, false), (.plane (at_ 0 0 1) 1, false), (.plane (at_ 0 0 (-1)) 0, false)] none
+
 /-- Volumes worked out by hand. -/
 def handChecks : List (String × Res Solid × Val) :=
   let leaning : Solid := prim [(.cyl (vec 0 0 0) (vec 0 0 1) 9, false), (.plane (vec (-1) 0 (-1)) 10, false), (.plane (vec (-1) 0 1) 0, false)]
@@ -573,7 +587,15 @@ def handChecks : List (String × Res Solid × Val) :=
    ("the hull of the corners of a tetrahedron", .ok (hull [at_ 0 0 0, at_ 1 0 0, at_ 0 1 0, at_ 0 0 1]), n (1 / 6)),
    ("a unit square slid off its plane", .ok (slidHull [at_ 0 0 0, at_ 1 0 0, at_ 1 1 0, at_ 0 1 0] (at_ 0 0 1)), n 1),
    ("the hull of the corners of a tetrahedron a millionth high",
-     .ok (hull [at_ 0 0 0, at_ 1 0 0, at_ 0 1 0, vec 0 0 (ratio 1 1000000)]), n (1 / 6000000))]
+     .ok (hull [at_ 0 0 0, at_ 1 0 0, at_ 0 1 0, vec 0 0 (ratio 1 1000000)]), n (1 / 6000000)),
+   -- Recipes without boxes whose sides give them an end keep their values.
+   ("a tetrahedron of four half-spaces", .ok halvesTetra, n (1 / 6)),
+   ("two tetrahedra of half-spaces joined at a face", .ok (halvesTetra ∪ halvesTetra'), n (1 / 3)),
+   ("a cylinder cut by two planes, in a part with no box", .ok cappedBare, π),
+   ("a ball in a part with no box", .ok (prim [(.sphere (at_ 0 0 0) 1, false)] none), n (4 / 3) * π),
+   ("a block under two roofs that meet in a valley", .ok valley, n (5000 / 3)),
+   ("a block under two roofs that meet in a valley, its corner cut off",
+     .ok (valley ∩ halfSpace (at_ (-1) (-1) 0) (-1)), n (19909 / 12))]
 
 /-! ### How exact the measures are -/
 
@@ -687,7 +709,13 @@ def refusals : List (String × Res Solid) :=
    ("a chamfer that ends under a bowl, where what the bowl keeps is not convex",
      bevelled (block (vec 0 0 0) (vec 10 10 20) \ ball (vec 5 5 30) 15) (fun p => p.x == 0 && p.y == 0) (fun _ => false) (.two 1 1)),
    ("a chamfer wider than its step's front, which would meet the front's plane below the step",
-     bevelled (b 0 0 0 20 10 5 ∪ b 0 0 5 10 10 6) (fun p => p.x == 10 && p.z == 6) (fun _ => false) (.two 2 2))]
+     bevelled (b 0 0 0 20 10 5 ∪ b 0 0 5 10 10 6) (fun p => p.x == 10 && p.z == 6) (fun _ => false) (.two 2 2)),
+   -- Recipes without end.
+   ("a half-space alone", .ok (halfSpace (at_ 1 0 0) 0)),
+   ("a parabolic cylinder alone", .ok (parabolic (0, 0) (1, 1) (2, 0))),
+   ("the outside of a ball, in a part with no box", .ok (prim [(.sphere (at_ 0 0 0) 1, true)] none)),
+   ("a block and a half-space", .ok (b 0 0 0 1 1 1 ∪ halfSpace (at_ 0 0 1) (-5))),
+   ("a half-space less a block", .ok (halfSpace (at_ 0 0 1) 5 \ b 0 0 0 2 2 2))]
 
 /-- Inputs that are not valid solids, each refused by a check of its own. Each must be refused, and the reason must
 contain the words given, so that it is that check which refuses it. -/
@@ -961,7 +989,21 @@ def kindChecks : List (String × Bool) :=
        some (.invalid, [.point (at_ 0 0 0), .point (at_ 1 0 0)])),
    ("a loft of sections in one plane passes on the refusal of their hull, about their vertices",
      ((reasons.lookup "a loft of two squares in one plane").bind fun (s, _) => refusal s).map
-       (fun r => (r.kind, r.operands.length)) == some (.invalid, 8))]
+       (fun r => (r.kind, r.operands.length)) == some (.invalid, 8)),
+   ("a recipe without end is refused as unclosed, about the surfaces of its parts that have none",
+     let about := fun (k : String) (l : List Surf) =>
+       ((refusals.lookup k).bind refusal).map (fun r => (r.kind, r.operands)) == some (.unclosed, l.map .surf)
+     about "a half-space alone" [.plane (at_ 1 0 0) 0] &&
+     about "the outside of a ball, in a part with no box" [.sphere (at_ 0 0 0) 1] &&
+     about "a block and a half-space" [.plane (at_ 0 0 1) (-5)] &&
+     about "a half-space less a block" [.plane (at_ 0 0 1) 5] &&
+     ((refusals.lookup "a parabolic cylinder alone").bind refusal).map (·.kind) == some .unclosed),
+   ("the sides of a part with no box give it its area",
+     let area := fun (s : Solid) (v : Val) => match s.report with
+       | .ok r => r.area.any fun a => (a - v).isZero
+       | .error _ => false
+     area halvesTetra (Val.ofSurd (ratio 3 2) + Val.ofSurd (ratio 1 2) * Val.ofSurd (root 3)) &&
+     area cappedBare (Val.ofSurd 4 * Val.pi))]
 
 /-! ### Notes on parts of a recipe -/
 
