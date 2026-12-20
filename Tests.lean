@@ -568,7 +568,12 @@ def handChecks : List (String × Res Solid × Val) :=
    ("an outline across the axis with a step past it, cut at the axis and turned",
      .ok (revolveCut [p 1 0, p 1 2, p (-3) 2, p (-3) 1, p (-2) 1, p (-2) 0]), n 2 * π),
    ("an outline across the axis with a step past it below, cut at the axis and turned",
-     .ok (revolveCut [p (-3) 0, p 1 0, p 1 1, p (-2) 1, p (-2) 2, p (-3) 2]), π)]
+     .ok (revolveCut [p (-3) 0, p 1 0, p 1 1, p (-2) 1, p (-2) 2, p (-3) 2]), π),
+   -- Hulls of points that span a solid keep their values.
+   ("the hull of the corners of a tetrahedron", .ok (hull [at_ 0 0 0, at_ 1 0 0, at_ 0 1 0, at_ 0 0 1]), n (1 / 6)),
+   ("a unit square slid off its plane", .ok (slidHull [at_ 0 0 0, at_ 1 0 0, at_ 1 1 0, at_ 0 1 0] (at_ 0 0 1)), n 1),
+   ("the hull of the corners of a tetrahedron a millionth high",
+     .ok (hull [at_ 0 0 0, at_ 1 0 0, at_ 0 1 0, vec 0 0 (ratio 1 1000000)]), n (1 / 6000000))]
 
 /-! ### How exact the measures are -/
 
@@ -801,7 +806,22 @@ def reasons : List (String × Res Solid × String) :=
        Solid.cylinder (vec 0 0 (ratio (-3) 2)) (vec 0 0 (ratio 3 2)) 3),
      "a turned conic's face that reaches its axis is not measured"),
    ("a square behind the axis, cut at the axis and turned", .ok (revolveCut [(-2, 0), (-1, 0), (-1, 1), (-2, 1)]),
-     "an outline with no point off the axis at ρ above 0")]
+     "an outline with no point off the axis at ρ above 0"),
+   ("the hull of two points", .ok (hull [at_ 0 0 0, at_ 1 0 0]), "a hull of points that span no solid"),
+   ("the hull of three points on a line", .ok (hull [at_ 0 0 0, at_ 1 0 0, at_ 2 0 0]), "a hull of points that span no solid"),
+   ("the hull of four points in one plane", .ok (hull [at_ 0 0 0, at_ 1 0 0, at_ 0 1 0, at_ 1 1 0]),
+     "a hull of points that span no solid"),
+   ("the hull of no points", .ok (hull []), "a hull of points that span no solid"),
+   ("a point slid", .ok (slidHull [at_ 0 0 0] (at_ 1 0 0)), "a hull of points that span no solid"),
+   ("a square slid within its plane", .ok (slidHull [at_ 0 0 0, at_ 1 0 0, at_ 1 1 0, at_ 0 1 0] (at_ 1 1 0)),
+     "a hull of points that span no solid"),
+   ("a block cut by the hull of two points", .ok (b 0 0 0 1 1 1 ∩ hull [at_ 0 0 0, at_ 1 0 0]),
+     "a hull of points that span no solid"),
+   ("a block and the hull of two points", .ok (b 0 0 0 1 1 1 ∪ hull [at_ 0 0 0, at_ 1 0 0]),
+     "a hull of points that span no solid"),
+   ("a loft of two squares in one plane",
+     loft [at_ 0 0 0, at_ 40 0 0, at_ 40 40 0, at_ 0 40 0] [at_ 10 10 0, at_ 30 10 0, at_ 30 30 0, at_ 10 30 0],
+     "a hull of points that span no solid")]
 
 /-- The refusal that stands in place of `r`, if there is one. -/
 def refusalOf {α : Type} (r : Res α) : Option Refusal :=
@@ -925,7 +945,23 @@ def kindChecks : List (String × Bool) :=
        "a turned circle through its axis, above one plane and below another",
        "a turned parabola through its axis, within a cylinder"].all fun name =>
        ((reasons.lookup name).bind fun (s, _) => refusal s).any fun r =>
-         r.kind == .unsupported && r.surfs.length == 1 && r.surfs.all (· matches .spun ..))]
+         r.kind == .unsupported && r.surfs.length == 1 && r.surfs.all (· matches .spun ..)),
+   ("points that span no solid have no hull, and the refusal is about the points as given",
+     let about := fun (name : String) (l : List P3) =>
+       ((reasons.lookup name).bind fun (s, _) => refusal s).map (fun r => (r.kind, r.operands)) ==
+         some (.invalid, l.map .point)
+     about "the hull of two points" [at_ 0 0 0, at_ 1 0 0] &&
+     about "the hull of three points on a line" [at_ 0 0 0, at_ 1 0 0, at_ 2 0 0] &&
+     about "the hull of four points in one plane" [at_ 0 0 0, at_ 1 0 0, at_ 0 1 0, at_ 1 1 0] &&
+     about "the hull of no points" [] &&
+     about "a block cut by the hull of two points" [at_ 0 0 0, at_ 1 0 0] &&
+     about "a block and the hull of two points" [at_ 0 0 0, at_ 1 0 0]),
+   ("a slid hull of points that span no solid is refused about the points and the points moved",
+     ((reasons.lookup "a point slid").bind fun (s, _) => refusal s).map (fun r => (r.kind, r.operands)) ==
+       some (.invalid, [.point (at_ 0 0 0), .point (at_ 1 0 0)])),
+   ("a loft of sections in one plane passes on the refusal of their hull, about their vertices",
+     ((reasons.lookup "a loft of two squares in one plane").bind fun (s, _) => refusal s).map
+       (fun r => (r.kind, r.operands.length)) == some (.invalid, 8))]
 
 /-! ### Notes on parts of a recipe -/
 
