@@ -73,7 +73,9 @@ def extrudeBoxed : Prop := ∀ (outline : List Solid.P2) (lo hi : Surd), (∀ p 
   hi.Fit → SimpleOutline outline → (Solid.extrude outline lo hi).Boxed
 
 /-- A revolved outline is inside its boxes, when the outline is simple and no point of it is behind the axis. This is
-a goal: it is not proved. -/
+a goal: it is not proved. It is false without the second condition: the kernel accepts the outline
+`(-2, 0), (-1, 0), (-1, 1), (-2, 1)`, which lies behind the axis, and its part holds points without end in a box that
+ends. -/
 def revolveBoxed : Prop := ∀ outline : List Solid.P2, (∀ p ∈ outline, p.1.Fit ∧ p.2.Fit) →
   (∀ p ∈ outline, 0 ≤ p.1.val) → SimpleOutline outline → (Solid.revolve outline).Boxed
 
