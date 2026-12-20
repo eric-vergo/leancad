@@ -16,6 +16,12 @@ and intersection.
 * `LeanKernel.Solid.holds`: whether a recipe contains a point.
 * `LeanKernel.Solid.exactness`: the least mark of the notes in a recipe.
 * `LeanKernel.Solid.bare`: a recipe without its notes.
+* `LeanKernel.Solid.tagged`: a recipe with a note that names it.
+* `LeanKernel.Solid.withTags`: a recipe with a note of some tags, where there are any.
+* `LeanKernel.Solid.surfTags`: the surfaces of a recipe, each with the tags of the notes around it.
+* `LeanKernel.Solid.tags`: every tag of the notes in a recipe.
+* `LeanKernel.Solid.sharedTags`: the tags that every surface of a recipe carries.
+* `LeanKernel.Surf.tagsIn`: the tags of a surface among the surfaces of a recipe.
 * `LeanKernel.Solid.placed`: a recipe moved and scaled by a frame.
 * `LeanKernel.Rule`: a recipe over numbered surfaces.
 * `LeanKernel.Solid.number`: a recipe over its numbered surfaces.
@@ -178,9 +184,49 @@ def peeled : Solid → List Note × Solid
 the notes that `peeled` takes off. -/
 def noted (s : Solid) (l : List Note) : Solid := l.foldr note s
 
-/-- `r.markedAs s` is the recipe `r`, built from numbers read out of the recipe `s`, with a note of the mark of `s`
-around it where that is not `exact`. -/
-def markedAs (r s : Solid) : Solid := if s.exactness == .exact then r else note { mark := s.exactness } r
+/-- `s.tagged t` is the recipe `s` with a note that names it `t`. Every face of its boundary on a surface of `s` carries
+the name (`Brep.faceTags`). -/
+def tagged (s : Solid) (t : String) : Solid := note { tags := [t] } s
+
+/-- `s.withTags l` is the recipe `s` with a note of the tags `l` around it, or `s` itself where `l` is empty. -/
+def withTags (s : Solid) (l : List String) : Solid := if l.isEmpty then s else note { tags := l } s
+
+/-- `s.surfTags` is every surface written in the recipe `s`, in the order of the recipe, each with the tags of the notes
+around the part it bounds, the outermost first. -/
+def surfTags (s : Solid) : List (Surf × List String) := go [] s
+where
+  /-- `go above s` is `surfTags s` with the tags `above` in front of each surface's own. -/
+  go (above : List String) : Solid → List (Surf × List String)
+    | prim sides _ => sides.map fun (t, _) => (t, above)
+    | union a b | inter a b | diff a b => go above a ++ go above b
+    | refused _ => []
+    | note n s => go (above ++ n.tags) s
+
+/-- `s.tags` is every tag of the notes in the recipe `s`, each once, in the order of the recipe. -/
+def tags : Solid → List String
+  | prim .. | refused _ => []
+  | union a b | inter a b | diff a b => (a.tags ++ b.tags).eraseDups
+  | note n s => (n.tags ++ s.tags).eraseDups
+
+/-- `s.sharedTags` is the tags that every surface of the recipe `s` carries (`surfTags`), each once. It is empty where
+`s` has no surface. -/
+def sharedTags (s : Solid) : List String :=
+  match s.surfTags with
+  | [] => []
+  | (_, l) :: rest => l.eraseDups.filter fun t => rest.all (·.2.contains t)
+
+/-- `r.markedAs s` is the recipe `r`, built from numbers read out of the recipe `s`, with a note around it of the mark
+of `s` and of the tags that every surface of `s` carries (`sharedTags`), where the mark is not `exact` or there are
+such tags. A tag on only some parts of `s` does not reach `r`, since `r` does not keep those parts apart. -/
+def markedAs (r s : Solid) : Solid :=
+  let n : Note := { mark := s.exactness, tags := s.sharedTags }
+  if n == {} then r else note n r
+
+/-- `t.tagsIn l` is the tags of the surfaces of `l` that are the surface `t` (`Surf.same`), each tag once, in the order
+of `l`. With `l` a recipe's `Solid.surfTags`, a surface that `Table.put` merged from several parts carries the tags of
+each. -/
+def _root_.LeanKernel.Surf.tagsIn (t : Surf) (l : List (Surf × List String)) : List String :=
+  (l.filter fun (u, tags) => !tags.isEmpty && (t.same u).isSome).flatMap (·.2) |>.eraseDups
 
 /-! ### Placing -/
 
