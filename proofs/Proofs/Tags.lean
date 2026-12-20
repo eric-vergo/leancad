@@ -20,7 +20,7 @@ tag, name, face, provenance
 
 /-- Where `l.filterMapM f` gives `r` in `Except`, and every value `f` gives on a member of `l` is, after `h`, what `g`
 gives there, `r` after `h` is `l.filterMap g`. -/
-theorem List.map_of_filterMapM_eq_ok {α β γ ε : Type _} {f : α → Except ε (Option β)} {g : α → Option γ}
+private theorem List.map_of_filterMapM_eq_ok {α β γ ε : Type _} {f : α → Except ε (Option β)} {g : α → Option γ}
     {h : β → γ} : ∀ (l : List α) {r : List β}, (∀ a ∈ l, ∀ x, f a = .ok x → x.map h = g a) →
       l.filterMapM f = .ok r → r.map h = l.filterMap g
   | [], r, _, hr => by
@@ -60,8 +60,10 @@ def faceTagsAligned : Prop := ∀ (b : Brep) (s : Solid) (fs : List Face), b.fac
 
 end Spec
 
-/-- The hypothesis of `Spec.faceTagsAligned` can be met: a boundary with no face has faces. -/
-example : (⟨[], [], [], .exact⟩ : Brep).faces = .ok [] := rfl
+/-- The hypothesis of `Spec.faceTagsAligned` can be met by a boundary with a face: that of a ball, one whole sphere, has
+one face. -/
+example : ∃ fs, (⟨[.sphere (vec 0 0 0) 1], [], [(0, true)], .exact⟩ : Brep).faces = .ok fs ∧ fs.length = 1 :=
+  ⟨_, rfl, rfl⟩
 
 /-- The names that `Brep.faceTags` gives line up with the faces of `Brep.faces`. -/
 theorem Brep.faceTags_faces : Spec.faceTagsAligned := by
