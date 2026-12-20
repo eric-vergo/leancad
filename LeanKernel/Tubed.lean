@@ -22,6 +22,7 @@ is given by the roots of a polynomial in the tangent of half the angle, found by
 * `LeanKernel.Tubed.at`, `LeanKernel.Tubed.way`: the point and the tangent of a curve at an angle, on either root.
 * `LeanKernel.Tubed.backs`: the angles where the two roots of a curve coincide.
 * `LeanKernel.Tubed.box`, `LeanKernel.Tubed.boxesAt`: boxes containing a curve or a part of it.
+* `LeanKernel.Tubed.piece`: a piece of a curve, smoothly parametrized, for drawing it and writing it out.
 
 ## Tags
 
@@ -163,6 +164,46 @@ def Tubed.box (a : Tubed) : Box :=
   match a.boxesAt one one with
   | b :: rest => rest.foldl Box.join b
   | [] => Box.point a.c
+
+/-- `eighthTan high x y` is a lower bound on the tangent of an eighth of the angle from `x` to `y`, counter-clockwise
+when `high` holds and clockwise otherwise, a few times `2⁻¹⁰⁰` below it. From an angle to itself it is a whole turn,
+and the bound is `1`. -/
+def eighthTan (high : Bool) (x y : Turn) : Rat :=
+  let (c, s) := if high then turnFrom x y else turnFrom y x
+  if s.isZero && c.sign > 0 then 1 else
+    let c := Iv.ofSurd c
+    -- At most the cosine of half the angle: positive under half a turn, negative past it.
+    let c2 : Rat := match s.sign with
+      | 1 => Iv.sqrtHi ((1 + c.hi) / 2)
+      | 0 => 0
+      | _ => -Iv.sqrtLo (max 0 ((1 + c.lo) / 2))
+    -- The sine and the cosine of a quarter of the angle, at most a quarter turn, give the tangent of half that, which
+    -- falls as `c2` rises.
+    Iv.sqrtLo (max 0 ((1 - c2) / 2)) / (1 + Iv.sqrtHi ((1 + c2) / 2))
+
+/-- `turnBy x high τ` encloses the angle `x` turned by eight times the angle whose tangent is `τ`, counter-clockwise when
+`high` holds and clockwise otherwise, each product rounded outward to `Iv.bits` bits. -/
+def turnBy (x : Iv × Iv) (high : Bool) (τ : Rat) : Iv × Iv :=
+  let mul := fun (a b : Iv) => Iv.mul a b Iv.bits
+  let t := if high then τ else -τ
+  -- The turn by twice the angle, doubled twice.
+  let twice := fun ((c, s) : Iv × Iv) => (mul c c - mul s s, Iv.ofRat 2 * mul c s)
+  let (c, s) := twice (twice (Iv.ofRat ((1 - t * t) / (1 + t * t)), Iv.ofRat (2 * t / (1 + t * t))))
+  (mul x.1 c - mul x.2 s, mul x.1 s + mul x.2 c)
+
+/-- `a.piece high x y back back'` is the piece of the curve `a` from the angle `x` along the higher or the lower root
+to the angle `y`, for drawing it and writing it out: the point at `σ` from `0` at `x` to `1` at `y`, where the angle
+from `x` has eight times the arc tangent of `σ` times `eighthTan` of the whole. Where the roots coincide at the start,
+as `back` says, or at the end, as `back'` says, the root of the radicand grows as the square root of the angle from
+there, so the angle runs from there as the square of the parameter and the point moves smoothly. The point is the middle
+of the box `Tubed.boxesAt` gives about it, which is a few times `2⁻⁵⁰` wide where the radicand is near zero and much
+narrower elsewhere. It is `none` where the curve is not there. -/
+def Tubed.piece (a : Tubed) (high : Bool) (x y : Turn) (back back' : Bool) (σ : Rat) : Option P3 := do
+  let g := if back && back' then σ * σ * (3 - 2 * σ) else if back then σ * σ else if back' then σ * (2 - σ) else σ
+  let (c, s) := turnBy (Iv.ofSurd x.1, Iv.ofSurd x.2) high (eighthTan high x y * g)
+  let b ← (a.boxesAt c s)[if high then 0 else 1]?
+  let mid := fun (lo hi : Rat) => Surd.ofRat ((lo + hi) / 2)
+  return vec (mid b.lo.1 b.hi.1) (mid b.lo.2.1 b.hi.2.1) (mid b.lo.2.2 b.hi.2.2)
 
 /-- The curve `a` on the torus and the surface `t`, as the boundary is cut from it. On a cone, only the nappe it opens
 to bounds anything. -/

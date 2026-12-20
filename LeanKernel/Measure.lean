@@ -137,29 +137,11 @@ def besideF (c u w : F3) (s angle : Float) : F3 :=
   let n := u.smul (angle.cos / u.dot u) + w.smul (angle.sin / w.dot w)
   c + u.smul angle.cos + w.smul angle.sin + n.smul (s * F3.len u / F3.len n)
 
-/-- The angles from `p` to `q` along the higher root, counter-clockwise, or along the lower root when `high` is false,
-after halving the turn from one to the other `n` times, without `p`. -/
-def turnsTo (high : Bool) : Nat → Turn → Turn → Option (List Turn)
-  | 0, _, q => some [q]
-  | n + 1, p, q => do
-    let m ← if high then between p q else between q p
-    return (← turnsTo high n p m) ++ (← turnsTo high n m q)
-
-/-- `tubedArc s t a x y` is the piece of the curve `a` on the torus `s` and the surface `t` from the corner `x` to the
-next corner `y`, as an arc through its points at seventeen angles from one to the other, for drawing it and writing it
-out. Those points are exact; between them it is the arc's cubic. The tangent at each of them is half the difference of
-its neighbours, and at an end, the difference to the next. -/
-def tubedArc (s t : Surf) (a : Tubed) (x y : Curve.At) : Option Arc := do
-  let (.on cx sx r _, .on cy sy _ _) := (x, y) | none
-  let turns := (cx, sx) :: (← turnsTo r 4 (cx, sx) (cy, sy))
-  let p ← turns.mapM fun (c, s) => a.at c s r
-  let half := Surd.ofRat (1 / 2)
-  let ways := p.zipIdx.map fun (q, i) => match p[i - 1]?, p[i + 1]? with
-    | some b, some f => if i = 0 then f - q else (f - b).smul half
-    | none, some f => f - q
-    | some b, none => q - b
-    | none, none => vec 0 0 0
-  return ⟨s, t, p.zip ways⟩
+/-- `tubedPiece a x y` is the piece of the curve `a` round a torus's tube from the corner `x` to the next corner `y`, as
+`Tubed.piece` gives it. -/
+def tubedPiece (a : Tubed) : Curve.At → Curve.At → Option (Rat → Option P3)
+  | .on cx sx r m, .on cy sy _ m' => some (a.piece r (cx, sx) (cy, sy) m.isSome m'.isSome)
+  | _, _ => none
 
 /-- Points along the coedge `c`, in its face's direction, up to its end. -/
 def Coedge.trail (c : Coedge) : List F3 :=
@@ -168,7 +150,9 @@ def Coedge.trail (c : Coedge) : List F3 :=
     | .crossed _ _ al, some (x, y) => match al.floatPiece x y with
       | some on => (List.range 33).map fun i => on (i.toFloat / 32)
       | none => []
-    | .tubed s t a, some (x, y) => ((tubedArc s t a x y).map fun g => g.floats.toList.map (·.1)).getD []
+    | .tubed _ _ a, some (x, y) => match tubedPiece a x y with
+      | some on => (List.range 33).filterMap fun (i : Nat) => (on (mkRat i 32)).map P3.float
+      | none => []
     | .line p v, some (.t a, .t b) =>
       let (a, b) := (Surd.float a, Surd.float b)
       (List.range 33).map fun i => P3.float p + (P3.float v).smul (a + (b - a) * i.toFloat / 32)

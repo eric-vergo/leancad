@@ -492,7 +492,9 @@ as formulas, and which the kernel computes exactly, belong here; the full bench 
   the two roots meet are given by square roots, and the curve is cut into edges as the curves of `Along.lean` are. The
   points where a further surface meets it are found by `Alg` in the same way, after the common powers of `1 + t²` are
   divided out of the polynomial, which keeps its degree to that of the curve. Such a vertex is placed at a rational
-  angle near its root, on the curve, so that a solid with one is approximate.
+  angle near its root, on the curve, so that a solid with one is approximate. To draw a piece of it and to write it to
+  STEP, the angle runs smoothly from one end to the other, as the square of the parameter where the two roots meet, and
+  each point is the middle of an enclosure to 100 bits; the spline written follows those points.
 * Any other intersection curve that is not a line, circle, ellipse, parabola or hyperbola, or a hyperbola whose
   asymptotes require a nested root, is traced in floating point to about 10⁻⁹, as are the vertices where something
   crosses such a curve. These are a torus's intersections with a cylinder aslant its axis and with another torus, and

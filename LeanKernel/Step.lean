@@ -232,14 +232,6 @@ def cubed (poles : List P3) : W Nat := do
 size: a few digits short of float precision. -/
 def fitTol (size : Float) : Float := size * 1e-11
 
-/-- The arc `h` from its parameter `a` to `b`, as a spline fitted to its points settled onto both its surfaces, from the
-point `p` to the point `q`. -/
-def arced (h : Arc) (a b : Surd) (p q : P3) : W Nat := do
-  let pt := fun (p : F3) => (⟨p.x, p.y, p.z⟩ : Net.Pt)
-  let size := h.knots.foldl (fun m (p, _) => max m (pt (P3.float p) - pt (h.at_ 0).1).len) 0
-  let l := Net.fit (fun a b t => some (pt (h.on a b t))) (fitTol size) (Surd.float a) (Surd.float b)
-  Net.putChain (l.modify 0 (·.set! 0 (pt (P3.float p))) |>.modify (l.size - 1) fun r => r.set! (r.size - 1) (pt (P3.float q))) (fitTol size)
-
 def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 × P3) := none)
     (which : Nat × Nat := (0, 0)) : W Nat := do
   let c ← match g with
@@ -262,11 +254,20 @@ def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 �
       cubed (g.poles a b)
     | .traced h => do
       let some (.t a, .t b) := ends | throw "an arc with no ends"
-      arced h a b ((tips.map (·.1)).getD (g.point (.t a))) ((tips.map (·.2)).getD (g.point (.t b)))
-    | .tubed s t al => do
+      let pt := fun (p : F3) => (⟨p.x, p.y, p.z⟩ : Net.Pt)
+      let tip := fun (f : P3 × P3 → P3) (x : Curve.At) => pt (P3.float ((tips.map f).getD (g.point x)))
+      let size := h.knots.foldl (fun m (p, _) => max m (pt (P3.float p) - pt (h.at_ 0).1).len) 0
+      let l := Net.fit (fun a b t => some (pt (h.on a b t))) (fitTol size) (Surd.float a) (Surd.float b)
+      Net.putChain (l.modify 0 (·.set! 0 (tip (·.1) (.t a))) |>.modify (l.size - 1) fun p => p.set! (p.size - 1) (tip (·.2) (.t b))) (fitTol size)
+    | .tubed _ _ al => do
       let some (x, y) := ends | throw "a crossing's piece with no ends"
-      let some h := tubedArc s t al x y | throw "a crossing's piece that is not there"
-      arced h 0 (Surd.ofRat h.size) (g.point x) (g.point y)
+      let some on := tubedPiece al x y | throw "a crossing's piece with no ends"
+      let pt := fun (p : P3) => let p := P3.float p; (⟨p.x, p.y, p.z⟩ : Net.Pt)
+      let size := (pt (g.point x) - pt (g.point y)).len + (pt al.f).len
+      -- As `fitted` does, but with the curve's own points, which are found exactly but for the last few digits.
+      let l := Net.fit (fun a b t => (on (floatRat ((a + (b - a) * t) / 1048576))).map pt) (fitTol size) 0 1048576
+      if l.isEmpty then throw "a crossing's piece that is not there"
+      Net.putChain (l.modify 0 (·.set! 0 (pt (g.point x))) |>.modify (l.size - 1) fun p => p.set! (p.size - 1) (pt (g.point y))) (fitTol size)
     | .crossed _ _ al => do
       let some (x, y) := ends | throw "a crossing's piece with no ends"
       let some on := al.floatPiece x y | throw "a crossing's piece with no ends"

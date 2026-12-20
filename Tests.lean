@@ -6,8 +6,8 @@ import LeanKernel.Alg
 # Tests
 
 In this file we collect leancad's own tests. The command `tests DIR` runs them all and writes the STEP files they
-produce into the directory `DIR`, for `.github/step.py` to read. Nothing is checked to a tolerance, and each volume must
-be exactly its closed form.
+produce into the directory `DIR`, for `.github/step.py` to read. Each volume must be exactly its closed form; only
+points that the kernel finds, draws or writes in floating point are checked to within a bound.
 -/
 
 open LeanKernel Solid
@@ -709,6 +709,85 @@ def tubedNearTraced (t : Surf) : Bool :=
         (d.dot d - Surd.ofRat (mkRat 1 (10 ^ 12))).sign < 0
   | .error _ => false
 
+/-- Whether `p` satisfies the equation of each of `surfs` to within `10⁻⁶`: for a point that the kernel writes or draws
+in floating point, and so near its surfaces but not on them. -/
+def nearAll (surfs : List Surf) (p : P3) : Bool :=
+  surfs.all fun s => ((s.poly p).abs - Surd.ofRat (mkRat 1 (10 ^ 6))).sign ≤ 0
+
+/-- Whether each edge round a torus's tube of the boundary of `s` is drawn from its start to its end, to within
+`10⁻⁶`, through points that satisfy the equations of `surfs` to within `10⁻⁶`, each less than `1/2` from the next.
+There is one such edge at least. -/
+def tubedDrawn (s : Solid) (surfs : List Surf) : Bool :=
+  match Brep.make s with
+  | .ok b =>
+    let l := (b.edges.filter (·.curve matches .tubed ..)).filterMap fun e => e.ends.map fun (x, y) =>
+      ((({ edge := e, fwd := true } : Coedge).trail).map F3.exact, e.curve.point x, e.curve.point y)
+    let near := fun (p q : P3) (d : Rat) => ((q - p).dot (q - p) - Surd.ofRat d).sign < 0
+    !l.isEmpty && l.all fun (t, x, y) => t.length ≥ 3 && t.all (nearAll surfs) &&
+      t.head?.any (near x · (mkRat 1 (10 ^ 12))) && t.getLast?.any (near y · (mkRat 1 (10 ^ 12))) &&
+      (t.zip (t.drop 1)).all fun (p, q) => near p q (1 / 4)
+  | .error _ => false
+
+/-- The rational number that a decimal written in a STEP file stands for. -/
+def decimal? (s : String) : Option Rat := do
+  let (m, e) ← match s.splitOn "E" with
+    | [m] => some (m, (0 : Int))
+    | [m, e] => e.toInt?.map (m, ·)
+    | _ => none
+  let (neg, m) := match m.splitOn "-" with
+    | ["", m] => (true, m)
+    | _ => (false, m)
+  let [w, f] := m.splitOn "." | none
+  let n ← (w ++ f).toNat?
+  let q := mkRat n (10 ^ f.length) * (if e ≥ 0 then ((10 ^ e.toNat : Nat) : Rat) else mkRat 1 (10 ^ e.natAbs))
+  return if neg then -q else q
+
+/-- The splines that the STEP text `text` writes as curves, each with its degree, its control points and its knots, each
+knot repeated as often as it counts. -/
+def stepSplines (text : String) : List (Nat × List (Rat × Rat × Rat) × List Rat) :=
+  let items : List (Nat × String) := (text.splitOn "\n").filterMap fun l => match l.splitOn "=" with
+    | k :: rest => ((k.splitOn "#").getLast?.bind String.toNat?).map (·, "=".intercalate rest)
+    | [] => none
+  -- What stands within the `i`th bracket that opens in `s`, up to the first that closes.
+  let inside := fun (s : String) (i : Nat) => (((s.splitOn "(").getD i "").splitOn ")").headD ""
+  let point := fun (n : Nat) => do
+    let [x, y, z] ← ((inside (← items.lookup n) 2).splitOn ",").mapM decimal? | none
+    some (x, y, z)
+  items.filterMap fun (_, body) => do
+    guard (body.startsWith "B_SPLINE_CURVE_WITH_KNOTS(")
+    let d ← ((inside body 1).splitOn ",").getD 1 "" |>.toNat?
+    let poles ← ((inside body 2).splitOn ",").mapM fun r => ((r.splitOn "#").getLast?.bind String.toNat?).bind point
+    let counts ← ((inside body 3).splitOn ",").mapM String.toNat?
+    let knots ← ((inside body 4).splitOn ",").mapM decimal?
+    some (d, poles, (knots.zip counts).flatMap fun (k, m) => List.replicate m k)
+
+/-- The point at `t` of the spline of degree `d` with the control points `l` and the knots `k`, by de Boor's algorithm,
+exactly. -/
+def deBoor (d : Nat) (l : List (Rat × Rat × Rat)) (k : List Rat) (t : Rat) : Rat × Rat × Rat :=
+  let s := ((List.range l.length).filter fun i => d ≤ i && k.getD i 0 ≤ t).getLast?.getD d
+  let mix := fun (a : Rat) (p q : Rat × Rat × Rat) =>
+    ((1 - a) * p.1 + a * q.1, (1 - a) * p.2.1 + a * q.2.1, (1 - a) * p.2.2 + a * q.2.2)
+  let start := (List.range (d + 1)).map fun j => l.getD (j + s - d) (0, 0, 0)
+  let last := (List.range d).foldl (init := start) fun acc r => (List.range (d + 1)).map fun j =>
+    if j ≤ r then acc.getD j (0, 0, 0) else
+      let i := j + s - d
+      let den := k.getD (i + d - r) 0 - k.getD i 0
+      mix (if den = 0 then 0 else (t - k.getD i 0) / den) (acc.getD (j - 1) (0, 0, 0)) (acc.getD j (0, 0, 0))
+  last.getD d (0, 0, 0)
+
+/-- Whether the STEP file of `s` writes one spline at least, and each of its splines satisfies the equations of `surfs`
+to within `10⁻⁶` at three points of each of its spans. -/
+def splinesOn (s : Solid) (surfs : List Surf) : Bool :=
+  match s.step "ring" with
+  | .ok text =>
+    let l := stepSplines text
+    !l.isEmpty && l.all fun (d, poles, k) =>
+      let ends := (k.drop d).take (poles.length + 1 - d)
+      (ends.zip (ends.drop 1)).all fun (a, b) => [1, 2, 3].all fun (j : Nat) =>
+        let (x, y, z) := deBoor d poles k (a + (b - a) * mkRat j 4)
+        nearAll surfs (vec (Surd.ofRat x) (Surd.ofRat y) (Surd.ofRat z))
+  | .error _ => false
+
 /-- The exact curves where a torus meets a plane, a cylinder, a cone or a ball about an axis parallel to its own: the
 edges and vertices they make, exact, the way their edges run, their points on both surfaces, and the tracer's points on
 them. The crossings that are circles, and those with a torus that is no ring, are not taken round the tube. -/
@@ -754,6 +833,17 @@ def tubedChecks : List (String × Bool) :=
    ("the tracer's points where a ring meets a bar through its tube lie on the exact curve",
      tubedNearTraced (.cyl (vec 4 0 0) (vec 0 0 1) 1)),
    ("the tracer's points where a ring meets a ball lie on the exact curve", tubedNearTraced (.sphere (vec 4 1 1) 2)),
+   ("the edges round a ring's tube where planes cut it are drawn through points on both, close together",
+     [((1 : Rat), tube ∩ halfSpace (vec 1 0 0) 1), (4, tube ∩ halfSpace (vec 1 0 0) 4), (7 / 2, tube ∩ halfSpace (vec 1 0 0) (ratio 7 2)),
+       (3, tube ∩ halfSpace (vec 1 0 0) 3)].all fun (k, s) => tubedDrawn s [tubeSurf, .plane (vec 1 0 0) (Surd.ofRat k)]),
+   ("the edges round a ring's tube where a bar and a ball cut it are drawn through points on both, close together",
+     tubedDrawn (tube \ Solid.cylinder (vec 4 1 (-2)) (vec 4 1 2) 1) [tubeSurf, .cyl (vec 4 1 0) (vec 0 0 1) 1] &&
+       tubedDrawn (tube \ ball (vec 4 0 1) 1) [tubeSurf, .sphere (vec 4 0 1) 1]),
+   ("the splines written to STEP for the edges round a ring's tube where planes cut it lie on both",
+     [((1 : Rat), tube ∩ halfSpace (vec 1 0 0) 1), (4, tube ∩ halfSpace (vec 1 0 0) 4), (7 / 2, tube ∩ halfSpace (vec 1 0 0) (ratio 7 2))].all
+       fun (k, s) => splinesOn s [tubeSurf, .plane (vec 1 0 0) (Surd.ofRat k)]),
+   ("the splines written to STEP for the edges round a ring's tube where a bar cuts it lie on both",
+     splinesOn (tube \ Solid.cylinder (vec 4 1 (-2)) (vec 4 1 2) 1) [tubeSurf, .cyl (vec 4 1 0) (vec 0 0 1) 1]),
    ("a plane across a torus's axis is not taken round its tube", (Surf.tubed tubeSurf (.plane (vec 0 0 1) 0)).toOption.isNone),
    ("a bar about a torus's axis is not taken round its tube",
      (Surf.tubed tubeSurf (.cyl (vec 0 0 0) (vec 0 0 1) 16)).toOption.isNone),
