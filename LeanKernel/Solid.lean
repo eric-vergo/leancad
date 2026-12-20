@@ -436,10 +436,9 @@ def endsWithin (sides : List (Surf × Bool)) : Bool :=
     | _, _ => false
 
 /-- `boundedBy sides` holds when the points inside the surfaces `sides`, or outside those marked `true`, are shown to
-be bounded: where one keeps the inside of a ball, an ellipsoid, a torus, a quadric that closes (`ρ² ≤ p + q h + s h²`
-with `s` below zero) or an ellipse turned about an axis; where the half-spaces cut off a cone, a cubic cylinder or a
-turned cubic (`endsWithin`); where two cylinders keep their insides along axes that are
-not parallel, each circular or elliptic, or a surface at a distance from an elliptic one; where one or more such
+be bounded: where one keeps the inside of a surface that closes by itself (`closedBy`); where the half-spaces cut off a
+cone, a quadric, a cubic cylinder or a turned cubic (`endsWithin`); where two cylinders keep their insides along axes
+that are not parallel, each circular or elliptic, or a surface at a distance from an elliptic one; where one or more such
 cylinders along one axis are cut both ways along it by half-spaces; and otherwise where the half-spaces bound it
 (`halvesBounded`). Other surfaces are not read, which only makes it say `false` more often. It reads surfaces as
 `Surf.proper` makes them, and is meant for those. -/
