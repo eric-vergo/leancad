@@ -412,7 +412,8 @@ formulas in `BrepBench/` use the same rounding.
 
 Each report says how its measures were obtained from the recipe (`Report.exactness`, which is `Brep.exactness`). The
 mark is about the closed forms of the volume and the area, and the counts of faces, edges and vertices; decimals
-written from the closed forms are rounded. It is `exact` where exact arithmetic alone decided the boundary. It is
+written from the closed forms are rounded. It is `exact` where exact arithmetic alone decided the boundary and no note
+in the recipe has a lower mark (see Notes above). It is
 `approximate` where floating point decided any of it: where the tracer was called for a pair of surfaces, whether or not
 anything it traced became an edge; where a vertex that no root gives was placed at a nearby rational that lies off one
 of its surfaces; or where vertices were moved to others by their distance (`Edge.tips`). A vertex placed at a rational
