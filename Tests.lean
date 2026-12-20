@@ -334,6 +334,17 @@ def halvesTetra' : Solid := halfSpace (at_ 1 0 0) 0 ∩ halfSpace (at_ 0 (-1) 0)
 def valley : Solid := block (vec 0 0 0) (vec 10 10 20) ∩
   (halfSpace (vec (ratio (-1) 2) (ratio 1 2) 1) 15 ∪ halfSpace (vec (ratio 1 2) (ratio (-1) 2) 1) 15)
 
+/-- A part of planes alone, with no box. -/
+def planesOnly (l : List (Int × Int × Int × Int)) : Solid :=
+  prim (l.map fun (x, y, z, d) => (.plane (at_ x y z) (Surd.ofRat d), false)) none
+
+/-- A bowl of seven half-spaces under the paraboloid `z = x² + y²`, open upwards. -/
+def bowlOpen : Solid := planesOnly [(0, 0, -1, 0), (2, 0, -1, 1), (-2, 0, -1, 1), (0, 2, -1, 1), (0, -2, -1, 1),
+  (2, 2, -1, 2), (4, 0, -1, 4)]
+
+/-- The octant `x, y, z ≥ 0`. -/
+def octantOpen : Solid := planesOnly [(-1, 0, 0, 0), (0, -1, 0, 0), (0, 0, -1, 0)]
+
 /-- A cylinder cut by two planes, in a part with no box. -/
 def cappedBare : Solid :=
   prim [(.cyl (at_ 0 0 0) (at_ 0 0 1) 1, false), (.plane (at_ 0 0 1) 1, false), (.plane (at_ 0 0 (-1)) 0, false)] none
@@ -715,7 +726,13 @@ def refusals : List (String × Res Solid) :=
    ("a parabolic cylinder alone", .ok (parabolic (0, 0) (1, 1) (2, 0))),
    ("the outside of a ball, in a part with no box", .ok (prim [(.sphere (at_ 0 0 0) 1, true)] none)),
    ("a block and a half-space", .ok (b 0 0 0 1 1 1 ∪ halfSpace (at_ 0 0 1) (-5))),
-   ("a half-space less a block", .ok (halfSpace (at_ 0 0 1) 5 \ b 0 0 0 2 2 2))]
+   ("a half-space less a block", .ok (halfSpace (at_ 0 0 1) 5 \ b 0 0 0 2 2 2)),
+   ("a bowl of half-spaces without end, slid", bowlOpen.slid (at_ 0 0 1)),
+   ("a bowl of half-spaces without end, turned whole", bowlOpen.spin (at_ 10 0 0) (at_ 0 0 1)),
+   ("a bowl of half-spaces without end, turned a quarter", bowlOpen.turn (at_ 10 0 0) (at_ 0 0 1) (1, 0) (0, 1)),
+   ("an octant slid", octantOpen.slid (at_ 1 1 1)),
+   ("an octant turned whole", octantOpen.spin (at_ 10 0 0) (at_ 0 0 1)),
+   ("an octant turned a quarter", octantOpen.turn (at_ 10 0 0) (at_ 0 0 1) (1, 0) (0, 1))]
 
 /-- Inputs that are not valid solids, each refused by a check of its own. Each must be refused, and the reason must
 contain the words given, so that it is that check which refuses it. -/
@@ -1003,7 +1020,15 @@ def kindChecks : List (String × Bool) :=
        | .ok r => r.area.any fun a => (a - v).isZero
        | .error _ => false
      area halvesTetra (Val.ofSurd (ratio 3 2) + Val.ofSurd (ratio 1 2) * Val.ofSurd (root 3)) &&
-     area cappedBare (Val.ofSurd 4 * Val.pi))]
+     area cappedBare (Val.ofSurd 4 * Val.pi)),
+   ("a part without end slid or turned is refused as unclosed, about its planes",
+     let about := fun (k : String) (s : Solid) =>
+       ((refusals.lookup k).bind refusal).map (fun r => (r.kind, r.operands)) == some (.unclosed, s.surfsOf.map .surf)
+     about "a bowl of half-spaces without end, slid" bowlOpen &&
+     about "a bowl of half-spaces without end, turned whole" bowlOpen &&
+     about "a bowl of half-spaces without end, turned a quarter" bowlOpen &&
+     about "an octant slid" octantOpen && about "an octant turned whole" octantOpen &&
+     about "an octant turned a quarter" octantOpen)]
 
 /-! ### Notes on parts of a recipe -/
 

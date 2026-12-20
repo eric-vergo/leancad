@@ -49,13 +49,17 @@ def slidEgg (c u v w d : P3) : Res Solid := do
   return egg c ∪ egg (c + d) ∪ between
 
 /-- `slid s d` is the region swept by `s` as it translates by `d`, where `s` is a union of convex parts, each a
-polyhedron, an ellipsoid or a ball. -/
+polyhedron, an ellipsoid or a ball. A part bounded by planes alone that is not shown to have an end (`Solid.bounded`)
+is refused as `unclosed`, about its planes. -/
 def slid : Solid → P3 → Res Solid
   | .union s t, d => do return (← slid s d) ∪ (← slid t d)
   | .note n s, d => do return .note n (← slid s d)
   | s, d => do
     if d == vec 0 0 0 then return s
-    if let some sides := flatSides s then return (slidHull (cornersOf sides) d).markedAs s
+    if let some sides := flatSides s then
+      -- Its corners give its hull only where it has an end.
+      unless s.bounded do refuse .unclosed "a solid slid that goes on without end" (s.surfsOf.map .surf)
+      return (slidHull (cornersOf sides) d).markedAs s
     match s with
     | .prim [(.egg c u v w, false)] _ => slidEgg c u v w d
     | .prim [(.sphere c r2, false)] _ =>

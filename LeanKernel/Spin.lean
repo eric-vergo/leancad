@@ -127,12 +127,15 @@ def spinSides (sides : List (P3 × Surd)) (c a : P3) : Res Solid := do
   return unions outer ∩ unions inner
 
 /-- `spin s c a` is the region swept by `s`, a union of convex polyhedra, in a full revolution about the line through
-`c` in the direction `a`. -/
+`c` in the direction `a`. A part that is not shown to have an end (`Solid.bounded`) is refused as `unclosed`, about
+its planes. -/
 def spin : Solid → P3 → P3 → Res Solid
   | .union s t, c, a => do return (← spin s c a) ∪ (← spin t c a)
   | .note n s, c, a => do return .note n (← spin s c a)
   | s, c, a => do
     let some sides := flatSides s | refuse .unsupported "a solid turned whole that is not of convex parts of flat sides"
+    -- Its corners give what it sweeps only where it has an end.
+    unless s.bounded do refuse .unclosed "a solid turned whole that goes on without end" (s.surfsOf.map .surf)
     return (← spinSides sides c a).markedAs s
 
 /-!
@@ -154,7 +157,8 @@ def turnWay (a : P3) (l co si : Surd) (v : P3) : P3 :=
 
 /-- `turn s c a start stop` is the region swept by `s`, a union of convex polyhedra, as it rotates right-handed about
 the line through `c` in the direction `a`, from its position rotated by the angle `start` to its position rotated by the
-angle `stop`, each given by its cosine and sine. Where the two angles coincide, it is a full revolution. -/
+angle `stop`, each given by its cosine and sine. Where the two angles coincide, it is a full revolution. A part that is
+not shown to have an end (`Solid.bounded`) is refused as `unclosed`, about its planes. -/
 def turn (s : Solid) (c a : P3) (start stop : Surd × Surd) : Res Solid := do
   let aa := a.dot a
   if aa.isZero then refuse .invalid "a line with no way"
@@ -214,6 +218,7 @@ def turn (s : Solid) (c a : P3) (start stop : Surd × Surd) : Res Solid := do
     | .note n s => do return .note n (← go s)
     | s => do
       let some sides := flatSides s | refuse .unsupported "a solid turned that is not of convex parts of flat sides"
+      unless s.bounded do refuse .unclosed "a solid turned that goes on without end" (s.surfsOf.map .surf)
       return (← one sides).markedAs s
   go s
 

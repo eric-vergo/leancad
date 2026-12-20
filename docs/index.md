@@ -734,4 +734,6 @@ the sentence alone, so a refusal caught that way and thrown again is `unclassifi
   the union of no solids: both are measured as nothing. `Brep.make` refuses such a recipe, and so `report`, `unite`,
   STEP files and each operation that reads a recipe's boundary; the parts the kernel builds for itself within an
   operation are built without the test (`Brep.makeUnbounded`).
+* A part of planes without end slid (`slid`), turned whole (`spin`) or turned part of the way (`turn`), as
+  `unclosed`, about its planes.
 
