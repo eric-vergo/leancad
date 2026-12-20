@@ -1,3 +1,4 @@
+import Proofs.Height
 import Proofs.Thin
 
 /-!
@@ -86,8 +87,11 @@ end Spec
 
 /-! ### Vectors of the kernel as vectors of space -/
 
+/-- The first coordinate of the vector of space that `p` denotes. -/
 theorem toSpace_apply_zero (p : P3) : p.toSpace 0 = p.real.x := rfl
+/-- The second coordinate of the vector of space that `p` denotes. -/
 theorem toSpace_apply_one (p : P3) : p.toSpace 1 = p.real.y := rfl
+/-- The third coordinate of the vector of space that `p` denotes. -/
 theorem toSpace_apply_two (p : P3) : p.toSpace 2 = p.real.z := rfl
 
 /-- A vector of space is zero just when its three coordinates are. -/
@@ -111,11 +115,6 @@ theorem toSpace_ne_zero_iff (a : P3) : a.toSpace ≠ 0 ↔ a.real.dot a.real ≠
       by nlinarith [mul_self_nonneg a.real.x, mul_self_nonneg a.real.y, mul_self_nonneg a.real.z]⟩
   · rintro h ⟨x, y, z⟩
     exact h (by rw [x, y, z]; ring)
-
-/-- The squared length of a vector is not negative. -/
-theorem dot_self_nonneg_real (a : V3 ℝ) : 0 ≤ a.dot a := by
-  simp only [V3.dot]
-  nlinarith [mul_self_nonneg a.x, mul_self_nonneg a.y, mul_self_nonneg a.z]
 
 /-- A vector whose squared length is zero has no component. -/
 theorem eq_zero_of_dot_self {a : V3 ℝ} (h : a.dot a = 0) : a.x = 0 ∧ a.y = 0 ∧ a.z = 0 := by
@@ -236,10 +235,10 @@ theorem linearIndependent_triple_iff (u v w : P3) :
 
 /-! ### The numbers of a surface as real numbers -/
 
-theorem add_sub_real (c w : V3 ℝ) : c + w - c = w := by
+private theorem add_sub_real (c w : V3 ℝ) : c + w - c = w := by
   apply V3.ext' <;> simp only [add_x, add_y, add_z, sub_x, sub_y, sub_z] <;> ring
 
-theorem dot_sub_self (a c : V3 ℝ) : a.dot (c - c) = 0 := by
+private theorem dot_sub_self (a c : V3 ℝ) : a.dot (c - c) = 0 := by
   simp only [V3.dot, sub_x, sub_y, sub_z, sub_self, mul_zero, add_zero]
 
 /-- The product of a fixed vector with the offset of a point of space from a fixed point is continuous. -/
@@ -284,8 +283,8 @@ theorem shares_eq {u v w : P3} (hu : u.Fit) (hv : v.Fit) (hw : w.Fit) (d : V3 �
 
 /-- The square of the distance of a vector from a line through the origin is not negative. -/
 theorem dot_self_sub_nonneg (a w : V3 ℝ) : 0 ≤ w.dot w - 1 / a.dot a * (a.dot w * a.dot w) := by
-  rcases (dot_self_nonneg_real a).eq_or_lt with z | z
-  · rw [← z]; simpa using dot_self_nonneg_real w
+  rcases (dot_self_nonneg a).eq_or_lt with z | z
+  · rw [← z]; simpa using dot_self_nonneg w
   · have l : a.dot w * a.dot w ≤ a.dot a * w.dot w := by
       simp only [V3.dot]
       nlinarith [mul_self_nonneg (a.x * w.y - a.y * w.x), mul_self_nonneg (a.y * w.z - a.z * w.y),
@@ -315,7 +314,7 @@ theorem Surf.tame_cone {c a : P3} {k2 : Surd} (hf : (Surf.cone c a k2).Fit) (ha 
       ((1 + k2) / a.dot a).val * (a.real.dot (p - c.real) * a.real.dot (p - c.real)) := fun _ => rfl
   have at0 : ∀ p : V3 ℝ, a.real.dot (p - c.real) = 0 → 0 ≤ (Surf.cone c a k2).poly p := fun p h => by
     rw [form, h]
-    simpa using dot_self_nonneg_real _
+    simpa using dot_self_nonneg _
   refine .of_sides hf ?_ ?_ ?_ (y := c.real + a.real) ?_
   · have e : {x : Space | (Surf.cone c a k2).sideAt (coords x) < 0} =
         {x | 0 < a.real.dot (coords x - c.real)} ∩ {x | (Surf.cone c a k2).poly (coords x) < 0} := by
@@ -350,6 +349,7 @@ theorem Surf.tame_cone {c a : P3} {k2 : Surd} (hf : (Surf.cone c a k2).Fit) (ha 
     rw [e]
     exact neg_ne_zero.2 (mul_ne_zero hk ha)
 
+/-- The sign of a real number, reversed, is negative just when the number is positive. -/
 theorem neg_sign_lt_zero_iff {a : ℝ} : -SignType.sign a < 0 ↔ 0 < a := by
   rcases lt_trichotomy a 0 with l | rfl | l
   · rw [sign_neg l]
@@ -358,6 +358,7 @@ theorem neg_sign_lt_zero_iff {a : ℝ} : -SignType.sign a < 0 ↔ 0 < a := by
   · rw [sign_pos l]
     exact ⟨fun _ => l, fun _ => by decide⟩
 
+/-- The sign of a real number, reversed, is positive just when the number is negative. -/
 theorem lt_neg_sign_iff {a : ℝ} : 0 < -SignType.sign a ↔ a < 0 := by
   rcases lt_trichotomy a 0 with l | rfl | l
   · rw [sign_neg l]
@@ -602,6 +603,7 @@ theorem Surf.tame_saddle {c u v w : P3} (hf : (Surf.saddle c u v w).Fit)
 
 /-! ### The kernel's tests, over the reals -/
 
+/-- The kernel finds the sign of a fit number positive just when its value is positive. -/
 theorem Surd.decide_sign_pos {x : Surd} (hx : x.Fit) : decide (x.sign > 0) = true ↔ 0 < x.val := by
   rw [decide_eq_true_iff, Surd.sign_spec hx]
   rcases lt_trichotomy x.val 0 with l | l | l
@@ -612,9 +614,11 @@ theorem Surd.decide_sign_pos {x : Surd} (hx : x.Fit) : decide (x.sign > 0) = tru
   · rw [sign_pos l]
     exact ⟨fun _ => l, fun _ => by decide⟩
 
+/-- The kernel finds a fit number not zero just when its value is not zero. -/
 theorem isZero_eq_false {x : Surd} (hx : x.Fit) : x.isZero = false ↔ x.val ≠ 0 := by
   rw [← Bool.not_eq_true, Surd.isZero_spec hx]
 
+/-- The kernel finds a fit vector not zero just when its squared length is not zero. -/
 theorem isZero3_eq_false {a : P3} (ha : a.Fit) : a.isZero = false ↔ a.real.dot a.real ≠ 0 := by
   rw [← Bool.not_eq_true]
   simp only [V3.isZero, Bool.and_eq_true, Surd.isZero_spec ha.1, Surd.isZero_spec ha.2.1, Surd.isZero_spec ha.2.2]
@@ -628,14 +632,16 @@ theorem isZero3_eq_false {a : P3} (ha : a.Fit) : a.isZero = false ↔ a.real.dot
     rw [show a.real.x = 0 from x, show a.real.y = 0 from y, show a.real.z = 0 from z]
     ring
 
-theorem fit_ex : (vec 1 0 0).Fit := ⟨Solid.fit_one, Surd.fit_ofRat 0, Surd.fit_ofRat 0⟩
-theorem fit_ey : (vec 0 1 0).Fit := ⟨Surd.fit_ofRat 0, Solid.fit_one, Surd.fit_ofRat 0⟩
-theorem real_ex : (vec 1 0 0).real = ⟨1, 0, 0⟩ := V3.ext' Surd.val_one Surd.val_nil Surd.val_nil
-theorem real_ey : (vec 0 1 0).real = ⟨0, 1, 0⟩ := V3.ext' Surd.val_nil Surd.val_one Surd.val_nil
+private theorem fit_ex : (vec 1 0 0).Fit := ⟨Solid.fit_one, Surd.fit_ofRat 0, Surd.fit_ofRat 0⟩
+private theorem fit_ey : (vec 0 1 0).Fit := ⟨Surd.fit_ofRat 0, Solid.fit_one, Surd.fit_ofRat 0⟩
+private theorem real_ex : (vec 1 0 0).real = ⟨1, 0, 0⟩ := V3.ext' Surd.val_one Surd.val_nil Surd.val_nil
+private theorem real_ey : (vec 0 1 0).real = ⟨0, 1, 0⟩ := V3.ext' Surd.val_nil Surd.val_one Surd.val_nil
 
+/-- The product of a vector with a multiple of a second vector is that multiple of their product. -/
 theorem dot_smul_real (a e : V3 ℝ) (t : ℝ) : a.dot (e.smul t) = t * a.dot e := by
   simp only [V3.dot, smul_x, smul_y, smul_z]; ring
 
+/-- The squared length of `t` times a vector is `t²` times the vector's squared length. -/
 theorem smul_dot_smul (e : V3 ℝ) (t : ℝ) : (e.smul t).dot (e.smul t) = t * t * e.dot e := by
   simp only [V3.dot, smul_x, smul_y, smul_z]; ring
 
@@ -672,12 +678,16 @@ theorem Surf.varies_of_values {f : Surf} (hf : f.Fit) {d : P3} (hd : d.Fit)
 
 /-! ### The polynomials of the surfaces of revolution, over the reals -/
 
+/-- The polynomial of a circular cylinder at a point: the squared distance from `c`, less the squared height along
+the axis, less the squared radius. -/
 theorem poly_cyl {c a : P3} {r2 : Surd} (ha : a.Fit) (y : V3 ℝ) :
     (Surf.cyl c a r2).poly y = (y - c.real).dot (y - c.real) -
       1 / a.real.dot a.real * (a.real.dot (y - c.real) * a.real.dot (y - c.real)) - r2.val := by
   rw [← real_dot ha ha, ← val_inv (fit_dot ha ha)]
   rfl
 
+/-- The polynomial of a cone at a point: the squared distance from the apex, less `1 + k2` times the squared height
+along the axis. -/
 theorem poly_cone {c a : P3} {k2 : Surd} (ha : a.Fit) (hk : k2.Fit) (y : V3 ℝ) :
     (Surf.cone c a k2).poly y = (y - c.real).dot (y - c.real) -
       (1 + k2.val) / a.real.dot a.real * (a.real.dot (y - c.real) * a.real.dot (y - c.real)) := by
@@ -685,6 +695,8 @@ theorem poly_cone {c a : P3} {k2 : Surd} (ha : a.Fit) (hk : k2.Fit) (y : V3 ℝ)
     ← (Surd.div_spec (Surd.add_fit Solid.fit_one hk).1 (fit_dot ha ha)).2]
   rfl
 
+/-- The polynomial of a quadric of revolution at a point at the height `h` along the axis, in multiples of the axis:
+the squared distance from the axis, less `p + q h + s h²`. -/
 theorem poly_quad {c a : P3} {p q s : Surd} (ha : a.Fit) (y : V3 ℝ) :
     (Surf.quad c a p q s).poly y = (y - c.real).dot (y - c.real) -
       (a.real.dot a.real + s.val) * (1 / a.real.dot a.real * a.real.dot (y - c.real) *
@@ -693,6 +705,8 @@ theorem poly_quad {c a : P3} {p q s : Surd} (ha : a.Fit) (y : V3 ℝ) :
   rw [← real_dot ha ha, ← val_inv (fit_dot ha ha), ← Surd.val_add]
   rfl
 
+/-- The polynomial of a torus at a point, with `d²` the squared distance from the centre and `ρ²` that from the
+axis: `(d² + R² - r²)² - 4 R² ρ²`. -/
 theorem poly_torus {c a : P3} {R r : Surd} (ha : a.Fit) (hR : R.Fit) (hr : r.Fit) (y : V3 ℝ) :
     (Surf.torus c a R r).poly y =
       ((y - c.real).dot (y - c.real) + (R.val * R.val - r.val * r.val)) *
