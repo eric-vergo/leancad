@@ -17,7 +17,12 @@ point an arbitrarily small step off the edge, from the signs of exact jets.
 * `Use`: how an edge bounds a face.
 * `Edge`: a segment of an intersection curve, with the faces it bounds.
 * `Brep`: a boundary, given by its surfaces, its edges and its faces with no edges.
+* `Brep.assemble`: the boundary of a recipe over a table of surfaces, from the curves of each pair of them.
+* `Brep.scaledBack`: a boundary built at another size, at the size of its solid.
 * `Brep.make`: the boundary of a recipe, or the reason it is refused.
+* `Brep.Memo`: what `curvesOf` gave for pairs of surfaces with their regions, kept from one boundary to the next.
+* `Brep.makeWith`: the boundary of a recipe, as `Brep.make` gives it, with the curves found in a memo where it holds
+  them.
 * `Brep.closed`: whether every edge has as many faces on one side as on the other.
 
 ## Tags

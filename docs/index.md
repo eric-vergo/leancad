@@ -376,6 +376,8 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
 * `volumeBetween_spec`: the same bounds hold for the whole solid when its recipe provides a bounding box. That box
   contains the solid if the boxes of its parts contain them (`extent_spec`), which is proved for blocks, balls, cylinders
   and tori. When `kernel` refuses to measure a solid, it prints these bounds as `volume_between` along with the reason.
+* `Brep.makeWith_fst`, `Brep.makeWith_sound`: from a memo whose every answer is what `curvesOf` gives for its key,
+  `makeWith` gives the boundary, or the refusal, that `make` gives, and the memo it returns is such a memo again.
 * `box_right`, `boxesCommon_right`, `sphere_right`, `cylinder_right`: for these four cases, the volume computed by the
   kernel, evaluated inside the proof checker, equals the Lebesgue measure of the recipe's point set.
 * `points_note`, `holds_note`, `picture_note`, `volumeBetween_note`, `Brep.make_note`, `report_note`: a note changes no
