@@ -4,11 +4,12 @@ import Proofs.Placed
 /-!
 # The laws of a surface
 
-This file states, in one structure, the laws that tie the side of a point that the kernel computes
-in exact arithmetic to the side of the point over the reals: the condition on the surface's numbers
-under which the two agree, the law that they agree, and the law that the points inside the surface
-or on it are a Borel set of `EuclideanSpace ℝ (Fin 3)`. Every surface of the kernel has these laws
-(`Surf.laws`), from `side_spec` and `Solid.cutOff_measurable`.
+This file states, in one structure, the laws of a surface that is given by two sides of a point: the
+side that the kernel computes in exact arithmetic, and the side over the reals. One law ties the
+two: under a condition on the surface's numbers, they agree. The other is about the side over the
+reals alone: the points inside the surface or on it are a Borel set of `EuclideanSpace ℝ (Fin 3)`.
+Every surface of the kernel has these laws (`Surf.laws`), from `side_spec` and
+`Solid.cutOff_measurable`.
 
 No proof takes a `Surf.Laws` yet. The structure states what a surface given outside the inductive
 type `Surf` would have to provide for these two laws, and no more: the bounds on volume in
@@ -18,14 +19,14 @@ of agreement vacuously, so for such a value the structure says only that its ins
 
 Laws that are not needed for every proof are structures over a `Surf.Laws`: a proof that uses one
 takes it as a hypothesis, and a surface that has it gives one. A property that fails for some
-surfaces, such as having points of volume zero (the plane whose normal and offset are zero has every
-point of space on it), is a condition on a surface, stated on its side over the reals, and not a
-law here.
+surfaces, such as the points on it having volume zero (the plane whose normal and offset are zero
+has every point of space on it), is a condition on a surface, stated on its side over the reals, and
+not a law here.
 
 ## Main definitions
 
 * `LeanKernel.Surf.Laws`: a surface given by its exact side and its side over the reals, with the
-  laws that tie them.
+  law that ties them and the law of the side over the reals.
 * `LeanKernel.Surf.laws`: the laws of a surface of the kernel.
 * `LeanKernel.Surf.Laws.Interval`: a test of a whole box of intervals, and that what it decides
   holds at each point of the box.
@@ -44,7 +45,8 @@ open MeasureTheory
 namespace LeanKernel
 
 /-- A surface given by the side of a point that the kernel computes in exact arithmetic and the side
-of a point over the reals, with the laws that tie them. -/
+of a point over the reals, with the law that ties the two (`side_spec`) and the law of the side over
+the reals alone (`measurableSet_inside`). -/
 structure Surf.Laws where
   /-- The side of a point in exact arithmetic: `-1` strictly inside, `0` on the surface, `1`
   strictly outside. -/
