@@ -10,8 +10,9 @@ In this file we keep forms of the volume and area statements that ask less of a 
 Two recipes show what the kernel reports where a condition fails. For both the kernel gives a
 report with the volume zero, and the regularized point set has a volume that is not zero.
 
-* `Refuted.misboxed` is the unit block with a box that does not hold it. It is not inside its box.
-* `Refuted.half` is the half-space `x ≤ 0`. It is not bounded.
+* `Refuted.misboxed` is the unit block with a box that does not hold it. It is not inside its box
+  (`Refuted.misboxed_not_boxed`).
+* `Refuted.half` is the half-space `x ≤ 0`. It is not bounded (`Refuted.not_isBounded_half`).
 
 What the kernel reports for the two is found by running the kernel inside Lean's proof checker
 (`decide +kernel`), so these theorems are about the kernel as it is: if the kernel refused one of
@@ -82,6 +83,19 @@ theorem misboxed_volume? : misboxed.volume? = some ⟨[]⟩ := by decide +kernel
 /-- The kernel reports the area zero for the block with a box that does not hold it. -/
 theorem misboxed_area? : misboxed.area? = some ⟨[]⟩ := by decide +kernel
 
+/-- The block with a box that does not hold it is not inside its box: the centre of the unit block
+is in the part, and not in the box. -/
+theorem misboxed_not_boxed : ¬ misboxed.Boxed := by
+  intro h
+  have m : (fun _ => (1 / 2 : ℝ)) ∈ misboxed.body := by
+    simp only [misboxed, Solid.body, List.forall_mem_cons, Bool.false_eq_true, ite_false,
+      mem_ofPred_eq, Surf.sideAt, Solid.sign_le, Surf.poly, V3.dot, V3.of, V3.at_, vec, Arith.of,
+      Surd.val_neg, val_zero, val_one]
+    norm_num
+  have k := (h _ rfl m).1.1
+  simp only [Box.ivs, V3.at_] at k
+  norm_num at k
+
 /-- The volume statement with no condition but fit numbers is false: the kernel reports the volume
 `1` for the unit block and the volume zero for the same block with a box that does not hold it,
 and the two recipes have one point set. -/
@@ -143,6 +157,20 @@ theorem half_proper : half.Proper := by
   exact fun e => by simpa [V3.toSpace, vec, val_one] using congrArg (· 0) e
 
 theorem half_boxed : half.Boxed := fun _ h => nomatch h
+
+/-- The half-space `x ≤ 0` is not bounded. -/
+theorem not_isBounded_half : ¬ Bornology.IsBounded half.points := by
+  intro h
+  obtain ⟨C, hC⟩ := isBounded_iff_forall_norm_le.1 h
+  let x : Space := EuclideanSpace.single 0 (-(|C| + 1))
+  have x0 : x 0 = -(|C| + 1) := by simp [x]
+  have m : x ∈ half.points := by
+    rw [half_points]
+    show x 0 ≤ 0
+    linarith [abs_nonneg C]
+  have k := (PiLp.norm_apply_le x 0).trans (hC x m)
+  rw [x0, Real.norm_eq_abs, abs_neg, abs_of_nonneg (by linarith [abs_nonneg C])] at k
+  linarith [le_abs_self C]
 
 /-- The kernel reports the volume zero for the half-space `x ≤ 0`. -/
 theorem half_volume? : half.volume? = some ⟨[]⟩ := by decide +kernel
