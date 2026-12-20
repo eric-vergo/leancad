@@ -1028,9 +1028,9 @@ def makeAsWith (m : Memo) (solid : Solid) : Res (Brep × Memo) := do
   let (tab, rule) := solid.number (some ⟨none, []⟩) []
   let surfs := tab.map (·.1)
   let keys := (pairs tab).map fun (a, b) => (⟨a, b⟩ : Memo.Key)
-  let got := (keys.map (m.find surfs rule)).map Task.get
-  let met ← got.mapM id
-  return (← assemble tab rule met, m.keep (keys.zip got))
+  -- As in `makeAs`, the first pair that is refused, in order, gives the refusal.
+  let met ← (keys.map (m.find surfs rule)).mapM Task.get
+  return (← assemble tab rule met, m.keep (keys.zip (met.map .ok)))
 
 /-- `makeScaledWith m s` is `makeScaled s`, built as `makeAsWith` builds it, with the memo it gives. -/
 def makeScaledWith (m : Memo) (s : Solid) : Res (Brep × Memo) := do

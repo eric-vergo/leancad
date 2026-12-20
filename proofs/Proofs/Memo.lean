@@ -88,16 +88,30 @@ theorem Memo.keep_sound {m : Memo} (hm : m.Sound) (l : List (Memo.Key × Curves)
     rw [Std.HashMap.getElem?_filter'] at h
     exact hf k n v (Option.eq_some_of_filter_eq_some h)
 
-/-- A pair of a list of images zipped with another of the same list is the two images of one item. -/
-theorem mem_zip_map {α β γ : Type} {f : α → β} {g : α → γ} :
-    ∀ {l : List α} {x : β × γ}, x ∈ (l.map f).zip (l.map g) → ∃ a ∈ l, x = (f a, g a)
-  | [], _, h => by simp at h
-  | a :: l, x, h => by
-    simp only [List.map_cons, List.zip_cons_cons, List.mem_cons] at h
-    rcases h with rfl | h
-    · exact ⟨a, List.mem_cons_self .., rfl⟩
-    · obtain ⟨c, hc, rfl⟩ := mem_zip_map h
-      exact ⟨c, List.mem_cons_of_mem _ hc, rfl⟩
+/-- Where `l.mapM f` gives `r` in `Except`, each pair of `(l.map g).zip (r.map .ok)` is `g a` with what `f` gives
+for some `a` in `l`. -/
+private theorem mem_zip_of_mapM {α β γ ε : Type} {f : α → Except ε β} {g : α → γ} :
+    ∀ {l : List α} {r : List β}, l.mapM f = .ok r →
+      ∀ {x : γ × Except ε β}, x ∈ (l.map g).zip (r.map .ok) → ∃ a ∈ l, x = (g a, f a)
+  | [], r, h, x, hx => by
+    simp only [List.mapM_nil, pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    simp at hx
+  | a :: l, r, h, x, hx => by
+    rw [List.mapM_cons] at h
+    cases ha : f a with
+    | error e => rw [ha] at h; cases h
+    | ok b =>
+      cases hl : l.mapM f with
+      | error e => simp [ha, hl, bind, Except.bind] at h
+      | ok r' =>
+        simp only [ha, hl, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
+        subst h
+        simp only [List.map_cons, List.zip_cons_cons, List.mem_cons] at hx
+        rcases hx with rfl | hx
+        · exact ⟨a, List.mem_cons_self .., by rw [ha]⟩
+        · obtain ⟨c, hc, rfl⟩ := mem_zip_of_mapM hl hx
+          exact ⟨c, List.mem_cons_of_mem _ hc, rfl⟩
 
 /-- From a sound memo, `makeAsWith` gives what `makeAs` gives, with a sound memo. -/
 theorem makeAsWith_eq {m : Memo} (hm : m.Sound) (s : Solid) :
@@ -106,16 +120,15 @@ theorem makeAsWith_eq {m : Memo} (hm : m.Sound) (s : Solid) :
   generalize s.number (some ⟨none, []⟩) [] = p
   obtain ⟨tab, rule⟩ := p
   have spawn : ∀ f : Unit → Curves, (Task.spawn f).get = f () := fun _ => rfl
-  simp only [List.map_map, List.mapM_map, Function.comp_def, Memo.find_get hm, id, spawn]
-  refine ⟨m.keep (((pairs tab).map fun x => (⟨x.1, x.2⟩ : Memo.Key)).zip
-    ((pairs tab).map fun x => curvesOf (tab.map (·.1)) rule x.1 x.2)), ?_, ?_⟩
-  · refine Memo.keep_sound hm _ fun x hx => ?_
-    obtain ⟨⟨a, c⟩, _, rfl⟩ := mem_zip_map hx
-    rfl
-  · cases (pairs tab).mapM fun x => curvesOf (tab.map (·.1)) rule x.1 x.2 with
-    | error e => rfl
-    | ok met =>
-      show (do let b ← assemble tab rule met; pure (b, _)) = Except.map _ (assemble tab rule met)
+  simp only [List.map_map, List.mapM_map, Function.comp_def, Memo.find_get hm, spawn]
+  cases hmet : (pairs tab).mapM fun x => curvesOf (tab.map (·.1)) rule x.1 x.2 with
+  | error e => exact ⟨m, hm, rfl⟩
+  | ok met =>
+    refine ⟨m.keep (((pairs tab).map fun x => (⟨x.1, x.2⟩ : Memo.Key)).zip (met.map .ok)), ?_, ?_⟩
+    · refine Memo.keep_sound hm _ fun x hx => ?_
+      obtain ⟨⟨a, c⟩, _, rfl⟩ := mem_zip_of_mapM hmet hx
+      rfl
+    · show (do let b ← assemble tab rule met; pure (b, _)) = Except.map _ (assemble tab rule met)
       cases assemble tab rule met <;> rfl
 
 /-- From a sound memo, `makeScaledWith` gives what `makeScaled` gives, with a sound memo. -/
