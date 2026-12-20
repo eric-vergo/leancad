@@ -1016,7 +1016,8 @@ where editedBy (b : Brep) (change : Surf → Res (Option Surf)) (all : Bool) (na
     -- one part it is without tags, and other operations take it as they take that part.
     return (← boxed (sides.map (·.1))).withTags (sharedOf (sides.map (·.2)))
   if parts.isEmpty then refuse .invalid "no face is left"
-  return unions parts
+  -- What it makes from the faces of `b` is no more exact than `b`.
+  return (unions parts).withMark b.exactness
 
 /-! ### Sides drafted -/
 

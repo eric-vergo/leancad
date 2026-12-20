@@ -1137,7 +1137,11 @@ def markChecks : List (String × Bool) :=
    ("crossing elliptic cylinders, boxed, are approximate, and so is their tip past x = 4999.97",
      markedRough (boxed crossedTubes) &&
        markedRough (do return (← boxed crossedTubes) ∩ halfSpace (vec (-1) 0 0) (ratio (-499997) 100))),
-   ("their planes alone, boxed, are exact", markedExact (boxed (planarSides crossedTubes)))]
+   ("their planes alone, boxed, are exact", markedExact (boxed (planarSides crossedTubes))),
+   ("parts edited from an approximate boundary given to it are approximate",
+     [false, true].all fun all => markedRough do
+       let b ← Brep.make roughBlock
+       Solid.edited.editedBy b (fun t => pure (match t with | .torus .. => none | t => some t)) all [])]
 
 /-! ### Tags of faces and edges -/
 
