@@ -379,6 +379,7 @@ def Corner.between (c : Corner) (l hull : List P2) (s : List Solid) : Res Solid 
         let off := l.foldl (fun m z => max m (max (up (z.1 - c.at_.1).abs) (up z.2.abs))) 0
         if l.any fun z => (u.dot u - w.dot w).sign != 0 && (w.dot w - (c.at_.1 - z.1) * c.at_.1).sign < 0 then
           refuse .invalid "an elliptic rim worked past where its normals meet"
+        -- The parts are the kernel's own, each a `prim` with no note around it.
         return unions (s.map fun s => match s with | prim l _ => prim l (some ((Curve.roundBox o u w).grow off)) | s => s)
       let big := fun (f : P2 → Surd) => l.foldl (fun m x => max m (up (f x).abs)) 0
       let box := if c.first.centre.isNone && c.second.centre.isNone then
@@ -411,6 +412,7 @@ def Corner.between (c : Corner) (l hull : List P2) (s : List Solid) : Res Solid 
           some (((Box.point p).join (Box.point q)).grow (bulge + 2 * aside))
         pure (fun s => if !x.faces.isEmpty && !y.faces.isEmpty then .ok (faces s) else do return faces (← wedge o k p q s), box)
     | none, none => throw "an edge with no ends"
+  -- The parts are the kernel's own, each a `prim` with no note around it.
   limit (unions (s.map fun s => match s with | prim l _ => prim l box | s => s))
 
 /-- `c.apply solid a b keep` is `solid` minus the region between the chord `a b` of a convex edge and the edge,
@@ -456,6 +458,7 @@ def without : Solid → V3 Jet → Bool
   | inter a b, p => a.without p || b.without p
   | diff a b, p => a.without p || within b p
   | refused _, _ => true
+  | note _ s, p => s.without p
 where
   /-- Whether the recipe is shown to contain the point, with everything around it. -/
   within : Solid → V3 Jet → Bool
@@ -464,6 +467,7 @@ where
     | inter a b, p => within a p && within b p
     | diff a b, p => within a p && b.without p
     | refused _, _ => false
+    | note _ s, p => within s p
 
 
 /-- `c.spans solid p` gives the points at which to test an edge's new shape along a straight edge. The line through `p`
@@ -806,6 +810,7 @@ where
     | prim sides _ => sides.map (·.1)
     | union a b | inter a b | diff a b => written a ++ written b
     | refused _ => []
+    | note _ s => written s
   /-- `lean s sin` is the surface `s` tilted inward as it rises, with the solid inside it. -/
   lean (s : Surf) (sin : Surd) : Res Surf := do
     match s with
@@ -833,5 +838,6 @@ where
     | inter a b => do return inter (← go leant a) (← go leant b)
     | diff a b => do return diff (← go leant a) (← go leant b)
     | refused why => throwThe Refusal why
+    | note n s => do return note n (← go leant s)
 
 end LeanKernel.Solid

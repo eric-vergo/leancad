@@ -95,6 +95,7 @@ theorem flatSides_spec : ∀ {s : Solid} {l : List (P3 × Surd)}, s.Fit → Soli
     · rcases List.mem_append.1 m with m | m
       · exact A.2 x mx.1 q m
       · exact B.2 x mx.2 q m
+  | .note _ s, _, hs, h => flatSides_spec (s := s) hs h
   | .union _ _, _, _, h | .diff _ _, _, _, h | .refused _, _, _, h => by simp [Solid.flatSides] at h
 
 /-- Every element kept by a fold that keeps the first occurrence of each value comes from the accumulator or from the

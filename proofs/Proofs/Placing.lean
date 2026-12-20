@@ -59,6 +59,13 @@ theorem mapped_body {G : Surf → Surf} {g : Box → Box} {φ : R3 → R3}
     cases h
     simp only [Solid.body, Set.mem_sdiff, iha a' hs.1 ha x, ihb b' hs.2 hb x]
   | refused why => intro s' _ h; cases h
+  | note n s ih =>
+    intro s' hs h x
+    rcases e : Solid.mapped (fun t => Except.ok (G t, false)) g s with _ | t <;>
+      simp only [Solid.mapped, e, bind, Except.bind, pure, Except.pure] at h
+    · cases h
+    cases h
+    exact ih t hs e x
 
 /-- The spec's map is the kernel's `o + way`, point by point. -/
 theorem at_place (o i j k : P3) (x : R3) :

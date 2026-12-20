@@ -45,12 +45,14 @@ def Solid.body : Solid → Set R3
   | .inter a b => a.body ∩ b.body
   | .diff a b => a.body \ b.body
   | .refused _ => ∅
+  | .note _ s => s.body
 
 /-- A recipe is fit when the numbers defining all its surfaces are fit. -/
 def Solid.Fit : Solid → Prop
   | .prim sides _ => ∀ s ∈ sides, s.1.Fit
   | .union a b | .inter a b | .diff a b => a.Fit ∧ b.Fit
   | .refused _ => True
+  | .note _ s => s.Fit
 
 /-- The points of a box, without its three lower faces. Without them, the two halves of a box share no point. -/
 def Box.set (b : Box) : Set R3 :=
@@ -450,6 +452,7 @@ theorem over_spec {b : V3 Iv} {p : R3} (k : b.Rel Iv.Holds (V3.at_ p)) : ∀ {s 
     generalize allOver b x = u at i ⊢; generalize allOver b y = v at j ⊢
     rcases u with (_ | _) | s <;> rcases v with (_ | _) | t <;>
       simp_all [body, Fit, Set.mem_diff]
+  | .note _ s, h => over_spec k (s := s) h
 
 theorem sideways_fit {b : V3 Iv} : ∀ {sides l : List (Surf × Bool)}, allOver.sideways b sides = some l → ∀ t ∈ l, t ∈ sides
   | [], l, h => by simp [allOver.sideways] at h; simp [← h]
@@ -492,6 +495,7 @@ theorem allOver_fit {b : V3 Iv} : ∀ {s t : Solid}, s.Fit → allOver b s = .in
     unfold allOver at h
     rcases p : allOver b x with (_ | _) | u <;> rcases q : allOver b y with (_ | _) | v <;> rw [p, q] at h <;> simp at h <;>
       subst h <;> first | exact i _ p | exact ⟨i _ p, j _ q⟩ | exact ⟨by simp [Fit], j _ q⟩
+  | .note _ s, t, f, h => allOver_fit (s := s) f h
 
 /-- The two halves of a box partition it. -/
 theorem halves_spec {b : Box} (h : b.Right) : ∃ x y, b.halves = [x, y] ∧ x.Right ∧ y.Right ∧ b.set = x.set ∪ y.set ∧
@@ -722,6 +726,7 @@ theorem body_measurable : ∀ s : Solid, MeasurableSet s.body
   | .inter a b => (body_measurable a).inter (body_measurable b)
   | .diff a b => (body_measurable a).diff (body_measurable b)
   | .refused _ => MeasurableSet.empty
+  | .note _ s => body_measurable s
 
 /-- The part of a box inside a set lies between two fractions of the box. -/
 def Share (b : Box) (S : Set R3) (q : ℚ × ℚ) : Prop :=
@@ -788,6 +793,7 @@ theorem shares_spec {b : Box} (hb : b.Right) : ∀ {s : Solid}, s.Fit → Share 
   | .inter x y, h => (shares_spec hb h.1).both hb (body_measurable y) (shares_spec hb h.2)
   | .diff x y, h => (shares_spec hb h.1).both hb (body_measurable y).compl ((shares_spec hb h.2).rest hb (body_measurable y))
   | .refused _, _ => by simp [Share, shares, body]
+  | .note _ s, h => shares_spec hb (s := s) h
 
 /-- The volume of the part of any recipe inside a box lies between the two numbers the kernel gives, however many
 times it bisects. -/
@@ -839,6 +845,7 @@ def Boxed : Solid → Prop
   | .prim sides b => ∀ x ∈ b, body (.prim sides b) ⊆ {p | x.ivs.Rel Iv.Holds (V3.at_ p)}
   | .union a b | .inter a b | .diff a b => a.Boxed ∧ b.Boxed
   | .refused _ => True
+  | .note _ s => s.Boxed
 
 theorem join_spec {a b : Box} {p : V3 ℝ} (h : a.ivs.Rel Iv.Holds p ∨ b.ivs.Rel Iv.Holds p) : (a.join b).ivs.Rel Iv.Holds p := by
   have lo : ∀ {x y : ℚ} {t : ℝ}, (x : ℝ) ≤ t ∨ (y : ℝ) ≤ t → ((min x y : ℚ) : ℝ) ≤ t := fun h => by push_cast; exact min_le_iff.2 h
@@ -861,6 +868,7 @@ theorem extent_spec : ∀ {s : Solid}, s.Boxed → ∀ x ∈ s.extent, s.body �
     · exact extent_spec h.2 x e q.2
   | .diff a b, h => fun x m _ q => extent_spec h.1 x m q.1
   | .refused _, _ => by simp [extent]
+  | .note _ s, h => extent_spec (s := s) h
 
 end Solid
 end LeanKernel

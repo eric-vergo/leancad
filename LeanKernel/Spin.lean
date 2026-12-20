@@ -35,7 +35,8 @@ def flatSides : Solid → Option (List (P3 × Surd))
     | .plane n d => some (if out then (-n, -d) else (n, d))
     | _ => none
   | .inter a b => do return (← flatSides a) ++ (← flatSides b)
-  | _ => none
+  | .note _ s => flatSides s
+  | .union .. | .diff .. | .refused _ => none
 
 /-- `span lo hi l` is the interval of heights `h` from `lo` to `hi` with `α + β h ≤ 0` for every `(α, β)` in `l`. It is
 `none` if that interval is empty or a single point. -/
@@ -138,9 +139,10 @@ def spinSides (sides : List (P3 × Surd)) (c a : P3) : Res Solid := do
 `c` in the direction `a`. -/
 def spin : Solid → P3 → P3 → Res Solid
   | .union s t, c, a => do return (← spin s c a) ∪ (← spin t c a)
+  | .note n s, c, a => do return .note n (← spin s c a)
   | s, c, a => do
     let some sides := flatSides s | refuse .unsupported "a solid turned whole that is not of convex parts of flat sides"
-    spinSides sides c a
+    return (← spinSides sides c a).markedAs s
 
 /-!
 ### Partial revolutions
@@ -218,9 +220,10 @@ def turn (s : Solid) (c a : P3) (start stop : Surd × Surd) : Res Solid := do
     return unions parts
   let rec go : Solid → Res Solid
     | .union s t => do return (← go s) ∪ (← go t)
+    | .note n s => do return .note n (← go s)
     | s => do
       let some sides := flatSides s | refuse .unsupported "a solid turned that is not of convex parts of flat sides"
-      one sides
+      return (← one sides).markedAs s
   go s
 
 end LeanKernel.Solid

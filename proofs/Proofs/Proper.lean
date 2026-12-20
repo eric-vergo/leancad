@@ -150,6 +150,7 @@ theorem Solid.fit_of_mem {s : Solid} (hs : s.Fit) {f : Surf} (hf : f ∈ s.surfs
     simp only [Solid.surfsOf, List.mem_append] at hf
     exact hf.elim (iha hs.1) (ihb hs.2)
   | refused why => simp [Solid.surfsOf] at hf
+  | note n s ih => exact ih hs hf
 
 namespace Spec
 
@@ -168,6 +169,7 @@ theorem accepted_holds : accepted := by
     simp only [Solid.surfsOf, List.mem_append] at hf
     exact hf.elim (iha h.1) (ihb h.2)
   | refused why => simp [Solid.surfsOf] at hf
+  | note n s ih => exact ih h hf
 
 theorem varies_holds : varies := by
   intro f hf hp

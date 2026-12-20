@@ -620,6 +620,108 @@ def kindChecks : List (String × Bool) :=
    ("where a ball and a torus cross is not measured, and the refusal is about both",
      (refusal crossed).any fun r => r.kind == .unsupported && r.surfs.length == 2 && ofRecipe crossed r)]
 
+/-! ### Notes on parts of a recipe -/
+
+/-- A note as a user who names a part gives it: tags, and an exact mark. One tag holds a line break and a right-to-left
+override, which nothing reads. -/
+def tagged : Note := { tags := ["bracket", "left\n\u202Eside"] }
+
+/-- A note that marks the numbers of a part as rounded, as an angle in degrees that `degrees` rounds makes them. -/
+def roundedNote : Note := { mark := .rounded, tags := ["turned"] }
+
+/-- `s` with the note `n` on one of its parts: the first of a union or an intersection, the part taken away from a
+difference, or else the whole. -/
+def notedInside (n : Note) : Solid → Solid
+  | .union a b => .union (.note n a) b
+  | .inter a b => .inter (.note n a) b
+  | .diff a b => .diff a (.note n b)
+  | s@(.prim ..) | s@(.refused _) | s@(.note ..) => .note n s
+
+/-- Whether two reports agree in every field, each measure exactly. -/
+def sameReport (r q : Report) : Bool :=
+  (r.volume - q.volume).isZero && (match r.area, q.area with
+    | some a, some b => (a - b).isZero
+    | none, none => true
+    | _, _ => false) && r.faces == q.faces && r.edges == q.edges && r.vertices == q.vertices && r.exactness == q.exactness
+
+/-- Whether two outcomes agree: reports that agree in every field, or refusals of one kind, in one sentence, about the
+same operands. -/
+def sameOutcome (x y : Res Report) : Bool :=
+  match x, y with
+  | .ok r, .ok q => sameReport r q
+  | .error r, .error q => r.kind == q.kind && r.why == q.why && r.operands == q.operands
+  | _, _ => false
+
+/-- The recipes of the lists above. Each must give the same report, or the same refusal, with a note around the whole of
+it and with one around one of its parts (`notedInside`). -/
+def notedRecipes : List (String × Res Solid) :=
+  handChecks.map (fun (name, s, _) => (name, s)) ++ exactnessChecks.map (fun (name, s, _) => (name, s)) ++ refusals ++
+    reasons.map fun (name, s, _) => (name, s)
+
+/-- Operations given a recipe with notes in it. A note changes no value: each must give what it gives for the bare
+recipe. It keeps the notes on what it returns, so that a mark below `exact` reaches the report. -/
+def noteChecks : List (String × Bool) :=
+  let same := fun (x y : Res Solid) => sameOutcome (x.bind report) (y.bind report)
+  let mark := fun (s : Res Solid) => (s.bind report).toOption.map (·.exactness)
+  let marks := fun (bare noted : Res Solid) => mark bare == some .exact && mark noted == some .rounded
+  let (o, z) := (at_ 0 0 0, at_ 0 0 1)
+  let cube := b 1 0 0 2 1 1
+  let two := b 1 0 0 2 1 1 ∪ b 3 0 0 4 2 1
+  let cut := b 1 0 0 3 2 2 ∩ halfSpace (at_ 1 1 0) 4
+  let rod := c 0 0 0 0 0 10 2
+  let (start, stop) : (Surd × Surd) × (Surd × Surd) := ((1, 0), (0, 1))
+  let post := b 0 0 0 10 10 4
+  let walls := fun (s : Surf) => match s with | .plane n _ => n.z.isZero | _ => false
+  let drafted := fun (s : Solid) => s.drafted walls z 0 (Surd.ofRat (4 / 5)) (Surd.ofRat (3 / 5))
+  let frame := fun (s : Solid) => s.placed (at_ 1 2 3) (vec (3 / 5) (4 / 5) 0) (vec (-(4 / 5)) (3 / 5) 0) z
+  -- The three ways out of `Brep.make`: a recipe with no box, one whose box is built at its own size (a side of 20),
+  -- and one scaled to that size first (the unit block).
+  let ways : List (String × Solid) :=
+    [("a ball with no box", prim [(.sphere o 16, false)] none), ("a block of side 20", b 0 0 0 20 20 20),
+     ("the unit block", b 0 0 0 1 1 1)]
+  -- The test's approximate input is the first recipe that `exactnessChecks` lists as approximate.
+  let rough := (exactnessChecks.find? (·.2.2 == .approximate)).bind (·.2.1.toOption)
+  let found := fun (s : Solid) => (Brep.make s).toOption.map (·.exactness)
+  [("the less exact is the smaller", decide (Exactness.approximate < .rounded ∧ Exactness.rounded < .exact) &&
+     !decide (Exactness.exact ≤ .rounded) && Exactness.rounded.min .exact == .rounded),
+   ("a tagged block turns whole as the bare one does", same (spin cube o z) (spin (.note tagged cube) o z)),
+   ("and keeps its note", (spin (.note tagged cube) o z).toOption.any (·.peeled.1 == [tagged])),
+   ("a tagged union of two blocks turns whole", same (spin two o z) (spin (.note tagged two) o z)),
+   ("and partway", same (turn two o z start stop) (turn (.note tagged two) o z start stop)),
+   ("a block cut by a tagged half-space turns whole", same (spin cut o z) (spin (notedInside tagged cut) o z)),
+   ("and partway", same (turn cut o z start stop) (turn (notedInside tagged cut) o z start stop)),
+   ("a tagged block slides", same (slid cube (at_ 0 0 3)) (slid (.note tagged cube) (at_ 0 0 3))),
+   ("a tagged rod grows", same (rod.grown 1) ((Solid.note tagged rod).grown 1)),
+   ("as a rod, which keeps its note", ((Solid.note tagged rod).grown 1).toOption.any (·.peeled.1 == [tagged])),
+   ("a tagged block shrinks", same (cube.shrunk (ratio 1 4)) ((Solid.note tagged cube).shrunk (ratio 1 4))),
+   ("a block cut by a tagged half-space shrinks", same (cut.shrunk (ratio 1 4)) ((notedInside tagged cut).shrunk (ratio 1 4))),
+   ("a tagged block is offset with sharp edges",
+     same (cube.sharply 1 fun _ => false) ((Solid.note tagged cube).sharply 1 fun _ => false)),
+   ("a tagged post is drafted", same (drafted post) (drafted (.note tagged post))),
+   ("a tagged block is placed", same (frame cube) (frame (.note tagged cube))),
+   ("and refused alike by a frame that is not square",
+     same (cube.placed o (at_ 1 0 0) (at_ 0 2 0) z) ((Solid.note tagged cube).placed o (at_ 1 0 0) (at_ 0 2 0) z)),
+   ("blocks that touch, one tagged, are kept apart as the bare ones are",
+     ((unite [.note tagged (b 0 0 0 1 1 1), b 1 0 0 2 1 1] false).toOption.map (·.length)) == some 2),
+   ("and lies between the same bounds", (Solid.note tagged cut).volumeBetween 6 == cut.volumeBetween 6),
+   ("a rounded block turned whole is rounded", marks (spin cube o z) (spin (.note roundedNote cube) o z)),
+   ("and one cut by a rounded half-space", marks (spin cut o z) (spin (notedInside roundedNote cut) o z)),
+   ("and turned partway", marks (turn cut o z start stop) (turn (notedInside roundedNote cut) o z start stop)),
+   ("a rounded block slid is rounded", marks (slid cube (at_ 0 0 3)) (slid (.note roundedNote cube) (at_ 0 0 3))),
+   ("a rounded rod grown is rounded", marks (rod.grown 1) ((Solid.note roundedNote rod).grown 1)),
+   ("a rounded block offset is rounded", marks (cube.sharply 1 fun _ => false) ((Solid.note roundedNote cube).sharply 1 fun _ => false)),
+   ("a rounded block placed is rounded", marks (frame cube) (frame (.note roundedNote cube))),
+   ("a rounded block turned partway is rounded",
+     marks (turn cube o z start stop) (turn (.note roundedNote cube) o z start stop)),
+   ("a rounded block shrunk is rounded", marks (cube.shrunk (ratio 1 4)) ((Solid.note roundedNote cube).shrunk (ratio 1 4))),
+   ("a rounded post drafted is rounded", marks (drafted post) (drafted (.note roundedNote post))),
+   ("a rounded part taken away where it takes nothing still counts",
+     marks (.ok (b 0 0 0 2 2 2)) (.ok (b 0 0 0 2 2 2 \ .note roundedNote (b 5 5 5 6 6 6))) &&
+       ((b 0 0 0 2 2 2 \ .note roundedNote (b 5 5 5 6 6 6)).report.toOption.any fun r => (r.volume - 8).isZero)),
+   ("an approximate boundary stays approximate under a rounded note",
+     rough.any fun s => found s == some .approximate && found (.note roundedNote s) == some .approximate)] ++
+  ways.map fun (name, s) => (s!"{name}, rounded, is rounded", marks (.ok s) (.ok (.note roundedNote s)))
+
 /-- The errors the kernel gives for what it does not support yet. These are counted, and are not failures. -/
 def known : List String := [
   "'s face with a crossing for an edge is not measured",
@@ -764,6 +866,19 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED {name}"
   say s!"{kindChecks.length} refusals told apart by their kinds{← took}"
+  -- Each recipe is measured three times, so the recipes are measured side by side.
+  let noted := notedRecipes.map fun (name, s) => (name, Task.spawn fun _ =>
+    let bare := s.bind report
+    [s.map (Solid.note tagged), s.map (notedInside tagged)].all fun t => sameOutcome bare (t.bind report))
+  for (name, ok) in noted do
+    if !ok.get then
+      failed := failed + 1
+      say s!"FAILED {name}, with a note: not what it gives bare"
+  for (name, ok) in noteChecks do
+    if !ok then
+      failed := failed + 1
+      say s!"FAILED {name}"
+  say s!"{noted.length} recipes with notes on them, {noteChecks.length} checks of notes{← took}"
   -- Each case is printed as it finishes, with how long it took, so that slow ones stand out. We use as many workers as
   -- `LEAN_NUM_THREADS` gives, or as the machine has threads, with each case alone on one so that the time is its own.
   let cases := BrepBench.all

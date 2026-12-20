@@ -151,6 +151,13 @@ theorem mapped_boxed {G : Surf → Surf} {g : Box → Box} {φ : R3 → R3} (hφ
     cases h
     exact ⟨iha a' hs.1 ha hb.1, ihb b' hs.2 hb' hb.2⟩
   | refused why => intro s' _ h; cases h
+  | note n s ih =>
+    intro s' hs h hb
+    rcases e : Solid.mapped (fun t => Except.ok (G t, false)) g s with _ | t <;>
+      simp only [Solid.mapped, e, bind, Except.bind, pure, Except.pure] at h
+    · cases h
+    cases h
+    exact ih t hs e hb
 
 /-- Placing keeps a recipe inside its boxes: the kernel maps each box to a box that holds its image. -/
 theorem Solid.placed_boxed {s s' : Solid} {o i j k : P3} (hs : s.Fit) (ho : o.Fit) (hi : i.Fit) (hj : j.Fit)

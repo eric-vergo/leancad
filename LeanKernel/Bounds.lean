@@ -113,6 +113,7 @@ def allOver (p : V3 Iv) : Solid → Bool ⊕ Solid
     | .inl true, .inr b => .inr (diff (prim [] none) b)
     | .inr a, .inr b => .inr (diff a b)
   | refused _ => .inl false
+  | note _ s => allOver p s
 where
   /-- The sides not yet decided. It is `none` where the box is outside one of them. -/
   sideways : List (Surf × Bool) → Option (List (Surf × Bool))
@@ -136,6 +137,7 @@ def shares (b : Box) : Solid → Rat × Rat
   | .inter x y => both (shares b x) (shares b y)
   | .diff x y => both (shares b x) (rest (shares b y))
   | .refused _ => (0, 0)
+  | .note _ s => shares b s
 
 /-- `bounds fine n s b` gives lower and upper bounds on the volume of the part of the solid `s` inside the box `b`. The
 box is halved at most `n` times, and not further once the undecided volume is at most `fine`. So the boxes are small

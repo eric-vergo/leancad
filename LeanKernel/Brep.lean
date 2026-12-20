@@ -15,7 +15,6 @@ point an arbitrarily small step off the edge, from the signs of exact jets.
 
 * `Use`: how an edge bounds a face.
 * `Edge`: a segment of an intersection curve, with the faces it bounds.
-* `Exactness`: how a value that the kernel reports was obtained.
 * `Brep`: a boundary, given by its surfaces, its edges and its faces with no edges.
 * `Brep.make`: the boundary of a recipe, or the reason it is refused.
 * `Brep.closed`: whether every edge has as many faces on one side as on the other.
@@ -46,26 +45,6 @@ structure Edge where
   tips : Option (P3 × P3) := none
 deriving Repr, Inhabited
 
-/-- How a value that the kernel reports was obtained, from the most exact kind to the least. -/
-inductive Exactness where
-  /-- By exact arithmetic alone, from the numbers of the recipe. -/
-  | exact
-  /-- By exact arithmetic from numbers rounded on purpose to nearby rationals, as an angle in degrees that square roots
-  do not express is by `degrees`. It is exact for a solid near the one described. -/
-  | rounded
-  /-- With floating point in some part of it: along a curve traced in floating point, or where vertices were told apart
-  by their distance (`Tol.corner`). No bound on its error is known. -/
-  | approximate
-deriving BEq, DecidableEq, Repr, Inhabited
-
-instance : ToString Exactness := ⟨fun | .exact => "exact" | .rounded => "rounded" | .approximate => "approximate"⟩
-
-/-- `a.min b` is the less exact of `a` and `b`, which is how exact a value obtained from both is. -/
-def Exactness.min : Exactness → Exactness → Exactness
-  | .approximate, _ | _, .approximate => .approximate
-  | .rounded, _ | _, .rounded => .rounded
-  | .exact, .exact => .exact
-
 structure Brep where
   surfs : List Surf
   edges : List Edge
@@ -74,7 +53,8 @@ structure Brep where
   /-- How the boundary was found from the recipe. It is `approximate` where floating point decided any part of it: where
   a curve was traced, whether or not any of it became an edge, where a vertex that no root gives was placed at a nearby
   rational off one of its surfaces, and where vertices were moved to others by their distance (`settled`,
-  `Edge.tips`). It does not cover how the numbers of the recipe were found, as by `degrees`. -/
+  `Edge.tips`). As `make` gives it, it is no more exact than the mark of any note in the recipe (`Solid.exactness`).
+  It does not cover how the numbers of the recipe were found where no note says so, as by `degrees`. -/
   exactness : Exactness
 deriving Repr, Inhabited
 
@@ -915,12 +895,14 @@ def binade (size : Rat) : Rat :=
   let k : Rat := (2 : Rat) ^ e
   if size < k then k / 2 else k
 
-/-- `make s` is the boundary of the recipe `s`, or the reason this kernel does not build it.
+/-- `makeScaled s` is the boundary of the recipe `s`, or the reason this kernel does not build it, with the exactness
+of how it was found. It reads no note's mark, so it is meant for a recipe without notes: `make` gives the boundary of
+any recipe, and lowers its mark to that of the notes.
 
 We build it at one fixed size, whatever its own, by scaling by a power of two, which is exact, and then scale it
 back. So what is decided in floating point is decided relative to the size of the solid, and a scaled copy of a solid
 gives the same solid. -/
-def make (s : Solid) : Res Brep := do
+def makeScaled (s : Solid) : Res Brep := do
   if let some why := s.no then throwThe Refusal why
   let b :: more := s.boxes | makeAs s
   let b := more.foldl Box.join b
@@ -945,6 +927,13 @@ def make (s : Solid) : Res Brep := do
     ← b.edges.mapM fun e => do
       return { e with curve := ← curve e.curve, tips := e.tips.map fun (p, q) => (up p, up q) },
     b.whole, b.exactness⟩
+
+/-- `make s` is the boundary of the recipe `s`, or the reason this kernel does not build it. The notes in `s` change
+nothing but its exactness, which is the least of how it was found (`makeScaled`) and of the mark of every note in `s`
+(`Solid.exactness`). -/
+def make (s : Solid) : Res Brep := do
+  let b ← makeScaled s.bare
+  return { b with exactness := b.exactness.min s.exactness }
 
 /-- `b.closed` is whether every edge of `b` has as many faces on one side as on the other. -/
 def closed (b : Brep) : Bool :=
