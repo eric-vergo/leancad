@@ -868,7 +868,7 @@ def taggedOps : List (String × Solid × (Solid → Res Solid)) :=
    ("the rim of a plate's tagged hole, chamfered", holed 7 1,
      (·.bevelled rim (fun _ => false) (.two (ratio 1 4) (ratio 1 4))))]
 
-/-- Operations on what `edited` gives for a recipe with tagged parts. Each must give what it gives for the bare
+/-- Operations on what `edited` gives for recipes with tagged parts. Each must give what it gives for the bare
 recipe (`sameBare`): a part that `edited` builds from faces with different tags is the part it is without them. -/
 def editedThen : List (String × Solid × (Solid → Res Solid)) :=
   let raise : Surf → Res (Option Surf) := fun t =>
@@ -879,6 +879,9 @@ def editedThen : List (String × Solid × (Solid → Res Solid)) :=
     ("a block less a tagged ball", (b 0 0 0 4 4 4).tagged "block" \ (Solid.ball (at_ 4 4 4) 2).tagged "ball",
       fun t => pure (some t)),
     ("a block and a cylinder tagged apart", (b 0 0 0 4 4 4).tagged "block" ∩ (c 2 2 (-1) 2 2 5 2).tagged "rod",
+      fun t => pure (some t)),
+    ("a plate with two tagged holes", holed 7 1, fun t => pure (some t)),
+    ("a block cut by a tagged half-space", (b 0 0 0 4 4 4).tagged "block" ∩ (halfSpace (at_ 1 1 1) 6).tagged "cut",
       fun t => pure (some t)),
     ("a block tagged once, its top lifted", (b 0 0 0 2 2 2).tagged "block", raise)]
   let ops : List (String × (Solid → Res Solid)) := [
