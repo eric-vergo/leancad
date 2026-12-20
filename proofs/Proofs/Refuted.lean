@@ -23,6 +23,12 @@ What the kernel reports for the three is found by running the kernel inside Lean
 (`decide +kernel`), so these theorems are about the kernel as it is: if the kernel refused one of
 the recipes, or gave the third no box, the theorems about that recipe would not hold.
 
+A fourth recipe shows why `Solid.Proper` asks more of an ellipsoid than the kernel's own test of a
+surface does. `Refuted.skewEgg` is an ellipsoid whose three vectors are linearly independent and not
+perpendicular, within a block. The kernel accepts it, each of its surfaces passes the kernel's test,
+and its volume is at least 5 (`Refuted.skewEgg_volume_ge`). The kernel reports `4π/3` for it when
+run outside the proof checker, which cannot evaluate that report.
+
 Nothing in this file shows that `Spec.volume` needs fit numbers or proper surfaces, and the only
 form of the area statement that is refuted is the one with no condition but fit numbers.
 
@@ -42,6 +48,9 @@ form of the area statement that is refuted is the one with no condition but fit 
 * `LeanKernel.Refuted.not_boxed_outside`: a part that `Solid.boxed` makes is not inside its box.
 * `LeanKernel.Refuted.not_volume_of_outside`: the first statement is false also because the kernel
   reports a negative volume for that part.
+* `LeanKernel.Refuted.skewEgg_accepted`, `LeanKernel.Refuted.skewEgg_not_proper`,
+  `LeanKernel.Refuted.skewEgg_volume_ge`: the kernel accepts an ellipsoid that is not proper, and
+  its volume is at least 5.
 
 ## Tags
 
@@ -286,5 +295,47 @@ theorem not_volume_of_outside : ¬ volume := by
   rw [hv] at k
   linarith [ENNReal.toReal_nonneg
     (a := MeasureTheory.volume (Solid.prim [(.sphere (vec 0 0 0) 1, true)] (some b)).body)]
+
+/-! ### An ellipsoid that passes the kernel's test and is not proper -/
+
+/-- The ellipsoid `Surf.skewEgg`, whose three vectors are not perpendicular, within a block that
+holds it. -/
+def skewEgg : Solid :=
+  .inter (Solid.block (vec (Surd.ofRat (-3 / 2)) (Surd.ofRat (-5 / 2)) (Surd.ofRat (-7 / 2)))
+    (vec (Surd.ofRat (3 / 2)) (Surd.ofRat (5 / 2)) (Surd.ofRat (7 / 2))))
+    (.prim [(Surf.skewEgg, false)] none)
+
+/-- Its numbers are fit. -/
+theorem skewEgg_fit : skewEgg.Fit := by
+  refine ⟨by fit, ?_⟩
+  simp only [Solid.Fit, List.mem_singleton, forall_eq]
+  exact Surf.skewEgg_proper.1
+
+/-- It is inside its boxes. -/
+theorem skewEgg_boxed : skewEgg.Boxed := ⟨by boxed, fun _ h => nomatch h⟩
+
+set_option maxRecDepth 100000 in
+/-- The kernel accepts it, and each of its surfaces passes the kernel's test. -/
+theorem skewEgg_accepted :
+    skewEgg.no = none ∧ (skewEgg.surfsOf.all fun f => f.proper) = true := by decide +kernel
+
+/-- It is not proper: the vectors of its ellipsoid are not perpendicular. -/
+theorem skewEgg_not_proper : ¬ skewEgg.Proper := fun h =>
+  Surf.skewEgg_proper.2.2 (h _ (by simp [skewEgg, Solid.surfsOf]))
+
+set_option maxRecDepth 100000 in
+/-- The kernel's bounds on its volume, with seven bisections, run inside the proof checker. -/
+theorem skewEgg_bounds :
+    (skewEgg.volumeBetween 7).any (fun b => 5 ≤ b.1 && b.2 ≤ 45) = true := by decide +kernel
+
+/-- The volume of the ellipsoid with vectors that are not perpendicular is at least 5. Run outside
+the proof checker, the kernel reports the volume `4π/3`, which is less than 4.2, for this recipe
+and calls it exact: it measures an ellipsoid from the triple product of its three vectors, which
+gives the volume only where they are perpendicular. The proof checker cannot evaluate that report,
+so the report is not part of this theorem. The recipe is not proper, so `Spec.volume` says nothing
+about it; a volume statement that asked for the kernel's test in place of `Solid.Proper` would. -/
+theorem skewEgg_volume_ge : 5 ≤ MeasureTheory.volume.real skewEgg.body := by
+  have h := (Solid.volume_mem skewEgg_fit skewEgg_boxed 7 skewEgg_bounds).1
+  exact_mod_cast h
 
 end LeanKernel.Refuted
