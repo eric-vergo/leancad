@@ -552,7 +552,12 @@ def handChecks : List (String × Res Solid × Val) :=
      .ok (b 10 10 10 11 11 11 \ prim [(.spun (vec 0 0 0) (vec 0 0 1) ⟨1, 0, 1, -1, 0, -1⟩, false)] none), n 1),
    ("a block within a turned circle through its axis, and that turned circle",
      .ok (block (vec 0 0 0) (vec (ratio 1 4) (ratio 1 4) (ratio 1 4)) ∩
-       prim [(.spun (vec 0 0 0) (vec 0 0 1) ⟨1, 0, 1, -1, 0, -1⟩, false)] none), n (1 / 64))]
+       prim [(.spun (vec 0 0 0) (vec 0 0 1) ⟨1, 0, 1, -1, 0, -1⟩, false)] none), n (1 / 64)),
+   -- Its face runs between two rims and stays clear of the axis.
+   ("a turned circle through its axis, between two planes",
+     .ok (prim [(.spun (vec 0 0 0) (vec 0 0 1) ⟨1, 0, 1, -1, 0, -1⟩, false)] none \
+       (halfSpace (vec 0 0 (-1)) (ratio (-1) 2) ∪ halfSpace (vec 0 0 1) (ratio (-1) 2))),
+     n (23 / 12) * π + n (5 / 8) * π * Val.acos (ratio 3 5))]
 
 /-! ### How exact the measures are -/
 
@@ -774,6 +779,15 @@ def reasons : List (String × Res Solid × String) :=
    ("a hyperbola from the axis back to it, turned", revolvePath (0, -1) [.bend (2, 0) 4 (0, 1), .to (0, -1)],
      "a turned conic's face that reaches its axis is not measured"),
    ("a conic arc from the axis to a side, turned", revolvePath (0, -1) [.bend (2, 0) (1 / 4) (1, 1), .to (0, 1), .to (0, -1)],
+     "a turned conic's face that reaches its axis is not measured"),
+   -- Each face of these runs between two rims, and past the axis on the way.
+   ("a turned circle through its axis, above one plane and below another",
+     .ok (prim [(.spun (at_ 0 0 0) (at_ 0 0 1) ⟨1, 0, 1, -1, 0, -1⟩, false)] none ∩
+       (halfSpace (at_ 0 0 (-1)) (ratio (-1) 2) ∪ halfSpace (at_ 0 0 1) (ratio (-1) 2))),
+     "a turned conic's face that reaches its axis is not measured"),
+   ("a turned parabola through its axis, within a cylinder",
+     .ok (prim [(.spun (at_ 0 0 0) (at_ 0 0 1) ⟨0, 0, 1, -1, 0, -1⟩, false)] none ∩
+       Solid.cylinder (vec 0 0 (ratio (-3) 2)) (vec 0 0 (ratio 3 2)) 3),
      "a turned conic's face that reaches its axis is not measured")]
 
 /-- The refusal that stands in place of `r`, if there is one. -/
@@ -893,7 +907,9 @@ def kindChecks : List (String × Bool) :=
          r.kind == .invalid && r.surfs.length == 1 && r.surfs.all (· matches .spun .. | .egg ..)),
    ("a turned conic's face that reaches its axis is not supported, and the refusal is about that turned conic",
      ["a conic arc from the axis back to it, turned", "a parabola from the axis back to it, turned",
-       "a hyperbola from the axis back to it, turned", "a conic arc from the axis to a side, turned"].all fun name =>
+       "a hyperbola from the axis back to it, turned", "a conic arc from the axis to a side, turned",
+       "a turned circle through its axis, above one plane and below another",
+       "a turned parabola through its axis, within a cylinder"].all fun name =>
        ((reasons.lookup name).bind fun (s, _) => refusal s).any fun r =>
          r.kind == .unsupported && r.surfs.length == 1 && r.surfs.all (· matches .spun ..))]
 
