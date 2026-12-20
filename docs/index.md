@@ -314,6 +314,12 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   comparisons with a number or between two roots, are correct. This uses Tarski's generalization of
   **Sturm's theorem**, proved in `Proofs/Sturm.lean`. `lostIn_spec`, `signs_spec`: signs read from rational enclosures
   where they are decided, and exactly only where they are not, are the same signs.
+* `Alg.add_spec`, `mul_spec`, `neg_spec`, `inv_spec`, `addSurd_spec`, `mulSurd_spec`: the sum, product, negative and
+  reciprocal of such roots, and their sum and product with an exact number, are those of the real numbers; a
+  reciprocal is given only for a root that is not zero. The polynomial of a sum or product vanishes there because the
+  kernel checks it in the ring of polynomials modulo the two polynomials (`annihilator_spec`); how it is found is not
+  part of the proof, nor that it is always found. `sqrtOf_two_three`: for √2 and √3 the kernel gives a sum, a product
+  and a reciprocal.
 * `meetsLine_spec`, `meetsRound_spec`, `meetsBow_spec`: every intersection point of a line, circle, ellipse, parabola or
   branch of a hyperbola with a surface of any kind is found exactly once, and no other point is returned.
 * `wall_spec`, `onCube_spec`: a point lies on a wall along a cubic exactly where the cubic passes, and not wherever the
