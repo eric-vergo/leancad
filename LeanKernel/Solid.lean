@@ -352,10 +352,19 @@ def halvesBounded (rows : List (P3 × Surd)) : Bool :=
     (l.any fun (n, d) => (c n).sign = 0 && d.sign < 0) ||
       (l.any fun (n, _) => (c n).sign > 0) && l.any fun (n, _) => (c n).sign < 0
 
-/-- `feasible rows` holds when some point is in all of the half-spaces `n · x ≤ d` of `rows`: when no half-space with
-no coefficient and a negative bound is left after the three coordinates are eliminated (`eliminate`). -/
+/-- `feasible rows` holds when some point is in all of the half-spaces `n · x ≤ d` of `rows`: when, after the first two
+coordinates are eliminated (`eliminate`), no half-space with no coefficient for the third has a negative bound, and the
+least bound from above on the third is not below the greatest bound from below. That comparison is what eliminating
+the third would give, without the product of the rows above and below that it would make. -/
 def feasible (rows : List (P3 × Surd)) : Bool :=
-  (eliminate V3.z (eliminate V3.y (eliminate V3.x rows))).all fun (_, d) => d.sign ≥ 0
+  let l := eliminate V3.y (eliminate V3.x rows)
+  let up := l.filterMap fun (n, d) => if n.z.sign > 0 then some (d / n.z) else none
+  let down := l.filterMap fun (n, d) => if n.z.sign < 0 then some (d / n.z) else none
+  let least := up.foldl (fun x y => if y.lt x then y else x) <$> up.head?
+  let greatest := down.foldl (fun x y => if x.lt y then y else x) <$> down.head?
+  (l.all fun (n, d) => n.z.sign ≠ 0 || d.sign ≥ 0) && match least, greatest with
+    | some hi, some lo => (hi - lo).sign ≥ 0
+    | _, _ => true
 
 /-- `boundedAbove f rows` holds when `f · x` is bounded above on the points in all of the half-spaces `n · x ≤ d` of
 `rows`: when there are none, or when no direction `r` that all of them keep (`n · r ≤ 0`) has `f · r` above zero.
