@@ -345,9 +345,21 @@ def bowlOpen : Solid := planesOnly [(0, 0, -1, 0), (2, 0, -1, 1), (-2, 0, -1, 1)
 /-- The octant `x, y, z ≥ 0`. -/
 def octantOpen : Solid := planesOnly [(-1, 0, 0, 0), (0, -1, 0, 0), (0, 0, -1, 0)]
 
+/-- The unit square `[1, 2] × {0} × [0, 1]` in the plane `y = 0`, with its box, and the square
+`{1} × [0, 1] × [0, 1]`. -/
+def flatSquare : Solid := prim ((planesOnly [(1, 0, 0, 2), (-1, 0, 0, -1), (0, 1, 0, 0), (0, -1, 0, 0), (0, 0, 1, 1),
+  (0, 0, -1, 0)]).surfsOf.map (·, false)) (some ⟨(1, 0, 0), (2, 0, 1)⟩)
+def flatSquare' : Solid := prim ((planesOnly [(1, 0, 0, 1), (-1, 0, 0, -1), (0, 1, 0, 1), (0, -1, 0, 0), (0, 0, 1, 1),
+  (0, 0, -1, 0)]).surfsOf.map (·, false)) (some ⟨(1, 0, 0), (1, 1, 1)⟩)
+
 /-- A cylinder cut by two planes, in a part with no box. -/
 def cappedBare : Solid :=
   prim [(.cyl (at_ 0 0 0) (at_ 0 0 1) 1, false), (.plane (at_ 0 0 1) 1, false), (.plane (at_ 0 0 (-1)) 0, false)] none
+
+/-- A flat triangle in the plane `y = 0` with an edge on the `z` axis, with its box. -/
+def flatTriangle : Solid :=
+  prim ((planesOnly [(0, 1, 0, 0), (0, -1, 0, 0), (-1, 0, 0, 0), (0, 0, -1, 0), (1, 0, 1, 1)]).surfsOf.map (·, false))
+    (some ⟨(0, 0, 0), (1, 0, 1)⟩)
 
 /-- Volumes worked out by hand. -/
 def handChecks : List (String × Res Solid × Val) :=
@@ -606,7 +618,14 @@ def handChecks : List (String × Res Solid × Val) :=
    ("a ball in a part with no box", .ok (prim [(.sphere (at_ 0 0 0) 1, false)] none), n (4 / 3) * π),
    ("a block under two roofs that meet in a valley", .ok valley, n (5000 / 3)),
    ("a block under two roofs that meet in a valley, its corner cut off",
-     .ok (valley ∩ halfSpace (at_ (-1) (-1) 0) (-1)), n (19909 / 12))]
+     .ok (valley ∩ halfSpace (at_ (-1) (-1) 0) (-1)), n (19909 / 12)),
+   -- A flat part turned sweeps a solid: the square, from 1 to 2 out, sweeps a quarter or a half of a ring of area 3π.
+   ("a square turned a quarter about an axis in its plane", flatSquare.turn (at_ 0 0 0) (at_ 0 0 1) (1, 0) (0, 1),
+     n (3 / 4) * π),
+   ("a square turned a half about an axis in its plane", flatSquare.turn (at_ 0 0 0) (at_ 0 0 1) (1, 0) (-1, 0),
+     n (3 / 2) * π),
+   ("a square turned a quarter about an axis parallel to it, a unit away",
+     flatSquare'.turn (at_ 0 0 0) (at_ 0 0 1) (1, 0) (0, 1), n (1 / 4) * π)]
 
 /-! ### How exact the measures are -/
 
@@ -732,7 +751,9 @@ def refusals : List (String × Res Solid) :=
    ("a bowl of half-spaces without end, turned a quarter", bowlOpen.turn (at_ 10 0 0) (at_ 0 0 1) (1, 0) (0, 1)),
    ("an octant slid", octantOpen.slid (at_ 1 1 1)),
    ("an octant turned whole", octantOpen.spin (at_ 10 0 0) (at_ 0 0 1)),
-   ("an octant turned a quarter", octantOpen.turn (at_ 10 0 0) (at_ 0 0 1) (1, 0) (0, 1))]
+   ("an octant turned a quarter", octantOpen.turn (at_ 10 0 0) (at_ 0 0 1) (1, 0) (0, 1)),
+   ("a flat triangle with an edge on the axis, turned a quarter",
+     flatTriangle.turn (at_ 0 0 0) (at_ 0 0 1) (1, 0) (0, 1))]
 
 /-- Inputs that are not valid solids, each refused by a check of its own. Each must be refused, and the reason must
 contain the words given, so that it is that check which refuses it. -/

@@ -735,5 +735,5 @@ the sentence alone, so a refusal caught that way and thrown again is `unclassifi
   STEP files and each operation that reads a recipe's boundary; the parts the kernel builds for itself within an
   operation are built without the test (`Brep.makeUnbounded`).
 * A part of planes without end slid (`slid`), turned whole (`spin`) or turned part of the way (`turn`), as
-  `unclosed`, about its planes.
+  `unclosed`, about its planes. A flat part, such as a square, is turned as a solid part is: it sweeps a solid.
 
