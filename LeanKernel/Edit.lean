@@ -914,7 +914,9 @@ the face is deleted, and the faces next to it are extended until they meet.
 The remaining faces determine which side of the remaining surfaces is solid. Immediately inside each face is solid,
 and immediately outside is not. A region of space next to no face is taken to be outside. The result must be bounded
 by the remaining faces, each with the solid on the same side as before, and by no others. Otherwise it is
-refused. Each face of the result carries the tags of the face of `s` it came from. -/
+refused. Each part of the result carries the tags that every face of `s` it is bounded by carries, so a part whose
+faces carry different tags keeps only those they share; the result without its notes is that of `s` without its
+notes. -/
 def edited (s : Solid) (change : Surf → Res (Option Surf)) : Res Solid := do
   let b ← Brep.make s
   -- We use the faces' own surfaces. Where those do not separate the solid's parts, we use all the
@@ -986,19 +988,10 @@ where editedBy (b : Brep) (change : Surf → Res (Option Surf)) (all : Bool) (na
       if looks side.1 side.2 || outs.any (holds more) then part else more
     if acc.any (holds · part) then acc else part :: acc.filter (!holds part ·)
   let parts ← cells.mapM fun l => do
-    let sides := l.filterMap fun (i, within) => ((changed[i]?).join).map fun s => (s, !within, b.tagsOn named i)
-    let part ← boxed (sides.map fun (s, flip, _) => (s, flip))
-    -- Each face keeps the tags of the face it came from. Where the sides carry different tags, the part is the
-    -- intersection of one part for each, with the same points and box, so that each note is around its own sides.
-    let groups := sides.foldl (fun acc (_, _, t) => if acc.contains t then acc else acc ++ [t]) ([] : List (List String))
-    match part, groups with
-    | _, [] => return part
-    | _, [t] => return part.withTags t
-    | prim _ box, g :: more =>
-      let of := fun (t : List String) =>
-        (prim ((sides.filter (·.2.2 == t)).map fun (s, flip, _) => (s, flip)) box).withTags t
-      return more.foldl (fun acc t => acc ∩ of t) (of g)
-    | _, _ => return part
+    let sides := l.filterMap fun (i, within) => ((changed[i]?).join).map fun s => ((s, !within), b.tagsOn named i)
+    -- A note names every surface of what it is around, so a part keeps the tags that all its sides carry: it is the
+    -- one part it is without tags, and other operations take it as they take that part.
+    return (← boxed (sides.map (·.1))).withTags (sharedOf (sides.map (·.2)))
   if parts.isEmpty then refuse .invalid "no face is left"
   return unions parts
 

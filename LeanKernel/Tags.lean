@@ -8,8 +8,10 @@ carries the tags of every part of the recipe that has its surface, so a surface 
 parts carries both names. An edge is named by its faces, and by its place among the edges between the same faces.
 
 Tags are read from the recipe after its boundary is built, and nothing that builds it reads them: a tag changes no
-point, no measure and no count. Each face is matched to the recipe's surfaces by `Surf.same`, since the boundary's
-surfaces are those of the recipe scaled and scaled back, which may be written differently.
+point, no measure, no count and no refusal. An operation that carries tags onto what it makes puts them in notes around
+whole parts, so that its result without its notes is what it gives for the recipe without tags. Each face is matched to
+the recipe's surfaces by `Surf.same`, since the boundary's surfaces are those of the recipe scaled and scaled back,
+which may be written differently.
 
 ## Main definitions
 

@@ -837,8 +837,17 @@ def bore (x : Int) (r : Surd) : Surf := .cyl (at_ x 3 0) (at_ 0 0 1) (r * r)
 /-- A block of two halves stacked, each tagged: the lower `low`, the upper `high`. -/
 def stacked : Solid := (b 0 0 0 2 2 1).tagged "low" ∪ (b 0 0 1 2 2 2).tagged "high"
 
-/-- Operations given a recipe with tagged parts. Each must give what it gives for the bare recipe: tags change no
-value. -/
+/-- Whether what an operation gave for a tagged recipe, `tagged`, is what it gave for the bare one, `bare`: the same
+report, or the same refusal, and without its notes the same recipe, so that a later operation takes it alike. -/
+def sameBare (bare tagged : Res Solid) : Bool :=
+  sameOutcome (bare.bind report) (tagged.bind report) &&
+    match bare, tagged with
+    | .ok s, .ok t => reprStr s.bare == reprStr t.bare
+    | .error _, .error _ => true
+    | _, _ => false
+
+/-- Operations given a recipe with tagged parts. Each must give what it gives for the bare recipe (`sameBare`): tags
+change no value. -/
 def taggedOps : List (String × Solid × (Solid → Res Solid)) :=
   let top := fun (p : P3) => p.z == 2
   let rim := fun (p : P3) => p.z == 1 && ((p.x - 3) * (p.x - 3) + (p.y - 3) * (p.y - 3)) == 1
@@ -858,6 +867,29 @@ def taggedOps : List (String × Solid × (Solid → Res Solid)) :=
    ("wrapped", stacked, (·.wrapped (ratio 1 4) (facing (at_ 0 0 1) 2))),
    ("the rim of a plate's tagged hole, chamfered", holed 7 1,
      (·.bevelled rim (fun _ => false) (.two (ratio 1 4) (ratio 1 4))))]
+
+/-- Operations on what `edited` gives for a recipe with tagged parts. Each must give what it gives for the bare
+recipe (`sameBare`): a part that `edited` builds from faces with different tags is the part it is without them. -/
+def editedThen : List (String × Solid × (Solid → Res Solid)) :=
+  let raise : Surf → Res (Option Surf) := fun t =>
+    if (t.same (.plane (at_ 0 0 1) 2)).isSome then pure (some (.plane (at_ 0 0 1) 3)) else pure (some t)
+  let inputs : List (String × Solid × (Surf → Res (Option Surf))) := [
+    ("two stacked halves, their top lifted", stacked, raise),
+    ("two stacked halves", stacked, fun t => pure (some t)),
+    ("a block less a tagged ball", (b 0 0 0 4 4 4).tagged "block" \ (Solid.ball (at_ 4 4 4) 2).tagged "ball",
+      fun t => pure (some t)),
+    ("a block and a cylinder tagged apart", (b 0 0 0 4 4 4).tagged "block" ∩ (c 2 2 (-1) 2 2 5 2).tagged "rod",
+      fun t => pure (some t)),
+    ("a block tagged once, its top lifted", (b 0 0 0 2 2 2).tagged "block", raise)]
+  let ops : List (String × (Solid → Res Solid)) := [
+    ("offset out with sharp edges", (·.sharply (ratio 1 4) fun _ => false)),
+    ("offset in with sharp edges", (·.sharply (ratio (-1) 4) fun _ => false)),
+    ("shelled", (·.shell (ratio 1 4) fun _ => false)),
+    ("drafted", (·.drafted (fun t => (t.same (.plane (at_ 1 0 0) 2)).isSome) (at_ 0 0 1) 0 (ratio 4 5) (ratio 3 5))),
+    ("grown", (·.grown (ratio 1 4))),
+    ("shrunk", (·.shrunk (ratio 1 4)))]
+  inputs.flatMap fun (name, s, change) => ops.map fun (op, f) =>
+    (s!"{name}, edited, then {op}", s, fun s => do f (← s.edited change))
 
 def tagChecks : List (String × Bool) :=
   let plate := List.replicate 6 ("plane", true, ["plate"])
@@ -896,14 +928,12 @@ def tagChecks : List (String × Bool) :=
        (fun _ => false) (.two (ratio 1 4) (ratio 1 4))).toOption.any fun s =>
          tagsOnSurf s (bore 3 1) == some [["left"]] && tagsOnSurf s (.plane (at_ 0 0 1) 1) == some [["plate"]] &&
            (faceNames s).any fun l => l.any (·.1 == "cone") && l.all fun (k, _, t) => k != "cone" || t.isEmpty),
-   ("a face of an edited plate keeps its name, moved or not",
-     ((holed 7 1).edited lift).toOption.any fun s =>
-       tagsOnSurf s (.plane (at_ 0 0 1) 2) == some [["plate"]] && tagsOnSurf s (bore 3 1) == some [["left"]] &&
-         tagsOnSurf s (bore 7 1) == some [["right"]]),
-   ("and the stacked halves keep theirs, edited",
-     (stacked.edited fun t => pure (some t)).toOption.any fun s =>
-       tagsOnSurf s (.plane (at_ 0 0 1) 2) == some [["high"]] && tagsOnSurf s (.plane (at_ 0 0 (-1)) 0) == some [["low"]] &&
-         tagsOnSurf s (.plane (at_ 1 0 0) 2) == some [["low", "high"]]),
+   ("a plate edited keeps on every face the names that all its faces carry",
+     (((holed 7 1).tagged "part").edited lift).toOption.any fun s =>
+       (faceNames s).any fun l => l.length == 8 && l.all (·.2.2 == ["part"])),
+   ("and the stacked halves, whose faces carry no name in common, keep none",
+     ((stacked.edited fun t => pure (some t)).toOption.bind faceNames).any fun l =>
+       l.length == 6 && l.all (·.2.2.isEmpty)),
    ("a grown block's faces, edges and corners carry its name",
      ((cube.grown (ratio 1 4)).toOption.bind faceNames).any fun l => l.length == 26 && l.all (·.2.2 == ["cube"])),
    ("a block turned whole from two parts that carry one tag keeps it",
@@ -1099,7 +1129,7 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED {name}"
   say s!"{noted.length} recipes with notes on them, {noteChecks.length} checks of notes{← took}"
-  let ops := taggedOps.map fun (name, s, f) => (name, Task.spawn fun _ => sameOutcome ((f s.bare).bind report) ((f s).bind report))
+  let ops := (taggedOps ++ editedThen).map fun (name, s, f) => (name, Task.spawn fun _ => sameBare (f s.bare) (f s))
   for (name, ok) in ops do
     if !ok.get then
       failed := failed + 1

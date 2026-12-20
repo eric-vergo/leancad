@@ -173,11 +173,14 @@ def part := plate.tagged "plate" \ bore.tagged "bore"
 * `b.edgeTags s` names each edge by its faces, as `faceTags` gives them, and by how many edges before it in
   `Brep.edges` bound the same faces. Along one curve the edges come in the curve's order, decided exactly.
 * Faces that an operation makes carry tags too, and only where there are some, so a recipe without tags is built as
-  before. A chamfer's, a blend's or a round's face carries the tags that both faces of its edge carry, and what a
-  ball leaves at a vertex those that every face there carries. An offset piece carries the tags of its face, or those
-  that every face at its edge or vertex carries. `edited` gives each face of its result the tags of the face it came
-  from. A part that an operation adds keeps only those of its tags that each of its surfaces already carries in the
-  input (`Solid.withTagsIn`), so no face of the input gains a name; a new face may then carry fewer tags.
+  before. A chamfer's, a blend's or a round's face carries the tags that both faces of its edge carry, and what a ball
+  leaves at a vertex those that every face there carries. An offset piece carries the tags of its face, or those that
+  every face at its edge or vertex carries. Each part that `edited` builds from faces carries the tags that all its
+  faces carry, and a tag on only some of them is dropped, since a note names every surface of its part. A part that an
+  operation adds keeps only those of its tags that each of its surfaces already carries in the input
+  (`Solid.withTagsIn`), so no face of the input gains a name; a new face may then carry fewer tags. Without its notes,
+  what an operation gives for a tagged recipe is what it gives for the recipe without tags, so a later operation takes
+  it alike.
 * `r.tagsIn s` gives the tags of each surface a refusal `r` of `Brep.make s` is about.
 * A tag is the user's text. The kernel neither checks nor escapes it: a line break or a right-to-left override passes
   through as written, and a reader that shows a tag must treat it as untrusted.
