@@ -50,8 +50,9 @@ form of the area statement that is refuted is the one with no condition but fit 
 * `LeanKernel.Refuted.volume_needs_boxed`: `Spec.volume` is false without the condition that the
   recipe is inside its boxes.
 * `LeanKernel.Refuted.half_refused`: the kernel refuses a half-space, which has no end.
-* `LeanKernel.Refuted.outside_eq`, `LeanKernel.Refuted.outside_refused`: `Solid.boxed` gives the
-  outside of a ball no box, and the kernel refuses it, as it has no end.
+* `LeanKernel.Refuted.outside_eq`, `LeanKernel.Refuted.outside_boxed`,
+  `LeanKernel.Refuted.outside_refused`: `Solid.boxed` gives the outside of a ball no box, so it is
+  inside its boxes, and the kernel refuses it, as it has no end.
 * `LeanKernel.Refuted.skewEgg_refused`, `LeanKernel.Refuted.skewEgg_not_proper`,
   `LeanKernel.Refuted.skewEgg_volume_ge`: the kernel refuses an ellipsoid that is not proper, and
   its volume is at least 5.
