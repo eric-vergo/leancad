@@ -198,6 +198,7 @@ theorem Solid.frontier_points_subset : ∀ {s : Solid}, s.Tame → frontier s.po
     rw [frontier_compl]
     exact hb
   | .refused _, _ => by simp [Solid.points]
+  | .note _ s, h => Solid.frontier_points_subset (s := s) h
 
 /-- The points on the surfaces of a tame recipe are a closed set. -/
 theorem Solid.Tame.isClosed_seams {s : Solid} (h : s.Tame) : IsClosed s.seams :=

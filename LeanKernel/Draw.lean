@@ -93,6 +93,7 @@ def Sight.of (right up : F3) : Solid → Res Sight
   | .inter a b => do return .inter (← of right up a) (← of right up b)
   | .diff a b => do return .diff (← of right up a) (← of right up b)
   | .refused why => .error why
+  | .note _ s => of right up s
 
 /-- A polynomial in the parameter along a line, with its coefficients from the constant term up. -/
 structure Along where

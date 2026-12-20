@@ -121,6 +121,7 @@ theorem Spec.pointTest_holds : Spec.pointTest := by
   | refused why =>
     intro _
     simp [Solid.holds, Solid.points]
+  | note n s ih => exact ih hs
 
 /-- On a surface of which a recipe takes the outside, the kernel's test and the point set differ:
 the test keeps the origin for the outside of the plane `x = 0`, and the point set leaves it out. -/
@@ -142,6 +143,13 @@ theorem Solid.exists_holds_notMem_points :
 
 /-! ### Reports -/
 
+/-- A recipe without its notes has the same reason against it as the recipe. -/
+theorem Solid.no_bare (s : Solid) : s.bare.no = s.no := by
+  induction s with
+  | prim | refused => rfl
+  | union a b iha ihb | inter a b iha ihb | diff a b iha ihb => simp only [Solid.bare, Solid.no, iha, ihb]
+  | note n s ih => exact ih
+
 /-- Where the kernel gives a report for a recipe, `Solid.no` gives no reason against it, so the
 recipe has no refused part. -/
 theorem Solid.no_eq_none_of_report {s : Solid} {r : Report} (h : s.report = .ok r) :
@@ -150,7 +158,8 @@ theorem Solid.no_eq_none_of_report {s : Solid} {r : Report} (h : s.report = .ok 
   | none => rfl
   | some why =>
     have : s.report = .error why := by
-      simp [Solid.report, Brep.make, e, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
+      simp [Solid.report, Brep.make, Brep.makeScaled, Solid.no_bare, e, bind, Except.bind, throwThe,
+        MonadExceptOf.throw]
     rw [this] at h
     cases h
 

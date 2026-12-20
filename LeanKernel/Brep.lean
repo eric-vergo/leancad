@@ -53,7 +53,8 @@ structure Brep where
   /-- How the boundary was found from the recipe. It is `approximate` where floating point decided any part of it: where
   a curve was traced, whether or not any of it became an edge, where a vertex that no root gives was placed at a nearby
   rational off one of its surfaces, and where vertices were moved to others by their distance (`settled`,
-  `Edge.tips`). It does not cover how the numbers of the recipe were found, as by `degrees`. -/
+  `Edge.tips`). It is no more exact than the mark of any note in the recipe (`Solid.exactness`). It does not cover how
+  the numbers of the recipe were found where no note says so, as by `degrees`. -/
   exactness : Exactness
 deriving Repr, Inhabited
 
@@ -894,12 +895,13 @@ def binade (size : Rat) : Rat :=
   let k : Rat := (2 : Rat) ^ e
   if size < k then k / 2 else k
 
-/-- `make s` is the boundary of the recipe `s`, or the reason this kernel does not build it.
+/-- `makeScaled s` is the boundary of the recipe `s`, or the reason this kernel does not build it, with the exactness
+of how it was found.
 
 We build it at one fixed size, whatever its own, by scaling by a power of two, which is exact, and then scale it
 back. So what is decided in floating point is decided relative to the size of the solid, and a scaled copy of a solid
 gives the same solid. -/
-def make (s : Solid) : Res Brep := do
+def makeScaled (s : Solid) : Res Brep := do
   if let some why := s.no then throwThe Refusal why
   let b :: more := s.boxes | makeAs s
   let b := more.foldl Box.join b
@@ -924,6 +926,13 @@ def make (s : Solid) : Res Brep := do
     ← b.edges.mapM fun e => do
       return { e with curve := ← curve e.curve, tips := e.tips.map fun (p, q) => (up p, up q) },
     b.whole, b.exactness⟩
+
+/-- `make s` is the boundary of the recipe `s`, or the reason this kernel does not build it. The notes in `s` change
+nothing but its exactness, which is the least of how it was found (`makeScaled`) and of the mark of every note in `s`
+(`Solid.exactness`). -/
+def make (s : Solid) : Res Brep := do
+  let b ← makeScaled s.bare
+  return { b with exactness := b.exactness.min s.exactness }
 
 /-- `b.closed` is whether every edge of `b` has as many faces on one side as on the other. -/
 def closed (b : Brep) : Bool :=
