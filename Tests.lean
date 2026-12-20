@@ -723,7 +723,11 @@ def handChecks : List (String × Res Solid × Val) :=
    -- Quadrics that open, cut across their axis, have an end. `edited` and `boxed` give them no box.
    ("a paraboloid with its top moved down, edited", (quadric 0 1 0 0 2).edited (moveTop 1), n (1 / 2) * π),
    ("a hyperboloid with its top moved down, edited", (quadric 1 0 1 (-1) 1).edited (moveTop 0), n (4 / 3) * π),
-   ("a paraboloid below z = 1, boxed", paraboloidBoxed, n (1 / 2) * π)]
+   ("a paraboloid below z = 1, boxed", paraboloidBoxed, n (1 / 2) * π),
+   ("the unit ball grown by a half as a spheroid's parallel, with a box given",
+     .ok (prim [(.husk (at_ 0 0 0) (at_ 1 0 0) (at_ 0 1 0) (at_ 0 0 1) false (1 / 2), false)]
+       (some ⟨(-2, -2, -2), (2, 2, 2)⟩)),
+     n (9 / 2) * π)]
 
 /-! ### How exact the measures are -/
 
