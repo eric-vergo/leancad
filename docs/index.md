@@ -347,7 +347,8 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   kernel, evaluated inside the proof checker, equals the Lebesgue measure of the recipe's point set.
 * `points_note`, `holds_note`, `Brep.make_note`, `report_note`: a note changes no point of a recipe and nothing the
   kernel reads from its points, and it changes the boundary and the report only in their mark, which becomes the lesser
-  of theirs and the note's. `exactness_le_of_report`: a report is no more exact than any note in its recipe.
+  of theirs and the note's. `exactness_le_of_report`, `report_le_of_mem`: a report is no more exact than the least mark
+  of its recipe, and so than any note on any part of it (`Solid.notes`).
 
 The following are not proved: that the kernel never uses a rounded root (some roots are stored as nearby rationals);
 where surfaces intersect and what meets them; trimming and measurement in general; any area; and the STEP writer, which

@@ -20,11 +20,12 @@ the report change only in their mark, which is the least of how the boundary was
 * `LeanKernel.Spec.noteMake`: a note changes the boundary and the report in their mark alone (`Brep.make_note`,
   `Solid.report_note`).
 * `LeanKernel.Spec.noteExact`: a note whose mark is `exact`, such as one that only gives tags, changes neither.
-* `LeanKernel.Spec.reportMark`: a report is no more exact than the least mark of its recipe (`Solid.exactness`).
+* `LeanKernel.Spec.reportMark`: a report is no more exact than the least mark of its recipe, `Solid.exactness`
+  (`Solid.exactness_le_of_report`).
 * `LeanKernel.Spec.reportNoteMarks`: a report is no more exact than any note in its recipe, on any part of it
-  (`Solid.notes`).
+  (`Solid.exactness_le_of_mem`, `Solid.report_le_of_mem`).
 
-Each statement but `Spec.reportMark` and `Spec.reportNoteMarks` is proved here, as `Spec.notePoints_holds` and so on.
+Each statement is proved here, as `Spec.notePoints_holds` and so on.
 
 ## Tags
 
@@ -243,5 +244,28 @@ theorem Solid.exactness_le_of_report {s : Solid} {r : Report} (h : s.report = .o
     change Brep.measure { b with exactness := b.exactness.min s.exactness } = .ok r at h
     rw [Brep.exactness_of_measure h]
     exact Exactness.min_le_right _ _
+
+theorem Spec.reportMark_holds : Spec.reportMark := fun _ _ h => Solid.exactness_le_of_report h
+
+/-- The least mark of a recipe is no more exact than any note in it. -/
+theorem Solid.exactness_le_of_mem {s : Solid} {n : Note} (h : n ∈ s.notes) : s.exactness ≤ n.mark := by
+  induction s with
+  | prim => cases h
+  | refused => cases h
+  | union a b iha ihb | inter a b iha ihb | diff a b iha ihb =>
+    rcases List.mem_append.mp h with h | h
+    · exact Exactness.le_trans (Exactness.min_le_left _ _) (iha h)
+    · exact Exactness.le_trans (Exactness.min_le_right _ _) (ihb h)
+  | note m s ih =>
+    rcases List.mem_cons.mp h with rfl | h
+    · exact Exactness.min_le_left _ _
+    · exact Exactness.le_trans (Exactness.min_le_right _ _) (ih h)
+
+/-- A report is no more exact than any note in its recipe. -/
+theorem Solid.report_le_of_mem {s : Solid} {r : Report} {n : Note} (h : s.report = .ok r) (hn : n ∈ s.notes) :
+    r.exactness ≤ n.mark :=
+  Exactness.le_trans (exactness_le_of_report h) (exactness_le_of_mem hn)
+
+theorem Spec.reportNoteMarks_holds : Spec.reportNoteMarks := fun _ _ _ h hn => Solid.report_le_of_mem h hn
 
 end LeanKernel
