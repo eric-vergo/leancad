@@ -1008,11 +1008,13 @@ def Surf.out (s : Surf) (t : Surd) : Res (Option Surf) := do
     return some (← Surf.huskOut c u v w long 0 t)
 
 /-- `b.extent` is a box containing everything the boundary `b` bounds, where one can be determined. It contains the
-edges, and those faces that may extend past their edges. A planar face, or one on a cylinder, a cone or a slope round an
-ellipse, is swept by straight lines from edge to edge, or to the cone's apex. A round along an ellipse lies within the
-width of the ball that rolls along it of the ellipse, so it gets the box of the ellipse grown by that width. This holds
-where every face ends at its edges: the boundary of a part without end can have faces that go on past them, and a box
-that misses most of the part, so `Solid.boxed` asks its sides to show an end first. -/
+edges, and those faces that may extend past their edges. A planar face, or one on a cylinder or a cone, is swept by
+straight lines from edge to edge, or to the cone's apex. A face on a slope round an ellipse is too where it ends above
+and below; one that runs up to the ridge where the slope's lines meet can reach past its edges, and is not measured. A
+round along an ellipse lies no further from the ellipse than the width of the ball that rolls along it, so it gets the
+box of the ellipse grown by that width. This holds where every face ends at its edges: the boundary of a part without
+end can have faces that go on past them, and a box that misses most of the part, so `Solid.boxed` asks its sides to
+show an end first. -/
 def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
   let edges ← b.edges.mapM fun e => match e.ends, e.curve with
     | some _, .line .. => some ((e.corners.map Box.point).foldl Box.join (Box.point (e.corners.headD (vec 0 0 0))))
