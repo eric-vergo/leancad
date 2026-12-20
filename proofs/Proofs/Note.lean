@@ -1,3 +1,4 @@
+import LeanKernel.Draw
 import Proofs.Space
 
 /-!
@@ -17,6 +18,7 @@ the report change only in their mark, which is the least of how the boundary was
   (`Solid.points_note`, `Solid.body_note`, `Solid.regular_note`).
 * `LeanKernel.Spec.noteSeen`: the kernel's queries and the conditions on a recipe see through a note (`Solid.no_note`,
   `Solid.holds_note`, `Solid.fit_note` and the others below).
+* `LeanKernel.Spec.noteDrawn`: a note changes neither the picture of a recipe nor the bounds on its volume.
 * `LeanKernel.Spec.noteMake`: a note changes the boundary and the report in their mark alone (`Brep.make_note`,
   `Solid.report_note`).
 * `LeanKernel.Spec.noteExact`: a note whose mark is `exact`, such as one that only gives tags, changes neither.
@@ -25,7 +27,7 @@ the report change only in their mark, which is the least of how the boundary was
 * `LeanKernel.Spec.reportNoteMarks`: a report is no more exact than any note in its recipe, on any part of it
   (`Solid.exactness_le_of_mem`, `Solid.report_le_of_mem`).
 
-Each statement is proved here, as `Spec.notePoints_holds` and so on.
+Each statement but `Spec.noteDrawn` is proved here, as `Spec.notePoints_holds` and so on.
 
 ## Tags
 
@@ -66,6 +68,13 @@ def noteSeen : Prop := ∀ (n : Note) (s : Solid) (p : P3),
   (Solid.note n s).no = s.no ∧ (Solid.note n s).surfsOf = s.surfsOf ∧ (Solid.note n s).extent = s.extent ∧
   (Solid.note n s).boxes = s.boxes ∧ (Solid.note n s).holds p = s.holds p ∧ ((Solid.note n s).Boxed ↔ s.Boxed) ∧
   ((Solid.note n s).Fit ↔ s.Fit) ∧ ((Solid.note n s).Proper ↔ s.Proper) ∧ ((Solid.note n s).Tame ↔ s.Tame)
+
+/-- A note changes neither the picture of a recipe nor the bounds on its volume: the recipe `s` with the note `n` on it
+is drawn as `s` is, along any way and at any size (`Solid.picture`), and gets the bounds on its volume that `s` gets,
+at any depth (`Solid.volumeBetween`), or none where `s` gets none. -/
+def noteDrawn : Prop := ∀ (n : Note) (s : Solid) (way : P3) (size depth : Nat),
+  (Solid.note n s).picture way size = s.picture way size ∧
+    (Solid.note n s).volumeBetween depth = s.volumeBetween depth
 
 /-- A note changes the boundary of a recipe and its report in their mark alone: the boundary of the recipe `s` with the
 note `n` on it is that of `s`, or the same refusal, with its mark no more exact than `n.mark`, and so is the report. -/
