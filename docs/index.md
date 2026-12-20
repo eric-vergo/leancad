@@ -171,7 +171,8 @@ def part := plate.tagged "plate" \ bore.tagged "bore"
 * A tag survives every change of the recipe that does not touch its part: a face is found by its surface, not by the
   position of its surface in the recipe.
 * `b.edgeTags s` names each edge by its faces, as `faceTags` gives them, and by how many edges before it in
-  `Brep.edges` bound the same faces. Along one curve the edges come in the curve's order, decided exactly.
+  `Brep.edges` bound the same faces. Along a line or a conic the edges come in the curve's order, decided exactly;
+  along a traced curve they come in the order of its parameters, which are found in floating point.
 * Faces that an operation makes carry tags too, and only where there are some, so a recipe without tags is built as
   before. A chamfer's, a blend's or a round's face carries the tags that both faces of its edge carry, and what a ball
   leaves at a vertex those that every face there carries. An offset piece carries the tags of its face, or those that

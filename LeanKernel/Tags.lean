@@ -61,8 +61,9 @@ def faceTags (b : Brep) (s : Solid) : List FaceTags :=
   b.faceSides.map fun (i, out) => ⟨i, out, tags[i]?.getD []⟩
 
 /-- `b.edgeTags s` is each edge of the boundary `b` of the recipe `s`, in the order of `Brep.edges`, named by its faces
-with their tags, and by how many edges before it bound the same faces. Within one curve, edges come in the order of
-the curve, decided exactly; between curves, in the order of the pairs of surfaces they lie on. -/
+with their tags, and by how many edges before it bound the same faces. Along a line or a conic, edges come in the
+order of the curve, decided exactly; along a traced curve, in the order of its parameters, which are found in floating
+point. Between curves, they come in the order of the pairs of surfaces they lie on. -/
 def edgeTags (b : Brep) (s : Solid) : List EdgeTags :=
   let named := s.surfTags
   let tags := b.surfs.map (·.tagsIn named)
