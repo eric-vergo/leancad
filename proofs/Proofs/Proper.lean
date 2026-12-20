@@ -11,8 +11,9 @@ In this file we state that every surface of a solid the kernel accepts is proper
 of a surface of its kind, and its polynomial is not constant. So its polynomial has a point where its gradient is not
 zero, and it is zero on no open set. This does not make its zero set a surface: that of a proper turned cubic can still
 be empty, a line, or a surface its polynomial only touches. A proper turned conic has a point off its axis where its
-polynomial is zero and its gradient is not (`Conic.proper`); that is stated (`Spec.spunSurface`) and not yet proved. A recipe with a surface that is
-not proper, such as a plane with no normal or a cylinder of no radius, is refused (`Solid.no`).
+polynomial is zero and its gradient is not (`Conic.proper`); that is stated (`Spec.spunSurface`) and not yet
+proved. A recipe with a surface that is not proper, such as a plane with no normal or a cylinder of no radius, is
+refused (`Solid.no`).
 
 The kernel checks a surface's numbers, and that its polynomial varies along one of a few lines (`Surf.varies`). Along a
 line its polynomial is a polynomial in one variable, computed exactly, and one of positive degree takes two values.
