@@ -764,7 +764,9 @@ def wholeAt (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) : Res (Option
           if den.isZero || rho.sign ≤ 0 then none else
             some (c + a.smul (h + m * rho) + (u.smul (3 / 5) + w.smul (4 / 5)).smul rho)
         match points.findSome? fun p => faceAt rule surfs.length i fun j => ((surfs[j]?).map fun t => told (t.side p)).join with
-        | some _ => refuse .unsupported "a turned conic's face that reaches its axis is not measured" [.surf s]
+        -- A surface with no edges is all on the boundary or none of it.
+        | some none => return none
+        | some (some _) => refuse .unsupported "a turned conic's face that reaches its axis is not measured" [.surf s]
         | none => if points.isEmpty then return none else throw s!"no clear point found on a {s.kind}"
       -- Only a revolved ellipse has no edges otherwise. We sample it around its profile.
       if (4 * q.xx * q.yy - q.xy * q.xy).sign ≤ 0 then pure [] else

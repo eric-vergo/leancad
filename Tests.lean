@@ -546,7 +546,13 @@ def handChecks : List (String × Res Solid × Val) :=
      n (4 / 3) * π + Val.ofSurd (ratio 16 81 * root 3) * π * π),
    ("a conic arc off the axis between sides from the axis, turned",
      revolvePath (p 0 (-1)) [.to (p 1 (-1)), .bend (p 2 0) (ratio 1 4) (p 1 1), .to (p 0 1), .to (p 0 (-1))],
-     n 2 * π + Val.ofSurd (ratio 16 81 * root 3) * π * π)]
+     n 2 * π + Val.ofSurd (ratio 16 81 * root 3) * π * π),
+   -- A turned circle through its axis, and a block that stays clear of it, or within it.
+   ("a block less a turned circle through its axis that it does not meet",
+     .ok (b 10 10 10 11 11 11 \ prim [(.spun (vec 0 0 0) (vec 0 0 1) ⟨1, 0, 1, -1, 0, -1⟩, false)] none), n 1),
+   ("a block within a turned circle through its axis, and that turned circle",
+     .ok (block (vec 0 0 0) (vec (ratio 1 4) (ratio 1 4) (ratio 1 4)) ∩
+       prim [(.spun (vec 0 0 0) (vec 0 0 1) ⟨1, 0, 1, -1, 0, -1⟩, false)] none), n (1 / 64))]
 
 /-! ### How exact the measures are -/
 
