@@ -1137,8 +1137,9 @@ def kindChecks : List (String × Bool) :=
    ("a recipe with a surface that is not proper has no bounds on its volume, though it has a box",
      let flawed := b 0 0 0 1 1 1 ∩ prim [(.plane (at_ 0 0 0) 1, false)] none
      flawed.volumeBetween 4 == none && (flawed.volumeBetweenUnchecked 4).isSome),
-   ("where a ball and a torus cross is not measured, and the refusal is about the ball and the torus",
-     (refusal crossed).any fun r => r.surfs.any (· matches .sphere ..) && r.surfs.any (· matches .torus ..)),
+   ("where a bar and a torus cross aslant is not measured, and the refusal is about the bar and the torus",
+     let pair : Res Solid := .ok (Solid.cylinder (at_ (-1) (-4) 1) (at_ 0 6 1) 3 ∪ ring (at_ (-2) 2 1) (at_ 0 1 0) 4 2)
+     (refusal pair).any fun r => r.surfs.any (· matches .cyl ..) && r.surfs.any (· matches .torus ..)),
    ("an elliptic cylinder's parallel and a rod along it are refused about a cylinder of the recipe",
      match refusals.lookup "an elliptic cylinder's parallel and a rod along it" with
      | some s => (refusal s).any fun r => r.surfs.any (· matches .cyl ..) && ofRecipe s r
