@@ -137,6 +137,30 @@ def besideF (c u w : F3) (s angle : Float) : F3 :=
   let n := u.smul (angle.cos / u.dot u) + w.smul (angle.sin / w.dot w)
   c + u.smul angle.cos + w.smul angle.sin + n.smul (s * F3.len u / F3.len n)
 
+/-- The angles from `p` to `q` along the higher root, counter-clockwise, or along the lower root when `high` is false,
+after halving the turn from one to the other `n` times, without `p`. -/
+def turnsTo (high : Bool) : Nat → Turn → Turn → Option (List Turn)
+  | 0, _, q => some [q]
+  | n + 1, p, q => do
+    let m ← if high then between p q else between q p
+    return (← turnsTo high n p m) ++ (← turnsTo high n m q)
+
+/-- `tubedArc s t a x y` is the piece of the curve `a` on the torus `s` and the surface `t` from the corner `x` to the
+next corner `y`, as an arc through its points at seventeen angles from one to the other, for drawing it and writing it
+out. Those points are exact; between them it is the arc's cubic. The tangent at each of them is half the difference of
+its neighbours, and at an end, the difference to the next. -/
+def tubedArc (s t : Surf) (a : Tubed) (x y : Curve.At) : Option Arc := do
+  let (.on cx sx r _, .on cy sy _ _) := (x, y) | none
+  let turns := (cx, sx) :: (← turnsTo r 4 (cx, sx) (cy, sy))
+  let p ← turns.mapM fun (c, s) => a.at c s r
+  let half := Surd.ofRat (1 / 2)
+  let ways := p.zipIdx.map fun (q, i) => match p[i - 1]?, p[i + 1]? with
+    | some b, some f => if i = 0 then f - q else (f - b).smul half
+    | none, some f => f - q
+    | some b, none => q - b
+    | none, none => vec 0 0 0
+  return ⟨s, t, p.zip ways⟩
+
 /-- Points along the coedge `c`, in its face's direction, up to its end. -/
 def Coedge.trail (c : Coedge) : List F3 :=
   let l : List F3 := match c.edge.curve, c.edge.ends with
@@ -144,6 +168,7 @@ def Coedge.trail (c : Coedge) : List F3 :=
     | .crossed _ _ al, some (x, y) => match al.floatPiece x y with
       | some on => (List.range 33).map fun i => on (i.toFloat / 32)
       | none => []
+    | .tubed s t a, some (x, y) => ((tubedArc s t a x y).map fun g => g.floats.toList.map (·.1)).getD []
     | .line p v, some (.t a, .t b) =>
       let (a, b) := (Surd.float a, Surd.float b)
       (List.range 33).map fun i => P3.float p + (P3.float v).smul (a + (b - a) * i.toFloat / 32)
@@ -501,7 +526,8 @@ def setOut (c : Coedge) (g : Arc) (p : P3) : Res P3 := do
 intersection curve goes from a vertex back to it, at a vertex that the loop passes twice, where the two surfaces touch.
 Other runs are cut short, and their ends must be known exactly. -/
 def runs (l : List Coedge) : Res (List Coedge × List Run) := do
-  let own := fun (c : Coedge) => match c.edge.curve with | .traced g => some (g.a, g.b) | .crossed s t _ => some (s, t) | _ => none
+  let own := fun (c : Coedge) => match c.edge.curve with
+    | .traced g => some (g.a, g.b) | .crossed s t _ | .tubed s t _ => some (s, t) | _ => none
   -- The start direction of each coedge, and for an arc its knots. The direction of an intersection curve is known
   -- exactly.
   let along := fun (c : Coedge) (p : P3) => do match c.edge.curve with
@@ -877,6 +903,9 @@ def ruled (f : Face) (c u v w : P3) : Res (Val × Val) := do
   return (signed f.out (Val.ofSurd (third / (det * up)) * Val.sum (edges.map (·.1))), signed f.out (Val.ofSurd (-det * (edges.map (·.2)).foldl (· + ·) 0)))
 
 def measure (f : Face) : Res Part := do
+  -- A face with an edge round a torus's tube is bounded by a curve of the fourth degree, which nothing here measures.
+  if f.loops.any (·.any (·.edge.curve matches .tubed ..)) then
+    refuse .unsupported s!"a {f.surf.kind}'s face with a crossing for an edge is not measured" [.surf f.surf]
   let crossings ← f.loops.mapM runs
   let traced := crossings.flatMap (·.2)
   if !traced.isEmpty && !(f.surf matches .cyl .. | .cone .. | .sphere .. | .saddle ..) then

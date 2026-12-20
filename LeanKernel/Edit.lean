@@ -294,7 +294,7 @@ def corners' (b : Brep) (pick : P3 → Bool) (first : Surf → Bool) : Res (List
     | .beside .. => refuse .unsupported "a rim that is an ellipse's parallel"
     | .bow .. => refuse .unsupported "a rim that is a conic"
     | .cube .. => refuse .unsupported "a rim that is a cubic"
-    | .traced _ | .crossed .. => refuse .unsupported "a rim that is no circle"
+    | .traced _ | .crossed .. | .tubed .. => refuse .unsupported "a rim that is no circle"
   if l.isEmpty then refuse .invalid "no such edge"
   return l
 

@@ -480,9 +480,19 @@ as formulas, and which the kernel computes exactly, belong here; the full bench 
   exactly, by the sides of the surfaces at a point inside each. When a further surface meets it at a point that cannot
   be expressed with square roots, the number of vertices is still exact, and each is at a nearby rational angle, on the
   curve itself.
+* The intersection curve of a ring torus with a plane not perpendicular to its axis, or with a circular cylinder, a cone
+  or a sphere whose axis is parallel to the torus's and not on it, is a curve type of its own too (`Tubed.lean`), with
+  no floating point. A point on it is given by the angle round the tube and a root: across the axis it is at a
+  quadratic `A` in the angle's cosine and sine, and along the third direction at `±√(ρ² - A²)`, where `ρ` is its
+  distance from the axis. That radicand is a product of factors linear in the cosine and the sine, so the angles where
+  the two roots meet are given by square roots, and the curve is cut into edges as the curves of `Along.lean` are. The
+  points where a further surface meets it are found by `Alg` in the same way, after the common powers of `1 + t²` are
+  divided out of the polynomial, which keeps its degree to that of the curve. Such a vertex is placed at a rational
+  angle near its root, on the curve, so that a solid with one is approximate.
 * Any other intersection curve that is not a line, circle, ellipse, parabola or hyperbola, or a hyperbola whose
   asymptotes require a nested root, is traced in floating point to about 10⁻⁹, as are the vertices where something
-  crosses such a curve. When a line, circle or ellipse is crossed at a point that cannot be expressed with square roots,
+  crosses such a curve. These are a torus's intersections with a cylinder aslant its axis and with another torus, and
+  those of a torus that is no ring. When a line, circle or ellipse is crossed at a point that cannot be expressed with square roots,
   the number of vertices is still exact, and each is represented by a nearby rational. Vertices on the same curve of
   this kind are distinguished exactly. Vertices on two different curves, or on a traced curve, are identified within
   `Tol.corner` of the model size if either is approximate. Which pieces become edges is still decided by the sides of
@@ -490,7 +500,7 @@ as formulas, and which the kernel computes exactly, belong here; the full bench 
   with a torus) find no part of it within their faces.
 * A solid with an intersection curve as an edge is measured exactly, whether the edge is a full loop or runs between two
   vertices expressible with square roots. If a vertex is only approximate, if neither surface is a circular cylinder,
-  or on a torus face, there is no exact volume.
+  or on a torus face, there is no exact volume. A face with an edge round a torus's tube is not measured at all.
 * Everything bounded by freeform surfaces: sweeps, helical sweeps, lofts, splines, threads and fillets along chains of
   edges.
 * None of this is proved, except that the integrals for such intersections lie in their enclosures.
@@ -569,6 +579,13 @@ The tracer is still called, but everything it follows is discarded afterwards, b
   12, a cone 16 and another torus 5.
 * An earlier count, made another way, found 101 calls: 45 a plane parallel to a torus's axis, 55 a cylinder and a
   torus, and 1 two tori.
+* After the curves round a torus's tube (`Curve.tubed`) were made exact, a count over the 502 cases, made the same way,
+  went from 213 calls to 55: a plane with a torus from 93 to 20, a cylinder parallel to a torus's axis from 69 to 0, a
+  cone from 16 to 0, and unchanged a cylinder aslant a torus's axis 18, a sphere with a torus 12, two tori with parallel
+  axes 4, and two other tori 1. Each call left is with a torus that is no ring (a plane with a spindle torus of radii
+  1/4 and 1 in `shell/l-tray-with-a-rounded-floor`, a sphere, plane or cylinder with a horn torus in the offsets and
+  `fillet/l-prism-convex-edges`), with a cylinder aslant, or with another torus. Two cases became exact,
+  `fillet/nurbs-cylinder-rim` and `swept/ball-swung-groove`, and every volume and area came out the same.
 
 A box test cannot replace the tracer (tried 2026-12-17). Over each face's bounding box, halved up to 12 times, a box is
 cleared when one of the two surfaces has one sign on it, when it lies outside the faces' planes, or when the recipe,
@@ -582,23 +599,25 @@ enclosures) before tracing was also tried: it removes 28 of 129 calls, but slows
 
 Only traced curves still use floating point on the measured path (`sideNear`, `outward`, `ownSheet`, `usesNear`); the
 other floats there write STEP (`Coedge.trail`, `crossedSweep`). The tested path, by imports, is checked in CI by
-`.github/floats.py`, which fails if the floats on it grow. It has 26 modules, of which only `Trace`, `Step`, `Fit`,
+`.github/floats.py`, which fails if the floats on it grow. It has 29 modules, of which only `Trace`, `Step`, `Fit`,
 `Brep`, `Curve`, `Tol` and `Measure` mention floats. `Net` and the sweeps, lofts, moulds and rolls of freeform surfaces
 are not on it: every case's recipe consists of surfaces only (`Solid.prim`), and the bench imports none of them.
 
-The next step is the torus intersections. `Along.meets` already handles a surface of any degree, but a torus
-intersection is not an `Along`, since its height is not a root of a quadratic along a line; it needs a curve type of
-its own, built the same way:
+The torus intersections are now exact where the other surface is a plane, or about an axis parallel to the torus's
+(`Tubed.lean`). By the angle $φ$ round the tube, with $\rho = R + r \cos φ$ the distance from the axis, the curve is at
+$r \sin φ$ along the axis, at $A$ across it toward the plane's normal or the other surface's axis, and at
+$w = \pm\sqrt{\rho^2 - A^2}$ along the third direction. For a plane, $A$ is linear in $\sin φ$; for a cylinder of
+radius $\rho_c$ at the distance $δ$, $A = (\rho^2 + δ^2 - \rho_c^2) / 2δ$; for a cone and a sphere, the same with the
+radius at the height $r \sin φ$. In each case $\rho^2 - A^2$ is a product of factors linear in $\cos φ$ and $\sin φ$,
+so where the two roots meet is given by square roots, and the curve is cut and walked as `Along` is
+(`Branched`, `meetsOn`). What remains for the tracer:
 
-* A plane parallel to a torus's axis is an `Along` without `e`: by the tube's angle $φ$, the curve is at
-  $z = r \sin φ$ along the axis, at the plane's distance $K$ from the axis across it, and at
-  $w = \pm\sqrt{(R + r \cos φ)^2 - K^2}$ along the plane. But `Along.place` and the exact `turnsAbout` take `e` to be
-  a cylinder's, so the two cases must first be told apart.
-* A cylinder parallel to a torus's axis, also by the tube's angle: the distance across to the cylinder's axis is
-  $(\rho^2 + δ^2 - \rho_c^2) / 2δ$ with $\rho = R + r \cos φ$, and $w^2$ is $\rho^2$ minus its square, of degree four in
-  $\cos φ$. Its vertices are then roots of a quartic, in `Alg` rather than `Surd`: either `Turn` over `Alg`, or the
-  whole curve as a plane curve $F(t, z) = 0$ described by its discriminant in $z$ (Sturm sequences between its roots),
-  which would handle every torus intersection at once.
+* A cylinder or cone aslant a torus's axis, and two tori. There, $w^2$ is no product of such factors, and the vertices
+  where the two roots meet are roots of a polynomial of higher degree, in `Alg` rather than `Surd`: either `Turn`
+  over `Alg`, or the whole curve as a plane curve $F(t, z) = 0$ described by its discriminant in $z$ (Sturm sequences
+  between its roots), which would handle every torus intersection at once.
+* A torus that is no ring, whose tube meets its axis. Round the tube the curve then passes the axis, where the angle
+  about it is not defined.
 
 ### Roots that are not expressible with square roots
 
