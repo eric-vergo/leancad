@@ -711,8 +711,7 @@ def tubedNearTraced (t : Surf) : Bool :=
 
 /-- The exact curves where a torus meets a plane, a cylinder, a cone or a ball about an axis parallel to its own: the
 edges and vertices they make, exact, the way their edges run, their points on both surfaces, and the tracer's points on
-them. The crossings
-that are circles, and those with a torus that is no ring, are not taken round the tube. -/
+them. The crossings that are circles, and those with a torus that is no ring, are not taken round the tube. -/
 def tubedChecks : List (String × Bool) :=
   let plane := fun (k : Int) => Surf.plane (vec 1 0 0) (Surd.ofRat k)
   let qs : List Rat := [0, 1 / 3, -1 / 2, 1, -1, 2 / 7, -3 / 5, 5 / 4, 7, -9]
