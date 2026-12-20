@@ -220,7 +220,7 @@ def markedAs (r s : Solid) : Solid :=
 of `l`. With `l` a recipe's `Solid.surfTags`, a surface that `Table.put` merged from several parts carries the tags of
 each. -/
 def _root_.LeanKernel.Surf.tagsIn (t : Surf) (l : List (Surf × List String)) : List String :=
-  (l.filter fun (u, _) => (t.same u).isSome).flatMap (·.2) |>.eraseDups
+  (l.filter fun (u, tags) => !tags.isEmpty && (t.same u).isSome).flatMap (·.2) |>.eraseDups
 
 /-! ### Placing -/
 

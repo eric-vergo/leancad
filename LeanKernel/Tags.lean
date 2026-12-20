@@ -89,8 +89,9 @@ def sharedOf : List (List String) → List String
 surfaces, with their tags, are `named` (`Solid.surfTags`), where that recipe has the surface. A part that an operation
 adds to that recipe with this note gives no face on one of the recipe's own surfaces a tag it did not have. -/
 def Solid.withTagsIn (s : Solid) (l : List String) (named : List (Surf × List String)) : Solid :=
-  let sides := (Solid.surfsOf s).filter fun t => named.any fun (u, _) => (t.same u).isSome
-  s.withTags (l.filter fun tag => sides.all fun t => (t.tagsIn named).contains tag)
+  if l.isEmpty then s else
+    let sides := (Solid.surfsOf s).filter fun t => named.any fun (u, _) => (t.same u).isSome
+    s.withTags (l.filter fun tag => sides.all fun t => (t.tagsIn named).contains tag)
 
 /-- `r.tagsIn s` is, for each surface that the refusal `r` is about, the tags of the parts of the recipe `s` that have
 it (`Surf.tagsIn`). A refusal of `Brep.make s` gives its surfaces at the size of `s`. -/
