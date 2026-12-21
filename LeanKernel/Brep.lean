@@ -756,7 +756,9 @@ def wholeAt (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) (places : Lis
     | .torus c a R r => do
       let g ← Curve.mkCircle c a 1
       let k := (← rootOf "a torus's axis" (a.dot a)).inv
-      pure ((spots 2 ++ spots 64).filterMap fun (x, y) =>
+      -- Even a lemon too narrow to reach any of the other directions contains the equator
+      -- of radius `R + r`, which is positive for every proper torus.
+      pure ((spots 2 ++ spots 64 ++ [(1, 0)]).filterMap fun (x, y) =>
         let rho := R + r * x
         if rho.sign > 0 then some (c + (g.point (.turn x y) - c).smul rho + a.smul (k * r * y)) else none)
     | .egg c u v w =>
@@ -773,7 +775,7 @@ def wholeAt (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) (places : Lis
       pure ((spots 2).map fun (x, y) => g.point (.turn x y))
     | .quad c a p q s => do
       -- Only a quadric closed at both ends, a spheroid, has no edges. We sample it around its middle.
-      if s.sign ≥ 0 then pure [] else
+      if s.sign ≥ 0 then return none else
         let h := -(q / (2 * s))
         let g ← Curve.mkCircle (c + a.smul h) a (p + q * h + s * h * h)
         pure ((spots 2).map fun (x, y) => g.point (.turn x y))
@@ -781,19 +783,21 @@ def wholeAt (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) (places : Lis
       if q.crossesAxis then
         return ← unsupported "a turned conic's face that reaches its axis is not measured"
       -- Only a revolved ellipse has no edges otherwise. We sample it around its profile.
-      if (4 * q.xx * q.yy - q.xy * q.xy).sign ≤ 0 then pure [] else
-        let .circle _ _ u w _ ← Curve.mkCircle c a 1 | return none
+      if (4 * q.xx * q.yy - q.xy * q.xy).sign ≤ 0 then return none else
+        let .circle _ _ u w _ ← Curve.mkCircle c a 1 | return ← unsupported "a turned conic has no profile"
         let (g, _) ← Surf.profile c a q u
         pure ((spots 2 ++ spots 64).filterMap fun (x, y) =>
           let d := g.point (.turn x y) - c
           let rho := d.dot u
           if rho.sign > 0 then some (c + (d - u.smul rho) + (u.smul (3 / 5) + w.smul (4 / 5)).smul rho) else none)
     | .lathe .. => return ← unsupported "a turned cubic's face with no edges is not measured"
-    | _ => pure []
+    -- Planes, cylinders, saddles and cones have no bounded face without edges.
+    | .plane .. | .cyl .. | .tube .. | .trough .. | .wall .. | .saddle .. | .cone .. | .horn .. => return none
+    | .eave .. | .bead .. => return none
   match points.findSome? fun p =>
     faceAt rule surfs.length i fun j => ((surfs[j]?).map fun t => told (t.side p)).join with
   | some f => return f
-  | none => if points.isEmpty then return none else throw s!"no clear point found on a {s.kind}"
+  | none => return ← unsupported s!"no clear point found on a {s.kind}"
 
 /-- `between' a b` is a list of some directions between the angles `a` and `b`. -/
 def between' (a b : Surd × Surd) : List (Surd × Surd) :=

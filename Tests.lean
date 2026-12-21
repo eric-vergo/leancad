@@ -451,6 +451,11 @@ def closingParts : List (String × Res Solid × Val) :=
    ("an ellipsoid of semi-axes 1, 2 and 3",
      boxed [(.egg (at_ 0 0 0) (at_ 1 0 0) (at_ 0 2 0) (at_ 0 0 3), false)], n 8 * π),
    ("a ring of radii 3 and 1", boxed [(.torus (at_ 0 0 0) (at_ 0 0 1) 3 1, false)], n 6 * π * π),
+   -- A lemon with tips at ±600. Integrating the discs of radius `√(r² - z²) - a` from -h to h gives
+   -- π times `2 h (r² - h²/3) - a r² acos(2 (a/r)² - 1)`, where h² = r² - a².
+   ("a thin lemon", boxed [(.torus (at_ 0 0 0) (at_ 0 0 1) (-89999) 90001, false)],
+     (n (1200 * (90001^2 - 600^2 / 3)) -
+       n (89999 * 90001^2) * Val.acos (ratio (2 * 89999^2 - 90001^2) (90001^2))) * π),
    ("a quadric that closes, of semi-axes 1, 1 and 2", boxed [(.quad (at_ 0 0 0) (at_ 0 0 1) 1 0 (-1 / 4), false)],
      n (8 / 3) * π),
    ("a circle 3 from its axis, turned", boxed [(.spun (at_ 0 0 0) (at_ 0 0 1) ⟨1, 0, 1, -6, 0, 8⟩, false)],
