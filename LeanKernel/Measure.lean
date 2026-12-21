@@ -932,7 +932,63 @@ def sheets? (f : Face) : Option (Face × Face) := do
   guard (!above.isEmpty && !below.isEmpty)
   return ({ f with loops := above }, { f with loops := below })
 
-private def measureSheet (f : Face) : Res Part := do
+/-- The area, signed integral about `c` and number of parts on one sheet of a quadric.
+The vector area uses the full boundary and needs no division into sheets. -/
+private def quadricSheet (f : Face) (c a : P3) (p q s : Surd) : Res (Option Val × Val × Int) := do
+  let all := f.loops.flatten
+  -- Per radian around, `(x - c) · n dA = (ρ² - h ρρ') dh`, with `ρ²` a quadratic in `h`.
+  let a2 := a.dot a
+  let len ← rootOf "a quadric's axis" a2
+  -- An edge in a plane through the axis does not turn about it, so by Green's theorem in the height and the angle it
+  -- contributes nothing.
+  let flat := fun (o n : P3) => (n.dot a).isZero && (n.dot (o - c)).isZero
+  let meridian := fun (g : Curve) => match g with
+    | .line p v => ((a.cross v).dot (p - c)).isZero
+    | .bow o u w _ => flat o (u.cross w)
+    | g => (g.frame?.map fun (o, u, w) => flat o (u.cross w)).getD false
+  let rounds ← (all.filter (!meridian ·.edge.curve)).mapM fun e => match e.edge.curve with
+    | .circle o b .. => if a.parallel b && ((o - c).cross a).isZero then .ok (a.dot (o - c) / a2, turnAbout a e)
+      else refuse .unsupported "a quadric's face with a circle aslant on it is not measured" [.surf f.surf]
+    | _ => refuse .unsupported "a quadric's face with an edge aslant on it is not measured" [.surf f.surf]
+  if rounds.isEmpty && !all.isEmpty then refuse .unsupported "a quadric's face between its own sections alone is not measured" [.surf f.surf]
+  -- The face reaches its axis at the two heights `low` and `high`.
+  let (low, high) ← do
+    if s.isZero then pure (-(p / q), -(p / q)) else
+      let root := (q * q - 4 * p * s)
+      if root.sign < 0 then pure (0, 0) else
+        let root ← rootOf "a quadric's vertex" root
+        let x := (-q - root) / (2 * s); let y := (-q + root) / (2 * s)
+        pure (if (x - y).sign < 0 then (x, y) else (y, x))
+  let turn := (Val.sum (rounds.map (·.2)))
+  -- A face whose edges are all circles about the axis turns a whole number of revolutions about it. One with an edge
+  -- on a meridian can reach the axis and turn by part of a revolution, and only its sign tells whether it winds.
+  let winds ← if all.isEmpty then pure false
+    else if all.any (meridian ·.edge.curve) then
+      do pure ((← signOf "whether a quadric's face winds about its axis" turn) ≠ 0)
+    else windsOf "whether a quadric's face winds about its axis" turn
+  let rising ← if winds then do pure (decide ((← signOf "which way a quadric's face turns about its axis" turn) > 0))
+    else pure false
+  -- Seen from outside, an edge with the face above it runs forward about the axis. That
+  -- face is closed above by a vertex, and a face below its edge by a vertex below.
+  let tips : List (Surd × Bool) :=
+    if all.isEmpty then [(high, true), (low, false)]
+    else if turn.terms.isEmpty then []
+    else if rising = f.out then [((if s.sign > 0 then low else high), true)]
+    else [((if s.sign > 0 then high else low), false)]
+  -- `over up` is the integral over the face of a quantity whose integral up to a height, per radian around, is `up`.
+  let over := fun (up : Surd → Res Val) => do
+    let edges ← rounds.mapM fun (h, t) => do return (← up h) * t
+    let ends ← tips.mapM fun (h, top) => do return signed top (← up h)
+    -- A vertex closes as much of a revolution as its edges go around, or a full one where there are no edges.
+    let whole := if all.isEmpty then 2 * Val.pi else signed rising turn
+    return -(Val.sum edges) + signed f.out (whole * Val.sum ends)
+  -- This is `∫ p + q h + s h² - h (q / 2 + s h) dh`.
+  let about ← over fun h => .ok (Val.ofSurd (p * h + q * h * h / 4))
+  -- The integrand `ρ √(a² + ρ'²) dh` is the square root of a quadratic in `h`.
+  let area := over (rootSum (s * (a2 + s)) (q * (a2 + s)) (a2 * p + q * q / 4))
+  return (area.toOption.map (signed f.out), Val.ofSurd len * about, bands (← f.loops.mapM (round a)) true)
+
+def measure (f : Face) : Res Part := do
   let crossings ← f.loops.mapM runs
   let traced := crossings.flatMap (·.2)
   if !traced.isEmpty && !(f.surf matches .cyl .. | .cone .. | .sphere .. | .saddle ..) then
@@ -964,57 +1020,13 @@ private def measureSheet (f : Face) : Res Part := do
     let area := signed f.out (-(vector.dot (V3.of (a.smul sin.inv))))
     return ⟨vector, area, 0, c, bands (← f.loops.mapM (goesRound c a)) true⟩
   | .quad c a p q s =>
-    -- Per radian around, `(x - c) · n dA = (ρ² - h ρρ') dh`, with `ρ²` a quadratic in `h`.
-    let a2 := a.dot a
-    let len ← rootOf "a quadric's axis" a2
-    -- An edge in a plane through the axis does not turn about it, so by Green's theorem in the height and the angle it
-    -- contributes nothing.
-    let flat := fun (o n : P3) => (n.dot a).isZero && (n.dot (o - c)).isZero
-    let meridian := fun (g : Curve) => match g with
-      | .line p v => ((a.cross v).dot (p - c)).isZero
-      | .bow o u w _ => flat o (u.cross w)
-      | g => (g.frame?.map fun (o, u, w) => flat o (u.cross w)).getD false
-    let rounds ← (all.filter (!meridian ·.edge.curve)).mapM fun e => match e.edge.curve with
-      | .circle o b .. => if a.parallel b && ((o - c).cross a).isZero then .ok (a.dot (o - c) / a2, turnAbout a e)
-        else refuse .unsupported "a quadric's face with a circle aslant on it is not measured" [.surf f.surf]
-      | _ => refuse .unsupported "a quadric's face with an edge aslant on it is not measured" [.surf f.surf]
-    if rounds.isEmpty && !all.isEmpty then refuse .unsupported "a quadric's face between its own sections alone is not measured" [.surf f.surf]
-    -- The face reaches its axis at the two heights `low` and `high`.
-    let (low, high) ← do
-      if s.isZero then pure (-(p / q), -(p / q)) else
-        let root := (q * q - 4 * p * s)
-        if root.sign < 0 then pure (0, 0) else
-          let root ← rootOf "a quadric's vertex" root
-          let x := (-q - root) / (2 * s); let y := (-q + root) / (2 * s)
-          pure (if (x - y).sign < 0 then (x, y) else (y, x))
-    let turn := (Val.sum (rounds.map (·.2)))
-    -- A face whose edges are all circles about the axis turns a whole number of revolutions about it. One with an edge
-    -- on a meridian can reach the axis and turn by part of a revolution, and only its sign tells whether it winds.
-    let winds ← if all.isEmpty then pure false
-      else if all.any (meridian ·.edge.curve) then
-        do pure ((← signOf "whether a quadric's face winds about its axis" turn) ≠ 0)
-      else windsOf "whether a quadric's face winds about its axis" turn
-    let rising ← if winds then do pure (decide ((← signOf "which way a quadric's face turns about its axis" turn) > 0))
-      else pure false
-    -- Seen from outside, an edge with the face above it runs forward about the axis. That
-    -- face is closed above by a vertex, and a face below its edge by a vertex below.
-    let tips : List (Surd × Bool) :=
-      if all.isEmpty then [(high, true), (low, false)]
-      else if turn.terms.isEmpty then []
-      else if rising = f.out then [((if s.sign > 0 then low else high), true)]
-      else [((if s.sign > 0 then high else low), false)]
-    -- `over up` is the integral over the face of a quantity whose integral up to a height, per radian around, is `up`.
-    let over := fun (up : Surd → Res Val) => do
-      let edges ← rounds.mapM fun (h, t) => do return (← up h) * t
-      let ends ← tips.mapM fun (h, top) => do return signed top (← up h)
-      -- A vertex closes as much of a revolution as its edges go around, or a full one where there are no edges.
-      let whole := if all.isEmpty then 2 * Val.pi else signed rising turn
-      return -(Val.sum edges) + signed f.out (whole * Val.sum ends)
-    -- This is `∫ p + q h + s h² - h (q / 2 + s h) dh`.
-    let about ← over fun h => .ok (Val.ofSurd (p * h + q * h * h / 4))
-    -- The integrand `ρ √(a² + ρ'²) dh` is the square root of a quadratic in `h`.
-    let area := over (rootSum (s * (a2 + s)) (q * (a2 + s)) (a2 * p + q * q / 4))
-    return ⟨vector, area.toOption.map (signed f.out), Val.ofSurd len * about, c, bands (← f.loops.mapM (round a)) true⟩
+    let one := fun g => quadricSheet g c a p q s
+    let some (a, b) := f.sheets? | do
+      let (area, about, parts) ← one f
+      return ⟨vector, area, about, c, parts⟩
+    let (area, about, parts) ← one a
+    let (area', about', parts') ← one b
+    return ⟨vector, (do return (← area) + (← area')), about + about', c, parts + parts'⟩
   | .tube c u w =>
     let a := u.cross w
     let len ← rootOf "an elliptic cylinder's axis" (a.dot a)
@@ -1336,14 +1348,6 @@ private def measureSheet (f : Face) : Res Part := do
     else
       let area := ring * Val.sum (spans.map fun s => Coedge.angle s.start s.stop)
       return ⟨vector, area, signed f.out (Val.ofSurd (Surd.ofRat (3 / 2) * r) * area), c, spans.length⟩
-
-/-- Measure each sheet separately, adding the contributions about the same centre. -/
-def measure (f : Face) : Res Part := do
-  let some (a, b) := f.sheets? | return ← measureSheet f
-  let u ← measureSheet a
-  let v ← measureSheet b
-  let area := do return (← u.area) + (← v.area)
-  return ⟨u.vector + v.vector, area, u.about + v.about, u.centre, u.parts + v.parts⟩
 
 end Face
 
