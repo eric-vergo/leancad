@@ -67,7 +67,25 @@ instance : Arith Wed where
   of x := ⟨[Arith.of x]⟩
 /-- `a.split d` is the pair `(A, B)` with `a = A + B w`, where `w² = d`. -/
 def split (a : Wed) (d : Turned) : Turned × Turned := a.c.foldr (fun x (A, B) => (x + d * B, A)) (zero, zero)
+
 end Wed
+
+/-- `p.overOnePlusSq` is `p` divided by `1 + t²`, if it divides `p` exactly. -/
+def Poly.overOnePlusSq (p : Poly) : Option Poly :=
+  let c := p.c.toArray
+  let n := c.size
+  if n < 3 then none else
+    -- From the top down, `q i = c (i + 2) - q (i + 2)`, and what is left over is `c 0 - q 0` and `c 1 - q 1`.
+    let q := (List.range (n - 2)).reverse.foldl (fun (q : Array Surd) i =>
+      q.set! i (c[i + 2]! - q.getD (i + 2) 0)) (Array.replicate (n - 2) (0 : Surd))
+    if (c[0]! - q[0]!).isZero && (c[1]! - q.getD 1 0).isZero then some (Poly.trim q.toList) else none
+
+/-- `a.lower` is `a` with every factor `1 + t²` that its numerator shares with its denominator taken out of both. -/
+def Turned.lower (a : Turned) : Turned :=
+  (List.range a.k).foldl (fun (a : Turned) _ =>
+    if a.k = 0 then a else match a.num.overOnePlusSq with
+      | some q => ⟨q, a.k - 1⟩
+      | none => a) a
 
 /-- `a.onTurn far` is the point of the curve at the angle `(X, Y)` and at offset `w` from its mean, together with the
 radicand there. The angle is given by `t`, the tangent of half the angle from `e`, or from `-e` when `far` holds. -/
@@ -86,24 +104,29 @@ def Along.onTurn (a : Along) (far : Bool) : V3 Wed × Turned :=
     | some h => let L := of e * X + of f * Y + of (h * k); ⟨[of c + M * L, L]⟩
   (⟨side a.c.x a.e.x a.f.x a.k.x, side a.c.y a.e.y a.f.y a.k.y, side a.c.z a.e.z a.f.z a.k.z⟩, D)
 
-/-- `a.meets s` lists the points where the curve `a` meets the surface `s`, each once and exactly, as the tangent of
-half its angle, from `-1` to `1`. The flag is `false` for the tangent from `e`, and `true` for the half of the curve
-farther from `e`, with the tangent from `-e`. With each point comes the root it lies on: the higher (`some true`), the
-lower (`some false`), or `none` where the two coincide. Where the curve has one root, it is the higher. Each point is
-isolated between two numbers, and between them the curve is present on that root. The result is `none` if the curve lies
-in the surface. -/
-def Along.meets (a : Along) (s : Surf) : Res (Option (List (Bool × Alg × Option Bool))) := do
-  let chart := fun (far : Bool) => (do
-    let (p, D) := a.onTurn far
+/-- `meetsOn chart one s` lists the points where a curve with two roots over an angle meets the surface `s`, as
+`Along.meets` gives them. On the half of the curve that `far` gives, `chart far` is its point as a polynomial in its offset
+`w` from its mean, and its radicand `w²`, each in the tangent of half the angle. With `one`, the curve has a single root,
+at `w = 0`. With `lower`, the surface's polynomial on the curve is first divided by every power of `1 + t²` it holds,
+which keeps its degree, and the time its roots take, down where the curve's own terms share such powers, and a surface
+that does not meet the curve is told by the roots of that polynomial alone. -/
+def meetsOn (chart : Bool → V3 Wed × Turned) (one : Bool) (s : Surf) (lower : Bool := false) :
+    Res (Option (List (Bool × Alg × Option Bool))) := do
+  let half := fun (far : Bool) => (do
+    let (p, D) := chart far
     let (A, B) := (s.poly (α := Wed) p).split D
-    let one := a.root.isNone
+    let (A, B) := if lower then (A.lower, B.lower) else (A, B)
     if A.num.isZero && (one || B.num.isZero) then return none
     let R := if one then A else A * A - B * B * D
     if R.num.isZero then refuse .unsupported "a crossing one root of which lies in a surface"
+    let inRange := fun (x : Alg) => if far then x.cmpRat (-1) > 0 && x.cmpRat 1 < 0 else x.cmpRat (-1) ≥ 0 && x.cmpRat 1 ≤ 0
+    -- Where `R` has no root in range, the curve meets the surface nowhere, and the roots of `R` alone cost less to find
+    -- than those of `R D`.
+    if lower && !one && (R.num.roots.any fun l => !l.any inRange) then return some []
     -- Each root of `R` is isolated as a root of `R D`, so its interval holds no root of `D` other than possibly the
     -- root itself, and the curve is present at any number there.
     let some (l : List Alg) := (if one then R else R * D).num.roots | refuse .undecided "the roots of a polynomial were not told apart"
-    let l := l.filter fun (x : Alg) => if far then x.cmpRat (-1) > 0 && x.cmpRat 1 < 0 else x.cmpRat (-1) ≥ 0 && x.cmpRat 1 ≤ 0
+    let l := l.filter inRange
     if one then return some (l.map fun x => (far, x, some true))
     -- (Each sign at all the roots at once, so that its chain is made once: `Alg.signs`.)
     let l := (l.zip (Alg.signs R.num l)).filterMap fun (x, r) => if r == 0 then some x else none
@@ -116,8 +139,17 @@ def Along.meets (a : Along) (s : Surf) : Res (Option (List (Bool × Alg × Optio
       else
         let ab := ab.get.getD i 0
         if ab == 0 then [(far, x, none)] else [(far, x, some (ab < 0))]) : Res (Option (List (Bool × Alg × Option Bool))))
-  let (some near, some far) := (← chart false, ← chart true) | return none
+  let (some near, some far) := (← half false, ← half true) | return none
   return some (near ++ far)
+
+/-- `a.meets s` lists the points where the curve `a` meets the surface `s`, each once and exactly, as the tangent of
+half its angle, from `-1` to `1`. The flag is `false` for the tangent from `e`, and `true` for the half of the curve
+farther from `e`, with the tangent from `-e`. With each point comes the root it lies on: the higher (`some true`), the
+lower (`some false`), or `none` where the two coincide. Where the curve has one root, it is the higher. Each point is
+isolated between two numbers, and between them the curve is present on that root. The result is `none` if the curve lies
+in the surface. -/
+def Along.meets (a : Along) (s : Surf) : Res (Option (List (Bool × Alg × Option Bool))) :=
+  meetsOn a.onTurn a.root.isNone s
 
 /-- The angle of the point `p`, as its cosine and sine, together with how far along it is. -/
 def Along.place (a : Along) (p : P3) : (Surd × Surd) × Surd :=
@@ -373,5 +405,31 @@ def Along.arcBox (a : Along) (high : Bool) (x y : Turn) : V3 Iv :=
   V3.of a.c + match a.flare with
     | none => (V3.of a.e).smul c + (V3.of a.f).smul s + (V3.of a.k).smul z
     | some h => ((V3.of a.e).smul c + (V3.of a.f).smul s + (V3.of a.k).smul (of h)).smul z
+
+/-- An intersection curve with two roots over an angle, as the boundary is cut from it: from corner to corner along a
+root, through the angles where its roots coincide. -/
+structure Branched where
+  /-- The angles where its two roots coincide, as `Along.backs` gives them, or `none` where they are not told. -/
+  backs : Option (List (Turn × Bool))
+  /-- Whether the curve has a single root, at its mean. -/
+  one : Bool
+  /-- The radicand at an angle, with its derivative with respect to the angle. -/
+  under : Surd → Surd → Surd × Surd
+  /-- The point at an angle on the higher or the lower root, as `Along.at` gives it. -/
+  point : Surd → Surd → Bool → Option P3
+  /-- The tangent at an angle on the higher or the lower root, as `Along.way` gives it. -/
+  way : Surd → Surd → Bool → Option P3
+  /-- Whether a point of the curve lies on the part of its surfaces that bounds anything: on a cone, the nappe it opens
+  to. -/
+  sheet : P3 → Bool
+
+/-- The curve `a`, as the boundary is cut from it. On a cone, only the nappe it opens to bounds anything. -/
+def Along.branched (a : Along) : Branched where
+  backs := a.backs
+  one := a.root.isNone
+  under := a.under
+  point := a.at
+  way := a.way
+  sheet p := a.flare.isNone || decide (((p - a.c).dot a.k).sign > 0)
 
 end LeanKernel

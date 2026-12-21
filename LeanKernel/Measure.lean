@@ -102,6 +102,15 @@ def moment (c : Coedge) : Res (V3 Val) := do
     let some m := (if r then between (x, y) (x', y') else between (x', y') (x, y)) | throw "no place found within a crossing's piece"
     let some mid := al.at m.1 m.2 r | throw "a crossing's piece that is not there"
     return V3.of ((p.cross (mid - p) + mid.cross (q - mid)).smul (Surd.ofRat (1 / 2)))
+  if let .tubed _ _ al := c.edge.curve then
+    -- We approximate this one by the chords through thirty-one points inside it, so that a piece from a vertex all the
+    -- way round to it is not taken as no area.
+    let (some (.on x y r m, .on x' y' _ m'), some (p, q)) := (c.edge.ends, c.ends) | throw "a crossing with no ends"
+    let some inner := (List.range 31).mapM fun (i : Nat) => al.piece r (x, y) (x', y') m.isSome m'.isSome (mkRat (i + 1) 32)
+      | throw "a crossing's piece that is not there"
+    let l := p :: (if c.fwd then inner else inner.reverse) ++ [q]
+    let sum := (l.zip (l.drop 1)).foldl (fun acc (p, q) => acc + p.cross (q - p)) (vec 0 0 0)
+    return V3.of (sum.smul (Surd.ofRat (1 / 2)))
   if let .bow o u w back := c.edge.curve then
     -- About `o`, `x × dx` is `t² u × w dt`, or `-2 t⁻¹ u × w dt` when `back` holds.
     let (some (.t a, .t b), some (p, q)) := (c.edge.ends, c.ends) | throw "a conic with no ends"
@@ -137,12 +146,21 @@ def besideF (c u w : F3) (s angle : Float) : F3 :=
   let n := u.smul (angle.cos / u.dot u) + w.smul (angle.sin / w.dot w)
   c + u.smul angle.cos + w.smul angle.sin + n.smul (s * F3.len u / F3.len n)
 
+/-- `tubedPiece a x y` is the piece of the curve `a` round a torus's tube from the corner `x` to the next corner `y`, as
+`Tubed.piece` gives it. -/
+def tubedPiece (a : Tubed) : Curve.At → Curve.At → Option (Rat → Option P3)
+  | .on cx sx r m, .on cy sy _ m' => some (a.piece r (cx, sx) (cy, sy) m.isSome m'.isSome)
+  | _, _ => none
+
 /-- Points along the coedge `c`, in its face's direction, up to its end. -/
 def Coedge.trail (c : Coedge) : List F3 :=
   let l : List F3 := match c.edge.curve, c.edge.ends with
     | .traced g, some (.t a, .t b) => (g.part (Surd.float a) (Surd.float b)).map (·.1)
     | .crossed _ _ al, some (x, y) => match al.floatPiece x y with
       | some on => (List.range 33).map fun i => on (i.toFloat / 32)
+      | none => []
+    | .tubed _ _ a, some (x, y) => match tubedPiece a x y with
+      | some on => (List.range 33).filterMap fun (i : Nat) => (on (mkRat i 32)).map P3.float
       | none => []
     | .line p v, some (.t a, .t b) =>
       let (a, b) := (Surd.float a, Surd.float b)
@@ -327,6 +345,7 @@ def turnsAbout (c a : P3) (l : List Coedge) : Res Val := do
           refuse .undecided "how far a crossing turns about an axis it comes too near is not told" [.surf sa, .surf sb]
         | fuel + 1 => return (← part fuel s m) + (← part fuel m t)
       return (← part 64 (x, y) (x', y')) * sign
+    | .tubed .. => refuse .unsupported "how far a crossing round a torus's tube turns about an axis is not measured"
     | .traced g =>
       let (some (.t s, .t t), some (p, q)) := (e.edge.ends, e.ends) | throw "an arc with no ends"
       let (some s, some t) := (s.rat?, t.rat?) | throw "a place on an arc that is not told by a fraction"
@@ -502,7 +521,8 @@ def setOut (c : Coedge) (g : Arc) (p : P3) : Res P3 := do
 intersection curve goes from a vertex back to it, at a vertex that the loop passes twice, where the two surfaces touch.
 Other runs are cut short, and their ends must be known exactly. -/
 def runs (l : List Coedge) : Res (List Coedge × List Run) := do
-  let own := fun (c : Coedge) => match c.edge.curve with | .traced g => some (g.a, g.b) | .crossed s t _ => some (s, t) | _ => none
+  let own := fun (c : Coedge) => match c.edge.curve with
+    | .traced g => some (g.a, g.b) | .crossed s t _ | .tubed s t _ => some (s, t) | _ => none
   -- The start direction of each coedge, and for an arc its knots. The direction of an intersection curve is known
   -- exactly.
   let along := fun (c : Coedge) (p : P3) => do match c.edge.curve with
@@ -884,6 +904,9 @@ def ruled (f : Face) (c u v w : P3) : Res (Val × Val) := do
   return (signed f.out (Val.ofSurd (third / (det * up)) * Val.sum (edges.map (·.1))), signed f.out (Val.ofSurd (-det * (edges.map (·.2)).foldl (· + ·) 0)))
 
 def measure (f : Face) : Res Part := do
+  -- A face with an edge round a torus's tube is bounded by a curve of the fourth degree, which nothing here measures.
+  if f.loops.any (·.any (·.edge.curve matches .tubed ..)) then
+    refuse .unsupported s!"a {f.surf.kind}'s face with a crossing for an edge is not measured" [.surf f.surf]
   let crossings ← f.loops.mapM runs
   let traced := crossings.flatMap (·.2)
   if !traced.isEmpty && !(f.surf matches .cyl .. | .cone .. | .sphere .. | .saddle ..) then

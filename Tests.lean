@@ -6,8 +6,8 @@ import LeanKernel.Alg
 # Tests
 
 In this file we collect leancad's own tests. The command `tests DIR` runs them all and writes the STEP files they
-produce into the directory `DIR`, for `.github/step.py` to read. Nothing is checked to a tolerance, and each volume must
-be exactly its closed form.
+produce into the directory `DIR`, for `.github/step.py` to read. Each volume must be exactly its closed form; only
+points that the kernel finds, draws or writes in floating point are checked to within a bound.
 -/
 
 open LeanKernel Solid
@@ -698,6 +698,17 @@ def handChecks : List (String × Res Solid × Val) :=
      n 240 - Val.ofSurd (40 * root 6) + Val.ofSurd (30 * root 55 + 55 / 8 * root 1479) + n 500 * π -
        n 80 * Val.acos (ratio 17 28) + n 500 * Val.acos (11 / 200 + 3 / 100 * root 986) +
        n 500 * Val.acos (11 / 1120 * root 55 + 27 / 1120 * root 1479)),
+   -- A ring of radii 4 and 1, `2 π² R r² = 8 π²` whole. Its crossings with a cylinder about its axis, with a plane
+   -- through its axis, and with a plane or cylinders that only touch it are circles or points, and stay exact.
+   ("a ring within a bar about its axis as wide as its middle",
+     .ok (ring (vec 0 0 0) (vec 0 0 1) 4 1 ∩ Solid.cylinder (vec 0 0 (-2)) (vec 0 0 2) 4), n 4 * π * π - Val.ofSurd (ratio 4 3) * π),
+   ("half a ring, cut through its axis", .ok (ring (vec 0 0 0) (vec 0 0 1) 4 1 ∩ halfSpace (vec 1 0 0) 0), n 4 * π * π),
+   ("a ring within a half-space whose plane touches it", .ok (ring (vec 0 0 0) (vec 0 0 1) 4 1 ∩ halfSpace (vec 1 0 0) 5),
+     n 8 * π * π),
+   ("a ring less a bar beside it that touches it outside",
+     .ok (ring (vec 0 0 0) (vec 0 0 1) 4 1 \ Solid.cylinder (vec 8 0 (-2)) (vec 8 0 2) 3), n 8 * π * π),
+   ("a ring less a bar in its hole that touches it inside",
+     .ok (ring (vec 0 0 0) (vec 0 0 1) 4 1 \ Solid.cylinder (vec 1 0 (-2)) (vec 1 0 2) 2), n 8 * π * π),
    -- A point that repeats the one before it is left out, so the corner it hides turns as it should.
    ("an L with its inner corner given twice", .ok (extrude [p 0 0, p 2 0, p 2 1, p 1 1, p 1 1, p 1 2, p 0 2] 0 1), n 3),
    ("an L with its inner corner given twice, turned", .ok (revolve [p 0 0, p 2 0, p 2 1, p 1 1, p 1 1, p 1 2, p 0 2]), n 5 * π),
@@ -821,8 +832,9 @@ def handChecks : List (String × Res Solid × Val) :=
 /-- Solids, with how their boundaries are found and so how their measures are (`Exactness`). The second has vertices
 that no root expressible with square roots gives, but each is placed exactly on its surfaces. The third has such a
 vertex that is not. The fourth calls the tracer, though nothing it traces becomes an edge. The fifth is a chamfer that
-ends at a curved face, where exact arithmetic checks the plane that floating point places to limit it. The last keeps
-traced edges, so that it is not measured. -/
+ends at a curved face, where exact arithmetic checks the plane that floating point places to limit it. The sixth has
+edges round its torus's tube, each exact, so that it is exact, though its torus's face is not measured. The last keeps
+traced edges, a rod slanted through the tube, so that it is not measured. -/
 def exactnessChecks : List (String × Res Solid × Exactness) :=
   [("a block less a ball", .ok (block (vec 0 0 0) (vec 4 4 4) \ ball (vec 4 4 4) 2), .exact),
    ("two cylinders crossing skew", BrepBench.boolean.skew_cylinders_united.solid (), .exact),
@@ -832,7 +844,9 @@ def exactnessChecks : List (String × Res Solid × Exactness) :=
      bevelled (block (vec 0 0 0) (vec 10 10 20) ∩ ball (vec 5 5 0) 15) (fun p => p.x == 0 && p.y == 0) (fun _ => false) (.two 1 1),
      .exact),
    ("a ring less a rod through its tube", .ok (ring (vec 0 0 0) (vec 0 0 1) 3 1 \ Solid.cylinder (vec 3 0 (-5)) (vec 3 0 5) (ratio 1 2)),
-     .approximate)]
+     .exact),
+   ("a ring less a rod slanted through its tube",
+     .ok (ring (vec 0 0 0) (vec 0 0 1) 3 1 \ Solid.cylinder (vec 3 0 (-5)) (vec 3 1 5) (ratio 1 2)), .approximate)]
 
 /-- Angles in degrees, and whether `degrees` gives them exactly, also as the bench's cases take them. The exact
 cosine and sine of an angle are checked against the series `sinCos`, within 10⁻²⁰ by exact signs: `π` is known to
@@ -873,6 +887,216 @@ def angleChecks : List (String × Bool) :=
    ("a case that turns a cube by 1.2° is measured as rounded",
      ((BrepBench.all.find? (·.name == "tangent/small-cube-turned-about-its-edge-common")).bind (·.report.toOption)).map
        (·.exactness) == some .rounded)]
+
+/-! ### Curves round a torus's tube -/
+
+/-- The ring of radii 4 and 1 about `z` that the checks of curves round a torus's tube cut. -/
+def tube : Solid := ring (vec 0 0 0) (vec 0 0 1) 4 1
+
+/-- The torus of `tube`. -/
+def tubeSurf : Surf := .torus (vec 0 0 0) (vec 0 0 1) 4 1
+
+/-- The numbers of edges, of vertices and of curves round a torus's tube among the edges of the boundary of `s`, whether
+it is closed, and how exact it is. -/
+def tubedShape (s : Solid) : Option (Nat × Nat × Nat × Bool × Exactness) := do
+  let b ← (Brep.make s).toOption
+  let f ← b.faces.toOption
+  return (b.edges.length, (b.vertices f).length, (b.edges.filter (·.curve matches .tubed ..)).length, b.closed, b.exactness)
+
+/-- Whether each edge of the boundary of `s` that is a curve round a torus's tube runs the way its tangent points: at
+each end, the chord to the point a quarter of the way along, or from the point three quarters of the way, has a positive
+product with the tangent there. There is one such edge at least. -/
+def tubedWays (s : Solid) : Bool :=
+  match Brep.make s with
+  | .ok b =>
+    let l := b.edges.filterMap fun e => match e.curve, e.ends with
+      | g@(.tubed ..), some (x@(.on cx sx r _), y@(.on cy sy _ _)) => some (g, x, y, (cx, sx), (cy, sy), r)
+      | _, _ => none
+    !l.isEmpty && l.all fun (g, x, y, p, q, r) =>
+      let mid := fun (p q : Turn) => if r then between p q else between q p
+      -- A whole loop starts and ends at one angle, and runs through the opposite one.
+      let whole := (p.1 - q.1).isZero && (p.2 - q.2).isZero
+      match (if whole then some (-p.1, -p.2) else mid p q) with
+      | some m => match mid p m, mid m q with
+        | some a, some c =>
+          let at_ := fun (t : Turn) => g.point (.on t.1 t.2 r none)
+          ((at_ a - g.point x).dot (g.way x)).sign > 0 && ((g.point y - at_ c).dot (g.way y)).sign > 0
+        | _, _ => false
+      | none => false
+  | .error _ => false
+
+/-- The point at the rational half-angle tangent `q` round the tube. -/
+def onCircle (q : Rat) : Surd × Surd := (Surd.ofRat ((1 - q * q) / (1 + q * q)), Surd.ofRat (2 * q / (1 + q * q)))
+
+/-- Whether the curve where the torus `s` meets `t` lies exactly on both at the angles round the tube whose half-angle
+tangents are `qs`, on each root that is there, and is there at three of them at least. -/
+def tubedOnBoth (s t : Surf) (qs : List Rat) : Bool :=
+  match Surf.tubed s t with
+  | .ok a =>
+    let ps := qs.flatMap fun q => let (x, y) := onCircle q; [true, false].filterMap (a.at x y)
+    ps.length ≥ 3 && ps.all fun p => (s.poly p).isZero && (t.poly p).isZero
+  | .error _ => false
+
+/-- Whether every point that the tracer finds where `tubeSurf` meets `t` lies within `10⁻⁶` of the exact curve round
+the tube. Each point is compared with the curve's two roots at a rational angle round the tube near its own. -/
+def tubedNearTraced (t : Surf) : Bool :=
+  match Surf.tubed tubeSurf t with
+  | .ok a =>
+    let knots := (traced tubeSurf t a.box).flatMap fun g => g.knots.map (·.1)
+    !knots.isEmpty && knots.all fun p =>
+      -- The angle round the tube: its cosine is `(ρ - 4)`, with `ρ` the distance from the axis, and its sine is `z`.
+      let x := Iv.sqrtHi (Iv.ofSurd (p.x * p.x + p.y * p.y)).hi - 4
+      let y := (Iv.ofSurd p.z).hi
+      let (q, far) := if x ≥ 0 then (y / (1 + x), false) else (-y / (1 - x), true)
+      let (c, s) := onCircle q
+      let (c, s) := if far then (-c, -s) else (c, s)
+      [true, false].any fun high => (a.at c s high).any fun e =>
+        let d := e - p
+        (d.dot d - Surd.ofRat (mkRat 1 (10 ^ 12))).sign < 0
+  | .error _ => false
+
+/-- Whether `p` satisfies the equation of each of `surfs` to within `10⁻⁶`: for a point that the kernel writes or draws
+in floating point, and so near its surfaces but not on them. -/
+def nearAll (surfs : List Surf) (p : P3) : Bool :=
+  surfs.all fun s => ((s.poly p).abs - Surd.ofRat (mkRat 1 (10 ^ 6))).sign ≤ 0
+
+/-- Whether each edge round a torus's tube of the boundary of `s` is drawn from its start to its end, to within
+`10⁻⁶`, through points that satisfy the equations of `surfs` to within `10⁻⁶`, each less than `1/2` from the next.
+There is one such edge at least. -/
+def tubedDrawn (s : Solid) (surfs : List Surf) : Bool :=
+  match Brep.make s with
+  | .ok b =>
+    let l := (b.edges.filter (·.curve matches .tubed ..)).filterMap fun e => e.ends.map fun (x, y) =>
+      ((({ edge := e, fwd := true } : Coedge).trail).map F3.exact, e.curve.point x, e.curve.point y)
+    let near := fun (p q : P3) (d : Rat) => ((q - p).dot (q - p) - Surd.ofRat d).sign < 0
+    !l.isEmpty && l.all fun (t, x, y) => t.length ≥ 3 && t.all (nearAll surfs) &&
+      t.head?.any (near x · (mkRat 1 (10 ^ 12))) && t.getLast?.any (near y · (mkRat 1 (10 ^ 12))) &&
+      (t.zip (t.drop 1)).all fun (p, q) => near p q (1 / 4)
+  | .error _ => false
+
+/-- The rational number that a decimal written in a STEP file stands for. -/
+def decimal? (s : String) : Option Rat := do
+  let (m, e) ← match s.splitOn "E" with
+    | [m] => some (m, (0 : Int))
+    | [m, e] => e.toInt?.map (m, ·)
+    | _ => none
+  let (neg, m) := match m.splitOn "-" with
+    | ["", m] => (true, m)
+    | _ => (false, m)
+  let [w, f] := m.splitOn "." | none
+  let n ← (w ++ f).toNat?
+  let q := mkRat n (10 ^ f.length) * (if e ≥ 0 then ((10 ^ e.toNat : Nat) : Rat) else mkRat 1 (10 ^ e.natAbs))
+  return if neg then -q else q
+
+/-- The splines that the STEP text `text` writes as curves, each with its degree, its control points and its knots, each
+knot repeated as often as it counts. -/
+def stepSplines (text : String) : List (Nat × List (Rat × Rat × Rat) × List Rat) :=
+  let items : List (Nat × String) := (text.splitOn "\n").filterMap fun l => match l.splitOn "=" with
+    | k :: rest => ((k.splitOn "#").getLast?.bind String.toNat?).map (·, "=".intercalate rest)
+    | [] => none
+  -- What stands within the `i`th bracket that opens in `s`, up to the first that closes.
+  let inside := fun (s : String) (i : Nat) => (((s.splitOn "(").getD i "").splitOn ")").headD ""
+  let point := fun (n : Nat) => do
+    let [x, y, z] ← ((inside (← items.lookup n) 2).splitOn ",").mapM decimal? | none
+    some (x, y, z)
+  items.filterMap fun (_, body) => do
+    guard (body.startsWith "B_SPLINE_CURVE_WITH_KNOTS(")
+    let d ← ((inside body 1).splitOn ",").getD 1 "" |>.toNat?
+    let poles ← ((inside body 2).splitOn ",").mapM fun r => ((r.splitOn "#").getLast?.bind String.toNat?).bind point
+    let counts ← ((inside body 3).splitOn ",").mapM String.toNat?
+    let knots ← ((inside body 4).splitOn ",").mapM decimal?
+    some (d, poles, (knots.zip counts).flatMap fun (k, m) => List.replicate m k)
+
+/-- The point at `t` of the spline of degree `d` with the control points `l` and the knots `k`, by de Boor's algorithm,
+exactly. -/
+def deBoor (d : Nat) (l : List (Rat × Rat × Rat)) (k : List Rat) (t : Rat) : Rat × Rat × Rat :=
+  let s := ((List.range l.length).filter fun i => d ≤ i && k.getD i 0 ≤ t).getLast?.getD d
+  let mix := fun (a : Rat) (p q : Rat × Rat × Rat) =>
+    ((1 - a) * p.1 + a * q.1, (1 - a) * p.2.1 + a * q.2.1, (1 - a) * p.2.2 + a * q.2.2)
+  let start := (List.range (d + 1)).map fun j => l.getD (j + s - d) (0, 0, 0)
+  let last := (List.range d).foldl (init := start) fun acc r => (List.range (d + 1)).map fun j =>
+    if j ≤ r then acc.getD j (0, 0, 0) else
+      let i := j + s - d
+      let den := k.getD (i + d - r) 0 - k.getD i 0
+      mix (if den = 0 then 0 else (t - k.getD i 0) / den) (acc.getD (j - 1) (0, 0, 0)) (acc.getD j (0, 0, 0))
+  last.getD d (0, 0, 0)
+
+/-- Whether the STEP file of `s` writes one spline at least, and each of its splines satisfies the equations of `surfs`
+to within `10⁻⁶` at three points of each of its spans. -/
+def splinesOn (s : Solid) (surfs : List Surf) : Bool :=
+  match s.step "ring" with
+  | .ok text =>
+    let l := stepSplines text
+    !l.isEmpty && l.all fun (d, poles, k) =>
+      let ends := (k.drop d).take (poles.length + 1 - d)
+      (ends.zip (ends.drop 1)).all fun (a, b) => [1, 2, 3].all fun (j : Nat) =>
+        let (x, y, z) := deBoor d poles k (a + (b - a) * mkRat j 4)
+        nearAll surfs (vec (Surd.ofRat x) (Surd.ofRat y) (Surd.ofRat z))
+  | .error _ => false
+
+/-- The exact curves where a torus meets a plane, a cylinder, a cone or a ball about an axis parallel to its own: the
+edges and vertices they make, exact, the way their edges run, their points on both surfaces, and the tracer's points on
+them. The crossings that are circles, and those with a torus that is no ring, are not taken round the tube. -/
+def tubedChecks : List (String × Bool) :=
+  let plane := fun (k : Int) => Surf.plane (vec 1 0 0) (Surd.ofRat k)
+  let qs : List Rat := [0, 1 / 3, -1 / 2, 1, -1, 2 / 7, -3 / 5, 5 / 4, 7, -9]
+  [("a ring cut through its tube by a plane: one loop that turns back twice, exact",
+     tubedShape (tube ∩ halfSpace (vec 1 0 0) 4) == some (2, 2, 2, true, .exact)),
+   ("a ring cut through its hole by a plane: two loops, exact",
+     tubedShape (tube ∩ halfSpace (vec 1 0 0) 1) == some (2, 2, 2, true, .exact)),
+   ("a ring cut by a plane that touches it inside: a figure eight, exact",
+     tubedShape (tube ∩ halfSpace (vec 1 0 0) 3) == some (2, 2, 2, true, .exact)),
+   ("a ring less a bar through its tube, as wide as the tube: two curves that cross twice, exact",
+     tubedShape (tube \ Solid.cylinder (vec 4 0 (-2)) (vec 4 0 2) 1) == some (4, 4, 4, true, .exact)),
+   ("a ring less a bar through its tube off its middle: two loops, exact",
+     tubedShape (tube \ Solid.cylinder (vec 4 1 (-2)) (vec 4 1 2) 1) == some (2, 2, 2, true, .exact)),
+   -- The plane `y = 1` cuts the curve of `x = 4` on one root only, and the vertices there, at a rational angle near
+   -- the root, lie off that plane, as do those where the line of the two planes meets the torus.
+   ("a ring cut by two planes, one of them across the curve of the other on one root",
+     tubedShape (tube ∩ halfSpace (vec 1 0 0) 4 ∩ halfSpace (vec 0 1 0) 1) == some (6, 5, 5, true, .approximate)),
+   ("a ring cut by a slanted plane, exact", (tubedShape (tube ∩ halfSpace (vec 1 0 1) 4)).any (·.2.2.2 == (true, .exact))),
+   ("a ring less a ball on its tube, exact", (tubedShape (tube \ ball (vec 4 0 1) 1)).any (·.2.2.2 == (true, .exact))),
+   ("a ring less a cone through its tube, exact",
+     (tubedShape (tube \ Solid.frustum (vec 4 0 (-2)) (vec 4 0 2) 2 0)).any (·.2.2.2 == (true, .exact))),
+   ("the edges round a ring's tube where planes cut it run the way their tangents point",
+     [tube ∩ halfSpace (vec 1 0 0) 4, tube ∩ halfSpace (vec 1 0 0) 1, tube ∩ halfSpace (vec 1 0 0) 3,
+       tube ∩ halfSpace (vec 1 0 1) 4, tube ∩ halfSpace (vec 1 0 0) 4 ∩ halfSpace (vec 0 1 0) 1].all tubedWays),
+   ("the edges round a ring's tube where bars, a ball and a cone cut it run the way their tangents point",
+     [tube \ Solid.cylinder (vec 4 0 (-2)) (vec 4 0 2) 1, tube \ Solid.cylinder (vec 4 1 (-2)) (vec 4 1 2) 1,
+       tube \ ball (vec 4 0 1) 1, tube \ Solid.frustum (vec 4 0 (-2)) (vec 4 0 2) 2 0].all tubedWays),
+   ("the curve of a ring and a plane through its tube lies on both", tubedOnBoth tubeSurf (plane 4) qs),
+   ("the curve of a ring and a plane through its hole lies on both", tubedOnBoth tubeSurf (plane 1) qs),
+   ("the curve of a ring and a plane that touches it inside lies on both", tubedOnBoth tubeSurf (plane 3) qs),
+   ("the curve of a ring and a slanted plane lies on both", tubedOnBoth tubeSurf (.plane (vec 1 2 3) 5) qs),
+   ("the curve of a ring and a bar through its tube lies on both",
+     tubedOnBoth tubeSurf (.cyl (vec 4 0 0) (vec 0 0 1) 1) qs),
+   ("the curve of a ring and a bar through its hole lies on both",
+     tubedOnBoth tubeSurf (.cyl (vec 1 0 0) (vec 0 0 1) 9) qs),
+   ("the curve of a ring and a cone lies on both", tubedOnBoth tubeSurf (.cone (vec 4 1 (-2)) (vec 0 0 1) (ratio 1 4)) qs),
+   ("the curve of a ring and a ball lies on both", tubedOnBoth tubeSurf (.sphere (vec 4 1 1) 2) qs),
+   ("the tracer's points where a ring meets a plane through its tube lie on the exact curve", tubedNearTraced (plane 4)),
+   ("the tracer's points where a ring meets a plane through its hole lie on the exact curve", tubedNearTraced (plane 1)),
+   ("the tracer's points where a ring meets a bar through its tube lie on the exact curve",
+     tubedNearTraced (.cyl (vec 4 0 0) (vec 0 0 1) 1)),
+   ("the tracer's points where a ring meets a ball lie on the exact curve", tubedNearTraced (.sphere (vec 4 1 1) 2)),
+   ("the edges round a ring's tube where planes cut it are drawn through points on both, close together",
+     [((1 : Rat), tube ∩ halfSpace (vec 1 0 0) 1), (4, tube ∩ halfSpace (vec 1 0 0) 4), (7 / 2, tube ∩ halfSpace (vec 1 0 0) (ratio 7 2)),
+       (3, tube ∩ halfSpace (vec 1 0 0) 3)].all fun (k, s) => tubedDrawn s [tubeSurf, .plane (vec 1 0 0) (Surd.ofRat k)]),
+   ("the edges round a ring's tube where a bar and a ball cut it are drawn through points on both, close together",
+     tubedDrawn (tube \ Solid.cylinder (vec 4 1 (-2)) (vec 4 1 2) 1) [tubeSurf, .cyl (vec 4 1 0) (vec 0 0 1) 1] &&
+       tubedDrawn (tube \ ball (vec 4 0 1) 1) [tubeSurf, .sphere (vec 4 0 1) 1]),
+   ("the splines written to STEP for the edges round a ring's tube where planes cut it lie on both",
+     [((1 : Rat), tube ∩ halfSpace (vec 1 0 0) 1), (4, tube ∩ halfSpace (vec 1 0 0) 4), (7 / 2, tube ∩ halfSpace (vec 1 0 0) (ratio 7 2))].all
+       fun (k, s) => splinesOn s [tubeSurf, .plane (vec 1 0 0) (Surd.ofRat k)]),
+   ("the splines written to STEP for the edges round a ring's tube where a bar cuts it lie on both",
+     splinesOn (tube \ Solid.cylinder (vec 4 1 (-2)) (vec 4 1 2) 1) [tubeSurf, .cyl (vec 4 1 0) (vec 0 0 1) 1]),
+   ("a plane across a torus's axis is not taken round its tube", (Surf.tubed tubeSurf (.plane (vec 0 0 1) 0)).toOption.isNone),
+   ("a bar about a torus's axis is not taken round its tube",
+     (Surf.tubed tubeSurf (.cyl (vec 0 0 0) (vec 0 0 1) 16)).toOption.isNone),
+   ("a horn torus is not taken round its tube",
+     (Surf.tubed (.torus (vec 0 0 0) (vec 0 0 1) 2 2) (plane 1)).toOption.isNone),
+   ("a bar aslant a torus's axis is not taken round its tube",
+     (Surf.tubed tubeSurf (.cyl (vec 4 0 0) (vec 0 1 1) 1)).toOption.isNone)]
 
 /-- Parts without end that `boxed` makes, or that an edit leaves. Each is refused as having no end. -/
 def endlessBoxed : List (String × Res Solid) :=
@@ -1012,6 +1236,13 @@ def reasons : List (String × Res Solid × String) :=
      .ok (b 0 0 0 1 1 1 ∩ prim [(.tube (at_ 0 0 0) (at_ 1 0 0) (at_ 2 0 0), false)] none), s!"an elliptic cylinder {numbers}"),
    ("a block and a turned conic that does not vary",
      .ok (b 0 0 0 1 1 1 ∩ prim [(.spun (at_ 0 0 0) (at_ 0 0 1) ⟨0, 0, 0, 0, 0, 1⟩, false)] none), s!"a turned conic {numbers}"),
+   ("a ring cut through its tube by a plane", .ok (tube ∩ halfSpace (vec 1 0 0) 4), "a torus's face with a crossing for an edge is not measured"),
+   ("a ring cut through its hole by a plane", .ok (tube ∩ halfSpace (vec 1 0 0) 1), "a torus's face with a crossing for an edge is not measured"),
+   ("a ring cut by a plane that touches it inside", .ok (tube ∩ halfSpace (vec 1 0 0) 3), "a torus's face with a crossing for an edge is not measured"),
+   ("a ring less a bar through its tube", .ok (tube \ Solid.cylinder (vec 4 0 (-2)) (vec 4 0 2) 1), "a torus's face with a crossing for an edge is not measured"),
+   -- Its flat face has one outline, of two edges round the tube that meet at its two vertices.
+   ("a ring cut through its tube by a plane, hollowed with its round face open",
+     (tube ∩ halfSpace (vec 1 0 0) 4).hollowed (ratio 1 4) (· matches .torus ..), "a flat face with an edge that is no line or circle"),
    ("an outline whose sides cross", .ok (extrude [(0, 0), (2, 2), (2, 0), (0, 1)] 0 1),
      "an outline that is not simple: its sides from (0, 0) to (2, 2) and from (2, 0) to (0, 1) meet"),
    ("an outline whose sides cross, turned", .ok (revolve [(1, 0), (3, 2), (3, 0), (1, 1)]), "an outline that is not simple"),
@@ -1126,9 +1357,9 @@ def kindChecks : List (String × Bool) :=
   let flat := Surf.plane (vec 0 0 1) 0
   let thin := Val.acos (ratio 1 3) - Val.acos (Surd.ofRat (1 / 3 + mkRat 1 (10 ^ 600)))
   let parallel : Res Solid := do return (← (BrepBench.spheroid 6 3).grown 1) ∩ halfSpace (vec 0 0 1) 0
-  -- A torus that a ball cuts, and one that a ball crosses where the kernel has no exact curve for the crossing.
+  -- A torus that a ball cuts, and one that a bar crosses aslant, where the kernel has no exact curve for the crossing.
   let cut : Res Solid := .ok (ring (at_ (-1) 2 1) (at_ 0 1 0) 5 3 ∪ ball (at_ 2 (-1) 2) 2)
-  let crossed : Res Solid := .ok (ball (at_ (-1) (-1) 1) 3 ∪ ring (at_ (-2) 2 1) (at_ 0 1 0) 4 2)
+  let crossed : Res Solid := .ok (Solid.cylinder (at_ (-1) (-4) 1) (at_ 0 6 1) 3 ∪ ring (at_ (-2) 2 1) (at_ 0 1 0) 4 2)
   -- An elliptic drum with a round boss on its top, its rim nearer the boss than a round of 5/2 reaches.
   let bossed : Res Solid := .ok (BrepBench.ovalDrum 5 (Surd.ofRat (9 / 2)) ∪ c 0 0 0 0 0 12 3)
   let given : Refusal := { kind := .noRoot, why := "x", operands := [.number 1] }
@@ -1179,7 +1410,7 @@ def kindChecks : List (String × Bool) :=
        some (.invalid, [.point (vec 0 (-1) 10)])),
    ("a torus's face that a ball cuts is not measured, and the refusal is about that torus",
      (refusal cut).any fun r => r.kind == .unsupported && r.surfs.length == 1 && r.surfs.all (· matches .torus ..) && ofRecipe cut r),
-   ("where a ball and a torus cross is not measured, and the refusal is about both",
+   ("where a bar and a torus cross aslant is not measured, and the refusal is about both",
      (refusal crossed).any fun r => r.kind == .unsupported && r.surfs.length == 2 && ofRecipe crossed r),
    ("a round of an elliptic rim that would roll on past its face is not supported, and the refusal is about the next face",
      let rounded := bossed.bind fun s => filleted s (fun p => p.z == 10 && (p.x * p.x + p.y * p.y - 9).sign > 0) (ratio 5 2)
@@ -1813,6 +2044,11 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED {name}"
   say s!"{zeroChecks.length} checks of what is nothing, {surdChecks.length} of exact numbers, {sizeChecks.length} of sizes{← took}"
+  for (name, ok) in tubedChecks do
+    if !ok then
+      failed := failed + 1
+      say s!"FAILED {name}"
+  say s!"{tubedChecks.length} checks of curves round a torus's tube{← took}"
   for (name, s, want) in exactnessChecks do
     let brep := (s.bind Brep.make).map (·.exactness)
     let report := (s.bind report).map (·.exactness)
