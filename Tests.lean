@@ -470,7 +470,15 @@ def patchChecks : List (String × Bool) :=
     let curves := (text.splitOn "RATIONAL_B_SPLINE_CURVE((1.,").drop 1
     return mid == vec (Surd.sqrtRat (1 / 2)) 0 (Surd.sqrtRat (3 / 2)) &&
       !curves.isEmpty && curves.all (·.startsWith (weight ++ ",1.))"))
+  let bored := q 0 3 \ cylinder (vec 0 0 2) (vec 0 0 4) (ratio 1 2)
+  let part := bored \ ball (vec 1 1 (ratio 5 2)) (ratio 1 10)
+  let assembly := part ∪ (ring (vec 0 0 2) (vec 0 0 1) 6 1).sector 1 1
+  let refused := match assembly.step "cavity" with
+    | .error r => r.kind == .unsupported && r.surfs.any (· matches .torus ..)
+    | .ok _ => false
   [("the middle of a meridian", profile.getD false),
+   ("a cavity with an unresolved smaller shell", refused && assembly.report.toOption.any fun r =>
+     r.exactness == .exact && (r.volume - n (9623 / 1500) - n (3 / 2) * Val.pi).isZero),
    ("nested full rims on one sheet", check (q 2 3 ∪ q 4 5) (n (74 / 3)) [2, 2]),
    ("a cut to the vertex inside the rim", check notch (n 6) [2]),
    ("cuts to both vertices", check (q (-6) 6 \ (q (-3) 3).sector (-1) 0) (n (380 / 3)) [2, 2]),
@@ -534,6 +542,52 @@ def sheetExports : List (String × Solid × Nat) :=
    ("caps-and-band", caps ∪ q 3 4, 3), ("caps-and-bands", caps ∪ pair, 4),
    ("pierced-caps", q (-4) 4 \ (q 2 3 ∪ q (-3) (-2)).sector 0 1, 2),
    ("hollow-block", b (-7) (-7) (-7) 7 7 7 \ (pair ∪ farther), 1)]
+
+/-- The outer faces and number of cavities of each body. A reader can
+accept a misplaced cavity and bring it back as an extra filled body. -/
+def cavityExports : List (String × Solid × List (Nat × Nat)) :=
+  let q := quadric (-1) 0 1
+  let cube := b (-4) (-4) (-4) 4 4 4
+  let bracket := fun (w : Int) => b (-w) (-6) (-6) w 6 6 \ b (-w - 1) (-7) (-5) (w + 1) 5 5
+  let cut := cube \ q 0 3
+  let s := cut ∪ bracket 1
+  let pair := [(6, 1), (10, 0)]
+  let pierced := q 0 3 \ cylinder (vec 0 0 2) (vec 0 0 4) (ratio 1 2)
+  let gap := ball (vec 1 1 (ratio 5 2)) (ratio 1 10)
+  let cap := pierced \ gap
+  let torus := ring (vec 0 0 2) (vec 0 0 1) 6 1
+  let frame := b (-5) (-5) 1 5 5 3 \ b (-4) (-4) 0 4 4 4
+  let tilt := fun (s : Solid) => s.placed (vec 7 2 (-3)) (vec 3 0 (-4)) (vec 0 5 0) (vec 4 0 3)
+  let get := fun (s : Res Solid) => match s with | .ok t => t | .error r => Solid.refused r
+  let shell := b (-8) (-8) (-8) 8 8 8 \ b (-6) (-6) (-6) 6 6 6
+  let island := ball (vec 0 0 0) 5 \ q (-3) 3
+  let hollow := b (-7) (-7) (-7) 7 7 7 \ ball (vec 0 0 0) 6
+  [("cube", cut, [(6, 1)]), ("bracket", s, pair), ("other-order", bracket 1 ∪ cut, pair),
+   ("wide", cut ∪ bracket 4, pair), ("shorter", (cube \ q 0 2) ∪ bracket 1, pair),
+   ("lower", (cube \ q (-3) 0) ∪ bracket 1, pair),
+   ("twin", (cube \ q (-3) 3) ∪ bracket 1, [(6, 2), (10, 0)]),
+   ("scaled", get (s.scaled (ratio 1 10)), pair), ("tilted", get (tilt s), pair),
+   ("reversed", get (s.placed (vec 0 0 0) (vec 0 1 0) (vec 1 0 0) (vec 0 0 (-1))), pair),
+   ("nested", shell ∪ cut, [(6, 1), (6, 1)]),
+   ("island", hollow ∪ island, [(1, 2), (6, 1)]),
+   ("ball", (cube \ gap) ∪ bracket 4, pair),
+   ("bore", cap, [(5, 1)]), ("ring", cap ∪ torus, [(1, 0), (5, 1)]),
+   ("frame", frame ∪ cap, [(5, 1), (10, 0)]), ("tilted-cap", get (tilt cap), [(5, 1)])]
+
+/-- Count the faces of the actual outer shell referenced by each solid,
+and the voids assigned to that shell. Entity numbers depend on the model. -/
+private def cavityCounts (text : String) : Option (List (Nat × Nat)) := do
+  let records := (text.splitOn "\n").filterMap fun line => match line.splitOn "=" with
+    | [key, value] => some (key, value)
+    | _ => none
+  let shells := records.filterMap fun (key, value) =>
+    if value.startsWith "CLOSED_SHELL(" then some (key, (value.splitOn "#").length - 1) else none
+  let bodies := records.filter fun (_, v) => v.startsWith "MANIFOLD_SOLID_BREP(" || v.startsWith "BREP_WITH_VOIDS("
+  let counts ← bodies.mapM fun (_, v) => do
+    let _ :: outer :: holes := v.splitOn "#" | none
+    let key := "#" ++ (outer.takeWhile Char.isDigit).toString
+    return (← shells.lookup key, holes.length)
+  return counts.mergeSort fun x y => x.1 < y.1 || x.1 == y.1 && x.2 ≤ y.2
 
 /-- Above or below `z = x y` over the unit square, with the opposite plane at `h` or `-h`. -/
 def unitSaddle (flip : Bool) (h : Surd) : Solid :=
@@ -1859,6 +1913,18 @@ def main (args : List String) : IO UInt32 := do
         failed := failed + 1
         say s!"FAILED {name}: {solids} bodies, not {want}"
   say s!"{sheetExports.length} STEP exports of hyperboloids{← took}"
+  for (name, s, want) in cavityExports do
+    match s.step name with
+    | .error e =>
+      failed := failed + 1
+      say s!"FAILED {name}: {e.why}"
+    | .ok text =>
+      IO.FS.writeFile s!"{dir}/cavity-{name}.step" text
+      let counts := cavityCounts text
+      if counts != some want then
+        failed := failed + 1
+        say s!"FAILED {name}: faces and cavities {repr counts}, expected {repr want}"
+  say s!"{cavityExports.length} STEP exports with cavities{← took}"
   for (name, s, want) in handChecks do
     let wrong := match s.bind report with
       | .ok r => if (r.volume - want).isZero then none else some s!"{r.volume}, not {want}"

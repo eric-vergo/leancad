@@ -886,8 +886,15 @@ private def cap? (b : Brep) (f : Face) : Res (Option Cap) := do
   if rim.edge.ends.isSome then refuse .unsupported "a cap whose seam does not start on a full circle" [.surf f.surf]
   return some (← splitCap b f rim notches holes)
 
+/-- Each connected region contributes its geometry once, even if written as
+several faces. A split cap also records the vertex inside its rim. -/
+private structure Patch where
+  face : Face
+  source : Option Face
+  tip : Option P3 := none
+
 /-- The connected patches and their common edge table for STEP alone. -/
-private def patches (b : Brep) : Res (Brep × List (Face × List Face)) := do
+private def patches (b : Brep) : Res (Brep × List (Face × List Patch)) := do
   let faces ← b.faces
   let grouped ← faces.mapM fun f => do
     let groups ← if f.loops.isEmpty then pure [[]] else partsOf f
@@ -895,7 +902,8 @@ private def patches (b : Brep) : Res (Brep × List (Face × List Face)) := do
       let part := { f with loops }
       return (part, ← cap? b part)
   let caps := grouped.flatten.filterMap (·.2)
-  if caps.isEmpty then return (b, faces.zip (grouped.map fun g => g.map (·.1)))
+  if caps.isEmpty then
+    return (b, faces.zip (grouped.map fun g => g.map fun (f, _) => { face := f, source := some f }))
   let rims := caps.map fun c => (c.rim, c.arcs)
   for c in caps do
     unless (rims.lookup c.rim).any fun (a, b) =>
@@ -909,10 +917,11 @@ private def patches (b : Brep) : Res (Brep × List (Face × List Face)) := do
     match rims.lookup i with
     | some (x, y) => [x, y]
     | none => [e]
-  let parts := grouped.map fun group =>
+  let parts : List (List Patch) := grouped.map fun group =>
     group.flatMap fun (f, cap) => match cap with
-      | some c => c.patches
-      | none => [{ f with loops := f.loops.map (·.flatMap replace) }]
+      | some c => c.patches.zipIdx.map fun (p, j) =>
+        if j = 0 then ⟨p, some f, some (c.sides.1.curve.point (.t 1))⟩ else { face := p, source := none }
+      | none => [{ face := { f with loops := f.loops.map (·.flatMap replace) }, source := some f }]
   return ({ b with edges := edges ++ caps.flatMap fun c => [c.sides.1, c.sides.2] }, faces.zip parts)
 
 structure Made where
@@ -921,12 +930,107 @@ structure Made where
   /-- A third of the integral of `x · n` over it, when known. -/
   volume : Option Val
   box : Option Box
+  source : Option Face
 
 def boxOf (l : List Box) : Option Box := match l with | b :: rest => some (rest.foldl Box.join b) | [] => none
 
+/-- A point of a shell, including a shell with no edge. The centre of a
+cavity could lie on an island of material, so use its boundary. -/
+private def shellPoint (f : Face) : Option P3 := do
+  unless f.loops.isEmpty do
+    return ← f.loops.flatten.findSome? fun e =>
+      (e.ends.map (·.1)).or (e.edge.curve.frame?.map fun (c, u, _) => c + u)
+  match f.surf with
+  | .sphere c r2 => return c + vec (← r2.root?) 0 0
+  | .egg c u .. => return c + u
+  | .torus c a R r => return (← (Curve.mkCircle c a ((R + r) * (R + r))).toOption).point (.turn 1 0)
+  | .quad c a p q s =>
+    let h := -(q / (2 * s))
+    return (← (Curve.mkCircle (c + a.smul h) a (p + q * h + s * h * h)).toOption).point (.turn 1 0)
+  | _ => none
+
+/-- Test a transverse hit against the original trimming loops. A plane and
+each sheet of a two-sheet hyperboloid admit a one-to-one projection. -/
+private def onRegion (f : Face) (p : P3) : Option Bool := do
+  if let .cyl _ a _ := f.surf then
+    let heights ← f.loops.mapM fun l => do
+      let [e] := l | none
+      let .circle c n .. := e.edge.curve | none
+      guard (a.parallel n && e.edge.ends.isNone)
+      return (a.dot (p - c)).sign
+    let [x, y] := heights | none
+    guard (x != 0 && y != 0)
+    return x != y
+  if let some n := f.sheetNormal? then
+    if (n.dot (f.surf.grad p)).sign < 0 then return false
+  let n ← match f.surf with
+    | .plane n _ => some n
+    | _ => f.sheetNormal?
+  guard (f.loops.flatten.all fun e => e.edge.curve matches .line .. | .circle .. | .ellipse ..)
+  let reaches ← f.loops.mapM fun l => (goesRound n l p).toOption
+  return (reaches.filter id).length % 2 == 1
+
+/-- Count intersections of a ray with the shell. Avoid tangencies, hits on
+shared edges and directions requiring an unsupported trimming test. -/
+private def encloses (faces : List Face) (p : P3) : Option Bool := do
+  if let [f] := faces then
+    if f.loops.isEmpty then
+      let s := f.surf.side p
+      guard (s != 0)
+      return s < 0
+  guard (faces.all (·.surf.second))
+  let cast := fun (d : P3) => (do
+    let mut odd := false
+    for f in faces do
+      let some ts ← ((Curve.line p d).meetsSquare f.surf).toOption | none
+      for t in ts do
+        let .t t := t | none
+        if t.sign < 0 then continue
+        let x := p + d.smul t
+        guard (!(d.dot (f.surf.grad x)).isZero)
+        guard (!faces.any fun g => g.surf != f.surf && g.surf.side x == 0)
+        if ← onRegion f x then
+          guard (t.sign > 0)
+          odd := !odd
+    return odd : Option Bool)
+  let axes := faces.filterMap Face.sheetNormal?
+  let ways := [vec 1 0 0, vec 0 1 0, vec 0 0 1, vec 1 2 3, vec 3 (-1) 2, vec 2 3 (-1)]
+  return ← ((axes ++ ways).flatMap fun d => [d, -d]).findSome? cast
+
+private structure Shell where
+  entity : Nat
+  volume : Option Val
+  faces : List Face
+
+/-- A connected cavity lies inside one or more disjoint, nested outer
+boundaries. The innermost has the least volume. A box can neither
+distinguish a bracket from a block nor prove containment in a ring. -/
+private def owner (outer : List Shell) (h : Shell) : Res Nat := do
+  let larger ← outer.filterM fun o => do
+    let (some v, some w) := (h.volume, o.volume) | return true
+    return (← signOf "which of two shells is the larger" (w + v)) > 0
+  -- Every cavity in a closed bounded solid has a surrounding boundary.
+  -- If there is only one possibility, no point test is needed.
+  if let [o] := larger then return o.entity
+  let some p := h.faces.findSome? shellPoint
+    | refuse .unsupported "no boundary point for placing a cavity" (h.faces.map (.surf ·.surf))
+  let fit := larger.filterMap fun o => match encloses o.faces p with
+    | some false => none
+    | test => some (o, test.isSome)
+  let first :: rest := fit | refuse .unsupported "no solid surrounds a cavity" (h.faces.map (.surf ·.surf))
+  let (o, certain) ← rest.foldlM (init := first) fun best next => do
+    let (some a, some b) := (best.1.volume, next.1.volume)
+      | refuse .unsupported "unknown volume of a possible shell around a cavity"
+    return if (← signOf "which of two shells is the larger" (b - a)) > 0 then best else next
+  -- An unresolved smaller shell may be the true owner. A larger one
+  -- cannot interfere once containment in the smaller one is known.
+  if !rest.isEmpty && !certain then
+    refuse .unsupported "cannot tell which solid surrounds a cavity" (o.faces.map (.surf ·.surf))
+  return o.entity
+
 def body (b : Brep) : W (List Nat) := do
   let (b, grouped) ← patches b
-  let corners := b.vertices (grouped.flatMap (·.2))
+  let corners := b.vertices (grouped.flatMap fun (_, group) => group.map (·.face))
   let edges ← b.edges.zipIdx.mapM fun (e, i) => do
     let which := fun (j : Nat) => match corners.find? (·.2.contains j) with
       | some (p, _) => (corners.filter (·.1 == p)).findIdx (·.2.contains j)
@@ -935,7 +1039,7 @@ def body (b : Brep) : W (List Nat) := do
   let number := fun (c : Coedge) => (c.number b).bind (edges[·]?)
   let mut made : List Made := []
   for (f, group) in grouped do
-    for part in group do
+    for ⟨part, source, tip⟩ in group do
       let loops := part.loops
       if let .plate c u w s := f.surf then
         let written ← loops.mapM fun l => l.mapM fun e => do
@@ -949,7 +1053,8 @@ def body (b : Brep) : W (List Nat) := do
         let m ← part.measure
         let third := Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of m.centre).dot m.vector + m.about)
         for (n, own) in ← plateFaces c u w s f.out sides written do
-          made := ⟨n, own, if own.length > 1 then some third else some 0, some (Solid.Surf.huskBox c u w false s)⟩ :: made
+          let box := Solid.Surf.huskBox c u w false s
+          made := ⟨n, own, if own.length > 1 then some third else some 0, some box, source⟩ :: made
         continue
       let mut own : List Nat := []
       let mut bounds : List Nat := []
@@ -985,62 +1090,51 @@ def body (b : Brep) : W (List Nat) := do
         pure (← beading c u w a outer (ends.length == 2), decide (((u.cross w).dot a).sign < 0) != outer)
       else surface some_ ((f.loops.flatten.flatMap (Coedge.trail · |>.dropLast)).toArray.map fun p => ⟨p.x, p.y, p.z⟩) f.surf
       let n ← put ("ADVANCED_FACE(''," ++ refs bounds ++ "," ++ ref s ++ "," ++ tf (f.out != inward) ++ ")")
-      let third := (part.measure.toOption).map fun m =>
+      let some original := source | do
+        made := ⟨n, own, some 0, none, none⟩ :: made
+        continue
+      let third := (original.measure.toOption).map fun m =>
         Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of m.centre).dot m.vector + m.about)
       let round := fun (o : P3) (r2 : Surd) => do
         let some r := (Iv.ofSurd r2).sqrt? | throw "a round face whose radius squared is below zero"
         return some ((Box.point o).grow r.hi)
-      let box ← match f.surf, loops with
+      let box ← match f.surf, original.loops with
         | .sphere c r2, _ => round c r2
         | .torus c _ R r, _ => pure <| some ((Box.point c).grow (up (R.abs + r)))
         | .husk c u _ w long s, [] => pure <| some (Solid.Surf.huskBox c u w long s)
         | .quad c a p q s, [] =>
           let m := p - q * q / (4 * s)
           round (c + a.smul (-(q / (2 * s)))) (m - m / s * a.dot a)
-        | _, _ => pure <| boxOf (loops.flatten.filterMap fun e => match e.ends with
+        | _, _ => pure <| boxOf ((tip.map Box.point).toList ++ original.loops.flatten.filterMap fun e => match e.ends with
           | some (p, q) => some ((Box.point p).join (Box.point q))
           | none => e.edge.curve.box?)
-      made := ⟨n, own, third, box⟩ :: made
+      made := ⟨n, own, third, box, source⟩ :: made
   let groups := shells made.length (made.map fun m => (m.entity, m.edges))
   let found ← groups.mapM fun g => do
     let own := made.filter fun m => g.contains m.entity
     let n ← put ("CLOSED_SHELL(''," ++ refs g ++ ")")
-    return (n, (own.mapM fun (m : Made) => m.volume).map Val.sum, boxOf (own.filterMap (·.box)))
+    let shell : Shell := ⟨n, (own.mapM fun (m : Made) => m.volume).map Val.sum, own.filterMap (·.source)⟩
+    return (shell, boxOf (own.filterMap (·.box)))
   let holds := fun (a b : Option Box) => match a, b with
     | some a, some b => a.lo.1 ≤ b.lo.1 && a.lo.2.1 ≤ b.lo.2.1 && a.lo.2.2 ≤ b.lo.2.2 &&
         b.hi.1 ≤ a.hi.1 && b.hi.2.1 ≤ a.hi.2.1 && b.hi.2.2 ≤ a.hi.2.2
     | _, _ => false
   -- A shell faces inward if its volume is negative. If the volume is unknown, the shell must be
   -- simple, which means alone or not contained in any other shell's box.
-  let found ← found.mapM fun (n, v, box) => do
-    match v with
-    | some v => return (n, some v, ← signOf "which way a shell faces" v, box)
-    | none =>
-      if found.any fun (m, _, b) => m ≠ n && holds b box then refuse .unsupported "a shell within another, of no known volume"
-      return (n, none, 1, box)
-  let outer := found.filter fun s => s.2.2.1 > 0
-  let hollow := found.filter fun s => s.2.2.1 ≤ 0
-  -- `less a b` is whether the volume `a` is less than `b`, where an unknown volume is larger than any other.
-  let less := fun (a b : Option Val) => show Res Bool from match a, b with
-    | some a, some b => do return (← signOf "which of two shells is the larger" (b - a)) > 0
-    | some _, none => pure true
-    | none, _ => pure false
-  -- A void belongs to the smallest solid that is larger than it and whose box contains its own. Of two that are the
-  -- same size, we take the later.
-  let homes ← hollow.mapM fun h => do
-    let fit ← outer.filterM fun o =>
-      if holds o.2.2.2 h.2.2.2 then less (h.2.1.map (-·)) o.2.1 else pure false
-    match fit with
-    | first :: rest =>
-      let o ← rest.foldlM (init := first) fun best o => do return if ← less best.2.1 o.2.1 then best else o
-      return (o.1, h.1)
-    | [] => throw "a hollow in no solid"
+  let signed ← found.mapM fun (shell, box) => do
+    if let some v := shell.volume then return (shell, decide ((← signOf "which way a shell faces" v) > 0))
+    if found.any fun (other, b) => other.entity ≠ shell.entity && holds b box then
+      refuse .unsupported "a shell within another, of no known volume"
+    return (shell, true)
+  let (outer, hollow) := signed.partition (·.2)
+  let outer := outer.map (·.1)
+  let homes ← hollow.mapM fun (h, _) => do return (← owner outer h, h.entity)
   outer.mapM fun o => do
-    match (homes.filter (·.1 = o.1)).map (·.2) with
-    | [] => put ("MANIFOLD_SOLID_BREP(''," ++ ref o.1 ++ ")")
+    match (homes.filter (·.1 = o.entity)).map (·.2) with
+    | [] => put ("MANIFOLD_SOLID_BREP(''," ++ ref o.entity ++ ")")
     | voids =>
       let l ← voids.mapM fun v => put ("ORIENTED_CLOSED_SHELL('',*," ++ ref v ++ ",.T.)")
-      put ("BREP_WITH_VOIDS(''," ++ ref o.1 ++ "," ++ refs l ++ ")")
+      put ("BREP_WITH_VOIDS(''," ++ ref o.entity ++ "," ++ refs l ++ ")")
 
 /-- `wrap name body` wraps what `body` writes in a complete STEP file. -/
 def wrap (name : String) (body : W (List Nat)) : Res String := do
