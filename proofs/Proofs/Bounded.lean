@@ -175,6 +175,10 @@ theorem axis_bounds {c u w : P3 → Surd} {cr ur wr : V3 ℝ → ℝ} (hc : Coor
     · rw [le_div_iff₀ a, mul_comm]
       exact read x hx r hr
 
+/-- Every bound detected after selecting the extreme rows is detected by the full elimination. -/
+def LastRowsSound : Prop := ∀ (c w : P3 → Surd) (rows : List (P3 × Surd)),
+  axisBounded c (eliminate w (lastRows c w rows)) = true → axisBounded c (eliminate w rows) = true
+
 /-- Where `halvesBounded` passes, the points in all the rows lie in a box. -/
 theorem halvesBounded_spec {rows : List (P3 × Surd)} (hf : ∀ r ∈ rows, r.1.Fit ∧ r.2.Fit)
     (h : halvesBounded rows = true) : ∃ a b : V3 ℝ, ∀ x : V3 ℝ, (∀ r ∈ rows, r.1.real.dot x ≤ r.2.val) →

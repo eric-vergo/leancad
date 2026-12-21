@@ -341,6 +341,35 @@ def eliminate (c : P3 → Surd) (rows : List (P3 × Surd)) : List (P3 × Surd) :
   rows.filter (fun (n, _) => (c n).sign = 0) ++ up.flatMap fun (n, d) => down.map fun (m, e) =>
     (n.smul (-c m) + m.smul (c n), d * -c m + e * c n)
 
+/-- Among rows whose coefficients along `w` have the same nonzero sign, keep one with least and one with greatest
+coefficient along `c` after division by the absolute value of the coefficient along `w`. At a tie keep the tighter
+bound. Compare by cross multiplication. -/
+def extremeRows (c w : P3 → Surd) (rows : List (P3 × Surd)) : List (P3 × Surd) :=
+  match rows with
+  | [] => []
+  | r :: rest =>
+    let pick := fun (high : Bool) (a b : P3 × Surd) =>
+      let x := (w a.1).abs
+      let y := (w b.1).abs
+      let k := (c b.1 * x - c a.1 * y).sign
+      if (if k = 0 then (b.2 * x).lt (a.2 * y) else decide (k > 0) == high) then b else a
+    [rest.foldl (pick false) r, rest.foldl (pick true) r]
+
+/-- Rows needed to test for bounds along `c` when eliminating the last other coordinate `w`. Each pair of opposite
+signs along `w` gives, up to a positive factor, the sum of two rows scaled to coefficients `1` and `-1`. The least
+and greatest coefficients along `c` in those sums come from the extremes of both lists. If the sums do not have
+both signs, a zero coefficient can only be an extreme, where the tightest bounds detect a contradiction. This
+keeps the second elimination from forming a list of size quartic in the number of planes. -/
+def lastRows (c w : P3 → Surd) (rows : List (P3 × Surd)) : List (P3 × Surd) :=
+  rows.filter (fun r => (w r.1).isZero) ++
+    extremeRows c w (rows.filter fun r => (w r.1).sign > 0) ++
+    extremeRows c w (rows.filter fun r => (w r.1).sign < 0)
+
+/-- A contradiction or a bound of each sign after all coordinates but `c` have been eliminated. -/
+def axisBounded (c : P3 → Surd) (l : List (P3 × Surd)) : Bool :=
+  (l.any fun (n, d) => (c n).sign = 0 && d.sign < 0) ||
+    (l.any fun (n, _) => (c n).sign > 0) && l.any fun (n, _) => (c n).sign < 0
+
 /-- `halvesBounded rows` holds when the points in all of the half-spaces `n · x ≤ d` of `rows` lie between two bounds in
 each coordinate, or there are none. For each coordinate, it eliminates the other two (`eliminate`). What is left bounds
 that coordinate from above where a half-space has a positive coefficient for it, from below where one has a negative
