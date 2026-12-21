@@ -4,9 +4,10 @@ import Proofs.Half
 /-!
 # Area of a saddle by its edges
 
-The kernel finds the area of a saddle face edge by edge (`Face.ruled`), with a closed form for each edge
-(`Face.sideArea`). This file proves that the derivative of that closed form along the edge is the integrand over the
-edge, so the difference of two of its values is the integral between them.
+Where the edges of a saddle face project to straight lines in its parameter plane, the kernel finds its area
+edge by edge (`Face.ruled`), with a closed form for each edge (`Face.sideArea`). This file proves that the derivative
+of that closed form along the edge is the integrand over the edge, so the difference of two of its values is the
+integral between them.
 
 ## Main definitions
 

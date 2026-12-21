@@ -20,6 +20,7 @@ point an arbitrarily small step off the edge, from the signs of exact jets.
 * `Brep.assemble`: the boundary of a recipe over a table of surfaces, from the curves of each pair of them.
 * `Brep.scaledBack`: a boundary built at another size, at the size of its solid.
 * `Brep.make`: the boundary of a recipe, or the reason it is refused.
+* `Brep.makeUnbounded`: the boundary of a part the kernel builds, without the test that it has an end.
 * `Brep.Memo`: what `curvesOf` gave for pairs of surfaces with their regions, kept from one boundary to the next.
 * `Brep.makeWith`: the boundary of a recipe, as `Brep.make` gives it, with the curves found in a memo where it holds
   them.
@@ -977,12 +978,27 @@ def makeScaled (s : Solid) : Res Brep := do
   if k ≤ 0 || k = 1 then return ← makeAs s
   (← (makeAs (← s.scaled (Surd.ofRat (1 / k)))).mapError (·.scaledBy (Surd.ofRat k))).scaledBack k
 
-/-- `make s` is the boundary of the recipe `s`, or the reason this kernel does not build it. The notes in `s` change
-nothing but its exactness, which is the least of how it was found (`makeScaled`) and of the mark of every note in `s`
-(`Solid.exactness`). -/
-def make (s : Solid) : Res Brep := do
+/-- `checked s` refuses the recipe `s` where a part of it is refused or bounded by a surface that is not proper
+(`Solid.no`), and, as `unclosed`, where it is not shown to have an end (`Solid.bounded`), about the surfaces of the
+parts it finds no end for (`Solid.endlessSurfs`). -/
+def checked (s : Solid) : Res Unit := do
+  if let some why := s.no then throwThe Refusal why
+  unless s.bounded do refuse .unclosed "the solid is not shown to have an end" (s.endlessSurfs.map .surf)
+
+/-- `makeUnbounded s` is the boundary of the recipe `s`, as `make` builds it, without its test that `s` has an end
+(`Solid.bounded`). It is for the kernel's own calls on a part it builds, which may go on without end, as the part
+that `Solid.boxed` finds a box for does. -/
+def makeUnbounded (s : Solid) : Res Brep := do
   let b ← makeScaled s.bare
   return { b with exactness := b.exactness.min s.exactness }
+
+/-- `make s` is the boundary of the recipe `s`, or the reason this kernel does not build it. A recipe that is not shown
+to have an end (`Solid.bounded`) is refused, as `unclosed` (`checked`). The notes in `s` change nothing but its
+exactness, which is the least of how it was found (`makeScaled`) and of the mark of every note in `s`
+(`Solid.exactness`). -/
+def make (s : Solid) : Res Brep := do
+  checked s
+  makeUnbounded s
 
 /-! ### A memo of the curves -/
 
@@ -1085,6 +1101,7 @@ def makeScaledWith (m : Memo) (s : Solid) : Res (Brep × Memo) := do
 found again, and the memo with the curves this boundary needed. The memo's keys are the surfaces and regions at the
 size the boundary is built at, after `make` scales the recipe. -/
 def makeWith (m : Memo) (s : Solid) : Res (Brep × Memo) := do
+  checked s
   let (b, m) ← makeScaledWith m s.bare
   return ({ b with exactness := b.exactness.min s.exactness }, m)
 

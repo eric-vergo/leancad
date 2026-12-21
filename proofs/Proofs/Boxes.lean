@@ -631,7 +631,8 @@ theorem hull_below {points : List P3} (fit : ∀ p ∈ points, p.Fit) (hs : Soli
   set planes := (Brep.pairs pts).flatMap fun (p, q) => pts.filterMap fun r => cand p q r with hplanes
   set kept := planes.foldl (fun acc s => if acc.any fun t => t.same s = some false then acc else s :: acc) []
     with hkept
-  have form : Solid.hull points = .prim (kept.map (·, false)) (Solid.joinBoxes (pts.map Box.point)) := rfl
+  have form : Solid.hull points = .prim (kept.map (·, false)) (Solid.joinBoxes (pts.map Box.point)) :=
+    ite_eq_right (by simp [hs])
   rw [form] at hy
   have inside : ∀ t ∈ kept, t.sideAt (V3.at_ y) ≤ 0 := fun t mt => by
     have := hy (t, false) (List.mem_map_of_mem mt)
@@ -747,7 +748,7 @@ theorem Solid.hull_boxed {points : List P3} (fit : ∀ p ∈ points, p.Fit) (hs 
     (Solid.hull points).Boxed := by
   have form : ∃ sides, Solid.hull points = .prim sides (Solid.joinBoxes
       ((points.foldl (fun acc p => if acc.any (fun q => decide (q = p)) then acc else p :: acc)
-        ([] : List P3)).map Box.point)) := ⟨_, rfl⟩
+        ([] : List P3)).map Box.point)) := ⟨_, ite_eq_right (by simp [hs])⟩
   obtain ⟨sides, form⟩ := form
   have H := fun (y : R3) (hy : y ∈ (Solid.hull points).body) => @hull_below points fit hs y hy
   rw [form] at H ⊢

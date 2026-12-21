@@ -190,30 +190,55 @@ theorem Spec.noteSeen_holds : Spec.noteSeen := fun _ _ _ => ⟨rfl, rfl, rfl, rf
     (note n s).bounds fine k b = s.bounds fine k b := by
   rw [Solid.bounds, Solid.bounds, Solid.allOver]
 
+@[simp] theorem Solid.volumeBetweenUnchecked_note (n : Note) (s : Solid) (k : Nat) :
+    (note n s).volumeBetweenUnchecked k = s.volumeBetweenUnchecked k := by
+  simp only [Solid.volumeBetweenUnchecked, Solid.extent_note, Solid.bounds_note]
+
 @[simp] theorem Solid.volumeBetween_note (n : Note) (s : Solid) (k : Nat) :
     (note n s).volumeBetween k = s.volumeBetween k := by
-  simp only [Solid.volumeBetween, Solid.extent_note, Solid.bounds_note]
+  simp only [Solid.volumeBetween, Solid.no_note, Solid.volumeBetweenUnchecked_note]
 
 theorem Spec.noteDrawn_holds : Spec.noteDrawn := fun n s way size depth =>
   ⟨Solid.picture_note n s way size, Solid.volumeBetween_note n s depth⟩
 
 /-! ### Boundaries and reports -/
 
-/-- The boundary of a recipe is that of the recipe without its notes, marked no more exact than any of them. -/
-theorem Brep.make_eq (s : Solid) :
-    Brep.make s = (Brep.makeScaled s.bare).map fun b => { b with exactness := b.exactness.min s.exactness } := by
-  unfold Brep.make
+/-- The boundary of a part, built without the test that it has an end, is that of the part without its notes, marked no
+more exact than any of them. -/
+theorem Brep.makeUnbounded_eq (s : Solid) :
+    Brep.makeUnbounded s =
+      (Brep.makeScaled s.bare).map fun b => { b with exactness := b.exactness.min s.exactness } := by
+  unfold Brep.makeUnbounded
   cases Brep.makeScaled s.bare <;> rfl
 
-theorem Brep.make_note (n : Note) (s : Solid) :
-    Brep.make (.note n s) = (Brep.make s).map fun b => { b with exactness := b.exactness.min n.mark } := by
-  rw [Brep.make_eq, Brep.make_eq, Solid.bare_note, Solid.exactness_note]
+/-- The boundary of a recipe is that of the recipe without its notes, marked no more exact than any of them, where the
+recipe passes the kernel's checks (`Brep.checked`), and the refusal of those checks otherwise. -/
+theorem Brep.make_eq (s : Solid) :
+    Brep.make s = (Brep.checked s).bind fun _ =>
+      (Brep.makeScaled s.bare).map fun b => { b with exactness := b.exactness.min s.exactness } := by
+  rw [← Brep.makeUnbounded_eq]
+  rfl
+
+/-- A note changes neither the reason a recipe is refused nor whether it is shown to have an end. -/
+@[simp] theorem Brep.checked_note (n : Note) (s : Solid) : Brep.checked (.note n s) = Brep.checked s := rfl
+
+theorem Brep.makeUnbounded_note (n : Note) (s : Solid) :
+    Brep.makeUnbounded (.note n s) =
+      (Brep.makeUnbounded s).map fun b => { b with exactness := b.exactness.min n.mark } := by
+  rw [Brep.makeUnbounded_eq, Brep.makeUnbounded_eq, Solid.bare_note, Solid.exactness_note]
   cases Brep.makeScaled s.bare with
   | error => rfl
   | ok b =>
     change Except.ok _ = Except.ok _
     dsimp only
     rw [Exactness.min_assoc, Exactness.min_comm s.exactness]
+
+theorem Brep.make_note (n : Note) (s : Solid) :
+    Brep.make (.note n s) = (Brep.make s).map fun b => { b with exactness := b.exactness.min n.mark } := by
+  change (Brep.checked (.note n s)).bind (fun _ => Brep.makeUnbounded (.note n s)) =
+    ((Brep.checked s).bind fun _ => Brep.makeUnbounded s).map _
+  rw [Brep.checked_note, Brep.makeUnbounded_note]
+  cases Brep.checked s <;> rfl
 
 /-- Measuring a boundary copies its mark into the report, and reads nothing else of it. -/
 theorem Brep.measure_exactness (b : Brep) (e : Exactness) :
@@ -261,15 +286,18 @@ theorem Spec.noteExact_holds : Spec.noteExact := fun n s h => by
 
 theorem Solid.exactness_le_of_report {s : Solid} {r : Report} (h : s.report = .ok r) :
     r.exactness ≤ s.exactness := by
-  unfold Solid.report at h
-  rw [Brep.make_eq] at h
-  cases hb : Brep.makeScaled s.bare with
-  | error e => rw [hb] at h; cases h
-  | ok b =>
-    rw [hb] at h
-    change Brep.measure { b with exactness := b.exactness.min s.exactness } = .ok r at h
-    rw [Brep.exactness_of_measure h]
-    exact Exactness.min_le_right _ _
+  unfold Solid.report Brep.make at h
+  cases hc : Brep.checked s with
+  | error e => rw [hc] at h; cases h
+  | ok u =>
+    rw [hc, Brep.makeUnbounded_eq] at h
+    cases hb : Brep.makeScaled s.bare with
+    | error e => rw [hb] at h; cases h
+    | ok b =>
+      rw [hb] at h
+      change Brep.measure { b with exactness := b.exactness.min s.exactness } = .ok r at h
+      rw [Brep.exactness_of_measure h]
+      exact Exactness.min_le_right _ _
 
 theorem Spec.reportMark_holds : Spec.reportMark := fun _ _ h => Solid.exactness_le_of_report h
 

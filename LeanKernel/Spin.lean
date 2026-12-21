@@ -20,6 +20,7 @@ and either outside the surface some edge or face sweeps or at a height where the
 * `LeanKernel.Solid.flatSides`: the half-spaces of a solid bounded by planes alone.
 * `LeanKernel.Solid.cornersOf`: the vertices of a polyhedron given by its half-spaces.
 * `LeanKernel.Solid.spinSides`, `LeanKernel.Solid.spin`: the region swept in a full revolution.
+* `LeanKernel.Solid.spansPlane`: whether some three of some points are not on one line.
 * `LeanKernel.Solid.turn`: the region swept in a rotation between two angles.
 
 ## Tags
@@ -59,20 +60,11 @@ def cornersOf (sides : List (P3 × Surd)) : List P3 :=
     let p := ((v.cross w).smul du + (w.cross u).smul dv + (u.cross v).smul dw).smul (1 / det)
     if inside p then some p else none).foldl (fun acc p => if acc.contains p then acc else acc ++ [p]) []
 
-/-- `solidly l` holds when some four of the points in `l` are not coplanar. -/
-def solidly : List P3 → Bool
-  | [] => false
-  | p :: l => match l.find? (· != p) with
-    | none => false
-    | some q => match l.find? fun r => !((q - p).cross (r - p) == vec 0 0 0) with
-      | none => false
-      | some r => l.any fun s => !((q - p).dot ((r - p).cross (s - p))).isZero
-
 /-- `spinSides sides c a` is the region swept by the convex polyhedron bounded by `sides` in a full revolution about the
 line through `c` in the direction `a`. -/
 def spinSides (sides : List (P3 × Surd)) (c a : P3) : Res Solid := do
   let aa := a.dot a
-  if aa.isZero then refuse .invalid "a line with no way"
+  if aa.isZero then refuse .invalid "a line with no way" [.point a]
   -- `at_ p` is the height of the point `p` along the axis, in multiples of `a`. The square of its distance from the
   -- axis is `|p - c|² - aa · (at_ p)²`.
   let at_ := fun (p : P3) => a.dot (p - c) / aa
@@ -136,12 +128,15 @@ def spinSides (sides : List (P3 × Surd)) (c a : P3) : Res Solid := do
   return unions outer ∩ unions inner
 
 /-- `spin s c a` is the region swept by `s`, a union of convex polyhedra, in a full revolution about the line through
-`c` in the direction `a`. -/
+`c` in the direction `a`. A part that is not shown to have an end (`Solid.bounded`) is refused as `unclosed`, about
+its planes. -/
 def spin : Solid → P3 → P3 → Res Solid
   | .union s t, c, a => do return (← spin s c a) ∪ (← spin t c a)
   | .note n s, c, a => do return .note n (← spin s c a)
   | s, c, a => do
     let some sides := flatSides s | refuse .unsupported "a solid turned whole that is not of convex parts of flat sides"
+    -- Its corners give what it sweeps only where it has an end.
+    unless s.bounded do refuse .unclosed "a solid turned whole that goes on without end" (s.surfsOf.map .surf)
     return (← spinSides sides c a).markedAs s
 
 /-!
@@ -156,6 +151,13 @@ the faces it faces away from, and what lies behind where it leaves is within the
 the earlier one rotated, the swept region is all of that part's full revolution.
 -/
 
+/-- `spansPlane l` holds when some three of the points in `l` are not on one line. -/
+def spansPlane : List P3 → Bool
+  | [] => false
+  | p :: l => match l.find? (· != p) with
+    | none => false
+    | some q => l.any fun r => !((q - p).cross (r - p) == vec 0 0 0)
+
 /-- `turnWay a l co si v` is the vector `v` rotated about `a` by the angle with cosine `co` and sine `si`, where `l` is
 the length `|a|`. This is Rodrigues' rotation formula. -/
 def turnWay (a : P3) (l co si : Surd) (v : P3) : P3 :=
@@ -163,13 +165,16 @@ def turnWay (a : P3) (l co si : Surd) (v : P3) : P3 :=
 
 /-- `turn s c a start stop` is the region swept by `s`, a union of convex polyhedra, as it rotates right-handed about
 the line through `c` in the direction `a`, from its position rotated by the angle `start` to its position rotated by the
-angle `stop`, each given by its cosine and sine. Where the two angles coincide, it is a full revolution. -/
+angle `stop`, each given by its cosine and sine. Where the two angles coincide, it is a full revolution. A part that is
+flat, such as a square, sweeps a solid as a solid part does. A part that is not shown to have an end (`Solid.bounded`)
+is refused as `unclosed`, about its planes. -/
 def turn (s : Solid) (c a : P3) (start stop : Surd × Surd) : Res Solid := do
   let aa := a.dot a
-  if aa.isZero then refuse .invalid "a line with no way"
+  if aa.isZero then refuse .invalid "a line with no way" [.point a]
   let l ← rootOf "the length of a line turned about" aa
   for (co, si) in [start, stop] do
-    if !(co * co + si * si - 1).isZero then refuse .invalid "a turn whose cosine and sine are not of one"
+    if !(co * co + si * si - 1).isZero then
+      refuse .invalid "a turn whose cosine and sine are not of one" [.number co, .number si]
   let rot := fun (co si : Surd) (v : P3) => turnWay a l co si v
   let placed := fun (s : Solid) (co si : Surd) =>
     s.placed (c - rot co si c) (rot co si (vec 1 0 0)) (rot co si (vec 0 1 0)) (rot co si (vec 0 0 1))
@@ -185,7 +190,8 @@ def turn (s : Solid) (c a : P3) (start stop : Surd × Surd) : Res Solid := do
     let side := fun ((n, d) : P3 × Surd) => prim [(.plane n d, false)] none
     if ((p.cross q).dot a).sign ≥ 0 then side (past p) ∩ side (before q) else side (past p) ∪ side (before q)
   -- Four quarter revolutions about the axis, and the planes through it of each face.
-  let some d := [vec 1 0 0, vec 0 1 0, vec 0 0 1].map (a.cross ·) |>.find? (· != vec 0 0 0) | refuse .invalid "a line with no way"
+  let some d := [vec 1 0 0, vec 0 1 0, vec 0 0 1].map (a.cross ·) |>.find? (· != vec 0 0 0)
+    | refuse .invalid "a line with no way" [.point a]
   let quarter := [d, a.cross d, -d, -(a.cross d)]
   let steps := (Iv.ofSurd si).lo
   let pieces := fun (sides : List (P3 × Surd)) =>
@@ -205,9 +211,13 @@ def turn (s : Solid) (c a : P3) (start stop : Surd × Surd) : Res Solid := do
         let rays := more ++ [q]
         rays.zip rays.tail
   let one := fun (sides : List (P3 × Surd)) => do
+    -- A wedge that does not reach a solid part leaves no piece of it, and one that only touches it leaves a piece
+    -- that is a face, which lies on a solid piece beside it that sweeps all it sweeps: neither piece is kept. A flat
+    -- part, such as a square, sweeps a solid all the same, so each of its pieces that spans a plane is kept.
+    let flat := !solidly (cornersOf sides)
     let parts ← (pieces sides).filterMapM fun (p, q) => do
       let piece := sides ++ [past p, before q]
-      if !solidly (cornersOf piece) then return none
+      if !(if flat then spansPlane (cornersOf piece) else solidly (cornersOf piece)) then return none
       let whole ← spinSides piece c a
       let mid := p + q
       let facing := fun ((n, _) : P3 × Surd) => (((n.cross a).dot mid).sign : Int)
@@ -223,6 +233,7 @@ def turn (s : Solid) (c a : P3) (start stop : Surd × Surd) : Res Solid := do
     | .note n s => do return .note n (← go s)
     | s => do
       let some sides := flatSides s | refuse .unsupported "a solid turned that is not of convex parts of flat sides"
+      unless s.bounded do refuse .unclosed "a solid turned that goes on without end" (s.surfsOf.map .surf)
       return (← one sides).markedAs s
   go s
 

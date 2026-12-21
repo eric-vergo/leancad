@@ -212,7 +212,7 @@ def slab (f : Face) (loops : List (List Coedge)) (t : Surd) (inward : Bool) : Re
         let w := o - c
         if w.isZero then return (Surf.plane (if (a.dot into).sign > 0 then -a else a) (if (a.dot into).sign > 0 then -(a.dot c) else a.dot c), false)
         return (Surf.cone c w (rr / w.dot w), (w.dot into).sign < 0)
-      | _ => refuse .unsupported "a ball's face with an edge that is no circle"
+      | _ => refuse .unsupported "a ball's face with an edge that is no circle" [.surf f.surf]
     return prim (shell ++ limits) (some ((Box.point c).grow (up hi)))
   | .torus c a R r =>
     if all.isEmpty then
@@ -420,7 +420,7 @@ def grownRod (sides : List (Surf × Bool)) (t : Surd) : Res (Option Solid) := do
     | .cyl _ a _ => pure a
     | .tube _ u w => pure (u.cross w)
     | _ => return none
-  let b ← Brep.make (prim sides none)
+  let b ← Brep.makeUnbounded (prim sides none)
   if b.edges.length ≠ 2 || b.edges.any (·.ends.isSome) then return none
   let some moved ← Solid.Surf.out wall t | return none
   let side := fun (n p : P3) => (Surf.plane n (n.dot p), false)

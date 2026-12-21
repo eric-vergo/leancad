@@ -23,6 +23,11 @@ and intersection.
 * `LeanKernel.Solid.sharedTags`: the tags that every surface of a recipe carries.
 * `LeanKernel.Surf.tagsIn`: the tags of a surface among the surfaces of a recipe.
 * `LeanKernel.Solid.placed`: a recipe moved and scaled by a frame.
+* `LeanKernel.Solid.halvesBounded`, `LeanKernel.Solid.boundedBy`: whether half-spaces, or the sides of a part, bound
+  it.
+* `LeanKernel.Solid.Along`, `LeanKernel.Solid.boundedAlong`, `LeanKernel.Solid.saddleBy`: how the sides of a part bound
+  it along an axis, and whether half-spaces bound a saddle.
+* `LeanKernel.Solid.bounded`: whether a recipe is shown to have an end.
 * `LeanKernel.Rule`: a recipe over numbered surfaces.
 * `LeanKernel.Solid.number`: a recipe over its numbered surfaces.
 
@@ -274,8 +279,9 @@ length and mutually perpendicular. Their length scales the solid. -/
 def placed (s : Solid) (o i j k : P3) : Res Solid := do
   let l2 := i.dot i
   if j.dot j != l2 || k.dot k != l2 || !(i.dot j).isZero || !(j.dot k).isZero || !(k.dot i).isZero then
-    refuse .invalid "placed by a frame that is not square"
-  if l2.isZero then refuse .invalid "placed by a frame of no length, which is no placement"
+    refuse .invalid "placed by a frame that is not square" [.point i, .point j, .point k]
+  if l2.isZero then
+    refuse .invalid "placed by a frame of no length, which is no placement" [.point i, .point j, .point k]
   let l ← rootOf "a frame's length" l2
   let box := fun (b : Box) =>
     let v := b.ivs
@@ -322,6 +328,245 @@ def no : Solid → Option Refusal
   | .union a b | .inter a b | .diff a b => a.no <|> b.no
   | .refused why => some why
   | .note _ s => s.no
+
+/-! ### Recipes with an end -/
+
+/-- `eliminate c rows` is a list of half-spaces `n · x ≤ d` that every point in all of the half-spaces `rows` lies in,
+with no term along the coordinate `c`: the rows with `c n` zero, and each sum of a row with `c n` above zero and a row
+with `c n` below zero, each times the other's coefficient, which cancels it (Fourier–Motzkin elimination). It has a
+point in it exactly where `rows` has one there, whatever the coordinate `c`. -/
+def eliminate (c : P3 → Surd) (rows : List (P3 × Surd)) : List (P3 × Surd) :=
+  let up := rows.filter fun (n, _) => (c n).sign > 0
+  let down := rows.filter fun (n, _) => (c n).sign < 0
+  rows.filter (fun (n, _) => (c n).sign = 0) ++ up.flatMap fun (n, d) => down.map fun (m, e) =>
+    (n.smul (-c m) + m.smul (c n), d * -c m + e * c n)
+
+/-- Among rows whose coefficients along `w` have the same nonzero sign, keep one with least and one with greatest
+coefficient along `c` after division by the absolute value of the coefficient along `w`. At a tie keep the tighter
+bound. Compare by cross multiplication. -/
+def extremeRows (c w : P3 → Surd) (rows : List (P3 × Surd)) : List (P3 × Surd) :=
+  match rows with
+  | [] => []
+  | r :: rest =>
+    let pick := fun (high : Bool) (a b : P3 × Surd) =>
+      let x := (w a.1).abs
+      let y := (w b.1).abs
+      let k := (c b.1 * x - c a.1 * y).sign
+      if (if k = 0 then (b.2 * x).lt (a.2 * y) else decide (k > 0) == high) then b else a
+    [rest.foldl (pick false) r, rest.foldl (pick true) r]
+
+/-- Rows needed to test for bounds along `c` when eliminating the last other coordinate `w`. Each pair of opposite
+signs along `w` gives, up to a positive factor, the sum of two rows scaled to coefficients `1` and `-1`. The least
+and greatest coefficients along `c` in those sums come from the extremes of both lists. If the sums do not have
+both signs, a zero coefficient can only be an extreme, where the tightest bounds detect a contradiction. This
+keeps the second elimination from forming a list of size quartic in the number of planes. -/
+def lastRows (c w : P3 → Surd) (rows : List (P3 × Surd)) : List (P3 × Surd) :=
+  rows.filter (fun r => (w r.1).isZero) ++
+    extremeRows c w (rows.filter fun r => (w r.1).sign > 0) ++
+    extremeRows c w (rows.filter fun r => (w r.1).sign < 0)
+
+/-- A contradiction or a bound of each sign after all coordinates but `c` have been eliminated. -/
+def axisBounded (c : P3 → Surd) (l : List (P3 × Surd)) : Bool :=
+  (l.any fun (n, d) => (c n).sign = 0 && d.sign < 0) ||
+    (l.any fun (n, _) => (c n).sign > 0) && l.any fun (n, _) => (c n).sign < 0
+
+/-- `halvesBounded rows` holds when the points in all of the half-spaces `n · x ≤ d` of `rows` lie between two bounds in
+each coordinate, or there are none. For each coordinate, it eliminates the other two (`eliminate`, `lastRows`). What is left
+bounds that coordinate from above where a half-space has a positive coefficient for it, from below where one has a
+negative one, and shows that no point is in them all where a half-space has no coefficient and a negative `d`. This
+decides exactly whether the points are bounded. -/
+def halvesBounded (rows : List (P3 × Surd)) : Bool :=
+  let axes : List ((P3 → Surd) × (P3 → Surd) × (P3 → Surd)) :=
+    [(V3.x, V3.y, V3.z), (V3.y, V3.z, V3.x), (V3.z, V3.x, V3.y)]
+  axes.all fun (c, u, w) =>
+    axisBounded c (eliminate w (lastRows c w (eliminate u rows)))
+
+/-- `closedBy sides` holds where one of `sides` keeps the inside of a ball, an ellipsoid, a torus, a quadric that closes
+(`ρ² ≤ p + q h + s h²` with `s` below zero) or an ellipse turned about an axis. -/
+def closedBy (sides : List (Surf × Bool)) : Bool :=
+  sides.any fun (s, flip) => !flip && match s with
+    | .sphere .. | .egg .. | .torus .. => true
+    | .quad _ _ _ _ k => k.sign < 0
+    -- The inside of a turned conic is where the conic is not positive at the distance from the axis and the height.
+    | .spun _ _ q => q.xx.sign > 0 && (4 * q.xx * q.yy - q.xy * q.xy).sign > 0
+    | _ => false
+
+/-- `signBounded rows c u w` holds when, after the coordinates `u` and `w` are eliminated from the half-spaces `rows`
+(`eliminate`), one of those left bounds the coordinate `c` from above and one from below. It does not depend on the
+bounds `d` of `rows`, so it holds as well where they are other numbers. -/
+def signBounded (rows : List (P3 × Surd)) (c u w : P3 → Surd) : Bool :=
+  let l := eliminate w (lastRows c w (eliminate u rows))
+  (l.any fun (n, _) => (c n).sign > 0) && l.any fun (n, _) => (c n).sign < 0
+
+/-- `halvesOf sides` is the half-spaces `n · x ≤ d` of the planes among `sides`, each turned about where it is marked
+`true`. -/
+def halvesOf (sides : List (Surf × Bool)) : List (P3 × Surd) :=
+  sides.filterMap fun (s, flip) => match s with
+    | .plane n d => some (if flip then (-n, -d) else (n, d))
+    | _ => none
+
+/-- `linesOf sides` is the axes of the cylinders among `sides` that keep their insides, each within a distance of a
+line along its axis: circular and elliptic cylinders, and surfaces at a distance from an elliptic one, as
+`Surf.huskOut` gives them. -/
+def linesOf (sides : List (Surf × Bool)) : List P3 :=
+  sides.filterMap fun (s, flip) => if flip then none else match s with
+    | .cyl _ a _ => some a
+    | .tube _ u w => some (u.cross w)
+    | .husk _ u v w _ _ => if v.isZero && !(u.cross w).isZero then some (u.cross w) else none
+    | _ => none
+
+/-- How a side bounds the points it keeps along a direction `a`: their height, `a · x`, and their distance from a line
+along `a` (`Along.of`). -/
+structure Along where
+  /-- It keeps them within a distance of a line along `a`. -/
+  near : Bool := false
+  /-- It keeps them within a distance of a line along `a` wherever their height is bounded. -/
+  ring : Bool := false
+  /-- It bounds their height from above. -/
+  up : Bool := false
+  /-- It bounds their height from below. -/
+  down : Bool := false
+  /-- It bounds their height from above wherever their distance from a line along `a` is bounded. -/
+  upNear : Bool := false
+  /-- It bounds their height from below wherever their distance from a line along `a` is bounded. -/
+  downNear : Bool := false
+
+/-- `Along.of a (s, flip)` is how the inside of the surface `s`, or its outside where `flip` holds, bounds the points it
+keeps along the direction `a` (`Along`). A surface other than a plane is read only where its own axis `b` is
+parallel to `a` and neither is zero. Its height `h` along `b` is then the height along `a` times a number and plus
+another, and its distance `ρ` from its axis is a distance from a line along `a`.
+
+* A half-space bounds the height from above where its normal leans along `a`, and from below where it leans against
+  it; wherever the distance is bounded, and whatever it is where the normal is parallel to `a`.
+* The inside of a cylinder, an elliptic one, or a surface at a distance from an elliptic one, keeps the points near.
+* The inside of a cone is one nappe, `ρ ≤ k h` with `h ≥ 0`, so it bounds the height from below, and keeps the points
+  near where that is bounded. Its outside bounds the height from above where the distance is bounded.
+* The inside of a quadric, `ρ² ≤ p + q h + s h²`, keeps the points near where the height is bounded, and everywhere
+  where `s` and `q` are zero. Where `s` is zero and `q` is not, `q h ≥ -p` bounds the height on one side. Its
+  outside, `ρ² ≥ p + q h + s h²`, bounds the height where the distance is bounded: on both sides where `s` is above
+  zero, and on one where `s` is zero and `q` is not.
+* A turned conic is `Q(ρ, h) = xx ρ² + xy ρ h + yy h² + x ρ + y h + o ≤ 0` inside and `≥ 0` outside; outside is
+  read as the inside of `-Q`. Where `xx` is above zero, it keeps the points near where the height is bounded. Where
+  `yy` is above zero, it bounds the height on both sides where the distance is bounded. Where `xy` and `yy` are
+  zero, `y h ≤ -(xx ρ² + x ρ + o)` bounds the height on one side, where the distance is bounded, and everywhere where
+  `xx` is above zero.
+
+Other surfaces are not read. -/
+def Along.of (a : P3) : Surf × Bool → Along
+  | (s, flip) =>
+    let par := fun (b : P3) => !a.isZero && !b.isZero && (b.cross a).isZero
+    -- What bounds the height along `b` from above bounds the height along `a` from below where `b` points against it.
+    let turned := fun (b : P3) (r : Along) =>
+      if (b.dot a).sign < 0 then
+        { r with up := r.down, down := r.up, upNear := r.downNear, downNear := r.upNear }
+      else r
+    match s with
+    | .plane n _ =>
+      let n := if flip then -n else n
+      let k := (n.dot a).sign
+      { up := k > 0 && par n, down := k < 0 && par n, upNear := k > 0, downNear := k < 0 }
+    | .cyl _ b _ => { near := !flip && par b }
+    | .tube _ u w => { near := !flip && par (u.cross w) }
+    | .husk _ u v w _ _ => { near := !flip && v.isZero && par (u.cross w) }
+    | .cone _ b _ =>
+      if !par b then {} else turned b (if flip then { upNear := true } else { ring := true, down := true })
+    | .quad _ b _ q s => if !par b then {} else turned b <|
+      if flip then { upNear := s.sign > 0 || s.isZero && q.sign > 0, downNear := s.sign > 0 || s.isZero && q.sign < 0 }
+      else { near := s.isZero && q.isZero, ring := true, up := s.isZero && q.sign < 0, down := s.isZero && q.sign > 0 }
+    | .spun _ b c => if !par b then {} else turned b <|
+      let k : Surd := if flip then -1 else 1
+      let (xx, yy, y) := ((k * c.xx).sign, (k * c.yy).sign, (k * c.y).sign)
+      let flat := c.xy.isZero && yy = 0
+      { ring := xx > 0, up := xx > 0 && flat && y > 0, down := xx > 0 && flat && y < 0,
+        upNear := yy > 0 || flat && y > 0, downNear := yy > 0 || flat && y < 0 }
+    | _ => {}
+
+/-- `axesOf sides` is the axes of those of `sides` that are turned about an axis or drawn along one. -/
+def axesOf (sides : List (Surf × Bool)) : List P3 :=
+  sides.filterMap fun (s, _) => match s with
+    | .cyl _ a _ | .cone _ a _ | .quad _ a .. | .spun _ a _ => some a
+    | .tube _ u w | .husk _ u _ w _ _ => some (u.cross w)
+    | _ => none
+
+/-- `boundedAlong sides a` holds when the sides bound the points they keep along the direction `a` (`Along.of`): where
+one keeps them near a line along `a` and others bound their height above and below wherever they are near it, or where
+one keeps them near it wherever their height is bounded and others bound their height above and below. -/
+def boundedAlong (sides : List (Surf × Bool)) (a : P3) : Bool :=
+  let l := sides.map (Along.of a)
+  l.any (·.near) && l.any (fun r => r.up || r.upNear) && l.any (fun r => r.down || r.downNear) ||
+    l.any (·.ring) && l.any (·.up) && l.any (·.down)
+
+/-- `saddleBy sides` holds where one of `sides` keeps the points below a saddle, `z ≤ x y` in the coordinates
+`c + x u + y v + z w` it is drawn in, or above it, `z ≥ x y`, where it is marked `true`, and the half-spaces among
+`sides`, in those coordinates, bound `x` and `y` (`signBounded`), and bound `z` on its other side wherever `z` is
+bounded on the side of the saddle. Where `x` and `y` are bounded, so is `x y`, and so `z` is bounded on that side. -/
+def saddleBy (sides : List (Surf × Bool)) : Bool :=
+  sides.any fun (s, flip) => match s with
+    | .saddle c u v w =>
+      let rows := (halvesOf sides).map fun (n, d) => (vec (n.dot u) (n.dot v) (n.dot w), d - n.dot c)
+      signBounded rows V3.x V3.y V3.z && signBounded rows V3.y V3.z V3.x &&
+        signBounded ((vec 0 0 (if flip then -1 else 1), 0) :: rows) V3.z V3.x V3.y
+    | _ => false
+
+/-- `boundedBy sides` holds when the points inside the surfaces `sides`, or outside those marked `true`, are shown to
+be bounded: where one keeps the inside of a ball, an ellipsoid, a torus, a quadric that closes (`ρ² ≤ p + q h + s h²`
+with `s` below zero) or an ellipse turned about an axis (`closedBy`); where half-spaces bound a saddle (`saddleBy`);
+where they bound the points along the axis of one of them (`boundedAlong`); where two cylinders keep their insides
+along axes that are not parallel, each circular or elliptic, or a surface at a distance from an elliptic one; or where
+the half-spaces bound it (`halvesBounded`). Other surfaces are not read, which only makes it say `false` more often.
+It reads surfaces as `Surf.proper` makes them, and is meant for those. -/
+def boundedBy (sides : List (Surf × Bool)) : Bool :=
+  closedBy sides || saddleBy sides || (axesOf sides).any (boundedAlong sides) ||
+    (match linesOf sides with
+      | [] => false
+      | a :: rest => rest.any fun b => !(a.cross b).isZero) ||
+    halvesBounded (halvesOf sides)
+
+/-- `s.sides?` is a list of sides whose insides, or outsides for those marked `true`, hold every point of the recipe
+`s`, where one is read from its parts: the sides of a part, those of both parts of an intersection, and those of what
+a difference takes from. -/
+def sides? : Solid → Option (List (Surf × Bool))
+  | .prim sides _ => some sides
+  | .inter a b => match a.sides?, b.sides? with
+    | some x, some y => some (x ++ y)
+    | some x, none => some x
+    | none, y => y
+  | .diff a _ => a.sides?
+  | .note _ s => s.sides?
+  | .union .. | .refused _ => none
+
+/-- `s.bounded` holds when the recipe `s` is shown to have an end, so that its points lie in a bounded region. A part
+with a box counts as bounded, since its box is taken to hold it (`Boxed` in the proofs), and so does a part whose
+sides bound it (`boundedBy`). A union is bounded when both its parts are; an intersection when either part is, or
+when the sides of both bound it together (`sides?`); a difference when what it takes from is. A refused part has no
+points. Where it cannot tell, it says `false`. It is meant never to say `true` for a recipe without end whose parts lie
+in their boxes and whose surfaces are proper; that is `Spec.boundedPoints` in the proofs, which is proved there for
+parts with boxes and recipes of half-spaces, and not yet for the other sides it reads. `Brep.make` refuses a
+recipe for which it is `false`. -/
+def bounded : Solid → Bool
+  | .prim sides box => box.isSome || boundedBy sides
+  | .union a b => a.bounded && b.bounded
+  | .inter a b => a.bounded || b.bounded || ((Solid.inter a b).sides?.any boundedBy)
+  | .diff a _ => a.bounded
+  | .refused _ => true
+  | .note _ s => s.bounded
+
+/-- `s.endless` is whether the recipe `s` passes `bounded`, and, where it does not, the surfaces of the parts it finds
+no end for, as the recipe gives them. It tests each part once. -/
+def endless : Solid → Bool × List Surf
+  | .prim sides box => if box.isSome || boundedBy sides then (true, []) else (false, sides.map (·.1))
+  | .union a b => let (x, l) := a.endless; let (y, m) := b.endless; (x && y, l ++ m)
+  | .inter a b =>
+    let (x, l) := a.endless
+    let (y, m) := b.endless
+    if x || y || (Solid.inter a b).sides?.any boundedBy then (true, []) else (false, l ++ m)
+  | .diff a _ => a.endless
+  | .refused _ => (true, [])
+  | .note _ s => s.endless
+
+/-- `s.endlessSurfs` is the surfaces of the parts of the recipe `s` that `bounded` finds no end for, as the recipe
+gives them (`endless`): what a refusal of a recipe without end is about. -/
+def endlessSurfs (s : Solid) : List Surf := s.endless.2
 
 end Solid
 

@@ -8,8 +8,8 @@ each case it prints one line of JSON: the case's measures in closed form and as 
 and the counts are (`exactness`: the case's `Exactness`, from its boundary and from the numbers of its recipe,
 `BrepBench.Case.reportOf`), or the reason it has none. The decimals are rounded to 20 places, however exact the closed
 forms are.
-Where the case's recipe gives a bounding box, the line then gives two numbers that its volume is proved to lie between
-(`volumeBetween_spec`).
+Where the case's recipe gives a bounding box and no part of it is refused or bounded by a surface that is not proper,
+the line then gives two numbers that its volume is proved to lie between (`volumeBetween_spec`).
 -/
 
 open LeanKernel

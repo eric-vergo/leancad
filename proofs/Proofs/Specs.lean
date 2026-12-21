@@ -68,11 +68,16 @@ faces, and a convex solid of flat faces. How a round or a bevel ends where it me
 
 * `Spec.volume`: the volume reported is the volume of the solid's regularized point set.
 * `Spec.area`: the area reported is the area of the boundary of the solid's regularized point set.
+* `Spec.boundedPoints`: a recipe that passes the kernel's test of an end (`Solid.bounded`) is bounded.
 
-Both are stated in Euclidean space (`Proofs/Space.lean`), for recipes that are fit, proper, inside their boxes and
-bounded. `Proofs/Refuted.lean` proves that the volume statement is false without the condition that the recipe is
-inside its boxes, and without the condition that it is bounded, and that both statements are false with no condition
-but fit numbers.
+The first two are stated in Euclidean space (`Proofs/Space.lean`), for recipes that are fit, proper, inside their boxes
+and bounded. `Proofs/Refuted.lean` proves that the volume statement is false without the condition that the recipe is
+inside its boxes, and that both statements are false with no condition but fit numbers. The kernel refuses a recipe
+that does not pass its test of an end, such as a half-space (`Refuted.half_refused`), and every recipe it reports on
+passes it (`Solid.bounded_of_report`). Where `Spec.boundedPoints` holds, the condition that the recipe is bounded
+follows from the others for every recipe the kernel reports on. Its cases for a part with a box, for a part of
+half-spaces, and for any recipe of half-spaces are proved (`Spec.boundedPoints_boxed`, `Spec.boundedPoints_planes`,
+`Spec.boundedPoints_ofPlanes` in `Proofs/Bounded.lean`).
 
 ## Not stated yet
 
@@ -351,5 +356,12 @@ about a recipe with a surface that is not proper: an offset ellipsoid, a plate, 
 turned cubic, or a surface of another kind whose numbers do not meet the condition of `Surf.Proper`. -/
 def area : Prop := ∀ (s : Solid) (r : Report) (a : Val), s.Fit → s.Proper → s.Boxed → Bornology.IsBounded s.points →
   s.report = .ok r → r.area = some a → 0 ≤ a.val ∧ μHE[2] (frontier s.regular) = ENNReal.ofReal a.val
+
+/-- The kernel's test that a recipe has an end is right. Let the recipe `s` be fit, proper (`Solid.Proper`) and inside
+its boxes (`Solid.Boxed`), and let the kernel's test `s.bounded` pass, as it does for every recipe the kernel reports
+on (`Solid.bounded_of_report`). Then its point set is bounded. The test counts a part with a box as bounded, so the
+condition that the recipe is inside its boxes is needed. -/
+def boundedPoints : Prop := ∀ s : Solid, s.Fit → s.Proper → s.Boxed → s.bounded = true →
+  Bornology.IsBounded s.points
 
 end LeanKernel.Spec

@@ -7,21 +7,26 @@ In this file we keep forms of the volume and area statements that ask less of a 
 `Spec.volume` and `Spec.area` do, each with a proof that it is false. A change of `Spec.volume` or
 `Spec.area` that drops a condition can be compared with them.
 
-Two recipes show what the kernel reports where a condition fails. For both the kernel gives a
-report with the volume zero, and the regularized point set has a volume that is not zero.
+`Refuted.misboxed` is the unit block with a box that does not hold it. It is not inside its box
+(`Refuted.misboxed_not_boxed`). The kernel gives it a report with the volume zero, and its
+regularized point set has a volume that is not zero.
 
-* `Refuted.misboxed` is the unit block with a box that does not hold it. It is not inside its box
-  (`Refuted.misboxed_not_boxed`).
-* `Refuted.half` is the half-space `x ≤ 0`. It is not bounded (`Refuted.not_isBounded_half`).
+`Refuted.half` is the half-space `x ≤ 0`. It is not bounded (`Refuted.not_isBounded_half`), and its
+regularized point set has a volume that is not zero (`Refuted.volume_half_ne_zero`). The kernel
+refuses it (`Refuted.half_refused`), as it refuses every recipe that its test of an end
+(`Solid.bounded`) does not pass, so it refutes no statement here. `Spec.volume` keeps the
+condition that the recipe is bounded: the test counts a part with a box as bounded, which shows
+its points bounded only where the part is inside its box (`Spec.boundedPoints`).
 
 A third recipe is made by the kernel itself. `Refuted.outside` is the outside of the unit ball as
 `Solid.boxed` makes it, with the box that the kernel computes from the part's boundary. The part has
 no end, and its box ends: it is not inside its box (`Refuted.not_boxed_outside`). The kernel reports
 the volume `-4π/3` for it.
 
-What the kernel reports for the three is found by running the kernel inside Lean's proof checker
-(`decide +kernel`), so these theorems are about the kernel as it is: if the kernel refused one of
-the recipes, or gave the third no box, the theorems about that recipe would not hold.
+What the kernel reports for these recipes is found by running the kernel inside Lean's proof
+checker (`decide +kernel`), so these theorems are about the kernel as it is: if the kernel refused
+the first or the third, measured the second, or gave the third no box, the theorems about that
+recipe would not hold.
 
 A fourth recipe shows why `Solid.Proper` and the kernel's own test of a surface ask that the
 vectors of an ellipsoid are perpendicular. `Refuted.skewEgg` is an ellipsoid whose three vectors are
@@ -42,9 +47,9 @@ form of the area statement that is refuted is the one with no condition but fit 
 ## Main statements
 
 * `LeanKernel.Refuted.not_volume`, `LeanKernel.Refuted.not_area`: the two statements are false.
-* `LeanKernel.Refuted.volume_needs_boxed`, `LeanKernel.Refuted.volume_needs_bounded`:
-  `Spec.volume` is false without the condition that the recipe is inside its boxes, and without
-  the condition that it is bounded.
+* `LeanKernel.Refuted.volume_needs_boxed`: `Spec.volume` is false without the condition that the
+  recipe is inside its boxes.
+* `LeanKernel.Refuted.half_refused`: the kernel refuses a half-space, which has no end.
 * `LeanKernel.Refuted.not_boxed_outside`: a part that `Solid.boxed` makes is not inside its box.
 * `LeanKernel.Refuted.not_volume_of_outside`: the first statement is false also because the kernel
   reports a negative volume for that part.
@@ -189,11 +194,13 @@ theorem not_isBounded_half : ¬ Bornology.IsBounded half.points := by
   rw [x0, Real.norm_eq_abs, abs_neg, abs_of_nonneg (by linarith [abs_nonneg C])] at k
   linarith [le_abs_self C]
 
-/-- The kernel reports the volume zero for the half-space `x ≤ 0`. -/
-theorem half_volume? : half.volume? = some ⟨[]⟩ := by decide +kernel
+/-- The kernel refuses the half-space `x ≤ 0`, a recipe without end: it gives it no volume and no area. -/
+theorem half_refused : half.volume? = none ∧ half.area? = none := by decide +kernel
 
-/-- The kernel reports the area zero for the half-space `x ≤ 0`. -/
-theorem half_area? : half.area? = some ⟨[]⟩ := by decide +kernel
+/-- The kernel draws no picture of the half-space `x ≤ 0`, and refuses it as a recipe without end. -/
+theorem half_not_drawn :
+    (match half.picture (vec 1 1 1) 8 with | .error r => r.kind == .unclosed | .ok _ => false) = true := by
+  decide +kernel
 
 /-- The regularized point set of the half-space holds a ball, so its volume is not zero. -/
 theorem volume_half_ne_zero : MeasureTheory.volume half.regular ≠ 0 := by
@@ -209,15 +216,6 @@ theorem volume_half_ne_zero : MeasureTheory.volume half.regular ≠ 0 := by
   have m : Metric.ball c 1 ⊆ half.regular :=
     (interior_maximal s Metric.isOpen_ball).trans subset_closure
   exact ((Metric.measure_ball_pos MeasureTheory.volume c one_pos).trans_le (measure_mono m)).ne'
-
-/-- `Spec.volume` is false without the condition that the recipe is bounded: the kernel reports
-the volume zero for a half-space. -/
-theorem volume_needs_bounded : ∃ (s : Solid) (r : Report), s.Fit ∧ s.Proper ∧ s.Boxed ∧
-    s.report = .ok r ∧ MeasureTheory.volume s.regular ≠ ENNReal.ofReal r.volume.val := by
-  obtain ⟨r, hr, hv, -⟩ := Solid.exists_report half_volume? half_area?
-  refine ⟨half, r, half_fit, half_proper, half_boxed, hr, ?_⟩
-  rw [hv, val_nil, ENNReal.ofReal_zero]
-  exact volume_half_ne_zero
 
 /-! ### A part that `boxed` makes outside its box -/
 
@@ -319,21 +317,28 @@ set_option maxRecDepth 100000 in
 theorem skewEgg_refused :
     skewEgg.no.isSome = true ∧ (skewEgg.surfsOf.all fun f => f.proper) = false := by decide +kernel
 
+/-- The kernel draws no picture of it, and gives no bounds on its volume, as it refuses it. -/
+theorem skewEgg_not_drawn : (skewEgg.picture (vec 1 1 1) 8).toOption.isNone = true ∧ skewEgg.volumeBetween 7 = none := by
+  decide +kernel
+
 /-- It is not proper: the vectors of its ellipsoid are not perpendicular. -/
 theorem skewEgg_not_proper : ¬ skewEgg.Proper := fun h =>
   Surf.skewEgg_refused.2.2 (h _ (by simp [skewEgg, Solid.surfsOf]))
 
 set_option maxRecDepth 100000 in
-/-- The kernel's bounds on its volume, with seven bisections, run inside the proof checker. -/
+/-- The kernel's bounds on its volume, with seven bisections, run inside the proof checker. These are the bounds
+without the kernel's checks: `volumeBetween` gives none for it, as the kernel refuses it. -/
 theorem skewEgg_bounds :
-    (skewEgg.volumeBetween 7).any (fun b => 5 ≤ b.1 && b.2 ≤ 45) = true := by decide +kernel
+    (skewEgg.volumeBetweenUnchecked 7).any (fun b => 5 ≤ b.1 && b.2 ≤ 45) = true := by decide +kernel
 
 /-- The volume of the ellipsoid with vectors that are not perpendicular is at least 5. The triple
 product of its three vectors gives `4π/3`, which is less than 4.2: the kernel measures an
 ellipsoid from that triple product, which gives the volume only where the vectors are
 perpendicular, and so it refuses this recipe (`skewEgg_refused`). -/
 theorem skewEgg_volume_ge : 5 ≤ MeasureTheory.volume.real skewEgg.body := by
-  have h := (Solid.volume_mem skewEgg_fit skewEgg_boxed 7 skewEgg_bounds).1
-  exact_mod_cast h
+  obtain ⟨⟨a, b⟩, e, h⟩ := (Option.any_eq_true _ _).1 skewEgg_bounds
+  simp only [Bool.and_eq_true, decide_eq_true_iff] at h
+  have k := Solid.volumeBetweenUnchecked_spec skewEgg_fit skewEgg_boxed e
+  exact le_trans (by exact_mod_cast h.1) k.1
 
 end LeanKernel.Refuted

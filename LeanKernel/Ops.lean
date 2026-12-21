@@ -12,7 +12,8 @@ In this file we define the operations a user of the kernel builds solids with.
 * `Solid.block`, `Solid.ball`, `Solid.cylinder`, `Solid.frustum`, `Solid.ring`: primitive solids.
 * `Solid.extrude`, `Solid.revolve`: solids from outlines of straight edges.
 * `Solid.extrudePath`, `Solid.revolvePath`: solids from outlines with arcs and rational parabolas.
-* `Solid.hull`: the convex hull of some points.
+* `Solid.solidly`: whether some four of some points are not in one plane.
+* `Solid.hull`: the convex hull of some points that span a solid.
 * `Solid.sharply`, `Solid.shell`: offsets and shells.
 * `Solid.chamferAll`: the chamfers of a convex polyhedral solid.
 
@@ -140,8 +141,10 @@ def cylinder (p q : P3) (r : Surd) : Solid :=
 /-- `frustum p q r s` is the truncated cone from `p`, with radius `r`, to `q`, with radius `s`. -/
 def frustum (p q : P3) (r s : Surd) : Solid :=
   if r == s then cylinder p q r else
+  let given : List Refusal.Operand := [.point p, .point q, .number r, .number s]
   let (p, q, r, s) := if r.lt s then (q, p, s, r) else (p, q, r, s)
-  if s.sign < 0 || (q - p).isZero then refused ⟨.invalid, "a cone with a radius below nothing, or no length", [.point p, .point q, .number r, .number s]⟩ else
+  if s.sign < 0 || (q - p).isZero then
+    refused ⟨.invalid, "a cone with a radius below nothing, or no length", given⟩ else
   let a := q - p
   let tip := p + a.smul (r / (r - s))
   prim [(.cone tip (-a) ((r - s) * (r - s) / a.dot a), false), (.plane a (a.dot q), false),
@@ -426,7 +429,8 @@ def Leg.conic : P2 × Surd → P2 × Surd → P2 × Surd → Res Leg
     let v : P2 := (p.1 - b.1, p.2 - b.2)
     let d : P2 := (p.1 - a.1, p.2 - a.2)
     let turn := u.1 * v.2 - u.2 * v.1
-    if !(wa.sign > 0 && wb.sign > 0 && wp.sign > 0) then refuse .invalid "a pole's weight that is not above zero"
+    if !(wa.sign > 0 && wb.sign > 0 && wp.sign > 0) then
+      refuse .invalid "a pole's weight that is not above zero" [.number wa, .number wb, .number wp]
     else if turn.isZero && (dot u v).sign ≥ 0 then return .to p
     else if !turn.isZero && dot u u == dot v v && 4 * (wb * wb) * dot u u == wa * wp * dot d d then
       -- The centre lies on both lines perpendicular to the curve at its ends.
@@ -893,8 +897,22 @@ def rounding (l : List (P2 × Surd)) : Res (P2 × List Leg) := do
   | Leg.to s :: rest => return (s, rest ++ [Leg.to s])
   | _ => refuse .invalid "an outline of nothing"
 
-/-- `hull points` is the convex hull of `points`, which are not all in one plane. -/
+/-- `solidly l` holds when some four of the points in `l` are not coplanar. -/
+def solidly : List P3 → Bool
+  | [] => false
+  | p :: l => match l.find? (· != p) with
+    | none => false
+    | some q => match l.find? fun r => !((q - p).cross (r - p) == vec 0 0 0) with
+      | none => false
+      | some r => l.any fun s => !((q - p).dot ((r - p).cross (s - p))).isZero
+
+/-- `hull points` is the convex hull of `points`. Points that span no solid, that is fewer than four points or
+points all in one plane, so that no four of them are out of one plane (`solidly`), are refused as `invalid`, about
+the points as given. -/
 def hull (points : List P3) : Solid :=
+  if !solidly points then
+    refused ⟨.invalid, "a hull of points that span no solid: fewer than four, or all in one plane",
+      points.map .point⟩ else
   -- We remove duplicates by syntactic comparison. A pair of copies of one point spans no plane, however each is written.
   let points := points.foldl (fun acc p => if acc.any (fun q => decide (q = p)) then acc else p :: acc) ([] : List P3)
   let planes := (Brep.pairs points).flatMap fun (p, q) => points.filterMap fun r =>
@@ -910,7 +928,10 @@ def hull (points : List P3) : Solid :=
 def corners (a b : P3) : List P3 :=
   [a.x, b.x].flatMap fun x => [a.y, b.y].flatMap fun y => [a.z, b.z].map fun z => vec x y z
 
-/-- `slidHull points d` is the volume swept by a convex solid with vertices `points` as it translates by `d`. -/
+/-- `slidHull points d` is the volume swept by a convex solid with vertices `points` as it translates by `d`: the hull
+of the points and of the points moved by `d`. It is refused as `hull` refuses these points together, about the points
+and the points moved: where they span no solid, that is where the points span no plane, or span a plane that `d` is
+parallel to. -/
 def slidHull (points : List P3) (d : P3) : Solid := hull (points ++ points.map (· + d))
 
 /-! ### Placing -/
@@ -1034,9 +1055,9 @@ def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
 def boxed (sides : List (Surf × Bool)) : Res Solid := do
   -- Its planar sides alone may bound it. That gives a box to search for the other surfaces' intersections in.
   let flat := sides.filter fun (s, _) => match s with | .plane .. => true | _ => false
-  let outer := (Brep.make (prim flat none)).toOption.bind Brep.extent
+  let outer := (Brep.makeUnbounded (prim flat none)).toOption.bind Brep.extent
   if flat.length = sides.length && outer.isSome then return prim sides outer
-  return prim sides ((← Brep.make (prim sides outer)).extent.or outer)
+  return prim sides ((← Brep.makeUnbounded (prim sides outer)).extent.or outer)
 
 /-- `s.sharply t still` is the recipe `s` with each face offset outward by `t`, and the offset faces extended until
 they meet so that edges stay sharp. The surfaces for which `still` holds do not move. For intersections and
@@ -1046,7 +1067,7 @@ def sharply (t : Surd) (still : Surf → Bool) : Solid → Res Solid
   | prim sides box => do
     let empty := prim [(.plane (vec 0 0 1) 0, false), (.plane (vec 0 0 (-1)) (-1), false)] (some ⟨(0, 0, 0), (0, 0, 0)⟩)
     -- A side that bounds no face of the part does not affect it, but would if it were offset, so we leave it out.
-    let faces := (Brep.make (prim sides box)).toOption.map fun b =>
+    let faces := (Brep.makeUnbounded (prim sides box)).toOption.map fun b =>
       ((b.edges.flatMap fun e => e.uses.map (·.surf)) ++ b.whole.map (·.1)).filterMap (b.surfs[·]?)
     let sides : List (Surf × Bool) := match faces with
       | some (f :: l) => sides.filter fun ((s, _) : Surf × Bool) => (f :: l).any fun t => (t.same s).isSome

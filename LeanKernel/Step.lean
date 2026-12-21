@@ -232,6 +232,11 @@ def cubed (poles : List P3) : W Nat := do
 size: a few digits short of float precision. -/
 def fitTol (size : Float) : Float := size * 1e-11
 
+private def conic (p shoulder q : P3) (w2 : Surd) : W Nat := do
+  let poles ← [p, shoulder, q].mapM point
+  put ("(BOUNDED_CURVE()B_SPLINE_CURVE(2," ++ refs poles ++ ",.UNSPECIFIED.,.F.,.F.)B_SPLINE_CURVE_WITH_KNOTS((3,3),(0.,1.),.UNSPECIFIED.)" ++
+    "CURVE()GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_CURVE((1.," ++ (← real (← lengthIv w2)) ++ ",1.))REPRESENTATION_ITEM(''))")
+
 def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 × P3) := none)
     (which : Nat × Nat := (0, 0)) : W Nat := do
   let c ← match g with
@@ -246,9 +251,7 @@ def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 �
       -- We write exactly this piece of it, as a quotient of two quadratics in `t`.
       let some (a, b) := ends | throw "a conic with no ends"
       let (shoulder, w2) := g.shoulder a b
-      let poles ← [(tips.map (·.1)).getD (g.point a), shoulder, (tips.map (·.2)).getD (g.point b)].mapM point
-      put ("(BOUNDED_CURVE()B_SPLINE_CURVE(2," ++ refs poles ++ ",.UNSPECIFIED.,.F.,.F.)B_SPLINE_CURVE_WITH_KNOTS((3,3),(0.,1.),.UNSPECIFIED.)" ++
-        "CURVE()GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_CURVE((1.," ++ (← real (← lengthIv w2)) ++ ",1.))REPRESENTATION_ITEM(''))")
+      conic ((tips.map (·.1)).getD (g.point a)) shoulder ((tips.map (·.2)).getD (g.point b)) w2
     | .cube .. => do
       let some (.t a, .t b) := ends | throw "a cubic with no ends"
       cubed (g.poles a b)
@@ -615,10 +618,12 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
         (turned (areaF (l.map flat)) > 0) == ((u.cross v).dot w > 0)
     | .husk .. | .plate .. | .eave .. | .bead .. | .spun .. | .lathe .. => none
     | .saddle _ u v w =>
+      -- The projection reverses the loop when the parameters make a left-handed frame.
+      let reverse := ((u.cross v).dot w).sign < 0
       let (u, v, w) := (P3.float u, P3.float v, P3.float w)
       let flat := fun (p : F3) => (p.dot (v.cross w), p.dot (w.cross u))
       some fun l p => let l := l.map flat
-        if turned (areaF l) > 0 then woundF l (flat p) != 0 else woundF l (flat p) == 0
+        if (turned (areaF l) > 0) != reverse then woundF l (flat p) != 0 else woundF l (flat p) == 0
     | .torus .. => none
     | .wall c v w b =>
       let a := P3.float (v.cross w)
@@ -640,8 +645,27 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
       if acc.any (·.1 = k) then acc.map fun (k', ls) => if k' = k then (k', ls ++ [l]) else (k', ls) else acc ++ [(k, [l])])
       |>.map (·.2)
 
-/-- The loops of a face, as one list per connected region of the face. -/
-def partsOf (f : Face) : Res (List (List (List Coedge))) := do
+/-- A ray test in projection also works for a graph over a plane. Each test plane
+in `goesRound` contains the direction of projection. -/
+private def projectedParts (f : Face) (n : P3) : Res (List (List (List Coedge))) := do
+  let sized ← f.projectedLoops n
+  let outer := sized.filter (·.2.2)
+  let holes := sized.filter (!·.2.2)
+  -- A hole belongs to the smallest outer loop that encloses it.
+  let homes ← holes.mapM fun (h, _) => do
+    let some p := h.head?.map fun e => e.edge.curve.point ((e.edge.ends.map (·.1)).getD (.turn 1 0)) | throw "a hole of no edges"
+    let round ← outer.zipIdx.filterM fun ((o, _), _) => goesRound n o p
+    -- Of two that are the same size, we take the later.
+    match round with
+    | first :: rest =>
+      let (_, k) ← rest.foldlM (init := first) fun best o => do
+        return if (← signOf "which of two projected loops is the larger" (best.1.2.1 - o.1.2.1)) ≥ 0 then o else best
+      return (k, h)
+    | [] => refuse .unsupported "a hole in no projected region" [.surf f.surf]
+  return outer.zipIdx.map fun ((o, _), k) => o :: (homes.filter (·.1 = k)).map (·.2)
+
+private def partsOnSheet (f : Face) : Res (List (List (List Coedge))) := do
+  if let some n := f.sheetNormal? then return ← projectedParts f n
   -- What a crossing comes to determines how many parts there are, but not which of them a loop is of.
   if f.loops.flatten.any fun e => e.edge.curve matches .traced _ || e.edge.curve matches .bow .. | .cube .. then return ← partsNear f
   let m ← match f.measure with
@@ -651,25 +675,7 @@ def partsOf (f : Face) : Res (List (List (List Coedge))) := do
   if m.parts = f.loops.length then return f.loops.map ([·])
   match f.surf with
   | .plane n _ =>
-    let sized ← f.loops.mapM fun l => do
-      let v ← l.mapM Coedge.moment
-      let area := fun (v : V3 Val) => Face.signed f.out (v.dot (V3.of n))
-      let size := Val.sum (v.map area)
-      return (l, size, ← signOf "which way a loop on a plane runs" size)
-    let outer := sized.filter (·.2.2 > 0)
-    let holes := sized.filter (·.2.2 ≤ 0)
-    -- A hole belongs to the smallest outer loop that encloses it.
-    let homes ← holes.mapM fun (h, _) => do
-      let some p := h.head?.map fun e => e.edge.curve.point ((e.edge.ends.map (·.1)).getD (.turn 1 0)) | throw "a hole of no edges"
-      let round ← outer.zipIdx.filterM fun ((o, _), _) => goesRound n o p
-      -- Of two that are the same size, we take the later.
-      match round with
-      | first :: rest =>
-        let (_, k) ← rest.foldlM (init := first) fun best o => do
-          return if (← signOf "which of two loops on a plane is the larger" (best.1.2.1 - o.1.2.1)) ≥ 0 then o else best
-        return (k, h)
-      | [] => throw "a hole in no part of its plane"
-    return outer.zipIdx.map fun ((o, _), k) => o :: (homes.filter (·.1 = k)).map (·.2)
+    projectedParts f n
   | .torus .. =>
     return (← f.ringSpans).map fun s => (s.first.toList ++ s.last.toList).map ([·])
   | .cyl c a _ | .cone c a _ | .quad c a .. =>
@@ -685,6 +691,11 @@ def partsOf (f : Face) : Res (List (List (List Coedge))) := do
     if l.length < round.length then refuse .unsupported "two rims of a tube at one height"
     return Brep.byTwos l
   | _ => refuse .unsupported s!"which part of a {f.surf.kind} a hole is in is not told"
+
+/-- The loops of a face, as one list per connected region of the face. -/
+def partsOf (f : Face) : Res (List (List (List Coedge))) := do
+  let some (a, b) := f.sheets? | return ← partsOnSheet f
+  return (← partsOnSheet a) ++ (← partsOnSheet b)
 
 /-- The boundary of a whole sphere or torus, which is an edge along its seams. -/
 def seams : Surf → W (List (Nat × Bool))
@@ -753,18 +764,282 @@ def hornSeam (f : Face) (loops : List (List Coedge)) : W (List (Nat × Bool)) :=
   let n ← edge g (some (.turn 1 0, .turn co si))
   return [(n, true), (n, false)]
 
+/-- The profile of a two-sheet hyperboloid from the vertex on the side of `p` to `p`.
+For the axial distance `h` from the middle and the vertex distance `d`, the parameter
+is `t = (h + √(h² - d²)) / d`. Axial and radial coordinates are proportional to
+`t + 1/t` and `t - 1/t` respectively. -/
+def sheetProfile (s : Surf) (p : P3) : Res (Curve × Curve.At × Curve.At) := do
+  let .quad c a b q k := s | refuse .unsupported "a profile needs a quadric" [.surf s]
+  unless k.sign > 0 && (q * q - 4 * b * k).sign > 0 do
+    refuse .unsupported "a profile needs two sheets" [.surf s]
+  let o := c - a.smul (q / (2 * k))
+  let d ← rootOf "a hyperboloid's vertex" ((q * q - 4 * b * k) / (4 * k * k))
+  let h := a.dot (p - o) / a.dot a
+  unless d.lt h.abs do refuse .unsupported "a sheet with no height" [.surf s]
+  let r ← rootOf "a hyperboloid's meridian" (h * h - d * d)
+  let u := a.smul (if h.sign > 0 then d / 2 else -(d / 2))
+  let v := (p - o - a.smul h).smul (d / (2 * r))
+  return (.bow o (u + v) (u - v) true, .t 1, .t ((h.abs + r) / d))
+
+/-- Revolve the profile as far as the widest rim of this patch. -/
+private def sheetSurface (f : Face) (n : P3) : W Nat := do
+  -- Put the parameter seam in the gap outside the outer arc. A seam coinciding
+  -- with a meridian leaves its angle ambiguous between zero and a full turn.
+  let points ← f.loops.flatten.filterMapM fun e => do
+    let .circle .. := e.edge.curve | return none
+    let some t := (match e.edge.ends with
+      | some (.turn x y, .turn u v) => between (u, v) (x, y)
+      | _ => some (1, 0))
+      | refuse .unsupported "no angle outside the rim of a sheet" [.surf f.surf]
+    return some (e.edge.curve.point (.turn t.1 t.2))
+  let some p := points.head? | refuse .unsupported "a sheet with no rim" [.surf f.surf]
+  let p := points.foldl (fun x y => if (n.dot (x - y)).sign > 0 then y else x) p
+  let (g, a, b) ← sheetProfile f.surf p
+  let (shoulder, w2) := g.shoulder a b
+  let tip := g.point a
+  turnedOn tip (-n) (← conic tip shoulder p w2)
+
+/-- A cap becomes two patches for writing. Its two arcs also replace the circle
+on the adjoining face. Both patches use the same two meridian edges. -/
+private structure Cap where
+  rim : Nat
+  arcs : Edge × Edge
+  sides : Edge × Edge
+  patches : List Face
+
+/-- Split a complete rim. A hole reaching the vertex supplies the inner arc of
+one patch and the sides of the other. For holes away from the vertex choose
+two clear meridians, opposite when possible. -/
+private def splitCap (b : Brep) (f : Face) (rim : Coedge) (notches holes : List (List Coedge)) : Res Cap := do
+  let .circle o a u v _ := rim.edge.curve | refuse .unsupported "a cap with no circular rim" [.surf f.surf]
+  let some i := rim.number b | refuse .unsupported "a missing rim" [.surf f.surf]
+  let at_ := fun (p : P3) => do
+    let (x, y) := (u.dot (p - o), v.dot (p - o))
+    let len ← rootOf "the direction of a cap's seam" (x * x + y * y)
+    if len.isZero then refuse .unsupported "a rim direction on the axis" [.surf f.surf]
+    return (x / len, y / len)
+  let arcs ← holes.flatten.filterMapM fun e => do
+    let .circle _ n .. := e.edge.curve | return none
+    let some (l, r) := e.edge.ends | refuse .unsupported "a whole circle across a cap's seam" [.surf f.surf]
+    let (x, y) := (← at_ (e.edge.curve.point l), ← at_ (e.edge.curve.point r))
+    return some (if (a.dot n).sign > 0 then (x, y) else (y, x))
+  let free := fun t => arcs.all fun (x, y) => turnLt (turnFrom x y) (turnFrom x t)
+  let (x, y, inner, rest) ← match notches with
+    | [] => do
+      if holes.isEmpty then pure ((1, 0), (-1, 0), [], []) else
+        let stops := sortBy turnLt (arcs.flatMap fun (x, y) => [x, y])
+        let gaps := stops.zip (stops.drop 1 ++ stops.take 1)
+        let some (x, z) := gaps.findSome? fun (l, r) => ((between l r).filter free).map (·, r)
+          | refuse .unsupported "no straight seam to the vertex of a cap misses its holes" [.surf f.surf]
+        let opposite := (-x.1, -x.2)
+        let some y := if free opposite then some opposite else between x z
+          | refuse .unsupported "no second seam to the vertex of a cap" [.surf f.surf]
+        pure (x, y, [], [])
+    | [hole] => do
+      let (before, after) := hole.span fun e => !(e.edge.curve matches .circle ..)
+      let arc :: after := after | refuse .unsupported "a cut to the vertex with no rim" [.surf f.surf]
+      let some (p, q) := arc.ends | refuse .unsupported "a closed cut to the vertex" [.surf f.surf]
+      let rest := after ++ before
+      let (x, y) := (← at_ q, ← at_ p)
+      unless rest.all (·.edge.curve matches .bow ..) && free x && free y do
+        refuse .unsupported "a cut to the vertex without two clear meridians" [.surf f.surf]
+      pure (x, y, [arc], rest)
+    | _ => refuse .unsupported "several cuts meeting at the vertex of a cap" [.surf f.surf]
+  let side := fun (t : Surd × Surd) (start : Option P3) => do
+    let p := rim.edge.curve.point (.turn t.1 t.2)
+    let (g, tip, stop) ← sheetProfile f.surf p
+    let some from_ := start.elim (some tip) g.at?
+      | refuse .unsupported "a cap's seam missing a corner" [.surf f.surf]
+    return (⟨g, some (from_, stop), [], none⟩ : Edge)
+  let ends := inner.head?.bind Coedge.ends
+  let l ← side x (ends.map (·.2))
+  let r ← side y (ends.map (·.1))
+  let arc := fun (x y : Surd × Surd) =>
+    { rim.edge with ends := some (.turn x.1 x.2, .turn y.1 y.2), tips := none }
+  -- Traverse each outer arc in the sense of the rim and the inner arc in
+  -- the opposite sense. Each shared meridian runs once in each direction.
+  let (i₁, i₂) := if rim.fwd then (x, y) else (y, x)
+  let (first, second) := (arc i₁ i₂, arc i₂ i₁)
+  let one := [⟨first, rim.fwd⟩, ⟨r, false⟩] ++ inner ++ [⟨l, true⟩]
+  let two := [⟨second, rim.fwd⟩, ⟨l, false⟩] ++ rest ++ [⟨r, true⟩]
+  let placed ← holes.mapM fun h => do
+    let some (p, _) := h.head?.bind Coedge.ends | refuse .unsupported "a cap hole with no corner" [.surf f.surf]
+    return (turnLt (turnFrom i₁ (← at_ p)) (turnFrom i₁ i₂), h)
+  let (left, right) := placed.partition (·.1)
+  return ⟨i, (first, second), (l, r), [{ f with loops := one :: left.map (·.2) },
+    { f with loops := two :: right.map (·.2) }]⟩
+
+/-- A sector whose outer boundary meets the vertex is already closed.
+An inner boundary there still leaves the outer circle to split. -/
+private def cap? (b : Brep) (f : Face) : Res (Option Cap) := do
+  let some n := f.sheetNormal? | return none
+  let .quad c a .. := f.surf | return none
+  -- The maximum height is on a rim. A section aslant could reach it between ends,
+  -- and we cannot use the sweep of a rim for the angle of such an edge.
+  for e in f.loops.flatten do
+    let ok := match e.edge.curve with
+      | .circle o b .. => a.parallel b && ((o - c).cross a).isZero
+      | .bow o u v _ => let m := u.cross v; (m.dot a).isZero && (m.dot (o - c)).isZero
+      | _ => false
+    unless ok do refuse .unsupported "a hyperboloid cut aslant needs a separate profile bound" [.surf f.surf]
+  let reaches := fun (loop : List Coedge) => loop.any fun e => e.ends.any fun (p, q) =>
+    let (u, v) := ((p - c).cross a, (q - c).cross a)
+    u.isZero || (e.edge.curve matches .bow ..) && (u.dot v).sign < 0
+  let outer :: holes := f.loops | return none
+  if reaches outer then return none
+  let (notches, holes) := holes.partition reaches
+  if notches.isEmpty then
+    let turn := Val.sum (f.loops.flatten.map (Face.turnAbout n))
+    unless ← windsOf "whether a sheet covers its vertex" turn do return none
+  let [rim] := outer | refuse .unsupported "a cap with a seam across a divided rim" [.surf f.surf]
+  if rim.edge.ends.isSome then refuse .unsupported "a cap whose seam does not start on a full circle" [.surf f.surf]
+  return some (← splitCap b f rim notches holes)
+
+/-- Each connected region contributes its geometry once, even if written as
+several faces. A split cap also records the vertex inside its rim. -/
+private structure Patch where
+  face : Face
+  source : Option Face
+  tip : Option P3 := none
+
+/-- The connected patches and their common edge table for STEP alone. -/
+private def patches (b : Brep) : Res (Brep × List (Face × List Patch)) := do
+  let faces ← b.faces
+  let grouped ← faces.mapM fun f => do
+    let groups ← if f.loops.isEmpty then pure [[]] else partsOf f
+    groups.mapM fun loops => do
+      let part := { f with loops }
+      return (part, ← cap? b part)
+  let caps := grouped.flatten.filterMap (·.2)
+  if caps.isEmpty then
+    return (b, faces.zip (grouped.map fun g => g.map fun (f, _) => { face := f, source := some f }))
+  let rims := caps.map fun c => (c.rim, c.arcs)
+  for c in caps do
+    unless (rims.lookup c.rim).any fun (a, b) =>
+        a.ends == c.arcs.1.ends || b.ends == c.arcs.1.ends do
+      refuse .unsupported "two caps need different seams" (c.patches.map (.surf ·.surf))
+  let replace := fun (e : Coedge) =>
+    match (e.number b).bind (rims.lookup ·) with
+    | some (x, y) => if e.fwd then [⟨x, true⟩, ⟨y, true⟩] else [⟨y, false⟩, ⟨x, false⟩]
+    | none => [e]
+  let edges := b.edges.zipIdx.flatMap fun (e, i) =>
+    match rims.lookup i with
+    | some (x, y) => [x, y]
+    | none => [e]
+  let parts : List (List Patch) := grouped.map fun group =>
+    group.flatMap fun (f, cap) => match cap with
+      | some c => c.patches.zipIdx.map fun (p, j) =>
+        if j = 0 then ⟨p, some f, some (c.sides.1.curve.point (.t 1))⟩ else { face := p, source := none }
+      | none => [{ face := { f with loops := f.loops.map (·.flatMap replace) }, source := some f }]
+  return ({ b with edges := edges ++ caps.flatMap fun c => [c.sides.1, c.sides.2] }, faces.zip parts)
+
 structure Made where
   entity : Nat
   edges : List Nat
   /-- A third of the integral of `x · n` over it, when known. -/
   volume : Option Val
   box : Option Box
+  source : Option Face
 
 def boxOf (l : List Box) : Option Box := match l with | b :: rest => some (rest.foldl Box.join b) | [] => none
 
+/-- A point of a shell, including a shell with no edge. The centre of a
+cavity could lie on an island of material, so use its boundary. -/
+private def shellPoint (f : Face) : Option P3 := do
+  unless f.loops.isEmpty do
+    return ← f.loops.flatten.findSome? fun e =>
+      (e.ends.map (·.1)).or (e.edge.curve.frame?.map fun (c, u, _) => c + u)
+  match f.surf with
+  | .sphere c r2 => return c + vec (← r2.root?) 0 0
+  | .egg c u .. => return c + u
+  | .torus c a R r => return (← (Curve.mkCircle c a ((R + r) * (R + r))).toOption).point (.turn 1 0)
+  | .quad c a p q s =>
+    let h := -(q / (2 * s))
+    return (← (Curve.mkCircle (c + a.smul h) a (p + q * h + s * h * h)).toOption).point (.turn 1 0)
+  | _ => none
+
+/-- Test a transverse hit against the original trimming loops. A plane and
+each sheet of a two-sheet hyperboloid admit a one-to-one projection. -/
+private def onRegion (f : Face) (p : P3) : Option Bool := do
+  if let .cyl _ a _ := f.surf then
+    let heights ← f.loops.mapM fun l => do
+      let [e] := l | none
+      let .circle c n .. := e.edge.curve | none
+      guard (a.parallel n && e.edge.ends.isNone)
+      return (a.dot (p - c)).sign
+    let [x, y] := heights | none
+    guard (x != 0 && y != 0)
+    return x != y
+  if let some n := f.sheetNormal? then
+    if (n.dot (f.surf.grad p)).sign < 0 then return false
+  let n ← match f.surf with
+    | .plane n _ => some n
+    | _ => f.sheetNormal?
+  guard (f.loops.flatten.all fun e => e.edge.curve matches .line .. | .circle .. | .ellipse ..)
+  let reaches ← f.loops.mapM fun l => (goesRound n l p).toOption
+  return (reaches.filter id).length % 2 == 1
+
+/-- Count intersections of a ray with the shell. Avoid tangencies, hits on
+shared edges and directions requiring an unsupported trimming test. -/
+private def encloses (faces : List Face) (p : P3) : Option Bool := do
+  if let [f] := faces then
+    if f.loops.isEmpty then
+      let s := f.surf.side p
+      guard (s != 0)
+      return s < 0
+  guard (faces.all (·.surf.second))
+  let cast := fun (d : P3) => (do
+    let mut odd := false
+    for f in faces do
+      let some ts ← ((Curve.line p d).meetsSquare f.surf).toOption | none
+      for t in ts do
+        let .t t := t | none
+        if t.sign < 0 then continue
+        let x := p + d.smul t
+        guard (!(d.dot (f.surf.grad x)).isZero)
+        guard (!faces.any fun g => g.surf != f.surf && g.surf.side x == 0)
+        if ← onRegion f x then
+          guard (t.sign > 0)
+          odd := !odd
+    return odd : Option Bool)
+  let axes := faces.filterMap Face.sheetNormal?
+  let ways := [vec 1 0 0, vec 0 1 0, vec 0 0 1, vec 1 2 3, vec 3 (-1) 2, vec 2 3 (-1)]
+  return ← ((axes ++ ways).flatMap fun d => [d, -d]).findSome? cast
+
+private structure Shell where
+  entity : Nat
+  volume : Option Val
+  faces : List Face
+
+/-- A connected cavity lies inside one or more disjoint, nested outer
+boundaries. The innermost has the least volume. A box can neither
+distinguish a bracket from a block nor prove containment in a ring. -/
+private def owner (outer : List Shell) (h : Shell) : Res Nat := do
+  let larger ← outer.filterM fun o => do
+    let (some v, some w) := (h.volume, o.volume) | return true
+    return (← signOf "which of two shells is the larger" (w + v)) > 0
+  -- Every cavity in a closed bounded solid has a surrounding boundary.
+  -- If there is only one possibility, no point test is needed.
+  if let [o] := larger then return o.entity
+  let some p := h.faces.findSome? shellPoint
+    | refuse .unsupported "no boundary point for placing a cavity" (h.faces.map (.surf ·.surf))
+  let fit := larger.filterMap fun o => match encloses o.faces p with
+    | some false => none
+    | test => some (o, test.isSome)
+  let first :: rest := fit | refuse .unsupported "no solid surrounds a cavity" (h.faces.map (.surf ·.surf))
+  let (o, certain) ← rest.foldlM (init := first) fun best next => do
+    let (some a, some b) := (best.1.volume, next.1.volume)
+      | refuse .unsupported "unknown volume of a possible shell around a cavity"
+    return if (← signOf "which of two shells is the larger" (b - a)) > 0 then best else next
+  -- An unresolved smaller shell may be the true owner. A larger one
+  -- cannot interfere once containment in the smaller one is known.
+  if !rest.isEmpty && !certain then
+    refuse .unsupported "cannot tell which solid surrounds a cavity" (o.faces.map (.surf ·.surf))
+  return o.entity
+
 def body (b : Brep) : W (List Nat) := do
-  let faces ← b.faces
-  let corners := b.vertices faces
+  let (b, grouped) ← patches b
+  let corners := b.vertices (grouped.flatMap fun (_, group) => group.map (·.face))
   let edges ← b.edges.zipIdx.mapM fun (e, i) => do
     let which := fun (j : Nat) => match corners.find? (·.2.contains j) with
       | some (p, _) => (corners.filter (·.1 == p)).findIdx (·.2.contains j)
@@ -772,9 +1047,9 @@ def body (b : Brep) : W (List Nat) := do
     edge e.curve e.ends e.tips (which (2 * i), which (2 * i + 1))
   let number := fun (c : Coedge) => (c.number b).bind (edges[·]?)
   let mut made : List Made := []
-  for f in faces do
-    let groups ← if f.loops.isEmpty then pure [[]] else partsOf f
-    for loops in groups do
+  for (f, group) in grouped do
+    for ⟨part, source, tip⟩ in group do
+      let loops := part.loops
       if let .plate c u w s := f.surf then
         let written ← loops.mapM fun l => l.mapM fun e => do
           let some n := number e | throw "an edge not written"
@@ -784,10 +1059,11 @@ def body (b : Brep) : W (List Nat) := do
         let sides := match loops.flatten.head?.map fun e => (e, about e.edge.curve) with
           | some (e, some n) => [((n.dot (u.cross w)).sign > 0) == (e.fwd == f.out)]
           | _ => [true, false]
-        let m ← ({ f with loops := loops } : Face).measure
+        let m ← part.measure
         let third := Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of m.centre).dot m.vector + m.about)
         for (n, own) in ← plateFaces c u w s f.out sides written do
-          made := ⟨n, own, if own.length > 1 then some third else some 0, some (Solid.Surf.huskBox c u w false s)⟩ :: made
+          let box := Solid.Surf.huskBox c u w false s
+          made := ⟨n, own, if own.length > 1 then some third else some 0, some box, source⟩ :: made
         continue
       let mut own : List Nat := []
       let mut bounds : List Nat := []
@@ -805,7 +1081,8 @@ def body (b : Brep) : W (List Nat) := do
           ref (← loop l') ++ ",.T.)")]
       let some_ := loops.flatten.findSome? fun e =>
         (e.ends.map (·.1)).or (e.edge.curve.frame?.map fun (c, u, _) => c + u)
-      let (s, inward) ← if let .eave c u w a := f.surf then
+      let (s, inward) ← if let some n := part.sheetNormal? then pure (← sheetSurface part n, false)
+      else if let .eave c u w a := f.surf then
         -- Its normal points out of its interior when taken as around the ellipse and then up.
         let l := (loops.flatten.filterMap fun e => match e.edge.curve with
           | .beside o .. | .ellipse o .. => some (a.dot (o - c) / a.dot a)
@@ -822,62 +1099,51 @@ def body (b : Brep) : W (List Nat) := do
         pure (← beading c u w a outer (ends.length == 2), decide (((u.cross w).dot a).sign < 0) != outer)
       else surface some_ ((f.loops.flatten.flatMap (Coedge.trail · |>.dropLast)).toArray.map fun p => ⟨p.x, p.y, p.z⟩) f.surf
       let n ← put ("ADVANCED_FACE(''," ++ refs bounds ++ "," ++ ref s ++ "," ++ tf (f.out != inward) ++ ")")
-      let third := (({ f with loops := loops } : Face).measure.toOption).map fun m =>
+      let some original := source | do
+        made := ⟨n, own, some 0, none, none⟩ :: made
+        continue
+      let third := (original.measure.toOption).map fun m =>
         Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of m.centre).dot m.vector + m.about)
       let round := fun (o : P3) (r2 : Surd) => do
         let some r := (Iv.ofSurd r2).sqrt? | throw "a round face whose radius squared is below zero"
         return some ((Box.point o).grow r.hi)
-      let box ← match f.surf, loops with
+      let box ← match f.surf, original.loops with
         | .sphere c r2, _ => round c r2
         | .torus c _ R r, _ => pure <| some ((Box.point c).grow (up (R.abs + r)))
         | .husk c u _ w long s, [] => pure <| some (Solid.Surf.huskBox c u w long s)
         | .quad c a p q s, [] =>
           let m := p - q * q / (4 * s)
           round (c + a.smul (-(q / (2 * s)))) (m - m / s * a.dot a)
-        | _, _ => pure <| boxOf (loops.flatten.filterMap fun e => match e.ends with
+        | _, _ => pure <| boxOf ((tip.map Box.point).toList ++ original.loops.flatten.filterMap fun e => match e.ends with
           | some (p, q) => some ((Box.point p).join (Box.point q))
           | none => e.edge.curve.box?)
-      made := ⟨n, own, third, box⟩ :: made
+      made := ⟨n, own, third, box, source⟩ :: made
   let groups := shells made.length (made.map fun m => (m.entity, m.edges))
   let found ← groups.mapM fun g => do
     let own := made.filter fun m => g.contains m.entity
     let n ← put ("CLOSED_SHELL(''," ++ refs g ++ ")")
-    return (n, (own.mapM fun (m : Made) => m.volume).map Val.sum, boxOf (own.filterMap (·.box)))
+    let shell : Shell := ⟨n, (own.mapM fun (m : Made) => m.volume).map Val.sum, own.filterMap (·.source)⟩
+    return (shell, boxOf (own.filterMap (·.box)))
   let holds := fun (a b : Option Box) => match a, b with
     | some a, some b => a.lo.1 ≤ b.lo.1 && a.lo.2.1 ≤ b.lo.2.1 && a.lo.2.2 ≤ b.lo.2.2 &&
         b.hi.1 ≤ a.hi.1 && b.hi.2.1 ≤ a.hi.2.1 && b.hi.2.2 ≤ a.hi.2.2
     | _, _ => false
   -- A shell faces inward if its volume is negative. If the volume is unknown, the shell must be
   -- simple, which means alone or not contained in any other shell's box.
-  let found ← found.mapM fun (n, v, box) => do
-    match v with
-    | some v => return (n, some v, ← signOf "which way a shell faces" v, box)
-    | none =>
-      if found.any fun (m, _, b) => m ≠ n && holds b box then refuse .unsupported "a shell within another, of no known volume"
-      return (n, none, 1, box)
-  let outer := found.filter fun s => s.2.2.1 > 0
-  let hollow := found.filter fun s => s.2.2.1 ≤ 0
-  -- `less a b` is whether the volume `a` is less than `b`, where an unknown volume is larger than any other.
-  let less := fun (a b : Option Val) => show Res Bool from match a, b with
-    | some a, some b => do return (← signOf "which of two shells is the larger" (b - a)) > 0
-    | some _, none => pure true
-    | none, _ => pure false
-  -- A void belongs to the smallest solid that is larger than it and whose box contains its own. Of two that are the
-  -- same size, we take the later.
-  let homes ← hollow.mapM fun h => do
-    let fit ← outer.filterM fun o =>
-      if holds o.2.2.2 h.2.2.2 then less (h.2.1.map (-·)) o.2.1 else pure false
-    match fit with
-    | first :: rest =>
-      let o ← rest.foldlM (init := first) fun best o => do return if ← less best.2.1 o.2.1 then best else o
-      return (o.1, h.1)
-    | [] => throw "a hollow in no solid"
+  let signed ← found.mapM fun (shell, box) => do
+    if let some v := shell.volume then return (shell, decide ((← signOf "which way a shell faces" v) > 0))
+    if found.any fun (other, b) => other.entity ≠ shell.entity && holds b box then
+      refuse .unsupported "a shell within another, of no known volume"
+    return (shell, true)
+  let (outer, hollow) := signed.partition (·.2)
+  let outer := outer.map (·.1)
+  let homes ← hollow.mapM fun (h, _) => do return (← owner outer h, h.entity)
   outer.mapM fun o => do
-    match (homes.filter (·.1 = o.1)).map (·.2) with
-    | [] => put ("MANIFOLD_SOLID_BREP(''," ++ ref o.1 ++ ")")
+    match (homes.filter (·.1 = o.entity)).map (·.2) with
+    | [] => put ("MANIFOLD_SOLID_BREP(''," ++ ref o.entity ++ ")")
     | voids =>
       let l ← voids.mapM fun v => put ("ORIENTED_CLOSED_SHELL('',*," ++ ref v ++ ",.T.)")
-      put ("BREP_WITH_VOIDS(''," ++ ref o.1 ++ "," ++ refs l ++ ")")
+      put ("BREP_WITH_VOIDS(''," ++ ref o.entity ++ "," ++ refs l ++ ")")
 
 /-- `wrap name body` wraps what `body` writes in a complete STEP file. -/
 def wrap (name : String) (body : W (List Nat)) : Res String := do
