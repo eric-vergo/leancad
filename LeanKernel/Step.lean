@@ -606,10 +606,12 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
         (turned (areaF (l.map flat)) > 0) == ((u.cross v).dot w > 0)
     | .husk .. | .plate .. | .eave .. | .bead .. | .spun .. | .lathe .. => none
     | .saddle _ u v w =>
+      -- The projection reverses the loop when the parameters make a left-handed frame.
+      let reverse := ((u.cross v).dot w).sign < 0
       let (u, v, w) := (P3.float u, P3.float v, P3.float w)
       let flat := fun (p : F3) => (p.dot (v.cross w), p.dot (w.cross u))
       some fun l p => let l := l.map flat
-        if turned (areaF l) > 0 then woundF l (flat p) != 0 else woundF l (flat p) == 0
+        if (turned (areaF l) > 0) != reverse then woundF l (flat p) != 0 else woundF l (flat p) == 0
     | .torus .. => none
     | .wall c v w b =>
       let a := P3.float (v.cross w)

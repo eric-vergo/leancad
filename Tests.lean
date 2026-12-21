@@ -464,6 +464,46 @@ def saddleChecks : List (String × Bool) :=
      check (.ok (drum a true)) (n (1 / 2) * Val.pi - n (1 / 8)) (round + n (7 / 2)) &&
      check (.ok (drum a false)) (n (1 / 2) * Val.pi + n (1 / 8)) (round + n (9 / 2)))]
 
+/-- The diagonal cuts have parabolic edges that project to lines. At a level cut the
+edge projects to a hyperbola and the volume contains a logarithm. -/
+def saddleCutChecks : List (String × Bool) :=
+  let o := vec 0 0 0
+  let (x, y, z) := (vec 1 0 0, vec 0 1 0, vec 0 0 1)
+  let n := fun (x : Rat) => Val.ofSurd (Surd.ofRat x)
+  let root := Val.ofSurd (Surd.sqrtRat 2)
+  let under := unitSaddle false 2
+  let above := unitSaddle true 2
+  let area := fun (s : Solid) => s.report.toOption.bind (·.area)
+  let diagonal := fun (s : Solid) (d : P3) (h : Surd) (a b seam : Rat) => (do
+    let l : Report ← (s ∩ halfSpace d h).report.toOption
+    let r : Report ← (s ∩ halfSpace (-d) (-h)).report.toOption
+    let (u, v) := (← l.area, ← r.area)
+    return l.exactness == Exactness.exact && r.exactness == Exactness.exact && (l.volume - n a).isZero &&
+      (r.volume - n b).isZero && (u + v - (← area s) - n (2 * seam) * root).isZero &&
+      (a != b || (u - v).isZero)).getD false
+  let level := unitSaddle false (ratio (-1) 2)
+  -- ∫ from 1/2 to 1 of ∫ from 1/(2 x) to 1 of (x y - 1/2) dy dx.
+  let piece := n (1 / 8) * Val.log 2 - n (1 / 16)
+  let check := fun (s : Res Solid) (v : Val) (k : Int) => (s.bind report).toOption.any fun t =>
+    t.exactness == Exactness.exact && t.area.isNone && t.faces.lookup "saddle" == some k && (t.volume - v).isZero
+  let pair := fun (u v : P3) => block (vec (-1) (-1) (ratio 1 2)) (vec 1 1 2) ∩ prim [(.saddle o u v z, false)] none
+  let refused := ((Brep.make level).bind Brep.faces).toOption.any fun fs => fs.any fun f =>
+    f.surf == .saddle o x y z && match f.ruled o x y z with
+      | .error r => r.kind == .unsupported && r.operands == [.surf f.surf]
+      | .ok _ => false
+  [("below a saddle cut along the diagonal", diagonal under (x - y) 0 (9 / 8) (9 / 8) (7 / 3)),
+   ("above a saddle cut along the diagonal", diagonal above (x - y) 0 (7 / 8) (7 / 8) (5 / 3)),
+   ("below a saddle cut along the other diagonal", diagonal under (x + y) 1 (25 / 24) (29 / 24) (13 / 6)),
+   ("above a saddle cut along the other diagonal", diagonal above (x + y) 1 (23 / 24) (19 / 24) (11 / 6)),
+   ("a saddle above a level floor", check (.ok level) piece 1),
+   ("the complementary part under a level ceiling", check (.ok (unitSaddle true (ratio 1 2))) (piece + n (1 / 4)) 1),
+   ("a saddle cut at a level, moved and doubled", check ((level.moved (vec 3 4 5)).bind (·.scaled 2)) (8 * piece) 1),
+   -- For (x + 1)(y + 1) ≥ 2 the volume is the integral of 2 x²/(1 + x) from 0 to 1.
+   ("a saddle above a tilted floor", check (.ok (under ∩ halfSpace (-(x + y + z)) (-1))) (2 * Val.log 2 - 1) 1),
+   ("both branches of a saddle cut at a level", [pair x y, pair y x].all fun s =>
+     check (.ok s) (2 * piece) 2 && (s.step "saddle").toOption.any fun t => (t.splitOn "CLOSED_SHELL(").length == 3),
+   ("the ruled area formula refuses a hyperbola", refused)]
+
 /-- Volumes worked out by hand. -/
 def handChecks : List (String × Res Solid × Val) :=
   let leaning : Solid := prim [(.cyl (vec 0 0 0) (vec 0 0 1) 9, false), (.plane (vec (-1) 0 (-1)) 10, false), (.plane (vec (-1) 0 1) 0, false)]
@@ -1691,11 +1731,11 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED {name}"
   say s!"{exactnessChecks.length} solids and {angleChecks.length} angles checked for how exact they are{← took}"
-  for (name, ok) in sheetChecks ++ saddleChecks do
+  for (name, ok) in sheetChecks ++ saddleChecks ++ saddleCutChecks do
     if !ok then
       failed := failed + 1
       say s!"FAILED {name}"
-  say s!"{sheetChecks.length} checks of hyperboloids of two sheets and {saddleChecks.length} of saddles{← took}"
+  say s!"{sheetChecks.length} checks of hyperboloids of two sheets and {saddleChecks.length + saddleCutChecks.length} of saddles{← took}"
   for (name, s, want) in handChecks do
     let wrong := match s.bind report with
       | .ok r => if (r.volume - want).isZero then none else some s!"{r.volume}, not {want}"

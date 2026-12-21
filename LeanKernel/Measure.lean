@@ -854,7 +854,39 @@ def sideArea (high off near t : Surd) : Res Val := do
   return Val.ofSurd (off * t * far / 2) + Val.ofSurd (off * signOf t * (near * near / 2 + high * high)) * Val.acosh (far / near) -
     Val.ofSurd (signOf t * signOf off * high * high * high) * round
 
-/-- The area of the saddle's face `f` bounded by its own rulings, and the integral of `(x - c) · n dA` over it. At
+/-- A line in the saddle's parameter plane lifts to a ruling or a parabola with its
+quadratic term along `w`. -/
+private def straightOn (w : P3) : Curve → Bool
+  | .line .. => true
+  | .bow _ _ d false => d.parallel w
+  | _ => false
+
+/-- The oriented integral of `(p - c) · n dA` over a saddle is `-det ∫∫ x y dx dy` in its
+parameters. By Green's theorem each edge contributes `∫ x² y / 2 dy` to the double integral. -/
+private def saddleAbout (f : Face) (c u v w : P3) : Res Val := do
+  let place := fun (p : P3) => let (x, y, _) := Surf.shares u v w p; (x, y)
+  let edges ← f.loops.flatten.mapM fun e => do
+    let some (p, q) := e.ends | refuse .unsupported "a saddle's edge with no ends" [.surf f.surf]
+    let ((x, y), (z, t)) := (place (p - c), place (q - c))
+    if straightOn w e.edge.curve then
+      -- Along the segment the integrand is cubic. Simpson's rule is exact.
+      let middle := (x + z) * (x + z) * (y + t) / 2
+      return Val.ofSurd ((t - y) * (x * x * y + middle + z * z * t) / 12)
+    let unsupported : Res Val := refuse .unsupported "a saddle's edge with an unsupported projection"
+      [.surf f.surf, .point p, .point q]
+    let .bow o d g true := e.edge.curve | return ← unsupported
+    -- A plane cuts out (x - m) (y - n) = k. With r = x - m the integrand is
+    -- -k/2 times (r + m)² (n + k/r) / r² dr. The ends lie on the same branch.
+    let (m, n) := place (o - c)
+    let ((a, b), (h, i)) := (place d, place g)
+    let k := a * i + b * h
+    let (r, s) := (x - m, z - m)
+    unless (a * h).isZero && (b * i).isZero && !k.isZero && (r * s).sign > 0 do return ← unsupported
+    let flat := fun (r : Surd) => n * r - (2 * m * k + m * m * n) / r - m * m * k / (2 * r * r)
+    return Val.ofSurd (-k / 2) * (Val.ofSurd (flat s - flat r) + Val.ofSurd (k + 2 * m * n) * Val.log (s / r))
+  return Val.ofSurd (-((u.cross v).dot w)) * Val.sum edges
+
+/-- The area of the saddle's face `f` with straight sides in its parameter plane, and the integral of `(x - c) · n dA` over it. At
 parameters `x` and `y`, `n dA` is `u × v + x u × w - y v × w`, which moves over a plane as they vary. The area is the
 integral of the distance from the centre over the matching region of that plane. We compute it one side at a time, each
 with its point nearest the centre. -/
@@ -865,7 +897,9 @@ def ruled (f : Face) (c u v w : P3) : Res (Val × Val) := do
   let high := det.abs / up
   let foot := w.smul (det / w.dot w)
   let edges ← f.loops.flatten.mapM fun e => do
-    let some (p, q) := e.ends | throw "a saddle's edge with no ends"
+    unless straightOn w e.edge.curve do
+      refuse .unsupported "the area of a saddle with a curved edge in its parameter plane is not measured" [.surf f.surf]
+    let some (p, q) := e.ends | refuse .unsupported "a saddle's edge with no ends" [.surf f.surf]
     let place := fun (p : P3) => let (x, y, _) := Surf.shares u v w (p - c); (x, y)
     let normal := fun ((x, y) : Surd × Surd) => u.cross v + (u.cross w).smul x - (v.cross w).smul y
     let (a, b) := (place p, place q)
@@ -877,13 +911,10 @@ def ruled (f : Face) (c u v w : P3) : Res (Val × Val) := do
     let off := -(w.dot (p.cross way)) / (up * len) * signOf det
     let near ← rootOf "a saddle's edge" (high * high + off * off)
     let upTo := fun (p : P3) => sideArea high off near (p.dot way / len)
-    let (x, y) := (a.1 + b.1, b.2 - a.2)
-    -- We compute `∫∫ x y` side by side, since along each side either `x` or `y` is constant.
-    return ((← upTo q) - (← upTo p), x * x * (b.2 + a.2) * y / 16)
+    return (← upTo q) - (← upTo p)
   let third := Surd.ofRat (1 / 3)
   -- Reversing the face reverses the traversal. Only the unsigned area needs a second change of sign.
-  return (signed f.out (Val.ofSurd (third / (det * up)) * Val.sum (edges.map (·.1))),
-    Val.ofSurd (-det * (edges.map (·.2)).foldl (· + ·) 0))
+  return (signed f.out (Val.ofSurd (third / (det * up)) * Val.sum edges), ← saddleAbout f c u v w)
 
 /-- Whether a point on a hyperboloid of two sheets lies above its middle. The sign of
 `q + 2 s h` is constant along each loop, since the section there cannot pass through the gap. -/
@@ -1218,8 +1249,15 @@ private def measureSheet (f : Face) : Res Part := do
     -- about `c` there is measured as on a surface of revolution. Also, `(x - c) · n dA` is its height negated, which
     -- comes to `∫ z ρ² / 4 dθ` in total from the centre out.
     if traced.isEmpty then
+      -- Project along w. The signed vector area distinguishes outer loops from holes,
+      -- including when both branches of a hyperbolic section occur.
+      let outer ← vs.filterM fun v => do
+        return (← signOf "which way a loop on a saddle runs" (signed f.out (v.dot (V3.of w)))) > 0
+      if all.any (fun e => !straightOn w e.edge.curve) then
+        -- A hyperbolic edge still gives an exact volume. Its chord gives no area formula.
+        return ⟨vector, none, ← saddleAbout f c u v w, c, outer.length⟩
       let (area, about) ← ruled f c u v w
-      return ⟨vector, some area, about, c, 1⟩
+      return ⟨vector, some area, about, c, outer.length⟩
     let l2 := u.dot u
     if ![v.dot v - l2, u.dot v, v.dot w, w.dot u].all (·.isZero) then refuse .unsupported "a saddle's face that is not as steep both ways is not measured" [.surf f.surf]
     -- A line through the axis is a ray from it, and turns through no angle.
@@ -1232,7 +1270,8 @@ private def measureSheet (f : Face) : Res Part := do
       let cyl := if x.a matches .cyl .. then x.a else x.b
       let (a, v) ← x.about cyl
       let off := (c - a.c).cross a.k
-      if !(off.dot off).isZero then refuse .unsupported "a saddle's face with an edge that is not about its middle is not measured" [.surf f.surf]
+      if !a.k.parallel w || !off.isZero then
+        refuse .unsupported "a saddle's face with a crossing off its axis is not measured" [.surf f.surf, .surf cyl]
       let s2 := 1 + k2 * a.e.dot a.e
       let s ← rootOf "a saddle's slope" s2
       let up : Surd := if (a.k.dot w).sign > 0 then 1 else -1
