@@ -932,6 +932,22 @@ def sheets? (f : Face) : Option (Face × Face) := do
   guard (!above.isEmpty && !below.isEmpty)
   return ({ f with loops := above }, { f with loops := below })
 
+/-- Each sheet of a hyperboloid of two sheets is a graph over the plane normal to its axis.
+The gradient on the upper sheet points down that axis and on the lower one up it. -/
+def sheetNormal? (f : Face) : Option P3 := do
+  let .quad c a p q s := f.surf | none
+  guard (s.sign > 0 && (q * q - 4 * p * s).sign > 0)
+  return if upperSheet c a q s (← f.loops.head?) then -a else a
+
+/-- The signed area of each loop projected along `n`, scaled by its length. When the face is a graph
+and its own normal points along `n`, the outer loops have positive area and the holes negative area. -/
+def projectedLoops (f : Face) (n : P3) : Res (List (List Coedge × Val × Bool)) :=
+  f.loops.mapM fun l => do
+    let size := signed f.out ((← loopMoment l).dot (V3.of n))
+    let sign ← signOf "which way a projected loop runs" size
+    if sign = 0 then refuse .unsupported "a loop with no projected area" [.surf f.surf]
+    return (l, size, decide (sign > 0))
+
 /-- The area, signed integral about `c` and number of parts on one sheet of a quadric.
 The vector area uses the full boundary and needs no division into sheets. -/
 private def quadricSheet (f : Face) (c a : P3) (p q s : Surd) : Res (Option Val × Val × Int) := do
@@ -986,7 +1002,10 @@ private def quadricSheet (f : Face) (c a : P3) (p q s : Surd) : Res (Option Val 
   let about ← over fun h => .ok (Val.ofSurd (p * h + q * h * h / 4))
   -- The integrand `ρ √(a² + ρ'²) dh` is the square root of a quadratic in `h`.
   let area := over (rootSum (s * (a2 + s)) (q * (a2 + s)) (a2 * p + q * q / 4))
-  return (area.toOption.map (signed f.out), Val.ofSurd len * about, bands (← f.loops.mapM (round a)) true)
+  let count ← match f.sheetNormal? with
+    | some n => do pure (Int.ofNat ((← f.projectedLoops n).filter (·.2.2)).length)
+    | none => do pure (bands (← f.loops.mapM (round a)) true)
+  return (area.toOption.map (signed f.out), Val.ofSurd len * about, count)
 
 def measure (f : Face) : Res Part := do
   let crossings ← f.loops.mapM runs

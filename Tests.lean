@@ -424,6 +424,40 @@ def sheetChecks : List (String × Bool) :=
    ("separate shells for caps and bands on both sheets",
      separate (both ∪ quadric (-1) 0 1 3 4 ∪ quadric (-1) 0 1 (-4) (-3)) 4)]
 
+/-- A closed band has an outer and an inner rim. A sector apart from it is another
+face, whereas a sector removed from its interior leaves a hole. Check both the report
+and the number of loops in each connected region used for export. -/
+def patchChecks : List (String × Bool) :=
+  let q := quadric (-1) 0 1
+  let caps := q (-2) 2
+  let pair := q 3 4 ∪ q (-4) (-3)
+  let farther := (q 5 6 ∪ q (-6) (-5)).sector 0 1
+  let mixed := pair ∪ farther
+  let cut := (caps ∪ pair).sector 0 1
+  let holes := q (-4) 4 \ (q 2 3 ∪ q (-3) (-2)).sector 0 1
+  let n := fun (x : Rat) => Val.ofSurd (Surd.ofRat x) * Val.pi
+  let area := fun (s : Solid) => s.report.toOption.bind (·.area)
+  let sum := fun (s t : Solid) => do return (← area s) + (← area t)
+  let check := fun (s : Solid) (v : Val) (counts : List Nat) => (do
+    let t : Report ← s.report.toOption
+    let fs : List Face ← ((Brep.make s).bind Brep.faces).toOption
+    let groups ← (fs.filter (fun (f : Face) => f.surf matches .quad ..)).mapM fun f => (Step.partsOf f).toOption
+    return t.exactness == Exactness.exact && (t.volume - v).isZero && t.faces.lookup "quadric" == some (Int.ofNat counts.length) &&
+      t.area.isSome && (groups.flatten.map List.length).mergeSort == counts).getD false
+  let equal := fun (s : Solid) (a : Option Val) => (area s).any fun b => a.any fun v => (b - v).isZero
+  [("full bands with separate sectors", [mixed, farther ∪ pair].all fun s =>
+     check s (n (112 / 3)) [1, 1, 2, 2] && equal s (sum pair farther)),
+   ("the axis reversed", (mixed.placed (vec 0 0 0) (vec 1 0 0) (vec 0 (-1) 0) (vec 0 0 (-1))).toOption.any fun s =>
+     check s (n (112 / 3)) [1, 1, 2, 2] && equal s (sum pair farther)),
+   ("full bands and sectors removed from a block", check (b (-7) (-7) (-7) 7 7 7 \ mixed)
+     (2744 - n (112 / 3)) [1, 1, 2, 2]),
+   ("sectors of caps with sectors of separate bands", check cut (n (19 / 3)) [1, 1, 1, 1] &&
+     equal cut (sum (caps.sector 0 1) (pair.sector 0 1))),
+   ("two caps and one sector", check (caps ∪ (q 3 4).sector 0 1) (n (11 / 2)) [1, 1, 1]),
+   ("a hole in each cap", check holes (n (100 / 3)) [2, 2]),
+   ("holes in two caps beside separate sectors", check (holes ∪ farther) (n 48) [1, 1, 2, 2] &&
+     equal (holes ∪ farther) (sum holes farther))]
+
 /-- Above or below `z = x y` over the unit square, with the opposite plane at `h` or `-h`. -/
 def unitSaddle (flip : Bool) (h : Surd) : Solid :=
   let (x, y, z) := (vec 1 0 0, vec 0 1 0, vec 0 0 1)
@@ -1731,11 +1765,11 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED {name}"
   say s!"{exactnessChecks.length} solids and {angleChecks.length} angles checked for how exact they are{← took}"
-  for (name, ok) in sheetChecks ++ saddleChecks ++ saddleCutChecks do
+  for (name, ok) in sheetChecks ++ patchChecks ++ saddleChecks ++ saddleCutChecks do
     if !ok then
       failed := failed + 1
       say s!"FAILED {name}"
-  say s!"{sheetChecks.length} checks of hyperboloids of two sheets and {saddleChecks.length + saddleCutChecks.length} of saddles{← took}"
+  say s!"{sheetChecks.length + patchChecks.length} checks of hyperboloids of two sheets and {saddleChecks.length + saddleCutChecks.length} of saddles{← took}"
   for (name, s, want) in handChecks do
     let wrong := match s.bind report with
       | .ok r => if (r.volume - want).isZero then none else some s!"{r.volume}, not {want}"

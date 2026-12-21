@@ -633,7 +633,27 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
       if acc.any (·.1 = k) then acc.map fun (k', ls) => if k' = k then (k', ls ++ [l]) else (k', ls) else acc ++ [(k, [l])])
       |>.map (·.2)
 
+/-- A ray test in projection also works for a graph over a plane. Each test plane
+in `goesRound` contains the direction of projection. -/
+private def projectedParts (f : Face) (n : P3) : Res (List (List (List Coedge))) := do
+  let sized ← f.projectedLoops n
+  let outer := sized.filter (·.2.2)
+  let holes := sized.filter (!·.2.2)
+  -- A hole belongs to the smallest outer loop that encloses it.
+  let homes ← holes.mapM fun (h, _) => do
+    let some p := h.head?.map fun e => e.edge.curve.point ((e.edge.ends.map (·.1)).getD (.turn 1 0)) | throw "a hole of no edges"
+    let round ← outer.zipIdx.filterM fun ((o, _), _) => goesRound n o p
+    -- Of two that are the same size, we take the later.
+    match round with
+    | first :: rest =>
+      let (_, k) ← rest.foldlM (init := first) fun best o => do
+        return if (← signOf "which of two projected loops is the larger" (best.1.2.1 - o.1.2.1)) ≥ 0 then o else best
+      return (k, h)
+    | [] => refuse .unsupported "a hole in no projected region" [.surf f.surf]
+  return outer.zipIdx.map fun ((o, _), k) => o :: (homes.filter (·.1 = k)).map (·.2)
+
 private def partsOnSheet (f : Face) : Res (List (List (List Coedge))) := do
+  if let some n := f.sheetNormal? then return ← projectedParts f n
   -- What a crossing comes to determines how many parts there are, but not which of them a loop is of.
   if f.loops.flatten.any fun e => e.edge.curve matches .traced _ || e.edge.curve matches .bow .. | .cube .. then return ← partsNear f
   let m ← match f.measure with
@@ -643,25 +663,7 @@ private def partsOnSheet (f : Face) : Res (List (List (List Coedge))) := do
   if m.parts = f.loops.length then return f.loops.map ([·])
   match f.surf with
   | .plane n _ =>
-    let sized ← f.loops.mapM fun l => do
-      let v ← l.mapM Coedge.moment
-      let area := fun (v : V3 Val) => Face.signed f.out (v.dot (V3.of n))
-      let size := Val.sum (v.map area)
-      return (l, size, ← signOf "which way a loop on a plane runs" size)
-    let outer := sized.filter (·.2.2 > 0)
-    let holes := sized.filter (·.2.2 ≤ 0)
-    -- A hole belongs to the smallest outer loop that encloses it.
-    let homes ← holes.mapM fun (h, _) => do
-      let some p := h.head?.map fun e => e.edge.curve.point ((e.edge.ends.map (·.1)).getD (.turn 1 0)) | throw "a hole of no edges"
-      let round ← outer.zipIdx.filterM fun ((o, _), _) => goesRound n o p
-      -- Of two that are the same size, we take the later.
-      match round with
-      | first :: rest =>
-        let (_, k) ← rest.foldlM (init := first) fun best o => do
-          return if (← signOf "which of two loops on a plane is the larger" (best.1.2.1 - o.1.2.1)) ≥ 0 then o else best
-        return (k, h)
-      | [] => throw "a hole in no part of its plane"
-    return outer.zipIdx.map fun ((o, _), k) => o :: (homes.filter (·.1 = k)).map (·.2)
+    projectedParts f n
   | .torus .. =>
     return (← f.ringSpans).map fun s => (s.first.toList ++ s.last.toList).map ([·])
   | .cyl c a _ | .cone c a _ | .quad c a .. =>
@@ -675,11 +677,6 @@ private def partsOnSheet (f : Face) : Res (List (List (List Coedge))) := do
       return (l, if t > 0 then v else -v)
     let l := (sortBy (fun x y => x.2.hi < y.2.lo) placed).map (·.1)
     if l.length < round.length then refuse .unsupported "two rims of a tube at one height"
-    -- On the upper sheet the rim nearest the vertex comes first. Pair from the far end
-    -- to leave that rim alone when there is also a cap.
-    if let .quad _ _ p q s := f.surf then
-      if s.sign > 0 && (q * q - 4 * p * s).sign > 0 && l.head?.any (Face.upperSheet c a q s) then
-        return Brep.byTwos l.reverse
     return Brep.byTwos l
   | _ => refuse .unsupported s!"which part of a {f.surf.kind} a hole is in is not told"
 
