@@ -20,9 +20,12 @@ namespace LeanKernel.Solid
 /-- `loft a b` is the body between two planar sections, each given by its vertices in order around it. With the same
 number of vertices they are joined pairwise. Otherwise each side goes to the part of the other section farthest out in
 its direction: to a vertex by a triangle, or to a parallel side by a trapezoid. Joined that way they form the convex
-hull of both. Every wall must be planar and none concave. `Net.loft` handles the others. -/
+hull of both. Every wall must be planar and none concave. `Net.loft` handles the others. Sections that together span
+no solid, such as two in one plane, are refused as their hull is, about their vertices. -/
 def loft (a b : List P3) : Res Solid := do
   let body := hull (a ++ b)
+  -- Sections that together span no solid give a hull that is refused, and the loft passes its refusal on.
+  if let .refused why := body then throwThe Refusal why
   let .prim faces _ := body | refuse .invalid "a loft of no body"
   -- `on l` is the number of the hull's faces that all the vertices `l` lie on.
   let on := fun (l : List P3) => (faces.filter fun (s, _) => l.all fun p => s.side p = 0).length

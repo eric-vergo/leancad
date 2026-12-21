@@ -31,10 +31,11 @@ theorem Box.shut (b : Box) : {p : R3 | b.ivs.Rel Iv.Holds (V3.at_ p)} =ᵐ[Measu
 
 namespace Solid
 
-/-- A solid's volume lies between the two numbers the kernel gives, whatever its surfaces are. -/
-theorem volumeBetween_spec {s : Solid} (hs : s.Fit) (hb : s.Boxed) {n : ℕ} {lo hi : ℚ} (h : s.volumeBetween n = some (lo, hi)) :
+/-- A solid's volume lies between the two numbers the kernel gives without its checks, whatever its surfaces are. -/
+theorem volumeBetweenUnchecked_spec {s : Solid} (hs : s.Fit) (hb : s.Boxed) {n : ℕ} {lo hi : ℚ}
+    (h : s.volumeBetweenUnchecked n = some (lo, hi)) :
     (lo : ℝ) ≤ volume.real s.body ∧ volume.real s.body ≤ hi := by
-  simp only [volumeBetween, bind, Option.bind_eq_some_iff] at h
+  simp only [volumeBetweenUnchecked, bind, Option.bind_eq_some_iff] at h
   obtain ⟨b, e, h⟩ := h
   split_ifs at h with k
   simp only [Bool.and_eq_true, decide_eq_true_iff] at k
@@ -43,6 +44,14 @@ theorem volumeBetween_spec {s : Solid} (hs : s.Fit) (hb : s.Boxed) {n : ℕ} {lo
     have i : s.body ∩ {p : R3 | b.ivs.Rel Iv.Holds (V3.at_ p)} = s.body := Set.inter_eq_left.2 (extent_spec hb b e)
     rw [← measureReal_congr (ae_eq_set_inter (by rfl) b.shut), i]
   rw [w]; rw [Option.some.inj h] at q; exact q
+
+/-- A solid's volume lies between the two numbers the kernel gives, whatever its surfaces are. -/
+theorem volumeBetween_spec {s : Solid} (hs : s.Fit) (hb : s.Boxed) {n : ℕ} {lo hi : ℚ} (h : s.volumeBetween n = some (lo, hi)) :
+    (lo : ℝ) ≤ volume.real s.body ∧ volume.real s.body ≤ hi := by
+  unfold volumeBetween at h
+  split at h
+  · cases h
+  exact volumeBetweenUnchecked_spec hs hb h
 
 /-! ### Bounding boxes of the primitive shapes -/
 

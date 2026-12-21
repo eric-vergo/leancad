@@ -165,9 +165,9 @@ theorem makeWith_eq {m : Memo} (hm : m.Sound) (s : Solid) :
     ∃ m' : Memo, m'.Sound ∧ makeWith m s = (make s).map (·, m') := by
   obtain ⟨m', hm', he⟩ := makeScaledWith_eq hm s.bare
   refine ⟨m', hm', ?_⟩
-  unfold makeWith make
+  unfold makeWith make makeUnbounded
   rw [he]
-  cases makeScaled s.bare <;> rfl
+  cases checked s <;> cases makeScaled s.bare <;> rfl
 
 /-- From a sound memo, `makeWith` gives what `make` gives. -/
 theorem makeWith_fst {m : Memo} (hm : m.Sound) (s : Solid) : (makeWith m s).map Prod.fst = make s := by

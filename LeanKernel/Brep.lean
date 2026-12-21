@@ -20,6 +20,7 @@ point an arbitrarily small step off the edge, from the signs of exact jets.
 * `Brep.assemble`: the boundary of a recipe over a table of surfaces, from the curves of each pair of them.
 * `Brep.scaledBack`: a boundary built at another size, at the size of its solid.
 * `Brep.make`: the boundary of a recipe, or the reason it is refused.
+* `Brep.makeUnbounded`: the boundary of a part the kernel builds, without the test that it has an end.
 * `Brep.Memo`: what `curvesOf` gave for pairs of surfaces with their regions, kept from one boundary to the next.
 * `Brep.makeWith`: the boundary of a recipe, as `Brep.make` gives it, with the curves found in a memo where it holds
   them.
@@ -737,8 +738,16 @@ def pairs {α : Type} : List α → List (α × α)
   | x :: rest => rest.map (x, ·) ++ pairs rest
 
 /-- A face with no edges is a whole surface, such as a sphere or torus, and one point of it decides it.
-`wholeAt surfs rule i s` is whether the surface `s`, numbered `i`, is such a face, and if so, which way it faces. -/
-def wholeAt (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) : Res (Option Bool) := do
+`wholeAt surfs rule i s places` is whether the surface `s`, numbered `i`, is such a face, and if so, which way it
+faces. The surface can matter only in `places`. A turned cubic or conic can close on its axis, and a parallel of
+an elliptic cylinder can lack its rims. Omit such a surface only if the recipe cannot use it anywhere in its places.
+A sample outside a cut cannot decide this. -/
+def wholeAt (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) (places : List Place := [⟨none, []⟩]) :
+    Res (Option Bool) := do
+  let unsupported := fun (why : String) => do
+    if places.all fun p => p.flat || p.box.any (apart surfs rule [s] [s] p.planes 4096) then
+      return (none : Option Bool)
+    refuse .unsupported why [.surf s]
   let points ← match s with
     | .sphere c r2 => do
       -- We take circles in three directions, since one may lie along another surface.
@@ -747,7 +756,9 @@ def wholeAt (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) : Res (Option
     | .torus c a R r => do
       let g ← Curve.mkCircle c a 1
       let k := (← rootOf "a torus's axis" (a.dot a)).inv
-      pure ((spots 2 ++ spots 64).filterMap fun (x, y) =>
+      -- Even a lemon too narrow to reach any of the other directions contains the equator
+      -- of radius `R + r`, which is positive for every proper torus.
+      pure ((spots 2 ++ spots 64 ++ [(1, 0)]).filterMap fun (x, y) =>
         let rho := R + r * x
         if rho.sign > 0 then some (c + (g.point (.turn x y) - c).smul rho + a.smul (k * r * y)) else none)
     | .egg c u v w =>
@@ -757,50 +768,36 @@ def wholeAt (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) : Res (Option
       let up := u.cross w
       pure [c + up.smul (s * (← rootOf "a plate's half axis" (u.dot u / up.dot up)))]
     | .husk c u v w long s => do
-      if v.isZero then return none
+      if v.isZero then return ← unsupported "an elliptic cylinder's parallel with no edges is not measured"
       -- We sample it around its middle.
       let r := (← rootOf "a spheroid's radius" (u.dot u)) + s * (← rootOf "a spheroid's half axis" (if long then w.dot w else u.dot u))
       let g ← Curve.mkCircle c w (r * r)
       pure ((spots 2).map fun (x, y) => g.point (.turn x y))
     | .quad c a p q s => do
       -- Only a quadric closed at both ends, a spheroid, has no edges. We sample it around its middle.
-      if s.sign ≥ 0 then pure [] else
+      if s.sign ≥ 0 then return none else
         let h := -(q / (2 * s))
         let g ← Curve.mkCircle (c + a.smul h) a (p + q * h + s * h * h)
         pure ((spots 2).map fun (x, y) => g.point (.turn x y))
     | .spun c a q => do
       if q.crossesAxis then
-        -- A face that reaches the axis can close over it with no edges. We sample it on lines through a point where
-        -- it meets the axis, `(0, h)`, each of which meets it once more.
-        let .circle _ _ u w _ ← Curve.mkCircle c a 1 | return none
-        let h ← if q.yy.isZero then pure (-(q.o / q.y)) else do
-          let r ← rootOf "where a turned conic meets its axis" (q.y * q.y - 4 * q.yy * q.o)
-          pure ((r - q.y) / (2 * q.yy))
-        let slopes : List Rat := [0, 1, -1, 2, -2, 1/2, -1/2, 3, -3, 1/3, -1/3]
-        let points := slopes.filterMap fun m =>
-          let m := Surd.ofRat m
-          let den := q.xx + q.xy * m + q.yy * m * m
-          let rho := -((q.xy * h + q.x) + (2 * q.yy * h + q.y) * m) / den
-          if den.isZero || rho.sign ≤ 0 then none else
-            some (c + a.smul (h + m * rho) + (u.smul (3 / 5) + w.smul (4 / 5)).smul rho)
-        match points.findSome? fun p => faceAt rule surfs.length i fun j => ((surfs[j]?).map fun t => told (t.side p)).join with
-        -- A surface with no edges is all on the boundary or none of it.
-        | some none => return none
-        | some (some _) => refuse .unsupported "a turned conic's face that reaches its axis is not measured" [.surf s]
-        | none => if points.isEmpty then return none else throw s!"no clear point found on a {s.kind}"
+        return ← unsupported "a turned conic's face that reaches its axis is not measured"
       -- Only a revolved ellipse has no edges otherwise. We sample it around its profile.
-      if (4 * q.xx * q.yy - q.xy * q.xy).sign ≤ 0 then pure [] else
-        let .circle _ _ u w _ ← Curve.mkCircle c a 1 | return none
+      if (4 * q.xx * q.yy - q.xy * q.xy).sign ≤ 0 then return none else
+        let .circle _ _ u w _ ← Curve.mkCircle c a 1 | return ← unsupported "a turned conic has no profile"
         let (g, _) ← Surf.profile c a q u
         pure ((spots 2 ++ spots 64).filterMap fun (x, y) =>
           let d := g.point (.turn x y) - c
           let rho := d.dot u
           if rho.sign > 0 then some (c + (d - u.smul rho) + (u.smul (3 / 5) + w.smul (4 / 5)).smul rho) else none)
-    | _ => pure []
+    | .lathe .. => return ← unsupported "a turned cubic's face with no edges is not measured"
+    -- Planes, cylinders, saddles and cones have no bounded face without edges.
+    | .plane .. | .cyl .. | .tube .. | .trough .. | .wall .. | .saddle .. | .cone .. | .horn .. => return none
+    | .eave .. | .bead .. => return none
   match points.findSome? fun p =>
     faceAt rule surfs.length i fun j => ((surfs[j]?).map fun t => told (t.side p)).join with
   | some f => return f
-  | none => if points.isEmpty then return none else throw s!"no clear point found on a {s.kind}"
+  | none => return ← unsupported s!"no clear point found on a {s.kind}"
 
 /-- `between' a b` is a list of some directions between the angles `a` and `b`. -/
 def between' (a b : Surd × Surd) : List (Surd × Surd) :=
@@ -918,8 +915,9 @@ def assemble (tab : Table) (rule : Rule) (met : List (List (Curve × List Surf �
   -- An edge where more than two faces meet becomes one edge per pair of them.
   let edges := edges.flatMap fun e => (byTwos e.uses).map fun l => { e with uses := l }
   let edges := if many.isEmpty then edges else healed edges.length edges
-  let bare := surfs.zipIdx.filter fun (_, i) => !edges.any fun e => e.uses.any (·.surf = i)
-  let whole ← bare.filterMapM fun (s, i) => do return (← wholeAt surfs rule i s).map (i, ·)
+  let bare := tab.zipIdx.filter fun (_, i) => !edges.any fun e => e.uses.any (·.surf = i)
+  let whole ← bare.filterMapM fun ((s, places), i) => do
+    return (← wholeAt surfs rule i s places).map (i, ·)
   -- A vertex that no root gives is placed at a nearby rational, within the interval that isolates its root. It is
   -- exact where it lies on every surface through it, as it then is that root. Otherwise, or where floats moved it
   -- (`settled`), the boundary is approximate.
@@ -977,12 +975,27 @@ def makeScaled (s : Solid) : Res Brep := do
   if k ≤ 0 || k = 1 then return ← makeAs s
   (← (makeAs (← s.scaled (Surd.ofRat (1 / k)))).mapError (·.scaledBy (Surd.ofRat k))).scaledBack k
 
-/-- `make s` is the boundary of the recipe `s`, or the reason this kernel does not build it. The notes in `s` change
-nothing but its exactness, which is the least of how it was found (`makeScaled`) and of the mark of every note in `s`
-(`Solid.exactness`). -/
-def make (s : Solid) : Res Brep := do
+/-- `checked s` refuses the recipe `s` where a part of it is refused or bounded by a surface that is not proper
+(`Solid.no`), and, as `unclosed`, where it is not shown to have an end (`Solid.bounded`), about the surfaces of the
+parts it finds no end for (`Solid.endlessSurfs`). -/
+def checked (s : Solid) : Res Unit := do
+  if let some why := s.no then throwThe Refusal why
+  unless s.bounded do refuse .unclosed "the solid is not shown to have an end" (s.endlessSurfs.map .surf)
+
+/-- `makeUnbounded s` is the boundary of the recipe `s`, as `make` builds it, without its test that `s` has an end
+(`Solid.bounded`). It is for the kernel's own calls on a part it builds, which may go on without end, as the part
+that `Solid.boxed` finds a box for does. -/
+def makeUnbounded (s : Solid) : Res Brep := do
   let b ← makeScaled s.bare
   return { b with exactness := b.exactness.min s.exactness }
+
+/-- `make s` is the boundary of the recipe `s`, or the reason this kernel does not build it. A recipe that is not shown
+to have an end (`Solid.bounded`) is refused, as `unclosed` (`checked`). The notes in `s` change nothing but its
+exactness, which is the least of how it was found (`makeScaled`) and of the mark of every note in `s`
+(`Solid.exactness`). -/
+def make (s : Solid) : Res Brep := do
+  checked s
+  makeUnbounded s
 
 /-! ### A memo of the curves -/
 
@@ -1085,6 +1098,7 @@ def makeScaledWith (m : Memo) (s : Solid) : Res (Brep × Memo) := do
 found again, and the memo with the curves this boundary needed. The memo's keys are the surfaces and regions at the
 size the boundary is built at, after `make` scales the recipe. -/
 def makeWith (m : Memo) (s : Solid) : Res (Brep × Memo) := do
+  checked s
   let (b, m) ← makeScaledWith m s.bare
   return ({ b with exactness := b.exactness.min s.exactness }, m)
 

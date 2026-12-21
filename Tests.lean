@@ -52,6 +52,10 @@ def contacts : List Contact := [
   ⟨"a pocket that touches a wall from within", [b (-1) (-3) (-3) 2 3 3 \ c 0 (-1) 0 0 1 0 2], "108 - 2·√3 - 16/3·π", 1, 1⟩,
   ⟨"a groove whose edge just comes to a wall", [b 0 (-2) (-2) 2 2 2 \ extrude [(0, 0), (1, -1), (1, 1)] (-1) 1], "30", 1, 1⟩]
 
+/-- The number of solid bodies in a STEP file written by the kernel. -/
+private def solidCount (text : String) : Nat :=
+  (text.splitOn "=MANIFOLD_SOLID_BREP(").length + (text.splitOn "=BREP_WITH_VOIDS(").length - 2
+
 /-- A description of what is wrong with the contact case `t`, if anything. -/
 def Contact.wrong (t : Contact) (dir : String) (merge : Bool) : IO (Option String) := do
   let made : Res (String × String) := do
@@ -61,7 +65,7 @@ def Contact.wrong (t : Contact) (dir : String) (merge : Bool) : IO (Option Strin
   | .error why => return some s!"refused: {why}"
   | .ok (volume, text) =>
     IO.FS.writeFile s!"{dir}/{t.name.replace " " "-"}-{if merge then "merged" else "kept"}.step" text
-    let solids := (text.splitOn "=MANIFOLD_SOLID_BREP(").length + (text.splitOn "=BREP_WITH_VOIDS(").length - 2
+    let solids := solidCount text
     let want := if merge then t.merged else t.kept
     return if volume != t.volume then some s!"volume {volume}, not {t.volume}"
       else if solids != want then some s!"{solids} bodies, not {want}" else none
@@ -232,7 +236,8 @@ def within (s : Solid) (v : Val) : Bool :=
 /-! ### brep-bench cases, checked against the formulas it gives for them -/
 
 /-- A description of what is wrong with the case `c`, if anything. Its volume and area must equal the formulas
-exactly. Tagged with its name, each of its faces carries the name, in the order of `Brep.faces`. -/
+exactly. Tagged with its name, each of its faces carries the name, in the order of `Brep.faces`. Where its recipe
+takes an angle that `degrees` rounds (`BrepBench.foundRounded`), the kernel must report it no more than `rounded`. -/
 def wrong (c : BrepBench.Case) : Option String :=
   match (do
     let s ← c.solid ()
@@ -244,6 +249,8 @@ def wrong (c : BrepBench.Case) : Option String :=
     if !within s r.volume then some s!"a volume of {r.volume}, which it cannot have" else
     if (b.faceTags t).map (fun f => (b.surfs[f.surf]?, f.out, f.tags)) != faces.map (fun f => (some f.surf, f.out, [c.name]))
     then some "its faces are not named in the order of Brep.faces" else
+    if BrepBench.foundRounded.contains c.name && r.exactness == .exact then
+      some "it takes a rounded angle, but it is reported exact" else
     let off := fun (what : String) (got want : Val) => if (got - want).isZero then [] else [s!"{what} {got}, not {want}"]
     match off "volume" r.volume (c.volume ()) ++ (match r.area with
       | some area => off "area" area (c.area ())
@@ -323,6 +330,469 @@ the floor to a plane. -/
 def arch (n : P3) (d : Surd) : Res Solid := do
   let wall ← cubicWall (vec 0 0 0) (vec 0 3 0) (vec 3 3 0) (vec 3 0 0) (vec 0 0 1) (vec (3 / 2) 1 0)
   return prim [wall, (.plane (vec 0 (-1) 0) 0, false), (.plane (vec 0 0 (-1)) 0, false), (.plane n d, false)] (some ⟨(0, 0, 0), (3, 3, 2)⟩)
+
+/-- The tetrahedron `x, y, z ≥ 0`, `x + y + z ≤ 1`, as four half-spaces, and its mirror image across `x = 0`. -/
+def halvesTetra : Solid := halfSpace (at_ (-1) 0 0) 0 ∩ halfSpace (at_ 0 (-1) 0) 0 ∩ halfSpace (at_ 0 0 (-1)) 0 ∩
+  halfSpace (at_ 1 1 1) 1
+def halvesTetra' : Solid := halfSpace (at_ 1 0 0) 0 ∩ halfSpace (at_ 0 (-1) 0) 0 ∩ halfSpace (at_ 0 0 (-1)) 0 ∩
+  halfSpace (at_ (-1) 1 1) 1
+
+/-- A block under two roofs that meet in a valley along its diagonal. -/
+def valley : Solid := block (vec 0 0 0) (vec 10 10 20) ∩
+  (halfSpace (vec (ratio (-1) 2) (ratio 1 2) 1) 15 ∪ halfSpace (vec (ratio 1 2) (ratio (-1) 2) 1) 15)
+
+/-- A part of planes alone, with no box. -/
+def planesOnly (l : List (Int × Int × Int × Int)) : Solid :=
+  prim (l.map fun (x, y, z, d) => (.plane (at_ x y z) (Surd.ofRat d), false)) none
+
+/-- A bowl of seven half-spaces under the paraboloid `z = x² + y²`, open upwards. -/
+def bowlOpen : Solid := planesOnly [(0, 0, -1, 0), (2, 0, -1, 1), (-2, 0, -1, 1), (0, 2, -1, 1), (0, -2, -1, 1),
+  (2, 2, -1, 2), (4, 0, -1, 4)]
+
+/-- The octant `x, y, z ≥ 0`. -/
+def octantOpen : Solid := planesOnly [(-1, 0, 0, 0), (0, -1, 0, 0), (0, 0, -1, 0)]
+
+/-- The unit square `[1, 2] × {0} × [0, 1]` in the plane `y = 0`, with its box, and the square
+`{1} × [0, 1] × [0, 1]`. -/
+def flatSquare : Solid := prim ((planesOnly [(1, 0, 0, 2), (-1, 0, 0, -1), (0, 1, 0, 0), (0, -1, 0, 0), (0, 0, 1, 1),
+  (0, 0, -1, 0)]).surfsOf.map (·, false)) (some ⟨(1, 0, 0), (2, 0, 1)⟩)
+def flatSquare' : Solid := prim ((planesOnly [(1, 0, 0, 1), (-1, 0, 0, -1), (0, 1, 0, 1), (0, -1, 0, 0), (0, 0, 1, 1),
+  (0, 0, -1, 0)]).surfsOf.map (·, false)) (some ⟨(1, 0, 0), (1, 1, 1)⟩)
+
+/-- A cylinder cut by two planes, in a part with no box. -/
+def cappedBare : Solid :=
+  prim [(.cyl (at_ 0 0 0) (at_ 0 0 1) 1, false), (.plane (at_ 0 0 1) 1, false), (.plane (at_ 0 0 (-1)) 0, false)] none
+
+/-- A flat triangle in the plane `y = 0` with an edge on the `z` axis, with its box. -/
+def flatTriangle : Solid :=
+  prim ((planesOnly [(0, 1, 0, 0), (0, -1, 0, 0), (-1, 0, 0, 0), (0, 0, -1, 0), (1, 0, 1, 1)]).surfsOf.map (·, false))
+    (some ⟨(0, 0, 0), (1, 0, 1)⟩)
+
+/-- The sides `n · x ≤ d` of the half-spaces `l`. -/
+def planeSides (l : List (Int × Int × Int × Int)) : List (Surf × Bool) :=
+  l.map fun (x, y, z, d) => (.plane (at_ x y z) (Surd.ofRat d), false)
+
+/-- The outside of the unit ball, and a cylinder with one end, as `boxed` makes them. They have no end. -/
+def outsideBall : Res Solid := boxed [(.sphere (at_ 0 0 0) 1, true)]
+def cupOpen : Res Solid := boxed [(.cyl (at_ 0 0 0) (at_ 0 0 1) 1, false), (.plane (at_ 0 0 (-1)) 0, false)]
+
+/-- The unit cube, the unit ball, a cylinder with both ends and a cone below `z = 1`, as `boxed` makes them. -/
+def cubeBoxed : Res Solid :=
+  boxed (planeSides [(1, 0, 0, 1), (0, 1, 0, 1), (0, 0, 1, 1), (-1, 0, 0, 0), (0, -1, 0, 0), (0, 0, -1, 0)])
+def ballBoxed : Res Solid := boxed [(.sphere (at_ 0 0 0) 1, false)]
+def drumBoxed : Res Solid := boxed ((.cyl (at_ 0 0 0) (at_ 0 0 1) 1, false) :: planeSides [(0, 0, -1, 0), (0, 0, 1, 1)])
+def coneBoxed : Res Solid := boxed ((.cone (at_ 0 0 0) (at_ 0 0 1) 1, false) :: planeSides [(0, 0, 1, 1)])
+
+/-- One quarter of the spire of the bench, under a cubic wall between two vertical planes and two levels, in a part
+with no box, or between one of the planes only. -/
+def spireQuarter (both : Bool) : Res Solid := do
+  let wall ← cubicWall (at_ 9 0 0) (at_ 15 0 8) (at_ 12 0 19) (at_ 0 0 24) (at_ 0 1 0) (at_ 1 0 1)
+  let planes := [(-1, -1, 0, 0), (0, 0, -1, 0), (0, 0, 1, 24)]
+  return prim (wall :: planeSides (if both then (-1, 1, 0, 0) :: planes else planes)) none
+
+/-- The dome of the bench, a cubic turned about `z` above its base, in a part with no box; or the outside of the
+cubic above that base. -/
+def domeBare (outside : Bool) : Res Solid := do
+  let (dome, flip) ← turnedCubic (9, 0) (12, 4) (9, 10) (0, 10) (at_ 0 0 0) (at_ 0 0 1) (at_ 0 0 5)
+  return prim [(dome, flip != outside), (.plane (at_ 0 0 (-1)) 0, false)] none
+
+/-- A paraboloid `ρ² ≤ z` below `z = 1`, as `boxed` makes it; or above `z = 1`, where it opens. -/
+def paraboloidBoxed : Res Solid := boxed [(.quad (at_ 0 0 0) (at_ 0 0 1) 0 1 0, false), (.plane (at_ 0 0 1) 1, false)]
+def paraboloidOpen : Res Solid :=
+  boxed [(.quad (at_ 0 0 0) (at_ 0 0 1) 0 1 0, false), (.plane (at_ 0 0 (-1)) (-1), false)]
+
+/-- The surface `s` of an edit, with a plane whose normal points up moved to the height `h`. -/
+def moveTop (h : Surd) (s : Surf) : Res (Option Surf) := match s with
+  | .plane n d => .ok (some (.plane n (if n.x.isZero && n.y.isZero && n.z.sign > 0 then n.z * h else d)))
+  | s => .ok (some s)
+
+/-- The spire of the bench, in parts with no box. -/
+def spireBare : Res Solid := do
+  let l ← [(1, 0), (0, 1), (-1, 0), (0, -1)].mapM fun ((x, y) : Int × Int) => do
+    let at' := fun (r z : Int) => at_ (r * x) (r * y) z
+    let wall ← cubicWall (at' 9 0) (at' 15 8) (at' 12 19) (at' 0 24) (at_ (-y) x 0) (at' 1 1)
+    return prim (wall :: planeSides [(-x - y, x - y, 0, 0), (y - x, -x - y, 0, 0), (0, 0, -1, 0), (0, 0, 1, 24)]) none
+  return unions l
+
+/-- Sides without end that each fail one condition of `Solid.endsWithin` and meet the others, and two quadrics whose
+height is bounded on one side only. -/
+def oneShort : List (String × Res (List (Surf × Bool))) :=
+  let wall := cubicWall (at_ 9 0 0) (at_ 15 0 8) (at_ 12 0 19) (at_ 0 0 24) (at_ 0 1 0) (at_ 1 0 1)
+  -- Its `X` is `ρ - 1`, which grows with the distance from the axis.
+  let grows : Surf := .lathe (at_ 0 0 0) (at_ 0 0 1) (1, 0) (1, 0) (0, 1) 0
+  -- Its `X` is the height and its `Y` the distance from the axis: `ρ² ≤ z³`.
+  let horn : Surf := .lathe (at_ 0 0 0) (at_ 0 0 1) (0, 0) (0, 1) (1, 0) 0
+  [("a cone and a half-space that leans more than the cone", .ok ((.cone (at_ 0 0 0) (at_ 0 0 1) 1, false) ::
+     planeSides [(2, 0, 1, 2)])),
+   ("a hyperboloid of one sheet above z = 0", .ok ((.quad (at_ 0 0 0) (at_ 0 0 1) 1 (-1) 1, false) ::
+     planeSides [(0, 0, -1, 0)])),
+   ("a paraboloid that opens downward, alone", .ok [(.quad (at_ 0 0 0) (at_ 0 0 1) 0 (-1) 0, false)]),
+   ("a cubic wall between two planes along its axis only", do
+     return (← wall) :: planeSides [(0, 1, 0, 1), (0, -1, 0, 1)]),
+   ("a cubic wall cut across its profile only", do
+     return (← wall) :: planeSides [(-1, 0, 0, 0), (0, 0, -1, 0), (0, 0, 1, 24)]),
+   ("a cubic wall cut across its profile and one way along its axis", do
+     return (← wall) :: planeSides [(-1, 0, 0, 0), (0, 0, -1, 0), (0, 0, 1, 24), (0, -1, 0, 0)]),
+   ("a cubic wall cut across its profile and the other way along its axis", do
+     return (← wall) :: planeSides [(-1, 0, 0, 0), (0, 0, -1, 0), (0, 0, 1, 24), (0, 1, 0, 0)]),
+   ("a turned cubic that grows away from its axis", .ok [(grows, false)]),
+   ("a turned cubic that grows with its height, alone", .ok [(horn, false)]),
+   ("a turned cubic that grows with its height, above z = 1", .ok ((horn, false) :: planeSides [(0, 0, -1, -1)]))]
+
+/-- A spindle, a cubic from its axis back to it turned about it, and the cubic of the dome of the bench, alone. -/
+def spindle : Res (Surf × Bool) := turnedCubic (0, 0) (5, 2) (5, 8) (0, 10) (at_ 0 0 0) (at_ 0 0 1) (at_ 1 0 5)
+def domeCubic : Res (Surf × Bool) := turnedCubic (9, 0) (12, 4) (9, 10) (0, 10) (at_ 0 0 0) (at_ 0 0 1) (at_ 0 0 5)
+
+/-- A plate of radius 2 grown by 1, the unit ball grown by a half as a spheroid's parallel, and a spheroid of semi-axes
+2, 2 and 1 grown by 1, as `boxed` makes them. -/
+def plateBoxed : Res Solid := boxed [(.plate (at_ 0 0 0) (at_ 2 0 0) (at_ 0 2 0) (1 / 2), false)]
+def huskBall : Res Solid := boxed [(.husk (at_ 0 0 0) (at_ 1 0 0) (at_ 0 1 0) (at_ 0 0 1) false (1 / 2), false)]
+def huskBoxed : Res Solid := boxed [(.husk (at_ 0 0 0) (at_ 2 0 0) (at_ 0 2 0) (at_ 0 0 1) false (1 / 2), false)]
+
+/-- A part of each kind of side that the test of an end reads as closing it, by itself or with half-spaces alone, as
+`boxed` makes it, with its volume. Each is measured alone, and united with a block apart from it. -/
+def closingParts : List (String × Res Solid × Val) :=
+  let n := fun (x : Rat) => Val.ofSurd (Surd.ofRat x)
+  let π := Val.pi
+  [("the unit ball", ballBoxed, n (4 / 3) * π),
+   ("an ellipsoid of semi-axes 1, 2 and 3",
+     boxed [(.egg (at_ 0 0 0) (at_ 1 0 0) (at_ 0 2 0) (at_ 0 0 3), false)], n 8 * π),
+   ("a ring of radii 3 and 1", boxed [(.torus (at_ 0 0 0) (at_ 0 0 1) 3 1, false)], n 6 * π * π),
+   -- A lemon with tips at ±600. Integrating the discs of radius `√(r² - z²) - a` from -h to h gives
+   -- π times `2 h (r² - h²/3) - a r² acos(2 (a/r)² - 1)`, where h² = r² - a².
+   ("a thin lemon", boxed [(.torus (at_ 0 0 0) (at_ 0 0 1) (-89999) 90001, false)],
+     (n (1200 * (90001^2 - 600^2 / 3)) -
+       n (89999 * 90001^2) * Val.acos (ratio (2 * 89999^2 - 90001^2) (90001^2))) * π),
+   ("a quadric that closes, of semi-axes 1, 1 and 2", boxed [(.quad (at_ 0 0 0) (at_ 0 0 1) 1 0 (-1 / 4), false)],
+     n (8 / 3) * π),
+   ("a circle 3 from its axis, turned", boxed [(.spun (at_ 0 0 0) (at_ 0 0 1) ⟨1, 0, 1, -6, 0, 8⟩, false)],
+     n 6 * π * π),
+   ("a cylinder with both ends", drumBoxed, π),
+   ("an elliptic cylinder with both ends",
+     boxed ((.tube (at_ 0 0 0) (at_ 2 0 0) (at_ 0 1 0), false) :: planeSides [(0, 0, -1, 0), (0, 0, 1, 1)]), n 2 * π),
+   ("a cone below z = 1", coneBoxed, n (1 / 3) * π),
+   ("a saddle above a unit square",
+     boxed ((.saddle (at_ 0 0 0) (at_ 1 0 0) (at_ 0 1 0) (at_ 0 0 1), false) ::
+       planeSides [(1, 0, 0, 1), (-1, 0, 0, 0), (0, 1, 0, 1), (0, -1, 0, 0), (0, 0, -1, 0)]), n (1 / 4)),
+   ("a spindle cut at its middle", do boxed ((← spindle) :: planeSides [(0, 0, -1, -5)]), n (585 / 14) * π),
+   ("a paraboloid below z = 1", paraboloidBoxed, n (1 / 2) * π),
+   ("the spire of the bench, of cubic walls cut off", BrepBench.loft.square_spire_on_four_guides.solid (),
+     n (329832 / 35)),
+   ("the dome of the bench, a turned cubic cut off", do
+     boxed ((← turnedCubic (9, 0) (12, 4) (9, 10) (0, 10) (at_ 0 0 0) (at_ 0 0 1) (at_ 0 0 5)) ::
+       planeSides [(0, 0, -1, 0)]), n (27459 / 35) * π),
+   ("a plate of radius 2 grown by 1", plateBoxed, n (28 / 3) * π + n 2 * π * π),
+   ("the unit ball grown by a half as a spheroid's parallel", huskBall, n (9 / 2) * π)]
+
+/-- Sixteen half-spaces `n · x ≤ 100` in general directions, which bound a region. -/
+def sixteenPlanes : List (Surf × Bool) :=
+  planeSides [(1, 2, 3, 100), (-2, 1, 4, 100), (3, -1, 2, 100), (-1, -3, 1, 100), (2, 3, -1, 100), (-3, 2, -2, 100),
+    (1, -2, -3, 100), (4, 1, 1, 100), (-1, 4, -2, 100), (2, -3, 4, 100), (-4, -1, 3, 100), (3, 3, -4, 100),
+    (-2, -4, -1, 100), (1, 5, 2, 100), (5, -2, 1, 100), (-3, 1, 5, 100)]
+
+/-- The paraboloid `ρ² ≤ h` about the `z` axis, or about the axis pointing down where `down` holds. -/
+def paraboloid (down : Bool := false) : Surf := .quad (at_ 0 0 0) (at_ 0 0 (if down then -1 else 1)) 0 1 0
+
+/-- A part with no box bounded by the surface `s` and the plane `n · x ≤ d`. -/
+def cutOnce (s : Surf) (n : P3) (d : Surd) : Solid := prim [(s, false), (.plane n d, false)] none
+
+/-- A parallel with collinear semi-axes. It gives no bound along either of the directions across them. -/
+def collinearHusk : Surf := .husk (at_ 0 0 0) (at_ 2 0 0) (at_ 0 0 0) (at_ 1 0 0) false 1
+
+/-- The turned parabola `ρ² + ρ ≤ z`. -/
+def turnedParabola : Surf := .spun (at_ 0 0 0) (at_ 0 0 1) ⟨1, 0, 0, 1, -1, 0⟩
+
+/-- Each plane whose normal points up moved to `k` times its distance from the origin. -/
+def topScaled (k : Surd) : Surf → Res (Option Surf)
+  | .plane n d => .ok (some (.plane n (if n.z.sign > 0 then d * k else d)))
+  | s => .ok (some s)
+
+/-- On either sheet of `ρ² = h² - 1`, a cap has volume `π ∫₁ʰ (z² - 1) dz`. Its curved area is
+`2 π ∫₁ʰ √(2 z² - 1) dz`. The gap between the sheets contributes to neither. -/
+def sheetChecks : List (String × Bool) :=
+  let o := vec 0 0 0
+  let z := vec 0 0 1
+  let n := fun (x : Rat) => Val.ofSurd (Surd.ofRat x)
+  let r := fun (x : Rat) => Val.ofSurd (Surd.sqrtRat x)
+  let π := Val.pi
+  let surf := Surf.quad o z (-1) 0 1
+  let sides := fun (h : Surd) => [(surf, false), (.plane z h, false), (.plane (-z) h, false)]
+  let both := prim (sides 2) none
+  let top := both ∩ halfSpace (-z) 0
+  let bottom := both ∩ halfSpace z 0
+  let drilled := prim [(surf, true), (.cyl o z 3, false)] none
+  let area := fun (s : Solid) => s.report.toOption.bind (·.area)
+  let check := fun (s : Res Solid) (count : Int) (volume : Val) (want : Option Val) =>
+    (s.bind report).toOption.any fun t =>
+      t.exactness == .exact && t.faces.lookup "quadric" == some count && (t.volume - volume).isZero &&
+        t.area.any fun a => want.any fun b => (a - b).isZero
+  let curved := π * (2 * r 7 - 1 - r (1 / 2) * (Val.acosh (Surd.sqrtRat 8) - Val.acosh (Surd.sqrtRat 2)))
+  let cap := curved + 3 * π
+  let small := prim (sides (ratio 6 5)) none
+  let sector := both.sector 0 1
+  let split := fun (s : Solid) => do return (← area (s ∩ halfSpace (-z) 0)) + (← area (s ∩ halfSpace z 0))
+  let a := vec 1 1 1
+  let tilted := prim [(.quad o a (-1) 0 1, false), (.plane a 6, false), (.plane (-a) 6, false)] none
+  let shifted := prim [(.quad o (vec 0 0 2) 8 (-6) 1, false), (.plane z 10, false), (.plane (-z) (-2), false)] none
+  let separate := fun (s : Solid) (k : Nat) =>
+    (s.step "caps").toOption.any fun text => (text.splitOn "CLOSED_SHELL(").length == k + 1
+  [("the upper sheet", check (.ok top) 1 (n (4 / 3) * π) (some cap)),
+   ("the lower sheet", check (.ok bottom) 1 (n (4 / 3) * π) (some cap)),
+   ("both sheets", check (.ok both) 2 (n (8 / 3) * π) (some (2 * cap))),
+   ("both sheets with an explicit box", check (.ok (quadric (-1) 0 1 (-2) 2)) 2 (n (8 / 3) * π) (some (2 * cap))),
+   ("both sheets with a box from their faces", check (boxed (sides 2)) 2 (n (8 / 3) * π) (some (2 * cap))),
+   ("two short caps", check (.ok small) 2 (n (32 / 375) * π) (split small)),
+   ("two holes in a cylinder", check (.ok drilled) 2 (n (28 / 3) * π) (some (2 * curved + 8 * r 3 * π))),
+   ("the two caps about a slanted axis", check (.ok tilted) 2 (n (8 / 3) * r 3 * π) (split tilted)),
+   ("the gap above the origin", check (.ok shifted) 2 (n (16 / 3) * π)
+     (do return (← area (shifted ∩ halfSpace z 6)) + (← area (shifted ∩ halfSpace (-z) (-6))))),
+   ("a quarter of both caps", check (.ok sector) 2 (n (2 / 3) * π) (split sector)),
+   ("both caps and a separate cube", check (.ok (both ∪ b 5 5 5 6 6 6)) 2 (n (8 / 3) * π + 1) (some (2 * cap + 6))),
+   ("both caps moved and doubled", check ((both.moved (vec 1 2 3)).bind (·.scaled 2)) 2 (n (64 / 3) * π) (some (8 * cap))),
+   ("separate shells for both caps and for their quarters", separate both 2 && separate sector 2),
+   ("separate shells for caps and bands on both sheets",
+     separate (both ∪ quadric (-1) 0 1 3 4 ∪ quadric (-1) 0 1 (-4) (-3)) 4)]
+
+/-- A closed band has an outer and an inner rim. A sector apart from it is another
+face, whereas a sector removed from its interior leaves a hole. Check both the report
+and the number of loops in each connected region used for export. -/
+def patchChecks : List (String × Bool) :=
+  let q := quadric (-1) 0 1
+  let caps := q (-2) 2
+  let pair := q 3 4 ∪ q (-4) (-3)
+  let farther := (q 5 6 ∪ q (-6) (-5)).sector 0 1
+  let mixed := pair ∪ farther
+  let cut := (caps ∪ pair).sector 0 1
+  let holes := q (-4) 4 \ (q 2 3 ∪ q (-3) (-2)).sector 0 1
+  let n := fun (x : Rat) => Val.ofSurd (Surd.ofRat x) * Val.pi
+  let area := fun (s : Solid) => s.report.toOption.bind (·.area)
+  let sum := fun (s t : Solid) => do return (← area s) + (← area t)
+  let check := fun (s : Solid) (v : Val) (counts : List Nat) => (do
+    let t : Report ← s.report.toOption
+    let fs : List Face ← ((Brep.make s).bind Brep.faces).toOption
+    let groups ← (fs.filter (fun (f : Face) => f.surf matches .quad ..)).mapM fun f => (Step.partsOf f).toOption
+    return t.exactness == Exactness.exact && (t.volume - v).isZero && t.faces.lookup "quadric" == some (Int.ofNat counts.length) &&
+      t.area.isSome && (groups.flatten.map List.length).mergeSort == counts).getD false
+  let equal := fun (s : Solid) (a : Option Val) => (area s).any fun b => a.any fun v => (b - v).isZero
+  let unsupported := fun (s : Solid) => match s.step "cut" with
+    | .ok _ => false
+    | .error r => r.kind == .unsupported && r.operands == [.surf (.quad (vec 0 0 0) (vec 0 0 1) (-1) 0 1)]
+  let stepped := caps ∪ (q 2 3).sector 0 1
+  let notch := q 0 3 \ (q 0 2).sector (-1) 0
+  let blocked := (q (-6) 6 \ (q (-3) 3).sector 0 1) \ (q (-5) (-4) ∪ q 4 5).sector 0 1
+  let h := ratio 11 10
+  -- Halfway along the rational quadratic the height is cosh(t/2), the
+  -- middle weight itself. Check the point and the weights actually written.
+  let profile := do
+    let s := Surf.quad (vec 0 0 0) (vec 0 0 1) (-1) 0 1
+    let p := vec (Surd.sqrtRat 3) 0 2
+    let (g, a, b) ← (Step.sheetProfile s p).toOption
+    let (v, w2) := g.shoulder a b
+    let w ← w2.root?
+    let mid := (g.point a + v.smul (2 * w) + g.point b).smul (2 + 2 * w).inv
+    let text ← ((q 0 2).step "profile").toOption
+    let weight ← Step.digits (Iv.ofSurd (Surd.sqrtRat (3 / 2)))
+    let curves := (text.splitOn "RATIONAL_B_SPLINE_CURVE((1.,").drop 1
+    return mid == vec (Surd.sqrtRat (1 / 2)) 0 (Surd.sqrtRat (3 / 2)) &&
+      !curves.isEmpty && curves.all (·.startsWith (weight ++ ",1.))"))
+  let bored := q 0 3 \ cylinder (vec 0 0 2) (vec 0 0 4) (ratio 1 2)
+  let part := bored \ ball (vec 1 1 (ratio 5 2)) (ratio 1 10)
+  let assembly := part ∪ (ring (vec 0 0 2) (vec 0 0 1) 6 1).sector 1 1
+  let refused := match assembly.step "cavity" with
+    | .error r => r.kind == .unsupported && r.surfs.any (· matches .torus ..)
+    | .ok _ => false
+  [("the middle of a meridian", profile.getD false),
+   ("a cavity with an unresolved smaller shell", refused && assembly.report.toOption.any fun r =>
+     r.exactness == .exact && (r.volume - n (9623 / 1500) - n (3 / 2) * Val.pi).isZero),
+   ("nested full rims on one sheet", check (q 2 3 ∪ q 4 5) (n (74 / 3)) [2, 2]),
+   ("a cut to the vertex inside the rim", check notch (n 6) [2]),
+   ("cuts to both vertices", check (q (-6) 6 \ (q (-3) 3).sector (-1) 0) (n (380 / 3)) [2, 2]),
+   ("a cut to the vertex with another hole on the same meridian",
+     check blocked (n (361 / 3)) [3, 3] && unsupported blocked),
+   ("a cut through the rim", check (q 0 3 \ (q 0 3).sector (-1) 0) (n (10 / 3)) [1]),
+   ("two shallow caps", check (q (-h) h) (n (31 / 1500)) [1, 1]),
+   ("a cap scaled down", ((q 0 2).scaled (ratio 1 10)).toOption.any fun s => check s (n (1 / 750)) [1]),
+   ("a divided rim still admits a measurement", check stepped (n 4) [1, 1] && unsupported stepped),
+   ("a cap cut aslant needs a profile bound", unsupported (caps ∩ halfSpace (vec 1 0 0) 1)),
+   ("full bands with separate sectors", [mixed, farther ∪ pair].all fun s =>
+     check s (n (112 / 3)) [1, 1, 2, 2] && equal s (sum pair farther)),
+   ("the axis reversed", (mixed.placed (vec 0 0 0) (vec 1 0 0) (vec 0 (-1) 0) (vec 0 0 (-1))).toOption.any fun s =>
+     check s (n (112 / 3)) [1, 1, 2, 2] && equal s (sum pair farther)),
+   ("full bands and sectors removed from a block", check (b (-7) (-7) (-7) 7 7 7 \ mixed)
+     (2744 - n (112 / 3)) [1, 1, 2, 2]),
+   ("sectors of caps with sectors of separate bands", check cut (n (19 / 3)) [1, 1, 1, 1] &&
+     equal cut (sum (caps.sector 0 1) (pair.sector 0 1))),
+   ("two caps and one sector", check (caps ∪ (q 3 4).sector 0 1) (n (11 / 2)) [1, 1, 1]),
+   ("a hole in each cap", check holes (n (100 / 3)) [2, 2]),
+   ("holes in two caps beside separate sectors", check (holes ∪ farther) (n 48) [1, 1, 2, 2] &&
+     equal (holes ∪ farther) (sum holes farther))]
+
+/-- STEP files for independent checks of the rims, seams and meridians of hyperboloids.
+The last number counts bodies, so a block with several cavities still counts once. -/
+def sheetExports : List (String × Solid × Nat) :=
+  let q := quadric (-1) 0 1
+  let caps := q (-2) 2
+  let pair := q 3 4 ∪ q (-4) (-3)
+  let farther := (q 5 6 ∪ q (-6) (-5)).sector 0 1
+  let a := vec 1 1 1
+  let z := vec 0 0 1
+  let o := vec 0 0 0
+  let short := ratio 6 5
+  let h := ratio 11 10
+  let notch := fun (x y : Surd) => q (-3) 3 \ caps.sector x y
+  let scale := fun (s : Solid) => match s.scaled (ratio 1 10) with
+    | .ok t => t
+    | .error r => Solid.refused r
+  [("shallow", q 0 h, 1), ("shallow-pair", q (-h) h, 2),
+   ("shallow-half", (q 0 h).sector (-1) 0, 1), ("shallow-quarter", (q 0 h).sector 0 1, 1),
+   ("scaled", scale (q 0 2), 1), ("very-shallow", q 0 (ratio 1001 1000), 1),
+   ("nested-rims", q 2 3 ∪ q 4 5, 2),
+   ("notch", q 0 3 \ (q 0 2).sector (-1) 0, 1),
+   ("two-notches", q (-6) 6 \ (q (-3) 3).sector (-1) 0, 2),
+   ("eighth-notches", notch 1 1, 2), ("wide-notches", notch 0 (-1), 2),
+   ("scaled-notches", scale (notch 0 1), 2),
+   ("inside-block", b (-5) (-5) (-5) 5 5 5 \ notch 0 1, 1),
+   ("cut-through-rim", q 0 3 \ (q 0 3).sector (-1) 0, 1),
+   ("short-caps", q (-short) short, 2),
+   ("short-surfaces", prim [(.quad o z (-1) 0 1, false), (.plane z short, false), (.plane (-z) short, false)] none, 2),
+   ("caps", caps, 2), ("upper-cap", q 0 2, 1), ("lower-cap", q (-2) 0, 1),
+   ("reversed-caps", prim [(.quad o (-z) (-1) 0 1, false), (.plane z 2, false), (.plane (-z) 2, false)] none, 2),
+   ("slanted-caps", prim [(.quad o a (-1) 0 1, false), (.plane a 6, false), (.plane (-a) 6, false)] none, 2),
+   ("shifted-caps", prim [(.quad o (vec 0 0 2) 8 (-6) 1, false), (.plane z 10, false), (.plane (-z) (-2), false)] none, 2),
+   ("hollow-drum", prim [(.quad o z (-1) 0 1, true), (.cyl o z 3, false)] none, 1),
+   ("paired-bands", pair, 2), ("quarter-bands", farther, 2), ("separate-bands", pair ∪ farther, 4),
+   ("half-caps", caps.sector (-1) 0, 2), ("three-quarter-caps", caps.sector 0 (-1), 2),
+   ("eighth-caps", caps.sector 1 1, 2), ("quarter-caps", caps.sector 0 1, 2),
+   ("quarter-patches", (caps ∪ pair).sector 0 1, 4), ("caps-and-sector", caps ∪ (q 3 4).sector 0 1, 3),
+   ("caps-and-band", caps ∪ q 3 4, 3), ("caps-and-bands", caps ∪ pair, 4),
+   ("pierced-caps", q (-4) 4 \ (q 2 3 ∪ q (-3) (-2)).sector 0 1, 2),
+   ("hollow-block", b (-7) (-7) (-7) 7 7 7 \ (pair ∪ farther), 1)]
+
+/-- The outer faces and number of cavities of each body. A reader can
+accept a misplaced cavity and bring it back as an extra filled body. -/
+def cavityExports : List (String × Solid × List (Nat × Nat)) :=
+  let q := quadric (-1) 0 1
+  let cube := b (-4) (-4) (-4) 4 4 4
+  let bracket := fun (w : Int) => b (-w) (-6) (-6) w 6 6 \ b (-w - 1) (-7) (-5) (w + 1) 5 5
+  let cut := cube \ q 0 3
+  let s := cut ∪ bracket 1
+  let pair := [(6, 1), (10, 0)]
+  let pierced := q 0 3 \ cylinder (vec 0 0 2) (vec 0 0 4) (ratio 1 2)
+  let gap := ball (vec 1 1 (ratio 5 2)) (ratio 1 10)
+  let cap := pierced \ gap
+  let torus := ring (vec 0 0 2) (vec 0 0 1) 6 1
+  let frame := b (-5) (-5) 1 5 5 3 \ b (-4) (-4) 0 4 4 4
+  let tilt := fun (s : Solid) => s.placed (vec 7 2 (-3)) (vec 3 0 (-4)) (vec 0 5 0) (vec 4 0 3)
+  let get := fun (s : Res Solid) => match s with | .ok t => t | .error r => Solid.refused r
+  let shell := b (-8) (-8) (-8) 8 8 8 \ b (-6) (-6) (-6) 6 6 6
+  let island := ball (vec 0 0 0) 5 \ q (-3) 3
+  let hollow := b (-7) (-7) (-7) 7 7 7 \ ball (vec 0 0 0) 6
+  [("cube", cut, [(6, 1)]), ("bracket", s, pair), ("other-order", bracket 1 ∪ cut, pair),
+   ("wide", cut ∪ bracket 4, pair), ("shorter", (cube \ q 0 2) ∪ bracket 1, pair),
+   ("lower", (cube \ q (-3) 0) ∪ bracket 1, pair),
+   ("twin", (cube \ q (-3) 3) ∪ bracket 1, [(6, 2), (10, 0)]),
+   ("scaled", get (s.scaled (ratio 1 10)), pair), ("tilted", get (tilt s), pair),
+   ("reversed", get (s.placed (vec 0 0 0) (vec 0 1 0) (vec 1 0 0) (vec 0 0 (-1))), pair),
+   ("nested", shell ∪ cut, [(6, 1), (6, 1)]),
+   ("island", hollow ∪ island, [(1, 2), (6, 1)]),
+   ("ball", (cube \ gap) ∪ bracket 4, pair),
+   ("bore", cap, [(5, 1)]), ("ring", cap ∪ torus, [(1, 0), (5, 1)]),
+   ("frame", frame ∪ cap, [(5, 1), (10, 0)]), ("tilted-cap", get (tilt cap), [(5, 1)])]
+
+/-- Count the faces of the actual outer shell referenced by each solid,
+and the voids assigned to that shell. Entity numbers depend on the model. -/
+private def cavityCounts (text : String) : Option (List (Nat × Nat)) := do
+  let records := (text.splitOn "\n").filterMap fun line => match line.splitOn "=" with
+    | [key, value] => some (key, value)
+    | _ => none
+  let shells := records.filterMap fun (key, value) =>
+    if value.startsWith "CLOSED_SHELL(" then some (key, (value.splitOn "#").length - 1) else none
+  let bodies := records.filter fun (_, v) => v.startsWith "MANIFOLD_SOLID_BREP(" || v.startsWith "BREP_WITH_VOIDS("
+  let counts ← bodies.mapM fun (_, v) => do
+    let _ :: outer :: holes := v.splitOn "#" | none
+    let key := "#" ++ (outer.takeWhile Char.isDigit).toString
+    return (← shells.lookup key, holes.length)
+  return counts.mergeSort fun x y => x.1 < y.1 || x.1 == y.1 && x.2 ≤ y.2
+
+/-- Above or below `z = x y` over the unit square, with the opposite plane at `h` or `-h`. -/
+def unitSaddle (flip : Bool) (h : Surd) : Solid :=
+  let (x, y, z) := (vec 1 0 0, vec 0 1 0, vec 0 0 1)
+  prim [(.saddle (vec 0 0 0) x y z, flip), (.plane x 1, false), (.plane (-x) 0, false),
+    (.plane y 1, false), (.plane (-y) 0, false), (.plane (if flip then z else -z) h, false)] none
+
+/-- Both sides of a saddle have the same graph area. The integral of `x y` is `1/4` over the unit
+square and `1/8` over the quarter disc in it. -/
+def saddleChecks : List (String × Bool) :=
+  let o := vec 0 0 0
+  let (x, y, z) := (vec 1 0 0, vec 0 1 0, vec 0 0 1)
+  let n := fun (x : Rat) => Val.ofSurd (Surd.ofRat x)
+  let above := unitSaddle true 2
+  let below := unitSaddle false 2
+  let graph := (above.report.toOption.bind (·.area)).getD 0 - 8
+  let check := fun (s : Res Solid) (volume area : Val) => (s.bind report).toOption.any fun r =>
+    r.exactness == .exact && (r.volume - volume).isZero && r.area.any (fun a => (a - area).isZero)
+  let box := b 0 0 (-2) 1 1 2
+  let cut := fun (u v w : P3) (flip : Bool) => box ∩ prim [(.saddle o u v w, flip)] none
+  let drum := fun (a : P3) (flip : Bool) =>
+    (Solid.cylinder (a.smul (-2)) (a.smul 2) 1).sector 0 1 ∩ prim [(.saddle o x y z, flip)] none
+  -- The curved graph over the quarter disc has area `π (2 √2 - 1) / 6`. The plane has area
+  -- `π/4`, the two radial faces have area 4 and the cylinder has area `π ± 1/2`.
+  let round := (n (13 / 12) + n (1 / 3) * Val.ofSurd (Surd.sqrtRat 2)) * Val.pi
+  [("above the saddle to three ceilings", [1, 2, 3].all fun (h : Rat) =>
+     check (.ok (unitSaddle true (Surd.ofRat h))) (n (h - 1 / 4)) (graph + n (4 * h))),
+   ("under the saddle", check (.ok below) (n (9 / 4)) (graph + 10)),
+   ("the saddle cuts the whole block", (do
+     let a ← (cut x y z true).report.toOption
+     let b ← (cut x y z false).report.toOption
+     let t ← box.report.toOption
+     return (a.volume - n (7 / 4)).isZero && (a.volume + b.volume - t.volume).isZero).getD false),
+   ("the same saddle with two axes reversed", check (.ok (cut (-x) y (-z) false)) (n (7 / 4)) (graph + 8)),
+   ("the same saddle with its parameters exchanged", check (.ok (cut y x z true)) (n (7 / 4)) (graph + 8)),
+   ("the same saddle with a longer first axis", check (.ok (cut (x.smul 2) y (z.smul 2) true)) (n (7 / 4)) (graph + 8)),
+   ("the part above the saddle moved and doubled", check ((above.moved (vec 3 4 5)).bind (·.scaled 2)) 14 (4 * (graph + 8))),
+   ("a quarter drum cut by a saddle", [z, -z].all fun a =>
+     check (.ok (drum a true)) (n (1 / 2) * Val.pi - n (1 / 8)) (round + n (7 / 2)) &&
+     check (.ok (drum a false)) (n (1 / 2) * Val.pi + n (1 / 8)) (round + n (9 / 2)))]
+
+/-- The diagonal cuts have parabolic edges that project to lines. At a level cut the
+edge projects to a hyperbola and the volume contains a logarithm. -/
+def saddleCutChecks : List (String × Bool) :=
+  let o := vec 0 0 0
+  let (x, y, z) := (vec 1 0 0, vec 0 1 0, vec 0 0 1)
+  let n := fun (x : Rat) => Val.ofSurd (Surd.ofRat x)
+  let root := Val.ofSurd (Surd.sqrtRat 2)
+  let under := unitSaddle false 2
+  let above := unitSaddle true 2
+  let area := fun (s : Solid) => s.report.toOption.bind (·.area)
+  let diagonal := fun (s : Solid) (d : P3) (h : Surd) (a b seam : Rat) => (do
+    let l : Report ← (s ∩ halfSpace d h).report.toOption
+    let r : Report ← (s ∩ halfSpace (-d) (-h)).report.toOption
+    let (u, v) := (← l.area, ← r.area)
+    return l.exactness == Exactness.exact && r.exactness == Exactness.exact && (l.volume - n a).isZero &&
+      (r.volume - n b).isZero && (u + v - (← area s) - n (2 * seam) * root).isZero &&
+      (a != b || (u - v).isZero)).getD false
+  let level := unitSaddle false (ratio (-1) 2)
+  -- ∫ from 1/2 to 1 of ∫ from 1/(2 x) to 1 of (x y - 1/2) dy dx.
+  let piece := n (1 / 8) * Val.log 2 - n (1 / 16)
+  let check := fun (s : Res Solid) (v : Val) (k : Int) => (s.bind report).toOption.any fun t =>
+    t.exactness == Exactness.exact && t.area.isNone && t.faces.lookup "saddle" == some k && (t.volume - v).isZero
+  let pair := fun (u v : P3) => block (vec (-1) (-1) (ratio 1 2)) (vec 1 1 2) ∩ prim [(.saddle o u v z, false)] none
+  let refused := ((Brep.make level).bind Brep.faces).toOption.any fun fs => fs.any fun f =>
+    f.surf == .saddle o x y z && match f.ruled o x y z with
+      | .error r => r.kind == .unsupported && r.operands == [.surf f.surf]
+      | .ok _ => false
+  [("below a saddle cut along the diagonal", diagonal under (x - y) 0 (9 / 8) (9 / 8) (7 / 3)),
+   ("above a saddle cut along the diagonal", diagonal above (x - y) 0 (7 / 8) (7 / 8) (5 / 3)),
+   ("below a saddle cut along the other diagonal", diagonal under (x + y) 1 (25 / 24) (29 / 24) (13 / 6)),
+   ("above a saddle cut along the other diagonal", diagonal above (x + y) 1 (23 / 24) (19 / 24) (11 / 6)),
+   ("a saddle above a level floor", check (.ok level) piece 1),
+   ("the complementary part under a level ceiling", check (.ok (unitSaddle true (ratio 1 2))) (piece + n (1 / 4)) 1),
+   ("a saddle cut at a level, moved and doubled", check ((level.moved (vec 3 4 5)).bind (·.scaled 2)) (8 * piece) 1),
+   -- For (x + 1)(y + 1) ≥ 2 the volume is the integral of 2 x²/(1 + x) from 0 to 1.
+   ("a saddle above a tilted floor", check (.ok (under ∩ halfSpace (-(x + y + z)) (-1))) (2 * Val.log 2 - 1) 1),
+   ("both branches of a saddle cut at a level", [pair x y, pair y x].all fun s =>
+     check (.ok s) (2 * piece) 2 && (s.step "saddle").toOption.any fun t => (t.splitOn "CLOSED_SHELL(").length == 3),
+   ("the ruled area formula refuses a hyperbola", refused)]
 
 /-- Volumes worked out by hand. -/
 def handChecks : List (String × Res Solid × Val) :=
@@ -579,7 +1049,85 @@ def handChecks : List (String × Res Solid × Val) :=
    ("an outline across the axis with a step past it, cut at the axis and turned",
      .ok (revolveCut [p 1 0, p 1 2, p (-3) 2, p (-3) 1, p (-2) 1, p (-2) 0]), n 2 * π),
    ("an outline across the axis with a step past it below, cut at the axis and turned",
-     .ok (revolveCut [p (-3) 0, p 1 0, p 1 1, p (-2) 1, p (-2) 2, p (-3) 2]), π)]
+     .ok (revolveCut [p (-3) 0, p 1 0, p 1 1, p (-2) 1, p (-2) 2, p (-3) 2]), π),
+   -- Hulls of points that span a solid keep their values.
+   ("the hull of the corners of a tetrahedron", .ok (hull [at_ 0 0 0, at_ 1 0 0, at_ 0 1 0, at_ 0 0 1]), n (1 / 6)),
+   ("a unit square slid off its plane", .ok (slidHull [at_ 0 0 0, at_ 1 0 0, at_ 1 1 0, at_ 0 1 0] (at_ 0 0 1)), n 1),
+   ("the hull of the corners of a tetrahedron a millionth high",
+     .ok (hull [at_ 0 0 0, at_ 1 0 0, at_ 0 1 0, vec 0 0 (ratio 1 1000000)]), n (1 / 6000000)),
+   -- Recipes without boxes whose sides give them an end keep their values.
+   ("a tetrahedron of four half-spaces", .ok halvesTetra, n (1 / 6)),
+   ("two tetrahedra of half-spaces joined at a face", .ok (halvesTetra ∪ halvesTetra'), n (1 / 3)),
+   ("a cylinder cut by two planes, in a part with no box", .ok cappedBare, π),
+   ("a ball in a part with no box", .ok (prim [(.sphere (at_ 0 0 0) 1, false)] none), n (4 / 3) * π),
+   ("a block under two roofs that meet in a valley", .ok valley, n (5000 / 3)),
+   ("a block under two roofs that meet in a valley, its corner cut off",
+     .ok (valley ∩ halfSpace (at_ (-1) (-1) 0) (-1)), n (19909 / 12)),
+   ("a paraboloid with its top moved down, rebuilt with no box", (quadric 0 1 0 0 2).edited (topScaled (ratio 1 2)),
+     n (1 / 2) * π),
+   ("a hyperboloid of one sheet with its top moved to its waist, rebuilt with no box",
+     (quadric 1 0 1 (-1) 1).edited (topScaled 0), n (4 / 3) * π),
+   ("a paraboloid cut across its axis, boxed from its boundary",
+     boxed [(paraboloid, false), (.plane (at_ 0 0 1) 1, false)], n (1 / 2) * π),
+   ("a paraboloid about an axis pointing down, cut across it", .ok (cutOnce (paraboloid true) (at_ 0 0 (-1)) 1),
+     n (1 / 2) * π),
+   ("a cone cut across its axis, in a part with no box", .ok (cutOnce (.cone (at_ 0 0 0) (at_ 0 0 1) 1) (at_ 0 0 1) 1),
+     n (1 / 3) * π),
+   ("a turned parabola cut across its axis, outside a cylinder, in a part with no box",
+     .ok (prim [(turnedParabola, false), (.plane (at_ 0 0 1) 6, false), (.cyl (at_ 0 0 0) (at_ 0 0 1) 1, true)] none),
+     n (35 / 6) * π),
+   ("the solid under a saddle over a square, above its floor, in parts with no box",
+     .ok (planesOnly [(1, 0, 0, 10), (-1, 0, 0, 0), (0, 1, 0, 10), (0, -1, 0, 0), (0, 0, -1, 0)] ∩
+       prim [(.saddle (at_ 0 0 0) (at_ 1 0 0) (at_ 0 1 0) (at_ 0 0 1), false)] none), n 2500),
+   ("the solid under a saddle over a square, rebuilt from its faces with no box",
+     do (← BrepBench.fill.coons_patch_of_four_lines.solid ()).edited fun s => .ok (some s), n 750),
+   ("a cylinder outside a hyperboloid of one sheet, in a part with no box",
+     .ok (prim [(.cyl (at_ 0 0 0) (at_ 0 0 1) 4, false), (.quad (at_ 0 0 0) (at_ 0 0 1) 1 0 1, true)] none),
+     Val.ofSurd (4 * root 3) * π),
+   ("an outline that a parabola is cut into, turned, rebuilt from its faces with no box",
+     do (← revolvePath (10, 0) [.to (20, 0), .to (20, 5), .bend (15, 0) 1 (10, 5)]).edited fun s => .ok (some s),
+     n 1000 * π),
+   -- A flat part turned sweeps a solid: the square, from 1 to 2 out, sweeps a quarter or a half of a ring of area 3π.
+   ("a square turned a quarter about an axis in its plane", flatSquare.turn (at_ 0 0 0) (at_ 0 0 1) (1, 0) (0, 1),
+     n (3 / 4) * π),
+   ("a square turned a half about an axis in its plane", flatSquare.turn (at_ 0 0 0) (at_ 0 0 1) (1, 0) (-1, 0),
+     n (3 / 2) * π),
+   ("a square turned a quarter about an axis parallel to it, a unit away",
+     flatSquare'.turn (at_ 0 0 0) (at_ 0 0 1) (1, 0) (0, 1), n (1 / 4) * π),
+   -- A part without end that `boxed` makes has no box, so what a block cuts from it is measured whole.
+   ("a cylinder with one end, cut by a block", do return (← cupOpen) ∩ b (-5) (-5) 0 5 5 10, n 10 * π),
+   ("a block cut by a cylinder with one end", do return b (-5) (-5) 0 5 5 10 ∩ (← cupOpen), n 10 * π),
+   ("a block cut by the outside of a ball", do return b (-2) (-2) (-2) 2 2 2 ∩ (← outsideBall), n 64 - n (4 / 3) * π),
+   ("the outside of a ball cut by a block", do return (← outsideBall) ∩ b (-2) (-2) (-2) 2 2 2, n 64 - n (4 / 3) * π),
+   -- Parts that `boxed` gives a box keep their values.
+   ("the unit cube of six half-spaces, boxed", cubeBoxed, n 1),
+   -- Parts where half-spaces cut off a cone, a quadric, a cubic cylinder or a turned cubic have an end without a box.
+   ("a cone below z = 1, in a part with no box",
+     .ok (prim [(.cone (at_ 0 0 0) (at_ 0 0 1) 1, false), (.plane (at_ 0 0 1) 1, false)] none), n (1 / 3) * π),
+   -- Its base is the ellipse where the plane `2 z - x = 1` cuts the cone, of area `π √5 / (3 √3)`, `1 / √5` from
+   -- the apex.
+   ("a cone cut aslant, in a part with no box",
+     .ok (prim [(.cone (at_ 0 0 0) (at_ 0 0 1) 1, false), (.plane (at_ (-1) 0 2) 1, false)] none),
+     n (1 / 27) * Val.ofSurd (root 3) * π),
+   ("a paraboloid below z = 4, in a part with no box",
+     .ok (prim [(.quad (at_ 0 0 0) (at_ 0 0 1) 0 1 0, false), (.plane (at_ 0 0 1) 4, false)] none), n 8 * π),
+   ("the spire of the bench, in parts with no box", spireBare, n (329832 / 35)),
+   ("the dome of the bench, in a part with no box", domeBare false, n (27459 / 35) * π),
+   -- Quadrics that open, cut across their axis, have an end.
+   ("a paraboloid with its top moved down, edited", (quadric 0 1 0 0 2).edited (moveTop 1), n (1 / 2) * π),
+   ("a hyperboloid with its top moved down, edited", (quadric 1 0 1 (-1) 1).edited (moveTop 0), n (4 / 3) * π),
+   -- A spheroid's parallel closes by itself. By Steiner's formula, the solid within `r` of a convex one is
+   -- `V + S r + M r² + 4/3 π r³`.
+   ("the unit ball grown by a half as a spheroid's parallel, with a box given",
+     .ok (prim [(.husk (at_ 0 0 0) (at_ 1 0 0) (at_ 0 1 0) (at_ 0 0 1) false (1 / 2), false)]
+       (some ⟨(-2, -2, -2), (2, 2, 2)⟩)),
+     n (9 / 2) * π),
+   ("a spheroid of semi-axes 2, 2 and 1 grown by 1, boxed", huskBoxed,
+     n (50 / 3) * π + n (8 / 9) * Val.ofSurd (root 3) * π * π +
+       n (4 / 3) * Val.ofSurd (root 3) * π * Val.acosh 2)] ++
+  closingParts.flatMap fun (name, s, v) =>
+    [(name ++ ", boxed", s, v),
+     (name ++ ", united with a block apart from it", do return b 20 20 20 21 21 21 ∪ (← s), n 1 + v)]
 
 /-! ### How exact the measures are -/
 
@@ -607,7 +1155,6 @@ cosine and sine of an angle are checked against the series `sinCos`, within 10�
 better than 10⁻²⁵ and the series to 10⁻³⁸, while two different multiples of 3°/32 differ by more than 10⁻³ in their
 cosine or their sine. -/
 def angleChecks : List (String × Bool) :=
-  let input := fun (name : String) => (BrepBench.all.find? (·.name == name)).map (·.input)
   let pi := (Iv.pi.lo + Iv.pi.hi) / 2
   let near := fun (x : Surd) (q : Rat) =>
     (x - Surd.ofRat (q - mkRat 1 (10 ^ 20))).sign > 0 && (Surd.ofRat (q + mkRat 1 (10 ^ 20)) - x).sign > 0
@@ -615,11 +1162,12 @@ def angleChecks : List (String × Bool) :=
   let right := fun (a : Rat) (cs : Surd × Surd) =>
     let (s, c) := sinCos (pi * (a - 360 * ((a + 180) / 360).floor) / 180)
     near cs.1 c && near cs.2 s
-  let halved := (List.range 6).flatMap fun h => (List.range (30 * 2 ^ h)).map fun k => mkRat (3 * k : Nat) (2 ^ h)
+  -- Each multiple of 3°/32 below 90°, with its cosine and sine, worked out once for both checks.
+  let pairs := (List.range 960).map fun k => let a := mkRat (3 * k : Nat) 32; (a, rooted a)
   [("every multiple of 3° below 90°, halved up to five times, has its own cosine and sine",
-     halved.all fun a => (rooted a).any (right a)),
+     pairs.all fun (a, r) => r.any (right a)),
    ("and they are exactly on the unit circle",
-     halved.all fun a => (rooted a).any fun (c, s) => (c * c + s * s - 1).isZero),
+     pairs.all fun (_, r) => r.any fun (c, s) => (c * c + s * s - 1).isZero),
    ("47.25° has a sine larger than its cosine, and 42.75° the reverse",
      (rooted (189 / 4)).any (fun (c, s) => (s - c).sign > 0) && (rooted (171 / 4)).any (fun (c, s) => (c - s).sign > 0)),
    ("degrees gives 47.25° turned by each whole quarter turn its own cosine and sine",
@@ -633,11 +1181,11 @@ def angleChecks : List (String × Bool) :=
      Exactness.exact.min (degreesExactness 20) == .rounded && Exactness.approximate.min .rounded == .approximate),
    ("cases that turn by 0.001°, by 20° and 140°, or from -140° take a rounded angle",
      ["tangent/cube-turned-a-hair", "swept/bar-turned-facing-the-axis", "swept/drum-swung-partway-into-ring-sector"].all
-       (input · == some .rounded)),
+       BrepBench.foundRounded.contains),
    ("cases chamfered at 45°, or drilled at multiples of 60°, do not",
-     ["chamfer/ball-in-conical-seat-distance-1-angle-45", "parts/flange"].all (input · == some .exact)),
-   ("the cases listed as taking a rounded angle are those whose recipes take one",
-     BrepBench.foundRounded.all BrepBench.roundedCases.contains && BrepBench.roundedCases.all BrepBench.foundRounded.contains),
+     ["chamfer/ball-in-conical-seat-distance-1-angle-45", "parts/flange"].all (!BrepBench.foundRounded.contains ·)),
+   ("an angle of 20° is rounded, and one of 30° exact",
+     (Angle.ofDegrees 20).mark == .rounded && (Angle.ofDegrees 30).mark == .exact),
    ("a case that turns a cube by 1.2° is measured as rounded",
      ((BrepBench.all.find? (·.name == "tangent/small-cube-turned-about-its-edge-common")).bind (·.report.toOption)).map
        (·.exactness) == some .rounded)]
@@ -852,6 +1400,21 @@ def tubedChecks : List (String × Bool) :=
    ("a bar aslant a torus's axis is not taken round its tube",
      (Surf.tubed tubeSurf (.cyl (vec 4 0 0) (vec 0 1 1) 1)).toOption.isNone)]
 
+/-- Parts without end that `boxed` makes, or that an edit leaves. Each is refused as having no end. -/
+def endlessBoxed : List (String × Res Solid) :=
+  [("the outside of a ball, boxed", outsideBall),
+   ("the outside of a ring, boxed", boxed [(.torus (at_ 0 0 0) (at_ 0 0 1) 3 1, true)]),
+   ("the outside of a ball above z = 0, boxed",
+     boxed [(.sphere (at_ 0 0 0) 1, true), (.plane (at_ 0 0 (-1)) 0, false)]),
+   ("a cylinder with one end, boxed", cupOpen),
+   ("a cone above z = 1, boxed", boxed [(.cone (at_ 0 0 0) (at_ 0 0 1) 1, false), (.plane (at_ 0 0 (-1)) (-1), false)]),
+   ("a paraboloid open upward, boxed", boxed [(.quad (at_ 0 0 0) (at_ 0 0 1) 0 1 0, false)]),
+   ("a block less a ball, its planes deleted", (b (-2) (-2) (-2) 2 2 2 \ ball (at_ 0 0 0) 1).edited fun s =>
+     match s with | .plane .. => .ok none | s => .ok (some s)),
+   ("a quarter of the spire between one of its planes only", spireQuarter false),
+   ("the outside of the dome of the bench above its base", domeBare true),
+   ("a paraboloid above z = 1, where it opens, boxed", paraboloidOpen)]
+
 /-- Inputs that are not valid solids, or are not supported. Each must be refused, with no value given for it. -/
 def refusals : List (String × Res Solid) :=
   let tall := c 0 0 0 0 0 10 5
@@ -906,7 +1469,48 @@ def refusals : List (String × Res Solid) :=
    ("a chamfer that ends under a bowl, where what the bowl keeps is not convex",
      bevelled (block (vec 0 0 0) (vec 10 10 20) \ ball (vec 5 5 30) 15) (fun p => p.x == 0 && p.y == 0) (fun _ => false) (.two 1 1)),
    ("a chamfer wider than its step's front, which would meet the front's plane below the step",
-     bevelled (b 0 0 0 20 10 5 ∪ b 0 0 5 10 10 6) (fun p => p.x == 10 && p.z == 6) (fun _ => false) (.two 2 2))]
+     bevelled (b 0 0 0 20 10 5 ∪ b 0 0 5 10 10 6) (fun p => p.x == 10 && p.z == 6) (fun _ => false) (.two 2 2)),
+   -- Recipes without end.
+   ("a half-space alone", .ok (halfSpace (at_ 1 0 0) 0)),
+   ("a parabolic cylinder alone", .ok (parabolic (0, 0) (1, 1) (2, 0))),
+   ("the outside of a ball, in a part with no box", .ok (prim [(.sphere (at_ 0 0 0) 1, true)] none)),
+   ("a block and a half-space", .ok (b 0 0 0 1 1 1 ∪ halfSpace (at_ 0 0 1) (-5))),
+   ("a half-space less a block", .ok (halfSpace (at_ 0 0 1) 5 \ b 0 0 0 2 2 2)),
+   ("a slab of two half-spaces cut together", .ok (halfSpace (at_ 0 0 1) 1 ∩ halfSpace (at_ 0 0 (-1)) 0)),
+   ("a cylinder cut on one side, in a part with no box",
+     .ok (cutOnce (.cyl (at_ 0 0 0) (at_ 0 0 1) 1) (at_ 0 0 1) 1)),
+   ("a cylinder cut on one side by a half-space",
+     .ok (prim [(.cyl (at_ 0 0 0) (at_ 0 0 1) 1, false)] none ∩ halfSpace (at_ 0 0 1) 1)),
+   ("a paraboloid cut on the side where it opens", .ok (cutOnce paraboloid (at_ 0 0 (-1)) (-1))),
+   ("a paraboloid about an axis pointing down, cut on the side where it opens",
+     .ok (cutOnce (paraboloid true) (at_ 0 0 1) 1)),
+   ("a parallel with collinear axes between two planes outside a cylinder",
+     .ok (prim [(collinearHusk, false), (.plane (at_ 0 0 1) 1, false), (.plane (at_ 0 0 (-1)) 1, false),
+       (.cyl (at_ 0 0 0) (at_ 0 0 1) 1, true)] none)),
+   ("a parallel with collinear axes inside a cylinder and outside a hyperboloid across it",
+     .ok (prim [(collinearHusk, false), (.cyl (at_ 0 0 0) (at_ 0 1 0) 1, false),
+       (.quad (at_ 0 0 0) (at_ 0 0 1) 1 0 1, true)] none)),
+   ("a hyperboloid of one sheet cut on one side",
+     .ok (cutOnce (.quad (at_ 0 0 0) (at_ 0 0 1) 1 0 1) (at_ 0 0 1) 1)),
+   ("a cone cut on the side where it opens",
+     .ok (cutOnce (.cone (at_ 0 0 0) (at_ 0 0 1) 1) (at_ 0 0 (-1)) (-1))),
+   ("a turned parabola cut on the side where it opens", .ok (cutOnce turnedParabola (at_ 0 0 (-1)) (-2))),
+   ("a saddle over a square, with no floor",
+     .ok (planesOnly [(1, 0, 0, 10), (-1, 0, 0, 0), (0, 1, 0, 10), (0, -1, 0, 0)] ∩
+       prim [(.saddle (at_ 0 0 0) (at_ 1 0 0) (at_ 0 1 0) (at_ 0 0 1), false)] none)),
+   ("a paraboloid that opens downwards, cut below its tip, outside a cylinder along its axis the other way",
+     .ok (prim [(paraboloid true, false), (.plane (at_ 0 0 1) (-1), false), (.cyl (at_ 0 0 0) (at_ 0 0 1) 1, true)]
+       none)),
+   ("a saddle over a strip, with a floor", .ok (planesOnly [(1, 0, 0, 10), (-1, 0, 0, 0), (0, 0, -1, 0)] ∩
+     prim [(.saddle (at_ 0 0 0) (at_ 1 0 0) (at_ 0 1 0) (at_ 0 0 1), false)] none)),
+   ("a bowl of half-spaces without end, slid", bowlOpen.slid (at_ 0 0 1)),
+   ("a bowl of half-spaces without end, turned whole", bowlOpen.spin (at_ 10 0 0) (at_ 0 0 1)),
+   ("a bowl of half-spaces without end, turned a quarter", bowlOpen.turn (at_ 10 0 0) (at_ 0 0 1) (1, 0) (0, 1)),
+   ("an octant slid", octantOpen.slid (at_ 1 1 1)),
+   ("an octant turned whole", octantOpen.spin (at_ 10 0 0) (at_ 0 0 1)),
+   ("an octant turned a quarter", octantOpen.turn (at_ 10 0 0) (at_ 0 0 1) (1, 0) (0, 1)),
+   ("a flat triangle with an edge on the axis, turned a quarter",
+     flatTriangle.turn (at_ 0 0 0) (at_ 0 0 1) (1, 0) (0, 1))] ++ endlessBoxed
 
 /-- Inputs that are not valid solids, each refused by a check of its own. Each must be refused, and the reason must
 contain the words given, so that it is that check which refuses it. -/
@@ -1032,7 +1636,22 @@ def reasons : List (String × Res Solid × String) :=
        Solid.cylinder (vec 0 0 (ratio (-3) 2)) (vec 0 0 (ratio 3 2)) 3),
      "a turned conic's face that reaches its axis is not measured"),
    ("a square behind the axis, cut at the axis and turned", .ok (revolveCut [(-2, 0), (-1, 0), (-1, 1), (-2, 1)]),
-     "an outline with no point off the axis at ρ above 0")]
+     "an outline with no point off the axis at ρ above 0"),
+   ("the hull of two points", .ok (hull [at_ 0 0 0, at_ 1 0 0]), "a hull of points that span no solid"),
+   ("the hull of three points on a line", .ok (hull [at_ 0 0 0, at_ 1 0 0, at_ 2 0 0]), "a hull of points that span no solid"),
+   ("the hull of four points in one plane", .ok (hull [at_ 0 0 0, at_ 1 0 0, at_ 0 1 0, at_ 1 1 0]),
+     "a hull of points that span no solid"),
+   ("the hull of no points", .ok (hull []), "a hull of points that span no solid"),
+   ("a point slid", .ok (slidHull [at_ 0 0 0] (at_ 1 0 0)), "a hull of points that span no solid"),
+   ("a square slid within its plane", .ok (slidHull [at_ 0 0 0, at_ 1 0 0, at_ 1 1 0, at_ 0 1 0] (at_ 1 1 0)),
+     "a hull of points that span no solid"),
+   ("a block cut by the hull of two points", .ok (b 0 0 0 1 1 1 ∩ hull [at_ 0 0 0, at_ 1 0 0]),
+     "a hull of points that span no solid"),
+   ("a block and the hull of two points", .ok (b 0 0 0 1 1 1 ∪ hull [at_ 0 0 0, at_ 1 0 0]),
+     "a hull of points that span no solid"),
+   ("a loft of two squares in one plane",
+     loft [at_ 0 0 0, at_ 40 0 0, at_ 40 40 0, at_ 0 40 0] [at_ 10 10 0, at_ 30 10 0, at_ 30 30 0, at_ 10 30 0],
+     "a hull of points that span no solid")]
 
 /-- The refusal that stands in place of `r`, if there is one. -/
 def refusalOf {α : Type} (r : Res α) : Option Refusal :=
@@ -1156,7 +1775,282 @@ def kindChecks : List (String × Bool) :=
        "a turned circle through its axis, above one plane and below another",
        "a turned parabola through its axis, within a cylinder"].all fun name =>
        ((reasons.lookup name).bind fun (s, _) => refusal s).any fun r =>
-         r.kind == .unsupported && r.surfs.length == 1 && r.surfs.all (· matches .spun ..))]
+         r.kind == .unsupported && r.surfs.length == 1 && r.surfs.all (· matches .spun ..)),
+   ("points that span no solid have no hull, and the refusal is about the points as given",
+     let about := fun (name : String) (l : List P3) =>
+       ((reasons.lookup name).bind fun (s, _) => refusal s).map (fun r => (r.kind, r.operands)) ==
+         some (.invalid, l.map .point)
+     about "the hull of two points" [at_ 0 0 0, at_ 1 0 0] &&
+     about "the hull of three points on a line" [at_ 0 0 0, at_ 1 0 0, at_ 2 0 0] &&
+     about "the hull of four points in one plane" [at_ 0 0 0, at_ 1 0 0, at_ 0 1 0, at_ 1 1 0] &&
+     about "the hull of no points" [] &&
+     about "a block cut by the hull of two points" [at_ 0 0 0, at_ 1 0 0] &&
+     about "a block and the hull of two points" [at_ 0 0 0, at_ 1 0 0]),
+   ("a slid hull of points that span no solid is refused about the points and the points moved",
+     ((reasons.lookup "a point slid").bind fun (s, _) => refusal s).map (fun r => (r.kind, r.operands)) ==
+       some (.invalid, [.point (at_ 0 0 0), .point (at_ 1 0 0)])),
+   ("a loft of sections in one plane passes on the refusal of their hull, about their vertices",
+     ((reasons.lookup "a loft of two squares in one plane").bind fun (s, _) => refusal s).map
+       (fun r => (r.kind, r.operands.length)) == some (.invalid, 8)),
+   ("a recipe without end is refused as unclosed, about the surfaces of its parts that have none",
+     let about := fun (k : String) (l : List Surf) =>
+       ((refusals.lookup k).bind refusal).map (fun r => (r.kind, r.operands)) == some (.unclosed, l.map .surf)
+     about "a half-space alone" [.plane (at_ 1 0 0) 0] &&
+     about "the outside of a ball, in a part with no box" [.sphere (at_ 0 0 0) 1] &&
+     about "a block and a half-space" [.plane (at_ 0 0 1) (-5)] &&
+     about "a half-space less a block" [.plane (at_ 0 0 1) 5] &&
+     about "a slab of two half-spaces cut together" [.plane (at_ 0 0 1) 1, .plane (at_ 0 0 (-1)) 0] &&
+     about "a cylinder cut on one side, in a part with no box" [.cyl (at_ 0 0 0) (at_ 0 0 1) 1, .plane (at_ 0 0 1) 1] &&
+     about "a cylinder cut on one side by a half-space" [.cyl (at_ 0 0 0) (at_ 0 0 1) 1, .plane (at_ 0 0 1) 1] &&
+     about "a paraboloid cut on the side where it opens" [paraboloid, .plane (at_ 0 0 (-1)) (-1)] &&
+     about "a paraboloid about an axis pointing down, cut on the side where it opens"
+       [paraboloid true, .plane (at_ 0 0 1) 1] &&
+     about "a hyperboloid of one sheet cut on one side" [.quad (at_ 0 0 0) (at_ 0 0 1) 1 0 1, .plane (at_ 0 0 1) 1] &&
+     about "a cone cut on the side where it opens" [.cone (at_ 0 0 0) (at_ 0 0 1) 1, .plane (at_ 0 0 (-1)) (-1)] &&
+     about "a turned parabola cut on the side where it opens" [turnedParabola, .plane (at_ 0 0 (-1)) (-2)] &&
+     about "a saddle over a strip, with a floor" ((planesOnly [(1, 0, 0, 10), (-1, 0, 0, 0), (0, 0, -1, 0)]).surfsOf ++
+       [.saddle (at_ 0 0 0) (at_ 1 0 0) (at_ 0 1 0) (at_ 0 0 1)]) &&
+     about "a saddle over a square, with no floor"
+       ((planesOnly [(1, 0, 0, 10), (-1, 0, 0, 0), (0, 1, 0, 10), (0, -1, 0, 0)]).surfsOf ++
+         [.saddle (at_ 0 0 0) (at_ 1 0 0) (at_ 0 1 0) (at_ 0 0 1)]) &&
+     about "a paraboloid that opens downwards, cut below its tip, outside a cylinder along its axis the other way"
+       [paraboloid true, .plane (at_ 0 0 1) (-1), .cyl (at_ 0 0 0) (at_ 0 0 1) 1] &&
+     ((refusals.lookup "a parabolic cylinder alone").bind refusal).map (·.kind) == some .unclosed),
+   ("a parallel with collinear axes gives no bound and is refused as invalid",
+     let invalid := fun (name : String) => (refusals.lookup name).any fun s =>
+       s.toOption.any (fun t => !t.bounded) &&
+         (refusal s).any fun r => r.kind == .invalid && r.operands == [.surf collinearHusk]
+     invalid "a parallel with collinear axes between two planes outside a cylinder" &&
+     invalid "a parallel with collinear axes inside a cylinder and outside a hyperboloid across it"),
+   ("opposite half-spaces with proportional normals give an empty intersection only at the tighter bound",
+     let loose := (at_ 2 0 2, (2 : Surd))
+     let tight := (at_ 1 0 1, (0 : Surd))
+     let opposed := (at_ (-1) 0 (-1), (-1 : Surd))
+     halvesBounded [loose, tight, opposed] && halvesBounded [opposed, tight, loose] && !halvesBounded [loose, opposed]),
+   ("only the extreme slopes bound a coordinate after the last elimination",
+     let rows := [(at_ 0 0 1, (1 : Surd)), (at_ 0 0 (-1), 1), (at_ 1 0 2, 1), (at_ (-1) 0 2, 1),
+       (at_ 0 1 0, 1), (at_ 0 (-1) 0, 1)]
+     halvesBounded rows && halvesBounded rows.reverse),
+   ("hulls that span a solid keep their areas and their faces",
+     let has := fun (s : Solid) (area : Option Val) (f e v : Nat) => match s.report with
+       | .ok r => (area.all fun a => r.area.any fun x => (x - a).isZero) &&
+         r.faces.foldl (fun k p => k + p.2) 0 == (f : Int) && r.edges == e && r.vertices == v
+       | .error _ => false
+     has (hull [at_ 0 0 0, at_ 1 0 0, at_ 0 1 0, at_ 0 0 1])
+       (some (Val.ofSurd (ratio 3 2) + Val.ofSurd (ratio 1 2) * Val.ofSurd (root 3))) 4 6 4 &&
+     has (slidHull [at_ 0 0 0, at_ 1 0 0, at_ 1 1 0, at_ 0 1 0] (at_ 0 0 1)) (some (Val.ofSurd 6)) 6 12 8 &&
+     has (hull [at_ 0 0 0, at_ 1 0 0, at_ 0 1 0, vec 0 0 (ratio 1 1000000)]) none 4 6 4),
+   ("the sides of a part with no box give it its area",
+     let area := fun (s : Solid) (v : Val) => match s.report with
+       | .ok r => r.area.any fun a => (a - v).isZero
+       | .error _ => false
+     area halvesTetra (Val.ofSurd (ratio 3 2) + Val.ofSurd (ratio 1 2) * Val.ofSurd (root 3)) &&
+     area cappedBare (Val.ofSurd 4 * Val.pi)),
+   ("a part without end slid or turned is refused as unclosed, about its planes",
+     let about := fun (k : String) (s : Solid) =>
+       ((refusals.lookup k).bind refusal).map (fun r => (r.kind, r.operands)) == some (.unclosed, s.surfsOf.map .surf)
+     about "a bowl of half-spaces without end, slid" bowlOpen &&
+     about "a bowl of half-spaces without end, turned whole" bowlOpen &&
+     about "a bowl of half-spaces without end, turned a quarter" bowlOpen &&
+     about "an octant slid" octantOpen && about "an octant turned whole" octantOpen &&
+     about "an octant turned a quarter" octantOpen),
+   ("a recipe with a surface that is not proper has no bounds on its volume, though it has a box",
+     let flawed := b 0 0 0 1 1 1 ∩ prim [(.plane (at_ 0 0 0) 1, false)] none
+     flawed.volumeBetween 4 == none && (flawed.volumeBetweenUnchecked 4).isSome),
+   ("where a bar and a torus cross aslant is not measured, and the refusal is about the bar and the torus",
+     let pair : Res Solid := .ok (Solid.cylinder (at_ (-1) (-4) 1) (at_ 0 6 1) 3 ∪ ring (at_ (-2) 2 1) (at_ 0 1 0) 4 2)
+     (refusal pair).any fun r => r.surfs.any (· matches .cyl ..) && r.surfs.any (· matches .torus ..)),
+   ("an elliptic cylinder's parallel and a rod along it are refused about a cylinder of the recipe",
+     match refusals.lookup "an elliptic cylinder's parallel and a rod along it" with
+     | some s => (refusal s).any fun r => r.surfs.any (· matches .cyl ..) && ofRecipe s r
+     | none => false),
+   ("a crossing cut short at a corner is not measured, and the refusal is about the cone and the torus that cross",
+     let pair : Res Solid := .ok (frustum (at_ 2 0 2) (at_ 2 2 2) 1 3 ∪ ring (at_ 1 2 (-1)) (at_ 1 0 0) 5 1)
+     (refusal pair).any fun r => r.surfs.length == 2 && r.surfs.any (· matches .cone ..) &&
+       r.surfs.any (· matches .torus ..) && ofRecipe pair r),
+   ("faces around an edge too close to be told apart are refused about what the caller names",
+     match Brep.byWedge [.number 7] (fun (_ _ _ : Unit) => false) [(⟨0, false, true⟩, ()), (⟨1, false, true⟩, ()),
+       (⟨2, false, true⟩, ())] with
+     | Except.error r => r.kind == .tooClose && r.operands == [.number 7]
+     | Except.ok _ => false),
+   ("shapes and operations that refuse their values are about them, in the order given",
+     (match frustum (at_ 0 0 0) (at_ 0 0 1) (-2) 1 with
+       | .refused r => r.operands == [.point (at_ 0 0 0), .point (at_ 0 0 1), .number (-2), .number 1]
+       | _ => false) &&
+     (refusalOf ((b 0 0 0 1 1 1).spin (at_ 0 0 0) (at_ 0 0 0))).map (·.operands) == some [.point (at_ 0 0 0)] &&
+     (refusalOf ((b 0 0 0 1 1 1).turn (at_ 0 0 0) (at_ 0 0 1) (1, 1) (0, 1))).map (·.operands) ==
+       some [.number 1, .number 1] &&
+     (refusalOf ((b 0 0 0 1 1 1).placed (at_ 0 0 0) (at_ 1 0 0) (at_ 0 2 0) (at_ 0 0 1))).map (·.operands) ==
+       some [.point (at_ 1 0 0), .point (at_ 0 2 0), .point (at_ 0 0 1)] &&
+     (refusalOf (Leg.conic ((0, 0), 0) ((1, 1), 1) ((2, 0), 1))).map (·.operands) ==
+       some [.number 0, .number 1, .number 1]),
+   ("the outside of a ball, as boxed makes it, has no box and goes on without end, about its sphere",
+     outsideBall.toOption.any (·.boxes.isEmpty) &&
+       (refusal outsideBall).any fun r => r.kind == .unclosed && r.surfs == [.sphere (at_ 0 0 0) 1]),
+   ("a cylinder with one end, as boxed makes it, has no box and goes on without end, about its surfaces",
+     cupOpen.toOption.any (·.boxes.isEmpty) &&
+       (refusal cupOpen).any fun r => r.kind == .unclosed && r.surfs.length == 2 && ofRecipe cupOpen r),
+   ("parts without end that boxed makes, or that an edit leaves, go on without end",
+     endlessBoxed.all fun (_, s) => (refusal s).any (·.kind == .unclosed))]
+
+/-- A bad frame is refused before a box is given, even if the planes alone would give one. A
+supplied box, a translation or another part of the recipe must not hide the offending surface. -/
+def invalidFrame (s : Surf) : Bool :=
+  let bad := fun (r : Option Refusal) => r.any fun r => r.kind == .invalid && r.surfs == [s]
+  let sides := [(s, false)]
+  let cube := b 40 40 40 41 41 41
+  let part := prim sides (some ⟨(-16, -16, -16), (16, 16, 16)⟩)
+  let planes := planeSides [(1, 0, 0, 8), (-1, 0, 0, 8), (0, 1, 0, 8), (0, -1, 0, 8), (0, 0, 1, 8), (0, 0, -1, 8)]
+  !s.proper && bad (refusalOf (boxed sides)) && bad (refusalOf (boxed (planes ++ [(s, true)]))) &&
+    [prim sides none, part, cube ∪ part, part ∩ cube, cube \ part].all (fun t =>
+      bad (refusalOf t.report) && (t.volumeBetween 8).isNone) &&
+    (part.moved (at_ 30 20 10)).toOption.any fun t =>
+      (refusalOf t.report).any fun r => r.kind == .invalid && r.surfs == t.surfsOf
+
+/-- In each pair the side test holds the point, but the radius read from the first or last
+axis would give a box missing it. The test of the frame has to come first. -/
+def missedByRadius : List (String × Surf × P3) :=
+  let (o, x, y, z) := (at_ 0 0 0, at_ 1 0 0, at_ 0 1 0, at_ 0 0 1)
+  [("unequal equatorial radii", .husk o x (at_ 0 2 0) z false 1, at_ 0 3 0),
+   ("the longest axis marked short", .husk o x y (at_ 0 0 2) false (1/2), vec 0 0 (7/4)),
+   ("skew plate axes", .plate o (at_ 2 0 0) (at_ 1 1 0) (1/2), at_ 2 (-4) 0),
+   ("skew plate axes of equal length", .plate o x (vec (4/5) (3/5) 0) 1, at_ 0 3 0),
+   ("the shorter plate axis first", .plate o x (at_ 0 2 0) (1/2), vec 0 (7/4) 0)]
+
+/-- Each row breaks a condition on the frame or the offset. -/
+def badParallels : List (String × Surf) :=
+  let (o, x, y, z) := (at_ 0 0 0, at_ 1 0 0, at_ 0 1 0, at_ 0 0 1)
+  [("a short second equatorial radius", .husk o x (vec 0 (1/10) 0) z false 1),
+   ("skew equatorial axes", .husk o x (vec (4/5) (3/5) 0) z true 1),
+   ("the first axis skew to the pole", .husk o x y (at_ 1 0 1) true 1),
+   ("the second axis skew to the pole", .husk o x y (at_ 0 1 1) true 1),
+   ("the shortest axis marked long", .husk o (at_ 2 0 0) (at_ 0 2 0) z true 1),
+   ("a ball moved in past its centre", .husk o x y z false (-2)),
+   ("a long spheroid moved in too far", .husk o x y (at_ 0 0 2) true (-1/3)),
+   ("a flat spheroid moved in too far", .husk o (at_ 2 0 0) (at_ 0 2 0) z false (-1/3)),
+   ("a cylinder measured from the shorter axis", .husk o (at_ 2 0 0) o y true 1),
+   ("a cylinder with the shorter axis first", .husk o x o (at_ 0 2 0) true 1),
+   ("a cylinder moved in too far", .husk o (at_ 2 0 0) o y false (-1/3)),
+   ("a plate of zero thickness", .plate o x y 0),
+   ("a plate of negative thickness", .plate o x y (-1))]
+
+/-- A point known to be in a parallel is inside its computed box. Check both measures,
+including for a translated or reflected frame, with and without a supplied box. -/
+def measuredParallel (s : Surf) (p : P3) (volume area : Val) : Bool :=
+  let sides := [(s, false)]
+  let same := fun (t : Solid) => t.report.toOption.any fun r =>
+    r.exactness == .exact && (r.volume - volume).isZero && r.area.any fun a => (a - area).isZero
+  (boxed sides).toOption.any fun t =>
+    t.holds p && (t.extent.any fun b => b.join (Box.point p) == b) && same t &&
+      same (prim sides (some ⟨(-16, -16, -16), (16, 16, 16)⟩))
+
+/-- The offset can be zero or reach the first meeting of normals. For axes 1, 1 and 2
+or 2, 2 and 1 this is half a unit inwards, a quarter of the longest semi-axis. -/
+def parallelChecks : List (String × Bool) :=
+  let (o, x, y, z) := (at_ 0 0 0, at_ 1 0 0, at_ 0 1 0, at_ 0 0 1)
+  let m := at_ 6 7 8
+  let n := fun (x : Rat) => Val.ofSurd (Surd.ofRat x)
+  let π := Val.pi
+  let a := Val.ofSurd (root 3) * π * π
+  let h := Val.ofSurd (root 3) * π * Val.acosh 2
+  [("a spheroid at zero offset",
+     measuredParallel (.husk o x y (at_ 0 0 2) true 0) (vec 0 0 (7/4))
+       (n (8/3) * π) (2 * π + n (8/9) * a)),
+   ("a long spheroid on reversed equatorial axes at its inward limit",
+     measuredParallel (.husk m y x (at_ 0 0 2) true (-1/4)) (m + vec 0 0 (3/2))
+       (n (5/2) * π - n (4/9) * a + n (1/6) * h) (-π + n (8/9) * a - n (2/3) * h)),
+   ("a flat spheroid at its inward limit",
+     measuredParallel (.husk m (at_ 2 0 0) (at_ 0 2 0) z false (-1/4)) (m - vec (3/2) 0 0)
+       (n (5/3) * π + n (2/9) * a - n (2/3) * h) (7 * π - n (8/9) * a + n (4/3) * h)),
+   ("a ball of radius two moved in by one, with the polar axis marked long",
+     measuredParallel (.husk m (at_ 0 0 2) (at_ 0 2 0) (at_ 2 0 0) true (-1/2)) (m + x)
+       (n (4/3) * π) (4 * π)),
+   ("a ball moved in to its centre", measuredParallel (.husk o x y z false (-1)) o 0 0),
+   ("a translated disc with its normal reversed, grown by one",
+     measuredParallel (.plate m (at_ 0 0 (-2)) (at_ 0 2 0) (1/2)) (m + x)
+       (n (28/3) * π + 2 * π * π) (12 * π + 4 * π * π)),
+   -- A half turn of the ellipse has length the integral of √(25 - 21 cos² θ).
+   ("a tilted plate of semi-axes five and two grown by one",
+     (Val.swing .one (-21) 0 25 (-1) 1).toOption.any fun l =>
+       measuredParallel (.plate m (at_ 3 0 4) (at_ 0 (-2) 0) (1/5)) (m + at_ 3 0 4)
+         (n (64/3) * π + π * l) (24 * π + 2 * π * l)),
+   ("an elliptic cylinder of height one and semi-axes two and one grown sideways by two",
+     let s := boxed ((.husk o (at_ 2 0 0) o y false 1, false) :: planeSides [(0, 0, -1, 0), (0, 0, 1, 1)])
+     (Val.swing .one (-3) 0 4 (-1) 1).toOption.any fun l =>
+       (s.bind report).toOption.any fun r =>
+         r.exactness == .exact && (r.volume - (4 * l + 6 * π)).isZero &&
+           r.area.any fun area => (area - (10 * l + 16 * π)).isZero)]
+
+/-- Boxes that `boxed` gives parts that have an end: the unit cube's exact, the others' those of their boundaries,
+wider by `2⁻¹⁰⁰` where a radius is a square root; and none to a part without end, and whether parts are shown to have
+an end. Turned cubics that close over their axis are refused. Each condition of `Solid.endsWithin` is needed for one of
+the parts `oneShort`, which meet the others. Parts that the test does not show to have an end are refused. -/
+def boxChecks : List (String × Bool) :=
+  let w : Rat := 1 + 1 / 2 ^ 100
+  let boxesOf := fun (s : Res Solid) => s.toOption.map Solid.boxes
+  let refused := fun (k : Refusal.Kind) (s : Res Solid) => (refusalOf (s.bind report)).any (·.kind == k)
+  let missing := fun (side : Surf → Bool) (s : Res Solid) =>
+    (refusalOf (s.bind report)).any fun r => r.kind == .unsupported && r.surfs.length == 1 && r.surfs.all side
+  let throughAxis := boxed [(.spun (at_ 0 0 0) (at_ 0 0 1) ⟨1, 0, 1, -1, 0, -1⟩, false)]
+  let parallel := fun (z : Int) =>
+    boxed ((.husk (at_ 0 0 0) (at_ 2 0 0) (at_ 0 0 0) (at_ 0 1 0) false 0, false) ::
+      planeSides [(0, 0, 2, 2 * z + 1), (0, 0, -2, 1 - 2 * z)])
+  [("the unit cube of six half-spaces has the box [0, 1]³", boxesOf cubeBoxed == some [⟨(0, 0, 0), (1, 1, 1)⟩]),
+   ("the unit ball has the box [-1, 1]³", boxesOf ballBoxed == some [⟨(-w, -w, -w), (w, w, w)⟩]),
+   ("a cylinder with both ends has the box [-1, 1]² × [0, 1]", boxesOf drumBoxed == some [⟨(-w, -w, 0), (w, w, 1)⟩]),
+   ("a cone below z = 1 has the box [-1, 1]² × [0, 1]", boxesOf coneBoxed == some [⟨(-w, -w, 0), (w, w, 1)⟩]),
+   ("the dome of the bench has the box of its cubic's poles turned",
+     boxesOf (BrepBench.spline.revolved_cubic_dome.solid ()) ==
+       some [⟨(-27 / 2, -27 / 2, -17), (27 / 2, 27 / 2, 47 / 2)⟩]),
+   ("the quarters of the spire of the bench have the boxes of their edges",
+     boxesOf (BrepBench.loft.square_spire_on_four_guides.solid ()) == some [⟨(0, -15, 0), (15, 15, 24)⟩,
+       ⟨(-15, 0, 0), (15, 15, 24)⟩, ⟨(-15, -15, 0), (0, 15, 24)⟩, ⟨(-15, -15, 0), (15, 0, 24)⟩]),
+   ("a paraboloid cut where it opens has no box", paraboloidOpen.toOption.any (·.boxes.isEmpty)),
+   ("a quarter of the spire is shown to have an end between both its planes, and not between one",
+     (spireQuarter true).toOption.any (·.bounded) && (spireQuarter false).toOption.any fun s => !s.bounded),
+   ("a plate grown and a spheroid's parallel get the boxes of their boundaries",
+     [plateBoxed, huskBall, huskBoxed].all fun s => s.toOption.any (!·.boxes.isEmpty)),
+   -- The boundary of a turned cubic that closes over its axis has no edge on it, and its face is not measured.
+   ("a spindle, alone, refused as not supported", missing (· matches .lathe ..) (do boxed [← spindle])),
+   ("the cubic of the dome of the bench, alone, refused as not supported",
+     missing (· matches .lathe ..) (do boxed [← domeCubic])),
+   ("the cubic of the dome of the bench below the plane on its top, refused as not supported",
+     missing (· matches .lathe ..) (do boxed ((← domeCubic) :: planeSides [(0, 0, 1, 10)]))),
+   ("a block and a spindle apart from it, refused as not supported",
+     missing (· matches .lathe ..) (do return b 20 20 20 21 21 21 ∪ (← boxed [← spindle]))),
+   ("a turned ellipse through its axis is refused", missing (· matches .spun ..) throughAxis),
+   ("a turned ellipse through its axis united with a block apart from it is refused",
+     missing (· matches .spun ..) (do return b 20 20 20 21 21 21 ∪ (← throughAxis))),
+   -- A zero offset of an elliptic cylinder whose rims are missing, also far from its origin.
+   ("an elliptic cylinder's parallel with no rims is refused",
+     missing (· matches .husk ..) (parallel 0)),
+   ("a slice of the same parallel far from its origin is refused",
+     missing (· matches .husk ..) (parallel 100)),
+   ("the parallel united with a block apart from it is refused",
+     missing (· matches .husk ..) (do return b 20 20 20 21 21 21 ∪ (← parallel 0))),
+   -- Elimination is cut off past a budget, and then the bound is not shown.
+   ("sixteen general half-spaces bound the height, within the budget, and not within a budget of eight",
+     Solid.boundedAbove (at_ 0 0 1) (Solid.halvesOf sixteenPlanes) &&
+       !Solid.boundedAbove (at_ 0 0 1) (Solid.halvesOf sixteenPlanes) 8),
+   ("a cubic wall with sixteen general half-spaces is shown to have an end",
+     (cubicWall (at_ 9 0 0) (at_ 15 0 8) (at_ 12 0 19) (at_ 0 0 24) (at_ 0 1 0) (at_ 1 0 1)).toOption.any fun w =>
+       Solid.endsWithin (w :: sixteenPlanes)),
+   -- These parts have an end, but the test does not show it, so they are refused.
+   ("a double cone between z = 0 and z = 1 is not shown to have an end",
+     refused .unclosed (boxed ((.horn (at_ 0 0 0) (at_ 1 0 0) (at_ 0 1 0) (at_ 0 0 1), false) ::
+       planeSides [(0, 0, -1, 0), (0, 0, 1, 1)]))),
+   ("a parabolic cylinder between three planes is not shown to have an end",
+     refused .unclosed (boxed ((.trough (at_ 0 0 0) (at_ 1 0 0) (at_ 0 0 1), false) ::
+       planeSides [(0, 0, 1, 1), (0, -1, 0, 0), (0, 1, 0, 1)]))),
+   ("a cone that two half-spaces cut off only together is not shown to have an end",
+     refused .unclosed (boxed ((.cone (at_ 0 0 0) (at_ 0 0 1) 1, false) :: planeSides [(1, 0, 1, 1), (-1, 0, 1, 1)])))] ++
+  parallelChecks ++
+  (missedByRadius.map fun (name, s, p) =>
+    (name, (prim [(s, false)] none).holds p && invalidFrame s)) ++
+  (badParallels.map fun (name, s) => (name, invalidFrame s)) ++
+  oneShort.map fun (name, s) => (s!"{name} is not shown to have an end, gets no box, and is refused as without end",
+    s.toOption.any fun s => !Solid.boundedBy s && (boxed s).toOption.any (·.boxes.isEmpty) &&
+      (refusalOf (report (prim s none))).any (·.kind == .unclosed))
 
 /-! ### Notes on parts of a recipe -/
 
@@ -1259,6 +2153,133 @@ def noteChecks : List (String × Bool) :=
    ("an approximate boundary stays approximate under a rounded note",
      rough.any fun s => found s == some .approximate && found (.note roundedNote s) == some .approximate)] ++
   ways.map fun (name, s) => (s!"{name}, rounded, is rounded", marks (.ok s) (.ok (.note roundedNote s)))
+
+/-! ### Marks that operations pass on -/
+
+/-- A block and two linked rings, all disjoint. The tracer checks the rings against each other,
+so the boundary is approximate. It is an approximate input of `markOps`. -/
+def roughBlock : Solid :=
+  b (-1) (-1) (-1) 1 1 1 ∪ ring (at_ 0 0 0) (at_ 0 0 1) 6 1 ∪ ring (at_ 6 0 0) (at_ 0 1 0) 3 1
+
+/-- A block cut by two cylinders that cross and by a plane that meets their crossing at corners that no roots give, so
+that the boundary is approximate. It is an approximate input of `markOps`. -/
+def roughCut : Solid :=
+  block (vec (-4) (-4) (-4)) (vec 4 4 4) ∩ Solid.cylinder (vec 0 0 (-5)) (vec 0 0 5) 2 ∩
+    Solid.cylinder (vec (-5) (ratio 1 2) 0) (vec 5 (ratio 1 2) 0) 3 ∩ halfSpace (vec 1 1 1) (ratio 1 3)
+
+/-- A part of a ring inside a cylinder across its axis. The tracer finds their crossing,
+so the boundary is approximate. It is an approximate input of `markOps`. -/
+def roughPart : Solid :=
+  prim [(.torus (at_ 0 0 0) (at_ 0 0 1) 4 1, false), (.cyl (at_ 4 0 0) (at_ 0 1 0) 2, false)]
+    (some ⟨(-5, -5, -1), (5, 5, 1)⟩)
+
+/-- The sides of two elliptic cylinders that cross at right angles, half axes 5000 and 4000 about the z-axis and 3000
+and 6000 about the x-axis, inside a cube of planes at 100000. Floating point traces their crossing, so the boundary
+of all the sides is approximate, while that of the planes alone is exact. It is an approximate input of `markChecks`.
+The box `boxed` takes from that boundary ends at about x = 4999.963, short of the point (4999.99, 0, 0) of the part. -/
+def crossedTubes : List (Surf × Bool) :=
+  [(.tube (vec 0 0 0) (vec 5000 0 0) (vec 0 4000 0), false), (.tube (vec 0 0 0) (vec 0 3000 0) (vec 0 0 6000), false),
+   (.plane (vec 1 0 0) 100000, false), (.plane (vec (-1) 0 0) 100000, false),
+   (.plane (vec 0 1 0) 100000, false), (.plane (vec 0 (-1) 0) 100000, false),
+   (.plane (vec 0 0 1) 100000, false), (.plane (vec 0 0 (-1)) 100000, false)]
+
+/-- Whether `s` is a recipe that its own notes mark `approximate` (`Solid.exactness`), with a boundary, and a report
+where it has one, marked so. -/
+def markedRough (s : Res Solid) : Bool := match s with
+  | .ok s => s.exactness == .approximate && (Brep.make s).toOption.any (·.exactness == .approximate) &&
+    s.report.toOption.all (·.exactness == .approximate)
+  | .error _ => false
+
+/-- Whether `s` is a recipe with no mark below `exact` in it, and with a report marked `exact`. -/
+def markedExact (s : Res Solid) : Bool := match s with
+  | .ok s => s.exactness == .exact && s.report.toOption.any (·.exactness == .exact)
+  | .error _ => false
+
+/-- Operations that read the boundary of what they are given, each with an input whose boundary is approximate and one
+whose boundary is exact. What each makes from the first must be marked approximate (`markedRough`), and what it makes
+from the second exact (`markedExact`). -/
+def markOps : List (String × Solid × Solid × (Solid → Res Solid)) :=
+  let cube := block (vec (-1) (-1) (-1)) (vec 1 1 1)
+  let edge := fun (p : P3) => p.z == 1 && p.y == 1
+  let walls := fun (s : Surf) => match s with | .plane n _ => n.z.isZero | _ => false
+  let top := facing (vec 0 0 1) 1
+  let lift : Surf → Res (Option Surf) := fun t =>
+    pure (some (if (t.same (.plane (vec 0 0 1) 1)).isSome then .plane (vec 0 0 1) (ratio 3 2) else t))
+  [("chamfered", roughBlock, cube, (·.bevelled edge (fun _ => false) (.two (ratio 1 4) (ratio 1 4)))),
+   ("chamfered by a bevel that grows", roughBlock, cube,
+     (·.bevelledTo edge (fun _ => false) fun p => .two (ratio 1 4 + p.x * ratio 1 16) (ratio 1 4))),
+   ("blended", roughBlock, cube, (·.blended edge (fun _ => false) (.two (ratio 1 4) (ratio 1 4)) (ratio 1 2))),
+   ("filleted", roughBlock, cube, (·.filleted edge (ratio 1 4))),
+   ("eased", roughBlock, cube, (·.eased edge fun p => ratio 1 8 + p.x * ratio 1 32)),
+   ("rounded", roughBlock, cube, (·.rounded fun p => if edge p then some (ratio 1 4) else none)),
+   ("drafted", roughBlock, cube, (·.drafted walls (vec 0 0 1) 0 (ratio 4 5) (ratio 3 5))),
+   ("grown", roughBlock, cube, (·.grown (ratio 1 4))),
+   ("shrunk", roughBlock, cube, (·.shrunk (ratio 1 4))),
+   ("hollowed", roughBlock, cube, (·.hollowed (ratio 1 4) top)),
+   ("wrapped", roughBlock, cube, (·.wrapped (ratio 1 4) top)),
+   ("thickened as a sheet", roughBlock, cube, fun s => ({ of := s } : Sheet).thickened (ratio 1 4) 0),
+   ("with its top moved, where it has one", roughCut, cube, (·.edited lift)),
+   ("offset with sharp edges", roughPart, cube, (·.sharply (ratio (-1) 4) fun _ => false)),
+   ("shelled", roughPart, cube, (·.shell (ratio 1 4) fun _ => false)),
+   ("united with a block it meets, apart from what only touches", ring (vec 0 0 0) (vec 0 0 1) 4 1, cube, fun s => do
+     let l ← unite [s, block (vec 3 (-1) (-1)) (vec 5 1 1), block (vec 6 (-1) (-1)) (vec 7 1 1)] false
+     return unions l)]
+
+/-- The marks of recipes that say how exact they are themselves, with `Solid.withMark`, and of operations that keep
+them. -/
+def markChecks : List (String × Bool) :=
+  let cube := block (vec 0 0 0) (vec 1 1 1)
+  let mark := fun (s : Res Solid) => (s.bind report).toOption.map (·.exactness)
+  let rounded := cube.withMark .rounded
+  let (c, z) := (vec 5 0 0, vec 0 0 1)
+  [("a block marked rounded is rounded", mark (.ok rounded) == some .rounded),
+   ("and has the volume of the bare block", (rounded.report.toOption.map (·.volume.toString)) ==
+     (cube.report.toOption.map (·.volume.toString))),
+   ("a block marked exact is the block", reprStr (cube.withMark .exact) == reprStr cube),
+   ("a rounded block marked exact stays rounded", mark (.ok (rounded.withMark .exact)) == some .rounded),
+   ("a rounded block marked approximate is approximate",
+     mark (.ok (rounded.withMark .approximate)) == some .approximate),
+   ("a rounded block marked rounded again gets no second note", reprStr (rounded.withMark .rounded) == reprStr rounded),
+   ("a rounded block and an exact one, united, are rounded",
+     mark (.ok (rounded ∪ block (vec 2 0 0) (vec 3 1 1))) == some .rounded),
+   ("a block marked rounded, turned whole about a line beside it, is rounded",
+     mark (spin rounded c z) == some .rounded),
+   ("a block turned by an angle of 20° is rounded", mark (cube.turnedBy (Angle.ofDegrees 20)) == some .rounded),
+   ("and by one of 30° exact", mark (cube.turnedBy (Angle.ofDegrees 30)) == some .exact),
+   ("a ring's sector to 350° is rounded, and to 345° exact",
+     mark (.ok ((ring (vec 0 0 0) z 10 2).sectorBy (Angle.ofDegrees 350))) == some .rounded &&
+       mark (.ok ((ring (vec 0 0 0) z 10 2).sectorBy (Angle.ofDegrees 345))) == some .exact),
+   ("a block swept from 20° to 30° about a line beside it is rounded",
+     mark (cube.turnBy c z (Angle.ofDegrees 20) (Angle.ofDegrees 30)) == some .rounded),
+   ("and from 30° to 20° rounded, and from 30° to 45° exact",
+     mark (cube.turnBy c z (Angle.ofDegrees 30) (Angle.ofDegrees 20)) == some .rounded &&
+       mark (cube.turnBy c z (Angle.ofDegrees 30) (Angle.ofDegrees 45)) == some .exact),
+   ("a block with its sides drafted by 20° is rounded, and by 30° exact",
+     [(20, Exactness.rounded), (30, .exact)].all fun (a, m) =>
+       mark (cube.draftedBy (fun s => match s with | .plane n _ => n.z.isZero | _ => false) z 0 (Angle.ofDegrees a))
+         == some m),
+   ("a block with an edge chamfered at 20° is rounded, and at 45° exact",
+     [(20, Exactness.rounded), (45, .exact)].all fun (a, m) =>
+       mark (cube.bevelled (fun p => p.z == 1 && p.y == 1) (fun _ => false)
+         (.angled (ratio 1 4) (Angle.ofDegrees a))) == some m),
+   ("and so with a bevel that grows",
+     [(20, Exactness.rounded), (45, .exact)].all fun (a, m) =>
+       mark (cube.bevelledTo (fun p => p.z == 1 && p.y == 1) (fun _ => false)
+         fun _ => .angled (ratio 1 4) (Angle.ofDegrees a)) == some m),
+   ("and with a blend",
+     [(20, Exactness.rounded), (45, .exact)].all fun (a, m) =>
+       mark (cube.blended (fun p => p.z == 1 && p.y == 1) (fun _ => false)
+         (.angled (ratio 1 4) (Angle.ofDegrees a)) (ratio 1 2)) == some m),
+   ("crossing elliptic cylinders, boxed, are approximate, and so is their tip past x = 4999.97",
+     markedRough (boxed crossedTubes) &&
+       markedRough (do return (← boxed crossedTubes) ∩ halfSpace (vec (-1) 0 0) (ratio (-499997) 100))),
+   ("their planes alone, boxed, are exact", markedExact (boxed (planarSides crossedTubes))),
+   ("parts edited from an approximate boundary given to it are approximate",
+     [false, true].all fun all => markedRough do
+       let b ← Brep.make roughBlock
+       Solid.edited.editedBy b (fun t => pure (match t with | .torus .. => none | t => some t)) all []),
+   ("an approximate sheet thickened by nothing is approximate",
+     markedRough (({ of := roughBlock } : Sheet).thickened 0 0))]
 
 /-! ### Tags of faces and edges -/
 
@@ -1581,6 +2602,35 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED {name}"
   say s!"{exactnessChecks.length} solids and {angleChecks.length} angles checked for how exact they are{← took}"
+  for (name, ok) in sheetChecks ++ patchChecks ++ saddleChecks ++ saddleCutChecks do
+    if !ok then
+      failed := failed + 1
+      say s!"FAILED {name}"
+  say s!"{sheetChecks.length + patchChecks.length} checks of hyperboloids of two sheets and {saddleChecks.length + saddleCutChecks.length} of saddles{← took}"
+  for (name, s, want) in sheetExports do
+    match s.step name with
+    | .error e =>
+      failed := failed + 1
+      say s!"FAILED {name}: {e.why}"
+    | .ok text =>
+      IO.FS.writeFile s!"{dir}/sheet-{name}.step" text
+      let solids := solidCount text
+      if solids != want then
+        failed := failed + 1
+        say s!"FAILED {name}: {solids} bodies, not {want}"
+  say s!"{sheetExports.length} STEP exports of hyperboloids{← took}"
+  for (name, s, want) in cavityExports do
+    match s.step name with
+    | .error e =>
+      failed := failed + 1
+      say s!"FAILED {name}: {e.why}"
+    | .ok text =>
+      IO.FS.writeFile s!"{dir}/cavity-{name}.step" text
+      let counts := cavityCounts text
+      if counts != some want then
+        failed := failed + 1
+        say s!"FAILED {name}: faces and cavities {repr counts}, expected {repr want}"
+  say s!"{cavityExports.length} STEP exports with cavities{← took}"
   for (name, s, want) in handChecks do
     let wrong := match s.bind report with
       | .ok r => if (r.volume - want).isZero then none else some s!"{r.volume}, not {want}"
@@ -1618,11 +2668,11 @@ def main (args : List String) : IO UInt32 := do
       say s!"FAILED two skew bars are between {lo.floor} and {hi.ceil}"
   | none => failed := failed + 1; say "FAILED two skew bars are in no box"
   say s!"{handChecks.length} volumes worked out by hand, {refusals.length + reasons.length} refusals{← took}"
-  for (name, ok) in kindChecks do
+  for (name, ok) in kindChecks ++ boxChecks do
     if !ok then
       failed := failed + 1
       say s!"FAILED {name}"
-  say s!"{kindChecks.length} refusals told apart by their kinds{← took}"
+  say s!"{kindChecks.length} refusals told apart by their kinds, {boxChecks.length} checks of boxes{← took}"
   -- Each recipe is measured three times, so the recipes are measured side by side.
   let noted := notedRecipes.map fun (name, s) => (name, Task.spawn fun _ =>
     let bare := s.bind report
@@ -1636,6 +2686,22 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED {name}"
   say s!"{noted.length} recipes with notes on them, {noteChecks.length} checks of notes{← took}"
+  -- Each operation is run on both its inputs side by side.
+  let marked := markOps.map fun (name, rough, exact, f) =>
+    (name, Task.spawn fun _ => (markedRough (f rough), markedExact (f exact)))
+  for (name, ok) in marked do
+    let (rough, exact) := ok.get
+    if !rough then
+      failed := failed + 1
+      say s!"FAILED {name}, from an approximate boundary: not marked approximate"
+    if !exact then
+      failed := failed + 1
+      say s!"FAILED {name}, from an exact boundary: not marked exact"
+  for (name, ok) in markChecks do
+    if !ok then
+      failed := failed + 1
+      say s!"FAILED {name}"
+  say s!"{marked.length} operations that read a boundary, {markChecks.length} checks of marks{← took}"
   let ops := (taggedOps ++ editedThen).map fun (name, s, f) => (name, Task.spawn fun _ => sameBare (f s.bare) (f s))
   for (name, ok) in ops do
     if !ok.get then

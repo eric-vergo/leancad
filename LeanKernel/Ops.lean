@@ -12,7 +12,8 @@ In this file we define the operations a user of the kernel builds solids with.
 * `Solid.block`, `Solid.ball`, `Solid.cylinder`, `Solid.frustum`, `Solid.ring`: primitive solids.
 * `Solid.extrude`, `Solid.revolve`: solids from outlines of straight edges.
 * `Solid.extrudePath`, `Solid.revolvePath`: solids from outlines with arcs and rational parabolas.
-* `Solid.hull`: the convex hull of some points.
+* `Solid.solidly`: whether some four of some points are not in one plane.
+* `Solid.hull`: the convex hull of some points that span a solid.
 * `Solid.sharply`, `Solid.shell`: offsets and shells.
 * `Solid.chamferAll`: the chamfers of a convex polyhedral solid.
 
@@ -45,10 +46,11 @@ def sinCos (x : Rat) : Rat × Rat :=
       go n (k + 1) t' acc
   go 60 0 1 (0, 0)
 
-/-- `rooted a` is the cosine and sine of the angle `a`, in degrees, where they can be written with square roots.
-Such angles are the whole multiples of 3°, which are multiples of 30° and 45° minus a multiple of 36°, and such angles
-halved any number of times. Each halving takes the square roots of the doubled angle's cosine, with the signs of the
-quarter turn that the angle is in. -/
+/-- `rooted a` is the cosine and sine of the angle `a`, in degrees, where `a` is a whole multiple of 3° or such an
+angle halved any number of times, written with square roots, and `none` for any other angle. A whole multiple of 3° is
+a sum of multiples of 30° and 45° less a multiple of 36°. Each halving takes the square roots of $(1 + c)/2$ and
+$(1 - c)/2$, where $c$ is the cosine of the doubled angle, with the signs of the quarter turn that the angle is in. Some
+other angles have a cosine and sine written with square roots too, such as 360°/17, but `rooted` gives none for them. -/
 def rooted (a : Rat) : Option (Surd × Surd) :=
   let turned := fun (x y : Surd × Surd) => (x.1 * y.1 - x.2 * y.2, x.1 * y.2 + x.2 * y.1)
   let times := fun (n : Nat) (x : Surd × Surd) => n.repeat (turned x) (1, 0)
@@ -71,10 +73,13 @@ def rooted (a : Rat) : Option (Surd × Surd) :=
   let halves := a.den.log2
   if a.den = 2 ^ halves then go halves a else none
 
-/-- `degrees a` is the angle `a`, in degrees, as its cosine and sine. They are exact where they can be written with
-square roots. Any other angle is known only by its decimals, so it becomes the simplest rotation with rational cosine
-and sine within 10⁻¹⁶ of them. The angle of a slope or of an integer triangle, such as $\arccos(4/5)$, then comes out
-exact. -/
+/-- `degrees a` is the angle `a`, in degrees, as its cosine and sine. They are exact where `rooted` gives them, for a
+whole multiple of 3° or such an angle halved any number of times. Any other angle is known only by its decimals, so it
+becomes the simplest rotation with rational cosine and sine within 10⁻¹⁶ of them. The angle of a slope or of an integer
+triangle, such as $\arccos(4/5)$, then comes out exact.
+
+What is made from these numbers does not carry the rounding: a recipe that takes them is marked by nothing. An
+`Angle` from `Angle.ofDegrees` carries it, and `Solid.withMark` marks a recipe that takes them. -/
 def degrees (a : Rat) : Surd × Surd :=
   let quarters := (a / 90).floor
   let rest := a - 90 * quarters
@@ -88,19 +93,38 @@ def degrees (a : Rat) : Surd × Surd :=
   match quarters % 4 with
   | 0 => (c, s) | 1 => (-s, c) | 2 => (-c, -s) | _ => (s, -c)
 
-/-- `degreesExactness a` is how exact `degrees a` is: `exact` where square roots express the angle, as for a multiple
-of 3° or one halved any number of times, and `rounded` for any other angle, which `degrees` replaces by a nearby one. -/
+/-- `degreesExactness a` is how exact `degrees a` is: `exact` where `rooted` gives the angle's cosine and sine, for a
+whole multiple of 3° or one halved any number of times, and `rounded` for any other angle, which `degrees` replaces by
+a nearby one. -/
 def degreesExactness (a : Rat) : Exactness :=
   if (rooted (a - 90 * (a / 90).floor)).isSome then .exact else .rounded
 
 /-- `acosDeg c` is the angle, in degrees, whose cosine is `c`, to about thirty places. The cosine `c` lies between -1
-and 1. Applied to this angle, `degrees` gives the cosine back exactly if the sine is rational too. -/
+and 1. Applied to this angle, `degrees` gives the cosine back exactly if the sine is rational too. What is made from
+this number does not carry its rounding (`Solid.withMark`). -/
 def acosDeg (c : Rat) : Rat :=
   let x := (List.range 8).foldl (init := (3 / 2 : Rat)) fun x _ =>
     let (s, d) := sinCos x; let y := x + (d - c) / s; mkRat (y * (10 ^ 40 : Nat)).floor (10 ^ 40)
   x * 360 / (Iv.pi.lo + Iv.pi.hi)
 
+/-- `tanDeg a` is the tangent of the angle `a`, in degrees, from `degrees a`, so it is rounded where that is. What is
+made from this number does not carry the rounding (`Solid.withMark`). -/
 def tanDeg (a : Rat) : Surd := let (c, s) := degrees a; s / c
+
+/-- An `Angle` is an angle given by its cosine `cos` and sine `sin`, with how exact they are. An operation that takes
+an `Angle` marks what it makes no more exact than the angle (`Solid.withMark`). -/
+structure Angle where
+  /-- The cosine of the angle. -/
+  cos : Surd
+  /-- The sine of the angle. -/
+  sin : Surd
+  /-- How exact `cos` and `sin` are: `rounded` where they are those of an angle near the one meant. -/
+  mark : Exactness := .exact
+
+/-- `Angle.ofDegrees a` is the angle `a`, in degrees, as `degrees a` gives it, marked as `degreesExactness a` says. -/
+def Angle.ofDegrees (a : Rat) : Angle :=
+  let (cos, sin) := degrees a
+  { cos, sin, mark := degreesExactness a }
 
 def up (x : Surd) : Rat := (Iv.ofSurd x).hi
 
@@ -140,8 +164,10 @@ def cylinder (p q : P3) (r : Surd) : Solid :=
 /-- `frustum p q r s` is the truncated cone from `p`, with radius `r`, to `q`, with radius `s`. -/
 def frustum (p q : P3) (r s : Surd) : Solid :=
   if r == s then cylinder p q r else
+  let given : List Refusal.Operand := [.point p, .point q, .number r, .number s]
   let (p, q, r, s) := if r.lt s then (q, p, s, r) else (p, q, r, s)
-  if s.sign < 0 || (q - p).isZero then refused ⟨.invalid, "a cone with a radius below nothing, or no length", [.point p, .point q, .number r, .number s]⟩ else
+  if s.sign < 0 || (q - p).isZero then
+    refused ⟨.invalid, "a cone with a radius below nothing, or no length", given⟩ else
   let a := q - p
   let tip := p + a.smul (r / (r - s))
   prim [(.cone tip (-a) ((r - s) * (r - s) / a.dot a), false), (.plane a (a.dot q), false),
@@ -426,7 +452,8 @@ def Leg.conic : P2 × Surd → P2 × Surd → P2 × Surd → Res Leg
     let v : P2 := (p.1 - b.1, p.2 - b.2)
     let d : P2 := (p.1 - a.1, p.2 - a.2)
     let turn := u.1 * v.2 - u.2 * v.1
-    if !(wa.sign > 0 && wb.sign > 0 && wp.sign > 0) then refuse .invalid "a pole's weight that is not above zero"
+    if !(wa.sign > 0 && wb.sign > 0 && wp.sign > 0) then
+      refuse .invalid "a pole's weight that is not above zero" [.number wa, .number wb, .number wp]
     else if turn.isZero && (dot u v).sign ≥ 0 then return .to p
     else if !turn.isZero && dot u u == dot v v && 4 * (wb * wb) * dot u u == wa * wp * dot d d then
       -- The centre lies on both lines perpendicular to the curve at its ends.
@@ -893,8 +920,22 @@ def rounding (l : List (P2 × Surd)) : Res (P2 × List Leg) := do
   | Leg.to s :: rest => return (s, rest ++ [Leg.to s])
   | _ => refuse .invalid "an outline of nothing"
 
-/-- `hull points` is the convex hull of `points`, which are not all in one plane. -/
+/-- `solidly l` holds when some four of the points in `l` are not coplanar. -/
+def solidly : List P3 → Bool
+  | [] => false
+  | p :: l => match l.find? (· != p) with
+    | none => false
+    | some q => match l.find? fun r => !((q - p).cross (r - p) == vec 0 0 0) with
+      | none => false
+      | some r => l.any fun s => !((q - p).dot ((r - p).cross (s - p))).isZero
+
+/-- `hull points` is the convex hull of `points`. Points that span no solid, that is fewer than four points or
+points all in one plane, so that no four of them are out of one plane (`solidly`), are refused as `invalid`, about
+the points as given. -/
 def hull (points : List P3) : Solid :=
+  if !solidly points then
+    refused ⟨.invalid, "a hull of points that span no solid: fewer than four, or all in one plane",
+      points.map .point⟩ else
   -- We remove duplicates by syntactic comparison. A pair of copies of one point spans no plane, however each is written.
   let points := points.foldl (fun acc p => if acc.any (fun q => decide (q = p)) then acc else p :: acc) ([] : List P3)
   let planes := (Brep.pairs points).flatMap fun (p, q) => points.filterMap fun r =>
@@ -910,7 +951,10 @@ def hull (points : List P3) : Solid :=
 def corners (a b : P3) : List P3 :=
   [a.x, b.x].flatMap fun x => [a.y, b.y].flatMap fun y => [a.z, b.z].map fun z => vec x y z
 
-/-- `slidHull points d` is the volume swept by a convex solid with vertices `points` as it translates by `d`. -/
+/-- `slidHull points d` is the volume swept by a convex solid with vertices `points` as it translates by `d`: the hull
+of the points and of the points moved by `d`. It is refused as `hull` refuses these points together, about the points
+and the points moved: where they span no solid, that is where the points span no plane, or span a plane that `d` is
+parallel to. -/
 def slidHull (points : List P3) (d : P3) : Solid := hull (points ++ points.map (· + d))
 
 /-! ### Placing -/
@@ -921,6 +965,10 @@ def upright (s : Solid) : Res Solid := s.placed (vec 0 0 0) (vec 1 0 0) (vec 0 0
 /-- `s.turned cos sin` is the solid `s` rotated about the z axis by the angle with cosine `cos` and sine `sin`. -/
 def turned (s : Solid) (cos sin : Surd) : Res Solid :=
   s.placed (vec 0 0 0) (vec cos sin 0) (vec (-sin) cos 0) (vec 0 0 1)
+
+/-- `s.turnedBy a` is the solid `s` rotated about the z axis by the angle `a`, no more exact than `a`. -/
+def turnedBy (s : Solid) (a : Angle) : Res Solid := do
+  return (← s.turned a.cos a.sin).withMark a.mark
 
 /-! ### Offset faces -/
 
@@ -987,9 +1035,13 @@ def Surf.out (s : Surf) (t : Surd) : Res (Option Surf) := do
     return some (← Surf.huskOut c u v w long 0 t)
 
 /-- `b.extent` is a box containing everything the boundary `b` bounds, where one can be determined. It contains the
-edges, and those faces that may extend past their edges. A planar face, or one on a cylinder, a cone or a slope round
-an ellipse, is swept by straight lines from edge to edge, or to the cone's apex. A round along an ellipse is swept by
-quarter circles that go from edge to edge the way neither passes. -/
+edges, and those faces that may extend past their edges. A planar face, or one on a cylinder or a cone, is swept by
+straight lines from edge to edge, or to the cone's apex. A face on a slope round an ellipse is too where it ends above
+and below; one that runs up to the ridge where the slope's lines meet can reach past its edges, and is not measured. A
+round along an ellipse lies no further from the ellipse than the width of the ball that rolls along it, so it gets the
+box of the ellipse grown by that width. This holds where every face ends at its edges: the boundary of a part without
+end can have faces that go on past them, and a box that misses most of the part, so `Solid.boxed` asks its sides to
+show an end first. -/
 def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
   let edges ← b.edges.mapM fun e => match e.ends, e.curve with
     | some _, .line .. => some ((e.corners.map Box.point).foldl Box.join (Box.point (e.corners.headD (vec 0 0 0))))
@@ -998,7 +1050,8 @@ def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
     | _, g => g.box?
   let used := b.edges.flatMap fun e => e.uses.map (·.surf)
   let faces ← (b.surfs.zipIdx.filter fun (_, i) => used.contains i || b.whole.any (·.1 = i)).mapM fun (s, i) => match s with
-    | .plane .. | .cyl .. | .tube .. | .trough .. | .wall .. | .eave .. | .bead .. => some []
+    | .plane .. | .cyl .. | .tube .. | .trough .. | .wall .. | .eave .. => some []
+    | .bead c u w a _ => some [(Curve.roundBox c u w).grow (Iv.sqrtOfSquare (.ofSurd (a.dot a))).hi]
     | .plate c u w s => some [Surf.huskBox c u w false s]
     | .cone c _ _ | .horn c _ _ _ => some [Box.point c]
     | .husk c u v w long s => some (if v.isZero then [] else [Surf.huskBox c u w long s])
@@ -1030,23 +1083,44 @@ def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
     | _ => none
   joinBoxes (edges ++ faces.flatten)
 
-/-- `boxed sides` is a part bounded by the surfaces `sides`, with its bounding box computed from its own boundary. -/
+/-- `planarSides sides` is the sides among `sides` that lie on planes, in their order. -/
+def planarSides (sides : List (Surf × Bool)) : List (Surf × Bool) :=
+  sides.filter fun (s, _) => match s with | .plane .. => true | _ => false
+
+/-- `boxed sides` is a part bounded by the surfaces `sides`. An improper surface is refused, even where
+the planes alone would give a box. Where the sides are shown to give it an end
+(`Solid.boundedBy`), it gets a bounding box computed from its own boundary, or, where that boundary is not
+built alone, the box of its planes where they bound it by themselves. Otherwise it gets none: the box of the boundary
+of a part without end can miss most of it, as the outside of a ball has the ball's box. Such a part is an ordinary part
+with no box, which `Brep.make` measures where the rest of its recipe gives it an end and refuses otherwise.
+The result is no more exact than the boundaries built for the box, of the planar sides (`planarSides`) and of all
+the sides (`Solid.withMark`). A box from an approximate boundary can miss some of the part. -/
 def boxed (sides : List (Surf × Bool)) : Res Solid := do
+  if let some why := (prim sides none).no then throwThe Refusal why
+  if !boundedBy sides then return prim sides none
   -- Its planar sides alone may bound it. That gives a box to search for the other surfaces' intersections in.
-  let flat := sides.filter fun (s, _) => match s with | .plane .. => true | _ => false
-  let outer := (Brep.make (prim flat none)).toOption.bind Brep.extent
-  if flat.length = sides.length && outer.isSome then return prim sides outer
-  return prim sides ((← Brep.make (prim sides outer)).extent.or outer)
+  let flat := planarSides sides
+  let planes := (Brep.makeUnbounded (prim flat none)).toOption
+  let outer := planes.bind Brep.extent
+  let mark := (planes.map (·.exactness)).getD .exact
+  if flat.length = sides.length && outer.isSome then return (prim sides outer).withMark mark
+  -- A boundary that is not built alone may still be built in a recipe that cuts the part, where it is checked again.
+  match Brep.makeUnbounded (prim sides outer) with
+  | .ok b => return (prim sides (b.extent.or outer)).withMark (mark.min b.exactness)
+  | .error _ => return (prim sides outer).withMark mark
 
 /-- `s.sharply t still` is the recipe `s` with each face offset outward by `t`, and the offset faces extended until
 they meet so that edges stay sharp. The surfaces for which `still` holds do not move. For intersections and
 differences of balls, half-spaces and the like, it is the solid of every point at least `-t` inside. A union is
-refused, since its parts would each be offset separately. -/
+refused, since its parts would each be offset separately. Where the boundary of a part decides which of its sides
+bound a face, the part offset is no more exact than that boundary (`Solid.withMark`). -/
 def sharply (t : Surd) (still : Surf → Bool) : Solid → Res Solid
   | prim sides box => do
     let empty := prim [(.plane (vec 0 0 1) 0, false), (.plane (vec 0 0 (-1)) (-1), false)] (some ⟨(0, 0, 0), (0, 0, 0)⟩)
-    -- A side that bounds no face of the part does not affect it, but would if it were offset, so we leave it out.
-    let faces := (Brep.make (prim sides box)).toOption.map fun b =>
+    -- A side that bounds no face of the part does not affect it, but would if it were offset, so we leave it out. The
+    -- part's boundary decides that, so what is made is no more exact than it.
+    let found := (Brep.makeUnbounded (prim sides box)).toOption
+    let faces := found.map fun b =>
       ((b.edges.flatMap fun e => e.uses.map (·.surf)) ++ b.whole.map (·.1)).filterMap (b.surfs[·]?)
     let sides : List (Surf × Bool) := match faces with
       | some (f :: l) => sides.filter fun ((s, _) : Surf × Bool) => (f :: l).any fun t => (t.same s).isSome
@@ -1056,10 +1130,11 @@ def sharply (t : Surd) (still : Surf → Bool) : Solid → Res Solid
       match ← Surf.out s (if flip then -t else t) with
       | some s => return some (some (s, flip))
       | none => return if flip then some none else none
-    match l.mapM id with
-    | none => return empty
-    -- Offset inward, it stays inside its original box.
-    | some l => if t.sign > 0 && box.isSome then boxed (l.filterMap id) else return prim (l.filterMap id) box
+    let made ← match l.mapM id with
+      | none => pure empty
+      -- Offset inward, it stays inside its original box.
+      | some l => if t.sign > 0 && box.isSome then boxed (l.filterMap id) else pure (prim (l.filterMap id) box)
+    return made.withMark ((found.map (·.exactness)).getD .exact)
   | inter a b => do return inter (← a.sharply t still) (← b.sharply t still)
   | diff a b => do return diff (← a.sharply t still) (← b.sharply (-t) still)
   | union _ _ => refuse .unsupported "a union's faces are not moved one part at a time"
@@ -1082,6 +1157,10 @@ def sector (s : Solid) (cos sin : Surd) : Solid :=
   if sin.isZero && cos.sign > 0 then s else
   if sin.sign < 0 then s \ prim [(.plane (vec 0 1 0) 0, false), (.plane (vec sin (-cos) 0) 0, false)] none else
   s ∩ prim [(.plane (vec 0 (-1) 0) 0, false), (.plane (vec (-sin) cos 0) 0, false)] none
+
+/-- `s.sectorBy a` is the part of the solid `s` from `+x` around to the angle `a`, up to a full turn, no more exact
+than `a`. -/
+def sectorBy (s : Solid) (a : Angle) : Solid := (s.sector a.cos a.sin).withMark a.mark
 
 /-! ### Chamfers, from the solid's own edges -/
 

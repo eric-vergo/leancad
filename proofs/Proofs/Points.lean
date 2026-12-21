@@ -158,8 +158,7 @@ theorem Solid.no_eq_none_of_report {s : Solid} {r : Report} (h : s.report = .ok 
   | none => rfl
   | some why =>
     have : s.report = .error why := by
-      simp [Solid.report, Brep.make, Brep.makeScaled, Solid.no_bare, e, bind, Except.bind, throwThe,
-        MonadExceptOf.throw]
+      simp [Solid.report, Brep.make, Brep.checked, e, bind, Except.bind, throwThe, MonadExceptOf.throw]
     rw [this] at h
     cases h
 

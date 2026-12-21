@@ -30,7 +30,8 @@ def slidEgg (c u v w d : P3) : Res Solid := do
   -- perpendicular to it and to each other, `unit` scales them to unit length, and `out` maps them back to the
   -- ellipsoid.
   let way := vec (d.dot u / u.dot u) (d.dot v / v.dot v) (d.dot w / w.dot w)
-  let some a := [vec 1 0 0, vec 0 1 0, vec 0 0 1].map (way.cross ·) |>.find? (· != vec 0 0 0) | refuse .invalid "a slide by nothing"
+  let some a := [vec 1 0 0, vec 0 1 0, vec 0 0 1].map (way.cross ·) |>.find? (· != vec 0 0 0)
+    | refuse .invalid "a slide by nothing" [.point d]
   let b := way.cross a
   let unit := fun (x : P3) => do return x.smul (1 / (← rootOf "the length of a way square to a slide" (x.dot x)))
   let out := fun (x : P3) => u.smul x.x + v.smul x.y + w.smul x.z
@@ -49,13 +50,17 @@ def slidEgg (c u v w d : P3) : Res Solid := do
   return egg c ∪ egg (c + d) ∪ between
 
 /-- `slid s d` is the region swept by `s` as it translates by `d`, where `s` is a union of convex parts, each a
-polyhedron, an ellipsoid or a ball. -/
+polyhedron, an ellipsoid or a ball. A part bounded by planes alone that is not shown to have an end (`Solid.bounded`)
+is refused as `unclosed`, about its planes. -/
 def slid : Solid → P3 → Res Solid
   | .union s t, d => do return (← slid s d) ∪ (← slid t d)
   | .note n s, d => do return .note n (← slid s d)
   | s, d => do
     if d == vec 0 0 0 then return s
-    if let some sides := flatSides s then return (slidHull (cornersOf sides) d).markedAs s
+    if let some sides := flatSides s then
+      -- Its corners give its hull only where it has an end.
+      unless s.bounded do refuse .unclosed "a solid slid that goes on without end" (s.surfsOf.map .surf)
+      return (slidHull (cornersOf sides) d).markedAs s
     match s with
     | .prim [(.egg c u v w, false)] _ => slidEgg c u v w d
     | .prim [(.sphere c r2, false)] _ =>

@@ -5,7 +5,8 @@ namespace BrepBench.swept.bar_swung_partway_into_ring_sector
 
 /-- A small bar rotated halfway through a ring sector. -/
 def solid (_ : Unit) : Res Solid :=
-  do return ringPart \ (← (block (vec 10 (-0.5) (-0.6)) (vec 11 0.5 0.6)).turn o (vec 0 0 1) (degrees (-140)) (degrees 30))
+  do return ringPart \ (← (block (vec 10 (-0.5) (-0.6)) (vec 11 0.5 0.6)).turnBy o (vec 0 0 1)
+    (Angle.ofDegrees (-140)) (Angle.ofDegrees 30))
 
 def volume (_ : Unit) : Val :=
   let R := √(121.25 : Surd)

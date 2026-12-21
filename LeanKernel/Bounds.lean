@@ -18,7 +18,8 @@ measures computed from the boundary are also checked against them.
 * `LeanKernel.halfShare`: the fraction of a box in a half-space.
 * `LeanKernel.Box.share`: bounds on the fraction of a box inside a surface.
 * `LeanKernel.Solid.bounds`: bounds on the volume of the part of a solid inside a box.
-* `LeanKernel.Solid.volumeBetween`: bounds on the volume of a solid.
+* `LeanKernel.Solid.volumeBetweenUnchecked`, `LeanKernel.Solid.volumeBetween`: bounds on the volume of a solid, the
+  second where the kernel does not refuse its recipe for what it is.
 
 ## Tags
 
@@ -156,11 +157,18 @@ def bounds (fine : Rat) : Nat → Solid → Box → Rat × Rat
         | [x, y] => let u := bounds fine n s x; let v := bounds fine n s y; (u.1 + v.1, u.2 + v.2)
         | _ => (lo, hi)
 
-/-- `s.volumeBetween n` gives lower and upper bounds on the volume of `s`, where its recipe gives a bounding box. Boxes
-are halved until each leaves no more than $2^{-n}$ of the whole undecided. -/
-def volumeBetween (s : Solid) (n : Nat) : Option (Rat × Rat) := do
+/-- `s.volumeBetweenUnchecked n` gives lower and upper bounds on the volume of `s`, where its recipe gives a bounding
+box, whatever the parts and surfaces of `s` are. Boxes are halved until each leaves no more than $2^{-n}$ of the whole
+undecided. -/
+def volumeBetweenUnchecked (s : Solid) (n : Nat) : Option (Rat × Rat) := do
   let b ← s.extent
   if b.lo.1 ≤ b.hi.1 && b.lo.2.1 ≤ b.hi.2.1 && b.lo.2.2 ≤ b.hi.2.2 then some (s.bounds (b.volume / (2 ^ n : Nat)) n b) else none
+
+/-- `s.volumeBetween n` gives lower and upper bounds on the volume of `s` (`volumeBetweenUnchecked`). It gives none
+where a part of `s` is refused or bounded by a surface that is not proper (`Solid.no`), as the report of `s` is
+refused then. -/
+def volumeBetween (s : Solid) (n : Nat) : Option (Rat × Rat) :=
+  if s.no.isSome then none else s.volumeBetweenUnchecked n
 
 end Solid
 end LeanKernel

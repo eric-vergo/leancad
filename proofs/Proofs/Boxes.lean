@@ -108,10 +108,12 @@ def slidHullBoxed : Prop := ∀ (points : List P3) (d : P3), (∀ p ∈ points, 
   Solid.solidly (points ++ points.map (· + d)) = true → (Solid.slidHull points d).Boxed
 
 /-- The part that `Solid.boxed` makes is inside the box it computes, when the part is bounded and every boundary the
-kernel builds for its surfaces is exact. This is a goal: it is not proved. Without the first condition it is false
-(`Refuted.not_boxed_outside`): the box is that of the part's boundary, and a part without end can have a boundary
-with a small box. The second condition is there because the box of a boundary traced in floating point is not known
-to hold that boundary. -/
+kernel builds for its surfaces is exact. This is a goal: it is not proved. The box is that of the part's boundary, and
+a part without end can have a boundary with a small box: `Solid.boxed` gives a box only where the sides pass the
+kernel's test of an end (`Solid.boundedBy_of_boxed`), and a part without a box is inside its boxes, as it has none
+(`Refuted.outside_boxed`). That the test shows the points bounded is proved only for some sides
+(`Spec.boundedPoints`), so the first condition stays. The second is there because the box of a boundary traced in
+floating point is not known to hold that boundary. -/
 def boxedBoxed : Prop := ∀ (sides : List (Surf × Bool)) (s : Solid), (∀ x ∈ sides, x.1.Fit) →
   Solid.boxed sides = .ok s → Bornology.IsBounded s.points →
   (∀ (box : Option Box) (b : Brep), Brep.make (.prim sides box) = .ok b → b.exactness = .exact) → s.Boxed
@@ -631,7 +633,8 @@ theorem hull_below {points : List P3} (fit : ∀ p ∈ points, p.Fit) (hs : Soli
   set planes := (Brep.pairs pts).flatMap fun (p, q) => pts.filterMap fun r => cand p q r with hplanes
   set kept := planes.foldl (fun acc s => if acc.any fun t => t.same s = some false then acc else s :: acc) []
     with hkept
-  have form : Solid.hull points = .prim (kept.map (·, false)) (Solid.joinBoxes (pts.map Box.point)) := rfl
+  have form : Solid.hull points = .prim (kept.map (·, false)) (Solid.joinBoxes (pts.map Box.point)) :=
+    ite_eq_right (by simp [hs])
   rw [form] at hy
   have inside : ∀ t ∈ kept, t.sideAt (V3.at_ y) ≤ 0 := fun t mt => by
     have := hy (t, false) (List.mem_map_of_mem mt)
@@ -747,7 +750,7 @@ theorem Solid.hull_boxed {points : List P3} (fit : ∀ p ∈ points, p.Fit) (hs 
     (Solid.hull points).Boxed := by
   have form : ∃ sides, Solid.hull points = .prim sides (Solid.joinBoxes
       ((points.foldl (fun acc p => if acc.any (fun q => decide (q = p)) then acc else p :: acc)
-        ([] : List P3)).map Box.point)) := ⟨_, rfl⟩
+        ([] : List P3)).map Box.point)) := ⟨_, ite_eq_right (by simp [hs])⟩
   obtain ⟨sides, form⟩ := form
   have H := fun (y : R3) (hy : y ∈ (Solid.hull points).body) => @hull_below points fit hs y hy
   rw [form] at H ⊢

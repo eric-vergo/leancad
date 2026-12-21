@@ -111,7 +111,9 @@ def volumes (merge : Bool) : Res (List String) := do
 
 A part of a recipe can carry a note: `Solid.note n s` is the solid `s` with the note `n` on it, as Lean's
 `Expr.mdata` carries data on a term that the term's meaning ignores. A note (`Note`) has a mark, `mark : Exactness`,
-`exact` unless given, and tags, `tags : List String`, empty unless given. The kernel sets no mark; tags name parts
+`exact` unless given, and tags, `tags : List String`, empty unless given. An operation that reads a boundary or
+takes an `Angle` marks what it makes with `Solid.withMark` (section "Where it is not exact"), and one that builds a
+part from numbers it reads through notes passes their marks on with `Solid.markedAs` (below); tags name parts
 (section "Tags").
 
 ```lean
@@ -142,7 +144,11 @@ def nothing := Solid.note { mark := .rounded } (block (vec 5 5 5) (vec 6 6 6))
   them apart.
 * An operation whose result holds its input, such as a chamfer, a round, a shell, an offset, a draft or a placement,
   keeps the input's notes in it. `edited` and `wrapped` build a new recipe from the boundary of their input alone, and
-  keep none of its marks; they carry its tags as section "Tags" says.
+  keep none of its notes; they carry its tags as section "Tags" says, and are marked no more exact than that boundary,
+  which holds the least mark of the input's recipe.
+* `s.withMark m` is `s` with a note of the mark `m` around it, where that lowers the least mark of `s`, and `s`
+  itself otherwise. It is how a recipe says that it takes a number rounded before it entered, and how an operation
+  marks what it makes from a boundary or an angle; it never removes or replaces a note.
 
 ## Tags
 
@@ -244,9 +250,11 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
 * `rootSum_spec`: the closed form for the area of a spheroid, paraboloid or hyperboloid equals the integral
   $\int \sqrt{a h^2 + b h + c}\,dh$. `ringTo_spec` proves the same for the area of a torus and part of its volume.
   That these areas are given by those integrals is not proved.
-* `hull_holds`, `slidHull_holds`: the solid that `hull` builds contains the convex hull of its points, and the solid
-  that `slidHull` builds contains every position a vertex passes through as it slides. That neither contains more than
-  this is not yet proved.
+* `hull_holds`, `slidHull_holds`: the solid that `hull` builds from points that span a solid (`solidly`) contains
+  the convex hull of its points, and the solid that `slidHull` builds, where the points and the points moved span a
+  solid, contains every position a vertex passes through as it slides. `hull` refuses points that span no solid, and a
+  refused part has no points, so the condition is the one the kernel tests. That neither contains more than this is
+  not yet proved.
 * `same_plane`, `same_sphere`, `same_cyl`, `same_cone`, `same_torus`: when `Surf.same` finds that two such surfaces
   coincide, every point lies on the same side of both, or, for two planes it reports as facing opposite ways, on
   opposite sides.
@@ -385,7 +393,9 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
 * `Val.sign?_spec`: the sign of a measure that the kernel goes by, such as which way a loop runs or which of two loops
   is the larger, is its sign. It is decided by an enclosure that excludes zero, exactly by `Surd.sign` for a number
   times a power of π, or as zero by `Val.isZero`. Where none of these decides it, as for a sum with arc cosines too
-  near zero for the precision of the enclosure, the kernel refuses.
+  near zero for the precision of the enclosure, the kernel refuses. Whether a loop winds about an axis is also decided
+  where its turn, a whole number of revolutions, lies within one revolution of zero (`windsOf`); that the turn is whole
+  is argued, not proved.
 * `side_spec`, `sideIv_spec`: the side of a surface on which the kernel places a point is correct, for every kind of
   surface, and a result for a whole box holds at every point of it.
 * `placed_spec`: after a surface is translated, rotated or scaled, each transformed point lies on the same side as
@@ -434,8 +444,15 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
 * `volumeBetween_spec`: the same bounds hold for the whole solid when its recipe provides a bounding box. That box
   contains the solid if the boxes of its parts contain them (`extent_spec`), which is proved for blocks, balls, cylinders
   and tori. When `kernel` refuses to measure a solid, it prints these bounds as `volume_between` along with the reason.
+  `volumeBetween` gives no bounds for a recipe with a part that is refused or whose surface is not proper
+  (`Solid.no`), as its report is refused for that reason.
 * `Brep.makeWith_fst`, `Brep.makeWith_sound`: from a memo whose every answer is what `curvesOf` gives for its key,
   `makeWith` gives the boundary, or the refusal, that `make` gives, and the memo it returns is such a memo again.
+* `Solid.bounded_of_report`, `Spec.boundedPoints_boxed`, `Spec.boundedPoints_planes`, `Spec.boundedPoints_ofPlanes`:
+  every recipe the kernel reports on passes its test of an end (`Solid.bounded`), and the test is right for a part with
+  a box that holds it, for a part of half-spaces, which it tests by Fourier–Motzkin elimination, and for every recipe
+  of half-spaces, its unions, intersections and differences included. That it is right for every recipe
+  (`Spec.boundedPoints`) is not yet proved.
 * `box_right`, `boxesCommon_right`, `sphere_right`, `cylinder_right`: for these four cases, the volume computed by the
   kernel, evaluated inside the proof checker, equals the Lebesgue measure of the recipe's point set.
 * `points_note`, `holds_note`, `picture_note`, `volumeBetween_note`, `Brep.make_note`, `report_note`: a note changes no
@@ -520,10 +537,11 @@ conic arc against an arc or a conic arc meet at the real roots of one polynomial
 The point where two sides meet is given exactly; where an arc or a conic arc meets something, the point is given where it
 lies at a rational place along the curve it is found on, and otherwise the refusal is about the ends of both instead.
 
-One input is rounded: an angle in degrees that cannot be expressed with square roots. Multiples of 3°, and their
-halves, quarters and so on, are exact. Any other angle, such as 20° or 50°, is replaced by the simplest rotation within
-10⁻¹⁶ whose cosine and sine are both rational (`degrees`). Everything after that is exact for the rounded angle, and the
-formulas in `BrepBench/` use the same rounding.
+One input is rounded: an angle in degrees whose cosine and sine `degrees` does not write with square roots. Whole
+multiples of 3°, and such angles halved any number of times, are exact (`rooted`). Some other angles, such as 360°/17,
+have a cosine and sine written with square roots too, but `degrees` does not find them. Any other angle, such as 20° or
+50°, is replaced by the simplest rotation within 10⁻¹⁶ whose cosine and sine are both rational (`degrees`). Everything
+after that is exact for the rounded angle, and the formulas in `BrepBench/` use the same rounding.
 
 Each report says how its measures were obtained from the recipe (`Report.exactness`, which is `Brep.exactness`). The
 mark is about the closed forms of the volume and the area, and the counts of faces, edges and vertices; decimals
@@ -544,15 +562,38 @@ point where the tangents at its ends meet is a corner of that polygon, so that t
 plane then takes away nothing that the faces keep. Where this is not shown, as where the edge ends inside a bowl, the
 chamfer or round is refused.
 
-A recipe holds exact numbers, and does not record how they were found. `degreesExactness` tells whether `degrees`
-rounds an angle, and `Exactness.min` combines that with a report's mark into `rounded`. The bench lists the cases whose
-recipes take such an angle (`BrepBench.roundedCases`), the test program checks that list against the recipes
-(`BrepBench/angles.lean`), and the `kernel` program prints each case's combined mark as `exactness`
-(`BrepBench.Case.reportOf`).
+A recipe holds exact numbers, and does not record how they were found. An angle given as an `Angle` carries how
+exact it is: `Angle.ofDegrees` marks it `rounded` where `degreesExactness` says that `degrees` rounds it, and the
+operations that take one (`turnedBy`, `sectorBy`, `turnBy`, `draftedBy`, and a chamfer by `Bevel.angled`) mark what
+they make no more exact than the angle. A number rounded before it enters a recipe as a plain coordinate, such as one
+from `degrees`, `tanDeg` or `acosDeg`, is one the kernel cannot follow, and the recipe says so itself with
+`Solid.withMark`. Since a report is no more exact than any mark in its recipe, such a mark can only lower a report's
+mark, never raise it; a mark on a part that turns out not to matter, such as a subtracted part that removes nothing,
+still lowers it.
+
+```lean
+import LeanKernel
+open LeanKernel Solid
+
+-- A block whose corner is at the cosine and sine of 20°, which `degrees` rounds.
+def leaning : Solid :=
+  let (c, s) := degrees 20
+  (block (vec 0 0 0) (vec c s 1)).withMark (degreesExactness 20)
+
+#eval do return toString (← leaning.report).exactness                                -- "rounded"
+#eval do return toString (← (← (block (vec 0 0 0) (vec 1 1 1)).turnedBy (Angle.ofDegrees 30)).report).exactness
+  -- "exact"
+```
+
+Every case of the bench whose recipe takes such an angle reports `rounded` from the kernel alone: the test program finds
+those cases in the recipes (`BrepBench/angles.lean`) and checks each, and the `kernel` program prints the kernel's own
+mark as `exactness`.
 
 An operation that builds its recipe from the boundary of another solid, such as a chamfer, a round, a draft, a shell, an
-offset or an edit of faces, goes by that boundary as found. Where that boundary is approximate, the mark of the result
-does not show it.
+offset, an edit of faces, or `Solid.unite` where it keeps solids apart, goes by that boundary as found, and marks what it
+makes no more exact than each boundary it read (`Solid.withMark`). Where each is exact, what it makes carries no mark
+of its own. A part that `boxed` bounds with a box from an approximate boundary can reach past that box, and it is
+marked so.
 
 ### The floating-point tracer and the tested path
 
@@ -684,7 +725,7 @@ about, where the kernel has that at hand. The kinds are:
 * `undecided`: a sign, a winding or a placement that neither exact numbers nor enclosures decide.
 * `noRoot`: a number that square roots do not give, such as the root of a number below zero.
 * `digits`: digits that an enclosure does not determine, where a STEP file needs them.
-* `unclosed`: a boundary that does not close, or a solid that goes on without end.
+* `unclosed`: a boundary that does not close, or a solid that goes on without end or is not shown to have one.
 * `unclassified`: any other. `throw` with a sentence alone gives this kind; `refuse` gives one of the others.
 
 What a refusal is about are surfaces, numbers, points and measures, where the kernel has them at hand:
@@ -695,7 +736,10 @@ What a refusal is about are surfaces, numbers, points and measures, where the ke
 * the surface that a curve was to meet;
 * the values given to a shape or an operation that refuses them, such as the corners of a block or the ends and radius
   of a cylinder;
-* a surface of the recipe that is not proper, as it is in the recipe.
+* a surface of the recipe that is not proper, as it is in the recipe;
+* the surfaces of the parts of a recipe that are not shown to have an end, and the planes of a part without end that
+  is slid or turned;
+* the ends of the edge of a bevel that would take nothing away.
 
 Other refusals are about nothing. A refusal while the boundary is built gives the surfaces as the kernel holds them, at
 the solid's own size: each is the same surface as one of the recipe's (`Surf.same`), though not always in the same
@@ -708,6 +752,8 @@ Read the sentence of a refusal `r` as `r.why`, or `toString r`, and compare sent
 refusal is not compared with a sentence. In `Res`, `throw` takes a sentence, and `try … catch` gives its handler
 the sentence alone, so a refusal caught that way and thrown again is `unclassified`. Pass a refusal on whole with
 `throwThe Refusal`, and catch it with `tryCatchThe Refusal`.
+
+The kernel refuses:
 
 * A number whose enclosure is not tight enough for the digits it is written with: 17 places in a STEP file and 20 in a
   report. Reports are recomputed at higher precision first.
@@ -739,6 +785,50 @@ the sentence alone, so a refusal caught that way and thrown again is `unclassifi
   axis does not pass (`Conic.proper`), such as one centred on the axis, which the surface's polynomial only touches, one
   of no points, or a line given twice; and an ellipsoid whose semi-axes are not perpendicular. Both are surfaces whose
   numbers are not those of a surface of their kind.
+* A parallel of a spheroid with skew semi-axes, unequal equatorial radii, or the wrong indication of which
+  radius is longer. A parallel of an elliptic cylinder needs perpendicular semi-axes with the longer one first.
+  Either parallel can move inward only as far as the smallest radius of curvature, the square of the shorter
+  radius divided by the longer. Equal radii and a zero offset are allowed. A plate also needs perpendicular
+  semi-axes with the longer first, allowing equality, and its offset must be positive. The refusal is `invalid`,
+  about the surface, even for a part with a box supplied. `boxed` checks the surfaces before giving any box.
 * The face of a turned conic that reaches its axis, such as a conic arc turned from the axis back to it, is not
-  measured.
+  measured. Nor is a turned cubic or a parallel of an elliptic cylinder with no edges on it. The kernel refuses
+  such a surface as `unsupported` unless it can exclude it from the boundary in each region where it can matter.
+* A hull of points that span no solid: fewer than four points, or points all in one plane (`solidly`). `slidHull`
+  refuses the points and the points moved when together they span no solid, as when the points lie on one line, or in
+  one plane that the move is parallel to; `loft` refuses sections that together span no solid, such as two in one
+  plane. The refusal is `invalid`, about the points that the hull was given.
+* A recipe that is not shown to have an end: one that the kernel's test of an end (`Solid.bounded`) does not pass.
+  The refusal is `unclosed`, about the surfaces of the parts it finds no end for. A part with a box counts as having
+  one. Of a part without a box the test reads the sides (`Solid.boundedBy`):
+  * the inside of a ball, an ellipsoid, a torus, a quadric that closes, an ellipse turned about an axis, the points
+    near a flat elliptical plate, or a surface at a distance from an ellipsoid whose semi-axes span space;
+  * the inside of a cone, a cubic cylinder or a turned cubic that half-spaces cut off (`Solid.endsWithin`, whose
+    docstring gives the reason for each);
+  * a saddle, where half-spaces bound the two coordinates it is drawn over, and its height on its other side;
+  * sides that bound the part along the axis of one of them (`Solid.boundedAlong`): a cylinder along it, circular or
+    elliptic, or a surface at a distance from an elliptic one, cut both ways along it by half-spaces, by the outside of
+    a cone or a quadric about it, or by a turned conic about it; or a cone, a quadric or a turned conic about it that
+    keeps the part near its axis where the height along it is bounded, cut both ways by half-spaces across the axis,
+    or on one side by itself, as a cone is at its apex and a paraboloid at its tip;
+  * two such cylinders along axes that are not parallel;
+  * half-spaces, by Fourier–Motzkin elimination, which decides exactly whether they bound a region, so a part of
+    planes alone that the test refuses has no end.
+
+  Other surfaces (horns, troughs, eaves, beads), and sides that bound a part only together in other ways, such as a
+  paraboloid cut by a plane aslant or a cone that two half-spaces cut off only together, are not read, so a part
+  without a box that only they bound is refused although it has an end: so are a double cone between two planes and a
+  parabolic cylinder between three planes. A union has an end where
+  both its parts do, an intersection where either part does or their sides together give one, and a difference where
+  what it takes from does. Half-spaces that no point is in all of have an end, and so does the union of no solids: both
+  are measured as nothing. `Brep.make` refuses such a recipe, and so `report`, `unite`, STEP files and each
+  operation that reads a recipe's boundary; the parts the kernel builds for itself within an operation are built
+  without the test (`Brep.makeUnbounded`). `boxed` gives a part the box of its boundary only where its sides pass the
+  test, since the boundary of a part without end can have a small box: the outside of a ball has the ball's. A part
+  that does not pass gets no box, so a recipe with it is measured where the rest of the recipe gives it an end, as the
+  outside of a ball cut by a block is, and refused otherwise.
+* A part of planes without end slid (`slid`), turned whole (`spin`) or turned part of the way (`turn`), as
+  `unclosed`, about its planes. A flat part, such as a square, is turned as a solid part is: it sweeps a solid.
+* No bounds on the volume (`volumeBetween`) of a recipe with a part that is refused or whose surface is not proper
+  (`Solid.no`), and no picture (`picture`) of it, with the same reason; and no picture of a recipe without end.
 
