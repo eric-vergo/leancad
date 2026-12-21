@@ -385,7 +385,7 @@ def linesOf (sides : List (Surf × Bool)) : List P3 :=
   sides.filterMap fun (s, flip) => if flip then none else match s with
     | .cyl _ a _ => some a
     | .tube _ u w => some (u.cross w)
-    | .husk _ u v w _ _ => if v.isZero then some (u.cross w) else none
+    | .husk _ u v w _ _ => if v.isZero && !(u.cross w).isZero then some (u.cross w) else none
     | _ => none
 
 /-- How a side bounds the points it keeps along a direction `a`: their height, `a · x`, and their distance from a line
@@ -406,8 +406,8 @@ structure Along where
 
 /-- `Along.of a (s, flip)` is how the inside of the surface `s`, or its outside where `flip` holds, bounds the points it
 keeps along the direction `a` (`Along`). A surface other than a plane is read only where its own axis `b` is
-parallel to `a`: its height `h` along `b` is then the height along `a` times a number and plus another, and its
-distance `ρ` from its axis is a distance from a line along `a`.
+parallel to `a` and neither is zero. Its height `h` along `b` is then the height along `a` times a number and plus
+another, and its distance `ρ` from its axis is a distance from a line along `a`.
 
 * A half-space bounds the height from above where its normal leans along `a`, and from below where it leans against
   it; wherever the distance is bounded, and whatever it is where the normal is parallel to `a`.
@@ -427,7 +427,7 @@ distance `ρ` from its axis is a distance from a line along `a`.
 Other surfaces are not read. -/
 def Along.of (a : P3) : Surf × Bool → Along
   | (s, flip) =>
-    let par := fun (b : P3) => (b.cross a).isZero
+    let par := fun (b : P3) => !a.isZero && !b.isZero && (b.cross a).isZero
     -- What bounds the height along `b` from above bounds the height along `a` from below where `b` points against it.
     let turned := fun (b : P3) (r : Along) =>
       if (b.dot a).sign < 0 then

@@ -367,6 +367,9 @@ def paraboloid (down : Bool := false) : Surf := .quad (at_ 0 0 0) (at_ 0 0 (if d
 /-- A part with no box bounded by the surface `s` and the plane `n · x ≤ d`. -/
 def cutOnce (s : Surf) (n : P3) (d : Surd) : Solid := prim [(s, false), (.plane n d, false)] none
 
+/-- A parallel with collinear semi-axes. It gives no bound along either of the directions across them. -/
+def collinearHusk : Surf := .husk (at_ 0 0 0) (at_ 2 0 0) (at_ 0 0 0) (at_ 1 0 0) false 1
+
 /-- The turned parabola `ρ² + ρ ≤ z`. -/
 def turnedParabola : Surf := .spun (at_ 0 0 0) (at_ 0 0 1) ⟨1, 0, 0, 1, -1, 0⟩
 
@@ -792,6 +795,12 @@ def refusals : List (String × Res Solid) :=
    ("a paraboloid cut on the side where it opens", .ok (cutOnce paraboloid (at_ 0 0 (-1)) (-1))),
    ("a paraboloid about an axis pointing down, cut on the side where it opens",
      .ok (cutOnce (paraboloid true) (at_ 0 0 1) 1)),
+   ("a parallel with collinear axes between two planes outside a cylinder",
+     .ok (prim [(collinearHusk, false), (.plane (at_ 0 0 1) 1, false), (.plane (at_ 0 0 (-1)) 1, false),
+       (.cyl (at_ 0 0 0) (at_ 0 0 1) 1, true)] none)),
+   ("a parallel with collinear axes inside a cylinder and outside a hyperboloid across it",
+     .ok (prim [(collinearHusk, false), (.cyl (at_ 0 0 0) (at_ 0 1 0) 1, false),
+       (.quad (at_ 0 0 0) (at_ 0 0 1) 1 0 1, true)] none)),
    ("a hyperboloid of one sheet cut on one side",
      .ok (cutOnce (.quad (at_ 0 0 0) (at_ 0 0 1) 1 0 1) (at_ 0 0 1) 1)),
    ("a cone cut on the side where it opens",
@@ -1100,6 +1109,10 @@ def kindChecks : List (String × Bool) :=
      about "a paraboloid cut on the side where it opens" [paraboloid, .plane (at_ 0 0 (-1)) (-1)] &&
      about "a paraboloid about an axis pointing down, cut on the side where it opens"
        [paraboloid true, .plane (at_ 0 0 1) 1] &&
+     about "a parallel with collinear axes between two planes outside a cylinder"
+       [collinearHusk, .plane (at_ 0 0 1) 1, .plane (at_ 0 0 (-1)) 1, .cyl (at_ 0 0 0) (at_ 0 0 1) 1] &&
+     about "a parallel with collinear axes inside a cylinder and outside a hyperboloid across it"
+       [collinearHusk, .cyl (at_ 0 0 0) (at_ 0 1 0) 1, .quad (at_ 0 0 0) (at_ 0 0 1) 1 0 1] &&
      about "a hyperboloid of one sheet cut on one side" [.quad (at_ 0 0 0) (at_ 0 0 1) 1 0 1, .plane (at_ 0 0 1) 1] &&
      about "a cone cut on the side where it opens" [.cone (at_ 0 0 0) (at_ 0 0 1) 1, .plane (at_ 0 0 (-1)) (-1)] &&
      about "a turned parabola cut on the side where it opens" [turnedParabola, .plane (at_ 0 0 (-1)) (-2)] &&
