@@ -424,6 +424,46 @@ def sheetChecks : List (String × Bool) :=
    ("separate shells for caps and bands on both sheets",
      separate (both ∪ quadric (-1) 0 1 3 4 ∪ quadric (-1) 0 1 (-4) (-3)) 4)]
 
+/-- Above or below `z = x y` over the unit square, with the opposite plane at `h` or `-h`. -/
+def unitSaddle (flip : Bool) (h : Surd) : Solid :=
+  let (x, y, z) := (vec 1 0 0, vec 0 1 0, vec 0 0 1)
+  prim [(.saddle (vec 0 0 0) x y z, flip), (.plane x 1, false), (.plane (-x) 0, false),
+    (.plane y 1, false), (.plane (-y) 0, false), (.plane (if flip then z else -z) h, false)] none
+
+/-- Both sides of a saddle have the same graph area. The integral of `x y` is `1/4` over the unit
+square and `1/8` over the quarter disc in it. -/
+def saddleChecks : List (String × Bool) :=
+  let o := vec 0 0 0
+  let (x, y, z) := (vec 1 0 0, vec 0 1 0, vec 0 0 1)
+  let n := fun (x : Rat) => Val.ofSurd (Surd.ofRat x)
+  let above := unitSaddle true 2
+  let below := unitSaddle false 2
+  let graph := (above.report.toOption.bind (·.area)).getD 0 - 8
+  let check := fun (s : Res Solid) (volume area : Val) => (s.bind report).toOption.any fun r =>
+    r.exactness == .exact && (r.volume - volume).isZero && r.area.any (fun a => (a - area).isZero)
+  let box := b 0 0 (-2) 1 1 2
+  let cut := fun (u v w : P3) (flip : Bool) => box ∩ prim [(.saddle o u v w, flip)] none
+  let drum := fun (a : P3) (flip : Bool) =>
+    (Solid.cylinder (a.smul (-2)) (a.smul 2) 1).sector 0 1 ∩ prim [(.saddle o x y z, flip)] none
+  -- The curved graph over the quarter disc has area `π (2 √2 - 1) / 6`. The plane has area
+  -- `π/4`, the two radial faces have area 4 and the cylinder has area `π ± 1/2`.
+  let round := (n (13 / 12) + n (1 / 3) * Val.ofSurd (Surd.sqrtRat 2)) * Val.pi
+  [("above the saddle to three ceilings", [1, 2, 3].all fun (h : Rat) =>
+     check (.ok (unitSaddle true (Surd.ofRat h))) (n (h - 1 / 4)) (graph + n (4 * h))),
+   ("under the saddle", check (.ok below) (n (9 / 4)) (graph + 10)),
+   ("the saddle cuts the whole block", (do
+     let a ← (cut x y z true).report.toOption
+     let b ← (cut x y z false).report.toOption
+     let t ← box.report.toOption
+     return (a.volume - n (7 / 4)).isZero && (a.volume + b.volume - t.volume).isZero).getD false),
+   ("the same saddle with two axes reversed", check (.ok (cut (-x) y (-z) false)) (n (7 / 4)) (graph + 8)),
+   ("the same saddle with its parameters exchanged", check (.ok (cut y x z true)) (n (7 / 4)) (graph + 8)),
+   ("the same saddle with a longer first axis", check (.ok (cut (x.smul 2) y (z.smul 2) true)) (n (7 / 4)) (graph + 8)),
+   ("the part above the saddle moved and doubled", check ((above.moved (vec 3 4 5)).bind (·.scaled 2)) 14 (4 * (graph + 8))),
+   ("a quarter drum cut by a saddle", [z, -z].all fun a =>
+     check (.ok (drum a true)) (n (1 / 2) * Val.pi - n (1 / 8)) (round + n (7 / 2)) &&
+     check (.ok (drum a false)) (n (1 / 2) * Val.pi + n (1 / 8)) (round + n (9 / 2)))]
+
 /-- Volumes worked out by hand. -/
 def handChecks : List (String × Res Solid × Val) :=
   let leaning : Solid := prim [(.cyl (vec 0 0 0) (vec 0 0 1) 9, false), (.plane (vec (-1) 0 (-1)) 10, false), (.plane (vec (-1) 0 1) 0, false)]
@@ -1651,11 +1691,11 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED {name}"
   say s!"{exactnessChecks.length} solids and {angleChecks.length} angles checked for how exact they are{← took}"
-  for (name, ok) in sheetChecks do
+  for (name, ok) in sheetChecks ++ saddleChecks do
     if !ok then
       failed := failed + 1
       say s!"FAILED {name}"
-  say s!"{sheetChecks.length} checks of hyperboloids of two sheets{← took}"
+  say s!"{sheetChecks.length} checks of hyperboloids of two sheets and {saddleChecks.length} of saddles{← took}"
   for (name, s, want) in handChecks do
     let wrong := match s.bind report with
       | .ok r => if (r.volume - want).isZero then none else some s!"{r.volume}, not {want}"
