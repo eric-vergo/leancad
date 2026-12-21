@@ -1594,7 +1594,10 @@ axis would give a box missing it. The test of the frame has to come first. -/
 def missedByRadius : List (String × Surf × P3) :=
   let (o, x, y, z) := (at_ 0 0 0, at_ 1 0 0, at_ 0 1 0, at_ 0 0 1)
   [("unequal equatorial radii", .husk o x (at_ 0 2 0) z false 1, at_ 0 3 0),
-   ("the longest axis marked short", .husk o x y (at_ 0 0 2) false (1/2), vec 0 0 (7/4))]
+   ("the longest axis marked short", .husk o x y (at_ 0 0 2) false (1/2), vec 0 0 (7/4)),
+   ("skew plate axes", .plate o (at_ 2 0 0) (at_ 1 1 0) (1/2), at_ 2 (-4) 0),
+   ("skew plate axes of equal length", .plate o x (vec (4/5) (3/5) 0) 1, at_ 0 3 0),
+   ("the shorter plate axis first", .plate o x (at_ 0 2 0) (1/2), vec 0 (7/4) 0)]
 
 /-- Each row breaks a condition on the frame or the offset. -/
 def badParallels : List (String × Surf) :=
@@ -1609,7 +1612,9 @@ def badParallels : List (String × Surf) :=
    ("a flat spheroid moved in too far", .husk o (at_ 2 0 0) (at_ 0 2 0) z false (-1/3)),
    ("a cylinder measured from the shorter axis", .husk o (at_ 2 0 0) o y true 1),
    ("a cylinder with the shorter axis first", .husk o x o (at_ 0 2 0) true 1),
-   ("a cylinder moved in too far", .husk o (at_ 2 0 0) o y false (-1/3))]
+   ("a cylinder moved in too far", .husk o (at_ 2 0 0) o y false (-1/3)),
+   ("a plate of zero thickness", .plate o x y 0),
+   ("a plate of negative thickness", .plate o x y (-1))]
 
 /-- A point known to be in a parallel is inside its computed box. Check both measures,
 including for a translated or reflected frame, with and without a supplied box. -/
@@ -1643,6 +1648,14 @@ def parallelChecks : List (String × Bool) :=
      measuredParallel (.husk m (at_ 0 0 2) (at_ 0 2 0) (at_ 2 0 0) true (-1/2)) (m + x)
        (n (4/3) * π) (4 * π)),
    ("a ball moved in to its centre", measuredParallel (.husk o x y z false (-1)) o 0 0),
+   ("a translated disc with its normal reversed, grown by one",
+     measuredParallel (.plate m (at_ 0 0 (-2)) (at_ 0 2 0) (1/2)) (m + x)
+       (n (28/3) * π + 2 * π * π) (12 * π + 4 * π * π)),
+   -- A half turn of the ellipse has length the integral of √(25 - 21 cos² θ).
+   ("a tilted plate of semi-axes five and two grown by one",
+     (Val.swing .one (-21) 0 25 (-1) 1).toOption.any fun l =>
+       measuredParallel (.plate m (at_ 3 0 4) (at_ 0 (-2) 0) (1/5)) (m + at_ 3 0 4)
+         (n (64/3) * π + π * l) (24 * π + 2 * π * l)),
    ("an elliptic cylinder of height one and semi-axes two and one grown sideways by two",
      let s := boxed ((.husk o (at_ 2 0 0) o y false 1, false) :: planeSides [(0, 0, -1, 0), (0, 0, 1, 1)])
      (Val.swing .one (-3) 0 4 (-1) 1).toOption.any fun l =>

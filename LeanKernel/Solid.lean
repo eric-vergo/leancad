@@ -62,7 +62,8 @@ def Surf.varies (s : Surf) : Bool :=
 constant. Its vectors are not zero and span what they are said to, the semi-axes of an ellipsoid are perpendicular, its
 radii and the slope of a cone are positive, and its polynomial varies (`Surf.varies`). For a parallel of a spheroid
 or elliptic cylinder the semi-axes are perpendicular, the longest one is indicated, and the offset reaches at most
-as far in as the normals first meet. A turned conic's conic is proper
+as far in as the normals first meet. A plate has perpendicular semi-axes, the longer first, and a positive
+offset. A turned conic's conic is proper
 (`Conic.proper`): it has a point off the axis where its polynomial is zero and its gradient is not. A turned cubic is
 tested no further than its vectors, so its zero set can still be empty, a line, or a surface its polynomial only
 touches. Every surface of a solid that the kernel accepts is proper (`Solid.no`). -/
@@ -89,7 +90,7 @@ def Surf.proper (s : Surf) : Bool :=
       ellipse far short && (s * far.dot far + short.dot short).sign ≥ 0 &&
         (if v.isZero then (u.dot u - w.dot w).sign ≥ 0
          else (u.dot v).isZero && (v.dot w).isZero && (u.dot u - v.dot v).isZero)
-    | .plate _ u w s => spans u w && pos s
+    | .plate _ u w s => ellipse u w && pos s
     | .eave _ u w a | .bead _ u w a _ => spans u w && !a.isZero
     | .spun _ a q => !a.isZero && q.proper
     | .lathe _ a _ v w _ => !a.isZero && !(v.1 * w.2 - v.2 * w.1).isZero) && s.varies
