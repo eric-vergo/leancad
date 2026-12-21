@@ -426,6 +426,8 @@ def oneShort : List (String × Res (List (Surf × Bool))) :=
      return (← wall) :: planeSides [(-1, 0, 0, 0), (0, 0, -1, 0), (0, 0, 1, 24)]),
    ("a cubic wall cut across its profile and one way along its axis", do
      return (← wall) :: planeSides [(-1, 0, 0, 0), (0, 0, -1, 0), (0, 0, 1, 24), (0, -1, 0, 0)]),
+   ("a cubic wall cut across its profile and the other way along its axis", do
+     return (← wall) :: planeSides [(-1, 0, 0, 0), (0, 0, -1, 0), (0, 0, 1, 24), (0, 1, 0, 0)]),
    ("a turned cubic that grows away from its axis", .ok [(grows, false)]),
    ("a turned cubic that grows with its height, alone", .ok [(horn, false)]),
    ("a turned cubic that grows with its height, above z = 1", .ok ((horn, false) :: planeSides [(0, 0, -1, -1)]))]
@@ -439,6 +441,36 @@ def domeCubic : Res (Surf × Bool) := turnedCubic (9, 0) (12, 4) (9, 10) (0, 10)
 def plateBoxed : Res Solid := boxed [(.plate (at_ 0 0 0) (at_ 2 0 0) (at_ 0 2 0) (1 / 2), false)]
 def huskBall : Res Solid := boxed [(.husk (at_ 0 0 0) (at_ 1 0 0) (at_ 0 1 0) (at_ 0 0 1) false (1 / 2), false)]
 def huskBoxed : Res Solid := boxed [(.husk (at_ 0 0 0) (at_ 2 0 0) (at_ 0 2 0) (at_ 0 0 1) false (1 / 2), false)]
+
+/-- A part of each kind of side that the test of an end reads as closing it, by itself or with half-spaces alone, as
+`boxed` makes it, with its volume. Each is measured alone, and united with a block apart from it. -/
+def closingParts : List (String × Res Solid × Val) :=
+  let n := fun (x : Rat) => Val.ofSurd (Surd.ofRat x)
+  let π := Val.pi
+  [("the unit ball", ballBoxed, n (4 / 3) * π),
+   ("an ellipsoid of semi-axes 1, 2 and 3",
+     boxed [(.egg (at_ 0 0 0) (at_ 1 0 0) (at_ 0 2 0) (at_ 0 0 3), false)], n 8 * π),
+   ("a ring of radii 3 and 1", boxed [(.torus (at_ 0 0 0) (at_ 0 0 1) 3 1, false)], n 6 * π * π),
+   ("a quadric that closes, of semi-axes 1, 1 and 2", boxed [(.quad (at_ 0 0 0) (at_ 0 0 1) 1 0 (-1 / 4), false)],
+     n (8 / 3) * π),
+   ("a circle 3 from its axis, turned", boxed [(.spun (at_ 0 0 0) (at_ 0 0 1) ⟨1, 0, 1, -6, 0, 8⟩, false)],
+     n 6 * π * π),
+   ("a cylinder with both ends", drumBoxed, π),
+   ("an elliptic cylinder with both ends",
+     boxed ((.tube (at_ 0 0 0) (at_ 2 0 0) (at_ 0 1 0), false) :: planeSides [(0, 0, -1, 0), (0, 0, 1, 1)]), n 2 * π),
+   ("a cone below z = 1", coneBoxed, n (1 / 3) * π),
+   ("a saddle above a unit square",
+     boxed ((.saddle (at_ 0 0 0) (at_ 1 0 0) (at_ 0 1 0) (at_ 0 0 1), false) ::
+       planeSides [(1, 0, 0, 1), (-1, 0, 0, 0), (0, 1, 0, 1), (0, -1, 0, 0), (0, 0, -1, 0)]), n (1 / 4)),
+   ("a spindle cut at its middle", do boxed ((← spindle) :: planeSides [(0, 0, -1, -5)]), n (585 / 14) * π),
+   ("a paraboloid below z = 1", paraboloidBoxed, n (1 / 2) * π),
+   ("the spire of the bench, of cubic walls cut off", BrepBench.loft.square_spire_on_four_guides.solid (),
+     n (329832 / 35)),
+   ("the dome of the bench, a turned cubic cut off", do
+     boxed ((← turnedCubic (9, 0) (12, 4) (9, 10) (0, 10) (at_ 0 0 0) (at_ 0 0 1) (at_ 0 0 5)) ::
+       planeSides [(0, 0, -1, 0)]), n (27459 / 35) * π),
+   ("a plate of radius 2 grown by 1", plateBoxed, n (28 / 3) * π + n 2 * π * π),
+   ("the unit ball grown by a half as a spheroid's parallel", huskBall, n (9 / 2) * π)]
 
 /-- Sixteen half-spaces `n · x ≤ 100` in general directions, which bound a region. -/
 def sixteenPlanes : List (Surf × Bool) :=
@@ -756,9 +788,6 @@ def handChecks : List (String × Res Solid × Val) :=
    ("the outside of a ball cut by a block", do return (← outsideBall) ∩ b (-2) (-2) (-2) 2 2 2, n 64 - n (4 / 3) * π),
    -- Parts that `boxed` gives a box keep their values.
    ("the unit cube of six half-spaces, boxed", cubeBoxed, n 1),
-   ("the unit ball, boxed", ballBoxed, n (4 / 3) * π),
-   ("a cylinder with both ends, boxed", drumBoxed, π),
-   ("a cone below z = 1, boxed", coneBoxed, n (1 / 3) * π),
    -- Parts where half-spaces cut off a cone, a quadric, a cubic cylinder or a turned cubic have an end without a box.
    ("a cone below z = 1, in a part with no box",
      .ok (prim [(.cone (at_ 0 0 0) (at_ 0 0 1) 1, false), (.plane (at_ 0 0 1) 1, false)] none), n (1 / 3) * π),
@@ -771,20 +800,21 @@ def handChecks : List (String × Res Solid × Val) :=
      .ok (prim [(.quad (at_ 0 0 0) (at_ 0 0 1) 0 1 0, false), (.plane (at_ 0 0 1) 4, false)] none), n 8 * π),
    ("the spire of the bench, in parts with no box", spireBare, n (329832 / 35)),
    ("the dome of the bench, in a part with no box", domeBare false, n (27459 / 35) * π),
-   -- Quadrics that open, cut across their axis, have an end. `edited` and `boxed` give them no box.
+   -- Quadrics that open, cut across their axis, have an end.
    ("a paraboloid with its top moved down, edited", (quadric 0 1 0 0 2).edited (moveTop 1), n (1 / 2) * π),
    ("a hyperboloid with its top moved down, edited", (quadric 1 0 1 (-1) 1).edited (moveTop 0), n (4 / 3) * π),
-   ("a paraboloid below z = 1, boxed", paraboloidBoxed, n (1 / 2) * π),
-   -- A plate and a spheroid's parallel close by themselves. By Steiner's formula, the solid within `r` of a convex one
-   -- is `V + S r + M r² + 4/3 π r³`.
-   ("a plate of radius 2 grown by 1, boxed", plateBoxed, n (28 / 3) * π + n 2 * π * π),
+   -- A spheroid's parallel closes by itself. By Steiner's formula, the solid within `r` of a convex one is
+   -- `V + S r + M r² + 4/3 π r³`.
    ("the unit ball grown by a half as a spheroid's parallel, with a box given",
      .ok (prim [(.husk (at_ 0 0 0) (at_ 1 0 0) (at_ 0 1 0) (at_ 0 0 1) false (1 / 2), false)]
        (some ⟨(-2, -2, -2), (2, 2, 2)⟩)),
      n (9 / 2) * π),
-   ("the unit ball grown by a half as a spheroid's parallel, boxed", huskBall, n (9 / 2) * π),
    ("a spheroid of semi-axes 2, 2 and 1 grown by 1, boxed", huskBoxed,
-     n (50 / 3) * π + n (8 / 9) * Val.ofSurd (root 3) * π * π + n (4 / 3) * Val.ofSurd (root 3) * π * Val.acosh 2)]
+     n (50 / 3) * π + n (8 / 9) * Val.ofSurd (root 3) * π * π +
+       n (4 / 3) * Val.ofSurd (root 3) * π * Val.acosh 2)] ++
+  closingParts.flatMap fun (name, s, v) =>
+    [(name ++ ", boxed", s, v),
+     (name ++ ", united with a block apart from it", do return b 20 20 20 21 21 21 ∪ (← s), n 1 + v)]
 
 /-! ### How exact the measures are -/
 
@@ -1317,6 +1347,12 @@ def boxChecks : List (String × Bool) :=
   let w : Rat := 1 + 1 / 2 ^ 100
   let boxesOf := fun (s : Res Solid) => s.toOption.map Solid.boxes
   let refused := fun (k : Refusal.Kind) (s : Res Solid) => (refusalOf (s.bind report)).any (·.kind == k)
+  let missing := fun (side : Surf → Bool) (s : Res Solid) =>
+    (refusalOf (s.bind report)).any fun r => r.kind == .unsupported && r.surfs.length == 1 && r.surfs.all side
+  let throughAxis := boxed [(.spun (at_ 0 0 0) (at_ 0 0 1) ⟨1, 0, 1, -1, 0, -1⟩, false)]
+  let parallel := fun (z : Int) =>
+    boxed ((.husk (at_ 0 0 0) (at_ 2 0 0) (at_ 0 0 0) (at_ 0 1 0) true 1, false) ::
+      planeSides [(0, 0, 2, 2 * z + 1), (0, 0, -2, 1 - 2 * z)])
   [("the unit cube of six half-spaces has the box [0, 1]³", boxesOf cubeBoxed == some [⟨(0, 0, 0), (1, 1, 1)⟩]),
    ("the unit ball has the box [-1, 1]³", boxesOf ballBoxed == some [⟨(-w, -w, -w), (w, w, w)⟩]),
    ("a cylinder with both ends has the box [-1, 1]² × [0, 1]", boxesOf drumBoxed == some [⟨(-w, -w, 0), (w, w, 1)⟩]),
@@ -1333,12 +1369,23 @@ def boxChecks : List (String × Bool) :=
    ("a plate grown and a spheroid's parallel get the boxes of their boundaries",
      [plateBoxed, huskBall, huskBoxed].all fun s => s.toOption.any (!·.boxes.isEmpty)),
    -- The boundary of a turned cubic that closes over its axis has no edge on it, and its face is not measured.
-   ("a spindle, alone, refused as not supported", refused .unsupported (do boxed [← spindle])),
-   ("the cubic of the dome of the bench, alone, refused as not supported", refused .unsupported (do boxed [← domeCubic])),
+   ("a spindle, alone, refused as not supported", missing (· matches .lathe ..) (do boxed [← spindle])),
+   ("the cubic of the dome of the bench, alone, refused as not supported",
+     missing (· matches .lathe ..) (do boxed [← domeCubic])),
    ("the cubic of the dome of the bench below the plane on its top, refused as not supported",
-     refused .unsupported (do boxed ((← domeCubic) :: planeSides [(0, 0, 1, 10)]))),
+     missing (· matches .lathe ..) (do boxed ((← domeCubic) :: planeSides [(0, 0, 1, 10)]))),
    ("a block and a spindle apart from it, refused as not supported",
-     refused .unsupported (do return b 20 20 20 21 21 21 ∪ (← boxed [← spindle]))),
+     missing (· matches .lathe ..) (do return b 20 20 20 21 21 21 ∪ (← boxed [← spindle]))),
+   ("a turned ellipse through its axis is refused", missing (· matches .spun ..) throughAxis),
+   ("a turned ellipse through its axis united with a block apart from it is refused",
+     missing (· matches .spun ..) (do return b 20 20 20 21 21 21 ∪ (← throughAxis))),
+   -- A parallel of an elliptic cylinder whose rims are missing, also far from its origin.
+   ("an elliptic cylinder's parallel with no rims is refused",
+     missing (· matches .husk ..) (parallel 0)),
+   ("a slice of the same parallel far from its origin is refused",
+     missing (· matches .husk ..) (parallel 100)),
+   ("the parallel united with a block apart from it is refused",
+     missing (· matches .husk ..) (do return b 20 20 20 21 21 21 ∪ (← parallel 0))),
    -- Elimination is cut off past a budget, and then the bound is not shown.
    ("sixteen general half-spaces bound the height, within the budget, and not within a budget of eight",
      Solid.boundedAbove (at_ 0 0 1) (Solid.halvesOf sixteenPlanes) &&

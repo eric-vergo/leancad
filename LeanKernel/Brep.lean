@@ -724,8 +724,16 @@ def pairs {α : Type} : List α → List (α × α)
   | x :: rest => rest.map (x, ·) ++ pairs rest
 
 /-- A face with no edges is a whole surface, such as a sphere or torus, and one point of it decides it.
-`wholeAt surfs rule i s` is whether the surface `s`, numbered `i`, is such a face, and if so, which way it faces. -/
-def wholeAt (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) : Res (Option Bool) := do
+`wholeAt surfs rule i s places` is whether the surface `s`, numbered `i`, is such a face, and if so, which way it
+faces. The surface can matter only in `places`. A turned cubic or conic can close on its axis, and a parallel of
+an elliptic cylinder can lack its rims. Omit such a surface only if the recipe cannot use it anywhere in its places.
+A sample outside a cut cannot decide this. -/
+def wholeAt (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) (places : List Place := [⟨none, []⟩]) :
+    Res (Option Bool) := do
+  let unsupported := fun (why : String) => do
+    if places.all fun p => p.flat || p.box.any (apart surfs rule [s] [s] p.planes 4096) then
+      return (none : Option Bool)
+    refuse .unsupported why [.surf s]
   let points ← match s with
     | .sphere c r2 => do
       -- We take circles in three directions, since one may lie along another surface.
@@ -744,7 +752,7 @@ def wholeAt (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) : Res (Option
       let up := u.cross w
       pure [c + up.smul (s * (← rootOf "a plate's half axis" (u.dot u / up.dot up)))]
     | .husk c u v w long s => do
-      if v.isZero then return none
+      if v.isZero then return ← unsupported "an elliptic cylinder's parallel with no edges is not measured"
       -- We sample it around its middle.
       let r := (← rootOf "a spheroid's radius" (u.dot u)) + s * (← rootOf "a spheroid's half axis" (if long then w.dot w else u.dot u))
       let g ← Curve.mkCircle c w (r * r)
@@ -757,24 +765,7 @@ def wholeAt (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) : Res (Option
         pure ((spots 2).map fun (x, y) => g.point (.turn x y))
     | .spun c a q => do
       if q.crossesAxis then
-        -- A face that reaches the axis can close over it with no edges. We sample it on lines through a point where
-        -- it meets the axis, `(0, h)`, each of which meets it once more.
-        let .circle _ _ u w _ ← Curve.mkCircle c a 1 | return none
-        let h ← if q.yy.isZero then pure (-(q.o / q.y)) else do
-          let r ← rootOf "where a turned conic meets its axis" (q.y * q.y - 4 * q.yy * q.o)
-          pure ((r - q.y) / (2 * q.yy))
-        let slopes : List Rat := [0, 1, -1, 2, -2, 1/2, -1/2, 3, -3, 1/3, -1/3]
-        let points := slopes.filterMap fun m =>
-          let m := Surd.ofRat m
-          let den := q.xx + q.xy * m + q.yy * m * m
-          let rho := -((q.xy * h + q.x) + (2 * q.yy * h + q.y) * m) / den
-          if den.isZero || rho.sign ≤ 0 then none else
-            some (c + a.smul (h + m * rho) + (u.smul (3 / 5) + w.smul (4 / 5)).smul rho)
-        match points.findSome? fun p => faceAt rule surfs.length i fun j => ((surfs[j]?).map fun t => told (t.side p)).join with
-        -- A surface with no edges is all on the boundary or none of it.
-        | some none => return none
-        | some (some _) => refuse .unsupported "a turned conic's face that reaches its axis is not measured" [.surf s]
-        | none => if points.isEmpty then return none else throw s!"no clear point found on a {s.kind}"
+        return ← unsupported "a turned conic's face that reaches its axis is not measured"
       -- Only a revolved ellipse has no edges otherwise. We sample it around its profile.
       if (4 * q.xx * q.yy - q.xy * q.xy).sign ≤ 0 then pure [] else
         let .circle _ _ u w _ ← Curve.mkCircle c a 1 | return none
@@ -783,20 +774,7 @@ def wholeAt (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) : Res (Option
           let d := g.point (.turn x y) - c
           let rho := d.dot u
           if rho.sign > 0 then some (c + (d - u.smul rho) + (u.smul (3 / 5) + w.smul (4 / 5)).smul rho) else none)
-    | .lathe c a o v w b => do
-      -- A turned cubic with no edges closes over its axis, where its cubic runs from the axis back to it, or goes on
-      -- without end. Its face is not measured: where a point of it decides that it is one, it is refused. We take
-      -- points of its profile off the axis, where the parameter `t` of `o + t² v + (t³ + b t) w` is one of a few.
-      let .circle _ _ u e _ ← Curve.mkCircle c a 1 | return none
-      let ts : List Rat := [0, 1 / 2, -1 / 2, 1, -1, 1 / 4, -1 / 4, 2, -2, 1 / 8, -1 / 8, 4, -4, 1 / 16, -1 / 16, 8, -8]
-      let points := ts.filterMap fun t =>
-        let t := Surd.ofRat t
-        let rho := o.1 + t * t * v.1 + (t * t * t + b * t) * w.1
-        let h := o.2 + t * t * v.2 + (t * t * t + b * t) * w.2
-        if rho.sign ≤ 0 then none else some (c + a.smul h + (u.smul (3 / 5) + e.smul (4 / 5)).smul rho)
-      match points.findSome? fun p => faceAt rule surfs.length i fun j => ((surfs[j]?).map fun t => told (t.side p)).join with
-      | some none => return none
-      | _ => refuse .unsupported "a turned cubic's face with no edges is not measured" [.surf s]
+    | .lathe .. => return ← unsupported "a turned cubic's face with no edges is not measured"
     | _ => pure []
   match points.findSome? fun p =>
     faceAt rule surfs.length i fun j => ((surfs[j]?).map fun t => told (t.side p)).join with
@@ -919,8 +897,9 @@ def assemble (tab : Table) (rule : Rule) (met : List (List (Curve × List Surf �
   -- An edge where more than two faces meet becomes one edge per pair of them.
   let edges := edges.flatMap fun e => (byTwos e.uses).map fun l => { e with uses := l }
   let edges := if many.isEmpty then edges else healed edges.length edges
-  let bare := surfs.zipIdx.filter fun (_, i) => !edges.any fun e => e.uses.any (·.surf = i)
-  let whole ← bare.filterMapM fun (s, i) => do return (← wholeAt surfs rule i s).map (i, ·)
+  let bare := tab.zipIdx.filter fun (_, i) => !edges.any fun e => e.uses.any (·.surf = i)
+  let whole ← bare.filterMapM fun ((s, places), i) => do
+    return (← wholeAt surfs rule i s places).map (i, ·)
   -- A vertex that no root gives is placed at a nearby rational, within the interval that isolates its root. It is
   -- exact where it lies on every surface through it, as it then is that root. Otherwise, or where floats moved it
   -- (`settled`), the boundary is approximate.
