@@ -453,7 +453,33 @@ def patchChecks : List (String × Bool) :=
     | .ok _ => false
     | .error r => r.kind == .unsupported && r.operands == [.surf (.quad (vec 0 0 0) (vec 0 0 1) (-1) 0 1)]
   let stepped := caps ∪ (q 2 3).sector 0 1
-  [("a divided rim still admits a measurement", check stepped (n 4) [1, 1] && unsupported stepped),
+  let notch := q 0 3 \ (q 0 2).sector (-1) 0
+  let blocked := (q (-6) 6 \ (q (-3) 3).sector 0 1) \ (q (-5) (-4) ∪ q 4 5).sector 0 1
+  let h := ratio 11 10
+  -- Halfway along the rational quadratic the height is cosh(t/2), the
+  -- middle weight itself. Check the point and the weights actually written.
+  let profile := do
+    let s := Surf.quad (vec 0 0 0) (vec 0 0 1) (-1) 0 1
+    let p := vec (Surd.sqrtRat 3) 0 2
+    let (g, a, b) ← (Step.sheetProfile s p).toOption
+    let (v, w2) := g.shoulder a b
+    let w ← w2.root?
+    let mid := (g.point a + v.smul (2 * w) + g.point b).smul (2 + 2 * w).inv
+    let text ← ((q 0 2).step "profile").toOption
+    let weight ← Step.digits (Iv.ofSurd (Surd.sqrtRat (3 / 2)))
+    let curves := (text.splitOn "RATIONAL_B_SPLINE_CURVE((1.,").drop 1
+    return mid == vec (Surd.sqrtRat (1 / 2)) 0 (Surd.sqrtRat (3 / 2)) &&
+      !curves.isEmpty && curves.all (·.startsWith (weight ++ ",1.))"))
+  [("the middle of a meridian", profile.getD false),
+   ("nested full rims on one sheet", check (q 2 3 ∪ q 4 5) (n (74 / 3)) [2, 2]),
+   ("a cut to the vertex inside the rim", check notch (n 6) [2]),
+   ("cuts to both vertices", check (q (-6) 6 \ (q (-3) 3).sector (-1) 0) (n (380 / 3)) [2, 2]),
+   ("a cut to the vertex with another hole on the same meridian",
+     check blocked (n (361 / 3)) [3, 3] && unsupported blocked),
+   ("a cut through the rim", check (q 0 3 \ (q 0 3).sector (-1) 0) (n (10 / 3)) [1]),
+   ("two shallow caps", check (q (-h) h) (n (31 / 1500)) [1, 1]),
+   ("a cap scaled down", ((q 0 2).scaled (ratio 1 10)).toOption.any fun s => check s (n (1 / 750)) [1]),
+   ("a divided rim still admits a measurement", check stepped (n 4) [1, 1] && unsupported stepped),
    ("a cap cut aslant needs a profile bound", unsupported (caps ∩ halfSpace (vec 1 0 0) 1)),
    ("full bands with separate sectors", [mixed, farther ∪ pair].all fun s =>
      check s (n (112 / 3)) [1, 1, 2, 2] && equal s (sum pair farther)),
@@ -479,7 +505,22 @@ def sheetExports : List (String × Solid × Nat) :=
   let z := vec 0 0 1
   let o := vec 0 0 0
   let short := ratio 6 5
-  [("short-caps", q (-short) short, 2),
+  let h := ratio 11 10
+  let notch := fun (x y : Surd) => q (-3) 3 \ caps.sector x y
+  let scale := fun (s : Solid) => match s.scaled (ratio 1 10) with
+    | .ok t => t
+    | .error r => Solid.refused r
+  [("shallow", q 0 h, 1), ("shallow-pair", q (-h) h, 2),
+   ("shallow-half", (q 0 h).sector (-1) 0, 1), ("shallow-quarter", (q 0 h).sector 0 1, 1),
+   ("scaled", scale (q 0 2), 1), ("very-shallow", q 0 (ratio 1001 1000), 1),
+   ("nested-rims", q 2 3 ∪ q 4 5, 2),
+   ("notch", q 0 3 \ (q 0 2).sector (-1) 0, 1),
+   ("two-notches", q (-6) 6 \ (q (-3) 3).sector (-1) 0, 2),
+   ("eighth-notches", notch 1 1, 2), ("wide-notches", notch 0 (-1), 2),
+   ("scaled-notches", scale (notch 0 1), 2),
+   ("inside-block", b (-5) (-5) (-5) 5 5 5 \ notch 0 1, 1),
+   ("cut-through-rim", q 0 3 \ (q 0 3).sector (-1) 0, 1),
+   ("short-caps", q (-short) short, 2),
    ("short-surfaces", prim [(.quad o z (-1) 0 1, false), (.plane z short, false), (.plane (-z) short, false)] none, 2),
    ("caps", caps, 2), ("upper-cap", q 0 2, 1), ("lower-cap", q (-2) 0, 1),
    ("reversed-caps", prim [(.quad o (-z) (-1) 0 1, false), (.plane z 2, false), (.plane (-z) 2, false)] none, 2),
