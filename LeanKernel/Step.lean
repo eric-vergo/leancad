@@ -232,6 +232,11 @@ def cubed (poles : List P3) : W Nat := do
 size: a few digits short of float precision. -/
 def fitTol (size : Float) : Float := size * 1e-11
 
+private def conic (p shoulder q : P3) (w2 : Surd) : W Nat := do
+  let poles ← [p, shoulder, q].mapM point
+  put ("(BOUNDED_CURVE()B_SPLINE_CURVE(2," ++ refs poles ++ ",.UNSPECIFIED.,.F.,.F.)B_SPLINE_CURVE_WITH_KNOTS((3,3),(0.,1.),.UNSPECIFIED.)" ++
+    "CURVE()GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_CURVE((1.," ++ (← real (← lengthIv w2)) ++ ",1.))REPRESENTATION_ITEM(''))")
+
 def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 × P3) := none)
     (which : Nat × Nat := (0, 0)) : W Nat := do
   let c ← match g with
@@ -246,9 +251,7 @@ def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 �
       -- We write exactly this piece of it, as a quotient of two quadratics in `t`.
       let some (a, b) := ends | throw "a conic with no ends"
       let (shoulder, w2) := g.shoulder a b
-      let poles ← [(tips.map (·.1)).getD (g.point a), shoulder, (tips.map (·.2)).getD (g.point b)].mapM point
-      put ("(BOUNDED_CURVE()B_SPLINE_CURVE(2," ++ refs poles ++ ",.UNSPECIFIED.,.F.,.F.)B_SPLINE_CURVE_WITH_KNOTS((3,3),(0.,1.),.UNSPECIFIED.)" ++
-        "CURVE()GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_CURVE((1.," ++ (← real (← lengthIv w2)) ++ ",1.))REPRESENTATION_ITEM(''))")
+      conic ((tips.map (·.1)).getD (g.point a)) shoulder ((tips.map (·.2)).getD (g.point b)) w2
     | .cube .. => do
       let some (.t a, .t b) := ends | throw "a cubic with no ends"
       cubed (g.poles a b)
@@ -752,6 +755,73 @@ def hornSeam (f : Face) (loops : List (List Coedge)) : W (List (Nat × Bool)) :=
   let n ← edge g (some (.turn 1 0, .turn co si))
   return [(n, true), (n, false)]
 
+/-- Pick a start for a full circular rim so that a seam to the vertex misses the holes.
+Their arcs exclude angular intervals. The intervening meridians exclude just the ends. -/
+private def rimStart (f : Face) (rim : Coedge) (holes : List (List Coedge)) : Res P3 := do
+  let .circle o a u v _ := rim.edge.curve | refuse .unsupported "a cap with no circular rim" [.surf f.surf]
+  let arcs ← holes.flatten.filterMapM fun e => do
+    let .circle _ b .. := e.edge.curve | return none
+    let some (i, j) := e.edge.ends | refuse .unsupported "a whole circle across a cap's seam" [.surf f.surf]
+    let at_ := fun t => do
+      let p := e.edge.curve.point t - o
+      let (x, y) := (u.dot p, v.dot p)
+      let len ← rootOf "the direction of a cap's seam" (x * x + y * y)
+      return (x / len, y / len)
+    let (x, y) := (← at_ i, ← at_ j)
+    return some (if (a.dot b).sign > 0 then (x, y) else (y, x))
+  let stops := sortBy turnLt (arcs.flatMap fun (x, y) => [x, y])
+  let free := fun t => arcs.all fun (x, y) => turnLt (turnFrom x y) (turnFrom x t)
+  let gaps := stops.zip (stops.drop 1 ++ stops.take 1)
+  let some (x, y) := gaps.findSome? fun (a, b) => (between a b).filter free
+    | refuse .unsupported "no straight seam to the vertex of a cap misses its holes" [.surf f.surf]
+  return o + u.smul x + v.smul y
+
+/-- The seam of a complete cap runs from the rim to the vertex and back. A band goes
+round a hole containing the axis, and a sector ending at the vertex already bounds it. -/
+private def capRim? (f : Face) : Res (Option Coedge) := do
+  let some n := f.sheetNormal? | return none
+  let .quad c a .. := f.surf | return none
+  -- The maximum height is on a rim. A section aslant could reach it between ends,
+  -- and we cannot use the sweep of a rim for the angle of such an edge.
+  for e in f.loops.flatten do
+    let ok := match e.edge.curve with
+      | .circle o b .. => a.parallel b && ((o - c).cross a).isZero
+      | .bow o u v _ => let m := u.cross v; (m.dot a).isZero && (m.dot (o - c)).isZero
+      | _ => false
+    unless ok do refuse .unsupported "a hyperboloid cut aslant needs a separate profile bound" [.surf f.surf]
+  -- A meridian through the vertex can be one edge, with the vertex between its ends.
+  if f.loops.flatten.any fun e => e.ends.any fun (p, q) =>
+      let (u, v) := ((p - c).cross a, (q - c).cross a)
+      u.isZero || (e.edge.curve matches .bow ..) && (u.dot v).sign < 0 then return none
+  let turn := Val.sum (f.loops.flatten.map (Face.turnAbout n))
+  unless ← windsOf "whether a sheet covers its vertex" turn do return none
+  let [rim] :: _ := f.loops | refuse .unsupported "a cap with a seam across a divided rim" [.surf f.surf]
+  if rim.edge.ends.isSome then refuse .unsupported "a cap whose seam does not start on a full circle" [.surf f.surf]
+  return some rim
+
+/-- A finite meridian of one sheet, from its vertex to its widest rim. In axial coordinates
+about the middle its height is `h₀ cosh t`. The intersection of the end tangents is at
+height `h₀` and radius `ρ h₀ / (h + h₀)`. The middle weight is `cosh (t/2)`. Restricting to
+this branch makes each point off the axis have just one profile parameter. -/
+private def sheetSurface (f : Face) (n : P3) (start : Option P3) : W (Nat × List (Nat × Bool)) := do
+  let .quad c a p q s := f.surf | refuse .unsupported "no sheet to write" [.surf f.surf]
+  let o := c - a.smul (q / (2 * s))
+  let h₀ ← rootOf "a hyperboloid's vertex" ((q * q - 4 * p * s) / (4 * s * s))
+  let tip := o - n.smul h₀
+  let points := f.loops.flatten.map fun e => e.edge.curve.point ((e.edge.ends.map (·.1)).getD (.turn 1 0))
+  let height := fun (p : P3) => n.dot (o - p) / n.dot n
+  let some p := start.orElse fun _ => points.head?.map fun p =>
+      points.foldl (fun x y => if (height x).lt (height y) then y else x) p
+    | refuse .unsupported "a sheet with no rim" [.surf f.surf]
+  let h := height p
+  unless h₀.lt h do refuse .unsupported "a sheet with no height" [.surf f.surf]
+  let shoulder := tip + (p - o + n.smul h).smul (h₀ / (h + h₀))
+  let g ← conic tip shoulder p ((h + h₀) / (2 * h₀))
+  let surf ← turnedOn o (-n) g
+  if start.isNone then return (surf, [])
+  let e ← put ("EDGE_CURVE(''," ++ ref (← vertex tip) ++ "," ++ ref (← vertex p) ++ "," ++ ref g ++ ",.T.)")
+  return (surf, [(e, false), (e, true)])
+
 structure Made where
   entity : Nat
   edges : List Nat
@@ -763,17 +833,26 @@ def boxOf (l : List Box) : Option Box := match l with | b :: rest => some (rest.
 
 def body (b : Brep) : W (List Nat) := do
   let faces ← b.faces
+  let grouped ← faces.mapM fun f => do
+    let groups ← if f.loops.isEmpty then pure [[]] else partsOf f
+    groups.mapM fun loops => do
+      let part := { f with loops }
+      let some rim ← capRim? part | return (f, loops, none)
+      let some i := rim.number b | refuse .unsupported "a missing rim" [.surf f.surf]
+      let p ← if loops.length = 1 then pure (rim.edge.curve.point (.turn 1 0)) else rimStart part rim (loops.drop 1)
+      return (f, loops, some (i, p))
+  let starts := grouped.flatten.filterMap (·.2.2)
   let corners := b.vertices faces
   let edges ← b.edges.zipIdx.mapM fun (e, i) => do
     let which := fun (j : Nat) => match corners.find? (·.2.contains j) with
       | some (p, _) => (corners.filter (·.1 == p)).findIdx (·.2.contains j)
       | none => 0
-    edge e.curve e.ends e.tips (which (2 * i), which (2 * i + 1))
+    let tips := (starts.lookup i).map fun p => (p, p)
+    edge e.curve e.ends (tips.or e.tips) (which (2 * i), which (2 * i + 1))
   let number := fun (c : Coedge) => (c.number b).bind (edges[·]?)
   let mut made : List Made := []
-  for f in faces do
-    let groups ← if f.loops.isEmpty then pure [[]] else partsOf f
-    for loops in groups do
+  for groups in grouped do
+    for (f, loops, start) in groups do
       if let .plate c u w s := f.surf then
         let written ← loops.mapM fun l => l.mapM fun e => do
           let some n := number e | throw "an edge not written"
@@ -788,6 +867,13 @@ def body (b : Brep) : W (List Nat) := do
         for (n, own) in ← plateFaces c u w s f.out sides written do
           made := ⟨n, own, if own.length > 1 then some third else some 0, some (Solid.Surf.huskBox c u w false s)⟩ :: made
         continue
+      let part := { f with loops }
+      let sheet ← match part.sheetNormal? with
+        | some n => do
+          if let some (i, p) := start then
+            if starts.lookup i != some p then refuse .unsupported "two caps need different seams" [.surf f.surf]
+          pure (some (← sheetSurface part n (start.map (·.2))))
+        | none => pure none
       let mut own : List Nat := []
       let mut bounds : List Nat := []
       if loops.isEmpty then
@@ -799,12 +885,14 @@ def body (b : Brep) : W (List Nat) := do
           let some n := number c | throw "an edge not written"
           return (n, c.fwd)
         let l' := l' ++ (← hornSeam f loops)
+        let l' := if bounds.isEmpty then l' ++ (sheet.map (·.2)).getD [] else l'
         own := own ++ l'.map (·.1)
         bounds := bounds ++ [← put ((if bounds.isEmpty && loops.length = 1 then "FACE_OUTER_BOUND(''," else "FACE_BOUND(''," ) ++
           ref (← loop l') ++ ",.T.)")]
       let some_ := loops.flatten.findSome? fun e =>
         (e.ends.map (·.1)).or (e.edge.curve.frame?.map fun (c, u, _) => c + u)
-      let (s, inward) ← if let .eave c u w a := f.surf then
+      let (s, inward) ← if let some (s, _) := sheet then pure (s, false)
+      else if let .eave c u w a := f.surf then
         -- Its normal points out of its interior when taken as around the ellipse and then up.
         let l := (loops.flatten.filterMap fun e => match e.edge.curve with
           | .beside o .. | .ellipse o .. => some (a.dot (o - c) / a.dot a)

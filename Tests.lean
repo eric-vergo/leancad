@@ -52,6 +52,10 @@ def contacts : List Contact := [
   ⟨"a pocket that touches a wall from within", [b (-1) (-3) (-3) 2 3 3 \ c 0 (-1) 0 0 1 0 2], "108 - 2·√3 - 16/3·π", 1, 1⟩,
   ⟨"a groove whose edge just comes to a wall", [b 0 (-2) (-2) 2 2 2 \ extrude [(0, 0), (1, -1), (1, 1)] (-1) 1], "30", 1, 1⟩]
 
+/-- The number of solid bodies in a STEP file written by the kernel. -/
+private def solidCount (text : String) : Nat :=
+  (text.splitOn "=MANIFOLD_SOLID_BREP(").length + (text.splitOn "=BREP_WITH_VOIDS(").length - 2
+
 /-- A description of what is wrong with the contact case `t`, if anything. -/
 def Contact.wrong (t : Contact) (dir : String) (merge : Bool) : IO (Option String) := do
   let made : Res (String × String) := do
@@ -61,7 +65,7 @@ def Contact.wrong (t : Contact) (dir : String) (merge : Bool) : IO (Option Strin
   | .error why => return some s!"refused: {why}"
   | .ok (volume, text) =>
     IO.FS.writeFile s!"{dir}/{t.name.replace " " "-"}-{if merge then "merged" else "kept"}.step" text
-    let solids := (text.splitOn "=MANIFOLD_SOLID_BREP(").length + (text.splitOn "=BREP_WITH_VOIDS(").length - 2
+    let solids := solidCount text
     let want := if merge then t.merged else t.kept
     return if volume != t.volume then some s!"volume {volume}, not {t.volume}"
       else if solids != want then some s!"{solids} bodies, not {want}" else none
@@ -445,7 +449,13 @@ def patchChecks : List (String × Bool) :=
     return t.exactness == Exactness.exact && (t.volume - v).isZero && t.faces.lookup "quadric" == some (Int.ofNat counts.length) &&
       t.area.isSome && (groups.flatten.map List.length).mergeSort == counts).getD false
   let equal := fun (s : Solid) (a : Option Val) => (area s).any fun b => a.any fun v => (b - v).isZero
-  [("full bands with separate sectors", [mixed, farther ∪ pair].all fun s =>
+  let unsupported := fun (s : Solid) => match s.step "cut" with
+    | .ok _ => false
+    | .error r => r.kind == .unsupported && r.operands == [.surf (.quad (vec 0 0 0) (vec 0 0 1) (-1) 0 1)]
+  let stepped := caps ∪ (q 2 3).sector 0 1
+  [("a divided rim still admits a measurement", check stepped (n 4) [1, 1] && unsupported stepped),
+   ("a cap cut aslant needs a profile bound", unsupported (caps ∩ halfSpace (vec 1 0 0) 1)),
+   ("full bands with separate sectors", [mixed, farther ∪ pair].all fun s =>
      check s (n (112 / 3)) [1, 1, 2, 2] && equal s (sum pair farther)),
    ("the axis reversed", (mixed.placed (vec 0 0 0) (vec 1 0 0) (vec 0 (-1) 0) (vec 0 0 (-1))).toOption.any fun s =>
      check s (n (112 / 3)) [1, 1, 2, 2] && equal s (sum pair farther)),
@@ -457,6 +467,32 @@ def patchChecks : List (String × Bool) :=
    ("a hole in each cap", check holes (n (100 / 3)) [2, 2]),
    ("holes in two caps beside separate sectors", check (holes ∪ farther) (n 48) [1, 1, 2, 2] &&
      equal (holes ∪ farther) (sum holes farther))]
+
+/-- STEP files for independent checks of the rims, seams and meridians of hyperboloids.
+The last number counts bodies, so a block with several cavities still counts once. -/
+def sheetExports : List (String × Solid × Nat) :=
+  let q := quadric (-1) 0 1
+  let caps := q (-2) 2
+  let pair := q 3 4 ∪ q (-4) (-3)
+  let farther := (q 5 6 ∪ q (-6) (-5)).sector 0 1
+  let a := vec 1 1 1
+  let z := vec 0 0 1
+  let o := vec 0 0 0
+  let short := ratio 6 5
+  [("short-caps", q (-short) short, 2),
+   ("short-surfaces", prim [(.quad o z (-1) 0 1, false), (.plane z short, false), (.plane (-z) short, false)] none, 2),
+   ("caps", caps, 2), ("upper-cap", q 0 2, 1), ("lower-cap", q (-2) 0, 1),
+   ("reversed-caps", prim [(.quad o (-z) (-1) 0 1, false), (.plane z 2, false), (.plane (-z) 2, false)] none, 2),
+   ("slanted-caps", prim [(.quad o a (-1) 0 1, false), (.plane a 6, false), (.plane (-a) 6, false)] none, 2),
+   ("shifted-caps", prim [(.quad o (vec 0 0 2) 8 (-6) 1, false), (.plane z 10, false), (.plane (-z) (-2), false)] none, 2),
+   ("hollow-drum", prim [(.quad o z (-1) 0 1, true), (.cyl o z 3, false)] none, 1),
+   ("paired-bands", pair, 2), ("quarter-bands", farther, 2), ("separate-bands", pair ∪ farther, 4),
+   ("half-caps", caps.sector (-1) 0, 2), ("three-quarter-caps", caps.sector 0 (-1), 2),
+   ("eighth-caps", caps.sector 1 1, 2), ("quarter-caps", caps.sector 0 1, 2),
+   ("quarter-patches", (caps ∪ pair).sector 0 1, 4), ("caps-and-sector", caps ∪ (q 3 4).sector 0 1, 3),
+   ("caps-and-band", caps ∪ q 3 4, 3), ("caps-and-bands", caps ∪ pair, 4),
+   ("pierced-caps", q (-4) 4 \ (q 2 3 ∪ q (-3) (-2)).sector 0 1, 2),
+   ("hollow-block", b (-7) (-7) (-7) 7 7 7 \ (pair ∪ farther), 1)]
 
 /-- Above or below `z = x y` over the unit square, with the opposite plane at `h` or `-h`. -/
 def unitSaddle (flip : Bool) (h : Surd) : Solid :=
@@ -1770,6 +1806,18 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED {name}"
   say s!"{sheetChecks.length + patchChecks.length} checks of hyperboloids of two sheets and {saddleChecks.length + saddleCutChecks.length} of saddles{← took}"
+  for (name, s, want) in sheetExports do
+    match s.step name with
+    | .error e =>
+      failed := failed + 1
+      say s!"FAILED {name}: {e.why}"
+    | .ok text =>
+      IO.FS.writeFile s!"{dir}/sheet-{name}.step" text
+      let solids := solidCount text
+      if solids != want then
+        failed := failed + 1
+        say s!"FAILED {name}: {solids} bodies, not {want}"
+  say s!"{sheetExports.length} STEP exports of hyperboloids{← took}"
   for (name, s, want) in handChecks do
     let wrong := match s.bind report with
       | .ok r => if (r.volume - want).isZero then none else some s!"{r.volume}, not {want}"
