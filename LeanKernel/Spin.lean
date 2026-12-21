@@ -237,4 +237,9 @@ def turn (s : Solid) (c a : P3) (start stop : Surd × Surd) : Res Solid := do
       return (← one sides).markedAs s
   go s
 
+/-- `turnBy s c a start stop` is `turn s c a` from the angle `start` to the angle `stop`, no more exact than either
+angle. -/
+def turnBy (s : Solid) (c a : P3) (start stop : Angle) : Res Solid := do
+  return (← turn s c a (start.cos, start.sin) (stop.cos, stop.sin)).withMark (start.mark.min stop.mark)
+
 end LeanKernel.Solid

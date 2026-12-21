@@ -1422,15 +1422,18 @@ def Solid.report (s : Solid) : Res Report := do (← Brep.make s).measure
 /-- `Solid.unite l merge` combines the solids in `l`. Solids that share volume become one. Solids that only touch,
 sharing area, become one too if `merge` holds, and otherwise stay separate bodies, each with a face there. Solids that
 share less, an edge or a point, never become one, and stay separate bodies either way. Within one recipe, its boundary
-decides that. -/
+decides that. Where `merge` does not hold, the boundaries of the pairs decide which solids become one, so each solid it
+gives is no more exact than any of them (`Solid.withMark`). -/
 def Solid.unite (l : List Solid) (merge : Bool := true) : Res (List Solid) := do
   let join := fun (l : List Solid) => match l with | a :: rest => [rest.foldl (· ∪ ·) a] | [] => []
   if merge then return join l
-  let meets ← (Brep.pairs l.zipIdx).filterMapM fun ((a, i), (b, j)) => do
+  let read ← (Brep.pairs l.zipIdx).mapM fun ((a, i), (b, j)) => do
     let c ← Brep.make (a ∩ b)
-    return if c.edges.isEmpty && c.whole.isEmpty then none else some (i, j)
+    return (if c.edges.isEmpty && c.whole.isEmpty then none else some (i, j), c.exactness)
+  let meets := read.filterMap (·.1)
+  let mark := read.foldl (fun m x => m.min x.2) .exact
   let groups := shells l.length (l.zipIdx.map fun (_, i) =>
     (i, meets.zipIdx.filterMap fun ((a, b), k) => if a = i || b = i then some k else none))
-  return groups.flatMap fun g => join (g.filterMap (l[·]?))
+  return (groups.flatMap fun g => join (g.filterMap (l[·]?))).map (·.withMark mark)
 
 end LeanKernel

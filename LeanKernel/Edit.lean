@@ -52,16 +52,22 @@ def Side.chord (s : Side) (p : P2) (d : Surd) : Res P2 := do
     return (c.1 + w.1 * co + s.into.1 * r * si, c.2 + w.2 * co + s.into.2 * r * si)
 
 /-- A `Bevel` specifies where a chamfer goes. It is either `d` along the first face and `e` along the second, or `d`
-along the first face at an angle to it, given by its cosine and sine. -/
+along the first face at an angle to it, given by its cosine and sine or as an `Angle`. -/
 inductive Bevel where
   | two (d e : Surd)
   | angle (d cos sin : Surd)
+  | angled (d : Surd) (a : Angle)
+
+/-- How exact the bevel `b` is: that of its angle where it has an `Angle`, and `exact` otherwise. -/
+def Bevel.mark : Bevel → Exactness
+  | .angled _ a => a.mark
+  | _ => .exact
 
 /-- `b.ends p s t` is the pair of ends of the cross-section of the chamfer `b`. -/
 def Bevel.ends (b : Bevel) (p : P2) (s t : Side) : Res (P2 × P2) := do
   match b with
   | .two d e => return (← s.chord p d, ← t.chord p e)
-  | .angle d cos sin =>
+  | .angle d cos sin | .angled d { cos, sin, .. } =>
     let a ← s.chord p d
     if s.centre.isSome then refuse .unsupported "a bevel's angle from a round face"
     -- The direction `u` points back toward the edge, rotated toward the other face.
@@ -580,15 +586,18 @@ def Corner.fits (c : Corner) (before after : Solid) (a b : P2) (sa : P2 × Side 
 
 /-- `s.bevelledEach bevels first` chamfers, for each `(b, pick)` in `bevels`, the edges that `pick` selects by `b`,
 all found on the one boundary of `s`. The predicate `first` holds for the face each chamfer is measured from first.
-Each chamfer's face carries the tags that both faces of its edge carry (`Corner.tagsIn`). -/
+Each chamfer's face carries the tags that both faces of its edge carry (`Corner.tagsIn`). What it makes is no more
+exact than the boundary of `s` it reads, nor than any bevel that chamfers an edge (`Bevel.mark`, `Solid.withMark`). -/
 def bevelledEach (s : Solid) (bevels : List (Bevel × (P3 → Bool))) (first : Surf → Bool) : Res Solid := do
   let brep ← Brep.make s
-  let l ← bevels.flatMapM fun (b, pick) => do
-    (← corners' brep pick first).mapM fun c => do return (c, ← b.ends c.at_ c.first c.second)
+  let found ← bevels.mapM fun (b, pick) => do
+    return (b.mark, ← (← corners' brep pick first).mapM fun c => do return (c, ← b.ends c.at_ c.first c.second))
+  let l := found.flatMap (·.2)
   let named := s.surfTags
   let made ← l.foldlM (init := s) fun s (c, x, y) => c.apply s x y none (tags := c.tagsIn brep named) (named := named)
   for (c, x, y) in l do c.fits s made x y
-  return made
+  -- A bevel that chamfers no edge leaves no mark.
+  return made.withMark (found.foldl (fun m (k, l) => if l.isEmpty then m else m.min k) brep.exactness)
 
 /-- `s.bevelled pick first b` chamfers the edges that `pick` selects. The predicate `first` holds for the face each
 chamfer is measured from first. -/
@@ -598,7 +607,8 @@ def bevelled (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : Bevel
 /-- `s.bevelledTo pick first b` chamfers the straight edges between planar faces that `pick` selects. Each is cut
 back straight between the points of a chamfer at one end and those of a chamfer at the other. The function `b` gives
 each end's chamfer from the position of that end. The part cut away or added carries the tags that both faces of its
-edge carry. -/
+edge carry. What it makes is no more exact than the boundary of `s` it reads, nor than the bevels at the ends of
+the edges it chamfers (`Bevel.mark`, `Solid.withMark`). -/
 def bevelledTo (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : P3 → Bevel) : Res Solid := do
   let brep ← Brep.make s
   let named := s.surfTags
@@ -629,12 +639,13 @@ def bevelledTo (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : P3 
   for (c, (_, a, b), (_, a', b')) in l do
     let mid := fun (x y : P2) => (((x.1 + y.1) * half, (x.2 + y.2) * half) : P2)
     c.fits s made (mid a a') (mid b b')
-  return made
+  return made.withMark (l.foldl (fun m (_, (p, _), (q, _)) => (m.min (b p).mark).min (b q).mark) brep.exactness)
 
 /-- `s.blended pick first b w2` shapes each edge that `pick` selects to a conic tangent to its faces where a
 chamfer's two ends would be. The number `w2` is the square of the weight of the conic's middle control point. A `w2`
 of one half gives a quarter ellipse at a right-angled edge, and 1 gives a parabola. Each new face carries the tags that
-both faces of its edge carry. -/
+both faces of its edge carry. What it makes is no more exact than the boundary of `s` it reads, nor, where it chamfers
+an edge, than `b` (`Bevel.mark`, `Solid.withMark`). -/
 def blended (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : Bevel) (w2 : Surd) : Res Solid := do
   if w2.sign ≤ 0 then refuse .invalid "a pole's weight that is not above zero" [.number w2]
   let brep ← Brep.make s
@@ -643,7 +654,7 @@ def blended (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : Bevel)
   let made ← l.foldlM (init := s) fun s (c, x, y) => do
     c.apply s x y (some (← c.conic x y w2)) (tags := c.tagsIn brep named) (named := named)
   for (c, x, y) in l do c.fits s made x y
-  return made
+  return made.withMark (if l.isEmpty then brep.exactness else brep.exactness.min b.mark)
 
 /-- `cornered at_ r convex faces ways` is what a ball of radius `r` leaves beyond it, or fills, at a vertex of three
 planar faces whose edges it has rolled along. This region lies beyond the planes through the ball's centre
@@ -810,7 +821,7 @@ where
 each vertex whose three edges are all filleted. Where two convex fillets meet across a reflex corner of their common
 face, the ball swings round the concave edge there. Wherever other fillets meet, they are left as they intersect. Each
 fillet's face carries the tags that both faces of its edge carry, and what a ball leaves at a vertex those that every
-face there carries. -/
+face there carries. What it makes is no more exact than `b` (`Solid.withMark`). -/
 def filletedOnce (s : Solid) (b : Brep) (pick : P3 → Bool) (r : Surd) : Res Solid := do
   let l ← corners' b pick fun _ => false
   let named := s.surfTags
@@ -830,7 +841,7 @@ def filletedOnce (s : Solid) (b : Brep) (pick : P3 → Bool) (r : Surd) : Res So
       [(x, c.convex, out, tags), (y, c.convex, out, tags)]
     | _, _, _, _ => []
   let places := tips.foldl (fun acc (t, _) => if acc.contains t.at_ then acc else t.at_ :: acc) ([] : List P3)
-  places.foldlM (init := s) fun s p => do
+  let done ← places.foldlM (init := s) fun s p => do
     let here := tips.filter fun (t, _) => t.at_ == p
     let faces := here.foldl (fun acc (_, _, l, _) => l.foldl (fun acc n => if acc.any (· == n) then acc else n :: acc) acc) ([] : List P3)
     -- What a ball leaves at the vertex carries the tags that every face there carries.
@@ -844,12 +855,14 @@ def filletedOnce (s : Solid) (b : Brep) (pick : P3 → Bool) (r : Surd) : Res So
       | some x => s \ x.withTagsIn tags named
       | none => s
     | _ => return s
+  return done.withMark b.exactness
 
 /-- `s.filleted pick r chain` fillets the edges that `pick` selects with radius `r`, as `filletedOnce` does, and the
 edges of the same convexity that run on from them within the angle whose cosine is `chain`, along which the ball rolls
 on: by default only those that run on smoothly. Where both concave and convex edges are picked, the concave ones are filled first and the convex ones rounded after, since the order
 changes the result. The convex ones are then the edges on their curves, by their points, and the edges the fills made that run on from
-those, as round a filled concave edge's end. -/
+those, as round a filled concave edge's end. What it makes is no more exact than the boundaries it reads
+(`Solid.withMark`). -/
 def filleted (s : Solid) (pick : P3 → Bool) (r : Surd) (chain : Rat := 1) : Res Solid := do
   if r.sign ≤ 0 then refuse .invalid "a round of no radius" [.number r]
   let b ← Brep.make s
@@ -872,12 +885,13 @@ def filleted (s : Solid) (pick : P3 → Bool) (r : Surd) (chain : Rat := 1) : Re
 /-- `s.eased pick r` fillets the straight edges between planar faces that `pick` selects, each with a radius varying
 linearly from the value of `r` at one end to its value at the other. The cross-sections perpendicular to the edge are
 circles tangent to both faces, so the fillet is made of lines that all meet where the radius would reach zero. Each
-fillet's face carries the tags that both faces of its edge carry. -/
+fillet's face carries the tags that both faces of its edge carry. What it makes is no more exact than the boundary
+of `s` it reads (`Solid.withMark`). -/
 def eased (s : Solid) (pick : P3 → Bool) (r : P3 → Surd) : Res Solid := do
   let brep ← Brep.make s
   let named := s.surfTags
   let l ← corners' brep pick fun _ => false
-  l.foldlM (init := s) fun s c => do
+  let made ← l.foldlM (init := s) fun s c => do
     let (some (x, y), none, none, none) := (c.ends, c.axis, c.first.centre, c.second.centre) | refuse .unsupported "a round that grows is along a straight edge between flat faces"
     let (_, i, n) := c.frame
     let [a, b] := [c.first, c.second].map fun f => i.smul f.out.1 + n.smul f.out.2 | throw "an edge of two faces"
@@ -899,6 +913,7 @@ def eased (s : Solid) (pick : P3 → Bool) (r : P3 → Surd) : Res Solid := do
     let round := prim [(.horn tip foot ((way.cross foot).smul (← rootOf "an edge's length" (way.dot way)).inv) (q + mid - tip), false)] none
     let round := round.withTagsIn (c.tagsIn brep named) named
     return if c.convex then s \ (part \ round) else s ∪ (part \ round)
+  return made.withMark brep.exactness
 
 /-- `s.opened r` is the solid `s` with every convex edge filleted with radius `r` and every vertex rounded by a
 ball. It is the union of every ball of that radius inside the solid. -/
@@ -916,7 +931,8 @@ and immediately outside is not. A region of space next to no face is taken to be
 by the remaining faces, each with the solid on the same side as before, and by no others. Otherwise it is
 refused. Each part of the result carries the tags that every face of `s` it is bounded by carries, so a part whose
 faces carry different tags keeps only those they share; the result without its notes is that of `s` without its
-notes. -/
+notes. It is no more exact than the boundary of `s`, nor than the boundaries of the parts it checks against the
+faces left (`Solid.withMark`). -/
 def edited (s : Solid) (change : Surf → Res (Option Surf)) : Res Solid := do
   let b ← Brep.make s
   -- We use the faces' own surfaces. Where those do not separate the solid's parts, we use all the
@@ -925,14 +941,21 @@ def edited (s : Solid) (change : Surf → Res (Option Surf)) : Res Solid := do
     fun (i, out) => (b.surfs[i]?).map (·, out)
   let left ← (faces b).filterMapM fun (s, out) => do return (← change s).map (·, out)
   let alike := fun ((s, out) : Surf × Bool) ((t, out') : Surf × Bool) => (s.same t).any fun turned => out == (out' != turned)
+  -- A part is sound where the faces of its own boundary are those left. That boundary decides it, with how exact it is.
   let sound := fun (made : Solid) => do
-    let now := faces (← Brep.makeUnbounded made)
-    if !(now.all (left.any <| alike ·) && left.all (now.any <| alike ·)) then refuse .unclosed "the faces left do not bound a solid"
-    return made
+    let b ← Brep.makeUnbounded made
+    let now := faces b
+    return (now.all (left.any <| alike ·) && left.all (now.any <| alike ·), b.exactness)
   let named := s.surfTags
-  match (editedBy b change false named).bind sound with
-  | .ok s => return s
-  | .error _ => sound (← editedBy b change true named)
+  let (made, mark) ← match (editedBy b change false named).bind fun made => do return (made, ← sound made) with
+    | .ok (made, true, mark) => pure (made, mark)
+    | first => do
+      let made ← editedBy b change true named
+      let (ok, mark) ← sound made
+      if !ok then refuse .unclosed "the faces left do not bound a solid"
+      -- Where the first part's boundary turned it down, that boundary decided the result too.
+      pure (made, match first with | .ok (_, _, m) => m.min mark | .error _ => mark)
+  return made.withMark (b.exactness.min mark)
 where editedBy (b : Brep) (change : Surf → Res (Option Surf)) (all : Bool) (named : List (Surf × List String)) :
     Res Solid := do
   let changed ← b.surfs.mapM change
@@ -993,7 +1016,8 @@ where editedBy (b : Brep) (change : Surf → Res (Option Surf)) (all : Bool) (na
     -- one part it is without tags, and other operations take it as they take that part.
     return (← boxed (sides.map (·.1))).withTags (sharedOf (sides.map (·.2)))
   if parts.isEmpty then refuse .invalid "no face is left"
-  return unions parts
+  -- What it makes from the faces of `b` is no more exact than `b`.
+  return (unions parts).withMark b.exactness
 
 /-! ### Sides drafted -/
 
@@ -1002,7 +1026,8 @@ where editedBy (b : Brep) (change : Surf → Res (Option Surf)) (all : Bool) (na
 inward as they rise along `pull`.
 
 A surface is tilted as a whole, wherever it appears in the recipe, according to which side of it the solid's own face
-has the solid on. So the result is the same however the recipe is written. -/
+has the solid on. So the result is the same however the recipe is written. What it makes is no more exact than the
+boundary of `s` it reads (`Solid.withMark`). -/
 def drafted (s : Solid) (pick : Surf → Bool) (pull : P3) (level cos sin : Surd) : Res Solid := do
   let b ← Brep.make s
   let faces := (b.edges.flatMap fun e => e.uses.map fun u => (u.surf, u.out)) ++ b.whole
@@ -1012,7 +1037,7 @@ def drafted (s : Solid) (pick : Surf → Bool) (pull : P3) (level cos sin : Surd
     let some out := outs.head? | return none
     if outs.any (· != out) then refuse .invalid "a surface to draft with the solid on either side of it"
     return some (t, ← lean t (if out then sin else -sin))
-  go leant s
+  return (← go leant s).withMark b.exactness
 where
   /-- `written s` is the list of surfaces of the recipe `s`, as they appear in it. -/
   written : Solid → List Surf
@@ -1049,4 +1074,9 @@ where
     | refused why => throwThe Refusal why
     | note n s => do return note n (← go leant s)
 
+/-- `s.draftedBy pick pull level a` is `s.drafted pick pull level` by the angle `a`, no more exact than `a`. -/
+def draftedBy (s : Solid) (pick : Surf → Bool) (pull : P3) (level : Surd) (a : Angle) : Res Solid := do
+  return (← s.drafted pick pull level a.cos a.sin).withMark a.mark
+
 end LeanKernel.Solid
+

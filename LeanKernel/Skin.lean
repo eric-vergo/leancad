@@ -299,7 +299,7 @@ def beside (b : Brep) (e : Edge) (p way : P3) (u : Use) : Res (Surf × P3 × P3)
 inside it, as pieces to add or to subtract. When `sharp` holds, the offset faces are extended past an edge until they
 meet. The piece of a face carries the tags of its surface in the recipe whose surfaces, with their tags, are `named`
 (`Solid.surfTags`), and the piece about an edge or a vertex the tags that every face there carries, each as
-`Solid.withTagsIn` gives them. -/
+`Solid.withTagsIn` gives them. Each piece is no more exact than `b` (`Solid.withMark`). -/
 def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : Bool := false)
     (named : List (Surf × List String) := []) : Res (List Solid) := do
   let tagsOf := fun (s : Surf) => s.tagsIn named
@@ -406,12 +406,12 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : B
     let limits := ds.foldl (fun acc d => if acc.any fun (x : P3) => x.parallel d && (x.dot d).sign > 0 then acc else d :: acc) ([] : List P3)
     return some ((bounded (.sphere p (t * t), false) (at_.flatMap (·.2.1)) (limits.map fun d => (.plane d (d.dot p), false)) (some ((Box.point p).grow (up t)))).withTagsIn
       (tagsAt (b.edges.filter fun e => e.corners.contains p)) named)
-  return slabs ++ tubes ++ balls
+  return (slabs ++ tubes ++ balls).map (·.withMark b.exactness)
 
 /-- `grownRod sides t` is the set of points within `t` of a circular or elliptic cylinder between two planar ends at any
 angle. It is `none` if `sides` is not such a cylinder. Points by the wall lie inside the offset wall, up to the planes
 through its points nearest to the edges of the ends. Points by an end, past such a plane, are within `t` of the end
-itself. -/
+itself. It is no more exact than the boundary of the cylinder (`Solid.withMark`). -/
 def grownRod (sides : List (Surf × Bool)) (t : Surd) : Res (Option Solid) := do
   let flats := sides.filterMap fun | (.plane n d, flip) => some (if flip then (-n, -d) else (n, d)) | _ => none
   let walls := sides.filter fun (s, _) => !(s matches .plane ..)
@@ -441,17 +441,21 @@ def grownRod (sides : List (Surf × Bool)) (t : Surd) : Res (Option Solid) := do
       let m := x.cross y
       pure (if (m.dot n).sign < 0 then -m else m)
     return ((m, c), [prim [(.plate c u w s, false), side (-m) c] (some (Surf.huskBox c u w false s))])
-  return some (unions (prim ((moved, false) :: ends.map fun ((m, c), _) => side m c) none :: ends.flatMap (·.2)))
+  let rod := unions (prim ((moved, false) :: ends.map fun ((m, c), _) => side m c) none :: ends.flatMap (·.2))
+  return some (rod.withMark b.exactness)
 
-/-- The set of points within `t` of the solid `s`. -/
+/-- The set of points within `t` of the solid `s`. It is no more exact than the boundary of `s` it reads
+(`Solid.withMark`). -/
 def grown (s : Solid) (t : Surd) : Res Solid := do
   -- The notes around a rod do not hide it, and stay around what it grows into.
   if let (notes, prim sides _) := s.peeled then
     if let some x ← grownRod sides t then return x.noted notes
   let named := s.surfTags
-  return unions (s :: (← near (← Brep.make s) t false (fun _ => true) (named := named)))
+  let b ← Brep.make s
+  return (unions (s :: (← near b t false (fun _ => true) (named := named)))).withMark b.exactness
 
-/-- The set of points of the solid `s` at least `t` from its outside. -/
+/-- The set of points of the solid `s` at least `t` from its outside. Where it reads the boundary of `s`, it is no
+more exact than that boundary (`Solid.withMark`). -/
 def shrunk (s : Solid) (t : Surd) : Res Solid := do
   -- We shrink an intersection of several half-spaces by shrinking each. For a plane, sphere,
   -- cylinder or cone, that is the same kind of surface offset inward.
@@ -472,19 +476,22 @@ def shrunk (s : Solid) (t : Surd) : Res Solid := do
     | union .. | diff .. | refused _ => return none
   if let some x ← each s then return x
   let named := s.surfTags
-  return cuts s (← near (← Brep.make s) t true (fun _ => true) (named := named))
+  let b ← Brep.make s
+  return (cuts s (← near b t true (fun _ => true) (named := named))).withMark b.exactness
 
 /-- The set of points of the solid `s` within `t` of its faces, except faces on the surfaces that `opening`
-accepts. -/
+accepts. It is no more exact than the boundary of `s` it reads (`Solid.withMark`). -/
 def hollowed (s : Solid) (t : Surd) (opening : Surf → Bool) : Res Solid := do
   let named := s.surfTags
-  return s ∩ unions (← near (← Brep.make s) t true (fun f => !opening f) (named := named))
+  let b ← Brep.make s
+  return (s ∩ unions (← near b t true (fun f => !opening f) (named := named))).withMark b.exactness
 
 /-- The set of points outside the solid `s` within `t` of its faces, except faces on the surfaces that `opening`
-accepts. -/
+accepts. It is no more exact than the boundary of `s` it reads (`Solid.withMark`). -/
 def wrapped (s : Solid) (t : Surd) (opening : Surf → Bool) : Res Solid := do
   let named := s.surfTags
-  return unions (← near (← Brep.make s) t false (fun f => !opening f) (named := named))
+  let b ← Brep.make s
+  return (unions (← near b t false (fun f => !opening f) (named := named))).withMark b.exactness
 
 /-- A sheet is the part of one recipe's boundary that lies inside another, made of faces with no solid behind them.
 Its outward side is the recipe's. -/
@@ -494,7 +501,8 @@ structure Sheet where
 
 /-- `s.thickened out in_ sharp` is the set of points whose nearest point is within the sheet and that are no further
 from it than `out` on one side and `in_` on the other. Each face is offset along its normals, with a fillet over its
-creases. When `sharp` holds, the offset faces are instead extended until they meet. -/
+creases. When `sharp` holds, the offset faces are instead extended until they meet. It is no more exact than the
+boundary of the sheet it reads (`Solid.withMark`). -/
 def Sheet.thickened (s : Sheet) (out in_ : Surd) (sharp : Bool := false) : Res Solid := do
   let b ← Brep.make (s.of ∩ s.within)
   let ends := (s.within.number none []).1.map (·.1)
@@ -506,6 +514,7 @@ def Sheet.thickened (s : Sheet) (out in_ : Surd) (sharp : Bool := false) : Res S
   -- What reaches through the sheet to its other side does not belong to this side.
   let o ← side out false
   let i ← side in_ true
-  return unions ((if o.isEmpty then [] else [unions o \ s.of]) ++ if i.isEmpty then [] else [unions i ∩ s.of])
+  let made := unions ((if o.isEmpty then [] else [unions o \ s.of]) ++ if i.isEmpty then [] else [unions i ∩ s.of])
+  return made.withMark b.exactness
 
 end LeanKernel.Solid

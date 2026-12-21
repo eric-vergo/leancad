@@ -145,7 +145,6 @@ theorem rooted_go_zero_spec {T : Surd × Surd → Surd × Surd → Surd × Surd}
     push_cast
     linear_combination (π / 180) * enum - (π / 180) * e30
 
-
 /-- After `n` halvings, `rooted` gives the rotation by the angle it is given, in degrees, where `2 ^ n` times that angle
 is a whole number. -/
 theorem rooted_go_spec {T : Surd × Surd → Surd × Surd → Surd × Surd} {M : ℕ → Surd × Surd → Surd × Surd}

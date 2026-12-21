@@ -111,7 +111,9 @@ def volumes (merge : Bool) : Res (List String) := do
 
 A part of a recipe can carry a note: `Solid.note n s` is the solid `s` with the note `n` on it, as Lean's
 `Expr.mdata` carries data on a term that the term's meaning ignores. A note (`Note`) has a mark, `mark : Exactness`,
-`exact` unless given, and tags, `tags : List String`, empty unless given. The kernel sets no mark; tags name parts
+`exact` unless given, and tags, `tags : List String`, empty unless given. An operation that reads a boundary or
+takes an `Angle` marks what it makes with `Solid.withMark` (section "Where it is not exact"), and one that builds a
+part from numbers it reads through notes passes their marks on with `Solid.markedAs` (below); tags name parts
 (section "Tags").
 
 ```lean
@@ -142,7 +144,11 @@ def nothing := Solid.note { mark := .rounded } (block (vec 5 5 5) (vec 6 6 6))
   them apart.
 * An operation whose result holds its input, such as a chamfer, a round, a shell, an offset, a draft or a placement,
   keeps the input's notes in it. `edited` and `wrapped` build a new recipe from the boundary of their input alone, and
-  keep none of its marks; they carry its tags as section "Tags" says.
+  keep none of its notes; they carry its tags as section "Tags" says, and are marked no more exact than that boundary,
+  which holds the least mark of the input's recipe.
+* `s.withMark m` is `s` with a note of the mark `m` around it, where that lowers the least mark of `s`, and `s`
+  itself otherwise. It is how a recipe says that it takes a number rounded before it entered, and how an operation
+  marks what it makes from a boundary or an angle; it never removes or replaces a note.
 
 ## Tags
 
@@ -387,7 +393,9 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
 * `Val.sign?_spec`: the sign of a measure that the kernel goes by, such as which way a loop runs or which of two loops
   is the larger, is its sign. It is decided by an enclosure that excludes zero, exactly by `Surd.sign` for a number
   times a power of π, or as zero by `Val.isZero`. Where none of these decides it, as for a sum with arc cosines too
-  near zero for the precision of the enclosure, the kernel refuses.
+  near zero for the precision of the enclosure, the kernel refuses. Whether a loop winds about an axis is also decided
+  where its turn, a whole number of revolutions, lies within one revolution of zero (`windsOf`); that the turn is whole
+  is argued, not proved.
 * `side_spec`, `sideIv_spec`: the side of a surface on which the kernel places a point is correct, for every kind of
   surface, and a result for a whole box holds at every point of it.
 * `placed_spec`: after a surface is translated, rotated or scaled, each transformed point lies on the same side as
@@ -529,10 +537,11 @@ conic arc against an arc or a conic arc meet at the real roots of one polynomial
 The point where two sides meet is given exactly; where an arc or a conic arc meets something, the point is given where it
 lies at a rational place along the curve it is found on, and otherwise the refusal is about the ends of both instead.
 
-One input is rounded: an angle in degrees that cannot be expressed with square roots. Multiples of 3°, and their
-halves, quarters and so on, are exact. Any other angle, such as 20° or 50°, is replaced by the simplest rotation within
-10⁻¹⁶ whose cosine and sine are both rational (`degrees`). Everything after that is exact for the rounded angle, and the
-formulas in `BrepBench/` use the same rounding.
+One input is rounded: an angle in degrees whose cosine and sine `degrees` does not write with square roots. Whole
+multiples of 3°, and such angles halved any number of times, are exact (`rooted`). Some other angles, such as 360°/17,
+have a cosine and sine written with square roots too, but `degrees` does not find them. Any other angle, such as 20° or
+50°, is replaced by the simplest rotation within 10⁻¹⁶ whose cosine and sine are both rational (`degrees`). Everything
+after that is exact for the rounded angle, and the formulas in `BrepBench/` use the same rounding.
 
 Each report says how its measures were obtained from the recipe (`Report.exactness`, which is `Brep.exactness`). The
 mark is about the closed forms of the volume and the area, and the counts of faces, edges and vertices; decimals
@@ -553,15 +562,38 @@ point where the tangents at its ends meet is a corner of that polygon, so that t
 plane then takes away nothing that the faces keep. Where this is not shown, as where the edge ends inside a bowl, the
 chamfer or round is refused.
 
-A recipe holds exact numbers, and does not record how they were found. `degreesExactness` tells whether `degrees`
-rounds an angle, and `Exactness.min` combines that with a report's mark into `rounded`. The bench lists the cases whose
-recipes take such an angle (`BrepBench.roundedCases`), the test program checks that list against the recipes
-(`BrepBench/angles.lean`), and the `kernel` program prints each case's combined mark as `exactness`
-(`BrepBench.Case.reportOf`).
+A recipe holds exact numbers, and does not record how they were found. An angle given as an `Angle` carries how
+exact it is: `Angle.ofDegrees` marks it `rounded` where `degreesExactness` says that `degrees` rounds it, and the
+operations that take one (`turnedBy`, `sectorBy`, `turnBy`, `draftedBy`, and a chamfer by `Bevel.angled`) mark what
+they make no more exact than the angle. A number rounded before it enters a recipe as a plain coordinate, such as one
+from `degrees`, `tanDeg` or `acosDeg`, is one the kernel cannot follow, and the recipe says so itself with
+`Solid.withMark`. Since a report is no more exact than any mark in its recipe, such a mark can only lower a report's
+mark, never raise it; a mark on a part that turns out not to matter, such as a subtracted part that removes nothing,
+still lowers it.
+
+```lean
+import LeanKernel
+open LeanKernel Solid
+
+-- A block whose corner is at the cosine and sine of 20°, which `degrees` rounds.
+def leaning : Solid :=
+  let (c, s) := degrees 20
+  (block (vec 0 0 0) (vec c s 1)).withMark (degreesExactness 20)
+
+#eval do return toString (← leaning.report).exactness                                -- "rounded"
+#eval do return toString (← (← (block (vec 0 0 0) (vec 1 1 1)).turnedBy (Angle.ofDegrees 30)).report).exactness
+  -- "exact"
+```
+
+Every case of the bench whose recipe takes such an angle reports `rounded` from the kernel alone: the test program finds
+those cases in the recipes (`BrepBench/angles.lean`) and checks each, and the `kernel` program prints the kernel's own
+mark as `exactness`.
 
 An operation that builds its recipe from the boundary of another solid, such as a chamfer, a round, a draft, a shell, an
-offset or an edit of faces, goes by that boundary as found. Where that boundary is approximate, the mark of the result
-does not show it.
+offset, an edit of faces, or `Solid.unite` where it keeps solids apart, goes by that boundary as found, and marks what it
+makes no more exact than each boundary it read (`Solid.withMark`). Where each is exact, what it makes carries no mark
+of its own. A part that `boxed` bounds with a box from an approximate boundary can reach past that box, and it is
+marked so.
 
 ### The floating-point tracer and the tested path
 

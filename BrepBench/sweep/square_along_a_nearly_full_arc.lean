@@ -5,8 +5,7 @@ namespace BrepBench.sweep.square_along_a_nearly_full_arc
 
 /-- A square swept along 350° of an arc. -/
 def solid (_ : Unit) : Res Solid :=
-  let (c, s) := degrees 350
-  .ok (revolve [(9, -1), (11, -1), (11, 1), (9, 1)] \ (halfSpace (vec 0 1 0) 0 ∩ halfSpace (vec s (-c) 0) 0))
+  .ok ((revolve [(9, -1), (11, -1), (11, 1), (9, 1)]).sectorBy (Angle.ofDegrees 350))
 
 def volume (_ : Unit) : Val :=
   let a : Surd := 2

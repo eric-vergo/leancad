@@ -18,6 +18,7 @@ and intersection.
 * `LeanKernel.Solid.bare`: a recipe without its notes.
 * `LeanKernel.Solid.tagged`: a recipe with a note that names it.
 * `LeanKernel.Solid.withTags`: a recipe with a note of some tags, where there are any.
+* `LeanKernel.Solid.withMark`: a recipe marked no more exact than a given mark.
 * `LeanKernel.Solid.surfTags`: the surfaces of a recipe, each with the tags of the notes around it.
 * `LeanKernel.Solid.tags`: every tag of the notes in a recipe.
 * `LeanKernel.Solid.sharedTags`: the tags that every surface of a recipe carries.
@@ -195,6 +196,13 @@ def tagged (s : Solid) (t : String) : Solid := note { tags := [t] } s
 
 /-- `s.withTags l` is the recipe `s` with a note of the tags `l` around it, or `s` itself where `l` is empty. -/
 def withTags (s : Solid) (l : List String) : Solid := if l.isEmpty then s else note { tags := l } s
+
+/-- `s.withMark m` is the recipe `s` with a note of the mark `m` around it, or `s` itself where its notes already
+make it no more exact than `m` (`Solid.exactness`), as where `m` is `exact`. It has the points of `s`. A report is
+no more exact than any mark in its recipe, so this can lower the mark of a report and never raise it. An operation that
+builds a recipe from a boundary it read, or from an angle that was rounded, marks what it makes so; a recipe that takes
+a number rounded before it entered, as a coordinate made from `degrees`, says so with `withMark .rounded`. -/
+def withMark (s : Solid) (m : Exactness) : Solid := if s.exactness ≤ m then s else note { mark := m } s
 
 /-- `s.surfTags` is every surface written in the recipe `s`, in the order of the recipe, each with the tags of the notes
 around the part it bounds, the outermost first. -/
