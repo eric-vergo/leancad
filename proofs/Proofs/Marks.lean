@@ -491,17 +491,15 @@ theorem Spec.thickenedMark_holds : Spec.thickenedMark := fun sh u b out in_ shar
   exact ok_withMark h
 
 theorem Spec.boxedMark_holds : Spec.boxedMark := fun sides t h => by
-  unfold Solid.boxed at h
-  split at h
-  · cases h
+  cases hn : (Solid.prim sides none).no
+  case some => simp [Solid.boxed, hn, bind, Except.bind, throwThe, MonadExceptOf.throw] at h
   split
   · rename_i he
-    rw [if_pos he] at h
+    simp only [Solid.boxed, hn, he, ↓reduceIte] at h
     cases h
     rfl
   rename_i he
-  rw [if_neg he] at h
-  dsimp only at h
+  simp only [Solid.boxed, hn, he, Bool.false_eq_true, ↓reduceIte] at h
   refine ⟨fun b hb => ?_, fun b hn hb => ?_⟩
   · simp only [hb, Except.toOption, Option.map_some, Option.getD_some] at h
     split at h
