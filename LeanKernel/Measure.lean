@@ -883,7 +883,23 @@ def ruled (f : Face) (c u v w : P3) : Res (Val × Val) := do
   let third := Surd.ofRat (1 / 3)
   return (signed f.out (Val.ofSurd (third / (det * up)) * Val.sum (edges.map (·.1))), signed f.out (Val.ofSurd (-det * (edges.map (·.2)).foldl (· + ·) 0)))
 
-def measure (f : Face) : Res Part := do
+/-- Whether a point on a hyperboloid of two sheets lies above its middle. The sign of
+`q + 2 s h` is constant along each loop, since the section there cannot pass through the gap. -/
+def upperSheet (c a : P3) (q s : Surd) (l : List Coedge) : Bool :=
+  l.head?.any fun e =>
+    let p := e.edge.curve.point ((e.edge.ends.map (·.1)).getD (.turn 1 0))
+    (q * a.dot a + 2 * s * a.dot (p - c)).sign > 0
+
+/-- Split a face that spans both sheets of a hyperboloid. The two vertices close turns independently,
+even where the total turn about the axis is zero. -/
+def sheets? (f : Face) : Option (Face × Face) := do
+  let .quad c a p q s := f.surf | none
+  guard (s.sign > 0 && (q * q - 4 * p * s).sign > 0)
+  let (above, below) := f.loops.partition (upperSheet c a q s)
+  guard (!above.isEmpty && !below.isEmpty)
+  return ({ f with loops := above }, { f with loops := below })
+
+private def measureSheet (f : Face) : Res Part := do
   let crossings ← f.loops.mapM runs
   let traced := crossings.flatMap (·.2)
   if !traced.isEmpty && !(f.surf matches .cyl .. | .cone .. | .sphere .. | .saddle ..) then
@@ -1278,6 +1294,14 @@ def measure (f : Face) : Res Part := do
     else
       let area := ring * Val.sum (spans.map fun s => Coedge.angle s.start s.stop)
       return ⟨vector, area, signed f.out (Val.ofSurd (Surd.ofRat (3 / 2) * r) * area), c, spans.length⟩
+
+/-- Measure each sheet separately, adding the contributions about the same centre. -/
+def measure (f : Face) : Res Part := do
+  let some (a, b) := f.sheets? | return ← measureSheet f
+  let u ← measureSheet a
+  let v ← measureSheet b
+  let area := do return (← u.area) + (← v.area)
+  return ⟨u.vector + v.vector, area, u.about + v.about, u.centre, u.parts + v.parts⟩
 
 end Face
 

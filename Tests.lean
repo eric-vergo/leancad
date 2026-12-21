@@ -378,6 +378,52 @@ def topScaled (k : Surd) : Surf → Res (Option Surf)
   | .plane n d => .ok (some (.plane n (if n.z.sign > 0 then d * k else d)))
   | s => .ok (some s)
 
+/-- On either sheet of `ρ² = h² - 1`, a cap has volume `π ∫₁ʰ (z² - 1) dz`. Its curved area is
+`2 π ∫₁ʰ √(2 z² - 1) dz`. The gap between the sheets contributes to neither. -/
+def sheetChecks : List (String × Bool) :=
+  let o := vec 0 0 0
+  let z := vec 0 0 1
+  let n := fun (x : Rat) => Val.ofSurd (Surd.ofRat x)
+  let r := fun (x : Rat) => Val.ofSurd (Surd.sqrtRat x)
+  let π := Val.pi
+  let surf := Surf.quad o z (-1) 0 1
+  let sides := fun (h : Surd) => [(surf, false), (.plane z h, false), (.plane (-z) h, false)]
+  let both := prim (sides 2) none
+  let top := both ∩ halfSpace (-z) 0
+  let bottom := both ∩ halfSpace z 0
+  let drilled := prim [(surf, true), (.cyl o z 3, false)] none
+  let area := fun (s : Solid) => s.report.toOption.bind (·.area)
+  let check := fun (s : Res Solid) (count : Int) (volume : Val) (want : Option Val) =>
+    (s.bind report).toOption.any fun t =>
+      t.exactness == .exact && t.faces.lookup "quadric" == some count && (t.volume - volume).isZero &&
+        t.area.any fun a => want.any fun b => (a - b).isZero
+  let curved := π * (2 * r 7 - 1 - r (1 / 2) * (Val.acosh (Surd.sqrtRat 8) - Val.acosh (Surd.sqrtRat 2)))
+  let cap := curved + 3 * π
+  let small := prim (sides (ratio 6 5)) none
+  let sector := both.sector 0 1
+  let split := fun (s : Solid) => do return (← area (s ∩ halfSpace (-z) 0)) + (← area (s ∩ halfSpace z 0))
+  let a := vec 1 1 1
+  let tilted := prim [(.quad o a (-1) 0 1, false), (.plane a 6, false), (.plane (-a) 6, false)] none
+  let shifted := prim [(.quad o (vec 0 0 2) 8 (-6) 1, false), (.plane z 10, false), (.plane (-z) (-2), false)] none
+  let separate := fun (s : Solid) (k : Nat) =>
+    (s.step "caps").toOption.any fun text => (text.splitOn "CLOSED_SHELL(").length == k + 1
+  [("the upper sheet", check (.ok top) 1 (n (4 / 3) * π) (some cap)),
+   ("the lower sheet", check (.ok bottom) 1 (n (4 / 3) * π) (some cap)),
+   ("both sheets", check (.ok both) 2 (n (8 / 3) * π) (some (2 * cap))),
+   ("both sheets with an explicit box", check (.ok (quadric (-1) 0 1 (-2) 2)) 2 (n (8 / 3) * π) (some (2 * cap))),
+   ("both sheets with a box from their faces", check (boxed (sides 2)) 2 (n (8 / 3) * π) (some (2 * cap))),
+   ("two short caps", check (.ok small) 2 (n (32 / 375) * π) (split small)),
+   ("two holes in a cylinder", check (.ok drilled) 2 (n (28 / 3) * π) (some (2 * curved + 8 * r 3 * π))),
+   ("the two caps about a slanted axis", check (.ok tilted) 2 (n (8 / 3) * r 3 * π) (split tilted)),
+   ("the gap above the origin", check (.ok shifted) 2 (n (16 / 3) * π)
+     (do return (← area (shifted ∩ halfSpace z 6)) + (← area (shifted ∩ halfSpace (-z) (-6))))),
+   ("a quarter of both caps", check (.ok sector) 2 (n (2 / 3) * π) (split sector)),
+   ("both caps and a separate cube", check (.ok (both ∪ b 5 5 5 6 6 6)) 2 (n (8 / 3) * π + 1) (some (2 * cap + 6))),
+   ("both caps moved and doubled", check ((both.moved (vec 1 2 3)).bind (·.scaled 2)) 2 (n (64 / 3) * π) (some (8 * cap))),
+   ("separate shells for both caps and for their quarters", separate both 2 && separate sector 2),
+   ("separate shells for caps and bands on both sheets",
+     separate (both ∪ quadric (-1) 0 1 3 4 ∪ quadric (-1) 0 1 (-4) (-3)) 4)]
+
 /-- Volumes worked out by hand. -/
 def handChecks : List (String × Res Solid × Val) :=
   let leaning : Solid := prim [(.cyl (vec 0 0 0) (vec 0 0 1) 9, false), (.plane (vec (-1) 0 (-1)) 10, false), (.plane (vec (-1) 0 1) 0, false)]
@@ -1605,6 +1651,11 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED {name}"
   say s!"{exactnessChecks.length} solids and {angleChecks.length} angles checked for how exact they are{← took}"
+  for (name, ok) in sheetChecks do
+    if !ok then
+      failed := failed + 1
+      say s!"FAILED {name}"
+  say s!"{sheetChecks.length} checks of hyperboloids of two sheets{← took}"
   for (name, s, want) in handChecks do
     let wrong := match s.bind report with
       | .ok r => if (r.volume - want).isZero then none else some s!"{r.volume}, not {want}"

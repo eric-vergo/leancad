@@ -631,8 +631,7 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
       if acc.any (·.1 = k) then acc.map fun (k', ls) => if k' = k then (k', ls ++ [l]) else (k', ls) else acc ++ [(k, [l])])
       |>.map (·.2)
 
-/-- The loops of a face, as one list per connected region of the face. -/
-def partsOf (f : Face) : Res (List (List (List Coedge))) := do
+private def partsOnSheet (f : Face) : Res (List (List (List Coedge))) := do
   -- What a crossing comes to determines how many parts there are, but not which of them a loop is of.
   if f.loops.flatten.any fun e => e.edge.curve matches .traced _ || e.edge.curve matches .bow .. | .cube .. then return ← partsNear f
   let m ← match f.measure with
@@ -674,8 +673,18 @@ def partsOf (f : Face) : Res (List (List (List Coedge))) := do
       return (l, if t > 0 then v else -v)
     let l := (sortBy (fun x y => x.2.hi < y.2.lo) placed).map (·.1)
     if l.length < round.length then refuse .unsupported "two rims of a tube at one height"
+    -- On the upper sheet the rim nearest the vertex comes first. Pair from the far end
+    -- to leave that rim alone when there is also a cap.
+    if let .quad _ _ p q s := f.surf then
+      if s.sign > 0 && (q * q - 4 * p * s).sign > 0 && l.head?.any (Face.upperSheet c a q s) then
+        return Brep.byTwos l.reverse
     return Brep.byTwos l
   | _ => refuse .unsupported s!"which part of a {f.surf.kind} a hole is in is not told"
+
+/-- The loops of a face, as one list per connected region of the face. -/
+def partsOf (f : Face) : Res (List (List (List Coedge))) := do
+  let some (a, b) := f.sheets? | return ← partsOnSheet f
+  return (← partsOnSheet a) ++ (← partsOnSheet b)
 
 /-- The boundary of a whole sphere or torus, which is an edge along its seams. -/
 def seams : Surf → W (List (Nat × Bool))
