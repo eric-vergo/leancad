@@ -1805,10 +1805,6 @@ def kindChecks : List (String × Bool) :=
      about "a paraboloid cut on the side where it opens" [paraboloid, .plane (at_ 0 0 (-1)) (-1)] &&
      about "a paraboloid about an axis pointing down, cut on the side where it opens"
        [paraboloid true, .plane (at_ 0 0 1) 1] &&
-     about "a parallel with collinear axes between two planes outside a cylinder"
-       [collinearHusk, .plane (at_ 0 0 1) 1, .plane (at_ 0 0 (-1)) 1, .cyl (at_ 0 0 0) (at_ 0 0 1) 1] &&
-     about "a parallel with collinear axes inside a cylinder and outside a hyperboloid across it"
-       [collinearHusk, .cyl (at_ 0 0 0) (at_ 0 1 0) 1, .quad (at_ 0 0 0) (at_ 0 0 1) 1 0 1] &&
      about "a hyperboloid of one sheet cut on one side" [.quad (at_ 0 0 0) (at_ 0 0 1) 1 0 1, .plane (at_ 0 0 1) 1] &&
      about "a cone cut on the side where it opens" [.cone (at_ 0 0 0) (at_ 0 0 1) 1, .plane (at_ 0 0 (-1)) (-1)] &&
      about "a turned parabola cut on the side where it opens" [turnedParabola, .plane (at_ 0 0 (-1)) (-2)] &&
@@ -1820,6 +1816,12 @@ def kindChecks : List (String × Bool) :=
      about "a paraboloid that opens downwards, cut below its tip, outside a cylinder along its axis the other way"
        [paraboloid true, .plane (at_ 0 0 1) (-1), .cyl (at_ 0 0 0) (at_ 0 0 1) 1] &&
      ((refusals.lookup "a parabolic cylinder alone").bind refusal).map (·.kind) == some .unclosed),
+   ("a parallel with collinear axes gives no bound and is refused as invalid",
+     let invalid := fun (name : String) => (refusals.lookup name).any fun s =>
+       s.toOption.any (fun t => !t.bounded) &&
+         (refusal s).any fun r => r.kind == .invalid && r.operands == [.surf collinearHusk]
+     invalid "a parallel with collinear axes between two planes outside a cylinder" &&
+     invalid "a parallel with collinear axes inside a cylinder and outside a hyperboloid across it"),
    ("opposite half-spaces with proportional normals give an empty intersection only at the tighter bound",
      let loose := (at_ 2 0 2, (2 : Surd))
      let tight := (at_ 1 0 1, (0 : Surd))
