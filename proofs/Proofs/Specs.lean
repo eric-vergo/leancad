@@ -76,7 +76,7 @@ inside its boxes, and that both statements are false with no condition but fit n
 that does not pass its test of an end, such as a half-space (`Refuted.half_refused`), and every recipe it reports on
 passes it (`Solid.bounded_of_report`). Where `Spec.boundedPoints` holds, the condition that the recipe is bounded
 follows from the others for every recipe the kernel reports on. Its cases for a part with a box, for a part of
-half-spaces, and for a recipe of such parts are proved (`Spec.boundedPoints_boxed`, `Spec.boundedPoints_planes`,
+half-spaces, and for any recipe of half-spaces are proved (`Spec.boundedPoints_boxed`, `Spec.boundedPoints_planes`,
 `Spec.boundedPoints_ofPlanes` in `Proofs/Bounded.lean`).
 
 ## Not stated yet

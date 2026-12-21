@@ -1124,6 +1124,15 @@ def kindChecks : List (String × Bool) :=
      about "a paraboloid that opens downwards, cut below its tip, outside a cylinder along its axis the other way"
        [paraboloid true, .plane (at_ 0 0 1) (-1), .cyl (at_ 0 0 0) (at_ 0 0 1) 1] &&
      ((refusals.lookup "a parabolic cylinder alone").bind refusal).map (·.kind) == some .unclosed),
+   ("opposite half-spaces with proportional normals give an empty intersection only at the tighter bound",
+     let loose := (at_ 2 0 2, (2 : Surd))
+     let tight := (at_ 1 0 1, (0 : Surd))
+     let opposed := (at_ (-1) 0 (-1), (-1 : Surd))
+     halvesBounded [loose, tight, opposed] && halvesBounded [opposed, tight, loose] && !halvesBounded [loose, opposed]),
+   ("only the extreme slopes bound a coordinate after the last elimination",
+     let rows := [(at_ 0 0 1, (1 : Surd)), (at_ 0 0 (-1), 1), (at_ 1 0 2, 1), (at_ (-1) 0 2, 1),
+       (at_ 0 1 0, 1), (at_ 0 (-1) 0, 1)]
+     halvesBounded rows && halvesBounded rows.reverse),
    ("hulls that span a solid keep their areas and their faces",
      let has := fun (s : Solid) (area : Option Val) (f e v : Nat) => match s.report with
        | .ok r => (area.all fun a => r.area.any fun x => (x - a).isZero) &&

@@ -371,17 +371,15 @@ def axisBounded (c : P3 → Surd) (l : List (P3 × Surd)) : Bool :=
     (l.any fun (n, _) => (c n).sign > 0) && l.any fun (n, _) => (c n).sign < 0
 
 /-- `halvesBounded rows` holds when the points in all of the half-spaces `n · x ≤ d` of `rows` lie between two bounds in
-each coordinate, or there are none. For each coordinate, it eliminates the other two (`eliminate`). What is left bounds
-that coordinate from above where a half-space has a positive coefficient for it, from below where one has a negative
-one, and shows that no point is in them all where a half-space has no coefficient and a negative `d`. This decides
-exactly whether the points are bounded. -/
+each coordinate, or there are none. For each coordinate, it eliminates the other two (`eliminate`, `lastRows`). What is left
+bounds that coordinate from above where a half-space has a positive coefficient for it, from below where one has a
+negative one, and shows that no point is in them all where a half-space has no coefficient and a negative `d`. This
+decides exactly whether the points are bounded. -/
 def halvesBounded (rows : List (P3 × Surd)) : Bool :=
   let axes : List ((P3 → Surd) × (P3 → Surd) × (P3 → Surd)) :=
     [(V3.x, V3.y, V3.z), (V3.y, V3.z, V3.x), (V3.z, V3.x, V3.y)]
   axes.all fun (c, u, w) =>
-    let l := eliminate w (eliminate u rows)
-    (l.any fun (n, d) => (c n).sign = 0 && d.sign < 0) ||
-      (l.any fun (n, _) => (c n).sign > 0) && l.any fun (n, _) => (c n).sign < 0
+    axisBounded c (eliminate w (lastRows c w (eliminate u rows)))
 
 /-- `closedBy sides` holds where one of `sides` keeps the inside of a ball, an ellipsoid, a torus, a quadric that closes
 (`ρ² ≤ p + q h + s h²` with `s` below zero) or an ellipse turned about an axis. -/
@@ -397,7 +395,7 @@ def closedBy (sides : List (Surf × Bool)) : Bool :=
 (`eliminate`), one of those left bounds the coordinate `c` from above and one from below. It does not depend on the
 bounds `d` of `rows`, so it holds as well where they are other numbers. -/
 def signBounded (rows : List (P3 × Surd)) (c u w : P3 → Surd) : Bool :=
-  let l := eliminate w (eliminate u rows)
+  let l := eliminate w (lastRows c w (eliminate u rows))
   (l.any fun (n, _) => (c n).sign > 0) && l.any fun (n, _) => (c n).sign < 0
 
 /-- `halvesOf sides` is the half-spaces `n · x ≤ d` of the planes among `sides`, each turned about where it is marked
@@ -543,7 +541,7 @@ sides bound it (`boundedBy`). A union is bounded when both its parts are; an int
 when the sides of both bound it together (`sides?`); a difference when what it takes from is. A refused part has no
 points. Where it cannot tell, it says `false`. It is meant never to say `true` for a recipe without end whose parts lie
 in their boxes and whose surfaces are proper; that is `Spec.boundedPoints` in the proofs, which is proved there for
-recipes of parts with boxes and parts of half-spaces, and not yet for the other sides it reads. `Brep.make` refuses a
+parts with boxes and recipes of half-spaces, and not yet for the other sides it reads. `Brep.make` refuses a
 recipe for which it is `false`. -/
 def bounded : Solid → Bool
   | .prim sides box => box.isSome || boundedBy sides

@@ -6,11 +6,12 @@ import Proofs.Specs
 
 In this file we prove that the kernel's test that a recipe has an end (`Solid.bounded`) is passed by every recipe the
 kernel reports on, and that it is right for a part with a box that holds it, for a part of half-spaces, and for every
-recipe whose parts are each a part of half-spaces or a part with a box that holds it.
+recipe of half-spaces with boxes that hold their parts where given.
 
 A part of half-spaces is tested by Fourier–Motzkin elimination (`Solid.eliminate`): each half-space that it makes is
 a sum of two of the half-spaces it is given, each times a number that is not negative, so every point in all of those
-is in it. After the two other coordinates are eliminated, a half-space with a positive coefficient bounds a coordinate
+is in it. The rows used for the second elimination are a subset of the first elimination (`Solid.lastRows_subset`).
+After the two other coordinates are eliminated, a half-space with a positive coefficient bounds a coordinate
 from above, one with a negative coefficient bounds it from below, and one with no coefficient and a negative bound has
 no point in it.
 
@@ -179,6 +180,40 @@ theorem axis_bounds {c u w : P3 → Surd} {cr ur wr : V3 ℝ → ℝ} (hc : Coor
 def LastRowsSound : Prop := ∀ (c w : P3 → Surd) (rows : List (P3 × Surd)),
   axisBounded c (eliminate w (lastRows c w rows)) = true → axisBounded c (eliminate w rows) = true
 
+/-- The rows kept for the last elimination belong to the list before the selection. -/
+theorem lastRows_subset (c w : P3 → Surd) (rows : List (P3 × Surd)) : lastRows c w rows ⊆ rows := by
+  have pick : ∀ l : List (P3 × Surd), extremeRows c w l ⊆ l := by
+    rintro (_ | ⟨r, rest⟩)
+    · simp [extremeRows]
+    simp only [extremeRows, List.cons_subset, List.nil_subset, and_true]
+    constructor <;> apply List.foldlRecOn (motive := fun a => a ∈ r :: rest) _ _ (List.mem_cons_self ..) <;>
+      intro a ha b hb <;> split <;> split <;> first | exact ha | exact List.mem_cons_of_mem _ hb
+  intro r hr
+  simp only [lastRows, List.mem_append] at hr
+  rcases hr with (hr | hr) | hr
+  · exact (List.mem_filter.1 hr).1
+  · exact (List.mem_filter.1 (pick _ hr)).1
+  · exact (List.mem_filter.1 (pick _ hr)).1
+
+/-- Any row produced after the selection is also a row of the full elimination. -/
+theorem eliminate_lastRows_subset (c w : P3 → Surd) (rows : List (P3 × Surd)) :
+    eliminate w (lastRows c w rows) ⊆ eliminate w rows := by
+  have sub := lastRows_subset c w rows
+  intro r hr
+  simp only [eliminate, List.mem_append, List.mem_filter, List.mem_flatMap, List.mem_map] at hr ⊢
+  rcases hr with ⟨hr, z⟩ | ⟨p, ⟨hp, a⟩, q, ⟨hq, b⟩, e⟩
+  · exact .inl ⟨sub hr, z⟩
+  · exact .inr ⟨p, ⟨sub hp, a⟩, q, ⟨sub hq, b⟩, e⟩
+
+/-- Bounds witnessed by the selected rows are witnessed by the full elimination. -/
+theorem lastRowsSound : LastRowsSound := by
+  intro c w rows h
+  have sub := eliminate_lastRows_subset c w rows
+  simp only [axisBounded, Bool.or_eq_true, Bool.and_eq_true, List.any_eq_true] at h ⊢
+  rcases h with ⟨r, hr, k⟩ | ⟨⟨p, hp, a⟩, ⟨q, hq, b⟩⟩
+  · exact .inl ⟨r, sub hr, k⟩
+  · exact .inr ⟨⟨p, sub hp, a⟩, ⟨q, sub hq, b⟩⟩
+
 /-- Where `halvesBounded` passes, the points in all the rows lie in a box. -/
 theorem halvesBounded_spec {rows : List (P3 × Surd)} (hf : ∀ r ∈ rows, r.1.Fit ∧ r.2.Fit)
     (h : halvesBounded rows = true) : ∃ a b : V3 ℝ, ∀ x : V3 ℝ, (∀ r ∈ rows, r.1.real.dot x ≤ r.2.val) →
@@ -186,11 +221,11 @@ theorem halvesBounded_spec {rows : List (P3 × Surd)} (hf : ∀ r ∈ rows, r.1.
   simp only [halvesBounded, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
   obtain ⟨hx, hy, hz⟩ := h
   obtain ⟨a0, b0, k0⟩ := axis_bounds coord_x coord_y coord_z
-    (fun n x u w => by simp only [V3.dot] at u w ⊢; rw [u, w]; ring) hf hx
+    (fun n x u w => by simp only [V3.dot] at u w ⊢; rw [u, w]; ring) hf (lastRowsSound _ _ _ hx)
   obtain ⟨a1, b1, k1⟩ := axis_bounds coord_y coord_z coord_x
-    (fun n x u w => by simp only [V3.dot] at u w ⊢; rw [u, w]; ring) hf hy
+    (fun n x u w => by simp only [V3.dot] at u w ⊢; rw [u, w]; ring) hf (lastRowsSound _ _ _ hy)
   obtain ⟨a2, b2, k2⟩ := axis_bounds coord_z coord_x coord_y
-    (fun n x u w => by simp only [V3.dot] at u w ⊢; rw [u, w]; ring) hf hz
+    (fun n x u w => by simp only [V3.dot] at u w ⊢; rw [u, w]; ring) hf (lastRowsSound _ _ _ hz)
   exact ⟨⟨a0, a1, a2⟩, ⟨b0, b1, b2⟩, fun x hx => ⟨k0 x hx, k1 x hx, k2 x hx⟩⟩
 
 /-! ### Parts of half-spaces -/

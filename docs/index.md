@@ -436,7 +436,7 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
 * `Solid.bounded_of_report`, `Spec.boundedPoints_boxed`, `Spec.boundedPoints_planes`, `Spec.boundedPoints_ofPlanes`:
   every recipe the kernel reports on passes its test of an end (`Solid.bounded`), and the test is right for a part with
   a box that holds it, for a part of half-spaces, which it tests by Fourier–Motzkin elimination, and for every recipe
-  of such parts, its unions, intersections and differences included. That it is right for every recipe
+  of half-spaces, its unions, intersections and differences included. That it is right for every recipe
   (`Spec.boundedPoints`) is not yet proved.
 * `box_right`, `boxesCommon_right`, `sphere_right`, `cylinder_right`: for these four cases, the volume computed by the
   kernel, evaluated inside the proof checker, equals the Lebesgue measure of the recipe's point set.
