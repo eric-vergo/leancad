@@ -55,10 +55,8 @@ theorem Solid.boundedBy_of_boxed {sides l : List (Surf × Bool)} {b : Box}
   cases e : Solid.boundedBy sides with
   | true => rfl
   | false =>
-    have : Solid.boxed sides = .ok (.prim sides none) := by
-      simp [Solid.boxed, e, pure, Except.pure]
-    rw [this] at h
-    simp at h
+    cases hn : (Solid.prim sides none).no <;>
+      simp [Solid.boxed, hn, e, pure, Except.pure, bind, Except.bind, throwThe, MonadExceptOf.throw] at h
 
 /-- A part that `Solid.boxed` gives a box passes the test of an end of its sides (`Spec.boxedBounded`). -/
 theorem Spec.boxedBounded_holds : Spec.boxedBounded := fun _ _ _ h => Solid.boundedBy_of_boxed h

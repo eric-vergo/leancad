@@ -1575,6 +1575,81 @@ def kindChecks : List (String × Bool) :=
    ("parts without end that boxed makes, or that an edit leaves, go on without end",
      endlessBoxed.all fun (_, s) => (refusal s).any (·.kind == .unclosed))]
 
+/-- A bad frame is refused before a box is given, even if the planes alone would give one. A
+supplied box, a translation or another part of the recipe must not hide the offending surface. -/
+def invalidFrame (s : Surf) : Bool :=
+  let bad := fun (r : Option Refusal) => r.any fun r => r.kind == .invalid && r.surfs == [s]
+  let sides := [(s, false)]
+  let cube := b 40 40 40 41 41 41
+  let part := prim sides (some ⟨(-16, -16, -16), (16, 16, 16)⟩)
+  let planes := planeSides [(1, 0, 0, 8), (-1, 0, 0, 8), (0, 1, 0, 8), (0, -1, 0, 8), (0, 0, 1, 8), (0, 0, -1, 8)]
+  !s.proper && bad (refusalOf (boxed sides)) && bad (refusalOf (boxed (planes ++ [(s, true)]))) &&
+    [prim sides none, part, cube ∪ part, part ∩ cube, cube \ part].all (fun t =>
+      bad (refusalOf t.report) && (t.volumeBetween 8).isNone) &&
+    (part.moved (at_ 30 20 10)).toOption.any fun t =>
+      (refusalOf t.report).any fun r => r.kind == .invalid && r.surfs == t.surfsOf
+
+/-- In each pair the side test holds the point, but the radius read from the first or last
+axis would give a box missing it. The test of the frame has to come first. -/
+def missedByRadius : List (String × Surf × P3) :=
+  let (o, x, y, z) := (at_ 0 0 0, at_ 1 0 0, at_ 0 1 0, at_ 0 0 1)
+  [("unequal equatorial radii", .husk o x (at_ 0 2 0) z false 1, at_ 0 3 0),
+   ("the longest axis marked short", .husk o x y (at_ 0 0 2) false (1/2), vec 0 0 (7/4))]
+
+/-- Each row breaks a condition on the frame or the offset. -/
+def badParallels : List (String × Surf) :=
+  let (o, x, y, z) := (at_ 0 0 0, at_ 1 0 0, at_ 0 1 0, at_ 0 0 1)
+  [("a short second equatorial radius", .husk o x (vec 0 (1/10) 0) z false 1),
+   ("skew equatorial axes", .husk o x (vec (4/5) (3/5) 0) z true 1),
+   ("the first axis skew to the pole", .husk o x y (at_ 1 0 1) true 1),
+   ("the second axis skew to the pole", .husk o x y (at_ 0 1 1) true 1),
+   ("the shortest axis marked long", .husk o (at_ 2 0 0) (at_ 0 2 0) z true 1),
+   ("a ball moved in past its centre", .husk o x y z false (-2)),
+   ("a long spheroid moved in too far", .husk o x y (at_ 0 0 2) true (-1/3)),
+   ("a flat spheroid moved in too far", .husk o (at_ 2 0 0) (at_ 0 2 0) z false (-1/3)),
+   ("a cylinder measured from the shorter axis", .husk o (at_ 2 0 0) o y true 1),
+   ("a cylinder with the shorter axis first", .husk o x o (at_ 0 2 0) true 1),
+   ("a cylinder moved in too far", .husk o (at_ 2 0 0) o y false (-1/3))]
+
+/-- A point known to be in a parallel is inside its computed box. Check both measures,
+including for a translated or reflected frame, with and without a supplied box. -/
+def measuredParallel (s : Surf) (p : P3) (volume area : Val) : Bool :=
+  let sides := [(s, false)]
+  let same := fun (t : Solid) => t.report.toOption.any fun r =>
+    r.exactness == .exact && (r.volume - volume).isZero && r.area.any fun a => (a - area).isZero
+  (boxed sides).toOption.any fun t =>
+    t.holds p && (t.extent.any fun b => b.join (Box.point p) == b) && same t &&
+      same (prim sides (some ⟨(-16, -16, -16), (16, 16, 16)⟩))
+
+/-- The offset can be zero or reach the first meeting of normals. For axes 1, 1 and 2
+or 2, 2 and 1 this is half a unit inwards, a quarter of the longest semi-axis. -/
+def parallelChecks : List (String × Bool) :=
+  let (o, x, y, z) := (at_ 0 0 0, at_ 1 0 0, at_ 0 1 0, at_ 0 0 1)
+  let m := at_ 6 7 8
+  let n := fun (x : Rat) => Val.ofSurd (Surd.ofRat x)
+  let π := Val.pi
+  let a := Val.ofSurd (root 3) * π * π
+  let h := Val.ofSurd (root 3) * π * Val.acosh 2
+  [("a spheroid at zero offset",
+     measuredParallel (.husk o x y (at_ 0 0 2) true 0) (vec 0 0 (7/4))
+       (n (8/3) * π) (2 * π + n (8/9) * a)),
+   ("a long spheroid on reversed equatorial axes at its inward limit",
+     measuredParallel (.husk m y x (at_ 0 0 2) true (-1/4)) (m + vec 0 0 (3/2))
+       (n (5/2) * π - n (4/9) * a + n (1/6) * h) (-π + n (8/9) * a - n (2/3) * h)),
+   ("a flat spheroid at its inward limit",
+     measuredParallel (.husk m (at_ 2 0 0) (at_ 0 2 0) z false (-1/4)) (m - vec (3/2) 0 0)
+       (n (5/3) * π + n (2/9) * a - n (2/3) * h) (7 * π - n (8/9) * a + n (4/3) * h)),
+   ("a ball of radius two moved in by one, with the polar axis marked long",
+     measuredParallel (.husk m (at_ 0 0 2) (at_ 0 2 0) (at_ 2 0 0) true (-1/2)) (m + x)
+       (n (4/3) * π) (4 * π)),
+   ("a ball moved in to its centre", measuredParallel (.husk o x y z false (-1)) o 0 0),
+   ("an elliptic cylinder of height one and semi-axes two and one grown sideways by two",
+     let s := boxed ((.husk o (at_ 2 0 0) o y false 1, false) :: planeSides [(0, 0, -1, 0), (0, 0, 1, 1)])
+     (Val.swing .one (-3) 0 4 (-1) 1).toOption.any fun l =>
+       (s.bind report).toOption.any fun r =>
+         r.exactness == .exact && (r.volume - (4 * l + 6 * π)).isZero &&
+           r.area.any fun area => (area - (10 * l + 16 * π)).isZero)]
+
 /-- Boxes that `boxed` gives parts that have an end: the unit cube's exact, the others' those of their boundaries,
 wider by `2⁻¹⁰⁰` where a radius is a square root; and none to a part without end, and whether parts are shown to have
 an end. Turned cubics that close over their axis are refused. Each condition of `Solid.endsWithin` is needed for one of
@@ -1587,7 +1662,7 @@ def boxChecks : List (String × Bool) :=
     (refusalOf (s.bind report)).any fun r => r.kind == .unsupported && r.surfs.length == 1 && r.surfs.all side
   let throughAxis := boxed [(.spun (at_ 0 0 0) (at_ 0 0 1) ⟨1, 0, 1, -1, 0, -1⟩, false)]
   let parallel := fun (z : Int) =>
-    boxed ((.husk (at_ 0 0 0) (at_ 2 0 0) (at_ 0 0 0) (at_ 0 1 0) true 1, false) ::
+    boxed ((.husk (at_ 0 0 0) (at_ 2 0 0) (at_ 0 0 0) (at_ 0 1 0) false 0, false) ::
       planeSides [(0, 0, 2, 2 * z + 1), (0, 0, -2, 1 - 2 * z)])
   [("the unit cube of six half-spaces has the box [0, 1]³", boxesOf cubeBoxed == some [⟨(0, 0, 0), (1, 1, 1)⟩]),
    ("the unit ball has the box [-1, 1]³", boxesOf ballBoxed == some [⟨(-w, -w, -w), (w, w, w)⟩]),
@@ -1615,7 +1690,7 @@ def boxChecks : List (String × Bool) :=
    ("a turned ellipse through its axis is refused", missing (· matches .spun ..) throughAxis),
    ("a turned ellipse through its axis united with a block apart from it is refused",
      missing (· matches .spun ..) (do return b 20 20 20 21 21 21 ∪ (← throughAxis))),
-   -- A parallel of an elliptic cylinder whose rims are missing, also far from its origin.
+   -- A zero offset of an elliptic cylinder whose rims are missing, also far from its origin.
    ("an elliptic cylinder's parallel with no rims is refused",
      missing (· matches .husk ..) (parallel 0)),
    ("a slice of the same parallel far from its origin is refused",
@@ -1638,6 +1713,10 @@ def boxChecks : List (String × Bool) :=
        planeSides [(0, 0, 1, 1), (0, -1, 0, 0), (0, 1, 0, 1)]))),
    ("a cone that two half-spaces cut off only together is not shown to have an end",
      refused .unclosed (boxed ((.cone (at_ 0 0 0) (at_ 0 0 1) 1, false) :: planeSides [(1, 0, 1, 1), (-1, 0, 1, 1)])))] ++
+  parallelChecks ++
+  (missedByRadius.map fun (name, s, p) =>
+    (name, (prim [(s, false)] none).holds p && invalidFrame s)) ++
+  (badParallels.map fun (name, s) => (name, invalidFrame s)) ++
   oneShort.map fun (name, s) => (s!"{name} is not shown to have an end, gets no box, and is refused as without end",
     s.toOption.any fun s => !Solid.boundedBy s && (boxed s).toOption.any (·.boxes.isEmpty) &&
       (refusalOf (report (prim s none))).any (·.kind == .unclosed))
