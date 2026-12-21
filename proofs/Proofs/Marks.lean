@@ -176,14 +176,16 @@ It is stated without a proof, for the reason `Spec.openedMark` gives. -/
 def filledMark : Prop := ∀ (s u : Solid) (b : Brep) r,
   Brep.make s = .ok b → s.filled r = .ok u → u.exactness ≤ b.exactness
 
-/-- A part with a box from its own boundary is no more exact than each boundary it builds: that of its planar sides
-alone, and, unless those alone give it a box, that of all its sides within the box of the first. -/
+/-- Where the test of an end fails, `Solid.boxed` gives the part without a box. Otherwise its result is no more
+exact than each boundary it builds, of the planar sides alone and, unless those alone give a box, of all the sides
+within the box of the first. -/
 def boxedMark : Prop := ∀ (sides : List (Surf × Bool)) (t : Solid), Solid.boxed sides = .ok t →
-  let flat := Brep.makeUnbounded (.prim (Solid.planarSides sides) none)
-  let outer := flat.toOption.bind Brep.extent
-  (∀ b, flat = .ok b → t.exactness ≤ b.exactness) ∧
-    (∀ b, ¬((Solid.planarSides sides).length = sides.length ∧ outer.isSome) → Brep.makeUnbounded (.prim sides outer) = .ok b →
-      t.exactness ≤ b.exactness)
+  if !Solid.boundedBy sides then t = .prim sides none else
+    let flat := Brep.makeUnbounded (.prim (Solid.planarSides sides) none)
+    let outer := flat.toOption.bind Brep.extent
+    (∀ b, flat = .ok b → t.exactness ≤ b.exactness) ∧
+      (∀ b, ¬((Solid.planarSides sides).length = sides.length ∧ outer.isSome) →
+        Brep.makeUnbounded (.prim sides outer) = .ok b → t.exactness ≤ b.exactness)
 
 /-- A part offset with sharp edges is no more exact than its boundary. -/
 def sharplyMark : Prop := ∀ (sides : List (Surf × Bool)) box (b : Brep) (u : Solid) t still,
@@ -415,8 +417,12 @@ theorem Spec.filletedMark_holds : Spec.filletedMark := fun s t b pick r chain h1
     exact ok_withMark h
   · obtain ⟨filled, hf, h⟩ := bind_eq_ok.1 h
     obtain ⟨b', hb, h⟩ := bind_eq_ok.1 h
+    have hm : b'.exactness ≤ filled.exactness := by
+      rw [Brep.makeUnbounded_eq] at hb
+      cases he : Brep.makeScaled filled.bare <;> rw [he] at hb <;> cases hb
+      exact Exactness.min_le_right _ _
     exact Exactness.le_trans (Spec.filletedOnceMark_holds _ _ _ _ _ h)
-      (Exactness.le_trans (Brep.exactness_le_of_make hb) (Spec.filletedOnceMark_holds _ _ _ _ _ hf))
+      (Exactness.le_trans hm (Spec.filletedOnceMark_holds _ _ _ _ _ hf))
 
 theorem Spec.easedMark_holds : Spec.easedMark := fun s t b pick r h1 h => by
   simp only [Solid.eased, h1, ok_bind] at h
@@ -486,19 +492,27 @@ theorem Spec.thickenedMark_holds : Spec.thickenedMark := fun sh u b out in_ shar
 
 theorem Spec.boxedMark_holds : Spec.boxedMark := fun sides t h => by
   unfold Solid.boxed at h
+  split at h
+  · cases h
+  split
+  · rename_i he
+    rw [if_pos he] at h
+    cases h
+    rfl
+  rename_i he
+  rw [if_neg he] at h
   dsimp only at h
   refine ⟨fun b hb => ?_, fun b hn hb => ?_⟩
   · simp only [hb, Except.toOption, Option.map_some, Option.getD_some] at h
     split at h
     · exact ok_withMark h
-    · obtain ⟨c, -, h⟩ := bind_eq_ok.1 h
-      exact Exactness.le_trans (ok_withMark h) (Exactness.min_le_left _ _)
+    · split at h
+      · exact Exactness.le_trans (ok_withMark h) (Exactness.min_le_left _ _)
+      · exact ok_withMark h
   · split at h
     · rename_i hc
       exact absurd ⟨of_decide_eq_true (Bool.and_eq_true_iff.1 hc).1, (Bool.and_eq_true_iff.1 hc).2⟩ hn
-    · obtain ⟨c, hc, h⟩ := bind_eq_ok.1 h
-      rw [hb] at hc
-      cases hc
+    · rw [hb] at h
       exact Exactness.le_trans (ok_withMark h) (Exactness.min_le_right _ _)
 
 theorem Spec.sharplyMark_holds : Spec.sharplyMark := fun sides box b u t still h1 h => by

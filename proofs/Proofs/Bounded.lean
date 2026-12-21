@@ -4,9 +4,10 @@ import Proofs.Specs
 /-!
 # Recipes with an end
 
-In this file we prove that the kernel's test that a recipe has an end (`Solid.bounded`) is passed by every recipe the
-kernel reports on, and that it is right for a part with a box that holds it, for a part of half-spaces, and for every
-recipe of half-spaces with boxes that hold their parts where given.
+Every recipe the kernel reports on passes its test of an end (`Solid.bounded`). The sides of each part to which
+`Solid.boxed` gives a box pass the corresponding test (`Solid.boundedBy`). We prove boundedness for a part inside
+a given box, for a part of half-spaces that passes the test, and for a recipe that passes the test when every
+part consists of half-spaces and lies in its box where given.
 
 A part of half-spaces is tested by Fourier–Motzkin elimination (`Solid.eliminate`): each half-space that it makes is
 a sum of two of the half-spaces it is given, each times a number that is not negative, so every point in all of those
@@ -18,6 +19,8 @@ no point in it.
 ## Main statements
 
 * `LeanKernel.Solid.bounded_of_report`: a recipe the kernel reports on passes its test of an end.
+* `LeanKernel.Solid.boundedBy_of_boxed`, `LeanKernel.Spec.boxedBounded_holds`: a part that `Solid.boxed` gives a box
+  passes the test of an end of its sides.
 * `LeanKernel.Spec.boundedPoints_boxed`: a part with a box that holds it is bounded.
 * `LeanKernel.Spec.boundedPoints_planes`: a part of half-spaces that passes the test is bounded.
 * `LeanKernel.Spec.boundedPoints_ofPlanes`: a recipe whose parts are all bounded by planes alone, each inside its box
@@ -45,6 +48,19 @@ theorem Solid.bounded_of_report {s : Solid} {r : Report} (h : s.report = .ok r) 
       simp [Solid.report, Brep.make, Brep.checked, hn, e, bind, Except.bind, refuse, MonadExceptOf.throw]
     rw [this] at h
     cases h
+
+/-- Where `Solid.boxed` gives a part a box, the sides it was given pass the kernel's test of an end
+(`Solid.boundedBy`). -/
+theorem Solid.boundedBy_of_boxed {sides l : List (Surf × Bool)} {b : Box}
+    (h : Solid.boxed sides = .ok (.prim l (some b))) : Solid.boundedBy sides = true := by
+  cases e : Solid.boundedBy sides with
+  | true => rfl
+  | false =>
+    cases hn : (Solid.prim sides none).no <;>
+      simp [Solid.boxed, hn, e, pure, Except.pure, bind, Except.bind, throwThe, MonadExceptOf.throw] at h
+
+/-- A part that `Solid.boxed` gives a box passes the test of an end of its sides (`Spec.boxedBounded`). -/
+theorem Spec.boxedBounded_holds : Spec.boxedBounded := fun _ _ _ h => Solid.boundedBy_of_boxed h
 
 namespace Solid
 
@@ -279,6 +295,14 @@ theorem boundedBy_planes {sides : List (Surf × Bool)} (hp : ∀ x ∈ sides, �
     simp only at e
     subst e
     cases flip <;> rfl
+  have ends : endsWithin sides = false := by
+    simp only [endsWithin, List.any_eq_false]
+    intro x hx
+    obtain ⟨n, d, e⟩ := hp x hx
+    obtain ⟨s, flip⟩ := x
+    simp only at e
+    subst e
+    cases flip <;> simp
   have saddle : saddleBy sides = false := by
     rw [saddleBy, List.any_eq_false]
     intro x hx
@@ -295,7 +319,7 @@ theorem boundedBy_planes {sides : List (Surf × Bool)} (hp : ∀ x ∈ sides, �
     simp only at e
     subst e
     rfl
-  simpa [boundedBy, closed, saddle, lines, axes] using h
+  simpa [boundedBy, closed, ends, saddle, lines, axes] using h
 
 end Solid
 

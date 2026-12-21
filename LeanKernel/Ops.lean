@@ -1035,9 +1035,13 @@ def Surf.out (s : Surf) (t : Surd) : Res (Option Surf) := do
     return some (← Surf.huskOut c u v w long 0 t)
 
 /-- `b.extent` is a box containing everything the boundary `b` bounds, where one can be determined. It contains the
-edges, and those faces that may extend past their edges. A planar face, or one on a cylinder, a cone or a slope round
-an ellipse, is swept by straight lines from edge to edge, or to the cone's apex. A round along an ellipse is swept by
-quarter circles that go from edge to edge the way neither passes. -/
+edges, and those faces that may extend past their edges. A planar face, or one on a cylinder or a cone, is swept by
+straight lines from edge to edge, or to the cone's apex. A face on a slope round an ellipse is too where it ends above
+and below; one that runs up to the ridge where the slope's lines meet can reach past its edges, and is not measured. A
+round along an ellipse lies no further from the ellipse than the width of the ball that rolls along it, so it gets the
+box of the ellipse grown by that width. This holds where every face ends at its edges: the boundary of a part without
+end can have faces that go on past them, and a box that misses most of the part, so `Solid.boxed` asks its sides to
+show an end first. -/
 def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
   let edges ← b.edges.mapM fun e => match e.ends, e.curve with
     | some _, .line .. => some ((e.corners.map Box.point).foldl Box.join (Box.point (e.corners.headD (vec 0 0 0))))
@@ -1046,7 +1050,8 @@ def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
     | _, g => g.box?
   let used := b.edges.flatMap fun e => e.uses.map (·.surf)
   let faces ← (b.surfs.zipIdx.filter fun (_, i) => used.contains i || b.whole.any (·.1 = i)).mapM fun (s, i) => match s with
-    | .plane .. | .cyl .. | .tube .. | .trough .. | .wall .. | .eave .. | .bead .. => some []
+    | .plane .. | .cyl .. | .tube .. | .trough .. | .wall .. | .eave .. => some []
+    | .bead c u w a _ => some [(Curve.roundBox c u w).grow (Iv.sqrtOfSquare (.ofSurd (a.dot a))).hi]
     | .plate c u w s => some [Surf.huskBox c u w false s]
     | .cone c _ _ | .horn c _ _ _ => some [Box.point c]
     | .husk c u v w long s => some (if v.isZero then [] else [Surf.huskBox c u w long s])
@@ -1082,18 +1087,27 @@ def _root_.LeanKernel.Brep.extent (b : Brep) : Option Box := do
 def planarSides (sides : List (Surf × Bool)) : List (Surf × Bool) :=
   sides.filter fun (s, _) => match s with | .plane .. => true | _ => false
 
-/-- `boxed sides` is a part bounded by the surfaces `sides`, with its bounding box computed from its own boundary. It is
-no more exact than the boundaries it builds for that, of its planar sides (`planarSides`) and of all its sides
-(`Solid.withMark`): a box from an approximate boundary can miss some of the part. -/
+/-- `boxed sides` is a part bounded by the surfaces `sides`. An improper surface is refused, even where
+the planes alone would give a box. Where the sides are shown to give it an end
+(`Solid.boundedBy`), it gets a bounding box computed from its own boundary, or, where that boundary is not
+built alone, the box of its planes where they bound it by themselves. Otherwise it gets none: the box of the boundary
+of a part without end can miss most of it, as the outside of a ball has the ball's box. Such a part is an ordinary part
+with no box, which `Brep.make` measures where the rest of its recipe gives it an end and refuses otherwise.
+The result is no more exact than the boundaries built for the box, of the planar sides (`planarSides`) and of all
+the sides (`Solid.withMark`). A box from an approximate boundary can miss some of the part. -/
 def boxed (sides : List (Surf × Bool)) : Res Solid := do
+  if let some why := (prim sides none).no then throwThe Refusal why
+  if !boundedBy sides then return prim sides none
   -- Its planar sides alone may bound it. That gives a box to search for the other surfaces' intersections in.
   let flat := planarSides sides
   let planes := (Brep.makeUnbounded (prim flat none)).toOption
   let outer := planes.bind Brep.extent
   let mark := (planes.map (·.exactness)).getD .exact
   if flat.length = sides.length && outer.isSome then return (prim sides outer).withMark mark
-  let b ← Brep.makeUnbounded (prim sides outer)
-  return (prim sides (b.extent.or outer)).withMark (mark.min b.exactness)
+  -- A boundary that is not built alone may still be built in a recipe that cuts the part, where it is checked again.
+  match Brep.makeUnbounded (prim sides outer) with
+  | .ok b => return (prim sides (b.extent.or outer)).withMark (mark.min b.exactness)
+  | .error _ => return (prim sides outer).withMark mark
 
 /-- `s.sharply t still` is the recipe `s` with each face offset outward by `t`, and the offset faces extended until
 they meet so that edges stay sharp. The surfaces for which `still` holds do not move. For intersections and

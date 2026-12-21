@@ -69,6 +69,7 @@ faces, and a convex solid of flat faces. How a round or a bevel ends where it me
 * `Spec.volume`: the volume reported is the volume of the solid's regularized point set.
 * `Spec.area`: the area reported is the area of the boundary of the solid's regularized point set.
 * `Spec.boundedPoints`: a recipe that passes the kernel's test of an end (`Solid.bounded`) is bounded.
+* `Spec.boxedBounded`: a part that `Solid.boxed` gives a box passes the test of an end of its sides.
 
 The first two are stated in Euclidean space (`Proofs/Space.lean`), for recipes that are fit, proper, inside their boxes
 and bounded. `Proofs/Refuted.lean` proves that the volume statement is false without the condition that the recipe is
@@ -363,5 +364,10 @@ on (`Solid.bounded_of_report`). Then its point set is bounded. The test counts a
 condition that the recipe is inside its boxes is needed. -/
 def boundedPoints : Prop := ∀ s : Solid, s.Fit → s.Proper → s.Boxed → s.bounded = true →
   Bornology.IsBounded s.points
+
+/-- Where `Solid.boxed` gives a part a box, the sides it was given pass the kernel's test of an end
+(`Solid.boundedBy`). -/
+def boxedBounded : Prop := ∀ (sides l : List (Surf × Bool)) (b : Box),
+  Solid.boxed sides = .ok (.prim l (some b)) → Solid.boundedBy sides = true
 
 end LeanKernel.Spec

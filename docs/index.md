@@ -785,8 +785,15 @@ The kernel refuses:
   axis does not pass (`Conic.proper`), such as one centred on the axis, which the surface's polynomial only touches, one
   of no points, or a line given twice; and an ellipsoid whose semi-axes are not perpendicular. Both are surfaces whose
   numbers are not those of a surface of their kind.
+* A parallel of a spheroid with skew semi-axes, unequal equatorial radii, or the wrong indication of which
+  radius is longer. A parallel of an elliptic cylinder needs perpendicular semi-axes with the longer one first.
+  Either parallel can move inward only as far as the smallest radius of curvature, the square of the shorter
+  radius divided by the longer. Equal radii and a zero offset are allowed. A plate also needs perpendicular
+  semi-axes with the longer first, allowing equality, and its offset must be positive. The refusal is `invalid`,
+  about the surface, even for a part with a box supplied. `boxed` checks the surfaces before giving any box.
 * The face of a turned conic that reaches its axis, such as a conic arc turned from the axis back to it, is not
-  measured.
+  measured. Nor is a turned cubic or a parallel of an elliptic cylinder with no edges on it. The kernel refuses
+  such a surface as `unsupported` unless it can exclude it from the boundary in each region where it can matter.
 * A hull of points that span no solid: fewer than four points, or points all in one plane (`solidly`). `slidHull`
   refuses the points and the points moved when together they span no solid, as when the points lie on one line, or in
   one plane that the move is parallel to; `loft` refuses sections that together span no solid, such as two in one
@@ -794,7 +801,10 @@ The kernel refuses:
 * A recipe that is not shown to have an end: one that the kernel's test of an end (`Solid.bounded`) does not pass.
   The refusal is `unclosed`, about the surfaces of the parts it finds no end for. A part with a box counts as having
   one. Of a part without a box the test reads the sides (`Solid.boundedBy`):
-  * the inside of a ball, an ellipsoid, a torus, a quadric that closes or an ellipse turned about an axis;
+  * the inside of a ball, an ellipsoid, a torus, a quadric that closes, an ellipse turned about an axis, the points
+    near a flat elliptical plate, or a surface at a distance from an ellipsoid whose semi-axes span space;
+  * the inside of a cone, a cubic cylinder or a turned cubic that half-spaces cut off (`Solid.endsWithin`, whose
+    docstring gives the reason for each);
   * a saddle, where half-spaces bound the two coordinates it is drawn over, and its height on its other side;
   * sides that bound the part along the axis of one of them (`Solid.boundedAlong`): a cylinder along it, circular or
     elliptic, or a surface at a distance from an elliptic one, cut both ways along it by half-spaces, by the outside of
@@ -805,14 +815,18 @@ The kernel refuses:
   * half-spaces, by Fourier–Motzkin elimination, which decides exactly whether they bound a region, so a part of
     planes alone that the test refuses has no end.
 
-  Other surfaces (horns, troughs, walls, plates, eaves, beads, turned cubics, surfaces at a distance from an
-  ellipsoid), and sides that bound a part only together in other ways, such as a paraboloid cut by a plane aslant, are
-  not read, so a part without a box that only they bound is refused although it has an end. A union has an end where
+  Other surfaces (horns, troughs, eaves, beads), and sides that bound a part only together in other ways, such as a
+  paraboloid cut by a plane aslant or a cone that two half-spaces cut off only together, are not read, so a part
+  without a box that only they bound is refused although it has an end: so are a double cone between two planes and a
+  parabolic cylinder between three planes. A union has an end where
   both its parts do, an intersection where either part does or their sides together give one, and a difference where
   what it takes from does. Half-spaces that no point is in all of have an end, and so does the union of no solids: both
   are measured as nothing. `Brep.make` refuses such a recipe, and so `report`, `unite`, STEP files and each
   operation that reads a recipe's boundary; the parts the kernel builds for itself within an operation are built
-  without the test (`Brep.makeUnbounded`).
+  without the test (`Brep.makeUnbounded`). `boxed` gives a part the box of its boundary only where its sides pass the
+  test, since the boundary of a part without end can have a small box: the outside of a ball has the ball's. A part
+  that does not pass gets no box, so a recipe with it is measured where the rest of the recipe gives it an end, as the
+  outside of a ball cut by a block is, and refused otherwise.
 * A part of planes without end slid (`slid`), turned whole (`spin`) or turned part of the way (`turn`), as
   `unclosed`, about its planes. A flat part, such as a square, is turned as a solid part is: it sweeps a solid.
 * No bounds on the volume (`volumeBetween`) of a recipe with a part that is refused or whose surface is not proper
