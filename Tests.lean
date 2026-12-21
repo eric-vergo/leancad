@@ -440,6 +440,12 @@ def plateBoxed : Res Solid := boxed [(.plate (at_ 0 0 0) (at_ 2 0 0) (at_ 0 2 0)
 def huskBall : Res Solid := boxed [(.husk (at_ 0 0 0) (at_ 1 0 0) (at_ 0 1 0) (at_ 0 0 1) false (1 / 2), false)]
 def huskBoxed : Res Solid := boxed [(.husk (at_ 0 0 0) (at_ 2 0 0) (at_ 0 2 0) (at_ 0 0 1) false (1 / 2), false)]
 
+/-- Sixteen half-spaces `n · x ≤ 100` in general directions, which bound a region. -/
+def sixteenPlanes : List (Surf × Bool) :=
+  planeSides [(1, 2, 3, 100), (-2, 1, 4, 100), (3, -1, 2, 100), (-1, -3, 1, 100), (2, 3, -1, 100), (-3, 2, -2, 100),
+    (1, -2, -3, 100), (4, 1, 1, 100), (-1, 4, -2, 100), (2, -3, 4, 100), (-4, -1, 3, 100), (3, 3, -4, 100),
+    (-2, -4, -1, 100), (1, 5, 2, 100), (5, -2, 1, 100), (-3, 1, 5, 100)]
+
 /-- The paraboloid `ρ² ≤ h` about the `z` axis, or about the axis pointing down where `down` holds. -/
 def paraboloid (down : Bool := false) : Surf := .quad (at_ 0 0 0) (at_ 0 0 (if down then -1 else 1)) 0 1 0
 
@@ -1333,6 +1339,13 @@ def boxChecks : List (String × Bool) :=
      refused .unsupported (do boxed ((← domeCubic) :: planeSides [(0, 0, 1, 10)]))),
    ("a block and a spindle apart from it, refused as not supported",
      refused .unsupported (do return b 20 20 20 21 21 21 ∪ (← boxed [← spindle]))),
+   -- Elimination is cut off past a budget, and then the bound is not shown.
+   ("sixteen general half-spaces bound the height, within the budget, and not within a budget of eight",
+     Solid.boundedAbove (at_ 0 0 1) (Solid.halvesOf sixteenPlanes) &&
+       !Solid.boundedAbove (at_ 0 0 1) (Solid.halvesOf sixteenPlanes) 8),
+   ("a cubic wall with sixteen general half-spaces is shown to have an end",
+     (cubicWall (at_ 9 0 0) (at_ 15 0 8) (at_ 12 0 19) (at_ 0 0 24) (at_ 0 1 0) (at_ 1 0 1)).toOption.any fun w =>
+       Solid.endsWithin (w :: sixteenPlanes)),
    -- These parts have an end, but the test does not show it, so they are refused.
    ("a double cone between z = 0 and z = 1 is not shown to have an end",
      refused .unclosed (boxed ((.horn (at_ 0 0 0) (at_ 1 0 0) (at_ 0 1 0) (at_ 0 0 1), false) ::

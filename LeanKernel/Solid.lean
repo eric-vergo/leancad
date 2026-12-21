@@ -354,12 +354,20 @@ def halvesBounded (rows : List (P3 × Surd)) : Bool :=
     (l.any fun (n, d) => (c n).sign = 0 && d.sign < 0) ||
       (l.any fun (n, _) => (c n).sign > 0) && l.any fun (n, _) => (c n).sign < 0
 
-/-- `feasible rows` holds when some point is in all of the half-spaces `n · x ≤ d` of `rows`: when, after the first two
-coordinates are eliminated (`eliminate`), no half-space with no coefficient for the third has a negative bound, and the
-least bound from above on the third is not below the greatest bound from below. That comparison is what eliminating
-the third would give, without the product of the rows above and below that it would make. -/
-def feasible (rows : List (P3 × Surd)) : Bool :=
-  let l := eliminate V3.y (eliminate V3.x rows)
+/-- `feasible rows budget` holds when some point is in all of the half-spaces `n · x ≤ d` of `rows`, or may be: when, after
+the first two coordinates are eliminated (`eliminate`), no half-space with no coefficient for the third has a negative
+bound, and the least bound from above on the third is not below the greatest bound from below. That comparison is what
+eliminating the third would give, without the product of the rows above and below that it would make. Each elimination
+makes a half-space for each pair of one with a positive and one with a negative coefficient; where either would make
+more than `budget`, it holds without eliminating, which is the answer that asks least of what follows. -/
+def feasible (rows : List (P3 × Surd)) (budget : Nat := 4096) : Bool :=
+  let size := fun (c : P3 → Surd) (l : List (P3 × Surd)) =>
+    (l.filter fun (n, _) => (c n).sign > 0).length * (l.filter fun (n, _) => (c n).sign < 0).length +
+      (l.filter fun (n, _) => (c n).sign = 0).length
+  if size V3.x rows > budget then true else
+  let x := eliminate V3.x rows
+  if size V3.y x > budget then true else
+  let l := eliminate V3.y x
   let up := l.filterMap fun (n, d) => if n.z.sign > 0 then some (d / n.z) else none
   let down := l.filterMap fun (n, d) => if n.z.sign < 0 then some (d / n.z) else none
   let least := up.foldl (fun x y => if y.lt x then y else x) <$> up.head?
@@ -368,12 +376,12 @@ def feasible (rows : List (P3 × Surd)) : Bool :=
     | some hi, some lo => (hi - lo).sign ≥ 0
     | _, _ => true
 
-/-- `boundedAbove f rows` holds when `f · x` is bounded above on the points in all of the half-spaces `n · x ≤ d` of
-`rows`: when there are none, or when no direction `r` that all of them keep (`n · r ≤ 0`) has `f · r` above zero.
-Where some point is in all of them, those points are a point of a bounded polyhedron plus such a direction
-(Minkowski–Weyl), so this decides exactly. -/
-def boundedAbove (f : P3) (rows : List (P3 × Surd)) : Bool :=
-  !feasible rows || !feasible ((-f, -1) :: rows.map fun (n, _) => (n, 0))
+/-- `boundedAbove f rows budget` holds when `f · x` is shown to be bounded above on the points in all of the half-spaces
+`n · x ≤ d` of `rows`: when there are none, or when no direction `r` that all of them keep (`n · r ≤ 0`) has `f · r`
+above zero. Where some point is in all of them, those points are a point of a bounded polyhedron plus such a direction
+(Minkowski–Weyl), so this decides exactly, except where `feasible` runs past its `budget`, where that check gives no bound. -/
+def boundedAbove (f : P3) (rows : List (P3 × Surd)) (budget : Nat := 4096) : Bool :=
+  !feasible rows budget || !feasible ((-f, -1) :: rows.map fun (n, _) => (n, 0)) budget
 
 /-- `closedBy sides` holds where one of `sides` keeps the inside of a ball, an ellipsoid, a torus, a quadric that closes
 (`ρ² ≤ p + q h + s h²` with `s` below zero), an ellipse turned about an axis, the points near a flat elliptical plate,
