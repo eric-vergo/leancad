@@ -1292,7 +1292,10 @@ def measure (f : Face) : Res Part := do
         if events.head?.any (·.2 == some false) || events.getLast?.any (·.2 == some true) then refuse .unclosed "a turned cubic's face open along it" [.surf f.surf]
         (events.zip (events.drop 1)).filterMapM fun ((s, x), (t, y)) => do
           if x == some true && y == some true || x == some false && y == some false then refuse .unclosed "a turned cubic's face open along it" [.surf f.surf]
-          return if x == some true || y == some false then some (s, t) else none
+          if x == some true || y == some false then return some (s, t)
+          -- Between two places on the axis with no rim there, the surface closes. That part of it, if it is there, is a face
+          -- of its own (`Brep.latheApart`). Elsewhere the face is on the other side of the rim.
+          return none
     let (drho, dhigh) := (rho.deriv, high.deriv)
     let speed := (drho.mul drho).add (dhigh.mul dhigh)
     let parts ← pieces.mapM fun (s, t) => do

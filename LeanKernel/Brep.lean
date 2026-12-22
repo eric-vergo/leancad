@@ -819,6 +819,34 @@ def wholeAt (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) (places : Lis
   | some f => return f
   | none => return ← unsupported s!"no clear point found on a {s.kind}"
 
+/-- `latheApart surfs rule i s edges` is whether a part of the turned cubic `s`, numbered `i`, that closes on the axis at both
+of its ends and has none of the boundary's `edges` on it is a face, and if so, which way it faces.
+
+A turned cubic has other parts, which can have edges while this one has none. It is the only surface here that can: every other
+kind is of one piece, or its pieces are without end each. A cubic
+crosses the axis at no more than three places, and is on the side of positive distances between two of them at most once, so
+there is one such part or none. As no edge is on it, one point of it decides it. -/
+def latheApart (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) (edges : List Edge) : Res (Option Bool) := do
+  let .lathe c a o v w b := s | return none
+  let rho := Poly.trim [o.1, b * w.1, v.1, w.1]
+  -- Where these places are no roots, nothing measures the face.
+  let .ok poles := solved (rho.degree + 1) rho | return none
+  let poles := sortBy Surd.lt poles
+  let some (x, y) := (poles.zip (poles.drop 1)).find? fun (x, y) => (rho.eval ((x + y) / 2)).sign > 0 | return none
+  let on ← (edges.filter fun e => e.uses.any (·.surf = i)).mapM fun e => do
+    let .circle m _ _ _ r2 := e.curve | return none
+    return Surf.latheAt o v w b (← rootOf "a turned cubic's circle" r2) (a.dot (m - c) / a.dot a)
+  let some on := on.mapM id | refuse .unsupported "a turned cubic with a part that closes, and an edge that is not told to be off it" [.surf s]
+  if on.any fun t => x.lt t && t.lt y then return none
+  let g ← Curve.mkCircle c a 1
+  let points := ([(1, 2), (1, 3), (2, 5)] : List (Rat × Rat)).flatMap fun (k, n) =>
+    let t := x + (y - x) * Surd.ofRat (k / n)
+    let h := o.2 + t * (b * w.2 + t * (v.2 + t * w.2))
+    (spots 2).map fun (co, si) => c + (g.point (.turn co si) - c).smul (rho.eval t) + a.smul h
+  match points.findSome? fun p => faceAt rule surfs.length i fun j => ((surfs[j]?).map fun t => told (t.side p)).join with
+  | some f => return f
+  | none => refuse .unsupported s!"no clear point found on a {s.kind}" [.surf s]
+
 /-- `between' a b` is a list of some directions between the angles `a` and `b`. -/
 def between' (a b : Surd × Surd) : List (Surd × Surd) :=
   match between a b with
@@ -996,9 +1024,11 @@ def assemble (tab : Table) (rule : Rule) (met : List (List (Curve × List Surf �
   let bare := tab.zipIdx.filter fun (_, i) => !edges.any fun e => e.uses.any (·.surf = i)
   let whole ← bare.filterMapM fun ((s, places), i) => do
     return (← wholeAt surfs rule i s places).map (i, ·)
+  let apart ← (tab.zipIdx.filter fun (_, i) => !bare.any (·.2 = i)).filterMapM fun ((s, _), i) => do
+    return (← latheApart surfs rule i s edges).map (i, ·)
   -- Where a vertex is not exact, or floats moved it (`settled`), the boundary is approximate.
   let floats := met.any (·.2) || !rough.isEmpty || edges.any fun e => e.curve matches .traced _ || e.tips.isSome
-  return ⟨surfs, edges, whole, if floats then .approximate else .exact⟩
+  return ⟨surfs, edges, whole ++ apart, if floats then .approximate else .exact⟩
 
 /-- `makeAs solid` is the boundary of the recipe `solid`, built at its own size. -/
 def makeAs (solid : Solid) : Res Brep := do
