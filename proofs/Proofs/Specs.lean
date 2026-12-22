@@ -83,8 +83,10 @@ half-spaces, and for any recipe of half-spaces are proved (`Spec.boundedPoints_b
 
 ## Not stated yet
 
-* The faces and edges of `Brep.make`: that its faces are exactly the boundary of the point set. This needs a meaning
-  for the region that a face's loops enclose on a curved surface.
+* What the loops of a face of `Brep.make` enclose on a curved surface. Two statements about the faces are made in
+  `Proofs/Meaning.lean`: that they are the boundary of the regularized point set by surface and side
+  (`Spec.boundaryFaces`), and that the loops of flat faces bound them (`Spec.flatFaces`). Both are goals, proved for
+  the unit block only.
 * Rounds and bevels on curved faces, where they end, and where they meet at a corner.
 * Lofts, sweeps and threads.
 * A STEP file written and read back is the same solid.
