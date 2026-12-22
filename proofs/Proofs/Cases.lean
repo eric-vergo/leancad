@@ -5,6 +5,7 @@ import BrepBench.primitives.sphere
 import Proofs.Slices
 import Proofs.Placed
 import Proofs.Closed
+import Proofs.Extent
 import Proofs.Space
 
 /-!
@@ -97,9 +98,10 @@ theorem block_points (a b : Fin 3 → ℚ)
     (Solid.block (vec (Surd.ofRat (a 0)) (Surd.ofRat (a 1)) (Surd.ofRat (a 2)))
       (vec (Surd.ofRat (b 0)) (Surd.ofRat (b 1)) (Surd.ofRat (b 2)))).points =
     (WithLp.ofLp : Space → Fin 3 → ℝ) ⁻¹' Set.Icc (fun i => (a i : ℝ)) (fun i => (b i : ℝ)) := by
-  unfold Solid.block at hno ⊢
-  split_ifs at hno ⊢
-  · simp [Solid.no] at hno
+  rcases Solid.block_cases (vec (Surd.ofRat (a 0)) (Surd.ofRat (a 1)) (Surd.ofRat (a 2)))
+    (vec (Surd.ofRat (b 0)) (Surd.ofRat (b 1)) (Surd.ofRat (b 2))) with ⟨why, e⟩ | e
+  · simp [e, Solid.no] at hno
+  rw [e]
   have h0 : (0 : Surd).val = 0 := (Surd.val_ofRat ((0 : ℕ) : ℚ)).trans (by norm_num)
   have h1 : (1 : Surd).val = 1 := (Surd.val_ofRat ((1 : ℕ) : ℚ)).trans (by norm_num)
   ext p

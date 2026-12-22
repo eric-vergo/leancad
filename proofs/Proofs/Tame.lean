@@ -150,8 +150,9 @@ private theorem Solid.mem_surfsOf_block {lo hi : P3} {f : Surf}
     f ∈ [Surf.plane (vec 1 0 0) hi.x, .plane (vec 0 1 0) hi.y, .plane (vec 0 0 1) hi.z,
       .plane (vec (-1) 0 0) (-lo.x), .plane (vec 0 (-1) 0) (-lo.y),
       .plane (vec 0 0 (-1)) (-lo.z)] := by
-  unfold Solid.block at hf
-  grind [Solid.surfsOf]
+  rcases Solid.block_cases lo hi with ⟨why, e⟩ | e <;> rw [e] at hf
+  · simp [Solid.surfsOf] at hf
+  · simpa [Solid.surfsOf] using hf
 
 /-- A block is proper: each of its surfaces is a plane whose normal is not zero. -/
 theorem Solid.block_proper (lo hi : P3) : (Solid.block lo hi).Proper := by

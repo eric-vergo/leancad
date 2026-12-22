@@ -17,8 +17,8 @@ makes is no more exact than that boundary.
 * `LeanKernel.Spec.markReport`: a report of a recipe marked so is no more exact than the mark.
 * `LeanKernel.Spec.angleOfDegrees`: an `Angle` from degrees is `rounded` exactly where `degreesExactness` says so.
 * `LeanKernel.Spec.angleMarks`, `LeanKernel.Spec.bevelAngleMark`, `LeanKernel.Spec.bevelledEachAngleMark`,
-  `LeanKernel.Spec.bevelledToAngleMark`, `LeanKernel.Spec.blendedAngleMark`: what an operation makes from an `Angle`
-  is no more exact than the angle.
+  `LeanKernel.Spec.bevelledToAngleMark`, `LeanKernel.Spec.bevelledToEndsMark`, `LeanKernel.Spec.blendedAngleMark`: what
+  an operation makes from an `Angle` is no more exact than the angle, nor, where a bevel grows, than that at either end.
 * `LeanKernel.Spec.bevelledEachMark` and the statements after it: what an operation makes from the boundary of a solid
   is no more exact than that boundary, one statement for each operation.
 
@@ -83,6 +83,13 @@ def bevelledToAngleMark : Prop := ∀ (s t : Solid) (b : Brep) pick first (d : S
   Brep.make s = .ok b → Solid.corners' b pick first = .ok (c :: l) →
     s.bevelledTo pick first (fun _ => .angled d a) = .ok t → t.exactness ≤ a.mark
 
+/-- A chamfer that grows along its edges is no more exact than the bevel at either end of any edge it chamfers, whatever
+bevel each place has. -/
+def bevelledToEndsMark : Prop := ∀ (s t : Solid) (b : Brep) pick first (bevel : P3 → Solid.Bevel)
+    (l : List Solid.Corner), Brep.make s = .ok b → Solid.corners' b pick first = .ok l →
+    s.bevelledTo pick first bevel = .ok t → ∀ c ∈ l, ∀ x y, c.ends = some (x, y) →
+      t.exactness ≤ (bevel x.at_).mark ∧ t.exactness ≤ (bevel y.at_).mark
+
 /-- A blend by a bevel at an `Angle` that shapes an edge is no more exact than the angle. -/
 def blendedAngleMark : Prop := ∀ (s t : Solid) (b : Brep) pick first (d : Surd) (a : Angle) w2 (c : Solid.Corner) l,
   Brep.make s = .ok b → Solid.corners' b pick first = .ok (c :: l) → s.blended pick first (.angled d a) w2 = .ok t →
@@ -128,6 +135,10 @@ def editedByMark : Prop := ∀ (b : Brep) change all named (t : Solid),
 /-- A draft is no more exact than the boundary of the solid it drafts. -/
 def draftedMark : Prop := ∀ (s t : Solid) (b : Brep) pick pull level cos sin,
   Brep.make s = .ok b → s.drafted pick pull level cos sin = .ok t → t.exactness ≤ b.exactness
+
+/-- A draft by an `Angle` is no more exact than the boundary of the solid it drafts. -/
+def draftedByMark : Prop := ∀ (s t : Solid) (b : Brep) pick pull level a,
+  Brep.make s = .ok b → s.draftedBy pick pull level a = .ok t → t.exactness ≤ b.exactness
 
 /-- Rounds of edges and vertices are no more exact than the boundary they are found on. -/
 def roundedMark : Prop := ∀ (s t : Solid) (b : Brep) radius,
@@ -382,6 +393,34 @@ theorem Spec.bevelledToAngleMark_holds : Spec.bevelledToAngleMark := fun s t b p
   exact foldl_le_of_mem _ (fun _ _ => Exactness.le_trans (Exactness.min_le_left _ _) (Exactness.min_le_left _ _))
     (fun _ => Exactness.min_le_right _ _) _ _ (List.mem_cons_self ..)
 
+theorem Spec.bevelledToEndsMark_holds : Spec.bevelledToEndsMark :=
+    fun s t b pick first bevel l h1 h2 h c hc x y hxy => by
+  simp only [Solid.bevelledTo, h1, h2, ok_bind] at h
+  obtain ⟨r, hr, h⟩ := bind_eq_ok.1 h
+  peel h
+  obtain ⟨z, hz, e⟩ := mapM_ok_mem hr c hc
+  -- What the step keeps of a corner is its two ends, each beside where its bevel ends.
+  have ends : z.2.1.1 = x.at_ ∧ z.2.2.1 = y.at_ := by
+    split at e
+    · rename_i hm
+      obtain ⟨hm, -⟩ := Prod.mk.injEq .. ▸ hm
+      cases hxy.symm.trans hm
+      split at e
+      · cases e
+      · simp only [bind_eq_ok] at e
+        obtain ⟨_, ⟨_, -, e1⟩, _, ⟨_, -, e2⟩, e⟩ := e
+        cases e1; cases e2; cases e
+        exact ⟨rfl, rfl⟩
+    · cases e
+  rw [← ends.1, ← ends.2]
+  obtain ⟨c', ⟨p, a, a'⟩, ⟨q, d, d'⟩⟩ := z
+  have step : ∀ m x, (fun (m : Exactness) (x : Solid.Corner × (P3 × Solid.P2 × Solid.P2) × P3 × Solid.P2 × Solid.P2) =>
+      (m.min (bevel x.2.1.1).mark).min (bevel x.2.2.1).mark) m x ≤ m := fun _ _ =>
+    Exactness.le_trans (Exactness.min_le_left _ _) (Exactness.min_le_left _ _)
+  exact ⟨Exactness.le_trans (ok_withMark h) (foldl_le_of_mem _ step
+      (fun _ => Exactness.le_trans (Exactness.min_le_left _ _) (Exactness.min_le_right _ _)) _ _ hz),
+    Exactness.le_trans (ok_withMark h) (foldl_le_of_mem _ step (fun _ => Exactness.min_le_right _ _) _ _ hz)⟩
+
 theorem Spec.blendedAngleMark_holds : Spec.blendedAngleMark := fun s t b pick first d a w2 c l h1 h2 h => by
   simp only [Solid.blended, h1, h2, ok_bind] at h
   split at h
@@ -444,6 +483,13 @@ theorem Spec.draftedMark_holds : Spec.draftedMark := fun s t b pick pull level c
   peel h
   exact ok_withMark h
 
+theorem Spec.draftedByMark_holds : Spec.draftedByMark := fun s t b pick pull level a h1 h => by
+  simp only [Solid.draftedBy] at h
+  obtain ⟨u, hu, h⟩ := bind_eq_ok.1 h
+  cases h
+  rw [Solid.exactness_withMark]
+  exact Exactness.le_trans (Exactness.min_le_left _ _) (Spec.draftedMark_holds s u b pick pull level a.cos a.sin h1 hu)
+
 theorem Spec.roundedMark_holds : Spec.roundedMark := fun s t b radius h1 h => by
   simp only [Solid.rounded, h1, ok_bind] at h
   peel h
@@ -472,6 +518,8 @@ theorem Spec.grownMark_holds : Spec.grownMark := fun s u b t hr h1 h => by
 
 theorem Spec.shrunkMark_holds : Spec.shrunkMark := fun s u b t he h1 h => by
   simp only [Solid.shrunk, he, h1, ok_bind] at h
+  split at h
+  · cases h
   peel h
   exact ok_withMark h
 
@@ -515,6 +563,8 @@ theorem Spec.boxedMark_holds : Spec.boxedMark := fun sides t h => by
 
 theorem Spec.sharplyMark_holds : Spec.sharplyMark := fun sides box b u t still h1 h => by
   simp only [Solid.sharply, h1, Except.toOption, Option.map, Option.getD] at h
+  split at h
+  · cases h
   repeat' (first | obtain ⟨_, _, h⟩ := bind_eq_ok.1 h | split at h)
   all_goals exact ok_withMark h
 

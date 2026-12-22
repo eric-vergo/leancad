@@ -133,9 +133,13 @@ namespace Solid
 /-- `halfSpace n d` is the half-space of points with `n · x ≤ d`. -/
 def halfSpace (n : P3) (d : Surd) : Solid := prim [(.plane n d, false)] none
 
-/-- `block lo hi` is the block between the opposite corners `lo` and `hi`. -/
+/-- `block lo hi` is the block of the points from `lo` to `hi` along each axis. The corner `lo` is the one with the
+least coordinates: corners that are in the other order along an axis have no point between them, and are refused. -/
 def block (lo hi : P3) : Solid :=
   if (hi - lo).x.isZero || (hi - lo).y.isZero || (hi - lo).z.isZero then refused ⟨.invalid, "a block with a side of no length", [.point lo, .point hi]⟩ else
+  let along : List (String × Surd × Surd) := [("x", lo.x, hi.x), ("y", lo.y, hi.y), ("z", lo.z, hi.z)]
+  if let some (axis, a, b) := along.find? fun (_, a, b) => b.lt a then
+    refused ⟨.invalid, s!"a block whose corners are in the other order along {axis}, from {a} down to {b}", [.point lo, .point hi]⟩ else
   prim [(.plane (vec 1 0 0) hi.x, false), (.plane (vec 0 1 0) hi.y, false), (.plane (vec 0 0 1) hi.z, false),
     (.plane (vec (-1) 0 0) (-lo.x), false), (.plane (vec 0 (-1) 0) (-lo.y), false),
     (.plane (vec 0 0 (-1)) (-lo.z), false)] (some ((Box.point lo).join (Box.point hi)))
@@ -180,10 +184,16 @@ def ring (c a : P3) (R r : Surd) : Solid :=
   let reach := if R.sign < 0 then (Iv.sqrtOfSquare (.ofSurd (r * r - R * R))).hi else up (R + r)
   prim [(.torus c a R r, false)] (some ((Box.point c).grow reach))
 
+/-- `downward what lo hi` is the refusal of `what`, drawn from the height `lo` up to `hi`, where `hi` is below `lo`:
+nothing lies between the two. -/
+def downward (what : String) (lo hi : Surd) : Refusal :=
+  ⟨.invalid, s!"{what} whose heights are in the other order, from {lo} down to {hi}", [.number lo, .number hi]⟩
+
 /-- `quadric p q s lo hi` is the set of points with `ρ² ≤ p + q z + s z²` about the z axis, between the heights
-`lo` and `hi`. -/
+`lo` and `hi`. It is refused unless `lo` is below `hi`. -/
 def quadric (p q s lo hi : Surd) : Solid :=
   if (hi - lo).isZero then refused ⟨.invalid, "a quadric of no height", [.number lo, .number hi]⟩ else
+  if hi.lt lo then refused (downward "a quadric" lo hi) else
   let rho2 := fun (z : Surd) => (Iv.ofSurd (p + q * z + s * z * z)).hi
   -- The solid is widest at an end or, where it narrows towards both ends, in the middle.
   let mid := if s.sign < 0 then rho2 (-(q / (2 * s))) else 0
@@ -194,9 +204,10 @@ def quadric (p q s lo hi : Surd) : Solid :=
     (some ⟨(-r, -r, z.lo.2.2), (r, r, z.hi.2.2)⟩)
 
 /-- `ellipticCylinder a b lo hi` is the ellipse with semi-axes `a` along x and `b` along y, extruded from `lo` up to
-`hi`. -/
+`hi`. It is refused unless `lo` is below `hi`. -/
 def ellipticCylinder (a b lo hi : Surd) : Solid :=
   if a.isZero || b.isZero || (hi - lo).isZero then refused ⟨.invalid, "an elliptic cylinder with no width or no height", [.number a, .number b, .number lo, .number hi]⟩ else
+  if hi.lt lo then refused (downward "an elliptic cylinder" lo hi) else
   prim [(.tube (vec 0 0 0) (vec a 0 0) (vec 0 b 0), false), (.plane (vec 0 0 1) hi, false), (.plane (vec 0 0 (-1)) (-lo), false)]
     (some ((Box.point (vec a b lo)).join (Box.point (vec (-a) (-b) hi))))
 
@@ -353,14 +364,15 @@ area, and together as much as `l`, so that no part lies on a line and none of `l
 def cutWhole (l : List P2) (parts : List (List P2)) : Bool :=
   parts.all (fun p => (twiceArea p).sign > 0) && (parts.foldl (fun acc p => acc + twiceArea p) 0) == twiceArea l
 
-/-- `extrude outline lo hi` is the outline in the plane `z = lo`, extruded up to `z = hi`. The outline is closed: its
-last point is joined to its first. A point that repeats the one before it, the first counting as the one after the
-last, is left out (`tidied`). The rest must be a simple outline: no two of its sides meet other than where one ends
-and the next starts, so an outline that crosses itself, runs back along itself, as a slit or a spike does, or touches
-itself at a corner is refused (`notSimple`). Its signed area must not be zero, and the convex parts it is cut into
-must each enclose some area and together make it up (`cutWhole`). -/
+/-- `extrude outline lo hi` is the outline in the plane `z = lo`, extruded up to `z = hi`, and refused unless `lo` is
+below `hi`. The outline is closed: its last point is joined to its first. A point that repeats the one before it, the
+first counting as the one after the last, is left out (`tidied`). The rest must be a simple outline: no two of its sides
+meet other than where one ends and the next starts, so an outline that crosses itself, runs back along itself, as a slit
+or a spike does, or touches itself at a corner is refused (`notSimple`). Its signed area must not be zero, and the
+convex parts it is cut into must each enclose some area and together make it up (`cutWhole`). -/
 def extrude (outline : List P2) (lo hi : Surd) : Solid :=
   if (hi - lo).isZero then refused ⟨.invalid, "an outline drawn up by no height", [.number lo, .number hi]⟩ else
+  if hi.lt lo then refused (downward "an outline drawn up" lo hi) else
   if (twiceArea outline).isZero then refused ⟨.invalid, "an outline whose signed area is zero", []⟩ else
   let outline := tidied outline
   match notSimple outline fun p => vec p.1 p.2 lo with
@@ -798,13 +810,14 @@ def Leg.past (a : P2) : Leg → Res Bool
     return Leg.holds a (.arc c ccw b) (c.1 - r, c.2)
   | .bend p w2 b => return p.1.sign < 0 && (a.1 * b.1 - w2 * p.1 * p.1).sign < 0
 
-/-- `extrudePath start legs lo hi` is the outline from `start` along `legs`, extruded from `z = lo` to `z = hi`. The
-outline is read as `Leg.pieces` reads it: a straight leg of no length is left out, and a straight leg back to `start`
-is added where the last leg stops elsewhere. It must be simple: an outline with no legs, with an arc that ends off its
-circle, with a leg that ends where it starts among other legs, or one whose legs meet other than where one ends and
-the next starts, is refused (`Leg.notSimple`). -/
+/-- `extrudePath start legs lo hi` is the outline from `start` along `legs`, extruded from `z = lo` up to `z = hi`, and
+refused unless `lo` is below `hi`. The outline is read as `Leg.pieces` reads it: a straight leg of no length is left
+out, and a straight leg back to `start` is added where the last leg stops elsewhere. It must be simple: an outline with
+no legs, with an arc that ends off its circle, with a leg that ends where it starts among other legs, or one whose legs
+meet other than where one ends and the next starts, is refused (`Leg.notSimple`). -/
 def extrudePath (start : P2) (legs : List Leg) (lo hi : Surd) : Solid :=
   if (hi - lo).isZero then refused ⟨.invalid, "an outline drawn up by no height", [.number lo, .number hi]⟩ else
+  if hi.lt lo then refused (downward "an outline drawn up" lo hi) else
   match Leg.notSimple start legs fun p => vec p.1 p.2 lo with
   | some why => refused why
   | none =>
@@ -1113,9 +1126,11 @@ def boxed (sides : List (Surf × Bool)) : Res Solid := do
 they meet so that edges stay sharp. The surfaces for which `still` holds do not move. For intersections and
 differences of balls, half-spaces and the like, it is the solid of every point at least `-t` inside. A union is
 refused, since its parts would each be offset separately. Where the boundary of a part decides which of its sides
-bound a face, the part offset is no more exact than that boundary (`Solid.withMark`). -/
+bound a face, the part offset is no more exact than that boundary (`Solid.withMark`). A part with a surface that is
+not proper is refused with that surface: moved, it could become a surface of another kind, one that is proper. -/
 def sharply (t : Surd) (still : Surf → Bool) : Solid → Res Solid
   | prim sides box => do
+    if let some why := (prim sides box).no then throwThe Refusal why
     let empty := prim [(.plane (vec 0 0 1) 0, false), (.plane (vec 0 0 (-1)) (-1), false)] (some ⟨(0, 0, 0), (0, 0, 0)⟩)
     -- A side that bounds no face of the part does not affect it, but would if it were offset, so we leave it out. The
     -- part's boundary decides that, so what is made is no more exact than it.

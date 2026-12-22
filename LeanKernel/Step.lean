@@ -845,7 +845,9 @@ private def pairedRims : List (List Coedge × Iv × Bool) → List (List (List C
 
 private def partsOnSheet (f : Face) : Res (List (List (List Coedge))) := do
   if let some n := f.sheetNormal? then return ← projectedParts f n
-  -- What a crossing comes to determines how many parts there are, but not which of them a loop is of.
+  -- What a crossing comes to determines how many parts there are, but not which of them a loop is of. Nor does the
+  -- measure of a saddle, whose loops can bound one region with holes or several apart.
+  if f.surf matches .saddle .. then return ← partsNear f
   if f.loops.flatten.any fun e => e.edge.curve matches .traced _ || e.edge.curve matches .bow .. | .cube .. then return ← partsNear f
   let m ← match f.measure with
     | .ok m => pure m
@@ -1349,14 +1351,43 @@ private def encloses (faces : List Face) (p : P3) : Option Bool := do
   let ways := [vec 1 0 0, vec 0 1 0, vec 0 0 1, vec 1 2 3, vec 3 (-1) 2, vec 2 3 (-1)]
   return ← ((axes ++ ways).flatMap fun d => [d, -d]).findSome? cast
 
+/-- A box that holds the whole of a face, or `none` where none is shown to. A sphere, a torus and an ellipsoid have one
+whatever part of them the face is. On a plane, a cylinder or a cone, a line of the surface through a point of the face
+runs both ways to its edges, or to the cone's apex, so that a box of those holds the face. The ends of an arc do not
+bound it, and points traced along a curve do not either: an arc gets the box of its whole curve, and a traced one
+none. -/
+private def faceBox? (f : Face) : Option Box := do
+  match f.surf with
+  | .sphere c r2 => return (Box.point c).grow (← (Iv.ofSurd r2).sqrt?).hi
+  | .torus c _ R r => return (Box.point c).grow (up (R.abs + r))
+  | .egg c u v w => return (Box.point c).grow (← (Iv.ofSurd (u.dot u + v.dot v + w.dot w)).sqrt?).hi
+  | .plane .. | .cyl .. | .cone .. | .tube .. =>
+    let tip := match f.surf with | .cone c .. => [Box.point c] | _ => []
+    let edges ← f.loops.flatten.mapM fun e => match e.edge.curve, e.ends with
+      | .traced _, _ => none
+      | .line .., some (p, q) => some ((Box.point p).join (Box.point q))
+      | g, _ => g.box?
+    guard !edges.isEmpty
+    boxOf (tip ++ edges)
+  | _ => none
+
+/-- Whether the point `p` is shown to lie outside a box. -/
+private def outside (p : P3) (l : Box) : Bool :=
+  let past := fun (x : Surd) (lo hi : Rat) => let i := Iv.ofSurd x; hi < i.lo || i.hi < lo
+  past p.x l.lo.1 l.hi.1 || past p.y l.lo.2.1 l.hi.2.1 || past p.z l.lo.2.2 l.hi.2.2
+
 private structure Shell where
   entity : Nat
   volume : Option Val
   faces : List Face
 
+/-- A box that holds a whole shell, where each of its faces has one. What a closed shell surrounds is in it too. -/
+private def Shell.box? (s : Shell) : Option Box := (s.faces.mapM faceBox?).bind boxOf
+
 /-- A connected cavity lies inside one or more disjoint, nested outer
 boundaries. The innermost has the least volume. A box can neither
-distinguish a bracket from a block nor prove containment in a ring. -/
+distinguish a bracket from a block nor prove containment in a ring. It
+does show that a shell surrounds nothing outside it. -/
 private def owner (outer : List Shell) (h : Shell) : Res Nat := do
   let larger ← outer.filterM fun o => do
     let (some v, some w) := (h.volume, o.volume) | return true
@@ -1366,6 +1397,8 @@ private def owner (outer : List Shell) (h : Shell) : Res Nat := do
   if let [o] := larger then return o.entity
   let some p := h.faces.findSome? shellPoint
     | refuse .unsupported "no boundary point for placing a cavity" (h.faces.map (.surf ·.surf))
+  let larger := larger.filter fun o => !o.box?.any (outside p)
+  if let [o] := larger then return o.entity
   let fit := larger.filterMap fun o => match encloses o.faces p with
     | some false => none
     | test => some (o, test.isSome)
