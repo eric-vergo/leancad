@@ -13,16 +13,17 @@ the closure of the points nearer than `r`.
 
 ## Main definitions
 
-* `taper p q r s`: the truncated cone from `p`, with radius `r`, to `q`, with radius `s`.
+* `LeanKernel.taper p q r s`: the truncated cone from `p`, with radius `r`, to `q`, with radius `s`.
 
 ## Main statements
 
-* `convex_taper`, `isClosed_taper`, `closure_interior_taper`: a truncated cone is convex, closed and
-  regular closed.
+* `LeanKernel.convex_taper`, `LeanKernel.isClosed_taper`, `LeanKernel.closure_interior_taper`: a
+  truncated cone is convex, closed and regular closed.
 * `closure_interior_cthickening`: the points at most `r` from a set are a regular closed set.
 * `closure_interior_biInter_closedBall`: the points common to the balls of radius `r` about points
   that are all nearer than `r` to one point are a regular closed set.
-* `forall_dist_le_iff`: the points at most `r` from every point of a circle, by one inequality.
+* `LeanKernel.forall_dist_le_iff`: the points at most `r` from every point of a circle, by two
+  inequalities.
 
 ## Tags
 
@@ -30,6 +31,8 @@ regular closed set, truncated cone, cylinder, torus, lemon, convex set, thickeni
 -/
 
 open Set
+
+namespace LeanKernel
 
 section Taper
 
@@ -116,6 +119,8 @@ theorem closure_interior_taper {p q : E} (h : p ≠ q) {r s : ℝ} (hrs : 0 < r 
 
 end Taper
 
+end LeanKernel
+
 /-! ### Thickenings and intersections of balls -/
 
 section Tube
@@ -147,6 +152,8 @@ theorem closure_interior_biInter_closedBall {r d : ℝ} (hd : d < r) {C : Set E}
     (isClosed_biInter fun _ _ => Metric.isClosed_closedBall).closure_eq]
 
 end Tube
+
+namespace LeanKernel
 
 section Lemon
 
@@ -214,3 +221,5 @@ theorem forall_dist_le_iff {a w : E} {R r : ℝ} (ha : a ≠ 0) (hR : R < 0) (hr
     linarith
 
 end Lemon
+
+end LeanKernel

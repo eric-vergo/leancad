@@ -211,16 +211,24 @@ theorem Edge.straight?_of_corners? {e : Edge} {P Q : P3} (h : e.corners? = some 
     simp only [at_ hv ha, at_ hv hb]
   · simp at h
 
-/-- A flat face as numbers: its plane, its side and, for each edge, the direction and the ends. -/
-def Face.facet? (F : Face) : Option (P3 × Surd × Bool × List (Bool × Option (P3 × P3))) :=
-  match F.surf with
-  | .plane n d => some (n, d, F.out, F.loops.flatten.map fun c => (c.fwd, c.edge.corners?))
-  | _ => none
+/-- The numbers of a flat face: its plane, its side and, for each edge, the direction and the
+ends. -/
+structure Face.Numbers where
+  /-- The normal of the plane. -/
+  n : P3
+  /-- The offset of the plane along the normal. -/
+  d : Surd
+  /-- Whether the face points out of the surface. -/
+  out : Bool
+  /-- The edges: whether each runs forward, and its two ends. -/
+  edges : List (Bool × Option (P3 × P3))
+deriving DecidableEq
 
-set_option synthInstance.maxSize 1000 in
--- The numbers of a face are a nested product, and the search for this instance meets many others.
-/-- Whether two flat faces have the same numbers can be decided. -/
-instance : DecidableEq (P3 × Surd × Bool × List (Bool × Option (P3 × P3))) := inferInstance
+/-- The numbers of a face, if it is flat. -/
+def Face.numbers? (F : Face) : Option Face.Numbers :=
+  match F.surf with
+  | .plane n d => some ⟨n, d, F.out, F.loops.flatten.map fun c => (c.fwd, c.edge.corners?)⟩
+  | _ => none
 
 namespace Anchor
 
@@ -273,9 +281,9 @@ instance (t : Facet) : Decidable t.Bounds := inferInstanceAs (Decidable (_ ∧ _
 def point (P : Fin 3 → ℚ) : P3 := vec (.ofRat (P 0)) (.ofRat (P 1)) (.ofRat (P 2))
 
 /-- The numbers that the kernel should give for the face. -/
-def numbers (t : Facet) : P3 × Surd × Bool × List (Bool × Option (P3 × P3)) :=
-  (point t.normal, .ofRat (t.factor * t.level), true,
-    t.edges.map fun e => (e.1, some (point e.2.1, point e.2.2)))
+def numbers (t : Facet) : Face.Numbers :=
+  ⟨point t.normal, .ofRat (t.factor * t.level), true,
+    t.edges.map fun e => (e.1, some (point e.2.1, point e.2.2))⟩
 
 end Facet
 
@@ -301,17 +309,13 @@ theorem bounds_of_mem : ∀ t ∈ unitFacets, t.Bounds := by decide +kernel
 theorem exists_facet : ∀ (i : Fin 3) (up : Bool), ∃ t ∈ unitFacets, t.i = i ∧ t.up = up := by
   decide +kernel
 
-/-- What the kernel builds for the unit block, as numbers. -/
-theorem facets_unitBlock :
-    ((Brep.make unitBlock).toOption.bind fun b => b.faces.toOption).map (·.map Face.facet?) =
-      some (unitFacets.map fun t => some t.numbers) := by
-  decide +kernel
-
-/-- The kernel builds a boundary for the unit block, marks it exact and gives its faces. -/
+/-- What the kernel builds for the unit block: a boundary that it marks exact, with six faces that
+have the numbers of `unitFacets`. -/
 theorem unitBlock_makes : ∃ b faces, Brep.make unitBlock = .ok b ∧ b.exactness = .exact ∧
-    b.faces = .ok faces := by
+    b.faces = .ok faces ∧ faces.map Face.numbers? = unitFacets.map fun t => some t.numbers := by
   have h : ((Brep.make unitBlock).toOption.map fun b =>
-      (b.exactness, b.faces.toOption.isSome)) = some (.exact, true) := by decide +kernel
+      (b.exactness, b.faces.toOption.map (·.map Face.numbers?))) =
+        some (.exact, some (unitFacets.map fun t => some t.numbers)) := by decide +kernel
   cases e : Brep.make unitBlock with
   | error _ => simp [e, Except.toOption] at h
   | ok b =>
@@ -319,7 +323,7 @@ theorem unitBlock_makes : ∃ b faces, Brep.make unitBlock = .ok b ∧ b.exactne
     | error _ => simp [e, f, Except.toOption] at h
     | ok fs =>
       simp only [e, f, Except.toOption, Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
-      exact ⟨b, fs, rfl, h.1, f⟩
+      exact ⟨b, fs, rfl, h.1, f, h.2⟩
 
 /-- A point with rational coordinates, as a point of space. -/
 theorem toSpace_point (P : Fin 3 → ℚ) (j : Fin 3) : (Facet.point P).toSpace j = P j := by
@@ -329,11 +333,12 @@ section
 
 variable {b : Brep} {faces : List Face}
 
-theorem map_facet?_eq (hb : Brep.make unitBlock = .ok b) (hf : b.faces = .ok faces) :
-    faces.map Face.facet? = unitFacets.map fun t => some t.numbers := by
-  have := facets_unitBlock
-  rwa [hb, Except.toOption, Option.bind_some, hf, Except.toOption, Option.map_some,
-    Option.some.injEq] at this
+theorem map_numbers?_eq (hb : Brep.make unitBlock = .ok b) (hf : b.faces = .ok faces) :
+    faces.map Face.numbers? = unitFacets.map fun t => some t.numbers := by
+  obtain ⟨b', faces', hb', -, hf', h⟩ := unitBlock_makes
+  obtain rfl : b' = b := Except.ok.inj (hb'.symm.trans hb)
+  obtain rfl : faces' = faces := Except.ok.inj (hf'.symm.trans hf)
+  exact h
 
 end
 
@@ -350,17 +355,17 @@ theorem regular_unitBlock : unitBlock.regular = (WithLp.ofLp : Space → R3) ⁻
 
 /-- A face of the kernel with the numbers of `t` lies in a plane, and its part of the boundary of
 the unit block is a side of the unit box. -/
-theorem patch_eq (h : F.facet? = some t.numbers) :
+theorem patch_eq (h : F.numbers? = some t.numbers) :
     F.surf = .plane (Facet.point t.normal) (.ofRat (t.factor * t.level)) ∧ F.out = true ∧
       (F.clear unitBlock.regular).Nonempty ∧
       F.patch unitBlock.regular = EuclideanSpace.face 0 1 t.i t.level ∧
       ∀ y : Space, F.surf.sideAt (coords y) = 0 ↔ y t.i = t.level := by
-  unfold Face.facet? at h
+  unfold Face.numbers? at h
   split at h
   swap
   · simp at h
   rename_i n d hs
-  simp only [Option.some.injEq, Facet.numbers, Prod.mk.injEq] at h
+  simp only [Option.some.injEq, Facet.numbers, Face.Numbers.mk.injEq] at h
   obtain ⟨rfl, rfl, ho, -⟩ := h
   have hn : ∀ x : Space, inner ℝ (Facet.point t.normal).toSpace x = (t.factor : ℝ) * x t.i := by
     intro x
@@ -497,14 +502,13 @@ end
 the boundary, and the parts make up the boundary. -/
 theorem unitBlock_boundaryFaces (b : Brep) (faces : List Face)
     (hb : Brep.make unitBlock = .ok b) (hf : b.faces = .ok faces) :
-    (∀ F ∈ faces, (F.clear unitBlock.regular).Nonempty) ∧
-      frontier unitBlock.regular = ⋃ F ∈ faces, F.patch unitBlock.regular := by
-  have e := map_facet?_eq hb hf
-  have there : ∀ F ∈ faces, ∃ t ∈ unitFacets, F.facet? = some t.numbers := fun F hF => by
-    have := e ▸ List.mem_map_of_mem (f := Face.facet?) hF
+    Face.MakeUpFrontier faces unitBlock.regular := by
+  have e := map_numbers?_eq hb hf
+  have there : ∀ F ∈ faces, ∃ t ∈ unitFacets, F.numbers? = some t.numbers := fun F hF => by
+    have := e ▸ List.mem_map_of_mem (f := Face.numbers?) hF
     obtain ⟨t, ht, h⟩ := List.mem_map.1 this
     exact ⟨t, ht, h.symm⟩
-  have back : ∀ t ∈ unitFacets, ∃ F ∈ faces, F.facet? = some t.numbers := fun t ht => by
+  have back : ∀ t ∈ unitFacets, ∃ F ∈ faces, F.numbers? = some t.numbers := fun t ht => by
     have := e.symm ▸ List.mem_map_of_mem (f := fun t : Facet => some t.numbers) ht
     exact List.mem_map.1 this
   refine ⟨fun F hF => ?_, ?_⟩
@@ -526,25 +530,16 @@ theorem unitBlock_boundaryFaces (b : Brep) (faces : List Face)
 
 /-- What `Spec.flatFaces` says of the unit block is true: the loops of its faces bound them. -/
 theorem unitBlock_flatFaces (b : Brep) (faces : List Face) (hb : Brep.make unitBlock = .ok b)
-    (hf : b.faces = .ok faces) : ∀ F ∈ faces, ∃ (n : P3) (d : Surd), F.surf = .plane n d ∧
-      (∀ c ∈ F.loops.flatten, ∃ (P Q : Space), c.edge.straight? = some (P, Q) ∧ P ≠ Q ∧
-        segment ℝ P Q ⊆ F.patch unitBlock.regular ∧
-        ∀ l : Space, (∀ x, inner ℝ l x = (if F.out = c.fwd then 1 else -1) *
-            Matrix.det ![WithLp.ofLp n.toSpace, WithLp.ofLp (Q - P), WithLp.ofLp x]) →
-          {m ∈ openSegment ℝ P Q |
-            ¬ ∀ᶠ ε in 𝓝[>] (0 : ℝ), m + ε • l ∈ F.patch unitBlock.regular}.Finite) ∧
-      ∀ x ∈ F.patch unitBlock.regular,
-        x ∈ closure ({y | F.surf.sideAt (coords y) = 0} \ F.patch unitBlock.regular) →
-        ∃ c ∈ F.loops.flatten, ∃ P Q, c.edge.straight? = some (P, Q) ∧ x ∈ segment ℝ P Q := by
+    (hf : b.faces = .ok faces) : ∀ F ∈ faces, F.LoopsBound unitBlock.regular := by
   intro F hF
-  have := map_facet?_eq hb hf ▸ List.mem_map_of_mem (f := Face.facet?) hF
+  have := map_numbers?_eq hb hf ▸ List.mem_map_of_mem (f := Face.numbers?) hF
   obtain ⟨t, ht, h⟩ := List.mem_map.1 this
   obtain ⟨hs, ho, -, hp, h0⟩ := patch_eq h.symm
   have bd := bounds_of_mem t ht
   have es : F.loops.flatten.map (fun c => (c.fwd, c.edge.corners?)) =
       t.edges.map fun e => (e.1, some (Facet.point e.2.1, Facet.point e.2.2)) := by
-    rw [Face.facet?, hs] at h
-    simp only [Option.some.injEq, Facet.numbers, Prod.mk.injEq] at h
+    rw [Face.numbers?, hs] at h
+    simp only [Option.some.injEq, Facet.numbers, Face.Numbers.mk.injEq] at h
     exact h.2.2.2.symm
   refine ⟨_, _, hs, fun c hc => ?_, fun x hx hx' => ?_⟩
   · have := es ▸ List.mem_map_of_mem (f := fun c : Coedge => (c.fwd, c.edge.corners?)) hc

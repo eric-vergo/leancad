@@ -91,13 +91,19 @@ The statements use these words of the kernel and of its proofs.
   the boundary of the regularized point set.
 * `Spec.flatFaces`: for a recipe of planes, the loops of a face bound its part of the boundary.
 
-Both are goals. What a loop encloses has no simple meaning on a curved surface, so a face is not
-given a point set of its own from its loops. Instead `Face.patch` reads off the regularized point
-set the part of the boundary that belongs to a face's surface and side. `Spec.boundaryFaces` says
-of every kind of surface that these parts are not empty and make up the whole boundary; it says
-nothing about edges. `Spec.flatFaces` adds the edges where every surface is a plane: the edges of
-a face lie on its part, separate it from the rest of the plane, and have it on their left. The same
-statement for curved edges is not made.
+Both are goals: of what they say, only the case of the unit block is proved
+(`Anchor.unitBlock_boundaryFaces` and `Anchor.unitBlock_flatFaces` in `Proofs/Boundary.lean`).
+
+What a loop encloses has no simple meaning on a curved surface, so a face is not given a point set
+of its own from its loops. Instead `Face.patch` reads off the regularized point set the part of the
+boundary that belongs to a face's surface and side. `Spec.boundaryFaces` says that these parts are
+not empty and make up the whole boundary; it says nothing about edges. It speaks of the twelve kinds
+of surface for which `Surf.Proper` gives a condition: planes, spheres, cylinders, cones, tori,
+quadrics of revolution, cylinders over an ellipse, a parabola or a cubic, cones over an ellipse,
+ellipsoids and saddles. It says nothing about the other six: offset ellipsoids, plates, eaves,
+beads, turned conics and turned cubics. `Spec.flatFaces` adds the edges where every surface is a
+plane: the edges of a face lie on its part, separate it from the rest of the plane, and have it on
+their left. The same statement for curved edges is not made.
 
 ## Tags
 
@@ -248,9 +254,10 @@ def regularPointTest : Prop := ∀ (s : Solid) (p : P3), s.Fit → s.Tame → p.
   (∀ f ∈ s.surfsOf, f.side p ≠ 0) → (s.holds p = true ↔ p.toSpace ∈ s.regular)
 
 /-- The regularized point set of a block that the kernel does not refuse is the points between its
-two corners, its faces included. Nothing is asked of the order of the corners: where a coordinate
-of `lo` is above that of `hi`, no point is between them. Without the refusal of a side of no length
-the statement would be false: a rectangle has an empty interior. -/
+two corners, its faces included. The statement asks nothing of the order of the corners. If a
+coordinate of `lo` is above that of `hi` and the kernel does not refuse the block, it says that the
+regularized point set is empty, since no point is between the corners. Without the refusal of a side
+of no length the statement would be false: a rectangle has an empty interior. -/
 def regularBlock : Prop := ∀ lo hi : P3, lo.Fit → hi.Fit → (Solid.block lo hi).no = none →
   (Solid.block lo hi).regular = (WithLp.ofLp : Space → R3) ⁻¹' Icc (pt lo) (pt hi)
 
@@ -354,31 +361,19 @@ noncomputable def Edge.straight? (e : Edge) : Option (Space × Space) :=
     some (p.toSpace + a.val • v.toSpace, p.toSpace + b.val • v.toSpace)
   | _, _ => none
 
-namespace Spec
+/-- The faces `faces` make up the boundary of the solid `A`, by surface and side:
 
-/-- The faces are the boundary, by surface and side. Let the recipe `s` be fit, proper, inside its
-boxes and bounded, let the kernel build the boundary `b` of `s` and not mark it `approximate`, and
-let `faces` be the faces of `b`. Then
+* every face stands for a part of the boundary: some point of its surface has the solid, nearby, on
+  the side that the face says and on no other;
+* the parts of the boundary that belong to the faces (`Face.patch`) make up the whole boundary.
 
-* every face stands for a part of the boundary of the regularized point set: some point of its
-  surface has the solid, nearby, on the side that the face says and on no other;
-* the closures of these points, over all the faces, make up the whole boundary.
+Nothing is said about the loops and edges of a face. -/
+def Face.MakeUpFrontier (faces : List Face) (A : Set Space) : Prop :=
+  (∀ F ∈ faces, (F.clear A).Nonempty) ∧ frontier A = ⋃ F ∈ faces, F.patch A
 
-So no face is missing, none is there without a cause and none points the wrong way. The statement
-says nothing about the loops and edges of a face, and nothing where the kernel refuses. Where the
-boundary is marked `approximate` nothing is claimed, since floating point then decided a part of it.
-That is so, for example, for a block cut by a cone and by a cylinder that touches two of its sides,
-where the cone and the cylinder cross in a curve that is traced. -/
-def boundaryFaces : Prop := ∀ (s : Solid) (b : Brep) (faces : List Face), s.Fit → s.Proper →
-  s.Boxed → Bornology.IsBounded s.points → Brep.make s = .ok b → b.exactness ≠ .approximate →
-  b.faces = .ok faces →
-  (∀ F ∈ faces, (F.clear s.regular).Nonempty) ∧
-  frontier s.regular = ⋃ F ∈ faces, F.patch s.regular
-
-/-- The loops of flat faces bound them. Let the recipe `s` meet the conditions of
-`Spec.boundaryFaces`, and let each of its surfaces be a plane. Let `F` be a face of the boundary
-that the kernel builds, and call `F.patch s.regular` its part. Then `F` lies in a plane `n · x = d`,
-and each edge of its loops, run forward (`fwd`) or backward along `v`, is a segment such that
+/-- The loops of the face `F` bound its part of the boundary of the solid `A`, which is `F.patch A`.
+The face lies in a plane `n · x = d`, and each edge of its loops, run forward or backward as the
+loop says (`Coedge.fwd`), is a segment such that
 
 * the segment lies on the part;
 * at all but finitely many of its points, the points a little to its left are on the part, where the
@@ -386,19 +381,45 @@ and each edge of its loops, run forward (`fwd`) or backward along `v`, is a segm
 
 Last, every point of the part that is a limit of points of the plane off the part lies on an edge of
 `F`. So each of the pieces into which the edges of `F` cut the plane is wholly in the part or, but
-for its edges, wholly off it, and a piece to the left of an edge is in the part. Nothing is claimed
-about the order of the edges in a loop. -/
+for its edges, wholly off it, and a piece to the left of an edge is in the part. The part can be on
+the right of an edge too: where four faces meet in an edge, two of them can lie in one plane and
+face the same way. Nothing is said about the order of the edges in a loop. -/
+def Face.LoopsBound (F : Face) (A : Set Space) : Prop :=
+  ∃ (n : P3) (d : Surd), F.surf = .plane n d ∧
+    (∀ c ∈ F.loops.flatten, ∃ (P Q : Space), c.edge.straight? = some (P, Q) ∧ P ≠ Q ∧
+      segment ℝ P Q ⊆ F.patch A ∧
+      ∀ l : Space, (∀ x, inner ℝ l x = (if F.out = c.fwd then 1 else -1) *
+          Matrix.det ![WithLp.ofLp n.toSpace, WithLp.ofLp (Q - P), WithLp.ofLp x]) →
+        {m ∈ openSegment ℝ P Q | ¬ ∀ᶠ ε in 𝓝[>] (0 : ℝ), m + ε • l ∈ F.patch A}.Finite) ∧
+    ∀ x ∈ F.patch A, x ∈ closure ({y | F.surf.sideAt (coords y) = 0} \ F.patch A) →
+      ∃ c ∈ F.loops.flatten, ∃ P Q, c.edge.straight? = some (P, Q) ∧ x ∈ segment ℝ P Q
+
+namespace Spec
+
+/-- A goal, proved for the unit block only (`Anchor.unitBlock_boundaryFaces`): the faces are the
+boundary, by surface and side. Let the recipe `s` be fit, proper, inside its boxes and bounded, let
+the kernel build the boundary `b` of `s` and not mark it `approximate`, and let `faces` be the faces
+of `b`. The statement is that `faces` make up the boundary of the regularized point set of `s`
+(`Face.MakeUpFrontier`): no face is missing, none is there without a cause and none points the wrong
+way.
+
+The statement says nothing about the loops and edges of a face, and nothing where the kernel
+refuses. It says nothing where the boundary is marked `approximate`, which is so where floating
+point decided a part of it or where a note in the recipe has that mark (`Brep.exactness`). It says
+nothing about a recipe with an offset ellipsoid, a plate, an eave, a bead, a turned conic or a
+turned cubic: no surface of these kinds is proper. -/
+def boundaryFaces : Prop := ∀ (s : Solid) (b : Brep) (faces : List Face), s.Fit → s.Proper →
+  s.Boxed → Bornology.IsBounded s.points → Brep.make s = .ok b → b.exactness ≠ .approximate →
+  b.faces = .ok faces → Face.MakeUpFrontier faces s.regular
+
+/-- A goal, proved for the unit block only (`Anchor.unitBlock_flatFaces`): the loops of a flat face
+bound its part of the boundary. Let the recipe `s` meet the conditions of `Spec.boundaryFaces`, and
+let each of its surfaces be a plane. The statement is that the loops of each face of the boundary
+that the kernel builds bound the part of the boundary of the regularized point set that belongs to
+the face (`Face.LoopsBound`). -/
 def flatFaces : Prop := ∀ (s : Solid) (b : Brep) (faces : List Face), s.Fit → s.Proper →
   s.Boxed → Bornology.IsBounded s.points → (∀ f ∈ s.surfsOf, ∃ n d, f = .plane n d) →
   Brep.make s = .ok b → b.exactness ≠ .approximate → b.faces = .ok faces →
-  ∀ F ∈ faces, ∃ (n : P3) (d : Surd), F.surf = .plane n d ∧
-    (∀ c ∈ F.loops.flatten, ∃ (P Q : Space), c.edge.straight? = some (P, Q) ∧ P ≠ Q ∧
-      segment ℝ P Q ⊆ F.patch s.regular ∧
-      ∀ l : Space, (∀ x, inner ℝ l x = (if F.out = c.fwd then 1 else -1) *
-          Matrix.det ![WithLp.ofLp n.toSpace, WithLp.ofLp (Q - P), WithLp.ofLp x]) →
-        {m ∈ openSegment ℝ P Q | ¬ ∀ᶠ ε in 𝓝[>] (0 : ℝ), m + ε • l ∈ F.patch s.regular}.Finite) ∧
-    ∀ x ∈ F.patch s.regular,
-      x ∈ closure ({y | F.surf.sideAt (coords y) = 0} \ F.patch s.regular) →
-      ∃ c ∈ F.loops.flatten, ∃ P Q, c.edge.straight? = some (P, Q) ∧ x ∈ segment ℝ P Q
+  ∀ F ∈ faces, F.LoopsBound s.regular
 
 end LeanKernel.Spec
