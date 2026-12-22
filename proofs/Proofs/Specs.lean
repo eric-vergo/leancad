@@ -28,10 +28,17 @@ Booleans, placement, offsets, edge and face features, and queries.
 
 ## Profiles
 
-* `Spec.extrudePath`: an outline of lines, arcs and conics, extruded.
-* `Spec.revolvePath`: such an outline in `(ρ, z)`, turned a full turn about the z axis.
+These are about the regularized point set (`Solid.regular`), the closure of the interior of the point set. A cap that
+an arc cuts out of a part takes its curved side with it, so the point set itself can lack points of the outline.
+
+* `Spec.extrude`: a closed outline of points, extruded.
+* `Spec.revolve`: such an outline in `(ρ, z)`, turned a full turn about the z axis.
+* `Spec.extrudePathRegular`: an outline of lines, arcs and conics, extruded.
+* `Spec.revolvePathRegular`: such an outline in `(ρ, z)`, turned a full turn about the z axis.
+* `Spec.extrudePath`, `Spec.revolvePath`: the last two about the point set itself. They are false
+  (`Proofs/ProfilesRefuted.lean`).
 * `Spec.extrudeSimple`, `Spec.revolveSimple`, `Spec.extrudePathSimple`, `Spec.revolvePathSimple`: an outline these
-  accept is simple, read as the kernel reads it.
+  accept, read as the kernel reads it, is a simple closed curve (`Spec.SimplyClosed`).
 
 ## Booleans
 
@@ -181,12 +188,30 @@ noncomputable def legPoints (a : ℝ × ℝ) : Solid.Leg → Set (ℝ × ℝ)
 noncomputable def pieces (start : Solid.P2) (legs : List Solid.Leg) : List (Set (ℝ × ℝ)) :=
   ((start :: legs.map Solid.Leg.stop).zip legs).map fun (a, l) => legPoints (pt2 a) l
 
-/-- An outline is simple when no piece is a point and two pieces meet at most where they end. -/
+/-- An outline is simple in the weak sense of `Spec.extrudePath` and `Spec.revolvePath`: its last leg stops at its
+start, written with the same numbers, and each point that two of its pieces share is an end of both.
+
+That is all it says. It admits a leg of no length, whose piece is one point, so an outline that gives a corner twice;
+and it admits two pieces that do not follow each other and meet at an end of both, so an outline that touches itself at
+a corner. It does not admit an outline that comes back to its start in other numbers of the same value.
+`Spec.SimplyClosed` is the usual notion. -/
 def Simple (start : Solid.P2) (legs : List Solid.Leg) : Prop :=
   let ends := ((start :: legs.map Solid.Leg.stop).zip (legs.map Solid.Leg.stop)).map fun (a, b) => ({pt2 a, pt2 b} : Set (ℝ × ℝ))
   legs.getLast?.map Solid.Leg.stop = some start ∧
   ∀ i j : ℕ, i < j → ∀ P ∈ (pieces start legs)[i]?, ∀ Q ∈ (pieces start legs)[j]?, ∀ e ∈ ends[i]?, ∀ f ∈ ends[j]?,
     P ∩ Q ⊆ e ∩ f
+
+/-- An outline is a simple closed curve: its last leg stops at the point where the first starts, two legs that follow
+each other share only the corner between them, and two others share no point. Points are compared, and not the numbers
+they are written with.
+
+What one leg does alone is not asked: an outline of one point satisfies this, and so do two whole circles that touch at
+the start. The kernel refuses both, and any leg that is not a curve of its kind (`Solid.Leg.unfit`) or that ends where
+it starts among others (`Solid.Leg.notSimple`). -/
+def SimplyClosed (start : Solid.P2) (legs : List Solid.Leg) : Prop :=
+  legs.getLast?.map (fun l => pt2 l.stop) = some (pt2 start) ∧
+  ∀ i j : ℕ, i < j → ∀ P ∈ (pieces start legs)[i]?, ∀ Q ∈ (pieces start legs)[j]?, ∀ z ∈ P ∩ Q,
+    j = i + 1 ∧ (legs[i]?.map fun l => pt2 l.stop) = some z ∨ i = 0 ∧ j + 1 = legs.length ∧ z = pt2 start
 
 /-- The region an outline encloses: with its edge, the points off the outline that it cuts off from far away. -/
 def region (start : Solid.P2) (legs : List Solid.Leg) : Set (ℝ × ℝ) :=
@@ -199,37 +224,87 @@ def legFit : Solid.Leg → Prop
   | .arc c _ b => c.1.Fit ∧ c.2.Fit ∧ b.1.Fit ∧ b.2.Fit
   | .bend p w2 b => p.1.Fit ∧ p.2.Fit ∧ w2.Fit ∧ b.1.Fit ∧ b.2.Fit
 
-/-- An outline that `extrudePath` accepts is simple, read as the kernel reads it (`Solid.Leg.pieces`): with each
-straight leg of no length left out, and a straight leg back to its start added where it stops elsewhere. -/
+/-- An outline that `extrudePath` accepts is a simple closed curve, read as the kernel reads it (`Solid.Leg.pieces`):
+with each straight leg of no length left out, and a straight leg back to its start added where it stops elsewhere. This
+is a goal: it is not proved. -/
 def extrudePathSimple : Prop := ∀ (start : Solid.P2) (legs : List Solid.Leg) (lo hi : Surd), start.1.Fit →
   start.2.Fit → (∀ l ∈ legs, legFit l) → (Solid.extrudePath start legs lo hi).no = none →
-  Simple start ((Solid.Leg.pieces start legs).map Prod.snd)
+  SimplyClosed start ((Solid.Leg.pieces start legs).map Prod.snd)
 
-/-- An outline that `revolvePath` accepts is simple, read as the kernel reads it (`Solid.Leg.pieces`). -/
+/-- An outline that `revolvePath` accepts is a simple closed curve, read as the kernel reads it (`Solid.Leg.pieces`).
+This is a goal: it is not proved. -/
 def revolvePathSimple : Prop := ∀ (start : Solid.P2) (legs : List Solid.Leg) (s : Solid), start.1.Fit →
   start.2.Fit → (∀ l ∈ legs, legFit l) → Solid.revolvePath start legs = .ok s → s.no = none →
-  Simple start ((Solid.Leg.pieces start legs).map Prod.snd)
+  SimplyClosed start ((Solid.Leg.pieces start legs).map Prod.snd)
 
-/-- An outline of points that `extrude` accepts is simple, read as the kernel reads it (`Solid.tidied`): with each
-point that repeats the one before it left out, and its last point joined to its first. -/
+/-- An outline of points that `extrude` accepts is a simple closed curve, read as the kernel reads it (`Solid.tidied`):
+with each point that repeats the one before it left out, and its last point joined to its first. -/
 def extrudeSimple : Prop := ∀ (outline : List Solid.P2) (lo hi : Surd) (p : Solid.P2) (rest : List Solid.P2),
   (∀ q ∈ outline, q.1.Fit ∧ q.2.Fit) → (Solid.extrude outline lo hi).no = none → Solid.tidied outline = p :: rest →
-  Simple p (rest.map .to ++ [.to p])
+  SimplyClosed p (rest.map .to ++ [.to p])
 
-/-- An outline of points that `revolve` accepts is simple, read as the kernel reads it (`Solid.tidied`). -/
+/-- An outline of points that `revolve` accepts is a simple closed curve, read as the kernel reads it
+(`Solid.tidied`). -/
 def revolveSimple : Prop := ∀ (outline : List Solid.P2) (p : Solid.P2) (rest : List Solid.P2),
   (∀ q ∈ outline, q.1.Fit ∧ q.2.Fit) → (Solid.revolve outline).no = none → Solid.tidied outline = p :: rest →
-  Simple p (rest.map .to ++ [.to p])
+  SimplyClosed p (rest.map .to ++ [.to p])
 
 /-! ### Profiles -/
 
-/-- `extrudePath start legs lo hi` is the points over the region of a simple outline, between the two heights. -/
+/-- `extrude outline lo hi`, for the outline through the points `p :: rest` with its last point joined to its first: the
+regularized point set is the points over the region that the outline encloses, between the two heights. Where the
+kernel refuses, as it does an outline that is not simple, nothing is claimed. A point may repeat the one before it,
+and the outline may go round either way. -/
+def extrude : Prop := ∀ (p : Solid.P2) (rest : List Solid.P2) (lo hi : Surd), (∀ q ∈ p :: rest, q.1.Fit ∧ q.2.Fit) →
+  lo.Fit → hi.Fit → (Solid.extrude (p :: rest) lo hi).no = none →
+  (Solid.extrude (p :: rest) lo hi).regular =
+    {x : Space | (x 0, x 1) ∈ region p (rest.map .to ++ [.to p]) ∧ lo.val ≤ x 2 ∧ x 2 ≤ hi.val}
+
+/-- `revolve outline`, for the outline through the points `p :: rest`, each a distance `ρ` from the z axis and a height,
+with its last point joined to its first: the regularized point set is the points whose distance from the axis, with
+their height, is in the region that the outline encloses. Where the kernel refuses, as it does an outline that is not
+simple or that reaches past the axis, nothing is claimed. -/
+def revolve : Prop := ∀ (p : Solid.P2) (rest : List Solid.P2), (∀ q ∈ p :: rest, q.1.Fit ∧ q.2.Fit) →
+  (Solid.revolve (p :: rest)).no = none →
+  (Solid.revolve (p :: rest)).regular =
+    {x : Space | (Real.sqrt (x 0 ^ 2 + x 1 ^ 2), x 2) ∈ region p (rest.map .to ++ [.to p])}
+
+/-- `extrudePath start legs lo hi`: the regularized point set is the points over the region that the outline encloses,
+between the two heights. The kernel joins the last leg to the start by a straight leg where it stops elsewhere. The
+statement adds that leg always: where the last leg stops at the start it is one point of the outline.
+
+This is a goal: it is not proved. It needs of the kernel that the convex parts it takes for the outline make up the
+polygon of the outline's corners (`Solid.cutWhole`). That polygon can touch itself where the outline does not, as where
+a corner lies on the chord of an arc, and where a part is left out a piece of the solid is missing. -/
+def extrudePathRegular : Prop := ∀ (start : Solid.P2) (legs : List Solid.Leg) (lo hi : Surd), start.1.Fit →
+  start.2.Fit → (∀ l ∈ legs, legFit l) → lo.Fit → hi.Fit → (Solid.extrudePath start legs lo hi).no = none →
+  (Solid.extrudePath start legs lo hi).regular =
+    {x : Space | (x 0, x 1) ∈ region start (legs ++ [.to start]) ∧ lo.val ≤ x 2 ∧ x 2 ≤ hi.val}
+
+/-- `revolvePath start legs`: the regularized point set is the points whose distance from the z axis, with their
+height, is in the region that the outline encloses, joined to its start by a straight leg.
+
+This is a goal: it is not proved. It needs of the kernel what `Spec.extrudePathRegular` needs, and that the solid of a
+side that is a hyperbola holds no point inside the hyperbola's other sheet. -/
+def revolvePathRegular : Prop := ∀ (start : Solid.P2) (legs : List Solid.Leg) (s : Solid), start.1.Fit →
+  start.2.Fit → (∀ l ∈ legs, legFit l) → Solid.revolvePath start legs = .ok s →
+  s.regular = {x : Space | (Real.sqrt (x 0 ^ 2 + x 1 ^ 2), x 2) ∈ region start (legs ++ [.to start])}
+
+/-- `extrudePath start legs lo hi` is the points over the region of a simple outline, between the two heights.
+
+This is false (`Refuted.not_extrudePath` in `Proofs/ProfilesRefuted.lean`): it is about the point set and not the
+regularized one. Where an arc bulges into the outline the kernel takes a cap away, and with a cap goes its boundary, so
+the points of the arc are in the region and not in the point set. `Spec.extrudePathRegular` is about the
+regularized one. -/
 def extrudePath : Prop := ∀ (start : Solid.P2) (legs : List Solid.Leg) (lo hi : Surd), lo.Fit → hi.Fit →
   Simple start legs → lo.val < hi.val → (Solid.extrudePath start legs lo hi).no = none →
   (Solid.extrudePath start legs lo hi).body = {x | (x 0, x 1) ∈ region start legs ∧ lo.val ≤ x 2 ∧ x 2 ≤ hi.val}
 
 /-- `revolvePath start legs` is the points whose distance from the z axis, with their height, is in the region of a
-simple outline where `ρ ≥ 0`. -/
+simple outline where `ρ ≥ 0`.
+
+This is false (`Refuted.not_revolvePath` in `Proofs/ProfilesRefuted.lean`), as `Spec.extrudePath` is and for the same
+reason. `Spec.revolvePathRegular` is about the regularized point set. -/
 def revolvePath : Prop := ∀ (start : Solid.P2) (legs : List Solid.Leg) (s : Solid),
   Simple start legs → Solid.revolvePath start legs = .ok s →
   s.body = {x | (Real.sqrt (x 0 ^ 2 + x 1 ^ 2), x 2) ∈ region start legs}
