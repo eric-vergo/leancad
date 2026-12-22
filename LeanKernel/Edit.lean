@@ -1131,7 +1131,8 @@ does not end the face at the edge's ends either, though it may start at one of t
 It is `true` where what is taken could cut off a part of the solid: past a convex edge's end the solid goes on, or a
 face ends beside the edge before the change does. -/
 def Corner.beds (c : Corner) (b : Brep) (ball : Bool) (l : List Bed) (made : Surf → Bool := fun _ => false) : Res Bool := do
-  if c.oval.isSome then return false
+  -- Beside an elliptic edge the boundary of what is made has to tell.
+  if c.oval.isSome then return c.convex
   let (o, i, n) := c.frame
   let d := i.cross n
   let up3 := fun (q : P2) => i.smul q.1 + n.smul q.2
