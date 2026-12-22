@@ -483,6 +483,13 @@ theorem Spec.draftedMark_holds : Spec.draftedMark := fun s t b pick pull level c
   peel h
   exact ok_withMark h
 
+theorem Spec.draftedByMark_holds : Spec.draftedByMark := fun s t b pick pull level a h1 h => by
+  simp only [Solid.draftedBy] at h
+  obtain ⟨u, hu, h⟩ := bind_eq_ok.1 h
+  cases h
+  rw [Solid.exactness_withMark]
+  exact Exactness.le_trans (Exactness.min_le_left _ _) (Spec.draftedMark_holds s u b pick pull level a.cos a.sin h1 hu)
+
 theorem Spec.roundedMark_holds : Spec.roundedMark := fun s t b radius h1 h => by
   simp only [Solid.rounded, h1, ok_bind] at h
   peel h
