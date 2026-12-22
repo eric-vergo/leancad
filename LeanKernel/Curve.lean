@@ -1129,7 +1129,10 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
     | .plane n d, .plate c u w s =>
       let (i, j, off) := (n.dot u, n.dot w, d - n.dot c)
       let far := (← rootOf "how far an ellipse reaches" (i * i + j * j)) + s * (← rootOf "how far a plate does" (u.dot u * n.dot n))
-      if (off.abs - far).sign ≥ 0 then return some []
+      let beyond := (off.abs - far).sign
+      -- The plane of one of its flat sides shares that side with it, and not a curve.
+      if beyond = 0 && i.isZero && j.isZero then return none
+      if beyond ≥ 0 then return some []
       if !off.isZero then return none
       if i.isZero && j.isZero then return some [.beside c u w s]
       return (← Curve.plateRims u w s).findSome? fun (_, u', w') =>

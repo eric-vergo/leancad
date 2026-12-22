@@ -3301,6 +3301,30 @@ def largeChecks : List (String × Bool) :=
     let s := Solid.cylinder (vec (n (-5)) 0 0) (vec (n 5) 0 0) (n 1) ∪ Solid.cylinder (vec 0 (n (-5)) 0) (vec 0 (n 5) 0) (n (1 / 2))
     s.report.toOption.any fun r => (r.volume.decimal? 20).isSome)
 
+/-- Solids on a table. A plate with a round rim, the parallel of a flat ellipse, that stands on the table with its flat side is
+refused, since no curve bounds what the two share. One that a plane touches with its rim, or that stands clear, is not. -/
+def tableChecks : List (String × Bool) :=
+  let half := ratio 1 2
+  let table := fun (z : Surd) => block (vec (-5) (-5) (z - 3)) (vec 5 5 z)
+  let plate := prim [(.plate (vec 0 0 1) (vec 2 0 0) (vec 0 1 0) (ratio 1 4), false)] none
+  let near := fun (a : Val) (x : Rat) => let v := a.enclose; x - 1 / 100000 ≤ v.lo && v.hi ≤ x + 1 / 100000
+  let measured := fun (s : Res Solid) (volume area : Rat) => (s.bind report).toOption.any fun r =>
+    r.exactness == .exact && near r.volume volume && r.area.any (near · area)
+  let refused := fun (s : Res Solid) => match s.bind report with
+    | .error why => why.kind == .unsupported && (why.why.splitOn "where they cross is not told").length > 1
+    | .ok _ => false
+  let oval := grown (ellipticCylinder 2 1 0 1) half
+  let round := grown (Solid.cylinder (vec 0 0 0) (vec 0 0 1) 1) half
+  [("an elliptic cylinder grown", measured oval 22.524236 43.756583),
+   ("an elliptic cylinder grown, on a table", refused (do return table (-half) ∪ (← oval))),
+   ("the same in the other order", refused (do return (← oval) ∪ table (-half))),
+   ("an elliptic cylinder grown, above a table", measured (do return table (-1) ∪ (← oval)) 322.524236 363.756583),
+   ("a cylinder grown, on a table", ((do return table (-half) ∪ (← round) : Res Solid).bind report).toOption.any fun r =>
+     r.area.any (near · 342.435975)),
+   ("a plate on a table", refused (.ok (table half ∪ plate))),
+   ("a plate less a block that touches its flat side", refused (.ok (plate \ table half))),
+   ("a plate above a table", measured (.ok (table 0 ∪ plate)) 310.611428802 350.926542145)]
+
 /-! ### Quadrics closed at both ends of their axis -/
 
 /-- Parts of the ball of radius 2, from the part `o lo hi` of it between two heights. -/
@@ -3781,7 +3805,7 @@ def main (args : List String) : IO UInt32 := do
     if !ok then
       failed := failed + 1
       say s!"FAILED a cone given by its foot, {name}"
-  for (name, ok) in partFileChecks.map (fun (name, ok) => (s!"the STEP file of {name}", ok)) ++ cuspChecks ++ ballCuspChecks ++ largeChecks ++ closedChecks do
+  for (name, ok) in partFileChecks.map (fun (name, ok) => (s!"the STEP file of {name}", ok)) ++ cuspChecks ++ ballCuspChecks ++ largeChecks ++ tableChecks ++ closedChecks do
     if !ok then
       failed := failed + 1
       say s!"FAILED {name}"
