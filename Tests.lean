@@ -280,6 +280,9 @@ def peakChecks : List (String × (Unit → Bool)) :=
      v.sign? == none && (v.decimal? 3).isNone),
    ("a solid with the square root of -1 in a surface is refused as invalid", fun _ =>
      match flawed.report with | .error why => why.kind == .invalid | .ok _ => false),
+   ("nor has a cylinder whose radius is 2 plus that root a boundary", fun _ =>
+     match Brep.make (cylinder (vec 0 0 0) (vec 0 0 1) (.ext 2 1 (-1))) with
+     | .error why => why.kind == .invalid | .ok _ => false),
    ("and it gets no bounds on its volume", fun _ => (flawed.volumeBetween 4).isNone)]
   ([10, 100, 300, 400, 1000] : List Nat).map enclosed ++ besideChecks false "a cylinder" ++ besideChecks true "a block with a bore" ++ others
 
@@ -441,6 +444,7 @@ def surdChecks : List (String × Bool) :=
      let v := Val.ofSurd (ratio 1 2 * (2 + root 2).root?.getD 0)
      (Val.ofSurd 27 - v * Val.pi).toString == "27 - (1/2)·√(2 + √2)·π" && (-v).toString == "-(1/2)·√(2 + √2)"),
    ("a number whose root has no coefficient is written without it", (Surd.ext 3 0 2).toString == "3"),
+   ("a number below zero has no root left as it stands, one above has", (1 - root 2 : Surd).bare.isNone && (root 2 - 1 : Surd).bare.isSome),
    ("√(p² q) √q = p q", (large * root q - Surd.ofRat (p * q : Nat)).isZero && large * root q == Surd.ofRat (p * q : Nat)),
    ("and over √q, p", large / root q == Surd.ofRat p),
    ("a root of a root, squared", deep * deep == 3 + x && (deep * deep - 3 - x).isZero),

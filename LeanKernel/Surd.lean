@@ -463,10 +463,10 @@ def last? : Surd → Option (Surd × Surd × Surd)
   | flat x => x.prime?.map fun p => let (a, b) := x.part p; (flat a, flat b, ofRat p)
   | ext a b r => some (a, b, r)
 
-/-- The square root of a positive number, left as it stands. -/
+/-- The square root of a positive number, left as it stands. It is `none` for a number below zero. -/
 def bare (r : Surd) : Option Surd := match r.rat? with
   | some p => sqrtRat? p
-  | none => some (ext 0 1 r)
+  | none => if r.sign > 0 then some (ext 0 1 r) else none
 
 /-- The square root of a positive number, where it can be written with the roots already in the number and the root of
 a rational. If `√(a + b√r) = s + t√r` then `s² + t² r = a` and `2 s t = b`, so `s²` is half of `a ± √(a² - b² r)`,
