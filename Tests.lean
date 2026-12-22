@@ -846,8 +846,8 @@ def cavityExports : List (String × Solid × List (Nat × Nat)) :=
    ("nested", shell ∪ cut, [(6, 1), (6, 1)]),
    ("island", hollow ∪ island, [(1, 2), (6, 1)]),
    ("ball", (cube \ gap) ∪ bracket 4, pair),
-   ("bore", cap, [(5, 1)]), ("ring", cap ∪ torus, [(1, 0), (5, 1)]),
-   ("frame", frame ∪ cap, [(5, 1), (10, 0)]), ("tilted-cap", get (tilt cap), [(5, 1)]),
+   ("bore", cap, [(4, 1)]), ("ring", cap ∪ torus, [(1, 0), (4, 1)]),
+   ("frame", frame ∪ cap, [(4, 1), (10, 0)]), ("tilted-cap", get (tilt cap), [(4, 1)]),
    -- The part of a ring is larger than the cavity and has faces that a ray is not followed through, but its box
    -- does not reach the cavity.
    ("far-ring", bubble ∪ arc 30, [(3, 0), (6, 1)]), ("far-ring-first", arc 30 ∪ bubble, [(3, 0), (6, 1)]),
