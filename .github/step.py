@@ -2,7 +2,7 @@
 each way, and one ring of faces must lie about every vertex. Open CASCADE, which shares no code with leancad, must
 find no fault, and every spline must keep to the surfaces of the faces on its two sides. If the directory has a file
 `expected.tsv`, each of its lines names a STEP file and gives its volume, its area and its number of faces, `-` for one
-that is not known, and Open CASCADE must find those."""
+that is not known, and Open CASCADE must find those. A volume `v±e` is counted, and must be within `e`."""
 import collections
 import pathlib
 import re
@@ -143,9 +143,14 @@ def of_occ(path, want):
         return
     if not (gap := stray(shape)) <= STRAY:
         yield f"a spline {gap:.1e} off a surface that it lies on"
-    volume, area, faces = want
+    volume, area, faces, error = want
     if faces is not None and faces != (n := sum(1 for _ in parts(shape, TopAbs_FACE))):
         yield f"{n} faces, not {faces:.0f}"
+    if error is not None:
+        # The integral of a spline face can be wrong, so this is from triangles alone.
+        if not abs((x := triangulated(shape, volume ** (1 / 3))[0]) - volume) <= error + TRIANGULATED * volume:
+            yield f"a volume of {x:.6g}, not {volume:.6g}, which may be off by {error:.2g}"
+        return
     found = integrated(shape)
     share = INTEGRATED
     if off(found[0], volume, share) or off(found[1], area, share):
@@ -161,7 +166,8 @@ table = folder / "expected.tsv"
 expected = {}
 for line in table.read_text().splitlines() if table.exists() else []:
     name, *numbers = line.split("\t")
-    expected[name] = [None if x == "-" else float(x) for x in numbers]
+    volume, _, error = numbers[0].partition("±")
+    expected[name] = [None if x == "-" else float(x) for x in (volume, *numbers[1:], error or "-")]
 bad = 0
 for path in files:
     faults = sorted({*of_text(path.read_text()), *of_occ(path, expected.pop(path.stem, None))})

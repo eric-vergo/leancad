@@ -544,6 +544,8 @@ as formulas, and which the kernel computes exactly, belong here; the full bench 
 * Where two edges of one face touch, the face is pinched to a point there and may be two. Which it is follows from how
   the two edges bend. If they bend alike, the number of faces is not told, and the report is approximate.
 * A STEP file has the flat sides of the parallel of an elliptic plate as faces of their own, two more than the report.
+  Where two rims of one face touch at a point, the file has vertices on them that the report does not count.
+  On an ellipsoid such a file is refused.
 * Everything bounded by freeform surfaces: sweeps, helical sweeps, lofts, splines, threads and fillets along chains of
   edges.
 * None of this is proved, except that the integrals for such intersections lie in their enclosures.

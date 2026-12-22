@@ -1115,7 +1115,9 @@ def assemble (tab : Table) (rule : Rule) (met : List (List (Curve × List Surf �
     let (pinched, unsure) := pinches surfs tips i e l
     let more := many.filterMap fun ((p, l) : P3 × List Use) =>
       if l.any fun u => e.uses.any fun v => u.surf == v.surf && u.out == v.out then e.curve.at? p else none
-    (cutAt e (pinched ++ more), unsure)
+    -- Two rims of a face that meet at one point do not divide it, so a whole circle with one such place stays whole.
+    let one := (inside e pinched).eraseDups.length < 2
+    (cutAt e (if e.ends.isNone && more.isEmpty && one then [] else pinched ++ more), unsure)
   let edges := split.flatMap (·.1)
   -- An edge where more than two faces meet becomes one edge per pair of them.
   let edges := edges.flatMap fun e => (byTwos e.uses).map fun l => { e with uses := l }
