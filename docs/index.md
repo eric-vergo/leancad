@@ -476,6 +476,26 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   any note on any part of it (`Solid.notes`).
 * `Brep.faceTags_faces`: the names of the faces that `Brep.faceTags` gives line up with the faces of `Brep.faces`:
   there are as many, and each gives the surface and the side of the face in its place.
+* `Spec.regularPointTest_holds`: off a recipe's surfaces, the kernel's test of a point is a test of the regularized point
+  set, the closure of the interior of the recipe's points.
+* `Spec.regularBlock_holds`, `regularBall_holds`, `regularCylinder_holds`, `regularFrustum_holds`, `regularRing_holds`,
+  `regularLemon_holds`: where the kernel does not refuse one of these primitives, its regularized point set is the box, the
+  closed ball, the cylinder, the truncated cone, the ring or the lemon of Euclidean space.
+* `Spec.placedSimilar_holds`, `placedRegular_holds`: a placement is a similarity. It carries the regularized point set
+  along, and multiplies its volume by the cube of the frame's length and the area of its boundary by the square.
+* `Spec.blockArea_holds`: the boundary of a block has the area of its six sides, in Mathlib's two-dimensional Hausdorff
+  measure. For the unit block this is the area that the kernel reports.
+* `Spec.extrude_holds`, `Spec.revolve_holds`: for every closed outline of points that `extrude` or `revolve` accepts, the
+  regularized point set is the points over the region that the outline encloses, between the two heights, or the points
+  whose distance from the axis, with their height, is in that region. This uses the **Jordan curve theorem**, proved in
+  `Proofs/Jordan/`. `Spec.extrudeSimple_holds`, `Spec.revolveSimple_holds`: each such outline is a simple closed curve. For
+  outlines with arcs and conics (`extrudePath`, `revolvePath`) neither is proved.
+* `Spec.blocksDecided_holds`: for a Boolean combination of blocks with rational corners, the tactic `block_volume` proves that
+  the kernel reports the volume of the regularized solid. It runs the kernel on that one recipe in Lean's proof checker,
+  so it says nothing of other recipes.
+
+It is stated, but proved for the unit block only, that the faces the kernel builds are the boundary of the regularized
+point set (`Spec.boundaryFaces`, and `Spec.flatFaces` for the edges of flat faces).
 
 The following are not proved: that the kernel never uses a rounded root (some roots are stored as nearby rationals);
 where surfaces intersect and what meets them; trimming and measurement in general; any area; and the STEP writer, which
