@@ -2620,6 +2620,48 @@ def memoChecks : List (String × Bool) :=
    ("keys differ in their regions",
      (⟨(.plane (vec 1 0 0) 1, [⟨none, []⟩]), (.plane (vec 0 1 0) 0, [])⟩ : Brep.Memo.Key) != key 1)]
 
+/-! ### Volumes of random combinations of blocks, against a grid -/
+
+/-- A combination by union, difference and intersection of `n + 1` blocks whose corners are small integers and
+halves, so that they often share a face, an edge or a corner, with the corners of the blocks. One block in eight has its
+corners swapped along an axis, and so has no points. -/
+def blocksOf : Nat → StateM UInt64 (Solid × List (Rat × Rat × Rat))
+  | 0 => do
+    let place := return (mkRat ((← draw 9 : Int) - 4) 2)
+    let size := return (mkRat ((← draw 6 : Int) + 1) 2)
+    let (x, y, z) := (← place, ← place, ← place)
+    let (u, v, w) := (← size, ← size, ← size)
+    let u := if (← draw 8) = 0 then -u else u
+    let p := fun (x y z : Rat) => vec (Surd.ofRat x) (Surd.ofRat y) (Surd.ofRat z)
+    return (block (p x y z) (p (x + u) (y + v) (z + w)), [(x, y, z), (x + u, y + v, z + w)])
+  | n + 1 => do
+    let (s, l) ← blocksOf n
+    let (t, m) ← blocksOf 0
+    let made := match ← draw 5 with
+      | 0 | 1 => s ∪ t | 2 => s \ t | 3 => t \ s | _ => s ∩ t
+    return (made, l ++ m)
+
+/-- The volume of a combination `s` of blocks with the corners `l`: the coordinates of the corners cut space into a grid
+of boxes, and each box is in `s` just where its centre is. This reads the recipe alone, never its boundary. -/
+def gridVolume (s : Solid) (l : List (Rat × Rat × Rat)) : Rat :=
+  let cells := fun (c : Rat × Rat × Rat → Rat) =>
+    let cuts := ((l.map c).mergeSort (· ≤ ·)).eraseDups
+    (cuts.zip (cuts.drop 1)).map fun (a, b) => ((a + b) / 2, b - a)
+  (cells (·.1)).foldl (init := 0) fun sum (x, u) =>
+    (cells (·.2.1)).foldl (init := sum) fun sum (y, v) =>
+      (cells (·.2.2)).foldl (init := sum) fun sum (z, w) =>
+        if s.holds (vec (Surd.ofRat x) (Surd.ofRat y) (Surd.ofRat z)) then sum + u * v * w else sum
+
+/-- What is wrong with the kernel's report of the combination `s` of blocks with the corners `l`, if anything: it must
+be exact and hold the volume of the grid. -/
+def blocksWrong (s : Solid) (l : List (Rat × Rat × Rat)) : Option String :=
+  match s.report with
+  | .error why => some s!"refused: {why}"
+  | .ok r =>
+    let v := gridVolume s l
+    if !(r.volume - Val.ofSurd (Surd.ofRat v)).isZero then some s!"volume {r.volume}, not {v}"
+    else if r.exactness != .exact then some s!"reported {r.exactness}, not exact" else none
+
 def main (args : List String) : IO UInt32 := do
   -- The STEP files go to `out/`, which git ignores, unless a directory is given.
   let dir := args.headD "out"
@@ -2850,6 +2892,15 @@ def main (args : List String) : IO UInt32 := do
       if known.any fun k => (why.why.splitOn k).length > 1 then refused := refused + 1
       else failed := failed + 1; say s!"FAILED {m}, {n}: {why}"
   say s!"{many} pairs: volumes and areas add up for {held}, {refused} refused as known{← took}"
+  let mut drawn : UInt64 := 0x9E3779B97F4A7C15
+  let combinations := (many + 4) / 5
+  for i in [0:combinations] do
+    let ((s, l), next) := (blocksOf (i % 4 + 1)).run drawn
+    drawn := next
+    if let some why := blocksWrong s l then
+      failed := failed + 1
+      say s!"FAILED blocks with the corners {l}: {why}"
+  say s!"{combinations} combinations of blocks have the volume of a grid{← took}"
   for (name, ok) in memoChecks do
     if !ok then
       failed := failed + 1
