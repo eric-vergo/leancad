@@ -994,6 +994,9 @@ def Corner.fits (c : Corner) (before after : Solid) (a b : P2) (sa : P2 × Side 
         let t := if (dot2 (-w.2, w.1) (from_.1 - x.1, from_.2 - x.2)).sign < 0 then (w.2, -w.1) else (-w.2, w.1)
         (out, t, (-w.1 * Surd.ofRat (1 / 2), -w.2 * Surd.ofRat (1 / 2)))
     let t := if x == from_ then (0, 0) else if s.centre.isNone then (-t.1, -t.2) else t
+    -- Past the axis that the edge goes round, the shape would meet the face on the edge's other side.
+    if !ran && c.axis.isSome && x.1.sign < 0 then
+      refuse .invalid s!"an edge worked wider than its faces, at {p}" [.point p]
     let onFace := fun (p' : P3) (k : Surd) => Surf.along p' (in3 t) (in3 (bend.1 + out.1 * k, bend.2 + out.2 * k))
     -- What fills a corner beside a face that is hollow lies between the face and the shape, which both leave `x` in the
     -- face's direction, so there the step keeps to the face, a little off it.
