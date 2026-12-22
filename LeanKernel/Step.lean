@@ -666,7 +666,9 @@ private def projectedParts (f : Face) (n : P3) : Res (List (List (List Coedge)))
 
 private def partsOnSheet (f : Face) : Res (List (List (List Coedge))) := do
   if let some n := f.sheetNormal? then return ← projectedParts f n
-  -- What a crossing comes to determines how many parts there are, but not which of them a loop is of.
+  -- What a crossing comes to determines how many parts there are, but not which of them a loop is of. Nor does the
+  -- measure of a saddle, whose loops can bound one region with holes or several apart.
+  if f.surf matches .saddle .. then return ← partsNear f
   if f.loops.flatten.any fun e => e.edge.curve matches .traced _ || e.edge.curve matches .bow .. | .cube .. then return ← partsNear f
   let m ← match f.measure with
     | .ok m => pure m

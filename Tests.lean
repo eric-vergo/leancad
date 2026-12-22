@@ -879,6 +879,13 @@ def saddleChecks : List (String × Bool) :=
   -- The curved graph over the quarter disc has area `π (2 √2 - 1) / 6`. The plane has area
   -- `π/4`, the two radial faces have area 4 and the cylinder has area `π ± 1/2`.
   let round := (n (13 / 12) + n (1 / 3) * Val.ofSurd (Surd.sqrtRat 2)) * Val.pi
+  -- A rod and a pipe round it that do not meet, above the saddle: two parts, each with a piece of the saddle.
+  let rod := fun (r : Surd) => Solid.cylinder (vec 0 0 (-2)) (vec 0 0 2) r
+  let over := fun (s : Solid) => s ∩ prim [(.saddle o x y z, true)] none
+  let (inner, pipe) := (rod (ratio 1 3), rod 1 \ rod (ratio 2 3))
+  let bodies := fun (s : Solid) => (s.step "saddle").toOption.map solidCount
+  let pieces := fun (s : Solid) => ((Brep.make s).bind Brep.faces).toOption.map fun fs =>
+    (fs.filter (·.surf matches .saddle ..)).flatMap fun f => ((Step.partsOf f).toOption.getD []).map List.length
   [("above the saddle to three ceilings", [1, 2, 3].all fun (h : Rat) =>
      check (.ok (unitSaddle true (Surd.ofRat h))) (n (h - 1 / 4)) (graph + n (4 * h))),
    ("under the saddle", check (.ok below) (n (9 / 4)) (graph + 10)),
@@ -893,7 +900,12 @@ def saddleChecks : List (String × Bool) :=
    ("the part above the saddle moved and doubled", check ((above.moved (vec 3 4 5)).bind (·.scaled 2)) 14 (4 * (graph + 8))),
    ("a quarter drum cut by a saddle", [z, -z].all fun a =>
      check (.ok (drum a true)) (n (1 / 2) * Val.pi - n (1 / 8)) (round + n (7 / 2)) &&
-     check (.ok (drum a false)) (n (1 / 2) * Val.pi + n (1 / 8)) (round + n (9 / 2)))]
+     check (.ok (drum a false)) (n (1 / 2) * Val.pi + n (1 / 8)) (round + n (9 / 2))),
+   ("a rod and a pipe round it above a saddle are two bodies", bodies (over (inner ∪ pipe)) == some 2 &&
+     (pieces (over (inner ∪ pipe))).map (·.mergeSort) == some [1, 2]),
+   ("and so are quarters of them", bodies (over ((inner ∪ pipe).sector 0 1)) == some 2 &&
+     pieces (over ((inner ∪ pipe).sector 0 1)) == some [1, 1]),
+   ("the pipe alone above the saddle is one body", bodies (over pipe) == some 1 && pieces (over pipe) == some [2])]
 
 /-- The diagonal cuts have parabolic edges that project to lines. At a level cut the
 edge projects to a hyperbola and the volume contains a logarithm. -/
