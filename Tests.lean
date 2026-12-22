@@ -1006,6 +1006,80 @@ def wedged (right left w top foot back front : Surd) : Solid :=
   prim [(.plane (vec 4 0 w) right, false), (.plane (vec (-4) 0 w) left, false), (.plane (vec 0 0 1) top, false),
     (.plane (vec 0 0 (-1)) foot, false), (.plane (vec 0 1 0) back, false), (.plane (vec 0 (-1) 0) front, false)] none
 
+/-! ### Outlines whose arcs' chords touch or cross their other sides -/
+
+/-- An outline and its start, `x` further out: two half circles and five sides, one of which runs from the centre of one
+half circle to that of the other, so that two corners lie on the chords of the arcs, `wide` or not. -/
+def twoHalves (x : Rat) (wide : Bool := false) : P2 × List Leg :=
+  let p := fun (a b : Rat) => ((Surd.ofRat (x + a), Surd.ofRat b) : P2)
+  let (c, d) := if wide then (p 8 4, p 4 8) else (p 0 4, p 4 0)
+  (p 0 8, [.arc c true (p 0 0), .arc d true (p 8 0), .to (p 8 2), .to (p 4 0), .to (p 0 4), .to (p 2 8), .to (p 0 8)])
+
+/-- Half a disc with a slot that passes the chord of its arc. -/
+def slottedHalf : Solid :=
+  extrudePath (5, 0) [.arc (0, 0) true (-5, 0), .to (-1, 0), .to (-1, 3), .to (1, 3), .to (1, 0), .to (5, 0)] 0 2
+
+/-- Three quarters of a disc, and beside it a block whose corner a concave arc takes off. The centre of that arc is
+inside the disc. -/
+def discAndBlock : Solid :=
+  extrudePath (0, -5) [.arc (0, 0) true (-5, 0), .arc (-2, 4) false (-7, 4), .to (-10, 4), .to (-10, -5), .to (0, -5)]
+    0 2
+
+/-- A block with a round cavity, open on one side, and a tongue that reaches into the cavity past the chord of its
+arc. -/
+def tongued : Solid :=
+  extrudePath (-6, -6) [.to (9, -6), .to (9, 1), .to (0, 1), .to (0, -1), .to (7, -1), .to (7, -3), .to (4, -3),
+    .arc (0, 0) false (4, 3), .to (6, 3), .to (6, 6), .to (-6, 6), .to (-6, -6)] 0 2
+
+/-- A bowl whose side is an arc of a hyperbola, of weight² 9/8, up to `z = 1/4`. The other sheet of the hyperbola,
+turned, is below `z = -1`. -/
+def bowl : Res Solid :=
+  revolvePath (0, 0) [.bend (ratio 1 3, 0) (ratio 9 8) (ratio 3 4, ratio 1 4), .to (0, ratio 1 4), .to (0, 0)]
+
+/-- Volumes of such solids, worked out by hand. The five sides and the chords of the first enclose 16, and its half
+circles 16 π. The first moment of its area about the line x = 0 is 32 π - 8/3, and, 5 further out, 5 (16 + 16 π) more.
+By Pappus's theorem, 2 π times that is the turned volume. A wide arc's segment is `40 acos (3/5) - 32`. Shrunk, the
+first is what is `1/8` or more from its outline, `3/4` high: we worked its area out from the offset sides, arcs and
+rounds, as 60.8666118. The areas of the other two shrunk plates are 117.0979526 and 76.2521297. -/
+def pathChecks : List (String × Res Solid × Val) :=
+  let n := fun (x : Rat) => Val.ofSurd (Surd.ofRat x)
+  let π := Val.pi
+  let up := fun ((s, l) : P2 × List Leg) => extrudePath s l 0 1
+  let q := fun (x : Rat) => Surd.ofRat x
+  [("two half circles and a side between their centres", .ok (up (twoHalves 0)), n 16 + n 16 * π),
+   ("the same, drawn clockwise", .ok (extrudePath (0, 8) [.to (2, 8), .to (0, 4), .to (4, 0), .to (8, 2), .to (8, 0),
+     .arc (4, 0) false (0, 0), .arc (0, 4) false (0, 8)] 0 1), n 16 + n 16 * π),
+   ("the same with wider arcs", .ok (up (twoHalves 0 true)), n 80 * Val.acos (ratio 3 5) - n 48),
+   ("the same with half circles, turned", (fun (s, l) => revolvePath s l) (twoHalves 5),
+     n (464 / 3) * π + n 224 * π * π),
+   ("the same, shrunk", (up (twoHalves 0)).shrunk (q (1 / 8)),
+     n (2979 / 256) + Val.ofSurd (ratio (-3) 8 * root 2 - ratio 93 256 * root 5) + n (11529 / 1024) * π -
+       n (3 / 256) * Val.acos (ratio 1 10 * root 10)),
+   ("a disc and a block with a concave arc about a point in the disc, shrunk", discAndBlock.shrunk (q (1 / 8)),
+     n (16275 / 128) + Val.ofSurd (ratio 7 128 * root 105) + n (31927 / 1024) * π + n (7 / 512) * Val.acos (ratio 3 5) -
+       n (11767 / 512) * Val.acos (q (4 / 205) + ratio 12 205 * root 105)),
+   ("a cavity with a tongue in it, shrunk", tongued.shrunk (q (1 / 8)),
+     n (7217 / 32) + Val.ofSurd (ratio 175 64 * root 66) - n (23541 / 512) * π +
+       n (11767 / 512) * Val.acos (ratio 431 1681)),
+   ("a bowl with a hyperbola for its side", bowl, n (13 / 192) * π),
+   ("a block where the hyperbola's other sheet is, less the bowl",
+     do return block (vec (-1) (-1) (-6)) (vec 1 1 (-5)) \ (← bowl), n 4),
+   ("that block and the bowl", do return block (vec (-1) (-1) (-6)) (vec 1 1 (-5)) ∪ (← bowl), n 4 + n (13 / 192) * π),
+   ("the bowl in a drum that holds the other sheet too",
+     do return Solid.cylinder (vec 0 0 (-9)) (vec 0 0 9) 9 ∩ (← bowl), n (13 / 192) * π)]
+
+/-- Points that such solids hold and do not hold: the region over a slot stays free where a plate is grown, and a turned
+hyperbola's other sheet is no part of the solid. -/
+def pathPoints : List (String × Bool) :=
+  let corners : List P2 := [(0, 8), (0, 0), (8, 0), (8, 2), (4, 0), (0, 4), (2, 8)]
+  [("a polygon with two corners on its sides comes apart into parts that make it up",
+      cutWhole corners ((convexParts corners.length corners).filter fun p => (twiceArea p).sign > 0)),
+   ("a slotted plate, grown, leaves its slot open above", (slottedHalf.grown (ratio 1 8)).toOption.any fun s =>
+      !s.holds (vec 0 (ratio 3 2) (ratio 33 16)) && s.holds (vec 0 4 (ratio 33 16)) &&
+      s.holds (vec 3 2 (ratio 33 16)) && !s.holds (vec 0 4 (ratio 35 16))),
+   ("a turned hyperbola of one sheet", (revolvePath (0, -1) [.bend (2, 0) 4 (0, 1), .to (0, -1)]).toOption.any fun s =>
+      s.holds (vec 1 0 0) && !s.holds (vec (ratio 29 7) 0 (ratio 1 9)))]
+
 /-- Volumes worked out by hand. -/
 def handChecks : List (String × Res Solid × Val) :=
   let leaning : Solid := prim [(.cyl (vec 0 0 0) (vec 0 0 1) 9, false), (.plane (vec (-1) 0 (-1)) 10, false), (.plane (vec (-1) 0 1) 0, false)]
@@ -1376,6 +1450,7 @@ def handChecks : List (String × Res Solid × Val) :=
    ("a spheroid of semi-axes 2, 2 and 1 grown by 1, boxed", huskBoxed,
      n (50 / 3) * π + n (8 / 9) * Val.ofSurd (root 3) * π * π +
        n (4 / 3) * Val.ofSurd (root 3) * π * Val.acosh 2)] ++
+  pathChecks ++
   closingParts.flatMap fun (name, s, v) =>
     [(name ++ ", boxed", s, v),
      (name ++ ", united with a block apart from it", do return b 20 20 20 21 21 21 ∪ (← s), n 1 + v)]
@@ -4219,11 +4294,12 @@ def main (args : List String) : IO UInt32 := do
         failed := failed + 1
         say s!"FAILED {name}: {r.volume.decimal? 9} ({r.exactness}), not {want}"
   say s!"{meetingRounds.length} volumes of rounds that meet or just fit{← took}"
-  for (name, ok) in kindChecks ++ boxChecks do
+  for (name, ok) in kindChecks ++ boxChecks ++ pathPoints do
     if !ok then
       failed := failed + 1
       say s!"FAILED {name}"
-  say s!"{kindChecks.length} refusals told apart by their kinds, {boxChecks.length} checks of boxes{← took}"
+  say s!"{kindChecks.length} refusals told apart by their kinds, \
+    {boxChecks.length + pathPoints.length} checks of boxes and points{← took}"
   -- Each recipe is measured three times, so the recipes are measured side by side.
   let noted := notedRecipes.map fun (name, s) => (name, Task.spawn fun _ =>
     let bare := s.bind report

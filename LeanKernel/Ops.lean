@@ -253,9 +253,10 @@ def earParts : Nat → List P2 → List (List P2)
       | some (t, rest) => t :: earParts fuel rest
       | none => []
 
-/-- `cutIn hubs l` splits the outline `l` in two at a reflex vertex, along one of that vertex's two edges extended
-to the first edge it meets. We prefer a cut from or to a point of `hubs`, the centres of arcs, so that no cut extends
-along a tangent of an arc. Next we prefer a cut that ends at a vertex, and then the shorter. -/
+/-- `cutIn hubs l` splits the outline `l` in two at a reflex vertex, along one of that vertex's two edges extended to
+the first edge it meets. Where another edge passes through the vertex, as the chord of an arc can, that edge is the
+first, and the outline comes apart there. We prefer a cut from or to a point of `hubs`, the centres of arcs, so that
+no cut extends along a tangent of an arc. Next we prefer a cut that ends at a vertex, and then the shorter. -/
 def cutIn (hubs l : List P2) : Option (List P2 × List P2) :=
   let turned := (List.range l.length).map fun k => l.drop k ++ l.take k
   let hit := fun (b d : P2) (rest : List P2) =>
@@ -267,7 +268,7 @@ def cutIn (hubs l : List P2) : Option (List P2 × List P2) :=
         let w := (x.1 - b.1, x.2 - b.2)
         let t := (w.1 * e.2 - w.2 * e.1) / det
         let s := (w.1 * d.2 - w.2 * d.1) / det
-        if t.sign > 0 && s.sign ≥ 0 && (s - 1).sign ≤ 0 then
+        if t.sign ≥ 0 && s.sign ≥ 0 && (s - 1).sign ≤ 0 then
           some (t, i, if s.isZero then x else if (s - 1).isZero then y else (x.1 + e.1 * s, x.2 + e.2 * s))
         else none).foldl (fun (acc : Option (Surd × Nat × P2)) h => match acc with
           | some k => if (h.1 - k.1).sign < 0 then some h else acc
@@ -574,9 +575,11 @@ def odd : Nat → List Solid → Solid
 the start. The functions `flat` and `round` give what a convex planar part and an arc's cap each become.
 
 Where every cap is clear of all the other edges, the edges bound a polygon, and each cap lies inside it or outside
-it, to be cut or added. The polygon's orientation decides which. Otherwise nothing is determined about how they lie,
-and nothing needs to be. A point is inside the outline if it is inside an odd number of the caps and of the triangles
-from one vertex to each edge. -/
+it, to be cut or added. The polygon's orientation decides which. The polygon can touch itself where the outline does
+not, as where a corner lies on the chord of an arc, and need not come apart into convex parts then. So it is taken only
+where its parts that enclose some area make it up (`cutWhole`). Otherwise nothing is determined about how they lie, and
+nothing needs to be. A point is inside the outline if it is inside an odd number of the caps and of the triangles from
+one vertex to each edge. The points on a side that two triangles share, which have no volume, are left out. -/
 def within (start : P2) (legs : List Leg) (flat : List P2 → Solid) (round : Cap → Solid) : Solid :=
   let starts := start :: legs.map Leg.stop
   let corners := starts.foldr (fun p acc => if acc.head? == some p then acc else p :: acc) ([] : List P2)
@@ -594,11 +597,13 @@ def within (start : P2) (legs : List Leg) (flat : List P2 → Solid) (round : Ca
       some ((a, b), some (turn, ⟨Conic.blend s p t w2, s, t, .inr (p, w2)⟩))
   let caps := all.zipIdx.filterMap fun ((_, x), i) => x.map (i, ·)
   let twice := (sides corners).foldl (fun acc (a, b) => acc + (a.1 * b.2 - a.2 * b.1)) (0 : Surd)
+  let parts := (convexParts corners.length (ccw corners)).filter fun p => (twiceArea p).sign > 0
   -- Where the corners enclose no area, as for a whole circle, they do not tell which way the outline turns, and the
   -- points inside are those inside an odd number of caps.
-  if !twice.isZero && caps.all fun (i, _, cap) => all.zipIdx.all fun ((side, _), j) => i == j || cap.clear side then
+  let apart := caps.all fun (i, _, cap) => all.zipIdx.all fun ((side, _), j) => i == j || cap.clear side
+  if !twice.isZero && apart && cutWhole (ccw corners) parts then
     let (added, cut) := caps.partition fun (_, turn, _) => turn == (twice.sign ≥ 0)
-    cuts (unions ((convexParts corners.length (ccw corners)).map flat ++ added.map fun (_, _, cap) => round cap))
+    cuts (unions (parts.map flat ++ added.map fun (_, _, cap) => round cap))
       (cut.map fun (_, _, cap) => round cap)
   else
     let fan := match corners with
@@ -859,8 +864,15 @@ def revolvePath (start : P2) (legs : List Leg) : Res Solid := do
         | .inl (o, r2) => if o.1.isZero then .ok (Surf.sphere (vec 0 0 o.2) r2) else
           (rootOf "an arc's radius" r2).map fun r => Surf.torus (vec 0 0 o.2) (vec 0 0 1) o.1 r
         | .inr _ => .ok (.turned (vec 0 0 0) (vec 0 0 1) c.conic)
+      -- The inside of a conic of weight above 1, a hyperbola, is on two sheets, and the cap is on one of them. The line
+      -- through the pole along the chord runs between the two, and meets neither.
+      let sheet := match c.by_ with
+        | .inr (p, w2) =>
+          if (w2 - 1).sign > 0 then (turnedSide (p.1 + c.b.1 - c.a.1, p.2 + c.b.2 - c.a.2) p).toList else []
+        | .inl _ => []
       match surf with
-      | .ok s => prim ((s, false) :: if c.a == c.b then [] else (turnedSide c.a c.b).toList) (some ⟨(-out, -out, b'.lo.2.1), (out, out, b'.hi.2.1)⟩)
+      | .ok s => prim ((s, false) :: (if c.a == c.b then [] else (turnedSide c.a c.b).toList) ++ sheet)
+          (some ⟨(-out, -out, b'.lo.2.1), (out, out, b'.hi.2.1)⟩)
       | .error why => refused why
   match s.no with
   | some why => throwThe Refusal why
