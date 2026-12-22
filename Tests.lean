@@ -1119,6 +1119,18 @@ Its tip is at `z = 4`. -/
 def halfCone (h : Surd) (left : Bool) : Solid :=
   frustum (vec 0 0 0) (vec 0 0 h) 3 (3 - 3 * h / 4) ∩ halfSpace (vec (if left then 1 else -1) 0 0) 0
 
+/-- A block 8 wide and 6 high, from `y = 0` to `y = w`, and in its lower third half a bore of radius 2 along z, about
+the middle of its side `y = 0`. With `w = 2` the bore touches the side opposite along a line. When `back` holds, the
+block and the bore are mirrored in `y = 0`. -/
+def boredHalf (w : Surd) (back : Bool := false) : Solid :=
+  (if back then block (vec (-4) (-w) 0) (vec 4 0 6) else block (vec (-4) 0 0) (vec 4 w 6)) \
+    Solid.cylinder (vec 0 0 (-1)) (vec 0 0 2) 2
+
+/-- A pyramid of five corners, whose tip is 6 up, or down, and its side through the x axis. -/
+def fourSided (down : Bool := false) : Solid × Surf :=
+  let h : Surd := if down then -6 else 6
+  (hull [vec 0 1 h, vec (-4) 0 0, vec 4 0 0, vec 1 3 0, vec (-1) 3 0], .plane (vec 0 (-6) (if down then -1 else 1)) 0)
+
 /-- Shells with an opening, and solids grown. The walls of a shell end square to their own faces there, or run on to the
 opening where that leaves a gap. We worked the volumes out by hand. Outside a convex solid, a kept face adds its area,
 an edge between two kept faces a sector of the angle between their normals, and a vertex of kept faces that part of a
@@ -1132,6 +1144,8 @@ def shellChecks : List (String × Res Solid × Val) :=
   let lean := Val.acos (ratio 3 10 * root 10)
   -- The pyramid's sides, and its four slanted edges.
   let sides := n 80 * root10 + n 4 * Val.ofSurd (root 11) * Val.acos (ratio 1 10)
+  let touching := n (273 / 8) - n 4 * π + Val.ofSurd (ratio 49 16 * root 2 - ratio 7 16 * root 5) +
+    n (567 / 64) * (Val.acos (ratio 1 9) - Val.acos (ratio 7 9))
   let slot := block (vec (-2) 0 0) (vec 2 3 4) \ block (vec (ratio (-1) 4) (-1) 2) (vec (ratio 1 4) 4 5)
   [("a frustum wrapped, its narrow end open", cone.wrapped 1 (level 6),
      (n 20 + n (1 / 15)) * root10 * π + n (128 / 3) * π + n 3 * π * π + n 6 * π * lean),
@@ -1164,7 +1178,18 @@ def shellChecks : List (String × Res Solid × Val) :=
    ("half a cone cut off its tip, grown", (halfCone 2 true).grown 1,
      n 9 + n (67 / 3) * π + n (3 / 2) * π * Val.acos (ratio (-3) 5) + n (3 / 4) * π * Val.acos (ratio 3 5)),
    ("its mirror image grown", (halfCone 2 false).grown 1,
-     n 9 + n (67 / 3) * π + n (3 / 2) * π * Val.acos (ratio (-3) 5) + n (3 / 4) * π * Val.acos (ratio 3 5))]
+     n 9 + n (67 / 3) * π + n (3 / 2) * π * Val.acos (ratio (-3) 5) + n (3 / 4) * π * Val.acos (ratio 3 5)),
+   -- The bore's wall has two arcs on each circle, one to each side of the line where it touches.
+   ("a block with a bore that touches a side, hollowed", (boredHalf 2).hollowed (ratio 1 4) (level 2), touching),
+   ("its mirror image hollowed", (boredHalf 2 true).hollowed (ratio 1 4) (level 2), touching),
+   ("a block with a bore clear of its sides, hollowed", (boredHalf 3).hollowed (ratio 1 4) (level 2),
+     n (327 / 8) - n 4 * π - Val.ofSurd (ratio 7 16 * root 5) + n (567 / 64) * Val.acos (ratio 1 9)),
+   ("a pyramid grown",
+     (hull [vec 0 0 4, vec 3 3 0, vec 3 (-3) 0, vec (-3) 3 0, vec (-3) (-3) 0]).grown 1,
+     n 144 + n (4 / 3) * π + n 12 * Val.acos (ratio (-3) 5) + n 2 * Val.ofSurd (root 34) * Val.acos (ratio 9 25)),
+   ("a block with a rounded edge, grown",
+     do (← (block (vec 0 0 0) (vec 4 4 4)).filleted (fun p => p.x == 4 && p.z == 4) 1).grown (ratio 1 2),
+     n 103 + n (31 / 6) * π + n (1 / 16) * π * π)]
 
 /-- Points that such shells hold and do not hold. -/
 def shellPoints : List (String × Bool) :=
@@ -2577,6 +2602,11 @@ def reasons : List (String × Res Solid × String) :=
    -- Its flat face has one outline, of two edges round the tube that meet at its two vertices.
    ("a ring cut through its tube by a plane, hollowed with its round face open",
      (tube ∩ halfSpace (vec 1 0 0) 4).hollowed (ratio 1 4) (· matches .torus ..), "a flat face with an edge that is no line or circle"),
+   ("a pyramid of four sides wrapped, one of them open",
+     (let (s, side) := fourSided; s.wrapped 1 fun f => (f.same side).isSome),
+     "a shell at a corner where an opening meets two edges between kept faces"),
+   ("its mirror image wrapped", (let (s, side) := fourSided true; s.wrapped 1 fun f => (f.same side).isSome),
+     "a shell at a corner where an opening meets two edges between kept faces"),
    -- What is nearest to its tip is bounded by every line of the cone, not by the two edges alone.
    ("half a cone, grown", (halfCone 4 true).grown 1, "the region about a cone's tip that edges run to"),
    ("the other half, grown", (halfCone 4 false).grown 1, "the region about a cone's tip that edges run to"),
