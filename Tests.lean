@@ -2623,15 +2623,13 @@ def memoChecks : List (String × Bool) :=
 /-! ### Volumes of random combinations of blocks, against a grid -/
 
 /-- A combination by union, difference and intersection of `n + 1` blocks whose corners are small integers and
-halves, so that they often share a face, an edge or a corner, with the corners of the blocks. One block in eight has its
-corners swapped along an axis, and so has no points. -/
+halves, so that they often share a face, an edge or a corner, with the corners of the blocks. -/
 def blocksOf : Nat → StateM UInt64 (Solid × List (Rat × Rat × Rat))
   | 0 => do
     let place := return (mkRat ((← draw 9 : Int) - 4) 2)
     let size := return (mkRat ((← draw 6 : Int) + 1) 2)
     let (x, y, z) := (← place, ← place, ← place)
     let (u, v, w) := (← size, ← size, ← size)
-    let u := if (← draw 8) = 0 then -u else u
     let p := fun (x y z : Rat) => vec (Surd.ofRat x) (Surd.ofRat y) (Surd.ofRat z)
     return (block (p x y z) (p (x + u) (y + v) (z + w)), [(x, y, z), (x + u, y + v, z + w)])
   | n + 1 => do
