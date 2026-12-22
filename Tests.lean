@@ -4013,7 +4013,8 @@ def orderChecks : List (String × List Solid × Rat × Rat × (Nat × Nat × Nat
    ("a block under a ball, less a corner",
      [((low \ above) ∩ halfSpace (vec 0 0 (-1)) (-4)) \ round, ((low ∩ halfSpace (vec 0 0 (-1)) (-4)) \ above) \ round,
       (block (vec 0 0 4) (vec 10 10 20) \ above) \ round],
-     1332.741234650, 781.958489838, (21, 9, 14))]
+     -- The top is in two parts, which `counts` takes as one.
+     1332.741234650, 781.958489838, (21, 8, 14))]
 
 /-- Two solids of revolution `ρ² ≤ 1 + s (h² - 1)` between the heights `-1` and `1`, for the pairs of eleven surfaces in
 their several kinds. All of them pass through the same two circles, written here as circles and there as ellipses. What two
