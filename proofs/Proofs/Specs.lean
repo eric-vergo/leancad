@@ -80,6 +80,11 @@ follows from the others for every recipe the kernel reports on. Its cases for a 
 half-spaces, and for any recipe of half-spaces are proved (`Spec.boundedPoints_boxed`, `Spec.boundedPoints_planes`,
 `Spec.boundedPoints_ofPlanes` in `Proofs/Bounded.lean`).
 
+The volume statement is a goal, and the kernel does not meet it: `Proofs/Falsify.lean` names three recipes of a block, a
+cone and a cylinder whose reports, evaluated by Lean and not run by its proof checker, contradict it. For Boolean
+combinations of blocks with rational corners, `Proofs/Blocks.lean` states that the kernel always reports the volume
+(`Spec.blocksReport`, a goal), and proves a check that shows it for one recipe at a time.
+
 ## Not stated yet
 
 * The faces and edges of `Brep.make`: that its faces are exactly the boundary of the point set. This needs a meaning
@@ -342,7 +347,10 @@ The measure is an extended nonnegative real, so that an infinite volume is not r
 refuses, as it does for a recipe with a refused part (`Solid.no_eq_none_of_report`), nothing is claimed. The
 statement says nothing about a recipe with an offset ellipsoid, a plate, an eave, a bead, a turned conic or a turned
 cubic: no surface of these kinds is proper. A surface of another kind is proper under the condition on its numbers
-that `Surf.Proper` gives for its kind. -/
+that `Surf.Proper` gives for its kind.
+
+There is no condition on how the report was obtained (`Report.exactness`), so the volume is claimed also where the report
+is marked `approximate`. The kernel does not meet this statement: see the three recipes in `Proofs/Falsify.lean`. -/
 def volume : Prop := ∀ (s : Solid) (r : Report), s.Fit → s.Proper → s.Boxed → Bornology.IsBounded s.points →
   s.report = .ok r → 0 ≤ r.volume.val ∧ MeasureTheory.volume s.regular = ENNReal.ofReal r.volume.val
 
