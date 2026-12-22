@@ -179,6 +179,27 @@ def Coedge.trail (c : Coedge) : List F3 :=
       | none => []
   if c.fwd then l else l.reverse
 
+/-- The direction from which a face on `s` is seen from outside at its point `p`, near which it goes on along `d`. This is the
+outward normal, where there is one.
+
+At the apex of a cone and at the poles of a torus that reaches its axis there is none. Near such a point the surface has one ray
+from `p` for each angle about its axis, so seen along the axis its edges there come in their order. We take the way along the
+axis to which the outward normals near by lean. The axis is then given too, since a double cone has another side beyond `p`,
+which also has a ray for each angle. -/
+def _root_.LeanKernel.Surf.seenFrom (s : Surf) (p d : P3) : Res (P3 × Option P3) := do
+  let n := s.grad p
+  if !n.isZero then return (n, none)
+  let (a, over) ← match s with
+    | .cone _ a _ | .quad _ a .. => pure (a, false)
+    | .torus _ a R _ => pure (a, R.sign < 0)
+    | .horn _ _ _ m => pure (m, false)
+    | _ => refuse .unsupported s!"a corner where a {s.kind} has no normal" [.surf s, .point p]
+  -- The second derivative of its polynomial along both is how far the normals near by lean along the axis.
+  let twice := fun (d : P3) => (s.onLine p d).c.getD 2 0
+  let lean := (twice (a + d) - twice (a - d)).sign
+  if lean = 0 then refuse .unsupported s!"a corner where a {s.kind} has no normal" [.surf s, .point p]
+  return (if decide (lean > 0) != over then a else -a, some a)
+
 /-- `onward n last outs` is the edge among `outs`, the edges leaving a point, along which the face continues after
 arriving by `last`. The face lies to the left, so this is the first edge clockwise from the reversed incoming
 direction. Of two edges that leave in the same direction, the one that curves more that way comes later. -/
@@ -187,45 +208,60 @@ def onward (n : P3) (last : Coedge) (outs : List Coedge) : Res (Option Coedge) :
   | [], _ => return none
   | [c], _ => return some c
   | c :: rest, some (_, i) =>
+    -- Seen along `n`. The directions are across it but at a point with no normal.
+    let flat := fun (d : P3) => let k := d.dot n; if k.isZero then d else d - n.smul (k / n.dot n)
+    let i := flat i
     let bend := fun (c : Coedge) (start : Bool) => c.edge.ends.bind fun (a, b) => c.edge.curve.bend (if c.fwd = start then a else b)
     -- Whether, of two edges leaving along `o`, one curves more to the right than the other.
     let right := fun (o : P3) (x y : Option P3) => (match x, y with | some x, some y => ((x - y).dot (o.cross n)).sign | _, _ => 0 : Int)
-    let turn := fun (c : Coedge) => ((c.ways.map (·.1)).getD (vec 0 0 0), bend c true)
+    let turn := fun (c : Coedge) => (flat ((c.ways.map (·.1)).getD (vec 0 0 0)), bend c true)
     -- Whether `x` comes before `y`, ordering angles from just above zero up to a full turn.
-    let before := fun ((x, u) : P3 × Option P3) ((y, v) : P3 × Option P3) => show Option Bool from
+    let before := fun ((x, u) : P3 × Option P3) ((y, v) : P3 × Option P3) => do
       -- These are the cosine and the sine. The sine is scaled by the length of `n`, which does not change the order.
       let (c, s) := ((-i).dot x, (x.cross (-i)).dot n); let (c', s') := ((-i).dot y, (y.cross (-i)).dot n)
       let part := fun (o : P3) (w : Option P3) (c s : Surd) =>
         if s.sign > 0 then 1 else if s.sign < 0 then 3 else if c.sign < 0 then 2 else if right o w (bend last false) > 0 then 0 else 4
+      let unknown := fun (l : List (Option P3)) => l.any (·.isNone)
+      -- An edge that leaves back along the one that arrived is first or last, by which of the two curves more to the right.
+      if [(u, c, s), (v, c', s')].any fun (w, c, s) => s.isZero && c.sign > 0 && unknown [w, bend last false] then
+        refuse .unsupported "a cusp between edges whose curvature is not known"
       let p : Nat := part x u c s; let q := part y v c' s'
-      if p ≠ q then some (decide (p < q)) else
-        let k := (c * s' - s * c').sign
-        let k := if k = 0 then -(right x u v) else k
-        if k = 0 then none else some (decide (k > 0))
+      if p ≠ q then return decide (p < q)
+      let k := (c * s' - s * c').sign
+      if k = 0 && unknown [u, v] then refuse .unsupported "two edges that leave a corner one way, and whose curvature is not known"
+      let k := if k = 0 then -(right x u v) else k
+      if k = 0 then throw "two edges leave a corner one way"
+      return decide (k > 0)
     let best ← rest.foldlM (init := c) fun best d => do
-      let some sooner := before (turn d) (turn best) | throw "two edges leave a corner one way"
-      return if sooner then d else best
+      return if ← before (turn d) (turn best) then d else best
     return some best
   | c :: _, none => return some c
 
 def Coedge.is (c d : Coedge) : Bool := c.fwd = d.fwd && c.edge.ends == d.edge.ends && c.edge.curve == d.edge.curve
 
 /-- `follow out first fuel last rest` is the rest of the loop from the end of `last` back to `first`, together with the
-unused edges. The function `out` gives the face's outward normal at a point. -/
-def follow (out : P3 → P3) (first : Coedge) : Nat → Coedge → List Coedge → Res (List Coedge × List Coedge)
+unused edges. The function `out` gives where the face is looked at from at a point near which it goes on in some direction
+(`Surf.seenFrom`). -/
+def follow (out : P3 → P3 → Res (P3 × Option P3)) (first : Coedge) : Nat → Coedge → List Coedge → Res (List Coedge × List Coedge)
   | 0, _, _ => .error ⟨.unclosed, "a loop does not close", []⟩
   | fuel + 1, last, rest => do
     let some (_, here) := last.ends | return ([], rest)
     let at_ := fun (c : Coedge) => c.ends.any (·.1 == here)
     let outs := rest.filter at_ ++ (if at_ first then [first] else [])
-    match ← onward (out here) last outs with
+    let next ← if outs.length < 2 then pure outs.head? else do
+      let some (_, i) := last.ways | throw "an edge with ends and no direction"
+      let (n, axis) ← out here (-i)
+      -- Of a double cone's two sides, the face goes on along the one it came by.
+      let on := fun (c : Coedge) => axis.all fun a => c.ways.any fun (o, _) => (a.dot o).sign = -(a.dot i).sign
+      onward n last (outs.filter on)
+    match next with
     | none => refuse .unclosed s!"a loop is open at {here}" [.point here]
     | some c =>
       if c.is first then return ([], rest)
       let (loop, rest) ← follow out first fuel c (rest.filter fun d => !d.is c)
       return (c :: loop, rest)
 
-def loopsOf (out : P3 → P3) : Nat → List Coedge → Res (List (List Coedge))
+def loopsOf (out : P3 → P3 → Res (P3 × Option P3)) : Nat → List Coedge → Res (List (List Coedge))
   | _, [] => .ok []
   | 0, _ => .error "too many loops"
   | fuel + 1, c :: rest =>
@@ -242,7 +278,9 @@ def Brep.faces (b : Brep) : Res (List Face) := do
       let own := b.edges.flatMap fun e =>
         (e.uses.filter fun u => u.surf = i && u.out = out).map fun u => (⟨e, u.fwd⟩ : Coedge)
       if own.isEmpty then return none
-      return some ⟨s, out, ← loopsOf (fun p => if out then s.grad p else -(s.grad p)) own.length own⟩
+      return some ⟨s, out, ← loopsOf (fun p d => do
+        let (n, a) ← s.seenFrom p d
+        return (if out then n else -n, a)) own.length own⟩
   let whole := b.whole.filterMap fun (i, out) => (b.surfs[i]?).map fun s => (⟨s, out, []⟩ : Face)
   return made ++ whole
 

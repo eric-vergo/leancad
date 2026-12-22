@@ -213,11 +213,26 @@ def way : Curve → At → P3
   | traced g, .t s => F3.exact (g.at_ (Surd.float s)).2
   | traced g, _ => (g.knots.head?.map (·.2)).getD (vec 0 0 0)
 
+/-- The curvature vector at `p` of the curve in which the surfaces `s` and `t` cross, where they do not touch there.
+
+A curve on `s` with the unit tangent `d` and the curvature vector `k` has `∇s · k = -d · Hₛ d`, where `Hₛ` holds the second
+derivatives of the polynomial of `s`. The same holds on `t`, and `k` is across `d`. -/
+def crossingBend (s t : Surf) (p : P3) : Option P3 :=
+  -- The gradient of the polynomial itself, whose second derivatives go with it.
+  let grad := fun (s : Surf) => let on := fun (d : P3) => (s.onLine p d).c.getD 1 0; vec (on (vec 1 0 0)) (on (vec 0 1 0)) (on (vec 0 0 1))
+  let (m, n) := (grad s, grad t)
+  let d := m.cross n
+  let d2 := d.dot d
+  if d2.isZero then none else
+    let across := fun (s : Surf) => -(2 * (s.onLine p d).c.getD 2 0 / (d2 * d2))
+    some ((n.cross d).smul (across s) + (d.cross m).smul (across t))
+
 /-- The rate of change of a curve's tangent at a point, divided by the tangent's squared length. Its component across the
 tangent is the curvature vector, the rate of change of the unit tangent, and only that component is used. It is not
-computed for a traced curve. -/
+computed for a traced curve or an ellipse's parallel, nor for a crossing where its surfaces touch. -/
 def bend : Curve → At → Option P3
   | line .., _ => some (vec 0 0 0)
+  | g@(crossed s t _), x@(.on ..) | g@(tubed s t _), x@(.on ..) => crossingBend s t (g.point x)
   | traced _, _ | crossed .., _ | tubed .., _ | beside .., _ => none
   | g, x => match g, x with
     | circle _ _ u w _, .turn x y | ellipse _ u w, .turn x y =>
