@@ -75,8 +75,8 @@ end Scaling
 
 /-! ### Square frames -/
 
-/-- Let `i`, `j` and `k` be mutually perpendicular vectors of space of one length, not zero. Then the
-map `x ↦ o + x₀ i + x₁ j + x₂ k` is a similarity whose factor is that length. -/
+/-- Let `i`, `j` and `k` be mutually perpendicular vectors of space of one length, not zero. Then
+the map `x ↦ o + x₀ i + x₁ j + x₂ k` is a similarity whose factor is that length. -/
 theorem exists_scaling {i j k : EuclideanSpace ℝ (Fin 3)} (hi : ‖i‖ ≠ 0) (hj : ‖j‖ = ‖i‖)
     (hk : ‖k‖ = ‖i‖) (hij : inner ℝ i j = 0) (hjk : inner ℝ j k = 0) (hik : inner ℝ i k = 0)
     (o : EuclideanSpace ℝ (Fin 3)) :
@@ -96,7 +96,8 @@ theorem exists_scaling {i j k : EuclideanSpace ℝ (Fin 3)} (hi : ‖i‖ ≠ 0)
   let b := basisOfOrthonormalOfCardEqFinrank on (by simp)
   have hb : ⇑b = ![‖i‖⁻¹ • i, ‖i‖⁻¹ • j, ‖i‖⁻¹ • k] := coe_basisOfOrthonormalOfCardEqFinrank on _
   let B := b.toOrthonormalBasis (by rw [hb]; exact on)
-  have hB : ⇑B = ![‖i‖⁻¹ • i, ‖i‖⁻¹ • j, ‖i‖⁻¹ • k] := by rw [← hb]; exact b.coe_toOrthonormalBasis _
+  have hB : ⇑B = ![‖i‖⁻¹ • i, ‖i‖⁻¹ • j, ‖i‖⁻¹ • k] := by
+    rw [← hb]; exact b.coe_toOrthonormalBasis _
   refine ⟨B.repr.symm, fun x => ?_⟩
   have e : ∀ (t : ℝ) (v : EuclideanSpace ℝ (Fin 3)), ‖i‖ • t • ‖i‖⁻¹ • v = t • v := fun t v => by
     rw [smul_comm, smul_inv_smul₀ hi]
@@ -175,7 +176,8 @@ theorem placedRegular_holds : placedRegular := by
   obtain ⟨U, hr, hU, hp⟩ := exists_scaling_of_placed hs ho hi hj hk h
   have hreg : s'.regular = scaling U hr o.toSpace '' s.regular := by
     rw [Solid.regular, hp]
-    exact ((scaling U hr o.toSpace).toContinuousAffineEquiv.toHomeomorph.image_closure_interior _).symm
+    exact ((scaling U hr o.toSpace).toContinuousAffineEquiv.toHomeomorph.image_closure_interior
+      _).symm
   have hfr : frontier s'.regular = scaling U hr o.toSpace '' frontier s.regular := by
     rw [hreg]
     exact ((scaling U hr o.toSpace).toContinuousAffineEquiv.toHomeomorph.image_frontier _).symm

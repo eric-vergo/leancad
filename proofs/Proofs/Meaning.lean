@@ -320,12 +320,13 @@ def blockArea : Prop := ∀ lo hi : P3, lo.Fit → hi.Fit → (Solid.block lo hi
   lo.x.val ≤ hi.x.val → lo.y.val ≤ hi.y.val → lo.z.val ≤ hi.z.val →
   μHE[2] (frontier (Solid.block lo hi).regular) = ENNReal.ofReal
     (2 * ((hi.x.val - lo.x.val) * (hi.y.val - lo.y.val) +
-      (hi.y.val - lo.y.val) * (hi.z.val - lo.z.val) + (hi.z.val - lo.z.val) * (hi.x.val - lo.x.val)))
+      (hi.y.val - lo.y.val) * (hi.z.val - lo.z.val) +
+      (hi.z.val - lo.z.val) * (hi.x.val - lo.x.val)))
 
 /-- The area is not degenerate. There is a recipe that is fit, proper, inside its boxes and bounded,
-for which the kernel reports an area, a positive real number that is the measure of the boundary of
-its regularized point set in `μHE[2]`. So the conditions of `Spec.area` can be met and its conclusion
-is true of a recipe, with that scale of the measure. -/
+for which the kernel reports an area, a positive real number that is the measure of the boundary
+of its regularized point set in `μHE[2]`. So the conditions of `Spec.area` can be met and its
+conclusion is true of a recipe, with that scale of the measure. -/
 def areaNotDegenerate : Prop := ∃ (s : Solid) (r : Report) (a : Val),
   s.Fit ∧ s.Proper ∧ s.Boxed ∧ Bornology.IsBounded s.points ∧ s.report = .ok r ∧
   r.area = some a ∧ 0 < a.val ∧ μHE[2] (frontier s.regular) = ENNReal.ofReal a.val
@@ -375,9 +376,9 @@ def boundaryFaces : Prop := ∀ (s : Solid) (b : Brep) (faces : List Face), s.Fi
   frontier s.regular = ⋃ F ∈ faces, F.patch s.regular
 
 /-- The loops of flat faces bound them. Let the recipe `s` meet the conditions of
-`Spec.boundaryFaces`, and let each of its surfaces be a plane. Let `F` be a face of the boundary that
-the kernel builds, and call `F.patch s.regular` its part. Then `F` lies in a plane `n · x = d`, and
-each edge of its loops, run forward (`fwd`) or backward along `v`, is a segment such that
+`Spec.boundaryFaces`, and let each of its surfaces be a plane. Let `F` be a face of the boundary
+that the kernel builds, and call `F.patch s.regular` its part. Then `F` lies in a plane `n · x = d`,
+and each edge of its loops, run forward (`fwd`) or backward along `v`, is a segment such that
 
 * the segment lies on the part;
 * at all but finitely many of its points, the points a little to its left are on the part, where the

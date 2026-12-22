@@ -111,7 +111,8 @@ theorem closure_interior_taper {p q : E} (h : p ≠ q) {r s : ℝ} (hrs : 0 < r 
         norm_num
       · rw [mem_ofPred_eq, e, dist_self]
         linarith
-  rw [(convex_taper p q r s).closure_interior_eq_closure_of_nonempty_interior hi, (isClosed_taper h r s).closure_eq]
+  rw [(convex_taper p q r s).closure_interior_eq_closure_of_nonempty_interior hi,
+    (isClosed_taper h r s).closure_eq]
 
 end Taper
 
@@ -140,8 +141,10 @@ theorem closure_interior_biInter_closedBall {r d : ℝ} (hd : d < r) {C : Set E}
     have h2 := dist_triangle x c y
     have h3 := hC y hy
     exact Metric.mem_closedBall.2 (by linarith)
-  rw [(convex_iInter₂ fun y _ => convex_closedBall y r).closure_interior_eq_closure_of_nonempty_interior
-    hi, (isClosed_biInter fun _ _ => Metric.isClosed_closedBall).closure_eq]
+  have hc : Convex ℝ (⋂ y ∈ C, Metric.closedBall y r) :=
+    convex_iInter₂ fun y _ => convex_closedBall y r
+  rw [hc.closure_interior_eq_closure_of_nonempty_interior hi,
+    (isClosed_biInter fun _ _ => Metric.isClosed_closedBall).closure_eq]
 
 end Tube
 

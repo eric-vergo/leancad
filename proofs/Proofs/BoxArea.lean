@@ -34,7 +34,8 @@ variable {n : ℕ}
 /-- Putting in a constant coordinate is an isometry of Euclidean spaces. -/
 theorem isometry_insertNth (i : Fin (n + 1)) (c : ℝ) :
     Isometry fun x : EuclideanSpace ℝ (Fin n) =>
-      (WithLp.toLp 2 (i.insertNth c x.ofLp : Fin (n + 1) → ℝ) : EuclideanSpace ℝ (Fin (n + 1))) := by
+      (WithLp.toLp 2 (i.insertNth c x.ofLp : Fin (n + 1) → ℝ) :
+        EuclideanSpace ℝ (Fin (n + 1))) := by
   refine Isometry.of_dist_eq fun x y => ?_
   rw [EuclideanSpace.dist_eq, EuclideanSpace.dist_eq, Fin.sum_univ_succAbove _ i]
   simp
@@ -144,7 +145,8 @@ theorem euclideanHausdorffMeasure_frontier_box {a b : Fin (n + 1) → ℝ} (h : 
     rintro ⟨i, _ | _⟩
     · exact left_mem_Icc.2 (h i).le
     · exact right_mem_Icc.2 (h i).le
-  rw [frontier_box, measure_iUnion₀ ?_ fun p => (isClosed_face _ _ _ _).measurableSet.nullMeasurableSet,
+  rw [frontier_box,
+    measure_iUnion₀ ?_ fun p => (isClosed_face _ _ _ _).measurableSet.nullMeasurableSet,
     tsum_fintype, Fintype.sum_prod_type]
   · simp only [euclideanHausdorffMeasure_face (m (_, _)), Fintype.sum_bool, ← two_mul,
       ← Finset.mul_sum]
