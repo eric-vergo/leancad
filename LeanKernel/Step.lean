@@ -1246,12 +1246,15 @@ private structure Patch where
 number of its edge. The face is not divided there, and the boundary has no vertex on the rim, but a reader asks for one, and for
 both rims in one loop, each of two edges: to it two that go round the surface and meet otherwise cross.
 
-On a plane neither goes round, and there are no such places. The centre of a horn torus, where it has no normal, is none
+On a plane neither goes round, and there are no such places. But where two rims bend alike there, a reader loses the face or takes
+it for another, and we refuse. The centre of a horn torus, where it has no normal, is none
 (`hornSeam`), nor is the vertex of a closed edge that has one. A reader takes these as they are. On an ellipsoid, as `spheroid`
 writes it, it takes neither form for certain, and we refuse. -/
 private def rimTouches (b : Brep) (f : Face) : Res (List (Nat × Curve.At)) := do
-  if f.surf matches .plane .. then return []
   let all := f.loops.flatten
+  -- On a plane a reader needs no vertex where two rims touch, unless they bend alike, which two circles never do.
+  let plane := f.surf matches .plane ..
+  if plane && all.all fun c => c.edge.curve matches .line .. | .circle .. then return []
   let boxOf := fun (c : Coedge) => match c.edge.curve, c.ends with
     | .line .., some (p, q) => some ((Box.point p).join (Box.point q))
     | g, _ => g.box?
@@ -1279,8 +1282,8 @@ private def rimTouches (b : Brep) (f : Face) : Res (List (Nat × Curve.At)) := d
         if alike then
           refuse .unsupported "two edges round a face that touch and bend alike" [.surf f.surf, .point (c.edge.curve.point x)]
         return true
-      | none => refuse .unsupported "whether two edges round a face touch is not told" [.surf f.surf]
-    return l.flatten.eraseDups.map (k, ·)
+      | none => if plane then return [] else refuse .unsupported "whether two edges round a face touch is not told" [.surf f.surf]
+    return if plane then [] else l.flatten.eraseDups.map (k, ·)
   let egg := match f.surf with | .egg .. => true | .quad _ _ _ _ s => s.sign < 0 | _ => false
   if let (true, some (k, x)) := (egg, l.flatten.head?) then
     refuse .unsupported "two rims of a face on an ellipsoid that touch" ([.surf f.surf] ++ (b.edges[k]?.map fun e => .point (e.curve.point x)).toList)
