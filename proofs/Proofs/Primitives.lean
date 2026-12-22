@@ -30,8 +30,10 @@ theorem sideAt_plane_nonpos (n : P3) (d : Surd) (p : V3 ℝ) :
   show SignType.sign ((V3.of n : V3 ℝ).dot p - d.val) ≤ 0 ↔ _
   rw [sign_nonpos_iff, sub_nonpos]
 
-theorem block_holds : block := by
-  intro lo hi _ _ _ _ _ hno
+/-- The point set of a block that the kernel does not refuse, whatever the order of its corners: where a coordinate of
+`lo` is above that of `hi`, there are no points. -/
+theorem body_block (lo hi : P3) (hno : (Solid.block lo hi).no = none) :
+    (Solid.block lo hi).body = {x | ∀ i, pt lo i ≤ x i ∧ x i ≤ pt hi i} := by
   unfold Solid.block at hno ⊢
   split_ifs at hno ⊢
   · simp [Solid.no] at hno
@@ -55,6 +57,8 @@ theorem block_holds : block := by
     have h0 := h 0; have h1 := h 1; have h2 := h 2
     rw [p0, p0] at h0; rw [p1, p1] at h1; rw [p2, p2] at h2
     exact ⟨h0.2, h1.2, h2.2, h0.1, h1.1, h2.1⟩
+
+theorem block_holds : block := fun lo hi _ _ _ _ _ => body_block lo hi
 
 /-- A point is inside a sphere, or on it, just where its squared distance from the centre is at most `r2`. -/
 theorem sideAt_sphere_nonpos (c : P3) (r2 : Surd) (p : V3 ℝ) :
