@@ -1375,6 +1375,8 @@ def groove (w : Surd) : Solid := block (vec 0 0 0) (vec 10 10 10) \ block (vec 4
 def floorLow : Solid := block (vec (-5) (-6) 0) (vec 9 0 10)
 def lowWall (h : Surd) : Solid := floorLow ∪ block (vec (-5) (-1) 0) (vec 0 h 10)
 def risingWall (h : Surd) : Solid := floorLow ∪ (block (vec (-5) (-1) 0) (vec 0 20 10) ∩ halfSpace (vec 0 10 (-3)) (10 * h))
+/-- A block whose top rises from the edge at the origin. -/
+def rising : Solid := block (vec 0 0 0) (vec 10 10 40) ∩ halfSpace (vec (-1) 0 1) 10
 /-- A plate with a boss on it, whose sloping top is 1/2 above the plate at its lowest, and the boss's foot. -/
 def slopedBoss : Solid := block (vec 0 0 0) (vec 10 10 4) ∪ (Solid.cylinder (vec 5 5 0) (vec 5 5 12) 3 ∩ halfSpace (vec 2 0 2) 25)
 def bossFoot (p : P3) : Bool := p.z == 4 && (p.x - 5) * (p.x - 5) + (p.y - 5) * (p.y - 5) == 9
@@ -1484,6 +1486,9 @@ def edgeEndRefusals : List (String × Res Solid × Refusal.Kind × String) :=
      .invalid, ballMeets),
    ("a round that rolls onto a lip, with a ridge across the floor in its way halfway along",
      (lipped ∪ (lipFloor ∩ halfSpace (vec 0 1 1) 8 ∩ halfSpace (vec 0 1 (-1)) (-2))).filleted (upright 10 6) 2, .invalid, ballMeets),
+   ("a chamfer that ends at a slope, close under a part that hangs over it",
+     (rising ∪ block (vec 0 0 (ratio 21 2)) (vec 10 10 21)).bevelled (fun p => foot p && p.z == 5) (fun _ => false)
+       (.two 1 1), .undecided, unended),
    ("a second round in a groove as wide as the first", do
      (← (groove 2).filleted (fun p => p.x == 4 && p.z == 5) 2).filleted (fun p => p.x == 6 && p.z == 5) 2, .invalid,
      "a round with no room between its faces")]
@@ -1537,6 +1542,15 @@ def edgeEndShapes : List (String × Res Solid × String × List (String × Int) 
      "1084.3141652942", [("plane", 8), ("cylinder", 1)], 20, 13),
    ("the foot of a wall whose top rises, rounded by less", (risingWall 3).rounded (fun p => if foot p then some 2 else none),
      "1073.5840734641", [("plane", 8), ("cylinder", 1)], 21, 14),
+   ("the foot of a wall with a hole through it that the round runs across",
+     ((lowWall 6) \ Solid.cylinder (vec (-9) 1 5) (vec 9 1 5) (ratio 1 2)).filleted foot 2,
+     "1144.6570826471", [("plane", 9), ("cylinder", 2)], 23, 14),
+   ("a chamfer of a post that stands where the ground rises away from it",
+     ((block (vec (-10) (-10) (-10)) (vec 10 10 10) ∩ halfSpace (vec (ratio (-1) 2) (ratio (-1) 2) 1) 0) ∪
+       block (vec 0 0 (-8)) (vec 5 5 20)).bevelled foot flat one, "4427.6666666667", [("plane", 12)], 26, 17),
+   ("a chamfer that ends at a slope which rises into a part over it",
+     (rising ∪ block (vec 0 0 12) (vec 10 10 21)).bevelled (fun p => foot p && p.z == 5) flat one,
+     "2074.8333333333", [("plane", 10)], 24, 16),
    ("the foot of a wall rounded by a radius that grows up to the wall's height",
      (lowWall 3).eased foot (fun p => if p.z == 0 then 1 else 3), "999.2994129194", [("plane", 8), ("oblique cone", 1)], 20, 13),
    ("the foot of a boss with a sloping top, rounded as far as it is high where it is lowest", slopedBoss.filleted bossFoot (ratio 1 2),
