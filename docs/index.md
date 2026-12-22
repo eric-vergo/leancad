@@ -445,9 +445,7 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
 * `bounds_spec`: for every recipe whose numbers are well formed, the volume of its part inside a box lies between the
   two numbers returned by `Solid.bounds`. These are computed from the recipe alone, without the boundary. A box that
   surfaces pass through is cut by half-spaces, whose shares of it are exact (`volume_half`) and are combined as the
-  recipe combines them (`shares_spec`); boxes that leave too much undecided are halved. `Tests.lean` checks against
-  these bounds the volumes of the bench cases, of a list of further solids, and of the union and the intersection of
-  each random pair.
+  recipe combines them (`shares_spec`); boxes that leave too much undecided are halved.
 * `alone_spec`: if two vertices come from different roots, and the kernel finds that the surfaces meeting at both have
   only one common point near them, the two vertices are equal. When surfaces are tangent at a vertex this is never
   established, and the two vertices are still identified by proximity, which is not proved.
@@ -458,6 +456,10 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   bounds as `volume_between` along with the reason. `volumeBetween` gives no bounds for a recipe with a part that is
   refused, or whose surface is not proper or has a number that is not well formed (`Solid.no`), as its report is refused
   for that reason.
+* `Solid.checkedReport_between`, `Solid.checkedReport_error`: where `checkedReport` finds the reported volume between
+  the bounds, both that volume and, where the boxes of the recipe contain its parts, the volume of the solid lie between
+  them, so the two differ by no more than the gap. Where it refuses a report and the boxes contain the parts, the report
+  is wrong: its volume is not that of the solid, or its area is below zero (section "Reports checked against bounds").
 * `Brep.makeWith_fst`, `Brep.makeWith_sound`: from a memo whose every answer is what `curvesOf` gives for its key,
   `makeWith` gives the boundary, or the refusal, that `make` gives, and the memo it returns is such a memo again.
 * `Solid.bounded_of_report`, `Spec.boundedPoints_boxed`, `Spec.boundedPoints_planes`, `Spec.boundedPoints_ofPlanes`:
@@ -607,6 +609,43 @@ makes no more exact than each boundary it read (`Solid.withMark`). Where each is
 of its own. A part that `boxed` bounds with a box from an approximate boundary can reach past that box, and it is
 marked so.
 
+### Reports checked against bounds
+
+`s.checkedReport n` is the report of `s` with its volume compared with the two bounds that `s.volumeBetween n` computes
+from the recipe alone. It finds a wrong volume without knowing its cause, whatever the report's mark, and refuses it as
+`contradicted`. The result says what was shown, and each outcome is a constructor of its own (`Checked`):
+
+* `between r lo hi`: the volume of the report `r` lies between `lo` and `hi`.
+* `undecided r lo hi`: the volume is so near a bound that its enclosure does not tell on which side it lies.
+* `unbounded r`: the recipe gives no box that the solid lies in, so there are no bounds, and the volume was compared
+  with nothing.
+
+```lean
+import LeanKernel
+open LeanKernel Solid
+
+def shown (s : Solid) : String :=
+  match s.checkedReport 8 with
+  | .ok (.between r lo hi) => s!"{r.volume}, between {places lo false} and {places hi true}"
+  | .ok (.undecided r _ _) => s!"{r.volume}, not decided"
+  | .ok (.unbounded r) => s!"{r.volume}, not checked"
+  | .error why => why.why
+
+#eval shown (ball (vec 0 0 0) 1)   -- "4/3·π, between 3.629668 and 5.258009"
+```
+
+A volume that passes is not proved to be right. Of the area the check sees only the sign, and of the faces and the shape
+nothing. It sees an error in the volume only where that is larger than the gap between the bounds, which gets smaller
+with `n`, at a cost. The bounds are proved for a recipe whose boxes contain its parts (`volumeBetween_spec`). The
+boundary is built within the same boxes, so where a box misses its part the report and the bounds can be wrong alike:
+the unit block given a box far from it reports the volume 0, between 0 and 0. A box given by hand can miss its part, and
+so can one that `boxed` computes from an approximate boundary. The other way round, a box given by hand that cuts its
+part can put a right volume outside the bounds, and the report is then refused. The report's mark stays as it is.
+
+`Tests.lean` checks so the volume of every bench case, of the solids worked out by hand, of a list of further solids,
+and of both parts of each random pair, their union, their intersection and their difference. Where a recipe gives no
+box, it computes the bounds over the box of the boundary that the kernel found, and such bounds are not proved.
+
 ### The floating-point tracer and the tested path
 
 This is the state, as of 2026-12-17, of taking the tracer (`traced`, called from `Brep.lean`) off the path that the
@@ -737,6 +776,9 @@ about, where the kernel has that at hand. The kinds are:
 * `undecided`: a sign, a winding or a placement that neither exact numbers nor enclosures decide.
 * `noRoot`: a number that square roots do not give, such as the root of a number below zero.
 * `digits`: digits that an enclosure does not determine, where a STEP file needs them.
+* `contradicted`: a report that the kernel's own bounds on the volume contradict, or one with a volume or an area below
+  zero (`checkedReport`). This is a defect of the kernel, not of what was asked for, unless a box given by hand does not
+  hold its part.
 * `unclosed`: a boundary that does not close, or a solid that goes on without end or is not shown to have one.
 * `unclassified`: any other. `throw` with a sentence alone gives this kind; `refuse` gives one of the others.
 
@@ -751,6 +793,7 @@ What a refusal is about are surfaces, numbers, points and measures, where the ke
 * a surface of the recipe that is not proper, as it is in the recipe;
 * the surfaces of the parts of a recipe that are not shown to have an end, and the planes of a part without end that
   is slid or turned;
+* the volume that a check contradicts, with its lower and its upper bound where it has them, or the area below zero;
 * the ends of the edge of a bevel that would take nothing away.
 
 Other refusals are about nothing. A refusal while the boundary is built gives the surfaces as the kernel holds them, at
@@ -849,6 +892,8 @@ The kernel refuses:
   outside of a ball cut by a block is, and refused otherwise.
 * A part of planes without end slid (`slid`), turned whole (`spin`) or turned part of the way (`turn`), as
   `unclosed`, about its planes. A flat part, such as a square, is turned as a solid part is: it sweeps a solid.
+* A report whose volume lies outside the bounds computed from its recipe, or whose volume or area is below zero, as
+  `contradicted`, where the report is asked for with `checkedReport`. `report` does not compare.
 * No bounds on the volume (`volumeBetween`) of a recipe with a part that is refused, or whose surface is not proper or
   has a number that is not well formed (`Solid.no`), and no picture (`picture`) of it, with the same reason; and no
   picture of a recipe without end.
