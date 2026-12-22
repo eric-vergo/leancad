@@ -2599,6 +2599,8 @@ def partChecks : List (String × Solid × String × Int × Val) :=
   let half := halfSpace (vec 1 0 0) 0
   let bar := fun (lo hi : Surd) => Solid.cylinder (vec 0 0 lo) (vec 0 0 hi) 1
   let oval := fun (lo hi : Surd) => ellipticCylinder 1 2 lo hi
+  let waist := fun (lo hi : Surd) => quadric 1 0 1 lo hi
+  let bowl := fun (lo hi : Surd) => quadric 0 1 0 lo hi
   -- A window half as deep as the bar is wide, and a plug that stands free in it. Each is as deep as the bar's side.
   let wide := Solid.cylinder (vec 0 0 0) (vec 0 0 6) 5
   let window := wide \ block (vec 0 (-4) 1) (vec 9 4 5)
@@ -2617,6 +2619,9 @@ def partChecks : List (String × Solid × String × Int × Val) :=
    ("an elliptic bar and half of one", oval 0 1 ∪ (oval 2 3 ∩ half), "elliptic cylinder", 2, n 3 * Val.pi),
    ("half an elliptic bar with a notch in its side", (oval 0 6 ∩ half) \ block (vec (-2) (-1) 2) (vec 1 1 4),
      "elliptic cylinder", 1, n 6 * Val.pi - n 2 * (Val.ofSurd (Surd.sqrtRat (3 / 4)) + n 2 * (Val.pi * n (1 / 2) - Val.acos (ratio 1 2)))),
+   ("a hyperboloid and half of one", waist 0 1 ∪ (waist 2 3 ∩ half), "quadric", 2, n (4 / 3 + 11 / 3) * Val.pi),
+   ("a paraboloid and half of one", bowl 0 1 ∪ (bowl 2 3 ∩ half), "quadric", 2, n (1 / 2 + 5 / 4) * Val.pi),
+   ("a double cone", quadric 0 0 1 (-3) 3, "quadric", 2, n 18 * Val.pi),
    ("a rod and a pipe round it above a saddle", (rod (ratio 1 3) ∪ pipe) ∩ above, "saddle", 2, n (4 / 3) * Val.pi),
    ("a quarter of them", ((rod (ratio 1 3) ∪ pipe) ∩ above).sector 0 1, "saddle", 2, n (1 / 3) * Val.pi - n (11 / 108)),
    ("the pipe alone", pipe ∩ above, "saddle", 1, n (10 / 9) * Val.pi),
@@ -2633,6 +2638,42 @@ where
     let to := fun (z : Surd) => Val.ofSurd (z / 2 * (rootOf "a cap" (4 - z * z)).toOption.getD 0) +
       2 * (Val.pi * Val.ofSurd (ratio 1 2) - Val.acos (z / 2))
     to hi - to lo
+
+/-! ### Quadrics closed at both ends of their axis -/
+
+/-- Parts of the ball of radius 2, from the part `o lo hi` of it between two heights. -/
+def ballParts (o : Surd → Surd → Solid) : List (String × Solid) :=
+  let low := (o (-2) (-1)).sector 0 1
+  [("whole", o (-2) 2), ("two caps", o (-2) (-1) ∪ o 1 2), ("two caps, one of them large", o (-2) (ratio 1 2) ∪ o 1 2),
+   ("all but a band", o (-2) 2 \ o (-1) 1), ("two caps and a band", o (-2) (-1) ∪ o 0 (ratio 1 2) ∪ o 1 2),
+   ("all but a quarter of the lower cap", o (-2) 2 \ low), ("all but half the upper cap", o (-2) 2 \ (o 1 2).sector (-1) 0),
+   ("all but a part of its side", o (-2) 2 \ (o 0 1).sector 0 1),
+   ("all but two parts of its side", o (-2) 2 \ ((o 0 1).sector 0 1 ∪ (o (-1) (ratio (-1) 2)).sector (-1) 0)),
+   ("all but a part of each cap", o (-2) 2 \ (low ∪ (o 1 2).sector (-1) 0)), ("a part of each cap", low ∪ (o 1 2).sector (-1) 0),
+   ("all but a quarter of its lower part", o (-2) 2 \ (o (-2) 1).sector 0 1),
+   ("three quarters of a cap, and a part of the side", (o (-2) 0 \ low) ∪ (o 1 (ratio 3 2)).sector 0 1),
+   ("half of it and a band", (o (-2) 2).sector (-1) 0 ∪ o 0 1),
+   ("a quarter of it and three quarters of a band", (o (-2) 2).sector 0 1 ∪ (o 0 1).sector 0 (-1))]
+
+/-- A sphere given as a quadric is measured as the ball is, in volume, area and faces, and so where it is cut out of a
+block. The ball's own faces are measured by the **Gauss–Bonnet theorem**. The caps of a spheroid are worked out by hand. -/
+def closedChecks : List (String × Bool) :=
+  let cube := block (vec (-3) (-3) (-3)) (vec 3 3 3)
+  let same := fun (s t : Solid) => match s.report, t.report with
+    | .ok x, .ok y => x.exactness == .exact && (x.volume - y.volume).isZero &&
+      (x.area.any fun a => y.area.any fun b => (a - b).isZero) && x.faces.lookup "quadric" == y.faces.lookup "sphere" &&
+      x.faces.lookup "plane" == y.faces.lookup "plane"
+    | _, _ => false
+  let o := quadric 4 0 (-1)
+  let ballBetween := fun (lo hi : Surd) => ball (vec 0 0 0) 2 ∩ block (vec (-3) (-3) lo) (vec 3 3 hi)
+  let flat := quadric 4 0 (-2)
+  let top := Surd.sqrtRat 2
+  let caps := flat (-top) (-1) ∪ flat 1 top
+  ("the caps of a spheroid", caps.report.toOption.any fun r => r.faces.lookup "quadric" == some 2 &&
+      -- `2 π ∫ (4 - 2 z²) dz` from 1 to √2.
+      (r.volume - Val.ofSurd (Surd.ofRat (16 / 3) * top - Surd.ofRat (20 / 3)) * Val.pi).isZero) ::
+    ((ballParts o).zip (ballParts ballBetween)).flatMap fun ((name, s), (_, t)) =>
+      [(s!"a ball as a quadric, {name}", same s t), (s!"and that cut out of a block, {name}", same (cube \ s) (cube \ t))]
 
 /-! ### Crossings cut at one corner by two surfaces -/
 
@@ -2786,7 +2827,11 @@ def main (args : List String) : IO UInt32 := do
     if let some why := wrong then
       failed := failed + 1
       say s!"FAILED {name}: {why}"
-  say s!"{partChecks.length} solids with faces in several parts{← took}"
+  for (name, ok) in closedChecks do
+    if !ok then
+      failed := failed + 1
+      say s!"FAILED {name}"
+  say s!"{partChecks.length} solids with faces in several parts, {closedChecks.length} parts of quadrics{← took}"
   let orders := orderChecks.flatMap fun (name, l, volume, area, count) => l.zipIdx.map fun (s, i) =>
     (s!"{name}, order {i + 1}", Task.spawn fun _ => orderWrong s volume area count)
   for (name, wrong) in orders do

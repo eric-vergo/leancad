@@ -978,8 +978,7 @@ def upperSheet (c a : P3) (q s : Surd) (l : List Coedge) : Bool :=
     let p := e.edge.curve.point ((e.edge.ends.map (·.1)).getD (.turn 1 0))
     (q * a.dot a + 2 * s * a.dot (p - c)).sign > 0
 
-/-- Split a face that spans both sheets of a hyperboloid. The two vertices close turns independently,
-even where the total turn about the axis is zero. -/
+/-- Split a face that spans both sheets of a hyperboloid. -/
 def sheets? (f : Face) : Option (Face × Face) := do
   let .quad c a p q s := f.surf | none
   guard (s.sign > 0 && (q * q - 4 * p * s).sign > 0)
@@ -1003,9 +1002,54 @@ def projectedLoops (f : Face) (n : P3) : Res (List (List Coedge × Val × Bool))
     if sign = 0 then refuse .unsupported "a loop with no projected area" [.surf f.surf]
     return (l, size, decide (sign > 0))
 
-/-- The area, signed integral about `c` and number of parts on one sheet of a quadric.
-The vector area uses the full boundary and needs no division into sheets. -/
-private def quadricSheet (f : Face) (c a : P3) (p q s : Surd) : Res (Option Val × Val × Int) := do
+/-- What a loop on a quadric of revolution bounds, seen from outside the solid, where the face is on the loop's left. -/
+structure Bound where
+  /-- Its edges about the axis, each with its height and the angle it turns. -/
+  rims : List (Surd × Val)
+  /-- The angle the loop turns about the axis, and that angle's sign. -/
+  turn : Val
+  way : Int
+  /-- The integral over what it bounds of `dh dθ`, less what the vertices add to it. -/
+  own : Val
+  /-- What it bounds holds this much of a revolution about the upper vertex, and about the lower one. -/
+  caps : Val × Val := (0, 0)
+
+/-- Whether the coedge `e` of a circle or an ellipse goes through the point `p` between its ends. -/
+private def goesThrough (e : Coedge) (p : P3) : Bool :=
+  match e.edge.curve.at? p, e.edge.ends with
+  | some _, none => true
+  | some (.turn x y), some (.turn c s, .turn c' s') =>
+    let at_ := turnFrom (c, s) (x, y)
+    !(at_.2.isZero && at_.1.sign > 0) && turnLt at_ (turnFrom (c, s) (c', s'))
+  | _, _ => false
+
+/-- The angles about the upper vertex of a spheroid, at the height `high`, and about the lower, at `low`, that the loop `l`
+has on its left. What a loop bounds holds all of a vertex or none of it, unless the loop passes through it. The loop turns
+about the axis by the first angle less the second. -/
+private def spheroidCaps (f : Face) (c a : P3) (low high : Surd) (l : List Coedge) (x : Bound) : Res (Val × Val) := do
+  let all := 2 * Val.pi
+  -- The angles at one vertex that the loop makes there, where it has a corner and where it goes straight through.
+  let at_ := fun (h : Surd) (n : P3) => do
+    let p := c + a.smul h
+    let corners ← (l.zip (l.drop 1 ++ l.take 1)).filterMapM fun (e, next) => do
+      let (some (_, q), some (_, i), some (o, _)) := (e.ends, e.ways, next.ways) | return none
+      if q != p then return none
+      let size ← rootOf "a corner on a spheroid" (i.dot i * o.dot o)
+      let turn : Turn := (-(o.dot i) / size, n.dot (i.cross o) / (size * (← rootOf "a quadric's axis" (a.dot a))))
+      if turn.2.isZero && turn.1.sign > 0 then refuse .unsupported "a slit from a spheroid's vertex is not measured" [.surf f.surf]
+      return some (Coedge.angle (1, 0) turn)
+    return corners ++ (l.filter (goesThrough · p)).map fun _ => Val.pi
+  let up := if f.out then a else -a
+  let (top, bottom) := (← at_ high up, ← at_ low (-up))
+  if !top.isEmpty && !bottom.isEmpty then return (Val.sum top, Val.sum top - x.turn)
+  if x.way = 0 then
+    return if (← signOf "which way a loop on a spheroid runs" x.own) > 0 then (0, 0) else (all, all)
+  return if x.way > 0 then (if bottom.isEmpty then (x.turn, 0) else (all, all - x.turn))
+    else if top.isEmpty then (0, -x.turn) else (all + x.turn, all)
+
+/-- The area, signed integral about `c` and number of parts on a quadric of revolution. Its two sheets or two
+vertices, where it has them, close independently, even where the face turns about the axis by nothing in total. -/
+private def quadricParts (f : Face) (c a : P3) (p q s : Surd) : Res (Option Val × Val × Int) := do
   let all := f.loops.flatten
   -- Per radian around, `(x - c) · n dA = (ρ² - h ρρ') dh`, with `ρ²` a quadratic in `h`.
   let a2 := a.dot a
@@ -1017,49 +1061,56 @@ private def quadricSheet (f : Face) (c a : P3) (p q s : Surd) : Res (Option Val 
     | .line p v => ((a.cross v).dot (p - c)).isZero
     | .bow o u w _ => flat o (u.cross w)
     | g => (g.frame?.map fun (o, u, w) => flat o (u.cross w)).getD false
-  let rounds ← (all.filter (!meridian ·.edge.curve)).mapM fun e => match e.edge.curve with
-    | .circle o b .. => if a.parallel b && ((o - c).cross a).isZero then .ok (a.dot (o - c) / a2, turnAbout a e)
-      else refuse .unsupported "a quadric's face with a circle aslant on it is not measured" [.surf f.surf]
-    | _ => refuse .unsupported "a quadric's face with an edge aslant on it is not measured" [.surf f.surf]
-  if rounds.isEmpty && !all.isEmpty then refuse .unsupported "a quadric's face between its own sections alone is not measured" [.surf f.surf]
-  -- The face reaches its axis at the two heights `low` and `high`.
+  let bounds ← f.loops.mapM fun l => do
+    let rims ← (l.filter (!meridian ·.edge.curve)).mapM fun e => match e.edge.curve with
+      | .circle o b .. => if a.parallel b && ((o - c).cross a).isZero then .ok (a.dot (o - c) / a2, turnAbout a e)
+        else refuse .unsupported "a quadric's face with a circle aslant on it is not measured" [.surf f.surf]
+      | _ => refuse .unsupported "a quadric's face with an edge aslant on it is not measured" [.surf f.surf]
+    let turn := signed f.out (Val.sum (rims.map (·.2)))
+    -- A loop turns a whole number of revolutions about the axis unless it reaches the axis.
+    let reaches := l.any fun e => e.ends.any fun (p, _) => ((p - c).cross a).isZero
+    let what := "whether a quadric's face winds about its axis"
+    let way ← if turn.terms.isEmpty then pure 0 else if reaches then signOf what turn
+      else do if ← windsOf what turn then signOf what turn else pure 0
+    return ({ rims, turn, way, own := signed f.out (-(Val.sum (rims.map fun (h, t) => Val.ofSurd h * t))) } : Bound)
+  if !all.isEmpty && bounds.all (·.rims.isEmpty) then refuse .unsupported "a quadric's face between its own sections alone is not measured" [.surf f.surf]
+  -- The surface reaches its axis at the two heights `low` and `high`, unless it goes round it all along.
+  let gap := q * q - 4 * p * s
+  let tube := !s.isZero && gap.sign < 0
   let (low, high) ← do
     if s.isZero then pure (-(p / q), -(p / q)) else
-      let root := (q * q - 4 * p * s)
-      if root.sign < 0 then pure (0, 0) else
-        let root ← rootOf "a quadric's vertex" root
+      if tube then pure (0, 0) else
+        let root ← rootOf "a quadric's vertex" gap
         let x := (-q - root) / (2 * s); let y := (-q + root) / (2 * s)
         pure (if (x - y).sign < 0 then (x, y) else (y, x))
-  let turn := (Val.sum (rounds.map (·.2)))
-  -- A face whose edges are all circles about the axis turns a whole number of revolutions about it. One with an edge
-  -- on a meridian can reach the axis and turn by part of a revolution, and only its sign tells whether it winds.
-  let winds ← if all.isEmpty then pure false
-    else if all.any (meridian ·.edge.curve) then
-      do pure ((← signOf "whether a quadric's face winds about its axis" turn) ≠ 0)
-    else windsOf "whether a quadric's face winds about its axis" turn
-  let rising ← if winds then do pure (decide ((← signOf "which way a quadric's face turns about its axis" turn) > 0))
-    else pure false
-  -- Seen from outside, an edge with the face above it runs forward about the axis. That
-  -- face is closed above by a vertex, and a face below its edge by a vertex below.
-  let tips : List (Surd × Bool) :=
-    if all.isEmpty then [(high, true), (low, false)]
-    else if turn.terms.isEmpty then []
-    else if rising = f.out then [((if s.sign > 0 then low else high), true)]
-    else [((if s.sign > 0 then high else low), false)]
+  -- How much of a revolution the face holds about each vertex, negative where the vertex is below the face, and how many
+  -- parts it has.
+  let (ends, count) ← if all.isEmpty then pure ([(high, 2 * Val.pi), (low, -(2 * Val.pi))], 1)
+    else if tube then do pure ([], ← strips (bounds.map fun x => (x.way ≠ 0, x.own)))
+    else if s.sign < 0 then do
+      let bounds ← (f.loops.zip bounds).mapM fun (l, x) => do return { x with caps := ← spheroidCaps f c a low high l x }
+      -- What the loops bound adds up to the face and some whole spheroids, one less for each part than it has loops.
+      let whole := Val.ofSurd (2 * (high - low)) * Val.pi
+      let (_, k) ← overWhole "a spheroid" whole (Val.sum (bounds.map fun x => x.own + Val.ofSurd high * x.caps.1 - Val.ofSurd low * x.caps.2))
+      let over := Val.ofSurd (Surd.ofRat (2 * k)) * Val.pi
+      pure ([(high, Val.sum (bounds.map (·.caps.1)) - over), (low, over - Val.sum (bounds.map (·.caps.2)))], (bounds.length : Int) - k)
+    else do
+      -- Seen along the axis, each sheet lies flat, so as on a plane each part has one loop around it.
+      let sides ← (f.loops.zip bounds).mapM fun (l, x) => do
+        let some (h, _) := x.rims.head? | refuse .unsupported "a quadric's face between its own sections alone is not measured" [.surf f.surf]
+        let up := decide ((q + 2 * s * h).sign > 0)
+        return (up, x.turn, decide ((← signOf "which way a loop on a quadric runs" (signed (f.out != up) ((← loopMoment l).dot (V3.of a)))) > 0))
+      let turned := fun (up : Bool) => Val.sum ((sides.filter (·.1 == up)).map (·.2.1))
+      pure ([(high, turned true), (low, turned false)], (sides.filter (·.2.2)).length)
   -- `over up` is the integral over the face of a quantity whose integral up to a height, per radian around, is `up`.
   let over := fun (up : Surd → Res Val) => do
-    let edges ← rounds.mapM fun (h, t) => do return (← up h) * t
-    let ends ← tips.mapM fun (h, top) => do return signed top (← up h)
-    -- A vertex closes as much of a revolution as its edges go around, or a full one where there are no edges.
-    let whole := if all.isEmpty then 2 * Val.pi else signed rising turn
-    return -(Val.sum edges) + signed f.out (whole * Val.sum ends)
+    let edges ← (bounds.flatMap (·.rims)).mapM fun (h, t) => do return (← up h) * t
+    let ends ← (ends.filter (!·.2.terms.isEmpty)).mapM fun (h, t) => do return t * (← up h)
+    return -(Val.sum edges) + signed f.out (Val.sum ends)
   -- This is `∫ p + q h + s h² - h (q / 2 + s h) dh`.
   let about ← over fun h => .ok (Val.ofSurd (p * h + q * h * h / 4))
   -- The integrand `ρ √(a² + ρ'²) dh` is the square root of a quadratic in `h`.
   let area := over (rootSum (s * (a2 + s)) (q * (a2 + s)) (a2 * p + q * q / 4))
-  let count ← match f.sheetNormal? with
-    | some n => do pure (Int.ofNat ((← f.projectedLoops n).filter (·.2.2)).length)
-    | none => do pure (bands (← f.loops.mapM (round a)) true)
   return (area.toOption.map (signed f.out), Val.ofSurd len * about, count)
 
 def measure (f : Face) : Res Part := do
@@ -1099,13 +1150,8 @@ def measure (f : Face) : Res Part := do
     let area := signed f.out (-(vector.dot (V3.of (a.smul sin.inv))))
     return ⟨vector, area, 0, c, bands (← f.loops.mapM (goesRound c a)) true⟩
   | .quad c a p q s =>
-    let one := fun g => quadricSheet g c a p q s
-    let some (a, b) := f.sheets? | do
-      let (area, about, parts) ← one f
-      return ⟨vector, area, about, c, parts⟩
-    let (area, about, parts) ← one a
-    let (area', about', parts') ← one b
-    return ⟨vector, (do return (← area) + (← area')), about + about', c, parts + parts'⟩
+    let (area, about, parts) ← quadricParts f c a p q s
+    return ⟨vector, area, about, c, parts⟩
   | .tube c u w =>
     let a := u.cross w
     let len ← rootOf "an elliptic cylinder's axis" (a.dot a)
