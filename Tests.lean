@@ -2824,6 +2824,10 @@ def main (args : List String) : IO UInt32 := do
     if let some why := wrong.get then
       failed := failed + 1
       say s!"FAILED {name}: {why}"
+  for (name, ok) in checkedChecks do
+    if !ok then
+      failed := failed + 1
+      say s!"FAILED {name}"
   for (name, s) in refusals do
     if let .ok r := s.bind report then
       failed := failed + 1
@@ -2847,7 +2851,7 @@ def main (args : List String) : IO UInt32 := do
       say s!"FAILED two skew bars are between {lo.floor} and {hi.ceil}"
   | none => failed := failed + 1; say "FAILED two skew bars are in no box"
   say s!"{handChecks.length} volumes worked out by hand, {refusals.length + reasons.length} refusals{← took}"
-  for (name, ok) in kindChecks ++ checkedChecks ++ boxChecks do
+  for (name, ok) in kindChecks ++ boxChecks do
     if !ok then
       failed := failed + 1
       say s!"FAILED {name}"

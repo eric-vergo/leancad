@@ -12,11 +12,12 @@ without knowing what went wrong, if it is wrong by more than the gap between the
 A report that passes is not proved right by it:
 
 * Of the area only the sign is checked, and of the faces and the shape nothing.
-* A volume that is wrong by less than the gap between the bounds passes. The gap at most halves with each level.
+* A volume that is wrong by less than the gap between the bounds passes. The gap is smaller where boxes are halved
+  more often.
 * The bounds are proved for a recipe whose boxes contain its parts (`Solid.Boxed` in `proofs/`), which nothing here
-  tests. `prim` takes a box given by hand, and the box that `Solid.boxed` computes from an approximate boundary can miss
-  some of the part. The boundary is built within the same boxes, so where a box misses its part, the report and the bounds
-  can be wrong alike.
+  tests. `prim` takes a box given by hand, and the box that `Solid.boxed` computes from an approximate boundary can
+  miss some of the part. The boundary is built within the same boxes, so where a box misses its part, the report and
+  the bounds can be wrong alike.
 
 The mark of the report, `exact` or less, stays as it is.
 
@@ -48,10 +49,10 @@ the bounds is not among them: it is refused. -/
 inductive Checked where
   /-- The volume is shown to lie between the bounds `lo` and `hi`, or on one of them. -/
   | between (r : Report) (lo hi : Rat)
-  /-- The bounds are `lo` and `hi`, and it is not decided whether the volume lies between them: it is so near one of them
-  that its enclosure does not tell. -/
+  /-- The bounds are `lo` and `hi`, and it is not decided whether the volume lies between them: it is so near one of
+  them that its enclosure does not tell. -/
   | undecided (r : Report) (lo hi : Rat)
-  /-- There are no bounds, as the recipe gives no box that the solid lies in, so the volume was compared with nothing. -/
+  /-- There are no bounds, as the recipe gives no box, so the volume was compared with nothing. -/
   | unbounded (r : Report)
 
 /-- `v.against e q` is the sign of `v - q`, where it is decided. Here `e` is an enclosure of `v`. We ask for the sign of
@@ -61,28 +62,28 @@ def Val.against (v : Val) (e : Iv) (q : Rat) : Option Int :=
   if !v.fits then none else
   if q < e.lo then some 1 else if e.hi < q then some (-1) else (v - Val.ofSurd (Surd.ofRat q)).sign?
 
-/-- `r.checked bounds` is the report `r` with what comparing its volume with `bounds` shows. A volume or an area shown to
-be below zero is refused, with bounds or without, and so is a volume shown to lie outside the bounds. Both refusals are of
-the kind `contradicted`. They are about the volume or the area, and a refused volume's bounds, where it has any. -/
+/-- `r.checked bounds` is the report `r` with what comparing its volume with `bounds` shows. A volume or an area shown
+to be below zero is refused, with bounds or without, and so is a volume shown to lie outside the bounds. Both refusals
+are of the kind `contradicted`. They are about the volume or the area, and the volume's bounds. -/
 def Report.checked (r : Report) (bounds : Option (Rat × Rat)) : Res Checked := do
   let e := r.volume.enclose
   let ends : List Refusal.Operand := match bounds with
     | some (lo, hi) => [.number (Surd.ofRat lo), .number (Surd.ofRat hi)]
     | none => []
   if r.volume.against e 0 = some (-1) then
-    refuse .contradicted "the volume found is below zero, which is wrong for every solid: this is a defect of the kernel"
-      (.measure r.volume :: ends)
+    refuse .contradicted ("the volume found is below zero, which is wrong for every solid: this is a defect of " ++
+      "the kernel") (.measure r.volume :: ends)
   if let some a := r.area then
     if a.against a.enclose 0 = some (-1) then
-      refuse .contradicted "the area found is below zero, which is wrong for every solid: this is a defect of the kernel"
-        [.measure a]
+      refuse .contradicted ("the area found is below zero, which is wrong for every solid: this is a defect of " ++
+        "the kernel") [.measure a]
   match bounds with
   | none => return .unbounded r
   | some (lo, hi) =>
     let (low, high) := (r.volume.against e lo, r.volume.against e hi)
     if low = some (-1) || high = some 1 then
-      refuse .contradicted ("the volume found lies outside the bounds that the kernel computes from this recipe: this is a " ++
-        "defect of the kernel, unless a box given by hand does not hold its part") (.measure r.volume :: ends)
+      refuse .contradicted ("the volume found lies outside the bounds that the kernel computes from this recipe: " ++
+        "this is a defect of the kernel, unless a box given by hand does not hold its part") (.measure r.volume :: ends)
     if low.any (· ≥ 0) && high.any (· ≤ 0) then return .between r lo hi
     return .undecided r lo hi
 
