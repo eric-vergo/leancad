@@ -1195,6 +1195,122 @@ def handChecks : List (String × Res Solid × Val) :=
     [(name ++ ", boxed", s, v),
      (name ++ ", united with a block apart from it", do return b 20 20 20 21 21 21 ∪ (← s), n 1 + v)]
 
+/-! ### Where a chamfer or a round along an edge ends -/
+
+/-- Whether `p` is on the upright line through `(x, y)`. -/
+def upright (x y : Surd) (p : P3) : Bool := p.x == x && p.y == y
+/-- A block under a top as high as the greatest, over the lists in `l`, of the least of `10 + a x + b y` for the `(a, b)`
+in the list. -/
+def under (l : List (List (Surd × Surd))) : Solid := block (vec 0 0 0) (vec 10 10 20) ∩
+  unions (l.map fun l => prim (l.map fun (a, b) => (.plane (vec (-a) (-b) 1) 10, false)) none)
+/-- A floor `y ≤ 0`, and on it a wall `x ≤ 0` that from `y = 1` up curves back as a hollow of radius 5 about `(4, 4)`,
+all of height `h` and under the slope `80 / k x + 20 / k y + z ≤ t`. A round of 4 at the wall's foot, about `(3, 4)`,
+touches the hollow at `(-1, 4)`. -/
+def hollowWall (h k t : Surd) : Solid := ((block (vec (-6) (-2) 0) (vec 6 0 h) ∪
+  (block (vec (-6) 0 0) (vec 0 8 h) \ Solid.cylinder (vec 4 4 0) (vec 4 4 h) 5))) ∩ halfSpace (vec (80 / k) (20 / k) 1) t
+/-- A drum of radius 10 and height 4, and its top rim. -/
+def lowDrum : Solid := Solid.cylinder (vec 0 0 0) (vec 0 0 4) 10
+def lowRim (p : P3) : Bool := p.z == 4 && p.x * p.x + p.y * p.y == 100
+/-- A wall whose foot is at the origin, on a floor that rises for a short way, to the right for `m = 1` and to the left
+for `m = -1`. -/
+def risingFloor (m : Surd) : Solid :=
+  extrude [(-9 * m, -12), (9 * m, -12), (9 * m, ratio 1 2), (3 * m, ratio 1 2), (0, 0), (0, 6), (-9 * m, 6)] 0 1
+/-- A wall that leans back, whose foot at the origin is 2 from a ledge's end, to the right for `m = 1` and to the left for
+`m = -1`. -/
+def leaningWall (m : Surd) : Solid :=
+  extrude [(-10 * m, -2), (2 * m, -2), (2 * m, 0), (0, 0), (ratio (-1) 2 * m, 3), (ratio (-3) 2 * m, 3), (-m, 0), (-10 * m, 0)] 0 1
+/-- A wall's foot at the origin, on a ledge 1 wide and 1 above the next floor. -/
+def lowLedge : Solid := extrude [(-9, -12), (9, -12), (9, -1), (1, -1), (1, 0), (0, 0), (0, 2), (-1, ratio 5 2), (-9, ratio 5 2)] 0 1
+
+/-- Chamfers and rounds along edges that end where faces meet in a valley, a ridge or a smooth seam, or that roll on past
+the edge's own faces, with their volumes worked out by hand: that of the solid less, or with, the integral over the
+cross-section of how far the solid goes on there. -/
+def edgeEnds : List (String × Res Solid × Val) :=
+  let n := fun (x : Rat) => Val.ofSurd (Surd.ofRat x)
+  let r := Val.ofSurd
+  let π := Val.pi
+  let flat := fun (_ : Surf) => false
+  let foot := upright 0 0
+  let one := Bevel.two 1 1
+  let up := fun (p : P3) => foot p && p.z.sign > 0
+  let plate := block (vec (-10) (-10) (-10)) (vec 10 10 10)
+  let roof := halfSpace (vec (ratio (-1) 2) (ratio 1 2) 1) 0 ∩ halfSpace (vec (ratio 1 2) (ratio (-1) 2) 1) 0
+  let ell := extrude [(0, 0), (10, 0), (10, 4), (4, 4), (4, 10), (0, 10)] 0 20 ∩
+    (halfSpace (vec (ratio (-1) 2) (ratio 1 2) 1) 15 ∪ halfSpace (vec (ratio 1 2) (ratio (-1) 2) 1) 15)
+  let notched := valley \ (halfSpace (vec (ratio (-1) 2) (ratio 1 2) 1) 2 ∩ halfSpace (vec (ratio 1 2) (ratio (-1) 2) 1) 2)
+  let barrel := prim [(.cyl (vec 0 0 0) (vec 1 1 0) 100, false)] none
+  let vault := block (vec 0 0 0) (vec 10 10 20) ∩ (barrel ∪ halfSpace (vec 1 (-1) 1) 10)
+  -- Flat for `x ≤ y`, and beyond along a cylinder that touches the flat top there.
+  let seam := block (vec 0 0 0) (vec 10 10 20) ∩ ((halfSpace (vec 0 0 1) 10 ∩ halfSpace (vec 1 (-1) 0) 0) ∪
+    (barrel ∩ halfSpace (vec (-1) 1 0) 0))
+  let mouth := lowDrum ∩ (halfSpace (vec 1 1 0) 2 ∪ halfSpace (vec 1 (-1) 0) 2)
+  let half := lowDrum \ (halfSpace (vec (-1) 0 0) 0 ∩ halfSpace (vec 0 (-1) 0) 3)
+  let slab := lowDrum ∩ halfSpace (vec 1 0 0) 5 ∩ halfSpace (vec (-1) 0 0) 6
+  let leant := n (987 / 37) + r (ratio 36 37 * root 2 + ratio 9 37 * root 74) * r ((root 37 - 2).root?.getD 0) -
+    n (9 / 2) * Val.acos (1 - ratio 4 37 * root 37)
+  let rested := n (549 / 2) + r (ratio 31 8 * root 319) - n 50 * Val.acos (ratio 9 20)
+  let tip := n (65240 / 3) + n 80 * π + n 1250 * Val.acos (ratio 4 5)
+  let bored := Solid.cylinder (vec 0 0 0) (vec 0 0 400) 5
+  let cut := halfSpace (vec 0 1 0) 3
+  let steep := halfSpace (vec (-30) (-10) 1) 200
+  [("a chamfer that ends in a valley", valley.bevelled foot flat one, n (19909 / 12)),
+   ("a round that ends in a valley", valley.filleted foot 2, n (4808 / 3) + r (ratio 8 3 * root 2) + n 15 * π),
+   ("a wide round that ends in a valley", valley.filleted foot 7, n (4561 / 6) + r (ratio 343 3 * root 2) + n (735 / 4) * π),
+   ("a chamfer from a valley to a notch", notched.bevelled foot flat one, n (4772 / 3)),
+   ("a chamfer that ends under a ridge beside a slope", (under [[(0, 1), (1, 0)], [(ratio 1 4, ratio 1 4)]]).bevelled foot flat one, n (195265 / 144)),
+   ("a chamfer that ends under a level top and a ridge over it", (under [[(0, 0)], [(2, -1), (-1, 2)]]).bevelled foot flat one, n (41819 / 36)),
+   ("a chamfer of a post that stands on a ridge", ((plate ∩ roof) ∪ block (vec 0 0 (-5)) (vec 5 5 20)).bevelled up flat one, n (38129 / 12)),
+   ("a filled corner that ends in a valley", ell.bevelled (upright 4 4) flat one, n (4393 / 4)),
+   ("a chamfer that ends in a valley between a cylinder and a plane", vault.bevelled foot flat one,
+     n (1323 / 4) + r (ratio 1250 3 * root 2 - ratio 401 24 * root 398) + n 125 * r (root 2) * π - n 25 * r (root 2) * Val.acos (ratio 1 20 * root 398)),
+   ("a chamfer that ends at a cylinder running on smoothly into a plane", seam.bevelled foot flat (.two 3 1),
+     n (3865 / 12) + r (ratio 1250 3 * root 2 - ratio 401 16 * root 398) + n 125 * r (root 2) * π -
+       n (75 / 2) * r (root 2) * Val.acos (ratio 1 20 * root 398)),
+   -- Its end is an end of two hyperbolas too, which the point picks neither of.
+   ("a chamfer that ends under a cone", (block (vec 0 0 0) (vec 10 10 40) ∩ prim [(.cone (vec 5 5 30) (vec 0 0 (-1)) 1, false)] none).bevelled foot flat one,
+     n 2985 - r (125 * root 2 + ratio 49 6 * root 41) - r (ratio 243 8 * root 2) * Val.acosh (ratio 83 81) -
+       n (125 / 3) * Val.acosh (ratio 4 5 + ratio 1 5 * root 82) - n (125 / 3) * Val.acosh 3),
+   ("a drum's rim chamfered up to a mouth off its axis", mouth.bevelled lowRim flat one,
+     n (382 / 3) - r (6 * root 158) + n (1171 / 3) * π - n (950 / 3) * Val.acos (ratio 7 25) + n (243 / 2) * Val.acos (ratio 2 81 * root 158) -
+       r (ratio 2 3 * root 2) * Val.acosh (45 - ratio 7 2 * root 158)),
+   ("a drum's rim chamfered from a mouth's one side to the other, one square to it", half.bevelled lowRim flat one,
+     r (54 * root 2 - ratio 29 2 * root 91) + n (1171 / 6) * π - n (243 / 2) * Val.acos (ratio 1 3) + n (950 / 3) * Val.acos (ratio 3 10) +
+       n (9 / 2) * Val.acosh (10 - ratio 2 3 * root 182)),
+   ("one of a slab's two round rims chamfered", slab.bevelled (fun p => lowRim p && p.y.sign > 0) flat one,
+     r (328 + ratio 1025 6 * root 3 - 54 * root 5 - 30 * root 14) - n (243 / 2) * Val.acos (ratio (-10) 27 + ratio 2 27 * root 70) +
+       n (1550 / 3) * Val.acos (ratio (-3) 10 + ratio 2 5 * root 3) - n 36 * Val.acosh (ratio 5 2 - ratio 2 3 * root 5) -
+       n (125 / 6) * Val.acosh (ratio 18 5 - ratio 2 5 * root 42)),
+   -- The round's piece beside the hollow bulges past its corners toward where the slope lets it reach furthest.
+   ("a round that rolls onto a hollow and ends at a steep slope", (hollowWall 400 1 300).filleted foot 4, tip),
+   ("a round that rolls onto a hollow and ends at a steep slope, turned", do
+     (← (hollowWall 400 1 300).placed (vec 0 0 0) (vec (ratio 3 5) (ratio 4 5) 0) (vec (ratio (-4) 5) (ratio 3 5) 0) (vec 0 0 1)).filleted foot 4, tip),
+   -- The slope and the top meet in a ridge through the edge's end, and the top stops the round where that is past the wall.
+   ("a round that rolls onto a hollow, out from under the slope that its edge ends at", (hollowWall 40 10 40).filleted foot 4,
+     n (138218 / 51) - n 64 * Val.acos (ratio 8 17) - n 320 * Val.acos (ratio 15 17)),
+   -- The ball rides the ledge's end, 2 out from the foot, and touches the wall, which leans back.
+   ("the foot of a wall that leans back, on a ledge narrower than the round", (leaningWall 1).filleted foot 3, leant),
+   ("the foot of a wall that leans back, on a ledge narrower than the round, in mirror image", (leaningWall (-1)).filleted foot 3, leant),
+   -- The ball rides the wall's top edge and rests on the level floor past the rise, whichever face the kernel lists first.
+   ("a wall's foot on a floor that rises for a short way", (risingFloor 1).filleted foot 10, rested),
+   ("a wall's foot on a floor that rises for a short way, in mirror image", (risingFloor (-1)).filleted foot 10, rested),
+   -- The flat face first, and then the cylinder: a side's own arc counts whichever of the two faces it is on.
+   ("a round between a flat face and a cylinder, the flat face first", (cut ∩ bored ∩ steep).filleted (upright 4 3) 3,
+     n 1410 + n 3085 * π + n 2500 * Val.acos (ratio 4 5)),
+   ("a chamfer between a flat face and a cylinder, the flat face first", (cut ∩ bored ∩ steep).bevelled (upright 4 3) flat (.two (root 10) (root 10)),
+     n 3540 - r (525 * root 10) + n 2500 * π + n 2500 * Val.acos (ratio 4 5))]
+
+/-- Rounds that are refused for where they end or what their ball runs into, each with its kind and words of its reason. -/
+def edgeEndRefusals : List (String × Res Solid × Refusal.Kind × String) :=
+  let foot := upright 0 0
+  let sloped := block (vec 0 0 0) (vec 10 10 20) ∩ halfSpace (vec 0 (-1) 3) 27
+  [("a round that grows along an edge that ends at a slope", sloped.eased foot (fun p => if p.z == 0 then 1 else 2),
+     .unsupported, "a round that grows along an edge that does not end square"),
+   ("a wall's foot on a narrow ledge, whose round's ball would reach into the floor below", lowLedge.filleted foot 4,
+     .invalid, "a round whose ball runs into another face"),
+   ("a round that rolls onto a hollow and ends in a valley",
+     (hollowWall 40 10 40 ∩ (halfSpace (vec 8 2 1) 30 ∪ halfSpace (vec 2 8 1) 30)).filleted foot 4,
+     .unsupported, "a round that rolls on past its edge's faces, where it is not told which others it ends at")]
+
 /-! ### Parts of a cone -/
 
 /-- Solids with the number of separate parts that their faces on cones have. -/
@@ -2722,7 +2838,7 @@ def main (args : List String) : IO UInt32 := do
         failed := failed + 1
         say s!"FAILED {name}: faces and cavities {repr counts}, expected {repr want}"
   say s!"{cavityExports.length} STEP exports with cavities{← took}"
-  for (name, s, want) in handChecks do
+  for (name, s, want) in handChecks ++ edgeEnds do
     let wrong := match s.bind report with
       | .ok r => if (r.volume - want).isZero then none else some s!"{r.volume}, not {want}"
       | .error why => some s!"refused: {why}"
@@ -2749,6 +2865,15 @@ def main (args : List String) : IO UInt32 := do
       if (why.why.splitOn words).length ≤ 1 then
         failed := failed + 1
         say s!"FAILED {name}: refused, but not with {words}: {why}"
+  for (name, s, kind, words) in edgeEndRefusals do
+    match s.bind report with
+    | .ok r =>
+      failed := failed + 1
+      say s!"FAILED {name}: not refused, but {r.volume}"
+    | .error why =>
+      if why.kind != kind || why.why != words then
+        failed := failed + 1
+        say s!"FAILED {name}: refused, but not with {words}: {why}"
   -- These are two skew bars, which the kernel does not measure. The value is the integral of what they share, computed
   -- by another program. Their union is more than the thicker bar, `162 π`, and less than both bars together, `234 π`.
   let bars := Solid.cylinder (vec (-9) 0 0) (vec 9 0 0) 3 ∪ Solid.cylinder (vec 0 (ratio 1 2) (-9)) (vec 0 (ratio 1 2) 9) 2
@@ -2758,7 +2883,7 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED two skew bars are between {lo.floor} and {hi.ceil}"
   | none => failed := failed + 1; say "FAILED two skew bars are in no box"
-  say s!"{handChecks.length} volumes worked out by hand, {refusals.length + reasons.length} refusals{← took}"
+  say s!"{handChecks.length + edgeEnds.length} volumes worked out by hand, {refusals.length + reasons.length + edgeEndRefusals.length} refusals{← took}"
   for (name, ok) in kindChecks ++ boxChecks do
     if !ok then
       failed := failed + 1

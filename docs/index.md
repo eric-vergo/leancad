@@ -564,14 +564,30 @@ of its surfaces; or where vertices were moved to others by their distance (`Edge
 that lies exactly on all its surfaces is the root itself, since that rational lies in the interval that isolates the
 root. STEP files and pictures give coordinates as decimals, and are approximate however their boundary was found.
 
-Where a chamfer or a round along a straight edge ends at faces aslant to the edge, floating point places the plane that
-limits it there, and exact arithmetic then checks it (`Corner.between`). Where each of those faces keeps a half-space or
-the inside of a sphere, a cylinder or a cone, what they keep is convex, and the check is that one of them has the whole
-cross-section beyond it at that plane: exactly at the corners of a polygon that holds the cross-section for a planar
+Where a chamfer or a round along an edge ends at several faces aslant to the edge, the edges at its end tell what those
+faces keep of it (`keptBy`). They divide the angle between the edge's own two faces into sectors, and in each the face
+there stops the change. To first order, how far a face reaches along the edge is linear across the angle, so what the
+faces keep is a union of parts, one for each sector, each the intersection of the faces that reach at least as far as the
+sector's own. Two faces that meet in a ridge both limit the change, and of two that meet in a valley either lets it
+pass. Where two faces run on smoothly into each other, the plane along the edge through their seam parts them. A round
+that rolls on past the edge's own faces leaves that angle, and then one further face at the end is taken with the first.
+With more than one, or a valley there, it is refused, as is any end where the edges do not tell which face stops the change.
+
+Floating point then places the plane that limits a change along a straight edge there, and exact arithmetic checks it
+(`Corner.between`). Where each of those faces keeps a half-space or the inside of a sphere, a cylinder or a cone, what
+each part keeps is convex, and the check is that in each part one face has the whole cross-section beyond it at that
+plane: exactly at the corners of a polygon that holds the cross-section for a planar
 face, and over a box about that polygon (`Surf.sideIv`) for the others. Where a side of the cross-section is an arc, the
 point where the tangents at its ends meet is a corner of that polygon, so that the polygon holds the arc's bulge. The
 plane then takes away nothing that the faces keep. Where this is not shown, as where the edge ends inside a bowl, the
-chamfer or round is refused.
+chamfer or round is refused. Along an arc, a face at one end can come round to the other end, so each end's faces limit
+the change only between two angles beside that end, found by trying nearer and nearer ones: one where they are shown to
+keep nothing of the cross-section, and one where they are shown to keep all of it. A round whose radius varies along its
+edge is made only where the edge ends square.
+
+A round's disc is tangent to its edge's own two faces, wherever other faces are, as in a groove narrower than the disc is
+wide. A disc that has rolled on past one of them rests on what it meets, and has to be clear of the rest of the solid, or
+the round is refused (`Corner.freeOf`). This is tested on the cross-section, at the middle of each stretch along the edge.
 
 A recipe holds exact numbers, and does not record how they were found. An angle given as an `Angle` carries how
 exact it is: `Angle.ofDegrees` marks it `rounded` where `degreesExactness` says that `degrees` rounds it, and the

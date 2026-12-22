@@ -122,7 +122,7 @@ removes or fills around the end `t` of its edge, extended `far` to both sides. I
 `Corner.apply` gives them. -/
 def Corner.run (c : Corner) (t : Stop) (x y : P2) (d : Surf) (tags : List String) (named : List (Surf × List String))
     (far : Surd) : Res Solid := do
-  let ends := some ((⟨t.at_ - t.on.smul far, -t.on, [], []⟩ : Stop), (⟨t.at_ + t.on.smul far, t.on, [], []⟩ : Stop))
+  let ends := some ((⟨t.at_ - t.on.smul far, -t.on, [], [], some []⟩ : Stop), (⟨t.at_ + t.on.smul far, t.on, [], [], some []⟩ : Stop))
   match ← Corner.apply { c with convex := false, ends := ends } (unions []) x y (some d) (tags := tags) (named := named) with
   -- We take the piece on its own, without what it was added to.
   | .union _ piece => return piece
