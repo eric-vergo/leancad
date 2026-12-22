@@ -1309,6 +1309,8 @@ def handChecks : List (String × Res Solid × Val) :=
      (b 0 (-1) 0 1 1 1).turn (at_ 0 0 0) (at_ 0 0 1) (1, 0) (0, 1), n 1 + π),
    ("a block turned a half about one of its edges", (b 0 0 0 1 1 1).turn (at_ 0 0 0) (at_ 0 0 1) (1, 0) (-1, 0),
      n 1 + π),
+   ("a flat triangle turned a quarter about one of its edges", flatTriangle.turn (at_ 0 0 0) (at_ 0 0 1) (1, 0) (0, 1),
+     n (1 / 12) * π),
    ("a square turned a quarter about an axis in its plane", flatSquare.turn (at_ 0 0 0) (at_ 0 0 1) (1, 0) (0, 1),
      n (3 / 4) * π),
    ("a square turned a half about an axis in its plane", flatSquare.turn (at_ 0 0 0) (at_ 0 0 1) (1, 0) (-1, 0),
@@ -2014,9 +2016,7 @@ def refusals : List (String × Res Solid) :=
    ("a bowl of half-spaces without end, turned a quarter", bowlOpen.turn (at_ 10 0 0) (at_ 0 0 1) (1, 0) (0, 1)),
    ("an octant slid", octantOpen.slid (at_ 1 1 1)),
    ("an octant turned whole", octantOpen.spin (at_ 10 0 0) (at_ 0 0 1)),
-   ("an octant turned a quarter", octantOpen.turn (at_ 10 0 0) (at_ 0 0 1) (1, 0) (0, 1)),
-   ("a flat triangle with an edge on the axis, turned a quarter",
-     flatTriangle.turn (at_ 0 0 0) (at_ 0 0 1) (1, 0) (0, 1))] ++ endlessBoxed
+   ("an octant turned a quarter", octantOpen.turn (at_ 10 0 0) (at_ 0 0 1) (1, 0) (0, 1))] ++ endlessBoxed
 
 /-- Inputs that are not valid solids, each refused by a check of its own. Each must be refused, and the reason must
 contain the words given, so that it is that check which refuses it. -/
