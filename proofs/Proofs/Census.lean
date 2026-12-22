@@ -9,8 +9,10 @@ states and proves this one operation at a time. In this file we find every funct
 boundary, or is given one, and gives a recipe, and check that each is listed with the statement about its mark. A new
 operation that is not listed does not build here.
 
-A function is found where its value reaches `Brep.make` or `Brep.makeUnbounded` through the functions of the kernel, or
-where it takes a `Brep`, and its result type holds a `Solid`. A statement counts for a function where it names it.
+A function is found where its value reaches, through the functions of the kernel, one that gives a `Brep`, or where it
+takes a `Brep`, and its result type holds a `Solid`, itself or in a structure of the kernel. A statement counts for a
+function where it names it and the mark of a boundary, `Brep.exactness`. A function that is given only the faces of a
+boundary, or its edges, is not found: such are the steps of the operations.
 
 ## Main definitions
 
@@ -40,7 +42,7 @@ def marked : List (Name × Name) := [
   (``Solid.hollowed, ``Spec.hollowedMark_holds), (``Solid.wrapped, ``Spec.wrappedMark_holds),
   (``Solid.boxed, ``Spec.boxedMark_holds), (``Solid.sharply, ``Spec.sharplyMark_holds),
   (``Solid.shell, ``Spec.shellMark_holds), (``Solid.edited.editedBy, ``Spec.editedByMark_holds),
-  (``Solid.Sheet.thickened, ``Spec.thickenedMark_holds), (``Solid.draftedBy, ``Spec.angleMarks_holds),
+  (``Solid.Sheet.thickened, ``Spec.thickenedMark_holds), (``Solid.draftedBy, ``Spec.draftedByMark_holds),
   (``Solid.unite, ``Spec.uniteMark_holds)]
 
 /-- The functions whose mark is stated and not proved, each with the statement. `Tests.lean` tests
@@ -53,10 +55,31 @@ def steps : List (Name × Name) := [(``Solid.drafted.go, ``Solid.drafted)]
 /-- Whether the module `m` is one of the kernel's. -/
 def ofKernel (m : Name) : Bool := (`LeanKernel).isPrefixOf m
 
+/-- Whether the constant `n` is one of the kernel's. -/
+def inKernel (env : Environment) (n : Name) : Bool :=
+  (env.getModuleIdxFor? n).any fun i => ofKernel env.header.moduleNames[i]!
+
+/-- The type `goal` and the types of the kernel that hold it: those with a constructor that takes it or another of
+them. -/
+partial def holding (env : Environment) (goal : Name) : NameSet := Id.run do
+  let mine := env.constants.fold (init := #[]) fun (l : Array (Name × Array Name)) n c =>
+    match c with
+    | .ctorInfo c => if inKernel env n then l.push (c.induct, c.type.getUsedConstants.filter (· != c.induct)) else l
+    | _ => l
+  let mut found : NameSet := ({} : NameSet).insert goal
+  let mut more := true
+  while more do
+    more := false
+    for (n, used) in mine do
+      if !found.contains n && used.any found.contains then
+        found := found.insert n
+        more := true
+  return found
+
 /-- The functions of the kernel whose value reaches one of `goals`. -/
 partial def reaching (env : Environment) (goals : List Name) : NameSet := Id.run do
   let mine := env.constants.fold (init := #[]) fun (l : Array (Name × Array Name)) n c =>
-    if (env.getModuleIdxFor? n).any fun i => ofKernel env.header.moduleNames[i]! then
+    if inKernel env n then
       -- The value of a `partial` function is that of its unsafe copy.
       let c := (env.find? (Compiler.mkUnsafeRecName n)).getD c
       match c.value? (allowOpaque := true) with
@@ -76,17 +99,18 @@ partial def reaching (env : Environment) (goals : List Name) : NameSet := Id.run
 /-- The functions that read a boundary and give a recipe. -/
 def readers : MetaM (List Name) := do
   let env ← getEnv
-  let found := reaching env [``Brep.make, ``Brep.makeUnbounded]
-  let mut l := []
+  let solids := holding env ``Solid
+  let mut makers := []
+  let mut givers := []
   for (n, c) in env.constants.map₁ do
-    if !((env.getModuleIdxFor? n).any fun i => ofKernel env.header.moduleNames[i]!) then continue
-    if n.isInternalDetail || c.value?.isNone then continue
+    if !inKernel env n || c.value?.isNone then continue
     let (given, gives) ← forallTelescopeReducing c.type fun xs t => do
       let given ← xs.anyM fun x => return (← inferType x).getUsedConstants.contains ``Brep
-      let t ← whnfR t
-      return (given, t.getUsedConstants.any fun m => m == ``Solid || m == ``Solid.Sheet)
-    if gives && (given || found.contains n) then l := n :: l
-  return l.mergeSort (toString · ≤ toString ·)
+      return (given, (← whnfR t).getUsedConstants)
+    if gives.contains ``Brep then makers := n :: makers
+    if !n.isInternalDetail && gives.any solids.contains then givers := (n, given) :: givers
+  let found := reaching env makers
+  return ((givers.filter fun (n, given) => given || found.contains n).map (·.1)).mergeSort (toString · ≤ toString ·)
 
 /-- What is wrong with the lists: a function that reads a boundary and is on none, one that is listed and reads none, and
 a statement that is not there, not proved where it should be, or about another function. -/
@@ -95,14 +119,15 @@ def faults : MetaM (List MessageData) := do
   let found ← readers
   let listed := (marked ++ stated ++ steps).map (·.1)
   let names := fun (statement f : Name) => ((env.find? statement).bind (·.value?)).any (·.getUsedConstants.contains f)
+  let states := fun (statement f : Name) => names statement f && names statement ``Brep.exactness
   let missing := (found.filter (!listed.contains ·)).map fun n => m!"{n} reads a boundary and is not listed with a statement of its mark"
   let extra := (listed.filter (!found.contains ·)).map fun n => m!"{n} is listed and reads no boundary"
   let unproved := marked.filterMap fun (f, thm) =>
     let right := match env.find? thm with
-      | some (.thmInfo t) => match t.type with | .const s _ => names s f | _ => false
+      | some (.thmInfo t) => match t.type with | .const s _ => states s f | _ => false
       | _ => false
-    if right then none else some m!"{thm} is no theorem about the mark of {f}"
-  let unstated := stated.filterMap fun (f, s) => if names s f then none else some m!"{s} does not state the mark of {f}"
+    if right then none else some m!"{thm} is no theorem that bounds the mark of {f} by a boundary's"
+  let unstated := stated.filterMap fun (f, s) => if states s f then none else some m!"{s} does not state the mark of {f}"
   let loose := steps.filterMap fun (f, g) =>
     if (marked ++ stated).any (·.1 == g) && names g f then none else some m!"{f} is no step of {g}, or {g} is not listed"
   return missing ++ extra ++ unproved ++ unstated ++ loose
