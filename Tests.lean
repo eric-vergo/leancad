@@ -2097,7 +2097,7 @@ def missedByRadius : List (String × Surf × P3) :=
    ("skew plate axes of equal length", .plate o x (vec (4/5) (3/5) 0) 1, at_ 0 3 0),
    ("the shorter plate axis first", .plate o x (at_ 0 2 0) (1/2), vec 0 (7/4) 0)]
 
-/-- Each row breaks a condition on the frame or the offset. -/
+/-- Each row breaks a condition on the frame, the offset or the width of a round. -/
 def badParallels : List (String × Surf) :=
   let (o, x, y, z) := (at_ 0 0 0, at_ 1 0 0, at_ 0 1 0, at_ 0 0 1)
   [("a short second equatorial radius", .husk o x (vec 0 (1/10) 0) z false 1),
@@ -2112,7 +2112,17 @@ def badParallels : List (String × Surf) :=
    ("a cylinder with the shorter axis first", .husk o x o (at_ 0 2 0) true 1),
    ("a cylinder moved in too far", .husk o (at_ 2 0 0) o y false (-1/3)),
    ("a plate of zero thickness", .plate o x y 0),
-   ("a plate of negative thickness", .plate o x y (-1))]
+   ("a plate of negative thickness", .plate o x y (-1)),
+   -- Between z = 0 and 1/2, or 1/8, the skew ones would measure as nothing.
+   ("a slope round an ellipse of skew axes", .eave o (at_ 2 0 0) (at_ 1 1 0) (at_ 0 0 2)),
+   ("a slope round an ellipse with the shorter axis first", .eave o x (at_ 0 2 0) z),
+   ("a slope round an ellipse that rises aslant", .eave o (at_ 2 0 0) y (at_ 1 0 1)),
+   ("a slope round an ellipse that rises aslant the other way", .eave o (at_ 2 0 0) y (at_ 0 1 1)),
+   ("a slope round an ellipse that does not rise", .eave o (at_ 2 0 0) y o),
+   ("a round along an ellipse of skew axes", .bead o (at_ 2 0 0) (at_ 1 1 0) (vec 0 0 (1/8)) false),
+   ("a round along an ellipse with the shorter axis first", .bead o x (at_ 0 2 0) (vec 0 0 (1/8)) true),
+   ("a round along an ellipse that rises aslant", .bead o (at_ 2 0 0) y (vec (1/8) 0 (1/8)) false),
+   ("a round along an ellipse, wider than its tightest bend", .bead o (at_ 2 0 0) y (vec 0 0 (51/100)) false)]
 
 /-- A point known to be in a parallel is inside its computed box. Check both measures,
 including for a translated or reflected frame, with and without a supplied box. -/

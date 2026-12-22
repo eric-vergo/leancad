@@ -804,12 +804,15 @@ The kernel refuses:
   axis does not pass (`Conic.proper`), such as one centred on the axis, which the surface's polynomial only touches, one
   of no points, or a line given twice; and an ellipsoid whose semi-axes are not perpendicular. Both are surfaces whose
   numbers are not those of a surface of their kind.
-* A parallel of a spheroid with skew semi-axes, unequal equatorial radii, or the wrong indication of which
-  radius is longer. A parallel of an elliptic cylinder needs perpendicular semi-axes with the longer one first.
-  Either parallel can move inward only as far as the smallest radius of curvature, the square of the shorter
-  radius divided by the longer. Equal radii and a zero offset are allowed. A plate also needs perpendicular
-  semi-axes with the longer first, allowing equality, and its offset must be positive. The refusal is `invalid`,
-  about the surface, even for a part with a box supplied. `boxed` checks the surfaces before giving any box.
+* A parallel of a spheroid with skew semi-axes, unequal equatorial radii, or the wrong indication of which radius is
+  longer. A parallel of an elliptic cylinder needs perpendicular semi-axes with the longer one first. Either parallel
+  can move inward only as far as the smallest radius of curvature, the square of the shorter radius divided by the
+  longer. Equal radii and a zero offset are allowed. A plate also needs perpendicular semi-axes with the longer first,
+  allowing equality, and its offset must be positive. So do a slope round an ellipse (`Surf.eave`) and a round along one
+  (`Surf.bead`), whose rise must be perpendicular to both; the round's ball can be no wider than the ellipse's smallest
+  radius of curvature. The refusal is `invalid`, about the surface, even for a part with a box supplied. `boxed` checks
+  the surfaces before giving any box, and `shrunk`, `sharply` and `shell` before they move any, since a surface moved
+  could become a proper one of another kind.
 * The face of a turned conic that reaches its axis, such as a conic arc turned from the axis back to it, is not
   measured. Nor is a turned cubic or a parallel of an elliptic cylinder with no edges on it. The kernel refuses
   such a surface as `unsupported` unless it can exclude it from the boundary in each region where it can matter.
