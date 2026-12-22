@@ -688,17 +688,6 @@ def windingOf (a : P3) (l : List Coedge) : Res Int := do
 /-- Whether the loop `l` winds around the axis `a` (`windingOf`). -/
 def round (a : P3) (l : List Coedge) : Res Bool := return (← windingOf a l) ≠ 0
 
-/-- The number of faces on a tube. Loops that wind around the tube bound the faces in pairs, and `round` records which
-loops do. -/
-def bands (round : List Bool) (tip : Bool) : Int :=
-  if round.isEmpty then 1 else
-  let loops := round
-  let round := loops.filter id
-  let flat := loops.length - round.length
-  let n : Int := if tip then (round.length + 1) / 2 else round.length / 2
-  -- A loop that does not wind around it is a hole if there is a band, and otherwise a face of its own.
-  if n = 0 then flat else n
-
 /-- The number of parts of the face `f` on a tube, which nothing closes over its axis. Each loop comes with the way it winds
 around the tube, 0 where it does not, and with the area inside it, positive where the face is there. Loops that wind bound
 the parts in pairs, one each way, so a face whose loops wind more one way than the other goes on without end, and an edge
