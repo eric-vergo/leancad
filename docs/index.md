@@ -242,11 +242,19 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
 * `Iv.ofSurd_spec`, `piTo_spec`, `atan_spec`, `acos_spec`, `acosh_spec` and related lemmas: each enclosure contains its
   number, at any requested precision.
 * `Val.add_spec`, `sub_spec`, `mul_spec`, `encloseTo_spec`: closed-form measures in $\pi$, arc cosines and logarithms
-  add and multiply as the real numbers they represent, and lie in their enclosures.
+  add and multiply as the real numbers they represent, and lie in their enclosures, at any requested precision.
 * `Swing.enclose_spec`: the same holds for the elliptic integrals $\int \sqrt{p \cos^2 θ + q \cos θ + r}\,dθ$ in them,
   and for their weighted forms. On each span the integral is that of its power series up to the next even term
   (`span_integral`, by **Taylor's theorem**), and the kernel's series are those of the function (`Series.mul_spec`,
-  `div_spec`, `sqrt_spec`). This needs enough precision to distinguish a weight's `k` from 1.
+  `div_spec`, `sqrt_spec`). It holds at any precision and however near 1 a weight's `k` is. Where the integrand's peak
+  is too narrow for as many halvings as there are bits to reach (`Swing.reaches`), the enclosure is wide, so it decides
+  nothing, and what rests on it is refused.
+* `Surd.fits_iff`, `Surf.fits_iff`, `Swing.fits_iff`, `Val.fits_iff`: the kernel's tests of whether a number, a surface,
+  an integral or a measure is well formed, as a number with the root of a number below zero is not, are right. The
+  theorems about them ask for this. `Solid.fit_of_report`: a recipe that the kernel reports on is well formed, and so
+  are the volume and the area reported, as it tests all three.
+* `Face.overWhole_spec`: the area of a face on a ball or a torus, first known only up to a multiple of the whole surface's
+  area, is reduced to a part of the whole by the right multiple, or the kernel refuses.
 * `rootSum_spec`: the closed form for the area of a spheroid, paraboloid or hyperboloid equals the integral
   $\int \sqrt{a h^2 + b h + c}\,dh$. `ringTo_spec` proves the same for the area of a torus and part of its volume.
   That these areas are given by those integrals is not proved.
@@ -391,11 +399,11 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   `related_spec`, `inSpan_spec`: so is a sum of rational multiples, where it is made of such integer relations, which
   lattice reduction finds and `noTurn` proves (how they are found is not part of the proof).
 * `Val.sign?_spec`: the sign of a measure that the kernel goes by, such as which way a loop runs or which of two loops
-  is the larger, is its sign. It is decided by an enclosure that excludes zero, exactly by `Surd.sign` for a number
-  times a power of π, or as zero by `Val.isZero`. Where none of these decides it, as for a sum with arc cosines too
-  near zero for the precision of the enclosure, the kernel refuses. Whether a loop winds about an axis is also decided
-  where its turn, a whole number of revolutions, lies within one revolution of zero (`windsOf`); that the turn is whole
-  is argued, not proved.
+  is the larger, is its sign, whatever the measure: one that is not well formed gets none. It is decided by an enclosure
+  that excludes zero, exactly by `Surd.sign` for a number times a power of π, or as zero by `Val.isZero`. Where none of
+  these decides it, as for a sum with arc cosines too near zero for the precision of the enclosure, the kernel refuses.
+  Whether a loop winds about an axis is also decided where its turn, a whole number of revolutions, lies within one
+  revolution of zero (`windsOf`); that the turn is whole is argued, not proved.
 * `side_spec`, `sideIv_spec`: the side of a surface on which the kernel places a point is correct, for every kind of
   surface, and a result for a whole box holds at every point of it.
 * `placed_spec`: after a surface is translated, rotated or scaled, each transformed point lies on the same side as
@@ -433,19 +441,22 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   lies inside the cubic, and points behind the point where the cubic crosses itself are not inside.
 * `Num.cmp_spec`: for two points on a line, circle or ellipse, however each was computed, their order is correct, and
   they are identified as one vertex exactly when they are equal. No distance threshold is involved.
-* `bounds_spec`: for every recipe, the volume of its part inside a box lies between the two numbers returned by
-  `Solid.bounds`. These are computed from the recipe alone, without the boundary. A box that surfaces pass through is
-  cut by half-spaces, whose shares of it are exact (`volume_half`) and are combined as the recipe combines them
-  (`shares_spec`); boxes that leave too much undecided are halved. `Tests.lean` checks every measured volume against
-  these bounds.
+* `bounds_spec`: for every recipe whose numbers are well formed, the volume of its part inside a box lies between the
+  two numbers returned by `Solid.bounds`. These are computed from the recipe alone, without the boundary. A box that
+  surfaces pass through is cut by half-spaces, whose shares of it are exact (`volume_half`) and are combined as the
+  recipe combines them (`shares_spec`); boxes that leave too much undecided are halved. `Tests.lean` checks against
+  these bounds the volumes of the bench cases, of a list of further solids, and of the union and the intersection of
+  each random pair.
 * `alone_spec`: if two vertices come from different roots, and the kernel finds that the surfaces meeting at both have
   only one common point near them, the two vertices are equal. When surfaces are tangent at a vertex this is never
   established, and the two vertices are still identified by proximity, which is not proved.
 * `volumeBetween_spec`: the same bounds hold for the whole solid when its recipe provides a bounding box. That box
-  contains the solid if the boxes of its parts contain them (`extent_spec`), which is proved for blocks, balls, cylinders
-  and tori. When `kernel` refuses to measure a solid, it prints these bounds as `volume_between` along with the reason.
-  `volumeBetween` gives no bounds for a recipe with a part that is refused or whose surface is not proper
-  (`Solid.no`), as its report is refused for that reason.
+  contains the solid if the boxes of its parts contain them (`extent_spec`), which is proved for blocks, balls,
+  cylinders and tori. The kernel does not test whether a recipe's boxes contain its parts, so for one whose boxes were
+  given by hand the bounds are only as good as the boxes. When `kernel` refuses to measure a solid, it prints these
+  bounds as `volume_between` along with the reason. `volumeBetween` gives no bounds for a recipe with a part that is
+  refused, or whose surface is not proper or has a number that is not well formed (`Solid.no`), as its report is refused
+  for that reason.
 * `Brep.makeWith_fst`, `Brep.makeWith_sound`: from a memo whose every answer is what `curvesOf` gives for its key,
   `makeWith` gives the boundary, or the refusal, that `make` gives, and the memo it returns is such a memo again.
 * `Solid.bounded_of_report`, `Spec.boundedPoints_boxed`, `Spec.boundedPoints_planes`, `Spec.boundedPoints_ofPlanes`:
@@ -756,7 +767,12 @@ the sentence alone, so a refusal caught that way and thrown again is `unclassifi
 The kernel refuses:
 
 * A number whose enclosure is not tight enough for the digits it is written with: 17 places in a STEP file and 20 in a
-  report. Reports are recomputed at higher precision first.
+  report. Reports are recomputed at higher precision first, except where that cannot help because an elliptic integral
+  in them has too narrow a peak.
+* A face on a ball whose centre is so near the wall of a cylinder, and not on it, that the enclosures do not tell how
+  much of the ball the face covers. For a ball of radius 1 and a cylinder of radius 2, this is where the centre is less
+  than about 10⁻³⁰ from the wall. The refusal is `undecided`.
+* A recipe or a measure with a number that is not well formed, such as `√(-1)` written by hand.
 * The square root of a negative number.
 * Some tangent contacts so close that the kernel cannot determine on which side of each surface a point lies, such as a
   cylinder whose flat end just touches the side of another ([#2](https://github.com/netrondev/leancad/issues/2)).
@@ -829,6 +845,7 @@ The kernel refuses:
   outside of a ball cut by a block is, and refused otherwise.
 * A part of planes without end slid (`slid`), turned whole (`spin`) or turned part of the way (`turn`), as
   `unclosed`, about its planes. A flat part, such as a square, is turned as a solid part is: it sweeps a solid.
-* No bounds on the volume (`volumeBetween`) of a recipe with a part that is refused or whose surface is not proper
-  (`Solid.no`), and no picture (`picture`) of it, with the same reason; and no picture of a recipe without end.
+* No bounds on the volume (`volumeBetween`) of a recipe with a part that is refused, or whose surface is not proper or
+  has a number that is not well formed (`Solid.no`), and no picture (`picture`) of it, with the same reason; and no
+  picture of a recipe without end.
 
