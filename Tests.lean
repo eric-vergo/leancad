@@ -3178,6 +3178,33 @@ def fileMirrors : List (String × Res Solid) :=
     return (s!"mirror-{f.name}-{cut}",
       (f.solid.bind change).bind (·.placed (vec 0 0 0) (vec (-1) 0 0) (vec 0 1 0) (vec 0 0 1)))
 
+/-- Troughs with holes in the parabolic wall, and a block with holes in its groove, as they are and in a mirror. -/
+def fileHoles : List (String × Res Solid) :=
+  let parabola := prim [(.trough (vec 0 (-1) 0) (vec 1 0 0) (vec 0 1 0), false)] none
+  let trough := parabola ∩ block (vec (-3) (-3) 0) (vec 3 1 3)
+  let mirror := fun (s : Solid) => s.placed (vec 0 0 0) (vec (-1) 0 0) (vec 0 1 0) (vec 0 0 1)
+  let sides := trough \ block (vec (-5) (ratio (-1) 4) 1) (vec 5 (ratio 1 4) 2)
+  let two := block (vec (ratio (-1) 2) (-5) (ratio 1 2)) (vec (ratio 1 2) 5 1) ∪
+    block (vec (ratio (-1) 2) (-5) 2) (vec (ratio 1 2) 5 (ratio 5 2))
+  let groove := (block (vec (-3) (-3) 0) (vec 3 2 3) \ parabola) \ two
+  [("holes-trough-through-both-sides", .ok sides), ("holes-trough-through-both-sides-mirrored", mirror sides),
+   ("holes-trough-round", .ok (trough \ Solid.cylinder (vec 0 (-5) (ratio 3 2)) (vec 0 5 (ratio 3 2)) (ratio 1 2))),
+   ("holes-trough-two", .ok (trough \ two)), ("holes-groove", .ok groove), ("holes-groove-mirrored", mirror groove)]
+
+/-- Faces of a torus in several parts. Where one part has a hole, the file is refused, since a reader would take them for one part. -/
+def torusPartChecks : List (String × Bool) :=
+  let ring := ring (vec 0 0 0) (vec 0 0 1) 3 1
+  let bar := fun (low r : Surd) => Solid.cylinder (vec 3 0 low) (vec 3 0 5) r
+  let drill := fun (low : Surd) => bar low (ratio 1 2) \ bar (low - 1) (ratio 1 4)
+  let refused := fun (s : Solid) => match s.step "torus" with
+    | .error why => (why.why.splitOn "which part of a torus a hole is in").length > 1
+    | .ok _ => false
+  let written := fun (s : Solid) => (s.step "torus").toOption.isSome
+  [("a ring less an annular drill", refused (ring \ drill (-5))), ("one halfway into it", refused (ring \ drill 0)),
+   ("a ring less a bar", written (ring \ bar (-5) (ratio 1 2))),
+   ("a ring in common with a bar", written (ring ∩ bar (-5) (ratio 1 2))),
+   ("a patch of a ring with a hole in it", written (ring ∩ drill 0))]
+
 /-- The volume of a recipe by counting, for one that the kernel does not measure and that is within 9 of the origin along each axis:
 how many of 13859 points spread evenly over a box around it lie in it. The second number is how far that may be off, for which we take
 a hundredth of the box. The points are in no rows along the axes, where a flat face could pass between two rows. The box is found from
@@ -3835,7 +3862,7 @@ def main (args : List String) : IO UInt32 := do
     if !ok then
       failed := failed + 1
       say s!"FAILED a cone given by its foot, {name}"
-  for (name, ok) in partFileChecks.map (fun (name, ok) => (s!"the STEP file of {name}", ok)) ++ cuspChecks ++ ballCuspChecks ++ largeChecks ++ touchedOnceChecks ++ tableChecks ++ closedChecks do
+  for (name, ok) in partFileChecks.map (fun (name, ok) => (s!"the STEP file of {name}", ok)) ++ cuspChecks ++ ballCuspChecks ++ largeChecks ++ torusPartChecks ++ touchedOnceChecks ++ tableChecks ++ closedChecks do
     if !ok then
       failed := failed + 1
       say s!"FAILED {name}"
@@ -3937,7 +3964,7 @@ def main (args : List String) : IO UInt32 := do
       fileRow s!"kind-{f.name}-{cut}" (f.solid.bind change) fun b => cut != "whole" || b.surfs.any (·.kind == f.kind))) ++
     (fileCurves.map fun (kind, name, s) => (s!"curve-{name}", Task.spawn fun _ =>
       fileRow s!"curve-{name}" s fun b => b.edges.any (curveKind ·.curve == kind))) ++
-    (fileMirrors.map fun (name, s) => (name, Task.spawn fun _ => fileRow name s fun _ => true)) ++
+    ((fileMirrors ++ fileHoles).map fun (name, s) => (name, Task.spawn fun _ => fileRow name s fun _ => true)) ++
     pinchedSolids.zipIdx.flatMap fun (p, i) => p.orders.zipIdx.map fun (s, k) => (s!"pinched-{i + 1}-{k + 1}", Task.spawn fun _ =>
       fileRow s!"pinched-{i + 1}-{k + 1}" (.ok s) fun _ => true)
   let mut table : List String := []
@@ -3954,7 +3981,7 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED {name}: written, and listed as refused"
   IO.FS.writeFile s!"{dir}/expected.tsv" (String.join (table.reverse.map (· ++ "\n")))
-  say s!"{table.length} STEP files over {fileSolids.length} solids, {fileCuts.length} cuts of each, {fileMirrors.length} in a mirror, and {fileCurves.length} solids for the kinds of curve; {filesRefused.length} refused{← took}"
+  say s!"{table.length} STEP files over {fileSolids.length} solids, {fileCuts.length} cuts of each, {fileMirrors.length} in a mirror, {fileHoles.length} with holes in a parabolic wall, and {fileCurves.length} solids for the kinds of curve; {filesRefused.length} refused{← took}"
   for (name, s, want) in cavityExports do
     match s.step name with
     | .error e =>

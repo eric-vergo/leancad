@@ -820,7 +820,8 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
     | .trough c u w =>
       let (c, u, a) := (P3.float c, P3.float u, P3.float (u.cross w))
       let x := a.cross (P3.float w)
-      let flat := fun (p : F3) => ((p - c).dot x * (if u.dot x > 0 then 1 else -1), -(p.dot a))
+      -- Along `u` and then `u × w`, which is how it is seen from outside, as `w` points into it.
+      let flat := fun (p : F3) => ((p - c).dot x * (if u.dot x > 0 then 1 else -1), p.dot a)
       some fun l p => let l := l.map flat
         if turned (areaF l) > 0 then woundF l (flat p) != 0 else woundF l (flat p) == 0
   match left with
@@ -1302,12 +1303,46 @@ private def roundTouch? (b : Brep) (f : Face) (touches : List (Nat × Curve.At))
   return some do
     return (← put ("SPHERICAL_SURFACE(''," ++ ref (← frame c z x) ++ "," ++ (← real (← lengthIv r2)) ++ ")"), false)
 
+/-- Whether the loops `loops` of the face `f`, which `partsOf` leaves together, bound several regions of a torus of which one has a
+hole. A reader finds the regions by itself where all loops turn alike, but takes a mix of them for one region.
+
+The torus is unrolled by its two angles, as seen from outside. A loop that goes round either way bounds a band with another, one that
+turns to the left bounds a disc, and one that turns to the right a hole, in a band, in a disc or in the whole torus. -/
+private def mixedOnTorus (f : Face) (loops : List (List Coedge)) : Bool := Id.run do
+  let .torus c a R _ := f.surf | return false
+  let (o, a, R) := (P3.float c, F3.unit (P3.float a), Surd.float R)
+  let (e, g) := frameF a
+  let near := fun (x : Float) => x - tau * (x / tau).round
+  let after := fun (p q : Float × Float) => (p.1 + near (q.1 - p.1), p.2 + near (q.2 - p.2))
+  let mut bands := 0; let mut discs : List (List (Float × Float)) := []; let mut holes : List (Float × Float) := []
+  for l in loops do
+    let l := (l.flatMap (·.trail.dropLast)).map fun p =>
+      let d := p - o
+      let (x, y) := (d.dot e, d.dot g)
+      (Float.atan2 y x, Float.atan2 (d.dot a) ((x * x + y * y).sqrt - R))
+    let first := l.headD (0, 0)
+    let unrolled := (l.drop 1).foldl (fun acc q => after (acc.headD first) q :: acc) [first]
+    let last := after (unrolled.headD first) first
+    if (last.1 - first.1).abs > 1 || (last.2 - first.2).abs > 1 then bands := bands + 1
+    else if (areaF unrolled.reverse > 0) == f.out then discs := unrolled :: discs
+    else holes := first :: holes
+  let copies : List Float := [-2, -1, 0, 1, 2]
+  let within := fun (l : List (Float × Float)) (p : Float × Float) =>
+    copies.any fun i => copies.any fun k => woundF l (p.1 + i * tau, p.2 + k * tau) != 0
+  if holes.isEmpty then return false
+  match discs with
+  | [] => return bands > 2
+  | [l] => return bands > 0 || !holes.all (within l)
+  | _ => return true
+
 /-- The connected regions of the faces, each with the seams it needs, and the boundary with those seams for edges, and with the
 edges cut where a seam ends on them or where two rims of a face touch. This is for writing alone. -/
 private def patches (b : Brep) : Res (Brep × List (Face × List Patch)) := do
   let faces ← b.faces
   let grouped ← faces.mapM fun f => do
     let groups ← if f.loops.isEmpty then pure [[]] else partsOf f
+    if groups.any (mixedOnTorus f) then
+      refuse .unsupported "which part of a torus a hole is in is not told" [.surf f.surf]
     return (f, ← groups.mapM fun loops => do
       let part := { f with loops }
       return (part, ← rimTouches b part, ← seamed? b part))
