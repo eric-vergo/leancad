@@ -165,14 +165,14 @@ theorem Solid.no_eq_none_of_report {s : Solid} {r : Report} (h : s.report = .ok 
 /-- The reports depend on the meaning only, if the volume and area statements hold. -/
 theorem Spec.sameMeaning_of_volume_of_area (hv : Spec.volume) (ha : Spec.area) :
     Spec.sameMeaning := by
-  intro s t r r' sf sp sb sd tf tp tb td hr hr' e
-  obtain ⟨v0, hv1⟩ := hv s r sf sp sb sd hr
-  obtain ⟨v0', hv2⟩ := hv t r' tf tp tb td hr'
+  intro s t r r' sf sp sb sd tf tp tb td hr hr' m m' e
+  obtain ⟨v0, hv1⟩ := hv s r sf sp sb sd hr m
+  obtain ⟨v0', hv2⟩ := hv t r' tf tp tb td hr' m'
   refine ⟨?_, fun a a' ha1 ha2 => ?_⟩
   · rw [e, hv2] at hv1
     exact ((ENNReal.ofReal_eq_ofReal_iff v0' v0).1 hv1).symm
-  · obtain ⟨a0, h1⟩ := ha s r a sf sp sb sd hr ha1
-    obtain ⟨a0', h2⟩ := ha t r' a' tf tp tb td hr' ha2
+  · obtain ⟨a0, h1⟩ := ha s r a sf sp sb sd hr m ha1
+    obtain ⟨a0', h2⟩ := ha t r' a' tf tp tb td hr' m' ha2
     rw [e, h2] at h1
     exact ((ENNReal.ofReal_eq_ofReal_iff a0' a0).1 h1).symm
 

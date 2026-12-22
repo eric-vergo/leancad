@@ -11,7 +11,7 @@ A recipe has two meanings. Its *point set* (`Solid.points`) reads a surface as t
 it or on it, and union, intersection and difference as those of sets. Its *regularized point set*
 (`Solid.regular`) is the closure of the interior of the point set: the point set without the
 faces, edges and points that have no volume beside them, and with its boundary. The volume and the
-area that the kernel reports are meant to be those of the regularized point set: `Spec.volume` and
+area of a report marked exact are meant to be those of the regularized point set: `Spec.volume` and
 `Spec.area` in `Proofs/Specs.lean` state this, and they are goals. How the boundary which the
 kernel builds is meant to be that of the regularized point set is stated by `Spec.boundaryFaces`
 and `Spec.flatFaces` in `Proofs/Meaning.lean`, which are goals too. The point set is what the proofs

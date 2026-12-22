@@ -793,6 +793,14 @@ theorem rat_spec {x : Surd} {q : ℚ} (h : x.rat? = some q) : x.val = q := by
   | flat x => exact flat_rat_spec h
   | ext => simp [rat?] at h
 
+theorem rat?_ofRat (q : ℚ) : (Surd.ofRat q).rat? = some q := by
+  change (Flat.ofRat q).rat? = _
+  by_cases h : q = 0 <;> simp [Flat.ofRat, Flat.rat?, h]
+
+theorem rat?_neg_ofRat (q : ℚ) : (-Surd.ofRat q).rat? = some (-q) := by
+  change (Flat.neg (Flat.ofRat q)).rat? = _
+  by_cases h : q = 0 <;> simp [Flat.ofRat, Flat.neg, Flat.rat?, h]
+
 theorem last_spec {x a b r : Surd} (hx : x.Fit) (h : x.last? = some (a, b, r)) :
     a.Fit ∧ b.Fit ∧ r.Fit ∧ 0 < r.val ∧ x.val = a.val + b.val * √r.val := by
   cases x with
