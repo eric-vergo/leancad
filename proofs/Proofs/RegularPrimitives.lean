@@ -15,8 +15,8 @@ primitive, so what the kernel refuses is what makes it true.
 Each proof has two steps. The point set of the primitive is written with the norm and the inner
 product of Euclidean space, and it is closed. Then it is the closure of its interior:
 
-* a box whose sides all have a length is the closure of its interior, and a block with a corner out
-  of order has no points at all;
+* a box whose sides all have a length is the closure of its interior, and a box with a coordinate
+  out of order has no points at all;
 * a truncated cone and a lemon are convex and have an interior point;
 * a ring is the points at most `r` from its centre circle, which are the closure of the points
   nearer than `r`. This needs no surface to be tame.
@@ -72,12 +72,36 @@ theorem toSpace_ne_of_isZero {p q : P3} (hp : p.Fit) (hq : q.Fit) (h : ¬ (q - p
       fin_cases i <;> exact Surd.val_sub _ _
     rw [this, e, sub_self])
 
+set_option linter.unusedTactic false in
+-- The proof takes any number of tests before the half-spaces, so a step can find nothing to do.
+/-- `Solid.block` refuses its two corners, or they agree in no coordinate and it gives the six
+half-spaces between them. -/
+theorem refused_or_sides_of_block (lo hi : P3) : (∃ why, Solid.block lo hi = .refused why) ∨
+    ¬ ((hi - lo).x.isZero || (hi - lo).y.isZero || (hi - lo).z.isZero) = true ∧
+      ∃ b, Solid.block lo hi = .prim [(.plane (vec 1 0 0) hi.x, false),
+        (.plane (vec 0 1 0) hi.y, false), (.plane (vec 0 0 1) hi.z, false),
+        (.plane (vec (-1) 0 0) (-lo.x), false), (.plane (vec 0 (-1) 0) (-lo.y), false),
+        (.plane (vec 0 0 (-1)) (-lo.z), false)] b := by
+  unfold Solid.block
+  repeat' first | split | dsimp only
+  all_goals first
+    | exact .inl ⟨_, rfl⟩
+    | exact .inr ⟨by assumption, _, rfl⟩
+
+/-- A block that the kernel does not refuse has six half-spaces, and two corners that agree in no
+coordinate. -/
+theorem sides_of_block {lo hi : P3} (h : (Solid.block lo hi).no = none) :
+    ¬ ((hi - lo).x.isZero || (hi - lo).y.isZero || (hi - lo).z.isZero) = true ∧
+      ∃ b, Solid.block lo hi = .prim [(.plane (vec 1 0 0) hi.x, false),
+        (.plane (vec 0 1 0) hi.y, false), (.plane (vec 0 0 1) hi.z, false),
+        (.plane (vec (-1) 0 0) (-lo.x), false), (.plane (vec 0 (-1) 0) (-lo.y), false),
+        (.plane (vec 0 0 (-1)) (-lo.z), false)] b :=
+  (refused_or_sides_of_block lo hi).resolve_left fun ⟨why, e⟩ => by simp [e, Solid.no] at h
+
 /-- The kernel refuses a block two of whose corners agree in a coordinate. -/
 theorem ne_of_block {lo hi : P3} (hl : lo.Fit) (hh : hi.Fit) (h : (Solid.block lo hi).no = none) :
     ∀ i, Spec.pt lo i ≠ Spec.pt hi i := by
-  unfold Solid.block at h
-  split_ifs at h with c
-  · simp [Solid.no] at h
+  have c := (sides_of_block h).1
   simp only [Bool.or_eq_true, not_or] at c
   have f := fit_sub3 hh hl
   have k : ∀ {a b : Surd}, (b - a).Fit → ¬ (b - a).isZero = true → a.val ≠ b.val :=
@@ -143,12 +167,26 @@ theorem proper_of_ring {c a : P3} {R r : Surd} (hc : c.Fit) (ha : a.Fit) (hR : R
 
 /-! ### Point sets -/
 
-/-- The point set of a block that the kernel does not refuse is a box of coordinates. -/
+/-- The point set of a block that the kernel does not refuse is a box of coordinates. Nothing is
+asked of the order of the corners: a box with a coordinate out of order has no points. -/
 theorem points_block (lo hi : P3) (h : (Solid.block lo hi).no = none) :
     (Solid.block lo hi).points = (WithLp.ofLp : Space → R3) ⁻¹' Icc (Spec.pt lo) (Spec.pt hi) := by
-  rw [points_eq_preimage_body, Spec.body_block lo hi h]
-  ext x
-  simp only [mem_preimage, mem_ofPred_eq, mem_Icc, Pi.le_def, forall_and]
+  obtain ⟨-, b, e⟩ := sides_of_block h
+  have o : (1 : Surd).val = 1 := Surd.val_one
+  have z : (0 : Surd).val = 0 := Surd.val_nil
+  have m : (-1 : Surd).val = -1 := by rw [Surd.val_neg, o]
+  rw [points_eq_preimage_body, e]
+  refine congrArg _ (Set.ext fun x => ?_)
+  simp only [Solid.body, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+    Bool.false_eq_true, ↓reduceIte, Spec.sideAt_plane_nonpos, mem_ofPred_eq, vec, V3.of, V3.dot,
+    V3.at_, Arith.of, o, z, m, Surd.val_neg, one_mul, zero_mul, add_zero, zero_add, neg_one_mul,
+    neg_le_neg_iff, mem_Icc, Pi.le_def]
+  constructor
+  · rintro ⟨h0, h1, h2, l0, l1, l2⟩
+    refine ⟨fun i => ?_, fun i => ?_⟩ <;> fin_cases i
+    exacts [l0, l1, l2, h0, h1, h2]
+  · rintro ⟨l, h⟩
+    exact ⟨h 0, h 1, h 2, l 0, l 1, l 2⟩
 
 /-- The two ways to write a truncated cone, by coordinates and in Euclidean space, agree. -/
 theorem mem_taper_iff (p q : P3) {r s : ℝ} (hr : 0 ≤ r) (hs : 0 ≤ s) (x : Space) :

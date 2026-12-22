@@ -248,9 +248,9 @@ def regularPointTest : Prop := ∀ (s : Solid) (p : P3), s.Fit → s.Tame → p.
   (∀ f ∈ s.surfsOf, f.side p ≠ 0) → (s.holds p = true ↔ p.toSpace ∈ s.regular)
 
 /-- The regularized point set of a block that the kernel does not refuse is the points between its
-two corners, its faces included. Where a coordinate of `lo` is above that of `hi`, both sets are
-empty. Without the refusal of a side of no length the statement would be false: a rectangle has an
-empty interior. -/
+two corners, its faces included. Nothing is asked of the order of the corners: where a coordinate
+of `lo` is above that of `hi`, no point is between them. Without the refusal of a side of no length
+the statement would be false: a rectangle has an empty interior. -/
 def regularBlock : Prop := ∀ lo hi : P3, lo.Fit → hi.Fit → (Solid.block lo hi).no = none →
   (Solid.block lo hi).regular = (WithLp.ofLp : Space → R3) ⁻¹' Icc (pt lo) (pt hi)
 
