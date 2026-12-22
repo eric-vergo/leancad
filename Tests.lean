@@ -2199,6 +2199,9 @@ def crowdedRounds : List (String × Res Solid × String) :=
    ("the same turned", roundedBy (revolve lowStep) (fun p => (p.z == 4 || p.z == 5) && onRim 0 5 p) (ratio 3 4), place),
    ("a step whose upper edge's round takes all of its front", (extrude lowStep 0 3).rounded fun p => if p.x == 5 && p.y == 5 then
      some 1 else if p.x == 5 && p.y == 4 then some (ratio 1 4) else none, place),
+   ("a foot and an upper edge that meet at a corner, the upper edge's round taking all of the height",
+     (b 0 0 0 20 20 4 ∪ b 5 5 4 15 15 6).rounded fun p => if p.z == 4 && p.y == 5 && p.x == 10 then some 1 else
+       if p.z == 6 && p.x == 15 then some 2 else none, place),
    ("a step that rises, at its low end", roundedBy risingStep low (ratio 3 4), place),
    ("an upright edge of a boss and its foot", roundedBy boss bossed 1, place),
    ("a post's foot and the plate's edge beside it", roundedBy (postOn (ratio 13 2)) (fun p => edge 10 p || p.z == 4 && onRim (ratio 13 2) 2 p) 1,

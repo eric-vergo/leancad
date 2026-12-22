@@ -1125,7 +1125,8 @@ than those that end it at the edge's ends comes nearer than the change reaches: 
 solid there, or what is taken would go into another part of it. At another convex edge it is where the solid goes on
 above the face nearer than that, as a ledge or a boss does: it would be left hanging, or a round's ball would run into
 it. A hole in the face does no harm, but what stands on the face does, at a concave edge only in the way of a round's
-`ball`. Where another edge has been worked first, the face ends at what was `made` there, and that is no hole.
+`ball`. Where another edge has been worked first, the face ends at what was `made` there: an edge of that is no hole, and
+does not end the face at the edge's ends either, though it may start at one of them.
 
 It is `true` where what is taken could cut off a part of the solid: past a convex edge's end the solid goes on, or a
 face ends beside the edge before the change does. -/
@@ -1141,7 +1142,9 @@ def Corner.beds (c : Corner) (b : Brep) (ball : Bool) (l : List Bed) (made : Sur
   let hull := c.at_ :: l.flatMap fun x => [x.start, x.to, x.last]
   let ending := stops.flatMap fun t => t.faces.flatten.map (·.1) ++ t.beside.map (·.1)
   let isEnding := fun (e : Edge) => e.uses.any fun u => (b.surfs[u.surf]?).any ending.contains
+  let isMade := fun (e : Edge) => e.uses.any fun u => (b.surfs[u.surf]?).any made
   let through ← b.edges.filterM fun e => do
+    if isMade e then return false
     return isEnding e || (← stops.anyM fun t => do return !(← waysFrom b e t.at_).isEmpty)
   let isThrough := fun (e : Edge) => through.any fun h => h.curve == e.curve && h.ends == e.ends
   let run := (c.ends.map fun (x, y) => y.at_ - x.at_).getD d
@@ -1273,7 +1276,7 @@ def Corner.beds (c : Corner) (b : Brep) (ball : Bool) (l : List Bed) (made : Sur
         if !near y && (!stands || (e.curve matches .line ..) && (w.dot (away y)).sign ≥ 0) then
           cut := cut || c.convex
           continue
-        if !(e.uses.any fun u => (b.surfs[u.surf]?).any made) && (← isHole e x.use) then
+        if !isMade e && (← isHole e x.use) then
           if !stands || (!c.convex && !ball) then
             cut := cut || c.convex
             continue
