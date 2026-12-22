@@ -606,8 +606,9 @@ on there, or, at a concave edge, has ended: in `filleted`, `rounded` and `eased`
 at a ledge or a boss nearer to the edge than the chamfer reaches, which would be left hanging over it. Where a face
 beside a convex edge ends with only air beyond it, or at a hole, the whole cross-section is taken, and the change is
 refused where it lies on one of its faces nowhere (`Corner.fits`), or where it cuts off a part of the solid (`inOne`).
-Where the solid has several parts or cavities and the change joins two of their boundaries, as where it opens a cavity in
-one of two parts, this is not told, and it is refused too.
+Where the solid has several parts or cavities, that is not always told, and it is refused too: where the change opens a
+cavity and leaves more than one part or cavity, and where it bares a wall in the plane of a face of another part that looks
+the same way.
 
 Chamfers made by one call of `bevelled` each end level with their own edge's end. Along edges that meet in a hollow corner,
 as round the rim of a pocket, they leave a small post in each corner. Chamfered by one call for each edge, one after the
