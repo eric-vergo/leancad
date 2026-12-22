@@ -1717,6 +1717,9 @@ def edgeEndsTraced : List (String × Res Solid × String) :=
      (Solid.cylinder (vec 0 0 0) (vec 0 0 20) 5 ∩ halfSpace (vec 0 1 0) 3 ∩
        prim [(.sphere (vec 3 (ratio (-1) 2) (ratio 8 3)) 256, false)] none).bevelled (upright 4 3) (fun _ => false) (.two 1 1),
      "1205.181709082"),
+   ("the same up to a cone off the axis", (Solid.cylinder (vec 0 0 0) (vec 0 0 20) 5 ∩ halfSpace (vec 0 1 0) 3 ∩
+     Solid.frustum (vec (ratio (-5) 2) (ratio (-18) 7) (-10)) (vec (ratio (-5) 2) (ratio (-18) 7) 19) 29 0).bevelled
+       (upright 4 3) (fun _ => false) (.two 3 3), "945.780774533"),
    ("a plate's corner taken off under a boss with a rod across it that reaches beyond",
      (slab40 ∪ Solid.cylinder (vec 4 4 5) (vec 4 4 30) 3 ∪
        Solid.cylinder (vec (-4) (ratio 7 2) (ratio 239 10)) (vec 12 (ratio 47 10) (ratio 243 10)) 1).bevelled
