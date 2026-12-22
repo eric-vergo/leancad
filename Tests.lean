@@ -1401,6 +1401,19 @@ def rising : Solid := block (vec 0 0 0) (vec 10 10 40) ∩ halfSpace (vec (-1) 0
 def slopedBoss : Solid := block (vec 0 0 0) (vec 10 10 4) ∪ (Solid.cylinder (vec 5 5 0) (vec 5 5 12) 3 ∩ halfSpace (vec 2 0 2) 25)
 def bossFoot (p : P3) : Bool := p.z == 4 && (p.x - 5) * (p.x - 5) + (p.y - 5) * (p.y - 5) == 9
 
+/-- A plate 40 by 40 by 10, whose top falls by `t` along y, with a boss of radius 2 at its corner, which ends 5 above. -/
+def bossedCorner (t : Surd) : Solid :=
+  (block (vec 0 0 0) (vec 40 40 10) ∩ halfSpace (vec 0 t 1) 10) ∪ Solid.cylinder (vec 3 3 5) (vec 3 3 15) 2
+/-- A pipe of radius 10 on a flange of radius 30, which is 5 thick. -/
+def flanged : Solid := Solid.cylinder (vec 0 0 0) (vec 0 0 5) 30 ∪ Solid.cylinder (vec 0 0 0) (vec 0 0 30) 10
+def pipeFoot (p : P3) : Bool := p.z == 5 && p.x * p.x + p.y * p.y == 100
+/-- A block with a hole of three corners through it, one of which touches the block's upper edge at x = 10, at y = 8. One
+of the walls that meet there is square to that edge. -/
+def cornerHole : Solid := block (vec 0 0 0) (vec 10 20 10) \
+  (halfSpace (vec 0 (-1) 0) (-8) ∩ halfSpace (vec 1 1 0) 18 ∩ halfSpace (vec (-1) 0 0) (-5))
+/-- A plate 40 by 40 by 10. -/
+def slab40 : Solid := block (vec 0 0 0) (vec 40 40 10)
+
 /-- Chamfers and rounds along edges that end where faces meet in a valley, a ridge or a smooth seam, or that roll on past
 the edge's own faces, with their volumes worked out by hand: that of the solid less, or with, the integral over the
 cross-section of how far the solid goes on there. -/
@@ -1514,9 +1527,32 @@ def edgeEndRefusals : List (String × Res Solid × Refusal.Kind × String) :=
      .undecided, unended),
    ("a second round in a groove as wide as the first", do
      (← (groove 2).filleted (fun p => p.x == 4 && p.z == 5) 2).filleted (fun p => p.x == 6 && p.z == 5) 2, .invalid,
-     "a round with no room between its faces")]
+     "a round with no room between its faces"),
+   -- The shaft's own face ends at the keyway, 5 above the collar; its ball runs into nothing.
+   ("a shaft's foot rounded further up than a keyway in it begins",
+     ((Solid.cylinder (vec 0 0 0) (vec 0 0 20) 10 ∪ Solid.cylinder (vec 0 0 (-10)) (vec 0 0 0) 25) \
+       block (vec 7 (-2) 5) (vec 11 2 25)).filleted (fun p => p.z == 0 && p.x * p.x + p.y * p.y == 100) 6,
+     .invalid, "an edge worked wider than its faces, at (1120/113, 150/113, 5)"),
+   -- The corner of a notch touches the rim, and one of its walls there is square to it. The solid goes on whole below.
+   ("a cone's upper rim chamfered up to where the corner of a notch touches it",
+     (Solid.frustum (vec 0 0 0) (vec 0 0 4) 8 5 ∩ (halfSpace (vec (-1) (-1) 0) (-5) ∪ halfSpace (vec 1 0 0) 0)).bevelled
+       (· == vec (-4) (-3) 4) (fun s => s.side (vec 0 0 4) == 0) (.two (ratio 1 4) (ratio 1 2)), .undecided, unended),
+   ("a chamfer up to where a hole's corner touches the edge, the wall there square to it",
+     cornerHole.bevelled (· == vec 10 4 10) (fun _ => false) (.two 1 1), .unsupported, untold),
+   ("a chamfer from there on", cornerHole.bevelled (· == vec 10 14 10) (fun _ => false) (.two 1 1), .undecided, unended),
+   ("a corner taken off under a block that stands on it alone and hangs over it",
+     (slab40 ∪ block (vec (-1) (-1) 10) (vec 2 2 14)).bevelled foot (fun _ => false) (.two 5 5), .invalid, loose),
+   ("a half disc's rim taken off under a block that stands on its flat side there, whose edge runs on from the rim",
+     ((Solid.cylinder (vec 0 0 0) (vec 0 0 10) 10 ∩ halfSpace (vec 0 (-1) 0) 0) ∪
+       block (vec (ratio 39 4) (-3) (ratio 39 4)) (vec 10 0 10)).bevelled
+         (fun p => p.z == 10 && p.x * p.x + p.y * p.y == 100) (fun _ => false) (.two 2 2), .invalid, loose),
+   ("a corner rounded by a radius that grows, under a boss that stands on it",
+     (slab40 ∪ Solid.cylinder (vec 1 1 5) (vec 1 1 15) (ratio 1 2)).eased foot (fun p => if p.z == 0 then 8 else 10),
+     .unsupported, "a change that varies along its edge, with something past the edge's end"),
+   ("a round from there on", cornerHole.filleted (· == vec 10 14 10) 1, .undecided, unended)]
 where
   ballMeets : String := "a round whose ball runs into another face"
+  loose : String := "a change along an edge that cuts off a part of the solid"
 
 /-- Chamfers and rounds along edges with a name, their volume to as many places as are given, and what they leave: the faces
 of each kind, the edges and the vertices. Each has to be exact. Its volume is that of the solid less, or with, the integral
@@ -1593,7 +1629,34 @@ def edgeEndShapes : List (String × Res Solid × String × List (String × Int) 
    ("the foot of a boss with a sloping top, rounded as far as it is high where it is lowest", slopedBoss.filleted bossFoot (ratio 1 2),
      "500.0091041125", [("plane", 7), ("cylinder", 1), ("torus", 1)], 15, 8),
    ("a groove's two edges rounded past each other", (groove 2).filleted (fun p => p.z == 5 && (p.x == 4 || p.x == 6)) 2,
-     "915.4326060278", [("plane", 9), ("cylinder", 2)], 27, 18)]
+     "915.4326060278", [("plane", 9), ("cylinder", 2)], 27, 18),
+   ("the foot and the rim of a boss lower than two rounds, past which the other round slopes to the axis",
+     (revolve [(0, 0), (10, 0), (10, 4), (5, 4), (5, 5), (0, 5)]).filleted (fun p => p.x * p.x + p.y * p.y == 25) (ratio 3 4),
+     "1336.7263629916", [("plane", 3), ("cylinder", 1), ("torus", 2)], 5, 0),
+   ("the foot of a pipe chamfered between four ribs",
+     (flanged ∪ block (vec (-25) (-2) 5) (vec 25 2 20) ∪ block (vec (-2) (-25) 5) (vec 2 25 20)).bevelled pipeFoot flat one,
+     "25631.6582074322", [("cylinder", 2), ("plane", 19), ("cone", 4)], 63, 40),
+   ("the foot of a pipe chamfered between two keyways",
+     (flanged \ (block (vec 7 (-2) 5) (vec 11 2 31) ∪ block (vec (-11) (-2) 5) (vec (-7) 2 31))).bevelled pipeFoot flat one,
+     "21433.0007528979", [("cylinder", 3), ("plane", 9), ("cone", 2)], 32, 20),
+   ("a pipe's foot rounded, with a bolt hole beyond the round where the foot is marked",
+     (flanged \ Solid.cylinder (vec 0 20 (-1)) (vec 0 20 6) 3).filleted pipeFoot 9,
+     "23161.5314920058", [("cylinder", 3), ("plane", 4), ("torus", 1)], 9, 2),
+   ("an inner edge filled up to a slanting slot across it",
+     ((block (vec (-12) (-12) 0) (vec 12 0 20) ∪ block (vec (-12) (-12) 0) (vec 0 12 20)) \
+       (halfSpace (vec (ratio 1 3) 1 (-1)) (-13) ∩ halfSpace (vec (ratio (-1) 3) (-1) 1) 15)).bevelled
+         (fun p => foot p && p.z.lt 13) flat (.two (ratio 3 2) (ratio 3 2)), "7900.3750000000", [("plane", 18)], 42, 28),
+   -- What stands on the corner goes with it, whether the top is level or not.
+   ("a plate's corner taken off with the boss that stands on it", (bossedCorner 0).bevelled foot flat (.two 10 10),
+     "15500.0000000000", [("plane", 7)], 15, 10),
+   ("the same where the plate's top falls", (bossedCorner (ratio 1 100)).bevelled foot flat (.two 10 10),
+     "15181.6666666667", [("plane", 7)], 15, 10),
+   ("a plate's edge chamfered beside a boss that stands further in than the chamfer",
+     (slab40 ∪ Solid.cylinder (vec 20 7 5) (vec 20 7 20) 4).bevelled (· == vec 20 0 10) flat (.two 2 2),
+     "16422.6548245744", [("plane", 8), ("cylinder", 1)], 17, 10),
+   ("a bar's edge chamfered beside a pipe that leans out of its side, further in than the chamfer",
+     (block (vec (-5) (-5) 0) (vec 5 5 40) ∪ Solid.cylinder (vec 0 0 20) (vec 20 3 28) 2).bevelled (· == vec 5 (-5) 20) flat one,
+     "4184.9753788518", [("plane", 8), ("cylinder", 1)], 17, 10)]
 
 /-- Rounds wider than a face of their edge is at some place along it. Each is refused with that reason. -/
 def tooWide : List (String × Res Solid) :=
@@ -1605,7 +1668,28 @@ def tooWide : List (String × Res Solid) :=
   -- Above the floor, which rises from y = 0 to y = 3, the riser at x = 10 gets lower along its edge.
   let sunk := block (vec 0 0 0) (vec 10 4 10) ∪ (block (vec 0 (-8) 0) (vec 30 30 10) ∩ halfSpace (vec 0 10 (-3)) 0)
   let grows := fun (a b : Surd) (p : P3) => if p.z == 0 then a else b
-  [("the foot of a wall in two heights, a round past the lower", two.rounded (by_ foot 4)),
+  let one := fun (x : Surd) => Bevel.two x x
+  let flat := fun (_ : Surf) => false
+  let cube := block (vec 0 0 0) (vec 10 10 10)
+  let bossed := cube ∪ block (vec (-2) 1 4) (vec 1 2 6)
+  let ledged := cube ∪ block (vec (-2) 2 4) (vec 1 10 10)
+  let piped := Solid.cylinder (vec 0 0 0) (vec 0 0 20) 5 ∪ Solid.cylinder (vec 0 0 (ratio 37 2)) (vec 9 0 (ratio 37 2)) 1
+  let rim := fun (p : P3) => p.z == 20 && p.x * p.x + p.y * p.y == 25
+  let saddle := block (vec (-12) (-12) (-4)) (vec 12 12 0) ∪
+    (Solid.cylinder (vec 0 0 (-1)) (vec 0 0 6) 5 \ Solid.cylinder (vec (-20) 0 9) (vec 20 0 9) 8)
+  [("a block's edge beside a pin on one of its faces, a round",
+     (cube ∪ Solid.cylinder (vec 1 (ratio 3 2) 5) (vec (-2) (ratio 3 2) 5) (ratio 1 2)).filleted foot 3),
+   ("a block's edge beside a boss on one of its faces, a round", bossed.filleted foot 3),
+   ("the same, rounded each edge by its own radius", bossed.rounded (by_ foot 3)),
+   ("the same, a round that grows", bossed.eased foot (grows (ratio 5 2) 3)),
+   ("the same, chamfered", bossed.bevelled foot flat (one 3)),
+   ("the same, a blend", bossed.blended foot flat (one 3) 1),
+   ("a rod's rim beside a pipe out of its side, a round", piped.filleted rim 3),
+   ("the same, chamfered", piped.bevelled rim flat (one 3)),
+   ("a block's edge beside a ledge along a part of it, chamfered", ledged.bevelled foot flat (one 3)),
+   ("the foot of a post whose top a cylinder hollows, a fill past where the post is lowest",
+     saddle.bevelled (fun p => p.z == 0 && p.x * p.x + p.y * p.y == 25) flat (one 2)),
+   ("the foot of a wall in two heights, a round past the lower", two.rounded (by_ foot 4)),
    ("the foot of a wall with a notch, a round past the notch", notched.rounded (by_ foot 4)),
    ("the foot of a wall whose top rises, a round past its lower end", (risingWall 3).filleted foot 4),
    ("the foot of a wall whose top rises, rounded each edge by its own radius", (risingWall 3).rounded (by_ foot 4)),
