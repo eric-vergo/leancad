@@ -1,4 +1,5 @@
 import BrepBench
+import LeanKernel.Checked
 
 /-!
 # The `kernel` executable
@@ -35,13 +36,6 @@ def told : Res Report → String
     "}, \"edges\": " ++ toString r.edges ++ ", \"vertices\": " ++ toString r.vertices ++
     ", \"exactness\": " ++ quote (toString r.exactness)
     | _, _ => "\"status\": \"refused\", \"reason\": " ++ quote "the volume or the area is not told to the 20 places it is written to"
-
-/-- `places q up` is the rational `q` written to 6 decimal places. It is rounded down, so that it is never more than
-`q`, or, when `up` holds, rounded up, so that it is never less. -/
-def places (q : Rat) (up : Bool) : String :=
-  let n : Nat := 10 ^ 6
-  let k := if up then (q * (n : Rat)).ceil else (q * (n : Rat)).floor
-  (if k < 0 then "-" else "") ++ toString (k.natAbs / n) ++ "." ++ ("000000" ++ toString (k.natAbs % n)).takeEnd 6
 
 /-- For a solid `s` whose volume was not computed, `range s` gives a lower and an upper bound on its volume
 (`Solid.volumeBetween`), which hold where the boxes in the recipe contain its parts. -/

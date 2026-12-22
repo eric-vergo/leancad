@@ -1,4 +1,5 @@
 import LeanKernel.Bounds
+import LeanKernel.Checked
 import LeanKernel.Edit
 import LeanKernel.Alg
 import LeanKernel.Refusal

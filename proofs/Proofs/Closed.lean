@@ -214,8 +214,8 @@ theorem encloseTo_spec (n : ℕ) {a : Val} (h : a.Fit) : (a.encloseTo n).Holds a
       simp only [total, Mono.val, List.map_cons, List.sum_cons, List.length_range]; ring
     rw [e, List.foldl_cons]; exact this
 
-/-- The enclosure that decides signs contains the value, at whatever number of bits it is taken. Where it still contains zero, it does not decide the sign:
-`Val.sign?` then decides it only where exact arithmetic does (`Proofs.ValSign`). -/
+/-- The enclosure that decides signs contains the value, at whatever number of bits it is taken. Where it still contains
+zero, it does not decide the sign: `Val.sign?` then decides it only where exact arithmetic does (`Proofs.ValSign`). -/
 theorem enclose_spec {a : Val} (h : a.Fit) : a.enclose.Holds a.val := by
   unfold enclose
   simp only

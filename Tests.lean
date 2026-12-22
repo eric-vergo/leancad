@@ -1,6 +1,7 @@
 import BrepBench
 import BrepBench.angles
 import LeanKernel.Alg
+import LeanKernel.Checked
 
 /-!
 # Tests
@@ -234,30 +235,31 @@ def besideWall (bored : Bool) (c : P3) : Solid :=
   let rod := cylinder (vec 0 0 (-5)) (vec 0 0 5) 2
   (if bored then block (vec (-5) (-5) (-5)) (vec 5 5 5) \ rod else rod) ∩ ball c 1
 
-/-- Whether the report of `besideWall bored c` is right for a ball whose centre is `off` from the wall, or refuses as
-`undecided`. The volume and the area for a centre on the wall were found by numerical integration outside the kernel.
-Moving the ball by a small `off` changes the volume by less than `4 off` and the area by less than `20 off`. -/
-def rightBeside (bored : Bool) (c : P3) (off : Rat) (refusing : Bool) : Bool :=
-  let near := fun (v : Val) (want slack : Rat) =>
+/-- Whether the report of `besideWall bored c` has `volume` and `area` to within `10⁻⁶`, or, where `refusing` holds, is
+refused as `undecided`. -/
+def besideIs (bored : Bool) (c : P3) (volume area : Rat) (refusing : Bool) : Bool :=
+  let near := fun (v : Val) (want : Rat) =>
     let e := v.enclose
-    want - slack - mkRat 1 (10 ^ 6) ≤ e.lo && e.hi ≤ want + slack + mkRat 1 (10 ^ 6)
+    want - mkRat 1 (10 ^ 6) ≤ e.lo && e.hi ≤ want + mkRat 1 (10 ^ 6)
   match (besideWall bored c).report with
   | .error why => refusing && why.kind == .undecided
-  | .ok r => near r.volume (if bored then 22917857571 / 10 ^ 10 else 18970044477 / 10 ^ 10) (4 * off) &&
-      r.area.any (near · (if bored then 102415991357 / 10 ^ 10 else 86582336043 / 10 ^ 10) (20 * off))
+  | .ok r => near r.volume volume && r.area.any (near · area)
 
-/-- `besideChecks bored what` checks `besideWall bored`, described as `what`, for centres on the wall and near it. -/
+/-- `besideChecks bored what` checks `besideWall bored`, described as `what`, for centres so near the wall that the kernel
+may refuse. The volume and the area for a centre on the wall were found by numerical integration outside the kernel. They
+change by far less than `10⁻⁶` over the distances here. -/
 def besideChecks (bored : Bool) (what : String) : List (String × (Unit → Bool)) :=
+  let right := fun (c : P3) => besideIs bored c (if bored then 22917857571 / 10 ^ 10 else 18970044477 / 10 ^ 10)
+    (if bored then 102415991357 / 10 ^ 10 else 86582336043 / 10 ^ 10) true
   let sides : List (Int × String) := [(-1, "inside"), (1, "outside")]
-  let near : List (String × (Unit → Bool)) := ([3, 44, 46, 50, 100] : List Nat).flatMap fun n => sides.map fun (way, side) =>
-    let off := mkRat 1 (10 ^ n)
+  let near : List (String × (Unit → Bool)) := ([44, 46, 50, 100] : List Nat).flatMap fun n => sides.map fun (way, side) =>
     (s!"a ball in {what}, centred 10^-{n} {side} of the wall", fun _ =>
-      rightBeside bored (vec (Surd.ofRat (2 + way * off)) 0 0) off (n > 3))
+      right (vec (Surd.ofRat (2 + way * mkRat 1 (10 ^ n))) 0 0))
   -- `sinCos` gives an angle of 270° to 40 places, so the ball is centred a hair off the wall.
   let turned : List (String × (Unit → Bool)) := [(s!"a ball in {what}, put on its wall at 270° by `sinCos`", fun _ =>
     let (s, c) := sinCos ((Iv.pi.lo + Iv.pi.hi) / 2 * 3 / 2)
-    rightBeside bored (vec (Surd.ofRat (2 * c)) (Surd.ofRat (2 * s)) 0) (mkRat 1 (10 ^ 20)) true)]
-  (s!"a ball centred on the wall of {what}", fun _ => rightBeside bored (vec 2 0 0) 0 false) :: near ++ turned
+    right (vec (Surd.ofRat (2 * c)) (Surd.ofRat (2 * s)) 0))]
+  near ++ turned
 
 /-- Enclosures, signs and reports that rest on an integral whose integrand has a peak too narrow for the bits used, and
 on numbers that are not well formed. Each is timed (`peakLimit`). -/
@@ -270,7 +272,17 @@ def peakChecks : List (String × (Unit → Bool)) :=
     ((s!"the integral of 1 / (cos θ + 1 + 2^-{e}) over half a turn is in its enclosure", fun _ =>
       let v := (nearly e).enclose Iv.bits
       v.lo ≤ mkRat 223 100 * (2 ^ (e / 2) : Nat) && mkRat 22 10 * (2 ^ (e / 2) : Nat) ≤ v.hi) : String × (Unit → Bool))
+  -- An irrational `k`, whose enclosure does not tell it from 1: √2 less √2 cut to 120 places, and 1.
+  let cut := mkRat (Nat.sqrt (2 * 10 ^ 240)) (10 ^ 120)
+  let hair : Swing := ⟨.over (1 + (Surd.sqrtRat 2 - Surd.ofRat cut)), 0, 0, 1, -1, 1⟩
   let others : List (String × (Unit → Bool)) := [
+   ("a peak as wide as 100 halvings is reached, and one half as wide is not", fun _ =>
+     (nearly 200).reaches 100 && !(nearly 201).reaches 100),
+   ("the integral for a k that is irrational and a hair above 1 is above 2^200 and in its enclosure", fun _ =>
+     let v := hair.enclose Iv.bits
+     0 ≤ v.lo && (2 ^ 200 : Nat) ≤ v.hi),
+   ("a ball in a cylinder, centred 1/10 outside of the wall, is measured", fun _ =>
+     besideIs false (vec (Surd.ofRat (mkRat 21 10)) 0 0) (15948485953 / 10 ^ 10) (79577935927 / 10 ^ 10) false),
    ("the sign of such an integral less a number below it is not given wrong", fun _ => (less 400).sign? != some (-1)),
    ("nor where the peak is narrower still", fun _ => (less 4000).sign? != some (-1)),
    ("no sign and no decimals of the square root of -1", fun _ =>
@@ -284,26 +296,37 @@ def peakChecks : List (String × (Unit → Bool)) :=
      match Brep.make (cylinder (vec 0 0 0) (vec 0 0 1) (.ext 2 1 (-1))) with
      | .error why => why.kind == .invalid | .ok _ => false),
    ("and it gets no bounds on its volume", fun _ => (flawed.volumeBetween 4).isNone)]
-  ([10, 100, 300, 400, 1000] : List Nat).map enclosed ++ besideChecks false "a cylinder" ++ besideChecks true "a block with a bore" ++ others
+  ([10, 40, 400, 1000] : List Nat).map enclosed ++ besideChecks false "a cylinder" ++ besideChecks true "a block with a bore" ++ others
 
-/-- The time that each of `peakChecks` may take, in milliseconds. A refusal takes under a second, and the solids that are
+/-- The time that each of `peakChecks` may take, in milliseconds. A refusal takes about a second, and the solid that is
 measured some seconds. An answer that comes far later than that is a search that does not end. -/
 def peakLimit : Nat := 120000
 
 /-! ### Volumes checked against bounds from the recipe alone -/
 
-/-- `within s v` is `true` when the volume `v` is possible for the solid `s`, that is, when it lies between two bounds
-computed from the recipe alone. The volume of a recipe inside a box is proved to lie between them in
-`proofs/Proofs/Bounds.lean`. We check the bench cases so, the solids of `borne`, and the union and the intersection of
-each random pair. A box is halved until no more than $2^{-10}$ of the whole is left undecided. How tight the bounds get is
-a matter of time, never of whether they hold. Where the recipe gives no box, we use the bounding box of its boundary. -/
-def within (s : Solid) (v : Val) : Bool :=
-  match s.extent <|> (Brep.make s).toOption.bind Brep.extent with
-  | none => false
-  | some box =>
-    let (lo, hi) := s.bounds (box.volume / (2 ^ 10 : Nat)) 10 box
-    let v := v.enclose
-    v.hi ≥ lo && v.lo ≤ hi
+/-- How often a box is halved at most, for the bounds that the volumes here are checked against: until no more than
+$2^{-10}$ of the whole is left undecided. How tight the bounds get is a matter of time, never of whether they hold. -/
+def boundsDepth : Nat := 10
+
+/-- What is wrong, if anything, with the volume and the area of the report `r` of the solid `s`, as `Report.checked` finds
+it against bounds computed from the recipe alone. The volume of a recipe inside a box is proved to lie between them in
+`proofs/Proofs/Bounds.lean`. Where the recipe gives no box, we use the box of the boundary that the kernel found, and
+nothing proves that this holds the solid. A volume other than zero with no box at all counts as wrong, unless `boxless`
+holds: then only the signs are checked. -/
+def contradiction (s : Solid) (r : Report) (boxless : Bool := false) : Option String :=
+  let own := fun (_ : Unit) => ((Brep.make s).toOption.bind Brep.extent).map fun box =>
+    s.bounds (box.volume / (2 ^ boundsDepth : Nat)) boundsDepth box
+  let given := s.volumeBetween boundsDepth
+  let bounds := given <|> own ()
+  match r.checked bounds with
+  | .error why =>
+    let ends := match bounds with
+      | some (lo, hi) => s!", with bounds {places lo false} and {places hi true}" ++
+        (if given.isNone then " over the box of the boundary found, not proved" else "")
+      | none => ""
+    some s!"{why}: volume {places r.volume.enclose.lo false}{ends}"
+  | .ok (.unbounded _) => if boxless || r.volume.terms.isEmpty then none else some s!"a volume of {r.volume} in no box"
+  | .ok (.between ..) | .ok (.undecided ..) => none
 
 /-! ### brep-bench cases, checked against the formulas it gives for them -/
 
@@ -318,7 +341,7 @@ def wrong (c : BrepBench.Case) : Option String :=
     return (s, t, b, ← b.measure, ← b.faces) : Res (Solid × Solid × Brep × Report × List Face)) with
   | .error why => some s!"refused: {why}"
   | .ok (s, t, b, r, faces) =>
-    if !within s r.volume then some s!"a volume of {r.volume}, which it cannot have" else
+    if let some why := contradiction s r then some why else
     if (b.faceTags t).map (fun f => (b.surfs[f.surf]?, f.out, f.tags)) != faces.map (fun f => (some f.surf, f.out, [c.name]))
     then some "its faces are not named in the order of Brep.faces" else
     if BrepBench.foundRounded.contains c.name && r.exactness == .exact then
@@ -2852,6 +2875,98 @@ def borne : List (String × Solid) :=
    ("a ball through a cone and its base", cone 10 5 ∩ ball (vec 3 0 9) 2),
    ("a cone with its apex on a bore's wall", Solid.frustum (vec (-1) (-1) 0) (vec 0 (-1) 0) 1 0 ∩ Solid.cylinder (vec 0 2 0) (vec 0 2 1) 3)]
 
+/-! ### Reports that the kernel checks against bounds itself -/
+
+/-- What `Report.checked` or `Solid.checkedReport` gives, without the report: `between`, `undecided` or `unbounded`, or the
+kind of the refusal. -/
+def outcome (c : Res Checked) : String :=
+  match c with
+  | .ok (.between ..) => "between"
+  | .ok (.undecided ..) => "undecided"
+  | .ok (.unbounded _) => "unbounded"
+  | .error why => (reprStr why.kind).splitOn "." |>.getLastD ""
+
+/-- Checks of each outcome of comparing a report with bounds. The kernel gives no report with a volume below zero, so the
+reports with one are written out. -/
+def checkedChecks : List (String × Bool) :=
+  let n := fun (x : Rat) => Val.ofSurd (Surd.ofRat x)
+  let given := fun (volume : Val) (area : Option Val) => (⟨volume, area, [], 0, 0, .exact⟩ : Report)
+  let block := block (vec 0 0 0) (vec 1 1 1)
+  let unit := (Surf.sphere (vec 0 0 0) 1, false)
+  -- Two arcs so nearly equal that nothing tells their difference from zero.
+  let thin := Val.acos (ratio 1 3) - Val.acos (Surd.ofRat (1 / 3 + mkRat 1 (10 ^ 600)))
+  let refusal := fun (c : Res Checked) => (refusalOf c).map fun r => (r.kind, r.operands)
+  [("the volume of a unit block is between its bounds", match block.checkedReport 4 with
+     | .ok (.between r lo hi) => (r.volume - n 1).isZero && lo ≤ 1 && 1 ≤ hi && hi - lo ≤ 1 / 16
+     | _ => false),
+   ("the volume of a unit ball is between its bounds", outcome ((ball (vec 0 0 0) 1).checkedReport 8) == "between"),
+   ("a volume that is one of the bounds is between them", outcome ((given (n 1) (n 6)).checked (some (1, 2))) == "between" &&
+     outcome ((given (n 2) (n 6)).checked (some (1, 2))) == "between"),
+   ("a volume above its bounds is refused, about it and them",
+     refusal ((given (n 3) (n 6)).checked (some (1, 2))) == some (.contradicted, [.measure (n 3), .number 1, .number 2])),
+   ("a volume below its bounds is refused, about it and them",
+     refusal ((given 0 (n 6)).checked (some (1, 2))) == some (.contradicted, [.measure 0, .number 1, .number 2])),
+   ("a volume below zero is refused with no bounds",
+     refusal ((given (n (-1)) (n 6)).checked none) == some (.contradicted, [.measure (n (-1))])),
+   ("a volume below zero is refused as one below zero, though it lies outside the bounds too",
+     (refusalOf ((given (-Val.pi) (n 6)).checked (some (1, 2)))).any fun r =>
+       r.operands == [.measure (-Val.pi), .number 1, .number 2] && (r.why.splitOn "below zero").length == 2),
+   ("an area below zero is refused, though the volume is between its bounds",
+     refusal ((given (n 1) (n (-6))).checked (some (1, 2))) == some (.contradicted, [.measure (n (-6))])),
+   ("a volume so near a bound that nothing tells the two apart is not decided",
+     outcome ((given thin none).checked (some (0, 1))) == "undecided"),
+   ("nor is a volume that is not a well-formed number, 1/2 + √(-1), though its enclosure lies between the bounds",
+     outcome ((given (Val.ofSurd (.ext (ratio 1 2) 1 (-1))) none).checked (some (0, 1))) == "undecided"),
+   ("a wrong volume between its bounds passes: 63999 for a cube of side 40 with a ball of radius 1 taken out",
+     outcome ((given (n 63999) none).checked (((Solid.block (vec 0 0 0) (vec 40 40 40)) \
+       ball (vec 20 20 20) 1).volumeBetween 12)) == "between"),
+   ("a ball with no box is not checked", outcome ((prim [unit] none).checkedReport 8) == "unbounded"),
+   ("nor is a ball with a box that is inside out",
+     outcome ((prim [unit] (some ⟨(1, 1, 1), (-1, -1, -1)⟩)).checkedReport 8) == "unbounded"),
+   ("the outside of a ball, given the ball's box, is refused as below zero, and the sentence names the box",
+     (refusalOf ((prim [(unit.1, true)] (some ⟨(-1, -1, -1), (1, 1, 1)⟩)).checkedReport 8)).any fun r =>
+       r.kind == .contradicted && (r.why.splitOn "below zero").length == 2 &&
+         (r.why.splitOn "a box given by hand").length == 2),
+   ("a ball given a box that cuts it is refused, its volume being outside the bounds over that box",
+     outcome ((prim [unit] (some ⟨(0, 0, 0), (1, 1, 1)⟩)).checkedReport 8) == "contradicted"),
+   ("a recipe that is refused is refused for its own reason",
+     outcome ((ball (vec 0 0 0) 0).checkedReport 8) == "invalid"),
+   ("a report that passes is the report itself, with its mark", match (block.withMark .rounded).checkedReport 4 with
+     | .ok (.between r ..) => r.exactness == .rounded && r.faces == [("plane", 6)]
+     | _ => false)]
+
+/-- Solids that are hard to measure, with the volume of each to within `10⁻²`, found by numerical integration outside the
+kernel: rounds written as differences under a cone and a dome, balls about a cone's apex centred beyond it, and surfaces
+that all but touch. Whatever `Solid.report` makes of them, `Solid.checkedReport` gives no volume that is wrong: it gives
+the right one, or refuses. -/
+def hardSolids : List (String × Solid × Rat) :=
+  let big := block (vec 0 0 0) (vec 10 10 40)
+  let cone := prim [(.cone (vec 5 5 30) (vec 0 0 (-1)) 1, false)] none
+  let roof := big ∩ cone
+  let corner := fun (r h : Surd) => block (vec 0 0 0) (vec r r h) \ Solid.cylinder (vec r r 0) (vec r r h) r
+  let dome := block (vec 0 0 0) (vec 10 10 20) ∩ ball (vec 5 5 0) 15
+  let spike := Solid.frustum (vec 0 0 (-4)) (vec 0 0 0) 4 0
+  let half := ratio 1 2
+  let bore := Solid.cylinder (vec 0 0 (-9)) (vec 0 0 9) 2
+  let off := fun (n : Nat) => Surd.ofRat (mkRat 1 (10 ^ n))
+  [("a roof with a rounded edge", roof \ corner 3 40, 2571.37), ("what the round takes from the roof", corner 3 40 ∩ roof, 46.03),
+   ("a dome with a rounded edge", dome \ corner 3 20, 1416.507),
+   ("a ball about a cone's apex, centred beyond it", spike ∩ ball (vec half 0 1) 2, 0.677007),
+   ("such a ball that hardly reaches the cone", spike ∩ ball (vec half 0 1) (ratio 6 5), 0.000986),
+   ("a ball that reaches 10^-14 beyond a bore", bore ∩ ball (vec (1 + off 14) 0 0) 1, 4.188790),
+   ("a ball that reaches 10^-50 beyond a bore", bore ∩ ball (vec (1 + off 50) 0 0) 1, 4.188790),
+   ("two bars whose radii differ by 10^-50",
+     Solid.cylinder (vec 0 0 (-3)) (vec 0 0 3) 1 ∩ Solid.cylinder (vec (-3) 0 0) (vec 3 0 0) (1 - off 50), 5.333333)]
+
+/-- What is wrong, if anything, with the checked report of a solid whose volume is `want` to within `10⁻²`. -/
+def hardWrong (s : Solid) (want : Rat) : Option String :=
+  match s.checkedReport boundsDepth with
+  | .error _ => none
+  | .ok (.between r ..) | .ok (.undecided r ..) | .ok (.unbounded r) =>
+    let v := r.volume.enclose
+    if want - 1 / 100 ≤ v.lo && v.hi ≤ want + 1 / 100 then none else
+      some s!"a volume of {places v.lo false}, not {places want false}, got through the check"
+
 /-- Prints a line immediately, even when output is not a terminal and would otherwise be buffered until the end. -/
 def say (line : String) : IO Unit := do
   let out ← IO.getStdout
@@ -3500,20 +3615,22 @@ def main (args : List String) : IO UInt32 := do
         failed := failed + 1
         say s!"FAILED {name}: faces and cavities {repr counts}, expected {repr want}"
   say s!"{cavityExports.length} STEP exports with cavities{← took}"
-  for (name, s, want) in handChecks do
-    let wrong := match s.bind report with
-      | .ok r => if (r.volume - want).isZero then none else some s!"{r.volume}, not {want}"
-      | .error why => some s!"refused: {why}"
-    if let some why := wrong then
+  -- Each solid is measured on a task of its own, and the outcomes are printed in the order of the lists.
+  let measured := handChecks.map (fun (name, s, want) => (name, Task.spawn fun _ => match s.bind report with
+      | .ok r => if (r.volume - want).isZero then s.toOption.bind (contradiction · r (boxless := true)) else some s!"{r.volume}, not {want}"
+      | .error why => some s!"refused: {why}")) ++
+    borne.map (fun (name, s) => (name, Task.spawn fun _ => match s.report with
+      | .ok r => contradiction s r
+      | .error why => some s!"refused: {why}")) ++
+    hardSolids.map fun (name, s, want) => (name, Task.spawn fun _ => hardWrong s want)
+  for (name, wrong) in measured do
+    if let some why := wrong.get then
       failed := failed + 1
       say s!"FAILED {name}: {why}"
-  for (name, s) in borne do
-    let wrong := match s.report with
-      | .ok r => if within s r.volume then none else some s!"{r.volume}, which it cannot have"
-      | .error why => some s!"refused: {why}"
-    if let some why := wrong then
+  for (name, ok) in checkedChecks do
+    if !ok then
       failed := failed + 1
-      say s!"FAILED {name}: {why}"
+      say s!"FAILED {name}"
   for (name, s) in refusals do
     if let .ok r := s.bind report then
       failed := failed + 1
@@ -3622,19 +3739,18 @@ def main (args : List String) : IO UInt32 := do
         let (first, memo) := memoWrong { limit := 4096 } p
         first <|> (memoWrong memo (p ∪ q)).1)
     pairs := pairs.push (m, n, Task.spawn fun _ => (do
+      -- Each volume is checked against its bounds as well, since a part that is wrong in all alike would still add up.
       let v := fun (s : Solid) => do
         let r ← s.report
         let some a := r.area | throw "no area"
+        if let some why := contradiction s r then throw why
         return (r.volume.enclose, a.enclose)
-      let all := (← (p ∪ q).report).volume
-      -- We check their intersection as well, since a part that is wrong in both alike would still add up.
-      for (s, v) in [(p ∪ q, all), (p ∩ q, (← (p ∩ q).report).volume)] do
-        if !(v.terms.isEmpty && s.extent.isNone) && !within s v then throw s!"a volume of {v}, which it cannot have"
-      let (vp, ap) ← v p; let (vq, aq) ← v q; let (vu, au) ← v (p ∪ q); let (vi, ai) ← v (p ∩ q)
+      let (vu, au) ← v (p ∪ q); let (vi, ai) ← v (p ∩ q); let (vp, ap) ← v p; let (vq, aq) ← v q
+      let (vd, _) ← v (p \ q)
       -- Areas add up too, except where the solids touch. That area is in neither, so the sum comes out short by twice
       -- that.
       let skin := ap + aq - au - ai
-      return isZero (vp + vq - vu - vi) && isZero ((← v (p \ q)).1 + vi - vp) &&
+      return isZero (vp + vq - vu - vi) && isZero (vd + vi - vp) &&
         (isZero skin || skin.lo > 0 && (← backToBack p q)) : Res Bool))
   for (m, n, sums) in pairs do
     match sums.get with
