@@ -3574,6 +3574,8 @@ def known : List String := [
   "a crossing that is not alike on two sides is not measured",
   "a crossing cut short at a corner that no roots say is not measured",
   "a crossing cut short on a bore through a ball's middle is not measured",
+  -- Two solids whose boxes only touch are refused so too.
+  "meet in a place too small beside the whole solid to tell where they cross",
   "a loop is open"]  -- https://github.com/netrondev/leancad/issues/2
 
 /-- `backToBack p q` is `true` when the two solids may touch back to back, that is, when a face of each lies on the
