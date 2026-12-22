@@ -954,6 +954,22 @@ def saddleCutChecks : List (String × Bool) :=
      check (.ok s) (2 * piece) 2 && (s.step "saddle").toOption.any fun t => (t.splitOn "CLOSED_SHELL(").length == 3),
    ("the ruled area formula refuses a hyperbola", refused)]
 
+/-- A block whose edge `x = z = 10` is cut off by a strip too narrow for a ball of radius 2, the strip and the block
+each with its tag, and beside the strip a rod that touches neither. -/
+def narrowed : Solid :=
+  ((b 0 0 0 10 10 10).tagged "block" ∩ (halfSpace (at_ 1 0 1) 19).tagged "strip") ∪
+    block (vec (ratio 49 5) 2 (ratio 49 5)) (vec 10 6 10)
+
+/-- A radius of 2 for the two long edges of the strip of `narrowed`. -/
+def stripRounds (p : P3) : Option Surd :=
+  if (p.x == 9 && p.z == 10) || (p.x == 10 && p.z == 9) then some 2 else none
+
+/-- What lies between the planes `4 x + w z = right` and `-4 x + w z = left`, below `z = top` and above `z = -foot`, for `y`
+up to `back` and from `-front`. -/
+def wedged (right left w top foot back front : Surd) : Solid :=
+  prim [(.plane (vec 4 0 w) right, false), (.plane (vec (-4) 0 w) left, false), (.plane (vec 0 0 1) top, false),
+    (.plane (vec 0 0 (-1)) foot, false), (.plane (vec 0 1 0) back, false), (.plane (vec 0 (-1) 0) front, false)] none
+
 /-- Volumes worked out by hand. -/
 def handChecks : List (String × Res Solid × Val) :=
   let leaning : Solid := prim [(.cyl (vec 0 0 0) (vec 0 0 1) 9, false), (.plane (vec (-1) 0 (-1)) 10, false), (.plane (vec (-1) 0 1) 0, false)]
@@ -1087,6 +1103,26 @@ def handChecks : List (String × Res Solid × Val) :=
          fun (n, d) => (Surf.plane n d, false)) (some ⟨(0, 0, 0), (10, 10, 10)⟩)).sharply 1 fun _ => false, n 1728),
    ("a cone that widens", .ok (frustum (at_ 0 0 0) (at_ 0 0 3) 1 2), n 7 * π),
    ("a cone that does neither", .ok (frustum (at_ 0 0 0) (at_ 0 0 3) 2 2), n 12 * π),
+   -- The two discs, about (1, 1) and (2, 2) in a section 4 wide, cross above the face between them.
+   ("two edges of a face rounded by radii that together are wider than it",
+     (b 0 0 0 4 6 4).rounded fun p => if p.z == 4 && p.x == 4 then some 3 else if p.z == 4 && p.x == 0 then some 2 else none,
+     n 33 - Val.ofSurd (ratio 3 2 * root 23) + n 27 * Val.acos (ratio 7 12 - ratio 1 12 * root 23) +
+       n 12 * Val.acos (ratio (-3) 8 + ratio 1 8 * root 23)),
+   -- What is left of the cube of side 6 at the corner is an eighth of a ball, and three rods of a quarter disc, 4 long.
+   ("the three edges at a cube's corner, rounded by more than half of each",
+     (b 0 0 0 10 10 10).rounded fun p => if [p.x == 10, p.y == 10, p.z == 10].count true == 2 then some 6 else none,
+     n 352 + n 144 * π),
+   -- The strip x + z = 19 has no room for the ball, which rolls from the top onto the side. The rod beyond the strip
+   -- touches nothing.
+   ("a round across a narrow strip, with a rod beside the strip",
+     narrowed.rounded stripRounds, n 960 + n 10 * π + n (4 / 25)),
+   -- The sides of the slot, run on below its floor, meet under the block.
+   ("a round across the floor of a slot, near the foot of the block",
+     (b 0 0 1 20 10 8 \ wedged 40 (-40) (-1) 9 (-2) 11 1).rounded fun p => if p.z == 2 && p.y == 5 then some 2 else none,
+     n 1400 - n 20 * π + n 20 * Val.acos (ratio 15 17)),
+   ("a round across the top of a ridge, under a slab",
+     (wedged 48 (-32) 1 6 0 10 0 ∪ b 0 0 7 20 10 12).rounded fun p => if p.z == 6 && p.y == 5 then some 2 else none,
+     n 1000 + n 20 * π - n 20 * Val.acos (ratio 15 17)),
    ("an outline that repeats a point, drawn up", .ok (extrude [(0, 0), (1, 0), (0, 1), (0, 0)] 0 1), n (1 / 2)),
    ("an outline that repeats a point, turned", .ok (revolve [(1, 0), (2, 0), (2, 0), (2, 1), (1, 1)]), n 3 * π),
    -- The ball is wider than the step's front is high, so it rides the step's foot: it touches the top √3 back from the
@@ -1626,13 +1662,11 @@ def refusals : List (String × Res Solid) :=
           if !n.z.isZero || x == 0 || x == 50 || (x == 40 && n.x.isZero) then .ok (some s)
           else .ok (some (.plane n ((if x == 10 then 9 else x + 1) * (n.x + n.y))))
         | _ => .ok (some s)),
-   -- `filleted` rolls the ball on past the face's end. `rounded` does not, and would give 620 - 40 π for the first.
+   -- `filleted` rolls the ball on past the face's end. `rounded` does not, and the first would come out as 620 - 40 π.
    ("a wall's foot, rounded by radii of its edges wider than the wall is high",
      (b (-10) (-2) 0 10 0 10 ∪ b (-2) 0 0 0 3 10).rounded fun p => if p.x == 0 && p.y == 0 then some 4 else none),
    ("a step's edge, rounded by radii of its edges wider than its front",
      (b 0 0 0 20 5 10 ∪ b 0 5 0 10 6 10).rounded fun p => if p.x == 10 && p.y == 6 then some 2 else none),
-   ("two edges of a narrow face, rounded by radii that together are wider than it",
-     (b 0 0 0 4 6 4).rounded fun p => if p.z == 4 && p.x == 4 then some 3 else if p.z == 4 && p.x == 0 then some 2 else none),
    ("a block's edges all rounded wider than half of it", filleted (b 0 0 0 10 10 10) (fun _ => true) 6),
    ("a round of a radius below nothing", filleted (b 0 0 0 10 10 10) (fun _ => true) (-1)),
    ("an edge cut back past its face's other end", bevelled (b 0 0 0 4 10 10) (fun p => p.x == 0 && p.z == 10) (fun _ => false) (.two 6 6)),
@@ -1695,6 +1729,14 @@ def reasons : List (String × Res Solid × String) :=
      "a block whose corners are in the other order along z, from 5 down to 2"),
    ("a block less one with its corners in the other order", .ok (b 0 0 0 4 4 4 \ b 3 3 3 1 1 1),
      "a block whose corners are in the other order along x, from 3 down to 1"),
+   ("a round across a narrow face that is curved",
+     (narrowed ∪ (cylinder (vec 8 0 8) (vec 8 10 8) (root 5) ∩ b 0 0 0 10 10 10)).rounded stripRounds, "which is curved"),
+   ("a round across a narrow face in two strips, with a groove between them",
+     (narrowed \ prim [(.plane (vec 1 0 (-1)) (ratio 1 5), false), (.plane (vec (-1) 0 1) (ratio 1 5), false),
+       (.plane (vec (-1) 0 (-1)) (-18), false)] none).rounded stripRounds, "which does not run from one edge to the other"),
+   ("a round across a narrow face with a notch in one of its edges",
+     (narrowed \ block (vec (ratio 47 5) (-1) 0) (vec 11 3 (ratio 48 5))).rounded stripRounds,
+     "whose two edges do not start and stop together"),
    -- Where they cross, one of the points along the crossing is on no fibre of the cone.
    ("a cone and an elliptic cylinder that cross in a curve lost on the way",
      .ok (frustum (vec 0 0 (-3)) (vec 1 1 3) 1 2 ∪ ellipticCylinder 1 2 (-1) 1), "is lost on the way along it"),
@@ -1864,6 +1906,14 @@ def kindChecks : List (String × Bool) :=
    ("a block with its corners in the other order is not a solid, and the refusal is about the corners",
      (refusal (.ok (b 1 1 1 0 0 0))).map (fun r => (r.kind, r.operands)) ==
        some (.invalid, [.point (at_ 1 1 1), .point (at_ 0 0 0)])),
+   -- The strip's own tag is not on it, though the strip is a face of both edges.
+   ("a round across a narrow strip carries the tags of the faces that it runs between",
+     (narrowed.rounded stripRounds).toOption.any fun s =>
+       (s.surfTags.filter fun (f, _) => f matches .cyl ..).map (·.2) == [["block"]]),
+   -- Worked out by integrating the section over the height. The two rounds meet at a corner of the top alone.
+   ("an upright edge rounded by 1 beside an edge of the top rounded by 6",
+     ((b 0 0 0 20 20 10).rounded fun p => if p.x == 20 && p.y == 20 then some 1 else if p.x == 20 && p.z == 10 then some 6 else
+       none).toOption.any fun s => (s.report.toOption.bind (·.volume.decimal? 12)) == some "3844.315421479549"),
    ("a round of a radius below nothing is not a solid, and the refusal is about its radius",
      (refusalOf (filleted (block (vec 0 0 0) (vec 10 10 10)) (fun _ => true) (-1))).map (fun r => (r.kind, r.numbers)) ==
        some (.invalid, [-1])),

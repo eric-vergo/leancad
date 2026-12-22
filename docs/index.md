@@ -818,6 +818,9 @@ The kernel refuses:
   such a surface as `unsupported` unless it can exclude it from the boundary in each region where it can matter.
 * A block whose corners are in the other order along an axis: `block lo hi` takes the corner with the least coordinates
   first. The refusal is `invalid`, names the axis and is about the two corners.
+* A round by `rounded` across a face with no room for its ball, where that face is curved or has a gap in it, where one
+  of its two edges starts or stops without the other, or along an ellipse. The refusal is `unsupported`. Across a flat
+  face the ball rolls from the face on one side to the face on the other, and nothing past the narrow face changes.
 * A hull of points that span no solid: fewer than four points, or points all in one plane (`solidly`). `slidHull`
   refuses the points and the points moved when together they span no solid, as when the points lie on one line, or in
   one plane that the move is parallel to; `loft` refuses sections that together span no solid, such as two in one
