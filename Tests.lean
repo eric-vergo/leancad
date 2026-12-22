@@ -2645,6 +2645,20 @@ where
       2 * (Val.pi * Val.ofSurd (ratio 1 2) - Val.acos (z / 2))
     to hi - to lo
 
+/-- The STEP file of a solid with a face in several parts has a face for each, with its holes in it, or is refused. -/
+def partFileChecks : List (String × Bool) :=
+  let half := halfSpace (vec 1 0 0) 0
+  let bar := fun (lo hi : Surd) => Solid.cylinder (vec 0 0 lo) (vec 0 0 hi) 1
+  let oval := fun (lo hi : Surd) => ellipticCylinder 1 2 lo hi
+  let waist := fun (lo hi : Surd) => quadric 1 0 1 lo hi
+  let through := block (vec (-9) (ratio (-1) 2) (ratio 1 4)) (vec 9 (ratio 1 2) (ratio 3 4))
+  let faces := fun (s : Solid) => (s.step "parts").toOption.map fun text => (text.splitOn "ADVANCED_FACE(").length - 1
+  [("a bar and half a bar over it", faces (bar 0 1 ∪ (bar 2 3 ∩ half)) == some 7),
+   ("a hyperboloid and half of one", faces (waist 0 1 ∪ (waist 2 3 ∩ half)) == some 7),
+   ("half a bar with a hole through it", faces ((bar 0 1 ∩ half) \ through) == some 8),
+   ("half an elliptic bar with a hole through it", faces ((oval 0 1 ∩ half) \ through) == some 8),
+   ("an elliptic bar and half of one", (refusalOf ((oval 0 1 ∪ (oval 2 3 ∩ half)).step "parts")).any (·.kind == .unsupported))]
+
 /-- Solids inside a cone given by its foot, on both sides of its apex: the volume, the area and how many parts the
 cone's face has. A round cone of slope 1/2 and height 2 has the area `√5 π` round its side. -/
 def apexChecks : List (String × Solid × Val × Val × Int) :=
@@ -2857,7 +2871,7 @@ def main (args : List String) : IO UInt32 := do
     if !ok then
       failed := failed + 1
       say s!"FAILED a cone given by its foot, {name}"
-  for (name, ok) in closedChecks do
+  for (name, ok) in partFileChecks.map (fun (name, ok) => (s!"the STEP file of {name}", ok)) ++ closedChecks do
     if !ok then
       failed := failed + 1
       say s!"FAILED {name}"
