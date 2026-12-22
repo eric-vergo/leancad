@@ -996,6 +996,29 @@ def shared (surfs : List Surf) (l : List Found) : Res (List Found) := do
     refuse .tooClose "surfaces that share a curve too closely to tell which of them hold it" ([surfs[k.2.1]?, surfs[k.2.2]?].filterMap (·.map .surf))
   return (still.map fun ((g, l, reach), k) => (g, l, reach ++ (k.map (more · reach)).getD [])) ++ again.flatten
 
+/-- An end of an edge: where it is, the direction in which the edge leaves it, and the edge's faces. -/
+abbrev Tip := P3 × Box × P3 × List Use
+
+/-- `pinches surfs tips e` is the points within the edge `e` at which one of its faces is pinched, as another edge of that
+face ends there and comes from the side of `e` on which the face lies. That face may be in two parts there, which have only
+the point in common, so it is a vertex. An edge that comes from the other side belongs to a body that touches `e` from
+outside, and one that comes along `e` is not told from it. A single point does not divide the face within a whole circle. -/
+def pinches (surfs : List Surf) (tips : List Tip) (e : Edge) : List P3 :=
+  let isOf := fun (u v : Use) => u.surf == v.surf && u.out == v.out
+  let reach := match e.curve, e.ends with
+    | .line .., some (a, b) => some ((Box.point (e.curve.point a)).join (Box.point (e.curve.point b)))
+    | _, _ => none
+  let on := e.uses.filterMap (surfs[·.surf]?)
+  let l := tips.filterMap fun (p, b, d, uses) => do
+    let shared := e.uses.filter fun u => uses.any (isOf u)
+    if shared.isEmpty || !reach.all (fun r => (r.meet b).isSome) || on.any (fun s => (s.sideIv b.ivs).isSome) then none
+    let x ← e.curve.at? p
+    let way := e.curve.way x
+    -- Seen from outside, a face lies to the left of its edges.
+    if shared.any fun u => (surfs[u.surf]?).any fun s => (((s.grad p).cross way).dot d).sign == (if u.out == u.fwd then 1 else -1) then some p else none
+  let l := l.eraseDups
+  if e.ends.isNone && l.length < 2 then [] else l
+
 /-- `assemble tab rule met` is the boundary of the recipe over the surfaces of the table `tab` that `rule` gives, where
 `met` is what `curvesOf` gives for each of the table's `pairs`, in order. -/
 def assemble (tab : Table) (rule : Rule) (met : List (List (Curve × List Surf × List Place) × Bool)) : Res Brep := do
@@ -1016,8 +1039,11 @@ def assemble (tab : Table) (rule : Rule) (met : List (List (Curve × List Surf �
   -- bodies, or to one body that touches itself there, and we split it.
   let many := (edges.filter (·.uses.length > 2)).flatMap fun f =>
     ((f.ends.map fun (a, b) => [f.curve.point a, f.curve.point b]).getD []).map (·, f.uses)
-  let edges := if many.isEmpty then edges else edges.flatMap fun e =>
-    cutAt e ((many.filter fun (_, l) => l.any fun u => e.uses.any fun v => u.surf == v.surf && u.out == v.out).map (·.1))
+  -- Where a face is pinched at such an end, the edge there has a vertex too.
+  let tips := edges.flatMap fun f => ((f.ends.map fun (a, b) => [(a, f.curve.way a), (b, -(f.curve.way b))]).getD []).map fun (x, d) =>
+    let p := f.curve.point x; (p, Box.point p, d, f.uses)
+  let edges := edges.flatMap fun e => cutAt e (pinches surfs tips e ++
+    (many.filter fun (_, l) => l.any fun u => e.uses.any fun v => u.surf == v.surf && u.out == v.out).map (·.1))
   -- An edge where more than two faces meet becomes one edge per pair of them.
   let edges := edges.flatMap fun e => (byTwos e.uses).map fun l => { e with uses := l }
   let edges := if many.isEmpty then edges else healed edges.length edges

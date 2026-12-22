@@ -2919,6 +2919,42 @@ def poleChecks : List (String × Bool) :=
       return -(mkRat 1 (10 ^ 12)) < d.lo && d.hi < mkRat 1 (10 ^ 12) && c.edges == a.edges + b.edges && (kind == "oblique cone" || c.vertices == a.vertices + b.vertices) &&
         c.faces.lookup kind == some ((a.faces.lookup kind).getD 0 + (b.faces.lookup kind).getD 0)) : Res Bool).toOption == some true)
 
+/-- Solids with a face that is pinched to a point where a corner stands on its edge, in both orders: how many faces of each
+kind, edges and vertices, and how many faces the STEP file has. A corner that divides a face makes it two, and one that
+only touches the edge from outside leaves the edge whole. -/
+def pinchChecks : List (String × Bool) :=
+  let table := block (vec (-2) 0 0) (vec 2 2 2)
+  let on := fun (y : Surd) => block (vec (-2) y 2) (vec 2 2 3)
+  let wedge := on 0 ∩ halfSpace (vec 2 (-1) 0) 0 ∩ halfSpace (vec (-2) (-1) 0) 0
+  let second := on 0 ∩ halfSpace (vec 4 (-1) 0) 4 ∩ halfSpace (vec (-4) (-1) 0) (-4)
+  let outside := block (vec (-2) (-2) 0) (vec 2 0 2) ∩ halfSpace (vec 2 1 0) 0 ∩ halfSpace (vec (-2) 1 0) 0
+  let pocket := halfSpace (vec 2 (-1) (-1)) (-2) ∩ halfSpace (vec (-2) (-1) (-1)) (-2) ∩ halfSpace (vec 0 1 (-1)) (ratio (-1) 2) ∩ halfSpace (vec 0 0 (-1)) (-1)
+  let bar := cylinder (vec 0 0 0) (vec 0 0 2) 2
+  let (up, down) := (halfSpace (vec (-1) 1 0) 2, halfSpace (vec (-1) (-1) 0) 2)
+  let half := ball (vec 0 0 0) 3 ∩ halfSpace (vec 0 (-1) 0) 0
+  let bowl := fun (lo hi : Surd) (n m : P3) => quadric 0 1 0 0 4 ∩ halfSpace n 0 ∩ halfSpace m 0 ∩ block (vec (-4) (-4) lo) (vec 4 4 hi)
+  let bowls := bowl 0 (ratio 1 2) (vec (-1) 0 0) (vec 0 1 0) ∪ bowl (ratio 1 2) 1 (vec (-1) 0 0) (vec 0 1 0) ∪
+    bowl (ratio 1 2) 1 (vec 1 0 0) (vec (-4) (-3) 0) ∪ bowl 0 (ratio 1 2) (vec 3 (-4) 0) (vec (-1) 0 0)
+  let rows : List (String × Solid × Solid × List (String × Int) × Nat × Nat) := [
+    ("a wedge whose tip is on a block's edge", table, wedge, [("plane", 10)], 22, 14),
+    ("two wedges on a block", table ∪ second, wedge, [("plane", 13)], 29, 18),
+    ("a prism in the middle of a block, a corner on its edge", table, wedge ∩ halfSpace (vec 0 1 0) 1, [("plane", 10)], 22, 14),
+    ("a prism beside a block, a corner at its edge", table, outside, [("plane", 11)], 21, 14),
+    ("a square on a disc, its corners on the rim", bar, on (-2) ∩ up ∩ down ∩ halfSpace (vec 1 1 0) 2 ∩ halfSpace (vec 1 (-1) 0) 2,
+      [("plane", 10), ("cylinder", 1)], 17, 8),
+    ("a triangle on a disc, a corner on the rim", bar, on (-2) ∩ up ∩ down ∩ halfSpace (vec 1 0 0) (-1), [("plane", 6), ("cylinder", 1)], 11, 6),
+    ("a wedge on a half ball", half ∩ halfSpace (vec 0 0 1) 0, half ∩ halfSpace (vec 2 (-1) 0) 0 ∩ halfSpace (vec (-2) (-1) 0) 0 ∩ halfSpace (vec 0 0 (-1)) 0,
+      [("plane", 5), ("sphere", 1)], 10, 6)]
+  let counts := fun (s : Solid) (faces : List (String × Int)) (edges vertices : Nat) => s.report.toOption.any fun r =>
+    r.exactness == .exact && faces.all (fun (kind, n) => r.faces.lookup kind == some n) && r.edges == edges && r.vertices == vertices
+  let file := (table ∪ wedge).step "pinched"
+  (rows.flatMap fun (name, s, t, faces, edges, vertices) =>
+    [(name, counts (s ∪ t) faces edges vertices), (name ++ ", the other first", counts (t ∪ s) faces edges vertices)]) ++
+    [("a pocket with a corner of its rim on a block's edge", counts (table \ pocket) [("plane", 9)] 19 12),
+     ("two hollows from a paraboloid that touch at its lowest point",
+       (block (vec (-4) (-4) (-4)) (vec 4 4 5) \ bowls).report.toOption.any fun r => r.faces.lookup "quadric" == some 3),
+     ("the STEP file of a wedge on a block", file.toOption.any fun text => (text.splitOn "ADVANCED_FACE(").length == 11)]
+
 /-- A boundary with an edge taken from it is refused, and not measured without it. -/
 def lostChecks : List (String × Bool) :=
   let bar := Solid.cylinder (vec 0 0 0) (vec 0 0 2) 1
@@ -3095,7 +3131,7 @@ def main (args : List String) : IO UInt32 := do
     if let some why := wrong.get then
       failed := failed + 1
       say s!"FAILED {name}: {why}"
-  let others := poleChecks ++ sectorChecks ++ cornerCuspChecks ++ ringChecks ++ windowChecks ++ lensChecks ++ lostChecks ++ twiceChecks
+  let others := pinchChecks ++ poleChecks ++ sectorChecks ++ cornerCuspChecks ++ ringChecks ++ windowChecks ++ lensChecks ++ lostChecks ++ twiceChecks
   for (name, ok) in others do
     if !ok then
       failed := failed + 1
