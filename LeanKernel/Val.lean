@@ -110,8 +110,8 @@ def closed (a : Val) : Bool := a.terms.all (·.1.swings.isEmpty)
 face that has shrunk almost to a point, is distinguished from zero only with more bits. If the enclosure still contains
 zero, it does not decide the sign of `a`: `sign?` tells a zero apart from that.
 
-An integral is enclosed to `Iv.bits` at most (`Swing.within`), since the work grows quickly with the bits, so more are taken
-only where `a` has none. The enclosure holds `a` as it is, and what rests on it is refused. -/
+The work of an integral grows quickly with the bits, so more than `Iv.bits` are taken only where `a` has none. The
+enclosure holds `a` as it is, and what rests on it is refused. -/
 def enclose (a : Val) : Iv :=
   let x := a.encloseTo Iv.bits
   if a.terms.isEmpty || !x.hasZero || !a.closed then x else
@@ -121,12 +121,13 @@ def enclose (a : Val) : Iv :=
 
 /-- `a.decimal? n` is `a` as a decimal with `n` places, within one unit in the last. Where the current bits don't
 determine the places, we use more bits, since a decimal place is less than four bits. It is `none` where eight times as
-many still don't determine them, where `enclose` does not and `a` has an integral, and where `a` is not
-well formed (`fits`), since the enclosure of such a measure need not hold it. -/
+many still don't determine them, or twice as many where `a` has an integral, whose work grows quickly with the bits. It is `none`
+too where the root of an integral nearly has a corner (`Swing.pinched`) and `enclose` does not determine them, and where `a` is
+not well formed (`fits`), since the enclosure of such a measure need not hold it. -/
 def decimal? (a : Val) (n : Nat) : Option String :=
   if !a.fits then none else
   (a.enclose.decimal? n).orElse fun _ =>
-    if !a.closed then none else
+    if !a.closed then if a.terms.any (·.1.swings.any (·.pinched)) then none else (a.encloseTo (2 * Iv.bits)).decimal? n else
     ([1, 2, 4, 8] : List Nat).findSome? fun k => (a.encloseTo (k * max Iv.bits (4 * n))).decimal? n
 
 /-- `times wide a b` composes the rotations `(cos a, sin a)` and `(cos b, sin b)` into `(cos (a + b), sin (a + b))`.

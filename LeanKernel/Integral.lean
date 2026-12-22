@@ -231,7 +231,7 @@ def pinched (x : Swing) : Bool :=
 /-- `x.within n` is the number of bits, at most `n`, to which the integral `x` is enclosed. The work grows with the bits, and
 without a practical end where the root is `pinched`. The enclosure is then wide, but it holds the integral, and a sign that it
 does not tell is refused. -/
-def within (x : Swing) (n : Nat) : Nat := min n (if x.pinched then 24 else Iv.bits)
+def within (x : Swing) (n : Nat) : Nat := min n (if x.pinched then 24 else 2 * Iv.bits)
 
 def toString (x : Swing) : String :=
   let w := match x.weight with | .one => "" | .cos => "cos θ·" | .square => "cos²θ·" | .over k => s!"1/(cos θ + {k})·"

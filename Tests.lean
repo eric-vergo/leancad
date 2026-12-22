@@ -3293,6 +3293,14 @@ def nearlyDoubleWrong (s : Solid) (volume : Rat) : Option String :=
     let v := r.volume.enclose
     if volume - 1 / 10000 ≤ v.lo && v.hi ≤ volume + 1 / 10000 then none else some s!"{r.volume}, not {Surd.float (Surd.ofRat volume)}"
 
+/-- Two crossed bars a thousand and a hundred thousand times larger than those of radii 1 and 1/2, whose volumes, integrals, are told
+to twenty places. -/
+def largeChecks : List (String × Bool) :=
+  [(1000 : Rat), 100000].map fun k => (s!"the volume of crossed bars {k} times larger, to twenty places",
+    let n := fun (x : Rat) => Surd.ofRat (k * x)
+    let s := Solid.cylinder (vec (n (-5)) 0 0) (vec (n 5) 0 0) (n 1) ∪ Solid.cylinder (vec 0 (n (-5)) 0) (vec 0 (n 5) 0) (n (1 / 2))
+    s.report.toOption.any fun r => (r.volume.decimal? 20).isSome)
+
 /-! ### Quadrics closed at both ends of their axis -/
 
 /-- Parts of the ball of radius 2, from the part `o lo hi` of it between two heights. -/
@@ -3773,7 +3781,7 @@ def main (args : List String) : IO UInt32 := do
     if !ok then
       failed := failed + 1
       say s!"FAILED a cone given by its foot, {name}"
-  for (name, ok) in partFileChecks.map (fun (name, ok) => (s!"the STEP file of {name}", ok)) ++ cuspChecks ++ ballCuspChecks ++ closedChecks do
+  for (name, ok) in partFileChecks.map (fun (name, ok) => (s!"the STEP file of {name}", ok)) ++ cuspChecks ++ ballCuspChecks ++ largeChecks ++ closedChecks do
     if !ok then
       failed := failed + 1
       say s!"FAILED {name}"
