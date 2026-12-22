@@ -1323,6 +1323,8 @@ def coneChecks : List (String × Bool) :=
   [("half a cone", cone ∩ half, 1), ("half a cone with a notch in its side", (cone ∩ half) \ notch, 1),
    ("half a cone's stump with a notch in its side", (stump ∩ half) \ notch, 1), ("a cone with a notch in its side", cone \ notch, 1),
    ("a cone in two by a slot", cone \ slot, 2), ("a cone in two by a slot, with a notch in one side", cuts cone [slot, notch], 2),
+   ("a cone in two levels, the upper one half", cone ∩ ((halfSpace (vec 0 0 1) 3 ∩ halfSpace (vec 0 0 (-1)) (-1)) ∪
+     (halfSpace (vec 0 0 1) 8 ∩ halfSpace (vec 0 0 (-1)) (-5) ∩ half)), 2),
    -- The bore cuts the cone's wall from above and below, and leaves it a piece on either side.
    ("what a cone and a bore across it share", Solid.frustum (vec 2 2 2) (vec 6 2 2) 2 0 ∩ Solid.cylinder (vec 1 0 2) (vec 1 5 2) 2, 2)].map
     fun (name, s, n) => (name, (s.report.toOption.bind (·.faces.lookup "cone")) == some n)
