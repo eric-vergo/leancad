@@ -57,7 +57,8 @@ counter-clockwise, and `ends` are the planes the solid lies between.
 The parts are those of the polygon through the loop's corners, or through its corners and the centres of its arcs. A
 side of that polygon can run through the segment or the sector of an arc, and then the two overlap. So there it is every
 point in an odd number of the parts and of the segments or sectors, as `within` takes an outline then. The polygon
-through the corners alone can cross itself there, so the triangles from one corner to each side stand for its parts. -/
+through the corners alone can cross itself there. Where it is not simple, or the parts do not make it up, the triangles
+from one corner to each side stand for them. -/
 def flatLoop (n : P3) (l : List Coedge) (ends : List (Surf × Bool)) (reach : P3) : Res Solid := do
   let box := fun (b : Box) => some (b.join (b.ivs |> fun v => ⟨((v.x + Iv.ofSurd reach.x).lo, (v.y + Iv.ofSurd reach.y).lo, (v.z + Iv.ofSurd reach.z).lo),
     ((v.x + Iv.ofSurd reach.x).hi, (v.y + Iv.ofSurd reach.y).hi, (v.z + Iv.ofSurd reach.z).hi)⟩))
@@ -168,7 +169,7 @@ def flatLoop (n : P3) (l : List Coedge) (ends : List (Surf × Bool)) (reach : P3
           if left hub a b = 0 then none else some (ccw [hub, a, b])
         | [] => []
       -- Through the corners alone the polygon can cross itself. Then parts that enclose as much need not make it up.
-      let l := (if viaHubs && whole then parts else fan).map over ++ arcs.map (·.2)
+      let l := (if whole && sound corners then parts else fan).map over ++ arcs.map (·.2)
       return odd l.length l
     match parts.map over ++ added with
     | [] => refuse .invalid "an outline of nothing"
