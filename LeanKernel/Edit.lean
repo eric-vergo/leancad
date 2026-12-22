@@ -1074,8 +1074,9 @@ change does. At a concave edge, or beside an end where the solid goes on, that i
 those that end it at the edge's ends comes nearer than the change reaches: what is filled would stand out of the solid
 there, or what is taken would go into another part of it. At another convex edge it is where the solid goes on above the
 face nearer than a round reaches, whose `ball` would run into it. A hole in the face does no harm, but what stands on
-the face is in the ball's way. -/
-def Corner.beds (c : Corner) (b : Brep) (ball : Bool) (l : List Bed) : Res Unit := do
+the face is in the ball's way. Where another edge has been worked first, the face ends at what was `made` there, and
+that is no hole. -/
+def Corner.beds (c : Corner) (b : Brep) (ball : Bool) (l : List Bed) (made : Surf → Bool := fun _ => false) : Res Unit := do
   if c.oval.isSome then return
   let (o, i, n) := c.frame
   let d := i.cross n
@@ -1193,7 +1194,7 @@ def Corner.beds (c : Corner) (b : Brep) (ball : Bool) (l : List Bed) : Res Unit 
           | _, _ => true
         -- A convex edge's round is cut off where a face ends and only air is beyond, as the solid is.
         if !near y && (!stands || (e.curve matches .line ..) && (w.dot (away y)).sign ≥ 0) then continue
-        if ← isHole e x.use then
+        if !(e.uses.any fun u => (b.surfs[u.surf]?).any made) && (← isHole e x.use) then
           if c.convex || !ball || !stands then continue
         narrow y
 where
@@ -1427,15 +1428,15 @@ def Corner.freeOf (c : Corner) (solid : Solid) (b : Brep) (o : P2) (r : Surd) : 
     | .torus q a R t, some _ =>
       if !(a.parallel n && n.parallel (q - p)) then untold else
         return (← onRound (R, (flat q).2) (t * t)) ++ (← onRound (-R, (flat q).2) (t * t))
-    | _, _ => untold
-  let across := Surf.plane d (d.dot p)
-  let corners ← b.edges.mapM fun e => do
-    if (e.curve.box?.map fun x => (x.meet around).isNone).getD false then return [] else
     | .cone q a k2, some _ =>
       if !(a.parallel n && n.parallel (q - p)) then untold else
         let k ← rootOf "a cone's slope" k2
         let m := flat q
         return [(k, 1), (-k, 1)].map fun v => add2 m v (dot2 (o.1 - m.1, o.2 - m.2) v / dot2 v v)
+    | _, _ => untold
+  let across := Surf.plane d (d.dot p)
+  let corners ← b.edges.mapM fun e => do
+    if (e.curve.box?.map fun x => (x.meet around).isNone).getD false then return [] else
     match e.curve.meets across with
     | .ok l => return (l.getD []).map fun t => flat (e.curve.point t)
     | .error _ => untold

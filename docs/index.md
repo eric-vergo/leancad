@@ -851,9 +851,15 @@ The kernel refuses:
   first. The refusal is `invalid`, names the axis and is about the two corners.
 * An outline drawn up (`extrude`, `extrudePath`), an elliptic cylinder or a quadric whose upper height is below its
   lower one. The refusal is `invalid` and about the two heights.
-* A round by `rounded` across a face with no room for its ball, where that face is curved or has a gap in it, where one
-  of its two edges starts or stops without the other, or along an ellipse. The refusal is `unsupported`. Across a flat
-  face the ball rolls from the face on one side to the face on the other, and nothing past the narrow face changes.
+* Rounds by `rounded` that need one place on a face, where nothing says what is to be there. Across a flat face with no
+  room for the ball between two edges alike, it rolls from the face on one side to the face on the other, and nothing
+  past the narrow face changes. Such rounds may meet at a corner of a rim. They are refused where the narrow face is
+  curved, has a groove along it or something standing on it, goes on past the ends of its edges to other rounded ones,
+  as where two ribs cross, or has a notch in one edge; and along an ellipse. A groove, a notch or a face that bulges out
+  would do no harm to the round, but the kernel does not tell these cases from those where it would. Refused too are a
+  ridge's round and a hollow's that overlap on a face, as on a step lower than the two radii, or at a corner where the
+  two edges meet; there `filleted`, first the one and then the other, rolls the second ball over the first round where it
+  can. The refusal is `unsupported`. A round wider than the hole whose floor it goes round is `invalid`.
 * A hull of points that span no solid: fewer than four points, or points all in one plane (`solidly`). `slidHull`
   refuses the points and the points moved when together they span no solid, as when the points lie on one line, or in
   one plane that the move is parallel to; `loft` refuses sections that together span no solid, such as two in one

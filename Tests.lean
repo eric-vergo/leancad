@@ -2023,6 +2023,102 @@ def refusals : List (String × Res Solid) :=
    ("an octant turned whole", octantOpen.spin (at_ 10 0 0) (at_ 0 0 1)),
    ("an octant turned a quarter", octantOpen.turn (at_ 10 0 0) (at_ 0 0 1) (1, 0) (0, 1))] ++ endlessBoxed
 
+/-! ### Rounds that need one place on a face -/
+
+/-- The cube of side 10 with its upper edges at `x = 10`, `y = 10`, `x = 0` and `y = 0` cut back by 1. -/
+def cutRim : Solid := [(at_ 1 0 1, 19), (at_ 0 1 1, 19), (at_ (-1) 0 1, 9), (at_ 0 (-1) 1, 9)].foldl
+  (fun s ((n, d) : P3 × Surd) => s ∩ halfSpace n d) (b 0 0 0 10 10 10)
+
+/-- A block with its upper rim cut back by 1. -/
+def chamferedRim : Res Solid := (b 0 0 0 20 12 10).bevelled (fun p => p.z == 10) (fun _ => false) (.two 1 1)
+
+/-- Two ribs 8 high and 1 wide at the top that cross, one along each axis. -/
+def crossedRibs : Solid := wedged 10 10 1 8 0 10 10 ∪
+  prim [(.plane (vec 0 4 1) 10, false), (.plane (vec 0 (-4) 1) 10, false), (.plane (vec 0 0 1) 8, false),
+    (.plane (vec 0 0 (-1)) 0, false), (.plane (vec 1 0 0) 10, false), (.plane (vec (-1) 0 0) 10, false)] none
+
+/-- A cube with a hollow of a quarter circle of radius 1 along an upper edge. -/
+def coved : Solid := b 0 0 0 10 10 10 \ cylinder (vec 10 (-1) 10) (vec 10 11 10) 1
+
+/-- The outline of a step 1 high. -/
+def lowStep : List (Surd × Surd) := [(0, 0), (10, 0), (10, 4), (5, 4), (5, 5), (0, 5)]
+
+/-- A step whose front rises from 1 high at `y = 0` to 3 at `y = 10`. -/
+def risingStep : Solid := b 0 0 0 10 10 4 ∪ (b 0 0 4 5 10 10 ∩ halfSpace (vec 0 (-1) 5) 25)
+
+/-- A post of radius 2 on a plate, `c` along the way to the plate's upper edge at `x = 10`. -/
+def postOn (c : Surd) : Solid := b (-10) (-10) 0 10 10 4 ∪ cylinder (vec c 0 4) (vec c 0 9) 2
+
+/-- A step's floor with a hole of radius 2 in it, about `x = c`. -/
+def holeBy (c : Surd) : Solid := (b 0 (-10) 0 20 10 4 ∪ b 0 (-10) 4 4 10 10) \ cylinder (vec c 0 (-1)) (vec c 0 5) 2
+
+/-- A block with a hole of radius 3 whose floor is at `z = 2`. -/
+def blindHole : Solid := b (-10) (-10) 0 10 10 10 \ cylinder (vec 0 0 2) (vec 0 0 12) 3
+
+/-- `s` with a round of radius `r` along each edge that `pick` holds for. -/
+def roundedBy (s : Solid) (pick : P3 → Bool) (r : Surd) : Res Solid := s.rounded fun p => if pick p then some r else none
+
+/-- Whether `p` is on the circle about the axis through `x = c` with the radius `r`. -/
+def onRim (c r : Surd) (p : P3) : Bool := (p.x - c) * (p.x - c) + p.y * p.y == r * r
+
+/-- The upper edges of `crossedRibs` along its first rib, or along both. -/
+def ribEdges (both : Bool) (p : P3) : Bool :=
+  let h := ratio 1 2
+  p.z == 8 && (p.x == h || p.x == -h || both && (p.y == h || p.y == -h))
+
+/-- Rounds that meet across narrow faces, or that just leave each other room. Each volume is worked out apart from the
+kernel, by integrating the sections' areas over the height. -/
+def meetingRounds : List (String × Res Solid × String) :=
+  let rim := fun (p : P3) => p.z == 10 || p.z == 9
+  let one := fun (p : P3) => (p.x == 9 && p.z == 10) || (p.x == 10 && p.z == 9)
+  let step := extrude lowStep 0 3
+  let front := fun (p : P3) => p.x == 5 && (p.y == 4 || p.y == 5)
+  let turned := revolve lowStep
+  let round := fun (p : P3) => (p.z == 4 || p.z == 5) && onRim 0 5 p
+  let corner := b 0 0 0 10 10 10 ∩ halfSpace (vec 1 0 1) 19 ∩ halfSpace (vec 0 1 1) 19
+  [("a block's chamfered rim rounded across the chamfer", do roundedBy (← chamferedRim) rim 2, "2348.129780706"),
+   ("a pocket's, at its ceiling", roundedBy (b (-5) (-5) 1 15 15 12 \ cutRim)
+     (fun p => rim p && !(p.x == -5 || p.x == 15 || p.y == -5 || p.y == 15)) 2, "3531.268442981"),
+   ("one of two strips that meet", roundedBy corner one 2, "986.912245427"),
+   ("two strips that meet, each by its own radius", corner.rounded fun p => if one p then some 2 else
+     if (p.y == 9 && p.z == 10) || (p.y == 10 && p.z == 9) then some 3 else none, "973.477240993"),
+   ("one of two ribs that cross", roundedBy crossedRibs (ribEdges false) 1, "846.108941390"),
+   ("two ribs that cross, with room", roundedBy crossedRibs (ribEdges true) (ratio 1 4), "876.771578810"),
+   ("the two edges of a hollow of a quarter circle, with room", roundedBy coved one 2, "988.364682201"),
+   ("a step's upper edge and foot, which just fit", roundedBy step front (ratio 1 2), "135.000000000"),
+   ("the same turned", roundedBy turned round (ratio 1 2), "1335.252174165"),
+   ("a step's upper edge and foot, the second ball rolling over the first round", step.filleted front (ratio 3 4),
+     "135.128679656"),
+   ("the same turned, one after the other", turned.filleted round (ratio 3 4), "1336.726362992"),
+   ("the floor of a hole rounded up to its axis", roundedBy blindHole (·.z == 2) 3, "3802.079662824")]
+
+/-- Rounds that need one place on a face, and where nothing says what is to be there. Each is refused with that reason. -/
+def crowdedRounds : List (String × Res Solid × String) :=
+  let one := fun (p : P3) => (p.x == 9 && p.z == 10) || (p.x == 10 && p.z == 9)
+  let place := "that need one place on a face"
+  let low := fun (p : P3) => p.x == 5 && !(p.y == 0) && !(p.y == 10)
+  let pin := prim [(.plane (vec 1 0 1) 21, false), (.plane (vec (-1) 0 (-1)) (-18), false), (.plane (vec 1 0 (-1)) (ratio 1 4), false),
+    (.plane (vec (-1) 0 1) (ratio 1 4), false), (.plane (vec 0 1 0) 6, false), (.plane (vec 0 (-1) 0) (-4), false)] none
+  let boss := b 0 0 0 20 20 4 ∪ b 5 5 4 15 15 10
+  let bossed := fun (p : P3) => (p.x == 15 && p.y == 15) || (p.z == 4 && ((p.x == 15 && p.y == 10) || (p.y == 15 && p.x == 10)))
+  let edge := fun (x : Surd) (p : P3) => p.z == 4 && p.x == x
+  [("two ribs that cross, with no room", roundedBy crossedRibs (ribEdges true) 1, "whose two edges do not start and stop together"),
+   ("the two edges of a hollow of a quarter circle, with no room", roundedBy coved one 3, "which is curved"),
+   ("a strip with a pin on it", roundedBy (b 0 0 0 10 10 10 ∩ halfSpace (vec 1 0 1) 19 ∪ pin) one 2,
+     "which does not run from one edge to the other"),
+   ("a step's upper edge and foot", roundedBy (extrude lowStep 0 3) (fun p => p.x == 5 && (p.y == 4 || p.y == 5)) (ratio 3 4), place),
+   ("the same turned", roundedBy (revolve lowStep) (fun p => (p.z == 4 || p.z == 5) && onRim 0 5 p) (ratio 3 4), place),
+   ("a step whose upper edge's round takes all of its front", (extrude lowStep 0 3).rounded fun p => if p.x == 5 && p.y == 5 then
+     some 1 else if p.x == 5 && p.y == 4 then some (ratio 1 4) else none, place),
+   ("a step that rises, at its low end", roundedBy risingStep low (ratio 3 4), place),
+   ("an upright edge of a boss and its foot", roundedBy boss bossed 1, place),
+   ("a post's foot and the plate's edge beside it", roundedBy (postOn (ratio 13 2)) (fun p => edge 10 p || p.z == 4 && onRim (ratio 13 2) 2 p) 1,
+     place),
+   ("a wall's foot and the rim of a hole beside it", roundedBy (holeBy (ratio 15 2)) (fun p => edge 4 p || p.z == 4 && onRim (ratio 15 2) 2 p) 1,
+     place),
+   ("the floor of a hole, wider than the hole", roundedBy blindHole (·.z == 2) 4, "wider than its faces"),
+   ("the same by a fillet", blindHole.filleted (·.z == 2) 4, "wider than its faces")]
+
 /-- Inputs that are not valid solids, each refused by a check of its own. Each must be refused, and the reason must
 contain the words given, so that it is that check which refuses it. -/
 def reasons : List (String × Res Solid × String) :=
@@ -3287,7 +3383,7 @@ def main (args : List String) : IO UInt32 := do
     if let .ok r := s.bind report then
       failed := failed + 1
       say s!"FAILED {name}: not refused, but {r.volume}"
-  for (name, s, words) in reasons do
+  for (name, s, words) in reasons ++ crowdedRounds do
     match s.bind report with
     | .ok r =>
       failed := failed + 1
@@ -3324,7 +3420,14 @@ def main (args : List String) : IO UInt32 := do
       say s!"FAILED two skew bars are between {lo.floor} and {hi.ceil}"
   | none => failed := failed + 1; say "FAILED two skew bars are in no box"
   say s!"{handChecks.length + edgeEnds.length + edgeEndShapes.length} volumes worked out by hand, {
-    refusals.length + reasons.length + edgeEndRefusals.length + tooWide.length} refusals{← took}"
+    refusals.length + reasons.length + crowdedRounds.length + edgeEndRefusals.length + tooWide.length} refusals{← took}"
+  for (name, s, want) in meetingRounds do
+    match s.bind report with
+    | .error e => failed := failed + 1; say s!"FAILED {name}: {e.why}"
+    | .ok r => if r.exactness != .exact || r.volume.decimal? 9 != some want then
+        failed := failed + 1
+        say s!"FAILED {name}: {r.volume.decimal? 9} ({r.exactness}), not {want}"
+  say s!"{meetingRounds.length} volumes of rounds that meet or just fit{← took}"
   for (name, ok) in kindChecks ++ boxChecks do
     if !ok then
       failed := failed + 1
