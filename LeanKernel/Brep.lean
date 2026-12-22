@@ -683,6 +683,18 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
         return (parts.filterMap fun (a, b, u) => if u.isEmpty then none else some ⟨g, some (a, b), u, none⟩, loose)
       | [] => return ([], [])
 
+/-- Whether `s` and `t` are one quadric, however each is written, as a ball and an ellipsoid of three equal axes are. The
+values of a polynomial of degree at most two at the ten points here determine it, so two of them have one zero set, and
+one is a multiple of the other, where these values are in proportion. This says nothing of surfaces of a higher degree. -/
+def oneQuadric (s t : Surf) : Bool :=
+  let at_ := ([(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1), (2, 0, 0), (0, 2, 0), (0, 0, 2), (1, 1, 0), (1, 0, 1), (0, 1, 1)] :
+    List (Surd × Surd × Surd)).map fun (x, y, z) => vec x y z
+  s.second && t.second &&
+    let l := at_.map fun p => (s.poly p, t.poly p)
+    match l.find? fun (x, _) => !x.isZero with
+    | some (a, b) => !b.isZero && l.all fun (x, y) => (x * b - y * a).isZero
+    | none => false
+
 /-- `curvesOf tab rule a b` is the list of intersection curves of the surfaces `a` and `b`, in the places where the
 sides of both can matter. The curves depend on `a` and `b` alone: `tab` and `rule` are not read. It also gives whether
 they were traced in floating point (`traced`), which holds even where nothing was found. -/
@@ -725,6 +737,7 @@ def curvesOf (_tab : List Surf) (_rule : Rule) (a b : Surf × List Place) :
     -- there.
     if [a.1, b.1].any (· matches .husk .. | .plate .. | .eave .. | .bead .. | .spun .. | .lathe ..) then
       refuse .unsupported s!"{a.1.told} and {b.1.told}: where they cross is not told" [.surf a.1, .surf b.1]
+    if oneQuadric a.1 b.1 then refuse .tooClose s!"{a.1.told} and {b.1.told} are one surface, written in two ways" [.surf a.1, .surf b.1]
     -- A cylinder and a quadric, or a cone and a sphere, meet in a curve that is represented exactly.
     match (Surf.crossed a.1 b.1).map (a.1, b.1, ·) <|> (Surf.crossed b.1 a.1).map (b.1, a.1, ·) with
     | .ok (s, t, al) => return ([(.crossed s t al, [], places)], false)
