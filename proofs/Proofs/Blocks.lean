@@ -37,8 +37,9 @@ scaled is not in the family, even where it is a box with rational corners again.
 `block_volume` reads any recipe whose parts have the six sides of a block in the order in which
 `Solid.block` writes them, so it also reads a block that is moved.
 
-Notes are part of the family. A note can lower the mark of a report (`Report.exactness`) and changes no number in it, so `Spec.blocksReport`
-claims the volume whatever the mark is, and `Spec.blocksExact` says that only notes lower the mark.
+Notes are part of the family. A note can lower the mark of a report (`Report.exactness`) and changes
+no number in it, so `Spec.blocksReport` claims the volume whatever the mark is, and `Spec.blocksExact`
+says that only notes lower the mark.
 
 ## Main definitions
 
@@ -583,7 +584,10 @@ theorem exists_blocks? {s : Solid} (h : s.OfBlocks) (hno : s.no = none) :
     rcases Solid.block_cases (corner lo) (corner hi) with ⟨why, e⟩ | e
     · simp [e, Solid.no] at hno
     · rw [e]
-      exact ⟨_, by simp only [blocks?, blockOf?, corner, vec, Surd.rat?_neg_ofRat, Surd.rat?_ofRat, and_self, ↓reduceIte]; rfl⟩
+      exact ⟨_, by
+        simp only [blocks?, blockOf?, corner, vec, Surd.rat?_neg_ofRat, Surd.rat?_ofRat, and_self,
+          ↓reduceIte]
+        rfl⟩
   | @union a b _ _ ha hb | @inter a b _ _ ha hb | @diff a b _ _ ha hb =>
     obtain ⟨na, nb⟩ : a.no = none ∧ b.no = none := by simpa [Solid.no] using hno
     obtain ⟨u, hu⟩ := ha na
