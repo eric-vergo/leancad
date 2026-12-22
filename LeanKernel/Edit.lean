@@ -1323,10 +1323,21 @@ where
     let some odd := told | refuse .undecided "whether an edge goes round a face's axis is not told"
     return odd
 
-/-- The number of shells of the boundary `b`: one for each part of the solid, and one for each cavity in it. -/
+/-- The number of shells of the boundary `b` that have edges: one for each part of the solid, and one for each cavity in
+it. The edges of a loop hang together, and those of two loops of one face do where they bound one region of it. Which loops
+do is asked last on curved faces, where it can take long, and only where it matters. -/
 def shellsOf (b : Brep) : Res Nat := do
-  let parts := (← (← b.faces).mapM Step.partsOf).flatten
-  return (shells parts.length (parts.zipIdx.map fun (l, i) => (i, l.flatten.filterMap (·.number b)))).length
+  let join := fun (groups : List (List Nat)) (l : List Nat) =>
+    let (met, apart) := groups.partition (·.any l.contains)
+    (l ++ met.flatten).eraseDups :: apart
+  let number := fun (l : List Coedge) => l.filterMap (·.number b)
+  let faces ← b.faces
+  let (flat, curved) := faces.partition (·.surf matches .plane ..)
+  let loops := faces.flatMap fun f => f.loops.map number
+  let groups ← (flat ++ curved).foldlM (init := loops.foldl join []) fun groups f => do
+    if groups.any fun l => f.loops.all fun x => (number x).any l.contains then return groups
+    return (← Step.partsOf f).foldl (fun groups part => join groups (part.flatMap number)) groups
+  return groups.countP (!·.isEmpty)
 
 /-- `inOne b made cut` refuses where `made`, a solid with the boundary `b` less what was taken along its edges, has
 more parts than that solid: a boss, say, whose foot was taken away under it. It looks only if `cut` says that this can
@@ -1335,7 +1346,9 @@ for it. -/
 def inOne (b : Brep) (made : Solid) (cut : Bool) : Res Unit := do
   if !cut then return
   let .ok b' := Brep.make made | return
-  if (← shellsOf b) < (← shellsOf b') then refuse .invalid "a change along an edge that cuts off a part of the solid"
+  let parts ← shellsOf b'
+  if parts > 1 then
+    if (← shellsOf b) < parts then refuse .invalid "a change along an edge that cuts off a part of the solid"
 
 /-- `s.bevelledEach bevels first` chamfers, for each `(b, pick)` in `bevels`, the edges that `pick` selects by `b`,
 all found on the one boundary of `s`. The predicate `first` holds for the face each chamfer is measured from first.
