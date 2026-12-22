@@ -2279,6 +2279,16 @@ def meetingRounds : List (String × Res Solid × String) :=
    ("the same turned, one after the other", turned.filleted round (ratio 3 4), "1336.726362992"),
    ("the floor of a hole rounded up to its axis", roundedBy blindHole (·.z == 2) 3, "3802.079662824")]
 
+/-- An upright edge under a ball, and one under a cone, rounded by 1, 2 and 3. The round ends in a crossing. The volumes are
+integrals over the square, computed by another program. -/
+def roundsUnderTops : List (String × Res Solid × String) :=
+  let dome := block (vec 0 0 0) (vec 10 10 20) ∩ ball (vec 5 5 0) 15
+  let roof := block (vec 0 0 0) (vec 10 10 40) ∩ prim [(.cone (vec 5 5 30) (vec 0 0 (-1)) 1, false)] none
+  let row := fun (name : String) (s : Solid) (r : Surd) (want : String) =>
+    (s!"an edge under {name}, rounded by {r}", s.filleted (fun p => p.x == 0 && p.y == 0) r, want)
+  [row "a dome" dome 1 "1440.033983066", row "a dome" dome 2 "1431.287496975", row "a dome" dome 3 "1416.506418148",
+   row "a cone" roof 1 "2612.414662019", row "a cone" roof 2 "2597.192845687", row "a cone" roof 3 "2571.369778989"]
+
 /-- Rounds that need one place on a face, and where nothing says what is to be there. Each is refused with that reason. -/
 def crowdedRounds : List (String × Res Solid × String) :=
   let one := fun (p : P3) => (p.x == 9 && p.z == 10) || (p.x == 10 && p.z == 9)
@@ -3545,6 +3555,8 @@ def partChecks : List (String × Solid × String × Int × Val) :=
    ("an elliptic bar and half of one", oval 0 1 ∪ (oval 2 3 ∩ half), "elliptic cylinder", 2, n 3 * Val.pi),
    ("half an elliptic bar with a notch in its side", (oval 0 6 ∩ half) \ block (vec (-2) (-1) 2) (vec 1 1 4),
      "elliptic cylinder", 1, n 6 * Val.pi - n 2 * (Val.ofSurd (Surd.sqrtRat (3 / 4)) + n 2 * (Val.pi * n (1 / 2) - Val.acos (ratio 1 2)))),
+   ("a cone and half of one", frustum (vec 0 0 0) (vec 0 0 1) 2 3 ∪ (frustum (vec 0 0 2) (vec 0 0 3) 4 5 ∩ half), "cone", 2,
+     n (19 / 3 + 61 / 6) * Val.pi),
    ("a hyperboloid and half of one", waist 0 1 ∪ (waist 2 3 ∩ half), "quadric", 2, n (4 / 3 + 11 / 3) * Val.pi),
    ("a paraboloid and half of one", bowl 0 1 ∪ (bowl 2 3 ∩ half), "quadric", 2, n (1 / 2 + 5 / 4) * Val.pi),
    ("a double cone", quadric 0 0 1 (-3) 3, "quadric", 2, n 18 * Val.pi),
@@ -3967,6 +3979,26 @@ def orderChecks : List (String × List Solid × Rat × Rat × (Nat × Nat × Nat
      1416.506418147980, 737.023951935512, (15, 7, 10)),
    ("the corner of a dome's square", [(low ∩ dome) ∩ roundOff 1 20, roundOff 1 20 ∩ (low ∩ dome)],
      2.873532117291, 48.442563374465, (9, 5, 6))]
+
+/-- Two solids of revolution `ρ² ≤ 1 + s (h² - 1)` between the heights `-1` and `1`, for the pairs of eleven surfaces in
+their several kinds. All of them pass through the same two circles, written here as circles and there as ellipses. What two
+of them have in common is the one with the greater `s`, of volume `π (2 - 4 s / 3)`. -/
+def rimPairs : List (String × Solid × Val) :=
+  let (o, z, half) := (vec 0 0 0, vec 0 0 1, ratio 1 2)
+  let round := fun (r : Rat) => ((vec 1 0 0).smul (Surd.sqrtRat r), (vec 0 1 0).smul (Surd.sqrtRat r))
+  let egg := fun (r h : Rat) => Surf.egg o (round r).1 (round r).2 (z.smul (Surd.sqrtRat h))
+  let forms : List (String × Rat × Surf) := [
+    ("a cylinder", 0, .cyl o z 1), ("an elliptic cylinder", 0, .tube o (vec 1 0 0) (vec 0 1 0)), ("a quadric rod", 0, .quad o z 1 0 0),
+    ("a ball", -1, .sphere o 2), ("a round ellipsoid", -1, egg 2 2), ("a quadric ball", -1, .quad o z 2 0 (-1)),
+    ("an ellipsoid", -2, egg 3 (3 / 2)), ("a quadric spheroid", -2, .quad o z 3 0 (-2)), ("a hyperboloid", 1 / 2, .quad o z half 0 half),
+    ("an elliptic cone", 1, .horn o (vec 1 0 0) (vec 0 1 0) z), ("a quadric cone", 1, .quad o z 0 0 1)]
+  let lids := [(Surf.plane z 1, false), (Surf.plane (-z) 1, false)]
+  forms.flatMap fun (n, s, f) => forms.flatMap fun (m, t, g) =>
+    let want := Val.ofSurd (Surd.ofRat (2 - 4 * max s t / 3)) * Val.pi
+    let solo := prim ((f, false) :: lids) none
+    [(s!"{n} and {m}, one part", prim ((f, false) :: (g, false) :: lids) none, want),
+     (s!"{n} and {m}, two parts", solo ∩ prim ((g, false) :: lids) none, want),
+     (s!"{n} and {m}, within", solo ∩ prim [(g, false)] none, want)]
 
 /-- What is wrong with a solid of `orderChecks`. The volume and the area are compared to within 10⁻⁹. -/
 def orderWrong (s : Solid) (volume area : Rat) (count : Nat × Nat × Nat) : Option String :=
@@ -4395,6 +4427,19 @@ def main (args : List String) : IO UInt32 := do
     if let some why := wrong.get then
       failed := failed + 1
       say s!"FAILED {name}: {why}"
+  let rims := rimPairs.map fun (name, s, want) => (name, Task.spawn fun _ => match s.report with
+    | .ok r => some (if r.exactness != .exact then some s!"marked {r.exactness}"
+        else if (r.volume - want).isZero then none else some s!"a volume of {r.volume}, not {want}")
+    | .error _ => none)
+  let measuredRims := (rims.filter (·.2.get.isSome)).length
+  for (name, wrong) in rims do
+    if let some (some why) := wrong.get then
+      failed := failed + 1
+      say s!"FAILED {name}: {why}"
+  if measuredRims < 240 then
+    failed := failed + 1
+    say s!"FAILED surfaces through two circles: {measuredRims} pairs measured, not 240"
+  say s!"{measuredRims} pairs of surfaces through the same two circles, and {rims.length - measuredRims} refused{← took}"
   for (name, ok) in cornerChecks do
     if !ok then
       failed := failed + 1
@@ -4568,7 +4613,13 @@ def main (args : List String) : IO UInt32 := do
     | .ok r => if r.exactness != .exact || r.volume.decimal? 9 != some want then
         failed := failed + 1
         say s!"FAILED {name}: {r.volume.decimal? 9} ({r.exactness}), not {want}"
-  say s!"{meetingRounds.length} volumes of rounds that meet or just fit{← took}"
+  for (name, s, want) in roundsUnderTops do
+    match s.bind report with
+    | .error e => failed := failed + 1; say s!"FAILED {name}: {e.why}"
+    | .ok r => if r.volume.decimal? 9 != some want then
+        failed := failed + 1
+        say s!"FAILED {name}: {r.volume.decimal? 9}, not {want}"
+  say s!"{meetingRounds.length + roundsUnderTops.length} volumes of rounds that meet, just fit or end under a top{← took}"
   for (name, ok) in kindChecks ++ boxChecks ++ pathPoints do
     if !ok then
       failed := failed + 1
