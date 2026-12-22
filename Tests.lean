@@ -1215,10 +1215,11 @@ def lowRim (p : P3) : Bool := p.z == 4 && p.x * p.x + p.y * p.y == 100
 for `m = -1`. -/
 def risingFloor (m : Surd) : Solid :=
   extrude [(-9 * m, -12), (9 * m, -12), (9 * m, ratio 1 2), (3 * m, ratio 1 2), (0, 0), (0, 6), (-9 * m, 6)] 0 1
-/-- A wall that leans back, whose foot at the origin is 2 from a ledge's end, to the right for `m = 1` and to the left for
-`m = -1`. -/
-def leaningWall (m : Surd) : Solid :=
-  extrude [(-10 * m, -2), (2 * m, -2), (2 * m, 0), (0, 0), (ratio (-1) 2 * m, 3), (ratio (-3) 2 * m, 3), (-m, 0), (-10 * m, 0)] 0 1
+/-- A wall that leans back, whose foot at the origin is 2 from a ledge's end. Its outline is given from its `k`-th corner
+on: the order in which the foot's two faces are taken depends on it. -/
+def leaningWall (k : Nat) : Solid :=
+  let l : List (Surd × Surd) := [(-10, -2), (2, -2), (2, 0), (0, 0), (ratio (-1) 2, 3), (ratio (-3) 2, 3), (-1, 0), (-10, 0)]
+  extrude (l.drop k ++ l.take k) 0 1
 /-- A wall's foot at the origin, on a ledge 1 wide and 1 above the next floor. -/
 def lowLedge : Solid := extrude [(-9, -12), (9, -12), (9, -1), (1, -1), (1, 0), (0, 0), (0, 2), (-1, ratio 5 2), (-9, ratio 5 2)] 0 1
 
@@ -1288,8 +1289,8 @@ def edgeEnds : List (String × Res Solid × Val) :=
    ("a round that rolls onto a hollow, out from under the slope that its edge ends at", (hollowWall 40 10 40).filleted foot 4,
      n (138218 / 51) - n 64 * Val.acos (ratio 8 17) - n 320 * Val.acos (ratio 15 17)),
    -- The ball rides the ledge's end, 2 out from the foot, and touches the wall, which leans back.
-   ("the foot of a wall that leans back, on a ledge narrower than the round", (leaningWall 1).filleted foot 3, leant),
-   ("the foot of a wall that leans back, on a ledge narrower than the round, in mirror image", (leaningWall (-1)).filleted foot 3, leant),
+   ("the foot of a wall that leans back, on a ledge narrower than the round", (leaningWall 0).filleted foot 3, leant),
+   ("the foot of a wall that leans back, on a ledge narrower than the round, its outline begun at another corner", (leaningWall 5).filleted foot 3, leant),
    -- The ball rides the wall's top edge and rests on the level floor past the rise, whichever face the kernel lists first.
    ("a wall's foot on a floor that rises for a short way", (risingFloor 1).filleted foot 10, rested),
    ("a wall's foot on a floor that rises for a short way, in mirror image", (risingFloor (-1)).filleted foot 10, rested),
