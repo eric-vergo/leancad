@@ -567,22 +567,21 @@ def agrees (solid : Solid) (side : Surf → Option Bool) (parts : List (List (Su
       | i :: rest, known => go rest (known.setIfInBounds i (some true)) && go rest (known.setIfInBounds i (some false))
     free.length ≤ 6 && go free known
 
-/-- `standsPast b solid t from_ to` is whether the solid `solid`, with the boundary `b`, goes on from the plane `from_`
-into the region `t`, which reaches from there to the plane `to`. It is `some true` where all that `solid` has there
-joins on at `from_` and ends before `to`, and `some false` where nothing joins on. It is `none` where only a part does,
-or where that part goes on past `to`. Both planes face the way that leads from the one to the other. -/
-def standsPast (b : Brep) (solid t : Solid) (from_ to : Surf) : Res (Option Bool) := do
+/-- `standsPast b solid t forward from_ to` is whether the solid `solid`, with the boundary `b`, goes on from the plane
+`from_` into the region `t`, which reaches from there to the plane `to`. It is `some true` where all that `solid` has
+there goes on straight from `from_` and ends before `to`, and `some false` where nothing does. It is `none` where only a
+part does, as under something that hangs over, or where that part goes on past `to`. Both planes face the way that leads
+from the one to the other, and `forward s out` is whether a face of the surface `s` is shown to look nowhere back. -/
+def standsPast (b : Brep) (solid t : Solid) (forward : Surf → Bool → Bool) (from_ to : Surf) : Res (Option Bool) := do
   let x ← Brep.make (solid.bare ∩ t)
   if x.edges.isEmpty && x.whole.isEmpty then return some false
-  if !x.whole.isEmpty then return none
-  let parts := (← (← x.faces).mapM fun f => do return (← Step.partsOf f).map (f.surf, ·)).flatten
-  let own := fun (l : List (List Coedge)) => l.flatten.filterMap (·.number x)
-  let lumps := (shells parts.length (parts.zipIdx.map fun ((_, l), i) => (i, own l))).map (·.filterMap (parts[·]?))
-  let on := fun (s : Surf) (l : List (Surf × List (List Coedge))) => l.any fun (f, _) => (f.same s).isSome
-  if !lumps.any (on from_) then return some false
+  let faces := (← x.faces).map fun f => (f.surf, f.out)
+  let on := fun (s : Surf) => faces.any fun (f, _) => (f.same s).isSome
+  if !on from_ then return some false
   -- Where a part of the solid only begins at `from_`, a face there looks back.
   let begins := b.edges.any fun e => e.uses.any fun u => ((b.surfs[u.surf]?).bind (·.same from_)).any (· == u.out)
-  return if lumps.all (on from_) && !lumps.any (on to) && !begins then some true else none
+  let straight := faces.all fun (f, out) => (f.same from_).isSome || forward f out
+  return if straight && !on to && !begins then some true else none
 
 /-- Why a change along an edge is refused where the faces at its end do not decide how far it goes. -/
 def unended : String := "where a change along an edge ends at faces aslant to it is not told"
@@ -710,7 +709,11 @@ def Corner.between (c : Corner) (g : Ground) (l hull : List P2) (s : List Solid)
         let some k ← ([2, 8, 32] : List Rat).findSomeM? fun k => (do
           let q := t.at_ + unit.smul (Surd.ofRat k)
           let r := span (turn t) t t.at_ q more
-          match standsPast g.brep g.solid (less r) (Surf.plane t.on (t.on.dot t.at_)) (Surf.plane t.on (t.on.dot q)) with
+          -- The gradient of a quadric is linear, so where it leans is told at the corners.
+          let forward := fun (s : Surf) (out : Bool) => s.second && (over [t.at_, q]).all fun x =>
+            let lean := ((s.grad x).dot t.on).sign
+            if out then lean ≥ 0 else lean ≤ 0
+          match standsPast g.brep g.solid (less r) forward (Surf.plane t.on (t.on.dot t.at_)) (Surf.plane t.on (t.on.dot q)) with
           | .ok (some true) => return some [r]
           | .ok (some false) => return some []
           | _ => return none : Res (Option (List Solid)))
@@ -809,7 +812,19 @@ def Corner.between (c : Corner) (g : Ground) (l hull : List P2) (s : List Solid)
       let some r ← (nearer e other after).findSomeM? fun z => (do
         let (a, b) := to z
         let r ← piece a b []
-        match standsPast g.brep g.solid (less r) (plane e) (plane z) with
+        -- On these surfaces, how the gradient leans along the circles about the axis is linear.
+        let box := sector (on a) (on b)
+        let corners := [box.lo.1, box.hi.1].flatMap fun x => [box.lo.2.1, box.hi.2.1].flatMap fun y =>
+          [box.lo.2.2, box.hi.2.2].map fun z => (vec (Surd.ofRat x) (Surd.ofRat y) (Surd.ofRat z) : P3)
+        let forward := fun (s : Surf) (out : Bool) =>
+          let told := match s with
+            | .plane .. | .sphere .. => true
+            | .cyl _ m _ | .cone _ m _ => m.parallel k
+            | _ => false
+          told && corners.all fun x =>
+            let lean := ((s.grad x).dot (k.cross (x - o))).sign
+            if out == after then lean ≥ 0 else lean ≤ 0
+        match standsPast g.brep g.solid (less r) forward (plane e) (plane z) with
         | .ok (some true) => return some [r]
         | .ok (some false) => return some []
         | _ => return none : Res (Option (List Solid)))
