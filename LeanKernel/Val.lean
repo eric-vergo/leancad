@@ -12,7 +12,7 @@ hyperbolic cosines for logarithms, and, where there is no closed form, the integ
 * `LeanKernel.Val`: an exact measure.
 * `LeanKernel.Val.fits`: whether a measure is well formed.
 * `LeanKernel.Val.enclose`: an enclosure of a measure, which excludes zero where it can.
-* `LeanKernel.Val.reaches`: whether its integrals can be enclosed closely with a number of bits.
+* `LeanKernel.Val.closed`: whether a measure is without integrals.
 * `LeanKernel.Val.isZero`: an exact test for zero.
 * `LeanKernel.Val.sign?`: the sign of a measure, where it is decided.
 
@@ -94,38 +94,39 @@ def log (x : Surd) : Val :=
 /-- `wide x` holds when the element `x` of `arcs` stands for an inverse hyperbolic cosine. -/
 def wide (x : Surd) : Bool := Surd.lt 1 x
 
+/-- `a.encloseTo n` is an enclosure of `a`, to about `n` bits where it holds no integral, and otherwise to as many as
+`Swing.within` allows. -/
 def encloseTo (n : Nat) (a : Val) : Iv :=
   let turn : Iv := if n = Iv.bits then Iv.pi else Iv.piTo n
   a.terms.foldl (fun acc (m, c) =>
     let p := (List.range m.pow).foldl (fun (acc : Iv) _ => acc.mul turn n) (Iv.ofSurd c n)
-    let p := m.swings.foldl (fun (acc : Iv) x => acc.mul (x.enclose n) n) p
+    let p := m.swings.foldl (fun (acc : Iv) x => acc.mul (x.enclose (x.within n)) n) p
     acc + m.arcs.foldl (fun (acc : Iv) x => acc.mul (if wide x then Iv.acosh (Iv.ofSurd x n) n else Iv.acos (Iv.ofSurd x n) n) n) p) (Iv.ofRat 0)
 
-/-- `a.reaches n` holds when `n` halvings reach the narrowest peak of every integral in `a` (`Swing.reaches`). -/
-def reaches (a : Val) (n : Nat) : Bool := a.terms.all fun t => t.1.swings.all (·.reaches n)
+/-- `a.closed` holds when `a` is without integrals. -/
+def closed (a : Val) : Bool := a.terms.all (·.1.swings.isEmpty)
 
 /-- `a.enclose` is an enclosure of `a`, which excludes zero where it can. A value that is almost zero, such as that of a
 face that has shrunk almost to a point, is distinguished from zero only with more bits. If the enclosure still contains
 zero, it does not decide the sign of `a`: `sign?` tells a zero apart from that.
 
-Where an integral has a peak that `Iv.bits` halvings do not reach, the enclosure is wide for that reason, not because `a`
-is almost zero. Reaching it takes a round of halving for each bit of how narrow it is, and we do not try: the enclosure
-holds `a` as it is, and what rests on it is refused. -/
+An integral is enclosed to `Iv.bits` at most (`Swing.within`), since the work grows quickly with the bits, so more are taken
+only where `a` has none. The enclosure holds `a` as it is, and what rests on it is refused. -/
 def enclose (a : Val) : Iv :=
   let x := a.encloseTo Iv.bits
-  if a.terms.isEmpty || !x.hasZero || !a.reaches Iv.bits then x else
+  if a.terms.isEmpty || !x.hasZero || !a.closed then x else
     (([3, 9] : List Nat).findSome? fun k =>
       let y := a.encloseTo (k * Iv.bits)
       if y.hasZero then none else some y).getD x
 
 /-- `a.decimal? n` is `a` as a decimal with `n` places, within one unit in the last. Where the current bits don't
 determine the places, we use more bits, since a decimal place is less than four bits. It is `none` where eight times as
-many still don't determine them, where an integral has a peak too narrow for `enclose` to reach, and where `a` is not
+many still don't determine them, where `enclose` does not and `a` has an integral, and where `a` is not
 well formed (`fits`), since the enclosure of such a measure need not hold it. -/
 def decimal? (a : Val) (n : Nat) : Option String :=
   if !a.fits then none else
   (a.enclose.decimal? n).orElse fun _ =>
-    if !a.reaches Iv.bits then none else
+    if !a.closed then none else
     ([1, 2, 4, 8] : List Nat).findSome? fun k => (a.encloseTo (k * max Iv.bits (4 * n))).decimal? n
 
 /-- `times wide a b` composes the rotations `(cos a, sin a)` and `(cos b, sin b)` into `(cos (a + b), sin (a + b))`.
@@ -300,17 +301,19 @@ instance : ToString Val := ⟨toString⟩
 /-- `a.sign?` is the sign of `a`, as `-1`, `0` or `1`, where it is decided: by an enclosure that excludes zero, by
 `Surd.sign`, which decides exactly the sign of a number times a power of `π` (one term with no arc cosines or
 integrals), or by `isZero`, which decides zero exactly. It is `none` where none of these decides it, as for a sum of
-such terms, or of arc cosines, that is too near zero for the bits `enclose` uses, or one that is zero in a way
+such terms, of arc cosines or of integrals, that is too near zero for the bits `enclose` uses, or one that is zero in a way
 `isZero` does not see. It is `none` too where `a` is not well formed (`fits`), since these are right only for a measure
-that is. -/
+that is.
+
+A few bits tell most signs, and cost little where `a` holds an integral, so we try those first. -/
 def sign? (a : Val) : Option Int :=
   if !a.fits then none else
-  match a.enclose.signOf with
+  match (a.encloseTo 16).signOf with
   | some s => some s
   | none =>
     match a.terms with
     | [(⟨_, [], []⟩, c)] => some c.sign
-    | _ => if a.isZero then some 0 else none
+    | _ => if a.isZero then some 0 else a.enclose.signOf
 
 end Val
 end LeanKernel

@@ -30,11 +30,11 @@ theorem sign?_spec {a : Val} {s : ℤ} (e : a.sign? = some s) : (SignType.sign a
   · cases e
   next w =>
   have h : a.Fit := fits_iff.1 (by simpa using w)
-  cases c : a.enclose.signOf with
+  cases c : (a.encloseTo 16).signOf with
   | some t =>
     rw [c] at e
     obtain rfl := Option.some.inj e
-    exact Iv.signOf_spec (enclose_spec h) c
+    exact Iv.signOf_spec (encloseTo_spec _ h) c
   | none =>
     rw [c] at e
     simp only at e
@@ -46,8 +46,9 @@ theorem sign?_spec {a : Val} {s : ℤ} (e : a.sign? = some s) : (SignType.sign a
       rw [hv, sign_mul, sign_pos (pow_pos Real.pi_pos k), mul_one]
       exact (Surd.sign_spec hf).symm
     · split_ifs at e with z
-      obtain rfl := Option.some.inj e
-      rw [isZero_spec h z]
-      simp
+      · obtain rfl := Option.some.inj e
+        rw [isZero_spec h z]
+        simp
+      · exact Iv.signOf_spec (enclose_spec h) e
 
 end LeanKernel.Val

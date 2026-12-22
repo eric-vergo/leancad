@@ -3268,6 +3268,31 @@ where
     let e : Edge := { curve := g, ends := some (.turn 1 0, .turn 0 1), uses := [] }
     Face.measure ⟨.sphere (vec 0 0 0) 1, true, [[⟨e, true⟩, ⟨e, false⟩]]⟩
 
+/-- Solids whose measures are elliptic integrals with two zeros under the root that nearly meet, each with its volume to within
+`10⁻⁴`: two crossed bars of radii 1 and `1 - e`, and a ball that reaches `e` beyond a bore. The bars have in common
+`8 ∫₀ʳ √(1 - y²) √(r² - y²) dy` for `r = 1 - e`, which is `16/3 - 8 e` but for terms in `e² ln e`. -/
+def nearlyDouble : List (String × Solid × Rat) :=
+  let bars := ([none, some 3, some 6, some 9, some 50] : List (Option Nat)).flatMap fun n =>
+    let e := (n.map fun n => mkRat 1 (10 ^ n)).getD 0
+    let r := 1 - e
+    let wide := Solid.cylinder (vec 0 0 (-3)) (vec 0 0 3) 1
+    let bar := Solid.cylinder (vec (-3) 0 0) (vec 3 0 0) (Surd.ofRat r)
+    let pi : Rat := 3.14159265
+    let common := 16 / 3 - 8 * e
+    let name := (n.map fun n => s!"radii 1 and 1 - 10^-{n}").getD "equal radii"
+    [(s!"what two bars of {name} have in common", wide ∩ bar, common), (s!"two bars of {name}", wide ∪ bar, 6 * pi * (1 + r * r) - common),
+     (s!"a bar less another, {name}", wide \ bar, 6 * pi - common), (s!"a bar less a wider one, {name}", bar \ wide, 6 * pi * r * r - common)]
+  bars ++ ([6, 9, 50] : List Nat).map fun n => (s!"a ball that reaches 10^-{n} beyond a bore",
+    Solid.cylinder (vec 0 0 (-9)) (vec 0 0 9) 2 ∩ ball (vec (Surd.ofRat (1 + mkRat 1 (10 ^ n))) 0 0) 1, 4.18879)
+
+/-- What is wrong, if anything, with a solid of `nearlyDouble`. It can be refused, where a sign is not told. -/
+def nearlyDoubleWrong (s : Solid) (volume : Rat) : Option String :=
+  match s.report with
+  | .error why => if why.kind == .undecided || why.kind == .tooClose then none else some s!"refused: {why}"
+  | .ok r =>
+    let v := r.volume.enclose
+    if volume - 1 / 10000 ≤ v.lo && v.hi ≤ volume + 1 / 10000 then none else some s!"{r.volume}, not {Surd.float (Surd.ofRat volume)}"
+
 /-! ### Quadrics closed at both ends of their axis -/
 
 /-- Parts of the ball of radius 2, from the part `o lo hi` of it between two heights. -/
@@ -3701,6 +3726,19 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED: {name}"
   say s!"{rootChecks.length} checks of roots told exactly, {sumChecks.length} of their sums and products, {ivChecks.length} of enclosures{← took}"
+  -- Each of these has a limit on its time, since a question without an end would hold up all the others.
+  let nearly := nearlyDouble.map fun (name, s, volume) => (name, Task.spawn fun _ => nearlyDoubleWrong s volume)
+  let limit := (← IO.monoMsNow) + 120000
+  for (name, wrong) in nearly do
+    while !(← IO.hasFinished wrong) do
+      if (← IO.monoMsNow) > limit then
+        say s!"FAILED {name}: not done after two minutes"
+        IO.Process.exit 1
+      IO.sleep 20
+    if let some why := wrong.get then
+      failed := failed + 1
+      say s!"FAILED {name}: {why}"
+  say s!"{nearly.length} solids with integrals whose root nearly has a corner{← took}"
   for (name, ok) in zeroChecks ++ surdChecks ++ sizeChecks do
     if !ok then
       failed := failed + 1

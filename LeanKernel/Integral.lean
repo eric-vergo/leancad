@@ -15,7 +15,7 @@ enclose it to as many bits as requested.
 * `LeanKernel.Integral.reaches`: whether that many halvings come down to an integrand's narrowest peak.
 * `LeanKernel.Swing`: an elliptic integral in the cosine of an angle.
 * `LeanKernel.Swing.fits`: whether such an integral is well formed.
-* `LeanKernel.Swing.reaches`: the same test for such an integral.
+* `LeanKernel.Swing.within`: the number of bits to which such an integral is enclosed.
 
 ## Tags
 
@@ -196,14 +196,6 @@ def least (k : Surd) (n : Nat) (s : Surd) : Rat :=
   let t := (tangent s (3 * n)).lo
   (if 0 < l then l else 1 / (Iv.ofSurd (1 / (k - 1)) (3 * n)).hi) + t * t
 
-/-- `x.reaches n` holds when `n` halvings reach the narrowest peak of the integrand of `x` (`Integral.reaches`). Only a
-weight `1 / (s + k)` has a narrow one, where `k` is near 1 and `s` comes near -1. Where `x.reaches n` does not hold,
-`x.enclose n` holds the integral but is wide. -/
-def reaches (x : Swing) (n : Nat) : Bool :=
-  match x.weight with
-  | .over k => x.lo.sign ≥ 0 || Integral.reaches n (least k n (-x.lo))
-  | _ => true
-
 /-- `x.part n back lo hi` is an enclosure of the integral between two cosines from 0 to 1, to about `n` bits where `n`
 halvings reach its narrowest peak (`Integral.enclose`). We integrate in the tangent `t` of half the angle, with
 `s = (1 - t²) / (1 + t²)`. With `back` the angles are measured from the other side, and `s` is a negative cosine. -/
@@ -221,11 +213,25 @@ def part (x : Swing) (n : Nat) (back : Bool) (lo hi : Surd) : Iv :=
     let a := if back then k - 1 else k + 1; let c := if back then k + 1 else k - 1
     go (whole [2]) ([a, 0, a + c, 0, c].map of) (if back then least k n hi else 1)
 
-/-- `x.enclose n` is an enclosure of the integral, whatever `n` is, and to about `n` bits where `x.reaches n`. Up to
-a right angle we compute it directly, and beyond one as if from the other side. -/
+/-- `x.enclose n` is an enclosure of the integral, whatever `n` is, and to about `n` bits where `n` halvings reach its narrowest
+peak (`Integral.reaches`). Up to a right angle we compute it directly, and beyond one as if from the other side. -/
 def enclose (x : Swing) (n : Nat) : Iv :=
   if x.hi.sign < 0 then x.part n true (-x.hi) (-x.lo) else
     if x.lo.sign < 0 then x.part n false 0 x.hi + x.part n true 0 (-x.lo) else x.part n false x.lo x.hi
+
+/-- Whether the two zeros of `p s² + q s + r` nearly meet, at or near a cosine that `x` is taken over. The root then has almost
+a corner there, no power series reaches past it, and an enclosure to `n` bits takes up to about `2 ^ (n / 3)` of them. -/
+def pinched (x : Swing) : Bool :=
+  x.p.sign ≠ 0 &&
+    let mid := -(x.q / (2 * x.p))
+    let apart := (mid * mid - x.r / x.p).abs
+    let off := if (mid - x.lo).sign < 0 then x.lo - mid else if (mid - x.hi).sign > 0 then mid - x.hi else 0
+    (apart + off * off - Surd.ofRat (1 / 1024)).sign < 0
+
+/-- `x.within n` is the number of bits, at most `n`, to which the integral `x` is enclosed. The work grows with the bits, and
+without a practical end where the root is `pinched`. The enclosure is then wide, but it holds the integral, and a sign that it
+does not tell is refused. -/
+def within (x : Swing) (n : Nat) : Nat := min n (if x.pinched then 24 else Iv.bits)
 
 def toString (x : Swing) : String :=
   let w := match x.weight with | .one => "" | .cos => "cos θ·" | .square => "cos²θ·" | .over k => s!"1/(cos θ + {k})·"

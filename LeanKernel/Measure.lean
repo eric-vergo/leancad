@@ -1579,10 +1579,8 @@ structure Report where
 def Face.Part.volume (p : Face.Part) : Val :=
   Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of p.centre).dot p.vector + p.about)
 
-/-- Whether `a` is shown to be zero or less. A few bits show most measures to be above zero, and they cost little where one
-holds an integral. `Val.sign?` decides the others. -/
-def notAbove (a : Val) : Bool :=
-  a.fits && (a.encloseTo 16).lo ≤ 0 && a.sign?.any (· ≤ 0)
+/-- Whether `a` is shown to be zero or less. -/
+def notAbove (a : Val) : Bool := a.sign?.any (· ≤ 0)
 
 /-- The measures of `faces`, each with the kind of its surface. A face with edges has an area above zero and at least one part,
 and faces that bound a solid a volume above zero. Where one is shown not to have it, an edge or a face was not found, and we
