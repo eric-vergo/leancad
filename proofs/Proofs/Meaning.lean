@@ -62,7 +62,8 @@ The statements use these words of the kernel and of its proofs.
 
 `Spec.volume` and `Spec.area` are in `Proofs/Specs.lean`.
 
-* `Spec.sameMeaning`: the volume and the area reported depend only on the regularized point set.
+* `Spec.sameMeaning`: the volume and the area of reports marked exact depend only on the regularized
+  point set.
 * `Spec.notDegenerate`: a recipe exists that meets every condition, with a report and the volume
   reported.
 
@@ -164,22 +165,24 @@ def placedSimilar : Prop := ∀ (s s' : Solid) (o i j k : P3), s.Fit → o.Fit �
 /-! ### Reports -/
 
 /-- The reports depend on the meaning only. Let two recipes each be fit, proper, inside its boxes
-and bounded, let the kernel give a report for each, and let their regularized point sets be equal.
-Then the two volumes reported denote the same real number, and so do the two areas where both
+and bounded, let the kernel give a report marked exact for each, and let their regularized point
+sets be equal. Then the two volumes reported denote the same real number, and so do the two areas where both
 reports hold one. This follows from `Spec.volume` and `Spec.area`
-(`sameMeaning_of_volume_of_area`). -/
+(`sameMeaning_of_volume_of_area`), which are goals, so it is a goal too: it is not proved, and no
+two recipes are known that contradict it. Of reports with another mark nothing is claimed. -/
 def sameMeaning : Prop := ∀ (s t : Solid) (r r' : Report),
   s.Fit → s.Proper → s.Boxed → Bornology.IsBounded s.points →
   t.Fit → t.Proper → t.Boxed → Bornology.IsBounded t.points →
-  s.report = .ok r → t.report = .ok r' → s.regular = t.regular →
+  s.report = .ok r → t.report = .ok r' → r.exactness = .exact → r'.exactness = .exact →
+  s.regular = t.regular →
   r.volume.val = r'.volume.val ∧ ∀ a a' : Val, r.area = some a → r'.area = some a' → a.val = a'.val
 
 /-- Not degenerate. There is a recipe that is fit, proper, inside its boxes and bounded, for which
-the kernel gives a report, and whose regularized point set has the volume reported, a positive real
+the kernel gives a report marked exact, and whose regularized point set has the volume reported, a positive real
 number. So the conditions of `Spec.volume` can be met, the kernel does not always refuse, and the
 meaning of a recipe is not always empty. -/
 def notDegenerate : Prop := ∃ (s : Solid) (r : Report),
   s.Fit ∧ s.Proper ∧ s.Boxed ∧ Bornology.IsBounded s.points ∧ s.report = .ok r ∧
-  0 < r.volume.val ∧ MeasureTheory.volume s.regular = ENNReal.ofReal r.volume.val
+  r.exactness = .exact ∧ 0 < r.volume.val ∧ MeasureTheory.volume s.regular = ENNReal.ofReal r.volume.val
 
 end LeanKernel.Spec
