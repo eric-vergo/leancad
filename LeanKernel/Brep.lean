@@ -541,17 +541,17 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
   let holders := Thunk.mk fun _ => surfs.filter fun t => (all.all fun all => all.all (touches t)) &&
     match g.meets t knots with | .ok none => true | _ => false
   let near := fun (s : Surf) (l : List Place) => do
-    match g.meets s knots with
-    | .ok m => return (m.map (·.map (·, none)), false)
+    match g.meetsTold s knots with
+    | .ok m => return (m, false)
     | .error why =>
       -- Where a surface the curve lies on intersects this one in planar curves, the curve meets it in their planes.
       let found := holders.get.findSome? fun t => match crossings t s with
         | .ok (some l) => do
           let flats ← l.mapM fun h => h.frame?.map fun (c, u, w) => let n := u.cross w; Surf.plane n (n.dot c)
-          let m ← flats.mapM fun f => (g.meets f).toOption.join
-          some (m.flatten.filter fun a => (s.poly (g.point a)).isZero)
+          let m ← flats.mapM fun f => (g.meetsTold f).toOption.join
+          some (m.flatten.filter fun a => (s.poly (g.point a.1)).isZero)
         | _ => none
-      if let some m := found then return (some (m.map (·, none)), false)
+      if let some m := found then return (some m, false)
       -- Where no root gives the position, we find it approximately.
       match (l.map (·.box)).mapM id with
       | some (b :: rest) =>
@@ -559,6 +559,17 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
         return (m, m.isSome)
       | _ => throwThe Refusal ((why.reworded (s!"{·} [{g} / {s.told}]")).about [.surf s])
   let met ← seen.mapM fun (s, l, i) => do return (i, s, ← near s l)
+  -- On a crossing given by two roots, each surface that meets the curve at a vertex gives a root of a polynomial of its
+  -- own there. We place the vertices of all of them together, by their numbers, so that one vertex is one angle.
+  let met ← match g.branched? with
+    | some (sa, sb, { backs := some backs, .. }) => do
+      let placed ← (Curve.turnPlaces backs (met.flatMap fun (_, _, m, _) => m.getD [])).mapError (·.about [.surf sa, .surf sb])
+      let (met, _) := (met.mapM fun (i, s, m, rough) => do
+        let some l := m | return (i, s, m, rough)
+        let rest ← getModify (·.drop l.length)
+        return (i, s, some ((rest.zip l).map fun (a, _, n) => (a, n)), rough) : StateM (List Curve.At) _).run placed
+      pure met
+    | _ => pure met
   let rough := (met.filterMap fun (_, _, m, rough) => if rough then m else none).flatten
   let cutters := met.filterMap fun (_, s, m, _) => m.map fun m => (s, m.map (·.1))
   let met := met.map fun (i, s, m, rough) => (i, s, if rough then some [] else m)
@@ -611,8 +622,8 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
     -- crosses there, on both roots; and on a loop with none of those, at one angle of it.
     let cut := cuts.filterMap fun | .on c s h _ => some ((c, s), if backs.any (same (c, s) ·.1) then none else some h) | _ => none
     let loops : List (Turn × Option Bool) :=
-      if !backs.isEmpty then [] else if a.one then [((1, 0), some true)]
-      else if ((a.under 1 0).1.sign > 0) then [((1, 0), some true), ((1, 0), some false)] else []
+      if !backs.isEmpty || !(a.one || (a.under 1 0).1.sign > 0) then [] else
+        ((if a.one then [true] else [true, false]).filter fun h => !cut.any (·.2 == some h)).map fun h => ((1, 0), some h)
     let corners := (cut ++ backs.map (fun (x : Turn × Bool) => (x.1, (none : Option Bool))) ++ loops).foldl (fun (acc : List (Turn × Option Bool)) (t, h) =>
       if acc.any fun (t', h') => same t t' && h == h' then acc else acc ++ [(t, h)]) []
     -- From each vertex, every direction in which the curve leaves it: along a root, and on one side where the roots

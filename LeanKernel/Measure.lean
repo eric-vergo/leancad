@@ -518,8 +518,9 @@ def setOut (c : Coedge) (g : Arc) (p : P3) : Res P3 := do
   return if o.sign > 0 then n else -n
 
 /-- The edges of the loop `l` that are not part of a run, and its runs along intersection curves. A run covering a whole
-intersection curve goes from a vertex back to it, at a vertex that the loop passes twice, where the two surfaces touch.
-Other runs are cut short, and their ends must be known exactly. -/
+intersection curve goes from a vertex back to it, at a vertex that the loop passes twice, where the two surfaces touch, or
+at the one vertex on the curve. Other runs are cut short, and their ends must be known exactly. An edge between two
+places so close that they were taken for one vertex would read as a run round the whole curve, so it is refused. -/
 def runs (l : List Coedge) : Res (List Coedge × List Run) := do
   let own := fun (c : Coedge) => match c.edge.curve with
     | .traced g => some (g.a, g.b) | .crossed s t _ | .tubed s t _ => some (s, t) | _ => none
@@ -530,6 +531,14 @@ def runs (l : List Coedge) : Res (List Coedge × List Run) := do
     | _ => match c.ways with
       | some (w, _) => return ([], w)
       | none => throw "a crossing with no ends"
+  for c in l do
+    if let (some (sa, sb), some (p, q), some (a, b)) := (own c, c.edge.tips, c.edge.ends) then
+      let apart := match c.edge.curve, a, b with
+        | .traced g, .t s, .t t => (t - s - 1).sign < 0 && g.knots.length > 2
+        | _, .on x y .., .on x' y' .. => !((x - x').isZero && (y - y').isZero)
+        | _, _, _ => false
+      if p == q && apart then
+        refuse .tooClose "a crossing's edge whose ends are too close to be told apart is not measured" [.surf sa, .surf sb, .point p]
   let plain := l.filter fun c => (own c).isNone
   if plain.length = l.length then return (l, [])
   let turned := fun (n : Nat) => l.drop n ++ l.take n

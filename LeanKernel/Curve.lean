@@ -415,8 +415,10 @@ def _root_.LeanKernel.solved : Nat → Poly → Res (List Surd)
 
 /-- `turnMeets l backs` is the points `l` where an intersection curve with two roots meets a surface, as `Along.meets`
 gives them, with their exact parameters, where `backs` is the angles at which its roots coincide. Where the two roots
-coincide the point is that angle itself. Elsewhere it is given on its root by a rational angle close enough to tell it
-apart from the others, as for a circle, with the tangent of the half angle at most 1. -/
+coincide the point is that angle itself, and its parameter is the quotient that angle gives. Elsewhere its parameter is a
+root (`Num.root`), and the point is given on its root of the curve by a rational angle close to it, with the tangent of
+the half angle at most 1. That angle depends on how the root is written, so points of several surfaces are compared
+by their parameters, and placed together by `turnPlaces`. -/
 def turnMeets (l : List (Bool × Alg × Option Bool)) (backs : List (Turn × Bool)) : List (At × Option (Bool × Num)) :=
   -- A point where the roots coincide and the curve continues is an angle of `backs`. Any other such point is an
   -- isolated point that no piece of the curve passes through, so nothing is cut there.
@@ -428,7 +430,43 @@ def turnMeets (l : List (Bool × Alg × Option Bool)) (backs : List (Turn × Boo
     | none =>
       let t := fun ((c, s) : Turn) => if far then -s / (1 - c) else s / (1 + c)
       (backs.find? fun ((c, s), _) => (if far then (1 - c).sign > 0 else (1 + c).sign > 0) && x.cmpAt (t (c, s)) == 0).map
-        fun ((c, s), _) => (At.on c s true none, some (far, Num.root x))
+        fun ((c, s), _) => (At.on c s true none, some (far, .quot (t (c, s)) 1))
+
+/-- `turnPlaces backs l` gives the points `l`, where several surfaces meet an intersection curve with two roots, as
+`turnMeets` gives them for each, at angles that agree with their parameters: two points with one parameter are at one
+angle, and any others are in the order of their parameters, among one another and among the angles `backs`, where the
+curve's roots coincide. For that each root is enclosed until no two enclosures meet and none holds another such number, and
+its angle is taken within its enclosure. Points too close for that are refused. -/
+def turnPlaces (backs : List (Turn × Bool)) (l : List (At × Option (Bool × Num))) : Res (List At) := do
+  -- The numbers in the half `far` that are given exactly: the ends of the half and its middle, and the angles `backs`.
+  let fixed := fun (far : Bool) => ([-1, 0, 1] : List Surd) ++ backs.filterMap fun ((c, s), _) =>
+    if far then (if (1 - c).sign > 0 then some (-s / (1 - c)) else none)
+    else if (1 + c).sign > 0 then some (s / (1 + c)) else none
+  -- Each root once, and for each point the place of its root among them.
+  let (once, which) := l.foldl (init := ((#[] : Array (Bool × Alg)), (#[] : Array (Option Nat)))) fun (once, which) (_, n) =>
+    match n with
+    | some (far, .root x) =>
+      let x := x.narrow 53
+      match once.findIdx? fun (far', y) => far == far' && x.cmp y == 0 with
+      | some i => (once, which.push (some i))
+      | none => (once.push (far, x), which.push (some once.size))
+    | _ => (once, which.push none)
+  let meets := fun (x y : Alg) => decide (x.lo ≤ y.hi ∧ y.lo ≤ x.hi)
+  let rec apart (bits : Nat) : Nat → Array (Bool × Alg) → Res (Array (Bool × Alg))
+    | 0, _ => refuse .tooClose "corners of a crossing too close to be told apart"
+    | fuel + 1, once => do
+      let close := (once.toList.zipIdx).map fun ((far, x), i) =>
+        (x.lo ≠ x.hi && (fixed far).any fun c => (Surd.ofRat x.lo - c).sign ≤ 0 && (c - Surd.ofRat x.hi).sign ≤ 0) ||
+          (once.toList.zipIdx).any fun ((far', y), j) => i ≠ j && far == far' && meets x y
+      if !close.any id then return once
+      apart (2 * bits) fuel ((once.toList.zip close).map fun ((far, x), c) => if c then (far, x.narrow (2 * bits)) else (far, x)).toArray
+  -- A root that is one of the rational ends or the middle is that number.
+  let once := once.map fun (far, x) => (far, (([-1, 0, 1] : List Rat).find? (x.cmpRat · == 0)).elim x Alg.ofRat)
+  let once ← apart 53 6 once
+  let turns := once.map fun (far, x) => turnOf far (x.rat 53)
+  return (l.zip which.toList).map fun ((a, _), i) => match a, i.bind (turns[·]?) with
+    | .on _ _ high side, some (c, s) => .on c s high side
+    | a, _ => a
 
 /-- The points where the intersection curve `a` meets the surface `s`, with their exact parameters, as `turnMeets`
 gives them. -/
@@ -624,6 +662,15 @@ where
     if off2.sign < 0 then return (none, none)
     let off ← rootOf "a torus at a height" off2
     return (some ((R + off) * (R + off)), some ((R - off) * (R - off)))
+
+/-- `g.meets s knots`, with the exact parameters of the points where they are roots (`turnMeets`), which are the points on
+an intersection curve with two roots. -/
+def meetsTold (g : Curve) (s : Surf) (knots : Array (F3 × F3) := g.floats) :
+    Res (Option (List (At × Option (Bool × Num)))) :=
+  match g with
+  | crossed _ _ a => crossedMeets a s
+  | tubed _ _ a => tubedMeets a s
+  | g => return (← g.meets s knots).map (·.map (·, none))
 
 /-- A point as a number. Along a line this is its own parameter. Around a closed curve it is the tangent of half its
 angle, measured from the end of `u` or, for the half further from it (`true`), from the opposite end. -/
