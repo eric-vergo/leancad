@@ -346,7 +346,13 @@ def beside (b : Brep) (e : Edge) (p way : P3) (u : Use) : Res (Surf × P3 × P3)
 inside it, as pieces to add or to subtract. When `sharp` holds, the offset faces are extended past an edge until they
 meet. The piece of a face carries the tags of its surface in the recipe whose surfaces, with their tags, are `named`
 (`Solid.surfTags`), and the piece about an edge or a vertex the tags that every face there carries, each as
-`Solid.withTagsIn` gives them. Each piece is no more exact than `b` (`Solid.withMark`). -/
+`Solid.withTagsIn` gives them. Each piece is no more exact than `b` (`Solid.withMark`).
+
+At an edge between a kept face and an opening, a face that `kept` does not accept, the region ends square to the kept
+face. Where the opening leans in over the region's side, by less than a right angle from the kept face extended, there
+is a gap between the two, and the region runs on along the kept face extended until it meets the opening's surface. A
+face runs on where it is flat, or is a cylinder or a cone and the edge goes round its axis. The rest is refused, and so
+is an edge that runs on at a corner where the region's side bends round another edge. -/
 def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : Bool := false)
     (named : List (Surf × List String) := []) : Res (List Solid) := do
   let tagsOf := fun (s : Surf) => s.tagsIn named
@@ -365,42 +371,59 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : B
       -- This is the inside of the offset surface. Nothing bounds it where the face has shrunk away.
       let along := u.out != inward
       let moved ← if sharp && kept s then Surf.out s (if along then t else -t) else pure none
-      return (kept s, if inward then -n else n, i, (moved.map (·, !along)).toList)
+      return (kept s, if inward then -n else n, i, (moved.map (·, !along)).toList, s, along)
     match by_ with
     | [] => return (e, false, [])
     -- This is where a sheet ends.
     | [_] => return (e, true, [])
-    | [(k, m, i, o), (k', m', i', o')] =>
+    | [(k, m, i, o, f, side), (k', m', i', o', f', side')] =>
       if !k && !k' then return (e, false, [])
       if k && k' then
         let s := (m'.dot i).sign
         if s = 0 && (m.dot m').sign < 0 then refuse .unsupported "a knife's edge"
-        return (e, true, if s < 0 then [(m, i, o), (m', i', o')] else [])
-      let (m, i, i') := if k then (m, i, i') else (m', i', i)
-      -- Only one face is kept. None of it is in the solid unless the two faces open wide.
-      return (e, true, if (i.dot i').sign ≥ 0 then [] else [(m, i, o ++ o')])
+        return (e, true, if s < 0 then [(m, i, o, none), (m', i', o', none)] else [])
+      -- Only one face is kept, and `i'` runs into the opening. There is a gap only where that is on the region's side,
+      -- away from the kept face.
+      let (m, i, i', g, f, side) := if k then (m, i, i', f, f', side') else (m', i', i, f', f, side)
+      let rise := (m.dot i').sign
+      if (i.dot i').sign ≥ 0 || rise < 0 then return (e, true, []) else
+      -- These surfaces run straight on, square to the edge.
+      let straight := fun (s : Surf) => match s, e.curve with
+        | .plane .., _ | .cyl .., .circle .. | .cone .., .circle .. => true
+        | _, _ => false
+      if !straight g then refuse .unsupported "a shell's wall that runs on past a curved face to an opening" [.surf g]
+      if straight f && rise > 0 then return (e, true, [(m, i, [], some (i'.smul (t / m.dot i')))])
+      -- A round opening ends the region where the solid's inside is the inside of its surface.
+      if inward && !side && (f matches .sphere .. | .cyl ..) then return (e, true, [(m, i, [(f, false)], none)])
+      refuse .unsupported "a shell's wall that runs on to a round opening bent away from it" [.surf f]
     | _ => refuse .unsupported "an edge of more faces than two"
-  let size := joinBoxes (b.edges.filterMap fun e => match e.ends with
-    | some (x, y) => some ((Box.point (e.curve.point x)).join (Box.point (e.curve.point y)))
-    | none => e.curve.box?)
-  let reach := match size with
-    | some b => Surd.ofRat ((b.hi.1 - b.lo.1) + (b.hi.2.1 - b.lo.2.1) + (b.hi.2.2 - b.lo.2.2)).ceil
-    | none => 0
+  -- No two points inside a round opening's surface, square to its axis, are further apart than this.
+  let across := fun (l : List (Surf × Bool)) => l.foldl (init := (0 : Surd)) fun acc (s, _) => match s with
+    | .sphere _ r2 | .cyl _ _ r2 => Surd.ofRat (2 * (Iv.sqrtOfSquare (.ofSurd r2)).hi).ceil
+    | _ => acc
   -- No box bounds the extended part, since the offset faces themselves bound it.
   let bounded := fun (ball : Surf × Bool) (moved sides : List (Surf × Bool)) (box : Option Box) =>
     if sharp then prim (moved ++ sides) none else prim (ball :: sides) box
-  let tubeOf := fun (e : Edge) (l : List (P3 × P3 × List (Surf × Bool))) => show Res (Option Solid) from do
+  let tubeOf := fun (e : Edge) (l : List (P3 × P3 × List (Surf × Bool) × Option P3)) =>
+    show Res (Option Solid) from do
     if l.isEmpty then return none
-    let moved := l.flatMap (·.2.2)
+    let moved := l.flatMap (·.2.2.1)
     match e.curve, e.ends with
     | .line p v, some (x, y) =>
       let p' := e.curve.point x; let q' := e.curve.point y
       let _ := p
-      if let [(m, i, _)] := l then
-        -- Only one face is kept. We take the face itself, extended and offset.
-        return some (prim [(.plane v (v.dot q'), false), (.plane (-v) (-(v.dot p')), false), (.plane i (i.dot p'), false),
-          (.plane m (m.dot p' + t), false), (.plane (-m) (-(m.dot p')), false)]
-          ((joinBoxes [Box.point p', Box.point q']).map (·.grow (up (t + reach)))))
+      if let [(m, i, ends, far)] := l then
+        -- Only one face is kept. We take the face itself, extended and offset, as far as the opening.
+        let sides := [(.plane v (v.dot q'), false), (.plane (-v) (-(v.dot p')), false), (.plane i (i.dot p'), false),
+          (.plane m (m.dot p' + t), false)]
+        let box := fun (l : List P3) => joinBoxes ([p', q'].flatMap fun x => l.map fun d => Box.point (x + d))
+        if let some far := far then
+          let n := v.cross far
+          let n := if (n.dot m).sign > 0 then -n else n
+          return some (prim (sides ++ [(.plane n (n.dot p'), false)]) (box [vec 0 0 0, m.smul t, far]))
+        let far := i.smul (-(across ends))
+        return some (prim (sides ++ (.plane (-m) (-(m.dot p')), false) :: ends)
+          (box [vec 0 0 0, m.smul t, far, far + m.smul t]))
       return some (bounded (.cyl p' v (t * t), false) moved ([(.plane v (v.dot q'), false), (.plane (-v) (-(v.dot p')), false)] ++
         l.map fun (_, i, _) => (.plane i (i.dot p'), false)) (some (tubeBox p' q' v t)))
     | .circle c a u w r2, ends =>
@@ -411,7 +434,7 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : B
       let _ := r2
       let off := fun (x : P2) (t : Surd) => ((rho + x.1 * t, h + x.2 * t) : P2)
       let s ← match l with
-        | [(m, _, _), (m', _, _)] =>
+        | [(m, _), (m', _)] =>
           let (x, y) := (flat m, flat m')
           let turn := (x.1 * y.2 - x.2 * y.1).sign > 0
           let (x, y) := if turn then (x, y) else (y, x)
@@ -420,11 +443,13 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : B
             let prim sides _ ← (between lines [] [] 0).onAxis c a | throw "an arc's wedge"
             pure (prim (moved ++ sides) none)
           else (between lines [(.torus (vec 0 0 h) (vec 0 0 1) rho t, false)] [(rho, h)] t).onAxis c a
-        | [(m, i, _)] =>
-          -- Only one face is kept. We take the face itself, extended and offset.
-          let (x, y) := (flat m, flat (-i))
-          let far := fun (p : P2) => ((p.1 + y.1 * reach, p.2 + y.2 * reach) : P2)
-          (revolveCut [(rho, h), off x t, far (off x t), far (rho, h)]).onAxis c a
+        | [(m, i, ends, far)] =>
+          -- Only one face is kept. We take the face itself, extended and offset, as far as the opening.
+          let x := flat m
+          if let some far := far then (revolveCut [(rho, h), off x t, off (flat far) 1]).onAxis c a else
+          let far := fun (p : P2) => let y := flat (-i); ((p.1 + y.1 * across ends, p.2 + y.2 * across ends) : P2)
+          let s ← (revolveCut [(rho, h), off x t, far (off x t), far (rho, h)]).onAxis c a
+          pure (s ∩ prim ends none)
         | _ => throw "an arc's tube by no face"
       match ends with
       | none => return some s
@@ -433,6 +458,32 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : B
         return some (← wedge c a (e.curve.point x) (e.curve.point y) s)
     | _, _ => refuse .unsupported "the tube about an edge that is no line or circle"
   let tubes ← met.filterMapM fun (e, _, l) => do return (← tubeOf e l).map (·.withTagsIn (tagsAt [e]) named)
+  -- What runs on past an edge ends square to the edge at its corners. Another face can leave a gap beyond that, up to
+  -- where the face extended meets both the opening and that face.
+  let gaps ← met.flatMapM fun (e, _, l) => do
+    let ([(m, i, _, far)], some (x, y)) := (l, e.ends) | return []
+    let some a := e.uses.find? fun u => (b.surfs[u.surf]?).any kept | return []
+    [(x, -(e.curve.way x)), (y, e.curve.way y)].filterMapM fun (x, w) => do
+      let p := e.curve.point x
+      let others := b.edges.filter fun h => !(h.curve == e.curve && h.ends == e.ends) && h.corners.contains p &&
+        h.uses.any (·.surf == a.surf)
+      let [h] := others | refuse .unsupported "a shell's wall that runs on at a corner its face has twice" [.point p]
+      let [u] := h.uses.filter (·.surf != a.surf)
+        | refuse .unsupported "a shell's wall that runs on at a seam" [.point p]
+      let some (hx, hy) := h.ends | throw "a corner on no end"
+      let (s, n, _) ← beside b h p (h.curve.way (if h.curve.point hx == p then hx else hy)) u
+      let c := if inward then n else -n
+      if (h.curve matches .line ..) && (h.curve.way hx).parallel w then return none
+      if (c.dot w).sign ≤ 0 then
+        refuse .unsupported "a shell's wall that runs on at a corner where its side bends round another edge" [.point p]
+      if (c.dot m).sign ≥ 0 && (c.dot i).sign ≤ 0 then return none
+      let (some far, .line .., .plane ..) := (far, e.curve, s)
+        | refuse .unsupported "a shell's wall that runs on at a corner between curved faces" [.point p]
+      let n := w.cross far
+      let n := if (n.dot m).sign > 0 then -n else n
+      let side := fun (n : P3) => (Surf.plane n (n.dot p), false)
+      let gap := prim [side i, side (-w), side n, side c, (.plane m (m.dot p + t), false)] none
+      return some (gap.withTagsIn (tagsAt [e]) named)
   -- At each vertex we take the part of the ball that faces away from all its edges.
   let points := (b.edges.filterMap fun e => e.ends.map fun (x, y) => [e.curve.point x, e.curve.point y]).flatten
     |>.foldl (fun acc p => if acc.contains p then acc else p :: acc) ([] : List P3)
@@ -440,8 +491,8 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : B
     let at_ := met.flatMap fun (e, k, l) => match e.ends with
       | some (x, y) =>
         if !k then [] else
-        (if e.curve.point x == p then [(e.curve.way x, l.flatMap (·.2.2), l.isEmpty)] else []) ++
-        (if e.curve.point y == p then [(-(e.curve.way y), l.flatMap (·.2.2), l.isEmpty)] else [])
+        (if e.curve.point x == p then [(e.curve.way x, l.flatMap (·.2.2.1), l.isEmpty)] else []) ++
+        (if e.curve.point y == p then [(-(e.curve.way y), l.flatMap (·.2.2.1), l.isEmpty)] else [])
       | none => []
     -- A vertex with fewer than two open edges contributes nothing of its own.
     if (at_.filter (!·.2.2)).length < 2 then return none
@@ -453,7 +504,7 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : B
     let limits := ds.foldl (fun acc d => if acc.any fun (x : P3) => x.parallel d && (x.dot d).sign > 0 then acc else d :: acc) ([] : List P3)
     return some ((bounded (.sphere p (t * t), false) (at_.flatMap (·.2.1)) (limits.map fun d => (.plane d (d.dot p), false)) (some ((Box.point p).grow (up t)))).withTagsIn
       (tagsAt (b.edges.filter fun e => e.corners.contains p)) named)
-  return (slabs ++ tubes ++ balls).map (·.withMark b.exactness)
+  return (slabs ++ tubes ++ gaps ++ balls).map (·.withMark b.exactness)
 
 /-- `grownRod sides t` is the set of points within `t` of a circular or elliptic cylinder between two planar ends at any
 angle. It is `none` if `sides` is not such a cylinder. Points by the wall lie inside the offset wall, up to the planes
@@ -527,18 +578,21 @@ def shrunk (s : Solid) (t : Surd) : Res Solid := do
   return (cuts s (← near b t true (fun _ => true) (named := named))).withMark b.exactness
 
 /-- The set of points of the solid `s` within `t` of its faces, except faces on the surfaces that `opening`
-accepts. It is no more exact than the boundary of `s` it reads (`Solid.withMark`). -/
+accepts. How the wall ends at an opening is told at `near`. It is no more exact than the boundary of `s` it reads
+(`Solid.withMark`). -/
 def hollowed (s : Solid) (t : Surd) (opening : Surf → Bool) : Res Solid := do
   let named := s.surfTags
   let b ← Brep.make s
   return (s ∩ unions (← near b t true (fun f => !opening f) (named := named))).withMark b.exactness
 
 /-- The set of points outside the solid `s` within `t` of its faces, except faces on the surfaces that `opening`
-accepts. It is no more exact than the boundary of `s` it reads (`Solid.withMark`). -/
+accepts. How the wall ends at an opening is told at `near`: at a convex edge, square to the wall's own face, whichever
+way that leans. It is no more exact than the boundary of `s` it reads (`Solid.withMark`). -/
 def wrapped (s : Solid) (t : Surd) (opening : Surf → Bool) : Res Solid := do
   let named := s.surfTags
   let b ← Brep.make s
-  return (unions (← near b t false (fun f => !opening f) (named := named))).withMark b.exactness
+  -- Across a groove, what is near one side reaches into the solid past the other.
+  return (unions (← near b t false (fun f => !opening f) (named := named)) \ s).withMark b.exactness
 
 /-- A sheet is the part of one recipe's boundary that lies inside another, made of faces with no solid behind them.
 Its outward side is the recipe's. -/
