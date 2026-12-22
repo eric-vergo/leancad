@@ -59,7 +59,7 @@ The kernel is in `LeanKernel/`, the proofs are a separate package in `proofs/`, 
 | `Along.lean` | The intersection curve of a circular cylinder and a quadric, or of a cone and a sphere: its points, tangent directions and vertices, and where a further surface meets it, all exact |
 | `Trace.lean` | Intersection curves of other kinds, found from the roots of one surface's polynomial along the other's lines or circles |
 | `Solid.lean` | A solid as a CSG recipe: the region bounded by some surfaces, combined by union, intersection and difference |
-| `Bounds.lean` | Lower and upper bounds for the volume of any recipe |
+| `Bounds.lean`, `Checked.lean` | Lower and upper bounds for the volume of any recipe, and reports compared with them |
 | `Brep.lean` | The boundary. Every intersection curve is split where a third surface crosses it, and each piece is classified by the signs of exact jets on either side |
 | `Crossing.lean` | Exact results for closed intersection curves of a circular cylinder and a quadric |
 | `Measure.lean` | Volume and area from the edges, by the theorems of **Green**, **Gauss** and **Bonnet** |

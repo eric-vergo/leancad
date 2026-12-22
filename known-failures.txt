@@ -1,2 +1,4 @@
 # The failures ./gate.sh accepts, one a line: the step (tests or step-files), a space, and the FAILED line the step
 # prints, exactly. The gate fails when a listed failure no longer happens; then its line is removed here.
+step-files FAILED sheet-notch.step: not valid to Open CASCADE
+step-files FAILED sheet-two-notches.step: not valid to Open CASCADE

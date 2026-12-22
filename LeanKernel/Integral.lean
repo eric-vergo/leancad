@@ -12,7 +12,10 @@ enclose it to as many bits as requested.
 * `LeanKernel.Fix`: an enclosure in integer multiples of a power of two.
 * `LeanKernel.Series`: the first coefficients of a power series.
 * `LeanKernel.Integral.enclose`: an enclosure of an integral to a given number of bits.
+* `LeanKernel.Integral.reaches`: whether that many halvings come down to an integrand's narrowest peak.
 * `LeanKernel.Swing`: an elliptic integral in the cosine of an angle.
+* `LeanKernel.Swing.fits`: whether such an integral is well formed.
+* `LeanKernel.Swing.within`: the number of bits to which such an integral is enclosed.
 
 ## Tags
 
@@ -124,17 +127,30 @@ def between (i : Known) (k : Nat) (fine : Int) (fuel : Nat) (a b : Rat) : Fix :=
       | 0 => all
       | fuel + 1 => between i k fine fuel a ((a + b) / 2) + between i k fine fuel ((a + b) / 2) b
 
-/-- `enclose n num den under low lo hi` is an enclosure of `∫ num / den · √under dt` from `lo` to `hi`, to about `n`
-bits. Everything is computed to three times as many bits, since a root near zero has half the bits of its argument.
-There `den` is nowhere below `low`, and `low` is positive. -/
+/-- `reaches n low` holds when halving an interval of length one `n` times makes it no longer than `√low`. A
+denominator that falls to `low` like `low + t²` gives the integrand a peak about that wide. -/
+def reaches (n : Nat) (low : Rat) : Bool := 1 ≤ low * (4 ^ n : Nat)
+
+/-- `extra low` is a number of bits after the binary point that a positive number `low` is not rounded down to zero
+at. -/
+def extra (low : Rat) : Nat := (1 / low).ceil.toNat.log2 + 1
+
+/-- `enclose n num den under low lo hi` is an enclosure of `∫ num / den · √under dt` from `lo` to `hi`, whatever `n`
+is. There `den` is nowhere below `low`, and `low` is positive.
+
+Where `n` halvings reach a peak as narrow as `low` allows, the enclosure is to about `n` bits. Everything is computed to
+three times as many bits, since a root near zero has half the bits of its argument. Where they do not, no interval is
+halved, since the one with the peak would still leave more undecided than the others together. The enclosure is then the
+bound from the integrand's size, with the bits that keep `low` above zero. It is wide, but it holds the integral. -/
 def enclose (n : Nat) (num den under : List Iv) (low : Rat) (lo hi : Iv) : Iv :=
-  let b := 3 * n
+  let near := reaches n low
+  let b := if near then 3 * n else 3 * n + extra low
   let of := fun (l : List Iv) => l.map (Fix.ofIv b)
   let known : Known := ⟨b, of num, of den, of under, (Fix.ofRat b low).lo⟩
   -- An end that is not rational lies between two rationals. We add what is between those, and no more than all there
   -- is to either.
   let part := fun (x : Iv) => rough known (Fix.ofIv b x) (Fix.ofIv b ⟨0, x.hi - x.lo⟩)
-  Fix.toIv b <| if lo.hi ≥ hi.lo then part ⟨lo.lo, hi.hi⟩ else
+  Fix.toIv b <| if !near || lo.hi ≥ hi.lo then part ⟨lo.lo, hi.hi⟩ else
     between known (n / 8 + 1) (2 ^ (b - n)) n lo.hi hi.lo + part lo + part hi
 
 end Integral
@@ -161,29 +177,61 @@ deriving BEq, DecidableEq, Repr, Inhabited
 
 namespace Swing
 
-/-- `x.part n back lo hi` is an enclosure of the integral between two cosines from 0 to 1, to about `n` bits. We
-integrate in the tangent `t` of half the angle, with `s = (1 - t²) / (1 + t²)`. With `back` the angles are measured
-from the other side, and `s` is a negative cosine. -/
+/-- `x.fits` holds when `x` is well formed: its numbers are, its cosines are in order from -1 to 1, and the `k` of a
+weight `1 / (s + k)` is above 1. -/
+def fits (x : Swing) : Bool :=
+  x.p.fits && x.q.fits && x.r.fits && x.lo.fits && x.hi.fits && Surd.le (-1) x.lo && Surd.le x.lo x.hi && Surd.le x.hi 1 &&
+    match x.weight with
+    | .over k => k.fits && Surd.lt 1 k
+    | _ => true
+
+/-- `tangent s m` encloses the tangent of half the angle whose cosine is `s`, with `m` bits. -/
+def tangent (s : Surd) (m : Nat) : Iv := (Iv.ofSurd ((1 - s) / (1 + s)) m).sqrtOfSquare m
+
+/-- `least k n s` is a positive number that `(1 + t²) (k - 1 + (k + 1) t²)` is nowhere below, for `k` above 1 and `t`
+from the half-angle tangent of the cosine `s` on. Where the enclosure of `k - 1` does not tell it from zero, its lower
+bound comes from the enclosure of its reciprocal, whose upper end is positive at any number of bits. -/
+def least (k : Surd) (n : Nat) (s : Surd) : Rat :=
+  let l := (Iv.ofSurd (k - 1) (3 * n)).lo
+  let t := (tangent s (3 * n)).lo
+  (if 0 < l then l else 1 / (Iv.ofSurd (1 / (k - 1)) (3 * n)).hi) + t * t
+
+/-- `x.part n back lo hi` is an enclosure of the integral between two cosines from 0 to 1, to about `n` bits where `n`
+halvings reach its narrowest peak (`Integral.enclose`). We integrate in the tangent `t` of half the angle, with
+`s = (1 - t²) / (1 + t²)`. With `back` the angles are measured from the other side, and `s` is a negative cosine. -/
 def part (x : Swing) (n : Nat) (back : Bool) (lo hi : Surd) : Iv :=
   let of := fun (x : Surd) => Iv.ofSurd x (3 * n)
-  let t := fun (s : Surd) => (of ((1 - s) / (1 + s))).sqrtOfSquare (3 * n)
   let q := if back then -x.q else x.q
   let under := [x.p + q + x.r, 0, 2 * (x.r - x.p), 0, x.p - q + x.r].map of
   let whole := fun (l : List Rat) => l.map Iv.ofRat
-  let go := fun (num den : List Iv) (low : Rat) => Integral.enclose n num den under low (t hi) (t lo)
+  let go := fun (num den : List Iv) (low : Rat) => Integral.enclose n num den under low (tangent hi (3 * n)) (tangent lo (3 * n))
   match x.weight with
   | .one => go (whole [2]) (whole [1, 0, 2, 0, 1]) 1
   | .cos => go (whole (if back then [-2, 0, 2] else [2, 0, -2])) (whole [1, 0, 3, 0, 3, 0, 1]) 1
   | .square => go (whole [2, 0, -4, 0, 2]) (whole [1, 0, 4, 0, 6, 0, 4, 0, 1]) 1
   | .over k =>
     let a := if back then k - 1 else k + 1; let c := if back then k + 1 else k - 1
-    go (whole [2]) ([a, 0, a + c, 0, c].map of) (of (k - 1)).lo
+    go (whole [2]) ([a, 0, a + c, 0, c].map of) (if back then least k n hi else 1)
 
-/-- `x.enclose n` is an enclosure of the integral to about `n` bits. Up to a right angle we compute it directly, and
-beyond one as if from the other side. -/
+/-- `x.enclose n` is an enclosure of the integral, whatever `n` is, and to about `n` bits where `n` halvings reach its narrowest
+peak (`Integral.reaches`). Up to a right angle we compute it directly, and beyond one as if from the other side. -/
 def enclose (x : Swing) (n : Nat) : Iv :=
   if x.hi.sign < 0 then x.part n true (-x.hi) (-x.lo) else
     if x.lo.sign < 0 then x.part n false 0 x.hi + x.part n true 0 (-x.lo) else x.part n false x.lo x.hi
+
+/-- Whether the two zeros of `p s² + q s + r` nearly meet, at or near a cosine that `x` is taken over. The root then has almost
+a corner there, no power series reaches past it, and an enclosure to `n` bits takes up to about `2 ^ (n / 3)` of them. -/
+def pinched (x : Swing) : Bool :=
+  x.p.sign ≠ 0 &&
+    let mid := -(x.q / (2 * x.p))
+    let apart := (mid * mid - x.r / x.p).abs
+    let off := if (mid - x.lo).sign < 0 then x.lo - mid else if (mid - x.hi).sign > 0 then mid - x.hi else 0
+    (apart + off * off - Surd.ofRat (1 / 1024)).sign < 0
+
+/-- `x.within n` is the number of bits, at most `n`, to which the integral `x` is enclosed. The work grows with the bits, and
+without a practical end where the root is `pinched`. The enclosure is then wide, but it holds the integral, and a sign that it
+does not tell is refused. -/
+def within (x : Swing) (n : Nat) : Nat := min n (if x.pinched then 24 else 2 * Iv.bits)
 
 def toString (x : Swing) : String :=
   let w := match x.weight with | .one => "" | .cos => "cos θ·" | .square => "cos²θ·" | .over k => s!"1/(cos θ + {k})·"

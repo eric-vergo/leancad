@@ -11,6 +11,7 @@ is negative inside.
 * `Arith`: the arithmetic in which the surfaces' polynomials are evaluated.
 * `Jet`: the position of a point slightly off another, to second order in an arbitrarily small `ε`.
 * `Surf`: a surface that bounds a solid.
+* `Surf.fits`: whether the numbers of a surface are well formed.
 * `Surf.poly`: the polynomial of a surface.
 * `Surf.side`: the side of a surface on which a point lies.
 * `Box`, `Place`: the regions where the side of a surface can matter.
@@ -58,6 +59,8 @@ def V3.parallel (a b : P3) : Bool := (a.cross b).isZero
 def V3.along (a b : P3) : Bool := (a.dot b).sign != 0 && a.parallel b
 /-- `a.lead` is the first nonzero component of `a`. Dividing by it makes all vectors along one line equal. -/
 def V3.lead (a : P3) : Surd := if !a.x.isZero then a.x else if !a.y.isZero then a.y else a.z
+/-- `a.fits` holds when the coordinates of `a` are well formed (`Surd.fits`). -/
+def V3.fits (a : P3) : Bool := a.x.fits && a.y.fits && a.z.fits
 def vec (x y z : Surd) : P3 := ⟨x, y, z⟩
 instance : ToString P3 := ⟨fun p => s!"({p.x}, {p.y}, {p.z})"⟩
 
@@ -86,6 +89,8 @@ structure Conic where
 deriving BEq, DecidableEq, Repr, Inhabited
 
 namespace Conic
+/-- `q.fits` holds when the coefficients of `q` are well formed (`Surd.fits`). -/
+def fits (q : Conic) : Bool := q.xx.fits && q.xy.fits && q.yy.fits && q.x.fits && q.y.fits && q.o.fits
 def list (q : Conic) : List Surd := [q.xx, q.xy, q.yy, q.x, q.y, q.o]
 def at_ (q : Conic) (x y : Surd) : Surd := q.xx * x * x + q.xy * x * y + q.yy * y * y + q.x * x + q.y * y + q.o
 /-- `q.along k h` is the conic `q` in another height coordinate, where the old height is `k` times the amount by
@@ -203,6 +208,28 @@ inductive Surf where
   The surface is represented where `x` and `y` are from -1 to 1. -/
   | saddle (c u v w : P3)
 deriving BEq, DecidableEq, Repr, Inhabited
+
+/-- `s.fits` holds when the numbers that define the surface `s` are well formed (`Surd.fits`). -/
+def Surf.fits : Surf → Bool
+  | .plane n d => n.fits && d.fits
+  | .sphere c r2 => c.fits && r2.fits
+  | .cyl c a r2 => c.fits && a.fits && r2.fits
+  | .cone c a k2 => c.fits && a.fits && k2.fits
+  | .torus c a R r => c.fits && a.fits && R.fits && r.fits
+  | .quad c a p q s => c.fits && a.fits && p.fits && q.fits && s.fits
+  | .tube c u w => c.fits && u.fits && w.fits
+  | .trough c u w => c.fits && u.fits && w.fits
+  | .wall c v w b => c.fits && v.fits && w.fits && b.fits
+  | .horn c u w m => c.fits && u.fits && w.fits && m.fits
+  | .egg c u v w => c.fits && u.fits && v.fits && w.fits
+  | .husk c u v w _ s => c.fits && u.fits && v.fits && w.fits && s.fits
+  | .spun c a q => c.fits && a.fits && q.fits
+  | .lathe c a o v w b =>
+    c.fits && a.fits && (o.1.fits && o.2.fits) && (v.1.fits && v.2.fits) && (w.1.fits && w.2.fits) && b.fits
+  | .bead c u w a _ => c.fits && u.fits && w.fits && a.fits
+  | .eave c u w a => c.fits && u.fits && w.fits && a.fits
+  | .plate c u w s => c.fits && u.fits && w.fits && s.fits
+  | .saddle c u v w => c.fits && u.fits && v.fits && w.fits
 
 namespace Surf
 variable {α : Type} [Arith α]

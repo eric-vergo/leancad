@@ -793,6 +793,14 @@ theorem rat_spec {x : Surd} {q : ℚ} (h : x.rat? = some q) : x.val = q := by
   | flat x => exact flat_rat_spec h
   | ext => simp [rat?] at h
 
+theorem rat?_ofRat (q : ℚ) : (Surd.ofRat q).rat? = some q := by
+  change (Flat.ofRat q).rat? = _
+  by_cases h : q = 0 <;> simp [Flat.ofRat, Flat.rat?, h]
+
+theorem rat?_neg_ofRat (q : ℚ) : (-Surd.ofRat q).rat? = some (-q) := by
+  change (Flat.neg (Flat.ofRat q)).rat? = _
+  by_cases h : q = 0 <;> simp [Flat.ofRat, Flat.neg, Flat.rat?, h]
+
 theorem last_spec {x a b r : Surd} (hx : x.Fit) (h : x.last? = some (a, b, r)) :
     a.Fit ∧ b.Fit ∧ r.Fit ∧ 0 < r.val ∧ x.val = a.val + b.val * √r.val := by
   cases x with
@@ -875,7 +883,8 @@ theorem rootIn_spec (n : ℕ) {x y : Surd} (hx : x.Fit) (h : rootIn n x = some y
         unfold bare at hw
         split at hw
         · rename_i p e; have q := sqrtRat_spec' hw; rw [rat_spec e]; exact ⟨q.1, q.2.1⟩
-        · obtain rfl := Option.some.inj hw
+        · split_ifs at hw
+          obtain rfl := Option.some.inj hw
           refine ⟨⟨fit_ofRat _, fit_ofRat _, l.2.2.1, l.2.2.2.1, by simp [roots, ofRat, OfNat.ofNat]⟩, ?_⟩
           simp only [val]; rw [val_one, val_nil]; ring
       have b2 := mul_fit l.2.1 (fit_ofRat (1 / 2))

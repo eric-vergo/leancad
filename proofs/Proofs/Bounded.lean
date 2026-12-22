@@ -19,8 +19,8 @@ no point in it.
 ## Main statements
 
 * `LeanKernel.Solid.bounded_of_report`: a recipe the kernel reports on passes its test of an end.
-* `LeanKernel.Solid.boundedBy_of_boxed`, `LeanKernel.Spec.boxedBounded_holds`: a part that `Solid.boxed` gives a box
-  passes the test of an end of its sides.
+* `LeanKernel.Solid.boundedBy_of_boxed`, `LeanKernel.Spec.boxedBounded_holds`, `LeanKernel.Spec.boxedExtentBounded_holds`:
+  a part that `Solid.boxed` gives a box, with a mark on it or none, passes the test of an end of its sides.
 * `LeanKernel.Spec.boundedPoints_boxed`: a part with a box that holds it is bounded.
 * `LeanKernel.Spec.boundedPoints_planes`: a part of half-spaces that passes the test is bounded.
 * `LeanKernel.Spec.boundedPoints_ofPlanes`: a recipe whose parts are all bounded by planes alone, each inside its box
@@ -61,6 +61,19 @@ theorem Solid.boundedBy_of_boxed {sides l : List (Surf × Bool)} {b : Box}
 
 /-- A part that `Solid.boxed` gives a box passes the test of an end of its sides (`Spec.boxedBounded`). -/
 theorem Spec.boxedBounded_holds : Spec.boxedBounded := fun _ _ _ h => Solid.boundedBy_of_boxed h
+
+/-- Whatever `Solid.boxed` makes that has a box around it, also where a mark is on it, its sides pass the test of an
+end (`Spec.boxedExtentBounded`). -/
+theorem Spec.boxedExtentBounded_holds : Spec.boxedExtentBounded := fun sides s h hb => by
+  cases e : Solid.boundedBy sides with
+  | true => rfl
+  | false =>
+    cases hn : (Solid.prim sides none).no with
+    | some => simp [Solid.boxed, hn, bind, Except.bind, throwThe, MonadExceptOf.throw] at h
+    | none =>
+      simp only [Solid.boxed, hn, e, Bool.not_false, ↓reduceIte] at h
+      cases h
+      cases hb
 
 namespace Solid
 

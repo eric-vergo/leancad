@@ -242,11 +242,20 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
 * `Iv.ofSurd_spec`, `piTo_spec`, `atan_spec`, `acos_spec`, `acosh_spec` and related lemmas: each enclosure contains its
   number, at any requested precision.
 * `Val.add_spec`, `sub_spec`, `mul_spec`, `encloseTo_spec`: closed-form measures in $\pi$, arc cosines and logarithms
-  add and multiply as the real numbers they represent, and lie in their enclosures.
+  add and multiply as the real numbers they represent, and lie in their enclosures, at any requested precision.
 * `Swing.enclose_spec`: the same holds for the elliptic integrals $\int \sqrt{p \cos^2 θ + q \cos θ + r}\,dθ$ in them,
   and for their weighted forms. On each span the integral is that of its power series up to the next even term
   (`span_integral`, by **Taylor's theorem**), and the kernel's series are those of the function (`Series.mul_spec`,
-  `div_spec`, `sqrt_spec`). This needs enough precision to distinguish a weight's `k` from 1.
+  `div_spec`, `sqrt_spec`). It holds at any precision and however near 1 a weight's `k` is. Where the integrand's peak
+  is too narrow for as many halvings as there are bits, or the two zeros of the quadratic nearly meet, which would take
+  work without a practical end (`Swing.within`), the enclosure is wide. What it does not decide is refused.
+* `Surd.fits_iff`, `Surf.fits_iff`, `Swing.fits_iff`, `Val.fits_iff`: the kernel's tests of whether a number, a surface,
+  an integral or a measure is well formed, as a number with the root of a number below zero is not, are right. The
+  theorems about them ask for this. `Solid.fit_of_report`: a recipe that the kernel reports on is well formed, and so
+  are the volume and the area reported, as it tests all three.
+* `Face.overWhole_spec`: where the kernel reduces an area by a multiple of a whole ball's or torus's area, the result is
+  the area less that multiple, and lies from zero to below the whole. That the area it starts from is that of the face
+  up to a multiple of the whole is argued, not proved.
 * `rootSum_spec`: the closed form for the area of a spheroid, paraboloid or hyperboloid equals the integral
   $\int \sqrt{a h^2 + b h + c}\,dh$. `ringTo_spec` proves the same for the area of a torus and part of its volume.
   That these areas are given by those integrals is not proved.
@@ -391,11 +400,11 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   `related_spec`, `inSpan_spec`: so is a sum of rational multiples, where it is made of such integer relations, which
   lattice reduction finds and `noTurn` proves (how they are found is not part of the proof).
 * `Val.sign?_spec`: the sign of a measure that the kernel goes by, such as which way a loop runs or which of two loops
-  is the larger, is its sign. It is decided by an enclosure that excludes zero, exactly by `Surd.sign` for a number
-  times a power of π, or as zero by `Val.isZero`. Where none of these decides it, as for a sum with arc cosines too
-  near zero for the precision of the enclosure, the kernel refuses. Whether a loop winds about an axis is also decided
-  where its turn, a whole number of revolutions, lies within one revolution of zero (`windsOf`); that the turn is whole
-  is argued, not proved.
+  is the larger, is its sign, whatever the measure: one that is not well formed gets none. It is decided by an enclosure
+  that excludes zero, exactly by `Surd.sign` for a number times a power of π, or as zero by `Val.isZero`. Where none of
+  these decides it, as for a sum with arc cosines too near zero for the precision of the enclosure, the kernel refuses.
+  Whether a loop winds about an axis is also decided where its turn, a whole number of revolutions, lies within one
+  revolution of zero (`windsOf`); that the turn is whole is argued, not proved.
 * `side_spec`, `sideIv_spec`: the side of a surface on which the kernel places a point is correct, for every kind of
   surface, and a result for a whole box holds at every point of it.
 * `placed_spec`: after a surface is translated, rotated or scaled, each transformed point lies on the same side as
@@ -433,19 +442,24 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   lies inside the cubic, and points behind the point where the cubic crosses itself are not inside.
 * `Num.cmp_spec`: for two points on a line, circle or ellipse, however each was computed, their order is correct, and
   they are identified as one vertex exactly when they are equal. No distance threshold is involved.
-* `bounds_spec`: for every recipe, the volume of its part inside a box lies between the two numbers returned by
-  `Solid.bounds`. These are computed from the recipe alone, without the boundary. A box that surfaces pass through is
-  cut by half-spaces, whose shares of it are exact (`volume_half`) and are combined as the recipe combines them
-  (`shares_spec`); boxes that leave too much undecided are halved. `Tests.lean` checks every measured volume against
-  these bounds.
+* `bounds_spec`: for every recipe whose numbers are well formed, the volume of its part inside a box lies between the
+  two numbers returned by `Solid.bounds`. These are computed from the recipe alone, without the boundary. A box that
+  surfaces pass through is cut by half-spaces, whose shares of it are exact (`volume_half`) and are combined as the
+  recipe combines them (`shares_spec`); boxes that leave too much undecided are halved.
 * `alone_spec`: if two vertices come from different roots, and the kernel finds that the surfaces meeting at both have
   only one common point near them, the two vertices are equal. When surfaces are tangent at a vertex this is never
   established, and the two vertices are still identified by proximity, which is not proved.
 * `volumeBetween_spec`: the same bounds hold for the whole solid when its recipe provides a bounding box. That box
-  contains the solid if the boxes of its parts contain them (`extent_spec`), which is proved for blocks, balls, cylinders
-  and tori. When `kernel` refuses to measure a solid, it prints these bounds as `volume_between` along with the reason.
-  `volumeBetween` gives no bounds for a recipe with a part that is refused or whose surface is not proper
-  (`Solid.no`), as its report is refused for that reason.
+  contains the solid if the boxes of its parts contain them (`extent_spec`), which is proved for blocks, balls,
+  cylinders and tori. The kernel does not test whether a recipe's boxes contain its parts, so for one whose boxes were
+  given by hand the bounds are only as good as the boxes. When `kernel` refuses to measure a solid, it prints these
+  bounds as `volume_between` along with the reason. `volumeBetween` gives no bounds for a recipe with a part that is
+  refused, or whose surface is not proper or has a number that is not well formed (`Solid.no`), as its report is refused
+  for that reason.
+* `Solid.checkedReport_between`, `Solid.checkedReport_error`: where `checkedReport` finds the reported volume between
+  the bounds, both that volume and, where the boxes of the recipe contain its parts, the volume of the solid lie between
+  them, so the two differ by no more than the gap. Where it refuses a report and the boxes contain the parts, the report
+  is wrong: its volume is not that of the solid, or its area is below zero (section "Reports checked against bounds").
 * `Brep.makeWith_fst`, `Brep.makeWith_sound`: from a memo whose every answer is what `curvesOf` gives for its key,
   `makeWith` gives the boundary, or the refusal, that `make` gives, and the memo it returns is such a memo again.
 * `Solid.bounded_of_report`, `Spec.boundedPoints_boxed`, `Spec.boundedPoints_planes`, `Spec.boundedPoints_ofPlanes`:
@@ -462,13 +476,35 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   any note on any part of it (`Solid.notes`).
 * `Brep.faceTags_faces`: the names of the faces that `Brep.faceTags` gives line up with the faces of `Brep.faces`:
   there are as many, and each gives the surface and the side of the face in its place.
+* `Spec.regularPointTest_holds`: off a recipe's surfaces, the kernel's test of a point is a test of the regularized point
+  set, the closure of the interior of the recipe's points.
+* `Spec.regularBlock_holds`, `regularBall_holds`, `regularCylinder_holds`, `regularFrustum_holds`, `regularRing_holds`,
+  `regularLemon_holds`: where the kernel does not refuse one of these primitives, its regularized point set is the box, the
+  closed ball, the cylinder, the truncated cone, the ring or the lemon of Euclidean space.
+* `Spec.placedSimilar_holds`, `placedRegular_holds`: a placement is a similarity. It carries the regularized point set
+  along, and multiplies its volume by the cube of the frame's length and the area of its boundary by the square.
+* `Spec.blockArea_holds`: the boundary of a block has the area of its six sides, in Mathlib's two-dimensional Hausdorff
+  measure. For the unit block this is the area that the kernel reports.
+* `Spec.extrude_holds`, `Spec.revolve_holds`: for every closed outline of points that `extrude` or `revolve` accepts, the
+  regularized point set is the points over the region that the outline encloses, between the two heights, or the points
+  whose distance from the axis, with their height, is in that region. This uses the **Jordan curve theorem**, proved in
+  `Proofs/Jordan/`. `Spec.extrudeSimple_holds`, `Spec.revolveSimple_holds`: each such outline is a simple closed curve. For
+  outlines with arcs and conics (`extrudePath`, `revolvePath`) neither is proved.
+* `Spec.blocksDecided_holds`: for a Boolean combination of blocks with rational corners, the tactic `block_volume` proves that
+  the kernel reports the volume of the regularized solid. It runs the kernel on that one recipe in Lean's proof checker,
+  so it says nothing of other recipes.
+
+It is stated, but proved for the unit block only, that the faces of a boundary not marked approximate are the boundary of
+the regularized point set (`Spec.boundaryFaces`, and `Spec.flatFaces` for the edges of flat faces).
 
 The following are not proved: that the kernel never uses a rounded root (some roots are stored as nearby rationals);
 where surfaces intersect and what meets them; trimming and measurement in general; any area; and the STEP writer, which
 writes non-conic intersection curves and offsets of ellipses as splines within about 10⁻¹¹ of the model size. These are
 tested instead, by brep-bench and by `Tests.lean`. The latter checks touching parts against their exact volumes and
-random pairs of solids against the laws of volume, and validates its STEP files with Open CASCADE. CI runs `Tests.lean`
-on every pull request and brep-bench on every merge to main. The current results for main are on the
+random pairs of solids against the laws of volume, and writes STEP files that Open CASCADE reads. These include a solid
+for every kind of surface, whole and cut in twelve ways, and one for every kind of curve. Each must be valid, and have
+the volume, the area and the number of faces that the kernel reports; and each spline must keep within 10⁻⁹ of the
+surfaces that it lies on. CI runs `Tests.lean` on every pull request and brep-bench on every merge to main. The current results for main are on the
 [results page](https://netrondev.github.io/leancad/kernel.html?k=leancad), alongside
 [those of other kernels](https://netrondev.github.io/leancad/).
 
@@ -526,8 +562,14 @@ as formulas, and which the kernel computes exactly, belong here; the full bench 
   tolerance. No brep-bench case keeps such an edge: the cases that trace one (intersections with a torus) find no part
   of it within their faces.
 * A solid with an intersection curve as an edge is measured exactly, whether the edge is a full loop or runs between two
-  vertices expressible with square roots. If a vertex is only approximate, if neither surface is a circular cylinder,
-  or on a torus face, there is no exact volume. A face with an edge round a torus's tube is not measured at all.
+  vertices expressible with square roots. If a vertex is only approximate, if the two surfaces are neither a circular
+  cylinder with another surface nor a cone with a sphere, or on a torus face, there is no exact volume. A face with an
+  edge round a torus's tube is not measured at all.
+* Where two edges of one face touch, the face is pinched to a point there and may be two. Which it is follows from how
+  the two edges bend. If they bend alike, the number of faces is not told, and the report is approximate.
+* A STEP file has the flat sides of the parallel of an elliptic plate as faces of their own, two more than the report.
+  Where two rims of one face touch at a point, the file has vertices on them that the report does not count.
+  On an ellipsoid such a file is refused.
 * Everything bounded by freeform surfaces: sweeps, helical sweeps, lofts, splines, threads and fillets along chains of
   edges.
 * None of this is proved, except that the integrals for such intersections lie in their enclosures.
@@ -553,14 +595,64 @@ of its surfaces; or where vertices were moved to others by their distance (`Edge
 that lies exactly on all its surfaces is the root itself, since that rational lies in the interval that isolates the
 root. STEP files and pictures give coordinates as decimals, and are approximate however their boundary was found.
 
-Where a chamfer or a round along a straight edge ends at faces aslant to the edge, floating point places the plane that
-limits it there, and exact arithmetic then checks it (`Corner.between`). Where each of those faces keeps a half-space or
-the inside of a sphere, a cylinder or a cone, what they keep is convex, and the check is that one of them has the whole
-cross-section beyond it at that plane: exactly at the corners of a polygon that holds the cross-section for a planar
-face, and over a box about that polygon (`Surf.sideIv`) for the others. Where a side of the cross-section is an arc, the
-point where the tangents at its ends meet is a corner of that polygon, so that the polygon holds the arc's bulge. The
-plane then takes away nothing that the faces keep. Where this is not shown, as where the edge ends inside a bowl, the
-chamfer or round is refused.
+Parts of a surface that have only points in common, or a line along which two bodies touch, count as faces of their
+own. A hole in a face does not count.
+
+Where a chamfer or a round along an edge ends at several faces aslant to the edge, the edges at its end tell what those
+faces keep of it (`keptBy`). They divide the angle between the edge's own two faces into sectors, and in each the face
+there stops the change. To first order, how far a face reaches along the edge is linear across the angle, so what the
+faces keep is a union of parts, one for each sector, each the intersection of the faces that reach at least as far as the
+sector's own. Two faces that meet in a ridge both limit the change, and of two that meet in a valley either lets it
+pass. Where two faces run on smoothly into each other, the plane along the edge through their seam parts them. A round
+that rolls on past the edge's own faces leaves that angle, and then one further face at the end is taken with the first.
+With more than one, or a valley there, it is refused, as is any end where the edges do not tell which face stops the change.
+
+The faces that go through the edge's end are not all that can bound the solid beside it, and the surface of one of them,
+such as a ball's, can come round to the edge again. So what they keep limits a change only where that is shown to be
+right (`Corner.between`):
+
+- **A convex edge whose end is where the solid ends.** Between the planes square to the edge at its ends, the whole
+  cross-section is taken. Past an end, exact arithmetic first looks for a place where these faces keep nothing more,
+  and tests that up to there the recipe is what they keep, on whichever side of the other surfaces one is
+  (`Solid.agrees`). Where that is not shown, the kernel builds the boundary of what the solid has in the cross-section
+  past the end (`standsPast`). If all of that joins on at the end, it is taken; if none does, nothing is; and if only
+  a part does, or it does not end within a few widths of the cross-section, the chamfer or round is refused. An end
+  square to the edge is treated alike, so a boss that stands on the face there goes with the corner under it, unless
+  it reaches beyond the change's surface; then it stays, by the rest of its foot. A V-shaped notch or a slanting slot
+  across the edge is refused where the solid begins again before the first part of the edge has ended.
+- **A concave edge, or one whose end stands on a slope.** The change ends at the faces that go through the edge's end. A
+  curved one limits it only up to a place where it is shown to keep all of the cross-section. The change is refused
+  where the faces it lies on end sooner than it does (`Corner.beds`). A further face that begins within the change's width
+  but does not go through the edge's end does not limit it, so a fill can stop short of the walls beside it there and leave
+  a ledge.
+
+The place past an end is found in floating point and checked exactly (`Stop.reach`). Where each face there keeps a
+half-space or the inside of a sphere, a cylinder or a cone, what each part keeps is convex, and the check is that in each
+part one face has the whole cross-section beyond it: by the corners of a polygon that holds the cross-section for a plane
+and for the plane tangent to a curved face at the edge's end, and over a box about that polygon (`Surf.sideIv`)
+otherwise. Where a side of the cross-section is an arc, the point where the tangents at its ends meet is a corner of that
+polygon, so that the polygon holds the arc's bulge. Along an arc the places are angles beside the end, found by trying
+nearer and nearer ones. A round whose radius varies along its edge is made only where the edge ends square.
+
+A round's disc is tangent to its edge's own two faces, wherever other faces are, as in a groove narrower than the disc is
+wide. A round is refused where one of those faces is narrower than the round at any place along the edge and the solid goes
+on there, or, at a concave edge, has ended: in `filleted`, `rounded` and `eased` alike (`Corner.beds`). So is a chamfer, as
+at a ledge or a boss nearer to the edge than the chamfer reaches, which would be left hanging over it. Where a face
+beside a convex edge ends with only air beyond it, or at a hole, the whole cross-section is taken, and the change is
+refused where it lies on one of its faces nowhere (`Corner.fits`), or where it cuts off a part of the solid (`inOne`).
+Where the solid has several parts or cavities, that is not always told, and it is refused too: where the change opens a
+cavity and leaves more than one part or cavity, and where it bares a wall in the plane of a face of another part that looks
+the same way.
+
+Chamfers made by one call of `bevelled` each end level with their own edge's end. Along edges that meet in a hollow corner,
+as round the rim of a pocket, they leave a small post in each corner. Chamfered by one call for each edge, one after the
+other, the edges are mitred.
+Where a face runs on smoothly into one that bends away, as a post's wall does into a ball under it, `filleted` keeps to
+the surface of the first and leaves a crease, and `rounded` refuses. A disc that has rolled on past one of the edge's
+faces rests on what it meets, and has to be clear of the rest of the solid all along the edge, or the round is refused
+(`Corner.freeOf`). Surfaces that run along the edge are tested on the cross-section, at the middle of each stretch along
+the edge, and for others that are not shown to be clear, the boundary of what the disc sweeps, less or with the solid,
+decides.
 
 A recipe holds exact numbers, and does not record how they were found. An angle given as an `Angle` carries how
 exact it is: `Angle.ofDegrees` marks it `rounded` where `degreesExactness` says that `degrees` rounds it, and the
@@ -594,6 +686,49 @@ offset, an edit of faces, or `Solid.unite` where it keeps solids apart, goes by 
 makes no more exact than each boundary it read (`Solid.withMark`). Where each is exact, what it makes carries no mark
 of its own. A part that `boxed` bounds with a box from an approximate boundary can reach past that box, and it is
 marked so.
+
+### Reports checked against bounds
+
+`s.checkedReport n` is the report of `s` with its volume compared with the two bounds that `s.volumeBetween n` computes
+from the recipe alone. It finds a wrong volume without knowing its cause, whatever the report's mark, and refuses it as
+`contradicted`. The result says what was shown, and each outcome is a constructor of its own (`Checked`):
+
+* `between r lo hi`: the volume of the report `r` lies between `lo` and `hi`. This does not show that it is right: it
+  can be wrong by as much as `hi - lo`, or by more where a box misses its part. A small wrong part of a large solid
+  passes: for a cube of side 40 with a ball of radius 1 taken out of its middle, the volume 63999 instead of 63995.81
+  lies between the bounds that `n = 12` gives.
+  Show the two bounds beside the volume, as below.
+* `undecided r lo hi`: the volume is so near a bound that its enclosure does not tell on which side it lies.
+* `unbounded r`: the recipe gives no box that the solid lies in, or one that is inside out, so there are no bounds, and
+  the volume was compared with nothing.
+
+```lean
+import LeanKernel
+open LeanKernel Solid
+
+def shown (s : Solid) : String :=
+  match s.checkedReport 8 with
+  | .ok (.between r lo hi) => s!"{r.volume}, between {places lo false} and {places hi true}"
+  | .ok (.undecided r _ _) => s!"{r.volume}, not decided"
+  | .ok (.unbounded r) => s!"{r.volume}, not checked"
+  | .error why => why.why
+
+#eval shown (ball (vec 0 0 0) 1)   -- "4/3·π, between 3.629668 and 5.258009"
+```
+
+A volume that passes is not proved to be right. Of the area the check sees only the sign, and of the faces and the shape
+nothing. It sees an error in the volume only where that is larger than the gap between the bounds, which gets smaller
+with `n`, at a cost. The bounds are proved for a recipe whose boxes contain its parts (`volumeBetween_spec`). The
+boundary is built within the same boxes, so where a box misses its part the report and the bounds can be wrong alike:
+the unit block given a box far from it reports the volume 0, between 0 and 0. A box given by hand can miss its part, and
+so can one that `boxed` computes from an approximate boundary. The other way round, a box given by hand that cuts its
+part can put a right volume outside the bounds, or give a volume below zero, and the report is then refused. The
+report's mark stays as it is.
+
+`Tests.lean` checks so the volume of every bench case, of the solids worked out by hand, of a list of further solids,
+and of both parts of each random pair, their union, their intersection and their difference. Where a recipe gives no
+box, it computes the bounds over the box of the boundary that the kernel found, and such bounds are not proved. Some of
+the solids worked out by hand have no box either way, and their volumes are compared with their closed forms alone.
 
 ### The floating-point tracer and the tested path
 
@@ -694,11 +829,12 @@ that misses it is not counted. Each point is still passed on as a nearby rationa
 approximate ([#10](https://github.com/netrondev/leancad/issues/10), item 2).
 
 Such numbers can be added and multiplied exactly, and their negatives and reciprocals taken, with a result of the same
-kind (`Alg.add`, `Alg.mul`, `Alg.neg`, `Alg.inv`, and `Alg.addSurd`, `Alg.mulSurd` with a sum of square roots). The
+kind (`Alg.add`, `Alg.mul`, `Alg.neg`, `Alg.inv`, and `Alg.addSurd`, `Alg.mulSurd` with an exact number). The
 polynomial of a sum or product is found by elimination in the ring of polynomials in two variables modulo the two
 polynomials, and then checked there by evaluating it again; it divides their resultant, and is often of lower degree.
 Its square-free part is kept, and the root is picked out by narrowing both intervals until the interval of the result
-holds one root of it and none at its ends. A result that is rational comes out as that number:
+holds one root of it and none at its ends. A result that is rational comes out as that number where its polynomial has
+rational coefficients; otherwise it may stay a root between two bounds, which is as exact:
 
 ```lean
 def sqrt2 : Alg := ((Poly.trim [-2, 0, 1]).roots.getD [])[1]!
@@ -708,8 +844,9 @@ def sqrt3 : Alg := ((Poly.trim [-3, 0, 1]).roots.getD [])[1]!
 ```
 
 The sum of a point where a line meets the torus above and √3 takes about 3 ms; the sum and product of points on two
-different lines through it, of degree 16, about 150 ms. Each may give `none`, as `roots` does when it runs out of steps;
-none of the cases tested does.
+different lines through it, of degree 16, about 150 ms. The degree is up to the product of the two degrees, and the time
+grows steeply with it: a sum of degree 64 takes about three minutes. Each may give `none`, as `roots` does when it runs
+out of steps; none of the cases tested does.
 
 ## What it refuses
 
@@ -721,11 +858,18 @@ about, where the kernel has that at hand. The kinds are:
   surface whose numbers are not those of a surface of its kind, or a round wider than its faces.
 * `unsupported`: a case for which the kernel has no method, such as a face it does not measure, or where two surfaces
   cross in a curve it does not find.
-* `tooClose`: surfaces that touch, or faces that meet along an edge, too closely to be told apart.
-* `undecided`: a sign, a winding or a placement that neither exact numbers nor enclosures decide.
+* `tooClose`: surfaces that touch, faces that meet along an edge, or two corners of a crossing, too closely to be told
+  apart; and one surface that the recipe writes in two ways. So are parts that cross in a curve that is traced and are some
+  10⁵ times smaller than the whole recipe, since the crossing could be lost there.
+* `undecided`: a sign, a winding or a placement that neither exact numbers nor enclosures decide, or a traced curve that
+  cannot be followed.
 * `noRoot`: a number that square roots do not give, such as the root of a number below zero.
 * `digits`: digits that an enclosure does not determine, where a STEP file needs them.
-* `unclosed`: a boundary that does not close, or a solid that goes on without end or is not shown to have one.
+* `contradicted`: a report that the kernel's own bounds on the volume contradict, or one with a volume or an area below
+  zero (`checkedReport`). This is a defect of the kernel, not of what was asked for, unless a box given by hand does not
+  hold its part.
+* `unclosed`: a boundary that does not close, or a solid that goes on without end, is not shown to have one, or goes on
+  past the box given to a part of it.
 * `unclassified`: any other. `throw` with a sentence alone gives this kind; `refuse` gives one of the others.
 
 What a refusal is about are surfaces, numbers, points and measures, where the kernel has them at hand:
@@ -739,14 +883,16 @@ What a refusal is about are surfaces, numbers, points and measures, where the ke
 * a surface of the recipe that is not proper, as it is in the recipe;
 * the surfaces of the parts of a recipe that are not shown to have an end, and the planes of a part without end that
   is slid or turned;
+* the volume that a check contradicts, with its lower and its upper bound where it has them, or the area below zero;
 * the ends of the edge of a bevel that would take nothing away.
 
-Other refusals are about nothing. A refusal while the boundary is built gives the surfaces as the kernel holds them, at
-the solid's own size: each is the same surface as one of the recipe's (`Surf.same`), though not always in the same
-numbers. A number is a value that was given, such as the radius of a ball, and a measure is a quantity whose sign was
-not decided. A point in a sentence can be at the size the kernel works at, which is not always the solid's own; a point
-among the operands is at the solid's own size. A refusal does not name the operation that refused: a caller knows which
-of its calls it made, and within a recipe the surfaces a refusal is about lead back to the parts that made them.
+Other refusals are about nothing. A refusal while the boundary is built gives the surfaces as the recipe writes them, at
+the solid's own size. One while the boundary is measured gives each at that size too, as the same surface as one of the
+recipe's (`Surf.same`), though not always in the same numbers. A number is a value that was given, such as the radius of
+a ball, and a measure is a quantity whose sign was not decided. A point in a sentence can be at the size the kernel
+works at, which is not always the solid's own; a point among the operands is at the solid's own size. A refusal does not
+name the operation that refused: a caller knows which of its calls it made, and within a recipe the surfaces a refusal
+is about lead back to the parts that made them.
 
 Read the sentence of a refusal `r` as `r.why`, or `toString r`, and compare sentences as `r.why == "…"`; a
 refusal is not compared with a sentence. In `Res`, `throw` takes a sentence, and `try … catch` gives its handler
@@ -756,7 +902,15 @@ the sentence alone, so a refusal caught that way and thrown again is `unclassifi
 The kernel refuses:
 
 * A number whose enclosure is not tight enough for the digits it is written with: 17 places in a STEP file and 20 in a
-  report. Reports are recomputed at higher precision first.
+  report. Reports are recomputed at higher precision first, but not where an elliptic integral in them has a peak too
+  narrow for the first precision to reach: that would often help, but takes many minutes.
+* A face on a ball whose centre is so near the wall of a cylinder or a cone, and not on it, that the first enclosures do
+  not tell how much of the ball the face covers. For a ball of radius 1 and a cylinder of radius 2, this is where the
+  centre is less than about 2·10⁻³⁰ from the wall; for a cone the distance can be somewhat larger. This is a limit on
+  time, not on what the method can do: at 10⁻³⁰ and 10⁻³² more bits give the right volume, after a quarter of an hour
+  or more, and the kernel refuses instead. From about 10⁻²⁰ down to the limit it does answer, but takes minutes. The
+  refusal is `undecided`.
+* A recipe or a measure with a number that is not well formed, such as `√(-1)` written by hand.
 * The square root of a negative number.
 * Some tangent contacts so close that the kernel cannot determine on which side of each surface a point lies, such as a
   cylinder whose flat end just touches the side of another ([#2](https://github.com/netrondev/leancad/issues/2)).
@@ -764,7 +918,9 @@ The kernel refuses:
   (a grown or shrunk spheroid or elliptic cylinder, an obliquely cut cylinder that has been grown, or a chamfer or fillet
   along an elliptic rim) other than along or beyond it.
 * Offsetting a revolved conic or a revolved plane cubic, cutting one with anything not revolved about the same axis,
-  and any cut that would need a polynomial of degree three or more. An outline segment that is a hyperbola.
+  and any cut that would need a polynomial of degree three or more. An outline segment that is a hyperbola, drawn
+  along a line; one that is turned is measured only where the axis of revolution is the hyperbola's axis that meets both
+  its branches.
 * A fillet on an elliptic rim wider than its smallest radius of curvature, and a chamfer that reaches past the point
   where the ellipse's normals meet.
 * A fillet or chamfer wider than the adjacent faces, an empty outline, a ball or cone of zero size, and any solid whose
@@ -785,15 +941,33 @@ The kernel refuses:
   axis does not pass (`Conic.proper`), such as one centred on the axis, which the surface's polynomial only touches, one
   of no points, or a line given twice; and an ellipsoid whose semi-axes are not perpendicular. Both are surfaces whose
   numbers are not those of a surface of their kind.
-* A parallel of a spheroid with skew semi-axes, unequal equatorial radii, or the wrong indication of which
-  radius is longer. A parallel of an elliptic cylinder needs perpendicular semi-axes with the longer one first.
-  Either parallel can move inward only as far as the smallest radius of curvature, the square of the shorter
-  radius divided by the longer. Equal radii and a zero offset are allowed. A plate also needs perpendicular
-  semi-axes with the longer first, allowing equality, and its offset must be positive. The refusal is `invalid`,
-  about the surface, even for a part with a box supplied. `boxed` checks the surfaces before giving any box.
+* A parallel of a spheroid with skew semi-axes, unequal equatorial radii, or the wrong indication of which radius is
+  longer. A parallel of an elliptic cylinder needs perpendicular semi-axes with the longer one first. Either parallel
+  can move inward only as far as the smallest radius of curvature, the square of the shorter radius divided by the
+  longer. Equal radii and a zero offset are allowed. A plate also needs perpendicular semi-axes with the longer first,
+  allowing equality, and its offset must be positive. So do a slope round an ellipse (`Surf.eave`) and a round along one
+  (`Surf.bead`), whose rise must be perpendicular to both; the round's ball can be no wider than the ellipse's smallest
+  radius of curvature. The refusal is `invalid`, about the surface, even for a part with a box supplied. `boxed` checks
+  the surfaces before giving any box, and `shrunk`, `sharply` and `shell` before they move any, since a surface moved
+  could become a proper one of another kind.
 * The face of a turned conic that reaches its axis, such as a conic arc turned from the axis back to it, is not
   measured. Nor is a turned cubic or a parallel of an elliptic cylinder with no edges on it. The kernel refuses
   such a surface as `unsupported` unless it can exclude it from the boundary in each region where it can matter.
+* A block whose corners are in the other order along an axis: `block lo hi` takes the corner with the least coordinates
+  first. The refusal is `invalid`, names the axis and is about the two corners.
+* An outline drawn up (`extrude`, `extrudePath`), an elliptic cylinder or a quadric whose upper height is below its
+  lower one. The refusal is `invalid` and about the two heights.
+* Rounds by `rounded` that need one place on a face, where nothing says what is to be there. Across a flat face with
+  no room for the ball between two edges alike, it rolls from the face on one side to the face on the other, and
+  nothing past the narrow face changes. Such rounds may meet at a corner of a rim. They are refused where the narrow
+  face is curved, has a groove along it or something standing on it, goes on past the ends of its edges to other
+  rounded ones, as where two ribs cross, or has a notch in one edge; and along an ellipse. A groove, a notch or a face
+  that bulges out would do no harm to the round, but the kernel does not tell these cases from those where it would.
+  Refused too are a ridge's round and a hollow's that overlap on a face in one call, as on a step lower than the two
+  radii, or at a corner where the two edges meet; there `filleted`, first the one and then the other, rolls the second
+  ball over the first round where it can. The refusal is `unsupported`. A round wider than the hole whose floor it
+  goes round is `invalid`. Two rounds of ridges that overlap otherwise, of different radii or along edges that draw
+  together, are not refused: each is made for itself, and they meet in a crease.
 * A hull of points that span no solid: fewer than four points, or points all in one plane (`solidly`). `slidHull`
   refuses the points and the points moved when together they span no solid, as when the points lie on one line, or in
   one plane that the move is parallel to; `loft` refuses sections that together span no solid, such as two in one
@@ -829,6 +1003,9 @@ The kernel refuses:
   outside of a ball cut by a block is, and refused otherwise.
 * A part of planes without end slid (`slid`), turned whole (`spin`) or turned part of the way (`turn`), as
   `unclosed`, about its planes. A flat part, such as a square, is turned as a solid part is: it sweeps a solid.
-* No bounds on the volume (`volumeBetween`) of a recipe with a part that is refused or whose surface is not proper
-  (`Solid.no`), and no picture (`picture`) of it, with the same reason; and no picture of a recipe without end.
+* A report whose volume lies outside the bounds computed from its recipe, or whose volume or area is below zero, as
+  `contradicted`, where the report is asked for with `checkedReport`. `report` does not compare.
+* No bounds on the volume (`volumeBetween`) of a recipe with a part that is refused, or whose surface is not proper or
+  has a number that is not well formed (`Solid.no`), and no picture (`picture`) of it, with the same reason; and no
+  picture of a recipe without end.
 

@@ -215,10 +215,6 @@ theorem val_zeros {r s : ℝ} : ∀ {a : List Poly}, Fits a → a.all Poly.isZer
     simp only [List.all_cons, Bool.and_eq_true] at h
     rw [val, (Poly.isZero_spec ha.head).1 h.1, val_zeros ha.tail h.2]; simp
 
-end LeanKernel.Alg
-
-namespace LeanKernel.Alg
-
 /-! ### The polynomial found, and its check -/
 
 /-- A property that each step of a fold keeps holds of its result. -/
@@ -466,10 +462,6 @@ theorem finish_spec {f : Poly} (hf : f.Fit) (f0 : f.real ≠ 0) {image : Alg →
   obtain ⟨gf, g0, go, gr⟩ := squarefree_spec hf f0
   exact pick_spec (fun hx hy e k => settle_spec gf g0 go ((gr t).2 ht) (hi hx hy e).1 (hi hx hy e).2 k) _ hx hy h
 
-end LeanKernel.Alg
-
-namespace LeanKernel.Alg
-
 /-! ### Negatives, reciprocals and exact numbers -/
 
 /-- `Poly.flip` gives the coefficients of `p(-t)`. -/
@@ -689,10 +681,6 @@ theorem addSurd_spec {x z : Alg} {r : ℝ} {c : Surd} (hx : x.Is r) (hc : c.Fit)
 theorem mulSurd_spec {x z : Alg} {r : ℝ} {c : Surd} (hx : x.Is r) (hc : c.Fit) (h : x.mulSurd c = some z) :
     z.Is (r * c.val) :=
   mul_spec hx (ofSurd_spec hc) h
-
-end LeanKernel.Alg
-
-namespace LeanKernel.Alg
 
 /-! ### The statements are not vacuous -/
 

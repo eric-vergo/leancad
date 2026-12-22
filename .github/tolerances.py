@@ -6,7 +6,7 @@ import pathlib, re, sys
 held = {
     "Net.lean": 253, "Carry.lean": 89, "Sweep.lean": 35, "Trace.lean": 34, "Closed.lean": 22, "Roll.lean": 20,
     "Follow.lean": 20, "Loft.lean": 17, "Mould.lean": 14, "Blend.lean": 11, "Offset.lean": 10, "Bodies.lean": 9,
-    "Thread.lean": 8, "Step.lean": 7, "Touch.lean": 7, "Knit.lean": 5, "Edit.lean": 2, "Cast.lean": 2, "Around.lean": 2,
+    "Thread.lean": 8, "Step.lean": 4, "Touch.lean": 7, "Knit.lean": 5, "Edit.lean": 2, "Cast.lean": 2, "Around.lean": 2,
     "Pipe.lean": 1, "Fit.lean": 1,
 }
 literal = re.compile(r"\b[0-9.]+e-[0-9]+\b")

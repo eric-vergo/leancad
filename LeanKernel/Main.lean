@@ -1,4 +1,5 @@
 import BrepBench
+import LeanKernel.Checked
 
 /-!
 # The `kernel` executable
@@ -8,8 +9,10 @@ each case it prints one line of JSON: the case's measures in closed form and as 
 and the counts are (`exactness`: the case's `Exactness`, from its boundary and from the marks in its recipe,
 `Solid.report`), or the reason it has none. The decimals are rounded to 20 places, however exact the closed
 forms are.
-Where the case's recipe gives a bounding box and no part of it is refused or bounded by a surface that is not proper,
-the line then gives two numbers that its volume is proved to lie between (`volumeBetween_spec`).
+Where it has none, but the case's recipe gives a bounding box and no part of it is refused or bounded by a surface that
+is not proper, the line then gives a lower and an upper bound on its volume, from `Solid.volumeBetween`. The theorem
+`Solid.volumeBetween_spec` says that the function's two numbers are bounds wherever the boxes in the recipe contain its
+parts. This program does not test that.
 -/
 
 open LeanKernel
@@ -34,15 +37,8 @@ def told : Res Report → String
     ", \"exactness\": " ++ quote (toString r.exactness)
     | _, _ => "\"status\": \"refused\", \"reason\": " ++ quote "the volume or the area is not told to the 20 places it is written to"
 
-/-- `places q up` is the rational `q` written to 6 decimal places. It is rounded down, so that it is never more than
-`q`, or, when `up` holds, rounded up, so that it is never less. -/
-def places (q : Rat) (up : Bool) : String :=
-  let n : Nat := 10 ^ 6
-  let k := if up then (q * (n : Rat)).ceil else (q * (n : Rat)).floor
-  (if k < 0 then "-" else "") ++ toString (k.natAbs / n) ++ "." ++ ("000000" ++ toString (k.natAbs % n)).takeEnd 6
-
-/-- For a solid `s` whose volume was not computed, `range s` gives the two bounds that its volume is proved to lie
-between. -/
+/-- For a solid `s` whose volume was not computed, `range s` gives a lower and an upper bound on its volume
+(`Solid.volumeBetween`), which hold where the boxes in the recipe contain its parts. -/
 def range (s : Solid) : String :=
   match s.volumeBetween 16 with
   | some (lo, hi) => s!", \"volume_between\": [{places lo false}, {places hi true}]"

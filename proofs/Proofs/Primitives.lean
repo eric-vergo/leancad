@@ -1,5 +1,6 @@
 import Proofs.Specs
 import Proofs.Crosses
+import Proofs.Extent
 import Proofs.Hull
 import Proofs.Placed
 
@@ -32,9 +33,9 @@ theorem sideAt_plane_nonpos (n : P3) (d : Surd) (p : V3 ℝ) :
 
 theorem block_holds : block := by
   intro lo hi _ _ _ _ _ hno
-  unfold Solid.block at hno ⊢
-  split_ifs at hno ⊢
-  · simp [Solid.no] at hno
+  rcases Solid.block_cases lo hi with ⟨why, e⟩ | e
+  · simp [e, Solid.no] at hno
+  rw [e]
   ext x
   have o : ((1 : Surd)).val = 1 := Surd.val_ofRat 1
   have z : ((0 : Surd)).val = 0 := Surd.val_ofRat 0

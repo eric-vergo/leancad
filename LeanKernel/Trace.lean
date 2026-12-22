@@ -507,8 +507,9 @@ def cubic (p v q w : F3) (t : Float) : F3 :=
   p.smul (2 * t3 - 3 * t2 + 1) + v.smul (t3 - 2 * t2 + t) + q.smul (3 * t2 - 2 * t3) + w.smul (t3 - t2)
 
 /-- The arcs that the surfaces `s` and `t` share in the box `b`, traced along the fibres of `s`. Any arc may continue out of
-the box. -/
-def arcsOf (s t : Surf) (b : Box) : List Arc := Id.run do
+the box. Where a fibre has no root to be the next point of an arc, there is no telling where the arc goes, and it is
+refused. So is an arc that is still off one of the surfaces, within the box, when its points are at their closest. -/
+def arcsOf (s t : Surf) (b : Box) : Res (List Arc) := do
   let sheet := s.sheet b
   let deg := t.degree
   let (own, other) := (s.held, t.held)
@@ -559,13 +560,23 @@ def arcsOf (s t : Surf) (b : Box) : List Arc := Id.run do
       if u - w < 1e-5 * wide && (sig ((u + w) / 2)).any id then ends := ends.set! (ends.size - 1) ((u + w) / 2)
       else if u - w > 1e-9 * wide then ends := ends.push u
     | none => ends := ends.push u
+  -- Whether the cubics through the points `pts` are within `bound` of both surfaces halfway between them, on the steps that
+  -- `counts` keeps. A place that is no number is not.
+  let follows := fun (pts : Array F3) bound (counts : F3 → F3 → Bool) =>
+    let w := slopes pts
+    (List.range (pts.size - 1)).all fun j =>
+      let p := cubic pts[j]! w[j]! pts[j + 1]! w[j + 1]! 0.5
+      ((own.away p).abs < bound && (other.away p).abs < bound) || !counts pts[j]! pts[j + 1]!
+  -- Nothing depends on an arc outside the box.
+  let reaches := fun (p q : F3) => (((Box.point p.exact).join (Box.point q.exact)).meet b).isSome
   let mut out : List Arc := []
   for i in [1:ends.size] do
     let a := ends[i - 1]!; let b := ends[i]!
     let (g, l) := all ((a + b) / 2)
     let count := (real near g l).size
     for k in [0:count] do
-      let sample := fun (m : Nat) => Id.run do
+      -- The points for `m` steps, or `none` where a fibre has no root.
+      let sample := fun (m : Nat) => show Option (Array F3) from do
         let mut pts : Array F3 := #[]
         -- From the middle outward, each root is the one nearest to where the last three point, by their parabola. The
         -- samples get quadratically closer toward an end, where a linear guess would overshoot onto the other root that
@@ -578,7 +589,7 @@ def arcsOf (s t : Surf) (b : Box) : List Arc := Id.run do
         let unwrap : Float → Float → Float := fun x y => match g with
           | .ring .. => x - tau * ((x - y) / tau).round
           | _ => x
-        let walk := fun (js : List Nat) => Id.run do
+        let walk := fun (js : List Nat) => show Option (Array F3) from do
           let mut row : Array F3 := #[]
           let mut last := v0; let mut before := v0; let mut third := v0; let mut known := 0
           for j in js do
@@ -587,7 +598,7 @@ def arcsOf (s t : Surf) (b : Box) : List Arc := Id.run do
             let edge := j = 0 || j = m
             let pool := l'.filter fun x => x.off < (if edge then 1e-3 else 1e-5)
             let pool := if pool.isEmpty then l' else pool
-            let mut best := pool[0]!
+            let mut best ← pool[0]?
             for x in pool do if far x.v guess < far best.v guess then best := x
             third := before; before := last; last := unwrap best.v last; known := known + 1
             if edge then
@@ -597,21 +608,21 @@ def arcsOf (s t : Surf) (b : Box) : List Arc := Id.run do
             row := row.push (g'.at_ last)
           return row
         let h := m / 2
-        let up := walk ((List.range (m - h)).map (· + h + 1))
-        let down := walk ((List.range h).reverse)
+        let up ← walk ((List.range (m - h)).map (· + h + 1))
+        let down ← walk ((List.range h).reverse)
         pts := down.reverse ++ #[(sheet.fibre ((a + b) / 2)).at_ v0] ++ up
         return pts
+      let traced := fun (m : Nat) => match sample m with
+        | some pts => (.ok pts : Res (Array F3))
+        | none => refuse .undecided s!"where {s.told} and {t.told} cross is lost on the way along it" [.surf s, .surf t]
       let mut m := 16
-      let mut pts := sample m
+      let mut pts ← traced m
       for _ in [0:6] do
         -- Double the count until the cubics stay on both surfaces between the points.
-        let w := slopes pts
-        let mut bad := 0.0
-        for j in [0:m] do
-          let p := cubic pts[j]! w[j]! pts[j + 1]! w[j + 1]! 0.5
-          bad := max bad (max (own.away p).abs (other.away p).abs)
-        if bad < 2e-9 then break
-        m := 2 * m; pts := sample m
+        if follows pts 2e-9 (fun _ _ => true) then break
+        m := 2 * m; pts ← traced m
+      if !follows pts Tol.corner reaches then
+        refuse .undecided s!"where a {s.kind} and a {t.kind} cross is not followed closely enough" [.surf s, .surf t]
       let w := slopes pts
       out := ⟨s, t, (pts.zip w).toList.map fun (p, v) => (p.exact, v.exact)⟩ :: out
   return out
@@ -621,7 +632,7 @@ that the other meets in few points, and with no end or apex of its own where pos
 def Surf.rank : Surf → Nat
   | .cyl .. => 0 | .tube .. | .trough .. | .wall .. => 0 | .torus .. => 2 | .quad .. => 3 | .cone .. | .horn .. => 1 | .sphere .. => 4 | .plane .. => 5 | .egg .. => 4 | .saddle .. => 6 | .husk .. | .plate .. => 4 | .eave .. => 1 | .bead .. | .spun .. | .lathe .. => 2
 
-def traced (s t : Surf) (b : Box) : List Arc :=
+def traced (s t : Surf) (b : Box) : Res (List Arc) :=
   let first : Bool := match s, t with
     | .cyl _ _ r, .cyl _ _ r' => decide ((r' - r).sign ≥ 0)
     | _, _ => decide (s.rank ≤ t.rank)

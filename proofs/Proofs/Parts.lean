@@ -3,11 +3,11 @@ import Proofs.Specs
 /-!
 # The convex parts of an outline
 
-The kernel splits an outline into parts before it extrudes or revolves it (`Solid.convexParts`). In this file we
-prove what the boxes of those constructors need of a part: it passes the kernel's test that each of its points is on
-the left of each of its sides, or on it, and its numbers are fit. We do not prove here that the parts fill the
-outline. A part that encloses some area, as the kernel's check of its cut asks (`Solid.cutWhole`), has three points
-that are not on one line (`exists_left_ne_zero_of_twiceArea`).
+The kernel splits an outline into parts before it extrudes or revolves it (`Solid.convexParts`). In this file we prove
+what the boxes of those constructors need of a part: it passes the kernel's test that each of its points is on the
+left of each of its sides, or on it, and its numbers are fit. That the parts fill the outline is proved in
+`Proofs/OutlineParts.lean`. A part that encloses some area, as the kernel's check of its cut asks (`Solid.cutWhole`),
+has three points that are not on one line (`exists_left_ne_zero_of_twiceArea`).
 
 We also prove the fact of plane geometry that gives a part its box. Let each point of an outline be on the left of
 each side, or on it, and let three points of it not be on one line. Then a point on the left of each side, or on it,
