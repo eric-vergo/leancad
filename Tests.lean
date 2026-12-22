@@ -1100,6 +1100,56 @@ def pathPoints : List (String × Bool) :=
    ("a turned hyperbola of one sheet", (revolvePath (0, -1) [.bend (2, 0) 4 (0, 1), .to (0, -1)]).toOption.any fun s =>
       s.holds (vec 1 0 0) && !s.holds (vec (ratio 29 7) 0 (ratio 1 9)))]
 
+/-- A frustum and a pyramid of height 6, wide end down: circles of radius 6 and 4, and squares of sides 12 and 8. -/
+def leaningIn : Solid × Solid :=
+  (frustum (vec 0 0 0) (vec 0 0 6) 6 4, hull ([(6, 0), (4, 6)].flatMap fun ((r, z) : Surd × Surd) =>
+    [vec (-r) (-r) z, vec r (-r) z, vec r r z, vec (-r) r z]))
+
+/-- Shells of thickness 1 with an opening, whose walls end square to their own faces there, or run on to the opening
+where that leaves a gap. We worked the volumes out by hand. Outside a convex solid, a kept face adds its area, an edge
+between two kept faces a sector of the angle between their normals, and a vertex of kept faces that part of a ball.
+Inside the frustum, what is left out is a smaller frustum. -/
+def shellChecks : List (String × Res Solid × Val) :=
+  let n := fun (x : Rat) => Val.ofSurd (Surd.ofRat x)
+  let π := Val.pi
+  let root10 := Val.ofSurd (root 10)
+  let level := fun (z : Surd) (s : Surf) => (s.same (.plane (vec 0 0 1) z)).isSome
+  let (cone, pyramid) := leaningIn
+  let lean := Val.acos (ratio 3 10 * root 10)
+  -- The pyramid's sides, and its four slanted edges.
+  let sides := n 80 * root10 + n 4 * Val.ofSurd (root 11) * Val.acos (ratio 1 10)
+  let slot := block (vec (-2) 0 0) (vec 2 3 4) \ block (vec (ratio (-1) 4) (-1) 2) (vec (ratio 1 4) 4 5)
+  [("a frustum wrapped, its narrow end open", cone.wrapped 1 (level 6),
+     (n 20 + n (1 / 15)) * root10 * π + n (128 / 3) * π + n 3 * π * π + n 6 * π * lean),
+   ("a frustum wrapped, its wide end open", cone.wrapped 1 (level 0),
+     (n 20 - n (1 / 15)) * root10 * π + n (68 / 3) * π + n 2 * π * π - n 4 * π * lean),
+   ("a frustum hollowed, its narrow end open", cone.hollowed 1 (level 6), n (1 / 27) * π * (n 769 + n 435 * root10)),
+   ("a frustum hollowed, its wide end open", cone.hollowed 1 (level 0), n (1 / 27) * π * (n 319 + n 465 * root10)),
+   ("a pyramid wrapped, its narrow end open", pyramid.wrapped 1 (level 6),
+     sides + n 144 + n 24 * Val.acos (ratio (-1) 10 * root 10) + n (8 / 3) * Val.acos (ratio (-1) 11 * root 11) -
+       n (2 / 3) * π),
+   ("a pyramid wrapped, its wide end open", pyramid.wrapped 1 (level 0),
+     sides + n 64 + n 16 * Val.acos (ratio 1 10 * root 10) + n (8 / 3) * Val.acos (ratio 1 11 * root 11) -
+       n (2 / 3) * π),
+   ("a block wrapped, its top open", (block (vec 0 0 0) (vec 10 10 6)).wrapped 1 (level 6),
+     n 340 + n 16 * π + n (2 / 3) * π),
+   -- The slot is narrower than the shell is thick, so that what is near one side of it reaches past the other.
+   ("a block with a slot wrapped, the slot's ends open",
+     slot.wrapped 1 (fun s => (s.same (.plane (vec 0 1 0) 0)).isSome || (s.same (.plane (vec 0 1 0) 3)).isSome),
+     n (99 / 2) + n 3 * π + n (3 / 16) * Val.ofSurd (root 15) + n 3 * Val.acos (ratio 1 4 * root 15)),
+   -- The flat face runs on to the ball, five times as far as the face itself reaches.
+   ("a ball cut near its pole, hollowed, its round face open",
+     (ball (vec 0 0 0) 5 ∩ halfSpace (vec 0 0 1) (ratio 49 10)).hollowed 5 (· matches .sphere ..),
+     n (5147 / 60) * π)]
+
+/-- Points that such shells hold and do not hold. -/
+def shellPoints : List (String × Bool) :=
+  let top := fun (s : Surf) => (s.same (.plane (vec 0 0 1) 6)).isSome
+  [("a frustum's shell ends at the rim of its open narrow end", ((leaningIn.1).wrapped 1 top).toOption.any fun s =>
+      !s.holds (vec (ratio 11 5) 0 (ratio 121 10)) && s.holds (vec (ratio 53 10) 0 3)),
+   ("a pyramid's shell ends at the rim of its open narrow end", ((leaningIn.2).wrapped 1 top).toOption.any fun s =>
+      !s.holds (vec 0 (ratio 19991 2) 30006) && s.holds (vec (ratio 53 10) 0 3))]
+
 /-- Volumes worked out by hand. -/
 def handChecks : List (String × Res Solid × Val) :=
   let leaning : Solid := prim [(.cyl (vec 0 0 0) (vec 0 0 1) 9, false), (.plane (vec (-1) 0 (-1)) 10, false), (.plane (vec (-1) 0 1) 0, false)]
@@ -1470,7 +1520,7 @@ def handChecks : List (String × Res Solid × Val) :=
    ("a spheroid of semi-axes 2, 2 and 1 grown by 1, boxed", huskBoxed,
      n (50 / 3) * π + n (8 / 9) * Val.ofSurd (root 3) * π * π +
        n (4 / 3) * Val.ofSurd (root 3) * π * Val.acosh 2)] ++
-  pathChecks ++
+  pathChecks ++ shellChecks ++
   closingParts.flatMap fun (name, s, v) =>
     [(name ++ ", boxed", s, v),
      (name ++ ", united with a block apart from it", do return b 20 20 20 21 21 21 ∪ (← s), n 1 + v)]
@@ -2408,6 +2458,9 @@ def reasons : List (String × Res Solid × String) :=
    -- Its flat face has one outline, of two edges round the tube that meet at its two vertices.
    ("a ring cut through its tube by a plane, hollowed with its round face open",
      (tube ∩ halfSpace (vec 1 0 0) 4).hollowed (ratio 1 4) (· matches .torus ..), "a flat face with an edge that is no line or circle"),
+   ("a bowl hollowed with its flat face open, which leans in over the round one",
+     (ball (at_ 0 0 0) 5 ∩ halfSpace (at_ 0 0 1) 2).hollowed 1 (· matches .plane ..),
+     "a shell's wall that runs on past a curved face to an opening"),
    ("an outline whose sides cross", .ok (extrude [(0, 0), (2, 2), (2, 0), (0, 1)] 0 1),
      "an outline that is not simple: its sides from (0, 0) to (2, 2) and from (2, 0) to (0, 1) meet"),
    ("an outline whose sides cross, turned", .ok (revolve [(1, 0), (3, 2), (3, 0), (1, 1)]), "an outline that is not simple"),
@@ -4676,12 +4729,12 @@ def main (args : List String) : IO UInt32 := do
         failed := failed + 1
         say s!"FAILED {name}: {r.volume.decimal? 9}, not {want}"
   say s!"{meetingRounds.length + roundsUnderTops.length} volumes of rounds that meet, just fit or end under a top{← took}"
-  for (name, ok) in kindChecks ++ boxChecks ++ pathPoints do
+  for (name, ok) in kindChecks ++ boxChecks ++ pathPoints ++ shellPoints do
     if !ok then
       failed := failed + 1
       say s!"FAILED {name}"
   say s!"{kindChecks.length} refusals told apart by their kinds, \
-    {boxChecks.length + pathPoints.length} checks of boxes and points{← took}"
+    {boxChecks.length + pathPoints.length + shellPoints.length} checks of boxes and points{← took}"
   -- Each recipe is measured three times, so the recipes are measured side by side.
   let noted := notedRecipes.map fun (name, s) => (name, Task.spawn fun _ =>
     let bare := s.bind report
