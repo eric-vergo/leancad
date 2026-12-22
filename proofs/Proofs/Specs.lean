@@ -66,28 +66,32 @@ faces, and a convex solid of flat faces. How a round or a bevel ends where it me
 
 ## Queries
 
-* `Spec.volume`: the volume of a report marked exact is the volume of the solid's regularized point set.
-* `Spec.volumeChecked`: a volume found within the bounds of `Solid.volumeBetween`, whatever the mark, is wrong by no
-  more than the bounds are apart.
-* `Spec.area`: the area of a report marked exact is the area of the boundary of the solid's regularized point set.
+* `Spec.volume`: the volume of a report that is not marked approximate is the volume of the solid's regularized point
+  set.
+* `Spec.volumeChecked`: for a recipe whose boxes hold its parts, a volume within the bounds of `Solid.volumeBetween`,
+  whatever the mark, is wrong by no more than the bounds are apart.
+* `Spec.area`: the area of a report that is not marked approximate is the area of the boundary of the solid's
+  regularized point set.
 * `Spec.boundedPoints`: a recipe that passes the kernel's test of an end (`Solid.bounded`) is bounded.
 * `Spec.boxedBounded`, `Spec.boxedExtentBounded`: a part that `Solid.boxed` gives a box passes the test of an end of its
   sides.
 
-The three are stated in Euclidean space (`Proofs/Space.lean`), for recipes that are fit, proper, inside their boxes
-and bounded. `Proofs/Refuted.lean` proves that the volume statement is false without the condition that the recipe is
-inside its boxes, and that both statements are false with no condition but fit numbers. The kernel refuses a recipe
-that does not pass its test of an end, such as a half-space (`Refuted.half_refused`), and every recipe it reports on
+The first three are stated in Euclidean space (`Proofs/Space.lean`), for recipes that are fit, proper and inside their
+boxes, and the first and the third for bounded ones. `Proofs/Bare.lean` proves that these two say no more than their
+cases for the mark `exact`. `Proofs/Refuted.lean` proves that the volume statement is false without the condition that
+the recipe is inside its boxes, and that both statements are false with no condition but fit numbers and the mark
+`exact`. The kernel refuses a recipe that does not pass its test of an end, such as a half-space (`Refuted.half_refused`), and every recipe it reports on
 passes it (`Solid.bounded_of_report`). Where `Spec.boundedPoints` holds, the condition that the recipe is bounded
 follows from the others for every recipe the kernel reports on. Its cases for a part with a box, for a part of
 half-spaces, and for any recipe of half-spaces are proved (`Spec.boundedPoints_boxed`, `Spec.boundedPoints_planes`,
 `Spec.boundedPoints_ofPlanes` in `Proofs/Bounded.lean`).
 
 `Spec.volumeChecked` is proved, in `Proofs/Falsify.lean`. `Spec.volume` and `Spec.area` are goals: nothing here shows
-that the kernel meets them for every recipe. What is missing is a proof about the code that builds and measures a boundary (`Brep.make`, `Brep.measure`). `Proofs/Falsify.lean` gives programs
-that look for a report that contradicts `Spec.volume`, with proofs that such a report refutes it. For Boolean combinations
-of blocks with rational corners, `Proofs/Blocks.lean` has as a goal that the kernel always reports the volume
-(`Spec.blocksReport`), and proves a check that shows it for one recipe at a time.
+that the kernel meets them for every recipe. What is missing is a proof about the code that builds and measures a
+boundary (`Brep.make`, `Brep.measure`). `Proofs/Falsify.lean` gives programs that look for a report that contradicts
+`Spec.volume`, with proofs that such a report refutes it. For Boolean combinations of blocks with rational corners,
+`Proofs/Blocks.lean` has as a goal that the kernel always reports the volume (`Spec.blocksReport`), and proves a check
+that shows it for one recipe at a time.
 
 ## Not stated yet
 
@@ -342,10 +346,11 @@ def rooted : Prop := ∀ (a : ℚ) (c s : Surd), LeanKernel.rooted a = some (c, 
 
 /-! ### Queries -/
 
-/-- The volume of a report marked exact is the volume of the solid. Let the recipe `s` be fit, proper (`Solid.Proper`),
-inside its boxes (`Solid.Boxed`) and bounded, and let the kernel's computation of its boundary and measures, `s.report`,
-give the report `r` with the mark `exact`. Then the real number that the reported volume denotes, `r.volume.val`, is not negative, and it is
-the Lebesgue measure of the regularized point set `s.regular`, the closure of the interior of the point set.
+/-- The volume of a report that is not marked approximate is the volume of the solid. Let the recipe `s` be fit, proper
+(`Solid.Proper`), inside its boxes (`Solid.Boxed`) and bounded, and let the kernel's computation of its boundary and
+measures, `s.report`, give the report `r` with the mark `exact` or `rounded`. Then the real number that the reported
+volume denotes, `r.volume.val`, is not negative, and it is the Lebesgue measure of the regularized point set
+`s.regular`, the closure of the interior of the point set.
 
 The measure is an extended nonnegative real, so that an infinite volume is not read as zero. Where the kernel
 refuses, as it does for a recipe with a refused part (`Solid.no_eq_none_of_report`), nothing is claimed. The
@@ -353,39 +358,51 @@ statement says nothing about a recipe with an offset ellipsoid, a plate, an eave
 cubic: no surface of these kinds is proper. A surface of another kind is proper under the condition on its numbers
 that `Surf.Proper` gives for its kind.
 
-Of a report with another mark (`Report.exactness`) nothing is claimed here: floating point can have had a part in it, and
-no bound on its error is known. `volumeChecked` says what comparing it with bounds shows. This is a goal: it is not proved, and no recipe is known that contradicts it. -/
+A report is marked `rounded` only for a note in the recipe, and its numbers are those of the recipe without its notes,
+which is marked `exact` (`Solid.report_bare`). So the statement for the mark `exact` alone says as much
+(`volume_iff_exact`). Of a report marked `approximate` nothing is claimed: floating point can have had a part in it, and
+no bound on its error is known. `volumeChecked` says what comparing it with bounds shows.
+
+This is a goal and not a description of the kernel: it is not proved, and `Proofs/Falsify.lean` has programs that look
+for a recipe that contradicts it. It asks of the kernel that it takes a circle for one curve however a surface gives it.
+A kernel that keeps a circle and an ellipse with two equal axes apart does not meet it. It counts the faces at such a
+rim twice, and reports twice the volume, marked exact, for the round rod `rod := .ellipticCylinder 3 3 (-4) 4` written
+as `rod ∩ (rod ∪ .ball (vec 0 0 0) 5)`. -/
 def volume : Prop := ∀ (s : Solid) (r : Report), s.Fit → s.Proper → s.Boxed → Bornology.IsBounded s.points →
-  s.report = .ok r → r.exactness = .exact → 0 ≤ r.volume.val ∧ MeasureTheory.volume s.regular = ENNReal.ofReal r.volume.val
+  s.report = .ok r → r.exactness ≠ .approximate →
+    0 ≤ r.volume.val ∧ MeasureTheory.volume s.regular = ENNReal.ofReal r.volume.val
 
-/-- A volume that is found within the bounds is wrong by no more than they are apart, whatever the mark of the report.
-Let the recipe `s` be fit, proper (`Solid.Proper`), inside its boxes (`Solid.Boxed`) and bounded, let the kernel give the
-report `r`, and let `s.volumeBetween n` give the bounds `lo` and `hi`. Where the enclosure that the kernel computes of
-the reported volume (`Val.enclose`) lies between them, the real number that the reported volume denotes differs from the
-volume of the regularized point set by at most `hi - lo`.
+/-- A volume within the bounds of a recipe whose boxes hold its parts is wrong by no more than they are apart, whatever
+the mark of the report. Let the recipe `s` be fit, proper (`Solid.Proper`) and inside its boxes (`Solid.Boxed`), let the
+kernel give the report `r`, and let `s.volumeBetween n` give the bounds `lo` and `hi`. Where the real number that the
+reported volume denotes lies between them, it differs from the volume of the regularized point set by at most `hi - lo`.
 
-The comparison is a condition, and no statement here says that it succeeds. A report with another mark than `exact`
-can rest on curves traced in floating point, no theorem says how far those are from the right ones, and Lean's proof
-checker does not compute with floating point. So such a report can lie outside the bounds, and then it is wrong. One
-within the bounds can still be wrong by as much as they are apart. -/
+That it lies between them is a condition, and no statement here says that it is met. A report marked `approximate` can
+rest on curves traced in floating point, no theorem says how far those are from the right ones, and Lean's proof checker
+does not compute with floating point. So such a report can lie outside the bounds, and then it is wrong. One within the
+bounds can still be wrong by as much as they are apart. Where a box does not hold its part, the bounds need not hold the
+volume of the solid, and the comparison shows nothing. -/
 def volumeChecked : Prop := ∀ (s : Solid) (r : Report) (n : ℕ) (lo hi : ℚ), s.Fit → s.Proper → s.Boxed →
-  Bornology.IsBounded s.points → s.report = .ok r → s.volumeBetween n = some (lo, hi) →
-  lo ≤ r.volume.enclose.lo → r.volume.enclose.hi ≤ hi →
+  s.report = .ok r → s.volumeBetween n = some (lo, hi) → r.volume.val ∈ Set.Icc (lo : ℝ) hi →
     |r.volume.val - MeasureTheory.volume.real s.regular| ≤ hi - lo
 
-/-- The area of a report marked exact is the area of the solid's boundary. Let the recipe `s` be fit, proper
-(`Solid.Proper`), inside its boxes (`Solid.Boxed`) and bounded, and let the kernel's report `r` be marked exact and hold
-an area `a`. Then the real number that `a` denotes is not negative, and it is the measure of the boundary (`frontier`) of
-the regularized point set `s.regular` in the two-dimensional Hausdorff measure `μHE[2]`, which Mathlib scales so that it
-is the area on a plane of Euclidean space.
+/-- The area of a report that is not marked approximate is the area of the solid's boundary. Let the recipe `s` be fit,
+proper (`Solid.Proper`), inside its boxes (`Solid.Boxed`) and bounded, and let the kernel's report `r` be marked `exact`
+or `rounded` and hold an area `a`. Then the real number that `a` denotes is not negative, and it is the measure of the
+boundary (`frontier`) of the regularized point set `s.regular` in the two-dimensional Hausdorff measure `μHE[2]`, which
+Mathlib scales so that it is the area on a plane of Euclidean space.
 
 The measure is an extended nonnegative real. Nothing is claimed where the kernel refuses or reports no area, about
-a report with another mark, for which no bound on the error is known, or about a recipe with a surface that is not
+a report marked `approximate`, for which no bound on the error is known, or about a recipe with a surface that is not
 proper: an offset ellipsoid, a plate, an eave, a bead, a turned conic or a turned cubic, or a surface of another kind
-whose numbers do not meet the condition of `Surf.Proper`.
-This is a goal: it is not proved, and no recipe is known that contradicts it. -/
+whose numbers do not meet the condition of `Surf.Proper`. The statement for the mark `exact` alone says as much
+(`area_iff_exact`).
+
+This is a goal and not a description of the kernel: it is not proved. It asks of the kernel what `volume` asks of it
+about circles, and the rod named there contradicts this statement too where the kernel does not do that. -/
 def area : Prop := ∀ (s : Solid) (r : Report) (a : Val), s.Fit → s.Proper → s.Boxed → Bornology.IsBounded s.points →
-  s.report = .ok r → r.exactness = .exact → r.area = some a → 0 ≤ a.val ∧ μHE[2] (frontier s.regular) = ENNReal.ofReal a.val
+  s.report = .ok r → r.exactness ≠ .approximate → r.area = some a →
+    0 ≤ a.val ∧ μHE[2] (frontier s.regular) = ENNReal.ofReal a.val
 
 /-- The kernel's test that a recipe has an end is right. Let the recipe `s` be fit, proper (`Solid.Proper`) and inside
 its boxes (`Solid.Boxed`), and let the kernel's test `s.bounded` pass, as it does for every recipe the kernel reports
