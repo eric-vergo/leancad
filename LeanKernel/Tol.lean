@@ -13,6 +13,9 @@ of the solid's size.
 * `LeanKernel.Tol.rounding`: the machine epsilon of a float.
 * `LeanKernel.Tol.corner`: the distance within which two computed points are the same point.
 * `LeanKernel.Tol.way`: the tolerance within which two computed directions are the same direction.
+* `LeanKernel.Tol.side`: the fraction of a face's size within which a point is not told to be past its surface's apex.
+* `LeanKernel.Tol.aligned`: the tolerance within which a seam runs along a frame's axis or halfway between two.
+* `LeanKernel.Tol.tiny`: what keeps a quotient of floats finite where its divisor is zero.
 
 ## Tags
 
@@ -33,5 +36,18 @@ def corner : Float := 2 * 32 * Float.sqrt rounding
 relative to its speed. It equals `corner` for the same reason, since the directions change over a length of no less than
 one unit. -/
 def way : Float := corner
+
+/-- The fraction of a face's size within which a point of it is not told to lie on one side of its surface's apex rather
+than at it. Points of a face are known to some units of `rounding`, so this is wide by a factor of a million, and a face
+that goes on past the apex goes far further. -/
+def side : Float := 2 ^ (-30 : Float)
+
+/-- The difference of a direction's two coordinates within which a seam is taken to run halfway between the axes of its
+frame. It only makes the writer choose another direction for the seam, so it is wide. -/
+def aligned : Float := 2 ^ (-10 : Float)
+
+/-- What is added to a divisor that is zero or positive, to keep the quotient finite. It changes no divisor that is not
+nearly zero. -/
+def tiny : Float := 2 ^ (-1000 : Float)
 
 end LeanKernel.Tol

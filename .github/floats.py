@@ -7,7 +7,7 @@ path, its entry should be lowered or removed.
 """
 import glob, os, re, sys
 
-KNOWN = {"Trace": 85, "Step": 34, "Fit": 34, "Brep": 10, "Curve": 5, "Tol": 5, "Measure": 4}
+KNOWN = {"Trace": 85, "Step": 57, "Fit": 34, "Brep": 10, "Curve": 5, "Tol": 11, "Measure": 4}
 
 def imports(path):
     return re.findall(r"^import (LeanKernel[\w.]*)", open(path).read(), re.M)

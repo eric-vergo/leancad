@@ -525,7 +525,7 @@ def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
     let n := P3.float (u.cross w)
     let ks := passed.map fun p => ((⟨p.x, p.y, p.z⟩ : F3) - P3.float c).dot n / (P3.float m).dot n
     let far := ks.foldl (fun x y => if y.abs > x.abs then y else x) 0
-    if ks.any fun k => k * far < -1e-9 * far * far then refuse .unsupported "a face on both sides of an oblique cone's apex" [.surf (.horn c u w m)]
+    if ks.any fun k => k * far < -Tol.side * far * far then refuse .unsupported "a face on both sides of an oblique cone's apex" [.surf (.horn c u w m)]
     let k := if 0 ≤ far && far ≤ 1 then 1 else Surd.ofRat (floatRat (far * 1.0625))
     let (u, w, m) := (u.smul k, w.smul k, m.smul k)
     let h := root 2 * Surd.ofRat (1 / 2)
@@ -651,7 +651,7 @@ private def spheroid (f : Face) (o a : P3) (r2 : Surd) (half : P3) : W Nat := do
   let ways : List F3 := [-1, 0, 1].flatMap fun x => [-1, 0, 1].flatMap fun y => [-1, 0, 1].filterMap fun z =>
     if x == 0 && y == 0 && z == 0 then none else some (F3.unit (⟨x, y, z⟩ : F3))
   let means := loops.filterMap fun l =>
-    let m := l.foldl (· + ·) (⟨0, 0, 0⟩ : F3); if F3.len m < 1e-6 then none else some (F3.unit m)
+    let m := l.foldl (· + ·) (⟨0, 0, 0⟩ : F3); if F3.len m < Tol.corner then none else some (F3.unit m)
   let projected := fun (m : List (Rat × Rat × Rat)) (p : F3) =>
     match m.map fun (x, y, z) => p.dot (⟨x.float, y.float, z.float⟩ : F3) with
     | [x, y, z] => (x / (1 - z), y / (1 - z))
@@ -694,7 +694,7 @@ private def rounded? (f : Face) : W (Option (Nat × Bool)) := do
   -- A double cone is written as the one of its two sides that the face is on.
   let heights : Array Float := f.passed.map fun p => (p - P3.float o).dot (P3.float a)
   let far := heights.foldl (fun x y => if y.abs > x.abs then y else x) 0
-  if heights.any fun h => h * far < -1e-9 * far * far then
+  if heights.any fun h => h * far < -Tol.side * far * far then
     refuse .unsupported "a face on both sides of a double cone" [.surf f.surf]
   let way := if far < 0 then -a else a
   let at_ := f.loops.flatten.findSome? fun e =>
@@ -765,7 +765,7 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
         let o := P3.float c
         let a := F3.unit (p - o); let (e, g) := frameF a
         let r := F3.len (p - o)
-        let flat := fun (q : F3) => let w := q - o; let k := 1 / (r - w.dot a + 1e-300); (k * w.dot e, k * w.dot g)
+        let flat := fun (q : F3) => let w := q - o; let k := 1 / (r - w.dot a + Tol.tiny); (k * w.dot e, k * w.dot g)
         -- The far side is seen from inside the sphere, so the orientation is reversed.
         turned (areaF (l.map flat)) > 0
     | .cyl c a _ | .cone c a _ | .quad c a .. | .tube c a _ | .horn c a .. =>
@@ -776,7 +776,7 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
       let flat := fun (q : F3) =>
         let w := q - o
         -- We invert it, so that it is seen from outside the tube.
-        let k := (-(w.dot a - lo) / (hi - lo + 1e-300)).exp
+        let k := (-(w.dot a - lo) / (hi - lo + Tol.tiny)).exp
         let t := Float.atan2 (w.dot g) (w.dot e)
         (k * t.cos, k * t.sin)
       some fun l p => let l := l.map flat
@@ -786,7 +786,7 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
         let o := P3.float c; let (u, v, w) := (P3.float u, P3.float v, P3.float w)
         let back := fun (q : F3) => let d := q - o; (⟨d.dot u / u.dot u, d.dot v / v.dot v, d.dot w / w.dot w⟩ : F3)
         let a := F3.unit (back p); let (e, g) := frameF a
-        let flat := fun (q : F3) => let d := back q; let k := 1 / (1 - d.dot a + 1e-300); (k * d.dot e, k * d.dot g)
+        let flat := fun (q : F3) => let d := back q; let k := 1 / (1 - d.dot a + Tol.tiny); (k * d.dot e, k * d.dot g)
         (turned (areaF (l.map flat)) > 0) == ((u.cross v).dot w > 0)
     | .husk .. | .plate .. | .eave .. | .bead .. | .spun .. | .lathe .. => none
     | .saddle _ u v w =>
@@ -1145,11 +1145,11 @@ private def seamed? (b : Brep) (f : Face) : Res (Option Seamed) := do
     -- How far a point is to the left of the way, and along it.
     let off : Float × Float → Float × Float := fun (u, v) => (xf * v - yf * u, xf * u + yf * v)
     let clear := corners.foldl (fun m p => let (s, c) := off p; let l := (s * s + c * c).sqrt
-      if l < 1e-9 then m else min m (if c > 0 then s.abs / l else 1)) (1 : Float)
+      if l < Tol.side then m else min m (if c > 0 then s.abs / l else 1)) (1 : Float)
     let hits : List (Coedge × Nat) := trails.map fun (c, l) => (c, ((l.zip (l.drop 1)).filter fun (p, q) =>
-      let ((s, c), (s', c')) := (off p, off q); (s < 0) != (s' < 0) && (c * s' - c' * s) / (s' - s) > wide * 1e-6).length)
+      let ((s, c), (s', c')) := (off p, off q); (s < 0) != (s' < 0) && (c * s' - c' * s) / (s' - s) > wide * Tol.corner).length)
     -- Along the frame itself, or halfway, it may go through the point that a circle starts from.
-    let aligned := x = 0 || y = 0 || (xf.abs - yf.abs).abs < 1e-3
+    let aligned := x = 0 || y = 0 || (xf.abs - yf.abs).abs < Tol.aligned
     if aligned || clear < 0.02 || hits.any fun (c, n) => n > 0 && c.edge.tips.isSome then none
     else some ⟨e.smul (Surd.ofRat x) + g.smul (Surd.ofRat y), hits, (hits.map (·.2)).sum, clear⟩
   -- The places along one of the ways at which it crosses the edges, in order.

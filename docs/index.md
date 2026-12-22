@@ -479,7 +479,7 @@ where surfaces intersect and what meets them; trimming and measurement in genera
 writes non-conic intersection curves and offsets of ellipses as splines within about 10⁻¹¹ of the model size. These are
 tested instead, by brep-bench and by `Tests.lean`. The latter checks touching parts against their exact volumes and
 random pairs of solids against the laws of volume, and writes STEP files that Open CASCADE reads. These include a solid
-for every kind of surface, whole and cut in thirteen ways, and one for every kind of curve. Each must be valid, and have
+for every kind of surface, whole and cut in twelve ways, and one for every kind of curve. Each must be valid, and have
 the volume, the area and the number of faces that the kernel reports; and each spline must keep within 10⁻⁹ of the
 surfaces that it lies on. CI runs `Tests.lean` on every pull request and brep-bench on every merge to main. The current results for main are on the
 [results page](https://netrondev.github.io/leancad/kernel.html?k=leancad), alongside
