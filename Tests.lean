@@ -873,6 +873,18 @@ def twoHalves (x : Rat) (wide : Bool := false) : P2 × List Leg :=
 def slottedHalf : Solid :=
   extrudePath (5, 0) [.arc (0, 0) true (-5, 0), .to (-1, 0), .to (-1, 3), .to (1, 3), .to (1, 0), .to (5, 0)] 0 2
 
+/-- Three quarters of a disc, and beside it a block whose corner a concave arc takes off. The centre of that arc is
+inside the disc. -/
+def discAndBlock : Solid :=
+  extrudePath (0, -5) [.arc (0, 0) true (-5, 0), .arc (-2, 4) false (-7, 4), .to (-10, 4), .to (-10, -5), .to (0, -5)]
+    0 2
+
+/-- A block with a round cavity, open on one side, and a tongue that reaches into the cavity past the chord of its
+arc. -/
+def tongued : Solid :=
+  extrudePath (-6, -6) [.to (9, -6), .to (9, 1), .to (0, 1), .to (0, -1), .to (7, -1), .to (7, -3), .to (4, -3),
+    .arc (0, 0) false (4, 3), .to (6, 3), .to (6, 6), .to (-6, 6), .to (-6, -6)] 0 2
+
 /-- A bowl whose side is an arc of a hyperbola, of weight² 9/8, up to `z = 1/4`. The other sheet of the hyperbola,
 turned, is below `z = -1`. -/
 def bowl : Res Solid :=
@@ -882,7 +894,7 @@ def bowl : Res Solid :=
 circles 16 π. The first moment of its area about the line x = 0 is 32 π - 8/3, and, 5 further out, 5 (16 + 16 π) more.
 By Pappus's theorem, 2 π times that is the turned volume. A wide arc's segment is `40 acos (3/5) - 32`. Shrunk, the
 first is what is `1/8` or more from its outline, `3/4` high: we worked its area out from the offset sides, arcs and
-rounds, as 60.8666118. -/
+rounds, as 60.8666118. The areas of the other two shrunk plates are 117.0979526 and 76.2521297. -/
 def pathChecks : List (String × Res Solid × Val) :=
   let n := fun (x : Rat) => Val.ofSurd (Surd.ofRat x)
   let π := Val.pi
@@ -897,6 +909,12 @@ def pathChecks : List (String × Res Solid × Val) :=
    ("the same, shrunk", (up (twoHalves 0)).shrunk (q (1 / 8)),
      n (2979 / 256) + Val.ofSurd (ratio (-3) 8 * root 2 - ratio 93 256 * root 5) + n (11529 / 1024) * π -
        n (3 / 256) * Val.acos (ratio 1 10 * root 10)),
+   ("a disc and a block with a concave arc about a point in the disc, shrunk", discAndBlock.shrunk (q (1 / 8)),
+     n (16275 / 128) + Val.ofSurd (ratio 7 128 * root 105) + n (31927 / 1024) * π + n (7 / 512) * Val.acos (ratio 3 5) -
+       n (11767 / 512) * Val.acos (q (4 / 205) + ratio 12 205 * root 105)),
+   ("a cavity with a tongue in it, shrunk", tongued.shrunk (q (1 / 8)),
+     n (7217 / 32) + Val.ofSurd (ratio 175 64 * root 66) - n (23541 / 512) * π +
+       n (11767 / 512) * Val.acos (ratio 431 1681)),
    ("a bowl with a hyperbola for its side", bowl, n (13 / 192) * π),
    ("a block where the hyperbola's other sheet is, less the bowl",
      do return block (vec (-1) (-1) (-6)) (vec 1 1 (-5)) \ (← bowl), n 4),
@@ -907,7 +925,10 @@ def pathChecks : List (String × Res Solid × Val) :=
 /-- Points that such solids hold and do not hold: the region over a slot stays free where a plate is grown, and a turned
 hyperbola's other sheet is no part of the solid. -/
 def pathPoints : List (String × Bool) :=
-  [("a slotted plate, grown, leaves its slot open above", (slottedHalf.grown (ratio 1 8)).toOption.any fun s =>
+  let corners : List P2 := [(0, 8), (0, 0), (8, 0), (8, 2), (4, 0), (0, 4), (2, 8)]
+  [("a polygon with two corners on its sides comes apart into parts that make it up",
+      cutWhole corners ((convexParts corners.length corners).filter fun p => (twiceArea p).sign > 0)),
+   ("a slotted plate, grown, leaves its slot open above", (slottedHalf.grown (ratio 1 8)).toOption.any fun s =>
       !s.holds (vec 0 (ratio 3 2) (ratio 33 16)) && s.holds (vec 0 4 (ratio 33 16)) &&
       s.holds (vec 3 2 (ratio 33 16)) && !s.holds (vec 0 4 (ratio 35 16))),
    ("a turned hyperbola of one sheet", (revolvePath (0, -1) [.bend (2, 0) 4 (0, 1), .to (0, -1)]).toOption.any fun s =>
