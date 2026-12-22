@@ -319,16 +319,14 @@ def rounded (s : Solid) (radius : P3 → Option Surd) : Res Solid := do
   let put := fun (k : Bool) (s x : Solid) => if k then s \ x else s ∪ x
   let placed := fun (s : Solid) (a : Rounding) (piece : Option Solid) => (piece.map (put a.edge.convex s)).getD s
   -- Each round is tested on the solid with that round alone, since another may take the same place or cut further.
-  let mut cut := false
   for (a, x, y, _, piece) in l do
     let c := a.edge
     c.fits s (placed s a piece) x y
     let l := [⟨c.uses.1, c.first, a.from_.1, x, x, false, false⟩, ⟨c.uses.2, c.second, a.from_.2, y, y, false, false⟩]
-    cut := (← c.beds brep true l) || cut
+    c.beds brep true l
   let (ridges, hollows) := l.partition (·.1.edge.convex)
   apart s brep (ridges.filterMap fun (_, _, _, _, piece) => piece) (hollows.map fun (a, x, y, _, _) => (a, x, y))
   let s := l.foldl (init := s) fun s (a, _, _, _, piece) => placed s a piece
-  inOne brep s cut
   let most := fun (a b : Surd) => if (a - b).sign > 0 then a else b
   let tips : List Tip := l.flatMap fun (a, x, y, d, _) =>
     let c := a.edge
@@ -361,6 +359,7 @@ def rounded (s : Solid) (radius : P3 → Option Surd) : Res Solid := do
       | some x => return put a.convex s (nearer (here.flatMap (·.near)) (x.withTagsIn (sharedOf (here.map (·.tags))) named))
       | none => return s
     | _ => return s
+  inOne brep made (l.any (·.1.edge.convex))
   return made.withMark brep.exactness
 
 end LeanKernel.Solid

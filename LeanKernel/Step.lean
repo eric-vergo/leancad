@@ -634,7 +634,7 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
     | .trough c u w =>
       let (c, u, a) := (P3.float c, P3.float u, P3.float (u.cross w))
       let x := a.cross (P3.float w)
-      let flat := fun (p : F3) => ((p - c).dot x * (if u.dot x > 0 then 1 else -1), -(p.dot a))
+      let flat := fun (p : F3) => ((p - c).dot x * (if u.dot x > 0 then 1 else -1), p.dot a)
       some fun l p => let l := l.map flat
         if turned (areaF l) > 0 then woundF l (flat p) != 0 else woundF l (flat p) == 0
   match left with
