@@ -65,9 +65,11 @@ radii and the slope of a cone are positive, and its polynomial varies (`Surf.var
 or elliptic cylinder the semi-axes are perpendicular, the longest one is indicated, and the offset reaches at most
 as far in as the normals first meet. A plate, a slope round an ellipse and a round along one have perpendicular
 semi-axes, the longer first. The plate's offset is positive, the other two rise perpendicular to their ellipse, and the
-round's ball fits the ellipse where that bends the most. A turned conic's conic is proper (`Conic.proper`): it has a
-point off the axis where its polynomial is zero and its gradient is not. A turned cubic is tested no further than its
-vectors, so its zero set can still be empty, a line, or a surface its polynomial only touches. Every surface of a solid that the kernel accepts is proper (`Solid.no`). -/
+round's ball fits the ellipse where that bends the most. A round along the inside needs that; of one along the outside
+more is asked than it needs, since no operation makes a wider one. A turned conic's conic is proper (`Conic.proper`): it
+has a point off the axis where its polynomial is zero and its gradient is not. A turned cubic is tested no further than
+its vectors, so its zero set can still be empty, a line, or a surface its polynomial only touches. Every surface of a
+solid that the kernel accepts is proper (`Solid.no`). -/
 def Surf.proper (s : Surf) : Bool :=
   let pos := fun (x : Surd) => x.sign > 0
   let spans := fun (u w : P3) => !(u.cross w).isZero

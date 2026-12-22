@@ -831,6 +831,7 @@ def cavityExports : List (String × Solid × List (Nat × Nat)) :=
   let island := ball (vec 0 0 0) 5 \ q (-3) 3
   let hollow := b (-7) (-7) (-7) 7 7 7 \ ball (vec 0 0 0) 6
   let bubble := cube \ ball (vec 0 0 0) 1
+  let far := b 100 100 100 160 160 160
   let arc := fun (x : Surd) => get ((torus.sector 1 1).moved (vec x 0 0))
   [("cube", cut, [(6, 1)]), ("bracket", s, pair), ("other-order", bracket 1 ∪ cut, pair),
    ("wide", cut ∪ bracket 4, pair), ("shorter", (cube \ q 0 2) ∪ bracket 1, pair),
@@ -845,7 +846,14 @@ def cavityExports : List (String × Solid × List (Nat × Nat)) :=
    ("frame", frame ∪ cap, [(5, 1), (10, 0)]), ("tilted-cap", get (tilt cap), [(5, 1)]),
    -- The part of a ring is larger than the cavity and has faces that a ray is not followed through, but its box
    -- does not reach the cavity.
-   ("far-ring", bubble ∪ arc 30, [(3, 0), (6, 1)]), ("far-ring-first", arc 30 ∪ bubble, [(3, 0), (6, 1)])]
+   ("far-ring", bubble ∪ arc 30, [(3, 0), (6, 1)]), ("far-ring-first", arc 30 ∪ bubble, [(3, 0), (6, 1)]),
+   -- What holds each of these cavities is told by its own box and not the far block's: a cone's with its tip, an arc's
+   -- beyond its two ends, a whole ring's, and that of a bowl.
+   ("cone", (frustum (vec 0 0 0) (vec 0 0 10) 0 10 \ ball (vec 0 0 7) (ratio 1 2)) ∪ far, [(2, 1), (6, 0)]),
+   ("segment", ((cylinder (vec 0 0 (-2)) (vec 0 0 2) 5 ∩ b 3 (-6) (-6) 6 6 6) \ ball (vec 4 0 0) (ratio 1 2)) ∪ far,
+     [(4, 1), (6, 0)]),
+   ("hollow-ring", (ring (vec 0 0 0) (vec 0 0 1) 6 2 \ ball (vec (ratio 15 2) 0 0) (ratio 1 4)) ∪ far, [(1, 1), (6, 0)]),
+   ("bowl", (quadric 0 1 0 0 9 \ ball (vec 0 0 5) 1) ∪ far, [(2, 1), (6, 0)])]
 
 /-- Count the faces of the actual outer shell referenced by each solid,
 and the voids assigned to that shell. Entity numbers depend on the model. -/
@@ -1729,6 +1737,8 @@ def reasons : List (String × Res Solid × String) :=
      "a block whose corners are in the other order along z, from 5 down to 2"),
    ("a block less one with its corners in the other order", .ok (b 0 0 0 4 4 4 \ b 3 3 3 1 1 1),
      "a block whose corners are in the other order along x, from 3 down to 1"),
+   ("a block with its corners in the other order along y", .ok (b 0 5 0 1 2 1),
+     "a block whose corners are in the other order along y, from 5 down to 2"),
    ("an outline drawn up to below where it starts", .ok (extrude [(1, 1), (3, 1), (3, 3), (1, 3)] 4 0),
      "an outline drawn up whose heights are in the other order, from 4 down to 0"),
    ("an outline of legs drawn up to below where it starts", .ok (extrudePath (1, 1) [.to (3, 1), .to (3, 3), .to (1, 3)] 4 0),
@@ -2197,7 +2207,10 @@ def badParallels : List (String × Surf) :=
    ("a round along an ellipse of skew axes", .bead o (at_ 2 0 0) (at_ 1 1 0) (vec 0 0 (1/8)) false),
    ("a round along an ellipse with the shorter axis first", .bead o x (at_ 0 2 0) (vec 0 0 (1/8)) true),
    ("a round along an ellipse that rises aslant", .bead o (at_ 2 0 0) y (vec (1/8) 0 (1/8)) false),
-   ("a round along an ellipse, wider than its tightest bend", .bead o (at_ 2 0 0) y (vec 0 0 (51/100)) false)]
+   ("a round along an ellipse, wider than its tightest bend", .bead o (at_ 2 0 0) y (vec 0 0 (51/100)) false),
+   ("a round along the outside of an ellipse, wider than its tightest bend", .bead o (at_ 2 0 0) y (vec 0 0 (51/100)) true),
+   ("a round along an ellipse that rises aslant the other way", .bead o (at_ 2 0 0) y (vec 0 (1/8) (1/8)) false),
+   ("a round along an ellipse that does not rise", .bead o (at_ 2 0 0) y o false)]
 
 /-- A point known to be in a parallel is inside its computed box. Check both measures,
 including for a translated or reflected frame, with and without a supplied box. -/
