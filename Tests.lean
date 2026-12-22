@@ -1525,7 +1525,8 @@ def edgeEndShapes : List (String × Res Solid × String × List (String × Int) 
    ("a filled corner that ends under a ball grown out of the top", (ell ∩ (level ∪ knob)).bevelled foot flat one,
      "4328.1389501923", [("plane", 9), ("sphere", 1)], 24, 16),
    ("a filled corner that ends under a ball which falls away from it",
-     (ell ∩ prim [(.sphere (vec (-4) (-4) 4) 68, false)] none).bevelled foot flat one, "1923.7524644", [("plane", 6), ("sphere", 1)], 11, 6),
+     (ell ∩ prim [(.sphere (vec (-4) (-4) 4) 68, false)] none).bevelled foot flat one,
+     "1923.7524644", [("plane", 6), ("sphere", 1)], 11, 6),
    ("a chamfer that ends at a slope and a level top past it",
      gutter.bevelled foot flat (.two 3 3), "863.1666666667", [("plane", 8)], 18, 12),
    ("a chamfer that ends at a slope, short of the level top past it", gutter.bevelled foot flat (.two (ratio 1 2) (ratio 1 2)),
@@ -1612,7 +1613,8 @@ def coneChecks : List (String × Bool) :=
    ("a cone in two levels, the upper one half", cone ∩ ((halfSpace (vec 0 0 1) 3 ∩ halfSpace (vec 0 0 (-1)) (-1)) ∪
      (halfSpace (vec 0 0 1) 8 ∩ halfSpace (vec 0 0 (-1)) (-5) ∩ half)), 2),
    -- The bore cuts the cone's wall from above and below, and leaves it a piece on either side.
-   ("what a cone and a bore across it share", Solid.frustum (vec 2 2 2) (vec 6 2 2) 2 0 ∩ Solid.cylinder (vec 1 0 2) (vec 1 5 2) 2, 2)].map
+   ("what a cone and a bore across it share",
+     Solid.frustum (vec 2 2 2) (vec 6 2 2) 2 0 ∩ Solid.cylinder (vec 1 0 2) (vec 1 5 2) 2, 2)].map
     fun (name, s, n) => (name, (s.report.toOption.bind (·.faces.lookup "cone")) == some n)
 
 /-! ### How exact the measures are -/
@@ -3178,7 +3180,8 @@ def main (args : List String) : IO UInt32 := do
     if !ok then
       failed := failed + 1
       say s!"FAILED {name}"
-  say s!"{zeroChecks.length} checks of what is nothing, {surdChecks.length} of exact numbers, {sizeChecks.length} of sizes, {coneChecks.length} of parts of a cone{← took}"
+  say s!"{zeroChecks.length} checks of what is nothing, {surdChecks.length} of exact numbers, {sizeChecks.length} of sizes, \
+    {coneChecks.length} of parts of a cone{← took}"
   for (name, ok) in peakChecks do
     let t ← IO.monoMsNow
     let right := ok ()
