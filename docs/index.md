@@ -754,12 +754,12 @@ What a refusal is about are surfaces, numbers, points and measures, where the ke
   is slid or turned;
 * the ends of the edge of a bevel that would take nothing away.
 
-Other refusals are about nothing. A refusal while the boundary is built gives the surfaces as the kernel holds them, at
-the solid's own size: each is the same surface as one of the recipe's (`Surf.same`), though not always in the same
-numbers. A number is a value that was given, such as the radius of a ball, and a measure is a quantity whose sign was
-not decided. A point in a sentence can be at the size the kernel works at, which is not always the solid's own; a point
-among the operands is at the solid's own size. A refusal does not name the operation that refused: a caller knows which
-of its calls it made, and within a recipe the surfaces a refusal is about lead back to the parts that made them.
+Other refusals are about nothing. A refusal while the boundary is built gives the surfaces as the recipe writes them, at
+the solid's own size. A number is a value that was given, such as the radius of a ball, and a measure is a quantity
+whose sign was not decided. A point in a sentence can be at the size the kernel works at, which is not always the
+solid's own; a point among the operands is at the solid's own size. A refusal does not name the operation that refused:
+a caller knows which of its calls it made, and within a recipe the surfaces a refusal is about lead back to the parts
+that made them.
 
 Read the sentence of a refusal `r` as `r.why`, or `toString r`, and compare sentences as `r.why == "…"`; a
 refusal is not compared with a sentence. In `Res`, `throw` takes a sentence, and `try … catch` gives its handler
