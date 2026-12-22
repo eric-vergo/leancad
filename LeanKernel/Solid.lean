@@ -63,15 +63,18 @@ def Surf.varies (s : Surf) : Bool :=
 constant. Its vectors are not zero and span what they are said to, the semi-axes of an ellipsoid are perpendicular, its
 radii and the slope of a cone are positive, and its polynomial varies (`Surf.varies`). For a parallel of a spheroid
 or elliptic cylinder the semi-axes are perpendicular, the longest one is indicated, and the offset reaches at most
-as far in as the normals first meet. A plate has perpendicular semi-axes, the longer first, and a positive
-offset. A turned conic's conic is proper
-(`Conic.proper`): it has a point off the axis where its polynomial is zero and its gradient is not. A turned cubic is
-tested no further than its vectors, so its zero set can still be empty, a line, or a surface its polynomial only
-touches. Every surface of a solid that the kernel accepts is proper (`Solid.no`). -/
+as far in as the normals first meet. A plate, a slope round an ellipse and a round along one have perpendicular
+semi-axes, the longer first. The plate's offset is positive, the other two rise perpendicular to their ellipse, and the
+round's ball fits the ellipse where that bends the most. A round along the inside needs that; of one along the outside
+more is asked than it needs, since no operation makes a wider one. A turned conic's conic is proper (`Conic.proper`): it
+has a point off the axis where its polynomial is zero and its gradient is not. A turned cubic is tested no further than
+its vectors, so its zero set can still be empty, a line, or a surface its polynomial only touches. Every surface of a
+solid that the kernel accepts is proper (`Solid.no`). -/
 def Surf.proper (s : Surf) : Bool :=
   let pos := fun (x : Surd) => x.sign > 0
   let spans := fun (u w : P3) => !(u.cross w).isZero
   let ellipse := fun (u w : P3) => !w.isZero && (u.dot w).isZero && (u.dot u - w.dot w).sign ≥ 0
+  let across := fun (a u w : P3) => !a.isZero && (a.dot u).isZero && (a.dot w).isZero
   (match s with
     | .plane .. => true
     | .sphere _ r2 => pos r2
@@ -92,7 +95,9 @@ def Surf.proper (s : Surf) : Bool :=
         (if v.isZero then (u.dot u - w.dot w).sign ≥ 0
          else (u.dot v).isZero && (v.dot w).isZero && (u.dot u - v.dot v).isZero)
     | .plate _ u w s => ellipse u w && pos s
-    | .eave _ u w a | .bead _ u w a _ => spans u w && !a.isZero
+    | .eave _ u w a => ellipse u w && across a u w
+    -- Its ball is no wider than the ellipse's tightest bend, `|w|² / |u|`.
+    | .bead _ u w a _ => ellipse u w && across a u w && (w.dot w * w.dot w - a.dot a * u.dot u).sign ≥ 0
     | .spun _ a q => !a.isZero && q.proper
     | .lathe _ a _ v w _ => !a.isZero && !(v.1 * w.2 - v.2 * w.1).isZero) && s.varies
 

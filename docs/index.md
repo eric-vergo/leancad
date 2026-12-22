@@ -721,11 +721,12 @@ that misses it is not counted. Each point is still passed on as a nearby rationa
 approximate ([#10](https://github.com/netrondev/leancad/issues/10), item 2).
 
 Such numbers can be added and multiplied exactly, and their negatives and reciprocals taken, with a result of the same
-kind (`Alg.add`, `Alg.mul`, `Alg.neg`, `Alg.inv`, and `Alg.addSurd`, `Alg.mulSurd` with a sum of square roots). The
+kind (`Alg.add`, `Alg.mul`, `Alg.neg`, `Alg.inv`, and `Alg.addSurd`, `Alg.mulSurd` with an exact number). The
 polynomial of a sum or product is found by elimination in the ring of polynomials in two variables modulo the two
 polynomials, and then checked there by evaluating it again; it divides their resultant, and is often of lower degree.
 Its square-free part is kept, and the root is picked out by narrowing both intervals until the interval of the result
-holds one root of it and none at its ends. A result that is rational comes out as that number:
+holds one root of it and none at its ends. A result that is rational comes out as that number where its polynomial has
+rational coefficients; otherwise it may stay a root between two bounds, which is as exact:
 
 ```lean
 def sqrt2 : Alg := ((Poly.trim [-2, 0, 1]).roots.getD [])[1]!
@@ -735,8 +736,9 @@ def sqrt3 : Alg := ((Poly.trim [-3, 0, 1]).roots.getD [])[1]!
 ```
 
 The sum of a point where a line meets the torus above and √3 takes about 3 ms; the sum and product of points on two
-different lines through it, of degree 16, about 150 ms. Each may give `none`, as `roots` does when it runs out of steps;
-none of the cases tested does.
+different lines through it, of degree 16, about 150 ms. The degree is up to the product of the two degrees, and the time
+grows steeply with it: a sum of degree 64 takes about three minutes. Each may give `none`, as `roots` does when it runs
+out of steps; none of the cases tested does.
 
 ## What it refuses
 
@@ -768,12 +770,13 @@ What a refusal is about are surfaces, numbers, points and measures, where the ke
   is slid or turned;
 * the ends of the edge of a bevel that would take nothing away.
 
-Other refusals are about nothing. A refusal while the boundary is built gives the surfaces as the kernel holds them, at
-the solid's own size: each is the same surface as one of the recipe's (`Surf.same`), though not always in the same
-numbers. A number is a value that was given, such as the radius of a ball, and a measure is a quantity whose sign was
-not decided. A point in a sentence can be at the size the kernel works at, which is not always the solid's own; a point
-among the operands is at the solid's own size. A refusal does not name the operation that refused: a caller knows which
-of its calls it made, and within a recipe the surfaces a refusal is about lead back to the parts that made them.
+Other refusals are about nothing. A refusal while the boundary is built gives the surfaces as the recipe writes them, at
+the solid's own size. One while the boundary is measured gives each at that size too, as the same surface as one of the
+recipe's (`Surf.same`), though not always in the same numbers. A number is a value that was given, such as the radius of
+a ball, and a measure is a quantity whose sign was not decided. A point in a sentence can be at the size the kernel
+works at, which is not always the solid's own; a point among the operands is at the solid's own size. A refusal does not
+name the operation that refused: a caller knows which of its calls it made, and within a recipe the surfaces a refusal
+is about lead back to the parts that made them.
 
 Read the sentence of a refusal `r` as `r.why`, or `toString r`, and compare sentences as `r.why == "…"`; a
 refusal is not compared with a sentence. In `Res`, `throw` takes a sentence, and `try … catch` gives its handler
@@ -817,15 +820,25 @@ The kernel refuses:
   axis does not pass (`Conic.proper`), such as one centred on the axis, which the surface's polynomial only touches, one
   of no points, or a line given twice; and an ellipsoid whose semi-axes are not perpendicular. Both are surfaces whose
   numbers are not those of a surface of their kind.
-* A parallel of a spheroid with skew semi-axes, unequal equatorial radii, or the wrong indication of which
-  radius is longer. A parallel of an elliptic cylinder needs perpendicular semi-axes with the longer one first.
-  Either parallel can move inward only as far as the smallest radius of curvature, the square of the shorter
-  radius divided by the longer. Equal radii and a zero offset are allowed. A plate also needs perpendicular
-  semi-axes with the longer first, allowing equality, and its offset must be positive. The refusal is `invalid`,
-  about the surface, even for a part with a box supplied. `boxed` checks the surfaces before giving any box.
+* A parallel of a spheroid with skew semi-axes, unequal equatorial radii, or the wrong indication of which radius is
+  longer. A parallel of an elliptic cylinder needs perpendicular semi-axes with the longer one first. Either parallel
+  can move inward only as far as the smallest radius of curvature, the square of the shorter radius divided by the
+  longer. Equal radii and a zero offset are allowed. A plate also needs perpendicular semi-axes with the longer first,
+  allowing equality, and its offset must be positive. So do a slope round an ellipse (`Surf.eave`) and a round along one
+  (`Surf.bead`), whose rise must be perpendicular to both; the round's ball can be no wider than the ellipse's smallest
+  radius of curvature. The refusal is `invalid`, about the surface, even for a part with a box supplied. `boxed` checks
+  the surfaces before giving any box, and `shrunk`, `sharply` and `shell` before they move any, since a surface moved
+  could become a proper one of another kind.
 * The face of a turned conic that reaches its axis, such as a conic arc turned from the axis back to it, is not
   measured. Nor is a turned cubic or a parallel of an elliptic cylinder with no edges on it. The kernel refuses
   such a surface as `unsupported` unless it can exclude it from the boundary in each region where it can matter.
+* A block whose corners are in the other order along an axis: `block lo hi` takes the corner with the least coordinates
+  first. The refusal is `invalid`, names the axis and is about the two corners.
+* An outline drawn up (`extrude`, `extrudePath`), an elliptic cylinder or a quadric whose upper height is below its
+  lower one. The refusal is `invalid` and about the two heights.
+* A round by `rounded` across a face with no room for its ball, where that face is curved or has a gap in it, where one
+  of its two edges starts or stops without the other, or along an ellipse. The refusal is `unsupported`. Across a flat
+  face the ball rolls from the face on one side to the face on the other, and nothing past the narrow face changes.
 * A hull of points that span no solid: fewer than four points, or points all in one plane (`solidly`). `slidHull`
   refuses the points and the points moved when together they span no solid, as when the points lie on one line, or in
   one plane that the move is parallel to; `loft` refuses sections that together span no solid, such as two in one

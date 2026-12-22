@@ -463,10 +463,10 @@ def last? : Surd → Option (Surd × Surd × Surd)
   | flat x => x.prime?.map fun p => let (a, b) := x.part p; (flat a, flat b, ofRat p)
   | ext a b r => some (a, b, r)
 
-/-- The square root of a positive number, left as it stands. -/
+/-- The square root of a positive number, left as it stands. It is `none` for a number below zero. -/
 def bare (r : Surd) : Option Surd := match r.rat? with
   | some p => sqrtRat? p
-  | none => some (ext 0 1 r)
+  | none => if r.sign > 0 then some (ext 0 1 r) else none
 
 /-- The square root of a positive number, where it can be written with the roots already in the number and the root of
 a rational. If `√(a + b√r) = s + t√r` then `s² + t² r = a` and `2 s t = b`, so `s²` is half of `a ± √(a² - b² r)`,
@@ -516,9 +516,13 @@ def parts : Surd → List ((Nat × List Surd) × Rat)
   | flat x => x.terms.map fun (n, q) => ((n, []), q)
   | ext a b r => a.parts ++ b.parts.map fun ((n, l), q) => ((n, r :: l), q)
 
+/-- A number as a sum of its `parts`. A part that is nothing is left out, so that a number with one part is written as
+one term, which can be negated or multiplied as it stands. -/
 def toString : Surd → String
   | flat x => x.toString
-  | ext a b r => s!"{a.toString} + ({b.toString})·√({r.toString})"
+  | ext a b r =>
+    let root := s!"({b.toString})·√({r.toString})"
+    if b.parts.isEmpty then a.toString else if a.parts.isEmpty then root else s!"{a.toString} + {root}"
 
 instance : ToString Surd := ⟨toString⟩
 

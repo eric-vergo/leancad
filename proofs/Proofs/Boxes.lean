@@ -419,6 +419,7 @@ theorem ellipticCylinder_fit {a b lo hi : Surd} (ha : a.Fit) (hb : b.Fit) (hl : 
   unfold ellipticCylinder
   split_ifs
   · trivial
+  · trivial
   simp only [Fit, List.forall_mem_cons]
   exact ⟨⟨⟨z, z, z⟩, ⟨ha, z, z⟩, ⟨z, hb, z⟩⟩, ⟨⟨z, z, fit_one⟩, hh⟩,
     ⟨⟨z, z, (Surd.neg_fit fit_one).1⟩, (Surd.neg_fit hl).1⟩, by simp⟩
@@ -441,6 +442,7 @@ theorem ellipticCylinder_boxed {a b lo hi : Surd} (ha : a.Fit) (hb : b.Fit) (hl 
   have o1 : (1 : Surd).val = 1 := Surd.val_one
   unfold ellipticCylinder
   split_ifs with h
+  · trivial
   · trivial
   simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at h
   have a0 : a.val ≠ 0 := fun e => by simpa [(Surd.isZero_spec ha).2 e] using h.1.1
@@ -525,7 +527,7 @@ end Solid
 /-! ### Convex hulls -/
 
 /-- A fold that keeps some elements of a list keeps all that it has. -/
-theorem keep_subset {α : Type} (keep : List α → α → Bool) : ∀ (l acc : List α),
+private theorem keep_subset {α : Type} (keep : List α → α → Bool) : ∀ (l acc : List α),
     acc ⊆ l.foldl (fun acc s => if keep acc s then acc else s :: acc) acc
   | [], _ => fun _ h => h
   | s :: l, acc => fun x h => by
@@ -536,7 +538,7 @@ theorem keep_subset {α : Type} (keep : List α → α → Bool) : ∀ (l acc : 
     · exact List.mem_cons_of_mem _ h
 
 /-- A fold that keeps some elements of a list keeps each element, or passes it over at a list that it keeps. -/
-theorem keep_or {α : Type} (keep : List α → α → Bool) : ∀ (l acc : List α) {x : α}, x ∈ l →
+private theorem keep_or {α : Type} (keep : List α → α → Bool) : ∀ (l acc : List α) {x : α}, x ∈ l →
     x ∈ l.foldl (fun acc s => if keep acc s then acc else s :: acc) acc ∨
       ∃ seen, keep seen x = true ∧ seen ⊆ l.foldl (fun acc s => if keep acc s then acc else s :: acc) acc
   | s :: l, acc, x, h => by
@@ -551,7 +553,7 @@ theorem keep_or {α : Type} (keep : List α → α → Bool) : ∀ (l acc : List
     · exact keep_or keep l _ h
 
 /-- Both orders of two different elements of a list cannot be missing from its pairs. -/
-theorem pairs_mem {α : Type} {p q : α} (ne : p ≠ q) : ∀ {l : List α}, p ∈ l → q ∈ l →
+private theorem pairs_mem {α : Type} {p q : α} (ne : p ≠ q) : ∀ {l : List α}, p ∈ l → q ∈ l →
     (p, q) ∈ Brep.pairs l ∨ (q, p) ∈ Brep.pairs l
   | x :: rest, hp, hq => by
     simp only [Brep.pairs, List.mem_append, List.mem_map, Prod.mk.injEq]
@@ -586,18 +588,6 @@ theorem joinBoxes_spec {v : V3 ℝ} {b : Box} (k : b.ivs.Rel Iv.Holds v) {l : Li
     rcases List.mem_cons.1 m with rfl | m
     · exact .inl k
     · exact .inr m
-
-/-- The sign of a real number that is at most zero is at most zero, as an integer. -/
-theorem sign_cast_nonpos {v : ℝ} (h : v ≤ 0) : ((SignType.sign v : SignType) : ℤ) ≤ 0 := by
-  rcases h.lt_or_eq with l | e
-  · rw [sign_neg l]; simp
-  · rw [e]; simp
-
-/-- The sign of a real number that is at least zero is at least zero, as an integer. -/
-theorem sign_cast_nonneg {v : ℝ} (h : 0 ≤ v) : 0 ≤ ((SignType.sign v : SignType) : ℤ) := by
-  rcases h.lt_or_eq with l | e
-  · rw [_root_.sign_pos l]; simp
-  · rw [← e]; simp
 
 /-- A point of the hull of points that are not all in one plane is on the side of each plane that all the points are
 on. -/
@@ -679,7 +669,7 @@ theorem hull_below {points : List P3} (fit : ∀ p ∈ points, p.Fit) (hs : Soli
           refine List.all_eq_true.2 fun s ms => ?_
           obtain ⟨x, mx, rfl⟩ := List.mem_map.1 ms
           rw [v x mx]
-          exact decide_eq_true (sign_cast_nonpos (le _ (List.mem_map_of_mem mx)))
+          exact decide_eq_true (sign_cast_nonpos_iff.2 (le _ (List.mem_map_of_mem mx)))
         refine ⟨_, _, nkf, dkf, List.mem_flatMap.2 ⟨(p, q), mpq, List.mem_filterMap.2 ⟨r, mr, ?_⟩⟩, ?_⟩
         · simp only [hcand, nz, Bool.false_eq_true, ↓reduceIte, all]
         · rw [dkv, nkr, ← dsub]; exact lt
@@ -701,7 +691,7 @@ theorem hull_below {points : List P3} (fit : ∀ p ∈ points, p.Fit) (hs : Soli
           refine List.all_eq_true.2 fun s ms => ?_
           obtain ⟨x, mx, rfl⟩ := List.mem_map.1 ms
           rw [v x mx]
-          exact decide_eq_true (sign_cast_nonneg (ge _ (List.mem_map_of_mem mx)))
+          exact decide_eq_true (sign_cast_nonneg_iff.2 (ge _ (List.mem_map_of_mem mx)))
         refine ⟨_, _, fit_neg3 nkf, (Surd.neg_fit dkf).1, List.mem_flatMap.2 ⟨(p, q), mpq,
           List.mem_filterMap.2 ⟨r, mr, ?_⟩⟩, ?_⟩
         · simp only [hcand, nz, Bool.false_eq_true, ↓reduceIte, nall, all]
@@ -784,6 +774,7 @@ theorem extrude_boxed {outline : List P2} {lo hi : Surd} (fit : ∀ p ∈ outlin
   have o : (1 : Surd).Fit := Surd.fit_ofRat 1
   unfold extrude
   split_ifs
+  · trivial
   · trivial
   · trivial
   dsimp only
@@ -1058,14 +1049,18 @@ end Solid
 
 namespace Spec
 
+/-- A frustum lies in its box (`Spec.frustumBoxed`). -/
 theorem frustumBoxed_holds : frustumBoxed := fun _ _ _ _ hp hq hr hs => Solid.frustum_boxed hp hq hr hs
 
+/-- An elliptic cylinder lies in its box (`Spec.ellipticCylinderBoxed`). -/
 theorem ellipticCylinderBoxed_holds : ellipticCylinderBoxed := fun _ _ _ _ ha hb hl hh =>
   Solid.ellipticCylinder_boxed ha hb hl hh
 
+/-- A recipe inside its boxes, placed, is inside its boxes (`Spec.placedBoxed`). -/
 theorem placedBoxed_holds : placedBoxed := fun _ _ _ _ _ _ hs ho hi hj hk h hb =>
   Solid.placed_boxed hs ho hi hj hk h hb
 
+/-- A hull lies in its box (`Spec.hullBoxed`). -/
 theorem hullBoxed_holds : hullBoxed := fun _ hp hs => Solid.hull_boxed hp hs
 
 /-- The statement for `slidHull` follows from that for `hull`: a slid hull is a hull. -/
@@ -1076,10 +1071,13 @@ theorem slidHullBoxed_of_hullBoxed (h : hullBoxed) : slidHullBoxed := fun points
     · obtain ⟨q, mq, rfl⟩ := List.mem_map.1 m
       exact fit_add3 (hp q mq) hd) hs
 
+/-- A slid hull lies in its box (`Spec.slidHullBoxed`). -/
 theorem slidHullBoxed_holds : slidHullBoxed := slidHullBoxed_of_hullBoxed hullBoxed_holds
 
+/-- An outline extruded lies in its box (`Spec.extrudeBoxed`). -/
 theorem extrudeBoxed_holds : extrudeBoxed := fun _ _ _ fit hl hh _ => Solid.extrude_boxed fit hl hh
 
+/-- An outline revolved lies in its box (`Spec.revolveBoxed`). -/
 theorem revolveBoxed_holds : revolveBoxed := fun _ fit _ _ => Solid.revolve_boxed fit
 
 end Spec

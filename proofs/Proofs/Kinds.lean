@@ -1169,8 +1169,10 @@ theorem Surf.Proper.proper_eq_true {f : Surf} (h : f.Proper) (hf : f.Fit) : f.pr
 
 namespace Spec
 
+/-- For a surface of a tested kind, the kernel's test of its numbers is `Surf.Proper` (`Spec.properTest`). -/
 theorem properTest_holds : properTest := fun _ hf hs => Surf.proper_iff hf hs
 
+/-- A surface of a tested kind, in a recipe that the kernel accepts, is proper (`Spec.acceptedProper`). -/
 theorem acceptedProper_holds : acceptedProper := fun s hs h f m k =>
   (Surf.proper_iff (s.fit_of_mem hs m) k).1 (accepted_holds s h f m)
 
