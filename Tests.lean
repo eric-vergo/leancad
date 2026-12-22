@@ -1742,8 +1742,10 @@ def kindChecks : List (String × Bool) :=
   -- An elliptic drum with a round boss on its top, its rim nearer the boss than a round of 5/2 reaches.
   let bossed : Res Solid := .ok (BrepBench.ovalDrum 5 (Surd.ofRat (9 / 2)) ∪ c 0 0 0 0 0 12 3)
   let given : Refusal := { kind := .noRoot, why := "x", operands := [.number 1] }
-  -- Each surface a refusal of the boundary is about is a surface of the recipe, though not always in the same numbers.
-  let ofRecipe := fun (s : Res Solid) (r : Refusal) =>
+  -- Each surface a refusal is about is a surface of the recipe: where the boundary is not built, in the recipe's own
+  -- numbers, and where it is not measured, not always in the same numbers.
+  let ofRecipe := fun (s : Res Solid) (r : Refusal) => s.toOption.any fun s => r.surfs.all s.surfsOf.contains
+  let alike := fun (s : Res Solid) (r : Refusal) =>
     s.toOption.any fun s => r.surfs.all fun t => s.surfsOf.any fun u => (t.same u).isSome
   [("a sentence thrown is a refusal of no kind, written as that sentence",
      (refusalOf (throw "no reason" : Res Unit)).map (fun r => (r.kind, toString r)) == some (.unclassified, "no reason")),
@@ -1757,6 +1759,10 @@ def kindChecks : List (String × Bool) :=
        some (.invalid, [-1])),
    ("a spheroid's parallel cut through its middle is not supported, and the refusal is about two of its surfaces",
      (refusal parallel).any fun r => r.kind == .unsupported && r.surfs.length == 2 && ofRecipe parallel r),
+   ("planes that end past the box they are given are refused as unclosed, in words that say so",
+     (refusal (.ok (prim [(.plane (vec 1 0 0) 1, false), (.plane (vec (-1) 0 0) 1, false), (.plane (vec 0 1 0) 1, false),
+       (.plane (vec 0 (-1) 0) 1, false), (.plane (vec 0 0 1) 1, false), (.plane (vec 0 0 (-1)) 1, false)]
+       (some ⟨(0, 0, 0), (1, 1, 1)⟩)))).any fun r => r.kind == .unclosed && (r.why.splitOn "past the box").length == 2),
    ("two copies of one plane touch too closely to be told apart, and the refusal is about both and the point",
      (refusalOf (Brep.usesAt [flat, flat] (.or (.lit 0 false) (.lit 1 false)) [0, 1] (vec 0 0 0) (vec 1 0 0))).map
        (fun r => (r.kind, r.operands)) == some (.tooClose, [.surf flat, .surf flat, .point (vec 0 0 0)])),
@@ -1790,11 +1796,11 @@ def kindChecks : List (String × Bool) :=
    ("a torus's face that a ball cuts is not measured, and the refusal is about that torus",
      (refusal cut).any fun r => r.kind == .unsupported && r.surfs.length == 1 && r.surfs.all (· matches .torus ..) && ofRecipe cut r),
    ("where a bar and a torus cross aslant is not measured, and the refusal is about both",
-     (refusal crossed).any fun r => r.kind == .unsupported && r.surfs.length == 2 && ofRecipe crossed r),
+     (refusal crossed).any fun r => r.kind == .unsupported && r.surfs.length == 2 && alike crossed r),
    ("a round of an elliptic rim that would roll on past its face is not supported, and the refusal is about the next face",
      let rounded := bossed.bind fun s => filleted s (fun p => p.z == 10 && (p.x * p.x + p.y * p.y - 9).sign > 0) (ratio 5 2)
      (refusal rounded).any fun r =>
-       r.kind == .unsupported && r.surfs.length == 1 && r.surfs.all (· matches .cyl ..) && ofRecipe bossed r),
+       r.kind == .unsupported && r.surfs.length == 1 && r.surfs.all (· matches .cyl ..) && alike bossed r),
    ("a chamfer wider than its step's front is not a solid, and the refusal is about where it would meet the front's plane",
      ((refusals.lookup "a chamfer wider than its step's front, which would meet the front's plane below the step").bind
        refusal).map (fun r => (r.kind, r.operands)) == some (.invalid, [.point (vec 10 5 4)])),
@@ -1938,7 +1944,7 @@ def kindChecks : List (String × Bool) :=
    ("a crossing cut short at a corner is not measured, and the refusal is about the cone and the torus that cross",
      let pair : Res Solid := .ok (frustum (at_ 2 0 2) (at_ 2 2 2) 1 3 ∪ ring (at_ 1 2 (-1)) (at_ 1 0 0) 5 1)
      (refusal pair).any fun r => r.surfs.length == 2 && r.surfs.any (· matches .cone ..) &&
-       r.surfs.any (· matches .torus ..) && ofRecipe pair r),
+       r.surfs.any (· matches .torus ..) && alike pair r),
    ("faces around an edge too close to be told apart are refused about what the caller names",
      match Brep.byWedge [.number 7] (fun (_ _ _ : Unit) => false) [(⟨0, false, true⟩, ()), (⟨1, false, true⟩, ()),
        (⟨2, false, true⟩, ())] with

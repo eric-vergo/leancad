@@ -604,12 +604,12 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
     | first :: rest, some last =>
       let back := g matches .bow _ _ _ true
       if !((← use (.t (if back then first / 2 else first - 1))).isEmpty && (← use (.t (last + 1))).isEmpty) then
-        refuse .unclosed "the solid goes on without end"
+        refuse .unclosed "the solid goes on past the box given to a part of it, or without end"
       let parts ← (ts.zip rest).mapM fun (a, b) => do
         return (Curve.At.t a, Curve.At.t b, ← use (.t (amid a b)))
       return ((joined parts).filterMap fun (a, b, u) => if u.isEmpty then none else some ⟨g, some (a, b), u, none⟩, loose)
     | _, _ =>
-      if !(← use (.t 1)).isEmpty then refuse .unclosed "the solid goes on without end"
+      if !(← use (.t 1)).isEmpty then refuse .unclosed "the solid goes on past the box given to a part of it, or without end"
       return ([], [])
   | .crossed .. | .tubed .. =>
     let some (sa, sb, a) := g.branched? | return ([], [])
@@ -984,7 +984,7 @@ def makeScaled (s : Solid) : Res Brep := do
   let b := more.foldl Box.join b
   let k := binade (max (b.hi.1 - b.lo.1) (max (b.hi.2.1 - b.lo.2.1) (b.hi.2.2 - b.lo.2.2))) / 16
   if k ≤ 0 || k = 1 then return ← makeAs s
-  (← (makeAs (← s.scaled (Surd.ofRat (1 / k)))).mapError (·.scaledBy (Surd.ofRat k))).scaledBack k
+  (← (makeAs (← s.scaled (Surd.ofRat (1 / k)))).mapError fun r => (r.scaledBy (Surd.ofRat k)).asIn s).scaledBack k
 
 /-- `checked s` refuses the recipe `s` where a part of it is refused or bounded by a surface that is not proper
 (`Solid.no`), and, as `unclosed`, where it is not shown to have an end (`Solid.bounded`), about the surfaces of the
@@ -1102,7 +1102,7 @@ def makeScaledWith (m : Memo) (s : Solid) : Res (Brep × Memo) := do
   let b := more.foldl Box.join b
   let k := binade (max (b.hi.1 - b.lo.1) (max (b.hi.2.1 - b.lo.2.1) (b.hi.2.2 - b.lo.2.2))) / 16
   if k ≤ 0 || k = 1 then return ← makeAsWith m s
-  let (b, m) ← (makeAsWith m (← s.scaled (Surd.ofRat (1 / k)))).mapError (·.scaledBy (Surd.ofRat k))
+  let (b, m) ← (makeAsWith m (← s.scaled (Surd.ofRat (1 / k)))).mapError fun r => (r.scaledBy (Surd.ofRat k)).asIn s
   return (← b.scaledBack k, m)
 
 /-- `makeWith m s` is `make s`, with the curves of pairs of surfaces that the memo `m` holds read from it rather than
