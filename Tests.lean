@@ -1413,6 +1413,15 @@ def cornerHole : Solid := block (vec 0 0 0) (vec 10 20 10) \
   (halfSpace (vec 0 (-1) 0) (-8) ∩ halfSpace (vec 1 1 0) 18 ∩ halfSpace (vec (-1) 0 0) (-5))
 /-- A plate 40 by 40 by 10. -/
 def slab40 : Solid := block (vec 0 0 0) (vec 40 40 10)
+/-- A bar with a neighbour `d` long in line with it, whose top is 1/2 lower, and the bar's upper edge. -/
+def lowNeighbour (d : Surd) : Solid := block (vec 0 0 0) (vec 10 10 10) ∪ block (vec 10 0 0) (vec (10 + d) 10 (ratio 19 2))
+def barEdge (p : P3) : Bool := p == vec 5 0 10
+/-- The front half of a disc of radius 5 and height 4, and the arc of its upper rim. -/
+def halfDrum : Solid := Solid.cylinder (vec 0 0 0) (vec 0 0 4) 5 ∩ halfSpace (vec 0 (-1) 0) 0
+def drumRim (r h : Surd) (p : P3) : Bool := p.z == h && p.x * p.x + p.y * p.y == r * r
+/-- A block with a pocket and a pin on the pocket's front wall. -/
+def pinnedPocket : Solid := (block (vec 0 0 0) (vec 10 10 10) \ block (vec 1 1 5) (vec 9 9 11)) ∪
+  Solid.cylinder (vec 5 (ratio 1 2) 9) (vec 5 4 9) (ratio 1 2)
 
 /-- Chamfers and rounds along edges that end where faces meet in a valley, a ridge or a smooth seam, or that roll on past
 the edge's own faces, with their volumes worked out by hand: that of the solid less, or with, the integral over the
@@ -1536,7 +1545,8 @@ def edgeEndRefusals : List (String × Res Solid × Refusal.Kind × String) :=
    -- The corner of a notch touches the rim, and one of its walls there is square to it. The solid goes on whole below.
    ("a cone's upper rim chamfered up to where the corner of a notch touches it",
      (Solid.frustum (vec 0 0 0) (vec 0 0 4) 8 5 ∩ (halfSpace (vec (-1) (-1) 0) (-5) ∪ halfSpace (vec 1 0 0) 0)).bevelled
-       (· == vec (-4) (-3) 4) (fun s => s.side (vec 0 0 4) == 0) (.two (ratio 1 4) (ratio 1 2)), .undecided, unended),
+       (· == vec (-4) (-3) 4) (fun s => s.side (vec 0 0 4) == 0) (.two (ratio 1 4) (ratio 1 2)), .noRoot,
+     "where a conic meets a surface is no square root"),
    ("a chamfer up to where a hole's corner touches the edge, the wall there square to it",
      cornerHole.bevelled (· == vec 10 4 10) (fun _ => false) (.two 1 1), .unsupported, untold),
    ("a chamfer from there on", cornerHole.bevelled (· == vec 10 14 10) (fun _ => false) (.two 1 1), .undecided, unended),
@@ -1549,8 +1559,27 @@ def edgeEndRefusals : List (String × Res Solid × Refusal.Kind × String) :=
    ("a corner rounded by a radius that grows, under a boss that stands on it",
      (slab40 ∪ Solid.cylinder (vec 1 1 5) (vec 1 1 15) (ratio 1 2)).eased foot (fun p => if p.z == 0 then 8 else 10),
      .unsupported, "a change that varies along its edge, with something past the edge's end"),
-   ("a round from there on", cornerHole.filleted (· == vec 10 14 10) 1, .undecided, unended)]
+   ("a round from there on", cornerHole.filleted (· == vec 10 14 10) 1, .undecided, unended),
+   ("the same corner under that block, where the chamfer opens a small cavity too",
+     ((slab40 ∪ block (vec (-1) (-1) 10) (vec 2 2 14)) \ block (vec 1 1 4) (vec 2 2 6)).bevelled foot (fun _ => false) (.two 5 5),
+     .invalid, loose),
+   ("a corner taken off under a table whose one leg stands there", table.bevelled foot (fun _ => false) (.two 7 7), .invalid, loose),
+   ("the same corner rounded", table.filleted foot 7, .invalid, loose),
+   ("the same rounded by a radius that grows", table.eased foot (fun p => if p.z == 0 then 6 else 7), .invalid, loose),
+   ("a corner taken off under a small block, with a larger one beside it that reaches beyond",
+     (slab40 ∪ block (vec (ratio 1 2) (ratio 1 2) 10) (vec (ratio 3 2) (ratio 3 2) 15) ∪ block (vec 2 2 10) (vec 10 10 15)).bevelled
+       foot (fun _ => false) (.two 5 5), .undecided, unended),
+   ("the edge of a pocket's wall chamfered through the root of a pin behind it",
+     pinnedPocket.bevelled barEdge (fun _ => false) (.two 3 3), .invalid, loose),
+   ("the front edge of a wall that is thin on a part of its length, through the root of a pin behind that",
+     (block (vec 0 0 0) (vec 10 1 10) ∪ block (vec 0 0 0) (vec 4 10 10) ∪
+       Solid.cylinder (vec 7 (ratio 1 2) 9) (vec 7 4 9) (ratio 1 2)).bevelled barEdge (fun _ => false) (.two 3 3), .invalid, loose),
+   ("a rim up to a slanting side that a lug stands on, a little inside the rim",
+     ((Solid.cylinder (vec 0 0 0) (vec 0 0 4) 5 ∩ halfSpace (vec (-1) 0 (ratio 1 2)) 2) ∪
+       (block (vec (-3) 3 0) (vec 1 (ratio 49 10) (ratio 39 10)) ∩ halfSpace (vec 1 0 (ratio (-1) 2)) (-2))).bevelled
+         (drumRim 5 4) (fun _ => false) (.two 1 1), .undecided, unended)]
 where
+  table : Solid := slab40 ∪ block (vec 1 1 10) (vec 2 2 14) ∪ block (vec 1 1 14) (vec 20 20 16)
   ballMeets : String := "a round whose ball runs into another face"
   loose : String := "a change along an edge that cuts off a part of the solid"
 
@@ -1656,7 +1685,46 @@ def edgeEndShapes : List (String × Res Solid × String × List (String × Int) 
      "16422.6548245744", [("plane", 8), ("cylinder", 1)], 17, 10),
    ("a bar's edge chamfered beside a pipe that leans out of its side, further in than the chamfer",
      (block (vec (-5) (-5) 0) (vec 5 5 40) ∪ Solid.cylinder (vec 0 0 20) (vec 20 3 28) 2).bevelled (· == vec 5 (-5) 20) flat one,
-     "4184.9753788518", [("plane", 8), ("cylinder", 1)], 17, 10)]
+     "4184.9753788518", [("plane", 8), ("cylinder", 1)], 17, 10),
+   -- What reaches beyond the change's surface stays, by the rest of its foot.
+   ("a bar's edge chamfered up to a lower neighbour", (lowNeighbour 5).bevelled barEdge flat one,
+     "1470.0000000000", [("plane", 10)], 23, 15),
+   ("the same, the neighbour long", (lowNeighbour 40).bevelled barEdge flat one, "4795.0000000000", [("plane", 10)], 23, 15),
+   ("the same edge rounded", (lowNeighbour 5).rounded (fun p => if barEdge p then some 1 else none),
+     "1472.8539816340", [("plane", 9), ("cylinder", 1)], 23, 15),
+   ("the same by a radius that grows", (lowNeighbour 5).eased barEdge (fun p => if p.x == 10 then 1 else ratio 1 2),
+     "1473.7481559532", [("plane", 9), ("oblique cone", 1)], 23, 15),
+   ("the edges of two bars with a lower part between them, chamfered one after the other in one plane", do
+     (← (lowNeighbour 5 ∪ block (vec 15 0 0) (vec 25 10 10)).bevelled barEdge flat one).bevelled (· == vec 20 0 10) flat one,
+     "2465.0000000000", [("plane", 14)], 34, 22),
+   ("a plate's corner taken off under a boss that reaches beyond", (slab40 ∪ Solid.cylinder (vec 6 6 5) (vec 6 6 20) 5).bevelled
+     foot flat (.two 5 5), "16660.3981633974", [("plane", 9), ("cylinder", 1)], 20, 12),
+   ("a half disc's rim chamfered up to a lower block", (halfDrum ∪ block (vec (-10) (-10) 0) (vec 0 0 (ratio 7 2))).bevelled
+     (drumRim 5 4) flat one, "499.7492498211", [("cylinder", 1), ("plane", 8), ("cone", 1)], 23, 15),
+   ("the rim of a shaft with a flat, which a block narrower than the shaft has cut",
+     (Solid.cylinder (vec 0 0 0) (vec 0 0 30) 5 \ block (vec 4 (-4) 10) (vec 14 4 31)).bevelled (drumRim 5 30) flat one,
+     "2262.2710117471", [("cylinder", 1), ("plane", 4), ("cone", 1)], 8, 4),
+   ("the foot of a low pad rounded beside a hole that the ball does not reach",
+     ((block (vec (-20) (-20) 0) (vec 20 20 5) ∪ block (vec (-10) (-10) 5) (vec 10 10 6)) \
+       Solid.cylinder (vec 0 14 (-1)) (vec 0 14 6) 2).filleted (· == vec 0 10 5) (ratio 3 2),
+     "8344.8268990974", [("plane", 10), ("cylinder", 2)], 26, 16)]
+
+/-- Chamfers that are right but not exact, with their volume to nine places by an integral or by hand. In the last two each
+corner of the solid and of what is left of it is exact. What is not is that a boss at the edge's end stays: that is read from
+a boundary with a corner that no square root gives. -/
+def edgeEndsTraced : List (String × Res Solid × String) :=
+  [("a flat's edge chamfered up to a ball off the axis",
+     (Solid.cylinder (vec 0 0 0) (vec 0 0 20) 5 ∩ halfSpace (vec 0 1 0) 3 ∩
+       prim [(.sphere (vec 3 (ratio (-1) 2) (ratio 8 3)) 256, false)] none).bevelled (upright 4 3) (fun _ => false) (.two 1 1),
+     "1205.181709082"),
+   ("a plate's corner taken off under a boss with a rod across it that reaches beyond",
+     (slab40 ∪ Solid.cylinder (vec 4 4 5) (vec 4 4 30) 3 ∪
+       Solid.cylinder (vec (-4) (ratio 7 2) (ratio 239 10)) (vec 12 (ratio 47 10) (ratio 243 10)) 1).bevelled
+         (upright 0 0) (fun _ => false) (.two 7 7), "16352.330120365"),
+   ("a half disc's rim chamfered up to a bar with a pin in its top, which stands on the flat side and reaches beyond",
+     (halfDrum ∪ block (vec (ratio 17 5) (-6) (ratio 5 2)) (vec (ratio 49 10) 0 (ratio 39 10)) ∪
+       Solid.cylinder (vec (ratio 47 10) (ratio (-17) 10) (ratio 16 5)) (vec (ratio 118 25) (ratio (-33) 20) (ratio 397 100))
+         (ratio 1 10)).bevelled (drumRim 5 4) (fun _ => false) (.two 1 1), "162.351454308")]
 
 /-- Rounds wider than a face of their edge is at some place along it. Each is refused with that reason. -/
 def tooWide : List (String × Res Solid) :=
@@ -1718,7 +1786,20 @@ def coneChecks : List (String × Bool) :=
   let stump := Solid.frustum (vec 0 0 3) (vec 0 0 10) 3 10
   let notch := b 4 (-1) 5 9 1 6
   let slot := b (-1) (-20) (-1) 1 20 20
-  [("half a cone", cone ∩ half, 1), ("half a cone with a notch in its side", (cone ∩ half) \ notch, 1),
+  -- What is between the heights `z` and `z'`, on the side of `n` or in the quarter between `n` and `m`.
+  let part := fun (n m : P3) (z z' : Int) => halfSpace n 0 ∩ halfSpace m 0 ∩ b (-8) (-8) z 8 8 z'
+  let (u, v) := (vec 3 4 0, vec (-3) (-4) 0)
+  let (x, y, x', y') := (vec 1 0 0, vec 0 1 0, vec (-1) 0 0, vec 0 (-1) 0)
+  let small := Solid.frustum (vec 0 0 (-3)) (vec 0 0 3) 0 3
+  let wide := Solid.frustum (vec 0 0 0) (vec 0 0 6) 2 6
+  let (w, w') := (vec 4 (-3) 0, vec (-4) 3 0)
+  [("a block less all of a cone's lower third and a half of each of the others, one on either side", b (-4) (-4) (-4) 4 4 5 \
+     (small ∩ unions [part u u 1 3, part v v (-1) 1, part u u (-3) (-1), part v v (-3) (-1)]), 2),
+   ("a cone less all of its middle and three quarters of its top", small \ unions [part x y' 0 2, part y x 0 2, part y x (-2) 0,
+     part x y' (-2) 0, part x' x' 0 2, part y x 2 3, part x' x' 2 3], 2),
+   ("a cone's stump less a ring of it and a half on either side of that",
+     wide \ unions [part w w 2 4, part w w 1 2, part w' w' 1 2, part w w 0 1], 2),
+   ("half a cone", cone ∩ half, 1), ("half a cone with a notch in its side", (cone ∩ half) \ notch, 1),
    ("half a cone's stump with a notch in its side", (stump ∩ half) \ notch, 1), ("a cone with a notch in its side", cone \ notch, 1),
    ("a cone in two by a slot", cone \ slot, 2), ("a cone in two by a slot, with a notch in one side", cuts cone [slot, notch], 2),
    ("a cone in two levels, the upper one half", cone ∩ ((halfSpace (vec 0 0 1) 3 ∩ halfSpace (vec 0 0 (-1)) (-1)) ∪
@@ -2191,6 +2272,8 @@ def crowdedRounds : List (String × Res Solid × String) :=
   let boss := b 0 0 0 20 20 4 ∪ b 5 5 4 15 15 10
   let bossed := fun (p : P3) => (p.x == 15 && p.y == 15) || (p.z == 4 && ((p.x == 15 && p.y == 10) || (p.y == 15 && p.x == 10)))
   let edge := fun (x : Surd) (p : P3) => p.z == 4 && p.x == x
+  let wall := (Solid.cylinder (vec 0 0 0) (vec 0 0 10) 10 \ b (-11) (-11) (-1) 0 0 11) \
+    (Solid.cylinder (vec 0 0 (-1)) (vec 0 0 11) 9 ∩ halfSpace (vec 0 1 0) 0 ∩ halfSpace (vec (-24) (-7) 0) 0)
   [("two ribs that cross, with no room", roundedBy crossedRibs (ribEdges true) 1, "whose two edges do not start and stop together"),
    ("the two edges of a hollow of a quarter circle, with no room", roundedBy coved one 3, "which is curved"),
    ("a strip with a pin on it", roundedBy (b 0 0 0 10 10 10 ∩ halfSpace (vec 1 0 1) 19 ∪ pin) one 2,
@@ -2208,6 +2291,14 @@ def crowdedRounds : List (String × Res Solid × String) :=
      place),
    ("a wall's foot and the rim of a hole beside it", roundedBy (holeBy (ratio 15 2)) (fun p => edge 4 p || p.z == 4 && onRim (ratio 15 2) 2 p) 1,
      place),
+   ("the edges of a web 1 thick beside a slot, one longer than the other", (b 0 0 0 14 11 9 \ b 2 (-1) 1 4 12 10).rounded fun p =>
+     if p == vec 7 0 0 || p == vec 3 0 1 then some 1 else none, "with no room between its faces"),
+   ("both edges of a bar's chamfer, with a wall on a part of the top", ((b 0 0 0 40 10 10 ∩ halfSpace (vec 0 1 1) 19) ∪
+     b 10 0 10 40 9 15).rounded fun p => if p == vec 5 9 10 || p == vec 20 10 9 then some 2 else none,
+     "whose two edges do not start and stop together"),
+   -- The inner arc is near one end of the outer one, so that the tangent there has all of it on the far side.
+   ("the two arcs of a wall's upper rim, 1 apart, the inner one shorter", wall.rounded fun p =>
+     if drumRim 10 10 p || drumRim 9 10 p then some 1 else none, "with no room between its faces"),
    ("the floor of a hole, wider than the hole", roundedBy blindHole (·.z == 2) 4, "wider than its faces"),
    ("the same by a fillet", blindHole.filleted (·.z == 2) 4, "wider than its faces")]
 
@@ -4040,13 +4131,14 @@ def main (args : List String) : IO UInt32 := do
   | none => failed := failed + 1; say "FAILED two skew bars are in no box"
   say s!"{handChecks.length + edgeEnds.length + edgeEndShapes.length} volumes worked out by hand, {
     refusals.length + reasons.length + crowdedRounds.length + edgeEndRefusals.length + tooWide.length} refusals{← took}"
-  for (name, s, want) in meetingRounds do
+  for (name, s, want, mark) in meetingRounds.map (fun (n, s, w) => (n, s, w, Exactness.exact)) ++
+      edgeEndsTraced.map (fun (n, s, w) => (n, s, w, Exactness.approximate)) do
     match s.bind report with
     | .error e => failed := failed + 1; say s!"FAILED {name}: {e.why}"
-    | .ok r => if r.exactness != .exact || r.volume.decimal? 9 != some want then
+    | .ok r => if r.exactness != mark || r.volume.decimal? 9 != some want then
         failed := failed + 1
         say s!"FAILED {name}: {r.volume.decimal? 9} ({r.exactness}), not {want}"
-  say s!"{meetingRounds.length} volumes of rounds that meet or just fit{← took}"
+  say s!"{meetingRounds.length} volumes of rounds that meet or just fit, {edgeEndsTraced.length} that are not exact{← took}"
   for (name, ok) in kindChecks ++ boxChecks do
     if !ok then
       failed := failed + 1

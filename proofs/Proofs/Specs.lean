@@ -281,10 +281,11 @@ def EndsPlain (s : Solid) (e o : R3) (W : Set R3) (convex : Bool) : Prop :=
     (∀ x ∈ past, ∀ y ∈ past, cross (y - x) o = 0 → (x ∈ s.body ↔ y ∈ s.body)) ∨
       (convex = true ∧ s.body ∩ past ⊆ W)
 
-/-- `s.filleted pick r 2`, which follows no edge onward, where `pick` takes the middle of one straight edge between two
-flat faces and nothing else, the edge ends plainly (`EndsPlain`) and the round keeps to those faces (`KeepsTo`), is, between the planes square to the edge at its ends, `s` less what no ball
-of radius `r` in the wedge reaches, and with what every ball of radius `r` outside it leaves: the round a rolling ball
-makes. Nothing is stated of a round that rolls on past the edge's faces. -/
+/-- `s.filleted pick r 2`, which follows no edge onward, where `pick` takes the middle of one straight edge between
+two flat faces and nothing else, the edge ends plainly (`EndsPlain`) and the round keeps to those faces (`KeepsTo`),
+is, between the planes square to the edge at its ends, `s` less what no ball of radius `r` in the wedge reaches, and
+with what every ball of radius `r` outside it leaves: the round a rolling ball makes. Nothing is stated of a round
+that rolls on past the edge's faces. -/
 def filleted : Prop := ∀ (s s' : Solid) (pick : P3 → Bool) (r : Surd) (m : P3) (p q n₁ n₂ : R3) (d₁ d₂ : ℝ)
   (convex : Bool), s.Fit → r.Fit → Edge s p q n₁ n₂ d₁ d₂ convex → pt m = midpoint ℝ p q →
   (∀ x, pick x = true ↔ x = m) → s.filleted pick r 2 = .ok s' →
@@ -302,9 +303,9 @@ noncomputable def into (n₁ n₂ : R3) : R3 :=
   (Real.sqrt (dot u u))⁻¹ • u
 
 /-- `s.bevelled pick first (.two d e)`, where `pick` takes the middle of one convex straight edge between two flat
-faces and `first` the first face, the edge ends plainly (`EndsPlain`) and the chamfer keeps to those faces (`KeepsTo`),
-is, between the planes square to the edge at its ends, `s` less the points of the wedge strictly on the edge's side of the plane along the edge through the
-line `d` into the first face and the line `e` into the second. -/
+faces and `first` the first face, the edge ends plainly (`EndsPlain`) and the chamfer keeps to those faces
+(`KeepsTo`), is, between the planes square to the edge at its ends, `s` less the points of the wedge strictly on the
+edge's side of the plane along the edge through the line `d` into the first face and the line `e` into the second. -/
 def bevelled : Prop := ∀ (s s' : Solid) (pick : P3 → Bool) (first : Surf → Bool) (d e : Surd) (m : P3)
   (p q n₁ n₂ : R3) (d₁ d₂ : ℝ), s.Fit → d.Fit → e.Fit → 0 < d.val → 0 < e.val → Edge s p q n₁ n₂ d₁ d₂ true →
   pt m = midpoint ℝ p q → (∀ x, pick x = true ↔ x = m) →

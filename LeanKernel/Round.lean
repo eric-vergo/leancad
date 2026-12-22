@@ -68,9 +68,19 @@ def Side.from_ (s : Side) (p x : P2) : Side :=
 def Corner.seen (c d : Corner) : Option Corner :=
   let (p, i, n) := c.frame; let (q, j, m) := d.frame
   let middle := q + j.smul d.at_.1 + m.smul d.at_.2
-  let along := match c.ends with
-    | some (x, y) => [x, y].all fun t => decide ((t.on.dot (middle - t.at_)).sign ≤ 0)
-    | none => true
+  -- They run side by side where no end of `c` has all of `d` past it, and round one axis where a place of either is
+  -- between the ends of the other.
+  let places := fun (e : Corner) (m : P3) => m :: ((e.ends.map fun (x, y) => [x.at_, y.at_]).getD [])
+  let turns := fun (e : Corner) (p : P3) => match e.axis, e.ends with
+    | some (q, k), some (x, y) =>
+      let u := x.at_ - q
+      let turn := fun (p : P3) => ((p - q).dot u, (p - q).dot (k.cross u))
+      turnLt (1, 0) (turn p) && turnLt (turn p) (turn y.at_)
+    | _, _ => true
+  let along := match c.axis, c.ends with
+    | some _, _ => (places d middle).any (turns c) || (places c (p + i.smul c.at_.1 + n.smul c.at_.2)).any (turns d)
+    | none, some (x, y) => [x, y].all fun t => (places d middle).any fun p => decide ((t.on.dot (p - t.at_)).sign < 0)
+    | none, none => true
   let put := fun (way at_ : P2 → P2) =>
     let side := fun (s : Side) => (⟨way s.into, way s.out, s.centre.map at_⟩ : Side)
     some { d with at_ := at_ d.at_, first := side d.first, second := side d.second }
@@ -207,7 +217,7 @@ def Rounding.over (solid : Solid) (picked : List (P3 × P3)) (a b : Rounding) : 
         !solid.without (Surf.along m t.on (-out)) && !without.within solid (Surf.along m t.on out)
     | .error _ => true
   let some ends := c.stops d goesOn | (do no "whose two edges do not start and stop together with it"; return none)
-  if !c.joined solid s p q ends then no "which does not run from one edge to the other"
+  if !c.joined solid s p q ends then no "which does not run from one edge to the other, or has something standing on it"
   let near ← if left p q o < 0 then c.half p q else c.half q p
   return some { edge := { c with at_ := o, ends, first := s'.from_ c.at_ o, second := t'.from_ d.at_ o, uses := (u, v) }
                 r := a.r, from_ := (p', q'), near := a.near ++ b.near ++ near.toList }
@@ -242,7 +252,9 @@ def apart (s : Solid) (b : Brep) (ridges : List Solid) (hollows : List (Rounding
   for (a, x, y) in hollows do
     let c := a.edge
     let no := fun (p : P3) => (refuse .unsupported
-      s!"a ridge's round and a hollow's that need one place on a face, at {p}, are not done" [.point p] : Res Unit)
+      (s!"a ridge's round and a hollow's that need one place on a face, at {p}, are not done in one call: " ++
+        "round the one first, and then the other")
+      [.point p] : Res Unit)
     -- Each face as `cut` has it, if there is anything left of it where the fillet starts.
     let there := fun (u : Use) (q : P2) => show Res Use from do
       let (o, i, n) := c.frame

@@ -217,10 +217,10 @@ def Stop.square (t : Stop) : Bool := t.faces.flatten.all fun (s, _) => match s w
 where `p` lies between its ends, and none where it is not on `h`. An edge can run on through a corner of another, as
 the ridge of a solid's end does over the foot of a wall that stands on it. -/
 def waysFrom (b : Brep) (h : Edge) (p : P3) : Res (List P3) := do
-  let atEnds := fun (h : Edge) => match h.ends with
-    | some (x, y) => (if h.curve.point x == p then [h.curve.way x] else []) ++
-        (if h.curve.point y == p then [-(h.curve.way y)] else [])
-    | none => []
+  -- An end that is known only approximately is at the vertex that the edge shares with others.
+  let atEnds := fun (h : Edge) => match h.ends, h.corners with
+    | some (x, y), [u, v] => (if u == p then [h.curve.way x] else []) ++ (if v == p then [-(h.curve.way y)] else [])
+    | _, _ => []
   let ends := atEnds h
   if !ends.isEmpty then return ends
   let both := fun (t : Curve.At) => let w := h.curve.way t; [w, -w]
@@ -577,19 +577,43 @@ def agrees (solid : Solid) (side : Surf → Option Bool) (parts : List (List (Su
       | i :: rest, known => go rest (known.setIfInBounds i (some true)) && go rest (known.setIfInBounds i (some false))
     free.length ≤ 6 && go free known
 
+/-- The shells of the boundary `b` that have edges, each as the numbers of its edges: one shell for each part of the
+solid, and one for each cavity in it. The edges of a loop hang together, and those of two loops of one face do where they
+bound one region of it. Which loops do is asked last on curved faces, where it can take long, and only where it matters. -/
+def shellsOf (b : Brep) : Res (List (List Nat)) := do
+  let join := fun (groups : List (List Nat)) (l : List Nat) =>
+    let (met, apart) := groups.partition (·.any l.contains)
+    (l ++ met.flatten).eraseDups :: apart
+  let number := fun (l : List Coedge) => l.filterMap (·.number b)
+  let faces ← b.faces
+  let (flat, curved) := faces.partition (·.surf matches .plane ..)
+  let loops := faces.flatMap fun f => f.loops.map number
+  let groups ← (flat ++ curved).foldlM (init := loops.foldl join []) fun groups f => do
+    if groups.any fun l => f.loops.all fun x => (number x).any l.contains then return groups
+    return (← Step.partsOf f).foldl (fun groups part => join groups (part.flatMap number)) groups
+  return groups.filter (!·.isEmpty)
+
 /-- `standsPast b solid t forward from_ to` is whether the solid `solid`, with the boundary `b`, goes on from the plane
 `from_` into the region `t`, which reaches from there to the plane `to`. It is `some true` where all that `solid` has
-there goes on straight from `from_` and ends before `to`, and `some false` where nothing does. It is `none` where only a
-part does, as under something that hangs over, or where that part goes on past `to`. The mark of the boundary that tells
+there goes on straight from `from_` and ends before `to`, and `some false` where nothing does, or where what does is one
+part with a face on `own`, the change's own surface: it stays on the solid by that face. It is `none` where only a part
+does, as under something that hangs over, or where that part goes on past `to`. The mark of the boundary that tells
 it comes with the answer. Both planes face the way that leads from the one to the other, and `forward s out` is whether a
 face of the surface `s` is shown to look nowhere back. -/
-def standsPast (b : Brep) (solid t : Solid) (forward : Surf → Bool → Bool) (from_ to : Surf) :
+def standsPast (b : Brep) (solid t : Solid) (forward : Surf → Bool → Bool) (from_ to : Surf) (own : Option Surf := none) :
     Res (Option (Bool × Exactness)) := do
   let x ← Brep.make (solid.bare ∩ t)
   if x.edges.isEmpty && x.whole.isEmpty then return some (false, x.exactness)
   let faces := (← x.faces).map fun f => (f.surf, f.out)
   let on := fun (s : Surf) => faces.any fun (f, _) => (f.same s).isSome
   if !on from_ then return some (false, x.exactness)
+  if let some s := own then
+    -- A face of the solid's own that looks the same way there would hide whether it goes on past `own`.
+    let looks := faces.filterMap fun (f, out) => (f.same s).map (· != out)
+    let hidden := b.edges.any fun e => e.uses.any fun u =>
+      (((b.surfs[u.surf]?).bind (·.same s)).map (· != u.out)).any looks.contains
+    if !looks.isEmpty then
+      return if !hidden && (← shellsOf x).length ≤ 1 then some (false, x.exactness) else none
   -- Where a part of the solid only begins at `from_`, a face there looks back.
   let begins := b.edges.any fun e => e.uses.any fun u => ((b.surfs[u.surf]?).bind (·.same from_)).any (· == u.out)
   let straight := faces.all fun (f, out) => (f.same from_).isSome || forward f out
@@ -679,6 +703,11 @@ def Corner.between (c : Corner) (g : Ground) (l hull : List P2) (s : List Solid)
     | [l] => s ∩ prim l none
     | l => s ∩ unions (l.map (prim · none))
   let own := fun (s : Surf) => g.own.findSome? fun (t, k) => (t.same s).map (k != ·)
+  -- Past a level end the change stops short of what stays on the solid by the change's own surface.
+  let cut ← match keep, l with
+    | some k, _ => pure (some k)
+    | none, a :: b :: _ => pure ((← c.half a b).map (·.1))
+    | _, _ => pure none
   match c.ends, c.axis with
   | none, none => throw "an edge with no ends"
   | some (x, y), none =>
@@ -728,7 +757,8 @@ def Corner.between (c : Corner) (g : Ground) (l hull : List P2) (s : List Solid)
           let forward := fun (s : Surf) (out : Bool) => s.second && (over [t.at_, q]).all fun x =>
             let lean := ((s.grad x).dot t.on).sign
             if out then lean ≥ 0 else lean ≤ 0
-          match standsPast g.brep g.solid (less r) forward (Surf.plane t.on (t.on.dot t.at_)) (Surf.plane t.on (t.on.dot q)) with
+          let plane := fun (p : P3) => Surf.plane t.on (t.on.dot p)
+          match standsPast g.brep g.solid (less r) forward (plane t.at_) (plane q) (if t.square then cut else none) with
           | .ok (some (there, m)) => return some [(if there then r else unions []).withMark m]
           | _ => return none : Res (Option (List Solid)))
           | refuse .undecided unended [.point t.at_]
@@ -787,12 +817,25 @@ def Corner.between (c : Corner) (g : Ground) (l hull : List P2) (s : List Solid)
           | .cyl .. => if round && (around tx).all (fun x => (s.side x).sign ≥ 0) && hull.all (·.1.sign ≥ 0) then some false
               else b.bind fun b => s.sideIv b.ivs
           | _ => b.bind fun b => s.sideIv b.ivs
+    -- Points whose convex hull holds the cross-section carried from the angle `a` round to `b`, where that is less than
+    -- half a turn: those at both angles, and where the tangents there to the circles of its points meet.
+    let swept := fun (a b : Turn) =>
+      let m := 1 + (a.1 * b.1 + a.2 * b.2)
+      if m.sign > 0 && (a.1 * b.2 - a.2 * b.1).sign ≥ 0 then
+        around a ++ around b ++ around ((a.1 + b.1) * m.inv, (a.2 + b.2) * m.inv)
+      else []
     -- One plane, sphere or cylinder about a parallel axis that the edge ends at both ways parts each circle about the
-    -- axis into one arc on either side of it.
+    -- axis into one arc on either side of it. Then the solid has to be what it keeps all round. A plane along the axis
+    -- cuts nothing off the change between the ends where that lies within the edge's circle and goes more than half
+    -- round, so there the solid has to be that only from the one end on round to the other.
     let one := x.faces == y.faces && match x.faces with
       | [[(s, _)]] => (match s with | .plane .. | .sphere .. => true | .cyl _ a _ => a.parallel k | _ => false)
       | _ => false
-    if one && (!(c.capped x && c.capped y) || g.solid.agrees (side box) x.faces) then return faces x.faces (made box)
+    let gap := match x.faces with
+      | [[(.plane m _, _)]] => if (m.dot k).sign == 0 && hull.all (fun q => (q.1 - c.at_.1).sign ≤ 0) then swept ty tx else []
+      | _ => []
+    if one && (!(c.capped x || c.capped y) || g.solid.agrees (fun s => (sideOver gap s).or (side box s)) x.faces) then
+      return faces x.faces (made box)
     -- Whether the face keeps the whole cross-section carried round to `t`, or, where `kept` is false, keeps none of it.
     let clear := fun (t : Turn) (kept : Bool) ((s, flip) : Surf × Bool) =>
       let l := around t
@@ -815,13 +858,6 @@ def Corner.between (c : Corner) (g : Ground) (l hull : List P2) (s : List Solid)
     -- What the change is from the angle `a` round to `b`, between the faces `l`.
     let piece := fun (a b : Turn) (l : List (List (Surf × Bool))) => show Res Solid from do
       return faces l (← wedge o k (on a) (on b) (made (some (sector (on a) (on b)))))
-    -- Points whose convex hull holds the cross-section carried from the angle `a` round to `b`, where that is less than
-    -- half a turn: those at both angles, and where the tangents there to the circles of its points meet.
-    let swept := fun (a b : Turn) =>
-      let m := 1 + (a.1 * b.1 + a.2 * b.2)
-      if m.sign > 0 && (a.1 * b.2 - a.2 * b.1).sign ≥ 0 then
-        around a ++ around b ++ around ((a.1 + b.1) * m.inv, (a.2 + b.2) * m.inv)
-      else []
     -- What is taken past an end where the solid ends: `e` is the end's angle, and `after` whether past it is onward.
     let past := fun (t : Stop) (e other : Turn) (after : Bool) => show Res (List Solid) from do
       if t.faces.isEmpty then return []
@@ -847,7 +883,7 @@ def Corner.between (c : Corner) (g : Ground) (l hull : List P2) (s : List Solid)
           told && !corners.isEmpty && corners.all fun x =>
             let lean := ((s.grad x).dot (k.cross (x - o))).sign
             if out == after then lean ≥ 0 else lean ≤ 0
-        match standsPast g.brep g.solid (less r) forward (plane e) (plane z) with
+        match standsPast g.brep g.solid (less r) forward (plane e) (plane z) (if t.square then cut else none) with
         | .ok (some (there, m)) => return some [(if there then r else unions []).withMark m]
         | _ => return none : Res (Option (List Solid)))
         | refuse .undecided unended [.point t.at_]
@@ -878,7 +914,7 @@ def Corner.nothingPast (c : Corner) (g : Solid × Brep) (t : Stop) (a b : P2) (k
     (joinBoxes ([t.at_, q].flatMap fun z => [c.at_, a, b].map fun x => Box.point (z + i.smul x.1 + n.smul x.2)))
   let r := match keep with | some k => r \ prim [(k, false)] none | none => r
   let plane := fun (p : P3) => Surf.plane t.on (t.on.dot p)
-  match ← standsPast g.2 g.1 r (fun _ _ => false) (plane t.at_) (plane q) with
+  match ← standsPast g.2 g.1 r (fun _ _ => false) (plane t.at_) (plane q) (some (keep.getD chord.1)) with
   | some (false, _) => return
   | _ => refuse .unsupported "a change that varies along its edge, with something past the edge's end" [.point t.at_]
 
@@ -1180,7 +1216,15 @@ def Corner.beds (c : Corner) (b : Brep) (ball : Bool) (l : List Bed) (made : Sur
     (t.clear i n hull run).any fun q => (t.on.dot (p - q)).sign < 0
   let curved := ending.any fun s => !(s matches .plane ..)
   let narrow := fun (p : P3) => (refuse .invalid s!"an edge worked wider than its faces, at {p}" [.point p] : Res Unit)
-  let mut cut := c.convex && stops.any fun t => t.goesOn || t.faces.isEmpty
+  -- What stands on the face at a level end can lose all of its foot there, and yet reach beyond the change.
+  let stands := fun (t : Stop) => t.square && b.edges.any fun e =>
+    (e.uses.any fun u => (b.surfs[u.surf]?).any fun s => t.faces.flatten.any fun f => (f.1.same s).isSome) &&
+    (c.axis.isSome || ((joinBoxes (hull.map fun q => Box.point (t.at_ + up3 q))).bind fun x =>
+      e.curve.box?.map fun y => (x.meet y).isSome).getD true) &&
+    e.uses.any fun u => match beside b e (e.curve.point e.middle) (e.curve.way e.middle) u with
+      | .ok (_, _, w) => (t.on.dot w).sign > 0
+      | .error _ => true
+  let mut cut := c.convex && stops.any fun t => t.goesOn || t.faces.isEmpty || stands t
   for x in l do
     if x.side.centre == some x.start || (x.start == x.to && x.start == x.last) then continue
     -- The surfaces that bound the bed beside the edge, whether a place is between them, and which way leads across.
@@ -1324,32 +1368,28 @@ where
     let some odd := told | refuse .undecided "whether an edge goes round a face's axis is not told"
     return odd
 
-/-- The number of shells of the boundary `b` that have edges: one for each part of the solid, and one for each cavity in
-it. The edges of a loop hang together, and those of two loops of one face do where they bound one region of it. Which loops
-do is asked last on curved faces, where it can take long, and only where it matters. -/
-def shellsOf (b : Brep) : Res Nat := do
-  let join := fun (groups : List (List Nat)) (l : List Nat) =>
-    let (met, apart) := groups.partition (·.any l.contains)
-    (l ++ met.flatten).eraseDups :: apart
-  let number := fun (l : List Coedge) => l.filterMap (·.number b)
-  let faces ← b.faces
-  let (flat, curved) := faces.partition (·.surf matches .plane ..)
-  let loops := faces.flatMap fun f => f.loops.map number
-  let groups ← (flat ++ curved).foldlM (init := loops.foldl join []) fun groups f => do
-    if groups.any fun l => f.loops.all fun x => (number x).any l.contains then return groups
-    return (← Step.partsOf f).foldl (fun groups part => join groups (part.flatMap number)) groups
-  return groups.countP (!·.isEmpty)
-
 /-- `inOne b made cut` refuses where `made`, a solid with the boundary `b` less what was taken along its edges, has
 more parts than that solid: a boss, say, whose foot was taken away under it. It looks only if `cut` says that this can
-be. Where the boundary of `made` cannot be had, neither can anything else of it, and that refusal is left to what asks
-for it. -/
+be. A cavity that the change opens leaves one shell fewer, which would hide such a part. So where there are several
+shells, each has to come from one of `b`, and no two from the same: apart from the change's own, its faces are on
+surfaces of that one and look the same way. A cavity that was opened then has its faces in a shell with others that it
+had none in common with. Where the boundary of `made` cannot be had, neither can anything else of it, and that refusal
+is left to what asks for it. -/
 def inOne (b : Brep) (made : Solid) (cut : Bool) : Res Unit := do
   if !cut then return
   let .ok b' := Brep.make made | return
   let parts ← shellsOf b'
-  if parts > 1 then
-    if (← shellsOf b) < parts then refuse .invalid "a change along an edge that cuts off a part of the solid"
+  if parts.length ≤ 1 then return
+  let walls := fun (b : Brep) (l : List Nat) => (l.flatMap fun k => ((b.edges[k]?).map fun e =>
+    e.uses.filterMap fun u => (b.surfs[u.surf]?).map fun s => (s, u.out)).getD []).eraseDups
+  let one := fun (x y : Surf × Bool) => (x.1.same y.1).any fun turned => (x.2 != turned) == y.2
+  let old := (← shellsOf b).map (walls b)
+  let new := parts.map fun l => (walls b' l).filter fun x => old.any (·.any (one x))
+  let rec go : List (List (Surf × Bool)) → List (List (Surf × Bool)) → Bool
+    | [], _ => true
+    | l :: rest, old => (List.range old.length).any fun k =>
+      (old[k]?).any (fun m => !l.isEmpty && l.all fun x => m.any (one x)) && go rest (old.eraseIdx k)
+  if !go new old then refuse .invalid "a change along an edge that cuts off a part of the solid"
 
 /-- `s.bevelledEach bevels first` chamfers, for each `(b, pick)` in `bevels`, the edges that `pick` selects by `b`,
 all found on the one boundary of `s`. The predicate `first` holds for the face each chamfer is measured from first.
@@ -1373,7 +1413,9 @@ def bevelledEach (s : Solid) (bevels : List (Bevel × (P3 → Bool))) (first : S
   return made.withMark (found.foldl (fun m (k, l) => if l.isEmpty then m else m.min k) brep.exactness)
 
 /-- `s.bevelled pick first b` chamfers the edges that `pick` selects. The predicate `first` holds for the face each
-chamfer is measured from first. -/
+chamfer is measured from first. Each chamfer ends level with its own edge's end, which leaves a small post in a hollow
+corner where two of the edges meet, as round the rim of a pocket. To mitre them there, chamfer them one after the other,
+each by a call of its own. -/
 def bevelled (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : Bevel) : Res Solid :=
   s.bevelledEach [(b, pick)] first
 
@@ -1569,20 +1611,20 @@ def Corner.freeOf (c : Corner) (solid : Solid) (b : Brep) (o : P2) (r : Surd) (t
       let h := (q - p).dot d
       let r2 := r2 - h * h
       if r2.sign ≤ 0 then return [] else onRound (flat q) r2
-    | .cyl q a r2, none => if a.parallel d then onRound (flat q) r2 else untold
+    | .cyl q a r2, none => if a.parallel d then onRound (flat q) r2 else return []
     | .cyl q a r2, some _ =>
-      if !(a.parallel n && n.parallel (q - p)) then untold else
+      if !(a.parallel n && n.parallel (q - p)) then return [] else
         let x ← rootOf "a round face's radius" r2
         return [(x, o.2), (-x, o.2)]
     | .torus q a R t, some _ =>
-      if !(a.parallel n && n.parallel (q - p)) then untold else
+      if !(a.parallel n && n.parallel (q - p)) then return [] else
         return (← onRound (R, (flat q).2) (t * t)) ++ (← onRound (-R, (flat q).2) (t * t))
     | .cone q a k2, some _ =>
-      if !(a.parallel n && n.parallel (q - p)) then untold else
+      if !(a.parallel n && n.parallel (q - p)) then return [] else
         let k ← rootOf "a cone's slope" k2
         let m := flat q
         return [(k, 1), (-k, 1)].map fun v => add2 m v (dot2 (o.1 - m.1, o.2 - m.2) v / dot2 v v)
-    | _, _ => untold
+    | _, _ => return []
   let across := Surf.plane d (d.dot p)
   let corners ← b.edges.mapM fun e => do
     if (e.curve.box?.map fun x => (x.meet around).isNone).getD false then return [] else
@@ -1630,7 +1672,8 @@ def Corner.freeOf (c : Corner) (solid : Solid) (b : Brep) (o : P2) (r : Surd) (t
   let around := if way.isEmpty then
       c.axis.map fun (q, _) => (Box.point q).grow (up o.1.abs + up (o.2 - (q - p).dot n).abs + 2 * up r)
     else joinBoxes (way.map Box.point)
-  let clear := fun (s : Surf) => along s || ending.any (fun t => (t.same s).isSome) ||
+  -- A curved face that the edge ends at can come round to the way again.
+  let clear := fun (s : Surf) => along s || (s matches .plane .. | .sphere ..) && ending.any (fun t => (t.same s).isSome) ||
     (if way.isEmpty then around.any fun (x : Box) => (s.sideIv x.ivs).isSome else (sideOver way s).isSome)
   if b.surfs.all clear then return
   let untold : Res Unit := refuse .undecided "whether a round's ball runs into another face is not told" [.number r]
