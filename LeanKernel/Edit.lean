@@ -625,12 +625,15 @@ def Stop.reach (t : Stop) (i n : P3) (hull : List P2) : Res P3 := do
   | none => refuse .undecided unended [.point t.at_]
 
 /-- `t.clear i n hull v` is the place nearest to the end `t` of an edge, among some before the middle of the edge, which
-runs along `v`, where the faces at that end keep all of the cross-section, which lies within the polygon `hull`. -/
+runs along `v`, where the faces at that end keep all of the cross-section, which lies within the polygon `hull`. The corners tell this for a
+face that keeps a convex part, but not for one that keeps the outside of a ball, a cylinder or a cone. -/
 def Stop.clear (t : Stop) (i n : P3) (hull : List P2) (v : P3) : Option P3 :=
   ([1 / 16, 1 / 8, 1 / 4, 1 / 2] : List Rat).findSome? fun k =>
     let p := t.at_ - t.on.smul (Surd.ofRat k * (t.on.dot v).abs / t.on.dot t.on)
     let l := hull.map fun q => p + i.smul q.1 + n.smul q.2
-    if t.faces.any (·.all fun (s, flip) => l.all fun x => if flip then s.side x ≥ 0 else s.side x ≤ 0) then some p else none
+    let holds := fun ((s, flip) : Surf × Bool) =>
+      (!flip || s matches .plane ..) && l.all fun x => if flip then s.side x ≥ 0 else s.side x ≤ 0
+    if t.faces.any (·.all holds) then some p else none
 
 /-- Whether the faces at the end `t` of a convex edge are where the solid ends, so that between the edge's ends all of
 the cross-section is taken. -/

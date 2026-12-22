@@ -1556,6 +1556,10 @@ def edgeEndShapes : List (String × Res Solid × String × List (String × Int) 
    ("a chamfer that ends at a slope which rises into a part over it",
      (rising ∪ block (vec 0 0 12) (vec 10 10 21)).bevelled (fun p => foot p && p.z == 5) flat one,
      "2074.8333333333", [("plane", 10)], 24, 16),
+   -- Only air is beyond the narrow end of the face, so the round is cut off there.
+   ("a round that is wider than one end of a face which narrows to it",
+     (extrude [(0, 0), (5, 0), (1, 10), (0, 10)] 0 10).filleted (fun p => p.x == 0 && p.z == 10) 2,
+     "291.4694087962", [("plane", 6), ("cylinder", 1)], 15, 10),
    ("the foot of a wall rounded by a radius that grows up to the wall's height",
      (lowWall 3).eased foot (fun p => if p.z == 0 then 1 else 3), "999.2994129194", [("plane", 8), ("oblique cone", 1)], 20, 13),
    ("the foot of a boss with a sloping top, rounded as far as it is high where it is lowest", slopedBoss.filleted bossFoot (ratio 1 2),
