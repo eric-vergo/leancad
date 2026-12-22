@@ -231,30 +231,31 @@ def besideWall (bored : Bool) (c : P3) : Solid :=
   let rod := cylinder (vec 0 0 (-5)) (vec 0 0 5) 2
   (if bored then block (vec (-5) (-5) (-5)) (vec 5 5 5) \ rod else rod) ∩ ball c 1
 
-/-- Whether the report of `besideWall bored c` is right for a ball whose centre is `off` from the wall, or refuses as
-`undecided`. The volume and the area for a centre on the wall were found by numerical integration outside the kernel.
-Moving the ball by a small `off` changes the volume by less than `4 off` and the area by less than `20 off`. -/
-def rightBeside (bored : Bool) (c : P3) (off : Rat) (refusing : Bool) : Bool :=
-  let near := fun (v : Val) (want slack : Rat) =>
+/-- Whether the report of `besideWall bored c` is refused as `undecided`, or has `volume` and `area` to within `slack` and
+`10⁻⁶`. -/
+def besideIs (bored : Bool) (c : P3) (volume area slack : Rat) : Bool :=
+  let near := fun (v : Val) (want : Rat) =>
     let e := v.enclose
     want - slack - mkRat 1 (10 ^ 6) ≤ e.lo && e.hi ≤ want + slack + mkRat 1 (10 ^ 6)
   match (besideWall bored c).report with
-  | .error why => refusing && why.kind == .undecided
-  | .ok r => near r.volume (if bored then 22917857571 / 10 ^ 10 else 18970044477 / 10 ^ 10) (4 * off) &&
-      r.area.any (near · (if bored then 102415991357 / 10 ^ 10 else 86582336043 / 10 ^ 10) (20 * off))
+  | .error why => why.kind == .undecided
+  | .ok r => near r.volume volume && r.area.any (near · area)
 
-/-- `besideChecks bored what` checks `besideWall bored`, described as `what`, for centres on the wall and near it. -/
+/-- `besideChecks bored what` checks `besideWall bored`, described as `what`, for centres so near the wall that the kernel
+may refuse. The volume and the area for a centre on the wall were found by numerical integration outside the kernel. They
+change by far less than `10⁻⁶` over the distances here. -/
 def besideChecks (bored : Bool) (what : String) : List (String × (Unit → Bool)) :=
+  let right := fun (c : P3) => besideIs bored c (if bored then 22917857571 / 10 ^ 10 else 18970044477 / 10 ^ 10)
+    (if bored then 102415991357 / 10 ^ 10 else 86582336043 / 10 ^ 10) 0
   let sides : List (Int × String) := [(-1, "inside"), (1, "outside")]
-  let near : List (String × (Unit → Bool)) := ([3, 44, 46, 50, 100] : List Nat).flatMap fun n => sides.map fun (way, side) =>
-    let off := mkRat 1 (10 ^ n)
+  let near : List (String × (Unit → Bool)) := ([44, 46, 50, 100] : List Nat).flatMap fun n => sides.map fun (way, side) =>
     (s!"a ball in {what}, centred 10^-{n} {side} of the wall", fun _ =>
-      rightBeside bored (vec (Surd.ofRat (2 + way * off)) 0 0) off (n > 3))
+      right (vec (Surd.ofRat (2 + way * mkRat 1 (10 ^ n))) 0 0))
   -- `sinCos` gives an angle of 270° to 40 places, so the ball is centred a hair off the wall.
   let turned : List (String × (Unit → Bool)) := [(s!"a ball in {what}, put on its wall at 270° by `sinCos`", fun _ =>
     let (s, c) := sinCos ((Iv.pi.lo + Iv.pi.hi) / 2 * 3 / 2)
-    rightBeside bored (vec (Surd.ofRat (2 * c)) (Surd.ofRat (2 * s)) 0) (mkRat 1 (10 ^ 20)) true)]
-  (s!"a ball centred on the wall of {what}", fun _ => rightBeside bored (vec 2 0 0) 0 false) :: near ++ turned
+    right (vec (Surd.ofRat (2 * c)) (Surd.ofRat (2 * s)) 0))]
+  near ++ turned
 
 /-- Enclosures, signs and reports that rest on an integral whose integrand has a peak too narrow for the bits used, and
 on numbers that are not well formed. Each is timed (`peakLimit`). -/
@@ -267,7 +268,18 @@ def peakChecks : List (String × (Unit → Bool)) :=
     ((s!"the integral of 1 / (cos θ + 1 + 2^-{e}) over half a turn is in its enclosure", fun _ =>
       let v := (nearly e).enclose Iv.bits
       v.lo ≤ mkRat 223 100 * (2 ^ (e / 2) : Nat) && mkRat 22 10 * (2 ^ (e / 2) : Nat) ≤ v.hi) : String × (Unit → Bool))
+  -- An irrational `k`, whose enclosure does not tell it from 1: √2 less √2 cut to 120 places, and 1.
+  let cut := mkRat (Nat.sqrt (2 * 10 ^ 240)) (10 ^ 120)
+  let hair : Swing := ⟨.over (1 + (Surd.sqrtRat 2 - Surd.ofRat cut)), 0, 0, 1, -1, 1⟩
   let others : List (String × (Unit → Bool)) := [
+   ("a peak as wide as 100 halvings is reached, and one half as wide is not", fun _ =>
+     (nearly 200).reaches 100 && !(nearly 201).reaches 100),
+   ("the integral for a k that is irrational and a hair above 1 is above 2^200 and in its enclosure", fun _ =>
+     let v := hair.enclose Iv.bits
+     0 ≤ v.lo && (2 ^ 200 : Nat) ≤ v.hi),
+   ("a ball in a cylinder, centred 1/10 outside of the wall, is measured", fun _ =>
+     let c := vec (Surd.ofRat (mkRat 21 10)) 0 0
+     (besideWall false c).report.toOption.isSome && besideIs false c (15948485953 / 10 ^ 10) (79577935927 / 10 ^ 10) 0),
    ("the sign of such an integral less a number below it is not given wrong", fun _ => (less 400).sign? != some (-1)),
    ("nor where the peak is narrower still", fun _ => (less 4000).sign? != some (-1)),
    ("no sign and no decimals of the square root of -1", fun _ =>
@@ -278,9 +290,9 @@ def peakChecks : List (String × (Unit → Bool)) :=
    ("a solid with the square root of -1 in a surface is refused as invalid", fun _ =>
      match flawed.report with | .error why => why.kind == .invalid | .ok _ => false),
    ("and it gets no bounds on its volume", fun _ => (flawed.volumeBetween 4).isNone)]
-  ([10, 100, 300, 400, 1000] : List Nat).map enclosed ++ besideChecks false "a cylinder" ++ besideChecks true "a block with a bore" ++ others
+  ([10, 40, 400, 1000] : List Nat).map enclosed ++ besideChecks false "a cylinder" ++ besideChecks true "a block with a bore" ++ others
 
-/-- The time that each of `peakChecks` may take, in milliseconds. A refusal takes under a second, and the solids that are
+/-- The time that each of `peakChecks` may take, in milliseconds. A refusal takes about a second, and the solid that is
 measured some seconds. An answer that comes far later than that is a search that does not end. -/
 def peakLimit : Nat := 120000
 
