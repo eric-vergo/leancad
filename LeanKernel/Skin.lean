@@ -323,13 +323,19 @@ where
     if rest.isEmpty then return s
     let (c, a) := match f.surf with | .cyl c a _ | .cone c a _ | .torus c a _ _ => (c, a) | _ => (vec 0 0 0, vec 0 0 1)
     -- The circular edges run from one section to the other, counter-clockwise about `a`.
-    let some e := all.find? (fun e => match e.edge.curve, e.edge.ends with
-      | .circle o b .., some _ => a.parallel b && a.parallel (o - c)
-      | _, _ => false) | refuse .unsupported "a turned face between no arcs"
+    let arcs := all.filterMap fun e => match e.edge.curve, e.edge.ends with
+      | .circle o b .., some (x, y) => if !(a.parallel b && a.parallel (o - c)) then none else
+        let (p, q) := (e.edge.curve.point x, e.edge.curve.point y)
+        some (o, if runs e a then (p, q) else (q, p))
+      | _, _ => none
+    let some (o, _) := arcs.head? | refuse .unsupported "a turned face between no arcs"
     if rest.length ≠ 2 then refuse .unsupported "a turned face of more than four edges"
-    let some (p, q) := e.edge.ends.map fun (x, y) => (e.edge.curve.point x, e.edge.curve.point y) | throw "no arc"
-    let turn := runs e a
-    if turn then wedge c a p q s else wedge c a q p s
+    -- An edge that ends on a circle, or a face that touches this one there, splits it into arcs that follow each other.
+    let arcs := (arcs.filter (·.1 == o)).map (·.2)
+    let ([p], [q]) := ((arcs.map (·.1)).filter fun p => !arcs.any (·.2 == p),
+        (arcs.map (·.2)).filter fun q => !arcs.any (·.1 == q))
+      | refuse .unsupported "a turned face whose arcs on a circle do not follow each other"
+    wedge c a p q s
 
 /-- One of the faces of the edge `e`, at the point `p` of the edge. It is given with the solid's outward normal and the
 direction into the face, both unit vectors. It is refused where the face has no normal, as at a cone's tip. -/
@@ -356,7 +362,8 @@ face runs on where it is flat, or is a cylinder or a cone and the edge goes roun
 is an edge that runs on at a corner where the region's side bends round another edge.
 
 At a corner, the region has a part of a ball where the corner itself is nearest. It has none where a face goes on round
-the corner by more than half a turn. About a cone's tip that edges run to, it is refused. -/
+the corner by more than half a turn. It is refused about a cone's tip that edges run to, and at a corner where an
+opening meets two edges between kept faces that bend away from the region. -/
 def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : Bool := false)
     (named : List (Surf × List String) := []) : Res (List Solid) := do
   let tagsOf := fun (s : Surf) => s.tagsIn named
@@ -503,15 +510,15 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : B
     let at_ := met.flatMap fun (e, k, l) => match e.ends with
       | some (x, y) =>
         if !k then [] else
-        (if e.curve.point x == p then [(e.curve.way x, l.flatMap (·.2.2.1), l.isEmpty)] else []) ++
-        (if e.curve.point y == p then [(-(e.curve.way y), l.flatMap (·.2.2.1), l.isEmpty)] else [])
+        (if e.curve.point x == p then [(e.curve.way x, l.flatMap (·.2.2.1), l.length != 2)] else []) ++
+        (if e.curve.point y == p then [(-(e.curve.way y), l.flatMap (·.2.2.1), l.length != 2)] else [])
       | none => []
     -- What faces away from a cone's tip is bounded by all the lines through it, not by its edges alone.
     let tip := b.edges.any fun e => e.corners.contains p && e.uses.any fun u => match b.surfs[u.surf]? with
       | some (.cone c ..) => c == p
       | _ => false
     if tip && at_.any (!·.2.2) then refuse .unsupported "the region about a cone's tip that edges run to" [.point p]
-    -- A vertex with fewer than two open edges contributes nothing of its own.
+    -- A vertex with fewer than two edges that bend away between kept faces contributes nothing of its own.
     if (at_.filter (!·.2.2)).length < 2 then return none
     let ds := at_.map (·.1)
     let rays := (Brep.pairs ds).flatMap fun (x, y) => let r := x.cross y; [r, -r]
@@ -526,17 +533,17 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : B
       | some (x, y) => (if e.curve.point x == p then [(e, x, e.curve.way x)] else []) ++
           if e.curve.point y == p then [(e, y, -(e.curve.way y))] else []
       | none => []
-    let turned ← around.filterMapM fun (e, x, d) => do
-      let found ← e.uses.filterM fun u => do
-        let some f := b.surfs[u.surf]? | return false
-        if f matches .cone .. then return false
-        let (_, _, i) ← beside b e p (e.curve.way x) u
-        return around.all fun (h, _, d') =>
-          (h.curve == e.curve && d' == d) || !(h.uses.any (·.surf == u.surf)) || (i.dot d').sign < 0
-      return if found.isEmpty then none else some (found.any fun u => (b.surfs[u.surf]?).any kept)
-    if turned.contains true then return none
-    if turned.contains false then
-      refuse .unsupported "a shell at a corner where an opening has a re-entrant angle" [.point p]
+    let faces := around.flatMap fun (e, x, d) => e.uses.map fun u => (e, x, d, u)
+    let goesRound ← faces.anyM fun (e, x, d, u) => do
+      let some f := b.surfs[u.surf]? | return false
+      if !kept f || f matches .cone .. then return false
+      let (_, _, i) ← beside b e p (e.curve.way x) u
+      return around.all fun (h, _, d') =>
+        (h.curve == e.curve && d' == d) || !(h.uses.any (·.surf == u.surf)) || (i.dot d').sign < 0
+    if goesRound then return none
+    -- Beside an opening, the kept edges alone do not bound it.
+    if faces.any fun (_, _, _, u) => (b.surfs[u.surf]?).any (!kept ·) then
+      refuse .unsupported "a shell at a corner where an opening meets two edges between kept faces" [.point p]
     let limits := ds.foldl (fun acc d => if acc.any fun (x : P3) => x.parallel d && (x.dot d).sign > 0 then acc else d :: acc) ([] : List P3)
     return some ((bounded (.sphere p (t * t), false) (at_.flatMap (·.2.1)) (limits.map fun d => (.plane d (d.dot p), false)) (some ((Box.point p).grow (up t)))).withTagsIn
       (tagsAt (b.edges.filter fun e => e.corners.contains p)) named)
