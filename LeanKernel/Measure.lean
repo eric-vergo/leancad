@@ -701,14 +701,21 @@ def ballRim (r : Surd) (o k : P3) (c : Coedge) : Res Val := do
   let part := Val.ofSurd (r * (r - own.dot (m - o))) * (if (a.dot own).sign > 0 then c.sweep else -c.sweep)
   return part + (← ballShift (r * r) o k own c.ends)
 
-/-- Whether the loop `l` winds around the axis `a`. An arc in a plane along the axis does not turn about it. Between
-such arcs a loop can turn by part of a revolution, and only the sign of its turn tells whether it winds. -/
-def round (a : P3) (l : List Coedge) : Res Bool := do
+/-- Which way the angle `a`, a whole number of revolutions, turns: 1, -1, or 0 where it is zero (`windsOf`). -/
+def wayOf (what : String) (a : Val) : Res Int := do
+  if ← windsOf what a then signOf what a else return 0
+
+/-- Which way the loop `l` winds around the axis `a`: 1, -1, or 0 where it does not. An arc in a plane along the axis does not
+turn about it. Between such arcs a loop can turn by part of a revolution, and only the sign of its turn tells whether it
+winds. -/
+def windingOf (a : P3) (l : List Coedge) : Res Int := do
   let flat := fun (e : Coedge) => (e.edge.curve.frame?.map fun (_, u, w) => (a.dot (u.cross w)).isZero).getD false
   let turn := Val.sum ((l.filter (!flat ·)).map (turnAbout a))
-  if turn.terms.isEmpty then return false
-  if l.any flat then return (← signOf "whether a loop winds about an axis" turn) ≠ 0
-  windsOf "whether a loop winds about an axis" turn
+  if turn.terms.isEmpty then return 0
+  if l.any flat then signOf "whether a loop winds about an axis" turn else wayOf "whether a loop winds about an axis" turn
+
+/-- Whether the loop `l` winds around the axis `a` (`windingOf`). -/
+def round (a : P3) (l : List Coedge) : Res Bool := return (← windingOf a l) ≠ 0
 
 /-- The number of faces on a tube. Loops that wind around the tube bound the faces in pairs, and `round` records which
 loops do. -/
@@ -721,15 +728,17 @@ def bands (round : List Bool) (tip : Bool) : Int :=
   -- A loop that does not wind around it is a hole if there is a band, and otherwise a face of its own.
   if n = 0 then flat else n
 
-/-- The number of parts of a face on a tube, which nothing closes over its axis. Each loop comes with whether it winds
-around the tube, and with the area inside it, positive where the face is there. Loops that wind bound the parts in pairs. One
-that does not is the edge of a part of its own, or a hole. -/
-def strips (loops : List (Bool × Val)) : Res Int := do
+/-- The number of parts of the face `f` on a tube, which nothing closes over its axis. Each loop comes with the way it winds
+around the tube, 0 where it does not, and with the area inside it, positive where the face is there. Loops that wind bound
+the parts in pairs, one each way, so a face whose loops wind more one way than the other goes on without end, and an edge
+of it was not found. A loop that does not wind is the edge of a part of its own, or a hole. -/
+def strips (f : Face) (loops : List (Int × Val)) : Res Int := do
   if loops.isEmpty then return 1
-  let outer ← loops.filterM fun (winds, own) => do
-    if winds then return false
+  if (loops.map (·.1)).sum ≠ 0 then refuse .unclosed s!"a {f.surf.kind}'s face open at one end" [.surf f.surf]
+  let outer ← loops.filterM fun (way, own) => do
+    if way ≠ 0 then return false
     return (← signOf "which way a loop on a tube runs" own) > 0
-  return outer.length + (loops.filter (·.1)).length / 2
+  return outer.length + (loops.filter (·.1 ≠ 0)).length / 2
 
 /-- A band of a torus between two circles. It holds the circles and the angle each is at. That angle is around the tube
 where the circles are `about` the axis, and about the axis where they go around the tube. -/
@@ -1090,7 +1099,7 @@ private def quadricParts (f : Face) (c a : P3) (p q s : Surd) : Res (Option Val 
   -- How much of a revolution the face holds about each vertex, negative where the vertex is below the face, and how many
   -- parts it has.
   let (ends, count) ← if all.isEmpty then pure ([(high, 2 * Val.pi), (low, -(2 * Val.pi))], 1)
-    else if tube then do pure ([], ← strips (bounds.map fun x => (x.way ≠ 0, x.own)))
+    else if tube then do pure ([], ← strips f (bounds.map fun x => (x.way, x.own)))
     else if s.sign < 0 then do
       let bounds ← (f.loops.zip bounds).mapM fun (l, x) => do return { x with caps := ← spheroidCaps f c a low high l x }
       -- What the loops bound adds up to the face and some whole spheroids, one less for each part than it has loops.
@@ -1146,8 +1155,8 @@ def measure (f : Face) : Res Part := do
       signed f.out (-(Val.ofSurd r * (Val.sum (l.map (heightTurn c a len)) + Val.sum (own.map (·.plain)))))
     let area := Val.sum own
     let round ← (crossings.zip runs).mapM fun ((l, _), own) =>
-      windsOf "whether a loop on a cylinder winds about its axis" (Val.sum (l.map (turnAbout a) ++ own.map (·.turn)))
-    return ⟨vector, area, signed f.out (r * area), c, ← strips (round.zip own)⟩
+      wayOf "whether a loop on a cylinder winds about its axis" (Val.sum (l.map (turnAbout a) ++ own.map (·.turn)))
+    return ⟨vector, area, signed f.out (r * area), c, ← strips f (round.zip own)⟩
   | .cone c a k2 =>
     -- Its normal is tilted back by the same angle everywhere, so the vector area gives the area.
     let sin ← rootOf "a cone's angle" (k2 / (1 + k2) * a.dot a)
@@ -1162,8 +1171,8 @@ def measure (f : Face) : Res Part := do
     -- The integrand `(x - c) · n dA` is `|u × w|` per radian and per unit length.
     let area := do return signed f.out (-(Val.sum (← all.mapM (heightAlong c u w))))
     let loops ← f.loops.mapM fun l => do
-      return (← round a l, signed f.out (-(Val.ofSurd len * Val.sum (l.map (heightTurn c a len)))))
-    return ⟨vector, area.toOption, signed f.out (Val.sum (loops.map (·.2))), c, ← strips loops⟩
+      return (← windingOf a l, signed f.out (-(Val.ofSurd len * Val.sum (l.map (heightTurn c a len)))))
+    return ⟨vector, area.toOption, signed f.out (Val.sum (loops.map (·.2))), c, ← strips f loops⟩
   | .trough c u w =>
     let a := u.cross w
     let len ← rootOf "a parabolic cylinder's axis" (a.dot a)
@@ -1343,7 +1352,7 @@ def measure (f : Face) : Res Part := do
     let area := over fun h => Val.ofSurd h * l - Val.ofSurd (m * h * h) * Val.pi
     let steep ← rootOf "a slope's steepness" (1 + m * m)
     return ⟨vector, some (signed f.out (Val.ofSurd steep * area)), over fun h => Val.ofSurd (2 * h) * plate - Val.ofSurd (m * h * h / 2) * l, c,
-      ← strips (f.loops.map fun _ => (true, 0))⟩
+      ← strips f (ends.map fun (_, left) => (if left then 1 else -1, 0))⟩
   | .plate c u w s =>
     -- We use **Steiner's formula** for a body of zero thickness. A plane through its centre halves it.
     let half := f.halved c
@@ -1363,11 +1372,11 @@ def measure (f : Face) : Res Part := do
       let heights ← all.mapM fun e => match e.edge.curve, e.edge.ends with
         | .beside o u' w' _, none =>
           let h := axis.dot (o - c) / len
-          .ok (if ((axis.dot (u'.cross w')).sign > 0) == e.fwd then h else -h)
+          .ok (h, ((axis.dot (u'.cross w')).sign > 0) == e.fwd)
         | _, _ => refuse .unsupported "a face on an elliptic cylinder's parallel that ends aslant is not measured" [.surf f.surf]
-      let high := Val.ofSurd (-(heights.foldl (· + ·) 0))
+      let high := Val.ofSurd (-(heights.foldl (fun x (h, left) => if left then x + h else x - h) 0))
       let (l, section_) ← besideOf u w s
-      return ⟨vector, some (signed f.out (high * l)), 2 * high * section_, c, ← strips (f.loops.map fun _ => (true, 0))⟩
+      return ⟨vector, some (signed f.out (high * l)), 2 * high * section_, c, ← strips f (heights.map fun (_, left) => (if left then 1 else -1, 0))⟩
     if !all.isEmpty then refuse .unsupported "a part of a spheroid's parallel is not measured" [.surf f.surf]
     -- By **Steiner's formula**, the volume and the area follow from the spheroid's own measures and the offset distance
     -- `d`. They are `V + S d + M d² + 4/3 π d³` and `S + 2 M d + 4 π d²`, where `M` is half the integral of its two
@@ -1499,17 +1508,36 @@ structure Report where
   /-- How the volume, the area and the counts were obtained from the recipe (`Brep.exactness`). -/
   exactness : Exactness
 
+/-- What a face adds to the volume. -/
+def Face.Part.volume (p : Face.Part) : Val :=
+  Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of p.centre).dot p.vector + p.about)
+
+/-- Whether `a` is shown to be zero or less. A few bits show most measures to be above zero, and they cost little where one
+holds an integral. `Val.sign?` decides the others. -/
+def notAbove (a : Val) : Bool :=
+  a.fits && (a.encloseTo 16).lo ≤ 0 && a.sign?.any (· ≤ 0)
+
+/-- The measures of `faces`, each with the kind of its surface. A face has an area above zero and at least one part, and faces together that bound a
+solid a volume above zero. Where one is shown not to have it, an edge or a face was not found, and we refuse. -/
+def Face.measures (faces : List Face) : Res (List (String × Face.Part)) := do
+  let parts ← faces.mapM fun f => do
+    let p ← f.measure
+    if p.area.any notAbove || p.parts ≤ 0 then
+      refuse .unclosed s!"a {f.surf.kind}'s face whose edges do not bound it" [.surf f.surf]
+    return (f.surf.kind, p)
+  if !parts.isEmpty && notAbove (Val.sum (parts.map (·.2.volume))) then
+    refuse .unclosed "the faces found bound no solid" ((faces.map (·.surf)).eraseDups.map .surf)
+  return parts
+
 def Brep.measure (b : Brep) : Res Report := do
   if !b.closed then refuse .unclosed "the boundary found does not close"
   let faces ← b.faces
-  let parts ← faces.mapM fun f => do return (f.surf.kind, ← f.measure)
-  let third := fun (p : Face.Part) =>
-    Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of p.centre).dot p.vector + p.about)
+  let parts ← Face.measures faces
   -- The count for each kind of surface present, in order of first appearance.
   let kinds := (parts.map (·.1)).eraseDups.filterMap fun k =>
     let n : Int := (parts.filter (·.1 = k)).foldl (fun n p => n + p.2.parts) 0
     if n = 0 then none else some (k, n)
-  let volume := Val.sum (parts.map fun p => third p.2)
+  let volume := Val.sum (parts.map (·.2.volume))
   let area := (parts.mapM fun (p : String × Face.Part) => p.2.area).map Val.sum
   -- What is proved about closed forms is about well-formed ones, so a report gives no other.
   if !volume.fits || area.any (!·.fits) then refuse .undecided "the volume or the area found is not a well-formed number"
