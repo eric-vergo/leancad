@@ -719,13 +719,15 @@ def patchChecks : List (String × Bool) :=
   let equal := fun (s : Solid) (a : Option Val) => (area s).any fun b => a.any fun v => (b - v).isZero
   let unsupported := fun (s : Solid) => match s.step "cut" with
     | .ok _ => false
-    | .error r => r.kind == .unsupported && r.operands == [.surf (.quad (vec 0 0 0) (vec 0 0 1) (-1) 0 1)]
+    | .error r => r.kind == .unsupported
+  let written := fun (s : Solid) => (s.step "cut").toOption.isSome
   let stepped := caps ∪ (q 2 3).sector 0 1
   let notch := q 0 3 \ (q 0 2).sector (-1) 0
   let blocked := (q (-6) 6 \ (q (-3) 3).sector 0 1) \ (q (-5) (-4) ∪ q 4 5).sector 0 1
   let h := ratio 11 10
   -- Halfway along the rational quadratic the height is cosh(t/2), the
-  -- middle weight itself. Check the point and the weights actually written.
+  -- middle weight itself. Check the point and the weights actually written: the
+  -- edge ends on the rim, at height 2, and the surface a sixteenth higher.
   let profile := do
     let s := Surf.quad (vec 0 0 0) (vec 0 0 1) (-1) 0 1
     let p := vec (Surd.sqrtRat 3) 0 2
@@ -734,10 +736,11 @@ def patchChecks : List (String × Bool) :=
     let w ← w2.root?
     let mid := (g.point a + v.smul (2 * w) + g.point b).smul (2 + 2 * w).inv
     let text ← ((q 0 2).step "profile").toOption
-    let weight ← Step.digits (Iv.ofSurd (Surd.sqrtRat (3 / 2)))
+    let edge ← Step.digits (Iv.ofSurd (Surd.sqrtRat (3 / 2)))
+    let surface ← Step.digits (Iv.ofSurd (ratio 5 4))
     let curves := (text.splitOn "RATIONAL_B_SPLINE_CURVE((1.,").drop 1
     return mid == vec (Surd.sqrtRat (1 / 2)) 0 (Surd.sqrtRat (3 / 2)) &&
-      !curves.isEmpty && curves.all (·.startsWith (weight ++ ",1.))"))
+      curves.length == 2 && [edge, surface].all fun w => curves.any (·.startsWith (w ++ ",1.))"))
   let bored := q 0 3 \ cylinder (vec 0 0 2) (vec 0 0 4) (ratio 1 2)
   let part := bored \ ball (vec 1 1 (ratio 5 2)) (ratio 1 10)
   let assembly := part ∪ (ring (vec 0 0 2) (vec 0 0 1) 6 1).sector 1 1
@@ -751,12 +754,12 @@ def patchChecks : List (String × Bool) :=
    ("a cut to the vertex inside the rim", check notch (n 6) [2]),
    ("cuts to both vertices", check (q (-6) 6 \ (q (-3) 3).sector (-1) 0) (n (380 / 3)) [2, 2]),
    ("a cut to the vertex with another hole on the same meridian",
-     check blocked (n (361 / 3)) [3, 3] && unsupported blocked),
+     check blocked (n (361 / 3)) [3, 3] && written blocked),
    ("a cut through the rim", check (q 0 3 \ (q 0 3).sector (-1) 0) (n (10 / 3)) [1]),
    ("two shallow caps", check (q (-h) h) (n (31 / 1500)) [1, 1]),
    ("a cap scaled down", ((q 0 2).scaled (ratio 1 10)).toOption.any fun s => check s (n (1 / 750)) [1]),
-   ("a divided rim still admits a measurement", check stepped (n 4) [1, 1] && unsupported stepped),
-   ("a cap cut aslant needs a profile bound", unsupported (caps ∩ halfSpace (vec 1 0 0) 1)),
+   ("a divided rim", check stepped (n 4) [1, 1] && written stepped),
+   ("a cap cut aslant is refused", unsupported (caps ∩ halfSpace (vec 1 0 0) 1)),
    ("full bands with separate sectors", [mixed, farther ∪ pair].all fun s =>
      check s (n (112 / 3)) [1, 1, 2, 2] && equal s (sum pair farther)),
    ("the axis reversed", (mixed.placed (vec 0 0 0) (vec 1 0 0) (vec 0 (-1) 0) (vec 0 0 (-1))).toOption.any fun s =>
@@ -809,7 +812,8 @@ def sheetExports : List (String × Solid × Nat) :=
    ("quarter-patches", (caps ∪ pair).sector 0 1, 4), ("caps-and-sector", caps ∪ (q 3 4).sector 0 1, 3),
    ("caps-and-band", caps ∪ q 3 4, 3), ("caps-and-bands", caps ∪ pair, 4),
    ("pierced-caps", q (-4) 4 \ (q 2 3 ∪ q (-3) (-2)).sector 0 1, 2),
-   ("hollow-block", b (-7) (-7) (-7) 7 7 7 \ (pair ∪ farther), 1)]
+   ("hollow-block", b (-7) (-7) (-7) 7 7 7 \ (pair ∪ farther), 1), ("divided-rim", caps ∪ (q 2 3).sector 0 1, 2),
+   ("notch-and-holes", (q (-6) 6 \ (q (-3) 3).sector 0 1) \ (q (-5) (-4) ∪ q 4 5).sector 0 1, 2)]
 
 /-- The outer faces and number of cavities of each body. A reader can
 accept a misplaced cavity and bring it back as an extra filled body. -/
