@@ -404,7 +404,7 @@ def usesAt (tab : List Surf) (rule : Rule) (on : List Nat) (p way : P3) : Res (L
       return (match l with | some out => [((⟨i, out, out⟩ : Use), s, d)] | none => []) ++
         (match r with | some out => [(⟨i, out, !out⟩, s, -d)] | none => [])
     | _, _ =>
-      refuse .tooClose s!"two surfaces touch too closely to be told apart, about {p}" touched
+      refuse .tooClose "two surfaces touch too closely to be told apart" touched
   byWedge touched (fun (_, o) (s, a) (t, b) =>
     let turn := fun (a : P3) => (o.dot a, (o.cross a).dot way)
     -- Where they start out in the same direction, we order them by which side of `b`'s surface the other curves
@@ -473,7 +473,7 @@ def usesNear (tab : List Surf) (rule : Rule) (on : List Nat) (p way : F3) : Res 
     | some l, some r =>
       return (match l with | some out => [((⟨i, out, out⟩ : Use), s, d)] | none => []) ++
         (match r with | some out => [(⟨i, out, !out⟩, s, d.smul (-1))] | none => [])
-    | _, _ => refuse .tooClose s!"two surfaces touch too closely to be told apart, about {repr p}" touched
+    | _, _ => refuse .tooClose "two surfaces touch too closely to be told apart" touched
   byWedge touched (fun (_, o) (s, a) (t, b) =>
     -- Adding any amount of a full turn or more keeps their order.
     let turn := fun (a : F3) => let x := ((o.cross a).dot way).atan2 (o.dot a); if x < -Tol.way then x + 7 else x
