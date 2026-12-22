@@ -1264,8 +1264,8 @@ def measure (f : Face) : Res Part := do
     let (rho, high) := (cube (·.1), (cube (·.2)).mul (Poly.const len))
     let det := g.1 * k.2 - g.2 * k.1
     -- Whether the face's outside is to the right of the cubic's direction, which differs on the two sides of the point
-    -- where it crosses itself.
-    let right := fun (t : Surd) => decide ((t * t + b).sign * det.sign < 0) == f.out
+    -- where it crosses itself. At a cusp, where `b` and `t` are zero, both sides of it have the outside on the same side.
+    let right := fun (t : Surd) => decide ((if (t * t + b).sign < 0 then -1 else 1) * det.sign < 0) == f.out
     let rims ← all.mapM fun e => do
       let (.circle m _ u w r2, none) := ((e.edge.curve, e.edge.ends) : Curve × _) | refuse .unsupported "a turned cubic's face with corners is not measured" [.surf f.surf]
       let some t := Surf.latheAt o g k b (← rootOf "a turned cubic's circle" r2) (a.dot (m - c) / a.dot a)

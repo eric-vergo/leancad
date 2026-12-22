@@ -2645,6 +2645,16 @@ where
       2 * (Val.pi * Val.ofSurd (ratio 1 2) - Val.acos (z / 2))
     to hi - to lo
 
+/-- Between the heights `-k³` and `k³`, the solid of the cubic `ρ = 2 - t²`, `h = t³`, turned. Its cusp is at `t = 0`, halfway
+along. The volume is `3 π ∫ (2 - t²)² t² dt` from `-k` to `k`. -/
+def cuspChecks : List (String × Bool) :=
+  [((1 : Rat), (142 / 35 : Rat)), (1 / 2, 1919 / 2240)].map fun (k, want) =>
+    let h := Surd.ofRat (k * k * k)
+    (s!"a turned cubic with a cusp, up to {h}", ((do
+      let side ← turnedCubic (1, -1) (ratio 7 3, 1) (ratio 7 3, -1) (1, 1) (vec 0 0 0) (vec 0 0 1) (vec 0 0 0)
+      (prim [side, (.plane (vec 0 0 1) h, false), (.plane (vec 0 0 (-1)) h, false)] none).report) : Res Report).toOption.any fun r =>
+        (r.volume - Val.ofSurd (Surd.ofRat want) * Val.pi).isZero)
+
 /-- The STEP file of a solid with a face in several parts has a face for each, with its holes in it, or is refused. -/
 def partFileChecks : List (String × Bool) :=
   let half := halfSpace (vec 1 0 0) 0
@@ -2871,7 +2881,7 @@ def main (args : List String) : IO UInt32 := do
     if !ok then
       failed := failed + 1
       say s!"FAILED a cone given by its foot, {name}"
-  for (name, ok) in partFileChecks.map (fun (name, ok) => (s!"the STEP file of {name}", ok)) ++ closedChecks do
+  for (name, ok) in partFileChecks.map (fun (name, ok) => (s!"the STEP file of {name}", ok)) ++ cuspChecks ++ closedChecks do
     if !ok then
       failed := failed + 1
       say s!"FAILED {name}"
