@@ -185,20 +185,20 @@ theorem encloseTo_spec (n : ℕ) {a : Val} (h : a.Fit) : (a.encloseTo n).Holds a
       have := ih _ _ (fun y k => hl y (List.mem_cons_of_mem _ k)) (Iv.holds_mulTo n hx one)
       rw [List.map_cons, List.prod_cons, ← mul_assoc]; exact this
   have swings : ∀ (l : List Swing) (acc : Iv) (x : ℝ), (∀ y ∈ l, y.Fit) → acc.Holds x →
-      (l.foldl (fun (acc : Iv) x => acc.mul (x.enclose n) n) acc).Holds (x * (l.map Swing.val).prod) := by
+      (l.foldl (fun (acc : Iv) x => acc.mul (x.enclose (x.within n)) n) acc).Holds (x * (l.map Swing.val).prod) := by
     intro l
     induction l with
     | nil => intro acc x _ hx; simpa using hx
     | cons y l ih =>
       intro acc x hl hx
       have hy := hl y List.mem_cons_self
-      have := ih _ _ (fun y k => hl y (List.mem_cons_of_mem _ k)) (Iv.holds_mulTo n hx (Swing.enclose_spec (n := n) hy))
+      have := ih _ _ (fun y k => hl y (List.mem_cons_of_mem _ k)) (Iv.holds_mulTo n hx (Swing.enclose_spec (n := y.within n) hy))
       rw [List.map_cons, List.prod_cons, ← mul_assoc]; exact this
   obtain ⟨l⟩ := a
   suffices ∀ (l : List (Mono × Surd)) (acc : Iv) (x : ℝ), Fit ⟨l⟩ → acc.Holds x →
       (l.foldl (fun acc (t : Mono × Surd) => acc + t.1.arcs.foldl (fun (acc : Iv) x => acc.mul
         (if wide x then Iv.acosh (Iv.ofSurd x n) n else Iv.acos (Iv.ofSurd x n) n) n)
-          (t.1.swings.foldl (fun (acc : Iv) x => acc.mul (x.enclose n) n)
+          (t.1.swings.foldl (fun (acc : Iv) x => acc.mul (x.enclose (x.within n)) n)
             ((List.range t.1.pow).foldl (fun (acc : Iv) _ => acc.mul turn n) (Iv.ofSurd t.2 n)))) acc).Holds (x + total l) by
     simpa [val] using this l (Iv.ofRat 0) 0 h (by simpa using Iv.holds_ofRat 0)
   intro l

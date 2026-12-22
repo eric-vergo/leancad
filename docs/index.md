@@ -247,8 +247,8 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   and for their weighted forms. On each span the integral is that of its power series up to the next even term
   (`span_integral`, by **Taylor's theorem**), and the kernel's series are those of the function (`Series.mul_spec`,
   `div_spec`, `sqrt_spec`). It holds at any precision and however near 1 a weight's `k` is. Where the integrand's peak
-  is too narrow for as many halvings as there are bits to reach (`Swing.reaches`), the enclosure is wide, and
-  what it does not decide is refused.
+  is too narrow for as many halvings as there are bits, or the two zeros of the quadratic nearly meet, which would take
+  work without a practical end (`Swing.within`), the enclosure is wide. What it does not decide is refused.
 * `Surd.fits_iff`, `Surf.fits_iff`, `Swing.fits_iff`, `Val.fits_iff`: the kernel's tests of whether a number, a surface,
   an integral or a measure is well formed, as a number with the root of a number below zero is not, are right. The
   theorems about them ask for this. `Solid.fit_of_report`: a recipe that the kernel reports on is well formed, and so
