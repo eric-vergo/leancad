@@ -1303,8 +1303,8 @@ private def roundTouch? (b : Brep) (f : Face) (touches : List (Nat × Curve.At))
   return some do
     return (← put ("SPHERICAL_SURFACE(''," ++ ref (← frame c z x) ++ "," ++ (← real (← lengthIv r2)) ++ ")"), false)
 
-/-- Whether the loops `loops` of the face `f`, which `partsOf` leaves together, bound several regions of a torus of which one has a
-hole. A reader finds the regions by itself where all loops turn alike, but takes a mix of them for one region.
+/-- Whether the loops `loops` of the face `f`, which `partsOf` leaves together, bound several regions of a torus that a reader
+does not find by itself. It finds discs, but not two bands, nor a region with a hole beside another one.
 
 The torus is unrolled by its two angles, as seen from outside. A loop that goes round either way bounds a band with another, one that
 turns to the left bounds a disc, and one that turns to the right a hole, in a band, in a disc or in the whole torus. -/
@@ -1329,11 +1329,10 @@ private def mixedOnTorus (f : Face) (loops : List (List Coedge)) : Bool := Id.ru
   let copies : List Float := [-2, -1, 0, 1, 2]
   let within := fun (l : List (Float × Float)) (p : Float × Float) =>
     copies.any fun i => copies.any fun k => woundF l (p.1 + i * tau, p.2 + k * tau) != 0
-  if holes.isEmpty then return false
   match discs with
   | [] => return bands > 2
   | [l] => return bands > 0 || !holes.all (within l)
-  | _ => return true
+  | _ => return bands > 0 || !holes.isEmpty
 
 /-- The connected regions of the faces, each with the seams it needs, and the boundary with those seams for edges, and with the
 edges cut where a seam ends on them or where two rims of a face touch. This is for writing alone. -/
@@ -1342,7 +1341,7 @@ private def patches (b : Brep) : Res (Brep × List (Face × List Patch)) := do
   let grouped ← faces.mapM fun f => do
     let groups ← if f.loops.isEmpty then pure [[]] else partsOf f
     if groups.any (mixedOnTorus f) then
-      refuse .unsupported "which part of a torus a hole is in is not told" [.surf f.surf]
+      refuse .unsupported "which loops bound one part of a torus is not told" [.surf f.surf]
     return (f, ← groups.mapM fun loops => do
       let part := { f with loops }
       return (part, ← rimTouches b part, ← seamed? b part))

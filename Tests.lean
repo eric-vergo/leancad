@@ -3191,16 +3191,20 @@ def fileHoles : List (String × Res Solid) :=
    ("holes-trough-round", .ok (trough \ Solid.cylinder (vec 0 (-5) (ratio 3 2)) (vec 0 5 (ratio 3 2)) (ratio 1 2))),
    ("holes-trough-two", .ok (trough \ two)), ("holes-groove", .ok groove), ("holes-groove-mirrored", mirror groove)]
 
-/-- Faces of a torus in several parts. Where one part has a hole, the file is refused, since a reader would take them for one part. -/
+/-- Faces of a torus in several parts. Where one part has a hole, or they are bands round the tube, the file is refused, since a
+reader would not tell the parts apart. -/
 def torusPartChecks : List (String × Bool) :=
   let ring := ring (vec 0 0 0) (vec 0 0 1) 3 1
   let bar := fun (low r : Surd) => Solid.cylinder (vec 3 0 low) (vec 3 0 5) r
   let drill := fun (low : Surd) => bar low (ratio 1 2) \ bar (low - 1) (ratio 1 4)
   let refused := fun (s : Solid) => match s.step "torus" with
-    | .error why => (why.why.splitOn "which part of a torus a hole is in").length > 1
+    | .error why => (why.why.splitOn "which loops bound one part of a torus").length > 1
     | .ok _ => false
   let written := fun (s : Solid) => (s.step "torus").toOption.isSome
   [("a ring less an annular drill", refused (ring \ drill (-5))), ("one halfway into it", refused (ring \ drill 0)),
+   ("a ring cut in two by a bar thicker than its tube", refused (ring \ Solid.cylinder (vec (-9) 0 0) (vec 9 0 0) (ratio 5 4))),
+   ("two bands of a ring", refused (ring ∩ (bar (-5) (ratio 5 4) ∪ Solid.cylinder (vec (-3) 0 (-5)) (vec (-3) 0 5) (ratio 5 4)))),
+   ("a ring cut open by a bar thicker than its tube", written (ring \ Solid.cylinder (vec 0 0 0) (vec 9 0 0) (ratio 5 4))),
    ("a ring less a bar", written (ring \ bar (-5) (ratio 1 2))),
    ("a ring in common with a bar", written (ring ∩ bar (-5) (ratio 1 2))),
    ("a patch of a ring with a hole in it", written (ring ∩ drill 0))]
