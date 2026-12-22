@@ -729,7 +729,7 @@ def curvesOf (_tab : List Surf) (_rule : Rule) (a b : Surf × List Place) :
     | .error _ =>
     match places.mapM (·.box) with
     | some (box :: rest) =>
-      let arcs := traced a.1 b.1 (rest.foldl Box.join box)
+      let arcs ← traced a.1 b.1 (rest.foldl Box.join box)
       return ((arcs.filter fun g => (box :: rest).any fun b => (b.meet g.box).isSome).map fun g => (.traced g, [], places), true)
     | _ => throwThe Refusal ((why.reworded (s!"{a.1.told} and {b.1.told}: {·}")).about [.surf a.1, .surf b.1])
 

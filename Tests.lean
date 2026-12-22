@@ -1408,7 +1408,7 @@ the tube. Each point is compared with the curve's two roots at a rational angle 
 def tubedNearTraced (t : Surf) : Bool :=
   match Surf.tubed tubeSurf t with
   | .ok a =>
-    let knots := (traced tubeSurf t a.box).flatMap fun g => g.knots.map (·.1)
+    let knots := ((traced tubeSurf t a.box).toOption.getD []).flatMap fun g => g.knots.map (·.1)
     !knots.isEmpty && knots.all fun p =>
       -- The angle round the tube: its cosine is `(ρ - 4)`, with `ρ` the distance from the axis, and its sine is `z`.
       let x := Iv.sqrtHi (Iv.ofSurd (p.x * p.x + p.y * p.y)).hi - 4
@@ -1695,6 +1695,9 @@ def reasons : List (String × Res Solid × String) :=
      "a block whose corners are in the other order along z, from 5 down to 2"),
    ("a block less one with its corners in the other order", .ok (b 0 0 0 4 4 4 \ b 3 3 3 1 1 1),
      "a block whose corners are in the other order along x, from 3 down to 1"),
+   -- Where they cross, one of the points along the crossing is on no fibre of the cone.
+   ("a cone and an elliptic cylinder that cross in a curve lost on the way",
+     .ok (frustum (vec 0 0 (-3)) (vec 1 1 3) 1 2 ∪ ellipticCylinder 1 2 (-1) 1), "is lost on the way along it"),
    ("a lemon whose disc does not reach its axis", .ok (ring (at_ 0 0 0) (at_ 0 0 1) (-2) 1), s!"-2 and 1) {numbers}"),
    ("a quadric of no points", .ok (quadric (-1) 0 0 0 1), s!"a quadric {numbers}"),
    ("a quadric of only its axis", .ok (quadric 0 0 0 0 1), s!"a quadric {numbers}"),
