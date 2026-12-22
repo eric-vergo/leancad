@@ -247,14 +247,15 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   and for their weighted forms. On each span the integral is that of its power series up to the next even term
   (`span_integral`, by **Taylor's theorem**), and the kernel's series are those of the function (`Series.mul_spec`,
   `div_spec`, `sqrt_spec`). It holds at any precision and however near 1 a weight's `k` is. Where the integrand's peak
-  is too narrow for as many halvings as there are bits to reach (`Swing.reaches`), the enclosure is wide, so it decides
-  nothing, and what rests on it is refused.
+  is too narrow for as many halvings as there are bits to reach (`Swing.reaches`), the enclosure is wide, and
+  what it does not decide is refused.
 * `Surd.fits_iff`, `Surf.fits_iff`, `Swing.fits_iff`, `Val.fits_iff`: the kernel's tests of whether a number, a surface,
   an integral or a measure is well formed, as a number with the root of a number below zero is not, are right. The
   theorems about them ask for this. `Solid.fit_of_report`: a recipe that the kernel reports on is well formed, and so
   are the volume and the area reported, as it tests all three.
-* `Face.overWhole_spec`: the area of a face on a ball or a torus, first known only up to a multiple of the whole surface's
-  area, is reduced to a part of the whole by the right multiple, or the kernel refuses.
+* `Face.overWhole_spec`: where the kernel reduces an area by a multiple of a whole ball's or torus's area, the result is
+  the area less that multiple, and lies from zero to below the whole. That the area it starts from is that of the face
+  up to a multiple of the whole is argued, not proved.
 * `rootSum_spec`: the closed form for the area of a spheroid, paraboloid or hyperboloid equals the integral
   $\int \sqrt{a h^2 + b h + c}\,dh$. `ringTo_spec` proves the same for the area of a torus and part of its volume.
   That these areas are given by those integrals is not proved.
@@ -767,11 +768,14 @@ the sentence alone, so a refusal caught that way and thrown again is `unclassifi
 The kernel refuses:
 
 * A number whose enclosure is not tight enough for the digits it is written with: 17 places in a STEP file and 20 in a
-  report. Reports are recomputed at higher precision first, except where that cannot help because an elliptic integral
-  in them has too narrow a peak.
-* A face on a ball whose centre is so near the wall of a cylinder, and not on it, that the enclosures do not tell how
-  much of the ball the face covers. For a ball of radius 1 and a cylinder of radius 2, this is where the centre is less
-  than about 10⁻³⁰ from the wall. The refusal is `undecided`.
+  report. Reports are recomputed at higher precision first, but not where an elliptic integral in them has a peak too
+  narrow for the first precision to reach: that would often help, but takes many minutes.
+* A face on a ball whose centre is so near the wall of a cylinder or a cone, and not on it, that the first enclosures do
+  not tell how much of the ball the face covers. For a ball of radius 1 and a cylinder of radius 2, this is where the
+  centre is less than about 2·10⁻³⁰ from the wall; for a cone the distance can be somewhat larger. This is a limit on
+  time, not on what the method can do: down to about 10⁻⁴⁴ more bits give the right volume, after a quarter of an hour
+  or more, and the kernel refuses instead. From about 10⁻²⁰ down to the limit it does answer, but takes minutes. The
+  refusal is `undecided`.
 * A recipe or a measure with a number that is not well formed, such as `√(-1)` written by hand.
 * The square root of a negative number.
 * Some tangent contacts so close that the kernel cannot determine on which side of each surface a point lies, such as a

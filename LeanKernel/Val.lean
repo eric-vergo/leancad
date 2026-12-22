@@ -109,8 +109,9 @@ face that has shrunk almost to a point, is distinguished from zero only with mor
 zero, it does not decide the sign of `a`: `sign?` tells a zero apart from that.
 
 Where an integral has a peak that `Iv.bits` halvings do not reach, the enclosure is wide for that reason, not because `a`
-is almost zero. Reaching it takes a round of halving for each bit of how narrow it is, and we do not try: the enclosure
-holds `a` as it is, and what rests on it is refused. -/
+is almost zero. More bits do reach a peak that is not much narrower, but only after many minutes, so we do not try. This
+is a limit on time. The wide enclosure holds `a` all the same, so the limit makes no answer wrong; it can only leave a
+question undecided, and the kernel then refuses. -/
 def enclose (a : Val) : Iv :=
   let x := a.encloseTo Iv.bits
   if a.terms.isEmpty || !x.hasZero || !a.reaches Iv.bits then x else
@@ -120,8 +121,9 @@ def enclose (a : Val) : Iv :=
 
 /-- `a.decimal? n` is `a` as a decimal with `n` places, within one unit in the last. Where the current bits don't
 determine the places, we use more bits, since a decimal place is less than four bits. It is `none` where eight times as
-many still don't determine them, where an integral has a peak too narrow for `enclose` to reach, and where `a` is not
-well formed (`fits`), since the enclosure of such a measure need not hold it. -/
+many still don't determine them, where an integral has a peak that `Iv.bits` halvings do not reach, since more bits would
+take too long there (`enclose`), and where `a` is not well formed (`fits`), since the enclosure of such a measure need not
+hold it. -/
 def decimal? (a : Val) (n : Nat) : Option String :=
   if !a.fits then none else
   (a.enclose.decimal? n).orElse fun _ =>
