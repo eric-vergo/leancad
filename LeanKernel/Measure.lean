@@ -69,6 +69,10 @@ def ways (c : Coedge) : Option (P3 × P3) :=
     let p := c.edge.curve.way a; let q := c.edge.curve.way b
     if c.fwd then (p, q) else (-q, -p)
 
+/-- How the coedge `c` curves at its start, or at its end (`Curve.bend`). -/
+def bend (c : Coedge) (start : Bool) : Option P3 :=
+  c.edge.ends.bind fun (a, b) => c.edge.curve.bend (if c.fwd = start then a else b)
+
 /-- The angle that the arc `c` sweeps about its circle's axis. -/
 def sweep (c : Coedge) : Val :=
   let v := match c.edge.ends with
@@ -213,19 +217,18 @@ def onward (n : P3) (last : Coedge) (outs : List Coedge) : Res (Option Coedge) :
     -- Seen along `n`. The directions are across it but at a point with no normal.
     let flat := fun (d : P3) => let k := d.dot n; if k.isZero then d else d - n.smul (k / n.dot n)
     let i := flat i
-    let bend := fun (c : Coedge) (start : Bool) => c.edge.ends.bind fun (a, b) => c.edge.curve.bend (if c.fwd = start then a else b)
     -- Whether, of two edges leaving along `o`, one curves more to the right than the other.
     let right := fun (o : P3) (x y : Option P3) => (match x, y with | some x, some y => ((x - y).dot (o.cross n)).sign | _, _ => 0 : Int)
-    let turn := fun (c : Coedge) => (flat ((c.ways.map (·.1)).getD (vec 0 0 0)), bend c true)
+    let turn := fun (c : Coedge) => (flat ((c.ways.map (·.1)).getD (vec 0 0 0)), c.bend true)
     -- Whether `x` comes before `y`, ordering angles from just above zero up to a full turn.
     let before := fun ((x, u) : P3 × Option P3) ((y, v) : P3 × Option P3) => do
       -- These are the cosine and the sine. The sine is scaled by the length of `n`, which does not change the order.
       let (c, s) := ((-i).dot x, (x.cross (-i)).dot n); let (c', s') := ((-i).dot y, (y.cross (-i)).dot n)
       let part := fun (o : P3) (w : Option P3) (c s : Surd) =>
-        if s.sign > 0 then 1 else if s.sign < 0 then 3 else if c.sign < 0 then 2 else if right o w (bend last false) > 0 then 0 else 4
+        if s.sign > 0 then 1 else if s.sign < 0 then 3 else if c.sign < 0 then 2 else if right o w (last.bend false) > 0 then 0 else 4
       let unknown := fun (l : List (Option P3)) => l.any (·.isNone)
       -- An edge that leaves back along the one that arrived is first or last, by which of the two curves more to the right.
-      if [(u, c, s), (v, c', s')].any fun (w, c, s) => s.isZero && c.sign > 0 && unknown [w, bend last false] then
+      if [(u, c, s), (v, c', s')].any fun (w, c, s) => s.isZero && c.sign > 0 && unknown [w, last.bend false] then
         refuse .unsupported "a cusp between edges whose curvature is not known"
       let p : Nat := part x u c s; let q := part y v c' s'
       if p ≠ q then return decide (p < q)
@@ -1519,7 +1522,13 @@ def measure (f : Face) : Res Part := do
           let len ← rootOf "a corner on a ball" (i.dot i * o.dot o)
           let s := (i.cross o).dot (p - c) |>.sign
           let turn := Val.acos (i.dot o / len)
-          if s = 0 && (i.dot o).sign < 0 then refuse .unsupported "a cusp on a ball" [.surf f.surf]
+          -- At a cusp the loop turns by half a turn, towards the side of `e` on which the next edge leaves.
+          let s ← if s ≠ 0 || (i.dot o).sign ≥ 0 then pure s else match e.bend false, next.bend true with
+            | some b, some b' =>
+              let s := (((p - c).cross i).dot (b' - b)).sign
+              if s = 0 then refuse .unsupported "a slit in a ball's face" [.surf f.surf]
+              pure s
+            | _, _ => refuse .unsupported "a cusp on a ball between edges whose curvature is not known" [.surf f.surf]
           return signed (f.out = (s ≥ 0)) (r2 * turn)
         -- A circle all round is a loop of its own, and has no corner.
         | _, _, _ => return 0

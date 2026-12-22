@@ -3205,6 +3205,69 @@ def fileRow (name : String) (s : Res Solid) (kind : Brep → Bool) : Except Stri
     | .error _ => let (volume, error) := counted s; [s!"{volume}±{error}", "-", "-"]
   return (text, "\t".intercalate (name :: found))
 
+/-- Balls cut by circles that touch each other, where a loop has a cusp: it turns by half a turn, to the left at a sharp point of
+the face and to the right where the face goes round one. Each comes with its volume, its area where that is worked out, both by
+hand, and its faces, but for the flat one that a bore touches along a line. A cap of height `h` has volume `π h² (3 r - h) / 3`
+and area `2 π r h`. -/
+def ballCusps : List (String × Solid × Val × Option Val × List (String × Int)) :=
+  let r := Surd.sqrtRat 2
+  let n := fun (x : Rat) => Val.ofSurd (Surd.ofRat x)
+  let v := fun (x y : Surd) => Val.ofSurd x + Val.ofSurd y * Val.pi
+  let o := vec 0 0 0
+  let half := fun (x y z d : Int) => halfSpace (at_ x y z) (Surd.ofRat d)
+  let (cube, round, five) := (b (-1) (-1) (-1) 1 1 1, ball o r, ball o 5)
+  let bar := fun (a : P3) => Solid.cylinder (a.smul (-9)) (a.smul 9)
+  let (x, y, z) := (vec 1 0 0, vec 0 1 0, vec 0 0 1)
+  let two := five ∩ half 0 0 1 3 ∩ half 1 0 0 4
+  let cut := 10 - Surd.ofRat (16 / 3) * r
+  let side := 12 * r - 16
+  let slant := Surd.sqrtRat (3 / 4)
+  [("a ball and a cube that its edges touch, in common", cube ∩ round, v 0 cut, some (v 0 (side + 6)), [("sphere", 8), ("plane", 6)]),
+   ("the same in the other order", round ∩ cube, v 0 cut, some (v 0 (side + 6)), [("sphere", 8), ("plane", 6)]),
+   ("a ball less that cube", round \ cube, v 0 (Surd.ofRat (8 / 3) * r - cut), none, [("sphere", 6), ("plane", 6)]),
+   ("a cube less that ball", cube \ round, v 8 (-cut), some (v 24 (side - 6)), [("sphere", 8), ("plane", 24)]),
+   -- Of the small cube's faces, the three through the ball's centre are squares within it, and each of the others holds a quarter
+   -- of a disc.
+   ("an eighth of the ball in that cube", round ∩ b 0 0 0 1 1 1, v 0 (cut / 8), some (v 3 ((side + 6) / 8)), [("sphere", 1), ("plane", 6)]),
+   ("a ball less that eighth", round \ b 0 0 0 1 1 1, v 0 (Surd.ofRat (8 / 3) * r - cut / 8), some (v 3 (8 - side / 8 + Surd.ofRat (3 / 4))),
+     [("sphere", 1), ("plane", 6)]),
+   ("a block less that eighth", b (-2) (-2) (-2) 2 2 2 \ (round ∩ b 0 0 0 1 1 1), v 64 (-(cut / 8)), some (v 99 ((side + 6) / 8)),
+     [("sphere", 1), ("plane", 12)]),
+   ("a ball less four caps in a ring", two ∩ half 0 0 (-1) 3 ∩ half (-1) 0 0 4, n (368 / 3) * Val.pi, some (n 90 * Val.pi),
+     [("sphere", 2), ("plane", 4)]),
+   ("a ball less two caps that touch, halved through the place", two ∩ half 0 (-1) 0 0, n (217 / 3) * Val.pi, some (n 60 * Val.pi + n 24),
+     [("sphere", 1), ("plane", 3)]),
+   ("a ball in a square tube that touches it with its edges", round ∩ b (-1) (-1) (-9) 1 1 9, v 0 ((20 - 8 * r) / 3), some (v 0 (8 * r - 4)),
+     [("sphere", 2), ("plane", 4)]),
+   ("a ball in a tube with three sides, their rims touching", ball o 1 ∩ halfSpace x (ratio 1 2) ∩ halfSpace (vec (ratio (-1) 2) slant 0) (ratio 1 2) ∩
+     halfSpace (vec (ratio (-1) 2) (-slant) 0) (ratio 1 2), n (17 / 24) * Val.pi, some (n (13 / 4) * Val.pi), [("sphere", 2), ("plane", 3)]),
+   ("a ball bored through, and cut where the bore's rims are touched", (five \ bar z 3) ∩ half 1 0 0 3, n 68 * Val.pi, some (n 124 * Val.pi),
+     [("sphere", 1), ("cylinder", 1)]),
+   ("a ball bored two ways, the rims touching", (round \ bar z 1) \ bar y 1, v (Surd.ofRat (16 / 3)) ((8 - 8 * r) / 3), some (v (-16) (8 * r)),
+     [("sphere", 2), ("cylinder", 8)]),
+   ("a ball bored three ways, the rims touching", ((round \ bar z 1) \ bar y 1) \ bar x 1, v (8 * r) ((12 - 16 * r) / 3), none,
+     [("sphere", 8), ("cylinder", 24)])]
+
+/-- The solids of `ballCusps`, two whose volume was not worked out, and a loop along an arc and back, which turns neither way. -/
+def ballCuspChecks : List (String × Bool) :=
+  let faces := fun (r : Report) (l : List (String × Int)) => l.all fun (k, n) => r.faces.lookup k == some n
+  let five := ball (vec 0 0 0) 5 ∩ halfSpace (vec 0 0 1) 3 ∩ halfSpace (vec 1 0 0) 4
+  let more : List (String × Solid × List (String × Int)) := [
+    ("a ball less two caps that touch, cut beside the place", five ∩ halfSpace (vec 0 (-1) 0) 1, [("sphere", 2), ("plane", 3)]),
+    ("a ball's zone less a bar as wide through its middle",
+      (ball (vec 0 0 0) 3 ∩ b (-9) (-9) (-1) 9 9 1) \ Solid.cylinder (vec (-9) 0 0) (vec 9 0 0) 1, [("sphere", 2), ("cylinder", 2), ("plane", 4)])]
+  ballCusps.map (fun (name, s, volume, area, l) => (name, s.report.toOption.any fun t => t.exactness == .exact && (t.volume - volume).isZero &&
+    area.all (fun a => t.area.any fun x => (x - a).isZero) && faces t l)) ++
+  more.map (fun (name, s, l) => (name, s.report.toOption.any fun t => t.exactness == .exact && faces t l)) ++
+  [("a slit in a ball", match slit with
+    | .error why => why.kind == .unsupported && (why.why.splitOn "slit").length > 1
+    | .ok _ => false)]
+where
+  slit : Res Face.Part :=
+    let g := Curve.circle (vec 0 0 0) (vec 0 0 1) (vec 1 0 0) (vec 0 1 0) 1
+    let e : Edge := { curve := g, ends := some (.turn 1 0, .turn 0 1), uses := [] }
+    Face.measure ⟨.sphere (vec 0 0 0) 1, true, [[⟨e, true⟩, ⟨e, false⟩]]⟩
+
 /-! ### Quadrics closed at both ends of their axis -/
 
 /-- Parts of the ball of radius 2, from the part `o lo hi` of it between two heights. -/
@@ -3672,7 +3735,7 @@ def main (args : List String) : IO UInt32 := do
     if !ok then
       failed := failed + 1
       say s!"FAILED a cone given by its foot, {name}"
-  for (name, ok) in partFileChecks.map (fun (name, ok) => (s!"the STEP file of {name}", ok)) ++ cuspChecks ++ closedChecks do
+  for (name, ok) in partFileChecks.map (fun (name, ok) => (s!"the STEP file of {name}", ok)) ++ cuspChecks ++ ballCuspChecks ++ closedChecks do
     if !ok then
       failed := failed + 1
       say s!"FAILED {name}"
