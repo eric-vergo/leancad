@@ -3036,6 +3036,10 @@ def rimChecks : List (String × Bool) :=
   let pi := fun (x : Rat) => Val.ofSurd (Surd.ofRat x) * Val.pi
   let o : P3 := vec 0 0 0
   let wedge := fun (m n : P3) => halfSpace m 0 ∩ halfSpace n 0 ∩ block (vec (-5) (-5) 0) (vec 5 5 (ratio 3 2))
+  let holed := fun (r : Surd) => ellipticCylinder 2 1 0 1 \ Solid.cylinder (vec (2 - r) 0 0) (vec (2 - r) 0 1) r
+  let alike := fun (s : Res Solid) => match s.bind (·.step "alike") with
+    | .error e => (e.why.splitOn "touch and bend alike").length == 2
+    | .ok _ => false
   let placed := fun (a b : Curve.At) => Brep.inside ⟨.circle o (vec 0 0 1) (vec 1 0 0) (vec 0 1 0) 1, some (a, b), [], none⟩
   let right := fun (s : Res Solid) (volume area : Rat) => (s.bind report).toOption.any fun r => r.exactness == .exact &&
     (r.volume - pi volume).isZero && r.area.any fun a => (a - pi area).isZero
@@ -3048,6 +3052,9 @@ def rimChecks : List (String × Bool) :=
      "a corner at the centre of a torus whose tube touches itself there"),
    ("the file of an ellipsoid without two caps that touch", ((prim [(.egg o (vec 10 0 0) (vec 0 5 0) (vec 0 0 5), false)] none ∩
        halfSpace (vec 0 0 1) 3 ∩ halfSpace (vec 1 0 0) 8).step "touching").toOption.isNone),
+   ("the file of an oval with a hole that bends as its end does", alike (.ok (holed (ratio 1 2)))),
+   ("the same, a quarter turn", alike ((holed (ratio 1 2)).placed o (vec 0 1 0) (vec (-1) 0 0) (vec 0 0 1))),
+   ("the file of an oval with a smaller hole that touches its end", ((holed (ratio 1 4)).step "touching").toOption.isSome),
    ("within a closed edge", placed (.turn 1 0) (.turn 1 0) [.turn 0 (-1), .turn 1 0, .turn 0 1] == [.turn 0 1, .turn 0 (-1)]),
    ("within an arc", placed (.turn 1 0) (.turn (-1) 0) [.turn 0 (-1), .turn (-1) 0, .turn 0 1] == [.turn 0 1]),
    ("within a root's arc", placed (.on 1 0 true none) (.on 1 0 true none) [.on 0 1 false none, .on 0 1 true none] == [.on 0 1 true none])]
@@ -3167,7 +3174,8 @@ def filesRefused : List String :=
   allBut "double-cone" ["whole", "cap", "quarter-cap", "slab", "quarter-slab"] ++ allBut "wall" ["whole", "cap", "slab"] ++
   allBut "husk" ["whole"] ++ allBut "plate" ["whole"] ++ allBut "bevelled-drum" ["whole", "cap", "slab"] ++
   allBut "rounded-drum" ["whole", "cap", "slab"] ++ allBut "turned-ellipse" ["cap"] ++
-  allBut "turned-circle-across-its-axis" ["cap", "slab"] ++ allBut "turned-parabola" ["whole", "cap", "slab"] ++ allBut "dome" ["whole"]
+  allBut "turned-circle-across-its-axis" ["cap", "slab"] ++ allBut "turned-parabola" ["whole", "cap", "slab"] ++ allBut "dome" ["whole"] ++
+  ["pinched-10-1"]
 
 /-- Each solid of `fileSolids` in a mirror, with one of the cuts that are written: the first of those listed here. The axes that a
 surface is given by are a left-handed frame there. -/
