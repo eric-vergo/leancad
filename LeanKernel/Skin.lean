@@ -52,7 +52,9 @@ def dot2' (a b : P2) : Surd := a.1 * b.1 + a.2 * b.2
 
 /-- `flatLoop n l ends reach` is the solid over the planar loop `l`, built from convex parts and the segments of its
 arcs, added or subtracted. Here `n` is the plane's normal, about which the loop runs counter-clockwise, and `ends` are
-the planes the solid lies between. -/
+the planes the solid lies between. Where a side of the loop runs through the segment of an arc, or the convex parts do
+not make up the polygon of the loop's corners, it is every point in an odd number of the segments and of the triangles
+from one corner to each side, as `within` takes an outline then. -/
 def flatLoop (n : P3) (l : List Coedge) (ends : List (Surf × Bool)) (reach : P3) : Res Solid := do
   let box := fun (b : Box) => some (b.join (b.ivs |> fun v => ⟨((v.x + Iv.ofSurd reach.x).lo, (v.y + Iv.ofSurd reach.y).lo, (v.z + Iv.ofSurd reach.z).lo),
     ((v.x + Iv.ofSurd reach.x).hi, (v.y + Iv.ofSurd reach.y).hi, (v.z + Iv.ofSurd reach.z).hi)⟩))
@@ -99,9 +101,27 @@ def flatLoop (n : P3) (l : List Coedge) (ends : List (Surf × Bool)) (reach : P3
     let corners := points.map flat
     let corners := if (sides corners).all fun (a, b) => corners.all fun c => left a b c = 0 then [] else corners
     let parts := convexParts corners.length corners (if viaHubs then hubs.filterMap fun c => c.map flat else [])
-    if corners.length ≥ 3 && parts.isEmpty then refuse .unsupported "an outline that is in no convex parts"
+    let parts := parts.filter fun part => (twiceArea part).sign > 0
+    let whole := corners.length < 3 || cutWhole corners parts
+    if viaHubs && !whole then refuse .unsupported "a face whose outline is not cut into convex parts that make it up"
+    -- Whether a side is clear of the segment of an arc about `c` to the left of its chord from `a` to `b`, as
+    -- `Cap.clear` has it.
+    let clear := fun (c : P3) (r2 : Surd) (a b : P3) ((p, q) : P3 × P3) =>
+      let turn := fun (p : P3) => (((b - a).cross (p - a)).dot n).sign
+      let at_ := fun (p : P3) => (p - c).dot (p - c) - r2
+      let (f, g) := (at_ p, at_ q)
+      let m := (q - p).dot (q - p)
+      let k := g - f - m
+      turn p ≤ 0 && turn q ≤ 0 && (turn p < 0 || turn q < 0) ||
+        f.sign ≥ 0 && g.sign ≥ 0 && (k.sign ≥ 0 || (k + 2 * m).sign ≤ 0 || (4 * m * f - k * k).sign ≥ 0)
+    let chords := l.filterMap fun e => e.ends
+    let apart := l.zipIdx.all fun (e, i) => match e.edge.curve, e.ends with
+      | .circle c _ _ _ r2, some (a, b) =>
+        let (a, b) := if decide (e.fwd = runs e n) then (b, a) else (a, b)
+        chords.zipIdx.all fun (side, j) => i == j || clear c r2 a b side
+      | _, _ => true
     let wall := fun (a b : P3) => let m := (b - a).cross n; (Surf.plane m (m.dot a), false)
-    let flats := parts.map fun part =>
+    let over := fun (part : List P2) =>
       let part := part.map back
       prim ((sides part).map (fun (a, b) => wall a b) ++ ends) ((joinBoxes (part.map Box.point)).bind box)
     let arcs ← l.filterMapM fun e => do
@@ -124,7 +144,14 @@ def flatLoop (n : P3) (l : List Coedge) (ends : List (Surf × Bool)) (reach : P3
       | _, _ => refuse .unsupported "a flat face with an edge that is no line or circle"
     let added := (arcs.filter (·.1)).map (·.2)
     let cut := (arcs.filter (!·.1)).map (·.2)
-    match flats ++ added with
+    if !viaHubs && !(whole && apart) then
+      let fan := match points.map flat with
+        | hub :: rest => (rest.zip (rest.drop 1)).filterMap fun (a, b) =>
+          if left hub a b = 0 then none else some (ccw [hub, a, b])
+        | [] => []
+      let l := fan.map over ++ arcs.map (·.2)
+      return odd l.length l
+    match parts.map over ++ added with
     | [] => refuse .invalid "an outline of nothing"
     | all => return cuts (unions all) cut
 
