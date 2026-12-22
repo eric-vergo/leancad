@@ -3169,6 +3169,15 @@ def filesRefused : List String :=
   allBut "rounded-drum" ["whole", "cap", "slab"] ++ allBut "turned-ellipse" ["cap"] ++
   allBut "turned-circle-across-its-axis" ["cap", "slab"] ++ allBut "turned-parabola" ["whole", "cap", "slab"] ++ allBut "dome" ["whole"]
 
+/-- Each solid of `fileSolids` in a mirror, with one of the cuts that are written: the first of those listed here. The axes that a
+surface is given by are a left-handed frame there. -/
+def fileMirrors : List (String × Res Solid) :=
+  fileSolids.filterMap fun f => do
+    let cut ← ["less-quarter-cap", "quarter-cap", "cap", "whole"].find? fun cut => !filesRefused.contains s!"kind-{f.name}-{cut}"
+    let change ← fileCuts.lookup cut
+    return (s!"mirror-{f.name}-{cut}",
+      (f.solid.bind change).bind (·.placed (vec 0 0 0) (vec (-1) 0 0) (vec 0 1 0) (vec 0 0 1)))
+
 /-- The volume of a recipe by counting, for one that the kernel does not measure and that is within 9 of the origin along each axis:
 how many of 13859 points spread evenly over a box around it lie in it. The second number is how far that may be off, for which we take
 a hundredth of the box. The points are in no rows along the axes, where a flat face could pass between two rows. The box is found from
@@ -3928,6 +3937,7 @@ def main (args : List String) : IO UInt32 := do
       fileRow s!"kind-{f.name}-{cut}" (f.solid.bind change) fun b => cut != "whole" || b.surfs.any (·.kind == f.kind))) ++
     (fileCurves.map fun (kind, name, s) => (s!"curve-{name}", Task.spawn fun _ =>
       fileRow s!"curve-{name}" s fun b => b.edges.any (curveKind ·.curve == kind))) ++
+    (fileMirrors.map fun (name, s) => (name, Task.spawn fun _ => fileRow name s fun _ => true)) ++
     pinchedSolids.zipIdx.flatMap fun (p, i) => p.orders.zipIdx.map fun (s, k) => (s!"pinched-{i + 1}-{k + 1}", Task.spawn fun _ =>
       fileRow s!"pinched-{i + 1}-{k + 1}" (.ok s) fun _ => true)
   let mut table : List String := []
@@ -3944,7 +3954,7 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED {name}: written, and listed as refused"
   IO.FS.writeFile s!"{dir}/expected.tsv" (String.join (table.reverse.map (· ++ "\n")))
-  say s!"{table.length} STEP files over {fileSolids.length} solids, {fileCuts.length} cuts of each, and {fileCurves.length} solids for the kinds of curve; {filesRefused.length} refused{← took}"
+  say s!"{table.length} STEP files over {fileSolids.length} solids, {fileCuts.length} cuts of each, {fileMirrors.length} in a mirror, and {fileCurves.length} solids for the kinds of curve; {filesRefused.length} refused{← took}"
   for (name, s, want) in cavityExports do
     match s.step name with
     | .error e =>

@@ -637,7 +637,8 @@ private def turnTo (d : F3) : List (Rat × Rat × Rat) :=
    (2 * (x * z + w * y) / n, 2 * (y * z - w * x) / n, (w * w - x * x - y * y + z * z) / n)]
 
 /-- The part of an ellipsoid that the face `f` is on, where the ellipsoid has the centre `o` and the three semi-axes `axes`, which
-are perpendicular to each other and in floats `near`.
+are perpendicular to each other, in a right-handed order, and in floats `near`. In a left-handed one the loops would turn the
+other way as seen from outside, and the point below would be taken on the face.
 
 It is the image of a unit sphere, which is projected from one of its points onto the plane through its centre. The other way
 round this is a quotient of polynomials of degree two, with neither a seam nor a pole, and it leaves out that one point alone. So
@@ -681,7 +682,9 @@ whether it is written facing inward. The other quadrics are written by `surface`
 private def rounded? (f : Face) : W (Option (Nat × Bool)) := do
   if let .egg c u v w := f.surf then
     if f.loops.isEmpty then return none
-    return some (← spheroid f c (P3.float u, P3.float v, P3.float w) [ivs u, ivs v, ivs w], ((u.cross v).dot w).sign > 0)
+    -- `spheroid` takes a right-handed frame. The axes of an ellipsoid may be given as a left-handed one, as in a mirror.
+    let w := if ((u.cross v).dot w).sign < 0 then -w else w
+    return some (← spheroid f c (P3.float u, P3.float v, P3.float w) [ivs u, ivs v, ivs w], true)
   let .quad c a p q s := f.surf | return none
   if s.isZero then return some (← bowl f c a p q, q.sign > 0)
   let m := p - q * q / (4 * s)
