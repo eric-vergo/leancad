@@ -4439,7 +4439,7 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED {name}: {why}"
   let rims := rimPairs.map fun (name, s, want) => (name, Task.spawn fun _ => match s.report with
-    | .ok r => some (if r.exactness != .exact then some s!"marked {r.exactness}"
+    | .ok r => some (if r.exactness != Exactness.exact then some s!"marked {r.exactness}"
         else if (r.volume - want).isZero then none else some s!"a volume of {r.volume}, not {want}")
     | .error _ => none)
   let measuredRims := (rims.filter (·.2.get.isSome)).length
