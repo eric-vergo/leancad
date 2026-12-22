@@ -818,6 +818,8 @@ The kernel refuses:
   such a surface as `unsupported` unless it can exclude it from the boundary in each region where it can matter.
 * A block whose corners are in the other order along an axis: `block lo hi` takes the corner with the least coordinates
   first. The refusal is `invalid`, names the axis and is about the two corners.
+* An outline drawn up (`extrude`, `extrudePath`), an elliptic cylinder or a quadric whose upper height is below its
+  lower one. The refusal is `invalid` and about the two heights.
 * A round by `rounded` across a face with no room for its ball, where that face is curved or has a gap in it, where one
   of its two edges starts or stops without the other, or along an ellipse. The refusal is `unsupported`. Across a flat
   face the ball rolls from the face on one side to the face on the other, and nothing past the narrow face changes.

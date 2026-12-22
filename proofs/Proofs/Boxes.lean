@@ -419,6 +419,7 @@ theorem ellipticCylinder_fit {a b lo hi : Surd} (ha : a.Fit) (hb : b.Fit) (hl : 
   unfold ellipticCylinder
   split_ifs
   · trivial
+  · trivial
   simp only [Fit, List.forall_mem_cons]
   exact ⟨⟨⟨z, z, z⟩, ⟨ha, z, z⟩, ⟨z, hb, z⟩⟩, ⟨⟨z, z, fit_one⟩, hh⟩,
     ⟨⟨z, z, (Surd.neg_fit fit_one).1⟩, (Surd.neg_fit hl).1⟩, by simp⟩
@@ -441,6 +442,7 @@ theorem ellipticCylinder_boxed {a b lo hi : Surd} (ha : a.Fit) (hb : b.Fit) (hl 
   have o1 : (1 : Surd).val = 1 := Surd.val_one
   unfold ellipticCylinder
   split_ifs with h
+  · trivial
   · trivial
   simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at h
   have a0 : a.val ≠ 0 := fun e => by simpa [(Surd.isZero_spec ha).2 e] using h.1.1
@@ -772,6 +774,7 @@ theorem extrude_boxed {outline : List P2} {lo hi : Surd} (fit : ∀ p ∈ outlin
   have o : (1 : Surd).Fit := Surd.fit_ofRat 1
   unfold extrude
   split_ifs
+  · trivial
   · trivial
   · trivial
   dsimp only
