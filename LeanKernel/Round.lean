@@ -176,14 +176,12 @@ def past (solid : Solid) : Nat → List Rounding → Res (List Rounding)
 
 /-- `c.run t x y d tags named far` is what a fillet between `x` and `y` of the cross-section, outside the disc `d`,
 removes or fills around the end `t` of its edge, extended `far` to both sides. Its face carries the tags `tags`, as
-`Corner.apply` gives them. -/
+`Corner.piece` gives them. -/
 def Corner.run (c : Corner) (t : Stop) (x y : P2) (d : Surf) (tags : List String) (named : List (Surf × List String))
     (far : Surd) : Res Solid := do
-  let ends := some ((⟨t.at_ - t.on.smul far, -t.on, [], [], some []⟩ : Stop), (⟨t.at_ + t.on.smul far, t.on, [], [], some []⟩ : Stop))
-  match ← Corner.apply { c with convex := false, ends := ends } (unions []) x y (some d) (tags := tags) (named := named) with
-  -- We take the piece on its own, without what it was added to.
-  | .union _ piece => return piece
-  | s => return s
+  let stop := fun (p on : P3) => ({ at_ := p, on, faces := [], beside := [] } : Stop)
+  let ends := some (stop (t.at_ - t.on.smul far) (-t.on), stop (t.at_ + t.on.smul far) t.on)
+  return (← Corner.piece { c with ends } (unions [], ⟨[], [], [], .exact⟩) x y (some d) (tags := tags) (named := named)).getD (unions [])
 
 /-- One end of a filleted straight edge between planar faces. -/
 structure Tip where
@@ -221,15 +219,16 @@ def rounded (s : Solid) (radius : P3 → Option Surd) : Res Solid := do
     let c := a.edge
     let (o, x, y) ← touching c.at_ c.first c.second a.r c.convex
     let d ← c.disc o a.r
-    -- We take what it removes or fills on its own, without what it was added to.
-    let piece := match ← Corner.apply { c with convex := false } (unions []) x y (some d) (tags := c.tagsIn brep named) (named := named) with
-      | .union _ piece => some (nearer a.near piece)
-      | _ => none
+    let piece ← c.piece (s, brep) x y (some d) (tags := c.tagsIn brep named) (named := named) (near := a.near)
+    let piece := piece.map (nearer a.near)
     return (a, x, y, d, piece)
   let put := fun (k : Bool) (s x : Solid) => if k then s \ x else s ∪ x
   let placed := fun (s : Solid) (a : Rounding) (piece : Option Solid) => (piece.map (put a.edge.convex s)).getD s
   -- Each round is tested on the solid with that round alone, since another may take the same place or cut further.
-  for (a, x, y, _, piece) in l do a.edge.fits s (placed s a piece) x y
+  for (a, x, y, _, piece) in l do
+    let c := a.edge
+    c.fits s (placed s a piece) x y
+    c.beds brep true [⟨c.uses.1, c.first, a.from_.1, x, x, false, false⟩, ⟨c.uses.2, c.second, a.from_.2, y, y, false, false⟩]
   let s := l.foldl (init := s) fun s (a, _, _, _, piece) => placed s a piece
   let most := fun (a b : Surd) => if (a - b).sign > 0 then a else b
   let tips : List Tip := l.flatMap fun (a, x, y, d, _) =>

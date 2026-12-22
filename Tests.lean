@@ -1365,6 +1365,20 @@ def leaningWall (k : Nat) : Solid :=
 /-- A wall's foot at the origin, on a ledge 1 wide and 1 above the next floor. -/
 def lowLedge : Solid := extrude [(-9, -12), (9, -12), (9, -1), (1, -1), (1, 0), (0, 0), (0, 2), (-1, ratio 5 2), (-9, ratio 5 2)] 0 1
 
+/-- A hollow 10 deep with a lip 1 high along one side, over the floor that the lip stands on: the edge at (10, 6) over the lip, and a
+part that holds what stands on the hollow's far side in the way of a round there. -/
+def lipped : Solid := block (vec (-5) (-5) 0) (vec 25 11 10) \ (block (vec 0 0 (-1)) (vec 20 5 11) ∪ block (vec 0 5 (-1)) (vec 10 6 11))
+def lipFloor : Solid := block (vec 0 (-1) 0) (vec 20 5 10)
+/-- A block of side 10 with a groove 5 deep, `w` wide from x = 4 on. -/
+def groove (w : Surd) : Solid := block (vec 0 0 0) (vec 10 10 10) \ block (vec 4 (-1) 5) (vec (4 + w) 11 11)
+/-- A floor `y ≤ 0`, on it a wall `x ≤ 0` that is `h` high, and one that is `h` high at its lower end and `h + 3` at the other. -/
+def floorLow : Solid := block (vec (-5) (-6) 0) (vec 9 0 10)
+def lowWall (h : Surd) : Solid := floorLow ∪ block (vec (-5) (-1) 0) (vec 0 h 10)
+def risingWall (h : Surd) : Solid := floorLow ∪ (block (vec (-5) (-1) 0) (vec 0 20 10) ∩ halfSpace (vec 0 10 (-3)) (10 * h))
+/-- A plate with a boss on it, whose sloping top is 1/2 above the plate at its lowest, and the boss's foot. -/
+def slopedBoss : Solid := block (vec 0 0 0) (vec 10 10 4) ∪ (Solid.cylinder (vec 5 5 0) (vec 5 5 12) 3 ∩ halfSpace (vec 2 0 2) 25)
+def bossFoot (p : P3) : Bool := p.z == 4 && (p.x - 5) * (p.x - 5) + (p.y - 5) * (p.y - 5) == 9
+
 /-- Chamfers and rounds along edges that end where faces meet in a valley, a ridge or a smooth seam, or that roll on past
 the edge's own faces, with their volumes worked out by hand: that of the solid less, or with, the integral over the
 cross-section of how far the solid goes on there. -/
@@ -1452,7 +1466,99 @@ def edgeEndRefusals : List (String × Res Solid × Refusal.Kind × String) :=
      .invalid, "a round whose ball runs into another face"),
    ("a round that rolls onto a hollow and ends in a valley",
      (hollowWall 40 10 40 ∩ (halfSpace (vec 8 2 1) 30 ∪ halfSpace (vec 2 8 1) 30)).filleted foot 4,
-     .unsupported, "a round that rolls on past its edge's faces, where it is not told which others it ends at")]
+     .unsupported, s!"a round that rolls on past its edge's faces: {untold}"),
+   ("a round that rolls onto a lip, with the corner of a block in its ball's way",
+     (lipped ∪ block (vec 6 (-1) 0) (vec (ratio 36 5) (ratio 13 5) 10)).filleted (upright 10 6) 2, .invalid, ballMeets),
+   ("a round that rolls onto a lip, with a ball on the floor in its way halfway along", (lipped ∪ (lipFloor ∩ ball (vec 8 0 5) 3)).filleted (upright 10 6) 2,
+     .invalid, ballMeets),
+   ("a round that rolls onto a lip, with a ridge across the floor in its way halfway along",
+     (lipped ∪ (lipFloor ∩ halfSpace (vec 0 1 1) 8 ∩ halfSpace (vec 0 1 (-1)) (-2))).filleted (upright 10 6) 2, .invalid, ballMeets),
+   ("a second round in a groove as wide as the first", do
+     (← (groove 2).filleted (fun p => p.x == 4 && p.z == 5) 2).filleted (fun p => p.x == 6 && p.z == 5) 2, .invalid,
+     "a round with no room between its faces")]
+where
+  ballMeets : String := "a round whose ball runs into another face"
+
+/-- Chamfers and rounds along edges with a name, their volume to as many places as are given, and what they leave: the faces
+of each kind, the edges and the vertices. Each has to be exact. Its volume is that of the solid less, or with, the integral
+over the cross-section of how far the solid goes on there, in closed form or by another program. -/
+def edgeEndShapes : List (String × Res Solid × String × List (String × Int) × Nat × Nat) :=
+  let flat := fun (_ : Surf) => false
+  let foot := upright 0 0
+  let one := Bevel.two 1 1
+  let tall := block (vec 0 0 0) (vec 10 10 40)
+  let level := halfSpace (vec 0 0 1) 10
+  let knob := ball (vec 2 2 9) 3
+  let ell := block (vec (-12) (-12) 0) (vec 12 0 40) ∪ block (vec (-12) (-12) 0) (vec 0 12 40)
+  let gutter := tall ∩ (halfSpace (vec 1 0 1) 10 ∪ halfSpace (vec 0 0 1) 9)
+  -- Its straight side leans from (5, 0) to (4, 1/2), and is level from there on.
+  let bent := Solid.cylinder (vec 0 0 0) (vec 0 0 4) 5 ∩
+    (halfSpace (vec (ratio (-1) 2) (-1) 0) (ratio (-5) 2) ∪ halfSpace (vec 0 (-1) 0) (ratio (-1) 2))
+  let halfDisc := fun (r h : Surd) => Solid.cylinder (vec 0 0 0) (vec 0 0 h) r ∩ halfSpace (vec 0 (-1) 0) 0
+  let drilled := (Solid.cylinder (vec 0 0 0) (vec 0 0 10) 5 ∩ halfSpace (vec 0 1 0) 3) \
+    Solid.cylinder (vec (ratio 997 200) 0 (-1)) (vec (ratio 997 200) 0 11) (ratio 1 100)
+  let step := (block (vec 0 0 0) (vec 20 5 40) ∪ block (vec 0 5 0) (vec 10 6 40)) ∩ halfSpace (vec 0 (ratio (-1) 2) 1) 7
+  [("a chamfer that ends under a ball grown out of the top", (tall ∩ (level ∪ knob)).bevelled foot flat one,
+     "1021.1825812412", [("plane", 7), ("sphere", 1)], 18, 12),
+   ("a chamfer that ends under a rod that lies in the top",
+     (tall ∩ (level ∪ prim [(.cyl (vec 2 0 (ratio 17 2)) (vec 0 1 0) (ratio 25 4), false)] none)).bevelled foot flat one,
+     "1022.7873608806", [("plane", 7), ("cylinder", 1)], 18, 12),
+   ("a filled corner that ends under a ball grown out of the top", (ell ∩ (level ∪ knob)).bevelled foot flat one,
+     "4328.1389501923", [("plane", 9), ("sphere", 1)], 24, 16),
+   ("a chamfer that ends at a slope and a level top past it", gutter.bevelled foot flat (.two 3 3), "863.1666666667", [("plane", 8)], 18, 12),
+   ("a chamfer that ends at a slope, short of the level top past it", gutter.bevelled foot flat (.two (ratio 1 2) (ratio 1 2)),
+     "903.7708333333", [("plane", 8)], 18, 12),
+   ("a rim chamfered up to a side that bends within the chamfer",
+     bent.bevelled (fun p => p.z == 4 && p.x * p.x + p.y * p.y == 25) (fun s => s.side (vec 0 1 4) == 0) (.two 2 1),
+     "125.27923578", [("cylinder", 1), ("plane", 4), ("cone", 1)], 12, 8),
+   ("the straight upper edge of a tall half disc chamfered", (halfDisc 5 10).bevelled (fun p => p.y == 0 && p.z == 10) flat one,
+     "387.7158157577", [("cylinder", 1), ("plane", 4)], 9, 6),
+   ("the straight upper edge of a small half disc chamfered",
+     (halfDisc 2 4).bevelled (fun p => p.y == 0 && p.z == 4) flat (.two (ratio 1 4) (ratio 1 4)), "25.0079042445", [("cylinder", 1), ("plane", 4)], 9, 6),
+   ("a round whose end lies past the corners of its cross-section, beside a thin hole", drilled.filleted (upright 4 3) (ratio 16 5),
+     "660.797916", [("cylinder", 4), ("plane", 3)], 15, 10),
+   ("a round that rolls onto a lip", lipped.filleted (upright 10 6) 2, "3705.0368110896", [("plane", 11), ("cylinder", 1)], 30, 20),
+   ("a step's upper edge rounded past the riser, up to a slope", step.filleted (upright 10 6) 2,
+     "917.5338573175", [("plane", 7), ("cylinder", 1)], 18, 12),
+   ("the foot of a wall whose top rises, rounded as far as the wall is high", (risingWall 3).filleted foot 3,
+     "1084.3141652942", [("plane", 8), ("cylinder", 1)], 20, 13),
+   ("the foot of a wall whose top rises, rounded by less", (risingWall 3).rounded (fun p => if foot p then some 2 else none),
+     "1073.5840734641", [("plane", 8), ("cylinder", 1)], 21, 14),
+   ("the foot of a wall rounded by a radius that grows up to the wall's height",
+     (lowWall 3).eased foot (fun p => if p.z == 0 then 1 else 3), "999.2994129194", [("plane", 8), ("oblique cone", 1)], 20, 13),
+   ("the foot of a boss with a sloping top, rounded as far as it is high where it is lowest", slopedBoss.filleted bossFoot (ratio 1 2),
+     "500.0091041125", [("plane", 7), ("cylinder", 1), ("torus", 1)], 15, 8),
+   ("a groove's two edges rounded past each other", (groove 2).filleted (fun p => p.z == 5 && (p.x == 4 || p.x == 6)) 2,
+     "915.4326060278", [("plane", 9), ("cylinder", 2)], 27, 18)]
+
+/-- Rounds wider than a face of their edge is at some place along it. Each is refused with that reason. -/
+def tooWide : List (String × Res Solid) :=
+  let foot := upright 0 0
+  let by_ := fun (pick : P3 → Bool) (r : Surd) (p : P3) => if pick p then some r else none
+  let two := floorLow ∪ block (vec (-5) (-1) 0) (vec 0 3 5) ∪ block (vec (-5) (-1) 5) (vec 0 6 10)
+  let notched := (lowWall 6) \ block (vec (-9) 3 4) (vec 1 9 6)
+  let studded := (lowWall 6) ∪ Solid.cylinder (vec (-1) 1 5) (vec 3 1 5) (ratio 1 2)
+  -- Above the floor, which rises from y = 0 to y = 3, the riser at x = 10 gets lower along its edge.
+  let sunk := block (vec 0 0 0) (vec 10 4 10) ∪ (block (vec 0 (-8) 0) (vec 30 30 10) ∩ halfSpace (vec 0 10 (-3)) 0)
+  let grows := fun (a b : Surd) (p : P3) => if p.z == 0 then a else b
+  [("the foot of a wall in two heights, a round past the lower", two.rounded (by_ foot 4)),
+   ("the foot of a wall with a notch, a round past the notch", notched.rounded (by_ foot 4)),
+   ("the foot of a wall whose top rises, a round past its lower end", (risingWall 3).filleted foot 4),
+   ("the foot of a wall whose top rises, rounded each edge by its own radius", (risingWall 3).rounded (by_ foot 4)),
+   ("the foot of a wall with a stud beside it", studded.filleted foot 2),
+   ("the foot of a wall, a round that grows past the wall's height", (lowWall 3).eased foot (grows 4 5)),
+   ("the foot of a wall, a round that is as high as the wall partway", (lowWall 3).eased foot (grows 2 4)),
+   ("an edge over a riser that gets lower along it, a round past the riser", sunk.filleted (upright 10 4) 2),
+   ("an edge over a riser that gets lower along it, rounded each edge by its own radius", sunk.rounded (by_ (upright 10 4) 2)),
+   ("an edge over a riser that gets lower along it, a round that grows past it", sunk.eased (upright 10 4) (grows 1 2)),
+   ("the foot of a boss with a sloping top, a round past where it is lowest", slopedBoss.filleted bossFoot 1),
+   ("the same boss, rounded each edge by its own radius", slopedBoss.rounded (by_ bossFoot 1))]
+
+/-- The edges of a block under a ball and a cylinder that are marked at one of their ends. There ends another edge, and what
+picks that one by its place would take both. -/
+def markedAtEnds : Res Nat := do
+  let b ← Brep.make (block (vec 0 0 0) (vec 10 10 40) ∩ prim [(.sphere (vec 4 4 4) 68, false), (.cyl (vec 3 0 6) (vec 0 1 0) 25, false)] none)
+  return (b.edges.filter fun e => e.ends.any fun (x, y) => e.mark == e.curve.point x || e.mark == e.curve.point y).length
 
 /-! ### Parts of a cone -/
 
@@ -3097,6 +3203,21 @@ def main (args : List String) : IO UInt32 := do
     if let some why := wrong then
       failed := failed + 1
       say s!"FAILED {name}: {why}"
+  for (name, s, want, faces, edges, vertices) in edgeEndShapes do
+    let digits := ((want.splitOn ".")[1]?.map (·.length)).getD 0
+    let wrong := match s.bind report with
+      | .ok r =>
+        let volume := (r.volume.decimal? digits).getD "?"
+        if volume != want || r.exactness != Exactness.exact then some s!"{volume}, {repr r.exactness}, not {want}"
+        else if (r.faces, r.edges, r.vertices) != (faces, edges, vertices) then some s!"{r.faces}, {r.edges} edges, {r.vertices} vertices"
+        else none
+      | .error why => some s!"refused: {why}"
+    if let some why := wrong then
+      failed := failed + 1
+      say s!"FAILED {name}: {why}"
+  if markedAtEnds.toOption != some 0 then
+    failed := failed + 1
+    say s!"FAILED edges marked at an end: {markedAtEnds.toOption}"
   for (name, s) in borne do
     let wrong := match s.report with
       | .ok r => if within s r.volume then none else some s!"{r.volume}, which it cannot have"
@@ -3126,6 +3247,15 @@ def main (args : List String) : IO UInt32 := do
       if why.kind != kind || why.why != words then
         failed := failed + 1
         say s!"FAILED {name}: refused, but not with {words}: {why}"
+  for (name, s) in tooWide do
+    match s.bind report with
+    | .ok r =>
+      failed := failed + 1
+      say s!"FAILED {name}: not refused, but {r.volume}"
+    | .error why =>
+      if why.kind != .invalid || !why.why.startsWith "an edge worked wider than its faces" && why.why != edgeEndRefusals.ballMeets then
+        failed := failed + 1
+        say s!"FAILED {name}: refused, but not for its width: {why}"
   -- These are two skew bars, which the kernel does not measure. The value is the integral of what they share, computed
   -- by another program. Their union is more than the thicker bar, `162 π`, and less than both bars together, `234 π`.
   let bars := Solid.cylinder (vec (-9) 0 0) (vec 9 0 0) 3 ∪ Solid.cylinder (vec 0 (ratio 1 2) (-9)) (vec 0 (ratio 1 2) 9) 2
@@ -3135,7 +3265,8 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED two skew bars are between {lo.floor} and {hi.ceil}"
   | none => failed := failed + 1; say "FAILED two skew bars are in no box"
-  say s!"{handChecks.length + edgeEnds.length} volumes worked out by hand, {refusals.length + reasons.length + edgeEndRefusals.length} refusals{← took}"
+  say s!"{handChecks.length + edgeEnds.length + edgeEndShapes.length} volumes worked out by hand, {
+    refusals.length + reasons.length + edgeEndRefusals.length + tooWide.length} refusals{← took}"
   for (name, ok) in kindChecks ++ boxChecks do
     if !ok then
       failed := failed + 1
