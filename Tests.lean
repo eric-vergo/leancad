@@ -2774,6 +2774,15 @@ def cornerChecks : List (String × Bool) :=
    ("two roots closer than 2⁻⁶⁰ are placed in their order, whichever comes first",
      [[one, after], [after, one]].all fun l => match l.zip (sines l) with
        | [(x, s), (_, t)] => (s - t).sign == (if x.cmp one == 0 then -1 else 1) | _ => false),
+   -- The ball reaches 10⁻²⁰ through the wall, on a loop with two corners `4 · 10⁻¹⁰` apart, both of them exact.
+   ("a ball that reaches just through a cylinder's wall is measured, and what it leaves of the cylinder",
+     let rod := Solid.cylinder (vec 0 0 (-9)) (vec 0 0 9) 2
+     let ball := ball (vec (1 + Surd.ofRat (mkRat 1 (10 ^ 20))) 0 0) 1
+     match (rod ∩ ball).report, (rod \ ball).report with
+     | .ok r, .ok s => r.exactness == .exact && s.exactness == .exact && (r.volume + s.volume - 72 * Val.pi).isZero &&
+       r.faces.lookup "sphere" == some 1 && r.faces.lookup "cylinder" == some 1 &&
+       (r.volume.decimal? 30) == ((Val.ofSurd (ratio 4 3) * Val.pi).decimal? 30)
+     | _, _ => false),
    -- The bore's wall comes 10⁻⁹ short of touching the plane, and cuts it in two corners that are taken for one.
    ("an edge of a crossing between two corners taken for one is refused",
      refusalOf (((block (vec 0 0 0) (vec 10 10 20) ∩ ball (vec 5 5 0) 15) \ (block (vec 0 0 (-1)) (vec 3 3 23) \

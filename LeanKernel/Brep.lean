@@ -916,7 +916,11 @@ def assemble (tab : Table) (rule : Rule) (met : List (List (Curve × List Surf �
     if acc.any (same ·.1) then acc.map fun (j, h) => (j, if same j then (h.1, h.2.1 ++ g.2.1, h.2.2 ++ g.2.2) else h) else (k, g) :: acc
   let rooms := tab.map (·.2.map Room.of)
   let found ← (curves.map fun (_, g, more, reach) => Task.spawn fun _ => edgesOf tab rooms rule g more reach).mapM Task.get
-  let edges := settled (found.flatMap (·.1)) (found.flatMap (·.2))
+  -- A vertex that no root gives is placed at a nearby rational, within the interval that isolates its root. It is
+  -- exact where it lies on every surface through it, as it then is that root. Only the others are moved to where
+  -- other edges meet them: two exact vertices are two, however near.
+  let rough := (found.flatMap (·.2)).filter fun (p, on) => on.isEmpty || on.any fun s => !(s.poly p).isZero
+  let edges := settled (found.flatMap (·.1)) rough
   -- Where an edge with more than two faces ends on another edge of one of those faces, that edge belongs to two
   -- bodies, or to one body that touches itself there, and we split it.
   let many := (edges.filter (·.uses.length > 2)).flatMap fun f =>
@@ -929,11 +933,8 @@ def assemble (tab : Table) (rule : Rule) (met : List (List (Curve × List Surf �
   let bare := tab.zipIdx.filter fun (_, i) => !edges.any fun e => e.uses.any (·.surf = i)
   let whole ← bare.filterMapM fun ((s, places), i) => do
     return (← wholeAt surfs rule i s places).map (i, ·)
-  -- A vertex that no root gives is placed at a nearby rational, within the interval that isolates its root. It is
-  -- exact where it lies on every surface through it, as it then is that root. Otherwise, or where floats moved it
-  -- (`settled`), the boundary is approximate.
-  let rough := found.any fun (_, l) => l.any fun (p, on) => on.isEmpty || on.any fun s => !(s.poly p).isZero
-  let floats := met.any (·.2) || rough || edges.any fun e => e.curve matches .traced _ || e.tips.isSome
+  -- Where a vertex is not exact, or floats moved it (`settled`), the boundary is approximate.
+  let floats := met.any (·.2) || !rough.isEmpty || edges.any fun e => e.curve matches .traced _ || e.tips.isSome
   return ⟨surfs, edges, whole, if floats then .approximate else .exact⟩
 
 /-- `makeAs solid` is the boundary of the recipe `solid`, built at its own size. -/
