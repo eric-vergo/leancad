@@ -17,6 +17,7 @@ point an arbitrarily small step off the edge, from the signs of exact jets.
 * `Use`: how an edge bounds a face.
 * `Edge`: a segment of an intersection curve, with the faces it bounds.
 * `Brep`: a boundary, given by its surfaces, its edges and its faces with no edges.
+* `Brep.shared`: the curves of all pairs of surfaces, one that three or more surfaces have in common only once.
 * `Brep.assemble`: the boundary of a recipe over a table of surfaces, from the curves of each pair of them.
 * `Brep.scaledBack`: a boundary built at another size, at the size of its solid.
 * `Brep.make`: the boundary of a recipe, or the reason it is refused.
@@ -485,6 +486,28 @@ def usesNear (tab : List Surf) (rule : Rule) (on : List Nat) (p way : F3) : Res 
 decides it. -/
 def nearly (p q : P3) : Bool := F3.len (P3.float p - P3.float q) < Tol.corner
 
+/-- The points of a surface at which its polynomial has no gradient though the surface goes on: a cone's apex, and where a torus
+reaches its axis. -/
+def _root_.LeanKernel.Surf.tips : Surf → List P3
+  | .cone c .. | .horn c .. => [c]
+  | .quad c a p q s => if s.sign > 0 && (q * q - 4 * p * s).isZero then [c - a.smul (q / (2 * s))] else []
+  | .torus c a R r =>
+    if (R - r).sign > 0 then [] else
+      -- Where the roots are not found, no trace is told to be nothing.
+      match rootOf "where a torus meets its axis" ((r * r - R * R) / a.dot a) with
+      | .ok h => [c + a.smul h, c - a.smul h]
+      | .error _ => []
+  | _ => []
+
+/-- Whether the arc `g`, traced in the box `b`, is no more than a tip (`Surf.tips`) of one of its two surfaces that lies on the
+other, to within rounding. There the tracer finds arcs even where the surfaces share that one point alone, and such an arc bounds
+nothing. Near the tip the one surface is a cone to first order and the other is a cone or a plane, so what they have in common are
+lines from the tip, and an arc that is really there is not short beside the box. -/
+def _root_.LeanKernel.Arc.isTip (g : Arc) (b : Box) : Bool :=
+  let size := F3.len (P3.float (vec (Surd.ofRat (b.hi.1 - b.lo.1)) (Surd.ofRat (b.hi.2.1 - b.lo.2.1)) (Surd.ofRat (b.hi.2.2 - b.lo.2.2))))
+  let shared := (g.a.tips.filter fun p => g.b.side p == 0) ++ g.b.tips.filter fun p => g.a.side p == 0
+  shared.any fun p => g.knots.all fun (q, _) => F3.len (P3.float q - P3.float p) < Tol.corner * size
+
 /-- A `Slope` is an enclosure of a value over a box, together with its rate of increase along each axis there. -/
 structure Slope where
   at_ : Iv
@@ -541,17 +564,17 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
   let holders := Thunk.mk fun _ => surfs.filter fun t => (all.all fun all => all.all (touches t)) &&
     match g.meets t knots with | .ok none => true | _ => false
   let near := fun (s : Surf) (l : List Place) => do
-    match g.meets s knots with
-    | .ok m => return (m.map (·.map (·, none)), false)
+    match g.meetsTold s knots with
+    | .ok m => return (m, false)
     | .error why =>
       -- Where a surface the curve lies on intersects this one in planar curves, the curve meets it in their planes.
       let found := holders.get.findSome? fun t => match crossings t s with
         | .ok (some l) => do
           let flats ← l.mapM fun h => h.frame?.map fun (c, u, w) => let n := u.cross w; Surf.plane n (n.dot c)
-          let m ← flats.mapM fun f => (g.meets f).toOption.join
-          some (m.flatten.filter fun a => (s.poly (g.point a)).isZero)
+          let m ← flats.mapM fun f => (g.meetsTold f).toOption.join
+          some (m.flatten.filter fun a => (s.poly (g.point a.1)).isZero)
         | _ => none
-      if let some m := found then return (some (m.map (·, none)), false)
+      if let some m := found then return (some m, false)
       -- Where no root gives the position, we find it approximately.
       match (l.map (·.box)).mapM id with
       | some (b :: rest) =>
@@ -559,6 +582,17 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
         return (m, m.isSome)
       | _ => throwThe Refusal ((why.reworded (s!"{·} [{g} / {s.told}]")).about [.surf s])
   let met ← seen.mapM fun (s, l, i) => do return (i, s, ← near s l)
+  -- On a crossing given by two roots, each surface that meets the curve at a vertex gives a root of a polynomial of its
+  -- own there. We place the vertices of all of them together, by their numbers, so that one vertex is one angle.
+  let met ← match g.branched? with
+    | some (sa, sb, { backs := some backs, .. }) => do
+      let placed ← (Curve.turnPlaces backs (met.flatMap fun (_, _, m, _) => m.getD [])).mapError (·.about [.surf sa, .surf sb])
+      let (met, _) := (met.mapM fun (i, s, m, rough) => do
+        let some l := m | return (i, s, m, rough)
+        let rest ← getModify (·.drop l.length)
+        return (i, s, some ((rest.zip l).map fun (a, _, n) => (a, n)), rough) : StateM (List Curve.At) _).run placed
+      pure met
+    | _ => pure met
   let rough := (met.filterMap fun (_, _, m, rough) => if rough then m else none).flatten
   let cutters := met.filterMap fun (_, s, m, _) => m.map fun m => (s, m.map (·.1))
   let met := met.map fun (i, s, m, rough) => (i, s, if rough then some [] else m)
@@ -593,26 +627,24 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
     | first :: rest, some last =>
       let back := g matches .bow _ _ _ true
       if !((← use (.t (if back then first / 2 else first - 1))).isEmpty && (← use (.t (last + 1))).isEmpty) then
-        refuse .unclosed "the solid goes on without end"
+        refuse .unclosed "the solid goes on past the box given to a part of it, or without end"
       let parts ← (ts.zip rest).mapM fun (a, b) => do
         return (Curve.At.t a, Curve.At.t b, ← use (.t (amid a b)))
       return ((joined parts).filterMap fun (a, b, u) => if u.isEmpty then none else some ⟨g, some (a, b), u, none⟩, loose)
     | _, _ =>
-      if !(← use (.t 1)).isEmpty then refuse .unclosed "the solid goes on without end"
+      if !(← use (.t 1)).isEmpty then refuse .unclosed "the solid goes on past the box given to a part of it, or without end"
       return ([], [])
   | .crossed .. | .tubed .. =>
-    let some (sa, sb, a) := g.branched? | return ([], [])
-    let number := fun (s : Surf) => surfs.findIdx? (· == s)
-    let own := [number sa, number sb].filterMap id
-    if !((on.take 2).all own.contains) || on.length < 2 then return ([], [])
+    let some (_, _, a) := g.branched? | return ([], [])
+    if on.length < 2 then return ([], [])
     let some backs := a.backs | refuse .noRoot "where a crossing's roots are one is no square root"
     let same := fun (x y : Turn) => (x.1 - y.1).isZero && (x.2 - y.2).isZero
     -- Its vertices: where it is cut, on the root it is on there; where the roots coincide, whether it turns back or
     -- crosses there, on both roots; and on a loop with none of those, at one angle of it.
     let cut := cuts.filterMap fun | .on c s h _ => some ((c, s), if backs.any (same (c, s) ·.1) then none else some h) | _ => none
     let loops : List (Turn × Option Bool) :=
-      if !backs.isEmpty then [] else if a.one then [((1, 0), some true)]
-      else if ((a.under 1 0).1.sign > 0) then [((1, 0), some true), ((1, 0), some false)] else []
+      if !backs.isEmpty || !(a.one || (a.under 1 0).1.sign > 0) then [] else
+        ((if a.one then [true] else [true, false]).filter fun h => !cut.any (·.2 == some h)).map fun h => ((1, 0), some h)
     let corners := (cut ++ backs.map (fun (x : Turn × Bool) => (x.1, (none : Option Bool))) ++ loops).foldl (fun (acc : List (Turn × Option Bool)) (t, h) =>
       if acc.any fun (t', h') => same t t' && h == h' then acc else acc ++ [(t, h)]) []
     -- From each vertex, every direction in which the curve leaves it: along a root, and on one side where the roots
@@ -637,10 +669,7 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
       if cutters.any fun (t, l) => t == s && l.any (g.point · == g.point x) then some s else none
     return (l, l.flatMap fun e => (e.ends.map fun (x, y) => [x, y].map fun x => (g.point x, at_ x)).getD [])
   | .traced h =>
-    let number := fun (s : Surf) => surfs.findIdx? (· == s)
-    let own := [number h.a, number h.b].filterMap id
-    -- Where three surfaces share the curve, it is traced only once.
-    if !((on.take 2).all own.contains) || on.length < 2 then return ([], [])
+    if on.length < 2 then return ([], [])
     let ts := cuts.filterMap fun | .t t => some (Surd.float t) | _ => none
     let ts := ((0 :: h.size.toFloat :: ts).toArray.qsort (· < ·)).toList
     -- Cuts by several surfaces at one vertex count as one cut.
@@ -675,6 +704,18 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
           | none => (a, b, u) :: more
         return (parts.filterMap fun (a, b, u) => if u.isEmpty then none else some ⟨g, some (a, b), u, none⟩, loose)
       | [] => return ([], [])
+
+/-- Whether `s` and `t` are one quadric, however each is written, as a ball and an ellipsoid of three equal axes are. The
+values of a polynomial of degree at most two at the ten points here determine it, so two of them have one zero set, and
+one is a multiple of the other, where these values are in proportion. This says nothing of surfaces of a higher degree. -/
+def oneQuadric (s t : Surf) : Bool :=
+  let at_ := ([(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1), (2, 0, 0), (0, 2, 0), (0, 0, 2), (1, 1, 0), (1, 0, 1), (0, 1, 1)] :
+    List (Surd × Surd × Surd)).map fun (x, y, z) => vec x y z
+  s.second && t.second &&
+    let l := at_.map fun p => (s.poly p, t.poly p)
+    match l.find? fun (x, _) => !x.isZero with
+    | some (a, b) => !b.isZero && l.all fun (x, y) => (x * b - y * a).isZero
+    | none => false
 
 /-- `curvesOf tab rule a b` is the list of intersection curves of the surfaces `a` and `b`, in the places where the
 sides of both can matter. The curves depend on `a` and `b` alone: `tab` and `rule` are not read. It also gives whether
@@ -718,6 +759,7 @@ def curvesOf (_tab : List Surf) (_rule : Rule) (a b : Surf × List Place) :
     -- there.
     if [a.1, b.1].any (· matches .husk .. | .plate .. | .eave .. | .bead .. | .spun .. | .lathe ..) then
       refuse .unsupported s!"{a.1.told} and {b.1.told}: where they cross is not told" [.surf a.1, .surf b.1]
+    if oneQuadric a.1 b.1 then refuse .tooClose s!"{a.1.told} and {b.1.told} are one surface, written in two ways" [.surf a.1, .surf b.1]
     -- A cylinder and a quadric, or a cone and a sphere, meet in a curve that is represented exactly.
     match (Surf.crossed a.1 b.1).map (a.1, b.1, ·) <|> (Surf.crossed b.1 a.1).map (b.1, a.1, ·) with
     | .ok (s, t, al) => return ([(.crossed s t al, [], places)], false)
@@ -729,8 +771,9 @@ def curvesOf (_tab : List Surf) (_rule : Rule) (a b : Surf × List Place) :
     | .error _ =>
     match places.mapM (·.box) with
     | some (box :: rest) =>
-      let arcs ← traced a.1 b.1 (rest.foldl Box.join box)
-      return ((arcs.filter fun g => (box :: rest).any fun b => (b.meet g.box).isSome).map fun g => (.traced g, [], places), true)
+      let all := rest.foldl Box.join box
+      let arcs ← traced a.1 b.1 all
+      return ((arcs.filter fun g => !g.isTip all && (box :: rest).any fun b => (b.meet g.box).isSome).map fun g => (.traced g, [], places), true)
     | _ => throwThe Refusal ((why.reworded (s!"{a.1.told} and {b.1.told}: {·}")).about [.surf a.1, .surf b.1])
 
 def pairs {α : Type} : List α → List (α × α)
@@ -798,6 +841,34 @@ def wholeAt (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) (places : Lis
     faceAt rule surfs.length i fun j => ((surfs[j]?).map fun t => told (t.side p)).join with
   | some f => return f
   | none => return ← unsupported s!"no clear point found on a {s.kind}"
+
+/-- `latheApart surfs rule i s edges` is whether a part of the turned cubic `s`, numbered `i`, that closes on the axis at both
+of its ends and has none of the boundary's `edges` on it is a face, and if so, which way it faces.
+
+A turned cubic has other parts, which can have edges while this one has none. It is the only surface here that can: every other
+kind is of one piece, or its pieces are without end each. A cubic
+crosses the axis at no more than three places, and is on the side of positive distances between two of them at most once, so
+there is one such part or none. As no edge is on it, one point of it decides it. -/
+def latheApart (surfs : List Surf) (rule : Rule) (i : Nat) (s : Surf) (edges : List Edge) : Res (Option Bool) := do
+  let .lathe c a o v w b := s | return none
+  let rho := Poly.trim [o.1, b * w.1, v.1, w.1]
+  -- Where these places are no roots, nothing measures the face.
+  let .ok poles := solved (rho.degree + 1) rho | return none
+  let poles := sortBy Surd.lt poles
+  let some (x, y) := (poles.zip (poles.drop 1)).find? fun (x, y) => (rho.eval ((x + y) / 2)).sign > 0 | return none
+  let on ← (edges.filter fun e => e.uses.any (·.surf = i)).mapM fun e => do
+    let .circle m _ _ _ r2 := e.curve | return none
+    return Surf.latheAt o v w b (← rootOf "a turned cubic's circle" r2) (a.dot (m - c) / a.dot a)
+  let some on := on.mapM id | refuse .unsupported "a turned cubic with a part that closes, and an edge that is not told to be off it" [.surf s]
+  if on.any fun t => x.lt t && t.lt y then return none
+  let g ← Curve.mkCircle c a 1
+  let points := ([(1, 2), (1, 3), (2, 5)] : List (Rat × Rat)).flatMap fun (k, n) =>
+    let t := x + (y - x) * Surd.ofRat (k / n)
+    let h := o.2 + t * (b * w.2 + t * (v.2 + t * w.2))
+    (spots 2).map fun (co, si) => c + (g.point (.turn co si) - c).smul (rho.eval t) + a.smul h
+  match points.findSome? fun p => faceAt rule surfs.length i fun j => ((surfs[j]?).map fun t => told (t.side p)).join with
+  | some f => return f
+  | none => refuse .unsupported s!"no clear point found on a {s.kind}" [.surf s]
 
 /-- `between' a b` is a list of some directions between the angles `a` and `b`. -/
 def between' (a b : Surd × Surd) : List (Surd × Surd) :=
@@ -894,6 +965,83 @@ def healed : Nat → List Edge → List Edge
       let rest := (l.zipIdx.filter fun (_, k) => k != i && k != j).map (·.1)
       healed fuel (match left with | [a, b] => if isOf a b then rest else { e with uses := left } :: rest | _ => rest)
 
+/-- What `curvesOf` finds for a pair of surfaces: a curve, the surfaces that split it besides those of the recipe, and the
+places where it matters. -/
+abbrev Found := Curve × List Surf × List Place
+
+/-- The two surfaces that the curve `g` is given by, and whether `g` is all they share: not where it was traced, since a
+trace covers the places of its pair alone. A curve that is given by itself, such as a line or a circle, has none. -/
+def _root_.LeanKernel.Curve.pair? : Curve → Option (Surf × Surf × Bool)
+  | .crossed s t _ | .tubed s t _ => some (s, t, true)
+  | .traced g => some (g.a, g.b, false)
+  | _ => none
+
+/-- `shared surfs l` is the list `l` of curves with each curve that three or more surfaces have in common kept once.
+
+A line, a circle or a conic is the same curve whichever pair of surfaces gives it, and comes here once. A crossing and a
+traced curve are given by their pair, and more than one pair can find the same one, each in the places where its own two
+surfaces matter. One pair keeps it, in the places of all of them: the first that has it whole, and else the first that
+traced it, which then traces it again there. A pair that found nothing keeps nothing, whatever surfaces it is of. -/
+def shared (surfs : List Surf) (l : List Found) : Res (List Found) := do
+  let number := fun (s : Surf) => (surfs.findIdx? (· == s)).getD surfs.length
+  let pairOf := fun (g : Curve) => g.pair?.map fun (s, t, whole) =>
+    let (i, j) := (number s, number t)
+    ((if whole then 0 else 1, min i j, max i j) : Nat × Nat × Nat)
+  let sooner := fun (x y : Nat × Nat × Nat) => x.1 < y.1 || x.1 = y.1 && (x.2.1 < y.2.1 || x.2.1 = y.2.1 && x.2.2 < y.2.2)
+  let owners := (l.filterMap (pairOf ·.1)).eraseDups
+  if owners.length < 2 then return l
+  -- The pair that keeps the curve `g`: the first of those whose two surfaces both hold it.
+  let keeper := fun (g : Curve) (reach : List Place) => (pairOf g).map fun own =>
+    let all := pieces g reach
+    let knots := g.floats
+    let rivals := owners.filter (sooner · own)
+    let holds := ((rivals.flatMap fun (_, i, j) => [i, j]).eraseDups.filter fun i => i = own.2.1 || i = own.2.2 ||
+      (surfs[i]?).any fun s => (all.all fun all => all.all fun b => (s.poly b.ivs).hasZero) &&
+        match g.meets s knots with | .ok none => true | _ => false)
+    (rivals.filter fun (_, i, j) => holds.contains i && holds.contains j).foldl (fun x y => if sooner y x then y else x) own
+  let kept := l.map fun x => (x, keeper x.1 x.2.2)
+  let given := kept.filterMap fun ((g, _, reach), k) => if k == pairOf g then none else k.map (·, reach)
+  if given.isEmpty then return l
+  let mine := kept.filterMap fun (x, k) => if k == pairOf x.1 then some (x, k) else none
+  -- What the keeping pair is given besides its own places.
+  let more := fun (k : Nat × Nat × Nat) (own : List Place) =>
+    ((given.filter (·.1 == k)).flatMap (·.2)).eraseDups.filter (!own.contains ·)
+  let ownOf := fun (k : Nat × Nat × Nat) => ((l.filter fun (g, _, _) => pairOf g == some k).flatMap (·.2.2)).eraseDups
+  let fresh := (given.map (·.1)).eraseDups.filter fun k => k.1 = 1 && !(more k (ownOf k)).isEmpty
+  let again ← fresh.mapM fun k => do
+    let (some s, some t) := (surfs[k.2.1]?, surfs[k.2.2]?) | throw "a traced curve of no two surfaces"
+    let (found, _) ← curvesOf surfs (.all []) (s, ownOf k ++ more k (ownOf k)) (t, [⟨none, []⟩])
+    -- Another pair may still come before this one on a curve that only the new places show.
+    return found.filter fun (g, _, reach) => keeper g reach == some k
+  let still := mine.filter fun (_, k) => k.all (!fresh.contains ·)
+  -- A curve given away has to be kept.
+  if let some (k, _) := given.find? fun (k, _) => !fresh.contains k && !still.any (·.2 == some k) then
+    refuse .tooClose "surfaces that share a curve too closely to tell which of them hold it" ([surfs[k.2.1]?, surfs[k.2.2]?].filterMap (·.map .surf))
+  return (still.map fun ((g, l, reach), k) => (g, l, reach ++ (k.map (more · reach)).getD [])) ++ again.flatten
+
+/-- An end of an edge: where it is, the direction in which the edge leaves it, and the edge's faces. -/
+abbrev Tip := P3 × Box × P3 × List Use
+
+/-- `pinches surfs tips e` is the points within the edge `e` at which one of its faces is pinched, as another edge of that
+face ends there and comes from the side of `e` on which the face lies. That face may be in two parts there, which have only
+the point in common, so it is a vertex. An edge that comes from the other side belongs to a body that touches `e` from
+outside, and one that comes along `e` is not told from it. A single point does not divide the face within a whole circle. -/
+def pinches (surfs : List Surf) (tips : List Tip) (e : Edge) : List P3 :=
+  let isOf := fun (u v : Use) => u.surf == v.surf && u.out == v.out
+  let reach := match e.curve, e.ends with
+    | .line .., some (a, b) => some ((Box.point (e.curve.point a)).join (Box.point (e.curve.point b)))
+    | _, _ => none
+  let on := e.uses.filterMap (surfs[·.surf]?)
+  let l := tips.filterMap fun (p, b, d, uses) => do
+    let shared := e.uses.filter fun u => uses.any (isOf u)
+    if shared.isEmpty || !reach.all (fun r => (r.meet b).isSome) || on.any (fun s => (s.sideIv b.ivs).isSome) then none
+    let x ← e.curve.at? p
+    let way := e.curve.way x
+    -- Seen from outside, a face lies to the left of its edges.
+    if shared.any fun u => (surfs[u.surf]?).any fun s => (((s.grad p).cross way).dot d).sign == (if u.out == u.fwd then 1 else -1) then some p else none
+  let l := l.eraseDups
+  if e.ends.isNone && l.length < 2 then [] else l
+
 /-- `assemble tab rule met` is the boundary of the recipe over the surfaces of the table `tab` that `rule` gives, where
 `met` is what `curvesOf` gives for each of the table's `pairs`, in order. -/
 def assemble (tab : Table) (rule : Rule) (met : List (List (Curve × List Surf × List Place) × Bool)) : Res Brep := do
@@ -904,26 +1052,32 @@ def assemble (tab : Table) (rule : Rule) (met : List (List (Curve × List Surf �
     let same := fun (j : (Option Arc × List Surd) × List Iv) => (j.2.zip k.2).all (fun (a, b) => (a - b).hasZero) && j.1 == k.1
     if acc.any (same ·.1) then acc.map fun (j, h) => (j, if same j then (h.1, h.2.1 ++ g.2.1, h.2.2 ++ g.2.2) else h) else (k, g) :: acc
   let rooms := tab.map (·.2.map Room.of)
-  let found ← (curves.map fun (_, g, more, reach) => Task.spawn fun _ => edgesOf tab rooms rule g more reach).mapM Task.get
-  let edges := settled (found.flatMap (·.1)) (found.flatMap (·.2))
+  let found ← ((← shared surfs (curves.map (·.2))).map fun (g, more, reach) => Task.spawn fun _ => edgesOf tab rooms rule g more reach).mapM Task.get
+  -- A vertex that no root gives is placed at a nearby rational, within the interval that isolates its root. It is
+  -- exact where it lies on every surface through it, as it then is that root. Only the others are moved to where
+  -- other edges meet them: two exact vertices are two, however near.
+  let rough := (found.flatMap (·.2)).filter fun (p, on) => on.isEmpty || on.any fun s => !(s.poly p).isZero
+  let edges := settled (found.flatMap (·.1)) rough
   -- Where an edge with more than two faces ends on another edge of one of those faces, that edge belongs to two
   -- bodies, or to one body that touches itself there, and we split it.
   let many := (edges.filter (·.uses.length > 2)).flatMap fun f =>
     ((f.ends.map fun (a, b) => [f.curve.point a, f.curve.point b]).getD []).map (·, f.uses)
-  let edges := if many.isEmpty then edges else edges.flatMap fun e =>
-    cutAt e ((many.filter fun (_, l) => l.any fun u => e.uses.any fun v => u.surf == v.surf && u.out == v.out).map (·.1))
+  -- Where a face is pinched at such an end, the edge there has a vertex too.
+  let tips := edges.flatMap fun f => ((f.ends.map fun (a, b) => [(a, f.curve.way a), (b, -(f.curve.way b))]).getD []).map fun (x, d) =>
+    let p := f.curve.point x; (p, Box.point p, d, f.uses)
+  let edges := edges.flatMap fun e => cutAt e (pinches surfs tips e ++
+    (many.filter fun (_, l) => l.any fun u => e.uses.any fun v => u.surf == v.surf && u.out == v.out).map (·.1))
   -- An edge where more than two faces meet becomes one edge per pair of them.
   let edges := edges.flatMap fun e => (byTwos e.uses).map fun l => { e with uses := l }
   let edges := if many.isEmpty then edges else healed edges.length edges
   let bare := tab.zipIdx.filter fun (_, i) => !edges.any fun e => e.uses.any (·.surf = i)
   let whole ← bare.filterMapM fun ((s, places), i) => do
     return (← wholeAt surfs rule i s places).map (i, ·)
-  -- A vertex that no root gives is placed at a nearby rational, within the interval that isolates its root. It is
-  -- exact where it lies on every surface through it, as it then is that root. Otherwise, or where floats moved it
-  -- (`settled`), the boundary is approximate.
-  let rough := found.any fun (_, l) => l.any fun (p, on) => on.isEmpty || on.any fun s => !(s.poly p).isZero
-  let floats := met.any (·.2) || rough || edges.any fun e => e.curve matches .traced _ || e.tips.isSome
-  return ⟨surfs, edges, whole, if floats then .approximate else .exact⟩
+  let apart ← (tab.zipIdx.filter fun (_, i) => !bare.any (·.2 = i)).filterMapM fun ((s, _), i) => do
+    return (← latheApart surfs rule i s edges).map (i, ·)
+  -- Where a vertex is not exact, or floats moved it (`settled`), the boundary is approximate.
+  let floats := met.any (·.2) || !rough.isEmpty || edges.any fun e => e.curve matches .traced _ || e.tips.isSome
+  return ⟨surfs, edges, whole ++ apart, if floats then .approximate else .exact⟩
 
 /-- `makeAs solid` is the boundary of the recipe `solid`, built at its own size. -/
 def makeAs (solid : Solid) : Res Brep := do
@@ -973,7 +1127,7 @@ def makeScaled (s : Solid) : Res Brep := do
   let b := more.foldl Box.join b
   let k := binade (max (b.hi.1 - b.lo.1) (max (b.hi.2.1 - b.lo.2.1) (b.hi.2.2 - b.lo.2.2))) / 16
   if k ≤ 0 || k = 1 then return ← makeAs s
-  (← (makeAs (← s.scaled (Surd.ofRat (1 / k)))).mapError (·.scaledBy (Surd.ofRat k))).scaledBack k
+  (← (makeAs (← s.scaled (Surd.ofRat (1 / k)))).mapError fun r => (r.scaledBy (Surd.ofRat k)).asIn s).scaledBack k
 
 /-- `checked s` refuses the recipe `s` where a part of it is refused or bounded by a surface that is not proper
 (`Solid.no`), and, as `unclosed`, where it is not shown to have an end (`Solid.bounded`), about the surfaces of the
@@ -1091,7 +1245,7 @@ def makeScaledWith (m : Memo) (s : Solid) : Res (Brep × Memo) := do
   let b := more.foldl Box.join b
   let k := binade (max (b.hi.1 - b.lo.1) (max (b.hi.2.1 - b.lo.2.1) (b.hi.2.2 - b.lo.2.2))) / 16
   if k ≤ 0 || k = 1 then return ← makeAsWith m s
-  let (b, m) ← (makeAsWith m (← s.scaled (Surd.ofRat (1 / k)))).mapError (·.scaledBy (Surd.ofRat k))
+  let (b, m) ← (makeAsWith m (← s.scaled (Surd.ofRat (1 / k)))).mapError fun r => (r.scaledBy (Surd.ofRat k)).asIn s
   return (← b.scaledBack k, m)
 
 /-- `makeWith m s` is `make s`, with the curves of pairs of surfaces that the memo `m` holds read from it rather than

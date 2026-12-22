@@ -179,6 +179,27 @@ def Coedge.trail (c : Coedge) : List F3 :=
       | none => []
   if c.fwd then l else l.reverse
 
+/-- The direction from which a face on `s` is seen from outside at its point `p`, near which it goes on along `d`. This is the
+outward normal, where there is one.
+
+At the apex of a cone and at the poles of a torus that reaches its axis there is none. Near such a point the surface has one ray
+from `p` for each angle about its axis, so seen along the axis its edges there come in their order. We take the way along the
+axis to which the outward normals near by lean. The axis is then given too, since a double cone has another side beyond `p`,
+which also has a ray for each angle. -/
+def _root_.LeanKernel.Surf.seenFrom (s : Surf) (p d : P3) : Res (P3 × Option P3) := do
+  let n := s.grad p
+  if !n.isZero then return (n, none)
+  let (a, over) ← match s with
+    | .cone _ a _ | .quad _ a .. => pure (a, false)
+    | .torus _ a R _ => pure (a, R.sign < 0)
+    | .horn _ _ _ m => pure (m, false)
+    | _ => refuse .unsupported s!"a corner where a {s.kind} has no normal" [.surf s, .point p]
+  -- The second derivative of its polynomial along both is how far the normals near by lean along the axis.
+  let twice := fun (d : P3) => (s.onLine p d).c.getD 2 0
+  let lean := (twice (a + d) - twice (a - d)).sign
+  if lean = 0 then refuse .unsupported s!"a corner where a {s.kind} has no normal" [.surf s, .point p]
+  return (if decide (lean > 0) != over then a else -a, some a)
+
 /-- `onward n last outs` is the edge among `outs`, the edges leaving a point, along which the face continues after
 arriving by `last`. The face lies to the left, so this is the first edge clockwise from the reversed incoming
 direction. Of two edges that leave in the same direction, the one that curves more that way comes later. -/
@@ -187,45 +208,60 @@ def onward (n : P3) (last : Coedge) (outs : List Coedge) : Res (Option Coedge) :
   | [], _ => return none
   | [c], _ => return some c
   | c :: rest, some (_, i) =>
+    -- Seen along `n`. The directions are across it but at a point with no normal.
+    let flat := fun (d : P3) => let k := d.dot n; if k.isZero then d else d - n.smul (k / n.dot n)
+    let i := flat i
     let bend := fun (c : Coedge) (start : Bool) => c.edge.ends.bind fun (a, b) => c.edge.curve.bend (if c.fwd = start then a else b)
     -- Whether, of two edges leaving along `o`, one curves more to the right than the other.
     let right := fun (o : P3) (x y : Option P3) => (match x, y with | some x, some y => ((x - y).dot (o.cross n)).sign | _, _ => 0 : Int)
-    let turn := fun (c : Coedge) => ((c.ways.map (·.1)).getD (vec 0 0 0), bend c true)
+    let turn := fun (c : Coedge) => (flat ((c.ways.map (·.1)).getD (vec 0 0 0)), bend c true)
     -- Whether `x` comes before `y`, ordering angles from just above zero up to a full turn.
-    let before := fun ((x, u) : P3 × Option P3) ((y, v) : P3 × Option P3) => show Option Bool from
+    let before := fun ((x, u) : P3 × Option P3) ((y, v) : P3 × Option P3) => do
       -- These are the cosine and the sine. The sine is scaled by the length of `n`, which does not change the order.
       let (c, s) := ((-i).dot x, (x.cross (-i)).dot n); let (c', s') := ((-i).dot y, (y.cross (-i)).dot n)
       let part := fun (o : P3) (w : Option P3) (c s : Surd) =>
         if s.sign > 0 then 1 else if s.sign < 0 then 3 else if c.sign < 0 then 2 else if right o w (bend last false) > 0 then 0 else 4
+      let unknown := fun (l : List (Option P3)) => l.any (·.isNone)
+      -- An edge that leaves back along the one that arrived is first or last, by which of the two curves more to the right.
+      if [(u, c, s), (v, c', s')].any fun (w, c, s) => s.isZero && c.sign > 0 && unknown [w, bend last false] then
+        refuse .unsupported "a cusp between edges whose curvature is not known"
       let p : Nat := part x u c s; let q := part y v c' s'
-      if p ≠ q then some (decide (p < q)) else
-        let k := (c * s' - s * c').sign
-        let k := if k = 0 then -(right x u v) else k
-        if k = 0 then none else some (decide (k > 0))
+      if p ≠ q then return decide (p < q)
+      let k := (c * s' - s * c').sign
+      if k = 0 && unknown [u, v] then refuse .unsupported "two edges that leave a corner one way, and whose curvature is not known"
+      let k := if k = 0 then -(right x u v) else k
+      if k = 0 then throw "two edges leave a corner one way"
+      return decide (k > 0)
     let best ← rest.foldlM (init := c) fun best d => do
-      let some sooner := before (turn d) (turn best) | throw "two edges leave a corner one way"
-      return if sooner then d else best
+      return if ← before (turn d) (turn best) then d else best
     return some best
   | c :: _, none => return some c
 
 def Coedge.is (c d : Coedge) : Bool := c.fwd = d.fwd && c.edge.ends == d.edge.ends && c.edge.curve == d.edge.curve
 
 /-- `follow out first fuel last rest` is the rest of the loop from the end of `last` back to `first`, together with the
-unused edges. The function `out` gives the face's outward normal at a point. -/
-def follow (out : P3 → P3) (first : Coedge) : Nat → Coedge → List Coedge → Res (List Coedge × List Coedge)
+unused edges. The function `out` gives where the face is looked at from at a point near which it goes on in some direction
+(`Surf.seenFrom`). -/
+def follow (out : P3 → P3 → Res (P3 × Option P3)) (first : Coedge) : Nat → Coedge → List Coedge → Res (List Coedge × List Coedge)
   | 0, _, _ => .error ⟨.unclosed, "a loop does not close", []⟩
   | fuel + 1, last, rest => do
     let some (_, here) := last.ends | return ([], rest)
     let at_ := fun (c : Coedge) => c.ends.any (·.1 == here)
     let outs := rest.filter at_ ++ (if at_ first then [first] else [])
-    match ← onward (out here) last outs with
+    let next ← if outs.length < 2 then pure outs.head? else do
+      let some (_, i) := last.ways | throw "an edge with ends and no direction"
+      let (n, axis) ← out here (-i)
+      -- Of a double cone's two sides, the face goes on along the one it came by.
+      let on := fun (c : Coedge) => axis.all fun a => c.ways.any fun (o, _) => (a.dot o).sign = -(a.dot i).sign
+      onward n last (outs.filter on)
+    match next with
     | none => refuse .unclosed s!"a loop is open at {here}" [.point here]
     | some c =>
       if c.is first then return ([], rest)
       let (loop, rest) ← follow out first fuel c (rest.filter fun d => !d.is c)
       return (c :: loop, rest)
 
-def loopsOf (out : P3 → P3) : Nat → List Coedge → Res (List (List Coedge))
+def loopsOf (out : P3 → P3 → Res (P3 × Option P3)) : Nat → List Coedge → Res (List (List Coedge))
   | _, [] => .ok []
   | 0, _ => .error "too many loops"
   | fuel + 1, c :: rest =>
@@ -242,7 +278,9 @@ def Brep.faces (b : Brep) : Res (List Face) := do
       let own := b.edges.flatMap fun e =>
         (e.uses.filter fun u => u.surf = i && u.out = out).map fun u => (⟨e, u.fwd⟩ : Coedge)
       if own.isEmpty then return none
-      return some ⟨s, out, ← loopsOf (fun p => if out then s.grad p else -(s.grad p)) own.length own⟩
+      return some ⟨s, out, ← loopsOf (fun p d => do
+        let (n, a) ← s.seenFrom p d
+        return (if out then n else -n, a)) own.length own⟩
   let whole := b.whole.filterMap fun (i, out) => (b.surfs[i]?).map fun s => (⟨s, out, []⟩ : Face)
   return made ++ whole
 
@@ -318,7 +356,9 @@ def heightTurn (o a : P3) (len : Surd) (c : Coedge) : Val :=
 respect to the arc length of the cross-section. With `u` and `w` perpendicular, that arc length is
 `√(|u|² sin² θ + |w|² cos² θ) dθ`. -/
 def heightAlong (c u w : P3) (e : Coedge) : Res Val := do
-  let some (m, u', w') := e.edge.curve.frame? | return 0
+  let some (m, u', w') := e.edge.curve.frame? |
+    if e.edge.curve matches .line .. then return 0
+    else refuse .unsupported "an edge of an elliptic cylinder that is no line or ellipse"
   let axis := u.cross w
   let (u, w) ← squared u w
   let (p, r) := (w.dot w - u.dot u, u.dot u)
@@ -450,8 +490,9 @@ def setOut (c : Coedge) (g : Arc) (p : P3) : Res P3 := do
   return if o.sign > 0 then n else -n
 
 /-- The edges of the loop `l` that are not part of a run, and its runs along intersection curves. A run covering a whole
-intersection curve goes from a vertex back to it, at a vertex that the loop passes twice, where the two surfaces touch.
-Other runs are cut short, and their ends must be known exactly. -/
+intersection curve goes from a vertex back to it, at a vertex that the loop passes twice, where the two surfaces touch, or
+at the one vertex on the curve. Other runs are cut short, and their ends must be known exactly. An edge between two
+places so close that they were taken for one vertex would read as a run round the whole curve, so it is refused. -/
 def runs (l : List Coedge) : Res (List Coedge × List Run) := do
   let own := fun (c : Coedge) => match c.edge.curve with
     | .traced g => some (g.a, g.b) | .crossed s t _ | .tubed s t _ => some (s, t) | _ => none
@@ -462,6 +503,14 @@ def runs (l : List Coedge) : Res (List Coedge × List Run) := do
     | _ => match c.ways with
       | some (w, _) => return ([], w)
       | none => throw "a crossing with no ends"
+  for c in l do
+    if let (some (sa, sb), some (p, q), some (a, b)) := (own c, c.edge.tips, c.edge.ends) then
+      let apart := match c.edge.curve, a, b with
+        | .traced g, .t s, .t t => (t - s - 1).sign < 0 && g.knots.length > 2
+        | _, .on x y .., .on x' y' .. => !((x - x').isZero && (y - y').isZero)
+        | _, _, _ => false
+      if p == q && apart then
+        refuse .tooClose "a crossing's edge whose ends are too close to be told apart is not measured" [.surf sa, .surf sb, .point p]
   let plain := l.filter fun c => (own c).isNone
   if plain.length = l.length then return (l, [])
   let turned := fun (n : Nat) => l.drop n ++ l.take n
@@ -542,11 +591,16 @@ def Run.pole (x : Run) (o : P3) : Res P3 := do
 area. It is `r² - r z` per radian about the centre around the cylinder's axis, measured from the upper pole for a run
 along the higher root and from the lower pole for the other. With `θ` the run's angle about the cylinder, whose axis
 is `d` from the centre, that radian advances by half of `1 + (c² - d²) / (c² + d² + 2 c d cos θ)`, where `c` is the
-cylinder's radius. A run that is cut short is measured entirely from the upper pole. -/
+cylinder's radius. A run that is cut short is measured entirely from the upper pole. On a cone, the line through the poles
+is the one through its apex, and a run goes around it where it lies within the cone. Seen along the pole, the run then
+goes around the way it goes about the cone's axis where the centre is on the side the cone opens to, and the other way
+where it is beyond the apex. -/
 def ballRun (r : Surd) (o : P3) (x : Run) : Res Val := do
   let (a, v) ← x.about x.by_
   let pole ← x.pole o
   let flat := fun (p : P3) => let w := p - o; w - pole.smul (w.dot pole)
+  -- Whether the pole points against the axis that the run's angle is about, as for a centre beyond a cone's apex.
+  let against := decide ((pole.dot a.k).sign < 0)
   -- This is how far it turns about the poles. The value `more` is positive where what it goes around contains them, and
   -- zero where they lie on it.
   let turned := fun (more : Surd) => do match x.ends with
@@ -555,8 +609,9 @@ def ballRun (r : Surd) (o : P3) (x : Run) : Res Val := do
       -- A run through the lower pole also gets the half turn it makes at that point. It passes there once, if it passes
       -- where the centre is.
       let here := (a.place o).1.1
-      let low := more.isZero && if v.about = 0 then !(Surd.lt here v.span.1 || Surd.lt v.span.2 here) else a.flare.isSome && !v.high
-      return Val.ofSurd ((if v.high || a.flare.isSome then turn else -turn) + if low then 2 else 0) * Val.pi
+      -- One all round a cone passes there on the lower root, or on the higher one where the centre is beyond the apex.
+      let low := more.isZero && if v.about = 0 then !(Surd.lt here v.span.1 || Surd.lt v.span.2 here) else a.flare.isSome && v.high == against
+      return Val.ofSurd ((if a.flare.isSome then if against then -turn else turn else if v.high then turn else -turn) + if low then 2 else 0) * Val.pi
     | some (p, q) =>
       if more.isZero then refuse .unsupported "a crossing cut short on a bore through a ball's middle is not measured" [.surf x.a, .surf x.b]
       let (p, q) := (flat p, flat q)
@@ -571,7 +626,7 @@ def ballRun (r : Surd) (o : P3) (x : Run) : Res Val := do
       let at_ := fun ((c, s) : Turn) => flat (o + (if let some h := a.flare then a.k.smul h else a.c - o) + a.e.smul c + a.f.smul s)
       return Val.sum (← v.legs.mapM fun (_, on, x, y) => do
         if x == y then return (0 : Val)
-        if on then angle (at_ x) (at_ y) else return -(← angle (at_ y) (at_ x)))
+        if on != against then angle (at_ x) (at_ y) else return -(← angle (at_ y) (at_ x)))
   if let some h := a.flare then
     -- About the line from the cone's apex, of length `l`, the angle depends on the cone's angle alone, and the sphere's
     -- height there depends on the squared distance out. Then
@@ -583,7 +638,7 @@ def ballRun (r : Surd) (o : P3) (x : Run) : Res Val := do
     let over := fun (c k : Surd) => do if c.isZero then return (0 : Val) else return Val.ofSurd c * (← v.root (.over k) false)
     let root := Val.ofSurd h * (← v.root .one false) + (← over ((h * p - s * z) / (2 * d)) ((h * z - p) / d)) +
       (← over (-(h * p + s * z) / (2 * d)) ((h * z + p) / d))
-    return Val.ofSurd (r * r) * (← turned (z - h * d)) + Val.ofSurd (r / s) * (v.first (z, -(h * d), 0, 0, 0, 0)).1 - Val.ofSurd r * root
+    return Val.ofSurd (r * r) * (← turned (z.abs - h * d)) + Val.ofSurd (r / s) * (v.first (z, -(h * d), 0, 0, 0, 0)).1 - Val.ofSurd r * root
   let w := flat a.c
   let c2 := a.e.dot a.e
   let d2 := w.dot w
@@ -617,11 +672,21 @@ def ballRim (r : Surd) (o k : P3) (c : Coedge) : Res Val := do
   let part := Val.ofSurd (r * (r - own.dot (m - o))) * (if (a.dot own).sign > 0 then c.sweep else -c.sweep)
   return part + (← ballShift (r * r) o k own c.ends)
 
-/-- Whether the loop `l` winds around the axis `a`. -/
-def round (a : P3) (l : List Coedge) : Res Bool := do
-  let turn := Val.sum (l.map (turnAbout a))
-  if turn.terms.isEmpty then return false
-  windsOf "whether a loop winds about an axis" turn
+/-- Which way the angle `a`, a whole number of revolutions, turns: 1, -1, or 0 where it is zero (`windsOf`). -/
+def wayOf (what : String) (a : Val) : Res Int := do
+  if ← windsOf what a then signOf what a else return 0
+
+/-- Which way the loop `l` winds around the axis `a`: 1, -1, or 0 where it does not. An arc in a plane along the axis does not
+turn about it. Between such arcs a loop can turn by part of a revolution, and only the sign of its turn tells whether it
+winds. -/
+def windingOf (a : P3) (l : List Coedge) : Res Int := do
+  let flat := fun (e : Coedge) => (e.edge.curve.frame?.map fun (_, u, w) => (a.dot (u.cross w)).isZero).getD false
+  let turn := Val.sum ((l.filter (!flat ·)).map (turnAbout a))
+  if turn.terms.isEmpty then return 0
+  if l.any flat then signOf "whether a loop winds about an axis" turn else wayOf "whether a loop winds about an axis" turn
+
+/-- Whether the loop `l` winds around the axis `a` (`windingOf`). -/
+def round (a : P3) (l : List Coedge) : Res Bool := return (← windingOf a l) ≠ 0
 
 /-- The number of faces on a tube. Loops that wind around the tube bound the faces in pairs, and `round` records which
 loops do. -/
@@ -633,6 +698,18 @@ def bands (round : List Bool) (tip : Bool) : Int :=
   let n : Int := if tip then (round.length + 1) / 2 else round.length / 2
   -- A loop that does not wind around it is a hole if there is a band, and otherwise a face of its own.
   if n = 0 then flat else n
+
+/-- The number of parts of the face `f` on a tube, which nothing closes over its axis. Each loop comes with the way it winds
+around the tube, 0 where it does not, and with the area inside it, positive where the face is there. Loops that wind bound
+the parts in pairs, one each way, so a face whose loops wind more one way than the other goes on without end, and an edge
+of it was not found. A loop that does not wind is the edge of a part of its own, or a hole. -/
+def strips (f : Face) (loops : List (Int × Val)) : Res Int := do
+  if loops.isEmpty then return 1
+  if (loops.map (·.1)).sum ≠ 0 then refuse .unclosed s!"a {f.surf.kind}'s face open at one end" [.surf f.surf]
+  let outer ← loops.filterM fun (way, own) => do
+    if way ≠ 0 then return false
+    return (← signOf "which way a loop on a tube runs" own) > 0
+  return outer.length + (loops.filter (·.1 ≠ 0)).length / 2
 
 /-- A band of a torus between two circles. It holds the circles and the angle each is at. That angle is around the tube
 where the circles are `about` the axis, and about the axis where they go around the tube. -/
@@ -657,23 +734,28 @@ def ringSpans (f : Face) : Res (List Span) := do
     let si ← rootOf "where a torus meets its axis" (1 - co * co)
     pure (some ((co, -si), (co, si)))
   -- Each band runs from a circle with the face on its left to the next one facing the other way.
-  let next := fun (about : Bool) (l : List ((Surd × Surd) × Bool)) =>
+  let next := fun (about : Bool) (l : List ((Surd × Surd) × Bool)) => do
     let l : List (Option Coedge × (Surd × Surd) × Bool) := (all.map some).zip l
     -- An apple or lemon torus goes from the axis around to the axis.
-    let l : List (Option Coedge × (Surd × Surd) × Bool) := match tip with
-      | none => l
-      | some (bottom, top) =>
+    -- Where it does is an angle around the tube, so this is not for circles that go around the tube.
+    let l : List (Option Coedge × (Surd × Surd) × Bool) := match tip, about with
+      | none, _ | _, false => l
+      | some (bottom, top), true =>
         let l := sortBy (fun (x y : Option Coedge × (Surd × Surd) × Bool) => turnLt (turnFrom bottom x.2.1) (turnFrom bottom y.2.1)) l
         let l := if (l.head?.map (·.2.2)).getD false then l else (none, bottom, true) :: l
         if (l.getLast?.map (·.2.2)).getD true then l ++ [(none, top, false)] else l
     let stops := l.filter (!·.2.2)
-    (l.filter (·.2.2)).mapM fun (e, s, _) =>
+    let spans ← (l.filter (·.2.2)).mapM fun (e, s, _) =>
       -- A stop at exactly the start angle is a full turn away.
       let sooner := fun (x y : Surd × Surd) => let round := fun (z : Surd × Surd) => z.2.isZero && z.1.sign > 0
         !round x && (round y || turnLt x y)
       match sortBy (fun x y => sooner (turnFrom s x.2.1) (turnFrom s y.2.1)) stops with
       | (g, t, _) :: _ => (.ok ⟨e, g, s, t, about⟩ : Res Span)
       | [] => refuse .unclosed "a torus's face open round" [.surf f.surf]
+    -- Every circle ends one band or starts one.
+    if spans.length ≠ stops.length || (spans.map (·.stop)).eraseDups.length ≠ spans.length then
+      refuse .unclosed "a torus's face open round" [.surf f.surf]
+    return spans
   if all.all fun e => (match e.edge.curve with | .circle _ b .. => a.parallel b | _ => false) then
     -- The circles go about the axis, each at an angle around the tube.
     next true (← all.mapM fun (e : Coedge) => do
@@ -684,7 +766,8 @@ def ringSpans (f : Face) : Res (List Span) := do
           decide (go e = decide ((a.dot b).sign > 0)))
       | _ => throw "a line on a torus")
   else if all.all fun e => (match e.edge.curve with | .circle _ b .. => (a.dot b).isZero | _ => false) then
-    -- The circles go around the tube, each at an angle about the axis.
+    -- The circles go around the tube, each at an angle about the axis. Where the tube goes past the axis, none is whole.
+    if (R - r).sign < 0 then refuse .unsupported "a whole circle round the tube of a torus that crosses its axis" [.surf f.surf]
     let first := match all with
       | e :: _ => (match e.edge.curve with | .circle o .. => o - c | _ => a)
       | [] => a
@@ -747,7 +830,8 @@ def ringPatch (f : Face) (c a : P3) (len R r : Surd) : Res (Val × Val × Int) :
         return [(some ((rho - R) / r, a.dot o / (len * r)), turnAbout a e)]
       else if !((a.dot b).isZero && (a.dot o).isZero && (o.dot o - R * R).isZero) then
         refuse .unsupported "a torus's face with an edge that runs aslant on it is not measured" [.surf f.surf]
-      let up := ((b.dot (a.cross o)).sign < 0) = e.fwd
+      -- With its centre circle past the axis, a lemon's arc is across the axis from the centre `m`.
+      let up := ((R * b.dot (a.cross o)).sign < 0) = e.fwd
       let along := (none, if up = e.fwd then e.sweep else -e.sweep)
       let some (_, p) := e.ends | return [along]
       let some (m, _) := next.edge.curve.frame? | throw "a line on a torus"
@@ -776,15 +860,23 @@ def ringPatch (f : Face) (c a : P3) (len R r : Surd) : Res (Val × Val × Int) :
   let own ← flat.filterM fun l => do return (← signOf "which way a loop on a torus runs" (signed f.out l.1.1)) > 0
   let net := Val.sum (round.map (·.2))
   -- Whatever winds around it, with no other way to close, runs on to the axis.
-  let close ← if net.isZero then pure (0, 0)
-    else if split then refuse .unclosed "a torus's face open round" [.surf f.surf] else do
+  let closing := fun (net : Val) => do
+    if net.isZero then return ((0, 0) : Val × Val)
+    if split then refuse .unclosed "a torus's face open round" [.surf f.surf]
     let top := ((← signOf "which way a torus's face winds about its axis" net) > 0) = f.out
-    pure (by_ net (ringTo R r (signed top (Val.acos tip.1)) (tip.1, if top then tip.2 else -tip.2)))
-  let (area, about) := loops.foldl (fun x l => add x l.1) close
+    return by_ net (ringTo R r (signed top (Val.acos tip.1)) (tip.1, if top then tip.2 else -tip.2))
+  let (area, about) := loops.foldl (fun x l => add x l.1) (← closing net)
   let whole := by_ (4 * Val.pi) (ringTo R r (Val.acos tip.1) tip)
   let (area, k) ← overWhole "a ring" whole.1 (signed f.out area)
-  return (area, signed f.out about - Val.ofSurd (Surd.ofRat k) * whole.2,
-    max 1 (own.length + (if split then round.length else round.length + 1) / 2))
+  -- A torus that reaches its axis is a sphere bent out of shape, so what its loops bound adds up to the face and a whole
+  -- torus less for each part than it has loops.
+  -- On one that does not reach it, each loop in `own` bounds a part, and each two that wind about the axis do. Where none
+  -- winds, what is around all the holes is a part too, if it is there: what the loops bound is then a whole torus short.
+  let count ← if split then pure (own.length + round.length / 2 + (if round.isEmpty && k = -1 then 1 else 0) : Int) else do
+    let each ← loops.mapM fun (sums, turn) => do
+      return (← overWhole "a ring" whole.1 (signed f.out ((← closing turn).1 + sums.1))).1
+    pure ((loops.length : Int) - (← overWhole "a ring" whole.1 (Val.sum each)).2)
+  return (area, signed f.out about - Val.ofSurd (Surd.ofRat k) * whole.2, count)
 
 /-- Whether all the edges of `f` lie in one plane through `c`, with the face on only one side of each. For a surface
 that is its own image through `c`, the face is then the half on one side of that plane, and the other half is its
@@ -879,8 +971,7 @@ def upperSheet (c a : P3) (q s : Surd) (l : List Coedge) : Bool :=
     let p := e.edge.curve.point ((e.edge.ends.map (·.1)).getD (.turn 1 0))
     (q * a.dot a + 2 * s * a.dot (p - c)).sign > 0
 
-/-- Split a face that spans both sheets of a hyperboloid. The two vertices close turns independently,
-even where the total turn about the axis is zero. -/
+/-- Split a face that spans both sheets of a hyperboloid. -/
 def sheets? (f : Face) : Option (Face × Face) := do
   let .quad c a p q s := f.surf | none
   guard (s.sign > 0 && (q * q - 4 * p * s).sign > 0)
@@ -904,9 +995,54 @@ def projectedLoops (f : Face) (n : P3) : Res (List (List Coedge × Val × Bool))
     if sign = 0 then refuse .unsupported "a loop with no projected area" [.surf f.surf]
     return (l, size, decide (sign > 0))
 
-/-- The area, signed integral about `c` and number of parts on one sheet of a quadric.
-The vector area uses the full boundary and needs no division into sheets. -/
-private def quadricSheet (f : Face) (c a : P3) (p q s : Surd) : Res (Option Val × Val × Int) := do
+/-- What a loop on a quadric of revolution bounds, seen from outside the solid, where the face is on the loop's left. -/
+structure Bound where
+  /-- Its edges about the axis, each with its height and the angle it turns. -/
+  rims : List (Surd × Val)
+  /-- The angle the loop turns about the axis, and that angle's sign. -/
+  turn : Val
+  way : Int
+  /-- The integral over what it bounds of `dh dθ`, less what the vertices add to it. -/
+  own : Val
+  /-- What it bounds holds this much of a revolution about the upper vertex, and about the lower one. -/
+  caps : Val × Val := (0, 0)
+
+/-- Whether the coedge `e` of a circle or an ellipse goes through the point `p` between its ends. -/
+private def goesThrough (e : Coedge) (p : P3) : Bool :=
+  match e.edge.curve.at? p, e.edge.ends with
+  | some _, none => true
+  | some (.turn x y), some (.turn c s, .turn c' s') =>
+    let at_ := turnFrom (c, s) (x, y)
+    !(at_.2.isZero && at_.1.sign > 0) && turnLt at_ (turnFrom (c, s) (c', s'))
+  | _, _ => false
+
+/-- The angles about the upper vertex of a spheroid, at the height `high`, and about the lower, at `low`, that the loop `l`
+has on its left. What a loop bounds holds all of a vertex or none of it, unless the loop passes through it. The loop turns
+about the axis by the first angle less the second. -/
+private def spheroidCaps (f : Face) (c a : P3) (low high : Surd) (l : List Coedge) (x : Bound) : Res (Val × Val) := do
+  let all := 2 * Val.pi
+  -- The angles at one vertex that the loop makes there, where it has a corner and where it goes straight through.
+  let at_ := fun (h : Surd) (n : P3) => do
+    let p := c + a.smul h
+    let corners ← (l.zip (l.drop 1 ++ l.take 1)).filterMapM fun (e, next) => do
+      let (some (_, q), some (_, i), some (o, _)) := (e.ends, e.ways, next.ways) | return none
+      if q != p then return none
+      let size ← rootOf "a corner on a spheroid" (i.dot i * o.dot o)
+      let turn : Turn := (-(o.dot i) / size, n.dot (i.cross o) / (size * (← rootOf "a quadric's axis" (a.dot a))))
+      if turn.2.isZero && turn.1.sign > 0 then refuse .unsupported "a slit from a spheroid's vertex is not measured" [.surf f.surf]
+      return some (Coedge.angle (1, 0) turn)
+    return corners ++ (l.filter (goesThrough · p)).map fun _ => Val.pi
+  let up := if f.out then a else -a
+  let (top, bottom) := (← at_ high up, ← at_ low (-up))
+  if !top.isEmpty && !bottom.isEmpty then return (Val.sum top, Val.sum top - x.turn)
+  if x.way = 0 then
+    return if (← signOf "which way a loop on a spheroid runs" x.own) > 0 then (0, 0) else (all, all)
+  return if x.way > 0 then (if bottom.isEmpty then (x.turn, 0) else (all, all - x.turn))
+    else if top.isEmpty then (0, -x.turn) else (all + x.turn, all)
+
+/-- The area, signed integral about `c` and number of parts on a quadric of revolution. Its two sheets or two
+vertices, where it has them, close independently, even where the face turns about the axis by nothing in total. -/
+private def quadricParts (f : Face) (c a : P3) (p q s : Surd) : Res (Option Val × Val × Int) := do
   let all := f.loops.flatten
   -- Per radian around, `(x - c) · n dA = (ρ² - h ρρ') dh`, with `ρ²` a quadratic in `h`.
   let a2 := a.dot a
@@ -918,49 +1054,56 @@ private def quadricSheet (f : Face) (c a : P3) (p q s : Surd) : Res (Option Val 
     | .line p v => ((a.cross v).dot (p - c)).isZero
     | .bow o u w _ => flat o (u.cross w)
     | g => (g.frame?.map fun (o, u, w) => flat o (u.cross w)).getD false
-  let rounds ← (all.filter (!meridian ·.edge.curve)).mapM fun e => match e.edge.curve with
-    | .circle o b .. => if a.parallel b && ((o - c).cross a).isZero then .ok (a.dot (o - c) / a2, turnAbout a e)
-      else refuse .unsupported "a quadric's face with a circle aslant on it is not measured" [.surf f.surf]
-    | _ => refuse .unsupported "a quadric's face with an edge aslant on it is not measured" [.surf f.surf]
-  if rounds.isEmpty && !all.isEmpty then refuse .unsupported "a quadric's face between its own sections alone is not measured" [.surf f.surf]
-  -- The face reaches its axis at the two heights `low` and `high`.
+  let bounds ← f.loops.mapM fun l => do
+    let rims ← (l.filter (!meridian ·.edge.curve)).mapM fun e => match e.edge.curve with
+      | .circle o b .. => if a.parallel b && ((o - c).cross a).isZero then .ok (a.dot (o - c) / a2, turnAbout a e)
+        else refuse .unsupported "a quadric's face with a circle aslant on it is not measured" [.surf f.surf]
+      | _ => refuse .unsupported "a quadric's face with an edge aslant on it is not measured" [.surf f.surf]
+    let turn := signed f.out (Val.sum (rims.map (·.2)))
+    -- A loop turns a whole number of revolutions about the axis unless it reaches the axis.
+    let reaches := l.any fun e => e.ends.any fun (p, _) => ((p - c).cross a).isZero
+    let what := "whether a quadric's face winds about its axis"
+    let way ← if turn.terms.isEmpty then pure 0 else if reaches then signOf what turn
+      else do if ← windsOf what turn then signOf what turn else pure 0
+    return ({ rims, turn, way, own := signed f.out (-(Val.sum (rims.map fun (h, t) => Val.ofSurd h * t))) } : Bound)
+  if !all.isEmpty && bounds.all (·.rims.isEmpty) then refuse .unsupported "a quadric's face between its own sections alone is not measured" [.surf f.surf]
+  -- The surface reaches its axis at the two heights `low` and `high`, unless it goes round it all along.
+  let gap := q * q - 4 * p * s
+  let tube := !s.isZero && gap.sign < 0
   let (low, high) ← do
     if s.isZero then pure (-(p / q), -(p / q)) else
-      let root := (q * q - 4 * p * s)
-      if root.sign < 0 then pure (0, 0) else
-        let root ← rootOf "a quadric's vertex" root
+      if tube then pure (0, 0) else
+        let root ← rootOf "a quadric's vertex" gap
         let x := (-q - root) / (2 * s); let y := (-q + root) / (2 * s)
         pure (if (x - y).sign < 0 then (x, y) else (y, x))
-  let turn := (Val.sum (rounds.map (·.2)))
-  -- A face whose edges are all circles about the axis turns a whole number of revolutions about it. One with an edge
-  -- on a meridian can reach the axis and turn by part of a revolution, and only its sign tells whether it winds.
-  let winds ← if all.isEmpty then pure false
-    else if all.any (meridian ·.edge.curve) then
-      do pure ((← signOf "whether a quadric's face winds about its axis" turn) ≠ 0)
-    else windsOf "whether a quadric's face winds about its axis" turn
-  let rising ← if winds then do pure (decide ((← signOf "which way a quadric's face turns about its axis" turn) > 0))
-    else pure false
-  -- Seen from outside, an edge with the face above it runs forward about the axis. That
-  -- face is closed above by a vertex, and a face below its edge by a vertex below.
-  let tips : List (Surd × Bool) :=
-    if all.isEmpty then [(high, true), (low, false)]
-    else if turn.terms.isEmpty then []
-    else if rising = f.out then [((if s.sign > 0 then low else high), true)]
-    else [((if s.sign > 0 then high else low), false)]
+  -- How much of a revolution the face holds about each vertex, negative where the vertex is below the face, and how many
+  -- parts it has.
+  let (ends, count) ← if all.isEmpty then pure ([(high, 2 * Val.pi), (low, -(2 * Val.pi))], 1)
+    else if tube then do pure ([], ← strips f (bounds.map fun x => (x.way, x.own)))
+    else if s.sign < 0 then do
+      let bounds ← (f.loops.zip bounds).mapM fun (l, x) => do return { x with caps := ← spheroidCaps f c a low high l x }
+      -- What the loops bound adds up to the face and some whole spheroids, one less for each part than it has loops.
+      let whole := Val.ofSurd (2 * (high - low)) * Val.pi
+      let (_, k) ← overWhole "a spheroid" whole (Val.sum (bounds.map fun x => x.own + Val.ofSurd high * x.caps.1 - Val.ofSurd low * x.caps.2))
+      let over := Val.ofSurd (Surd.ofRat (2 * k)) * Val.pi
+      pure ([(high, Val.sum (bounds.map (·.caps.1)) - over), (low, over - Val.sum (bounds.map (·.caps.2)))], (bounds.length : Int) - k)
+    else do
+      -- Seen along the axis, each sheet lies flat, so as on a plane each part has one loop around it.
+      let sides ← (f.loops.zip bounds).mapM fun (l, x) => do
+        let some (h, _) := x.rims.head? | refuse .unsupported "a quadric's face between its own sections alone is not measured" [.surf f.surf]
+        let up := decide ((q + 2 * s * h).sign > 0)
+        return (up, x.turn, decide ((← signOf "which way a loop on a quadric runs" (signed (f.out != up) ((← loopMoment l).dot (V3.of a)))) > 0))
+      let turned := fun (up : Bool) => Val.sum ((sides.filter (·.1 == up)).map (·.2.1))
+      pure ([(high, turned true), (low, turned false)], (sides.filter (·.2.2)).length)
   -- `over up` is the integral over the face of a quantity whose integral up to a height, per radian around, is `up`.
   let over := fun (up : Surd → Res Val) => do
-    let edges ← rounds.mapM fun (h, t) => do return (← up h) * t
-    let ends ← tips.mapM fun (h, top) => do return signed top (← up h)
-    -- A vertex closes as much of a revolution as its edges go around, or a full one where there are no edges.
-    let whole := if all.isEmpty then 2 * Val.pi else signed rising turn
-    return -(Val.sum edges) + signed f.out (whole * Val.sum ends)
+    let edges ← (bounds.flatMap (·.rims)).mapM fun (h, t) => do return (← up h) * t
+    let ends ← (ends.filter (!·.2.terms.isEmpty)).mapM fun (h, t) => do return t * (← up h)
+    return -(Val.sum edges) + signed f.out (Val.sum ends)
   -- This is `∫ p + q h + s h² - h (q / 2 + s h) dh`.
   let about ← over fun h => .ok (Val.ofSurd (p * h + q * h * h / 4))
   -- The integrand `ρ √(a² + ρ'²) dh` is the square root of a quadratic in `h`.
   let area := over (rootSum (s * (a2 + s)) (q * (a2 + s)) (a2 * p + q * q / 4))
-  let count ← match f.sheetNormal? with
-    | some n => do pure (Int.ofNat ((← f.projectedLoops n).filter (·.2.2)).length)
-    | none => do pure (bands (← f.loops.mapM (round a)) true)
   return (area.toOption.map (signed f.out), Val.ofSurd len * about, count)
 
 def measure (f : Face) : Res Part := do
@@ -988,10 +1131,12 @@ def measure (f : Face) : Res Part := do
     let r ← rootOf "a cylinder's radius" r2
     let len ← rootOf "a cylinder's axis" (a.dot a)
     let runs ← crossings.mapM fun (_, l) => l.mapM fun x => return (← x.about f.surf).2
-    let area := signed f.out (-(Val.ofSurd r * (Val.sum (all.map (heightTurn c a len)) + Val.sum (runs.flatten.map (·.plain)))))
+    let own := (crossings.zip runs).map fun ((l, _), own) =>
+      signed f.out (-(Val.ofSurd r * (Val.sum (l.map (heightTurn c a len)) + Val.sum (own.map (·.plain)))))
+    let area := Val.sum own
     let round ← (crossings.zip runs).mapM fun ((l, _), own) =>
-      windsOf "whether a loop on a cylinder winds about its axis" (Val.sum (l.map (turnAbout a) ++ own.map (·.turn)))
-    return ⟨vector, area, signed f.out (r * area), c, bands round false⟩
+      wayOf "whether a loop on a cylinder winds about its axis" (Val.sum (l.map (turnAbout a) ++ own.map (·.turn)))
+    return ⟨vector, area, signed f.out (r * area), c, ← strips f (round.zip own)⟩
   | .cone c a k2 =>
     -- Its normal is tilted back by the same angle everywhere, so the vector area gives the area.
     let sin ← rootOf "a cone's angle" (k2 / (1 + k2) * a.dot a)
@@ -1000,19 +1145,16 @@ def measure (f : Face) : Res Part := do
     let outer ← vs.filterM fun v => return (← signOf "which way a loop on a cone runs" (area v)) > 0
     return ⟨vector, area vector, 0, c, outer.length⟩
   | .quad c a p q s =>
-    let one := fun g => quadricSheet g c a p q s
-    let some (a, b) := f.sheets? | do
-      let (area, about, parts) ← one f
-      return ⟨vector, area, about, c, parts⟩
-    let (area, about, parts) ← one a
-    let (area', about', parts') ← one b
-    return ⟨vector, (do return (← area) + (← area')), about + about', c, parts + parts'⟩
+    let (area, about, parts) ← quadricParts f c a p q s
+    return ⟨vector, area, about, c, parts⟩
   | .tube c u w =>
     let a := u.cross w
     let len ← rootOf "an elliptic cylinder's axis" (a.dot a)
     -- The integrand `(x - c) · n dA` is `|u × w|` per radian and per unit length.
     let area := do return signed f.out (-(Val.sum (← all.mapM (heightAlong c u w))))
-    return ⟨vector, area.toOption, -(Val.ofSurd len * Val.sum (all.map (heightTurn c a len))), c, bands (← f.loops.mapM (round a)) false⟩
+    let loops ← f.loops.mapM fun l => do
+      return (← windingOf a l, signed f.out (-(Val.ofSurd len * Val.sum (l.map (heightTurn c a len)))))
+    return ⟨vector, area.toOption, signed f.out (Val.sum (loops.map (·.2))), c, ← strips f loops⟩
   | .trough c u w =>
     let a := u.cross w
     let len ← rootOf "a parabolic cylinder's axis" (a.dot a)
@@ -1032,10 +1174,15 @@ def measure (f : Face) : Res Part := do
   | .horn c u w m =>
     -- An edge with the apex on its left runs in the base's direction around, if the apex is below it.
     let way : Surd := if ((u.cross w).dot m).sign > 0 then 1 else -1
-    let area := Val.sum (← all.mapM (sliceFrom c u w m))
+    let own ← f.loops.flatMapM fun l => do
+      -- A loop can run through the apex from one side of it to the other, and then bounds a part on each.
+      let (above, rest) := l.partition fun e => e.edge.curve.frame?.any fun (o, _, _) => (way * (u.cross w).dot (o - c)).sign > 0
+      -- Beyond the apex, the same way about the axis has the apex on the edge's other side.
+      [(above, -way), (rest, way)].mapM fun (l, way) => do return signed f.out (Val.ofSurd way * Val.sum (← l.mapM (sliceFrom c u w m)))
     -- No loop on it winds around its axis, since the axis lies on the surface and a loop on it that misses the axis lies
-    -- on one side of it.
-    return ⟨vector, some (signed f.out (Val.ofSurd (-way) * area)), 0, c, if f.loops.length = 1 then 1 else bands (f.loops.map fun _ => false) true⟩
+    -- on one side of it. From the apex each part has one loop around it, as on a plane.
+    return ⟨vector, some (Val.sum own), 0, c,
+      (← own.filterM fun x => do return (← signOf "which way a loop on a leaning cone runs" x) > 0).length⟩
   | .spun c a q =>
     -- From its profile, with `ρ` and the height in true lengths, we take the integrals of `ρ dl` and of
     -- `ρ (ρ dh - h dρ)`, all the way around.
@@ -1109,8 +1256,8 @@ def measure (f : Face) : Res Part := do
     let (rho, high) := (cube (·.1), (cube (·.2)).mul (Poly.const len))
     let det := g.1 * k.2 - g.2 * k.1
     -- Whether the face's outside is to the right of the cubic's direction, which differs on the two sides of the point
-    -- where it crosses itself.
-    let right := fun (t : Surd) => decide ((t * t + b).sign * det.sign < 0) == f.out
+    -- where it crosses itself. At a cusp, where `b` and `t` are zero, both sides of it have the outside on the same side.
+    let right := fun (t : Surd) => decide ((if (t * t + b).sign < 0 then -1 else 1) * det.sign < 0) == f.out
     let rims ← all.mapM fun e => do
       let (.circle m _ u w r2, none) := ((e.edge.curve, e.edge.ends) : Curve × _) | refuse .unsupported "a turned cubic's face with corners is not measured" [.surf f.surf]
       let some t := Surf.latheAt o g k b (← rootOf "a turned cubic's circle" r2) (a.dot (m - c) / a.dot a)
@@ -1118,7 +1265,7 @@ def measure (f : Face) : Res Part := do
       -- The face continues from the rim in the cubic's direction when the rim goes around the axis in the direction that
       -- matches the face's outside.
       return (t, some (decide (((if e.fwd then 1 else -1) * (a.dot (u.cross w)).sign > (0 : Int)) == right t)))
-    let poles := (← solved (rho.degree + 1) rho).map ((·, (none : Option Bool)))
+    let poles := (sortBy Surd.lt (← solved (rho.degree + 1) rho)).map ((·, (none : Option Bool)))
     let events := sortBy (fun x y => x.1.lt y.1) (rims ++ poles)
     let pieces ← if rims.isEmpty then
         match ((poles.zip (poles.drop 1)).filter fun ((s, _), (t, _)) => (rho.eval ((s + t) / 2)).sign > 0) with
@@ -1128,7 +1275,10 @@ def measure (f : Face) : Res Part := do
         if events.head?.any (·.2 == some false) || events.getLast?.any (·.2 == some true) then refuse .unclosed "a turned cubic's face open along it" [.surf f.surf]
         (events.zip (events.drop 1)).filterMapM fun ((s, x), (t, y)) => do
           if x == some true && y == some true || x == some false && y == some false then refuse .unclosed "a turned cubic's face open along it" [.surf f.surf]
-          return if x == some true || y == some false then some (s, t) else none
+          if x == some true || y == some false then return some (s, t)
+          -- Between two places on the axis with no rim there, the surface closes. That part of it, if it is there, is a face
+          -- of its own (`Brep.latheApart`). Elsewhere the face is on the other side of the rim.
+          return none
     let (drho, dhigh) := (rho.deriv, high.deriv)
     let speed := (drho.mul drho).add (dhigh.mul dhigh)
     let parts ← pieces.mapM fun (s, t) => do
@@ -1188,7 +1338,7 @@ def measure (f : Face) : Res Part := do
     let area := over fun h => Val.ofSurd h * l - Val.ofSurd (m * h * h) * Val.pi
     let steep ← rootOf "a slope's steepness" (1 + m * m)
     return ⟨vector, some (signed f.out (Val.ofSurd steep * area)), over fun h => Val.ofSurd (2 * h) * plate - Val.ofSurd (m * h * h / 2) * l, c,
-      bands (f.loops.map fun _ => true) false⟩
+      ← strips f (ends.map fun (_, left) => (if left then 1 else -1, 0))⟩
   | .plate c u w s =>
     -- We use **Steiner's formula** for a body of zero thickness. A plane through its centre halves it.
     let half := f.halved c
@@ -1208,11 +1358,11 @@ def measure (f : Face) : Res Part := do
       let heights ← all.mapM fun e => match e.edge.curve, e.edge.ends with
         | .beside o u' w' _, none =>
           let h := axis.dot (o - c) / len
-          .ok (if ((axis.dot (u'.cross w')).sign > 0) == e.fwd then h else -h)
+          .ok (h, ((axis.dot (u'.cross w')).sign > 0) == e.fwd)
         | _, _ => refuse .unsupported "a face on an elliptic cylinder's parallel that ends aslant is not measured" [.surf f.surf]
-      let high := Val.ofSurd (-(heights.foldl (· + ·) 0))
+      let high := Val.ofSurd (-(heights.foldl (fun x (h, left) => if left then x + h else x - h) 0))
       let (l, section_) ← besideOf u w s
-      return ⟨vector, some (signed f.out (high * l)), 2 * high * section_, c, bands (f.loops.map fun _ => true) false⟩
+      return ⟨vector, some (signed f.out (high * l)), 2 * high * section_, c, ← strips f (heights.map fun (_, left) => (if left then 1 else -1, 0))⟩
     if !all.isEmpty then refuse .unsupported "a part of a spheroid's parallel is not measured" [.surf f.surf]
     -- By **Steiner's formula**, the volume and the area follow from the spheroid's own measures and the offset distance
     -- `d`. They are `V + S d + M d² + 4/3 π d³` and `S + 2 M d + 4 π d²`, where `M` is half the integral of its two
@@ -1243,11 +1393,11 @@ def measure (f : Face) : Res Part := do
     -- Over a plane perpendicular to `w`, its slope at any point is proportional to the distance from `c`, so a ring
     -- about `c` there is measured as on a surface of revolution. Also, `(x - c) · n dA` is its height negated, which
     -- comes to `∫ z ρ² / 4 dθ` in total from the centre out.
+    -- Project along w. The signed vector area distinguishes outer loops from holes,
+    -- including when both branches of a hyperbolic section occur.
+    let outer ← vs.filterM fun v => do
+      return (← signOf "which way a loop on a saddle runs" (signed f.out (v.dot (V3.of w)))) > 0
     if traced.isEmpty then
-      -- Project along w. The signed vector area distinguishes outer loops from holes,
-      -- including when both branches of a hyperbolic section occur.
-      let outer ← vs.filterM fun v => do
-        return (← signOf "which way a loop on a saddle runs" (signed f.out (v.dot (V3.of w)))) > 0
       if all.any (fun e => !straightOn w e.edge.curve) then
         -- A hyperbolic edge still gives an exact volume. Its chord gives no area formula.
         return ⟨vector, none, ← saddleAbout f c u v w, c, outer.length⟩
@@ -1273,7 +1423,7 @@ def measure (f : Face) : Res Part := do
       let high := v.plain - Val.ofSurd ((c - a.c).dot a.k) * v.turn
       return (Val.ofSurd (up * (s2 * s - 1) / (3 * k2)) * v.turn, Val.ofSurd (-(a.e.dot a.e) / 4) * high)
     -- As along the rulings, the integral of height follows the oriented boundary.
-    return ⟨vector, signed f.out (Val.sum (parts.map (·.1))), Val.sum (parts.map (·.2)), c, 1⟩
+    return ⟨vector, signed f.out (Val.sum (parts.map (·.1))), Val.sum (parts.map (·.2)), c, outer.length⟩
   | .sphere c r2 =>
     let r ← rootOf "a ball's radius" r2
     let whole := Val.ofSurd (4 * r2) * Val.pi
@@ -1300,6 +1450,7 @@ def measure (f : Face) : Res Part := do
           let turn := Val.acos (i.dot o / len)
           if s = 0 && (i.dot o).sign < 0 then refuse .unsupported "a cusp on a ball" [.surf f.surf]
           return signed (f.out = (s ≥ 0)) (r2 * turn)
+        -- A circle all round is a loop of its own, and has no corner.
         | _, _, _ => return 0
       return Val.ofSurd (2 * r2) * Val.pi - Val.sum edges - Val.sum corners
     -- The loops' own areas add up to the face's plus some whole spheres, which are subtracted.
@@ -1344,17 +1495,37 @@ structure Report where
   /-- How the volume, the area and the counts were obtained from the recipe (`Brep.exactness`). -/
   exactness : Exactness
 
+/-- What a face adds to the volume. -/
+def Face.Part.volume (p : Face.Part) : Val :=
+  Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of p.centre).dot p.vector + p.about)
+
+/-- Whether `a` is shown to be zero or less. A few bits show most measures to be above zero, and they cost little where one
+holds an integral. `Val.sign?` decides the others. -/
+def notAbove (a : Val) : Bool :=
+  a.fits && (a.encloseTo 16).lo ≤ 0 && a.sign?.any (· ≤ 0)
+
+/-- The measures of `faces`, each with the kind of its surface. A face with edges has an area above zero and at least one part,
+and faces that bound a solid a volume above zero. Where one is shown not to have it, an edge or a face was not found, and we
+refuse. A face with no edges is a whole surface, which can have shrunk to a point. -/
+def Face.measures (faces : List Face) : Res (List (String × Face.Part)) := do
+  let parts ← faces.mapM fun f => do
+    let p ← f.measure
+    if !f.loops.isEmpty && (p.area.any notAbove || p.parts ≤ 0) then
+      refuse .unclosed s!"a {f.surf.kind}'s face whose edges do not bound it" [.surf f.surf]
+    return (f.surf.kind, p)
+  if faces.any (!·.loops.isEmpty) && notAbove (Val.sum (parts.map (·.2.volume))) then
+    refuse .unclosed "the faces found bound no solid" ((faces.map (·.surf)).eraseDups.map .surf)
+  return parts
+
 def Brep.measure (b : Brep) : Res Report := do
   if !b.closed then refuse .unclosed "the boundary found does not close"
   let faces ← b.faces
-  let parts ← faces.mapM fun f => do return (f.surf.kind, ← f.measure)
-  let third := fun (p : Face.Part) =>
-    Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of p.centre).dot p.vector + p.about)
+  let parts ← Face.measures faces
   -- The count for each kind of surface present, in order of first appearance.
   let kinds := (parts.map (·.1)).eraseDups.filterMap fun k =>
     let n : Int := (parts.filter (·.1 = k)).foldl (fun n p => n + p.2.parts) 0
     if n = 0 then none else some (k, n)
-  let volume := Val.sum (parts.map fun p => third p.2)
+  let volume := Val.sum (parts.map (·.2.volume))
   let area := (parts.mapM fun (p : String × Face.Part) => p.2.area).map Val.sum
   -- What is proved about closed forms is about well-formed ones, so a report gives no other.
   if !volume.fits || area.any (!·.fits) then refuse .undecided "the volume or the area found is not a well-formed number"

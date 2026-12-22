@@ -322,6 +322,12 @@ def _root_.LeanKernel.Refusal.scaledBy (r : Refusal) (k : Surd) : Refusal :=
     | .point p => some (.point (p.smul k))
     | _ => none }
 
+/-- `r.asIn s` is the refusal `r` with each surface it is about written as the recipe `s` writes it, where `s` has it. -/
+def _root_.LeanKernel.Refusal.asIn (r : Refusal) (s : Solid) : Refusal :=
+  { r with operands := r.operands.map fun
+    | .surf t => .surf ((s.surfsOf.find? fun u => (t.same u).isSome).getD t)
+    | o => o }
+
 def moved (s : Solid) (o : P3) : Res Solid := s.placed o (vec 1 0 0) (vec 0 1 0) (vec 0 0 1)
 def scaled (s : Solid) (k : Surd) : Res Solid := s.placed (vec 0 0 0) (vec k 0 0) (vec 0 k 0) (vec 0 0 k)
 
