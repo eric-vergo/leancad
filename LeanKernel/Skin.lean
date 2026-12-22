@@ -56,8 +56,8 @@ counter-clockwise, and `ends` are the planes the solid lies between.
 
 The parts are those of the polygon through the loop's corners, or through its corners and the centres of its arcs. A
 side of that polygon can run through the segment or the sector of an arc, and then the two overlap. So there it is every
-point in an odd number of the parts and of the segments or sectors, as `within` takes an outline then. Where the parts
-do not make up the polygon, the triangles from one corner to each side stand for them. -/
+point in an odd number of the parts and of the segments or sectors, as `within` takes an outline then. The polygon
+through the corners alone can cross itself there, so the triangles from one corner to each side stand for its parts. -/
 def flatLoop (n : P3) (l : List Coedge) (ends : List (Surf × Bool)) (reach : P3) : Res Solid := do
   let box := fun (b : Box) => some (b.join (b.ivs |> fun v => ⟨((v.x + Iv.ofSurd reach.x).lo, (v.y + Iv.ofSurd reach.y).lo, (v.z + Iv.ofSurd reach.z).lo),
     ((v.x + Iv.ofSurd reach.x).hi, (v.y + Iv.ofSurd reach.y).hi, (v.z + Iv.ofSurd reach.z).hi)⟩))
@@ -117,18 +117,19 @@ def flatLoop (n : P3) (l : List Coedge) (ends : List (Surf × Bool)) (reach : P3
       turn p ≤ 0 && turn q ≤ 0 && (turn p < 0 || turn q < 0) ||
         f.sign ≥ 0 && g.sign ≥ 0 && (k.sign ≥ 0 || (k + 2 * m).sign ≤ 0 || (4 * m * f - k * k).sign ≥ 0)
     -- Whether a side of the polygon through the centres is clear of the sector about `c` from `a` counter-clockwise to
-    -- `b`. That polygon is simple, so the side crosses neither of the sector's radii, and its point nearest to `c`
-    -- decides for all of it.
+    -- `b`. Arcs about one centre that follow each other pass through it once. So the only sides at `c` are the first
+    -- and the last radius of their sectors, and are clear. The polygon is simple, so another side crosses neither of
+    -- these. It can cross a radius that two of the sectors share. So where it is less than the arcs' radius from `c`,
+    -- inside these sectors, its point nearest to `c` is in one of them, or on a radius of it.
     let beside := fun (c : P3) (r2 : Surd) (a b : P3) ((p, q) : P3 × P3) =>
       let turn := fun (x y : P3) => ((x.cross y).dot n).sign
       let (u, v, e) := (a - c, b - c, q - p)
       let k := -((p - c).dot e / e.dot e)
       let k := if k.sign < 0 then 0 else if (k - 1).sign > 0 then 1 else k
-      let radius := p == c || q == c
-      let d := if p == c then e else if q == c then p - c else p - c + e.smul k
-      let within := if turn u v > 0 then turn u d > 0 && turn d v > 0
-        else if turn u v < 0 then !(turn v d ≥ 0 && turn d u ≥ 0) else turn u d > 0
-      !within || !radius && (d.dot d - r2).sign ≥ 0
+      let d := p - c + e.smul k
+      let within := if turn u v > 0 then turn u d ≥ 0 && turn d v ≥ 0
+        else if turn u v < 0 then turn u d ≥ 0 || turn d v ≥ 0 else turn u d ≥ 0
+      p == c || q == c || !within || (d.dot d - r2).sign ≥ 0
     let chords := l.filterMap fun e => e.ends
     let apart := l.zipIdx.all fun (e, i) => match e.edge.curve, e.ends with
       | .circle c _ _ _ r2, some (a, b) =>
@@ -166,7 +167,8 @@ def flatLoop (n : P3) (l : List Coedge) (ends : List (Surf × Bool)) (reach : P3
         | hub :: rest => (rest.zip (rest.drop 1)).filterMap fun (a, b) =>
           if left hub a b = 0 then none else some (ccw [hub, a, b])
         | [] => []
-      let l := (if whole then parts else fan).map over ++ arcs.map (·.2)
+      -- Through the corners alone the polygon can cross itself. Then parts that enclose as much need not make it up.
+      let l := (if viaHubs && whole then parts else fan).map over ++ arcs.map (·.2)
       return odd l.length l
     match parts.map over ++ added with
     | [] => refuse .invalid "an outline of nothing"
