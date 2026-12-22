@@ -10,6 +10,7 @@ from the axis.
 ## Main statements
 
 * `Slices.volume_eq_lintegral`: volume by slices, along any axis.
+* `Slices.volume_eq_lintegral_cons`: volume by slices along the first coordinate.
 * `Slices.map_norm_sq`: in a plane, the squared distance from a point is spread uniformly, with measure `π` per unit.
 * `Slices.volume_round`: the volume of a solid of revolution about any axis.
 
@@ -48,6 +49,18 @@ theorem volume_eq_lintegral (ha : ‖a‖ = 1) {s : Set E} (hs : MeasurableSet s
   have h := measurePreserving_stack ha
   rw [← h.measure_preimage hs.nullMeasurableSet, Measure.volume_eq_prod, Measure.prod_apply (h.measurable hs)]
   rfl
+
+/-- The volume of a set of points with `n + 1` coordinates is the integral of the volumes of its
+cross-sections along the first. -/
+theorem volume_eq_lintegral_cons {n : ℕ} {s : Set (Fin (n + 1) → ℝ)} (hs : MeasurableSet s) :
+    volume s =
+      ∫⁻ x : ℝ, volume {p : Fin n → ℝ | (Fin.cons x p : Fin (n + 1) → ℝ) ∈ s} := by
+  have e := (volume_preserving_piFinSuccAbove (fun _ : Fin (n + 1) => ℝ) 0).symm
+  rw [← e.measure_preimage hs.nullMeasurableSet, Measure.volume_eq_prod,
+    Measure.prod_apply (e.measurable hs)]
+  refine lintegral_congr fun x => congrArg _ ?_
+  ext p
+  simp [MeasurableEquiv.piFinSuccAbove, Fin.insertNthEquiv]
 
 /-- In a plane, the squared distance from a point is spread uniformly, with measure `π` per unit. -/
 theorem map_norm_sq {F : Type*} [NormedAddCommGroup F] [InnerProductSpace ℝ F] [FiniteDimensional ℝ F]

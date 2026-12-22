@@ -8,8 +8,8 @@ In this file we keep forms of the volume and area statements that ask less of a 
 `Spec.area` that drops a condition can be compared with them.
 
 `Refuted.misboxed` is the unit block with a box that does not hold it. It is not inside its box
-(`Refuted.misboxed_not_boxed`). The kernel gives it a report with the volume zero, and its
-regularized point set has a volume that is not zero.
+(`Refuted.misboxed_not_boxed`). The kernel gives it a report with the volume zero, marked
+exact, and its regularized point set has a volume that is not zero.
 
 `Refuted.half` is the half-space `x ≤ 0`. It is not bounded (`Refuted.not_isBounded_half`), and its
 regularized point set has a volume that is not zero (`Refuted.volume_half_ne_zero`). The kernel
@@ -99,11 +99,15 @@ theorem misboxed_points : misboxed.points = Anchor.unitBlock.points := rfl
 block. -/
 theorem misboxed_body : misboxed.body = Anchor.unitBlock.body := rfl
 
+/-- The kernel reports the volume zero and the area zero for the block with a box that does not hold it, and marks them
+exact. -/
+theorem misboxed_marked : misboxed.marked? = some (.exact, ⟨[]⟩, some ⟨[]⟩) := by decide +kernel
+
 /-- The kernel reports the volume zero for the block with a box that does not hold it. -/
-theorem misboxed_volume? : misboxed.volume? = some ⟨[]⟩ := by decide +kernel
+theorem misboxed_volume? : misboxed.volume? = some ⟨[]⟩ := Solid.volume?_of_marked misboxed_marked
 
 /-- The kernel reports the area zero for the block with a box that does not hold it. -/
-theorem misboxed_area? : misboxed.area? = some ⟨[]⟩ := by decide +kernel
+theorem misboxed_area? : misboxed.area? = some ⟨[]⟩ := Solid.area?_of_marked misboxed_marked
 
 /-- The block with a box that does not hold it is not inside its box: the centre of the unit block
 is in the part, and not in the box. -/
@@ -145,11 +149,11 @@ theorem not_area : ¬ area := by
 /-- `Spec.volume` is false without the condition that each part of the recipe is inside its
 box. -/
 theorem volume_needs_boxed : ∃ (s : Solid) (r : Report), s.Fit ∧ s.Proper ∧
-    Bornology.IsBounded s.points ∧ s.report = .ok r ∧
+    Bornology.IsBounded s.points ∧ s.report = .ok r ∧ r.exactness = .exact ∧
     MeasureTheory.volume s.regular ≠ ENNReal.ofReal r.volume.val := by
-  obtain ⟨r, hr, hv, -⟩ := Solid.exists_report misboxed_volume? misboxed_area?
+  obtain ⟨r, hr, hm, hv, -⟩ := Solid.exists_marked misboxed_marked
   refine ⟨misboxed, r, Anchor.unitBlock_fit, Anchor.unitBlock_proper, Anchor.unitBlock_bounded,
-    hr, ?_⟩
+    hr, hm, ?_⟩
   rw [Solid.regular, misboxed_points, ← Solid.regular, Anchor.volume_unitBlock, hv, val_nil]
   simp
 

@@ -32,7 +32,7 @@ The kernel's answers are computed by running the kernel inside Lean's proof chec
   two parts, from the statements of the block and of the ball.
 * `LeanKernel.Anchor.unitBlock_meets`, `LeanKernel.Anchor.drilled_meets`: the two parts meet the
   conditions of `Spec.volume` and `Spec.area`, and the kernel reports a volume and an area for
-  them.
+  them, marked exact (`LeanKernel.Anchor.unitBlock_marked`, `LeanKernel.Anchor.drilled_marked`).
 * `LeanKernel.Anchor.unitBlock_volume`, `LeanKernel.Anchor.drilled_volume`: what `Spec.volume`
   says of the two parts is true.
 * `LeanKernel.Spec.notDegenerate_holds`: the statement `Spec.notDegenerate`.
@@ -52,6 +52,33 @@ namespace LeanKernel
 
 /-- The area that the kernel computes for a recipe, where it gives a report with an area. -/
 def Solid.area? (s : Solid) : Option Val := s.report.toOption.bind (·.area)
+
+/-- The mark, the volume and the area of the report that the kernel gives for a recipe. -/
+def Solid.marked? (s : Solid) : Option (Exactness × Val × Option Val) :=
+  s.report.toOption.map fun r => (r.exactness, r.volume, r.area)
+
+/-- A report with the mark, the volume and the area that the kernel computes. -/
+theorem Solid.exists_marked {s : Solid} {m : Exactness} {v : Val} {a : Option Val}
+    (h : s.marked? = some (m, v, a)) :
+    ∃ r, s.report = .ok r ∧ r.exactness = m ∧ r.volume = v ∧ r.area = a := by
+  unfold Solid.marked? at h
+  cases e : s.report with
+  | error _ => simp [e, Except.toOption] at h
+  | ok r =>
+    simp only [e, Except.toOption, Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
+    exact ⟨r, rfl, h⟩
+
+/-- The volume that the kernel computes, from the mark, the volume and the area. -/
+theorem Solid.volume?_of_marked {s : Solid} {m : Exactness} {v : Val} {a : Option Val}
+    (h : s.marked? = some (m, v, a)) : s.volume? = some v := by
+  obtain ⟨r, hr, -, rfl, -⟩ := Solid.exists_marked h
+  simp [Solid.volume?, hr, Except.toOption]
+
+/-- The area that the kernel computes, from the mark, the volume and the area. -/
+theorem Solid.area?_of_marked {s : Solid} {m : Exactness} {v : Val} {a : Option Val}
+    (h : s.marked? = some (m, v, a)) : s.area? = a := by
+  obtain ⟨r, hr, -, -, rfl⟩ := Solid.exists_marked h
+  simp [Solid.area?, hr, Except.toOption]
 
 /-- A report with the volume and the area that the kernel computes. -/
 theorem Solid.exists_report {s : Solid} {v a : Val} (hv : s.volume? = some v)
@@ -150,12 +177,15 @@ theorem volume_unitBlock : volume unitBlock.regular = 1 := by
   rw [Spec.regularVolume_holds _ unitBlock_tame, unitBlock_points, volume_between]
   simp
 
-theorem unitBlock_volume? : unitBlock.volume? = some (rat 1) := by decide +kernel
+/-- The kernel reports the volume `1` and the area `6` for the unit block, and marks them exact. -/
+theorem unitBlock_marked : unitBlock.marked? = some (.exact, rat 1, some (rat 6)) := by decide +kernel
 
-theorem unitBlock_area? : unitBlock.area? = some (rat 6) := by decide +kernel
+theorem unitBlock_volume? : unitBlock.volume? = some (rat 1) := Solid.volume?_of_marked unitBlock_marked
+
+theorem unitBlock_area? : unitBlock.area? = some (rat 6) := Solid.area?_of_marked unitBlock_marked
 
 /-- The unit block meets the conditions of `Spec.volume` and `Spec.area`, and the kernel reports
-the volume `1` and the area `6` for it. -/
+the volume `1` and the area `6` for it. The report is marked exact (`unitBlock_marked`). -/
 theorem unitBlock_meets : unitBlock.Fit ∧ unitBlock.Proper ∧ unitBlock.Boxed ∧
     Bornology.IsBounded unitBlock.points ∧
     ∃ r a, unitBlock.report = .ok r ∧ r.area = some a ∧ r.volume.val = 1 ∧ a.val = 6 := by
@@ -260,14 +290,23 @@ theorem volume_drilled : volume drilled.regular = ENNReal.ofReal (8 - Real.pi / 
     congr 1
     ring
 
+/-- The kernel reports the volume `8 - π/6` and the area `24 + π` for the block with a ball removed, and marks them
+exact. -/
+theorem drilled_marked : drilled.marked? =
+    some (.exact, ⟨[(⟨0, [], []⟩, Surd.ofRat 8), (⟨1, [], []⟩, Surd.ofRat (-1 / 6))]⟩,
+      some ⟨[(⟨0, [], []⟩, Surd.ofRat 24), (⟨1, [], []⟩, Surd.ofRat 1)]⟩) := by decide +kernel
+
 theorem drilled_volume? : drilled.volume? =
-    some ⟨[(⟨0, [], []⟩, Surd.ofRat 8), (⟨1, [], []⟩, Surd.ofRat (-1 / 6))]⟩ := by decide +kernel
+    some ⟨[(⟨0, [], []⟩, Surd.ofRat 8), (⟨1, [], []⟩, Surd.ofRat (-1 / 6))]⟩ :=
+  Solid.volume?_of_marked drilled_marked
 
 theorem drilled_area? : drilled.area? =
-    some ⟨[(⟨0, [], []⟩, Surd.ofRat 24), (⟨1, [], []⟩, Surd.ofRat 1)]⟩ := by decide +kernel
+    some ⟨[(⟨0, [], []⟩, Surd.ofRat 24), (⟨1, [], []⟩, Surd.ofRat 1)]⟩ :=
+  Solid.area?_of_marked drilled_marked
 
 /-- The block with a ball removed meets the conditions of `Spec.volume` and `Spec.area`, and the
-kernel reports the volume `8 - π/6` and the area `24 + π` for it. -/
+kernel reports the volume `8 - π/6` and the area `24 + π` for it. The report is marked exact
+(`drilled_marked`). -/
 theorem drilled_meets : drilled.Fit ∧ drilled.Proper ∧ drilled.Boxed ∧
     Bornology.IsBounded drilled.points ∧
     ∃ r a, drilled.report = .ok r ∧ r.area = some a ∧ r.volume.val = 8 - Real.pi / 6 ∧
@@ -307,6 +346,8 @@ end Anchor
 
 theorem Spec.notDegenerate_holds : Spec.notDegenerate := by
   obtain ⟨hf, hp, hb, hd, r, a, hr, -, hv, -⟩ := Anchor.unitBlock_meets
-  exact ⟨_, r, hf, hp, hb, hd, hr, by rw [hv]; norm_num, (Anchor.unitBlock_volume r hr).2⟩
+  obtain ⟨r', hr', m, -⟩ := Solid.exists_marked Anchor.unitBlock_marked
+  obtain rfl : r' = r := Except.ok.inj (hr'.symm.trans hr)
+  exact ⟨_, r', hf, hp, hb, hd, hr, m, by rw [hv]; norm_num, (Anchor.unitBlock_volume r' hr).2⟩
 
 end LeanKernel

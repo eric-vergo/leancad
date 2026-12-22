@@ -1,7 +1,9 @@
 import Proofs.Cases
+import Proofs.Kinds
 import Proofs.Primitives
 import Proofs.Regular
 import Proofs.Tame
+import Proofs.WellFormed
 
 /-!
 # Volumes of Boolean combinations of blocks
@@ -28,11 +30,14 @@ builds and measures a boundary of planes.
 
 ## The family
 
-A block with a side of no length is refused by the kernel, and so is every recipe made with it. So
-the statements about the whole family have the condition `s.no = none`, which excludes nothing
-else. Corners may be given in any order: a block whose first corner is not below the second in each
-coordinate has no points, and the kernel accepts it. Notes are part of the family. A note can
-lower the mark of a report (`Report.exactness`) and changes no number in it, so `Spec.blocksReport`
+The kernel refuses a block with a side of no length, a block whose corners are in the other order
+along an axis, and every recipe made with one. So the statements about the whole family have the
+condition `s.no = none`, which excludes nothing else (`Solid.block_no`). A block that is turned or
+scaled is not in the family, even where it is a box with rational corners again. The tactic
+`block_volume` reads any recipe whose parts have the six sides of a block in the order in which
+`Solid.block` writes them, so it also reads a block that is moved.
+
+Notes are part of the family. A note can lower the mark of a report (`Report.exactness`) and changes no number in it, so `Spec.blocksReport`
 claims the volume whatever the mark is, and `Spec.blocksExact` says that only notes lower the mark.
 
 ## Main definitions
@@ -54,7 +59,10 @@ claims the volume whatever the mark is, and `Spec.blocksExact` says that only no
   volume of its regularized point set.
 * `LeanKernel.Spec.blocksDecided_holds`: where the kernel reports the number that the sweep gives, it is
   the volume.
-* `LeanKernel.Solid.VolumeIs.of_report`: then what `Spec.volume` says of the recipe holds.
+* `LeanKernel.Solid.VolumeIs.of_report`: then what `Spec.volume` says of the recipe holds, whatever the
+  mark of the report.
+* `LeanKernel.Solid.block_no`: a block with rational corners is refused just where the first corner is
+  not below the second along every axis.
 
 ## Tags
 
@@ -184,13 +192,15 @@ def blocks? : Solid → Option (Blocks 3)
 
 /-- The kernel gives a report for the recipe, the volume in it is the rational number `q`, and `q`
 is the volume of the recipe's regularized point set, and of its point set. The volume of a set is
-an extended nonnegative real, so the condition that `q` is not negative is stated. -/
+an extended nonnegative real, so the condition that `q` is not negative is stated. This says nothing of
+the mark of the report, or of its area. -/
 def VolumeIs (s : Solid) (q : ℚ) : Prop :=
   0 ≤ q ∧ (∃ r, s.report = .ok r ∧ r.volume.val = q) ∧
     volume s.regular = ENNReal.ofReal q ∧ volume s.points = ENNReal.ofReal q
 
 /-- Whether the recipe is made from blocks, the sweep gives it the volume `q`, and the report of the
-kernel holds that number. -/
+kernel holds that number, written as `rat q`. The comparison is of how the number is written, so where
+this is `false`, the volume reported can still be `q`. -/
 def reportsVolume (s : Solid) (q : ℚ) : Bool :=
   match s.blocks? with
   | none => false
@@ -217,7 +227,8 @@ def blocksVolume : Prop := ∀ s : Solid, s.OfBlocks → s.no = none →
     MeasureTheory.volume s.points = ENNReal.ofReal t.volume
 
 /-- Where the kernel's report holds the number that the sweep gives, that number is the volume of the
-recipe's regularized point set. -/
+recipe's regularized point set. That the sweep is right is `blocksVolume`: what this adds is that the
+kernel reports the volume. -/
 def blocksDecided : Prop := ∀ (s : Solid) (q : ℚ), s.reportsVolume q = true → s.VolumeIs q
 
 /-- The kernel gives a report with the right volume for every recipe made from blocks with rational
@@ -371,18 +382,6 @@ theorem setLIntegral_eq_sweep {g : ℝ → ℝ≥0∞} {f : ℚ → ℚ} (hf : �
       rcases List.mem_cons.1 hc with rfl | hc
       exacts [ab'.trans_lt (k b List.mem_cons_self), k c hc]
 
-/-- The volume of a set of points with `n + 1` coordinates is the integral of the volumes of its
-cross-sections along the first. -/
-theorem volume_eq_lintegral_cons {s : Set (Fin (n + 1) → ℝ)} (hs : MeasurableSet s) :
-    MeasureTheory.volume s =
-      ∫⁻ x : ℝ, MeasureTheory.volume {p : Fin n → ℝ | (Fin.cons x p : Fin (n + 1) → ℝ) ∈ s} := by
-  have e := (volume_preserving_piFinSuccAbove (fun _ : Fin (n + 1) => ℝ) 0).symm
-  rw [← e.measure_preimage hs.nullMeasurableSet, Measure.volume_eq_prod,
-    Measure.prod_apply (e.measurable hs)]
-  refine lintegral_congr fun x => congrArg _ ?_
-  ext p
-  simp [MeasurableEquiv.piFinSuccAbove, Fin.insertNthEquiv]
-
 end Blocks
 
 theorem Spec.blocksSwept_holds : Spec.blocksSwept := by
@@ -410,7 +409,7 @@ theorem Spec.blocksSwept_holds : Spec.blocksSwept := by
     have sorted : l.Pairwise (· ≤ ·) := List.pairwise_insertionSort _ _
     have mem : ∀ c, c ∈ t.cuts ↔ c ∈ l := fun c => by simp [hl]
     refine ⟨Blocks.sweep_nonneg pos sorted, ?_⟩
-    rw [Blocks.volume_eq_lintegral_cons t.measurableSet_points, Blocks.volume, ← hl]
+    rw [Slices.volume_eq_lintegral_cons t.measurableSet_points, Blocks.volume, ← hl]
     have out : ∀ x : ℝ, (∀ c ∈ l, x < (c : ℝ)) ∨ (∀ c ∈ l, (c : ℝ) < x) →
         MeasureTheory.volume {p : Fin n → ℝ | (Fin.cons x p : Fin (n + 1) → ℝ) ∈ t.points} = 0 := by
       intro x h
@@ -435,14 +434,6 @@ theorem Spec.blocksSwept_holds : Spec.blocksSwept := by
 /-! ### Reading a recipe -/
 
 namespace Solid
-
-theorem rat?_neg_ofRat (q : ℚ) : (-Surd.ofRat q).rat? = some (-q) := by
-  change (Flat.neg (Flat.ofRat q)).rat? = _
-  by_cases h : q = 0 <;> simp [Flat.ofRat, Flat.neg, Flat.rat?, h]
-
-theorem rat?_ofRat (q : ℚ) : (Surd.ofRat q).rat? = some q := by
-  change (Flat.ofRat q).rat? = _
-  by_cases h : q = 0 <;> simp [Flat.ofRat, Flat.rat?, h]
 
 /-- The sides that read as a block: the six planes of a block, whose offsets are rational. -/
 theorem exists_of_blockOf? {sides : List (Surf × Bool)} {t : Blocks 3} (h : blockOf? sides = some t) :
@@ -498,30 +489,24 @@ theorem tame_of_blockOf? {sides : List (Surf × Bool)} {t : Blocks 3} (h : block
   exacts [fun e => o (congrArg (· 0) e), fun e => o (congrArg (· 1) e), fun e => o (congrArg (· 2) e),
     fun e => m (congrArg (· 0) e), fun e => m (congrArg (· 1) e), fun e => m (congrArg (· 2) e)]
 
+/-- Two parts that are read one after the other are both read. -/
+private theorem exists_of_bind {a b : Option (Blocks 3)} {op : Blocks 3 → Blocks 3 → Blocks 3}
+    {t : Blocks 3} (h : (do return op (← a) (← b)) = some t) :
+    ∃ u v, a = some u ∧ b = some v ∧ t = op u v := by
+  cases a <;> cases b <;> simp_all
+
 /-- A recipe that reads as a combination of blocks has its points, and is tame. -/
-theorem points_of_blocks? : ∀ {s : Solid} {t : Blocks 3}, s.blocks? = some t →
-    s.points = (WithLp.ofLp : Space → Fin 3 → ℝ) ⁻¹' t.points ∧ s.Tame
-  | .prim _ box, _, h => ⟨points_of_blockOf? h box, tame_of_blockOf? h box⟩
-  | .union a b, t, h => by
-    obtain ⟨u, hu, v, hv, rfl⟩ : ∃ u, a.blocks? = some u ∧ ∃ v, b.blocks? = some v ∧ .union u v = t := by
-      simpa [blocks?, Option.bind_eq_some_iff] using h
-    have ⟨pa, ta⟩ := points_of_blocks? hu
-    have ⟨pb, tb⟩ := points_of_blocks? hv
+theorem points_of_blocks? {s : Solid} {t : Blocks 3} (h : s.blocks? = some t) :
+    s.points = (WithLp.ofLp : Space → Fin 3 → ℝ) ⁻¹' t.points ∧ s.Tame := by
+  induction s generalizing t with
+  | prim _ box => exact ⟨points_of_blockOf? h box, tame_of_blockOf? h box⟩
+  | refused _ => cases h
+  | note _ _ ih => exact ih h
+  | union a b ha hb | inter a b ha hb | diff a b ha hb =>
+    obtain ⟨u, v, hu, hv, rfl⟩ := exists_of_bind h
+    obtain ⟨pa, ta⟩ := ha hu
+    obtain ⟨pb, tb⟩ := hb hv
     exact ⟨by rw [Solid.points, pa, pb]; rfl, fun f hf => (List.mem_append.1 hf).elim (ta f) (tb f)⟩
-  | .inter a b, t, h => by
-    obtain ⟨u, hu, v, hv, rfl⟩ : ∃ u, a.blocks? = some u ∧ ∃ v, b.blocks? = some v ∧ .inter u v = t := by
-      simpa [blocks?, Option.bind_eq_some_iff] using h
-    have ⟨pa, ta⟩ := points_of_blocks? hu
-    have ⟨pb, tb⟩ := points_of_blocks? hv
-    exact ⟨by rw [Solid.points, pa, pb]; rfl, fun f hf => (List.mem_append.1 hf).elim (ta f) (tb f)⟩
-  | .diff a b, t, h => by
-    obtain ⟨u, hu, v, hv, rfl⟩ : ∃ u, a.blocks? = some u ∧ ∃ v, b.blocks? = some v ∧ .diff u v = t := by
-      simpa [blocks?, Option.bind_eq_some_iff] using h
-    have ⟨pa, ta⟩ := points_of_blocks? hu
-    have ⟨pb, tb⟩ := points_of_blocks? hv
-    exact ⟨by rw [Solid.points, pa, pb]; rfl, fun f hf => (List.mem_append.1 hf).elim (ta f) (tb f)⟩
-  | .refused _, _, h => nomatch h
-  | .note _ s, _, h => points_of_blocks? (s := s) h
 
 /-- The sweep of a recipe that reads as a combination of blocks gives the volume of its regularized
 point set and of its point set. -/
@@ -536,6 +521,59 @@ theorem volume_of_blocks? {s : Solid} {t : Blocks 3} (h : s.blocks? = some t) :
       t.measurableSet_points.nullMeasurableSet
   exact ⟨n, (Spec.regularVolume_holds s tame).trans e, e⟩
 
+/-- The kernel refuses a block with rational corners just where the first corner is not below the second
+along every axis. -/
+theorem block_no (lo hi : Fin 3 → ℚ) :
+    (Solid.block (corner lo) (corner hi)).no = none ↔ ∀ i, lo i < hi i := by
+  have f : ∀ q, (Surd.ofRat q).Fit := Surd.fit_ofRat
+  have z : ∀ a b : ℚ, (Surd.ofRat a - Surd.ofRat b).isZero = true ↔ a = b := fun a b => by
+    rw [Surd.isZero_spec (Surd.sub_fit (f a) (f b)).1, Surd.val_sub, Surd.val_ofRat, Surd.val_ofRat,
+      sub_eq_zero]
+    exact_mod_cast Iff.rfl
+  have l : ∀ a b : ℚ, Surd.lt (.ofRat a) (.ofRat b) = true ↔ a < b := fun a b => by
+    rw [Surd.lt_spec (f a) (f b), Surd.val_ofRat, Surd.val_ofRat]
+    exact_mod_cast Iff.rfl
+  have c : ∀ a : Fin 3 → ℚ, (corner a).Fit := fun a => ⟨f _, f _, f _⟩
+  have F := Solid.block_fit (c lo) (c hi)
+  have P := Solid.block_proper (corner lo) (corner hi)
+  rw [Fin.forall_fin_succ, Fin.forall_fin_succ, Fin.forall_fin_succ]
+  unfold Solid.block at F P ⊢
+  split
+  · next n =>
+    simp only [Bool.or_eq_true] at n
+    simp only [Solid.no, reduceCtorEq, false_iff]
+    rintro ⟨x, y, w, -⟩
+    rcases n with (n | n) | n
+    exacts [x.ne' ((z _ _).1 n), y.ne' ((z _ _).1 n), w.ne' ((z _ _).1 n)]
+  · next n =>
+    rw [ite_eq_right n] at F P
+    simp only [Bool.or_eq_true, not_or] at n
+    dsimp only at F P ⊢
+    generalize e : List.find? _ _ = o at F P ⊢
+    rcases o with _ | ⟨axis, a, b⟩
+    rotate_left
+    · simp only [Solid.no, reduceCtorEq, false_iff]
+      rintro ⟨x, y, w, -⟩
+      have k := List.find?_some e
+      have m := List.mem_of_find?_eq_some e
+      simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at m
+      rcases m with ⟨-, rfl, rfl⟩ | ⟨-, rfl, rfl⟩ | ⟨-, rfl, rfl⟩
+      exacts [x.not_gt ((l _ _).1 k), y.not_gt ((l _ _).1 k), w.not_gt ((l _ _).1 k)]
+    · dsimp only at F P ⊢
+      have k := List.find?_eq_none.1 e
+      simp only [List.forall_mem_cons, List.not_mem_nil, false_imp_iff, implies_true, and_true] at k
+      have g : ∀ {a b : ℚ}, ¬ (Surd.ofRat b - Surd.ofRat a).isZero = true →
+          ¬ Surd.lt (.ofRat b) (.ofRat a) = true → a < b := fun h h' =>
+        lt_of_le_of_ne (not_lt.1 fun q => h' ((l _ _).2 q)) fun q => h ((z _ _).2 q.symm)
+      refine ⟨fun _ => ⟨g n.1.1 k.1, g n.1.2 k.2.1, g n.2 k.2.2, fun i => i.elim0⟩, fun _ => ?_⟩
+      simp only [Solid.no, Option.map_eq_none_iff, List.find?_eq_none]
+      intro x hx
+      have t : x.1.Tested := by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+        rcases hx with rfl | rfl | rfl | rfl | rfl | rfl <;> trivial
+      have q := (Surf.proper_iff (F x hx) t).2 (P x.1 (List.mem_map_of_mem hx))
+      simp [Surf.fits_iff.2 (F x hx), q]
+
 /-- A recipe made from blocks with rational corners that has no refused part reads as a combination
 of blocks. -/
 theorem exists_blocks? {s : Solid} (h : s.OfBlocks) (hno : s.no = none) :
@@ -545,7 +583,7 @@ theorem exists_blocks? {s : Solid} (h : s.OfBlocks) (hno : s.no = none) :
     rcases Solid.block_cases (corner lo) (corner hi) with ⟨why, e⟩ | e
     · simp [e, Solid.no] at hno
     · rw [e]
-      exact ⟨_, by simp only [blocks?, blockOf?, corner, vec, rat?_neg_ofRat, rat?_ofRat, and_self, ↓reduceIte]; rfl⟩
+      exact ⟨_, by simp only [blocks?, blockOf?, corner, vec, Surd.rat?_neg_ofRat, Surd.rat?_ofRat, and_self, ↓reduceIte]; rfl⟩
   | @union a b _ _ ha hb | @inter a b _ _ ha hb | @diff a b _ _ ha hb =>
     obtain ⟨na, nb⟩ : a.no = none ∧ b.no = none := by simpa [Solid.no] using hno
     obtain ⟨u, hu⟩ := ha na
@@ -559,6 +597,7 @@ theorem Spec.blocksVolume_holds : Spec.blocksVolume := fun _ h hno =>
   let ⟨t, ht⟩ := Solid.exists_blocks? h hno
   ⟨t, ht, Solid.volume_of_blocks? ht⟩
 
+/-- The measure that is the rational number `q` denotes `q`, also where `q` is zero. -/
 theorem val_rat (q : ℚ) : (rat q).val = q := by
   by_cases h : q = 0
   · subst h
@@ -580,7 +619,8 @@ theorem Spec.blocksDecided_holds : Spec.blocksDecided := by
   obtain ⟨n, v, p⟩ := Solid.volume_of_blocks? ht
   exact ⟨n, ⟨r, hr, by rw [decide_eq_true_iff.1 h, val_rat]⟩, v, p⟩
 
-/-- What `Spec.volume` says of a recipe holds where the kernel's volume is proved. -/
+/-- What `Spec.volume` says of a recipe holds where the kernel's volume is proved, whatever the mark of
+the report. -/
 theorem Solid.VolumeIs.of_report {s : Solid} {q : ℚ} (h : s.VolumeIs q) {r : Report}
     (hr : s.report = .ok r) :
     0 ≤ r.volume.val ∧ volume s.regular = ENNReal.ofReal r.volume.val := by
@@ -592,9 +632,10 @@ theorem Solid.VolumeIs.of_report {s : Solid} {q : ℚ} (h : s.VolumeIs q) {r : R
 the kernel reports the volume `q` and `q` is the volume. The recipe must be written out or be a
 definition that unfolds to one.
 
-Lean's proof checker runs the kernel on the recipe, which takes much time and memory. Three blocks, and
-some pairs of blocks, need more steps than Lean allows by default. Then write
-`set_option maxHeartbeats 1000000 in` before the theorem. -/
+Lean's proof checker runs the kernel on the recipe, which takes much time and memory. Some recipes of
+two or three blocks need more steps than Lean allows by default. Then write
+`set_option maxHeartbeats 1000000 in` before the theorem. The number `q` to state is what
+`#eval s.blocks?.map (·.volume)` prints. -/
 macro "block_volume" : tactic =>
   `(tactic| exact LeanKernel.Spec.blocksDecided_holds _ _ (by decide +kernel))
 

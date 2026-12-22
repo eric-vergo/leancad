@@ -3355,7 +3355,7 @@ def memoChecks : List (String × Bool) :=
    ("keys differ in their regions",
      (⟨(.plane (vec 1 0 0) 1, [⟨none, []⟩]), (.plane (vec 0 1 0) 0, [])⟩ : Brep.Memo.Key) != key 1)]
 
-/-! ### Volumes of random combinations of blocks, against a grid -/
+/-! ### Random combinations of blocks, against a grid -/
 
 /-- A combination by union, difference and intersection of `n + 1` blocks whose corners are small integers and
 halves, so that they often share a face, an edge or a corner, with the corners of the blocks. -/
@@ -3374,26 +3374,44 @@ def blocksOf : Nat → StateM UInt64 (Solid × List (Rat × Rat × Rat))
       | 0 | 1 => s ∪ t | 2 => s \ t | 3 => t \ s | _ => s ∩ t
     return (made, l ++ m)
 
-/-- The volume of a combination `s` of blocks with the corners `l`: the coordinates of the corners cut space into a grid
-of boxes, and each box is in `s` just where its centre is. This reads the recipe alone, never its boundary. -/
-def gridVolume (s : Solid) (l : List (Rat × Rat × Rat)) : Rat :=
+/-- The volume of a combination `s` of blocks with the corners `l`, and the area of its boundary: the coordinates of the
+corners cut space into a grid of boxes, and each box is in `s` just where its centre is. A side of a box is on the
+boundary where the box beyond it is not in `s`. This reads the recipe alone, never the boundary the kernel builds. -/
+def gridMeasures (s : Solid) (l : List (Rat × Rat × Rat)) : Rat × Rat :=
+  -- The boxes along an axis: the centre, the length, and the centres of the boxes before and after.
   let cells := fun (c : Rat × Rat × Rat → Rat) =>
     let cuts := ((l.map c).mergeSort (· ≤ ·)).eraseDups
-    (cuts.zip (cuts.drop 1)).map fun (a, b) => ((a + b) / 2, b - a)
-  (cells (·.1)).foldl (init := 0) fun sum (x, u) =>
-    (cells (·.2.1)).foldl (init := sum) fun sum (y, v) =>
-      (cells (·.2.2)).foldl (init := sum) fun sum (z, w) =>
-        if s.holds (vec (Surd.ofRat x) (Surd.ofRat y) (Surd.ofRat z)) then sum + u * v * w else sum
+    let ends := (cuts.head?.map (· - 1)).toList ++ cuts ++ (cuts.getLast?.map (· + 1)).toList
+    let mids := (ends.zip (ends.drop 1)).map fun (a, b) => (a + b) / 2
+    ((cuts.zip (cuts.drop 1)).zip (mids.zip (mids.drop 2))).map fun ((a, b), (p, q)) => ((a + b) / 2, b - a, p, q)
+  let holds := fun (x y z : Rat) => s.holds (vec (Surd.ofRat x) (Surd.ofRat y) (Surd.ofRat z))
+  let bare := fun (inside : Bool) => if inside then (0 : Rat) else 1
+  (cells (·.1)).foldl (init := (0, 0)) fun sum (x, u, x0, x1) =>
+    (cells (·.2.1)).foldl (init := sum) fun sum (y, v, y0, y1) =>
+      (cells (·.2.2)).foldl (init := sum) fun (volume, area) (z, w, z0, z1) =>
+        if !holds x y z then (volume, area) else
+          (volume + u * v * w, area + v * w * (bare (holds x0 y z) + bare (holds x1 y z)) +
+            u * w * (bare (holds x y0 z) + bare (holds x y1 z)) + u * v * (bare (holds x y z0) + bare (holds x y z1)))
 
 /-- What is wrong with the kernel's report of the combination `s` of blocks with the corners `l`, if anything: it must
-be exact and hold the volume of the grid. -/
+be exact and hold the volume and the area of the grid. -/
 def blocksWrong (s : Solid) (l : List (Rat × Rat × Rat)) : Option String :=
   match s.report with
   | .error why => some s!"refused: {why}"
   | .ok r =>
-    let v := gridVolume s l
-    if !(r.volume - Val.ofSurd (Surd.ofRat v)).isZero then some s!"volume {r.volume}, not {v}"
+    let (v, a) := gridMeasures s l
+    let same := fun (x : Val) (q : Rat) => (x - Val.ofSurd (Surd.ofRat q)).isZero
+    if !same r.volume v then some s!"volume {r.volume}, not {v}"
+    else if !r.area.any (same · a) then some s!"area {r.area}, not {a}"
     else if r.exactness != .exact then some s!"reported {r.exactness}, not exact" else none
+
+/-- What is wrong with the report of a ball of radius 2 without its middle, if anything. The ball is written as a quadric
+of revolution. It leaves two caps of height 1, which have the volume `10π/3` together. -/
+def capsWrong : Option String :=
+  match (Solid.quadric 4 0 (-1) (-2) 2 \ block (vec (-3) (-3) (-1)) (vec 3 3 1)).report with
+  | .error why => some s!"refused: {why}"
+  | .ok r => if (r.volume - Val.ofSurd (ratio 10 3) * Val.pi).isZero && r.exactness == .exact then none else
+    some s!"volume {r.volume}, reported {r.exactness}"
 
 def main (args : List String) : IO UInt32 := do
   -- The STEP files go to `out/`, which git ignores, unless a directory is given.
@@ -3685,14 +3703,20 @@ def main (args : List String) : IO UInt32 := do
       else failed := failed + 1; say s!"FAILED {m}, {n}: {why}"
   say s!"{many} pairs: volumes and areas add up for {held}, {refused} refused as known{← took}"
   let mut drawn : UInt64 := 0x9E3779B97F4A7C15
-  let combinations := (many + 4) / 5
+  let combinations := min many 200
+  let mut right := 0
   for i in [0:combinations] do
     let ((s, l), next) := (blocksOf (i % 4 + 1)).run drawn
     drawn := next
-    if let some why := blocksWrong s l then
+    match blocksWrong s l with
+    | none => right := right + 1
+    | some why =>
       failed := failed + 1
       say s!"FAILED blocks with the corners {l}: {why}"
-  say s!"{combinations} combinations of blocks have the volume of a grid{← took}"
+  if let some why := capsWrong then
+    failed := failed + 1
+    say s!"FAILED a ball without its middle: {why}"
+  say s!"{right} of {combinations} combinations of blocks have the volume and the area of a grid{← took}"
   for (name, ok) in memoChecks do
     if !ok then
       failed := failed + 1

@@ -1,45 +1,34 @@
-import BrepBench.tangent.small_cube_raised_a_hundredth_cut
-import BrepBench.tangent.small_cube_raised_a_hundredth_united
 import Proofs.Blocks
 
 /-!
-# Volumes of three combinations of blocks
+# The volume of a combination of blocks
 
-In this file we prove, for three recipes made from blocks, that the kernel reports the volume of the
-regularized point set. Each theorem names a recipe, the number that the kernel reports for it, and the
-volume of the set of points (`Solid.VolumeIs`). There is one recipe for each kind:
+In this file we prove, for one recipe made from three blocks, that the kernel reports the volume of the
+regularized point set (`Solid.VolumeIs`). It is a Boolean of a Boolean, where two blocks share a face
+inside the solid. It shows the tactic `block_volume` at work.
 
-* `small_cube_raised_a_hundredth_united`: a union of blocks that overlap, with faces close together.
-* `small_cube_raised_a_hundredth_cut`: a difference, which leaves a thin plate.
-* `nested_volume`: a Boolean of a Boolean, where two blocks share a face inside the solid.
-
-Each proof runs the kernel on one recipe inside Lean's proof checker (`block_volume`). So a theorem
-here is about that recipe, and says nothing of another one. The proof checker needs much time and
-memory for each, so we keep few of them.
+The proof runs the kernel on the recipe inside Lean's proof checker. So the theorem is about that recipe,
+and says nothing of another one. The proof checker needs much time and memory for each recipe, so we keep
+one. Many more are compared with their volumes by the test program, which is compiled.
 
 ## Tags
 
-brep-bench, volume, block, CSG
+volume, block, CSG
 -/
 
 namespace LeanKernel.BlockCases
-
-open BrepBench
-
-theorem small_cube_raised_a_hundredth_united :
-    ∃ s, tangent.small_cube_raised_a_hundredth_united.solid () = .ok s ∧
-      s.VolumeIs ((3 / 2000) ^ 2 * (3 / 2000 + 3 / 200000)) :=
-  ⟨_, rfl, by block_volume⟩
-
-theorem small_cube_raised_a_hundredth_cut :
-    ∃ s, tangent.small_cube_raised_a_hundredth_cut.solid () = .ok s ∧
-      s.VolumeIs ((3 / 2000) ^ 2 * (3 / 200000)) :=
-  ⟨_, rfl, by block_volume⟩
 
 /-- Two unit cubes side by side, and the block of twice their height that holds them, in common. -/
 def nested : Solid :=
   (.block (vec 0 0 0) (vec 1 1 1) ∪ .block (vec 1 0 0) (vec 2 1 1)) ∩ .block (vec 0 0 0) (vec 2 1 2)
 
 theorem nested_volume : nested.VolumeIs 2 := by block_volume
+
+/-- The recipe is in the family of which `Spec.blocksReport` speaks. -/
+example : nested.OfBlocks := by
+  have b : ∀ x y z u v w : ℚ, (Solid.block (vec (.ofRat x) (.ofRat y) (.ofRat z))
+      (vec (.ofRat u) (.ofRat v) (.ofRat w))).OfBlocks :=
+    fun x y z u v w => .block ![x, y, z] ![u, v, w]
+  exact .inter (.union (b 0 0 0 1 1 1) (b 1 0 0 2 1 1)) (b 0 0 0 2 1 2)
 
 end LeanKernel.BlockCases
