@@ -1198,6 +1198,10 @@ def handChecks : List (String × Res Solid × Val) :=
      .ok (prim [(.spun (vec 0 0 0) (vec 0 0 1) ⟨1, 0, 1, -1, 0, -1⟩, false)] none \
        (halfSpace (vec 0 0 (-1)) (ratio (-1) 2) ∪ halfSpace (vec 0 0 1) (ratio (-1) 2))),
      n (23 / 12) * π + n (5 / 8) * π * Val.acos (ratio 3 5)),
+   -- The circle's centre is past the axis, so the face is on its smaller part, a lemon's.
+   ("a lemon as a turned circle, between two planes that cut off its tips",
+     .ok (prim [(.spun (vec 0 0 0) (vec 0 0 1) ⟨1, 0, 1, 6, 0, -16⟩, false)] (some ⟨(-3, -3, -5), (3, 3, 5)⟩) ∩
+       halfSpace (vec 0 0 1) 3 ∩ halfSpace (vec 0 0 (-1)) 3), n 114 * π - n 150 * π * Val.acos (ratio 4 5)),
    -- Outlines past the axis, cut at it: a convex part wholly past the axis bounds nothing there and is left out.
    ("an outline across the axis with a step past it, cut at the axis and turned",
      .ok (revolveCut [p 1 0, p 1 2, p (-3) 2, p (-3) 1, p (-2) 1, p (-2) 0]), n 2 * π),
@@ -2145,6 +2149,9 @@ def boxChecks : List (String × Bool) :=
   let missing := fun (side : Surf → Bool) (s : Res Solid) =>
     (refusalOf (s.bind report)).any fun r => r.kind == .unsupported && r.surfs.length == 1 && r.surfs.all side
   let throughAxis := boxed [(.spun (at_ 0 0 0) (at_ 0 0 1) ⟨1, 0, 1, -1, 0, -1⟩, false)]
+  -- The circle of radius `r` whose centre is `a` past the axis, turned: a lemon.
+  let lemon := fun (a r : Int) => prim [(.spun (at_ 0 0 0) (at_ 0 0 1) ⟨1, 0, 1, ratio (2 * a) 1, 0, ratio (a * a - r * r) 1⟩, false)]
+    (some ⟨(-300, -300, -300), (300, 300, 300)⟩)
   let parallel := fun (z : Int) =>
     boxed ((.husk (at_ 0 0 0) (at_ 2 0 0) (at_ 0 0 0) (at_ 0 1 0) false 0, false) ::
       planeSides [(0, 0, 2, 2 * z + 1), (0, 0, -2, 1 - 2 * z)])
@@ -2174,6 +2181,9 @@ def boxChecks : List (String × Bool) :=
    ("a turned ellipse through its axis is refused", missing (· matches .spun ..) throughAxis),
    ("a turned ellipse through its axis united with a block apart from it is refused",
      missing (· matches .spun ..) (do return b 20 20 20 21 21 21 ∪ (← throughAxis))),
+   ("a lemon as a turned circle is refused, thick or thin, whole, halved, offset or beside a block",
+     [(3, 5), (32512, 32513)].all fun (a, r) => [.ok (lemon a r), .ok (lemon a r ∩ halfSpace (vec 0 0 1) 0),
+       (lemon a r).shrunk (ratio 1 2), .ok (b 400 400 400 401 401 401 ∪ lemon a r)].all (missing (· matches .spun ..))),
    -- A zero offset of an elliptic cylinder whose rims are missing, also far from its origin.
    ("an elliptic cylinder's parallel with no rims is refused",
      missing (· matches .husk ..) (parallel 0)),
