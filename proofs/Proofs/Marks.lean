@@ -389,6 +389,34 @@ theorem Spec.bevelledToAngleMark_holds : Spec.bevelledToAngleMark := fun s t b p
   exact foldl_le_of_mem _ (fun _ _ => Exactness.le_trans (Exactness.min_le_left _ _) (Exactness.min_le_left _ _))
     (fun _ => Exactness.min_le_right _ _) _ _ (List.mem_cons_self ..)
 
+theorem Spec.bevelledToEndsMark_holds : Spec.bevelledToEndsMark :=
+    fun s t b pick first bevel l h1 h2 h c hc x y hxy => by
+  simp only [Solid.bevelledTo, h1, h2, ok_bind] at h
+  obtain ⟨r, hr, h⟩ := bind_eq_ok.1 h
+  peel h
+  obtain ⟨z, hz, e⟩ := mapM_ok_mem hr c hc
+  -- What the step keeps of a corner is its two ends, each beside where its bevel ends.
+  have ends : z.2.1.1 = x.at_ ∧ z.2.2.1 = y.at_ := by
+    split at e
+    · rename_i hm
+      obtain ⟨hm, -⟩ := Prod.mk.injEq .. ▸ hm
+      cases hxy.symm.trans hm
+      split at e
+      · cases e
+      · simp only [bind_eq_ok] at e
+        obtain ⟨_, ⟨_, -, e1⟩, _, ⟨_, -, e2⟩, e⟩ := e
+        cases e1; cases e2; cases e
+        exact ⟨rfl, rfl⟩
+    · cases e
+  rw [← ends.1, ← ends.2]
+  obtain ⟨c', ⟨p, a, a'⟩, ⟨q, d, d'⟩⟩ := z
+  have step : ∀ m x, (fun (m : Exactness) (x : Solid.Corner × (P3 × Solid.P2 × Solid.P2) × P3 × Solid.P2 × Solid.P2) =>
+      (m.min (bevel x.2.1.1).mark).min (bevel x.2.2.1).mark) m x ≤ m := fun _ _ =>
+    Exactness.le_trans (Exactness.min_le_left _ _) (Exactness.min_le_left _ _)
+  exact ⟨Exactness.le_trans (ok_withMark h) (foldl_le_of_mem _ step
+      (fun _ => Exactness.le_trans (Exactness.min_le_left _ _) (Exactness.min_le_right _ _)) _ _ hz),
+    Exactness.le_trans (ok_withMark h) (foldl_le_of_mem _ step (fun _ => Exactness.min_le_right _ _) _ _ hz)⟩
+
 theorem Spec.blendedAngleMark_holds : Spec.blendedAngleMark := fun s t b pick first d a w2 c l h1 h2 h => by
   simp only [Solid.blended, h1, h2, ok_bind] at h
   split at h
