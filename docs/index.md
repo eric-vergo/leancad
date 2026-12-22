@@ -705,11 +705,12 @@ that misses it is not counted. Each point is still passed on as a nearby rationa
 approximate ([#10](https://github.com/netrondev/leancad/issues/10), item 2).
 
 Such numbers can be added and multiplied exactly, and their negatives and reciprocals taken, with a result of the same
-kind (`Alg.add`, `Alg.mul`, `Alg.neg`, `Alg.inv`, and `Alg.addSurd`, `Alg.mulSurd` with a sum of square roots). The
+kind (`Alg.add`, `Alg.mul`, `Alg.neg`, `Alg.inv`, and `Alg.addSurd`, `Alg.mulSurd` with an exact number). The
 polynomial of a sum or product is found by elimination in the ring of polynomials in two variables modulo the two
 polynomials, and then checked there by evaluating it again; it divides their resultant, and is often of lower degree.
 Its square-free part is kept, and the root is picked out by narrowing both intervals until the interval of the result
-holds one root of it and none at its ends. A result that is rational comes out as that number:
+holds one root of it and none at its ends. A result that is rational comes out as that number where its polynomial has
+rational coefficients; otherwise it may stay a root between two bounds, which is as exact:
 
 ```lean
 def sqrt2 : Alg := ((Poly.trim [-2, 0, 1]).roots.getD [])[1]!
@@ -719,8 +720,9 @@ def sqrt3 : Alg := ((Poly.trim [-3, 0, 1]).roots.getD [])[1]!
 ```
 
 The sum of a point where a line meets the torus above and √3 takes about 3 ms; the sum and product of points on two
-different lines through it, of degree 16, about 150 ms. Each may give `none`, as `roots` does when it runs out of steps;
-none of the cases tested does.
+different lines through it, of degree 16, about 150 ms. The degree is up to the product of the two degrees, and the time
+grows steeply with it: a sum of degree 64 takes about three minutes. Each may give `none`, as `roots` does when it runs
+out of steps; none of the cases tested does.
 
 ## What it refuses
 

@@ -168,6 +168,7 @@ def isolated (z : Alg) : Bool :=
 def sumChecks : List (String × Bool) :=
   let root2 := nthRoot (ints [-2, 0, 1]) 1
   let root3 := nthRoot (ints [-3, 0, 1]) 1
+  let root2' := nthRoot (ints [-2, 0, 0, 1]) 0
   let single (z : Option Alg) (q : Rat) : Bool := z.any fun z => z.lo == q && z.hi == q
   let between (z : Option Alg) (lo hi : Rat) : Bool :=
     z.any fun z => isolated z && z.cmpRat lo == 1 && z.cmpRat hi == -1
@@ -185,6 +186,8 @@ def sumChecks : List (String × Bool) :=
    ("√2 √2 is the single number 2", single (root2.mul root2) 2),
    ("√2 + (-√2) is the single number 0", single (root2.add root2.neg) 0),
    ("-√2 is the root of x² - 2 below 0", root2.neg.cmpRat 0 == -1 && root2.neg.sign (ints [-2, 0, 1]) == 0),
+   ("the negative of the cube root of 2 is the root of x³ + 2",
+     root2'.neg.cmpRat (-(5 / 4)) == -1 && root2'.neg.cmpRat (-(63 / 50)) == 1 && root2'.neg.sign (ints [2, 0, 0, 1]) == 0),
    ("1/√2 √2 is the single number 1", single (root2.inv.bind (·.mul root2)) 1),
    ("1/√2 is the root of 2x² - 1 above 0",
      between root2.inv (7 / 10) (5 / 7) && root2.inv.any (·.sign (ints [-1, 0, 2]) == 0)),
