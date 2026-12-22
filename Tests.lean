@@ -1542,6 +1542,9 @@ def edgeEndShapes : List (String × Res Solid × String × List (String × Int) 
    ("a filled corner that ends under a ball which falls away from it",
      (ell ∩ prim [(.sphere (vec (-4) (-4) 4) 68, false)] none).bevelled foot flat one,
      "1923.7524644", [("plane", 6), ("sphere", 1)], 11, 6),
+   ("a chamfer that ends under a bowl, where what the bowl keeps is not convex",
+     (block (vec 0 0 0) (vec 10 10 20) \ ball (vec 5 5 30) 15).bevelled foot flat one,
+     "1548.8253670672", [("plane", 6), ("sphere", 1)], 15, 10),
    ("a rim chamfered between two steep faces that lean each its own way",
      (Solid.cylinder (vec 0 0 0) (vec 0 0 4) 5 ∩ halfSpace (vec (-4) 3 (ratio 5 2)) 10 ∩ halfSpace (vec 1 2 (-1)) 1).bevelled
        (fun p => p.z == 4 && p.x * p.x + p.y * p.y == 25) flat (.two (ratio 1 2) (ratio 3 2)),
@@ -1978,8 +1981,6 @@ def refusals : List (String × Res Solid) :=
    ("a round of a radius below nothing", filleted (b 0 0 0 10 10 10) (fun _ => true) (-1)),
    ("an edge cut back past its face's other end", bevelled (b 0 0 0 4 10 10) (fun p => p.x == 0 && p.z == 10) (fun _ => false) (.two 6 6)),
    ("a solid that turns in, its edges all cut back", chamferAll (extrude [(0, 0), (20, 0), (20, 5), (5, 5), (5, 15), (0, 15)] 0 4) 1 false),
-   ("a chamfer that ends under a bowl, where what the bowl keeps is not convex",
-     bevelled (block (vec 0 0 0) (vec 10 10 20) \ ball (vec 5 5 30) 15) (fun p => p.x == 0 && p.y == 0) (fun _ => false) (.two 1 1)),
    ("a chamfer wider than its step's front, which would meet the front's plane below the step",
      bevelled (b 0 0 0 20 10 5 ∪ b 0 0 5 10 10 6) (fun p => p.x == 10 && p.z == 6) (fun _ => false) (.two 2 2)),
    -- Recipes without end.
@@ -2240,8 +2241,8 @@ def kindChecks : List (String × Bool) :=
    ("two copies of one plane touch too closely to be told apart, and the refusal is about both and the point",
      (refusalOf (Brep.usesAt [flat, flat] (.or (.lit 0 false) (.lit 1 false)) [0, 1] (vec 0 0 0) (vec 1 0 0))).map
        (fun r => (r.kind, r.operands)) == some (.tooClose, [.surf flat, .surf flat, .point (vec 0 0 0)])),
-   ("where a chamfer ends under a bowl is not decided",
-     (refusal (bevelled (block (vec 0 0 0) (vec 10 10 20) \ ball (vec 5 5 30) 15) (fun p => p.x == 0 && p.y == 0)
+   ("where a chamfer ends at a slope beside a high pillar is not decided",
+     (refusal (bevelled (rising ∪ block (vec (ratio 1 2) 0 0) (vec 10 10 400)) (fun p => p.x == 0 && p.y == 0 && p.z == 5)
        (fun _ => false) (.two 1 1))).map (·.kind) == some .undecided),
    ("the sign of two arcs all but equal is not decided, and the refusal is about their difference",
      (refusalOf (signOf "a sign" thin)).map (fun r => (r.kind, r.operands)) == some (.undecided, [.measure thin])),
