@@ -617,7 +617,8 @@ def runs (l : List Coedge) : Res (List Coedge × List Run) := do
         let p := from_.getD p
         if ![p, q].all fun p => [sa, sb].all fun s => (s.poly p).isZero then
           refuse .unsupported "a crossing cut short at a corner that no roots say is not measured" [.surf sa, .surf sb]
-        out := ⟨sa, sb, some (p, q), p, way, []⟩ :: out; open_ := false; from_ := none
+        -- One that comes back to where it set out has gone all the way round.
+        out := ⟨sa, sb, if p == q then none else some (p, q), p, way, []⟩ :: out; open_ := false; from_ := none
   return (plain, out)
 
 /-- The cylinder, or else the cone, along whose rulings the run `x` is measured. It is the same for the faces on both

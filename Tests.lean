@@ -3301,6 +3301,27 @@ def largeChecks : List (String × Bool) :=
     let s := Solid.cylinder (vec (n (-5)) 0 0) (vec (n 5) 0 0) (n 1) ∪ Solid.cylinder (vec 0 (n (-5)) 0) (vec 0 (n 5) 0) (n (1 / 2))
     s.report.toOption.any fun r => (r.volume.decimal? 20).isSome)
 
+/-- Balls with a bore whose edge on the ball goes all the way round it, and is touched at one place alone. The volumes are the
+integrals of the ball's height over the bores' discs, and the areas those of its slope, to within `10⁻⁶`. -/
+def touchedOnce : List (String × Solid × Rat × Rat × List (String × Int)) :=
+  let round := ball (vec 0 0 0) 3
+  let bore := fun (x r : Surd) => Solid.cylinder (vec x 0 (-5)) (vec x 0 5) r
+  let blind := fun (x r : Surd) => Solid.cylinder (vec x 0 0) (vec x 0 5) r
+  [("a ball with two bores that touch", (round \ bore 1 1) \ bore (-1) 1, 78.7695273, 165.3724725, [("cylinder", 2), ("sphere", 1)]),
+   ("a ball with two bores of two sizes that touch", (round \ bore 1 1) \ bore (ratio (-1) 2) (ratio 1 2), 91.3207904, 155.9442795,
+     [("cylinder", 2), ("sphere", 1)]),
+   ("a ball with a bore aside, a slot that touches it", (round \ blind 1 1) \ block (vec (-1) (ratio (-1) 2) 0) (vec 0 (ratio 1 2) 9),
+     101.5861257, 140.8842820, [("cylinder", 1), ("plane", 6), ("sphere", 1)]),
+   ("a ball with a bore aside, cut where it starts", (round \ bore 1 1) ∩ halfSpace (vec 1 0 0) 2, 87.5558510, 136.0933114,
+     [("cylinder", 1), ("sphere", 1)]),
+   ("a ball with a bore from the middle and one that touches it", (round \ blind 0 1) \ blind (ratio 3 2) (ratio 1 2), 101.9212039,
+     138.6242917, [("cylinder", 2), ("plane", 2), ("sphere", 1)])]
+
+def touchedOnceChecks : List (String × Bool) :=
+  touchedOnce.map fun (name, s, volume, area, faces) => (name, s.report.toOption.any fun r =>
+    let near := fun (a : Val) (x : Rat) => let v := a.enclose; x - 1 / 1000000 ≤ v.lo && v.hi ≤ x + 1 / 1000000
+    near r.volume volume && r.area.any (near · area) && faces.all fun (k, n) => r.faces.lookup k == some n)
+
 /-- Solids on a table. A plate with a round rim, the parallel of a flat ellipse, that stands on the table with its flat side is
 refused, since no curve bounds what the two share. One that a plane touches with its rim, or that stands clear, is not. -/
 def tableChecks : List (String × Bool) :=
@@ -3805,7 +3826,7 @@ def main (args : List String) : IO UInt32 := do
     if !ok then
       failed := failed + 1
       say s!"FAILED a cone given by its foot, {name}"
-  for (name, ok) in partFileChecks.map (fun (name, ok) => (s!"the STEP file of {name}", ok)) ++ cuspChecks ++ ballCuspChecks ++ largeChecks ++ tableChecks ++ closedChecks do
+  for (name, ok) in partFileChecks.map (fun (name, ok) => (s!"the STEP file of {name}", ok)) ++ cuspChecks ++ ballCuspChecks ++ largeChecks ++ touchedOnceChecks ++ tableChecks ++ closedChecks do
     if !ok then
       failed := failed + 1
       say s!"FAILED {name}"
