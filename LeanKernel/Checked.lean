@@ -48,9 +48,9 @@ own, so a program that wants the report has to say what it does with one that wa
 the bounds is not among them: it is refused. -/
 inductive Checked where
   /-- The volume is shown to lie between the bounds `lo` and `hi`, or on one of them. This does not show that the volume
-  is right: it can be wrong by as much as `hi - lo`. A small wrong part of a large solid passes: for a cube of side 40
-  with a ball of radius 1 taken out of its middle, the volume 63999 instead of 63995.81 lies between the bounds of
-  `s.checkedReport 12`. -/
+  is right: it can be wrong by as much as `hi - lo`, or by more where a box misses its part. A small wrong part of a
+  large solid passes: for a cube of side 40 with a ball of radius 1 taken out of its middle, the volume 63999 instead of
+  63995.81 lies between the bounds of `s.checkedReport 12`. -/
   | between (r : Report) (lo hi : Rat)
   /-- The bounds are `lo` and `hi`, and it is not decided whether the volume lies between them: it is so near one of
   them that its enclosure does not tell. -/

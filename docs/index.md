@@ -540,8 +540,9 @@ as formulas, and which the kernel computes exactly, belong here; the full bench 
   tolerance. No brep-bench case keeps such an edge: the cases that trace one (intersections with a torus) find no part
   of it within their faces.
 * A solid with an intersection curve as an edge is measured exactly, whether the edge is a full loop or runs between two
-  vertices expressible with square roots. If a vertex is only approximate, if neither surface is a circular cylinder,
-  or on a torus face, there is no exact volume. A face with an edge round a torus's tube is not measured at all.
+  vertices expressible with square roots. If a vertex is only approximate, if the two surfaces are neither a circular
+  cylinder with another surface nor a cone with a sphere, or on a torus face, there is no exact volume. A face with an
+  edge round a torus's tube is not measured at all.
 * Everything bounded by freeform surfaces: sweeps, helical sweeps, lofts, splines, threads and fillets along chains of
   edges.
 * None of this is proved, except that the integrals for such intersections lie in their enclosures.
@@ -566,6 +567,9 @@ anything it traced became an edge; where a vertex that no root gives was placed 
 of its surfaces; or where vertices were moved to others by their distance (`Edge.tips`). A vertex placed at a rational
 that lies exactly on all its surfaces is the root itself, since that rational lies in the interval that isolates the
 root. STEP files and pictures give coordinates as decimals, and are approximate however their boundary was found.
+
+Parts of a surface that have only points in common, or a line along which two bodies touch, count as faces of their
+own. A hole in a face does not count.
 
 Where a chamfer or a round along a straight edge ends at faces aslant to the edge, floating point places the plane that
 limits it there, and exact arithmetic then checks it (`Corner.between`). Where each of those faces keeps a half-space or
@@ -616,8 +620,9 @@ from the recipe alone. It finds a wrong volume without knowing its cause, whatev
 `contradicted`. The result says what was shown, and each outcome is a constructor of its own (`Checked`):
 
 * `between r lo hi`: the volume of the report `r` lies between `lo` and `hi`. This does not show that it is right: it
-  can be wrong by as much as `hi - lo`. A small wrong part of a large solid passes: for a cube of side 40 with a ball of
-  radius 1 taken out of its middle, the volume 63999 instead of 63995.81 lies between the bounds that `n = 12` gives.
+  can be wrong by as much as `hi - lo`, or by more where a box misses its part. A small wrong part of a large solid
+  passes: for a cube of side 40 with a ball of radius 1 taken out of its middle, the volume 63999 instead of 63995.81
+  lies between the bounds that `n = 12` gives.
   Show the two bounds beside the volume, as below.
 * `undecided r lo hi`: the volume is so near a bound that its enclosure does not tell on which side it lies.
 * `unbounded r`: the recipe gives no box that the solid lies in, or one that is inside out, so there are no bounds, and
@@ -779,14 +784,16 @@ about, where the kernel has that at hand. The kinds are:
   surface whose numbers are not those of a surface of its kind, or a round wider than its faces.
 * `unsupported`: a case for which the kernel has no method, such as a face it does not measure, or where two surfaces
   cross in a curve it does not find.
-* `tooClose`: surfaces that touch, or faces that meet along an edge, too closely to be told apart.
+* `tooClose`: surfaces that touch, faces that meet along an edge, or two corners of a crossing, too closely to be told
+  apart; and one surface that the recipe writes in two ways.
 * `undecided`: a sign, a winding or a placement that neither exact numbers nor enclosures decide.
 * `noRoot`: a number that square roots do not give, such as the root of a number below zero.
 * `digits`: digits that an enclosure does not determine, where a STEP file needs them.
 * `contradicted`: a report that the kernel's own bounds on the volume contradict, or one with a volume or an area below
   zero (`checkedReport`). This is a defect of the kernel, not of what was asked for, unless a box given by hand does not
   hold its part.
-* `unclosed`: a boundary that does not close, or a solid that goes on without end or is not shown to have one.
+* `unclosed`: a boundary that does not close, or a solid that goes on without end, is not shown to have one, or goes on
+  past the box given to a part of it.
 * `unclassified`: any other. `throw` with a sentence alone gives this kind; `refuse` gives one of the others.
 
 What a refusal is about are surfaces, numbers, points and measures, where the kernel has them at hand:
