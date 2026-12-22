@@ -1074,8 +1074,8 @@ change does. At a concave edge, or beside an end where the solid goes on, that i
 those that end it at the edge's ends comes nearer than the change reaches: what is filled would stand out of the solid
 there, or what is taken would go into another part of it. At another convex edge it is where the solid goes on above the
 face nearer than a round reaches, whose `ball` would run into it. A hole in the face does no harm, but what stands on
-the face is in the ball's way. Where another edge has been worked first, the face ends at what was `made` there, and
-that is no hole. -/
+the face is in the ball's way. Where another edge has been worked first, the face ends at what was `made` there: an edge of
+that is no hole, and does not end the face at the edge's ends either, though it may start at one of them. -/
 def Corner.beds (c : Corner) (b : Brep) (ball : Bool) (l : List Bed) (made : Surf → Bool := fun _ => false) : Res Unit := do
   if c.oval.isSome then return
   let (o, i, n) := c.frame
@@ -1089,7 +1089,9 @@ def Corner.beds (c : Corner) (b : Brep) (ball : Bool) (l : List Bed) (made : Sur
   let hull := c.at_ :: l.flatMap fun x => [x.start, x.to, x.last]
   let ending := stops.flatMap fun t => t.faces.flatten.map (·.1) ++ t.beside.map (·.1)
   let isEnding := fun (e : Edge) => e.uses.any fun u => (b.surfs[u.surf]?).any ending.contains
+  let isMade := fun (e : Edge) => e.uses.any fun u => (b.surfs[u.surf]?).any made
   let through ← b.edges.filterM fun e => do
+    if isMade e then return false
     return isEnding e || (← stops.anyM fun t => do return !(← waysFrom b e t.at_).isEmpty)
   let isThrough := fun (e : Edge) => through.any fun h => h.curve == e.curve && h.ends == e.ends
   let run := (c.ends.map fun (x, y) => y.at_ - x.at_).getD d
@@ -1194,7 +1196,7 @@ def Corner.beds (c : Corner) (b : Brep) (ball : Bool) (l : List Bed) (made : Sur
           | _, _ => true
         -- A convex edge's round is cut off where a face ends and only air is beyond, as the solid is.
         if !near y && (!stands || (e.curve matches .line ..) && (w.dot (away y)).sign ≥ 0) then continue
-        if !(e.uses.any fun u => (b.surfs[u.surf]?).any made) && (← isHole e x.use) then
+        if !isMade e && (← isHole e x.use) then
           if c.convex || !ball || !stands then continue
         narrow y
 where
