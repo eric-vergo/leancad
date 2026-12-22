@@ -2812,22 +2812,16 @@ def main (args : List String) : IO UInt32 := do
         failed := failed + 1
         say s!"FAILED {name}: faces and cavities {repr counts}, expected {repr want}"
   say s!"{cavityExports.length} STEP exports with cavities{← took}"
-  for (name, s, want) in handChecks do
-    let wrong := match s.bind report with
+  -- Each solid is measured on a task of its own, and the outcomes are printed in the order of the lists.
+  let measured := handChecks.map (fun (name, s, want) => (name, Task.spawn fun _ => match s.bind report with
       | .ok r => if (r.volume - want).isZero then s.toOption.bind (contradiction · r (boxless := true)) else some s!"{r.volume}, not {want}"
-      | .error why => some s!"refused: {why}"
-    if let some why := wrong then
-      failed := failed + 1
-      say s!"FAILED {name}: {why}"
-  for (name, s) in borne do
-    let wrong := match s.report with
+      | .error why => some s!"refused: {why}")) ++
+    borne.map (fun (name, s) => (name, Task.spawn fun _ => match s.report with
       | .ok r => contradiction s r
-      | .error why => some s!"refused: {why}"
-    if let some why := wrong then
-      failed := failed + 1
-      say s!"FAILED {name}: {why}"
-  for (name, s, want) in hardSolids do
-    if let some why := hardWrong s want then
+      | .error why => some s!"refused: {why}")) ++
+    hardSolids.map fun (name, s, want) => (name, Task.spawn fun _ => hardWrong s want)
+  for (name, wrong) in measured do
+    if let some why := wrong.get then
       failed := failed + 1
       say s!"FAILED {name}: {why}"
   for (name, s) in refusals do
