@@ -610,11 +610,16 @@ def Run.pole (x : Run) (o : P3) : Res P3 := do
 area. It is `r² - r z` per radian about the centre around the cylinder's axis, measured from the upper pole for a run
 along the higher root and from the lower pole for the other. With `θ` the run's angle about the cylinder, whose axis
 is `d` from the centre, that radian advances by half of `1 + (c² - d²) / (c² + d² + 2 c d cos θ)`, where `c` is the
-cylinder's radius. A run that is cut short is measured entirely from the upper pole. -/
+cylinder's radius. A run that is cut short is measured entirely from the upper pole. On a cone, the line through the poles
+is the one through its apex, and a run goes around it where it lies within the cone. Seen along the pole, the run then
+goes around the way it goes about the cone's axis where the centre is on the side the cone opens to, and the other way
+where it is beyond the apex. -/
 def ballRun (r : Surd) (o : P3) (x : Run) : Res Val := do
   let (a, v) ← x.about x.by_
   let pole ← x.pole o
   let flat := fun (p : P3) => let w := p - o; w - pole.smul (w.dot pole)
+  -- Whether the pole points against the axis that the run's angle is about, as for a centre beyond a cone's apex.
+  let against := decide ((pole.dot a.k).sign < 0)
   -- This is how far it turns about the poles. The value `more` is positive where what it goes around contains them, and
   -- zero where they lie on it.
   let turned := fun (more : Surd) => do match x.ends with
@@ -623,8 +628,9 @@ def ballRun (r : Surd) (o : P3) (x : Run) : Res Val := do
       -- A run through the lower pole also gets the half turn it makes at that point. It passes there once, if it passes
       -- where the centre is.
       let here := (a.place o).1.1
-      let low := more.isZero && if v.about = 0 then !(Surd.lt here v.span.1 || Surd.lt v.span.2 here) else a.flare.isSome && !v.high
-      return Val.ofSurd ((if v.high || a.flare.isSome then turn else -turn) + if low then 2 else 0) * Val.pi
+      -- One all round a cone passes there on the lower root, or on the higher one where the centre is beyond the apex.
+      let low := more.isZero && if v.about = 0 then !(Surd.lt here v.span.1 || Surd.lt v.span.2 here) else a.flare.isSome && v.high == against
+      return Val.ofSurd ((if a.flare.isSome then if against then -turn else turn else if v.high then turn else -turn) + if low then 2 else 0) * Val.pi
     | some (p, q) =>
       if more.isZero then refuse .unsupported "a crossing cut short on a bore through a ball's middle is not measured" [.surf x.a, .surf x.b]
       let (p, q) := (flat p, flat q)
@@ -639,7 +645,7 @@ def ballRun (r : Surd) (o : P3) (x : Run) : Res Val := do
       let at_ := fun ((c, s) : Turn) => flat (o + (if let some h := a.flare then a.k.smul h else a.c - o) + a.e.smul c + a.f.smul s)
       return Val.sum (← v.legs.mapM fun (_, on, x, y) => do
         if x == y then return (0 : Val)
-        if on then angle (at_ x) (at_ y) else return -(← angle (at_ y) (at_ x)))
+        if on != against then angle (at_ x) (at_ y) else return -(← angle (at_ y) (at_ x)))
   if let some h := a.flare then
     -- About the line from the cone's apex, of length `l`, the angle depends on the cone's angle alone, and the sphere's
     -- height there depends on the squared distance out. Then
@@ -651,7 +657,7 @@ def ballRun (r : Surd) (o : P3) (x : Run) : Res Val := do
     let over := fun (c k : Surd) => do if c.isZero then return (0 : Val) else return Val.ofSurd c * (← v.root (.over k) false)
     let root := Val.ofSurd h * (← v.root .one false) + (← over ((h * p - s * z) / (2 * d)) ((h * z - p) / d)) +
       (← over (-(h * p + s * z) / (2 * d)) ((h * z + p) / d))
-    return Val.ofSurd (r * r) * (← turned (z - h * d)) + Val.ofSurd (r / s) * (v.first (z, -(h * d), 0, 0, 0, 0)).1 - Val.ofSurd r * root
+    return Val.ofSurd (r * r) * (← turned (z.abs - h * d)) + Val.ofSurd (r / s) * (v.first (z, -(h * d), 0, 0, 0, 0)).1 - Val.ofSurd r * root
   let w := flat a.c
   let c2 := a.e.dot a.e
   let d2 := w.dot w

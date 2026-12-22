@@ -2566,9 +2566,15 @@ the boundary. -/
 def borne : List (String × Solid) :=
   let bore := Solid.cylinder (vec 0 0 (-9)) (vec 0 0 9) 2
   let cone := fun (top wide : Surd) => Solid.frustum (vec 0 0 0) (vec 0 0 top) 0 wide
+  let down := Solid.frustum (vec 0 0 (-4)) (vec 0 0 0) 4 0
   [("a small ball on a bore's wall", bore ∩ ball (vec 2 0 0) 1), ("a ball on a bore's wall", bore ∩ ball (vec 2 0 0) 3),
    ("a large ball on a bore's wall", bore ∩ ball (vec 2 0 0) 5), ("a small ball on a cone's wall", cone 10 5 ∩ ball (vec 3 0 6) 1),
    ("a ball on a wide cone's wall", cone 30 60 ∩ ball (vec 10 0 5) 2), ("a ball on a narrow cone's wall", cone 30 3 ∩ ball (vec 1 0 10) 5),
+   ("a ball centred beyond a cone's apex", down ∩ ball (vec (ratio 1 2) 0 1) 2),
+   ("a ball centred beyond a cone's apex, less the cone", ball (vec (ratio 1 2) 0 1) 2 \ down),
+   ("a ball centred on a cone's wall beyond its apex", down ∩ ball (vec 1 0 1) 2),
+   ("a ball centred beyond a cone's apex, cut short", down ∩ ball (vec (ratio 1 2) 0 1) 2 ∩ block (vec (-9) (-9) (-9)) (vec (ratio 1 4) 9 9)),
+   ("and its other part", down ∩ ball (vec (ratio 1 2) 0 1) 2 ∩ block (vec (ratio 1 4) (-9) (-9)) (vec 9 9 9)),
    ("a ball in a cone", cone 10 5 ∩ ball (vec 1 0 6) 2), ("a ball about a cone's apex", cone 10 5 ∩ ball (vec (ratio 1 2) 0 1) 3),
    ("a ball through a cone and its base", cone 10 5 ∩ ball (vec 3 0 9) 2),
    ("a cone with its apex on a bore's wall", Solid.frustum (vec (-1) (-1) 0) (vec 0 (-1) 0) 1 0 ∩ Solid.cylinder (vec 0 2 0) (vec 0 2 1) 3)]
