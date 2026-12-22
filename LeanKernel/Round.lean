@@ -181,7 +181,8 @@ def Corner.run (c : Corner) (t : Stop) (x y : P2) (d : Surf) (tags : List String
     (far : Surd) : Res Solid := do
   let stop := fun (p on : P3) => ({ at_ := p, on, faces := [], beside := [] } : Stop)
   let ends := some (stop (t.at_ - t.on.smul far) (-t.on), stop (t.at_ + t.on.smul far) t.on)
-  return (← Corner.piece { c with ends } (unions [], ⟨[], [], [], .exact⟩) x y (some d) (tags := tags) (named := named)).getD (unions [])
+  let nothing := unions []
+  return (← Corner.piece { c with ends } (nothing, ⟨[], [], [], .exact⟩) x y (some d) (tags := tags) (named := named)).getD nothing
 
 /-- One end of a filleted straight edge between planar faces. -/
 structure Tip where

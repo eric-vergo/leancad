@@ -573,21 +573,36 @@ pass. Where two faces run on smoothly into each other, the plane along the edge 
 that rolls on past the edge's own faces leaves that angle, and then one further face at the end is taken with the first.
 With more than one, or a valley there, it is refused, as is any end where the edges do not tell which face stops the change.
 
-Floating point then places the plane that limits a change along a straight edge there, and exact arithmetic checks it
-(`Corner.between`). Where each of those faces keeps a half-space or the inside of a sphere, a cylinder or a cone, what
-each part keeps is convex, and the check is that in each part one face has the whole cross-section beyond it at that
-plane: exactly at the corners of a polygon that holds the cross-section for a planar
-face, and over a box about that polygon (`Surf.sideIv`) for the others. Where a side of the cross-section is an arc, the
-point where the tangents at its ends meet is a corner of that polygon, so that the polygon holds the arc's bulge. The
-plane then takes away nothing that the faces keep. Where this is not shown, as where the edge ends inside a bowl, the
-chamfer or round is refused. Along an arc, a face at one end can come round to the other end, so each end's faces limit
-the change only between two angles beside that end, found by trying nearer and nearer ones: one where they are shown to
-keep nothing of the cross-section, and one where they are shown to keep all of it. A round whose radius varies along its
-edge is made only where the edge ends square.
+The faces that go through the edge's end are not all that can bound the solid beside it, and the surface of one of them,
+such as a ball's, can come round to the edge again. So what they keep limits a change only where that is shown to be
+right (`Corner.between`):
+
+- **A convex edge whose end is where the solid ends.** Between the planes square to the edge at its ends, the whole
+  cross-section is taken. Past an end, exact arithmetic first looks for a place where these faces keep nothing more, and
+  tests that up to there the recipe is what they keep, on whichever side of the other surfaces one is
+  (`Solid.agrees`). Where that is not shown, the kernel builds the boundary of what the solid has in the cross-section
+  past the end (`standsPast`). If all of that joins on at the end, it is taken; if none does, nothing is; and if only a part
+  does, or it does not end within a few widths of the cross-section, the chamfer or round is refused.
+- **A concave edge, or one whose end stands on a slope.** The change ends at the faces that go through the edge's end. A
+  curved one limits it only up to a place where it is shown to keep all of the cross-section. The change is refused
+  where the faces it lies on end sooner than it does (`Corner.beds`).
+
+The place past an end is found in floating point and checked exactly (`Stop.reach`). Where each face there keeps a
+half-space or the inside of a sphere, a cylinder or a cone, what each part keeps is convex, and the check is that in each
+part one face has the whole cross-section beyond it: by the corners of a polygon that holds the cross-section for a plane
+and for the plane tangent to a curved face at the edge's end, and over a box about that polygon (`Surf.sideIv`)
+otherwise. Where a side of the cross-section is an arc, the point where the tangents at its ends meet is a corner of that
+polygon, so that the polygon holds the arc's bulge. Along an arc the places are angles beside the end, found by trying
+nearer and nearer ones. A round whose radius varies along its edge is made only where the edge ends square.
 
 A round's disc is tangent to its edge's own two faces, wherever other faces are, as in a groove narrower than the disc is
-wide. A disc that has rolled on past one of them rests on what it meets, and has to be clear of the rest of the solid, or
-the round is refused (`Corner.freeOf`). This is tested on the cross-section, at the middle of each stretch along the edge.
+wide. A round is refused where one of those faces is narrower than the round at any place along the edge and the solid goes
+on there, or, at a concave edge, has ended: in `filleted`, `rounded` and `eased` alike (`Corner.beds`). A chamfer along a
+convex edge takes its whole cross-section there, and is refused only where it lies on one of its faces nowhere
+(`Corner.fits`). A disc that has rolled on past one of the edge's faces rests on what it meets, and has to be clear of the
+rest of the solid all along the edge, or the round is refused (`Corner.freeOf`). Surfaces that run along the edge are
+tested on the cross-section, at the middle of each stretch along the edge, and for others that are not shown to be clear,
+the boundary of what the disc sweeps, less or with the solid, decides.
 
 A recipe holds exact numbers, and does not record how they were found. An angle given as an `Angle` carries how
 exact it is: `Angle.ofDegrees` marks it `rounded` where `degreesExactness` says that `degrees` rounds it, and the

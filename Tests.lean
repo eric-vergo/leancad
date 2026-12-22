@@ -1414,24 +1414,31 @@ def edgeEnds : List (String × Res Solid × Val) :=
    ("a round that ends in a valley", valley.filleted foot 2, n (4808 / 3) + r (ratio 8 3 * root 2) + n 15 * π),
    ("a wide round that ends in a valley", valley.filleted foot 7, n (4561 / 6) + r (ratio 343 3 * root 2) + n (735 / 4) * π),
    ("a chamfer from a valley to a notch", notched.bevelled foot flat one, n (4772 / 3)),
-   ("a chamfer that ends under a ridge beside a slope", (under [[(0, 1), (1, 0)], [(ratio 1 4, ratio 1 4)]]).bevelled foot flat one, n (195265 / 144)),
-   ("a chamfer that ends under a level top and a ridge over it", (under [[(0, 0)], [(2, -1), (-1, 2)]]).bevelled foot flat one, n (41819 / 36)),
-   ("a chamfer of a post that stands on a ridge", ((plate ∩ roof) ∪ block (vec 0 0 (-5)) (vec 5 5 20)).bevelled up flat one, n (38129 / 12)),
+   ("a chamfer that ends under a ridge beside a slope",
+     (under [[(0, 1), (1, 0)], [(ratio 1 4, ratio 1 4)]]).bevelled foot flat one, n (195265 / 144)),
+   ("a chamfer that ends under a level top and a ridge over it",
+     (under [[(0, 0)], [(2, -1), (-1, 2)]]).bevelled foot flat one, n (41819 / 36)),
+   ("a chamfer of a post that stands on a ridge",
+     ((plate ∩ roof) ∪ block (vec 0 0 (-5)) (vec 5 5 20)).bevelled up flat one, n (38129 / 12)),
    ("a filled corner that ends in a valley", ell.bevelled (upright 4 4) flat one, n (4393 / 4)),
    ("a chamfer that ends in a valley between a cylinder and a plane", vault.bevelled foot flat one,
-     n (1323 / 4) + r (ratio 1250 3 * root 2 - ratio 401 24 * root 398) + n 125 * r (root 2) * π - n 25 * r (root 2) * Val.acos (ratio 1 20 * root 398)),
+     n (1323 / 4) + r (ratio 1250 3 * root 2 - ratio 401 24 * root 398) + n 125 * r (root 2) * π -
+       n 25 * r (root 2) * Val.acos (ratio 1 20 * root 398)),
    ("a chamfer that ends at a cylinder running on smoothly into a plane", seam.bevelled foot flat (.two 3 1),
      n (3865 / 12) + r (ratio 1250 3 * root 2 - ratio 401 16 * root 398) + n 125 * r (root 2) * π -
        n (75 / 2) * r (root 2) * Val.acos (ratio 1 20 * root 398)),
    -- Its end is an end of two hyperbolas too, which the point picks neither of.
-   ("a chamfer that ends under a cone", (block (vec 0 0 0) (vec 10 10 40) ∩ prim [(.cone (vec 5 5 30) (vec 0 0 (-1)) 1, false)] none).bevelled foot flat one,
+   ("a chamfer that ends under a cone",
+     (block (vec 0 0 0) (vec 10 10 40) ∩ prim [(.cone (vec 5 5 30) (vec 0 0 (-1)) 1, false)] none).bevelled foot flat one,
      n 2985 - r (125 * root 2 + ratio 49 6 * root 41) - r (ratio 243 8 * root 2) * Val.acosh (ratio 83 81) -
        n (125 / 3) * Val.acosh (ratio 4 5 + ratio 1 5 * root 82) - n (125 / 3) * Val.acosh 3),
    ("a drum's rim chamfered up to a mouth off its axis", mouth.bevelled lowRim flat one,
-     n (382 / 3) - r (6 * root 158) + n (1171 / 3) * π - n (950 / 3) * Val.acos (ratio 7 25) + n (243 / 2) * Val.acos (ratio 2 81 * root 158) -
+     n (382 / 3) - r (6 * root 158) + n (1171 / 3) * π -
+       n (950 / 3) * Val.acos (ratio 7 25) + n (243 / 2) * Val.acos (ratio 2 81 * root 158) -
        r (ratio 2 3 * root 2) * Val.acosh (45 - ratio 7 2 * root 158)),
    ("a drum's rim chamfered from a mouth's one side to the other, one square to it", half.bevelled lowRim flat one,
-     r (54 * root 2 - ratio 29 2 * root 91) + n (1171 / 6) * π - n (243 / 2) * Val.acos (ratio 1 3) + n (950 / 3) * Val.acos (ratio 3 10) +
+     r (54 * root 2 - ratio 29 2 * root 91) + n (1171 / 6) * π -
+       n (243 / 2) * Val.acos (ratio 1 3) + n (950 / 3) * Val.acos (ratio 3 10) +
        n (9 / 2) * Val.acosh (10 - ratio 2 3 * root 182)),
    ("one of a slab's two round rims chamfered", slab.bevelled (fun p => lowRim p && p.y.sign > 0) flat one,
      r (328 + ratio 1025 6 * root 3 - 54 * root 5 - 30 * root 14) - n (243 / 2) * Val.acos (ratio (-10) 27 + ratio 2 27 * root 70) +
@@ -1440,20 +1447,23 @@ def edgeEnds : List (String × Res Solid × Val) :=
    -- The round's piece beside the hollow bulges past its corners toward where the slope lets it reach furthest.
    ("a round that rolls onto a hollow and ends at a steep slope", (hollowWall 400 1 300).filleted foot 4, tip),
    ("a round that rolls onto a hollow and ends at a steep slope, turned", do
-     (← (hollowWall 400 1 300).placed (vec 0 0 0) (vec (ratio 3 5) (ratio 4 5) 0) (vec (ratio (-4) 5) (ratio 3 5) 0) (vec 0 0 1)).filleted foot 4, tip),
+     let turned ← (hollowWall 400 1 300).placed (vec 0 0 0) (vec (ratio 3 5) (ratio 4 5) 0) (vec (ratio (-4) 5) (ratio 3 5) 0) (vec 0 0 1)
+     turned.filleted foot 4, tip),
    -- The slope and the top meet in a ridge through the edge's end, and the top stops the round where that is past the wall.
    ("a round that rolls onto a hollow, out from under the slope that its edge ends at", (hollowWall 40 10 40).filleted foot 4,
      n (138218 / 51) - n 64 * Val.acos (ratio 8 17) - n 320 * Val.acos (ratio 15 17)),
    -- The ball rides the ledge's end, 2 out from the foot, and touches the wall, which leans back.
    ("the foot of a wall that leans back, on a ledge narrower than the round", (leaningWall 0).filleted foot 3, leant),
-   ("the foot of a wall that leans back, on a ledge narrower than the round, its outline begun at another corner", (leaningWall 5).filleted foot 3, leant),
+   ("the foot of a wall that leans back, on a ledge narrower than the round, its outline begun at another corner",
+     (leaningWall 5).filleted foot 3, leant),
    -- The ball rides the wall's top edge and rests on the level floor past the rise, whichever face the kernel lists first.
    ("a wall's foot on a floor that rises for a short way", (risingFloor 1).filleted foot 10, rested),
    ("a wall's foot on a floor that rises for a short way, in mirror image", (risingFloor (-1)).filleted foot 10, rested),
    -- The flat face first, and then the cylinder: a side's own arc counts whichever of the two faces it is on.
    ("a round between a flat face and a cylinder, the flat face first", (cut ∩ bored ∩ steep).filleted (upright 4 3) 3,
      n 1410 + n 3085 * π + n 2500 * Val.acos (ratio 4 5)),
-   ("a chamfer between a flat face and a cylinder, the flat face first", (cut ∩ bored ∩ steep).bevelled (upright 4 3) flat (.two (root 10) (root 10)),
+   ("a chamfer between a flat face and a cylinder, the flat face first",
+     (cut ∩ bored ∩ steep).bevelled (upright 4 3) flat (.two (root 10) (root 10)),
      n 3540 - r (525 * root 10) + n 2500 * π + n 2500 * Val.acos (ratio 4 5))]
 
 /-- Rounds that are refused for where they end or what their ball runs into, each with its kind and words of its reason. -/
@@ -1469,7 +1479,8 @@ def edgeEndRefusals : List (String × Res Solid × Refusal.Kind × String) :=
      .unsupported, s!"a round that rolls on past its edge's faces: {untold}"),
    ("a round that rolls onto a lip, with the corner of a block in its ball's way",
      (lipped ∪ block (vec 6 (-1) 0) (vec (ratio 36 5) (ratio 13 5) 10)).filleted (upright 10 6) 2, .invalid, ballMeets),
-   ("a round that rolls onto a lip, with a ball on the floor in its way halfway along", (lipped ∪ (lipFloor ∩ ball (vec 8 0 5) 3)).filleted (upright 10 6) 2,
+   ("a round that rolls onto a lip, with a ball on the floor in its way halfway along",
+     (lipped ∪ (lipFloor ∩ ball (vec 8 0 5) 3)).filleted (upright 10 6) 2,
      .invalid, ballMeets),
    ("a round that rolls onto a lip, with a ridge across the floor in its way halfway along",
      (lipped ∪ (lipFloor ∩ halfSpace (vec 0 1 1) 8 ∩ halfSpace (vec 0 1 (-1)) (-2))).filleted (upright 10 6) 2, .invalid, ballMeets),
@@ -1505,7 +1516,8 @@ def edgeEndShapes : List (String × Res Solid × String × List (String × Int) 
      "1022.7873608806", [("plane", 7), ("cylinder", 1)], 18, 12),
    ("a filled corner that ends under a ball grown out of the top", (ell ∩ (level ∪ knob)).bevelled foot flat one,
      "4328.1389501923", [("plane", 9), ("sphere", 1)], 24, 16),
-   ("a chamfer that ends at a slope and a level top past it", gutter.bevelled foot flat (.two 3 3), "863.1666666667", [("plane", 8)], 18, 12),
+   ("a chamfer that ends at a slope and a level top past it",
+     gutter.bevelled foot flat (.two 3 3), "863.1666666667", [("plane", 8)], 18, 12),
    ("a chamfer that ends at a slope, short of the level top past it", gutter.bevelled foot flat (.two (ratio 1 2) (ratio 1 2)),
      "903.7708333333", [("plane", 8)], 18, 12),
    ("a rim chamfered up to a side that bends within the chamfer",
@@ -1514,7 +1526,8 @@ def edgeEndShapes : List (String × Res Solid × String × List (String × Int) 
    ("the straight upper edge of a tall half disc chamfered", (halfDisc 5 10).bevelled (fun p => p.y == 0 && p.z == 10) flat one,
      "387.7158157577", [("cylinder", 1), ("plane", 4)], 9, 6),
    ("the straight upper edge of a small half disc chamfered",
-     (halfDisc 2 4).bevelled (fun p => p.y == 0 && p.z == 4) flat (.two (ratio 1 4) (ratio 1 4)), "25.0079042445", [("cylinder", 1), ("plane", 4)], 9, 6),
+     (halfDisc 2 4).bevelled (fun p => p.y == 0 && p.z == 4) flat (.two (ratio 1 4) (ratio 1 4)),
+     "25.0079042445", [("cylinder", 1), ("plane", 4)], 9, 6),
    ("a round whose end lies past the corners of its cross-section, beside a thin hole", drilled.filleted (upright 4 3) (ratio 16 5),
      "660.797916", [("cylinder", 4), ("plane", 3)], 15, 10),
    ("a round that rolls onto a lip", lipped.filleted (upright 10 6) 2, "3705.0368110896", [("plane", 11), ("cylinder", 1)], 30, 20),
@@ -1557,7 +1570,8 @@ def tooWide : List (String × Res Solid) :=
 /-- The edges of a block under a ball and a cylinder that are marked at one of their ends. There ends another edge, and what
 picks that one by its place would take both. -/
 def markedAtEnds : Res Nat := do
-  let b ← Brep.make (block (vec 0 0 0) (vec 10 10 40) ∩ prim [(.sphere (vec 4 4 4) 68, false), (.cyl (vec 3 0 6) (vec 0 1 0) 25, false)] none)
+  let round := prim [(.sphere (vec 4 4 4) 68, false), (.cyl (vec 3 0 6) (vec 0 1 0) 25, false)] none
+  let b ← Brep.make (block (vec 0 0 0) (vec 10 10 40) ∩ round)
   return (b.edges.filter fun e => e.ends.any fun (x, y) => e.mark == e.curve.point x || e.mark == e.curve.point y).length
 
 /-! ### Parts of a cone -/
