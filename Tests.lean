@@ -1195,6 +1195,22 @@ def handChecks : List (String × Res Solid × Val) :=
     [(name ++ ", boxed", s, v),
      (name ++ ", united with a block apart from it", do return b 20 20 20 21 21 21 ∪ (← s), n 1 + v)]
 
+/-! ### Parts of a cone -/
+
+/-- Solids with the number of separate parts that their faces on cones have. -/
+def coneChecks : List (String × Bool) :=
+  let half := halfSpace (vec (-1) 0 0) 0
+  let cone := Solid.frustum (vec 0 0 0) (vec 0 0 10) 0 10
+  let stump := Solid.frustum (vec 0 0 3) (vec 0 0 10) 3 10
+  let notch := b 4 (-1) 5 9 1 6
+  let slot := b (-1) (-20) (-1) 1 20 20
+  [("half a cone", cone ∩ half, 1), ("half a cone with a notch in its side", (cone ∩ half) \ notch, 1),
+   ("half a cone's stump with a notch in its side", (stump ∩ half) \ notch, 1), ("a cone with a notch in its side", cone \ notch, 1),
+   ("a cone in two by a slot", cone \ slot, 2), ("a cone in two by a slot, with a notch in one side", cuts cone [slot, notch], 2),
+   -- The bore cuts the cone's wall from above and below, and leaves it a piece on either side.
+   ("what a cone and a bore across it share", Solid.frustum (vec 2 2 2) (vec 6 2 2) 2 0 ∩ Solid.cylinder (vec 1 0 2) (vec 1 5 2) 2, 2)].map
+    fun (name, s, n) => (name, (s.report.toOption.bind (·.faces.lookup "cone")) == some n)
+
 /-! ### How exact the measures are -/
 
 /-- Solids, with how their boundaries are found and so how their measures are (`Exactness`). The second has vertices
@@ -2647,11 +2663,11 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED: {name}"
   say s!"{rootChecks.length} checks of roots told exactly, {sumChecks.length} of their sums and products, {ivChecks.length} of enclosures{← took}"
-  for (name, ok) in zeroChecks ++ surdChecks ++ sizeChecks do
+  for (name, ok) in zeroChecks ++ surdChecks ++ sizeChecks ++ coneChecks do
     if !ok then
       failed := failed + 1
       say s!"FAILED {name}"
-  say s!"{zeroChecks.length} checks of what is nothing, {surdChecks.length} of exact numbers, {sizeChecks.length} of sizes{← took}"
+  say s!"{zeroChecks.length} checks of what is nothing, {surdChecks.length} of exact numbers, {sizeChecks.length} of sizes, {coneChecks.length} of parts of a cone{← took}"
   for (name, ok) in peakChecks do
     let t ← IO.monoMsNow
     let right := ok ()
