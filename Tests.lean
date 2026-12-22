@@ -2585,6 +2585,62 @@ def say (line : String) : IO Unit := do
   out.putStrLn line
   out.flush
 
+/-! ### Crossings cut at one corner by two surfaces -/
+
+/-- The corner of height `h` about the `z` axis that a round of radius `r` takes off. Each flat side of it touches the
+bore where the end of the other cuts it. -/
+def roundOff (r h : Surd) : Solid := block (vec 0 0 0) (vec r r h) \ Solid.cylinder (vec r r 0) (vec r r h) r
+
+/-- Solids of a dome, or of a cone, and a rounded corner, each written in several orders, with their volume, area and
+numbers of edges, faces and vertices. The volumes and areas are integrals over the square, computed by another program. A
+corner that is found twice, once by each surface there, would show in the counts, and in the volume by half a ball or
+more. -/
+def orderChecks : List (String × List Solid × Rat × Rat × (Nat × Nat × Nat)) :=
+  let (tall, low) := (block (vec 0 0 0) (vec 10 10 40), block (vec 0 0 0) (vec 10 10 20))
+  let (cone, dome) := (Solid.frustum (vec 5 5 (-10)) (vec 5 5 30) 40 0, ball (vec 5 5 0) 15)
+  let long := block (vec 0 0 (-1)) (vec 3 3 50) \ Solid.cylinder (vec 3 3 (-1)) (vec 3 3 50) 3
+  [("a cone's square less a corner",
+     [(tall ∩ cone) \ roundOff 3 40, (tall \ roundOff 3 40) ∩ cone, cone ∩ (tall \ roundOff 3 40),
+      (tall \ roundOff 3 40) \ (tall \ cone), (tall ∩ cone) \ long],
+     2571.369778988563, 1178.673993179257, (15, 7, 10)),
+   ("the corner of a cone's square",
+     [(tall ∩ cone) ∩ roundOff 3 40, roundOff 3 40 ∩ (tall ∩ cone), (roundOff 3 40 ∩ cone) ∩ tall],
+     46.032362779331, 262.400123588502, (9, 5, 6)),
+   ("a dome's square less a corner",
+     [(low ∩ dome) \ roundOff 3 20, (low \ roundOff 3 20) ∩ dome, dome ∩ (low \ roundOff 3 20), (low ∩ dome) \ long],
+     1416.506418147980, 737.023951935512, (15, 7, 10)),
+   ("the corner of a dome's square", [(low ∩ dome) ∩ roundOff 1 20, roundOff 1 20 ∩ (low ∩ dome)],
+     2.873532117291, 48.442563374465, (9, 5, 6))]
+
+/-- What is wrong with a solid of `orderChecks`. The volume and the area are compared to within 10⁻⁹. -/
+def orderWrong (s : Solid) (volume area : Rat) (count : Nat × Nat × Nat) : Option String :=
+  let near := fun (v : Val) (q : Rat) => let x := v.enclose; q - mkRat 1 (10 ^ 9) < x.lo && x.hi < q + mkRat 1 (10 ^ 9)
+  match s.report, counts s with
+  | .ok r, .ok n =>
+    if !near r.volume volume then some s!"a volume of {r.volume}"
+    else if !r.area.any (near · area) then some s!"an area of {r.area}"
+    else if n != count then some s!"{n} edges, faces and vertices" else none
+  | .error e, _ | _, .error e => some s!"refused: {e}"
+
+/-- Corners of a crossing given by roots, placed at angles, and a corner too close to another to be one vertex. -/
+def cornerChecks : List (String × Bool) :=
+  let at_ := fun (x : Alg) => (Curve.At.on 1 0 true none, some (false, Num.root x))
+  let sines := fun (l : List Alg) => ((Curve.turnPlaces [] (l.map at_)).toOption.getD []).filterMap fun
+    | .on _ s _ _ => some s | _ => none
+  -- `√2 - 1` as a root of two polynomials, and a number less than `2⁻⁶⁰` above it.
+  let one := nthRoot (ints [-1, 2, 1]) 1
+  let same := nthRoot (ints [-1, 5, -6, -1, 1]) 2
+  let after := (one.add (Alg.ofRat (mkRat 1 (2 ^ 61)))).getD one
+  [("two roots that are one number are placed at one angle", one.cmp same == 0 && match sines [one, same] with
+     | [s, t] => (s - t).isZero | _ => false),
+   ("two roots closer than 2⁻⁶⁰ are placed in their order, whichever comes first",
+     [[one, after], [after, one]].all fun l => match l.zip (sines l) with
+       | [(x, s), (_, t)] => (s - t).sign == (if x.cmp one == 0 then -1 else 1) | _ => false),
+   -- The bore's wall comes 10⁻⁹ short of touching the plane, and cuts it in two corners that are taken for one.
+   ("an edge of a crossing between two corners taken for one is refused",
+     refusalOf (((block (vec 0 0 0) (vec 10 10 20) ∩ ball (vec 5 5 0) 15) \ (block (vec 0 0 (-1)) (vec 3 3 23) \
+       Solid.cylinder (vec (3 - ratio 1 1000000000) 3 (-1)) (vec (3 - ratio 1 1000000000) 3 23) 3)).report) |>.any (·.kind == .tooClose))]
+
 /-! ### A memo of curves, against building afresh -/
 
 /-- Whether two outcomes of building a boundary agree: boundaries written alike, or refusals of one kind, in one
@@ -2672,6 +2728,17 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED {name}"
   say s!"{tubedChecks.length} checks of curves round a torus's tube{← took}"
+  let orders := orderChecks.flatMap fun (name, l, volume, area, count) => l.zipIdx.map fun (s, i) =>
+    (s!"{name}, order {i + 1}", Task.spawn fun _ => orderWrong s volume area count)
+  for (name, wrong) in orders do
+    if let some why := wrong.get then
+      failed := failed + 1
+      say s!"FAILED {name}: {why}"
+  for (name, ok) in cornerChecks do
+    if !ok then
+      failed := failed + 1
+      say s!"FAILED {name}"
+  say s!"{orders.length} orders of Booleans with crossings, {cornerChecks.length} checks of their corners{← took}"
   for (name, s, want) in exactnessChecks do
     let brep := (s.bind Brep.make).map (·.exactness)
     let report := (s.bind report).map (·.exactness)
