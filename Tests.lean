@@ -2378,6 +2378,8 @@ def markOps : List (String × Solid × Solid × (Solid → Res Solid)) :=
    ("drafted", roughBlock, cube, (·.drafted walls (vec 0 0 1) 0 (ratio 4 5) (ratio 3 5))),
    ("grown", roughBlock, cube, (·.grown (ratio 1 4))),
    ("shrunk", roughBlock, cube, (·.shrunk (ratio 1 4))),
+   ("opened", roughBlock, cube, (·.opened (ratio 1 4))),
+   ("filled", roughBlock, cube, (·.filled (ratio 1 4))),
    ("hollowed", roughBlock, cube, (·.hollowed (ratio 1 4) top)),
    ("wrapped", roughBlock, cube, (·.wrapped (ratio 1 4) top)),
    ("thickened as a sheet", roughBlock, cube, fun s => ({ of := s } : Sheet).thickened (ratio 1 4) 0),
@@ -2429,6 +2431,10 @@ def markChecks : List (String × Bool) :=
      [(20, Exactness.rounded), (45, .exact)].all fun (a, m) =>
        mark (cube.bevelledTo (fun p => p.z == 1 && p.y == 1) (fun _ => false)
          fun _ => .angled (ratio 1 4) (Angle.ofDegrees a)) == some m),
+   ("and with an angle of its own at each end, whichever is rounded",
+     [(45, 20, Exactness.rounded), (20, 45, .rounded), (45, 30, .exact)].all fun (a, a', m) =>
+       mark (cube.bevelledTo (fun p => p.z == 1 && p.y == 1) (fun _ => false)
+         fun p => .angled (ratio 1 4) (Angle.ofDegrees (if p.x.isZero then a else a'))) == some m),
    ("and with a blend",
      [(20, Exactness.rounded), (45, .exact)].all fun (a, m) =>
        mark (cube.blended (fun p => p.z == 1 && p.y == 1) (fun _ => false)
@@ -2437,6 +2443,17 @@ def markChecks : List (String × Bool) :=
      markedRough (boxed crossedTubes) &&
        markedRough (do return (← boxed crossedTubes) ∩ halfSpace (vec (-1) 0 0) (ratio (-499997) 100))),
    ("their planes alone, boxed, are exact", markedExact (boxed (planarSides crossedTubes))),
+   -- Only the second tube's centre moves. With it at (7, 8) the walls cross where no square root gives the corners,
+   -- so that the solid the edit makes and checks is approximate although the one it is given is exact.
+   ("two elliptic cylinders, one moved until they cross, are marked as the boundary made to check the edit",
+     [((7, 8), Exactness.approximate), ((7, 12), .exact)].all fun ((x, y), m) => (do
+       let s := ellipticCylinder 5 4 (-10) 10 ∪ (← (ellipticCylinder 3 6 (-11) 11).moved (vec 0 16 0))
+       let t ← s.edited fun f => pure (some (match f with
+         | .tube c u w => .tube (if c.y.isZero then c else vec x y c.z) u w
+         | f => f))
+       return (Brep.make s).toOption.any (·.exactness == .exact) && t.exactness == m &&
+         t.report.toOption.any fun r => r.exactness == m &&
+           (m != .exact || (r.volume - 796 * Val.pi).isZero) : Res Bool).toOption.getD false),
    ("parts edited from an approximate boundary given to it are approximate",
      [false, true].all fun all => markedRough do
        let b ← Brep.make roughBlock
