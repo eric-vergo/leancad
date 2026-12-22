@@ -589,8 +589,12 @@ theorem Solid.VolumeIs.of_report {s : Solid} {q : ℚ} (h : s.VolumeIs q) {r : R
   exact ⟨by rw [e]; exact_mod_cast n, by rw [e, v]⟩
 
 /-- `block_volume` proves `s.VolumeIs q` for a recipe `s` made from blocks with rational corners, where
-the kernel reports the volume `q` and `q` is the volume. Lean's proof checker runs the kernel on the
-recipe. The recipe must be written out or be a definition that unfolds to one. -/
+the kernel reports the volume `q` and `q` is the volume. The recipe must be written out or be a
+definition that unfolds to one.
+
+Lean's proof checker runs the kernel on the recipe, which takes much time and memory. Three blocks, and
+some pairs of blocks, need more steps than Lean allows by default. Then write
+`set_option maxHeartbeats 1000000 in` before the theorem. -/
 macro "block_volume" : tactic =>
   `(tactic| exact LeanKernel.Spec.blocksDecided_holds _ _ (by decide +kernel))
 

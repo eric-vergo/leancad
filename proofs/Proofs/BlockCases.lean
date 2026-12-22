@@ -5,6 +5,7 @@ import BrepBench.boolean.boxes_sharing_part_of_a_face
 import BrepBench.boolean.boxes_union
 import BrepBench.boolean.pin_fin_heat_sink
 import BrepBench.primitives.box
+import BrepBench.tangent.boxes_a_hair_apart_united
 import BrepBench.tangent.hairline_slot
 import BrepBench.tangent.small_box_widened_a_hundredth_cut
 import BrepBench.tangent.small_cube_raised_a_hundredth_common
@@ -43,6 +44,8 @@ theorem boxes_common : ∃ s, boolean.boxes_common.solid () = .ok s ∧ s.Volume
 theorem boxes_cut : ∃ s, boolean.boxes_cut.solid () = .ok s ∧ s.VolumeIs 750 :=
   ⟨_, rfl, by block_volume⟩
 
+-- The proof checker needs many steps to run the kernel on this recipe.
+set_option maxHeartbeats 1000000 in
 theorem boxes_union : ∃ s, boolean.boxes_union.solid () = .ok s ∧ s.VolumeIs 1750 :=
   ⟨_, rfl, by block_volume⟩
 
@@ -52,6 +55,14 @@ theorem boxes_sharing_a_face :
 
 theorem boxes_sharing_part_of_a_face :
     ∃ s, boolean.boxes_sharing_part_of_a_face.solid () = .ok s ∧ s.VolumeIs 2000 :=
+  ⟨_, rfl, by block_volume⟩
+
+-- The proof checker needs many steps to run the kernel on this recipe.
+set_option maxHeartbeats 1000000 in
+theorem boxes_a_hair_apart_united :
+    ∃ s, tangent.boxes_a_hair_apart_united.solid () = .ok s ∧
+      s.VolumeIs (240 + (10 + 11 / 10 ^ 7) * (6 - 21 / 10 ^ 8) * (4 + 1005 / 10 ^ 8) -
+        10 * (6 - 21 / 10 ^ 8) * 4) :=
   ⟨_, rfl, by block_volume⟩
 
 theorem small_box_widened_a_hundredth_cut :
