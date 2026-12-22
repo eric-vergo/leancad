@@ -1,13 +1,15 @@
 import Proofs.ValZero
 import Proofs.Roots
 import Proofs.Nested
+import Proofs.WellFormed
 
 /-!
 # The sign of a measure
 
 This file proves that `Val.sign?` gives the sign of a measure wherever it gives one. An enclosure that excludes zero
 gives the sign of every number in it (`Iv.signOf_spec`), `Surd.sign` decides exactly the sign of a number times a power
-of `π` (`Surd.sign_spec`), and `Val.isZero` decides zero exactly (`Proofs.ValZero`). Where none of these decides the sign,
+of `π` (`Surd.sign_spec`), and `Val.isZero` decides zero exactly (`Proofs.ValZero`). These ask for a well-formed measure, which
+`Val.sign?` tests first (`Val.fits_iff`). Where none of them decides the sign, or the measure is not well formed,
 `Val.sign?` gives none, and the kernel refuses.
 
 ## Main statements
@@ -21,10 +23,13 @@ sign, measure, enclosure, exact arithmetic
 
 namespace LeanKernel.Val
 
-/-- Where `Val.sign?` gives a sign for a well-formed measure, it is the sign of its value. -/
-theorem sign?_spec {a : Val} (h : a.Fit) {s : ℤ}
-    (e : a.sign? = some s) : (SignType.sign a.val : ℤ) = s := by
+/-- Where `Val.sign?` gives a sign for a measure, it is the sign of its value. -/
+theorem sign?_spec {a : Val} {s : ℤ} (e : a.sign? = some s) : (SignType.sign a.val : ℤ) = s := by
   unfold sign? at e
+  split at e
+  · cases e
+  next w =>
+  have h : a.Fit := fits_iff.1 (by simpa using w)
   cases c : a.enclose.signOf with
   | some t =>
     rw [c] at e
