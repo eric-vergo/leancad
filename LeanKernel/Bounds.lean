@@ -10,8 +10,10 @@ We decide that a box is entirely inside or entirely outside the solid by enclosu
 it. Otherwise each polynomial is linear over the box up to a bounded remainder, the fraction of a box in a half-space is
 exact, and the recipe combines the fractions. A box that leaves too much undecided is halved.
 
-That the volume lies between the two numbers is proved for every recipe in `proofs/Proofs/Bounds.lean`, so the
-measures computed from the boundary are also checked against them.
+That the volume of the part of a solid inside a box lies between the two numbers is proved in
+`proofs/Proofs/Bounds.lean`, for every recipe whose numbers are well formed (`Surf.fits`). For the whole solid it is
+proved where, besides, the boxes that the recipe gives its parts contain them, which nothing here tests. So the tests can
+check a measure computed from the boundary against them.
 
 ## Main definitions
 
@@ -165,8 +167,8 @@ def volumeBetweenUnchecked (s : Solid) (n : Nat) : Option (Rat × Rat) := do
   if b.lo.1 ≤ b.hi.1 && b.lo.2.1 ≤ b.hi.2.1 && b.lo.2.2 ≤ b.hi.2.2 then some (s.bounds (b.volume / (2 ^ n : Nat)) n b) else none
 
 /-- `s.volumeBetween n` gives lower and upper bounds on the volume of `s` (`volumeBetweenUnchecked`). It gives none
-where a part of `s` is refused or bounded by a surface that is not proper (`Solid.no`), as the report of `s` is
-refused then. -/
+where a part of `s` is refused, or bounded by a surface that is not proper or has a number that is not well formed
+(`Solid.no`), as the report of `s` is refused then. -/
 def volumeBetween (s : Solid) (n : Nat) : Option (Rat × Rat) :=
   if s.no.isSome then none else s.volumeBetweenUnchecked n
 

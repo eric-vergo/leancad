@@ -337,11 +337,12 @@ def boxes : Solid → List Box
   | .refused _ => []
   | .note _ s => s.boxes
 
-/-- `s.no` is the reason why `s` is not a solid, if any part of it was refused or is bounded by a surface that is not
-proper (`Surf.proper`). -/
+/-- `s.no` is the reason why `s` is not a solid, if any part of it was refused or is bounded by a surface whose numbers
+are not well formed (`Surf.fits`) or that is not proper (`Surf.proper`). -/
 def no : Solid → Option Refusal
-  | .prim sides _ => (sides.find? fun (s, _) => !s.proper).map fun (s, _) =>
-    ⟨.invalid, s!"{s.told} whose numbers are not those of a surface of its kind", [.surf s]⟩
+  | .prim sides _ => (sides.find? fun (s, _) => !s.fits || !s.proper).map fun (s, _) =>
+    if s.fits then ⟨.invalid, s!"{s.told} whose numbers are not those of a surface of its kind", [.surf s]⟩
+    else ⟨.invalid, s!"{s.told} with a number that is not well formed, as a root of a number below zero is not", [.surf s]⟩
   | .union a b | .inter a b | .diff a b => a.no <|> b.no
   | .refused why => some why
   | .note _ s => s.no

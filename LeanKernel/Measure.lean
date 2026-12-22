@@ -34,14 +34,14 @@ def signOf (what : String) (a : Val) : Res Int :=
   | none => .error ⟨.undecided, s!"{what} is not told", [.measure a]⟩
 
 /-- `windsOf what a` is whether the angle `a`, a whole number of revolutions, is not zero. Where `Val.sign?` does
-not decide its sign, an enclosure of `a` that lies within one revolution of zero shows that it is zero, since no other
-whole number of revolutions lies there. It is an error about `what` where neither decides it. -/
+not decide its sign, an enclosure of a well-formed `a` that lies within one revolution of zero shows that it is zero,
+since no other whole number of revolutions lies there. It is an error about `what` where neither decides it. -/
 def windsOf (what : String) (a : Val) : Res Bool :=
   match a.sign? with
   | some s => .ok (s ≠ 0)
   | none =>
     let e := a.enclose
-    if -(2 * Iv.pi.lo) < e.lo && e.hi < 2 * Iv.pi.lo then .ok false
+    if a.fits && -(2 * Iv.pi.lo) < e.lo && e.hi < 2 * Iv.pi.lo then .ok false
     else .error ⟨.undecided, s!"{what} is not told", [.measure a]⟩
 
 /-- An edge as traversed by one face. -/
@@ -768,15 +768,17 @@ def ringSpans (f : Face) : Res (List Span) := do
   else refuse .unsupported "a torus's face between circles of two kinds is not measured" [.surf f.surf]
 
 /-- `overWhole what whole sum` reduces `sum`, an area known only up to a multiple of the whole surface's area `whole`,
-to more than zero and less than the whole. It also gives how many times the whole was subtracted. Where the enclosure of
-`sum` holds more than one multiple of the whole, it does not tell how many times, and the face is refused. -/
+to at least zero and less than the whole. It also gives how many times the whole was subtracted. Where the enclosure of
+`sum` holds more than one multiple of the whole, it does not tell how many times, and the face is refused. So it is where
+an area is not well formed (`Val.fits`), or the whole is not told from nothing. -/
 def overWhole (what : String) (whole sum : Val) : Res (Val × Int) := do
   let v := sum.enclose
   let w := whole.enclose
   let less := fun (k : Int) => sum - Val.ofSurd (Surd.ofRat k) * whole
   let k := (v.lo / (if v.lo < 0 then w.lo else w.hi)).floor
   let more := (v.hi / (if v.hi < 0 then w.hi else w.lo)).floor
-  if more > k + 1 then refuse .undecided s!"how much of {what} a face covers is not told"
+  if !whole.fits || !sum.fits || w.lo ≤ 0 || more > k + 1 then
+    refuse .undecided s!"how much of {what} a face covers is not told"
   -- When the sum is too close to a multiple of the whole to decide, we use the remainder over it.
   let over : Iv := if k = more then Iv.ofRat (-1) else (less more).enclose
   if over.hasZero then refuse .undecided s!"a face on {what} too near nothing or the whole of it"
@@ -1418,7 +1420,11 @@ def Brep.measure (b : Brep) : Res Report := do
   let kinds := (parts.map (·.1)).eraseDups.filterMap fun k =>
     let n : Int := (parts.filter (·.1 = k)).foldl (fun n p => n + p.2.parts) 0
     if n = 0 then none else some (k, n)
-  return ⟨Val.sum (parts.map fun p => third p.2), (parts.mapM fun (p : String × Face.Part) => p.2.area).map Val.sum, kinds,
+  let volume := Val.sum (parts.map fun p => third p.2)
+  let area := (parts.mapM fun (p : String × Face.Part) => p.2.area).map Val.sum
+  -- What is proved about closed forms is about well-formed ones, so a report gives no other.
+  if !volume.fits || area.any (!·.fits) then refuse .undecided "the volume or the area found is not a well-formed number"
+  return ⟨volume, area, kinds,
     b.edges.length, (b.vertices faces).length, b.exactness⟩
 
 /-- The measures of the recipe `s`. -/

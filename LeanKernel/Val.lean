@@ -120,8 +120,10 @@ def enclose (a : Val) : Iv :=
 
 /-- `a.decimal? n` is `a` as a decimal with `n` places, within one unit in the last. Where the current bits don't
 determine the places, we use more bits, since a decimal place is less than four bits. It is `none` where eight times as
-many still don't determine them, and where an integral has a peak too narrow for `enclose` to reach. -/
+many still don't determine them, where an integral has a peak too narrow for `enclose` to reach, and where `a` is not
+well formed (`fits`), since the enclosure of such a measure need not hold it. -/
 def decimal? (a : Val) (n : Nat) : Option String :=
+  if !a.fits then none else
   (a.enclose.decimal? n).orElse fun _ =>
     if !a.reaches Iv.bits then none else
     ([1, 2, 4, 8] : List Nat).findSome? fun k => (a.encloseTo (k * max Iv.bits (4 * n))).decimal? n
@@ -299,8 +301,10 @@ instance : ToString Val := ⟨toString⟩
 `Surd.sign`, which decides exactly the sign of a number times a power of `π` (one term with no arc cosines or
 integrals), or by `isZero`, which decides zero exactly. It is `none` where none of these decides it, as for a sum of
 such terms, or of arc cosines, that is too near zero for the bits `enclose` uses, or one that is zero in a way
-`isZero` does not see. -/
+`isZero` does not see. It is `none` too where `a` is not well formed (`fits`), since these are right only for a measure
+that is. -/
 def sign? (a : Val) : Option Int :=
+  if !a.fits then none else
   match a.enclose.signOf with
   | some s => some s
   | none =>
