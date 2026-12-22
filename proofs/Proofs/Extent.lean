@@ -203,8 +203,7 @@ theorem block_boxed {lo hi : P3} (hl : lo.Fit) (hh : hi.Fit) : (block lo hi).Box
     V3.at_, vec, Arith.of, Surd.val_neg] at q
   have o : (1 : Surd).val = 1 := Surd.val_one
   have z : (0 : Surd).val = 0 := Surd.val_nil
-  have m : (-1 : Surd).val = -1 := by rw [Surd.val_neg, o]
-  simp only [o, z, m] at q
+  simp only [o, z] at q
   obtain ⟨x1, y1, z1, x0, y0, z0, -⟩ := q
   have l := point_spec hl; have h := point_spec hh
   simp only [V3.Rel, Iv.Holds, Box.ivs, V3.real] at l h

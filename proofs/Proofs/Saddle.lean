@@ -132,7 +132,7 @@ theorem edgeArea_deriv {high off t : ℝ} (h0 : 0 < high) (o0 : off ≠ 0) (t0 :
   · exact edgeArea_deriv_pos h0 o0 h
 
 theorem signOf_eq {x : Surd} {v : ℝ} (a : x.Eq v) : (Surd.ofRat (x.sign : ℚ)).Eq (SignType.sign v) :=
-  ⟨Surd.fit_ofRat _, by rw [Surd.val_ofRat, Surd.sign_spec a.1, a.2]; rcases lt_trichotomy v 0 with k | k | k <;> simp [sign_neg, sign_pos, k]⟩
+  ⟨Surd.fit_ofRat _, by rw [Surd.val_ofRat, Surd.sign_spec a.1, a.2]; rcases lt_trichotomy v 0 with k | k | k <;> simp [sign_pos, k]⟩
 
 /-- `Face.sideArea` computes `edgeArea`: any value the kernel returns for an edge is the value of `edgeArea`, so the
 differences of its values are the integrals given by `edgeArea_deriv`. -/
@@ -141,14 +141,14 @@ theorem sideArea_spec {high off near t : Surd} {h o tv : ℝ} (hh : high.Eq h) (
     v.Eq (edgeArea h o tv) := by
   unfold Face.sideArea at e
   by_cases z : (off.isZero || t.isZero) = true
-  · rw [if_pos z] at e; cases e
+  · rw [ite_eq_left z] at e; cases e
     have : o = 0 ∨ tv = 0 := by
       simp only [Bool.or_eq_true] at z
       exact z.imp (fun k => ho.isZero.1 k) (fun k => ht.isZero.1 k)
     refine ⟨Val.Eq.zero.1, ?_⟩
     rw [Val.Eq.zero.2]
     rcases this with k | k <;> simp [edgeArea, k]
-  rw [if_neg z] at e
+  rw [ite_eq_right z] at e
   obtain ⟨Nv, hNv⟩ : ∃ x, x = √(h * h + o * o) := ⟨_, rfl⟩
   have N : near.Eq Nv := hNv ▸ hn
   have P : 0 < h * h + o * o := by nlinarith [mul_pos h0 h0, mul_self_nonneg o]

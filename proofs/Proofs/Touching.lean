@@ -138,7 +138,9 @@ theorem ends_flat {p : P2} {s t : Side} (hs : s.centre = none) (ht : t.centre = 
     rcases q with q | ⟨_, q⟩
     · cases q
       split_ifs at h
-      all_goals cases h <;> exact ⟨rfl, _, by simpa using ‹¬ (dot2 _ t.out).isZero = true›, rfl⟩
+      all_goals first
+        | (cases h; done)
+        | (cases h; exact ⟨rfl, _, by simpa using ‹¬ (dot2 _ t.out).isZero = true›, rfl⟩)
     · cases q
   | angled d θ =>
     obtain ⟨cos, sin, m⟩ := θ
