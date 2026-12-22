@@ -35,13 +35,14 @@ linearly independent and not perpendicular, within a block. Its volume is at lea
 measures an ellipsoid, gives `4π/3`. The kernel refuses it (`Refuted.skewEgg_refused`).
 
 No theorem in this file shows that `Spec.volume` needs fit numbers or proper surfaces. The only
-form of the area statement that is refuted is the one with no condition but fit numbers.
+form of the area statement that is refuted is the one with no condition but fit numbers and the mark
+`exact`.
 
 ## Main definitions
 
-* `LeanKernel.Refuted.volume`: the volume statement with no condition but fit numbers, for the
+* `LeanKernel.Refuted.volume`: the volume statement with no condition but fit numbers and the mark `exact`, for the
   point set in coordinates, read as a real number.
-* `LeanKernel.Refuted.area`: the area statement with no condition but fit numbers, in the
+* `LeanKernel.Refuted.area`: the area statement with no condition but fit numbers and the mark `exact`, in the
   Hausdorff measure `μH[2]`, read as a real number.
 
 ## Main statements
@@ -67,15 +68,16 @@ open MeasureTheory Set
 namespace LeanKernel.Refuted
 
 /-- The volume reported is the volume of the point set in coordinates, as a real number, for
-every recipe with fit numbers. This is false. -/
-def volume : Prop := ∀ (s : Solid) (r : Report), s.Fit → s.report = .ok r →
+every recipe with fit numbers and a report marked exact. This is false. -/
+def volume : Prop := ∀ (s : Solid) (r : Report), s.Fit → s.report = .ok r → r.exactness = .exact →
   r.volume.val = (MeasureTheory.volume s.body).toReal
 
 /-- The area reported is the measure, in `μH[2]` and as a real number, of the boundary of the
-closure of the interior of the point set in coordinates, for every recipe with fit numbers. This is
-false. -/
+closure of the interior of the point set in coordinates, for every recipe with fit numbers and a report
+marked exact. This is false. -/
 def area : Prop := ∀ (s : Solid) (r : Report) (a : Val), s.Fit → s.report = .ok r →
-  r.area = some a → a.val = (μH[2] (Spec.euclid '' frontier (closure (interior s.body)))).toReal
+  r.exactness = .exact → r.area = some a →
+    a.val = (μH[2] (Spec.euclid '' frontier (closure (interior s.body)))).toReal
 
 private theorem val_zero : (0 : Surd).val = 0 := (Surd.val_ofRat ((0 : ℕ) : ℚ)).trans (by norm_num)
 private theorem val_one : (1 : Surd).val = 1 := (Surd.val_ofRat ((1 : ℕ) : ℚ)).trans (by norm_num)
@@ -122,27 +124,27 @@ theorem misboxed_not_boxed : ¬ misboxed.Boxed := by
   simp only [Box.ivs, V3.at_] at k
   norm_num at k
 
-/-- The volume statement with no condition but fit numbers is false: the kernel reports the volume
+/-- The volume statement with no condition but fit numbers and the mark `exact` is false: the kernel reports the volume
 `1` for the unit block and the volume zero for the same block with a box that does not hold it,
 and the two recipes have one point set. -/
 theorem not_volume : ¬ volume := by
   intro h
-  obtain ⟨r, hr, hv, -⟩ := Solid.exists_report Anchor.unitBlock_volume? Anchor.unitBlock_area?
-  obtain ⟨r', hr', hv', -⟩ := Solid.exists_report misboxed_volume? misboxed_area?
-  have k := h _ r Anchor.unitBlock_fit hr
-  have k' := h misboxed r' Anchor.unitBlock_fit hr'
+  obtain ⟨r, hr, m, hv, -⟩ := Solid.exists_marked Anchor.unitBlock_marked
+  obtain ⟨r', hr', m', hv', -⟩ := Solid.exists_marked misboxed_marked
+  have k := h _ r Anchor.unitBlock_fit hr m
+  have k' := h misboxed r' Anchor.unitBlock_fit hr' m'
   rw [misboxed_body, ← k, hv, hv', rat_val (by norm_num), val_nil] at k'
   norm_num at k'
 
-/-- The area statement with no condition but fit numbers is false: the kernel reports the area
+/-- The area statement with no condition but fit numbers and the mark `exact` is false: the kernel reports the area
 `6` for the unit block and the area zero for the same block with a box that does not hold it, and
 the two recipes have one point set. -/
 theorem not_area : ¬ area := by
   intro h
-  obtain ⟨r, hr, -, ha⟩ := Solid.exists_report Anchor.unitBlock_volume? Anchor.unitBlock_area?
-  obtain ⟨r', hr', -, ha'⟩ := Solid.exists_report misboxed_volume? misboxed_area?
-  have k := h _ r _ Anchor.unitBlock_fit hr ha
-  have k' := h misboxed r' _ Anchor.unitBlock_fit hr' ha'
+  obtain ⟨r, hr, m, -, ha⟩ := Solid.exists_marked Anchor.unitBlock_marked
+  obtain ⟨r', hr', m', -, ha'⟩ := Solid.exists_marked misboxed_marked
+  have k := h _ r _ Anchor.unitBlock_fit hr m ha
+  have k' := h misboxed r' _ Anchor.unitBlock_fit hr' m' ha'
   rw [misboxed_body, ← k, rat_val (by norm_num), val_nil] at k'
   norm_num at k'
 

@@ -3405,8 +3405,8 @@ def blocksWrong (s : Solid) (l : List (Rat × Rat × Rat)) : Option String :=
     else if !r.area.any (same · a) then some s!"area {r.area}, not {a}"
     else if r.exactness != .exact then some s!"reported {r.exactness}, not exact" else none
 
-/-- What is wrong with the report of a ball of radius 2 without its middle, if anything. The ball is written as a quadric
-of revolution. It leaves two caps of height 1, which have the volume `10π/3` together. -/
+/-- What is wrong with the report of a ball of radius 2 without its middle, if anything. The ball is written as a
+quadric of revolution. It leaves two caps of height 1, which have the volume `10π/3` together. -/
 def capsWrong : Option String :=
   match (Solid.quadric 4 0 (-1) (-2) 2 \ block (vec (-3) (-3) (-1)) (vec 3 3 1)).report with
   | .error why => some s!"refused: {why}"

@@ -623,6 +623,18 @@ theorem Spec.blocksDecided_holds : Spec.blocksDecided := by
   obtain ⟨n, v, p⟩ := Solid.volume_of_blocks? ht
   exact ⟨n, ⟨r, hr, by rw [decide_eq_true_iff.1 h, val_rat]⟩, v, p⟩
 
+/-- A recipe has the volume `q` where the sweep gives it `q` and the kernel's report holds `q`. Unlike
+`block_volume`, this takes the report from a theorem of its own. -/
+theorem Solid.volumeIs_of_reported {s : Solid} {q : ℚ} (hs : s.blocks?.map (·.volume) = some q)
+    (h : s.report.toOption.map (·.volume) = some (rat q)) : s.VolumeIs q := by
+  refine Spec.blocksDecided_holds s q ?_
+  obtain ⟨t, ht, hv⟩ := Option.map_eq_some_iff.1 hs
+  unfold Solid.reportsVolume
+  simp only [ht, hv, decide_true, Bool.true_and]
+  cases e : s.report with
+  | error _ => simp [e, Except.toOption] at h
+  | ok r => simpa [e, Except.toOption] using h
+
 /-- What `Spec.volume` says of a recipe holds where the kernel's volume is proved, whatever the mark of
 the report. -/
 theorem Solid.VolumeIs.of_report {s : Solid} {q : ℚ} (h : s.VolumeIs q) {r : Report}

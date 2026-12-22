@@ -1,3 +1,4 @@
+import Proofs.BlockReport
 import Proofs.Blocks
 
 /-!
@@ -5,11 +6,12 @@ import Proofs.Blocks
 
 In this file we prove, for one recipe made from three blocks, that the kernel reports the volume of the
 regularized point set (`Solid.VolumeIs`). It is a Boolean of a Boolean, where two blocks share a face
-inside the solid. It shows the tactic `block_volume` at work.
+inside the solid.
 
-The proof runs the kernel on the recipe inside Lean's proof checker. So the theorem is about that recipe,
-and says nothing of another one. The proof checker needs much time and memory for each recipe, so we keep
-one. Many more are compared with their volumes by the test program, which is compiled.
+`Proofs/BlockReport.lean` runs the kernel on the recipe inside Lean's proof checker, and here we compare its
+report with the volume of the solid. The tactic `block_volume` does both at once, and needs more memory. The
+theorem is about that recipe, and says nothing of another one. The proof checker needs much time and memory
+for each recipe, so we keep one. Many more are compared with their volumes by the test program, which is compiled.
 
 ## Tags
 
@@ -18,11 +20,8 @@ volume, block, CSG
 
 namespace LeanKernel.BlockCases
 
-/-- Two unit cubes side by side, and the block of twice their height that holds them, in common. -/
-def nested : Solid :=
-  (.block (vec 0 0 0) (vec 1 1 1) ∪ .block (vec 1 0 0) (vec 2 1 1)) ∩ .block (vec 0 0 0) (vec 2 1 2)
-
-theorem nested_volume : nested.VolumeIs 2 := by block_volume
+theorem nested_volume : nested.VolumeIs 2 :=
+  Solid.volumeIs_of_reported (by decide +kernel) nested_reported
 
 /-- The recipe is in the family of which `Spec.blocksReport` speaks. -/
 example : nested.OfBlocks := by
