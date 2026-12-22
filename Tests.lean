@@ -1542,6 +1542,10 @@ def edgeEndShapes : List (String × Res Solid × String × List (String × Int) 
    ("a filled corner that ends under a ball which falls away from it",
      (ell ∩ prim [(.sphere (vec (-4) (-4) 4) 68, false)] none).bevelled foot flat one,
      "1923.7524644", [("plane", 6), ("sphere", 1)], 11, 6),
+   ("a rim chamfered between two steep faces that lean each its own way",
+     (Solid.cylinder (vec 0 0 0) (vec 0 0 4) 5 ∩ halfSpace (vec (-4) 3 (ratio 5 2)) 10 ∩ halfSpace (vec 1 2 (-1)) 1).bevelled
+       (fun p => p.z == 4 && p.x * p.x + p.y * p.y == 25) flat (.two (ratio 1 2) (ratio 3 2)),
+     "132.7929454929", [("cylinder", 1), ("plane", 4), ("cone", 1)], 12, 8),
    ("a chamfer that ends at a slope and a level top past it",
      gutter.bevelled foot flat (.two 3 3), "863.1666666667", [("plane", 8)], 18, 12),
    ("a chamfer that ends at a slope, short of the level top past it", gutter.bevelled foot flat (.two (ratio 1 2) (ratio 1 2)),

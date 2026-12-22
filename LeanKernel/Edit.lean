@@ -542,7 +542,7 @@ its inside. The hull may touch a plane, and the surface of a ball, a cylinder or
 def sideOver (l : List P3) (s : Surf) : Option Bool :=
   let v := l.map fun x => (s.side x).sign
   let byBox := fun (_ : Unit) => (joinBoxes (l.map Box.point)).bind fun (b : Box) => s.sideIv b.ivs
-  match s with
+  if l.isEmpty then none else match s with
   | .plane .. => if v.all (· ≤ 0) then some true else if v.all (· ≥ 0) then some false else none
   | .sphere .. | .cyl .. | .cone .. => if v.all (· ≤ 0) then some true else byBox ()
   | _ => byBox ()
@@ -805,27 +805,36 @@ def Corner.between (c : Corner) (g : Ground) (l hull : List P2) (s : List Solid)
     -- What the change is from the angle `a` round to `b`, between the faces `l`.
     let piece := fun (a b : Turn) (l : List (List (Surf × Bool))) => show Res Solid from do
       return faces l (← wedge o k (on a) (on b) (made (some (sector (on a) (on b)))))
+    -- Points whose convex hull holds the cross-section carried from the angle `a` round to `b`, where that is less than
+    -- half a turn: those at both angles, and where the tangents there to the circles of its points meet.
+    let swept := fun (a b : Turn) =>
+      let m := 1 + (a.1 * b.1 + a.2 * b.2)
+      if m.sign > 0 && (a.1 * b.2 - a.2 * b.1).sign ≥ 0 then
+        around a ++ around b ++ around ((a.1 + b.1) * m.inv, (a.2 + b.2) * m.inv)
+      else []
     -- What is taken past an end where the solid ends: `e` is the end's angle, and `after` whether past it is onward.
     let past := fun (t : Stop) (e other : Turn) (after : Bool) => show Res (List Solid) from do
       if t.faces.isEmpty then return []
       let to := fun (z : Turn) => if after then (e, z) else (z, e)
-      if let .ok z := place e other t.faces after false none then
+      let there := (nearer e other after).find? fun z =>
         let (a, b) := to z
-        if g.solid.agrees (side (some (sector (on a) (on b)))) t.faces then return [← piece a b t.faces]
+        t.faces.flatten.all (clear z false) && g.solid.agrees
+          (fun s => (sideOver (swept a b) s).or (side (some (sector (on a) (on b))) s)) t.faces
+      if let some z := there then
+        let (a, b) := to z
+        return [← piece a b t.faces]
       let plane := fun (z : Turn) => let m := (k.cross (on z - o)).smul (if after then 1 else -1); Surf.plane m (m.dot o)
       let some r ← (nearer e other after).findSomeM? fun z => (do
         let (a, b) := to z
         let r ← piece a b []
         -- On these surfaces, how the gradient leans along the circles about the axis is linear.
-        let box := sector (on a) (on b)
-        let corners := [box.lo.1, box.hi.1].flatMap fun x => [box.lo.2.1, box.hi.2.1].flatMap fun y =>
-          [box.lo.2.2, box.hi.2.2].map fun z => (vec (Surd.ofRat x) (Surd.ofRat y) (Surd.ofRat z) : P3)
+        let corners := swept a b
         let forward := fun (s : Surf) (out : Bool) =>
           let told := match s with
             | .plane .. | .sphere .. => true
             | .cyl _ m _ | .cone _ m _ => m.parallel k
             | _ => false
-          told && corners.all fun x =>
+          told && !corners.isEmpty && corners.all fun x =>
             let lean := ((s.grad x).dot (k.cross (x - o))).sign
             if out == after then lean ≥ 0 else lean ≤ 0
         match standsPast g.brep g.solid (less r) forward (plane e) (plane z) with
