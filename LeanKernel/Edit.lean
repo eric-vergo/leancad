@@ -570,18 +570,20 @@ def agrees (solid : Solid) (side : Surf → Option Bool) (parts : List (List (Su
 /-- `standsPast b solid t forward from_ to` is whether the solid `solid`, with the boundary `b`, goes on from the plane
 `from_` into the region `t`, which reaches from there to the plane `to`. It is `some true` where all that `solid` has
 there goes on straight from `from_` and ends before `to`, and `some false` where nothing does. It is `none` where only a
-part does, as under something that hangs over, or where that part goes on past `to`. Both planes face the way that leads
-from the one to the other, and `forward s out` is whether a face of the surface `s` is shown to look nowhere back. -/
-def standsPast (b : Brep) (solid t : Solid) (forward : Surf → Bool → Bool) (from_ to : Surf) : Res (Option Bool) := do
+part does, as under something that hangs over, or where that part goes on past `to`. The mark of the boundary that tells
+it comes with the answer. Both planes face the way that leads from the one to the other, and `forward s out` is whether a
+face of the surface `s` is shown to look nowhere back. -/
+def standsPast (b : Brep) (solid t : Solid) (forward : Surf → Bool → Bool) (from_ to : Surf) :
+    Res (Option (Bool × Exactness)) := do
   let x ← Brep.make (solid.bare ∩ t)
-  if x.edges.isEmpty && x.whole.isEmpty then return some false
+  if x.edges.isEmpty && x.whole.isEmpty then return some (false, x.exactness)
   let faces := (← x.faces).map fun f => (f.surf, f.out)
   let on := fun (s : Surf) => faces.any fun (f, _) => (f.same s).isSome
-  if !on from_ then return some false
+  if !on from_ then return some (false, x.exactness)
   -- Where a part of the solid only begins at `from_`, a face there looks back.
   let begins := b.edges.any fun e => e.uses.any fun u => ((b.surfs[u.surf]?).bind (·.same from_)).any (· == u.out)
   let straight := faces.all fun (f, out) => (f.same from_).isSome || forward f out
-  return if straight && !on to && !begins then some true else none
+  return if straight && !on to && !begins then some (true, x.exactness) else none
 
 /-- Why a change along an edge is refused where the faces at its end do not decide how far it goes. -/
 def unended : String := "where a change along an edge ends at faces aslant to it is not told"
@@ -717,8 +719,7 @@ def Corner.between (c : Corner) (g : Ground) (l hull : List P2) (s : List Solid)
             let lean := ((s.grad x).dot t.on).sign
             if out then lean ≥ 0 else lean ≤ 0
           match standsPast g.brep g.solid (less r) forward (Surf.plane t.on (t.on.dot t.at_)) (Surf.plane t.on (t.on.dot q)) with
-          | .ok (some true) => return some [r]
-          | .ok (some false) => return some []
+          | .ok (some (there, m)) => return some [(if there then r else unions []).withMark m]
           | _ => return none : Res (Option (List Solid)))
           | refuse .undecided unended [.point t.at_]
         return (t.at_, k)
@@ -828,8 +829,7 @@ def Corner.between (c : Corner) (g : Ground) (l hull : List P2) (s : List Solid)
             let lean := ((s.grad x).dot (k.cross (x - o))).sign
             if out == after then lean ≥ 0 else lean ≤ 0
         match standsPast g.brep g.solid (less r) forward (plane e) (plane z) with
-        | .ok (some true) => return some [r]
-        | .ok (some false) => return some []
+        | .ok (some (there, m)) => return some [(if there then r else unions []).withMark m]
         | _ => return none : Res (Option (List Solid)))
         | refuse .undecided unended [.point t.at_]
       return r
