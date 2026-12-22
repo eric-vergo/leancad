@@ -781,7 +781,8 @@ The kernel refuses:
   along an elliptic rim) other than along or beyond it.
 * Offsetting a revolved conic or a revolved plane cubic, cutting one with anything not revolved about the same axis,
   and any cut that would need a polynomial of degree three or more. An outline segment that is a hyperbola, drawn
-  along a line; one that is turned is measured only where the hyperbola's own axis is the axis of revolution.
+  along a line; one that is turned is measured only where the axis of revolution is the hyperbola's axis that meets both
+  its branches.
 * A fillet on an elliptic rim wider than its smallest radius of curvature, and a chamfer that reaches past the point
   where the ellipse's normals meet.
 * A fillet or chamfer wider than the adjacent faces, an empty outline, a ball or cone of zero size, and any solid whose

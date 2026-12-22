@@ -51,10 +51,13 @@ def runs (e : Coedge) (n : P3) : Bool :=
 def dot2' (a b : P2) : Surd := a.1 * b.1 + a.2 * b.2
 
 /-- `flatLoop n l ends reach` is the solid over the planar loop `l`, built from convex parts and the segments of its
-arcs, added or subtracted. Here `n` is the plane's normal, about which the loop runs counter-clockwise, and `ends` are
-the planes the solid lies between. Where a side of the loop runs through the segment of an arc, or the convex parts do
-not make up the polygon of the loop's corners, it is every point in an odd number of the segments and of the triangles
-from one corner to each side, as `within` takes an outline then. -/
+arcs, or their sectors, added or subtracted. Here `n` is the plane's normal, about which the loop runs
+counter-clockwise, and `ends` are the planes the solid lies between.
+
+The parts are those of the polygon through the loop's corners, or through its corners and the centres of its arcs. A
+side of that polygon can run through the segment or the sector of an arc, and then the two overlap. So there it is every
+point in an odd number of the parts and of the segments or sectors, as `within` takes an outline then. Where the parts
+do not make up the polygon, the triangles from one corner to each side stand for them. -/
 def flatLoop (n : P3) (l : List Coedge) (ends : List (Surf × Bool)) (reach : P3) : Res Solid := do
   let box := fun (b : Box) => some (b.join (b.ivs |> fun v => ⟨((v.x + Iv.ofSurd reach.x).lo, (v.y + Iv.ofSurd reach.y).lo, (v.z + Iv.ofSurd reach.z).lo),
     ((v.x + Iv.ofSurd reach.x).hi, (v.y + Iv.ofSurd reach.y).hi, (v.z + Iv.ofSurd reach.z).hi)⟩))
@@ -103,7 +106,6 @@ def flatLoop (n : P3) (l : List Coedge) (ends : List (Surf × Bool)) (reach : P3
     let parts := convexParts corners.length corners (if viaHubs then hubs.filterMap fun c => c.map flat else [])
     let parts := parts.filter fun part => (twiceArea part).sign > 0
     let whole := corners.length < 3 || cutWhole corners parts
-    if viaHubs && !whole then refuse .unsupported "a face whose outline is not cut into convex parts that make it up"
     -- Whether a side is clear of the segment of an arc about `c` to the left of its chord from `a` to `b`, as
     -- `Cap.clear` has it.
     let clear := fun (c : P3) (r2 : Surd) (a b : P3) ((p, q) : P3 × P3) =>
@@ -114,11 +116,26 @@ def flatLoop (n : P3) (l : List Coedge) (ends : List (Surf × Bool)) (reach : P3
       let k := g - f - m
       turn p ≤ 0 && turn q ≤ 0 && (turn p < 0 || turn q < 0) ||
         f.sign ≥ 0 && g.sign ≥ 0 && (k.sign ≥ 0 || (k + 2 * m).sign ≤ 0 || (4 * m * f - k * k).sign ≥ 0)
+    -- Whether a side of the polygon through the centres is clear of the sector about `c` from `a` counter-clockwise to
+    -- `b`. That polygon is simple, so the side crosses neither of the sector's radii, and its point nearest to `c`
+    -- decides for all of it.
+    let beside := fun (c : P3) (r2 : Surd) (a b : P3) ((p, q) : P3 × P3) =>
+      let turn := fun (x y : P3) => ((x.cross y).dot n).sign
+      let (u, v, e) := (a - c, b - c, q - p)
+      let k := -((p - c).dot e / e.dot e)
+      let k := if k.sign < 0 then 0 else if (k - 1).sign > 0 then 1 else k
+      let radius := p == c || q == c
+      let d := if p == c then e else if q == c then p - c else p - c + e.smul k
+      let within := if turn u v > 0 then turn u d > 0 && turn d v > 0
+        else if turn u v < 0 then !(turn v d ≥ 0 && turn d u ≥ 0) else turn u d > 0
+      !within || !radius && (d.dot d - r2).sign ≥ 0
     let chords := l.filterMap fun e => e.ends
     let apart := l.zipIdx.all fun (e, i) => match e.edge.curve, e.ends with
       | .circle c _ _ _ r2, some (a, b) =>
-        let (a, b) := if decide (e.fwd = runs e n) then (b, a) else (a, b)
-        chords.zipIdx.all fun (side, j) => i == j || clear c r2 a b side
+        let left := decide (e.fwd = runs e n)
+        if viaHubs then !left || (sides points).all (beside c r2 a b) else
+          let (a, b) := if left then (b, a) else (a, b)
+          chords.zipIdx.all fun (side, j) => i == j || clear c r2 a b side
       | _, _ => true
     let wall := fun (a b : P3) => let m := (b - a).cross n; (Surf.plane m (m.dot a), false)
     let over := fun (part : List P2) =>
@@ -144,12 +161,12 @@ def flatLoop (n : P3) (l : List Coedge) (ends : List (Surf × Bool)) (reach : P3
       | _, _ => refuse .unsupported "a flat face with an edge that is no line or circle"
     let added := (arcs.filter (·.1)).map (·.2)
     let cut := (arcs.filter (!·.1)).map (·.2)
-    if !viaHubs && !(whole && apart) then
+    if !(whole && apart) then
       let fan := match points.map flat with
         | hub :: rest => (rest.zip (rest.drop 1)).filterMap fun (a, b) =>
           if left hub a b = 0 then none else some (ccw [hub, a, b])
         | [] => []
-      let l := fan.map over ++ arcs.map (·.2)
+      let l := (if whole then parts else fan).map over ++ arcs.map (·.2)
       return odd l.length l
     match parts.map over ++ added with
     | [] => refuse .invalid "an outline of nothing"

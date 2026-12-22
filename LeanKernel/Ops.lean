@@ -567,7 +567,7 @@ it, to be cut or added. The polygon's orientation decides which. The polygon can
 not, as where a corner lies on the chord of an arc, and need not come apart into convex parts then. So it is taken only
 where its parts that enclose some area make it up (`cutWhole`). Otherwise nothing is determined about how they lie, and
 nothing needs to be. A point is inside the outline if it is inside an odd number of the caps and of the triangles from
-one vertex to each edge. -/
+one vertex to each edge. The points on a side that two triangles share, which have no volume, are left out. -/
 def within (start : P2) (legs : List Leg) (flat : List P2 → Solid) (round : Cap → Solid) : Solid :=
   let starts := start :: legs.map Leg.stop
   let corners := starts.foldr (fun p acc => if acc.head? == some p then acc else p :: acc) ([] : List P2)
