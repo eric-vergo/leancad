@@ -55,6 +55,15 @@ theorem dist_scaling (U : E ≃ₗᵢ[ℝ] E) {r : ℝ} (hr : r ≠ 0) (o x y : 
     dist (scaling U hr o x) (scaling U hr o y) = |r| * dist x y := by
   rw [scaling_apply, scaling_apply, dist_add_left, dist_smul₀, U.dist_map, Real.norm_eq_abs]
 
+/-- The similarity `x ↦ o + r • U x` carries a closed ball to the closed ball about the image of its
+centre whose radius is `|r|` times as large. -/
+theorem image_scaling_closedBall (U : E ≃ₗᵢ[ℝ] E) {r : ℝ} (hr : r ≠ 0) (o c : E) (ρ : ℝ) :
+    scaling U hr o '' Metric.closedBall c ρ = Metric.closedBall (scaling U hr o c) (|r| * ρ) := by
+  ext y
+  obtain ⟨x, rfl⟩ := (scaling U hr o).surjective y
+  rw [(scaling U hr o).injective.mem_set_image, Metric.mem_closedBall, Metric.mem_closedBall,
+    dist_scaling, mul_le_mul_iff_right₀ (abs_pos.2 hr)]
+
 /-- The similarity `x ↦ o + r • U x` multiplies the `d`-dimensional Hausdorff measure by
 `|r| ^ d`. -/
 theorem euclideanHausdorffMeasure_image_scaling [MeasurableSpace E] [BorelSpace E]
