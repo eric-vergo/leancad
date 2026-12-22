@@ -133,9 +133,13 @@ namespace Solid
 /-- `halfSpace n d` is the half-space of points with `n · x ≤ d`. -/
 def halfSpace (n : P3) (d : Surd) : Solid := prim [(.plane n d, false)] none
 
-/-- `block lo hi` is the block between the opposite corners `lo` and `hi`. -/
+/-- `block lo hi` is the block of the points from `lo` to `hi` along each axis. The corner `lo` is the one with the
+least coordinates: corners that are in the other order along an axis have no point between them, and are refused. -/
 def block (lo hi : P3) : Solid :=
   if (hi - lo).x.isZero || (hi - lo).y.isZero || (hi - lo).z.isZero then refused ⟨.invalid, "a block with a side of no length", [.point lo, .point hi]⟩ else
+  let along : List (String × Surd × Surd) := [("x", lo.x, hi.x), ("y", lo.y, hi.y), ("z", lo.z, hi.z)]
+  if let some (axis, a, b) := along.find? fun (_, a, b) => b.lt a then
+    refused ⟨.invalid, s!"a block whose corners are in the other order along {axis}, from {a} down to {b}", [.point lo, .point hi]⟩ else
   prim [(.plane (vec 1 0 0) hi.x, false), (.plane (vec 0 1 0) hi.y, false), (.plane (vec 0 0 1) hi.z, false),
     (.plane (vec (-1) 0 0) (-lo.x), false), (.plane (vec 0 (-1) 0) (-lo.y), false),
     (.plane (vec 0 0 (-1)) (-lo.z), false)] (some ((Box.point lo).join (Box.point hi)))

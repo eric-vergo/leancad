@@ -813,6 +813,8 @@ The kernel refuses:
 * The face of a turned conic that reaches its axis, such as a conic arc turned from the axis back to it, is not
   measured. Nor is a turned cubic or a parallel of an elliptic cylinder with no edges on it. The kernel refuses
   such a surface as `unsupported` unless it can exclude it from the boundary in each region where it can matter.
+* A block whose corners are in the other order along an axis: `block lo hi` takes the corner with the least coordinates
+  first. The refusal is `invalid`, names the axis and is about the two corners.
 * A hull of points that span no solid: fewer than four points, or points all in one plane (`solidly`). `slidHull`
   refuses the points and the points moved when together they span no solid, as when the points lie on one line, or in
   one plane that the move is parallel to; `loft` refuses sections that together span no solid, such as two in one

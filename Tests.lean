@@ -1678,6 +1678,12 @@ def reasons : List (String × Res Solid × String) :=
   let numbers := "whose numbers are not those of a surface of its kind"
   [("a block cut by a half-space with no normal", .ok (b 0 0 0 1 1 1 ∩ halfSpace (at_ 0 0 0) 0), s!"a plane ((0, 0, 0) · x = 0) {numbers}"),
    ("a block of no height", .ok (b 0 0 0 1 1 0), "a block with a side of no length"),
+   ("a block with its corners in the other order", .ok (b 1 1 1 0 0 0),
+     "a block whose corners are in the other order along x, from 1 down to 0"),
+   ("a block with its corners in the other order along one axis", .ok (b 0 0 5 1 1 2),
+     "a block whose corners are in the other order along z, from 5 down to 2"),
+   ("a block less one with its corners in the other order", .ok (b 0 0 0 4 4 4 \ b 3 3 3 1 1 1),
+     "a block whose corners are in the other order along x, from 3 down to 1"),
    ("a lemon whose disc does not reach its axis", .ok (ring (at_ 0 0 0) (at_ 0 0 1) (-2) 1), s!"-2 and 1) {numbers}"),
    ("a quadric of no points", .ok (quadric (-1) 0 0 0 1), s!"a quadric {numbers}"),
    ("a quadric of only its axis", .ok (quadric 0 0 0 0 1), s!"a quadric {numbers}"),
@@ -1841,6 +1847,9 @@ def kindChecks : List (String × Bool) :=
    ("a block cut by a half-space with no normal is not a solid, and the refusal is about that plane",
      (refusal (.ok (block (vec 0 0 0) (vec 1 1 1) ∩ halfSpace (vec 0 0 0) 0))).map (fun r => (r.kind, r.surfs)) ==
        some (.invalid, [.plane (vec 0 0 0) 0])),
+   ("a block with its corners in the other order is not a solid, and the refusal is about the corners",
+     (refusal (.ok (b 1 1 1 0 0 0))).map (fun r => (r.kind, r.operands)) ==
+       some (.invalid, [.point (at_ 1 1 1), .point (at_ 0 0 0)])),
    ("a round of a radius below nothing is not a solid, and the refusal is about its radius",
      (refusalOf (filleted (block (vec 0 0 0) (vec 10 10 10)) (fun _ => true) (-1))).map (fun r => (r.kind, r.numbers)) ==
        some (.invalid, [-1])),

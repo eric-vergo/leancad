@@ -180,10 +180,23 @@ theorem ring_boxed {c a : P3} {R r : Surd} (hc : c.Fit) (ha : a.Fit) (hR : R.Fit
     rw [ite_eq_right n]
     exact grow_spec (point_spec hc) (x.trans u) (y.trans u) (z.trans u)
 
-/-- A block lies in its bounding box. -/
-theorem block_boxed {lo hi : P3} (hl : lo.Fit) (hh : hi.Fit) : (block lo hi).Boxed := by
+/-- `Solid.block` refuses its two corners, or gives the six half-spaces between them. -/
+theorem block_cases (lo hi : P3) : (∃ why, block lo hi = .refused why) ∨
+    block lo hi = .prim [(.plane (vec 1 0 0) hi.x, false), (.plane (vec 0 1 0) hi.y, false),
+      (.plane (vec 0 0 1) hi.z, false), (.plane (vec (-1) 0 0) (-lo.x), false),
+      (.plane (vec 0 (-1) 0) (-lo.y), false), (.plane (vec 0 0 (-1)) (-lo.z), false)]
+      (some ((Box.point lo).join (Box.point hi))) := by
   unfold block
   split
+  · exact .inl ⟨_, rfl⟩
+  dsimp only
+  split
+  · exact .inl ⟨_, rfl⟩
+  · exact .inr rfl
+
+/-- A block lies in its bounding box. -/
+theorem block_boxed {lo hi : P3} (hl : lo.Fit) (hh : hi.Fit) : (block lo hi).Boxed := by
+  rcases block_cases lo hi with ⟨why, e⟩ | e <;> rw [e]
   · trivial
   rintro x ⟨⟩ p q
   simp only [body, List.forall_mem_cons, Bool.false_eq_true, ite_false, Set.mem_ofPred_eq, Surf.sideAt, sign_le, Surf.poly, V3.dot, V3.of,
@@ -351,8 +364,7 @@ theorem block_fit {lo hi : P3} (hl : lo.Fit) (hh : hi.Fit) : (block lo hi).Fit :
   have o : (1 : Surd).Fit := fit_one
   have z : (0 : Surd).Fit := Surd.fit_ofRat 0
   have m : (-1 : Surd).Fit := (Surd.neg_fit o).1
-  unfold block
-  split
+  rcases block_cases lo hi with ⟨why, e⟩ | e <;> rw [e]
   · trivial
   simp only [Fit, List.forall_mem_cons]
   exact ⟨⟨⟨o, z, z⟩, hh.1⟩, ⟨⟨z, o, z⟩, hh.2.1⟩, ⟨⟨z, z, o⟩, hh.2.2⟩, ⟨⟨m, z, z⟩, (Surd.neg_fit hl.1).1⟩,
