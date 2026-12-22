@@ -779,7 +779,9 @@ def curvesOf (_tab : List Surf) (_rule : Rule) (a b : Surf × List Place) :
     | some (box :: rest) =>
       let all := rest.foldl Box.join box
       -- Beside a far larger part, a crossing can be finer than what is told apart here, and would be taken for none.
+      -- But a place is as thin where the boxes of two parts side by side only touch, and there the surfaces are apart.
       if 0 < all.width && Rat.float all.width < Tol.short then
+        if apart [] (.all []) [a.1, b.1] [] [] 4096 all then return ([], false)
         refuse .tooClose s!"a {a.1.kind} and a {b.1.kind} meet in a place too small beside the whole solid to tell where they cross"
           [.surf a.1, .surf b.1]
       let arcs ← traced a.1 b.1 all
