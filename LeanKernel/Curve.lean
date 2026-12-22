@@ -267,6 +267,12 @@ def poles (g : Curve) (a b : Surd) : List P3 :=
   let (p, q) := (g.point (.t a), g.point (.t b))
   [p, p + (g.way (.t a)).smul third, q - (g.way (.t b)).smul third, q]
 
+/-- The curve `g`, written as a circle if it is an ellipse whose semi-axes are perpendicular and equally long. -/
+def rounded : Curve → Curve
+  | ellipse c u w =>
+    if (u.dot w).isZero && (u.dot u - w.dot w).isZero then circle c (u.cross w) u w (u.dot u) else ellipse c u w
+  | g => g
+
 /-- A canonical form of a curve's point set. Two curves have the same points if their keys are equal. -/
 def key : Curve → Option Arc × List Surd :=
   let of := fun (p : P3) => [p.x, p.y, p.z]

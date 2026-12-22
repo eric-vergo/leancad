@@ -191,7 +191,9 @@ def _root_.LeanKernel.Surf.seenFrom (s : Surf) (p d : P3) : Res (P3 × Option P3
   if !n.isZero then return (n, none)
   let (a, over) ← match s with
     | .cone _ a _ | .quad _ a .. => pure (a, false)
-    | .torus _ a R _ => pure (a, R.sign < 0)
+    | .torus c a R r =>
+      if R == r && p == c then refuse .unsupported "a corner at the centre of a torus whose tube touches itself there" [.surf s, .point p]
+      pure (a, R.sign < 0)
     | .horn _ _ _ m => pure (m, false)
     | _ => refuse .unsupported s!"a corner where a {s.kind} has no normal" [.surf s, .point p]
   -- The second derivative of its polynomial along both is how far the normals near by lean along the axis.
@@ -255,7 +257,10 @@ def follow (out : P3 → P3 → Res (P3 × Option P3)) (first : Coedge) : Nat �
       let on := fun (c : Coedge) => axis.all fun a => c.ways.any fun (o, _) => (a.dot o).sign = -(a.dot i).sign
       onward n last (outs.filter on)
     match next with
-    | none => refuse .unclosed s!"a loop is open at {here}" [.point here]
+    | none =>
+      -- A point with long numbers is told in decimals.
+      let (exact, near) := (s!"at {here}", P3.float here)
+      refuse .unclosed s!"a loop is open {if exact.length ≤ 60 then exact else s!"about ({near.x}, {near.y}, {near.z})"}" [.point here]
     | some c =>
       if c.is first then return ([], rest)
       let (loop, rest) ← follow out first fuel c (rest.filter fun d => !d.is c)

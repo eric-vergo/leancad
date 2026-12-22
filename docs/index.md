@@ -481,8 +481,10 @@ The following are not proved: that the kernel never uses a rounded root (some ro
 where surfaces intersect and what meets them; trimming and measurement in general; any area; and the STEP writer, which
 writes non-conic intersection curves and offsets of ellipses as splines within about 10⁻¹¹ of the model size. These are
 tested instead, by brep-bench and by `Tests.lean`. The latter checks touching parts against their exact volumes and
-random pairs of solids against the laws of volume, and validates its STEP files with Open CASCADE. CI runs `Tests.lean`
-on every pull request and brep-bench on every merge to main. The current results for main are on the
+random pairs of solids against the laws of volume, and writes STEP files that Open CASCADE reads. These include a solid
+for every kind of surface, whole and cut in twelve ways, and one for every kind of curve. Each must be valid, and have
+the volume, the area and the number of faces that the kernel reports; and each spline must keep within 10⁻⁹ of the
+surfaces that it lies on. CI runs `Tests.lean` on every pull request and brep-bench on every merge to main. The current results for main are on the
 [results page](https://netrondev.github.io/leancad/kernel.html?k=leancad), alongside
 [those of other kernels](https://netrondev.github.io/leancad/).
 
@@ -542,6 +544,9 @@ as formulas, and which the kernel computes exactly, belong here; the full bench 
 * A solid with an intersection curve as an edge is measured exactly, whether the edge is a full loop or runs between two
   vertices expressible with square roots. If a vertex is only approximate, if neither surface is a circular cylinder,
   or on a torus face, there is no exact volume. A face with an edge round a torus's tube is not measured at all.
+* Where two edges of one face touch, the face is pinched to a point there and may be two. Which it is follows from how
+  the two edges bend. If they bend alike, the number of faces is not told, and the report is approximate.
+* A STEP file has the flat sides of the parallel of an elliptic plate as faces of their own, two more than the report.
 * Everything bounded by freeform surfaces: sweeps, helical sweeps, lofts, splines, threads and fillets along chains of
   edges.
 * None of this is proved, except that the integrals for such intersections lie in their enclosures.
@@ -816,8 +821,10 @@ about, where the kernel has that at hand. The kinds are:
   surface whose numbers are not those of a surface of its kind, or a round wider than its faces.
 * `unsupported`: a case for which the kernel has no method, such as a face it does not measure, or where two surfaces
   cross in a curve it does not find.
-* `tooClose`: surfaces that touch, or faces that meet along an edge, too closely to be told apart.
-* `undecided`: a sign, a winding or a placement that neither exact numbers nor enclosures decide.
+* `tooClose`: surfaces that touch, or faces that meet along an edge, too closely to be told apart. So are parts that cross
+  in a curve that is traced and are some 10⁵ times smaller than the whole recipe, since the crossing could be lost there.
+* `undecided`: a sign, a winding or a placement that neither exact numbers nor enclosures decide, or a traced curve that
+  cannot be followed.
 * `noRoot`: a number that square roots do not give, such as the root of a number below zero.
 * `digits`: digits that an enclosure does not determine, where a STEP file needs them.
 * `contradicted`: a report that the kernel's own bounds on the volume contradict, or one with a volume or an area below

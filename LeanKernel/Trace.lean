@@ -508,7 +508,7 @@ def cubic (p v q w : F3) (t : Float) : F3 :=
 
 /-- The arcs that the surfaces `s` and `t` share in the box `b`, traced along the fibres of `s`. Any arc may continue out of
 the box. Where a fibre has no root to be the next point of an arc, there is no telling where the arc goes, and it is
-refused. -/
+refused. So is an arc that is still off one of the surfaces, within the box, when its points are at their closest. -/
 def arcsOf (s t : Surf) (b : Box) : Res (List Arc) := do
   let sheet := s.sheet b
   let deg := t.degree
@@ -560,6 +560,15 @@ def arcsOf (s t : Surf) (b : Box) : Res (List Arc) := do
       if u - w < 1e-5 * wide && (sig ((u + w) / 2)).any id then ends := ends.set! (ends.size - 1) ((u + w) / 2)
       else if u - w > 1e-9 * wide then ends := ends.push u
     | none => ends := ends.push u
+  -- Whether the cubics through the points `pts` are within `bound` of both surfaces halfway between them, on the steps that
+  -- `counts` keeps. A place that is no number is not.
+  let follows := fun (pts : Array F3) bound (counts : F3 → F3 → Bool) =>
+    let w := slopes pts
+    (List.range (pts.size - 1)).all fun j =>
+      let p := cubic pts[j]! w[j]! pts[j + 1]! w[j + 1]! 0.5
+      ((own.away p).abs < bound && (other.away p).abs < bound) || !counts pts[j]! pts[j + 1]!
+  -- Nothing depends on an arc outside the box.
+  let reaches := fun (p q : F3) => (((Box.point p.exact).join (Box.point q.exact)).meet b).isSome
   let mut out : List Arc := []
   for i in [1:ends.size] do
     let a := ends[i - 1]!; let b := ends[i]!
@@ -610,13 +619,10 @@ def arcsOf (s t : Surf) (b : Box) : Res (List Arc) := do
       let mut pts ← traced m
       for _ in [0:6] do
         -- Double the count until the cubics stay on both surfaces between the points.
-        let w := slopes pts
-        let mut bad := 0.0
-        for j in [0:m] do
-          let p := cubic pts[j]! w[j]! pts[j + 1]! w[j + 1]! 0.5
-          bad := max bad (max (own.away p).abs (other.away p).abs)
-        if bad < 2e-9 then break
+        if follows pts 2e-9 (fun _ _ => true) then break
         m := 2 * m; pts ← traced m
+      if !follows pts Tol.corner reaches then
+        refuse .undecided s!"where a {s.kind} and a {t.kind} cross is not followed closely enough" [.surf s, .surf t]
       let w := slopes pts
       out := ⟨s, t, (pts.zip w).toList.map fun (p, v) => (p.exact, v.exact)⟩ :: out
   return out
