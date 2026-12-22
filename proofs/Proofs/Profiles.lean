@@ -31,19 +31,19 @@ open Set Filter Topology
 
 namespace LeanKernel
 
-open Spec
+open Spec Planar
 
 /-- A set between an open set and a closed set that the open set is dense in has the closed set for the closure of its
 interior. -/
-theorem closure_interior_of_between {X : Type*} [TopologicalSpace X] {U A Q : Set X} (hU : IsOpen U)
+private theorem closure_interior_of_between {X : Type*} [TopologicalSpace X] {U A Q : Set X} (hU : IsOpen U)
     (h1 : U ⊆ A) (h2 : A ⊆ Q) (hQ : IsClosed Q) (h3 : Q ⊆ closure U) : closure (interior A) = Q :=
   subset_antisymm (closure_minimal (interior_subset.trans h2) hQ)
     (h3.trans (closure_mono (interior_maximal h1 hU)))
 
 /-- The point of space with three coordinates. -/
-def spot (x y z : ℝ) : Space := WithLp.toLp 2 ![x, y, z]
+private def spot (x y z : ℝ) : Space := WithLp.toLp 2 ![x, y, z]
 
-theorem spot_eta (x : Space) : spot (x 0) (x 1) (x 2) = x := by
+private theorem spot_eta (x : Space) : spot (x 0) (x 1) (x 2) = x := by
   ext i
   fin_cases i <;> rfl
 

@@ -13,15 +13,15 @@ ends and the next starts.
 
 ## Main definitions
 
-* `LeanKernel.SimplePolygon`: the corners of a simple polygon, as a sequence.
+* `LeanKernel.Planar.SimplePolygon`: the corners of a simple polygon, as a sequence.
 
 ## Main statements
 
-* `LeanKernel.SimplePolygon.component_unique`: the outline cuts off one component.
-* `LeanKernel.SimplePolygon.isBounded_iff`: a component is bounded just when the winding number on it is not zero, where
-  it is not zero about some point.
-* `LeanKernel.eq_of_segmentsMeet`: `Solid.segmentsMeet` misses no point where two segments meet.
-* `LeanKernel.simplePolygon_of_crossed`: an outline that passes the kernel's test is a simple polygon.
+* `LeanKernel.Planar.SimplePolygon.component_unique`: the outline cuts off one component.
+* `LeanKernel.Planar.SimplePolygon.isBounded_iff`: a component is bounded just when the winding number on it is not
+  zero, where it is not zero about some point.
+* `LeanKernel.Planar.eq_of_segmentsMeet`: `Solid.segmentsMeet` misses no point where two segments meet.
+* `LeanKernel.Planar.simplePolygon_of_crossed`: an outline that passes the kernel's test is a simple polygon.
 
 ## Tags
 
@@ -30,7 +30,7 @@ Jordan curve theorem, simple polygon, winding number
 
 open Set Filter Topology
 
-namespace LeanKernel
+namespace LeanKernel.Planar
 
 /-! ### A simple polygon as a closed curve -/
 
@@ -881,4 +881,4 @@ theorem simplePolygon_of_crossed {l : List Solid.P2} (fit : ∀ p ∈ l, FitP p)
     have := congrArg Prod.fst k
     simp at this
 
-end LeanKernel
+end LeanKernel.Planar

@@ -13,21 +13,22 @@ two sums cancel.
 
 ## Main definitions
 
-* `LeanKernel.Steps`: a function of two points of the plane that adds up along a line.
-* `LeanKernel.along`: the sum of a function of two points along a path.
-* `LeanKernel.loop`: the sum of a function of two points over the sides of a closed outline.
+* `LeanKernel.Planar.Steps`: a function of two points of the plane that adds up along a line.
+* `LeanKernel.Planar.along`: the sum of a function of two points along a path.
+* `LeanKernel.Planar.loop`: the sum of a function of two points over the sides of a closed outline.
 
 ## Main statements
 
-* `LeanKernel.loop_cutIn`: the sum round an outline is the sum of those round the two outlines of a cut.
-* `LeanKernel.loop_slicedParts`: the sum round an outline is the sum of those round the parts it is sliced into.
+* `LeanKernel.Planar.loop_cutIn`: the sum round an outline is the sum of those round the two outlines of a cut.
+* `LeanKernel.Planar.loop_slicedParts`: the sum round an outline is the sum of those round the parts it is sliced
+  into.
 
 ## Tags
 
 polygon decomposition, cocycle, winding number
 -/
 
-namespace LeanKernel
+namespace LeanKernel.Planar
 
 open Spec
 
@@ -510,11 +511,6 @@ theorem loop_cutIn (h : Steps F) {hubs l u w : List Solid.P2} (fit : ∀ p ∈ l
       abel
     · simp at ma
 
-/-- A sum over the entries of a list that is two lists. -/
-theorem sum_map_append {α : Type*} (f : α → M) (u v : List α) :
-    ((u ++ v).map f).sum = (u.map f).sum + (v.map f).sum := by
-  rw [List.map_append, List.sum_append]
-
 /-- An outline of fewer than three points has no sum round it. -/
 theorem loop_short (h : Steps F) : ∀ {l : List Solid.P2}, l.length < 3 → loop (fun a b => F (pt2 a) (pt2 b)) l = 0
   | [], _ => rfl
@@ -538,7 +534,8 @@ theorem loop_slicedParts (h : Steps F) {hubs : List Solid.P2} :
     · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq, Prod.exists] at e
       obtain ⟨x, y, hc, a, ha, b, hb, rfl⟩ := e
       obtain ⟨hx, hy⟩ := cutIn_spec kept_fit fit hc
-      rw [loop_cutIn h fit hc, sum_map_append, loop_slicedParts h fuel hx ha, loop_slicedParts h fuel hy hb]
+      rw [loop_cutIn h fit hc, List.map_append, List.sum_append, loop_slicedParts h fuel hx ha,
+        loop_slicedParts h fuel hy hb]
 
 end Steps
-end LeanKernel
+end LeanKernel.Planar

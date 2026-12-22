@@ -11,10 +11,10 @@ line on the left of the whole outline. Then each is the region between two lines
 
 ## Main statements
 
-* `LeanKernel.volume_trace`: the sides of an outline have no area.
-* `LeanKernel.integral_winding`: the integral of the winding number is half the sum of the cross products of the ends of
-  the sides.
-* `LeanKernel.SimplePolygon.winding_eq_zero`: the winding number of a simple polygon whose signed area is zero.
+* `LeanKernel.Planar.volume_trace`: the sides of an outline have no area.
+* `LeanKernel.Planar.integral_winding`: the integral of the winding number is half the sum of the cross products of
+  the ends of the sides.
+* `LeanKernel.Planar.SimplePolygon.winding_eq_zero`: the winding number of a simple polygon whose signed area is zero.
 
 ## Tags
 
@@ -23,7 +23,7 @@ winding number, shoelace formula, signed area
 
 open Set Filter Topology MeasureTheory
 
-namespace LeanKernel
+namespace LeanKernel.Planar
 
 variable {ι : Type} {pos : ι → ℝ × ℝ} {l : List ι}
 
@@ -42,7 +42,7 @@ theorem volume_segment (a b : ℝ × ℝ) : volume (segment ℝ a b) = 0 := by
 theorem volume_trace : volume (trace pos l) = 0 :=
   (measure_biUnion_null_iff (List.finite_toSet (Solid.sides l)).countable).2 fun _ _ => volume_segment _ _
 
-/-- An open set of the plane is in the closure of what is left of it without a closed set of no area. -/
+/-- An open set of the plane is in the closure of what is left of it without a set of no area. -/
 theorem subset_closure_sdiff {U N : Set (ℝ × ℝ)} (hU : IsOpen U) (h0 : volume N = 0) : U ⊆ closure (U \ N) := by
   have d : Dense Nᶜ := interior_eq_empty_iff_dense_compl.1 (Measure.interior_eq_empty_of_null h0)
   exact d.open_subset_closure_inter hU
@@ -241,4 +241,4 @@ theorem SimplePolygon.winding_eq_zero {v : ℕ → ℝ × ℝ} {n : ℕ} (h : Si
   simp only [windingFrom, hy.1, hy.2, ite_eq_left, Pi.zero_apply]
   exact mul_self_ne_zero.2 (Int.cast_ne_zero.2 w)
 
-end LeanKernel
+end LeanKernel.Planar

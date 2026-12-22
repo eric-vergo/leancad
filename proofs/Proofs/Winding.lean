@@ -13,19 +13,19 @@ right of the point: with `1` where it goes up, and with `-1` where it goes down.
 
 ## Main definitions
 
-* `LeanKernel.crossing`: the count of one side.
-* `LeanKernel.winding`: the winding number of an outline about a point.
-* `LeanKernel.trace`: the points on the sides of an outline.
-* `LeanKernel.leftOf`: the points on the left of each side of an outline, or on it.
+* `LeanKernel.Planar.crossing`: the count of one side.
+* `LeanKernel.Planar.winding`: the winding number of an outline about a point.
+* `LeanKernel.Planar.trace`: the points on the sides of an outline.
+* `LeanKernel.Planar.leftOf`: the points on the left of each side of an outline, or on it.
 
 ## Main statements
 
-* `LeanKernel.winding_eventuallyEq`: off the outline, the winding number is locally constant.
-* `LeanKernel.winding_eq_zero_of_lt`: it is zero about a point that a line separates from the outline.
-* `LeanKernel.winding_nonneg`, `LeanKernel.winding_eq_zero_of_notMem`, `LeanKernel.winding_pos`: about a convex part
-  that turns to the left, it is not negative, zero outside the part, and positive in its interior.
-* `LeanKernel.interior_leftOf_nonempty`, `LeanKernel.closure_interior_leftOf`: a convex part that encloses some area has
-  an interior, and is the closure of it.
+* `LeanKernel.Planar.winding_eventuallyEq`: off the outline, the winding number is locally constant.
+* `LeanKernel.Planar.winding_eq_zero_of_lt`: it is zero about a point that a line separates from the outline.
+* `LeanKernel.Planar.winding_nonneg`, `LeanKernel.Planar.winding_eq_zero_of_notMem`, `LeanKernel.Planar.winding_pos`:
+  about a convex part that turns to the left, it is not negative, zero outside the part, and positive in its interior.
+* `LeanKernel.Planar.interior_leftOf_nonempty`, `LeanKernel.Planar.closure_interior_leftOf`: a convex part that
+  encloses some area has an interior, and is the closure of it.
 
 ## Tags
 
@@ -34,7 +34,7 @@ winding number, crossing number, polygon, convex polygon
 
 open Set Filter Topology
 
-namespace LeanKernel
+namespace LeanKernel.Planar
 
 /-! ### The count of a side -/
 
@@ -279,29 +279,6 @@ theorem crossing_eventuallyEq {y a b : ℝ × ℝ} (h : y ∉ segment ℝ a b) :
         exact mul_ne_zero (sub_ne_zero.2 (on t ht e1).symm) (mul_self_pos.2 ne).ne')] with z z1 z2 z3
       simp only [crossing, z3, aboveRight, z1, z2]
 
-theorem sum_map_sub {α M : Type*} [AddCommGroup M] (f g : α → M) (L : List α) :
-    (L.map fun s => f s - g s).sum = (L.map f).sum - (L.map g).sum := by
-  induction L with
-  | nil => simp
-  | cons a L ih => simp only [List.map_cons, List.sum_cons, ih]; abel
-
-/-- Numbers that are not negative and add up to zero are zero. -/
-theorem eq_zero_of_sum {α : Type*} {f : α → ℤ} {L : List α} (h : ∀ s ∈ L, 0 ≤ f s) (z : (L.map f).sum = 0) :
-    ∀ s ∈ L, f s = 0 := by
-  induction L with
-  | nil => simp
-  | cons a L ih =>
-    rw [List.map_cons, List.sum_cons] at z
-    have h0 := h a (List.mem_cons_self ..)
-    have hL := fun s m => h s (List.mem_cons_of_mem a m)
-    have k : 0 ≤ (L.map f).sum := List.sum_nonneg fun c hc => by
-      obtain ⟨s, ms, rfl⟩ := List.mem_map.1 hc
-      exact hL s ms
-    intro s ms
-    rcases List.mem_cons.1 ms with rfl | ms
-    · omega
-    · exact ih hL (by omega) s ms
-
 /-- Off the outline, the winding number is locally constant. -/
 theorem winding_eventuallyEq {y : ℝ × ℝ} (h : y ∉ trace pos l) : ∀ᶠ z in 𝓝 y, winding pos l z = winding pos l y := by
   have k : ∀ᶠ z in 𝓝 y, ∀ s ∈ {s | s ∈ Solid.sides l}, _ :=
@@ -311,7 +288,11 @@ theorem winding_eventuallyEq {y : ℝ × ℝ} (h : y ∉ trace pos l) : ∀ᶠ z
       (aboveRight y z (pos s.2) - aboveRight y z (pos s.1))).sum := fun z => by
     have e := loop_sub (fun p => aboveRight y z (pos p)) l
     unfold loop at e
-    rw [sum_map_sub, e, sub_zero]
+    have k := Multiset.sum_map_sub (m := (Solid.sides l : Multiset (ι × ι)))
+      (f := fun s => crossing z (pos s.1) (pos s.2))
+      (g := fun s => aboveRight y z (pos s.2) - aboveRight y z (pos s.1))
+    simp only [Multiset.map_coe, Multiset.sum_coe] at k
+    rw [k, e, sub_zero]
     rfl
   filter_upwards [k] with z hz
   rw [form z, form y, List.map_congr_left hz]
@@ -401,9 +382,9 @@ theorem eq_of_sides {β : Type*} (f : ι → β) {l : List ι} (h : ∀ s ∈ So
 
 /-- A sum round an outline of numbers that are not negative is zero only where each of them is. -/
 theorem eq_zero_of_loop {F : ι → ι → ℤ} (h : ∀ s ∈ Solid.sides l, 0 ≤ F s.1 s.2) (z : loop F l = 0) :
-    ∀ s ∈ Solid.sides l, F s.1 s.2 = 0 := by
-  unfold loop at z
-  exact eq_zero_of_sum (f := fun s : ι × ι => F s.1 s.2) h z
+    ∀ s ∈ Solid.sides l, F s.1 s.2 = 0 :=
+  fun _ ms => List.all_zero_of_le_zero_le_of_sum_eq_zero (List.forall_mem_map.2 h) z
+    (List.mem_map_of_mem (f := fun s : ι × ι => F s.1 s.2) ms)
 
 /-- A function that does not go down along any side of a closed outline is flat along each. -/
 theorem sides_flat {g : ι → ℤ} (h : ∀ s ∈ Solid.sides l, 0 ≤ g s.2 - g s.1) : ∀ s ∈ Solid.sides l, g s.1 = g s.2 :=
@@ -503,4 +484,4 @@ theorem closure_interior_leftOf (conv : ∀ s ∈ Solid.sides l, ∀ c ∈ l, 0 
   rw [convex_leftOf.closure_interior_eq_closure_of_nonempty_interior (interior_leftOf_nonempty conv turn),
     isClosed_leftOf.closure_eq]
 
-end LeanKernel
+end LeanKernel.Planar

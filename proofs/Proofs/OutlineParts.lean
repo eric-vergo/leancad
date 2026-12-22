@@ -17,10 +17,11 @@ its winding number is zero (`Proofs/OutlineArea.lean`).
 
 ## Main statements
 
-* `LeanKernel.closure_inside_eq`: the region of a simple polygon is the union of convex parts whose winding numbers add
-  up to its own.
-* `LeanKernel.earParts_rest`: what is left of a simple polygon when the kernel cuts off ears.
-* `LeanKernel.outline_parts`: the parts of an outline that the kernel accepts make up the region that it encloses.
+* `LeanKernel.Planar.closure_inside_eq`: the region of a simple polygon is the union of convex parts whose winding
+  numbers add up to its own.
+* `LeanKernel.Planar.earParts_rest`: what is left of a simple polygon when the kernel cuts off ears.
+* `LeanKernel.Planar.outline_parts`: the parts of an outline that the kernel accepts make up the region that it
+  encloses.
 
 ## Tags
 
@@ -29,7 +30,7 @@ polygon decomposition, ear clipping, winding number, simple polygon
 
 open Set Filter Topology MeasureTheory
 
-namespace LeanKernel
+namespace LeanKernel.Planar
 
 open Spec
 
@@ -577,4 +578,4 @@ theorem outline_parts {p : Solid.P2} {rest : List Solid.P2} (fit : ∀ q ∈ p :
     unfold winding at rw0 ⊢
     rw [this, rw0 y hy, add_zero]
 
-end LeanKernel
+end LeanKernel.Planar
