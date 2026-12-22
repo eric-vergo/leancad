@@ -168,13 +168,13 @@ theorem hull_holds {points : List P3} (fit : ∀ x ∈ points, x.Fit) (hs : Soli
   rw [e]
   apply convexHull_min
   · rintro y ⟨x, mx, rfl⟩
-    simp only [Solid.body, Set.mem_setOf_eq, List.mem_map]
+    simp only [Solid.body, Set.mem_ofPred_eq, List.mem_map]
     rintro _ ⟨pl, mpl, rfl⟩
     obtain ⟨n, d, rfl, -, -, below⟩ := hL pl mpl
     simp only [Bool.false_eq_true, ite_false, at_toR3, plane_side]
     exact sign_nonpos_iff.2 (below x mx)
   · intro a ha b hb s t hs ht hst
-    simp only [Solid.body, Set.mem_setOf_eq, List.mem_map] at ha hb ⊢
+    simp only [Solid.body, Set.mem_ofPred_eq, List.mem_map] at ha hb ⊢
     rintro _ ⟨pl, mpl, rfl⟩
     obtain ⟨n, d, rfl, -, -, -⟩ := hL pl mpl
     have A := ha _ ⟨_, mpl, rfl⟩; have B := hb _ ⟨_, mpl, rfl⟩

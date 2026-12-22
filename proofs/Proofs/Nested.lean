@@ -875,7 +875,8 @@ theorem rootIn_spec (n : ℕ) {x y : Surd} (hx : x.Fit) (h : rootIn n x = some y
         unfold bare at hw
         split at hw
         · rename_i p e; have q := sqrtRat_spec' hw; rw [rat_spec e]; exact ⟨q.1, q.2.1⟩
-        · obtain rfl := Option.some.inj hw
+        · split_ifs at hw
+          obtain rfl := Option.some.inj hw
           refine ⟨⟨fit_ofRat _, fit_ofRat _, l.2.2.1, l.2.2.2.1, by simp [roots, ofRat, OfNat.ofNat]⟩, ?_⟩
           simp only [val]; rw [val_one, val_nil]; ring
       have b2 := mul_fit l.2.1 (fit_ofRat (1 / 2))

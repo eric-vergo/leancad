@@ -455,8 +455,10 @@ def grown (s : Solid) (t : Surd) : Res Solid := do
   return (unions (s :: (← near b t false (fun _ => true) (named := named)))).withMark b.exactness
 
 /-- The set of points of the solid `s` at least `t` from its outside. Where it reads the boundary of `s`, it is no
-more exact than that boundary (`Solid.withMark`). -/
+more exact than that boundary (`Solid.withMark`). A solid with a surface that is not proper is refused with that
+surface before any is moved, since moved it could become a proper surface of another kind. -/
 def shrunk (s : Solid) (t : Surd) : Res Solid := do
+  if let some why := s.no then throwThe Refusal why
   -- We shrink an intersection of several half-spaces by shrinking each. For a plane, sphere,
   -- cylinder or cone, that is the same kind of surface offset inward.
   let rec each : Solid → Res (Option Solid)
