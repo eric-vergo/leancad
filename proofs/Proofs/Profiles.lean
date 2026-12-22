@@ -18,8 +18,8 @@ out the surface itself.
 
 * `LeanKernel.Spec.extrude_holds`, `LeanKernel.Spec.revolve_holds`: the regularized point set of an outline, extruded
   or turned.
-* `LeanKernel.Spec.extrudeSimple_holds`, `LeanKernel.Spec.revolveSimple_holds`: the outlines that the kernel accepts are
-  simple.
+* `LeanKernel.Spec.extrudeSimple_holds`, `LeanKernel.Spec.revolveSimple_holds`: an outline that the kernel
+  accepts is a simple closed curve.
 * `LeanKernel.Solid.points_extrude`: the point set of an extruded outline, which is the same.
 
 ## Tags
@@ -35,8 +35,8 @@ open Spec
 
 /-- A set between an open set and a closed set that the open set is dense in has the closed set for the closure of its
 interior. -/
-theorem closure_interior_of_between {X : Type*} [TopologicalSpace X] {U A Q : Set X} (hU : IsOpen U) (h1 : U ⊆ A)
-    (h2 : A ⊆ Q) (hQ : IsClosed Q) (h3 : Q ⊆ closure U) : closure (interior A) = Q :=
+theorem closure_interior_of_between {X : Type*} [TopologicalSpace X] {U A Q : Set X} (hU : IsOpen U)
+    (h1 : U ⊆ A) (h2 : A ⊆ Q) (hQ : IsClosed Q) (h3 : Q ⊆ closure U) : closure (interior A) = Q :=
   subset_antisymm (closure_minimal (interior_subset.trans h2) hQ)
     (h3.trans (closure_mono (interior_maximal h1 hU)))
 
@@ -534,9 +534,9 @@ theorem revolve_holds : Spec.revolve := by
     (closure_mono fun x hx => ?_)
   exact mem_iUnion₂.2 ⟨part, mp, hx⟩
 
-/-- An outline of points that is a simple polygon is simple. -/
-theorem simple_of_isSimple {p : P2} {rest : List P2} (h : IsSimple (p :: rest)) :
-    Simple p (rest.map Leg.to ++ [Leg.to p]) := by
+/-- An outline of points that is a simple polygon is a simple closed curve. -/
+theorem simplyClosed_of_isSimple {p : P2} {rest : List P2} (h : IsSimple (p :: rest)) :
+    SimplyClosed p (rest.map Leg.to ++ [Leg.to p]) := by
   obtain ⟨h0, h⟩ := h
   have pc : ∀ (rest : List P2) (a z : P2), pieces a (rest.map Leg.to ++ [Leg.to z]) =
       ((a :: rest).zip (rest ++ [z])).map fun s => segment ℝ (pt2 s.1) (pt2 s.2) := by
@@ -549,26 +549,9 @@ theorem simple_of_isSimple {p : P2} {rest : List P2} (h : IsSimple (p :: rest)) 
         segment ℝ (pt2 a) (pt2 b) :: pieces b (rest.map Leg.to ++ [Leg.to z]) := rfl
       rw [this, ih]
       rfl
-  have ec : ∀ (rest : List P2) (a z : P2),
-      ((a :: (rest.map Leg.to ++ [Leg.to z]).map Leg.stop).zip ((rest.map Leg.to ++ [Leg.to z]).map Leg.stop)).map
-        (fun (s : P2 × P2) => ({pt2 s.1, pt2 s.2} : Set (ℝ × ℝ))) =
-      ((a :: rest).zip (rest ++ [z])).map fun s => ({pt2 s.1, pt2 s.2} : Set (ℝ × ℝ)) := by
-    intro rest
-    induction rest with
-    | nil => intro a z; rfl
-    | cons b rest ih =>
-      intro a z
-      have := ih b z
-      simp only [List.map_cons, List.cons_append, List.zip_cons_cons] at this ⊢
-      exact congrArg _ this
   refine ⟨by simp [Leg.stop], ?_⟩
-  intro i j ij P hP Q hQ e he f hf
-  have he : e ∈ (((p :: rest).zip (rest ++ [p])).map fun s => ({pt2 s.1, pt2 s.2} : Set (ℝ × ℝ)))[i]? :=
-    ec rest p p ▸ he
-  have hf : f ∈ (((p :: rest).zip (rest ++ [p])).map fun s => ({pt2 s.1, pt2 s.2} : Set (ℝ × ℝ)))[j]? :=
-    ec rest p p ▸ hf
+  intro i j ij P hP Q hQ z hz
   rw [pc, ← sides_cons, List.getElem?_map] at hP hQ
-  rw [← sides_cons, List.getElem?_map] at he hf
   have len : (sides (p :: rest)).length = (p :: rest).length := by simp [sides]
   have jn : j < (p :: rest).length := by
     by_contra n
@@ -576,29 +559,28 @@ theorem simple_of_isSimple {p : P2} {rest : List P2} (h : IsSimple (p :: rest)) 
     simp at hQ
   have ei := sides_getElem? h0 (ij.trans jn)
   have ej := sides_getElem? h0 jn
-  simp only [ei, ej, Option.map_some, Option.mem_def, Option.some.injEq] at hP hQ he hf
-  subst hP hQ he hf
-  rintro z ⟨hi, hj⟩
-  rcases h.apart i j ij jn z hi hj with ⟨rfl, hz⟩ | ⟨rfl, e, hz⟩
-  · exact ⟨.inr hz, .inl hz⟩
-  · refine ⟨.inl hz, .inr ?_⟩
-    have := h.closed
-    rw [← e] at this
-    exact hz.trans this.symm
+  simp only [ei, ej, Option.map_some, Option.mem_def, Option.some.injEq] at hP hQ
+  subst hP hQ
+  rcases h.apart i j ij jn z hz.1 hz.2 with ⟨rfl, hz⟩ | ⟨rfl, e, hz⟩
+  · refine .inl ⟨rfl, ?_⟩
+    have k : i < rest.length := by simpa using jn
+    rw [hz, List.getElem?_append_left (by simpa using k)]
+    simp [corner, Nat.mod_eq_of_lt (Nat.succ_lt_succ k), k, Leg.stop]
+  · exact .inr ⟨rfl, by simpa using e, hz.trans (by simp [corner])⟩
 
 theorem extrudeSimple_holds : extrudeSimple := by
   intro outline lo hi p rest fit h e
   obtain ⟨-, area, simple, -⟩ := extrude_eq h
   cases outline with
   | nil => simp [tidied] at e
-  | cons q l => exact simple_of_isSimple (e ▸ isSimple_tidied fit area simple)
+  | cons q l => exact simplyClosed_of_isSimple (e ▸ isSimple_tidied fit area simple)
 
 theorem revolveSimple_holds : revolveSimple := by
   intro outline p rest fit h e
   obtain ⟨-, area, simple, -⟩ := revolve_eq h
   cases outline with
   | nil => simp [tidied] at e
-  | cons q l => exact simple_of_isSimple (e ▸ isSimple_tidied fit area simple)
+  | cons q l => exact simplyClosed_of_isSimple (e ▸ isSimple_tidied fit area simple)
 
 end Spec
 

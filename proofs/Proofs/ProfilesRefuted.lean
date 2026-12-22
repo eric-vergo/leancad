@@ -12,9 +12,9 @@ taken away, and the difference of two closed sets lacks the boundary of the seco
 in the point set, and they are in the region, which is closed. `Refuted.bitten` is a square of which an arc bites the
 top side, extruded, and `Refuted.turnedBite` is such a square turned about an axis.
 
-The volume the kernel reports for these recipes is right, as the points that are missing have no volume. The
-statements that are meant are about the regularized point set (`Spec.extrudePathRegular`,
-`Spec.revolvePathRegular`).
+The volume the kernel reports for these two recipes is right, as the points that are missing have no volume. The
+statements about the regularized point set, `Spec.extrudePathRegular` and `Spec.revolvePathRegular`, leave such points
+out of account. They are goals.
 
 ## Main statements
 
@@ -238,8 +238,8 @@ def bitten : Solid := Solid.extrudePath (0, 0) [.to (2, 0), .to (2, 2), .arc (1,
 /-- A point of the arc, halfway up. -/
 def bittenPoint : P3 := vec 1 1 (Surd.ofRat (1 / 2))
 
-/-- The kernel accepts the recipe, takes the outside of no surface of which the point is on, and finds the point not
-in it. -/
+/-- The kernel accepts the recipe, takes the outside of no surface that the point is on, and finds the point not in
+it. -/
 theorem bitten_holds : bitten.no = none ∧ (bitten.flipped.all fun f => f.side bittenPoint ≠ 0) = true ∧
     bitten.holds bittenPoint = false := by
   have h : (bitten.no.isNone && (bitten.flipped.all fun f => f.side bittenPoint ≠ 0) &&
@@ -285,8 +285,8 @@ def turnedBite : Res Solid := Solid.revolvePath (1, 0) [.to (3, 0), .to (3, 2), 
 /-- A point of the turned arc. -/
 def turnedPoint : P3 := vec 2 0 1
 
-/-- The kernel accepts the recipe, takes the outside of no surface of which the point is on, and finds the point not
-in it. -/
+/-- The kernel accepts the recipe, takes the outside of no surface that the point is on, and finds the point not in
+it. -/
 theorem turnedBite_holds : ∃ s, turnedBite = .ok s ∧ s.no = none ∧
     (s.flipped.all fun f => f.side turnedPoint ≠ 0) = true ∧ s.holds turnedPoint = false := by
   have h : (match turnedBite with
