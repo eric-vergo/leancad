@@ -2936,8 +2936,8 @@ def checkedChecks : List (String × Bool) :=
      | _ => false)]
 
 /-- Solids that are hard to measure, with the volume of each to within `10⁻²`, found by numerical integration outside the
-kernel: rounds written as differences under a cone and a dome, balls about a cone's apex centred beyond it, and surfaces
-that all but touch. Whatever `Solid.report` makes of them, `Solid.checkedReport` gives no volume that is wrong: it gives
+kernel: rounds written as differences under a cone and a dome, balls about a cone's apex centred beyond it, surfaces that
+all but touch, and pieces of two rings. Whatever `Solid.report` makes of them, `Solid.checkedReport` gives no volume that is wrong: it gives
 the right one, or refuses. -/
 def hardSolids : List (String × Solid × Rat) :=
   let big := block (vec 0 0 0) (vec 10 10 40)
@@ -2949,7 +2949,12 @@ def hardSolids : List (String × Solid × Rat) :=
   let half := ratio 1 2
   let bore := Solid.cylinder (vec 0 0 (-9)) (vec 0 0 9) 2
   let off := fun (n : Nat) => Surd.ofRat (mkRat 1 (10 ^ n))
-  [("a roof with a rounded edge", roof \ corner 3 40, 2571.37), ("what the round takes from the roof", corner 3 40 ∩ roof, 46.03),
+  let (left, right) := (halfSpace (vec 1 0 0) 0, halfSpace (vec (-1) 0 0) (-1))
+  let (ringA, ringB) := (ring (vec 0 0 0) (vec 0 0 1) 2 half, ring (vec 2 0 0) (vec 0 0 1) 2 half ∩ right)
+  [("half a ring, cut twice, and a piece of another", (ringA ∩ halfSpace (vec 1 0 0) 1 ∩ left) ∪ ringB, 11.519712),
+   ("the same in the other order", ringB ∪ (ringA ∩ halfSpace (vec 1 0 0) 1 ∩ left), 11.519712),
+   ("half a ring, cut once, and a piece of another", (ringA ∩ left) ∪ ringB, 11.519712),
+   ("a roof with a rounded edge", roof \ corner 3 40, 2571.37), ("what the round takes from the roof", corner 3 40 ∩ roof, 46.03),
    ("a dome with a rounded edge", dome \ corner 3 20, 1416.507),
    ("a ball about a cone's apex, centred beyond it", spike ∩ ball (vec half 0 1) 2, 0.677007),
    ("such a ball that hardly reaches the cone", spike ∩ ball (vec half 0 1) (ratio 6 5), 0.000986),
@@ -3176,14 +3181,16 @@ def besideHuge : List (String × Solid) :=
 bore where the end of the other cuts it. -/
 def roundOff (r h : Surd) : Solid := block (vec 0 0 0) (vec r r h) \ Solid.cylinder (vec r r 0) (vec r r h) r
 
-/-- Solids of a dome, or of a cone, and a rounded corner, each written in several orders, with their volume, area and
-numbers of edges, faces and vertices. The volumes and areas are integrals over the square, computed by another program. A
-corner that is found twice, once by each surface there, would show in the counts, and in the volume by half a ball or
-more. -/
+/-- Solids of a dome, a cone or a block under a ball, and a rounded corner, each written in several orders, with their
+volume, area and numbers of edges, faces and vertices. The volumes and areas are integrals over the square, computed by
+another program. A corner that is found twice, once by each surface there, would show in the counts, and in the volume
+by half a ball or more. -/
 def orderChecks : List (String × List Solid × Rat × Rat × (Nat × Nat × Nat)) :=
   let (tall, low) := (block (vec 0 0 0) (vec 10 10 40), block (vec 0 0 0) (vec 10 10 20))
   let (cone, dome) := (Solid.frustum (vec 5 5 (-10)) (vec 5 5 30) 40 0, ball (vec 5 5 0) 15)
   let long := block (vec 0 0 (-1)) (vec 3 3 50) \ Solid.cylinder (vec 3 3 (-1)) (vec 3 3 50) 3
+  let above := ball (vec (ratio 8 3) 6 25) 9
+  let round := block (vec (-1) (-1) (-1)) (vec 2 2 21) \ Solid.cylinder (vec 2 2 (-2)) (vec 2 2 22) 2
   [("a cone's square less a corner",
      [(tall ∩ cone) \ roundOff 3 40, (tall \ roundOff 3 40) ∩ cone, cone ∩ (tall \ roundOff 3 40),
       (tall \ roundOff 3 40) \ (tall \ cone), (tall ∩ cone) \ long],
@@ -3195,7 +3202,11 @@ def orderChecks : List (String × List Solid × Rat × Rat × (Nat × Nat × Nat
      [(low ∩ dome) \ roundOff 3 20, (low \ roundOff 3 20) ∩ dome, dome ∩ (low \ roundOff 3 20), (low ∩ dome) \ long],
      1416.506418147980, 737.023951935512, (15, 7, 10)),
    ("the corner of a dome's square", [(low ∩ dome) ∩ roundOff 1 20, roundOff 1 20 ∩ (low ∩ dome)],
-     2.873532117291, 48.442563374465, (9, 5, 6))]
+     2.873532117291, 48.442563374465, (9, 5, 6)),
+   ("a block under a ball, less a corner",
+     [((low \ above) ∩ halfSpace (vec 0 0 (-1)) (-4)) \ round, ((low ∩ halfSpace (vec 0 0 (-1)) (-4)) \ above) \ round,
+      (block (vec 0 0 4) (vec 10 10 20) \ above) \ round],
+     1332.741234650, 781.958489838, (21, 9, 14))]
 
 /-- What is wrong with a solid of `orderChecks`. The volume and the area are compared to within 10⁻⁹. -/
 def orderWrong (s : Solid) (volume area : Rat) (count : Nat × Nat × Nat) : Option String :=
