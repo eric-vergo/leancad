@@ -734,7 +734,7 @@ def patchChecks : List (String × Bool) :=
   let bored := q 0 3 \ cylinder (vec 0 0 2) (vec 0 0 4) (ratio 1 2)
   let part := bored \ ball (vec 1 1 (ratio 5 2)) (ratio 1 10)
   let assembly := part ∪ (ring (vec 0 0 2) (vec 0 0 1) 6 1).sector 1 1
-  let refused := match assembly.step "cavity" with
+  let refused := [assembly, (ring (vec 0 0 2) (vec 0 0 1) 6 1).sector 1 1 ∪ part].all fun s => match s.step "cavity" with
     | .error r => r.kind == .unsupported && r.surfs.any (· matches .torus ..)
     | .ok _ => false
   [("the middle of a meridian", profile.getD false),
@@ -823,6 +823,8 @@ def cavityExports : List (String × Solid × List (Nat × Nat)) :=
   let shell := b (-8) (-8) (-8) 8 8 8 \ b (-6) (-6) (-6) 6 6 6
   let island := ball (vec 0 0 0) 5 \ q (-3) 3
   let hollow := b (-7) (-7) (-7) 7 7 7 \ ball (vec 0 0 0) 6
+  let bubble := cube \ ball (vec 0 0 0) 1
+  let arc := fun (x : Surd) => get ((torus.sector 1 1).moved (vec x 0 0))
   [("cube", cut, [(6, 1)]), ("bracket", s, pair), ("other-order", bracket 1 ∪ cut, pair),
    ("wide", cut ∪ bracket 4, pair), ("shorter", (cube \ q 0 2) ∪ bracket 1, pair),
    ("lower", (cube \ q (-3) 0) ∪ bracket 1, pair),
@@ -833,7 +835,10 @@ def cavityExports : List (String × Solid × List (Nat × Nat)) :=
    ("island", hollow ∪ island, [(1, 2), (6, 1)]),
    ("ball", (cube \ gap) ∪ bracket 4, pair),
    ("bore", cap, [(5, 1)]), ("ring", cap ∪ torus, [(1, 0), (5, 1)]),
-   ("frame", frame ∪ cap, [(5, 1), (10, 0)]), ("tilted-cap", get (tilt cap), [(5, 1)])]
+   ("frame", frame ∪ cap, [(5, 1), (10, 0)]), ("tilted-cap", get (tilt cap), [(5, 1)]),
+   -- The part of a ring is larger than the cavity and has faces that a ray is not followed through, but its box
+   -- does not reach the cavity.
+   ("far-ring", bubble ∪ arc 30, [(3, 0), (6, 1)]), ("far-ring-first", arc 30 ∪ bubble, [(3, 0), (6, 1)])]
 
 /-- Count the faces of the actual outer shell referenced by each solid,
 and the voids assigned to that shell. Entity numbers depend on the model. -/
