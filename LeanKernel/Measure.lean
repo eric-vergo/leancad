@@ -386,7 +386,8 @@ def heightTurn (o a : P3) (len : Surd) (c : Coedge) : Val :=
 respect to the arc length of the cross-section. With `u` and `w` perpendicular, that arc length is
 `√(|u|² sin² θ + |w|² cos² θ) dθ`. -/
 def heightAlong (c u w : P3) (e : Coedge) : Res Val := do
-  let some (m, u', w') := e.edge.curve.frame? | return 0
+  if e.edge.curve matches .line .. then return 0
+  let some (m, u', w') := e.edge.curve.frame? | refuse .unsupported "an edge of an elliptic cylinder that is no line or ellipse"
   let axis := u.cross w
   let (u, w) ← squared u w
   let (p, r) := (w.dot w - u.dot u, u.dot u)
@@ -763,23 +764,28 @@ def ringSpans (f : Face) : Res (List Span) := do
     let si ← rootOf "where a torus meets its axis" (1 - co * co)
     pure (some ((co, -si), (co, si)))
   -- Each band runs from a circle with the face on its left to the next one facing the other way.
-  let next := fun (about : Bool) (l : List ((Surd × Surd) × Bool)) =>
+  let next := fun (about : Bool) (l : List ((Surd × Surd) × Bool)) => do
     let l : List (Option Coedge × (Surd × Surd) × Bool) := (all.map some).zip l
     -- An apple or lemon torus goes from the axis around to the axis.
-    let l : List (Option Coedge × (Surd × Surd) × Bool) := match tip with
-      | none => l
-      | some (bottom, top) =>
+    -- Where it does is an angle around the tube, so this is not for circles that go around the tube.
+    let l : List (Option Coedge × (Surd × Surd) × Bool) := match tip, about with
+      | none, _ | _, false => l
+      | some (bottom, top), true =>
         let l := sortBy (fun (x y : Option Coedge × (Surd × Surd) × Bool) => turnLt (turnFrom bottom x.2.1) (turnFrom bottom y.2.1)) l
         let l := if (l.head?.map (·.2.2)).getD false then l else (none, bottom, true) :: l
         if (l.getLast?.map (·.2.2)).getD true then l ++ [(none, top, false)] else l
     let stops := l.filter (!·.2.2)
-    (l.filter (·.2.2)).mapM fun (e, s, _) =>
+    let spans ← (l.filter (·.2.2)).mapM fun (e, s, _) =>
       -- A stop at exactly the start angle is a full turn away.
       let sooner := fun (x y : Surd × Surd) => let round := fun (z : Surd × Surd) => z.2.isZero && z.1.sign > 0
         !round x && (round y || turnLt x y)
       match sortBy (fun x y => sooner (turnFrom s x.2.1) (turnFrom s y.2.1)) stops with
       | (g, t, _) :: _ => (.ok ⟨e, g, s, t, about⟩ : Res Span)
       | [] => refuse .unclosed "a torus's face open round" [.surf f.surf]
+    -- Every circle ends one band or starts one.
+    if spans.length ≠ stops.length || (spans.map (·.stop)).eraseDups.length ≠ spans.length then
+      refuse .unclosed "a torus's face open round" [.surf f.surf]
+    return spans
   if all.all fun e => (match e.edge.curve with | .circle _ b .. => a.parallel b | _ => false) then
     -- The circles go about the axis, each at an angle around the tube.
     next true (← all.mapM fun (e : Coedge) => do
@@ -790,7 +796,8 @@ def ringSpans (f : Face) : Res (List Span) := do
           decide (go e = decide ((a.dot b).sign > 0)))
       | _ => throw "a line on a torus")
   else if all.all fun e => (match e.edge.curve with | .circle _ b .. => (a.dot b).isZero | _ => false) then
-    -- The circles go around the tube, each at an angle about the axis.
+    -- The circles go around the tube, each at an angle about the axis. Where the tube goes past the axis, none is whole.
+    if (R - r).sign < 0 then refuse .unsupported "a whole circle round the tube of a torus that crosses its axis" [.surf f.surf]
     let first := match all with
       | e :: _ => (match e.edge.curve with | .circle o .. => o - c | _ => a)
       | [] => a
@@ -853,7 +860,8 @@ def ringPatch (f : Face) (c a : P3) (len R r : Surd) : Res (Val × Val × Int) :
         return [(some ((rho - R) / r, a.dot o / (len * r)), turnAbout a e)]
       else if !((a.dot b).isZero && (a.dot o).isZero && (o.dot o - R * R).isZero) then
         refuse .unsupported "a torus's face with an edge that runs aslant on it is not measured" [.surf f.surf]
-      let up := ((b.dot (a.cross o)).sign < 0) = e.fwd
+      -- With its centre circle past the axis, a lemon's arc is across the axis from the centre `m`.
+      let up := ((R * b.dot (a.cross o)).sign < 0) = e.fwd
       let along := (none, if up = e.fwd then e.sweep else -e.sweep)
       let some (_, p) := e.ends | return [along]
       let some (m, _) := next.edge.curve.frame? | throw "a line on a torus"
@@ -892,7 +900,9 @@ def ringPatch (f : Face) (c a : P3) (len R r : Surd) : Res (Val × Val × Int) :
   let (area, k) ← overWhole "a ring" whole.1 (signed f.out area)
   -- A torus that reaches its axis is a sphere bent out of shape, so what its loops bound adds up to the face and a whole
   -- torus less for each part than it has loops.
-  let count ← if split then pure (max 1 (own.length + round.length / 2 : Int)) else do
+  -- On one that does not reach it, each loop in `own` bounds a part, and each two that wind about the axis do. Where none
+  -- winds, what is around all the holes is a part too, if it is there: what the loops bound is then a whole torus short.
+  let count ← if split then pure (own.length + round.length / 2 + (if round.isEmpty && k = -1 then 1 else 0) : Int) else do
     let each ← loops.mapM fun (sums, turn) => do
       return (← overWhole "a ring" whole.1 (signed f.out ((← closing turn).1 + sums.1))).1
     pure ((loops.length : Int) - (← overWhole "a ring" whole.1 (Val.sum each)).2)
@@ -1467,6 +1477,7 @@ def measure (f : Face) : Res Part := do
           let turn := Val.acos (i.dot o / len)
           if s = 0 && (i.dot o).sign < 0 then refuse .unsupported "a cusp on a ball" [.surf f.surf]
           return signed (f.out = (s ≥ 0)) (r2 * turn)
+        -- A circle all round is a loop of its own, and has no corner.
         | _, _, _ => return 0
       return Val.ofSurd (2 * r2) * Val.pi - Val.sum edges - Val.sum corners
     -- The loops' own areas add up to the face's plus some whole spheres, which are subtracted.
