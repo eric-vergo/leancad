@@ -2675,11 +2675,14 @@ def partFileChecks : List (String × Bool) :=
   let oval := fun (lo hi : Surd) => ellipticCylinder 1 2 lo hi
   let waist := fun (lo hi : Surd) => quadric 1 0 1 lo hi
   let through := block (vec (-9) (ratio (-1) 2) (ratio 1 4)) (vec 9 (ratio 1 2) (ratio 3 4))
+  let (corner, opposite) := (half ∩ halfSpace (vec 0 1 0) 0, halfSpace (vec (-1) 0 0) 0 ∩ halfSpace (vec 0 (-1) 0) 0)
   let faces := fun (s : Solid) => (s.step "parts").toOption.map fun text => (text.splitOn "ADVANCED_FACE(").length - 1
   [("a bar and half a bar over it", faces (bar 0 1 ∪ (bar 2 3 ∩ half)) == some 7),
    ("a hyperboloid and half of one", faces (waist 0 1 ∪ (waist 2 3 ∩ half)) == some 7),
    ("half a bar with a hole through it", faces ((bar 0 1 ∩ half) \ through) == some 8),
    ("half an elliptic bar with a hole through it", faces ((oval 0 1 ∩ half) \ through) == some 8),
+   ("two opposite quarters of a torus with a point for its hole", faces (ring (vec 0 0 0) (vec 0 0 1) 2 2 ∩ (corner ∪ opposite)) == some 6),
+   ("two opposite quarters of a lemon", faces (ring (vec 0 0 0) (vec 0 0 1) (-1) 2 ∩ (corner ∪ opposite)) == some 6),
    ("an elliptic bar and half of one", (refusalOf ((oval 0 1 ∪ (oval 2 3 ∩ half)).step "parts")).any (·.kind == .unsupported))]
 
 /-- Solids inside a cone given by its foot, on both sides of its apex: the volume, the area and how many parts the
