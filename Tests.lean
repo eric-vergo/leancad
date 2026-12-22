@@ -1872,9 +1872,10 @@ def edgeEndShapes : List (String × Res Solid × String × List (String × Int) 
      foot flat (.two 5 5), "16660.3981633974", [("plane", 9), ("cylinder", 1)], 20, 12),
    ("a half disc's rim chamfered up to a lower block", (halfDrum ∪ block (vec (-10) (-10) 0) (vec 0 0 (ratio 7 2))).bevelled
      (drumRim 5 4) flat one, "499.7492498211", [("cylinder", 1), ("plane", 8), ("cone", 1)], 23, 15),
+   -- The chamfer's upper circle touches the flat in one point, which is a corner of the solid.
    ("the rim of a shaft with a flat, which a block narrower than the shaft has cut",
      (Solid.cylinder (vec 0 0 0) (vec 0 0 30) 5 \ block (vec 4 (-4) 10) (vec 14 4 31)).bevelled (drumRim 5 30) flat one,
-     "2262.2710117471", [("cylinder", 1), ("plane", 4), ("cone", 1)], 8, 4),
+     "2262.2710117471", [("cylinder", 1), ("plane", 4), ("cone", 1)], 9, 5),
    ("the foot of a low pad rounded beside a hole that the ball does not reach",
      ((block (vec (-20) (-20) 0) (vec 20 20 5) ∪ block (vec (-10) (-10) 5) (vec 10 10 6)) \
        Solid.cylinder (vec 0 14 (-1)) (vec 0 14 6) 2).filleted (· == vec 0 10 5) (ratio 3 2),
