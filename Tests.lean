@@ -885,6 +885,18 @@ def tongued : Solid :=
   extrudePath (-6, -6) [.to (9, -6), .to (9, 1), .to (0, 1), .to (0, -1), .to (7, -1), .to (7, -3), .to (4, -3),
     .arc (0, 0) false (4, 3), .to (6, 3), .to (6, 6), .to (-6, 6), .to (-6, -6)] 0 2
 
+/-- A round table with a thin lip on a quarter of its rim, beside an arch. The centre of the arch's arc is on the radius
+of the table where the lip ends. -/
+def lipped : Solid :=
+  extrudePath (3, -4) [.arc (0, 0) true (-3, -4), .to (-3, -12), .to (-8, -12), .to (-8, 1),
+    .arc (0, 1) false (ratio (-24) 5, ratio 37 5), .to (ratio (-24) 5, 13), .to (-12, 13), .to (-12, -16), .to (3, -16),
+    .to (3, -4)] 0 2 ∪
+  extrudePath (5, 0) [.to (ratio 11 2, 0), .arc (0, 0) true (0, ratio 11 2), .to (0, 5), .arc (0, 0) false (5, 0)] 0 4
+
+/-- An outline whose corners, joined by straight sides, enclose as much one way round as the other. -/
+def crossedChords : Solid :=
+  extrudePath (2, 0) [.to (1, 2), .to (2, 3), .arc (1, 1) true (0, 3), .to (1, 3), .arc (3, 2) true (2, 0)] 0 2
+
 /-- A bowl whose side is an arc of a hyperbola, of weight² 9/8, up to `z = 1/4`. The other sheet of the hyperbola,
 turned, is below `z = -1`. -/
 def bowl : Res Solid :=
@@ -931,6 +943,10 @@ def pathPoints : List (String × Bool) :=
    ("a slotted plate, grown, leaves its slot open above", (slottedHalf.grown (ratio 1 8)).toOption.any fun s =>
       !s.holds (vec 0 (ratio 3 2) (ratio 33 16)) && s.holds (vec 0 4 (ratio 33 16)) &&
       s.holds (vec 3 2 (ratio 33 16)) && !s.holds (vec 0 4 (ratio 35 16))),
+   ("a table with a lip on a quarter of its rim, shrunk, keeps off its top", (lipped.shrunk (ratio 3 4)).toOption.any
+      fun s => !s.holds (vec (-2) 2 (ratio 13 8)) && s.holds (vec (-2) 2 1)),
+   ("an outline whose chords cross, shrunk, keeps off its top", (crossedChords.shrunk (ratio 1 8)).toOption.any
+      fun s => !s.holds (vec (ratio 7 5) (ratio 14 5) (ratio 31 16)) && s.holds (vec (ratio 7 5) (ratio 14 5) 1)),
    ("a turned hyperbola of one sheet", (revolvePath (0, -1) [.bend (2, 0) 4 (0, 1), .to (0, -1)]).toOption.any fun s =>
       s.holds (vec 1 0 0) && !s.holds (vec (ratio 29 7) 0 (ratio 1 9)))]
 
