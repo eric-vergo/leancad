@@ -1072,6 +1072,8 @@ def pinches (surfs : List Surf) (tips : List Tip) (i : Nat) (e : Edge) (l : List
     if t.edge = i || shared.isEmpty || !reach.all (fun r => (r.meet t.box).isSome) || on.any (fun s => (s.sideIv t.box.ivs).isSome) then none
     let x ← ((own.find? fun (_, p, b) => (b.meet t.box).isSome && p == t.p).map (·.1)).orElse fun _ =>
       if t.stop then e.curve.at? t.p else none
+    -- Two edges can lie apart on one curve, as two arcs of a circle do.
+    if (inside e [x]).isEmpty then none
     let way := e.curve.way x
     let along := (way.cross t.way).isZero
     -- Edges that go on through one point in two directions are of two bodies that cross there in no more than it.
