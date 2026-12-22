@@ -1428,6 +1428,11 @@ def Corner.freeOf (c : Corner) (solid : Solid) (b : Brep) (o : P2) (r : Surd) : 
   let across := Surf.plane d (d.dot p)
   let corners ← b.edges.mapM fun e => do
     if (e.curve.box?.map fun x => (x.meet around).isNone).getD false then return [] else
+    | .cone q a k2, some _ =>
+      if !(a.parallel n && n.parallel (q - p)) then untold else
+        let k ← rootOf "a cone's slope" k2
+        let m := flat q
+        return [(k, 1), (-k, 1)].map fun v => add2 m v (dot2 (o.1 - m.1, o.2 - m.2) v / dot2 v v)
     match e.curve.meets across with
     | .ok l => return (l.getD []).map fun t => flat (e.curve.point t)
     | .error _ => untold
