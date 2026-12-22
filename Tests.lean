@@ -1037,7 +1037,7 @@ def tongued : Solid :=
 
 /-- A round table with a thin lip on a quarter of its rim, beside an arch. The centre of the arch's arc is on the radius
 of the table where the lip ends. -/
-def lipped : Solid :=
+def lippedTable : Solid :=
   extrudePath (3, -4) [.arc (0, 0) true (-3, -4), .to (-3, -12), .to (-8, -12), .to (-8, 1),
     .arc (0, 1) false (ratio (-24) 5, ratio 37 5), .to (ratio (-24) 5, 13), .to (-12, 13), .to (-12, -16), .to (3, -16),
     .to (3, -4)] 0 2 ∪
@@ -1093,7 +1093,7 @@ def pathPoints : List (String × Bool) :=
    ("a slotted plate, grown, leaves its slot open above", (slottedHalf.grown (ratio 1 8)).toOption.any fun s =>
       !s.holds (vec 0 (ratio 3 2) (ratio 33 16)) && s.holds (vec 0 4 (ratio 33 16)) &&
       s.holds (vec 3 2 (ratio 33 16)) && !s.holds (vec 0 4 (ratio 35 16))),
-   ("a table with a lip on a quarter of its rim, shrunk, keeps off its top", (lipped.shrunk (ratio 3 4)).toOption.any
+   ("a table with a lip on a quarter of its rim, shrunk, keeps off its top", (lippedTable.shrunk (ratio 3 4)).toOption.any
       fun s => !s.holds (vec (-2) 2 (ratio 13 8)) && s.holds (vec (-2) 2 1)),
    ("an outline whose chords cross, shrunk, keeps off its top", (crossedChords.shrunk (ratio 1 8)).toOption.any
       fun s => !s.holds (vec (ratio 7 5) (ratio 14 5) (ratio 31 16)) && s.holds (vec (ratio 7 5) (ratio 14 5) 1)),
