@@ -615,10 +615,13 @@ marked so.
 from the recipe alone. It finds a wrong volume without knowing its cause, whatever the report's mark, and refuses it as
 `contradicted`. The result says what was shown, and each outcome is a constructor of its own (`Checked`):
 
-* `between r lo hi`: the volume of the report `r` lies between `lo` and `hi`.
+* `between r lo hi`: the volume of the report `r` lies between `lo` and `hi`. This does not show that it is right: it
+  can be wrong by as much as `hi - lo`. A small wrong part of a large solid passes: for a cube of side 40 with a ball of
+  radius 1 taken out of its middle, the volume 63999 instead of 63995.81 lies between the bounds that `n = 12` gives.
+  Show the two bounds beside the volume, as below.
 * `undecided r lo hi`: the volume is so near a bound that its enclosure does not tell on which side it lies.
-* `unbounded r`: the recipe gives no box that the solid lies in, so there are no bounds, and the volume was compared
-  with nothing.
+* `unbounded r`: the recipe gives no box that the solid lies in, or one that is inside out, so there are no bounds, and
+  the volume was compared with nothing.
 
 ```lean
 import LeanKernel
@@ -640,7 +643,8 @@ with `n`, at a cost. The bounds are proved for a recipe whose boxes contain its 
 boundary is built within the same boxes, so where a box misses its part the report and the bounds can be wrong alike:
 the unit block given a box far from it reports the volume 0, between 0 and 0. A box given by hand can miss its part, and
 so can one that `boxed` computes from an approximate boundary. The other way round, a box given by hand that cuts its
-part can put a right volume outside the bounds, and the report is then refused. The report's mark stays as it is.
+part can put a right volume outside the bounds, or give a volume below zero, and the report is then refused. The
+report's mark stays as it is.
 
 `Tests.lean` checks so the volume of every bench case, of the solids worked out by hand, of a list of further solids,
 and of both parts of each random pair, their union, their intersection and their difference. Where a recipe gives no
@@ -817,7 +821,7 @@ The kernel refuses:
 * A face on a ball whose centre is so near the wall of a cylinder or a cone, and not on it, that the first enclosures do
   not tell how much of the ball the face covers. For a ball of radius 1 and a cylinder of radius 2, this is where the
   centre is less than about 2·10⁻³⁰ from the wall; for a cone the distance can be somewhat larger. This is a limit on
-  time, not on what the method can do: down to about 10⁻⁴⁴ more bits give the right volume, after a quarter of an hour
+  time, not on what the method can do: at 10⁻³⁰ and 10⁻³² more bits give the right volume, after a quarter of an hour
   or more, and the kernel refuses instead. From about 10⁻²⁰ down to the limit it does answer, but takes minutes. The
   refusal is `undecided`.
 * A recipe or a measure with a number that is not well formed, such as `√(-1)` written by hand.

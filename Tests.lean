@@ -2636,9 +2636,18 @@ def checkedChecks : List (String × Bool) :=
      refusal ((given (n 1) (n (-6))).checked (some (1, 2))) == some (.contradicted, [.measure (n (-6))])),
    ("a volume so near a bound that nothing tells the two apart is not decided",
      outcome ((given thin none).checked (some (0, 1))) == "undecided"),
-   ("nor is a volume that is not a well-formed number",
-     outcome ((given (Val.ofSurd (.ext 0 1 (-1))) none).checked (some (0, 1))) == "undecided"),
+   ("nor is a volume that is not a well-formed number, 1/2 + √(-1), though its enclosure lies between the bounds",
+     outcome ((given (Val.ofSurd (.ext (ratio 1 2) 1 (-1))) none).checked (some (0, 1))) == "undecided"),
+   ("a wrong volume between its bounds passes: 63999 for a cube of side 40 with a ball of radius 1 taken out",
+     outcome ((given (n 63999) none).checked (((Solid.block (vec 0 0 0) (vec 40 40 40)) \
+       ball (vec 20 20 20) 1).volumeBetween 12)) == "between"),
    ("a ball with no box is not checked", outcome ((prim [unit] none).checkedReport 8) == "unbounded"),
+   ("nor is a ball with a box that is inside out",
+     outcome ((prim [unit] (some ⟨(1, 1, 1), (-1, -1, -1)⟩)).checkedReport 8) == "unbounded"),
+   ("the outside of a ball, given the ball's box, is refused as below zero, and the sentence names the box",
+     (refusalOf ((prim [(unit.1, true)] (some ⟨(-1, -1, -1), (1, 1, 1)⟩)).checkedReport 8)).any fun r =>
+       r.kind == .contradicted && (r.why.splitOn "below zero").length == 2 &&
+         (r.why.splitOn "a box given by hand").length == 2),
    ("a ball given a box that cuts it is refused, its volume being outside the bounds over that box",
      outcome ((prim [unit] (some ⟨(0, 0, 0), (1, 1, 1)⟩)).checkedReport 8) == "contradicted"),
    ("a recipe that is refused is refused for its own reason",

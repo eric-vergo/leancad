@@ -25,7 +25,8 @@ refusal, error, reason, kind
 namespace LeanKernel
 
 /-- The kinds of refusal. Each says what a program can do about it: give other input, or wait for a method the kernel
-does not have yet, or, for `contradicted`, report a defect of the kernel. -/
+does not have yet, or, for `contradicted`, look at the boxes given by hand, and if there are none report a defect of the
+kernel. -/
 inductive Refusal.Kind where
   /-- What was asked for is not a solid, or the operation does not apply to it: a size, a radius, an angle or a frame
   out of range, a surface whose numbers are not those of a surface of its kind, an outline that encloses nothing, or a
@@ -46,9 +47,9 @@ inductive Refusal.Kind where
   /-- A boundary that does not close: a loop that is open, faces that do not close, or a solid that goes on without
   end. -/
   | unclosed
-  /-- A result of the kernel that another result of it contradicts: a volume outside the bounds computed from the recipe,
-  or a volume or an area below zero (`Report.checked`). The kernel is at fault, except in one case: a box given by hand
-  that does not hold its part can put a right volume outside the bounds. -/
+  /-- A result of the kernel that another result of it contradicts: a volume outside the bounds computed from the
+  recipe, or a volume or an area below zero (`Report.checked`). The kernel is at fault, except in one case: a box given
+  by hand that does not hold its part can put a right volume outside the bounds, or give a volume below zero. -/
   | contradicted
   /-- A refusal not sorted into one of the kinds above. -/
   | unclassified
