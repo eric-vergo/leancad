@@ -10,7 +10,10 @@ points, operations and reports are those of that meaning.
 
 Each statement is a `Prop`, as in `Proofs/Specs.lean`. One is proved by a theorem of that type,
 named after it with `_holds`; a statement with no such theorem is a goal. The proofs are in
-`Proofs/Points.lean`, `Proofs/Regular.lean`, `Proofs/Tame.lean` and `Proofs/Anchors.lean`.
+`Proofs/Points.lean`, `Proofs/Regular.lean`, `Proofs/Kinds.lean`, `Proofs/Anchors.lean`,
+`Proofs/RegularLayer.lean`, `Proofs/RegularPrimitives.lean`, `Proofs/Similar.lean` and
+`Proofs/BlockArea.lean`, and what is proved of the statements about faces is in
+`Proofs/Boundary.lean`.
 
 The empty meaning would satisfy most of these statements, so the list is read together with the
 statements of the primitives (`Spec.block` and the others in `Proofs/Specs.lean`) and with
@@ -66,14 +69,46 @@ The statements use these words of the kernel and of its proofs.
 * `Spec.notDegenerate`: a recipe exists that meets every condition, with a report and the volume
   reported.
 
+## The regularized layer
+
+* `Spec.regularClosed`, `Spec.regularFrontier`, `Spec.regularCompact`, `Spec.regularAgrees`: the
+  regularized point set is the closure of its interior, its boundary lies on that of the point
+  set, it is compact for a bounded recipe, and it agrees with the point set off the surfaces of a
+  tame recipe.
+* `Spec.regularPointTest`: the kernel's test of a point agrees with the regularized point set, off
+  the surfaces of the recipe.
+* `Spec.regularBlock`, `Spec.regularBall`, `Spec.regularCylinder`, `Spec.regularFrustum`,
+  `Spec.regularRing`, `Spec.regularLemon`: the regularized point sets of the primitives, as sets
+  of Euclidean space.
+* `Spec.placedRegular`: a placement carries the regularized point set along, with its volume and
+  the area of its boundary.
+* `Spec.blockArea`, `Spec.areaNotDegenerate`: the area of a block, and a recipe for which the area
+  reported is the area of the boundary.
+
+## The boundary that the kernel builds
+
+* `Spec.boundaryFaces`: the faces of `Brep.make` name the surfaces, with their sides, that make up
+  the boundary of the regularized point set.
+* `Spec.flatFaces`: for a recipe of planes, the loops of a face bound its part of the boundary.
+
+Both are goals. What a loop encloses has no simple meaning on a curved surface, so a face is not
+given a point set of its own from its loops. Instead `Face.patch` reads off the regularized point
+set the part of the boundary that belongs to a face's surface and side. `Spec.boundaryFaces` says
+of every kind of surface that these parts are not empty and make up the whole boundary; it says
+nothing about edges. `Spec.flatFaces` adds the edges where every surface is a plane: the edges of
+a face lie on its part, separate it from the rest of the plane, and have it on their left. The same
+statement for curved edges is not made.
+
 ## Tags
 
 specification, Euclidean space, denotation, regularized set, similarity, CSG
 -/
 
-open MeasureTheory Set
+open MeasureTheory Set Topology
 
-namespace LeanKernel.Spec
+namespace LeanKernel
+
+namespace Spec
 
 /-! ### Points -/
 
@@ -181,5 +216,188 @@ meaning of a recipe is not always empty. -/
 def notDegenerate : Prop := ∃ (s : Solid) (r : Report),
   s.Fit ∧ s.Proper ∧ s.Boxed ∧ Bornology.IsBounded s.points ∧ s.report = .ok r ∧
   0 < r.volume.val ∧ MeasureTheory.volume s.regular = ENNReal.ofReal r.volume.val
+
+/-! ### The regularized layer -/
+
+/-- Regular closed. The regularized point set of every recipe is the closure of its own interior:
+regularizing it again changes nothing. -/
+def regularClosed : Prop := ∀ s : Solid, closure (interior s.regular) = s.regular
+
+/-- The boundary of the regularized point set of every recipe lies on the boundary of its point
+set. The two can differ: the face that two blocks share is on the boundary of the intersection of
+their point sets, whose regularized point set is empty. -/
+def regularFrontier : Prop := ∀ s : Solid, frontier s.regular ⊆ frontier s.points
+
+/-- Compact. The regularized point set of a recipe whose point set is bounded is compact. The
+regularized point set of a half-space is not, so the condition is needed. -/
+def regularCompact : Prop := ∀ s : Solid, Bornology.IsBounded s.points → IsCompact s.regular
+
+/-- Off the surfaces, the two meanings agree. A point of space on none of the surfaces of a tame
+recipe is in the regularized point set just when it is in the point set. -/
+def regularAgrees : Prop := ∀ (s : Solid) (x : Space), s.Tame →
+  (∀ f ∈ s.surfsOf, f.sideAt (coords x) ≠ 0) → (x ∈ s.regular ↔ x ∈ s.points)
+
+/-- The kernel's test of a point, on the regularized point set. Let the recipe `s` be fit and tame,
+and let the point `p` of the kernel be fit and lie on none of the surfaces of `s` (the kernel's
+exact side `Surf.side` is not zero). Then the kernel's test `s.holds p` holds just when the point of
+space that `p` denotes is in the regularized point set of `s`.
+
+For a point on a surface nothing is claimed: the test keeps a point of the face that two blocks
+share when they are intersected, and the regularized point set does not. -/
+def regularPointTest : Prop := ∀ (s : Solid) (p : P3), s.Fit → s.Tame → p.Fit →
+  (∀ f ∈ s.surfsOf, f.side p ≠ 0) → (s.holds p = true ↔ p.toSpace ∈ s.regular)
+
+/-- The regularized point set of a block that the kernel does not refuse is the points between its
+two corners, its faces included. Where a coordinate of `lo` is above that of `hi`, both sets are
+empty. Without the refusal of a side of no length the statement would be false: a rectangle has an
+empty interior. -/
+def regularBlock : Prop := ∀ lo hi : P3, lo.Fit → hi.Fit → (Solid.block lo hi).no = none →
+  (Solid.block lo hi).regular = (WithLp.ofLp : Space → R3) ⁻¹' Icc (pt lo) (pt hi)
+
+/-- The regularized point set of a ball that the kernel does not refuse is the closed ball of
+Euclidean space. The statement rests on the refusal of a radius that is not positive: the kernel
+keeps the square of the radius, so a radius of `-1` would give the ball of radius `1`. -/
+def regularBall : Prop := ∀ (c : P3) (r : Surd), c.Fit → r.Fit → (Solid.ball c r).no = none →
+  (Solid.ball c r).regular = Metric.closedBall c.toSpace r.val
+
+/-- The regularized point set of a cylinder that the kernel does not refuse is the points whose
+foot on the line from `p` to `q` lies between them and that are at most `r` from that foot. It
+rests on the refusal of a radius that is not positive and of two ends that are one point. -/
+def regularCylinder : Prop := ∀ (p q : P3) (r : Surd), p.Fit → q.Fit → r.Fit →
+  (Solid.cylinder p q r).no = none →
+  (Solid.cylinder p q r).regular = {x | ∃ t ∈ Icc (0 : ℝ) 1,
+    inner ℝ (x - (p.toSpace + t • (q.toSpace - p.toSpace))) (q.toSpace - p.toSpace) = 0 ∧
+    dist x (p.toSpace + t • (q.toSpace - p.toSpace)) ≤ r.val}
+
+/-- The regularized point set of a truncated cone that the kernel does not refuse is the points
+whose foot on the line from `p` to `q` lies between them, at a fraction `t` of the way, and that are
+at most `r + t (s - r)` from that foot. The kernel refuses a radius below zero, two radii of zero
+and two ends that are one point, so no condition on the radii is stated. -/
+def regularFrustum : Prop := ∀ (p q : P3) (r s : Surd), p.Fit → q.Fit → r.Fit → s.Fit →
+  (Solid.frustum p q r s).no = none →
+  (Solid.frustum p q r s).regular = {x | ∃ t ∈ Icc (0 : ℝ) 1,
+    inner ℝ (x - (p.toSpace + t • (q.toSpace - p.toSpace))) (q.toSpace - p.toSpace) = 0 ∧
+    dist x (p.toSpace + t • (q.toSpace - p.toSpace)) ≤ r.val + t * (s.val - r.val)}
+
+/-- The regularized point set of a ring that the kernel does not refuse, with a positive radius `R`
+of its centre circle, is the points at most `r` from that circle: the circle of radius `R` about
+`c`, square to the axis `a`. It rests on the refusal of a tube radius `r` that is not positive and
+of an axis of no length. -/
+def regularRing : Prop := ∀ (c a : P3) (R r : Surd), c.Fit → a.Fit → R.Fit → r.Fit → 0 < R.val →
+  (Solid.ring c a R r).no = none →
+  (Solid.ring c a R r).regular = {x | ∃ u : Space, inner ℝ u a.toSpace = 0 ∧ ‖u‖ = 1 ∧
+    dist x (c.toSpace + R.val • u) ≤ r.val}
+
+/-- The regularized point set of a ring with a negative radius `R`, a lemon, that the kernel does
+not refuse is the points at most `r` from every point of the centre circle: the points common to
+all the balls of radius `r` about it. The kernel refuses a lemon with nothing in it, whose centre
+circle is at least as large as its tube. -/
+def regularLemon : Prop := ∀ (c a : P3) (R r : Surd), c.Fit → a.Fit → R.Fit → r.Fit → R.val < 0 →
+  (Solid.ring c a R r).no = none →
+  (Solid.ring c a R r).regular = {x | ∀ u : Space, inner ℝ u a.toSpace = 0 → ‖u‖ = 1 →
+    dist x (c.toSpace + R.val • u) ≤ r.val}
+
+/-- A placement carries the regularized point set along. Let the recipe `s` and the points `o`, `i`,
+`j` and `k` be fit, and let the kernel place `s` by the frame `i`, `j`, `k` at `o` and give `s'`.
+Then the regularized point set of `s'` and its boundary are the images of those of `s` by the affine
+bijection `x ↦ o + x₀ i + x₁ j + x₂ k`, the volume is multiplied by the cube of the length of `i`,
+and the area of the boundary, in the two-dimensional Hausdorff measure `μHE[2]`, by its square. The
+frame may be left-handed: then the placed solid is a mirror image. -/
+def placedRegular : Prop := ∀ (s s' : Solid) (o i j k : P3), s.Fit → o.Fit → i.Fit → j.Fit → k.Fit →
+  s.placed o i j k = .ok s' →
+  ∃ f : Space ≃ᵃ[ℝ] Space,
+    (∀ x, f x = o.toSpace + x 0 • i.toSpace + x 1 • j.toSpace + x 2 • k.toSpace) ∧
+    s'.regular = f '' s.regular ∧ frontier s'.regular = f '' frontier s.regular ∧
+    MeasureTheory.volume s'.regular =
+      ENNReal.ofReal (‖i.toSpace‖ ^ 3) * MeasureTheory.volume s.regular ∧
+    μHE[2] (frontier s'.regular) = ENNReal.ofReal (‖i.toSpace‖ ^ 2) * μHE[2] (frontier s.regular)
+
+/-- The area of a block. The boundary of the regularized point set of a block with `lo` below `hi`,
+which the kernel does not refuse, has twice the sum of the products of its sides for its measure in
+the two-dimensional Hausdorff measure `μHE[2]`. This says what the area is, and nothing about what
+the kernel reports. -/
+def blockArea : Prop := ∀ lo hi : P3, lo.Fit → hi.Fit → (Solid.block lo hi).no = none →
+  lo.x.val ≤ hi.x.val → lo.y.val ≤ hi.y.val → lo.z.val ≤ hi.z.val →
+  μHE[2] (frontier (Solid.block lo hi).regular) = ENNReal.ofReal
+    (2 * ((hi.x.val - lo.x.val) * (hi.y.val - lo.y.val) +
+      (hi.y.val - lo.y.val) * (hi.z.val - lo.z.val) + (hi.z.val - lo.z.val) * (hi.x.val - lo.x.val)))
+
+/-- The area is not degenerate. There is a recipe that is fit, proper, inside its boxes and bounded,
+for which the kernel reports an area, a positive real number that is the measure of the boundary of
+its regularized point set in `μHE[2]`. So the conditions of `Spec.area` can be met and its conclusion
+is true of a recipe, with that scale of the measure. -/
+def areaNotDegenerate : Prop := ∃ (s : Solid) (r : Report) (a : Val),
+  s.Fit ∧ s.Proper ∧ s.Boxed ∧ Bornology.IsBounded s.points ∧ s.report = .ok r ∧
+  r.area = some a ∧ 0 < a.val ∧ μHE[2] (frontier s.regular) = ENNReal.ofReal a.val
+
+end Spec
+
+/-! ### The boundary that the kernel builds -/
+
+/-- The points of a face's surface near which the solid `A` is one side of that surface: the inside
+of it, with the surface, where the face points out of the surface (`Face.out`), and otherwise the
+outside of it, with the surface. -/
+def Face.clear (F : Face) (A : Set Space) : Set Space :=
+  {x | F.surf.sideAt (coords x) = 0 ∧ ∀ᶠ y in 𝓝 x, y ∈ A ↔
+    if F.out then F.surf.sideAt (coords y) ≤ 0 else 0 ≤ F.surf.sideAt (coords y)}
+
+/-- The part of the boundary of the solid `A` that belongs to a face's surface, on the side to which
+the face points: the closure of the points of the surface near which `A` is that side of it. It is
+read off the solid `A`; of the face it takes the surface and the side, and not the loops. -/
+def Face.patch (F : Face) (A : Set Space) : Set Space := closure (F.clear A)
+
+/-- The two ends of a straight edge, as points of space. -/
+noncomputable def Edge.straight? (e : Edge) : Option (Space × Space) :=
+  match e.curve, e.ends with
+  | .line p v, some (.t a, .t b) =>
+    some (p.toSpace + a.val • v.toSpace, p.toSpace + b.val • v.toSpace)
+  | _, _ => none
+
+namespace Spec
+
+/-- The faces are the boundary, by surface and side. Let the recipe `s` be fit, proper, inside its
+boxes and bounded, let the kernel build the boundary `b` of `s` and not mark it `approximate`, and
+let `faces` be the faces of `b`. Then
+
+* every face stands for a part of the boundary of the regularized point set: some point of its
+  surface has the solid, nearby, on the side that the face says and on no other;
+* the closures of these points, over all the faces, make up the whole boundary.
+
+So no face is missing, none is there without a cause and none points the wrong way. The statement
+says nothing about the loops and edges of a face, and nothing where the kernel refuses. Where the
+boundary is marked `approximate` nothing is claimed, since floating point then decided a part of it.
+That is so, for example, for a block cut by a cone and by a cylinder that touches two of its sides,
+where the cone and the cylinder cross in a curve that is traced. -/
+def boundaryFaces : Prop := ∀ (s : Solid) (b : Brep) (faces : List Face), s.Fit → s.Proper →
+  s.Boxed → Bornology.IsBounded s.points → Brep.make s = .ok b → b.exactness ≠ .approximate →
+  b.faces = .ok faces →
+  (∀ F ∈ faces, (F.clear s.regular).Nonempty) ∧
+  frontier s.regular = ⋃ F ∈ faces, F.patch s.regular
+
+/-- The loops of flat faces bound them. Let the recipe `s` meet the conditions of
+`Spec.boundaryFaces`, and let each of its surfaces be a plane. Let `F` be a face of the boundary that
+the kernel builds, and call `F.patch s.regular` its part. Then `F` lies in a plane `n · x = d`, and
+each edge of its loops, run forward (`fwd`) or backward along `v`, is a segment such that
+
+* the segment lies on the part;
+* at all but finitely many of its points, the points a little to its left are on the part, where the
+  left is taken in the plane, seen from outside the solid.
+
+Last, every point of the part that is a limit of points of the plane off the part lies on an edge of
+`F`. So each of the pieces into which the edges of `F` cut the plane is wholly in the part or, but
+for its edges, wholly off it, and a piece to the left of an edge is in the part. Nothing is claimed
+about the order of the edges in a loop. -/
+def flatFaces : Prop := ∀ (s : Solid) (b : Brep) (faces : List Face), s.Fit → s.Proper →
+  s.Boxed → Bornology.IsBounded s.points → (∀ f ∈ s.surfsOf, ∃ n d, f = .plane n d) →
+  Brep.make s = .ok b → b.exactness ≠ .approximate → b.faces = .ok faces →
+  ∀ F ∈ faces, ∃ (n : P3) (d : Surd), F.surf = .plane n d ∧
+    (∀ c ∈ F.loops.flatten, ∃ (P Q : Space), c.edge.straight? = some (P, Q) ∧ P ≠ Q ∧
+      segment ℝ P Q ⊆ F.patch s.regular ∧
+      ∀ l : Space, (∀ x, inner ℝ l x = (if F.out = c.fwd then 1 else -1) *
+          Matrix.det ![WithLp.ofLp n.toSpace, WithLp.ofLp (Q - P), WithLp.ofLp x]) →
+        {m ∈ openSegment ℝ P Q | ¬ ∀ᶠ ε in 𝓝[>] (0 : ℝ), m + ε • l ∈ F.patch s.regular}.Finite) ∧
+    ∀ x ∈ F.patch s.regular,
+      x ∈ closure ({y | F.surf.sideAt (coords y) = 0} \ F.patch s.regular) →
+      ∃ c ∈ F.loops.flatten, ∃ P Q, c.edge.straight? = some (P, Q) ∧ x ∈ segment ℝ P Q
 
 end LeanKernel.Spec
