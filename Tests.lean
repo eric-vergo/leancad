@@ -231,14 +231,14 @@ def besideWall (bored : Bool) (c : P3) : Solid :=
   let rod := cylinder (vec 0 0 (-5)) (vec 0 0 5) 2
   (if bored then block (vec (-5) (-5) (-5)) (vec 5 5 5) \ rod else rod) ∩ ball c 1
 
-/-- Whether the report of `besideWall bored c` is refused as `undecided`, or has `volume` and `area` to within `slack` and
-`10⁻⁶`. -/
-def besideIs (bored : Bool) (c : P3) (volume area slack : Rat) : Bool :=
+/-- Whether the report of `besideWall bored c` has `volume` and `area` to within `10⁻⁶`, or, where `refusing` holds, is
+refused as `undecided`. -/
+def besideIs (bored : Bool) (c : P3) (volume area : Rat) (refusing : Bool) : Bool :=
   let near := fun (v : Val) (want : Rat) =>
     let e := v.enclose
-    want - slack - mkRat 1 (10 ^ 6) ≤ e.lo && e.hi ≤ want + slack + mkRat 1 (10 ^ 6)
+    want - mkRat 1 (10 ^ 6) ≤ e.lo && e.hi ≤ want + mkRat 1 (10 ^ 6)
   match (besideWall bored c).report with
-  | .error why => why.kind == .undecided
+  | .error why => refusing && why.kind == .undecided
   | .ok r => near r.volume volume && r.area.any (near · area)
 
 /-- `besideChecks bored what` checks `besideWall bored`, described as `what`, for centres so near the wall that the kernel
@@ -246,7 +246,7 @@ may refuse. The volume and the area for a centre on the wall were found by numer
 change by far less than `10⁻⁶` over the distances here. -/
 def besideChecks (bored : Bool) (what : String) : List (String × (Unit → Bool)) :=
   let right := fun (c : P3) => besideIs bored c (if bored then 22917857571 / 10 ^ 10 else 18970044477 / 10 ^ 10)
-    (if bored then 102415991357 / 10 ^ 10 else 86582336043 / 10 ^ 10) 0
+    (if bored then 102415991357 / 10 ^ 10 else 86582336043 / 10 ^ 10) true
   let sides : List (Int × String) := [(-1, "inside"), (1, "outside")]
   let near : List (String × (Unit → Bool)) := ([44, 46, 50, 100] : List Nat).flatMap fun n => sides.map fun (way, side) =>
     (s!"a ball in {what}, centred 10^-{n} {side} of the wall", fun _ =>
@@ -278,8 +278,7 @@ def peakChecks : List (String × (Unit → Bool)) :=
      let v := hair.enclose Iv.bits
      0 ≤ v.lo && (2 ^ 200 : Nat) ≤ v.hi),
    ("a ball in a cylinder, centred 1/10 outside of the wall, is measured", fun _ =>
-     let c := vec (Surd.ofRat (mkRat 21 10)) 0 0
-     (besideWall false c).report.toOption.isSome && besideIs false c (15948485953 / 10 ^ 10) (79577935927 / 10 ^ 10) 0),
+     besideIs false (vec (Surd.ofRat (mkRat 21 10)) 0 0) (15948485953 / 10 ^ 10) (79577935927 / 10 ^ 10) false),
    ("the sign of such an integral less a number below it is not given wrong", fun _ => (less 400).sign? != some (-1)),
    ("nor where the peak is narrower still", fun _ => (less 4000).sign? != some (-1)),
    ("no sign and no decimals of the square root of -1", fun _ =>
