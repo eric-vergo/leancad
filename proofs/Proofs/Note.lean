@@ -251,6 +251,7 @@ theorem Brep.measure_exactness (b : Brep) (e : Exactness) :
     simp only [Bool.not_true, Bool.not_false, Bool.false_eq_true, ite_false, ite_true, bind, Except.bind, Except.map,
       pure, Except.pure] <;>
     split <;> simp_all
+  split <;> rfl
 
 /-- A report has the mark of the boundary it measures. -/
 theorem Brep.exactness_of_measure {b : Brep} {r : Report} (h : b.measure = .ok r) : r.exactness = b.exactness := by

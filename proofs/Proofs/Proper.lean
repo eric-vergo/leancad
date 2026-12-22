@@ -168,10 +168,11 @@ theorem accepted_holds : accepted := by
   intro s h f hf
   induction s with
   | prim sides b =>
-    simp only [Solid.no, Option.map_eq_none_iff, List.find?_eq_none, Bool.not_eq_true'] at h
+    simp only [Solid.no, Option.map_eq_none_iff, List.find?_eq_none] at h
     simp only [Solid.surfsOf, List.mem_map] at hf
     obtain ⟨⟨g, fl⟩, m, rfl⟩ := hf
-    simpa using h _ m
+    have k : g.fits = true ∧ g.proper = true := by simpa using h _ m
+    exact k.2
   | union a b iha ihb | inter a b iha ihb | diff a b iha ihb =>
     simp only [Solid.no, Option.orElse_eq_none] at h
     simp only [Solid.surfsOf, List.mem_append] at hf

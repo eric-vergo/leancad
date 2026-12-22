@@ -167,7 +167,7 @@ theorem Face.overWhole_spec {what : String} {whole sum part : Val} {k : ℤ}
   by_cases same : j = m
   · have : k = j := by
       rw [← e2, ← hv, ite_eq_left same]
-      exact ite_eq_right (by decide +kernel)
+      exact ite_eq_right (by norm_num [Iv.ofRat])
     subst this
     rw [← same] at most
     constructor <;> linarith
