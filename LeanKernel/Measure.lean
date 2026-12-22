@@ -424,8 +424,9 @@ def heightTurn (o a : P3) (len : Surd) (c : Coedge) : Val :=
 respect to the arc length of the cross-section. With `u` and `w` perpendicular, that arc length is
 `√(|u|² sin² θ + |w|² cos² θ) dθ`. -/
 def heightAlong (c u w : P3) (e : Coedge) : Res Val := do
-  if e.edge.curve matches .line .. then return 0
-  let some (m, u', w') := e.edge.curve.frame? | refuse .unsupported "an edge of an elliptic cylinder that is no line or ellipse"
+  let some (m, u', w') := e.edge.curve.frame? |
+    if e.edge.curve matches .line .. then return 0
+    else refuse .unsupported "an edge of an elliptic cylinder that is no line or ellipse"
   let axis := u.cross w
   let (u, w) ← squared u w
   let (p, r) := (w.dot w - u.dot u, u.dot u)
@@ -1569,15 +1570,16 @@ holds an integral. `Val.sign?` decides the others. -/
 def notAbove (a : Val) : Bool :=
   a.fits && (a.encloseTo 16).lo ≤ 0 && a.sign?.any (· ≤ 0)
 
-/-- The measures of `faces`, each with the kind of its surface. A face has an area above zero and at least one part, and faces together that bound a
-solid a volume above zero. Where one is shown not to have it, an edge or a face was not found, and we refuse. -/
+/-- The measures of `faces`, each with the kind of its surface. A face with edges has an area above zero and at least one part,
+and faces that bound a solid a volume above zero. Where one is shown not to have it, an edge or a face was not found, and we
+refuse. A face with no edges is a whole surface, which can have shrunk to a point. -/
 def Face.measures (faces : List Face) : Res (List (String × Face.Part)) := do
   let parts ← faces.mapM fun f => do
     let p ← f.measure
-    if p.area.any notAbove || p.parts ≤ 0 then
+    if !f.loops.isEmpty && (p.area.any notAbove || p.parts ≤ 0) then
       refuse .unclosed s!"a {f.surf.kind}'s face whose edges do not bound it" [.surf f.surf]
     return (f.surf.kind, p)
-  if !parts.isEmpty && notAbove (Val.sum (parts.map (·.2.volume))) then
+  if faces.any (!·.loops.isEmpty) && notAbove (Val.sum (parts.map (·.2.volume))) then
     refuse .unclosed "the faces found bound no solid" ((faces.map (·.surf)).eraseDups.map .surf)
   return parts
 
