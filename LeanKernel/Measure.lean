@@ -464,7 +464,8 @@ def footFrame (u w m : P3) : Res (P3 × P3) := do
 /-- On an oblique cone with a circular base, half of `∫ |x × dx|` from the apex along the edge `e`. This is the area
 of the cone between the apex and the edge. At fraction `t` of the way to the base it is
 `t² / 2 ∫ |u × w + cos θ m × w - sin θ m × u| dθ`, with `u` taken in the direction in which the base is offset from
-the apex, so that the three are perpendicular to one another but for the first two. -/
+the apex, so that the three are perpendicular to one another but for the first two. Beyond the apex, where `t` is
+negative, the same way about the axis has the apex on the edge's other side, so the area there has the other sign. -/
 def sliceFrom (c u w m : P3) (e : Coedge) : Res Val := do
   if let .line p v := e.edge.curve then
     if (v.cross (c - p)).isZero then return 0
@@ -483,7 +484,7 @@ def sliceFrom (c u w m : P3) (e : Coedge) : Res Val := do
       let turn := fun (x : P3) => let z := (x - o).smul t.inv; ((z.dot u / u.dot u, z.dot w / w.dot w) : Turn)
       let (x, y) := if on then (turn x, turn y) else (turn y, turn x)
       swept p q r .one false 4 x y
-  return Val.ofSurd (t * t / 2 * (if on then 1 else -1)) * v
+  return Val.ofSurd (t * t.abs / 2 * (if on then 1 else -1)) * v
 
 /-- A run is the part of a loop along one intersection curve of two surfaces, with its ends if it does not close. -/
 structure Run where
@@ -1182,7 +1183,10 @@ def measure (f : Face) : Res Part := do
   | .horn c u w m =>
     -- An edge with the apex on its left runs in the base's direction around, if the apex is below it.
     let way : Surd := if ((u.cross w).dot m).sign > 0 then 1 else -1
-    let own ← f.loops.mapM fun l => do return signed f.out (Val.ofSurd (-way) * Val.sum (← l.mapM (sliceFrom c u w m)))
+    let own ← f.loops.flatMapM fun l => do
+      -- A loop can run through the apex from one side of it to the other, and then bounds a part on each.
+      let (above, rest) := l.partition fun e => e.edge.curve.frame?.any fun (o, _, _) => (way * (u.cross w).dot (o - c)).sign > 0
+      [above, rest].mapM fun l => do return signed f.out (Val.ofSurd (-way) * Val.sum (← l.mapM (sliceFrom c u w m)))
     -- No loop on it winds around its axis, since the axis lies on the surface and a loop on it that misses the axis lies
     -- on one side of it. From the apex each part has one loop around it, as on a plane.
     return ⟨vector, some (Val.sum own), 0, c,

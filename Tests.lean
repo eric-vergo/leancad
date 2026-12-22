@@ -2645,6 +2645,24 @@ where
       2 * (Val.pi * Val.ofSurd (ratio 1 2) - Val.acos (z / 2))
     to hi - to lo
 
+/-- Solids inside a cone given by its foot, on both sides of its apex: the volume, the area and how many parts the
+cone's face has. A round cone of slope 1/2 and height 2 has the area `√5 π` round its side. -/
+def apexChecks : List (String × Solid × Val × Val × Int) :=
+  let n := fun (x : Rat) => Val.ofSurd (Surd.ofRat x)
+  let inside := prim [(.horn (vec 0 0 0) (vec 1 0 0) (vec 0 1 0) (vec 0 0 2), false)] none
+  let between := fun (lo hi : Surd) => inside ∩ block (vec (-20) (-20) lo) (vec 20 20 hi)
+  let half := halfSpace (vec 0 1 0) 0
+  let side := Val.ofSurd (Surd.sqrtRat 5) * Val.pi
+  [("above its apex", between 0 2, n (2 / 3) * Val.pi, side + Val.pi, 1),
+   ("below its apex", between (-2) 0, n (2 / 3) * Val.pi, side + Val.pi, 1),
+   ("on both sides", between (-2) 2, n (4 / 3) * Val.pi, 2 * side + 2 * Val.pi, 2),
+   ("on both sides, unevenly", between (-1) 2, n (3 / 4) * Val.pi, n (5 / 4) * side + n (5 / 4) * Val.pi, 2),
+   ("in two pieces apart", between 1 2 ∪ between (-2) (-1), n (7 / 6) * Val.pi, n (3 / 2) * side + n (5 / 2) * Val.pi, 2),
+   ("half of both sides", between (-2) 2 ∩ half, n (2 / 3) * Val.pi, side + Val.pi + 4, 2),
+   ("one side and half the other", between 0 2 ∪ (between (-2) 0 ∩ half), Val.pi, n (3 / 2) * (side + Val.pi) + 2, 2),
+   ("taken out of a block", block (vec (-2) (-2) (-2)) (vec 2 2 2) \ inside, n 64 - n (4 / 3) * Val.pi,
+     n 96 - 2 * Val.pi + 2 * side, 2)]
+
 /-! ### Quadrics closed at both ends of their axis -/
 
 /-- Parts of the ball of radius 2, from the part `o lo hi` of it between two heights. -/
@@ -2833,11 +2851,17 @@ def main (args : List String) : IO UInt32 := do
     if let some why := wrong then
       failed := failed + 1
       say s!"FAILED {name}: {why}"
+  for (name, s, volume, area, parts) in apexChecks do
+    let ok := s.report.toOption.any fun r => (r.volume - volume).isZero && (r.area.any fun a => (a - area).isZero) &&
+      r.faces.lookup "oblique cone" == some parts
+    if !ok then
+      failed := failed + 1
+      say s!"FAILED a cone given by its foot, {name}"
   for (name, ok) in closedChecks do
     if !ok then
       failed := failed + 1
       say s!"FAILED {name}"
-  say s!"{partChecks.length} solids with faces in several parts, {closedChecks.length} parts of quadrics{← took}"
+  say s!"{partChecks.length} solids with faces in several parts, {apexChecks.length} parts of a cone given by its foot, {closedChecks.length} parts of quadrics{← took}"
   let orders := orderChecks.flatMap fun (name, l, volume, area, count) => l.zipIdx.map fun (s, i) =>
     (s!"{name}, order {i + 1}", Task.spawn fun _ => orderWrong s volume area count)
   for (name, wrong) in orders do
