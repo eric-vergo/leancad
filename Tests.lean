@@ -2747,6 +2747,52 @@ def closedChecks : List (String × Bool) :=
     ((ballParts o).zip (ballParts ballBetween)).flatMap fun ((name, s), (_, t)) =>
       [(s!"a ball as a quadric, {name}", same s t), (s!"and that cut out of a block, {name}", same (cube \ s) (cube \ t))]
 
+/-! ### Cones with one apex -/
+
+/-- Cones that share their apex and cross nowhere else, or share more than that on one axis, or touch with a tip on a wall: the
+volume, worked out by hand as a third of base times height, and the faces of each kind. The tip is no edge. Each comes in the
+orders that its parts can have. -/
+def tipChecks : List (String × List Solid × Val × List (String × Int)) :=
+  let o := vec 0 0 0
+  let pi := fun (x : Surd) => Val.ofSurd x * Val.pi
+  let half := ratio 1 2
+  let slim := frustum (vec 0 0 2) o half 0
+  let aside := frustum (vec 2 0 2) o half 0
+  let (up, down) := (frustum (vec 0 0 2) o 1 0, frustum (vec 1 1 (-2)) o 1 0)
+  let leaning := fun (r : Surd) => prim [(.horn o (vec r 0 0) (vec 0 r 0) (vec half 0 1), false)] none
+  let funnel := frustum (vec 0 0 2) o 4 0
+  let low := block (vec (-9) (-9) (-9)) (vec 9 9 1)
+  let double := quadric 0 0 1 (-2) 2
+  let across := frustum (vec 3 0 0) o 1 0
+  let (wide, narrow) := (frustum (vec 0 0 2) o 2 0, frustum (vec 0 0 2) o 1 0)
+  let quarter := block o (vec 9 9 1)
+  let root := fun (n : Rat) => Surd.sqrtRat n
+  [("two slim cones", [slim ∪ aside, aside ∪ slim], pi ((1 + root 2) / 6), [("cone", 2), ("plane", 2)]),
+   ("two cones tip to tip, askew", [up ∪ down, down ∪ up], pi ((2 + root 6) / 3), [("cone", 2), ("plane", 2)]),
+   ("those cut by a block", [(up ∪ down) ∩ low, (up ∩ low) ∪ down, low ∩ (down ∪ up)], pi (ratio 1 12 + root 6 / 3), [("cone", 2), ("plane", 2)]),
+   ("a round funnel less a leaning cone", [funnel \ leaning 1], pi 8, [("cone", 1), ("oblique cone", 1), ("plane", 1)]),
+   ("a leaning funnel less a round cone", [(leaning 2 ∩ block (vec (-9) (-9) 0) (vec 9 9 2)) \ up], pi 10, [("oblique cone", 1), ("cone", 1), ("plane", 1)]),
+   ("a double cone and a cone beside it", [double ∪ across, across ∪ double], pi (ratio 19 3), [("quadric", 2), ("cone", 1), ("plane", 3)]),
+   ("two slopes on one axis, one inside the other", [wide \ narrow], pi 2, [("cone", 2), ("plane", 1)]),
+   ("a quarter of that cut by a block", [(wide \ narrow) ∩ quarter, (wide ∩ quarter) \ narrow, quarter ∩ (wide \ narrow)], pi (ratio 1 16),
+     [("cone", 2), ("plane", 3)]),
+   ("a cone with its tip on another's wall", [frustum (vec 5 0 2) (vec 1 0 2) 1 0 ∪ frustum o (vec 0 0 4) 2 0,
+      frustum o (vec 0 0 4) 2 0 ∪ frustum (vec 5 0 2) (vec 1 0 2) 1 0], pi (ratio 20 3), [("cone", 2), ("plane", 2)]),
+   ("a cone with its tip on a spheroid's wall", [frustum (vec 5 1 1) (vec 2 0 0) half 0 ∪ quadric 4 0 (ratio (-1) 4) (-4) 4],
+      pi (ratio 64 3 + root 11 / 12), [("cone", 1), ("plane", 1), ("quadric", 1)]),
+   ("two slim cones, moved and turned", [((slim ∪ aside).placed (vec (ratio 1 3) (-2) 5) (vec (ratio 1 3) (ratio 2 3) (ratio 2 3)) (vec (ratio 2 3) (ratio 1 3) (ratio (-2) 3))
+     (vec (ratio (-2) 3) (ratio 2 3) (ratio (-1) 3))).toOption.getD slim], pi ((1 + root 2) / 6), [("cone", 2), ("plane", 2)])]
+
+/-- Solids whose crossing is short beside another part of the recipe. It is refused or measured with the crossing, and never as if
+there were none. -/
+def besideHuge : List (String × Solid) :=
+  let n : Surd := 100000000
+  let huge := block (vec (-n) (-n) (-n)) (vec n n n)
+  [("a ring with a bar through it in a huge block",
+     huge ∩ (ring (vec 0 0 0) (vec 0 0 1) 3 1 \ Solid.cylinder (vec 3 (-3) (-1)) (vec 3 3 1) (ratio 1 2))),
+   ("two unlike cones that cross in a huge block",
+     huge ∩ (frustum (vec 0 0 0) (vec 0 0 2) 0 1 \ frustum (vec (-2) 0 1) (vec 2 0 (ratio 3 2)) 0 (ratio 1 2)))]
+
 /-! ### Crossings cut at one corner by two surfaces -/
 
 /-- The corner of height `h` about the `z` axis that a round of radius `r` takes off. Each flat side of it touches the
@@ -3113,6 +3159,21 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED {name}"
   say s!"{partChecks.length} solids with faces in several parts, {apexChecks.length} parts of a cone given by its foot, {closedChecks.length} parts of quadrics{← took}"
+  let tips := tipChecks.flatMap fun (name, l, volume, faces) => l.zipIdx.map fun (s, i) =>
+    (s!"cones with one apex: {name}, order {i + 1}", Task.spawn fun _ => match s.report with
+      | .error e => some s!"refused: {e}"
+      | .ok r => if !(r.volume - volume).isZero then some s!"{r.volume}, not {volume}"
+        else if faces.any (fun (k, n) => r.faces.lookup k != some n) || r.faces.length != faces.length then some s!"faces {r.faces}" else none)
+  for (name, wrong) in tips do
+    if let some why := wrong.get then
+      failed := failed + 1
+      say s!"FAILED {name}: {why}"
+  for (name, s) in besideHuge do
+    -- Without the crossing the faces are those of the whole ring, or one cone less.
+    if s.report.toOption.any fun r => (r.faces.map (·.2)).sum < 3 then
+      failed := failed + 1
+      say s!"FAILED {name}: measured without its crossing"
+  say s!"{tips.length} solids of cones with one apex{← took}"
   let orders := orderChecks.flatMap fun (name, l, volume, area, count) => l.zipIdx.map fun (s, i) =>
     (s!"{name}, order {i + 1}", Task.spawn fun _ => orderWrong s volume area count)
   for (name, wrong) in orders do

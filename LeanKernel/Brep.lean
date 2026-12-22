@@ -486,6 +486,28 @@ def usesNear (tab : List Surf) (rule : Rule) (on : List Nat) (p way : F3) : Res 
 decides it. -/
 def nearly (p q : P3) : Bool := F3.len (P3.float p - P3.float q) < Tol.corner
 
+/-- The points of a surface at which its polynomial has no gradient though the surface goes on: a cone's apex, and where a torus
+reaches its axis. -/
+def _root_.LeanKernel.Surf.tips : Surf → List P3
+  | .cone c .. | .horn c .. => [c]
+  | .quad c a p q s => if s.sign > 0 && (q * q - 4 * p * s).isZero then [c - a.smul (q / (2 * s))] else []
+  | .torus c a R r =>
+    if (R - r).sign > 0 then [] else
+      -- Where the roots are not found, no trace is told to be nothing.
+      match rootOf "where a torus meets its axis" ((r * r - R * R) / a.dot a) with
+      | .ok h => [c + a.smul h, c - a.smul h]
+      | .error _ => []
+  | _ => []
+
+/-- Whether the arc `g`, traced in the box `b`, is no more than a tip (`Surf.tips`) of one of its two surfaces that lies on the
+other, to within rounding. There the tracer finds arcs even where the surfaces share that one point alone, and such an arc bounds
+nothing. Near the tip the one surface is a cone to first order and the other is a cone or a plane, so what they have in common are
+lines from the tip, and an arc that is really there is not short beside the box. -/
+def _root_.LeanKernel.Arc.isTip (g : Arc) (b : Box) : Bool :=
+  let size := F3.len (P3.float (vec (Surd.ofRat (b.hi.1 - b.lo.1)) (Surd.ofRat (b.hi.2.1 - b.lo.2.1)) (Surd.ofRat (b.hi.2.2 - b.lo.2.2))))
+  let shared := (g.a.tips.filter fun p => g.b.side p == 0) ++ g.b.tips.filter fun p => g.a.side p == 0
+  shared.any fun p => g.knots.all fun (q, _) => F3.len (P3.float q - P3.float p) < Tol.corner * size
+
 /-- A `Slope` is an enclosure of a value over a box, together with its rate of increase along each axis there. -/
 structure Slope where
   at_ : Iv
@@ -749,8 +771,9 @@ def curvesOf (_tab : List Surf) (_rule : Rule) (a b : Surf × List Place) :
     | .error _ =>
     match places.mapM (·.box) with
     | some (box :: rest) =>
-      let arcs := traced a.1 b.1 (rest.foldl Box.join box)
-      return ((arcs.filter fun g => (box :: rest).any fun b => (b.meet g.box).isSome).map fun g => (.traced g, [], places), true)
+      let all := rest.foldl Box.join box
+      let arcs := traced a.1 b.1 all
+      return ((arcs.filter fun g => !g.isTip all && (box :: rest).any fun b => (b.meet g.box).isSome).map fun g => (.traced g, [], places), true)
     | _ => throwThe Refusal ((why.reworded (s!"{a.1.told} and {b.1.told}: {·}")).about [.surf a.1, .surf b.1])
 
 def pairs {α : Type} : List α → List (α × α)
