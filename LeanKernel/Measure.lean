@@ -700,10 +700,13 @@ def ballRim (r : Surd) (o k : P3) (c : Coedge) : Res Val := do
   let part := Val.ofSurd (r * (r - own.dot (m - o))) * (if (a.dot own).sign > 0 then c.sweep else -c.sweep)
   return part + (← ballShift (r * r) o k own c.ends)
 
-/-- Whether the loop `l` winds around the axis `a`. -/
+/-- Whether the loop `l` winds around the axis `a`. An arc in a plane along the axis does not turn about it. Between
+such arcs a loop can turn by part of a revolution, and only the sign of its turn tells whether it winds. -/
 def round (a : P3) (l : List Coedge) : Res Bool := do
-  let turn := Val.sum (l.map (turnAbout a))
+  let flat := fun (e : Coedge) => (e.edge.curve.frame?.map fun (_, u, w) => (a.dot (u.cross w)).isZero).getD false
+  let turn := Val.sum ((l.filter (!flat ·)).map (turnAbout a))
   if turn.terms.isEmpty then return false
+  if l.any flat then return (← signOf "whether a loop winds about an axis" turn) ≠ 0
   windsOf "whether a loop winds about an axis" turn
 
 /-- The number of faces on a tube. Loops that wind around the tube bound the faces in pairs, and `round` records which
