@@ -739,8 +739,10 @@ about, where the kernel has that at hand. The kinds are:
   surface whose numbers are not those of a surface of its kind, or a round wider than its faces.
 * `unsupported`: a case for which the kernel has no method, such as a face it does not measure, or where two surfaces
   cross in a curve it does not find.
-* `tooClose`: surfaces that touch, or faces that meet along an edge, too closely to be told apart.
-* `undecided`: a sign, a winding or a placement that neither exact numbers nor enclosures decide.
+* `tooClose`: surfaces that touch, or faces that meet along an edge, too closely to be told apart. So are parts that cross
+  in a curve that is traced and are some 10⁵ times smaller than the whole recipe, since the crossing could be lost there.
+* `undecided`: a sign, a winding or a placement that neither exact numbers nor enclosures decide, or a traced curve that
+  cannot be followed.
 * `noRoot`: a number that square roots do not give, such as the root of a number below zero.
 * `digits`: digits that an enclosure does not determine, where a STEP file needs them.
 * `unclosed`: a boundary that does not close, or a solid that goes on without end or is not shown to have one.

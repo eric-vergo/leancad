@@ -12,6 +12,7 @@ of the solid's size.
 
 * `LeanKernel.Tol.rounding`: the machine epsilon of a float.
 * `LeanKernel.Tol.corner`: the distance within which two computed points are the same point.
+* `LeanKernel.Tol.short`: the width below which a place is too small to trace a curve in.
 * `LeanKernel.Tol.way`: the tolerance within which two computed directions are the same direction.
 * `LeanKernel.Tol.side`: the fraction of a face's size within which a point is not told to be past its surface's apex.
 * `LeanKernel.Tol.aligned`: the tolerance within which a seam runs along a frame's axis or halfway between two.
@@ -31,6 +32,12 @@ point. A double root, where two surfaces are tangent, is found only to within th
 relative to its size, and two such results are within twice that at the largest size there is, 32:
 `2 · 32 · 2⁻²⁶ = 2⁻²⁰`. -/
 def corner : Float := 2 * 32 * Float.sqrt rounding
+
+/-- The width of a place below which a curve in it is not traced. Two roots nearer than `10⁻⁷` count as one where a curve is
+traced, and points nearer than `corner` as one point, whatever the size of the place. Parts far smaller than the solid
+that they belong to can lie wholly within that, and then what they have in common is lost. So this is more than a hundred
+times `corner`. -/
+def short : Float := 128 * corner
 
 /-- The tolerance within which a direction computed at such a point is taken to be the same as another, as an angle or
 relative to its speed. It equals `corner` for the same reason, since the directions change over a length of no less than

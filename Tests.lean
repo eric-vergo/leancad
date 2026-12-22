@@ -3249,15 +3249,39 @@ def tipChecks : List (String × List Solid × Val × List (String × Int)) :=
    ("two slim cones, moved and turned", [((slim ∪ aside).placed (vec (ratio 1 3) (-2) 5) (vec (ratio 1 3) (ratio 2 3) (ratio 2 3)) (vec (ratio 2 3) (ratio 1 3) (ratio (-2) 3))
      (vec (ratio (-2) 3) (ratio 2 3) (ratio (-1) 3))).toOption.getD slim], pi ((1 + root 2) / 6), [("cone", 2), ("plane", 2)])]
 
-/-- Solids whose crossing is short beside another part of the recipe. It is refused or measured with the crossing, and never as if
-there were none. -/
-def besideHuge : List (String × Solid) :=
-  let n : Surd := 100000000
-  let huge := block (vec (-n) (-n) (-n)) (vec n n n)
-  [("a ring with a bar through it in a huge block",
-     huge ∩ (ring (vec 0 0 0) (vec 0 0 1) 3 1 \ Solid.cylinder (vec 3 (-3) (-1)) (vec 3 3 1) (ratio 1 2))),
-   ("two unlike cones that cross in a huge block",
-     huge ∩ (frustum (vec 0 0 0) (vec 0 0 2) 0 1 \ frustum (vec (-2) 0 1) (vec 2 0 (ratio 3 2)) 0 (ratio 1 2)))]
+/-- Solids whose parts cross and are small beside another part of the recipe, with their volume to `1/100`: a block around them, or
+one far away that is cut off. Each is refused, or measured with its crossing, and never as if there were none. The volumes were
+found by counting along rays through the solids. -/
+def besideHuge : List (String × Solid × Rat) :=
+  let tube := ring (vec 0 0 0) (vec 0 0 1) 3 1
+  let bar := Solid.cylinder (vec 3 (-3) (-1)) (vec 3 3 1) (ratio 1 2)
+  let (cone, slim) := (frustum (vec 0 0 0) (vec 0 0 4) 2 0, frustum (vec 1 0 0) (vec 1 0 4) 1 0)
+  let round := quadric 4 0 (ratio (-1) 4) (-4) 4
+  let rod := Solid.cylinder (vec (-3) (ratio 1 3) 1) (vec 3 (ratio 1 3) 1) (ratio 1 2)
+  let inside := fun (n : Surd) (s : Solid) => block (vec (-n) (-n) (-n)) (vec n n n) ∩ s
+  let beside := fun (n : Surd) (s : Solid) => s \ block (vec n n n) (vec (2 * n) (2 * n) (2 * n))
+  [("a ring less a bar", tube \ bar, 55.779), ("a bar less a ring", bar \ tube, 1.529), ("a ring and a bar", tube ∪ bar, 60.746),
+    ("what a ring and a bar share", tube ∩ bar, 3.439), ("a cone less a cone", cone \ slim, 13.467), ("two cones", cone ∪ slim, 17.655),
+    ("a spheroid less a rod", round \ rod, 64.057)].flatMap fun (name, s, volume) =>
+      [((1000 : Surd), "a thousand"), (1000000, "a million"), (30000000, "3e7"), (100000000, "1e8"), (2000000000, "2e9"), (10000000000, "1e10")].flatMap
+        fun (n, size) => [(s!"{name} in a block of {size}", inside n s, volume), (s!"{name} less a block {size} away", beside n s, volume)]
+
+/-- Parts that touch, and parts whose crossing is known exactly, beside a block of `10¹⁰`: they are measured as they are without it. -/
+def exactBesideHuge : List (String × Solid × Val) :=
+  let n : Surd := 10000000000
+  let pi := fun (x : Rat) => Val.ofSurd (Surd.ofRat x) * Val.pi
+  let inside := fun (s : Solid) => block (vec (-n) (-n) (-n)) (vec n n n) ∩ s
+  let post := Solid.cylinder (vec 0 0 0) (vec 0 0 2) 1
+  [("two balls that touch", inside (ball (vec 0 0 0) 1 ∪ ball (vec 2 0 0) 1), pi (8 / 3)),
+   ("a ball that crosses a ball", inside (ball (vec 0 0 0) 1 ∩ ball (vec 1 0 0) 1), pi (5 / 12)),
+   ("a post with a cone on it", inside (post ∪ frustum (vec 0 0 2) (vec 0 0 3) 1 0), pi (7 / 3)),
+   ("a post with a ball in its end", inside (post \ ball (vec 0 0 2) 1), pi (4 / 3))]
+
+/-- A solid whose crossing the tracer does not follow is refused, with what crosses. -/
+def strayArcs : List (String × Solid) :=
+  let half := fun (x y : Rat) => halfSpace (vec (Surd.ofRat x) (Surd.ofRat y) 0) 0
+  let cut := (half (3 / 5) (-4 / 5) ∩ half (-4 / 5) (3 / 5)) ∪ (half (4 / 5) (3 / 5) ∩ half (-3 / 5) (-4 / 5))
+  [("a round bowl cut along its axis", quadric 0 0 1 0 3 ∩ cut)]
 
 /-! ### Crossings cut at one corner by two surfaces -/
 
@@ -3634,11 +3658,19 @@ def main (args : List String) : IO UInt32 := do
     if let some why := wrong.get then
       failed := failed + 1
       say s!"FAILED {name}: {why}"
-  for (name, s) in besideHuge do
-    -- Without the crossing the faces are those of the whole ring, or one cone less.
-    if s.report.toOption.any fun r => (r.faces.map (·.2)).sum < 3 then
+  let small := besideHuge.map fun (name, s, volume) => (name, Task.spawn fun _ => match s.report with
+    | .ok r => let v := r.volume.enclose; if volume - 1 / 100 < v.lo && v.hi < volume + 1 / 100 then none else some s!"a volume of {r.volume}"
+    | .error _ => none)
+  let exactly := exactBesideHuge.map fun (name, s, volume) => (name, Task.spawn fun _ => match s.report with
+    | .ok r => if (r.volume - volume).isZero then none else some s!"a volume of {r.volume}"
+    | .error e => some s!"refused: {e}")
+  let stray := strayArcs.map fun (name, s) => (name, Task.spawn fun _ =>
+    if (refusalOf s.report).any fun e => (e.why.splitOn "is not followed closely enough").length == 2 then none else some "not refused for its crossing")
+  for (name, wrong) in small ++ exactly ++ stray do
+    if let some why := wrong.get then
       failed := failed + 1
-      say s!"FAILED {name}: measured without its crossing"
+      say s!"FAILED {name}: {why}"
+  say s!"{small.length + exactly.length} small solids beside a huge block, {stray.length} crossing not followed{← took}"
   say s!"{tips.length} solids of cones with one apex{← took}"
   let orders := orderChecks.flatMap fun (name, l, volume, area, count) => l.zipIdx.map fun (s, i) =>
     (s!"{name}, order {i + 1}", Task.spawn fun _ => orderWrong s volume area count)

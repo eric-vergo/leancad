@@ -718,6 +718,11 @@ def oneQuadric (s t : Surf) : Bool :=
     | some (a, b) => !b.isZero && l.all fun (x, y) => (x * b - y * a).isZero
     | none => false
 
+/-- The width of the box `b`: its second longest side, since what is long in one direction alone is as fine as it is thin. -/
+def _root_.LeanKernel.Box.width (b : Box) : Rat :=
+  let (x, y, z) := (b.hi.1 - b.lo.1, b.hi.2.1 - b.lo.2.1, b.hi.2.2 - b.lo.2.2)
+  max (min x y) (min (max x y) z)
+
 /-- `curvesOf tab rule a b` is the list of intersection curves of the surfaces `a` and `b`, in the places where the
 sides of both can matter. The curves depend on `a` and `b` alone: `tab` and `rule` are not read. It also gives whether
 they were traced in floating point (`traced`), which holds even where nothing was found. -/
@@ -773,6 +778,10 @@ def curvesOf (_tab : List Surf) (_rule : Rule) (a b : Surf × List Place) :
     match places.mapM (·.box) with
     | some (box :: rest) =>
       let all := rest.foldl Box.join box
+      -- Beside a far larger part, a crossing can be finer than what is told apart here, and would be taken for none.
+      if 0 < all.width && Rat.float all.width < Tol.short then
+        refuse .tooClose s!"a {a.1.kind} and a {b.1.kind} meet in a place too small beside the whole solid to tell where they cross"
+          [.surf a.1, .surf b.1]
       let arcs ← traced a.1 b.1 all
       return ((arcs.filter fun g => !g.isTip all && (box :: rest).any fun b => (b.meet g.box).isSome).map fun g => (.traced g, [], places), true)
     | _ => throwThe Refusal ((why.reworded (s!"{a.1.told} and {b.1.told}: {·}")).about [.surf a.1, .surf b.1])
