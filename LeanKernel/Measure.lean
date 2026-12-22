@@ -1331,7 +1331,7 @@ def measure (f : Face) : Res Part := do
       -- The face continues from the rim in the cubic's direction when the rim goes around the axis in the direction that
       -- matches the face's outside.
       return (t, some (decide (((if e.fwd then 1 else -1) * (a.dot (u.cross w)).sign > (0 : Int)) == right t)))
-    let poles := (← solved (rho.degree + 1) rho).map ((·, (none : Option Bool)))
+    let poles := (sortBy Surd.lt (← solved (rho.degree + 1) rho)).map ((·, (none : Option Bool)))
     let events := sortBy (fun x y => x.1.lt y.1) (rims ++ poles)
     let pieces ← if rims.isEmpty then
         match ((poles.zip (poles.drop 1)).filter fun ((s, _), (t, _)) => (rho.eval ((s + t) / 2)).sign > 0) with

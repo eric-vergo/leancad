@@ -2655,18 +2655,26 @@ def cuspChecks : List (String × Bool) :=
       (prim [side, (.plane (vec 0 0 1) h, false), (.plane (vec 0 0 (-1)) h, false)] none).report) : Res Report).toOption.any fun r =>
         (r.volume - Val.ofSurd (Surd.ofRat want) * Val.pi).isZero)
 
-/-- The cubic `ρ = t (t + 2) (t + 3)`, `h = (t + 2)²` turned, which closes in a lens between `t = -3` and `t = -2`, below the
-bowl it goes on in from `t = 0`: with both in the solid, with a part of the lens and with the bowl alone, how many parts its
-face has, and the volume `π ∫ ρ² dh`. -/
+/-- Two cubics turned, each with its control points in both orders, which is the same solid. `ρ = t (t + 2) (t + 3)`,
+`h = (t + 2)²` closes in a lens between `t = -3` and `t = -2`, below the bowl it goes on in from `t = 0`. So does
+`ρ = -(t + 1) (t + 2) (t + 3)`, `h = t²` between `t = -2` and `t = -1`, with a bowl from `t = -3`. With both in the solid, with
+a part of the lens, and with one of them alone: how many parts the face has, and the volume `π ∫ ρ² dh`. -/
 def lensChecks : List (String × Bool) :=
-  let cut := fun (lo : Surd) => (do
-    let side ← turnedCubic (0, 4) (2, ratio 16 3) (ratio 17 3, 7) (12, 9) (vec 0 0 0) (vec 0 0 1) (vec 0 0 8)
-    return prim [side] none ∩ halfSpace (vec 0 0 1) 5 ∩ halfSpace (vec 0 0 (-1)) (-lo) : Res Solid)
-  ([("with a lens below it", cut (-1), 2, 3.574703814367), ("with a lens below it, moved", (do (← cut (-1)).moved (vec 1 2 3)), 2, 3.574703814367),
-    ("with a lens below it, twice as large", (do (← cut (-1)).scaled 2), 2, 28.597630514936), ("without the lens below it", cut 3, 1, 2.879065441073)] :
-    List (String × Res Solid × Int × Rat)).map fun (name, s, parts, volume) =>
-      (s!"a turned cubic {name}", (s.bind report).toOption.any fun r => r.faces.lookup "turned cubic" == some parts &&
-        (let v := r.volume.enclose; volume - mkRat 1 (10 ^ 9) < v.lo && v.hi < volume + mkRat 1 (10 ^ 9)))
+  let first : List (Surd × Surd) := [(0, 4), (2, ratio 16 3), (ratio 17 3, 7), (12, 9)]
+  let second : List (Surd × Surd) := [(-6, 0), (ratio (-29) 3, 0), (ratio (-46) 3, ratio 1 3), (-24, 1)]
+  let cut := fun (points : List (Surd × Surd)) (inner lo hi : Surd) => (do
+    let [p, q, r, s] := points | throw "not four points"
+    let side ← turnedCubic p q r s (vec 0 0 0) (vec 0 0 1) (vec 0 0 inner)
+    return prim [side] none ∩ halfSpace (vec 0 0 1) hi ∩ halfSpace (vec 0 0 (-1)) (-lo) : Res Solid)
+  let rows := fun (one two : List (Surd × Surd)) => ([
+    ("with a lens below its bowl", cut one 8 (-1) 5, 2, 3.574703814367), ("the same, moved", (do (← cut one 8 (-1) 5).moved (vec 1 2 3)), 2, 3.574703814367),
+    ("the same, twice as large", (do (← cut one 8 (-1) 5).scaled 2), 2, 28.597630514936), ("without its lens", cut one 8 3 5, 1, 2.879065441073),
+    ("with a longer lens", cut two 10 (-1) 16, 2, 194.075626), ("with a part of its longer lens", cut two 10 2 16, 2, 193.806532),
+    ("with a longer lens and little of its bowl", cut two 10 (-1) 10, 2, 0.854443488)] : List (String × Res Solid × Int × Rat))
+  let ended := (rows first.reverse second.reverse).map fun (name, row) => (name ++ ", from its other end", row)
+  (rows first second ++ ended).map fun (name, s, parts, volume) =>
+    (s!"a turned cubic {name}", (s.bind report).toOption.any fun r => r.faces.lookup "turned cubic" == some parts &&
+      (let v := r.volume.enclose; volume - mkRat 1 (10 ^ 6) < v.lo && v.hi < volume + mkRat 1 (10 ^ 6)))
 
 /-- The STEP file of a solid with a face in several parts has a face for each, with its holes in it, or is refused. -/
 def partFileChecks : List (String × Bool) :=
