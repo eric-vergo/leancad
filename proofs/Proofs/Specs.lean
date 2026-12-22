@@ -69,7 +69,8 @@ faces, and a convex solid of flat faces. How a round or a bevel ends where it me
 * `Spec.volume`: the volume reported is the volume of the solid's regularized point set.
 * `Spec.area`: the area reported is the area of the boundary of the solid's regularized point set.
 * `Spec.boundedPoints`: a recipe that passes the kernel's test of an end (`Solid.bounded`) is bounded.
-* `Spec.boxedBounded`: a part that `Solid.boxed` gives a box passes the test of an end of its sides.
+* `Spec.boxedBounded`, `Spec.boxedExtentBounded`: a part that `Solid.boxed` gives a box passes the test of an end of its
+  sides.
 
 The first two are stated in Euclidean space (`Proofs/Space.lean`), for recipes that are fit, proper, inside their boxes
 and bounded. `Proofs/Refuted.lean` proves that the volume statement is false without the condition that the recipe is
@@ -377,5 +378,10 @@ def boundedPoints : Prop := ∀ s : Solid, s.Fit → s.Proper → s.Boxed → s.
 (`Solid.boundedBy`). -/
 def boxedBounded : Prop := ∀ (sides l : List (Surf × Bool)) (b : Box),
   Solid.boxed sides = .ok (.prim l (some b)) → Solid.boundedBy sides = true
+
+/-- Whatever `Solid.boxed` makes that has a box around it, with a mark on it or none, the sides it was given pass the
+kernel's test of an end (`Solid.boundedBy`). It does not say that the box holds the part (`Solid.Boxed`). -/
+def boxedExtentBounded : Prop := ∀ (sides : List (Surf × Bool)) (s : Solid),
+  Solid.boxed sides = .ok s → s.extent.isSome → Solid.boundedBy sides = true
 
 end LeanKernel.Spec

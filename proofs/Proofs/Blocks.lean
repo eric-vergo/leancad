@@ -542,10 +542,10 @@ theorem exists_blocks? {s : Solid} (h : s.OfBlocks) (hno : s.no = none) :
     ∃ t, s.blocks? = some t := by
   induction h with
   | block lo hi =>
-    unfold Solid.block at hno ⊢
-    split_ifs at hno ⊢
-    · cases hno
-    · exact ⟨_, by simp only [blocks?, blockOf?, corner, vec, rat?_neg_ofRat, rat?_ofRat, and_self, ↓reduceIte]; rfl⟩
+    rcases Solid.block_cases (corner lo) (corner hi) with ⟨why, e⟩ | e
+    · simp [e, Solid.no] at hno
+    · rw [e]
+      exact ⟨_, by simp only [blocks?, blockOf?, corner, vec, rat?_neg_ofRat, rat?_ofRat, and_self, ↓reduceIte]; rfl⟩
   | @union a b _ _ ha hb | @inter a b _ _ ha hb | @diff a b _ _ ha hb =>
     obtain ⟨na, nb⟩ : a.no = none ∧ b.no = none := by simpa [Solid.no] using hno
     obtain ⟨u, hu⟩ := ha na
