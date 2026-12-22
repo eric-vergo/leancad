@@ -1626,6 +1626,13 @@ def refusals : List (String × Res Solid) :=
           if !n.z.isZero || x == 0 || x == 50 || (x == 40 && n.x.isZero) then .ok (some s)
           else .ok (some (.plane n ((if x == 10 then 9 else x + 1) * (n.x + n.y))))
         | _ => .ok (some s)),
+   -- `filleted` rolls the ball on past the face's end. `rounded` does not, and would give 620 - 40 π for the first.
+   ("a wall's foot, rounded by radii of its edges wider than the wall is high",
+     (b (-10) (-2) 0 10 0 10 ∪ b (-2) 0 0 0 3 10).rounded fun p => if p.x == 0 && p.y == 0 then some 4 else none),
+   ("a step's edge, rounded by radii of its edges wider than its front",
+     (b 0 0 0 20 5 10 ∪ b 0 5 0 10 6 10).rounded fun p => if p.x == 10 && p.y == 6 then some 2 else none),
+   ("two edges of a narrow face, rounded by radii that together are wider than it",
+     (b 0 0 0 4 6 4).rounded fun p => if p.z == 4 && p.x == 4 then some 3 else if p.z == 4 && p.x == 0 then some 2 else none),
    ("a block's edges all rounded wider than half of it", filleted (b 0 0 0 10 10 10) (fun _ => true) 6),
    ("a round of a radius below nothing", filleted (b 0 0 0 10 10 10) (fun _ => true) (-1)),
    ("an edge cut back past its face's other end", bevelled (b 0 0 0 4 10 10) (fun p => p.x == 0 && p.z == 10) (fun _ => false) (.two 6 6)),

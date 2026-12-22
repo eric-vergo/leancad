@@ -143,11 +143,11 @@ structure Tip where
   /-- The tags that both faces of the edge carry. -/
   tags : List String := []
 
-/-- `s.rounded radius` fillets the edges of `s`, each to the radius given for its midpoint, if there is one. The
-fillets also cross a face with no room for the ball. A vertex of three alike edges gets a sphere, and at a vertex of two
-the fillets are mitred. Each fillet's face carries the tags that both faces of its edge carry, and a sphere's those that
-every face at its vertex carries. What it makes is no more exact than the boundary of `s` it reads
-(`Solid.withMark`). -/
+/-- `s.rounded radius` fillets the edges of `s`, each to the radius given for its midpoint, if there is one. The fillets
+also cross a face with no room for the ball. A radius with which a fillet reaches one of its two faces nowhere is
+refused (`Corner.fits`). A vertex of three alike edges gets a sphere, and at a vertex of two the fillets are mitred.
+Each fillet's face carries the tags that both faces of its edge carry, and a sphere's those that every face at its
+vertex carries. What it makes is no more exact than the boundary of `s` it reads (`Solid.withMark`). -/
 def rounded (s : Solid) (radius : P3 → Option Surd) : Res Solid := do
   let brep ← Brep.make s
   let named := s.surfTags
@@ -158,7 +158,9 @@ def rounded (s : Solid) (radius : P3 → Option Surd) : Res Solid := do
   let l ← (← past l.length l).mapM fun (c, r) => do
     let (o, x, y) ← touching c.at_ c.first c.second r c.convex
     return (c, r, x, y, ← c.disc o r)
+  let given := s
   let s ← l.foldlM (init := s) fun s (c, _, x, y, d) => c.apply s x y (some d) (tags := c.tagsIn brep named) (named := named)
+  for (c, _, x, y, _) in l do c.fits given s x y
   let most := fun (a b : Surd) => if (a - b).sign > 0 then a else b
   let tips : List Tip := l.flatMap fun (c, r, x, y, d) =>
     match c.ends, c.axis, c.first.centre, c.second.centre with
