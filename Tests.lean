@@ -1489,6 +1489,9 @@ def edgeEndRefusals : List (String × Res Solid × Refusal.Kind × String) :=
    ("a chamfer that ends at a slope, close under a part that hangs over it",
      (rising ∪ block (vec 0 0 (ratio 21 2)) (vec 10 10 21)).bevelled (fun p => foot p && p.z == 5) (fun _ => false)
        (.two 1 1), .undecided, unended),
+   ("a chamfer that ends at a slope beside a high pillar",
+     (rising ∪ block (vec (ratio 1 2) 0 0) (vec 10 10 400)).bevelled (fun p => foot p && p.z == 5) (fun _ => false) (.two 1 1),
+     .undecided, unended),
    ("a second round in a groove as wide as the first", do
      (← (groove 2).filleted (fun p => p.x == 4 && p.z == 5) 2).filleted (fun p => p.x == 6 && p.z == 5) 2, .invalid,
      "a round with no room between its faces")]
@@ -1521,6 +1524,8 @@ def edgeEndShapes : List (String × Res Solid × String × List (String × Int) 
      "1022.7873608806", [("plane", 7), ("cylinder", 1)], 18, 12),
    ("a filled corner that ends under a ball grown out of the top", (ell ∩ (level ∪ knob)).bevelled foot flat one,
      "4328.1389501923", [("plane", 9), ("sphere", 1)], 24, 16),
+   ("a filled corner that ends under a ball which falls away from it",
+     (ell ∩ prim [(.sphere (vec (-4) (-4) 4) 68, false)] none).bevelled foot flat one, "1923.7524644", [("plane", 6), ("sphere", 1)], 11, 6),
    ("a chamfer that ends at a slope and a level top past it",
      gutter.bevelled foot flat (.two 3 3), "863.1666666667", [("plane", 8)], 18, 12),
    ("a chamfer that ends at a slope, short of the level top past it", gutter.bevelled foot flat (.two (ratio 1 2) (ratio 1 2)),
