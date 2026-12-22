@@ -494,8 +494,8 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   the kernel reports the volume of the regularized solid. It runs the kernel on that one recipe in Lean's proof checker,
   so it says nothing of other recipes.
 
-It is stated, but proved for the unit block only, that the faces the kernel builds are the boundary of the regularized
-point set (`Spec.boundaryFaces`, and `Spec.flatFaces` for the edges of flat faces).
+It is stated, but proved for the unit block only, that the faces of a boundary not marked approximate are the boundary of
+the regularized point set (`Spec.boundaryFaces`, and `Spec.flatFaces` for the edges of flat faces).
 
 The following are not proved: that the kernel never uses a rounded root (some roots are stored as nearby rationals);
 where surfaces intersect and what meets them; trimming and measurement in general; any area; and the STEP writer, which
