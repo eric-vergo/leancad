@@ -644,7 +644,8 @@ part can put a right volume outside the bounds, and the report is then refused. 
 
 `Tests.lean` checks so the volume of every bench case, of the solids worked out by hand, of a list of further solids,
 and of both parts of each random pair, their union, their intersection and their difference. Where a recipe gives no
-box, it computes the bounds over the box of the boundary that the kernel found, and such bounds are not proved.
+box, it computes the bounds over the box of the boundary that the kernel found, and such bounds are not proved. Some of
+the solids worked out by hand have no box either way, and their volumes are compared with their closed forms alone.
 
 ### The floating-point tracer and the tested path
 

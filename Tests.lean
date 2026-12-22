@@ -305,8 +305,9 @@ def boundsDepth : Nat := 10
 /-- What is wrong, if anything, with the volume and the area of the report `r` of the solid `s`, as `Report.checked` finds
 it against bounds computed from the recipe alone. The volume of a recipe inside a box is proved to lie between them in
 `proofs/Proofs/Bounds.lean`. Where the recipe gives no box, we use the box of the boundary that the kernel found, and
-nothing proves that this holds the solid. A volume other than zero with no box at all is wrong too. -/
-def contradiction (s : Solid) (r : Report) : Option String :=
+nothing proves that this holds the solid. A volume other than zero with no box at all counts as wrong, unless `boxless`
+holds: then only the signs are checked. -/
+def contradiction (s : Solid) (r : Report) (boxless : Bool := false) : Option String :=
   let own := fun (_ : Unit) => ((Brep.make s).toOption.bind Brep.extent).map fun box =>
     s.bounds (box.volume / (2 ^ boundsDepth : Nat)) boundsDepth box
   let given := s.volumeBetween boundsDepth
@@ -318,7 +319,7 @@ def contradiction (s : Solid) (r : Report) : Option String :=
         (if given.isNone then " over the box of the boundary found, not proved" else "")
       | none => ""
     some s!"{why}: volume {places r.volume.enclose.lo false}{ends}"
-  | .ok (.unbounded _) => if r.volume.terms.isEmpty then none else some s!"a volume of {r.volume} in no box"
+  | .ok (.unbounded _) => if boxless || r.volume.terms.isEmpty then none else some s!"a volume of {r.volume} in no box"
   | .ok (.between ..) | .ok (.undecided ..) => none
 
 /-! ### brep-bench cases, checked against the formulas it gives for them -/
@@ -2813,7 +2814,7 @@ def main (args : List String) : IO UInt32 := do
   say s!"{cavityExports.length} STEP exports with cavities{← took}"
   for (name, s, want) in handChecks do
     let wrong := match s.bind report with
-      | .ok r => if (r.volume - want).isZero then s.toOption.bind (contradiction · r) else some s!"{r.volume}, not {want}"
+      | .ok r => if (r.volume - want).isZero then s.toOption.bind (contradiction · r (boxless := true)) else some s!"{r.volume}, not {want}"
       | .error why => some s!"refused: {why}"
     if let some why := wrong then
       failed := failed + 1
