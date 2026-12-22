@@ -612,16 +612,19 @@ such as a ball's, can come round to the edge again. So what they keep limits a c
 right (`Corner.between`):
 
 - **A convex edge whose end is where the solid ends.** Between the planes square to the edge at its ends, the whole
-  cross-section is taken. Past an end, exact arithmetic first looks for a place where these faces keep nothing more, and
-  tests that up to there the recipe is what they keep, on whichever side of the other surfaces one is
+  cross-section is taken. Past an end, exact arithmetic first looks for a place where these faces keep nothing more,
+  and tests that up to there the recipe is what they keep, on whichever side of the other surfaces one is
   (`Solid.agrees`). Where that is not shown, the kernel builds the boundary of what the solid has in the cross-section
-  past the end (`standsPast`). If all of that joins on at the end, it is taken; if none does, nothing is; and if only a part
-  does, or it does not end within a few widths of the cross-section, the chamfer or round is refused. An end square to the
-  edge is treated alike, so a boss that stands on the face there goes with the corner under it. A V-shaped notch or a
-  slanting slot across the edge is refused where the solid begins again before the first part of the edge has ended.
+  past the end (`standsPast`). If all of that joins on at the end, it is taken; if none does, nothing is; and if only
+  a part does, or it does not end within a few widths of the cross-section, the chamfer or round is refused. An end
+  square to the edge is treated alike, so a boss that stands on the face there goes with the corner under it, unless
+  it reaches beyond the change's surface; then it stays, by the rest of its foot. A V-shaped notch or a slanting slot
+  across the edge is refused where the solid begins again before the first part of the edge has ended.
 - **A concave edge, or one whose end stands on a slope.** The change ends at the faces that go through the edge's end. A
   curved one limits it only up to a place where it is shown to keep all of the cross-section. The change is refused
-  where the faces it lies on end sooner than it does (`Corner.beds`).
+  where the faces it lies on end sooner than it does (`Corner.beds`). A further face that begins within the change's width
+  but does not go through the edge's end does not limit it, so a fill can stop short of the walls beside it there and leave
+  a ledge.
 
 The place past an end is found in floating point and checked exactly (`Stop.reach`). Where each face there keeps a
 half-space or the inside of a sphere, a cylinder or a cone, what each part keeps is convex, and the check is that in each
@@ -637,6 +640,13 @@ on there, or, at a concave edge, has ended: in `filleted`, `rounded` and `eased`
 at a ledge or a boss nearer to the edge than the chamfer reaches, which would be left hanging over it. Where a face
 beside a convex edge ends with only air beyond it, or at a hole, the whole cross-section is taken, and the change is
 refused where it lies on one of its faces nowhere (`Corner.fits`), or where it cuts off a part of the solid (`inOne`).
+Where the solid has several parts or cavities, that is not always told, and it is refused too: where the change opens a
+cavity and leaves more than one part or cavity, and where it bares a wall in the plane of a face of another part that looks
+the same way.
+
+Chamfers made by one call of `bevelled` each end level with their own edge's end. Along edges that meet in a hollow corner,
+as round the rim of a pocket, they leave a small post in each corner. Chamfered by one call for each edge, one after the
+other, the edges are mitred.
 Where a face runs on smoothly into one that bends away, as a post's wall does into a ball under it, `filleted` keeps to
 the surface of the first and leaves a crease, and `rounded` refuses. A disc that has rolled on past one of the edge's
 faces rests on what it meets, and has to be clear of the rest of the solid all along the edge, or the round is refused
@@ -947,15 +957,17 @@ The kernel refuses:
   first. The refusal is `invalid`, names the axis and is about the two corners.
 * An outline drawn up (`extrude`, `extrudePath`), an elliptic cylinder or a quadric whose upper height is below its
   lower one. The refusal is `invalid` and about the two heights.
-* Rounds by `rounded` that need one place on a face, where nothing says what is to be there. Across a flat face with no
-  room for the ball between two edges alike, it rolls from the face on one side to the face on the other, and nothing
-  past the narrow face changes. Such rounds may meet at a corner of a rim. They are refused where the narrow face is
-  curved, has a groove along it or something standing on it, goes on past the ends of its edges to other rounded ones,
-  as where two ribs cross, or has a notch in one edge; and along an ellipse. A groove, a notch or a face that bulges out
-  would do no harm to the round, but the kernel does not tell these cases from those where it would. Refused too are a
-  ridge's round and a hollow's that overlap on a face, as on a step lower than the two radii, or at a corner where the
-  two edges meet; there `filleted`, first the one and then the other, rolls the second ball over the first round where it
-  can. The refusal is `unsupported`. A round wider than the hole whose floor it goes round is `invalid`.
+* Rounds by `rounded` that need one place on a face, where nothing says what is to be there. Across a flat face with
+  no room for the ball between two edges alike, it rolls from the face on one side to the face on the other, and
+  nothing past the narrow face changes. Such rounds may meet at a corner of a rim. They are refused where the narrow
+  face is curved, has a groove along it or something standing on it, goes on past the ends of its edges to other
+  rounded ones, as where two ribs cross, or has a notch in one edge; and along an ellipse. A groove, a notch or a face
+  that bulges out would do no harm to the round, but the kernel does not tell these cases from those where it would.
+  Refused too are a ridge's round and a hollow's that overlap on a face in one call, as on a step lower than the two
+  radii, or at a corner where the two edges meet; there `filleted`, first the one and then the other, rolls the second
+  ball over the first round where it can. The refusal is `unsupported`. A round wider than the hole whose floor it
+  goes round is `invalid`. Two rounds of ridges that overlap otherwise, of different radii or along edges that draw
+  together, are not refused: each is made for itself, and they meet in a crease.
 * A hull of points that span no solid: fewer than four points, or points all in one plane (`solidly`). `slidHull`
   refuses the points and the points moved when together they span no solid, as when the points lie on one line, or in
   one plane that the move is parallel to; `loft` refuses sections that together span no solid, such as two in one
