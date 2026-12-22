@@ -136,6 +136,10 @@ def editedByMark : Prop := ∀ (b : Brep) change all named (t : Solid),
 def draftedMark : Prop := ∀ (s t : Solid) (b : Brep) pick pull level cos sin,
   Brep.make s = .ok b → s.drafted pick pull level cos sin = .ok t → t.exactness ≤ b.exactness
 
+/-- A draft by an `Angle` is no more exact than the boundary of the solid it drafts. -/
+def draftedByMark : Prop := ∀ (s t : Solid) (b : Brep) pick pull level a,
+  Brep.make s = .ok b → s.draftedBy pick pull level a = .ok t → t.exactness ≤ b.exactness
+
 /-- Rounds of edges and vertices are no more exact than the boundary they are found on. -/
 def roundedMark : Prop := ∀ (s t : Solid) (b : Brep) radius,
   Brep.make s = .ok b → s.rounded radius = .ok t → t.exactness ≤ b.exactness
