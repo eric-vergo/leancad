@@ -858,6 +858,11 @@ def saddleCutChecks : List (String × Bool) :=
    ("a saddle above a tilted floor", check (.ok (under ∩ halfSpace (-(x + y + z)) (-1))) (2 * Val.log 2 - 1) 1),
    ("both branches of a saddle cut at a level", [pair x y, pair y x].all fun s =>
      check (.ok s) (2 * piece) 2 && (s.step "saddle").toOption.any fun t => (t.splitOn "CLOSED_SHELL(").length == 3),
+   -- One over the block's floor and `x y` less the part of it above 1/2: `1 + 1/4 - (log 2 / 8 - 1/16)`.
+   ("a block under a saddle, cut at a level", check (.ok (block (vec 0 0 (-1)) (vec 1 1 (ratio 1 2)) ∩
+     prim [(.saddle o x y z, false)] none)) (n (21 / 16) - n (1 / 8) * Val.log 2) 1),
+   ("a block about a saddle's centre, cut at two levels", check (.ok (block (vec (-1) (-1) (ratio (-1) 2)) (vec 1 1 (ratio 1 2)) ∩
+     prim [(.saddle o x y z, false)] none)) (n 2) 1),
    ("the ruled area formula refuses a hyperbola", refused)]
 
 /-- Volumes worked out by hand. -/
@@ -2585,6 +2590,50 @@ def say (line : String) : IO Unit := do
   out.putStrLn line
   out.flush
 
+/-! ### Faces in several parts -/
+
+/-- Solids with a curved face in several parts, or with a hole, the surface's kind, how many parts there are, and the
+volume, worked out by hand. -/
+def partChecks : List (String × Solid × String × Int × Val) :=
+  let n := fun (x : Rat) => Val.ofSurd (Surd.ofRat x)
+  let half := halfSpace (vec 1 0 0) 0
+  let bar := fun (lo hi : Surd) => Solid.cylinder (vec 0 0 lo) (vec 0 0 hi) 1
+  let oval := fun (lo hi : Surd) => ellipticCylinder 1 2 lo hi
+  -- A window half as deep as the bar is wide, and a plug that stands free in it. Each is as deep as the bar's side.
+  let wide := Solid.cylinder (vec 0 0 0) (vec 0 0 6) 5
+  let window := wide \ block (vec 0 (-4) 1) (vec 9 4 5)
+  let plug := wide ∩ block (vec 0 (-3) 2) (vec 9 3 4)
+  let notch := block (vec (-9) (-3) 2) (vec 1 3 4)
+  -- The part of the disc of radius 5 with `x ≥ 0` and `|y| ≤ k`, for `(k, m)` of length 5.
+  let strip := fun (k m : Surd) => Val.ofSurd (k * m) + n 25 * (Val.pi * n (1 / 2) - Val.acos (k / 5))
+  let rod := fun (r : Surd) => Solid.cylinder (vec 0 0 (-2)) (vec 0 0 2) r
+  let above := prim [(.saddle (vec 0 0 0) (vec 1 0 0) (vec 0 1 0) (vec 0 0 1), true)] none
+  let pipe := rod 1 \ rod (ratio 2 3)
+  [("a bar and half a bar over it", bar 0 1 ∪ (bar 2 3 ∩ half), "cylinder", 2, n (3 / 2) * Val.pi),
+   ("a bar and two halves", bar 0 1 ∪ (bar 2 3 ∩ half) ∪ (bar 4 5 ∩ half), "cylinder", 3, n 2 * Val.pi),
+   ("a bar with a window", window, "cylinder", 1, n 150 * Val.pi - n 4 * strip 4 3),
+   ("a bar with a plug in its window", window ∪ plug, "cylinder", 2, n 150 * Val.pi - n 4 * strip 4 3 + n 2 * strip 3 4),
+   ("half a bar with a notch in its side", (wide ∩ half) \ notch, "cylinder", 1, n 75 * Val.pi - n 2 * strip 3 4),
+   ("an elliptic bar and half of one", oval 0 1 ∪ (oval 2 3 ∩ half), "elliptic cylinder", 2, n 3 * Val.pi),
+   ("half an elliptic bar with a notch in its side", (oval 0 6 ∩ half) \ block (vec (-2) (-1) 2) (vec 1 1 4),
+     "elliptic cylinder", 1, n 6 * Val.pi - n 2 * (Val.ofSurd (Surd.sqrtRat (3 / 4)) + n 2 * (Val.pi * n (1 / 2) - Val.acos (ratio 1 2)))),
+   ("a rod and a pipe round it above a saddle", (rod (ratio 1 3) ∪ pipe) ∩ above, "saddle", 2, n (4 / 3) * Val.pi),
+   ("a quarter of them", ((rod (ratio 1 3) ∪ pipe) ∩ above).sector 0 1, "saddle", 2, n (1 / 3) * Val.pi - n (11 / 108)),
+   ("the pipe alone", pipe ∩ above, "saddle", 1, n (10 / 9) * Val.pi),
+   ("a torus that reaches its axis, less its middle and a quarter of one cap",
+     (ring (vec 0 0 0) (vec 0 0 1) 1 2 \ block (vec (-9) (-9) (-1)) (vec 9 9 1)) \
+       (ring (vec 0 0 0) (vec 0 0 1) 1 2 ∩ block (vec 0 0 1) (vec 9 9 (ratio 3 2))), "torus", 2,
+     -- `π (1 + √(4 - z²))²` over the heights of each cap, less `π (1 - √(4 - z²))²` where the torus dips towards its axis,
+     -- above √3, and less a quarter of the first up to 3/2.
+     n 2 * (n (5 - 7 / 3) * Val.pi + n 2 * Val.pi * capHalf 1 2) -
+       n 2 * (Val.ofSurd (Surd.ofRat (22 / 3) - 4 * Surd.sqrtRat 3) * Val.pi - n 2 * Val.pi * capHalf (Surd.sqrtRat 3) 2) - n (1 / 4) * (n (5 / 2 - 19 / 24) * Val.pi + n 2 * Val.pi * capHalf 1 (ratio 3 2)))]
+where
+  /-- `∫ √(4 - z²) dz` from `lo` to `hi`. -/
+  capHalf (lo hi : Surd) : Val :=
+    let to := fun (z : Surd) => Val.ofSurd (z / 2 * (rootOf "a cap" (4 - z * z)).toOption.getD 0) +
+      2 * (Val.pi * Val.ofSurd (ratio 1 2) - Val.acos (z / 2))
+    to hi - to lo
+
 /-! ### Crossings cut at one corner by two surfaces -/
 
 /-- The corner of height `h` about the `z` axis that a round of radius `r` takes off. Each flat side of it touches the
@@ -2728,6 +2777,16 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED {name}"
   say s!"{tubedChecks.length} checks of curves round a torus's tube{← took}"
+  for (name, s, kind, parts, want) in partChecks do
+    let wrong := match s.report with
+      | .error e => some s!"refused: {e}"
+      | .ok r =>
+        if !(r.volume - want).isZero then some s!"{r.volume}, not {want}"
+        else if r.faces.lookup kind != some parts then some s!"faces {r.faces}, not {parts} of a {kind}" else none
+    if let some why := wrong then
+      failed := failed + 1
+      say s!"FAILED {name}: {why}"
+  say s!"{partChecks.length} solids with faces in several parts{← took}"
   let orders := orderChecks.flatMap fun (name, l, volume, area, count) => l.zipIdx.map fun (s, i) =>
     (s!"{name}, order {i + 1}", Task.spawn fun _ => orderWrong s volume area count)
   for (name, wrong) in orders do

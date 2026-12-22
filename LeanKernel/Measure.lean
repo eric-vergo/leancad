@@ -717,6 +717,16 @@ def bands (round : List Bool) (tip : Bool) : Int :=
   -- A loop that does not wind around it is a hole if there is a band, and otherwise a face of its own.
   if n = 0 then flat else n
 
+/-- The number of parts of a face on a tube, which nothing closes over its axis. Each loop comes with whether it winds
+around the tube, and with the area inside it, positive where the face is there. Loops that wind bound the parts in pairs. One
+that does not is the edge of a part of its own, or a hole. -/
+def strips (loops : List (Bool × Val)) : Res Int := do
+  if loops.isEmpty then return 1
+  let outer ← loops.filterM fun (winds, own) => do
+    if winds then return false
+    return (← signOf "which way a loop on a tube runs" own) > 0
+  return outer.length + (loops.filter (·.1)).length / 2
+
 /-- A band of a torus between two circles. It holds the circles and the angle each is at. That angle is around the tube
 where the circles are `about` the axis, and about the axis where they go around the tube. -/
 structure Span where
@@ -859,15 +869,21 @@ def ringPatch (f : Face) (c a : P3) (len R r : Surd) : Res (Val × Val × Int) :
   let own ← flat.filterM fun l => do return (← signOf "which way a loop on a torus runs" (signed f.out l.1.1)) > 0
   let net := Val.sum (round.map (·.2))
   -- Whatever winds around it, with no other way to close, runs on to the axis.
-  let close ← if net.isZero then pure (0, 0)
-    else if split then refuse .unclosed "a torus's face open round" [.surf f.surf] else do
+  let closing := fun (net : Val) => do
+    if net.isZero then return ((0, 0) : Val × Val)
+    if split then refuse .unclosed "a torus's face open round" [.surf f.surf]
     let top := ((← signOf "which way a torus's face winds about its axis" net) > 0) = f.out
-    pure (by_ net (ringTo R r (signed top (Val.acos tip.1)) (tip.1, if top then tip.2 else -tip.2)))
-  let (area, about) := loops.foldl (fun x l => add x l.1) close
+    return by_ net (ringTo R r (signed top (Val.acos tip.1)) (tip.1, if top then tip.2 else -tip.2))
+  let (area, about) := loops.foldl (fun x l => add x l.1) (← closing net)
   let whole := by_ (4 * Val.pi) (ringTo R r (Val.acos tip.1) tip)
   let (area, k) ← overWhole "a ring" whole.1 (signed f.out area)
-  return (area, signed f.out about - Val.ofSurd (Surd.ofRat k) * whole.2,
-    max 1 (own.length + (if split then round.length else round.length + 1) / 2))
+  -- A torus that reaches its axis is a sphere bent out of shape, so what its loops bound adds up to the face and a whole
+  -- torus less for each part than it has loops.
+  let count ← if split then pure (max 1 (own.length + round.length / 2 : Int)) else do
+    let each ← loops.mapM fun (sums, turn) => do
+      return (← overWhole "a ring" whole.1 (signed f.out ((← closing turn).1 + sums.1))).1
+    pure ((loops.length : Int) - (← overWhole "a ring" whole.1 (Val.sum each)).2)
+  return (area, signed f.out about - Val.ofSurd (Surd.ofRat k) * whole.2, count)
 
 /-- Whether all the edges of `f` lie in one plane through `c`, with the face on only one side of each. For a surface
 that is its own image through `c`, the face is then the half on one side of that plane, and the other half is its
@@ -1071,10 +1087,12 @@ def measure (f : Face) : Res Part := do
     let r ← rootOf "a cylinder's radius" r2
     let len ← rootOf "a cylinder's axis" (a.dot a)
     let runs ← crossings.mapM fun (_, l) => l.mapM fun x => return (← x.about f.surf).2
-    let area := signed f.out (-(Val.ofSurd r * (Val.sum (all.map (heightTurn c a len)) + Val.sum (runs.flatten.map (·.plain)))))
+    let own := (crossings.zip runs).map fun ((l, _), own) =>
+      signed f.out (-(Val.ofSurd r * (Val.sum (l.map (heightTurn c a len)) + Val.sum (own.map (·.plain)))))
+    let area := Val.sum own
     let round ← (crossings.zip runs).mapM fun ((l, _), own) =>
       windsOf "whether a loop on a cylinder winds about its axis" (Val.sum (l.map (turnAbout a) ++ own.map (·.turn)))
-    return ⟨vector, area, signed f.out (r * area), c, bands round false⟩
+    return ⟨vector, area, signed f.out (r * area), c, ← strips (round.zip own)⟩
   | .cone c a k2 =>
     -- Its normal is tilted back by the same angle everywhere, so the vector area gives the area.
     let sin ← rootOf "a cone's angle" (k2 / (1 + k2) * a.dot a)
@@ -1093,7 +1111,9 @@ def measure (f : Face) : Res Part := do
     let len ← rootOf "an elliptic cylinder's axis" (a.dot a)
     -- The integrand `(x - c) · n dA` is `|u × w|` per radian and per unit length.
     let area := do return signed f.out (-(Val.sum (← all.mapM (heightAlong c u w))))
-    return ⟨vector, area.toOption, -(Val.ofSurd len * Val.sum (all.map (heightTurn c a len))), c, bands (← f.loops.mapM (round a)) false⟩
+    let loops ← f.loops.mapM fun l => do
+      return (← round a l, signed f.out (-(Val.ofSurd len * Val.sum (l.map (heightTurn c a len)))))
+    return ⟨vector, area.toOption, signed f.out (Val.sum (loops.map (·.2))), c, ← strips loops⟩
   | .trough c u w =>
     let a := u.cross w
     let len ← rootOf "a parabolic cylinder's axis" (a.dot a)
@@ -1113,10 +1133,11 @@ def measure (f : Face) : Res Part := do
   | .horn c u w m =>
     -- An edge with the apex on its left runs in the base's direction around, if the apex is below it.
     let way : Surd := if ((u.cross w).dot m).sign > 0 then 1 else -1
-    let area := Val.sum (← all.mapM (sliceFrom c u w m))
+    let own ← f.loops.mapM fun l => do return signed f.out (Val.ofSurd (-way) * Val.sum (← l.mapM (sliceFrom c u w m)))
     -- No loop on it winds around its axis, since the axis lies on the surface and a loop on it that misses the axis lies
-    -- on one side of it.
-    return ⟨vector, some (signed f.out (Val.ofSurd (-way) * area)), 0, c, if f.loops.length = 1 then 1 else bands (f.loops.map fun _ => false) true⟩
+    -- on one side of it. From the apex each part has one loop around it, as on a plane.
+    return ⟨vector, some (Val.sum own), 0, c,
+      (← own.filterM fun x => do return (← signOf "which way a loop on a leaning cone runs" x) > 0).length⟩
   | .spun c a q =>
     -- From its profile, with `ρ` and the height in true lengths, we take the integrals of `ρ dl` and of
     -- `ρ (ρ dh - h dρ)`, all the way around.
@@ -1269,7 +1290,7 @@ def measure (f : Face) : Res Part := do
     let area := over fun h => Val.ofSurd h * l - Val.ofSurd (m * h * h) * Val.pi
     let steep ← rootOf "a slope's steepness" (1 + m * m)
     return ⟨vector, some (signed f.out (Val.ofSurd steep * area)), over fun h => Val.ofSurd (2 * h) * plate - Val.ofSurd (m * h * h / 2) * l, c,
-      bands (f.loops.map fun _ => true) false⟩
+      ← strips (f.loops.map fun _ => (true, 0))⟩
   | .plate c u w s =>
     -- We use **Steiner's formula** for a body of zero thickness. A plane through its centre halves it.
     let half := f.halved c
@@ -1293,7 +1314,7 @@ def measure (f : Face) : Res Part := do
         | _, _ => refuse .unsupported "a face on an elliptic cylinder's parallel that ends aslant is not measured" [.surf f.surf]
       let high := Val.ofSurd (-(heights.foldl (· + ·) 0))
       let (l, section_) ← besideOf u w s
-      return ⟨vector, some (signed f.out (high * l)), 2 * high * section_, c, bands (f.loops.map fun _ => true) false⟩
+      return ⟨vector, some (signed f.out (high * l)), 2 * high * section_, c, ← strips (f.loops.map fun _ => (true, 0))⟩
     if !all.isEmpty then refuse .unsupported "a part of a spheroid's parallel is not measured" [.surf f.surf]
     -- By **Steiner's formula**, the volume and the area follow from the spheroid's own measures and the offset distance
     -- `d`. They are `V + S d + M d² + 4/3 π d³` and `S + 2 M d + 4 π d²`, where `M` is half the integral of its two
@@ -1324,11 +1345,11 @@ def measure (f : Face) : Res Part := do
     -- Over a plane perpendicular to `w`, its slope at any point is proportional to the distance from `c`, so a ring
     -- about `c` there is measured as on a surface of revolution. Also, `(x - c) · n dA` is its height negated, which
     -- comes to `∫ z ρ² / 4 dθ` in total from the centre out.
+    -- Project along w. The signed vector area distinguishes outer loops from holes,
+    -- including when both branches of a hyperbolic section occur.
+    let outer ← vs.filterM fun v => do
+      return (← signOf "which way a loop on a saddle runs" (signed f.out (v.dot (V3.of w)))) > 0
     if traced.isEmpty then
-      -- Project along w. The signed vector area distinguishes outer loops from holes,
-      -- including when both branches of a hyperbolic section occur.
-      let outer ← vs.filterM fun v => do
-        return (← signOf "which way a loop on a saddle runs" (signed f.out (v.dot (V3.of w)))) > 0
       if all.any (fun e => !straightOn w e.edge.curve) then
         -- A hyperbolic edge still gives an exact volume. Its chord gives no area formula.
         return ⟨vector, none, ← saddleAbout f c u v w, c, outer.length⟩
@@ -1354,7 +1375,7 @@ def measure (f : Face) : Res Part := do
       let high := v.plain - Val.ofSurd ((c - a.c).dot a.k) * v.turn
       return (Val.ofSurd (up * (s2 * s - 1) / (3 * k2)) * v.turn, Val.ofSurd (-(a.e.dot a.e) / 4) * high)
     -- As along the rulings, the integral of height follows the oriented boundary.
-    return ⟨vector, signed f.out (Val.sum (parts.map (·.1))), Val.sum (parts.map (·.2)), c, 1⟩
+    return ⟨vector, signed f.out (Val.sum (parts.map (·.1))), Val.sum (parts.map (·.2)), c, outer.length⟩
   | .sphere c r2 =>
     let r ← rootOf "a ball's radius" r2
     let whole := Val.ofSurd (4 * r2) * Val.pi
