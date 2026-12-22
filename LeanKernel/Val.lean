@@ -10,6 +10,7 @@ hyperbolic cosines for logarithms, and, where there is no closed form, the integ
 
 * `LeanKernel.Mono`: a product of a power of `π`, arc cosines and integrals.
 * `LeanKernel.Val`: an exact measure.
+* `LeanKernel.Val.fits`: whether a measure is well formed.
 * `LeanKernel.Val.enclose`: an enclosure of a measure, which excludes zero where it can.
 * `LeanKernel.Val.reaches`: whether its integrals can be enclosed closely with a number of bits.
 * `LeanKernel.Val.isZero`: an exact test for zero.
@@ -44,6 +45,11 @@ def insert (m : Mono) (c : Surd) : List (Mono × Surd) → List (Mono × Surd)
     else if m.arcs.length < n.arcs.length || m.arcs.length = n.arcs.length && m.pow < n.pow then
       (m, c) :: (n, d) :: rest
     else (n, d) :: insert m c rest
+
+/-- `a.fits` holds when `a` is well formed: its numbers and integrals are, and none of its arc cosines is of a number
+below zero. -/
+def fits (a : Val) : Bool :=
+  a.terms.all fun t => t.2.fits && t.1.arcs.all (fun x => x.fits && x.sign ≥ 0) && t.1.swings.all Swing.fits
 
 def ofSurd (c : Surd) : Val := ⟨insert ⟨0, [], []⟩ c []⟩
 instance : Coe Surd Val := ⟨ofSurd⟩

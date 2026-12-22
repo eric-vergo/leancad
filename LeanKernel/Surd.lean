@@ -16,6 +16,7 @@ whose parts are already numbers of this kind, so that roots nest as deeply as th
 * `Surd`: a number `a + b√r` with nested roots.
 * `Surd.sign`, `Surd.inv`: the exact sign and the reciprocal of such a number.
 * `Surd.sqrt?`, `Surd.root?`: its square root.
+* `Surd.fits`: whether a number is written as one of these is, with no root of a number below zero.
 
 ## Tags
 
@@ -424,6 +425,19 @@ def rat? : Surd → Option Rat
 
 def lt (a b : Surd) : Bool := sign (a - b) < 0
 def le (a b : Surd) : Bool := sign (a - b) ≤ 0
+
+/-- The numbers under the roots of a number, those of nested roots included. -/
+def rootList : Surd → List Surd
+  | flat _ => []
+  | ext a b r => r :: (a.rootList ++ b.rootList ++ r.rootList)
+
+/-- `x.fits` holds when `x` is well formed: no term of a flat sum is a root of zero, and in each part `a + b√r` the
+number `r` is well formed and above zero, and the roots of `a` and `b` come before `√r`. Arithmetic on well-formed
+numbers gives well-formed numbers. A number written by hand can fail to be one, as `√(-1)` does, and then its sign and
+its enclosure mean nothing. -/
+def fits : Surd → Bool
+  | flat x => x.terms.all (·.1 != 0)
+  | ext a b r => a.fits && b.fits && r.fits && r.sign > 0 && (a.rootList ++ b.rootList).all (before · r)
 
 /-- The reciprocal, by `1 / (a + b√r) = (a - b√r) / (a² - b² r)`. The reciprocal of zero is zero. -/
 def invIn : Nat → Surd → Surd

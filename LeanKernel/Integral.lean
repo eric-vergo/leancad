@@ -14,6 +14,7 @@ enclose it to as many bits as requested.
 * `LeanKernel.Integral.enclose`: an enclosure of an integral to a given number of bits.
 * `LeanKernel.Integral.reaches`: whether that many halvings come down to an integrand's narrowest peak.
 * `LeanKernel.Swing`: an elliptic integral in the cosine of an angle.
+* `LeanKernel.Swing.fits`: whether such an integral is well formed.
 * `LeanKernel.Swing.reaches`: the same test for such an integral.
 
 ## Tags
@@ -175,6 +176,14 @@ structure Swing where
 deriving BEq, DecidableEq, Repr, Inhabited
 
 namespace Swing
+
+/-- `x.fits` holds when `x` is well formed: its numbers are, its cosines are in order from -1 to 1, and the `k` of a
+weight `1 / (s + k)` is above 1. -/
+def fits (x : Swing) : Bool :=
+  x.p.fits && x.q.fits && x.r.fits && x.lo.fits && x.hi.fits && Surd.le (-1) x.lo && Surd.le x.lo x.hi && Surd.le x.hi 1 &&
+    match x.weight with
+    | .over k => k.fits && Surd.lt 1 k
+    | _ => true
 
 /-- `tangent s m` encloses the tangent of half the angle whose cosine is `s`, with `m` bits. -/
 def tangent (s : Surd) (m : Nat) : Iv := (Iv.ofSurd ((1 - s) / (1 + s)) m).sqrtOfSquare m
