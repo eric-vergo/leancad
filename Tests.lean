@@ -1108,10 +1108,21 @@ def leaningIn : Solid × Solid :=
   (frustum (vec 0 0 0) (vec 0 0 6) 6 4, hull ([(6, 0), (4, 6)].flatMap fun ((r, z) : Surd × Surd) =>
     [vec (-r) (-r) z, vec r (-r) z, vec r r z, vec (-r) r z]))
 
-/-- Shells of thickness 1 with an opening, whose walls end square to their own faces there, or run on to the opening
-where that leaves a gap. We worked the volumes out by hand. Outside a convex solid, a kept face adds its area, an edge
-between two kept faces a sector of the angle between their normals, and a vertex of kept faces that part of a ball.
-Inside the frustum, what is left out is a smaller frustum. -/
+/-- An L-shaped plate, 2 high with arms 1 wide, one to `y = 4` and one to `x = 4`, and its mirror image in `x = 0`. The
+corner between its arms is 1 from the side `x = 0`. -/
+def arms : Solid × Solid :=
+  (block (vec 0 0 0) (vec 4 4 2) \ block (vec 1 1 (-1)) (vec 5 5 3),
+   block (vec (-4) 0 0) (vec 0 4 2) \ block (vec (-5) 1 (-1)) (vec (-1) 5 3))
+
+/-- Half a cone about the z axis, where `x` has the sign that `left` says, from a radius of 3 at `z = 0` up to `z = h`.
+Its tip is at `z = 4`. -/
+def halfCone (h : Surd) (left : Bool) : Solid :=
+  frustum (vec 0 0 0) (vec 0 0 h) 3 (3 - 3 * h / 4) ∩ halfSpace (vec (if left then 1 else -1) 0 0) 0
+
+/-- Shells with an opening, and solids grown. The walls of a shell end square to their own faces there, or run on to the
+opening where that leaves a gap. We worked the volumes out by hand. Outside a convex solid, a kept face adds its area,
+an edge between two kept faces a sector of the angle between their normals, and a vertex of kept faces that part of a
+ball. Inside the frustum, what is left out is a smaller frustum. -/
 def shellChecks : List (String × Res Solid × Val) :=
   let n := fun (x : Rat) => Val.ofSurd (Surd.ofRat x)
   let π := Val.pi
@@ -1143,7 +1154,17 @@ def shellChecks : List (String × Res Solid × Val) :=
    -- The flat face runs on to the ball, five times as far as the face itself reaches.
    ("a ball cut near its pole, hollowed, its round face open",
      (ball (vec 0 0 0) 5 ∩ halfSpace (vec 0 0 1) (ratio 49 10)).hollowed 5 (· matches .sphere ..),
-     n (5147 / 60) * π)]
+     n (5147 / 60) * π),
+   -- The top goes on round its corner between the arms, so no part of a ball belongs there.
+   ("an L-shaped plate wrapped, a side near its inner corner open",
+     arms.1.wrapped (ratio 3 2) fun s => (s.same (.plane (vec 1 0 0) 0)).isSome, n 48 + n (81 / 4) * π),
+   ("its mirror image wrapped", arms.2.wrapped (ratio 3 2) fun s => (s.same (.plane (vec 1 0 0) 0)).isSome,
+     n 48 + n (81 / 4) * π),
+   -- By Steiner's formula.
+   ("half a cone cut off its tip, grown", (halfCone 2 true).grown 1,
+     n 9 + n (67 / 3) * π + n (3 / 2) * π * Val.acos (ratio (-3) 5) + n (3 / 4) * π * Val.acos (ratio 3 5)),
+   ("its mirror image grown", (halfCone 2 false).grown 1,
+     n 9 + n (67 / 3) * π + n (3 / 2) * π * Val.acos (ratio (-3) 5) + n (3 / 4) * π * Val.acos (ratio 3 5))]
 
 /-- Points that such shells hold and do not hold. -/
 def shellPoints : List (String × Bool) :=
@@ -2556,6 +2577,12 @@ def reasons : List (String × Res Solid × String) :=
    -- Its flat face has one outline, of two edges round the tube that meet at its two vertices.
    ("a ring cut through its tube by a plane, hollowed with its round face open",
      (tube ∩ halfSpace (vec 1 0 0) 4).hollowed (ratio 1 4) (· matches .torus ..), "a flat face with an edge that is no line or circle"),
+   -- What is nearest to its tip is bounded by every line of the cone, not by the two edges alone.
+   ("half a cone, grown", (halfCone 4 true).grown 1, "the region about a cone's tip that edges run to"),
+   ("the other half, grown", (halfCone 4 false).grown 1, "the region about a cone's tip that edges run to"),
+   ("a block with half a cone for a cavity, shrunk",
+     (block (vec (-6) (-6) (-3)) (vec 6 6 8) \ halfCone 4 true).shrunk (ratio 1 2),
+     "the region about a cone's tip that edges run to"),
    ("a bowl hollowed with its flat face open, which leans in over the round one",
      (ball (at_ 0 0 0) 5 ∩ halfSpace (at_ 0 0 1) 2).hollowed 1 (· matches .plane ..),
      "a shell's wall that runs on past a curved face to an opening"),

@@ -332,10 +332,11 @@ where
     if turn then wedge c a p q s else wedge c a q p s
 
 /-- One of the faces of the edge `e`, at the point `p` of the edge. It is given with the solid's outward normal and the
-direction into the face, both unit vectors. -/
+direction into the face, both unit vectors. It is refused where the face has no normal, as at a cone's tip. -/
 def beside (b : Brep) (e : Edge) (p way : P3) (u : Use) : Res (Surf × P3 × P3) := do
   let some s := b.surfs[u.surf]? | throw "no such surface"
   let g := s.grad p
+  if g.isZero then refuse .unsupported "which way a face looks at a point where it has no normal" [.surf s, .point p]
   let n := if u.out then g else -g
   let n := n.smul (← rootOf "a normal's length" (n.dot n)).inv
   let _ := e
@@ -352,7 +353,10 @@ At an edge between a kept face and an opening, a face that `kept` does not accep
 face. Where the opening leans in over the region's side, by less than a right angle from the kept face extended, there
 is a gap between the two, and the region runs on along the kept face extended until it meets the opening's surface. A
 face runs on where it is flat, or is a cylinder or a cone and the edge goes round its axis. The rest is refused, and so
-is an edge that runs on at a corner where the region's side bends round another edge. -/
+is an edge that runs on at a corner where the region's side bends round another edge.
+
+At a corner, the region has a part of a ball where the corner itself is nearest. It has none where a face goes on round
+the corner by more than half a turn. About a cone's tip that edges run to, it is refused. -/
 def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : Bool := false)
     (named : List (Surf × List String) := []) : Res (List Solid) := do
   let tagsOf := fun (s : Surf) => s.tagsIn named
@@ -363,7 +367,12 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : B
   let tagsAt := fun (l : List Edge) =>
     sharedOf (l.flatMap fun e => e.uses.map fun u => (b.surfs[u.surf]?).elim [] tagsOf)
   let met ← b.edges.mapM fun e => do
-    let at_ := (e.ends.map (·.1)).getD (match e.curve with | .line .. => .t 0 | _ => .turn 1 0)
+    -- A straight edge may end at a cone's tip, where the cone has no normal, so we look at its middle.
+    let at_ := match e.curve, e.ends with
+      | .line .., some (.t x, .t y) => .t ((x + y) * Surd.ofRat (1 / 2))
+      | .line .., _ => .t 0
+      | _, some (x, _) => x
+      | _, none => .turn 1 0
     let p := e.curve.point at_
     let way := e.curve.way at_
     let by_ ← e.uses.mapM fun u => do
@@ -385,6 +394,9 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : B
       -- Only one face is kept, and `i'` runs into the opening. There is a gap only where that is on the region's side,
       -- away from the kept face.
       let (m, i, i', g, f, side) := if k then (m, i, i', f, f', side') else (m', i', i, f', f, side)
+      -- The way into any other opening turns along a straight edge.
+      if (e.curve matches .line ..) && !(f matches .plane .. | .cyl .. | .cone ..) then
+        refuse .unsupported "a shell's wall that ends at a straight edge of a surface that twists" [.surf f]
       let rise := (m.dot i').sign
       if (i.dot i').sign ≥ 0 || rise < 0 then return (e, true, []) else
       -- These surfaces run straight on, square to the edge.
@@ -494,6 +506,11 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : B
         (if e.curve.point x == p then [(e.curve.way x, l.flatMap (·.2.2.1), l.isEmpty)] else []) ++
         (if e.curve.point y == p then [(-(e.curve.way y), l.flatMap (·.2.2.1), l.isEmpty)] else [])
       | none => []
+    -- What faces away from a cone's tip is bounded by all the lines through it, not by its edges alone.
+    let tip := b.edges.any fun e => e.corners.contains p && e.uses.any fun u => match b.surfs[u.surf]? with
+      | some (.cone c ..) => c == p
+      | _ => false
+    if tip && at_.any (!·.2.2) then refuse .unsupported "the region about a cone's tip that edges run to" [.point p]
     -- A vertex with fewer than two open edges contributes nothing of its own.
     if (at_.filter (!·.2.2)).length < 2 then return none
     let ds := at_.map (·.1)
@@ -501,6 +518,25 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : B
     let rays := rays.filter fun r => !r.isZero && ds.all fun d => (d.dot r).sign ≤ 0
     let wide := (Brep.pairs rays).any fun (x, y) => let n := x.cross y; rays.any fun z => !(n.dot z).isZero
     if !wide then return none
+    -- The outermost edges all bend one way. Where they bend away from the region, the corner is a pit, and what faces
+    -- away from its edges is on the other side.
+    if !at_.any fun (d, _, none_) => !none_ && rays.any fun r => (r.dot d).isZero then return none
+    -- Where a face has a re-entrant angle, it goes on there in every direction, and nothing is nearest to the corner.
+    let around := b.edges.flatMap fun e => match e.ends with
+      | some (x, y) => (if e.curve.point x == p then [(e, x, e.curve.way x)] else []) ++
+          if e.curve.point y == p then [(e, y, -(e.curve.way y))] else []
+      | none => []
+    let turned ← around.filterMapM fun (e, x, d) => do
+      let found ← e.uses.filterM fun u => do
+        let some f := b.surfs[u.surf]? | return false
+        if f matches .cone .. then return false
+        let (_, _, i) ← beside b e p (e.curve.way x) u
+        return around.all fun (h, _, d') =>
+          (h.curve == e.curve && d' == d) || !(h.uses.any (·.surf == u.surf)) || (i.dot d').sign < 0
+      return if found.isEmpty then none else some (found.any fun u => (b.surfs[u.surf]?).any kept)
+    if turned.contains true then return none
+    if turned.contains false then
+      refuse .unsupported "a shell at a corner where an opening has a re-entrant angle" [.point p]
     let limits := ds.foldl (fun acc d => if acc.any fun (x : P3) => x.parallel d && (x.dot d).sign > 0 then acc else d :: acc) ([] : List P3)
     return some ((bounded (.sphere p (t * t), false) (at_.flatMap (·.2.1)) (limits.map fun d => (.plane d (d.dot p), false)) (some ((Box.point p).grow (up t)))).withTagsIn
       (tagsAt (b.edges.filter fun e => e.corners.contains p)) named)
