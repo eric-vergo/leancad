@@ -472,6 +472,8 @@ theorem Spec.grownMark_holds : Spec.grownMark := fun s u b t hr h1 h => by
 
 theorem Spec.shrunkMark_holds : Spec.shrunkMark := fun s u b t he h1 h => by
   simp only [Solid.shrunk, he, h1, ok_bind] at h
+  split at h
+  · cases h
   peel h
   exact ok_withMark h
 
@@ -515,6 +517,8 @@ theorem Spec.boxedMark_holds : Spec.boxedMark := fun sides t h => by
 
 theorem Spec.sharplyMark_holds : Spec.sharplyMark := fun sides box b u t still h1 h => by
   simp only [Solid.sharply, h1, Except.toOption, Option.map, Option.getD] at h
+  split at h
+  · cases h
   repeat' (first | obtain ⟨_, _, h⟩ := bind_eq_ok.1 h | split at h)
   all_goals exact ok_withMark h
 

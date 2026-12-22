@@ -2076,6 +2076,17 @@ def invalidFrame (s : Surf) : Bool :=
     (part.moved (at_ 30 20 10)).toOption.any fun t =>
       (refusalOf t.report).any fun r => r.kind == .invalid && r.surfs == t.surfsOf
 
+/-- Offset inward by one, a spheroid with a bad frame can become a proper quadric, and any bad surface can be left out.
+Each way of offsetting a part refuses it for that surface, whichever way it goes and whatever else is in the part. -/
+def invalidOffset (s : Surf) : Bool :=
+  let bad := fun (r : Res Solid) => (refusalOf r).any fun r => r.kind == .invalid && r.surfs == [s]
+  let part := prim [(s, false)] (some ⟨(-6, -6, -6), (6, 6, 6)⟩)
+  let still := fun (_ : Surf) => false
+  let ways : List (Solid → Res Solid) :=
+    [(·.shrunk 1), (·.shrunk (ratio 1 2)), (·.sharply (-1) still), (·.sharply 1 still), (·.shell 1 still),
+     (·.grown 1), (·.hollowed 1 still)]
+  ways.all fun f => bad (f part) && bad (f (b (-6) (-6) (-6) 6 6 6 ∩ part)) && bad (f (.note { tags := ["part"] } part))
+
 /-- In each pair the side test holds the point, but the radius read from the first or last
 axis would give a box missing it. The test of the frame has to come first. -/
 def missedByRadius : List (String × Surf × P3) :=
@@ -2223,6 +2234,20 @@ def boxChecks : List (String × Bool) :=
   (missedByRadius.map fun (name, s, p) =>
     (name, (prim [(s, false)] none).holds p && invalidFrame s)) ++
   (badParallels.map fun (name, s) => (name, invalidFrame s)) ++
+  (badParallels.map fun (name, s) => (s!"{name}, offset", invalidOffset s)) ++
+  [("a round along an ellipse as wide as its tightest bend, and a slope round one, are proper",
+     [Surf.bead (at_ 0 0 0) (at_ 2 0 0) (at_ 0 1 0) (vec 0 0 (ratio 1 2)) false, .bead (at_ 0 0 0) (at_ 2 0 0) (at_ 0 1 0) (vec 0 0 (ratio 1 2)) true,
+       .eave (at_ 0 0 0) (at_ 2 0 0) (at_ 0 1 0) (at_ 0 0 (-3))].all (·.proper)),
+   ("a ball of radius two, as a parallel of one of radius one, offset inward by one",
+     let ball := prim [(.husk (at_ 0 0 0) (at_ 1 0 0) (at_ 0 1 0) (at_ 0 0 1) false 1, false)]
+       (some ⟨(-6, -6, -6), (6, 6, 6)⟩)
+     [ball.shrunk 1, ball.sharply (-1) fun _ => false].all fun s => (s.bind report).toOption.any fun r =>
+       r.exactness == .exact && (r.volume - Val.ofSurd (ratio 4 3) * Val.pi).isZero),
+   -- What lies between two planes goes on without end, and the block cuts it off.
+   ("a part without end, in a recipe that has one, offset inward by one",
+     [(·.shrunk 1), (·.sharply (-1) fun _ => false)].all fun (f : Solid → Res Solid) =>
+       ((f (b 0 0 0 8 8 8 ∩ prim (planeSides [(1, 0, 0, 6), (-1, 0, 0, -2)]) none)).bind report).toOption.any fun r =>
+         r.exactness == .exact && (r.volume - 72).isZero)] ++
   oneShort.map fun (name, s) => (s!"{name} is not shown to have an end, gets no box, and is refused as without end",
     s.toOption.any fun s => !Solid.boundedBy s && (boxed s).toOption.any (·.boxes.isEmpty) &&
       (refusalOf (report (prim s none))).any (·.kind == .unclosed))

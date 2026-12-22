@@ -1117,9 +1117,11 @@ def boxed (sides : List (Surf × Bool)) : Res Solid := do
 they meet so that edges stay sharp. The surfaces for which `still` holds do not move. For intersections and
 differences of balls, half-spaces and the like, it is the solid of every point at least `-t` inside. A union is
 refused, since its parts would each be offset separately. Where the boundary of a part decides which of its sides
-bound a face, the part offset is no more exact than that boundary (`Solid.withMark`). -/
+bound a face, the part offset is no more exact than that boundary (`Solid.withMark`). A part with a surface that is
+not proper is refused with that surface: moved, it could become a surface of another kind, one that is proper. -/
 def sharply (t : Surd) (still : Surf → Bool) : Solid → Res Solid
   | prim sides box => do
+    if let some why := (prim sides box).no then throwThe Refusal why
     let empty := prim [(.plane (vec 0 0 1) 0, false), (.plane (vec 0 0 (-1)) (-1), false)] (some ⟨(0, 0, 0), (0, 0, 0)⟩)
     -- A side that bounds no face of the part does not affect it, but would if it were offset, so we leave it out. The
     -- part's boundary decides that, so what is made is no more exact than it.
