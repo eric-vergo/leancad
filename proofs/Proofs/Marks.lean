@@ -17,8 +17,8 @@ makes is no more exact than that boundary.
 * `LeanKernel.Spec.markReport`: a report of a recipe marked so is no more exact than the mark.
 * `LeanKernel.Spec.angleOfDegrees`: an `Angle` from degrees is `rounded` exactly where `degreesExactness` says so.
 * `LeanKernel.Spec.angleMarks`, `LeanKernel.Spec.bevelAngleMark`, `LeanKernel.Spec.bevelledEachAngleMark`,
-  `LeanKernel.Spec.bevelledToAngleMark`, `LeanKernel.Spec.blendedAngleMark`: what an operation makes from an `Angle`
-  is no more exact than the angle.
+  `LeanKernel.Spec.bevelledToAngleMark`, `LeanKernel.Spec.bevelledToEndsMark`, `LeanKernel.Spec.blendedAngleMark`: what
+  an operation makes from an `Angle` is no more exact than the angle, nor, where a bevel grows, than that at either end.
 * `LeanKernel.Spec.bevelledEachMark` and the statements after it: what an operation makes from the boundary of a solid
   is no more exact than that boundary, one statement for each operation.
 
@@ -82,6 +82,13 @@ it chamfers an edge. -/
 def bevelledToAngleMark : Prop := ∀ (s t : Solid) (b : Brep) pick first (d : Surd) (a : Angle) (c : Solid.Corner) l,
   Brep.make s = .ok b → Solid.corners' b pick first = .ok (c :: l) →
     s.bevelledTo pick first (fun _ => .angled d a) = .ok t → t.exactness ≤ a.mark
+
+/-- A chamfer that grows along its edges is no more exact than the bevel at either end of any edge it chamfers, whatever
+bevel each place has. -/
+def bevelledToEndsMark : Prop := ∀ (s t : Solid) (b : Brep) pick first (bevel : P3 → Solid.Bevel)
+    (l : List Solid.Corner), Brep.make s = .ok b → Solid.corners' b pick first = .ok l →
+    s.bevelledTo pick first bevel = .ok t → ∀ c ∈ l, ∀ x y, c.ends = some (x, y) →
+      t.exactness ≤ (bevel x.at_).mark ∧ t.exactness ≤ (bevel y.at_).mark
 
 /-- A blend by a bevel at an `Angle` that shapes an edge is no more exact than the angle. -/
 def blendedAngleMark : Prop := ∀ (s t : Solid) (b : Brep) pick first (d : Surd) (a : Angle) w2 (c : Solid.Corner) l,
