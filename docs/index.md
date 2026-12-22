@@ -567,14 +567,51 @@ of its surfaces; or where vertices were moved to others by their distance (`Edge
 that lies exactly on all its surfaces is the root itself, since that rational lies in the interval that isolates the
 root. STEP files and pictures give coordinates as decimals, and are approximate however their boundary was found.
 
-Where a chamfer or a round along a straight edge ends at faces aslant to the edge, floating point places the plane that
-limits it there, and exact arithmetic then checks it (`Corner.between`). Where each of those faces keeps a half-space or
-the inside of a sphere, a cylinder or a cone, what they keep is convex, and the check is that one of them has the whole
-cross-section beyond it at that plane: exactly at the corners of a polygon that holds the cross-section for a planar
-face, and over a box about that polygon (`Surf.sideIv`) for the others. Where a side of the cross-section is an arc, the
-point where the tangents at its ends meet is a corner of that polygon, so that the polygon holds the arc's bulge. The
-plane then takes away nothing that the faces keep. Where this is not shown, as where the edge ends inside a bowl, the
-chamfer or round is refused.
+Where a chamfer or a round along an edge ends at several faces aslant to the edge, the edges at its end tell what those
+faces keep of it (`keptBy`). They divide the angle between the edge's own two faces into sectors, and in each the face
+there stops the change. To first order, how far a face reaches along the edge is linear across the angle, so what the
+faces keep is a union of parts, one for each sector, each the intersection of the faces that reach at least as far as the
+sector's own. Two faces that meet in a ridge both limit the change, and of two that meet in a valley either lets it
+pass. Where two faces run on smoothly into each other, the plane along the edge through their seam parts them. A round
+that rolls on past the edge's own faces leaves that angle, and then one further face at the end is taken with the first.
+With more than one, or a valley there, it is refused, as is any end where the edges do not tell which face stops the change.
+
+The faces that go through the edge's end are not all that can bound the solid beside it, and the surface of one of them,
+such as a ball's, can come round to the edge again. So what they keep limits a change only where that is shown to be
+right (`Corner.between`):
+
+- **A convex edge whose end is where the solid ends.** Between the planes square to the edge at its ends, the whole
+  cross-section is taken. Past an end, exact arithmetic first looks for a place where these faces keep nothing more, and
+  tests that up to there the recipe is what they keep, on whichever side of the other surfaces one is
+  (`Solid.agrees`). Where that is not shown, the kernel builds the boundary of what the solid has in the cross-section
+  past the end (`standsPast`). If all of that joins on at the end, it is taken; if none does, nothing is; and if only a part
+  does, or it does not end within a few widths of the cross-section, the chamfer or round is refused. An end square to the
+  edge is treated alike, so a boss that stands on the face there goes with the corner under it. A V-shaped notch or a
+  slanting slot across the edge is refused where the solid begins again before the first part of the edge has ended.
+- **A concave edge, or one whose end stands on a slope.** The change ends at the faces that go through the edge's end. A
+  curved one limits it only up to a place where it is shown to keep all of the cross-section. The change is refused
+  where the faces it lies on end sooner than it does (`Corner.beds`).
+
+The place past an end is found in floating point and checked exactly (`Stop.reach`). Where each face there keeps a
+half-space or the inside of a sphere, a cylinder or a cone, what each part keeps is convex, and the check is that in each
+part one face has the whole cross-section beyond it: by the corners of a polygon that holds the cross-section for a plane
+and for the plane tangent to a curved face at the edge's end, and over a box about that polygon (`Surf.sideIv`)
+otherwise. Where a side of the cross-section is an arc, the point where the tangents at its ends meet is a corner of that
+polygon, so that the polygon holds the arc's bulge. Along an arc the places are angles beside the end, found by trying
+nearer and nearer ones. A round whose radius varies along its edge is made only where the edge ends square.
+
+A round's disc is tangent to its edge's own two faces, wherever other faces are, as in a groove narrower than the disc is
+wide. A round is refused where one of those faces is narrower than the round at any place along the edge and the solid goes
+on there, or, at a concave edge, has ended: in `filleted`, `rounded` and `eased` alike (`Corner.beds`). So is a chamfer, as
+at a ledge or a boss nearer to the edge than the chamfer reaches, which would be left hanging over it. Where a face
+beside a convex edge ends with only air beyond it, or at a hole, the whole cross-section is taken, and the change is
+refused where it lies on one of its faces nowhere (`Corner.fits`), or where it cuts off a part of the solid (`inOne`).
+Where a face runs on smoothly into one that bends away, as a post's wall does into a ball under it, `filleted` keeps to
+the surface of the first and leaves a crease, and `rounded` refuses. A disc that has rolled on past one of the edge's
+faces rests on what it meets, and has to be clear of the rest of the solid all along the edge, or the round is refused
+(`Corner.freeOf`). Surfaces that run along the edge are tested on the cross-section, at the middle of each stretch along
+the edge, and for others that are not shown to be clear, the boundary of what the disc sweeps, less or with the solid,
+decides.
 
 A recipe holds exact numbers, and does not record how they were found. An angle given as an `Angle` carries how
 exact it is: `Angle.ofDegrees` marks it `rounded` where `degreesExactness` says that `degrees` rounds it, and the
@@ -872,9 +909,15 @@ The kernel refuses:
   first. The refusal is `invalid`, names the axis and is about the two corners.
 * An outline drawn up (`extrude`, `extrudePath`), an elliptic cylinder or a quadric whose upper height is below its
   lower one. The refusal is `invalid` and about the two heights.
-* A round by `rounded` across a face with no room for its ball, where that face is curved or has a gap in it, where one
-  of its two edges starts or stops without the other, or along an ellipse. The refusal is `unsupported`. Across a flat
-  face the ball rolls from the face on one side to the face on the other, and nothing past the narrow face changes.
+* Rounds by `rounded` that need one place on a face, where nothing says what is to be there. Across a flat face with no
+  room for the ball between two edges alike, it rolls from the face on one side to the face on the other, and nothing
+  past the narrow face changes. Such rounds may meet at a corner of a rim. They are refused where the narrow face is
+  curved, has a groove along it or something standing on it, goes on past the ends of its edges to other rounded ones,
+  as where two ribs cross, or has a notch in one edge; and along an ellipse. A groove, a notch or a face that bulges out
+  would do no harm to the round, but the kernel does not tell these cases from those where it would. Refused too are a
+  ridge's round and a hollow's that overlap on a face, as on a step lower than the two radii, or at a corner where the
+  two edges meet; there `filleted`, first the one and then the other, rolls the second ball over the first round where it
+  can. The refusal is `unsupported`. A round wider than the hole whose floor it goes round is `invalid`.
 * A hull of points that span no solid: fewer than four points, or points all in one plane (`solidly`). `slidHull`
   refuses the points and the points moved when together they span no solid, as when the points lie on one line, or in
   one plane that the move is parallel to; `loft` refuses sections that together span no solid, such as two in one

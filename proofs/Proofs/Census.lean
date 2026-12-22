@@ -18,7 +18,7 @@ boundary, or its edges, is not found: such are the steps of the operations.
 
 * `LeanKernel.Census.marked`: the functions with a proved statement of their mark.
 * `LeanKernel.Census.stated`: those whose statement is not proved, with the statement.
-* `LeanKernel.Census.steps`: those that are a step of one of these.
+* `LeanKernel.Census.steps`: those that are a step of one of these, or of another step.
 * `LeanKernel.Census.faults`: what the lists lack, or say wrongly. An error is given for each.
 
 ## Tags
@@ -49,8 +49,10 @@ def marked : List (Name × Name) := [
 them on one approximate and one exact boundary (`markOps`). -/
 def stated : List (Name × Name) := [(``Solid.opened, ``Spec.openedMark), (``Solid.filled, ``Spec.filledMark)]
 
-/-- The steps of a function above, which marks what it makes from them. -/
-def steps : List (Name × Name) := [(``Solid.drafted.go, ``Solid.drafted)]
+/-- The steps of a function above, or of an earlier step here. The function above marks what it makes from them. -/
+def steps : List (Name × Name) := [
+  (``Solid.drafted.go, ``Solid.drafted), (``Solid.Corner.piece, ``Solid.bevelledEach),
+  (``Solid.Corner.between, ``Solid.Corner.piece), (``Solid.Corner.run, ``Solid.rounded)]
 
 /-- Whether the module `m` is one of the kernel's. -/
 def ofKernel (m : Name) : Bool := (`LeanKernel).isPrefixOf m
@@ -128,8 +130,8 @@ def faults : MetaM (List MessageData) := do
       | _ => false
     if right then none else some m!"{thm} is no theorem that bounds the mark of {f} by a boundary's"
   let unstated := stated.filterMap fun (f, s) => if states s f then none else some m!"{s} does not state the mark of {f}"
-  let loose := steps.filterMap fun (f, g) =>
-    if (marked ++ stated).any (·.1 == g) && names g f then none else some m!"{f} is no step of {g}, or {g} is not listed"
+  let loose := steps.zipIdx.filterMap fun ((f, g), i) =>
+    if (marked ++ stated ++ steps.take i).any (·.1 == g) && names g f then none else some m!"{f} is no step of {g}, or {g} is not listed"
   return missing ++ extra ++ unproved ++ unstated ++ loose
 
 run_meta do for m in ← faults do logError m

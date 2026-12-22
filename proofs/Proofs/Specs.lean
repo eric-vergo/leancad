@@ -351,15 +351,37 @@ def Edge (s : Solid) (p q n₁ n₂ : R3) (d₁ d₂ : ℝ) (convex : Bool) : Pr
   p ≠ q ∧ cross n₁ n₂ ≠ 0 ∧ dot n₁ p = d₁ ∧ dot n₂ p = d₂ ∧ dot n₁ q = d₁ ∧ dot n₂ q = d₂ ∧
   ∀ m ∈ openSegment ℝ p q, ∃ ε > 0, ∀ x, dist2 x m < ε ^ 2 → (x ∈ s.body ↔ x ∈ wedge n₁ n₂ d₁ d₂ convex)
 
-/-- `s.filleted pick r`, where `pick` takes the middle of one straight edge between two flat faces and nothing else,
-is, between the planes square to the edge at its ends, `s` less what no ball of radius `r` in the wedge reaches, and
-with what every ball of radius `r` outside it leaves: the round a rolling ball makes. -/
+/-- `KeepsTo s p q n₁ n₂ d₁ d₂ convex C` holds when the change `C` along the edge from `p` to `q` keeps to the edge's own
+two faces, between the planes square to the edge at its ends. Where `C` meets the planes of the faces, `s` has its
+surface there if the edge is concave: the faces are as wide as the change, and end no sooner than the edge does. If it is
+convex, `s` can have ended there, but it does not go on above the face, as it does beyond a step or below the foot of a
+post that stands on a slope. -/
+def KeepsTo (s : Solid) (p q n₁ n₂ : R3) (d₁ d₂ : ℝ) (convex : Bool) (C : Set R3) : Prop :=
+  ∀ x ∈ slab p q ∩ closure C, dot n₁ x = d₁ ∨ dot n₂ x = d₂ →
+    if convex then x ∉ interior s.body else x ∈ frontier s.body
+
+/-- `EndsPlain s e o W convex` holds when, near the end `e` of an edge between the faces of the wedge `W`, `s` does not
+change along the edge past that end, which is in the direction `o`: a face square to the edge ends it there, or level
+ground does. At a convex edge it is enough that all that `s` has there lies in the wedge, as under a slope, a ridge or a
+ball. Otherwise the change can end before the edge does, or go on past it, at faces aslant to the edge: a post on a slope
+keeps the ground at its foot whole, and a fill between slanting ends goes no further than they do. -/
+def EndsPlain (s : Solid) (e o : R3) (W : Set R3) (convex : Bool) : Prop :=
+  ∃ ε > 0, let past := {x | dist2 x e < ε ^ 2 ∧ 0 < dot (x - e) o}
+    (∀ x ∈ past, ∀ y ∈ past, cross (y - x) o = 0 → (x ∈ s.body ↔ y ∈ s.body)) ∨
+      (convex = true ∧ s.body ∩ past ⊆ W)
+
+/-- `s.filleted pick r 2`, which follows no edge onward, where `pick` takes the middle of one straight edge between two
+flat faces and nothing else, the edge ends plainly (`EndsPlain`) and the round keeps to those faces (`KeepsTo`), is, between the planes square to the edge at its ends, `s` less what no ball
+of radius `r` in the wedge reaches, and with what every ball of radius `r` outside it leaves: the round a rolling ball
+makes. Nothing is stated of a round that rolls on past the edge's faces. -/
 def filleted : Prop := ∀ (s s' : Solid) (pick : P3 → Bool) (r : Surd) (m : P3) (p q n₁ n₂ : R3) (d₁ d₂ : ℝ)
   (convex : Bool), s.Fit → r.Fit → Edge s p q n₁ n₂ d₁ d₂ convex → pt m = midpoint ℝ p q →
-  (∀ x, pick x = true ↔ x = m) → s.filleted pick r = .ok s' →
+  (∀ x, pick x = true ↔ x = m) → s.filleted pick r 2 = .ok s' →
   let W := wedge n₁ n₂ d₁ d₂ convex
   let E := euclid ⁻¹' Fillet.rounded r.val (euclid '' W)
   let F := euclid ⁻¹' Fillet.filled r.val (euclid '' W)
+  EndsPlain s p (p - q) W convex → EndsPlain s q (q - p) W convex →
+  KeepsTo s p q n₁ n₂ d₁ d₂ convex ((W \ E) ∪ (F \ W)) →
   s'.body ∩ slab p q = ((s.body \ (W \ E)) ∪ (F \ W)) ∩ slab p q
 
 /-- The unit vector in the first face, square to the edge and away from it, into the wedge. -/
@@ -369,9 +391,9 @@ noncomputable def into (n₁ n₂ : R3) : R3 :=
   (Real.sqrt (dot u u))⁻¹ • u
 
 /-- `s.bevelled pick first (.two d e)`, where `pick` takes the middle of one convex straight edge between two flat
-faces and `first` the first face, is, between the planes square to the edge at its ends, `s` less the points of the
-wedge strictly on the edge's side of the plane along the edge through the line `d` into the first face and the line
-`e` into the second. -/
+faces and `first` the first face, the edge ends plainly (`EndsPlain`) and the chamfer keeps to those faces (`KeepsTo`),
+is, between the planes square to the edge at its ends, `s` less the points of the wedge strictly on the edge's side of the plane along the edge through the
+line `d` into the first face and the line `e` into the second. -/
 def bevelled : Prop := ∀ (s s' : Solid) (pick : P3 → Bool) (first : Surf → Bool) (d e : Surd) (m : P3)
   (p q n₁ n₂ : R3) (d₁ d₂ : ℝ), s.Fit → d.Fit → e.Fit → 0 < d.val → 0 < e.val → Edge s p q n₁ n₂ d₁ d₂ true →
   pt m = midpoint ℝ p q → (∀ x, pick x = true ↔ x = m) →
@@ -380,7 +402,10 @@ def bevelled : Prop := ∀ (s s' : Solid) (pick : P3 → Bool) (first : Surf →
   let a := p + d.val • into n₁ n₂
   let b := p + e.val • into n₂ n₁
   let N := cross (b - a) (cross n₁ n₂)
-  s'.body ∩ slab p q = (s.body \ {x ∈ wedge n₁ n₂ d₁ d₂ true | 0 < dot N (x - a) * dot N (p - a)}) ∩ slab p q
+  let W := wedge n₁ n₂ d₁ d₂ true
+  let C := {x ∈ W | 0 < dot N (x - a) * dot N (p - a)}
+  EndsPlain s p (p - q) W true → EndsPlain s q (q - p) W true →
+  KeepsTo s p q n₁ n₂ d₁ d₂ true C → s'.body ∩ slab p q = (s.body \ C) ∩ slab p q
 
 /-- What a mitred chamfer of the convex edge between `n₁ · x ≤ d₁` and `n₂ · x ≤ d₂` keeps: the side of the plane
 through the lines at distance `e` into both faces, which in the faces' unit normals `uₖ = nₖ / |nₖ|` and offsets
