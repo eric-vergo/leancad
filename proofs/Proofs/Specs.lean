@@ -80,8 +80,8 @@ follows from the others for every recipe the kernel reports on. Its cases for a 
 half-spaces, and for any recipe of half-spaces are proved (`Spec.boundedPoints_boxed`, `Spec.boundedPoints_planes`,
 `Spec.boundedPoints_ofPlanes` in `Proofs/Bounded.lean`).
 
-The volume statement is a goal, and the kernel does not meet it: `Proofs/Falsify.lean` names three recipes of a block, a
-cone and a cylinder whose reports, evaluated by Lean and not run by its proof checker, contradict it. For Boolean
+The volume statement is a goal: nothing here shows that the kernel meets it. `Proofs/Falsify.lean` gives programs that
+look for a report that contradicts it, with proofs that such a report refutes it. For Boolean
 combinations of blocks with rational corners, `Proofs/Blocks.lean` states that the kernel always reports the volume
 (`Spec.blocksReport`, a goal), and proves a check that shows it for one recipe at a time.
 
@@ -350,7 +350,7 @@ cubic: no surface of these kinds is proper. A surface of another kind is proper 
 that `Surf.Proper` gives for its kind.
 
 There is no condition on how the report was obtained (`Report.exactness`), so the volume is claimed also where the report
-is marked `approximate`. The kernel does not meet this statement: see the three recipes in `Proofs/Falsify.lean`. -/
+is marked `approximate`. This is a goal, not a theorem: `Proofs/Falsify.lean` says what report would refute it. -/
 def volume : Prop := ∀ (s : Solid) (r : Report), s.Fit → s.Proper → s.Boxed → Bornology.IsBounded s.points →
   s.report = .ok r → 0 ≤ r.volume.val ∧ MeasureTheory.volume s.regular = ENNReal.ofReal r.volume.val
 

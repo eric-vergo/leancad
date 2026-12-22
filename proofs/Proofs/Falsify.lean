@@ -4,29 +4,17 @@ import Proofs.Reported
 import Proofs.ValSign
 
 /-!
-# Reports that contradict the volume statement
+# Reports that would refute the volume statement
 
-`Spec.volume` (`Proofs/Specs.lean`) and `Spec.sameMeaning` (`Proofs/Meaning.lean`) are goals, and the
-kernel does not meet them: for three recipes of a block, a cone and a cylinder it reports volumes that
-cannot be right. In this file we name the recipes, prove that they meet every condition of the two
-statements, and prove what each report would refute.
+`Spec.volume` (`Proofs/Specs.lean`) and `Spec.sameMeaning` (`Proofs/Meaning.lean`) are goals. In this file
+we give programs that look for a report that contradicts them, prove that finding one refutes the
+statements, and name recipes of a block, a cone and a cylinder to run them on, which meet every condition
+of the two statements. Their crossing curves have corners where a plane touches the cylinder, so an error
+in telling two corners apart shows in their volumes.
 
-**The step from the reports to `¬ Spec.volume` is not proved.** Each theorem `not_volume_of_…` about a
-recipe has a hypothesis that a program returns `true`. Lean's evaluator finds that it does. Lean's proof
-checker cannot run these reports, since each is marked `approximate`: a vertex was moved by a
-floating-point tolerance (`Brep.settled`), which the proof checker does not compute. So
-the refutation is evaluated, not proved.
-
-## What the evaluator gives
-
-`#eval` prints these volumes, all marked `approximate`.
-
-| Recipe | Volume reported | What contradicts it |
-|---|---|---|
-| `rounded` | 3855.873407… | it lies in `roof`, whose volume is at most 3462.57 |
-| `roofCorner` | -410.087826… | a volume is not negative |
-| `cornerFirst` | 3855.873407… | the same set of points as `coneFirst` |
-| `coneFirst` | 3327.651640… | the same set of points as `cornerFirst` |
+**That a program finds nothing proves nothing**: a report that is wrong by less than the bounds tell, or
+wrong alike in both orders, is not found. Lean's evaluator gives `false` for `negative roofCorner`,
+`below coneFirst cornerFirst`, `below cornerFirst coneFirst` and `above rounded roof 6`.
 
 ## Main definitions
 
