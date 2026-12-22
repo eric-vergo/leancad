@@ -3676,19 +3676,22 @@ def pinchedSolids : List Pinched :=
   let (tube, low) := (Solid.cylinder (vec 0 0 1) (vec 0 0 5) 1, halfSpace (vec 1 0 1) 2)
   let oval := ellipticCylinder 2 1 0 1
   let root2 := Val.ofSurd (Surd.sqrtRat 2)
+  let o : P3 := vec 0 0 0
   [⟨"a post as wide as its bar", [bar ∪ post, post ∪ bar], 16 + pi 1, 40 + pi 2, [("plane", 8), ("cylinder", 1)], 17, 10, true⟩,
    ⟨"a cone as wide as its bar", [bar ∪ spike, spike ∪ bar], 16 + pi (1 / 3), 40 + (root2 - 1) * Val.pi, [("plane", 7), ("cone", 1)], 16, 10, true⟩,
    ⟨"a ball's socket as wide as its bar", [bar \ ball (vec 0 1 2) 1], 16 - pi (2 / 3), 40 + pi 1, [("plane", 7), ("sphere", 1)], 16, 10, true⟩,
-   ⟨"a post that touches one side of its bar", [wide ∪ post, post ∪ wide], 24 + pi 1, 52 + pi 2, [("plane", 7), ("cylinder", 1)], 16, 10, true⟩,
+   ⟨"a post that touches one side of its bar", [wide ∪ post, post ∪ wide], 24 + pi 1, 52 + pi 2, [("plane", 7), ("cylinder", 1)], 15, 9, true⟩,
    ⟨"a post clear of the sides of its bar", [block (vec (-2) (-1) 0) (vec 2 3 2) ∪ post, post ∪ block (vec (-2) (-1) 0) (vec 2 3 2)],
      32 + pi 1, 64 + pi 2, [("plane", 7), ("cylinder", 1)], 14, 8, true⟩,
-   ⟨"a cylinder cut to nothing at one point of its end", [tube ∩ low, low ∩ tube], pi 1, (root2 + 3) * Val.pi, [("cylinder", 1), ("plane", 2)], 4, 3, true⟩,
+   ⟨"a cylinder cut to nothing at one point of its end", [tube ∩ low, low ∩ tube], pi 1, (root2 + 3) * Val.pi, [("cylinder", 1), ("plane", 2)], 2, 0, true⟩,
    ⟨"a disc with a hole that touches its rim", [disc 0 2 \ disc 1 1], pi 3, pi 12, [("cylinder", 2), ("plane", 2)], 8, 6, true⟩,
    ⟨"a disc with two holes that touch each other and its rim", [disc 0 2 \ (disc 1 1 ∪ disc (-1) 1), (disc 0 2 \ disc (-1) 1) \ disc 1 1],
      pi 2, pi 12, [("cylinder", 6), ("plane", 4)], 18, 12, true⟩,
    ⟨"a disc with two holes that touch each other", [disc 0 3 \ (disc 1 1 ∪ disc (-1) 1)], pi 7, pi 24, [("cylinder", 3), ("plane", 2)], 10, 6, true⟩,
    ⟨"an oval with a hole that touches its end with the same curvature", [oval \ disc (ratio 3 2) (ratio 1 2)], pi (7 / 4),
-     (ellipticCylinder 2 1 0 1).report.toOption.bind (·.area) |>.elim 0 (· + pi (1 / 2)), [("elliptic cylinder", 1), ("cylinder", 1), ("plane", 2)], 4, 0, false⟩]
+     (ellipticCylinder 2 1 0 1).report.toOption.bind (·.area) |>.elim 0 (· + pi (1 / 2)), [("elliptic cylinder", 1), ("cylinder", 1), ("plane", 2)], 4, 0, false⟩,
+   ⟨"a ball without two caps that touch", [ball o 5 ∩ halfSpace (vec 0 0 1) 3 ∩ halfSpace (vec 1 0 0) 4, ball o 5 ∩ halfSpace (vec 0 1 0) 4 ∩ halfSpace (vec 0 0 1) 3],
+     pi (434 / 3), pi 95, [("sphere", 1), ("plane", 2)], 2, 0, true⟩]
 
 /-- Whether `s` is refused with the words `why`. -/
 def refusedFor (s : Solid) (why : String) : Bool :=
@@ -3714,6 +3717,8 @@ def rimChecks : List (String × Bool) :=
    ("a horn torus's centre", refusedFor (ring o (vec 0 0 1) 2 2 \ (wedge (vec 1 0 0) (vec (ratio (-4) 5) (ratio (-3) 5) 0) ∪
        wedge (vec (ratio (-3) 5) (ratio 4 5) 0) (vec (ratio (-3) 5) (ratio 4 5) 0)))
      "a corner at the centre of a torus whose tube touches itself there"),
+   ("the file of an ellipsoid without two caps that touch", ((prim [(.egg o (vec 10 0 0) (vec 0 5 0) (vec 0 0 5), false)] none ∩
+       halfSpace (vec 0 0 1) 3 ∩ halfSpace (vec 1 0 0) 8).step "touching").toOption.isNone),
    ("within a closed edge", placed (.turn 1 0) (.turn 1 0) [.turn 0 (-1), .turn 1 0, .turn 0 1] == [.turn 0 1, .turn 0 (-1)]),
    ("within an arc", placed (.turn 1 0) (.turn (-1) 0) [.turn 0 (-1), .turn (-1) 0, .turn 0 1] == [.turn 0 1]),
    ("within a root's arc", placed (.on 1 0 true none) (.on 1 0 true none) [.on 0 1 false none, .on 0 1 true none] == [.on 0 1 true none])]
@@ -3835,8 +3840,27 @@ def filesRefused : List String :=
   allBut "rounded-drum" ["whole", "cap", "slab"] ++ allBut "turned-ellipse" ["cap"] ++
   allBut "turned-circle-across-its-axis" ["cap", "slab"] ++ allBut "turned-parabola" ["whole", "cap", "slab"] ++ allBut "dome" ["whole"]
 
+/-- The volume of a recipe by counting, for one that the kernel does not measure and that is within 9 of the origin along each axis:
+how many of 13859 points spread evenly over a box around it lie in it. The second number is how far that may be off, for which we take
+a hundredth of the box. The points are in no rows along the axes, where a flat face could pass between two rows. The box is found from
+a grid. The boundary has no part in this, so it tells a face that is written with its other side. -/
+def counted (s : Solid) : Float × Float := Id.run do
+  let holds := fun (x y z : Rat) => s.holds (vec (Surd.ofRat x) (Surd.ofRat y) (Surd.ofRat z))
+  let rows : List Rat := (List.range 36).map fun (i : Nat) => mkRat (2 * i + 1) 4 - 9
+  let all := rows.flatMap fun x => rows.flatMap fun y => (rows.filter (holds x y)).map ((x, y, ·))
+  let span := fun (of : Rat × Rat × Rat → Rat) => match all.map of with
+    | [] => (0, 0)
+    | x :: l => (l.foldl min x - 1, l.foldl max x + 1)
+  let ((x, x'), (y, y'), (z, z')) := (span (·.1), span (·.2.1), span (·.2.2))
+  let n : Nat := 13859
+  let share := fun (i : Nat) => mkRat (2 * (i % n) + 1) (2 * n)
+  let within := (List.range n).countP fun (i : Nat) =>
+    holds (x + (x' - x) * share i) (y + (y' - y) * share (i * 9300)) (z + (z' - z) * share (i * 7618))
+  let size := Surd.float (Surd.ofRat ((x' - x) * (y' - y) * (z' - z)))
+  return (size * within.toFloat / n.toFloat, size / 100)
+
 /-- A solid's STEP file by its name, and what a reader of the file must find: the volume, the area and the number of faces, or `-` for
-what the kernel does not measure. The file is not there where the kernel refuses it, for the reason given. -/
+what the kernel does not measure. A volume that is counted instead (`counted`) is followed by how far it may be off. The file is not there where the kernel refuses it, for the reason given. -/
 def fileRow (name : String) (s : Res Solid) (kind : Brep → Bool) : Except String (String × String) := do
   let told := fun {α : Type} (x : Res α) => x.mapError toString
   let s ← told s
@@ -3849,7 +3873,7 @@ def fileRow (name : String) (s : Res Solid) (kind : Brep → Bool) : Except Stri
       -- The file has the flat sides of a plate's parallel as faces of their own.
       let sides := 2 * (r.faces.lookup "parallel of an elliptic plate").getD 0
       [digits r.volume, (r.area.map digits).getD "-", toString ((r.faces.map (·.2)).sum + sides)]
-    | .error _ => ["-", "-", "-"]
+    | .error _ => let (volume, error) := counted s; [s!"{volume}±{error}", "-", "-"]
   return (text, "\t".intercalate (name :: found))
 
 /-! ### Quadrics closed at both ends of their axis -/

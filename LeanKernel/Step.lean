@@ -636,16 +636,15 @@ private def turnTo (d : F3) : List (Rat × Rat × Rat) :=
    (2 * (x * y - w * z) / n, (w * w - x * x + y * y - z * z) / n, 2 * (y * z + w * x) / n),
    (2 * (x * z + w * y) / n, 2 * (y * z - w * x) / n, (w * w - x * x - y * y + z * z) / n)]
 
-/-- The part of a spheroid that the face `f` is on, where the spheroid has the centre `o`, the radius squared `r2` and the half
-axis `half`, and `a` runs along its axis.
+/-- The part of an ellipsoid that the face `f` is on, where the ellipsoid has the centre `o` and the three semi-axes `axes`, which
+are perpendicular to each other and in floats `near`.
 
 It is the image of a unit sphere, which is projected from one of its points onto the plane through its centre. The other way
 round this is a quotient of polynomials of degree two, with neither a seam nor a pole, and it leaves out that one point alone. So
 the point has to be off the face, and as far from its edges as may be. -/
-private def spheroid (f : Face) (o a : P3) (r2 : Surd) (half : P3) : W Nat := do
-  let (e, g) := let e := across a; (e, a.cross e)
-  let (rf, ef, gf, hf) := (Surd.float r2 |>.sqrt, F3.unit (P3.float e), F3.unit (P3.float g), P3.float half)
-  let back := fun (p : F3) => let d := p - P3.float o; (⟨d.dot ef / rf, d.dot gf / rf, d.dot hf / hf.dot hf⟩ : F3)
+private def spheroid (f : Face) (o : P3) (near : F3 × F3 × F3) (axes : List (V3 Iv)) : W Nat := do
+  let (ef, gf, hf) := near
+  let back := fun (p : F3) => let d := p - P3.float o; (⟨d.dot ef / ef.dot ef, d.dot gf / gf.dot gf, d.dot hf / hf.dot hf⟩ : F3)
   let loops := f.loops.map fun l => ((l.flatMap (·.trail.dropLast)).map back)
   let passed := f.passed.map back
   let ways : List F3 := [-1, 0, 1].flatMap fun x => [-1, 0, 1].flatMap fun y => [-1, 0, 1].filterMap fun z =>
@@ -662,14 +661,13 @@ private def spheroid (f : Face) (o a : P3) (r2 : Surd) (half : P3) : W Nat := do
     let clear := passed.foldl (fun k p => min k (F3.len (p - eye))) 2
     -- Seen from the point, a face that it is off has an outer loop.
     if clear < 0.02 || !loops.any fun l => (areaF (l.map (projected m)) < 0) == f.out then none else some (m, clear)
-  let first :: rest := choices | refuse .unsupported "a spheroid's face with no point clear of it to project it from" [.surf f.surf]
+  let first :: rest := choices
+    | refuse .unsupported s!"{if f.surf matches .egg .. then "an ellipsoid" else "a spheroid"}'s face with no point clear of it to project it from" [.surf f.surf]
   let (m, _) := rest.foldl (fun x y => if y.2 > x.2 then y else x) first
   let flat := passed.map (projected m)
   let spans := fun (l : Array Float) => let (x, y) := spanned l; if x < 0 && 0 < y then [x, 0, y] else [x, y]
   let (us, vs) := (spans (flat.map (·.1)), spans (flat.map (·.2)))
   let ends := fun (l : List Rat) => blossoms (l.take 1 ++ l ++ l.drop (l.length - 1))
-  let root ← lengthIv r2
-  let axes : List (V3 Iv) := [(unit e).smul root, (unit g).smul root, ivs half]
   let net ← (ends us).mapM fun (u, uu) => (ends vs).mapM fun (v, vv) => do
     let k := 1 + uu + vv
     let of := fun (x : Rat × Rat × Rat → Rat) =>
@@ -678,16 +676,23 @@ private def spheroid (f : Face) (o a : P3) (r2 : Surd) (half : P3) : W Nat := do
     return ((← put ("CARTESIAN_POINT(''," ++ (← triple at_) ++ ")"), k) : Nat × Rat)
   biquadratic (net.map (·.map (·.1))) (net.map (·.map (·.2))) us vs
 
-/-- The surface of the face `f` on a quadric of revolution that reaches its axis, where it does, and whether it is written facing
-inward. The other quadrics are written by `surface`. -/
+/-- The surface of the face `f` on an ellipsoid that is cut, or on a quadric of revolution that reaches its axis, where it does, and
+whether it is written facing inward. The other quadrics are written by `surface`. -/
 private def rounded? (f : Face) : W (Option (Nat × Bool)) := do
+  if let .egg c u v w := f.surf then
+    if f.loops.isEmpty then return none
+    return some (← spheroid f c (P3.float u, P3.float v, P3.float w) [ivs u, ivs v, ivs w], ((u.cross v).dot w).sign > 0)
   let .quad c a p q s := f.surf | return none
   if s.isZero then return some (← bowl f c a p q, q.sign > 0)
   let m := p - q * q / (4 * s)
   let o := c - a.smul (q / (2 * s))
   if s.sign < 0 then
     let half := a.smul (← rootOf "a spheroid's length" (-(m / s)))
-    if !f.loops.isEmpty then return some (← spheroid f o a m half, true)
+    if !f.loops.isEmpty then
+      let root ← lengthIv m
+      let (e, g) := let e := across a; (e, a.cross e)
+      let long := fun (d : P3) => (F3.unit (P3.float d)).smul (Surd.float m).sqrt
+      return some (← spheroid f o (long e, long g, P3.float half) [(unit e).smul root, (unit g).smul root, ivs half], true)
     let .circle _ _ u w _ ← Curve.mkCircle o a m | throw "no circle"
     return some (← surface none #[] (.egg o u w half))
   if !m.isZero then return none
@@ -749,9 +754,15 @@ queried point, and a tube with one of its ends at the plane's center. -/
 def partsNear (f : Face) : Res (List (List (List Coedge))) := do
   if f.loops.length ≤ 1 then return [f.loops]
   let trails := f.loops.map fun l => l.flatMap (·.trail.dropLast)
-  let mid := fun (l : List Coedge) => match l with
-    | c :: _ => let t := c.trail.dropLast; t.getD (t.length / 2) ⟨0, 0, 0⟩
-    | [] => ⟨0, 0, 0⟩
+  -- A loop is placed by one of its points, well away from the others, which it may touch.
+  let mid := fun (i : Nat) => match f.loops[i]? with
+    | some (c :: _) =>
+      let t := c.trail.dropLast.toArray
+      let others := (trails.eraseIdx i).flatten
+      let clear := fun (p : F3) => others.foldl (fun m q => min m (F3.len (q - p))) 1e300
+      let places := (List.range 6).map fun k => let p := t.getD ((k + 3) % 6 * t.size / 6) ⟨0, 0, 0⟩; (p, clear p)
+      (places.foldl (fun x y => if y.2 > 2 * x.2 then y else x) (places.headD (⟨0, 0, 0⟩, 0))).1
+    | _ => ⟨0, 0, 0⟩
   let turned := fun (x : Float) => if f.out then x else -x
   -- Whether a point is to the left of a loop.
   let left : Option (List F3 → F3 → Bool) := match f.surf with
@@ -812,7 +823,7 @@ def partsNear (f : Face) : Res (List (List (List Coedge))) := do
   match left with
   | none => return [f.loops]
   | some left =>
-    let keys := f.loops.zipIdx.map fun (l, i) => (trails.zipIdx.map fun (t, k) => i = k || left t (mid l), l)
+    let keys := f.loops.zipIdx.map fun (l, i) => (trails.zipIdx.map fun (t, k) => i = k || left t (mid i), l)
     return keys.foldl (init := ([] : List (List Bool × List (List Coedge)))) (fun acc (k, l) =>
       if acc.any (·.1 = k) then acc.map fun (k', ls) => if k' = k then (k', ls ++ [l]) else (k', ls) else acc ++ [(k, [l])])
       |>.map (·.2)
@@ -1227,34 +1238,98 @@ private structure Patch where
   source : Face
   written : Option (W (Nat × Bool)) := none
 
-/-- The connected regions of the faces, each with the seams it needs, and the boundary with those seams for edges and the edges
-they end on cut there. This is for writing alone. -/
+/-- The places on the whole circles and ellipses round the part `f` of a face where another edge of `f` touches them, each with the
+number of its edge. The face is not divided there, and the boundary has no vertex on the rim, but a reader asks for one, and for
+both rims in one loop, each of two edges: to it two that go round the surface and meet otherwise cross.
+
+On a plane neither goes round, and there are no such places. The centre of a horn torus, where it has no normal, is none
+(`hornSeam`), nor is the vertex of a closed edge that has one. A reader takes these as they are. On an ellipsoid, as `spheroid`
+writes it, it takes neither form for certain, and we refuse. -/
+private def rimTouches (b : Brep) (f : Face) : Res (List (Nat × Curve.At)) := do
+  if f.surf matches .plane .. then return []
+  let all := f.loops.flatten
+  let boxOf := fun (c : Coedge) => match c.edge.curve, c.ends with
+    | .line .., some (p, q) => some ((Box.point p).join (Box.point q))
+    | g, _ => g.box?
+  let apart := fun (c d : Coedge) => match boxOf c, boxOf d with
+    | some x, some y => (x.meet y).isNone
+    | _, _ => false
+  let l ← (all.filter (·.edge.ends.isNone)).mapM fun c => do
+    let some k := c.number b | throw "a missing edge"
+    let closed := fun (d : Coedge) => d.edge.ends.any fun (x, y) => x == y
+    let l ← (all.filter fun d => d.number b != some k && !closed d && !apart c d).mapM fun d => do
+      let holds := fun (p : P3) => d.edge.corners.contains p || match d.edge.curve.at? p with
+        | some y => d.edge.ends.isNone || !(Brep.inside d.edge [y]).isEmpty
+        | none => false
+      -- One surface through the other edge that does not hold this one tells every place where the two may touch. Two circles of
+      -- one plane and one torus are told by a sphere.
+      let flat := d.edge.curve.frame?.map fun (o, u, w) => let n := u.cross w; Surf.plane n (n.dot o)
+      let round := match d.edge.curve with | .circle o _ _ _ r2 => some (Surf.sphere o r2) | _ => none
+      let found := (flat.toList ++ round.toList ++ d.edge.uses.filterMap (b.surfs[·.surf]?)).map (c.edge.curve.meets ·)
+      match found.findSome? fun | .ok (some l) => some l | _ => none with
+      | some l => (l.filter fun x => let p := c.edge.curve.point x; holds p && !(f.surf.grad p).isZero).filterM fun x => do
+        -- Which of two edges that bend alike goes on inside the other is not told.
+        let some y := d.edge.curve.at? (c.edge.curve.point x) | return true
+        let alike := ((c.edge.curve.way x).cross (d.edge.curve.way y)).isZero &&
+          match c.edge.curve.bend x, d.edge.curve.bend y with | some u, some v => ((u - v).cross (c.edge.curve.way x)).isZero | _, _ => false
+        if alike then
+          refuse .unsupported "two edges round a face that touch and bend alike" [.surf f.surf, .point (c.edge.curve.point x)]
+        return true
+      | none => refuse .unsupported "whether two edges round a face touch is not told" [.surf f.surf]
+    return l.flatten.eraseDups.map (k, ·)
+  let egg := match f.surf with | .egg .. => true | .quad _ _ _ _ s => s.sign < 0 | _ => false
+  if let (true, some (k, x)) := (egg, l.flatten.head?) then
+    refuse .unsupported "two rims of a face on an ellipsoid that touch" ([.surf f.surf] ++ (b.edges[k]?.map fun e => .point (e.curve.point x)).toList)
+  return l.flatten
+
+/-- The sphere of the part `f` of a face, of which `touches` are the places where two rims touch, with its poles on the axis of one
+of these rims, so that this rim goes round. Its seam is opposite to the place. Both poles are clear of the edges. -/
+private def roundTouch? (b : Brep) (f : Face) (touches : List (Nat × Curve.At)) : Res (Option (W (Nat × Bool))) := do
+  let .sphere c r2 := f.surf | return none
+  if touches.isEmpty then return none
+  let trail := f.loops.flatten.flatMap Coedge.trail
+  let found := touches.findSome? fun (i, x) => do
+    let g := (← b.edges[i]?).curve
+    let (o, u, w) ← g.frame?
+    let axis := u.cross w
+    let pole := (F3.unit (P3.float axis)).smul (Surd.float r2).sqrt
+    guard <| trail.all fun p => [pole, pole.smul (-1)].all fun q => F3.len (p - P3.float c - q) > 0.02 * F3.len pole
+    return (axis, o - g.point x)
+  let some (z, x) := found | refuse .unsupported "a face of a sphere with two rims that touch, and an edge at the pole of each" [.surf f.surf]
+  return some do
+    return (← put ("SPHERICAL_SURFACE(''," ++ ref (← frame c z x) ++ "," ++ (← real (← lengthIv r2)) ++ ")"), false)
+
+/-- The connected regions of the faces, each with the seams it needs, and the boundary with those seams for edges, and with the
+edges cut where a seam ends on them or where two rims of a face touch. This is for writing alone. -/
 private def patches (b : Brep) : Res (Brep × List (Face × List Patch)) := do
   let faces ← b.faces
   let grouped ← faces.mapM fun f => do
     let groups ← if f.loops.isEmpty then pure [[]] else partsOf f
     return (f, ← groups.mapM fun loops => do
       let part := { f with loops }
-      return (part, ← seamed? b part))
-  let found := grouped.flatMap fun (_, l) => l.filterMap (·.2)
-  if found.isEmpty then return (b, grouped.map fun (f, l) => (f, l.map fun (p, _) => { face := p, source := p }))
-  let cuts := found.flatMap (·.cuts)
+      return (part, ← rimTouches b part, ← seamed? b part))
+  let found := grouped.flatMap fun (_, l) => l.filterMap (·.2.2)
+  let touched := grouped.flatMap fun (_, l) => l.flatMap (·.2.1)
+  let cuts := (found.flatMap (·.cuts) ++ touched).eraseDups
+  if cuts.isEmpty && found.isEmpty then return (b, grouped.map fun (f, l) => (f, l.map fun (p, _) => { face := p, source := p }))
   let pieces := b.edges.zipIdx.map fun (e, i) =>
     match e.ends, cuts.filterMap fun (j, x) => if i = j then some x else none with
-    -- A closed edge that is cut once is one edge still, from that place all the way round.
-    | none, [x] => [{ e with ends := some (x, x) }]
+    -- A closed edge on which one seam ends is one edge still, from that place all the way round.
+    | none, [x] => if touched.contains (i, x) then Brep.cutAt e [x] else [{ e with ends := some (x, x) }]
     | _, l => Brep.cutAt e l
   let replace := fun (c : Coedge) => match (c.number b).bind (pieces[·]?) with
     | some l => let l := l.map fun e => (⟨e, c.fwd⟩ : Coedge); if c.fwd then l else l.reverse
     | none => [c]
   let done ← grouped.mapM fun (f, l) => do
-    return (f, ← l.mapM fun (part, s) => do
-      let some s := s | return ({ face := { part with loops := part.loops.map (·.flatMap replace) }, source := part } : Patch)
-      let all := part.loops.flatten.flatMap replace ++ s.seams.flatMap fun e => [⟨e, true⟩, ⟨e, false⟩]
+    return (f, ← l.mapM fun (part, touches, s) => do
+      if touches.isEmpty && s.isNone then
+        return ({ face := { part with loops := part.loops.map (·.flatMap replace) }, source := part } : Patch)
+      let seams := (s.map (·.seams)).getD []
+      let all := part.loops.flatten.flatMap replace ++ seams.flatMap fun e => [⟨e, true⟩, ⟨e, false⟩]
       let loops ← loopsOf (fun p d => do
         let (n, a) ← f.surf.seenFrom p d
         return (if f.out then n else -n, a)) all.length all
-      return ⟨{ part with loops }, part, some s.written⟩)
+      return ⟨{ part with loops }, part, (s.map (·.written)).or (← roundTouch? b part touches)⟩)
   return ({ b with edges := pieces.flatten ++ found.flatMap (·.seams) }, done)
 
 structure Made where
