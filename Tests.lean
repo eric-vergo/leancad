@@ -4395,6 +4395,14 @@ def exactBesideHuge : List (String × Solid × Val) :=
    ("a post with a cone on it", inside (post ∪ frustum (vec 0 0 2) (vec 0 0 3) 1 0), pi (7 / 3)),
    ("a post with a ball in its end", inside (post \ ball (vec 0 0 2) 1), pi (4 / 3))]
 
+/-- Two parts side by side whose boxes touch along an edge alone, while the parts themselves are apart. The place where they could
+meet is as thin as one beside a huge part, and yet they are measured. -/
+def sideBySide : List (String × Solid × Val) :=
+  let pi := fun (x : Rat) => Val.ofSurd (Surd.ofRat x) * Val.pi
+  let wide := frustum (vec (-2) 2 (-2)) (vec (-2) 2 3) 2 3
+  let slim := frustum (vec 2 (-2) (-1)) (vec 2 (-2) 3) 1 0
+  [("two cones, their boxes touching", wide ∪ slim, pi 33), ("the one less the other", wide \ slim, pi (95 / 3))]
+
 /-- A solid whose crossing the tracer does not follow is refused, with what crosses. -/
 def strayArcs : List (String × Solid) :=
   let half := fun (x y : Rat) => halfSpace (vec (Surd.ofRat x) (Surd.ofRat y) 0) 0
@@ -4878,7 +4886,7 @@ def main (args : List String) : IO UInt32 := do
   let small := besideHuge.map fun (name, s, volume) => (name, Task.spawn fun _ => match s.report with
     | .ok r => let v := r.volume.enclose; if volume - 1 / 100 < v.lo && v.hi < volume + 1 / 100 then none else some s!"a volume of {r.volume}"
     | .error _ => none)
-  let exactly := exactBesideHuge.map fun (name, s, volume) => (name, Task.spawn fun _ => match s.report with
+  let exactly := (exactBesideHuge ++ sideBySide).map fun (name, s, volume) => (name, Task.spawn fun _ => match s.report with
     | .ok r => if (r.volume - volume).isZero then none else some s!"a volume of {r.volume}"
     | .error e => some s!"refused: {e}")
   let stray := strayArcs.map fun (name, s) => (name, Task.spawn fun _ =>
@@ -4887,7 +4895,7 @@ def main (args : List String) : IO UInt32 := do
     if let some why := wrong.get then
       failed := failed + 1
       say s!"FAILED {name}: {why}"
-  say s!"{small.length + exactly.length} small solids beside a huge block, {stray.length} crossing not followed{← took}"
+  say s!"{small.length + exactly.length} small solids beside a huge block or side by side, {stray.length} crossing not followed{← took}"
   say s!"{tips.length} solids of cones with one apex{← took}"
   let orders := orderChecks.flatMap fun (name, l, volume, area, count) => l.zipIdx.map fun (s, i) =>
     (s!"{name}, order {i + 1}", Task.spawn fun _ => orderWrong s volume area count)
