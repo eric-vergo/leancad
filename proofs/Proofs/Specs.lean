@@ -188,7 +188,11 @@ def Simple (start : Solid.P2) (legs : List Solid.Leg) : Prop :=
 
 /-- An outline is a simple closed curve: its last leg stops at the point where the first starts, two legs that follow
 each other share only the corner between them, and two others share no point. Points are compared, and not the numbers
-they are written with. -/
+they are written with.
+
+What one leg does alone is not asked: an outline of one point satisfies this, and so do two whole circles that touch at
+the start. The kernel refuses both, and any leg that is not a curve of its kind (`Solid.Leg.unfit`) or that ends where
+it starts among others (`Solid.Leg.notSimple`). -/
 def SimplyClosed (start : Solid.P2) (legs : List Solid.Leg) : Prop :=
   legs.getLast?.map (fun l => pt2 l.stop) = some (pt2 start) ∧
   ∀ i j : ℕ, i < j → ∀ P ∈ (pieces start legs)[i]?, ∀ Q ∈ (pieces start legs)[j]?, ∀ z ∈ P ∩ Q,
