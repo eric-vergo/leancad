@@ -277,7 +277,10 @@ def peakChecks : List (String × (Unit → Bool)) :=
   let hair : Swing := ⟨.over (1 + (Surd.sqrtRat 2 - Surd.ofRat cut)), 0, 0, 1, -1, 1⟩
   let others : List (String × (Unit → Bool)) := [
    ("a peak as wide as 100 halvings is reached, and one half as wide is not", fun _ =>
-     (nearly 200).reaches 100 && !(nearly 201).reaches 100),
+     let reached := fun (x : Swing) => match x.weight with
+       | .over k => Integral.reaches 100 (Swing.least k 100 (-x.lo))
+       | _ => false
+     reached (nearly 200) && !reached (nearly 201)),
    ("the integral for a k that is irrational and a hair above 1 is above 2^200 and in its enclosure", fun _ =>
      let v := hair.enclose Iv.bits
      0 ≤ v.lo && (2 ^ 200 : Nat) ≤ v.hi),
