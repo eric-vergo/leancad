@@ -156,6 +156,12 @@ theorem wide_spec {x : Surd} (h : x.Fit) : wide x = true ↔ 1 < x.val := by
 /-- `v.Told n` holds when `n` bits are enough for the integrals of `v`. -/
 def Told (v : Val) (n : ℕ) : Prop := ∀ t ∈ v.terms, ∀ x ∈ t.1.swings, x.Told n
 
+/-- A measure lies in its enclosure, at any number of bits. -/
+def EncloseToSpec : Prop := ∀ (a : Val) (n : ℕ), a.Fit → (a.encloseTo n).Holds a.val
+
+/-- The enclosure used to decide signs contains the value. -/
+def EncloseSpec : Prop := ∀ a : Val, a.Fit → a.enclose.Holds a.val
+
 /-- A measure lies in its enclosure, at any number of bits that is enough to evaluate its integrals. -/
 theorem encloseTo_spec (n : ℕ) {a : Val} (h : a.Fit) (told : a.Told n) : (a.encloseTo n).Holds a.val := by
   have ht : (if n = Iv.bits then Iv.pi else Iv.piTo n).Holds Real.pi := by split; exacts [Iv.pi_spec, Iv.piTo_spec n]

@@ -245,6 +245,9 @@ theorem part_spec (h : x.Fit) (told : x.Told n) (back : Bool) {lo hi : Surd} {v�
         have q : 0 < (k.val - 1) + (k.val + 1) * t ^ 2 := by nlinarith
         simp only [facing, Weight.val, ite_true, d, e]; simp only [polyVal, List.foldr]; field_simp; ring
 
+/-- An integral lies in its enclosure, at any number of bits. -/
+def EncloseSpec : Prop := ∀ (x : Swing) (n : ℕ), x.Fit → (x.enclose n).Holds x.val
+
 /-- An integral lies in its enclosure, provided that the bits are enough to distinguish it from a divergent one. -/
 theorem enclose_spec (h : x.Fit) (told : x.Told n) : (x.enclose n).Holds x.val := by
   obtain ⟨-, -, -, hlo, hhi⟩ := h.eqs

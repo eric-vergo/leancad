@@ -21,6 +21,10 @@ sign, measure, enclosure, exact arithmetic
 
 namespace LeanKernel.Val
 
+/-- Where `Val.sign?` gives a sign for a well-formed measure, it is the sign of its value, however near 1 the `k` of an
+integral's weight `1 / (cos θ + k)` is. -/
+def SignSpec : Prop := ∀ (a : Val) (s : ℤ), a.Fit → a.sign? = some s → (SignType.sign a.val : ℤ) = s
+
 /-- Where `Val.sign?` gives a sign for a well-formed measure, it is the sign of its value. -/
 theorem sign?_spec {a : Val} (h : a.Fit) (told : ∀ k ∈ [1, 3, 9], a.Told (k * Iv.bits)) {s : ℤ}
     (e : a.sign? = some s) : (SignType.sign a.val : ℤ) = s := by
