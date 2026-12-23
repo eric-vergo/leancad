@@ -727,6 +727,37 @@ so can one that `boxed` computes from an approximate boundary. The other way rou
 part can put a right volume outside the bounds, or give a volume below zero, and the report is then refused. The
 report's mark stays as it is.
 
+### Tight bounds on a volume
+
+`s.volumeWithin ask` gives two numbers for the volume of `s`, from the recipe alone and as close together as `ask` says, or the
+reason why there are none.
+
+```lean
+import LeanKernel
+open LeanKernel Solid
+
+#eval (ball (vec 0 0 0) 1).volumeWithin.toOption.map (·.told)   -- "4.18879 ± 0.00003"
+#eval (ball (vec 0 0 0) 1).volumeWithin { share := 0, width := 1 / 100 } |>.toOption.map (·.told)   -- "4.192 ± 0.006"
+```
+
+* `ask.share` is how far apart the bounds may be as a share of the lower one, `ask.width` how far apart in all; either is enough.
+  `ask.cells` limits the work and `ask.numbers` the memory. The bounds found when these are used up are given all the same, and
+  `reached` says whether they are as close together as was asked.
+* `volumeWithinUntil` asks an action before each step whether to stop, for a limit in time. `Tight.Search` is the search
+  itself, one step at a time.
+* `told` writes the bounds as `12.5664 ± 0.0005`. What it writes covers both bounds, rounding included.
+
+The search first shows that the solid has no point outside its box made a sixteenth larger on each side (`Solid.heldBy`), and gives
+no bounds where it does not succeed, as for a ball given a box of half its size. So bounds never rest on a box given by hand.
+It gives none either for a recipe without a box, or with a part that is not a solid (`Solid.no`). A recipe is taken as it stands,
+also where an operation was approximate.
+
+**That the volume lies between the two numbers is not proved yet**, and neither is that `heldBy` is right. Both rest on
+`Tests/Tight.lean`: on solids of known volume, among them every bench case, and on comparisons of the single steps with exact values.
+The bounds of `volumeBetween` are wider, and proved.
+
+### What the tests compare
+
 `Tests.lean` checks so the volume of every bench case, of the solids worked out by hand, of a list of further solids,
 and of both parts of each random pair, their union, their intersection and their difference. Where a recipe gives no
 box, it computes the bounds over the box of the boundary that the kernel found, and such bounds are not proved. Some of
@@ -1010,4 +1041,7 @@ The kernel refuses:
 * No bounds on the volume (`volumeBetween`) of a recipe with a part that is refused, or whose surface is not proper or
   has a number that is not well formed (`Solid.no`), and no picture (`picture`) of it, with the same reason; and no
   picture of a recipe without end.
+* No tight bounds on the volume (`volumeWithin`) of a solid that is not shown to end inside its box made a sixteenth larger, as
+  `undecided`, or that is found to go on outside it, as `contradicted`. For a torus, and for the surfaces of chamfers and fillets
+  along an ellipse, the bounds are wide, a ring's up to half its volume apart.
 
