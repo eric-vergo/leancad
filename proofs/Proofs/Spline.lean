@@ -1,29 +1,31 @@
-import Proofs.LoftSmooth
+import Proofs.LoftHeld
 import Mathlib.Analysis.Calculus.ContDiff.Deriv
 import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.Calculus.IteratedDeriv.Lemmas
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
 /-!
-# Natural cubic splines
+# Cubic splines with given ends
 
-In this file we prove that through any points at two or more heights there is exactly one natural cubic spline.
+In this file we prove that through any points at two or more heights there is exactly one cubic spline whose first or second
+derivative is zero at each end, as is chosen for each. Those with zero second derivatives are the natural ones. A path that is
+held at an end for some height is such a spline from there on, so there is exactly one of these too.
 
 Cubics on the layers that agree at each height in between up to the second derivative differ there by a multiple of the cube of
 the distance from it. So they are one function: the first cubic with such cubes added, each from its height on (`glue`). The
-second derivatives at the heights solve linear equations, each with a middle number larger than the two beside it together. So
+second derivatives at the heights solve linear equations, each with one number that outweighs the others together. So
 only zeros solve the equations with zeros on the right, which gives uniqueness, and with it that there is a solution.
 
 ## Main statements
 
-* `LeanKernel.NaturalSpline.of_cubics`: cubics that agree up to the second derivative are a natural spline.
-* `LeanKernel.NaturalSpline.sum`: sums of points with natural splines as weights.
-* `LeanKernel.NaturalSpline.eqOn`: there is no more than one.
-* `LeanKernel.Spec.oneSpline_holds`: there is exactly one.
+* `LeanKernel.EndSpline.of_cubics`: cubics that agree up to the second derivative are a spline.
+* `LeanKernel.EndSpline.sum`: sums of points with splines as weights.
+* `LeanKernel.EndSpline.eqOn`, `LeanKernel.HeldSpline.eqOn`: there is no more than one.
+* `LeanKernel.Spec.oneSpline_holds`, `LeanKernel.Spec.oneHeld_holds`: there is exactly one.
 
 ## Tags
 
-natural cubic spline, uniqueness, tridiagonal
+cubic spline, uniqueness, tridiagonal
 -/
 
 open Set Finset
@@ -56,16 +58,18 @@ theorem exists_layer {n : ℕ} {z : ℕ → ℝ} (two : 2 ≤ n) {x : ℝ} (hx :
     rw [show Nat.find ex - 1 + 1 = Nat.find ex by omega] at this
     exact (not_le.1 this).le
 
-namespace NaturalSpline
+namespace EndSpline
 
 /-! ### By derivatives -/
 
-theorem of_derivs {n : ℕ} {z : ℕ → ℝ} {p : ℕ → E} {g g₁ g₂ : ℝ → E} (lt : z 0 < z (n - 1)) (through : ∀ i < n, g (z i) = p i)
+theorem of_derivs {lo hi : Bool} {n : ℕ} {z : ℕ → ℝ} {p : ℕ → E} {g g₁ g₂ : ℝ → E} (lt : z 0 < z (n - 1))
+    (through : ∀ i < n, g (z i) = p i)
     (cubic : ∀ k, k + 1 < n → ∃ a b c d : E, ∀ x ∈ Icc (z k) (z (k + 1)), g x = a + x • b + x ^ 2 • c + x ^ 3 • d)
     (d₁ : ∀ x ∈ Icc (z 0) (z (n - 1)), HasDerivWithinAt g (g₁ x) (Icc (z 0) (z (n - 1))) x)
     (d₂ : ∀ x ∈ Icc (z 0) (z (n - 1)), HasDerivWithinAt g₁ (g₂ x) (Icc (z 0) (z (n - 1))) x)
-    (cont : ContinuousOn g₂ (Icc (z 0) (z (n - 1)))) (low : g₂ (z 0) = 0) (high : g₂ (z (n - 1)) = 0) :
-      NaturalSpline n z p g := by
+    (cont : ContinuousOn g₂ (Icc (z 0) (z (n - 1)))) (low : (if lo then g₁ else g₂) (z 0) = 0)
+    (high : (if hi then g₁ else g₂) (z (n - 1)) = 0) :
+      EndSpline n z p lo hi g := by
   have hs := uniqueDiffOn_Icc lt
   have e₁ : EqOn (derivWithin g (Icc (z 0) (z (n - 1)))) g₁ (Icc (z 0) (z (n - 1))) := fun x hx => (d₁ x hx).derivWithin (hs x hx)
   have e₃ : EqOn (derivWithin g₁ (Icc (z 0) (z (n - 1)))) g₂ (Icc (z 0) (z (n - 1))) :=
@@ -77,16 +81,22 @@ theorem of_derivs {n : ℕ} {z : ℕ → ℝ} {p : ℕ → E} {g g₁ g₂ : ℝ
   · rw [show (2 : WithTop ℕ∞) = 1 + 1 from one_add_one_eq_two.symm, contDiffOn_succ_iff_derivWithin hs]
     refine ⟨fun x hx => (d₁ x hx).differentiableWithinAt, by simp, ContDiffOn.congr ?_ e₁⟩
     exact (contDiffOn_one_iff_derivWithin hs).2 ⟨fun x hx => (d₂ x hx).differentiableWithinAt, cont.congr e₃⟩
-  · rw [e₂ (left_mem_Icc.2 lt.le), low]
-  · rw [e₂ (right_mem_Icc.2 lt.le), high]
+  · cases lo with
+    | false => exact (e₂ (left_mem_Icc.2 lt.le)).trans low
+    | true => exact (congrFun iteratedDerivWithin_one _).trans ((e₁ (left_mem_Icc.2 lt.le)).trans low)
+  · cases hi with
+    | false => exact (e₂ (right_mem_Icc.2 lt.le)).trans high
+    | true => exact (congrFun iteratedDerivWithin_one _).trans ((e₁ (right_mem_Icc.2 lt.le)).trans high)
 
-theorem derivs {n : ℕ} {z : ℕ → ℝ} {p : ℕ → E} {g : ℝ → E} (h : NaturalSpline n z p g) (lt : z 0 < z (n - 1)) :
+theorem derivs {lo hi : Bool} {n : ℕ} {z : ℕ → ℝ} {p : ℕ → E} {g : ℝ → E} (h : EndSpline n z p lo hi g) (lt : z 0 < z (n - 1)) :
     ∃ g₁ g₂ : ℝ → E, (∀ x ∈ Icc (z 0) (z (n - 1)), HasDerivWithinAt g (g₁ x) (Icc (z 0) (z (n - 1))) x) ∧
       (∀ x ∈ Icc (z 0) (z (n - 1)), HasDerivWithinAt g₁ (g₂ x) (Icc (z 0) (z (n - 1))) x) ∧
-        ContinuousOn g₂ (Icc (z 0) (z (n - 1))) ∧ g₂ (z 0) = 0 ∧ g₂ (z (n - 1)) = 0 := by
+        ContinuousOn g₂ (Icc (z 0) (z (n - 1))) ∧ (if lo then g₁ else g₂) (z 0) = 0 ∧
+          (if hi then g₁ else g₂) (z (n - 1)) = 0 := by
   have hs := uniqueDiffOn_Icc lt
   refine ⟨iteratedDerivWithin 1 g (Icc (z 0) (z (n - 1))), iteratedDerivWithin 2 g (Icc (z 0) (z (n - 1))), fun x hx => ?_,
-    fun x hx => ?_, h.smooth.continuousOn_iteratedDerivWithin le_rfl hs, h.low, h.high⟩
+    fun x hx => ?_, h.smooth.continuousOn_iteratedDerivWithin le_rfl hs,
+      by have := h.low; cases lo <;> exact this, by have := h.high; cases hi <;> exact this⟩
   · rw [iteratedDerivWithin_one]
     exact (h.smooth.differentiableOn (by norm_num) x hx).hasDerivWithinAt
   · rw [show iteratedDerivWithin 2 g (Icc (z 0) (z (n - 1))) = derivWithin (iteratedDerivWithin 1 g (Icc (z 0) (z (n - 1))))
@@ -94,17 +104,18 @@ theorem derivs {n : ℕ} {z : ℕ → ℝ} {p : ℕ → E} {g : ℝ → E} (h : 
     exact (h.smooth.differentiableOn_iteratedDerivWithin (m := 1) (by norm_num) hs x hx).hasDerivWithinAt
 
 /-- Points with natural splines as their weights, the `i`th of them one at the height `i` and zero at the others. -/
-theorem sum {n : ℕ} {z : ℕ → ℝ} {w : ℕ → ℝ → ℝ} (lt : z 0 < z (n - 1))
-    (h : ∀ i < n, NaturalSpline n z (fun k => if i = k then (1 : ℝ) else 0) (w i)) (p : ℕ → E) :
-    NaturalSpline n z p fun x => ∑ i ∈ range n, w i x • p i := by
+theorem sum {lo hi : Bool} {n : ℕ} {z : ℕ → ℝ} {w : ℕ → ℝ → ℝ} (lt : z 0 < z (n - 1))
+    (h : ∀ i < n, EndSpline n z (fun k => if i = k then (1 : ℝ) else 0) lo hi (w i)) (p : ℕ → E) :
+    EndSpline n z p lo hi fun x => ∑ i ∈ range n, w i x • p i := by
   have h' : ∀ i, ∃ g₁ g₂ : ℝ → ℝ, i < n → (∀ x ∈ Icc (z 0) (z (n - 1)), HasDerivWithinAt (w i) (g₁ x) (Icc (z 0) (z (n - 1))) x) ∧
       (∀ x ∈ Icc (z 0) (z (n - 1)), HasDerivWithinAt g₁ (g₂ x) (Icc (z 0) (z (n - 1))) x) ∧
-        ContinuousOn g₂ (Icc (z 0) (z (n - 1))) ∧ g₂ (z 0) = 0 ∧ g₂ (z (n - 1)) = 0 := fun i => by
+        ContinuousOn g₂ (Icc (z 0) (z (n - 1))) ∧ (if lo then g₁ else g₂) (z 0) = 0 ∧
+          (if hi then g₁ else g₂) (z (n - 1)) = 0 := fun i => by
     by_cases hi : i < n
     · obtain ⟨g₁, g₂, k⟩ := (h i hi).derivs lt; exact ⟨g₁, g₂, fun _ => k⟩
     · exact ⟨0, 0, fun k => absurd k hi⟩
   choose g₁ g₂ k using h'
-  have k := fun i (hi : i ∈ range n) => k i (Finset.mem_range.1 hi)
+  have k := fun i (im : i ∈ range n) => k i (Finset.mem_range.1 im)
   refine of_derivs (g₁ := fun x => ∑ i ∈ range n, g₁ i x • p i) (g₂ := fun x => ∑ i ∈ range n, g₂ i x • p i) lt (fun j hj => ?_)
     (fun j hj => ?_) (fun x hx => ?_) (fun x hx => ?_) ?_ ?_ ?_
   · rw [Finset.sum_eq_single j]
@@ -125,8 +136,10 @@ theorem sum {n : ℕ} {z : ℕ → ℝ} {w : ℕ → ℝ → ℝ} (lt : z 0 < z 
   · exact HasDerivWithinAt.fun_sum fun i hi => ((k i hi).1 x hx).smul_const (p i)
   · exact HasDerivWithinAt.fun_sum fun i hi => ((k i hi).2.1 x hx).smul_const (p i)
   · exact continuousOn_finsetSum _ fun i hi => (k i hi).2.2.1.smul continuousOn_const
-  · exact Finset.sum_eq_zero fun i hi => by rw [(k i hi).2.2.2.1, zero_smul]
-  · exact Finset.sum_eq_zero fun i hi => by rw [(k i hi).2.2.2.2, zero_smul]
+  · have : ∀ i ∈ range n, (if lo then g₁ i else g₂ i) (z 0) = 0 := fun i hi => (k i hi).2.2.2.1
+    cases lo <;> exact Finset.sum_eq_zero fun i hi => (congrArg (· • p i) (this i hi)).trans (zero_smul _ _)
+  · have : ∀ i ∈ range n, (if hi then g₁ i else g₂ i) (z (n - 1)) = 0 := fun i hi => (k i hi).2.2.2.2
+    cases hi <;> exact Finset.sum_eq_zero fun i hi => (congrArg (· • p i) (this i hi)).trans (zero_smul _ _)
 
 /-! ### Cubics that agree -/
 
@@ -208,7 +221,18 @@ theorem glue₂_on {k : ℕ} (hk : k + 1 < n) {x : ℝ} (hx : x ∈ Icc (z k) (z
     linear_combination -this
   · rw [max_eq_right (sub_nonpos.2 (hx.2.trans (rising_mono rise (by omega) (by omega))))]; ring
 
-include j₀ j₁
+include j₁
+
+theorem glue₁_on {k : ℕ} (hk : k + 1 < n) {x : ℝ} (hx : x ∈ Icc (z k) (z (k + 1))) :
+    glue₁ n z β γ δ x = cub₁ (β k) (γ k) (δ k) (x - z k) := by
+  refine sum_steps (m := n - 2) (by omega) (fun k => cub₁ (β k) (γ k) (δ k) (x - z k)) _ (fun i hi => ?_) fun i hi ki => ?_
+  · rw [max_eq_left (sub_nonneg.2 ((rising_mono rise hi (by omega)).trans hx.1))]
+    have h₁ := j₁ i (by omega); have h₂ := j₂ i (by omega)
+    simp only [cub₂, cub₁] at h₁ h₂ ⊢
+    linear_combination -h₁ - (x - z (i + 1)) * h₂
+  · rw [max_eq_right (sub_nonpos.2 (hx.2.trans (rising_mono rise (by omega) (by omega))))]; ring
+
+include j₀
 
 theorem glue_on {k : ℕ} (hk : k + 1 < n) {x : ℝ} (hx : x ∈ Icc (z k) (z (k + 1))) :
     glue n z α β γ δ x = cub (α k) (β k) (γ k) (δ k) (x - z k) := by
@@ -219,12 +243,14 @@ theorem glue_on {k : ℕ} (hk : k + 1 < n) {x : ℝ} (hx : x ∈ Icc (z k) (z (k
     linear_combination -h₀ - (x - z (i + 1)) * h₁ - (x - z (i + 1)) ^ 2 / 2 * h₂
   · rw [max_eq_right (sub_nonpos.2 (hx.2.trans (rising_mono rise (by omega) (by omega))))]; ring
 
-/-- Cubics on the layers that agree at each height in between, with their first and second derivatives, and whose second
-derivative is zero at both ends, are one natural spline. -/
-theorem of_cubics (two : 2 ≤ n) (low : γ 0 = 0) (high : cub₂ (γ (n - 2)) (δ (n - 2)) (z (n - 1) - z (n - 2)) = 0) {y : ℕ → ℝ}
+/-- Cubics on the layers that agree at each height in between, with their first and second derivatives, and whose first or
+second derivative is zero at each end, are one spline. -/
+theorem of_cubics {lo hi : Bool} (two : 2 ≤ n) (low : (if lo then β 0 else γ 0) = 0)
+    (high : (if hi then cub₁ (β (n - 2)) (γ (n - 2)) (δ (n - 2)) (z (n - 1) - z (n - 2)) else
+      cub₂ (γ (n - 2)) (δ (n - 2)) (z (n - 1) - z (n - 2))) = 0) {y : ℕ → ℝ}
     (hy : ∀ k, k + 1 < n → y k = α k)
     (hl : y (n - 1) = cub (α (n - 2)) (β (n - 2)) (γ (n - 2)) (δ (n - 2)) (z (n - 1) - z (n - 2))) :
-    ∃ g, NaturalSpline n z y g ∧ ∀ k, k + 1 < n → ∀ x ∈ Icc (z k) (z (k + 1)), g x = cub (α k) (β k) (γ k) (δ k) (x - z k) := by
+    ∃ g, EndSpline n z y lo hi g ∧ ∀ k, k + 1 < n → ∀ x ∈ Icc (z k) (z (k + 1)), g x = cub (α k) (β k) (γ k) (δ k) (x - z k) := by
   have on := fun k (hk : k + 1 < n) x hx => glue_on rise j₀ j₁ j₂ (k := k) hk (x := x) hx
   have e : n - 2 + 1 = n - 1 := by omega
   have r := rise (n - 2) (by omega)
@@ -240,21 +266,35 @@ theorem of_cubics (two : 2 ≤ n) (low : γ 0 = 0) (high : cub₂ (γ (n - 2)) (
     rw [on k hk x hx]; simp only [cub, smul_eq_mul]; ring
   · refine Continuous.continuousOn ?_
     unfold glue₂ cub₂; fun_prop
-  · rw [glue₂_on rise j₂ (k := 0) (by omega) (left_mem_Icc.2 (rise 0 (by omega)).le), cub₂, low]; ring
-  · rw [glue₂_on rise j₂ (k := n - 2) (by omega) (by rw [e]; exact right_mem_Icc.2 r.le), high]
+  · have at0 : z 0 ∈ Set.Icc (z 0) (z (0 + 1)) := Set.left_mem_Icc.2 (rise 0 (by omega)).le
+    cases lo with
+    | false => exact (glue₂_on rise j₂ (k := 0) (by omega) at0).trans (by simpa [cub₂] using low)
+    | true => exact (glue₁_on rise j₁ j₂ (k := 0) (by omega) at0).trans (by simpa [cub₁] using low)
+  · have at1 : z (n - 1) ∈ Icc (z (n - 2)) (z (n - 2 + 1)) := by rw [e]; exact right_mem_Icc.2 r.le
+    cases hi with
+    | false => exact (glue₂_on rise j₂ (k := n - 2) (by omega) at1).trans high
+    | true => exact (glue₁_on rise j₁ j₂ (k := n - 2) (by omega) at1).trans high
 
 end Glue
 
 /-! ### The equations for the second derivatives -/
 
 /-- Only zeros solve the equations with zeros on the right: from the first number on they never get smaller, and the last is
-zero. -/
-theorem zero_of_rows {n : ℕ} {h : ℕ → ℝ} {M : ℕ → E} (pos : ∀ k, k + 1 < n → 0 < h k) (first : M 0 = 0) (last : M (n - 1) = 0)
+zero. The first equation and the last are for an end with a zero second derivative, or with a zero first one. -/
+theorem zero_of_rows {n : ℕ} {h : ℕ → ℝ} {M : ℕ → E} (pos : ∀ k, k + 1 < n → 0 < h k) (two : 2 ≤ n)
+    (first : M 0 = 0 ∨ (2 : ℝ) • M 0 + M 1 = 0) (last : M (n - 1) = 0 ∨ M (n - 2) + (2 : ℝ) • M (n - 1) = 0)
     (eq : ∀ k, k + 2 < n → h k • M k + (2 * (h k + h (k + 1))) • M (k + 1) + h (k + 1) • M (k + 2) = 0) : ∀ k < n, M k = 0 := by
   have up : ∀ k, k + 1 < n → ‖M k‖ ≤ ‖M (k + 1)‖ := by
     intro k
     induction k with
-    | zero => intro _; rw [first, norm_zero]; exact norm_nonneg _
+    | zero =>
+      intro _
+      rcases first with first | first
+      · rw [first, norm_zero]; exact norm_nonneg _
+      · have := congrArg norm (eq_neg_of_add_eq_zero_left first)
+        rw [norm_smul, norm_neg, Real.norm_two] at this
+        have := norm_nonneg (M 0)
+        rw [zero_add]; linarith
     | succ k ih =>
       intro hk
       have i := ih (by omega)
@@ -274,6 +314,15 @@ theorem zero_of_rows {n : ℕ} {h : ℕ → ℝ} {M : ℕ → E} (pos : ∀ k, k
     induction m with
     | zero => intro k _; exact le_rfl
     | succ m ih => intro k hk; exact (ih k (by omega)).trans (up (k + m) hk)
+  have last : M (n - 1) = 0 := by
+    rcases last with last | last
+    · exact last
+    · have := congrArg norm (eq_neg_of_add_eq_zero_right last)
+      rw [norm_smul, norm_neg, Real.norm_two] at this
+      have u := up (n - 2) (by omega)
+      rw [show n - 2 + 1 = n - 1 by omega] at u
+      have := norm_nonneg (M (n - 1))
+      exact norm_le_zero_iff.1 (by linarith)
   intro k hk
   have := all (n - 1 - k) k (by omega)
   rw [show k + (n - 1 - k) = n - 1 by omega, last, norm_zero] at this
@@ -295,9 +344,9 @@ theorem slopes {a b c d : E} {s t : ℝ} (st : s < t) (h₁ : a + s • b + s ^ 
   rw [e']
   constructor <;> module
 
-/-- A natural spline through zeros is zero. -/
-theorem eq_zero {n : ℕ} {z : ℕ → ℝ} {g : ℝ → E} (two : 2 ≤ n) (rise : ∀ k, k + 1 < n → z k < z (k + 1))
-    (h : NaturalSpline n z (fun _ => 0) g) : ∀ x ∈ Icc (z 0) (z (n - 1)), g x = 0 := by
+/-- A spline through zeros is zero. -/
+theorem eq_zero {lo hi : Bool} {n : ℕ} {z : ℕ → ℝ} {g : ℝ → E} (two : 2 ≤ n) (rise : ∀ k, k + 1 < n → z k < z (k + 1))
+    (h : EndSpline n z (fun _ => 0) lo hi g) : ∀ x ∈ Icc (z 0) (z (n - 1)), g x = 0 := by
   obtain ⟨g₁, g₂, d₁, d₂, -, low, high⟩ := h.derivs (rising_lt two rise)
   have c : ∀ k, ∃ a b c d : E, k + 1 < n → ∀ x ∈ Icc (z k) (z (k + 1)), g x = a + x • b + x ^ 2 • c + x ^ 3 • d := fun k => by
     by_cases hk : k + 1 < n
@@ -325,7 +374,26 @@ theorem eq_zero {n : ℕ} {z : ℕ → ℝ} {g : ℝ → E} (two : 2 ≤ n) (ris
   have r : ∀ k, k + 1 < n → z (k + 1) ∈ Icc (z k) (z (k + 1)) := fun k hk => right_mem_Icc.2 (rise k hk).le
   have sl := fun k (hk : k + 1 < n) => slopes (rise k hk) ((q k hk _ (l k hk)).symm.trans (h.through k (by omega)))
     ((q k hk _ (r k hk)).symm.trans (h.through (k + 1) hk))
-  have all := zero_of_rows (h := fun k => z (k + 1) - z k) (M := fun k => g₂ (z k)) (fun k hk => sub_pos.2 (rise k hk)) low high
+  have first : g₂ (z 0) = 0 ∨ (2 : ℝ) • g₂ (z 0) + g₂ (z 1) = 0 := by
+    cases lo with
+    | false => exact .inl low
+    | true =>
+      have p := sub_pos.2 (rise 0 (by omega))
+      have h1 := ((q₁ 0 (by omega) _ (l 0 (by omega))).trans (sl 0 (by omega)).1).symm.trans low
+      rw [← q₂ 0 (by omega) _ (l 0 (by omega)), ← q₂ 0 (by omega) _ (r 0 (by omega))] at h1
+      exact .inr ((smul_eq_zero.1 h1).resolve_left (by simp only [zero_add] at p ⊢; intro q; linarith))
+  have e : n - 2 + 1 = n - 1 := by omega
+  have last : g₂ (z (n - 1)) = 0 ∨ g₂ (z (n - 2)) + (2 : ℝ) • g₂ (z (n - 1)) = 0 := by
+    cases hi with
+    | false => exact .inl high
+    | true =>
+      have p := sub_pos.2 (rise (n - 2) (by omega))
+      have h1 := (q₁ (n - 2) (by omega) _ (r (n - 2) (by omega))).trans (sl (n - 2) (by omega)).2
+      rw [← q₂ (n - 2) (by omega) _ (l (n - 2) (by omega)), ← q₂ (n - 2) (by omega) _ (r (n - 2) (by omega))] at h1
+      rw [e] at h1 p
+      exact .inr ((smul_eq_zero.1 (h1.symm.trans high)).resolve_left (by intro q; linarith))
+  have all := zero_of_rows (h := fun k => z (k + 1) - z k) (M := fun k => g₂ (z k))
+      (fun k hk => sub_pos.2 (rise k hk)) two first last
     fun k hk => by
       have h1 := (q₁ k (by omega) _ (r k (by omega))).trans (sl k (by omega)).2
       have h2 := (q₁ (k + 1) hk _ (l (k + 1) hk)).trans (sl (k + 1) hk).1
@@ -356,15 +424,16 @@ theorem eq_zero {n : ℕ} {z : ℕ → ℝ} {g : ℝ → E} (two : 2 ≤ n) (ris
     simpa [d0, c0, b0] using this
   rw [q k hk x m, a0, b0, c0, d0]; simp
 
-/-- There is no more than one natural spline through given points, from the first height to the last. -/
-theorem eqOn {n : ℕ} {z : ℕ → ℝ} {p : ℕ → E} {g g' : ℝ → E} (two : 2 ≤ n) (rise : ∀ k, k + 1 < n → z k < z (k + 1))
-    (h : NaturalSpline n z p g) (h' : NaturalSpline n z p g') : EqOn g g' (Icc (z 0) (z (n - 1))) := by
+/-- There is no more than one such spline through given points, from the first height to the last. -/
+theorem eqOn {lo hi : Bool} {n : ℕ} {z : ℕ → ℝ} {p : ℕ → E} {g g' : ℝ → E} (two : 2 ≤ n) (rise : ∀ k, k + 1 < n → z k < z (k + 1))
+    (h : EndSpline n z p lo hi g) (h' : EndSpline n z p lo hi g') : EqOn g g' (Icc (z 0) (z (n - 1))) := by
   have lt := rising_lt two rise
   obtain ⟨g₁, g₂, a₁, a₂, a₃, a₄, a₅⟩ := h.derivs lt
   obtain ⟨f₁, f₂, b₁, b₂, b₃, b₄, b₅⟩ := h'.derivs lt
-  have : NaturalSpline n z (fun _ => (0 : E)) fun x => g x - g' x := by
+  have : EndSpline n z (fun _ => (0 : E)) lo hi fun x => g x - g' x := by
     refine of_derivs lt (fun i hi => ?_) (fun k hk => ?_) (fun x hx => (a₁ x hx).fun_sub (b₁ x hx))
-      (fun x hx => (a₂ x hx).fun_sub (b₂ x hx)) (a₃.sub b₃) (by simp [a₄, b₄]) (by simp [a₅, b₅])
+      (fun x hx => (a₂ x hx).fun_sub (b₂ x hx)) (a₃.sub b₃) (by cases lo <;> exact (congrArg₂ (· - ·) a₄ b₄).trans (sub_zero _))
+      (by cases hi <;> exact (congrArg₂ (· - ·) a₅ b₅).trans (sub_zero _))
     · rw [h.through i hi, h'.through i hi, sub_self]
     · obtain ⟨a, b, c, d, q⟩ := h.cubic k hk
       obtain ⟨a', b', c', d', q'⟩ := h'.cubic k hk
@@ -372,54 +441,71 @@ theorem eqOn {n : ℕ} {z : ℕ → ℝ} {p : ℕ → E} {g g' : ℝ → E} (two
   exact fun x hx => sub_eq_zero.1 (this.eq_zero two rise x hx)
 
 /-- The equations have a solution for any numbers on the right. -/
-theorem exists_rows {n : ℕ} (two : 2 ≤ n) {h : ℕ → ℝ} (pos : ∀ k, k + 1 < n → 0 < h k) (r : ℕ → ℝ) :
-    ∃ M : ℕ → ℝ, M 0 = 0 ∧ M (n - 1) = 0 ∧
+theorem exists_rows (lo hi : Bool) {n : ℕ} (two : 2 ≤ n) {h : ℕ → ℝ} (pos : ∀ k, k + 1 < n → 0 < h k) (a b : ℝ) (r : ℕ → ℝ) :
+    ∃ M : ℕ → ℝ, (if lo then 2 * M 0 + M 1 = a else M 0 = 0) ∧ (if hi then M (n - 2) + 2 * M (n - 1) = b else M (n - 1) = 0) ∧
       ∀ k, k + 2 < n → h k * M k + 2 * (h k + h (k + 1)) * M (k + 1) + h (k + 1) * M (k + 2) = r k := by
   let ext : (Fin n → ℝ) → ℕ → ℝ := fun M i => if hi : i < n then M ⟨i, hi⟩ else 0
+  let first : (ℕ → ℝ) → ℝ := fun M => if lo then 2 * M 0 + M 1 else M 0
+  let last : (ℕ → ℝ) → ℝ := fun M => if hi then M (n - 2) + 2 * M (n - 1) else M (n - 1)
   let L : (Fin n → ℝ) →ₗ[ℝ] (Fin n → ℝ) :=
-    { toFun := fun M i => if i.1 = 0 ∨ i.1 = n - 1 then ext M i.1 else
+    { toFun := fun M i => if i.1 = 0 then first (ext M) else if i.1 = n - 1 then last (ext M) else
         h (i.1 - 1) * ext M (i.1 - 1) + 2 * (h (i.1 - 1) + h i.1) * ext M i.1 + h i.1 * ext M (i.1 + 1)
       map_add' := fun M N => by
         have e : ∀ i, ext (M + N) i = ext M i + ext N i := fun i => by simp only [ext]; split_ifs <;> simp
-        funext i; simp only [e, Pi.add_apply]; split_ifs <;> ring
+        funext i; simp only [first, last, e, Pi.add_apply]; split_ifs <;> ring
       map_smul' := fun c M => by
         have e : ∀ i, ext (c • M) i = c * ext M i := fun i => by simp only [ext]; split_ifs <;> simp
-        funext i; simp only [e, Pi.smul_apply, smul_eq_mul, RingHom.id_apply]; split_ifs <;> ring }
-  have ends : ∀ M (i : ℕ) (hi : i < n), (i = 0 ∨ i = n - 1) → L M ⟨i, hi⟩ = ext M i := fun M i hi c => by
-    change (if i = 0 ∨ i = n - 1 then _ else _) = _
-    rw [ite_eq_left c]
+        funext i; simp only [first, last, e, Pi.smul_apply, smul_eq_mul, RingHom.id_apply]; split_ifs <;> ring }
+  have low : ∀ M, L M ⟨0, by omega⟩ = first (ext M) := fun M => rfl
+  have high : ∀ M, L M ⟨n - 1, by omega⟩ = last (ext M) := fun M => by
+    change (if n - 1 = 0 then _ else if n - 1 = n - 1 then _ else _) = _
+    rw [ite_eq_right (by omega), ite_eq_left rfl]
   have mid : ∀ M (k : ℕ) (hk : k + 2 < n), L M ⟨k + 1, by omega⟩ =
       h k * ext M k + 2 * (h k + h (k + 1)) * ext M (k + 1) + h (k + 1) * ext M (k + 2) := fun M k hk => by
-    change (if k + 1 = 0 ∨ k + 1 = n - 1 then _ else _) = _
-    rw [ite_eq_right (by omega)]
+    change (if k + 1 = 0 then first (ext M) else if k + 1 = n - 1 then last (ext M) else h (k + 1 - 1) * ext M (k + 1 - 1) +
+      2 * (h (k + 1 - 1) + h (k + 1)) * ext M (k + 1) + h (k + 1) * ext M (k + 1 + 1)) = _
+    rw [ite_eq_right (by omega), ite_eq_right (by omega)]
     simp only [Nat.add_sub_cancel]
   have inj : Function.Injective L := by
     refine (injective_iff_map_eq_zero L).2 fun M e => ?_
-    have z := zero_of_rows (E := ℝ) (M := ext M) pos (by rw [← ends M 0 (by omega) (.inl rfl), e]; rfl)
-      (by rw [← ends M (n - 1) (by omega) (.inr rfl), e]; rfl) fun k hk => by
+    have f0 : first (ext M) = 0 := by rw [← low, e]; rfl
+    have l0 : last (ext M) = 0 := by rw [← high, e]; rfl
+    have z := zero_of_rows (E := ℝ) (M := ext M) pos two
+      (by cases lo; exacts [.inl f0, .inr f0]) (by cases hi; exacts [.inl l0, .inr l0]) fun k hk => by
         simp only [smul_eq_mul]
         rw [← mid M k hk, e]; rfl
     funext i
     have := z i.1 i.2
     simpa [ext] using this
-  obtain ⟨M, hM⟩ := (LinearMap.injective_iff_surjective.1 inj) fun i => if i.1 = 0 ∨ i.1 = n - 1 then 0 else r (i.1 - 1)
+  obtain ⟨M, hM⟩ := (LinearMap.injective_iff_surjective.1 inj) fun i =>
+    if i.1 = 0 then (if lo then a else 0) else if i.1 = n - 1 then (if hi then b else 0) else r (i.1 - 1)
+  have f := (low M).symm.trans (congrFun hM _)
+  have l := (high M).symm.trans (congrFun hM _)
+  simp only [ite_true, show n - 1 ≠ 0 by omega, ite_false] at f l
   refine ⟨ext M, ?_, ?_, fun k hk => ?_⟩
-  · rw [← ends M 0 (by omega) (.inl rfl), hM]; simp
-  · rw [← ends M (n - 1) (by omega) (.inr rfl), hM]; simp
+  · cases lo <;> exact f
+  · cases hi <;> exact l
   · rw [← mid M k hk, hM]
-    change (if k + 1 = 0 ∨ k + 1 = n - 1 then _ else _) = _
-    rw [ite_eq_right (by omega), Nat.add_sub_cancel]
+    change (if k + 1 = 0 then (if lo then a else 0) else if k + 1 = n - 1 then (if hi then b else 0) else r (k + 1 - 1)) = _
+    rw [ite_eq_right (by omega), ite_eq_right (by omega), Nat.add_sub_cancel]
 
-/-- There is a natural spline through any numbers. -/
-theorem exists_real {n : ℕ} {z : ℕ → ℝ} (two : 2 ≤ n) (rise : ∀ k, k + 1 < n → z k < z (k + 1)) (y : ℕ → ℝ) :
-    ∃ g, NaturalSpline n z y g := by
-  obtain ⟨M, m0, ml, eq⟩ := exists_rows two (h := fun k => z (k + 1) - z k) (fun k hk => sub_pos.2 (rise k hk)) fun k =>
-    6 * ((y (k + 2) - y (k + 1)) / (z (k + 2) - z (k + 1)) - (y (k + 1) - y k) / (z (k + 1) - z k))
+/-- There is such a spline through any numbers. -/
+theorem exists_real (lo hi : Bool) {n : ℕ} {z : ℕ → ℝ} (two : 2 ≤ n) (rise : ∀ k, k + 1 < n → z k < z (k + 1)) (y : ℕ → ℝ) :
+    ∃ g, EndSpline n z y lo hi g := by
   have ne : ∀ k, k + 1 < n → z (k + 1) - z k ≠ 0 := fun k hk => (sub_pos.2 (rise k hk)).ne'
+  have e : n - 2 + 1 = n - 1 := by omega
+  obtain ⟨M, m0, ml, eq⟩ := exists_rows lo hi two (h := fun k => z (k + 1) - z k) (fun k hk => sub_pos.2 (rise k hk))
+    (6 * ((y 1 - y 0) / (z 1 - z 0)) / (z 1 - z 0))
+    (-(6 * ((y (n - 1) - y (n - 2)) / (z (n - 1) - z (n - 2))) / (z (n - 1) - z (n - 2)))) fun k =>
+      6 * ((y (k + 2) - y (k + 1)) / (z (k + 2) - z (k + 1)) - (y (k + 1) - y k) / (z (k + 1) - z k))
+  have n0 := ne 0 (by omega)
+  have nl := ne (n - 2) (by omega)
+  rw [e] at nl
+  simp only [zero_add] at n0
   refine (of_cubics (α := y)
     (β := fun k => (y (k + 1) - y k) / (z (k + 1) - z k) - (z (k + 1) - z k) * (2 * M k + M (k + 1)) / 6) (γ := fun k => M k / 2)
     (δ := fun k => (M (k + 1) - M k) / (6 * (z (k + 1) - z k))) rise (fun k hk => ?_) (fun k hk => ?_) (fun k hk => ?_) two
-    (by simp [m0]) ?_ (y := y) (fun _ _ => rfl) ?_).imp fun _ h => h.1
+    ?_ ?_ (y := y) (fun _ _ => rfl) ?_).imp fun _ h => h.1
   · have := ne k (by omega)
     simp only [cub]; field_simp; ring
   · have := ne k (by omega)
@@ -433,24 +519,166 @@ theorem exists_real {n : ℕ} {z : ℕ → ℝ} (two : 2 ≤ n) (rise : ∀ k, k
     linear_combination -e / 6
   · have := ne k (by omega)
     simp only [cub₂]; field_simp; ring
-  · have := ne (n - 2) (by omega)
-    rw [show n - 2 + 1 = n - 1 by omega] at this ⊢
-    simp only [cub₂, ml]; field_simp; ring
-  · have := ne (n - 2) (by omega)
-    rw [show n - 2 + 1 = n - 1 by omega] at this ⊢
-    simp only [cub]; field_simp; ring
+  · cases lo with
+    | false => simpa using m0
+    | true =>
+      simp only [ite_true, zero_add] at m0 ⊢
+      rw [m0]; field_simp; ring
+  · cases hi with
+    | false =>
+      simp only [Bool.false_eq_true, ite_false, cub₂, e] at ml ⊢
+      rw [ml]; field_simp; ring
+    | true =>
+      simp only [ite_true, cub₁, e] at ml ⊢
+      have : (z (n - 1) - z (n - 2)) * (M (n - 2) + 2 * M (n - 1)) =
+          -(6 * ((y (n - 1) - y (n - 2)) / (z (n - 1) - z (n - 2)))) := by
+        rw [ml]; field_simp
+      have h3 : 3 * ((M (n - 1) - M (n - 2)) / (6 * (z (n - 1) - z (n - 2)))) * (z (n - 1) - z (n - 2)) ^ 2 =
+          (M (n - 1) - M (n - 2)) * (z (n - 1) - z (n - 2)) / 2 := by
+        field_simp; ring
+      rw [h3]
+      linear_combination this / 6
+  · simp only [cub, e]; field_simp; ring
 
-theorem exists_through {n : ℕ} {z : ℕ → ℝ} (two : 2 ≤ n) (rise : ∀ k, k + 1 < n → z k < z (k + 1)) (p : ℕ → E) :
-    ∃ g, NaturalSpline n z p g := by
-  choose w hw using fun i : ℕ => exists_real two rise fun k => if i = k then (1 : ℝ) else 0
+theorem exists_through (lo hi : Bool) {n : ℕ} {z : ℕ → ℝ} (two : 2 ≤ n) (rise : ∀ k, k + 1 < n → z k < z (k + 1)) (p : ℕ → E) :
+    ∃ g, EndSpline n z p lo hi g := by
+  choose w hw using fun i : ℕ => exists_real lo hi two rise fun k => if i = k then (1 : ℝ) else 0
   exact ⟨_, sum (rising_lt two rise) (fun i _ => hw i) p⟩
 
-end NaturalSpline
+/-- A path that is the same from the first height to the last is the same spline. -/
+theorem congr {lo hi : Bool} {n : ℕ} {z : ℕ → ℝ} {p : ℕ → E} {g g' : ℝ → E} (two : 2 ≤ n)
+    (rise : ∀ k, k + 1 < n → z k < z (k + 1)) (h : EndSpline n z p lo hi g) (e : EqOn g' g (Icc (z 0) (z (n - 1)))) :
+      EndSpline n z p lo hi g' := by
+  have lt := rising_lt two rise
+  refine ⟨fun i hi => ?_, fun k hk => ?_, h.smooth.congr e, ?_, ?_⟩
+  · rw [e ⟨rising_mono rise (by omega) hi, rising_mono rise (by omega) (by omega)⟩, h.through i hi]
+  · obtain ⟨a, b, c, d, q⟩ := h.cubic k hk
+    refine ⟨a, b, c, d, fun x hx => ?_⟩
+    rw [e ⟨(rising_mono rise (by omega) (by omega)).trans hx.1, hx.2.trans (rising_mono rise (by omega) (by omega))⟩, q x hx]
+  · exact (iteratedDerivWithin_congr e (left_mem_Icc.2 lt.le)).trans h.low
+  · exact (iteratedDerivWithin_congr e (right_mem_Icc.2 lt.le)).trans h.high
+
+/-- Only the first `n` heights matter. -/
+theorem heights {lo hi : Bool} {n : ℕ} {z z' : ℕ → ℝ} {p : ℕ → E} {g : ℝ → E} (two : 2 ≤ n) (h : EndSpline n z p lo hi g)
+    (e : ∀ k < n, z k = z' k) : EndSpline n z' p lo hi g := by
+  have e0 := e 0 (by omega); have e1 := e (n - 1) (by omega)
+  refine ⟨fun i hi => by rw [← e i hi]; exact h.through i hi, fun k hk => ?_, ?_, ?_, ?_⟩
+  · rw [← e k (by omega), ← e (k + 1) hk]; exact h.cubic k hk
+  · rw [← e0, ← e1]; exact h.smooth
+  · rw [← e0, ← e1]; exact h.low
+  · rw [← e0, ← e1]; exact h.high
+
+end EndSpline
+
+/-! ### Held at an end -/
+
+theorem naturalSpline_iff {n : ℕ} {z : ℕ → ℝ} {p : ℕ → E} {g : ℝ → E} :
+    EndSpline n z p false false g ↔ NaturalSpline n z p g :=
+  ⟨fun h => ⟨h.through, h.cubic, h.smooth, h.low, h.high⟩, fun h => ⟨h.through, h.cubic, h.smooth, h.low, h.high⟩⟩
+
+theorem knot_none (n : ℕ) (z : ℕ → ℝ) : knot n z none none = z := by
+  funext i; simp [knot]
+
+theorem heldSpline_iff {n : ℕ} {z : ℕ → ℝ} {p : ℕ → E} {g : ℝ → E} : HeldSpline n z p none none g ↔ NaturalSpline n z p g := by
+  refine ⟨fun h => naturalSpline_iff.1 (by simpa [knot_none] using h.between), fun h => ⟨nofun, nofun, ?_⟩⟩
+  simpa [knot_none] using naturalSpline_iff.2 h
+
+section Held
+
+variable {n : ℕ} {z : ℕ → ℝ} {below above : Option ℝ}
+
+theorem knot_first (two : 2 ≤ n) : knot n z below above 0 = z 0 + below.getD 0 := by
+  rw [knot, ite_eq_left rfl, ite_eq_right (by omega), sub_zero]
+
+theorem knot_last (two : 2 ≤ n) : knot n z below above (n - 1) = z (n - 1) - above.getD 0 := by
+  rw [knot, ite_eq_right (by omega), ite_eq_left (by omega), add_zero]
+
+variable (two : 2 ≤ n) (b0 : ∀ h ∈ below, 0 ≤ h) (a0 : ∀ h ∈ above, 0 ≤ h)
+  (rise : ∀ k, k + 1 < n → knot n z below above k < knot n z below above (k + 1))
+include two b0 a0 rise
+
+theorem knot_within : z 0 ≤ knot n z below above 0 ∧ knot n z below above 0 < knot n z below above (n - 1) ∧
+    knot n z below above (n - 1) ≤ z (n - 1) := by
+  refine ⟨?_, rising_lt two rise, ?_⟩
+  · rw [knot_first two]
+    cases below with
+    | none => simp
+    | some h => have := b0 h rfl; simpa using this
+  · rw [knot_last two]
+    cases above with
+    | none => simp
+    | some h => have := a0 h rfl; simpa using this
+
+/-- A spline between the heights at which the cubics meet goes on to the outlines at the ends as a path that is held there. -/
+theorem EndSpline.held {p : ℕ → E} {g : ℝ → E}
+    (h : EndSpline n (knot n z below above) p below.isSome above.isSome g) :
+    ∃ g', HeldSpline n z p below above g' ∧ EqOn g' g (Icc (knot n z below above 0) (knot n z below above (n - 1))) := by
+  have w := knot_within two b0 a0 rise
+  have on : EqOn (fun x =>
+      if x < knot n z below above 0 then p 0 else if knot n z below above (n - 1) < x then p (n - 1) else g x) g
+      (Icc (knot n z below above 0) (knot n z below above (n - 1))) := fun x hx => by
+    dsimp only
+    rw [ite_eq_right (not_lt.2 hx.1), ite_eq_right (not_lt.2 hx.2)]
+  refine ⟨_, ⟨fun k hk x hx => ?_, fun k hk x hx => ?_, h.congr two rise on⟩, on⟩
+  · obtain rfl : below = some k := hk
+    have e : knot n z (some k) above 0 = z 0 + k := knot_first two
+    rcases (hx.2.trans_eq e.symm).lt_or_eq with q | q
+    · rw [ite_eq_left q]
+    · subst q
+      rw [ite_eq_right (lt_irrefl _), ite_eq_right (not_lt.2 w.2.1.le), h.through 0 (by omega)]
+  · obtain rfl : above = some k := hk
+    have e : knot n z below (some k) (n - 1) = z (n - 1) - k := knot_last two
+    have q := e.trans_le hx.1
+    rw [ite_eq_right (not_lt.2 (w.2.1.le.trans q))]
+    rcases q.lt_or_eq with q | q
+    · rw [ite_eq_left q]
+    · subst q
+      rw [ite_eq_right (lt_irrefl _), h.through (n - 1) (by omega)]
+
+theorem HeldSpline.eqOn {p : ℕ → E} {g g' : ℝ → E} (h : HeldSpline n z p below above g) (h' : HeldSpline n z p below above g') :
+    EqOn g g' (Icc (z 0) (z (n - 1))) := fun x hx => by
+  have low : x ≤ knot n z below above 0 → x = knot n z below above 0 ∨ ∃ k ∈ below, x ∈ Icc (z 0) (z 0 + k) := fun q => by
+    rw [knot_first two] at q ⊢
+    cases below with
+    | none => simp only [Option.getD_none, add_zero] at q ⊢; exact .inl (le_antisymm q hx.1)
+    | some k => exact .inr ⟨k, rfl, hx.1, q⟩
+  have high : knot n z below above (n - 1) ≤ x → x = knot n z below above (n - 1) ∨ ∃ k ∈ above,
+      x ∈ Icc (z (n - 1) - k) (z (n - 1)) :=
+    fun q => by
+      rw [knot_last two] at q ⊢
+      cases above with
+      | none => simp only [Option.getD_none, sub_zero] at q ⊢; exact .inl (le_antisymm hx.2 q)
+      | some k => exact .inr ⟨k, rfl, q, hx.2⟩
+  have w := knot_within two b0 a0 rise
+  have same := h.between.eqOn two rise h'.between
+  rcases le_total x (knot n z below above 0) with q | q
+  · rcases low q with e | ⟨k, hk, e⟩
+    · exact e ▸ same (left_mem_Icc.2 w.2.1.le)
+    · rw [h.first k hk x e, h'.first k hk x e]
+  rcases le_total (knot n z below above (n - 1)) x with q' | q'
+  · rcases high q' with e | ⟨k, hk, e⟩
+    · exact e ▸ same (right_mem_Icc.2 w.2.1.le)
+    · rw [h.last k hk x e, h'.last k hk x e]
+  · exact same ⟨q, q'⟩
+
+end Held
+
+namespace Spec
 
 /-- Through any points at two or more heights, each above the one before, there is exactly one natural spline from the first
 height to the last. -/
-theorem Spec.oneSpline_holds : oneSpline := fun _ _ p two rise =>
-  let ⟨g, h⟩ := NaturalSpline.exists_through two rise p
-  ⟨g, h, fun _ h' => h'.eqOn two rise h⟩
+theorem oneSpline_holds : oneSpline := fun _ _ p two rise =>
+  let ⟨g, h⟩ := EndSpline.exists_through false false two rise p
+  ⟨g, naturalSpline_iff.1 h, fun _ h' => (naturalSpline_iff.2 h').eqOn two rise h⟩
+
+/-- And so there is exactly one path that is held at an end, or at both. -/
+theorem oneHeld_holds : oneHeld := fun _ _ p _ _ two b0 a0 rise =>
+  let ⟨_, h⟩ := EndSpline.exists_through _ _ two rise p
+  let ⟨g, h, _⟩ := h.held two b0 a0 rise
+  ⟨g, h, fun _ h' => h'.eqOn two b0 a0 rise h⟩
+
+theorem heldFree_holds : heldFree := fun _ _ _ _ => heldSpline_iff
+
+end Spec
 
 end LeanKernel

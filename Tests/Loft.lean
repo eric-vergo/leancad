@@ -71,6 +71,8 @@ def alike (s t : Res Loft) : Bool := match s, t with
 
 def sure : String := "guaranteed"
 def near : String := "guaranteed for the corners as rounded"
+def joined : String := "guaranteed for the places joined as computed"
+def both : String := "guaranteed for the corners as rounded and the places joined as computed"
 
 /-- Whether the adapter's volume is written as it is known. -/
 def inWords (t : Res Loft) : Bool := match t with
@@ -80,27 +82,48 @@ def inWords (t : Res Loft) : Bool := match t with
 def checks : List (String × (Unit → Bool)) := [
   -- What may be said of the volume.
   ("a straight skin through straight sides is guaranteed", fun _ =>
-    says (stated [.square 40 0, .regular 6 25 30, .square 20 80] (skin := .straight)) sure &&
+    says (stated [.square 40 0, .regular 6 25 30, .square 20 80] (skin := .straight)) joined &&
     says (stated [.square 40 0, .point 0 0 60] (skin := .straight)) sure && says (stated [ell 4 1 0, ell 3 1 5] (skin := .straight)) sure),
   ("and so is the default through two outlines", fun _ => says (stated [.square 40 0, .square 20 30]) sure &&
     says (stated [.square 40 0, (Outline.square 40 30).turned 45] (matching := .inOrder)) sure &&
     alike (through [.square 40 0, .regular 6 25 30]) (straight [.square 40 0, .regular 6 25 30])),
-  ("so are arcs between parallel planes", fun _ => says (stated [.square 40 0, .circle 15 60]) sure &&
-    says (stated [.circle 15 0, .square 40 60]) sure && says (stated [.circle 20 0, .circle 10 30]) sure &&
-    says (stated [.rounded 40 30 5 0, .circle 15 60]) sure && says (stated [.rounded 40 20 10 0, .circle 15 60]) sure &&
-    says (stated [.rounded 40 30 5 0, .rounded 30 20 5 40, .circle 8 60] (skin := .straight)) sure &&
-    says (stated [.circle 20 0, .point 0 0 30]) sure && says (stated [.circle 20 0, (Outline.square 20 30).withMark .rounded]) near),
+  ("so are arcs between parallel planes", fun _ => says (stated [.square 40 0, .circle 15 60]) joined &&
+    says (stated [.circle 15 0, .square 40 60]) joined && says (stated [.circle 20 0, .circle 10 30]) sure &&
+    says (stated [.rounded 40 30 5 0, .circle 15 60]) joined && says (stated [.rounded 40 20 10 0, .circle 15 60]) joined &&
+    says (stated [.rounded 40 30 5 0, .rounded 30 20 5 40, .circle 8 60] (skin := .straight)) joined &&
+    says (stated [.circle 20 0, .point 0 0 30]) sure && says (stated [.circle 20 0, (Outline.square 20 30).withMark .rounded]) both),
   ("so is a smooth skin through more outlines", fun _ => says (stated [.square 40 0, .square 30 30, .square 40 60]) sure &&
-    says (stated [.circle 20 0, .circle 30 25, .circle 12 60]) sure && says (stated [.square 40 0, .circle 15 30, .square 30 70]) sure &&
-    says (stated [.circle 20 0, .rounded 50 30 5 25, .circle 12 60, .point 0 0 80]) sure &&
-    says (stated [.circle 20 0, .circle 30 25, .regular 7 12 60]) near),
+    says (stated [.circle 20 0, .circle 30 25, .circle 12 60]) sure && says (stated [.square 40 0, .circle 15 30, .square 30 70]) joined &&
+    says (stated [.circle 20 0, .rounded 50 30 5 25, .circle 12 60, .point 0 0 80]) joined &&
+    says (stated [.circle 20 0, .circle 30 25, .regular 7 12 60]) both),
+  ("so is one that is upright at an end", fun _ => says (stated [.square 40 0, .square 30 30] (below := .square)) sure &&
+    says (stated [.square 40 0, .circle 15 30, .square 30 70] (below := .square 5) (above := .leaning 0 10)) joined &&
+    says (stated [.circle 20 0, .circle 30 25, .point 0 0 60] (below := .square 3)) sure &&
+    says (stated [.circle 20 0, .regular 7 12 60] (above := .square)) both),
   ("weights with a jump are no smooth skin", fun _ =>
-    isNatural #[0, 1, 3] (weigh #[0, 1, 3] 3 .smooth none none).2 && !isNatural #[0, 1, 3] (weigh #[0, 1, 3] 3 .straight none none).2 &&
-    !isNatural #[0, 1, 4] (weigh #[0, 1, 3] 3 .smooth none none).2),
-  ("rounded corners are said", fun _ => says (stated [.regular 7 25 0, .square 20 30]) near &&
+    let z : Array Rat := #[0, 1, 3]
+    let made := fun (low high : Option Rat) (skin : Skin) =>
+      weigh z 3 skin (low.map fun h => ⟨h, none, 1⟩) (high.map fun h => ⟨h, none, -1⟩)
+    let good := fun (low high : Option Rat) => isSpline z low high (made low high .smooth).1 (made low high .smooth).2
+    let free := made none none .smooth
+    let held := made (some (1 / 2)) (some 1) .smooth
+    good none none && good (some 0) none && good none (some 0) && good (some (1 / 2)) (some 1) && good (some (1 / 2)) none &&
+      !isSpline z none none free.1 (made none none .straight).2 && !isSpline #[0, 1, 4] none none free.1 free.2 &&
+      !isSpline z (some 0) none free.1 free.2 && !isSpline z none none held.1 held.2 &&
+      !isSpline z (some (1 / 3)) (some 1) held.1 held.2 &&
+      !isSpline z (some (1 / 2)) (some 1) held.1 (held.2.set! 1 (held.2[1]!.set! 0 #[1, 0, -1, 0]))),
+  ("rounded corners are said", fun _ => says (stated [.regular 7 25 0, .square 20 30]) both &&
     says (stated [.square 40 0, ((Outline.square 40 30).turned 10).moved 1 0]) near &&
     says (stated [.square 40 0, (Outline.square 20 30).withMark .rounded]) near),
-  ("others are not proved, for a reason", fun _ => says (stated [.square 40 0, .square 30 30] (below := .square)) Tight.standing "direction at an end" &&
+  ("places from a direction are said", fun _ =>
+    let two := [Outline.square 40 0, (Outline.square 40 30).turned 45]
+    let quarters := Matching.byHand [[0, 1, 2, 3], [1 / 2, 3 / 4, 0, 1 / 4]]
+    says (stated two (matching := .byDirection)) joined && says (stated two) sure && says (stated two (matching := .starting [0, 1])) sure &&
+      says (stated [.square 40 0, .circle 15 60]) joined && says (stated [.square 40 0, .circle 15 60] (matching := quarters)) sure &&
+      says (stated [.circle 20 0, .circle 10 30] (matching := .byDirection)) sure &&
+      says (stated [.square 40 0, .point 0 0 60] (matching := .byDirection)) sure &&
+      says (stated [.regular 7 25 0, .square 20 30]) both),
+  ("others are not proved, for a reason", fun _ => says (stated [.square 40 0, .square 30 30] (below := .leaning 10)) Tight.standing "leans at an end" &&
     says (stated [.square 40 0, (Outline.square 30 60).tilted 20]) Tight.standing "tilted" &&
     says (stated [.square 40 0, (Outline.square 30 60).withMark .approximate]) Tight.standing "floating point"),
   ("a refusal stays one", fun _ => refusedFor ((stated [.square 40 0]).map (·.loft)) "fewer than two"),
@@ -168,6 +191,13 @@ def checks : List (String × (Unit → Bool)) := [
   ("a skin that closes to a point between two outlines", fun _ =>
     refusedFor (through [.circle 10 0, .circle 1 10, .circle 10 11]) "meets itself"),
   ("an outline that crosses itself", fun _ => refusedFor (straight [.polygon [(0, 0), (4, 0), (0, 3), (5, 5)] 0, .square 4 5] .inOrder) "meets itself"),
+  ("an outline that goes round twice", fun _ =>
+    let round := fun (n : Nat) (w : Bool) (z : Rat) => Outline.path (15, 0)
+      ((List.replicate n [Solid.Leg.arc (0, 0) w (-15, 0), Solid.Leg.arc (0, 0) w (15, 0)]).flatten) z
+    let square := fun (n : Nat) (z : Rat) => Outline.polygon (List.replicate n [((0 : Surd), (0 : Surd)), (4, 0), (4, 4), (0, 4)]).flatten z
+    says (stated [round 1 true 0, .circle 15 60]) sure && says (stated [round 1 false 0, .square 40 60]) joined &&
+      refusedFor (through [round 2 true 0, .circle 15 60]) "more than once" && refusedFor (through [round 2 false 0, .square 40 60]) "more than once" &&
+      refusedFor (straight [round 3 true 0, .point 0 0 60]) "more than once" && refusedFor (straight [square 2 0, square 2 5]) "meets itself"),
   ("a hole's width of nothing", fun _ => refusedFor (straight [.polygon [(0, 0), (4, 0), (4, 4), (2, 0), (0, 4)] 0, .polygon [(0, 0), (4, 0), (4, 4), (2, 1), (0, 4)] 5]) "meets itself"),
   ("one outline", fun _ => refusedFor (through [.square 4 0]) "fewer than two"),
   ("outlines at one height", fun _ => refusedFor (through [.square 4 0, .circle 2 0]) "lowest up"),

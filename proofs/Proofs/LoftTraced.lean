@@ -465,6 +465,7 @@ theorem traced_spec {k : ℤ} {s : Outline} {t : Outline.Traced} (hs : FitP s.st
           exact (whole c₀ e).1⟩
     split at h
     · rename_i c₀ e
+      obtain ⟨-, h⟩ := guard_ok nofun h
       cases h; exact done _ (fun _ => ⟨c₀, e⟩) rfl
     · split at h
       · split at h
@@ -667,19 +668,26 @@ namespace Spec
 
 open Loft
 
-/-- What is given of a loft of either kind of skin that is free at both ends. -/
-structure Given (l : List Loft.Outline) (skin : Loft.Skin) (matching : Loft.Matching) (t : Loft) : Prop where
+/-- What is given of a loft of either kind of skin, which is free or upright at its ends. -/
+structure Given (l : List Loft.Outline) (skin : Loft.Skin) (matching : Loft.Matching) (below above : Loft.End)
+    (low high : Option ℚ)
+    (t : Loft) : Prop where
   flat : ∀ s ∈ l, s.tilt = none
   fit : ∀ s ∈ l, s.start.1.Fit ∧ s.start.2.Fit ∧ ∀ g ∈ s.legs, legFit g
-  made : Loft.through l (skin := skin) (matching := matching) (below := .free) (above := .free) = .ok t
+  low : below.rest? = some low
+  high : above.rest? = some high
+  made : Loft.through l (skin := skin) (matching := matching) (below := below) (above := above) = .ok t
 
-theorem Given.curves {l : List Loft.Outline} {skin : Loft.Skin} {matching : Loft.Matching} {t : Loft}
-    (h : Given l skin matching t) : ∃ c : ℕ → ℕ → Piece, ∀ i < l.length, HeldCurve t.scale t.spans[i]! (c i) ∧
+variable {l : List Loft.Outline} {skin : Loft.Skin} {matching : Loft.Matching} {below above : Loft.End}
+  {low high : Option ℚ} {t : Loft}
+
+theorem Given.curves (h : Given l skin matching below above low high t) :
+    ∃ c : ℕ → ℕ → Piece, ∀ i < l.length, HeldCurve t.scale t.spans[i]! (c i) ∧
       dots t.around (c i) = (⋃ Q ∈ pieces l[i]!.start (l[i]!.legs ++ [.to l[i]!.start]), Q) ∧
         (l[i]!.point?.isSome → ∃ p, ∀ j < t.around, c i j = .line p p) := by
-  obtain ⟨m, -, -, traced, cuts, real, f⟩ := from_steps h.flat h.made
-  have hs : t.heights.size = l.length := by rw [f.heights]; simp
-  have ho := f.orderly
+  obtain ⟨m, -, -, traced, cuts, real, f⟩ := from_steps h.flat h.low h.high h.made
+  have hs : t.spans.size = l.length := by rw [f.count]; simp
+  obtain ⟨_, _, ho⟩ := f.orderly
   have two := ho.two
   simp only [List.size_toArray] at two
   have get : ∀ i, l.toArray[i]! = l[i]! := fun i => by
@@ -718,7 +726,7 @@ theorem Given.curves {l : List Loft.Outline} {skin : Loft.Skin} {matching : Loft
       exact traced_spec ⟨f1, f2⟩ f3 tr
     intro i hi
     obtain ⟨c, H, cov, pt, wh⟩ := trace i hi
-    have ar : (t.spans[i]!).size = t.around := m.even i (by rw [m.spans, hs]; exact hi)
+    have ar : (t.spans[i]!).size = t.around := m.even i (by rw [hs]; exact hi)
     -- An end that is a point: all its pieces are that point.
     have tip : l[i]!.point?.isSome → t.spans[i]! = (real[0]!.map fun _ => traced[i]!.spans[0]!) →
         ∃ c : ℕ → Piece, HeldCurve t.scale t.spans[i]! c ∧
@@ -779,17 +787,16 @@ theorem Given.curves {l : List Loft.Outline} {skin : Loft.Skin} {matching : Loft
   exact ⟨P, hP⟩
 
 /-- The enclosures of a loft hold the outlines as they are given. -/
-theorem Given.fits {l : List Loft.Outline} {skin : Loft.Skin} {matching : Loft.Matching} {t : Loft}
-    (h : Given l skin matching t) :
-    t.heights.toList = l.map (·.height) ∧ ∃ c, t.Fits c ∧ Loft.Traces t.around c l := by
+theorem Given.keeps (h : Given l skin matching below above low high t) :
+    t.spans.size = l.length ∧ ∃ c, t.Keeps c ∧ Loft.Traces t.around c l := by
   obtain ⟨c, hc⟩ := h.curves
-  obtain ⟨m, -, -, traced, cuts, real, f⟩ := from_steps h.flat h.made
-  have hs : t.heights.size = l.length := by rw [f.heights]; simp
-  have ar : ∀ i < l.length, (t.spans[i]!).size = t.around := fun i hi => m.even i (by rw [m.spans, hs]; exact hi)
+  obtain ⟨m, -, -, traced, cuts, real, f⟩ := from_steps h.flat h.low h.high h.made
+  have hs : t.spans.size = l.length := by rw [f.count]; simp
+  have ar : ∀ i < l.length, (t.spans[i]!).size = t.around := fun i hi => m.even i (by rw [hs]; exact hi)
   have lo := f.low; have hh := f.high
   simp only [List.size_toArray] at lo hh
-  have two := m.two
-  refine ⟨by rw [f.heights]; simp, c, ⟨fun i hi j hj => ?_, fun i hi j hj => ?_, fun p => ?_, fun p => ?_⟩, fun i hi s e => ?_⟩
+  have two := m.many
+  refine ⟨hs, c, ⟨fun i hi j hj => ?_, fun i hi j hj => ?_, fun p => ?_, fun p => ?_⟩, fun i hi s e => ?_⟩
   · rw [hs] at hi
     exact (hc i hi).1.side j (by rw [ar i hi]; exact hj)
   · rw [hs] at hi
@@ -804,7 +811,11 @@ theorem Given.fits {l : List Loft.Outline} {skin : Loft.Skin} {matching : Loft.M
       exact Option.some.inj e
     rw [← this]; exact (hc i hi).2.1
 
-theorem loftFits_holds : loftFits := fun _ _ _ h => Given.fits ⟨h.flat, h.fit, h.made⟩
+theorem loftFits_holds : loftFits := fun _ _ _ h => by
+  have g : Given _ .straight _ .free .free none none _ := ⟨h.flat, h.fit, rfl, rfl, h.made⟩
+  obtain ⟨-, s, -⟩ := from_steps h.flat rfl rfl h.made
+  obtain ⟨-, c, k, tr⟩ := g.keeps
+  exact ⟨by rw [(s rfl).2]; simp, c, k.fits (s rfl).1.1, tr⟩
 
 /-- For outlines of lines and arcs as they are given there are closed curves that trace them, and the volume of the solid between
 these lies between the kernel's two numbers. Which points of two outlines belong together is the kernel's choice

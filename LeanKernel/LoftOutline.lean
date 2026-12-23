@@ -247,6 +247,12 @@ def Piece.span (k : Int) : Piece → Res Span
     if d.hasZero || (turn - d).lo ≤ 0 || (turn + d).lo ≤ 0 then refuse .undecided "how far an arc of a loft's outline turns"
     return .arc (shrunk2 k c) r a (if ccw then (if d.lo > 0 then e else e + turn) else (if d.hi < 0 then e else e - turn))
 
+/-- Whether the arcs `l`, which close a circle, all of them counterclockwise, go round it more than once: they turn by whole turns in all,
+so it is enough to tell one from two. -/
+def overlaps (l : Array Span) : Bool :=
+  let all := l.foldl (init := Fix.zero) fun s p => match p with | .arc _ _ a e => s + (e - a) | _ => s
+  (all - (Fix.pi B).times 3).hi ≥ 0
+
 /-- `traced k s` is the outline `s` with its coordinates divided by `2ᵏ`. -/
 def traced (k : Int) (s : Outline) : Res Traced := do
   if let some p := s.point? then return ⟨#[.line (shrunk2 k p) (shrunk2 k p)], false, shrunk2 k p, Fix.zero, false⟩
@@ -258,7 +264,10 @@ def traced (k : Int) (s : Outline) : Res Traced := do
   let back := area.hi < 0
   let (spans, twice) := if back then (spans.reverse.map Span.back, area.neg) else (spans, area)
   match round? l with
-  | some c => return ⟨spans, true, shrunk2 k c, twice, back⟩
+  | some c =>
+    if overlaps spans then
+      refuse .invalid s!"a loft through an outline at height {s.height} that meets itself: it goes round its circle more than once"
+    return ⟨spans, true, shrunk2 k c, twice, back⟩
   | none =>
     let whole := spans.flatMap (·.halves B)
     -- The integrals of `x` and of `y` over the inside, from those of `x² dy / 2` and `-y² dx / 2` around it.
