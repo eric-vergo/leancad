@@ -1,17 +1,19 @@
-import LeanKernel.LoftBuilt
-import LeanKernel.PatchCell
+import LeanKernel.LoftPair
 
 /-!
 # Bounds on the volume of a loft joined to solids, cut by them or intersected with them
 
-In this file we define bounds on the volume of a recipe with a smooth loft in it (`Loft.Built`), as close together as is
+In this file we define bounds on the volume of a recipe with smooth lofts in it (`Loft.Built`), as close together as is
 asked for.
 
 ## The volume
 
-Let `T` be such a recipe with one loft `L` in it, let `T₁` be `T` with all of space in place of `L`, and `T₀` with
-nothing there. The volume of `T` is that of `T₀`, plus the integral over `L` of `1` where a point is in `T₁` and not in
-`T₀`, and of `-1` where it is in `T₀` and not in `T₁`. The first is a solid's volume (`Solid.volumeWithin`).
+Let `T` be such a recipe, and `T₀` the same with nothing in place of the lofts. The function that is 1 in `T` and 0 elsewhere
+is a polynomial in the functions of the lofts and of the solids' parts. Two lofts in it are apart, or one is inside the other
+between the ends of both (`Built.meeting`), and any other two are refused. So a product of the functions of two lofts is zero, or
+that of one loft and of the space between two planes. The function of `T` is then that of `T₀`, plus for each loft its own times a
+sum over parts of space (`Built.shares`). The volume of `T₀` is a solid's (`Solid.volumeWithin`), and for each loft we integrate
+the sum over it.
 
 For the integral we give a point of the loft by three numbers: its height, the place of a point `γ` on the outline of
 the cross-section there, and the share `r` of the way from a centre `c` to `γ`. The map from these to space has the
@@ -39,9 +41,6 @@ open Tight (Tree)
 
 /-! ### Cells of a loft -/
 
-/-- A part of the box of a cell's coordinates: a middle and half a length. -/
-abbrev Side := Rat × Rat
-
 /-- A part of the boundary of a loft: its skin, or its lowest or highest outline's inside. -/
 inductive Skirt where
   | skin
@@ -63,6 +62,8 @@ outline, and of the layer's height that it covers. `sum` is what is counted in i
 with 1 or -1. The counted part of the cell is from `lo` to `hi`, in multiples of `2⁻ᵇ`. It is cut next across the axis
 `axis`, at `cut` of the way from its middle to its end. -/
 structure Cell where
+  /-- The number of the frame that the cell belongs to. -/
+  of : Nat := 0
   wall : Nat
   layer : Nat
   a : Side
@@ -86,6 +87,8 @@ structure Frame where
   centres : Array (Int × Int)
   /-- Prisms, each as its direction in the loft's own coordinates and the two ends. -/
   prisms : Array (P3 × P3 × Short × Option Short) := #[]
+  /-- What a cell's bounds are multiplied by, so that those of all lofts are in one unit. -/
+  unit : Rat := 1
 
 /-- The frame of a loft among surfaces. The centre of an outline is the mean of the ends of its pieces. -/
 def Frame.of (t : Loft) (seat : Seat) (surfs : Array Surf) : Frame :=
@@ -235,17 +238,6 @@ def part (j : Short) (tree : Tree) (sheets : Array (Option Tight.Sheet)) : (Int 
   if rest * min hi (8 * one - lo) > Tight.size mid * (hi - lo) then return (bounds, 3, 0)
   return (bounds, axis, mkRat cut 4)
 
-/-- The axis along which `j` changes most. -/
-def steepest (j : Short) : Nat := Id.run do
-  let mut l : Array Int := #[0, 0, 0]
-  for a in [1:j.c.size] do
-    let (x, y, z) := Short.powers[a]!
-    let v := Tight.size j.c[a]!
-    if x > 0 then l := l.modify 0 (· + v)
-    if y > 0 then l := l.modify 1 (· + v)
-    if z > 0 then l := l.modify 2 (· + v)
-  return if l[0]! ≥ l[1]! && l[0]! ≥ l[2]! then 0 else if l[1]! ≥ l[2]! then 1 else 2
-
 /-- The part of a side of a cell from `x` to `y`, given as shares from -1 to 1. -/
 def piece (s : Side) (x y : Rat) : Side := (s.1 + s.2 * (x + y) / 2, s.2 * (y - x) / 2)
 
@@ -278,17 +270,17 @@ def Frame.measure (f : Frame) (c : Cell) (seen : (Short × List Short) × List (
   let ((j, open_), told) := seen
   -- The axes that the cell can be cut across: a part of the boundary has only two of them.
   let some_ := fun (a : Nat) => match c.on with
-    | some (side, _) => if a == 0 || a == (if side == .skin then 2 else 1) then a else steepest (open_.headD j)
+    | some (side, _) => if a == 0 || a == (if side == .skin then 2 else 1) then a else Short.steepest (open_.headD j)
     | none => a
   let mut lo : Int := 0; let mut hi : Int := 0
   let mut best : Int × Nat × Rat := (-1, 0, 0)
   for (n, t, l) in told do
     let ((x, y), axis, cut) := part j t l
     if y - x > best.1 then best := match open_ with
-      | t :: _ => (y - x, steepest t, 0)
-      | [] => if axis == 3 || some_ axis != axis then (y - x, steepest j, 0) else (y - x, axis, cut)
+      | t :: _ => (y - x, t.steepest, 0)
+      | [] => if axis == 3 || some_ axis != axis then (y - x, j.steepest, 0) else (y - x, axis, cut)
     if n > 0 then lo := lo + n * x; hi := hi + n * y else lo := lo + n * y; hi := hi + n * x
-  let k := f.factor c
+  let k := f.factor c * f.unit
   -- What is open may come from the cut off terms alone, and not from a surface.
   if open_.isEmpty && best.1 ≤ 40 * j.off then best := (best.1, f.roughest c, 0)
   return { c with
@@ -347,25 +339,16 @@ def Queue.pop (q : Queue) : Nat → Option (Cell × Queue)
     | [] => q.pop k
 
 /-- Cuts cells until the bounds of `q` are no further apart than `enough` says for them, or the work is done. -/
-def Frame.search (f : Frame) (enough : Int → Int → Bool) : Nat → Nat → Queue → Queue × Nat
+def search (next : Cell → List Cell) (enough : Int → Int → Bool) : Nat → Nat → Queue → Queue × Nat
   | 0, n, q => (q, n)
   | work + 1, n, q =>
     if enough q.lo q.hi then (q, n) else match q.pop q.rows.size with
     | none => (q, n)
-    | some (c, q) => let l := f.next c; f.search enough (work + 1 - max 1 l.length) (n + l.length) (l.foldl Queue.put q)
+    | some (c, q) => let l := next c; search next enough (work + 1 - max 1 l.length) (n + l.length) (l.foldl Queue.put q)
 termination_by work => work
 decreasing_by simp_wf; omega
 
-/-- In how many stretches the wall `i` is looked at first, so that no arc turns by more than about half a unit in one. -/
-def _root_.LeanKernel.Loft.bent (t : Loft) (i : Nat) : Nat :=
-  t.spans.foldl (init := 1) fun n l => match l[i]! with
-    | .line .. => n
-    | .arc _ _ a e => max n ((2 * Fix.size (e - a) >>> Outline.bits).toNat + 1)
-
 /-! ### Sums of prisms and other parts -/
-
-/-- A part of space: what is inside all of these surfaces, or outside those marked `true`. -/
-abbrev Part := List (Surf × Bool)
 
 /-- What is in both parts. -/
 def _root_.LeanKernel.Loft.Built.Part.and (a b : Part) : Part := a ++ b.filter fun x => !a.contains x
@@ -394,15 +377,36 @@ def sumOf (apart : Part → Part → Bool) : Solid → Option Sum
   | .note _ s => sumOf apart s
 where few (l : Sum) : Option Sum := if l.length ≤ 64 then some l else none
 
-/-- The same for a recipe, with 1 or 0 throughout the loft. -/
-def sum (apart : Part → Part → Bool) (all : Bool) : Built → Option Sum
-  | .solid s => sumOf apart s
-  | .loft .. => some (if all then [(1, [])] else [])
-  | .union a b => do few (((← sum apart all a).plus (← sum apart all b)).plus ((← sum apart all a).times apart (← sum apart all b)) (-1))
-  | .inter a b => do few ((← sum apart all a).times apart (← sum apart all b))
-  | .diff a b => do few ((← sum apart all a).plus ((← sum apart all a).times apart (← sum apart all b)) (-1))
-  | .refused _ => none
-where few (l : Sum) : Option Sum := if l.length ≤ 64 then some l else none
+/-- For each of the lofts `l`, the sum that its function is multiplied by in that of the recipe, and before these the sum
+without a loft. `meet` tells what a loft has in common with each up to itself. -/
+def shares (apart : Part → Part → Bool) (l : Array (Loft × Seat)) (meet : Array (Array (Res Meeting))) : Built → Res (Array Sum)
+  | .solid s => do
+    let some x := sumOf apart s | much
+    return (none_).set! 0 x
+  | .loft t s => return (none_).set! (l.findIdx (same (t, s)) + 1) [(1, [])]
+  | .union a b => do
+    let a ← shares apart l meet a; let b ← shares apart l meet b
+    few (plus (plus a b 1) (← times a b) (-1))
+  | .inter a b => do few (← times (← shares apart l meet a) (← shares apart l meet b))
+  | .diff a b => do let a ← shares apart l meet a; few (plus a (← times a (← shares apart l meet b)) (-1))
+  | .refused why => throwThe Refusal why
+where
+  none_ : Array Sum := Array.replicate (l.size + 1) []
+  much {α : Type} : Res α := refuse .unsupported "bounds on the volume of a loft with so many solids that overlap"
+  few (a : Array Sum) : Res (Array Sum) := if a.all fun x => x.length ≤ 64 then return a else much
+  plus (a b : Array Sum) (k : Int) : Array Sum := a.zipWith (fun x y => x.plus y k) b
+  times (a b : Array Sum) : Res (Array Sum) := do
+    let mut out := none_
+    for i in [0:a.size] do
+      for j in [0:b.size] do
+        let x := a[i]!.times apart b[j]!
+        if x.isEmpty then continue
+        if i == 0 || j == 0 then out := out.modify (max i j) (·.plus x) else
+        match ← if j ≤ i then meet[i - 1]![j - 1]! else (meet[j - 1]![i - 1]!).map (·.turned) with
+        | .apart => pure ()
+        | .first p => out := out.modify i (·.plus (x.times apart [(1, p)]))
+        | .second p => out := out.modify j (·.plus (x.times apart [(1, p)]))
+    return out
 
 /-- The parts that the solids are made of, each with the box that its recipe gives. -/
 def _root_.LeanKernel.Solid.boxedParts : Solid → List (Part × Option Box)
@@ -445,34 +449,15 @@ def Part.prism (p : Part) (up : P3) : Option Prism :=
 
 /-! ### The volume -/
 
-/-- `b.volumeWithin ask` is bounds on the volume of `b`. A recipe with more than one loft is refused. -/
-def volumeWithin (b : Built) (ask : Tight.Ask := {}) : Res Tight.Answer := do
-  if let some why := b.no then throwThe Refusal why
-  let (t, seat) ← match b.lofts with
-    | [x] => pure x
-    | [] => match b.without with
-      | some s => return ← s.volumeWithin ask
-      | none => refuse .invalid "a recipe of nothing"
-    | _ => refuse .unsupported "bounds on the volume of a recipe with more than one loft"
-  let rest : Tight.Answer ← match b.without with
-    | some s => s.volumeWithin { ask with share := ask.share / 4, width := ask.width / 4 }
-    | none => pure { lo := 0, hi := 0, reached := true, cells := 0 }
-  -- Parts are apart where boxes that are shown to hold them are.
-  let boxes := (b.boxedParts.filterMap fun (p, x) => do
-    let x ← x
-    if Solid.heldBy 2000 (.prim p (some x)) x then some (p, x.widened) else none)
-  let within := fun (p : Part) => boxes.filterMap fun (q, x) => if q.all p.contains then some x else none
-  let apart := fun (p q : Part) => (within p).any fun x => (within q).any fun y =>
-    x.hi.1 < y.lo.1 || y.hi.1 < x.lo.1 || x.hi.2.1 < y.lo.2.1 || y.hi.2.1 < x.lo.2.1 || x.hi.2.2 < y.lo.2.2 || y.hi.2.2 < x.lo.2.2
-  let some parts := (do return (← b.sum apart true).plus (← b.sum apart false) (-1) : Option Sum)
-    | refuse .unsupported "bounds on the volume of a loft with so many solids that overlap"
-  let base := Frame.of t seat #[]
+/-- For the loft of a frame, the integral over it of a sum of functions, without its parts that have to be followed, in the loft's own
+unit; and for these the frame and the cells to start with, each with the number `of`. -/
+def Frame.start (base : Frame) (of : Nat) (parts : Sum) : Iv × Frame × List Cell := Id.run do
+  let t := base.t
+  let seat := base.seat
   let layers := List.range t.weights.size
   let half : Side := (1 / 2, 1 / 2)
-  let inner := fun (sum : List (Int × Tree)) => layers.flatMap fun layer => (List.range t.spans[0]!.size).flatMap fun wall =>
-    let n := t.bent wall
-    (List.range n).map fun (i : Nat) =>
-      ({ wall, layer, a := (mkRat (2 * i + 1) (2 * n), mkRat 1 (2 * n)), r := half, h := half, sum } : Cell)
+  let inner := fun (sum : List (Int × Tree)) => layers.flatMap fun layer => t.stretches.map fun (wall, a) =>
+    ({ of, wall, layer, a, r := half, h := half, sum } : Cell)
   -- A surface that all of the loft is on one side of is left out, and so is a part that none of the loft is in.
   let places := (inner []).map fun c => (base.local_ c).1
   let side := fun (s : Surf) =>
@@ -491,10 +476,8 @@ def volumeWithin (b : Built) (ask : Tight.Ask := {}) : Res Tight.Answer := do
   let mut prisms := #[]
   let mut start : List Cell := []
   let cells := fun (sides : List (Skirt × Nat)) (on : Skirt → Skirt × Nat) (sum : List (Int × Tree)) =>
-    sides.flatMap fun (side, layer) => (List.range t.spans[0]!.size).flatMap fun wall =>
-      let n := t.bent wall
-      (List.range n).map fun (i : Nat) =>
-        ({ wall, layer, a := (mkRat (2 * i + 1) (2 * n), mkRat 1 (2 * n)), r := half, h := half, sum, on := some (on side) } : Cell)
+    sides.flatMap fun (side, layer) => t.stretches.map fun (wall, a) =>
+      ({ of, wall, layer, a, r := half, h := half, sum, on := some (on side) } : Cell)
   let ends := [(Skirt.below, 0), (.above, t.weights.size - 1)] ++ layers.map fun k => (Skirt.skin, k)
   for (n, p) in parts do
     if p.isEmpty then own := own + t.weighedVolume * Iv.ofRat n else
@@ -507,11 +490,11 @@ def volumeWithin (b : Built) (ask : Tight.Ask := {}) : Res Tight.Answer := do
     | some x =>
       let over := V3.smul (1 / x.a.dot x.a) x.a
       let a : P3 := ⟨x.a.dot seat.i, x.a.dot seat.j, x.a.dot seat.k⟩
-      let of := fun (x : Surd) => (Arith.of x : Short)
+      let short := fun (x : Surd) => (Arith.of x : Short)
       let on := fun (side : Skirt) => (side, prisms.size)
       -- Without a lower end, any number does that no point of the loft is below.
       let lo := match x.lo with
-        | some x => of x
+        | some x => short x
         | none =>
           let f := { base with prisms := prisms.push (a, over, Short.const 0 0, none) }
           let least := (cells ends on []).foldl (init := (0 : Int)) fun m c =>
@@ -520,15 +503,46 @@ def volumeWithin (b : Built) (ask : Tight.Ask := {}) : Res Tight.Answer := do
             min m (t.c[0]! - (t.norm - Tight.size t.c[0]!))
           Short.const (least - 1) (least - 1)
       if let (some a, some b) := (x.lo, x.hi) then if (a - b).sign ≥ 0 then continue
-      prisms := prisms.push (a, over, lo, x.hi.map fun x => (of x).sub lo)
+      prisms := prisms.push (a, over, lo, x.hi.map fun x => (short x).sub lo)
       start := start ++ cells (if a.z.isZero then ends.drop 2 else ends) on [(n, tree x.around)]
-  let f := { base with surfs, prisms }
-  let unit := t.unscaled 2 (Iv.ofRat (mkRat 1 (2 ^ Tight.bits)))
-  let base := t.unscaled 2 own + ⟨rest.lo, rest.hi⟩
+  return (own, { base with surfs, prisms }, start)
+
+/-- `b.volumeWithin ask` is bounds on the volume of `b`. A recipe is refused in which two lofts are neither shown to be apart nor one
+of them inside the other. -/
+def volumeWithin (b : Built) (ask : Tight.Ask := {}) : Res Tight.Answer := do
+  if let some why := b.no then throwThe Refusal why
+  let l := b.lofts.foldl (fun (l : Array (Loft × Seat)) x => if l.any (same x) then l else l.push x) #[]
+  let some (first, _) := l[0]? |
+    match b.without with
+    | some s => s.volumeWithin ask
+    | none => refuse .invalid "a recipe of nothing"
+  let rest : Tight.Answer ← match b.without with
+    | some s => s.volumeWithin { ask with share := ask.share / 4, width := ask.width / 4 }
+    | none => pure { lo := 0, hi := 0, reached := true, cells := 0 }
+  -- Parts are apart where boxes that are shown to hold them are.
+  let boxes := (b.boxedParts.filterMap fun (p, x) => do
+    let x ← x
+    if Solid.heldBy 2000 (.prim p (some x)) x then some (p, x.widened) else none)
+  let within := fun (p : Part) => boxes.filterMap fun (q, x) => if q.all p.contains then some x else none
+  let apart := fun (p q : Part) => (within p).any fun x => (within q).any fun y =>
+    x.hi.1 < y.lo.1 || y.hi.1 < x.lo.1 || x.hi.2.1 < y.lo.2.1 || y.hi.2.1 < x.lo.2.1 || x.hi.2.2 < y.lo.2.2 || y.hi.2.2 < x.lo.2.2
+  let parts ← shares apart l (l.mapIdx fun i x => (l.extract 0 (i + 1)).map (meeting x)) b
+  -- All cells are in the unit of the first loft.
+  let mut own := Iv.ofRat 0
+  let mut frames := #[]
+  let mut start : List Cell := []
+  for ((t, seat), i) in l.toList.zipIdx do
+    let k := t.scale - first.scale
+    let unit : Rat := if k ≥ 0 then (4 ^ k.toNat : Nat) else mkRat 1 (4 ^ (-k).toNat)
+    let (x, f, cells) := ({ Frame.of t seat #[] with unit } : Frame).start i parts[i + 1]!
+    own := own + t.unscaled 2 x
+    frames := frames.push f
+    start := start ++ cells.flatMap (f.settle 4)
+  let unit := first.unscaled 2 (Iv.ofRat (mkRat 1 (2 ^ Tight.bits)))
+  let base := own + ⟨rest.lo, rest.hi⟩
   let of := fun (lo hi : Int) => ((base.lo + lo * unit.lo, base.hi + hi * unit.lo) : Rat × Rat)
   let enough := fun (lo hi : Int) => let (x, y) := of lo hi; decide (y - x ≤ max ask.width (ask.share * x))
-  start := start.flatMap (f.settle 4)
-  let (q, cells) := f.search enough ask.cells start.length (start.foldl Queue.put {})
+  let (q, cells) := search (fun c => match frames[c.of]? with | some f => f.next c | none => [c]) enough ask.cells start.length (start.foldl Queue.put {})
   let (lo, hi) := of q.lo q.hi
   return { lo := max 0 lo, hi, reached := enough q.lo q.hi, cells := cells + rest.cells }
 

@@ -20,6 +20,9 @@ namespace LoftShownTests
 
 /-- Recipes of which only the triangles are tested, not the volume. -/
 def others : List (String × Built) := [
+  ("a loft with two holes", hollow [.square 60 0, .square 40 60]
+    [[(Outline.circle 8 (-1)).moved 9 9, (Outline.circle 5 61).moved 9 9], [(Outline.circle 8 (-1)).moved (-9) (-9), (Outline.circle 5 61).moved (-9) (-9)]]),
+  ("a hollow vase", hollow [.circle 20 0, .circle 30 25, .circle 12 60, .circle 18 80] [[.circle 18 0, .circle 28 25, .circle 10 60, .circle 16 80]]),
   ("a loft less a loft", adapter \ Loft.through [.square 34 (-1), .circle 12 61]),
   ("a loft less a loft that ends with it", adapter \ Loft.through [.square 34 0, .circle 12 60]),
   ("a duct with two flanges", (adapter ∪ plate ∪ rod (vec 0 0 60) (vec 0 0 66) 25) \
