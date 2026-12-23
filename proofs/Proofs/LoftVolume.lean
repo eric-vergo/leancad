@@ -1,17 +1,17 @@
 import Proofs.LoftCurve
 
 /-!
-# The volume of a loft with a straight skin
+# The volume of a loft
 
-In this file we prove that the volume of a loft with a straight skin through outlines of lines and arcs is between the kernel's
-two numbers, for all closed outlines that its enclosures hold.
+In this file we prove that the volume of a loft through untilted outlines of lines and arcs, free at both ends, is between the
+kernel's two numbers, for all closed outlines that its enclosures hold.
 
 ## Main statements
 
 * `LeanKernel.Planar.ClosedCurve.mem_inside_iff`: the points inside are those with a winding number other than zero.
 * `LeanKernel.Loft.measurableSet_filled`: what the cross-sections enclose, all together, is measurable.
 * `LeanKernel.Loft.Made.within`: the volume.
-* `LeanKernel.Spec.loftVolume_holds`: the same for each loft that `Loft.through` makes of outlines that are not tilted.
+* `LeanKernel.Spec.loftVolume_holds`: the same for each loft with a straight skin that `Loft.through` makes of untilted outlines.
 
 ## Tags
 
@@ -72,60 +72,65 @@ local notation "vol" => MeasureTheory.volume
 theorem Piece.continuous_at (p : Piece) : Continuous p.at_ :=
   continuous_iff_continuousAt.2 fun x => (p.hasDerivAt_at x).continuousAt
 
-theorem continuous_sect (c : ℕ → ℕ → Piece) (k j : ℕ) : Continuous fun q : ℝ × ℝ => sect c k q.1 j q.2 := by
-  have h1 := (c k j).continuous_at; have h2 := (c (k + 1) j).continuous_at
-  unfold sect; fun_prop
+theorem continuous_sect (t : Loft) (c : ℕ → ℕ → Piece) (k j : ℕ) : Continuous fun q : ℝ × ℝ => sect t c k q.1 j q.2 := by
+  unfold sect fig
+  exact continuous_finsetSum _ fun i _ =>
+    ((Cubic.continuous_at _).comp continuous_fst).smul ((c i j).continuous_at.comp continuous_snd)
 
-theorem continuous_sect' (c : ℕ → ℕ → Piece) (k j : ℕ) : Continuous fun q : ℝ × ℝ => sect' c k q.1 j q.2 := by
-  have h1 := (c k j).continuous_rate; have h2 := (c (k + 1) j).continuous_rate
-  unfold sect'; fun_prop
+theorem continuous_sect' (t : Loft) (c : ℕ → ℕ → Piece) (k j : ℕ) : Continuous fun q : ℝ × ℝ => sect' t c k q.1 j q.2 := by
+  unfold sect' fig
+  exact continuous_finsetSum _ fun i _ =>
+    ((Cubic.continuous_at _).comp continuous_fst).smul ((c i j).continuous_rate.comp continuous_snd)
 
 /-- What the cross-sections of a layer enclose, all together, is measurable, where each of them is a simple closed curve. -/
-theorem measurableSet_filled {c : ℕ → ℕ → Piece} {k n : ℕ} (h : ∀ u ∈ Ioo (0 : ℝ) 1, ClosedCurve (sect c k u) n) :
-    MeasurableSet {q : ℝ × (ℝ × ℝ) | q.1 ∈ Ioo (0 : ℝ) 1 ∧ q.2 ∈ filled (curveAt n (c k) (c (k + 1)) q.1)} := by
-  have e : {q : ℝ × (ℝ × ℝ) | q.1 ∈ Ioo (0 : ℝ) 1 ∧ q.2 ∈ filled (curveAt n (c k) (c (k + 1)) q.1)} =
-      Prod.fst ⁻¹' Ioo (0 : ℝ) 1 ∩ ((⋃ j ∈ Finset.range n, {q : ℝ × (ℝ × ℝ) | q.2 ∈ sect c k q.1 j '' Icc 0 1}) ∪
-        {q | windingAt (sect c k q.1) (sect' c k q.1) n q.2 = 0}ᶜ) := by
+theorem measurableSet_filled {t : Loft} {c : ℕ → ℕ → Piece} {k n : ℕ} (h : ∀ u ∈ Ioo (0 : ℝ) 1, ClosedCurve (sect t c k u) n) :
+    MeasurableSet {q : ℝ × (ℝ × ℝ) | q.1 ∈ Ioo (0 : ℝ) 1 ∧ q.2 ∈ filled (track (sect t c k q.1) n)} := by
+  have e : {q : ℝ × (ℝ × ℝ) | q.1 ∈ Ioo (0 : ℝ) 1 ∧ q.2 ∈ filled (track (sect t c k q.1) n)} =
+      Prod.fst ⁻¹' Ioo (0 : ℝ) 1 ∩ ((⋃ j ∈ Finset.range n, {q : ℝ × (ℝ × ℝ) | q.2 ∈ sect t c k q.1 j '' Icc 0 1}) ∪
+        {q | windingAt (sect t c k q.1) (sect' t c k q.1) n q.2 = 0}ᶜ) := by
     ext ⟨u, p⟩
     simp only [mem_ofPred_eq, mem_inter_iff, mem_preimage, mem_union, mem_iUnion, mem_compl_iff]
     refine and_congr_right fun hu => ?_
-    have m : p ∈ track (sect c k u) n ↔ ∃ j, ∃ _ : j ∈ Finset.range n, p ∈ sect c k u j '' Icc 0 1 :=
+    have m : p ∈ track (sect t c k u) n ↔ ∃ j, ∃ _ : j ∈ Finset.range n, p ∈ sect t c k u j '' Icc 0 1 :=
       by simp only [track, mem_iUnion]
-    rw [← m, ← track_sect]
-    by_cases k' : p ∈ track (sect c k u) n
+    rw [← m]
+    by_cases k' : p ∈ track (sect t c k u) n
     · simp only [filled, mem_union, k', true_or]
-    · have := (h u hu).mem_inside_iff (smoothPieces_sect c k u n) k'
+    · have := (h u hu).mem_inside_iff (smoothPieces_sect t c k u n) k'
       simp only [filled, mem_union, k', false_or]
       exact this
   rw [e]
   refine (measurable_fst measurableSet_Ioo).inter (MeasurableSet.union ?_ ?_)
-  · exact Finset.measurableSet_biUnion _ fun j _ => (isClosed_piece (γ := fun u => sect c k u j) (continuous_sect c k j)).measurableSet
-  · exact (measurable_windingAt (continuous_sect c k) (continuous_sect' c k) n (measurableSet_singleton 0)).compl
+  · exact Finset.measurableSet_biUnion _ fun j _ =>
+      (isClosed_piece (γ := fun u => sect t c k u j) (continuous_sect t c k j)).measurableSet
+  · exact (measurable_windingAt (continuous_sect t c k) (continuous_sect' t c k) n (measurableSet_singleton 0)).compl
 
 /-! ### The integral round a cross-section -/
 
 /-- Twice what two outlines add together to the area. -/
 noncomputable def mixed (c : ℕ → ℕ → Piece) (n p q : ℕ) : ℝ := around2 (fun i j => (c i j).at_) (fun i j => (c i j).rate) n p q
 
-theorem around_sect (c : ℕ → ℕ → Piece) (k n : ℕ) (u : ℝ) : Planar.around (sect c k u) (sect' c k u) n =
-    (1 - u) * ((1 - u) * mixed c n k k + u * mixed c n k (k + 1)) +
-      u * ((1 - u) * mixed c n (k + 1) k + u * mixed c n (k + 1) (k + 1)) := by
-  simp only [Planar.around, mixed, around2, Finset.mul_sum, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  have h1 := (c k j).continuous_at; have h2 := (c (k + 1) j).continuous_at
-  have h3 := (c k j).continuous_rate; have h4 := (c (k + 1) j).continuous_rate
-  have ii : ∀ {f g : ℝ → ℝ × ℝ}, Continuous f → Continuous g → IntervalIntegrable (fun x => swept (f x) (g x)) vol 0 1 :=
-    fun hf hg => (by unfold swept; fun_prop : Continuous _).intervalIntegrable _ _
-  rw [← intervalIntegral.integral_const_mul (1 - u), ← intervalIntegral.integral_const_mul u,
-    ← intervalIntegral.integral_const_mul (1 - u), ← intervalIntegral.integral_const_mul u,
-    ← intervalIntegral.integral_add ((ii h1 h3).const_mul _) ((ii h1 h4).const_mul _),
-    ← intervalIntegral.integral_add ((ii h2 h3).const_mul _) ((ii h2 h4).const_mul _),
-    ← intervalIntegral.integral_const_mul (1 - u), ← intervalIntegral.integral_const_mul u,
-    ← intervalIntegral.integral_add ((((ii h1 h3).const_mul _).add ((ii h1 h4).const_mul _)).const_mul _)
-      ((((ii h2 h3).const_mul _).add ((ii h2 h4).const_mul _)).const_mul _)]
-  refine intervalIntegral.integral_congr fun x _ => ?_
-  simp only [sect, sect', swept, area2, Prod.fst_add, Prod.snd_add, Prod.smul_fst, Prod.smul_snd, smul_eq_mul]
-  ring
+theorem around_sect (t : Loft) (c : ℕ → ℕ → Piece) (k n : ℕ) (u : ℝ) : Planar.around (sect t c k u) (sect' t c k u) n =
+    ∑ i ∈ Finset.range (t.weights[k]!).size, ∑ j ∈ Finset.range (t.weights[k]!).size,
+      ((t.weights[k]!)[i]!).at_ u * ((t.weights[k]!)[j]!).at_ u * mixed c n i j := by
+  simp only [Planar.around, mixed, around2, Finset.mul_sum]
+  rw [Finset.sum_congr rfl fun i _ => Finset.sum_comm, Finset.sum_comm]
+  refine Finset.sum_congr rfl fun p _ => ?_
+  have ii : ∀ i j : ℕ, IntervalIntegrable (fun x => swept ((c i p).at_ x) ((c j p).rate x)) vol 0 1 := fun i j => by
+    have h1 := (c i p).continuous_at; have h2 := (c j p).continuous_rate
+    exact (by unfold swept; fun_prop : Continuous _).intervalIntegrable _ _
+  simp only [← intervalIntegral.integral_const_mul]
+  rw [Finset.sum_congr rfl fun i _ => (intervalIntegral.integral_finsetSum fun j _ => (ii i j).const_mul _).symm,
+    ← intervalIntegral.integral_finsetSum fun i _ => ?_]
+  · refine intervalIntegral.integral_congr fun x _ => ?_
+    simp only [sect, sect', area2, fig_fst, fig_snd, swept]
+    rw [Finset.sum_mul_sum, Finset.sum_mul_sum, ← Finset.sum_sub_distrib]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [← Finset.sum_sub_distrib]
+    exact Finset.sum_congr rfl fun j _ => by ring
+  · have := fun j => (ii i j).const_mul (((t.weights[k]!)[i]!).at_ u * ((t.weights[k]!)[j]!).at_ u)
+    have := IntervalIntegrable.sum (Finset.range (t.weights[k]!).size) fun j _ => this j
+    simpa only [Finset.sum_fn] using this
 
 theorem around2_way (k : ℤ) (c : ℕ → ℕ → Piece) (n p q : ℕ) :
     around2 (way k c) (way' k c) n p q = ((2 : ℝ) ^ k)⁻¹ * ((2 : ℝ) ^ k)⁻¹ * mixed c n p q := by
@@ -139,50 +144,62 @@ variable {t : Loft} {c : ℕ → ℕ → Piece}
 /-- The area of a cross-section by the forms, in the units of the loft, is half the integral round it. -/
 theorem Made.sectionArea_eq (m : Made t) {k : ℕ} (hk : k + 1 < t.heights.size) (u : ℝ) :
     sectionArea t (way t.scale c) (way' t.scale c) k u =
-      ((2 : ℝ) ^ t.scale)⁻¹ * ((2 : ℝ) ^ t.scale)⁻¹ * (Planar.around (sect c k u) (sect' c k u) t.around / 2) := by
-  have ly := m.layers
-  have hw : k < t.weights.size := by omega
-  have one : ∀ g : ℕ → ℝ, ∑ i ∈ Finset.range t.heights.size,
-      (if i = k then 1 - u else if i = k + 1 then u else 0) * g i = (1 - u) * g k + u * g (k + 1) := fun g => by
-    rw [← sum_two hk (fun i => (1 - u) * g i) fun i => u * g i]
-    exact Finset.sum_congr rfl fun i _ => by split_ifs <;> simp
-  have e : sectionArea t (way t.scale c) (way' t.scale c) k u = ∑ i ∈ Finset.range t.heights.size,
-      (if i = k then 1 - u else if i = k + 1 then u else 0) * ∑ j ∈ Finset.range t.heights.size,
-        (if j = k then 1 - u else if j = k + 1 then u else 0) * (around2 (way t.scale c) (way' t.scale c) t.around i j / 2) := by
-    rw [sectionArea, m.spans]
-    refine Finset.sum_congr rfl fun i hi => ?_
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun j hj => ?_
-    rw [m.weight hw (Finset.mem_range.1 hi), m.weight hw (Finset.mem_range.1 hj)]
-    ring
-  rw [e, one, one, one, around_sect]
-  simp only [around2_way]
-  ring
+      ((2 : ℝ) ^ t.scale)⁻¹ * ((2 : ℝ) ^ t.scale)⁻¹ * (Planar.around (sect t c k u) (sect' t c k u) t.around / 2) := by
+  rw [around_sect, sectionArea, m.rows k (by have := m.layers; omega), m.spans, Finset.sum_div, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  rw [Finset.sum_div, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  rw [around2_way]; ring
 
-/-- The cross-sections of a loft with a straight skin, layer by layer. -/
+theorem Made.around_zero (m : Made t) {k : ℕ} (hk : k + 1 < t.heights.size) (n : ℕ) :
+    Planar.around (sect t c k 0) (sect' t c k 0) n = mixed c n k k := by
+  have hw : k < t.weights.size := by have := m.layers; omega
+  rw [around_sect, m.rows k hw, Finset.sum_eq_single k, Finset.sum_eq_single k]
+  · rw [m.at_zero hw (by omega), ite_eq_left rfl]; ring
+  · intro j hj q; rw [m.at_zero hw (Finset.mem_range.1 hj), ite_eq_right q]; ring
+  · intro q; exact absurd (Finset.mem_range.2 (by omega)) q
+  · intro j hj q; simp only [m.at_zero hw (Finset.mem_range.1 hj), ite_eq_right q, zero_mul, Finset.sum_const_zero]
+  · intro q; exact absurd (Finset.mem_range.2 (by omega)) q
+
+theorem Made.around_one (m : Made t) {k : ℕ} (hk : k + 1 < t.heights.size) (n : ℕ) :
+    Planar.around (sect t c k 1) (sect' t c k 1) n = mixed c n (k + 1) (k + 1) := by
+  have hw : k < t.weights.size := by have := m.layers; omega
+  rw [around_sect, m.rows k hw, Finset.sum_eq_single (k + 1), Finset.sum_eq_single (k + 1)]
+  · rw [m.at_one hw hk, ite_eq_left rfl]; ring
+  · intro j hj q; rw [m.at_one hw (Finset.mem_range.1 hj), ite_eq_right q]; ring
+  · intro q; exact absurd (Finset.mem_range.2 hk) q
+  · intro j hj q; simp only [m.at_one hw (Finset.mem_range.1 hj), ite_eq_right q, zero_mul, Finset.sum_const_zero]
+  · intro q; exact absurd (Finset.mem_range.2 hk) q
+
+/-- The cross-sections of a loft, layer by layer. -/
 theorem Made.stack (m : Made t) (fits : t.Fits c) :
     Stack t.heights.size (t.tips.1 = true) (t.tips.2 = true) (fun k => (t.heights[k]! : ℝ))
-      (fun k u => Planar.around (sect c k u) (sect' c k u) t.around) fun k u =>
-        filled (curveAt t.around (c k) (c (k + 1)) u) := by
+      (fun k u => Planar.around (sect t c k u) (sect' t c k u) t.around) fun k u => filled (track (sect t c k u) t.around) := by
   have two := m.two
   have s0 : (0 : ℝ) < ((2 : ℝ) ^ t.scale)⁻¹ := by positivity
   have hr : (if t.tips.1 then 1 else 0) < t.spans.size := by rw [m.spans]; split_ifs <;> omega
   have p := Fix.pos_of_holds (formsOf_spec (fits.rows m.spans) m.even hr hr) (m.forms ▸ m.real)
   rw [around2_way] at p
   have p := (mul_pos_iff_of_pos_left (mul_pos s0 s0)).1 p
-  refine ⟨fun k hk => by exact_mod_cast m.rise k hk, m.both, fun k _ => ?_, fun k _ => ?_,
+  refine ⟨fun k hk => by exact_mod_cast m.rise k hk, m.both, fun k _ => ?_, fun k hk => ?_,
     fun k hk u o => (m.volume_filled fits hk o).2,
     fun l => ?_, fun l => ?_, fun k hk u hu => (m.volume_filled fits hk (open_of_mem hu)).1,
     fun k hk => measurableSet_filled fun u hu => m.closedCurve_sect fits hk (open_of_mem hu)⟩
-  · simp only [around_sect]; fun_prop
-  · simp only [around_sect]; ring
+  · simp only [around_sect]
+    exact continuous_finsetSum _ fun i _ => continuous_finsetSum _ fun j _ =>
+      ((Cubic.continuous_at _).mul (Cubic.continuous_at _)).mul continuous_const
+  · rw [m.around_one (by omega), m.around_zero (by omega)]
   · rw [ite_eq_left l] at p
-    simp only [around_sect]; linarith
+    rw [m.around_one (by omega)]; exact p
   · rw [ite_eq_right l] at p
-    simp only [around_sect]; linarith
+    rw [m.around_zero (by omega)]; exact p
 
-/-- The volume of a loft with a straight skin through outlines of lines and arcs, whatever closed outlines its numbers hold. -/
-theorem Made.within (m : Made t) (fits : t.Fits c) : t.Within (t.body c) := by
+/-- What the cross-sections of all layers enclose. -/
+def stacked (t : Loft) (c : ℕ → ℕ → Piece) : Set R3 := {x | ∃ k, k + 1 < t.heights.size ∧ ∃ u ∈ Icc (0 : ℝ) 1,
+  x 2 = (1 - u) * (t.heights[k]! : ℝ) + u * (t.heights[k + 1]! : ℝ) ∧ (x 0, x 1) ∈ filled (track (sect t c k u) t.around)}
+
+/-- The volume of a loft through untilted outlines of lines and arcs, whatever closed outlines its numbers hold. -/
+theorem Made.within (m : Made t) (fits : t.Fits c) : t.Within (t.stacked c) := by
   have ly := m.layers
   have s0 : (2 : ℝ) ^ t.scale ≠ 0 := by positivity
   have stack := m.stack fits
@@ -191,7 +208,7 @@ theorem Made.within (m : Made t) (fits : t.Fits c) : t.Within (t.body c) := by
   have e : (∑ k ∈ Finset.range t.weights.size, ((t.heights[k + 1]! : ℝ) - t.heights[k]!) * ∫ u in (0 : ℝ)..1,
       sectionArea t (way t.scale c) (way' t.scale c) k u) * (2 : ℝ) ^ (t.scale * 2) =
       ∑ k ∈ Finset.range (t.heights.size - 1), ((t.heights[k + 1]! : ℝ) - t.heights[k]!) * ∫ u in (0 : ℝ)..1,
-        Planar.around (sect c k u) (sect' c k u) t.around / 2 := by
+        Planar.around (sect t c k u) (sect' t c k u) t.around / 2 := by
     rw [show t.heights.size - 1 = t.weights.size by omega, Finset.sum_mul]
     refine Finset.sum_congr rfl fun k hk => ?_
     have hk := Finset.mem_range.1 hk
@@ -202,20 +219,25 @@ theorem Made.within (m : Made t) (fits : t.Fits c) : t.Within (t.body c) := by
     norm_cast
     field_simp
   rw [e] at w
-  have body : t.body c = {x : R3 | ∃ k, k + 1 < t.heights.size ∧ ∃ u ∈ Icc (0 : ℝ) 1,
-      x 2 = (1 - u) * (t.heights[k]! : ℝ) + u * (t.heights[k + 1]! : ℝ) ∧
-      (x 0, x 1) ∈ filled (curveAt t.around (c k) (c (k + 1)) u)} := rfl
-  rw [← body] at v
-  have fin : vol (t.body c) ≠ ⊤ := by rw [v]; exact ENNReal.ofReal_ne_top
+  change vol (t.stacked c) = _ at v
+  have fin : vol (t.stacked c) ≠ ⊤ := by rw [v]; exact ENNReal.ofReal_ne_top
   have real := (congrArg ENNReal.toReal v).trans (ENNReal.toReal_ofReal stack.sum_nonneg)
   rw [← real] at w
   exact ⟨fin, w.1, w.2⟩
+
+/-- For a straight skin these are the solid of the statements about it. -/
+theorem Straight.stacked_eq (s : Straight t) (m : Made t) (c : ℕ → ℕ → Piece) : t.stacked c = t.body c := by
+  ext x
+  refine exists_congr fun k => and_congr_right fun hk => exists_congr fun u => and_congr_right fun _ => and_congr_right fun _ =>
+    ?_
+  rw [s.track_sect m c hk]
 
 end Loft
 
 /-- The volume of a loft with a straight skin through untilted outlines is finite and lies between the kernel's two numbers, for
 all closed outlines of lines and arcs that its enclosures hold. -/
-theorem Spec.loftVolume_holds : loftVolume := fun _ _ _ h _ fits =>
-  (Loft.from_through h.flat h.made).1.within fits
+theorem Spec.loftVolume_holds : loftVolume := fun _ _ _ h c fits =>
+  let ⟨m, s, _⟩ := Loft.from_through h.flat h.made
+  s.stacked_eq m c ▸ m.within fits
 
 end LeanKernel

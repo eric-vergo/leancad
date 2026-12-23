@@ -873,22 +873,25 @@ def vase := Loft.hollow [.circle 20 0, .circle 30 25, .circle 12 60] [[.circle 1
 #eval (Loft.stated [.square 40 0, .square 20 30]).map (·.told)        -- "volume 28000.00000000 ± 0.00000002 (guaranteed)"
 #eval (Loft.stated [.regular 7 25 0, .square 20 30]).map (·.told)     -- "volume … (guaranteed for the corners as rounded)"
 #eval (Loft.stated [.square 40 0, .circle 15 60]).map (·.standing.word)   -- "guaranteed"
-#eval (Loft.stated [.circle 20 0, .circle 30 25, .circle 12 60]).map (·.standing.why?)   -- some "a smooth skin through more than two outlines"
+#eval (Loft.stated [.circle 20 0, .circle 30 25, .circle 12 60]).map (·.standing.word)   -- "guaranteed"
+#eval (Loft.stated [.square 40 0, .square 30 30] (below := .square)).map (·.standing.why?)   -- some "a skin whose direction at an end is given"
 ```
 
-It says "guaranteed" where the skin is straight, or goes through two outlines with both ends free, which is the same skin, no outline is
+It says "guaranteed" where the skin is straight, or smooth with both ends free, no outline is
 tilted, and all numbers are well formed; and that this is of the corners as rounded where an outline is
 marked so, as `Outline.regular` and `turned` do for an angle that `degrees` rounds. Corners that you make from `degrees` yourself are to be
 marked with `withMark .rounded`. That a theorem holds wherever it says so is proved (`Loft.stated_spec`). It is about the loft by itself:
 recipes with lofts, hollow lofts, triangles and STEP files are not covered, and `Loft.told` always says "not proved".
 
 The volume of a loft by itself is the integral over the height of the area of the cross-section, which is computed with
-enclosures. For a loft with a straight skin through outlines of lines and arcs, points included, that are not tilted, it is proved
-that the volume lies between the two numbers (`Spec.loftBetween_holds` and, for the number that is written with its ±,
-`Loft.volume_shown`, in `proofs/Proofs/LoftTraced.lean`): there are closed curves that trace the outlines as given, and the volume
-is that of the solid between these, which join the outlines point by point. Which points belong together is the kernel's choice,
+enclosures. For a loft through outlines of lines and arcs, points included, that are not tilted, with a straight skin or a smooth one
+that is free at both ends, it is proved that the volume lies between the two numbers (`Spec.loftBetween_holds` in
+`proofs/Proofs/LoftTraced.lean`, `Spec.smoothBetween_holds` in `proofs/Proofs/LoftNatural.lean` and, for the number that is written with
+its ±, `Loft.stated_spec`): there are closed curves that trace the outlines as given, and the volume
+is that of the solid between these, which join the outlines point by point: by lines for a straight skin, and for a smooth one by natural cubic splines over the height.
+Through any points there is exactly one of these (`Spec.oneSpline_holds`). Which points belong together is the kernel's choice,
 by the matching that was asked for; the picture shows it. No cross-section between two outlines meets itself
-(`Loft.section_simple_of_through` in `proofs/Proofs/LoftSection.lean`). For smooth skins and tilted
+(`Loft.Made.section_simple` in `proofs/Proofs/LoftSection.lean`). For given directions at the ends and tilted
 outlines there is no statement: that the steps are right is tested there against numbers integrated outside the kernel. The
 triangles, the picture and the STEP file (`Loft.mesh`, `Loft.picture`, `Loft.step`) are in floating point.
 
