@@ -107,13 +107,13 @@ def outerCells (F : V3 Iv → Iv) (b : Box) (n : ℕ) : List (ℕ × ℕ × ℕ)
   (cellPlaces n).filter fun k => (F (b.cell n k).ivs).lo ≤ 0
 
 /-- The recipe of a box. -/
-def Box.solid (b : Box) : Solid := .block (vec (.ofRat b.lo.1) (.ofRat b.lo.2.1) (.ofRat b.lo.2.2))
+def Box.block (b : Box) : Solid := .block (vec (.ofRat b.lo.1) (.ofRat b.lo.2.1) (.ofRat b.lo.2.2))
   (vec (.ofRat b.hi.1) (.ofRat b.hi.2.1) (.ofRat b.hi.2.2))
 
 /-- The recipe of the union of the cells of a box at the given places. With no place it is
 `Solid.unions []`, which has no point and which the kernel accepts. -/
 def Box.cover (b : Box) (n : ℕ) (l : List (ℕ × ℕ × ℕ)) : Solid :=
-  .unions (l.map fun k => (b.cell n k).solid)
+  .unions (l.map fun k => (b.cell n k).block)
 
 /-- The recipe of the inner solid: the cells on which the function is surely not positive. -/
 def innerCover (F : V3 Iv → Iv) (b : Box) (n : ℕ) : Solid := b.cover n (innerCells F b n)
@@ -210,7 +210,7 @@ theorem points_eq_preimage (b : Box) : b.points =
     (WithLp.ofLp : Space → R3) ⁻¹' {p | b.ivs.Rel Iv.Holds (V3.at_ p)} := rfl
 
 /-- The recipe of a box with a length along each axis represents its points. -/
-theorem solid_represents (h : b.Strict) : b.solid.Represents b.points := by
+theorem block_represents (h : b.Strict) : b.block.Represents b.points := by
   have f := Surd.fit_ofRat
   have r := Spec.boxRepresents_holds (vec (.ofRat b.lo.1) (.ofRat b.lo.2.1) (.ofRat b.lo.2.2))
     (vec (.ofRat b.hi.1) (.ofRat b.hi.2.1) (.ofRat b.hi.2.2)) ⟨f _, f _, f _⟩ ⟨f _, f _, f _⟩ (by
@@ -378,7 +378,7 @@ theorem volume_cells (h : b.Right) {l : List (ℕ × ℕ × ℕ)} (hl : l.Nodup)
 /-- The recipe of a union of cells represents it. -/
 theorem cover_represents (h : b.Strict) (hn : 0 < n) (l : List (ℕ × ℕ × ℕ)) :
     (b.cover n l).Represents (⋃ k ∈ l, (b.cell n k).points) :=
-  Solid.unions_represents fun k _ => solid_represents (h.cell hn k)
+  Solid.unions_represents fun k _ => block_represents (h.cell hn k)
 
 end Box
 
