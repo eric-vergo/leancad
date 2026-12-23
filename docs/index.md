@@ -938,24 +938,29 @@ def vase := Loft.hollow [.circle 20 0, .circle 30 25, .circle 12 60] [[.circle 1
 ```lean
 #eval (Loft.stated [.square 40 0, .square 20 30]).map (·.told)        -- "volume 28000.00000000 ± 0.00000002 (guaranteed)"
 #eval (Loft.stated [.regular 7 25 0, .square 20 30]).map (·.told)     -- "volume … (guaranteed for the corners as rounded)"
-#eval (Loft.stated [.square 40 0, .circle 15 60]).map (·.standing.why?)   -- some "an outline with arcs"
+#eval (Loft.stated [.square 40 0, .circle 15 60]).map (·.standing.word)   -- "guaranteed"
+#eval (Loft.stated [.circle 20 0, .circle 30 25, .circle 12 60]).map (·.standing.why?)   -- some "a smooth skin through more than two outlines"
 ```
 
 It says "guaranteed" where the skin is straight, or goes through two outlines with both ends free, which is the same skin, no outline is
-tilted, all sides are straight and all numbers are well formed; and that this is of the corners as rounded where an outline is
+tilted, and all numbers are well formed; and that this is of the corners as rounded where an outline is
 marked so, as `Outline.regular` and `turned` do for an angle that `degrees` rounds. Corners that you make from `degrees` yourself are to be
 marked with `withMark .rounded`. That a theorem holds wherever it says so is proved (`Loft.stated_spec`). It is about the loft by itself:
 recipes with lofts, hollow lofts, triangles and STEP files are not covered, and `Loft.told` always says "not proved".
 
-The volume of a loft by itself is the integral over the height of the area of the cross-section, which is computed with enclosures.
-For a loft with a straight skin through outlines of straight sides, points included, that are not tilted, it is proved that the volume
-lies between the two numbers (`Spec.loftBetween_polygonal` and, for the number that is written with its ±, `Loft.volume_shown`, in
-`proofs/Proofs/LoftTraced.lean`): there are closed curves that trace the outlines as given, and the volume is that of the solid between
-these, which join the outlines point by point. Which points belong together is the kernel's choice, by the matching that was asked for;
-the picture shows it. For outlines with arcs `Spec.loftVolume` and `Spec.loftFits` in `proofs/Proofs/Loft.lean` state what is to be
-proved, and for smooth skins and tilted outlines there is no statement: that the steps are right is tested there against numbers
-integrated outside the kernel. The triangles, the picture
-and the STEP file (`Loft.mesh`, `Loft.picture`, `Loft.step`) are in floating point.
+The volume of a loft by itself is the integral over the height of the area of the cross-section, which is computed with
+enclosures. For a loft with a straight skin through outlines of lines and arcs, points included, that are not tilted, it is proved
+that the volume lies between the two numbers (`Spec.loftBetween_holds` and, for the number that is written with its ±,
+`Loft.volume_shown`, in `proofs/Proofs/LoftTraced.lean`): there are closed curves that trace the outlines as given, and the volume
+is that of the solid between these, which join the outlines point by point. Which points belong together is the kernel's choice,
+by the matching that was asked for; the picture shows it. No cross-section between two outlines meets itself
+(`Loft.section_simple_of_through` in `proofs/Proofs/LoftSection.lean`). For smooth skins and tilted
+outlines there is no statement: that the steps are right is tested there against numbers integrated outside the kernel. The
+triangles, the picture and the STEP file (`Loft.mesh`, `Loft.picture`, `Loft.step`) are in floating point.
+
+For a simple closed curve of smooth pieces, whatever they are, `proofs/Proofs/RoundArea.lean` proves that the integral round it is
+twice the area inside, up to its sign (`ClosedCurve.volume_inside`), that it winds once, always the same way, round each point inside and
+not at all round those outside (`ClosedCurve.exists_winding`), and that its own points have no area (`SmoothPieces.volume_track`).
 
 ### What the tests compare
 

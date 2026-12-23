@@ -793,6 +793,14 @@ private def together (a b : Surf × Bool) : Bool := a == b || match a, b with
   | (.plane n d, o), (.plane m e, q) => n.parallel m && (d * n.dot m - e * n.dot n).isZero && ((n.dot m).sign > 0) == (o == q)
   | _, _ => false
 
+/-- A point near the middle of a piece of a curve. -/
+private def middle (p : Patch) : V3 Rat := (p.halves.1.last.place).mid
+
+/-- The points halfway between the middles of pieces that follow each other. -/
+private def amid (l : List Patch) : List (V3 Rat) :=
+  let l := l.map middle
+  (l.zip (l.drop 1)).map fun (p, q) => ⟨(p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2⟩
+
 /-- Compares which loops bound one face, and which shells one body, with what can be: `drawn` are the edges as pieces, `loops` the
 loops of each face, and `bodies` is as from `shape`. -/
 private def nested (book : Ledger) (surfs : Std.HashMap Nat (Option (Surf × Bool))) (drawn : Std.HashMap Nat (List Patch))
@@ -830,11 +838,11 @@ private def nested (book : Ledger) (surfs : Std.HashMap Nat (Option (Surf × Boo
       let sides := fun (l : List Read) => l.mapM fun f => do
         let (s, out) ← surfs.getD f.number none
         return Region.Side.of s out (← loops.getD f.number none)
-      let on := fun (l : List Read) => ((l.flatMap fun f => f.loops.flatten.flatMap fun (e, _) => drawn.getD e []).take 6).map fun p => (p.halves.1.last.place).mid
+      let on := fun (l : List Read) => ((l.flatMap fun f => f.loops.flatten.flatMap fun (e, _) => drawn.getD e []).take 6)
       -- Each shell is compared with each face of the others, along a few rays.
       unless ← spend ((mine.map (·.length)).sum * (mine.map fun b => (b.map (·.length)).sum).sum * 20) do leave left; continue
       let mine := mine.map fun b => ((b.headD [], sides (b.headD [])), b.drop 1)
-      let around := fun (l : List Read × Option (List Region.Side)) (p : List Read) => l.2.bind fun l => (on p).findSome? (Region.around l)
+      let around := fun (l : List Read × Option (List Region.Side)) (p : List Read) => l.2.bind fun l => ((on p).map middle).findSome? (Region.around l)
       let is := fun (n : Int) (x : Option Int) => x.map (· == n)
       for ((outer, hollows), i) in mine.zipIdx do
         for hollow in hollows do
@@ -847,9 +855,22 @@ private def nested (book : Ledger) (surfs : Std.HashMap Nat (Option (Surf × Boo
               | some 1 => shown (is 0 (around outer other.1)) "a hollow of another body" left
               | _ => leave left
         if hollows.isEmpty then
-          let l := on outer.1
-          let between := (l.zip (l.drop 1)).map fun (p, q) => (⟨(p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2⟩ : V3 Rat)
-          shown (outer.2.bind (Region.outward · between)) "a hollow as a body" left
+          shown (outer.2.bind (Region.outward · (amid (on outer.1)))) "a hollow as a body" left
+
+/-- Whether the closed shell of the faces `faces` in the entities `text` faces out, where that is shown: the first of the entities has the
+number `first`, and each face comes with its surface and whether it points out of it. This is for a shell whose volume is not known. -/
+def outward (first : Nat) (text : String) (faces : List (Nat × Option (Surf × Bool))) : Option Bool := do
+  let .ok t := Text.read first text | none
+  let path := fun ((e, fwd) : Nat × Bool) => (do
+    let (a, b, c) ← edge t e
+    let (l, true) ← (← t.curve c).between (← vertex t a) (← vertex t b) | none
+    return if fwd then l else l.reverse.map Patch.back : Option (List Patch))
+  let shell ← faces.mapM fun (n, s) => do
+    let f ← face t n
+    let (s, out) ← s
+    let loops ← (← seamless t f).mapM fun l => (l.mapM path).map List.flatten
+    return (Region.Side.of s out loops, loops)
+  Region.outward (shell.map (·.1)) (amid ((shell.flatMap (·.2.flatten)).take 6))
 
 /-- Whether `text` is the entities `data` between the lines that every file has: before them its header, the units, which are the
 millimetre, the radian and the steradian, and the accuracy, of `10 ^ -places` in the unit of length, and after them its end. The

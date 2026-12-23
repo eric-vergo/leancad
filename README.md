@@ -64,7 +64,7 @@ The kernel is in `LeanKernel/`, the proofs are a separate package in `proofs/`, 
 | `Account.lean` | What is known of a solid also where a face has no exact measure: its counts, and the bounds on its volume |
 | `Tight.lean`, `TightGraph.lean`, `TightOpen.lean`, `TightPoly.lean`, `TightRound.lean`, `TightSeek.lean` | Bounds for the volume of a recipe to a width that is asked for, or the reason why there are none. That the bounds hold is proved |
 | `Held.lean` | Whether a recipe is shown to lie in a box, which is proved |
-| `LoftOutline.lean`, `LoftBody.lean`, `Patch.lean` | Smooth lofts through outlines of lines and arcs: matching, a skin that is shown not to meet itself, bounds on the volume. The volume is proved for a straight skin through untilted outlines of straight sides; the rest is tested, not proved |
+| `LoftOutline.lean`, `LoftBody.lean`, `Patch.lean` | Smooth lofts through outlines of lines and arcs: matching, a skin that is shown not to meet itself, bounds on the volume. The volume is proved for a straight skin through untilted outlines; the rest is tested, not proved |
 | `LoftStated.lean` | Whether the volume of a loft is guaranteed, decided from its outlines. Proved |
 | `LoftDraw.lean` | Triangles, pictures and STEP files of smooth lofts, in floating point |
 | `LoftBuilt.lean`, `LoftShown.lean` | Lofts joined to solids, cut by them and intersected with them: whether a point is inside, and triangles, pictures and STEP files in floating point |
