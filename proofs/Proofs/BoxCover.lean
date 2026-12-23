@@ -598,7 +598,8 @@ theorem add (hF : FineOn b F f) (hG : FineOn b G g) : FineOn b (fun v => F v + G
     obtain ⟨η, h0, k⟩ := both hF.tight hG.tight (half_pos h)
     refine ⟨η, h0, fun c r s a a' a'' => ?_⟩
     obtain ⟨u, v⟩ := k c r s a a' a''
-    change ((F c.ivs).hi + (G c.ivs).hi) - ((F c.ivs).lo + (G c.ivs).lo) ≤ δ
+    change (F c.ivs + G c.ivs).hi - (F c.ivs + G c.ivs).lo ≤ δ
+    rw [Iv.add_eq]; change ((F c.ivs).hi + (G c.ivs).hi) - ((F c.ivs).lo + (G c.ivs).lo) ≤ δ
     linarith
   bounded := by
     obtain ⟨M, hM⟩ := hF.bounded

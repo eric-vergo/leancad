@@ -25,6 +25,8 @@ intersection curve, line, circle, ellipse, parabola, hyperbola, conic, quadric, 
 
 namespace LeanKernel
 
+open scoped Quick
+
 inductive Curve where
   /-- The line `p + t v`. -/
   | line (p v : P3)

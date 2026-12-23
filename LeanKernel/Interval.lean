@@ -21,6 +21,8 @@ interval arithmetic, enclosure, outward rounding, arc tangent, inverse hyperboli
 
 namespace LeanKernel
 
+open Quick
+
 structure Iv where
   lo : Rat
   hi : Rat
@@ -35,12 +37,30 @@ def down (q : Rat) (n : Nat := bits) : Rat := mkRat (q * (2 ^ n : Nat)).floor (2
 def up (q : Rat) (n : Nat := bits) : Rat := mkRat (q * (2 ^ n : Nat)).ceil (2 ^ n)
 
 def ofRat (q : Rat) : Iv := ⟨q, q⟩
-def add (a b : Iv) : Iv := ⟨a.lo + b.lo, a.hi + b.hi⟩
+def add (a b : Iv) : Iv := ⟨radd a.lo b.lo, radd a.hi b.hi⟩
 def neg (a : Iv) : Iv := ⟨-a.hi, -a.lo⟩
-/-- `times a b` is the exact product of `a` and `b`, unrounded. -/
-def times (a b : Iv) : Iv :=
+/-- `corners a b` runs from the least to the greatest of the four products of an end of `a` and an end of `b`. -/
+def corners (a b : Iv) : Iv :=
   let p := a.lo * b.lo; let q := a.lo * b.hi; let r := a.hi * b.lo; let s := a.hi * b.hi
   ⟨min (min p q) (min r s), max (max p q) (max r s)⟩
+/-- `times a b` is the exact product of `a` and `b`, unrounded: `corners a b` (`times_eq`). Where the signs of the ends tell which of the
+four products are the least and the greatest, it computes only those two. -/
+def times (a b : Iv) : Iv :=
+  bif ratLe a.lo a.hi && ratLe b.lo b.hi then
+    bif ratLe 0 a.lo then
+      bif ratLe 0 b.lo then ⟨rmul a.lo b.lo, rmul a.hi b.hi⟩
+      else bif ratLe b.hi 0 then ⟨rmul a.hi b.lo, rmul a.lo b.hi⟩
+      else ⟨rmul a.hi b.lo, rmul a.hi b.hi⟩
+    else bif ratLe a.hi 0 then
+      bif ratLe 0 b.lo then ⟨rmul a.lo b.hi, rmul a.hi b.lo⟩
+      else bif ratLe b.hi 0 then ⟨rmul a.hi b.hi, rmul a.lo b.lo⟩
+      else ⟨rmul a.lo b.hi, rmul a.lo b.lo⟩
+    else
+      bif ratLe 0 b.lo then ⟨rmul a.lo b.hi, rmul a.hi b.hi⟩
+      else bif ratLe b.hi 0 then ⟨rmul a.hi b.lo, rmul a.lo b.lo⟩
+      else corners a b
+  else corners a b
+
 /-- `mul a b n` is the product of `a` and `b` rounded outward to `n` bits, which the caller chooses. -/
 def mul (a b : Iv) (n : Nat) : Iv := let x := times a b; ⟨down x.lo n, up x.hi n⟩
 

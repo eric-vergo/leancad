@@ -1,6 +1,7 @@
 import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Tactic
 import LeanKernel
+import Proofs.Quick
 
 /-!
 # Exact numbers
@@ -94,8 +95,7 @@ theorem Flat.val_ofRat (q : ℚ) : (Flat.ofRat q).val = q := by
   split_ifs with h <;> simp [h]
 
 theorem Flat.val_add (a b : Flat) : (a + b).val = a.val + b.val := by
-  change termsVal (a.terms.foldr (fun t acc => Flat.insert t.1 t.2 acc) b.terms) = _
-  unfold Flat.val
+  unfold Flat.val; rw [Flat.terms_add]
   induction a.terms with
   | nil => simp
   | cons t l ih => simp only [List.foldr_cons, termsVal_insert, ih, termsVal_cons]; ring
@@ -207,9 +207,7 @@ theorem termsVal_foldr_insert (l acc : List (ℕ × ℚ)) :
   | cons t l ih => simp only [List.foldr_cons, termsVal_insert, ih, termsVal_cons]; ring
 
 theorem Flat.val_mul (a b : Flat) : (a * b).val = a.val * b.val := by
-  change termsVal (a.terms.foldr (fun t acc => (Flat.scale t.1 t.2 b.terms).foldr
-    (fun s acc => Flat.insert s.1 s.2 acc) acc) []) = _
-  unfold Flat.val
+  unfold Flat.val; rw [Flat.terms_mul]
   induction a.terms with
   | nil => simp
   | cons t l ih =>
@@ -372,8 +370,12 @@ theorem mulIn_spec (n : ℕ) (x y : Surd) (hx : x.Real) (hy : y.Real) :
           refine ⟨?_, real_join h1.2 h2.2 hx.2.2.1 hx.2.2.2⟩
           rw [val_join, h1.1, h2.1]; simp only [val]; ring
 
-theorem val_mul {a b : Surd} (ha : a.Real) (hb : b.Real) : (a * b).val = a.val * b.val := (mulIn_spec _ a b ha hb).1
-theorem real_mul {a b : Surd} (ha : a.Real) (hb : b.Real) : (a * b).Real := (mulIn_spec _ a b ha hb).2
+theorem val_mul {a b : Surd} (ha : a.Real) (hb : b.Real) : (a * b).val = a.val * b.val := by
+  change (mul a b).val = _; rw [mul_eq]; exact (mulIn_spec _ a b ha hb).1
+
+theorem real_mul {a b : Surd} (ha : a.Real) (hb : b.Real) : (a * b).Real := by
+  change (mul a b).Real; rw [mul_eq]; exact (mulIn_spec _ a b ha hb).2
+
 theorem real_add {a b : Surd} (ha : a.Real) (hb : b.Real) : (a + b).Real := (add_spec a b).2 ha hb
 theorem real_neg {a : Surd} (ha : a.Real) : (-a).Real := (neg_spec a).2 ha
 theorem real_ofRat (q : ℚ) : (ofRat q).Real := trivial

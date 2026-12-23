@@ -408,8 +408,10 @@ theorem mulIn_fit (n : ℕ) (x y : Surd) (hx : x.Fit) (hy : y.Fit) (h : (x.roots
           · rw [Finset.union_comm]; exact ih _ _ hx.1 hy
           · rw [Finset.union_comm]; exact ih _ _ hx.2.1 hy
 
-theorem mul_fit {x y : Surd} (hx : x.Fit) (hy : y.Fit) : (x * y).Fit ∧ (x * y).roots ⊆ x.roots ∪ y.roots :=
-  mulIn_fit _ x y hx hy ((Finset.card_union_le ..).trans (Nat.add_le_add (card_roots x) (card_roots y)))
+theorem mul_fit {x y : Surd} (hx : x.Fit) (hy : y.Fit) : (x * y).Fit ∧ (x * y).roots ⊆ x.roots ∪ y.roots := by
+  change (mul x y).Fit ∧ (mul x y).roots ⊆ _
+  rw [mul_eq]
+  exact mulIn_fit _ x y hx hy ((Finset.card_union_le ..).trans (Nat.add_le_add (card_roots x) (card_roots y)))
 
 /-! ### The sign at a given number of bits -/
 

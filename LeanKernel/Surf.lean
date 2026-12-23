@@ -23,6 +23,8 @@ surface, half-space, quadric, torus, sphere, cone, ellipsoid, offset, polynomial
 
 namespace LeanKernel
 
+open scoped Quick
+
 /-- `Arith α` is the arithmetic in which the surfaces' polynomials are evaluated. Its instances are exact numbers,
 jets and interval enclosures. -/
 class Arith (α : Type) extends Add α, Sub α, Mul α where
