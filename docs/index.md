@@ -8,7 +8,8 @@ introduction, an example and an overview of the files.
 
 * To build the kernel, which needs only Lean, run `lake build`.
 * To run every example case, run `.lake/build/bin/kernel`. Pass a word, as in `kernel sphere`, to run only the cases
-  whose names contain it, and `kernel step DIR` to also write each case to `DIR` as STEP.
+  whose names contain it, `kernel bounds` for close bounds on the volumes that are approximate or missing, and
+  `kernel step DIR` to also write each case to `DIR` as STEP.
 * To run the tests, run `lake exe tests DIR [N]`. This runs `N` of the 1000 random pairs (CI uses 100) and writes the
   STEP files to `DIR`.
 * To check the proofs, which need Mathlib, run `lake build` in `proofs/`.
@@ -484,9 +485,9 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
 * `volumeBetween_spec`: the same bounds hold for the whole solid when its recipe provides a bounding box. That box
   contains the solid if the boxes of its parts contain them (`extent_spec`), which is proved for blocks, balls,
   cylinders and tori. The kernel does not test whether a recipe's boxes contain its parts, so for one whose boxes were
-  given by hand the bounds are only as good as the boxes. When `kernel` finds no boundary of a solid, it prints these
-  bounds as `volume_between` along with the reason. Where only the exact measures are missing or approximate, it prints
-  those of `volumeWithin` instead, as `volume_within`. `volumeBetween` gives no bounds for a recipe with a part that is
+  given by hand the bounds are only as good as the boxes. When `kernel` has no volume of a solid, it prints these
+  bounds as `volume_between` along with the reason. `kernel bounds` prints those of `volumeWithin` as `volume_within` where
+  the volume is approximate or missing. `volumeBetween` gives no bounds for a recipe with a part that is
   refused, or whose surface is not proper or has a number that is not well formed (`Solid.no`), as its report is refused
   for that reason.
 * `heldBy_spec`: a solid that `Solid.heldBy` shows to lie in a box has no point outside that box made a sixteenth larger on each

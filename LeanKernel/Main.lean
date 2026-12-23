@@ -11,13 +11,14 @@ and the counts are (`exactness`: the case's `Exactness`, from its boundary and f
 forms are.
 Where a face has no exact measure, the volume and the area are `null`, and `reason` says why (`Solid.account`). The number of
 faces is `null` too where it is not told.
-Where the measures are approximate or missing, the line gives a lower and an upper bound on the volume as `volume_within`, from
-`Solid.volumeWithin`, or as `no_bounds` the reason why there are none. That the volume of the recipe lies between them is proved
-(`Solid.volumeWithin_spec`). An approximate volume outside them is not given.
-Where there is not even a boundary, but the case's recipe gives a bounding box and no part of it is refused or bounded by a
-surface that is not proper, the line gives the bounds of `Solid.volumeBetween`, as `volume_between`. The theorem
+Where the volume is missing, but the case's recipe gives a bounding box and no part of it is refused or bounded by a surface that
+is not proper, the line gives a lower and an upper bound on it as `volume_between`, from `Solid.volumeBetween`. The theorem
 `Solid.volumeBetween_spec` says that the function's two numbers are bounds wherever the boxes in the recipe contain its
 parts. This program does not test that.
+`kernel bounds …` instead gives closer bounds where the volume is approximate or missing but there is a boundary, as
+`volume_within`, from `Solid.volumeWithin`, or as `no_bounds` the reason why there are none. That takes up to a minute for a case.
+That the volume of the recipe lies between them is proved (`Solid.volumeWithin_spec`). An approximate volume outside them is
+not given.
 -/
 
 open LeanKernel
@@ -47,15 +48,6 @@ def told (a : Account) : String :=
       ", \"volume_exact\": " ++ quote (toString v) ++ ", \"area_exact\": " ++ quote ((area.map toString).getD "none") ++ counts
     | _, _ => "\"status\": \"refused\", \"reason\": " ++ quote "the volume or the area is not told to the 20 places it is written to"
 
-/-- The account `a` of the solid `s`, with bounds on the volume where the account gives none that is exact or rounded. -/
-def within (s : Solid) (a : Account) : String :=
-  if a.measures.toOption.isSome && a.exactness != .approximate then told a else
-    match s.volumeWithin with
-    | .error why => told a ++ ", \"no_bounds\": " ++ quote why.why
-    | .ok w => match a.beside w with
-      | .error why => "\"status\": \"refused\", \"reason\": " ++ quote why.why
-      | .ok a => told a ++ s!", \"volume_within\": [{places w.lo false}, {places w.hi true}]"
-
 /-- For a solid `s` whose volume was not computed, `range s` gives a lower and an upper bound on its volume
 (`Solid.volumeBetween`), which hold where the boxes in the recipe contain its parts. -/
 def range (s : Solid) : String :=
@@ -63,8 +55,23 @@ def range (s : Solid) : String :=
   | some (lo, hi) => s!", \"volume_between\": [{places lo false}, {places hi true}]"
   | none => ""
 
-/-- `kernel step DIR …` also writes each case's solid as STEP into the directory `DIR`. -/
+/-- The account `a` of the solid `s`, with bounds on the volume where the account gives none that is exact or rounded: those of
+`Solid.volumeWithin` if `close` holds, and otherwise, where there is no volume, those of `range`. -/
+def line (close : Bool) (s : Solid) (a : Account) : String :=
+  if a.measures.toOption.isSome && a.exactness != .approximate then told a else
+    if !close then told a ++ (if a.measures.toOption.isSome then "" else range s) else
+    match s.volumeWithin with
+    | .error why => told a ++ ", \"no_bounds\": " ++ quote why.why
+    | .ok w => match a.beside w with
+      | .error why => "\"status\": \"refused\", \"reason\": " ++ quote why.why
+      | .ok a => told a ++ s!", \"volume_within\": [{places w.lo false}, {places w.hi true}]"
+
+/-- `kernel bounds …` also bounds volumes closely, and `kernel step DIR …`, or `kernel bounds step DIR …`, also writes each case's
+solid as STEP into the directory `DIR`. -/
 def main (args : List String) : IO UInt32 := do
+  let (close, args) := match args with
+    | "bounds" :: rest => (true, rest)
+    | _ => (false, args)
   let (dir, args) := match args with
     | "step" :: dir :: rest => (some dir, rest)
     | _ => (none, args)
@@ -75,7 +82,7 @@ def main (args : List String) : IO UInt32 := do
     let solid := c.solid ()
     let account := solid.bind fun s => do (← Brep.make s).account
     let line := match solid, account with
-      | .ok s, .ok a => within s a
+      | .ok s, .ok a => line close s a
       | .ok s, .error why => "\"status\": \"refused\", \"reason\": " ++ quote why.why ++ range s
       | .error why, _ => "\"status\": \"refused\", \"reason\": " ++ quote why.why
     let t1 ← if line.length > 0 then IO.monoNanosNow else pure 0
