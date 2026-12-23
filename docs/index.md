@@ -536,6 +536,12 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   `Spec.extrudeArcs_holds`, `Spec.revolveArcs_holds`, `Spec.extrudeArcsSimple_holds`, `Spec.revolveArcsSimple_holds`: the same for every outline of
   segments and circular arcs that `extrudePath` or `revolvePath` accepts. For outlines with conic arcs neither is proved.
   They say nothing of the volume or the boundary that the kernel reports.
+* `Spec.chamfer_of_readsRight`, `Spec.round_of_readsRight`: on a solid of flat faces, the chamfer or the round of one straight
+  convex edge takes away what it should and nothing else, which for a round is what no ball of its radius in the corner reaches.
+  Past the edge's ends the solid must have nothing in the part that is changed, a round must not roll on over another edge, and the
+  kernel must have read the edge right from its boundary. `Corner.readsRight` and, for a round, `Corner.outsRight` test the last
+  exactly, but the kernel does not run them when it makes a chamfer or a round. Concave edges, curved faces and rounds of several
+  edges are not covered. `Spec.chamfer_plainBlock` is every chamfer of one edge of one block, with no such condition.
 * `Spec.blocksDecided_holds`: for a Boolean combination of blocks with rational corners, the tactic `block_volume` proves that
   the kernel reports the volume of the regularized solid. It runs the kernel on that one recipe in Lean's proof checker,
   so it says nothing of other recipes.
