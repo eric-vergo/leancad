@@ -1,4 +1,6 @@
-import Mathlib
+import Mathlib.Basic.Real.Basic
+import Mathlib.Basic.Sign.Basic
+import Mathlib.Tactic
 
 /-!
 # Sectors of lines through a point of the plane
