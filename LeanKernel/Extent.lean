@@ -58,16 +58,14 @@ end Patch
 
 namespace Extent
 
-/-- The direction in which a piece sets out, or, `back`ward, the one from which it comes in, turned round. -/
-def outset (p : Patch) (back : Bool := false) : V3 Iv :=
-  let p := p.net.map fun r => (r.headD default).place
-  let p := if back then p.reverse else p
-  let o := p.headD default
-  ((p.drop 1).find? fun q => (q - o).long.lo > 0).getD o - o
+/-- The direction in which a piece sets out. -/
+def outset (p : Patch) : V3 Iv :=
+  let o := p.places.headD default
+  ((p.places.drop 1).find? fun q => (q - o).long.lo > 0).getD o - o
 
 /-- Whether the curve of the pieces `l` never turns back, by more than `d`. -/
 def ahead (d : Rat) (l : List Patch) : Bool :=
-  l.all (Patch.forward d 8) && !(l.zip (l.drop 1)).any fun (a, b) => a.wide > d && b.wide > d && ((outset a true).dot (outset b)).lo ≥ 0
+  l.all (Patch.forward d 8) && (l.zip (l.drop 1)).all fun (a, b) => Patch.joins d 8 a b
 
 /-- At most this many pieces are looked at for `l`: some for each, and more for the few that are halved down to the accuracy. It limits
 the time that a check takes, and what it cuts short is noted as not shown. -/
@@ -89,8 +87,10 @@ def once (d : Rat) (l : List Patch) : Bool :=
   let long := fun (l : List Patch) => l.dropWhile fun p => p.wide ≤ d
   match l.head?, l.getLast?, first 24 (long l) with
   | some _, some _, some (_, []) => true
-  | some p, some q, some (a, rest) => match first 24 (long (rest.reverse.map Patch.back)) with
-    | none => true
+  | some p, some q, some (a, rest) =>
+    let rest := long (rest.reverse.map Patch.back)
+    if rest.isEmpty then true else match first 24 rest with
+    | none => false
     | some (b, rest) =>
       let (p, q) := (p.first, q.last)
       clear p rest && clear q rest && ((p.place - q.place).long.hi ≤ d || clear p [b] && clear q [a])

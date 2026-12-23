@@ -4387,6 +4387,29 @@ def withPoles (t l : String) (new : List (V3 Rat)) : String :=
 /-- The point at `t` on the way from `p` to `q`. -/
 def onWay (p q : V3 Rat) (t : Rat) : V3 Rat := ⟨p.x + t * (q.x - p.x), p.y + t * (q.y - p.y), p.z + t * (q.z - p.z)⟩
 
+/-- The file `t` where a straight edge goes on, back by a thirty-second of its length and on again, within one piece of a spline. It turns
+at a quarter and at a half of the piece, which are places where it is halved. The entities of its line become the points that the spline
+needs, so it is one whose line has them for itself. -/
+def edgeBackAndForth (t : String) : String :=
+  let lines := t.splitOn "\n"
+  let used := fun (r : String) => ((lines.map fun l => ((entityRefs l).filter (· == r)).length).sum)
+  let number := fun (r : String) => (r.drop 1).toNat!
+  let changed := (entityLines "EDGE_CURVE" 3 t).findSome? fun k => do
+    let [a, b, c] := entityRefs k | none
+    let line ← lines.find? (·.startsWith (c ++ "=LINE("))
+    let [o, v] := entityRefs line | none
+    let e ← (entityRefs (entityAt t line 1)).head?
+    let [p] := polesOf t (entityAt t k 0) | none
+    let [q] := polesOf t (entityAt t k 1) | none
+    let r ← (entityRefs (entityAt t k 1)).head?
+    guard (a != b && number r < number c && used v = 1 && used e = 1 && (used o = 1 || polesOf t line == [p]))
+    let point := fun (r : String) (p : V3 Rat) => (r, s!"{r}=CARTESIAN_POINT('',({decimal p.x},{decimal p.y},{decimal p.z}));")
+    return [(c, s!"{c}=B_SPLINE_CURVE_WITH_KNOTS('',3,({o},{e},{v},{r}),.UNSPECIFIED.,.F.,.F.,(4,4),(0.,1.),.UNSPECIFIED.);"),
+      point o p, point e (onWay p q (1 / 2)), point v (onWay p q (-1 / 2))]
+  match changed with
+  | some l => "\n".intercalate (lines.map fun a => ((l.find? fun (r, _) => a.startsWith (r ++ "=")).map (·.2)).getD a)
+  | none => t
+
 /-- Changes to the STEP file of a solid that leave each curve and surface where it is, but not as much of it as there should be. A
 file changed so may not be said to be checked. -/
 def shortChanges : List (String × Res Solid × (String → String)) :=
@@ -4430,6 +4453,8 @@ def shortChanges : List (String × Res Solid × (String → String)) :=
       match entityLines "EDGE_CURVE" 3 t with
       | [k, l] => t.replace l (l.replace ((entityRefs l)[2]?.getD "") ((entityRefs k)[2]?.getD ""))
       | _ => t),
+   ("a straight edge that goes on, back and on again", .ok (prim [(.plane (vec (-1) 0 0) 0, false), (.plane (vec 0 (-1) 0) 0, false),
+      (.plane (vec 0 0 (-1)) 0, false), (.plane (vec 6 4 3) 12, false)] none), edgeBackAndForth),
    ("an edge that goes round its closed curve once more", ((fileCurves.find? (·.2.1 == "ring-cut-aslant")).elim (throw "no such solid") (·.2.2)), fun t =>
       match entityLines "B_SPLINE_CURVE_WITH_KNOTS" 9 t with
       | k :: l :: _ =>
@@ -4441,6 +4466,38 @@ def shortChanges : List (String × Res Solid × (String → String)) :=
         let knots := (List.range (pieces + 1)).map fun i => s!"{i}."
         t.replace l s!"{(l.splitOn "=").headD ""}=B_SPLINE_CURVE_WITH_KNOTS('',{degree},({",".intercalate all}),.UNSPECIFIED.,.F.,.F.,({",".intercalate times}),({",".intercalate knots}),.UNSPECIFIED.);"
       | _ => t)]
+
+/-- Curves in a plane by the control points of their pieces, and whether they run once between their ends, as an edge does. The last
+closes on itself and goes round twice, by its start in the middle. -/
+def courses : List (String × List (List (Rat × Rat)) × Bool) := [
+  ("straight on, in two pieces", [[(0, 0), (1, 0)], [(1, 0), (3, 0)]], true),
+  ("round a corner", [[(0, 0), (2, 0)], [(2, 0), (3, 1)]], true),
+  ("out in one piece and back in the next", [[(0, 0), (2, 0)], [(2, 0), (1, 0)]], false),
+  ("out and back in one piece", [[(0, 0), (1, 0), (0, 0)]], false),
+  ("out, back and out again in the middle one of three pieces", [[(-2, 0), (0, 0)], [(0, 0), (3, 0), (-2, 0), (1, 0)], [(1, 0), (3, 0)]], false),
+  ("twice round a square, and to its end ever more slowly", [[(0, 0), (1, 0)], [(1, 0), (1, 1)], [(1, 1), (0, 1)], [(0, 1), (0, 0)],
+    [(0, 0), (1, 0)], [(1, 0), (1, 1)], [(1, 1), (0, 1)], [(0, 1), (0, 0), (0, 0)]], false),
+  ("on, back a little and on again in one piece", [[(0, 0), (1 / 2, 0), (-1 / 2, 0), (1, 0)]], false),
+  ("once round in one piece", [[(0, 0), (3, 0), (0, 3), (0, 0)]], true),
+  ("twice round in one piece", [[(45, 0), (-75, 180), (-387, -432), (765, 0), (-387, 432), (-75, -180), (45, 0)]], false)]
+
+/-- The curves of `courses` that are taken for the other kind. -/
+def courseFaults : List String :=
+  courses.filterMap fun (name, l, once) =>
+    let l := l.map fun p => Patch.curve (p.map fun (x, y) => .of ⟨.ofRat x, .ofRat y, .ofRat 0⟩)
+    let d := mkRat 1 (10 ^ 7)
+    if (Extent.ahead d l && Extent.once d l) == once then none else some s!"a curve that goes {name}"
+
+/-- What `Patch.lies` says of two points of the axis under the dimple of an apple, whose tube meets the axis at a slight angle, so that
+the surface is seven times as far from such a point as the tube's circle is. One is within `d` of the surface, and the other is not. -/
+def dimpleFaults : List String :=
+  let d := mkRat 1 (10 ^ 4)
+  let apple := Surf.torus (vec 0 0 0) (vec 0 0 1) (Surd.ofRat (99 / 100)) 1
+  -- The surface meets the axis at `√0.0199`, which is 0.141067….
+  [("within the accuracy", 141067 / 1000000 - d / 4, true), ("three times the accuracy away", 141067 / 1000000 - 3 * d, false)].filterMap
+    fun ((name, h, near) : String × Rat × Bool) =>
+      if ((Patch.lies apple d 8 [.dot (.of ⟨.ofRat 0, .ofRat 0, .ofRat h⟩)] (10 ^ 6)).1 == some true) == near then none
+      else some s!"a point of the axis {name} under an apple's dimple"
 
 /-- What is wrong with how the files of `shortChanges` are checked. -/
 def shortFaults : List String :=
@@ -5302,7 +5359,7 @@ def main (args : List String) : IO UInt32 := do
       say s!"FAILED {name}: written, and listed as refused"
   IO.FS.writeFile s!"{dir}/expected.tsv" (String.join (table.reverse.map (· ++ "\n")))
   say s!"{table.length} STEP files over {fileSolids.length} solids, {fileCuts.length} cuts of each, {fileMirrors.length} in a mirror, {fileHoles.length} with holes in a parabolic wall, and {fileCurves.length} solids for the kinds of curve; {filesRefused.length} refused{← took}"
-  for why in fileChangeFaults ++ nestFaults ++ shortFaults do
+  for why in fileChangeFaults ++ nestFaults ++ shortFaults ++ courseFaults ++ dimpleFaults do
     failed := failed + 1
     say s!"FAILED {why}"
   say s!"{fileChanges.length + nestChanges.length + shortChanges.length} STEP files changed into ones of other solids{← took}"

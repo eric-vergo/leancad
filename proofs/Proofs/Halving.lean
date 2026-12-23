@@ -18,6 +18,7 @@ polynomial, with other parameters.
 
 * `LeanKernel.Bez.bern_firsts`, `LeanKernel.Bez.bern_lasts`: the halves of a Bernstein polynomial.
 * `LeanKernel.Patch.halves_spec`: each point of a piece is a point of one of its halves.
+* `LeanKernel.Patch.halves_curve`: the halves of a piece of a curve, with their parameters.
 * `LeanKernel.Patch.lies_spec`: where `Patch.lies` is `some true`, each point of the pieces is as `Patch.holds` shows.
 
 ## Tags
@@ -372,11 +373,9 @@ theorem halves_sound (hp : p.sound = true) : p.halves.1.sound = true ∧ p.halve
 private theorem mem_points {a : Patch} {N' : List (List RealPole)} (h : Forall₂ (Forall₂ Pole.Near) a.net N') {t v t' v' : ℝ}
     (ht : t' ∈ Set.Icc (0 : ℝ) 1) (hv : v' ∈ Set.Icc (0 : ℝ) 1)
     (e : ∀ {f}, Mean f → val (1 - t') t' (1 - v') v' (realTable N' f) = val (1 - t) t (1 - v) v (realTable N f)) :
-    (⟨val (1 - t) t (1 - v) v (realTable N (·.x)) / val (1 - t) t (1 - v) v (realTable N (·.w)),
-      val (1 - t) t (1 - v) v (realTable N (·.y)) / val (1 - t) t (1 - v) v (realTable N (·.w)),
-      val (1 - t) t (1 - v) v (realTable N (·.z)) / val (1 - t) t (1 - v) v (realTable N (·.w))⟩ : V3 ℝ) ∈ a.points :=
+    spot N t v ∈ a.points :=
   ⟨N', h, t', ht, v', hv, by
-    simp only [e (f := (·.x)) fun _ _ => rfl, e (f := (·.y)) fun _ _ => rfl, e (f := (·.z)) fun _ _ => rfl, e (f := (·.w)) fun _ _ => rfl]⟩
+    simp only [spot, e (f := (·.x)) fun _ _ => rfl, e (f := (·.y)) fun _ _ => rfl, e (f := (·.z)) fun _ _ => rfl, e (f := (·.w)) fun _ _ => rfl]⟩
 
 /-- Each point of a piece is a point of one of its halves. -/
 theorem halves_spec (hp : p.sound = true) {q : V3 ℝ} (hq : q ∈ p.points) : q ∈ p.halves.1.points ∨ q ∈ p.halves.2.points := by
@@ -400,6 +399,47 @@ theorem halves_spec (hp : p.sound = true) {q : V3 ℝ} (hq : q ∈ p.points) : q
     · refine .inr (mem_points (N' := N.map fun r => (cut RealPole.half r).2) (forall₂_map_left_iff.2 (forall₂_map_right_iff.2
         (h.imp fun r r' k => (near r r' k).2))) (t' := t) (v' := 2 * v - 1) ⟨t0, t1⟩ ⟨by linarith, by linarith⟩ fun hf => ?_)
       rw [(val_columns hl hr hf).2]; congr 1 <;> ring
+
+/-- `p` is a piece of a curve, of degree one at least. -/
+structure IsCurve (p : Patch) : Prop where
+  sound : p.sound = true
+  row : ∀ r ∈ p.net, r.length = 1
+  two : 2 ≤ p.net.length
+
+/-- The halves of a piece of a curve: the first runs to the middle, and the second from there. -/
+theorem halves_curve (hp : p.IsCurve) (h : Forall₂ (Forall₂ Pole.Near) p.net N) :
+    p.halves.1.IsCurve ∧ p.halves.2.IsCurve ∧ ∃ N₁ N₂, Forall₂ (Forall₂ Pole.Near) p.halves.1.net N₁ ∧
+      Forall₂ (Forall₂ Pole.Near) p.halves.2.net N₂ ∧ ∀ t, spot N₁ t 0 = spot N (t / 2) 0 ∧ spot N₂ t 0 = spot N ((1 + t) / 2) 0 := by
+  obtain ⟨x, y⟩ := halves_sound hp.sound
+  obtain ⟨hp, hc, two⟩ := hp
+  have S := sound_real hp h
+  obtain ⟨n, hl⟩ := Nat.exists_eq_add_one.2 (length_pos_of_ne_nil S.rows)
+  have hr : ∀ r ∈ N, r.length = 0 + 1 := fun r hr => by
+    obtain ⟨a, ha, k⟩ := exists_of_forall₂_right h hr
+    rw [← k.length_eq, hc a ha]
+  have e : p.halves = (⟨(cut (zipWith Pole.half) p.net).1⟩, ⟨(cut (zipWith Pole.half) p.net).2⟩) := by
+    have w : (p.net.headD []).length < 2 := by
+      cases k : p.net with
+      | nil => simp
+      | cons r l => rw [headD_cons, hc r (k ▸ mem_cons_self)]; norm_num
+    unfold halves
+    dsimp only
+    rw [ite_eq_left (by rw [Bool.or_eq_true, decide_eq_true_eq]; exact .inl w)]
+  obtain ⟨a, b⟩ := cut_reps (P := fun r : List Pole => r.length = 1) (φ := fun _ => 0) (mid := zipWith Pole.half)
+    (fun {a b} ha hb => ⟨by simp [ha, hb], by simp⟩) hc
+  obtain ⟨u, v⟩ := cut_rel (fun a b => zipWith_rel (R := Pole.Near) Pole.near_half a b) h
+  rw [e] at x y ⊢
+  refine ⟨⟨x, fun r => a.mem, two.trans a.1.ge⟩, ⟨y, fun r => b.mem, two.trans b.1.ge⟩, _, _, u, v, fun t => ?_⟩
+  have one : ∀ {f}, Mean f → _ := fun {f} hf => (val_rows (s := 1 - t) (t := t) (u := 1 - 0) (v := 0) (f := f) hl hr hf).1
+  have two : ∀ {f}, Mean f → _ := fun {f} hf => (val_rows (s := 1 - t) (t := t) (u := 1 - 0) (v := 0) (f := f) hl hr hf).2
+  have c : 1 - t + t / 2 = 1 - t / 2 := by ring
+  have c' : (1 - t) / 2 = 1 - (1 + t) / 2 := by ring
+  have c'' : 1 - (1 + t) / 2 + t = (1 + t) / 2 := by ring
+  constructor
+  · simp only [spot, one (f := (·.x)) fun _ _ => rfl, one (f := (·.y)) fun _ _ => rfl, one (f := (·.z)) fun _ _ => rfl,
+      one (f := (·.w)) fun _ _ => rfl, c]
+  · simp only [spot, two (f := (·.x)) fun _ _ => rfl, two (f := (·.y)) fun _ _ => rfl, two (f := (·.z)) fun _ _ => rfl,
+      two (f := (·.w)) fun _ _ => rfl, c', c'']
 
 /-! ### Halving until all is shown -/
 

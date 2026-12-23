@@ -385,11 +385,15 @@ noncomputable def realTable (N : List (List RealPole)) (f : RealPole → ℝ) : 
   let n := binomials (N.length - 1); let m := binomials ((N.headD []).length - 1)
   ⟨(N.zip n).map fun (r, i) => ⟨(r.zip m).map fun (q, j) => ((i * j : ℕ) : ℝ) * f q⟩⟩
 
-/-- The points of the piece `p`: for any control points that `p` encloses, and any parameters from 0 to 1, the quotient of the
-Bernstein polynomials of the coordinates by that of the weights. -/
+/-- The point at the parameters `t` and `v` of the piece with the control points `N`: the quotient of the Bernstein polynomials of the
+coordinates by that of the weights. -/
+noncomputable def spot (N : List (List RealPole)) (t v : ℝ) : V3 ℝ :=
+  let sum := fun f => val (1 - t) t (1 - v) v (realTable N f)
+  ⟨sum (·.x) / sum (·.w), sum (·.y) / sum (·.w), sum (·.z) / sum (·.w)⟩
+
+/-- The points of the piece `p`, for any control points that `p` encloses, and any parameters from 0 to 1. -/
 def points (p : Patch) : Set (V3 ℝ) := {q | ∃ N : List (List RealPole), Forall₂ (Forall₂ Pole.Near) p.net N ∧ ∃ t ∈ Set.Icc (0 : ℝ) 1,
-  ∃ v ∈ Set.Icc (0 : ℝ) 1, let sum := fun f => val (1 - t) t (1 - v) v (realTable N f)
-    q = ⟨sum (·.x) / sum (·.w), sum (·.y) / sum (·.w), sum (·.z) / sum (·.w)⟩}
+  ∃ v ∈ Set.Icc (0 : ℝ) 1, q = spot N t v}
 
 variable {p : Patch} {N : List (List RealPole)} {s t u v : ℝ}
 
