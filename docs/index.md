@@ -868,7 +868,8 @@ def vase := Loft.hollow [.circle 20 0, .circle 30 25, .circle 12 60] [[.circle 1
 ```
 
 The volume of a loft by itself is the integral over the height of the area of the cross-section, which is computed with enclosures. That
-these steps are right is tested against numbers integrated outside the kernel, and not proved. The triangles, the picture
+these steps are right is tested against numbers integrated outside the kernel, and not proved. For a straight skin between
+outlines that are not tilted, `Spec.loftVolume` in `proofs/Proofs/Loft.lean` states what is to be proved. The triangles, the picture
 and the STEP file (`Loft.mesh`, `Loft.picture`, `Loft.step`) are in floating point.
 
 ### What the tests compare
