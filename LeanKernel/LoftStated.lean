@@ -3,14 +3,14 @@ import LeanKernel.LoftBody
 /-!
 # What may be said of the volume of a loft
 
-For a loft with a straight skin through outlines of straight sides it is proved that the volume lies between the kernel's two
+For a loft with a straight skin through untilted outlines of lines and arcs it is proved that the volume lies between the kernel's two
 numbers. In this file we decide from the outlines, and from the way that the loft is made, whether that theorem applies, and give the
 volume with the word that is right for it.
 
 `Loft.stated` takes the arguments of `Loft.through`. The word is
 
 * "guaranteed", where the theorem applies and no number of the outlines was rounded;
-* "guaranteed for the corners as rounded", where it applies to outlines whose corners are near those that were meant, as those of
+* "guaranteed for the corners as rounded", where it applies to outlines whose corners, or centres of arcs, are near those that were meant, as those of
   a regular outline of seven sides;
 * "computed bounds, not proved" for any other loft, with the reason.
 
@@ -50,9 +50,12 @@ def Standing.why? : Standing → Option String
   | computed why => some why
   | _ => none
 
-/-- Whether all numbers of an outline of straight sides are well formed (`Surd.fits`). It is `false` where a leg is not straight. -/
+/-- Whether all numbers of an outline of lines and arcs are well formed (`Surd.fits`). It is `false` where a leg is another conic. -/
 def Outline.fits (s : Outline) : Bool :=
-  s.start.1.fits && s.start.2.fits && s.legs.all fun | .to p => p.1.fits && p.2.fits | _ => false
+  s.start.1.fits && s.start.2.fits && s.legs.all fun
+    | .to p => p.1.fits && p.2.fits
+    | .arc c _ p => c.1.fits && c.2.fits && p.1.fits && p.2.fits
+    | .bend .. => false
 
 /-- What the bounds on the volume of `Loft.through l skin matching below above` rest on, which does not depend on the matching. A
 smooth skin through two outlines that is free at both ends is the straight one. -/
@@ -62,7 +65,8 @@ def standing (l : List Outline) (skin : Skin := .smooth) (below above : End := .
     if (match skin with | .straight => false | .smooth => l.length != 2) then
       .computed "a smooth skin through more than two outlines"
     else if l.any (·.tilt.isSome) then .computed "an outline that is tilted"
-    else if !l.all (·.legs.all fun | .to _ => true | _ => false) then .computed "an outline with arcs"
+    else if !l.all (·.legs.all fun | .bend .. => false | _ => true) then
+      .computed "an outline with a parabola or another conic"
     else if !l.all Outline.fits then .computed "an outline with a number that is not well formed"
     else match l.foldl (fun m s => m.min s.mark) Exactness.exact with
       | .exact => .proved

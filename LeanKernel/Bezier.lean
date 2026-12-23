@@ -19,7 +19,7 @@ coefficients of a product are the convolution of those of its factors.
 * `Patch.holds`: whether a piece is shown at once to lie near a surface.
 * `Patch.lies`: whether pieces lie near a surface, by halving them.
 * `Patch.comes`: whether pieces come near a point.
-* `Patch.forward`: whether a piece of a curve runs on without turning back.
+* `Patch.steady`: whether a piece of a curve does not turn back, as its control polygon keeps to its chord.
 
 ## Tags
 
@@ -144,6 +144,33 @@ def Surf.onSheet (s : Surf) (b : V3 Iv) : Bool :=
   | .bead .. => false
   | _ => true
 
+/-- The least and the greatest size of what the enclosure `x` holds. The least is below zero where `x` holds zero in its midst. -/
+def Iv.size (x : Iv) : Rat × Rat := (max x.lo (-x.hi), max x.hi (-x.lo))
+
+namespace Surf
+
+/-- `pinched v w g` is a bound such that `|V| ≤ v` where the product of `V` and a number in `w` is no larger, if there is one. That
+number is off `V` by one in `g` at most. -/
+def pinched (v : Rat) (w g : Iv) : Option Rat :=
+  if w.size.1 > 0 then some (v * w.size.1) else let x := v - g.size.2; if x > 0 then some (x * x) else none
+
+/-- `fromAxis a w` encloses the distance from the axis through the origin along `a`, for the points in the box `w`. -/
+def fromAxis (a : P3) (w : V3 Iv) : Iv :=
+  let h := (V3.of a).dot w
+  Iv.sqrtOfSquare (w.dot w - Iv.ofSurd (1 / a.dot a) * (h * h))
+
+/-- The box `w` with `d` more on each side, and with the direction `a`, along which functions are differentiated. -/
+def sloped (a : P3) (w : V3 Iv) (d : Rat) : V3 Brep.Slope :=
+  let one := fun (x : Iv) (a : Surd) => (⟨⟨Iv.down (x.lo - d), Iv.up (x.hi + d)⟩, ⟨Iv.ofSurd a, .ofRat 0, .ofRat 0⟩⟩ : Brep.Slope)
+  ⟨one w.x a.x, one w.y a.y, one w.z a.z⟩
+
+/-- `turnedPinch a w d p q p' q'` is the bound of `pinch` for a curve turned about `a`, which is where `q + p ρ` is zero. The numbers
+`p'` and `q'` are the rates of `p` and `q` along `a`. -/
+def turnedPinch (a : P3) (w : V3 Iv) (d : Rat) (p q p' q' : Iv) : Option Rat :=
+  let ρ := fromAxis a w
+  let m := (q' + p' * ρ).size.1 / (V3.of a : V3 Iv).long.hi
+  if m > 0 then pinched (m * d) (q - p * ρ) (p * ρ * .ofRat 2) else none
+
 /-- `s.pinch d b` is a bound such that every point of the box `b` where the polynomial of `s` is no larger is within `d` of
 `s`, if there is one that needs no gradient of the polynomial. It is for a surface that comes to a point or crosses itself
 where it meets its axis, as the gradient is zero there.
@@ -151,25 +178,11 @@ where it meets its axis, as the gradient is zero there.
 On a cone the polynomial is `ρ² - k² h²`, and `(ρ - k |h|)²` is no larger. For a torus, and for a turned conic or cubic, the
 polynomial is a product `V W` of which `V` alone is zero on the surface, and `W` is `V` and a multiple of `ρ`, the distance
 from the axis. So `V` is small where the product is and `W` is not, or where both the product and `ρ` are.
-* For a torus, `V` is `D² - r²` with the distance `D` from the tube's centre, and `|D - r|` is at most `|V| / r`.
+* For a torus, `V` is `D² - r²` with the distance `D` from the tube's centre, and `|D - r|` is at most `|V| / r`. Where the tube
+  meets the axis, `√(r² - R²)` from the middle of the torus, the surface ends, and beyond it may be as far as `|V| / √(r² - R²)`.
 * For a turned curve `V` is `q + p ρ`, and moving along the axis changes it at a rate of at least `m`. -/
-def Surf.pinch (s : Surf) (d : Rat) (b : V3 Iv) : Option Rat :=
+def pinch (s : Surf) (d : Rat) (b : V3 Iv) : Option Rat :=
   let long := fun (v : P3) => (V3.of v : V3 Iv).long
-  let size := fun (x : Iv) => (max x.lo (-x.hi), max x.hi (-x.lo))
-  -- `V` may be up to `v`. The other factor is `w`, and it is off `V` by at most `g`.
-  let product := fun (v : Rat) (w g : Iv) =>
-    if (size w).1 > 0 then some (v * (size w).1) else let x := v - (size g).2; if x > 0 then some (x * x) else none
-  let along := fun (a : P3) (w : V3 Iv) =>
-    let h := (V3.of a).dot w
-    Iv.sqrtOfSquare (w.dot w - Iv.ofSurd (1 / a.dot a) * (h * h))
-  let turned := fun (a : P3) (w : V3 Iv) (p q p' q' : Iv) =>
-    let ρ := along a w
-    let m := (size (q' + p' * ρ)).1 / (long a).hi
-    if m > 0 then product (m * d) (q - p * ρ) (p * ρ * .ofRat 2) else none
-  -- The box with the direction of the axis, along which the functions are differentiated, and `d` more on each side.
-  let sloped := fun (a : P3) (w : V3 Iv) =>
-    let one := fun (x : Iv) (a : Surd) => (⟨⟨Iv.down (x.lo - d), Iv.up (x.hi + d)⟩, ⟨Iv.ofSurd a, ⟨0, 0⟩, ⟨0, 0⟩⟩⟩ : Brep.Slope)
-    (⟨one w.x a.x, one w.y a.y, one w.z a.z⟩ : V3 Brep.Slope)
   match s with
   | .cone c a k2 =>
     -- Just behind the apex, it is the apex that is near.
@@ -179,23 +192,26 @@ def Surf.pinch (s : Surf) (d : Rat) (b : V3 Iv) : Option Rat :=
   | .horn _ u w _ => let k := d / ((long u).hi + (long w).hi); some (k * k)
   | .quad _ _ p q k => if k.sign > 0 && (q * q - 4 * p * k).isZero then some (d * d) else none
   | .torus c a R r =>
-    let w := b - V3.of c
-    let g := Iv.ofSurd (2 * R) * along a w
-    let k := Surf.twice c R r b
+    let g := Iv.ofSurd (2 * R) * fromAxis a (b - V3.of c)
+    let k := twice c R r b
+    let v := (if (R - r).sign ≥ 0 then Iv.ofSurd r else Iv.sqrtOfSquare (.ofSurd (r * r - R * R))).lo * d
     -- `twice` is `V + 2 R ρ`, and has the sign of `R` where the point is nearer to the tube's own side.
     let outer := if R.sign > 0 then k.lo > 0 else k.hi < 0
-    if outer then product ((Iv.ofSurd r).lo * d) (k + g) g else product ((Iv.ofSurd r).lo * d) ⟨0, 0⟩ (g + g)
+    if outer then pinched v (k + g) g else pinched v ⟨0, 0⟩ (g + g)
   | .spun c a f =>
     let w := b - V3.of c
-    let (p, q, _) := Surf.turning a f w
-    let (p', q', _) := Surf.turning a f (sloped a w)
-    turned a w p q p'.d.x q'.d.x
+    let (p, q, _) := turning a f w
+    let (p', q', _) := turning a f (sloped a w d)
+    turnedPinch a w d p q p'.d.x q'.d.x
   | .lathe c a o v u k =>
     let w := b - V3.of c
-    let (p, q, _, x, x0) := Surf.lathed a o v u k w
-    let (p', q', _) := Surf.lathed a o v u k (sloped a w)
-    if k.sign > 0 && (x * along a w + x0 + Iv.ofSurd k).lo ≤ 0 then none else turned a w p q p'.d.x q'.d.x
+    let (p, q, _) := lathed a o v u k w
+    let (p', q', _, x, x0) := lathed a o v u k (sloped a w d)
+    -- Where `k` is positive, the point where `x` is `-k` is a zero apart from the cubic.
+    if k.sign > 0 && (x.at_ * fromAxis a w + x0.at_ + Iv.ofSurd k).lo ≤ 0 then none else turnedPinch a w d p q p'.d.x q'.d.x
   | _ => none
+
+end Surf
 
 /-- A point of space with its weight, by which its coordinates are multiplied. -/
 structure Pole where
@@ -368,28 +384,45 @@ def beyond (o e : V3 Iv) (d : Rat) : Nat → List Patch → List Patch
     else if x.hi ≤ 0 || p.wide ≤ d then beyond o e d n l
     else let (a, b) := p.halves; beyond o e d n (a :: b :: l)
 
-/-- `p.forward d n` holds only if the piece `p` of a curve stays within `d` of one that never turns back. Seen along the
-line from its start to its end, the control points go on, but for `d`, and a piece turns no more often than they do. We halve
-it at most `n` times over. -/
-def forward (d : Rat) (n : Nat) (p : Patch) : Bool :=
-  let l := p.net.map fun r => (r.headD default).place
-  let e := V3.iv ((l.getLastD default - l.headD default).mid)
-  let back := d * e.long.lo
-  let on := l.map fun q => e.dot q
-  let (_, ok) := on.foldl (fun ((m, ok) : Option Rat × Bool) x => (some (max (m.getD x.hi) x.hi), ok && m.all fun m => m - x.lo ≤ back)) (none, true)
-  ok || match n with
-    | 0 => false
-    | n + 1 => let (a, b) := p.halves; forward d n a && forward d n b
+/-- The control points of a piece of a curve. -/
+def places (p : Patch) : List (V3 Iv) := p.net.map fun r => (r.headD default).place
 
-/-- `crosses s t n l` holds only if the surfaces `s` and `t` meet at an angle everywhere along the pieces `l`. -/
-def crosses (s t : Surf) : Nat → List Patch → Bool
+/-- `slight k v w` holds only if the cosine of the angle between the vectors `v` and `w` is at least `k`, or one of them is zero. -/
+def slight (k : Rat) (v w : V3 Iv) : Bool :=
+  let x := (v.dot w).lo
+  x ≥ 0 && x * x ≥ k * k * ((v.dot v).hi * (w.dot w).hi)
+
+/-- The way from the start of the piece `p` to its end. -/
+def chord (p : Patch) : V3 Iv := (p.places.getLastD default) - p.places.headD default
+
+/-- `p.steady` holds only if each leg of the control polygon of the piece `p` is within 29° of its chord, where the cosine is 7/8. The curve
+then has a part of its speed along the chord throughout: it does not turn back, and is at most 8/7 times as long as the chord. Where two such
+pieces follow each other without a corner, their chords are less than 60° apart. -/
+def steady (p : Patch) : Bool :=
+  let c := p.chord
+  (c.dot c).lo > 0 && (p.places.zip (p.places.drop 1)).all fun (a, b) => slight (mkRat 7 8) (b - a) c
+
+/-- The parts of the piece `p`, halved at most `n` times over until each is `steady` or no wider than `m`. -/
+def parts (m : Rat) : Nat → Patch → List Patch
+  | 0, p => [p]
+  | n + 1, p => if p.steady || p.wide ≤ m then [p] else let (a, b) := p.halves; parts m n a ++ parts m n b
+
+/-- `crosses s t m n l` holds only if the surfaces `s` and `t` meet at an angle everywhere along the pieces `l`, and the chord of each piece
+wider than `m` leads the same way along the curve in which they meet, which is the way `way` if that is given. So the pieces do not lead back,
+however slight the angle is and however far beside each other two ways may then be. -/
+def crosses (s t : Surf) (m : Rat) (way : Option Bool) : Nat → List Patch → Bool
   | _, [] => true
   | 0, _ => false
   | n + 1, p :: l =>
     let b := p.box
-    let (g, h) := (s.gradOver b, t.gradOver b)
-    if ((g.cross h).dot ((V3.iv g.mid).cross (V3.iv h.mid))).lo > 0 then crosses s t n l
-    else let (a, b) := p.halves; crosses s t n (a :: b :: l)
+    let w := (s.gradOver b).cross (t.gradOver b)
+    let halved := fun (_ : Unit) => let (a, b) := p.halves; crosses s t m way n (a :: b :: l)
+    if (w.dot ((V3.iv (s.gradOver b).mid).cross (V3.iv (t.gradOver b).mid))).lo > 0 then
+      if p.wide ≤ m then crosses s t m way n l
+      else
+        let x := p.chord.dot w
+        if x.lo > 0 || x.hi < 0 then way.getD (x.lo > 0) == (x.lo > 0 : Bool) && crosses s t m (some (x.lo > 0)) n l else halved ()
+    else halved ()
 
 end Patch
 end LeanKernel

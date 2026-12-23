@@ -6,7 +6,7 @@ import Proofs.WellFormed
 # The word "guaranteed" for the volume of a loft
 
 In this file we prove that `Loft.stated` says of the volume of a loft that it is guaranteed only where the theorem on lofts
-through outlines of straight sides applies.
+through untilted outlines of lines and arcs applies.
 
 ## Main statements
 
@@ -64,7 +64,7 @@ theorem through_two {l : List Outline} (h : l.length = 2) (matching : Matching) 
 
 /-- What `standing` has checked where it names no reason. -/
 theorem standing_spec {l : List Outline} {skin : Skin} {below above : End} (h : (standing l skin below above).why? = none) :
-    below = .free ∧ above = .free ∧ (skin = .straight ∨ l.length = 2) ∧ (∀ s ∈ l, s.tilt = none) ∧ (∀ s ∈ l, s.Polygonal) ∧
+    below = .free ∧ above = .free ∧ (skin = .straight ∨ l.length = 2) ∧ (∀ s ∈ l, s.tilt = none) ∧
       ∀ s ∈ l, s.start.1.Fit ∧ s.start.2.Fit ∧ ∀ g ∈ s.legs, Spec.legFit g := by
   unfold standing at h
   split at h
@@ -75,37 +75,35 @@ theorem standing_spec {l : List Outline} {skin : Skin} {below above : End} (h : 
     by_contra q
     exact c2 (List.any_eq_true.2 ⟨s, m, Option.isSome_iff_ne_none.2 q⟩)
   have fits : ∀ s ∈ l, s.fits = true := by simpa using c4
-  have legs : ∀ s ∈ l, ∀ g ∈ s.legs, ∃ p, g = .to p ∧ p.1.Fit ∧ p.2.Fit := fun s m g mg => by
-    have := fits s m
-    simp only [Outline.fits, Bool.and_eq_true, List.all_eq_true] at this
-    have := this.2 g mg
-    split at this
-    · rename_i p
-      simp only [Bool.and_eq_true, Surd.fits_iff] at this
-      exact ⟨p, rfl, this⟩
-    · cases this
-  refine ⟨rfl, rfl, ?_, tilt, fun s m g mg => (legs s m g mg).imp fun _ k => k.1, fun s m => ?_⟩
+  refine ⟨rfl, rfl, ?_, tilt, fun s m => ?_⟩
   · cases skin with
     | straight => exact .inl rfl
     | smooth => exact .inr (by simpa using c1)
   · have := fits s m
-    simp only [Outline.fits, Bool.and_eq_true, Surd.fits_iff] at this
+    simp only [Outline.fits, Bool.and_eq_true, Surd.fits_iff, List.all_eq_true] at this
     refine ⟨this.1.1, this.1.2, fun g mg => ?_⟩
-    obtain ⟨p, rfl, k⟩ := legs s m g mg
-    exact k
+    have := this.2 g mg
+    cases g with
+    | «to» p =>
+      simp only [Bool.and_eq_true, Surd.fits_iff] at this
+      exact this
+    | arc c w p =>
+      simp only [Bool.and_eq_true, Surd.fits_iff] at this
+      exact ⟨this.1.1.1, this.1.1.2, this.1.2, this.2⟩
+    | bend => cases this
 
-/-- Where `Loft.stated` names no reason against it, the loft is one that the theorem on outlines of straight sides is about. -/
+/-- Where `Loft.stated` names no reason against it, the loft is one that the theorem on untilted outlines of lines and arcs is about. -/
 theorem straight_of_stated {l : List Outline} {skin : Skin} {matching : Matching} {below above : End} {s : Stated}
     (h : stated l skin matching below above = .ok s) (w : s.standing.why? = none) :
-    Spec.Straight Outline.Polygonal l matching s.loft := by
+    Spec.Straight l matching s.loft := by
   unfold stated at h
   cases e : through l skin matching below above with
   | error => rw [e] at h; cases h
   | ok t =>
     rw [e] at h
     cases h
-    obtain ⟨rfl, rfl, k, tilt, poly, fit⟩ := standing_spec w
-    refine ⟨tilt, poly, fit, ?_⟩
+    obtain ⟨rfl, rfl, k, tilt, fit⟩ := standing_spec w
+    refine ⟨tilt, fit, ?_⟩
     rcases k with rfl | k
     · exact e
     · cases skin with
