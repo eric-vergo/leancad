@@ -3639,9 +3639,11 @@ def tagChecks : List (String × Bool) :=
    ("a block tagged once keeps its name on every face, edited with its top moved or with no change",
      [raise, fun t => pure (some t)].all fun change =>
        ((cube.edited change).toOption.bind faceNames).any fun l => l.length == 6 && l.all (·.2.2 == ["cube"])),
-   ("a plate edited keeps on every face the names that all its faces carry",
+   ("a plate edited keeps on every face the plate's name, and the name of each of its parts",
      (((holed 7 1).tagged "part").edited lift).toOption.any fun s =>
-       (faceNames s).any fun l => l.length == 8 && l.all (·.2.2 == ["part"])),
+       (faceNames s).any fun l => l.length == 8 && l.all (·.2.2.contains "part") &&
+         ["plate", "left", "right"].map (fun t => (l.filter (·.2.2.contains t)).length) == [6, 1, 1] &&
+         l.all (·.2.2.length == 2)),
    ("and each face of the stacked halves its own: the sides that they share both",
      ((stacked.edited fun t => pure (some t)).toOption.bind faceNames).any fun l =>
        l.length == 6 && (l.map (·.2.2)).mergeSort (toString · ≤ toString ·) ==

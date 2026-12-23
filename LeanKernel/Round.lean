@@ -358,7 +358,7 @@ def rounded (s : Solid) (radius : P3 → Option Surd) : Res Solid := do
     | _ => return none
   let made := ends.foldl (fun s (k, x, _) => put k s x) rounds
   inOne brep made (l.any (·.1.edge.convex))
-  let new := l.flatMap (fun (a, _, _, d, _) => a.edge.names brep named (.ok (some d))) ++ ends.flatMap (·.2.2)
+  let new := fun () => l.flatMap (fun (a, _, _, d, _) => a.edge.names brep named (.ok (some d))) ++ ends.flatMap (·.2.2)
   return (made.carrying brep.shown s new).withMark brep.exactness
 
 end LeanKernel.Solid

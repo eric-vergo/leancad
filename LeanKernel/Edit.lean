@@ -1436,7 +1436,7 @@ def bevelledEach (s : Solid) (bevels : List (Bevel × (P3 → Bool))) (first : S
     let l := [⟨c.uses.1, c.first, c.at_, x, x, false, false⟩, ⟨c.uses.2, c.second, c.at_, y, y, false, false⟩]
     c.beds brep false l
   inOne brep made (l.any (·.1.convex))
-  let new := l.flatMap fun (c, x, y) => c.names brep named (do return (← c.half x y).map (·.1))
+  let new := fun () => l.flatMap fun (c, x, y) => c.names brep named (do return (← c.half x y).map (·.1))
   -- A bevel that chamfers no edge leaves no mark.
   return (made.carrying brep.shown s new).withMark (found.foldl (fun m (k, l) => if l.isEmpty then m else m.min k) brep.exactness)
 
@@ -1490,7 +1490,7 @@ def bevelledTo (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : P3 
     let mid := fun (x y : P2) => (((x.1 + y.1) * half, (x.2 + y.2) * half) : P2)
     c.fits s made (mid a a') (mid b b')
   inOne brep made (l.any (·.1.convex))
-  let new := cut.flatMap fun (c, t, _) => c.names brep named (.ok (some t))
+  let new := fun () => cut.flatMap fun (c, t, _) => c.names brep named (.ok (some t))
   return (made.carrying brep.shown s new).withMark (l.foldl (fun m (_, (p, _), (q, _)) => (m.min (b p).mark).min (b q).mark) brep.exactness)
 
 /-- `s.blended pick first b w2` shapes each edge that `pick` selects to a conic tangent to its faces where a
@@ -1510,7 +1510,7 @@ def blended (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : Bevel)
     let l := [⟨c.uses.1, c.first, c.at_, x, x, false, false⟩, ⟨c.uses.2, c.second, c.at_, y, y, false, false⟩]
     c.beds brep true l
   inOne brep made (l.any (·.1.convex))
-  let new := l.flatMap fun (c, x, y) => c.names brep named (some <$> c.conic x y w2)
+  let new := fun () => l.flatMap fun (c, x, y) => c.names brep named (some <$> c.conic x y w2)
   return (made.carrying brep.shown s new).withMark (if l.isEmpty then brep.exactness else brep.exactness.min b.mark)
 
 /-- `cornered at_ r convex faces ways` is what a ball of radius `r` leaves beyond it, or fills, at a vertex of three
@@ -1842,7 +1842,7 @@ def filletedOnce (s : Solid) (b : Brep) (pick : P3 → Bool) (r : Surd) : Res So
     | [(t, true, l, _), (t', true, l', _)] => return (← swung p r t.on t'.on l l').map fun x => (true, x, tags)
     | _ => return none
   let done := balls.foldl (fun s (k, x, _) => if k then s \ x else s ∪ x) made
-  let new := touched.flatMap (fun (c, o, _) => c.names b named (some <$> c.disc o r)) ++
+  let new := fun () => touched.flatMap (fun (c, o, _) => c.names b named (some <$> c.disc o r)) ++
     balls.flatMap fun (_, x, tags) => x.ballNames tags
   inOne b done (l.any (·.convex))
   return (done.carrying b.shown s new).withMark b.exactness
@@ -1915,7 +1915,7 @@ def eased (s : Solid) (pick : P3 → Bool) (r : P3 → Surd) : Res Solid := do
     return (c, horn, part \ prim [(horn, false)] none)
   let made := parts.foldl (init := s) fun s (c, _, part) => if c.convex then s \ part else s ∪ part
   inOne brep made (l.any (·.convex))
-  let new := parts.flatMap fun (c, t, _) => c.names brep named (.ok (some t))
+  let new := fun () => parts.flatMap fun (c, t, _) => c.names brep named (.ok (some t))
   return (made.carrying brep.shown s new).withMark brep.exactness
 
 /-- `s.opened r` is the solid `s` with every convex edge filleted with radius `r` and every vertex rounded by a
@@ -1925,6 +1925,12 @@ def opened (s : Solid) (r : Surd) : Res Solid := do (← s.shrunk r).grown r
 def filled (s : Solid) (r : Surd) : Res Solid := do (← s.grown r).shrunk r
 
 /-! ### Faces deleted and moved -/
+
+/-- `goneTo changed faces tags` is the surfaces that faces of a boundary go to, with their tags, where the surface
+numbered `i` of the boundary becomes `changed[i]`, has the tags `tags i`, and has a face where `faces` holds `i`. -/
+def goneTo (changed : List (Option Surf)) (faces : List Nat) (tags : Nat → List String) : List (Surf × List String) :=
+  let l := changed.zipIdx.filterMap fun (t, i) => if faces.contains i then t.map (·, tags i) else none
+  if l.all (·.2.isEmpty) then [] else agreed l
 
 /-- `s.edited change` is the solid `s` with each face's surface replaced by `change`. Where `change` gives `none`,
 the face is deleted, and the faces next to it are extended until they meet.
@@ -2013,19 +2019,12 @@ where editedBy (b : Brep) (change : Surf → Res (Option Surf)) (all : Bool) (na
       let more := part.erase side
       if looks side.1 side.2 || outs.any (holds more) then part else more
     if acc.any (holds · part) then acc else part :: acc.filter (!holds part ·)
-  -- The names of the surfaces that faces go to.
-  let told := agreed <| changed.zipIdx.filterMap fun (t, i) =>
-    if faces.contains i then t.map (·, b.tagsOn named i) else none
+  let told := goneTo changed faces (b.tagsOn named)
   let parts ← cells.mapM fun l => do
-    let sides := l.filterMap fun (i, within) => ((changed[i]?).join).map fun s =>
-      ((s, !within), ((told.find? fun (t, _) => (t.same s).isSome).map (·.2)).getD (b.tagsOn named i))
+    let sides := l.filterMap fun (i, within) => ((changed[i]?).join).map fun s => (s, !within)
     -- The notes are around the whole part: it is the one part it is without tags, and other operations take it as they
-    -- take that part. The tags that all its sides carry name the part, and the others each its own side.
-    let shared := sharedOf (sides.map (·.2))
-    let own := sides.filterMap fun ((t, _), l) =>
-      let l := l.filter (!shared.contains ·)
-      if l.isEmpty then none else some (t, l)
-    return ((← boxed (sides.map (·.1))).withTags shared).withSides own
+    -- take that part.
+    return (← boxed sides).withNames (sides.map fun (s, _) => (s, s.tagsIn told))
   if parts.isEmpty then refuse .invalid "no face is left"
   -- What it makes from the faces of `b` is no more exact than `b`.
   return (unions parts).withMark b.exactness

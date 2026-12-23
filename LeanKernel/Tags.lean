@@ -106,22 +106,24 @@ def agreed (l : List (Surf × List String)) : List (Surf × List String) :=
 namespace Solid
 
 /-- `made.renamed s l` is the recipe `made`, which an operation built from the recipe `s`, with the names `l` of its
-surfaces and no others: for an operation that leaves no face of `s` where it was. Where `s` has no name, it is `made`. -/
-def renamed (made s : Solid) (l : List (Surf × List String)) : Solid :=
+surfaces and no others: for an operation that leaves no face of `s` where it was. Where `s` has no name, it is `made`,
+and `l` is not worked out. -/
+def renamed (made s : Solid) (l : Unit → List (Surf × List String)) : Solid :=
   if s.surfTags.all (·.2.isEmpty) then made else
     let there := made.surfsOf
-    made.unnamed.withSides (agreed (l.filter (·.1.among there)))
+    made.unnamed.withSides (agreed ((l ()).filter (·.1.among there)))
 
 /-- `made.carrying shown s l` is the recipe `made`, which an operation built from the recipe `s`, whose faces lie on the
 surfaces `shown` (`Brep.shown`), with the names that `s` gives its surfaces, and those that `l` gives the surfaces the
 operation made. A name is that of a surface, so where a face of `s` lies on a surface that the operation made too, no
 one can tell the two apart by it, and the surface keeps only the names that both have. Where `s` has no name, it is
-`made`. -/
-def carrying (made : Solid) (shown : List Surf) (s : Solid) (l : List (Surf × List String)) : Solid :=
+`made`, and `l` is not worked out. -/
+def carrying (made : Solid) (shown : List Surf) (s : Solid) (l : Unit → List (Surf × List String)) :
+    Solid :=
   let named := s.surfTags
   if named.all (·.2.isEmpty) then made else
     let there := made.surfsOf
-    let new := agreed (l.filter (·.1.among there))
+    let new := agreed ((l ()).filter (·.1.among there))
     let noted := s.sideTags.map (·.1)
     let both := (gathered named).filterMap fun (t, tags) =>
       match new.find? fun (u, _) => (t.same u).isSome with
@@ -129,6 +131,15 @@ def carrying (made : Solid) (shown : List Surf) (s : Solid) (l : List (Surf × L
       | some (_, own) => if t.among shown then some (t, tags.filter own.contains) else none
     let left := new.filter fun (t, _) => !t.among (both.map (·.1))
     made.unnamed.withSides (both ++ left)
+
+/-- `s.withNames l` is the part `s`, bounded by the surfaces of `l`, with the tags that `l` gives them: those that all of
+them carry name the part, and the others each their own surface. -/
+def withNames (s : Solid) (l : List (Surf × List String)) : Solid :=
+  let shared := sharedOf (l.map (·.2))
+  let own := l.filterMap fun (t, tags) =>
+    let tags := tags.filter (!shared.contains ·)
+    if tags.isEmpty then none else some (t, tags)
+  (s.withTags shared).withSides own
 
 /-- `s.naming name change` is what `change` gives for the recipe `s`, with the name `name` on each face that it makes:
 `plate.naming "round" (·.filleted pick 1)` is the plate with its edges rounded, and the rounds are called `round`. A face

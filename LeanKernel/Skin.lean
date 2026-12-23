@@ -618,7 +618,7 @@ def grown (s : Solid) (t : Surd) : Res Solid := do
   let b ← Brep.make s
   let made := unions (s :: (← near b t false fun _ => true))
   -- No face of `s` is left, unless nothing grows.
-  let new := nearNames b t false (fun _ => true) s.surfTags false
+  let new := fun () => nearNames b t false (fun _ => true) s.surfTags false
   return (if t.isZero then made else made.renamed s new).withMark b.exactness
 
 /-- The set of points of the solid `s` at least `t` from its outside. Where it reads the boundary of `s`, it is no
@@ -646,7 +646,7 @@ def shrunk (s : Solid) (t : Surd) : Res Solid := do
   if let some x ← each s then return x
   let b ← Brep.make s
   let made := cuts s (← near b t true fun _ => true)
-  let new := nearNames b t true (fun _ => true) s.surfTags false
+  let new := fun () => nearNames b t true (fun _ => true) s.surfTags false
   return (if t.isZero then made else made.renamed s new).withMark b.exactness
 
 /-- The set of points of the solid `s` within `t` of its faces, except faces on the surfaces that `opening`
@@ -655,7 +655,7 @@ accepts. How the wall ends at an opening is told at `near`. It is no more exact 
 def hollowed (s : Solid) (t : Surd) (opening : Surf → Bool) : Res Solid := do
   let b ← Brep.make s
   let made := s ∩ unions (← near b t true fun f => !opening f)
-  return (made.carrying b.shown s (nearNames b t true (fun f => !opening f) s.surfTags true)).withMark b.exactness
+  return (made.carrying b.shown s fun () => nearNames b t true (fun f => !opening f) s.surfTags true).withMark b.exactness
 
 /-- The set of points outside the solid `s` within `t` of its faces, except faces on the surfaces that `opening`
 accepts. How the wall ends at an opening is told at `near`: at a convex edge, square to the wall's own face, whichever
@@ -664,7 +664,7 @@ def wrapped (s : Solid) (t : Surd) (opening : Surf → Bool) : Res Solid := do
   let b ← Brep.make s
   -- Across a groove, what is near one side reaches into the solid past the other.
   let made := unions (← near b t false fun f => !opening f) \ s
-  return (made.carrying b.shown s (nearNames b t false (fun f => !opening f) s.surfTags true)).withMark b.exactness
+  return (made.carrying b.shown s fun () => nearNames b t false (fun f => !opening f) s.surfTags true).withMark b.exactness
 
 /-- A sheet is the part of one recipe's boundary that lies inside another, made of faces with no solid behind them.
 Its outward side is the recipe's. -/
@@ -689,6 +689,6 @@ def Sheet.thickened (s : Sheet) (out in_ : Surd) (sharp : Bool := false) : Res S
   let made := unions ((if o.isEmpty then [] else [unions o \ s.of]) ++ if i.isEmpty then [] else [unions i ∩ s.of])
   let names := fun (t : Surd) (inward : Bool) =>
     if t.isZero then [] else nearNames { b with edges := edges } t inward kept s.of.surfTags true
-  return (made.carrying b.shown s.of (names out false ++ names in_ true)).withMark b.exactness
+  return (made.carrying b.shown s.of fun () => names out false ++ names in_ true).withMark b.exactness
 
 end LeanKernel.Solid
