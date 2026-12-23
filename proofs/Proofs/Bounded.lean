@@ -46,7 +46,7 @@ theorem Solid.bounded_of_report {s : Solid} {r : Report} (h : s.report = .ok r) 
   | true => rfl
   | false =>
     have : s.report = .error (Brep.endless s) := by
-      simp [Solid.report, Brep.make, Brep.checked, hn, e, bind, Except.bind, refuse, MonadExceptOf.throw]
+      simp [Solid.report, Brep.make, Brep.checked, hn, e, bind, Except.bind, throwThe, MonadExceptOf.throw]
     rw [this] at h
     cases h
 

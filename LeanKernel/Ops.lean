@@ -1237,13 +1237,19 @@ def sharply (t : Surd) (still : Surf → Bool) : Solid → Res Solid
   | diff a b => do return diff (← a.sharply t still) (← b.sharply (-t) still)
   | union _ _ => refuse .unsupported "a union's faces are not moved one part at a time: `hollowed`, `grown` and `shrunk` take a union"
   | refused why => throwThe Refusal why
-  | note n s => do return note n (← s.sharply t still)
+  | note n s => do
+    -- A name goes where its surface goes, on each side that the part has it.
+    let to := fun (u : Surf) => s.oriented.filterMap fun (r, flip) =>
+      if (r.same u).isNone then none else if still r then some r else
+        (Surf.out r (if flip then -t else t)).toOption.join
+    return note (n.moved to) (← s.sharply t still)
 
 /-- `s.shell t opening` is the solid `s` minus everything more than `t` inside its faces. The faces on the surfaces
-for which `opening` holds are left out, and they become the rim of the wall. -/
+for which `opening` holds are left out, and they become the rim of the wall. The names of single faces stay on the outside;
+a tag of the whole part names both sides. -/
 def shell (s : Solid) (t : Surd) (opening : Surf → Bool) : Res Solid :=
     Res.asked "shell" s!"a shell of thickness {t}" do
-  return s \ (← s.sharply (-t) opening)
+  return s \ (← (s.renoted fun n => { n with sides := [] }).sharply (-t) opening)
 
 /-- `facing n d` selects as an opening the plane `n · x = d` with outward normal `n`. -/
 def facing (n : P3) (d : Surd) : Surf → Bool := fun s => ((Surf.plane n d).same s) = some false
@@ -1385,7 +1391,9 @@ def chamferAll (s : Solid) (d : Surd) (corners : Bool) : Res Solid := Res.during
     halfSpace n (n.dot p)
   let bevels := edges.map fun (p, q, i, j) =>
     cut (p + i.smul d) (q + i.smul d) (p + j.smul d) (p + (i + j).smul (2 * d))
-  let s' := bevels.foldl (· ∩ ·) s
+  -- The new faces are told, so that `Solid.naming` can name them.
+  let new := if s.surfTags.all (·.2.isEmpty) then [] else bevels.flatMap fun c => c.surfsOf.map (·, [])
+  let s' := (bevels.foldl (· ∩ ·) s).withSides new
   if !corners then return s'
   let points := (edges.flatMap fun (p, q, _, _) => [p, q]).foldl
     (fun acc p => if acc.contains p then acc else p :: acc) ([] : List P3)

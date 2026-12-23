@@ -571,7 +571,7 @@ theorem Spec.sharplyMark_holds : Spec.sharplyMark := fun sides box b u t still h
   all_goals exact ok_withMark h
 
 theorem Spec.shellMark_holds : Spec.shellMark := fun sides box b u t opening h1 h => by
-  simp only [Solid.shell, Res.asked_eq_ok] at h
+  simp only [Solid.shell, Solid.renoted, Res.asked_eq_ok] at h
   peel h
   cases h
   exact Exactness.le_trans (Exactness.min_le_right _ _) (Spec.sharplyMark_holds sides box b _ _ _ h1 ‹_›)
