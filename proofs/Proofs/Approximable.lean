@@ -834,7 +834,7 @@ theorem Box.points_subset {b : Box} {C : Set Space} (hC : Convex ℝ C)
 
 /-- A box with a length along each axis has interior points. -/
 theorem Box.interior_points_nonempty {b : Box} (h : b.Strict) : (interior b.points).Nonempty := by
-  rw [← closure_nonempty_iff, (solid_represents h).closure_interior]
+  rw [← closure_nonempty_iff, (recipe_represents h).closure_interior]
   exact ⟨_, corner_mem h.right⟩
 
 /-- A point outside a closed bounded convex set that is not empty is cut off from it by a half-space
@@ -965,11 +965,11 @@ theorem Spec.convexPolytopes_holds : Spec.convexPolytopes := by
   have s := Spec.convexSandwiches_holds A P lo hi H cA kA.isClosed hP sP ⟨f _, f _, f _⟩
     ⟨f _, f _, f _⟩ (box ▸ hm) hH
   refine ⟨P, lo, hi, H, fun p m => (hP p m).2, fun h m => (hH h m).2.2.2, s, ?_⟩
-  have hb : (Box.about m).solid.Represents (Box.about m).points := Box.solid_represents hs
+  have hb : (Box.about m).recipe.Represents (Box.about m).points := Box.recipe_represents hs
   have pt := (Solid.foldl_halfSpace (fun h m => ⟨(hH h m).1, (hH h m).2.1, (hH h m).2.2.1⟩)
     hb.self).2
   have pU : (polytope lo hi H).regular ⊆ U := by
-    have pb : (Box.about m).solid.points = (Box.about m).points := by
+    have pb : (Box.about m).recipe.points = (Box.about m).points := by
       rw [box]
       exact Solid.points_block lo hi hb.accepted
     have e : (polytope lo hi H).points =
