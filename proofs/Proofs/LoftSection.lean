@@ -21,7 +21,7 @@ loft, arc, simple closed curve, enclosure
 
 namespace LeanKernel.Loft
 
-open Tight Planar
+open Tight
 
 local notation "B" => Loft.Outline.bits
 

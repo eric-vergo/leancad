@@ -85,11 +85,16 @@ def checks : List (String × (Unit → Bool)) := [
   ("and so is the default through two outlines", fun _ => says (stated [.square 40 0, .square 20 30]) sure &&
     says (stated [.square 40 0, (Outline.square 40 30).turned 45] (matching := .inOrder)) sure &&
     alike (through [.square 40 0, .regular 6 25 30]) (straight [.square 40 0, .regular 6 25 30])),
+  ("so are arcs between parallel planes", fun _ => says (stated [.square 40 0, .circle 15 60]) sure &&
+    says (stated [.circle 15 0, .square 40 60]) sure && says (stated [.circle 20 0, .circle 10 30]) sure &&
+    says (stated [.rounded 40 30 5 0, .circle 15 60]) sure && says (stated [.rounded 40 20 10 0, .circle 15 60]) sure &&
+    says (stated [.rounded 40 30 5 0, .rounded 30 20 5 40, .circle 8 60] (skin := .straight)) sure &&
+    says (stated [.circle 20 0, .point 0 0 30]) sure && says (stated [.circle 20 0, (Outline.square 20 30).withMark .rounded]) near),
   ("rounded corners are said", fun _ => says (stated [.regular 7 25 0, .square 20 30]) near &&
     says (stated [.square 40 0, ((Outline.square 40 30).turned 10).moved 1 0]) near &&
     says (stated [.square 40 0, (Outline.square 20 30).withMark .rounded]) near),
-  ("others are not proved, for a reason", fun _ => says (stated [.square 40 0, .circle 15 60]) Tight.standing "arcs" &&
-    says (stated [.square 40 0, .square 30 30, .square 40 60]) Tight.standing "more than two" &&
+  ("others are not proved, for a reason", fun _ => says (stated [.square 40 0, .square 30 30, .square 40 60]) Tight.standing "more than two" &&
+    says (stated [.circle 20 0, .circle 30 25, .circle 12 60]) Tight.standing "more than two" &&
     says (stated [.square 40 0, .square 30 30] (below := .square)) Tight.standing "direction at an end" &&
     says (stated [.square 40 0, (Outline.square 30 60).tilted 20]) Tight.standing "tilted" &&
     says (stated [.square 40 0, (Outline.square 30 60).withMark .approximate]) Tight.standing "floating point"),
