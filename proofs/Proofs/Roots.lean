@@ -514,8 +514,6 @@ theorem signs_spec {q : Poly} (hq : q.Fit) {xs : List Alg} (hx : ∀ x ∈ xs, �
 /-- Which side of a number the root lies on is determined correctly, from the sign of its polynomial there. -/
 theorem cmpAt_spec {x : Alg} {r : ℝ} (h : x.Is r) {c : Surd} (hc : c.Fit) :
     x.cmpAt c = (SignType.sign (r - c.val) : ℤ) := by
-  have z1 : ∀ s : SignType, (s : ℤ) ≥ 0 ↔ s ≠ -1 := by decide
-  have z2 : ∀ s : SignType, (s : ℤ) ≤ 0 ↔ s ≠ 1 := by decide
   have ends : ∀ q : ℚ, (Surd.ofRat q - c).sign = (SignType.sign ((q : ℝ) - c.val) : ℤ) := fun q => by
     rw [Surd.sign_spec (Surd.sub_fit (Surd.fit_ofRat q) hc).1, Surd.val_sub, Surd.val_ofRat]
   unfold cmpAt
@@ -526,13 +524,13 @@ theorem cmpAt_spec {x : Alg} {r : ℝ} (h : x.Is r) {c : Surd} (hc : c.Fit) :
   obtain ⟨-, ar, rb⟩ := (one r).2 rfl
   rw [ite_eq_right lt.ne]
   split_ifs with c1 c2 c3 c4
-  · rw [z1, ne_eq, sign_eq_neg_one_iff, not_lt] at c1
+  · rw [ge_iff_le, sign_cast_nonneg_iff] at c1
     rw [sign_pos (by linarith)]; rfl
-  · rw [z2, ne_eq, sign_eq_one_iff, not_lt] at c2
+  · rw [sign_cast_nonpos_iff] at c2
     rw [sign_neg (by linarith)]; rfl
   all_goals
-    rw [z1, ne_eq, not_not, sign_eq_neg_one_iff] at c1
-    rw [z2, ne_eq, not_not, sign_eq_one_iff] at c2
+    rw [ge_iff_le, sign_cast_nonneg_iff, not_le] at c1
+    rw [sign_cast_nonpos_iff, not_le] at c2
     obtain ⟨σ, s0, hs⟩ := sides once ha hb one
     have ev := Poly.eval_spec hp hc
     have at_ : (x.p.eval c).sign = σ * (SignType.sign (c.val - r) : ℤ) := by
@@ -557,8 +555,6 @@ theorem cmpRat_spec {x : Alg} {r : ℝ} (h : x.Is r) (c : ℚ) : x.cmpRat c = (S
 
 /-- Which of two roots is larger is determined correctly, and they compare equal exactly when they are equal. -/
 theorem cmp_spec {x y : Alg} {r s : ℝ} (h : x.Is r) (k : y.Is s) : x.cmp y = (SignType.sign (r - s) : ℤ) := by
-  have z1 : ∀ s : SignType, (s : ℤ) ≤ 0 ↔ s ≠ 1 := by decide
-  have z2 : ∀ s : SignType, (s : ℤ) ≥ 0 ↔ s ≠ -1 := by decide
   unfold cmp
   rcases k with ⟨e, rfl⟩ | ⟨lt, hp, p0, once, ha, hb, one⟩
   · rw [ite_eq_left e, cmpRat_spec h]
@@ -571,13 +567,10 @@ theorem cmp_spec {x y : Alg} {r s : ℝ} (h : x.Is r) (k : y.Is s) : x.cmp y = (
     · rw [← neg_sub s, Left.sign_neg]; cases SignType.sign (s - x.lo) <;> rfl
     · exact absurd e lt'.ne
   rw [ite_eq_right e, cmpRat_spec h, cmpRat_spec h]
-  split_ifs with c1 c2 <;> rw [z1] at c1 <;> try rw [z2] at c2
-  · rw [ne_eq, sign_eq_one_iff, not_lt] at c1
-    rw [sign_neg (by linarith)]; rfl
-  · rw [ne_eq, sign_eq_neg_one_iff, not_lt] at c2
-    rw [sign_pos (by linarith)]; rfl
-  · rw [ne_eq, not_not, sign_eq_one_iff] at c1
-    rw [ne_eq, not_not, sign_eq_neg_one_iff] at c2
+  split_ifs with c1 c2 <;> rw [sign_cast_nonpos_iff] at c1 <;> try rw [ge_iff_le, sign_cast_nonneg_iff] at c2
+  · rw [sign_neg (by linarith)]; rfl
+  · rw [sign_pos (by linarith)]; rfl
+  · rw [not_le] at c1 c2
     obtain ⟨σ, s0, hs⟩ := sides once ha hb one
     have lo := hs y.lo le_rfl (ys.trans sy).le
     rw [sign_neg (by linarith)] at lo

@@ -60,20 +60,6 @@ end
 def Below (pts : List P3) (n : P3) (d : Surd) : Prop :=
   n.Fit ∧ d.Fit ∧ ∀ x ∈ pts, n.real.dot x.real - d.val ≤ 0
 
-/-- A real number whose sign is at most zero is nonpositive. -/
-theorem sign_nonpos {v : ℝ} (h : ((SignType.sign v : SignType) : ℤ) ≤ 0) : v ≤ 0 := by
-  rcases lt_trichotomy v 0 with l | e | g
-  · exact l.le
-  · exact e.le
-  · rw [sign_pos g] at h; simp at h
-
-/-- A real number whose sign is at least zero is nonnegative. -/
-theorem sign_nonneg' {v : ℝ} (h : 0 ≤ ((SignType.sign v : SignType) : ℤ)) : 0 ≤ v := by
-  rcases lt_trichotomy v 0 with l | e | g
-  · rw [sign_neg l] at h; simp at h
-  · exact e.ge
-  · exact g.le
-
 /-- Both entries of a pair from `Brep.pairs l` are elements of `l`. -/
 theorem mem_pairs {α : Type} {p q : α} : ∀ {l : List α}, (p, q) ∈ Brep.pairs l → p ∈ l ∧ q ∈ l
   | [], h => by simp [Brep.pairs] at h
@@ -133,12 +119,12 @@ theorem plane_of {pts : List P3} (fit : ∀ x ∈ pts, x.Fit) {p q r : P3} (hp :
   simp only at h
   split_ifs at h with z below above
   · simp only [Option.some.injEq] at h; subst h
-    refine ⟨_, _, rfl, nf, df, fun x mx => sign_nonpos ?_⟩
+    refine ⟨_, _, rfl, nf, df, fun x mx => sign_cast_nonpos_iff.1 ?_⟩
     rw [← v x mx]
     exact of_decide_eq_true (List.all_eq_true.1 below _ (List.mem_map_of_mem mx))
   · simp only [Option.some.injEq] at h; subst h
     refine ⟨_, _, rfl, fit_neg3 nf, (neg_fit df).1, fun x mx => ?_⟩
-    have := sign_nonneg' (by rw [← v x mx]; exact of_decide_eq_true (List.all_eq_true.1 above _ (List.mem_map_of_mem mx)))
+    have := sign_cast_nonneg_iff.1 (by rw [← v x mx]; exact of_decide_eq_true (List.all_eq_true.1 above _ (List.mem_map_of_mem mx)))
     rw [real_neg3, val_neg]; simp only [V3.dot] at this ⊢; linarith
 
 /-- `Solid.hull` of points that span a solid is the intersection of the inner sides of planes, each of which has all
@@ -172,13 +158,13 @@ theorem hull_holds {points : List P3} (fit : ∀ x ∈ points, x.Fit) (hs : Soli
     rintro _ ⟨pl, mpl, rfl⟩
     obtain ⟨n, d, rfl, -, -, below⟩ := hL pl mpl
     simp only [Bool.false_eq_true, ite_false, at_toR3, plane_side]
-    exact sign_nonpos_iff.2 (below x mx)
+    exact _root_.sign_nonpos_iff.2 (below x mx)
   · intro a ha b hb s t hs ht hst
     simp only [Solid.body, Set.mem_ofPred_eq, List.mem_map] at ha hb ⊢
     rintro _ ⟨pl, mpl, rfl⟩
     obtain ⟨n, d, rfl, -, -, -⟩ := hL pl mpl
     have A := ha _ ⟨_, mpl, rfl⟩; have B := hb _ ⟨_, mpl, rfl⟩
-    simp only [Bool.false_eq_true, ite_false, plane_side, sign_nonpos_iff] at A B ⊢
+    simp only [Bool.false_eq_true, ite_false, plane_side, _root_.sign_nonpos_iff] at A B ⊢
     simp only [V3.at_, V3.dot, Pi.add_apply, Pi.smul_apply, smul_eq_mul] at A B ⊢
     have e : d.val = s * d.val + t * d.val := by rw [← add_mul, hst, one_mul]
     nlinarith [mul_nonneg hs (neg_nonneg.2 A), mul_nonneg ht (neg_nonneg.2 B)]

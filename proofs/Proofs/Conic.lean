@@ -183,9 +183,7 @@ theorem conic_spec {a b p : P2} {wa wb wp : Surd} {l : Leg} (a1 : a.1.Fit) (a2 :
   have cy := (e p2).add (v1.mul k)
   have eqs : ∀ {x y : Surd} {v w : ℝ}, x.Eq v → y.Eq w → ((x == y) = true ↔ v = w) := fun i j => by
     rw [Surd.beq_spec i.1 j.1, i.2, j.2]
-  have ge : ∀ {x : Surd} {v : ℝ}, x.Eq v → (x.sign ≥ 0 ↔ 0 ≤ v) := fun i => by
-    have z : ∀ s : SignType, (s : ℤ) ≥ 0 ↔ s ≠ -1 := by decide
-    rw [Surd.sign_spec i.1, z, Ne, sign_eq_neg_one_iff, i.2, not_lt]
+  have ge : ∀ {x : Surd} {v : ℝ}, x.Eq v → (x.sign ≥ 0 ↔ 0 ≤ v) := fun i => i.2 ▸ Surd.sign_nonneg_iff i.1
   unfold Leg.conic at h
   dsimp only at h
   have no : ∀ {k : Refusal.Kind} {m : String} {o : List Refusal.Operand}, (refuse k m o : Res Leg) ≠ .ok l :=

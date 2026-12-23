@@ -124,8 +124,7 @@ theorem parts_tell {s : Surf} (hs : s.Fit) (p : V3 ℝ) : Tells (Surf.parts s p)
     · rw [ite_eq_right (q 1 b).le.not_gt]
       exact sheet (f := id) rfl rfl
   | torus c a R r =>
-    have z : ∀ s : SignType, (s : ℤ) > 0 ↔ s = 1 := by decide
-    have rp : R.sign > 0 ↔ 0 < R.val := by rw [Surd.sign_spec hs.2.2.1, z, sign_eq_one_iff]
+    have rp : R.sign > 0 ↔ 0 < R.val := Surd.sign_pos_iff hs.2.2.1
     have sq : R.val = 0 → values (.torus c a R r) p 0 = values (.torus c a R r) p 1 * values (.torus c a R r) p 1 := by
       intro o
       have f : (4 * R * R).val = 0 := by

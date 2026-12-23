@@ -550,8 +550,7 @@ theorem sign_spec {x : Flat} (h : Fit x) : sign x = (SignType.sign x.val : ℤ) 
 
 theorem isZero_spec {x : Flat} (h : Fit x) : isZero x = true ↔ x.val = 0 := by
   unfold isZero
-  have z : ∀ s : SignType, (s : ℤ) = 0 ↔ s = 0 := by decide
-  rw [sign_spec h, beq_iff_eq, z, sign_eq_zero_iff]
+  rw [sign_spec h, beq_iff_eq, sign_cast_eq_zero_iff]
 
 /-! ### The reciprocal -/
 
@@ -559,7 +558,6 @@ theorem val_zero : (ofRat 0).val = 0 := by rw [val_ofRat]; simp
 
 theorem invIn_spec (fuel : ℕ) {S : Finset ℕ} {x : Flat} (hx : Over S x.terms) (h : S.card ≤ fuel) :
     (invIn fuel x).val = x.val⁻¹ := by
-  have z : ∀ s : SignType, (s : ℤ) = 0 ↔ s = 0 := by decide
   induction fuel generalizing S x with
   | zero =>
     have : S = ∅ := Finset.card_eq_zero.1 (by omega)
@@ -586,16 +584,16 @@ theorem invIn_spec (fuel : ℕ) {S : Finset ℕ} {x : Flat} (hx : Over S x.terms
         rw [val_norm, c.1]; ring
       dsimp only
       split_ifs with n0 x0
-      · rw [signIn_spec (fuel + 1) hx h, z, sign_eq_zero_iff] at x0
+      · rw [signIn_spec (fuel + 1) hx h, sign_cast_eq_zero_iff] at x0
         rw [val_zero, x0, inv_zero]
-      · rw [signIn_spec (fuel + 1) hx h, z, sign_eq_zero_iff] at x0
-        rw [signIn_spec fuel n k, z, sign_eq_zero_iff, ← f] at n0
+      · rw [signIn_spec (fuel + 1) hx h, sign_cast_eq_zero_iff] at x0
+        rw [signIn_spec fuel n k, sign_cast_eq_zero_iff, ← f] at n0
         have a : (part p x).1.val = (part p x).2.val * √(p : ℝ) := by
           rcases mul_eq_zero.1 n0 with h | h
           · linarith
           · exact absurd h x0
         rw [ih (over_add c.2.1 c.2.1) k, val_add, c.1, ← a]
-      · rw [signIn_spec fuel n k, z, sign_eq_zero_iff, ← f] at n0
+      · rw [signIn_spec fuel n k, sign_cast_eq_zero_iff, ← f] at n0
         have y := tidy_spec true p 1
         have w : (Flat.mk [tidy true p 1]).val = √(p : ℝ) := by
           simp only [val, termsVal_cons, termsVal_nil, add_zero]; rw [y]; simp

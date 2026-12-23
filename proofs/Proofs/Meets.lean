@@ -139,10 +139,6 @@ theorem meetsRound_spec {s : Surf} (hs : s.Fit) {c u w : P3} (hc : c.Fit) (hu : 
       (∀ t, t ∈ fs ↔ s.poly (round c.real (-u).real (-w).real t) = 0 ∧ -1 < t ∧ t < 1) := by
   classical
   have neg : ∀ {a : P3}, a.Fit → (-a).Fit := fun h => ⟨(Surd.neg_fit h.1).1, (Surd.neg_fit h.2.1).1, (Surd.neg_fit h.2.2).1⟩
-  have z1 : ∀ s : SignType, (s : ℤ) ≥ 0 ↔ s ≠ -1 := by decide
-  have z2 : ∀ s : SignType, (s : ℤ) ≤ 0 ↔ s ≠ 1 := by decide
-  have z3 : ∀ s : SignType, (s : ℤ) > 0 ↔ s = 1 := by decide
-  have z4 : ∀ s : SignType, (s : ℤ) < 0 ↔ s = -1 := by decide
   unfold Surf.meetsRound at h
   obtain ⟨near, hn, h⟩ := Option.bind_eq_some_iff.1 h
   obtain ⟨far, hf, h⟩ := Option.bind_eq_some_iff.1 h
@@ -151,11 +147,11 @@ theorem meetsRound_spec {s : Surf} (hs : s.Fit) {c u w : P3} (hc : c.Fit) (hu : 
   refine ⟨_, _, _, _, (Option.some.inj h).symm,
     forall2_filter (g := fun t : ℝ => -1 ≤ t ∧ t ≤ 1) (fun a b r => ?_) n1,
     forall2_filter (g := fun t : ℝ => -1 < t ∧ t < 1) (fun a b r => ?_) f1, n2.filter _, f2.filter _, fun t => ?_, fun t => ?_⟩
-  · rw [Bool.and_eq_true, decide_eq_true_iff, decide_eq_true_iff, Alg.cmpRat_spec r, Alg.cmpRat_spec r, z1, z2, ne_eq, ne_eq,
-      sign_eq_neg_one_iff, sign_eq_one_iff]
+  · rw [Bool.and_eq_true, decide_eq_true_iff, decide_eq_true_iff, Alg.cmpRat_spec r, Alg.cmpRat_spec r, ge_iff_le,
+      sign_cast_nonneg_iff, sign_cast_nonpos_iff]
     push_cast; constructor <;> rintro ⟨x, y⟩ <;> constructor <;> linarith
-  · rw [Bool.and_eq_true, decide_eq_true_iff, decide_eq_true_iff, Alg.cmpRat_spec r, Alg.cmpRat_spec r, z3, z4,
-      sign_eq_neg_one_iff, sign_eq_one_iff]
+  · rw [Bool.and_eq_true, decide_eq_true_iff, decide_eq_true_iff, Alg.cmpRat_spec r, Alg.cmpRat_spec r, gt_iff_lt,
+      sign_cast_pos_iff, sign_cast_neg_iff]
     push_cast; constructor <;> rintro ⟨x, y⟩ <;> constructor <;> linarith
   · rw [List.mem_filter, n3, (onRound_spec hs hc hu hw t).2, decide_eq_true_iff]
   · rw [List.mem_filter, f3, (onRound_spec hs hc (neg hu) (neg hw) t).2, decide_eq_true_iff]
@@ -274,11 +270,10 @@ theorem meetsBow_spec {s : Surf} (hs : s.Fit) {c u w : P3} (hc : c.Fit) (hu : u.
     obtain rfl : r = l := by simpa using e
     exact ⟨ts, f, o, fun t => by rw [m, (onBow_spec hs hc hu hw false t).2 (by simp)]; simp⟩
   | true =>
-    have z3 : ∀ s : SignType, (s : ℤ) > 0 ↔ s = 1 := by decide
     rw [if_pos rfl] at e
     subst e
     refine ⟨_, forall2_filter (g := fun t : ℝ => 0 < t) (fun a b r => ?_) f, o.filter _, fun t => ?_⟩
-    · rw [decide_eq_true_iff, Alg.cmpRat_spec r, z3, sign_eq_one_iff]; simp
+    · rw [decide_eq_true_iff, Alg.cmpRat_spec r, gt_iff_lt, sign_cast_pos_iff]; simp
     · rw [List.mem_filter, m, decide_eq_true_iff]
       constructor
       · rintro ⟨x, y⟩; exact ⟨((onBow_spec hs hc hu hw true t).2 fun _ => y.ne').1 x, fun _ => y⟩

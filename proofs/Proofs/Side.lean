@@ -333,9 +333,7 @@ noncomputable def Surf.sideAt (s : Surf) (p : V3 ℝ) : SignType :=
       (SignType.sign t.2.2.2.2)
   | _ => v
 
-theorem sign_lt {x : Surd} (h : x.Fit) : x.sign < 0 ↔ x.val < 0 := by
-  have z : ∀ s : SignType, (s : ℤ) < 0 ↔ s = -1 := by decide
-  rw [Surd.sign_spec h, z, sign_eq_neg_one_iff]
+theorem sign_lt {x : Surd} (h : x.Fit) : x.sign < 0 ↔ x.val < 0 := Surd.sign_neg_iff h
 
 theorem huskSide_int : ∀ (i : Bool) (v o c2 c1 c0 : SignType),
     Surf.huskSide i (v : ℤ) (o : ℤ) (c2 : ℤ) (c1 : ℤ) (c0 : ℤ) = ((Surf.huskSide i v o c2 c1 c0 : SignType) : ℤ) := by decide
@@ -557,8 +555,7 @@ theorem sideIv_spec {s : Surf} (hs : s.Fit) {b : V3 Iv} {p : V3 ℝ} (k : b.Rel 
     have e := holds_alike.twice hs.1 hs.2.2.1 hs.2.2.2 k
     have en : (Surf.twice c R r b).hi < 0 → Surf.twice c R r p < 0 := fun l => e.2.trans_lt (by exact_mod_cast l)
     have ep : 0 < (Surf.twice c R r b).lo → 0 < Surf.twice c R r p := fun l => lt_of_lt_of_le (by exact_mod_cast l) e.1
-    have z : ∀ s : SignType, (s : ℤ) > 0 ↔ s = 1 := by decide
-    have rp : R.sign > 0 ↔ 0 < R.val := by rw [Surd.sign_spec hs.2.2.1, z, sign_eq_one_iff]
+    have rp : R.sign > 0 ↔ 0 < R.val := Surd.sign_pos_iff hs.2.2.1
     simp only [Surf.sideIv, rp, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_iff] at h
     have sq : R.val = 0 → (Surf.torus c a R r).poly p = Surf.twice c R r p * Surf.twice c R r p := by
       intro o
