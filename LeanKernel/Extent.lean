@@ -60,11 +60,6 @@ end Patch
 
 namespace Extent
 
-/-- The direction in which a piece sets out. -/
-def outset (p : Patch) : V3 Iv :=
-  let o := p.places.headD default
-  ((p.places.drop 1).find? fun q => (q - o).long.lo > 0).getD o - o
-
 /-- Pieces no wider than this say nothing of which way a curve goes that is known within `d`. Where a curve turns back by corners of less than
 60°, one of its pieces is at 60° or more to the way there. Its chord is 7/8 of its width or more, so that it leads more than `4 d` to the side,
 and there is no room for that: two curves that are both within `d` of the same surfaces across each other are not `4 d` apart. -/
@@ -89,6 +84,11 @@ def strides (m : Rat) (small : List Patch) : List Patch → List (List Patch × 
 
 /-- The way from the start of the pieces `small` to the end of the piece `p` that follows them. -/
 def stride (small : List Patch) (p : Patch) : V3 Iv := p.last.place - ((small.head?.getD p).first).place
+
+/-- The way in which the curve of the pieces `l`, which is known within `d`, sets out: the chord of its first part that is not too small to
+tell (`fine`). A smaller part may lead anywhere. -/
+def outset (d : Rat) (l : List Patch) : Option (V3 Iv) :=
+  (strides (fine d) [] (l.flatMap (Patch.parts (fine d) 8))).head?.map fun (_, p) => p.chord
 
 /-- Whether the curve of the pieces `l`, which is known within `d`, does not turn back: it is cut into parts of which each is `Patch.steady` or
 too small to tell (`fine`), the small ones stay together, and the chords of the others are less than 60° apart, each from the next. Small
