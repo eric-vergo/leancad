@@ -3,9 +3,9 @@ import LeanKernel.LoftBody
 /-!
 # What may be said of the volume of a loft
 
-For a loft with a straight skin through untilted outlines of lines and arcs it is proved that the volume lies between the kernel's two
-numbers. In this file we decide from the outlines, and from the way that the loft is made, whether that theorem applies, and give the
-volume with the word that is right for it.
+For a loft with a straight skin, or a smooth one that is free at both ends, through untilted outlines of lines and arcs it is proved
+that the volume lies between the kernel's two numbers. In this file we decide from the outlines, and from the way that the loft is
+made, whether that theorem applies, and give the volume with the word that is right for it.
 
 `Loft.stated` takes the arguments of `Loft.through`. The word is
 
@@ -57,14 +57,12 @@ def Outline.fits (s : Outline) : Bool :=
     | .arc c _ p => c.1.fits && c.2.fits && p.1.fits && p.2.fits
     | .bend .. => false
 
-/-- What the bounds on the volume of `Loft.through l skin matching below above` rest on, which does not depend on the matching. A
-smooth skin through two outlines that is free at both ends is the straight one. -/
-def standing (l : List Outline) (skin : Skin := .smooth) (below above : End := .free) : Standing :=
+/-- What the bounds on the volume of `Loft.through l skin matching below above` rest on, which depends neither on the matching nor on
+the kind of skin. -/
+def standing (l : List Outline) (below above : End := .free) : Standing :=
   match below, above with
   | .free, .free =>
-    if (match skin with | .straight => false | .smooth => l.length != 2) then
-      .computed "a smooth skin through more than two outlines"
-    else if l.any (·.tilt.isSome) then .computed "an outline that is tilted"
+    if l.any (·.tilt.isSome) then .computed "an outline that is tilted"
     else if !l.all (·.legs.all fun | .bend .. => false | _ => true) then
       .computed "an outline with a parabola or another conic"
     else if !l.all Outline.fits then .computed "an outline with a number that is not well formed"
@@ -89,6 +87,6 @@ def Stated.told (s : Stated) : String := s.bounds.line s.standing.word
 where the loft is. -/
 def stated (l : List Outline) (skin : Skin := .smooth) (matching : Matching := .leastTwist) (below above : End := .free) :
     Res Stated :=
-  (through l skin matching below above).map fun t => ⟨t, standing l skin below above⟩
+  (through l skin matching below above).map fun t => ⟨t, standing l below above⟩
 
 end LeanKernel.Loft

@@ -22,7 +22,7 @@ at an outline, and its second derivative is zero at both ends (`NaturalSpline`).
 ## Main statements
 
 * `LeanKernel.Spec.oneSpline`, `LeanKernel.Spec.smoothTwo`, `LeanKernel.Spec.smoothVolume`, `LeanKernel.Spec.smoothFits`,
-  `LeanKernel.Spec.smoothBetween`: what is to be proved.
+  `LeanKernel.Spec.smoothBetween`: what is to be proved. `Proofs.Spline` and `Proofs.LoftNatural` prove it.
 
 ## Tags
 

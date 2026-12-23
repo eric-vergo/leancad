@@ -4,7 +4,7 @@ import Proofs.Height
 /-!
 # What the kernel has checked of a loft that it makes
 
-In this file we prove that a loft with a straight skin that `Loft.through` makes of outlines that are not tilted has what
+In this file we prove that a loft free at both ends that `Loft.through` makes of outlines that are not tilted has what
 `Loft.Made` asks for, and we name the steps that it comes from.
 
 ## Main definitions
@@ -13,7 +13,7 @@ In this file we prove that a loft with a straight skin that `Loft.through` makes
 
 ## Main statements
 
-* `LeanKernel.Loft.from_through`: a loft comes from these steps, and has what `Loft.Made` asks for.
+* `LeanKernel.Loft.from_steps`: a loft comes from these steps, and has what `Loft.Made` asks for.
 
 ## Tags
 
@@ -156,7 +156,36 @@ theorem weigh_straight (z : Array ℚ) (n : ℕ) :
   rw [getElem!_pos _ _ (by simpa using hk)]
   simp only [Array.getElem_map, Array.getElem_range, g a, g b]
 
-/-- The steps that a loft with a straight skin through the outlines `l` comes from. -/
+/-- What `isNatural` has checked. -/
+theorem isNatural_spec {z : Array ℚ} {w : Array (Array Cubic)} (h : isNatural z w = true) : w.size + 1 = z.size ∧
+    ∀ k < w.size, (w[k]!).size = z.size ∧ ∀ i < z.size,
+      let p := (w[k]!)[i]!; let q := (w[k + 1]!)[i]!
+      p[0]! = (if i = k then 1 else 0) ∧ p[0]! + p[1]! + p[2]! + p[3]! = (if i = k + 1 then 1 else 0) ∧ (k = 0 → p[2]! = 0) ∧
+        (k + 1 = w.size → p[2]! + 3 * p[3]! = 0) ∧ (k + 1 < w.size →
+          (p[1]! + 2 * p[2]! + 3 * p[3]!) * (z[k + 2]! - z[k + 1]!) = q[1]! * (z[k + 1]! - z[k]!) ∧
+          (p[2]! + 3 * p[3]!) * (z[k + 2]! - z[k + 1]!) ^ 2 = q[2]! * (z[k + 1]! - z[k]!) ^ 2) := by
+  simp only [isNatural, Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.mem_range, Bool.or_eq_true, bne_iff_ne] at h
+  refine ⟨h.1, fun k hk => ⟨(h.2 k hk).1, fun i hi => ?_⟩⟩
+  obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := (h.2 k hk).2 i hi
+  refine ⟨h1, h2, fun e => h3.resolve_left (not_not.2 e), fun e => ?_, fun e => ?_⟩
+  · rw [ite_eq_left e] at h4; simpa using h4
+  · rw [ite_eq_right (by omega)] at h4; simpa using h4
+
+/-- The heights of a smooth skin that is free at both ends. -/
+theorem weigh_smooth {z : Array ℚ} (two : 2 ≤ z.size) (n : ℕ) : (weigh z n .smooth none none).1 = z := by
+  unfold weigh
+  simp only [show (Skin.smooth == Skin.straight) = false from rfl, Bool.false_eq_true, ite_false]
+  obtain ⟨l⟩ := z
+  match l, two with
+  | a :: b :: l, _ =>
+    refine Array.toList_inj.1 ?_
+    simp only [Array.toList_append, Array.append_empty, Array.toList_extract, List.size_toArray, List.length_cons]
+    have e : (a :: b :: l) = a :: ((b :: l).take (l.length) ++ [(b :: l).getLast (by simp)]) := by
+      rw [show l.length = (b :: l).length - 1 by simp, ← List.dropLast_eq_take, List.dropLast_append_getLast]
+    conv_rhs => rw [e]
+    simp [List.extract, List.getLast_eq_getElem]
+
+/-- The steps that a loft through the outlines `l` comes from. -/
 structure From (l : Array Outline) (matching : Matching) (t : Loft) (traced : Array Outline.Traced) (cuts : Array Outline.Cuts)
     (real : Array (Array Span)) : Prop where
   orderly : Orderly l
@@ -172,9 +201,10 @@ structure From (l : Array Outline) (matching : Matching) (t : Loft) (traced : Ar
   spans : t.spans = (if t.tips.1 then #[real[0]!.map fun _ => traced[0]!.spans[0]!] else #[]) ++ real ++
     (if t.tips.2 then #[real[0]!.map fun _ => traced[l.size - 1]!.spans[0]!] else #[])
 
-theorem from_through {l : List Outline} {matching : Matching} {t : Loft} (flat : ∀ s ∈ l, s.tilt = none)
-    (h : through l (skin := .straight) (matching := matching) = .ok t) :
-    Made t ∧ ∃ traced cuts real, From l.toArray matching t traced cuts real := by
+theorem from_steps {l : List Outline} {skin : Skin} {matching : Matching} {t : Loft} (flat : ∀ s ∈ l, s.tilt = none)
+    (h : through l (skin := skin) (matching := matching) (below := .free) (above := .free) = .ok t) :
+    Made t ∧ (skin = .straight → Straight t) ∧ (skin = .smooth → isNatural t.heights t.weights = true) ∧ ∃ traced cuts real,
+      From l.toArray matching t traced cuts real := by
   unfold through at h
   have h := during_ok h
   obtain ⟨k, hk, h⟩ := bind_ok h
@@ -236,13 +266,47 @@ theorem from_through {l : List Outline} {matching : Matching} {t : Loft} (flat :
     rw [getElem!_pos planes i hi] at this
     simp [this, hf]
   rw [same _ fun _ => rfl] at h hw
-  have weights : w = weigh (L.map (·.height)) S.size .straight none none := by
+  have weights : w = weigh (L.map (·.height)) S.size skin none none ∧
+      (skin = .smooth → isNatural (L.map (·.height)) w.2 = true) := by
     unfold layered at hw
     dsimp only at hw
     obtain ⟨-, hw⟩ := guard_ok nofun hw
-    exact (Except.ok.inj hw).symm
-  rw [weigh_straight, Array.size_map] at weights
-  subst weights
+    cases skin with
+    | straight => exact ⟨(Except.ok.inj hw).symm, nofun⟩
+    | smooth =>
+      simp only [show (Skin.smooth == Skin.smooth) = true from rfl, Option.isNone_none, Bool.and_self, ite_true] at hw
+      obtain ⟨c, hw⟩ := unless_ok nofun hw
+      have e := Except.ok.inj hw
+      exact ⟨e.symm, fun _ => e ▸ c⟩
+  obtain ⟨we, nat⟩ := weights
+  have h1 : w.1 = L.map (·.height) := by
+    rw [we]
+    cases skin with
+    | straight => rw [weigh_straight]
+    | smooth => exact weigh_smooth (by simpa using two) _
+  have line : skin = .straight → w.2 = (Array.range (L.size - 1)).map fun k => (Array.range S.size).map fun i =>
+      #[if i = k then 1 else 0, (if i = k + 1 then 1 else 0) - (if i = k then 1 else 0), 0, 0] := fun e => by
+    subst e; rw [we, weigh_straight, Array.size_map]
+  -- What both kinds of weights have.
+  have rows : w.2.size + 1 = L.size ∧ ∀ k < w.2.size, (w.2[k]!).size = L.size ∧ ∀ i < L.size,
+      ((w.2[k]!)[i]!)[0]! = (if i = k then 1 else 0) ∧
+      ((w.2[k]!)[i]!)[0]! + ((w.2[k]!)[i]!)[1]! + ((w.2[k]!)[i]!)[2]! + ((w.2[k]!)[i]!)[3]! = if i = k + 1 then 1 else 0 := by
+    cases skin with
+    | straight =>
+      rw [line rfl]
+      refine ⟨by simp; omega, fun k hk => ?_⟩
+      rw [getElem!_pos _ k hk, Array.getElem_map, Array.getElem_range]
+      refine ⟨by simp [sS], fun i hi => ?_⟩
+      rw [getElem!_pos _ i (by simpa [sS] using hi), Array.getElem_map, Array.getElem_range]
+      constructor <;> simp
+    | smooth =>
+      obtain ⟨a, b⟩ := isNatural_spec (nat rfl)
+      simp only [Array.size_map] at a b
+      exact ⟨a, fun k hk => ⟨(b k hk).1, fun i hi => ⟨((b k hk).2 i hi).1, ((b k hk).2 i hi).2.1⟩⟩⟩
+  clear hw we
+  obtain ⟨w1, w2⟩ := w
+  dsimp only at h1 rows line nat
+  subst h1
   have flat' : (planes ++ (#[] ++ #[] : Array (Array Span)).map fun _ => (none : Option Plane)).any (·.isSome) = false := by
     rw [Array.any_eq_false]
     intro i hi
@@ -257,8 +321,10 @@ theorem from_through {l : List Outline} {matching : Matching} {t : Loft} (flat :
   rw [ite_eq_right (by rw [ti _ rfl]; simp)] at h
   obtain ⟨rfl, fit, sh⟩ := finished_ok h
   simp only [fitting, Bool.and_eq_true, decide_eq_true_eq] at fit
-  refine ⟨⟨by simpa using two, fun i hi => ?_, by simp [sS], fun i hi => ?_, by simp; omega, fun i hi => ?_, rfl, ti _ rfl, fit.2, by simpa using both,
-    by simp; omega, sh⟩, traced, cuts, real, ho, by rw [← hL]; exact unit, rfl, ha.symm, hb.symm, t2, t1, hc, c2, fun i hi => ?_, hS.symm⟩
+  refine ⟨⟨by simpa using two, fun i hi => ?_, by simp [sS], fun i hi => ?_, by simpa using rows.1,
+    fun k hk => by simpa using (rows.2 k hk).1, fun k hk i hi => ((rows.2 k hk).2 i (by simpa using hi)).1,
+    fun k hk i hi => ((rows.2 k hk).2 i (by simpa using hi)).2, rfl, ti _ rfl, fit.2, by simpa using both,
+    by simp; omega, sh⟩, fun e k hk => ?_, nat, traced, cuts, real, ho, by rw [← hL]; exact unit, rfl, ha.symm, hb.symm, t2, t1, hc, c2, fun i hi => ?_, hS.symm⟩
   · simp only [Array.size_map] at hi ⊢
     have := ho.rise i hi
     rw [getElem!_pos L i (by omega), getElem!_pos L (i + 1) hi] at this
@@ -268,11 +334,20 @@ theorem from_through {l : List Outline} {matching : Matching} {t : Loft} (flat :
     dsimp only at hi ⊢
     rw [getElem!_pos S i hi]
     simpa [around] using this
-  · have hi : i < L.size - 1 := by simpa using hi
-    simp [hi, sS]
+  · dsimp only at hk ⊢
+    rw [line e] at hk ⊢
+    rw [getElem!_pos _ k hk]
+    simp [sS]
   · rw [c2] at hi
     have := c3 i hi
     rwa [getElem!_pos _ i (by rw [ex]; exact hi), Array.getElem_extract,
       ← getElem!_pos traced _ (by rw [t1]; split_ifs at hi ⊢ <;> omega)] at this
+
+/-- The same for a straight skin. -/
+theorem from_through {l : List Outline} {matching : Matching} {t : Loft} (flat : ∀ s ∈ l, s.tilt = none)
+    (h : through l (skin := .straight) (matching := matching) = .ok t) :
+    Made t ∧ Straight t ∧ ∃ traced cuts real, From l.toArray matching t traced cuts real :=
+  let ⟨m, s, _, f⟩ := from_steps flat h
+  ⟨m, s rfl, f⟩
 
 end LeanKernel.Loft

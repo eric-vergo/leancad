@@ -4,17 +4,14 @@ import Proofs.RoundArea
 /-!
 # The area of a cross-section of a loft
 
-In this file we prove that each cross-section of a loft with a straight skin through outlines of lines and arcs is a simple closed
+In this file we prove that each cross-section of a loft through untilted outlines of lines and arcs is a simple closed
 curve of smooth pieces, and that the area of what it encloses is half the integral round it, up to its sign.
-
-## Main definitions
-
-* `LeanKernel.Loft.sect`: the pieces of a cross-section, and `LeanKernel.Loft.sect'` how their points move.
 
 ## Main statements
 
 * `LeanKernel.Planar.closedCurve_of_same`: pieces with the same point only at the same place of the way round make a closed curve.
-* `LeanKernel.Loft.track_sect`: the points of these pieces are the curve `Loft.curveAt` of the statements about lofts.
+* `LeanKernel.Loft.Straight.track_sect`: the points of the pieces of a straight skin are the curve `Loft.curveAt` of the
+statements about lofts.
 * `LeanKernel.Loft.Made.closedCurve_sect`: a cross-section is a simple closed curve.
 * `LeanKernel.Loft.Made.volume_filled`: the area of what it encloses.
 * `LeanKernel.Loft.volume_filled_of_through`: the same for each loft that `Loft.through` makes of outlines that are not tilted.
@@ -76,30 +73,31 @@ namespace Loft
 
 open Planar
 
-/-- The piece `j` of the cross-section at the share `u` of the height from the outline `k` to the next, and how its point
-moves. -/
-noncomputable def sect (c : ℕ → ℕ → Piece) (k : ℕ) (u : ℝ) (j : ℕ) (x : ℝ) : ℝ × ℝ :=
-  (1 - u) • (c k j).at_ x + u • (c (k + 1) j).at_ x
-noncomputable def sect' (c : ℕ → ℕ → Piece) (k : ℕ) (u : ℝ) (j : ℕ) (x : ℝ) : ℝ × ℝ :=
-  (1 - u) • (c k j).rate x + u • (c (k + 1) j).rate x
-
 theorem Piece.hasDerivAt_at (p : Piece) (x : ℝ) : HasDerivAt p.at_ (p.rate x) x :=
   (p.hasDerivAt x).1.prodMk (p.hasDerivAt x).2
 
-theorem hasDerivAt_sect (c : ℕ → ℕ → Piece) (k : ℕ) (u : ℝ) (j : ℕ) (x : ℝ) : HasDerivAt (sect c k u j) (sect' c k u j x) x :=
-  (((c k j).hasDerivAt_at x).const_smul (1 - u)).add (((c (k + 1) j).hasDerivAt_at x).const_smul u)
-
-theorem smoothPieces_sect (c : ℕ → ℕ → Piece) (k : ℕ) (u : ℝ) (n : ℕ) : SmoothPieces (sect c k u) (sect' c k u) n := fun j _ =>
-  ⟨(((c k j).continuous_rate.const_smul (1 - u)).add ((c (k + 1) j).continuous_rate.const_smul u)).continuousOn,
-    fun x _ => (hasDerivAt_sect c k u j x).hasDerivWithinAt⟩
-
-/-- The points of these pieces are the curve of the statements about lofts. -/
-theorem track_sect (c : ℕ → ℕ → Piece) (k : ℕ) (u : ℝ) (n : ℕ) : track (sect c k u) n = curveAt n (c k) (c (k + 1)) u := by
-  ext x
-  simp only [track, curveAt, mem_iUnion, Finset.mem_range, mem_image, mem_ofPred_eq, exists_prop, sect]
-  exact exists_congr fun j => and_congr_right fun _ => exists_congr fun s => and_congr_right fun _ => eq_comm
-
 variable {t : Loft} {c : ℕ → ℕ → Piece}
+
+theorem hasDerivAt_sect (t : Loft) (c : ℕ → ℕ → Piece) (k : ℕ) (u : ℝ) (j : ℕ) (x : ℝ) :
+    HasDerivAt (sect t c k u j) (sect' t c k u j x) x := by
+  unfold sect sect' fig
+  exact HasDerivAt.fun_sum fun i _ => ((c i j).hasDerivAt_at x).fun_const_smul _
+
+theorem smoothPieces_sect (t : Loft) (c : ℕ → ℕ → Piece) (k : ℕ) (u : ℝ) (n : ℕ) :
+    SmoothPieces (sect t c k u) (sect' t c k u) n := fun j _ => by
+  refine ⟨Continuous.continuousOn ?_, fun x _ => (hasDerivAt_sect t c k u j x).hasDerivWithinAt⟩
+  unfold sect' fig
+  refine continuous_finsetSum _ fun i _ => ?_
+  have := (c i j).continuous_rate
+  fun_prop
+
+/-- The points of the pieces of a straight skin are the curve of the statements about it. -/
+theorem Straight.track_sect (s : Straight t) (m : Made t) (c : ℕ → ℕ → Piece) {k : ℕ} (hk : k + 1 < t.heights.size) (u : ℝ)
+    (n : ℕ) :
+    track (sect t c k u) n = curveAt n (c k) (c (k + 1)) u := by
+  ext x
+  simp only [track, curveAt, mem_iUnion, Finset.mem_range, mem_image, mem_ofPred_eq, exists_prop, sect, s.fig m hk]
+  exact exists_congr fun j => and_congr_right fun _ => exists_congr fun s => and_congr_right fun _ => eq_comm
 
 /-- There are pieces, as one of the outlines has an area. -/
 theorem Made.around_pos (m : Made t) : 0 < t.around := by
@@ -114,20 +112,21 @@ theorem Made.around_pos (m : Made t) : 0 < t.around := by
 
 /-- A cross-section is a simple closed curve. -/
 theorem Made.closedCurve_sect (m : Made t) (fits : t.Fits c) {k : ℕ} (hk : k + 1 < t.heights.size) {u : ℝ}
-    (o : Open t.heights.size (t.tips.1 = true) (t.tips.2 = true) k u) : ClosedCurve (sect c k u) t.around :=
-  closedCurve_of_same m.around_pos (fun j _ x _ => (hasDerivAt_sect c k u j x).continuousAt.continuousWithinAt)
-    (fun j hj => by simp only [sect, fits.closes k (by omega) j hj, fits.closes (k + 1) hk j hj])
-    fun _ hi _ hj _ hx _ hy e => m.section_simple fits hk o hi hj hx hy e
+    (o : Open t.heights.size (t.tips.1 = true) (t.tips.2 = true) k u) : ClosedCurve (sect t c k u) t.around := by
+  have w := m.rows k (by have := m.layers; omega)
+  refine closedCurve_of_same m.around_pos (fun j _ x _ => (hasDerivAt_sect t c k u j x).continuousAt.continuousWithinAt)
+    (fun j hj => ?_) fun _ hi _ hj _ hx _ hy e => m.section_simple fits hk o hi hj hx hy e
+  simp only [sect, fig, w]
+  exact Finset.sum_congr rfl fun i hi => by rw [fits.closes i (Finset.mem_range.1 hi) j hj]
 
 /-- What a cross-section encloses has the area of half the integral round it, up to its sign, and this is not zero. -/
 theorem Made.volume_filled (m : Made t) (fits : t.Fits c) {k : ℕ} (hk : k + 1 < t.heights.size) {u : ℝ}
     (o : Open t.heights.size (t.tips.1 = true) (t.tips.2 = true) k u) :
-    MeasureTheory.volume (filled (curveAt t.around (c k) (c (k + 1)) u)) =
-      ENNReal.ofReal (|Planar.around (sect c k u) (sect' c k u) t.around| / 2) ∧
-        Planar.around (sect c k u) (sect' c k u) t.around ≠ 0 := by
+    MeasureTheory.volume (filled (track (sect t c k u) t.around)) =
+      ENNReal.ofReal (|Planar.around (sect t c k u) (sect' t c k u) t.around| / 2) ∧
+        Planar.around (sect t c k u) (sect' t c k u) t.around ≠ 0 := by
   have h := m.closedCurve_sect fits hk o
-  have d := smoothPieces_sect c k u t.around
-  rw [← track_sect]
+  have d := smoothPieces_sect t c k u t.around
   exact ⟨h.volume_filled d, (h.volume_inside d).2⟩
 
 /-- The area of what a cross-section encloses, between two outlines of a loft with a straight skin that `Loft.through` makes of
@@ -136,9 +135,11 @@ theorem volume_filled_of_through {l : List Outline} {matching : Matching} (flat 
     (made : Loft.through l (skin := .straight) (matching := matching) = .ok t) (fits : t.Fits c) {k : ℕ}
     (hk : k + 1 < t.heights.size) {u : ℝ} (hu : u ∈ Ioo (0 : ℝ) 1) :
     MeasureTheory.volume (filled (curveAt t.around (c k) (c (k + 1)) u)) =
-      ENNReal.ofReal (|Planar.around (sect c k u) (sect' c k u) t.around| / 2) ∧
-        Planar.around (sect c k u) (sect' c k u) t.around ≠ 0 :=
-  (from_through flat made).1.volume_filled fits hk (open_of_mem hu)
+      ENNReal.ofReal (|Planar.around (sect t c k u) (sect' t c k u) t.around| / 2) ∧
+        Planar.around (sect t c k u) (sect' t c k u) t.around ≠ 0 := by
+  obtain ⟨m, s, -⟩ := from_through flat made
+  rw [← s.track_sect m c hk]
+  exact m.volume_filled fits hk (open_of_mem hu)
 
 end Loft
 

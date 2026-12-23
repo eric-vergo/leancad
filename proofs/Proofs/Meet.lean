@@ -26,6 +26,8 @@ conic, resultant, surface of revolution, profile, intersection
 
 open Polynomial
 
+open scoped LeanKernel.Quick
+
 namespace LeanKernel
 
 /-- `sq A B C ρ` is the quadratic `A ρ² + B ρ + C`. -/

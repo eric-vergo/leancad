@@ -1,3 +1,5 @@
+import LeanKernel.Quick
+
 /-!
 # Exact numbers with square roots
 
@@ -23,6 +25,8 @@ whose parts are already numbers of this kind, so that roots nest as deeply as th
 surd, square root, nested radical, exact arithmetic, sign
 -/
 namespace LeanKernel
+
+open Quick
 
 /-- A sum of `q * √n` over its pairs `(n, q)`. The radicands `n` are increasing and square-free, and no `q` is
 zero. -/
@@ -108,7 +112,16 @@ def insert (n : Nat) (q : Rat) (l : List (Nat × Rat)) : List (Nat × Rat) :=
   | some (m, k) => put m (q * k) l
   | none => put n q l
 
-def add (a b : Flat) : Flat := ⟨a.terms.foldr (fun t acc => insert t.1 t.2 acc) b.terms⟩
+/-- `join a b` is the sum of two sums, term by term. -/
+def join (a b : Flat) : Flat := ⟨a.terms.foldr (fun t acc => insert t.1 t.2 acc) b.terms⟩
+
+/-- The sum of two sums, which is `join a b` (`add_eq`). Two rationals are added directly, which costs Lean's kernel much less. -/
+def add (a b : Flat) : Flat :=
+  match a.terms, b.terms with
+  | [], _ => b
+  | [(1, p)], [] => bif Quick.isZero p then ⟨[]⟩ else a
+  | [(1, p)], [(1, q)] => bif Quick.isZero p then b else let r := radd p q; bif Quick.isZero r then ⟨[]⟩ else ⟨[(1, r)]⟩
+  | _, _ => join a b
 
 def neg (a : Flat) : Flat := ⟨a.terms.map fun t => (t.1, -t.2)⟩
 
@@ -119,8 +132,16 @@ def scale (n : Nat) (q : Rat) (b : List (Nat × Rat)) : List (Nat × Rat) :=
     insert m p acc) []
 
 /-- The product of two sums, by `√m √n = g √(m/g · n/g)`, where `g` is the greatest common divisor of `m` and `n`. -/
-def mul (a b : Flat) : Flat :=
+def spread (a b : Flat) : Flat :=
   ⟨a.terms.foldr (fun t acc => (scale t.1 t.2 b.terms).foldr (fun s acc => insert s.1 s.2 acc) acc) []⟩
+
+/-- The product of two sums, which is `spread a b` (`mul_eq`). Two rationals are multiplied directly. -/
+def mul (a b : Flat) : Flat :=
+  match a.terms, b.terms with
+  | [], _ => ⟨[]⟩
+  | _, [] => ⟨[]⟩
+  | [(1, p)], [(1, q)] => let r := rmul p q; bif Quick.isZero r then ⟨[]⟩ else ⟨[(1, r)]⟩
+  | _, _ => spread a b
 
 instance : Add Flat := ⟨add⟩
 instance : Neg Flat := ⟨neg⟩
@@ -383,7 +404,10 @@ def mulIn : Nat → Surd → Surd → Surd
     else if before r s then join (mulIn n (ext a b r) c) (mulIn n (ext a b r) d) s
     else join (mulIn n a (ext c d s)) (mulIn n b (ext c d s)) r
 
-def mul (x y : Surd) : Surd := mulIn (x.count + y.count) x y
+/-- The product. Two numbers with no nested roots are multiplied directly, as `mulIn` does it too (`mul_eq`). -/
+def mul : Surd → Surd → Surd
+  | flat x, flat y => flat (x * y)
+  | x, y => mulIn (x.count + y.count) x y
 
 instance : Add Surd := ⟨add⟩
 instance : Neg Surd := ⟨neg⟩
