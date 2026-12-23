@@ -4778,6 +4778,21 @@ def poleChecks : List (String × Bool) :=
       return -(mkRat 1 (10 ^ 12)) < d.lo && d.hi < mkRat 1 (10 ^ 12) && c.edges == a.edges + b.edges && (kind == "oblique cone" || c.vertices == a.vertices + b.vertices) &&
         c.faces.lookup kind == some ((a.faces.lookup kind).getD 0 + (b.faces.lookup kind).getD 0)) : Res Bool).toOption == some true)
 
+/-- Three cases of the bench where a surface's part is pinched to points: it is a face on each side of them. A ball that
+touches the twelve edges of a cube leaves a face at each of its eight corners. A cylinder that touches four sides of a cube
+leaves the four corners of both its ends, beside those sides and its own two ends. A level cut through the middle of a
+saddle leaves two quarters of the saddle and two of the plane. Each has as many corners and faces, less its edges, as a
+ball: 12 - 24 + 14, 16 - 30 + 16, and 5 - 8 + 5 with the cylinder and the circle below it left out, which add nothing. -/
+def pinchedCaseChecks : List (String × Bool) :=
+  let counts := fun (s : Res Solid) => (s.bind (·.report)).toOption.map fun r =>
+    (["plane", "sphere", "cylinder", "saddle"].map fun k => (r.faces.lookup k).getD 0, r.edges, r.vertices)
+  [("a ball that touches the edges of a cube has eight faces",
+     counts (BrepBench.tangent.midsphere_common.solid ()) == some ([6, 8, 0, 0], 24, 12)),
+   ("the ends of a cube are cut into four corners each by a cylinder that touches its sides",
+     counts (BrepBench.tangent.cylinder_inscribed_through_a_cube.solid ()) == some ([14, 0, 2, 0], 30, 16)),
+   ("a level cut through the middle of a saddle leaves two faces of it",
+     counts (BrepBench.singular.saddle_drum_cut_level_through_its_saddle.solid ()) == some ([3, 0, 1, 2], 9, 5))]
+
 /-- Solids with a face that is pinched to a point where a corner stands on its edge, in both orders: how many faces of each
 kind, edges and vertices, and how many faces the STEP file has. A corner that divides a face makes it two, and one that
 only touches the edge from outside leaves the edge whole. -/
@@ -5098,7 +5113,7 @@ def main (args : List String) : IO UInt32 := do
     if let some why := wrong.get then
       failed := failed + 1
       say s!"FAILED {name}: {why}"
-  let others := pinchChecks ++ poleChecks ++ sectorChecks ++ cornerCuspChecks ++ ringChecks ++ windowChecks ++ lensChecks ++ lostChecks ++ twiceChecks
+  let others := pinchChecks ++ pinchedCaseChecks ++ poleChecks ++ sectorChecks ++ cornerCuspChecks ++ ringChecks ++ windowChecks ++ lensChecks ++ lostChecks ++ twiceChecks
   for (name, ok) in others do
     if !ok then
       failed := failed + 1
