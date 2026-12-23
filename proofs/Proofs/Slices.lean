@@ -1,4 +1,6 @@
-import Mathlib
+import Mathlib.MeasureTheory.Function.SpecialFunctions.Inner
+import Mathlib.MeasureTheory.Measure.Lebesgue.VolumeOfBalls
+import Mathlib.Tactic
 
 /-!
 # Volume by slices
