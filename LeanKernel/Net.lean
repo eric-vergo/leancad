@@ -3400,6 +3400,8 @@ def Piece.chain (p : Piece) (size tol : Float) : Array (Array Pt) :=
 surface's own, and its loops, each edge with whether it runs in its own direction. -/
 structure Whole where
   parts : Array Face
+  /-- The numbers of those faces. -/
+  own : Array Nat
   form : Form
   sense : Bool
   loops : Array (Array (Nat × Bool))
@@ -3584,7 +3586,7 @@ def Net.whole (n : Net) (tol : Float) : Array Whole × Array Piece × Array (Arr
     let l := each.getD i #[]; let (form, sense, drawn) := forms[i]!
     -- The faces have the orientation of their spline if its parameters run round the same way as the surface's.
     let sense := if quilted[i]! then sense == ((home i).map (·.turn.even)).getD true else sense
-    some (⟨l.map (n.faces[·]!), form, sense,
+    some (⟨l.map (n.faces[·]!), l, form, sense,
       (loops[i]!).map fun l => l.filterMap fun (p, fwd) => if gone[p]! then none else some (p, fwd != turned[p]!),
       drawn.bind fun d => (row l).map fun r => (d, r), if quilted[i]! then knits[i]! else none⟩ : Whole)).filterMap Task.get
   return (wholes, pieces, parts)
@@ -3717,6 +3719,13 @@ def Net.body (n : Net) : W (List Nat) := do
     let e ← put ("ADVANCED_FACE(''," ++ refs bounds ++ "," ++ ref surface ++ "," ++ tf (match f.drawn with | some (d, _) => d.like == f.sense | none => f.sense) ++ ")")
     let old := { n with pieces := before }
     made := made.push (e, fun c => f.parts.foldl (fun v g => v + old.third g c) 0, f.loops.flatten.map (·.1))
+  let stands := (Array.range edges.size).toList.filterMap fun (e : Nat) => if !marks[e]! then none else
+    some (edges[e]!, parts[e]!.toList.map fun ((k, back) : Nat × Bool) =>
+      let q := before[k]!; let m := (q.knots[q.knots.size / 2]!).p
+      (k, back, (⟨floatRat m.x, floatRat m.y, floatRat m.z⟩ : V3 Rat)))
+  let uses := n.faces.toList.zipIdx.flatMap fun ((f, i) : Face × Nat) => f.loops.toList.flatMap fun l => l.toList.map fun x => (x.piece, i, x.fwd)
+  let faces := made.toList.zipWith (fun (m : Nat × (Pt → Float) × Array Nat) (f : Whole) => (m.1, f.own.toList)) wholes.toList
+  modify fun s => { s with book.sewn := some { faces, edges := stands, uses } }
   -- We group the faces that share an edge.
   let mut first := Array.replicate n.pieces.size made.size
   let mut pairs := #[]
