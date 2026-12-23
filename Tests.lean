@@ -1806,10 +1806,9 @@ def edgeEndRefusals : List (String × Res Solid × Refusal.Kind × String) :=
    ("a round that rolls onto a lip, with a ridge across the floor in its way halfway along",
      (lipped ∪ (lipFloor ∩ halfSpace (vec 0 1 1) 8 ∩ halfSpace (vec 0 1 (-1)) (-2))).filleted (upright 10 6) 2, .invalid, ballMeets),
    ("a conic drawn along an angle iron, just down to its inner corner",
-     (angleIron 1).blended (· == vec 0 20 0) (fun _ => false) (.two 20 20) 1, .undecided,
-     "whether a change along an edge that just reaches another edge cuts off a part of the solid is not told"),
+     (angleIron 1).blended (· == vec 0 20 0) (fun _ => false) (.two 20 20) 1, .invalid, loose),
    ("a cube that hung in a cavity's corner, which a ball at the block's corner leaves loose",
-     (cavityCube (ratio 9 2)).filleted cavityEdges 10, .undecided, "which part of a sphere a hole is in is not told"),
+     (cavityCube (ratio 9 2)).filleted cavityEdges 10, .unsupported, "which part of a sphere a hole is in is not told"),
    ("a chamfer that ends at a slope, close under a part that hangs over it",
      (rising ∪ block (vec 0 0 (ratio 21 2)) (vec 10 10 21)).bevelled (fun p => foot p && p.z == 5) (fun _ => false)
        (.two 1 1), .undecided, unended),
