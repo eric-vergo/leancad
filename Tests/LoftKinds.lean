@@ -82,6 +82,12 @@ def corners : List Outline := [.square 4 0, .square 4 5]
 def others : List (String × (Unit → Bool)) := [
   ("the defaults", fun _ => alike (through turned) (through turned .smooth .leastTwist .free .free)),
   ("the least twist between a square and a hexagon goes by direction", fun _ => alike (through mixed) (through mixed (matching := .byDirection))),
+  ("each matching of a square with one that is turned by a quarter", fun _ =>
+    -- Leg to leg the side at the share `s` of the height is `4 √((1 - s)² + s²)`, and the volume two thirds of the prism's.
+    let l := [.square 4 0, (Outline.square 4 5).turned 90]
+    let made := fun m => through l (skin := .straight) (matching := m)
+    about (made .leastTwist) 80000000 && about (made .byDirection) 80000000 && about (made .inOrder) 53333333 &&
+      about (made (.starting [0, 0])) 53333333 && about (made (.starting [0, 3])) 80000000 && refusedFor (made (.starting [0, 1])) "meets itself"),
   ("a lean of nothing", fun _ => alike (through turned (below := .leaning 0)) (through turned (below := .square))),
   ("a prism whose sides lean", fun _ =>
     -- With the slope one at both ends of a height of one the half side is `2 + s - s²`.
