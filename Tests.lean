@@ -4,6 +4,7 @@ import LeanKernel.Alg
 import LeanKernel.Checked
 import Tests.Loft
 import Tests.LoftKinds
+import Tests.LoftBuilt
 import Tests.Tight
 
 /-!
@@ -5307,6 +5308,7 @@ def main (args : List String) : IO UInt32 := do
   failed := failed + (← TightTests.run say threads)
   failed := failed + (← LoftTests.run say)
   failed := failed + (← LoftKindTests.run say)
+  failed := failed + (← LoftBuiltTests.run say)
   let mut drawn : UInt64 := 0x9E3779B97F4A7C15
   let combinations := min many 200
   let mut right := 0

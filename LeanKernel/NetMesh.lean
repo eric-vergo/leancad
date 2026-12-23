@@ -1,4 +1,5 @@
 import LeanKernel.Net
+import LeanKernel.Tol
 
 /-!
 # Triangles of solids bounded by surfaces of any kind
@@ -137,7 +138,7 @@ def cutUp (loops : Array (Array Flat)) (more : Array Flat) : Option (Array (Nat 
   let given := loops.flatten ++ more
   let n := given.size
   -- The points are moved by next to nothing, so that no three are in line and no four on a circle.
-  let some_ := fun (i : Nat) (k : Float) => let x := ((i.toFloat + 1) * k).sin * 43758.5453; (x - x.floor - 0.5) * 2e-7
+  let some_ := fun (i : Nat) (k : Float) => let x := ((i.toFloat + 1) * k).sin * 43758.5453; (x - x.floor - 0.5) * Tol.corner / 4
   let pts := given.mapIdx fun i p => (p.1 + some_ i 12.9898, p.2 + some_ i 78.233)
   let first ← pts[0]?
   let lo := pts.foldl (fun m p => (min m.1 p.1, min m.2 p.2)) first
@@ -261,14 +262,14 @@ def Net.mesh (n : Net) (fine : Float := 1 / 2000) : Except String Mesh := do
       let m := around.size
       let around := (Array.range m).filterMap fun i =>
         let ((u, v), p) := around[i]!; let ((u', v'), _) := around[(i + 1) % m]!
-        if (u - u').abs + (v - v').abs < 1e-7 then none else some ((u, v), p)
+        if (u - u').abs + (v - v').abs < Tol.corner / 8 then none else some ((u, v), p)
       if f.out then around else around.reverse
     let ends := loops.flatten.map (·.1)
     let some first := ends[0]? | throw "a face without an edge"
     let lo := ends.foldl (fun (m : Flat) p => (min m.1 p.1, min m.2 p.2)) first
     let hi := ends.foldl (fun (m : Flat) p => (max m.1 p.1, max m.2 p.2)) first
     let flat := match s.form with | .plane .. => true | _ => false
-    let (du, dv) := if flat then (max (hi.1 - lo.1) 1e-12, max (hi.2 - lo.2) 1e-12) else s.steps lo hi tol
+    let (du, dv) := if flat then (max (hi.1 - lo.1) Tol.tiny, max (hi.2 - lo.2) Tol.tiny) else s.steps lo hi tol
     let to := fun (p : Flat) => ((p.1 - lo.1) / du, (p.2 - lo.2) / dv)
     let flatly := loops.map (·.map fun x => to x.1)
     let mut more : Array Flat := #[]

@@ -218,7 +218,7 @@ def shape (t : Loft) : Net.Shape :=
   -- A wall goes on over an outline where its slope does, and a new one begins where the skin has a crease.
   let far := fun (a b : Array (Float × Float)) => (a.zip b).foldl (fun (m : Float) (a, b) => max m (a.2 - b.2).abs) 0
   let all := t.weights.size
-  let cuts := (List.range (all - 1)).filter fun k => far (t.weightsAt k 1) (t.weightsAt (k + 1) 0) * (top - z[0]!) > 1e-9
+  let cuts := (List.range (all - 1)).filter fun k => far (t.weightsAt k 1) (t.weightsAt (k + 1) 0) * (top - z[0]!) > Tol.way
   let cuts := #[0] ++ (cuts.map (· + 1)).toArray ++ #[all]
   let wall := fun (a b : Nat) (i : Nat) => (⟨fun u v => point a b i (z[a]! + (z[b]! - z[a]!) * v) u, .spline⟩ : Net.Skin)
   let whole := Net.walled {} ((Array.range pieces).map (wall 0 all)) z[0]! top fun h x y =>

@@ -28,7 +28,7 @@ root = "Tests"
 # The files in `Tests/`, which the programs of tests import. A program owns its root module alone.
 [[lean_lib]]
 name = "TestParts"
-globs = ["Tests.+"]
+globs = ["Tests.+", "LoftShownTests"]
 
 # `lake exe sponge out.png` runs an example that renders an image.
 [[lean_lib]]

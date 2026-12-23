@@ -804,7 +804,7 @@ def drill := Solid.cylinder (vec (-60) 0 30) (vec 60 0 30) 6
 def part := (adapter.built ∪ flange) \ drill
 
 #eval repr (part.place (vec 0 0 30))              -- LeanKernel.Loft.Spot.outside, as this is in the drilled hole
-#eval part.told                                   -- "volume 88937.9 ± 0.5 (computed bounds, not proved)"
+#eval part.told                                   -- "volume 88938.0 ± 0.5 (computed bounds, not proved)"
 #eval part.mesh.map (·.triangles.size)            -- its triangles; also `part.picture` and `part.step`
 ```
 
