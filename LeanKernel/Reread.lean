@@ -462,6 +462,12 @@ private def shown (told : Option Bool) (why : String) (left : String) : C Unit :
 down to the accuracy. It limits the time that a check takes, and what it cuts short is noted as not shown. -/
 private def steps {α : Type} (l : List α) : Nat := 256 + 16 * l.length
 
+/-- Takes the work `k` from what is left, or all of it and `false` where that is less. -/
+private def spend (k : Nat) : C Bool := do
+  let work := (← get).work
+  modify ({ · with work := work - k })
+  return k ≤ work
+
 /-- Whether pieces lie within `d` of a surface (`Patch.lies`). -/
 private def lies (s : Surf) (d : Rat) (l : List Patch) : C (Option Bool) := do
   let (told, work) := Patch.lies s d (steps l) l (← get).work
@@ -754,6 +760,8 @@ private def nested (book : Ledger) (surfs : Std.HashMap Nat (Option (Surf × Boo
       -- One loop bounds what is to the left of it, and there is nothing else that it could.
       if l.length = 1 && l.all (·.2.length ≤ 1) then continue
       let near := fun (l : List Patch) => l.map (·.first.place)
+      -- Each loop is compared with each piece of the others.
+      unless ← spend ((l.map (·.2.length)).sum * (l.map fun (_, f) => (f.map (·.length)).sum).sum) do leave left; continue
       let all := l.flatMap (·.2)
       -- Of a surface in two sheets, each has faces of its own.
       let ends := all.map fun l => (Unrolled.of s (near l)).map (·.2)
@@ -772,6 +780,8 @@ private def nested (book : Ledger) (surfs : Std.HashMap Nat (Option (Surf × Boo
         let (s, out) ← surfs.getD f.number none
         return Region.Side.of s out (← loops.getD f.number none)
       let on := fun (l : List Read) => ((l.flatMap fun f => f.loops.flatten.flatMap fun (e, _) => drawn.getD e []).take 6).map fun p => (p.halves.1.last.place).mid
+      -- Each shell is compared with each face of the others, along a few rays.
+      unless ← spend ((mine.map (·.length)).sum * (mine.map fun b => (b.map (·.length)).sum).sum * 20) do leave left; continue
       let mine := mine.map fun b => ((b.headD [], sides (b.headD [])), b.drop 1)
       let around := fun (l : List Read × Option (List Region.Side)) (p : List Read) => l.2.bind fun l => (on p).findSome? (Region.around l)
       let is := fun (n : Int) (x : Option Int) => x.map (· == n)
@@ -845,7 +855,9 @@ def check (first : Nat) (text : String) (book : Ledger) : Res Verdict := do
       | [a, b] => shown (both (near p a) (near q b)) "a vertex elsewhere" "where a vertex is"
       | _ => unless closed do differs "an edge that does not close"
       match framed e.curve with
-      | [] => if let [s, s'] := on then unless Patch.measured s && Patch.measured s' && Patch.crosses s s' (steps l) l do leave "whether two surfaces cross along an edge"
+      | [] => if let [s, s'] := on then
+          let told ← spend ((l.map fun p => p.work s + p.work s').sum)
+          unless told && Patch.measured s && Patch.measured s' && Patch.crosses s s' (steps l) l do leave "whether two surfaces cross along an edge"
       | frame => for s in frame do shown (← lies s d l) "an edge on another curve" "whether an edge is on its curve"
       shown (Patch.comes (V3.of e.mark) d (steps l) l) "an edge that runs elsewhere" "whether an edge runs through its middle"
       if closed then

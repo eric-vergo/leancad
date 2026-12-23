@@ -221,35 +221,44 @@ def Fine.Near (x : Fine) (y : ℝ) : Prop := Fix.Holds Fine.bits x y
 
 theorem Fine.near_add {x y : Fine} {a b : ℝ} (h : x.Near a) (k : y.Near b) : (x + y).Near (a + b) := Fix.holds_add h k
 
-private theorem Fine.near_of {p q : ℤ} {a b : ℝ} (h : (p : ℝ) ≤ a * 2 ^ Fine.bits * (b * 2 ^ Fine.bits))
-    (k : a * 2 ^ Fine.bits * (b * 2 ^ Fine.bits) ≤ q) : Fix.Holds Fine.bits ⟨p >>> Fine.bits, Fix.up q Fine.bits⟩ (a * b) := by
-  have e : a * 2 ^ Fine.bits * (b * 2 ^ Fine.bits) = a * b * 2 ^ Fine.bits * 2 ^ Fine.bits := by ring
+private theorem holds_of {n : ℕ} {p q : ℤ} {a b : ℝ} (h : (p : ℝ) ≤ a * 2 ^ n * (b * 2 ^ n))
+    (k : a * 2 ^ n * (b * 2 ^ n) ≤ q) : Fix.Holds n ⟨p >>> n, Fix.up q n⟩ (a * b) := by
+  have e : a * 2 ^ n * (b * 2 ^ n) = a * b * 2 ^ n * 2 ^ n := by ring
   rw [e] at h k
-  have t := Fix.two_pos Fine.bits
+  have t := Fix.two_pos n
   exact ⟨le_of_mul_le_mul_right ((Fix.shift_le p _).trans h) t, le_of_mul_le_mul_right (k.trans (Fix.le_up q _)) t⟩
 
-theorem Fine.near_mul {x y : Fine} {a b : ℝ} (h : x.Near a) (k : y.Near b) : (x * y).Near (a * b) := by
+/-- The product by the signs of the ends, as `Fine.mul` has it, for any number of bits. -/
+private theorem holds_signs {n : ℕ} {x y : Fix} {a b : ℝ} (h : x.Holds n a) (k : y.Holds n b) :
+    Fix.Holds n
+      (if 0 ≤ x.lo then
+        if 0 ≤ y.lo then ⟨(x.lo * y.lo) >>> n, Fix.up (x.hi * y.hi) n⟩
+        else if y.hi ≤ 0 then ⟨(x.hi * y.lo) >>> n, Fix.up (x.lo * y.hi) n⟩ else Fix.mul n x y
+      else if x.hi ≤ 0 then
+        if 0 ≤ y.lo then ⟨(x.lo * y.hi) >>> n, Fix.up (x.hi * y.lo) n⟩
+        else if y.hi ≤ 0 then ⟨(x.hi * y.hi) >>> n, Fix.up (x.lo * y.lo) n⟩ else Fix.mul n x y
+      else Fix.mul n x y) (a * b) := by
+  have m := Fix.holds_mul h k
   obtain ⟨h1, h2⟩ := h
   obtain ⟨k1, k2⟩ := k
-  change Fix.Holds Fine.bits (Fine.mul x y) (a * b)
-  simp only [Fine.mul]
   split_ifs with p q r p' q r
   · have p : (0 : ℝ) ≤ x.lo := by exact_mod_cast p
     have q : (0 : ℝ) ≤ y.lo := by exact_mod_cast q
-    exact near_of (by push_cast; nlinarith) (by push_cast; nlinarith)
+    exact holds_of (by push_cast; nlinarith) (by push_cast; nlinarith)
   · have p : (0 : ℝ) ≤ x.lo := by exact_mod_cast p
     have r : (y.hi : ℝ) ≤ 0 := by exact_mod_cast r
-    exact near_of (by push_cast; nlinarith) (by push_cast; nlinarith)
-  · exact Fix.holds_mul ⟨h1, h2⟩ ⟨k1, k2⟩
+    exact holds_of (by push_cast; nlinarith) (by push_cast; nlinarith)
+  · exact m
   · have p : (x.hi : ℝ) ≤ 0 := by exact_mod_cast p'
     have q : (0 : ℝ) ≤ y.lo := by exact_mod_cast q
-    exact near_of (by push_cast; nlinarith) (by push_cast; nlinarith)
+    exact holds_of (by push_cast; nlinarith) (by push_cast; nlinarith)
   · have p : (x.hi : ℝ) ≤ 0 := by exact_mod_cast p'
     have r : (y.hi : ℝ) ≤ 0 := by exact_mod_cast r
-    exact near_of (by push_cast; nlinarith) (by push_cast; nlinarith)
-  · exact Fix.holds_mul ⟨h1, h2⟩ ⟨k1, k2⟩
-  · exact Fix.holds_mul ⟨h1, h2⟩ ⟨k1, k2⟩
+    exact holds_of (by push_cast; nlinarith) (by push_cast; nlinarith)
+  · exact m
+  · exact m
 
+theorem Fine.near_mul {x y : Fine} {a b : ℝ} (h : x.Near a) (k : y.Near b) : (x * y).Near (a * b) := holds_signs h k
 theorem Fine.near_neg {x : Fine} {a : ℝ} (h : x.Near a) : (-x).Near (-a) := by
   change ((-x.hi : ℤ) : ℝ) ≤ _ ∧ _ ≤ ((-x.lo : ℤ) : ℝ)
   push_cast; constructor <;> nlinarith [h.1, h.2]
