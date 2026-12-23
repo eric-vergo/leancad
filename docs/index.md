@@ -1008,8 +1008,8 @@ enclosures) before tracing was also tried: it removes 28 of 129 calls, but slows
 
 Only traced curves still use floating point on the measured path (`sideNear`, `outward`, `ownSheet`, `usesNear`); the
 other floats there write STEP (`Coedge.trail`, `crossedSweep`). The tested path, by imports, is checked in CI by
-`.github/floats.py`, which fails if the floats on it grow. It has 35 modules, of which only `Trace`, `Step`, `Fit`, `Upon`,
-`Brep`, `Curve`, `Tol` and `Measure` mention floats. `Net` and the sweeps, lofts, moulds and rolls of freeform surfaces
+`.github/floats.py`, which fails if the floats on it grow. It has 51 modules, of which only `Trace`, `Step`, `Fit`, `Upon`,
+`Brep`, `Curve`, `Tol`, `Measure`, `Tight` and `TightGraph` mention floats. `Net` and the sweeps, lofts, moulds and rolls of freeform surfaces
 are not on it: every case's recipe consists of surfaces only (`Solid.prim`), and the bench imports none of them.
 
 The torus intersections are now exact where the other surface is a plane, or about an axis parallel to the torus's
