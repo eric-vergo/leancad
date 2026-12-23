@@ -5,7 +5,7 @@ import Std.Data.HashMap
 /-!
 # Smooth lofts
 
-In this file we define the solid with a smooth skin through two or more outlines in parallel planes, and its simple
+In this file we define the solid with a smooth skin through two or more outlines, in parallel planes or tilted ones, and its simple
 case with a straight-line skin between two. At each height the cross-section is a sum of the outlines, piece by piece,
 with weights that depend on the height alone: weights of the cubic spline through the outlines' heights, so that the
 skin has no crease at an outline. With two outlines and free ends the weights are linear, and the skin is ruled. Where
@@ -22,6 +22,13 @@ with enclosures, and a loft for which this is not reached is refused.
 The solid's volume is then the integral of the cross-section's area over the height. The area is a quadratic form in
 the weights, whose numbers are integrals along the outlines, computed with enclosures; the products of the weights are
 polynomials with rational coefficients, integrated exactly. So `Loft.volume` is an interval that holds the volume.
+
+Where outlines are tilted, all of this is about the figure in which a point has its two coordinates seen from above and, as its
+height, the one that its plane would have if no outline were tilted. The solid is the image of that figure under the map which lifts
+the point `(x, y)` in the plane of the height `h` to `h + z + a x + b y`, for the sums `z`, `a` and `b` of the outlines' own with the weights at `h`
+(`Loft.lifts`). A loft is made only where that grows with `h` for all points in the bounds of the skin (`Loft.rising`), so the map takes
+no two points to one. The volume is then the integral of the rate at which it grows.
+
 That these steps are right is not proved as a theorem.
 
 ## Main definitions
@@ -44,7 +51,7 @@ namespace LeanKernel
 inductive Loft.Skin where
   /-- With no crease at the outlines between the first and the last. -/
   | smooth
-  /-- Straight from each outline to the next. -/
+  /-- Straight from each outline to the next, seen from above where one of them is tilted. -/
   | straight
 deriving BEq, Repr, Inhabited
 
@@ -63,7 +70,7 @@ deriving BEq, Repr, Inhabited
 /-- A polynomial of degree three, from its constant term up. -/
 abbrev Loft.Cubic := Array Rat
 
-/-- A solid with a skin through outlines in parallel planes. It is made by `Loft.through`, which shows that its skin does
+/-- A solid with a skin through outlines one above the other. It is made by `Loft.through`, which shows that its skin does
 not meet itself. -/
 structure Loft where
   private mk ::
@@ -78,6 +85,14 @@ structure Loft where
   weights : Array (Array Loft.Cubic)
   /-- For each two of `spans`, twice what they add together to the area of a cross-section, each with the weight one. -/
   forms : Array (Array Fix)
+  /-- For each of `spans`, its plane where the outline is tilted: the heights are those that the planes would have if they were not. -/
+  planes : Array (Option Loft.Plane)
+  /-- Bounds of the two coordinates of the points of the skin, in the unit of `spans`, with the bits of `Tight`. -/
+  hull : Fix × Fix
+  /-- Whether the lowest outline is one point, and whether the highest is. -/
+  tips : Bool × Bool
+  /-- The number of the highest outline among `spans`. -/
+  last : Nat
 
 namespace Loft
 
@@ -159,6 +174,9 @@ def weigh (z : Array Rat) (n : Nat) (skin : Skin) (below above : Option Held) : 
 def Cubic.about (c : Cubic) (m h : Rat) : Cubic :=
   let (a, b, d, e) := (c[0]!, c[1]!, c[2]!, c[3]!)
   #[a + m * (b + m * (d + m * e)), h * (b + m * (2 * d + 3 * m * e)), h * h * (d + 3 * m * e), h * h * h * e]
+
+/-- The derivative of a cubic. -/
+def Cubic.rate (c : Cubic) : Array Rat := #[c[1]!, 2 * c[2]!, 3 * c[3]!]
 
 /-! ### The skin over a stretch of the outline and a layer of heights -/
 
@@ -251,6 +269,52 @@ def between (p q : Sheet) : Int × Int :=
 
 /-! ### Showing that the skin does not meet itself -/
 
+/-- The weights of the layer `k` for telling whether its cross-sections meet themselves. Towards an end that is one point `p`
+they shrink to nothing. There all weights but that of `p` have the share of the layer's height from the end as a factor. Without that
+factor, and without `p`, they give a figure that is similar to the cross-section, and has some size at the end, too. -/
+def sizes (t : Loft) (k : Nat) : Array Cubic := Id.run do
+  let mut w := t.weights[k]!
+  if t.tips.1 && k == 0 then
+    w := (w.set! 0 #[0, 0, 0, 0]).map fun c => #[c[1]!, c[2]!, c[3]!, 0]
+  if t.tips.2 && k + 1 == t.weights.size then
+    -- Where `c` is zero at 1, it is `1 - x` times this.
+    w := (w.set! t.last #[0, 0, 0, 0]).map fun c => #[c[0]!, c[0]! + c[1]!, c[0]! + c[1]! + c[2]!, 0]
+  return w
+
+/-! ### Tilted outlines -/
+
+def isTilted (t : Loft) : Bool := t.planes.any (·.isSome)
+
+/-- For the layer `k`, how much higher the skin is at a point `(x, y)` than the height that it is given by: `z + a x + b y`, for these
+three, each a sum of cubics in the share of the layer's height, with the numbers that they are multiplied by. The unit of `x` and `y`
+is that of `spans`. -/
+def lifts (t : Loft) (k : Nat) : Array (Cubic × Fix × Fix × Fix) :=
+  (t.planes.zip t.weights[k]!).filterMap fun (p, w) => p.map fun p =>
+    let up := fun (x : Fix) => (if t.scale ≥ 0 then (⟨x.lo <<< t.scale.toNat, x.hi <<< t.scale.toNat⟩ : Fix)
+      else ⟨x.lo >>> (-t.scale).toNat, Fix.up x.hi (-t.scale).toNat⟩)
+    (w, p.z, up p.a, up p.b)
+
+/-- An enclosure of the sum of `w` times `z + a x + b y` over `lifts`, for `w` from `f` and the point in an enclosure. -/
+def lift (l : Array (Cubic × Fix × Fix × Fix)) (f : Cubic → Rat) (x y : Iv) : Iv :=
+  l.foldl (init := Iv.ofRat 0) fun s (w, z, a, b) =>
+    let w := f w
+    if w == 0 then s else s + Iv.ofRat w * (z.toIv B + a.toIv B * x + b.toIv B * y)
+
+/-- Whether the height grows with the number that gives it, for all points in the bounds `hull` of the skin. Then no two of the
+planes in which the cross-sections lie meet within these bounds, so that no two cross-sections do. -/
+def rising (t : Loft) : Bool := !t.isTilted || Id.run do
+  let ends := fun (x : Fix) => let x := x.toIv Tight.fine; [Iv.ofRat x.lo, Iv.ofRat x.hi]
+  let parts : Nat := 16
+  (List.range t.weights.size).all fun k =>
+    let l := t.lifts k
+    let h := t.heights[k + 1]! - t.heights[k]!
+    (List.range parts).all fun i =>
+      -- The change is linear in the point, so the corners of the bounds tell.
+      (ends t.hull.1).all fun x => (ends t.hull.2).all fun y =>
+        let term := fun (j : Nat) => lift l (fun c => (Cubic.about c (mkRat (2 * i + 1) (2 * parts)) (mkRat 1 (2 * parts)))[j]! * (2 * parts : Nat)) x y
+        let size := fun (x : Iv) => max x.hi (-x.lo)
+        h + (term 1).lo > 2 * size (term 2) + 3 * size (term 3)
+
 /-- What has been computed so far, so that nothing is computed twice, and how many pairs have been looked at. -/
 structure Known where
   series : Std.HashMap Stretch (Array Span.Lines) := {}
@@ -279,7 +343,7 @@ def sheet (t : Loft) (s : Stretch) (l : Layer) : Search Sheet := do
   let w ← match (← get).weights[l]? with
     | some w => pure w
     | none =>
-      let w := t.weights[l.k]!.map fun c => upOf (Cubic.about c (middle l.n l.d) (reach l.d))
+      let w := (t.sizes l.k).map fun c => upOf (Cubic.about c (middle l.n l.d) (reach l.d))
       modify fun k => { k with weights := k.weights.insert l w }
       pure w
   let p ← match (← get).series[s]? with
@@ -349,6 +413,21 @@ partial def simple (t : Loft) (p q : Stretch) (l : Layer) : Search Unit := do
       simple t p q₁ l
       simple t p q₂ l
 
+/-- Bounds of the two coordinates of the points of the skin. -/
+def bounded (t : Loft) : Search (Fix × Fix) := do
+  let mut out : Option (Fix × Fix) := none
+  for k in [0:t.weights.size] do
+    for i in [0:t.spans[0]!.size] do
+      for n in [0:4] do
+        let s : Stretch := ⟨i, 2, n⟩
+        let w := t.weights[k]!.map fun c => upOf (Cubic.about c (1 / 2) (1 / 2))
+        let p := sheetOf w (seriesOf t.spans s)
+        let of := fun (p : Two) => let (lo, hi) := p.range terms terms; (⟨lo, hi⟩ : Fix)
+        let join := fun (x y : Fix) => (⟨min x.lo y.lo, max x.hi y.hi⟩ : Fix)
+        let (x, y) := (of p.x, of p.y)
+        out := some (match out with | some (u, v) => (join x u, join y v) | none => (x, y))
+  return out.getD (Fix.zero, Fix.zero)
+
 /-- Shows that no cross-section of the loft meets itself. -/
 def shown (t : Loft) : Search Unit := do
   let n := t.spans[0]!.size
@@ -369,24 +448,39 @@ def formsOf (spans : Array (Array Span)) : Array (Array Fix) :=
   whole.map fun p => whole.map fun q => Outline.twiceArea p q
 
 /-- `e.held l k h sign at_` is the end `e` of a smooth skin, at the outline with the pieces `l`, of a loft whose
-coordinates are divided by `2ᵏ`: how it is held, and the ways in which its points move there. `sign` is 1 for the lowest
+coordinates are divided by `2ᵏ`, before its plane is tilted: how it is held, and the ways in which its points move there. `sign` is 1 for the lowest
 outline and -1 for the highest, and `at_` is the place that those ways get in `Loft.spans`. They are the ways over the height
 `h` of the layer beside the outline, so that their weights are about as large as those of the outlines. -/
-def End.held (e : End) (l : Array Span) (k : Int) (h sign : Rat) (at_ : Nat) : Res (Option Held × Array (Array Span)) := do
+def End.held (e : End) (l : Array Span) (plane : Option Plane) (k : Int) (h sign : Rat) (at_ : Nat) :
+    Res (Option Held × Array (Array Span)) := do
   let checked := fun (hold : Rat) => do
     if hold < 0 then refuse .invalid s!"a loft whose skin holds its direction for a height below zero, {hold}"
+  let unit : Rat := if k ≥ 0 then mkRat 1 (2 ^ k.toNat) else (2 ^ (-k).toNat : Nat)
+  -- Where the plane is tilted, the points move across it, by the tilt's cosine for each unit of height. The planes beside it
+  -- are parallel to it.
+  let across := fun (p : Plane) => let f := fun (x : Fix) => Fix.mul B (Fix.mul B x p.up.2) (Fix.ofRat B (h * unit * sign)); (f p.up.1.1, f p.up.1.2)
+  let zero := (Fix.zero, Fix.zero)
+  let tilted := fun (l : Array Span) => match plane with
+    | some p =>
+      let less := fun (x : Fix × Fix) => (Fix.mul B x.1 p.up.2, Fix.mul B x.2 p.up.2)
+      l.map (·.mapped B (across p) (less p.i) (less p.j))
+    | none => l
   match e with
   | .free => return (none, #[])
-  | .square hold => checked hold; return (some ⟨hold, none, sign⟩, #[])
+  | .square hold =>
+    checked hold
+    if plane.isSome then return (some ⟨hold, some at_, sign / h⟩, #[tilted (l.map fun _ => .line zero zero)])
+    return (some ⟨hold, none, sign⟩, #[])
   | .leaning a hold =>
     checked hold
     if a ≤ -90 || a ≥ 90 then
       refuse .invalid s!"a loft whose skin leans by {a} degrees; it is less than 90 from the right angle, either way"
-    if a == 0 then return (some ⟨hold, none, sign⟩, #[])
+    if a == 0 then
+      if plane.isSome then return (some ⟨hold, some at_, sign / h⟩, #[tilted (l.map fun _ => .line zero zero)])
+      return (some ⟨hold, none, sign⟩, #[])
     let (s, c) := Fix.sinCos B (Fix.mul B (Fix.pi B) (Fix.ofRat B (a / 180)))
     let some t := s.over? B c | refuse .undecided "how far a loft's skin leans"
-    let unit : Rat := if k ≥ 0 then mkRat 1 (2 ^ k.toNat) else (2 ^ (-k).toNat : Nat)
-    return (some ⟨hold, some at_, sign / h⟩, #[← Outline.outward l (Fix.mul B t (Fix.ofRat B (h * unit)))])
+    return (some ⟨hold, some at_, sign / h⟩, #[tilted (← Outline.outward l (Fix.mul B t (Fix.ofRat B (h * unit))))])
 
 /-- `through l` is the solid with a skin through the outlines `l`, given from the lowest up. Each of its kinds is chosen by
 an argument with a name:
@@ -396,6 +490,10 @@ an argument with a name:
   `.byHand places` (`Matching`).
 * `below`, `above`: how a smooth skin leaves the lowest outline and the highest. `.free`, `.square` or `.leaning degrees`, the last
   two with a height for which it holds (`End`).
+
+The first outline or the last may be one point (`Outline.point`), which no list of corners or places counts.
+
+The plane of an outline may be tilted (`Outline.tilted`). The cross-sections between are then in planes that turn from one to the next.
 
 It is refused where a choice does not fit the outlines, and where the skin is not shown to be clear of itself. -/
 def through (l : List Outline) (skin : Skin := .smooth) (matching : Matching := .leastTwist) (below above : End := .free) : Res Loft :=
@@ -408,6 +506,13 @@ def through (l : List Outline) (skin : Skin := .smooth) (matching : Matching := 
   for i in [1:l.size] do
     if heights[i]! ≤ heights[i - 1]! then
       refuse .invalid s!"a loft whose outlines do not come from the lowest up: {heights[i]!} after {heights[i - 1]!}"
+  let last := heights.size - 1
+  let points := l.map (·.point?.isSome)
+  let tips := (points[0]!, points[last]!)
+  if (List.range l.size).any fun i => points[i]! && 0 < i && i < last then refuse .invalid "a loft with a point between its ends"
+  if points.all id then refuse .invalid "a loft from a point to a point"
+  if tips.1 && below != .free || tips.2 && above != .free then
+    refuse .invalid "a loft whose direction is given at an end that is a point; only `.free` can be there"
   -- The unit is a power of two no less than any coordinate, or distance from a centre.
   let mut most : Rat := 0
   for s in l do
@@ -417,18 +522,27 @@ def through (l : List Outline) (skin : Skin := .smooth) (matching : Matching := 
       most := max most (max x.hi (-x.lo))
   if most ≤ 0 then refuse .invalid "a loft through an outline that is one point"
   let k : Int := (most.num.natAbs.log2 : Int) - most.den.log2 + 2
+  if (l.zip points).any fun (s, p) => p && s.tilt.isSome then refuse .invalid "a loft that ends in a point that is tilted"
+  let planes ← l.mapM (Outline.plane? k)
   let traced ← l.mapM (Outline.traced k)
-  let spans ← Outline.matched traced matching
-  let last := heights.size - 1
+  -- A point belongs to all pieces of the others.
+  let real ← Outline.matched ((traced.zip points).filterMap fun (s, p) => if p then none else some s) matching
+  let tip := fun (i : Nat) => #[real[0]!.map fun _ => traced[i]!.spans[0]!]
+  let spans := (if tips.1 then tip 0 else #[]) ++ real ++ (if tips.2 then tip last else #[])
   let room := fun (i : Nat) => heights[i + 1]! - heights[i]!
-  let (low, ways) ← below.held spans[0]! k (room 0) 1 spans.size
-  let (high, ways') ← above.held spans.back! k (room (last - 1)) (-1) (spans.size + ways.size)
-  let spans := spans ++ ways ++ ways'
+  let (low, ways) ← below.held spans[0]! planes[0]! k (room 0) 1 spans.size
+  let (high, ways') ← above.held spans.back! planes[last]! k (room (last - 1)) (-1) (spans.size + ways.size)
+  let spans := (spans.zip planes).map (fun (l, p) => match p with | some p => l.map (·.mapped B p.o p.i p.j) | none => l) ++ ways ++ ways'
   let (a, b) := ((low.map (·.hold)).getD 0, (high.map (·.hold)).getD 0)
   if a ≥ room 0 || b ≥ room (last - 1) || last == 1 && a + b ≥ room 0 then
     refuse .invalid "a loft whose skin holds its direction at an end up to the next outline, or beyond it"
   let (heights, weights) := weigh heights spans.size skin low high
-  let t : Loft := ⟨k, heights, spans, weights, formsOf spans⟩
+  let planes := planes ++ (ways ++ ways').map fun _ => none
+  let t : Loft := ⟨k, heights, spans, weights, formsOf spans, planes, (Fix.zero, Fix.zero), tips, last⟩
+  let t := if t.isTilted then { t with hull := match (bounded t).run.run {} |>.1 with | .ok x => x | .error _ => (Fix.zero, Fix.zero) } else t
+  unless t.rising do
+    refuse .invalid ("a loft through tilted outlines whose planes meet beside it, or come close to that: tilt them less, or put them " ++
+      "farther from each other")
   match (shown t).run.run {} |>.1 with
   | .ok () => return t
   | .error d =>
@@ -461,22 +575,60 @@ def layerAt? (t : Loft) (z : Rat) : Option (Nat × Rat) := do
   let k ← (List.range t.weights.size).find? fun k => t.heights[k]! ≤ z && z ≤ t.heights[k + 1]!
   return (k, (z - t.heights[k]!) / (t.heights[k + 1]! - t.heights[k]!))
 
-/-- `t.area z` holds the area of the cross-section at the height `z`. Above and below the loft it is zero. -/
-def area (t : Loft) (z : Rat) : Iv := match t.layerAt? z with
-  | none => Iv.ofRat 0
-  | some (k, u) =>
-    let w := t.weights[k]!.map fun c => (Cubic.about c u 0)[0]!
-    t.unscaled 2 (t.weighed fun i j => w[i]! * w[j]!)
+/-- `t.area z` holds the area of the cross-section at the height `z`. Above and below the loft it is zero. For a loft through tilted
+outlines it is refused. -/
+def area (t : Loft) (z : Rat) : Res Iv := do
+  if t.isTilted then refuse .unsupported "the area at a height of a loft through tilted outlines"
+  let some (k, u) := t.layerAt? z | return Iv.ofRat 0
+  let w := t.weights[k]!.map fun c => (Cubic.about c u 0)[0]!
+  return t.unscaled 2 (t.weighed fun i j => w[i]! * w[j]!)
+
+/-- What tilted outlines add to the integral of the area over the height. There the volume between two cross-sections that are
+close to each other is the integral over the cross-section, seen from above, of how much higher the one is than the other. So the
+integrals of `x` and `y` over it come in, which are those of `x² dy / 2` and `-y² dx / 2` around it. -/
+def tiltedVolume (t : Loft) : Iv := Id.run do
+  let n := t.spans.size
+  let whole := t.spans.map (·.flatMap (·.halves B))
+  let around := fun (f : Span.Lines → Tight.Two) (d : Span.Lines → Tight.Two) (i j m : Nat) =>
+    (List.range whole[0]!.size).foldl (init := Fix.zero) fun s p =>
+      s + Span.integral (Span.times (f whole[i]![p]!) (f whole[j]![p]!)) (d whole[m]![p]!)
+  let table := fun (f d : Span.Lines → Tight.Two) => (Array.range n).map fun i => (Array.range (i + 1)).map fun j =>
+    (Array.range n).map fun m => (around f d i j m).toIv Tight.fine
+  let xs := table (·.x) (·.dy)
+  let ys := table (·.y) (·.dx)
+  let mul := fun (p q : Array Rat) => Id.run do
+    let mut out : Array Rat := Array.replicate (p.size + q.size - 1) 0
+    for i in [0:p.size] do for j in [0:q.size] do out := out.modify (i + j) (· + p[i]! * q[j]!)
+    return out
+  let whole := fun (p : Array Rat) => (List.range p.size).foldl (init := (0 : Rat)) fun s i => s + p[i]! / (i + 1 : Nat)
+  let mut out := Iv.ofRat 0
+  for k in [0:t.weights.size] do
+    let w := t.weights[k]!
+    for (c, z, a, b) in t.lifts k do
+      let rate := c.rate
+      let mut mx := Iv.ofRat 0
+      let mut my := Iv.ofRat 0
+      for i in [0:n] do for j in [0:i + 1] do
+        let p := mul rate (mul w[i]! w[j]!)
+        let f : Rat := if i == j then 1 / 2 else 1
+        if p.all (· == 0) then continue
+        for m in [0:n] do
+          let v := f * whole (mul p w[m]!)
+          mx := mx + Iv.ofRat v * xs[i]![j]![m]!
+          my := my + Iv.ofRat (-v) * ys[i]![j]![m]!
+      out := out + z.toIv B * t.weighed (fun i j => whole (mul rate (mul w[i]! w[j]!))) + a.toIv B * mx + b.toIv B * my
+  return out
 
 /-- The integral of the cross-section's area over the height, in the loft's units along the outlines' planes. The products
 of weights are integrated exactly, layer by layer. -/
 def weighedVolume (t : Loft) : Iv :=
   let integral := fun (p q : Cubic) => (List.range 4).foldl (init := (0 : Rat)) fun s a =>
     (List.range 4).foldl (init := s) fun s b => s + p[a]! * q[b]! / (a + b + 1 : Nat)
-  t.weighed fun i j => (List.range t.weights.size).foldl (init := 0) fun s k =>
+  let even := t.weighed fun i j => (List.range t.weights.size).foldl (init := 0) fun s k =>
     s + (t.heights[k + 1]! - t.heights[k]!) * integral t.weights[k]![i]! t.weights[k]![j]!
+  if t.isTilted then even + t.tiltedVolume else even
 
-/-- `t.volume` holds the volume of the loft: the integral of `t.area` over the height. -/
+/-- `t.volume` holds the volume of the loft: the integral of the cross-section's area over the height. -/
 def volume (t : Loft) : Iv := t.unscaled 2 t.weighedVolume
 
 /-- `t.bounds` is `t.volume` as the bounds that `Solid.volumeWithin` gives for a recipe. No cells are looked at. -/
@@ -493,7 +645,7 @@ inductive Spot where
 deriving BEq, Repr, Inhabited
 
 /-- `t.placeNear x y z` is where a point is whose first coordinates are in the enclosures `x` and `y`, which are in the loft's units
-and have the bits of `Tight`, and whose height is in the enclosure `z`. The cross-section at its height is cut until each stretch is to one side of the point, and those to its right tell
+and have the bits of `Tight`, and whose height is in the enclosure `z`, as it would be if no outline were tilted. The cross-section at its height is cut until each stretch is to one side of the point, and those to its right tell
 how often the outline goes round it. -/
 def placeNear (t : Loft) (px py : Fix) (z : Iv) : Spot := Id.run do
   if z.hi < t.heights[0]! || z.lo > t.heights.back! then return .outside
@@ -538,7 +690,33 @@ def placeAt (t : Loft) (x y : Surd) (z : Iv) : Spot :=
     let i := Iv.ofSurd x (B + t.scale.natAbs)
     let q : Rat := if t.scale ≥ 0 then mkRat 1 (2 ^ t.scale.toNat) else (2 ^ (-t.scale).toNat : Nat)
     Fix.ofIv Tight.fine ⟨i.lo * q, i.hi * q⟩
-  t.placeNear (one x) (one y) z
+  let (px, py) := (one x, one y)
+  if !t.isTilted then t.placeNear px py z else
+  let beside := fun (p h : Fix) => p.hi < h.lo || p.lo > h.hi
+  let within := fun (p h : Fix) => h.lo ≤ p.lo && p.hi ≤ h.hi
+  if beside px t.hull.1 || beside py t.hull.2 then .outside else
+  if !within px t.hull.1 || !within py t.hull.2 then .near else
+  let layers := t.weights.size
+  let (u, v) := (px.toIv Tight.fine, py.toIv Tight.fine)
+  -- The height above the point at the share `s` of the layers, which grows with it (`rising`).
+  let up := fun (s : Rat) =>
+    let k := min s.floor.toNat (layers - 1)
+    let r := s - (k : Nat)
+    Iv.ofRat (t.heights[k]! + (t.heights[k + 1]! - t.heights[k]!) * r) + lift (t.lifts k) (fun c => (Cubic.about c r 0)[0]!) u v
+  let (low, high) := (up 0, up (layers : Nat))
+  if z.hi < low.lo || z.lo > high.hi then .outside else if z.lo ≤ low.hi || z.hi ≥ high.lo then .near else
+  let search := fun (below : Iv → Bool) => (List.range 70).foldl (init := ((0 : Rat), ((layers : Nat) : Rat))) fun (a, b) _ =>
+    let m := (a + b) / 2
+    if below (up m) then (m, b) else (a, m)
+  let from_ := (search fun h => h.hi < z.lo).1
+  let to_ := (search fun h => h.lo ≤ z.hi).2
+  let spots := (List.range layers).filterMap fun k =>
+    let (a, b) := (max from_ (k : Nat), min to_ (k + 1 : Nat))
+    let height := fun (s : Rat) => t.heights[k]! + (t.heights[k + 1]! - t.heights[k]!) * (s - (k : Nat))
+    if a < b then some (t.placeNear px py ⟨height a, height b⟩) else none
+  match spots with
+  | s :: rest => if rest.all (· == s) then s else .near
+  | [] => .near
 
 /-- `t.place x y z` is where the point `(x, y, z)` is. -/
 def place (t : Loft) (x y : Surd) (z : Rat) : Spot := t.placeAt x y (Iv.ofRat z)

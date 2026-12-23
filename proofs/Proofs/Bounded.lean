@@ -7,8 +7,7 @@ import Proofs.Refusals
 
 Every recipe the kernel reports on passes its test of an end (`Solid.bounded`). The sides of each part to which
 `Solid.boxed` gives a box pass the corresponding test (`Solid.boundedBy`). We prove boundedness for a part inside
-a given box, for a part of half-spaces that passes the test, and for a recipe that passes the test when every
-part consists of half-spaces and lies in its box where given.
+a given box, and that half-spaces whose test passes lie in a box. The test is proved for every recipe in `Proofs/Infinity.lean`.
 
 A part of half-spaces is tested by Fourier–Motzkin elimination (`Solid.eliminate`): each half-space that it makes is
 a sum of two of the half-spaces it is given, each times a number that is not negative, so every point in all of those
@@ -23,12 +22,8 @@ no point in it.
 * `LeanKernel.Solid.boundedBy_of_boxed`, `LeanKernel.Spec.boxedBounded_holds`, `LeanKernel.Spec.boxedExtentBounded_holds`:
   a part that `Solid.boxed` gives a box, with a mark on it or none, passes the test of an end of its sides.
 * `LeanKernel.Spec.boundedPoints_boxed`: a part with a box that holds it is bounded.
-* `LeanKernel.Spec.boundedPoints_planes`: a part of half-spaces that passes the test is bounded.
-* `LeanKernel.Spec.boundedPoints_ofPlanes`: a recipe whose parts are all bounded by planes alone, each inside its box
-  where it has one, that passes the test is bounded. An intersection is read through the sides of both its parts
-  (`Solid.sides?`), which hold every point of it (`Solid.points_subset_sides`).
-
-`Spec.boundedPoints`, the test's statement for every recipe, is not proved here.
+* `LeanKernel.Solid.halvesBounded_spec`: where the test of half-spaces passes, their points lie in a box.
+* `LeanKernel.Solid.points_subset_sides`: the sides of both parts of an intersection (`Solid.sides?`) hold every point of it.
 
 ## Tags
 
@@ -290,51 +285,6 @@ theorem halvesOf_holds {sides : List (Surf × Bool)} {box : Option Box} (hf : �
       linarith
   | _ => simp at e
 
-/-- Where every side of a part is a plane, its test of an end is `halvesBounded` of its half-spaces. -/
-theorem boundedBy_planes {sides : List (Surf × Bool)} (hp : ∀ x ∈ sides, ∃ n d, x.1 = .plane n d)
-    (h : boundedBy sides = true) : halvesBounded (halvesOf sides) = true := by
-  have closed : closedBy sides = false := by
-    rw [closedBy, List.any_eq_false]
-    intro x hx
-    obtain ⟨n, d, e⟩ := hp x hx
-    obtain ⟨s, flip⟩ := x
-    simp only at e
-    subst e
-    simp
-  have lines : linesOf sides = [] := by
-    rw [linesOf, List.filterMap_eq_nil_iff]
-    intro x hx
-    obtain ⟨n, d, e⟩ := hp x hx
-    obtain ⟨s, flip⟩ := x
-    simp only at e
-    subst e
-    cases flip <;> rfl
-  have ends : endsWithin sides = false := by
-    simp only [endsWithin, List.any_eq_false]
-    intro x hx
-    obtain ⟨n, d, e⟩ := hp x hx
-    obtain ⟨s, flip⟩ := x
-    simp only at e
-    subst e
-    cases flip <;> simp
-  have saddle : saddleBy sides = false := by
-    rw [saddleBy, List.any_eq_false]
-    intro x hx
-    obtain ⟨n, d, e⟩ := hp x hx
-    obtain ⟨s, flip⟩ := x
-    simp only at e
-    subst e
-    simp
-  have axes : axesOf sides = [] := by
-    rw [axesOf, List.filterMap_eq_nil_iff]
-    intro x hx
-    obtain ⟨n, d, e⟩ := hp x hx
-    obtain ⟨s, flip⟩ := x
-    simp only at e
-    subst e
-    rfl
-  simpa [boundedBy, closed, ends, saddle, lines, axes] using h
-
 end Solid
 
 /-- A part with a box that holds it is bounded: the case of `Spec.boundedPoints` for a part with a box. -/
@@ -346,40 +296,7 @@ theorem Spec.boundedPoints_boxed (sides : List (Surf × Bool)) (b : Box) (h : (S
   obtain ⟨⟨a0, b0⟩, ⟨a1, b1⟩, ⟨a2, b2⟩⟩ := h b rfl hp
   refine ⟨fun i => ?_, fun i => ?_⟩ <;> fin_cases i <;> assumption
 
-/-- A part of half-spaces that passes the kernel's test of an end is bounded: the case of `Spec.boundedPoints` for a
-part of planes. -/
-theorem Spec.boundedPoints_planes (sides : List (Surf × Bool)) (hp : ∀ x ∈ sides, ∃ n d, x.1 = .plane n d)
-    (hf : (Solid.prim sides none).Fit) (h : (Solid.prim sides none).bounded = true) :
-    Bornology.IsBounded (Solid.prim sides none).points := by
-  have hb : Solid.boundedBy sides = true := by simpa [Solid.bounded] using h
-  have fits : ∀ r ∈ Solid.halvesOf sides, r.1.Fit ∧ r.2.Fit := by
-    intro r hr
-    simp only [Solid.halvesOf, List.mem_filterMap] at hr
-    obtain ⟨⟨s, flip⟩, hs, e⟩ := hr
-    cases s with
-    | plane n d =>
-      obtain ⟨fn, fd⟩ := hf _ hs
-      simp only [Option.some.injEq] at e
-      subst e
-      cases flip
-      · exact ⟨fn, fd⟩
-      · exact ⟨⟨(Surd.neg_fit fn.1).1, (Surd.neg_fit fn.2.1).1, (Surd.neg_fit fn.2.2).1⟩, (Surd.neg_fit fd).1⟩
-    | _ => simp at e
-  obtain ⟨a, b, k⟩ := Solid.halvesBounded_spec fits (Solid.boundedBy_planes hp hb)
-  refine (isBounded_preimage_Icc ![a.x, a.y, a.z] ![b.x, b.y, b.z]).subset ?_
-  intro p hp'
-  obtain ⟨⟨a0, b0⟩, ⟨a1, b1⟩, ⟨a2, b2⟩⟩ := k (coords p) fun r hr => (Solid.halvesOf_holds hf hp' r hr).2.2
-  refine ⟨fun i => ?_, fun i => ?_⟩ <;> fin_cases i <;> assumption
-
-
 namespace Solid
-
-/-- Every part of the recipe `s` is bounded by planes alone. -/
-def OfPlanes : Solid → Prop
-  | .prim sides _ => ∀ x ∈ sides, ∃ n d, x.1 = .plane n d
-  | .union a b | .inter a b | .diff a b => a.OfPlanes ∧ b.OfPlanes
-  | .refused _ => True
-  | .note _ s => s.OfPlanes
 
 /-- Every point of a recipe is inside each side that `sides?` reads from it, or outside those marked `true`. -/
 theorem points_subset_sides : ∀ {s : Solid} {l : List (Surf × Bool)}, s.sides? = some l →
@@ -409,59 +326,34 @@ theorem points_subset_sides : ∀ {s : Solid} {l : List (Surf × Bool)}, s.sides
   | .note _ s, l, h => points_subset_sides (s := s) h
   | .union .., _, h | .refused _, _, h => by simp [sides?] at h
 
-/-- The sides that `sides?` reads from a recipe are sides of its parts: each is a plane where every part is bounded by
-planes alone, and fit where the recipe is. -/
-theorem sides?_mem : ∀ {s : Solid} {l : List (Surf × Bool)}, s.sides? = some l → ∀ x ∈ l,
-    (s.OfPlanes → ∃ n d, x.1 = .plane n d) ∧ (s.Fit → x.1.Fit)
+/-- The sides that `sides?` reads from a recipe are sides of its parts: each is proper and fit where the recipe is. -/
+theorem sides?_parts : ∀ {s : Solid} {l : List (Surf × Bool)}, s.sides? = some l → ∀ x ∈ l,
+    (s.Proper → x.1.Proper) ∧ (s.Fit → x.1.Fit)
   | .prim sides _, l, h, x, hx => by
     simp only [sides?, Option.some.injEq] at h
     subst h
-    exact ⟨fun hp => hp x hx, fun hf => hf x hx⟩
+    exact ⟨fun hp => hp _ (List.mem_map_of_mem hx), fun hf => hf x hx⟩
   | .inter a b, l, h, x, hx => by
+    have pa : (Solid.inter a b).Proper → a.Proper := fun h f hf => h f (List.mem_append_left _ hf)
+    have pb : (Solid.inter a b).Proper → b.Proper := fun h f hf => h f (List.mem_append_right _ hf)
     simp only [sides?] at h
     split at h
     · rename_i y z ha hb
       simp only [Option.some.injEq] at h
       subst h
       rcases List.mem_append.1 hx with hx | hx
-      · exact ⟨fun hp => (sides?_mem ha x hx).1 hp.1, fun hf => (sides?_mem ha x hx).2 hf.1⟩
-      · exact ⟨fun hp => (sides?_mem hb x hx).1 hp.2, fun hf => (sides?_mem hb x hx).2 hf.2⟩
+      · exact ⟨fun hp => (sides?_parts ha x hx).1 (pa hp), fun hf => (sides?_parts ha x hx).2 hf.1⟩
+      · exact ⟨fun hp => (sides?_parts hb x hx).1 (pb hp), fun hf => (sides?_parts hb x hx).2 hf.2⟩
     · rename_i y ha _
       simp only [Option.some.injEq] at h
       subst h
-      exact ⟨fun hp => (sides?_mem ha x hx).1 hp.1, fun hf => (sides?_mem ha x hx).2 hf.1⟩
-    · exact ⟨fun hp => (sides?_mem h x hx).1 hp.2, fun hf => (sides?_mem h x hx).2 hf.2⟩
+      exact ⟨fun hp => (sides?_parts ha x hx).1 (pa hp), fun hf => (sides?_parts ha x hx).2 hf.1⟩
+    · exact ⟨fun hp => (sides?_parts h x hx).1 (pb hp), fun hf => (sides?_parts h x hx).2 hf.2⟩
   | .diff a _, l, h, x, hx =>
-    ⟨fun hp => (sides?_mem (s := a) h x hx).1 hp.1, fun hf => (sides?_mem (s := a) h x hx).2 hf.1⟩
-  | .note _ s, l, h, x, hx => sides?_mem (s := s) h x hx
+    ⟨fun hp => (sides?_parts (s := a) h x hx).1 fun f hf => hp f (List.mem_append_left _ hf), fun hf => (sides?_parts (s := a) h x hx).2 hf.1⟩
+  | .note _ s, l, h, x, hx => sides?_parts (s := s) h x hx
   | .union .., _, h, _, _ | .refused _, _, h, _, _ => by simp [sides?] at h
 
 end Solid
-
-/-- A recipe whose parts are all bounded by planes alone, with its parts inside their boxes, that passes the kernel's
-test of an end is bounded: the case of `Spec.boundedPoints` for recipes of planes. -/
-theorem Spec.boundedPoints_ofPlanes : ∀ (s : Solid), s.OfPlanes → s.Fit → s.Boxed → s.bounded = true →
-    Bornology.IsBounded s.points
-  | .prim sides none, hp, hf, _, h => Spec.boundedPoints_planes sides hp hf h
-  | .prim sides (some b), _, _, hb, _ => Spec.boundedPoints_boxed sides b hb
-  | .union a b, hp, hf, hb, h => by
-    simp only [Solid.bounded, Bool.and_eq_true] at h
-    exact (Spec.boundedPoints_ofPlanes a hp.1 hf.1 hb.1 h.1).union
-      (Spec.boundedPoints_ofPlanes b hp.2 hf.2 hb.2 h.2)
-  | .inter a b, hp, hf, hb, h => by
-    simp only [Solid.bounded, Bool.or_eq_true] at h
-    rcases h with (h | h) | h
-    · exact (Spec.boundedPoints_ofPlanes a hp.1 hf.1 hb.1 h).subset inter_subset_left
-    · exact (Spec.boundedPoints_ofPlanes b hp.2 hf.2 hb.2 h).subset inter_subset_right
-    · obtain ⟨l, hl, k⟩ := (Option.any_eq_true _ _).1 h
-      have planes := fun x hx => (Solid.sides?_mem hl x hx).1 hp
-      have fit : (Solid.prim l none).Fit := fun x hx => (Solid.sides?_mem hl x hx).2 hf
-      have : (Solid.prim l none).bounded = true := by simpa [Solid.bounded] using k
-      exact (Spec.boundedPoints_planes l planes fit this).subset (Solid.points_subset_sides hl)
-  | .diff a _, hp, hf, hb, h =>
-    (Spec.boundedPoints_ofPlanes a hp.1 hf.1 hb.1 (by simpa [Solid.bounded] using h)).subset Set.sdiff_subset
-  | .refused _, _, _, _, _ => Bornology.isBounded_empty
-  | .note _ s, hp, hf, hb, h =>
-    Spec.boundedPoints_ofPlanes s hp hf hb (by simpa [Solid.bounded] using h)
 
 end LeanKernel

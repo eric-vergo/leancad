@@ -213,6 +213,9 @@ def isolate : Nat → Poly → List (Poly × List Iv) → Rat → Rat → Option
       | some l, some r => some (l ++ (if hit then [⟨p, m, m⟩] else []) ++ r)
       | _, _ => none
 
+/-- The greatest common divisor of `p` and `q`. -/
+def common (p q : Poly) : Poly := (chain p q).getLast?.getD p
+
 /-- The square-free part of `p`: `p` divided by its greatest common divisor with its derivative, which holds its
 repeated roots. It has the roots of `p`, each once. -/
 def squarefree (p : Poly) : Poly :=
@@ -291,32 +294,40 @@ def halveBy (x : Alg) (cs : List Iv) : Option Alg :=
     | some s, some s0 => some (if s = s0 then ⟨x.p, m, x.hi⟩ else ⟨x.p, x.lo, m⟩)
     | _, _ => none
 
-/-- `x.tight` is the root `x` in an interval narrowed by halving (`Alg.halveBy`) for as long as enclosures tell the
-signs that takes, and no further than the precision `Iv.bits` those enclosures carry (`tight_spec`). -/
-def tight (x : Alg) : Alg :=
+/-- `x.tight steps` is the root `x` in an interval narrowed by halving (`Alg.halveBy`), `steps` times or for as long as
+enclosures tell the signs that takes. Without `steps`, it goes no further than the precision `Iv.bits` those enclosures
+carry (`tight_spec`). -/
+def tight (x : Alg) (steps : Nat := Iv.bits) : Alg :=
   let cs := x.p.encl
-  (List.range Iv.bits).foldl (fun y _ => (y.halveBy cs).getD y) x
+  (List.range steps).foldl (fun y _ => (y.halveBy cs).getD y) x
 
-/-- `x.signFrom cs` is the sign at the root `x` of the polynomial whose coefficients `cs` encloses, where its enclosure
-over the root's narrowed interval (`Alg.tight`) has one (`signFrom_spec`). -/
-def signFrom (x : Alg) (cs : List Iv) : Option Int := let y := x.tight; (Poly.ivAt cs ⟨y.lo, y.hi⟩).signOf
+/-- `x.signFrom cs steps` is the sign at the root `x` of the polynomial whose coefficients `cs` encloses, where its
+enclosure over the root's narrowed interval (`x.tight steps`) has one (`signFrom_spec`). -/
+def signFrom (x : Alg) (cs : List Iv) (steps : Nat := Iv.bits) : Option Int :=
+  let y := x.tight steps; (Poly.ivAt cs ⟨y.lo, y.hi⟩).signOf
+
+/-- `x.on g` is whether the root `x`, between two different bounds, is shown to be a root of `g`, a divisor of its
+polynomial: `g` has then no other root between the bounds, so it changes sign there (`on_spec`). -/
+def on (x : Alg) (g : Poly) : Bool := (g.eval (Surd.ofRat x.lo)).sign != (g.eval (Surd.ofRat x.hi)).sign
 
 /-- `signs q xs` is the sign of the polynomial `q` at each root in `xs`, as `xs.map (·.sign q)` (`signs_spec`). It is
-taken from enclosures where they tell it (`Alg.signFrom`), and otherwise from the Sturm–Tarski chain of the root's
-polynomial and `p′ q`, made once for a run of roots of one polynomial. -/
+taken from an enclosure where a rough one tells it (`Alg.signFrom`). Where none does, `q` may be zero there, which no
+enclosure tells: that is told by the common divisor of `q` and the root's polynomial (`Alg.on`), found once for a run of
+roots of one polynomial. Then a finer enclosure is tried, and last the Sturm–Tarski chain. How rough the first enclosure
+is affects only the time. -/
 def signs (q : Poly) (xs : List Alg) : List Int :=
   let cs := q.encl
-  let rec go (last : Option (List Surd × List Poly)) : List Alg → List Int
+  let rec go (last : Option (List Surd × Poly)) : List Alg → List Int
     | [] => []
     | x :: rest =>
       if x.lo = x.hi then (q.eval (Surd.ofRat x.lo)).sign :: go last rest
-      else match x.signFrom cs with
+      else match x.signFrom cs 16 with
         | some s => s :: go last rest
         | none =>
-          let ch := match last with
-            | some (c, ch) => if c = x.p.c then ch else Poly.chain x.p (Poly.mul (Poly.deriv x.p) q)
-            | none => Poly.chain x.p (Poly.mul (Poly.deriv x.p) q)
-          Poly.lost ch x.lo x.hi :: go (some (x.p.c, ch)) rest
+          let g := match last with
+            | some (c, g) => if c = x.p.c then g else x.p.common q
+            | none => x.p.common q
+          (if x.on g then 0 else (x.signFrom cs).getD (x.sign q)) :: go (some (x.p.c, g)) rest
   go none xs
 
 /-- `cmpAt x c` is -1 if `x` is below `c`, 1 if it is above and 0 if they are equal. Between the two bounds of

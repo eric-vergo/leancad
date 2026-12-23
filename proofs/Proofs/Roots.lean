@@ -17,6 +17,7 @@ sign of another polynomial at them. We also prove that the roots it isolates are
 
 * `LeanKernel.Poly.lost_spec`: the kernel's count of the roots of `p` weighted by the sign of `q` is correct.
 * `LeanKernel.Alg.sign_spec`: the sign of a polynomial at a root is computed correctly.
+* `LeanKernel.Alg.on_spec`: where a divisor of a root's polynomial changes sign between the bounds, it is zero at the root.
 * `LeanKernel.Alg.signs_spec`: and so at many roots at once, from enclosures where they tell it.
 * `LeanKernel.Poly.lostIn_spec`: signs of a chain from enclosures are its signs.
 * `LeanKernel.Alg.cmp_spec`: which of two roots is larger is determined correctly.
@@ -55,6 +56,20 @@ theorem chain_go : ∀ (n : ℕ) {a b : Poly}, a.Fit → b.Fit → b.c.length + 
 theorem chain_spec {a b : Poly} (ha : a.Fit) (hb : b.Fit) : (∀ p ∈ chain a b, p.Fit) ∧
     ∃ l, (chain a b).map real = a.real :: l ∧ l.headD 0 = b.real ∧ Linked (a.real :: l) :=
   chain_go (b.c.length + 1) ha hb le_rfl
+
+theorem linked_last : ∀ {l : List ℝ[X]} {f : ℝ[X]}, Linked (f :: l) → ∃ g, (f :: l).getLast? = some g ∧ g ∣ f ∧ g ∣ l.headD 0 ∧
+    ∀ d, d ∣ f → d ∣ l.headD 0 → d ∣ g
+  | [], f, _ => ⟨f, rfl, dvd_rfl, dvd_zero _, fun _ h _ => h⟩
+  | g :: l, f, h => by
+    cases h with
+    | cons hq t =>
+      obtain ⟨q, hq⟩ := hq
+      obtain ⟨k, e, k1, k2, k3⟩ := linked_last t
+      refine ⟨k, by rw [← e]; rfl, ?_, k1, fun d d1 d2 => k3 d d2 ?_⟩
+      · have : f = q * g - l.headD 0 := by rw [← hq]; ring
+        rw [this]; exact dvd_sub (k1.mul_left q) k2
+      · have : l.headD 0 = q * g - f := by rw [← hq]; ring
+        rw [this]; exact dvd_sub (Dvd.dvd.mul_left d2 q) d1
 
 /-! ### Sign changes -/
 
@@ -401,21 +416,56 @@ theorem tight_go {c : List Iv} {r : ℝ} : ∀ (l : List ℕ) (y : Alg), y.Is r 
     exact ⟨a, b.trans step.2⟩
 
 /-- `tight` keeps the root and its polynomial. -/
-theorem tight_spec {x : Alg} {r : ℝ} (h : x.Is r) : x.tight.Is r ∧ x.tight.p = x.p := by
+theorem tight_spec {x : Alg} {r : ℝ} (h : x.Is r) (steps : ℕ) : (x.tight steps).Is r ∧ (x.tight steps).p = x.p := by
   unfold tight
   exact tight_go _ x h rfl
 
 /-- A sign that `signFrom` gives is the sign of the polynomial at the root. -/
-theorem signFrom_spec {x : Alg} {r : ℝ} (h : x.Is r) {q : Poly} (hq : q.Fit) {s : ℤ} (e : x.signFrom q.encl = some s) :
-    x.sign q = s := by
+theorem signFrom_spec {x : Alg} {r : ℝ} (h : x.Is r) {q : Poly} (hq : q.Fit) {steps : ℕ} {s : ℤ}
+    (e : x.signFrom q.encl steps = some s) : x.sign q = s := by
   dsimp only [signFrom] at e
-  obtain ⟨ti, -⟩ := tight_spec h
-  generalize x.tight = y at ti e
+  obtain ⟨ti, -⟩ := tight_spec h steps
+  generalize x.tight steps = y at ti e
   have b : Iv.Holds ⟨y.lo, y.hi⟩ r := ti.bounds
   rw [sign_spec h hq, ← Iv.signOf_spec (Poly.ivAt_spec b (Poly.encl_spec hq)) e]; rfl
 
-theorem signs_go {q : Poly} (hq : q.Fit) (xs : List Alg) : ∀ (last : Option (List Surd × List Poly)),
-    (∀ x ∈ xs, ∃ r, x.Is r) → (∀ c ch, last = some (c, ch) → ch = Poly.chain ⟨c⟩ (Poly.mul (Poly.deriv ⟨c⟩) q)) →
+/-- `common` divides both polynomials. -/
+theorem _root_.LeanKernel.Poly.common_spec {p q : Poly} (hp : p.Fit) (hq : q.Fit) :
+    (p.common q).Fit ∧ (p.common q).real ∣ p.real ∧ (p.common q).real ∣ q.real := by
+  obtain ⟨f, l, e, hd, lk⟩ := Poly.chain_spec hp hq
+  obtain ⟨g, gl, g1, g2, -⟩ := Poly.linked_last lk
+  rw [← e, List.getLast?_map, Option.map_eq_some_iff] at gl
+  obtain ⟨t, tl, rfl⟩ := gl
+  unfold Poly.common
+  rw [tl, Option.getD_some]
+  exact ⟨f t (List.mem_of_getLast? tl), g1, hd ▸ g2⟩
+
+/-- Where a divisor of the root's polynomial changes sign between the bounds, the root is a root of it. -/
+theorem on_spec {x : Alg} {r : ℝ} (h : x.Is r) (ne : x.lo ≠ x.hi) {g : Poly} (hg : g.Fit) (d : g.real ∣ x.p.real)
+    (e : x.on g = true) : g.real.eval r = 0 := by
+  rcases h with ⟨k, -⟩ | ⟨lt, -, -, -, ha, hb, one⟩
+  · exact absurd k ne
+  have up : ∀ c, g.real.eval c = 0 → x.p.real.eval c = 0 := fun c hc => by
+    obtain ⟨u, hu⟩ := d; rw [hu, eval_mul, hc, zero_mul]
+  have cont := g.real.continuous.continuousOn (s := Set.Icc (x.lo : ℝ) x.hi)
+  have le : (x.lo : ℝ) ≤ x.hi := by exact_mod_cast lt.le
+  have at_ : ∀ c ∈ Set.Icc (x.lo : ℝ) x.hi, g.real.eval c = 0 → g.real.eval r = 0 := fun c hc z => by
+    have := (one c).1 ⟨up c z, lt_of_le_of_ne hc.1 fun k => ha (k ▸ up c z), lt_of_le_of_ne hc.2 fun k => hb (k ▸ up c z)⟩
+    exact this ▸ z
+  unfold on at e
+  rw [bne_iff_ne, Poly.sign_sg hg, Poly.sign_sg hg] at e
+  have za : g.real.eval (x.lo : ℝ) ≠ 0 := fun z => ha (up _ z)
+  have zb : g.real.eval (x.hi : ℝ) ≠ 0 := fun z => hb (up _ z)
+  rcases lt_or_gt_of_ne za with k | k <;> rcases lt_or_gt_of_ne zb with m | m
+  · exact absurd (by unfold sg; rw [sign_neg k, sign_neg m]) e
+  · obtain ⟨c, hc, z⟩ := intermediate_value_Icc le cont ⟨k.le, m.le⟩
+    exact at_ c hc z
+  · obtain ⟨c, hc, z⟩ := intermediate_value_Icc' le cont ⟨m.le, k.le⟩
+    exact at_ c hc z
+  · exact absurd (by unfold sg; rw [sign_pos k, sign_pos m]) e
+
+theorem signs_go {q : Poly} (hq : q.Fit) (xs : List Alg) : ∀ (last : Option (List Surd × Poly)),
+    (∀ x ∈ xs, ∃ r, x.Is r) → (∀ c g, last = some (c, g) → g = Poly.common ⟨c⟩ q) →
     signs.go q q.encl last xs = xs.map (·.sign q) := by
   induction xs with
   | nil => intros; rfl
@@ -423,27 +473,37 @@ theorem signs_go {q : Poly} (hq : q.Fit) (xs : List Alg) : ∀ (last : Option (L
     intro last hx hl
     obtain ⟨r, hr⟩ := hx x List.mem_cons_self
     have hrest : ∀ y ∈ rest, ∃ r, y.Is r := fun y hy => hx y (List.mem_cons_of_mem _ hy)
-    have fresh : ∀ c ch, some (x.p.c, Poly.chain x.p (Poly.mul (Poly.deriv x.p) q)) = some (c, ch) →
-        ch = Poly.chain ⟨c⟩ (Poly.mul (Poly.deriv ⟨c⟩) q) := fun c ch e => by cases e; rfl
     rw [signs.go.eq_def, List.map_cons]
     dsimp only
     by_cases k : x.lo = x.hi
     · rw [ite_eq_left k, ih last hrest hl]; unfold sign; rw [ite_eq_left k]
-    · rw [ite_eq_right k]
-      cases e : x.signFrom q.encl with
-      | some s => rw [ih last hrest hl, signFrom_spec hr hq e]
-      | none =>
-        dsimp only
-        rcases last with _ | ⟨c, ch⟩
-        · rw [ih _ hrest fresh]
-          unfold sign; rw [ite_eq_right k]; rfl
-        · dsimp only
-          by_cases hc : c = x.p.c
-          · have e := hl c ch rfl
-            rw [ite_eq_left hc, ih _ hrest (fun c' ch' e' => by cases e'; rw [e, hc])]
-            unfold sign; rw [ite_eq_right k, e, hc]; rfl
-          · rw [ite_eq_right hc, ih _ hrest fresh]
-            unfold sign; rw [ite_eq_right k]; rfl
+    rw [ite_eq_right k]
+    cases e : x.signFrom q.encl 16 with
+    | some s => rw [ih last hrest hl, signFrom_spec hr hq e]
+    | none =>
+      have one : (if x.on (x.p.common q) then 0 else (x.signFrom q.encl).getD (x.sign q)) = x.sign q := by
+        split_ifs with o
+        · have hp : x.p.Fit := by
+            rcases hr with ⟨k', -⟩ | ⟨-, hp, -⟩
+            · exact absurd k' k
+            · exact hp
+          obtain ⟨gf, g1, g2⟩ := Poly.common_spec hp hq
+          have z := on_spec hr k gf g1 o
+          obtain ⟨u, hu⟩ := g2
+          rw [sign_spec hr hq]
+          exact (sg_zero.2 (by rw [hu, eval_mul, z, zero_mul])).symm
+        · cases e' : x.signFrom q.encl with
+          | some s => rw [Option.getD_some, signFrom_spec hr hq e']
+          | none => rfl
+      have next := ih (some (x.p.c, x.p.common q)) hrest fun c g e => by cases e; rfl
+      rcases last with _ | ⟨c, g⟩ <;> dsimp only
+      · rw [next, one]
+      · have same : (if c = x.p.c then g else x.p.common q) = x.p.common q := by
+          split_ifs with hc
+          · rw [hl c g rfl, hc]
+          · rfl
+        simp only [same]
+        rw [next, one]
 
 /-- `signs` gives the sign of the polynomial at each root, as `sign` does. -/
 theorem signs_spec {q : Poly} (hq : q.Fit) {xs : List Alg} (hx : ∀ x ∈ xs, ∃ r, x.Is r) :
@@ -653,20 +713,6 @@ theorem isolate_spec : ∀ (fuel : ℕ) {p : Poly} {a b : ℚ} {l : List Alg}, p
       · simp at h
 
 /-! ### The common divisor with its derivative -/
-
-theorem linked_last : ∀ {l : List ℝ[X]} {f : ℝ[X]}, Linked (f :: l) → ∃ g, (f :: l).getLast? = some g ∧ g ∣ f ∧ g ∣ l.headD 0 ∧
-    ∀ d, d ∣ f → d ∣ l.headD 0 → d ∣ g
-  | [], f, _ => ⟨f, rfl, dvd_rfl, dvd_zero _, fun _ h _ => h⟩
-  | g :: l, f, h => by
-    cases h with
-    | cons hq t =>
-      obtain ⟨q, hq⟩ := hq
-      obtain ⟨k, e, k1, k2, k3⟩ := linked_last t
-      refine ⟨k, by rw [← e]; rfl, ?_, k1, fun d d1 d2 => k3 d d2 ?_⟩
-      · have : f = q * g - l.headD 0 := by rw [← hq]; ring
-        rw [this]; exact dvd_sub (k1.mul_left q) k2
-      · have : l.headD 0 = q * g - f := by rw [← hq]; ring
-        rw [this]; exact dvd_sub (Dvd.dvd.mul_left d2 q) d1
 
 /-- Divided by its common divisor with its derivative, a polynomial has the same roots, each once. -/
 theorem once_of {p s g : ℝ[X]} (p0 : p ≠ 0) (e : p = s * g) (g1 : g ∣ derivative p)

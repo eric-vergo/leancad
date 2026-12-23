@@ -1,4 +1,4 @@
-import LeanKernel.Solid
+import LeanKernel.Own
 import Std.Data.HashMap
 
 /-!
@@ -1188,14 +1188,14 @@ def scaledBack (b : Brep) (k : Rat) : Res Brep := do
       return { e with curve := ← curve e.curve, tips := e.tips.map fun (p, q) => (up p, up q) },
     b.whole, b.exactness⟩
 
-/-- `makeScaled s` is the boundary of the recipe `s`, or the reason this kernel does not build it, with the exactness
+/-- `makeSized s` is the boundary of the recipe `s`, or the reason this kernel does not build it, with the exactness
 of how it was found. It reads no note's mark, so it is meant for a recipe without notes: `make` gives the boundary of
 any recipe, and lowers its mark to that of the notes.
 
 We build it at one fixed size, whatever its own, by scaling by a power of two, which is exact, and then scale it
 back. So what is decided in floating point is decided relative to the size of the solid, and a scaled copy of a solid
 gives the same solid. -/
-def makeScaled (s : Solid) : Res Brep := do
+def makeSized (s : Solid) : Res Brep := do
   if let some why := s.no then throwThe Refusal why
   let b :: more := s.boxes | makeAs s
   let b := more.foldl Box.join b
@@ -1210,6 +1210,16 @@ def endless (s : Solid) : Refusal :=
   let part := if l.isEmpty then "" else s!": no end is found for the part bounded by {surfsTold l}"
   { kind := .unclosed, why := s!"the solid is not shown to have an end{part}; cut it off, for instance by `∩` with a block",
     operands := l.map .surf }
+
+/-- `makeScaled s` is the boundary of the recipe `s` (`makeSized`), built with boxes that are shown to hold what matters of its parts
+(`Solid.owned`), so that no part is cut short by its box. Where the kernel builds no boundary with those, it is built with the boxes that `s` gives, and is then no
+more exact than `approximate`, since nothing shows that they hold the parts. -/
+def makeScaled (s : Solid) : Res Brep :=
+  let t := s.owned
+  if t.boxes = s.boxes then makeSized s else
+    match if t.bounded then makeSized t else .error default with
+    | .ok b => .ok b
+    | .error _ => (makeSized s).map fun b => { b with exactness := b.exactness.min .approximate }
 
 /-- `checked s` refuses the recipe `s` where a part of it is refused or bounded by a surface that is not proper
 (`Solid.no`), and, as `unclosed`, where it is not shown to have an end (`Solid.bounded`), about the surfaces of the
@@ -1320,8 +1330,8 @@ def makeAsWith (m : Memo) (solid : Solid) : Res (Brep × Memo) := do
   let met ← (keys.map (m.find surfs rule)).mapM Task.get
   return (← assemble tab rule met, m.keep (keys.zip (met.map .ok)))
 
-/-- `makeScaledWith m s` is `makeScaled s`, built as `makeAsWith` builds it, with the memo it gives. -/
-def makeScaledWith (m : Memo) (s : Solid) : Res (Brep × Memo) := do
+/-- `makeSizedWith m s` is `makeSized s`, built as `makeAsWith` builds it, with the memo it gives. -/
+def makeSizedWith (m : Memo) (s : Solid) : Res (Brep × Memo) := do
   if let some why := s.no then throwThe Refusal why
   let b :: more := s.boxes | makeAsWith m s
   let b := more.foldl Box.join b
@@ -1329,6 +1339,14 @@ def makeScaledWith (m : Memo) (s : Solid) : Res (Brep × Memo) := do
   if k ≤ 0 || k = 1 then return ← makeAsWith m s
   let (b, m) ← (makeAsWith m (← s.scaled (Surd.ofRat (1 / k)))).mapError (·.atSize (Surd.ofRat k) s)
   return (← b.scaledBack k, m)
+
+/-- `makeScaledWith m s` is `makeScaled s`, built as `makeAsWith` builds it, with the memo it gives. -/
+def makeScaledWith (m : Memo) (s : Solid) : Res (Brep × Memo) :=
+  let t := s.owned
+  if t.boxes = s.boxes then makeSizedWith m s else
+    match if t.bounded then makeSizedWith m t else .error default with
+    | .ok b => .ok b
+    | .error _ => (makeSizedWith m s).map fun (b, m) => ({ b with exactness := b.exactness.min .approximate }, m)
 
 /-- `makeWith m s` is `make s`, with the curves of pairs of surfaces that the memo `m` holds read from it rather than
 found again, and the memo with the curves this boundary needed. The memo's keys are the surfaces and regions at the

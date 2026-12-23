@@ -41,11 +41,16 @@ private theorem closure_interior_of_between {X : Type*} [TopologicalSpace X] {U 
     (h3.trans (closure_mono (interior_maximal h1 hU)))
 
 /-- The point of space with three coordinates. -/
-private def spot (x y z : ℝ) : Space := WithLp.toLp 2 ![x, y, z]
+def spot (x y z : ℝ) : Space := WithLp.toLp 2 ![x, y, z]
 
-private theorem spot_eta (x : Space) : spot (x 0) (x 1) (x 2) = x := by
+theorem spot_eta (x : Space) : spot (x 0) (x 1) (x 2) = x := by
   ext i
   fin_cases i <;> rfl
+
+theorem continuous_spot {X : Type*} [TopologicalSpace X] {f g h : X → ℝ} (hf : Continuous f) (hg : Continuous g)
+    (hh : Continuous h) : Continuous fun x => spot (f x) (g x) (h x) := by
+  refine (PiLp.continuous_toLp 2 _).comp (continuous_pi fun i => ?_)
+  fin_cases i <;> simpa
 
 namespace Solid
 
@@ -145,10 +150,14 @@ theorem mem_wall {a b : P2} (fa : a.1.Fit ∧ a.2.Fit) (fb : b.1.Fit ∧ b.2.Fit
   simp only [V3.dot, V3.real, vec, coords, Surd.val_sub, z0, cross2, pt2]
   constructor <;> intro h <;> linarith
 
-/-- The point set of an extruded part. -/
-theorem points_extrudedPart {lo hi : Surd} {part : List P2} (fit : ∀ p ∈ part, p.1.Fit ∧ p.2.Fit) (box : Option Box) :
-    (extrudedPart lo hi part box).points =
-      {x : Space | (x 0, x 1) ∈ leftOf pt2 part ∧ lo.val ≤ x 2 ∧ x 2 ≤ hi.val} := by
+/-- The point set of the walls over some sides, between two heights. -/
+theorem points_walls {lo hi : Surd} {l : List (P2 × P2)} (fit : ∀ s ∈ l, (s.1.1.Fit ∧ s.1.2.Fit) ∧ s.2.1.Fit ∧ s.2.2.Fit)
+    (box : Option Box) :
+    (prim ((l.map fun (a, b) =>
+        let n := vec (b.2 - a.2) (a.1 - b.1) 0
+        (Surf.plane n (n.dot (vec a.1 a.2 0)), false)) ++
+      [(.plane (vec 0 0 1) hi, false), (.plane (vec 0 0 (-1)) (-lo), false)]) box).points =
+      {x : Space | (∀ s ∈ l, 0 ≤ cross2 (pt2 s.1) (pt2 s.2) (x 0, x 1)) ∧ lo.val ≤ x 2 ∧ x 2 ≤ hi.val} := by
   have z0 : (0 : Surd).val = 0 := Surd.val_nil
   have o1 : (1 : Surd).val = 1 := Surd.val_one
   have top : ∀ x : Space, x ∈ (Surf.plane (vec 0 0 1) hi).points ↔ x 2 ≤ hi.val := fun x => by
@@ -163,26 +172,31 @@ theorem points_extrudedPart {lo hi : Surd} {part : List P2} (fit : ∀ p ∈ par
     simp only [V3.dot, V3.real, vec, coords, z0, o1, Surd.val_neg]
     constructor <;> intro h <;> linarith
   ext x
-  simp only [extrudedPart, points, mem_ofPred_eq, List.mem_append, List.mem_cons, List.not_mem_nil, or_false]
+  simp only [points, mem_ofPred_eq, List.mem_append, List.mem_cons, List.not_mem_nil, or_false]
   constructor
   · intro h
-    refine ⟨fun s ms => ?_, (bot x).1 (h _ (.inr (.inr rfl))), (top x).1 (h _ (.inr (.inl rfl)))⟩
-    have m := mem_of_mem_sides ms
-    by_cases e : (s.1 != s.2) = true
-    · exact (mem_wall (fit _ m.1) (fit _ m.2) x).1
-        (h _ (.inl (List.mem_map.2 ⟨s, List.mem_filter.2 ⟨ms, e⟩, rfl⟩)))
-    · have e : (s.1 == s.2) = true := by simpa [bne] using e
-      have := (p2_beq (fit _ m.1) (fit _ m.2)).1 e
-      rw [this]
-      simp only [cross2]
-      linarith
+    exact ⟨fun s ms => (mem_wall (fit s ms).1 (fit s ms).2 x).1 (h _ (.inl (List.mem_map.2 ⟨s, ms, rfl⟩))),
+      (bot x).1 (h _ (.inr (.inr rfl))), (top x).1 (h _ (.inr (.inl rfl)))⟩
   · rintro ⟨h1, h2, h3⟩ s (ms | rfl | rfl)
     · obtain ⟨t, mt, rfl⟩ := List.mem_map.1 ms
-      have mt := (List.mem_filter.1 mt).1
-      have m := mem_of_mem_sides mt
-      exact (mem_wall (fit _ m.1) (fit _ m.2) x).2 (h1 t mt)
+      exact (mem_wall (fit t mt).1 (fit t mt).2 x).2 (h1 t mt)
     · exact (top x).2 h3
     · exact (bot x).2 h2
+
+/-- The point set of an extruded part. -/
+theorem points_extrudedPart {lo hi : Surd} {part : List P2} (fit : ∀ p ∈ part, p.1.Fit ∧ p.2.Fit) (box : Option Box) :
+    (extrudedPart lo hi part box).points =
+      {x : Space | (x 0, x 1) ∈ leftOf pt2 part ∧ lo.val ≤ x 2 ∧ x 2 ≤ hi.val} := by
+  unfold extrudedPart
+  rw [points_walls fun s ms => have m := mem_of_mem_sides (List.mem_filter.1 ms).1; ⟨fit _ m.1, fit _ m.2⟩]
+  ext x
+  refine and_congr_left fun _ => ⟨fun h s ms => ?_, fun h s ms => h s (List.mem_filter.1 ms).1⟩
+  by_cases e : (s.1 != s.2) = true
+  · exact h s (List.mem_filter.2 ⟨ms, e⟩)
+  · have m := mem_of_mem_sides ms
+    rw [(p2_beq (fit _ m.1) (fit _ m.2)).1 (by simpa [bne] using e)]
+    simp only [cross2]
+    linarith
 
 /-- The point set of an extruded outline is the points over the region that the outline encloses, between the two
 heights: here the recipe has all of its boundary. -/
@@ -224,6 +238,31 @@ theorem parts_turn {fuel : ℕ} {l : List P2} (fit : ∀ q ∈ l, FitP q) (cut :
 noncomputable def axial (x : Space) : ℝ × ℝ := (Real.sqrt (x 0 ^ 2 + x 1 ^ 2), x 2)
 
 theorem continuous_axial : Continuous axial := by unfold axial; fun_prop
+
+/-- Through each point there is a half-plane from the axis, laid out by the distance from the axis and the height. -/
+theorem exists_lift (x : Space) : ∃ L : ℝ × ℝ → Space, Continuous L ∧ L (axial x) = x ∧
+    ∀ p : ℝ × ℝ, 0 ≤ p.1 → axial (L p) = p := by
+  -- A direction from the axis to the point.
+  obtain ⟨c, s, cs, h0, h1⟩ : ∃ c s : ℝ, c ^ 2 + s ^ 2 = 1 ∧ (axial x).1 * c = x 0 ∧ (axial x).1 * s = x 1 := by
+    have sq : (axial x).1 ^ 2 = x 0 ^ 2 + x 1 ^ 2 := Real.sq_sqrt (by positivity)
+    by_cases z : (axial x).1 = 0
+    · rw [z] at sq
+      have a := sq_nonneg (x 0)
+      have b := sq_nonneg (x 1)
+      exact ⟨1, 0, by norm_num, by rw [z, pow_eq_zero_iff two_ne_zero |>.1 (by linarith : x 0 ^ 2 = 0)]; ring,
+        by rw [z, pow_eq_zero_iff two_ne_zero |>.1 (by linarith : x 1 ^ 2 = 0)]; ring⟩
+    · exact ⟨x 0 / (axial x).1, x 1 / (axial x).1,
+        by rw [div_pow, div_pow, ← add_div, ← sq, div_self (pow_ne_zero 2 z)], mul_div_cancel₀ _ z, mul_div_cancel₀ _ z⟩
+  let L : ℝ × ℝ → Space := fun p => spot (p.1 * c) (p.1 * s) p.2
+  have Lc : Continuous L := continuous_spot (by fun_prop) (by fun_prop) (by fun_prop)
+  have Lx : L (axial x) = x := by
+    change spot ((axial x).1 * c) ((axial x).1 * s) (x 2) = x
+    rw [h0, h1, spot_eta]
+  have Lt : ∀ p : ℝ × ℝ, 0 ≤ p.1 → axial (L p) = p := fun p hp => by
+    refine Prod.ext ?_ rfl
+    change Real.sqrt ((p.1 * c) ^ 2 + (p.1 * s) ^ 2) = p.1
+    rw [show (p.1 * c) ^ 2 + (p.1 * s) ^ 2 = p.1 ^ 2 by linear_combination p.1 ^ 2 * cs, Real.sqrt_sq hp]
+  exact ⟨L, Lc, Lx, Lt⟩
 
 /-- A point whose distance from the axis and height are strictly on the left of a side is in the region that the kernel
 revolves the side into. -/
@@ -413,28 +452,7 @@ theorem subset_points_revolvedPart (box : Option Box) :
 /-- Near each point of a revolved part are points strictly inside it. -/
 theorem subset_closure_axial : axial ⁻¹' leftOf pt2 part ⊆ closure (axial ⁻¹' interior (leftOf pt2 part)) := by
   intro x hx
-  -- A direction from the axis to the point.
-  obtain ⟨c, s, cs, h0, h1⟩ : ∃ c s : ℝ, c ^ 2 + s ^ 2 = 1 ∧ (axial x).1 * c = x 0 ∧ (axial x).1 * s = x 1 := by
-    have sq : (axial x).1 ^ 2 = x 0 ^ 2 + x 1 ^ 2 := Real.sq_sqrt (by positivity)
-    by_cases z : (axial x).1 = 0
-    · rw [z] at sq
-      have a := sq_nonneg (x 0)
-      have b := sq_nonneg (x 1)
-      exact ⟨1, 0, by norm_num, by rw [z, pow_eq_zero_iff two_ne_zero |>.1 (by linarith : x 0 ^ 2 = 0)]; ring,
-        by rw [z, pow_eq_zero_iff two_ne_zero |>.1 (by linarith : x 1 ^ 2 = 0)]; ring⟩
-    · exact ⟨x 0 / (axial x).1, x 1 / (axial x).1,
-        by rw [div_pow, div_pow, ← add_div, ← sq, div_self (pow_ne_zero 2 z)], mul_div_cancel₀ _ z, mul_div_cancel₀ _ z⟩
-  let L : ℝ × ℝ → Space := fun p => spot (p.1 * c) (p.1 * s) p.2
-  have Lc : Continuous L := by
-    refine (PiLp.continuous_toLp 2 _).comp (continuous_pi fun i => ?_)
-    fin_cases i <;> simp <;> fun_prop
-  have Lx : L (axial x) = x := by
-    change spot ((axial x).1 * c) ((axial x).1 * s) (x 2) = x
-    rw [h0, h1, spot_eta]
-  have Lt : ∀ p : ℝ × ℝ, 0 ≤ p.1 → axial (L p) = p := fun p hp => by
-    refine Prod.ext ?_ rfl
-    change Real.sqrt ((p.1 * c) ^ 2 + (p.1 * s) ^ 2) = p.1
-    rw [show (p.1 * c) ^ 2 + (p.1 * s) ^ 2 = p.1 ^ 2 by linear_combination p.1 ^ 2 * cs, Real.sqrt_sq hp]
+  obtain ⟨L, Lc, Lx, Lt⟩ := exists_lift x
   have ax : ∀ p ∈ leftOf pt2 part, 0 ≤ p.1 := fun p hp => by
     have := part_below fit conv three hp (α := -1) (β := 0) (M := 0) fun q mq => by linarith [front q mq]
     linarith
@@ -486,9 +504,7 @@ theorem extrude_holds : Spec.extrude := by
     obtain ⟨part, mp, hx⟩ := mem_iUnion₂.1 hx
     obtain ⟨-, -, conv, -, three⟩ := turns part mp
     let L : (ℝ × ℝ) × ℝ → Space := fun q => spot q.1.1 q.1.2 q.2
-    have Lc : Continuous L := by
-      refine (PiLp.continuous_toLp 2 _).comp (continuous_pi fun i => ?_)
-      fin_cases i <;> simp <;> fun_prop
+    have Lc : Continuous L := continuous_spot (by fun_prop) (by fun_prop) (by fun_prop)
     have m : ((x 0, x 1), x 2) ∈ closure (interior (leftOf pt2 part) ×ˢ Ioo lo.val hi.val) := by
       rw [closure_prod_eq, closure_interior_leftOf conv three, closure_Ioo lt.ne]
       exact ⟨hx, hz⟩

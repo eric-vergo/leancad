@@ -126,9 +126,16 @@ def Frame.local_ (f : Frame) (c : Cell) : V3 Short × Short := Id.run do
   let py := (cy.add (r.mul y)).shifted t.scale
   let (z₀, z₁) := (t.heights[c.layer]!, t.heights[c.layer + 1]!)
   let pz := Short.along 2 #[one (z₀ + (z₁ - z₀) * c.h.1), one ((z₁ - z₀) * c.h.2)] 2
+  let j := r.mul ((x.mul dy).sub (y.mul dx))
+  -- Where outlines are tilted, the height is more by what `Loft.lifts` gives, and changes with that.
+  let (pz, j) := if !t.isTilted then (pz, j) else
+    let (qx, qy) := (cx.add (r.mul x), cy.add (r.mul y))
+    let dz := one ((z₁ - z₀) * c.h.2)
+    (pz.add (t.lifted c.layer (fun w => Short.along 2 ((Cubic.about w c.h.1 c.h.2).map one) 4) qx qy),
+      j.mul ((Short.const dz (dz + 1)).add (t.lifted c.layer (fun w => Short.along 2 ((Cubic.about w c.h.1 c.h.2).rate.map one) 4) qx qy)))
   let s := f.seat
   let p := if s == {} then ⟨px, py, pz⟩ else V3.of s.o + V3.way (V3.of s.i) (V3.of s.j) (V3.of s.k) ⟨px, py, pz⟩
-  return (p, r.mul ((x.mul dy).sub (y.mul dx)))
+  return (p, j)
 
 /-- `t`, counted from the lower end of a prism, no less than zero and no more than the prism's length; and how far the point is past
 each end that goes through the cell. -/
@@ -186,16 +193,32 @@ def Frame.face (f : Frame) (c : Cell) (side : Skirt) (k : Nat) : V3 Short × Sho
       let h := one ((z₁ - z₀) * c.h.2)
       let z := Short.along 2 #[one (z₀ + (z₁ - z₀) * c.h.1), h] 2
       let dz := Short.const h (h + 1)
+      let (dx', dy', ex', ey') := (dx, dy, ex, ey)
       let (dx, dy, ex, ey) := (real dx, real dy, real ex, real ey)
+      let flat := a.z.mul ((dx.mul ey).sub (dy.mul ex))
       -- The product of the changes along the outline and with the height.
-      (⟨real x, real y, z⟩, ((a.x.mul (dy.mul dz)).sub (a.y.mul (dx.mul dz))).add (a.z.mul ((dx.mul ey).sub (dy.mul ex))))
+      if !t.isTilted then (⟨real x, real y, z⟩, ((a.x.mul (dy.mul dz)).sub (a.y.mul (dx.mul dz))).add flat) else
+      let at_ := fun (w : Cubic) => Short.along 2 ((Cubic.about w c.h.1 c.h.2).map one) 4
+      let rate := fun (w : Cubic) => Short.along 2 ((Cubic.about w c.h.1 c.h.2).rate.map one) 4
+      let z := z.add (t.lifted c.layer at_ x y)
+      let along := t.lifted c.layer at_ dx' dy' false
+      let up := (dz.add (t.lifted c.layer rate x y)).add (t.lifted c.layer at_ ex' ey' false)
+      (⟨real x, real y, z⟩, ((a.x.mul ((dy.mul up).sub (along.mul ey))).add (a.y.mul ((along.mul ex).sub (dx.mul up)))).add flat)
     else
       let r := Short.along 1 #[one c.r.1, one c.r.2] 2
       let part := Short.along 1 #[one (c.r.1 * c.r.2), one (c.r.2 * c.r.2)] 2
       let n := part.mul (((real x).mul (real dy)).sub ((real y).mul (real dx)))
       let n := if side == .below then zero.sub n else n
       let z := one (if side == .below then z₀ else z₁)
-      (⟨real (cx.add (r.mul x)), real (cy.add (r.mul y)), Short.const z (z + 1)⟩, a.z.mul n)
+      let z := Short.const z (z + 1)
+      let (qx, qy) := (cx.add (r.mul x), cy.add (r.mul y))
+      if !t.isTilted then (⟨real qx, real qy, z⟩, a.z.mul n) else
+      -- The end is the plane at the height `z + s x + t y`, and the upward normal goes as `(-s, -t, 1)`.
+      let at_ := fun (w : Cubic) => let w := one ((Cubic.about w (if side == .below then 0 else 1) 0)[0]!); Short.const w (w + 1)
+      let unit := Short.const (one 1) (one 1)
+      let slope := fun (x y : Short) => (t.lifted c.layer at_ x y false).shifted (-t.scale)
+      let a' := (a.z.sub (a.x.mul (slope unit zero))).sub (a.y.mul (slope zero unit))
+      (⟨real qx, real qy, z.add (t.lifted c.layer at_ qx qy)⟩, a'.mul n)
   let p := put p
   let along := ((V3.of over).dot p).sub lo
   let (w, ends) := clamped along long
@@ -206,6 +229,7 @@ over the cell's own variable. -/
 def Frame.factor (f : Frame) (c : Cell) : Rat :=
   -- A part of the boundary has no third number, which would run over a length of two; and it is in the unit of what was given.
   if c.on.isSome then (if f.t.scale ≥ 0 then mkRat 1 (2 * 4 ^ f.t.scale.toNat) else mkRat (4 ^ (-f.t.scale).toNat) 2) else
+  if f.t.isTilted then c.r.2 else
   c.r.2 * c.h.2 * (f.t.heights[c.layer + 1]! - f.t.heights[c.layer]!)
 
 /-- Bounds of the integral of `j` over the part of the cell in the recipe `tree` over `sheets`, the axis and the place to
@@ -257,9 +281,7 @@ def Frame.look (f : Frame) (c : Cell) : (Short × List Short) × List (Int × Tr
 
 /-- The axis along which what a short polynomial leaves out falls the most: along an arc, or else with the height. -/
 def Frame.roughest (f : Frame) (c : Cell) : Nat :=
-  let bow := f.t.spans.foldl (init := (0 : Int)) fun m l => match l[c.wall]! with
-    | .line .. => m
-    | .arc _ _ a e => max m (Fix.size (e - a))
+  let bow := f.t.spans.foldl (init := (0 : Int)) fun m l => max m (Fix.size l[c.wall]!.turn)
   let along := mkRat bow (2 ^ Outline.bits) * c.a.2
   match c.on with
   | some (.below, _) | some (.above, _) => 0
@@ -440,9 +462,10 @@ def Part.along (p : Part) (a : P3) : Option Prism := do
   if two.sign ≤ 0 then none else return out
 
 /-- The part as a prism along one of its cylinders, or else along the height of the loft or what one of its planes is
-perpendicular to. A part between planes across the loft's height is left to the cells of its inside, which are cut there. -/
-def Part.prism (p : Part) (up : P3) : Option Prism :=
-  if p.all fun (s, _) => match s with | .plane n _ => (n.cross up).isZero | _ => false then none else
+perpendicular to. A part between planes across the loft's height is left to the cells of its inside, which are cut
+there, unless the cross-sections are tilted, for which `flat` is `false`. -/
+def Part.prism (p : Part) (up : P3) (flat : Bool) : Option Prism :=
+  if flat && p.all fun (s, _) => match s with | .plane n _ => (n.cross up).isZero | _ => false then none else
   let ways := (p.filterMap fun (s, _) => match s with | .cyl _ a _ => some a | _ => none).take 1
   let ways := if ways.isEmpty then up :: (p.filterMap fun (s, _) => match s with | .plane n _ => some n | _ => none) else ways
   ways.findSome? fun a => Part.along p a
@@ -460,7 +483,16 @@ def Frame.start (base : Frame) (of : Nat) (parts : Sum) : Iv × Frame × List Ce
     ({ of, wall, layer, a, r := half, h := half, sum } : Cell)
   -- A surface that all of the loft is on one side of is left out, and so is a part that none of the loft is in.
   let places := (inner []).map fun c => (base.local_ c).1
-  let side := fun (s : Surf) =>
+  -- An end that is not tilted is in a plane across the height, and all of the loft is on one side of that (`Loft.rising`).
+  let past := fun (s : Surf) => match s with
+    | .plane n d =>
+      let k := n.dot seat.k
+      if k.isZero || !(n.cross seat.k).isZero then none else
+      let h := d / k - seat.k.dot seat.o
+      if t.planes[0]!.isNone && (h - Surd.ofRat t.heights[0]!).sign ≤ 0 then some (decide (k.sign < 0))
+      else if t.planes[t.last]!.isNone && (h - Surd.ofRat t.heights.back!).sign ≥ 0 then some (decide (k.sign > 0)) else none
+    | _ => none
+  let side := fun (s : Surf) => (past s).or <|
     let l := places.map fun p => match (Tight.told (.lit 0 false) #[some (Short.sheet s p)]).1 with
       | .all x => some x
       | _ => none
@@ -485,7 +517,7 @@ def Frame.start (base : Frame) (of : Nat) (parts : Sum) : Iv × Frame × List Ce
     let (from_, all) := (surfs.size, surfs ++ ids.toArray)
     let tree := fun (l : Part) => l.foldl (fun (x : Tree) y => x.both' (.lit (from_ + (ids.idxOf y.1)) y.2)) (.all true)
     surfs := all
-    match Part.prism p seat.k with
+    match Part.prism p seat.k (!t.isTilted) with
     | none => start := start ++ inner [(n, tree p)]
     | some x =>
       let over := V3.smul (1 / x.a.dot x.a) x.a
@@ -504,7 +536,7 @@ def Frame.start (base : Frame) (of : Nat) (parts : Sum) : Iv × Frame × List Ce
           Short.const (least - 1) (least - 1)
       if let (some a, some b) := (x.lo, x.hi) then if (a - b).sign ≥ 0 then continue
       prisms := prisms.push (a, over, lo, x.hi.map fun x => (short x).sub lo)
-      start := start ++ cells (if a.z.isZero then ends.drop 2 else ends) on [(n, tree x.around)]
+      start := start ++ cells (if a.z.isZero && !t.isTilted then ends.drop 2 else ends) on [(n, tree x.around)]
   return (own, { base with surfs, prisms }, start)
 
 /-- `b.volumeWithin ask` is bounds on the volume of `b`. A recipe is refused in which two lofts are neither shown to be apart nor one

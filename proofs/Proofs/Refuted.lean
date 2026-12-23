@@ -1,15 +1,15 @@
 import Proofs.Anchors
 
 /-!
-# Statements about reports that are false
+# Recipes at the limits of the statements about reports
 
-In this file we keep forms of the volume and area statements that ask less of a recipe than
-`Spec.volume` and `Spec.area` do, each with a proof that it is false. A change of `Spec.volume` or
-`Spec.area` that drops a condition can be compared with them.
+In this file we keep recipes that do not meet a condition of `Spec.volume` and `Spec.area`, with proofs of what the kernel does with
+them. A change of `Spec.volume` or `Spec.area` that drops a condition can be compared with them.
 
 `Refuted.misboxed` is the unit block with a box that does not hold it. It is not inside its box
-(`Refuted.misboxed_not_boxed`). The kernel gives it a report with the volume zero, marked
-exact, and its regularized point set has a volume that is not zero.
+(`Refuted.misboxed_not_boxed`). The kernel builds a boundary only with boxes that it shows to hold the parts (`Solid.owned`), so it gives this
+recipe the volume and the area of the block, marked exact, and both are right (`Refuted.misboxed_right`). `Spec.volume` keeps the condition that the
+recipe is inside its boxes, which the bounds on a volume need (`Solid.volumeBetween`).
 
 `Refuted.half` is the half-space `x ≤ 0`. It is not bounded (`Refuted.not_isBounded_half`), and its
 regularized point set has a volume that is not zero (`Refuted.volume_half_ne_zero`). The kernel
@@ -34,22 +34,11 @@ linearly independent and not perpendicular, within a block. Its volume is at lea
 (`Refuted.skewEgg_volume_ge`), while the triple product of its vectors, from which the kernel
 measures an ellipsoid, gives `4π/3`. The kernel refuses it (`Refuted.skewEgg_refused`).
 
-No theorem in this file shows that `Spec.volume` needs fit numbers or proper surfaces. The only
-form of the area statement that is refuted is the one with no condition but fit numbers and the mark
-`exact`.
-
-## Main definitions
-
-* `LeanKernel.Refuted.volume`: the volume statement with no condition but fit numbers and the mark `exact`, for the
-  point set in coordinates, read as a real number.
-* `LeanKernel.Refuted.area`: the area statement with no condition but fit numbers and the mark `exact`, in the
-  Hausdorff measure `μH[2]`, read as a real number.
+No theorem in this file shows that `Spec.volume` needs one of its conditions.
 
 ## Main statements
 
-* `LeanKernel.Refuted.not_volume`, `LeanKernel.Refuted.not_area`: the two statements are false.
-* `LeanKernel.Refuted.volume_needs_boxed`: `Spec.volume` is false without the condition that the
-  recipe is inside its boxes.
+* `LeanKernel.Refuted.misboxed_right`: the volume that the kernel reports for a block with a box that does not hold it is right.
 * `LeanKernel.Refuted.half_refused`: the kernel refuses a half-space, which has no end.
 * `LeanKernel.Refuted.outside_eq`, `LeanKernel.Refuted.outside_boxed`,
   `LeanKernel.Refuted.outside_refused`: `Solid.boxed` gives the outside of a ball no box, so it is
@@ -67,22 +56,8 @@ open MeasureTheory Set
 
 namespace LeanKernel.Refuted
 
-/-- The volume reported is the volume of the point set in coordinates, as a real number, for
-every recipe with fit numbers and a report marked exact. This is false. -/
-def volume : Prop := ∀ (s : Solid) (r : Report), s.Fit → s.report = .ok r → r.exactness = .exact →
-  r.volume.val = (MeasureTheory.volume s.body).toReal
-
-/-- The area reported is the measure, in `μH[2]` and as a real number, of the boundary of the
-closure of the interior of the point set in coordinates, for every recipe with fit numbers and a report
-marked exact. This is false. -/
-def area : Prop := ∀ (s : Solid) (r : Report) (a : Val), s.Fit → s.report = .ok r →
-  r.exactness = .exact → r.area = some a →
-    a.val = (μH[2] (Spec.euclid '' frontier (closure (interior s.body)))).toReal
-
 private theorem val_zero : (0 : Surd).val = 0 := (Surd.val_ofRat ((0 : ℕ) : ℚ)).trans (by norm_num)
 private theorem val_one : (1 : Surd).val = 1 := (Surd.val_ofRat ((1 : ℕ) : ℚ)).trans (by norm_num)
-
-private theorem val_nil : (⟨[]⟩ : Val).val = 0 := by simp [Val.val, Val.total]
 
 /-! ### A recipe that is not inside its box -/
 
@@ -101,15 +76,9 @@ theorem misboxed_points : misboxed.points = Anchor.unitBlock.points := rfl
 block. -/
 theorem misboxed_body : misboxed.body = Anchor.unitBlock.body := rfl
 
-/-- The kernel reports the volume zero and the area zero for the block with a box that does not hold it, and marks them
+/-- The kernel reports the volume `1` and the area `6` for the block with a box that does not hold it, and marks them
 exact. -/
-theorem misboxed_marked : misboxed.marked? = some (.exact, ⟨[]⟩, some ⟨[]⟩) := by decide +kernel
-
-/-- The kernel reports the volume zero for the block with a box that does not hold it. -/
-theorem misboxed_volume? : misboxed.volume? = some ⟨[]⟩ := Solid.volume?_of_marked misboxed_marked
-
-/-- The kernel reports the area zero for the block with a box that does not hold it. -/
-theorem misboxed_area? : misboxed.area? = some ⟨[]⟩ := Solid.area?_of_marked misboxed_marked
+theorem misboxed_marked : misboxed.marked? = some (.exact, rat 1, some (rat 6)) := by decide +kernel
 
 /-- The block with a box that does not hold it is not inside its box: the centre of the unit block
 is in the part, and not in the box. -/
@@ -124,39 +93,12 @@ theorem misboxed_not_boxed : ¬ misboxed.Boxed := by
   simp only [Box.ivs, V3.at_] at k
   norm_num at k
 
-/-- The volume statement with no condition but fit numbers and the mark `exact` is false: the kernel reports the volume
-`1` for the unit block and the volume zero for the same block with a box that does not hold it,
-and the two recipes have one point set. -/
-theorem not_volume : ¬ volume := by
-  intro h
-  obtain ⟨r, hr, m, hv, -⟩ := Solid.exists_marked Anchor.unitBlock_marked
-  obtain ⟨r', hr', m', hv', -⟩ := Solid.exists_marked misboxed_marked
-  have k := h _ r Anchor.unitBlock_fit hr m
-  have k' := h misboxed r' Anchor.unitBlock_fit hr' m'
-  rw [misboxed_body, ← k, hv, hv', rat_val (by norm_num), val_nil] at k'
-  norm_num at k'
-
-/-- The area statement with no condition but fit numbers and the mark `exact` is false: the kernel reports the area
-`6` for the unit block and the area zero for the same block with a box that does not hold it, and
-the two recipes have one point set. -/
-theorem not_area : ¬ area := by
-  intro h
-  obtain ⟨r, hr, m, -, ha⟩ := Solid.exists_marked Anchor.unitBlock_marked
-  obtain ⟨r', hr', m', -, ha'⟩ := Solid.exists_marked misboxed_marked
-  have k := h _ r _ Anchor.unitBlock_fit hr m ha
-  have k' := h misboxed r' _ Anchor.unitBlock_fit hr' m' ha'
-  rw [misboxed_body, ← k, rat_val (by norm_num), val_nil] at k'
-  norm_num at k'
-
-/-- `Spec.volume` is false without the condition that each part of the recipe is inside its
-box. -/
-theorem volume_needs_boxed : ∃ (s : Solid) (r : Report), s.Fit ∧ s.Proper ∧
-    Bornology.IsBounded s.points ∧ s.report = .ok r ∧ r.exactness = .exact ∧
-    MeasureTheory.volume s.regular ≠ ENNReal.ofReal r.volume.val := by
+/-- The kernel reports the right volume for the block with a box that does not hold it. -/
+theorem misboxed_right : ∃ r : Report, misboxed.report = .ok r ∧ r.exactness = .exact ∧
+    MeasureTheory.volume misboxed.regular = ENNReal.ofReal r.volume.val := by
   obtain ⟨r, hr, hm, hv, -⟩ := Solid.exists_marked misboxed_marked
-  refine ⟨misboxed, r, Anchor.unitBlock_fit, Anchor.unitBlock_proper, Anchor.unitBlock_bounded,
-    hr, hm, ?_⟩
-  rw [Solid.regular, misboxed_points, ← Solid.regular, Anchor.volume_unitBlock, hv, val_nil]
+  refine ⟨r, hr, hm, ?_⟩
+  rw [Solid.regular, misboxed_points, ← Solid.regular, Anchor.volume_unitBlock, hv, rat_val (by norm_num)]
   simp
 
 /-! ### A recipe that is not bounded -/
