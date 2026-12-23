@@ -5,6 +5,9 @@ Lean's kernel computes `+`, `*`, `gcd` and comparisons of natural numbers at onc
 and rationals down to them, instance by instance, which costs it far more than the numbers do. In this file we define the same operations
 on integers and rationals with as little as possible to unfold, and prove that each is equal to Lean's own.
 
+They take an integer apart by its sign, which copies a large one in compiled code. So compiled code runs Lean's own operations in their
+place, by those proofs (`@[csimp]`).
+
 ## Main definitions
 
 * `LeanKernel.Quick.intLe`, `LeanKernel.Quick.ratLe`: comparisons, which `open scoped LeanKernel.Quick` makes those that `if` and
@@ -32,8 +35,8 @@ theorem intLe_iff (a b : Int) : intLe a b = true ↔ a ≤ b := by
 
 /-- The four cases of `ratLe`, by the signs of the numerators. -/
 theorem ratLe_cases (m n c d : Nat) (hc : 0 < c) (hd : 0 < d) :
-   ((m:Int) * d ≤ (n:Int) * c ↔ Nat.mul m d ≤ Nat.mul n c) ∧ ¬ ((m:Int) * d ≤ -((n:Int)+1) * c) ∧ (-((m:Int)+1) * d ≤ (n:Int) * c) ∧
-   (-((m:Int)+1) * d ≤ -((n:Int)+1) * c ↔ Nat.mul (Nat.succ n) c ≤ Nat.mul (Nat.succ m) d) := by
+    ((m:Int) * d ≤ (n:Int) * c ↔ Nat.mul m d ≤ Nat.mul n c) ∧ ¬ ((m:Int) * d ≤ -((n:Int)+1) * c) ∧
+    (-((m:Int)+1) * d ≤ (n:Int) * c) ∧ (-((m:Int)+1) * d ≤ -((n:Int)+1) * c ↔ Nat.mul (Nat.succ n) c ≤ Nat.mul (Nat.succ m) d) := by
   have e1 : ((Nat.mul m d : Nat) : Int) = (m:Int) * d := Int.natCast_mul m d
   have e2 : ((Nat.mul n c : Nat) : Int) = (n:Int) * c := Int.natCast_mul n c
   have e3 : ((Nat.mul (Nat.succ n) c : Nat) : Int) = ((n:Int)+1) * c := by
@@ -66,6 +69,18 @@ theorem ratLe_iff (a b : Rat) : ratLe a b = true ↔ a ≤ b := by
   | ⟨.negSucc m, c, hc, _⟩, ⟨.negSucc n, d, hd, _⟩ =>
     have h := (ratLe_cases m n c d (Nat.pos_of_ne_zero hc) (Nat.pos_of_ne_zero hd)).2.2.2
     simp only [ratLe, Int.negSucc_eq]; exact Nat.ble_eq.to_iff.trans h.symm
+
+/-- The comparison of integers that compiled code runs for `intLe`. -/
+def intLeBig (a b : Int) : Bool := @decide (a ≤ b) (Int.decLe a b)
+
+@[csimp] theorem intLe_eq_big : @intLe = @intLeBig := by
+  funext a b; rw [Bool.eq_iff_iff, intLe_iff]; exact decide_eq_true_iff.symm
+
+/-- The comparison of rationals that compiled code runs for `ratLe`. -/
+def ratLeBig (a b : Rat) : Bool := @decide (a ≤ b) (Rat.instDecidableLe a b)
+
+@[csimp] theorem ratLe_eq_big : @ratLe = @ratLeBig := by
+  funext a b; rw [Bool.eq_iff_iff, ratLe_iff]; exact decide_eq_true_iff.symm
 
 scoped instance (priority := high) intDecLe (a b : Int) : Decidable (a ≤ b) :=
   match h : intLe a b with
@@ -114,6 +129,8 @@ def idiv : Int → Nat → Int
   | .negSucc m, d => .negOfNat (Nat.div (Nat.succ m) d)
 
 theorem nabs_eq (a : Int) : nabs a = a.natAbs := by cases a <;> rfl
+
+@[csimp] theorem nabs_eq_natAbs : @nabs = @Int.natAbs := funext nabs_eq
 
 theorem imul_eq (a b : Int) : imul a b = a * b := by cases a <;> cases b <;> rfl
 
@@ -211,5 +228,9 @@ theorem radd_eq (a b : Rat) : radd a b = a + b := by
   · obtain ⟨h, k⟩ := one_one h
     show Rat.ofInt _ = _
     rw [iadd_eq, Rat.add_def, whole_eq _ Nat.one_ne_zero]; simp only [h, k, Int.natCast_one, Int.mul_one]
+
+@[csimp] theorem rmul_eq_mul : @rmul = @Rat.mul := funext fun a => funext fun b => rmul_eq a b
+
+@[csimp] theorem radd_eq_add : @radd = @Rat.add := funext fun a => funext fun b => radd_eq a b
 
 end LeanKernel.Quick

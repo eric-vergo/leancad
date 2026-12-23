@@ -31,6 +31,8 @@ nested radical, square root, sign, field tower, exact arithmetic
 
 namespace LeanKernel.Surd
 
+open scoped Quick
+
 /-! ### The ordering -/
 
 theorem flatOrder_eq : ∀ {x y : List (ℕ × ℚ)}, flatOrder x y = .eq → x = y

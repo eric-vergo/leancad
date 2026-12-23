@@ -26,6 +26,8 @@ sum of square roots, sign, reciprocal, exact arithmetic, field extension
 
 namespace LeanKernel.Flat
 
+open scoped Quick
+
 /-! ### Integer square roots -/
 
 theorem isqrt_spec (n : ℕ) : isqrt n * isqrt n ≤ n ∧ n < (isqrt n + 1) * (isqrt n + 1) :=

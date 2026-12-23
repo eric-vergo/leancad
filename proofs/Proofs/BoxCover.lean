@@ -683,6 +683,8 @@ theorem mul (hF : FineOn b F f) (hG : FineOn b G g) : FineOn b (fun v => F v * G
         (q' = (G c.ivs).lo ∨ q' = (G c.ivs).hi) → p * q ≤ δ + p' * q' := fun a b c d => by
       have := t (b.elim (· ▸ p1) (· ▸ p2)) (c.elim (· ▸ q1) (· ▸ q2)) (d1 a b) (d2 c d)
       linarith
+    change (F c.ivs * G c.ivs).hi - (F c.ivs * G c.ivs).lo ≤ δ
+    rw [Iv.mul_eq]
     change max (max _ _) (max _ _) - min (min _ _) (min _ _) ≤ δ
     rw [sub_le_iff_le_add, ← min_add_add_left, ← min_add_add_left, ← min_add_add_left]
     simp only [max_le_iff, le_min_iff]
