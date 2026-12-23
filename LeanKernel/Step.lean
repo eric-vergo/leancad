@@ -525,12 +525,12 @@ def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
     return (← put ("SURFACE_OF_LINEAR_EXTRUSION(''," ++ ref g ++ "," ++ ref d ++ ")"), false)
   | .horn c u w m => do
     -- It is made of lines from its apex to an ellipse, which uses the nine control points of a circle. This is the ellipse it is
-    -- given by, or one as far beyond it as the face's edges go, or on the other side of the apex if the face is there.
+    -- given by, or one a little further out than the face's edges go, or on the other side of the apex if the face is there.
     let n := P3.float (u.cross w)
     let ks := passed.map fun p => ((⟨p.x, p.y, p.z⟩ : F3) - P3.float c).dot n / (P3.float m).dot n
     let far := ks.foldl (fun x y => if y.abs > x.abs then y else x) 0
     if ks.any fun k => k * far < -Tol.side * far * far then refuse .unsupported "a face on both sides of an oblique cone's apex" [.surf (.horn c u w m)]
-    let k := if 0 ≤ far && far ≤ 1 then 1 else Surd.ofRat (floatRat (far * 1.0625))
+    let k := if 0 ≤ far && far * 1.0625 ≤ 1 then 1 else Surd.ofRat (floatRat (far * 1.0625))
     let (u, w, m) := (u.smul k, w.smul k, m.smul k)
     let h := root 2 * Surd.ofRat (1 / 2)
     let round : List (Surd × Surd × Surd) := [(1, 0, 1), (1, 1, h), (0, 1, 1), (-1, 1, h), (-1, 0, 1), (-1, -1, h), (0, -1, 1), (1, -1, h), (1, 0, 1)]
@@ -1699,25 +1699,28 @@ private def entities (name : String) (body : W (List Nat)) : Res (String × Rere
 /-- `checked name body` is what `body` writes, as a complete STEP file, and what its check against the solids gave
 (`Reread.check`). The text is read back for it, and refused if it is not one of these solids. What the check does not show is
 in the file's description, after "not checked". A body that says of none of its faces what they stand for is not checked.
-`alter` changes the text before it is read, which is for tests of the check. -/
-def checked (name : String) (body : W (List Nat)) (alter : String → String := id) : Res (String × Reread.Verdict) := do
+`alter` changes the entities before they are read, and `alterHead` the lines before them, which is for tests of the check. -/
+def checked (name : String) (body : W (List Nat)) (alter alterHead : String → String := id) : Res (String × Reread.Verdict) := do
   let name := quoted name
   let (data, book) ← entities name body
   let data := alter data
   let v ← if book.faces.isEmpty then pure { places := Reread.accuracy 0, left := ["surfaces fitted by splines"] } else Reread.check first data book
   let within := "1.E" ++ toString (-v.places)
   let about := if v.left.isEmpty then s!"checked against its solid within {within}" else "not checked: " ++ String.intercalate ", " v.left
-  return (head name about within ++ data ++ "ENDSEC;\nEND-ISO-10303-21;\n", v)
+  let text := alterHead (head name about within) ++ data ++ "ENDSEC;\nEND-ISO-10303-21;\n"
+  unless Reread.wrapped text data name about v.places do
+    refuse .contradicted "the file written is not read back: a line before its first entity"
+  return (text, v)
 
 /-- `wrap name body` wraps what `body` writes in a complete STEP file. -/
 def wrap (name : String) (body : W (List Nat)) : Res String := do return (← checked name body).1
 
-/-- Bodies in one file, where no two share an edge or a vertex, and what the check of the file gave. `alter` is as for
-`checked`. -/
-def fileChecked (name : String) (l : List Brep) (alter : String → String := id) : Res (String × Reread.Verdict) := Res.during "step" do
+/-- Bodies in one file, where no two share an edge or a vertex, and what the check of the file gave. `alter` and `alterHead` are
+as for `checked`. -/
+def fileChecked (name : String) (l : List Brep) (alter alterHead : String → String := id) : Res (String × Reread.Verdict) := Res.during "step" do
   if l.any (!·.closed) then refuse .unclosed "an edge without a face on each side"
   if l.all fun b => b.edges.isEmpty && b.whole.isEmpty then throw "nothing is left of it"
-  checked name (alter := alter) do return (← l.mapM fun b => do modify ({ · with points := [] }); body b).flatten
+  checked name (alter := alter) (alterHead := alterHead) do return (← l.mapM fun b => do modify ({ · with points := [] }); body b).flatten
 
 /-- Bodies in one file, where no two share an edge or a vertex. -/
 def file (name : String) (l : List Brep) : Res String := do return (← fileChecked name l).1

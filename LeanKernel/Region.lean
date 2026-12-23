@@ -248,7 +248,7 @@ private def Stretch.passes (k : Unrolled) : Nat → Stretch → Iv → Iv → Op
 
 /-- How often the loop `l` goes round to the left about a point of the box `(x, y)` of the chart, in all of its periods. For a loop that
 goes round the strip, it is how often it passes above. -/
-private def about (k : Unrolled) (l : Loop) (x y : Iv) : Option Int :=
+private def about (k : Unrolled) (l : Loop) (x y : Iv) (depth : Nat := 48) : Option Int :=
   let turns := k.turns
   let moves : Bool → Iv → Iv → List Int := fun t a x => if !t then [0] else
     let lo := ((x.lo - a.hi) / 4).ceil; let hi := ((x.hi - a.lo) / 4).floor
@@ -257,7 +257,7 @@ private def about (k : Unrolled) (l : Loop) (x y : Iv) : Option Int :=
     (moves turns.1 l.x x).foldlM (init := acc) fun acc i =>
       let (x, y) := (moved x (-i), moved y (-j))
       if y.lo > l.y.hi then some acc else
-      l.all.foldlM (init := acc) fun acc s => (Stretch.passes k 48 s x y).map (acc + ·)
+      l.all.foldlM (init := acc) fun acc s => (Stretch.passes k depth s x y).map (acc + ·)
 
 /-- A stretch in `2ⁿ` parts, so that the straight lines between their ends keep close to it. -/
 private def Stretch.parts (k : Unrolled) : Nat → Stretch → List Stretch
@@ -299,13 +299,28 @@ def side (k : Unrolled) (l : Loop) : Option Side :=
   | _ => none
 
 /-- Whether the points of the box `(x, y)` are to the left of a loop. -/
-def Side.left (k : Unrolled) (s : Side) (x y : Iv) : Option Bool := do
-  let n ← about k s.loop x y
+def Side.left (k : Unrolled) (s : Side) (x y : Iv) (depth : Nat := 48) : Option Bool := do
+  let n ← about k s.loop x y depth
   if n = s.inside then some true else if n = s.outside then some false else none
 
 /-- Whether the end of the strip is to the left of a loop, above for `high` and below otherwise. -/
 def Side.reaches (s : Side) (high : Bool) : Bool :=
   (if high || s.loop.round.1 = 0 then 0 else -s.loop.round.1) = s.inside
+
+private def Side.keepsPart (k : Unrolled) (s : Side) : Nat → Stretch → Bool
+  -- A thousandth of a piece of `s` is as short as need be before `t` is halved, unless the two all but touch.
+  | n, t => match s.left k t.x t.y 10 with
+    | some b => b
+    | none => match n, t.piece with
+      | n + 1, some p => ((do
+        let (a, b) := p.halves
+        let a ← stretch k a (some t.start)
+        let b ← stretch k b (some a.stop)
+        return keepsPart k s n a && keepsPart k s n b) : Option Bool).getD false
+      | _, _ => false
+
+/-- Whether all of the loop `t` is to the left of the loop `s`. Its stretches are halved until each is told. -/
+def Side.keeps (k : Unrolled) (s : Side) (t : Loop) : Bool := t.all.all (keepsPart k s 24)
 
 /-- Whether the loop `t` is to the left of the loop `s`, by the first of its points that tells. -/
 def Side.holds (k : Unrolled) (s : Side) (t : Loop) : Option Bool :=

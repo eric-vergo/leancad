@@ -792,7 +792,7 @@ enclosures) before tracing was also tried: it removes 28 of 129 calls, but slows
 
 Only traced curves still use floating point on the measured path (`sideNear`, `outward`, `ownSheet`, `usesNear`); the
 other floats there write STEP (`Coedge.trail`, `crossedSweep`). The tested path, by imports, is checked in CI by
-`.github/floats.py`, which fails if the floats on it grow. It has 33 modules, of which only `Trace`, `Step`, `Fit`,
+`.github/floats.py`, which fails if the floats on it grow. It has 34 modules, of which only `Trace`, `Step`, `Fit`,
 `Brep`, `Curve`, `Tol` and `Measure` mention floats. `Net` and the sweeps, lofts, moulds and rolls of freeform surfaces
 are not on it: every case's recipe consists of surfaces only (`Solid.prim`), and the bench imports none of them.
 
@@ -1007,17 +1007,20 @@ The kernel refuses:
   `unclosed`, about its planes. A flat part, such as a square, is turned as a solid part is: it sweeps a solid.
 * A report whose volume lies outside the bounds computed from its recipe, or whose volume or area is below zero, as
   `contradicted`, where the report is asked for with `checkedReport`. `report` does not compare.
-* A STEP file that, read back, is not one of its solid, as `contradicted`. `Step.file` reads each file it writes and compares
-  every edge and face with the solid's, each whole and not at sample points, to the accuracy that the file states
-  (`Reread.check`). The file's description says to what accuracy it was checked, or "not checked" with what was not
-  decided: so it is for surfaces fitted by splines, rounded plates, the round and the slope along an ellipse, and edges that
-  run to where a surface comes to a point on its axis. It compares which holes belong to one face and which hollows to one body
-  too, and leaves that open for several loops on a torus that reaches its axis or on a surface turned from a conic that does
-  (`Unrolled.of`). The check does a limited amount of work (`Reread.patience`), and what is not decided by then is "not
-  checked". Of the check, one step is proved (`Patch.exists_zero_of_holds`): a Bézier piece that `Patch.holds` accepts has,
-  within the accuracy of each of its points, a zero of the surface's polynomial, where the gradient of that polynomial shows
-  it. The reading of the text, the halving of pieces, the comparison with the edges and the case where a surface comes to a
-  point are tested, not proved.
+* A STEP file that, read back, is not one of its solid, as `contradicted`. `Step.file` reads each file it writes and
+  compares every edge and face with the solid's, to the accuracy that the file states (`Reread.check`): a curve or a
+  surface from end to end of what is written of it and not at sample points, that each edge runs along its curve once,
+  that a surface which ends somewhere covers its face once (`LeanKernel.Extent`), and that a seam is where the surface
+  is cut open. The lines before the entities, with the units and the accuracy, are compared as text (`Reread.wrapped`).
+  The file's description says to what accuracy it was checked, or "not checked" with what was not decided: so it is
+  for surfaces fitted by splines, rounded plates, the round and the slope along an ellipse, and edges that run to
+  where a surface comes to a point on its axis. It compares which holes belong to one face and which hollows to one
+  body too, and leaves that open for several loops on a torus that reaches its axis or on a surface turned from a
+  conic that does (`Unrolled.of`). The check does a limited amount of work (`Reread.patience`), and what is not
+  decided by then is "not checked". Of the check, one step is proved (`Patch.exists_zero_of_holds`): a Bézier piece
+  that `Patch.holds` accepts has, within the accuracy of each of its points, a zero of the surface's polynomial, where
+  the gradient of that polynomial shows it. The reading of the text, the halving of pieces, the comparison with the
+  edges and the case where a surface comes to a point are tested, not proved.
 * No bounds on the volume (`volumeBetween`) of a recipe with a part that is refused, or whose surface is not proper or
   has a number that is not well formed (`Solid.no`), and no picture (`picture`) of it, with the same reason; and no
   picture of a recipe without end.

@@ -4277,6 +4277,8 @@ def fileChanges : List (String × String × (String → String)) :=
       if (l.splitOn ".T.").length > 1 then l.replace ".T." ".F." else l.replace ".F." ".T."),
    ("a blank before a name", "prism", lineChanged "ADVANCED_FACE" 0 fun l => l.replace "=" "= "),
    ("a name that is no entity's", "ring-cut-aslant", lineChanged "TOROIDAL_SURFACE" 0 fun l => l.replace "TOROIDAL_SURFACE" "TOROIDAL"),
+   ("a file in metres", "prism", fun t => t.replace "SI_UNIT(.MILLI.," "SI_UNIT($,"),
+   ("a file with a better accuracy than it has", "prism", fun t => t.replace "MEASURE(1.E-7)" "MEASURE(1.E-8)"),
    ("no text", "prism", fun _ => "")]
 
 /-- What is wrong with how the files of `fileChanges` are refused, and with what a right file says of its check: a file whose check
@@ -4288,7 +4290,7 @@ def fileChangeFaults : List String :=
     | .error e => [s!"{name}: refused: {e.why}"]
   fileChanges.flatMap (fun (why, name, change) => match brep name with
     | .error e => [s!"{why}: {e.why}"]
-    | .ok b => match Step.fileChecked name [b] change with
+    | .ok b => match Step.fileChecked name [b] change change with
       | .ok _ => [s!"{why}: the file is written"]
       | .error e => if e.kind == .contradicted && e.operation == some "step" then [] else [s!"{why}: {e.why}"]) ++
   says "crossed-bars" "checked against its solid within 1.E-7'" (brep "crossed-bars") ++
@@ -4301,54 +4303,63 @@ def entityRefs (l : String) : List String := ((l.splitOn "#").drop 2).map fun r 
 def entityLines (kind : String) (few : Nat) (t : String) : List String :=
   (t.splitOn "\n").filter fun l => (l.splitOn ("=" ++ kind ++ "(")).length > 1 && (entityRefs l).length ≥ few
 
-/-- A line with one reference in place of another. -/
-def otherRef (l old new : String) : String := (l.replace (old ++ ",") (new ++ ",")).replace (old ++ ")") (new ++ ")")
+/-- The line of the entity that the line `l` refers to at the place `i`. -/
+def entityAt (t l : String) (i : Nat) : String :=
+  ((entityRefs l)[i]?.bind fun r => (t.splitOn "\n").find? (·.startsWith (r ++ "="))).getD ""
 
-/-- The first two faces that have several loops and lie on surfaces written alike trade the loops at `i` in the one and `k` in the
-other. -/
+/-- What a line says of its entity, after its number. -/
+def entityBody (l : String) : String := "=".intercalate ((l.splitOn "=").drop 1)
+
+/-- The entities of these pairs of lines each become the other one, with the number that it had. -/
+def bodiesTraded (l : List (String × String)) (t : String) : String :=
+  let l := l ++ l.map fun (a, b) => (b, a)
+  "\n".intercalate <| (t.splitOn "\n").map fun a => match l.find? (·.1 == a) with
+    | some (_, b) => (a.splitOn "=").headD "" ++ "=" ++ entityBody b
+    | none => a
+
+/-- The first two faces that have several loops and lie on surfaces written alike trade the edges of the loops at `i` in the one and
+`k` in the other, of which there are as many. -/
 def loopsTraded (i k : Nat) (t : String) : String :=
-  let on := fun (l : String) => ((t.splitOn "\n").find? (·.startsWith ((entityRefs l).getLast?.getD "" ++ "="))).map fun s => (s.splitOn "=").drop 1
+  let surface := fun (l : String) => entityBody (entityAt t l ((entityRefs l).length - 1))
   let faces := entityLines "ADVANCED_FACE" 3 t
-  let pair : Option (String × String) := faces.findSome? fun l => (faces.find? fun m => m != l && on m == on l).map (l, ·)
-  match pair with
+  match faces.findSome? fun l => (faces.find? fun m => m != l && surface m == surface l).map (l, ·) with
   | none => t
   | some (l, m) =>
-    let (a, b) := ((entityRefs l)[i]?.getD "", (entityRefs m)[k]?.getD "")
-    (t.replace l (otherRef l a b)).replace m (otherRef m b a)
+    let edges := fun (l : String) (i : Nat) => let loop := entityAt t (entityAt t l i) 0; (List.range (entityRefs loop).length).map (entityAt t loop)
+    bodiesTraded ((edges l i).zip (edges m k)) t
 
 /-- The first two bodies with a hollow trade their hollows. -/
 def hollowsTraded (t : String) : String :=
   match entityLines "BREP_WITH_VOIDS" 2 t with
-  | l :: m :: _ =>
-    let (a, b) := ((entityRefs l)[1]?.getD "", (entityRefs m)[1]?.getD "")
-    (t.replace l (otherRef l a b)).replace m (otherRef m b a)
+  | l :: m :: _ => bodiesTraded [(entityAt t (entityAt t l 1) 0, entityAt t (entityAt t m 1) 0)] t
   | _ => t
 
 /-- The first body with a hollow has it for its outside, and its outside for the hollow. -/
 def hollowOutside (t : String) : String :=
-  match entityLines "BREP_WITH_VOIDS" 2 t, entityLines "ORIENTED_CLOSED_SHELL" 1 t with
-  | l :: _, h :: _ =>
-    let (a, b) := ((entityRefs l).headD "", (entityRefs h).headD "")
-    (t.replace l (otherRef l a b)).replace h (otherRef h b a)
-  | _, _ => t
+  match entityLines "BREP_WITH_VOIDS" 2 t with
+  | l :: _ => bodiesTraded [(entityAt t l 0, entityAt t (entityAt t l 1) 0)] t
+  | _ => t
 
 /-- Changes to what belongs together in the STEP file of a solid, with each edge and surface left as it is: which loops are of one
-face, and which shells of one body. `Step.fileChecked` writes the file of the solid as checked, and refuses the changed one. -/
-def nestChanges : List (String × Solid × (String → String)) :=
-  let plate := fun (x : Int) => b x 0 0 (x + 4) 4 1 \ cylinder (at_ (x + 2) 2 (-1)) (at_ (x + 2) 2 2) 1
+face, and which shells of one body. `Step.fileChecked` writes the file of the solid as checked, and refuses the changed one for the
+reason that comes with it. -/
+def nestChanges : List (String × Solid × (String → String) × String) :=
+  let square := fun (x : Int) => b (x + 1) 1 (-2) (x + 3) 3 3
+  let round := fun (x : Int) => cylinder (at_ (x + 2) 2 1) (at_ (x + 2) 2 3) 1
+  let towers := fun (hole : Int → Solid) => (b 0 0 (-1) 12 4 0 ∪ b 0 0 0 4 4 2 ∪ b 8 0 0 12 4 2) \ (hole 0 ∪ hole 8)
   let box := fun (x : Int) => b x 0 0 (x + 4) 4 4 \ b (x + 1) 1 1 (x + 2) 2 2
   let shaft := cylinder (vec 0 0 0) (vec 0 0 9) 3 \ (cylinder (vec 0 0 4) (vec 0 0 5) 4 \ cylinder (vec 0 0 3) (vec 0 0 6) 2)
   let belts := ring (vec 0 0 0) (vec 0 0 1) 6 2 ∩ b (-9) (-9) (-1) 9 9 1
-  [("a hole in the face of another plate", plate 0 ∪ plate 9, loopsTraded 1 1),
-   ("two outlines as one face, and two holes as another", plate 0 ∪ plate 9, loopsTraded 1 0),
-   ("one end of a part of a shaft for that of another part", shaft, loopsTraded 1 1),
-   ("one rim of a ring's inside for that of its outside", belts, loopsTraded 1 1),
-   ("a hollow in another box", box 0 ∪ box 9, hollowsTraded),
-   ("a hollow for its body, and the body for the hollow", box 0, hollowOutside)]
+  [("a hole in the face of another tower", towers round, loopsTraded 1 1, "a plane with a hole of another"),
+   ("two outlines as one face, and two holes as another", towers square, loopsTraded 1 0, "a plane with a hole of another"),
+   ("one end of a part of a shaft for that of another part", shaft, loopsTraded 1 0, "a cylinder with a hole of another"),
+   ("one rim of a ring's inside for that of its outside", belts, loopsTraded 1 0, "a torus with a hole of another"),
+   ("a hollow in another box", box 0 ∪ box 9, hollowsTraded, "a hollow outside its body"),
+   ("a hollow for its body, and the body for the hollow", box 0, hollowOutside, "a hollow outside its body")]
 
 /-- What is wrong with how the files of `nestChanges` are written and refused. -/
 def nestFaults : List String :=
-  nestChanges.flatMap fun (why, s, change) => match Brep.make s with
+  nestChanges.flatMap fun (why, s, change, reason) => match Brep.make s with
     | .error e => [s!"{why}: {e.why}"]
     | .ok b =>
       (match Step.fileChecked "nest" [b] with
@@ -4356,6 +4367,91 @@ def nestFaults : List String :=
         | .error e => [s!"{why}: the right file is refused: {e.why}"]) ++
       match Step.fileChecked "nest" [b] change with
       | .ok (_, v) => [s!"{why}: the file is written, {v.left}"]
+      | .error e => if e.kind == .contradicted && (e.why.splitOn reason).length > 1 then [] else [s!"{why}: {e.why}"]
+
+/-- A number to 20 decimals, as it stands in a STEP file. -/
+def decimal (x : Rat) : String :=
+  let n := (x.abs * (10 ^ 20 : Nat)).floor.toNat
+  let digits := toString (n % 10 ^ 20)
+  (if x < 0 then "-" else "") ++ toString (n / 10 ^ 20) ++ "." ++ "".pushn '0' (20 - digits.length) ++ digits
+
+/-- The points of the entities that the line `l` refers to, and the file with others in their places. -/
+def polesOf (t l : String) : List (V3 Rat) :=
+  match Reread.Text.read Step.first t with
+  | .ok read => (entityRefs l).filterMap fun r => read.point (r.drop 1).toNat!
+  | .error _ => []
+def withPoles (t l : String) (new : List (V3 Rat)) : String :=
+  ((entityRefs l).zip new).foldl (init := t) fun t (r, p) => "\n".intercalate <| (t.splitOn "\n").map fun a =>
+    if a.startsWith (r ++ "=") then s!"{r}=CARTESIAN_POINT('',({decimal p.x},{decimal p.y},{decimal p.z}));" else a
+
+/-- The point at `t` on the way from `p` to `q`. -/
+def onWay (p q : V3 Rat) (t : Rat) : V3 Rat := ⟨p.x + t * (q.x - p.x), p.y + t * (q.y - p.y), p.z + t * (q.z - p.z)⟩
+
+/-- Changes to the STEP file of a solid that leave each curve and surface where it is, but not as much of it as there should be. A
+file changed so may not be said to be checked. -/
+def shortChanges : List (String × Res Solid × (String → String)) :=
+  let of := fun (name : String) => (fileSolids.find? (·.name == name)).elim (throw "no such solid") (·.solid)
+  let on := fun (kind : String) (few : Nat) (f : String → String → String) (t : String) => (entityLines kind few t).head?.elim t (f t)
+  [("a parabola that a wall is drawn from, but for its ends", of "trough", on "SURFACE_OF_LINEAR_EXTRUSION" 2 fun t l =>
+      let l := entityAt t l 0
+      match polesOf t l with
+      | [p, q, r] =>
+        let on := fun (x y : Rat) => onWay (onWay p q x) (onWay q r x) y
+        withPoles t l [on (3 / 10) (3 / 10), on (3 / 10) (7 / 10), on (7 / 10) (7 / 10)]
+      | _ => t),
+   ("half of a hyperbola that a sheet is turned from", of "sheet", on "SURFACE_OF_REVOLUTION" 2 fun t l =>
+      let l := entityAt t l 0
+      let weight := ((l.splitOn "RATIONAL_B_SPLINE_CURVE((1.,")[1]?.getD "").splitOn "," |>.headD ""
+      match polesOf t l, Reread.Text.read 1 s!"#1=DIRECTION('',({weight},0.,0.));" with
+      | [p, q, r], .ok read => match read.get 1 with
+        | some [(_, [_, .list (.real w :: _)])] =>
+          let middle := onWay (onWay p q (w / (1 + w))) (onWay q r (1 / (1 + w))) (1 / 2)
+          (withPoles t l [p, onWay p q (w / (1 + w)), middle]).replace s!"(1.,{weight},1.)" s!"(1.,{decimal ((1 + w) / 2)},{decimal ((1 + w) / 2)})"
+        | _ => t
+      | _, _ => t),
+   ("the half of an oblique cone next to its apex", of "funnel", on "(BOUNDED_SURFACE()B_SPLINE_SURFACE" 2 fun t l =>
+      match polesOf t l with
+      | p :: l' => withPoles t l (p :: l'.map fun q => onWay p q (1 / 2))
+      | _ => t),
+   ("the middle of a saddle", of "saddle", on "B_SPLINE_SURFACE_WITH_KNOTS" 4 fun t l =>
+      match polesOf t l with
+      | [p, q, r, s] => let on := fun (x y : Rat) => onWay (onWay p q y) (onWay r s y) x
+        withPoles t l [on (2 / 5) (2 / 5), on (2 / 5) (3 / 5), on (3 / 5) (2 / 5), on (3 / 5) (3 / 5)]
+      | _ => t),
+   ("a spheroid half round and back", of "spheroid", on "(BOUNDED_SURFACE()B_SPLINE_SURFACE" 2 fun t l =>
+      let rows := (((l.splitOn "((")[1]?.getD "").splitOn ")),").headD ""
+      let new := match rows.splitOn "),(" with
+        | [a, b, c, d, e, _, _, _, _] => "),(".intercalate [a, b, c, d, e, d, c, b, a]
+        | _ => rows
+      t.replace l (l.replace rows new)),
+   ("a spheroid with a seam from a pole to itself", of "spheroid", on "EDGE_CURVE" 3 fun t l =>
+      t.replace l (l.replace ((entityRefs l)[1]?.getD "" ++ ",") ((entityRefs l).headD "" ++ ","))),
+   ("a ring with one seam in the place of both", .ok (ring (vec 0 0 0) (vec 0 0 1) 3 1), fun t =>
+      match entityLines "EDGE_CURVE" 3 t with
+      | [k, l] => t.replace l (l.replace ((entityRefs l)[2]?.getD "") ((entityRefs k)[2]?.getD ""))
+      | _ => t),
+   ("an edge that goes round its closed curve once more", ((fileCurves.find? (·.2.1 == "ring-cut-aslant")).elim (throw "no such solid") (·.2.2)), fun t =>
+      match entityLines "B_SPLINE_CURVE_WITH_KNOTS" 9 t with
+      | k :: l :: _ =>
+        let (a, b) := (entityRefs k, entityRefs l)
+        let degree := (((l.splitOn "'',")[1]?.getD "").splitOn ",").headD "" |>.toNat!
+        let all := b ++ a.drop 1 ++ b.drop 1
+        let pieces := (all.length - 1) / degree
+        let times := (List.range (pieces + 1)).map fun i => toString (if i = 0 || i = pieces then degree + 1 else degree)
+        let knots := (List.range (pieces + 1)).map fun i => s!"{i}."
+        t.replace l s!"{(l.splitOn "=").headD ""}=B_SPLINE_CURVE_WITH_KNOTS('',{degree},({",".intercalate all}),.UNSPECIFIED.,.F.,.F.,({",".intercalate times}),({",".intercalate knots}),.UNSPECIFIED.);"
+      | _ => t)]
+
+/-- What is wrong with how the files of `shortChanges` are checked. -/
+def shortFaults : List String :=
+  shortChanges.flatMap fun (why, s, change) => match s.bind Brep.make with
+    | .error e => [s!"{why}: {e.why}"]
+    | .ok b =>
+      (match Step.fileChecked "short" [b] with
+        | .ok (_, v) => if v.left.isEmpty then [] else [s!"{why}: the right file is not checked: {v.left}"]
+        | .error e => [s!"{why}: the right file is refused: {e.why}"]) ++
+      match Step.fileChecked "short" [b] change with
+      | .ok (_, v) => if v.left.isEmpty then [s!"{why}: the file is said to be checked"] else []
       | .error e => if e.kind == .contradicted then [] else [s!"{why}: {e.why}"]
 
 /-- Balls cut by circles that touch each other, where a loop has a cusp: it turns by half a turn, to the left at a sharp point of
@@ -5206,10 +5302,10 @@ def main (args : List String) : IO UInt32 := do
       say s!"FAILED {name}: written, and listed as refused"
   IO.FS.writeFile s!"{dir}/expected.tsv" (String.join (table.reverse.map (· ++ "\n")))
   say s!"{table.length} STEP files over {fileSolids.length} solids, {fileCuts.length} cuts of each, {fileMirrors.length} in a mirror, {fileHoles.length} with holes in a parabolic wall, and {fileCurves.length} solids for the kinds of curve; {filesRefused.length} refused{← took}"
-  for why in fileChangeFaults ++ nestFaults do
+  for why in fileChangeFaults ++ nestFaults ++ shortFaults do
     failed := failed + 1
     say s!"FAILED {why}"
-  say s!"{fileChanges.length + nestChanges.length} STEP files changed into ones of other solids{← took}"
+  say s!"{fileChanges.length + nestChanges.length + shortChanges.length} STEP files changed into ones of other solids{← took}"
   for (name, s, want) in cavityExports do
     match s.step name with
     | .error e =>

@@ -1,5 +1,5 @@
 import LeanKernel.Measure
-import LeanKernel.Region
+import LeanKernel.Extent
 
 /-!
 # Checking a STEP file against its solid
@@ -9,17 +9,20 @@ reader shares nothing with the writer but the format. It takes every entity of t
 writer hands over a `Ledger`, which says which edge of the solid each `EDGE_CURVE` stands for, and which surface each
 `ADVANCED_FACE`.
 
-Every number is taken as written, and every distance is bounded by enclosures over whole pieces (`Patch.lies`), so what
-passes is shown and not sampled. For a file in which nothing is left open,
+Every number is taken as written, and every distance is bounded by enclosures over pieces of a curve or a surface from end to end
+(`Patch.lies`), not at sample points. For a file in which nothing is left open,
 
 * every edge is used by the faces that the solid's edge bounds, and in the same directions, every loop closes, and every
   shell uses each of its edges once each way;
-* every edge's curve, all along, is within the file's accuracy of the surfaces of the solid that it lies between, and goes
-  from its one vertex to its other without turning back by more than that, through the middle of the solid's edge;
+* every edge's curve, from its start to its end, is within the file's accuracy of the surfaces of the solid that it lies between,
+  and goes from its one vertex to its other once, without turning back by more than that, through the middle of the solid's edge;
 * every surface, as far as it is written or as the solid reaches, is within that accuracy of the solid's surface, and faces
   out of the solid. Of a surface that is turned from a curve across its axis, this is so for the sheet of the one side;
+* every surface that is written only so far reaches past the loops of its face, and covers it once (`LeanKernel.Extent`);
+* a seam, which is an edge of the file that the solid does not have, is where the surface as written is cut open;
 * the loops of each face are the whole boundary of one region of its surface, each shell is in one piece, and each hollow is in
-  the innermost body around it.
+  the innermost body around it;
+* the header, the units and the stated accuracy are the text that `Reread.wrapped` has for them.
 
 What contradicts this for certain is refused, as a file of another solid. What is neither shown nor contradicted is listed.
 
@@ -28,7 +31,8 @@ What contradicts this for certain is refused, as a file of another solid. What i
 * `Reread.Text`: the entities of a file.
 * `Reread.Track`, `Reread.Skin`: a curve and a surface as they are written.
 * `Reread.Ledger`: what each edge and face of a file stands for.
-* `Reread.check`: the check of a file.
+* `Reread.check`: the check of a file's entities.
+* `Reread.wrapped`: the check of the lines before and after them.
 
 ## Tags
 
@@ -36,7 +40,7 @@ STEP, ISO 10303-21, parser, verification, export
 -/
 
 namespace LeanKernel.Reread
-open LeanKernel
+open LeanKernel Extent
 
 /-! ### The text -/
 
@@ -343,7 +347,8 @@ def Text.curve (t : Text) (n : Nat) : Option Track := do
   | [("TRIMMED_CURVE", [.text _, .ref c, .list [.made "PARAMETER_VALUE" [.real 0]], .list [.made "PARAMETER_VALUE" [.real q]], .word "T", .word "PARAMETER"])] => do
     let [.ref f, .real r] ← t.of "CIRCLE" c | none
     let (o, x, y, _) ← t.frame f
-    guard (r > 0)
+    -- Less than once round, which the place where it ends does not tell.
+    guard (r > 0 && q < (Iv.pi * .ofRat 2).lo)
     return .round o (scale x r) (scale y r) (some (← turned q))
   | [("B_SPLINE_CURVE_WITH_KNOTS", [.text _, .int d, .list l, .word "UNSPECIFIED", .word "F", .word "F", .list m, .list k, .word "UNSPECIFIED"])] =>
     curveOf t d.toNat l none m k
@@ -359,7 +364,7 @@ inductive Skin where
   | drawn (g : Track) (v : V3 Iv)
   /-- A curve revolved about the line through `o` along `z`. -/
   | turned (g : Track) (o z : V3 Iv)
-  | net (l : List Patch)
+  | net (l : Extent.Net)
 
 private def netOf (t : Text) (du dv : Nat) (points : List Arg) (weights : Option (List Arg)) (mu mv ku kv : List Arg) : Option Skin := do
   let points ← (← lists points).mapM fun r => do (← refsOf r).mapM t.point
@@ -374,7 +379,8 @@ private def netOf (t : Text) (du dv : Nat) (points : List Arg) (weights : Option
     -- Each row of the piece falls into the same pieces along the other parameter.
     let cut ← piece.mapM fun r => do pieces dv r (← nats mv) (← reals kv)
     return (List.range ((cut.headD []).length)).map fun k => (⟨cut.map fun r => (r.getD k []).map pole⟩ : Patch)
-  return .net (← sound all.flatten)
+  let _ ← sound all.flatten
+  return .net all
 
 /-- The surface that is written as the entity `n`, and whether it is a plane. -/
 def Text.skin (t : Text) (n : Nat) : Option Skin := do
@@ -458,10 +464,6 @@ private def shown (told : Option Bool) (why : String) (left : String) : C Unit :
   | some false => differs why
   | none => leave left
 
-/-- At most this many pieces are looked at for `l`: some for each, and more for the few that lie at an apex, where they are halved
-down to the accuracy. It limits the time that a check takes, and what it cuts short is noted as not shown. -/
-private def steps {α : Type} (l : List α) : Nat := 256 + 16 * l.length
-
 /-- Takes the work `k` from what is left, or all of it and `false` where that is less. -/
 private def spend (k : Nat) : C Bool := do
   let work := (← get).work
@@ -513,13 +515,6 @@ private def Track.between (g : Track) (p q : V3 Rat) : Option (List Patch × Boo
 
 private def ends (l : List Patch) : V3 Iv × V3 Iv := ((l.headD default).first.place, (l.getLastD default).last.place)
 
-/-- The direction in which a piece sets out, or, `back`ward, the one from which it comes in, turned round. -/
-private def outset (p : Patch) (back : Bool := false) : V3 Iv :=
-  let p := p.net.map fun r => (r.headD default).place
-  let p := if back then p.reverse else p
-  let o := p.headD default
-  ((p.drop 1).find? fun q => (q - o).long.lo > 0).getD o - o
-
 /-- The axis about which a surface is round: a point of it and its direction, for the axis `(o, z)` that is asked about. -/
 private def axisOf (o z : V3 Iv) : Surf → Option (V3 Iv × V3 Iv)
   | .plane n _ => some (o, V3.of n)
@@ -549,7 +544,7 @@ private def normals (g : Skin) (far : Rat) : List (V3 Rat × V3 Iv) :=
   match g with
   | .drawn g v => along (g.patches far) fun _ d => d.cross v
   | .turned g o z => along (g.patches far) fun p d => (z.cross (p - o)).cross d
-  | .net l => l.filterMap fun p =>
+  | .net l => l.flatten.filterMap fun p =>
     -- We go to the middle along each parameter.
     let u := (Patch.cut (List.zipWith Pole.half) p.net).1
     let l := (u.map fun r => (Patch.cut Pole.half r).1.map Pole.place).reverse.map List.reverse
@@ -564,7 +559,7 @@ private def Skin.on (g : Skin) (s : Surf) (d far : Rat) : C (Option Bool) :=
   let lies := lies s part
   let reach := fun (l : List Patch) (o : V3 Iv) => l.foldl (fun m p => max m (p.box - o).long.hi) 0
   match g with
-  | .net l => lies l
+  | .net l => lies l.flatten
   | .drawn g v =>
     let l := g.patches far
     match tilt v s with
@@ -589,6 +584,22 @@ private def Skin.on (g : Skin) (s : Surf) (d far : Rat) : C (Option Bool) :=
             let other ← on (⟨⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩⟩ - far)
             pure (if other = some true then other else if one = some false && other = some false then some false else none)
       return both (both (within (sine (o - c)) part) (within (sine z * .ofRat (reach l o)) part)) curve
+
+/-- The kind of a surface with its article. -/
+private def named (s : Surf) : String := (if "aeiou".toList.contains (s.kind.toList.headD ' ') then "an " else "a ") ++ s.kind
+
+/-- Whether a curve ends before it is off everything, and does not close either. -/
+private def Track.ends : Track → Bool
+  | .round _ _ _ to => to.isSome
+  | .pieces _ => true
+  | _ => false
+
+/-- Whether a surface as written covers a face of `s` on the side `out` with these loops, as far as that is shown. -/
+private def Skin.covers (g : Skin) (s : Surf) (out : Bool) (loops : List (List Patch)) (d far : Rat) : Bool :=
+  match g with
+  | .net l => l.covers s out loops
+  | .drawn g v => (Sweep.along v).covers s (g.patches far) g.ends loops d far
+  | .turned g o z => (Sweep.about o z).covers s (g.patches far) g.ends loops d far
 
 /-- Whether the surface `s`, on the side `out`, has the normals `l`, of which the first that is told counts. -/
 private def facing (s : Surf) (out : Bool) (l : List (V3 Rat × V3 Iv)) : Option Bool :=
@@ -737,6 +748,46 @@ private def seamless (t : Text) (f : Read) : Option (List (List (Nat × Bool))) 
   | [] => return whole
   | (e, a, b) :: rest => return whole ++ (← chain (2 * left.length + 1) rest [e] a b)
 
+/-- Whether the seams of a face are where its surface as written is cut open, as far as that is shown: along the curve that is turned
+about the axis, or along the side of a net that is one with the other. An end of a seam that no other edge has is on the axis, and what
+is between a seam's ends is in the face. A face without other edges has one such seam from end to end of that curve, or, on a surface
+that closes both ways, another one round the axis, where the curve starts, and its loop turns to the left from each to the other. -/
+private def seamsFit (t : Text) (f : Read) (g : Skin) (s : Surf) (out : Bool) (seams : List Nat) (path : Nat × Bool → Option (List Patch))
+    (loops : List (List Patch)) (d far : Rat) : Bool := (do
+  let (o, z, w) ← match g with
+    | .turned c o z => some (Sweep.exact o, Sweep.exact z, c.patches far)
+    | .net l => do
+      let ((a, b), (c, e)) := l.sides
+      guard (Net.one a b && Net.point c && Net.point e)
+      let o := (c.headD default).first.place
+      pure (Sweep.exact o, Sweep.exact ((e.headD default).first.place - o), a)
+    | .drawn .. => none
+  let k := Sweep.turned o z
+  let e := Sweep.aside o z w
+  let place := fun (q : Pole) => k.at_ (.dot q)
+  let along := fun (l : List Patch) => Sweep.meridian o z e true d l && l.all fun p => (place p.halves.1.last).any fun q => k.meets q d (steps w) w
+  let start ← place (← w.head?).first
+  let around := fun (l : List Patch) => l.all fun p => (k.at_ p).any fun q =>
+    Sweep.within (q.1 - start.1) d && Sweep.within (q.2 - start.2) d
+  let closed := ((ends w).1 - (ends w).2).long.hi ≤ d
+  let all := f.loops.flatten
+  let others := all.filter fun (e, _) => !seams.contains e
+  let ofEdges ← (others.map (·.1)).mapM fun e => (edge t e).map fun (a, b, _) => [a, b]
+  let onAxis := fun (n : Nat) => (vertex t n).any fun p => (place (.of (.iv p))).any fun q => q.1.hi ≤ d
+  let drawn ← seams.mapM fun n => do return ((← edge t n), (← path (n, true)))
+  if !others.isEmpty then
+    let inside ← (Region.Side.of s out loops).within
+    return drawn.all fun ((a, b, _), l) => along l && [a, b].all (fun n => ofEdges.flatten.contains n || onAxis n) &&
+      ((l[l.length / 2]?).any fun p => inside p.halves.1.last.place == some true)
+  match drawn, f.loops with
+  | [((a, b, _), l)], [_] => return along l && onAxis a && onAxis b && (closed || ((← vertex t a) |> V3.iv |> (· - V3.iv (← vertex t b))).long.lo > d)
+  | [((a, b, _), l), ((a', b', _), l')], [[u, v, u', v']] =>
+    guard (closed && !onAxis a && a = b && a' = b' && u.1 = u'.1 && v.1 = v'.1 && (along l && around l' || around l && along l'))
+    let (x, y) := ((← path u).headD default, (← path v).headD default)
+    let n : V3 Iv := V3.of (s.grad (Sweep.exact x.first.place))
+    return (((outset x).cross (outset y)).dot n).signOf.any fun k => (k > 0) == out
+  | _, _ => none : Option Bool).getD false
+
 /-- Whether two faces are of one surface and on one side of it. -/
 private def together (a b : Surf × Bool) : Bool := a == b || match a, b with
   | (.plane n d, o), (.plane m e, q) => n.parallel m && (d * n.dot m - e * n.dot n).isZero && ((n.dot m).sign > 0) == (o == q)
@@ -773,7 +824,7 @@ private def nested (book : Ledger) (surfs : Std.HashMap Nat (Option (Surf × Boo
         let here := l.map fun (_, f) => f.partition on
         if here.any fun (a, b) => !a.isEmpty && !b.isEmpty then return false
         return ok && (← Region.grouped k e (← (here.filter fun (a, b) => !a.isEmpty || b.isEmpty).mapM fun (a, _) => a.mapM (Loop.of k)))
-      shown told s!"a {s.kind} with a hole of another" left
+      shown told s!"{named s} with a hole of another" left
     if (mine.map (·.length)).sum > 1 then
       let left := "which hollows are of one body"
       let sides := fun (l : List Read) => l.mapM fun f => do
@@ -799,6 +850,22 @@ private def nested (book : Ledger) (surfs : Std.HashMap Nat (Option (Surf × Boo
           let l := on outer.1
           let between := (l.zip (l.drop 1)).map fun (p, q) => (⟨(p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2⟩ : V3 Rat)
           shown (outer.2.bind (Region.outward · between)) "a hollow as a body" left
+
+/-- Whether `text` is the entities `data` between the lines that every file has: before them its header, the units, which are the
+millimetre, the radian and the steradian, and the accuracy, of `10 ^ -places` in the unit of length, and after them its end. The
+header has the name `name` and the description `about`. -/
+def wrapped (text data name about : String) (places : Int) : Bool :=
+  let before := ["ISO-10303-21;", "HEADER;", s!"FILE_DESCRIPTION(('{about}'),'2;1');", s!"FILE_NAME('{name}','',(''),(''),'leancad','leancad','');",
+    "FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));", "ENDSEC;", "DATA;",
+    "#1=APPLICATION_CONTEXT('core data for automotive mechanical design processes');",
+    "#2=APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,#1);",
+    "#3=PRODUCT_CONTEXT('',#1,'mechanical');", "#4=PRODUCT_DEFINITION_CONTEXT('part definition',#1,'design');",
+    "#5=(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.));", "#6=(NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.));",
+    "#7=(NAMED_UNIT(*) SI_UNIT($,.STERADIAN.) SOLID_ANGLE_UNIT());",
+    s!"#8=UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E{-places}),#5,'distance_accuracy_value','confusion accuracy');",
+    "#9=(GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#8)) " ++
+      "GLOBAL_UNIT_ASSIGNED_CONTEXT((#5,#6,#7)) REPRESENTATION_CONTEXT('','3D'));"]
+  text == String.join (before.map (· ++ "\n")) ++ data ++ "ENDSEC;\nEND-ISO-10303-21;\n"
 
 /-- `check first text book` compares the entities `text`, the first of which has the number `first`, with the solid that `book` says
 they stand for. -/
@@ -837,9 +904,8 @@ def check (first : Nat) (text : String) (book : Ledger) : Res Verdict := do
       let on := (known.map (·.1)).eraseDups
       let (x, y) := ends l
       shown (both (within (x - V3.iv p).long d) (within (y - V3.iv q).long d)) "a curve that misses its vertices" "whether a curve reaches its vertices"
-      if !l.all (Patch.forward d 8) || (l.zip (l.drop 1)).any fun (a, b) =>
-          a.wide > d && b.wide > d && ((outset a true).dot (outset b)).lo ≥ 0 then
-        leave "whether a curve turns back"
+      if !ahead d l then leave "whether a curve turns back"
+      if !once d l then leave "whether an edge runs along its curve once"
       if known.length < sides.length then leave "an edge of a rounded plate"
       for s in on do
         shown (← lies s d l) s!"an edge that is not on its {s.kind}" s!"whether an edge is on its {s.kind}"
@@ -863,18 +929,24 @@ def check (first : Nat) (text : String) (book : Ledger) : Res Verdict := do
       if closed then
         let way := e.curve.way ((e.ends.map (·.1)).getD (.turn 1 0))
         shown (((outset (l.headD default)).dot (V3.of way)).signOf.map (· > 0)) "an edge that runs the other way" "which way an edge runs"
-    for f in faces do
-      let some (s, out) := surfs.getD f.number none | leave "a rounded plate"
-      let some g := t.skin f.skin | differs s!"a {s.kind} that is not read"
-      let far := 2 * size + d
-      shown (← g.on s d far) s!"another {s.kind}" s!"a {s.kind} as it is written"
-      shown ((facing s out (normals g far)).map (· == f.sense)) s!"a {s.kind} that faces the other way" s!"which way a {s.kind} faces"
     let drawn : Std.HashMap Nat (List Patch) := .ofList (tracks.map fun (n, _, _, _, l) => (n, l))
     let path := fun ((e, fwd) : Nat × Bool) => (do
       let l ← drawn[e]?
-      return if fwd then l else l.reverse.map fun (p : Patch) => ⟨p.net.reverse⟩ : Option (List Patch))
-    let loops := faces.map fun f => (f.number, (seamless t f).bind fun l => l.mapM fun l => (l.mapM path).map List.flatten)
-    nested book surfs drawn (.ofList loops) bodies
+      return if fwd then l else l.reverse.map Patch.back : Option (List Patch))
+    let loops : Std.HashMap Nat (Option (List (List Patch))) :=
+      .ofList (faces.map fun f => (f.number, (seamless t f).bind fun l => l.mapM fun l => (l.mapM path).map List.flatten))
+    for f in faces do
+      let some (s, out) := surfs.getD f.number none | leave "a rounded plate"
+      let some g := t.skin f.skin | differs s!"{named s} that is not read"
+      let far := 2 * size + d
+      shown (← g.on s d far) s!"another {s.kind}" s!"{named s} as it is written"
+      shown ((facing s out (normals g far)).map (· == f.sense)) s!"{named s} that faces the other way" s!"which way {named s} faces"
+      let l := loops.getD f.number none
+      unless !f.loops.isEmpty && l.any (g.covers s out · d far) do leave s!"whether {named s} covers its face"
+      -- The seams are the edges that the solid does not have.
+      let seams := (f.loops.flatten.map (·.1)).eraseDups.filter fun e => (solidEdges[e]?).isNone
+      unless seams.isEmpty || l.any (seamsFit t f g s out seams path · d far) do leave s!"whether {named s} has its seams where it is cut"
+    nested book surfs drawn loops bodies
     -- Nothing may be left over that was not looked at.
     let looked := ["CARTESIAN_POINT", "DIRECTION", "VECTOR", "AXIS1_PLACEMENT", "AXIS2_PLACEMENT_3D", "VERTEX_POINT", "EDGE_CURVE", "ORIENTED_EDGE",
       "EDGE_LOOP", "FACE_BOUND", "FACE_OUTER_BOUND", "ADVANCED_FACE", "CLOSED_SHELL", "ORIENTED_CLOSED_SHELL", "MANIFOLD_SOLID_BREP", "BREP_WITH_VOIDS",
