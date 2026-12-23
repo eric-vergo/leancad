@@ -499,11 +499,12 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   is wrong: its volume is not that of the solid, or its area is below zero (section "Reports checked against bounds").
 * `Brep.makeWith_fst`, `Brep.makeWith_sound`: from a memo whose every answer is what `curvesOf` gives for its key,
   `makeWith` gives the boundary, or the refusal, that `make` gives, and the memo it returns is such a memo again.
-* `Solid.bounded_of_report`, `Spec.boundedPoints_boxed`, `Spec.boundedPoints_planes`, `Spec.boundedPoints_ofPlanes`:
-  every recipe the kernel reports on passes its test of an end (`Solid.bounded`), and the test is right for a part with
-  a box that holds it, for a part of half-spaces, which it tests by Fourier–Motzkin elimination, and for every recipe
-  of half-spaces, its unions, intersections and differences included. That it is right for every recipe
-  (`Spec.boundedPoints`) is not yet proved.
+* `Solid.bounded_of_report`, `Spec.boundedPoints_holds`: every recipe the kernel reports on passes its test of an end
+  (`Solid.bounded`), and the test is right: a recipe of proper surfaces that passes it, with its parts inside their
+  boxes, is bounded. A set that is not bounded has points whose directions have a limit, and the test shows that the
+  sides of a part leave none.
+* `Solid.cut_owned`, `Brep.makeScaled_cut`: a boundary that the kernel marks better than `approximate` is built from a
+  recipe whose parts have boxes that change nothing: cutting each part to its box changes no point of the solid.
 * `box_right`, `boxesCommon_right`, `sphere_right`, `cylinder_right`: for these four cases, the volume computed by the
   kernel, evaluated inside the proof checker, equals the Lebesgue measure of the recipe's point set.
 * `points_note`, `holds_note`, `picture_note`, `volumeBetween_note`, `Brep.make_note`, `report_note`: a note changes no
@@ -525,8 +526,10 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
 * `Spec.extrude_holds`, `Spec.revolve_holds`: for every closed outline of points that `extrude` or `revolve` accepts, the
   regularized point set is the points over the region that the outline encloses, between the two heights, or the points
   whose distance from the axis, with their height, is in that region. This uses the **Jordan curve theorem**, proved in
-  `Proofs/Jordan/`. `Spec.extrudeSimple_holds`, `Spec.revolveSimple_holds`: each such outline is a simple closed curve. For
-  outlines with arcs and conics (`extrudePath`, `revolvePath`) neither is proved.
+  `Proofs/Jordan/`. `Spec.extrudeSimple_holds`, `Spec.revolveSimple_holds`: each such outline is a simple closed curve.
+  `Spec.extrudeArcs_holds`, `Spec.revolveArcs_holds`, `Spec.extrudeArcsSimple_holds`, `Spec.revolveArcsSimple_holds`: the same for every outline of
+  segments and circular arcs that `extrudePath` or `revolvePath` accepts. For outlines with conic arcs neither is proved.
+  They say nothing of the volume or the boundary that the kernel reports.
 * `Spec.blocksDecided_holds`: for a Boolean combination of blocks with rational corners, the tactic `block_volume` proves that
   the kernel reports the volume of the regularized solid. It runs the kernel on that one recipe in Lean's proof checker,
   so it says nothing of other recipes.

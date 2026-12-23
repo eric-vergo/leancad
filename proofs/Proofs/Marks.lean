@@ -194,7 +194,7 @@ within the box of the first. -/
 def boxedMark : Prop := ∀ (sides : List (Surf × Bool)) (t : Solid), Solid.boxed sides = .ok t →
   if !Solid.boundedBy sides then t = .prim sides none else
     let flat := Brep.makeUnbounded (.prim (Solid.planarSides sides) none)
-    let outer := flat.toOption.bind Brep.extent
+    let outer := flat.toOption.bind (Solid.surely (Solid.planarSides sides))
     (∀ b, flat = .ok b → t.exactness ≤ b.exactness) ∧
       (∀ b, ¬((Solid.planarSides sides).length = sides.length ∧ outer.isSome) →
         Brep.makeUnbounded (.prim sides outer) = .ok b → t.exactness ≤ b.exactness)

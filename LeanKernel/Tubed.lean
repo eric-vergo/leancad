@@ -142,7 +142,7 @@ def Tubed.onTurn (a : Tubed) (far : Bool) : V3 Wed × Turned :=
 gives them, with the angle measured from the outside of the tube. The result is `none` if the curve lies in the
 surface. -/
 def Tubed.meets (a : Tubed) (s : Surf) : Res (Option (List (Bool × Alg × Option Bool))) :=
-  meetsOn a.onTurn false s (lower := true)
+  meetsOn a.onTurn false s
 
 /-- `a.boxesAt x y` holds the points of the curve at the angles whose cosine lies in `x` and whose sine lies in `y`: one
 box on each root, or none where the radicand is below zero there. -/

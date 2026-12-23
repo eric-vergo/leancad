@@ -107,38 +107,34 @@ def Along.onTurn (a : Along) (far : Bool) : V3 Wed × Turned :=
 /-- `meetsOn chart one s` lists the points where a curve with two roots over an angle meets the surface `s`, as
 `Along.meets` gives them. On the half of the curve that `far` gives, `chart far` is its point as a polynomial in its offset
 `w` from its mean, and its radicand `w²`, each in the tangent of half the angle. With `one`, the curve has a single root,
-at `w = 0`. With `lower`, the surface's polynomial on the curve is first divided by every power of `1 + t²` it holds,
-which keeps its degree, and the time its roots take, down where the curve's own terms share such powers, and a surface
-that does not meet the curve is told by the roots of that polynomial alone. -/
-def meetsOn (chart : Bool → V3 Wed × Turned) (one : Bool) (s : Surf) (lower : Bool := false) :
-    Res (Option (List (Bool × Alg × Option Bool))) := do
+at `w = 0`. The surface's polynomial on the curve is first divided by every power of `1 + t²` it holds, which keeps its
+degree, and the time its roots take, down where the curve's own terms share such powers. -/
+def meetsOn (chart : Bool → V3 Wed × Turned) (one : Bool) (s : Surf) : Res (Option (List (Bool × Alg × Option Bool))) := do
   let half := fun (far : Bool) => (do
     let (p, D) := chart far
     let (A, B) := (s.poly (α := Wed) p).split D
-    let (A, B) := if lower then (A.lower, B.lower) else (A, B)
+    let (A, B) := (A.lower, B.lower)
     if A.num.isZero && (one || B.num.isZero) then return none
     let R := if one then A else A * A - B * B * D
     if R.num.isZero then refuse .unsupported "a crossing one root of which lies in a surface"
     let inRange := fun (x : Alg) => if far then x.cmpRat (-1) > 0 && x.cmpRat 1 < 0 else x.cmpRat (-1) ≥ 0 && x.cmpRat 1 ≤ 0
     -- Where `R` has no root in range, the curve meets the surface nowhere, and the roots of `R` alone cost less to find
     -- than those of `R D`.
-    if lower && !one && (R.num.roots.any fun l => !l.any inRange) then return some []
+    if !one && (R.num.roots.any fun l => !l.any inRange) then return some []
     -- Each root of `R` is isolated as a root of `R D`, so its interval holds no root of `D` other than possibly the
     -- root itself, and the curve is present at any number there.
     let some (l : List Alg) := (if one then R else R * D).num.roots | refuse .undecided "the roots of a polynomial were not told apart"
     let l := l.filter inRange
     if one then return some (l.map fun x => (far, x, some true))
-    -- (Each sign at all the roots at once, so that its chain is made once: `Alg.signs`.)
+    -- (Each sign at all the roots at once, so that a common divisor is found once: `Alg.signs`.)
     let l := (l.zip (Alg.signs R.num l)).filterMap fun (x, r) => if r == 0 then some x else none
     let d := Thunk.mk fun _ => Alg.signs D.num l
-    let ab := Thunk.mk fun _ => Alg.signs (A * B).num l
-    return some ((l.zip (Alg.signs B.num l)).zipIdx.flatMap fun ((x, b), i) =>
+    -- Where `B` is not zero, `D` is `A² / B²`, so the two roots coincide where `A` is zero.
+    return some ((l.zip ((Alg.signs A.num l).zip (Alg.signs B.num l))).zipIdx.flatMap fun ((x, a, b), i) =>
       if b == 0 then
         let d := d.get.getD i 0
         if d < 0 then [] else if d == 0 then [(far, x, none)] else [(far, x, some true), (far, x, some false)]
-      else
-        let ab := ab.get.getD i 0
-        if ab == 0 then [(far, x, none)] else [(far, x, some (ab < 0))]) : Res (Option (List (Bool × Alg × Option Bool))))
+      else if a == 0 then [(far, x, none)] else [(far, x, some (a != b))]) : Res (Option (List (Bool × Alg × Option Bool))))
   let (some near, some far) := (← half false, ← half true) | return none
   return some (near ++ far)
 
