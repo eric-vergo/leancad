@@ -3218,6 +3218,19 @@ def heldChecks : List (String × Bool) :=
   let bore := fun (box : Option Box) => prim [(.cyl (at_ 5 5 0) (at_ 0 0 1) 4, false)] box
   let drum := fun (box : Box) => prim ((.cyl (at_ 0 0 0) (at_ 0 0 1) 1, false) :: planeSides [(0, 0, -1, 0), (0, 0, 1, 1)]) (some box)
   let small : Box := ⟨(4, 4, 4), (6, 6, 6)⟩
+  -- Two bowls, of a parabola and of a hyperbola centred on the axis; the neck of a hyperboloid; and two outlines with an arc of a hyperbola centred off the axis.
+  let bowl := revolvePath (0, 0) [.bend (1, 0) 1 (2, 1), .to (0, 1), .to (0, 0)]
+  let deep := revolvePath (0, 0) [.bend (1 / 2, 0) 2 (2, 1), .to (0, 1), .to (0, 0)]
+  let neck : Res Solid := .ok (prim ((.quad (at_ 0 0 0) (at_ 0 0 1) 1 0 3, false) :: planeSides [(0, 0, -1, 1), (0, 0, 1, 1)]) (some ⟨(-2, -2, -1), (2, 2, 1)⟩))
+  let off := [revolvePath (0, 0) [.bend (1, 0) 4 (2, 1), .to (0, 1), .to (0, 0)], revolvePath (0, -2) [.to (2, -2), .bend (1, 0) 4 (2, 2), .to (0, 2)]]
+  let measured := fun (s : Res Solid) (v : Val) => s.toOption.any (exactly · v)
+  -- Whether each part with a turned conic is kept in the box given with it.
+  let rec turnedKept : Solid → Bool := fun
+    | .prim sides box => sides.all (fun (s, _) => match s with | .quad .. | .spun .. => false | _ => true) || box.all (Solid.inBox sides)
+    | .union a b | .inter a b | .diff a b => turnedKept a && turnedKept b
+    | .note _ s => turnedKept s
+    | .refused _ => false
+  let tilted := fun (s : Solid) => s.placed (at_ 1 2 3) (at_ 1 0 0) (vec 0 (3 / 5) (4 / 5)) (vec 0 (-4 / 5) (3 / 5))
   [("a bore whose box is a small cube within the block", exactly (b 0 0 0 10 10 10 \ bore (some small)) (n 1000 - n 40 * π)),
    ("a bore whose box lies beside it", exactly (b 0 0 0 10 10 10 \ bore (some ⟨(100, 100, 100), (101, 101, 101)⟩)) (n 1000 - n 40 * π)),
    ("a rod in a block whose box is a small cube within the block", exactly (b 0 0 0 10 10 10 ∩ bore (some small)) (n 40 * π)),
@@ -3237,6 +3250,21 @@ def heldChecks : List (String × Bool) :=
       ((.eave (at_ 0 0 0) (at_ 2 0 0) (at_ 0 1 0) (at_ 0 0 2), false) :: across, (3, 2, 1))].all fun (sides, (x, y, z)) =>
         let box := fun (d : Rat × Rat × Rat) => (⟨(-x, -y, -z), (x - d.1, y - d.2.1, z - d.2.2)⟩ : Box)
         Solid.inBox sides (box (0, 0, 0)) && [(1 / 100, 0, 0), (0, 1 / 100, 0), (0, 0, 1 / 100)].all fun d => !Solid.inBox sides (box d)),
+   ("a turned parabola above its vertex, a hyperboloid of one sheet and one of two between planes are kept in the boxes that touch them",
+     [((.quad (at_ 0 0 0) (at_ 0 0 1) 0 4 0, false) :: planeSides [(0, 0, 1, 1)], (⟨(-2, -2, 0), (2, 2, 1)⟩ : Box)),
+      ((.quad (at_ 0 0 0) (at_ 0 0 1) 1 0 3, false) :: planeSides [(0, 0, -1, 1), (0, 0, 1, 1)], ⟨(-2, -2, -1), (2, 2, 1)⟩),
+      ((.quad (at_ 0 0 0) (at_ 0 0 1) (-3) 0 3, false) :: planeSides [(0, 0, -1, 0), (0, 0, 1, 2)], ⟨(-3, -3, 1), (3, 3, 2)⟩)].all fun (sides, box) =>
+        Solid.inBox sides box && !Solid.inBox sides { box with hi := (box.hi.1 - 1 / 100, box.hi.2) } &&
+          !Solid.inBox sides { box with lo := (box.lo.1, box.lo.2.1, box.lo.2.2 + 1 / 100) } &&
+          !Solid.inBox sides { box with hi := (box.hi.1, box.hi.2.1, box.hi.2.2 - 1 / 100) }),
+   ("a turned parabola without its lid is not kept in a box, and neither is the outside of one",
+     !Solid.inBox [(.quad (at_ 0 0 0) (at_ 0 0 1) 0 4 0, false)] ⟨(-2, -2, 0), (2, 2, 1)⟩ &&
+       !Solid.inBox ((.quad (at_ 0 0 0) (at_ 0 0 1) 0 4 0, true) :: planeSides [(0, 0, 1, 1)]) ⟨(-2, -2, 0), (2, 2, 1)⟩),
+   ("the bowls of a turned parabola and of a turned hyperbola and a hyperboloid's neck, each alone, tilted and on a block, are exact",
+     [(bowl, n 2 * π), (deep, n (5 / 3) * π), (neck, n 4 * π)].all fun (s, v) =>
+       measured s v && measured (s.bind tilted) v && measured (s.map (· ∪ b (-3) (-3) 1 3 3 2)) (n 36 + v)),
+   ("each turned conic of those, and of a ring of four parabolas, is kept in the box it is given",
+     ([bowl, deep, neck, BrepBench.geometry.periodic_bspline_ring.solid ()] ++ off).all fun s => s.toOption.any turnedKept),
    ("a cone is kept between its apex and its rim", Solid.inBox ((.cone (at_ 0 0 0) (at_ 0 0 1) 4, false) :: planeSides [(0, 0, 1, 1)]) ⟨(-2, -2, 0), (2, 2, 1)⟩ &&
      !Solid.inBox ((.cone (at_ 0 0 0) (at_ 0 0 1) 4, false) :: planeSides [(0, 0, 1, 1)]) ⟨(-2, -2, 1 / 100), (2, 2, 1)⟩),
    ("half a parabolic cylinder is kept in the box of its edges",
