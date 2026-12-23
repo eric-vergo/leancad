@@ -4287,6 +4287,8 @@ def torusPartChecks : List (String × Bool) :=
    ("a ring cut open by a bar thicker than its tube", written (ring \ Solid.cylinder (vec 0 0 0) (vec 9 0 0) (ratio 5 4))),
    ("a ring less a bar", written (ring \ bar (-5) (ratio 1 2))),
    ("a ring in common with a bar", written (ring ∩ bar (-5) (ratio 1 2))),
+   ("each end of that bar is a face of its own", ((ring ∩ bar (-5) (ratio 1 2)).step "torus").toOption.any fun t =>
+     (t.splitOn "=ADVANCED_FACE(").length = 4),
    ("a patch of a ring with a hole in it", written (ring ∩ drill 0))]
 
 /-- The volume of a recipe by counting, for one that the kernel does not measure and that is within 9 of the origin along each axis:
