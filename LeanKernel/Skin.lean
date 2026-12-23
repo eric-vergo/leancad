@@ -16,6 +16,7 @@ edges.
 * `near`: the region within `t` of some faces of a solid, as pieces to add or to subtract.
 * `grown`, `shrunk`: a solid offset outward and inward.
 * `hollowed`, `wrapped`: a solid shelled inside and outside.
+* `shellFills`, `hollowedFills`: whether the wall of a shell leaves no hollow, where that is shown.
 * `Sheet.thickened`: a sheet thickened into a solid.
 
 ## Tags
@@ -657,6 +658,28 @@ def hollowed (s : Solid) (t : Surd) (opening : Surf → Bool) : Res Solid :=
   let b ← Brep.make s
   let made := s ∩ unions (← near b t true fun f => !opening f)
   return (made.carrying b.shown s fun () => nearNames b t true (fun f => !opening f) s.surfTags true).withMark b.exactness
+
+/-- `noHollow op t hollow` says that a wall of thickness `t`, made by the operation `op`, leaves no hollow, where
+`hollow`, which is what the wall leaves inside the solid, is shown to be empty: its boundary is found exactly and has no
+face. Otherwise it says nothing, also where `hollow` is refused. -/
+def noHollow (op : String) (t : Surd) (hollow : Res Solid) : Option Refusal :=
+  match hollow.bind Brep.make with
+  | .ok b =>
+    if b.edges.isEmpty && b.whole.isEmpty && b.exactness == .exact then
+      some { kind := .invalid, why := s!"the wall of thickness {t} leaves no hollow; take a thinner one",
+             operands := [.number t], operation := some op }
+    else none
+  | .error _ => none
+
+/-- `s.shellFills t opening` says so where the wall of `s.shell t opening` is shown to leave no hollow (`noHollow`). The
+shell is then `s` itself, and it is measured, not refused. This finds one more boundary, so it is for a caller that wants
+to warn, and nothing in the kernel calls it. -/
+def shellFills (s : Solid) (t : Surd) (opening : Surf → Bool) : Option Refusal :=
+  noHollow "shell" t do return s ∩ (← s.sharply (-t) opening)
+
+/-- `s.hollowedFills t opening` is `s.shellFills t opening` for the wall of `s.hollowed t opening`. -/
+def hollowedFills (s : Solid) (t : Surd) (opening : Surf → Bool) : Option Refusal :=
+  noHollow "hollowed" t do return s \ (← s.hollowed t opening)
 
 /-- The set of points outside the solid `s` within `t` of its faces, except faces on the surfaces that `opening`
 accepts. How the wall ends at an opening is told at `near`: at a convex edge, square to the wall's own face, whichever

@@ -1,3 +1,4 @@
+import BrepBench.util
 import LeanKernel
 
 /-!
@@ -91,6 +92,25 @@ a plane ((0, 0, 1) · x = 0); cut it off, for instance by `∩` with a block"),
     "a cylinder (about (0, 0, 0) along (0, 0, 100), r² = 2500) and an elliptic cylinder are one surface, written in two \
 ways; write it with the same numbers in both places")]
 
+/-- Shells, with the thickness that is said to leave no hollow, or `none` where nothing is said, and with the volume of
+the shell, which is measured all the same where there is one. -/
+def fills : List (String × Option Refusal × Res Solid × Option Surd × Option Val) :=
+  let frustum := Solid.frustum BrepBench.o (vec 0 0 4) 6 3
+  let block := BrepBench.bench10
+  let shelled := fun (s : Solid) (t : Surd) (opening : Surf → Bool) => (s.shellFills t opening, s.shell t opening)
+  let hollowed := fun (s : Solid) (t : Surd) (opening : Surf → Bool) => (s.hollowedFills t opening, s.hollowed t opening)
+  let half : Surd := 7 / 2
+  [("box-walls-meeting of the bench", shelled block 4 BrepBench.top, some 4, some 480),
+   ("frustum-too-thick-to-hollow of the bench", shelled frustum half BrepBench.top, some half, some (84 * Val.pi)),
+   ("a block shelled past its middle", shelled cube 6 top, some 6, some 1000),
+   ("a block hollowed past its middle", hollowed cube 6 top, some 6, some 1000),
+   ("an ordinary shell", shelled cube 1 top, none, some 424),
+   ("an ordinary shell, hollowed", hollowed cube 1 top, none, some 424),
+   ("a shell with a hollow as thin as a hair", shelled cube (4999 / 1000) (fun _ => false), none, none),
+   ("a shell whose cavity closes below its opening", shelled frustum (27 / 10) BrepBench.top, none, none),
+   ("a shell of a part made of two, which is refused", shelled bracket 1 top, none, none)].map
+    fun (name, (said, s), t, v) => (name, said, s, t, v)
+
 /-- Runs the tests, telling each fault by `say`, and gives how many there are. -/
 def run (say : String → IO Unit) : IO Nat := do
   let mut failed := 0
@@ -101,6 +121,16 @@ def run (say : String → IO Unit) : IO Nat := do
       if r.operation != op || r.kind != kind || r.why != why then
         failed := failed + 1
         say s!"FAILED {name}: refused by {r.operation} as {repr r.kind} with: {r}"
+  for (name, told, s, t, volume) in fills do
+    let want := t.map fun t => (s!"the wall of thickness {t} leaves no hollow; take a thinner one", [t])
+    if told.map (fun r => (r.why, r.numbers)) != want || told.any (fun r => !["shell", "hollowed"].contains (r.operation.getD "")) then
+      failed := failed + 1
+      say s!"FAILED {name}: said {told}"
+    if let some v := volume then
+      if !(s.bind (·.report)).toOption.any fun r => (r.volume - v).isZero then
+        failed := failed + 1
+        say s!"FAILED {name}: its volume is not {v}"
+  say s!"{fills.length} shells said to leave no hollow, or not"
   say s!"{said.length} refusals say what was asked for, why it is refused and by which operation"
   return failed
 
