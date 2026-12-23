@@ -33,3 +33,13 @@ globs = ["Examples.+"]
 [[lean_exe]]
 name = "sponge"
 root = "Examples.Sponge"
+
+# `lake exe lofts DIR` draws smooth lofts and tells their volumes.
+[[lean_exe]]
+name = "lofts"
+root = "Examples.Lofts"
+
+# `lake exe lofttests` tests the smooth lofts.
+[[lean_exe]]
+name = "lofttests"
+root = "LoftTests"
