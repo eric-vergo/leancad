@@ -41,9 +41,7 @@ theorem Surd.Eq.mul {x y : Surd} {v w : ℝ} (a : x.Eq v) (b : y.Eq w) : (x * y)
 theorem Surd.Eq.div {x y : Surd} {v w : ℝ} (a : x.Eq v) (b : y.Eq w) : (x / y).Eq (v / w) :=
   ⟨(Surd.div_spec a.1 b.1).1, by rw [(Surd.div_spec a.1 b.1).2, a.2, b.2]⟩
 
-theorem Surd.Eq.neg_iff {x : Surd} {v : ℝ} (a : x.Eq v) : x.sign < 0 ↔ v < 0 := by
-  have z : ∀ s : SignType, (s : ℤ) < 0 ↔ s = -1 := by decide
-  rw [Surd.sign_spec a.1, z, sign_eq_neg_one_iff, a.2]
+theorem Surd.Eq.neg_iff {x : Surd} {v : ℝ} (a : x.Eq v) : x.sign < 0 ↔ v < 0 := a.2 ▸ Surd.sign_neg_iff a.1
 
 /-- The factor that multiplies the square root. -/
 noncomputable def Weight.val : Weight → ℝ → ℝ

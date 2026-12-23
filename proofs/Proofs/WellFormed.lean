@@ -10,8 +10,6 @@ tests decides exactly that property.
 
 ## Main statements
 
-* `LeanKernel.Surd.sign_pos_iff`, `sign_neg_iff`, `sign_nonneg_iff`, `sign_nonpos_iff`: a test of the sign of a
-  well-formed number is the comparison of its value with zero.
 * `LeanKernel.Surd.fits_iff`, `LeanKernel.Surf.fits_iff`, `LeanKernel.Swing.fits_iff`, `LeanKernel.Val.fits_iff`: the
   tests of a number, a surface, an integral and a measure are right.
 
@@ -22,31 +20,9 @@ well formed, square root, surface, measure, decision procedure
 
 namespace LeanKernel
 
-/-! ### The sign of a number as a comparison of real numbers -/
-
 namespace Surd
 
 variable {x : Surd}
-
-/-- The sign of a well-formed number is `-1`, `0` or `1` as its value is below, at or above zero. -/
-theorem sign_cases (h : x.Fit) : (x.sign = -1 ∧ x.val < 0) ∨ (x.sign = 0 ∧ x.val = 0) ∨ (x.sign = 1 ∧ 0 < x.val) := by
-  rw [sign_spec h]
-  rcases lt_trichotomy x.val 0 with n | z | p
-  · exact .inl ⟨by simp [sign_neg n], n⟩
-  · exact .inr (.inl ⟨by simp [z], z⟩)
-  · exact .inr (.inr ⟨by simp [sign_pos p], p⟩)
-
-theorem sign_pos_iff (h : x.Fit) : 0 < x.sign ↔ 0 < x.val := by
-  rcases sign_cases h with ⟨s, v⟩ | ⟨s, v⟩ | ⟨s, v⟩ <;> rw [s] <;> simp [v, v.not_gt]
-
-theorem sign_neg_iff (h : x.Fit) : x.sign < 0 ↔ x.val < 0 := by
-  rcases sign_cases h with ⟨s, v⟩ | ⟨s, v⟩ | ⟨s, v⟩ <;> rw [s] <;> simp [v, v.not_gt]
-
-theorem sign_nonneg_iff (h : x.Fit) : 0 ≤ x.sign ↔ 0 ≤ x.val := by
-  rw [← not_lt, ← not_lt, sign_neg_iff h]
-
-theorem sign_nonpos_iff (h : x.Fit) : x.sign ≤ 0 ↔ x.val ≤ 0 := by
-  rw [← not_lt, ← not_lt, sign_pos_iff h]
 
 /-! ### The tests -/
 

@@ -167,7 +167,7 @@ theorem cornersOf_spec {sides : List (P3 × Surd)} (fit : ∀ q ∈ sides, q.1.F
     obtain ⟨fa, fb⟩ := fit _ m
     have k' := k
     rw [sign_spec (sub_fit (fit_dot fa fp) fb).1, val_sub, real_dot fa fp] at k'
-    exact sub_nonpos.1 (sign_nonpos k')
+    exact sub_nonpos.1 (sign_cast_nonpos_iff.1 k')
   all_goals rw [ep]; assumption
 
 /-- One step of the fold in `Solid.span`, written as in its definition. -/
@@ -203,7 +203,7 @@ theorem span_fold {l : List (Surd × Surd)} (fit : ∀ q ∈ l, q.1.Fit ∧ q.2.
     by_cases z : β.isZero = true
     · by_cases n : α.sign ≤ 0
       · refine keep hlo hhi le_rfl le_rfl (fun t _ _ => ?_) (by simp only [spanStep]; rw [if_pos z, if_pos n])
-        rw [ez.1 z, zero_mul, add_zero]; rw [sα] at n; exact sign_nonpos n
+        rw [ez.1 z, zero_mul, add_zero]; rw [sα] at n; exact sign_cast_nonpos_iff.1 n
       · have e : spanStep (lo, hi) (α, β) = none := by simp only [spanStep]; rw [if_pos z, if_neg n]
         rw [e] at h; cases h
     · have β0 : β.val ≠ 0 := fun e => z (ez.2 e)

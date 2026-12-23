@@ -58,8 +58,7 @@ theorem cmp_spec {x y : Num} {r s : ℝ} (h : x.Is r) (k : y.Is s) : x.cmp y = (
     | root y => exact Alg.cmp_spec h k
 
 theorem same_spec {x y : Num} {r s : ℝ} (h : x.Is r) (k : y.Is s) : x.cmp y = 0 ↔ r = s := by
-  have z : ∀ s : SignType, (s : ℤ) = 0 ↔ s = 0 := by decide
-  rw [cmp_spec h k, z, sign_eq_zero_iff, sub_eq_zero]
+  rw [cmp_spec h k, sign_cast_eq_zero_iff, sub_eq_zero]
 
 end LeanKernel.Num
 
@@ -83,15 +82,13 @@ theorem num_spec {c s : Surd} (hc : c.Fit) (hs : s.Fit) (on : c.val ^ 2 + s.val 
     · rw [q]; field_simp
   unfold At.num
   by_cases h : c.sign ≥ 0
-  · have c0 : 0 ≤ c.val := by
-      rw [Surd.sign_spec hc] at h; by_contra n; rw [sign_neg (not_le.1 n)] at h; exact absurd h (by decide)
+  · have c0 : 0 ≤ c.val := (Surd.sign_nonneg_iff hc).1 h
     have a := Surd.add_fit o hc
     have k := key _ _ c0 on
     simp only [h, ite_true]
     refine ⟨s.val / (1 + c.val), ⟨hs, a.1, ?_, ?_⟩, k.1, k.2.1, by simpa using k.2.2⟩ <;> rw [Surd.val_add, Surd.val_one]
     linarith
-  · have c0 : c.val ≤ 0 := by
-      rw [Surd.sign_spec hc] at h; by_contra n; rw [sign_pos (not_le.1 n)] at h; exact h (by decide)
+  · have c0 : c.val ≤ 0 := (not_le.1 fun n => h ((Surd.sign_nonneg_iff hc).2 n)).le
     have a := Surd.sub_fit o hc
     have k := key (-c.val) (-s.val) (by linarith) (by nlinarith)
     simp only [h, ite_false]

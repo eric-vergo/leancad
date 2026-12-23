@@ -401,9 +401,7 @@ theorem planeSphere_spec {n c : P3} {d r2 : Surd} {l : List Curve} (hn : n.Fit) 
   dsimp only at h
   split_ifs at h with z
   · refine .inl ⟨(Except.ok.inj h).symm, fun p p' a b a' b' => ?_⟩
-    rw [Surd.sign_spec hf.1] at z
-    have z2 : ∀ s : SignType, (s : ℤ) ≤ 0 ↔ s ≠ 1 := by decide
-    rw [z2, ne_eq, sign_eq_one_iff, not_lt] at z
+    rw [Surd.sign_nonpos_iff hf.1] at z
     have at_ : ∀ {p : V3 ℝ}, (Surf.plane n d).poly p = 0 → (Surf.sphere c r2).poly p = 0 → p = (c - n.smul ((n.dot c - d) / n.dot n)).real := by
       intro p a b
       have k := ((foot p).1 ⟨a, b⟩).2
