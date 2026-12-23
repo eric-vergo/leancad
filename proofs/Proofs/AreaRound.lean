@@ -38,8 +38,8 @@ def track (γ : ℕ → ℝ → ℝ × ℝ) (n : ℕ) : Set (ℝ × ℝ) := ⋃ 
 end Planar
 
 /-- The points that a simple closed curve of continuously differentiable pieces cuts off from far away have half the size of the
-integral of `x dy - y dx` round it for their area, and that integral is not zero. The pieces may meet at corners and cusps, and may
-stop on the way. This is a goal; it is not proved. -/
+integral of `x dy - y dx` round it for their area, and that integral is not zero. The pieces may meet at corners and cusps, and
+may stop on the way. This is a goal; it is not proved. -/
 def Spec.areaRound : Prop := ∀ (γ γ' : ℕ → ℝ → ℝ × ℝ) (n : ℕ), Planar.ClosedCurve γ n →
   (∀ i < n, ContinuousOn (γ' i) (Icc 0 1) ∧ ∀ s ∈ Icc (0 : ℝ) 1, HasDerivWithinAt (γ i) (γ' i s) (Icc 0 1) s) →
     MeasureTheory.volume (Planar.inside (Planar.track γ n)) = ENNReal.ofReal (|Planar.around γ γ' n| / 2) ∧
