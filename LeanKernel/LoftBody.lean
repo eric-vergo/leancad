@@ -487,6 +487,64 @@ def End.held (e : End) (l : Array Span) (plane : Option Plane) (k : Int) (h sign
     let some t := s.over? B c | refuse .undecided "how far a loft's skin leans"
     return (some ⟨hold, some at_, sign / h⟩, #[tilted (← Outline.outward l (Fix.mul B t (Fix.ofRat B (h * unit))))])
 
+/-- A number no less than any coordinate of the outlines, or distance along one from a centre. -/
+def mostOf (l : List Outline) : Rat :=
+  let points := l.flatMap fun s => s.start :: s.legs.flatMap fun | .arc c _ p => [c, p, (p.1 - c.1, p.2 - c.2)] | leg => [leg.stop]
+  (points.flatMap fun p => [p.1, p.2]).foldl (init := 0) fun most x => let x := Iv.ofSurd x; max most (max x.hi (-x.lo))
+
+/-- The exponent of the unit of a loft: a power of two no less than any coordinate, or distance from a centre. -/
+def unitOf (l : List Outline) : Res Int := do
+  let most := mostOf l
+  if most ≤ 0 then refuse .invalid "a loft through an outline that is one point"
+  return (most.num.natAbs.log2 : Int) - most.den.log2 + 2
+
+/-- Refuses outlines that no loft of this kind goes through, whatever their shapes are. -/
+def orderly (l : Array Outline) (skin : Skin) (below above : End) : Res Unit := do
+  if l.size < 2 then refuse .invalid "a loft through fewer than two outlines"
+  if skin == .straight && (below != .free || above != .free) then
+    refuse .invalid "a loft with a straight skin whose direction at an end is given; only a smooth skin can take it"
+  let last := l.size - 1
+  if let some i := (List.range last).find? fun i => l[i + 1]!.height ≤ l[i]!.height then
+    refuse .invalid s!"a loft whose outlines do not come from the lowest up: {l[i + 1]!.height} after {l[i]!.height}"
+  let isPoint := fun (s : Outline) => s.point?.isSome
+  if (List.range l.size).any fun i => isPoint l[i]! && 0 < i && i < last then refuse .invalid "a loft with a point between its ends"
+  if l.all isPoint then refuse .invalid "a loft from a point to a point"
+  if isPoint l[0]! && below != .free || isPoint l[last]! && above != .free then
+    refuse .invalid "a loft whose direction is given at an end that is a point; only `.free` can be there"
+  if l.any fun s => isPoint s && s.tilt.isSome then refuse .invalid "a loft that ends in a point that is tilted"
+
+/-- `weigh`, where the heights for which an end is held leave room between the outlines. -/
+def layered (z : Array Rat) (n : Nat) (skin : Skin) (low high : Option Held) : Res (Array Rat × Array (Array Cubic)) := do
+  let room := fun (i : Nat) => z[i + 1]! - z[i]!
+  let last := z.size - 1
+  let (a, b) := ((low.map (·.hold)).getD 0, (high.map (·.hold)).getD 0)
+  if a ≥ room 0 || b ≥ room (last - 1) || last == 1 && a + b ≥ room 0 then
+    refuse .invalid "a loft whose skin holds its direction at an end up to the next outline, or beyond it"
+  return weigh z n skin low high
+
+/-- Whether all outlines have as many pieces, and are gone round counterclockwise. The volume is that of the solid only then. It is
+enough to know the way round for one of them, as no cross-section between meets itself. -/
+def fitting (t : Loft) : Bool :=
+  let real := if t.tips.1 then 1 else 0
+  t.spans.all (·.size == t.spans[0]!.size) && (t.forms[real]!)[real]!.lo > 0
+
+/-- The loft `t`, where its skin is shown to be clear of itself. -/
+def finished (t : Loft) : Res Loft := do
+  unless t.fitting do refuse .undecided "a loft whose outlines are not shown to fit each other"
+  unless t.rising do
+    refuse .invalid ("a loft through tilted outlines whose planes meet beside it, or come close to that: tilt them less, or put them " ++
+      "farther from each other")
+  match (shown t).run.run {} |>.1 with
+  | .ok () => return t
+  | .error d =>
+    let z := Iv.decimalOf (heightOf t d.layer) 3
+    let at_ := if d.one.span == d.two.span then s!"in its wall {d.one.span + 1}"
+      else s!"between its walls {d.one.span + 1} and {d.two.span + 1}"
+    if d.spent then refuse .undecided ("a loft whose skin is not shown to be clear of itself within the work allowed, " ++
+      s!"last at height {z}, {at_}")
+    refuse .invalid (s!"a loft whose skin meets itself, or comes too close to that to tell, near height {z}, {at_}; " ++
+      "match the outlines another way, or add one between")
+
 /-- `through l` is the solid with a skin through the outlines `l`, given from the lowest up. Each of its kinds is chosen by
 an argument with a name:
 
@@ -503,65 +561,26 @@ The plane of an outline may be tilted (`Outline.tilted`). The cross-sections bet
 It is refused where a choice does not fit the outlines, and where the skin is not shown to be clear of itself. -/
 def through (l : List Outline) (skin : Skin := .smooth) (matching : Matching := .leastTwist) (below above : End := .free) : Res Loft :=
   Res.during "Loft.through" do
-  if l.length < 2 then refuse .invalid "a loft through fewer than two outlines"
-  if skin == .straight && (below != .free || above != .free) then
-    refuse .invalid "a loft with a straight skin whose direction at an end is given; only a smooth skin can take it"
+  let k ← (do orderly l.toArray skin below above; unitOf l)
   let l := l.toArray
   let heights := l.map (·.height)
-  for i in [1:l.size] do
-    if heights[i]! ≤ heights[i - 1]! then
-      refuse .invalid s!"a loft whose outlines do not come from the lowest up: {heights[i]!} after {heights[i - 1]!}"
   let last := heights.size - 1
   let points := l.map (·.point?.isSome)
   let tips := (points[0]!, points[last]!)
-  if (List.range l.size).any fun i => points[i]! && 0 < i && i < last then refuse .invalid "a loft with a point between its ends"
-  if points.all id then refuse .invalid "a loft from a point to a point"
-  if tips.1 && below != .free || tips.2 && above != .free then
-    refuse .invalid "a loft whose direction is given at an end that is a point; only `.free` can be there"
-  -- The unit is a power of two no less than any coordinate, or distance from a centre.
-  let mut most : Rat := 0
-  for s in l do
-    let points := s.start :: s.legs.flatMap fun | .arc c _ p => [c, p, (p.1 - c.1, p.2 - c.2)] | leg => [leg.stop]
-    for p in points do for x in [p.1, p.2] do
-      let x := Iv.ofSurd x
-      most := max most (max x.hi (-x.lo))
-  if most ≤ 0 then refuse .invalid "a loft through an outline that is one point"
-  let k : Int := (most.num.natAbs.log2 : Int) - most.den.log2 + 2
-  if (l.zip points).any fun (s, p) => p && s.tilt.isSome then refuse .invalid "a loft that ends in a point that is tilted"
   let planes ← l.mapM (Outline.plane? k)
   let traced ← l.mapM (Outline.traced k)
   -- A point belongs to all pieces of the others.
-  let real ← Outline.matched ((traced.zip points).filterMap fun (s, p) => if p then none else some s) matching
+  let real ← Outline.matched (traced.extract (if tips.1 then 1 else 0) (if tips.2 then last else l.size)) matching
   let tip := fun (i : Nat) => #[real[0]!.map fun _ => traced[i]!.spans[0]!]
   let spans := (if tips.1 then tip 0 else #[]) ++ real ++ (if tips.2 then tip last else #[])
   let room := fun (i : Nat) => heights[i + 1]! - heights[i]!
   let (low, ways) ← below.held spans[0]! planes[0]! k (room 0) 1 spans.size
   let (high, ways') ← above.held spans.back! planes[last]! k (room (last - 1)) (-1) (spans.size + ways.size)
   let spans := (spans.zip planes).map (fun (l, p) => match p with | some p => l.map (·.mapped B p.o p.i p.j) | none => l) ++ ways ++ ways'
-  let (a, b) := ((low.map (·.hold)).getD 0, (high.map (·.hold)).getD 0)
-  if a ≥ room 0 || b ≥ room (last - 1) || last == 1 && a + b ≥ room 0 then
-    refuse .invalid "a loft whose skin holds its direction at an end up to the next outline, or beyond it"
-  let (heights, weights) := weigh heights spans.size skin low high
+  let (heights, weights) ← layered heights spans.size skin low high
   let planes := planes ++ (ways ++ ways').map fun _ => none
   let t : Loft := ⟨k, heights, spans, weights, formsOf spans, planes, (Fix.zero, Fix.zero), tips, last⟩
-  let t := if t.isTilted then { t with hull := match (bounded t).run.run {} |>.1 with | .ok x => x | .error _ => (Fix.zero, Fix.zero) } else t
-  -- The volume is that of the solid where the outlines, all of as many pieces, are gone round counterclockwise.
-  let real := if tips.1 then 1 else 0
-  unless spans.all (·.size == spans[0]!.size) && (t.forms[real]!)[real]!.lo > 0 do
-    refuse .undecided "a loft whose outlines are not shown to fit each other"
-  unless t.rising do
-    refuse .invalid ("a loft through tilted outlines whose planes meet beside it, or come close to that: tilt them less, or put them " ++
-      "farther from each other")
-  match (shown t).run.run {} |>.1 with
-  | .ok () => return t
-  | .error d =>
-    let z := Iv.decimalOf (heightOf t d.layer) 3
-    let at_ := if d.one.span == d.two.span then s!"in its wall {d.one.span + 1}"
-      else s!"between its walls {d.one.span + 1} and {d.two.span + 1}"
-    if d.spent then refuse .undecided ("a loft whose skin is not shown to be clear of itself within the work allowed, " ++
-      s!"last at height {z}, {at_}")
-    refuse .invalid (s!"a loft whose skin meets itself, or comes too close to that to tell, near height {z}, {at_}; " ++
-      "match the outlines another way, or add one between")
+  finished <| if t.isTilted then { t with hull := match (bounded t).run.run {} |>.1 with | .ok x => x | .error _ => (Fix.zero, Fix.zero) } else t
 
 /-! ### Area and volume -/
 

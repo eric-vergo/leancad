@@ -54,6 +54,7 @@ structure Outline where
   legs : List Leg
   height : Rat
   tilt : Option Tilt := none
+deriving Inhabited
 
 namespace Outline
 
@@ -503,6 +504,7 @@ def cutsOf (l : Array Traced) (how : Matching) : Res (Array Cuts) := do
 together. -/
 def matched (l : Array Traced) (how : Matching) : Res (Array (Array Span)) := do
   let cuts ← cutsOf l how
+  if cuts.size != l.size then refuse .undecided "how the outlines of a loft are matched"
   (l.zip cuts).mapM fun (t, c) => t.cut c
 
 /-! ### Which way is out -/
