@@ -1,5 +1,5 @@
 import LeanKernel.Brep
-import Proofs.Infinity
+import Proofs.Branch
 
 /-!
 # Boxes that hold the parts of a recipe
@@ -18,6 +18,7 @@ surface plus, by the Cauchy–Schwarz inequality, a multiple of its distance fro
 
 * `LeanKernel.Solid.underBy_spec`, `LeanKernel.Solid.capped_spec`: where the test of a surface with planes, or of half-spaces, passes, the points
   lie on the inner side of the face.
+* `LeanKernel.Solid.turnedUnder_spec`: the same for a turned conic with the sides about its axis.
 * `LeanKernel.Solid.boxed_of_inBox`: a part that passes the test of a box lies in it.
 * `LeanKernel.Solid.cut_owned`: cutting each part to the box that the kernel builds with changes no point.
 * `LeanKernel.Brep.makeScaled_cut`: a boundary marked better than `approximate` is built from a recipe of which that holds.
@@ -33,15 +34,6 @@ namespace LeanKernel
 namespace Solid
 
 /-! ### How far a part reaches -/
-
-theorem _root_.LeanKernel.Is.div {x y : Surd} {a b : ℝ} (h : Is x a) (k : Is y b) : Is (x / y) (a / b) :=
-  ⟨(Surd.div_spec h.1 k.1).1, by rw [(Surd.div_spec h.1 k.1).2, h.2, k.2]⟩
-
-theorem _root_.LeanKernel.Is.rat (q : ℚ) : Is (Surd.ofRat q) q := ⟨Surd.fit_ofRat q, Surd.val_ofRat q⟩
-
-theorem _root_.LeanKernel.Is.sign_nonneg {x : Surd} {a : ℝ} (h : Is x a) : x.sign ≥ 0 ↔ 0 ≤ a := h.2 ▸ Surd.sign_nonneg_iff h.1
-
-theorem _root_.LeanKernel.Is.sign_nonpos {x : Surd} {a : ℝ} (h : Is x a) : x.sign ≤ 0 ↔ a ≤ 0 := h.2 ▸ Surd.sign_nonpos_iff h.1
 
 /-- Where `t ≥ √q`, a number whose square is at most `q` is at most `t`. -/
 theorem root_spec {t q : Surd} {a b z : ℝ} (ht : Is t a) (hq : Is q b) (h : (decide (t.sign ≥ 0) && decide ((t * t - q).sign ≥ 0)) = true)
@@ -154,6 +146,49 @@ theorem quad_reach {A K E T R H P Q S : ℝ} (a0 : 0 < A) (s0 : S < 0)
     have := sq_nonneg (ρ * (K * K / w) - w * v ^ 2 * D)
     linarith
   rw [e6]
+  linarith
+
+/-- How far a hyperboloid of one sheet, or a cylinder, between two planes across it reaches along a direction `e`, in numbers as for `quad_reach`: at most as far as
+its two rims, at the heights `u` and `v`. -/
+theorem sheet_reach {D K T H P Q S t u v : ℝ} (d0 : 0 ≤ D) (s0 : 0 ≤ S) (one : 0 ≤ 4 * P * S - Q * Q) (hu : u ≤ H) (hv : H ≤ v)
+    (g : (T - K * H) ^ 2 ≤ (P + Q * H + S * H * H) * D) (u0 : 0 ≤ t - K * u) (u1 : (P + Q * u + S * u * u) * D ≤ (t - K * u) ^ 2)
+    (v0 : 0 ≤ t - K * v) (v1 : (P + Q * v + S * v * v) * D ≤ (t - K * v) ^ 2) : T ≤ t := by
+  rcases (hu.trans hv).eq_or_lt with e | w0
+  · obtain rfl : H = u := le_antisymm (e ▸ hv) hu
+    have := abs_le_of_sq_le_sq' (g.trans u1) u0 |>.2
+    linarith
+  -- The bilinear form of the two rims.
+  have b : (P + Q * (u + v) / 2 + S * u * v) * D ≤ (t - K * u) * (t - K * v) := by
+    by_contra n
+    have n := not_le.1 n
+    have m0 := mul_nonneg u0 v0
+    have b0 : 0 < P + Q * (u + v) / 2 + S * u * v := pos_of_mul_pos_left (m0.trans_lt n) d0
+    have cs : (P + Q * (u + v) / 2 + S * u * v) ^ 2 ≤ (P + Q * u + S * u * u) * (P + Q * v + S * v * v) := by
+      nlinarith [mul_nonneg one (sq_nonneg (u - v))]
+    have q0 : ∀ z, 0 ≤ P + Q * z + S * z * z := fun z => by
+      rcases s0.eq_or_lt with rfl | s0
+      · have : Q = 0 := by nlinarith [mul_self_nonneg Q]
+        subst this; linarith
+      · have : 0 ≤ 4 * S * (P + Q * z + S * z * z) := by nlinarith [mul_self_nonneg (2 * S * z + Q)]
+        exact nonneg_of_mul_nonneg_right this (by linarith)
+    have h1 := mul_le_mul u1 v1 (mul_nonneg (q0 v) d0) (sq_nonneg _)
+    have h2 := mul_le_mul_of_nonneg_right cs (sq_nonneg D)
+    have h3 := mul_self_lt_mul_self m0 n
+    nlinarith
+  obtain ⟨l, hl⟩ : ∃ l, l = (H - u) / (v - u) := ⟨_, rfl⟩
+  have w : 0 < v - u := sub_pos.2 w0
+  have l0 : 0 ≤ l := hl ▸ div_nonneg (by linarith) w.le
+  have l1 : l ≤ 1 := by rw [hl, div_le_one w]; linarith
+  have e : H = u + l * (v - u) := by rw [hl, div_mul_cancel₀ _ w.ne']; ring
+  have k : (T - K * H) ^ 2 ≤ ((1 - l) * (t - K * u) + l * (t - K * v)) ^ 2 := by
+    refine g.trans ?_
+    have h1 := mul_le_mul_of_nonneg_left u1 (sq_nonneg (1 - l))
+    have h2 := mul_le_mul_of_nonneg_left v1 (sq_nonneg l)
+    have h3 := mul_le_mul_of_nonneg_left b (mul_nonneg l0 (sub_nonneg.2 l1))
+    rw [e]
+    linarith
+  have := abs_le_of_sq_le_sq' k (add_nonneg (mul_nonneg (sub_nonneg.2 l1) u0) (mul_nonneg l0 v0)) |>.2
+  rw [e] at this
   linarith
 
 /-- A vector square to `u × w` reads another one by its coordinates along `u` and `w`. -/
@@ -481,9 +516,6 @@ theorem underBy_spec {sides : List (Surf × Bool)} (hf : ∀ s ∈ sides, s.1.Fi
   case quad c a p q s =>
     obtain ⟨fc, fa, fp, fq, fs⟩ := fs
     have a0 : 0 < a.real.dot a.real := dot_pos ((toSpace_ne_zero_iff a).1 ps.1)
-    simp only [underBy] at t
-    rw [Bool.and_eq_true] at t
-    have s0 := (Surd.sign_neg_iff fs).1 (of_decide_eq_true t.1)
     have k : (Surf.quad c a p q s).poly x ≤ 0 := by simpa using kept_poly (fun _ => rfl) ms
     rw [poly_quad fa] at k
     have ip : Is p p.val := ⟨fp, rfl⟩
@@ -508,11 +540,60 @@ theorem underBy_spec {sides : List (Surf × Bool)} (hf : ∀ s ∈ sides, s.1.Fi
       rw [offLine, cross_sq, aH] at this
       linarith
     rw [aH] at g
-    have z := quad_reach a0 s0 g (cs e.real a.real) (nonneg_of_mul_nonneg_right ρ0 a0) k
-    have := root_spec (is_alike.sub (it fc) (is_alike.mul ik (Is.div iq (is_alike.mul i2 is))))
-      (is_alike.mul (is_alike.add ip (Is.div (is_alike.mul iq iq) (is_alike.mul i4 is)))
-        (is_alike.add (is_alike.sub ie (Is.div (is_alike.mul ik ik) ia)) (Is.div (is_alike.mul ik ik) im))) t.2 z
-    linarith
+    have d0 : 0 ≤ e.real.dot e.real - K * K / A := by rw [sub_nonneg, div_le_iff₀ a0]; linarith [cs e.real a.real]
+    simp only [underBy] at t
+    split at t
+    · have s0 := (Surd.sign_neg_iff fs).1 ‹_›
+      have z := quad_reach a0 s0 g (cs e.real a.real) (nonneg_of_mul_nonneg_right ρ0 a0) k
+      have := root_spec (is_alike.sub (it fc) (is_alike.mul ik (Is.div iq (is_alike.mul i2 is))))
+        (is_alike.mul (is_alike.add ip (Is.div (is_alike.mul iq iq) (is_alike.mul i4 is)))
+          (is_alike.add (is_alike.sub ie (Is.div (is_alike.mul ik ik) ia)) (Is.div (is_alike.mul ik ik) im))) t z
+      linarith
+    · rename_i s0
+      have s0 := not_lt.1 (fun k => s0 ((Surd.sign_neg_iff fs).2 k))
+      split at t
+      · rename_i lo hi q'
+        obtain ⟨q1, q2⟩ := Prod.mk.inj q'
+        obtain ⟨⟨k1, s1⟩, m1, rfl⟩ := List.mem_map.1 (picked_mem (fun x y => by split_ifs <;> simp) q1)
+        obtain ⟨⟨k2, s2⟩, m2, rfl⟩ := List.mem_map.1 (picked_mem (fun x y => by split_ifs <;> simp) q2)
+        rw [List.mem_filter, decide_eq_true_eq] at m1 m2
+        obtain ⟨f1, -, b1⟩ := ends fc fa a0 m1.1
+        obtain ⟨f2, b2, -⟩ := ends fc fa a0 m2.1
+        have b1 := b1 m1.2
+        have b2 := b2 m2.2
+        simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at t
+        obtain ⟨t0, t1, t2⟩ := t
+        have i4' : Is (4 : Surd) 4 := is_int
+        have one := (is_alike.sub (is_alike.mul (is_alike.mul i4' ip) is) (is_alike.mul iq iq)).sign_nonneg.1 (of_decide_eq_true t0)
+        -- What the test of one end says.
+        have rim : ∀ {z : Surd}, z.Fit → (decide ((h - e.dot c - e.dot a * (z / a.dot a)).sign ≥ 0) && decide (((h - e.dot c - e.dot a * (z / a.dot a)) *
+            (h - e.dot c - e.dot a * (z / a.dot a)) - (p + q * (z / a.dot a) + s * (z / a.dot a) * (z / a.dot a)) *
+              (e.dot e - e.dot a * e.dot a / a.dot a)).sign ≥ 0)) = true →
+            0 ≤ h.val - e.real.dot c.real - K * (z.val / A) ∧ (p.val + q.val * (z.val / A) + s.val * (z.val / A) * (z.val / A)) * (e.real.dot e.real - K * K / A) ≤
+              (h.val - e.real.dot c.real - K * (z.val / A)) ^ 2 := by
+          intro z fz tz
+          rw [Bool.and_eq_true] at tz
+          have iz := Is.div (⟨fz, rfl⟩ : Is z z.val) ia
+          have i1 := is_alike.sub (it fc) (is_alike.mul ik iz)
+          have i2 := is_alike.mul (is_alike.add (is_alike.add ip (is_alike.mul iq iz)) (is_alike.mul (is_alike.mul is iz) iz))
+            (is_alike.sub ie (Is.div (is_alike.mul ik ik) ia))
+          have h1 := i1.sign_nonneg.1 (of_decide_eq_true tz.1)
+          have h2 := (is_alike.sub (is_alike.mul i1 i1) i2).sign_nonneg.1 (of_decide_eq_true tz.2)
+          exact ⟨h1, by linarith⟩
+        obtain ⟨u0, u1⟩ := rim f1 (by rw [Bool.and_eq_true]; exact t1)
+        obtain ⟨v0, v1⟩ := rim f2 (by rw [Bool.and_eq_true]; exact t2)
+        have g' : (e.real.dot y - K * H) ^ 2 ≤ (p.val + q.val * H + s.val * H * H) * (e.real.dot e.real - K * K / A) := by
+          have g2 : (e.real.dot y - K * H) ^ 2 ≤ (e.real.dot e.real - K * K / A) * (y.dot y - A * H ^ 2) := by
+            refine le_of_mul_le_mul_left ?_ (mul_pos a0 a0)
+            have l : A * A * (e.real.dot y - K * H) ^ 2 = (A * e.real.dot y - K * (A * H)) ^ 2 := by ring
+            have r : A * A * ((e.real.dot e.real - K * K / A) * (y.dot y - A * H ^ 2)) = (A * e.real.dot e.real - K ^ 2) * (A * y.dot y - (A * H) ^ 2) := by
+              field_simp
+            rw [l, r]; exact g
+          refine g2.trans ((mul_le_mul_of_nonneg_left (?_ : _ ≤ p.val + q.val * H + s.val * H * H) d0).trans (le_of_eq (mul_comm _ _)))
+          linarith
+        have := sheet_reach d0 s0 one (by rw [div_le_iff₀ a0]; linarith : s1.val / A ≤ H) (by rw [le_div_iff₀ a0]; linarith : H ≤ s2.val / A) g' u0 u1 v0 v1
+        linarith
+      · exact absurd t Bool.false_ne_true
   case cone c a k2 =>
     obtain ⟨fc, fa, fk⟩ := fs
     have a0 : 0 < a.real.dot a.real := dot_pos ((toSpace_ne_zero_iff a).1 ps.1)
@@ -655,6 +736,150 @@ theorem capped_spec {c u w : P3 → Surd} {cr ur wr : V3 ℝ → ℝ} (hc : Coor
         (eliminate_self hw (fun r hr => ⟨(sub r hr).1.1, (sub r hr).1.2.1⟩) r hr) t
     · exact absurd t Bool.false_ne_true
 
+/-! ### Turned conics -/
+
+/-- In the coordinates `g ρ + k η` and `g η - k ρ` a row says the same, times `g² + k²`. -/
+theorem row_turned {n : P3} {d g k : Surd} (hn : n.Fit) (hd : d.Fit) (hg : g.Fit) (hk : k.Fit) {ρ η : ℝ} (h : n.x.val * ρ + n.y.val * η ≤ d.val) :
+    RowHolds ⟨g.val * ρ + k.val * η, g.val * η - k.val * ρ, 0⟩ (vec (n.x * g + n.y * k) (n.y * g - n.x * k) 0, d * (g * g + k * k)) := by
+  have ix : Is n.x _ := ⟨hn.1, rfl⟩
+  have iy : Is n.y _ := ⟨hn.2.1, rfl⟩
+  have ig : Is g _ := ⟨hg, rfl⟩
+  have ik : Is k _ := ⟨hk, rfl⟩
+  have i1 := is_alike.add (is_alike.mul ix ig) (is_alike.mul iy ik)
+  have i2 := is_alike.sub (is_alike.mul iy ig) (is_alike.mul ix ik)
+  have i3 := is_alike.mul (⟨hd, rfl⟩ : Is d _) (is_alike.add (is_alike.mul ig ig) (is_alike.mul ik ik))
+  refine row_holds i1.1 i2.1 i3.1 ?_
+  rw [i1.2, i2.2, i3.2]
+  have := mul_le_mul_of_nonneg_right h (add_nonneg (mul_self_nonneg g.val) (mul_self_nonneg k.val))
+  linarith
+
+theorem branchUnder_spec {sides : List (Surf × Bool)} (hf : ∀ s ∈ sides, s.1.Fit) {e : P3} (he : e.Fit) {h : Surd} (hh : h.Fit) {c a : P3} {q : Conic}
+    (fc : c.Fit) (fa : a.Fit) (fq : q.Fit) {x : V3 ℝ} (hx : ∀ s ∈ sides, x ∈ kept s.1 s.2)
+    (hq : 0 < a.real.dot a.real → q.form (off a.real (x - c.real)) (up a.real (x - c.real)) 1 ≤ 0) (t : branchUnder sides e h c a q = true) :
+    e.real.dot x ≤ h.val := by
+  have iaa := is_alike.dot (is_real fa) (is_real fa)
+  have ik := is_alike.dot (is_real he) (is_real fa)
+  have ie := is_alike.dot (is_real he) (is_real he)
+  have it := is_alike.sub (⟨hh, rfl⟩ : Is h _) (is_alike.dot (is_real he) (is_real fc))
+  dsimp only [branchUnder] at t
+  rw [Bool.and_eq_true, decide_eq_true_eq] at t
+  obtain ⟨t0, t⟩ := t
+  have a0 := (Is.sign_pos iaa).1 t0
+  have rows := aboutAxis_spec hf fc fa a0 hx
+  have hq := hq a0
+  set y := x - c.real with hy
+  set ρ := off a.real y with hρ
+  set η := up a.real y with hη
+  have ρ0 : 0 ≤ ρ := Real.sqrt_nonneg _
+  split at t
+  · exact absurd t Bool.false_ne_true
+  rename_i g hg
+  have ir := is_alike.sub ie (Is.div (is_alike.mul ik ik) iaa)
+  obtain ⟨fg, vg, r0⟩ := Surd.sqrt_spec ir.1 hg
+  rw [ir.2] at vg r0
+  have g0 : 0 ≤ g.val := vg ▸ Real.sqrt_nonneg _
+  -- The point reaches along `e` at most as far as that.
+  have far : e.real.dot y ≤ g.val * ρ + (e.dot a).val * η := by
+    have k := reach a.real e.real y
+    have g2 : g.val ^ 2 = e.real.dot e.real - e.real.dot a.real * e.real.dot a.real / a.real.dot a.real := by rw [vg]; exact Real.sq_sqrt r0
+    have h2 : ρ ^ 2 = y.dot y - a.real.dot y * a.real.dot y / a.real.dot a.real := off_sq a0 y
+    have k' : (e.real.dot y - (e.dot a).val * η) ^ 2 ≤ (g.val * ρ) ^ 2 := by
+      refine le_of_mul_le_mul_left ?_ (mul_pos a0 a0)
+      have l : a.real.dot a.real * a.real.dot a.real * (e.real.dot y - (e.dot a).val * η) ^ 2 =
+          (a.real.dot a.real * e.real.dot y - e.real.dot a.real * a.real.dot y) ^ 2 := by
+        rw [ik.2, hη, up]; field_simp
+      have r : a.real.dot a.real * a.real.dot a.real * (g.val * ρ) ^ 2 =
+          (a.real.dot a.real * e.real.dot e.real - e.real.dot a.real ^ 2) * (a.real.dot a.real * y.dot y - a.real.dot y ^ 2) := by
+        rw [mul_pow, g2, h2]; field_simp
+      rw [l, r]; exact k
+    have := abs_le_of_sq_le_sq' k' (mul_nonneg g0 ρ0) |>.2
+    linarith
+  suffices g.val * ρ + (e.dot a).val * η ≤ (h - e.dot c).val by
+    rw [it.2] at this
+    have e' : e.real.dot y = e.real.dot x - e.real.dot c.real := by rw [hy]; coord_simp; ring
+    linarith
+  obtain ⟨r, hr, t⟩ := List.any_eq_true.1 t
+  obtain ⟨h1, h2, -⟩ := rows r hr
+  rw [Bool.and_eq_true, Bool.or_eq_true] at t
+  have fo := fit_middle fq h1 h2
+  have on := oneBranch_spec fq fo rows hq t.1
+  rcases t.2 with t | t
+  · exact besideBranch_spec fq fo on ⟨fg, ik.1, Surd.fit_ofRat 0⟩ it.1 t
+  · refine capped_spec coord_x coord_z coord_y (fun n x h1 h2 => ?_) it.1 (x := ⟨g.val * ρ + (e.dot a).val * η, g.val * η - (e.dot a).val * ρ, 0⟩) (fun l hl => ?_) t
+    · simp only [V3.dot]; rw [h1, h2]; ring
+    · obtain ⟨⟨n, d⟩, hl', rfl⟩ := List.mem_map.1 hl
+      rcases List.mem_append.1 hl' with hl | hl
+      · obtain ⟨f1, f2, k⟩ := rows _ hl
+        refine row_turned f1 f2 fg ik.1 ?_
+        simpa [V3.dot, V3.real] using k
+      · obtain ⟨hl, b⟩ := List.mem_filter.1 hl
+        obtain ⟨r', hr', hl⟩ := List.mem_flatMap.1 hl
+        obtain ⟨h1', h2', -⟩ := rows r' hr'
+        obtain ⟨f1, f2⟩ := fit_tangents fq h1' h2' _ hl
+        exact row_turned f1 f2 fg ik.1 (besideBranch_spec fq fo on f1 f2 b)
+
+/-- The outside of a conic is the inside of the same with its signs turned. -/
+theorem form_neg {q : Conic} (hq : q.Fit) : (⟨-q.xx, -q.xy, -q.yy, -q.x, -q.y, -q.o⟩ : Conic).Fit ∧
+    ∀ ρ η : ℝ, (⟨-q.xx, -q.xy, -q.yy, -q.x, -q.y, -q.o⟩ : Conic).form ρ η 1 = -q.form ρ η 1 := by
+  obtain ⟨f1, f2, f3, f4, f5, f6⟩ := hq
+  refine ⟨⟨(Surd.neg_fit f1).1, (Surd.neg_fit f2).1, (Surd.neg_fit f3).1, (Surd.neg_fit f4).1, (Surd.neg_fit f5).1, (Surd.neg_fit f6).1⟩, fun ρ η => ?_⟩
+  simp only [Conic.form, formAt, Surd.val_neg]
+  ring
+
+theorem turnedUnder_spec {sides : List (Surf × Bool)} (hf : ∀ s ∈ sides, s.1.Fit) {e : P3} (he : e.Fit) {h : Surd} (hh : h.Fit)
+    (t : turnedUnder sides e h = true) {x : V3 ℝ} (hx : ∀ s ∈ sides, x ∈ kept s.1 s.2) : e.real.dot x ≤ h.val := by
+  obtain ⟨⟨s, flip⟩, hs, t⟩ := List.any_eq_true.1 t
+  have fs := hf _ hs
+  have ms := hx _ hs
+  have both : ∀ {c a : P3} {q : Conic}, c.Fit → a.Fit → q.Fit →
+      (0 < a.real.dot a.real → if flip then 0 < q.form (off a.real (x - c.real)) (up a.real (x - c.real)) 1
+        else q.form (off a.real (x - c.real)) (up a.real (x - c.real)) 1 ≤ 0) →
+      branchUnder sides e h c a (if flip then ⟨-q.xx, -q.xy, -q.yy, -q.x, -q.y, -q.o⟩ else q) = true → e.real.dot x ≤ h.val := fun {c a q} fc fa fq hq t => by
+    cases flip
+    · exact branchUnder_spec hf he hh fc fa fq hx hq t
+    · obtain ⟨f, k⟩ := form_neg fq
+      exact branchUnder_spec hf he hh fc fa f hx (fun a0 => by rw [k]; exact (neg_neg_of_pos (hq a0)).le) t
+  have one : (1 : Surd).Fit := Surd.fit_ofRat 1
+  have zero : (0 : Surd).Fit := Surd.fit_ofRat 0
+  cases s
+  case quad c a p q s =>
+    obtain ⟨fc, fa, fp, fq, fs⟩ := fs
+    refine both fc fa ⟨one, zero, (Surd.neg_fit fs).1, zero, (Surd.neg_fit fq).1, (Surd.neg_fit fp).1⟩ (fun a0 => ?_) t
+    have e' : (⟨1, 0, -s, 0, -q, -p⟩ : Conic).form (off a.real (x - c.real)) (up a.real (x - c.real)) 1 = (Surf.quad c a p q s).poly x := by
+      have := off_sq a0 (x - c.real)
+      rw [poly_quad fa]
+      simp only [Conic.form, formAt, Surd.val_neg, Surd.val_one, show (0 : Surd).val = 0 from Surd.val_nil]
+      rw [up]
+      have a1 := a0.ne'
+      field_simp at this ⊢
+      linear_combination a.real.dot a.real * this
+    rw [e']
+    exact kept_poly (fun _ => rfl) ms
+  case spun c a q =>
+    obtain ⟨fc, fa, fq⟩ := fs
+    refine both fc fa fq (fun a0 => ?_) t
+    have k := spun_spec fa q x (c := c)
+    have h1 : (V3.aside a (x - c.real)).2 = up a.real (x - c.real) := by
+      simp only [V3.aside, val_inv (fit_dot fa fa), real_dot fa fa, up]; ring
+    have h2 : (V3.aside a (x - c.real)).1 = off a.real (x - c.real) := by
+      simp only [V3.aside, val_inv (fit_dot fa fa), real_dot fa fa, off]
+      congr 1; field_simp
+    have e' : q.form (off a.real (x - c.real)) (up a.real (x - c.real)) 1 =
+        q.xx.val * (off a.real (x - c.real) * off a.real (x - c.real)) + q.xy.val * (off a.real (x - c.real) * up a.real (x - c.real)) +
+          q.yy.val * (up a.real (x - c.real) * up a.real (x - c.real)) + q.x.val * off a.real (x - c.real) + q.y.val * up a.real (x - c.real) + q.o.val := by
+      simp only [Conic.form, formAt]; ring
+    rw [show V3.aside a (x - c.real) = (off a.real (x - c.real), up a.real (x - c.real)) from Prod.ext h2 h1] at k
+    dsimp only at k
+    rw [← e'] at k
+    cases flip
+    · have ms : (Surf.spun c a q).sideAt x ≤ 0 := by simpa [kept] using ms
+      rw [k, sign_nonpos_iff] at ms
+      exact ms
+    · have ms : ¬ (Surf.spun c a q).sideAt x ≤ 0 := by simpa [kept] using ms
+      rw [k, sign_nonpos_iff] at ms
+      exact not_le.1 ms
+  all_goals exact absurd t Bool.false_ne_true
+
 /-! ### Faces of a box -/
 
 /-- What `Box.faces` gives with a face: a unit vector out of it, the coordinate `cr` along that, which `c` reads, and the two others. -/
@@ -683,7 +908,7 @@ theorem keptUnder_spec {sides : List (Surf × Bool)} (hf : ∀ s ∈ sides, s.1.
     cases flip with
     | true => exact absurd t Bool.false_ne_true
     | false => exact underBy_spec hf hp fe fh hs t hx
-  rcases t with ((t | t) | t) | t
+  rcases t with (((t | t) | t) | t) | t
   · obtain ⟨r, hr, t⟩ := List.any_eq_true.1 t
     obtain ⟨f1, f2, k⟩ := rows r hr
     simp only [Bool.and_eq_true, decide_eq_true_eq] at t
@@ -712,6 +937,8 @@ theorem keptUnder_spec {sides : List (Surf × Bool)} (hf : ∀ s ∈ sides, s.1.
     rw [← F.along]
     linarith
   · exact capped_spec F.coord hu hw hdot hh rows t
+  · rw [← F.along]
+    exact turnedUnder_spec hf F.fit hh t hx
 
 /-- The point `x` lies in the box `b`. -/
 def _root_.LeanKernel.Box.Has (b : Box) (x : V3 ℝ) : Prop := b.ivs.Rel Iv.Holds x
