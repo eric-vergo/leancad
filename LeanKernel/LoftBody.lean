@@ -29,7 +29,8 @@ the point `(x, y)` in the plane of the height `h` to `h + z + a x + b y`, for th
 (`Loft.lifts`). A loft is made only where that grows with `h` for all points in the bounds of the skin (`Loft.rising`), so the map takes
 no two points to one. The volume is then the integral of the rate at which it grows.
 
-That these steps are right is not proved as a theorem.
+For a straight skin through untilted outlines it is proved that these steps are right (`Spec.loftBetween_holds` and
+`Loft.section_simple_of_through` in `proofs/`). For smooth skins and tilted outlines it is not.
 
 ## Main definitions
 

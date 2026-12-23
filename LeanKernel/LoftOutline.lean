@@ -215,38 +215,50 @@ curves add together to that of their sum. Its numbers have the bits of `Tight`. 
 def twiceArea (l : Array Span.Lines) (m : Array Span.Lines := l) : Fix :=
   (l.zip m).foldl (init := Fix.zero) fun a (p, q) => a + (Span.integral p.x q.dy - Span.integral p.y q.dx)
 
+/-- An enclosure of a coordinate, divided by `2ᵏ`. -/
+def shrunk (k : Int) (x : Iv) : Fix := Fix.ofIv B <|
+  let q : Rat := if k ≥ 0 then mkRat 1 (2 ^ k.toNat) else (2 ^ (-k).toNat : Nat)
+  ⟨x.lo * q, x.hi * q⟩
+
+/-- The bits to which a coordinate is worked out before it is divided by `2ᵏ`. -/
+def finer (k : Int) : Nat := B + k.natAbs + 8
+
+/-- A coordinate, and a point, divided by `2ᵏ`. -/
+def shrunk1 (k : Int) (x : Surd) : Fix := shrunk k (Iv.ofSurd x (finer k))
+def shrunk2 (k : Int) (p : P2) : Fix × Fix := (shrunk1 k p.1, shrunk1 k p.2)
+
+/-- The angle of the direction from `c` to `p`. -/
+def bearing (k : Int) (c p : P2) : Res Fix :=
+  match Fix.angle B (shrunk1 k (p.1 - c.1)) (shrunk1 k (p.2 - c.2)) with
+  | some a => return a
+  | none => refuse .undecided "the direction of an end of an arc of a loft's outline"
+
+/-- The piece in enclosures, with its coordinates divided by `2ᵏ`. The angles at the two ends of an arc are less than a whole turn
+apart, so one turn more or less is all that may be missing. -/
+def Piece.span (k : Int) : Piece → Res Span
+  | .line p q => return .line (shrunk2 k p) (shrunk2 k q)
+  | .arc c r2 ccw p q => do
+    let r := shrunk k (Iv.sqrtOfSquare (Iv.ofSurd r2 (2 * finer k)) (finer k))
+    let a ← bearing k c p
+    let turn := (Fix.pi B).times 2
+    if p == q then return .arc (shrunk2 k c) r a (if ccw then a + turn else a - turn)
+    let e ← bearing k c q
+    let d := e - a
+    if d.hasZero || (turn - d).lo ≤ 0 || (turn + d).lo ≤ 0 then refuse .undecided "how far an arc of a loft's outline turns"
+    return .arc (shrunk2 k c) r a (if ccw then (if d.lo > 0 then e else e + turn) else (if d.hi < 0 then e else e - turn))
+
 /-- `traced k s` is the outline `s` with its coordinates divided by `2ᵏ`. -/
 def traced (k : Int) (s : Outline) : Res Traced := do
-  let small := fun (x : Iv) (k : Int) => Fix.ofIv B <|
-    let q : Rat := if k ≥ 0 then mkRat 1 (2 ^ k.toNat) else (2 ^ (-k).toNat : Nat)
-    ⟨x.lo * q, x.hi * q⟩
-  let more := B + k.natAbs + 8
-  let one := fun (x : Surd) => small (Iv.ofSurd x more) k
-  let two := fun (p : P2) => (one p.1, one p.2)
-  if let some p := s.point? then return ⟨#[.line (two p) (two p)], false, two p, Fix.zero, false⟩
+  if let some p := s.point? then return ⟨#[.line (shrunk2 k p) (shrunk2 k p)], false, shrunk2 k p, Fix.zero, false⟩
   let l ← s.pieces
-  let spans : List Span ← l.mapM fun
-    | .line p q => return .line (two p) (two q)
-    | .arc c r2 ccw p q => do
-      let r := small (Iv.sqrtOfSquare (Iv.ofSurd r2 (2 * more)) more) k
-      let at_ := fun (p : P2) => match Fix.angle B (one (p.1 - c.1)) (one (p.2 - c.2)) with
-        | some a => (return a : Res Fix)
-        | none => refuse .undecided "the direction of an end of an arc of a loft's outline"
-      let a ← at_ p
-      let turn := (Fix.pi B).times 2
-      if p == q then return .arc (two c) r a (if ccw then a + turn else a - turn)
-      let e ← at_ q
-      let d := e - a
-      -- Both angles are within half a turn of zero, so one turn more or less is all that may be missing.
-      if d.hasZero then refuse .undecided "how far an arc of a loft's outline turns"
-      return .arc (two c) r a (if ccw then (if d.lo > 0 then e else e + turn) else (if d.hi < 0 then e else e - turn))
+  let spans ← l.mapM (·.span k)
   let spans := spans.toArray
   let area := twiceArea (spans.flatMap (·.halves B))
   if area.hasZero then refuse .invalid s!"a loft through an outline at height {s.height} that encloses no area"
   let back := area.hi < 0
   let (spans, twice) := if back then (spans.reverse.map Span.back, area.neg) else (spans, area)
   match round? l with
-  | some c => return ⟨spans, true, two c, twice, back⟩
+  | some c => return ⟨spans, true, shrunk2 k c, twice, back⟩
   | none =>
     let whole := spans.flatMap (·.halves B)
     -- The integrals of `x` and of `y` over the inside, from those of `x² dy / 2` and `-y² dx / 2` around it.
@@ -318,6 +330,7 @@ def hit (s : Span) (g d : Fix × Fix) : Option Rat := match s with
 /-- The pieces of a whole circle between the directions `l`, which run once around. -/
 def circleAt (t : Traced) (l : Array Fix) : Res (Array Span) := do
   let some (Span.arc c r _ _) := t.spans[0]? | refuse .unsupported "a loft through a circle that is not one"
+  unless !l.isEmpty && l.all (fun x => x.lo ≤ x.hi) do refuse .undecided "the directions in which a circle is cut"
   let ends := l.push (l[0]! + (Fix.pi B).times 2)
   (Array.range l.size).mapM fun i => do
     if (ends[i + 1]! - ends[i]!).lo ≤ (0 : Int) then
@@ -366,7 +379,9 @@ def inTurn (n : Nat) (l : Array Rat) : Bool :=
 
 /-- The outline `t` cut at `l`. -/
 def Traced.cut (t : Traced) : Cuts → Res (Array Span)
-  | .ways l => circleAt t l
+  | .ways l => do
+    unless t.whole do refuse .invalid "a loft matched by directions on an outline that is no circle"
+    circleAt t l
   | .places l => do
     let n := t.spans.size
     unless inTurn n l do refuse .invalid "a loft matched at places that do not go round its outlines"
