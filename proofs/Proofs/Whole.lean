@@ -1,3 +1,4 @@
+import Mathlib.MeasureTheory.Integral.IntervalIntegral.Periodic
 import Proofs.Swept
 
 /-!

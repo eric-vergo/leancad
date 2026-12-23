@@ -55,24 +55,34 @@ open scoped FloatConst
 
 /-! ### Numbers -/
 
+/-- The rational `q` as a float close to it. It only proposes numbers, and nothing is claimed of how close it is. Lean's kernel can
+compute it: it uses no operation on floats that has no definition in Lean, as scaling by a power of two has none. -/
 def Rat.float (q : Rat) : Float :=
   -- We truncate to 120 bits, since a float may not hold either part in full.
   let cut := fun (n : Nat) => let k := n.log2; if k ≤ 120 then (n.toFloat, (0 : Int)) else ((n >>> (k - 120)).toFloat, (k - 120 : Int))
   let (n, i) := cut q.num.natAbs
   let (d, j) := cut q.den
-  let x := (n / d).scaleB (i - j)
+  -- A power of two from its bits. Two of them reach as far as a float does, and one of a number of this size is exact.
+  let two := fun (e : Int) => Float.ofBits (((min 1023 (max (-1022) e) + 1023).toNat <<< 52).toUInt64)
+  let e := i - j
+  let x := if e = 0 then n / d else n / d * two (e / 2) * two (e - e / 2)
   if q.num < 0 then -x else x
 
 def Surd.float : Surd → Float
   | .flat x => x.terms.foldl (fun acc (n, q) => acc + Rat.float q * n.toFloat.sqrt) 0
   | .ext a b r => a.float + b.float * r.float.sqrt
 
-/-- The exact rational value of a float. -/
+/-- The rational value of a float, read from its bits. It only proposes numbers, and nothing is claimed of it. As `Rat.float`, Lean's
+kernel can compute it. -/
 def floatRat (x : Float) : Rat :=
   if x == 0 || !x.isFinite then 0 else
-    let (m, e) := x.abs.frExp
-    let n : Nat := (m.scaleB 53).toUInt64.toNat
-    let q : Rat := if e ≥ 53 then ((n * 2 ^ (e - 53).toNat : Nat) : Rat) else mkRat n (2 ^ (53 - e).toNat)
+    -- The last 52 bits are the digits after a leading 1, and the bits before them are the power of two. Where those are 0 there is no
+    -- leading 1. The digits taken as a whole number, the power is 1075 too high.
+    let bits := x.abs.toBits.toNat
+    let e := bits >>> 52
+    let n := if e = 0 then bits else bits % 2 ^ 52 + 2 ^ 52
+    let e := max e 1
+    let q : Rat := if e ≥ 1075 then ((n * 2 ^ (e - 1075) : Nat) : Rat) else mkRat n (2 ^ (1075 - e))
     if x < 0 then -q else q
 
 instance : Arith Float := { of := Surd.float }
@@ -537,19 +547,23 @@ def arcsOf (s t : Surf) (b : Box) : Res (List Arc) := do
   let mut cuts : Array Float := #[sheet.lo]
   -- A near miss also splits the arcs, so that each has densely spaced points there.
   for u in stops do if tight u < 0.05 || (sig (u - 1e-9 * wide)) != sig u then cuts := cuts.push u
+  -- A pattern is found once for each place, since finding the roots is most of the work.
+  let sigs := marks.map sig
   for i in [1:marks.size] do
     -- Where the pattern of roots changes, we bisect, and again in what remains.
-    let mut todo : List (Float × Float) := [(marks[i - 1]!, marks[i]!)]
+    let mut todo := [((marks[i - 1]!, sigs[i - 1]!), (marks[i]!, sigs[i]!))]
     for _ in [0:400] do
       match todo with
       | [] => break
-      | (a, b) :: rest =>
+      | ((a, sa), (b, sb)) :: rest =>
         todo := rest
-        if sig a != sig b then
+        if sa != sb then
           if b - a ≤ 1e-15 * wide then cuts := cuts.push ((a + b) / 2)
           else
             let m := (a + b) / 2
-            if m ≤ a || m ≥ b then cuts := cuts.push m else todo := (a, m) :: (m, b) :: todo
+            if m ≤ a || m ≥ b then cuts := cuts.push m else
+              let sm := sig m
+              todo := ((a, sa), (m, sm)) :: ((m, sm), (b, sb)) :: todo
   let sorted := (cuts.push sheet.hi).qsort (· < ·)
   let mut ends : Array Float := #[]
   for u in sorted do
@@ -574,15 +588,22 @@ def arcsOf (s t : Surf) (b : Box) : Res (List Arc) := do
     let a := ends[i - 1]!; let b := ends[i]!
     let (g, l) := all ((a + b) / 2)
     let count := (real near g l).size
+    let place := fun (m j : Nat) => (a + b) / 2 - (b - a) / 2 * (3.141592653589793 * j.real / m.real).cos
+    -- The fibres for `16 · 2ⁱ` steps, each found at most once: the arcs beside each other share them, and every second one
+    -- for twice as many steps is one for these.
+    let rows := (List.range 6).foldl (init := #[(Array.range 17).map fun j => Thunk.mk fun _ => all (place 16 j)]) fun rows _ =>
+      let row := rows.back!
+      let m := 2 * (row.size - 1)
+      rows.push ((Array.range (m + 1)).map fun j => if j % 2 = 0 then row[j / 2]! else Thunk.mk fun _ => all (place m j))
     for k in [0:count] do
-      -- The points for `m` steps, or `none` where a fibre has no root.
-      let sample := fun (m : Nat) => show Option (Array F3) from do
+      -- The points on the fibres `fibres`, or `none` where one has no root.
+      let sample := fun (fibres : Array (Thunk (Fibre × Array Hit))) => show Option (Array F3) from do
+        let m := fibres.size - 1
         let mut pts : Array F3 := #[]
         -- From the middle outward, each root is the one nearest to where the last three point, by their parabola. The
         -- samples get quadratically closer toward an end, where a linear guess would overshoot onto the other root that
         -- converges there.
         let v0 := (real near g l)[k]!.v
-        let place := fun (j : Nat) => (a + b) / 2 - (b - a) / 2 * (3.141592653589793 * j.real / m.real).cos
         let far : Float → Float → Float := fun x y => match g with
           | .ring .. => let d := (x - y).abs; let d := d - tau * (d / tau).floor; min d (tau - d)
           | _ => (x - y).abs
@@ -593,7 +614,7 @@ def arcsOf (s t : Surf) (b : Box) : Res (List Arc) := do
           let mut row : Array F3 := #[]
           let mut last := v0; let mut before := v0; let mut third := v0; let mut known := 0
           for j in js do
-            let (g', l') := all (place j)
+            let (g', l') := fibres[j]!.get
             let guess := if known = 0 then last else if known = 1 then 2 * last - before else 3 * (last - before) + third
             let edge := j = 0 || j = m
             let pool := l'.filter fun x => x.off < (if edge then 1e-3 else 1e-5)
@@ -612,15 +633,14 @@ def arcsOf (s t : Surf) (b : Box) : Res (List Arc) := do
         let down ← walk ((List.range h).reverse)
         pts := down.reverse ++ #[(sheet.fibre ((a + b) / 2)).at_ v0] ++ up
         return pts
-      let traced := fun (m : Nat) => match sample m with
+      let traced := fun (fibres : Array (Thunk (Fibre × Array Hit))) => match sample fibres with
         | some pts => (.ok pts : Res (Array F3))
         | none => refuse .undecided s!"where {s.told} and {t.told} cross is lost on the way along it" [.surf s, .surf t]
-      let mut m := 16
-      let mut pts ← traced m
-      for _ in [0:6] do
+      let mut pts ← traced rows[0]!
+      for fibres in rows.toList.tail do
         -- Double the count until the cubics stay on both surfaces between the points.
         if follows pts 2e-9 (fun _ _ => true) then break
-        m := 2 * m; pts ← traced m
+        pts ← traced fibres
       if !follows pts Tol.corner reaches then
         refuse .undecided s!"where a {s.kind} and a {t.kind} cross is not followed closely enough" [.surf s, .surf t]
       let w := slopes pts

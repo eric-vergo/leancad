@@ -308,6 +308,20 @@ theorem parts_tell {s : Surf} (hs : s.Fit) (p : V3 ℝ) : Tells (Surf.parts s p)
 def Sheet.At (s : Sheet) (t : V3 ℝ) (inside : Prop) : Prop :=
   ∃ r : ℕ → ℝ, Tells s.kind r inside ∧ ∀ i p, s.polys[i]? = some p → Poly.Near p t (r i)
 
+/-- The polynomials of a sheet have the signs of the values `v` at the point `t` of the cell, up to their errors. -/
+def Sheet.Shows (s : Sheet) (t : V3 ℝ) (v : ℕ → ℝ) : Prop :=
+  ∀ i p, s.polys[i]? = some p → ∃ r : ℝ, (r < 0 ↔ v i < 0) ∧ (0 < r ↔ 0 < v i) ∧ Poly.Near p t r
+
+theorem Sheet.Shows.at_ {s : Sheet} {t : V3 ℝ} {v : ℕ → ℝ} (h : s.Shows t v) {inside : Prop} (k : Tells s.kind v inside) : s.At t inside := by
+  have : ∀ i, ∃ r : ℝ, ((r < 0 ↔ v i < 0) ∧ (0 < r ↔ 0 < v i)) ∧ ∀ p, s.polys[i]? = some p → Poly.Near p t r := fun i => by
+    cases e : s.polys[i]? with
+    | none => exact ⟨v i, by simp, by simp⟩
+    | some p =>
+      obtain ⟨r, h1, h2, n⟩ := h i p e
+      exact ⟨r, ⟨h1, h2⟩, fun q eq => by obtain rfl := Option.some.inj eq; exact n⟩
+  choose r hr hn using this
+  exact ⟨r, k.scale hr, hn⟩
+
 theorem Sheet.At.moved {s : Sheet} {a : ℕ} {m r : ℤ} (r0 : 0 ≤ r) (h : |m| + r ≤ one) {u : V3 ℝ} (hu : Linear.Within u) {inside : Prop}
     (k : s.At (Poly.into a m r u) inside) : (s.moved a m r).At u inside := by
   obtain ⟨v, t, n⟩ := k

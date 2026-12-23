@@ -791,12 +791,14 @@ open LeanKernel Solid
   itself, one step at a time.
 * `told` writes the bounds as `12.5664 ± 0.0005`. What it writes covers both bounds, rounding included.
 
-The search first shows that the solid has no point outside its box made a sixteenth larger on each side (`Solid.heldBy`). Where the
+The search first shows that the solid has no point outside its box made an eighth larger on each side, and then a sixteenth more
+(`Solid.heldBy`): with room to spare that takes a fraction of the time. Where the
 recipe gives no box, or one that this is not shown for, as for a ball given a box of half its size, it looks for a box itself
 (`Tight.Seek`) and shows it for that one. So bounds never rest on a box given by hand. Where no such box is found there are no
 bounds, and none for a recipe with a part that is not a solid (`Solid.no`). A recipe is taken as it stands,
 also where an operation was approximate. Where all surfaces are of revolution about one line, plane regions are measured in place of
-parts of space (`Tight.Axle`), so the bounds for a ring or a turned part come close after a few cells.
+parts of space (`Tight.Axle`), so the bounds for a ring or a turned part come close after a few cells. The side of a surface such as the rim of an
+elliptic hole follows from the signs of several polynomials, and it is written as a recipe over these (`Tight.opened`).
 
 That the solid lies in the box made larger where `heldBy` says so is proved (`heldBy_spec`). That the volume lies between the two
 numbers is proved as well, without a condition on the recipe or the box (`volumeWithin_spec`), and also for a search that is
@@ -931,6 +933,20 @@ def vase := Loft.hollow [.circle 20 0, .circle 30 25, .circle 12 60] [[.circle 1
 #eval vase.told
 ```
 
+`Loft.stated` takes the arguments of `Loft.through` and gives the loft with what may be said of its volume:
+
+```lean
+#eval (Loft.stated [.square 40 0, .square 20 30]).map (·.told)        -- "volume 28000.00000000 ± 0.00000002 (guaranteed)"
+#eval (Loft.stated [.regular 7 25 0, .square 20 30]).map (·.told)     -- "volume … (guaranteed for the corners as rounded)"
+#eval (Loft.stated [.square 40 0, .circle 15 60]).map (·.standing.why?)   -- some "an outline with arcs"
+```
+
+It says "guaranteed" where the skin is straight, or goes through two outlines with both ends free, which is the same skin, no outline is
+tilted, all sides are straight and all numbers are well formed; and that this is of the corners as rounded where an outline is
+marked so, as `Outline.regular` and `turned` do for an angle that `degrees` rounds. Corners that you make from `degrees` yourself are to be
+marked with `withMark .rounded`. That a theorem holds wherever it says so is proved (`Loft.stated_spec`). It is about the loft by itself:
+recipes with lofts, hollow lofts, triangles and STEP files are not covered, and `Loft.told` always says "not proved".
+
 The volume of a loft by itself is the integral over the height of the area of the cross-section, which is computed with enclosures.
 For a loft with a straight skin through outlines of straight sides, points included, that are not tilted, it is proved that the volume
 lies between the two numbers (`Spec.loftBetween_polygonal` and, for the number that is written with its ±, `Loft.volume_shown`, in
@@ -938,7 +954,7 @@ lies between the two numbers (`Spec.loftBetween_polygonal` and, for the number t
 these, which join the outlines point by point. Which points belong together is the kernel's choice, by the matching that was asked for;
 the picture shows it. For outlines with arcs `Spec.loftVolume` and `Spec.loftFits` in `proofs/Proofs/Loft.lean` state what is to be
 proved, and for smooth skins and tilted outlines there is no statement: that the steps are right is tested there against numbers
-integrated outside the kernel. `told` says "not proved" of every loft, whichever it is. The triangles, the picture
+integrated outside the kernel. The triangles, the picture
 and the STEP file (`Loft.mesh`, `Loft.picture`, `Loft.step`) are in floating point.
 
 ### What the tests compare
@@ -1247,6 +1263,7 @@ The kernel refuses:
   has a number that is not well formed (`Solid.no`), and no picture (`picture`) of it, with the same reason; and no
   picture of a recipe without end.
 * No tight bounds on the volume (`volumeWithin`) of a solid for which no box is found that it is shown to lie in, as `undecided`:
-  one without an end, and some offsets of ellipses and outlines of splines. Where surfaces of chamfers
-  and fillets along an ellipse, a saddle, or two tori about different lines are in the recipe, the bounds stay wide, up to the whole volume apart.
+  one without an end, and some offsets of ellipses and outlines of splines. Where a fillet
+  along an ellipse, or two tori about different lines, are in the recipe, the bounds come together slowly: at the usual number of
+  cells they can still be a tenth of the volume apart, or more.
 

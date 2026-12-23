@@ -1,6 +1,7 @@
 import LeanKernel.Bounds
 import LeanKernel.Held
 import LeanKernel.TightGraph
+import LeanKernel.TightOpen
 import LeanKernel.TightRound
 import LeanKernel.TightSeek
 
@@ -10,9 +11,9 @@ import LeanKernel.TightSeek
 In this file we compute two numbers that a solid's volume lies between, from the recipe alone, as `Solid.volumeBetween`
 does, and much closer together for the same work.
 
-First the recipe is shown to lie in its extent made a sixteenth larger on each side (`Held.Plan`), as only this larger box is
-looked at. Where the recipe gives no extent, or one that it is not shown to lie in, a box is looked for (`Tight.Seek`). Then the box is cut into cells. The polynomial of each surface is computed once, with enclosures as
-coefficients, in coordinates that run from -1 to 1 across the box, and then only moved from a cell to its parts. Where all surfaces are of
+First the recipe is shown to lie in a box somewhat larger than its extent (`Held.Plan`), as only that box is looked at. Where the
+recipe gives no extent, or one that it is not shown to lie in, a box is looked for (`Tight.Seek`). Then the box is cut into cells.
+The polynomial of each surface is computed once, with enclosures as coefficients, in coordinates that run from -1 to 1 across the box, and then only moved from a cell to its parts. Where all surfaces are of
 revolution about one line, the box that is cut is one over the plane of squared distances from it and places along it (`Tight.Axle`).
 
 * A surface that a cell lies on one side of is decided there, as in `Solid.allOver`.
@@ -53,7 +54,8 @@ namespace Poly
 
 /-- For a plane perpendicular to the axis `a`, that axis and where it meets it. -/
 def flat? (p : Poly) : Option (Nat × Int) :=
-  if p.n != 1 then none else
+  -- With degree one along each axis there can be terms such as `x y`, which are not of a plane.
+  if p.n != 1 || p.at_ 1 1 0 != 0 || p.at_ 1 0 1 != 0 || p.at_ 0 1 1 != 0 || p.at_ 1 1 1 != 0 then none else
     let (x, y, z) := (p.at_ 1 0 0, p.at_ 0 1 0, p.at_ 0 0 1)
     let at_ := fun (c : Int) => -(p.at_ 0 0 0) * one / c
     if y == 0 && z == 0 && x != 0 then some (0, at_ x) else if x == 0 && z == 0 && y != 0 then some (1, at_ y)
@@ -88,7 +90,7 @@ def bend (p : Poly) : Float × Float × Float := Id.run do
       if i != 0 then u := u + x
       if j != 0 then v := v + x
       if k != 0 then w := w + x
-  let f := fun (x : Int) => Float.ofInt x / (if all == 0 then 1 else Float.ofInt all)
+  let f := fun (x : Int) => rough bits x / (if all == 0 then 1 else rough bits all)
   return (f u, f v, f w)
 
 /-- The volume of the part of the cell where `a u + b v + c w` is at most `t`, rounded down. None of the three is zero. It is a sum
@@ -119,19 +121,18 @@ def share (p : Poly) : Int × Int :=
 of the cut, as far as floating point tells: the axis, the place, in quarters from -4 to 4, and how many quarters are cut
 off. -/
 def trim (p : Poly) (a : Nat) : Int × Nat := Id.run do
-  let k := 1.0 / Float.ofInt one
-  let mut rest : Float := Float.ofInt p.off * k
+  let mut rest : Float := rough bits p.off
   let mut line : FloatArray := ⟨Array.replicate (p.n + 1) 0⟩
   for i in [0:p.n + 1] do for j in [0:p.n + 1] do for l in [0:p.n + 1] do
     let x := p.at_ i j l
     if x != 0 then
       let (w, u, v) := if a == 0 then (i, j, l) else if a == 1 then (j, i, l) else (l, i, j)
-      let x := Float.ofInt x * k
+      let x := rough bits x
       if u + v == 0 then line := line.set! w x else rest := rest + x.abs
   -- The sign in each of eight slices, where there is one.
   let mut signs : Array Int := #[]
   for s in [0:8] do
-    let m := (2 * s.toFloat - 7) / 8
+    let m := (2 * few s - 7) / 8
     -- The polynomial about the middle of the slice, by Horner's rule on a value and a bound of how far it is off.
     let mut y : Float := 0; let mut e : Float := 0
     for t in [0:p.n + 1] do
@@ -182,7 +183,7 @@ def under (tree : Tree) (ids : List Nat) (gs : List Graph) : (Int × Int) × Bla
   let ((lo, hi), by_) := (List.zip (weights tree ids gs fun _ => false) (choices gs)).foldl (fun (((lo, hi), (eu, ev)) : (Int × Int) × Blame) (n, l) =>
     if n = 0 then ((lo, hi), (eu, ev)) else
       let ((x, y), (u, v)) := below l
-      let m := Float.ofInt (size n)
+      let m := few n.natAbs
       ((if n > 0 then (lo + n * x, hi + n * y) else (lo + n * y, hi + n * x)), (eu + m * u, ev + m * v))) ((0, 0), (0, 0))
   -- Between a surface and its graph there is at most `off` of the height, over a face of area 4.
   let off := 4 * (gs.map Graph.off).sum
@@ -203,42 +204,45 @@ where
   meet (a b : Int × Int) : Int × Int := (max 0 (a.1 + b.1 - 8 * one), min a.2 b.2)
   rest (a : Int × Int) : Int × Int := (8 * one - a.2, 8 * one - a.1)
 
-/-- The axis to cut a cell across that has the polynomials `l` left in it, and the axis along which their surfaces may be graphs, if
-there is one. Nothing rests on it. -/
-def aims (l : List Poly) : Nat × Option Nat := Id.run do
+/-- The axis to cut a cell across that has the polynomials `l` left in it, the axis along which they change most, and that along which
+their surfaces may be graphs, if there is one. Nothing rests on it. -/
+def aims (l : List Poly) : Nat × Nat × Option Nat := Id.run do
   -- For each axis, how steep the surfaces are along it, for the surface where that is least: the slope at the middle, and
   -- the most it comes to, each as a share of the most that all three slopes add up to.
   let slopes := l.map fun p => (p.slope 0, p.slope 1, p.slope 2)
   -- The steepest axis along which no slope comes below a third of what it is in the middle, and the axis along which the
-  -- slopes come to the most, with how they change there.
+  -- slopes come to the most, with how the slope changes there of the surface where they are least, among those that are no graphs along it if there are any.
   let mut sheer : Float × Nat := (0, 0)
   let mut could : Float × (Int × Int × Int) := (-1, (0, 0, 0))
   let mut wide : Float × Nat := (-1, 0)
   for a in [0:3] do
     let mut mids : Float := 2
-    let mut tops : Float × (Int × Int × Int) := (2, (0, 0, 0))
+    let mut tops : Float := 2
+    let mut worst : Float × (Int × Int × Int) := (8, (0, 0, 0))
     let mut sum : Float := 0
     for (x, y, z) in slopes do
       let most := fun ((mid, u, v, w) : Int × (Int × Int × Int)) => size mid + u + v + w
       let (mid, by_) := if a == 0 then x else if a == 1 then y else z
       let r := by_.1 + by_.2.1 + by_.2.2
-      let all := Float.ofInt (max 1 (most x + most y + most z))
-      mids := min mids (if size mid ≤ 2 * r then 0 else Float.ofInt (size mid) / all)
-      let share := Float.ofInt (size mid + r) / all
-      sum := sum + share
-      if share < tops.1 then tops := (share, by_)
+      let all := rough bits (max 1 (most x + most y + most z))
+      let (mid, r) := (rough bits (size mid) / all, rough bits r / all)
+      mids := min mids (if mid ≤ 2 * r then 0 else mid)
+      sum := sum + (mid + r)
+      tops := min tops (mid + r)
+      let rank := if mid ≤ 2 * r then mid - r else 4 + mid + r
+      if rank < worst.1 then worst := (rank, by_)
     if mids > sheer.1 then sheer := (mids, a)
-    if tops.1 > could.1 then could := tops
+    if tops > could.1 then could := (tops, worst.2)
     if sum > wide.1 then wide := (sum, a)
   let steep := sheer.1 > 0 && 2 * sheer.1 ≥ could.1
   let widest := fun ((u, v, w) : Float × Float × Float) => if u ≥ v && u ≥ w then 0 else if v ≥ w then 1 else 2
   -- We cut across the axis along which that slope changes most, or the surfaces bend most. Where no axis is promising, the
   -- surfaces have no common axis to be graphs along, and we cut where they change most, which makes the cell even.
   let (u, v, w) := could.2
-  let axis := if could.1 < 0.25 then wide.2 else if u + v + w > 0 then widest (Float.ofInt u, Float.ofInt v, Float.ofInt w) else
+  let axis := if could.1 < 0.25 then wide.2 else if u + v + w > 0 then widest (rough bits u, rough bits v, rough bits w) else
     let (a, b, c) := (l.map Poly.bend).foldl (fun (a, b, c) (x, y, z) => (max a x, max b y, max c z)) (0, 0, 0)
     if a + b + c > 0 then widest (a, b, c) else wide.2
-  return (axis, if steep then some sheer.2 else none)
+  return (axis, wide.2, if steep then some sheer.2 else none)
 
 /-- The bounds of the volume of the part of a cell in the recipe `tree` over the surfaces `ids`, with the polynomials `l`, where these
 are graphs along the axis `a`, and which of the other two axes most of the gap comes from. -/
@@ -258,11 +262,12 @@ at. -/
 def measured (tree : Tree) (ids : List Nat) (sheets : Array (Option Sheet)) : (Int × Int) × Nat × Int :=
   let whole := shared (fun i => ((single sheets i).map Poly.share).getD (0, 8 * one)) tree
   let polys := ids.flatMap fun i => (sheets[i]?.join.map Sheet.polys).getD []
-  let (axis, steep) := aims polys
+  let (axis, widest, steep) := aims polys
   let found := steep.bind fun a => (ids.mapM (single sheets)).bind (drawn tree ids · a)
   let (bounds, axis) := match found with
     | some (b, axis) => ((max b.1 whole.1, min b.2 whole.2), axis)
-    | none => (whole, axis)
+    -- Graphs that are too many, or cross, are told apart by cuts across the axis along which they change most.
+    | none => (whole, if steep.isSome then widest else axis)
   -- A cut across an axis that nothing changes along is of no use.
   let idle := fun a => polys.all fun p => p.slope a == (0, 0, 0, 0)
   let others := [0, 1, 2].filter (!idle ·)
@@ -411,7 +416,7 @@ def start (s : Solid) (ask : Ask := {}) : Res Search :=
   | none =>
     let none : Search := { s, b := cube 0, ask, stage := .seeking (Seek.start s), sought := true }
     .ok <| match s.extent with
-    | some b => if b.solid then { s, b, ask, stage := .holding (.of ask.work s b) } else none
+    | some b => let b := Held.roomy b; if b.solid then { s, b, ask, stage := .holding (.of ask.work s b) } else none
     | _ => none
 
 /-- The bounds of the volume that the cells of `q` give, where that of one unit of what they count is between the numbers of `g`. -/
@@ -444,16 +449,16 @@ def another (t : Search) : Search :=
 def step (t : Search) : Search := match t.stage with
   | .holding .yes =>
     let (tree, surfs) := treeOf t.s #[]
-    let all := fun (sheets : Array (Option Sheet)) => Queue.put {} ⟨1, 0, tree, sheets, 0, 8 * one, 4, 0⟩
+    let all := fun (sheets : Array Sheet) => let (tree, sheets) := opened tree sheets; Queue.put {} ⟨1, 0, tree, sheets, 0, 8 * one, 4, 0⟩
     let b := t.b.widened
     match axleOf surfs.toList b with
     | some x =>
       let g := x.room.volume / 2 / (8 * one)
-      { t with cells := 0, stage := .measuring (all (surfs.map fun s => some (x.sheet s))) (x.unit.lo * g, x.unit.hi * g) }
+      { t with cells := 0, stage := .measuring (all (surfs.map x.sheet)) (x.unit.lo * g, x.unit.hi * g) }
     | none =>
       let p := across b
       let g := b.volume / (8 * one)
-      { t with cells := 0, stage := .measuring (all (surfs.map fun s => some (Surf.sheet s p))) (g, g) }
+      { t with cells := 0, stage := .measuring (all (surfs.map (Surf.sheet · p))) (g, g) }
   | .holding (.no _) => t.another
   | .holding p =>
     if t.cells < 4 * t.ask.work && p.held ≤ t.ask.numbers then { t with stage := .holding p.step, cells := t.cells + 1 } else t.another
