@@ -17,7 +17,8 @@ ends and the next starts.
 
 ## Main statements
 
-* `LeanKernel.Planar.SimplePolygon.component_unique`: the outline cuts off one component.
+* `LeanKernel.Planar.component_unique_of_walk`: a closed curve that does not meet itself cuts off one component.
+* `LeanKernel.Planar.SimplePolygon.component_unique`: so does a simple polygon.
 * `LeanKernel.Planar.SimplePolygon.isBounded_iff`: a component is bounded just when the winding number on it is not
   zero, where it is not zero about some point.
 * `LeanKernel.Planar.eq_of_segmentsMeet`: `Solid.segmentsMeet` misses no point where two segments meet.
@@ -85,6 +86,52 @@ private theorem exists_circle {T : ℝ} (hT : T ≠ 0) : ∃ g : Metric.sphere (
     exact Subtype.ext (φ.symm_apply_apply _)
   let c := (AddCircle.homeomorphCircle hT).symm
   exact ⟨c ∘ g, c.continuous.comp gc, c.bijective.comp ⟨gi, gs⟩⟩
+
+/-- The Jordan curve theorem for a closed way `w` that takes the time `T` and comes to no point twice before it is back:
+two points that its points `K` cut off from far away are in one component. -/
+theorem component_unique_of_walk {w : ℝ → ℝ × ℝ} {T : ℝ} (T0 : 0 < T) (cont : Continuous w) (ends : w 0 = w T)
+    (inj : InjOn w (Ico 0 T)) {K : Set (ℝ × ℝ)} (image : w '' Ico 0 T = K) {x y : ℝ × ℝ} (hx : x ∉ K) (hy : y ∉ K)
+    (bx : Bornology.IsBounded (connectedComponentIn Kᶜ x)) (by_ : Bornology.IsBounded (connectedComponentIn Kᶜ y)) :
+    connectedComponentIn Kᶜ x = connectedComponentIn Kᶜ y := by
+  have : Fact (0 < T) := ⟨T0⟩
+  obtain ⟨g, gc, gb⟩ := exists_circle T0.ne'
+  let f : AddCircle T → ℝ × ℝ := AddCircle.liftIco T 0 w
+  have fc : Continuous f := AddCircle.liftIco_continuous (by rw [zero_add]; exact ends) cont.continuousOn
+  have fv : ∀ t ∈ Ico (0 : ℝ) T, f (t : AddCircle T) = w t := fun t ht =>
+    AddCircle.liftIco_coe_apply (by rwa [zero_add])
+  have rep : ∀ a : AddCircle T, ∃ t ∈ Ico (0 : ℝ) T, (t : AddCircle T) = a := fun a => by
+    have := (AddCircle.coe_image_Ico_eq T 0).ge (mem_univ a)
+    rwa [zero_add] at this
+  have fi : Function.Injective f := by
+    intro a b e
+    obtain ⟨s, hs, rfl⟩ := rep a
+    obtain ⟨t, ht, rfl⟩ := rep b
+    rw [fv s hs, fv t ht] at e
+    rw [inj hs ht e]
+  have fr : range f = K := by
+    rw [← image]
+    ext z
+    constructor
+    · rintro ⟨a, rfl⟩
+      obtain ⟨s, hs, rfl⟩ := rep a
+      exact ⟨s, hs, (fv s hs).symm⟩
+    · rintro ⟨s, hs, rfl⟩
+      exact ⟨s, fv s hs⟩
+  let r : Metric.sphere (0 : JordanCurve.Plane) 1 → JordanCurve.Plane := fun p => toPlane (f (g p))
+  have rr : (range r)ᶜ = toPlane '' Kᶜ := by
+    rw [image_compl_eq toPlane.bijective, ← fr, ← range_comp, ← gb.surjective.range_comp (toPlane ∘ f)]
+    rfl
+  have comp : ∀ {z}, z ∉ K →
+      connectedComponentIn (range r)ᶜ (toPlane z) = toPlane '' connectedComponentIn Kᶜ z := fun hz => by
+    rw [rr]; exact (toPlane.toHomeomorph.image_connectedComponentIn hz).symm
+  have bd : ∀ {A : Set (ℝ × ℝ)}, Bornology.IsBounded A → Bornology.IsBounded (toPlane '' A) := fun hA =>
+    toPlane.toContinuousLinearMap.lipschitzWith.isBounded_image hA
+  have k := JordanCurve.step_B_bounded_unique JordanCurve.Brouwer.brouwerFPT (r := r)
+    (toPlane.continuous.comp (fc.comp gc)) (toPlane.injective.comp (fi.comp gb.injective))
+    (toPlane x) (rr ▸ mem_image_of_mem _ hx) (toPlane y) (rr ▸ mem_image_of_mem _ hy)
+    (comp hx ▸ bd bx) (comp hy ▸ bd by_)
+  rw [comp hx, comp hy] at k
+  exact toPlane.injective.image_injective k
 
 namespace SimplePolygon
 
@@ -155,48 +202,9 @@ theorem walk_image (h : SimplePolygon v n) : walk v n '' Ico 0 (n : ℝ) = polyg
 theorem component_unique (h : SimplePolygon v n) {x y : ℝ × ℝ} (hx : x ∉ polygon v n) (hy : y ∉ polygon v n)
     (bx : Bornology.IsBounded (connectedComponentIn (polygon v n)ᶜ x))
     (by_ : Bornology.IsBounded (connectedComponentIn (polygon v n)ᶜ y)) :
-    connectedComponentIn (polygon v n)ᶜ x = connectedComponentIn (polygon v n)ᶜ y := by
-  have n0 : (0 : ℝ) < n := by exact_mod_cast (by have := h.two_lt; omega : 0 < n)
-  have : Fact ((0 : ℝ) < n) := ⟨n0⟩
-  obtain ⟨g, gc, gb⟩ := exists_circle n0.ne'
-  let f : AddCircle (n : ℝ) → ℝ × ℝ := AddCircle.liftIco (n : ℝ) 0 (walk v n)
-  have fc : Continuous f := AddCircle.liftIco_continuous (by rw [zero_add]; exact h.walk_ends)
-    (continuous_walk v n).continuousOn
-  have fv : ∀ t ∈ Ico (0 : ℝ) n, f (t : AddCircle (n : ℝ)) = walk v n t := fun t ht =>
-    AddCircle.liftIco_coe_apply (by rwa [zero_add])
-  have rep : ∀ a : AddCircle (n : ℝ), ∃ t ∈ Ico (0 : ℝ) n, (t : AddCircle (n : ℝ)) = a := fun a => by
-    have := (AddCircle.coe_image_Ico_eq (n : ℝ) 0).ge (mem_univ a)
-    rwa [zero_add] at this
-  have fi : Function.Injective f := by
-    intro a b e
-    obtain ⟨s, hs, rfl⟩ := rep a
-    obtain ⟨t, ht, rfl⟩ := rep b
-    rw [fv s hs, fv t ht] at e
-    rw [h.walk_injOn hs ht e]
-  have fr : range f = polygon v n := by
-    rw [← h.walk_image]
-    ext z
-    constructor
-    · rintro ⟨a, rfl⟩
-      obtain ⟨s, hs, rfl⟩ := rep a
-      exact ⟨s, hs, (fv s hs).symm⟩
-    · rintro ⟨s, hs, rfl⟩
-      exact ⟨s, fv s hs⟩
-  let r : Metric.sphere (0 : JordanCurve.Plane) 1 → JordanCurve.Plane := fun p => toPlane (f (g p))
-  have rr : (range r)ᶜ = toPlane '' (polygon v n)ᶜ := by
-    rw [image_compl_eq toPlane.bijective, ← fr, ← range_comp, ← gb.surjective.range_comp (toPlane ∘ f)]
-    rfl
-  have comp : ∀ {z}, z ∉ polygon v n →
-      connectedComponentIn (range r)ᶜ (toPlane z) = toPlane '' connectedComponentIn (polygon v n)ᶜ z := fun hz => by
-    rw [rr]; exact (toPlane.toHomeomorph.image_connectedComponentIn hz).symm
-  have bd : ∀ {A : Set (ℝ × ℝ)}, Bornology.IsBounded A → Bornology.IsBounded (toPlane '' A) := fun hA =>
-    toPlane.toContinuousLinearMap.lipschitzWith.isBounded_image hA
-  have k := JordanCurve.step_B_bounded_unique JordanCurve.Brouwer.brouwerFPT (r := r)
-    (toPlane.continuous.comp (fc.comp gc)) (toPlane.injective.comp (fi.comp gb.injective))
-    (toPlane x) (rr ▸ mem_image_of_mem _ hx) (toPlane y) (rr ▸ mem_image_of_mem _ hy)
-    (comp hx ▸ bd bx) (comp hy ▸ bd by_)
-  rw [comp hx, comp hy] at k
-  exact toPlane.injective.image_injective k
+    connectedComponentIn (polygon v n)ᶜ x = connectedComponentIn (polygon v n)ᶜ y :=
+  component_unique_of_walk (by exact_mod_cast (by have := h.two_lt; omega : 0 < n)) (continuous_walk v n) h.walk_ends
+    h.walk_injOn h.walk_image hx hy bx by_
 
 /-- Where the winding number is not zero about some point off a simple polygon, a component of the points off it is
 bounded just when the winding number on it is not zero. -/
