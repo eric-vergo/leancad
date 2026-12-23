@@ -69,6 +69,9 @@ def mul (p q : Poly) : Poly :=
     (List.range' (j + 1 - d) (min b (j + 1) - (j + 1 - d))).foldl (init := s) fun s l => s + Fix.mul B (p.at_ k l) (q.at_ (i - k) (j - l))
 instance : Mul Poly := ⟨mul⟩
 
+/-- How fast the polynomial changes with the second variable. -/
+def rate (p : Poly) : Poly := make p.long (max 1 (p.wide - 1)) fun i j => (p.at_ i (j + 1)).times (j + 1)
+
 /-- A bound of the size of the polynomial. -/
 def size (p : Poly) : Int := p.rows.foldl (fun s r => r.foldl (fun s x => s + x.size) s) 0
 
@@ -159,6 +162,13 @@ def sheetOn (t : Loft) (j : Nat) (s : Rat × Rat) (w : Array (Array Fix)) (e : I
 def weightsOver (t : Loft) (k : Nat) (u : Rat × Rat) (f : Cubic → Cubic := id) : Array (Array Fix) :=
   t.weights[k]!.map fun c => ((f c).about u.1 u.2).map (Fix.ofRat B)
 
+/-- How high the skin is over a part of a layer, in the unit of `spans`, for the weights `w` there and its coordinates `x` and `y`, where the
+height that gives a cross-section goes from `z.1` to `z.2`. It is that height, but where an outline is tilted. -/
+def heightOver (t : Loft) (z : Rat × Rat) (w : Array (Array Fix)) (x y : Poly) : Poly :=
+  (t.planes.zip w).foldl (init := Poly.rising (t.inUnits (.ofRat z.1)) (t.inUnits (.ofRat z.2))) fun s (p, w) => match p with
+    | some p => s + ⟨#[w]⟩ * (Poly.const (t.inUnits (p.z.toIv B)) + x.scale p.a + y.scale p.b)
+    | none => s
+
 /-- A distance in the unit of `spans`, rounded down. -/
 def unitsOf (t : Loft) (d : Rat) : Int := (t.inUnits (.ofRat d)).lo
 
@@ -202,9 +212,10 @@ where
         match t.within? c with
         | none => (none, w)
         | some (j, k, s, u) =>
-          let ((x, y), _) := t.sheetOn j s (t.weightsOver k u) (e / 16)
+          let by_ := t.weightsOver k u
+          let ((x, y), _) := t.sheetOn j s by_ (e / 16)
           let of := fun (f : Pole → Fine) => Poly.ofPiece p fun q => t.inUnits (f q).iv
-          let z := Poly.rising (t.inUnits (.ofRat c.z.1)) (t.inUnits (.ofRat c.z.2))
+          let z := t.heightOver c.z by_ x y
           let apart := [of (·.x) - x, of (·.y) - y, of (·.z) - z]
           if apart.all (Poly.size · ≤ e) then go n rest w
           else if apart.any fun q => let m := q.at_ 0 0; m.lo > e || m.hi < -e then (some false, w)
@@ -222,14 +233,15 @@ def followsArc (t : Loft) (e : Int) (c : Cell) (o a b : V3 Iv) (θ : Rat × Rat)
   match t.within? c with
   | none => false
   | some (j, k, s, u) =>
-    let ((x, y), _) := t.sheetOn j s (t.weightsOver k u) (e / 16)
+    let w := t.weightsOver k u
+    let ((x, y), _) := t.sheetOn j s w (e / 16)
     let one := t.inUnits
     let (from_, to) := (Fix.ofRat B θ.1, Fix.ofRat B θ.2)
     let of := fun (c a b : Fix × Fix) => let p : Span := .oval c a b from_ to; p.series B (orderOf 1 (e / 16) p) (1 / 2) (1 / 2)
     let p := of (one o.x, one o.y) (one a.x, one a.y) (one b.x, one b.y)
     let q := of (one o.z, Fix.zero) (one a.z, Fix.zero) (one b.z, Fix.zero)
     let row := fun (l : Series) => (⟨l.map (#[·])⟩ : Poly)
-    let z : Poly := .const (one (.ofRat c.z.1))
+    let z := t.heightOver c.z w x y
     c.z.1 = c.z.2 && [row p.x - x, row p.y - y, row q.x - z].all (Poly.size · ≤ e)
 
 /-! ### Surfaces that are not given by control points -/
@@ -243,11 +255,14 @@ inductive Ground where
   | turned (o : V3 Iv) (l : List ((Rat × Rat) × Patch)) (out : Rat × Rat)
   /-- What a curve sweeps out along the horizontal direction `v`, given in the same way. -/
   | drawn (v : V3 Iv) (l : List ((Rat × Rat) × Patch))
+  /-- What an ellipse about `o` sweeps out along a line across which `a` and `b` are: where `(a · (p - o))² + (b · (p - o))²` is one. None of
+  its half axes is longer than `long`. -/
+  | oval (o a b : V3 Iv) (long : Rat)
 deriving Inhabited
 
 /-- The heights between which a surface is given by one piece. -/
 def Ground.levels : Ground → List Rat
-  | .plane .. => []
+  | .plane .. | .oval .. => []
   | .turned _ l _ | .drawn _ l => l.flatMap fun (z, _) => [z.1, z.2]
 
 /-- The piece of the curve over the heights of a cell, as coordinates along the height of the cell. -/
@@ -259,11 +274,40 @@ private def pieceOver (l : List ((Rat × Rat) × Patch)) (z : Rat × Rat) : Opti
   let p := if v < 1 then (Upon.cutAt v p).1 else p
   return if 0 < u then (Upon.cutAt (u / v) p).2 else p
 
+/-- The two coordinates across the height of the curve over a cell, where the points of the skin there have the heights `z`, to within `e`, and how fast the coordinates of the curve change there as it goes up. Where outlines are tilted, a point of a straight curve is
+found by its own height, and one of any other by the height that gives its cross-section. -/
+private def profile (t : Loft) (e : Option Int) (l : List ((Rat × Rat) × Patch)) (c : Cell) (z : Poly) : Option ((Poly × Poly) × Poly × Poly × Poly) := do
+  let one := t.inUnits
+  let straight := fun (_ : Unit) => do
+    guard t.isTilted
+    let [(_, p)] := l | none
+    let [[p], [q]] := p.net | none
+    let (p, q) := (p.place, q.place)
+    let rise := q.z - p.z
+    guard (rise.lo > 0)
+    let pace := fun (a b : Iv) => Fix.ofIv B ((b - a) * Iv.over rise)
+    let along := fun (a b : Iv) => Poly.const (one a) + (z - Poly.const (one p.z)).scale (pace a b)
+    return ((along p.x q.x, along p.y q.y), Poly.const (pace p.x q.x), Poly.const (pace p.y q.y), Poly.const (Fix.ofRat B 1))
+  straight () <|> do
+    let p ← pieceOver l c.z
+    let of := fun (f : Pole → Fine) => Poly.ofCurve p fun q => one (f q).iv
+    let up := of (·.z)
+    guard (e.all fun e => (up - z).size ≤ e)
+    let (a, b) := (of (·.x), of (·.y))
+    return ((a, b), a.rate, b.rate, up.rate)
+
+/-- The product of the vector `a`, given for a length of one, with the way from `o` to the skin's point. -/
+private def share (t : Loft) (o a : V3 Iv) (x y z : Poly) : Poly :=
+  let unit : Iv := .ofRat (if t.scale ≥ 0 then (2 ^ t.scale.toNat : Nat) else mkRat 1 (2 ^ (-t.scale).toNat))
+  let one := fun (p : Poly) (o a : Iv) => (p - Poly.const (t.inUnits o)).scale (Fix.ofIv B (a * unit))
+  one x o.x a.x + one y o.y a.y + one z o.z a.z
+
 /-- The skin over a cell as polynomials: its coordinates. -/
 private def coordinates (t : Loft) (c : Cell) (e : Int) : Option (Poly × Poly × Poly) := do
   let (j, k, s, u) ← t.within? c
-  let ((x, y), _) := t.sheetOn j s (t.weightsOver k u) e
-  return (x, y, Poly.rising (t.inUnits (.ofRat c.z.1)) (t.inUnits (.ofRat c.z.2)))
+  let w := t.weightsOver k u
+  let ((x, y), _) := t.sheetOn j s w e
+  return (x, y, t.heightOver c.z w x y)
 
 /-- Whether the skin over the cell `c`, within one piece and one layer and upward, is within `4 e` of the surface `g`, for `e` in the unit of
 `spans`. -/
@@ -279,12 +323,10 @@ def isOn (t : Loft) (e : Int) (g : Ground) (c : Cell) : Bool :=
       let f := x.scale (pure_ n.x) + y.scale (pure_ n.y) + z.scale (pure_ n.z) - Poly.const (one (n.dot o))
       return decide (f.size ≤ (Fix.mul B e' (pure_ n.long)).lo)
     | .turned o l out =>
-      let p ← pieceOver l c.z
-      let of := fun (f : Pole → Fine) => Poly.ofCurve p fun q => t.inUnits (f q).iv
-      guard ((of (·.z) - z).size ≤ e)
+      let ((a, b), _) ← t.profile (some e) l c z
       let (cx, cy) := (Poly.const (one o.x), Poly.const (one o.y))
       let (u, v) := (x - cx, y - cy)
-      let (u', v') := (of (·.x) - cx, of (·.y) - cy)
+      let (u', v') := (a - cx, b - cy)
       -- With `r` and `r'` the distances of the skin and the curve from the axis, and `q ≤ r'`, `|r² - r'²| ≤ e q + e²` gives `|r - r'| ≤ 2 e`.
       let q := u'.scale (Fix.ofRat B out.1) + v'.scale (Fix.ofRat B out.2)
       let apart := u * u + v * v - u' * u' - v' * v'
@@ -292,12 +334,15 @@ def isOn (t : Loft) (e : Int) (g : Ground) (c : Cell) : Bool :=
       guard (out.1 * out.1 + out.2 * out.2 ≤ 1)
       return decide (0 ≤ (most - apart).least) && decide (0 ≤ (most + apart).least)
     | .drawn d l =>
-      let p ← pieceOver l c.z
-      let of := fun (f : Pole → Fine) => Poly.ofCurve p fun q => t.inUnits (f q).iv
-      guard ((of (·.z) - z).size ≤ e)
+      let ((a, b), _) ← t.profile (some e) l c z
       -- What is left of the difference when the direction is taken out of it.
-      let f := (x - of (·.x)).scale (pure_ d.y) - (y - of (·.y)).scale (pure_ d.x)
+      let f := (x - a).scale (pure_ d.y) - (y - b).scale (pure_ d.x)
       return decide (f.size ≤ (Fix.mul B e' (pure_ d.long)).lo)
+    | .oval o a b long =>
+      -- For the square root `r` of the sum, the point is no further than `|r - 1|` times the longest half axis, and `|r - 1| ≤ |r² - 1|`.
+      let (u, v) := (t.share o a x y z, t.share o b x y z)
+      let f := u * u + v * v - Poly.const (Fix.ofRat B 1)
+      return decide ((f.scale (one (.ofRat long))).size ≤ e)
   told.getD false
 
 /-- The weights of a layer without the point that the skin comes to at the lower end of the layer, or at its `upper` one, divided by the share
@@ -305,27 +350,6 @@ of the height from there: what is left of the skin after a motion that takes tha
 private def opened (upper : Bool) (c : Cubic) : Cubic :=
   let (b, d, e) := (c[1]!, c[2]!, c[3]!)
   if upper then let a := -(b + d + e); #[a, a + b, a + b + d, 0] else #[b, d, e, 0]
-
-/-- `t.goesRound g c` is 1 or -1 where the skin goes that way along the surface `g`, over the whole cell `c`, as the place grows: along the
-horizontal direction in a plane or in which a curve is drawn, or counterclockwise about an axis. It is zero where that is not shown. With an
-end that is a point, and that is on the axis, the cell may reach up to it. -/
-def goesRound (t : Loft) (g : Ground) (c : Cell) : Int := (do
-  let (j, k, s, u) ← t.within? c
-  let low := t.tips.1 && k = 0; let high := t.tips.2 && k + 1 = t.weights.size
-  let w := t.weightsOver k u (if low then opened false else if high then opened true else id)
-  -- The way along the outline does not depend on more than the sign and the size of the rates.
-  let ((x, y), (dx, dy)) := t.sheetOn j s w (2 ^ (B / 2))
-  let f ← match g with
-    | .plane _ n => some (dy.scale (Fix.ofIv B n.x) - dx.scale (Fix.ofIv B n.y))
-    | .drawn d _ => some (dx.scale (Fix.ofIv B d.x) + dy.scale (Fix.ofIv B d.y))
-    | .turned o _ _ =>
-      let (a, b) := if low || high then (Poly.const Fix.zero, Poly.const Fix.zero) else
-        (Poly.const (t.inUnits o.x), Poly.const (t.inUnits o.y))
-      some ((x - a) * dy - (y - b) * dx)
-  let turn : Int := if c.s.1 < c.s.2 then 1 else -1
-  if f.least > 0 then return turn
-  if f.neg.least > 0 then return -turn
-  none : Option Int).getD 0
 
 /-- The points that the skin comes to at its ends. -/
 def tipPoints (t : Loft) : List (V3 Iv) :=
@@ -336,6 +360,88 @@ def tipPoints (t : Loft) : List (V3 Iv) :=
     | _ => []
   (if t.tips.1 then one 0 t.ends.1 else []) ++ if t.tips.2 then one t.last t.ends.2 else []
 
+/-- The product `n · (p × q)`. -/
+private def triple (n p q : Poly × Poly × Poly) : Poly :=
+  n.1 * (p.2.1 * q.2.2 - p.2.2 * q.2.1) + n.2.1 * (p.2.2 * q.1 - p.1 * q.2.2) + n.2.2 * (p.1 * q.2.1 - p.2.1 * q.1)
+
+/-- What tells by its sign which way the skin goes round as the place grows, seen from the side of the normals of `g`, over a cell that goes
+up: `n · (P_s × P_h)`, for the point `P` at the place `s` and the height `h` that gives the cross-section. In a layer that begins or ends
+with a point `T` at the share `τ` of zero, `P = T + τ Q`, and `Q` takes the place of `P` where `g` is a plane through `T`. -/
+private def turning (t : Loft) (g : Ground) (c : Cell) : Option Poly := do
+  let (j, k, s, u) ← t.within? c
+  let bits : Int := 2 ^ (B / 2)
+  let w := t.weightsOver k u
+  let ((x, y), (dx, dy)) := t.sheetOn j s w bits
+  let z := t.heightOver c.z w x y
+  -- How the height changes along the outline, for the weights `w`.
+  let slope := fun (w : Array (Array Fix)) => (t.planes.zip w).foldl (init := Poly.const Fix.zero) fun s (p, w) => match p with
+    | some p => s + ⟨#[w]⟩ * (dx.scale p.a + dy.scale p.b)
+    | none => s
+  let low := t.tips.1 && k = 0; let high := t.tips.2 && k + 1 = t.weights.size
+  match g with
+  | .plane _ n =>
+    let n := (Poly.const (Fix.ofIv B n.x), Poly.const (Fix.ofIv B n.y), Poly.const (Fix.ofIv B n.z))
+    if !low && !high then return triple n (dx, dy, slope w) (x.rate, y.rate, z.rate)
+    let w' := t.weightsOver k u (opened high)
+    let ((x', y'), (dx', dy')) := t.sheetOn j s w' bits
+    let rise := t.inUnits (.ofRat (t.heights[k + 1]! - t.heights[k]!))
+    let lifted := (t.planes.zip w').foldl (init := Poly.const (if high then rise.neg else rise)) fun s (p, w) => match p with
+      | some p => s + ⟨#[w]⟩ * (Poly.const (t.inUnits (p.z.toIv B)) + x.scale p.a + y.scale p.b)
+      | none => s
+    let share := Poly.rising (Fix.ofRat B (if high then 1 - (u.1 - u.2) else u.1 - u.2)) (Fix.ofRat B (if high then 1 - (u.1 + u.2) else u.1 + u.2))
+    let on := fun (q : Poly) => q * share.rate + share * q.rate
+    return triple n (dx', dy', slope w') (on x', on y', on lifted)
+  | .turned o l _ =>
+    guard (!low && !high)
+    let ((a, b), a', b', up) ← t.profile none l c z
+    guard (up.least > 0)
+    let (cx, cy) := (Poly.const (t.inUnits o.x), Poly.const (t.inUnits o.y))
+    return triple ((x - cx) * up, (y - cy) * up, ((a - cx) * a' + (b - cy) * b').neg) (dx, dy, slope w) (x.rate, y.rate, z.rate)
+  | .oval o a b _ =>
+    guard (!low && !high)
+    let (u, v) := (t.share o a x y z, t.share o b x y z)
+    let one := fun (f : V3 Iv → Iv) => u.scale (Fix.ofIv B (f a)) + v.scale (Fix.ofIv B (f b))
+    return triple (one (·.x), one (·.y), one (·.z)) (dx, dy, slope w) (x.rate, y.rate, z.rate)
+  | .drawn d l =>
+    let (_, a', b', up) ← t.profile none l c z
+    guard (up.least > 0)
+    let (dirX, dirY) := (Fix.ofIv B d.x, Fix.ofIv B d.y)
+    -- In a layer with a point the rate along the outline is told without the share, which is not negative.
+    let w := t.weightsOver k u (if low then opened false else if high then opened true else id)
+    let (_, (dx, dy)) := t.sheetOn j s w bits
+    return triple (up.scale dirY, (up.scale dirX).neg, b'.scale dirX - a'.scale dirY) (dx, dy, slope w) (x.rate, y.rate, z.rate)
+
+/-- `t.goesRound g c` is 1 or -1 where the skin goes that way along the surface `g`, over the whole cell `c`, as the place grows: along the
+horizontal direction in a plane or in which a curve is drawn, or counterclockwise about an axis. It is zero where that is not shown. With an
+end that is a point, and that is on the axis, the cell may reach up to it. -/
+def goesRound (t : Loft) (g : Ground) (c : Cell) : Int := (do
+  let turn : Int := if c.s.1 < c.s.2 then 1 else -1
+  let f ← if t.isTilted || g matches .oval .. then t.turning g c else do
+    let (j, k, s, u) ← t.within? c
+    let low := t.tips.1 && k = 0; let high := t.tips.2 && k + 1 = t.weights.size
+    let w := t.weightsOver k u (if low then opened false else if high then opened true else id)
+    -- The way along the outline does not depend on more than the sign and the size of the rates.
+    let ((x, y), (dx, dy)) := t.sheetOn j s w (2 ^ (B / 2))
+    match g with
+    | .plane _ n => some (dy.scale (Fix.ofIv B n.x) - dx.scale (Fix.ofIv B n.y))
+    | .drawn d _ => some (dx.scale (Fix.ofIv B d.x) + dy.scale (Fix.ofIv B d.y))
+    | .turned o _ _ =>
+      -- Without the point, the rest is told from there.
+      let (a, b) := if low || high then (Poly.const Fix.zero, Poly.const Fix.zero) else
+        (Poly.const (t.inUnits o.x), Poly.const (t.inUnits o.y))
+      some ((x - a) * dy - (y - b) * dx)
+    | .oval .. => none
+  if f.least > 0 then return turn
+  if f.neg.least > 0 then return -turn
+  none : Option Int).getD 0
+
+/-- The plane of the lowest end, or of the highest: a point of it, and an upward direction across it. -/
+def flatEnd (t : Loft) (upper : Bool) : Option (V3 Iv × V3 Iv) := do
+  let z := if upper then t.ends.2 else t.ends.1
+  match ← t.planes[if upper then t.last else 0]? with
+  | none => return (V3.iv ⟨0, 0, z⟩, V3.iv ⟨0, 0, 1⟩)
+  | some p => return (⟨.ofRat 0, .ofRat 0, .ofRat z + p.z.toIv B⟩, ⟨-p.a.toIv B, -p.b.toIv B, .ofRat 1⟩)
+
 /-! ### The skin in floating point -/
 
 /-- The weights of the outlines at the share `u` of the layer `k`, and how fast they change with the height. -/
@@ -344,6 +450,14 @@ def weightsAt (t : Loft) (k : Nat) (u : Float) : Array (Float × Float) :=
   t.weights[k]!.map fun c =>
     let c : FloatArray := ⟨c.map Rat.float⟩
     (c.get! 0 + u * (c.get! 1 + u * (c.get! 2 + u * c.get! 3)), (c.get! 1 + u * (2 * c.get! 2 + 3 * u * c.get! 3)) / h)
+
+/-- For the weights of a layer, how much higher the skin is than the height that it is given by, as `z + a x + b y`, and how fast
+these three change with that height. -/
+def liftAt (t : Loft) (w : Array (Float × Float)) : F3 × F3 :=
+  let near := fun (x : Fix) => Float.ofInt x.mid / Float.ofInt (2 ^ B)
+  (t.planes.zip w).foldl (init := (⟨0, 0, 0⟩, ⟨0, 0, 0⟩)) fun (s, r) (p, v, v') => match p with
+    | some p => let p : F3 := ⟨near p.a, near p.b, near p.z⟩; (s + p.smul v, r + p.smul v')
+    | none => (s, r)
 
 /-- A piece of an outline in floating point: a line from a point with its way to the other end, or an arc with its
 centre, its radius, the angle where it starts and how far it turns, or a part of an ellipse about a centre, as `Span.oval`. -/
@@ -417,11 +531,27 @@ def Sought.place (f : Sought) (z : Rat) (p : Float × Float) : Rat := Id.run do
   return i + floatRat s
 
 /-- The point of the skin at the height `z`, at the share `s` of the piece `j`, which is counted round and round. -/
-def Sought.point (f : Sought) (z : Rat) (j : Int) (s : Rat) : Float × Float :=
+def Sought.point (f : Sought) (z : Rat) (j : Int) (s : Rat) : F3 :=
   let t := f.loft
   let k := t.layerOf z
   let w := t.weightsAt k (Rat.float ((z - t.heights[k]!) / (t.heights[k + 1]! - t.heights[k]!)))
-  (across f.runs w (j % t.around).toNat (Rat.float s)).1
+  let ((x, y), _) := across f.runs w (j % t.around).toNat (Rat.float s)
+  let (l, _) := t.liftAt w
+  ⟨x, y, Rat.float z + l.z + l.x * x + l.y * y⟩
+
+/-- The height that gives the cross-section which `p` is in, or that of an outline where it is near one. -/
+def Sought.height (f : Sought) (p : F3) : Rat :=
+  let t := f.loft
+  if !t.isTilted then f.level (floatRat p.z) else
+  let up := fun (h : Rat) =>
+    let k := t.layerOf h
+    let (l, _) := t.liftAt (t.weightsAt k (Rat.float ((h - t.heights[k]!) / (t.heights[k + 1]! - t.heights[k]!))))
+    Rat.float h + l.z + l.x * p.x + l.y * p.y
+  match t.heights.find? fun h => (up h - p.z).abs ≤ f.near with
+  | some h => h
+  | none =>
+    -- The number of a cross-section grows with the height of its points above `p`, so halving finds it.
+    ((List.range 53).foldl (init := t.ends) fun (a, b) _ => let m := floatRat (Rat.float ((a + b) / 2)); if up m < p.z then (m, b) else (a, m)).1
 
 /-- How far the place `b` is on from the place `a`, going up, from 0 and before a whole round. -/
 def onFrom (t : Loft) (a b : Rat) : Rat := let n : Rat := t.around; let x := (b - a) / n; n * (x - x.floor)
@@ -443,8 +573,7 @@ def turnsIn (s : Rat × Rat) : List Rat :=
 def Sought.split (f : Sought) (z : Rat) (side : Patch) (s : Rat × Rat) (p : Patch) : List ((Rat × Rat) × Patch) :=
   let side := Upon.Piece.of side
   let cuts := (turnsIn s).map fun k =>
-    let (x, y) := f.point z k.floor 0
-    (k, floatRat (side.foot ⟨x, y, Rat.float z⟩ (Rat.float ((k - s.1) / (s.2 - s.1))) 0).1)
+    (k, floatRat (side.foot (f.point z k.floor 0) (Rat.float ((k - s.1) / (s.2 - s.1))) 0).1)
   let (l, last) := cuts.foldl (init := (([] : List ((Rat × Rat) × Patch)), ((s.1, (0 : Rat)), p))) fun (l, (a, u), p) (k, v) =>
     -- A parameter that is out of order leaves the pieces as they are, which then are not shown to be on the skin.
     if u < v && v < 1 then let (p, q) := Upon.cutAt ((v - u) / (1 - u)) p; (l ++ [((a, k), p)], ((k, v), q)) else (l, ((a, u), p))
@@ -453,7 +582,8 @@ def Sought.split (f : Sought) (z : Rat) (side : Patch) (s : Rat × Rat) (p : Pat
 /-- The part of the skin, a line at one height or at one place, that a curve from `p` to `q` runs along if it is on one, with `at_` its points
 for a parameter from 0 to 1. -/
 def Sought.seen (f : Sought) (p q : V3 Rat) (at_ : Float → F3) : Cell :=
-  let (z, z') := (f.level p.z, f.level q.z)
+  let to := fun (p : V3 Rat) => (⟨Rat.float p.x, Rat.float p.y, Rat.float p.z⟩ : F3)
+  let (z, z') := (f.height (to p), f.height (to q))
   let flat := fun (p : V3 Rat) => (Rat.float p.x, Rat.float p.y)
   if z = z' then
     let on := fun (x : Float) => let p := at_ x; f.place z (p.x, p.y)
@@ -461,7 +591,7 @@ def Sought.seen (f : Sought) (p q : V3 Rat) (at_ : Float → F3) : Cell :=
   else
     -- An end may be a point that all places come to.
     let m := at_ (1 / 2)
-    let s := f.place (floatRat m.z) (m.x, m.y)
+    let s := f.place (f.height m) (m.x, m.y)
     ⟨(s, s), (z, z')⟩
 
 /-- Where a net of Bézier pieces is on the skin if it goes over one rectangle of it: the pieces with their cells, the whole cell, and
@@ -469,7 +599,7 @@ whether the net runs round as the skin seen from outside, with the first paramet
 def Sought.spread (f : Sought) (net : List (List Patch)) : Option (List (Cell × Patch) × Cell × Bool) := do
   let t := f.loft
   let a ← net.head?; let first ← a.head?; let last := a.getLastD default
-  let z := fun (q : Pole) => q.place.z.mid
+  let z := fun (q : Pole) => let q := q.place.mid; f.height ⟨Rat.float q.x, Rat.float q.y, Rat.float q.z⟩
   let far := fun (x y : Rat) => (x - y).abs
   let up := (net.getLastD []).headD default
   -- Whether the height goes with the first parameter.
@@ -477,7 +607,7 @@ def Sought.spread (f : Sought) (net : List (List Patch)) : Option (List (Cell ×
   let net := if turned then (List.range a.length).map fun k => net.map fun r => flipped (r.getD k default) else net
   let a ← net.head?
   -- Now the rows go up, and the first parameter goes round.
-  let heights := (a.map fun p => f.level (z p.first)) ++ [f.level (z (Patch.last ⟨(a.getLastD default).net.take 1⟩))]
+  let heights := (a.map fun p => z p.first) ++ [z (Patch.last ⟨(a.getLastD default).net.take 1⟩)]
   let isTip := fun (z : Rat) => t.tips.1 && z = t.ends.1 || t.tips.2 && z = t.ends.2
   let row ← (List.range heights.length).find? fun k => !isTip (heights.getD k 0)
   let level := heights.getD row 0

@@ -27,14 +27,6 @@ open scoped FloatConst
 
 local notation "B" => Outline.bits
 
-/-- For the weights of a layer, how much higher the skin is than the height that it is given by, as `z + a x + b y`, and how fast
-these three change with that height. -/
-def liftAt (t : Loft) (w : Array (Float × Float)) : Pt × Pt :=
-  let near := fun (x : Fix) => Float.ofInt x.mid / Float.ofInt (2 ^ B)
-  (t.planes.zip w).foldl (init := (⟨0, 0, 0⟩, ⟨0, 0, 0⟩)) fun (s, r) (p, v, v') => match p with
-    | some p => let p : Pt := ⟨near p.a, near p.b, near p.z⟩; (s + p.smul v, r + p.smul v')
-    | none => (s, r)
-
 /-! ### Triangles -/
 
 /-- The triangles of a polygon that does not cross itself, counterclockwise: ear after ear is cut off. -/
@@ -229,12 +221,12 @@ def shape (t : Loft) : Net.Shape :=
           if w < 0 then a := m; u := w; v := v / 2 else b := m; v := w; u := u / 2
         return m⟩ }
 
-/-- What writes the loft's boundary as a STEP body, and says which loft it stands for if no outline is tilted. -/
+/-- What writes the loft's boundary as a STEP body, and says which loft it stands for. -/
 def body (t : Loft) : Except String (Step.W (List Nat)) := do
   let n ← t.shape.net
   return do
     let l ← n.body
-    if !t.isTilted then modify fun s => { s with book.loft := some t }
+    modify fun s => { s with book.loft := some t }
     return l
 
 /-- The loft as a STEP file, its skin written as splines. -/
