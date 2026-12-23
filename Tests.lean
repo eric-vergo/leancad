@@ -2,6 +2,7 @@ import BrepBench
 import BrepBench.angles
 import LeanKernel.Alg
 import LeanKernel.Checked
+import Tests.Tight
 
 /-!
 # Tests
@@ -5301,6 +5302,7 @@ def main (args : List String) : IO UInt32 := do
       if known.any fun k => (why.why.splitOn k).length > 1 then refused := refused + 1
       else failed := failed + 1; say s!"FAILED {m}, {n}: {why}"
   say s!"{many} pairs: volumes and areas add up for {held}, {refused} refused as known{← took}"
+  failed := failed + (← TightTests.run say threads)
   let mut drawn : UInt64 := 0x9E3779B97F4A7C15
   let combinations := min many 200
   let mut right := 0
