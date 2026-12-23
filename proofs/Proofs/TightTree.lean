@@ -61,14 +61,12 @@ theorem side_means {r : ℕ → ℝ} {inside : Prop} {neg pos : ℕ → Bool} (n
 /-- The rules for `p ρ + q`, with `v` for `q² - p² ρ²`. -/
 theorem ruled_means {r : ℕ → ℝ} {neg pos : ℕ → Bool} (n : ∀ i, neg i = true → r i < 0) (p : ∀ i, pos i = true → 0 < r i) (i j k : ℕ) :
     (Kind.known.ruled neg pos i j k).Means r (Surf.spunSide (SignType.sign (r i)) (SignType.sign (r j)) (SignType.sign (r k)) ≤ 0) := by
-  have in_ : ∀ x y v : SignType, x = -1 ∧ (v = -1 ∨ y = -1) ∨ v = 1 ∧ y = -1 → Surf.spunSide x y v = -1 := by decide
-  have out : ∀ x y v : SignType, x = 1 ∧ (v = -1 ∨ y = 1) ∨ v = 1 ∧ y = 1 → Surf.spunSide x y v = 1 := by decide
   have m : ∀ {i}, neg i = true → SignType.sign (r i) = -1 := fun h => sign_neg (n _ h)
   have q : ∀ {i}, pos i = true → SignType.sign (r i) = 1 := fun h => sign_pos (p _ h)
   simp only [Kind.known.ruled, Bool.or_eq_true, Bool.and_eq_true]
   split_ifs with a b c d
-  · rw [in_ _ _ _ (a.imp (And.imp m (Or.imp m m)) (And.imp q m))]; simp [Known.Means]
-  · rw [out _ _ _ (b.imp (And.imp q (Or.imp m q)) (And.imp q q))]; simp [Known.Means]
+  · rw [spunSide_in (a.imp (And.imp m (Or.imp m m)) (And.imp q m))]; simp [Known.Means]
+  · rw [spunSide_out (b.imp (And.imp q (Or.imp m q)) (And.imp q q))]; simp [Known.Means]
   · rw [m c.1, q c.2]
     exact ⟨fun l => by rw [sign_neg l]; decide, fun l => by rw [sign_pos l]; decide⟩
   · rw [q d.1, m d.2]
@@ -77,12 +75,11 @@ theorem ruled_means {r : ℕ → ℝ} {neg pos : ℕ → Bool} (n : ∀ i, neg i
 
 theorem ruled_strict {r : ℕ → ℝ} {neg pos : ℕ → Bool} (n : ∀ i, neg i = true → r i < 0) (p : ∀ i, pos i = true → 0 < r i) {i j k : ℕ}
     (h : Kind.known.ruled neg pos i j k = .decided true) : Surf.spunSide (SignType.sign (r i)) (SignType.sign (r j)) (SignType.sign (r k)) = -1 := by
-  have in_ : ∀ x y v : SignType, x = -1 ∧ (v = -1 ∨ y = -1) ∨ v = 1 ∧ y = -1 → Surf.spunSide x y v = -1 := by decide
   have m : ∀ {i}, neg i = true → SignType.sign (r i) = -1 := fun h => sign_neg (n _ h)
   have q : ∀ {i}, pos i = true → SignType.sign (r i) = 1 := fun h => sign_pos (p _ h)
   simp only [Kind.known.ruled, Bool.or_eq_true, Bool.and_eq_true] at h
   split_ifs at h with a b c d
-  · exact in_ _ _ _ (a.imp (And.imp m (Or.imp m m)) (And.imp q m))
+  · exact spunSide_in (a.imp (And.imp m (Or.imp m m)) (And.imp q m))
   · cases h
 
 /-- The values of a surface at a point, by number. -/
@@ -268,11 +265,6 @@ theorem parts_tell {s : Surf} (hs : s.Fit) (p : V3 ℝ) : Tells (Surf.parts s p)
     obtain ⟨c0, t, e⟩ : ∃ c0 t : SignType, (Surf.bead c u w g outer).sideAt p = (let r := values (.bead c u w g outer) p
       Surf.beadSide outer (SignType.sign (r 1)) (Surf.huskSide false (SignType.sign (r 0)) 1 (SignType.sign (r 2)) (SignType.sign (r 3)) c0)
         (SignType.sign (r 4)) (SignType.sign (r 5)) (SignType.sign (r 6)) t) := ⟨_, _, rfl⟩
-    have past : ∀ c2 c1 c0 : SignType, c2 = 1 ∨ c1 = 1 → Surf.huskSide false 1 1 c2 c1 c0 = 1 := by decide
-    have near : ∀ v c2 c1 c0 : SignType, v = -1 ∨ c2 = -1 ∧ c1 = -1 → Surf.huskSide false v 1 c2 c1 c0 = -1 := by decide
-    have out : ∀ outer (o f n x m t : SignType), m = -1 ∨ o = (if outer then -1 else 1) → Surf.beadSide outer o f n x m t = 1 := by decide +kernel
-    have in_ : ∀ outer (o f n x t : SignType), o = (if outer then 1 else -1) → f = 1 ∨ n = -1 ∨ x = 1 ∧ n = 1 →
-        Surf.beadSide outer o f n x 1 t = -1 := by decide +kernel
     have low : ∀ outer (o n t : SignType), o = (if outer then 1 else -1) → Surf.beadSide outer o (-1) n (-1) 1 t = n := by decide
     rw [e]
     change Known.Means _ _ (Kind.known (.bead outer) neg pos)
@@ -280,7 +272,7 @@ theorem parts_tell {s : Surf} (hs : s.Fit) (p : V3 ℝ) : Tells (Surf.parts s p)
     dsimp only
     generalize values (.bead c u w g outer) p = r at *
     refine means_ite (fun a => means_false ?_) fun _ => means_ite (fun _ => trivial) fun a => ?_
-    · refine out _ _ _ _ _ _ _ ((or2 a).imp m fun a => ?_)
+    · refine beadSide_out ((or2 a).imp m fun a => ?_)
       cases outer
       · exact l a
       · exact m a
@@ -291,13 +283,13 @@ theorem parts_tell {s : Surf} (hs : s.Fit) (p : V3 ℝ) : Tells (Surf.parts s p)
         · exact l a.2
       rw [l a.1]
       refine means_ite (fun b => means_true ?_) fun _ => means_ite (fun b => ?_) fun _ => trivial
-      · refine in_ _ _ _ _ _ _ o ?_
+      · refine beadSide_in o ?_
         rcases or2 b with b | b
         · rcases or2 b with b | b
-          · exact .inl (by rw [l (and2 b).1]; exact past _ _ _ ((or2 (and2 b).2).imp l l))
+          · exact .inl (by rw [l (and2 b).1]; exact huskSide_past ((or2 (and2 b).2).imp l l))
           · exact .inr (.inl (m b))
         · exact .inr (.inr ((and2 b).imp l l))
-      · rw [near _ _ _ _ ((or2 (and2 b).1).imp m fun b => (and2 b).imp m m), m (and2 b).2, low _ _ _ _ o]
+      · rw [huskSide_near ((or2 (and2 b).1).imp m fun b => (and2 b).imp m m), m (and2 b).2, low _ _ _ _ o]
         exact sheet (f := id) rfl rfl
   | _ => exact sheet (f := id) rfl rfl
 

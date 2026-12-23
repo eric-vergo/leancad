@@ -531,14 +531,37 @@ theorem side_spec {s : Surf} (hs : s.Fit) {p : P3} (hp : p.Fit) : s.side p = (s.
     rfl
   | _ => exact e
 
+/-! ### Sides that follow from some of the signs -/
+
+theorem spunSide_in : ∀ {x y v : SignType}, x = -1 ∧ (v = -1 ∨ y = -1) ∨ v = 1 ∧ y = -1 → Surf.spunSide x y v = -1 := by decide
+
+theorem spunSide_out : ∀ {x y v : SignType}, x = 1 ∧ (v = -1 ∨ y = 1) ∨ v = 1 ∧ y = 1 → Surf.spunSide x y v = 1 := by decide
+
+theorem huskSide_past : ∀ {c2 c1 c0 : SignType}, c2 = 1 ∨ c1 = 1 → Surf.huskSide false 1 1 c2 c1 c0 = 1 := by decide
+
+theorem huskSide_near : ∀ {v c2 c1 c0 : SignType}, v = -1 ∨ c2 = -1 ∧ c1 = -1 → Surf.huskSide false v 1 c2 c1 c0 = -1 := by decide
+
+theorem beadSide_out {outer : Bool} {o f n x m t : SignType} (h : m = -1 ∨ o = if outer then -1 else 1) :
+    Surf.beadSide outer o f n x m t = 1 := by
+  rcases h with rfl | rfl
+  · rfl
+  · cases outer <;> simp [Surf.beadSide]
+
+theorem beadSide_in {outer : Bool} {o f n x t : SignType} (h : o = if outer then 1 else -1) (k : f = 1 ∨ n = -1 ∨ x = 1 ∧ n = 1) :
+    Surf.beadSide outer o f n x 1 t = -1 := by
+  subst h
+  rcases k with rfl | rfl | ⟨rfl, rfl⟩ <;> cases outer <;> simp [Surf.beadSide]
+
+/-! ### The side over a box -/
+
 /-- What the kernel determines for a whole box holds at each point of it. -/
 theorem sideIv_spec {s : Surf} (hs : s.Fit) {b : V3 Iv} {p : V3 ℝ} (k : b.Rel Iv.Holds p) {w : Bool}
     (h : s.sideIv b = some w) : s.sideAt p = if w then -1 else 1 := by
   have v := holds_alike.poly hs k
-  have neg : (s.poly b).hi < 0 → SignType.sign (s.poly p) = -1 := fun l =>
-    sign_neg (v.2.trans_lt (by exact_mod_cast l))
-  have pos : 0 < (s.poly b).lo → SignType.sign (s.poly p) = 1 := fun l =>
-    sign_pos (lt_of_lt_of_le (by exact_mod_cast l) v.1)
+  have lo : ∀ {x : Iv} {y : ℝ}, Iv.Holds x y → 0 < x.lo → SignType.sign y = 1 := fun i l => sign_pos (lt_of_lt_of_le (by exact_mod_cast l) i.1)
+  have hi : ∀ {x : Iv} {y : ℝ}, Iv.Holds x y → x.hi < 0 → SignType.sign y = -1 := fun i l => sign_neg (i.2.trans_lt (by exact_mod_cast l))
+  have neg := hi v
+  have pos := lo v
   cases s with
   | cone c a k2 =>
     have e := holds_alike.dot (holds_alike.of3 (R := Iv.Holds) hs.2.1) (holds_alike.sub3 k (holds_alike.of3 hs.1))
@@ -608,42 +631,27 @@ theorem sideIv_spec {s : Surf} (hs : s.Fit) {b : V3 Iv} {p : V3 ℝ} (k : b.Rel 
         mul_nonneg (neg_nonneg.2 l.le) (mul_self_nonneg ((Surf.flat x y (p - V3.of c) : ℝ × ℝ).1 + w.val))]
   | spun c a q =>
     have t := holds_alike.turning hs.2.1 hs.2.2 (holds_alike.sub3 k (holds_alike.of3 hs.1))
-    have lo : ∀ {x : Iv} {y : ℝ}, Iv.Holds x y → 0 < x.lo → SignType.sign y = 1 := fun i l => sign_pos (lt_of_lt_of_le (by exact_mod_cast l) i.1)
-    have hi : ∀ {x : Iv} {y : ℝ}, Iv.Holds x y → x.hi < 0 → SignType.sign y = -1 := fun i l => sign_neg (i.2.trans_lt (by exact_mod_cast l))
-    have in_ : ∀ x y v : SignType, x = -1 ∧ (v = -1 ∨ y = -1) ∨ v = 1 ∧ y = -1 → Surf.spunSide x y v = -1 := by decide
-    have out : ∀ x y v : SignType, x = 1 ∧ (v = -1 ∨ y = 1) ∨ v = 1 ∧ y = 1 → Surf.spunSide x y v = 1 := by decide
     simp only [Surf.sideIv, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_iff] at h
     change Surf.spunSide _ _ _ = _
     split_ifs at h with c0 c1 <;> obtain rfl := Option.some.inj h
-    · exact in_ _ _ _ (c0.imp (And.imp (hi t.1) (Or.imp neg (hi t.2.1))) (And.imp pos (hi t.2.1)))
-    · exact out _ _ _ (c1.imp (And.imp (lo t.1) (Or.imp neg (lo t.2.1))) (And.imp pos (lo t.2.1)))
+    · exact spunSide_in (c0.imp (And.imp (hi t.1) (Or.imp neg (hi t.2.1))) (And.imp pos (hi t.2.1)))
+    · exact spunSide_out (c1.imp (And.imp (lo t.1) (Or.imp neg (lo t.2.1))) (And.imp pos (lo t.2.1)))
   | lathe c a o x₁ x₂ b =>
     have t := holds_alike.lathed hs.2.1 hs.2.2.1 hs.2.2.2.1 hs.2.2.2.2.1 hs.2.2.2.2.2 (holds_alike.sub3 k (holds_alike.of3 hs.1))
     have x := holds_alike.sub (holds_alike.mul t.2.2.2.2 t.2.2.2.2) (holds_alike.mul (holds_alike.mul t.2.2.2.1 t.2.2.2.1) t.2.2.1)
-    have lo : ∀ {x : Iv} {y : ℝ}, Iv.Holds x y → 0 < x.lo → SignType.sign y = 1 := fun i l => sign_pos (lt_of_lt_of_le (by exact_mod_cast l) i.1)
-    have hi : ∀ {x : Iv} {y : ℝ}, Iv.Holds x y → x.hi < 0 → SignType.sign y = -1 := fun i l => sign_neg (i.2.trans_lt (by exact_mod_cast l))
-    have in_ : ∀ x y v : SignType, x = -1 ∧ (v = -1 ∨ y = -1) ∨ v = 1 ∧ y = -1 → Surf.spunSide x y v = -1 := by decide
-    have out : ∀ x y v : SignType, x = 1 ∧ (v = -1 ∨ y = 1) ∨ v = 1 ∧ y = 1 → Surf.spunSide x y v = 1 := by decide
     simp only [Surf.sideIv, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_iff] at h
     simp only [Surf.sideAt]
     split_ifs at h with c0 c1 <;> obtain rfl := Option.some.inj h
     · change _ = (1 : SignType)
       rcases c0 with c0 | c0
-      · rw [ite_eq_left (by rw [in_ _ _ _ (c0.imp (And.imp (hi t.2.2.2.1) (Or.imp (hi x) (hi t.2.2.2.2))) (And.imp (lo x) (hi t.2.2.2.2)))]; decide)]
-      · rw [out _ _ _ (c0.imp (And.imp (lo t.1) (Or.imp neg (lo t.2.1))) (And.imp pos (lo t.2.1)))]
+      · rw [ite_eq_left (by rw [spunSide_in (c0.imp (And.imp (hi t.2.2.2.1) (Or.imp (hi x) (hi t.2.2.2.2))) (And.imp (lo x) (hi t.2.2.2.2)))]; decide)]
+      · rw [spunSide_out (c0.imp (And.imp (lo t.1) (Or.imp neg (lo t.2.1))) (And.imp pos (lo t.2.1)))]
         exact ite_self _
     · change _ = (-1 : SignType)
-      rw [ite_eq_right (by rw [out _ _ _ (c1.1.imp (And.imp (lo t.2.2.2.1) (Or.imp (hi x) (lo t.2.2.2.2))) (And.imp (lo x) (lo t.2.2.2.2)))]; decide)]
-      exact in_ _ _ _ (c1.2.imp (And.imp (hi t.1) (Or.imp neg (hi t.2.1))) (And.imp pos (hi t.2.1)))
+      rw [ite_eq_right (by rw [spunSide_out (c1.1.imp (And.imp (lo t.2.2.2.1) (Or.imp (hi x) (lo t.2.2.2.2))) (And.imp (lo x) (lo t.2.2.2.2)))]; decide)]
+      exact spunSide_in (c1.2.imp (And.imp (hi t.1) (Or.imp neg (hi t.2.1))) (And.imp pos (hi t.2.1)))
   | bead m x₁ x₂ a outer =>
     have f := holds_alike.beaded (u := x₁) (w := x₂) hs.2.1 hs.2.2.1 hs.2.2.2 (holds_alike.sub3 k (holds_alike.of3 hs.1))
-    have lo : ∀ {x : Iv} {y : ℝ}, Iv.Holds x y → 0 < x.lo → SignType.sign y = 1 := fun i l => sign_pos (lt_of_lt_of_le (by exact_mod_cast l) i.1)
-    have hi : ∀ {x : Iv} {y : ℝ}, Iv.Holds x y → x.hi < 0 → SignType.sign y = -1 := fun i l => sign_neg (i.2.trans_lt (by exact_mod_cast l))
-    have past : ∀ c2 c1 c0 : SignType, c2 = 1 ∨ c1 = 1 → Surf.huskSide false 1 1 c2 c1 c0 = 1 := by decide
-    have near : ∀ v c2 c1 c0 : SignType, v = -1 ∨ c2 = -1 ∧ c1 = -1 → Surf.huskSide false v 1 c2 c1 c0 = -1 := by decide
-    have out : ∀ outer (o f n x m t : SignType), m = -1 ∨ o = (if outer then -1 else 1) → Surf.beadSide outer o f n x m t = 1 := by decide +kernel
-    have in_ : ∀ outer (o f n x t : SignType), o = (if outer then 1 else -1) → f = 1 ∨ f = -1 ∧ (n = -1 ∨ n = 1 ∧ x = 1) →
-        Surf.beadSide outer o f n x 1 t = -1 := by decide +kernel
     have out' : ∀ outer (o t : SignType), o = (if outer then 1 else -1) → Surf.beadSide outer o (-1) 1 (-1) 1 t = 1 := by decide
     change (let t := Surf.beaded x₁ x₂ a (b - V3.of m)
       if decide (t.2.2.2.1.hi < 0) || (if outer then decide (t.1.2.1.hi < 0) else decide (t.1.2.1.lo > 0)) then some false
@@ -657,20 +665,18 @@ theorem sideIv_spec {s : Surf} (hs : s.Fit) {b : V3 Iv} {p : V3 ℝ} (k : b.Rel 
     change Surf.beadSide _ _ _ _ _ _ _ = _
     cases outer <;> simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_iff, Bool.false_eq_true, if_true, if_false] at h <;>
       split_ifs at h with c0 c1 c2 c3 c4 c5 c6 c7 <;> obtain rfl := Option.some.inj h
-    · exact out _ _ _ _ _ _ _ (c0.imp (hi f.2.2.2.1) (lo f.1.2.1))
-    · rw [lo f.2.2.2.1 c1.1]; exact in_ _ _ _ _ _ _ (hi f.1.2.1 c1.2) (.inl (by rw [lo f.1.1 c2.1]; exact past _ _ _ (c2.2.imp (lo f.1.2.2.1) (lo f.1.2.2.2.1))))
-    · rw [lo f.2.2.2.1 c1.1]; exact in_ _ _ _ _ _ _ (hi f.1.2.1 c1.2) (.inr ⟨near _ _ _ _ (c3.imp (hi f.1.1) (And.imp (hi f.1.2.2.1) (hi f.1.2.2.2.1))), .inl (hi f.2.1 c4)⟩)
-    · rw [lo f.2.2.2.1 c1.1]; exact in_ _ _ _ _ _ _ (hi f.1.2.1 c1.2) (.inr ⟨near _ _ _ _ (c3.imp (hi f.1.1) (And.imp (hi f.1.2.2.1) (hi f.1.2.2.2.1))), .inr ⟨lo f.2.1 c5, lo f.2.2.1 c6⟩⟩)
-    · rw [lo f.2.2.2.1 c1.1, near _ _ _ _ (c3.imp (hi f.1.1) (And.imp (hi f.1.2.2.1) (hi f.1.2.2.2.1))), lo f.2.1 c5, hi f.2.2.1 c7]; exact out' _ _ _ (hi f.1.2.1 c1.2)
-    · exact out _ _ _ _ _ _ _ (c0.imp (hi f.2.2.2.1) (hi f.1.2.1))
-    · rw [lo f.2.2.2.1 c1.1]; exact in_ _ _ _ _ _ _ (lo f.1.2.1 c1.2) (.inl (by rw [lo f.1.1 c2.1]; exact past _ _ _ (c2.2.imp (lo f.1.2.2.1) (lo f.1.2.2.2.1))))
-    · rw [lo f.2.2.2.1 c1.1]; exact in_ _ _ _ _ _ _ (lo f.1.2.1 c1.2) (.inr ⟨near _ _ _ _ (c3.imp (hi f.1.1) (And.imp (hi f.1.2.2.1) (hi f.1.2.2.2.1))), .inl (hi f.2.1 c4)⟩)
-    · rw [lo f.2.2.2.1 c1.1]; exact in_ _ _ _ _ _ _ (lo f.1.2.1 c1.2) (.inr ⟨near _ _ _ _ (c3.imp (hi f.1.1) (And.imp (hi f.1.2.2.1) (hi f.1.2.2.2.1))), .inr ⟨lo f.2.1 c5, lo f.2.2.1 c6⟩⟩)
-    · rw [lo f.2.2.2.1 c1.1, near _ _ _ _ (c3.imp (hi f.1.1) (And.imp (hi f.1.2.2.1) (hi f.1.2.2.2.1))), lo f.2.1 c5, hi f.2.2.1 c7]; exact out' _ _ _ (lo f.1.2.1 c1.2)
+    · exact beadSide_out (c0.imp (hi f.2.2.2.1) (lo f.1.2.1))
+    · rw [lo f.2.2.2.1 c1.1]; exact beadSide_in (hi f.1.2.1 c1.2) (.inl (by rw [lo f.1.1 c2.1]; exact huskSide_past (c2.2.imp (lo f.1.2.2.1) (lo f.1.2.2.2.1))))
+    · rw [lo f.2.2.2.1 c1.1]; exact beadSide_in (hi f.1.2.1 c1.2) (.inr (.inl (hi f.2.1 c4)))
+    · rw [lo f.2.2.2.1 c1.1]; exact beadSide_in (hi f.1.2.1 c1.2) (.inr (.inr ⟨lo f.2.2.1 c6, lo f.2.1 c5⟩))
+    · rw [lo f.2.2.2.1 c1.1, huskSide_near (c3.imp (hi f.1.1) (And.imp (hi f.1.2.2.1) (hi f.1.2.2.2.1))), lo f.2.1 c5, hi f.2.2.1 c7]; exact out' _ _ _ (hi f.1.2.1 c1.2)
+    · exact beadSide_out (c0.imp (hi f.2.2.2.1) (hi f.1.2.1))
+    · rw [lo f.2.2.2.1 c1.1]; exact beadSide_in (lo f.1.2.1 c1.2) (.inl (by rw [lo f.1.1 c2.1]; exact huskSide_past (c2.2.imp (lo f.1.2.2.1) (lo f.1.2.2.2.1))))
+    · rw [lo f.2.2.2.1 c1.1]; exact beadSide_in (lo f.1.2.1 c1.2) (.inr (.inl (hi f.2.1 c4)))
+    · rw [lo f.2.2.2.1 c1.1]; exact beadSide_in (lo f.1.2.1 c1.2) (.inr (.inr ⟨lo f.2.2.1 c6, lo f.2.1 c5⟩))
+    · rw [lo f.2.2.2.1 c1.1, huskSide_near (c3.imp (hi f.1.1) (And.imp (hi f.1.2.2.1) (hi f.1.2.2.2.1))), lo f.2.1 c5, hi f.2.2.1 c7]; exact out' _ _ _ (lo f.1.2.1 c1.2)
   | eave m x₁ x₂ a =>
     have f := holds_alike.eaved (u := x₁) (w := x₂) hs.2.1 hs.2.2.1 hs.2.2.2 (holds_alike.sub3 k (holds_alike.of3 hs.1))
-    have lo : ∀ {x : Iv} {y : ℝ}, Iv.Holds x y → 0 < x.lo → SignType.sign y = 1 := fun i l => sign_pos (lt_of_lt_of_le (by exact_mod_cast l) i.1)
-    have hi : ∀ {x : Iv} {y : ℝ}, Iv.Holds x y → x.hi < 0 → SignType.sign y = -1 := fun i l => sign_neg (i.2.trans_lt (by exact_mod_cast l))
     have up_out : ∀ v o c2 c1 c0 : SignType, o = 1 ∨ v = -1 ∨ c2 = -1 ∧ c1 = -1 → Surf.eaveSide v o c2 c1 c0 1 = 1 := by decide
     have up_in : ∀ c2 c1 c0 : SignType, c2 = 1 ∨ c1 = 1 → Surf.eaveSide 1 (-1) c2 c1 c0 1 = -1 := by decide
     have down_in : ∀ v o c2 c1 c0 : SignType, o = -1 ∨ v = -1 ∨ c2 = -1 ∧ c1 = -1 → Surf.eaveSide v o c2 c1 c0 (-1) = -1 := by decide
@@ -690,8 +696,6 @@ theorem sideIv_spec {s : Surf} (hs : s.Fit) {b : V3 Iv} {p : V3 ℝ} (k : b.Rel 
     · rw [hi f.2 c1, lo f.1.1 c3.2.1, lo f.1.2.1 c3.1]; exact down_out _ _ _ (c3.2.2.imp (lo f.1.2.2.1) (lo f.1.2.2.2.1))
   | plate m x₁ x₂ r =>
     have f := holds_alike.plated (u := x₁) (w := x₂) hs.2.1 hs.2.2.1 hs.2.2.2 (holds_alike.sub3 k (holds_alike.of3 hs.1))
-    have lo : ∀ {x : Iv} {y : ℝ}, Iv.Holds x y → 0 < x.lo → SignType.sign y = 1 := fun i l => sign_pos (lt_of_lt_of_le (by exact_mod_cast l) i.1)
-    have hi : ∀ {x : Iv} {y : ℝ}, Iv.Holds x y → x.hi < 0 → SignType.sign y = -1 := fun i l => sign_neg (i.2.trans_lt (by exact_mod_cast l))
     have flat : ∀ v c2 c1 c0 e : SignType, (e = 1 → Surf.plateSide v (-1) c2 c1 c0 e = -1) ∧ (e = -1 → Surf.plateSide v (-1) c2 c1 c0 e = 1) := by
       decide
     have near : ∀ v c2 c1 c0 e : SignType, v = -1 ∨ c2 = -1 ∧ c1 = -1 → Surf.plateSide v 1 c2 c1 c0 e = -1 := by decide
@@ -711,8 +715,6 @@ theorem sideIv_spec {s : Surf} (hs : s.Fit) {b : V3 Iv} {p : V3 ℝ} (k : b.Rel 
     · rw [lo f.1.2.1 c1, lo f.1.1 c3.1]; exact far _ _ _ _ (c3.2.imp (lo f.1.2.2.1) (lo f.1.2.2.2.1))
   | husk m x₁ x₂ x₃ long r =>
     have f := holds_alike.husked (u := x₁) (v := x₂) (w := x₃) (long := long) hs.2.1 hs.2.2.1 hs.2.2.2.1 hs.2.2.2.2 (holds_alike.sub3 k (holds_alike.of3 hs.1))
-    have lo : ∀ {x : Iv} {y : ℝ}, Iv.Holds x y → 0 < x.lo → SignType.sign y = 1 := fun i l => sign_pos (lt_of_lt_of_le (by exact_mod_cast l) i.1)
-    have hi : ∀ {x : Iv} {y : ℝ}, Iv.Holds x y → x.hi < 0 → SignType.sign y = -1 := fun i l => sign_neg (i.2.trans_lt (by exact_mod_cast l))
     have far : ∀ o c2 c1 c0 : SignType, c2 = 1 ∨ c1 = 1 → (o = 1 → Surf.huskSide false 1 o c2 c1 c0 = 1) ∧
         (o = -1 → Surf.huskSide true 1 o c2 c1 c0 = -1) := by decide
     have out : ∀ v o c2 c1 c0 : SignType, (o = 1 → Surf.huskSide true v o c2 c1 c0 = 1) ∧ (o = -1 → Surf.huskSide false v o c2 c1 c0 = -1) := by decide
