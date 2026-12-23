@@ -43,8 +43,13 @@ def adapter : Res Loft := straight [.square 40 0, .circle 15 60]
 def neck : Res Loft := through [.square 40 0, .circle 15 40, .regular 6 25 80]
 def twisted : Res Loft := straight [.square 4 0, (Outline.square 4 5).turned 90] .inOrder
 
+/-- An elbow between two circles, the upper one tilted by 45 degrees. -/
+def bend : List Outline := [.circle 15 0, ((Outline.circle 15 60).tilted 45 (axis := 90)).moved 20 0]
+
 def areas (t : Res Loft) : Bool := match t with
-  | .ok t => (t.area 0 - Iv.ofRat 1600).hasZero && (t.area 60 - Iv.ofRat 225 * Iv.pi).hasZero && (t.area 70).hi == 0
+  | .ok t => match t.area 0, t.area 60, t.area 70 with
+    | .ok a, .ok b, .ok c => (a - Iv.ofRat 1600).hasZero && (b - Iv.ofRat 225 * Iv.pi).hasZero && c.hi == 0
+    | _, _, _ => false
   | .error _ => false
 
 /-- Whether the adapter's volume is written as it is known. -/
@@ -82,6 +87,22 @@ def checks : List (String × (Unit → Bool)) := [
   ("a point to a point", fun _ => refusedFor (through [.point 0 0 0, .point 0 0 3]) "from a point to a point"),
   ("a point with a direction", fun _ => refusedFor (through [.square 4 0, .point 0 0 3] (above := .square)) "at an end that is a point"),
   ("a skin that meets itself beside its point", fun _ => refusedFor (through [.circle 1 0, .circle 1 1, .circle 40 2, .point 0 0 40]) "meets itself"),
+  -- Tilted outlines.
+  ("prisms cut off obliquely", fun _ => holds (through [.square 40 0, (Outline.rect 80 40 60).tilted 60 (axis := 90)]) (.ofRat 96000) &&
+    holds (through [.square 40 0, (Outline.rect 40 (40 / (degrees 30).1) 60).tilted 30]) (.ofRat 96000) &&
+    holds (straight [(Outline.rect 80 40 0).tilted (-60) (axis := 90), .square 40 60]) (.ofRat 96000)),
+  ("a prism cut off beside the line about which it is tilted", fun _ =>
+    holds (through [(Outline.square 4 0).moved 2 0, ((Outline.rect 8 4 12).moved 4 0).tilted 60 (axis := 90)]) (.ofRat 192 - Iv.ofRat 32 * Iv.sqrtOfSquare (.ofRat 3))),
+  ("an elbow", fun _ => about (through bend) 42578950410),
+  ("an elbow that leaves both ends square to them", fun _ => about (through bend (below := .square) (above := .square)) 44329821850),
+  ("three circles, the outer ones tilted", fun _ =>
+    about (through [(Outline.circle 18 0).tilted 20, .circle 15 40, (Outline.circle 12 80).tilted (-30) (axis := 45)]) 55459183992),
+  ("points in and about an elbow", fun _ => places (through bend (below := .square) (above := .square))
+    [(0, 0, 1, .inside), (20, 0, 59, .inside), (20, 0, 60, .near), (20, 0, 61, .outside), (30, 0, 49, .inside), (30, 0, 51, .outside), (10, 0, 69, .inside),
+      (10, 0, 71, .outside), (100, 0, 30, .outside), (0, 0, 0, .near)]),
+  ("an outline tilted by a right angle", fun _ => refusedFor (through [.circle 15 0, (Outline.circle 10 20).tilted 90]) "less than 90"),
+  ("planes that meet beside the loft", fun _ => refusedFor (through [.circle 15 0, (Outline.circle 40 20).tilted 60]) "whose planes meet beside it"),
+  ("a point that is tilted", fun _ => refusedFor (through [.circle 15 0, (Outline.point 0 0 20).tilted 10]) "a point that is tilted"),
   -- What is inside.
   ("points in and about an adapter", fun _ => places adapter [(0, 0, 30, .inside), (17, 0, 30, .inside), (18, 0, 30, .outside), (0, 0, 61, .outside),
     (0, 0, -1, .outside), (ratio 35 2, 0, 30, .near), (0, 0, 0, .near), (15, 15, 20, .inside), (15, 15, 40, .outside), (-15, -15, 20, .inside)]),

@@ -34,6 +34,10 @@ def lofts : List (String × Res Loft) := [
   ("point-pyramid", Loft.through [.square 40 0, .point 0 0 60]),
   ("point-bud", Loft.through [.circle 10 0, .circle 25 25, .point 0 0 70] (below := .square)),
   ("point-spindle", Loft.through [.point 0 0 0, .circle 20 30, .square 20 60, .point 0 0 90]),
+  -- Tilted outlines.
+  ("tilted-elbow", Loft.through [.circle 15 0, ((Outline.circle 15 60).tilted 45 (axis := 90)).moved 20 0] (below := .square) (above := .square)),
+  ("tilted-square-to-round", Loft.through [.square 40 0, ((Outline.circle 15 60).tilted 30 (axis := 90)).moved 10 0] (above := .square)),
+  ("tilted-both", Loft.through [(Outline.square 40 0).tilted 20, .circle 15 40, (Outline.circle 12 80).tilted (-30) (axis := 45)]),
   -- The skin.
   ("kind-straight", Loft.through three (skin := .straight)),
   ("kind-smooth", Loft.through three),
@@ -76,6 +80,8 @@ def built : List (String × Loft.Built) := [
   ("built-duct", (adapter ∪ plate ∪ Solid.cylinder (vec 0 0 60) (vec 0 0 66) 25) \
     Loft.through [.square 34 (-10), .square 34 0, .circle 12 60, .circle 12 70] (skin := .straight)),
   ("hollow-duct", hollow [.square 40 0, .circle 15 60] [[.square 34 0, .circle 12 60]]),
+  ("hollow-elbow", hollow [.circle 15 0, ((Outline.circle 15 60).tilted 45 (axis := 90)).moved 20 0]
+    [[.circle 12 0, ((Outline.circle 12 60).tilted 45 (axis := 90)).moved 20 0]] (below := .square) (above := .square)),
   ("hollow-vase", hollow [.circle 20 0, .circle 30 25, .circle 12 60, .circle 18 80] [[.circle 18 3, .circle 28 25, .circle 10 60, .circle 16 80]]),
   ("hollow-two-holes", hollow [.square 60 0, .square 40 60] [
     [(Outline.circle 8 0).moved 13 0, (Outline.circle 5 60).moved 9 0], [(Outline.square 14 0).moved (-13) 0, (Outline.circle 5 60).moved (-9) 0]]),

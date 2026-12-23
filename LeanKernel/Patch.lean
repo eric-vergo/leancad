@@ -95,10 +95,12 @@ end Fix
 /-! ### Lines and arcs -/
 
 /-- A line from `p` to `q`, or the arc of radius `r` about `c` from the angle `a` to the angle `e`, clockwise if `e` is
-less. Its parameter runs from 0 to 1 at an even pace. -/
+less, or the part of an ellipse with the points `c + u cos t + v sin t` for the angles `t` from `a` to `e`. Its parameter runs from 0 to
+1, along a line and an arc at an even pace. -/
 inductive Span where
   | line (p q : Fix × Fix)
   | arc (c : Fix × Fix) (r a e : Fix)
+  | oval (c u v : Fix × Fix) (a e : Fix)
 deriving Inhabited
 
 namespace Span
@@ -111,9 +113,31 @@ structure Local where
   dy : Series
 deriving Inhabited
 
-/-- `s.series b n m h` is the piece `s` over the parameters from `m - h` to `m + h`, to degree `n`. The terms of an
-arc beyond that are together no more than the size of the first of them at the end of the stretch, by Taylor's theorem,
-since no derivative of a sine or a cosine is more than one in size. -/
+/-- The sum of the series `p` times `x` and `q` times `y`. -/
+def blend (b : Nat) (p q : Series) (x y : Fix) : Series := p.zipWith (fun p q => Fix.mul b p x + Fix.mul b q y) q
+
+/-- `s.series` for an arc of radius `r` about `c` from the angle `a` to the angle `e`. The terms beyond the degree `n` are together no
+more than the size of the first of them at the end of the stretch, by Taylor's theorem, since no derivative of a sine or a cosine is
+more than one in size. -/
+def arcSeries (b n : Nat) (m h : Rat) (c : Fix × Fix) (r a e : Fix) : Local :=
+  let turn := e - a
+  let β := Fix.mul b turn (Fix.ofRat b h)
+  let (s, c') := Fix.sinCos b (a + Fix.mul b turn (Fix.ofRat b m))
+  -- `w k` is `r βᵏ / k!`.
+  let w := (List.range (n + 1)).foldl (init := (#[r] : Series)) fun w k => w.push ((Fix.mul b w[k]! β).parts (k + 1))
+  let left := (w[n + 1]!).size
+  let slope := (Fix.mul b w[n + 1]! β).size
+  let ways : Array (Fix × Fix) := #[(c', s), (s.neg, c'), (c'.neg, s.neg), (s, c'.neg)]
+  let made := fun (pick : Fix × Fix → Fix) =>
+    let p : Series := Array.ofFn (n := n + 1) fun k => Fix.mul b w[k.val]! (pick ways[k.val % 4]!)
+    -- The derivative of the term of degree `k + 1` is of degree `k`.
+    let d : Series := Array.ofFn (n := n + 1) fun k => (Fix.mul b (w[k.val + 1]!) (pick ways[(k.val + 1) % 4]!)).times (k.val + 1 : Nat)
+    (p.modify 0 (·.wider left), d.modify 0 (·.wider slope))
+  let (x, dx) := made (·.1)
+  let (y, dy) := made (·.2)
+  ⟨x.modify 0 (· + c.1), y.modify 0 (· + c.2), dx, dy⟩
+
+/-- `s.series b n m h` is the piece `s` over the parameters from `m - h` to `m + h`, to degree `n`. -/
 def series (b n : Nat) (m h : Rat) : Span → Local
   | line p q =>
     let one := fun (p q : Fix) =>
@@ -123,23 +147,11 @@ def series (b n : Nat) (m h : Rat) : Span → Local
     let (x, dx) := one p.1 q.1
     let (y, dy) := one p.2 q.2
     ⟨x, y, dx, dy⟩
-  | arc c r a e =>
-    let turn := e - a
-    let β := Fix.mul b turn (Fix.ofRat b h)
-    let (s, c') := Fix.sinCos b (a + Fix.mul b turn (Fix.ofRat b m))
-    -- `w k` is `r βᵏ / k!`.
-    let w := (List.range (n + 1)).foldl (init := (#[r] : Series)) fun w k => w.push ((Fix.mul b w[k]! β).parts (k + 1))
-    let left := (w[n + 1]!).size
-    let slope := (Fix.mul b w[n + 1]! β).size
-    let ways : Array (Fix × Fix) := #[(c', s), (s.neg, c'), (c'.neg, s.neg), (s, c'.neg)]
-    let made := fun (pick : Fix × Fix → Fix) =>
-      let p : Series := Array.ofFn (n := n + 1) fun k => Fix.mul b w[k.val]! (pick ways[k.val % 4]!)
-      -- The derivative of the term of degree `k + 1` is of degree `k`.
-      let d : Series := Array.ofFn (n := n + 1) fun k => (Fix.mul b (w[k.val + 1]!) (pick ways[(k.val + 1) % 4]!)).times (k.val + 1 : Nat)
-      (p.modify 0 (·.wider left), d.modify 0 (·.wider slope))
-    let (x, dx) := made (·.1)
-    let (y, dy) := made (·.2)
-    ⟨x.modify 0 (· + c.1), y.modify 0 (· + c.2), dx, dy⟩
+  | arc c r a e => arcSeries b n m h c r a e
+  | oval c u v a e =>
+    -- It is the image of an arc of the circle of radius one.
+    let s := arcSeries b n m h (Fix.zero, Fix.zero) (Fix.ofRat b 1) a e
+    ⟨(blend b s.x s.y u.1 v.1).modify 0 (· + c.1), (blend b s.x s.y u.2 v.2).modify 0 (· + c.2), blend b s.dx s.dy u.1 v.1, blend b s.dx s.dy u.2 v.2⟩
 
 /-- A curve and its derivative over a stretch of it, as polynomials with a bound of the error (`Tight.Two`). -/
 structure Lines where
@@ -181,6 +193,7 @@ def integral (p q : Tight.Two) : Fix :=
 def back : Span → Span
   | line p q => line q p
   | arc c r a e => arc c r e a
+  | oval c u v a e => oval c u v e a
 
 /-- The part of the piece `s` from the share `u` of its length to the share `v`. -/
 def sub (b : Nat) (s : Span) (u v : Rat) : Span :=
@@ -188,10 +201,26 @@ def sub (b : Nat) (s : Span) (u v : Rat) : Span :=
   match s with
   | line p q => line (at_ p.1 q.1 u, at_ p.2 q.2 u) (at_ p.1 q.1 v, at_ p.2 q.2 v)
   | arc c r a e => arc c r (at_ a e u) (at_ a e v)
+  | oval c f g a e => oval c f g (at_ a e u) (at_ a e v)
 
 def start (b : Nat) : Span → Fix × Fix
   | line p _ => p
   | arc c r a _ => let (s, k) := Fix.sinCos b a; (c.1 + Fix.mul b r k, c.2 + Fix.mul b r s)
+  | oval c u v a _ => let (s, k) := Fix.sinCos b a; (c.1 + Fix.mul b u.1 k + Fix.mul b v.1 s, c.2 + Fix.mul b u.2 k + Fix.mul b v.2 s)
+
+/-- By how much the angle grows along the piece, which is zero for a line. -/
+def turn : Span → Fix
+  | line .. => Fix.zero
+  | arc _ _ a e | oval _ _ _ a e => e - a
+
+/-- The image of the piece under the map that takes `(x, y)` to `o + x i + y j`. -/
+def mapped (b : Nat) (o i j : Fix × Fix) : Span → Span :=
+  let way := fun (p : Fix × Fix) => (Fix.mul b p.1 i.1 + Fix.mul b p.2 j.1, Fix.mul b p.1 i.2 + Fix.mul b p.2 j.2)
+  let put := fun (p : Fix × Fix) => let q := way p; (q.1 + o.1, q.2 + o.2)
+  fun
+  | line p q => line (put p) (put q)
+  | arc c r a e => oval (put c) (way (r, Fix.zero)) (way (Fix.zero, r)) a e
+  | oval c u v a e => oval (put c) (way u) (way v) a e
 
 end Span
 
