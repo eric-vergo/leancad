@@ -445,7 +445,7 @@ private structure Open where
 private abbrev C := StateT Open Res
 
 /-- The work that a check may do. It takes some seconds, and what is not decided then is left open rather than have one wait. -/
-def patience : Nat := 300000
+def patience : Nat := 1000000
 
 /-- With no work left, nothing is told but by the ends of the pieces, and that is all there is to say. -/
 private def leave (why : String) : C Unit := modify fun s =>
