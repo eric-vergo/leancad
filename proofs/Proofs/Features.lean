@@ -11,7 +11,7 @@ has: along a straight edge between two flat faces, along the rim of a cylinder, 
 statement gives the regularized point set of the result (`Solid.regular`), the closure of the interior of its points.
 
 As in `Proofs/Specs.lean`, each statement is a `Prop`. One is proved by the theorem named after it with `_holds`, and
-one without such a theorem is a goal. All of them are goals.
+one without such a theorem is a goal. `shrunkConvex` is proved, in `Proofs/Shrunk.lean`; the others are goals.
 
 ## How an edge is described
 
@@ -37,14 +37,15 @@ concave edge the solid is everything but the corner, and the change fills the sa
 * Rims of cylinders: `chamferRim`, `roundRim`.
 * Offsets: `sharplyFlat`, `shrunkConvex`, `grownBlock`.
 * Shells: `shellConvex`, `shellBlock`, `hollowedBlock`, `wrappedBlock`.
-* What the kernel's boundary tells the operations: `edgesTold`, `facesShown`.
+* What the kernel's boundary tells the operations: `edgesTold`, `facesShown`, which say it of every solid, and
+  `EdgesToldFor`, `FacesShownFor` of one.
 
 ## What is not covered
 
 Edges that end at a curved face, or aslant at a concave edge; edges that run on smoothly into another; a change along
 several edges, and what it leaves where they meet; an edge between a flat face and a curved one other than a whole rim;
 rounds that roll on past the edge's faces; openings of a shell of any solid but a block. The general goals `filleted`,
-`bevelled`, `grown`, `hollowed` and `wrapped` are in `Proofs/Specs.lean`.
+`bevelled` and `grown`, and `hollowed` and `wrapped` for shells with no opening, are in `Proofs/Specs.lean`.
 
 ## Tags
 
@@ -295,19 +296,25 @@ def wrappedBlock : Prop := ∀ (lo hi : P3) (low high : Fin 3 → Bool) (u : Sol
 noncomputable def across (c : Solid.Corner) (w : Solid.P2) : Space :=
   w.1.val • c.frame.2.1.toSpace + w.2.val • c.frame.2.2.toSpace
 
-/-- The straight edges between two flat faces that the kernel reads from its boundary are edges of the solid, with the
-directions into their faces, their ends and their middles. -/
-def edgesTold : Prop := ∀ (s : Solid) (b : Brep) (pick : P3 → Bool) (first : Surf → Bool) (l : List Solid.Corner)
-  (x y : Solid.Stop), s.Fit → s.Proper → s.Boxed → Brep.make s = .ok b → b.exactness ≠ .approximate →
+/-- What the boundary of the recipe `s` tells of straight edges between two flat faces is right: those that the kernel
+reads from it are edges of the solid, with the directions into their faces, their ends and their middles. A theorem
+that needs this has it as a condition on its own `s`, so it holds for each solid whose boundary is right. -/
+def EdgesToldFor (s : Solid) : Prop := ∀ (b : Brep) (pick : P3 → Bool) (first : Surf → Bool) (l : List Solid.Corner)
+  (x y : Solid.Stop), Brep.make s = .ok b → b.exactness ≠ .approximate →
   Solid.corners' b pick first = .ok l → ∀ c ∈ l, c.axis = none → c.ends = some (x, y) →
   (∀ u ∈ [c.uses.1, c.uses.2], ∃ n d, b.surfs[u.surf]? = some (.plane n d)) →
   StraightEdge s c.frame.1 x.at_.toSpace y.at_.toSpace (across c c.first.into) (across c c.second.into) c.convex
 
-/-- The boundary of a part of flat faces has an edge on the plane of each of its faces. -/
-def facesShown : Prop := ∀ (sides : List (Surf × Bool)) (box : Option Box) (b : Brep),
-  let s := Solid.prim sides box
-  s.Fit → s.Proper → s.Boxed → Flat s → Bornology.IsBounded s.points → (interior s.points).Nonempty →
-  Brep.makeUnbounded s = .ok b → ∀ n c, IsFace s.regular n c →
+/-- The boundary of the recipe `s`, with or without an end, has an edge on the plane of each of its flat faces. -/
+def FacesShownFor (s : Solid) : Prop := ∀ b : Brep, Brep.makeUnbounded s = .ok b → ∀ n c, IsFace s.regular n c →
   ∃ e ∈ b.edges, ∃ u ∈ e.uses, ∃ f, b.surfs[u.surf]? = some f ∧ ∀ x : Space, f.sideAt (coords x) = 0 ↔ inner ℝ n x = c
+
+/-- The kernel's boundary of every recipe tells its straight edges right. -/
+def edgesTold : Prop := ∀ s : Solid, s.Fit → s.Proper → s.Boxed → EdgesToldFor s
+
+/-- The kernel's boundary of every part of flat faces shows all its faces. -/
+def facesShown : Prop := ∀ (sides : List (Surf × Bool)) (box : Option Box),
+  let s := Solid.prim sides box
+  s.Fit → s.Proper → s.Boxed → Flat s → Bornology.IsBounded s.points → (interior s.points).Nonempty → FacesShownFor s
 
 end LeanKernel.Spec

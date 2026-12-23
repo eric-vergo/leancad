@@ -53,8 +53,11 @@ recipe, and so on every Boolean.
 ## Offsets
 
 * `Spec.grown`: the points within `t` of the solid.
-* `Spec.hollowed`: shell; the points of the solid within `t` of its faces but those left open.
-* `Spec.wrapped`: the points outside the solid within `t` of its faces but those left open.
+* `Spec.hollowed`: shell; the points of the solid within `t` of its boundary.
+* `Spec.wrapped`: the points outside the solid within `t` of its boundary.
+
+The last two are about a shell with no face left open. One with open faces is stated for a block only, in
+`Proofs/Features.lean`, and is open for other solids.
 
 ## Features
 
@@ -317,22 +320,30 @@ def placed : Prop := ∀ (s s' : Solid) (o i j k : P3), s.Fit → o.Fit → i.Fi
 
 /-! ### Offsets -/
 
-/-- The points of a solid's boundary that are not on a surface of its recipe that `opening` accepts, and the edges
-where those meet the rest. -/
-def kept (s : Solid) (opening : Surf → Bool) : Set R3 :=
-  closure (frontier s.body \ {x | ∃ f ∈ Solid.surfsOf s, opening f = true ∧ f.sideAt (V3.at_ x) = 0})
+/-- A set less its sheets, lines and points that stand alone: the closure of its interior. -/
+def solidPart (A : Set R3) : Set R3 := closure (interior A)
 
-/-- `s.grown t` is the points within `t` of `s`. -/
+/-- `s.grown t` is the points within `t` of `s`. A recipe can have a sheet of points, as two blocks that only touch have
+in common, and the kernel's boundary has no face there. So this is about what `s` has besides sheets, and the points of
+`s.grown t` can have such a sheet where `s` has it (`Refuted.not_grownPoints`). -/
 def grown : Prop := ∀ (s s' : Solid) (t : Surd), s.Fit → t.Fit → 0 < t.val →
-  s.grown t = .ok s' → s'.body = near t.val s.body
+  s.grown t = .ok s' → solidPart s'.body = near t.val (solidPart s.body)
 
-/-- `s.hollowed t opening` is the points of `s` within `t` of its faces but the open ones. -/
-def hollowed : Prop := ∀ (s s' : Solid) (t : Surd) (opening : Surf → Bool), s.Fit → t.Fit → 0 < t.val →
-  s.hollowed t opening = .ok s' → s'.body = s.body ∩ near t.val (kept s opening)
+/-- `s.hollowed t` with no face left open is the points of `s` within `t` of its boundary.
 
-/-- `s.wrapped t opening` is the points outside `s` within `t` of its faces but the open ones, with its faces. -/
-def wrapped : Prop := ∀ (s s' : Solid) (t : Surd) (opening : Surf → Bool), s.Fit → t.Fit → 0 < t.val →
-  s.wrapped t opening = .ok s' → s'.body = closure (near t.val (kept s opening) \ s.body)
+With a face left open this is stated for a block only (`Spec.hollowedBlock`), and what it is for other solids is open.
+It is not the points within `t` of the other faces (`Refuted.not_hollowedOpen`). -/
+def hollowed : Prop := ∀ (s s' : Solid) (t : Surd), s.Fit → t.Fit → 0 < t.val →
+  s.hollowed t (fun _ => false) = .ok s' →
+  solidPart s'.body = solidPart (s.body ∩ near t.val (frontier (solidPart s.body)))
+
+/-- `s.wrapped t` with no face left open is the points outside `s` within `t` of its boundary.
+
+With a face left open this is stated for a block only (`Spec.wrappedBlock`), and what it is for other solids is open.
+It is not the points within `t` of the other faces (`Refuted.not_wrappedOpen`). -/
+def wrapped : Prop := ∀ (s s' : Solid) (t : Surd), s.Fit → t.Fit → 0 < t.val →
+  s.wrapped t (fun _ => false) = .ok s' →
+  solidPart s'.body = solidPart (near t.val (frontier (solidPart s.body)) \ s.body)
 
 /-! ### Features along a straight edge between two flat faces -/
 
