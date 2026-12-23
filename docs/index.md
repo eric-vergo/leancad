@@ -8,7 +8,8 @@ introduction, an example and an overview of the files.
 
 * To build the kernel, which needs only Lean, run `lake build`.
 * To run every example case, run `.lake/build/bin/kernel`. Pass a word, as in `kernel sphere`, to run only the cases
-  whose names contain it, and `kernel step DIR` to also write each case to `DIR` as STEP.
+  whose names contain it, `kernel bounds` for close bounds on the volumes that are approximate or missing, and
+  `kernel step DIR` to also write each case to `DIR` as STEP.
 * To run the tests, run `lake exe tests DIR [N]`. This runs `N` of the 1000 random pairs (CI uses 100) and writes the
   STEP files to `DIR`.
 * To check the proofs, which need Mathlib, run `lake build` in `proofs/`.
@@ -484,8 +485,9 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
 * `volumeBetween_spec`: the same bounds hold for the whole solid when its recipe provides a bounding box. That box
   contains the solid if the boxes of its parts contain them (`extent_spec`), which is proved for blocks, balls,
   cylinders and tori. The kernel does not test whether a recipe's boxes contain its parts, so for one whose boxes were
-  given by hand the bounds are only as good as the boxes. When `kernel` refuses to measure a solid, it prints these
-  bounds as `volume_between` along with the reason. `volumeBetween` gives no bounds for a recipe with a part that is
+  given by hand the bounds are only as good as the boxes. When `kernel` has no volume of a solid, it prints these
+  bounds as `volume_between` along with the reason. `kernel bounds` prints those of `volumeWithin` as `volume_within` where
+  the volume is approximate or missing. `volumeBetween` gives no bounds for a recipe with a part that is
   refused, or whose surface is not proper or has a number that is not well formed (`Solid.no`), as its report is refused
   for that reason.
 * `heldBy_spec`: a solid that `Solid.heldBy` shows to lie in a box has no point outside that box made a sixteenth larger on each
@@ -604,7 +606,8 @@ as formulas, and which the kernel computes exactly, belong here; the full bench 
 * A solid with an intersection curve as an edge is measured exactly, whether the edge is a full loop or runs between two
   vertices expressible with square roots. If a vertex is only approximate, if the two surfaces are neither a circular
   cylinder with another surface nor a cone with a sphere, or on a torus face, there is no exact volume. A face with an
-  edge round a torus's tube is not measured at all.
+  edge round a torus's tube is not measured at all. Such a solid has no report, but an account with bounds on its volume
+  (section "Solids without an exact measure").
 * Where two edges of one face touch, the face is pinched to a point there and may be two. Which it is follows from how
   the two edges bend. If they bend alike, the number of faces is not told, and the report is approximate.
 * A STEP file has the flat sides of the parallel of an elliptic plate as faces of their own, two more than the report.
@@ -801,6 +804,29 @@ stopped early (`volumeWithinUntil_spec`). The guesses in floating point enter th
 numbers that `told` writes, the one before the ± and the one after it, cover the bounds, which is proved too
 (`Tight.Answer.shown_spec`). That its digits spell these numbers rests on tests (`Tests/Tight.lean`), as does how close together
 the bounds come.
+
+### Solids without an exact measure
+
+`s.report` is refused where a face has no exact measure, as one along a curve round a torus's tube. `s.account ask` gives what is
+known of such a solid too: an `Account` of its boundary and the bounds of `s.volumeWithin ask`, or the reason why there are none.
+
+```lean
+import LeanKernel
+open LeanKernel Solid
+
+#eval do
+  let (a, bounds) ← (ring (vec 0 0 0) (vec 0 0 1) 4 1 ∩ halfSpace (vec 1 0 0) 4).account
+  return (toString (repr a.faces), a.edges, a.vertices, toString a.exactness, (← bounds).told)
+```
+
+* `a.measures` is the volume and the area as in the report, or the reason why there are none.
+* `a.faces` is `none` where the number of faces is not told. That is so for a face that is not measured, on a torus and with several
+  loops. On another surface the parts of such a face are found in floating point, and the mark is then approximate.
+* `a.exactness` is the mark of the counts, and of the measures where they are there. It says nothing of the bounds, which rest on
+  the recipe alone.
+* An exact or rounded volume outside the bounds is refused as `contradicted`. An approximate one is left out.
+
+There is no account where the boundary does not close, where a face is not bounded by its edges, or where a sign is not decided.
 
 ### Smooth lofts
 

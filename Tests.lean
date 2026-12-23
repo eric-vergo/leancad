@@ -2,6 +2,7 @@ import BrepBench
 import BrepBench.angles
 import LeanKernel.Alg
 import LeanKernel.Checked
+import Tests.Account
 import Tests.Names
 import Tests.Loft
 import Tests.LoftKinds
@@ -5409,6 +5410,7 @@ def main (args : List String) : IO UInt32 := do
       else failed := failed + 1; say s!"FAILED {m}, {n}: {why}"
   say s!"{many} pairs: volumes and areas add up for {held}, {refused} refused as known{← took}"
   failed := failed + (← TightTests.run say threads)
+  failed := failed + (← AccountTests.run say)
   failed := failed + (← LoftTests.run say)
   failed := failed + (← LoftKindTests.run say)
   failed := failed + (← LoftBuiltTests.run say)
