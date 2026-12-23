@@ -1247,18 +1247,28 @@ The kernel refuses:
   `contradicted`, where the report is asked for with `checkedReport`. `report` does not compare.
 * A STEP file that, read back, is not one of its solid, as `contradicted`. `Step.file` reads each file it writes and
   compares every edge and face with the solid's, to the accuracy that the file states (`Reread.check`): a curve or a
-  surface from end to end of what is written of it and not at sample points, that each edge runs along its curve once,
-  that a surface which ends somewhere covers its face once (`LeanKernel.Extent`), and that a seam is where the surface
-  is cut open. The lines before the entities, with the units and the accuracy, are compared as text (`Reread.wrapped`).
-  The file's description says to what accuracy it was checked, or "not checked" with what was not decided: so it is
-  for surfaces fitted by splines, rounded plates, the round and the slope along an ellipse, and edges that run to
-  where a surface comes to a point on its axis. It compares which holes belong to one face and which hollows to one
-  body too, and leaves that open for several loops on a torus that reaches its axis or on a surface turned from a
-  conic that does (`Unrolled.of`). The check does a limited amount of work (`Reread.patience`), and what is not
-  decided by then is "not checked". Of the check, one step is proved (`Patch.exists_zero_of_holds`): a Bézier piece
-  that `Patch.holds` accepts has, within the accuracy of each of its points, a zero of the surface's polynomial, where
-  the gradient of that polynomial shows it. The reading of the text, the halving of pieces, the comparison with the
-  edges and the case where a surface comes to a point are tested, not proved.
+  surface from end to end of what is written of it and not at sample points, that each edge runs along its curve once
+  (to and fro within about six times the accuracy along an edge is not seen), that a surface which ends somewhere
+  covers its face once (`LeanKernel.Extent`), and that a seam is where the surface is cut open. The lines before the
+  entities, with the units and the accuracy, are compared as text (`Reread.wrapped`). The file's description says to
+  what accuracy it was checked, or "not checked" with what was not decided: so it is for surfaces fitted by splines,
+  rounded plates, the round and the slope along an ellipse, and edges that run to where a surface comes to a point on
+  its axis. It compares which holes belong to one face and which hollows to one body too, and leaves that open for
+  several loops on a torus that reaches its axis or on a surface turned from a conic that does (`Unrolled.of`). The
+  check does a limited amount of work (`Reread.patience`), and what is not decided by then is "not checked". Of the
+  check, these steps are proved. Where `Patch.lies` accepts Bézier pieces, the surface of the solid is within the
+  accuracy of each of their points, also near an axis where the surface comes to a point (`Patch.lies_on`); for rounded
+  plates, ellipses' rounds and offset ellipsoids this is proved of a zero of the surface's polynomial, and not of the
+  sheet that it is on (`Patch.lies_spec`). Where `Extent.ahead` accepts an edge, its curve is cut into pieces, and each
+  wider than six times the accuracy is at most 8/7 times as long as its chord and does not turn back
+  (`Patch.steady_spec`, `Steady.length_le`). The chords of two such pieces, one after the other, are less than 60°
+  apart, smaller pieces between them stay together, and the way over these and the next larger one leads along that
+  one's chord (`Extent.ahead_spec`). That such a curve, within the accuracy of two surfaces, does not lead back along
+  the edge in which they meet is argued in the comments and not proved. Whether a curve comes near a point
+  (`Patch.comes_spec`, `Patch.comes_not`), and whether two surfaces meet along one strand near a curve
+  (`Patch.crosses_spec`), is proved too. The rest is tested, not proved: the reading of the text, the ends of the
+  edges, that an edge runs once (`Extent.once`), that its pieces lead one way where surfaces meet at a slight angle
+  (`Extent.oneWay`), the extent of the surfaces, and what belongs to one face or body.
 * No bounds on the volume (`volumeBetween`) of a recipe with a part that is refused, or whose surface is not proper or
   has a number that is not well formed (`Solid.no`), and no picture (`picture`) of it, with the same reason; and no
   picture of a recipe without end.
