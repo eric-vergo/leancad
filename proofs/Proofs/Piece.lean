@@ -58,8 +58,9 @@ theorem beside_surf {b : Brep} {e : Edge} {p way : P3} {u : Use} {s : Surf} {n i
 
 theorem put_first {first : Surf → Bool} {P : Use × Surf × P3 × P3 → Prop} {A B : Use × Surf × P3 × P3}
     {r : (Use × Surf × P3 × P3) × (Use × Surf × P3 × P3)}
-    (h : ite ((first B.2.1 && !first A.2.1) = true) (B, A) (A, B) = r) (hA : P A) (hB : P B) :
-    P r.1 ∧ P r.2 ∧ (first r.2.2.1 = true → first r.1.2.1 = true) := by
+    (h : ite ((first (B.2.1.facingOut B.1.out) && !first (A.2.1.facingOut A.1.out)) = true) (B, A) (A, B) = r)
+    (hA : P A) (hB : P B) :
+    P r.1 ∧ P r.2 ∧ (first (r.2.2.1.facingOut r.2.1.out) = true → first (r.1.2.1.facingOut r.1.1.out) = true) := by
   split_ifs at h with k
   · cases h
     simp only [Bool.and_eq_true] at k
@@ -84,12 +85,12 @@ theorem mem_of_mapM {b : Brep} {e : Edge} {p way : P3} : ∀ {l : List Use} {m :
     · exact mem_of_mapM hm x hx
 
 /-- What `corners'` gives for a straight edge: a cross-section about the edge, with the face that `first` picks first,
-and sides that are straight on flat faces. -/
+asked as it faces out of the solid, and sides that are straight on flat faces. -/
 theorem corners'_line {b : Brep} {pick : P3 → Bool} {first : Surf → Bool} {l : List Corner} {c : Corner}
     (h : corners' b pick first = .ok l) (hc : c ∈ l) (ax : c.axis = none) :
     c.at_ = (0, 0) ∧ c.oval = none ∧ ∀ f g, b.surfs[c.uses.1.surf]? = some f → b.surfs[c.uses.2.surf]? = some g →
-      (first g = true → first f = true) ∧ ((∃ n d, f = .plane n d) → c.first.centre = none) ∧
-      ((∃ n d, g = .plane n d) → c.second.centre = none) := by
+      (first (g.facingOut c.uses.2.out) = true → first (f.facingOut c.uses.1.out) = true) ∧
+      ((∃ n d, f = .plane n d) → c.first.centre = none) ∧ ((∃ n d, g = .plane n d) → c.second.centre = none) := by
   unfold corners' at h
   obtain ⟨m, hm, h⟩ := bind_ok h
   have hc : c ∈ m := by
@@ -107,7 +108,7 @@ theorem corners'_line {b : Brep} {pick : P3 → Bool} {first : Surf → Bool} {l
     have two := mem_of_mapM hby
     have hs := two (us, s, n, i) List.mem_cons_self
     have ht := two (ut, t, m', j) (List.mem_cons_of_mem _ List.mem_cons_self)
-    generalize hr : ite ((first t && !first s) = true) _ _ = r at he
+    generalize hr : ite ((first (t.facingOut ut.out) && !first (s.facingOut us.out)) = true) _ _ = r at he
     obtain ⟨⟨us', s', n', i'⟩, ut', t', m'', j'⟩ := r
     have H := put_first (P := fun x => b.surfs[x.1.surf]? = some x.2.1) (A := (us, s, n, i))
       (B := (ut, t, m', j)) hr hs ht
@@ -167,15 +168,17 @@ theorem ok_bind' {α β : Type} (a : α) (f : α → Res β) : ((.ok a : Res α)
 def Corner.own (c : Corner) (b : Brep) : List (Surf × Bool) :=
   [c.uses.1, c.uses.2].filterMap fun u => (b.surfs[u.surf]?).map (·, u.out)
 
-/-- What `Corner.piece` gives for a chamfer of a straight edge between flat faces, where the edge lies on the left of
-the line from `u` to `w`: the triangle of the edge and the two points, swept along the edge. -/
-theorem piece_ok {c : Corner} {g : Solid × Brep} {a b u w : P2} {r : Option Solid} (at0 : c.at_ = (0, 0))
+/-- What `Corner.piece` gives for a change of a straight edge between flat faces, where the edge lies on the left of
+the line from `u` to `w`: the triangle of the edge and the two points, swept along the edge, less the inside of `keep`,
+which is a round's cylinder. -/
+theorem piece_ok {c : Corner} {g : Solid × Brep} {a b u w : P2} {keep : Option Surf} {r : Option Solid} (at0 : c.at_ = (0, 0))
     (ax : c.axis = none) (ov : c.oval = none) (c1 : c.first.centre = none) (c2 : c.second.centre = none)
     (hab : (u, w) = (a, b) ∧ ¬ left a b (0, 0) < 0 ∨ (u, w) = (b, a) ∧ left a b (0, 0) < 0)
     (hD : 0 < left u w (0, 0)) (uw : (u == w) = false) (u0 : (u == (0, 0)) = false) (w0 : (w == (0, 0)) = false)
-    (u0' : ((0, 0) == u) = false) (h : c.piece g a b none = .ok r) :
-    ∃ P, r = some P ∧ c.between ⟨g.1, g.2, c.own g.2⟩ [u, w, (0, 0)] [u, w, (0, 0)]
-      [prim [c.line u w, c.line w (0, 0), c.line (0, 0) u] none] none = .ok P := by
+    (u0' : ((0, 0) == u) = false) (h : c.piece g a b keep = .ok r) :
+    ∃ P, r = some (match (generalizing := false) keep with | none => P | some f => P \ prim [(f, false)] none) ∧
+      c.between ⟨g.1, g.2, c.own g.2⟩ [u, w, (0, 0)] [u, w, (0, 0)]
+      [prim [c.line u w, c.line w (0, 0), c.line (0, 0) u] none] keep = .ok P := by
   have beq0 : (((0, 0) : P2) == (0, 0)) = true := by decide
   have hD0 : left u w (0, 0) ≠ 0 := hD.ne'
   have hDl : ¬ left u w (0, 0) < 0 := not_lt.2 hD.le
