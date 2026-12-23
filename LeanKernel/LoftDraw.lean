@@ -1,5 +1,6 @@
 import LeanKernel.LoftBody
 import LeanKernel.Loft
+import LeanKernel.NetMesh
 import LeanKernel.Draw
 
 /-!
@@ -21,7 +22,7 @@ loft, mesh, triangulation, picture, STEP
 -/
 
 namespace LeanKernel.Loft
-open Net (Pt)
+open Net (Pt Mesh)
 open scoped FloatConst
 
 local notation "B" => Outline.bits
@@ -63,17 +64,6 @@ def across (l : Array (Array Run)) (w : Array (Float × Float)) (i : Nat) (s : F
   return (p, a, b)
 
 /-! ### Triangles -/
-
-/-- Triangles, each three places in the arrays of points and of outward normals. -/
-structure Mesh where
-  points : Array Pt := #[]
-  normals : Array Pt := #[]
-  triangles : Array (Nat × Nat × Nat) := #[]
-  /-- How many of the triangles, from the first on, are of the skin. The others are of the flat ends. -/
-  skin : Nat := 0
-  /-- Lines along the skin, for a picture: the outlines and where matched corners go. -/
-  lines : Array (Array Pt) := #[]
-deriving Inhabited
 
 /-- The triangles of a polygon that does not cross itself, counterclockwise: ear after ear is cut off. -/
 def ears (l : Array (Float × Float)) : Array (Nat × Nat × Nat) := Id.run do
@@ -141,16 +131,15 @@ def mesh (t : Loft) (n : Nat := 24) : Mesh := Id.run do
 
 /-! ### Pictures -/
 
-/-- `t.picture way size` is a picture of the loft along `way`, as a PNG of `size` pixels each way, in the colours of
-`Solid.picture`: the ends blue and the skin gold. With `lines`, it shows the outlines, and the lines along which their
-matched corners go. -/
-def picture (t : Loft) (way : P3) (size : Nat) (lines : Bool := true) : Res ByteArray := do
+/-- `m.picture way size` is a picture of the triangles along `way`, as a PNG of `size` pixels each way, in the colours of
+`Solid.picture`: the flat faces blue and the curved ones gold. With `lines`, it shows the lines of the mesh as well. -/
+def _root_.LeanKernel.Net.Mesh.picture (m : Mesh) (way : P3) (size : Nat) (lines : Bool := true) : Res ByteArray := do
   if (way.cross (vec 0 0 1)).isZero then refuse .unsupported "a picture from straight above"
+  if m.points.isEmpty then refuse .invalid "a picture of nothing"
   let v := P3.float way
   let d := Pt.unit ⟨v.x, v.y, v.z⟩
   let right := Pt.unit (d.cross ⟨0, 0, 1⟩)
   let up := right.cross d
-  let m := t.mesh
   let seen := m.points.map fun p => (⟨p.dot right, p.dot up, p.dot d⟩ : Pt)
   let lo := seen.foldl Net.lower seen[0]!; let hi := seen.foldl Net.upper seen[0]!
   let mid := (lo + hi).smul 0.5; let half := (hi - lo).smul 0.5
@@ -208,21 +197,34 @@ def picture (t : Loft) (way : P3) (size : Nat) (lines : Bool := true) : Res Byte
   let colours := #[(0, 0, 0)] ++ ramp (8, 14, 40) (170, 215, 255) ++ ramp (50, 20, 0) (255, 205, 90)
   return Draw.png size size colours pixels
 
+/-- `t.picture way size` is a picture of the loft along `way` (`Net.Mesh.picture`): the ends blue and the skin gold, with
+the outlines and the lines along which their matched corners go. -/
+def picture (t : Loft) (way : P3) (size : Nat) (lines : Bool := true) : Res ByteArray := t.mesh.picture way size lines
+
 /-! ### As a solid with surfaces of any kind -/
 
-/-- The loft as a solid of `Net`, with a wall for each piece of the outlines, from the lowest outline to the highest. -/
+/-- The loft as a solid of `Net`, with a wall for each piece of the outlines, from the lowest outline to the
+highest or from crease to crease. -/
 def shape (t : Loft) : Net.Shape :=
   let z := t.heights.map Rat.float
   let top := z.back!
-  let layer := fun (h : Float) =>
-    let k := ((List.range t.weights.size).find? fun k => h ≤ z[k + 1]!).getD (t.weights.size - 1)
+  -- The layer that a height is in, from the layer `a` on and before the layer `b`. Past these the last one goes on.
+  let layer := fun (a b : Nat) (h : Float) =>
+    let k := ((List.range' a (b - a)).find? fun k => h ≤ z[k + 1]!).getD (b - 1)
     t.weightsAt k ((h - z[k]!) / (z[k + 1]! - z[k]!))
   let l := t.runs
-  let point := fun (i : Nat) (h s : Float) => let ((x, y), _) := across l (layer h) i s; (⟨x, y, h⟩ : Pt)
+  let point := fun (a b : Nat) (i : Nat) (h s : Float) => let ((x, y), _) := across l (layer a b h) i s; (⟨x, y, h⟩ : Pt)
   let pieces := t.spans[0]!.size
-  let walls := (Array.range pieces).map fun i =>
-    (⟨fun u v => point i (z[0]! + (top - z[0]!) * v) u, .spline⟩ : Net.Skin)
-  Net.walled {} walls z[0]! top fun h x y => Net.within2 (Net.outlined ((Array.range pieces).map fun i => point i h)) x y
+  -- A wall goes on over an outline where its slope does, and a new one begins where the skin has a crease.
+  let far := fun (a b : Array (Float × Float)) => (a.zip b).foldl (fun (m : Float) (a, b) => max m (a.2 - b.2).abs) 0
+  let all := t.weights.size
+  let cuts := (List.range (all - 1)).filter fun k => far (t.weightsAt k 1) (t.weightsAt (k + 1) 0) * (top - z[0]!) > 1e-9
+  let cuts := #[0] ++ (cuts.map (· + 1)).toArray ++ #[all]
+  let wall := fun (a b : Nat) (i : Nat) => (⟨fun u v => point a b i (z[a]! + (z[b]! - z[a]!) * v) u, .spline⟩ : Net.Skin)
+  let whole := Net.walled {} ((Array.range pieces).map (wall 0 all)) z[0]! top fun h x y =>
+    Net.within2 (Net.outlined ((Array.range pieces).map fun i => point 0 all i h)) x y
+  let walls := (Array.range (cuts.size - 1)).flatMap fun k => (Array.range pieces).map (wall cuts[k]! cuts[k + 1]!)
+  { whole with skins := walls ++ whole.skins.extract pieces whole.skins.size }
 
 /-- The loft as a STEP file, its skin written as splines. -/
 def step (t : Loft) (name : String) : Except String String := t.shape.step name

@@ -64,6 +64,8 @@ The kernel is in `LeanKernel/`, the proofs are a separate package in `proofs/`, 
 | `Held.lean` | Whether a recipe is shown to lie in a box. Tested, not yet proved |
 | `LoftOutline.lean`, `LoftBody.lean`, `Patch.lean` | Smooth lofts through outlines of lines and arcs: matching, a skin that is shown not to meet itself, bounds on the volume. Tested, not proved |
 | `LoftDraw.lean` | Triangles, pictures and STEP files of smooth lofts, in floating point |
+| `LoftBuilt.lean`, `LoftShown.lean` | Lofts joined to solids, cut by them and intersected with them: whether a point is inside, and triangles, pictures and STEP files in floating point |
+| `NetMesh.lean` | Triangles of solids bounded by freeform surfaces, in floating point |
 | `TightWords.lean` | What the bounds on a volume rest on, in words |
 | `Brep.lean` | The boundary. Every intersection curve is split where a third surface crosses it, and each piece is classified by the signs of exact jets on either side |
 | `Crossing.lean` | Exact results for closed intersection curves of a circular cylinder and a quadric |

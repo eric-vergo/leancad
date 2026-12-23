@@ -7,7 +7,8 @@ import LeanKernel
 
 Lofts through two and more outlines, each with bounds on its volume and a picture in the folder `DIR`. In the pictures
 the dark lines are the outlines and the lines along which their matched corners go. After some that stand alone come every
-kind of loft through one square, one circle and one hexagon, and the ways to match two squares.
+kind of loft through one square, one circle and one hexagon, the ways to match two squares, and lofts with solids, of which no
+volume is told.
 
 ## Tags
 
@@ -56,6 +57,23 @@ def lofts : List (String × Res Loft) := [
   ("match-starting", Loft.through two (matching := .starting [0, 3])),
   ("match-by-hand", Loft.through two (matching := .byHand [[0, 1/2, 1, 2, 3], [0, 1/4, 1, 2, 3]]))]
 
+/-- An adapter from a square to a circle. -/
+def adapter : Loft.Built := (Loft.through [.square 40 0, .circle 15 60]).built
+/-- A square plate with a hole at each corner. -/
+def plate : Solid :=
+  let bolt := fun (x y : Surd) => Solid.cylinder (vec x y (-20)) (vec x y 20) 4
+  (((Solid.block (vec (-45) (-45) (-6)) (vec 45 45 0) \ bolt 35 35) \ bolt (-35) 35) \ bolt 35 (-35)) \ bolt (-35) (-35)
+
+/-- Lofts joined to solids and cut by them. -/
+def built : List (String × Loft.Built) := [
+  ("built-flange", adapter ∪ Solid.cylinder (vec 0 0 (-5)) (vec 0 0 0) 40),
+  ("built-flat-cut", adapter \ Solid.block (vec (-100) (-100) 40) (vec 100 100 100)),
+  ("built-drill-across", adapter \ Solid.cylinder (vec (-60) 0 30) (vec 60 0 30) 6),
+  ("built-drill-down", adapter \ Solid.cylinder (vec 0 0 (-1)) (vec 0 0 61) 5),
+  ("built-notch", adapter \ Solid.block (vec 10 (-50) 20) (vec 50 50 40)),
+  ("built-duct", (adapter ∪ plate ∪ Solid.cylinder (vec 0 0 60) (vec 0 0 66) 25) \
+    Loft.through [.square 34 (-10), .square 34 0, .circle 12 60, .circle 12 70] (skin := .straight))]
+
 end Examples
 
 def main (args : List String) : IO UInt32 := do
@@ -67,4 +85,10 @@ def main (args : List String) : IO UInt32 := do
     | .ok t =>
       IO.println s!"{name}: {t.told}"
       if let .ok png := t.picture (vec (-2) (-3) (-2)) 480 then IO.FS.writeBinFile (dir / s!"{name}.png") png
+  for (name, b) in Examples.built do
+    match b.mesh with
+    | .error why => IO.println s!"{name}: refused: {why}"
+    | .ok m =>
+      IO.println s!"{name}: {m.triangles.size} triangles"
+      if let .ok png := m.picture (vec (-2) (-3) (-2)) 480 then IO.FS.writeBinFile (dir / s!"{name}.png") png
   return 0

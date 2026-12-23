@@ -788,7 +788,32 @@ refused with the reason. `lake exe lofts DIR` draws them all.
 | `(below := .leaning 20)`, `(above := .leaning 20)` | At 20 degrees from the right angle, so that the solid widens from the outline on. A negative angle narrows it. Each side of the outline leans by the angle |
 | `.square (hold := 5)`, `.leaning 20 (hold := 5)` | The skin keeps this direction for a height of 5, and then begins to bend |
 
-The volume is the integral over the height of the area of the cross-section, which is computed with enclosures. That
+A loft is joined to solids, cut by them and intersected with them by the same signs as solids are with one another, once
+one part is written as a recipe by `built`:
+
+```lean
+import LeanKernel
+open LeanKernel
+
+def adapter := Loft.through [.square 40 0, .circle 15 60]
+def flange := Solid.cylinder (vec 0 0 (-5)) (vec 0 0 0) 40
+def drill := Solid.cylinder (vec (-60) 0 30) (vec 60 0 30) 6
+
+def part := (adapter.built ∪ flange) \ drill
+
+#eval repr (part.place (vec 0 0 30))              -- LeanKernel.Loft.Spot.outside, as this is in the drilled hole
+#eval part.mesh.map (·.triangles.size)            -- its triangles; also `part.picture` and `part.step`
+```
+
+* `part.place p` tells whether `p` is inside or outside, by the exact signs of the solids' surfaces and enclosures of the
+  skin. It says `near` where that is not told: on the boundary, and where two parts are joined.
+* `part.mesh` has triangles that close up without gaps. The faces are found in floating point. Where that fails, or where
+  they do not close up, it is refused. The solids may have planes, balls, circular cylinders and cones, and tori that do not meet
+  their own axis; a part may be a loft again, as for a hollow duct.
+* `part.placed o i j k` moves and turns a recipe.
+* No volume is told for such a recipe.
+
+The volume of a loft by itself is the integral over the height of the area of the cross-section, which is computed with enclosures. That
 these steps are right is tested against numbers integrated outside the kernel, and not proved. The triangles, the picture
 and the STEP file (`Loft.mesh`, `Loft.picture`, `Loft.step`) are in floating point.
 
