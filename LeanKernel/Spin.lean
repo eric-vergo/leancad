@@ -132,17 +132,23 @@ def spinSides (sides : List (P3 × Surd)) (c a : P3) : Res Solid := do
     if onAxis t then slab l h else slab l h \ piece p q s l h
   return unions outer ∩ unions inner
 
+/-- `spunSide a u` is where the surface `u` goes when it turns about an axis in the direction `a`: a plane square to the
+axis stays in place. What another surface sweeps has no name. -/
+def spunSide (a : P3) (u : Surf) : List Surf := match u with
+  | .plane n _ => if n.parallel a then [u] else []
+  | _ => []
+
 /-- `spin s c a` is the region swept by `s`, a union of convex polyhedra, in a full revolution about the line through
 `c` in the direction `a`. A part that is not shown to have an end (`Solid.bounded`) is refused as `unclosed`, about
 its planes. -/
 def spin : Solid → P3 → P3 → Res Solid
   | .union s t, c, a => do return (← spin s c a) ∪ (← spin t c a)
-  | .note n s, c, a => do return .note n (← spin s c a)
+  | .note n s, c, a => do return .note (n.moved (spunSide a)) (← spin s c a)
   | s, c, a => do
     let some sides := flatSides s | refuse .unsupported "a solid turned whole that is not of convex parts of flat sides"
     -- Its corners give what it sweeps only where it has an end.
     unless s.bounded do refuse .unclosed "a solid turned whole that goes on without end" (s.surfsOf.map .surf)
-    return (← spinSides sides c a).markedAs s
+    return (← spinSides sides c a).markedAs s (spunSide a)
 
 /-!
 ### Partial revolutions
@@ -235,11 +241,11 @@ def turn (s : Solid) (c a : P3) (start stop : Surd × Surd) : Res Solid := do
     return unions parts
   let rec go : Solid → Res Solid
     | .union s t => do return (← go s) ∪ (← go t)
-    | .note n s => do return .note n (← go s)
+    | .note n s => do return .note (n.moved (spunSide a)) (← go s)
     | s => do
       let some sides := flatSides s | refuse .unsupported "a solid turned that is not of convex parts of flat sides"
       unless s.bounded do refuse .unclosed "a solid turned that goes on without end" (s.surfsOf.map .surf)
-      return (← one sides).markedAs s
+      return (← one sides).markedAs s (spunSide a)
   go s
 
 /-- `turnBy s c a start stop` is `turn s c a` from the angle `start` to the angle `stop`, no more exact than either

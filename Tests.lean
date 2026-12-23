@@ -2,6 +2,7 @@ import BrepBench
 import BrepBench.angles
 import LeanKernel.Alg
 import LeanKernel.Checked
+import Tests.Names
 
 /-!
 # Tests
@@ -3638,20 +3639,24 @@ def tagChecks : List (String × Bool) :=
    ("a block tagged once keeps its name on every face, edited with its top moved or with no change",
      [raise, fun t => pure (some t)].all fun change =>
        ((cube.edited change).toOption.bind faceNames).any fun l => l.length == 6 && l.all (·.2.2 == ["cube"])),
-   ("a plate edited keeps on every face the names that all its faces carry",
+   ("a plate edited keeps on every face the plate's name, and the name of each of its parts",
      (((holed 7 1).tagged "part").edited lift).toOption.any fun s =>
-       (faceNames s).any fun l => l.length == 8 && l.all (·.2.2 == ["part"])),
-   ("and the stacked halves, whose faces carry no name in common, keep none",
+       (faceNames s).any fun l => l.length == 8 && l.all (·.2.2.contains "part") &&
+         ["plate", "left", "right"].map (fun t => (l.filter (·.2.2.contains t)).length) == [6, 1, 1] &&
+         l.all (·.2.2.length == 2)),
+   ("and each face of the stacked halves its own: the sides that they share both",
      ((stacked.edited fun t => pure (some t)).toOption.bind faceNames).any fun l =>
-       l.length == 6 && l.all (·.2.2.isEmpty)),
+       l.length == 6 && (l.map (·.2.2)).mergeSort (toString · ≤ toString ·) ==
+         [["high"], ["low", "high"], ["low", "high"], ["low", "high"], ["low", "high"], ["low"]]),
    ("a grown block's faces, edges and corners carry its name",
      ((cube.grown (ratio 1 4)).toOption.bind faceNames).any fun l => l.length == 26 && l.all (·.2.2 == ["cube"])),
    ("a block turned whole from two parts that carry one tag keeps it",
      ((spin ((b 1 0 0 3 2 2).tagged "t" ∩ (halfSpace (at_ 1 1 0) 4).tagged "t") (at_ 0 0 0) (at_ 0 0 1)).toOption.bind
        faceNames).any fun l => !l.isEmpty && l.all (·.2.2 == ["t"])),
-   ("and a tag of only one of them reaches none of its faces",
+   ("and a tag of only one of them reaches only its two ends, which stay in place",
      ((spin ((b 1 0 0 3 2 2).tagged "t" ∩ halfSpace (at_ 1 1 0) 4) (at_ 0 0 0) (at_ 0 0 1)).toOption.bind
-       faceNames).any fun l => !l.isEmpty && l.all (·.2.2.isEmpty)),
+       faceNames).any fun l => (l.filter (·.1 == "plane")).map (·.2.2) == [["t"], ["t"]] &&
+         l.any (·.1 != "plane") && l.all fun (k, _, t) => k == "plane" || t.isEmpty),
    ("two faces that meet in two edges name them first and second",
      (Brep.make half).toOption.any fun bh =>
        let kind := fun (f : FaceTags) => ((bh.surfs[f.surf]?).map Surf.kind).getD ""
@@ -5239,6 +5244,7 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED {name}"
   say s!"{ops.length} operations on tagged parts, {tagChecks.length} checks of tags{← took}"
+  failed := failed + (← NameTests.run say)
   -- Each case is printed as it finishes, with how long it took, so that slow ones stand out. We use as many workers as
   -- `LEAN_NUM_THREADS` gives, or as the machine has threads, with each case alone on one so that the time is its own.
   let cases := BrepBench.all
