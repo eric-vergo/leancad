@@ -77,7 +77,7 @@ def built : List (String × Loft.Built) := [
   ("hollow-two-holes", hollow [.square 60 0, .square 40 60] [
     [(Outline.circle 8 0).moved 13 0, (Outline.circle 5 60).moved 9 0], [(Outline.square 14 0).moved (-13) 0, (Outline.circle 5 60).moved (-9) 0]]),
   ("hollow-vase-cut", hollow [.circle 20 0, .circle 30 25, .circle 12 60, .circle 18 80] [[.circle 18 3, .circle 28 25, .circle 10 60, .circle 16 80]] \
-    Solid.block (vec (-100) (-100) (-1)) (vec 100 0 81))]
+    Solid.block (vec (-100) 0 (-1)) (vec 100 100 81))]
 
 end Examples
 
