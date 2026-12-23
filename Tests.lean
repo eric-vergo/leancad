@@ -2852,10 +2852,10 @@ def kindChecks : List (String × Bool) :=
        some (.invalid, [-1])),
    ("a spheroid's parallel cut through its middle is not supported, and the refusal is about two of its surfaces",
      (refusal parallel).any fun r => r.kind == .unsupported && r.surfs.length == 2 && ofRecipe parallel r),
-   ("planes that end past the box they are given are refused as unclosed, in words that say so",
-     (refusal (.ok (prim [(.plane (vec 1 0 0) 1, false), (.plane (vec (-1) 0 0) 1, false), (.plane (vec 0 1 0) 1, false),
+   ("six planes that end past the box they are given bound the whole cube",
+     (report (prim [(.plane (vec 1 0 0) 1, false), (.plane (vec (-1) 0 0) 1, false), (.plane (vec 0 1 0) 1, false),
        (.plane (vec 0 (-1) 0) 1, false), (.plane (vec 0 0 1) 1, false), (.plane (vec 0 0 (-1)) 1, false)]
-       (some ⟨(0, 0, 0), (1, 1, 1)⟩)))).any fun r => r.kind == .unclosed && (r.why.splitOn "past the box").length == 2),
+       (some ⟨(0, 0, 0), (1, 1, 1)⟩))).toOption.any fun r => r.exactness == .exact && (r.volume - Val.ofSurd (Surd.ofRat 8)).isZero),
    ("two copies of one plane touch too closely to be told apart, and the refusal is about both and the point",
      (refusalOf (Brep.usesAt [flat, flat] (.or (.lit 0 false) (.lit 1 false)) [0, 1] (vec 0 0 0) (vec 1 0 0))).map
        (fun r => (r.kind, r.operands)) == some (.tooClose, [.surf flat, .surf flat, .point (vec 0 0 0)])),
