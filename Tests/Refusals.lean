@@ -1,4 +1,7 @@
-import LeanKernel
+import LeanKernel.Edit
+import LeanKernel.Ops
+import LeanKernel.Round
+import LeanKernel.Step
 
 /-!
 # Tests of what a refusal says
