@@ -46,7 +46,7 @@ def areas (t : Res Loft) : Bool := match t with
 
 /-- Whether the adapter's volume is written as it is known. -/
 def inWords (t : Res Loft) : Bool := match t with
-  | .ok t => t.told.startsWith "volume 67744.758528" && t.told.endsWith ", guaranteed"
+  | .ok t => t.told.startsWith "volume 67744.758528" && t.told.endsWith s!" ({Tight.standing})"
   | .error _ => false
 
 def checks : List (String × (Unit → Bool)) := [

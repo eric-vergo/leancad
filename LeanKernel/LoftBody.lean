@@ -1,5 +1,5 @@
 import LeanKernel.LoftOutline
-import LeanKernel.Tight
+import LeanKernel.TightWords
 import Std.Data.HashMap
 
 /-!
@@ -464,9 +464,8 @@ def place (t : Loft) (x y : Surd) (z : Rat) : Spot := Id.run do
     if l[i]!.2 then turns := turns + (if ends[(i + 1) % n]! then 1 else 0) - (if ends[i]! then 1 else 0)
   return if turns == 0 then .outside else .inside
 
-/-- `t.told` says the volume of `t` in words. It is guaranteed: what is written holds all that the enclosures leave
-open. -/
-def told (t : Loft) : String := s!"volume {t.bounds.told}, guaranteed"
+/-- `t.told` says the volume of `t` in words, and what its bounds rest on (`Tight.standing`). -/
+def told (t : Loft) : String := t.bounds.line
 
 end Loft
 end LeanKernel
