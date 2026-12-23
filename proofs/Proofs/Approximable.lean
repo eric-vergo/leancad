@@ -33,6 +33,8 @@ Each is a `Prop`, proved by the theorem of the same name with `_holds`.
   `LeanKernel.Spec.approximableLevel`: sets with a recipe, convex sets, level sets.
 * `LeanKernel.Spec.ballSandwiches`, `LeanKernel.Spec.cylinderSandwiches`,
   `LeanKernel.Spec.frustumSandwiches`: balls, cylinders and truncated cones of any real radius.
+* `LeanKernel.Spec.ballGap`, `LeanKernel.Spec.frustumGap`: such recipes with rational numbers exist
+  for every gap.
 * `LeanKernel.Spec.convexSandwiches`: a convex set between the hull of points of it and finitely
   many half-spaces that contain it.
 * `LeanKernel.Spec.convexPolytopes`: such points and half-spaces exist for every gap.
@@ -109,6 +111,24 @@ def frustumSandwiches : Prop := ∀ (p q : P3) (ρ σ : ℝ) (r s r' s' : Surd),
       (Solid.frustum p q r s).Sandwiches (.frustum p q r' s')
         (solidFrustum p.toSpace q.toSpace ρ σ)
 
+/-- For a ball of any real radius above zero about any point and each `ε > 0` there are a rational
+centre and two rational radii whose balls have it between them, with a gap of volume below `ε`. -/
+def ballGap : Prop := ∀ (c : Space) (ρ : ℝ), 0 < ρ → ∀ ε : ℝ, 0 < ε → ∃ x y z r s : ℚ,
+  let o := vec (.ofRat x) (.ofRat y) (.ofRat z)
+  (Solid.ball o (.ofRat r)).Sandwiches (.ball o (.ofRat s)) (closedBall c ρ) ∧
+    MeasureTheory.volume ((Solid.ball o (.ofRat s)).regular \ (Solid.ball o (.ofRat r)).regular) <
+      ENNReal.ofReal ε
+
+/-- For a truncated cone of any two real radii, not both zero, between two points of the kernel and
+each `ε > 0` there are rational radii whose truncated cones have it between them, with a gap of
+volume below `ε`. With equal radii the set is a cylinder (`Spec.solidFrustum_self`). -/
+def frustumGap : Prop := ∀ (p q : P3) (ρ σ : ℝ), p.Fit → q.Fit → p.toSpace ≠ q.toSpace →
+  0 ≤ ρ → 0 ≤ σ → 0 < ρ + σ → ∀ ε : ℝ, 0 < ε → ∃ r s r' s' : ℚ,
+    let lo := Solid.frustum p q (.ofRat r) (.ofRat s)
+    let hi := Solid.frustum p q (.ofRat r') (.ofRat s')
+    lo.Sandwiches hi (solidFrustum p.toSpace q.toSpace ρ σ) ∧
+      MeasureTheory.volume (hi.regular \ lo.regular) < ENNReal.ofReal ε
+
 /-- A closed convex set with interior points lies between the hull of finitely many of its points,
 not all in one plane, and the part of a block that holds it in finitely many half-spaces that
 contain it. A set with no interior points lies in one plane, so the condition on the points asks for
@@ -130,6 +150,10 @@ def convexPolytopes : Prop := ∀ A : Set Space, Convex ℝ A → IsCompact A �
 end Spec
 
 /-! ### Sets with a recipe, and level sets -/
+
+theorem toSpace_vec_ofRat (x y z : ℚ) :
+    (vec (.ofRat x) (.ofRat y) (.ofRat z)).toSpace = WithLp.toLp 2 ![(x : ℝ), y, z] := by
+  simp only [V3.toSpace, vec, Surd.val_ofRat]
 
 /-- A bounded set with a recipe is approximable by it, with no gap. -/
 @[instance_reducible]
@@ -385,6 +409,167 @@ theorem cylinderSandwiches_holds : cylinderSandwiches :=
 
 end Spec
 
+/-! ### Rational radii with a gap as small as asked -/
+
+/-- Let outer sets shrink and inner sets grow, and let what lies in every outer set and in no inner
+one have no volume. Then some outer set exceeds its inner one by a volume below any `ε > 0`. -/
+theorem exists_volume_sdiff_lt {O I : ℕ → Set Space} (hO : Antitone O) (hI : Monotone I)
+    (cO : ∀ k, IsClosed (O k)) (cI : ∀ k, IsClosed (I k)) (b : Bornology.IsBounded (O 0))
+    (z : volume (⋂ k, O k \ I k) = 0) {ε : ℝ} (hε : 0 < ε) :
+    ∃ k, volume (O k \ I k) < ENNReal.ofReal ε := by
+  have lim := tendsto_measure_iInter_atTop (μ := volume) (s := fun k => O k \ I k)
+    (fun k => ((cO k).measurableSet.diff (cI k).measurableSet).nullMeasurableSet)
+    (fun _ _ l => sdiff_subset_sdiff (hO l) (hI l))
+    ⟨0, ((measure_mono sdiff_subset).trans_lt b.measure_lt_top).ne⟩
+  rw [z] at lim
+  exact (lim.eventually_lt_const (ENNReal.ofReal_pos.2 hε)).exists
+
+theorem Spec.ballGap_holds : Spec.ballGap := by
+  intro c ρ ρ0 ε hε
+  let u : ℕ → ℝ := fun k => 1 / ((k : ℝ) + 1)
+  have ua : Antitone u := fun _ _ l => Nat.one_div_le_one_div l
+  have u0 : ∀ k, 0 < u k := fun _ => Nat.one_div_pos_of_nat
+  obtain ⟨k, hk⟩ := exists_volume_sdiff_lt (O := fun k => closedBall c (ρ + u k))
+    (I := fun k => closedBall c (ρ - u k)) (fun _ _ l => closedBall_subset_closedBall (by
+      linarith [ua l])) (fun _ _ l => closedBall_subset_closedBall (by linarith [ua l]))
+    (fun _ => isClosed_closedBall) (fun _ => isClosed_closedBall) isBounded_closedBall (by
+      refine measure_mono_null (fun x hx => ?_) (Measure.addHaar_sphere_of_ne_zero _ c ρ0.ne')
+      have h : ∀ k, dist x c ≤ ρ + u k ∧ ρ - u k < dist x c := fun k =>
+        ⟨(mem_iInter.1 hx k).1, not_le.1 (mem_iInter.1 hx k).2⟩
+      have t : Filter.Tendsto u Filter.atTop (nhds 0) := tendsto_one_div_add_atTop_nhds_zero_nat
+      refine le_antisymm (ge_of_tendsto' (by simpa using t.const_add ρ) fun k => (h k).1)
+        (le_of_tendsto' (by simpa using t.const_sub ρ) fun k => (h k).2.le)) hε
+  obtain ⟨δ, hδ⟩ : ∃ δ, δ = min (u k) ρ / 6 := ⟨_, rfl⟩
+  have δ0 : 0 < δ := hδ ▸ div_pos (lt_min (u0 k) ρ0) (by norm_num)
+  have δu : 6 * δ ≤ u k := by linarith [min_le_left (u k) ρ]
+  have δρ : 6 * δ ≤ ρ := by linarith [min_le_right (u k) ρ]
+  have ex : ∀ i, ∃ q : ℚ, |c i - q| ≤ δ / 3 := fun i => by
+    obtain ⟨q, h1, h2⟩ := exists_rat_btwn (show c i - δ / 3 < c i + δ / 3 by linarith)
+    exact ⟨q, abs_le.2 ⟨by linarith, by linarith⟩⟩
+  choose q hq using ex
+  obtain ⟨r, r1, r2⟩ := exists_rat_btwn (show ρ - 2 * δ < ρ - δ by linarith)
+  obtain ⟨s, s1, s2⟩ := exists_rat_btwn (show ρ + δ < ρ + 2 * δ by linarith)
+  have f := Surd.fit_ofRat
+  have d : dist c (vec (.ofRat (q 0)) (.ofRat (q 1)) (.ofRat (q 2))).toSpace ≤ δ := by
+    rw [toSpace_vec_ofRat, EuclideanSpace.dist_eq]
+    refine Real.sqrt_le_iff.2 ⟨δ0.le, ?_⟩
+    simp only [Fin.sum_univ_three, Real.dist_eq, Matrix.cons_val_zero, Matrix.cons_val_one,
+      Matrix.cons_val]
+    have p : ∀ i, |c i - q i| ^ 2 ≤ (δ / 3) ^ 2 := fun i => pow_le_pow_left₀ (abs_nonneg _) (hq i) 2
+    nlinarith [p 0, p 1, p 2]
+  have fo : (vec (.ofRat (q 0)) (.ofRat (q 1)) (.ofRat (q 2))).Fit := ⟨f _, f _, f _⟩
+  refine ⟨q 0, q 1, q 2, r, s, Spec.ballSandwiches_holds c ρ δ _ _ _ fo (f r) (f s) ?_ d ?_ ?_,
+    (measure_mono ?_).trans_lt hk⟩
+  · rw [Surd.val_ofRat]
+    linarith
+  · rw [Surd.val_ofRat]
+    linarith
+  · rw [Surd.val_ofRat]
+    linarith
+  · rw [(Spec.ballRepresents_holds _ _ fo (f r) (by rw [Surd.val_ofRat]; linarith)).regular_eq,
+      (Spec.ballRepresents_holds _ _ fo (f s) (by rw [Surd.val_ofRat]; linarith)).regular_eq,
+      Surd.val_ofRat, Surd.val_ofRat]
+    exact sdiff_subset_sdiff (closedBall_subset_closedBall' (by rw [dist_comm]; linarith))
+      (closedBall_subset_closedBall' (by linarith))
+
+/-- The points whose distance from the axis is the radius at their height have no volume. -/
+theorem volume_side_eq_zero {p q : Space} (h : p ≠ q) (ρ σ : ℝ) :
+    volume {x | inner ℝ (x - p) (q - p) ∈ Icc 0 (‖q - p‖ ^ 2) ∧ infDist x line[ℝ, p, q] =
+      AffineMap.lineMap ρ σ (inner ℝ (x - p) (q - p) / ‖q - p‖ ^ 2)} = 0 := by
+  have cv : Convex ℝ (solidFrustum p q ρ σ) := by
+    rw [Spec.solidFrustum_eq_taper h]
+    exact convex_taper _ _ _ _
+  have line : volume (line[ℝ, p, q] : Set Space) = 0 := by
+    refine Measure.addHaar_affineSubspace _ _ fun e => ?_
+    have c : Module.finrank ℝ (vectorSpan ℝ ({p, q} : Set Space)) = 3 := by
+      rw [← direction_affineSpan, e, AffineSubspace.direction_top, finrank_top]
+      simp
+    have l := finrank_vectorSpan_insert_le_set ℝ {q} p
+    rw [vectorSpan_singleton, finrank_bot] at l
+    omega
+  refine measure_mono_null (fun x ⟨hx, e⟩ => ?_)
+    (measure_union_null (cv.addHaar_frontier volume) line)
+  have n : ‖q - p‖ ^ 2 ≠ 0 := pow_ne_zero 2 (norm_ne_zero_iff.2 (sub_ne_zero.2 h.symm))
+  obtain ⟨t, ht⟩ : ∃ t, t = inner ℝ (x - p) (q - p) / ‖q - p‖ ^ 2 := ⟨_, rfl⟩
+  obtain ⟨F, hF⟩ : ∃ F, F = p + t • (q - p) := ⟨_, rfl⟩
+  have Fl : F ∈ line[ℝ, p, q] := by
+    rw [hF, add_comm]
+    exact AffineMap.lineMap_mem_affineSpan_pair t p q
+  by_cases xF : x = F
+  · exact .inr (xF ▸ Fl)
+  refine .inl ⟨subset_closure ⟨hx, e.le⟩, fun i => ?_⟩
+  have o : inner ℝ (x - F) (q - p) = 0 := by
+    rw [hF, ← sub_sub, inner_sub_left, real_inner_smul_left, real_inner_self_eq_norm_sq, ht,
+      div_mul_cancel₀ _ n, sub_self]
+  -- Further from the axis at the same height the points are outside.
+  have c : Filter.Tendsto (fun a : ℝ => x + a • (x - F)) (nhdsWithin 0 (Ioi 0)) (nhds x) := by
+    have : ContinuousAt (fun a : ℝ => x + a • (x - F)) 0 := by fun_prop
+    simpa using this.tendsto.mono_left nhdsWithin_le_nhds
+  obtain ⟨a, ha, a0⟩ := ((c.eventually (mem_interior_iff_mem_nhds.1 i)).and
+    self_mem_nhdsWithin).exists
+  have a0 : 0 < a := a0
+  have same : inner ℝ (x + a • (x - F) - p) (q - p) = inner ℝ (x - p) (q - p) := by
+    rw [add_sub_right_comm, inner_add_left, real_inner_smul_left, o, mul_zero, add_zero]
+  have k := ha.2
+  rw [same, ← e, Spec.infDist_line h, Spec.infDist_line h, same, ← ht, ← hF, dist_eq_norm,
+    dist_eq_norm, show x + a • (x - F) - F = (1 + a) • (x - F) by module, norm_smul,
+    Real.norm_of_nonneg (by linarith)] at k
+  nlinarith [norm_pos_iff.2 (sub_ne_zero.2 xF)]
+
+theorem Spec.frustumGap_holds : Spec.frustumGap := by
+  intro p q ρ σ hp hq n ρ0 σ0 ρσ ε hε
+  let u : ℕ → ℝ := fun k => 1 / ((k : ℝ) + 1)
+  have ua : Antitone u := fun _ _ l => Nat.one_div_le_one_div l
+  have u0 : ∀ k, 0 < u k := fun _ => Nat.one_div_pos_of_nat
+  have cl : ∀ r s, IsClosed (solidFrustum p.toSpace q.toSpace r s) := fun r s => by
+    rw [Spec.solidFrustum_eq_taper n]
+    exact isClosed_taper n r s
+  obtain ⟨k, hk⟩ := exists_volume_sdiff_lt
+    (O := fun k => solidFrustum p.toSpace q.toSpace (ρ + u k) (σ + u k))
+    (I := fun k => solidFrustum p.toSpace q.toSpace (ρ - u k) (σ - u k))
+    (fun _ _ l => Spec.solidFrustum_mono _ _ (by linarith [ua l]) (by linarith [ua l]))
+    (fun _ _ l => Spec.solidFrustum_mono _ _ (by linarith [ua l]) (by linarith [ua l]))
+    (fun _ => cl _ _) (fun _ => cl _ _) (Spec.isBounded_solidFrustum n _ _) (by
+      refine measure_mono_null (fun x hx => ?_) (volume_side_eq_zero n ρ σ)
+      have t : Filter.Tendsto u Filter.atTop (nhds 0) := tendsto_one_div_add_atTop_nhds_zero_nat
+      have g := (mem_iInter.1 hx 0).1.1
+      have sh : ∀ (v a : ℝ), AffineMap.lineMap (ρ + v) (σ + v) a =
+          AffineMap.lineMap ρ σ a + v := fun v a => by
+        simp only [AffineMap.lineMap_apply_module, smul_eq_mul]
+        ring
+      have h1 := fun k => (mem_iInter.1 hx k).1.2
+      have h2 := fun k => not_le.1 fun l => (mem_iInter.1 hx k).2 ⟨g, l⟩
+      simp only [sub_eq_add_neg ρ, sub_eq_add_neg σ, sh] at h1 h2
+      refine ⟨g, le_antisymm (ge_of_tendsto' (by simpa using t.const_add _) h1)
+        (le_of_tendsto' (by simpa using t.neg.const_add _) fun k => (h2 k).le)⟩) hε
+  -- A rational radius a little below, or zero where the radius is.
+  have below : ∀ {a : ℝ}, 0 ≤ a → ∃ r : ℚ, (0 : ℝ) ≤ r ∧ (r : ℝ) ≤ a ∧ a - u k ≤ r ∧
+      (0 < a → (0 : ℝ) < r) := fun {a} a0 => by
+    rcases a0.eq_or_lt with rfl | a0
+    · exact ⟨0, by simp, by simp, by simpa using (u0 k).le, fun h => absurd h (lt_irrefl _)⟩
+    · obtain ⟨r, h1, h2⟩ := exists_rat_btwn (max_lt a0 (sub_lt_self a (u0 k)))
+      have h0 := (le_max_left _ _).trans_lt h1
+      exact ⟨r, h0.le, h2.le, ((le_max_right _ _).trans_lt h1).le, fun _ => h0⟩
+  obtain ⟨r, r0, r1, r2, r3⟩ := below ρ0
+  obtain ⟨s, s0, s1, s2, s3⟩ := below σ0
+  obtain ⟨r', a1, a2⟩ := exists_rat_btwn (lt_add_of_pos_right ρ (u0 k))
+  obtain ⟨s', b1, b2⟩ := exists_rat_btwn (lt_add_of_pos_right σ (u0 k))
+  have rs : (0 : ℝ) < r + s := by
+    rcases ρ0.eq_or_lt with h | h
+    · linarith [s3 (by linarith)]
+    · linarith [r3 h]
+  have f := Surd.fit_ofRat
+  have v := Surd.val_ofRat
+  refine ⟨r, s, r', s', Spec.frustumSandwiches_holds p q ρ σ _ _ _ _ hp hq (f r) (f s) (f r') (f s')
+    n (by rwa [v]) (by rwa [v]) (by rwa [v, v]) (by rwa [v]) (by rwa [v]) (by rw [v]; exact a1.le)
+    (by rw [v]; exact b1.le), (measure_mono ?_).trans_lt hk⟩
+  rw [(Spec.frustumRepresents_holds p q _ _ hp hq (f r) (f s) n (by rwa [v]) (by rwa [v])
+      (by rwa [v, v])).regular_eq,
+    (Spec.frustumRepresents_holds p q _ _ hp hq (f r') (f s') n (by rw [v]; linarith)
+      (by rw [v]; linarith) (by rw [v, v]; linarith)).regular_eq, v, v, v, v]
+  exact sdiff_subset_sdiff (Spec.solidFrustum_mono _ _ a2.le b2.le)
+    (Spec.solidFrustum_mono _ _ r2 s2)
+
 /-! ### Polytopes -/
 
 /-- The points of a half-space of the kernel. -/
@@ -597,10 +782,6 @@ theorem Box.mem_corners {b : Box} {p : P3} : p ∈ b.corners ↔ ∃ x ∈ [b.lo
     ∃ y ∈ [b.lo.2.1, b.hi.2.1], ∃ z ∈ [b.lo.2.2, b.hi.2.2],
       p = vec (.ofRat x) (.ofRat y) (.ofRat z) := by
   simp [corners, or_assoc]
-
-theorem toSpace_vec_ofRat (x y z : ℚ) :
-    (vec (.ofRat x) (.ofRat y) (.ofRat z)).toSpace = WithLp.toLp 2 ![(x : ℝ), y, z] := by
-  simp only [V3.toSpace, vec, Surd.val_ofRat]
 
 /-- The corners of a box are points of it. -/
 theorem Box.toSpace_mem_points {b : Box} (h : b.Right) {p : P3} (hp : p ∈ b.corners) :
