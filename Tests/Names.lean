@@ -1,3 +1,4 @@
+import LeanKernel.Ops
 import LeanKernel.Round
 import LeanKernel.Slide
 
@@ -147,6 +148,25 @@ def checks : List (String × Bool) :=
    ("a block shrunk has the names of its faces",
      let s := named.shrunk (q 1 2)
      on s (.plane z (q 3 2)) == some [["top"]] && on s (.plane x (q 1 2)) == some [["left"]]),
+   ("a block with its faces moved out, its edges sharp: each name is on the face it has become",
+     let s := named.sharply 1 none_
+     on s (.plane z 3) == some [["top"]] && on s (.plane z (-1)) == some [["bottom"]] && on s (.plane x 5) == some [["right"]] &&
+       on s (.plane x (-1)) == some [["left"]] && on s (.plane y 4) == some [["back"]] && on s (.plane y (-1)) == some [["front"]]),
+   ("a face that comes to lie where another was takes its own name there, not the other's",
+     let s := ((block (vec 0 0 0) (vec 10 10 4) \ block (vec 3 3 3) (vec 5 5 5)).taggedOn (facing z 4) "top").taggedOn
+       (fun s => ((Surf.plane z 3).same s).isSome) "floor"
+     on (s.sharply (-1) none_) (.plane z 3) == some [["top"]] && on (s.sharply (-1) none_) (.plane z 2) == some [["floor"]]),
+   ("a shell with sharp edges: the faces outside keep their names, and those inside have none",
+     let s := named.shell (q 1 4) (facing z 2)
+     kept s && besides s named == some (List.replicate 5 ("plane", []))),
+   ("a tag of the whole part is on both sides of its shell",
+     besides ((block (vec 0 0 0) (vec 4 3 2)).tagged "part" |>.shell (q 1 4) (facing z 2)) named ==
+       some (List.replicate 5 ("plane", ["part"]))),
+   ("a block with every edge cut back: its faces keep their names, the twelve new ones have the edit's",
+     let s := named.naming "edges" (·.chamferAll (q 1 4) false)
+     kept s && besides s named == some (List.replicate 12 ("plane", ["edges"]))),
+   ("names change nothing else in what is moved, shelled or cut back at every edge",
+     quiet named (·.sharply 1 none_) && quiet named (·.shell (q 1 4) (facing z 2)) && quiet named (·.chamferAll (q 1 4) false)),
    ("a rod grown has the names of its wall and its ends",
      let s := ((cylinder (vec 0 0 0) (vec 0 0 4) 1).taggedOn (· matches .cyl ..) "wall").taggedOn (facing z 4) "end"
      on (s.grown 1) (.cyl (vec 0 0 0) z 4) == some [["wall"]] && on (s.grown 1) (.plane z 5) == some [["end"]] &&

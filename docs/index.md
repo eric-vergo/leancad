@@ -182,7 +182,7 @@ def part := plate.tagged "plate" \ bore.tagged "bore"
   along a traced curve they come in the order of its parameters, which are found in floating point.
 * `s.taggedOn pick t` names single surfaces: `(block o p).taggedOn (facing (vec 0 0 1) 2) "top"`.
 * A tag stays with its own face through an operation. A chamfer, a round, a shell or a wrap leaves the faces of its input
-  their tags. `edited`, `drafted`, `grown`, `shrunk` and a placement move faces, and each takes its tags along. `slid` moves the flat faces that look ahead, and `spin` and `turn`
+  their tags. `edited`, `drafted`, `grown`, `shrunk`, `sharply` and a placement move faces, and each takes its tags along. `slid` moves the flat faces that look ahead, and `spin` and `turn`
   leave those square to the axis in place; the other faces of what is swept have no tag but those of the whole part.
 * `s.naming t f` is `f s` with the tag `t` on the faces that the operation `f` makes, and on no other. Without it, a new
   face carries only the tags that all the faces it was made between have: a chamfer's or a round's those of both faces of
