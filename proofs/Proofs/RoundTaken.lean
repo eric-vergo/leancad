@@ -90,7 +90,8 @@ theorem edges_ne_nil {b : Brep} {pick : P3 → Bool} {first : Surf → Bool} {c 
 what `Corner.piece` gives. -/
 theorem filletedOnce_ok {s t : Solid} {b : Brep} {pick : P3 → Bool} {r : Surd} {c : Corner} {x y : Stop} {o u w : P2}
     (one : corners' b pick (fun _ => false) = .ok [c]) (ax : c.axis = none) (c1 : c.first.centre = none)
-    (c2 : c.second.centre = none) (he : c.ends = some (x, y)) (ne : (x.at_ == y.at_) = false) (ne' : (y.at_ == x.at_) = false)
+    (c2 : c.second.centre = none) (he : c.ends = some (x, y)) (ne : (x.at_ == y.at_) = false)
+    (ne' : (y.at_ == x.at_) = false)
     (roll : c.rolled s b r = .ok (o, u, w, [], [], false, false)) (h : s.filletedOnce b pick r = .ok t) :
     ∃ f v, c.disc o r = .ok f ∧ c.piece (s, b) u w (some f) = .ok v ∧ t.points = (c.put s v).points := by
   unfold filletedOnce at h
@@ -243,8 +244,8 @@ theorem mem_disc {c : Corner} {o : P2} {r : Surd} {f : Surf} (ax : c.axis = none
     rw [real_inner_self_eq_norm_sq, i1]; norm_num
   have n1 : inner ℝ c.frame.2.2.toSpace c.frame.2.2.toSpace = (1 : ℝ) := by
     rw [real_inner_self_eq_norm_sq, n1]; norm_num
-  rw [Surf.points, mem_ofPred_eq, sideAt_cyl_nonpos, poly_cyl fx, Surd.val_mul hr.real hr.real, sub_nonpos, ← pow_two r.val,
-    real_add, real_add, real_smul ho.1 fi, real_smul ho.2 fn, real_cross fi fn]
+  rw [Surf.points, mem_ofPred_eq, sideAt_cyl_nonpos, poly_cyl fx, Surd.val_mul hr.real hr.real, sub_nonpos,
+    ← pow_two r.val, real_add, real_add, real_smul ho.1 fi, real_smul ho.2 fn, real_cross fi fn]
   rw [inner_toSpace, coords_toSpace] at i1 n1 i0
   rw [inner_toSpace, inner_toSpace]
   change (_ : ℝ) ≤ _ ↔ _
