@@ -29,8 +29,9 @@ the point `(x, y)` in the plane of the height `h` to `h + z + a x + b y`, for th
 (`Loft.lifts`). A loft is made only where that grows with `h` for all points in the bounds of the skin (`Loft.rising`), so the map takes
 no two points to one. The volume is then the integral of the rate at which it grows.
 
-For a straight skin through untilted outlines it is proved that these steps are right (`Spec.loftBetween_holds` and
-`Loft.section_simple_of_through` in `proofs/`). For smooth skins and tilted outlines it is not.
+For untilted outlines, with a straight skin or a smooth one that is free at both ends, it is proved that these steps are right
+(`Spec.loftBetween_holds`, `Spec.smoothBetween_holds` and `Loft.Made.section_simple` in `proofs/`). For tilted outlines and given
+directions at the ends it is not.
 
 ## Main definitions
 
@@ -514,14 +515,32 @@ def orderly (l : Array Outline) (skin : Skin) (below above : End) : Res Unit := 
     refuse .invalid "a loft whose direction is given at an end that is a point; only `.free` can be there"
   if l.any fun s => isPoint s && s.tilt.isSome then refuse .invalid "a loft that ends in a point that is tilted"
 
-/-- `weigh`, where the heights for which an end is held leave room between the outlines. -/
+/-- Whether the weights `w` of the layers between the heights `z` are those of the natural cubic spline: the weight of each outline
+is one at its own height and zero at those of the others, its first and second derivatives with the height do not jump at an outline
+in between, and its second derivative is zero at both ends. No others have these properties. -/
+def isNatural (z : Array Rat) (w : Array (Array Cubic)) : Bool :=
+  let room := fun (k : Nat) => z[k + 1]! - z[k]!
+  let one := fun (i k : Nat) => if i = k then (1 : Rat) else 0
+  w.size + 1 == z.size && (List.range w.size).all fun k => w[k]!.size == z.size && (List.range z.size).all fun i =>
+    let c := w[k]![i]!
+    c[0]! == one i k && c[0]! + c[1]! + c[2]! + c[3]! == one i (k + 1) && (k != 0 || c[2]! == 0) &&
+      if k + 1 == w.size then c[2]! + 3 * c[3]! == 0 else
+        let d := w[k + 1]![i]!
+        (c[1]! + 2 * c[2]! + 3 * c[3]!) * room (k + 1) == d[1]! * room k &&
+          (c[2]! + 3 * c[3]!) * room (k + 1) ^ 2 == d[2]! * room k ^ 2
+
+/-- `weigh`, where the heights for which an end is held leave room between the outlines. The weights of a smooth skin that is
+free at both ends are checked by `isNatural`. -/
 def layered (z : Array Rat) (n : Nat) (skin : Skin) (low high : Option Held) : Res (Array Rat × Array (Array Cubic)) := do
   let room := fun (i : Nat) => z[i + 1]! - z[i]!
   let last := z.size - 1
   let (a, b) := ((low.map (·.hold)).getD 0, (high.map (·.hold)).getD 0)
   if a ≥ room 0 || b ≥ room (last - 1) || last == 1 && a + b ≥ room 0 then
     refuse .invalid "a loft whose skin holds its direction at an end up to the next outline, or beyond it"
-  return weigh z n skin low high
+  let r := weigh z n skin low high
+  if skin == .smooth && low.isNone && high.isNone then
+    unless isNatural z r.2 do refuse .undecided "a smooth skin that is not shown to be one"
+  return r
 
 /-- Whether all outlines have as many pieces, and are gone round counterclockwise. The volume is that of the solid only then. It is
 enough to know the way round for one of them, as no cross-section between meets itself. -/
