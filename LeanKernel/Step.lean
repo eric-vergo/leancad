@@ -1,5 +1,6 @@
 import LeanKernel.Ops
 import LeanKernel.Fit
+import LeanKernel.Reread
 import Std.Data.HashMap
 
 /-!
@@ -14,6 +15,7 @@ In this file we write a solid as a STEP file (AP214), with exact surfaces and cu
 * `Step.surface`: a surface as a STEP entity.
 * `Step.partsOf`: the loops of a face, grouped by the connected regions of the face.
 * `Step.body`, `Step.file`: a B-rep as STEP bodies, and a complete file.
+* `Step.checked`: a complete file, and what its check against the solids leaves open.
 * `Solid.step`, `Solid.steps`: solids as a STEP file.
 
 ## Tags
@@ -30,6 +32,8 @@ structure State where
   /-- The points, directions, vectors and axis placements written so far, keyed by their text, so that none is written
   twice. -/
   known : Std.HashMap String Nat := {}
+  /-- What the edges and faces written so far stand for. -/
+  book : Reread.Ledger := {}
 
 /-- The writer, which holds the file so far or the reason there is none. -/
 abbrev W := StateT State Res
@@ -40,12 +44,12 @@ def first : Nat := 10
 def put (text : String) : W Nat := fun s =>
   -- We destructure the state so that the line is added to it in place, not to a copy.
   match s with
-  | ⟨lines, points, known⟩ =>
+  | ⟨lines, points, known, book⟩ =>
     if ["CART", "DIRE", "VECT", "AXIS"].contains (text.take 4).toString then
       match known[text]? with
-      | some n => .ok (n, ⟨lines, points, known⟩)
-      | none => let n := first + lines.size; .ok (n, ⟨lines.push text, points, known.insert text n⟩)
-    else let n := lines.size; .ok (first + n, ⟨lines.push text, points, known⟩)
+      | some n => .ok (n, ⟨lines, points, known, book⟩)
+      | none => let n := first + lines.size; .ok (n, ⟨lines.push text, points, known.insert text n, book⟩)
+    else let n := lines.size; .ok (first + n, ⟨lines.push text, points, known, book⟩)
 
 /-- The digits of a number, to 17 places. The result is `none` if its enclosure does not determine them. -/
 def digits (x : Iv) : Option String :=
@@ -521,12 +525,12 @@ def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
     return (← put ("SURFACE_OF_LINEAR_EXTRUSION(''," ++ ref g ++ "," ++ ref d ++ ")"), false)
   | .horn c u w m => do
     -- It is made of lines from its apex to an ellipse, which uses the nine control points of a circle. This is the ellipse it is
-    -- given by, or one as far beyond it as the face's edges go, or on the other side of the apex if the face is there.
+    -- given by, or one a little further out than the face's edges go, or on the other side of the apex if the face is there.
     let n := P3.float (u.cross w)
     let ks := passed.map fun p => ((⟨p.x, p.y, p.z⟩ : F3) - P3.float c).dot n / (P3.float m).dot n
     let far := ks.foldl (fun x y => if y.abs > x.abs then y else x) 0
     if ks.any fun k => k * far < -Tol.side * far * far then refuse .unsupported "a face on both sides of an oblique cone's apex" [.surf (.horn c u w m)]
-    let k := if 0 ≤ far && far ≤ 1 then 1 else Surd.ofRat (floatRat (far * 1.0625))
+    let k := if 0 ≤ far && far * 1.0625 ≤ 1 then 1 else Surd.ofRat (floatRat (far * 1.0625))
     let (u, w, m) := (u.smul k, w.smul k, m.smul k)
     let h := root 2 * Surd.ofRat (1 / 2)
     let round : List (Surd × Surd × Surd) := [(1, 0, 1), (1, 1, h), (0, 1, 1), (-1, 1, h), (-1, 0, 1), (-1, -1, h), (0, -1, 1), (1, -1, h), (1, 0, 1)]
@@ -1553,6 +1557,10 @@ def body (b : Brep) : W (List Nat) := do
       | none => 0
     edge e.curve e.ends e.tips (which (2 * i), which (2 * i + 1))
   let number := fun (c : Coedge) => (c.number b).bind (edges[·]?)
+  let stands := (edges.zip b.edges).map fun (n, e) =>
+    (n, e, e.uses.filterMap fun u => (b.surfs[u.surf]?).map fun s => (s, u.out, u.fwd))
+  modify fun s => { s with book.edges := stands ++ s.book.edges }
+  let stand := fun (n : Nat) (s : Option (Surf × Bool)) => modify fun (st : State) => { st with book.faces := (n, s) :: st.book.faces }
   let mut made : List Made := []
   for (f, group) in grouped do
     for ⟨part, source, own?⟩ in group do
@@ -1570,6 +1578,7 @@ def body (b : Brep) : W (List Nat) := do
         let third := Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of m.centre).dot m.vector + m.about)
         for (n, own) in ← plateFaces c u w s f.out sides written do
           let box := Solid.Surf.huskBox c u w false s
+          stand n none
           made := ⟨n, own, if own.length > 1 then some third else some 0, some box, source⟩ :: made
         continue
       let mut own : List Nat := []
@@ -1608,6 +1617,7 @@ def body (b : Brep) : W (List Nat) := do
       else if let some written ← rounded? part then pure written
       else surface some_ ((f.loops.flatten.flatMap (Coedge.trail · |>.dropLast)).toArray.map fun p => ⟨p.x, p.y, p.z⟩) f.surf
       let n ← put ("ADVANCED_FACE(''," ++ refs bounds ++ "," ++ ref s ++ "," ++ tf (f.out != inward) ++ ")")
+      stand n (some (f.surf, f.out))
       let third := (source.measure.toOption).map fun m =>
         Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of m.centre).dot m.vector + m.about)
       let round := fun (o : P3) (r2 : Surd) => do
@@ -1624,6 +1634,7 @@ def body (b : Brep) : W (List Nat) := do
           | some (p, q) => some ((Box.point p).join (Box.point q))
           | none => e.edge.curve.box?)
       made := ⟨n, own, third, box, source⟩ :: made
+  modify fun s => { s with book.solids := made.map (·.entity) :: s.book.solids }
   let groups := shells made.length (made.map fun m => (m.entity, m.edges))
   let found ← groups.mapM fun g => do
     let own := made.filter fun m => g.contains m.entity
@@ -1651,8 +1662,27 @@ def body (b : Brep) : W (List Nat) := do
       let l ← voids.mapM fun v => put ("ORIENTED_CLOSED_SHELL('',*," ++ ref v ++ ",.T.)")
       put ("BREP_WITH_VOIDS(''," ++ ref o.entity ++ "," ++ refs l ++ ")")
 
-/-- `wrap name body` wraps what `body` writes in a complete STEP file. -/
-def wrap (name : String) (body : W (List Nat)) : Res String := do
+/-- A name as the text between two quotes, in which a quote or a backslash stands twice. A character that is no printing one of ASCII
+is left out, as it would need another encoding. -/
+def quoted (name : String) : String :=
+  String.ofList (name.toList.flatMap fun c => if c = '\'' || c = '\\' then [c, c] else if ' ' ≤ c && c ≤ '~' then [c] else [])
+
+/-- What stands before a file's own entities, for a file with the description `about`, accurate to the length `within`. -/
+private def head (name about within : String) : String :=
+  "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('" ++ about ++ "'),'2;1');\nFILE_NAME('" ++ name ++
+    "','',(''),(''),'leancad','leancad','');\n" ++
+    "FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));\nENDSEC;\nDATA;\n" ++
+    "#1=APPLICATION_CONTEXT('core data for automotive mechanical design processes');\n" ++
+    "#2=APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,#1);\n" ++
+    "#3=PRODUCT_CONTEXT('',#1,'mechanical');\n#4=PRODUCT_DEFINITION_CONTEXT('part definition',#1,'design');\n" ++
+    "#5=(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.));\n" ++
+    "#6=(NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.));\n" ++
+    "#7=(NAMED_UNIT(*) SI_UNIT($,.STERADIAN.) SOLID_ANGLE_UNIT());\n" ++
+    "#8=UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(" ++ within ++ "),#5,'distance_accuracy_value','confusion accuracy');\n" ++
+    "#9=(GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#8)) GLOBAL_UNIT_ASSIGNED_CONTEXT((#5,#6,#7)) REPRESENTATION_CONTEXT('','3D'));\n"
+
+/-- The entities of a file with the name `name` that has the solids `body`, and what its edges and faces stand for. -/
+private def entities (name : String) (body : W (List Nat)) : Res (String × Reread.Ledger) := do
   let all : W Unit := do
     let solids ← body
     let axes ← frame (vec 0 0 0) (vec 0 0 1) (vec 1 0 0)
@@ -1664,25 +1694,36 @@ def wrap (name : String) (body : W (List Nat)) : Res String := do
     let shape ← put ("PRODUCT_DEFINITION_SHAPE('',''," ++ ref defined ++ ")")
     let _ ← put ("SHAPE_DEFINITION_REPRESENTATION(" ++ ref shape ++ "," ++ ref rep ++ ")")
   let (_, s) ← all.run {}
-  let head := "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((''),'2;1');\nFILE_NAME('" ++ name ++
-    "','',(''),(''),'leancad','leancad','');\n" ++
-    "FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));\nENDSEC;\nDATA;\n" ++
-    "#1=APPLICATION_CONTEXT('core data for automotive mechanical design processes');\n" ++
-    "#2=APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,#1);\n" ++
-    "#3=PRODUCT_CONTEXT('',#1,'mechanical');\n#4=PRODUCT_DEFINITION_CONTEXT('part definition',#1,'design');\n" ++
-    "#5=(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.));\n" ++
-    "#6=(NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.));\n" ++
-    "#7=(NAMED_UNIT(*) SI_UNIT($,.STERADIAN.) SOLID_ANGLE_UNIT());\n" ++
-    "#8=UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-7),#5,'distance_accuracy_value','confusion accuracy');\n" ++
-    "#9=(GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#8)) GLOBAL_UNIT_ASSIGNED_CONTEXT((#5,#6,#7)) REPRESENTATION_CONTEXT('','3D'));\n"
-  let data := s.lines.toList.zipIdx.map fun (l, i) => ref (first + i) ++ "=" ++ l ++ ";\n"
-  return head ++ String.join data ++ "ENDSEC;\nEND-ISO-10303-21;\n"
+  return (String.join (s.lines.toList.zipIdx.map fun (l, i) => ref (first + i) ++ "=" ++ l ++ ";\n"), s.book)
 
-/-- Bodies in one file, where no two share an edge or a vertex. -/
-def file (name : String) (l : List Brep) : Res String := do
+/-- `checked name body` is what `body` writes, as a complete STEP file, and what its check against the solids gave
+(`Reread.check`). The text is read back for it, and refused if it is not one of these solids. What the check does not show is
+in the file's description, after "not checked". A body that says of none of its faces what they stand for is not checked.
+`alter` changes the entities before they are read, and `alterHead` the lines before them, which is for tests of the check. -/
+def checked (name : String) (body : W (List Nat)) (alter alterHead : String → String := id) : Res (String × Reread.Verdict) := do
+  let name := quoted name
+  let (data, book) ← entities name body
+  let data := alter data
+  let v ← if book.faces.isEmpty then pure { places := Reread.accuracy 0, left := ["surfaces fitted by splines"] } else Reread.check first data book
+  let within := "1.E" ++ toString (-v.places)
+  let about := if v.left.isEmpty then s!"checked against its solid within {within}" else "not checked: " ++ String.intercalate ", " v.left
+  let text := alterHead (head name about within) ++ data ++ "ENDSEC;\nEND-ISO-10303-21;\n"
+  unless Reread.wrapped text data name about v.places do
+    refuse .contradicted "the file written is not read back: a line before its first entity"
+  return (text, v)
+
+/-- `wrap name body` wraps what `body` writes in a complete STEP file. -/
+def wrap (name : String) (body : W (List Nat)) : Res String := do return (← checked name body).1
+
+/-- Bodies in one file, where no two share an edge or a vertex, and what the check of the file gave. `alter` and `alterHead` are
+as for `checked`. -/
+def fileChecked (name : String) (l : List Brep) (alter alterHead : String → String := id) : Res (String × Reread.Verdict) := Res.during "step" do
   if l.any (!·.closed) then refuse .unclosed "an edge without a face on each side, so the boundary does not close"
   if l.all fun b => b.edges.isEmpty && b.whole.isEmpty then refuse .invalid "nothing is left of it: the solid has no volume, so there is no body to write"
-  wrap name do return (← l.mapM fun b => do modify ({ · with points := [] }); body b).flatten
+  checked name (alter := alter) (alterHead := alterHead) do return (← l.mapM fun b => do modify ({ · with points := [] }); body b).flatten
+
+/-- Bodies in one file, where no two share an edge or a vertex. -/
+def file (name : String) (l : List Brep) : Res String := do return (← fileChecked name l).1
 
 end LeanKernel.Step
 

@@ -86,3 +86,7 @@ The kernel is in `LeanKernel/`, the proofs are a separate package in `proofs/`, 
 ## License
 
 leancad is available under the MIT or Apache-2.0 license, at your option.
+
+The proofs in `proofs/` use [Mathlib](https://github.com/leanprover-community/mathlib4) and
+[LeanCert](https://github.com/alerad/leancert), by Alejandro Radisic and the LeanCert contributors, both under the Apache-2.0
+license. Lake downloads them; no part of either is in this repository, and the kernel uses neither.
