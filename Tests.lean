@@ -3,6 +3,7 @@ import BrepBench.angles
 import LeanKernel.Alg
 import LeanKernel.Checked
 import Tests.Account
+import Tests.Kernel
 import Tests.Names
 import Tests.Loft
 import Tests.LoftKinds
@@ -750,9 +751,6 @@ def patchChecks : List (String × Bool) :=
     return t.exactness == Exactness.exact && (t.volume - v).isZero && t.faces.lookup "quadric" == some (Int.ofNat counts.length) &&
       t.area.isSome && (groups.flatten.map List.length).mergeSort == counts).getD false
   let equal := fun (s : Solid) (a : Option Val) => (area s).any fun b => a.any fun v => (b - v).isZero
-  let unsupported := fun (s : Solid) => match s.step "cut" with
-    | .ok _ => false
-    | .error r => r.kind == .unsupported
   let written := fun (s : Solid) => (s.step "cut").toOption.isSome
   let stepped := caps ∪ (q 2 3).sector 0 1
   let notch := q 0 3 \ (q 0 2).sector (-1) 0
@@ -792,7 +790,8 @@ def patchChecks : List (String × Bool) :=
    ("two shallow caps", check (q (-h) h) (n (31 / 1500)) [1, 1]),
    ("a cap scaled down", ((q 0 2).scaled (ratio 1 10)).toOption.any fun s => check s (n (1 / 750)) [1]),
    ("a divided rim", check stepped (n 4) [1, 1] && written stepped),
-   ("a cap cut aslant is refused", unsupported (caps ∩ halfSpace (vec 1 0 0) 1)),
+   ("two caps cut aslant are two bodies", ((caps ∩ halfSpace (vec 1 0 0) 1).step "cut").toOption.any fun t =>
+     (t.splitOn "=MANIFOLD_SOLID_BREP(").length = 3),
    ("full bands with separate sectors", [mixed, farther ∪ pair].all fun s =>
      check s (n (112 / 3)) [1, 1, 2, 2] && equal s (sum pair farther)),
    ("the axis reversed", (mixed.placed (vec 0 0 0) (vec 1 0 0) (vec 0 (-1) 0) (vec 0 0 (-1))).toOption.any fun s =>
@@ -4272,7 +4271,6 @@ def filesRefused : List String :=
   let all := fileCuts.map (·.1)
   let named := fun (solid : String) (l : List String) => l.map (s!"kind-{solid}-{·}")
   let allBut := fun (solid : String) (l : List String) => named solid (all.filter (!l.contains ·))
-  named "spheroid" ["opposite-quarters"] ++ named "ellipsoid" ["opposite-quarters"] ++
   allBut "double-cone" ["whole", "cap", "quarter-cap", "slab", "quarter-slab"] ++ allBut "wall" ["whole", "cap", "slab"] ++
   allBut "husk" ["whole"] ++ allBut "plate" ["whole"] ++ allBut "bevelled-drum" ["whole", "cap", "slab"] ++
   allBut "rounded-drum" ["whole", "cap", "slab"] ++ allBut "turned-ellipse" ["cap"] ++
@@ -4301,6 +4299,22 @@ def fileHoles : List (String × Res Solid) :=
    ("holes-trough-round", .ok (trough \ Solid.cylinder (vec 0 (-5) (ratio 3 2)) (vec 0 5 (ratio 3 2)) (ratio 1 2))),
    ("holes-trough-two", .ok (trough \ two)), ("holes-groove", .ok groove), ("holes-groove-mirrored", mirror groove)]
 
+/-- Separate pieces of one ring in one file, whose volumes the kernel does not know, as bodies and as hollows. -/
+def torusPieces : List (String × Bool) :=
+  let ring := ring (vec 0 0 0) (vec 0 0 1) 3 1
+  let piece := fun (x : Surd) => ring ∩ Solid.cylinder (vec x 0 (-5)) (vec x 0 5) (ratio 1 2)
+  let (two, big) := (piece 3 ∪ piece (-3), b (-9) (-9) (-9) 9 9 9)
+  -- How many bodies without and with hollows its file has, and how many hollows, where the file is checked.
+  let bodies := fun (s : Solid) => match (Brep.make s).bind fun b => Step.fileChecked "pieces" [b] with
+    | .ok (t, v) => if v.left.isEmpty then
+        ["=MANIFOLD_SOLID_BREP(", "=BREP_WITH_VOIDS(", "=ORIENTED_CLOSED_SHELL("].map fun w => (t.splitOn w).length - 1 else []
+    | .error _ => []
+  [("two pieces of a ring are two bodies", bodies two = [2, 0, 0]),
+   ("a block with a hollow that is a piece of a ring", bodies (big \ piece 3) = [0, 1, 1]),
+   ("a block with two such hollows", bodies (big \ two) = [0, 1, 2]),
+   ("the two pieces in the hollow of a box", bodies ((big \ b (-8) (-8) (-8) 8 8 8) ∪ two) = [2, 1, 1]),
+   ("a small block with such a hollow, beside another block", bodies ((b 1 (-2) (-2) 5 2 2 \ piece 3) ∪ b 9 0 0 13 4 4) = [1, 1, 1])]
+
 /-- Faces of a torus in several parts. Where one part has a hole, or they are bands round the tube, the file is refused, since a
 reader would not tell the parts apart. -/
 def torusPartChecks : List (String × Bool) :=
@@ -4319,7 +4333,7 @@ def torusPartChecks : List (String × Bool) :=
    ("a ring in common with a bar", written (ring ∩ bar (-5) (ratio 1 2))),
    ("each end of that bar is a face of its own", ((ring ∩ bar (-5) (ratio 1 2)).step "torus").toOption.any fun t =>
      (t.splitOn "=ADVANCED_FACE(").length = 4),
-   ("a patch of a ring with a hole in it", written (ring ∩ drill 0))]
+   ("a patch of a ring with a hole in it", written (ring ∩ drill 0))] ++ torusPieces
 
 /-- The volume of a recipe by counting, for one that the kernel does not measure and that is within 9 of the origin along each axis:
 how many of 13859 points spread evenly over a box around it lie in it. The second number is how far that may be off, for which we take

@@ -21,7 +21,8 @@ between two outlines the cross-section is bounded by the curve that joins equal 
 ## Main statements
 
 * `LeanKernel.Loft.body_prism`: between two equal outlines the solid is what the outline encloses, at all heights between.
-* `LeanKernel.Spec.loftVolume`, `LeanKernel.Spec.loftFits`, `LeanKernel.Spec.loftBetween`: goals, for the outlines of a kind.
+* `LeanKernel.Spec.loftVolume`, `LeanKernel.Spec.loftFits`, `LeanKernel.Spec.loftBetween`: what is to be proved. `Proofs.LoftVolume`
+and `Proofs.LoftTraced` prove it.
 
 ## Tags
 
@@ -98,9 +99,6 @@ theorem body_prism {t : Loft} {c : ℕ → ℕ → Piece} (two : t.heights.size 
     · simp only [zero_add]; field_simp; ring
     · simp only [zero_add, same, still]; exact hx
 
-/-- An outline all of whose legs are straight. A point is one. -/
-def Outline.Polygonal (s : Outline) : Prop := ∀ g ∈ s.legs, ∃ p, g = .to p
-
 /-- The pieces `c` trace the outlines `l`: for each outline their points are the points of its legs, with the straight one back to
 its start. -/
 def Traces (n : ℕ) (c : ℕ → ℕ → Piece) (l : List Outline) : Prop := ∀ i < l.length, ∀ s ∈ l[i]?,
@@ -114,21 +112,19 @@ end Loft
 
 namespace Spec
 
-/-- What is given to the statements below: outlines `l` that are not tilted, are of the kind `ok`, and have fit numbers, and
-the loft `t` with a straight skin that the kernel makes of them. -/
-structure Straight (ok : Loft.Outline → Prop) (l : List Loft.Outline) (matching : Loft.Matching) (t : Loft) : Prop where
+/-- What is given to the statements below: outlines `l` that are not tilted and have fit numbers, and the loft `t` with a straight skin that the kernel makes of them. -/
+structure Straight (l : List Loft.Outline) (matching : Loft.Matching) (t : Loft) : Prop where
   flat : ∀ s ∈ l, s.tilt = none
-  kind : ∀ s ∈ l, ok s
   fit : ∀ s ∈ l, s.start.1.Fit ∧ s.start.2.Fit ∧ ∀ g ∈ s.legs, legFit g
   made : Loft.through l (skin := .straight) (matching := matching) = .ok t
 
 /-- The volume of a loft with a straight skin is finite and lies between the kernel's two numbers, for all closed outlines
-that its enclosures hold. This is a goal for all outlines, `fun _ => True`; it is not proved for them. -/
-def loftVolume (ok : Loft.Outline → Prop) : Prop := ∀ l matching t, Straight ok l matching t → ∀ c, t.Fits c → t.Within (t.body c)
+that its enclosures hold. -/
+def loftVolume : Prop := ∀ l matching t, Straight l matching t → ∀ c, t.Fits c → t.Within (t.body c)
 
 /-- The enclosures of a loft hold the outlines that were given: there are closed curves in them, at the outlines' heights,
-whose points are those of the outlines. This is a goal for all outlines, `fun _ => True`; it is not proved for them. -/
-def loftFits (ok : Loft.Outline → Prop) : Prop := ∀ l matching t, Straight ok l matching t →
+whose points are those of the outlines. -/
+def loftFits : Prop := ∀ l matching t, Straight l matching t →
   t.heights.toList = l.map (·.height) ∧ ∃ c, t.Fits c ∧ Loft.Traces t.around c l
 
 /-- Both together: for the outlines as they are given there are closed curves that trace them, and the volume of the solid between
@@ -136,10 +132,10 @@ these lies between the two numbers. Which points of two outlines belong together
 that was asked for, and is not part of the statement: it says that `c` traces the outlines, not at which places it is cut. It is
 seen in `Loft.spans`, and in the picture of the loft, whose straight lines from outline to outline join points that belong
 together. -/
-def loftBetween (ok : Loft.Outline → Prop) : Prop := ∀ l matching t, Straight ok l matching t →
+def loftBetween : Prop := ∀ l matching t, Straight l matching t →
   t.heights.toList = l.map (·.height) ∧ ∃ c, t.Fits c ∧ Loft.Traces t.around c l ∧ t.Within (t.body c)
 
-theorem loftBetween_of {ok : Loft.Outline → Prop} (v : loftVolume ok) (f : loftFits ok) : loftBetween ok := fun l m t h =>
+theorem loftBetween_of (v : loftVolume) (f : loftFits) : loftBetween := fun l m t h =>
   let ⟨z, c, h1, h2⟩ := f l m t h
   ⟨z, c, h1, h2, v l m t h c h1⟩
 

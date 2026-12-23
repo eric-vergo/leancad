@@ -241,24 +241,50 @@ theorem real_join {a b r : Surd} (ha : a.Real) (hb : b.Real) (hr : r.Real) (h : 
   · exact ha
   · exact ⟨ha, hb, hr, h⟩
 
+/-- The step of `addIn` at two numbers `a + b√r` and `c + d√s`. -/
+theorem addIn_ext (a b r c d s : Surd) : addIn (ext a b r) (ext c d s) =
+    if r = s then join (addIn a c) (addIn b d) r
+    else if before r s then ext (addIn (ext a b r) c) d s
+    else ext (addIn a (ext c d s)) b r := rfl
+
+/-- What holds along the recursion of `addIn` holds of all pairs of numbers. -/
+theorem addIn_induct {P : Surd → Surd → Prop} (case1 : ∀ x y, P (flat x) (flat y))
+    (case2 : ∀ x c d s, P (flat x) c → P (flat x) (ext c d s))
+    (case3 : ∀ a b r y, P a (flat y) → P (ext a b r) (flat y))
+    (case4 : ∀ a b r c d, P a c → P b d → P (ext a b r) (ext c d r))
+    (case5 : ∀ a b r c d s, ¬ r = s → before r s = true → P (ext a b r) c → P (ext a b r) (ext c d s))
+    (case6 : ∀ a b r c d s, ¬ r = s → ¬ before r s = true → P a (ext c d s) → P (ext a b r) (ext c d s)) (x y : Surd) : P x y := by
+  induction x generalizing y with
+  | flat x => induction y with
+    | flat y => exact case1 x y
+    | ext c d s ihc _ _ => exact case2 x c d s ihc
+  | ext a b r iha ihb _ => induction y with
+    | flat y => exact case3 a b r y (iha _)
+    | ext c d s ihc _ _ =>
+      by_cases h : r = s
+      · subst h; exact case4 a b r c d (iha c) (ihb d)
+      · by_cases k : before r s = true
+        · exact case5 a b r c d s h k ihc
+        · exact case6 a b r c d s h k (iha _)
+
 theorem addIn_spec (x y : Surd) : (addIn x y).val = x.val + y.val ∧ (x.Real → y.Real → (addIn x y).Real) := by
-  induction x, y using addIn.induct with
-  | case1 x y => rw [addIn]; exact ⟨Flat.val_add x y, fun _ _ => trivial⟩
+  induction x, y using addIn_induct with
+  | case1 x y => exact ⟨Flat.val_add x y, fun _ _ => trivial⟩
   | case2 x c d s ih =>
-    rw [addIn]; refine ⟨?_, fun hx hy => ⟨ih.2 hx hy.1, hy.2⟩⟩
+    rw [show addIn (flat x) (ext c d s) = ext (addIn (flat x) c) d s from rfl]; refine ⟨?_, fun hx hy => ⟨ih.2 hx hy.1, hy.2⟩⟩
     simp only [val] at ih ⊢; rw [ih.1]; ring
   | case3 a b r y ih =>
-    rw [addIn]; refine ⟨?_, fun hx hy => ⟨ih.2 hx.1 hy, hx.2⟩⟩
+    rw [show addIn (ext a b r) (flat y) = ext (addIn a (flat y)) b r from rfl]; refine ⟨?_, fun hx hy => ⟨ih.2 hx.1 hy, hx.2⟩⟩
     simp only [val] at ih ⊢; rw [ih.1]; ring
   | case4 a b r c d ih1 ih2 =>
-    rw [addIn, ite_eq_left rfl]
+    rw [addIn_ext, ite_eq_left rfl]
     refine ⟨?_, fun hx hy => real_join (ih1.2 hx.1 hy.1) (ih2.2 hx.2.1 hy.2.1) hx.2.2.1 hx.2.2.2⟩
     rw [val_join, ih1.1, ih2.1]; simp only [val]; ring
   | case5 a b r c d s h1 h2 ih =>
-    rw [addIn, ite_eq_right h1, ite_eq_left h2]; refine ⟨?_, fun hx hy => ⟨ih.2 hx hy.1, hy.2⟩⟩
+    rw [addIn_ext, ite_eq_right h1, ite_eq_left h2]; refine ⟨?_, fun hx hy => ⟨ih.2 hx hy.1, hy.2⟩⟩
     simp only [val] at ih ⊢; rw [ih.1]; ring
   | case6 a b r c d s h1 h2 ih =>
-    rw [addIn, ite_eq_right h1, ite_eq_right h2]; refine ⟨?_, fun hx hy => ⟨ih.2 hx.1 hy, hx.2⟩⟩
+    rw [addIn_ext, ite_eq_right h1, ite_eq_right h2]; refine ⟨?_, fun hx hy => ⟨ih.2 hx.1 hy, hx.2⟩⟩
     simp only [val] at ih ⊢; rw [ih.1]; ring
 
 theorem add_spec (x y : Surd) : (x + y).val = x.val + y.val ∧ (x.Real → y.Real → (x + y).Real) := by
@@ -283,14 +309,16 @@ theorem val_sub (a b : Surd) : (a - b).val = a.val - b.val := by
   rw [val_add, val_neg]; ring
 
 theorem mulOut_spec (x y : Surd) : (mulOut x y).val = x.val * y.val ∧ (x.Real → y.Real → (mulOut x y).Real) := by
-  induction x, y using mulOut.induct with
-  | case1 x y => rw [mulOut]; exact ⟨Flat.val_mul x y, fun _ _ => trivial⟩
-  | case2 x c d s ih1 ih2 =>
-    rw [mulOut]; refine ⟨?_, fun hx hy => ⟨ih1.2 hx hy.1, ih2.2 hx hy.2.1, hy.2.2⟩⟩
-    simp only [val]; rw [ih1.1, ih2.1]; ring
-  | case3 a b r y ih1 ih2 =>
-    rw [mulOut]; refine ⟨?_, fun hx hy => ⟨ih1.2 hx.1 hy, ih2.2 hx.2.1 hy, hx.2.2⟩⟩
-    simp only [val] at ih1 ih2 ⊢; rw [ih1.1, ih2.1]; ring
+  induction y with
+  | flat y => induction x with
+    | flat x => exact ⟨Flat.val_mul x y, fun _ _ => trivial⟩
+    | ext a b r iha ihb _ =>
+      rw [show mulOut (ext a b r) (flat y) = ext (mulOut a (flat y)) (mulOut b (flat y)) r from rfl]
+      refine ⟨?_, fun hx hy => ⟨iha.2 hx.1 hy, ihb.2 hx.2.1 hy, hx.2.2⟩⟩
+      simp only [val] at iha ihb ⊢; rw [iha.1, ihb.1]; ring
+  | ext c d s ihc ihd _ =>
+    rw [mulOut]; refine ⟨?_, fun hx hy => ⟨ihc.2 hx hy.1, ihd.2 hx hy.2.1, hy.2.2⟩⟩
+    simp only [val]; rw [ihc.1, ihd.1]; ring
 
 /-- The product of two exact numbers with no square roots of negative numbers is correct, whatever the step count. -/
 theorem mulIn_spec (n : ℕ) (x y : Surd) (hx : x.Real) (hy : y.Real) :

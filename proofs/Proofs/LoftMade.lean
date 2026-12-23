@@ -1,4 +1,4 @@
-import Proofs.LoftVolume
+import Proofs.LoftSame
 import Proofs.Height
 
 /-!
@@ -274,13 +274,5 @@ theorem from_through {l : List Outline} {matching : Matching} {t : Loft} (flat :
     have := c3 i hi
     rwa [getElem!_pos _ i (by rw [ex]; exact hi), Array.getElem_extract,
       ← getElem!_pos traced _ (by rw [t1]; split_ifs at hi ⊢ <;> omega)] at this
-
-/-- The volume of a loft with a straight skin through outlines of straight sides, for all outlines in its enclosures whose
-pieces are straight. -/
-theorem within_of_through {l : List Outline} {matching : Matching} {t : Loft} (flat : ∀ s ∈ l, s.tilt = none)
-    (h : through l (skin := .straight) (matching := matching) = .ok t)
-    (line : ∀ i < t.heights.size, ∀ j < t.around, ∃ p q, (t.spans[i]!)[j]! = .line p q) {c : ℕ → ℕ → Piece} (fits : t.Fits c) :
-      t.Within (t.body c) :=
-  (from_through flat h).1.within line fits
 
 end LeanKernel.Loft

@@ -332,14 +332,24 @@ def before (r s : Surd) : Bool := r.depth < s.depth || r.depth == s.depth && ord
 /-- `join a b r` is `a + b√r`, or `a` alone where `b` is written as zero. -/
 def join (a b r : Surd) : Surd := if b = flat ⟨[]⟩ then a else ext a b r
 
+/-- The sum of `x` and a number. -/
+def addFlat (x : Flat) : Surd → Surd
+  | flat y => flat (x + y)
+  | ext c d s => ext (addFlat x c) d s
+
+/-- The sum of `a + b√r` and a number, where `addA` and `addB` add to `a` and to `b`. -/
+def addExt (a b r : Surd) (addA addB : Surd → Surd) : Surd → Surd
+  | flat y => ext (addA (flat y)) b r
+  | ext c d s =>
+    if r = s then join (addA c) (addB d) r
+    else if before r s then ext (addExt a b r addA addB c) d s
+    else ext (addA (ext c d s)) b r
+
+/-- The sum of two numbers, with the last root in the order outermost. It recurses on the first number, and within that on the second
+(`addExt`), and not on the size of both, so that Lean's kernel can compute it. -/
 def addIn : Surd → Surd → Surd
-  | flat x, flat y => flat (x + y)
-  | flat x, ext c d s => ext (addIn (flat x) c) d s
-  | ext a b r, flat y => ext (addIn a (flat y)) b r
-  | ext a b r, ext c d s =>
-    if r = s then join (addIn a c) (addIn b d) r
-    else if before r s then ext (addIn (ext a b r) c) d s
-    else ext (addIn a (ext c d s)) b r
+  | flat x => addFlat x
+  | ext a b r => addExt a b r (addIn a) (addIn b)
 
 /-- The sum of two numbers. Two numbers with no nested roots are added directly, which the proof checker can follow
 too. -/
@@ -351,11 +361,15 @@ def neg : Surd → Surd
   | flat x => flat (-x)
   | ext a b r => ext (neg a) (neg b) r
 
+/-- The product of a number and `y`, term by term. -/
+def mulFlat (y : Flat) : Surd → Surd
+  | flat x => flat (x * y)
+  | ext a b r => ext (mulFlat y a) (mulFlat y b) r
+
 /-- The product term by term, with nothing combined. It is correct, but longer than it needs to be. -/
-def mulOut : Surd → Surd → Surd
-  | flat x, flat y => flat (x * y)
-  | x, ext c d s => ext (mulOut x c) (mulOut x d) s
-  | ext a b r, flat y => ext (mulOut a (flat y)) (mulOut b (flat y)) r
+def mulOut (x : Surd) : Surd → Surd
+  | flat y => mulFlat y x
+  | ext c d s => ext (mulOut x c) (mulOut x d) s
 
 /-- The product, by `(a + b√r)(c + d√r) = ac + bd r + (ad + bc)√r`. Each step drops the last root in the order, so
 there are no more steps than roots. If there were more, the product would still be correct as it is. -/

@@ -40,6 +40,11 @@ def ell (a b : Surd) (z : Rat) : Outline := .polygon [(0, 0), (a, 0), (a, b), (b
 def straight (l : List Outline) (matching : Matching := .leastTwist) : Res Loft := through l (skin := .straight) (matching := matching)
 
 def adapter : Res Loft := straight [.square 40 0, .circle 15 60]
+
+/-- Two half circles of radius `r` about `(-l, 0)` and `(l, 0)` with the two sides between them. -/
+def slot (l r : Surd) (z : Rat) : Outline :=
+  .path (-l, -r) [.to (l, -r), .arc (l, 0) true (l, r), .to (-l, r), .arc (-l, 0) true (-l, -r)] z
+
 def neck : Res Loft := through [.square 40 0, .circle 15 40, .regular 6 25 80]
 def twisted : Res Loft := straight [.square 4 0, (Outline.square 4 5).turned 90] .inOrder
 
@@ -80,11 +85,16 @@ def checks : List (String × (Unit → Bool)) := [
   ("and so is the default through two outlines", fun _ => says (stated [.square 40 0, .square 20 30]) sure &&
     says (stated [.square 40 0, (Outline.square 40 30).turned 45] (matching := .inOrder)) sure &&
     alike (through [.square 40 0, .regular 6 25 30]) (straight [.square 40 0, .regular 6 25 30])),
+  ("so are arcs between parallel planes", fun _ => says (stated [.square 40 0, .circle 15 60]) sure &&
+    says (stated [.circle 15 0, .square 40 60]) sure && says (stated [.circle 20 0, .circle 10 30]) sure &&
+    says (stated [.rounded 40 30 5 0, .circle 15 60]) sure && says (stated [.rounded 40 20 10 0, .circle 15 60]) sure &&
+    says (stated [.rounded 40 30 5 0, .rounded 30 20 5 40, .circle 8 60] (skin := .straight)) sure &&
+    says (stated [.circle 20 0, .point 0 0 30]) sure && says (stated [.circle 20 0, (Outline.square 20 30).withMark .rounded]) near),
   ("rounded corners are said", fun _ => says (stated [.regular 7 25 0, .square 20 30]) near &&
     says (stated [.square 40 0, ((Outline.square 40 30).turned 10).moved 1 0]) near &&
     says (stated [.square 40 0, (Outline.square 20 30).withMark .rounded]) near),
-  ("others are not proved, for a reason", fun _ => says (stated [.square 40 0, .circle 15 60]) Tight.standing "arcs" &&
-    says (stated [.square 40 0, .square 30 30, .square 40 60]) Tight.standing "more than two" &&
+  ("others are not proved, for a reason", fun _ => says (stated [.square 40 0, .square 30 30, .square 40 60]) Tight.standing "more than two" &&
+    says (stated [.circle 20 0, .circle 30 25, .circle 12 60]) Tight.standing "more than two" &&
     says (stated [.square 40 0, .square 30 30] (below := .square)) Tight.standing "direction at an end" &&
     says (stated [.square 40 0, (Outline.square 30 60).tilted 20]) Tight.standing "tilted" &&
     says (stated [.square 40 0, (Outline.square 30 60).withMark .approximate]) Tight.standing "floating point"),
@@ -100,6 +110,9 @@ def checks : List (String × (Unit → Bool)) := [
     holds (straight [.square 4000000 0, .square 2000000 6]) (.ofRat (56 * 10 ^ 12))),
   -- Against numbers integrated outside the kernel.
   ("an adapter from square to round", fun _ => about adapter 67744758529),
+  ("from a rounded rectangle and from a slot to round", fun _ =>
+    about (straight [.rounded 60 40 8 0, .circle 15 50]) 72247172807 &&
+    about (straight [slot 20 10 0, .circle 15 50]) 44773908349),
   ("a neck through a square, a circle and a hexagon", fun _ => about neck 81680768520),
   ("the same with its ends square to the outlines", fun _ => about (through [.square 40 0, .circle 15 40, .regular 6 25 80] (below := .square) (above := .square)) 90865141611),
   ("a duct whose upper end is moved", fun _ =>
