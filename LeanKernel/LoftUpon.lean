@@ -115,7 +115,7 @@ structure Cell where
 deriving Repr, Inhabited
 
 /-- The number of the pieces of each outline. -/
-def around (t : Loft) : Nat := (t.spans.getD 0 #[]).size
+def pieceCount (t : Loft) : Nat := (t.spans.getD 0 #[]).size
 
 /-- The lowest height and the highest. -/
 def ends (t : Loft) : Rat × Rat := (t.heights.getD 0 0, t.heights.back?.getD 0)
@@ -128,9 +128,9 @@ def within? (t : Loft) (c : Cell) : Option (Nat × Nat × (Rat × Rat) × (Rat �
   let j := (min c.s.1 c.s.2).floor
   let k := t.layerOf (min c.z.1 c.z.2)
   let (a, b) := (t.heights[k]!, t.heights[k + 1]!)
-  guard (0 < t.around && max c.s.1 c.s.2 ≤ j + 1 && a < b && a ≤ min c.z.1 c.z.2 && max c.z.1 c.z.2 ≤ b)
+  guard (0 < t.pieceCount && max c.s.1 c.s.2 ≤ j + 1 && a < b && a ≤ min c.z.1 c.z.2 && max c.z.1 c.z.2 ≤ b)
   let part := fun (x y : Rat) => ((x + y) / 2, (y - x) / 2)
-  return ((j % t.around).toNat, k, part (c.s.1 - j) (c.s.2 - j), part ((c.z.1 - a) / (b - a)) ((c.z.2 - a) / (b - a)))
+  return ((j % t.pieceCount).toNat, k, part (c.s.1 - j) (c.s.2 - j), part ((c.z.1 - a) / (b - a)) ((c.z.2 - a) / (b - a)))
 
 /-- To which degree a piece is followed over the half `h` of a stretch of it, so that what is left out is less than `e`, if the float
 arithmetic is right. The enclosures hold it in any case. -/
@@ -512,7 +512,7 @@ def Sought.place (f : Sought) (z : Rat) (p : Float × Float) : Rat := Id.run do
   let k := t.layerOf z
   let w := t.weightsAt k (Rat.float ((z - t.heights[k]!) / (t.heights[k + 1]! - t.heights[k]!)))
   let far := fun (q : Float × Float) => let (x, y) := (q.1 - p.1, q.2 - p.2); (x * x + y * y).sqrt
-  let starts := (Array.range t.around).flatMap fun i => (Array.range 9).map fun j =>
+  let starts := (Array.range t.pieceCount).flatMap fun i => (Array.range 9).map fun j =>
     let s := j.real / 8; (far (across f.runs w i s).1, i, s)
   let mut best := (starts.getD 0 default)
   for (r, i, s) in (starts.qsort fun a b => a.1 < b.1).extract 0 3 do
@@ -527,7 +527,7 @@ def Sought.place (f : Sought) (z : Rat) (p : Float × Float) : Rat := Id.run do
     if r < best.1 then best := (r, i, s)
   let (_, i, s) := best
   if far (across f.runs w i 0).1 ≤ f.near then return i
-  if far (across f.runs w i 1).1 ≤ f.near then return ((i + 1) % t.around : Nat)
+  if far (across f.runs w i 1).1 ≤ f.near then return ((i + 1) % t.pieceCount : Nat)
   return i + floatRat s
 
 /-- The point of the skin at the height `z`, at the share `s` of the piece `j`, which is counted round and round. -/
@@ -535,7 +535,7 @@ def Sought.point (f : Sought) (z : Rat) (j : Int) (s : Rat) : F3 :=
   let t := f.loft
   let k := t.layerOf z
   let w := t.weightsAt k (Rat.float ((z - t.heights[k]!) / (t.heights[k + 1]! - t.heights[k]!)))
-  let ((x, y), _) := across f.runs w (j % t.around).toNat (Rat.float s)
+  let ((x, y), _) := across f.runs w (j % t.pieceCount).toNat (Rat.float s)
   let (l, _) := t.liftAt w
   ⟨x, y, Rat.float z + l.z + l.x * x + l.y * y⟩
 
@@ -554,12 +554,12 @@ def Sought.height (f : Sought) (p : F3) : Rat :=
     ((List.range 53).foldl (init := t.ends) fun (a, b) _ => let m := floatRat (Rat.float ((a + b) / 2)); if up m < p.z then (m, b) else (a, m)).1
 
 /-- How far the place `b` is on from the place `a`, going up, from 0 and before a whole round. -/
-def onFrom (t : Loft) (a b : Rat) : Rat := let n : Rat := t.around; let x := (b - a) / n; n * (x - x.floor)
+def onFrom (t : Loft) (a b : Rat) : Rat := let n : Rat := t.pieceCount; let x := (b - a) / n; n * (x - x.floor)
 
 /-- From the place `a` to `b`, or a whole round where they are one, the way that `q` comes before `r`. -/
 def Sought.between (f : Sought) (a b q r : Rat) : Rat × Rat :=
   let t := f.loft
-  let whole := fun (x : Rat) => if x = 0 then (t.around : Rat) else x
+  let whole := fun (x : Rat) => if x = 0 then (t.pieceCount : Rat) else x
   if t.onFrom a q < t.onFrom a r then (a, a + whole (t.onFrom a b)) else (a, a - whole (t.onFrom b a))
 
 /-- The whole numbers between two places, in the order in which one comes to them from the first. -/
@@ -643,7 +643,7 @@ private def chained (t : Loft) : List Cell → Option (List Cell)
   | a :: l => (l.foldlM (init := [a]) fun (acc : List Cell) (c : Cell) => do
       let last ← acc.head?
       guard (last.z.2 = c.z.1)
-      let whole := fun (x : Rat) => if x = 0 then (t.around : Rat) else x
+      let whole := fun (x : Rat) => if x = 0 then (t.pieceCount : Rat) else x
       let from_ ← if t.tips.2 && c.z.1 = t.ends.2 then some (last.s.2 - whole (t.onFrom c.s.1 last.s.2))
         else if t.tips.1 && c.z.1 = t.ends.1 then some (last.s.2 + whole (t.onFrom last.s.2 c.s.1))
         else if t.onFrom last.s.2 c.s.1 = 0 then some last.s.2 else none
@@ -656,7 +656,7 @@ private def boundedBy (t : Loft) (l : List Cell) : Option (Sum Cell (Bool × Rat
     let l : List Cell ← t.chained (l.drop i ++ l.take i)
     let first ← l.head?; let last ← l.getLast?
     guard (last.z.2 = first.z.1)
-    let n : Rat := t.around
+    let n : Rat := t.pieceCount
     let level := l.all fun (c : Cell) => c.z = first.z && c.z.1 = c.z.2
     if level && last.s.2 - first.s.1 = n && l.all (fun (c : Cell) => c.s.1 < c.s.2) then return .inr (true, first.z.1)
     if level && last.s.2 - first.s.1 = -n && l.all (fun (c : Cell) => c.s.2 < c.s.1) then return .inr (false, first.z.1)
@@ -686,7 +686,7 @@ inductive Role where
 
 /-- What a face is of the loft by its loops, which are lines on the skin and have the face to their left seen from outside. -/
 def role (t : Loft) (loops : List (List Cell)) : Option Role := do
-  let n : Rat := t.around
+  let n : Rat := t.pieceCount
   match ← loops.mapM t.boundedBy with
   | [.inl c] => return .wall (t.upright c)
   | [.inr (true, a), .inr (false, b)] | [.inr (false, b), .inr (true, a)] => guard (a < b); return .wall ⟨(0, n), (a, b)⟩
@@ -701,7 +701,7 @@ def role (t : Loft) (loops : List (List Cell)) : Option Role := do
 /-- Whether faces are the whole boundary of the loft, each part of it once: the rectangles do not overlap, and together have as much of the skin as
 there is, and there is one flat end at each height where the loft does not end in a point. -/
 def whole (t : Loft) (l : List Role) : Bool :=
-  let n : Rat := t.around
+  let n : Rat := t.pieceCount
   let walls := l.filterMap fun | .wall c => some c | _ => none
   let flats := l.filterMap fun | .flat u => some u | _ => none
   let apart := fun (a b : Cell) => a.z.2 ≤ b.z.1 || b.z.2 ≤ a.z.1 || [-n, 0, n].all fun k => a.s.2 + k ≤ b.s.1 || b.s.2 ≤ a.s.1 + k
@@ -715,7 +715,7 @@ def tiles (t : Loft) (c : Cell) (l : List Rat) : List Cell :=
   let cut := fun (a b : Rat) (l : List Rat) =>
     let l := a :: ((l.filter fun x => a < x && x < b).mergeSort (· ≤ ·)).eraseDups ++ [b]
     l.zip (l.drop 1)
-  let places := cut c.s.1 c.s.2 ((List.range (2 * t.around + 1)).map fun (k : Nat) => (k : Rat))
+  let places := cut c.s.1 c.s.2 ((List.range (2 * t.pieceCount + 1)).map fun (k : Nat) => (k : Rat))
   let heights := cut c.z.1 c.z.2 (t.heights.toList ++ l)
   places.flatMap fun s => heights.map fun z => ⟨s, z⟩
 

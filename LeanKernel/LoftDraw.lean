@@ -222,7 +222,7 @@ def shape (t : Loft) : Net.Shape :=
         return m⟩ }
 
 /-- What writes the loft's boundary as a STEP body, and says which loft it stands for. -/
-def body (t : Loft) : Except String (Step.W (List Nat)) := do
+def written (t : Loft) : Except String (Step.W (List Nat)) := do
   let n ← t.shape.net
   return do
     let l ← n.body
@@ -230,6 +230,6 @@ def body (t : Loft) : Except String (Step.W (List Nat)) := do
     return l
 
 /-- The loft as a STEP file, its skin written as splines. -/
-def step (t : Loft) (name : String) : Except String String := do (Step.wrap name (← t.body)).mapError (·.why)
+def step (t : Loft) (name : String) : Except String String := do (Step.wrap name (← t.written)).mapError (·.why)
 
 end LeanKernel.Loft

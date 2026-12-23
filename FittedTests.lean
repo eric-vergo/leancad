@@ -120,7 +120,7 @@ open LoftTests (straight)
 
 /-- What the file of the loft `t` says of itself, with its entities changed by `alter`, where it is taken for that of the loft `other`. -/
 def saidOf (t : Loft) (other : Loft := t) (alter : String → String := id) : String :=
-  match (do let b ← t.body; (Step.checked "loft" (do let l ← b; modify ({ · with book.loft := some other }); return l) alter).mapError (·.why) :
+  match (do let b ← t.written; (Step.checked "loft" (do let l ← b; modify ({ · with book.loft := some other }); return l) alter).mapError (·.why) :
     Except String (String × Reread.Verdict)) with
   | .ok (text, _) => (((text.splitOn "FILE_DESCRIPTION(('").getD 1 "").splitOn "'").headD ""
   | .error why => s!"refused: {why}"
@@ -235,7 +235,7 @@ def runLofts (say : String → IO Unit) : IO Nat := do
     match t with
     | .error why => failed := failed + 1; say s!"FAILED {name}: {why.why}"
     | .ok t =>
-      let own := match t.body.bind fun b => (Step.entities "loft" b).mapError (·.why) with | .ok (data, _) => data | .error _ => ""
+      let own := match t.written.bind fun b => (Step.entities "loft" b).mapError (·.why) with | .ok (data, _) => data | .error _ => ""
       if change own == own then failed := failed + 1; say s!"FAILED {name}: nothing is changed"
       if toldChecked (saidOf t (alter := change)) then failed := failed + 1; say s!"FAILED {name}: taken for the loft"
   for (own, name, others) in [(LoftTests.neck, "a neck", otherNecks), (elbow 45, "an elbow", otherElbows)] do
