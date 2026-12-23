@@ -1,5 +1,6 @@
 import LeanKernel.Measure
 import LeanKernel.Held
+import LeanKernel.Tags
 
 /-!
 # Operations
@@ -1172,6 +1173,12 @@ def boxed (sides : List (Surf × Bool)) : Res Solid := do
   | .ok b => return (prim sides ((surely sides b).or outer)).withMark (mark.min b.exactness)
   | .error _ => return (prim sides outer).withMark mark
 
+/-- `s.outward t still` is each surface written in the recipe `s`, with the one it becomes where the faces of `s` are
+offset outward by `t`, those on the surfaces for which `still` holds staying. One that shrinks away is left out. -/
+def outward (s : Solid) (t : Surd) (still : Surf → Bool) : List (Surf × Surf) :=
+  s.oriented.filterMap fun (r, flip) =>
+    if still r then some (r, r) else (Surf.out r (if flip then -t else t)).toOption.join.map (r, ·)
+
 /-- `s.sharply t still` is the recipe `s` with each face offset outward by `t`, and the offset faces extended until
 they meet so that edges stay sharp. The surfaces for which `still` holds do not move. For intersections and
 differences of balls, half-spaces and the like, it is the solid of every point at least `-t` inside. A union is
@@ -1205,17 +1212,19 @@ def sharply (t : Surd) (still : Surf → Bool) : Solid → Res Solid
   | union _ _ => refuse .unsupported "a union's faces are not moved one part at a time"
   | refused why => throwThe Refusal why
   | note n s => do
-    -- A name goes where its surface goes, on each side that the part has it.
-    let to := fun (u : Surf) => s.oriented.filterMap fun (r, flip) =>
-      if (r.same u).isNone then none else if still r then some r else
-        (Surf.out r (if flip then -t else t)).toOption.join
-    return note (n.moved to) (← s.sharply t still)
+    -- A name goes where its surface goes. Where surfaces come to be one, it keeps only the names that all of them had.
+    let went := s.outward t still
+    let noted := went.filterMap fun (r, u) => if r.among (n.sides.map (·.1)) then some u else none
+    let sides := (agreed (went.map fun (r, u) => (u, r.tagsIn n.sides))).filter (·.1.among noted)
+    return note { n with sides := if n.sides.isEmpty then [] else sides } (← s.sharply t still)
 
 /-- `s.shell t opening` is the solid `s` minus everything more than `t` inside its faces. The faces on the surfaces
-for which `opening` holds are left out, and they become the rim of the wall. The names of single faces stay on the outside;
-a tag of the whole part names both sides. -/
+for which `opening` holds are left out, and they become the rim of the wall. The names of single faces stay on the outside,
+and one is given up where the wall's inside lies on the surface it names; a tag of the whole part names both sides. -/
 def shell (s : Solid) (t : Surd) (opening : Surf → Bool) : Res Solid := do
-  return s \ (← (s.renoted fun n => { n with sides := [] }).sharply (-t) opening)
+  let inside := (s.outward (-t) opening).filterMap fun (r, u) => if opening r then none else some u
+  let outside := s.renoted fun n => { n with sides := n.sides.filter fun (u, _) => !u.among inside }
+  return outside \ (← (s.renoted fun n => { n with sides := [] }).sharply (-t) opening)
 
 /-- `facing n d` selects as an opening the plane `n · x = d` with outward normal `n`. -/
 def facing (n : P3) (d : Surd) : Surf → Bool := fun s => ((Surf.plane n d).same s) = some false
