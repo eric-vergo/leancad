@@ -43,10 +43,11 @@ deriving Inhabited
 /-- The pieces of the outlines in floating point, in the unit of what was given. -/
 def runs (t : Loft) : Array (Array Run) :=
   let unit := (Float.ofInt t.scale).exp2
-  let one := fun (x : Fix) => x.float B * unit
+  let near := fun (x : Fix) => Float.ofInt x.mid / Float.ofInt (2 ^ B)
+  let one := fun (x : Fix) => near x * unit
   t.spans.map (·.map fun
     | .line p q => .line (one p.1) (one p.2) (one (q.1 - p.1)) (one (q.2 - p.2))
-    | .arc c r a e => .arc (one c.1) (one c.2) (one r) (a.float B) ((e - a).float B))
+    | .arc c r a e => .arc (one c.1) (one c.2) (one r) (near a) (near (e - a)))
 
 /-- `across l w i s` gives, at the share `s` of the length of the piece `i`, the point of the cross-section of the
 outlines `l` with the weights `w`, and the rates at which it changes along the outline and with the height. -/

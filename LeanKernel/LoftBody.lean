@@ -1,4 +1,5 @@
 import LeanKernel.LoftOutline
+import LeanKernel.Tight
 import Std.Data.HashMap
 
 /-!
@@ -27,7 +28,7 @@ That these steps are right is not proved as a theorem.
 * `LeanKernel.Loft`: a loft.
 * `LeanKernel.Loft.through`: the loft through outlines, with a smooth skin.
 * `LeanKernel.Loft.straight`: the loft whose skin is straight between each outline and the next.
-* `LeanKernel.Loft.volume`: bounds on the volume.
+* `LeanKernel.Loft.volume`: bounds on the volume, and `LeanKernel.Loft.told` the same in words.
 * `LeanKernel.Loft.area`: bounds on the area of the cross-section at a height.
 * `LeanKernel.Loft.place`: whether a point is inside.
 
@@ -123,10 +124,9 @@ def Cubic.about (c : Cubic) (m h : Rat) : Cubic :=
 
 /-! ### The skin over a stretch of the outline and a layer of heights -/
 
-/-- Precision, in bits after the point, of what shows that the skin does not meet itself, and that a point is inside. -/
-def fine : Nat := 64
-/-- The degree along the outline to which the skin is followed there. The weights are of degree three in the height. -/
-def order : Nat := 3
+/-- The degree, in the place along the outline and in the height together, to which the skin is followed there. The
+weights are of degree three in the height, so it is no less. -/
+def order : Nat := 4
 
 /-- A stretch of the outline: the piece `span`, from the share `n / 2ᵈ` of its length to `(n + 1) / 2ᵈ`. -/
 structure Stretch where
@@ -148,34 +148,38 @@ def Layer.halves (s : Layer) : Layer × Layer := (⟨s.k, s.d + 1, 2 * s.n⟩, �
 def middle (n d : Nat) : Rat := mkRat (2 * n + 1) (2 ^ (d + 1))
 def reach (d : Nat) : Rat := mkRat 1 (2 ^ (d + 1))
 
-/-- A polynomial in the place along a stretch and in the height in a layer, both from -1 to 1. The coefficient of
-`sᵃ tᵇ` is at `4 a + b`. -/
-abbrev Grid := Array Fix
+open Tight (Two Line)
 
-/-- The sum of the outlines' series with the weights. -/
-def grid (weights : Array (Array Fix)) (l : Array Series) : Grid :=
-  Array.ofFn (n := 4 * (order + 1)) fun j =>
-    (l.zip weights).foldl (init := Fix.zero) fun s (p, w) =>
-      let c := p.getD (j.val / 4) Fix.zero
-      if c.lo == 0 && c.hi == 0 then s else s + Fix.mul fine c w[j.val % 4]!
+/-- A polynomial in the first variable of `Two`, the place along a stretch. -/
+def alongOf (p : Line) : Two :=
+  ⟨(List.range (order + 1)).foldl (fun c t => c.set! (t * (t + 1) / 2) (p.c.getD t 0)) (Array.replicate (Tight.count order) 0), p.off⟩
 
-/-- The four grids of a stretch in a layer: x and y, and their rates along the outline. -/
+/-- A weight as a polynomial in the second variable of `Two`, the height in a layer. Each number is rounded by less
+than a unit. -/
+def upOf (c : Cubic) : Two :=
+  ⟨(List.range 4).foldl (fun l t => l.set! (t * (t + 1) / 2 + t) (c[t]! * Tight.unit).floor) (Array.replicate (Tight.count order) 0), 4⟩
+
+/-- The sum of the outlines' polynomials with the weights. -/
+def grid (weights : Array Two) (l : Array Line) : Two :=
+  (l.zip weights).foldl (init := Two.const order 0) fun s (p, w) => s.add (Two.mul order (alongOf p) w)
+
+/-- The four polynomials of a stretch in a layer: x and y, and their rates along the outline. -/
 structure Sheet where
-  x : Grid
-  y : Grid
-  dx : Grid
-  dy : Grid
+  x : Two
+  y : Two
+  dx : Two
+  dy : Two
 deriving Inhabited
 
-/-- How much the terms after the first can add, but those that depend on the height alone. -/
-def Grid.along (g : Grid) : Int := (List.range (g.size - 4)).foldl (fun s i => s + g[i + 4]!.size) 0
+/-- The number of the coefficient of the power `t` of the height alone. -/
+def upAt (t : Nat) : Nat := t * (t + 1) / 2 + t
 /-- How much the terms that depend on the height alone can add. -/
-def Grid.up (g : Grid) : Int := g[1]!.size + g[2]!.size + g[3]!.size
-/-- Bounds of the polynomial. -/
-def Grid.range (g : Grid) : Fix := g[0]!.wider (g.along + g.up)
+def up (p : Two) : Int := (List.range order).foldl (fun s t => s + Tight.size p.c[upAt (t + 1)]!) 0
+/-- How much the other terms can add, and the error, all of which a shorter stretch makes less. -/
+def along (p : Two) : Int := p.norm - Tight.size p.c[0]! - up p
 
-/-- `u g + v h` for whole numbers `u` and `v`. -/
-def Grid.mix (g h : Grid) (u v : Int) : Grid := g.zipWith (fun a b => a.times u + b.times v) h
+/-- `u p + v q` for whole numbers `u` and `v`. -/
+def mix (p q : Two) (u v : Int) : Two := ⟨p.c.zipWith (fun a b => a * u + b * v) q.c, p.off * Tight.size u + q.off * Tight.size v⟩
 
 /-- The direction `(x, y)` in short whole numbers, its longer side about 2¹⁶. -/
 def shortened (x y : Int) : Int × Int :=
@@ -186,24 +190,22 @@ def shortened (x y : Int) : Int × Int :=
 /-- Whether `p` is to one side of `q`, in every cross-section of their layer, across a line square to the direction
 `(u, v)`. The terms of the height alone are common to both, and are subtracted first. -/
 def Sheet.apart (p q : Sheet) (u v : Int) : Bool :=
-  let a := p.x.mix p.y u v; let b := q.x.mix q.y u v
-  let gap := a[0]! - b[0]!
-  let rest := (a[1]! - b[1]!).size + (a[2]! - b[2]!).size + (a[3]! - b[3]!).size + a.along + b.along
-  gap.lo > rest || gap.hi < -rest
+  let a := mix p.x p.y u v; let b := mix q.x q.y u v
+  Tight.size (a.c[0]! - b.c[0]!) > up (a.sub b) + along a + along b
 
 /-- Whether `p` and `q` do not meet in any cross-section, by the directions that are likely to tell. -/
 def Sheet.clear (p q : Sheet) : Bool :=
-  let ways := #[shortened (p.x[0]! - q.x[0]!).mid (p.y[0]! - q.y[0]!).mid,
-    shortened (-p.dy[0]!.mid) p.dx[0]!.mid, shortened (-q.dy[0]!.mid) q.dx[0]!.mid]
+  let ways := #[shortened (p.x.c[0]! - q.x.c[0]!) (p.y.c[0]! - q.y.c[0]!),
+    shortened (-p.dy.c[0]!) p.dx.c[0]!, shortened (-q.dy.c[0]!) q.dx.c[0]!]
   ways.any fun (u, v) => p.apart q u v
 
 /-- Whether all of the sheets run forward along the direction `(u, v)`. -/
-def forward (l : List Sheet) (u v : Int) : Bool := l.all fun p => (p.dx.mix p.dy u v).range.lo > 0
+def forward (l : List Sheet) (u v : Int) : Bool := l.all fun p => ((mix p.dx p.dy u v).range order).1 > 0
 
 /-- The direction halfway between those in which two sheets run at their middles, or that of one. -/
 def between (p q : Sheet) : Int × Int :=
   let one := fun (p : Sheet) =>
-    let (x, y) := shortened p.dx[0]!.mid p.dy[0]!.mid
+    let (x, y) := shortened p.dx.c[0]! p.dy.c[0]!
     let l : Int := Nat.sqrt (x * x + y * y).toNat
     if l == 0 then (0, 0) else (x * 2 ^ 16 / l, y * 2 ^ 16 / l)
   let (a, b) := one p; let (c, d) := one q
@@ -213,8 +215,8 @@ def between (p q : Sheet) : Int × Int :=
 
 /-- What has been computed so far, so that nothing is computed twice, and how many pairs have been looked at. -/
 structure Known where
-  series : Std.HashMap Stretch (Array Span.Local) := {}
-  weights : Std.HashMap Layer (Array (Array Fix)) := {}
+  series : Std.HashMap Stretch (Array Span.Lines) := {}
+  weights : Std.HashMap Layer (Array Two) := {}
   sheets : Std.HashMap (Stretch × Layer) Sheet := {}
   looked : Nat := 0
 
@@ -228,17 +230,10 @@ structure Doubt where
 
 abbrev Search := ExceptT Doubt (StateM Known)
 
-/-- `short l` is a series to fewer bits. -/
-def short (l : Series) : Series :=
-  let n : Nat := B - fine
-  l.map fun x => (⟨Int.shiftRight x.lo n, Fix.up x.hi n⟩ : Fix)
+def seriesOf (spans : Array (Array Span)) (s : Stretch) : Array Span.Lines :=
+  spans.map fun l => l[s.span]!.lines B order (middle s.n s.d) (reach s.d)
 
-def seriesOf (spans : Array (Array Span)) (s : Stretch) : Array Span.Local :=
-  spans.map fun l =>
-    let p := l[s.span]!.series B order (middle s.n s.d) (reach s.d)
-    ⟨short p.x, short p.y, short p.dx, short p.dy⟩
-
-def sheetOf (w : Array (Array Fix)) (l : Array Span.Local) : Sheet :=
+def sheetOf (w : Array Two) (l : Array Span.Lines) : Sheet :=
   ⟨grid w (l.map (·.x)), grid w (l.map (·.y)), grid w (l.map (·.dx)), grid w (l.map (·.dy))⟩
 
 def sheet (t : Loft) (s : Stretch) (l : Layer) : Search Sheet := do
@@ -246,7 +241,7 @@ def sheet (t : Loft) (s : Stretch) (l : Layer) : Search Sheet := do
   let w ← match (← get).weights[l]? with
     | some w => pure w
     | none =>
-      let w := t.weights[l.k]!.map fun c => (Cubic.about c (middle l.n l.d) (reach l.d)).map (Fix.ofRat fine)
+      let w := t.weights[l.k]!.map fun c => upOf (Cubic.about c (middle l.n l.d) (reach l.d))
       modify fun k => { k with weights := k.weights.insert l w }
       pure w
   let p ← match (← get).series[s]? with
@@ -265,8 +260,8 @@ def Stretch.meets (pieces : Nat) (s r : Stretch) : Bool :=
   else s.span == r.span && (s.n + 1) * 2 ^ r.d == r.n * 2 ^ s.d
 
 /-- The size below which a stretch or a layer is not halved again: what is left to be told apart there is about the
-size of the errors of `fine`. -/
-def deepest : Nat := fine / 2
+size of the errors of the numbers. -/
+def deepest : Nat := Tight.half
 
 /-- How many pairs of stretches are looked at before a loft is given up as not decided. -/
 def patience : Nat := 400000
@@ -281,16 +276,15 @@ partial def simple (t : Loft) (p q : Stretch) (l : Layer) : Search Unit := do
   let b ← if p == q then pure a else sheet t q l
   let joins := (if p.meets pieces q then 1 else 0) + (if q.meets pieces p then 1 else 0)
   let done :=
-    if p == q then joins == 0 && (let (u, v) := shortened a.dx[0]!.mid a.dy[0]!.mid; forward [a] u v)
+    if p == q then joins == 0 && (let (u, v) := shortened a.dx.c[0]! a.dy.c[0]!; forward [a] u v)
     else if joins == 0 then a.clear b
     else joins == 1 && (let (u, v) := between a b; forward [a, b] u v)
   if done then return
   -- For one stretch or neighbours the directions matter, and for others the places.
   let near := p == q || joins > 0
   let grids := fun (s : Sheet) => if near then #[s.dx, s.dy] else #[s.x, s.y]
-  let along := fun (s : Sheet) => (grids s).foldl (fun m g => m + Grid.along g) 0
-  let up := fun (s : Sheet) => (grids s).foldl (fun m g => m + Grid.up g) 0
-  let (x, y, z) := (along a, along b, up a + up b)
+  let sum := fun (f : Two → Int) (s : Sheet) => (grids s).foldl (fun m g => m + f g) 0
+  let (x, y, z) := (sum along a, sum along b, sum up a + sum up b)
   -- A curve that joins itself at both ends, or a corner, is only told apart when it is cut.
   if z > x + y && l.d < deepest && joins < 2 then
     simple t p q l.halves.1
@@ -333,7 +327,7 @@ def heightOf (t : Loft) (l : Layer) : Rat := t.heights[l.k]! + (t.heights[l.k + 
 
 /-- For each two outlines, twice what they add together to the area of a cross-section, each with the weight one. -/
 def formsOf (spans : Array (Array Span)) : Array (Array Fix) :=
-  let whole := spans.map (·.map (·.whole B))
+  let whole := spans.map (·.flatMap (·.halves B))
   whole.map fun p => whole.map fun q => Outline.twiceArea p q
 
 /-- A loft of outlines with the weights that `weigh` gives for their heights. -/
@@ -360,9 +354,12 @@ def made (l : List Outline) (how : Matching) (weigh : Array Rat → Array (Array
   | .ok () => return t
   | .error d =>
     let z := Iv.decimalOf (heightOf t d.layer) 3
-    let at_ := if d.one.span == d.two.span then s!"in its wall {d.one.span + 1}" else s!"between its walls {d.one.span + 1} and {d.two.span + 1}"
-    if d.spent then refuse .undecided s!"a loft whose skin is not shown to be clear of itself within the work allowed, last at height {z}, {at_}"
-    refuse .invalid s!"a loft whose skin meets itself, or comes too close to that to tell, near height {z}, {at_}; match the outlines another way, or add one between"
+    let at_ := if d.one.span == d.two.span then s!"in its wall {d.one.span + 1}"
+      else s!"between its walls {d.one.span + 1} and {d.two.span + 1}"
+    if d.spent then refuse .undecided ("a loft whose skin is not shown to be clear of itself within the work allowed, " ++
+      s!"last at height {z}, {at_}")
+    refuse .invalid (s!"a loft whose skin meets itself, or comes too close to that to tell, near height {z}, {at_}; " ++
+      "match the outlines another way, or add one between")
 
 /-- `through l` is the solid with a smooth skin through the outlines `l`, given from the lowest up. `bottom` and `top`
 say how the skin starts and ends, and `matching` how the outlines' points are matched. It is refused where the skin is
@@ -388,7 +385,7 @@ def weighed (t : Loft) (weight : Nat → Nat → Rat) : Iv := Id.run do
   let m := t.forms
   let mut s := Iv.ofRat 0
   for i in [0:m.size] do for j in [0:m.size] do
-    s := s + Iv.ofRat (weight i j / 2) * (m[i]![j]!).toIv B
+    s := s + Iv.ofRat (weight i j / 2) * (m[i]![j]!).toIv Tight.fine
   return t.unscaled 2 s
 
 /-- The layer in which the height `z` is, and the share of the layer's height there. -/
@@ -411,20 +408,8 @@ def volume (t : Loft) : Iv :=
   t.weighed fun i j => (List.range t.weights.size).foldl (init := 0) fun s k =>
     s + (t.heights[k + 1]! - t.heights[k]!) * integral t.weights[k]![i]! t.weights[k]![j]!
 
-/-- `plusMinus x n` writes the enclosure `x` as its middle and a distance from it, with at most `n` places. All of `x`
-is between the two ends that are written: the distance is rounded up, after the middle is rounded. The middle has no
-more places than the distance gives a meaning to. -/
-def plusMinus (x : Iv) (n : Nat := 6) : String :=
-  let m := (x.lo + x.hi) / 2
-  let at_ := fun (n : Nat) =>
-    let ten : Rat := (10 ^ n : Nat)
-    let m' : Rat := (m * ten + 1 / 2).floor / ten
-    let off := max (x.hi - m') (m' - x.lo)
-    (m', ((off * ten).ceil : Rat) / ten)
-  -- One digit of the distance is kept, or two where the first is 1.
-  let n := ((List.range (n + 1)).find? fun k => let (_, off) := at_ k; off * (10 ^ k : Nat) ≥ 2 && (x.hi - x.lo) * (10 ^ k : Nat) ≥ 2).getD n
-  let (m', off) := at_ n
-  s!"{Iv.decimalOf m' n} ± {Iv.decimalOf off n}"
+/-- `t.bounds` is `t.volume` as the bounds that `Solid.volumeWithin` gives for a recipe. No cells are looked at. -/
+def bounds (t : Loft) : Tight.Answer := { lo := t.volume.lo, hi := t.volume.hi, reached := true, cells := 0 }
 
 /-! ### Whether a point is inside -/
 
@@ -444,11 +429,11 @@ def place (t : Loft) (x y : Surd) (z : Rat) : Spot := Id.run do
     -- On the plane of an end it is on the end or outside, which is told no further.
     return .near
   let some (k, u) := t.layerAt? z | return .outside
-  let w := t.weights[k]!.map fun c => (Cubic.about c u 0).map (Fix.ofRat fine)
+  let w := t.weights[k]!.map fun c => upOf (Cubic.about c u 0)
   let one := fun (x : Surd) =>
     let i := Iv.ofSurd x (B + t.scale.natAbs)
     let q : Rat := if t.scale ≥ 0 then mkRat 1 (2 ^ t.scale.toNat) else (2 ^ (-t.scale).toNat : Nat)
-    Fix.ofIv fine ⟨i.lo * q, i.hi * q⟩
+    Fix.ofIv Tight.fine ⟨i.lo * q, i.hi * q⟩
   let (px, py) := (one x, one y)
   -- Each stretch, in order: whether it is above the point, below it, or to the right or the left of it, and the
   -- height at which it starts.
@@ -457,7 +442,8 @@ def place (t : Loft) (x y : Surd) (z : Rat) : Spot := Id.run do
   repeat
     let s :: rest := todo | break
     let p := sheetOf w (seriesOf t.spans s)
-    let (a, b) := (p.x.range - px, p.y.range - py)
+    let of := fun (p : Two) => let (lo, hi) := p.range order; (⟨lo, hi⟩ : Fix)
+    let (a, b) := (of p.x - px, of p.y - py)
     if b.lo > 0 then l := l.push (1, false); todo := rest
     else if b.hi < 0 then l := l.push (-1, false); todo := rest
     else if a.lo > 0 then l := l.push (0, true); todo := rest
@@ -478,9 +464,9 @@ def place (t : Loft) (x y : Surd) (z : Rat) : Spot := Id.run do
     if l[i]!.2 then turns := turns + (if ends[(i + 1) % n]! then 1 else 0) - (if ends[i]! then 1 else 0)
   return if turns == 0 then .outside else .inside
 
-/-- `t.told` says the volume of `t` in words, and that its bounds are guaranteed: they hold all that its enclosures
-leave open. -/
-def told (t : Loft) (places : Nat := 6) : String := s!"volume {plusMinus t.volume places}, guaranteed"
+/-- `t.told` says the volume of `t` in words. It is guaranteed: what is written holds all that the enclosures leave
+open. -/
+def told (t : Loft) : String := s!"volume {t.bounds.told}, guaranteed"
 
 end Loft
 end LeanKernel

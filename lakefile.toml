@@ -39,7 +39,11 @@ root = "Examples.Sponge"
 name = "lofts"
 root = "Examples.Lofts"
 
-# `lake exe lofttests` tests the smooth lofts.
+# `lake exe lofttests` runs the tests of smooth lofts, and those of their triangles and files, which are in floating point.
+[[lean_lib]]
+name = "LoftTests"
+globs = ["Tests.Loft"]
+
 [[lean_exe]]
 name = "lofttests"
-root = "LoftTests"
+root = "LoftTestsMain"

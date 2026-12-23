@@ -1,5 +1,6 @@
 import LeanKernel.Ops
 import LeanKernel.Integral
+import LeanKernel.TightGraph
 
 /-!
 # Pieces of curves with enclosures
@@ -9,13 +10,15 @@ parameter from 0 to 1, and the power series of such a piece about any place, wit
 holds the curve over the whole stretch that it is made for: what it leaves out is bounded and counted into its first
 coefficient. So a sum or a product of such series encloses the same sum or product of the curves.
 
-All numbers here are `Fix`, whole multiples of a power of two with a lower and an upper end, rounded outward.
+The numbers of a series are `Fix`, whole multiples of a power of two with a lower and an upper end, rounded outward. For
+products and integrals it is made into a polynomial `Tight.Line`, whose error is one number.
 
 ## Main definitions
 
 * `LeanKernel.Fix.sinCos`, `LeanKernel.Fix.angle`: enclosures of a sine and a cosine, and of a direction's angle.
 * `LeanKernel.Span`: a line or an arc, run through at an even pace.
 * `LeanKernel.Span.series`: the power series of a piece and of its derivative over a stretch of it.
+* `LeanKernel.Span.lines`: the same as polynomials with a bound of the error.
 
 ## Tags
 
@@ -87,33 +90,7 @@ def angle (b : Nat) (x y : Fix) : Option Fix := do
     let q := (pi b).parts 2
     return (if y.lo > 0 then q else q.neg) - a
 
-def float (b : Nat) (x : Fix) : Float := Float.ofInt x.mid / Float.ofInt (2 ^ b)
-
 end Fix
-
-/-! ### Power series with enclosures as coefficients, for a variable from -1 to 1 -/
-
-namespace Series
-
-def plus (p q : Series) : Series := Array.ofFn (n := max p.size q.size) fun i => p.getD i.val Fix.zero + q.getD i.val Fix.zero
-
-def scaled (b : Nat) (k : Fix) (p : Series) : Series := p.map (Fix.mul b k)
-
-/-- The whole product of two series. -/
-def product (b : Nat) (p q : Series) : Series :=
-  Array.ofFn (n := p.size + q.size - 1) fun k => (List.range (k.val + 1)).foldl (init := Fix.zero) fun s i =>
-    if i < p.size && k.val - i < q.size then s + Fix.mul b p[i]! q[k.val - i]! else s
-
-/-- `integral b p q` encloses the integral of the product of `p` and `q` over the variable's range. An odd power
-integrates to zero. -/
-def integral (b : Nat) (p q : Series) : Fix := Id.run do
-  let mut s := Fix.zero
-  for i in [0:p.size] do
-    for j in [0:q.size] do
-      if (i + j) % 2 == 0 then s := s + ((Fix.mul b p[i]! q[j]!).times 2).parts (i + j + 1)
-  return s
-
-end Series
 
 /-! ### Lines and arcs -/
 
@@ -164,18 +141,38 @@ def series (b n : Nat) (m h : Rat) : Span → Local
     let (y, dy) := made (·.2)
     ⟨x.modify 0 (· + c.1), y.modify 0 (· + c.2), dx, dy⟩
 
-/-- `s.whole b` is all of the piece `s`, to a degree at which what is left out is less than a unit. -/
-def whole (b : Nat) (s : Span) : Local :=
-  match s with
-  | line .. => s.series b 1 (1 / 2) (1 / 2)
-  | arc _ r a e =>
-    -- Past the size of half the turn, each term is less than the one before, and past twice that, less than half of it.
-    let β := (e - a).parts 2
-    let β : Fix := ⟨β.size, β.size⟩
-    let rec enough : Nat → Nat → Fix → Nat
-      | 0, k, _ => k
-      | fuel + 1, k, t => if t.size ≤ 1 then k else enough fuel (k + 1) ((Fix.mul b t β).parts (k + 1))
-    s.series b (enough (2 * b) 0 ⟨r.size, r.size⟩) (1 / 2) (1 / 2)
+/-- A curve and its derivative over a stretch of it, as polynomials with a bound of the error (`Tight.Line`). -/
+structure Lines where
+  x : Tight.Line
+  y : Tight.Line
+  dx : Tight.Line
+  dy : Tight.Line
+deriving Inhabited
+
+/-- `rounded b n p` is the series `p`, with numbers of `b` bits, as a polynomial of `n` coefficients. The error holds
+half the width of each enclosure, and what rounding to the bits of `Tight` leaves out, less than a unit for each. -/
+def rounded (b n : Nat) (p : Series) : Tight.Line :=
+  let k := b - Tight.fine
+  let l := (Array.range n).map fun i => p.getD i Fix.zero
+  ⟨l.map fun x => Int.shiftRight x.mid k, l.foldl (init := 0) fun s x => s + Fix.up (x.hi - x.lo) k + 2⟩
+
+/-- `s.lines b n m h` is `s.series` to degree `n` as such polynomials. -/
+def lines (b n : Nat) (m h : Rat) (s : Span) : Lines :=
+  let l := s.series b n m h
+  ⟨rounded b (n + 1) l.x, rounded b (n + 1) l.y, rounded b (n + 1) l.dx, rounded b (n + 1) l.dy⟩
+
+/-- The degree to which a half of a piece is followed for an integral. A half turns by no more than half a turn, so it
+is a series in no more than `π / 2`, and a product of two one in `π`. What the product leaves out is then about `π⁴¹ /
+41!`, less than a unit. -/
+def degree : Nat := 40
+
+/-- The two halves of the piece `s`, for integrals along it. -/
+def halves (b : Nat) (s : Span) : Array Lines := #[s.lines b degree (1 / 4) (1 / 4), s.lines b degree (3 / 4) (1 / 4)]
+
+/-- An enclosure of the integral of the product of `p` and `q` along a stretch, with the bits of `Tight`. -/
+def integral (p q : Tight.Line) : Fix :=
+  let (lo, hi) := (p.mul q).between (-Tight.unit) Tight.unit
+  ⟨lo, hi⟩
 
 /-- The same piece from its end to its start. -/
 def back : Span → Span
@@ -185,13 +182,6 @@ def back : Span → Span
 def start (b : Nat) : Span → Fix × Fix
   | line p _ => p
   | arc c r a _ => let (s, k) := Fix.sinCos b a; (c.1 + Fix.mul b r k, c.2 + Fix.mul b r s)
-
-/-- The point at the parameter `t`, in floating point, for pictures. -/
-def float (b : Nat) (s : Span) (t : Float) : Float × Float := match s with
-  | line p q => (p.1.float b * (1 - t) + q.1.float b * t, p.2.float b * (1 - t) + q.2.float b * t)
-  | arc c r a e =>
-    let w := a.float b + ((e - a).float b) * t
-    (c.1.float b + r.float b * w.cos, c.2.float b + r.float b * w.sin)
 
 end Span
 

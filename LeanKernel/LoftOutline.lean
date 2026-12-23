@@ -146,9 +146,10 @@ structure Traced where
   twice : Fix
 deriving Inhabited
 
-/-- Twice the area inside a closed curve of pieces, counted as positive on the left. -/
-def twiceArea (l : Array Span.Local) (m : Array Span.Local := l) : Fix :=
-  (l.zip m).foldl (init := Fix.zero) fun a (p, q) => a + (Series.integral B p.x q.dy - Series.integral B p.y q.dx)
+/-- Twice the area inside a closed curve of pieces, counted as positive on the left, or with `m` twice what the two
+curves add together to that of their sum. Its numbers have the bits of `Tight`. -/
+def twiceArea (l : Array Span.Lines) (m : Array Span.Lines := l) : Fix :=
+  (l.zip m).foldl (init := Fix.zero) fun a (p, q) => a + (Span.integral p.x q.dy - Span.integral p.y q.dx)
 
 /-- `traced k s` is the outline `s` with its coordinates divided by `2ᵏ`. -/
 def traced (k : Int) (s : Outline) : Res Traced := do
@@ -175,19 +176,20 @@ def traced (k : Int) (s : Outline) : Res Traced := do
       if d.hasZero then refuse .undecided "how far an arc of a loft's outline turns"
       return .arc (two c) r a (if ccw then (if d.lo > 0 then e else e + turn) else (if d.hi < 0 then e else e - turn))
   let spans := spans.toArray
-  let area := twiceArea (spans.map (·.whole B))
+  let area := twiceArea (spans.flatMap (·.halves B))
   if area.hasZero then refuse .invalid s!"a loft through an outline at height {s.height} that encloses no area"
   let (spans, twice) := if area.lo > 0 then (spans, area) else (spans.reverse.map Span.back, area.neg)
   match round? l with
   | some c => return ⟨spans, true, two c, twice⟩
   | none =>
-    let whole := spans.map (·.whole B)
+    let whole := spans.flatMap (·.halves B)
     -- The integrals of `x` and of `y` over the inside, from those of `x² dy / 2` and `-y² dx / 2` around it.
-    let x := whole.foldl (init := Fix.zero) fun a p => a + Series.integral B (Series.product B p.x p.x) p.dy
-    let y := whole.foldl (init := Fix.zero) fun a p => a - Series.integral B (Series.product B p.y p.y) p.dx
-    let some gx := x.over? B twice | refuse .undecided "the centre of a loft's outline"
-    let some gy := y.over? B twice | refuse .undecided "the centre of a loft's outline"
-    return ⟨spans, false, (gx, gy), twice⟩
+    let x := whole.foldl (init := Fix.zero) fun a p => a + Span.integral (p.x.mul p.x) p.dy
+    let y := whole.foldl (init := Fix.zero) fun a p => a - Span.integral (p.y.mul p.y) p.dx
+    let some gx := x.over? Tight.fine twice | refuse .undecided "the centre of a loft's outline"
+    let some gy := y.over? Tight.fine twice | refuse .undecided "the centre of a loft's outline"
+    let more := fun (x : Fix) => (⟨x.lo * 2 ^ (B - Tight.fine), x.hi * 2 ^ (B - Tight.fine)⟩ : Fix)
+    return ⟨spans, false, (more gx, more gy), twice⟩
 
 /-- An angle moved by whole turns to within half a turn of `near`, as far as the middles of both tell. -/
 def lifted (a near : Fix) : Fix :=
