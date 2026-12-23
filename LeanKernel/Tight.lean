@@ -22,9 +22,9 @@ coordinates that run from -1 to 1 across the box, and then only moved from a cel
 Floating point only proposes graphs and the places to cut. The numbers of the bounds are whole multiples of a power of two. The
 cell that leaves the most undecided is cut next, so the work goes where it is needed.
 
-**That the volume lies between the two numbers is not proved.** It is proved but for the bounds of a cell that come from graphs
-(`LeanKernel.Tight.DrawnSpec`). These rest on tests: on solids whose volume is known, and on exact comparisons of the single steps. The recipe is taken as it stands: where an operation has put a surface in the place of
-another that is only near it (`Solid.approx`), the bounds are those of the recipe with the new surface.
+That the volume lies between the two numbers is proved (`Solid.volumeWithin_spec`), and also where the search is stopped early
+(`Solid.volumeWithinUntil_spec`). The recipe is taken as it stands: where an operation has put a surface in the place of another
+that is only near it (`Solid.approx`), the bounds are those of the recipe with the new surface.
 
 The work is counted in cells, so the same recipe gives the same numbers on any run. A caller that has a time limit instead steps
 the search itself (`Tight.Search.step`) or uses `Solid.volumeWithinUntil`, and has the bounds found so far at any time.
@@ -476,8 +476,7 @@ end Tight
 
 /-- `s.volumeWithin ask` gives lower and upper bounds on the volume of `s`, and whether they are as close together as was asked,
 or the reason why there are none: a part that is refused or not a solid (`Solid.no`), a recipe that gives no box, or gives one
-that is flat or that the solid is not shown to lie in. That the volume lies between them is not proved for cells where graphs are used, and rests on tests
-there. -/
+that is flat or that the solid is not shown to lie in. The volume lies between them (`Solid.volumeWithin_spec`). -/
 def Solid.volumeWithin (s : Solid) (ask : Tight.Ask := {}) : Res Tight.Answer := do
   let t ← Tight.Search.start s ask
   (t.advance t.steps).result

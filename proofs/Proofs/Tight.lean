@@ -1,15 +1,17 @@
 import Proofs.Extent
+import Batteries.Lean.LawfulMonad
 import Proofs.TightSearch
 
 /-!
 # Tight bounds on a volume are right
 
-This file proves that a solid's volume lies between the two numbers of `Solid.volumeWithin`, if the bounds of a cell in which the
-surfaces are graphs are right (`Tight.DrawnSpec`), which is not proved.
+This file proves that a solid's volume lies between the two numbers of `Solid.volumeWithin`, also when the search is stopped
+earlier.
 
 ## Main statements
 
-* `LeanKernel.Solid.volumeWithin_of`: the volume lies between the two numbers, if the bounds from graphs are right.
+* `LeanKernel.Solid.volumeWithin_spec`: the volume lies between the two numbers.
+* `LeanKernel.Solid.volumeWithinUntil_spec`: the same for a search that is stopped by an action.
 * `LeanKernel.Tight.Search.advance_good`: after any number of steps the search has right bounds.
 
 ## Tags
@@ -235,7 +237,7 @@ theorem start_good {s : Solid} {ask : Ask} {t : Search} (h : start s ask = .ok t
     obtain rfl := Except.ok.inj h
     exact ⟨⟨Solid.fit_of_no e, b, Held.of_shows _ (Solid.fit_of_no e) _⟩, rfl⟩
 
-theorem step_good (D : DrawnSpec) {t : Search} (h : t.Good) : t.step.Good ∧ t.step.s = t.s := by
+theorem step_good {t : Search} (h : t.Good) : t.step.Good ∧ t.step.s = t.s := by
   obtain ⟨fit, solid, h⟩ := h
   unfold step
   split
@@ -260,20 +262,35 @@ theorem step_good (D : DrawnSpec) {t : Search} (h : t.Good) : t.step.Good ∧ t.
       rw [e]; exact h
     · rename_i c q' e'
       obtain ⟨w, k, g⟩ := pop_good _ e' h.2
-      have := putAll_good (next_spec D k.1 k.2.2.2) g
+      have := putAll_good (next_spec k.1 k.2.2.2) g
       rw [sub_add_cancel] at this
       exact ⟨⟨fit, solid, h.1, this⟩, rfl⟩
   · exact ⟨⟨fit, solid, h⟩, rfl⟩
 
-theorem advance_good (D : DrawnSpec) : ∀ (n : ℕ) {t : Search}, t.Good → (t.advance n).Good ∧ (t.advance n).s = t.s
+theorem advance_good : ∀ (n : ℕ) {t : Search}, t.Good → (t.advance n).Good ∧ (t.advance n).s = t.s
   | 0, _, h => ⟨h, rfl⟩
   | n + 1, t, h => by
     unfold advance
     split_ifs
     · exact ⟨h, rfl⟩
-    · have k := step_good D h
-      have := advance_good D n k.1
+    · have k := step_good h
+      have := advance_good n k.1
       exact ⟨this.1, this.2.trans k.2⟩
+
+/-- A search that is stopped by an action is, as each result of the action, the search after some steps. -/
+theorem runUntil_good {m : Type → Type} [Monad m] [LawfulMonad m] (stop : m Bool) : ∀ (n : ℕ) {t : Search}, t.Good →
+    ∃ x : m {u : Search // u.Good ∧ u.s = t.s}, Subtype.val <$> x = t.runUntil stop n
+  | 0, t, h => ⟨pure ⟨t, h, rfl⟩, by rw [map_pure]; rfl⟩
+  | n + 1, t, h => by
+    have k := step_good h
+    obtain ⟨x, e⟩ := runUntil_good stop n k.1
+    refine ⟨stop >>= fun b => if t.over || b then pure ⟨t, h, rfl⟩ else (fun u => ⟨u.1, u.2.1, u.2.2.trans k.2⟩) <$> x, ?_⟩
+    unfold runUntil
+    rw [map_bind]
+    refine bind_congr fun b => ?_
+    split_ifs
+    · rw [map_pure]
+    · rw [← e, ← comp_map]; rfl
 
 theorem result_spec {t : Search} (h : t.Good) {a : Answer} (e : t.result = .ok a) :
     volume t.s.body ≠ ⊤ ∧ (a.lo : ℝ) ≤ volume.real t.s.body ∧ volume.real t.s.body ≤ a.hi := by
@@ -308,8 +325,8 @@ theorem result_spec {t : Search} (h : t.Good) {a : Answer} (e : t.result = .ok a
 end Search
 end Tight
 
-/-- A solid's volume lies between the bounds that the kernel gives, and it is finite, if the bounds from graphs are right. -/
-theorem Solid.volumeWithin_of (D : Tight.DrawnSpec) {s : Solid} {ask : Tight.Ask} {a : Tight.Answer} (h : s.volumeWithin ask = .ok a) :
+/-- A solid's volume is finite and lies between the bounds that the kernel gives. -/
+theorem Solid.volumeWithin_spec {s : Solid} {ask : Tight.Ask} {a : Tight.Answer} (h : s.volumeWithin ask = .ok a) :
     volume s.body ≠ ⊤ ∧ (a.lo : ℝ) ≤ volume.real s.body ∧ volume.real s.body ≤ a.hi := by
   unfold volumeWithin at h
   cases e : Tight.Search.start s ask with
@@ -317,8 +334,26 @@ theorem Solid.volumeWithin_of (D : Tight.DrawnSpec) {s : Solid} {ask : Tight.Ask
   | ok t =>
     rw [e] at h
     obtain ⟨g, rfl⟩ := Tight.Search.start_good e
-    have k := Tight.Search.advance_good D t.steps g
+    have k := Tight.Search.advance_good t.steps g
     have := Tight.Search.result_spec k.1 h
     rwa [k.2] at this
+
+/-- The same for each result of a search that is stopped by an action, whatever the action does and whenever it says to stop: the
+search is an action whose results all come with the proof that their bounds are right. -/
+theorem Solid.volumeWithinUntil_spec {m : Type → Type} [Monad m] [LawfulMonad m] (s : Solid) (stop : m Bool) (ask : Tight.Ask) :
+    ∃ x : m {r : Res Tight.Answer // ∀ a, r = .ok a → volume s.body ≠ ⊤ ∧ (a.lo : ℝ) ≤ volume.real s.body ∧ volume.real s.body ≤ a.hi},
+      Subtype.val <$> x = s.volumeWithinUntil stop ask := by
+  unfold volumeWithinUntil
+  split
+  · rename_i r _
+    exact ⟨pure ⟨.error r, fun a h => by cases h⟩, by rw [map_pure]⟩
+  · rename_i t e
+    obtain ⟨g, rfl⟩ := Tight.Search.start_good e
+    obtain ⟨x, h⟩ := Tight.Search.runUntil_good stop t.steps g
+    refine ⟨(fun u => ⟨u.1.result, fun a k => by have := Tight.Search.result_spec u.2.1 k; rwa [u.2.2] at this⟩) <$> x, ?_⟩
+    rw [← h, bind_pure_comp, ← comp_map, ← comp_map]; rfl
+
+/-- The laws of monads that the theorem asks for hold for the actions that programs are made of. -/
+example (s : Solid) (stop : IO Bool) (ask : Tight.Ask) := s.volumeWithinUntil_spec stop ask
 
 end LeanKernel

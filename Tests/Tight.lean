@@ -5,8 +5,8 @@ import LeanKernel.Tight
 /-!
 # Tests of the tight bounds on volumes
 
-In this file we collect the tests of `Solid.volumeWithin` and of what it is made of. That its bounds hold the volume is not
-proved, so these tests are what it rests on.
+In this file we collect the tests of `Solid.volumeWithin` and of what it is made of. That its bounds hold the volume is
+proved. These tests check the compiled program against volumes known apart from it, and that the bounds come close.
 
 * Solids whose volume is known, by a closed form or by an integral worked out apart from the kernel, and every case of
   brep-bench: the bounds hold the volume.
