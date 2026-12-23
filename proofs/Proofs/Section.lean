@@ -25,6 +25,8 @@ as a height and the square of the distance `ρ` from the axis, lies on both prof
 surface of revolution, profile, circle, conic, cone, intersection
 -/
 
+open scoped LeanKernel.Quick
+
 namespace LeanKernel
 open Surd
 

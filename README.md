@@ -52,6 +52,7 @@ The kernel is in `LeanKernel/`, the proofs are a separate package in `proofs/`, 
 
 | File | Contents |
 |---|---|
+| `Quick.lean` | Comparisons, sums and products of integers and rationals that Lean's kernel computes in few steps, each proved equal to Lean's own |
 | `Surd.lean` | Exact numbers: finite sums $\sum q_i \sqrt{n_i}$, and nested $a + b\sqrt{r}$ to any depth, with exact signs, division and square roots |
 | `Interval.lean`, `Integral.lean`, `Val.lean` | Interval enclosures; elliptic integrals, enclosed by power series to any precision; closed-form measures in $\pi$, roots, arc cosines and these integrals |
 | `Alg.lean` | Real roots of polynomials of any degree, each stored as its polynomial and an isolating interval with rational endpoints. Root counts, their order, and the sign of another polynomial at a root are exact |

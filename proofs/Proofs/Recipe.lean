@@ -45,6 +45,8 @@ It also proves it for the hull of points that are written out and are not all in
 and for an outline that is written out and is extruded or revolved (`extrude`, `revolve`). For a hull the proof
 checker runs the kernel on its points. -/
 macro "boxed" : tactic => `(tactic| repeat' first
+  -- An outline is recognized by its name. Otherwise the cases before its own would unfold it, which computes the whole solid.
+  | (with_reducible refine Solid.extrude_boxed ?_ ?_ ?_) <;> fit | (with_reducible refine Solid.revolve_boxed ?_) <;> fit
   | exact Solid.block_boxed (by fit) (by fit) | exact Solid.ball_boxed (by fit) (by fit)
   | exact Solid.cylinder_boxed (by fit) (by fit) (by fit) | exact Solid.ring_boxed (by fit) (by fit) (by fit) (by fit)
   | exact Solid.frustum_boxed (by fit) (by fit) (by fit) (by fit)
@@ -52,8 +54,7 @@ macro "boxed" : tactic => `(tactic| repeat' first
   | exact Solid.halfSpace_boxed _ _ | exact Solid.parabolic_boxed _ _ _ | apply Solid.sector_boxed
   | exact Spec.slidHullBoxed_holds _ _ (by fit) (by fit) (by decide +kernel)
   | exact Solid.hull_boxed (by fit) (by decide +kernel)
-  | exact Solid.extrude_boxed (by fit) (by fit) (by fit)
-  | exact Solid.revolve_boxed (by fit)
+  | exact Solid.extrude_boxed (by fit) (by fit) (by fit) | exact Solid.revolve_boxed (by fit)
   | refine ⟨?_, ?_⟩)
 
 /-- A solid's volume lies between two numbers whenever the kernel's own bounds, evaluated by the proof checker with `n`

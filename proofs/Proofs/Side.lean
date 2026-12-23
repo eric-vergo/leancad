@@ -28,6 +28,8 @@ implicit surface, point classification, exact arithmetic, interval arithmetic, s
 
 namespace LeanKernel
 
+open scoped Quick
+
 noncomputable instance : Arith ℝ := ⟨Surd.val⟩
 
 /-! ### One polynomial, over any kind of number -/

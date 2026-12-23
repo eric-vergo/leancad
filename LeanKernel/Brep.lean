@@ -34,6 +34,8 @@ B-rep, boundary, face, edge, vertex, intersection curve, jet
 
 namespace LeanKernel
 
+open scoped Quick
+
 /-- A `Use` records how an edge bounds a face. It gives the face's surface `surf`, whether the face points out of
 that surface (`out`), and whether the edge runs in the curve's direction with the face on its left, seen from outside
 (`fwd`). -/

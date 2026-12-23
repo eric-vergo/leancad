@@ -120,6 +120,8 @@ theorem quartic_coeff (c0 c1 c2 c3 c4 : ℝ) :
 end LeanKernel.Poly
 
 namespace LeanKernel
+
+open scoped Quick
 open LeanKernel.Poly
 
 theorem mapM_ok {α β : Type} {f : α → Res β} : ∀ {l : List α} {r : List β}, l.mapM f = .ok r →

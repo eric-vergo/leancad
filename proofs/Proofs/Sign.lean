@@ -26,6 +26,8 @@ sum of square roots, sign, reciprocal, exact arithmetic, field extension
 
 namespace LeanKernel.Flat
 
+open scoped Quick
+
 /-! ### Integer square roots -/
 
 theorem isqrt_spec (n : ℕ) : isqrt n * isqrt n ≤ n ∧ n < (isqrt n + 1) * (isqrt n + 1) :=
@@ -232,7 +234,8 @@ theorem over_scale {n : ℕ} {q : ℚ} {l : List (ℕ × ℚ)} (hn : Of S n) (hl
     exact ((hn.dvd (Nat.div_dvd_of_dvd (Nat.gcd_dvd_left ..))).mul (ht.dvd (Nat.div_dvd_of_dvd (Nat.gcd_dvd_right ..)))).dvd
       (tidy_dvd ..)
 
-theorem over_add {a b : Flat} (ha : Over S a.terms) (hb : Over S b.terms) : Over S (a + b).terms := over_foldr ha hb
+theorem over_add {a b : Flat} (ha : Over S a.terms) (hb : Over S b.terms) : Over S (a + b).terms := by
+  rw [terms_add]; exact over_foldr ha hb
 
 theorem over_neg {a : Flat} (ha : Over S a.terms) : Over S (-a).terms := by
   intro t ht
@@ -243,7 +246,7 @@ theorem over_sub {a b : Flat} (ha : Over S a.terms) (hb : Over S b.terms) : Over
   over_add ha (over_neg hb)
 
 theorem over_mul {a b : Flat} (ha : Over S a.terms) (hb : Over S b.terms) : Over S (a * b).terms := by
-  change Over S (a.terms.foldr (fun t acc => (scale t.1 t.2 b.terms).foldr (fun s acc => insert s.1 s.2 acc) acc) [])
+  rw [terms_mul]
   generalize a.terms = l at ha
   induction l with
   | nil => simp [Over]
