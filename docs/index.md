@@ -272,6 +272,12 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   intersections and differences, of sets that have a recipe (`Solid.Represents`). With `Proofs/Representable.lean`, Lean
   finds the recipe of `Metric.closedBall (0 : Space) √2` by instance search (`Representable`), or by the tactic
   `represent`.
+* `Spec.sandwichVolume_holds`, `Spec.coverCount_holds`, `Spec.approximableIff_holds`: for a set that no recipe is, an
+  inner and an outer recipe whose solids have the set between them (`Solid.Sandwiches`), so its volume lies between
+  theirs. Balls, cylinders and truncated cones of any real radius, convex sets, and the points of a box where a function
+  with an interval enclosure is not positive have such recipes, with a gap as small as asked for the last two. The sets
+  that have them for every gap (`Approximable`) are the bounded sets whose boundary has volume zero. None of this says
+  that the kernel reports a volume for the two recipes.
 * `same_plane`, `same_sphere`, `same_cyl`, `same_cone`, `same_torus`: when `Surf.same` finds that two such surfaces
   coincide, every point lies on the same side of both, or, for two planes it reports as facing opposite ways, on
   opposite sides.

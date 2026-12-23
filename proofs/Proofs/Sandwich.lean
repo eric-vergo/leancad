@@ -1,6 +1,5 @@
 import Proofs.Falsify
-import Proofs.RegularLayer
-import Proofs.Represents
+import Proofs.RepresentsHolds
 
 /-!
 # A set between two solids
@@ -112,6 +111,50 @@ intersection has no such statement: where the two outer solids share only a face
 their intersection is empty, and the sets can still meet there. -/
 def sandwichUnion : Prop := ∀ (lo hi lo' hi' : Solid) (A B : Set Space), lo.Sandwiches hi A →
   lo'.Sandwiches hi' B → (lo ∪ lo').Sandwiches (hi ∪ hi') (A ∪ B)
+
+end Spec
+
+/-! ### Proofs -/
+
+/-- A recipe that represents a set represents its own regularized point set. -/
+theorem Solid.Represents.self {s : Solid} {A : Set Space} (h : s.Represents A) :
+    s.Represents s.regular :=
+  { h with regular_eq := rfl }
+
+/-- The recipes of two represented sets, the first inside the given set and the second a bounded one
+around it, have the set between their solids. -/
+theorem Solid.Represents.sandwiches {lo hi : Solid} {L A H : Set Space} (hl : lo.Represents L)
+    (hh : hi.Represents H) (b : Bornology.IsBounded H) (i : L ⊆ A) (o : A ⊆ H) :
+    lo.Sandwiches hi A :=
+  ⟨hl.self, hh.self, by rwa [hh.regular_eq], by rwa [hl.regular_eq], by rwa [hh.regular_eq]⟩
+
+namespace Spec
+
+theorem sandwichVolume_holds : sandwichVolume := fun _ _ _ h =>
+  ⟨measure_mono h.inner, measure_mono h.outer, h.isBounded.measure_lt_top⟩
+
+theorem sandwichGap_holds : sandwichGap := fun lo hi A h => by
+  have k : hi.regular ⊆ lo.regular ∪ hi.regular \ lo.regular := by
+    rw [union_sdiff_self]
+    exact subset_union_right
+  exact ⟨(measure_mono (h.outer.trans k)).trans (measure_union_le _ _),
+    (measure_mono (k.trans (union_subset_union_left _ h.inner))).trans (measure_union_le _ _)⟩
+
+theorem sandwichNumbers_holds : sandwichNumbers := fun lo hi A m n a b c d h ha hd => by
+  have f := h.isBounded.measure_lt_top (μ := MeasureTheory.volume)
+  have l := (Solid.volumeBetween_regular h.lower.fit (h.lower.proper.tame h.lower.fit)
+    h.lower.boxed ha).1
+  have u := (Solid.volumeBetween_regular h.upper.fit (h.upper.proper.tame h.upper.fit)
+    h.upper.boxed hd).2
+  exact ⟨l.trans (measureReal_mono h.inner ((measure_mono h.outer).trans_lt f).ne),
+    (measureReal_mono h.outer f.ne).trans u⟩
+
+theorem sandwichSelf_holds : sandwichSelf := fun _ _ h b => h.sandwiches h b le_rfl le_rfl
+
+theorem sandwichUnion_holds : sandwichUnion := fun lo hi lo' hi' A B h k => by
+  have u := unionRepresents_holds _ _ _ _ h.upper k.upper
+  exact (unionRepresents_holds _ _ _ _ h.lower k.lower).sandwiches u (h.isBounded.union k.isBounded)
+    (union_subset_union h.inner k.inner) (union_subset_union h.outer k.outer)
 
 end Spec
 
