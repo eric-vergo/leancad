@@ -1746,6 +1746,10 @@ end LeanKernel.Step
 def LeanKernel.Solid.steps (l : List LeanKernel.Solid) (name : String) : LeanKernel.Res String := Res.during "steps" do
   LeanKernel.Step.file name (← l.mapM Brep.make)
 
+/-- The boundary `b` of one solid as a STEP file: what `Solid.step` writes for a recipe with that boundary. -/
+def LeanKernel.Brep.step (b : LeanKernel.Brep) (name : String) : LeanKernel.Res String :=
+  LeanKernel.Step.file name [b]
+
 /-- A recipe's solid as a STEP file. -/
 def LeanKernel.Solid.step (s : LeanKernel.Solid) (name : String) : LeanKernel.Res String :=
   (steps [s] name).calledAs "step" "steps"

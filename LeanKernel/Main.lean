@@ -80,7 +80,9 @@ def main (args : List String) : IO UInt32 := do
     if !args.isEmpty && !args.any fun a => (name.splitOn a).length > 1 then continue
     let t0 ← IO.monoNanosNow
     let solid := c.solid ()
-    let account := solid.bind fun s => do (← Brep.make s).account
+    -- The measures and the file come from one boundary.
+    let brep := solid.bind Brep.make
+    let account := brep.bind (·.account)
     let line := match solid, account with
       | .ok s, .ok a => line close s a
       | .ok s, .error why => "\"status\": \"refused\", \"reason\": " ++ quote why.why ++ range s
@@ -89,7 +91,7 @@ def main (args : List String) : IO UInt32 := do
     IO.println ("{\"case\": " ++ quote name ++ ", " ++ line ++ ", \"ms\": " ++ toString ((t1 - t0) / 1000000) ++ "}")
     (← IO.getStdout).flush
     if let some dir := dir then
-      match solid.bind (·.step name) with
+      match brep.bind (·.step name) with
       | .ok text => IO.FS.writeFile (dir ++ "/" ++ name.replace "/" "_" ++ ".step") text
       | .error why => IO.eprintln (name ++ ": " ++ why.why)
   return 0
