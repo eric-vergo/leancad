@@ -1,4 +1,4 @@
-import LeanKernel.LoftBody
+import LeanKernel.LoftStated
 
 /-!
 # Tests of smooth lofts
@@ -52,12 +52,43 @@ def areas (t : Res Loft) : Bool := match t with
     | _, _, _ => false
   | .error _ => false
 
+/-- Whether a loft's volume is said with the word `word`, and what is said against the theorem has `why` in it. -/
+def says (s : Res Stated) (word : String) (why : String := "") : Bool := match s with
+  | .ok s => s.told.startsWith "volume" && s.told.endsWith s!"({word})" && match s.standing.why? with
+    | some w => why != "" && decide ((w.splitOn why).length > 1)
+    | none => why == ""
+  | .error _ => false
+
+/-- Whether two lofts have the same weights and the same bounds. -/
+def alike (s t : Res Loft) : Bool := match s, t with
+  | .ok s, .ok t => s.weights == t.weights && s.volume.lo == t.volume.lo && s.volume.hi == t.volume.hi
+  | _, _ => false
+
+def sure : String := "guaranteed"
+def near : String := "guaranteed for the corners as rounded"
+
 /-- Whether the adapter's volume is written as it is known. -/
 def inWords (t : Res Loft) : Bool := match t with
   | .ok t => t.told.startsWith "volume 67744.758528" && t.told.endsWith s!" ({Tight.standing})"
   | .error _ => false
 
 def checks : List (String × (Unit → Bool)) := [
+  -- What may be said of the volume.
+  ("a straight skin through straight sides is guaranteed", fun _ =>
+    says (stated [.square 40 0, .regular 6 25 30, .square 20 80] (skin := .straight)) sure &&
+    says (stated [.square 40 0, .point 0 0 60] (skin := .straight)) sure && says (stated [ell 4 1 0, ell 3 1 5] (skin := .straight)) sure),
+  ("and so is the default through two outlines", fun _ => says (stated [.square 40 0, .square 20 30]) sure &&
+    says (stated [.square 40 0, (Outline.square 40 30).turned 45] (matching := .inOrder)) sure &&
+    alike (through [.square 40 0, .regular 6 25 30]) (straight [.square 40 0, .regular 6 25 30])),
+  ("rounded corners are said", fun _ => says (stated [.regular 7 25 0, .square 20 30]) near &&
+    says (stated [.square 40 0, ((Outline.square 40 30).turned 10).moved 1 0]) near &&
+    says (stated [.square 40 0, (Outline.square 20 30).withMark .rounded]) near),
+  ("others are not proved, for a reason", fun _ => says (stated [.square 40 0, .circle 15 60]) Tight.standing "arcs" &&
+    says (stated [.square 40 0, .square 30 30, .square 40 60]) Tight.standing "more than two" &&
+    says (stated [.square 40 0, .square 30 30] (below := .square)) Tight.standing "direction at an end" &&
+    says (stated [.square 40 0, (Outline.square 30 60).tilted 20]) Tight.standing "tilted" &&
+    says (stated [.square 40 0, (Outline.square 30 60).withMark .approximate]) Tight.standing "floating point"),
+  ("a refusal stays one", fun _ => refusedFor ((stated [.square 40 0]).map (·.loft)) "fewer than two"),
   -- Against closed forms.
   ("a frustum of a pyramid", fun _ => holds (straight [.square 4 0, .square 2 6]) (.ofRat 56)),
   ("a cone's frustum", fun _ => holds (straight [.circle 2 0, .circle 1 3]) (Iv.ofRat 7 * Iv.pi)),
