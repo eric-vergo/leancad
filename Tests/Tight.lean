@@ -88,6 +88,7 @@ def solids : List (String × Res Solid × Known × Nat) := [
   ("a ring about a slanted axis", .ok (ring (vec 0 0 0) (vec 1 2 3) 5 2), .exact (40 * Val.pi ^ 2), 5),
   ("a ball with a slanted bore", .ok (ball (vec 1 0 0) 5 \ Solid.cylinder (vec (-5) (-12) (-12)) (vec 7 12 12) 3), .exact (256 * Val.pi / 3), 5),
   ("two cones on one another", .ok (frustum (vec 0 0 0) (vec 0 0 6) 0 6 ∪ frustum (vec 0 0 6) (vec 0 0 9) 6 0), .exact (108 * Val.pi), 5),
+  ("a drum with a saddle for its top", .ok saddleDrum, .exact (640 * Val.pi), 5),
   ("two cylinders that cross in a slanted plane", .ok (Solid.cylinder (vec (-4) (-8) (-8)) (vec 4 8 8) 3 ∩ Solid.cylinder (vec (-8) (-4) 8) (vec 8 4 (-8)) 3), .exact 144, 0),
   ("a thousandth of a ball less a ball", .ok (ball (vec 0 0 0) (q 1 1000) \ ball (vec (q 1 1000) 0 0) (q 1 1000)),
     .exact (11 * Val.pi / 12 * Val.ofSurd (q 1 1000000000)), 3),

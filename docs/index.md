@@ -1054,5 +1054,5 @@ The kernel refuses:
   picture of a recipe without end.
 * No tight bounds on the volume (`volumeWithin`) of a solid for which no box is found that it is shown to lie in, as `undecided`:
   one without an end, and some offsets of ellipses and outlines of splines. Where surfaces of chamfers
-  and fillets along an ellipse, a saddle, or two tori about different lines are in the recipe, the bounds stay wide, up to the whole volume apart.
+  and fillets along an ellipse, or two tori about different lines are in the recipe, the bounds stay wide, up to the whole volume apart.
 
