@@ -931,9 +931,14 @@ def vase := Loft.hollow [.circle 20 0, .circle 30 25, .circle 12 60] [[.circle 1
 #eval vase.told
 ```
 
-The volume of a loft by itself is the integral over the height of the area of the cross-section, which is computed with enclosures. That
-these steps are right is tested against numbers integrated outside the kernel, and not proved. For a straight skin between
-outlines that are not tilted, `Spec.loftVolume` in `proofs/Proofs/Loft.lean` states what is to be proved. The triangles, the picture
+The volume of a loft by itself is the integral over the height of the area of the cross-section, which is computed with enclosures.
+For a loft with a straight skin through outlines of straight sides, points included, that are not tilted, it is proved that the volume
+lies between the two numbers (`Spec.loftBetween_polygonal` and, for the number that is written with its ±, `Loft.volume_shown`, in
+`proofs/Proofs/LoftTraced.lean`): there are closed curves that trace the outlines as given, and the volume is that of the solid between
+these, which join the outlines point by point. Which points belong together is the kernel's choice, by the matching that was asked for;
+the picture shows it. For outlines with arcs `Spec.loftVolume` and `Spec.loftFits` in `proofs/Proofs/Loft.lean` state what is to be
+proved, and for smooth skins and tilted outlines there is no statement: that the steps are right is tested there against numbers
+integrated outside the kernel. `told` says "not proved" of every loft, whichever it is. The triangles, the picture
 and the STEP file (`Loft.mesh`, `Loft.picture`, `Loft.step`) are in floating point.
 
 ### What the tests compare
