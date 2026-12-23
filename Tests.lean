@@ -3632,7 +3632,7 @@ def markChecks : List (String × Bool) :=
    ("parts edited from an approximate boundary given to it are approximate",
      [false, true].all fun all => markedRough do
        let b ← Brep.make roughBlock
-       Solid.edited.editedBy b (fun t => pure (match t with | .torus .. => none | t => some t)) all []),
+       Solid.edited.editedBy b (← changedOn b fun t => pure (match t with | .torus .. => none | t => some t)) all []),
    ("an approximate sheet thickened by nothing is approximate",
      markedRough (({ of := roughBlock } : Sheet).thickened 0 0))]
 
