@@ -16,8 +16,10 @@ boundary of volume zero, is not bounded, so there is no term of type `Approximab
 points of a cube with rational coordinates have the whole cube as their boundary. A set need not
 have interior points: a disc and a point are approximable, with an empty inner solid.
 
-That theorem gives recipes made from small cubes, by a choice that is not a program. The other
-statements give recipes of the shape of the set, by functions of the numbers that bound it.
+That theorem gives recipes made from small cubes, by a choice that is not a program. The
+statements ending in `Sandwiches` give recipes of the shape of the set, by functions of the numbers that
+bound it. For balls, truncated cones and convex sets, that such recipes exist for every gap is proved, but
+no function gives them.
 
 ## Main definitions
 
