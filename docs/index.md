@@ -12,6 +12,10 @@ introduction, an example and an overview of the files.
   `kernel step DIR` to also write each case to `DIR` as STEP.
 * To run the tests, run `lake exe tests DIR [N]`. This runs `N` of the 1000 random pairs (CI uses 100) and writes the
   STEP files to `DIR`. `lake exe lofttests` runs the tests of smooth lofts, with their triangles and files.
+* To run ordinary mechanical parts, `Examples/Parts`, and compare their volumes, marks and times with a table, run
+  `lake build LeanKernel:shared Examples`, then
+  `lake env lean --load-dynlib=.lake/build/lib/libleancad_LeanKernel.dylib --run Examples/PartsBench.lean [NAME …]`
+  (`.so` in place of `.dylib` on Linux).
 * To check the proofs, which need Mathlib and [LeanCert](https://github.com/alerad/leancert), run `lake build` in `proofs/`.
 
 ## Using leancad as a dependency
@@ -605,6 +609,9 @@ as formulas, and which the kernel computes exactly, belong here; the full bench 
   if either is approximate. Which pieces become edges is still decided by the sides of the surfaces, but with a
   tolerance. No brep-bench case keeps such an edge: the cases that trace one (intersections with a torus) find no part
   of it within their faces.
+* A traced curve, or a vertex placed at a nearby rational, makes the report approximate only where it can bear on the
+  solid. It does not where the two surfaces are shown, by enclosures, never to bound the solid at one place, nor where no
+  edge ends at the vertex and no other lies within 2⁻⁴⁸ of it.
 * The points where a surface meets a curve of `Along.lean` or `Tubed.lean` are not looked for where the numbers hold so many
   nested square roots that the search would take more than a fixed amount of work (`Poly.enough`). The boundary is then
   refused with that reason.
