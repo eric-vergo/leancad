@@ -203,7 +203,7 @@ theorem arcCurve_eq : arcCurve c a s b = {z | dsq c z = dsq c a ∧ 0 ≤ -s * c
 
 omit hs pos in
 /-- A point of the line of the chord, by its place between the ends of the chord. -/
-private theorem on_chord (ab : a ≠ b) {z : ℝ × ℝ} (h : cross2 a b z = 0) :
+theorem on_chord (ab : a ≠ b) {z : ℝ × ℝ} (h : cross2 a b z = 0) :
     ∃ t : ℝ, z = a + t • (b - a) ∧ dsq c z = dsq c a - t * (1 - t) * dsq a b := by
   have p := dsq_pos ab.symm
   have hz : z = a + (((z.1 - a.1) * (b.1 - a.1) + (z.2 - a.2) * (b.2 - a.2)) / dsq a b) • (b - a) := by
@@ -231,7 +231,19 @@ private theorem chord_in {z : ℝ × ℝ} (h : z ∈ segment ℝ a b) : dsq c z 
   linarith
 
 omit hs pos in
-private theorem mem_ends (ab : a ≠ b) {z : ℝ × ℝ} (h : cross2 a b z = 0) (hz : dsq c z = dsq c a) : z = a ∨ z = b := by
+/-- A point of the line of the chord that is in the disc is on the chord. -/
+theorem mem_chord (ab : a ≠ b) {z : ℝ × ℝ} (h : cross2 a b z = 0) (hz : dsq c z ≤ dsq c a) : z ∈ segment ℝ a b := by
+  obtain ⟨t, e, d⟩ := on_chord hb ab h
+  have p := dsq_pos ab.symm
+  have tp : 0 ≤ t * (1 - t) := by
+    by_contra n
+    nlinarith [mul_pos (neg_pos.2 (not_le.1 n)) p]
+  rw [segment_eq_image']
+  exact ⟨t, ⟨by nlinarith, by nlinarith⟩, e.symm⟩
+
+omit hs pos in
+/-- The line of the chord meets the circle at the ends of the chord only. -/
+theorem mem_ends (ab : a ≠ b) {z : ℝ × ℝ} (h : cross2 a b z = 0) (hz : dsq c z = dsq c a) : z = a ∨ z = b := by
   obtain ⟨t, e, k⟩ := on_chord hb ab h
   rw [hz] at k
   have : t * (1 - t) = 0 := (mul_eq_zero.1 (by linarith : t * (1 - t) * dsq a b = 0)).resolve_right (dsq_pos ab.symm).ne'

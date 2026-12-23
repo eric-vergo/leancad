@@ -632,7 +632,7 @@ private theorem left_mul_left {p q r p' q' r' : Solid.P2} (h1 : FitP p) (h2 : Fi
 
 open Spec in
 /-- Each point of a list is one point with a point of the list that is kept when points that repeat are left out. -/
-private theorem exists_mem_eraseDups : ∀ (n : ℕ) {l : List Solid.P2}, l.length ≤ n → (∀ p ∈ l, FitP p) →
+theorem exists_mem_eraseDups : ∀ (n : ℕ) {l : List Solid.P2}, l.length ≤ n → (∀ p ∈ l, FitP p) →
     ∀ p ∈ l, ∃ q ∈ l.eraseDups, pt2 q = pt2 p
   | _, [], _, _, p, m => by simp at m
   | 0, _ :: _, h, _, _, _ => by simp at h
@@ -651,7 +651,7 @@ private theorem exists_mem_eraseDups : ∀ (n : ℕ) {l : List Solid.P2}, l.leng
 
 open Spec in
 /-- The kernel's test of a point on a segment passes for each point on it. -/
-private theorem on_of_mem {p q x : Solid.P2} (hp : FitP p) (hq : FitP q) (hx : FitP x)
+theorem on_of_mem {p q x : Solid.P2} (hp : FitP p) (hq : FitP q) (hx : FitP x)
     (h : pt2 x ∈ segment ℝ (pt2 p) (pt2 q)) : (Solid.left p q x = 0 && ((x.1 - p.1) * (x.1 - q.1)).sign ≤ 0 &&
       ((x.2 - p.2) * (x.2 - q.2)).sign ≤ 0) = true := by
   rw [segment_eq_image'] at h
@@ -746,7 +746,8 @@ theorem eq_of_segmentsMeet {a b c d : Solid.P2} (ha : FitP a) (hb : FitP b) (hc 
       (fun m => listed c (List.mem_append_right _ (List.mem_filter.2 ⟨by simp, on_of_mem ha hb hc m⟩)))
       (fun m => listed d (List.mem_append_right _ (List.mem_filter.2 ⟨by simp, on_of_mem ha hb hd m⟩)))
 
-private theorem mem_of_mem_eraseDups : ∀ (n : ℕ) {l : List Solid.P2}, l.length ≤ n → ∀ p ∈ l.eraseDups, p ∈ l
+/-- The kernel's list without repeats has no other point than the list. -/
+theorem mem_of_mem_eraseDups : ∀ (n : ℕ) {l : List Solid.P2}, l.length ≤ n → ∀ p ∈ l.eraseDups, p ∈ l
   | _, [], _, p, m => by simp at m
   | 0, _ :: _, h, _, _ => by simp at h
   | n + 1, a :: l, h, p, m => by
