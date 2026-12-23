@@ -776,8 +776,9 @@ reason why there are none.
 import LeanKernel
 open LeanKernel Solid
 
-#eval (ball (vec 0 0 0) 1).volumeWithin.toOption.map (·.told)   -- "4.18879 ± 0.00003"
-#eval (ball (vec 0 0 0) 1).volumeWithin { share := 0, width := 1 / 100 } |>.toOption.map (·.told)   -- "4.192 ± 0.006"
+#eval (ball (vec 0 0 0) 1).volumeWithin.toOption.map (·.told)   -- "4.188790204786 ± 0.000000000001"
+#eval (ball (vec 0 0 0) 1 ∩ block (vec 0 0 0) (vec 1 1 1)).volumeWithin { share := 0, width := 1 / 100 }
+  |>.toOption.map (·.told)   -- "0.523 ± 0.006"
 ```
 
 * `ask.share` is how far apart the bounds may be as a share of the lower one, `ask.width` how far apart in all; either is enough.
@@ -787,10 +788,12 @@ open LeanKernel Solid
   itself, one step at a time.
 * `told` writes the bounds as `12.5664 ± 0.0005`. What it writes covers both bounds, rounding included.
 
-The search first shows that the solid has no point outside its box made a sixteenth larger on each side (`Solid.heldBy`), and gives
-no bounds where it does not succeed, as for a ball given a box of half its size. So bounds never rest on a box given by hand.
-It gives none either for a recipe without a box, or with a part that is not a solid (`Solid.no`). A recipe is taken as it stands,
-also where an operation was approximate.
+The search first shows that the solid has no point outside its box made a sixteenth larger on each side (`Solid.heldBy`). Where the
+recipe gives no box, or one that this is not shown for, as for a ball given a box of half its size, it looks for a box itself
+(`Tight.Seek`) and shows it for that one. So bounds never rest on a box given by hand. Where no such box is found there are no
+bounds, and none for a recipe with a part that is not a solid (`Solid.no`). A recipe is taken as it stands,
+also where an operation was approximate. Where all surfaces are of revolution about one line, plane regions are measured in place of
+parts of space (`Tight.Axle`), so the bounds for a ring or a turned part come close after a few cells.
 
 That the solid lies in the box made larger where `heldBy` says so is proved (`heldBy_spec`). That the volume lies between the two
 numbers is proved as well, without a condition on the recipe or the box (`volumeWithin_spec`), and also for a search that is
@@ -1198,7 +1201,7 @@ The kernel refuses:
 * No bounds on the volume (`volumeBetween`) of a recipe with a part that is refused, or whose surface is not proper or
   has a number that is not well formed (`Solid.no`), and no picture (`picture`) of it, with the same reason; and no
   picture of a recipe without end.
-* No tight bounds on the volume (`volumeWithin`) of a solid that is not shown to end inside its box made a sixteenth larger, as
-  `undecided`, or that is found to go on outside it, as `contradicted`. For a torus, and for the surfaces of chamfers and fillets
-  along an ellipse, the bounds are wide, a ring's up to half its volume apart.
+* No tight bounds on the volume (`volumeWithin`) of a solid for which no box is found that it is shown to lie in, as `undecided`:
+  one without an end, and some offsets of ellipses and outlines of splines. Where surfaces of chamfers
+  and fillets along an ellipse, a saddle, or two tori about different lines are in the recipe, the bounds stay wide, up to the whole volume apart.
 

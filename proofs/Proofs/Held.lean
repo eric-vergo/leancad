@@ -180,7 +180,7 @@ theorem holds_far {ws : ℕ × ℕ × ℕ} (hw : 0 < ws.1 ∧ 0 < ws.2.1 ∧ 0 <
 /-! ### Surfaces far away -/
 
 /-- The values of a surface over two kinds of number are related. -/
-theorem parts_alike {α : Type} [Arith α] {R : α → ℝ → Prop} (h : Alike R) {s : Surf} (hs : s.Fit) {p : V3 α} {q : V3 ℝ} (k : p.Rel R q) :
+theorem parts_alike {α β : Type} [Arith α] [Arith β] {R : α → β → Prop} (h : Alike R) {s : Surf} (hs : s.Fit) {p : V3 α} {q : V3 β} (k : p.Rel R q) :
     List.Forall₂ R (Surf.parts s p).2 (Surf.parts s q).2 := by
   have v := h.poly hs k
   cases s with
@@ -208,15 +208,15 @@ theorem parts_alike {α : Type} [Arith α] {R : α → ℝ → Prop} (h : Alike 
     exact .cons t.1.1 (.cons t.1.2.1 (.cons t.1.2.2.1 (.cons t.1.2.2.2.1 (.cons t.2.1 (.cons t.2.2.1 (.cons t.2.2.2.1 .nil))))))
   | _ => exact .cons v .nil
 
-/-- The polynomials of a surface, each changed in a way that multiplies the numbers it holds by a number above zero, tell its side. -/
-theorem sheet_at {P : Cube Iv → Cube Iv} {y u : V3 ℝ} (hu : Linear.Within u)
-    (hP : ∀ {p r}, Cube.Holds y p r → ∃ s : ℝ, 0 < s ∧ Cube.Holds u (P p) (s * r)) (alike : Alike (Cube.Holds y)) {s : Surf} (hs : s.Fit)
-    {p : V3 (Cube Iv)} {q : V3 ℝ} (k : p.Rel (Cube.Holds y) q) :
-    Sheet.At ⟨(Surf.parts s p).1, (Surf.parts s p).2.map fun c => .ofCube (P c)⟩ u (s.sideAt q ≤ 0) := by
-  have rel := parts_alike alike hs k
+/-- Polynomials that hold the values of a surface, each changed in a way that multiplies the numbers it holds by a number above zero, tell
+its side. -/
+theorem sheet_of {P : Cube Iv → Cube Iv} {y u : V3 ℝ} (hu : Linear.Within u)
+    (hP : ∀ {p r}, Cube.Holds y p r → ∃ s : ℝ, 0 < s ∧ Cube.Holds u (P p) (s * r)) {s : Surf} (hs : s.Fit) {q : V3 ℝ} {l : List (Cube Iv)}
+    (rel : List.Forall₂ (Cube.Holds y) l (Surf.parts s q).2) :
+    Sheet.At ⟨(Surf.parts s q).1, l.map fun c => .ofCube (P c)⟩ u (s.sideAt q ≤ 0) := by
   have : ∀ i, ∃ r : ℝ, ((r < 0 ↔ values s q i < 0) ∧ (0 < r ↔ 0 < values s q i)) ∧
-      ∀ c, (Surf.parts s p).2[i]? = some c → (Poly.ofCube (P c)).Near u r := fun i => by
-    cases e : (Surf.parts s p).2[i]? with
+      ∀ c, l[i]? = some c → (Poly.ofCube (P c)).Near u r := fun i => by
+    cases e : l[i]? with
     | none => exact ⟨values s q i, by simp, by simp⟩
     | some c =>
       have h : Cube.Holds y c (values s q i) := by
@@ -230,13 +230,18 @@ theorem sheet_at {P : Cube Iv → Cube Iv} {y u : V3 ℝ} (hu : Linear.Within u)
       refine ⟨n * (m * values s q i), ?_, fun d ed => by obtain rfl := Option.some.inj ed; exact h⟩
       exact ⟨by rw [← neg_pos, ← mul_neg, ← mul_neg, mul_pos_iff_of_pos_left n0, mul_pos_iff_of_pos_left m0, neg_pos], by rw [mul_pos_iff_of_pos_left n0, mul_pos_iff_of_pos_left m0]⟩
   choose r hr hn using this
-  refine ⟨r, ?_, fun i P' e => ?_⟩
-  · dsimp only
-    rw [parts_kind s p q]
-    exact (parts_tell hs q).scale hr
-  · simp only [List.getElem?_map, Option.map_eq_some_iff] at e
-    obtain ⟨c, e, rfl⟩ := e
-    exact hn i c e
+  refine ⟨r, (parts_tell hs q).scale hr, fun i P' e => ?_⟩
+  simp only [List.getElem?_map, Option.map_eq_some_iff] at e
+  obtain ⟨c, e, rfl⟩ := e
+  exact hn i c e
+
+/-- The polynomials of a surface, changed in such a way, tell its side. -/
+theorem sheet_at {P : Cube Iv → Cube Iv} {y u : V3 ℝ} (hu : Linear.Within u)
+    (hP : ∀ {p r}, Cube.Holds y p r → ∃ s : ℝ, 0 < s ∧ Cube.Holds u (P p) (s * r)) (alike : Alike (Cube.Holds y)) {s : Surf} (hs : s.Fit)
+    {p : V3 (Cube Iv)} {q : V3 ℝ} (k : p.Rel (Cube.Holds y) q) :
+    Sheet.At ⟨(Surf.parts s p).1, (Surf.parts s p).2.map fun c => .ofCube (P c)⟩ u (s.sideAt q ≤ 0) := by
+  rw [parts_kind s p q]
+  exact sheet_of hu hP hs (parts_alike alike hs k)
 
 theorem coord_spec {a : ℕ} {mid half : ℚ} {y : V3 ℝ} :
     Cube.Holds y (Cube.coord a mid half) (mid + half * (if a = 0 then y.x else if a = 1 then y.y else y.z)) := by
