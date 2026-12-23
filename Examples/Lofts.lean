@@ -80,6 +80,7 @@ def built : List (String × Loft.Built) := [
   ("built-duct", (adapter ∪ plate ∪ Solid.cylinder (vec 0 0 60) (vec 0 0 66) 25) \
     Loft.through [.square 34 (-10), .square 34 0, .circle 12 60, .circle 12 70] (skin := .straight)),
   ("hollow-duct", hollow [.square 40 0, .circle 15 60] [[.square 34 0, .circle 12 60]]),
+  ("built-drill-wide", Loft.through [.square 40 0, .circle 15 60] \ Solid.cylinder (vec 0 0 30) (vec 0 0 61) 15),
   ("hollow-elbow", hollow [.circle 15 0, ((Outline.circle 15 60).tilted 45 (axis := 90)).moved 20 0]
     [[.circle 12 0, ((Outline.circle 12 60).tilted 45 (axis := 90)).moved 20 0]] (below := .square) (above := .square)),
   ("hollow-vase", hollow [.circle 20 0, .circle 30 25, .circle 12 60, .circle 18 80] [[.circle 18 3, .circle 28 25, .circle 10 60, .circle 16 80]]),
