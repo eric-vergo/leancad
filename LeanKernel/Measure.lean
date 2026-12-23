@@ -1518,9 +1518,12 @@ def Face.bounded (f : Face) : Res Face.Part := do
   return p
 
 /-- The measures of `faces` (`Face.bounded`), each with the kind of its surface. Faces that bound a solid have a volume above
-zero. Where they are shown not to have it, a face was not found, and we refuse. -/
+zero. Where they are shown not to have it, a face was not found, and we refuse. Where a face is of a kind that is not
+measured, the refusal says that bounds are to be had. -/
 def Face.measures (faces : List Face) : Res (List (String × Face.Part)) := do
-  let parts ← faces.mapM fun f => return (f.surf.kind, ← f.bounded)
+  let told := fun (r : Refusal) => if r.kind != .unsupported then r else
+    r.reworded (s!"{·}, so there is no closed form for the volume; ask for bounds on it by `volumeWithin`")
+  let parts ← faces.mapM fun f => do return (f.surf.kind, ← f.bounded.mapError told)
   if faces.any (!·.loops.isEmpty) && notAbove (Val.sum (parts.map (·.2.volume))) then
     refuse .unclosed "the faces found bound no solid" ((faces.map (·.surf)).eraseDups.map .surf)
   return parts
