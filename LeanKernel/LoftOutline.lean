@@ -7,24 +7,30 @@ In this file we define the outlines that a loft runs through, each in a plane at
 each is cut into the same number of pieces, and the pieces with the same number belong together. Every point of a
 piece goes to the point of the other piece at the same share of its length.
 
-There are three ways to match.
+The ways to match (`Matching`) are:
 
-* Outlines with the same number of legs are matched leg to leg. Of the ways round, the one that moves the corners the
-  least is taken: the sum of the squares of the distances between matching corners, each measured from the centre of
-  area of its outline.
-* Outlines with different numbers of legs are matched by direction. Each corner of any of them goes to the points that
-  lie in the same direction from the centres of the others.
-* A whole circle has no corners. Its points are matched by direction to the corners of the outline before it, or else
-  after it.
+* `.leastTwist`, the default. Outlines with the same number of legs are matched leg to leg. Of the ways round, the one
+  that moves the corners the least is taken: the sum of the squares of the distances between matching corners, each
+  measured from the centre of area of its outline. Outlines with different numbers of legs have no such way round, and
+  are matched by direction.
+* `.byDirection`. Each corner of any outline goes to the points that lie in the same direction from the centres of the
+  others.
+* `.inOrder`. The first leg of each goes to the first legs of the others, and so on.
+* `.starting corners`. The same from the corners with these numbers on, one for each outline.
+* `.byHand places`. It says of each outline which places on it belong together.
 
-`Matching.inOrder` takes the legs as they are given, from the first leg of each. So it can turn one end against the
-other.
+A whole circle has no corners. Unless they are given by hand, its points are matched by direction to the corners of the
+outline before it, or else after it.
+
+A choice that the outlines do not allow is refused.
 
 ## Main definitions
 
 * `LeanKernel.Loft.Outline`: an outline of lines and arcs at a height.
 * `LeanKernel.Loft.Outline.square`, `.rect`, `.circle`, `.polygon`, `.path`: outlines.
+* `LeanKernel.Loft.Matching`: how points of the outlines are matched.
 * `LeanKernel.Loft.Outline.matched`: the outlines cut into pieces that belong together.
+* `LeanKernel.Loft.Outline.outward`: which way each point of an outline moves when its sides move out.
 
 ## Tags
 
@@ -120,14 +126,22 @@ def round? (l : List Piece) : Option P2 := match l with
 
 end Outline
 
-/-- How the points of a loft's outlines are matched. -/
+/-- How the points of a loft's outlines are matched. Corners are numbered from 0 as the outline gives them: its start
+is corner 0, the end of its first leg is corner 1. Legs of no length are not counted. -/
 inductive Matching where
-  /-- Leg to leg with the least twist where the numbers of legs are the same, and by direction where they are not. -/
-  | auto
+  /-- Leg to leg with the least twist, or by direction where the outlines have different numbers of legs. -/
+  | leastTwist
   /-- By direction from each outline's centre of area. -/
-  | direction
+  | byDirection
   /-- Leg to leg, from the first leg of each outline on. -/
   | inOrder
+  /-- Leg to leg, counterclockwise from the corner with the number that is given for each outline. That of a whole circle,
+  whose points are matched by direction, is 0. -/
+  | starting (corners : List Nat)
+  /-- For each outline a list of places on it. The first places of all lists belong together, and so do the second ones, and
+  so on. The place `2` is corner 2, and `2.5` is halfway along the leg from there to the next corner. A circle is one leg, so
+  `0.25` is a quarter of the way round from its start. Each corner of each outline has to be among its places. -/
+  | byHand (places : List (List Rat))
 deriving BEq, Repr, Inhabited
 
 namespace Outline
@@ -137,13 +151,15 @@ def bits : Nat := 120
 
 local notation "B" => bits
 
-/-- An outline in enclosures, counterclockwise: its pieces, whether it is a whole circle, its centre of area, or of
-the circle, and twice its area. -/
+/-- An outline in enclosures, counterclockwise: its pieces, whether it is a whole circle, a point at its centre of area
+as nearly as that is known, or the centre of the circle, and twice its area. -/
 structure Traced where
   spans : Array Span
   whole : Bool
   centre : Fix × Fix
   twice : Fix
+  /-- Whether the outline was given clockwise, so that the pieces run the other way. -/
+  back : Bool
 deriving Inhabited
 
 /-- Twice the area inside a closed curve of pieces, counted as positive on the left, or with `m` twice what the two
@@ -178,9 +194,10 @@ def traced (k : Int) (s : Outline) : Res Traced := do
   let spans := spans.toArray
   let area := twiceArea (spans.flatMap (·.halves B))
   if area.hasZero then refuse .invalid s!"a loft through an outline at height {s.height} that encloses no area"
-  let (spans, twice) := if area.lo > 0 then (spans, area) else (spans.reverse.map Span.back, area.neg)
+  let back := area.hi < 0
+  let (spans, twice) := if back then (spans.reverse.map Span.back, area.neg) else (spans, area)
   match round? l with
-  | some c => return ⟨spans, true, two c, twice⟩
+  | some c => return ⟨spans, true, two c, twice, back⟩
   | none =>
     let whole := spans.flatMap (·.halves B)
     -- The integrals of `x` and of `y` over the inside, from those of `x² dy / 2` and `-y² dx / 2` around it.
@@ -188,8 +205,9 @@ def traced (k : Int) (s : Outline) : Res Traced := do
     let y := whole.foldl (init := Fix.zero) fun a p => a - Span.integral (p.y.mul p.y) p.dx
     let some gx := x.over? Tight.fine twice | refuse .undecided "the centre of a loft's outline"
     let some gy := y.over? Tight.fine twice | refuse .undecided "the centre of a loft's outline"
-    let more := fun (x : Fix) => (⟨x.lo * 2 ^ (B - Tight.fine), x.hi * 2 ^ (B - Tight.fine)⟩ : Fix)
-    return ⟨spans, false, (more gx, more gy), twice⟩
+    -- Any point serves to tell directions from, so one is taken where the centre is known to be.
+    let more := fun (x : Fix) => let m := x.mid * 2 ^ (B - Tight.fine); (⟨m, m⟩ : Fix)
+    return ⟨spans, false, (more gx, more gy), twice, back⟩
 
 /-- An angle moved by whole turns to within half a turn of `near`, as far as the middles of both tell. -/
 def lifted (a near : Fix) : Fix :=
@@ -279,7 +297,7 @@ def byDirection (l : Array Traced) : Res (Array (Array Span)) := do
     | some (y, q, l) => if x.mid - y.mid ≤ apart then groups := groups.pop.push (y, q, l.push at_) else groups := groups.push (x, p, #[at_])
     | none => groups := #[(x, p, #[at_])]
   let unseen {α : Type} (i : Nat) : Res α := refuse .unsupported
-    s!"a loft matched by direction, through an outline (number {i + 1} from below) not all of which is seen from its centre; give all outlines as many legs"
+    s!"a loft matched by direction, through an outline (number {i + 1} from below) not all of which is seen from its centre; say with `matching := .byHand` which places belong together"
   (Array.range l.size).mapM fun i => do
     let t := l[i]!
     if t.whole then return ← circleAt t (groups.map (·.1))
@@ -317,29 +335,154 @@ def byDirection (l : Array Traced) : Res (Array (Array Span)) := do
         return Span.arc c r a' e'
     return turnedOn ((groups.size - g₀) % groups.size) made
 
+/-- The place `x` of an outline of `n` legs as it was given, on the pieces that run counterclockwise. -/
+def Traced.along (t : Traced) (x : Rat) : Rat :=
+  let n : Rat := (t.spans.size : Nat)
+  if t.back && x != 0 then n - x else x
+
+/-- The outlines `l` cut at the places that are given for each. -/
+def byHand (l : Array Traced) (places : Array (Array Rat)) : Res (Array (Array Span)) := do
+  if places.size != l.size then
+    refuse .invalid s!"a loft matched by hand with places on {places.size} outlines, through {l.size}"
+  let rows := places[0]!.size
+  if rows < 2 then refuse .invalid "a loft matched by hand with fewer than two places on an outline"
+  let mut out : Array (Array Span) := #[]
+  -- The places are taken in the order in which they come on the first outline.
+  let mut order : Array Nat := #[]
+  for i in [0:l.size] do
+    let t := l[i]!
+    let n := t.spans.size
+    let given := places[i]!
+    if given.size != rows then
+      refuse .invalid s!"a loft matched by hand with {rows} places on its first outline and {given.size} on outline {i + 1}"
+    if let some x := given.find? fun (x : Rat) => x < 0 || x ≥ (n : Rat) then
+      refuse .invalid s!"a loft matched by hand at place {x} of outline {i + 1}, whose corners are numbered from 0 to {n - 1}"
+    let at_ := given.map t.along
+    if i == 0 then order := (Array.range rows).qsort fun a b => at_[a]! < at_[b]!
+    let at_ := order.map (at_[·]!)
+    let gap := fun (k : Nat) => let d := at_[(k + 1) % rows]! - at_[k]!; if d ≤ 0 then d + (n : Nat) else d
+    if (List.range rows).foldl (fun s k => s + gap k) 0 != (n : Nat) then
+      refuse .invalid s!"a loft matched by hand with places that do not come in the same order round outline {i + 1} as round the first"
+    if t.whole then
+      let mut ways : Array Fix := #[]
+      let turn := (Fix.pi B).times 2
+      for x in at_ do
+        let j := x.floor.toNat
+        let .arc _ _ a e := t.spans[j]! | refuse .unsupported "a loft through a circle that is not one"
+        let w := a + Fix.mul B (e - a) (Fix.ofRat B (x - (j : Nat)))
+        ways := ways.push (match ways.back? with | some last => if w.mid < last.mid then w + turn else w | none => w)
+      out := out.push (← circleAt t ways)
+    else
+      if let some c := (List.range n).find? fun c => !at_.contains (c : Nat) then
+        let c := if t.back && c != 0 then n - c else c
+        refuse .invalid s!"a loft matched by hand that leaves out corner {c} of outline {i + 1}"
+      out := out.push <| (Array.range rows).map fun k =>
+        let j := at_[k]!.floor.toNat
+        t.spans[j]!.sub B (at_[k]! - (j : Nat)) (at_[k]! - (j : Nat) + gap k)
+  return out
+
 /-- `matched l how` is the outlines `l` cut into the same number of pieces, those with the same number belonging
 together. -/
 def matched (l : Array Traced) (how : Matching) : Res (Array (Array Span)) := do
+  if let .byHand places := how then return ← byHand l (places.toArray.map (·.toArray))
   let cornered := (Array.range l.size).filter fun i => !l[i]!.whole
+  let legs := l[cornered[0]?.getD 0]!.spans.size
+  let same := cornered.all fun i => l[i]!.spans.size == legs
+  -- How many legs on from its first each outline begins, where that is given.
+  let starts : Option (Array Nat) ← match how with
+    | .inOrder => pure (some (l.map fun _ => 0))
+    | .starting corners => do
+      let c := corners.toArray
+      if c.size != l.size then refuse .invalid s!"a loft with a first corner given for {c.size} outlines, through {l.size}"
+      for i in [0:l.size] do
+        let n := if l[i]!.whole then 1 else l[i]!.spans.size
+        if c[i]! ≥ n then
+          refuse .invalid s!"a loft matched from corner {c[i]!} of outline {i + 1}, {if n = 1 then "a circle, which has none but its start, 0"
+            else s!"whose corners are numbered from 0 to {n - 1}"}"
+      pure (some ((Array.range l.size).map fun i => if l[i]!.back && c[i]! != 0 then l[i]!.spans.size - c[i]! else c[i]!))
+    | _ => pure none
   if cornered.isEmpty then
     let quarter := (Fix.pi B).parts 2
     return ← l.mapM fun t => circleAt t ((Array.range 4).map fun i => quarter.times (i : Nat))
-  let same := cornered.all fun i => l[i]!.spans.size == l[cornered[0]!]!.spans.size
-  if how == .direction || how == .auto && !same then return ← byDirection l
-  if !same then refuse .invalid "a loft matched leg to leg, through outlines with different numbers of legs"
+  if how == .byDirection || how == .leastTwist && !same then return ← byDirection l
+  if !same then
+    refuse .invalid "a loft matched leg to leg, through outlines with different numbers of legs; match them by direction or by hand"
   let mut out : Array Traced := #[]
   let mut last : Option Traced := none
-  for t in l do
-    let mut t := t
+  for i in [0:l.size] do
+    let mut t := l[i]!
     if !t.whole then
-      if let some s := last then
-        if how == .auto then t := { t with spans := turnedOn (leastTwist s t) t.spans }
+      if let some c := starts then t := { t with spans := turnedOn c[i]! t.spans }
+      else if let some s := last then t := { t with spans := turnedOn (leastTwist s t) t.spans }
       last := some t
     out := out.push t
   (Array.range l.size).mapM fun i => do
     if !out[i]!.whole then return out[i]!.spans
     let beside := (cornered.toList.reverse.find? (· < i)).getD cornered[0]!
     circleAt out[i]! (← ways out[beside]!)
+
+/-! ### Which way is out -/
+
+/-- The direction of length one that points out of an outline at the start of its piece `s`, or at its end. -/
+def normal? (s : Span) (atEnd : Bool) : Option (Fix × Fix) := match s with
+  | .line p q => do
+    let d := less q p
+    let l := Fix.sqrt B (dot d d)
+    return (← d.2.over? B l, ← d.1.neg.over? B l)
+  | .arc _ _ a e =>
+    let (s, c) := Fix.sinCos B (if atEnd then e else a)
+    some (if (e - a).lo > 0 then (c, s) else (c.neg, s.neg))
+
+/-- For the outline `l` of a loft, the way that each of its points moves, times `k`, when all of its sides move out by
+one: a corner goes along the line that halves it. Each piece gives a piece. An arc has to go on smoothly at both ends,
+since it would not stay an arc about its centre otherwise. -/
+def outward (l : Array Span) (k : Fix) : Res (Array Span) := do
+  let n := l.size
+  let near : Int := 2 ^ (B - 40)
+  -- The way at the start of each piece, but where a straight side goes on.
+  let corners ← (Array.range n).mapM fun i => do
+    let some p := normal? l[(i + n - 1) % n]! true | refuse .undecided "which way is out at a corner of a loft's outline"
+    let some q := normal? l[i]! false | refuse .undecided "which way is out at a corner of a loft's outline"
+    let straight := Fix.size (p.1 - q.1) ≤ near && Fix.size (p.2 - q.2) ≤ near
+    let round := match l[(i + n - 1) % n]!, l[i]! with | .line .., .line .. => false | _, _ => true
+    if straight && !round then return none
+    if round && !straight then
+      refuse .unsupported "a loft whose skin leans at an outline in which an arc ends in a corner"
+    let sum := Fix.ofRat B 1 + dot p q
+    let some x := (p.1 + q.1).over? B sum | refuse .invalid "a loft whose skin leans at an outline with a corner that turns back"
+    let some y := (p.2 + q.2).over? B sum | refuse .invalid "a loft whose skin leans at an outline with a corner that turns back"
+    return some (Fix.mul B x k, Fix.mul B y k)
+  let some first := corners.findIdx? (·.isSome) | refuse .invalid "a loft whose skin leans at an outline with no corner"
+  -- Along a side it changes evenly from one corner to the next.
+  let long := fun (i : Nat) => match l[i % n]! with
+    | .line p q => let d := less q p; Fix.sqrt B (dot d d)
+    | .arc .. => Fix.zero
+  let mut ways : Array (Fix × Fix) := Array.replicate n (Fix.zero, Fix.zero)
+  for j in [0:n] do
+    let i := (first + j) % n
+    match corners[i]! with
+    | some w => ways := ways.set! i w
+    | none =>
+      let back := ((List.range n).find? fun m => corners[(i + n - m) % n]!.isSome).getD 0
+      let on := ((List.range n).find? fun m => corners[(i + m) % n]!.isSome).getD 0
+      let before := (List.range back).foldl (fun s m => s + long (i + n - 1 - m)) Fix.zero
+      let after := (List.range on).foldl (fun s m => s + long (i + m)) Fix.zero
+      let some u := before.over? B (before + after) | refuse .undecided "how long a side of a loft's outline is"
+      let p := (corners[(i + n - back) % n]!).getD (Fix.zero, Fix.zero)
+      let q := (corners[(i + on) % n]!).getD (Fix.zero, Fix.zero)
+      ways := ways.set! i (p.1 + Fix.mul B (q.1 - p.1) u, p.2 + Fix.mul B (q.2 - p.2) u)
+  return (Array.range n).map fun i =>
+    let (p, q) := (ways[i]!, ways[(i + 1) % n]!)
+    match l[i]! with
+    | .line .. => .line p q
+    | .arc _ _ a e =>
+      -- What is beside the arc and the arc itself agree on the way at the point between them only as far as it is known,
+      -- and the centre takes up the difference.
+      let k := if (e - a).lo > 0 then k else k.neg
+      let off := fun (w : Fix × Fix) (a : Fix) => let (s, c) := Fix.sinCos B a
+        max (Fix.size (w.1 - Fix.mul B c k)) (Fix.size (w.2 - Fix.mul B s k))
+      let c := Fix.zero.wider (max (off p a) (off q e))
+      .arc (c, c) k a e
 
 end Outline
 end LeanKernel.Loft

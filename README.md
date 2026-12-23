@@ -62,6 +62,9 @@ The kernel is in `LeanKernel/`, the proofs are a separate package in `proofs/`, 
 | `Bounds.lean`, `Checked.lean` | Lower and upper bounds for the volume of any recipe, and reports compared with them |
 | `Tight.lean`, `TightGraph.lean`, `TightPoly.lean` | Bounds for the volume of a recipe to a width that is asked for, or the reason why there are none. Tested, not yet proved |
 | `Held.lean` | Whether a recipe is shown to lie in a box. Tested, not yet proved |
+| `LoftOutline.lean`, `LoftBody.lean`, `Patch.lean` | Smooth lofts through outlines of lines and arcs: matching, a skin that is shown not to meet itself, bounds on the volume. Tested, not proved |
+| `LoftDraw.lean` | Triangles, pictures and STEP files of smooth lofts, in floating point |
+| `TightWords.lean` | What the bounds on a volume rest on, in words |
 | `Brep.lean` | The boundary. Every intersection curve is split where a third surface crosses it, and each piece is classified by the signs of exact jets on either side |
 | `Crossing.lean` | Exact results for closed intersection curves of a circular cylinder and a quadric |
 | `Measure.lean` | Volume and area from the edges, by the theorems of **Green**, **Gauss** and **Bonnet** |

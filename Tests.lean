@@ -3,6 +3,7 @@ import BrepBench.angles
 import LeanKernel.Alg
 import LeanKernel.Checked
 import Tests.Loft
+import Tests.LoftKinds
 import Tests.Tight
 
 /-!
@@ -5305,6 +5306,7 @@ def main (args : List String) : IO UInt32 := do
   say s!"{many} pairs: volumes and areas add up for {held}, {refused} refused as known{← took}"
   failed := failed + (← TightTests.run say threads)
   failed := failed + (← LoftTests.run say)
+  failed := failed + (← LoftKindTests.run say)
   let mut drawn : UInt64 := 0x9E3779B97F4A7C15
   let combinations := min many 200
   let mut right := 0

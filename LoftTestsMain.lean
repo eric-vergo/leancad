@@ -1,10 +1,11 @@
 import LeanKernel.LoftDraw
 import Tests.Loft
+import Tests.LoftKinds
 
 /-!
 # Tests of smooth lofts as they are drawn and written
 
-`lake exe lofttests` runs these and those of `Tests/Loft.lean`. The volume of the triangles of `Loft.mesh` is compared with
+`lake exe lofttests` runs these and those of `Tests/Loft.lean` and `Tests/LoftKinds.lean`. The volume of the triangles of `Loft.mesh` is compared with
 that of the loft, and lofts are written as STEP files. This is all in floating point, so it is no part of `lake exe tests`.
 
 ## Tags
@@ -53,13 +54,13 @@ def drawn : List (String × (Unit → Bool)) := [
   ("the triangles of an adapter", fun _ => agrees adapter),
   ("the triangles of a neck", fun _ => agrees neck),
   ("the triangles of an outline that turns in", fun _ => agrees (through [ell 30 10 0, ell 20 10 20])),
-  ("the triangles of a duct", fun _ => agrees (through [.rect 60 40 0, (Outline.circle 15 50).moved 40 0, (Outline.circle 15 80).moved 60 0] .square .square)),
+  ("the triangles of a duct", fun _ => agrees (through [.rect 60 40 0, (Outline.circle 15 50).moved 40 0, (Outline.circle 15 80).moved 60 0] (below := .square) (above := .square))),
   ("a STEP file", fun _ => written adapter),
   ("a STEP file of a neck", fun _ => written neck),
   ("a STEP file of a vase", fun _ => written (through [.circle 20 0, .circle 30 25, .circle 12 60, .circle 18 80]))]
 
 def main : IO UInt32 := do
-  let mut failed ← LoftTests.run IO.println
+  let mut failed := (← LoftTests.run IO.println) + (← LoftKindTests.run IO.println)
   for (name, ok) in drawn do
     if !ok () then
       failed := failed + 1

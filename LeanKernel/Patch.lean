@@ -179,6 +179,13 @@ def back : Span → Span
   | line p q => line q p
   | arc c r a e => arc c r e a
 
+/-- The part of the piece `s` from the share `u` of its length to the share `v`. -/
+def sub (b : Nat) (s : Span) (u v : Rat) : Span :=
+  let at_ := fun (p q : Fix) (u : Rat) => if u = 0 then p else if u = 1 then q else p + Fix.mul b (q - p) (Fix.ofRat b u)
+  match s with
+  | line p q => line (at_ p.1 q.1 u, at_ p.2 q.2 u) (at_ p.1 q.1 v, at_ p.2 q.2 v)
+  | arc c r a e => arc c r (at_ a e u) (at_ a e v)
+
 def start (b : Nat) : Span → Fix × Fix
   | line p _ => p
   | arc c r a _ => let (s, k) := Fix.sinCos b a; (c.1 + Fix.mul b r k, c.2 + Fix.mul b r s)

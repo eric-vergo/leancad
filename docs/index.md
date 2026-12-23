@@ -756,6 +756,42 @@ also where an operation was approximate.
 `Tests/Tight.lean`: on solids of known volume, among them every bench case, and on comparisons of the single steps with exact values.
 The bounds of `volumeBetween` are wider, and proved.
 
+### Smooth lofts
+
+`Loft.through` makes a solid with a skin through two or more outlines, given from the lowest up. An outline is a closed
+curve of lines and arcs at a height, which is its last number. What the kernel cannot show to be clear of itself is
+refused.
+
+```lean
+import LeanKernel
+open LeanKernel
+
+def outlines : List Loft.Outline := [.square 40 0, .circle 15 40, .regular 6 25 80]
+
+#eval (Loft.through outlines).map (·.told)   -- "volume 81680.7685197 ± 0.0000002 (computed bounds, not proved)"
+```
+
+Every kind of loft is this one command with arguments that have names. A choice that does not fit the outlines is
+refused with the reason. `lake exe lofts DIR` draws them all.
+
+| Argument | What it does |
+| --- | --- |
+| `(skin := .smooth)` | The default: no crease at the outlines between the first and the last |
+| `(skin := .straight)` | Straight from each outline to the next. It takes no `below` or `above` |
+| `(matching := .leastTwist)` | The default: leg to leg, starting where the corners move the least. Outlines with different numbers of legs are matched by direction |
+| `(matching := .byDirection)` | Each corner goes to what lies in its direction from the centre of the other outlines |
+| `(matching := .inOrder)` | The first leg to the first leg, and so on. The outlines need the same number of legs |
+| `(matching := .starting [0, 3])` | The same from these corners on, one for each outline, counterclockwise. The start of an outline is corner 0 |
+| `(matching := .byHand [[0, 1, 2, 3], [1, 2, 3, 0]])` | The places that belong together, one list for each outline. `1/2` is halfway from corner 0 to corner 1, and on a circle half of the way round. Each corner has to be among them |
+| `(below := .free)`, `(above := .free)` | The default at the lowest and the highest outline: no bend there |
+| `(below := .square)`, `(above := .square)` | The skin leaves the outline at a right angle to its plane |
+| `(below := .leaning 20)`, `(above := .leaning 20)` | At 20 degrees from the right angle, so that the solid widens from the outline on. A negative angle narrows it. Each side of the outline leans by the angle |
+| `.square (hold := 5)`, `.leaning 20 (hold := 5)` | The skin keeps this direction for a height of 5, and then begins to bend |
+
+The volume is the integral over the height of the area of the cross-section, which is computed with enclosures. That
+these steps are right is tested against numbers integrated outside the kernel, and not proved. The triangles, the picture
+and the STEP file (`Loft.mesh`, `Loft.picture`, `Loft.step`) are in floating point.
+
 ### What the tests compare
 
 `Tests.lean` checks so the volume of every bench case, of the solids worked out by hand, of a list of further solids,
