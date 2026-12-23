@@ -200,11 +200,11 @@ theorem before_ext {a b r s : Surd} (h : (ext a b r).Fit) (k : before r s = true
   · exact before_trans (before_of_root hg) k
 
 theorem addIn_fit (x y : Surd) (hx : x.Fit) (hy : y.Fit) : (addIn x y).Fit ∧ (addIn x y).roots ⊆ x.roots ∪ y.roots := by
-  induction x, y using addIn.induct with
-  | case1 x y => rw [addIn]; exact ⟨Flat.fit_add hx hy, by simp [roots]⟩
+  induction x, y using addIn_induct with
+  | case1 x y => change (flat (x + y)).Fit ∧ (flat (x + y)).roots ⊆ _; exact ⟨Flat.fit_add hx hy, by simp [roots]⟩
   | case2 x c d s ih =>
     have i := ih hx hy.1
-    rw [addIn]
+    rw [show addIn (flat x) (ext c d s) = ext (addIn (flat x) c) d s from rfl]
     refine ⟨⟨i.1, hy.2.1, hy.2.2.1, hy.2.2.2.1, fun g hg => ?_⟩, ?_⟩
     · rcases Finset.mem_union.1 hg with hg | hg
       · have := i.2 hg; simp only [roots, Finset.empty_union] at this
@@ -214,7 +214,7 @@ theorem addIn_fit (x y : Surd) (hx : x.Fit) (hy : y.Fit) : (addIn x y).Fit ∧ (
       gcongr
   | case3 a b r y ih =>
     have i := ih hx.1 hy
-    rw [addIn]
+    rw [show addIn (ext a b r) (flat y) = ext (addIn a (flat y)) b r from rfl]
     refine ⟨⟨i.1, hx.2.1, hx.2.2.1, hx.2.2.2.1, fun g hg => ?_⟩, ?_⟩
     · rcases Finset.mem_union.1 hg with hg | hg
       · have := i.2 hg; simp only [roots, Finset.union_empty] at this
@@ -225,7 +225,7 @@ theorem addIn_fit (x y : Surd) (hx : x.Fit) (hy : y.Fit) : (addIn x y).Fit ∧ (
   | case4 a b r c d ih1 ih2 =>
     have i := ih1 hx.1 hy.1
     have j := ih2 hx.2.1 hy.2.1
-    rw [addIn, ite_eq_left rfl]
+    rw [addIn_ext, ite_eq_left rfl]
     refine ⟨fit_join i.1 j.1 hx.2.2.1 hx.2.2.2.1 fun g hg => ?_, (roots_join ..).trans fun g hg => ?_⟩
     · rcases Finset.mem_union.1 hg with hg | hg
       · rcases Finset.mem_union.1 (i.2 hg) with h | h
@@ -247,7 +247,7 @@ theorem addIn_fit (x y : Surd) (hx : x.Fit) (hy : y.Fit) : (addIn x y).Fit ∧ (
       · exact .inl (.inr (.inr h))
   | case5 a b r c d s h1 h2 ih =>
     have i := ih hx hy.1
-    rw [addIn, ite_eq_right h1, ite_eq_left h2]
+    rw [addIn_ext, ite_eq_right h1, ite_eq_left h2]
     refine ⟨⟨i.1, hy.2.1, hy.2.2.1, hy.2.2.2.1, fun g hg => ?_⟩, fun g hg => ?_⟩
     · rcases Finset.mem_union.1 hg with hg | hg
       · rcases Finset.mem_union.1 (i.2 hg) with h | h
@@ -258,7 +258,7 @@ theorem addIn_fit (x y : Surd) (hx : x.Fit) (hy : y.Fit) : (addIn x y).Fit ∧ (
       simp only [roots, Finset.mem_insert, Finset.mem_union] at hg i2 ⊢; tauto
   | case6 a b r c d s h1 h2 ih =>
     have i := ih hx.1 hy
-    rw [addIn, ite_eq_right h1, ite_eq_right h2]
+    rw [addIn_ext, ite_eq_right h1, ite_eq_right h2]
     refine ⟨⟨i.1, hx.2.1, hx.2.2.1, hx.2.2.2.1, fun g hg => ?_⟩, fun g hg => ?_⟩
     · rcases Finset.mem_union.1 hg with hg | hg
       · rcases Finset.mem_union.1 (i.2 hg) with h | h
