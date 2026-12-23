@@ -856,7 +856,24 @@ def part := (adapter.built ∪ flange) \ drill
   (see [Tight bounds on a volume](#tight-bounds-on-a-volume)). For a drill or anything else with one cross-section all along a direction,
   the volume that it takes from the loft is an integral over the skin and the ends of the loft. Countersinks and balls take more work.
   Bounds further apart than a hundredth of the volume are told as `volume between 111000 and 117000 (the bounds are wide; computed
-  bounds, not proved)`. A recipe with two lofts has no volume yet.
+  bounds, not proved)`.
+* Two lofts in a recipe have a volume where they are shown to be apart or end to end, or one inside the other between the ends of both,
+  as a bore is. Their outlines have to be in parallel planes if they meet. Lofts whose skins cross or touch are refused there, but drawn.
+
+A hollow loft has holes in its outlines. `Loft.hollow` takes the outlines, and a list of outlines for each hole, with the arguments of
+`Loft.through`; `(within := …)` matches the outlines of the holes. A hole has to be inside, and apart from the others. It may
+end between the ends of the loft, as in a vase with a bottom:
+
+```lean
+import LeanKernel
+open LeanKernel
+
+def duct := Loft.hollow [.square 40 0, .circle 15 60] [[.square 34 0, .circle 12 60]]
+def vase := Loft.hollow [.circle 20 0, .circle 30 25, .circle 12 60] [[.circle 18 3, .circle 28 25, .circle 10 60]]
+
+#eval duct.told                                   -- "volume 20883.80940690 ± 0.00000008 (computed bounds, not proved)"
+#eval vase.told
+```
 
 The volume of a loft by itself is the integral over the height of the area of the cross-section, which is computed with enclosures. That
 these steps are right is tested against numbers integrated outside the kernel, and not proved. The triangles, the picture

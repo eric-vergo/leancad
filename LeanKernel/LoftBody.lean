@@ -492,10 +492,10 @@ inductive Spot where
   | near
 deriving BEq, Repr, Inhabited
 
-/-- `t.placeAt x y z` is where a point is whose first coordinates are `x` and `y`, and whose height is in the enclosure
-`z`. The cross-section at its height is cut until each stretch is to one side of the point, and those to its right tell
+/-- `t.placeNear x y z` is where a point is whose first coordinates are in the enclosures `x` and `y`, which are in the loft's units
+and have the bits of `Tight`, and whose height is in the enclosure `z`. The cross-section at its height is cut until each stretch is to one side of the point, and those to its right tell
 how often the outline goes round it. -/
-def placeAt (t : Loft) (x y : Surd) (z : Iv) : Spot := Id.run do
+def placeNear (t : Loft) (px py : Fix) (z : Iv) : Spot := Id.run do
   if z.hi < t.heights[0]! || z.lo > t.heights.back! then return .outside
   -- On the plane of an end the point is on the end or outside, which is told no further.
   if z.lo ≤ t.heights[0]! || z.hi ≥ t.heights.back! then return .near
@@ -503,11 +503,6 @@ def placeAt (t : Loft) (x y : Surd) (z : Iv) : Spot := Id.run do
   let share := fun (z : Rat) => (z - t.heights[k]!) / (t.heights[k + 1]! - t.heights[k]!)
   let (u, v) := (share z.lo, share z.hi)
   let w := t.weights[k]!.map fun c => upOf (Cubic.about c ((u + v) / 2) ((v - u) / 2))
-  let one := fun (x : Surd) =>
-    let i := Iv.ofSurd x (B + t.scale.natAbs)
-    let q : Rat := if t.scale ≥ 0 then mkRat 1 (2 ^ t.scale.toNat) else (2 ^ (-t.scale).toNat : Nat)
-    Fix.ofIv Tight.fine ⟨i.lo * q, i.hi * q⟩
-  let (px, py) := (one x, one y)
   -- Each stretch, in order: whether it is above the point, below it, or to the right or the left of it, and the
   -- height at which it starts.
   let mut l : Array (Int × Bool) := #[]
@@ -536,6 +531,14 @@ def placeAt (t : Loft) (x y : Surd) (z : Iv) : Spot := Id.run do
   for i in [0:n] do
     if l[i]!.2 then turns := turns + (if ends[(i + 1) % n]! then 1 else 0) - (if ends[i]! then 1 else 0)
   return if turns == 0 then .outside else .inside
+
+/-- `t.placeAt x y z` is where a point is whose first coordinates are `x` and `y`, and whose height is in the enclosure `z`. -/
+def placeAt (t : Loft) (x y : Surd) (z : Iv) : Spot :=
+  let one := fun (x : Surd) =>
+    let i := Iv.ofSurd x (B + t.scale.natAbs)
+    let q : Rat := if t.scale ≥ 0 then mkRat 1 (2 ^ t.scale.toNat) else (2 ^ (-t.scale).toNat : Nat)
+    Fix.ofIv Tight.fine ⟨i.lo * q, i.hi * q⟩
+  t.placeNear (one x) (one y) z
 
 /-- `t.place x y z` is where the point `(x, y, z)` is. -/
 def place (t : Loft) (x y : Surd) (z : Rat) : Spot := t.placeAt x y (Iv.ofRat z)

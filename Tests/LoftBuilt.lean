@@ -51,6 +51,32 @@ def bounded : List (String × Built × Rat) := [
   ("a drill and a flange", (adapter ∪ rod (vec 0 0 (-5)) (vec 0 0 0) 40) \ rod (vec 0 0 (-10)) (vec 0 0 100) 5, 87772.4110),
   ("a loft that lies, and a drill across it", Built.placed adapter (vec 0 0 0) (vec 0 1 0) (vec 0 0 1) (vec 1 0 0) \ rod (vec 30 (-60) 0) (vec 30 60 0) 6, 63805.1248)]
 
+/-- Recipes with two and more lofts, with their volumes. -/
+def several : List (String × Built × Rat) := [
+  ("a square taper in a square taper", tapered \ Loft.through [.square 36 0, .square 16 60], 13440),
+  ("what two lofts have in common", tapered ∩ Loft.through [.square 36 0, .square 16 60], 42560),
+  ("a duct whose ends are those of its bore", adapter \ Loft.through [.square 34 0, .circle 12 60], 20883.8094),
+  ("a duct whose bore goes on", adapter \ Loft.through [.square 34 (-1), .circle 12 61], 20927.9479),
+  ("a drilled duct", (adapter \ Loft.through [.square 34 0, .circle 12 60]) \ rod (vec (-60) 0 30) (vec 60 0 30) 6, 20202.2478),
+  ("a duct with two flanges", (adapter ∪ plate ∪ rod (vec 0 0 60) (vec 0 0 66) 25) \
+    Loft.through [.square 34 (-10), .square 34 0, .circle 12 60, .circle 12 70] (skin := .straight), 70408.0740),
+  ("two lofts beside each other", adapter ∪ tapered.built.placed (vec 100 0 0), 123744.7579),
+  ("two lofts end to end", tapered.built ∪ tapered.built.placed (vec 0 0 0) (vec 1 0 0) (vec 0 (-1) 0) (vec 0 0 (-1)), 112000),
+  ("a loft with two holes", hollow [.square 60 0, .square 40 60]
+    [[(Outline.circle 8 (-1)).moved 9 9, (Outline.circle 5 61).moved 9 9], [(Outline.circle 8 (-1)).moved (-9) (-9), (Outline.circle 5 61).moved (-9) (-9)]], 135807.3292),
+  ("a vase", hollow [.circle 20 0, .circle 30 25, .circle 12 60, .circle 18 80] [[.circle 18 0, .circle 28 25, .circle 10 60, .circle 16 80]], 20104.4784),
+  ("a loft in two parts that overlap", (tapered \ Solid.block (vec (-100) (-100) 40) (vec 100 100 100)) ∪
+    (tapered \ Solid.block (vec (-100) (-100) (-100)) (vec 100 100 20)), 56000)]
+
+/-- Recipes with two and more lofts that are refused, each with a word of the reason. -/
+def refused : List (String × Built × String) := [
+  ("two lofts whose skins cross", adapter ∪ tapered.built.placed (vec 10 0 0), "cross each other"),
+  ("two lofts that share an edge", tapered \ Loft.through [.square 40 0, .square 18 60], "too close to tell"),
+  ("two lofts askew", adapter ∪ tapered.built.placed (vec (-30) 0 20) (vec 0 1 0) (vec 0 0 1) (vec 1 0 0), "not in parallel planes"),
+  ("a hole outside", hollow [.square 40 0, .square 20 60] [[(Outline.circle 2 0).moved 50 0, (Outline.circle 2 60).moved 50 0]], "hole 1 is not inside"),
+  ("a hole around", hollow [.square 40 0, .square 20 60] [[.square 44 0, .square 24 60]], "hole 1 is not inside"),
+  ("a hole in a hole", hollow [.square 40 0, .square 20 60] [[.square 30 0, .square 10 60], [.square 20 0, .square 5 60]], "holes 1 and 2")]
+
 /-- Whether the bounds on the volume hold `v`, which is known to a thousandth, and are no further apart than a five-thousandth of it. -/
 def holds (b : Built) (v : Rat) : Bool := match b.volumeWithin with
   | .ok a => a.lo ≤ v + 1 / 1000 && v - 1 / 1000 ≤ a.hi && a.lo ≤ a.hi && (a.hi - a.lo) * 5000 ≤ a.lo
@@ -65,17 +91,17 @@ def places : List (P3 × Spot) := [
 /-- Runs the tests, tells of each that fails, and returns how many do. -/
 def run (say : String → IO Unit) : IO Nat := do
   let mut failed := 0
-  for (name, b, v) in known ++ bounded do
+  for (name, b, v) in known ++ bounded ++ several do
     if !holds b v then failed := failed + 1; say s!"FAILED the bounds of {name}: {b.told}, not {Iv.decimalOf v 4}"
   -- Bounds that are wide are told as such.
   let wide := (adapter \ rod (vec (-60) 0 30) (vec 60 0 30) 6 : Built).told { cells := 20 }
   if !(wide.startsWith "volume between " && (wide.splitOn "the bounds are wide").length == 2) then failed := failed + 1; say s!"FAILED wide bounds: {wide}"
-  let two := (adapter ∪ tapered.built.placed (vec 100 0 0) : Built).told
-  if (two.splitOn "more than one loft").length < 2 then failed := failed + 1; say s!"FAILED two lofts: {two}"
+  for (name, b, word) in refused do
+    if (b.told.splitOn word).length < 2 then failed := failed + 1; say s!"FAILED {name}: {b.told}"
   let part : Built := (adapter ∪ rod (vec 0 0 (-5)) (vec 0 0 0) 40) \ rod (vec (-60) 0 30) (vec 60 0 30) 6
   for (p, spot) in places do
     if part.place p != spot then failed := failed + 1; say s!"FAILED the place of {repr p}: {repr (part.place p)}"
-  say s!"{known.length + bounded.length + 2 + places.length} checks of lofts with solids"
+  say s!"{known.length + bounded.length + several.length + refused.length + 1 + places.length} checks of lofts with solids"
   return failed
 
 end LoftBuiltTests

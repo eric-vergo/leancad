@@ -7,7 +7,7 @@ import LeanKernel
 
 Lofts through two and more outlines, each with bounds on its volume and a picture in the folder `DIR`. In the pictures
 the dark lines are the outlines and the lines along which their matched corners go. After some that stand alone come every
-kind of loft through one square, one circle and one hexagon, the ways to match two squares, and lofts with solids.
+kind of loft through one square, one circle and one hexagon, the ways to match two squares, lofts with solids, and hollow ones.
 
 ## Tags
 
@@ -71,7 +71,13 @@ def built : List (String × Loft.Built) := [
   ("built-drill-down", adapter \ Solid.cylinder (vec 0 0 (-1)) (vec 0 0 61) 5),
   ("built-notch", adapter \ Solid.block (vec 10 (-50) 20) (vec 50 50 40)),
   ("built-duct", (adapter ∪ plate ∪ Solid.cylinder (vec 0 0 60) (vec 0 0 66) 25) \
-    Loft.through [.square 34 (-10), .square 34 0, .circle 12 60, .circle 12 70] (skin := .straight))]
+    Loft.through [.square 34 (-10), .square 34 0, .circle 12 60, .circle 12 70] (skin := .straight)),
+  ("hollow-duct", hollow [.square 40 0, .circle 15 60] [[.square 34 0, .circle 12 60]]),
+  ("hollow-vase", hollow [.circle 20 0, .circle 30 25, .circle 12 60, .circle 18 80] [[.circle 18 3, .circle 28 25, .circle 10 60, .circle 16 80]]),
+  ("hollow-two-holes", hollow [.square 60 0, .square 40 60] [
+    [(Outline.circle 8 0).moved 13 0, (Outline.circle 5 60).moved 9 0], [(Outline.square 14 0).moved (-13) 0, (Outline.circle 5 60).moved (-9) 0]]),
+  ("hollow-vase-cut", hollow [.circle 20 0, .circle 30 25, .circle 12 60, .circle 18 80] [[.circle 18 3, .circle 28 25, .circle 10 60, .circle 16 80]] \
+    Solid.block (vec (-100) 0 (-1)) (vec 100 100 81))]
 
 end Examples
 
