@@ -38,7 +38,8 @@ of the kernel.
 
 ## Main statements
 
-Each is a `Prop`, proved by the theorem of the same name with `_holds`, where there is one.
+Each is a `Prop`, proved in `Proofs/RepresentsHolds.lean` by the theorem of the same name with
+`_holds`.
 
 * `LeanKernel.Spec.ballRepresents`, `LeanKernel.Spec.boxRepresents`,
   `LeanKernel.Spec.cylinderRepresents`, `LeanKernel.Spec.hullRepresents`,
@@ -61,8 +62,8 @@ namespace LeanKernel
 /-- The solid of the recipe `s` is the set `A`, and `s` meets the conditions that the statements
 about recipes ask for.
 
-The recipe has an end (`Solid.bounded`), so a half-space, for which the kernel reports nothing, meets
-all the conditions but that one. The conditions do not say that the kernel reports a volume for `s`:
+The recipe has an end (`Solid.bounded`), so a half-space, for which the kernel reports nothing,
+meets all the conditions but that one. The conditions do not say that the kernel reports a volume for `s`:
 it can still refuse to measure how the surfaces of `s` meet. -/
 structure Solid.Represents (s : Solid) (A : Set Space) : Prop where
   /-- The numbers of the recipe are well formed. -/
