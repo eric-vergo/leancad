@@ -349,11 +349,10 @@ def beside (b : Brep) (e : Edge) (p way : P3) (u : Use) : Res (Surf × P3 × P3)
   let w := n.cross (if u.fwd then way else -way)
   return (s, n, w.smul (← rootOf "an edge's length" (w.dot w)).inv)
 
-/-- `near b t inward kept sharp named` is the region within `t` of the faces that `kept` accepts, outside the solid or
+/-- `near b t inward kept sharp` is the region within `t` of the faces that `kept` accepts, outside the solid or
 inside it, as pieces to add or to subtract. When `sharp` holds, the offset faces are extended past an edge until they
-meet. The piece of a face carries the tags of its surface in the recipe whose surfaces, with their tags, are `named`
-(`Solid.surfTags`), and the piece about an edge or a vertex the tags that every face there carries, each as
-`Solid.withTagsIn` gives them. Each piece is no more exact than `b` (`Solid.withMark`).
+meet. The names of the surfaces it makes are those of `nearNames`. Each piece is no more exact than `b`
+(`Solid.withMark`).
 
 At an edge between a kept face and an opening, a face that `kept` does not accept, the region ends square to the kept
 face. Where the opening leans in over the region's side, by less than a right angle from the kept face extended, there
@@ -364,15 +363,12 @@ is an edge that runs on at a corner where the region's side bends round another 
 At a corner, the region has a part of a ball where the corner itself is nearest. It has none where a face goes on round
 the corner by more than half a turn. It is refused about a cone's tip that edges run to, and at a corner where an
 opening meets two edges between kept faces that bend away from the region. -/
-def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : Bool := false)
-    (named : List (Surf × List String) := []) : Res (List Solid) := do
-  let tagsOf := fun (s : Surf) => s.tagsIn named
+def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : Bool := false) :
+    Res (List Solid) := do
   let faces := (← b.faces).filter fun f => kept f.surf
   let slabs := (← faces.mapM fun f => do
     let groups ← if f.loops.isEmpty then pure [[]] else Step.partsOf f
-    groups.mapM fun l => do return (← slab f l t inward).withTagsIn (tagsOf f.surf) named).flatten
-  let tagsAt := fun (l : List Edge) =>
-    sharedOf (l.flatMap fun e => e.uses.map fun u => (b.surfs[u.surf]?).elim [] tagsOf)
+    groups.mapM fun l => slab f l t inward).flatten
   let met ← b.edges.mapM fun e => do
     -- A straight edge may end at a cone's tip, where the cone has no normal, so we look at its middle.
     let at_ := match e.curve, e.ends with
@@ -476,7 +472,7 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : B
         let a := u.cross w
         return some (← wedge c a (e.curve.point x) (e.curve.point y) s)
     | _, _ => refuse .unsupported "the tube about an edge that is no line or circle"
-  let tubes ← met.filterMapM fun (e, _, l) => do return (← tubeOf e l).map (·.withTagsIn (tagsAt [e]) named)
+  let tubes ← met.filterMapM fun (e, _, l) => tubeOf e l
   -- What runs on past an edge ends square to the edge at its corners. Another face can leave a gap beyond that, up to
   -- where the face extended meets both the opening and that face.
   let gaps ← met.flatMapM fun (e, _, l) => do
@@ -502,7 +498,7 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : B
       let n := if (n.dot m).sign > 0 then -n else n
       let side := fun (n : P3) => (Surf.plane n (n.dot p), false)
       let gap := prim [side i, side (-w), side n, side c, (.plane m (m.dot p + t), false)] none
-      return some (gap.withTagsIn (tagsAt [e]) named)
+      return some gap
   -- At each vertex we take the part of the ball that faces away from all its edges.
   let points := (b.edges.filterMap fun e => e.ends.map fun (x, y) => [e.curve.point x, e.curve.point y]).flatten
     |>.foldl (fun acc p => if acc.contains p then acc else p :: acc) ([] : List P3)
@@ -545,9 +541,37 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : B
     if faces.any fun (_, _, _, u) => (b.surfs[u.surf]?).any (!kept ·) then
       refuse .unsupported "a shell at a corner where an opening meets two edges between kept faces" [.point p]
     let limits := ds.foldl (fun acc d => if acc.any fun (x : P3) => x.parallel d && (x.dot d).sign > 0 then acc else d :: acc) ([] : List P3)
-    return some ((bounded (.sphere p (t * t), false) (at_.flatMap (·.2.1)) (limits.map fun d => (.plane d (d.dot p), false)) (some ((Box.point p).grow (up t)))).withTagsIn
-      (tagsAt (b.edges.filter fun e => e.corners.contains p)) named)
+    return some (bounded (.sphere p (t * t), false) (at_.flatMap (·.2.1)) (limits.map fun d => (.plane d (d.dot p), false)) (some ((Box.point p).grow (up t))))
   return (slabs ++ tubes ++ gaps ++ balls).map (·.withMark b.exactness)
+
+/-- `nearNames b t inward kept named walls` is the surfaces that `near b t inward kept` can make, with their names, where
+the surfaces of the recipe with the boundary `b`, with their tags, are `named` (`Solid.surfTags`). The surface of a face
+that is offset carries the tags of the face, which has moved there. With `walls`, the face stays where it is, and the
+offset one is the far side of a wall: it carries only the tags that every face next to that face has too, and which so name
+more than the one face. The surface about an edge or a vertex carries the tags that every face there carries. -/
+def nearNames (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (named : List (Surf × List String))
+    (walls : Bool) : List (Surf × List String) :=
+  let tags := b.surfs.map (·.tagsIn named)
+  let tagsAt := fun (l : List Edge) => sharedOf (l.flatMap fun e => e.uses.map fun u => tags[u.surf]?.getD [])
+  let faces := b.faceSides.filterMap fun (i, out) => do
+    let f ← b.surfs[i]?
+    if !kept f then none
+    let moved ← (Surf.out f (if out != inward then t else -t)).toOption.join
+    let edges := b.edges.filter (·.uses.any (·.surf == i))
+    return (moved, if walls && !edges.isEmpty then tagsAt edges else tags[i]?.getD [])
+  let tubes := b.edges.filterMap fun e => match e.curve with
+    | .line p v => some (Surf.cyl p v (t * t), tagsAt [e])
+    | .circle c a _ _ r2 => (rootOf "a circle's radius" r2).toOption.map fun r => (Surf.torus c a r t, tagsAt [e])
+    | _ => none
+  let points := (b.edges.flatMap Edge.corners).foldl (fun acc p => if acc.contains p then acc else p :: acc) []
+  let balls := points.map fun p => (Surf.sphere p (t * t), tagsAt (b.edges.filter fun e => e.corners.contains p))
+  faces ++ tubes ++ balls
+
+/-- `movedBy sides t u` is where the surface `u` goes when each of `sides`, the surfaces of a recipe with the side its
+solid is on (`Solid.oriented`), is offset outward by `t`. -/
+def movedBy (sides : List (Surf × Bool)) (t : Surd) (u : Surf) : List Surf :=
+  sides.filterMap fun (s, flip) =>
+    if (s.same u).isSome then (Surf.out s (if flip then -t else t)).toOption.join else none
 
 /-- `grownRod sides t` is the set of points within `t` of a circular or elliptic cylinder between two planar ends at any
 angle. It is `none` if `sides` is not such a cylinder. Points by the wall lie inside the offset wall, up to the planes
@@ -588,12 +612,14 @@ def grownRod (sides : List (Surf × Bool)) (t : Surd) : Res (Option Solid) := do
 /-- The set of points within `t` of the solid `s`. It is no more exact than the boundary of `s` it reads
 (`Solid.withMark`). -/
 def grown (s : Solid) (t : Surd) : Res Solid := do
-  -- The notes around a rod do not hide it, and stay around what it grows into.
+  -- The notes around a rod do not hide it, and stay around what it grows into, with the names of its faces.
   if let (notes, prim sides _) := s.peeled then
-    if let some x ← grownRod sides t then return x.noted notes
-  let named := s.surfTags
+    if let some x ← grownRod sides t then return x.noted (notes.map (·.moved (movedBy sides t)))
   let b ← Brep.make s
-  return (unions (s :: (← near b t false (fun _ => true) (named := named)))).withMark b.exactness
+  let made := unions (s :: (← near b t false fun _ => true))
+  -- No face of `s` is left, unless nothing grows.
+  let new := nearNames b t false (fun _ => true) s.surfTags false
+  return (if t.isZero then made else made.renamed s new).withMark b.exactness
 
 /-- The set of points of the solid `s` at least `t` from its outside. Where it reads the boundary of `s`, it is no
 more exact than that boundary (`Solid.withMark`). A solid with a surface that is not proper is refused with that
@@ -615,29 +641,30 @@ def shrunk (s : Solid) (t : Surd) : Res Solid := do
       match ← each a, ← each b with
       | some a, some b => return some (a ∩ b)
       | _, _ => return none
-    | note n s => do return (← each s).map (note n)
+    | note n s => do return (← each s).map (note (n.moved (movedBy s.oriented (-t))))
     | union .. | diff .. | refused _ => return none
   if let some x ← each s then return x
-  let named := s.surfTags
   let b ← Brep.make s
-  return (cuts s (← near b t true (fun _ => true) (named := named))).withMark b.exactness
+  let made := cuts s (← near b t true fun _ => true)
+  let new := nearNames b t true (fun _ => true) s.surfTags false
+  return (if t.isZero then made else made.renamed s new).withMark b.exactness
 
 /-- The set of points of the solid `s` within `t` of its faces, except faces on the surfaces that `opening`
 accepts. How the wall ends at an opening is told at `near`. It is no more exact than the boundary of `s` it reads
 (`Solid.withMark`). -/
 def hollowed (s : Solid) (t : Surd) (opening : Surf → Bool) : Res Solid := do
-  let named := s.surfTags
   let b ← Brep.make s
-  return (s ∩ unions (← near b t true (fun f => !opening f) (named := named))).withMark b.exactness
+  let made := s ∩ unions (← near b t true fun f => !opening f)
+  return (made.carrying b.shown s (nearNames b t true (fun f => !opening f) s.surfTags true)).withMark b.exactness
 
 /-- The set of points outside the solid `s` within `t` of its faces, except faces on the surfaces that `opening`
 accepts. How the wall ends at an opening is told at `near`: at a convex edge, square to the wall's own face, whichever
 way that leans. It is no more exact than the boundary of `s` it reads (`Solid.withMark`). -/
 def wrapped (s : Solid) (t : Surd) (opening : Surf → Bool) : Res Solid := do
-  let named := s.surfTags
   let b ← Brep.make s
   -- Across a groove, what is near one side reaches into the solid past the other.
-  return (unions (← near b t false (fun f => !opening f) (named := named)) \ s).withMark b.exactness
+  let made := unions (← near b t false fun f => !opening f) \ s
+  return (made.carrying b.shown s (nearNames b t false (fun f => !opening f) s.surfTags true)).withMark b.exactness
 
 /-- A sheet is the part of one recipe's boundary that lies inside another, made of faces with no solid behind them.
 Its outward side is the recipe's. -/
@@ -654,13 +681,14 @@ def Sheet.thickened (s : Sheet) (out in_ : Surd) (sharp : Bool := false) : Res S
   let ends := (s.within.number none []).1.map (·.1)
   let kept := fun f => !ends.any fun e => (e.same f).isSome
   let edges := b.edges.map fun e => { e with uses := e.uses.filter fun u => (b.surfs[u.surf]?).any kept }
-  let named := s.of.surfTags
   let side := fun (t : Surd) (inward : Bool) =>
-    if t.isZero then pure [] else near { b with edges := edges } t inward kept sharp named
+    if t.isZero then pure [] else near { b with edges := edges } t inward kept sharp
   -- What reaches through the sheet to its other side does not belong to this side.
   let o ← side out false
   let i ← side in_ true
   let made := unions ((if o.isEmpty then [] else [unions o \ s.of]) ++ if i.isEmpty then [] else [unions i ∩ s.of])
-  return made.withMark b.exactness
+  let names := fun (t : Surd) (inward : Bool) =>
+    if t.isZero then [] else nearNames { b with edges := edges } t inward kept s.of.surfTags true
+  return (made.carrying b.shown s.of (names out false ++ names in_ true)).withMark b.exactness
 
 end LeanKernel.Solid

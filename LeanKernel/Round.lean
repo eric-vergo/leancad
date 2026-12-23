@@ -232,15 +232,13 @@ def past (solid : Solid) (picked : List (P3 × P3)) : Nat → List Rounding → 
     | none => return l
     | some (c, i, j) => past solid picked k (c :: (l.zipIdx.filter fun x => x.2 != i && x.2 != j).map (·.1))
 
-/-- `c.run t x y d tags named far` is what a fillet between `x` and `y` of the cross-section, outside the disc `d`,
-removes or fills around the end `t` of its edge, extended `far` to both sides. Its face carries the tags `tags`, as
-`Corner.piece` gives them. -/
-def Corner.run (c : Corner) (t : Stop) (x y : P2) (d : Surf) (tags : List String) (named : List (Surf × List String))
-    (far : Surd) : Res Solid := do
+/-- `c.run t x y d far` is what a fillet between `x` and `y` of the cross-section, outside the disc `d`,
+removes or fills around the end `t` of its edge, extended `far` to both sides. -/
+def Corner.run (c : Corner) (t : Stop) (x y : P2) (d : Surf) (far : Surd) : Res Solid := do
   let stop := fun (p on : P3) => ({ at_ := p, on, faces := [], beside := [] } : Stop)
   let ends := some (stop (t.at_ - t.on.smul far) (-t.on), stop (t.at_ + t.on.smul far) t.on)
   let nothing := unions []
-  return (← Corner.piece { c with ends } (nothing, ⟨[], [], [], .exact⟩) x y (some d) (tags := tags) (named := named)).getD nothing
+  return (← Corner.piece { c with ends } (nothing, ⟨[], [], [], .exact⟩) x y (some d)).getD nothing
 
 /-- `apart s b ridges hollows` refuses where a fillet at a hollow of `s` would overlap one at a ridge on a face. The solids
 `ridges` are what the fillets take away at the ridges, and `hollows` holds each fillet at a hollow and where it starts on
@@ -313,7 +311,7 @@ def rounded (s : Solid) (radius : P3 → Option Surd) : Res Solid := do
     let c := a.edge
     let (o, x, y) ← touching c.at_ c.first c.second a.r c.convex
     let d ← c.disc o a.r
-    let piece ← c.piece (s, brep) x y (some d) (tags := c.tagsIn brep named) (named := named) (near := a.near)
+    let piece ← c.piece (s, brep) x y (some d) (near := a.near)
     let piece := piece.map (nearer a.near)
     return (a, x, y, d, piece)
   let put := fun (k : Bool) (s x : Solid) => if k then s \ x else s ∪ x
@@ -326,7 +324,7 @@ def rounded (s : Solid) (radius : P3 → Option Surd) : Res Solid := do
     c.beds brep true l
   let (ridges, hollows) := l.partition (·.1.edge.convex)
   apart s brep (ridges.filterMap fun (_, _, _, _, piece) => piece) (hollows.map fun (a, x, y, _, _) => (a, x, y))
-  let s := l.foldl (init := s) fun s (a, _, _, _, piece) => placed s a piece
+  let rounds := l.foldl (init := s) fun s (a, _, _, _, piece) => placed s a piece
   let most := fun (a b : Surd) => if (a - b).sign > 0 then a else b
   let tips : List Tip := l.flatMap fun (a, x, y, d, _) =>
     let c := a.edge
@@ -336,30 +334,31 @@ def rounded (s : Solid) (radius : P3 → Option Surd) : Res Solid := do
       let way := fun (v : P2) => i.smul v.1 + n.smul v.2
       let tags := c.tagsIn brep named
       [u, v].map fun t => ⟨t.at_ + way c.at_, t.on, [way c.first.out, way c.second.out], c.convex, a.r,
-        most (apart2 x c.at_) (apart2 y c.at_), fun far => return nearer a.near (← c.run t x y d tags named far), tags, a.near⟩
+        most (apart2 x c.at_) (apart2 y c.at_), fun far => return nearer a.near (← c.run t x y d far), tags, a.near⟩
     | _, _, _, _ => []
   let places := tips.foldl (fun acc t => if acc.contains t.at_ then acc else t.at_ :: acc) ([] : List P3)
-  let made ← places.foldlM (init := s) fun s p => do
+  let ends ← places.filterMapM fun p => do
     let here := tips.filter fun t => t.at_ == p
     match here with
     | [a, b] =>
       let across := a.on.cross b.on
-      if a.convex != b.convex || across.isZero || !(a.out.any fun n => b.out.contains n) then return s
+      if a.convex != b.convex || across.isZero || !(a.out.any fun n => b.out.contains n) then return none
       -- Both fillets lie within this distance along either edge, which we get from the squared sine of the angle
       -- between the edges.
       let sin2 := across.dot across / (a.on.dot a.on * b.on.dot b.on)
       let far := fun (t : Tip) => Surd.ofRat (Iv.sqrtHi (up (4 * most a.reach b.reach / (sin2 * sin2 * t.on.dot t.on))))
       let x ← a.run (far a)
       let y ← b.run (far b)
-      return put a.convex s (x ∩ y)
+      return some (a.convex, x ∩ y, [])
     | [a, b, c] =>
-      if a.convex != b.convex || a.convex != c.convex || a.r != b.r || a.r != c.r then return s
+      if a.convex != b.convex || a.convex != c.convex || a.r != b.r || a.r != c.r then return none
       let faces := (here.flatMap (·.out)).foldl (fun acc n => if acc.contains n then acc else n :: acc) ([] : List P3)
-      match cornered p a.r a.convex faces (here.map (·.on)) with
-      | some x => return put a.convex s (nearer (here.flatMap (·.near)) (x.withTagsIn (sharedOf (here.map (·.tags))) named))
-      | none => return s
-    | _ => return s
+      return (cornered p a.r a.convex faces (here.map (·.on))).map fun x =>
+        (a.convex, nearer (here.flatMap (·.near)) x, x.ballNames (sharedOf (here.map (·.tags))))
+    | _ => return none
+  let made := ends.foldl (fun s (k, x, _) => put k s x) rounds
   inOne brep made (l.any (·.1.edge.convex))
-  return made.withMark brep.exactness
+  let new := l.flatMap (fun (a, _, _, d, _) => a.edge.names brep named (.ok (some d))) ++ ends.flatMap (·.2.2)
+  return (made.carrying brep.shown s new).withMark brep.exactness
 
 end LeanKernel.Solid
