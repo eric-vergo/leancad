@@ -4,7 +4,8 @@ import Lean
 # Axiom check
 
 Run `lake env lean --run axioms.lean` after building the proofs. It fails if anything in `Proofs/` depends on more
-than Lean's three standard axioms, as an unfinished proof (`sorryAx`) does.
+than Lean's three standard axioms, as an unfinished proof (`sorryAx`) does, and one that trusts the compiler: a tactic of
+LeanCert that takes `native_decide` leaves an axiom of its own for each use.
 -/
 
 open Lean

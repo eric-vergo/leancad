@@ -11,7 +11,7 @@ introduction, an example and an overview of the files.
   whose names contain it, and `kernel step DIR` to also write each case to `DIR` as STEP.
 * To run the tests, run `lake exe tests DIR [N]`. This runs `N` of the 1000 random pairs (CI uses 100) and writes the
   STEP files to `DIR`.
-* To check the proofs, which need Mathlib, run `lake build` in `proofs/`.
+* To check the proofs, which need Mathlib and [LeanCert](https://github.com/alerad/leancert), run `lake build` in `proofs/`.
 
 ## Using leancad as a dependency
 
@@ -1012,7 +1012,10 @@ The kernel refuses:
   (`Reread.check`). The file's description says to what accuracy it was checked, or "not checked" with what was not
   decided: so it is for surfaces fitted by splines, rounded plates, the round and the slope along an ellipse, and edges that
   run to where a surface comes to a point on its axis. Which holes belong to one face, and which hollows to one body, is not
-  compared. The check is not proved.
+  compared. Of the check, one step is proved (`Patch.exists_zero_of_holds`): a Bézier piece that `Patch.holds` accepts has,
+  within the accuracy of each of its points, a zero of the surface's polynomial, where the gradient of that polynomial shows
+  it. The reading of the text, the halving of pieces, the comparison with the edges and the case where a surface comes to a
+  point are tested, not proved.
 * No bounds on the volume (`volumeBetween`) of a recipe with a part that is refused, or whose surface is not proper or
   has a number that is not well formed (`Solid.no`), and no picture (`picture`) of it, with the same reason; and no
   picture of a recipe without end.
