@@ -189,7 +189,7 @@ structure Stretch where
   span : Nat
   d : Nat
   n : Nat
-deriving BEq, Hashable, Repr, Inhabited
+deriving DecidableEq, Hashable, Repr, Inhabited
 
 /-- A layer of heights: in the layer `k` between two outlines, the shares of its height from `n / 2ᵈ` to `(n + 1) /
 2ᵈ`. -/
@@ -197,7 +197,7 @@ structure Layer where
   k : Nat
   d : Nat
   n : Nat
-deriving BEq, Hashable, Repr, Inhabited
+deriving DecidableEq, Hashable, Repr, Inhabited
 
 def Stretch.halves (s : Stretch) : Stretch × Stretch := (⟨s.span, s.d + 1, 2 * s.n⟩, ⟨s.span, s.d + 1, 2 * s.n + 1⟩)
 def Layer.halves (s : Layer) : Layer × Layer := (⟨s.k, s.d + 1, 2 * s.n⟩, ⟨s.k, s.d + 1, 2 * s.n + 1⟩)
@@ -365,53 +365,62 @@ def Stretch.meets (pieces : Nat) (s r : Stretch) : Bool :=
 size of the errors of the numbers. -/
 def deepest : Nat := Tight.half
 
+/-- More than how often a layer and two stretches are halved before all of them have reached `deepest`. -/
+def fuel : Nat := 4 * deepest
+
 /-- How many pairs of stretches are looked at before a loft is given up as not decided. -/
 def patience : Nat := 400000
 
 /-- Shows that the stretches `p` and `q`, which may be one, meet nowhere in the layer `l` but where one ends and the
-other starts. Halves what adds the most until that shows, and throws the place where it does not. -/
-partial def simple (t : Loft) (p q : Stretch) (l : Layer) : Search Unit := do
-  let pieces := t.spans[0]!.size
-  let k ← modifyGet fun k => (k.looked, { k with looked := k.looked + 1 })
-  if k ≥ patience then throw ⟨l, p, q, true⟩
-  let a ← sheet t p l
-  let b ← if p == q then pure a else sheet t q l
-  let joins := (if p.meets pieces q then 1 else 0) + (if q.meets pieces p then 1 else 0)
-  let done :=
-    if p == q then joins == 0 && (let (u, v) := shortened a.dx.c[0]! a.dy.c[0]!; forward [a] u v)
-    else if joins == 0 then a.clear b
-    else joins == 1 && (let (u, v) := between a b; forward [a, b] u v)
-  if done then return
-  -- For one stretch or neighbours the directions matter, and for others the places.
-  let near := p == q || joins > 0
-  let grids := fun (s : Sheet) => if near then #[s.dx, s.dy] else #[s.x, s.y]
-  let sum := fun (f : Two → Int) (s : Sheet) => (grids s).foldl (fun m g => m + f g) 0
-  let (x, y, z) := (sum along a, sum along b, sum up a + sum up b)
-  -- A curve that joins itself at both ends, or a corner, is only told apart when it is cut.
-  if z > x + y && l.d < deepest && joins < 2 then
-    simple t p q l.halves.1
-    simple t p q l.halves.2
-  else if p == q then
-    if p.d ≥ deepest then throw ⟨l, p, q, false⟩
-    let (p₁, p₂) := p.halves
-    simple t p₁ p₁ l
-    simple t p₂ p₂ l
-    simple t p₁ p₂ l
-  else
-    if min p.d q.d ≥ deepest then throw ⟨l, p, q, false⟩
-    if joins == 1 || p.d < q.d || p.d == q.d && x ≥ y then
-      -- Of neighbours both are halved, as their directions differ where they join.
+other starts. Halves what adds the most until that shows, at most as often as the first number says, and throws the place where it
+does not. -/
+def simple (t : Loft) : Nat → Stretch → Stretch → Layer → Search Unit
+  | 0, p, q, l => throw ⟨l, p, q, false⟩
+  | fuel + 1, p, q, l => do
+    let pieces := t.spans[0]!.size
+    let k ← modifyGet fun k => (k.looked, { k with looked := k.looked + 1 })
+    if k ≥ patience then throw ⟨l, p, q, true⟩
+    let a ← sheet t p l
+    let b ← if p == q then pure a else sheet t q l
+    let joins := (if p.meets pieces q then 1 else 0) + (if q.meets pieces p then 1 else 0)
+    let done :=
+      if p == q then joins == 0 && (let (u, v) := shortened a.dx.c[0]! a.dy.c[0]!; forward [a] u v)
+      else if joins == 0 then a.clear b
+      else joins == 1 && (let (u, v) := between a b; forward [a, b] u v)
+    if done then return
+    -- For one stretch or neighbours the directions matter, and for others the places.
+    let near := p == q || joins > 0
+    let grids := fun (s : Sheet) => if near then #[s.dx, s.dy] else #[s.x, s.y]
+    let sum := fun (f : Two → Int) (s : Sheet) => (grids s).foldl (fun m g => m + f g) 0
+    let (x, y, z) := (sum along a, sum along b, sum up a + sum up b)
+    -- A curve that joins itself at both ends, or a corner, is only told apart when it is cut.
+    if z > x + y && l.d < deepest && joins < 2 then
+      simple t fuel p q l.halves.1
+      simple t fuel p q l.halves.2
+    else if p == q then
+      if p.d ≥ deepest then throw ⟨l, p, q, false⟩
       let (p₁, p₂) := p.halves
-      if joins == 1 then
-        let (q₁, q₂) := q.halves
-        for p in [p₁, p₂] do for q in [q₁, q₂] do simple t p q l
-      else
-        simple t p₁ q l
-        simple t p₂ q l
+      simple t fuel p₁ p₁ l
+      simple t fuel p₂ p₂ l
+      simple t fuel p₁ p₂ l
     else
-      let (q₁, q₂) := q.halves
-      simple t p q₁ l
-      simple t p q₂ l
+      if min p.d q.d ≥ deepest then throw ⟨l, p, q, false⟩
+      if joins == 1 || p.d < q.d || p.d == q.d && x ≥ y then
+        -- Of neighbours both are halved, as their directions differ where they join.
+        let (p₁, p₂) := p.halves
+        if joins == 1 then
+          let (q₁, q₂) := q.halves
+          simple t fuel p₁ q₁ l
+          simple t fuel p₁ q₂ l
+          simple t fuel p₂ q₁ l
+          simple t fuel p₂ q₂ l
+        else
+          simple t fuel p₁ q l
+          simple t fuel p₂ q l
+      else
+        let (q₁, q₂) := q.halves
+        simple t fuel p q₁ l
+        simple t fuel p q₂ l
 
 /-- Bounds of the two coordinates of the points of the skin. -/
 def bounded (t : Loft) : Search (Fix × Fix) := do
@@ -429,12 +438,10 @@ def bounded (t : Loft) : Search (Fix × Fix) := do
   return out.getD (Fix.zero, Fix.zero)
 
 /-- Shows that no cross-section of the loft meets itself. -/
-def shown (t : Loft) : Search Unit := do
+def shown (t : Loft) : Search Unit :=
   let n := t.spans[0]!.size
-  for k in [0:t.weights.size] do
-    let l : Layer := ⟨k, 0, 0⟩
-    for i in [0:n] do
-      for j in [i:n] do simple t ⟨i, 0, 0⟩ ⟨j, 0, 0⟩ l
+  (List.range t.weights.size).forM fun k => do
+    (List.range n).forM fun i => (List.range (n - i)).forM fun j => simple t fuel ⟨i, 0, 0⟩ ⟨i + j, 0, 0⟩ ⟨k, 0, 0⟩
     modify fun k => { k with sheets := {} }
 
 /-! ### Making a loft -/
@@ -540,6 +547,10 @@ def through (l : List Outline) (skin : Skin := .smooth) (matching : Matching := 
   let planes := planes ++ (ways ++ ways').map fun _ => none
   let t : Loft := ⟨k, heights, spans, weights, formsOf spans, planes, (Fix.zero, Fix.zero), tips, last⟩
   let t := if t.isTilted then { t with hull := match (bounded t).run.run {} |>.1 with | .ok x => x | .error _ => (Fix.zero, Fix.zero) } else t
+  -- The volume is that of the solid where the outlines, all of as many pieces, are gone round counterclockwise.
+  let real := if tips.1 then 1 else 0
+  unless spans.all (·.size == spans[0]!.size) && (t.forms[real]!)[real]!.lo > 0 do
+    refuse .undecided "a loft whose outlines are not shown to fit each other"
   unless t.rising do
     refuse .invalid ("a loft through tilted outlines whose planes meet beside it, or come close to that: tilt them less, or put them " ++
       "farther from each other")
