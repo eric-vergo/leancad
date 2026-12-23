@@ -4294,6 +4294,70 @@ def fileChangeFaults : List String :=
   says "crossed-bars" "checked against its solid within 1.E-7'" (brep "crossed-bars") ++
   says "a lemon" "not checked: whether an edge is on its torus" (((fileSolids.find? (·.name == "lemon")).elim (throw "no such solid") (·.solid)).bind Brep.make)
 
+/-- The numbers of the entities that a line of a STEP file refers to, each after its `#`. -/
+def entityRefs (l : String) : List String := ((l.splitOn "#").drop 2).map fun r => "#" ++ (r.takeWhile (·.isDigit)).toString
+
+/-- The lines of the type `kind` that refer to at least `few` entities. -/
+def entityLines (kind : String) (few : Nat) (t : String) : List String :=
+  (t.splitOn "\n").filter fun l => (l.splitOn ("=" ++ kind ++ "(")).length > 1 && (entityRefs l).length ≥ few
+
+/-- A line with one reference in place of another. -/
+def otherRef (l old new : String) : String := (l.replace (old ++ ",") (new ++ ",")).replace (old ++ ")") (new ++ ")")
+
+/-- The first two faces that have several loops and lie on surfaces written alike trade the loops at `i` in the one and `k` in the
+other. -/
+def loopsTraded (i k : Nat) (t : String) : String :=
+  let on := fun (l : String) => ((t.splitOn "\n").find? (·.startsWith ((entityRefs l).getLast?.getD "" ++ "="))).map fun s => (s.splitOn "=").drop 1
+  let faces := entityLines "ADVANCED_FACE" 3 t
+  let pair : Option (String × String) := faces.findSome? fun l => (faces.find? fun m => m != l && on m == on l).map (l, ·)
+  match pair with
+  | none => t
+  | some (l, m) =>
+    let (a, b) := ((entityRefs l)[i]?.getD "", (entityRefs m)[k]?.getD "")
+    (t.replace l (otherRef l a b)).replace m (otherRef m b a)
+
+/-- The first two bodies with a hollow trade their hollows. -/
+def hollowsTraded (t : String) : String :=
+  match entityLines "BREP_WITH_VOIDS" 2 t with
+  | l :: m :: _ =>
+    let (a, b) := ((entityRefs l)[1]?.getD "", (entityRefs m)[1]?.getD "")
+    (t.replace l (otherRef l a b)).replace m (otherRef m b a)
+  | _ => t
+
+/-- The first body with a hollow has it for its outside, and its outside for the hollow. -/
+def hollowOutside (t : String) : String :=
+  match entityLines "BREP_WITH_VOIDS" 2 t, entityLines "ORIENTED_CLOSED_SHELL" 1 t with
+  | l :: _, h :: _ =>
+    let (a, b) := ((entityRefs l).headD "", (entityRefs h).headD "")
+    (t.replace l (otherRef l a b)).replace h (otherRef h b a)
+  | _, _ => t
+
+/-- Changes to what belongs together in the STEP file of a solid, with each edge and surface left as it is: which loops are of one
+face, and which shells of one body. `Step.fileChecked` writes the file of the solid as checked, and refuses the changed one. -/
+def nestChanges : List (String × Solid × (String → String)) :=
+  let plate := fun (x : Int) => b x 0 0 (x + 4) 4 1 \ cylinder (at_ (x + 2) 2 (-1)) (at_ (x + 2) 2 2) 1
+  let box := fun (x : Int) => b x 0 0 (x + 4) 4 4 \ b (x + 1) 1 1 (x + 2) 2 2
+  let shaft := cylinder (vec 0 0 0) (vec 0 0 9) 3 \ (cylinder (vec 0 0 4) (vec 0 0 5) 4 \ cylinder (vec 0 0 3) (vec 0 0 6) 2)
+  let belts := ring (vec 0 0 0) (vec 0 0 1) 6 2 ∩ b (-9) (-9) (-1) 9 9 1
+  [("a hole in the face of another plate", plate 0 ∪ plate 9, loopsTraded 1 1),
+   ("two outlines as one face, and two holes as another", plate 0 ∪ plate 9, loopsTraded 1 0),
+   ("one end of a part of a shaft for that of another part", shaft, loopsTraded 1 1),
+   ("one rim of a ring's inside for that of its outside", belts, loopsTraded 1 1),
+   ("a hollow in another box", box 0 ∪ box 9, hollowsTraded),
+   ("a hollow for its body, and the body for the hollow", box 0, hollowOutside)]
+
+/-- What is wrong with how the files of `nestChanges` are written and refused. -/
+def nestFaults : List String :=
+  nestChanges.flatMap fun (why, s, change) => match Brep.make s with
+    | .error e => [s!"{why}: {e.why}"]
+    | .ok b =>
+      (match Step.fileChecked "nest" [b] with
+        | .ok (_, v) => if v.left.isEmpty then [] else [s!"{why}: the right file is not checked: {v.left}"]
+        | .error e => [s!"{why}: the right file is refused: {e.why}"]) ++
+      match Step.fileChecked "nest" [b] change with
+      | .ok (_, v) => [s!"{why}: the file is written, {v.left}"]
+      | .error e => if e.kind == .contradicted then [] else [s!"{why}: {e.why}"]
+
 /-- Balls cut by circles that touch each other, where a loop has a cusp: it turns by half a turn, to the left at a sharp point of
 the face and to the right where the face goes round one. Each comes with its volume, its area where that is worked out, both by
 hand, and its faces, but for the flat one that a bore touches along a line. A cap of height `h` has volume `π h² (3 r - h) / 3`
@@ -5142,10 +5206,10 @@ def main (args : List String) : IO UInt32 := do
       say s!"FAILED {name}: written, and listed as refused"
   IO.FS.writeFile s!"{dir}/expected.tsv" (String.join (table.reverse.map (· ++ "\n")))
   say s!"{table.length} STEP files over {fileSolids.length} solids, {fileCuts.length} cuts of each, {fileMirrors.length} in a mirror, {fileHoles.length} with holes in a parabolic wall, and {fileCurves.length} solids for the kinds of curve; {filesRefused.length} refused{← took}"
-  for why in fileChangeFaults do
+  for why in fileChangeFaults ++ nestFaults do
     failed := failed + 1
     say s!"FAILED {why}"
-  say s!"{fileChanges.length} STEP files changed into ones of other solids{← took}"
+  say s!"{fileChanges.length + nestChanges.length} STEP files changed into ones of other solids{← took}"
   for (name, s, want) in cavityExports do
     match s.step name with
     | .error e =>

@@ -792,7 +792,7 @@ enclosures) before tracing was also tried: it removes 28 of 129 calls, but slows
 
 Only traced curves still use floating point on the measured path (`sideNear`, `outward`, `ownSheet`, `usesNear`); the
 other floats there write STEP (`Coedge.trail`, `crossedSweep`). The tested path, by imports, is checked in CI by
-`.github/floats.py`, which fails if the floats on it grow. It has 32 modules, of which only `Trace`, `Step`, `Fit`,
+`.github/floats.py`, which fails if the floats on it grow. It has 33 modules, of which only `Trace`, `Step`, `Fit`,
 `Brep`, `Curve`, `Tol` and `Measure` mention floats. `Net` and the sweeps, lofts, moulds and rolls of freeform surfaces
 are not on it: every case's recipe consists of surfaces only (`Solid.prim`), and the bench imports none of them.
 
@@ -1011,8 +1011,10 @@ The kernel refuses:
   every edge and face with the solid's, each whole and not at sample points, to the accuracy that the file states
   (`Reread.check`). The file's description says to what accuracy it was checked, or "not checked" with what was not
   decided: so it is for surfaces fitted by splines, rounded plates, the round and the slope along an ellipse, and edges that
-  run to where a surface comes to a point on its axis. Which holes belong to one face, and which hollows to one body, is not
-  compared. Of the check, one step is proved (`Patch.exists_zero_of_holds`): a Bézier piece that `Patch.holds` accepts has,
+  run to where a surface comes to a point on its axis. It compares which holes belong to one face and which hollows to one body
+  too, and leaves that open for several loops on a torus that reaches its axis or on a surface turned from a conic that does
+  (`Unrolled.of`). The check does a limited amount of work (`Reread.patience`), and what is not decided by then is "not
+  checked". Of the check, one step is proved (`Patch.exists_zero_of_holds`): a Bézier piece that `Patch.holds` accepts has,
   within the accuracy of each of its points, a zero of the surface's polynomial, where the gradient of that polynomial shows
   it. The reading of the text, the halving of pieces, the comparison with the edges and the case where a surface comes to a
   point are tested, not proved.

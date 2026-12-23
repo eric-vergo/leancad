@@ -1634,6 +1634,7 @@ def body (b : Brep) : W (List Nat) := do
           | some (p, q) => some ((Box.point p).join (Box.point q))
           | none => e.edge.curve.box?)
       made := ⟨n, own, third, box, source⟩ :: made
+  modify fun s => { s with book.solids := made.map (·.entity) :: s.book.solids }
   let groups := shells made.length (made.map fun m => (m.entity, m.edges))
   let found ← groups.mapM fun g => do
     let own := made.filter fun m => g.contains m.entity
@@ -1703,7 +1704,7 @@ def checked (name : String) (body : W (List Nat)) (alter : String → String := 
   let name := quoted name
   let (data, book) ← entities name body
   let data := alter data
-  let v ← if book.faces.isEmpty then pure ⟨Reread.accuracy 0, ["surfaces fitted by splines"]⟩ else Reread.check first data book
+  let v ← if book.faces.isEmpty then pure { places := Reread.accuracy 0, left := ["surfaces fitted by splines"] } else Reread.check first data book
   let within := "1.E" ++ toString (-v.places)
   let about := if v.left.isEmpty then s!"checked against its solid within {within}" else "not checked: " ++ String.intercalate ", " v.left
   return (head name about within ++ data ++ "ENDSEC;\nEND-ISO-10303-21;\n", v)

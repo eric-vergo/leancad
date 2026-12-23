@@ -1,5 +1,5 @@
 import LeanKernel.Measure
-import LeanKernel.Bezier
+import LeanKernel.Region
 
 /-!
 # Checking a STEP file against its solid
@@ -17,10 +17,11 @@ passes is shown and not sampled. For a file in which nothing is left open,
 * every edge's curve, all along, is within the file's accuracy of the surfaces of the solid that it lies between, and goes
   from its one vertex to its other without turning back by more than that, through the middle of the solid's edge;
 * every surface, as far as it is written or as the solid reaches, is within that accuracy of the solid's surface, and faces
-  out of the solid. Of a surface that is turned from a curve across its axis, this is so for the sheet of the one side.
+  out of the solid. Of a surface that is turned from a curve across its axis, this is so for the sheet of the one side;
+* the loops of each face are the whole boundary of one region of its surface, each shell is in one piece, and each hollow is in
+  the innermost body around it.
 
 What contradicts this for certain is refused, as a file of another solid. What is neither shown nor contradicted is listed.
-Which holes belong to one face, and which hollows to one body, is not compared.
 
 ## Main definitions
 
@@ -425,16 +426,31 @@ structure Ledger where
   edges : List (Nat × Edge × List (Surf × Bool × Bool)) := []
   /-- The faces, each with its surface and whether it points out of it. A face that is written as several has none. -/
   faces : List (Nat × Option (Surf × Bool)) := []
+  /-- The faces of each solid. -/
+  solids : List (List Nat) := []
 
 /-- What a check that contradicts nothing leaves: the accuracy it was made to, as the power of ten that it is the reciprocal of, and
 what it did not show. -/
 structure Verdict where
   places : Int
   left : List String
+  /-- The work that was done to compare the curves and surfaces, in the units of `Patch.work`. -/
+  work : Nat := 0
 
-private abbrev C := StateT (List String) Res
+/-- What a check has left open so far, and the work that it may still do. -/
+private structure Open where
+  left : List String := []
+  work : Nat
 
-private def leave (why : String) : C Unit := modify fun l => if l.contains why then l else l ++ [why]
+private abbrev C := StateT Open Res
+
+/-- The work that a check may do. It takes some seconds, and what is not decided then is left open rather than have one wait. -/
+def patience : Nat := 300000
+
+/-- With no work left, nothing is told but by the ends of the pieces, and that is all there is to say. -/
+private def leave (why : String) : C Unit := modify fun s =>
+  let why := if s.work = 0 then "what the limit of its work left" else why
+  if s.left.contains why then s else { s with left := s.left ++ [why] }
 private def differs {α : Type} (why : String) : C α := refuse .contradicted s!"the file written is not one of this solid: {why}"
 /-- Takes what was decided: a contradiction is refused, and what is open is noted. -/
 private def shown (told : Option Bool) (why : String) (left : String) : C Unit := match told with
@@ -445,6 +461,12 @@ private def shown (told : Option Bool) (why : String) (left : String) : C Unit :
 /-- At most this many pieces are looked at for `l`: some for each, and more for the few that lie at an apex, where they are halved
 down to the accuracy. It limits the time that a check takes, and what it cuts short is noted as not shown. -/
 private def steps {α : Type} (l : List α) : Nat := 256 + 16 * l.length
+
+/-- Whether pieces lie within `d` of a surface (`Patch.lies`). -/
+private def lies (s : Surf) (d : Rat) (l : List Patch) : C (Option Bool) := do
+  let (told, work) := Patch.lies s d (steps l) l (← get).work
+  modify ({ · with work })
+  return told
 
 /-- `within x d` is whether a number in the enclosure `x` is at most `d`, where that is told. -/
 private def within (x : Iv) (d : Rat) : Option Bool := if x.hi ≤ d then some true else if x.lo > d then some false else none
@@ -530,37 +552,37 @@ private def normals (g : Skin) (far : Rat) : List (V3 Rat × V3 Iv) :=
     | _ => none
 
 /-- Whether a surface as written, as far as `far` from its origin, is within `d` of `s`. -/
-private def Skin.on (g : Skin) (s : Surf) (d far : Rat) : Option Bool :=
+private def Skin.on (g : Skin) (s : Surf) (d far : Rat) : C (Option Bool) :=
   -- What a curve, its axis and that one's direction are each off adds up.
   let part := d / 8
-  let lies := fun (l : List Patch) => Patch.lies s part (steps l) l
+  let lies := lies s part
   let reach := fun (l : List Patch) (o : V3 Iv) => l.foldl (fun m p => max m (p.box - o).long.hi) 0
   match g with
   | .net l => lies l
   | .drawn g v =>
     let l := g.patches far
     match tilt v s with
-    | none => none
-    | some x => both (within (x * .ofRat far) part) (lies l)
+    | none => return none
+    | some x => return both (within (x * .ofRat far) part) (← lies l)
   | .turned g o z =>
     let l := g.patches far
     match axisOf o z s with
-    | none => none
-    | some (c, a) =>
+    | none => return none
+    | some (c, a) => do
       let sine := fun (v : V3 Iv) => (a.cross v).long * Iv.over a.long
       -- A curve that crosses the axis sweeps out two sheets. The solid's surface is one of them, and the face is on that one, since
       -- its edges are.
-      let curve := match lies l with
-        | some true => some true
-        | told =>
+      let curve ← match ← lies l with
+        | some true => pure (some true)
+        | told => do
           let out := fun (p : V3 Iv) => let w := p - o; w - z.smul (z.dot w)
           let far := l.foldl (fun m p => let v := out p.first.place; if v.long.lo > m.long.lo then v else m) ⟨⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩⟩
-          let on := fun (e : V3 Iv) => match Patch.beyond o e part (steps l) l with | [] => told | l => lies l
-          match on far, on (⟨⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩⟩ - far) with
-          | some true, _ | _, some true => some true
-          | some false, some false => some false
-          | _, _ => none
-      both (both (within (sine (o - c)) part) (within (sine z * .ofRat (reach l o)) part)) curve
+          let on := fun (e : V3 Iv) => match Patch.beyond o e part (steps l) l with | [] => pure told | l => lies l
+          let one ← on far
+          if one = some true then pure one else
+            let other ← on (⟨⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩⟩ - far)
+            pure (if other = some true then other else if one = some false && other = some false then some false else none)
+      return both (both (within (sine (o - c)) part) (within (sine z * .ofRat (reach l o)) part)) curve
 
 /-- Whether the surface `s`, on the side `out`, has the normals `l`, of which the first that is told counts. -/
 private def facing (s : Surf) (out : Bool) (l : List (V3 Rat × V3 Iv)) : Option Bool :=
@@ -641,22 +663,35 @@ private def onePart (t : Text) : Bool :=
     | _ => false
   | _, _, _, _, _, _, _ => false
 
-/-- The faces of a file, where they are as those of the solid, and together closed. -/
-private def shape (t : Text) (book : Ledger) : C (List Read) := do
+/-- Whether the faces `l` hang together by their edges. -/
+private def onePiece (l : List Read) : Bool :=
+  let edges := l.map fun f => f.loops.flatten.map (·.1)
+  let at_ : Std.HashMap Nat (List Nat) := edges.zipIdx.foldl (fun m (l, i) => l.foldl (fun m e => m.insert e (i :: m.getD e [])) m) {}
+  let edges := edges.toArray
+  let rec go : Nat → List Nat → Std.HashSet Nat → Std.HashSet Nat
+    | n + 1, i :: todo, seen =>
+      let next := ((edges.getD i []).flatMap fun e => at_.getD e []).eraseDups.filter (!seen.contains ·)
+      go n (next ++ todo) (next.foldl (·.insert ·) seen)
+    | _, _, seen => seen
+  (go l.length [0] (({} : Std.HashSet Nat).insert 0)).size = l.length
+
+/-- The bodies of a file, each as its shells, the outer one first, where their faces are as those of the solids, and together
+closed. -/
+private def shape (t : Text) (book : Ledger) : C (List (List (List Read))) := do
   let some solids := (t.named "ADVANCED_BREP_SHAPE_REPRESENTATION").head?.bind t.get | differs "it has no solids"
   let [("ADVANCED_BREP_SHAPE_REPRESENTATION", [.text _, .list (_ :: solids), .ref _])] := solids | differs "it has no solids"
-  let some shells := (do (← refsOf solids).mapM fun s => match t.of "MANIFOLD_SOLID_BREP" s, t.of "BREP_WITH_VOIDS" s with
+  let some bodies := (do (← refsOf solids).mapM fun s => match t.of "MANIFOLD_SOLID_BREP" s, t.of "BREP_WITH_VOIDS" s with
       | some [.ref o], _ => some [o]
       | _, some [.ref o, .list l] => do
         return o :: (← (← refsOf l).mapM fun h => do
           let [.derived, .ref h, .word "T"] ← t.of "ORIENTED_CLOSED_SHELL" h | none
           return h)
       | _, _ => none) | differs "a body that is not read"
-  let shells := shells.flatten
-  let some shells := (shells.mapM fun s => do
+  let some bodies := (bodies.mapM (·.mapM fun s => do
       let [.list l] ← t.of "CLOSED_SHELL" s | none
-      (← refsOf l).mapM (face t) : Option (List (List Read)))
+      (← refsOf l).mapM (face t)) : Option (List (List (List Read))))
     | differs "a face that is not read"
+  let shells := bodies.flatten
   let faces := shells.flatten
   let sorted := fun (l : List Nat) => l.mergeSort
   if sorted (faces.map (·.number)) != sorted (book.faces.map (·.1)) || sorted (t.named "ADVANCED_FACE") != sorted (book.faces.map (·.1)) then
@@ -672,7 +707,88 @@ private def shape (t : Text) (book : Ledger) : C (List Read) := do
         if path.isEmpty || !(path.zip (path.drop 1 ++ path.take 1)).all fun (x, y) => x.2 == y.1 then differs "a loop that does not close"
         for u in l do uses := uses.insert u (uses.getD u 0 + 1)
     if uses.toList.any fun ((e, fwd), n) => n != 1 || uses.getD (e, !fwd) 0 != 1 then differs "a shell that does not close"
-  return faces
+    if !onePiece shell then differs "a shell in several pieces"
+  return bodies
+
+/-- The loops of a face without its seams, which are the edges that it passes both ways. What is left of the loops with seams is closed
+again at the vertices, and the result is `none` where that fails. -/
+private def seamless (t : Text) (f : Read) : Option (List (List (Nat × Bool))) := do
+  let all := f.loops.flatten
+  let seam := fun ((e, fwd) : Nat × Bool) => all.contains (e, !fwd)
+  let (whole, cut) := f.loops.partition fun l => !l.any seam
+  let left ← (cut.flatten.filter (!seam ·)).mapM fun (e, fwd) => do let (a, b, _) ← edge t e; return ((e, fwd), if fwd then (a, b) else (b, a))
+  let rec chain : Nat → List ((Nat × Bool) × (Nat × Nat)) → List (Nat × Bool) → Nat → Nat → Option (List (List (Nat × Bool)))
+    | 0, _, _, _, _ => none
+    | n + 1, left, l, from_, to =>
+      if from_ = to then match left with
+        | [] => some [l.reverse]
+        | (e, a, b) :: left => (chain n left [e] a b).map (l.reverse :: ·)
+      else do
+        let i ← left.findIdx? fun (_, a, _) => a = to
+        let (e, _, b) ← left[i]?
+        chain n (left.eraseIdx i) (e :: l) from_ b
+  match left with
+  | [] => return whole
+  | (e, a, b) :: rest => return whole ++ (← chain (2 * left.length + 1) rest [e] a b)
+
+/-- Whether two faces are of one surface and on one side of it. -/
+private def together (a b : Surf × Bool) : Bool := a == b || match a, b with
+  | (.plane n d, o), (.plane m e, q) => n.parallel m && (d * n.dot m - e * n.dot n).isZero && ((n.dot m).sign > 0) == (o == q)
+  | _, _ => false
+
+/-- Compares which loops bound one face, and which shells one body, with what can be: `drawn` are the edges as pieces, `loops` the
+loops of each face, and `bodies` is as from `shape`. -/
+private def nested (book : Ledger) (surfs : Std.HashMap Nat (Option (Surf × Bool))) (drawn : Std.HashMap Nat (List Patch))
+    (loops : Std.HashMap Nat (Option (List (List Patch)))) (bodies : List (List (List Read))) : C Unit := do
+  let numbers := fun (l : List (List Read)) => l.flatten.map (·.number)
+  for solid in book.solids do
+    let own := Std.HashSet.ofList solid
+    let mine := bodies.filter fun b => (numbers b).any own.contains
+    if mine.any fun b => !(numbers b).all own.contains then differs "a body of two solids"
+    let faces := (mine.flatMap numbers).filterMap fun n => (surfs.getD n none).map fun s => (s, (loops.getD n none).map (n, ·))
+    let kinds := faces.foldl (init := ([] : List ((Surf × Bool) × List (Option (Nat × List (List Patch)))))) fun acc (s, f) =>
+      if acc.any fun (k, _) => together k s then acc.map fun (k, l) => if together k s then (k, f :: l) else (k, l) else (s, [f]) :: acc
+    for ((s, out), l) in kinds do
+      let left := s!"which holes are of one {s.kind}"
+      let some l := l.mapM id | leave left
+      -- One loop bounds what is to the left of it, and there is nothing else that it could.
+      if l.length = 1 && l.all (·.2.length ≤ 1) then continue
+      let near := fun (l : List Patch) => l.map (·.first.place)
+      let all := l.flatMap (·.2)
+      -- Of a surface in two sheets, each has faces of its own.
+      let ends := all.map fun l => (Unrolled.of s (near l)).map (·.2)
+      let told : Option Bool := (ends.eraseDups.mapM id).bind fun ends => ends.foldlM (init := true) fun ok e => do
+        let on := fun (x : List Patch) => (Unrolled.of s (near x)).any (·.2 == e)
+        let some x := all.find? on | none
+        let (k, _) ← Unrolled.of s (near x)
+        let k := if out then k else k.turned
+        let here := l.map fun (_, f) => f.partition on
+        if here.any fun (a, b) => !a.isEmpty && !b.isEmpty then return false
+        return ok && (← Region.grouped k e (← (here.filter fun (a, b) => !a.isEmpty || b.isEmpty).mapM fun (a, _) => a.mapM (Loop.of k)))
+      shown told s!"a {s.kind} with a hole of another" left
+    if (mine.map (·.length)).sum > 1 then
+      let left := "which hollows are of one body"
+      let sides := fun (l : List Read) => l.mapM fun f => do
+        let (s, out) ← surfs.getD f.number none
+        return Region.Side.of s out (← loops.getD f.number none)
+      let on := fun (l : List Read) => ((l.flatMap fun f => f.loops.flatten.flatMap fun (e, _) => drawn.getD e []).take 6).map fun p => (p.halves.1.last.place).mid
+      let mine := mine.map fun b => ((b.headD [], sides (b.headD [])), b.drop 1)
+      let around := fun (l : List Read × Option (List Region.Side)) (p : List Read) => l.2.bind fun l => (on p).findSome? (Region.around l)
+      let is := fun (n : Int) (x : Option Int) => x.map (· == n)
+      for ((outer, hollows), i) in mine.zipIdx do
+        for hollow in hollows do
+          shown (is 1 (around outer hollow)) "a hollow outside its body" left
+          for ((other, _), j) in mine.zipIdx do
+            if i != j then
+              -- Another body around the hollow is around this one too.
+              match around other hollow with
+              | some 0 => pure ()
+              | some 1 => shown (is 0 (around outer other.1)) "a hollow of another body" left
+              | _ => leave left
+        if hollows.isEmpty then
+          let l := on outer.1
+          let between := (l.zip (l.drop 1)).map fun (p, q) => (⟨(p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2⟩ : V3 Rat)
+          shown (outer.2.bind (Region.outward · between)) "a hollow as a body" left
 
 /-- `check first text book` compares the entities `text`, the first of which has the number `first`, with the solid that `book` says
 they stand for. -/
@@ -683,7 +799,8 @@ def check (first : Nat) (text : String) (book : Ledger) : Res Verdict := do
   let run : C Int := do
     meant t
     if !onePart t then differs "its solids are not one part"
-    let faces ← shape t book
+    let bodies ← shape t book
+    let faces := bodies.flatten.flatten
     let surfs : Std.HashMap Nat (Option (Surf × Bool)) := .ofList book.faces
     let solidEdges : Std.HashMap Nat (Edge × List (Surf × Bool × Bool)) := .ofList book.edges
     -- The faces along each edge.
@@ -715,7 +832,7 @@ def check (first : Nat) (text : String) (book : Ledger) : Res Verdict := do
         leave "whether a curve turns back"
       if known.length < sides.length then leave "an edge of a rounded plate"
       for s in on do
-        shown (Patch.lies s d (steps l) l) s!"an edge that is not on its {s.kind}" s!"whether an edge is on its {s.kind}"
+        shown (← lies s d l) s!"an edge that is not on its {s.kind}" s!"whether an edge is on its {s.kind}"
       -- An edge that the solid does not have is a seam, and its surface alone tells it.
       let some (e, faces) := solidEdges[n]? | do
         unless uses.length = 2 && (uses.map (·.1)).eraseDups.length = 1 || known.length < sides.length do differs "an edge that the solid does not have"
@@ -728,8 +845,8 @@ def check (first : Nat) (text : String) (book : Ledger) : Res Verdict := do
       | [a, b] => shown (both (near p a) (near q b)) "a vertex elsewhere" "where a vertex is"
       | _ => unless closed do differs "an edge that does not close"
       match framed e.curve with
-      | [] => if let [s, s'] := on then unless Patch.crosses s s' (steps l) l do leave "whether two surfaces cross along an edge"
-      | frame => for s in frame do shown (Patch.lies s d (steps l) l) "an edge on another curve" "whether an edge is on its curve"
+      | [] => if let [s, s'] := on then unless Patch.measured s && Patch.measured s' && Patch.crosses s s' (steps l) l do leave "whether two surfaces cross along an edge"
+      | frame => for s in frame do shown (← lies s d l) "an edge on another curve" "whether an edge is on its curve"
       shown (Patch.comes (V3.of e.mark) d (steps l) l) "an edge that runs elsewhere" "whether an edge runs through its middle"
       if closed then
         let way := e.curve.way ((e.ends.map (·.1)).getD (.turn 1 0))
@@ -738,8 +855,14 @@ def check (first : Nat) (text : String) (book : Ledger) : Res Verdict := do
       let some (s, out) := surfs.getD f.number none | leave "a rounded plate"
       let some g := t.skin f.skin | differs s!"a {s.kind} that is not read"
       let far := 2 * size + d
-      shown (g.on s d far) s!"another {s.kind}" s!"a {s.kind} as it is written"
+      shown (← g.on s d far) s!"another {s.kind}" s!"a {s.kind} as it is written"
       shown ((facing s out (normals g far)).map (· == f.sense)) s!"a {s.kind} that faces the other way" s!"which way a {s.kind} faces"
+    let drawn : Std.HashMap Nat (List Patch) := .ofList (tracks.map fun (n, _, _, _, l) => (n, l))
+    let path := fun ((e, fwd) : Nat × Bool) => (do
+      let l ← drawn[e]?
+      return if fwd then l else l.reverse.map fun (p : Patch) => ⟨p.net.reverse⟩ : Option (List Patch))
+    let loops := faces.map fun f => (f.number, (seamless t f).bind fun l => l.mapM fun l => (l.mapM path).map List.flatten)
+    nested book surfs drawn (.ofList loops) bodies
     -- Nothing may be left over that was not looked at.
     let looked := ["CARTESIAN_POINT", "DIRECTION", "VECTOR", "AXIS1_PLACEMENT", "AXIS2_PLACEMENT_3D", "VERTEX_POINT", "EDGE_CURVE", "ORIENTED_EDGE",
       "EDGE_LOOP", "FACE_BOUND", "FACE_OUTER_BOUND", "ADVANCED_FACE", "CLOSED_SHELL", "ORIENTED_CLOSED_SHELL", "MANIFOLD_SOLID_BREP", "BREP_WITH_VOIDS",
@@ -749,7 +872,10 @@ def check (first : Nat) (text : String) (book : Ledger) : Res Verdict := do
     for e in t.all do
       unless (e.head?.map fun x => looked.contains x.1).getD false do leave "an entity that is not known"
     return digits
-  let (places, left) ← run.run []
-  return ⟨places, left⟩
+  -- A surface that is not measured is left open whatever the rest comes to, so that a quarter of the work must do for that.
+  let sure := book.faces.all fun (_, s) => s.any fun (s, _) => Patch.measured s
+  let work := if sure then patience else patience / 4
+  let (places, s) ← run.run { work }
+  return ⟨places, s.left, work - s.work⟩
 
 end LeanKernel.Reread

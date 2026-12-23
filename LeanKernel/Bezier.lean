@@ -68,7 +68,15 @@ def ofRat (x : Rat) : Fine := Fix.ofRat bits x
 def iv (x : Fine) : Iv := Fix.toIv bits x
 instance : Add Fine := ⟨fun x y => (⟨x.lo + y.lo, x.hi + y.hi⟩ : Fix)⟩
 instance : Neg Fine := ⟨fun x => (⟨-x.hi, -x.lo⟩ : Fix)⟩
-instance : Mul Fine := ⟨Fix.mul bits⟩
+/-- The product, as from `Fix.mul`. Most coefficients have a sign, and then the two products that count are known. -/
+def mul (x y : Fine) : Fine :=
+  let of := fun (a b c d : Int) => (⟨(a * b) >>> bits, Fix.up (c * d) bits⟩ : Fix)
+  if 0 ≤ x.lo then
+    if 0 ≤ y.lo then of x.lo y.lo x.hi y.hi else if y.hi ≤ 0 then of x.hi y.lo x.lo y.hi else Fix.mul bits x y
+  else if x.hi ≤ 0 then
+    if 0 ≤ y.lo then of x.lo y.hi x.hi y.lo else if y.hi ≤ 0 then of x.hi y.hi x.lo y.lo else Fix.mul bits x y
+  else Fix.mul bits x y
+instance : Mul Fine := ⟨mul⟩
 /-- `x` times a whole number, which is exact. -/
 def many (n : Nat) (x : Fine) : Fine := (⟨n * x.lo, n * x.hi⟩ : Fix)
 def half (x y : Fine) : Fine := (⟨(x.lo + y.lo) >>> 1, Fix.up (x.hi + y.hi) 1⟩ : Fix)
@@ -287,8 +295,26 @@ def holds (p : Patch) (s : Surf) (d : Rat) : Bool :=
   | some e => let (f, w) := p.along s; small w f e
   | none => false
 
-/-- `off s d q` holds only if the point `q` is further than `d` from the surface `s`: a whole box about it is on one side. -/
-def off (s : Surf) (d : Rat) (q : Pole) : Bool := (s.sideIv (grown q.place d)).isSome
+/-- `off s d q` holds only if the point `q` is further than `d` from the surface `s`: a whole box about it is on one side. The box is
+rounded outward first, as the polynomial has the digits of its corners many times over. -/
+def off (s : Surf) (d : Rat) (q : Pole) : Bool :=
+  let b := grown q.place d
+  let wide := fun (x : Iv) => (⟨Iv.down x.lo, Iv.up x.hi⟩ : Iv)
+  (s.sideIv ⟨wide b.x, wide b.y, wide b.z⟩).isSome
+
+/-- The work of a step of `lies`: about how many products of coefficients the polynomial of `s` along `p` takes, and as many again as a
+polynomial of the least degree for the gradient over the box. -/
+def work (p : Patch) (s : Surf) : Nat :=
+  let degree := match s with
+    | .plane .. => 1
+    | .sphere .. | .cyl .. | .cone .. | .quad .. | .tube .. | .trough .. | .horn .. | .egg .. => 2
+    | .saddle .. | .wall .. => 3
+    | .torus .. | .spun .. => 4
+    | .lathe .. => 6
+    | .husk .. | .bead .. | .eave .. | .plate .. => 8
+  -- The factors of the last products have half the degree of their product.
+  let size := fun (n : Nat) => degree * (n - 1) / 2 + 1
+  (size p.net.length * size (p.net.headD []).length) ^ 2 + 100
 
 /-- `measured s` holds for the surfaces that `holds` may show a piece to be near to. The polynomials of the others have a degree
 that would take a time of their own, and their gradients are zero along the ellipse that these surfaces follow. -/
@@ -297,18 +323,24 @@ def measured : Surf → Bool | .bead .. | .eave .. | .plate .. => false | _ => t
 /-- The longest side of the box of `p`. -/
 def wide (p : Patch) : Rat := let b := p.box; max (b.x.hi - b.x.lo) (max (b.y.hi - b.y.lo) (b.z.hi - b.z.lo))
 
-/-- `lies s d n l` is `some true` only if every point of the pieces `l` is within `d` of the surface `s`, and `some false`
+/-- `lies s d n l work` is `some true` only if every point of the pieces `l` is within `d` of the surface `s`, and `some false`
 only if one of their points is further away. We halve the pieces until each is decided, or so much shorter than `d` that a box
-about it is no larger than one about a point, in at most `n` steps, which is a limit on time alone. -/
-def lies (s : Surf) (d : Rat) (n : Nat) (l : List Patch) : Option Bool := go (if measured s then n else 0) l true
-where go : Nat → List Patch → Bool → Option Bool
-  | _, [], told => if told then some true else none
-  | 0, l, _ => if l.any fun p => off s d p.first || off s d p.last then some false else none
-  | n + 1, p :: l, told =>
-    if p.holds s d then go n l told
-    else if off s d p.first || off s d p.last then some false
-    else if p.wide ≤ d / 16 then go n l false
-    else let (a, b) := p.halves; go n (a :: b :: l) told
+about it is no larger than one about a point, in at most `n` steps, and with as much work at most as `work` says. These are limits on
+time alone. With it comes the work that is left. -/
+def lies (s : Surf) (d : Rat) (n : Nat) (l : List Patch) (work : Nat) : Option Bool × Nat :=
+  go (if measured s then n else 0) l true work
+where
+  far (p : Patch) : Bool := off s d p.first || off s d p.last
+  go : Nat → List Patch → Bool → Nat → Option Bool × Nat
+  | _, [], told, w => (if told then some true else none, w)
+  | 0, l, _, w => (if l.any far then some false else none, w)
+  | n + 1, p :: l, told, w =>
+    let k := p.work s
+    if w < k then (if (p :: l).any far then some false else none, 0)
+    else if p.holds s d then go n l told (w - k)
+    else if far p then (some false, w - k)
+    else if p.wide ≤ d / 16 then go n l false (w - k)
+    else let (a, b) := p.halves; go n (a :: b :: l) told (w - k)
 
 /-- `comes q d n l` is `some true` only if one of the pieces `l` has a point within `d` of the point `q`, and `some false`
 only if none has. It takes at most `n` steps. -/
