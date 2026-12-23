@@ -10,7 +10,7 @@ proved. These tests check the compiled program against volumes known apart from 
 
 * Solids whose volume is known, by a closed form or by an integral worked out apart from the kernel, and every case of
   brep-bench: the bounds hold the volume.
-* Recipes that reach outside the box they give: there are no bounds, but a reason.
+* Recipes without an end, though they give a box: there are no bounds, but a reason.
 * Each single step, on random numbers and where its error is at its largest: the enclosure holds the exact value, computed in
   rational numbers in another way.
 
@@ -48,13 +48,10 @@ def blockIn (x y : Surd) (o : Option Box) : Solid := match block (vec x x x) (ve
   | .prim l _ => prim l o
   | s => s
 
-/-- Recipes that reach outside the box they give, and whether the reason must be that a part of space outside it was found to be
-in the solid. -/
+/-- Recipes without an end, though they give a box. -/
 def outsides : List (String × Solid) := [
-  ("a ball in a box too small for it", ballCut), ("a trough with an open end", openTrough), ("two cones in the box of one", twoCones),
-  ("the outside of a ball", noBall), ("a cylinder without ends", noEnds), ("a solid with a thin tail", tail),
-  ("a block in a box elsewhere", blockIn 0 1 (box 100 100 100 101 101 101)), ("a ball in a box too small for it, beside a block", ballCut ∪ block (vec 5 0 0) (vec 6 1 1)),
-  ("a block without a ball in a box too small, in a box too small", blockIn (-3) 3 (box (-1) (-1) (-1) 1 1 1) \ ballCut)]
+  ("a trough with an open end", openTrough), ("two cones in the box of one", twoCones), ("the outside of a ball", noBall),
+  ("a cylinder without ends", noEnds)]
 
 def rod : Solid := ellipticCylinder 3 3 (-4) 4
 def slot : Solid := prim [(.plane (vec 4 0 (-1)) 40, false), (.plane (vec (-4) 0 (-1)) (-40), false),
@@ -106,7 +103,15 @@ def solids : List (String × Res Solid × Known × Nat) := [
   ("a cube with a corner rounded by 6", (block (vec 0 0 0) (vec 10 10 10)).rounded fun p =>
     if at3 p 10 10 5 || at3 p 10 5 10 || at3 p 5 10 10 then some 6 else none, .places (mkRat 804389342117 1000000000) 8, 3),
   ("a block with an edge cut off", (block (vec 0 0 0) (vec 10 8 6)).bevelled (at3 · 10 8 3) (facing (vec 1 0 0) 10) (.two 1 1), .exact 477, 5),
-  ("two elliptic cylinders that cross, 5000 long", boxed (tubes 1000), .places (mkRat 52226331292274 100) 2, 3)]
+  ("two elliptic cylinders that cross, 5000 long", boxed (tubes 1000), .places (mkRat 52226331292274 100) 2, 3),
+  ("a ball in a box too small for it", .ok ballCut, .exact (4 * Val.pi / 3), 4),
+  ("a ball in a flat box", .ok (prim [(.sphere (vec 0 0 0) 1, false)] (box (-1) (-1) 0 1 1 0)), .exact (4 * Val.pi / 3), 4),
+  ("a ball without a box, far from the origin", .ok (prim [(.sphere (vec 1000 0 0) 1, false)] none), .exact (4 * Val.pi / 3), 4),
+  ("a block in a box elsewhere", .ok (blockIn 0 1 (box 100 100 100 101 101 101)), .exact 1, 6),
+  ("a ball in a box too small for it, beside a block", .ok (ballCut ∪ block (vec 5 0 0) (vec 6 1 1)), .exact (4 * Val.pi / 3 + 1), 4),
+  ("a block without a ball in a box too small, in a box too small", .ok (blockIn (-3) 3 (box (-1) (-1) (-1) 1 1 1) \ ballCut),
+    .exact (216 - 4 * Val.pi / 3), 4),
+  ("a solid with a thin tail", .ok tail, .places (mkRat 5235988 1000000000) 7, 0)]
 end
 
 /-- What is wrong with the bounds of a solid whose volume is known, if anything: they don't hold it, or give fewer digits than
@@ -827,10 +832,6 @@ def searchChecks : List (String × (Unit → Bool)) := [
     match ((ball 0 1).volumeWithinUntil (m := Id) true) with | .error r => r.kind == .undecided | _ => false),
   ("a search with little room ends", fun _ => match (ball 0 1).volumeWithin { numbers := 500, share := 0 } with
     | .ok a => !a.reached && a.lo ≤ 5 && 4 ≤ a.hi | _ => false),
-  ("a recipe without a box has no bounds", fun _ => match (Solid.prim [(.sphere (vec 0 0 0) 1, false)] none).volumeWithin with
-    | .error r => r.kind == .undecided | _ => false),
-  ("a flat box has none", fun _ => match (Solid.prim [(.sphere (vec 0 0 0) 1, false)] (some ⟨(-1, -1, 0), (1, 1, 0)⟩)).volumeWithin with
-    | .error r => r.kind == .undecided | _ => false),
   ("a refused part has none, but its own reason", fun _ => match (Solid.refused { why := "so" } ∪ ball 0 1).volumeWithin with
     | .error r => r.why == "so" | _ => false),
   ("a solid is held by a box, and by no smaller one", fun _ => let s := (ball 0 1)
@@ -844,8 +845,8 @@ where ball (_ : Nat) (r : Surd) : Solid := Solid.ball (vec 0 0 0) r
 def run (say : String → IO Unit) (threads : Nat) : IO Nat := do
   let mut jobs : Array (String × (Unit → Option String)) := #[]
   for (name, s) in outsides do
-    jobs := jobs.push (s!"{name}, outside its box", fun _ => match s.volumeWithin with
-      | .error r => if r.kind == .contradicted || r.kind == .undecided then none else some s!"another reason: {r}"
+    jobs := jobs.push (s!"{name}, which has no volume", fun _ => match s.volumeWithin with
+      | .error r => if r.kind == .undecided then none else some s!"another reason: {r}"
       | .ok a => some s!"bounds {a.told}")
   for (name, s, v, digits) in solids do jobs := jobs.push (s!"the volume of {name}", fun _ => solidWrong s v digits)
   for ((name, checks), i) in (steps 60).zipIdx do

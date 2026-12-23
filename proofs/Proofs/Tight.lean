@@ -227,17 +227,30 @@ noncomputable def units (s : Solid) (b : Box) : ℝ := (one : ℤ) * volume.real
 def Good (t : Search) : Prop := t.s.Fit ∧ t.b.solid = true ∧ match t.stage with
   | .holding p => p.Shows (Held.In t.s t.b)
   | .measuring q => Held.In t.s t.b ∧ q.Good (units t.s t.b)
-  | .none _ => True
+  | .seeking _ | .none _ => True
+
+theorem cube_solid : (cube 0).solid = true := by decide +kernel
 
 theorem start_good {s : Solid} {ask : Ask} {t : Search} (h : start s ask = .ok t) : t.Good ∧ t.s = s := by
   unfold start at h
   split at h
   · cases h
-  · cases h
-  · rename_i e _
-    split_ifs at h with b
+  · rename_i e
+    have fit := Solid.fit_of_no e
     obtain rfl := Except.ok.inj h
-    exact ⟨⟨Solid.fit_of_no e, b, Held.of_shows _ (Solid.fit_of_no e) _⟩, rfl⟩
+    split
+    · split_ifs with b
+      · exact ⟨⟨fit, b, Held.of_shows _ fit _⟩, rfl⟩
+      · exact ⟨⟨fit, cube_solid, trivial⟩, rfl⟩
+    · exact ⟨⟨fit, cube_solid, trivial⟩, rfl⟩
+
+theorem another_good {t : Search} (fit : t.s.Fit) (solid : t.b.solid = true) : t.another.Good ∧ t.another.s = t.s := by
+  unfold another
+  split
+  · split_ifs with b
+    · exact ⟨⟨fit, b, Held.of_shows _ fit _⟩, rfl⟩
+    · exact ⟨⟨fit, solid, trivial⟩, rfl⟩
+  · split_ifs <;> exact ⟨⟨fit, solid, trivial⟩, rfl⟩
 
 theorem step_good {t : Search} (h : t.Good) : t.step.Good ∧ t.step.s = t.s := by
   obtain ⟨fit, solid, h⟩ := h
@@ -252,11 +265,15 @@ theorem step_good {t : Search} (h : t.Good) : t.step.Good ∧ t.step.s = t.s := 
       ⟨zero_le_one, by simpa using w.1, by simpa [over2] using w.2, fun _ => c⟩
     rw [zero_add] at this
     exact this
-  · exact ⟨⟨fit, solid, trivial⟩, rfl⟩
-  · exact ⟨⟨fit, solid, trivial⟩, rfl⟩
-  · rename_i p _ _ _ e
+  · exact another_good fit solid
+  · rename_i p _ _ e
     rw [e] at h
-    exact ⟨⟨fit, solid, Held.step_shows h⟩, rfl⟩
+    split_ifs
+    · exact ⟨⟨fit, solid, Held.step_shows h⟩, rfl⟩
+    · exact another_good fit solid
+  · split
+    · exact ⟨⟨fit, solid, trivial⟩, rfl⟩
+    · exact another_good (t := { t with others := _ }) fit solid
   · rename_i q e
     rw [e] at h
     split
@@ -321,8 +338,7 @@ theorem result_spec {t : Search} (h : t.Good) {a : Answer} (e : t.result = .ok a
     rw [u]
     push_cast
     exact ⟨mul_le_mul_of_nonneg_right b.1 g, mul_le_mul_of_nonneg_right b.2 g⟩
-  · cases e
-  · cases e
+  all_goals cases e
 
 end Search
 

@@ -752,9 +752,10 @@ open LeanKernel Solid
   itself, one step at a time.
 * `told` writes the bounds as `12.5664 ± 0.0005`. What it writes covers both bounds, rounding included.
 
-The search first shows that the solid has no point outside its box made a sixteenth larger on each side (`Solid.heldBy`), and gives
-no bounds where it does not succeed, as for a ball given a box of half its size. So bounds never rest on a box given by hand.
-It gives none either for a recipe without a box, or with a part that is not a solid (`Solid.no`). A recipe is taken as it stands,
+The search first shows that the solid has no point outside its box made a sixteenth larger on each side (`Solid.heldBy`). Where the
+recipe gives no box, or one that this is not shown for, as for a ball given a box of half its size, it looks for a box itself
+(`Tight.Seek`) and shows it for that one. So bounds never rest on a box given by hand. Where no such box is found there are no
+bounds, and none for a recipe with a part that is not a solid (`Solid.no`). A recipe is taken as it stands,
 also where an operation was approximate.
 
 That the solid lies in the box made larger where `heldBy` says so is proved (`heldBy_spec`). That the volume lies between the two
@@ -1049,7 +1050,7 @@ The kernel refuses:
 * No bounds on the volume (`volumeBetween`) of a recipe with a part that is refused, or whose surface is not proper or
   has a number that is not well formed (`Solid.no`), and no picture (`picture`) of it, with the same reason; and no
   picture of a recipe without end.
-* No tight bounds on the volume (`volumeWithin`) of a solid that is not shown to end inside its box made a sixteenth larger, as
-  `undecided`, or that is found to go on outside it, as `contradicted`. For a torus, and for the surfaces of chamfers and fillets
+* No tight bounds on the volume (`volumeWithin`) of a solid for which no box is found that it is shown to lie in, as `undecided`:
+  one without an end, and some offsets of ellipses and outlines of splines. For a torus, and for the surfaces of chamfers and fillets
   along an ellipse, the bounds are wide, a ring's up to half its volume apart.
 
