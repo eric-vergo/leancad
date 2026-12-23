@@ -11,7 +11,7 @@ holds the curve over the whole stretch that it is made for: what it leaves out i
 coefficient. So a sum or a product of such series encloses the same sum or product of the curves.
 
 The numbers of a series are `Fix`, whole multiples of a power of two with a lower and an upper end, rounded outward. For
-products and integrals it is made into a polynomial `Tight.Line`, whose error is one number.
+products and integrals it is made into a polynomial `Tight.Two` of one variable, whose error is one number.
 
 ## Main definitions
 
@@ -141,17 +141,17 @@ def series (b n : Nat) (m h : Rat) : Span → Local
     let (y, dy) := made (·.2)
     ⟨x.modify 0 (· + c.1), y.modify 0 (· + c.2), dx, dy⟩
 
-/-- A curve and its derivative over a stretch of it, as polynomials with a bound of the error (`Tight.Line`). -/
+/-- A curve and its derivative over a stretch of it, as polynomials with a bound of the error (`Tight.Two`). -/
 structure Lines where
-  x : Tight.Line
-  y : Tight.Line
-  dx : Tight.Line
-  dy : Tight.Line
+  x : Tight.Two
+  y : Tight.Two
+  dx : Tight.Two
+  dy : Tight.Two
 deriving Inhabited
 
 /-- `rounded b n p` is the series `p`, with numbers of `b` bits, as a polynomial of `n` coefficients. The error holds
 half the width of each enclosure, and what rounding to the bits of `Tight` leaves out, less than a unit for each. -/
-def rounded (b n : Nat) (p : Series) : Tight.Line :=
+def rounded (b n : Nat) (p : Series) : Tight.Two :=
   let k := b - Tight.fine
   let l := (Array.range n).map fun i => p.getD i Fix.zero
   ⟨l.map fun x => Int.shiftRight x.mid k, l.foldl (init := 0) fun s x => s + Fix.up (x.hi - x.lo) k + 2⟩
@@ -169,9 +169,12 @@ def degree : Nat := 40
 /-- The two halves of the piece `s`, for integrals along it. -/
 def halves (b : Nat) (s : Span) : Array Lines := #[s.lines b degree (1 / 4) (1 / 4), s.lines b degree (3 / 4) (1 / 4)]
 
+/-- The product of two such polynomials along a stretch. -/
+def times (p q : Tight.Two) : Tight.Two := .mul p.c.size 1 p q
+
 /-- An enclosure of the integral of the product of `p` and `q` along a stretch, with the bits of `Tight`. -/
-def integral (p q : Tight.Line) : Fix :=
-  let (lo, hi) := (p.mul q).between (-Tight.unit) Tight.unit
+def integral (p q : Tight.Two) : Fix :=
+  let (lo, hi) := Tight.Line.between p.c.size (times p q) (-Tight.unit) Tight.unit
   ⟨lo, hi⟩
 
 /-- The same piece from its end to its start. -/

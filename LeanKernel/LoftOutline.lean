@@ -201,8 +201,8 @@ def traced (k : Int) (s : Outline) : Res Traced := do
   | none =>
     let whole := spans.flatMap (·.halves B)
     -- The integrals of `x` and of `y` over the inside, from those of `x² dy / 2` and `-y² dx / 2` around it.
-    let x := whole.foldl (init := Fix.zero) fun a p => a + Span.integral (p.x.mul p.x) p.dy
-    let y := whole.foldl (init := Fix.zero) fun a p => a - Span.integral (p.y.mul p.y) p.dx
+    let x := whole.foldl (init := Fix.zero) fun a p => a + Span.integral (Span.times p.x p.x) p.dy
+    let y := whole.foldl (init := Fix.zero) fun a p => a - Span.integral (Span.times p.y p.y) p.dx
     let some gx := x.over? Tight.fine twice | refuse .undecided "the centre of a loft's outline"
     let some gy := y.over? Tight.fine twice | refuse .undecided "the centre of a loft's outline"
     -- Any point serves to tell directions from, so one is taken where the centre is known to be.

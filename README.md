@@ -61,7 +61,7 @@ The kernel is in `LeanKernel/`, the proofs are a separate package in `proofs/`, 
 | `Solid.lean` | A solid as a CSG recipe: the region bounded by some surfaces, combined by union, intersection and difference |
 | `Bounds.lean`, `Checked.lean` | Lower and upper bounds for the volume of any recipe, and reports compared with them |
 | `Tight.lean`, `TightGraph.lean`, `TightPoly.lean` | Bounds for the volume of a recipe to a width that is asked for, or the reason why there are none. Tested, not yet proved |
-| `Held.lean` | Whether a recipe is shown to lie in a box. Tested, not yet proved |
+| `Held.lean` | Whether a recipe is shown to lie in a box, which is proved |
 | `LoftOutline.lean`, `LoftBody.lean`, `Patch.lean` | Smooth lofts through outlines of lines and arcs: matching, a skin that is shown not to meet itself, bounds on the volume. Tested, not proved |
 | `LoftDraw.lean` | Triangles, pictures and STEP files of smooth lofts, in floating point |
 | `LoftBuilt.lean`, `LoftShown.lean` | Lofts joined to solids, cut by them and intersected with them: whether a point is inside, and triangles, pictures and STEP files in floating point |

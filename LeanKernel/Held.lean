@@ -18,7 +18,7 @@ it is decided at once. So each axis gets a weight, and where equal weights do no
 The parts are tried one by one first, as fewer surfaces need fewer cells. A union lies in the box if both its parts do, an
 intersection if one of them does, and a difference if its first part does.
 
-That the answer `true` is right is not proved yet; it rests on tests.
+That the answer `true` is right is proved (`Solid.heldBy_spec`).
 
 ## Main definitions
 
@@ -43,32 +43,36 @@ deriving Inhabited
 /-- How many numbers the polynomials of a list of parts hold. -/
 def numbers (l : Array (Option Sheet)) : Nat := l.foldl (fun n s => n + (s.map Sheet.numbers).getD 0) 0
 
+/-- A coefficient of `far`: that of `tᵉ`, where the other two coordinates bring `others` powers of `1 / t` with them. It is the
+coefficient `f i` of the power `i = (deg - e - others) / w` of the coordinate along the axis, or zero where that is not whole. -/
+@[inline] def placed (neg : Bool) (deg w e others : Nat) (f : Nat → Iv) : Iv :=
+  if e + others ≤ deg && (deg - e - others) % w = 0 then
+    let i := (deg - e - others) / w
+    if neg && i % 2 = 1 then -f i else f i
+  else Cube.zero
+
+/-- The largest power of `1 / t` in a polynomial, where each coordinate is a multiple of `1 / tʷ` with its own weight `w` from `ws`. -/
+def degree (ws : Nat × Nat × Nat) (p : Cube Iv) : Nat :=
+  p.terms.foldl (fun n (i, j, k, _) => max n (i * ws.1 + j * ws.2.1 + k * ws.2.2)) 0
+
 /-- `far ws a neg p` is `tⁿ p` for a power `tⁿ` that clears the denominators, where each coordinate is `u / tʷ` with its own weight
-`w` from `ws`, and the one along the axis `a` has 1 for `u`, or -1 if `neg`. The coordinate `t` takes the place of that one. -/
-def far (ws : Nat × Nat × Nat) (a : Nat) (neg : Bool) (p : Cube Iv) : Cube Iv := Id.run do
-  let mut deg := 0
-  for i in [0:p.n + 1] do for j in [0:p.n + 1] do for k in [0:p.n + 1] do
-    if !Cube.isZero (p.at_ i j k) then deg := max deg (i * ws.1 + j * ws.2.1 + k * ws.2.2)
-  let n := max deg p.n
-  let mut c : Array Iv := Array.replicate ((n + 1) * (n + 1) * (n + 1)) Cube.zero
-  for i in [0:p.n + 1] do for j in [0:p.n + 1] do for k in [0:p.n + 1] do
-    let x := p.at_ i j k
-    if !Cube.isZero x then
-      let e := if a == 0 then i else if a == 1 then j else k
-      let x : Iv := if neg && e % 2 == 1 then ⟨-x.hi, -x.lo⟩ else x
-      let t := deg - (i * ws.1 + j * ws.2.1 + k * ws.2.2)
-      let (i, j, k) := if a == 0 then (t, j, k) else if a == 1 then (i, t, k) else (i, j, t)
-      c := c.modify ((i * (n + 1) + j) * (n + 1) + k) (· + x)
-  return ⟨n, c⟩
+`w` from `ws`, and the one along the axis `a` has 1 for `u`, or -1 if `neg`. The coordinate `t` takes the place of that one. The
+weights are not zero. -/
+def far (ws : Nat × Nat × Nat) (a : Nat) (neg : Bool) (p : Cube Iv) : Cube Iv :=
+  let deg := degree ws p
+  .build (max deg p.n) fun i j k =>
+    if a = 0 then placed neg deg ws.1 i (j * ws.2.1 + k * ws.2.2) (p.got · j k)
+    else if a = 1 then placed neg deg ws.2.1 j (i * ws.1 + k * ws.2.2) (p.got i · k)
+    else placed neg deg ws.2.2 k (i * ws.1 + j * ws.2.1) (p.got i j ·)
 
 /-- The outside of the box `b` made larger as six cells, for the recipe `s` and the weights `ws`. -/
 def outside (ws : Nat × Nat × Nat) (s : Solid) (b : Box) : List Item :=
   let (tree, surfs) := treeOf s #[]
   let p := across b.widened
-  let all := surfs.map (Surf.cubes · p)
+  let all := surfs.map fun s => Surf.parts s p
   let half := one / 2
   [0, 1, 2].flatMap fun a => [false, true].map fun neg =>
-    ⟨tree, all.map fun (k, l) => some (Sheet.moved ⟨k, Poly.ofCubes (l.map (far ws a neg))⟩ a half half)⟩
+    ⟨tree, all.map fun (k, l) => some (Sheet.moved ⟨k, l.map fun q => .ofCube (far ws a neg q)⟩ a half half)⟩
 
 /-- The axis along which the undecided polynomials change most, by the sizes of their coefficients. -/
 def steepest (x : Item) : Nat := Id.run do
@@ -201,10 +205,11 @@ def held : Plan → Nat
 end Plan
 end Held
 
-/-- Whether the solid `s` is shown, with at most `work` steps, to have no point outside the box `b` made larger by a sixteenth
-of its size on each side (`Box.widened`). The box can be any box. The answer `false` says only that it is not shown. -/
+/-- Whether the solid `s` is shown to have no point outside the box `b` made larger by a sixteenth of its size on each side
+(`Box.widened`), with `work` cells for one search and at most four times as many in all. The box can be any box. The answer `false`
+says only that it is not shown. -/
 def Solid.heldBy (work : Nat) (s : Solid) (b : Box) : Bool :=
-  s.no.isNone && match (Held.Plan.of work s b).advance work with
+  s.no.isNone && match (Held.Plan.of work s b).advance (4 * work) with
     | .yes => true
     | _ => false
 

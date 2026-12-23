@@ -186,20 +186,22 @@ def Layer.halves (s : Layer) : Layer × Layer := (⟨s.k, s.d + 1, 2 * s.n⟩, �
 def middle (n d : Nat) : Rat := mkRat (2 * n + 1) (2 ^ (d + 1))
 def reach (d : Nat) : Rat := mkRat 1 (2 ^ (d + 1))
 
-open Tight (Two Line)
+open Tight (Two)
+
+/-- How many powers of a variable a polynomial of a stretch has. -/
+abbrev terms : Nat := order + 1
 
 /-- A polynomial in the first variable of `Two`, the place along a stretch. -/
-def alongOf (p : Line) : Two :=
-  ⟨(List.range (order + 1)).foldl (fun c t => c.set! (t * (t + 1) / 2) (p.c.getD t 0)) (Array.replicate (Tight.count order) 0), p.off⟩
+def alongOf (p : Two) : Two := ⟨Two.build terms terms fun i j => if j = 0 then p.at_ 1 i 0 else 0, p.off⟩
 
 /-- A weight as a polynomial in the second variable of `Two`, the height in a layer. Each number is rounded by less
 than a unit. -/
 def upOf (c : Cubic) : Two :=
-  ⟨(List.range 4).foldl (fun l t => l.set! (t * (t + 1) / 2 + t) (c[t]! * Tight.unit).floor) (Array.replicate (Tight.count order) 0), 4⟩
+  ⟨Two.build terms terms fun i j => if i = 0 && j < 4 then (c[j]! * Tight.unit).floor else 0, 4⟩
 
 /-- The sum of the outlines' polynomials with the weights. -/
-def grid (weights : Array Two) (l : Array Line) : Two :=
-  (l.zip weights).foldl (init := Two.const order 0) fun s (p, w) => s.add (Two.mul order (alongOf p) w)
+def grid (weights : Array Two) (l : Array Two) : Two :=
+  (l.zip weights).foldl (init := Two.const terms terms 0) fun s (p, w) => .add terms terms s (.mul terms terms (alongOf p) w)
 
 /-- The four polynomials of a stretch in a layer: x and y, and their rates along the outline. -/
 structure Sheet where
@@ -209,12 +211,10 @@ structure Sheet where
   dy : Two
 deriving Inhabited
 
-/-- The number of the coefficient of the power `t` of the height alone. -/
-def upAt (t : Nat) : Nat := t * (t + 1) / 2 + t
 /-- How much the terms that depend on the height alone can add. -/
-def up (p : Two) : Int := (List.range order).foldl (fun s t => s + Tight.size p.c[upAt (t + 1)]!) 0
+def up (p : Two) : Int := (List.range order).foldl (fun s t => s + Tight.size (p.at_ terms 0 (t + 1))) 0
 /-- How much the other terms can add, and the error, all of which a shorter stretch makes less. -/
-def along (p : Two) : Int := p.norm - Tight.size p.c[0]! - up p
+def along (p : Two) : Int := p.norm terms terms - Tight.size p.c[0]! - up p
 
 /-- `u p + v q` for whole numbers `u` and `v`. -/
 def mix (p q : Two) (u v : Int) : Two := ⟨p.c.zipWith (fun a b => a * u + b * v) q.c, p.off * Tight.size u + q.off * Tight.size v⟩
@@ -229,7 +229,7 @@ def shortened (x y : Int) : Int × Int :=
 `(u, v)`. The terms of the height alone are common to both, and are subtracted first. -/
 def Sheet.apart (p q : Sheet) (u v : Int) : Bool :=
   let a := mix p.x p.y u v; let b := mix q.x q.y u v
-  Tight.size (a.c[0]! - b.c[0]!) > up (a.sub b) + along a + along b
+  Tight.size (a.c[0]! - b.c[0]!) > up (Two.sub terms terms a b) + along a + along b
 
 /-- Whether `p` and `q` do not meet in any cross-section, by the directions that are likely to tell. -/
 def Sheet.clear (p q : Sheet) : Bool :=
@@ -238,7 +238,7 @@ def Sheet.clear (p q : Sheet) : Bool :=
   ways.any fun (u, v) => p.apart q u v
 
 /-- Whether all of the sheets run forward along the direction `(u, v)`. -/
-def forward (l : List Sheet) (u v : Int) : Bool := l.all fun p => ((mix p.dx p.dy u v).range order).1 > 0
+def forward (l : List Sheet) (u v : Int) : Bool := l.all fun p => ((mix p.dx p.dy u v).range terms terms).1 > 0
 
 /-- The direction halfway between those in which two sheets run at their middles, or that of one. -/
 def between (p q : Sheet) : Int × Int :=
@@ -515,7 +515,7 @@ def placeAt (t : Loft) (x y : Surd) (z : Iv) : Spot := Id.run do
   repeat
     let s :: rest := todo | break
     let p := sheetOf w (seriesOf t.spans s)
-    let of := fun (p : Two) => let (lo, hi) := p.range order; (⟨lo, hi⟩ : Fix)
+    let of := fun (p : Two) => let (lo, hi) := p.range terms terms; (⟨lo, hi⟩ : Fix)
     let (a, b) := (of p.x - px, of p.y - py)
     if b.lo > 0 then l := l.push (1, false); todo := rest
     else if b.hi < 0 then l := l.push (-1, false); todo := rest

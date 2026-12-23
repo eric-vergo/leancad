@@ -13,7 +13,7 @@ hold them exactly.
 
 ## Main definitions
 
-* `LeanKernel.Tight.Two`: a polynomial in two variables, `LeanKernel.Tight.Line` one in one variable.
+* `LeanKernel.Tight.Two`: a polynomial in two variables, or in one.
 * `LeanKernel.Tight.Two.positive`: bounds of the integral of the positive part of a polynomial over a square.
 * `LeanKernel.Tight.least`: bounds of the integral of the least of several polynomials over a square.
 * `LeanKernel.Tight.graph`: a surface in a cell as a graph over a face, with a bound of its error.
@@ -39,129 +39,113 @@ def unit : Int := 2 ^ fine
 /-- A product of two such numbers as one, rounded down. -/
 @[inline] def shrunk (x : Int) : Int := x >>> fine
 
+/-- How much of the gap between two bounds comes from changes along each of two variables. It only says where to cut. -/
+abbrev Blame := Float × Float
+
 /-! ### Polynomials in two variables -/
 
-/-- The degree to which a graph is approximated. The sums of machine integers in `Two.products` need it to be at most 43. -/
+/-- The degree to which a graph is approximated. The sums of machine integers in `Two.conv` need it to be below 22. -/
 def order : Nat := 8
 
-/-- How many coefficients a polynomial in two variables of total degree at most `d` has. -/
-@[inline] def count (d : Nat) : Nat := (d + 1) * (d + 2) / 2
-
-/-- A polynomial in two variables of total degree at most `d`, with the coefficient of `uⁱ vʲ` at `(i + j) (i + j + 1) / 2 + j`,
-which is within `off` of a function where the variables run from -1 to 1. -/
+/-- A polynomial in two variables that run from -1 to 1. With the numbers `n` and `w`, which are given to each function, it has the
+coefficients of `uⁱ vʲ` for `i + j < n` and `j < w`, at `i w + j`. So it is one of total degree below `n` for `w = n`, and one of `u`
+alone for `w = 1`. It stands for any function that it is within `off` of. -/
 structure Two where
   c : Array Int
   off : Int
-deriving Inhabited
+deriving Inhabited, Repr
 
 namespace Two
 
-/-- The sizes of the coefficients of each degree, added up. -/
-def norms (d : Nat) (p : Two) : Array Int := Id.run do
-  let mut out : Array Int := Array.replicate (d + 1) 0
-  let mut at_ := 0
-  for t in [0:d + 1] do
-    let mut s : Int := 0
-    for _ in [0:t + 1] do
-      s := s + size p.c[at_]!
-      at_ := at_ + 1
-    out := out.set! t s
-  return out
+/-- The coefficient of `uⁱ vʲ`. -/
+@[inline] def at_ (w : Nat) (p : Two) (i j : Nat) : Int := p.c[i * w + j]!
 
-def norm (p : Two) : Int := p.c.foldl (fun s x => s + size x) p.off
+/-- The coefficients `f i j`. -/
+@[inline] def build (n w : Nat) (f : Nat → Nat → Int) : Array Int :=
+  Array.ofFn (n := n * w) fun x => if x.val / w + x.val % w < n then f (x.val / w) (x.val % w) else 0
 
-def add (p q : Two) : Two := ⟨p.c.zipWith (· + ·) q.c, p.off + q.off⟩
-def sub (p q : Two) : Two := ⟨p.c.zipWith (· - ·) q.c, p.off + q.off⟩
-def const (d : Nat) (x : Int) : Two := ⟨(Array.replicate (count d) 0).set! 0 x, 0⟩
+/-- The sum of `f i j` over the places of all coefficients. -/
+@[inline] def total (n w : Nat) (f : Nat → Nat → Int) : Int :=
+  plus (fun i => plus (fun j => if i + j < n then f i j else 0) w 0) n 0
 
-/-- The high and the low halves of numbers, each short enough to be kept without an allocation. -/
-def halves (a : Array Int) : Array Int × Array Int :=
-  let high := a.map fun (x : Int) => (x >>> half : Int)
-  (high, a.zipWith (fun (x h : Int) => (x - h <<< half : Int)) high)
+/-- A bound of the size of the function. -/
+def norm (n w : Nat) (p : Two) : Int := p.off + total n w fun i j => size (p.at_ w i j)
+
+def add (n w : Nat) (p q : Two) : Two := ⟨build n w fun i j => p.at_ w i j + q.at_ w i j, p.off + q.off⟩
+def sub (n w : Nat) (p q : Two) : Two := ⟨build n w fun i j => p.at_ w i j - q.at_ w i j, p.off + q.off⟩
+def const (n w : Nat) (x : Int) : Two := ⟨build n w fun i j => if i + j = 0 then x else 0, 0⟩
 
 /-- `(a 4ʰ + b 2ʰ + c) / 4ʰ` rounded down, for `h = half`. -/
 @[inline] def joined (a b c : Int64) : Int := (a + (b + c >>> half.toInt64) >>> half.toInt64).toInt
 
-/-- The coefficients of the product, in the order of those of the polynomials, up to degree `d`. The sums are of machine
-integers. They hold the sums if the sizes of the coefficients of each polynomial add up to at most `2ᶠ⁺³`, for `f = fine`, and if
-no coefficient is a sum of 512 products or more, as each product of two low halves can be nearly `2ᶠ`. The coefficient of `uⁱ vʲ`
-is a sum of `(i + 1) (j + 1)` products, so this holds for `d ≤ 43`. -/
-def products (d : Nat) (p q : Array Int) : Array Int :=
-  let (a, a') := halves p; let (b, b') := halves q
-  go a a' b b' 0 0 (Array.mkEmpty (count d)) (2 * count d)
-where
-  go (a a' b b' : Array Int) (t j : Nat) (c : Array Int) : Nat → Array Int
-    | 0 => c
-    | n + 1 =>
-      if t > d then c else if j > t then go a a' b b' (t + 1) 0 c n
-      else go a a' b b' t (j + 1) (c.push (sum a a' b b' t j 0 0 0 0 0 (2 * count d))) n
-  /-- The products of the coefficients of degree `t'` and more in the first polynomial that count for `uⁱ vʲ` with `i + j = t`. -/
-  sum (a a' b b' : Array Int) (t j t' j' : Nat) (x y z : Int64) : Nat → Int
-    | 0 => joined x y z
-    | n + 1 =>
-      if t' > t then joined x y z
-      else if j' > j || j' > t' then sum a a' b b' t j (t' + 1) (j - (t - (t' + 1))) x y z n
-      else
-        let k := t' * (t' + 1) / 2 + j'; let l := (t - t') * (t - t' + 1) / 2 + (j - j')
-        let (h, h') := ((a[k]!).toInt64, (a'[k]!).toInt64); let (m, m') := ((b[l]!).toInt64, (b'[l]!).toInt64)
-        sum a a' b b' t j t' (j' + 1) (x + h * m) (y + h * m' + h' * m) (z + h' * m') n
+/-- The coefficient of `uⁱ vʲ` in a product, rounded down, from the high and the low halves `a` and `a'` of the coefficients of one
+polynomial and those of the other. What is added are the products for `uʳ vˢ` with `r` from the first number down and `s` below the
+second, and after these with `s` up to `j`, to `x`, `y` and `z`. The sums are of machine integers. They hold the sums if the sizes of the
+coefficients of each polynomial add up to at most `2ᶠ⁺³`, for `f = fine`, and if there are at most 512 products, as each product of two
+low halves can be nearly `2ᶠ`. -/
+def conv (a a' b b' : Array Int) (w i j : Nat) : Nat → Nat → Int64 → Int64 → Int64 → Int
+  | 0, 0, x, y, z => joined x y z
+  | r + 1, 0, x, y, z => conv a a' b b' w i j r (j + 1) x y z
+  | r, s + 1, x, y, z =>
+    let k := r * w + s; let l := (i - r) * w + (j - s)
+    let h := (a[k]!).toInt64; let h' := (a'[k]!).toInt64; let m := (b[l]!).toInt64; let m' := (b'[l]!).toInt64
+    conv a a' b b' w i j r s (x + h * m) (y + (h * m' + h' * m)) (z + h' * m')
 
-/-- The product, with its terms of degree above `d` counted into the error. -/
-def mul (d : Nat) (p q : Two) : Two := Id.run do
-  let ps := norms d p; let qs := norms d q
-  let pn := ps.foldl (· + ·) 0; let qn := qs.foldl (· + ·) 0
+/-- The coefficients of the product. -/
+def products (n w : Nat) (p q : Array Int) : Array Int :=
+  -- Each half is short enough to be kept without an allocation.
+  let a := p.map fun (x : Int) => (x >>> half : Int); let a' := p.map fun (x : Int) => (x % 2 ^ half : Int)
+  let b := q.map fun (x : Int) => (x >>> half : Int); let b' := q.map fun (x : Int) => (x % 2 ^ half : Int)
+  build n w fun i j => conv a a' b b' w i j i (j + 1) 0 0 0
+
+/-- The sizes of the coefficients of each degree, added up. -/
+def norms (n w : Nat) (p : Two) : Array Int := Array.ofFn (n := n) fun t => plus (fun j => size (p.at_ w (t.val - j) j)) (min w (t.val + 1)) 0
+
+/-- The sum of `f t` times the sum of `g s` for `s` below `t`, for `t` below the number, and the sum of `g t`. -/
+@[specialize] def spill (f g : Nat → Int) : Nat → Int × Int
+  | 0 => (0, 0)
+  | t + 1 => let (a, b) := spill f g t; (a + f t * b, b + g t)
+
+/-- The product, with its terms of too high a degree counted into the error. -/
+def mul (n w : Nat) (p q : Two) : Two :=
+  let ps := norms n w p; let qs := norms n w q
+  let pn := plus (fun t => ps[t]!) n 0; let qn := plus (fun t => qs[t]!) n 0
   -- Coefficients too large for machine integers don't come up where a graph is of use, and are only bounded.
-  if max pn qn > 8 * unit then return ⟨Array.replicate (count d) 0, over2 ((pn + p.off) * (qn + q.off)) fine⟩
-  let mut rest : Int := 0
-  let mut tail : Int := 0
-  -- `tail` is the sizes of `q` in the degrees above `d - t`.
-  for t in [0:d + 1] do
-    rest := rest + ps[t]! * tail
-    tail := tail + qs[d - t]!
-  let off := over2 (rest + pn * q.off + qn * p.off + p.off * q.off) fine
-  return ⟨products d p.c q.c, off + count d⟩
+  if max pn qn > 8 * unit then ⟨build n w fun _ _ => 0, over2 ((pn + p.off) * (qn + q.off)) fine⟩ else
+    -- A term of degree `t` in `p` goes above the highest degree with those of degree `n - t` and more in `q`.
+    let rest := (spill (fun t => ps[t]!) (fun t => qs[n - 1 - t]!) n).1
+    ⟨products n w p.c q.c, over2 (rest + pn * q.off + qn * p.off + p.off * q.off) fine + (n * w : Nat)⟩
 
-/-- Bounds of the function where the variables run from -1 to 1. -/
-def range (d : Nat) (p : Two) : Int × Int := Id.run do
-  let mut lo := p.c[0]! - p.off
-  let mut hi := p.c[0]! + p.off
-  let mut at_ := 1
-  for t in [1:d + 1] do
-    for j in [0:t + 1] do
-      let x := p.c[at_]!
-      at_ := at_ + 1
-      if x != 0 then
-        if x < 0 || !(t % 2 == 0 && j % 2 == 0) then lo := lo - size x
-        if x > 0 || !(t % 2 == 0 && j % 2 == 0) then hi := hi + size x
-  return (lo, hi)
+/-- `y qᵐ + c (m - 1) qᵐ⁻¹ + … + c 0`, by Horner's rule. -/
+def horner (n w : Nat) (q : Two) (c : Nat → Two) : Nat → Two → Two
+  | 0, y => y
+  | m + 1, y => horner n w q c m (add n w (mul n w y q) (c m))
 
-/-- Bounds of the integral where the variables run from -1 to 1. -/
-def integral (d : Nat) (p : Two) : Int × Int := Id.run do
-  let mut lo := -4 * p.off
-  let mut hi := 4 * p.off
-  let mut at_ := 0
-  for t in [0:d + 1] do
-    for j in [0:t + 1] do
-      let x := p.c[at_]!
-      at_ := at_ + 1
-      if x != 0 && t % 2 == 0 && j % 2 == 0 then
-        let y := 4 * x / (((t - j + 1) * (j + 1) : Nat) : Int)
-        lo := lo + y
-        hi := hi + y + 1
-  return (lo, hi)
+@[inline] def even (i j : Nat) : Bool := i % 2 == 0 && j % 2 == 0
 
-/-- The polynomial with its two variables exchanged. -/
-def turned (d : Nat) (p : Two) : Two := Id.run do
-  let mut c := p.c
-  for t in [1:d + 1] do
-    for j in [0:t + 1] do c := c.set! (t * (t + 1) / 2 + j) p.c[t * (t + 1) / 2 + t - j]!
-  return { p with c }
+/-- Bounds of the function. -/
+def range (n w : Nat) (p : Two) : Int × Int :=
+  let c := p.at_ w 0 0
+  (c - p.off + total n w fun i j => let x := p.at_ w i j; if i + j = 0 then 0 else if x < 0 then x else if even i j then 0 else -x,
+   c + p.off + total n w fun i j => let x := p.at_ w i j; if i + j = 0 then 0 else if x > 0 then x else if even i j then 0 else -x)
+
+/-- Bounds of the integral over the square, for `w = n`. -/
+def integral (n : Nat) (p : Two) : Int × Int :=
+  (-4 * p.off + total n n fun i j => if even i j then 4 * p.at_ n i j / (((i + 1) * (j + 1) : Nat) : Int) else 0,
+   4 * p.off + total n n fun i j => if even i j then 4 * p.at_ n i j / (((i + 1) * (j + 1) : Nat) : Int) + 1 else 0)
+
+/-- The polynomial with its two variables exchanged, for `w = n`. -/
+def turned (n : Nat) (p : Two) : Two := ⟨build n n fun i j => p.at_ n j i, p.off⟩
 
 end Two
 
 /-! ### The same in floating point, to propose a graph -/
 
 namespace Guess
+/-- How many coefficients a polynomial of total degree at most `d` has. They are in the order of the degree here: that of `uⁱ vʲ` is at
+`(i + j) (i + j + 1) / 2 + j`. -/
+@[inline] def count (d : Nat) : Nat := (d + 1) * (d + 2) / 2
+
 /-- The polynomial zero. -/
 def zero (d : Nat) : FloatArray := ⟨Array.replicate (count d) 0⟩
 
@@ -234,84 +218,52 @@ def root (d : Nat) (ps : Array FloatArray) : Option FloatArray := Id.run do
       f := addTo 1 ps[n - k']! (mul d f q)
     q := addTo (-1) (div d f g) q
   return some q
+
+/-- A polynomial for floating point, times two to the power `-fine`. -/
+def ofTwo (d : Nat) (p : Two) : FloatArray := Id.run do
+  let mut out : FloatArray := .emptyWithCapacity (count d)
+  for t in [0:d + 1] do for j in [0:t + 1] do out := out.push (ofInt (p.at_ (d + 1) (t - j) j))
+  return out
+
+/-- The nearest polynomial with whole coefficients. -/
+def toTwo (d : Nat) (r : FloatArray) : Two :=
+  ⟨Two.build (d + 1) (d + 1) fun i j => toInt (r.get! ((i + j) * (i + j + 1) / 2 + j)), 0⟩
 end Guess
 
-/-! ### Polynomials in one variable, and the positive part of a polynomial in two -/
-
-/-- A polynomial in one variable of degree at most `2 d`, which is within `off` of a function from -1 to 1. -/
-structure Line where
-  c : Array Int
-  off : Int
-deriving Inhabited
+/-! ### Polynomials in one variable -/
 
 namespace Line
-def norm (p : Line) : Int := p.c.foldl (fun s x => s + size x) p.off
-def add (p q : Line) : Line := ⟨p.c.zipWith (· + ·) q.c, p.off + q.off⟩
 
-/-- The coefficients of the product up to that of `uⁿ⁻¹`, as `Two.products`, for `n` below 512. -/
-def products (n : Nat) (p q : Array Int) : Array Int :=
-  let (a, a') := Two.halves p; let (b, b') := Two.halves q
-  go a a' b b' 0 (Array.mkEmpty n) n
-where
-  go (a a' b b' : Array Int) (i : Nat) (c : Array Int) : Nat → Array Int
-    | 0 => c
-    | m + 1 => go a a' b b' (i + 1) (c.push (sum a a' b b' i 0 0 0 0 (i + 1))) m
-  sum (a a' b b' : Array Int) (i j : Nat) (x y z : Int64) : Nat → Int
-    | 0 => Two.joined x y z
-    | m + 1 =>
-      let (h, h') := ((a[j]!).toInt64, (a'[j]!).toInt64); let (k, k') := ((b[i - j]!).toInt64, (b'[i - j]!).toInt64)
-      sum a a' b b' i (j + 1) (x + h * k) (y + h * k' + h' * k) (z + h' * k') m
-
-/-- The product, with its terms of degree above that of `p` counted into the error. -/
-def mul (p q : Line) : Line := Id.run do
-  let n := p.c.size
-  let pn := p.norm; let qn := q.norm
-  if max pn qn > 8 * unit then return ⟨Array.replicate n 0, over2 (pn * qn) fine⟩
-  let mut rest : Int := 0
-  let mut tail : Int := 0
-  -- `tail` is the sizes of the coefficients of `q` that take that of `uᵗ` in `p` above the degree kept.
-  for t in [0:n] do
-    rest := rest + size p.c[t]! * tail
-    tail := tail + size q.c[n - 1 - t]!
-  return ⟨products n p.c q.c, over2 (rest + pn * q.off + qn * p.off) fine + n⟩
-
-def range (p : Line) : Int × Int := Id.run do
-  let mut lo := p.c[0]! - p.off
-  let mut hi := p.c[0]! + p.off
-  for i in [1:p.c.size] do
-    let x := p.c[i]!
-    if x < 0 || i % 2 == 1 then lo := lo - size x
-    if x > 0 || i % 2 == 1 then hi := hi + size x
-  return (lo, hi)
+/-- `y xᵐ + c (m - 1) xᵐ⁻¹ + … + c 0`, by Horner's rule, with each product rounded down. -/
+def value (x : Int) (c : Nat → Int) : Nat → Int → Int
+  | 0, y => y
+  | m + 1, y => value x c m (shrunk (y * x) + c m)
 
 /-- Bounds of the integral over the numbers from `s` to `t`, which lie from -1 to 1. -/
-def between (p : Line) (s t : Int) : Int × Int := Id.run do
-  let n := p.c.size
-  let at_ := fun (x : Int) =>
-    shrunk ((List.range n).foldl (fun (y : Int) k => shrunk (y * x) + p.c[n - 1 - k]! / ((n - k : Nat) : Int)) 0 * x)
+def between (n : Nat) (p : Two) (s t : Int) : Int × Int :=
+  let at_ := fun (x : Int) => shrunk (value x (fun i => p.at_ 1 i 0 / ((i + 1 : Nat) : Int)) n 0 * x)
   let y := at_ t - at_ s
   -- Each step rounds twice, by at most a unit each time.
   let off := 4 * (n : Int) + 4 + 2 * p.off
-  return (y - off, y + off)
+  (y - off, y + off)
+
+/-- Synthetic division by `u - x`: the coefficients of the quotient, from the powers of `u` from the `m`th down to the first, in front
+of those in the list, and the last number `y`. -/
+def divided (x : Int) (c : Nat → Int) : Nat → Int → List Int → Int × List Int
+  | 0, y, l => (y, l)
+  | m + 1, y, l => let y := shrunk (y * x) + c (m + 1); divided x c m y (y :: l)
 
 /-- The numbers from -1 to 1 where the polynomial is at least `level`, from the first of the two to the second, up to an
 amount by which the polynomial may be on the other side of `level` where this says otherwise. It is `none` where that isn't
 clear. The guess `x` is where it may cross `level`. -/
-def atLeast (p : Line) (level : Int) (x : Option Int) : Option ((Int × Int) × Int) :=
-  let (lo, hi) := p.range
-  if lo ≥ level then some ((-unit, unit), 0) else if hi ≤ level then some ((unit, unit), 0) else do
-    let x ← x
-    -- The polynomial less `level` is `(u - x) g u` and a remainder, by synthetic division.
-    let n := p.c.size
-    let (g, left) := Id.run do
-      let mut g : Array Int := Array.replicate n 0
-      let mut y : Int := 0
-      for k in [0:n - 1] do
-        y := p.c[n - 1 - k]! + shrunk (y * x)
-        g := g.set! (n - 2 - k) y
-      return (g, p.c[0]! - level + shrunk (y * x))
-    let (a, b) := range ⟨g, n⟩
-    let off := size left + p.off + 2 * (n : Int)
+def atLeast (n : Nat) (p : Two) (level : Int) (x : Option Int) : Option ((Int × Int) × Int) :=
+  let (lo, hi) := p.range n 1
+  if lo ≥ level then some ((-unit, unit), 0) else if hi ≤ level then some ((unit, unit), 0) else x.bind fun x =>
+    let x := max (-unit) (min unit x)
+    -- The polynomial less `level` is `(u - x) g u` and a remainder.
+    let (y, l) := divided x (p.at_ 1 · 0) (n - 1) 0 [0]
+    let (a, b) := (⟨l.toArray, 0⟩ : Two).range n 1
+    let off := size (p.at_ 1 0 0 - level + shrunk (y * x)) + p.off + n
     if a ≥ 0 then some ((x, unit), off) else if b ≤ 0 then some ((-unit, x), off) else none
 end Line
 
@@ -372,117 +324,108 @@ end Guess
 
 namespace Two
 
+/-! ### The positive part of a polynomial in two variables -/
+
+/-- The factor of `vʲ` in `p`, as a polynomial in `u` with room for a degree below `m`. -/
+def row (n m : Nat) (p : Two) (j : Nat) : Two := ⟨build m 1 fun i _ => if i + j < n then p.at_ n i j else 0, 0⟩
+
+/-- That of `vʲ⁺¹` in the integral of `p` along `v` from 0. Each division leaves out less than a unit. -/
+def raised (n m : Nat) (p : Two) (j : Nat) : Two :=
+  ⟨build m 1 fun i _ => if i + j < n then p.at_ n i j / ((j + 1 : Nat) : Int) else 0, (n : Int)⟩
+
 /-- Bounds of the integral of `p` over the points of the square with `v` above the curve `r`, and a bound of how wrong
 the curve may be there: `slope` bounds the slope of `p` along `v` and `rest` the size of `p` on the curve. We integrate
 along `v` first, from `r u` to 1, or from -1 where `r u` is less, and then the function of `u` that this gives. -/
-def above (d : Nat) (p : Two) (r : Line) (guess : FloatArray) (rest slope : Int) : Option (Int × Int) := do
-  let ((x, y), e) ← r.atLeast (-unit) (Guess.cross guess (-1))
-  let ((x', y'), e') ← r.atLeast unit (Guess.cross guess 1)
-  -- The integral along `v` from 0 to the curve, by Horner's rule in `v`, and along the whole of the square.
-  let n := r.c.size
-  let (part, all) := Id.run do
-    let mut part : Line := ⟨Array.replicate n 0, 0⟩
-    let mut top : Array Int := Array.replicate n 0
-    let mut all : Array Int := Array.replicate n 0
-    for k in [0:d + 1] do
-      let j := d - k
-      let mut row : Array Int := Array.replicate n 0
-      for i in [0:d + 1 - j] do
-        let t := i + j
-        let a := p.c[t * (t + 1) / 2 + j]! / (j + 1 : Nat)
-        row := row.set! i a
-        top := top.modify i (· + a)
-        if j % 2 == 0 then all := all.modify i (· + 2 * a)
-      -- Each division leaves out less than a unit.
-      part := (part.mul r).add ⟨row, d + 1⟩
-    part := part.mul r
-    let few : Int := 2 * (count d : Int)
-    return ((⟨top.zipWith (· - ·) part.c, part.off + few⟩ : Line), (⟨all, few⟩ : Line))
-  -- All of the square's height counts where the curve is below it, and none where the curve is above it.
-  let (s, t) := if x ≥ y then (unit, unit) else (x, y)
-  let (s', t') := if x' ≥ y' then (s, t) else if x' ≤ -unit && y' ≥ unit then (s, s) else if y' ≥ unit then (s, max s (min t x'))
-    else (min t (max s y'), t)
-  let (lo, hi) := part.between s' t'
-  let (lo', hi') := all.between (-unit) s
-  let (lo'', hi'') := all.between t unit
-  let wrong := max e e'
-  let ends := over (4 * wrong * (rest + over (slope * wrong) unit)) unit + 4 * p.off
-  return (lo + lo' + lo'' - ends, hi + hi' + hi'' + ends)
+def above (n m : Nat) (p r : Two) (guess : FloatArray) (rest slope : Int) : Option (Int × Int) :=
+  (Line.atLeast m r (-unit) (Guess.cross guess (-1))).bind fun ((x, y), e) =>
+  (Line.atLeast m r unit (Guess.cross guess 1)).map fun ((x', y'), e') =>
+    -- The integral along `v` from the curve to 1, and along the whole of the square.
+    let top : Two := ⟨build m 1 fun i _ => plus (fun j => if i + j < n then p.at_ n i j / ((j + 1 : Nat) : Int) else 0) n 0, (n * n : Nat)⟩
+    let part := top.sub m 1 ((horner m 1 r (p.raised n m) n (const m 1 0)).mul m 1 r)
+    let all : Two :=
+      ⟨build m 1 fun i _ => plus (fun j => if i + j < n && j % 2 == 0 then 2 * (p.at_ n i j / ((j + 1 : Nat) : Int)) else 0) n 0, (2 * n * n : Nat)⟩
+    -- All of the square's height counts where the curve is below it, and none where the curve is above it.
+    let (s, t) := if x ≥ y then (unit, unit) else (x, y)
+    let (s', t') := if x' ≥ y' then (s, t) else if x' ≤ -unit && y' ≥ unit then (s, s) else if y' ≥ unit then (s, max s (min t x'))
+      else (min t (max s y'), t)
+    let (lo, hi) := Line.between m part s' t'
+    let (lo', hi') := Line.between m all (-unit) s
+    let (lo'', hi'') := Line.between m all t unit
+    let wrong := max e e'
+    let ends := over (4 * wrong * (rest + over (slope * wrong) unit)) unit
+    (lo + lo' + lo'' - ends, hi + hi' + hi'' + ends)
 
-/-- Bounds of the integral of the positive part of `p`, and how much of the gap between them comes from changes along
-each variable. Where `p` has a slope of one sign along `v`, at least `m` and at most `M` in size, and is at most `ρ` in size
+/-- A bound of the slope of `p` along `v` for `v` up to `reach` in size, without its term in `v`, by Horner's rule from the power `m` of
+`v` down, on what the higher ones give. -/
+def bends (n : Nat) (p : Two) (reach : Int) : Nat → Int → Int
+  | 0, s => s
+  | m + 1, s => bends n p reach m (over (s * reach) unit +
+      ((m + 1 : Nat) : Int) * plus (fun i => if i + (m + 1) < n && !(i == 0 && m == 0) then size (p.at_ n i (m + 1)) else 0) n 0)
+
+/-- Bounds of the integral of the positive part of `p`, from a guess of the curve where it is zero and bounds `x` and `y` of the
+integral of `p`. Where `p` has a slope of one sign along `v`, at least `m` and at most `M` in size, and is at most `ρ` in size
 on a curve `v = r u`, its sign is that of `v - r u`, or the opposite, but within `ρ / m` of the curve, and there it is at
-most `ρ + M ρ / m` in size. -/
-def positive (d : Nat) (p : Two) : (Int × Int) × (Float × Float) := Id.run do
-  let (lo, hi) := p.range d
-  if hi ≤ 0 then return ((0, 0), (0, 0))
-  if lo ≥ 0 then return (p.integral d, (0, 0))
-  let turn := size p.c[1]! > size p.c[2]!
-  let p := if turn then p.turned d else p
-  let (x, y) := p.integral d
-  let mut least := max 0 x
-  let mut most := 4 * hi
-  -- How the gap is shared out between the variables: what bends the curve, along `u`.
-  let mut eu : Float := 1
-  let mut ev : Float := 0
-  let c := p.c[2]!
-  if c != 0 then
-    let line : FloatArray := (⟨Array.replicate (d + 1) 0⟩ : FloatArray).set! 0 (Guess.ofInt (-p.c[0]! * unit / c)) |>.set! 1 (Guess.ofInt (-p.c[1]! * unit / c))
-    let curved := Guess.curve d ⟨p.c.map Guess.ofInt⟩
-    for guess in curved.toList ++ [line] do
-      if guess.get! 0 |>.abs |> (· < 8) then
-        let r : Line := ⟨(guess.data.map Guess.toInt) ++ Array.replicate d 0, 0⟩
-        let reach := max unit r.norm
-        -- What is left on the curve, and bounds of the slope along `v` between any two places on it or in the square.
-        let mut f : Line := ⟨Array.replicate (2 * d + 1) 0, 0⟩
-        let mut less : Int := 0
-        let mut sum : Int := 0
-        for k in [0:d + 1] do
-          let j := d - k
-          let mut row : Array Int := Array.replicate (2 * d + 1) 0
-          let mut large : Int := 0
-          for i in [0:d + 1 - j] do
-            let t := i + j
-            let a := p.c[t * (t + 1) / 2 + j]!
-            row := row.set! i a
-            if !(i == 0 && j == 1) then large := large + size a
-          f := (f.mul r).add ⟨row, 0⟩
-          if j > 0 then sum := over (sum * reach) unit + j * large
-        less := sum
-        let slope := size c - less
-        if slope > 0 then
-          let rest := f.norm + p.off
-          let steepest := size c + less
-          if let some (a, b) := p.above d r guess rest steepest then
-            let (a, b) := if c > 0 then (a, b) else (x - b, y - a)
-            let e := over (4 * rest * (rest + over (steepest * rest) slope)) slope
-            if min most (b + e) - max least (a - e) < (most - least) / 2 then
-              -- The highest terms in each variable show along which the approximation gains more.
-              eu := 1; ev := 0
-            least := max least (a - e)
-            most := min most (b + e)
-            if most - least ≤ 2 ^ (fine / 3) then break
-        else
-          -- The slope along `v` isn't of one sign.
-          eu := 1; ev := 1
-  let gap := Float.ofInt (most - least) / (eu + ev)
-  return ((least, most), if turn then (gap * ev, gap * eu) else (gap * eu, gap * ev))
+most `ρ + M ρ / m` in size. If there are none, the answer is whether the slope is of one sign. -/
+def beside (n : Nat) (p : Two) (x y : Int) (guess : FloatArray) : Except Bool (Int × Int) :=
+  let m := 2 * n - 1
+  let r : Two := ⟨build m 1 fun i _ => if i < n then Guess.toInt (guess.get! i) else 0, 0⟩
+  let c := p.at_ n 0 1
+  let less := bends n p (max unit (r.norm m 1)) (n - 1) 0
+  let slope := size c - less
+  if slope ≤ 0 then .error false else
+    -- What is left on the curve.
+    let rest := (horner m 1 r (p.row n m) n (const m 1 0)).norm m 1
+    let steepest := size c + less
+    match p.above n m r guess rest steepest with
+    | none => .error true
+    | some (a, b) =>
+      let (a, b) := if c > 0 then (a, b) else (x - b, y - a)
+      let e := over (4 * rest * (rest + over (steepest * rest) slope)) slope + 4 * p.off
+      .ok (a - e, b + e)
+
+/-- Bounds of the integral of the positive part, by the first guesses that make a difference, and how the gap is shared out between
+the variables. -/
+def nearer (n : Nat) (p : Two) (x y : Int) : List FloatArray → (Int × Int) × Blame → (Int × Int) × Blame
+  | [], a => a
+  | g :: l, ((lo, hi), by_) =>
+    match beside n p x y g with
+    | .error fair => nearer n p x y l ((lo, hi), if fair then by_ else (1, 1))
+    | .ok (a, b) =>
+      let (lo', hi') := (max lo a, min hi b)
+      let by_ := if hi' - lo' < (hi - lo) / 2 then (1, 0) else by_
+      if hi' - lo' ≤ 2 ^ (fine / 3) then ((lo', hi'), by_) else nearer n p x y l ((lo', hi'), by_)
+
+/-- Guesses of the curve where `p` is zero: by a power series, and the line that its linear terms give. -/
+def curves (d : Nat) (p : Two) : List FloatArray :=
+  let c := p.at_ (d + 1) 0 1
+  if c = 0 then [] else
+    let line : FloatArray := (⟨Array.replicate (d + 1) 0⟩ : FloatArray).set! 0 (Guess.ofInt (-(p.at_ (d + 1) 0 0) * unit / c))
+      |>.set! 1 (Guess.ofInt (-(p.at_ (d + 1) 1 0) * unit / c))
+    ((Guess.curve d (Guess.ofTwo d p)).toList ++ [line]).filter fun g => (g.get! 0).abs < 8
+
+/-- Bounds of the integral of the positive part of `p`, of total degree at most `d`, and how much of the gap between them comes from
+changes along each variable. -/
+def positive (d : Nat) (p : Two) : (Int × Int) × Blame :=
+  let n := d + 1
+  let (lo, hi) := p.range n n
+  if hi ≤ 0 then ((0, 0), (0, 0)) else if lo ≥ 0 then (p.integral n, (0, 0)) else
+    let turn := size (p.at_ n 1 0) > size (p.at_ n 0 1)
+    let p := if turn then p.turned n else p
+    let (x, y) := p.integral n
+    let ((lo, hi), (eu, ev)) := nearer n p x y (curves d p) ((max 0 x, 4 * hi), (1, 0))
+    let gap := Float.ofInt (hi - lo) / (eu + ev)
+    ((lo, hi), if turn then (gap * ev, gap * eu) else (gap * eu, gap * ev))
 end Two
 
 /-! ### A surface as a graph -/
 
-/-- `p.along d a` is the coefficients of the powers of the coordinate along the axis `a`, each a polynomial in the other two
-in their order. Terms of degree above `d` are counted into the error. -/
-def Poly.along (d : Nat) (p : Poly) (a : Nat) : Array Two := Id.run do
-  let mut out : Array Two := Array.replicate (p.n + 1) (Two.const d 0)
-  for i in [0:p.n + 1] do for j in [0:p.n + 1] do for k in [0:p.n + 1] do
-    let x := p.at_ i j k
-    if x != 0 then
-      let (w, u, v) := if a == 0 then (i, j, k) else if a == 1 then (j, i, k) else (k, i, j)
-      let t := u + v
-      out := out.modify w fun q => if t ≤ d then ⟨q.c.set! (t * (t + 1) / 2 + v) (x >>> (bits - fine)), q.off + 1⟩
-        else { q with off := q.off + over2 (size x) (bits - fine) }
-  return out
+/-- The factor of the `k`th power of the coordinate along the axis `a` in `p`, as a polynomial in the other two in their order. Terms
+of degree `n` and more are counted into the error. -/
+def Poly.along (n : Nat) (p : Poly) (a k : Nat) : Two :=
+  let c := fun (i j : Nat) => if a = 0 then p.at_ k i j else if a = 1 then p.at_ i k j else p.at_ i j k
+  ⟨Two.build n n fun i j => if i ≤ p.n && j ≤ p.n && k ≤ p.n then c i j >>> (bits - fine) else 0,
+   if k ≤ p.n then plus (fun i => plus (fun j =>
+      if c i j = 0 then 0 else if i + j < n then 1 else over2 (size (c i j)) (bits - fine)) (p.n + 1) 0) (p.n + 1) 0 else 0⟩
 
 /-- A surface in a cell: it is within `off` of the graph of `q`, and the inside of it is below the graph, or above it if
 `above`. -/
@@ -491,46 +434,30 @@ structure Graph where
   off : Int
   above : Bool
   /-- How much of the error comes from changes along each variable. -/
-  by_ : Float × Float
+  by_ : Blame
 deriving Inhabited
 
-/-- The function that `p` stands for, as a graph along the axis `a`, where its slope along that axis has one sign. -/
-def graph (d : Nat) (p : Poly) (a : Nat) : Option Graph := Id.run do
-  let ps := p.along d a
-  let some r := Guess.root d (ps.map fun q => ⟨q.c.map Guess.ofInt⟩) | return none
-  if !(r.data.all fun x => x.abs < 16) then return none
-  let q : Two := ⟨r.data.map Guess.toInt, 0⟩
-  -- What is left of `p` on the graph.
-  let mut f := ps[p.n]!
-  for k' in [1:p.n + 1] do f := (f.mul d q).add ps[p.n - k']!
-  let rest := f.norm
-  -- The slope of `p` between a height `w` in the cell and the graph's height `q`, for all of them: the sum of the coefficient
-  -- of the `k`th power times `wᵏ⁻¹ + wᵏ⁻² q + … + qᵏ⁻¹`.
-  let (low, high) := q.range d
-  let reach := max (size low) (size high)
-  let p1 := ps[1]!
-  let mid := p1.c[0]!
-  let mut less := p1.norm - size mid
-  let mut powers := unit
-  for k in [2:p.n + 1] do
-    powers := unit + over (powers * reach) unit
-    less := less + over ((ps[k]!).norm * powers) unit
-  let slope := size mid - less
-  if slope ≤ 0 then return none
-  let off := over ((rest + over2 p.off (bits - fine)) * unit) slope
+/-- Bounds of `1 + x + … + xᵐ` for `x` up to `reach`, and of the sum of `norm k` times `1 + x + … + xᵏ⁻¹` for `k` from 2 to `m + 1`. -/
+def powers (norm : Nat → Int) (reach : Int) : Nat → Int × Int
+  | 0 => (unit, 0)
+  | m + 1 =>
+    let (x, s) := powers norm reach m
+    let x := unit + over (x * reach) unit
+    (x, s + over (norm (m + 2) * x) unit)
+
+/-- How much of the error of a graph comes from changes along each variable, by what is left of the surface's polynomial on it. What
+was cut off is counted with the direction in which the graph's highest terms are larger. Nothing rests on it. -/
+def blamed (d : Nat) (f : Two) (r : FloatArray) (slope : Int) : Blame := Id.run do
   let mut eu : Float := 0
   let mut ev : Float := 0
-  let mut at_ := 1
   for t in [1:d + 1] do
     for j in [0:t + 1] do
-      let x := Float.ofInt (size f.c[at_]!) / t.toFloat
-      at_ := at_ + 1
+      let x := Float.ofInt (size (f.at_ (d + 1) (t - j) j)) / t.toFloat
       eu := eu + x * (t - j).toFloat
       ev := ev + x * j.toFloat
-  -- What was cut off is counted with the direction in which the graph's highest terms are larger.
   let mut hu : Float := 0
   let mut hv : Float := 0
-  at_ := (d - 1) * d / 2
+  let mut at_ := (d - 1) * d / 2
   for t in [d - 1:d + 1] do
     for j in [0:t + 1] do
       let x := (r.get! at_).abs
@@ -539,36 +466,50 @@ def graph (d : Nat) (p : Poly) (a : Nat) : Option Graph := Id.run do
       hv := hv + x * j.toFloat
   let tail := Float.ofInt f.off / (if hu + hv > 0 then hu + hv else 1)
   let k := 4 * Float.ofInt unit / Float.ofInt slope
-  return some ⟨q, off, mid < 0, k * (eu + tail * hu), k * (ev + tail * hv)⟩
+  return (k * (eu + tail * hu), k * (ev + tail * hv))
+
+/-- The surface of `p` as the graph of `q` along the axis `a`, if its slope along that axis has one sign, with what is left of `p` on
+the graph and a lower bound of the slope. -/
+def graphed (n : Nat) (p : Poly) (a : Nat) (q : Two) : Option (Int × Bool × Two × Int) :=
+  let f := Two.horner n n q (p.along n a) (p.n + 1) (.const n n 0)
+  -- The slope of `p` between a height `w` in the cell and the graph's height `q`, for all of them: the sum of the coefficient
+  -- of the `k`th power times `wᵏ⁻¹ + wᵏ⁻² q + … + qᵏ⁻¹`.
+  let (low, high) := q.range n n
+  let p1 := p.along n a 1
+  let mid := p1.at_ n 0 0
+  let less := p1.norm n n - size mid + (powers (fun k => (p.along n a k).norm n n) (max (size low) (size high)) (p.n - 1)).2
+  let slope := size mid - less
+  if slope ≤ 0 then none else
+    -- On each side of the graph the sign can be wrong as far as what is left and what `p` is off may go.
+    some (over ((f.norm n n + 2 * over2 p.off (bits - fine)) * unit) slope, mid < 0, f, slope)
+
+/-- The function that `p` stands for, as a graph along the axis `a`, where its slope along that axis has one sign. -/
+def graph (d : Nat) (p : Poly) (a : Nat) : Option Graph :=
+  (Guess.root d ((Array.range (p.n + 1)).map fun k => Guess.ofTwo d (p.along (d + 1) a k))).bind fun r =>
+    if r.data.all fun x => x.abs < 16 then
+      let q := Guess.toTwo d r
+      (graphed (d + 1) p a q).map fun (off, above, f, slope) => ⟨q, off, above, blamed d f r slope⟩
+    else none
 
 /-- Bounds of the integral of the least of the polynomials of `l`, with what causes the gap. -/
-def least (d : Nat) (l : List Two) : (Int × Int) × (Float × Float) := Id.run do
-  -- We take the one that is least in the middle, and leave out those it is nowhere above.
-  let some first := l.head? | return ((0, 0), (0, 0))
-  let p := l.foldl (fun p q => if q.c[0]! < p.c[0]! then q else p) first
-  let (lo, hi) := p.integral d
-  let mut lo := lo
-  let mut most := 0
-  let mut sum := 0
-  let mut eu : Float := 0
-  let mut ev : Float := 0
-  -- How much the differences change along each variable, to first order.
-  let mut hu : Float := 0
-  let mut hv : Float := 0
-  for q in l do
-    let p := p.sub q
-    let ((x, y), (u, v)) := p.positive d
-    lo := lo - y
-    most := max most x
-    sum := sum + x
-    eu := eu + u
-    ev := ev + v
-    if y > 0 then
-      hu := hu + Float.ofInt (size p.c[1]!)
-      hv := hv + Float.ofInt (size p.c[2]!)
-  -- Where several are least in turn, the sum of the positive parts is more than the largest of them.
-  let gap := Float.ofInt (sum - most) / (if hu + hv > 0 then hu + hv else 1)
-  return ((lo, hi - most), (eu + gap * hu, ev + gap * hv))
+def least (d : Nat) (l : List Two) : (Int × Int) × Blame :=
+  match l with
+  | [] => ((0, 0), (0, 0))
+  | first :: _ =>
+    let n := d + 1
+    -- We take the one that is least in the middle, and leave out those it is nowhere above.
+    let p := l.foldl (fun p q => if q.at_ n 0 0 < p.at_ n 0 0 then q else p) first
+    let (lo, hi) := p.integral n
+    let parts := l.map fun q => let r := p.sub n n q; (r, r.positive d)
+    let sum := (parts.map (·.2.1.2)).sum
+    let most := (parts.map (·.2.1.1)).foldl max 0
+    -- How much the differences change along each variable, to first order, for those that matter. Where several are least in turn, the
+    -- sum of the positive parts is more than the largest of them.
+    let (hu, hv) := parts.foldl (fun (hu, hv) (r, ((_, y), _)) =>
+      if y > 0 then (hu + Float.ofInt (size (r.at_ n 1 0)), hv + Float.ofInt (size (r.at_ n 0 1))) else (hu, hv)) ((0 : Float), (0 : Float))
+    let gap := Float.ofInt ((parts.map (·.2.1.1)).sum - most) / (if hu + hv > 0 then hu + hv else 1)
+    let (eu, ev) := parts.foldl (fun (eu, ev) (_, (_, (u, v))) => (eu + u, ev + v)) (gap * hu, gap * hv)
+    ((lo - sum, hi - most), (eu, ev))
 
 end Tight
 end LeanKernel
