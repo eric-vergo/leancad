@@ -30,6 +30,8 @@ not a law here.
 * `LeanKernel.Surf.laws`: the laws of a surface of the kernel.
 * `LeanKernel.Surf.Laws.Interval`: a test of a whole box of intervals, and that what it decides
   holds at each point of the box.
+* `LeanKernel.Surf.Laws.Slopes`: a polynomial that decides the side in the boxes that a test
+  accepts, and its linear form with a remainder.
 * `LeanKernel.Surf.Laws.Placement`: the surface placed by a square frame, and that it puts each
   placed point on the side the point was on.
 * `LeanKernel.Surf.interval`, `LeanKernel.Surf.placement`: every surface of the kernel has an
@@ -82,6 +84,24 @@ structure Interval (L : Surf.Laws) where
   it. -/
   sideIv_spec : L.Fit → ∀ {b : V3 Iv} {p : V3 ℝ}, b.Rel Iv.Holds p → ∀ {w : Bool},
     sideIv b = some w → L.sideAt p = if w then -1 else 1
+
+/-- A polynomial that decides the side in the boxes that a test accepts, and its linear form over a
+box. The bounds on volume need both. -/
+structure Slopes (L : Surf.Laws) where
+  /-- The test of a box: in a box that it accepts, the polynomial decides the side. -/
+  plain : V3 Iv → Bool
+  /-- The polynomial over the reals. -/
+  polyAt : V3 ℝ → ℝ
+  /-- The polynomial computed on linear forms with a remainder. -/
+  linear : V3 Linear → Linear
+  /-- For a surface whose numbers are fit, a point of an accepted box is inside the surface or on it
+  just when the polynomial is not positive there. -/
+  plain_spec : L.Fit → ∀ {b : V3 Iv} {p : V3 ℝ}, b.Rel Iv.Holds p → plain b = true →
+    (L.sideAt p ≤ 0 ↔ polyAt p ≤ 0)
+  /-- For a surface whose numbers are fit, the polynomial of three linear forms holds the
+  polynomial of the three numbers that they hold. -/
+  linear_spec : L.Fit → ∀ {d : V3 ℝ}, Linear.Within d → ∀ {b : V3 Linear} {p : V3 ℝ},
+    b.Rel (Linear.Near d) p → Linear.Near d (linear b) (polyAt p)
 
 /-- The surface placed by a square frame. The frame `i`, `j`, `k` at `o` maps the point `p` to
 `o + p.x i + p.y j + p.z k`; `l2` is the frame's squared length and `l` its length. -/
