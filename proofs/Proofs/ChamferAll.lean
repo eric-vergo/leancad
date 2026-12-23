@@ -112,16 +112,21 @@ theorem body_bevelOf {p q i j : P3} {d : Surd} (hp : p.Fit) (hq : q.Fit) (hi : i
   · rw [ite_eq_right (fun h => hr (c.1 h)), val_dot fn fA, pn, pA]
     simp only [N, ite_eq_right hr]
 
-/-- What `chamferAll s d false` gives is `s` cut by the bevel of each straight edge of its B-rep. -/
+/-- Names of single surfaces change no point. -/
+theorem body_withSides (s : Solid) (l : List (Surf × List String)) : (s.withSides l).body = s.body := by
+  unfold Solid.withSides; split <;> rfl
+
+/-- What `chamferAll s d false` gives is `s` cut by the bevel of each straight edge of its B-rep, with names `l` of its
+surfaces. -/
 theorem chamferAll_ok {s t : Solid} {d : Surd} (h : Solid.chamferAll s d false = .ok t) :
-    ∃ es, PlaneEdges.edges s = .ok es ∧ t = (es.map (bevelOf d)).foldl (· ∩ ·) s := by
+    ∃ es l, PlaneEdges.edges s = .ok es ∧ t = ((es.map (bevelOf d)).foldl (· ∩ ·) s).withSides l := by
   unfold Solid.chamferAll at h
   simp only [bind, Except.bind] at h
   split at h
   · cases h
   rename_i es hes
   simp only [Bool.not_false, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
-  exact ⟨es, hes, by rw [← h]; rfl⟩
+  exact ⟨es, _, hes, h.symm⟩
 
 /-! ### The mitre, whatever the faces' equations -/
 
@@ -214,9 +219,9 @@ theorem chamferAll_of_edges {s t : Solid} {d : Surd} (hd : d.Fit) (d0 : 0 < d.va
     (h : Solid.chamferAll s d false = .ok t)
     (hE : ∀ es, PlaneEdges.edges s = .ok es → EdgesRight s es) :
     t.body = s.body ∩ {x | ∀ p q n₁ n₂ d₁ d₂, Spec.Edge s p q n₁ n₂ d₁ d₂ true → x ∈ mitre n₁ n₂ d₁ d₂ d.val} := by
-  obtain ⟨es, hes, rfl⟩ := chamferAll_ok h
+  obtain ⟨es, l, hes, rfl⟩ := chamferAll_ok h
   obtain ⟨H1, H2⟩ := hE es hes
-  rw [body_foldl_inter]
+  rw [body_withSides, body_foldl_inter]
   ext x
   simp only [Set.mem_inter_iff, Set.mem_ofPred_eq, List.mem_map, forall_exists_index, and_imp,
     forall_apply_eq_imp_iff₂]

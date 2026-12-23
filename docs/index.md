@@ -111,7 +111,8 @@ def volumes (merge : Bool) : Res (List String) := do
 
 A part of a recipe can carry a note: `Solid.note n s` is the solid `s` with the note `n` on it, as Lean's
 `Expr.mdata` carries data on a term that the term's meaning ignores. A note (`Note`) has a mark, `mark : Exactness`,
-`exact` unless given, and tags, `tags : List String`, empty unless given. An operation that reads a boundary or
+`exact` unless given, tags, `tags : List String`, empty unless given, and tags of single surfaces,
+`sides : List (Surf × List String)`, which operations give (section "Tags"). An operation that reads a boundary or
 takes an `Angle` marks what it makes with `Solid.withMark` (section "Where it is not exact"), and one that builds a
 part from numbers it reads through notes passes their marks on with `Solid.markedAs` (below); tags name parts
 (section "Tags").
@@ -140,8 +141,8 @@ def nothing := Solid.note { mark := .rounded } (block (vec 5 5 5) (vec 6 6 6))
   the parts it returns: a noted block turns, slides and grows as the bare block does, and the result has the note around
   it. Where an operation builds a new part from numbers it reads through a note inside a part, as `spin` reads the
   half-spaces of an intersection, the new part has a note with the least mark it read and the tags that every surface
-  it read carries (`Solid.markedAs`). A tag on only some of those surfaces is dropped, since the new part does not keep
-  them apart.
+  it read carries (`Solid.markedAs`), and with the other tags of a flat face where it is told in which plane the face
+  ends up. Any other tag of only some of the surfaces is given up.
 * An operation whose result holds its input, such as a chamfer, a round, a shell, an offset, a draft or a placement,
   keeps the input's notes in it. `edited` and `wrapped` build a new recipe from the boundary of their input alone, and
   keep none of its notes; they carry its tags as section "Tags" says, and are marked no more exact than that boundary,
@@ -179,15 +180,32 @@ def part := plate.tagged "plate" \ bore.tagged "bore"
 * `b.edgeTags s` names each edge by its faces, as `faceTags` gives them, and by how many edges before it in
   `Brep.edges` bound the same faces. Along a line or a conic the edges come in the curve's order, decided exactly;
   along a traced curve they come in the order of its parameters, which are found in floating point.
-* Faces that an operation makes carry tags too, and only where there are some, so a recipe without tags is built as
-  before. A chamfer's, a blend's or a round's face carries the tags that both faces of its edge carry, and what a ball
-  leaves at a vertex those that every face there carries. An offset piece carries the tags of its face, or those that
-  every face at its edge or vertex carries. Each part that `edited` builds from faces carries the tags that all its
-  faces carry, and a tag on only some of them is dropped, since a note names every surface of its part. A part that an
-  operation adds keeps only those of its tags that each of its surfaces already carries in the input
-  (`Solid.withTagsIn`), so no face of the input gains a name; a new face may then carry fewer tags. Without its notes,
-  what an operation gives for a tagged recipe is what it gives for the recipe without tags, so a later operation takes
-  it alike.
+* `s.taggedOn pick t` names single surfaces: `(block o p).taggedOn (facing (vec 0 0 1) 2) "top"`.
+* A tag stays with its own face through an operation. A chamfer, a round, a shell or a wrap leaves the faces of its input
+  their tags. `edited`, `drafted`, `grown`, `shrunk`, `sharply` and a placement move faces, and each takes its tags along. `slid` moves the flat faces that look ahead, and `spin` and `turn`
+  leave those square to the axis in place; the other faces of what is swept have no tag but those of the whole part.
+* `s.naming t f` is `f s` with the tag `t` on the faces that the operation `f` makes, and on no other. Without it, a new
+  face carries only the tags that all the faces it was made between have: a chamfer's or a round's those of both faces of
+  its edge, what a ball leaves at a vertex those of every face there, and the inside of a wall those that its face shares
+  with every face beside it. A tag of one face alone never spreads to a new one.
+* A tag that cannot be told for certain is given up. Tags are kept by surface, so where a new face lies in the surface of
+  an old one, or an operation moves two faces into one plane, that surface keeps only the tags that both have, and
+  `naming` gives it none.
+* Without its notes, what an operation gives for a tagged recipe is what it gives for the recipe without tags, so a later
+  operation takes it alike; a recipe without tags gets no note. Two recipes that differ in their tags alone have one
+  boundary and one report, which is proved (`Spec.sameBare_holds`, in `proofs/Proofs/Names.lean`).
+
+```lean
+import LeanKernel
+open LeanKernel Solid
+
+def drilled := block (vec 0 0 0) (vec 10 6 2) \ (cylinder (vec 3 3 (-1)) (vec 3 3 3) 1).tagged "bore"
+def eased := drilled.naming "round" (·.filleted (fun p => p.x == 10 && p.z == 2) 1)
+
+#eval do return ((← Brep.make (← eased)).faceTags (← eased)).map (·.tags)
+  -- "bore" on the bore, "round" on the round, and [] on the six faces of the block
+```
+
 * `r.tagsIn s` gives the tags of each surface a refusal `r` of `Brep.make s` is about.
 * A tag is the user's text. The kernel neither checks nor escapes it: a line break or a right-to-left override passes
   through as written, and a reader that shows a tag must treat it as untrusted.
@@ -262,8 +280,22 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
 * `hull_holds`, `slidHull_holds`: the solid that `hull` builds from points that span a solid (`solidly`) contains
   the convex hull of its points, and the solid that `slidHull` builds, where the points and the points moved span a
   solid, contains every position a vertex passes through as it slides. `hull` refuses points that span no solid, and a
-  refused part has no points, so the condition is the one the kernel tests. That neither contains more than this is
-  not yet proved.
+  refused part has no points, so the condition is the one the kernel tests. `Spec.points_hull`: the solid of `hull` is
+  the convex hull of its points and no more, and so is that of `slidHull`, which is `hull` of the points and the points
+  moved. That the sliding solid reaches every point of that hull is not yet
+  proved.
+* `Spec.ballRepresents_holds` and the theorems beside it in `Proofs/RepresentsHolds.lean`: a closed ball, a box, a
+  cylinder, a truncated cone, a cone, a torus and the convex hull of points that span a solid, as sets of Mathlib, are
+  the regularized point sets of the kernel's recipes for them, and so are unions, and the closures of the interiors of
+  intersections and differences, of sets that have a recipe (`Solid.Represents`). With `Proofs/Representable.lean`, Lean
+  finds the recipe of `Metric.closedBall (0 : Space) √2` by instance search (`Representable`), or by the tactic
+  `represent`.
+* `Spec.sandwichVolume_holds`, `Spec.coverCount_holds`, `Spec.approximableIff_holds`: for a set that no recipe is, an
+  inner and an outer recipe whose solids have the set between them (`Solid.Sandwiches`), so its volume lies between
+  theirs. Balls, cylinders and truncated cones of any real radius, convex sets, and the points of a box where a function
+  with an interval enclosure is not positive have such recipes, with a gap as small as asked for the last two. The sets
+  that have them for every gap (`Approximable`) are the bounded sets whose boundary has volume zero. None of this says
+  that the kernel reports a volume for the two recipes.
 * `same_plane`, `same_sphere`, `same_cyl`, `same_cone`, `same_torus`: when `Surf.same` finds that two such surfaces
   coincide, every point lies on the same side of both, or, for two planes it reports as facing opposite ways, on
   opposite sides.

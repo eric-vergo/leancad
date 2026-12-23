@@ -145,8 +145,8 @@ def roundedMark : Prop := ∀ (s t : Solid) (b : Brep) radius,
   Brep.make s = .ok b → s.rounded radius = .ok t → t.exactness ≤ b.exactness
 
 /-- Each piece near a given boundary is no more exact than it. -/
-def nearMark : Prop := ∀ (b : Brep) t inward kept sharp named (l : List Solid),
-  Solid.near b t inward kept sharp named = .ok l → ∀ x ∈ l, x.exactness ≤ b.exactness
+def nearMark : Prop := ∀ (b : Brep) t inward kept sharp (l : List Solid),
+  Solid.near b t inward kept sharp = .ok l → ∀ x ∈ l, x.exactness ≤ b.exactness
 
 /-- A grown rod is no more exact than the boundary of the rod without a box. -/
 def grownRodMark : Prop := ∀ (sides : List (Surf × Bool)) t (b : Brep) (u : Solid),
@@ -495,7 +495,7 @@ theorem Spec.roundedMark_holds : Spec.roundedMark := fun s t b radius h1 h => by
   peel h
   exact ok_withMark h
 
-theorem Spec.nearMark_holds : Spec.nearMark := fun b t inward kept sharp named l h => by
+theorem Spec.nearMark_holds : Spec.nearMark := fun b t inward kept sharp l h => by
   simp only [Solid.near] at h
   peel h
   cases h
@@ -569,7 +569,7 @@ theorem Spec.sharplyMark_holds : Spec.sharplyMark := fun sides box b u t still h
   all_goals exact ok_withMark h
 
 theorem Spec.shellMark_holds : Spec.shellMark := fun sides box b u t opening h1 h => by
-  simp only [Solid.shell] at h
+  simp only [Solid.shell, Solid.renoted] at h
   peel h
   cases h
   exact Exactness.le_trans (Exactness.min_le_right _ _) (Spec.sharplyMark_holds sides box b _ _ _ h1 ‹_›)
