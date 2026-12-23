@@ -88,6 +88,9 @@ def solids : List (String × Res Solid × Known × Nat) := [
   ("a ring about a slanted axis", .ok (ring (vec 0 0 0) (vec 1 2 3) 5 2), .exact (40 * Val.pi ^ 2), 5),
   ("a ball with a slanted bore", .ok (ball (vec 1 0 0) 5 \ Solid.cylinder (vec (-5) (-12) (-12)) (vec 7 12 12) 3), .exact (256 * Val.pi / 3), 5),
   ("two cones on one another", .ok (frustum (vec 0 0 0) (vec 0 0 6) 0 6 ∪ frustum (vec 0 0 6) (vec 0 0 9) 6 0), .exact (108 * Val.pi), 5),
+  ("a drum with a saddle for its top", .ok saddleDrum, .exact (640 * Val.pi), 5),
+  ("an elliptic drum with its rim chamfered", (ovalDrum 6 3).bevelled (atHeight 10) (fun _ => false) (.two 1 1),
+    .exact (180 * Val.pi - (1 / 2 : Surd) * oval 6 3 + (1 / 3 : Surd) * Val.pi), 1),
   ("two cylinders that cross in a slanted plane", .ok (Solid.cylinder (vec (-4) (-8) (-8)) (vec 4 8 8) 3 ∩ Solid.cylinder (vec (-8) (-4) 8) (vec 8 4 (-8)) 3), .exact 144, 0),
   ("a thousandth of a ball less a ball", .ok (ball (vec 0 0 0) (q 1 1000) \ ball (vec (q 1 1000) 0 0) (q 1 1000)),
     .exact (11 * Val.pi / 12 * Val.ofSurd (q 1 1000000000)), 3),
@@ -114,6 +117,11 @@ def solids : List (String × Res Solid × Known × Nat) := [
   ("a block without a ball in a box too small, in a box too small", .ok (blockIn (-3) 3 (box (-1) (-1) (-1) 1 1 1) \ ballCut),
     .exact (216 - 4 * Val.pi / 3), 4),
   ("a solid with a thin tail", .ok tail, .places (mkRat 5235988 100000000000) 10, 5)]
+
+/-- As `solids`, with how many cells are measured: a cell of these takes long. -/
+def slow : List (String × Res Solid × Known × Nat × Nat) := [
+  ("an elliptic drum with its rim filleted", (ovalDrum 6 3).filleted (atHeight 10) 1,
+    .exact (180 * Val.pi - (1 - Val.pi / 4) * oval 6 3 + 2 * Val.pi * (5 / 6 - Val.pi / 4)), 0, 400)]
 end
 
 /-- What is wrong with the bounds of a solid whose volume is known, if anything: they don't hold it, or give fewer digits than
@@ -823,7 +831,18 @@ def testTold (n : Nat) : G Tally := do
 def boxedBall : Solid := Solid.ball (vec 0 0 0) 1 ∩ Solid.block (vec (-2) (-2) (-2)) (vec 2 2 2)
 
 /-- Checks of the search as a whole. -/
+def bench (name : String) : Res Solid := match (BrepBench.all : List BrepBench.Case).find? (·.name == name) with
+  | some c => c.solid ()
+  | none => refuse .undecided "there is no such part"
 def searchChecks : List (String × (Unit → Bool)) := [
+  ("the first bounds are there after a few steps", fun _ =>
+    [("offset/grooved-drum-grown", 6000), ("offset/filleted-cone-boss-grown-by-its-fillet", 6000), ("shell/rounded-puck-hollowed-past-its-rounds", 3000),
+      ("thicken/cup-past-its-bend", 1500)].all fun (name, n) => match (bench name).bind (Search.start ·) with
+        | .ok t => match (t.advance n).result with | .ok a => a.lo ≤ a.hi | _ => false
+        | _ => false),
+  ("five or more surfaces through a cell are told apart", fun _ =>
+    ["chamfer/sector-rim-distance-angle", "offset/ball-tipped-cone-shrunk-past-its-tip"].all fun name =>
+      match (bench name).bind (·.volumeWithin) with | .ok a => a.reached && a.lo > 0 | _ => false),
   ("bounds are as far apart as asked, or say that they are not", fun _ =>
     match boxedBall.volumeWithin { width := 1 / 100, share := 0 }, boxedBall.volumeWithin { width := 1 / 10000, share := 0, cells := 100 } with
     | .ok a, .ok b => a.reached && a.hi - a.lo ≤ 1 / 100 && !b.reached && b.hi - b.lo > 1 / 10000 && b.lo < b.hi
@@ -854,6 +873,8 @@ def run (say : String → IO Unit) (threads : Nat) : IO Nat := do
       | .error r => if r.kind == .undecided then none else some s!"another reason: {r}"
       | .ok a => some s!"bounds {a.told}")
   for (name, s, v, digits) in solids do jobs := jobs.push (s!"the volume of {name}", fun _ => solidWrong s v digits)
+  for (name, s, v, digits, cells) in slow do
+    jobs := jobs.push (s!"the volume of {name}", fun _ => solidWrong s v digits { cells })
   for ((name, checks), i) in (steps 60).zipIdx do
     jobs := jobs.push (name, fun _ => (((checks.run (i + 1).toUInt64).1).find? (·.bad > 0)).map (·.first))
   jobs := jobs.push ("bounds as they are printed", fun _ => let t := ((testTold 2000).run 1).1; if t.bad > 0 then some t.first else none)

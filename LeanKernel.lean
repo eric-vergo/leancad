@@ -16,6 +16,7 @@ import LeanKernel.Lofted
 import LeanKernel.Loft
 import LeanKernel.LoftDraw
 import LeanKernel.LoftShown
+import LeanKernel.LoftStated
 import LeanKernel.LoftPair
 import LeanKernel.LoftCells
 import LeanKernel.Follow

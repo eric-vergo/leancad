@@ -3219,6 +3219,19 @@ def heldChecks : List (String × Bool) :=
   let bore := fun (box : Option Box) => prim [(.cyl (at_ 5 5 0) (at_ 0 0 1) 4, false)] box
   let drum := fun (box : Box) => prim ((.cyl (at_ 0 0 0) (at_ 0 0 1) 1, false) :: planeSides [(0, 0, -1, 0), (0, 0, 1, 1)]) (some box)
   let small : Box := ⟨(4, 4, 4), (6, 6, 6)⟩
+  -- Two bowls, of a parabola and of a hyperbola centred on the axis; the neck of a hyperboloid; and two outlines with an arc of a hyperbola centred off the axis.
+  let bowl := revolvePath (0, 0) [.bend (1, 0) 1 (2, 1), .to (0, 1), .to (0, 0)]
+  let deep := revolvePath (0, 0) [.bend (1 / 2, 0) 2 (2, 1), .to (0, 1), .to (0, 0)]
+  let neck : Res Solid := .ok (prim ((.quad (at_ 0 0 0) (at_ 0 0 1) 1 0 3, false) :: planeSides [(0, 0, -1, 1), (0, 0, 1, 1)]) (some ⟨(-2, -2, -1), (2, 2, 1)⟩))
+  let off := [revolvePath (0, 0) [.bend (1, 0) 4 (2, 1), .to (0, 1), .to (0, 0)], revolvePath (0, -2) [.to (2, -2), .bend (1, 0) 4 (2, 2), .to (0, 2)]]
+  let measured := fun (s : Res Solid) (v : Val) => s.toOption.any (exactly · v)
+  -- Whether each part with a turned conic is kept in the box given with it.
+  let rec turnedKept : Solid → Bool := fun
+    | .prim sides box => sides.all (fun (s, _) => match s with | .quad .. | .spun .. => false | _ => true) || box.all (Solid.inBox sides)
+    | .union a b | .inter a b | .diff a b => turnedKept a && turnedKept b
+    | .note _ s => turnedKept s
+    | .refused _ => false
+  let tilted := fun (s : Solid) => s.placed (at_ 1 2 3) (at_ 1 0 0) (vec 0 (3 / 5) (4 / 5)) (vec 0 (-4 / 5) (3 / 5))
   [("a bore whose box is a small cube within the block", exactly (b 0 0 0 10 10 10 \ bore (some small)) (n 1000 - n 40 * π)),
    ("a bore whose box lies beside it", exactly (b 0 0 0 10 10 10 \ bore (some ⟨(100, 100, 100), (101, 101, 101)⟩)) (n 1000 - n 40 * π)),
    ("a rod in a block whose box is a small cube within the block", exactly (b 0 0 0 10 10 10 ∩ bore (some small)) (n 40 * π)),
@@ -3238,6 +3251,21 @@ def heldChecks : List (String × Bool) :=
       ((.eave (at_ 0 0 0) (at_ 2 0 0) (at_ 0 1 0) (at_ 0 0 2), false) :: across, (3, 2, 1))].all fun (sides, (x, y, z)) =>
         let box := fun (d : Rat × Rat × Rat) => (⟨(-x, -y, -z), (x - d.1, y - d.2.1, z - d.2.2)⟩ : Box)
         Solid.inBox sides (box (0, 0, 0)) && [(1 / 100, 0, 0), (0, 1 / 100, 0), (0, 0, 1 / 100)].all fun d => !Solid.inBox sides (box d)),
+   ("a turned parabola above its vertex, a hyperboloid of one sheet and one of two between planes are kept in the boxes that touch them",
+     [((.quad (at_ 0 0 0) (at_ 0 0 1) 0 4 0, false) :: planeSides [(0, 0, 1, 1)], (⟨(-2, -2, 0), (2, 2, 1)⟩ : Box)),
+      ((.quad (at_ 0 0 0) (at_ 0 0 1) 1 0 3, false) :: planeSides [(0, 0, -1, 1), (0, 0, 1, 1)], ⟨(-2, -2, -1), (2, 2, 1)⟩),
+      ((.quad (at_ 0 0 0) (at_ 0 0 1) (-3) 0 3, false) :: planeSides [(0, 0, -1, 0), (0, 0, 1, 2)], ⟨(-3, -3, 1), (3, 3, 2)⟩)].all fun (sides, box) =>
+        Solid.inBox sides box && !Solid.inBox sides { box with hi := (box.hi.1 - 1 / 100, box.hi.2) } &&
+          !Solid.inBox sides { box with lo := (box.lo.1, box.lo.2.1, box.lo.2.2 + 1 / 100) } &&
+          !Solid.inBox sides { box with hi := (box.hi.1, box.hi.2.1, box.hi.2.2 - 1 / 100) }),
+   ("a turned parabola without its lid is not kept in a box, and neither is the outside of one",
+     !Solid.inBox [(.quad (at_ 0 0 0) (at_ 0 0 1) 0 4 0, false)] ⟨(-2, -2, 0), (2, 2, 1)⟩ &&
+       !Solid.inBox ((.quad (at_ 0 0 0) (at_ 0 0 1) 0 4 0, true) :: planeSides [(0, 0, 1, 1)]) ⟨(-2, -2, 0), (2, 2, 1)⟩),
+   ("the bowls of a turned parabola and of a turned hyperbola and a hyperboloid's neck, each alone, tilted and on a block, are exact",
+     [(bowl, n 2 * π), (deep, n (5 / 3) * π), (neck, n 4 * π)].all fun (s, v) =>
+       measured s v && measured (s.bind tilted) v && measured (s.map (· ∪ b (-3) (-3) 1 3 3 2)) (n 36 + v)),
+   ("each turned conic of those, and of a ring of four parabolas, is kept in the box it is given",
+     ([bowl, deep, neck, BrepBench.geometry.periodic_bspline_ring.solid ()] ++ off).all fun s => s.toOption.any turnedKept),
    ("a cone is kept between its apex and its rim", Solid.inBox ((.cone (at_ 0 0 0) (at_ 0 0 1) 4, false) :: planeSides [(0, 0, 1, 1)]) ⟨(-2, -2, 0), (2, 2, 1)⟩ &&
      !Solid.inBox ((.cone (at_ 0 0 0) (at_ 0 0 1) 4, false) :: planeSides [(0, 0, 1, 1)]) ⟨(-2, -2, 1 / 100), (2, 2, 1)⟩),
    ("half a parabolic cylinder is kept in the box of its edges",
@@ -4102,7 +4130,8 @@ def refusedFor (s : Solid) (why : String) : Bool :=
 
 /-- A cylinder and the same one given as an elliptic cylinder: one on the other they are one solid, and where they overlap the
 refusal names the cause. A corner at the centre of a torus whose tube touches itself there does too. And the places within an edge
-that ends where it starts, and within one on one of a crossing's two roots. -/
+that ends where it starts, and within one on one of a crossing's two roots. Two equal rings side by side cross in two curves that meet, and their union has a
+face on each. -/
 def rimChecks : List (String × Bool) :=
   let (bar, oval) := (Solid.cylinder (vec 0 0 0) (vec 0 0 1) 1, fun (lo hi : Surd) => ellipticCylinder 1 1 lo hi)
   let pi := fun (x : Rat) => Val.ofSurd (Surd.ofRat x) * Val.pi
@@ -4129,7 +4158,8 @@ def rimChecks : List (String × Bool) :=
    ("the file of an oval with a smaller hole that touches its end", ((holed (ratio 1 4)).step "touching").toOption.isSome),
    ("within a closed edge", placed (.turn 1 0) (.turn 1 0) [.turn 0 (-1), .turn 1 0, .turn 0 1] == [.turn 0 1, .turn 0 (-1)]),
    ("within an arc", placed (.turn 1 0) (.turn (-1) 0) [.turn 0 (-1), .turn (-1) 0, .turn 0 1] == [.turn 0 1]),
-   ("within a root's arc", placed (.on 1 0 true none) (.on 1 0 true none) [.on 0 1 false none, .on 0 1 true none] == [.on 0 1 true none])]
+   ("within a root's arc", placed (.on 1 0 true none) (.on 1 0 true none) [.on 0 1 false none, .on 0 1 true none] == [.on 0 1 true none]),
+   ("two equal rings side by side", (counts (ring o (vec 0 0 1) 4 1 ∪ ring (vec 5 0 0) (vec 0 0 1) 4 1)).toOption.any (·.2.1 == 2))]
 
 /-! ### STEP files over all kinds of surface and of curve -/
 
@@ -4475,6 +4505,29 @@ def withPoles (t l : String) (new : List (V3 Rat)) : String :=
 /-- The point at `t` on the way from `p` to `q`. -/
 def onWay (p q : V3 Rat) (t : Rat) : V3 Rat := ⟨p.x + t * (q.x - p.x), p.y + t * (q.y - p.y), p.z + t * (q.z - p.z)⟩
 
+/-- The file `t` where a straight edge goes on, back by a thirty-second of its length and on again, within one piece of a spline. It turns
+at a quarter and at a half of the piece, which are places where it is halved. The entities of its line become the points that the spline
+needs, so it is one whose line has them for itself. -/
+def edgeBackAndForth (t : String) : String :=
+  let lines := t.splitOn "\n"
+  let used := fun (r : String) => ((lines.map fun l => ((entityRefs l).filter (· == r)).length).sum)
+  let number := fun (r : String) => (r.drop 1).toNat!
+  let changed := (entityLines "EDGE_CURVE" 3 t).findSome? fun k => do
+    let [a, b, c] := entityRefs k | none
+    let line ← lines.find? (·.startsWith (c ++ "=LINE("))
+    let [o, v] := entityRefs line | none
+    let e ← (entityRefs (entityAt t line 1)).head?
+    let [p] := polesOf t (entityAt t k 0) | none
+    let [q] := polesOf t (entityAt t k 1) | none
+    let r ← (entityRefs (entityAt t k 1)).head?
+    guard (a != b && number r < number c && used v = 1 && used e = 1 && (used o = 1 || polesOf t line == [p]))
+    let point := fun (r : String) (p : V3 Rat) => (r, s!"{r}=CARTESIAN_POINT('',({decimal p.x},{decimal p.y},{decimal p.z}));")
+    return [(c, s!"{c}=B_SPLINE_CURVE_WITH_KNOTS('',3,({o},{e},{v},{r}),.UNSPECIFIED.,.F.,.F.,(4,4),(0.,1.),.UNSPECIFIED.);"),
+      point o p, point e (onWay p q (1 / 2)), point v (onWay p q (-1 / 2))]
+  match changed with
+  | some l => "\n".intercalate (lines.map fun a => ((l.find? fun (r, _) => a.startsWith (r ++ "=")).map (·.2)).getD a)
+  | none => t
+
 /-- Changes to the STEP file of a solid that leave each curve and surface where it is, but not as much of it as there should be. A
 file changed so may not be said to be checked. -/
 def shortChanges : List (String × Res Solid × (String → String)) :=
@@ -4518,6 +4571,8 @@ def shortChanges : List (String × Res Solid × (String → String)) :=
       match entityLines "EDGE_CURVE" 3 t with
       | [k, l] => t.replace l (l.replace ((entityRefs l)[2]?.getD "") ((entityRefs k)[2]?.getD ""))
       | _ => t),
+   ("a straight edge that goes on, back and on again", .ok (prim [(.plane (vec (-1) 0 0) 0, false), (.plane (vec 0 (-1) 0) 0, false),
+      (.plane (vec 0 0 (-1)) 0, false), (.plane (vec 6 4 3) 12, false)] none), edgeBackAndForth),
    ("an edge that goes round its closed curve once more", ((fileCurves.find? (·.2.1 == "ring-cut-aslant")).elim (throw "no such solid") (·.2.2)), fun t =>
       match entityLines "B_SPLINE_CURVE_WITH_KNOTS" 9 t with
       | k :: l :: _ =>
@@ -4529,6 +4584,109 @@ def shortChanges : List (String × Res Solid × (String → String)) :=
         let knots := (List.range (pieces + 1)).map fun i => s!"{i}."
         t.replace l s!"{(l.splitOn "=").headD ""}=B_SPLINE_CURVE_WITH_KNOTS('',{degree},({",".intercalate all}),.UNSPECIFIED.,.F.,.F.,({",".intercalate times}),({",".intercalate knots}),.UNSPECIFIED.);"
       | _ => t)]
+
+/-- A quarter of the accuracy that `courseFaults` asks for. -/
+def hair : Rat := mkRat 1 (4 * 10 ^ 7)
+
+/-- From the point `p`, `n` times: a piece just wider than what `Extent.fine` takes for small, two small ones that lead back by as much as may be,
+and the same with the axes exchanged. The whole leads back, 15 quarters of the accuracy each time. -/
+def sawtooth : Nat → Rat × Rat → List (List (Rat × Rat))
+  | 0, _ => []
+  | n + 1, p =>
+    let step := fun ((x, y) : Rat × Rat) (a b : Rat) => (x + a * hair, y + b * hair)
+    let q := [(25, 8), (-12, -12), (-12, -12), (8, 25), (-12, -12), (-12, -12)].foldl (fun l (a, b) => step (l.headD p) a b :: l) [p] |>.reverse
+    (q.zip (q.drop 1)).map (fun (a, b) => [a, b]) ++ sawtooth n (q.getLastD p)
+
+/-- Curves in a plane by the control points of their pieces, and whether they run once between their ends, as an edge does. The last
+closes on itself and goes round twice, by its start in the middle. -/
+def courses : List (String × List (List (Rat × Rat)) × Bool) := [
+  ("straight on, in two pieces", [[(0, 0), (1, 0)], [(1, 0), (3, 0)]], true),
+  ("round a corner", [[(0, 0), (2, 0)], [(2, 0), (3, 1)]], true),
+  ("out in one piece and back in the next", [[(0, 0), (2, 0)], [(2, 0), (1, 0)]], false),
+  ("out and back in one piece", [[(0, 0), (1, 0), (0, 0)]], false),
+  ("out, back and out again in the middle one of three pieces", [[(-2, 0), (0, 0)], [(0, 0), (3, 0), (-2, 0), (1, 0)], [(1, 0), (3, 0)]], false),
+  ("twice round a square, and to its end ever more slowly", [[(0, 0), (1, 0)], [(1, 0), (1, 1)], [(1, 1), (0, 1)], [(0, 1), (0, 0)],
+    [(0, 0), (1, 0)], [(1, 0), (1, 1)], [(1, 1), (0, 1)], [(0, 1), (0, 0), (0, 0)]], false),
+  ("on, back a little and on again in one piece", [[(0, 0), (1 / 2, 0), (-1 / 2, 0), (1, 0)]], false),
+  ("on, back and on again, turning in hairpins of a quarter of the accuracy", [[(0, 0), (7, 0)], [(7, 0), (8, 0), (8, hair), (7, hair)],
+    [(7, hair), (3, hair)], [(3, hair), (2, hair), (2, 2 * hair), (3, 2 * hair)], [(3, 2 * hair), (10, 0)]], false),
+  ("the same with shorter turns", [[(0, 0), (8, 0)], [(8, 0), (8 + hair, 0), (8 + hair, hair), (8, hair)], [(8, hair), (2, hair)],
+    [(2, hair), (2 - hair, hair), (2 - hair, 2 * hair), (2, 2 * hair)], [(2, 2 * hair), (10, 0)]], false),
+  ("on, back and on again, while it drifts to the side", [[(0, 0), (8, hair)], [(8, hair), (2, 2 * hair)], [(2, 2 * hair), (10, 3 * hair)]], false),
+  ("the same with turns in two pieces", [[(0, 0), (7, 0)], [(7, 0), (8, hair / 2)], [(8, hair / 2), (7, hair)], [(7, hair), (3, hair)],
+    [(3, hair), (2, hair / 2)], [(2, hair / 2), (3, 0)], [(3, 0), (10, 0)]], false),
+  ("on, back in 700 pieces shorter than the accuracy, and on again", [[(0, 0), (1, 0)]] ++
+    ((List.range 700).map fun (i : Nat) => [(1 - 2 * hair * i, 0), (1 - 2 * hair * (i + 1 : Nat), 0)]) ++ [[(1 - 1400 * hair, 0), (10, 0)]], false),
+  ("on and back in pieces some accuracies long, with turns as wide as two curves can be apart", [[(0, 0), (1, 0)], [(1, 0), (1 + 14 * hair, 14 * hair)],
+    [(1 + 14 * hair, 14 * hair), (1, 14 * hair)], [(1, 14 * hair), (1 / 2, 14 * hair)]], false),
+  ("on in long steps and further back in short ones", [[(0, 0), (1, 1)]] ++ sawtooth 40 (1, 1), false),
+  ("once round in one piece", [[(0, 0), (3, 0), (0, 3), (0, 0)]], true),
+  ("twice round in one piece", [[(45, 0), (-75, 180), (-387, -432), (765, 0), (-387, 432), (-75, -180), (45, 0)]], false)]
+
+/-- The curves of `courses` that are taken for the other kind. -/
+def courseFaults : List String :=
+  courses.filterMap fun (name, l, once) =>
+    let l := l.map fun p => Patch.curve (p.map fun (x, y) => .of ⟨.ofRat x, .ofRat y, .ofRat 0⟩)
+    let d := mkRat 1 (10 ^ 7)
+    if (Extent.ahead d l && Extent.once d l) == once then none else some s!"a curve that goes {name}"
+
+/-- The rim of a cap of a ball as a spline in place of its circle: `left` says which way round it goes, and `hidden` whether it starts with
+less than half the accuracy the other way and back. Gives whether the file, changed so, is said to be checked. The points are new entities
+before the circle, so that all later numbers move, in the list of what the entities stand for too. -/
+def rimChecked (left hidden : Bool) : Option Bool := do
+  let cap := ball (at_ 0 0 0) 2 ∩ halfSpace (at_ 0 0 (-1)) (-1)
+  let (t, book) ← ((Brep.make cap).bind fun b => Step.entities "cap" (Step.body b)).toOption
+  let rim ← (entityLines "EDGE_CURVE" 3 t).head?
+  let [p] := polesOf t (entityAt t rim 0) | none
+  let circle ← (entityRefs rim)[2]?
+  let at_ := (circle.drop 1).toNat!
+  -- The rim is about the axis `z`. The parts of a quarter end where the tangent of half the angle is a multiple of a sixteenth.
+  let spot := fun (q k : Nat) => (List.range q).foldl (fun ((x, y) : Rat × Rat) _ => (-y, x))
+    (let u := mkRat k 16; ((1 - u * u) / (1 + u * u), 2 * u / (1 + u * u)))
+  let sense : Rat := if left then 1 else -1
+  let put := fun ((c, s) : Rat × Rat) => (⟨c * p.x - sense * s * p.y, c * p.y + sense * s * p.x, p.z⟩ : V3 Rat)
+  let arcs := (List.range 4).flatMap fun q => (List.range 16).flatMap fun k =>
+    let ((c, s), (c', s')) := (spot q k, spot q (k + 1))
+    -- `m` is `4/3` of the tangent of a quarter of the arc's angle, of which `u` is the tangent of half.
+    let u := mkRat 1 16 / (1 + mkRat (k * (k + 1)) 256)
+    let m := 4 / 3 * (u / 2 - u * u * u / 8 + u * u * u * u * u / 16)
+    [put (c - m * s, s + m * c), put (c' + m * s', s' - m * c'), put (c', s')]
+  let back := put (1, -mkRat 1 (4 * 10 ^ 7))
+  let points := p :: ((if hidden then [back, back, p] else []) ++ arcs)
+  let (n, pieces) := (points.length, (points.length - 1) / 3)
+  let number := fun (m : Nat) => if m ≥ at_ then m + n else m
+  let moved := fun (l : String) => "#".intercalate (match l.splitOn "#" with
+    | [] => []
+    | a :: l => a :: l.map fun s =>
+      let digits := String.ofList (s.toList.takeWhile Char.isDigit)
+      toString (number digits.toNat!) ++ (s.drop digits.length).toString)
+  let row := fun (f : Nat → String) => ",".intercalate ((List.range (pieces + 1)).map f)
+  let spline := points.zipIdx.map (fun (q, i) => s!"#{at_ + i}=CARTESIAN_POINT('',({decimal q.x},{decimal q.y},{decimal q.z}));") ++
+    [s!"#{at_ + n}=B_SPLINE_CURVE_WITH_KNOTS('',3,({",".intercalate ((List.range n).map fun i => s!"#{at_ + i}")}),.UNSPECIFIED.,.F.,.F.,(" ++
+      row (fun i => if i = 0 || i = pieces then "4" else "3") ++ "),(" ++ row (fun i => s!"{i}.") ++ "),.UNSPECIFIED.);"]
+  let text := "\n".intercalate ((t.splitOn "\n").flatMap fun l => if l.startsWith (circle ++ "=") then spline else [moved l])
+  let book : Reread.Ledger := { edges := book.edges.map fun (m, e) => (number m, e), faces := book.faces.map fun (m, f) => (number m, f),
+                                solids := book.solids.map (·.map number) }
+  return (Reread.check Step.first text book).toOption.any (·.left.isEmpty)
+
+/-- What is wrong with how a rim is checked that goes round one way or the other (`rimChecked`): one way is right, also where it starts with a
+little of the other way. -/
+def rimFaults : List String :=
+  let all := [true, false].map fun left => (rimChecked left false, rimChecked left true)
+  let (yes, no) := ((some true, some true), (some false, some false))
+  if all == [yes, no] || all == [no, yes] then []
+  else [s!"the rim of a cap as a spline, one way and the other, and each with a little of the other way before it: checked {all}"]
+
+/-- What `Patch.lies` says of two points of the axis under the dimple of an apple, whose tube meets the axis at a slight angle, so that
+the surface is seven times as far from such a point as the tube's circle is. One is within `d` of the surface, and the other is not. -/
+def dimpleFaults : List String :=
+  let d := mkRat 1 (10 ^ 4)
+  let apple := Surf.torus (vec 0 0 0) (vec 0 0 1) (Surd.ofRat (99 / 100)) 1
+  -- The surface meets the axis at `√0.0199`, which is 0.141067….
+  [("within the accuracy", 141067 / 1000000 - d / 4, true), ("three times the accuracy away", 141067 / 1000000 - 3 * d, false)].filterMap
+    fun ((name, h, near) : String × Rat × Bool) =>
+      if ((Patch.lies apple d 8 [.dot (.of ⟨.ofRat 0, .ofRat 0, .ofRat h⟩)] (10 ^ 6)).1 == some true) == near then none
+      else some s!"a point of the axis {name} under an apple's dimple"
 
 /-- What is wrong with how the files of `shortChanges` are checked. -/
 def shortFaults : List String :=
@@ -5405,7 +5563,7 @@ def main (args : List String) : IO UInt32 := do
       say s!"FAILED {name}: written, and listed as refused"
   IO.FS.writeFile s!"{dir}/expected.tsv" (String.join (table.reverse.map (· ++ "\n")))
   say s!"{table.length} STEP files over {fileSolids.length} solids, {fileCuts.length} cuts of each, {fileMirrors.length} in a mirror, {fileHoles.length} with holes in a parabolic wall, and {fileCurves.length} solids for the kinds of curve; {filesRefused.length} refused{← took}"
-  for why in fileChangeFaults ++ nestFaults ++ shortFaults do
+  for why in fileChangeFaults ++ nestFaults ++ shortFaults ++ courseFaults ++ rimFaults ++ dimpleFaults do
     failed := failed + 1
     say s!"FAILED {why}"
   say s!"{fileChanges.length + nestChanges.length + shortChanges.length} STEP files changed into ones of other solids{← took}"

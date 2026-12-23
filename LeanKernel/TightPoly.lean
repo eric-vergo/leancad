@@ -155,6 +155,9 @@ def range (p : Poly) : Int × Int :=
   (c - p.off + p.total fun i j k x => if i + j + k = 0 then 0 else if x < 0 then x else if even i j k then 0 else -x,
    c + p.off + p.total fun i j k x => if i + j + k = 0 then 0 else if x > 0 then x else if even i j k then 0 else -x)
 
+/-- `m x` rounded down, for a coefficient `x`. Most are zero, and for these there is no product. -/
+@[inline] def scaledBy (m x : Int) : Int := if x = 0 then 0 else scaled (m * x)
+
 /-- One step of Horner's rule for `Poly.moved`. The places from `t + 1` on along the axis hold a polynomial in the new coordinate, and
 those up to `t` the first coefficients in the old one. Then the places from `t` on hold that polynomial times the old coordinate,
 which is `m + r` times the new one, and the coefficient at `t`. -/
@@ -164,7 +167,7 @@ def shifted (a : Nat) (m r : Int) (t : Nat) (p : Cube Int) : Cube Int :=
     let e := if a = 0 then i else if a = 1 then j else k
     if e < t then x else
       let up := if e = p.n then 0 else if a = 0 then p.at_ (i + 1) j k else if a = 1 then p.at_ i (j + 1) k else p.at_ i j (k + 1)
-      (if e = t then x else scaled (r * x)) + scaled (m * up)
+      (if e = t then x else scaledBy r x) + scaledBy m up
 
 /-- `p.moved a m r` is `p` in the coordinates of a part of the cell, where the coordinate along the axis `a` is `m + r t`
 with `t` from -1 to 1. Here `|m| + r` is at most one, so each of the two roundings that a step makes for a coefficient adds at
@@ -285,7 +288,7 @@ inductive Tree where
   | both (a b : Tree)
   | either (a b : Tree)
   | but (a b : Tree)
-deriving Inhabited
+deriving Inhabited, DecidableEq
 
 namespace Tree
 def both' : Tree → Tree → Tree

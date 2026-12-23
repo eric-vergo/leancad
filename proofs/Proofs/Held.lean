@@ -208,32 +208,30 @@ theorem parts_alike {α β : Type} [Arith α] [Arith β] {R : α → β → Prop
     exact .cons t.1.1 (.cons t.1.2.1 (.cons t.1.2.2.1 (.cons t.1.2.2.2.1 (.cons t.2.1 (.cons t.2.2.1 (.cons t.2.2.2.1 .nil))))))
   | _ => exact .cons v .nil
 
-/-- Polynomials that hold the values of a surface, each changed in a way that multiplies the numbers it holds by a number above zero, tell
-its side. -/
+/-- Polynomials that hold the values of a surface, each changed in a way that multiplies the numbers it holds by a number above zero, have
+the signs of the values. -/
+theorem sheet_shows {P : Cube Iv → Cube Iv} {y u : V3 ℝ} (hu : Linear.Within u)
+    (hP : ∀ {p r}, Cube.Holds y p r → ∃ s : ℝ, 0 < s ∧ Cube.Holds u (P p) (s * r)) {s : Surf} {q : V3 ℝ} {l : List (Cube Iv)}
+    (rel : List.Forall₂ (Cube.Holds y) l (Surf.parts s q).2) :
+    Sheet.Shows ⟨(Surf.parts s q).1, l.map fun c => .ofCube (P c)⟩ u (values s q) := fun i p e => by
+  simp only [List.getElem?_map, Option.map_eq_some_iff] at e
+  obtain ⟨c, e, rfl⟩ := e
+  have h : Cube.Holds y c (values s q i) := by
+    obtain ⟨l, e⟩ := List.getElem?_eq_some_iff.1 e
+    have := List.Forall₂.get rel l (rel.length_eq ▸ l)
+    simp only [List.get_eq_getElem] at this
+    rw [e] at this
+    rwa [values, List.getElem?_eq_getElem (rel.length_eq ▸ l), Option.getD_some]
+  obtain ⟨m, m0, h⟩ := hP h
+  obtain ⟨n, n0, h⟩ := Poly.near_ofCube hu h
+  exact ⟨n * (m * values s q i), by rw [← neg_pos, ← mul_neg, ← mul_neg, mul_pos_iff_of_pos_left n0, mul_pos_iff_of_pos_left m0, neg_pos],
+    by rw [mul_pos_iff_of_pos_left n0, mul_pos_iff_of_pos_left m0], h⟩
+
+/-- So they tell its side. -/
 theorem sheet_of {P : Cube Iv → Cube Iv} {y u : V3 ℝ} (hu : Linear.Within u)
     (hP : ∀ {p r}, Cube.Holds y p r → ∃ s : ℝ, 0 < s ∧ Cube.Holds u (P p) (s * r)) {s : Surf} (hs : s.Fit) {q : V3 ℝ} {l : List (Cube Iv)}
     (rel : List.Forall₂ (Cube.Holds y) l (Surf.parts s q).2) :
-    Sheet.At ⟨(Surf.parts s q).1, l.map fun c => .ofCube (P c)⟩ u (s.sideAt q ≤ 0) := by
-  have : ∀ i, ∃ r : ℝ, ((r < 0 ↔ values s q i < 0) ∧ (0 < r ↔ 0 < values s q i)) ∧
-      ∀ c, l[i]? = some c → (Poly.ofCube (P c)).Near u r := fun i => by
-    cases e : l[i]? with
-    | none => exact ⟨values s q i, by simp, by simp⟩
-    | some c =>
-      have h : Cube.Holds y c (values s q i) := by
-        obtain ⟨l, e⟩ := List.getElem?_eq_some_iff.1 e
-        have := List.Forall₂.get rel l (rel.length_eq ▸ l)
-        simp only [List.get_eq_getElem] at this
-        rw [e] at this
-        rwa [values, List.getElem?_eq_getElem (rel.length_eq ▸ l), Option.getD_some]
-      obtain ⟨m, m0, h⟩ := hP h
-      obtain ⟨n, n0, h⟩ := Poly.near_ofCube hu h
-      refine ⟨n * (m * values s q i), ?_, fun d ed => by obtain rfl := Option.some.inj ed; exact h⟩
-      exact ⟨by rw [← neg_pos, ← mul_neg, ← mul_neg, mul_pos_iff_of_pos_left n0, mul_pos_iff_of_pos_left m0, neg_pos], by rw [mul_pos_iff_of_pos_left n0, mul_pos_iff_of_pos_left m0]⟩
-  choose r hr hn using this
-  refine ⟨r, (parts_tell hs q).scale hr, fun i P' e => ?_⟩
-  simp only [List.getElem?_map, Option.map_eq_some_iff] at e
-  obtain ⟨c, e, rfl⟩ := e
-  exact hn i c e
+    Sheet.At ⟨(Surf.parts s q).1, l.map fun c => .ofCube (P c)⟩ u (s.sideAt q ≤ 0) := (sheet_shows hu hP rel).at_ (parts_tell hs q)
 
 /-- The polynomials of a surface, changed in such a way, tell its side. -/
 theorem sheet_at {P : Cube Iv → Cube Iv} {y u : V3 ℝ} (hu : Linear.Within u)
@@ -538,7 +536,9 @@ theorem inside_closed {a b : Box} (h : Plan.inside a b = true) : a.widened.close
 theorem alone_shows (work : ℕ) {s : Solid} (hs : s.Fit) {b : Box} (hb : b.solid = true) : (Plan.alone work b s).Shows (In s b) := by
   unfold Plan.alone
   split
-  · rename_i o _
+  · rename_i o' _
+    dsimp only
+    generalize (if Plan.inside (roomy o') b then roomy o' else o') = o
     split_ifs with h
     · simp only [Bool.and_eq_true] at h
       refine ⟨?_, begin_shows work hs hb⟩

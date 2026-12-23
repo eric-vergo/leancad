@@ -1,5 +1,6 @@
 import Proofs.Extent
 import Batteries.Lean.LawfulMonad
+import Proofs.TightOpen
 import Proofs.TightRound
 import Proofs.TightSearch
 
@@ -192,61 +193,79 @@ theorem place_volume {b : Box} (hb : b.solid = true) (S : Set R3) : volume.real 
   have q : 0 < ∏ i, halved b i := Finset.prod_pos fun i _ => halved_pos hb i
   rw [e, Measure.real, Measure.real, v, ENNReal.toReal_mul, ENNReal.toReal_ofReal (inv_nonneg.2 q.le), ← p, mul_inv_cancel_left₀ q.ne']
 
-/-- At the start the sheets tell the sides of the surfaces, throughout the box. -/
-theorem start_carries {s : Solid} (hs : s.Fit) (b : Box) :
-    Carries 1 0 (treeOf s #[]).1 ((treeOf s #[]).2.map fun s => some (Surf.sheet s (across b))) ((one : ℤ) * volume.real (place b ⁻¹' s.body ∩ cell)) := by
-  refine ⟨fun t => sides (treeOf s #[]).2 (V3.at_ (place b t)), fun i => ?_, fun t ht i x e => ?_, ?_⟩
-  · cases e : (treeOf s #[]).2[i]? with
+/-- The sides of the surfaces in a list, at the point that `f` gives, as a recipe over the signs of their polynomials. -/
+theorem listed_carries {tree : Tree} {l : Array Surf} (fit : ∀ s ∈ l, s.Fit) {sheet : Surf → Sheet}
+    (kind : ∀ (s : Surf) (p : V3 ℝ), (sheet s).kind = (Surf.parts s p).1)
+    {f : R3 → R3} (hf : Continuous f)
+    (null : ∀ s ∈ l, (∃ o, (Surf.parts s (V3.at_ 0)).1 = .bead o) → volume (f ⁻¹' {t : R3 | values s (V3.at_ t) 1 = 0} ∩ cell) = 0)
+    (shows : ∀ t ∈ cell, ∀ s ∈ l, (sheet s).Shows (V3.at_ t) (values s (V3.at_ (f t)))) :
+    Carries 1 0 (opened tree (l.map sheet)).1 (opened tree (l.map sheet)).2
+      ((one : ℤ) * volume.real (region tree (fun t => sides l (V3.at_ (f t))) ∩ cell)) := by
+  -- Where a point is just as far out as the ellipse of a bead, there may be no choice of signs.
+  let K : Set Surf := {s | s ∈ l.toList ∧ ∃ o, (Surf.parts s (V3.at_ 0)).1 = .bead o}
+  let z : Set R3 := ⋃ s ∈ K, f ⁻¹' {t : R3 | values s (V3.at_ t) 1 = 0} ∩ cell
+  have fin : K.Finite := l.toList.finite_toSet.subset fun s h => h.1
+  have z0 : volume z = 0 := (measure_biUnion_null_iff fin.countable).2 fun s h => null s (Array.mem_toList_iff.1 h.1) h.2
+  refine opened_carries (v := fun t i => values (l[i]?.getD (.plane ⟨0, 0, 0⟩ 0)) (V3.at_ (f t))) (fun i => ?_)
+    (fun i j => ((values_continuous _ j).comp hf).measurable) (fun t ht i x e => ?_) z0 fun t ht tz i x e => ?_
+  · cases e : l[i]? with
     | none => simp [sides, e]
     | some x =>
-      have := (place_continuous b).measurable (Solid.cutOff_measurable x false)
-      convert this using 1
+      convert hf.measurable (Solid.cutOff_measurable x false) using 1
       ext t; simp [cutOff, sides_eq e]
   · simp only [Array.getElem?_map, Option.map_eq_some_iff] at e
-    obtain ⟨x', e, e'⟩ := e
-    obtain rfl := Option.some.inj e'
-    rw [sides_eq e]
-    have fit := treeOf_fit (l := #[]) hs (by simp) x' (Array.mem_of_getElem? e)
-    refine Held.sheet_at (P := id) (y := V3.at_ t) (cell_within ht) (fun {p r} h => ⟨1, zero_lt_one, by simpa using h⟩) (cube_alike _) fit ?_
-    refine ⟨?_, ?_, ?_⟩
-    · exact Held.coord_spec (a := 0)
-    · exact Held.coord_spec (a := 1)
-    · exact Held.coord_spec (a := 2)
-  · have : region (treeOf s #[]).1 (fun t => sides (treeOf s #[]).2 (V3.at_ (place b t))) = place b ⁻¹' s.body := by
-      ext t
-      exact (treeOf_spec (place b t) s #[]).2 _ fun _ _ h => h
-    rw [this]; simp
+    obtain ⟨s, e, rfl⟩ := e
+    rw [e]; exact shows t ht s (Array.mem_of_getElem? e)
+  · simp only [Array.getElem?_map, Option.map_eq_some_iff] at e
+    obtain ⟨s, e, rfl⟩ := e
+    have m := Array.mem_of_getElem? e
+    have d : sides l (V3.at_ (f t)) i = decide (s.sideAt (V3.at_ (f t)) ≤ 0) := Bool.eq_iff_iff.2 (by simp [sides_eq e])
+    rw [e, kind s (V3.at_ (f t)), d, Option.getD_some]
+    refine parts_reach (fit s m) _ fun h => ?_
+    intro v
+    exact tz (Set.mem_biUnion (x := s) ⟨Array.mem_toList_iff.2 m, by rwa [← kind s, kind s (V3.at_ (f t))]⟩ ⟨v, ht⟩)
+
+/-- At the start the polynomials tell the sides of the surfaces, throughout the box. -/
+theorem start_carries {s : Solid} (hs : s.Fit) {b : Box} (hb : b.solid = true) :
+    Carries 1 0 (opened (treeOf s #[]).1 ((treeOf s #[]).2.map (Surf.sheet · (across b)))).1
+      (opened (treeOf s #[]).1 ((treeOf s #[]).2.map (Surf.sheet · (across b)))).2 ((one : ℤ) * volume.real (place b ⁻¹' s.body ∩ cell)) := by
+  have : region (treeOf s #[]).1 (fun t => sides (treeOf s #[]).2 (V3.at_ (place b t))) = place b ⁻¹' s.body := by
+    ext t
+    exact (treeOf_spec (place b t) s #[]).2 _ fun _ _ h => h
+  rw [← this]
+  refine listed_carries (treeOf_fit (l := #[]) hs (by simp)) (kind := fun s p => by cases s <;> rfl) (place_continuous b) (fun x _ k => ?_) fun t ht x m => ?_
+  · have v := volume_stretch (middle b) (halved_pos hb) {t : R3 | values x (V3.at_ t) 1 = 0}
+    rw [bead_null _ k, mul_zero] at v
+    exact measure_mono_null Set.inter_subset_left v
+  · exact Held.sheet_shows (P := id) (y := V3.at_ t) (cell_within ht) (fun {p r} h => ⟨1, zero_lt_one, by simpa using h⟩)
+      (Held.parts_alike (cube_alike _) (treeOf_fit (l := #[]) hs (by simp) x m)
+        ⟨Held.coord_spec (a := 0), Held.coord_spec (a := 1), Held.coord_spec (a := 2)⟩)
 
 /-- At the start the polynomials over the plane tell the sides of surfaces of revolution. -/
 theorem round_carries {s : Solid} (hs : s.Fit) {b : Box} {x : Axle} (h : axleOf (treeOf s #[]).2.toList b = some x) :
-    Carries 1 0 (treeOf s #[]).1 ((treeOf s #[]).2.map fun s => some (x.sheet s))
+    Carries 1 0 (opened (treeOf s #[]).1 ((treeOf s #[]).2.map x.sheet)).1 (opened (treeOf s #[]).1 ((treeOf s #[]).2.map x.sheet)).2
       ((one : ℤ) * volume.real (place x.room ⁻¹' ((fun t : R3 => x.put (t 0, t 1)) ⁻¹' s.body) ∩ cell)) := by
   have fit : ∀ f ∈ (treeOf s #[]).2.toList, f.Fit := fun f m => treeOf_fit (l := #[]) hs (by simp) f (Array.mem_toList_iff.1 m)
   obtain ⟨hx, all, solid, ⟨l0, -, -⟩, -, -⟩ := axleOf_spec fit h
-  have mo : Measurable fun t : R3 => x.put (place x.room t 0, place x.room t 1) := by
-    refine x.put_continuous.measurable.comp ?_
-    have := (place_continuous x.room).measurable
-    exact ((measurable_pi_apply 0).comp this).prodMk ((measurable_pi_apply 1).comp this)
-  refine ⟨fun t => sides (treeOf s #[]).2 (V3.at_ (x.put (place x.room t 0, place x.room t 1))), fun i => ?_, fun t ht i f e => ?_, ?_⟩
-  · cases e : (treeOf s #[]).2[i]? with
-    | none => simp [sides, e]
-    | some f =>
-      convert mo (Solid.cutOff_measurable f false) using 1
-      ext t; simp [cutOff, sides_eq e]
-  · simp only [Array.getElem?_map, Option.map_eq_some_iff] at e
-    obtain ⟨f', e, e'⟩ := e
-    obtain rfl := Option.some.inj e'
-    have m := Array.mem_of_getElem? e
-    rw [sides_eq e]
-    have p := (Box.mem_set.1 ((place_mem solid t).2 ht)).1.1
+  have : region (treeOf s #[]).1 (fun t => sides (treeOf s #[]).2 (V3.at_ (x.put (place x.room t 0, place x.room t 1)))) =
+      place x.room ⁻¹' ((fun t : R3 => x.put (t 0, t 1)) ⁻¹' s.body) := by
+    ext t
+    exact (treeOf_spec (x.put (place x.room t 0, place x.room t 1)) s #[]).2 _ fun _ _ h => h
+  rw [← this]
+  have fit' := treeOf_fit (l := #[]) hs (by simp)
+  refine listed_carries (f := fun t => x.put (place x.room t 0, place x.room t 1)) fit' (kind := fun s p => by cases s <;> rfl)
+    (x.put_continuous.comp ?_) (fun f m k => ?_) fun t ht f m => ?_
+  · have := place_continuous x.room
+    exact ((continuous_apply 0).comp this).prodMk ((continuous_apply 1).comp this)
+  · -- A bead is no surface of revolution.
+    have := all f (Array.mem_toList_iff.2 m)
+    cases f with
+    | bead => simp [Surf.about] at this
+    | torus c a R r => simp only [Surf.parts] at k; split_ifs at k <;> simp at k
+    | _ => simp [Surf.parts] at k
+  · have p := (Box.mem_set.1 ((place_mem solid t).2 ht)).1.1
     rw [l0, Rat.cast_zero] at p
-    exact Axle.sheet_at hx (cell_within ht) (Held.coord_spec (a := 0)) (Held.coord_spec (a := 1)) p.le
-      (fit f' (Array.mem_toList_iff.2 m)) (all f' (Array.mem_toList_iff.2 m))
-  · have : region (treeOf s #[]).1 (fun t => sides (treeOf s #[]).2 (V3.at_ (x.put (place x.room t 0, place x.room t 1)))) =
-        place x.room ⁻¹' ((fun t : R3 => x.put (t 0, t 1)) ⁻¹' s.body) := by
-      ext t
-      exact (treeOf_spec (x.put (place x.room t 0, place x.room t 1)) s #[]).2 _ fun _ _ h => h
-    rw [this]; simp
+    exact Axle.sheet_shows hx (cell_within ht) (Held.coord_spec (a := 0)) (Held.coord_spec (a := 1)) p.le (fit' f m) (all f (Array.mem_toList_iff.2 m))
 
 /-! ### The search -/
 
@@ -272,7 +291,8 @@ theorem start_good {s : Solid} {ask : Ask} {t : Search} (h : start s ask = .ok t
     have fit := Solid.fit_of_no e
     obtain rfl := Except.ok.inj h
     split
-    · split_ifs with b
+    · dsimp only
+      split_ifs with b
       · exact ⟨⟨fit, b, Held.of_shows _ fit _⟩, rfl⟩
       · exact ⟨⟨fit, cube_solid, trivial⟩, rfl⟩
     · exact ⟨⟨fit, cube_solid, trivial⟩, rfl⟩
@@ -341,7 +361,7 @@ theorem step_good {t : Search} (h : t.Good) : t.step.Good ∧ t.step.s = t.s := 
     split
     · rename_i x k
       exact ⟨⟨fit, solid, _, round_counts fit k h, all_good (round_carries fit k)⟩, rfl⟩
-    · exact ⟨⟨fit, solid, _, box_counts solid h, all_good (start_carries fit t.b.widened)⟩, rfl⟩
+    · exact ⟨⟨fit, solid, _, box_counts solid h, all_good (start_carries fit (Held.widened_solid solid))⟩, rfl⟩
   · exact another_good fit solid
   · rename_i p _ _ e
     rw [e] at h

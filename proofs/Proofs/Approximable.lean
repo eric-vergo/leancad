@@ -1,3 +1,5 @@
+import Mathlib.Analysis.Convex.Measure
+import Mathlib.LinearAlgebra.AffineSpace.FiniteDimensional
 import Proofs.BoxCover
 
 /-!

@@ -1,5 +1,7 @@
 import Mathlib.Analysis.Analytic.Constructions
+import Mathlib.Analysis.Analytic.Uniqueness
 import Mathlib.Analysis.Calculus.MeanValue
+import Mathlib.Analysis.Convex.Contractible
 import Mathlib.Analysis.InnerProductSpace.PiL2
 import Proofs.Bounds
 import Proofs.Meets

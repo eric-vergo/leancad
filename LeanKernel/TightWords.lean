@@ -3,8 +3,8 @@ import LeanKernel.Tight
 /-!
 # How sure a computed volume is, in words
 
-The functions that bound a volume, for a recipe (`Solid.volumeWithin`) and for a loft (`Loft.volume`), have no theorem that
-says that the volume lies between their bounds. What a user reads says so, and it is said here alone.
+What a user reads of a volume says what its bounds rest on. Where nothing else is known it is `standing`. For the lofts for which a
+theorem says that the volume lies between the bounds, `Loft.stated` gives another word.
 
 ## Main definitions
 
@@ -21,10 +21,11 @@ namespace LeanKernel.Tight
 /-- What the bounds on a volume rest on, in words. -/
 def standing : String := "computed bounds, not proved"
 
-/-- The volume with its bounds and what they rest on: `volume 12.5664 ± 0.0005 (computed bounds, not proved)`. Bounds further
+/-- The volume with its bounds and what they rest on, which is `standing` unless it is given:
+`volume 12.5664 ± 0.0005 (computed bounds, not proved)`. Bounds further
 apart than a hundredth of the volume are not written as a result but as what they are: `volume between 79000 and 139000 (the
 bounds are wide; computed bounds, not proved)`. -/
-def Answer.line (a : Answer) : String :=
+def Answer.line (a : Answer) (standing : String := standing) : String :=
   let wide := a.hi - a.lo
   if wide * 100 ≤ a.lo then s!"volume {a.told} ({standing})" else
     -- The last place written is worth between a hundredth and a tenth of what is open.

@@ -48,18 +48,24 @@ structure Tilt where
   about : P2
 
 /-- A closed outline of lines and arcs in the plane at `height`: from `start` along `legs`, and straight back to the
-start if they do not end there. The plane may then be tilted. -/
+start if they do not end there. The plane may then be tilted. Its `mark` says how exact its numbers are, as the note on a part of
+a recipe does (`Exactness`): `rounded` where the outline is one near the outline meant. -/
 structure Outline where
   start : P2
   legs : List Leg
   height : Rat
   tilt : Option Tilt := none
+  mark : Exactness := .exact
 deriving Inhabited
 
 namespace Outline
 
 /-- The outline from `start` along `legs`, at the height `z`. -/
 def path (start : P2) (legs : List Leg) (z : Rat) : Outline := { start, legs, height := z }
+
+/-- `s.withMark m` is the outline `s` with its numbers marked as no more exact than `m`. An outline whose numbers were rounded before
+they entered, as a corner made from `degrees`, says so with `withMark .rounded`. -/
+def withMark (s : Outline) (m : Exactness) : Outline := { s with mark := s.mark.min m }
 
 /-- The outline with straight sides through `points`, at the height `z`. -/
 def polygon (points : List P2) (z : Rat) : Outline := match points with
@@ -86,9 +92,11 @@ def square (a : Surd) (z : Rat) : Outline := rect a a z
 def circle (r : Surd) (z : Rat) : Outline := path (r, 0) [.arc (0, 0) true (r, 0)] z
 
 /-- The regular outline of `n` straight sides with its corners `r` from the z axis, the first of them on the x axis,
-at the height `z`. Its corners are those of `degrees`, exact where that is. -/
+at the height `z`. Its corners are those of `degrees`, exact where that is, and marked as rounded where it is not. -/
 def regular (n : Nat) (r : Surd) (z : Rat) : Outline :=
-  polygon ((List.range n).map fun i => let (c, s) := degrees (360 * (i : Nat) / (n : Nat)); (r * c, r * s)) z
+  let angle := fun (i : Nat) => 360 * (i : Rat) / (n : Nat)
+  (polygon ((List.range n).map fun i => let (c, s) := degrees (angle i); (r * c, r * s)) z).withMark
+    ((List.range n).foldl (fun m i => m.min (degreesExactness (angle i))) .exact)
 
 /-- A rectangle as `rect`, with its corners rounded by the radius `r`. -/
 def rounded (w d r : Surd) (z : Rat) : Outline :=
@@ -109,15 +117,16 @@ def map (s : Outline) (f : P2 → P2) : Outline :=
 outline's height, and what lies to the left of it is lifted by a positive angle. The outline keeps its shape in its plane. An
 outline is tilted once; `moved` and `turned` take the line with them. -/
 def tilted (s : Outline) (a : Rat) (axis : Rat := 0) (about : P2 := (0, 0)) : Outline :=
-  { s with tilt := some ⟨a, degrees axis, about⟩ }
+  { s.withMark (degreesExactness axis) with tilt := some ⟨a, degrees axis, about⟩ }
 
 /-- `s.moved dx dy` is the outline moved within its plane. -/
 def moved (s : Outline) (dx dy : Surd) : Outline := s.map fun p => (p.1 + dx, p.2 + dy)
 
-/-- `s.turned a` is the outline turned by `a` degrees about the z axis, counterclockwise (`degrees`). -/
+/-- `s.turned a` is the outline turned by `a` degrees about the z axis, counterclockwise (`degrees`). It is marked as rounded
+where the angle is. -/
 def turned (s : Outline) (a : Rat) : Outline :=
   let (c, k) := degrees a
-  s.map fun p => (p.1 * c - p.2 * k, p.1 * k + p.2 * c)
+  (s.map fun p => (p.1 * c - p.2 * k, p.1 * k + p.2 * c)).withMark (degreesExactness a)
 
 /-- A leg with both its ends: a line, or an arc with its centre, the square of its radius and its way round. -/
 inductive Piece where

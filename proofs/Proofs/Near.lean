@@ -22,6 +22,7 @@ segment of length `2 d` along `e` about the point.
 ## Main statements
 
 * `LeanKernel.Patch.small_spec`: bounds of the coefficients bound the polynomial of the surface over the piece.
+* `LeanKernel.Patch.holds_spec`: what `Patch.holds` shows of every point of a piece.
 * `LeanKernel.Patch.exists_zero_of_holds`: every point of a piece for which `Patch.holds` is `true` has a zero of the
   surface's polynomial within the distance `d`.
 
@@ -384,11 +385,15 @@ noncomputable def realTable (N : List (List RealPole)) (f : RealPole → ℝ) : 
   let n := binomials (N.length - 1); let m := binomials ((N.headD []).length - 1)
   ⟨(N.zip n).map fun (r, i) => ⟨(r.zip m).map fun (q, j) => ((i * j : ℕ) : ℝ) * f q⟩⟩
 
-/-- The points of the piece `p`: for any control points that `p` encloses, and any parameters from 0 to 1, the quotient of the
-Bernstein polynomials of the coordinates by that of the weights. -/
+/-- The point at the parameters `t` and `v` of the piece with the control points `N`: the quotient of the Bernstein polynomials of the
+coordinates by that of the weights. -/
+noncomputable def spot (N : List (List RealPole)) (t v : ℝ) : V3 ℝ :=
+  let sum := fun f => val (1 - t) t (1 - v) v (realTable N f)
+  ⟨sum (·.x) / sum (·.w), sum (·.y) / sum (·.w), sum (·.z) / sum (·.w)⟩
+
+/-- The points of the piece `p`, for any control points that `p` encloses, and any parameters from 0 to 1. -/
 def points (p : Patch) : Set (V3 ℝ) := {q | ∃ N : List (List RealPole), Forall₂ (Forall₂ Pole.Near) p.net N ∧ ∃ t ∈ Set.Icc (0 : ℝ) 1,
-  ∃ v ∈ Set.Icc (0 : ℝ) 1, let sum := fun f => val (1 - t) t (1 - v) v (realTable N f)
-    q = ⟨sum (·.x) / sum (·.w), sum (·.y) / sum (·.w), sum (·.z) / sum (·.w)⟩}
+  ∃ v ∈ Set.Icc (0 : ℝ) 1, q = spot N t v}
 
 variable {p : Patch} {N : List (List RealPole)} {s t u v : ℝ}
 
@@ -676,12 +681,17 @@ theorem _root_.LeanKernel.Surf.gradOver_spec {s : Surf} (hs : s.Fit) {b : V3 Iv}
   have c : (s.poly w).q = s.poly q := second_alike.poly hs (p := w) (q := q) ⟨rfl, rfl, rfl⟩
   exact ⟨_, t.2.2.1, by rw [← t.2.2.2, a, c]⟩
 
-/-- Every point of a piece for which `holds` is `true` has a zero of the surface's polynomial within the distance `d`, unless it is
-`Surf.pinch` that shows it. The zero is in a box on which `Surf.onSheet` holds. -/
-theorem exists_zero_of_holds {s : Surf} (hs : s.Fit) {d : ℚ} (hd : 0 ≤ d) (hp : p.sound = true) (h : p.holds s d = true)
-    (hn : s.pinch d p.box = none) {q : V3 ℝ} (hq : q ∈ p.points) : ∃ r : V3 ℝ, s.poly r = 0 ∧
-      √((r.x - q.x) ^ 2 + (r.y - q.y) ^ 2 + (r.z - q.z) ^ 2) ≤ d ∧
-      (grown p.box d).Rel Iv.Holds r ∧ s.onSheet (grown p.box d) = true := by
+/-- A zero of the polynomial of `s` within the distance `d` of the point `q`, in a box on which `Surf.onSheet` holds. -/
+def _root_.LeanKernel.Surf.Near (s : Surf) (d : ℚ) (q : V3 ℝ) : Prop := ∃ r : V3 ℝ, s.poly r = 0 ∧
+  √((r.x - q.x) ^ 2 + (r.y - q.y) ^ 2 + (r.z - q.z) ^ 2) ≤ d ∧ ∃ b : V3 Iv, b.Rel Iv.Holds r ∧ s.onSheet b = true
+
+/-- The polynomial of `s` at `q` is within a bound that `Surf.pinch` gives for a box about `q`. -/
+def _root_.LeanKernel.Surf.Pinched (s : Surf) (d : ℚ) (q : V3 ℝ) : Prop := ∃ (b : V3 Iv) (e : ℚ), b.Rel Iv.Holds q ∧ s.pinch d b = some e ∧
+  |s.poly q| ≤ e
+
+/-- What `holds` shows of every point of a piece. -/
+theorem holds_spec {s : Surf} (hs : s.Fit) {d : ℚ} (hd : 0 ≤ d) (hp : p.sound = true) (h : p.holds s d = true) {q : V3 ℝ}
+    (hq : q ∈ p.points) : s.Near d q ∨ ∃ e : ℚ, s.pinch d p.box = some e ∧ |s.poly q| ≤ e := by
   have d0 : (0 : ℝ) ≤ d := by exact_mod_cast hd
   have hb := points_spec hp hq
   obtain ⟨N, near, t, ⟨t0, t1⟩, v, ⟨v0, v1⟩, eq⟩ := hq
@@ -694,10 +704,6 @@ theorem exists_zero_of_holds {s : Surf} (hs : s.Fit) {d : ℚ} (hd : 0 ≤ d) (h
   split at h
   swap; · exact absurd h (by simp)
   rename_i bound hbound
-  split_ifs at hbound with c
-  swap; · rw [hn] at hbound; exact absurd hbound (by simp)
-  rw [Bool.and_eq_true, decide_eq_true_eq] at c
-  obtain rfl := Option.some.inj hbound
   -- The polynomial is small at the point.
   have sw := shape_table S (·.w)
   have hw := table_near near (f := (·.w)) (g := (·.w)) fun h => h.2.2.2
@@ -708,6 +714,10 @@ theorem exists_zero_of_holds {s : Surf} (hs : s.Fit) {d : ℚ} (hd : 0 ≤ d) (h
   have small := small_spec hw sw W (by linarith) t0 (by linarith) v0
     (@Alike.poly Weighed ℝ (Weighed.arith _) _ _ (Weighed.alike hw sw) s hs ⟨⟨p.table (·.x), 1⟩, ⟨p.table (·.y), 1⟩, ⟨p.table (·.z), 1⟩⟩
       q (by rw [eq]; exact ⟨at_ (k := (·.x)) fun h => h.1, at_ (k := (·.y)) fun h => h.2.1, at_ (k := (·.z)) fun h => h.2.2.1⟩)) h
+  split_ifs at hbound with c
+  swap; · exact .inr ⟨bound, hbound, small⟩
+  rw [Bool.and_eq_true, decide_eq_true_eq] at c
+  obtain rfl := Option.some.inj hbound
   -- The direction in which it rises, and its length.
   let E : V3 ℝ := ⟨e.x, e.y, e.z⟩
   have hE : (V3.iv e).Rel Iv.Holds E := ⟨Iv.holds_ofRat _, Iv.holds_ofRat _, Iv.holds_ofRat _⟩
@@ -780,7 +790,13 @@ theorem exists_zero_of_holds {s : Surf} (hs : s.Fit) {d : ℚ} (hd : 0 ≤ d) (h
       obtain ⟨k, hk, i⟩ := step a
       refine found _ a (Set.mem_uIcc.2 (.inr ⟨?_, pos⟩))
       nlinarith [mul_le_mul_of_nonneg_left hk dL]
-  exact ⟨on y, ey, far hy, inside hy, c.2⟩
+  exact .inl ⟨on y, ey, far hy, _, inside hy, c.2⟩
+
+/-- Every point of a piece for which `holds` is `true` has a zero of the surface's polynomial within the distance `d`, unless it is
+`Surf.pinch` that shows it. The zero is in a box on which `Surf.onSheet` holds. -/
+theorem exists_zero_of_holds {s : Surf} (hs : s.Fit) {d : ℚ} (hd : 0 ≤ d) (hp : p.sound = true) (h : p.holds s d = true)
+    (hn : s.pinch d p.box = none) {q : V3 ℝ} (hq : q ∈ p.points) : s.Near d q :=
+  (holds_spec hs hd hp h hq).resolve_right fun ⟨_, k, _⟩ => by simp [hn] at k
 
 end Patch
 

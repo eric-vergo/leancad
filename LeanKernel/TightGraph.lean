@@ -39,6 +39,16 @@ def unit : Int := 2 ^ fine
 /-- A product of two such numbers as one, rounded down. -/
 @[inline] def shrunk (x : Int) : Int := x >>> fine
 
+/-- `x / 2ᵇ` in floating point, for a number below 512 and to 54 binary places. It goes by way of a machine integer, which is
+much quicker than `Float.ofInt`. Nothing rests on it. -/
+@[inline] def rough (b : Nat) (x : Int) : Float := (x >>> (b - 54)).toInt64.toFloat * place
+where
+  /-- One unit of the last place. -/
+  place : Float := 1 / 18014398509481984
+
+/-- A number that a machine word holds, in floating point. -/
+@[inline] def few (n : Nat) : Float := n.toUInt64.toFloat
+
 /-- How much of the gap between two bounds comes from changes along each of two variables. It only says where to cut. -/
 abbrev Blame := Float × Float
 
@@ -188,11 +198,13 @@ def div (d : Nat) (p q : FloatArray) : FloatArray := Id.run do
   return r
 
 /-- A number of the cell in floating point. -/
-def ofInt (x : Int) : Float := Float.ofInt x / unitary
-where unitary : Float := Float.ofInt unit
+def ofInt (x : Int) : Float := rough fine x
+
+/-- The number one, in the multiples of the bounds. -/
+def unitary : Float := 18014398509481984
 
 /-- The nearest multiple of the unit, for a number that is not large. -/
-def toInt (x : Float) : Int := (x * ofInt.unitary).round.toInt64.toInt
+def toInt (x : Float) : Int := (x * unitary).round.toInt64.toInt
 
 /-- The power series in `u` and `v` of the root of `Σ Pₖ wᵏ` near 0, by Newton's method. -/
 def root (d : Nat) (ps : Array FloatArray) : Option FloatArray := Id.run do
@@ -311,7 +323,7 @@ def curve (d : Nat) (p : FloatArray) : Option FloatArray := Id.run do
 def cross (p : FloatArray) (level : Float) : Option Int := Id.run do
   let at_ := fun (x : Float) => p.data.foldr (fun a y => y * x + a) 0 - level
   for i in [0:16] do
-    let mut a := i.toFloat / 8 - 1
+    let mut a := few i / 8 - 1
     let mut b := a + 0.125
     let up := at_ a < 0
     if up != (at_ b < 0) then
@@ -413,7 +425,7 @@ def positive (d : Nat) (p : Two) : (Int × Int) × Blame :=
     let p := if turn then p.turned n else p
     let (x, y) := p.integral n
     let ((lo, hi), (eu, ev)) := nearer n p x y (curves d p) ((max 0 x, 4 * hi), (1, 0))
-    let gap := Float.ofInt (hi - lo) / (eu + ev)
+    let gap := rough fine (hi - lo) / (eu + ev)
     ((lo, hi), if turn then (gap * ev, gap * eu) else (gap * eu, gap * ev))
 end Two
 
@@ -452,9 +464,9 @@ def blamed (d : Nat) (f : Two) (r : FloatArray) (slope : Int) : Blame := Id.run 
   let mut ev : Float := 0
   for t in [1:d + 1] do
     for j in [0:t + 1] do
-      let x := Float.ofInt (size (f.at_ (d + 1) (t - j) j)) / t.toFloat
-      eu := eu + x * (t - j).toFloat
-      ev := ev + x * j.toFloat
+      let x := rough fine (size (f.at_ (d + 1) (t - j) j)) / few t
+      eu := eu + x * few (t - j)
+      ev := ev + x * few j
   let mut hu : Float := 0
   let mut hv : Float := 0
   let mut at_ := (d - 1) * d / 2
@@ -462,10 +474,10 @@ def blamed (d : Nat) (f : Two) (r : FloatArray) (slope : Int) : Blame := Id.run 
     for j in [0:t + 1] do
       let x := (r.get! at_).abs
       at_ := at_ + 1
-      hu := hu + x * (t - j).toFloat
-      hv := hv + x * j.toFloat
-  let tail := Float.ofInt f.off / (if hu + hv > 0 then hu + hv else 1)
-  let k := 4 * Float.ofInt unit / Float.ofInt slope
+      hu := hu + x * few (t - j)
+      hv := hv + x * few j
+  let tail := rough fine f.off / (if hu + hv > 0 then hu + hv else 1)
+  let k := 4 / rough fine slope
   return (k * (eu + tail * hu), k * (ev + tail * hv))
 
 /-- The surface of `p` as the graph of `q` along the axis `a`, if its slope along that axis has one sign, with what is left of `p` on
@@ -506,8 +518,8 @@ def least (d : Nat) (l : List Two) : (Int × Int) × Blame :=
     -- How much the differences change along each variable, to first order, for those that matter. Where several are least in turn, the
     -- sum of the positive parts is more than the largest of them.
     let (hu, hv) := parts.foldl (fun (hu, hv) (r, ((_, y), _)) =>
-      if y > 0 then (hu + Float.ofInt (size (r.at_ n 1 0)), hv + Float.ofInt (size (r.at_ n 0 1))) else (hu, hv)) ((0 : Float), (0 : Float))
-    let gap := Float.ofInt ((parts.map (·.2.1.1)).sum - most) / (if hu + hv > 0 then hu + hv else 1)
+      if y > 0 then (hu + rough fine (size (r.at_ n 1 0)), hv + rough fine (size (r.at_ n 0 1))) else (hu, hv)) ((0 : Float), (0 : Float))
+    let gap := rough fine ((parts.map (·.2.1.1)).sum - most) / (if hu + hv > 0 then hu + hv else 1)
     let (eu, ev) := parts.foldl (fun (eu, ev) (_, (_, (u, v))) => (eu + u, ev + v)) (gap * hu, gap * hv)
     ((lo - sum, hi - most), (eu, ev))
 
