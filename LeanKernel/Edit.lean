@@ -22,6 +22,8 @@ chamfer, fillet, blend, conic, draft, face deletion, edge, cross-section
 namespace LeanKernel.Solid
 open LeanKernel
 
+open scoped Quick
+
 /-!
 ### Edges, by their cross-section
 

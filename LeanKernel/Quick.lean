@@ -12,6 +12,7 @@ place, by those proofs (`@[csimp]`).
 
 * `LeanKernel.Quick.intLe`, `LeanKernel.Quick.ratLe`: comparisons, which `open scoped LeanKernel.Quick` makes those that `if` and
   `decide` use.
+* `LeanKernel.Quick.ratEq`: equality of rationals, likewise.
 * `LeanKernel.Quick.radd`, `LeanKernel.Quick.rmul`: the sum and the product of two rationals.
 
 ## Tags
@@ -101,6 +102,35 @@ scoped instance (priority := high) ratDecLt (a b : Rat) : Decidable (a < b) :=
   match h : ratLe b a with
   | true => .isFalse (Rat.not_lt.2 ((ratLe_iff b a).1 h))
   | false => .isTrue (Rat.not_le.1 fun k => by simp [(ratLe_iff b a).2 k] at h)
+
+/-! ### Equality -/
+
+/-- `ratEq a b` is `a = b` on the rationals, from their numerators and denominators. Lean's own instance carries its
+answer along the equations of the four fields. Lean's kernel can drop such a step only where it finds the two sides
+equal, and to find that it compares them unevaluated, which can take exponentially many steps. -/
+def ratEq : Rat → Rat → Bool
+  | ⟨.ofNat m, c, _, _⟩, ⟨.ofNat n, d, _, _⟩ => Nat.beq m n && Nat.beq c d
+  | ⟨.negSucc m, c, _, _⟩, ⟨.negSucc n, d, _, _⟩ => Nat.beq m n && Nat.beq c d
+  | _, _ => false
+
+theorem ratEq_iff (a b : Rat) : ratEq a b = true ↔ a = b := by
+  have h : a = b ↔ a.num = b.num ∧ a.den = b.den := ⟨fun h => h ▸ ⟨rfl, rfl⟩, fun h => Rat.ext h.1 h.2⟩
+  rw [h]
+  obtain ⟨m, c, _, _⟩ := a
+  obtain ⟨n, d, _, _⟩ := b
+  cases m <;> cases n <;> simp only [ratEq, Bool.and_eq_true, Nat.beq_eq, Int.ofNat.injEq, Int.negSucc.injEq, reduceCtorEq,
+    false_and]
+
+/-- The equality of rationals that compiled code runs for `ratEq`. -/
+def ratEqBig (a b : Rat) : Bool := @decide (a = b) (instDecidableEqRat a b)
+
+@[csimp] theorem ratEq_eq_big : @ratEq = @ratEqBig := by
+  funext a b; rw [Bool.eq_iff_iff, ratEq_iff]; exact decide_eq_true_iff.symm
+
+scoped instance (priority := high) ratDecEq : DecidableEq Rat := fun a b =>
+  match h : ratEq a b with
+  | true => .isTrue ((ratEq_iff a b).1 h)
+  | false => .isFalse fun k => by simp [(ratEq_iff a b).2 k] at h
 
 /-! ### Sums and products -/
 

@@ -43,7 +43,12 @@ structure Use where
   surf : Nat
   out : Bool
   fwd : Bool
-deriving BEq, DecidableEq, Repr, Inhabited
+deriving BEq, Repr, Inhabited
+
+/-- Equality of the three fields decides equality of the uses, with no step along an equation
+(`Quick.ratEq`). -/
+instance : DecidableEq Use := fun a b =>
+  decidable_of_iff (a.surf = b.surf ∧ a.out = b.out ∧ a.fwd = b.fwd) (by cases a; cases b; simp)
 
 /-- An `Edge` is a segment of a curve between two points, or the whole circle when there are no end points. -/
 structure Edge where

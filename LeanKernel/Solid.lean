@@ -42,6 +42,8 @@ CSG, solid, union, intersection, difference, note
 
 namespace LeanKernel
 
+open scoped Quick
+
 /-! ### Proper surfaces -/
 
 /-- `s.frame` is the point the surface `s` is placed at, and the vectors it is drawn along. A plane is placed at the
