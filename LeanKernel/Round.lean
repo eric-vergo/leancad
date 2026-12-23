@@ -31,7 +31,7 @@ def apart2 (a b : P2) : Surd := dot2 (a.1 - b.1, a.2 - b.2) (a.1 - b.1, a.2 - b.
 /-- `Side.meet p s q t` is where the sides `s` and `t` of a cross-section meet, each extended backwards past the edge
 it starts at. The side `s` starts at `p`, and `t` starts at `q`. -/
 def Side.meet (p : P2) (s : Side) (q : P2) (t : Side) : Res P2 := do
-  let none_ : Refusal := { kind := .invalid, why := "a round with no room between its faces" }
+  let none_ : Refusal := { kind := .invalid, why := "there is no room for it between the faces beside its edge; take a smaller radius" }
   -- `on a v c b` is the point nearer to `p` where the line through `a` along `v` is as far from `c` as `b` is.
   let on := fun (a v c b : P2) => (do
     let w : P2 := (a.1 - c.1, a.2 - c.2)
@@ -288,6 +288,12 @@ structure Tip where
   /-- The near sides of the faces that the fillet crosses. -/
   near : List (Surf × Bool) := []
 
+/-- `radiiTold l` says in words the rounds `l`, by their radii. -/
+def radiiTold (l : List Rounding) : String :=
+  match (l.map (·.r)).eraseDups with
+  | [r] => s!"a round of radius {r}"
+  | rs => s!"rounds of radius {", ".intercalate (rs.map toString)}"
+
 /-- `s.rounded radius` fillets the edges of `s`, each to the radius given for its midpoint, if there is one. The fillets
 also cross a flat face with no room for the ball, and take or fill nothing past it (`Rounding.over`). A ridge's fillet
 and a hollow's that would overlap on a face are refused. A radius with which a fillet reaches one of its two faces
@@ -296,7 +302,7 @@ and at a vertex of two the fillets are mitred. Where fillets that cross a face m
 three of them can meet in a mitre. Each fillet's face carries the tags that both faces of its edge carry, those beyond
 the faces it crosses, and a sphere's those that every face at its vertex carries. What it makes is no more exact than
 the boundary of `s` it reads (`Solid.withMark`). -/
-def rounded (s : Solid) (radius : P3 → Option Surd) : Res Solid := do
+def rounded (s : Solid) (radius : P3 → Option Surd) : Res Solid := Res.asked "rounded" "a round" do
   let brep ← Brep.make s
   let named := s.surfTags
   let l ← corners' brep (fun p => (radius p).isSome) fun _ => false
@@ -307,7 +313,7 @@ def rounded (s : Solid) (radius : P3 → Option Surd) : Res Solid := do
   let picked := l.flatMap fun a => match a.edge.ends with
     | some (t, u) => [(t.at_, t.on), (u.at_, u.on)]
     | none => []
-  let l ← (← past s picked l.length l).mapM fun a => do
+  let l ← (← Res.asked "rounded" (radiiTold l) (past s picked l.length l)).mapM fun a => Res.asked "rounded" (radiiTold [a]) do
     let c := a.edge
     let (o, x, y) ← touching c.at_ c.first c.second a.r c.convex
     let d ← c.disc o a.r
@@ -319,9 +325,9 @@ def rounded (s : Solid) (radius : P3 → Option Surd) : Res Solid := do
   -- Each round is tested on the solid with that round alone, since another may take the same place or cut further.
   for (a, x, y, _, piece) in l do
     let c := a.edge
-    c.fits s (placed s a piece) x y
+    Res.asked "rounded" (radiiTold [a]) (c.fits s (placed s a piece) x y)
     let l := [⟨c.uses.1, c.first, a.from_.1, x, x, false, false⟩, ⟨c.uses.2, c.second, a.from_.2, y, y, false, false⟩]
-    c.beds brep true l
+    Res.asked "rounded" (radiiTold [a]) (c.beds brep true l)
   let (ridges, hollows) := l.partition (·.1.edge.convex)
   apart s brep (ridges.filterMap fun (_, _, _, _, piece) => piece) (hollows.map fun (a, x, y, _, _) => (a, x, y))
   let rounds := l.foldl (init := s) fun s (a, _, _, _, piece) => placed s a piece

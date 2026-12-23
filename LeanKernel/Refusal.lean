@@ -72,7 +72,7 @@ deriving BEq, Repr, Inhabited
 
 /-- A refusal: the reason the kernel gives where it refuses. `why` is the sentence, `kind` the kind of refusal,
 `operands` the surfaces, numbers, points and measures it is about, where the kernel has them at hand, and `operation`
-the operation that refused, where it is named (`Res.during`). -/
+the operation that refused, where it is named (`Res.during`, `Res.asked`). -/
 structure Refusal where
   /-- The kind of refusal. -/
   kind : Refusal.Kind := .unclassified
@@ -152,5 +152,10 @@ instance (priority := high) : MonadExceptOf String Res where
 abbrev refuse {m : Type → Type} {α : Type} [MonadExceptOf Refusal m] (kind : Refusal.Kind) (why : String)
     (operands : List Refusal.Operand := []) : m α :=
   MonadExceptOf.throw ({ kind, why, operands } : Refusal)
+
+/-- `refuseIn op kind why operands` is `refuse kind why operands`, with `op` as the operation that refuses. -/
+abbrev refuseIn {m : Type → Type} {α : Type} [MonadExceptOf Refusal m] (op : String) (kind : Refusal.Kind) (why : String)
+    (operands : List Refusal.Operand := []) : m α :=
+  MonadExceptOf.throw ({ kind, why, operands, operation := some op } : Refusal)
 
 end LeanKernel
