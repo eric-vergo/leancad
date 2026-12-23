@@ -804,6 +804,7 @@ def drill := Solid.cylinder (vec (-60) 0 30) (vec 60 0 30) 6
 def part := (adapter.built ∪ flange) \ drill
 
 #eval repr (part.place (vec 0 0 30))              -- LeanKernel.Loft.Spot.outside, as this is in the drilled hole
+#eval part.told                                   -- "volume 88937.9 ± 0.5 (computed bounds, not proved)"
 #eval part.mesh.map (·.triangles.size)            -- its triangles; also `part.picture` and `part.step`
 ```
 
@@ -813,7 +814,11 @@ def part := (adapter.built ∪ flange) \ drill
   they do not close up, it is refused. The solids may have planes, balls, circular cylinders and cones, and tori that do not meet
   their own axis; a part may be a loft again, as for a hollow duct.
 * `part.placed o i j k` moves and turns a recipe.
-* No volume is told for such a recipe.
+* `part.told` tells the volume, and `part.volumeWithin ask` gives its bounds, as close together as is asked for
+  (see [Tight bounds on a volume](#tight-bounds-on-a-volume)). For a drill or anything else with one cross-section all along a direction,
+  the volume that it takes from the loft is an integral over the skin and the ends of the loft. Countersinks and balls take more work.
+  Bounds further apart than a hundredth of the volume are told as `volume between 111000 and 117000 (the bounds are wide; computed
+  bounds, not proved)`. A recipe with two lofts has no volume yet.
 
 The volume of a loft by itself is the integral over the height of the area of the cross-section, which is computed with enclosures. That
 these steps are right is tested against numbers integrated outside the kernel, and not proved. The triangles, the picture

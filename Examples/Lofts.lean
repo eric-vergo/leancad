@@ -7,8 +7,7 @@ import LeanKernel
 
 Lofts through two and more outlines, each with bounds on its volume and a picture in the folder `DIR`. In the pictures
 the dark lines are the outlines and the lines along which their matched corners go. After some that stand alone come every
-kind of loft through one square, one circle and one hexagon, the ways to match two squares, and lofts with solids, of which no
-volume is told.
+kind of loft through one square, one circle and one hexagon, the ways to match two squares, and lofts with solids.
 
 ## Tags
 
@@ -89,6 +88,6 @@ def main (args : List String) : IO UInt32 := do
     match b.mesh with
     | .error why => IO.println s!"{name}: refused: {why}"
     | .ok m =>
-      IO.println s!"{name}: {m.triangles.size} triangles"
+      IO.println s!"{name}: {b.told}, {m.triangles.size} triangles"
       if let .ok png := m.picture (vec (-2) (-3) (-2)) 480 then IO.FS.writeBinFile (dir / s!"{name}.png") png
   return 0

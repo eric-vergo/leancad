@@ -14,6 +14,8 @@ import LeanKernel.Ellipsoid
 import LeanKernel.Lofted
 import LeanKernel.Loft
 import LeanKernel.LoftDraw
+import LeanKernel.LoftShown
+import LeanKernel.LoftCells
 import LeanKernel.Follow
 import LeanKernel.Mould
 import LeanKernel.Round

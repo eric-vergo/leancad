@@ -1,11 +1,12 @@
 import LeanKernel.LoftDraw
 import Tests.Loft
+import Tests.LoftBuilt
 import Tests.LoftKinds
 
 /-!
 # Tests of smooth lofts as they are drawn and written
 
-`lake exe lofttests` runs these and those of `Tests/Loft.lean` and `Tests/LoftKinds.lean`. The volume of the triangles of `Loft.mesh` is compared with
+`lake exe lofttests` runs these and those of `Tests/Loft.lean`, `Tests/LoftKinds.lean` and `Tests/LoftBuilt.lean`. The volume of the triangles of `Loft.mesh` is compared with
 that of the loft, and lofts are written as STEP files. This is all in floating point, so it is no part of `lake exe tests`.
 
 ## Tags
@@ -60,7 +61,7 @@ def drawn : List (String × (Unit → Bool)) := [
   ("a STEP file of a vase", fun _ => written (through [.circle 20 0, .circle 30 25, .circle 12 60, .circle 18 80]))]
 
 def main : IO UInt32 := do
-  let mut failed := (← LoftTests.run IO.println) + (← LoftKindTests.run IO.println)
+  let mut failed := (← LoftTests.run IO.println) + (← LoftKindTests.run IO.println) + (← LoftBuiltTests.run IO.println)
   for (name, ok) in drawn do
     if !ok () then
       failed := failed + 1
