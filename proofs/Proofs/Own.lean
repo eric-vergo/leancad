@@ -1,4 +1,4 @@
-import LeanKernel.Own
+import LeanKernel.Brep
 import Proofs.Infinity
 
 /-!
@@ -20,6 +20,7 @@ surface plus, by the Cauchy–Schwarz inequality, a multiple of its distance fro
   lie on the inner side of the face.
 * `LeanKernel.Solid.boxed_of_inBox`: a part that passes the test of a box lies in it.
 * `LeanKernel.Solid.cut_owned`: cutting each part to the box that the kernel builds with changes no point.
+* `LeanKernel.Brep.makeScaled_cut`: a boundary marked better than `approximate` is built from a recipe of which that holds.
 
 ## Tags
 
@@ -674,7 +675,7 @@ theorem keptUnder_spec {sides : List (Surf × Bool)} (hf : ∀ s ∈ sides, s.1.
   have rows := halvesOf_kept hf (S := {x}) (fun s hs => singleton_subset_iff.2 (hx s hs)) x rfl
   have hh := Surd.fit_ofRat h
   rw [← Surd.val_ofRat h]
-  simp only [keptUnder, Bool.or_eq_true] at t
+  simp only [keptUnder, ended_eq hp, Bool.or_eq_true] at t
   -- One surface, in any direction.
   have one : ∀ {e' : P3} {h' : Surd}, e'.Fit → h'.Fit → (sides.any fun (s, flip) => !flip && underBy (halvesOf sides) e' h' s) = true →
       e'.real.dot x ≤ h'.val := fun fe fh t => by
@@ -854,6 +855,81 @@ theorem cut_of_boxed : ∀ {s : Solid}, s.Boxed → s.cut = s.body
   | .diff _ _, h => by simp only [cut, body, cut_of_boxed h.1, cut_of_boxed h.2]
   | .refused _, _ => rfl
   | .note _ s, h => cut_of_boxed (s := s) h
+
+/-- The kernel gives no part a box that had none. -/
+theorem length_boxes_ownedIn : ∀ (s : Solid) (about : Option Box), (s.ownedIn about).boxes.length ≤ s.boxes.length
+  | .prim sides box, about => by
+    cases box with
+    | none => simp [ownedIn, boxes]
+    | some b => simp [ownedIn, boxes]
+  | .union a b, _ => by
+    simp only [ownedIn, boxes, List.length_append]
+    exact Nat.add_le_add (length_boxes_ownedIn a _) (length_boxes_ownedIn b _)
+  | .inter a b, _ => by
+    simp only [ownedIn]
+    split_ifs <;> simp only [boxes, List.length_append] <;>
+      exact Nat.add_le_add (length_boxes_ownedIn a _) (length_boxes_ownedIn b _)
+  | .diff a b, _ => by
+    simp only [ownedIn, boxes, List.length_append]
+    exact Nat.add_le_add (length_boxes_ownedIn a _) (length_boxes_ownedIn b _)
+  | .refused _, _ => le_rfl
+  | .note _ s, _ => length_boxes_ownedIn s _
+
+/-- A recipe that keeps all its boxes is unchanged. -/
+theorem ownedIn_eq : ∀ {s : Solid} {about : Option Box}, (s.ownedIn about).boxes = s.boxes → s.ownedIn about = s
+  | .prim sides box, about, h => by
+    have : box.bind (ownBox about sides) = box := by
+      have h : (box.bind (ownBox about sides)).toList = box.toList := h
+      generalize box.bind (ownBox about sides) = x at h
+      cases x <;> cases box <;> simp_all
+    simp only [ownedIn, this]
+  | .union a b, _, h => by
+    obtain ⟨ha, hb⟩ := both h
+    simp only [ownedIn, ownedIn_eq ha, ownedIn_eq hb]
+  | .inter a b, _, h => by
+    simp only [ownedIn] at h ⊢
+    split_ifs at h ⊢
+    · obtain ⟨ha, hb⟩ := both h
+      rw [ownedIn_eq ha, ownedIn_eq hb]
+    · obtain ⟨ha, hb⟩ := both h
+      rw [ownedIn_eq hb, ownedIn_eq ha]
+  | .diff a b, _, h => by
+    obtain ⟨ha, hb⟩ := both h
+    simp only [ownedIn]
+    rw [ownedIn_eq hb, ownedIn_eq ha]
+  | .refused _, _, _ => rfl
+  | .note n s, _, h => congrArg (Solid.note n) (ownedIn_eq (s := s) h)
+where
+  both {a b : Solid} {x y : Option Box} (h : (a.ownedIn x).boxes ++ (b.ownedIn y).boxes = a.boxes ++ b.boxes) :
+      (a.ownedIn x).boxes = a.boxes ∧ (b.ownedIn y).boxes = b.boxes := by
+    have e := congrArg List.length h
+    rw [List.length_append, List.length_append] at e
+    have := length_boxes_ownedIn a x
+    have := length_boxes_ownedIn b y
+    exact List.append_inj h (by omega)
+
+/-- A boundary that the kernel marks better than `approximate` is built from a recipe of which cutting each part to its box
+changes no point. -/
+theorem _root_.LeanKernel.Brep.makeScaled_cut {s : Solid} (hf : s.Fit) (hp : s.Proper) {b : Brep} (h : Brep.makeScaled s = .ok b)
+    (hb : b.exactness ≠ .approximate) : ∃ t : Solid, Brep.makeSized t = .ok b ∧ t.cut = s.body := by
+  refine ⟨s.owned, ?_, cut_owned hf hp⟩
+  unfold Brep.makeScaled at h
+  dsimp only at h
+  split at h
+  · rename_i e
+    rwa [show s.owned = s from ownedIn_eq e]
+  · split at h
+    · rename_i c hc
+      obtain rfl := Except.ok.inj h
+      split at hc
+      · exact hc
+      · cases hc
+    · cases k : Brep.makeSized s with
+      | error _ => rw [k] at h; cases h
+      | ok c =>
+        rw [k] at h
+        obtain rfl := Except.ok.inj h
+        exact absurd (by dsimp only; cases c.exactness <;> rfl) hb
 
 end Solid
 end LeanKernel

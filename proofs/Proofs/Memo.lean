@@ -166,15 +166,20 @@ theorem makeScaledWith_eq {m : Memo} (hm : m.Sound) (s : Solid) :
   obtain ⟨m', hm', he⟩ := makeSizedWith_eq hm s
   unfold makeScaledWith makeScaled
   dsimp only
-  split_ifs with h k
-  · exact ⟨m', hm', he⟩
-  · obtain ⟨n, hn, hf⟩ := makeSizedWith_eq hm s.owned
-    rw [he, hf]
-    cases makeSized s.owned with
-    | ok b => exact ⟨n, hn, rfl⟩
-    | error e => exact ⟨m', hm', by cases makeSized s <;> rfl⟩
-  · rw [he]
-    exact ⟨m', hm', by cases makeSized s <;> rfl⟩
+  by_cases h : s.owned.boxes = s.boxes
+  · simp only [h, ↓reduceIte]
+    exact ⟨m', hm', he⟩
+  · simp only [h, ↓reduceIte]
+    by_cases k : s.owned.bounded = true
+    · obtain ⟨n, hn, hf⟩ := makeSizedWith_eq hm s.owned
+      simp only [k, ↓reduceIte]
+      rw [he, hf]
+      cases makeSized s.owned with
+      | ok b => exact ⟨n, hn, rfl⟩
+      | error e => exact ⟨m', hm', by cases makeSized s <;> rfl⟩
+    · simp only [k]
+      rw [he]
+      exact ⟨m', hm', by cases makeSized s <;> rfl⟩
 
 /-- From a sound memo, `makeWith` gives what `make` gives, with a sound memo. -/
 theorem makeWith_eq {m : Memo} (hm : m.Sound) (s : Solid) :

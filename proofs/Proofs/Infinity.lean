@@ -1632,6 +1632,15 @@ theorem Along.of_spec {a : P3} (ha : a.Fit) {s : Surf} {flip : Bool} (hf : s.Fit
 
 /-! ### The test of an end of a part -/
 
+/-- Proper sides are not slopes round an ellipse, so `ended` adds nothing to them. -/
+theorem ended_eq {sides : List (Surf × Bool)} (hp : ∀ s ∈ sides, s.1.Proper) : ended sides = sides := by
+  refine (congrArg (sides ++ ·) (List.filterMap_eq_nil_iff.2 ?_)).trans (List.append_nil _)
+  rintro ⟨s, flip⟩ hs
+  have := hp _ hs
+  cases s
+  case eave => exact this.elim
+  all_goals rfl
+
 /-- The points of a set lie in each half-space of the planes among the sides that keep them. -/
 theorem halvesOf_kept {sides : List (Surf × Bool)} (hf : ∀ s ∈ sides, s.1.Fit) {S : Set (V3 ℝ)} (hS : ∀ s ∈ sides, S ⊆ kept s.1 s.2) :
     ∀ x ∈ S, ∀ r ∈ halvesOf sides, r.1.Fit ∧ r.2.Fit ∧ r.1.real.dot x ≤ r.2.val := fun x hx =>
@@ -2017,7 +2026,7 @@ theorem boundedBy_spec {sides : List (Surf × Bool)} (hf : ∀ s ∈ sides, s.1.
     obtain ⟨s, flip⟩ := s
     cases flip <;> simpa [kept, Surf.points] using this
   have rows := halvesOf_kept hf hS
-  simp only [boundedBy, Bool.or_eq_true, List.any_eq_true] at h
+  simp only [boundedBy, ended_eq hp, Bool.or_eq_true, List.any_eq_true] at h
   rcases h with ((((h | h) | h) | ⟨a, ma, h⟩) | h) | h
   · have fit : ∀ q ∈ halvesOf sides, q.1.Fit ∧ q.2.Fit := by
       obtain ⟨p, s, hp, -⟩ := hr

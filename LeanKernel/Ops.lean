@@ -1142,6 +1142,13 @@ def planarSides (sides : List (Surf × Bool)) : List (Surf × Bool) :=
 room for parts of more sides, and it ends the search for a part that its box does not hold. -/
 def boxWork : Nat := 4000
 
+/-- `surely sides b` is a box for the part of the sides `sides` from its boundary `b`: that of the boundary where it is exact or shown to
+hold the part (`inBox`), or else that made a sixteenth larger, if it is shown to hold the part (`heldBy`), or none. -/
+def surely (sides : List (Surf × Bool)) (b : Brep) : Option Box := do
+  let box ← b.extent
+  if b.exactness == .exact || inBox sides box then some box else
+    if heldBy boxWork (prim sides none) box then some box.widened else none
+
 /-- `boxed sides` is a part bounded by the surfaces `sides`. An improper surface is refused, even where
 the planes alone would give a box. Where the sides are shown to give it an end
 (`Solid.boundedBy`), it gets a bounding box computed from its own boundary, or, where that boundary is not
@@ -1149,24 +1156,20 @@ built alone, the box of its planes where they bound it by themselves. Otherwise 
 of a part without end can miss most of it, as the outside of a ball has the ball's box. Such a part is an ordinary part
 with no box, which `Brep.make` measures where the rest of its recipe gives it an end and refuses otherwise.
 The result is no more exact than the boundaries built for the box, of the planar sides (`planarSides`) and of all
-the sides (`Solid.withMark`). The box of an approximate boundary can miss some of the part. Where it is not shown to hold the
-part (`inBox`), the part gets that box made a sixteenth larger, if that is shown to hold it (`heldBy`), and otherwise none. -/
+the sides (`Solid.withMark`). The box of an approximate boundary can miss some of the part, so
+the part gets a box from it only where that is shown to hold the part (`surely`). -/
 def boxed (sides : List (Surf × Bool)) : Res Solid := do
   if let some why := (prim sides none).no then throwThe Refusal why
   if !boundedBy sides then return prim sides none
   -- Its planar sides alone may bound it. That gives a box to search for the other surfaces' intersections in.
   let flat := planarSides sides
   let planes := (Brep.makeUnbounded (prim flat none)).toOption
-  let sure := fun (sides : List (Surf × Bool)) (b : Brep) => do
-    let box ← b.extent
-    if b.exactness == .exact || inBox sides box then some box else
-      if heldBy boxWork (prim sides none) box then some box.widened else none
-  let outer := planes.bind (sure flat)
+  let outer := planes.bind (surely flat)
   let mark := (planes.map (·.exactness)).getD .exact
   if flat.length = sides.length && outer.isSome then return (prim sides outer).withMark mark
   -- A boundary that is not built alone may still be built in a recipe that cuts the part, where it is checked again.
   match Brep.makeUnbounded (prim sides outer) with
-  | .ok b => return (prim sides ((sure sides b).or outer)).withMark (mark.min b.exactness)
+  | .ok b => return (prim sides ((surely sides b).or outer)).withMark (mark.min b.exactness)
   | .error _ => return (prim sides outer).withMark mark
 
 /-- `s.sharply t still` is the recipe `s` with each face offset outward by `t`, and the offset faces extended until

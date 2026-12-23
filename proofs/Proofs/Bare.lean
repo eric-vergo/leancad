@@ -153,7 +153,7 @@ private theorem Brep.makeScaled_plain {s : Solid} {b : Brep} (h : Brep.makeScale
       | ok c =>
         rw [hs] at h
         obtain rfl := Except.ok.inj h
-        exact .inr (by cases c.exactness <;> rfl)
+        exact .inr (by dsimp only; cases c.exactness <;> rfl)
 
 /-! ### The report of a recipe and of the same recipe without notes -/
 

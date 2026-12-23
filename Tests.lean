@@ -3217,8 +3217,8 @@ def heldChecks : List (String × Bool) :=
    ("a bore whose box lies beside it", exactly (b 0 0 0 10 10 10 \ bore (some ⟨(100, 100, 100), (101, 101, 101)⟩)) (n 1000 - n 40 * π)),
    ("a rod in a block whose box is a small cube within the block", exactly (b 0 0 0 10 10 10 ∩ bore (some small)) (n 40 * π)),
    ("a drum whose box holds a quarter of it", exactly (drum ⟨(0, 0, 0), (1, 1, 1)⟩) π),
-   ("a drum whose box touches it all round is kept", (drum ⟨(-1, -1, 0), (1, 1, 1)⟩).owned == drum ⟨(-1, -1, 0), (1, 1, 1)⟩),
-   ("a drum whose box is short by a little is not kept", (drum ⟨(-1, -1, 0), (1, 1, 1 - 1 / 10 ^ 30)⟩).owned != drum ⟨(-1, -1, 0), (1, 1, 1 - 1 / 10 ^ 30)⟩),
+   ("a drum whose box touches it all round is kept", (drum ⟨(-1, -1, 0), (1, 1, 1)⟩).owned.boxes == [⟨(-1, -1, 0), (1, 1, 1)⟩]),
+   ("a drum whose box is short by a little is not kept", (drum ⟨(-1, -1, 0), (1, 1, 1 - 1 / 10 ^ 30)⟩).owned.boxes != [⟨(-1, -1, 0), (1, 1, 1 - 1 / 10 ^ 30)⟩]),
    ("a rod without end whose box is a cube has no exact report", (report (bore (some small))).toOption.all (·.exactness != .exact)),
    -- Each kind of surface whose reach is tested, in a box that touches it and in one that is short of it.
    ("a surface is kept in the box that touches it, and not in one that is short on a side",

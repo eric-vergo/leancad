@@ -468,8 +468,8 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   (`Solid.bounded`), and the test is right: a recipe of proper surfaces that passes it, with its parts inside their
   boxes, is bounded. A set that is not bounded has points whose directions have a limit, and the test shows that the
   sides of a part leave none.
-* `Solid.cut_owned`: cutting each part to the box that the kernel builds its boundary with changes no point of a recipe
-  of proper surfaces.
+* `Solid.cut_owned`, `Brep.makeScaled_cut`: a boundary that the kernel marks better than `approximate` is built from a
+  recipe whose parts have boxes that change nothing: cutting each part to its box changes no point of the solid.
 * `box_right`, `boxesCommon_right`, `sphere_right`, `cylinder_right`: for these four cases, the volume computed by the
   kernel, evaluated inside the proof checker, equals the Lebesgue measure of the recipe's point set.
 * `points_note`, `holds_note`, `picture_note`, `volumeBetween_note`, `Brep.make_note`, `report_note`: a note changes no

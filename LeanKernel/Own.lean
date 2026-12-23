@@ -124,6 +124,7 @@ touches that plane.
 Where a half-space `n · x ≤ d` cuts a surface, the part reaches along `e` at most as far as `k d` and as the surface reaches along `e - k n`, for any `k` that is
 not below zero, of which we try a few (`rates`). -/
 def keptUnder (sides : List (Surf × Bool)) (e : P3) (c u w : P3 → Surd) (h : Rat) : Bool :=
+  let sides := ended sides
   let halves := halvesOf sides
   let h := Surd.ofRat h
   let one := fun (e : P3) (h : Surd) => sides.any fun (s, flip) => !flip && underBy halves e h s

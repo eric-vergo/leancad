@@ -474,6 +474,16 @@ def halvesOf (sides : List (Surf × Bool)) : List (P3 × Surd) :=
     | .plane n d => some (if flip then (-n, -d) else (n, d))
     | _ => none
 
+/-- `ended sides` is `sides` with a plane more for each slope round an ellipse (`Surf.eave`) of which they keep what is outside the elliptic cylinder that
+stands on its ellipse. Above the ellipse the slope is within that cylinder, so the points kept are below it. -/
+def ended (sides : List (Surf × Bool)) : List (Surf × Bool) :=
+  sides ++ sides.filterMap fun (s, flip) => match s with
+    | .eave c u w a =>
+      if !flip && sides.any (fun (t, flip) => match t with
+        | .tube b u' w' => flip && u == u' && w == w' && ((b - c).cross a).isZero
+        | _ => false) then some (.plane a (a.dot c), false) else none
+    | _ => none
+
 /-- How a side bounds the points it keeps along a direction `a`: their height, `a · x`, and their distance from a line
 along `a` (`Along.of`). -/
 structure Along where
@@ -710,6 +720,7 @@ be bounded: where the half-spaces bound it (`halvesBounded`); where they cut off
 (`boundedAlong`); where they keep what lies between two cones that cross (`coned`); or where they leave no direction at
 infinity together (`closedAtInfinity`). Other surfaces are not read, which only makes it say `false` more often. It reads surfaces as `Surf.proper` makes them, and is meant for those. -/
 def boundedBy (sides : List (Surf × Bool)) : Bool :=
+  let sides := ended sides
   halvesBounded (halvesOf sides) || endsWithin sides || saddleBy sides || (axesOf sides).any (boundedAlong sides) ||
     coned sides || closedAtInfinity sides
 
