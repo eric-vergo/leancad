@@ -73,8 +73,6 @@ structure Seek where
   pieces : List Piece
   /-- The box about the pieces that are not known to be empty. -/
   hull : Option Box
-  /-- The first such box that was smaller than the one looked through. -/
-  first : Option Box := none
 deriving Inhabited
 
 namespace Seek
@@ -89,7 +87,7 @@ def limit : Nat := 25000
 def through (s : Solid) (b : Box) (grows : Option Nat) (turns : Nat) : Seek :=
   let (tree, surfs) := treeOf s #[]
   let p := across b
-  { s, room := b, grows, turns, left := most, pieces := [⟨b, 12, tree, surfs.map fun s => some (Surf.sheet s p)⟩], hull := none }
+  { s, room := b, grows, turns, left := most, pieces := [⟨b, 9, tree, surfs.map fun s => some (Surf.sheet s p)⟩], hull := none }
 
 /-- The start of the search. -/
 def start (s : Solid) : Seek :=
@@ -106,8 +104,8 @@ def larger (b : Box) : Box :=
   let f := fun (x y : Rat) => (9 * x - 7 * y) / 2
   ⟨(f b.lo.1 b.hi.1, f b.lo.2.1 b.hi.2.1, f b.lo.2.2 b.hi.2.2), (f b.hi.1 b.lo.1, f b.hi.2.1 b.lo.2.1, f b.hi.2.2 b.lo.2.2)⟩
 
-/-- One step of the search, or the boxes that are found: the smallest, and a larger one, for which it can be easier to show that the
-solid lies in it. -/
+/-- One step of the search, or the boxes that are found: the smallest, and one with more room, for which it can be easier to
+show that the solid lies in it. -/
 def step (t : Seek) : Seek ⊕ List Box := match t.pieces with
   | x :: rest =>
     if t.hull.any (Held.Plan.inside x.box ·) then .inl { t with pieces := rest } else
@@ -119,7 +117,7 @@ def step (t : Seek) : Seek ⊕ List Box := match t.pieces with
         | .all true => .inl fill
         | _ => .inl <| if x.deep = 0 then fill else { t with left := t.left - 1, pieces := Piece.halves { x with tree, sheets } ++ rest }
   | [] => match t.turns, t.hull with
-    | 0, h => .inr (if t.grows.isSome then [] else h.toList ++ t.first.toList)
+    | 0, h => .inr (if t.grows.isSome then [] else h.toList)
     | n + 1, h =>
       let grow := match t.grows with
         | some (k + 1) => .inl (through t.s (larger t.room) (some k) n)
@@ -128,8 +126,8 @@ def step (t : Seek) : Seek ⊕ List Box := match t.pieces with
       | none => grow
       | some h =>
         if t.grows.isSome && touches h t.room then grow
-        else if 2 * h.volume ≤ t.room.volume then .inl { through t.s h none n with first := t.first.or (some h) }
-        else .inr (h :: t.first.toList)
+        else if 2 * h.volume ≤ t.room.volume then .inl (through t.s h none n)
+        else .inr [h, Held.roomy h]
 
 end Seek
 end Tight

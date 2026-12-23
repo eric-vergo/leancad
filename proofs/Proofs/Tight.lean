@@ -291,7 +291,8 @@ theorem start_good {s : Solid} {ask : Ask} {t : Search} (h : start s ask = .ok t
     have fit := Solid.fit_of_no e
     obtain rfl := Except.ok.inj h
     split
-    · split_ifs with b
+    · dsimp only
+      split_ifs with b
       · exact ⟨⟨fit, b, Held.of_shows _ fit _⟩, rfl⟩
       · exact ⟨⟨fit, cube_solid, trivial⟩, rfl⟩
     · exact ⟨⟨fit, cube_solid, trivial⟩, rfl⟩

@@ -159,7 +159,7 @@ theorem measured_spec {tree : Tree} {sheets : Array (Option Sheet)} {G : R3 → 
   unfold measured
   dsimp only
   generalize aims _ = x
-  obtain ⟨ax, steep⟩ := x
+  obtain ⟨ax, widest, steep⟩ := x
   dsimp only
   generalize e : (steep.bind fun a => (List.mapM (single sheets) tree.used).bind (drawn tree tree.used · a)) = found
   cases found with

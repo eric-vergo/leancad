@@ -11,9 +11,9 @@ import LeanKernel.TightSeek
 In this file we compute two numbers that a solid's volume lies between, from the recipe alone, as `Solid.volumeBetween`
 does, and much closer together for the same work.
 
-First the recipe is shown to lie in its extent made a sixteenth larger on each side (`Held.Plan`), as only this larger box is
-looked at. Where the recipe gives no extent, or one that it is not shown to lie in, a box is looked for (`Tight.Seek`). Then the box is cut into cells. The polynomial of each surface is computed once, with enclosures as
-coefficients, in coordinates that run from -1 to 1 across the box, and then only moved from a cell to its parts. Where all surfaces are of
+First the recipe is shown to lie in a box somewhat larger than its extent (`Held.Plan`), as only that box is looked at. Where the
+recipe gives no extent, or one that it is not shown to lie in, a box is looked for (`Tight.Seek`). Then the box is cut into cells.
+The polynomial of each surface is computed once, with enclosures as coefficients, in coordinates that run from -1 to 1 across the box, and then only moved from a cell to its parts. Where all surfaces are of
 revolution about one line, the box that is cut is one over the plane of squared distances from it and places along it (`Tight.Axle`).
 
 * A surface that a cell lies on one side of is decided there, as in `Solid.allOver`.
@@ -204,9 +204,9 @@ where
   meet (a b : Int × Int) : Int × Int := (max 0 (a.1 + b.1 - 8 * one), min a.2 b.2)
   rest (a : Int × Int) : Int × Int := (8 * one - a.2, 8 * one - a.1)
 
-/-- The axis to cut a cell across that has the polynomials `l` left in it, and the axis along which their surfaces may be graphs, if
-there is one. Nothing rests on it. -/
-def aims (l : List Poly) : Nat × Option Nat := Id.run do
+/-- The axis to cut a cell across that has the polynomials `l` left in it, the axis along which they change most, and that along which
+their surfaces may be graphs, if there is one. Nothing rests on it. -/
+def aims (l : List Poly) : Nat × Nat × Option Nat := Id.run do
   -- For each axis, how steep the surfaces are along it, for the surface where that is least: the slope at the middle, and
   -- the most it comes to, each as a share of the most that all three slopes add up to.
   let slopes := l.map fun p => (p.slope 0, p.slope 1, p.slope 2)
@@ -242,7 +242,7 @@ def aims (l : List Poly) : Nat × Option Nat := Id.run do
   let axis := if could.1 < 0.25 then wide.2 else if u + v + w > 0 then widest (rough bits u, rough bits v, rough bits w) else
     let (a, b, c) := (l.map Poly.bend).foldl (fun (a, b, c) (x, y, z) => (max a x, max b y, max c z)) (0, 0, 0)
     if a + b + c > 0 then widest (a, b, c) else wide.2
-  return (axis, if steep then some sheer.2 else none)
+  return (axis, wide.2, if steep then some sheer.2 else none)
 
 /-- The bounds of the volume of the part of a cell in the recipe `tree` over the surfaces `ids`, with the polynomials `l`, where these
 are graphs along the axis `a`, and which of the other two axes most of the gap comes from. -/
@@ -262,11 +262,12 @@ at. -/
 def measured (tree : Tree) (ids : List Nat) (sheets : Array (Option Sheet)) : (Int × Int) × Nat × Int :=
   let whole := shared (fun i => ((single sheets i).map Poly.share).getD (0, 8 * one)) tree
   let polys := ids.flatMap fun i => (sheets[i]?.join.map Sheet.polys).getD []
-  let (axis, steep) := aims polys
+  let (axis, widest, steep) := aims polys
   let found := steep.bind fun a => (ids.mapM (single sheets)).bind (drawn tree ids · a)
   let (bounds, axis) := match found with
     | some (b, axis) => ((max b.1 whole.1, min b.2 whole.2), axis)
-    | none => (whole, axis)
+    -- Graphs that are too many, or cross, are told apart by cuts across the axis along which they change most.
+    | none => (whole, if steep.isSome then widest else axis)
   -- A cut across an axis that nothing changes along is of no use.
   let idle := fun a => polys.all fun p => p.slope a == (0, 0, 0, 0)
   let others := [0, 1, 2].filter (!idle ·)
@@ -415,7 +416,7 @@ def start (s : Solid) (ask : Ask := {}) : Res Search :=
   | none =>
     let none : Search := { s, b := cube 0, ask, stage := .seeking (Seek.start s), sought := true }
     .ok <| match s.extent with
-    | some b => if b.solid then { s, b, ask, stage := .holding (.of ask.work s b) } else none
+    | some b => let b := Held.roomy b; if b.solid then { s, b, ask, stage := .holding (.of ask.work s b) } else none
     | _ => none
 
 /-- The bounds of the volume that the cells of `q` give, where that of one unit of what they count is between the numbers of `g`. -/

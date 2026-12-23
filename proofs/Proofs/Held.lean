@@ -536,7 +536,9 @@ theorem inside_closed {a b : Box} (h : Plan.inside a b = true) : a.widened.close
 theorem alone_shows (work : ℕ) {s : Solid} (hs : s.Fit) {b : Box} (hb : b.solid = true) : (Plan.alone work b s).Shows (In s b) := by
   unfold Plan.alone
   split
-  · rename_i o _
+  · rename_i o' _
+    dsimp only
+    generalize (if Plan.inside (roomy o') b then roomy o' else o') = o
     split_ifs with h
     · simp only [Bool.and_eq_true] at h
       refine ⟨?_, begin_shows work hs hb⟩
