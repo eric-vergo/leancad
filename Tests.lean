@@ -4129,7 +4129,8 @@ def refusedFor (s : Solid) (why : String) : Bool :=
 
 /-- A cylinder and the same one given as an elliptic cylinder: one on the other they are one solid, and where they overlap the
 refusal names the cause. A corner at the centre of a torus whose tube touches itself there does too. And the places within an edge
-that ends where it starts, and within one on one of a crossing's two roots. -/
+that ends where it starts, and within one on one of a crossing's two roots. Two equal rings side by side cross in two curves that meet, and their union has a
+face on each. -/
 def rimChecks : List (String × Bool) :=
   let (bar, oval) := (Solid.cylinder (vec 0 0 0) (vec 0 0 1) 1, fun (lo hi : Surd) => ellipticCylinder 1 1 lo hi)
   let pi := fun (x : Rat) => Val.ofSurd (Surd.ofRat x) * Val.pi
@@ -4156,7 +4157,8 @@ def rimChecks : List (String × Bool) :=
    ("the file of an oval with a smaller hole that touches its end", ((holed (ratio 1 4)).step "touching").toOption.isSome),
    ("within a closed edge", placed (.turn 1 0) (.turn 1 0) [.turn 0 (-1), .turn 1 0, .turn 0 1] == [.turn 0 1, .turn 0 (-1)]),
    ("within an arc", placed (.turn 1 0) (.turn (-1) 0) [.turn 0 (-1), .turn (-1) 0, .turn 0 1] == [.turn 0 1]),
-   ("within a root's arc", placed (.on 1 0 true none) (.on 1 0 true none) [.on 0 1 false none, .on 0 1 true none] == [.on 0 1 true none])]
+   ("within a root's arc", placed (.on 1 0 true none) (.on 1 0 true none) [.on 0 1 false none, .on 0 1 true none] == [.on 0 1 true none]),
+   ("two equal rings side by side", (counts (ring o (vec 0 0 1) 4 1 ∪ ring (vec 5 0 0) (vec 0 0 1) 4 1)).toOption.any (·.2.1 == 2))]
 
 /-! ### STEP files over all kinds of surface and of curve -/
 
