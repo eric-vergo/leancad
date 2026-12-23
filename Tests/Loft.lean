@@ -69,6 +69,19 @@ def checks : List (String × (Unit → Bool)) := [
   ("a duct whose upper end is moved", fun _ =>
     about (through [.rect 60 40 0, (Outline.circle 15 50).moved 40 0, (Outline.circle 15 80).moved 60 0] (below := .square) (above := .square)) 98709524460),
   ("a vase through four circles", fun _ => about (through [.circle 20 0, .circle 30 25, .circle 12 60, .circle 18 80]) 121464513979),
+  -- Ends that are one point.
+  ("a pyramid", fun _ => holds (through [.square 4 0, .point 0 0 3]) (.ofRat 16) && holds (straight [.point 1 1 0, .square 4 3]) (.ofRat 16)),
+  ("a cone that leans", fun _ => holds (through [.circle 2 0, .point 5 1 3]) (Iv.ofRat 4 * Iv.pi)),
+  ("a star that ends in a point", fun _ =>
+    holds (through [.polygon [(4, 0), (1, 1), (0, 4), (-1, 1), (-4, 0), (-1, -1), (0, -4), (1, -1)] 0, .point 0 0 3]) (.ofRat 16)),
+  ("a spindle through a circle and a square", fun _ => about (through [.point 0 0 0, .circle 20 30, .square 20 60, .point 0 0 90]) 49106342685),
+  ("a bud", fun _ => about (through [.circle 10 0, .circle 25 25, .point 0 0 70] (below := .square)) 80299131571),
+  ("points in and about a pyramid", fun _ => places (through [.square 40 0, .point 0 0 60]) [(0, 0, 30, .inside), (0, 0, 59, .inside), (1, 0, 59, .outside),
+    (0, 0, 60, .near), (0, 0, 61, .outside), (0, 10, 30, .near), (0, 9, 30, .inside)]),
+  ("a point between the ends", fun _ => refusedFor (through [.square 4 0, .point 0 0 3, .square 4 6]) "a point between its ends"),
+  ("a point to a point", fun _ => refusedFor (through [.point 0 0 0, .point 0 0 3]) "from a point to a point"),
+  ("a point with a direction", fun _ => refusedFor (through [.square 4 0, .point 0 0 3] (above := .square)) "at an end that is a point"),
+  ("a skin that meets itself beside its point", fun _ => refusedFor (through [.circle 1 0, .circle 1 1, .circle 40 2, .point 0 0 40]) "meets itself"),
   -- What is inside.
   ("points in and about an adapter", fun _ => places adapter [(0, 0, 30, .inside), (17, 0, 30, .inside), (18, 0, 30, .outside), (0, 0, 61, .outside),
     (0, 0, -1, .outside), (ratio 35 2, 0, 30, .near), (0, 0, 0, .near), (15, 15, 20, .inside), (15, 15, 40, .outside), (-15, -15, 20, .inside)]),

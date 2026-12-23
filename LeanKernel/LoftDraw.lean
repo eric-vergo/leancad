@@ -99,11 +99,16 @@ def mesh (t : Loft) (n : Nat := 24) : Mesh := Id.run do
     for j in [if k == 0 then 0 else 1:n + 1] do
       let u := j.toFloat / n.toFloat
       let w := t.weightsAt k u
+      -- In a point the skin has no normal, and takes the one a little way from there.
+      let near := 1 / 1024
+      let w' := if t.tips.1 && k == 0 && j == 0 then t.weightsAt k near
+        else if t.tips.2 && k + 1 == t.weights.size && j == n then t.weightsAt k (1 - near) else w
       let h := z[k]! + (z[k + 1]! - z[k]!) * u
       let mut row : Array Pt := #[]
       for i in [0:pieces] do
         for s in [0:n + 1] do
-          let (p, a, b) := across l w i (s.toFloat / n.toFloat)
+          let (p, _) := across l w i (s.toFloat / n.toFloat)
+          let (_, a, b) := across l w' i (s.toFloat / n.toFloat)
           row := row.push ⟨p.1, p.2, h⟩
           normals := normals.push (Pt.unit ⟨a.2, -a.1, a.1 * b.2 - a.2 * b.1⟩)
       points := points ++ row
@@ -113,11 +118,12 @@ def mesh (t : Loft) (n : Nat := 24) : Mesh := Id.run do
     for i in [0:pieces] do
       for s in [0:n] do
         let a := r * wide + i * (n + 1) + s
-        triangles := (triangles.push (a, a + 1, a + wide + 1)).push (a, a + wide + 1, a + wide)
+        if r > 0 || !t.tips.1 then triangles := triangles.push (a, a + 1, a + wide + 1)
+        if r + 2 < rows.size || !t.tips.2 then triangles := triangles.push (a, a + wide + 1, a + wide)
   let skin := triangles.size
   -- An end leaves out the last point of each piece, which is the first of the next.
   let ring := (Array.range wide).filter fun i => i % (n + 1) != n
-  for (row, up) in [(rows[0]!, false), (rows.back!, true)] do
+  for (row, up) in (if t.tips.1 then [] else [(rows[0]!, false)]) ++ if t.tips.2 then [] else [(rows.back!, true)] do
     let l := ring.map fun i => row[i]!
     let from_ := points.size
     let way : Pt := ⟨0, 0, if up then 1 else -1⟩

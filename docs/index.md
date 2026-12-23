@@ -796,6 +796,9 @@ refused with the reason. `lake exe lofts DIR` draws them all.
 | `(below := .leaning 20)`, `(above := .leaning 20)` | At 20 degrees from the right angle, so that the solid widens from the outline on. A negative angle narrows it. Each side of the outline leans by the angle |
 | `.square (hold := 5)`, `.leaning 20 (hold := 5)` | The skin keeps this direction for a height of 5, and then begins to bend |
 
+The first outline or the last may be one point, `.point x y z`: `Loft.through [.square 40 0, .point 0 0 60]` is a pyramid, of volume
+32000. The skin comes to it as the spline runs (`.free`). A point has no corners, so the lists of `.starting` and `.byHand` leave it out.
+
 A loft is joined to solids, cut by them and intersected with them by the same signs as solids are with one another, once
 one part is written as a recipe by `built`:
 

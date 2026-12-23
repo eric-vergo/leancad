@@ -65,6 +65,7 @@ def several : List (String × Built × Rat) := [
   ("a loft with two holes", hollow [.square 60 0, .square 40 60]
     [[(Outline.circle 8 (-1)).moved 9 9, (Outline.circle 5 61).moved 9 9], [(Outline.circle 8 (-1)).moved (-9) (-9), (Outline.circle 5 61).moved (-9) (-9)]], 135807.3292),
   ("a vase", hollow [.circle 20 0, .circle 30 25, .circle 12 60, .circle 18 80] [[.circle 18 0, .circle 28 25, .circle 10 60, .circle 16 80]], 20104.4784),
+  ("a pyramid with a pyramid out of it", hollow [.square 40 0, .point 0 0 60] [[.square 36 0, .point 0 0 54]], 8672),
   ("a loft in two parts that overlap", (tapered \ Solid.block (vec (-100) (-100) 40) (vec 100 100 100)) ∪
     (tapered \ Solid.block (vec (-100) (-100) (-100)) (vec 100 100 20)), 56000)]
 

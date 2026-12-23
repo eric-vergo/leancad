@@ -78,6 +78,10 @@ structure Loft where
   weights : Array (Array Loft.Cubic)
   /-- For each two of `spans`, twice what they add together to the area of a cross-section, each with the weight one. -/
   forms : Array (Array Fix)
+  /-- Whether the lowest outline is one point, and whether the highest is. -/
+  tips : Bool × Bool
+  /-- The number of the highest outline among `spans`. -/
+  last : Nat
 
 namespace Loft
 
@@ -251,6 +255,18 @@ def between (p q : Sheet) : Int × Int :=
 
 /-! ### Showing that the skin does not meet itself -/
 
+/-- The weights of the layer `k` for telling whether its cross-sections meet themselves. Towards an end that is one point `p`
+they shrink to nothing. There all weights but that of `p` have the share of the layer's height from the end as a factor. Without that
+factor, and without `p`, they give a figure that is similar to the cross-section, and has some size at the end, too. -/
+def sizes (t : Loft) (k : Nat) : Array Cubic := Id.run do
+  let mut w := t.weights[k]!
+  if t.tips.1 && k == 0 then
+    w := (w.set! 0 #[0, 0, 0, 0]).map fun c => #[c[1]!, c[2]!, c[3]!, 0]
+  if t.tips.2 && k + 1 == t.weights.size then
+    -- Where `c` is zero at 1, it is `1 - x` times this.
+    w := (w.set! t.last #[0, 0, 0, 0]).map fun c => #[c[0]!, c[0]! + c[1]!, c[0]! + c[1]! + c[2]!, 0]
+  return w
+
 /-- What has been computed so far, so that nothing is computed twice, and how many pairs have been looked at. -/
 structure Known where
   series : Std.HashMap Stretch (Array Span.Lines) := {}
@@ -279,7 +295,7 @@ def sheet (t : Loft) (s : Stretch) (l : Layer) : Search Sheet := do
   let w ← match (← get).weights[l]? with
     | some w => pure w
     | none =>
-      let w := t.weights[l.k]!.map fun c => upOf (Cubic.about c (middle l.n l.d) (reach l.d))
+      let w := (t.sizes l.k).map fun c => upOf (Cubic.about c (middle l.n l.d) (reach l.d))
       modify fun k => { k with weights := k.weights.insert l w }
       pure w
   let p ← match (← get).series[s]? with
@@ -397,6 +413,8 @@ an argument with a name:
 * `below`, `above`: how a smooth skin leaves the lowest outline and the highest. `.free`, `.square` or `.leaning degrees`, the last
   two with a height for which it holds (`End`).
 
+The first outline or the last may be one point (`Outline.point`), which no list of corners or places counts.
+
 It is refused where a choice does not fit the outlines, and where the skin is not shown to be clear of itself. -/
 def through (l : List Outline) (skin : Skin := .smooth) (matching : Matching := .leastTwist) (below above : End := .free) : Res Loft :=
   Res.during "Loft.through" do
@@ -408,6 +426,13 @@ def through (l : List Outline) (skin : Skin := .smooth) (matching : Matching := 
   for i in [1:l.size] do
     if heights[i]! ≤ heights[i - 1]! then
       refuse .invalid s!"a loft whose outlines do not come from the lowest up: {heights[i]!} after {heights[i - 1]!}"
+  let last := heights.size - 1
+  let points := l.map (·.point?.isSome)
+  let tips := (points[0]!, points[last]!)
+  if (List.range l.size).any fun i => points[i]! && 0 < i && i < last then refuse .invalid "a loft with a point between its ends"
+  if points.all id then refuse .invalid "a loft from a point to a point"
+  if tips.1 && below != .free || tips.2 && above != .free then
+    refuse .invalid "a loft whose direction is given at an end that is a point; only `.free` can be there"
   -- The unit is a power of two no less than any coordinate, or distance from a centre.
   let mut most : Rat := 0
   for s in l do
@@ -418,8 +443,10 @@ def through (l : List Outline) (skin : Skin := .smooth) (matching : Matching := 
   if most ≤ 0 then refuse .invalid "a loft through an outline that is one point"
   let k : Int := (most.num.natAbs.log2 : Int) - most.den.log2 + 2
   let traced ← l.mapM (Outline.traced k)
-  let spans ← Outline.matched traced matching
-  let last := heights.size - 1
+  -- A point belongs to all pieces of the others.
+  let real ← Outline.matched ((traced.zip points).filterMap fun (s, p) => if p then none else some s) matching
+  let tip := fun (i : Nat) => #[real[0]!.map fun _ => traced[i]!.spans[0]!]
+  let spans := (if tips.1 then tip 0 else #[]) ++ real ++ (if tips.2 then tip last else #[])
   let room := fun (i : Nat) => heights[i + 1]! - heights[i]!
   let (low, ways) ← below.held spans[0]! k (room 0) 1 spans.size
   let (high, ways') ← above.held spans.back! k (room (last - 1)) (-1) (spans.size + ways.size)
@@ -428,7 +455,7 @@ def through (l : List Outline) (skin : Skin := .smooth) (matching : Matching := 
   if a ≥ room 0 || b ≥ room (last - 1) || last == 1 && a + b ≥ room 0 then
     refuse .invalid "a loft whose skin holds its direction at an end up to the next outline, or beyond it"
   let (heights, weights) := weigh heights spans.size skin low high
-  let t : Loft := ⟨k, heights, spans, weights, formsOf spans⟩
+  let t : Loft := ⟨k, heights, spans, weights, formsOf spans, tips, last⟩
   match (shown t).run.run {} |>.1 with
   | .ok () => return t
   | .error d =>

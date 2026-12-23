@@ -31,6 +31,9 @@ def lofts : List (String × Res Loft) := [
   ("duct", Loft.through [.rect 60 40 0, (Outline.circle 15 50).moved 40 0, (Outline.circle 15 80).moved 60 0] (below := .square) (above := .square)),
   ("triangle-quarter-turn", Loft.through [.regular 3 20 0, (Outline.regular 3 20 40).turned 90] (matching := .inOrder)),
   ("half-turn", Loft.through [.square 40 0, (Outline.square 40 50).turned 180] (matching := .inOrder)),
+  ("point-pyramid", Loft.through [.square 40 0, .point 0 0 60]),
+  ("point-bud", Loft.through [.circle 10 0, .circle 25 25, .point 0 0 70] (below := .square)),
+  ("point-spindle", Loft.through [.point 0 0 0, .circle 20 30, .square 20 60, .point 0 0 90]),
   -- The skin.
   ("kind-straight", Loft.through three (skin := .straight)),
   ("kind-smooth", Loft.through three),

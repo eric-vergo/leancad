@@ -27,7 +27,7 @@ A choice that the outlines do not allow is refused.
 ## Main definitions
 
 * `LeanKernel.Loft.Outline`: an outline of lines and arcs at a height.
-* `LeanKernel.Loft.Outline.square`, `.rect`, `.circle`, `.polygon`, `.path`: outlines.
+* `LeanKernel.Loft.Outline.square`, `.rect`, `.circle`, `.polygon`, `.path`: outlines, and `.point` for an end in a point.
 * `LeanKernel.Loft.Matching`: how points of the outlines are matched.
 * `LeanKernel.Loft.Outline.matched`: the outlines cut into pieces that belong together.
 * `LeanKernel.Loft.Outline.outward`: which way each point of an outline moves when its sides move out.
@@ -56,6 +56,14 @@ def path (start : P2) (legs : List Leg) (z : Rat) : Outline := ⟨start, legs, z
 def polygon (points : List P2) (z : Rat) : Outline := match points with
   | [] => ⟨(0, 0), [], z⟩
   | p :: rest => ⟨p, rest.map .to ++ [.to p], z⟩
+
+/-- The point `(x, y)` at the height `z`, in which a loft ends. -/
+def point (x y : Surd) (z : Rat) : Outline := ⟨(x, y), [.to (x, y)], z⟩
+
+/-- Where the outline is one point, that point. -/
+def point? (s : Outline) : Option P2 := match s.legs with
+  | [.to p] => if p == s.start then some p else none
+  | _ => none
 
 /-- A rectangle `w` wide along x and `d` deep along y about the z axis, at the height `z`. -/
 def rect (w d : Surd) (z : Rat) : Outline :=
@@ -169,13 +177,14 @@ def twiceArea (l : Array Span.Lines) (m : Array Span.Lines := l) : Fix :=
 
 /-- `traced k s` is the outline `s` with its coordinates divided by `2ᵏ`. -/
 def traced (k : Int) (s : Outline) : Res Traced := do
-  let l ← s.pieces
   let small := fun (x : Iv) (k : Int) => Fix.ofIv B <|
     let q : Rat := if k ≥ 0 then mkRat 1 (2 ^ k.toNat) else (2 ^ (-k).toNat : Nat)
     ⟨x.lo * q, x.hi * q⟩
   let more := B + k.natAbs + 8
   let one := fun (x : Surd) => small (Iv.ofSurd x more) k
   let two := fun (p : P2) => (one p.1, one p.2)
+  if let some p := s.point? then return ⟨#[.line (two p) (two p)], false, two p, Fix.zero, false⟩
+  let l ← s.pieces
   let spans : List Span ← l.mapM fun
     | .line p q => return .line (two p) (two q)
     | .arc c r2 ccw p q => do
