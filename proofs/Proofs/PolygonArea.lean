@@ -136,10 +136,12 @@ theorem ring (h : SimplePolygon v n) : Ring (sides v n) := by
 theorem volume_web (h : SimplePolygon v n) : volume (web (sides v n)) = 0 := by
   refine (measure_biUnion_null_iff (List.finite_toSet (sides v n)).countable).2 fun p mp => ?_
   obtain ⟨i, hi, rfl⟩ := List.mem_map.1 (show p ∈ (List.range n).map _ from mp)
-  refine measure_union_null (volume_segment _ _) (measure_mono_null (fun z hz => hz.2) (volume_line (h.ne i (List.mem_range.1 hi))))
+  refine measure_union_null (volume_segment _ _)
+    (measure_mono_null (fun z hz => hz.2) (volume_line (h.ne i (List.mem_range.1 hi))))
 
 /-- Across a side the winding number changes by one. -/
-theorem exists_jump (h : SimplePolygon v n) : ∃ x y, x ∉ web (sides v n) ∧ y ∉ web (sides v n) ∧ turnsOf v n x = turnsOf v n y + 1 := by
+theorem exists_jump (h : SimplePolygon v n) :
+    ∃ x y, x ∉ web (sides v n) ∧ y ∉ web (sides v n) ∧ turnsOf v n x = turnsOf v n y + 1 := by
   have r := h.ring
   have two := h.two_lt
   have thin := thin_web r.good
@@ -187,8 +189,10 @@ theorem inside_ae (h : SimplePolygon v n) : ∀ᵐ z, z ∈ inside (polygon v n)
     rcases t with rfl | rfl <;> norm_num
   · exact fun m => by_contra fun q => m (hz.2 q)
 
-theorem turnsOf_eventuallyEq {y : ℝ × ℝ} (closed : v n = v 0) (h : y ∉ polygon v n) : ∀ᶠ z in 𝓝 y, turnsOf v n z = turnsOf v n y := by
-  have form : ∀ z, turnsOf v n z = ∑ i ∈ Finset.range n, (crossing z (v i) (v (i + 1)) - (aboveRight y z (v (i + 1)) - aboveRight y z (v i))) :=
+theorem turnsOf_eventuallyEq {y : ℝ × ℝ} (closed : v n = v 0) (h : y ∉ polygon v n) :
+    ∀ᶠ z in 𝓝 y, turnsOf v n z = turnsOf v n y := by
+  have form : ∀ z, turnsOf v n z = ∑ i ∈ Finset.range n,
+      (crossing z (v i) (v (i + 1)) - (aboveRight y z (v (i + 1)) - aboveRight y z (v i))) :=
     fun z => by rw [Finset.sum_sub_distrib, Finset.sum_range_sub (fun i => aboveRight y z (v i)), closed, sub_self, sub_zero]; rfl
   have k : ∀ᶠ z in 𝓝 y, ∀ i ∈ Finset.range n, _ := (Finset.eventually_all _).2 fun i hi =>
     crossing_eventuallyEq (y := y) (a := v i) (b := v (i + 1)) fun m => h (mem_iUnion₂.2 ⟨i, hi, m⟩)
@@ -197,13 +201,15 @@ theorem turnsOf_eventuallyEq {y : ℝ × ℝ} (closed : v n = v 0) (h : y ∉ po
   exact Finset.sum_congr rfl hz
 
 /-- Off the sides, the points inside are those with a winding number other than zero. -/
-theorem mem_inside_iff (h : SimplePolygon v n) {z : ℝ × ℝ} (hz : z ∉ polygon v n) : z ∈ inside (polygon v n) ↔ turnsOf v n z ≠ 0 := by
+theorem mem_inside_iff (h : SimplePolygon v n) {z : ℝ × ℝ} (hz : z ∉ polygon v n) :
+    z ∈ inside (polygon v n) ↔ turnsOf v n z ≠ 0 := by
   obtain ⟨τ, t, k⟩ := h.ring.exists_turns
   simp only [curves_sides, turns_sides] at k
   have cl : IsClosed (polygon v n) := curves_sides (v := v) (n := n) ▸ isClosed_curves h.ring.good
   have near : ∀ᶠ w in 𝓝 z, w ∈ connectedComponentIn (polygon v n)ᶜ z :=
     (cl.isOpen_compl.connectedComponentIn).mem_nhds (mem_connectedComponentIn hz)
-  obtain ⟨w, -, ⟨e, c⟩, o⟩ := (thin_web h.ring.good).exists_of_mem_closure isOpen_univ (y := z) (by simp) ((turnsOf_eventuallyEq h.closed hz).and near)
+  obtain ⟨w, -, ⟨e, c⟩, o⟩ :=
+    (thin_web h.ring.good).exists_of_mem_closure isOpen_univ (y := z) (by simp) ((turnsOf_eventuallyEq h.closed hz).and near)
   have same : w ∈ inside (polygon v n) ↔ z ∈ inside (polygon v n) := by
     simp only [inside, mem_ofPred_eq, connectedComponentIn_eq c, hz, connectedComponentIn_subset _ _ c, not_false_iff, true_and]
     exact ⟨fun a => a.2, fun a => ⟨connectedComponentIn_subset _ _ c, a⟩⟩

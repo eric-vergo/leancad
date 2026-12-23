@@ -5,8 +5,8 @@ import Proofs.TightDrawn
 /-!
 # Solids whose cross-sections are polygons that change evenly
 
-In this file we find the volume of the solid between polygons with the same number of corners, one above the other, whose corners are
-joined by straight lines. The polygons at all heights are taken to be simple, but for a point at either end.
+In this file we find the volume of the solid between polygons with the same number of corners, one above the other, whose corners
+are joined by straight lines. The polygons at all heights are taken to be simple, but for a point at either end.
 
 ## Main definitions
 
@@ -67,7 +67,8 @@ theorem simple_of_same {n : ℕ} {v : ℕ → ℝ × ℝ} (n0 : 0 < n) (closed :
 
 /-! ### Measurable families of polygons -/
 
-theorem isClosed_segments {a b : ℝ → ℝ × ℝ} (ha : Continuous a) (hb : Continuous b) : IsClosed {q : ℝ × (ℝ × ℝ) | q.2 ∈ segment ℝ (a q.1) (b q.1)} := by
+theorem isClosed_segments {a b : ℝ → ℝ × ℝ} (ha : Continuous a) (hb : Continuous b) :
+    IsClosed {q : ℝ × (ℝ × ℝ) | q.2 ∈ segment ℝ (a q.1) (b q.1)} := by
   have c : IsClosed {q : Icc (0 : ℝ) 1 × (ℝ × (ℝ × ℝ)) | (1 - (q.1 : ℝ)) • a q.2.1 + (q.1 : ℝ) • b q.2.1 = q.2.2} :=
     isClosed_eq (by fun_prop) (by fun_prop)
   have := isClosedMap_snd_of_compactSpace _ c
@@ -90,7 +91,8 @@ theorem measurable_turns {v : ℝ → ℕ → ℝ × ℝ} (hv : ∀ j, Continuou
   unfold cross2
   fun_prop
 
-theorem measurableSet_filled {v : ℝ → ℕ → ℝ × ℝ} (hv : ∀ j, Continuous fun u => v u j) {n : ℕ} (h : ∀ u ∈ Ioo (0 : ℝ) 1, SimplePolygon (v u) n) :
+theorem measurableSet_filled {v : ℝ → ℕ → ℝ × ℝ} (hv : ∀ j, Continuous fun u => v u j) {n : ℕ}
+    (h : ∀ u ∈ Ioo (0 : ℝ) 1, SimplePolygon (v u) n) :
     MeasurableSet {q : ℝ × (ℝ × ℝ) | q.1 ∈ Ioo (0 : ℝ) 1 ∧ q.2 ∈ filled (polygon (v q.1) n)} := by
   have e : {q : ℝ × (ℝ × ℝ) | q.1 ∈ Ioo (0 : ℝ) 1 ∧ q.2 ∈ filled (polygon (v q.1) n)} =
       Prod.fst ⁻¹' Ioo (0 : ℝ) 1 ∩ ((⋃ j ∈ Finset.range n, {q : ℝ × (ℝ × ℝ) | q.2 ∈ segment ℝ (v q.1 j) (v q.1 (j + 1))}) ∪
@@ -115,8 +117,10 @@ theorem measurableSet_filled {v : ℝ → ℕ → ℝ × ℝ} (hv : ∀ j, Conti
 /-- The points at a height between `a` and `b`, at the share `u` of the way, that are in `F u`. -/
 def slab (a b : ℝ) (F : ℝ → Set (ℝ × ℝ)) : Set R3 := {x | ∃ u ∈ Ioo (0 : ℝ) 1, x 2 = (1 - u) * a + u * b ∧ (x 0, x 1) ∈ F u}
 
-theorem volume_slab {a b : ℝ} (ab : a < b) {F : ℝ → Set (ℝ × ℝ)} (m : MeasurableSet {q : ℝ × (ℝ × ℝ) | q.1 ∈ Ioo (0 : ℝ) 1 ∧ q.2 ∈ F q.1})
-    {A : ℝ → ℝ} (cA : Continuous A) (hA : ∀ u ∈ Ioo (0 : ℝ) 1, vol (F u) = ENNReal.ofReal (A u)) (A0 : ∀ u ∈ Ioo (0 : ℝ) 1, 0 ≤ A u) :
+theorem volume_slab {a b : ℝ} (ab : a < b) {F : ℝ → Set (ℝ × ℝ)}
+    (m : MeasurableSet {q : ℝ × (ℝ × ℝ) | q.1 ∈ Ioo (0 : ℝ) 1 ∧ q.2 ∈ F q.1})
+    {A : ℝ → ℝ} (cA : Continuous A) (hA : ∀ u ∈ Ioo (0 : ℝ) 1, vol (F u) = ENNReal.ofReal (A u))
+      (A0 : ∀ u ∈ Ioo (0 : ℝ) 1, 0 ≤ A u) :
     MeasurableSet (slab a b F) ∧ vol (slab a b F) = ENNReal.ofReal ((b - a) * ∫ u in (0 : ℝ)..1, A u) := by
   have d : 0 < b - a := sub_pos.2 ab
   let g : ℝ → ℝ := fun z => (z - a) / (b - a)
@@ -128,7 +132,8 @@ theorem volume_slab {a b : ℝ} (ab : a < b) {F : ℝ → Set (ℝ × ℝ)} (m :
   have mT : MeasurableSet T := (by fun_prop : Measurable fun q : ℝ × (ℝ × ℝ) => (g q.1, q.2)) m
   have e : slab a b F = Tight.split 2 ⁻¹' T := by
     ext x
-    change (∃ u ∈ Ioo (0 : ℝ) 1, x 2 = (1 - u) * a + u * b ∧ (x 0, x 1) ∈ F u) ↔ g (x 2) ∈ Ioo (0 : ℝ) 1 ∧ (x 0, x 1) ∈ F (g (x 2))
+    change (∃ u ∈ Ioo (0 : ℝ) 1, x 2 = (1 - u) * a + u * b ∧ (x 0, x 1) ∈ F u) ↔
+      g (x 2) ∈ Ioo (0 : ℝ) 1 ∧ (x 0, x 1) ∈ F (g (x 2))
     constructor
     · rintro ⟨u, hu, hz, hx⟩
       have : g (x 2) = u := by simp only [g]; rw [hz, div_eq_iff d.ne']; ring
@@ -161,14 +166,16 @@ theorem volume_slab {a b : ℝ} (ab : a < b) {F : ℝ → Set (ℝ × ℝ)} (m :
 /-- The corners of the cross-section at the share `u` of the way from the polygon `P k` to the next. -/
 noncomputable def corner (P : ℕ → ℕ → ℝ × ℝ) (k : ℕ) (u : ℝ) (j : ℕ) : ℝ × ℝ := (1 - u) • P k j + u • P (k + 1) j
 
-/-- The shares of the layer `k` of `N - 1` at which the cross-section is no point, where the lowest polygon is one if `low` holds, and
-the highest if `high` does. -/
-def Open (N : ℕ) (low high : Prop) (k : ℕ) (u : ℝ) : Prop := u ∈ Icc (0 : ℝ) 1 ∧ (low → k = 0 → 0 < u) ∧ (high → k + 2 = N → u < 1)
+/-- The shares of the layer `k` of `N - 1` at which the cross-section is no point, where the lowest polygon is one if `low`
+holds, and the highest if `high` does. -/
+def Open (N : ℕ) (low high : Prop) (k : ℕ) (u : ℝ) : Prop :=
+  u ∈ Icc (0 : ℝ) 1 ∧ (low → k = 0 → 0 < u) ∧ (high → k + 2 = N → u < 1)
 
 theorem open_of_mem {N : ℕ} {low high : Prop} {k : ℕ} {u : ℝ} (h : u ∈ Ioo (0 : ℝ) 1) : Open N low high k u :=
   ⟨⟨h.1.le, h.2.le⟩, fun _ _ => h.1, fun _ _ => h.2⟩
 
-/-- Polygons `P 0`, …, `P (N - 1)` of `n` corners at the heights `h`, with simple cross-sections, the first of them counterclockwise. -/
+/-- Polygons `P 0`, …, `P (N - 1)` of `n` corners at the heights `h`, with simple cross-sections, the first of them
+counterclockwise. -/
 structure Stack (N n : ℕ) (low high : Prop) (h : ℕ → ℝ) (P : ℕ → ℕ → ℝ × ℝ) : Prop where
   closed : ∀ k < N, P k n = P k 0
   rise : ∀ k, k + 1 < N → h k < h (k + 1)
@@ -193,7 +200,8 @@ theorem corner_one (k : ℕ) : corner P k 1 = P (k + 1) := by ext j <;> simp [co
 
 /-- All cross-sections are gone round counterclockwise, as one of the first two polygons is: the area does not pass zero. -/
 theorem pos (s : Stack N n low high h P) : ∀ k, k + 1 < N → ∀ u, Open N low high k u → 0 < twiceArea (corner P k u) n := by
-  have keep : ∀ k, k + 1 < N → ∀ u₀, Open N low high k u₀ → 0 < twiceArea (corner P k u₀) n → ∀ u, Open N low high k u → 0 < twiceArea (corner P k u) n := by
+  have keep : ∀ k, k + 1 < N → ∀ u₀, Open N low high k u₀ → 0 < twiceArea (corner P k u₀) n → ∀ u, Open N low high k u →
+      0 < twiceArea (corner P k u) n := by
     intro k hk u₀ o₀ p₀ u o
     by_contra q
     obtain ⟨w, hw, e⟩ := intermediate_value_uIcc (a := u) (b := u₀) (continuous_area (P := P) (n := n) k).continuousOn
@@ -216,7 +224,8 @@ theorem pos (s : Stack N n low high h P) : ∀ k, k + 1 < N → ∀ u, Open N lo
     rw [corner_one] at this
     exact keep (k + 1) hk 0 ⟨by simp, fun _ b => by omega, fun _ _ => one_pos⟩ (by rw [corner_zero]; exact this)
 
-theorem volume_filled {v : ℕ → ℝ × ℝ} (s : SimplePolygon v n) (p : 0 < twiceArea v n) : vol (filled (polygon v n)) = ENNReal.ofReal (twiceArea v n / 2) := by
+theorem volume_filled {v : ℕ → ℝ × ℝ} (s : SimplePolygon v n) (p : 0 < twiceArea v n) :
+    vol (filled (polygon v n)) = ENNReal.ofReal (twiceArea v n / 2) := by
   have : filled (polygon v n) = polygon v n ∪ inside (polygon v n) := rfl
   have e : vol (polygon v n ∪ inside (polygon v n)) = vol (inside (polygon v n)) :=
     le_antisymm ((measure_union_le _ _).trans (by rw [volume_polygon, zero_add])) (measure_mono subset_union_right)
@@ -227,7 +236,8 @@ theorem volume_one (s : Stack N n low high h P) {k : ℕ} (hk : k + 1 < N) :
       vol (slab (h k) (h (k + 1)) fun u => filled (polygon (corner P k u) n)) =
         ENNReal.ofReal ((h (k + 1) - h k) * ∫ u in (0 : ℝ)..1, twiceArea (corner P k u) n / 2) :=
   volume_slab (s.rise k hk) (measurableSet_filled (continuous_corner k) fun u hu => s.simple k hk u (open_of_mem hu))
-    ((continuous_area k).div_const 2) (fun u hu => volume_filled (s.simple k hk u (open_of_mem hu)) (s.pos k hk u (open_of_mem hu)))
+    ((continuous_area k).div_const 2)
+      (fun u hu => volume_filled (s.simple k hk u (open_of_mem hu)) (s.pos k hk u (open_of_mem hu)))
     fun u hu => by have := s.pos k hk u (open_of_mem hu); positivity
 
 theorem mono (s : Stack N n low high h P) {i j : ℕ} (ij : i ≤ j) (hj : j < N) : h i ≤ h j := by
@@ -235,7 +245,8 @@ theorem mono (s : Stack N n low high h P) {i j : ℕ} (ij : i ≤ j) (hj : j < N
   | base => exact le_rfl
   | succ j _ ih => exact (ih (by omega)).trans (s.rise j hj).le
 
-theorem term_nonneg (s : Stack N n low high h P) : ∀ k ∈ Finset.range (N - 1), 0 ≤ (h (k + 1) - h k) * ∫ u in (0 : ℝ)..1, twiceArea (corner P k u) n / 2 := by
+theorem term_nonneg (s : Stack N n low high h P) :
+    ∀ k ∈ Finset.range (N - 1), 0 ≤ (h (k + 1) - h k) * ∫ u in (0 : ℝ)..1, twiceArea (corner P k u) n / 2 := by
   intro k hk
   have hk : k + 1 < N := by have := Finset.mem_range.1 hk; omega
   refine mul_nonneg (sub_nonneg.2 (s.rise k hk).le) (intervalIntegral.integral_nonneg_of_ae_restrict zero_le_one ?_)
@@ -248,21 +259,26 @@ theorem term_nonneg (s : Stack N n low high h P) : ∀ k ∈ Finset.range (N - 1
   positivity
 
 theorem sum_nonneg (s : Stack N n low high h P) :
-    0 ≤ ∑ k ∈ Finset.range (N - 1), (h (k + 1) - h k) * ∫ u in (0 : ℝ)..1, twiceArea (corner P k u) n / 2 := Finset.sum_nonneg s.term_nonneg
+    0 ≤ ∑ k ∈ Finset.range (N - 1), (h (k + 1) - h k) * ∫ u in (0 : ℝ)..1, twiceArea (corner P k u) n / 2 :=
+      Finset.sum_nonneg s.term_nonneg
 
 /-- The volume of the solid between the polygons: a point is in it where the cross-section at its height encloses it. -/
 theorem volume_slabs (s : Stack N n low high h P) :
-    vol {x : R3 | ∃ k, k + 1 < N ∧ ∃ u ∈ Icc (0 : ℝ) 1, x 2 = (1 - u) * h k + u * h (k + 1) ∧ (x 0, x 1) ∈ filled (polygon (corner P k u) n)} =
+    vol {x : R3 | ∃ k, k + 1 < N ∧ ∃ u ∈ Icc (0 : ℝ) 1,
+      x 2 = (1 - u) * h k + u * h (k + 1) ∧ (x 0, x 1) ∈ filled (polygon (corner P k u) n)} =
       ENNReal.ofReal (∑ k ∈ Finset.range (N - 1), (h (k + 1) - h k) * ∫ u in (0 : ℝ)..1, twiceArea (corner P k u) n / 2) := by
   let F := fun k => slab (h k) (h (k + 1)) fun u => filled (polygon (corner P k u) n)
   have flat : ∀ c : ℝ, vol {x : R3 | x 2 = c} = 0 := fun c => Measure.pi_hyperplane (fun _ : Fin 3 => (vol : Measure ℝ)) 2 c
-  have e : {x : R3 | ∃ k, k + 1 < N ∧ ∃ u ∈ Icc (0 : ℝ) 1, x 2 = (1 - u) * h k + u * h (k + 1) ∧ (x 0, x 1) ∈ filled (polygon (corner P k u) n)}
+  have e : {x : R3 | ∃ k, k + 1 < N ∧ ∃ u ∈ Icc (0 : ℝ) 1,
+      x 2 = (1 - u) * h k + u * h (k + 1) ∧ (x 0, x 1) ∈ filled (polygon (corner P k u) n)}
       =ᵐ[vol] ⋃ k ∈ Finset.range (N - 1), F k := by
-    have z : vol (⋃ k ∈ Finset.range N, {x : R3 | x 2 = h k}) = 0 := (measure_biUnion_null_iff (Finset.range N).countable_toSet).2 fun k _ => flat _
+    have z : vol (⋃ k ∈ Finset.range N, {x : R3 | x 2 = h k}) = 0 :=
+      (measure_biUnion_null_iff (Finset.range N).countable_toSet).2 fun k _ => flat _
     filter_upwards [measure_eq_zero_iff_ae_notMem.1 z] with x hx
     refine ⟨?_, ?_⟩
     · rintro ⟨k, hk, u, hu, hz, m⟩
-      refine mem_iUnion₂.2 ⟨k, Finset.mem_range.2 (by omega), u, ⟨lt_of_le_of_ne hu.1 fun e => hx ?_, lt_of_le_of_ne hu.2 fun e => hx ?_⟩, hz, m⟩
+      refine mem_iUnion₂.2 ⟨k, Finset.mem_range.2 (by omega), u,
+        ⟨lt_of_le_of_ne hu.1 fun e => hx ?_, lt_of_le_of_ne hu.2 fun e => hx ?_⟩, hz, m⟩
       · exact mem_iUnion₂.2 ⟨k, Finset.mem_range.2 (by omega), by change x 2 = _; rw [hz, ← e]; ring⟩
       · exact mem_iUnion₂.2 ⟨k + 1, Finset.mem_range.2 (by omega), by change x 2 = _; rw [hz, e]; ring⟩
     · intro m
@@ -274,7 +290,8 @@ theorem volume_slabs (s : Stack N n low high h P) :
     have := s.rise k hk
     rw [hz]
     constructor <;> nlinarith [hu.1, hu.2]
-  rw [measure_congr e, measure_biUnion_finset ?_ fun k hk => (s.volume_one (by have := Finset.mem_range.1 hk; omega)).1, ENNReal.ofReal_sum_of_nonneg s.term_nonneg]
+  rw [measure_congr e, measure_biUnion_finset ?_ fun k hk => (s.volume_one (by have := Finset.mem_range.1 hk; omega)).1,
+    ENNReal.ofReal_sum_of_nonneg s.term_nonneg]
   · exact Finset.sum_congr rfl fun k hk => (s.volume_one (by have := Finset.mem_range.1 hk; omega)).2
   · intro i hi j hj ij
     have hi : i + 1 < N := by have := Finset.mem_range.1 hi; omega

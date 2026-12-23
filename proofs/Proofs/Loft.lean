@@ -132,9 +132,10 @@ def loftFits (ok : Loft.Outline → Prop) : Prop := ∀ l matching t, Straight o
   t.heights.toList = l.map (·.height) ∧ ∃ c, t.Fits c ∧ Loft.Traces t.around c l
 
 /-- Both together: for the outlines as they are given there are closed curves that trace them, and the volume of the solid between
-these lies between the two numbers. Which points of two outlines belong together is the kernel's choice, by the way of matching that
-was asked for, and is not part of the statement: it says that `c` traces the outlines, not at which places it is cut. It is seen in
-`Loft.spans`, and in the picture of the loft, whose straight lines from outline to outline join points that belong together. -/
+these lies between the two numbers. Which points of two outlines belong together is the kernel's choice, by the way of matching
+that was asked for, and is not part of the statement: it says that `c` traces the outlines, not at which places it is cut. It is
+seen in `Loft.spans`, and in the picture of the loft, whose straight lines from outline to outline join points that belong
+together. -/
 def loftBetween (ok : Loft.Outline → Prop) : Prop := ∀ l matching t, Straight ok l matching t →
   t.heights.toList = l.map (·.height) ∧ ∃ c, t.Fits c ∧ Loft.Traces t.around c l ∧ t.Within (t.body c)
 

@@ -38,7 +38,8 @@ local notation "U" => ((unit : ℤ) : ℝ)
 
 theorem unit_eq : U = 2 ^ fine := by simp [unit]
 
-theorem shift_near (z : ℤ) (k : ℕ) : (z : ℝ) / 2 ^ k - 1 ≤ ((Int.shiftRight z k : ℤ) : ℝ) ∧ ((Int.shiftRight z k : ℤ) : ℝ) ≤ z / 2 ^ k := by
+theorem shift_near (z : ℤ) (k : ℕ) :
+    (z : ℝ) / 2 ^ k - 1 ≤ ((Int.shiftRight z k : ℤ) : ℝ) ∧ ((Int.shiftRight z k : ℤ) : ℝ) ≤ z / 2 ^ k := by
   have p : (0 : ℝ) < 2 ^ k := by positivity
   have q : (0 : ℤ) < 2 ^ k := by positivity
   change (z : ℝ) / 2 ^ k - 1 ≤ ((z >>> k : ℤ) : ℝ) ∧ ((z >>> k : ℤ) : ℝ) ≤ z / 2 ^ k
@@ -83,7 +84,8 @@ theorem coeff_near {b f : ℕ} (hb : f ≤ b) {x : Fix} {r : ℝ} (h : x.Holds b
   · refine le_of_mul_le_mul_right ?_ p
     linarith
 
-theorem off_rounded (n : ℕ) (p : Array Fix) : (rounded B n p).off = ∑ i ∈ range n, (Fix.up ((p.getD i Fix.zero).hi - (p.getD i Fix.zero).lo) (B - fine) + 2) := by
+theorem off_rounded (n : ℕ) (p : Array Fix) :
+    (rounded B n p).off = ∑ i ∈ range n, (Fix.up ((p.getD i Fix.zero).hi - (p.getD i Fix.zero).lo) (B - fine) + 2) := by
   have k : ∀ (l : List Fix) (s : ℤ), l.foldl (fun s x => s + Fix.up (x.hi - x.lo) (B - fine) + 2) s =
       s + (l.map fun x => Fix.up (x.hi - x.lo) (B - fine) + 2).sum := by
     intro l
@@ -94,7 +96,8 @@ theorem off_rounded (n : ℕ) (p : Array Fix) : (rounded B n p).off = ∑ i ∈ 
   rfl
 
 /-- The polynomial of a power series with enclosures as coefficients is near the sum. -/
-theorem near_rounded {n : ℕ} {p : Array Fix} {c : ℕ → ℝ} (h : ∀ i < n, (p.getD i Fix.zero).Holds B (c i)) {u v : ℝ} (hu : |u| ≤ 1) :
+theorem near_rounded {n : ℕ} {p : Array Fix} {c : ℕ → ℝ} (h : ∀ i < n, (p.getD i Fix.zero).Holds B (c i)) {u v : ℝ}
+    (hu : |u| ≤ 1) :
     Near n 1 (rounded B n p) u v (U * ∑ i ∈ range n, c i * u ^ i) := by
   unfold Near
   rw [Line.val_line, Line.line, mul_sum, ← sum_sub_distrib, off_rounded, Int.cast_sum]
@@ -105,7 +108,8 @@ theorem near_rounded {n : ℕ} {p : Array Fix} {c : ℕ → ℝ} (h : ∀ i < n,
     rw [getElem!_pos _ _ (by simpa using hi)]
     simp
   rw [at', show ∀ a b d : ℝ, a * d - U * (b * d) = (a - U * b) * d from fun a b d => by ring, abs_mul]
-  exact (mul_le_of_le_one_right (abs_nonneg _) (by rw [abs_pow]; exact pow_le_one₀ (abs_nonneg _) hu)).trans (unit_eq ▸ coeff_near (by simp [Loft.Outline.bits, fine, half]) (h i hi))
+  exact (mul_le_of_le_one_right (abs_nonneg _) (by rw [abs_pow]; exact pow_le_one₀ (abs_nonneg _) hu)).trans
+    (unit_eq ▸ coeff_near (by simp [Loft.Outline.bits, fine, half]) (h i hi))
 
 /-- `l.Follows n m h f f'`: over the stretch from `m - h` to `m + h`, with a place there as `m + h u`, the polynomials `l` of
 `n` coefficients are near the curve `f`, and near its derivative `f'` times `h`. -/
@@ -126,7 +130,8 @@ theorem lines_line {p q : Fix × Fix} {a b : ℝ × ℝ} (p1 : p.1.Holds B a.1) 
     have h1 := Fix.holds_mul hd (Fix.holds_ofRat (b := B) h)
     have z : (Fix.zero).Holds B 0 := Fix.holds_zero
     constructor
-    · convert near_rounded (n := n + 1) (c := fun i => if i = 0 then a + (b - a) * m else if i = 1 then (b - a) * h else 0) (v := v) ?_ hu using 2
+    · convert near_rounded (n := n + 1) (c := fun i => if i = 0 then a + (b - a) * m else if i = 1 then (b - a) * h else 0)
+        (v := v) ?_ hu using 2
       · rw [sum_range_succ', sum_eq_single_of_mem 0 (Finset.mem_range.2 hn) (fun i _ ne => by simp [ne])]
         simp; ring
       · rintro (_ | _ | i) _
@@ -161,7 +166,8 @@ theorem Cubic.about_at (k : Cubic) (m h : ℚ) (v : ℝ) : (Cubic.about k m h).a
 theorem near_upOf (k : Cubic) {u v : ℝ} (hv : |v| ≤ 1) : Near terms terms (upOf k) u v (U * k.at_ v) := by
   have e : val terms terms (upOf k) u v = ∑ j ∈ range 4, ((k[j]! * unit).floor : ℝ) * v ^ j := by
     rw [upOf, val_build, poly]
-    refine (sum_of_injOn (fun j => (0, j)) (fun a _ b _ h => by simpa using h) (fun j hj => ?_) (fun x _ hk => ?_) fun j hj => ?_).symm
+    refine (sum_of_injOn (fun j => (0, j)) (fun a _ b _ h => by simpa using h) (fun j hj => ?_) (fun x _ hk => ?_) fun j hj =>
+      ?_).symm
     · have := Finset.mem_range.1 (Finset.mem_coe.1 hj)
       exact mem_places.2 ⟨by simp only [terms, order]; omega, by simp only [terms, order]; omega⟩
     · have : ¬ (x.1 = 0 ∧ x.2 < 4) := fun ⟨a, b⟩ => hk ⟨x.2, by simpa using b, Prod.ext a.symm rfl⟩
@@ -188,7 +194,8 @@ theorem off_alongOf (p : Two) : (alongOf p).off = p.off := by simp only [alongOf
 theorem near_alongOf {p : Two} {u v r : ℝ} (h : Near terms 1 p u 0 r) : Near terms terms (alongOf p) u v r := by
   have e : val terms terms (alongOf p) u v = val terms 1 p u 0 := by
     rw [Line.val_line, Line.line, alongOf, val_build, poly]
-    refine (sum_of_injOn (fun i => (i, 0)) (fun a _ b _ h => by simpa using h) (fun i hi => ?_) (fun k _ hk => ?_) fun j hj => ?_).symm
+    refine (sum_of_injOn (fun i => (i, 0)) (fun a _ b _ h => by simpa using h) (fun i hi => ?_) (fun k _ hk => ?_) fun j hj =>
+      ?_).symm
     · exact mem_places.2 ⟨by simpa using hi, by simp [terms]⟩
     · by_cases z : k.2 = 0
       · exact absurd ⟨k.1, by have := (mem_places.1 ‹_›).1; simp only [z] at this; simpa using this, Prod.ext rfl z.symm⟩ hk
@@ -199,11 +206,13 @@ theorem near_alongOf {p : Two} {u v r : ℝ} (h : Near terms 1 p u 0 r) : Near t
   exact h
 
 /-- A sum of polynomials along a stretch with weights is near the sum of the functions with the weights' values. -/
-theorem near_grid {w l : Array Two} {n : ℕ} (hw : w.size = n) (hl : l.size = n) {u v : ℝ} (hu : |u| ≤ 1) (hv : |v| ≤ 1) {W X : ℕ → ℝ}
+theorem near_grid {w l : Array Two} {n : ℕ} (hw : w.size = n) (hl : l.size = n) {u v : ℝ} (hu : |u| ≤ 1)
+    (hv : |v| ≤ 1) {W X : ℕ → ℝ}
     (kw : ∀ i < n, Near terms terms w[i]! u v (U * W i)) (kl : ∀ i < n, Near terms 1 l[i]! u 0 (U * X i)) :
     Near terms terms (grid w l) u v (U * ∑ i ∈ range n, W i * X i) := by
   have go : ∀ (m : ℕ), m ≤ n → Near terms terms (((l.zip w).toList.take m).foldl
-      (fun s (p, w) => .add terms terms s (.mul terms terms (alongOf p) w)) (Two.const terms terms 0)) u v (U * ∑ i ∈ range m, W i * X i) := by
+      (fun s (p, w) => .add terms terms s (.mul terms terms (alongOf p) w)) (Two.const terms terms 0)) u v
+        (U * ∑ i ∈ range m, W i * X i) := by
     intro m
     induction m with
     | zero => intro _; simpa using near_const (n := terms) (w := terms) (by simp [terms]) (by simp [terms]) 0 u v

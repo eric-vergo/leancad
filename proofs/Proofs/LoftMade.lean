@@ -48,7 +48,8 @@ theorem list_mapM_ok {α β : Type} {g : α → Res β} : ∀ {l : List α} {l' 
     | succ i => simpa using h2 i x (by simpa using hx)
 
 /-- When a `mapM` over an array succeeds, each entry of the result comes from that of the array. -/
-theorem array_mapM_ok {α β : Type} [Inhabited α] [Inhabited β] {g : α → Res β} {l : Array α} {l' : Array β} (h : l.mapM g = .ok l') :
+theorem array_mapM_ok {α β : Type} [Inhabited α] [Inhabited β] {g : α → Res β} {l : Array α} {l' : Array β}
+    (h : l.mapM g = .ok l') :
     l'.size = l.size ∧ ∀ i < l.size, g l[i]! = .ok l'[i]! := by
   rw [Array.mapM_eq_mapM_toList] at h
   cases e : l.toList.mapM g with
@@ -85,7 +86,8 @@ structure Orderly (l : Array Outline) : Prop where
   between : ∀ i, 0 < i → i + 1 < l.size → l[i]!.point?.isSome = false
   one : ∃ i < l.size, l[i]!.point?.isSome = false
 
-theorem orderly_ok {l : Array Outline} {skin : Skin} {below above : End} (h : orderly l skin below above = .ok ()) : Orderly l := by
+theorem orderly_ok {l : Array Outline} {skin : Skin} {below above : End} (h : orderly l skin below above = .ok ()) :
+    Orderly l := by
   unfold orderly at h
   dsimp only at h
   obtain ⟨c1, h⟩ := guard_ok nofun h
@@ -108,7 +110,8 @@ theorem orderly_ok {l : Array Outline} {skin : Skin} {below above : End} (h : or
     exact q ⟨i, hi, by rw [getElem!_pos l i hi]; simpa only [Bool.not_eq_true] using n⟩
 
 theorem matched_ok {l : Array Outline.Traced} {how : Matching} {r : Array (Array Span)} (h : Outline.matched l how = .ok r) :
-    ∃ cuts, Outline.cutsOf l how = .ok cuts ∧ cuts.size = l.size ∧ r.size = l.size ∧ ∀ i < l.size, (l[i]!).cut (cuts[i]!) = .ok r[i]! := by
+    ∃ cuts, Outline.cutsOf l how = .ok cuts ∧ cuts.size = l.size ∧ r.size = l.size ∧ ∀ i < l.size,
+      (l[i]!).cut (cuts[i]!) = .ok r[i]! := by
   unfold Outline.matched at h
   obtain ⟨cuts, hc, h⟩ := bind_ok h
   dsimp only at h
@@ -135,7 +138,8 @@ theorem finished_ok {t t' : Loft} (h : t.finished = .ok t') : t' = t ∧ t.fitti
     cases h
 
 /-- The numbers of the weights of a straight skin. -/
-theorem weigh_straight (z : Array ℚ) (n : ℕ) : weigh z n .straight none none = (z, (Array.range (z.size - 1)).map fun k => (Array.range n).map fun i =>
+theorem weigh_straight (z : Array ℚ) (n : ℕ) :
+    weigh z n .straight none none = (z, (Array.range (z.size - 1)).map fun k => (Array.range n).map fun i =>
     #[if i = k then 1 else 0, (if i = k + 1 then 1 else 0) - (if i = k then 1 else 0), 0, 0]) := by
   unfold weigh
   simp only [show (Skin.straight == Skin.straight) = true from rfl, ite_true, Array.map_map]
@@ -145,14 +149,16 @@ theorem weigh_straight (z : Array ℚ) (n : ℕ) : weigh z n .straight none none
   have b : k + 1 < z.size := by omega
   simp only [Array.getElem_map, Array.getElem_range]
   refine Array.ext (by simp) fun i h3 h4 => ?_
-  have g : ∀ {m : ℕ}, m < z.size → ((Array.range z.size).map fun k => if (i == k) = true then (1 : ℚ) else 0)[m]! = if i = m then 1 else 0 := fun hm => by
+  have g : ∀ {m : ℕ}, m < z.size →
+      ((Array.range z.size).map fun k => if (i == k) = true then (1 : ℚ) else 0)[m]! = if i = m then 1 else 0 := fun hm => by
     rw [getElem!_pos _ _ (by simpa using hm)]; simp
   simp only [Array.getElem_map, Array.getElem_range, Function.comp_apply]
   rw [getElem!_pos _ _ (by simpa using hk)]
   simp only [Array.getElem_map, Array.getElem_range, g a, g b]
 
 /-- The steps that a loft with a straight skin through the outlines `l` comes from. -/
-structure From (l : Array Outline) (matching : Matching) (t : Loft) (traced : Array Outline.Traced) (cuts : Array Outline.Cuts) (real : Array (Array Span)) : Prop where
+structure From (l : Array Outline) (matching : Matching) (t : Loft) (traced : Array Outline.Traced) (cuts : Array Outline.Cuts)
+    (real : Array (Array Span)) : Prop where
   orderly : Orderly l
   unit : unitOf l.toList = .ok t.scale
   heights : t.heights = l.map (·.height)
@@ -245,7 +251,8 @@ theorem from_through {l : List Outline} {matching : Matching} {t : Loft} (flat :
     rw [getElem!_pos planes i hi'] at this
     simp [this]
   dsimp only at h
-  have ti : ∀ t : Loft, t.planes = planes ++ (#[] ++ #[] : Array (Array Span)).map (fun _ => (none : Option Plane)) → t.isTilted = false :=
+  have ti : ∀ t : Loft, t.planes = planes ++ (#[] ++ #[] : Array (Array Span)).map (fun _ => (none : Option Plane)) →
+      t.isTilted = false :=
     fun t e => by rw [isTilted, e]; exact flat'
   rw [ite_eq_right (by rw [ti _ rfl]; simp)] at h
   obtain ⟨rfl, fit, sh⟩ := finished_ok h
@@ -265,12 +272,15 @@ theorem from_through {l : List Outline} {matching : Matching} {t : Loft} (flat :
     simp [hi, sS]
   · rw [c2] at hi
     have := c3 i hi
-    rwa [getElem!_pos _ i (by rw [ex]; exact hi), Array.getElem_extract, ← getElem!_pos traced _ (by rw [t1]; split_ifs at hi ⊢ <;> omega)] at this
+    rwa [getElem!_pos _ i (by rw [ex]; exact hi), Array.getElem_extract,
+      ← getElem!_pos traced _ (by rw [t1]; split_ifs at hi ⊢ <;> omega)] at this
 
-/-- The volume of a loft with a straight skin through outlines of straight sides, for all outlines in its enclosures whose pieces are straight. -/
+/-- The volume of a loft with a straight skin through outlines of straight sides, for all outlines in its enclosures whose
+pieces are straight. -/
 theorem within_of_through {l : List Outline} {matching : Matching} {t : Loft} (flat : ∀ s ∈ l, s.tilt = none)
     (h : through l (skin := .straight) (matching := matching) = .ok t)
-    (line : ∀ i < t.heights.size, ∀ j < t.around, ∃ p q, (t.spans[i]!)[j]! = .line p q) {c : ℕ → ℕ → Piece} (fits : t.Fits c) : t.Within (t.body c) :=
+    (line : ∀ i < t.heights.size, ∀ j < t.around, ∃ p q, (t.spans[i]!)[j]! = .line p q) {c : ℕ → ℕ → Piece} (fits : t.Fits c) :
+      t.Within (t.body c) :=
   (from_through flat h).1.within line fits
 
 end LeanKernel.Loft

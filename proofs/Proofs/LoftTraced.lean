@@ -5,8 +5,8 @@ import Proofs.Tight
 /-!
 # The enclosures of a loft hold its outlines
 
-In this file we prove that the pieces that the kernel makes of an outline of straight sides, with enclosures, hold closed curves that
-trace the outline, wherever it is cut.
+In this file we prove that the pieces that the kernel makes of an outline of straight sides, with enclosures, hold closed curves
+that trace the outline, wherever it is cut.
 
 ## Main definitions
 
@@ -57,13 +57,16 @@ theorem along_spec' : ∀ {legs : List Solid.Leg} {p : Solid.P2} {L : List Outli
     have hq : FitP q := fit _ (List.mem_cons_self ..)
     rw [Outline.pieces.along] at h
     obtain ⟨L', hL, h⟩ := bind_ok h
-    obtain ⟨l, rfl, l1, l2, l3⟩ := along_spec' hq (fun g m => fit g (List.mem_cons_of_mem _ m)) (fun g m => str g (List.mem_cons_of_mem _ m)) hL
+    obtain ⟨l, rfl, l1, l2, l3⟩ :=
+      along_spec' hq (fun g m => fit g (List.mem_cons_of_mem _ m)) (fun g m => str g (List.mem_cons_of_mem _ m)) hL
     have P : (⋃ P ∈ pieces p (.to q :: legs), P) = segment ℝ (pt2 p) (pt2 q) ∪ ⋃ P ∈ pieces q legs, P := by
       simp [pieces, legPoints, Solid.Leg.stop]
-    have last : (p :: (Solid.Leg.to q :: legs).map Solid.Leg.stop).getLast (by simp) = (q :: legs.map Solid.Leg.stop).getLast (by simp) := by
+    have last : (p :: (Solid.Leg.to q :: legs).map Solid.Leg.stop).getLast (by simp) = (q :: legs.map Solid.Leg.stop).getLast
+        (by simp) := by
       simp [Solid.Leg.stop]
     have mq := right_mem_segment ℝ (pt2 p) (pt2 q)
-    have key : ∀ {A C : Set (ℝ × ℝ)}, insert (pt2 q) A = insert (pt2 q) C → segment ℝ (pt2 p) (pt2 q) ∪ A = segment ℝ (pt2 p) (pt2 q) ∪ C := fun {A C} e => by
+    have key : ∀ {A C : Set (ℝ × ℝ)}, insert (pt2 q) A = insert (pt2 q) C →
+        segment ℝ (pt2 p) (pt2 q) ∪ A = segment ℝ (pt2 p) (pt2 q) ∪ C := fun {A C} e => by
       rw [← insert_eq_of_mem mq, insert_union, ← union_insert, e, union_insert, ← insert_union]
     rw [last, P]
     split_ifs at h with c <;> cases h
@@ -85,10 +88,12 @@ structure Holds (k : ℤ) (spans : Array Span) (C : ℕ → ℝ × ℝ) : Prop w
 noncomputable def sidesOf (n : ℕ) (C : ℕ → ℝ × ℝ) : Set (ℝ × ℝ) := ⋃ j ∈ Finset.range n, segment ℝ (C j) (C ((j + 1) % n))
 
 theorem Holds.back {k : ℤ} {s : Array Span} {C : ℕ → ℝ × ℝ} (h : Holds k s C) :
-    Holds k (s.reverse.map Span.back) (fun j => C ((s.size - j) % s.size)) ∧ sidesOf s.size (fun j => C ((s.size - j) % s.size)) = sidesOf s.size C := by
+    Holds k (s.reverse.map Span.back) (fun j => C ((s.size - j) % s.size)) ∧
+      sidesOf s.size (fun j => C ((s.size - j) % s.size)) = sidesOf s.size C := by
   have n0 := h.pos
   -- The side `j` is the side `n - 1 - j` of the other.
-  have e : ∀ j < s.size, (s.size - j) % s.size = (s.size - 1 - j + 1) % s.size ∧ (s.size - (j + 1) % s.size) % s.size = s.size - 1 - j := fun j hj => by
+  have e : ∀ j < s.size, (s.size - j) % s.size = (s.size - 1 - j + 1) % s.size ∧
+      (s.size - (j + 1) % s.size) % s.size = s.size - 1 - j := fun j hj => by
     refine ⟨by congr 1; omega, ?_⟩
     rcases Nat.lt_or_ge (j + 1) s.size with g | g
     · rw [Nat.mod_eq_of_lt g, Nat.mod_eq_of_lt (by omega)]; omega
@@ -121,7 +126,8 @@ theorem Holds.back {k : ℤ} {s : Array Span} {C : ℕ → ℝ × ℝ} (h : Hold
       exact m
 
 theorem small_spec {k : ℤ} {x : Iv} {r : ℝ} (h : x.Holds r) :
-    (Fix.ofIv B (let q : ℚ := if k ≥ 0 then mkRat 1 (2 ^ k.toNat) else (2 ^ (-k).toNat : ℕ); ⟨x.lo * q, x.hi * q⟩)).Holds B (r / 2 ^ k) := by
+    (Fix.ofIv B (let q : ℚ := if k ≥ 0 then mkRat 1 (2 ^ k.toNat) else (2 ^ (-k).toNat : ℕ); ⟨x.lo * q, x.hi * q⟩)).Holds B
+      (r / 2 ^ k) := by
   have e : ((if k ≥ 0 then mkRat 1 (2 ^ k.toNat) else ((2 ^ (-k).toNat : ℕ) : ℚ) : ℚ) : ℝ) = ((2 : ℝ) ^ k)⁻¹ := by
     split_ifs with c
     · obtain ⟨m, e⟩ := Int.eq_ofNat_of_zero_le c
@@ -149,16 +155,19 @@ theorem chain_corners : ∀ {l : List (Solid.P2 × Solid.P2)} {a b : ℝ × ℝ}
     | zero => simpa using h1
     | succ j => simpa using h1
 
-/-- An outline of straight sides in enclosures holds a closed polygon that traces it. An outline that is one point has one side, from it to
-itself. -/
-theorem traced_spec {k : ℤ} {s : Outline} {t : Outline.Traced} (str : s.Polygonal) (hs : FitP s.start) (fit : ∀ g ∈ s.legs, legFit g)
+/-- An outline of straight sides in enclosures holds a closed polygon that traces it. An outline that is one point has one side,
+from it to itself. -/
+theorem traced_spec {k : ℤ} {s : Outline} {t : Outline.Traced} (str : s.Polygonal) (hs : FitP s.start)
+    (fit : ∀ g ∈ s.legs, legFit g)
     (h : s.traced k = .ok t) :
     ∃ C, Holds k t.spans C ∧ sidesOf t.spans.size C = (⋃ P ∈ pieces s.start (s.legs ++ [.to s.start]), P) ∧
       (s.point?.isSome → t.spans.size = 1) := by
   unfold Outline.traced at h
   dsimp only at h
-  have two : ∀ {p : Solid.P2}, FitP p → ∀ {more : ℕ}, Piece.In.length k (pt2 p).1 (Fix.ofIv B (let q : ℚ := if k ≥ 0 then mkRat 1 (2 ^ k.toNat) else (2 ^ (-k).toNat : ℕ);
-      ⟨(Iv.ofSurd p.1 more).lo * q, (Iv.ofSurd p.1 more).hi * q⟩)) ∧ Piece.In.length k (pt2 p).2 (Fix.ofIv B (let q : ℚ := if k ≥ 0 then mkRat 1 (2 ^ k.toNat) else (2 ^ (-k).toNat : ℕ);
+  have two : ∀ {p : Solid.P2}, FitP p → ∀ {more : ℕ},
+      Piece.In.length k (pt2 p).1 (Fix.ofIv B (let q : ℚ := if k ≥ 0 then mkRat 1 (2 ^ k.toNat) else (2 ^ (-k).toNat : ℕ);
+      ⟨(Iv.ofSurd p.1 more).lo * q, (Iv.ofSurd p.1 more).hi * q⟩)) ∧
+        Piece.In.length k (pt2 p).2 (Fix.ofIv B (let q : ℚ := if k ≥ 0 then mkRat 1 (2 ^ k.toNat) else (2 ^ (-k).toNat : ℕ);
       ⟨(Iv.ofSurd p.2 more).lo * q, (Iv.ofSurd p.2 more).hi * q⟩)) := fun {p} hp more =>
     ⟨small_spec (Iv.ofSurd_spec more hp.1.real), small_spec (Iv.ofSurd_spec more hp.2.real)⟩
   split at h
@@ -195,7 +204,8 @@ theorem traced_spec {k : ℤ} {s : Outline} {t : Outline.Traced} (str : s.Polygo
         rcases List.mem_append.1 m with m | m
         · exact str g m
         · obtain rfl := List.mem_singleton.1 m; exact ⟨_, rfl⟩) hL'
-    have last : ((s.start :: (s.legs ++ [Solid.Leg.to s.start]).map Solid.Leg.stop).getLast (by simp)) = s.start := by simp [Solid.Leg.stop]
+    have last : ((s.start :: (s.legs ++ [Solid.Leg.to s.start]).map Solid.Leg.stop).getLast (by simp)) = s.start :=
+      by simp [Solid.Leg.stop]
     rw [last] at l2
     have ne : l ≠ [] := fun e => by simp [e] at em
     have n0 : 0 < l.length := List.length_pos_iff.2 ne
@@ -259,7 +269,8 @@ theorem traced_spec {k : ℤ} {s : Outline} {t : Outline.Traced} (str : s.Polygo
     have no : ∀ q : Prop, s.point?.isSome → q := fun q w => by
       obtain ⟨p, hp⟩ := Option.isSome_iff_exists.1 w
       exact (np p hp).elim
-    have done : ∀ t : Outline.Traced, t.spans = (if area.hi < 0 then (S.toArray.reverse.map Span.back, area.neg) else (S.toArray, area)).1 →
+    have done : ∀ t : Outline.Traced,
+        t.spans = (if area.hi < 0 then (S.toArray.reverse.map Span.back, area.neg) else (S.toArray, area)).1 →
         ∃ C, Holds k t.spans C ∧ sidesOf t.spans.size C = (⋃ P ∈ pieces s.start (s.legs ++ [.to s.start]), P) ∧
           (s.point?.isSome → t.spans.size = 1) := fun t e => by
       rw [e]
@@ -295,7 +306,8 @@ theorem sub_spec {k : ℤ} {s : Span} {a b : ℝ × ℝ} (h : (Piece.line a b).I
   | line p q =>
     obtain ⟨h1, h2, h3, h4⟩ := h
     have one : ∀ {p q : Fix} {x y : ℝ}, p.Holds B (x / 2 ^ k) → q.Holds B (y / 2 ^ k) → ∀ u : ℚ,
-        (if u = 0 then p else if u = 1 then q else p + Fix.mul B (q - p) (Fix.ofRat B u)).Holds B (((1 - (u : ℝ)) * x + u * y) / 2 ^ k) := by
+        (if u = 0 then p else if u = 1 then q else p + Fix.mul B (q - p) (Fix.ofRat B u)).Holds B
+          (((1 - (u : ℝ)) * x + u * y) / 2 ^ k) := by
       intro p q x y hp hq u
       split_ifs with c d
       · subst c; simpa using hp
@@ -336,7 +348,8 @@ theorem places_spec {k : ℤ} {t : Outline.Traced} {cuts : Outline.Cuts} {r : Ar
     have e := Except.ok.inj h
     have rs : r.size = l.size := by rw [← e]; simp
     -- The leg on which a place is, and the share of it.
-    have on : ∀ j < l.size, l[j]!.floor.toNat < n ∧ (0 : ℚ) ≤ l[j]! - (l[j]!.floor.toNat : ℕ) ∧ l[j]! - (l[j]!.floor.toNat : ℕ) < 1 := fun j hj => by
+    have on : ∀ j < l.size, l[j]!.floor.toNat < n ∧ (0 : ℚ) ≤ l[j]! - (l[j]!.floor.toNat : ℕ) ∧
+        l[j]! - (l[j]!.floor.toNat : ℕ) < 1 := fun j hj => by
       obtain ⟨⟨g0, g1⟩, -⟩ := c1 j hj
       have f0 : 0 ≤ l[j]!.floor := Rat.le_floor_iff.2 (by simpa using g0)
       have f1 : ((l[j]!.floor.toNat : ℕ) : ℚ) = (l[j]!.floor : ℚ) := by
@@ -349,8 +362,10 @@ theorem places_spec {k : ℤ} {t : Outline.Traced} {cuts : Outline.Cuts} {r : Ar
       exact_mod_cast this
     -- The end of the piece from a place.
     have stop : ∀ j < l.size, pointAt n C l[(j + 1) % l.size]! =
-        (1 - (((if l[(j + 1) % l.size]!.floor == l[j]!.floor && l[j]! < l[(j + 1) % l.size]! then l[(j + 1) % l.size]! - (l[j]!.floor.toNat : ℕ) else 1 : ℚ)) : ℝ)) • C l[j]!.floor.toNat +
-        (((if l[(j + 1) % l.size]!.floor == l[j]!.floor && l[j]! < l[(j + 1) % l.size]! then l[(j + 1) % l.size]! - (l[j]!.floor.toNat : ℕ) else 1 : ℚ)) : ℝ) • C ((l[j]!.floor.toNat + 1) % n) := fun j hj => by
+        (1 - (((if l[(j + 1) % l.size]!.floor == l[j]!.floor && l[j]! < l[(j + 1) % l.size]! then l[(j + 1) % l.size]! -
+          (l[j]!.floor.toNat : ℕ) else 1 : ℚ)) : ℝ)) • C l[j]!.floor.toNat +
+        (((if l[(j + 1) % l.size]!.floor == l[j]!.floor && l[j]! < l[(j + 1) % l.size]! then l[(j + 1) % l.size]! -
+          (l[j]!.floor.toNat : ℕ) else 1 : ℚ)) : ℝ) • C ((l[j]!.floor.toNat + 1) % n) := fun j hj => by
       split_ifs with d
       · simp only [Bool.and_eq_true, beq_iff_eq] at d
         rw [pointAt, d.1]
@@ -359,14 +374,16 @@ theorem places_spec {k : ℤ} {t : Outline.Traced} {cuts : Outline.Cuts} {r : Ar
         · rw [g, pointAt_nat]; simp
     have side : ∀ j < l.size, (Piece.line (pointAt n C l[j]!) (pointAt n C l[(j + 1) % l.size]!)).In k r[j]! := fun j hj => by
       have a := sub_spec (H.side _ (hn ▸ (on j hj).1)) (l[j]! - (l[j]!.floor.toNat : ℕ))
-        (if l[(j + 1) % l.size]!.floor == l[j]!.floor && l[j]! < l[(j + 1) % l.size]! then l[(j + 1) % l.size]! - (l[j]!.floor.toNat : ℕ) else 1)
+        (if l[(j + 1) % l.size]!.floor == l[j]!.floor && l[j]! < l[(j + 1) % l.size]! then l[(j + 1) % l.size]! -
+          (l[j]!.floor.toNat : ℕ) else 1)
       rw [hn, ← stop j hj] at a
       rw [← e, getElem!_pos (Array.map _ (Array.range l.size)) j (by simpa using hj), Array.getElem_map, Array.getElem_range]
       exact a
     refine ⟨fun j => pointAt n C l[j]!, ⟨by omega, fun j hj => by rw [rs]; exact side j (by omega)⟩, ?_⟩
     rw [rs]
     -- A share of a leg.
-    have line : ∀ (a b : ℝ × ℝ) {u v s : ℝ}, u ≤ s → s ≤ v → (1 - s) • a + s • b ∈ segment ℝ ((1 - u) • a + u • b) ((1 - v) • a + v • b) := by
+    have line : ∀ (a b : ℝ × ℝ) {u v s : ℝ}, u ≤ s → s ≤ v →
+        (1 - s) • a + s • b ∈ segment ℝ ((1 - u) • a + u • b) ((1 - v) • a + v • b) := by
       intro a b u v s h1 h2
       rcases (h1.trans h2).eq_or_lt with g | g
       · obtain rfl : u = s := le_antisymm h1 (by linarith)
@@ -407,7 +424,8 @@ theorem places_spec {k : ℤ} {t : Outline.Traced} {cuts : Outline.Cuts} {r : Ar
       split_ifs with d
       · simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at d
         by_contra g
-        refine absurd (most _ (Finset.mem_filter.2 ⟨Finset.mem_range.2 (Nat.mod_lt (j + 1) m0), by rw [d.1, fi], (not_le.1 g).le⟩)) (not_le.2 d.2)
+        refine absurd (most _ (Finset.mem_filter.2
+          ⟨Finset.mem_range.2 (Nat.mod_lt (j + 1) m0), by rw [d.1, fi], (not_le.1 g).le⟩)) (not_le.2 d.2)
       · simp; linarith
 
 /-! ### Both halves -/
@@ -437,9 +455,11 @@ namespace Spec
 
 open Loft
 
-theorem Straight.steps {ok : Loft.Outline → Prop} {l : List Loft.Outline} {matching : Loft.Matching} {t : Loft} (h : Straight ok l matching t)
+theorem Straight.steps {ok : Loft.Outline → Prop} {l : List Loft.Outline} {matching : Loft.Matching} {t : Loft}
+    (h : Straight ok l matching t)
     (poly : ∀ s, ok s → s.Polygonal) : Made t ∧ ∃ P : ℕ → ℕ → ℝ × ℝ, ∀ i < l.length, Holds t.scale t.spans[i]! (P i) ∧
-      sidesOf t.around (P i) = (⋃ Q ∈ pieces l[i]!.start (l[i]!.legs ++ [.to l[i]!.start]), Q) ∧ (l[i]!.point?.isSome → ∀ j < t.around, P i j = P i 0) := by
+      sidesOf t.around (P i) = (⋃ Q ∈ pieces l[i]!.start (l[i]!.legs ++ [.to l[i]!.start]), Q) ∧
+        (l[i]!.point?.isSome → ∀ j < t.around, P i j = P i 0) := by
   obtain ⟨m, traced, cuts, real, f⟩ := from_through h.flat h.made
   refine ⟨m, ?_⟩
   have hs : t.heights.size = l.length := by rw [f.heights]; simp
@@ -470,7 +490,8 @@ theorem Straight.steps {ok : Loft.Outline → Prop} {l : List Loft.Outline} {mat
   have mid : ∀ i < real.size, t.spans[a + i]! = real[i]! := fun i hi => by
     rw [← ha]; exact ends.2.1 i hi
   have all : ∀ i < l.length, ∃ P : ℕ → ℝ × ℝ, Holds t.scale t.spans[i]! P ∧
-      sidesOf t.around P = (⋃ Q ∈ pieces l[i]!.start (l[i]!.legs ++ [.to l[i]!.start]), Q) ∧ (l[i]!.point?.isSome → ∀ j < t.around, P j = P 0) := by
+      sidesOf t.around P = (⋃ Q ∈ pieces l[i]!.start (l[i]!.legs ++ [.to l[i]!.start]), Q) ∧
+        (l[i]!.point?.isSome → ∀ j < t.around, P j = P 0) := by
     intro i hi
     have mi : l[i]! ∈ l := by rw [getElem!_pos l i hi]; exact List.getElem_mem hi
     obtain ⟨f1, f2, f3⟩ := h.fit _ mi
@@ -479,8 +500,10 @@ theorem Straight.steps {ok : Loft.Outline → Prop} {l : List Loft.Outline} {mat
     obtain ⟨C, H, cov, pt⟩ := traced_spec (poly _ (h.kind _ mi)) ⟨f1, f2⟩ f3 tr
     have ar : (t.spans[i]!).size = t.around := m.even i (by rw [m.spans, hs]; exact hi)
     -- An end that is a point: all its pieces are that point.
-    have tip : l[i]!.point?.isSome → t.spans[i]! = (real[0]!.map fun _ => traced[i]!.spans[0]!) → ∃ P : ℕ → ℝ × ℝ, Holds t.scale t.spans[i]! P ∧
-        sidesOf t.around P = (⋃ Q ∈ pieces l[i]!.start (l[i]!.legs ++ [.to l[i]!.start]), Q) ∧ (l[i]!.point?.isSome → ∀ j < t.around, P j = P 0) := by
+    have tip : l[i]!.point?.isSome → t.spans[i]! = (real[0]!.map fun _ => traced[i]!.spans[0]!) →
+        ∃ P : ℕ → ℝ × ℝ, Holds t.scale t.spans[i]! P ∧
+          sidesOf t.around P = (⋃ Q ∈ pieces l[i]!.start (l[i]!.legs ++ [.to l[i]!.start]), Q) ∧
+            (l[i]!.point?.isSome → ∀ j < t.around, P j = P 0) := by
       intro p e
       have one := pt p
       have h0 := H.side 0 H.pos
@@ -553,7 +576,8 @@ theorem loftFits_polygonal : loftFits Loft.Outline.Polygonal := by
   have lo := f.low; have hh := f.high
   simp only [List.size_toArray] at lo hh
   have two := m.two
-  refine ⟨by rw [f.heights]; simp, fun i => sides t.around (P i), ⟨fun i hi j hj => ?_, fun i hi j hj => ?_, fun p => ?_, fun p => ?_⟩, fun i hi s e => ?_⟩
+  refine ⟨by rw [f.heights]; simp, fun i => sides t.around (P i), ⟨fun i hi j hj => ?_, fun i hi j hj => ?_, fun p => ?_,
+    fun p => ?_⟩, fun i hi s e => ?_⟩
   · rw [hs] at hi
     have := (hP i hi).1.side j (by rw [ar i hi]; exact hj)
     rwa [ar i hi] at this
@@ -569,7 +593,8 @@ theorem loftFits_polygonal : loftFits Loft.Outline.Polygonal := by
       exact Option.some.inj e
     rw [sides_points, (hP i hi).2.1, this]
 
-/-- The volume of a loft with a straight skin through outlines of straight sides is finite and lies between the kernel's two numbers. -/
+/-- The volume of a loft with a straight skin through outlines of straight sides is finite and lies between the kernel's two
+numbers. -/
 theorem loftVolume_polygonal : loftVolume Loft.Outline.Polygonal := by
   intro l matching t h c fits
   obtain ⟨m, P, hP⟩ := h.steps fun _ => id
@@ -585,8 +610,9 @@ theorem loftVolume_polygonal : loftVolume Loft.Outline.Polygonal := by
   | arc => exact fun h => h.elim
   | oval => exact fun h => h.elim
 
-/-- For outlines of straight sides as they are given there are closed curves that trace them, and the volume of the solid between these
-lies between the kernel's two numbers. Which points of two outlines belong together is the kernel's choice (`Spec.loftBetween`). -/
+/-- For outlines of straight sides as they are given there are closed curves that trace them, and the volume of the solid between
+these lies between the kernel's two numbers. Which points of two outlines belong together is the kernel's choice
+(`Spec.loftBetween`). -/
 theorem loftBetween_polygonal : loftBetween Loft.Outline.Polygonal := loftBetween_of loftVolume_polygonal loftFits_polygonal
 
 end Spec
@@ -604,8 +630,9 @@ theorem Within.shown {t : Loft} {S : Set R3} (h : t.Within S) :
   have h2 : _ ≤ (t.bounds.hi : ℝ) := h.2.2
   exact abs_le.2 ⟨by linarith, by linarith⟩
 
-/-- A loft with a straight skin through untilted outlines of straight sides: closed curves trace the outlines as they are given, and the
-volume of the solid between them is finite and no further from the number that is written than what is written after the ±. -/
+/-- A loft with a straight skin through untilted outlines of straight sides: closed curves trace the outlines as they are given,
+and the volume of the solid between them is finite and no further from the number that is written than what is written after
+the ±. -/
 theorem volume_shown {l : List Outline} {matching : Matching} {t : Loft} (h : Spec.Straight Outline.Polygonal l matching t) :
     ∃ c, t.Fits c ∧ Traces t.around c l ∧ MeasureTheory.volume (t.body c) ≠ ⊤ ∧
       |MeasureTheory.volume.real (t.body c) - (t.bounds.shown.1 * Tight.Answer.place t.bounds.shown.2.2 : ℚ)| ≤

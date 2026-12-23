@@ -56,7 +56,8 @@ theorem along_spec {p : Two} {u v r : ℝ} (hu : |u| ≤ 1) (hv : |v| ≤ 1) (h 
       ∑ j ∈ range terms, f (0, j) + ∑ k ∈ (Two.places terms terms).filter (fun k => k.1 ≠ 0), f k := fun f => by
     rw [← sum_filter_add_sum_filter_not (Two.places terms terms) (fun k => k.1 = 0)]
     congr 1
-  have a : val terms terms p u v - upVal p v = ∑ k ∈ (Two.places terms terms).filter (fun k => k.1 ≠ 0), (p.at_ terms k.1 k.2 : ℝ) * (u ^ k.1 * v ^ k.2) := by
+  have a : val terms terms p u v - upVal p v = ∑ k ∈ (Two.places terms terms).filter (fun k => k.1 ≠ 0),
+      (p.at_ terms k.1 k.2 : ℝ) * (u ^ k.1 * v ^ k.2) := by
     rw [Two.val, poly, split]
     simp [upVal]
   have b : (along p : ℝ) = p.off + ∑ k ∈ (Two.places terms terms).filter (fun k => k.1 ≠ 0), |(p.at_ terms k.1 k.2 : ℝ)| := by
@@ -68,7 +69,8 @@ theorem along_spec {p : Two} {u v r : ℝ} (hu : |u| ≤ 1) (hv : |v| ≤ 1) (h 
     simp only [cast_size]
     simp only [show order + 1 = terms from rfl] at s
     rw [s]; ring
-  have c : |val terms terms p u v - upVal p v| ≤ ∑ k ∈ (Two.places terms terms).filter (fun k => k.1 ≠ 0), |(p.at_ terms k.1 k.2 : ℝ)| := by
+  have c : |val terms terms p u v - upVal p v| ≤ ∑ k ∈ (Two.places terms terms).filter (fun k => k.1 ≠ 0),
+      |(p.at_ terms k.1 k.2 : ℝ)| := by
     rw [a]
     refine (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun k _ => ?_)
     rw [abs_mul]; exact mul_le_of_le_one_right (abs_nonneg _) (power_le hu hv _ _)
@@ -88,7 +90,8 @@ theorem at_mix {p q : Two} (hp : Full p) (hq : Full q) (u v : ℤ) {i j : ℕ} (
   rw [getElem!_pos _ _ (by simp [hp, hq, l]), getElem!_pos _ _ (by omega), getElem!_pos _ _ (by omega)]
   simp
 
-theorem near_mix {p q : Two} (hp : Full p) (hq : Full q) (a b : ℤ) {u v r s : ℝ} (h : Near terms terms p u v r) (k : Near terms terms q u v s) :
+theorem near_mix {p q : Two} (hp : Full p) (hq : Full q) (a b : ℤ) {u v r s : ℝ} (h : Near terms terms p u v r)
+    (k : Near terms terms q u v s) :
     Near terms terms (mix p q a b) u v (a * r + b * s) := by
   have e : val terms terms (mix p q a b) u v = a * val terms terms p u v + b * val terms terms q u v := by
     rw [Two.val, Two.val, Two.val, poly, poly, poly, mul_sum, mul_sum, ← sum_add_distrib]
@@ -111,7 +114,8 @@ structure Sheet.Is (s : Sheet) (f f' : ℝ → ℝ → ℝ × ℝ) : Prop where
   at_ : ∀ u v, |u| ≤ 1 → |v| ≤ 1 → Near terms terms s.x u v (U * (f v u).1) ∧ Near terms terms s.y u v (U * (f v u).2)
   rate : ∀ u v, |u| ≤ 1 → |v| ≤ 1 → Near terms terms s.dx u v (U * (f' v u).1) ∧ Near terms terms s.dy u v (U * (f' v u).2)
 
-theorem apart_spec {p q : Sheet} {f f' g g' : ℝ → ℝ → ℝ × ℝ} (hp : p.Is f f') (hq : q.Is g g') {a b : ℤ} (h : p.apart q a b = true)
+theorem apart_spec {p q : Sheet} {f f' g g' : ℝ → ℝ → ℝ × ℝ} (hp : p.Is f f') (hq : q.Is g g') {a b : ℤ}
+    (h : p.apart q a b = true)
     {u u' v : ℝ} (hu : |u| ≤ 1) (hu' : |u'| ≤ 1) (hv : |v| ≤ 1) : f v u ≠ g v u' := by
   intro e
   simp only [Sheet.apart, decide_eq_true_eq] at h
@@ -136,7 +140,8 @@ theorem apart_spec {p q : Sheet} {f f' g g' : ℝ → ℝ → ℝ × ℝ} (hp : 
     push_cast
     exact mul_le_of_le_one_right (abs_nonneg _) (by rw [abs_pow]; exact pow_le_one₀ (abs_nonneg _) hv)
   have na := abs_le.1 na; have nb := abs_le.1 nb; have d := abs_le.1 d
-  rcases abs_cases ((P.c[0]! - Q.c[0]! : ℤ) : ℝ) with ⟨k, _⟩ | ⟨k, _⟩ <;> rw [k] at h <;> linarith [na.1, na.2, nb.1, nb.2, d.1, d.2]
+  rcases abs_cases ((P.c[0]! - Q.c[0]! : ℤ) : ℝ) with ⟨k, _⟩ | ⟨k, _⟩ <;> rw [k] at h <;> linarith [na.1, na.2, nb.1, nb.2, d.1,
+    d.2]
 
 theorem clear_spec {p q : Sheet} {f f' g g' : ℝ → ℝ → ℝ × ℝ} (hp : p.Is f f') (hq : q.Is g g') (h : p.clear q = true)
     {u u' v : ℝ} (hu : |u| ≤ 1) (hu' : |u'| ≤ 1) (hv : |v| ≤ 1) : f v u ≠ g v u' := by
@@ -223,16 +228,20 @@ theorem fig_snd (w : Array Cubic) (f : ℕ → ℕ → ℝ → ℝ × ℝ) (u : 
 /-- The polynomials for the weights of a layer, as they are without what has been computed before. -/
 def weightsOf (t : Loft) (l : Layer) : Array Two := (t.sizes l.k).map fun c => upOf (Cubic.about c (middle l.n l.d) (reach l.d))
 
-theorem sheetOf_spec {t : Loft} {f f' : ℕ → ℕ → ℝ → ℝ × ℝ} (r : Rows t f f') {l : Layer} (sz : (t.sizes l.k).size = t.spans.size) {s : Stretch}
+theorem sheetOf_spec {t : Loft} {f f' : ℕ → ℕ → ℝ → ℝ × ℝ} (r : Rows t f f') {l : Layer}
+    (sz : (t.sizes l.k).size = t.spans.size) {s : Stretch}
     (hs : s.span < t.around) : (sheetOf (weightsOf t l) (seriesOf t.spans s)).Is
       (fun v u => fig (t.sizes l.k) f (middle l.n l.d + reach l.d * v) s.span (middle s.n s.d + reach s.d * u))
-      (fun v u => (reach s.d : ℝ) • fig (t.sizes l.k) f' (middle l.n l.d + reach l.d * v) s.span (middle s.n s.d + reach s.d * u)) := by
+      (fun v u => (reach s.d : ℝ) • fig (t.sizes l.k) f' (middle l.n l.d + reach l.d * v) s.span
+        (middle s.n s.d + reach s.d * u)) := by
   have key : ∀ {u v : ℝ}, |u| ≤ 1 → |v| ≤ 1 → ∀ (pick : Span.Lines → Two) (X : ℕ → ℝ),
-      (∀ i < t.spans.size, Near (order + 1) 1 (pick ((t.spans[i]!)[s.span]!.lines B order (middle s.n s.d) (reach s.d))) u 0 (U * X i)) →
+      (∀ i < t.spans.size, Near (order + 1) 1 (pick ((t.spans[i]!)[s.span]!.lines B order (middle s.n s.d) (reach s.d))) u 0
+        (U * X i)) →
       Near terms terms (grid (weightsOf t l) ((seriesOf t.spans s).map pick)) u v
         (U * ∑ i ∈ range (t.sizes l.k).size, ((t.sizes l.k)[i]!).at_ (middle l.n l.d + reach l.d * v) * X i) := by
     intro u v hu hv pick X h
-    refine near_grid (n := (t.sizes l.k).size) (by simp [weightsOf]) (by simp [seriesOf, sz]) hu hv (fun i hi => ?_) fun i hi => ?_
+    refine near_grid (n := (t.sizes l.k).size) (by simp [weightsOf]) (by simp [seriesOf, sz]) hu hv (fun i hi => ?_) fun i hi =>
+      ?_
     · have := near_upOf (Cubic.about ((t.sizes l.k)[i]!) (middle l.n l.d) (reach l.d)) (u := u) hv
       rw [Cubic.about_at] at this
       rw [weightsOf, getElem!_pos (Array.map _ _) i (by simpa using hi)]
@@ -243,8 +252,10 @@ theorem sheetOf_spec {t : Loft} {f f' : ℕ → ℕ → ℝ → ℝ × ℝ} (r :
       rw [getElem!_pos _ _ (by simpa [seriesOf] using hi')]
       rw [getElem!_pos t.spans _ hi'] at this
       simpa [seriesOf] using this
-  have near := fun {u v : ℝ} (hu : |u| ≤ 1) (i : ℕ) (hi : i < t.spans.size) => r.near i hi s.span hs order (middle s.n s.d) (reach s.d) (by simp [order]) u 0 hu
-  have pull : ∀ (g : ℕ → ℝ) (w : ℕ → ℝ) (n : ℕ), (reach s.d : ℝ) * ∑ i ∈ range n, w i * g i = ∑ i ∈ range n, w i * ((reach s.d : ℝ) * g i) := fun g w n => by
+  have near := fun {u v : ℝ} (hu : |u| ≤ 1) (i : ℕ) (hi : i < t.spans.size) =>
+      r.near i hi s.span hs order (middle s.n s.d) (reach s.d) (by simp [order]) u 0 hu
+  have pull : ∀ (g : ℕ → ℝ) (w : ℕ → ℝ) (n : ℕ), (reach s.d : ℝ) * ∑ i ∈ range n, w i * g i = ∑ i ∈ range n,
+      w i * ((reach s.d : ℝ) * g i) := fun g w n => by
     rw [mul_sum]; exact sum_congr rfl fun i _ => by ring
   refine ⟨size_grid _ _, size_grid _ _, size_grid _ _, size_grid _ _, fun u v hu hv => ⟨?_, ?_⟩, fun u v hu hv => ⟨?_, ?_⟩⟩
   · rw [fig_fst]; exact key hu hv (·.x) _ fun i hi => (near (v := v) hu i hi).1.1
@@ -262,13 +273,16 @@ def Clear (t : Loft) (f : ℕ → ℕ → ℝ → ℝ × ℝ) (p q : Stretch) (l
 theorem Clear.symm {t : Loft} {f : ℕ → ℕ → ℝ → ℝ × ℝ} {p q : Stretch} {l : Layer} (h : Clear t f p q l) : Clear t f q p l :=
   fun u hu x hx y hy e => (h u hu y hy x hx e.symm).symm
 
-theorem Clear.left {t : Loft} {f : ℕ → ℕ → ℝ → ℝ × ℝ} {p q : Stretch} {l : Layer} (h : Clear t f p.halves.1 q l) (k : Clear t f p.halves.2 q l) :
+theorem Clear.left {t : Loft} {f : ℕ → ℕ → ℝ → ℝ × ℝ} {p q : Stretch} {l : Layer} (h : Clear t f p.halves.1 q l)
+    (k : Clear t f p.halves.2 q l) :
     Clear t f p q l := fun u hu x hx y hy e => (part_halves hx).elim (fun m => h u hu x m y hy e) fun m => k u hu x m y hy e
 
-theorem Clear.right {t : Loft} {f : ℕ → ℕ → ℝ → ℝ × ℝ} {p q : Stretch} {l : Layer} (h : Clear t f p q.halves.1 l) (k : Clear t f p q.halves.2 l) :
+theorem Clear.right {t : Loft} {f : ℕ → ℕ → ℝ → ℝ × ℝ} {p q : Stretch} {l : Layer} (h : Clear t f p q.halves.1 l)
+    (k : Clear t f p q.halves.2 l) :
     Clear t f p q l := (Clear.left h.symm k.symm).symm
 
-theorem Clear.layers {t : Loft} {f : ℕ → ℕ → ℝ → ℝ × ℝ} {p q : Stretch} {l : Layer} (h : Clear t f p q l.halves.1) (k : Clear t f p q l.halves.2) :
+theorem Clear.layers {t : Loft} {f : ℕ → ℕ → ℝ → ℝ × ℝ} {p q : Stretch} {l : Layer} (h : Clear t f p q l.halves.1)
+    (k : Clear t f p q l.halves.2) :
     Clear t f p q l := fun u hu x hx y hy e => (part_halves hu).elim (fun m => h u m x hx y hy e) fun m => k u m x hx y hy e
 
 theorem meets_spec {n : ℕ} {p q : Stretch} (h : p.meets n q = true) :
@@ -293,7 +307,8 @@ include r sz
 
 local notation "S" => fun s : Stretch => sheetOf (weightsOf t l) (seriesOf t.spans s)
 
-theorem clear_of_apart {p q : Stretch} (hp : p.span < t.around) (hq : q.span < t.around) (h : (S p).clear (S q) = true) : Clear t f p q l := by
+theorem clear_of_apart {p q : Stretch} (hp : p.span < t.around) (hq : q.span < t.around) (h : (S p).clear (S q) = true) :
+    Clear t f p q l := by
   intro u hu x hx y hy e
   obtain ⟨u, au, rfl⟩ := mem_part.1 hu
   obtain ⟨x, ax, rfl⟩ := mem_part.1 hx
@@ -301,12 +316,16 @@ theorem clear_of_apart {p q : Stretch} (hp : p.span < t.around) (hq : q.span < t
   exact absurd e (clear_spec (sheetOf_spec r sz hp) (sheetOf_spec r sz hq) h ax ay au)
 
 /-- Along a stretch that runs forward in the direction `(a, b)` the points come further and further in this direction. -/
-theorem strictMono_of_forward {p : Stretch} (hp : p.span < t.around) {a b : ℤ} {L : List Sheet} (m : S p ∈ L) (h : forward L a b = true)
+theorem strictMono_of_forward {p : Stretch} (hp : p.span < t.around) {a b : ℤ} {L : List Sheet} (m : S p ∈ L)
+    (h : forward L a b = true)
     {u : ℝ} (hu : u ∈ part l.d l.n) : StrictMonoOn
       (fun x => a * (fig (t.sizes l.k) f u p.span x).1 + b * (fig (t.sizes l.k) f u p.span x).2) (part p.d p.n) := by
   obtain ⟨u, au, rfl⟩ := mem_part.1 hu
-  have D : ∀ x, HasDerivAt (fun x => a * (fig (t.sizes l.k) f (middle l.n l.d + reach l.d * u) p.span x).1 + b * (fig (t.sizes l.k) f (middle l.n l.d + reach l.d * u) p.span x).2)
-      (a * (fig (t.sizes l.k) f' (middle l.n l.d + reach l.d * u) p.span x).1 + b * (fig (t.sizes l.k) f' (middle l.n l.d + reach l.d * u) p.span x).2) x := fun x => by
+  have D : ∀ x, HasDerivAt
+      (fun x => a * (fig (t.sizes l.k) f (middle l.n l.d + reach l.d * u) p.span x).1 + b *
+        (fig (t.sizes l.k) f (middle l.n l.d + reach l.d * u) p.span x).2)
+      (a * (fig (t.sizes l.k) f' (middle l.n l.d + reach l.d * u) p.span x).1 + b *
+        (fig (t.sizes l.k) f' (middle l.n l.d + reach l.d * u) p.span x).2) x := fun x => by
     simp only [fig_fst, fig_snd]
     refine HasDerivAt.add (HasDerivAt.const_mul _ ?_) (HasDerivAt.const_mul _ ?_)
     · exact HasDerivAt.fun_sum fun i hi => (r.deriv i (sz ▸ Finset.mem_range.1 hi) _ hp x).1.const_mul _
@@ -325,7 +344,8 @@ theorem clear_of_forward {p : Stretch} (hp : p.span < t.around) {a b : ℤ} (h :
   have m := strictMono_of_forward r sz hp (List.mem_singleton_self _) h hu
   exact .inl ⟨rfl, m.injOn hx hy (by simp only [e])⟩
 
-theorem clear_of_joined {p q : Stretch} (hp : p.span < t.around) (hq : q.span < t.around) {a b : ℤ} {L : List Sheet} (mp : S p ∈ L) (mq : S q ∈ L)
+theorem clear_of_joined {p q : Stretch} (hp : p.span < t.around) (hq : q.span < t.around) {a b : ℤ} {L : List Sheet}
+    (mp : S p ∈ L) (mq : S q ∈ L)
     (h : forward L a b = true) (j : p.meets t.around q = true) : Clear t f p q l := by
   intro u hu x hx y hy e
   have kp := strictMono_of_forward r sz hp mp h hu
@@ -388,10 +408,12 @@ theorem mono {m : Search α} {Q R : α → Prop} (h : Sure t m Q) (k : ∀ a, Q 
 
 theorem get : Sure t (get : Search Known) (Known.Good t) := fun k hk => ⟨hk, fun a e => by cases e; exact hk⟩
 
-theorem modify {g : Known → Known} (h : ∀ k, Known.Good t k → Known.Good t (g k)) : Sure t (modify g : Search PUnit) fun _ => True :=
+theorem modify {g : Known → Known} (h : ∀ k, Known.Good t k → Known.Good t (g k)) :
+    Sure t (modify g : Search PUnit) fun _ => True :=
   fun k hk => ⟨h k hk, fun _ _ => trivial⟩
 
-theorem modifyGet {g : Known → α × Known} (h : ∀ k, Known.Good t k → Known.Good t (g k).2) : Sure t (modifyGet g : Search α) fun _ => True :=
+theorem modifyGet {g : Known → α × Known} (h : ∀ k, Known.Good t k → Known.Good t (g k).2) :
+    Sure t (modifyGet g : Search α) fun _ => True :=
   fun k hk => ⟨h k hk, fun _ _ => trivial⟩
 
 theorem forM {ι : Type} {g : ι → Search PUnit} {Q : ι → Prop} : ∀ {l : List ι}, (∀ i ∈ l, Sure t (g i) fun _ => Q i) →
@@ -432,7 +454,8 @@ theorem sure_series (t : Loft) (s : Stretch) : Sure t (stretchSeries t s) fun p 
       exact (Option.some.inj h).symm
     · exact hk.series s' x h
 
-theorem sure_sheet (t : Loft) (s : Stretch) (l : Layer) : Sure t (sheet t s l) fun x => x = sheetOf (weightsOf t l) (seriesOf t.spans s) := by
+theorem sure_sheet (t : Loft) (s : Stretch) (l : Layer) :
+    Sure t (sheet t s l) fun x => x = sheetOf (weightsOf t l) (seriesOf t.spans s) := by
   unfold sheet
   refine Sure.bind Sure.get fun k hk => ?_
   cases e : k.sheets[(s, l)]? with
@@ -447,9 +470,11 @@ theorem sure_sheet (t : Loft) (s : Stretch) (l : Layer) : Sure t (sheet t s l) f
       exact (Option.some.inj h).symm
     · exact hk.sheets s' l' x h
 
-theorem clear_of_settled {t : Loft} {f f' : ℕ → ℕ → ℝ → ℝ × ℝ} (r : Rows t f f') {l : Layer} (sz : (t.sizes l.k).size = t.spans.size)
+theorem clear_of_settled {t : Loft} {f f' : ℕ → ℕ → ℝ → ℝ × ℝ} (r : Rows t f f') {l : Layer}
+    (sz : (t.sizes l.k).size = t.spans.size)
     {p q : Stretch} (hp : p.span < t.around) (hq : q.span < t.around)
-    (h : settled t.around p q (sheetOf (weightsOf t l) (seriesOf t.spans p)) (sheetOf (weightsOf t l) (seriesOf t.spans q)) = true) :
+    (h : settled t.around p q (sheetOf (weightsOf t l) (seriesOf t.spans p)) (sheetOf (weightsOf t l) (seriesOf t.spans q)) =
+      true) :
     Clear t f p q l := by
   unfold settled at h
   split_ifs at h with c c'
@@ -471,7 +496,8 @@ theorem cut_spec {t : Loft} {f : ℕ → ℕ → ℝ → ℝ × ℝ} {p q : Stre
       else if (p == q) = true then
         if c₂ then none else some [(p.halves.1, p.halves.1, l), (p.halves.2, p.halves.2, l), (p.halves.1, p.halves.2, l)]
       else if c₃ then none
-      else if c₄ then some [(p.halves.1, q.halves.1, l), (p.halves.1, q.halves.2, l), (p.halves.2, q.halves.1, l), (p.halves.2, q.halves.2, l)]
+      else if c₄ then some [(p.halves.1, q.halves.1, l), (p.halves.1, q.halves.2, l), (p.halves.2, q.halves.1, l),
+        (p.halves.2, q.halves.2, l)]
       else if c₅ then some [(p.halves.1, q, l), (p.halves.2, q, l)]
       else some [(p, q.halves.1, l), (p, q.halves.2, l)]) = some L) :
     (∀ x ∈ L, x.1.span = p.span ∧ x.2.1.span = q.span ∧ x.2.2.k = l.k) ∧
@@ -495,7 +521,8 @@ theorem cut_spec {t : Loft} {f : ℕ → ℕ → ℝ → ℝ × ℝ} {p q : Stre
     exact Clear.right k.1 k.2
 
 /-- The parts are of the same pieces, and where all of them are clear the whole is. -/
-theorem parts_spec {t : Loft} {f : ℕ → ℕ → ℝ → ℝ × ℝ} {n : ℕ} {p q : Stretch} {l : Layer} {a b : Sheet} {L : List (Stretch × Stretch × Layer)}
+theorem parts_spec {t : Loft} {f : ℕ → ℕ → ℝ → ℝ × ℝ}
+    {n : ℕ} {p q : Stretch} {l : Layer} {a b : Sheet} {L : List (Stretch × Stretch × Layer)}
     (h : parts n p q l a b = some L) : (∀ x ∈ L, x.1.span = p.span ∧ x.2.1.span = q.span ∧ x.2.2.k = l.k) ∧
       ((∀ x ∈ L, Clear t f x.1 x.2.1 x.2.2) → Clear t f p q l) := by
   exact cut_spec h
@@ -517,7 +544,8 @@ theorem sure_simple {t : Loft} {f f' : ℕ → ℕ → ℝ → ℝ × ℝ} (r : 
       subst ha hb
       split_ifs with c
       · exact Sure.pure (clear_of_settled r sz hp hq c)
-      · cases e : parts t.around p q l (sheetOf (weightsOf t l) (seriesOf t.spans p)) (sheetOf (weightsOf t l) (seriesOf t.spans q)) with
+      · cases e : parts t.around p q l (sheetOf (weightsOf t l) (seriesOf t.spans p))
+          (sheetOf (weightsOf t l) (seriesOf t.spans q)) with
         | none => exact Sure.throw
         | some L =>
           obtain ⟨same, all⟩ := parts_spec (t := t) (f := f) e
@@ -530,16 +558,18 @@ theorem sure_simple {t : Loft} {f f' : ℕ → ℕ → ℝ → ℝ × ℝ} (r : 
     · rw [ite_eq_right c]
       exact go
 
-/-- Where the search ends without a doubt, two places on the outline with the same point in a cross-section are the same place of the
-closed curve. -/
+/-- Where the search ends without a doubt, two places on the outline with the same point in a cross-section are the same place of
+the closed curve. -/
 theorem shown_spec {t : Loft} {f f' : ℕ → ℕ → ℝ → ℝ × ℝ} (r : Rows t f f') (h : ((shown t).run.run {}).1 = .ok ())
-    (sz : ∀ k < t.weights.size, (t.sizes k).size = t.spans.size) {k : ℕ} (hk : k < t.weights.size) {u : ℝ} (hu : u ∈ Set.Icc (0 : ℝ) 1)
+    (sz : ∀ k < t.weights.size, (t.sizes k).size = t.spans.size) {k : ℕ} (hk : k < t.weights.size) {u : ℝ}
+      (hu : u ∈ Set.Icc (0 : ℝ) 1)
     {i j : ℕ} (hi : i < t.around) (hj : j < t.around) {x y : ℝ} (hx : x ∈ Set.Icc (0 : ℝ) 1) (hy : y ∈ Set.Icc (0 : ℝ) 1)
     (e : fig (t.sizes k) f u i x = fig (t.sizes k) f u j y) : Same t.around i x j y := by
   have s : Sure t (shown t) fun _ => ∀ k ∈ List.range t.weights.size, ∀ i ∈ List.range t.around, ∀ j ∈ List.range (t.around - i),
       Clear t f ⟨i, 0, 0⟩ ⟨i + j, 0, 0⟩ ⟨k, 0, 0⟩ := by
     refine Sure.forM fun k hk => ?_
-    refine Sure.bind (Q := fun _ => ∀ i ∈ List.range t.around, ∀ j ∈ List.range (t.around - i), Clear t f ⟨i, 0, 0⟩ ⟨i + j, 0, 0⟩ ⟨k, 0, 0⟩)
+    refine Sure.bind (Q := fun _ => ∀ i ∈ List.range t.around, ∀ j ∈ List.range (t.around - i),
+      Clear t f ⟨i, 0, 0⟩ ⟨i + j, 0, 0⟩ ⟨k, 0, 0⟩)
       (Sure.forM fun i hi => Sure.forM fun j hj => ?_) fun _ q => ?_
     · have hi : i < t.around := List.mem_range.1 hi; have hj : j < t.around - i := List.mem_range.1 hj
       exact sure_simple r _ (sz k (List.mem_range.1 hk)) hi (by change i + j < _; omega)
