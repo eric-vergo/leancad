@@ -888,10 +888,11 @@ that the volume lies between the two numbers (`Spec.loftBetween_polygonal` and, 
 is that of the solid between these, which join the outlines point by point. Which points belong together is the kernel's choice,
 by the matching that was asked for; the picture shows it. For outlines with arcs it is proved that no cross-section between two
 outlines meets itself, for all closed outlines that the kernel's enclosures hold (`Loft.section_simple_of_through` in
-`proofs/Proofs/LoftSection.lean`); that the enclosures hold the outlines as given, and the volume, are not proved: `Spec.loftFits`
-and `Spec.loftVolume` in `proofs/Proofs/Loft.lean` state them. For smooth skins and tilted outlines there is no statement: that
-the steps are right is tested there against numbers integrated outside the kernel. The triangles, the picture and the STEP file
-(`Loft.mesh`, `Loft.picture`, `Loft.step`) are in floating point.
+`proofs/Proofs/LoftSection.lean`), and that what it encloses has the area of half the integral round it, up to its sign
+(`Loft.volume_filled_of_through` in `proofs/Proofs/LoftCurve.lean`); that the enclosures hold the outlines as given, and the
+volume, are not proved: `Spec.loftFits` and `Spec.loftVolume` in `proofs/Proofs/Loft.lean` state them. For smooth skins and tilted
+outlines there is no statement: that the steps are right is tested there against numbers integrated outside the kernel. The
+triangles, the picture and the STEP file (`Loft.mesh`, `Loft.picture`, `Loft.step`) are in floating point.
 
 For a simple closed curve of smooth pieces, whatever they are, `proofs/Proofs/RoundArea.lean` proves that the integral round it is
 twice the area inside, up to its sign (`ClosedCurve.volume_inside`), that it winds once, always the same way, round each point inside and
