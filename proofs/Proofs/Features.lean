@@ -98,9 +98,9 @@ structure StraightEdge (s : Solid) (m : P3) (p q u₁ u₂ : Space) (convex : Bo
   ends : ∀ x ∈ ({p, q} : Set Space), ¬ ∀ᶠ y in 𝓝 x,
     (y ∈ s.regular ↔ if convex then y ∈ corner p q u₁ u₂ else y ∉ interior (corner p q u₁ u₂))
 
-/-- The concave edge from `p` to `q` ends square at `q`: near `q`, `s` is everything but the inside of the corner up to the
-plane through `q` square to the edge, and past that plane it does not change along the edge. So it is at the side of a
-step and at the floor of a pocket. A face aslant to the edge there would end the fill too. -/
+/-- The concave edge from `p` to `q` ends square at `q`: near `q`, `s` is everything but the inside of the corner up
+to the plane through `q` square to the edge, and past that plane it does not change along the edge. So it is at the
+side of a step and at the floor of a pocket. A face aslant to the edge there would end the fill too. -/
 def EndsSquare (s : Solid) (p q u₁ u₂ : Space) : Prop := ∀ᶠ x in 𝓝 q,
   (inner ℝ (x - q) (q - p) < 0 → (x ∈ s.regular ↔ x ∉ interior (corner p q u₁ u₂))) ∧
   ∀ᶠ y in 𝓝 q, 0 < inner ℝ (x - q) (q - p) → 0 < inner ℝ (y - q) (q - p) → (∃ c : ℝ, y - x = c • (q - p)) →
@@ -128,9 +128,9 @@ def roundTakes : Prop := ∀ (s t : Solid) (pick : P3 → Bool) (r : Surd) (m : 
   interior s.regular ∩ C ⊆ slabOf p q →
   s.filleted pick r = .ok t → t.exactness ≠ .approximate → t.regular = reg (s.regular \ C)
 
-/-- **A chamfer of a convex edge between flat faces that end it aslant**, as on a wedge or a pyramid. All faces of `s` are
-flat, what `s` has in the changed part of the corner is convex, and near the edge's ends `s` lies in the corner. Then the
-chamfer takes that part away up to the faces that end it. -/
+/-- **A chamfer of a convex edge between flat faces that end it aslant**, as on a wedge or a pyramid. All faces of `s`
+are flat, what `s` has in the changed part of the corner is convex, and near the edge's ends `s` lies in the corner.
+Then the chamfer takes that part away up to the faces that end it. -/
 def chamferTakesConvex : Prop := ∀ (s t : Solid) (pick : P3 → Bool) (first : Surf → Bool) (d e : Surd) (m : P3)
   (p q u₁ u₂ : Space), s.Fit → s.Proper → d.Fit → e.Fit → 0 < d.val → 0 < e.val → StraightEdge s m p q u₁ u₂ true →
   (∀ x, pick x = true ↔ x = m) →
@@ -195,8 +195,8 @@ structure RimEdge (s : Solid) (m : P3) (c a : Space) (ρ : ℝ) (out convex : Bo
   near : ∀ x, fromAxis c a x = ρ → heightOver c a x = 0 → ∀ᶠ y in 𝓝 x,
     (y ∈ s.regular ↔ if convex then y ∈ rimCorner c a ρ out else y ∉ interior (rimCorner c a ρ out))
 
-/-- **A chamfer of a rim** takes the changed part of the corner away all round, or fills it at a concave rim, and nothing
-else. -/
+/-- **A chamfer of a rim** takes the changed part of the corner away all round, or fills it at a concave rim, and
+nothing else. -/
 def chamferRim : Prop := ∀ (s t : Solid) (pick : P3 → Bool) (first : Surf → Bool) (d e : Surd) (m : P3) (c a : Space)
   (ρ : ℝ) (out convex : Bool), s.Fit → s.Proper → d.Fit → e.Fit → 0 < d.val → 0 < e.val → RimEdge s m c a ρ out convex →
   (∀ x, pick x = true ↔ x = m) →
@@ -205,8 +205,8 @@ def chamferRim : Prop := ∀ (s t : Solid) (pick : P3 → Bool) (first : Surf �
   let C := chamferRing c a ρ out d.val e.val
   t.regular = if convex then reg (s.regular \ C) else s.regular ∪ closure C
 
-/-- **A round of a rim** takes away, or fills at a concave rim, what the balls in the corner do not reach, all round, and
-nothing else. At a concave rim, the edge's faces have to be as wide as the round, as in `roundFills`. -/
+/-- **A round of a rim** takes away, or fills at a concave rim, what the balls in the corner do not reach, all round,
+and nothing else. At a concave rim, the edge's faces have to be as wide as the round, as in `roundFills`. -/
 def roundRim : Prop := ∀ (s t : Solid) (pick : P3 → Bool) (r : Surd) (m : P3) (c a : Space) (ρ : ℝ) (out convex : Bool),
   s.Fit → s.Proper → r.Fit → 0 < r.val → RimEdge s m c a ρ out convex → (∀ x, pick x = true ↔ x = m) →
   let C := cusp r.val (rimCorner c a ρ out)
@@ -216,8 +216,8 @@ def roundRim : Prop := ∀ (s t : Solid) (pick : P3 → Bool) (r : Surd) (m : P3
 
 /-! ### Offsets -/
 
-/-- The convex set `S` has a flat face in the plane `n · x = c`, with outward unit normal `n`: `S` is behind the plane, and
-near some point of the plane it has all the plane's points. -/
+/-- The convex set `S` has a flat face in the plane `n · x = c`, with outward unit normal `n`: `S` is behind the
+plane, and near some point of the plane it has all the plane's points. -/
 def IsFace (S : Set Space) (n : Space) (c : ℝ) : Prop :=
   ‖n‖ = 1 ∧ (∀ x ∈ S, inner ℝ n x ≤ c) ∧ ∃ x, inner ℝ n x = c ∧ ∀ᶠ y in 𝓝 x, inner ℝ n y = c → y ∈ S
 
@@ -232,17 +232,20 @@ def ConvexRecipe : Solid → Prop
   | .note _ s => ConvexRecipe s
   | _ => False
 
-/-- **A part of flat faces offset with sharp edges** is the points behind the planes of its faces moved outward by `t`, or
-inward where `t` is negative. A plane of the recipe that the part only touches, or that is far from it, does not count. -/
+/-- **A part of flat faces offset with sharp edges** is the points behind the planes of its faces moved outward by
+`t`, or inward where `t` is negative. A plane of the recipe that the part only touches, or that is far from it, does
+not count. -/
 def sharplyFlat : Prop := ∀ (sides : List (Surf × Bool)) (box : Option Box) (u : Solid) (t : Surd),
   let s := Solid.prim sides box
   s.Fit → s.Proper → s.Boxed → Flat s → Bornology.IsBounded s.points → (interior s.points).Nonempty → t.Fit →
   s.sharply t (fun _ => false) = .ok u →
   u.regular = reg {x | ∀ n c, IsFace s.regular n c → inner ℝ n x ≤ c + t.val}
 
-/-- **A convex solid shrunk** is its points at least `t` from its outside. -/
-def shrunkConvex : Prop := ∀ (s u : Solid) (t : Surd), ConvexRecipe s → s.Fit → s.Proper → s.Boxed →
-  Bornology.IsBounded s.points → t.Fit → 0 < t.val → s.shrunk t = .ok u → u.regular = reg (deep t.val s.regular)
+/-- **A convex solid shrunk** is its points at least `t` from its outside. No ball and no cylinder of the recipe is so
+thin that nothing of it is left. -/
+def shrunkConvex : Prop := ∀ (s u : Solid) (t : Surd), ConvexRecipe s → s.Fit → s.Proper → t.Fit → 0 < t.val →
+  (∀ c r2, .sphere c r2 ∈ s.surfsOf → t.val ^ 2 < r2.val) → (∀ c a r2, .cyl c a r2 ∈ s.surfsOf → t.val ^ 2 < r2.val) →
+  s.shrunk t = .ok u → u.regular = reg (deep t.val s.regular)
 
 /-- The box of the points each of whose coordinates lies between two numbers. -/
 def boxOf (lo hi : Fin 3 → ℝ) : Set Space := WithLp.ofLp ⁻¹' Icc lo hi
@@ -258,8 +261,8 @@ def shellConvex : Prop := ∀ (s u : Solid) (t : Surd), ConvexRecipe s → s.Fit
   Bornology.IsBounded s.points → t.Fit → 0 < t.val → s.shell t (fun _ => false) = .ok u →
   u.regular = reg (s.regular \ deep t.val s.regular)
 
-/-- The faces of a block that a shell leaves open: `low i` and `high i` say it of the lower and the upper face across the
-axis `i`. -/
+/-- The faces of a block that a shell leaves open: `low i` and `high i` say it of the lower and the upper face across
+the axis `i`. -/
 def blockOpening (lo hi : P3) (low high : Fin 3 → Bool) (f : Surf) : Bool :=
   let n := ![vec 1 0 0, vec 0 1 0, vec 0 0 1]
   (List.finRange 3).any fun i => (low i && Solid.facing (-(n i)) (-(n i).dot lo) f) ||
@@ -279,8 +282,8 @@ def hollowedBlock : Prop := ∀ (lo hi : P3) (low high : Fin 3 → Bool) (u : So
   0 < t.val → (Solid.block lo hi).hollowed t (blockOpening lo hi low high) = .ok u →
   u.regular = reg (boxOf lo.toSpace hi.toSpace \ hollowOf lo.toSpace hi.toSpace low high t.val)
 
-/-- **A wall around a block**, with any of its faces open: the points outside the block at most `t` from it, round at its
-edges, which go no further than the plane of each open face. -/
+/-- **A wall around a block**, with any of its faces open: the points outside the block at most `t` from it, round at
+its edges, which go no further than the plane of each open face. -/
 def wrappedBlock : Prop := ∀ (lo hi : P3) (low high : Fin 3 → Bool) (u : Solid) (t : Surd), lo.Fit → hi.Fit → t.Fit →
   0 < t.val → (Solid.block lo hi).wrapped t (blockOpening lo hi low high) = .ok u →
   u.regular = reg {x ∈ cthickening t.val (boxOf lo.toSpace hi.toSpace) \ boxOf lo.toSpace hi.toSpace |
