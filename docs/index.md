@@ -12,6 +12,10 @@ introduction, an example and an overview of the files.
   `kernel step DIR` to also write each case to `DIR` as STEP.
 * To run the tests, run `lake exe tests DIR [N]`. This runs `N` of the 1000 random pairs (CI uses 100) and writes the
   STEP files to `DIR`.
+* To run ordinary mechanical parts, `Examples/Parts`, and compare their volumes, marks and times with a table, run
+  `lake build LeanKernel:shared Examples`, then
+  `lake env lean --load-dynlib=.lake/build/lib/libleancad_LeanKernel.dylib --run Examples/PartsBench.lean [NAME …]`
+  (`.so` in place of `.dylib` on Linux).
 * To check the proofs, which need Mathlib and [LeanCert](https://github.com/alerad/leancert), run `lake build` in `proofs/`.
 
 ## Using leancad as a dependency
