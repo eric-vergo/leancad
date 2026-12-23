@@ -35,6 +35,9 @@ def said : List (String × Res Solid × Option String × Refusal.Kind × String)
     "a chamfer of 12 cannot be made: it does not fit a face beside its edge, at (0, 12, 5); take a smaller size"),
   ("a chamfer of two sizes, one too large", cube.bevelled corner (fun _ => false) (.two 1 12), some "bevelled", .invalid,
     "a chamfer of 1 and 12 cannot be made: it does not fit a face beside its edge, at (12, 0, 5); take a smaller size"),
+  ("a chamfer of a size below 0", cube.bevelled corner (fun _ => false) (.two (-1) 1), some "bevelled", .invalid,
+    "a chamfer of -1 and 1 (a size has to be above 0) cannot be made: it does not fit a face beside its edge, at \
+(0, -1, 5); take a smaller size"),
   ("a round too large", cube.filleted corner 12, some "filleted", .invalid,
     "a round of radius 12 cannot be made: it does not fit a face beside its edge, at (0, 12, 5); take a smaller size"),
   ("rounds that leave no room", cube.rounded (fun _ => some 6), some "rounded", .invalid,

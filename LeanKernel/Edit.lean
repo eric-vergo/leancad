@@ -59,9 +59,11 @@ inductive Bevel where
   | angled (d : Surd) (a : Angle)
 
 /-- `b.told what` says the bevel `b` in words, where `what` is what is made by it, such as "a chamfer". -/
-def Bevel.told (what : String) : Bevel → String
-  | .two d e => if d == e then s!"{what} of {d}" else s!"{what} of {d} and {e}"
-  | .angle d .. | .angled d _ => s!"{what} of {d} at an angle"
+def Bevel.told (what : String) (b : Bevel) : String :=
+  let above := fun (l : List Surd) => if l.all (0 < ·.sign) then "" else " (a size has to be above 0)"
+  match b with
+  | .two d e => (if d == e then s!"{what} of {d}" else s!"{what} of {d} and {e}") ++ above [d, e]
+  | .angle d .. | .angled d _ => s!"{what} of {d} at an angle" ++ above [d]
 
 /-- How exact the bevel `b` is: that of its angle where it has an `Angle`, and `exact` otherwise. -/
 def Bevel.mark : Bevel → Exactness
