@@ -40,6 +40,11 @@ def ell (a b : Surd) (z : Rat) : Outline := .polygon [(0, 0), (a, 0), (a, b), (b
 def straight (l : List Outline) (matching : Matching := .leastTwist) : Res Loft := through l (skin := .straight) (matching := matching)
 
 def adapter : Res Loft := straight [.square 40 0, .circle 15 60]
+
+/-- Two half circles of radius `r` about `(-l, 0)` and `(l, 0)` with the two sides between them. -/
+def slot (l r : Surd) (z : Rat) : Outline :=
+  .path (-l, -r) [.to (l, -r), .arc (l, 0) true (l, r), .to (-l, r), .arc (-l, 0) true (-l, -r)] z
+
 def neck : Res Loft := through [.square 40 0, .circle 15 40, .regular 6 25 80]
 def twisted : Res Loft := straight [.square 4 0, (Outline.square 4 5).turned 90] .inOrder
 
@@ -100,6 +105,9 @@ def checks : List (String × (Unit → Bool)) := [
     holds (straight [.square 4000000 0, .square 2000000 6]) (.ofRat (56 * 10 ^ 12))),
   -- Against numbers integrated outside the kernel.
   ("an adapter from square to round", fun _ => about adapter 67744758529),
+  ("from a rounded rectangle and from a slot to round", fun _ =>
+    about (straight [.rounded 60 40 8 0, .circle 15 50]) 72247172807 &&
+    about (straight [slot 20 10 0, .circle 15 50]) 44773908349),
   ("a neck through a square, a circle and a hexagon", fun _ => about neck 81680768520),
   ("the same with its ends square to the outlines", fun _ => about (through [.square 40 0, .circle 15 40, .regular 6 25 80] (below := .square) (above := .square)) 90865141611),
   ("a duct whose upper end is moved", fun _ =>

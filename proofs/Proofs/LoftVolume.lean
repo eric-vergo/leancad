@@ -12,7 +12,6 @@ two numbers.
 
 ## Main statements
 
-* `LeanKernel.Loft.made_of_through`: a loft with a straight skin through outlines that are not tilted is such a one.
 * `LeanKernel.Loft.Made.same`: no cross-section meets itself.
 * `LeanKernel.Loft.Made.within`: the volume, where all pieces are straight.
 
