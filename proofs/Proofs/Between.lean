@@ -220,6 +220,7 @@ theorem Corner.between_points {c : Corner} {g : Ground} {a b : P2} {l hull : Lis
               refine ⟨ft, le_rfl, ?_⟩
               obtain ⟨d, hd⟩ := findSomeM?_ok hk
               extract_lets q r' forward at hd
+              obtain ⟨_, -, hd⟩ := bind_ok hd
               split at hd
               · cases hd
                 simp only [List.mem_singleton, forall_eq, points_withMark']
