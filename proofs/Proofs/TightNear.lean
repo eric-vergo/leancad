@@ -294,6 +294,11 @@ noncomputable def part (n a : ℕ) (m r : ℤ) (u : V3 ℝ) (t : ℕ) (c : ℕ �
   else if a = 1 then weigh n c (u.x ^ ·) (mixed (real m + real r * u.y) u.y t) (u.z ^ ·)
   else weigh n c (u.x ^ ·) (u.y ^ ·) (mixed (real m + real r * u.z) u.z t)
 
+theorem scaledBy_eq (m x : ℤ) : scaledBy m x = scaled (m * x) := by
+  unfold scaledBy; split_ifs with h
+  · subst h; simp [scaled]
+  · rfl
+
 theorem near_shifted {a : ℕ} {m r : ℤ} (r0 : 0 ≤ r) (h : |m| + r ≤ one) {u : V3 ℝ} (hu : Linear.Within u) {p : Cube ℤ} {t : ℕ} (ht : t < p.n) :
     |part p.n a m r u t (coeff (shifted a m r t p)) - part p.n a m r u (t + 1) (coeff p)| ≤ 2 * ((p.n + 1) * (p.n + 1) * (p.n + 1) : ℕ) := by
   let e : ℕ → ℕ → ℕ → ℕ := fun i j k => if a = 0 then i else if a = 1 then j else k
@@ -306,7 +311,7 @@ theorem near_shifted {a : ℕ} {m r : ℤ} (r0 : 0 ≤ r) (h : |m| + r ≤ one) 
     have s : coeff (shifted a m r t p) i j k = ((if e i j k < t then p.at_ i j k else
         (if e i j k = t then p.at_ i j k else scaled (r * p.at_ i j k)) + scaled (m * (if e i j k = p.n then 0 else if a = 0 then p.at_ (i + 1) j k
           else if a = 1 then p.at_ i (j + 1) k else p.at_ i j (k + 1))) : ℤ) : ℝ) := by
-      simp only [coeff, shifted]; rw [Cube.build_at _ hi hj hk]
+      simp only [coeff, shifted, scaledBy_eq]; rw [Cube.build_at _ hi hj hk]
     have q : up i j k = ((if e i j k = p.n then 0 else if a = 0 then p.at_ (i + 1) j k else if a = 1 then p.at_ i (j + 1) k else p.at_ i j (k + 1) : ℤ) : ℝ) := by
       simp only [up, coeff]; split_ifs <;> simp
     rw [s]

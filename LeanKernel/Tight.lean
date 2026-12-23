@@ -1,6 +1,7 @@
 import LeanKernel.Bounds
 import LeanKernel.Held
 import LeanKernel.TightGraph
+import LeanKernel.TightOpen
 import LeanKernel.TightRound
 import LeanKernel.TightSeek
 
@@ -447,16 +448,16 @@ def another (t : Search) : Search :=
 def step (t : Search) : Search := match t.stage with
   | .holding .yes =>
     let (tree, surfs) := treeOf t.s #[]
-    let all := fun (sheets : Array (Option Sheet)) => Queue.put {} ⟨1, 0, tree, sheets, 0, 8 * one, 4, 0⟩
+    let all := fun (sheets : Array Sheet) => let (tree, sheets) := opened tree sheets; Queue.put {} ⟨1, 0, tree, sheets, 0, 8 * one, 4, 0⟩
     let b := t.b.widened
     match axleOf surfs.toList b with
     | some x =>
       let g := x.room.volume / 2 / (8 * one)
-      { t with cells := 0, stage := .measuring (all (surfs.map fun s => some (x.sheet s))) (x.unit.lo * g, x.unit.hi * g) }
+      { t with cells := 0, stage := .measuring (all (surfs.map x.sheet)) (x.unit.lo * g, x.unit.hi * g) }
     | none =>
       let p := across b
       let g := b.volume / (8 * one)
-      { t with cells := 0, stage := .measuring (all (surfs.map fun s => some (Surf.sheet s p))) (g, g) }
+      { t with cells := 0, stage := .measuring (all (surfs.map (Surf.sheet · p))) (g, g) }
   | .holding (.no _) => t.another
   | .holding p =>
     if t.cells < 4 * t.ask.work && p.held ≤ t.ask.numbers then { t with stage := .holding p.step, cells := t.cells + 1 } else t.another
