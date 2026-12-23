@@ -1,5 +1,6 @@
 import LeanKernel.Measure
 import LeanKernel.Extent
+import LeanKernel.Upon
 
 /-!
 # Checking a STEP file against its solid
@@ -32,6 +33,7 @@ What contradicts this for certain is refused, as a file of another solid. What i
 * `Reread.Track`, `Reread.Skin`: a curve and a surface as they are written.
 * `Reread.Ledger`: what each edge and face of a file stands for.
 * `Reread.check`: the check of a file's entities.
+* `Reread.fits`: the check that a file fits together, for a body whose surfaces have no equations.
 * `Reread.wrapped`: the check of the lines before and after them.
 
 ## Tags
@@ -159,6 +161,8 @@ private partial def refsIn : Arg → List Nat
 structure Text where
   first : Nat
   all : Array Entity
+  /-- Whether its numbers are written to 17 places, and not to 13 decimals (`Net.dec`). -/
+  exact : Bool := true
 
 /-- `Text.read first s` reads the lines of `s`, one entity on each, numbered from `first`, or gives the number of the first one that
 is not read. An entity refers only to those before it, as the writer has it, so that no reference is left open or goes round. -/
@@ -168,7 +172,7 @@ def Text.read (first : Nat) (s : String) : Except Nat Text := do
   let all ← lines.zipIdx.mapM fun (l, i) => match entity (first + i) l with
     | some e => if e.all fun (_, a) => a.all fun x => (refsIn x).all fun k => 0 < k && k < first + i then .ok e else .error (first + i)
     | none => .error (first + i)
-  return ⟨first, all.toArray⟩
+  return { first, all := all.toArray }
 
 def Text.get (t : Text) (n : Nat) : Option Entity := if n < t.first then none else t.all[n - t.first]?
 /-- The arguments of the entity `n`, if it has the one type `name`, after its label. -/
@@ -195,17 +199,29 @@ def Text.point (t : Text) (n : Nat) : Option (V3 Rat) := do
 two that are perpendicular. -/
 private def rounded : Rat := mkRat 1 (10 ^ 16)
 
+/-- How far from 1 the squared length of a direction may be that is written to 13 decimals. Each is off by up to half of the last one, so
+that the length is by `√3 / 2` of it, and the square by twice that. -/
+private def coarse : Rat := mkRat 2 (10 ^ 13)
+
 def Text.direction (t : Text) (n : Nat) : Option (V3 Rat) := do
   let [.list l] ← t.of "DIRECTION" n | none
   let [x, y, z] ← reals l | none
-  guard ((x * x + y * y + z * z - 1).abs ≤ rounded)
+  guard ((x * x + y * y + z * z - 1).abs ≤ if t.exact then rounded else coarse)
   return ⟨x, y, z⟩
 
 /-- An axis placement: its origin and its three axes. -/
 def Text.frame (t : Text) (n : Nat) : Option (V3 Iv × V3 Iv × V3 Iv × V3 Iv) := do
   let [.ref o, .ref z, .ref x] ← t.of "AXIS2_PLACEMENT_3D" n | none
   let (o, z, x) := (V3.iv (← t.point o), V3.iv (← t.direction z), V3.iv (← t.direction x))
-  guard ((z.dot x).hi ≤ rounded && -rounded ≤ (z.dot x).lo)
+  let square := fun (d : Rat) => decide ((z.dot x).hi ≤ d) && decide (-d ≤ (z.dot x).lo)
+  if t.exact then
+    guard (square rounded)
+    return (o, x, z.cross x, z)
+  -- Who reads them makes them of length one and square to each other, as long as they are not nearly parallel.
+  guard (square (1 / 2))
+  let one := fun (v : V3 Iv) => v.smul (Iv.over v.long)
+  let z := one z
+  let x := one (x - z.smul (z.dot x))
   return (o, x, z.cross x, z)
 
 /-- `turned q` encloses the cosine and the sine of an angle `q` between 0 and 7, more than a full turn. We halve it six times, sum
@@ -425,6 +441,16 @@ def Text.skin (t : Text) (n : Nat) : Option Skin := do
 
 /-! ### Against the solid -/
 
+/-- What the edges and faces of a file stand for, where they are written for a body whose surfaces have no equations (`Net`). -/
+structure Sewn where
+  /-- The faces of the file, each with the numbers of the body's faces that it stands for. -/
+  faces : List (Nat × List Nat) := []
+  /-- The edges of the file, each with the pieces that it stands for, one after the other: the number of each, whether it runs the
+  other way, and a point near its middle. -/
+  edges : List (Nat × List (Nat × Bool × V3 Rat)) := []
+  /-- The faces of the body along each piece, and whether it runs forward round them. -/
+  uses : List (Nat × Nat × Bool) := []
+
 /-- What the edges and faces of a file stand for. -/
 structure Ledger where
   /-- The edges, each with the surfaces of the faces it bounds, whether each face points out of that surface, and whether the edge
@@ -434,12 +460,16 @@ structure Ledger where
   faces : List (Nat × Option (Surf × Bool)) := []
   /-- The faces of each solid. -/
   solids : List (List Nat) := []
+  /-- What they stand for in a body whose surfaces have no equations. -/
+  sewn : Option Sewn := none
 
 /-- What a check that contradicts nothing leaves: the accuracy it was made to, as the power of ten that it is the reciprocal of, and
 what it did not show. -/
 structure Verdict where
   places : Int
   left : List String
+  /-- Whether `Reread.fits` has shown all that it is for. The surfaces are in `left` then, as it does not compare them. -/
+  fitted : Bool := false
   /-- The work that was done to compare the curves and surfaces, in the units of `Patch.work`. -/
   work : Nat := 0
 
@@ -629,6 +659,9 @@ private def face (t : Text) (n : Nat) : Option Read := do
   let [.list bounds, .ref s, sense] ← t.of "ADVANCED_FACE" n | none
   let loops ← (← refsOf bounds).mapM fun b => do
     let [.ref l, .word "T"] ← (t.of "FACE_OUTER_BOUND" b).or (t.of "FACE_BOUND" b) | none
+    if let some [.ref v] := t.of "VERTEX_LOOP" l then
+      let [.ref _] ← t.of "VERTEX_POINT" v | none
+      return []
     let [.list l] ← t.of "EDGE_LOOP" l | none
     (← refsOf l).mapM fun e => do
       let [.derived, .derived, .ref e, fwd] ← t.of "ORIENTED_EDGE" e | none
@@ -693,8 +726,8 @@ private def onePiece (l : List Read) : Bool :=
   (go l.length [0] (({} : Std.HashSet Nat).insert 0)).size = l.length
 
 /-- The bodies of a file, each as its shells, the outer one first, where their faces are as those of the solids, and together
-closed. -/
-private def shape (t : Text) (book : Ledger) : C (List (List (List Read))) := do
+closed. A face may have a point for a loop, as one that is a surface all round has, where `whole` says so. -/
+private def shape (t : Text) (book : Ledger) (whole : Bool := false) : C (List (List (List Read))) := do
   let some solids := (t.named "ADVANCED_BREP_SHAPE_REPRESENTATION").head?.bind t.get | differs "it has no solids"
   let [("ADVANCED_BREP_SHAPE_REPRESENTATION", [.text _, .list (_ :: solids), .ref _])] := solids | differs "it has no solids"
   let some bodies := (do (← refsOf solids).mapM fun s => match t.of "MANIFOLD_SOLID_BREP" s, t.of "BREP_WITH_VOIDS" s with
@@ -721,7 +754,7 @@ private def shape (t : Text) (book : Ledger) : C (List (List (List Read))) := do
       for l in f.loops do
         let some path := l.mapM fun (e, fwd) => do let (a, b, _) ← edge t e; return if fwd then (a, b) else (b, a)
           | differs "an edge that is not read"
-        if path.isEmpty || !(path.zip (path.drop 1 ++ path.take 1)).all fun (x, y) => x.2 == y.1 then differs "a loop that does not close"
+        if (path.isEmpty && !whole) || !(path.zip (path.drop 1 ++ path.take 1)).all fun (x, y) => x.2 == y.1 then differs "a loop that does not close"
         for u in l do uses := uses.insert u (uses.getD u 0 + 1)
     if uses.toList.any fun ((e, fwd), n) => n != 1 || uses.getD (e, !fwd) 0 != 1 then differs "a shell that does not close"
     if !onePiece shell then differs "a shell in several pieces"
@@ -888,6 +921,34 @@ def wrapped (text data name about : String) (places : Int) : Bool :=
       "GLOBAL_UNIT_ASSIGNED_CONTEXT((#5,#6,#7)) REPRESENTATION_CONTEXT('','3D'));"]
   text == String.join (before.map (· ++ "\n")) ++ data ++ "ENDSEC;\nEND-ISO-10303-21;\n"
 
+/-- The edges' curves, between their vertices: the number of each, its ends, whether they are one vertex, and its pieces. -/
+private def tracks (t : Text) : C (List (Nat × V3 Rat × V3 Rat × Bool × List Patch)) := do
+  let mut all := []
+  for n in t.named "EDGE_CURVE" do
+    let some (a, b, c) := edge t n | differs "an edge that is not read"
+    let some (p, q) := (do return (← vertex t a, ← vertex t b)) | differs "a vertex that is not read"
+    let some g := t.curve c | differs "a curve that is not read"
+    match g.between p q with
+    | some (_, false) => differs "a line that runs the other way"
+    | some (l, true) => all := (n, p, q, a == b, l) :: all
+    | none => leave "the part of a curve that an edge has"
+  return all
+
+/-- How far the edges reach from the origin, and the accuracy of their file: its number of places, and the distance. -/
+private def extent (tracks : List (Nat × V3 Rat × V3 Rat × Bool × List Patch)) : Rat × Int × Rat :=
+  let size := tracks.foldl (fun m (_, _, _, _, l) => l.foldl (fun m p => max m p.box.long.hi) m) 0
+  let digits := accuracy size
+  (size, digits, if digits ≥ 0 then mkRat 1 (10 ^ digits.toNat) else (10 ^ (-digits).toNat : Nat))
+
+/-- Whether the curve of the pieces `l` reaches from `p` to `q`, to within `d`. -/
+private def reaches (l : List Patch) (p q : V3 Rat) (d : Rat) : C Unit :=
+  let (x, y) := ends l
+  shown (both (within (x - V3.iv p).long d) (within (y - V3.iv q).long d)) "a curve that misses its vertices" "whether a curve reaches its vertices"
+
+/-- The faces along each edge, and whether it runs forward round them. -/
+private def beside (faces : List Read) : Std.HashMap Nat (List (Nat × Bool)) :=
+  faces.foldl (init := {}) fun m f => f.loops.flatten.foldl (fun m (e, fwd) => m.insert e ((f.number, fwd) :: m.getD e [])) m
+
 /-- `check first text book` compares the entities `text`, the first of which has the number `first`, with the solid that `book` says
 they stand for. -/
 def check (first : Nat) (text : String) (book : Ledger) : Res Verdict := do
@@ -901,30 +962,15 @@ def check (first : Nat) (text : String) (book : Ledger) : Res Verdict := do
     let faces := bodies.flatten.flatten
     let surfs : Std.HashMap Nat (Option (Surf × Bool)) := .ofList book.faces
     let solidEdges : Std.HashMap Nat (Edge × List (Surf × Bool × Bool)) := .ofList book.edges
-    -- The faces along each edge.
-    let mut along : Std.HashMap Nat (List (Nat × Bool)) := {}
-    for f in faces do
-      for (e, fwd) in f.loops.flatten do along := along.insert e ((f.number, fwd) :: along.getD e [])
-    -- The edges' curves, between their vertices.
-    let mut tracks : List (Nat × V3 Rat × V3 Rat × Bool × List Patch) := []
-    for n in t.named "EDGE_CURVE" do
-      let some (a, b, c) := edge t n | differs "an edge that is not read"
-      let some (p, q) := (do return (← vertex t a, ← vertex t b)) | differs "a vertex that is not read"
-      let some g := t.curve c | differs "a curve that is not read"
-      match g.between p q with
-      | some (_, false) => differs "a line that runs the other way"
-      | some (l, true) => tracks := (n, p, q, a == b, l) :: tracks
-      | none => leave "the part of a curve that an edge has"
-    let size := tracks.foldl (fun m (_, _, _, _, l) => l.foldl (fun m p => max m p.box.long.hi) m) 0
-    let digits := accuracy size
-    let d : Rat := if digits ≥ 0 then mkRat 1 (10 ^ digits.toNat) else (10 ^ (-digits).toNat : Nat)
-    for (n, p, q, closed, l) in tracks do
+    let along := beside faces
+    let curves ← tracks t
+    let (size, digits, d) := extent curves
+    for (n, p, q, closed, l) in curves do
       let uses := along.getD n []
       let sides := uses.map fun (f, fwd) => ((surfs.getD f none), fwd)
       let known := sides.filterMap (·.1)
       let on := (known.map (·.1)).eraseDups
-      let (x, y) := ends l
-      shown (both (within (x - V3.iv p).long d) (within (y - V3.iv q).long d)) "a curve that misses its vertices" "whether a curve reaches its vertices"
+      reaches l p q d
       if !ahead d l then leave "whether a curve turns back"
       if !once d l then leave "whether an edge runs along its curve once"
       if known.length < sides.length then leave "an edge of a rounded plate"
@@ -950,7 +996,7 @@ def check (first : Nat) (text : String) (book : Ledger) : Res Verdict := do
       if closed then
         let way := e.curve.way ((e.ends.map (·.1)).getD (.turn 1 0))
         shown ((outset d l).bind fun v => (v.dot (V3.of way)).signOf.map (· > 0)) "an edge that runs the other way" "which way an edge runs"
-    let drawn : Std.HashMap Nat (List Patch) := .ofList (tracks.map fun (n, _, _, _, l) => (n, l))
+    let drawn : Std.HashMap Nat (List Patch) := .ofList (curves.map fun (n, _, _, _, l) => (n, l))
     let path := fun ((e, fwd) : Nat × Bool) => (do
       let l ← drawn[e]?
       return if fwd then l else l.reverse.map Patch.back : Option (List Patch))
@@ -981,6 +1027,77 @@ def check (first : Nat) (text : String) (book : Ledger) : Res Verdict := do
   let sure := book.faces.all fun (_, s) => s.any fun (s, _) => Patch.measured s
   let work := if sure then patience else patience / 4
   let (places, s) ← run.run { work }
-  return ⟨places, s.left, work - s.work⟩
+  return { places, left := s.left, work := work - s.work }
+
+/-- The patches of a surface as written, as far as `size` from the origin of space. -/
+private def Skin.patches (g : Skin) (size : Rat) : List Patch :=
+  let one := fun (v : V3 Iv) => v.smul (Iv.over v.long)
+  let long := fun (g : Track) => match g with
+    | .line o .. | .round o .. | .bowl o .. | .branch o .. => g.patches (size + o.long.hi)
+    | .pieces l => l
+  match g with
+  | .net l => l.flatten
+  | .drawn g v => let l := long g; l.map (Patch.drawn (one v) (l.foldl (fun m p => max m p.box.long.hi) 0 + size))
+  | .turned g o z => (long g).flatMap (Patch.turned o (one z))
+
+/-- The work that `fits` may do, more than `patience` as it is shared among the processor's cores. -/
+def patient : Nat := 8 * patience
+
+/-- `fits first text sewn` reads the entities `text`, the first of which has the number `first`, and shows how the file fits together. Its
+faces and edges are those that `sewn` says, with the same faces along each edge and in the same directions. Each edge's curve goes from vertex
+to vertex, past the middles of the pieces it stands for, and is within the accuracy of the surfaces of both its faces, as they are
+written, from end to end. It does not show that those surfaces are the body's. -/
+def fits (first : Nat) (text : String) (sewn : Sewn) : Res Verdict := do
+  let t ← match Text.read first text with
+    | .ok t => pure { t with exact := false }
+    | .error n => refuse .contradicted s!"the file written is not read back: its entity #{n}"
+  let run : C Int := do
+    meant t
+    if !onePart t then differs "its solids are not one part"
+    let faces := (← shape t { faces := sewn.faces.map fun (n, _) => (n, none) } (whole := true)).flatten.flatten
+    let along := beside faces
+    -- The face of the file for each of the body's.
+    let homes := sewn.faces.flatMap fun (n, l) => l.map (·, n)
+    let home : Std.HashMap Nat Nat := .ofList homes
+    if home.size != homes.length then differs "a face that is written twice"
+    let uses : Std.HashMap Nat (List (Option Nat × Bool)) :=
+      sewn.uses.foldl (fun m (k, f, fwd) => m.insert k ((home[f]?, fwd) :: m.getD k [])) {}
+    let edges : Std.HashMap Nat (List (Nat × Bool × V3 Rat)) := .ofList sewn.edges
+    let alike := fun (a b : List (Option Nat × Bool)) => a.length = b.length && a.all fun x => a.count x = b.count x
+    for (e, l) in sewn.edges do
+      let mine := (along.getD e []).map fun (f, fwd) => (some f, fwd)
+      unless l.all fun (k, back, _) => alike mine ((uses.getD k []).map fun (f, fwd) => (f, fwd != back)) do differs "an edge between other faces"
+    let kept : Std.HashSet Nat := .ofList (sewn.edges.flatMap fun (_, l) => l.map (·.1))
+    -- What is not written is within a face.
+    unless uses.toList.all fun (k, l) => kept.contains k || l.all (fun (x : Option Nat × Bool) => x.1.isSome && some x.1 = l.head?.map (·.1)) do
+      differs "an edge of the body that is not written"
+    let curves ← tracks t
+    let (size, digits, d) := extent curves
+    let mut skins : Std.HashMap Nat (List Upon.Piece) := {}
+    for f in faces do
+      let some g := t.skin f.skin | leave "how a surface is written"
+      skins := skins.insert f.number ((g.patches (size + d)).map Upon.Piece.of)
+    -- Each curve is compared with each of its surfaces on its own, with the same part of the work. Where that is too little, it may take
+    -- what the others have left.
+    let pairs := (curves.map fun (n, _) => (along.getD n []).length).sum
+    let share := (← get).work / max 1 pairs
+    let told := curves.map fun (n, p, q, _, l) => (n, p, q, l, (along.getD n []).filterMap fun ((f, _) : Nat × Bool) => skins[f]?.map fun on =>
+      (on, Task.spawn fun _ => Upon.lies on d l share))
+    for (n, p, q, l, on) in told do
+      reaches l p q d
+      let some mine := edges[n]? | differs "an edge that the body does not have"
+      for (_, _, m) in mine do
+        shown (Patch.comes (V3.iv m) d (steps l) l) "an edge that runs elsewhere" "whether an edge runs through its middle"
+      for (on, x) in on do
+        let (ok, left) := x.get
+        let _ ← spend (share - left)
+        let ok ← if ok.isSome || left > 0 then pure ok else do
+          let (ok, left) := Upon.lies on d l (← get).work
+          modify ({ · with work := left })
+          pure ok
+        shown ok "an edge that is not on both its surfaces" "whether an edge is on both its surfaces"
+    return digits
+  let (places, s) ← run.run { work := patient }
+  return { places, left := s.left ++ ["surfaces fitted by splines"], fitted := s.left.isEmpty, work := patient - s.work }
 
 end LeanKernel.Reread

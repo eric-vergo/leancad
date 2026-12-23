@@ -75,6 +75,7 @@ The kernel is in `LeanKernel/`, the proofs are a separate package in `proofs/`, 
 | `Measure.lean` | Volume and area from the edges, by the theorems of **Green**, **Gauss** and **Bonnet** |
 | `Skin.lean` | Offsets: growing, shrinking, shelling and thickening solids |
 | `Edit.lean` | Chamfers, fillets, drafts, and deleting and moving faces |
+| `Upon.lean` | Whether a curve is near a surface that is given by control points, from end to end. Tested, not proved |
 | `Ops.lean`, `Step.lean` | Blocks, balls, extrusion, revolution and rigid motions; STEP export |
 | `Draw.lean` | Rendering a solid by ray casting, in floating point |
 | `Carried.lean` | The volume swept by a revolved tool moving along lines and arcs perpendicular to its axis |

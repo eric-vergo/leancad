@@ -1713,15 +1713,20 @@ def entities (name : String) (body : W (List Nat)) : Res (String × Reread.Ledge
 
 /-- `checked name body` is what `body` writes, as a complete STEP file, and what its check against the solids gave
 (`Reread.check`). The text is read back for it, and refused if it is not one of these solids. What the check does not show is
-in the file's description, after "not checked". A body that says of none of its faces what they stand for is not checked.
+in the file's description, after "not checked". Of a body whose surfaces have no equations it is only looked at whether its edges fit
+(`Reread.fits`), and the description says no more than that.
 `alter` changes the entities before they are read, and `alterHead` the lines before them, which is for tests of the check. -/
 def checked (name : String) (body : W (List Nat)) (alter alterHead : String → String := id) : Res (String × Reread.Verdict) := do
   let name := quoted name
   let (data, book) ← entities name body
   let data := alter data
-  let v ← if book.faces.isEmpty then pure { places := Reread.accuracy 0, left := ["surfaces fitted by splines"] } else Reread.check first data book
+  let v ← match book.sewn with
+    | some sewn => Reread.fits first data sewn
+    | none => Reread.check first data book
   let within := "1.E" ++ toString (-v.places)
-  let about := if v.left.isEmpty then s!"checked against its solid within {within}" else "not checked: " ++ String.intercalate ", " v.left
+  let about := if v.left.isEmpty then s!"checked against its solid within {within}"
+    else if v.fitted then s!"written, its edges fit within {within}; the surfaces are not compared"
+    else "not checked: " ++ String.intercalate ", " v.left
   let text := alterHead (head name about within) ++ data ++ "ENDSEC;\nEND-ISO-10303-21;\n"
   unless Reread.wrapped text data name about v.places do
     refuse .contradicted "the file written is not read back: a line before its first entity"

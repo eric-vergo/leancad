@@ -1008,7 +1008,7 @@ enclosures) before tracing was also tried: it removes 28 of 129 calls, but slows
 
 Only traced curves still use floating point on the measured path (`sideNear`, `outward`, `ownSheet`, `usesNear`); the
 other floats there write STEP (`Coedge.trail`, `crossedSweep`). The tested path, by imports, is checked in CI by
-`.github/floats.py`, which fails if the floats on it grow. It has 34 modules, of which only `Trace`, `Step`, `Fit`,
+`.github/floats.py`, which fails if the floats on it grow. It has 35 modules, of which only `Trace`, `Step`, `Fit`, `Upon`,
 `Brep`, `Curve`, `Tol` and `Measure` mention floats. `Net` and the sweeps, lofts, moulds and rolls of freeform surfaces
 are not on it: every case's recipe consists of surfaces only (`Solid.prim`), and the bench imports none of them.
 
@@ -1235,7 +1235,7 @@ The kernel refuses:
   (to and fro within about six times the accuracy along an edge is not seen), that a surface which ends somewhere
   covers its face once (`LeanKernel.Extent`), and that a seam is where the surface is cut open. The lines before the
   entities, with the units and the accuracy, are compared as text (`Reread.wrapped`). The file's description says to
-  what accuracy it was checked, or "not checked" with what was not decided: so it is for surfaces fitted by splines,
+  what accuracy it was checked, or "not checked" with what was not decided: so it is for
   rounded plates, the round and the slope along an ellipse, and edges that run to where a surface comes to a point on
   its axis. It compares which holes belong to one face and which hollows to one body too, and leaves that open for
   several loops on a torus that reaches its axis or on a surface turned from a conic that does (`Unrolled.of`). The
@@ -1253,6 +1253,16 @@ The kernel refuses:
   (`Patch.crosses_spec`), is proved too. The rest is tested, not proved: the reading of the text, the ends of the
   edges, that an edge runs once (`Extent.once`), that its pieces lead one way where surfaces meet at a slight angle
   (`Extent.oneWay`), the extent of the surfaces, and what belongs to one face or body.
+* The STEP file of a freeform body (`Net.Shape.step`, `Loft.step`, `Loft.Built.step`) that, read back, does not fit together,
+  as `contradicted`: a face or an edge that is not the body's, a shell that does not close, or an edge's curve that is
+  shown to be off its vertices, off a surface beside it, or away from where the body's edge runs (`Reread.fits`). The
+  description of the others says "written, its edges fit within 1.E-7; the surfaces are not compared". That means: each
+  curve is within the stated accuracy of the surfaces of both its faces as they are written, from end to end and not at
+  sample points (`Upon.lies`). It does not mean that these surfaces are the body's: a spline with another shape
+  between its edges has the same description. The stated accuracy is 10⁻⁷, or a thousand-millionth of the size of a body that
+  reaches further than 100 from the origin, rounded up to a power of ten. What is not decided is "not checked", as where
+  the check comes to the limit of its work (`Reread.patient`): so it is for a bent reducer drilled across. All of this is
+  tested, not proved.
 * No bounds on the volume (`volumeBetween`) of a recipe with a part that is refused, or whose surface is not proper or
   has a number that is not well formed (`Solid.no`), and no picture (`picture`) of it, with the same reason; and no
   picture of a recipe without end.
