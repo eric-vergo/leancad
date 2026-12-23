@@ -1,5 +1,5 @@
-import Proofs.Bounds
 import Proofs.Placed
+import Proofs.SurfKinds
 
 /-!
 # The laws of a surface
@@ -11,10 +11,11 @@ reals alone: the points inside the surface or on it are a Borel set of `Euclidea
 Every surface of the kernel has these laws (`Surf.laws`), from `side_spec` and
 `Solid.cutOff_measurable`.
 
-No proof takes a `Surf.Laws` yet. The structure states what a surface given outside the inductive
-type `Surf` would have to provide for these two laws, and no more: the bounds on volume in
-`Proofs/Bounds.lean` also use the polynomial of a surface (`Surf.poly`, `plain_spec`), which the
-structure does not include. A value whose numbers are never fit (`Fit` is `False`) meets the law
+The bounds on volume (`Proofs/Bounds.lean`) and the proof that a placed solid is the image of the
+solid (`Proofs/Placing.lean`) take what they need of a surface from here, and never ask of what kind
+it is. A new kind of surface is proved in `Proofs/Side.lean`, `Proofs/SurfKinds.lean` and
+`Proofs/Placed.lean`, and those files stay as they are. `Proofs/LawsCases.lean` has a surface that is
+not of the type `Surf`, given by its laws alone. A value whose numbers are never fit (`Fit` is `False`) meets the law
 of agreement vacuously, so for such a value the structure says only that its inside is a Borel set.
 
 Laws that are not needed for every proof are structures over a `Surf.Laws`: a proof that uses one
@@ -34,8 +35,15 @@ not a law here.
   accepts, and its linear form with a remainder.
 * `LeanKernel.Surf.Laws.Placement`: the surface placed by a square frame, and that it puts each
   placed point on the side the point was on.
-* `LeanKernel.Surf.interval`, `LeanKernel.Surf.placement`: every surface of the kernel has an
-  interval test and placements that keep its sides (`sideIv_spec`, `placed_spec`).
+* `LeanKernel.Surf.Laws.cut`: the points of space inside a surface, or outside it.
+* `LeanKernel.Surf.interval`, `LeanKernel.Surf.slopes`, `LeanKernel.Surf.placement`: every surface of
+  the kernel has an interval test (`sideIv_spec`), a polynomial with its linear form (`plain_spec`,
+  `Linear.near_alike`) and placements that keep its sides (`placed_spec`).
+
+## Main statements
+
+* `LeanKernel.Surf.Laws.measurableSet_cut`: the points inside a surface, or outside it, are a Borel
+  set.
 
 ## Tags
 
@@ -73,6 +81,18 @@ noncomputable def Surf.laws (s : Surf) : Surf.Laws where
   measurableSet_inside := (Solid.cutOff_measurable s false).preimage (WithLp.measurable_ofLp 2 _)
 
 namespace Surf.Laws
+
+/-- The points of space inside a surface or on it, or the points outside it if `flip`. -/
+def cut (L : Surf.Laws) (flip : Bool) : Set R3 :=
+  {p | if flip then ¬ L.sideAt (V3.at_ p) ≤ 0 else L.sideAt (V3.at_ p) ≤ 0}
+
+/-- The points inside a surface, or outside it, are a Borel set. -/
+theorem measurableSet_cut (L : Surf.Laws) (flip : Bool) : MeasurableSet (L.cut flip) := by
+  have m : MeasurableSet (L.cut false) :=
+    L.measurableSet_inside.preimage (WithLp.measurable_toLp 2 _)
+  cases flip with
+  | false => exact m
+  | true => exact m.compl
 
 /-- A test of a whole box of intervals: where it returns `some w`, every point of the box is
 strictly inside the surface if `w` and strictly outside it otherwise. -/
@@ -121,6 +141,15 @@ end Surf.Laws
 def Surf.interval (s : Surf) : s.laws.Interval where
   sideIv := s.sideIv
   sideIv_spec hs _ _ k _ h := sideIv_spec hs k h
+
+/-- Every surface of the kernel has a polynomial, `Surf.poly`, that decides its side where
+`Surf.plain` holds. -/
+noncomputable def Surf.slopes (s : Surf) : s.laws.Slopes where
+  plain := s.plain
+  polyAt p := s.poly p
+  linear b := s.poly b
+  plain_spec hs _ _ k h := plain_spec hs k h
+  linear_spec hs _ w _ _ k := (Linear.near_alike w).poly hs k
 
 /-- Every surface of the kernel can be placed by a square frame, `Surf.placed`. -/
 noncomputable def Surf.placement (s : Surf) : s.laws.Placement where
