@@ -356,9 +356,9 @@ length and mutually perpendicular. Their length scales the solid. -/
 def placed (s : Solid) (o i j k : P3) : Res Solid := do
   let l2 := i.dot i
   if j.dot j != l2 || k.dot k != l2 || !(i.dot j).isZero || !(j.dot k).isZero || !(k.dot i).isZero then
-    refuse .invalid "placed by a frame that is not square" [.point i, .point j, .point k]
+    refuseIn "placed" .invalid s!"placed by a frame that is not square: its axes {i}, {j} and {k} have to be at right angles and of one length" [.point i, .point j, .point k]
   if l2.isZero then
-    refuse .invalid "placed by a frame of no length, which is no placement" [.point i, .point j, .point k]
+    refuseIn "placed" .invalid "placed by a frame of no length, which is no placement: a solid is not scaled by 0" [.point i, .point j, .point k]
   let l ← rootOf "a frame's length" l2
   let box := fun (b : Box) =>
     let v := b.ivs
@@ -383,8 +383,28 @@ def _root_.LeanKernel.Refusal.asIn (r : Refusal) (s : Solid) : Refusal :=
     | .surf t => .surf ((s.surfsOf.find? fun u => (t.same u).isSome).getD t)
     | o => o }
 
-def moved (s : Solid) (o : P3) : Res Solid := s.placed o (vec 1 0 0) (vec 0 1 0) (vec 0 0 1)
-def scaled (s : Solid) (k : Surd) : Res Solid := s.placed (vec 0 0 0) (vec k 0 0) (vec 0 k 0) (vec 0 0 k)
+/-- What the sentence of a refusal writes for the operand, where it is a surface or a point. -/
+def _root_.LeanKernel.Refusal.Operand.told? : Refusal.Operand → Option String
+  | .surf s => some s.told
+  | .point p => some (toString p)
+  | _ => none
+
+/-- `r.atSize k s` is the refusal `r` about the recipe `s` scaled by `1 / k`, made about `s` itself: its surfaces and
+points are those of `s` (`Refusal.scaledBy`, `Refusal.asIn`), and its sentence names each as it is in `s`. -/
+def _root_.LeanKernel.Refusal.atSize (r : Refusal) (k : Surd) (s : Solid) : Refusal :=
+  let back := (r.scaledBy k).asIn s
+  let names := ((r.operands.filterMap (·.told?)).zip (back.operands.filterMap (·.told?))).eraseDups
+  -- The longest first, since a surface is written with the points it goes through. A name that is put in is not read
+  -- again: each is first replaced by a sign of its own.
+  let names := (names.mergeSort fun a b => b.1.length ≤ a.1.length).zipIdx
+  let sign := fun (i : Nat) => s!"\x00{i}\x00"
+  back.reworded fun why =>
+    names.foldl (fun w ((_, new), i) => w.replace (sign i) new) (names.foldl (fun w ((old, _), i) => w.replace old (sign i)) why)
+
+def moved (s : Solid) (o : P3) : Res Solid :=
+  (s.placed o (vec 1 0 0) (vec 0 1 0) (vec 0 0 1)).calledAs "moved" "placed"
+def scaled (s : Solid) (k : Surd) : Res Solid :=
+  (s.placed (vec 0 0 0) (vec k 0 0) (vec 0 k 0) (vec 0 0 k)).calledAs "scaled" "placed"
 
 /-- `s.extent` is a box that contains `s`, where its parts give one. For a union, there is one only where both parts
 have one. -/
@@ -408,7 +428,7 @@ are not well formed (`Surf.fits`) or that is not proper (`Surf.proper`). -/
 def no : Solid → Option Refusal
   | .prim sides _ => (sides.find? fun (s, _) => !s.fits || !s.proper).map fun (s, _) =>
     if s.fits then
-        { kind := .invalid, why := s!"{s.told} whose numbers are not those of a surface of its kind",
+        { kind := .invalid, why := s!"{s.told} whose numbers are not those of a surface of its kind: a size, a radius or a distance of 0 or less gives one",
           operands := [.surf s] }
     else
         { kind := .invalid,

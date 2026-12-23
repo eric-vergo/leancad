@@ -174,7 +174,7 @@ def checks : List (String × Bool) :=
      let s := (plate.tagged "##0").naming "#" (·.filleted plateEdge 1)
      on s (bore) == some [["##0", "bore"]] && besides s plate == some [("cylinder", ["#", "##0"])]),
    ("an operation that refuses refuses alike with a name", match plate.naming "round" (·.filleted plateEdge 0) with
-     | .error e => e.why == "a round of no radius"
+     | .error e => e.operation == some "filleted" && e.why == "a round of radius 0 cannot be made: its radius is not above 0"
      | .ok _ => false)] ++
   ops.flatMap fun (name, f) => [
     (s!"{name}: every face keeps its name, and each new face has the edit's",

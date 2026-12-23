@@ -1,5 +1,6 @@
 import Proofs.Anchors
 import Proofs.BoundedPoints
+import Proofs.Refusals
 
 /-!
 # Recipes with an end
@@ -44,9 +45,7 @@ theorem Solid.bounded_of_report {s : Solid} {r : Report} (h : s.report = .ok r) 
   cases e : s.bounded with
   | true => rfl
   | false =>
-    have : s.report = .error
-        { kind := .unclosed, why := "the solid is not shown to have an end",
-          operands := s.endlessSurfs.map .surf } := by
+    have : s.report = .error (Brep.endless s) := by
       simp [Solid.report, Brep.make, Brep.checked, hn, e, bind, Except.bind, refuse, MonadExceptOf.throw]
     rw [this] at h
     cases h
@@ -73,7 +72,7 @@ theorem Spec.boxedExtentBounded_holds : Spec.boxedExtentBounded := fun sides s h
     cases hn : (Solid.prim sides none).no with
     | some => simp [Solid.boxed, hn, bind, Except.bind, throwThe, MonadExceptOf.throw] at h
     | none =>
-      simp only [Solid.boxed, hn, e, Bool.not_false, ↓reduceIte] at h
+      simp only [Solid.boxed, hn, e, Bool.not_false, ↓reduceIte, Res.during_eq_ok] at h
       cases h
       cases hb
 

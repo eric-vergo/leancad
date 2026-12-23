@@ -69,13 +69,13 @@ def slid : Solid → P3 → Res Solid
     if d == vec 0 0 0 then return s
     if let some sides := flatSides s then
       -- Its corners give its hull only where it has an end.
-      unless s.bounded do refuse .unclosed "a solid slid that goes on without end" (s.surfsOf.map .surf)
+      unless s.bounded do refuseIn "slid" .unclosed "a solid slid that goes on without end; cut it off, for instance by `∩` with a block" (s.surfsOf.map .surf)
       return (slidHull (cornersOf sides) d).markedAs s (slidSide s.oriented d)
     match s with
     | .prim [(.egg c u v w, false)] _ => slidEgg c u v w d
     | .prim [(.sphere c r2, false)] _ =>
       let r ← rootOf "a ball's radius" r2
       slidEgg c (vec r 0 0) (vec 0 r 0) (vec 0 0 r) d
-    | _ => refuse .unsupported "a solid slid that is not of convex parts of flat sides, ellipsoids and balls"
+    | _ => refuseIn "slid" .unsupported "a solid slid that is not of convex parts of flat sides, ellipsoids and balls"
 
 end LeanKernel.Solid

@@ -2,6 +2,7 @@ import Proofs.Specs
 import Proofs.Local
 import Proofs.Mitre
 import Proofs.Primitives
+import Proofs.Refusals
 
 /-!
 # The mitred chamfer of every edge of a convex solid
@@ -116,6 +117,7 @@ theorem body_bevelOf {p q i j : P3} {d : Surd} (hp : p.Fit) (hq : q.Fit) (hi : i
 theorem chamferAll_ok {s t : Solid} {d : Surd} (h : Solid.chamferAll s d false = .ok t) :
     ∃ es, PlaneEdges.edges s = .ok es ∧ t = (es.map (bevelOf d)).foldl (· ∩ ·) s := by
   unfold Solid.chamferAll at h
+  replace h := Res.during_eq_ok.1 h
   simp only [bind, Except.bind] at h
   split at h
   · cases h

@@ -2,6 +2,7 @@ import Proofs.Facets
 import Proofs.Kinds
 import Proofs.Parts
 import Proofs.Placing
+import Proofs.Refusals
 import Proofs.Same
 import Proofs.Spun
 
@@ -200,21 +201,21 @@ namespace Solid
 theorem moved_boxed {s s' : Solid} {o : P3} (hs : s.Fit) (ho : o.Fit) (h : s.moved o = .ok s') (hb : s.Boxed) :
     s'.Boxed :=
   have z : (0 : Surd).Fit := Surd.fit_ofRat 0
-  placed_boxed hs ho ⟨fit_one, z, z⟩ ⟨z, fit_one, z⟩ ⟨z, z, fit_one⟩ h hb
+  placed_boxed hs ho ⟨fit_one, z, z⟩ ⟨z, fit_one, z⟩ ⟨z, z, fit_one⟩ (Res.calledAs_eq_ok.1 h) hb
 
 theorem scaled_boxed {s s' : Solid} {k : Surd} (hs : s.Fit) (hk : k.Fit) (h : s.scaled k = .ok s') (hb : s.Boxed) :
     s'.Boxed :=
   have z : (0 : Surd).Fit := Surd.fit_ofRat 0
-  placed_boxed hs ⟨z, z, z⟩ ⟨hk, z, z⟩ ⟨z, hk, z⟩ ⟨z, z, hk⟩ h hb
+  placed_boxed hs ⟨z, z, z⟩ ⟨hk, z, z⟩ ⟨z, hk, z⟩ ⟨z, z, hk⟩ (Res.calledAs_eq_ok.1 h) hb
 
 theorem upright_boxed {s s' : Solid} (hs : s.Fit) (h : s.upright = .ok s') (hb : s.Boxed) : s'.Boxed :=
   have z : (0 : Surd).Fit := Surd.fit_ofRat 0
-  placed_boxed hs ⟨z, z, z⟩ ⟨fit_one, z, z⟩ ⟨z, z, fit_one⟩ ⟨z, (Surd.neg_fit fit_one).1, z⟩ h hb
+  placed_boxed hs ⟨z, z, z⟩ ⟨fit_one, z, z⟩ ⟨z, z, fit_one⟩ ⟨z, (Surd.neg_fit fit_one).1, z⟩ (Res.calledAs_eq_ok.1 h) hb
 
 theorem turned_boxed {s s' : Solid} {cos sin : Surd} (hs : s.Fit) (hc : cos.Fit) (hn : sin.Fit)
     (h : s.turned cos sin = .ok s') (hb : s.Boxed) : s'.Boxed :=
   have z : (0 : Surd).Fit := Surd.fit_ofRat 0
-  placed_boxed hs ⟨z, z, z⟩ ⟨hc, hn, z⟩ ⟨(Surd.neg_fit hn).1, hc, z⟩ ⟨z, z, fit_one⟩ h hb
+  placed_boxed hs ⟨z, z, z⟩ ⟨hc, hn, z⟩ ⟨(Surd.neg_fit hn).1, hc, z⟩ ⟨z, z, fit_one⟩ (Res.calledAs_eq_ok.1 h) hb
 
 /-! ### Cones between two discs -/
 

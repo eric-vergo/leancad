@@ -1,5 +1,6 @@
 import LeanKernel
 import Proofs.Note
+import Proofs.Refusals
 
 /-!
 # Marks that operations pass on
@@ -334,7 +335,7 @@ theorem Spec.angleMarks_holds : Spec.angleMarks := fun s t a a' => by
 /-! ### Operations that read a boundary -/
 
 theorem Spec.bevelledEachMark_holds : Spec.bevelledEachMark := fun s t b bevels first h1 h => by
-  simp only [Solid.bevelledEach, h1, ok_bind] at h
+  simp only [Solid.bevelledEach, h1, ok_bind, Res.asked_eq_ok] at h
   peel h
   refine Exactness.le_trans (ok_withMark h) (foldl_le _ (fun m x => ?_) _ _)
   split
@@ -343,7 +344,7 @@ theorem Spec.bevelledEachMark_holds : Spec.bevelledEachMark := fun s t b bevels 
 
 theorem Spec.bevelledEachAngleMark_holds : Spec.bevelledEachAngleMark :=
     fun s t b bevels pick first d a c l h1 hm h2 h => by
-  simp only [Solid.bevelledEach, h1, ok_bind] at h
+  simp only [Solid.bevelledEach, h1, ok_bind, Res.asked_eq_ok] at h
   obtain ⟨found, hf, h⟩ := bind_eq_ok.1 h
   peel h
   refine Exactness.le_trans (ok_withMark h) ?_
@@ -360,10 +361,10 @@ theorem Spec.bevelledEachAngleMark_holds : Spec.bevelledEachAngleMark :=
     exact Exactness.min_le_right _ _
 
 theorem Spec.bevelledMark_holds : Spec.bevelledMark := fun s t b _ first _ h1 h =>
-  Spec.bevelledEachMark_holds s t b _ first h1 h
+  Spec.bevelledEachMark_holds s t b _ first h1 (Res.calledAs_eq_ok.1 h)
 
 theorem Spec.bevelAngleMark_holds : Spec.bevelAngleMark := fun s t b pick first d a c l h1 h2 h => by
-  simp only [Solid.bevelled, Solid.bevelledEach, h1, ok_bind] at h
+  simp only [Solid.bevelled, Solid.bevelledEach, h1, ok_bind, Res.asked_eq_ok, Res.calledAs_eq_ok] at h
   obtain ⟨found, hf, h⟩ := bind_eq_ok.1 h
   simp only [List.mapM_cons, List.mapM_nil, h2, ok_bind] at hf
   obtain ⟨w, hw, hf⟩ := bind_eq_ok.1 hf
@@ -378,14 +379,14 @@ theorem Spec.bevelAngleMark_holds : Spec.bevelAngleMark := fun s t b pick first 
   exact Exactness.le_trans (ok_withMark h) (Exactness.min_le_right _ _)
 
 theorem Spec.bevelledToMark_holds : Spec.bevelledToMark := fun s t b pick first bevel h1 h => by
-  simp only [Solid.bevelledTo, h1, ok_bind] at h
+  simp only [Solid.bevelledTo, h1, ok_bind, Res.asked_eq_ok] at h
   peel h
   refine Exactness.le_trans (ok_withMark h) (foldl_le _ (fun m x => ?_) _ _)
   rcases x with ⟨_, ⟨_, _⟩, ⟨_, _⟩⟩
   exact Exactness.le_trans (Exactness.min_le_left _ _) (Exactness.min_le_left _ _)
 
 theorem Spec.bevelledToAngleMark_holds : Spec.bevelledToAngleMark := fun s t b pick first d a c l h1 h2 h => by
-  simp only [Solid.bevelledTo, h1, h2, ok_bind] at h
+  simp only [Solid.bevelledTo, h1, h2, ok_bind, Res.asked_eq_ok] at h
   obtain ⟨r, hr, h⟩ := bind_eq_ok.1 h
   peel h
   refine Exactness.le_trans (ok_withMark h) ?_
@@ -395,7 +396,7 @@ theorem Spec.bevelledToAngleMark_holds : Spec.bevelledToAngleMark := fun s t b p
 
 theorem Spec.bevelledToEndsMark_holds : Spec.bevelledToEndsMark :=
     fun s t b pick first bevel l h1 h2 h c hc x y hxy => by
-  simp only [Solid.bevelledTo, h1, h2, ok_bind] at h
+  simp only [Solid.bevelledTo, h1, h2, ok_bind, Res.asked_eq_ok] at h
   obtain ⟨r, hr, h⟩ := bind_eq_ok.1 h
   peel h
   obtain ⟨z, hz, e⟩ := mapM_ok_mem hr c hc
@@ -422,7 +423,7 @@ theorem Spec.bevelledToEndsMark_holds : Spec.bevelledToEndsMark :=
     Exactness.le_trans (ok_withMark h) (foldl_le_of_mem _ step (fun _ => Exactness.min_le_right _ _) _ _ hz)⟩
 
 theorem Spec.blendedAngleMark_holds : Spec.blendedAngleMark := fun s t b pick first d a w2 c l h1 h2 h => by
-  simp only [Solid.blended, h1, h2, ok_bind] at h
+  simp only [Solid.blended, h1, h2, ok_bind, Res.asked_eq_ok] at h
   split at h
   · cases h
   obtain ⟨r, hr, h⟩ := bind_eq_ok.1 h
@@ -432,7 +433,7 @@ theorem Spec.blendedAngleMark_holds : Spec.blendedAngleMark := fun s t b pick fi
   exact Exactness.min_le_right _ _
 
 theorem Spec.blendedMark_holds : Spec.blendedMark := fun s t b pick first bevel w2 h1 h => by
-  simp only [Solid.blended, h1, ok_bind] at h
+  simp only [Solid.blended, h1, ok_bind, Res.asked_eq_ok] at h
   split at h
   · cases h
   peel h
@@ -447,7 +448,7 @@ theorem Spec.filletedOnceMark_holds : Spec.filletedOnceMark := fun s t b pick r 
   exact ok_withMark h
 
 theorem Spec.filletedMark_holds : Spec.filletedMark := fun s t b pick r chain h1 h => by
-  simp only [Solid.filleted, h1, ok_bind] at h
+  simp only [Solid.filleted, h1, ok_bind, Res.asked_eq_ok] at h
   split at h
   · cases h
   peel h
@@ -464,12 +465,12 @@ theorem Spec.filletedMark_holds : Spec.filletedMark := fun s t b pick r chain h1
       (Exactness.le_trans hm (Spec.filletedOnceMark_holds _ _ _ _ _ hf))
 
 theorem Spec.easedMark_holds : Spec.easedMark := fun s t b pick r h1 h => by
-  simp only [Solid.eased, h1, ok_bind] at h
+  simp only [Solid.eased, h1, ok_bind, Res.asked_eq_ok] at h
   peel h
   exact ok_withMark h
 
 theorem Spec.editedMark_holds : Spec.editedMark := fun s t b change h1 h => by
-  simp only [Solid.edited, h1, ok_bind] at h
+  simp only [Solid.edited, h1, ok_bind, Res.asked_eq_ok] at h
   repeat' (first | obtain ⟨_, _, h⟩ := bind_eq_ok.1 h | split at h)
   all_goals exact Exactness.le_trans (ok_withMark h) (Exactness.min_le_left _ _)
 
@@ -479,19 +480,20 @@ theorem Spec.editedByMark_holds : Spec.editedByMark := fun b change all named t 
   all_goals exact ok_withMark h
 
 theorem Spec.draftedMark_holds : Spec.draftedMark := fun s t b pick pull level cos sin h1 h => by
-  simp only [Solid.drafted, h1, ok_bind] at h
+  simp only [Solid.drafted, h1, ok_bind, Res.asked_eq_ok] at h
   peel h
   exact ok_withMark h
 
 theorem Spec.draftedByMark_holds : Spec.draftedByMark := fun s t b pick pull level a h1 h => by
   simp only [Solid.draftedBy] at h
   obtain ⟨u, hu, h⟩ := bind_eq_ok.1 h
+  replace hu := Res.calledAs_eq_ok.1 hu
   cases h
   rw [Solid.exactness_withMark]
   exact Exactness.le_trans (Exactness.min_le_left _ _) (Spec.draftedMark_holds s u b pick pull level a.cos a.sin h1 hu)
 
 theorem Spec.roundedMark_holds : Spec.roundedMark := fun s t b radius h1 h => by
-  simp only [Solid.rounded, h1, ok_bind] at h
+  simp only [Solid.rounded, h1, ok_bind, Res.asked_eq_ok] at h
   peel h
   exact ok_withMark h
 
@@ -510,31 +512,31 @@ theorem Spec.grownRodMark_holds : Spec.grownRodMark := fun sides t b u h1 h => b
   all_goals (cases h; exact Solid.withMark_le _ _)
 
 theorem Spec.grownMark_holds : Spec.grownMark := fun s u b t hr h1 h => by
-  simp only [Solid.grown, h1, ok_bind] at h
+  simp only [Solid.grown, h1, ok_bind, Res.asked_eq_ok] at h
   repeat' (first | obtain ⟨_, _, h⟩ := bind_eq_ok.1 h | split at h)
   all_goals first
     | exact ok_withMark h
     | exact (hr _ _ _ _ ‹_› ‹_›).elim
 
 theorem Spec.shrunkMark_holds : Spec.shrunkMark := fun s u b t he h1 h => by
-  simp only [Solid.shrunk, he, h1, ok_bind] at h
+  simp only [Solid.shrunk, he, h1, ok_bind, Res.asked_eq_ok] at h
   split at h
   · cases h
   peel h
   exact ok_withMark h
 
 theorem Spec.hollowedMark_holds : Spec.hollowedMark := fun s u b t opening h1 h => by
-  simp only [Solid.hollowed, h1, ok_bind] at h
+  simp only [Solid.hollowed, h1, ok_bind, Res.asked_eq_ok] at h
   peel h
   exact ok_withMark h
 
 theorem Spec.wrappedMark_holds : Spec.wrappedMark := fun s u b t opening h1 h => by
-  simp only [Solid.wrapped, h1, ok_bind] at h
+  simp only [Solid.wrapped, h1, ok_bind, Res.asked_eq_ok] at h
   peel h
   exact ok_withMark h
 
 theorem Spec.thickenedMark_holds : Spec.thickenedMark := fun sh u b out in_ sharp h1 h => by
-  simp only [Solid.Sheet.thickened, h1, ok_bind] at h
+  simp only [Solid.Sheet.thickened, h1, ok_bind, Res.asked_eq_ok] at h
   peel h
   exact ok_withMark h
 
@@ -543,11 +545,11 @@ theorem Spec.boxedMark_holds : Spec.boxedMark := fun sides t h => by
   case some => simp [Solid.boxed, hn, bind, Except.bind, throwThe, MonadExceptOf.throw] at h
   split
   · rename_i he
-    simp only [Solid.boxed, hn, he, ↓reduceIte] at h
+    simp only [Solid.boxed, hn, he, ↓reduceIte, Res.during_eq_ok] at h
     cases h
     rfl
   rename_i he
-  simp only [Solid.boxed, hn, he, Bool.false_eq_true, ↓reduceIte] at h
+  simp only [Solid.boxed, hn, he, Bool.false_eq_true, ↓reduceIte, Res.during_eq_ok] at h
   refine ⟨fun b hb => ?_, fun b hn hb => ?_⟩
   · simp only [hb, Except.toOption, Option.map_some, Option.getD_some] at h
     split at h
@@ -569,7 +571,7 @@ theorem Spec.sharplyMark_holds : Spec.sharplyMark := fun sides box b u t still h
   all_goals exact ok_withMark h
 
 theorem Spec.shellMark_holds : Spec.shellMark := fun sides box b u t opening h1 h => by
-  simp only [Solid.shell] at h
+  simp only [Solid.shell, Res.asked_eq_ok] at h
   peel h
   cases h
   exact Exactness.le_trans (Exactness.min_le_right _ _) (Spec.sharplyMark_holds sides box b _ _ _ h1 ‹_›)

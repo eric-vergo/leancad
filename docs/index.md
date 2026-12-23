@@ -890,7 +890,8 @@ about, where the kernel has that at hand. The kinds are:
   hold its part.
 * `unclosed`: a boundary that does not close, or a solid that goes on without end, is not shown to have one, or goes on
   past the box given to a part of it.
-* `unclassified`: any other. `throw` with a sentence alone gives this kind; `refuse` gives one of the others.
+* `unclassified`: any other. `throw` with a sentence alone gives this kind; `refuse` gives one of the others, and the
+  kernel's own functions give no refusal of this kind.
 
 What a refusal is about are surfaces, numbers, points and measures, where the kernel has them at hand:
 
@@ -907,12 +908,17 @@ What a refusal is about are surfaces, numbers, points and measures, where the ke
 * the ends of the edge of a bevel that would take nothing away.
 
 Other refusals are about nothing. A refusal while the boundary is built gives the surfaces as the recipe writes them, at
-the solid's own size. One while the boundary is measured gives each at that size too, as the same surface as one of the
-recipe's (`Surf.same`), though not always in the same numbers. A number is a value that was given, such as the radius of
-a ball, and a measure is a quantity whose sign was not decided. A point in a sentence can be at the size the kernel
-works at, which is not always the solid's own; a point among the operands is at the solid's own size. A refusal does not
-name the operation that refused: a caller knows which of its calls it made, and within a recipe the surfaces a refusal
-is about lead back to the parts that made them.
+the solid's own size, and its sentence names them so (`Refusal.atSize`). One while the boundary is measured gives each at
+that size too, as the same surface as one of the recipe's (`Surf.same`), though not always in the same numbers. A number
+is a value that was given, such as the radius of a ball, and a measure is a quantity whose sign was not decided.
+
+A refusal names the operation that refused, `r.operation`, by the name a user writes, such as `filleted` or `extrude`.
+Where one operation is made of others, the innermost that a user could have written is named, so a round of a block with
+its corners reversed is refused by `block`. An operation on a solid also says what was asked for, with its numbers, before
+the reason: "a round of radius 12 cannot be made: it does not fit a face beside its edge, at (0, 12, 5); take a smaller
+size" (`Res.asked`). What is refused where a recipe is measured, such as a part without end or two surfaces too close to
+tell apart, names no operation: the surfaces it is about lead back to the parts that made them. Neither does `sharply`
+called by itself.
 
 Read the sentence of a refusal `r` as `r.why`, or `toString r`, and compare sentences as `r.why == "…"`; a
 refusal is not compared with a sentence. In `Res`, `throw` takes a sentence, and `try … catch` gives its handler

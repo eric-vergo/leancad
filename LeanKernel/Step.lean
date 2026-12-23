@@ -134,7 +134,7 @@ def putChain (l : Array (Array Pt)) (tol : Float) : W Nat := do
       let of := (Array.range n).filterMap fun k => if ts[k]! < knots[i]! || ts[k + 1]! > knots[i + d + 1]! then none else
         some (blossom l[k]! ts[k]! ts[k + 1]! (knots.extract (i + 1) (i + d + 1)))
       if m = d || of.all fun q => (q - of[0]!).len < tol then some of[0]! else none
-  let some (m, p) := ((List.range d).map (· + 1)).findSome? fun m => (poles m).map fun p => (m, p) | throw "a curve in parts that do not meet"
+  let some (m, p) := ((List.range d).map (· + 1)).findSome? fun m => (poles m).map fun p => (m, p) | refuse .unsupported "a curve in parts that do not meet"
   put ("B_SPLINE_CURVE_WITH_KNOTS(''," ++ toString d ++ "," ++ refs (← p.mapM point).toList ++ ",.UNSPECIFIED.,.F.,.F.,(" ++
     String.intercalate "," ((List.range (n + 1)).map fun i => toString (if i = 0 || i = n then d + 1 else m)) ++ "),(" ++
     String.intercalate "," (ts.toList.map dec) ++ "),.UNSPECIFIED.)")
@@ -160,7 +160,7 @@ def unit (p : P3) : V3 Iv := (ivs p).smul (overIv (lengthOf p))
 
 def point (p : P3) : W Nat := do put ("CARTESIAN_POINT(''," ++ (← triple (ivs p)) ++ ")")
 def direction (p : P3) : W Nat := do
-  if p.isZero then throw "a direction of no length"
+  if p.isZero then refuse .invalid "a direction of no length"
   put ("DIRECTION(''," ++ (← triple (unit p)) ++ ")")
 
 /-- Some direction perpendicular to `a`. -/
@@ -250,31 +250,31 @@ def edge (g : Curve) (ends : Option (Curve.At × Curve.At)) (tips : Option (P3 �
     | .beside c u w s => beside c u w s 0 (4 * quarter)
     | .bow .. => do
       -- We write exactly this piece of it, as a quotient of two quadratics in `t`.
-      let some (a, b) := ends | throw "a conic with no ends"
+      let some (a, b) := ends | refuse .unsupported "a conic with no ends"
       let (shoulder, w2) := g.shoulder a b
       conic ((tips.map (·.1)).getD (g.point a)) shoulder ((tips.map (·.2)).getD (g.point b)) w2
     | .cube .. => do
-      let some (.t a, .t b) := ends | throw "a cubic with no ends"
+      let some (.t a, .t b) := ends | refuse .unsupported "a cubic with no ends"
       cubed (g.poles a b)
     | .traced h => do
-      let some (.t a, .t b) := ends | throw "an arc with no ends"
+      let some (.t a, .t b) := ends | refuse .unsupported "an arc with no ends"
       let pt := fun (p : F3) => (⟨p.x, p.y, p.z⟩ : Net.Pt)
       let tip := fun (f : P3 × P3 → P3) (x : Curve.At) => pt (P3.float ((tips.map f).getD (g.point x)))
       let size := h.knots.foldl (fun m (p, _) => max m (pt (P3.float p) - pt (h.at_ 0).1).len) 0
       let l := Net.fit (fun a b t => some (pt (h.on a b t))) (fitTol size) (Surd.float a) (Surd.float b)
       Net.putChain (l.modify 0 (·.set! 0 (tip (·.1) (.t a))) |>.modify (l.size - 1) fun p => p.set! (p.size - 1) (tip (·.2) (.t b))) (fitTol size)
     | .tubed _ _ al => do
-      let some (x, y) := ends | throw "a crossing's piece with no ends"
-      let some on := tubedPiece al x y | throw "a crossing's piece with no ends"
+      let some (x, y) := ends | refuse .unsupported "a crossing's piece with no ends"
+      let some on := tubedPiece al x y | refuse .unsupported "a crossing's piece with no ends"
       let pt := fun (p : P3) => let p := P3.float p; (⟨p.x, p.y, p.z⟩ : Net.Pt)
       let size := (pt (g.point x) - pt (g.point y)).len + (pt al.f).len
       -- As `fitted` does, but with the curve's own points, which are found exactly but for the last few digits.
       let l := Net.fit (fun a b t => (on (floatRat ((a + (b - a) * t) / 1048576))).map pt) (fitTol size) 0 1048576
-      if l.isEmpty then throw "a crossing's piece that is not there"
+      if l.isEmpty then refuse .unsupported "a crossing's piece that is not there"
       Net.putChain (l.modify 0 (·.set! 0 (pt (g.point x))) |>.modify (l.size - 1) fun p => p.set! (p.size - 1) (pt (g.point y))) (fitTol size)
     | .crossed _ _ al => do
-      let some (x, y) := ends | throw "a crossing's piece with no ends"
-      let some on := al.floatPiece x y | throw "a crossing's piece with no ends"
+      let some (x, y) := ends | refuse .unsupported "a crossing's piece with no ends"
+      let some on := al.floatPiece x y | refuse .unsupported "a crossing's piece with no ends"
       let pt := fun (p : F3) => (⟨p.x, p.y, p.z⟩ : Net.Pt)
       let size := (pt (P3.float (g.point x)) - pt (P3.float (g.point y))).len + (pt (P3.float al.e)).len
       let l := fitted (fun t => pt (on t)) (fitTol size)
@@ -326,7 +326,7 @@ def followed (o x y : F3) (l : List Float) : W (List (Array Net.Pt) × String ×
 def slope (c u w a : P3) (h k : Surd) : W Nat := do
   let (o, x, y, z) := (P3.float c, P3.float u, P3.float w, P3.float a)
   let (l, times, knots) ← followed o x y [-(Surd.float h), -(Surd.float k)]
-  let [p, q] := l | throw "a slope with no ends"
+  let [p, q] := l | refuse .unsupported "a slope with no ends"
   let up := fun (p : Net.Pt) (h : Surd) => let d := z.smul (Surd.float h); Net.point ⟨p.x + d.x, p.y + d.y, p.z + d.z⟩
   let net ← (p.zip q).toList.mapM fun ((p, q) : Net.Pt × Net.Pt) => do return refs [← up p h, ← up q k]
   put ("B_SPLINE_SURFACE_WITH_KNOTS(''," ++ toString Net.usual ++ ",1,(" ++ String.intercalate "," net ++ "),.UNSPECIFIED.,.F.,.F.,.F.,(" ++
@@ -337,7 +337,7 @@ is a rational spline. -/
 def beading (c u w a : P3) (outer both : Bool) : W Nat := do
   let (o, x, y, z) := (P3.float c, P3.float u, P3.float w, P3.float a)
   let (l, times, knots) ← followed o x y [0, Surd.float (← Curve.beadOff u a outer)]
-  let [p, q] := l | throw "a round with no ends"
+  let [p, q] := l | refuse .unsupported "a round with no ends"
   let up := fun (k : Float) (p : Net.Pt) => Net.point ⟨p.x + k * z.x, p.y + k * z.y, p.z + k * z.z⟩
   let h ← real (Iv.ofSurd (root 2 * Surd.ofRat (1 / 2)))
   let net ← (p.zip q).toList.mapM fun ((p, q) : Net.Pt × Net.Pt) => do
@@ -358,7 +358,7 @@ def rounding (c u w : P3) (s : Surd) : W Nat := do
   let up := (F3.unit (x.cross y)).smul d
   let pt := fun (p : F3) => (⟨p.x, p.y, p.z⟩ : Net.Pt)
   let (l, times, knots) ← followed o x y [0, Surd.float s]
-  let [brim, out] := l | throw "a plate with no brim"
+  let [brim, out] := l | refuse .unsupported "a plate with no brim"
   let b := pt up
   let h ← real (Iv.ofSurd (root 2 * Surd.ofRat (1 / 2)))
   let net ← (brim.zip out).toList.mapM fun ((p, q) : Net.Pt × Net.Pt) => do
@@ -493,7 +493,7 @@ def surface (at_ : Option P3) (passed : Array Net.Pt) : Surf → W (Nat × Bool)
       | .bow m u w _ => do
         put ("PARABOLA(''," ++ ref (← frame m (w.cross u) w) ++ "," ++ (← real (Iv.ofSurd (u.dot u / 4) * overIv (lengthOf w))) ++ ")")
       | .ellipse m u w => ellipse m u w
-      | _ => throw "a turned conic of another kind"
+      | _ => refuse .unsupported "a turned conic of another kind"
     return (← turnedOn c a curve, inward)
   | .tube c u w => do
     let d ← put ("VECTOR(''," ++ ref (← direction (u.cross w)) ++ ",1.)")
@@ -696,7 +696,7 @@ private def rounded? (f : Face) : W (Option (Nat × Bool)) := do
       let (e, g) := let e := across a; (e, a.cross e)
       let long := fun (d : P3) => (F3.unit (P3.float d)).smul (Surd.float m).sqrt
       return some (← spheroid f o (long e, long g, P3.float half) [(unit e).smul root, (unit g).smul root, ivs half], true)
-    let .circle _ _ u w _ ← Curve.mkCircle o a m | throw "no circle"
+    let .circle _ _ u w _ ← Curve.mkCircle o a m | refuse .unsupported "a circle of no radius or no axis"
     return some (← surface none #[] (.egg o u w half))
   if !m.isZero then return none
   -- A double cone is written as the one of its two sides that the face is on.
@@ -840,7 +840,7 @@ private def projectedParts (f : Face) (n : P3) : Res (List (List (List Coedge)))
   let holes := sized.filter (!·.2.2)
   -- A hole belongs to the smallest outer loop that encloses it.
   let homes ← holes.mapM fun (h, _) => do
-    let some p := h.head?.map fun e => e.edge.curve.point ((e.edge.ends.map (·.1)).getD (.turn 1 0)) | throw "a hole of no edges"
+    let some p := h.head?.map fun e => e.edge.curve.point ((e.edge.ends.map (·.1)).getD (.turn 1 0)) | refuse .unclosed "a hole of no edges"
     let round ← outer.zipIdx.filterM fun ((o, _), _) => goesRound n o p
     -- Of two that are the same size, we take the later.
     match round with
@@ -913,14 +913,14 @@ def seams : Surf → W (List (Nat × Bool))
     if s.sign ≥ 0 then refuse .unsupported "a whole surface without end"
     let m := p - q * q / (4 * s)
     let o := c + a.smul (-(q / (2 * s)))
-    let .circle _ _ u _ _ ← Curve.mkCircle o a m | throw "no circle"
+    let .circle _ _ u _ _ ← Curve.mkCircle o a m | refuse .unsupported "a circle of no radius or no axis"
     let g := Curve.ellipse o u (a.smul (← rootOf "a spheroid's length" (-(m / s))))
     let e ← edge g (some (.turn 0 (-1), .turn 0 1))
     return [(e, true), (e, false)]
   | .torus c a R r => do
     if (R - r).sign ≤ 0 then
       -- An apple or a lemon has one seam up its outer side, from the axis back to the axis.
-      let .circle _ _ u _ _ ← Curve.mkCircle c a 1 | throw "no circle"
+      let .circle _ _ u _ _ ← Curve.mkCircle c a 1 | refuse .unsupported "a circle of no radius or no axis"
       let w := a.smul (r / (← rootOf "a torus's axis" (a.dot a)))
       let co := -(R / r)
       let si ← rootOf "where a torus meets its axis" (1 - co * co)
@@ -929,7 +929,7 @@ def seams : Surf → W (List (Nat × Bool))
       -- Where the tube touches itself at the centre, the seam ends at a vertex of its own for each side.
       let e ← edge g (some (if si.isZero then (.turn 1 0, .turn 1 0) else (.turn co (-si), .turn co si))) none (0, if si.isZero then 1 else 0)
       return [(e, true), (e, false)]
-    let .circle _ _ u _ _ ← Curve.mkCircle c a ((R + r) * (R + r)) | throw "no circle"
+    let .circle _ _ u _ _ ← Curve.mkCircle c a ((R + r) * (R + r)) | refuse .unsupported "a circle of no radius or no axis"
     let len ← rootOf "a torus's axis" (a.dot a)
     let outer := Curve.circle c a u ((a.cross u).smul len.inv) ((R + r) * (R + r))
     -- The second seam goes around the tube where the outer circle starts, up its outer side.
@@ -1030,7 +1030,7 @@ private def spunArc (c a : P3) (q : Conic) (d : P3) : Res (Curve × Bool × Curv
       let l ← Curve.roots (w.dot d) (u.dot d) ((m - c).dot d)
       -- One that only comes back to the axis is taken backward.
       if l.any fun t => ((u + w.smul (2 * t)).dot d).sign > 0 then return (g, l.map Curve.At.t) else return (.bow m (-u) w false, l.map fun t => Curve.At.t (-t))
-    | _ => throw "a turned conic of another kind" : Res (Curve × List Curve.At))
+    | _ => refuse .unsupported "a turned conic of another kind" : Res (Curve × List Curve.At))
   let leaves := fun (x : Curve.At) => ((g.way x).dot d).sign > 0
   let some start := places.find? leaves | refuse .unsupported "a turned conic that only touches its axis" [.surf (.spun c a q)]
   return (g, inward, start, places.find? (!leaves ·))
@@ -1085,7 +1085,7 @@ private def poled? (f : Face) : Option Poled :=
           let far := f.passed.foldl (fun t p => max t ((p - P3.float m).dot (P3.float u) / (P3.float u).dot (P3.float u))) (Surd.float x)
           let y := match y with | some (.t y) => y | _ => x + Surd.ofRat (floatRat ((far - Surd.float x) * 1.0625))
           conic (g.point (.t x)) (m + u.smul ((x + y) / 2) + w.smul (x * y)) (g.point (.t y)) 1
-        | _, _, _ => throw "a turned conic of another kind"
+        | _, _, _ => refuse .unsupported "a turned conic of another kind"
       -- Reversed, it has its outside on the other side.
       let back := match g, Surf.profile c a q (d.smul ((d.dot d).root?.getD 1).inv) with
         | .bow _ u _ _, .ok (.bow _ v _ _, _) => (u.dot v).sign < 0
@@ -1098,7 +1098,7 @@ private def poled? (f : Face) : Option Poled :=
       let p ← l.profile d
       -- One that reaches the axis at its end alone is taken backward.
       if l.low then return (p, .t l.lo, if l.high then some (.t l.hi) else none)
-      let .cube m v w b := p | throw "a turned cubic with another profile"
+      let .cube m v w b := p | refuse .unsupported "a turned cubic with another profile"
       return (.cube m v (-w) b, .t (-l.hi), none), l.written⟩
   | _ => none
 
@@ -1180,9 +1180,9 @@ private def seamed? (b : Brep) (f : Face) : Res (Option Seamed) := do
     let found ← way.hits.mapM fun ((c, count) : Coedge × Nat) => do
       -- An edge that closes on itself goes round, and is met by every meridian or by none, which its polygon might miss.
       if count = 0 && c.edge.ends.any (fun (x, y) => x != y) then return ([] : List Crossing)
-      let some places ← c.edge.curve.meets (.plane n (n.dot t.centre)) | throw "an edge along a meridian clear of its corners"
+      let some places ← c.edge.curve.meets (.plane n (n.dot t.centre)) | refuse .unsupported "an edge along a meridian clear of its corners"
       let l := (match c.edge.ends with | some _ => Brep.inside c.edge places | none => places).filter fun x => (d.dot (c.edge.curve.point x - t.centre)).sign > 0
-      let some k := c.number b | throw "a missing edge"
+      let some k := c.number b | refuse .unsupported "an edge that the boundary does not list"
       unless l.length = count do refuse .unsupported "an edge that a seam's meridian touches" [.surf f.surf]
       l.mapM fun x => do
         let p := c.edge.curve.point x
@@ -1272,7 +1272,7 @@ private def rimTouches (b : Brep) (f : Face) : Res (List (Nat × Curve.At)) := d
     | some x, some y => (x.meet y).isNone
     | _, _ => false
   let l ← (all.filter (·.edge.ends.isNone)).mapM fun c => do
-    let some k := c.number b | throw "a missing edge"
+    let some k := c.number b | refuse .unsupported "an edge that the boundary does not list"
     let closed := fun (d : Coedge) => d.edge.ends.any fun (x, y) => x == y
     let l ← (all.filter fun d => d.number b != some k && !closed d && !apart c d).mapM fun d => do
       let holds := fun (p : P3) => d.edge.corners.contains p || match d.edge.curve.at? p with
@@ -1559,7 +1559,7 @@ def body (b : Brep) : W (List Nat) := do
       let loops := part.loops
       if let .plate c u w s := f.surf then
         let written ← loops.mapM fun l => l.mapM fun e => do
-          let some n := number e | throw "an edge not written"
+          let some n := number e | refuse .unsupported "an edge that was not written before its face"
           return (n, e.fwd)
         -- Its edge runs around the side it has, as seen from outside it.
         let about : Curve → Option P3 := fun | .beside _ u w _ => some (u.cross w) | g => g.frame?.map fun (_, u, w) => u.cross w
@@ -1580,7 +1580,7 @@ def body (b : Brep) : W (List Nat) := do
         bounds := [← put ("FACE_OUTER_BOUND(''," ++ ref (← loop l) ++ ",.T.)")]
       for l in loops do
         let l' ← (fromMeeting l).mapM fun c => do
-          let some n := number c | throw "an edge not written"
+          let some n := number c | refuse .unsupported "an edge that was not written before its face"
           return (n, c.fwd)
         let l' := l' ++ (← hornSeam f loops)
         own := own ++ l'.map (·.1)
@@ -1611,7 +1611,7 @@ def body (b : Brep) : W (List Nat) := do
       let third := (source.measure.toOption).map fun m =>
         Val.ofSurd (Surd.ofRat (1 / 3)) * ((V3.of m.centre).dot m.vector + m.about)
       let round := fun (o : P3) (r2 : Surd) => do
-        let some r := (Iv.ofSurd r2).sqrt? | throw "a round face whose radius squared is below zero"
+        let some r := (Iv.ofSurd r2).sqrt? | refuse .noRoot "a round face whose radius squared is below zero"
         return some ((Box.point o).grow r.hi)
       let box ← match f.surf, source.loops with
         | .sphere c r2, _ => round c r2
@@ -1680,15 +1680,16 @@ def wrap (name : String) (body : W (List Nat)) : Res String := do
 
 /-- Bodies in one file, where no two share an edge or a vertex. -/
 def file (name : String) (l : List Brep) : Res String := do
-  if l.any (!·.closed) then refuse .unclosed "an edge without a face on each side"
-  if l.all fun b => b.edges.isEmpty && b.whole.isEmpty then throw "nothing is left of it"
+  if l.any (!·.closed) then refuse .unclosed "an edge without a face on each side, so the boundary does not close"
+  if l.all fun b => b.edges.isEmpty && b.whole.isEmpty then refuse .invalid "nothing is left of it: the solid has no volume, so there is no body to write"
   wrap name do return (← l.mapM fun b => do modify ({ · with points := [] }); body b).flatten
 
 end LeanKernel.Step
 
 /-- Solids as a STEP file, each as its own body, as `Solid.unite` leaves them. -/
-def LeanKernel.Solid.steps (l : List LeanKernel.Solid) (name : String) : LeanKernel.Res String := do
+def LeanKernel.Solid.steps (l : List LeanKernel.Solid) (name : String) : LeanKernel.Res String := Res.during "steps" do
   LeanKernel.Step.file name (← l.mapM Brep.make)
 
 /-- A recipe's solid as a STEP file. -/
-def LeanKernel.Solid.step (s : LeanKernel.Solid) (name : String) : LeanKernel.Res String := steps [s] name
+def LeanKernel.Solid.step (s : LeanKernel.Solid) (name : String) : LeanKernel.Res String :=
+  (steps [s] name).calledAs "step" "steps"

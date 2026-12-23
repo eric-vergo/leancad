@@ -64,7 +64,7 @@ def cornersOf (sides : List (P3 × Surd)) : List P3 :=
 line through `c` in the direction `a`. -/
 def spinSides (sides : List (P3 × Surd)) (c a : P3) : Res Solid := do
   let aa := a.dot a
-  if aa.isZero then refuse .invalid "a line with no way" [.point a]
+  if aa.isZero then refuse .invalid "an axis with no direction: its vector is 0" [.point a]
   -- `at_ p` is the height of the point `p` along the axis, in multiples of `a`. The square of its distance from the
   -- axis is `|p - c|² - aa · (at_ p)²`.
   let at_ := fun (p : P3) => a.dot (p - c) / aa
@@ -145,9 +145,9 @@ def spin : Solid → P3 → P3 → Res Solid
   | .union s t, c, a => do return (← spin s c a) ∪ (← spin t c a)
   | .note n s, c, a => do return .note (n.moved (spunSide a)) (← spin s c a)
   | s, c, a => do
-    let some sides := flatSides s | refuse .unsupported "a solid turned whole that is not of convex parts of flat sides"
+    let some sides := flatSides s | refuseIn "spin" .unsupported "a solid turned whole that is not of convex parts of flat sides"
     -- Its corners give what it sweeps only where it has an end.
-    unless s.bounded do refuse .unclosed "a solid turned whole that goes on without end" (s.surfsOf.map .surf)
+    unless s.bounded do refuseIn "spin" .unclosed "a solid turned whole that goes on without end; cut it off, for instance by `∩` with a block" (s.surfsOf.map .surf)
     return (← spinSides sides c a).markedAs s (spunSide a)
 
 /-!
@@ -179,19 +179,19 @@ the line through `c` in the direction `a`, from its position rotated by the angl
 angle `stop`, each given by its cosine and sine. Where the two angles coincide, it is a full revolution. A part that is
 flat, such as a square, sweeps a solid as a solid part does. A part that is not shown to have an end (`Solid.bounded`)
 is refused as `unclosed`, about its planes. -/
-def turn (s : Solid) (c a : P3) (start stop : Surd × Surd) : Res Solid := do
+def turn (s : Solid) (c a : P3) (start stop : Surd × Surd) : Res Solid := Res.during "turn" do
   let aa := a.dot a
-  if aa.isZero then refuse .invalid "a line with no way" [.point a]
+  if aa.isZero then refuse .invalid "an axis with no direction: its vector is 0" [.point a]
   let l ← rootOf "the length of a line turned about" aa
   for (co, si) in [start, stop] do
     if !(co * co + si * si - 1).isZero then
-      refuse .invalid "a turn whose cosine and sine are not of one" [.number co, .number si]
+      refuse .invalid s!"a turn by a cosine and a sine, {co} and {si}, whose squares do not sum to 1" [.number co, .number si]
   let rot := fun (co si : Surd) (v : P3) => turnWay a l co si v
   let placed := fun (s : Solid) (co si : Surd) =>
     s.placed (c - rot co si c) (rot co si (vec 1 0 0)) (rot co si (vec 0 1 0)) (rot co si (vec 0 0 1))
   let s ← placed s start.1 start.2
   let (co, si) := (stop.1 * start.1 + stop.2 * start.2, stop.2 * start.1 - stop.1 * start.2)
-  if (co - 1).isZero && si.isZero then return ← spin s c a
+  if (co - 1).isZero && si.isZero then return ← (spin s c a).calledAs "turn" "spin"
   -- `ahead x y` holds when `y` is less than a half revolution on from `x`, going right-handed about `a`.
   let ahead := fun (x y : P3) => decide (((x.cross y).dot a).sign > 0)
   -- Half-spaces bounded by planes through the axis, from `p` onward and up to `q`, and the wedge from `p` round to `q`.
@@ -202,7 +202,7 @@ def turn (s : Solid) (c a : P3) (start stop : Surd × Surd) : Res Solid := do
     if ((p.cross q).dot a).sign ≥ 0 then side (past p) ∩ side (before q) else side (past p) ∪ side (before q)
   -- Four quarter revolutions about the axis, and the planes through it of each face.
   let some d := [vec 1 0 0, vec 0 1 0, vec 0 0 1].map (a.cross ·) |>.find? (· != vec 0 0 0)
-    | refuse .invalid "a line with no way" [.point a]
+    | refuse .invalid "an axis with no direction: its vector is 0" [.point a]
   let quarter := [d, a.cross d, -d, -(a.cross d)]
   let steps := (Iv.ofSurd si).lo
   let pieces := fun (sides : List (P3 × Surd)) =>
@@ -244,13 +244,13 @@ def turn (s : Solid) (c a : P3) (start stop : Surd × Surd) : Res Solid := do
     | .note n s => do return .note (n.moved (spunSide a)) (← go s)
     | s => do
       let some sides := flatSides s | refuse .unsupported "a solid turned that is not of convex parts of flat sides"
-      unless s.bounded do refuse .unclosed "a solid turned that goes on without end" (s.surfsOf.map .surf)
+      unless s.bounded do refuse .unclosed "a solid turned that goes on without end; cut it off, for instance by `∩` with a block" (s.surfsOf.map .surf)
       return (← one sides).markedAs s (spunSide a)
   go s
 
 /-- `turnBy s c a start stop` is `turn s c a` from the angle `start` to the angle `stop`, no more exact than either
 angle. -/
 def turnBy (s : Solid) (c a : P3) (start stop : Angle) : Res Solid := do
-  return (← turn s c a (start.cos, start.sin) (stop.cos, stop.sin)).withMark (start.mark.min stop.mark)
+  return (← (turn s c a (start.cos, start.sin) (stop.cos, stop.sin)).calledAs "turnBy" "turn").withMark (start.mark.min stop.mark)
 
 end LeanKernel.Solid
