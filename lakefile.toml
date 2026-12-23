@@ -28,7 +28,7 @@ root = "Tests"
 # The files in `Tests/`, which the programs of tests import. A program owns its root module alone.
 [[lean_lib]]
 name = "TestParts"
-globs = ["Tests.+"]
+globs = ["Tests.+", "LoftShownTests"]
 
 # `lake exe sponge out.png` runs an example that renders an image.
 [[lean_lib]]
@@ -38,3 +38,13 @@ globs = ["Examples.+"]
 [[lean_exe]]
 name = "sponge"
 root = "Examples.Sponge"
+
+# `lake exe lofts DIR` draws smooth lofts and tells their volumes.
+[[lean_exe]]
+name = "lofts"
+root = "Examples.Lofts"
+
+# `lake exe lofttests` runs the tests of smooth lofts, and those of their triangles and files, which are in floating point.
+[[lean_exe]]
+name = "lofttests"
+root = "LoftTestsMain"
