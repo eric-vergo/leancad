@@ -130,7 +130,7 @@ def Val.secondKind (m s : Surd) : Res Val := Val.swing .one (-m) 0 1 0 s
 /-- The surface area of an ellipsoid from its semi-axes, by **Legendre's formula**, with `a` the longest semi-axis, `c`
 the shortest, and `cos φ = c / a`. -/
 def Val.ellipsoid (l : List Surd) : Res Val := do
-  let [c, b, a] := l.mergeSort fun a b => !Surd.lt b a | throw "an ellipsoid of other than three half axes"
+  let [c, b, a] := l.mergeSort fun a b => !Surd.lt b a | refuse .unsupported "an ellipsoid of other than three half axes"
   if (a - c).isZero then return Val.ofSurd (4 * a * a) * Val.pi
   let s2 := 1 - c * c / (a * a)
   let s ← rootOf "an ellipsoid's half axes" s2
@@ -190,7 +190,7 @@ def sweptHalf (p q r : Surd) (w : Weight) (sine above : Bool) (lo hi : Surd) : R
 /-- The integral of the root from one angle on to another, counter-clockwise and less than a full revolution, with the
 weight `w`. When `sine` holds it is also times the sine, and then with no weight other than the cosine. -/
 def swept (p q r : Surd) (w : Weight) (sine : Bool) : Nat → Turn → Turn → Res Val
-  | 0, _, _ => .error "a turn with no end"
+  | 0, _, _ => refuse .unsupported "a turn with no end"
   | fuel + 1, a, b => do
     -- While the sine keeps one sign, the cosine determines the angle.
     let above := a.2.sign > 0 || a.2.isZero && a.1.sign > 0
@@ -213,7 +213,7 @@ the root `toAt` (`none` where the roots coincide there). A branch through an ang
 is not measured. -/
 def Along.walk (backs through : List Turn) (to : Turn) (toAt : Option Bool) :
     Nat → Turn → Bool → Bool → Res (List (Bool × Bool × Turn × Turn))
-  | 0, _, _, _ => .error "a crossing that does not come to its end"
+  | 0, _, _, _ => refuse .undecided "a crossing that does not come to its end"
   | fuel + 1, pos, high, ccw => do
     let key := Turn.ahead pos ccw
     let first := Turn.first pos ccw
@@ -221,8 +221,9 @@ def Along.walk (backs through : List Turn) (to : Turn) (toAt : Option Bool) :
     if toAt.all (· == high) then
       if let some k := key to then
         if not_before k (first backs) && not_before k (first through) then return [(high, ccw, pos, to)]
-    let some (t, k) := first backs | .error "a crossing that does not come to its end"
-    if !not_before k (first through) then .error ⟨.unsupported, "a crossing that goes on through where it touches is not measured", []⟩
+    let some (t, k) := first backs | refuse .undecided "a crossing that does not come to its end"
+    if !not_before k (first through) then
+      .error { kind := .unsupported, why := "a crossing that goes on through where it touches is not measured" }
     return (high, ccw, pos, t) :: (← Along.walk backs through to toAt fuel t (!high) (!ccw))
 
 /-- `a.look start way` describes the branch at the point `start`, moving in the direction `way`. It returns the angle,

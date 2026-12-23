@@ -31,7 +31,7 @@ none. -/
 def rootOf (what : String) (x : Surd) : Res Surd :=
   match x.root? with
   | some r => .ok r
-  | none => .error ⟨.noRoot, s!"{what}: the root of {x}, which is below zero or of numbers too long", []⟩
+  | none => .error { kind := .noRoot, why := s!"{what}: the root of {x}, which is below zero or of numbers too long" }
 
 /-- An angle, given by its cosine and sine. -/
 abbrev Turn := Surd × Surd

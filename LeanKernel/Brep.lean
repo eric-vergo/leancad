@@ -356,6 +356,23 @@ def byTwos {α : Type} : List α → List (List α)
   | x :: y :: rest => [x, y] :: byTwos rest
   | l => l.map ([·])
 
+/-- `surfsTold l` names the surfaces `l` in words: the first two, and how many more there are. -/
+def surfsTold : List Surf → String
+  | [] => "no surface"
+  | [a] => a.told
+  | [a, b] => s!"{a.told} and {b.told}"
+  | a :: b :: rest => s!"{a.told}, {b.told} and {rest.length} more"
+
+/-- `partsTold about` says which surfaces the operands `about` are, and at which point. -/
+def partsTold (about : List Refusal.Operand) : String :=
+  let l := about.filterMap fun | .surf s => some s | _ => none
+  let at_ := (about.findSome? fun | .point p => some s!", at {p}" | _ => none).getD ""
+  (if l.isEmpty then "" else s!": {surfsTold l}") ++ at_
+
+/-- `closeTold about` is the sentence that refuses surfaces that touch too closely, about the operands `about`. -/
+def closeTold (about : List Refusal.Operand) : String :=
+  s!"two surfaces touch too closely to be told apart{partsTold about}; move one, so that they overlap or are clear of each other"
+
 /-- `byWedge about before l` pairs up the faces around a segment so that only solid lies between the two faces of
 each pair. The segment is then an edge once per pair, with a face on either side. A pair that is one face continuing
 across is not an edge. Where faces meet too closely to be paired, it refuses about the operands `about`.
@@ -373,7 +390,7 @@ def byWedge {α : Type} (about : List Refusal.Operand) (before : α → α → �
     let key := fun (l : List Use) => (l.map fun u => 2 * u.surf + u.out.toNat).headD 0
     return (sortBy (fun a b => key a < key b) (twos.filter fun (l : List Use) => match l with | [u, v] => !goesOn u v | _ => true)).flatten
   let bent := (l.map (·.1)).filter fun u => (l.filter fun v => goesOn u v.1).length < 2
-  if bent.length > 2 then refuse .tooClose "faces that meet along an edge too closely to be told apart" about
+  if bent.length > 2 then refuse .tooClose s!"faces that meet along an edge too closely to be told apart{partsTold about}" about
   return bent
 
 /-- `usesAt tab rule on p way` is how a segment bounds the faces around it, decided at the point `p` on it, where
@@ -389,7 +406,7 @@ def usesAt (tab : List Surf) (rule : Rule) (on : List Nat) (p way : P3) : Res (L
   -- A refusal here is about the surfaces through the point, and the point.
   let touched := (on.filterMap (tab[·]?)).map .surf ++ [.point p]
   let uses ← on.mapM fun i => do
-    let some s := tab[i]? | throw "no such surface"
+    let some s := tab[i]? | refuse .unsupported "an edge on a surface that is not listed"
     let d := (s.grad p).cross way
     let at_ := fun (d : P3) =>
       let q := s.step p d
@@ -404,7 +421,7 @@ def usesAt (tab : List Surf) (rule : Rule) (on : List Nat) (p way : P3) : Res (L
       return (match l with | some out => [((⟨i, out, out⟩ : Use), s, d)] | none => []) ++
         (match r with | some out => [(⟨i, out, !out⟩, s, -d)] | none => [])
     | _, _ =>
-      refuse .tooClose "two surfaces touch too closely to be told apart" touched
+      refuse .tooClose (closeTold touched) touched
   byWedge touched (fun (_, o) (s, a) (t, b) =>
     let turn := fun (a : P3) => (o.dot a, (o.cross a).dot way)
     -- Where they start out in the same direction, we order them by which side of `b`'s surface the other curves
@@ -464,7 +481,7 @@ def usesNear (tab : List Surf) (rule : Rule) (on : List Nat) (p way : F3) : Res 
     Thunk.mk fun _ => if on.contains i then none else told (s.side here)).toArray
   let touched := (on.filterMap (tab[·]?)).map .surf ++ [.point here]
   let uses ← on.mapM fun i => do
-    let some s := tab[i]? | throw "no such surface"
+    let some s := tab[i]? | refuse .unsupported "an edge on a surface that is not listed"
     let d := F3.unit ((outward s p).cross way)
     let at_ := fun (d : F3) => faceAt rule n i fun j =>
       if on.contains j then (tab[j]?).bind fun t => told (sideNear s t p d)
@@ -473,7 +490,7 @@ def usesNear (tab : List Surf) (rule : Rule) (on : List Nat) (p way : F3) : Res 
     | some l, some r =>
       return (match l with | some out => [((⟨i, out, out⟩ : Use), s, d)] | none => []) ++
         (match r with | some out => [(⟨i, out, !out⟩, s, d.smul (-1))] | none => [])
-    | _, _ => refuse .tooClose "two surfaces touch too closely to be told apart" touched
+    | _, _ => refuse .tooClose (closeTold touched) touched
   byWedge touched (fun (_, o) (s, a) (t, b) =>
     -- Adding any amount of a full turn or more keeps their order.
     let turn := fun (a : F3) => let x := ((o.cross a).dot way).atan2 (o.dot a); if x < -Tol.way then x + 7 else x
@@ -628,12 +645,12 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
     | first :: rest, some last =>
       let back := g matches .bow _ _ _ true
       if !((← use (.t (if back then first / 2 else first - 1))).isEmpty && (← use (.t (last + 1))).isEmpty) then
-        refuse .unclosed "the solid goes on past the box given to a part of it, or without end"
+        refuse .unclosed "the solid goes on past the box given to a part of it, or without end; give a box that holds the part, or none"
       let parts ← (ts.zip rest).mapM fun (a, b) => do
         return (Curve.At.t a, Curve.At.t b, ← use (.t (amid a b)))
       return ((joined parts).filterMap fun (a, b, u) => if u.isEmpty then none else some ⟨g, some (a, b), u, none⟩, loose, cuts)
     | _, _ =>
-      if !(← use (.t 1)).isEmpty then refuse .unclosed "the solid goes on past the box given to a part of it, or without end"
+      if !(← use (.t 1)).isEmpty then refuse .unclosed "the solid goes on past the box given to a part of it, or without end; give a box that holds the part, or none"
       return ([], [], [])
   | .crossed .. | .tubed .. =>
     let some (_, _, a) := g.branched? | return ([], [], [])
@@ -656,9 +673,9 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
         if backs.any fun (t', cross) => cross && same t t' then [(t, true, some true), (t, false, some false)]
         else let r : Bool := decide ((a.under t.1 t.2).2.sign > 0); [(t, r, some r)]
     let parts ← leaves.mapM fun (t, r, side) => do
-      let some (t', h') := Along.next corners t r | throw "a crossing's piece that comes to no corner"
-      let some (m : Turn) := (if r then between t t' else between t' t) | throw "no place found between two corners of a crossing"
-      let (some p, some way) := (a.point m.1 m.2 r, a.way m.1 m.2 r) | throw "a crossing that is not there between two corners"
+      let some (t', h') := Along.next corners t r | refuse .unsupported "a crossing's piece that comes to no corner"
+      let some (m : Turn) := (if r then between t t' else between t' t) | refuse .undecided "no place found between two corners of a crossing"
+      let (some p, some way) := (a.point m.1 m.2 r, a.way m.1 m.2 r) | refuse .unsupported "a crossing that is not there between two corners"
       let i := (V3.of p : V3 Iv)
       -- On a cone, only the part beyond its apex in the direction it opens belongs to it. A piece at the apex or on the
       -- other nappe belongs to no face.
@@ -694,7 +711,7 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
       return (if u.isEmpty then [] else [⟨g, none, u, none⟩], [], [])
     | first :: rest =>
       let parts ← (ts.zip (rest ++ [first])).mapM fun (a, b) => do
-        let some m := between a b | throw "no place found between two cuts of a circle"
+        let some m := between a b | refuse .undecided "no place found between two cuts of a circle"
         return (Curve.At.turn a.1 a.2, Curve.At.turn b.1 b.2, ← use (.turn m.1 m.2))
       match joined parts with
       | [(_, _, u)] => return (if u.isEmpty then [] else [⟨g, none, u, none⟩], [], cuts)
@@ -758,14 +775,14 @@ def curvesOf (_tab : List Surf) (_rule : Rule) (a b : Surf × List Place) :
   | _ =>
     let why := match found with
       | .error e => e
-      | _ => ⟨.unsupported, "they cross in no line, circle or ellipse", []⟩
+      | _ => { kind := .unsupported, why := "they cross in no line, circle or ellipse" }
     let places := places.filter fun p => !p.bare
     if places.isEmpty then return ([], false)
     -- Tracing a spheroid's parallel is not shown to find all of it, and finding nothing does not mean nothing is
     -- there.
     if [a.1, b.1].any (· matches .husk .. | .plate .. | .eave .. | .bead .. | .spun .. | .lathe ..) then
       refuse .unsupported s!"{a.1.told} and {b.1.told}: where they cross is not told" [.surf a.1, .surf b.1]
-    if oneQuadric a.1 b.1 then refuse .tooClose s!"{a.1.told} and {b.1.told} are one surface, written in two ways" [.surf a.1, .surf b.1]
+    if oneQuadric a.1 b.1 then refuse .tooClose s!"{a.1.told} and {b.1.told} are one surface, written in two ways; write it with the same numbers in both places" [.surf a.1, .surf b.1]
     -- A cylinder and a quadric, or a cone and a sphere, meet in a curve that is represented exactly.
     match (Surf.crossed a.1 b.1).map (a.1, b.1, ·) <|> (Surf.crossed b.1 a.1).map (b.1, a.1, ·) with
     | .ok (s, t, al) => return ([(.crossed s t al, [], places)], false)
@@ -782,7 +799,7 @@ def curvesOf (_tab : List Surf) (_rule : Rule) (a b : Surf × List Place) :
       -- But a place is as thin where the boxes of two parts side by side only touch, and there the surfaces are apart.
       if 0 < all.width && Rat.float all.width < Tol.short then
         if apart [] (.all []) [a.1, b.1] [] [] 4096 all then return ([], false)
-        refuse .tooClose s!"a {a.1.kind} and a {b.1.kind} meet in a place too small beside the whole solid to tell where they cross"
+        refuse .tooClose s!"a {a.1.kind} and a {b.1.kind} meet in a place too small beside the whole solid to tell where they cross; make them overlap by more, or not at all"
           [.surf a.1, .surf b.1]
       let arcs ← traced a.1 b.1 all
       return ((arcs.filter fun g => !g.isTip all && (box :: rest).any fun b => (b.meet g.box).isSome).map fun g => (.traced g, [], places), true)
@@ -1026,7 +1043,7 @@ def shared (surfs : List Surf) (l : List Found) : Res (List Found) := do
   let ownOf := fun (k : Nat × Nat × Nat) => ((l.filter fun (g, _, _) => pairOf g == some k).flatMap (·.2.2)).eraseDups
   let fresh := (given.map (·.1)).eraseDups.filter fun k => k.1 = 1 && !(more k (ownOf k)).isEmpty
   let again ← fresh.mapM fun k => do
-    let (some s, some t) := (surfs[k.2.1]?, surfs[k.2.2]?) | throw "a traced curve of no two surfaces"
+    let (some s, some t) := (surfs[k.2.1]?, surfs[k.2.2]?) | refuse .unsupported "a traced curve of no two surfaces"
     let (found, _) ← curvesOf surfs (.all []) (s, ownOf k ++ more k (ownOf k)) (t, [⟨none, []⟩])
     -- Another pair may still come before this one on a curve that only the new places show.
     return found.filter fun (g, _, reach) => keeper g reach == some k
@@ -1155,7 +1172,7 @@ def scaledBack (b : Brep) (k : Rat) : Res Brep := do
   let surf := fun (s : Surf) => do
     match ← (Solid.prim [(s, false)] none).scaled (Surd.ofRat k) with
     | .prim [(s, _)] _ => return s
-    | _ => throw "a surface scaled"
+    | _ => refuse .unsupported "a surface that is not one surface when it is scaled"
   let curve := fun (g : Curve) => (do match g with
     | .line p v => return .line (up p) (up v)
     | .circle c a u w r2 => return .circle (up c) a (up u) (up w) (r2 * Surd.ofRat (k * k))
@@ -1184,14 +1201,22 @@ def makeScaled (s : Solid) : Res Brep := do
   let b := more.foldl Box.join b
   let k := binade (max (b.hi.1 - b.lo.1) (max (b.hi.2.1 - b.lo.2.1) (b.hi.2.2 - b.lo.2.2))) / 16
   if k ≤ 0 || k = 1 then return ← makeAs s
-  (← (makeAs (← s.scaled (Surd.ofRat (1 / k)))).mapError fun r => (r.scaledBy (Surd.ofRat k)).asIn s).scaledBack k
+  (← (makeAs (← s.scaled (Surd.ofRat (1 / k)))).mapError (·.atSize (Surd.ofRat k) s)).scaledBack k
+
+/-- `endless s` is the refusal of the recipe `s`, which is not shown to have an end (`Solid.bounded`), about the surfaces
+of the parts it finds no end for (`Solid.endlessSurfs`). -/
+def endless (s : Solid) : Refusal :=
+  let l := s.endlessSurfs
+  let part := if l.isEmpty then "" else s!": no end is found for the part bounded by {surfsTold l}"
+  { kind := .unclosed, why := s!"the solid is not shown to have an end{part}; cut it off, for instance by `∩` with a block",
+    operands := l.map .surf }
 
 /-- `checked s` refuses the recipe `s` where a part of it is refused or bounded by a surface that is not proper
 (`Solid.no`), and, as `unclosed`, where it is not shown to have an end (`Solid.bounded`), about the surfaces of the
 parts it finds no end for (`Solid.endlessSurfs`). -/
 def checked (s : Solid) : Res Unit := do
   if let some why := s.no then throwThe Refusal why
-  unless s.bounded do refuse .unclosed "the solid is not shown to have an end" (s.endlessSurfs.map .surf)
+  unless s.bounded do throwThe Refusal (endless s)
 
 /-- `makeUnbounded s` is the boundary of the recipe `s`, as `make` builds it, without its test that `s` has an end
 (`Solid.bounded`). It is for the kernel's own calls on a part it builds, which may go on without end, as the part
@@ -1302,7 +1327,7 @@ def makeScaledWith (m : Memo) (s : Solid) : Res (Brep × Memo) := do
   let b := more.foldl Box.join b
   let k := binade (max (b.hi.1 - b.lo.1) (max (b.hi.2.1 - b.lo.2.1) (b.hi.2.2 - b.lo.2.2))) / 16
   if k ≤ 0 || k = 1 then return ← makeAsWith m s
-  let (b, m) ← (makeAsWith m (← s.scaled (Surd.ofRat (1 / k)))).mapError fun r => (r.scaledBy (Surd.ofRat k)).asIn s
+  let (b, m) ← (makeAsWith m (← s.scaled (Surd.ofRat (1 / k)))).mapError (·.atSize (Surd.ofRat k) s)
   return (← b.scaledBack k, m)
 
 /-- `makeWith m s` is `make s`, with the curves of pairs of surfaces that the memo `m` holds read from it rather than

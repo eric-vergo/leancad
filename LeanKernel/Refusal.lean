@@ -13,6 +13,8 @@ the sentence, and, where the kernel has them at hand, the surfaces, numbers, poi
 * `LeanKernel.Refusal`: a refusal, with its kind, its sentence and its operands.
 * `LeanKernel.Res`: a result, or the refusal that stands in its place.
 * `LeanKernel.refuse`: refuses with a refusal of a given kind.
+* `LeanKernel.Res.during`: names the operation that a refusal comes from.
+* `LeanKernel.Res.asked`: names it, and says what was asked for, with its numbers, before the reason.
 
 A sentence alone is a refusal of the kind `unclassified`, so `throw "…"` still refuses with that sentence. A refusal
 is written as its sentence, so a refusal printed reads as the sentence alone.
@@ -68,8 +70,9 @@ inductive Refusal.Operand where
   | measure (v : Val)
 deriving BEq, Repr, Inhabited
 
-/-- A refusal: the reason the kernel gives where it refuses. `why` is the sentence, `kind` the kind of refusal, and
-`operands` the surfaces, numbers, points and measures it is about, where the kernel has them at hand. -/
+/-- A refusal: the reason the kernel gives where it refuses. `why` is the sentence, `kind` the kind of refusal,
+`operands` the surfaces, numbers, points and measures it is about, where the kernel has them at hand, and `operation`
+the operation that refused, where it is named (`Res.during`, `Res.asked`). -/
 structure Refusal where
   /-- The kind of refusal. -/
   kind : Refusal.Kind := .unclassified
@@ -77,6 +80,9 @@ structure Refusal where
   why : String
   /-- What the refusal is about, where the kernel has it at hand. -/
   operands : List Refusal.Operand := []
+  /-- The operation that refused, by the name a user writes, such as `filleted`; `none` where nothing names it. It is no
+  part of the sentence. -/
+  operation : Option String := none
 deriving Repr, Inhabited
 
 namespace Refusal
@@ -95,6 +101,21 @@ def reworded (r : Refusal) (f : String → String) : Refusal := { r with why := 
 /-- `r.about l` is `r` about the operands `l` too, after its own. -/
 def about (r : Refusal) (l : List Operand) : Refusal := { r with operands := r.operands ++ l }
 
+/-- `r.during op` is `r` with `op` as the operation that refused, or `r` itself where it names one already. So where one
+operation calls another, the innermost is named. -/
+def during (r : Refusal) (op : String) : Refusal := { r with operation := r.operation <|> some op }
+
+/-- `r.asked op what` is `r` with `op` as the operation that refused, and with `what`, which says what was asked for in
+words and numbers, before its sentence: "a round of radius 12 cannot be made: …". Where `r` names an operation already,
+it is `r` itself. -/
+def asked (r : Refusal) (op what : String) : Refusal :=
+  if r.operation.isSome then r else { r with why := s!"{what} cannot be made: {r.why}", operation := some op }
+
+/-- `r.calledAs op inner` is `r` with `op` as the operation that refused where it names `inner`: `op` does its work by
+`inner`, and a user wrote `op`. -/
+def calledAs (r : Refusal) (op inner : String) : Refusal :=
+  if r.operation == some inner then { r with operation := some op } else r
+
 /-- The surfaces a refusal is about. -/
 def surfs (r : Refusal) : List Surf := r.operands.filterMap fun | .surf s => some s | _ => none
 
@@ -105,6 +126,17 @@ end Refusal
 
 /-- A result, or the refusal that stands in its place. -/
 abbrev Res := Except Refusal
+
+/-- `Res.during op r` is the result `r`, and where it is a refusal that names no operation, that refusal with `op` as the
+operation that refused (`Refusal.during`). -/
+def Res.during {α : Type} (op : String) (r : Res α) : Res α := r.mapError (·.during op)
+
+/-- `Res.asked op what r` is the result `r`, and where it is a refusal that names no operation, that refusal with `op`
+as the operation that refused and `what` before its sentence (`Refusal.asked`). -/
+def Res.asked {α : Type} (op what : String) (r : Res α) : Res α := r.mapError (·.asked op what)
+
+/-- `Res.calledAs op inner r` is the result `r`, and where it is a refusal of `inner`, one of `op` (`Refusal.calledAs`). -/
+def Res.calledAs {α : Type} (op inner : String) (r : Res α) : Res α := r.mapError (·.calledAs op inner)
 
 /-- A sentence thrown is a refusal of the kind `unclassified` (`Refusal.ofWhy`), so that `throw "…"` refuses with that
 sentence. This is the instance that `throw` takes in `Res`; a refusal of a kind is thrown with `refuse`. A handler
@@ -120,5 +152,10 @@ instance (priority := high) : MonadExceptOf String Res where
 abbrev refuse {m : Type → Type} {α : Type} [MonadExceptOf Refusal m] (kind : Refusal.Kind) (why : String)
     (operands : List Refusal.Operand := []) : m α :=
   MonadExceptOf.throw ({ kind, why, operands } : Refusal)
+
+/-- `refuseIn op kind why operands` is `refuse kind why operands`, with `op` as the operation that refuses. -/
+abbrev refuseIn {m : Type → Type} {α : Type} [MonadExceptOf Refusal m] (op : String) (kind : Refusal.Kind) (why : String)
+    (operands : List Refusal.Operand := []) : m α :=
+  MonadExceptOf.throw ({ kind, why, operands, operation := some op } : Refusal)
 
 end LeanKernel

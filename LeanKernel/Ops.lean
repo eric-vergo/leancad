@@ -1,4 +1,5 @@
 import LeanKernel.Measure
+import LeanKernel.Tags
 
 /-!
 # Operations
@@ -136,10 +137,17 @@ def halfSpace (n : P3) (d : Surd) : Solid := prim [(.plane n d, false)] none
 /-- `block lo hi` is the block of the points from `lo` to `hi` along each axis. The corner `lo` is the one with the
 least coordinates: corners that are in the other order along an axis have no point between them, and are refused. -/
 def block (lo hi : P3) : Solid :=
-  if (hi - lo).x.isZero || (hi - lo).y.isZero || (hi - lo).z.isZero then refused ⟨.invalid, "a block with a side of no length", [.point lo, .point hi]⟩ else
+  if (hi - lo).x.isZero || (hi - lo).y.isZero || (hi - lo).z.isZero then refused
+      { kind := .invalid,
+        why := s!"a block with a side of no length: it runs from {lo} to {hi}; give its two corners different x, y and z",
+        operands := [.point lo, .point hi], operation := some "block" } else
   let along : List (String × Surd × Surd) := [("x", lo.x, hi.x), ("y", lo.y, hi.y), ("z", lo.z, hi.z)]
   if let some (axis, a, b) := along.find? fun (_, a, b) => b.lt a then
-    refused ⟨.invalid, s!"a block whose corners are in the other order along {axis}, from {a} down to {b}", [.point lo, .point hi]⟩ else
+    let swap := s!"give the smaller {axis} in the first corner"
+    refused
+        { kind := .invalid,
+          why := s!"a block whose corners are in the other order along {axis}, from {a} down to {b}; {swap}",
+          operands := [.point lo, .point hi], operation := some "block" } else
   prim [(.plane (vec 1 0 0) hi.x, false), (.plane (vec 0 1 0) hi.y, false), (.plane (vec 0 0 1) hi.z, false),
     (.plane (vec (-1) 0 0) (-lo.x), false), (.plane (vec 0 (-1) 0) (-lo.y), false),
     (.plane (vec 0 0 (-1)) (-lo.z), false)] (some ((Box.point lo).join (Box.point hi)))
@@ -155,13 +163,18 @@ def tubeBox (p q a : P3) (r : Surd) : Box :=
   ⟨(b.lo.1 - x, b.lo.2.1 - y, b.lo.2.2 - z), (b.hi.1 + x, b.hi.2.1 + y, b.hi.2.2 + z)⟩
 
 def ball (c : P3) (r : Surd) : Solid :=
-  if r.sign ≤ 0 then refused ⟨.invalid, "a ball with no radius", [.number r]⟩ else
+  if r.sign ≤ 0 then refused
+      { kind := .invalid, why := s!"a ball with no radius: its radius is {r}, and has to be above 0",
+        operands := [.number r], operation := some "ball" } else
   prim [(.sphere c (r * r), false)] (some ((Box.point c).grow (up r)))
 
 /-- `cylinder p q r` is the cylinder of radius `r` from `p` to `q`. -/
 def cylinder (p q : P3) (r : Surd) : Solid :=
   let a := q - p
-  if r.sign ≤ 0 || a.isZero then refused ⟨.invalid, "a cylinder with no radius or no length", [.point p, .point q, .number r]⟩ else
+  if r.sign ≤ 0 || a.isZero then refused
+      { kind := .invalid,
+        why := s!"a cylinder with no radius or no length: its radius is {r}, and it runs from {p} to {q}",
+        operands := [.point p, .point q, .number r], operation := some "cylinder" } else
   prim [(.cyl p a (r * r), false), (.plane a (a.dot q), false), (.plane (-a) (-(a.dot p)), false)]
     (some (tubeBox p q a r))
 
@@ -171,7 +184,10 @@ def frustum (p q : P3) (r s : Surd) : Solid :=
   let given : List Refusal.Operand := [.point p, .point q, .number r, .number s]
   let (p, q, r, s) := if r.lt s then (q, p, s, r) else (p, q, r, s)
   if s.sign < 0 || (q - p).isZero then
-    refused ⟨.invalid, "a cone with a radius below nothing, or no length", given⟩ else
+    refused
+      { kind := .invalid,
+        why := s!"a cone with a radius below nothing, or no length: its radii are {r} and {s}, and it runs between {p} and {q}",
+        operands := given, operation := some "frustum" } else
   let a := q - p
   let tip := p + a.smul (r / (r - s))
   prim [(.cone tip (-a) ((r - s) * (r - s) / a.dot a), false), (.plane a (a.dot q), false),
@@ -179,7 +195,10 @@ def frustum (p q : P3) (r s : Surd) : Solid :=
     (some (tubeBox p q a r))
 
 def ring (c a : P3) (R r : Surd) : Solid :=
-  if r.sign ≤ 0 || R.isZero || a.isZero then refused ⟨.invalid, "a ring with no radius or no axis", [.point c, .number R, .number r]⟩ else
+  if r.sign ≤ 0 || R.isZero || a.isZero then refused
+      { kind := .invalid,
+        why := s!"a ring with no radius or no axis: its radii are {R} and {r}, and its axis is along {a}",
+        operands := [.point c, .number R, .number r], operation := some "ring" } else
   -- With its centre circle past the axis, a lemon reaches furthest at its tips, on the axis.
   let reach := if R.sign < 0 then (Iv.sqrtOfSquare (.ofSurd (r * r - R * R))).hi else up (R + r)
   prim [(.torus c a R r, false)] (some ((Box.point c).grow reach))
@@ -187,13 +206,18 @@ def ring (c a : P3) (R r : Surd) : Solid :=
 /-- `downward what lo hi` is the refusal of `what`, drawn from the height `lo` up to `hi`, where `hi` is below `lo`:
 nothing lies between the two. -/
 def downward (what : String) (lo hi : Surd) : Refusal :=
-  ⟨.invalid, s!"{what} whose heights are in the other order, from {lo} down to {hi}", [.number lo, .number hi]⟩
+  { kind := .invalid,
+    why := s!"{what} whose heights are in the other order, from {lo} down to {hi}; give the lower height first",
+    operands := [.number lo, .number hi] }
 
 /-- `quadric p q s lo hi` is the set of points with `ρ² ≤ p + q z + s z²` about the z axis, between the heights
 `lo` and `hi`. It is refused unless `lo` is below `hi`. -/
 def quadric (p q s lo hi : Surd) : Solid :=
-  if (hi - lo).isZero then refused ⟨.invalid, "a quadric of no height", [.number lo, .number hi]⟩ else
-  if hi.lt lo then refused (downward "a quadric" lo hi) else
+  if (hi - lo).isZero then refused
+      { kind := .invalid,
+        why := s!"a quadric of no height: it runs from {lo} to {hi}",
+        operands := [.number lo, .number hi], operation := some "quadric" } else
+  if hi.lt lo then refused ((downward "a quadric" lo hi).during "quadric") else
   let rho2 := fun (z : Surd) => (Iv.ofSurd (p + q * z + s * z * z)).hi
   -- The solid is widest at an end or, where it narrows towards both ends, in the middle.
   let mid := if s.sign < 0 then rho2 (-(q / (2 * s))) else 0
@@ -206,8 +230,11 @@ def quadric (p q s lo hi : Surd) : Solid :=
 /-- `ellipticCylinder a b lo hi` is the ellipse with semi-axes `a` along x and `b` along y, extruded from `lo` up to
 `hi`. It is refused unless `lo` is below `hi`. -/
 def ellipticCylinder (a b lo hi : Surd) : Solid :=
-  if a.isZero || b.isZero || (hi - lo).isZero then refused ⟨.invalid, "an elliptic cylinder with no width or no height", [.number a, .number b, .number lo, .number hi]⟩ else
-  if hi.lt lo then refused (downward "an elliptic cylinder" lo hi) else
+  if a.isZero || b.isZero || (hi - lo).isZero then refused
+      { kind := .invalid,
+        why := s!"an elliptic cylinder with no width or no height: its semi-axes are {a} and {b}, and it runs from {lo} to {hi}",
+        operands := [.number a, .number b, .number lo, .number hi], operation := some "ellipticCylinder" } else
+  if hi.lt lo then refused ((downward "an elliptic cylinder" lo hi).during "ellipticCylinder") else
   prim [(.tube (vec 0 0 0) (vec a 0 0) (vec 0 b 0), false), (.plane (vec 0 0 1) hi, false), (.plane (vec 0 0 (-1)) (-lo), false)]
     (some ((Box.point (vec a b lo)).join (Box.point (vec (-a) (-b) hi))))
 
@@ -228,7 +255,9 @@ def parabolic (a b c : P2) : Solid :=
   let of := fun (p : P2) => vec p.1 p.2 0
   let (a, b, c) := (of a, of b, of c)
   let (u, w) := ((b - a).smul 2, a - b.smul 2 + c)
-  if (u.cross w).isZero then refused ⟨.invalid, "a parabola through three points on a line", [.point a, .point b, .point c]⟩ else
+  if (u.cross w).isZero then refused
+      { kind := .invalid, why := s!"a parabola through three points on a line: {a}, {b} and {c}",
+        operands := [.point a, .point b, .point c], operation := some "parabolic" } else
   prim [(.trough a u w, false)] none
 
 /-- `left a b c` is the sign of twice the signed area of `a b c`, positive with `c` to the left of `a b`. -/
@@ -352,13 +381,34 @@ def crossed (l : List P2) : Option ((P2 × P2) × (P2 × P2) × List P2) :=
     | [] => none
     | at_ => some ((a, b), (c, d), at_)
 
+/-- `meetAt ps` says that two sides or legs of an outline meet at the first of the points `ps`, and what is asked of
+them. -/
+def meetAt (ps : List P2) : String :=
+  let at_ := match ps with | p :: _ => s!" at {toldPoint p}" | [] => ""
+  s!"meet{at_}, and may meet only where one ends and the next starts"
+
+/-- `sidesMeet (a, b) (c, d) ps` says that the sides from `a` to `b` and from `c` to `d` of an outline meet, at the
+points `ps`. -/
+def sidesMeet (s t : P2 × P2) (ps : List P2) : String :=
+  s!"its sides from {toldPoint s.1} to {toldPoint s.2} and from {toldPoint t.1} to {toldPoint t.2} {meetAt ps}"
+
 /-- `notSimple l at_` is the refusal of the closed outline through the points `l` where it is not simple: two of its
 sides meet other than where one ends and the next starts. It is about the points where they meet, placed in space by
 `at_`. No point of `l` is the one before it. -/
 def notSimple (l : List P2) (at_ : P2 → P3) : Option Refusal :=
-  (crossed l).map fun ((a, b), (c, d), ps) =>
-    ⟨.invalid, s!"an outline that is not simple: its sides from {toldPoint a} to {toldPoint b} and from {toldPoint c} to {toldPoint d} meet",
-      ps.map fun p => .point (at_ p)⟩
+  (crossed l).map fun (a, b, ps) =>
+    { kind := .invalid,
+      why := s!"an outline that crosses or touches itself: {sidesMeet a b ps}",
+      operands := ps.map fun p => .point (at_ p) }
+
+/-- `noArea outline op` is the refusal of the closed outline through the points `outline`, whose signed area is zero, by
+the operation `op`. It says where two sides meet that should not, if any do: they do where the outline crosses itself
+into loops that go round opposite ways, or runs back along itself. -/
+def noArea (outline : List P2) (op : String) : Refusal :=
+  let where_ := match crossed (tidied outline) with
+    | some (a, b, ps) => ": " ++ sidesMeet a b ps
+    | none => ", so it encloses nothing"
+  { kind := .invalid, why := "an outline whose signed area is zero" ++ where_, operation := some op }
 
 /-- `cutWhole l parts` holds when the convex parts `parts` of the counter-clockwise outline `l` each enclose some
 area, and together as much as `l`, so that no part lies on a line and none of `l` is left out. -/
@@ -372,16 +422,19 @@ meet other than where one ends and the next starts, so an outline that crosses i
 or a spike does, or touches itself at a corner is refused (`notSimple`). Its signed area must not be zero, and the
 convex parts it is cut into must each enclose some area and together make it up (`cutWhole`). -/
 def extrude (outline : List P2) (lo hi : Surd) : Solid :=
-  if (hi - lo).isZero then refused ⟨.invalid, "an outline drawn up by no height", [.number lo, .number hi]⟩ else
-  if hi.lt lo then refused (downward "an outline drawn up" lo hi) else
-  if (twiceArea outline).isZero then refused ⟨.invalid, "an outline whose signed area is zero", []⟩ else
+  if (hi - lo).isZero then refused
+      { kind := .invalid,
+        why := s!"an outline drawn up by no height: it runs from {lo} to {hi}",
+        operands := [.number lo, .number hi], operation := some "extrude" } else
+  if hi.lt lo then refused ((downward "an outline drawn up" lo hi).during "extrude") else
+  if (twiceArea outline).isZero then refused (noArea outline "extrude") else
   let outline := tidied outline
   match notSimple outline fun p => vec p.1 p.2 lo with
-  | some why => refused why
+  | some why => refused (why.during "extrude")
   | none =>
   let parts := convexParts outline.length (ccw outline)
   if !cutWhole (ccw outline) parts then
-    refused ⟨.unsupported, "an outline not cut into convex parts that make it up", []⟩ else
+    refused { kind := .unsupported, why := "an outline not cut into convex parts that make it up", operation := some "extrude" } else
   unions (parts.map fun part =>
     -- A point the outline repeats is the end of no side.
     let walls := ((sides part).filter fun (a, b) => a != b).map fun (a, b) =>
@@ -417,17 +470,19 @@ it is simple. Unlike `revolve`, it takes an outline that reaches past the axis, 
 as the section of a cone offset past its apex; a recipe states its outline at `ρ ≥ 0` and takes `revolve`. An
 outline with no point at `ρ > 0` is refused, since its part at `ρ ≥ 0` is at most a piece of the axis. -/
 def revolveCut (outline : List P2) : Solid :=
-  if (twiceArea outline).isZero then refused ⟨.invalid, "an outline whose signed area is zero", []⟩ else
+  if (twiceArea outline).isZero then refused (noArea outline "revolve") else
   let outline := tidied outline
   match notSimple outline fun p => vec p.1 0 p.2 with
-  | some why => refused why
+  | some why => refused (why.during "revolve")
   | none =>
   if !outline.any (·.1.sign > 0) then
-    refused ⟨.invalid, "an outline with no point off the axis at ρ above 0",
-      (outline.take 1).map fun p => .point (vec p.1 0 p.2)⟩ else
+    refused
+        { kind := .invalid,
+          why := "an outline with no point off the axis at ρ above 0: ρ is the distance from the axis",
+          operands := (outline.take 1).map fun p => .point (vec p.1 0 p.2), operation := some "revolve" } else
   let parts := convexParts outline.length (ccw outline)
   if !cutWhole (ccw outline) parts then
-    refused ⟨.unsupported, "an outline not cut into convex parts that make it up", []⟩ else
+    refused { kind := .unsupported, why := "an outline not cut into convex parts that make it up", operation := some "revolve" } else
   -- A convex part with no point at `ρ > 0` has only a piece of the axis at `ρ ≥ 0`, and its sides, which constrain
   -- nothing past the axis, would bound no solid; it is left out.
   unions ((parts.filter fun part => part.any (·.1.sign > 0)).map fun part =>
@@ -438,9 +493,12 @@ def revolveCut (outline : List P2) : Solid :=
 with a point at `ρ < 0` is refused; its sides may lie on the axis. It is read as `extrude` reads an outline: closed,
 without the points that repeat the one before, and refused unless it is simple (`revolveCut`). -/
 def revolve (outline : List P2) : Solid :=
-  if (twiceArea outline).isZero then refused ⟨.invalid, "an outline whose signed area is zero", []⟩ else
+  if (twiceArea outline).isZero then refused (noArea outline "revolve") else
   match outline.find? (·.1.sign < 0) with
-  | some p => refused ⟨.invalid, "an outline that reaches past the axis, to ρ below 0", [.point (vec p.1 0 p.2)]⟩
+  | some p => refused
+      { kind := .invalid,
+        why := s!"an outline that reaches past the axis, to ρ below 0, at {toldPoint p}: ρ is the distance from the axis",
+        operands := [.point (vec p.1 0 p.2)], operation := some "revolve" }
   | none => revolveCut outline
 
 /-! ### Outlines with arcs -/
@@ -784,23 +842,28 @@ The last two refuse an outline that touches itself at a corner. It is about the 
 space by `at_`, or else about the ends of the leg or legs. -/
 def Leg.notSimple (start : P2) (legs : List Leg) (at_ : P2 → P3) : Option Refusal :=
   let s := (Leg.pieces start legs).zipIdx
-  if s.isEmpty then some ⟨.invalid, "an outline with no legs", [.point (at_ start)]⟩ else
+  if s.isEmpty then some { kind := .invalid, why := "an outline with no legs", operands := [.point (at_ start)] } else
   (s.findSome? fun ((a, l), _) => (Leg.unfit a l).map fun why =>
-    ⟨.invalid, why, [a, l.stop].map fun p => .point (at_ p)⟩) <|>
+    { kind := .invalid, why := why, operands := [a, l.stop].map fun p => .point (at_ p) }) <|>
   -- Two legs that follow each other may meet only at the corner between them, which a leg that ends where it starts
   -- shares with both of its neighbours.
   (if s.length < 2 then none else s.findSome? fun ((a, l), _) => if l.stop != a then none else
-    some ⟨.invalid, s!"an outline that is not simple: its {Leg.toldAs a l} ends where it starts, among other legs",
-      [.point (at_ a)]⟩) <|>
+    some
+        { kind := .invalid,
+          why := s!"an outline that crosses or touches itself: its {Leg.toldAs a l} ends where it starts, among other legs",
+          operands := [.point (at_ a)] }) <|>
   s.findSome? fun ((a, l), i) => (s.drop (i + 1)).findSome? fun ((b, m), j) =>
     -- Two legs that follow each other share the corner between them.
     let shared := (if j = i + 1 then [l.stop] else []) ++ (if i = 0 && j + 1 = s.length then [a] else [])
     match Leg.meets (a, l) (b, m) shared with
-    | none => some ⟨.unsupported, s!"whether an outline's {Leg.toldAs a l} and {Leg.toldAs b m} meet is not told",
-        [a, l.stop, b, m.stop].map fun p => .point (at_ p)⟩
+    | none => some
+        { kind := .unsupported, why := s!"whether an outline's {Leg.toldAs a l} and {Leg.toldAs b m} meet is not told",
+          operands := [a, l.stop, b, m.stop].map fun p => .point (at_ p) }
     | some [] => none
-    | some ps => some ⟨.invalid, s!"an outline that is not simple: its {Leg.toldAs a l} and {Leg.toldAs b m} meet",
-        ps.map fun p => .point (at_ p)⟩
+    | some ps => some
+        { kind := .invalid,
+          why := s!"an outline that crosses or touches itself: its {Leg.toldAs a l} and {Leg.toldAs b m} {meetAt ps}",
+          operands := ps.map fun p => .point (at_ p) }
 
 /-- `Leg.past a l` is whether the leg `l` from `a`, both of whose ends are at `ρ ≥ 0`, reaches `ρ < 0`. An arc does
 where the point of its circle nearest `ρ = -∞` is on it and past the axis. A conic arc is `(w2 a + 2 w2 t p + t² b) / D`
@@ -821,10 +884,13 @@ out, and a straight leg back to `start` is added where the last leg stops elsewh
 no legs, with an arc that ends off its circle, with a leg that ends where it starts among other legs, or one whose legs
 meet other than where one ends and the next starts, is refused (`Leg.notSimple`). -/
 def extrudePath (start : P2) (legs : List Leg) (lo hi : Surd) : Solid :=
-  if (hi - lo).isZero then refused ⟨.invalid, "an outline drawn up by no height", [.number lo, .number hi]⟩ else
-  if hi.lt lo then refused (downward "an outline drawn up" lo hi) else
+  if (hi - lo).isZero then refused
+      { kind := .invalid,
+        why := s!"an outline drawn up by no height: it runs from {lo} to {hi}",
+        operands := [.number lo, .number hi], operation := some "extrudePath" } else
+  if hi.lt lo then refused ((downward "an outline drawn up" lo hi).during "extrudePath") else
   match Leg.notSimple start legs fun p => vec p.1 p.2 lo with
-  | some why => refused why
+  | some why => refused (why.during "extrudePath")
   | none =>
   let ends : List (Surf × Bool) := [(.plane (vec 0 0 1) hi, false), (.plane (vec 0 0 (-1)) (-lo), false)]
   let side := fun ((a, b) : P2 × P2) =>
@@ -842,18 +908,21 @@ def extrudePath (start : P2) (legs : List Leg) (lo hi : Surd) : Solid :=
       match wall with
       | .ok s => prim ((s, false) :: (if c.a == c.b then [] else [side (c.a, c.b)]) ++ ends)
           (some ⟨(b'.lo.1, b'.lo.2.1, z.lo.2.2), (b'.hi.1, b'.hi.2.1, z.hi.2.2)⟩)
-      | .error why => refused why
+      | .error why => refused (why.during "extrudePath")
 
 /-- `revolvePath start legs` is the outline of points `(ρ, z)`, `ρ ≥ 0`, revolved a full turn about the z axis. It is
 read as `extrudePath` reads it, and refused unless it is simple. An outline with a point at `ρ < 0`, or with an arc or
 a conic arc that reaches past the axis (`Leg.past`), is refused; its legs may lie on the axis. The face of a conic arc
 that runs from the axis back to it is not measured (`Face.measure`). -/
-def revolvePath (start : P2) (legs : List Leg) : Res Solid := do
+def revolvePath (start : P2) (legs : List Leg) : Res Solid := Res.during "revolvePath" do
   let at_ := fun (p : P2) => vec p.1 0 p.2
   if let some why := Leg.notSimple start legs at_ then throwThe Refusal why
   for (a, l) in Leg.pieces start legs do
     if a.1.sign < 0 || (← Leg.past a l) then
-      throwThe Refusal ⟨.invalid, "an outline that reaches past the axis, to ρ below 0", [a, l.stop].map (.point ∘ at_)⟩
+      throwThe Refusal
+          { kind := .invalid,
+            why := s!"an outline that reaches past the axis, to ρ below 0, on its {Leg.toldAs a l}: ρ is the distance from the axis",
+            operands := [a, l.stop].map (.point ∘ at_) }
   let s := within start legs
     (fun part => prim ((sides part).filterMap fun (a, b) => turnedSide a b)
       (joinBoxes (part.map fun p => (Box.point (vec p.1 p.1 p.2)).join (Box.point (vec (-p.1) (-p.1) p.2)))))
@@ -959,8 +1028,10 @@ points all in one plane, so that no four of them are out of one plane (`solidly`
 the points as given. -/
 def hull (points : List P3) : Solid :=
   if !solidly points then
-    refused ⟨.invalid, "a hull of points that span no solid: fewer than four, or all in one plane",
-      points.map .point⟩ else
+    refused
+        { kind := .invalid,
+          why := "a hull of points that span no solid: fewer than four, or all in one plane; add a point off that plane",
+          operands := points.map .point, operation := some "hull" } else
   -- We remove duplicates by syntactic comparison. A pair of copies of one point spans no plane, however each is written.
   let points := points.foldl (fun acc p => if acc.any (fun q => decide (q = p)) then acc else p :: acc) ([] : List P3)
   let planes := (Brep.pairs points).flatMap fun (p, q) => points.filterMap fun r =>
@@ -986,14 +1057,15 @@ def slidHull (points : List P3) (d : P3) : Solid := hull (points ++ points.map (
 
 /-- `upright s` is the solid `s`, drawn in the plane `y = 0` with its second coordinate pointing up. The point
 `(x, y, z)` maps to `(x, -z, y)`. -/
-def upright (s : Solid) : Res Solid := s.placed (vec 0 0 0) (vec 1 0 0) (vec 0 0 1) (vec 0 (-1) 0)
+def upright (s : Solid) : Res Solid :=
+  (s.placed (vec 0 0 0) (vec 1 0 0) (vec 0 0 1) (vec 0 (-1) 0)).calledAs "upright" "placed"
 /-- `s.turned cos sin` is the solid `s` rotated about the z axis by the angle with cosine `cos` and sine `sin`. -/
 def turned (s : Solid) (cos sin : Surd) : Res Solid :=
-  s.placed (vec 0 0 0) (vec cos sin 0) (vec (-sin) cos 0) (vec 0 0 1)
+  (s.placed (vec 0 0 0) (vec cos sin 0) (vec (-sin) cos 0) (vec 0 0 1)).calledAs "turned" "placed"
 
 /-- `s.turnedBy a` is the solid `s` rotated about the z axis by the angle `a`, no more exact than `a`. -/
 def turnedBy (s : Solid) (a : Angle) : Res Solid := do
-  return (← s.turned a.cos a.sin).withMark a.mark
+  return (← (s.turned a.cos a.sin).calledAs "turnedBy" "turned").withMark a.mark
 
 /-! ### Offset faces -/
 
@@ -1004,7 +1076,7 @@ def Surf.spheroid? : Surf → Res (Option (P3 × P3 × P3 × P3 × Bool))
     let m := p - q * q / (4 * s)
     if s.sign ≥ 0 || m.sign ≤ 0 then return none
     let o := c + a.smul (-(q / (2 * s)))
-    let .circle _ _ u v _ ← Curve.mkCircle o a m | throw "no circle"
+    let .circle _ _ u v _ ← Curve.mkCircle o a m | refuse .unsupported "a spheroid whose widest circle is none"
     let w := a.smul (← rootOf "a spheroid's length" (-(m / s)))
     return some (o, u, v, w, decide ((w.dot w - u.dot u).sign > 0))
   | _ => return none
@@ -1120,7 +1192,7 @@ of a part without end can miss most of it, as the outside of a ball has the ball
 with no box, which `Brep.make` measures where the rest of its recipe gives it an end and refuses otherwise.
 The result is no more exact than the boundaries built for the box, of the planar sides (`planarSides`) and of all
 the sides (`Solid.withMark`). A box from an approximate boundary can miss some of the part. -/
-def boxed (sides : List (Surf × Bool)) : Res Solid := do
+def boxed (sides : List (Surf × Bool)) : Res Solid := Res.during "boxed" do
   if let some why := (prim sides none).no then throwThe Refusal why
   if !boundedBy sides then return prim sides none
   -- Its planar sides alone may bound it. That gives a box to search for the other surfaces' intersections in.
@@ -1133,6 +1205,12 @@ def boxed (sides : List (Surf × Bool)) : Res Solid := do
   match Brep.makeUnbounded (prim sides outer) with
   | .ok b => return (prim sides (b.extent.or outer)).withMark (mark.min b.exactness)
   | .error _ => return (prim sides outer).withMark mark
+
+/-- `s.outward t still` is each surface written in the recipe `s`, with the one it becomes where the faces of `s` are
+offset outward by `t`, those on the surfaces for which `still` holds staying. One that shrinks away is left out. -/
+def outward (s : Solid) (t : Surd) (still : Surf → Bool) : List (Surf × Surf) :=
+  s.oriented.filterMap fun (r, flip) =>
+    if still r then some (r, r) else (Surf.out r (if flip then -t else t)).toOption.join.map (r, ·)
 
 /-- `s.sharply t still` is the recipe `s` with each face offset outward by `t`, and the offset faces extended until
 they meet so that edges stay sharp. The surfaces for which `still` holds do not move. For intersections and
@@ -1164,14 +1242,23 @@ def sharply (t : Surd) (still : Surf → Bool) : Solid → Res Solid
     return made.withMark ((found.map (·.exactness)).getD .exact)
   | inter a b => do return inter (← a.sharply t still) (← b.sharply t still)
   | diff a b => do return diff (← a.sharply t still) (← b.sharply (-t) still)
-  | union _ _ => refuse .unsupported "a union's faces are not moved one part at a time"
+  | union _ _ => refuse .unsupported "a union's faces are not moved one part at a time: `hollowed`, `grown` and `shrunk` take a union"
   | refused why => throwThe Refusal why
-  | note n s => do return note n (← s.sharply t still)
+  | note n s => do
+    -- A name goes where its surface goes. Where surfaces come to be one, it keeps only the names that all of them had.
+    let went := s.outward t still
+    let noted := went.filterMap fun (r, u) => if r.among (n.sides.map (·.1)) then some u else none
+    let sides := (agreed (went.map fun (r, u) => (u, r.tagsIn n.sides))).filter (·.1.among noted)
+    return note { n with sides := if n.sides.isEmpty then [] else sides } (← s.sharply t still)
 
 /-- `s.shell t opening` is the solid `s` minus everything more than `t` inside its faces. The faces on the surfaces
-for which `opening` holds are left out, and they become the rim of the wall. -/
-def shell (s : Solid) (t : Surd) (opening : Surf → Bool) : Res Solid := do
-  return s \ (← s.sharply (-t) opening)
+for which `opening` holds are left out, and they become the rim of the wall. The names of single faces stay on the outside,
+and one is given up where the wall's inside lies on the surface it names; a tag of the whole part names both sides. -/
+def shell (s : Solid) (t : Surd) (opening : Surf → Bool) : Res Solid :=
+    Res.asked "shell" s!"a shell of thickness {t}" do
+  let inside := (s.outward (-t) opening).filterMap fun (r, u) => if opening r then none else some u
+  let outside := s.renoted fun n => { n with sides := n.sides.filter fun (u, _) => !u.among inside }
+  return outside \ (← (s.renoted fun n => { n with sides := [] }).sharply (-t) opening)
 
 /-- `facing n d` selects as an opening the plane `n · x = d` with outward normal `n`. -/
 def facing (n : P3) (d : Surd) : Surf → Bool := fun s => ((Surf.plane n d).same s) = some false
@@ -1179,7 +1266,10 @@ def facing (n : P3) (d : Surd) : Surf → Bool := fun s => ((Surf.plane n d).sam
 /-- `s.sector cos sin` is the part of the solid `s` from `+x` around to the angle with cosine `cos` and sine `sin`,
 up to a full turn. -/
 def sector (s : Solid) (cos sin : Surd) : Solid :=
-  if sin.isZero && cos.isZero then refused ⟨.invalid, "a sector of no angle", [.number cos, .number sin]⟩ else
+  if sin.isZero && cos.isZero then refused
+      { kind := .invalid,
+        why := "a sector of no angle: its cosine and its sine are both 0",
+        operands := [.number cos, .number sin], operation := some "sector" } else
   -- For more than half a turn, the rest of the turn is cut out.
   if sin.isZero && cos.sign > 0 then s else
   if sin.sign < 0 then s \ prim [(.plane (vec 0 1 0) 0, false), (.plane (vec sin (-cos) 0) 0, false)] none else
@@ -1272,7 +1362,7 @@ def pieces (planes : List (P3 × Surd)) (a b : P3 × Surd) : List (P3 × P3) :=
 /-- The plane of a surface, refused for any other surface. -/
 def planeOf : Surf → Res (P3 × Surd)
   | .plane n d => pure (n, d)
-  | _ => refuse .unsupported "a solid to chamfer all round that is not made only of planes"
+  | _ => refuse .unsupported "a solid to chamfer all round that is not made only of planes: `bevelled` chamfers the edges that are picked"
 
 /-- Every piece of every line where two of the planes meet, with the two planes turned each way. -/
 def tries (planes : List (P3 × Surd)) : List (P3 × P3 × P3 × P3 × Surd × Surd) :=
@@ -1293,7 +1383,7 @@ unit vector from it into the face, square to it. Refused for a solid with a conc
 def edges (s : Solid) : Res (List (P3 × P3 × P3 × P3)) := do
   let ts := tries (← s.surfsOf.mapM planeOf)
   if ts.any fun (p, q, n₁, n₂, d₁, d₂) => isEdge s p q n₁ n₂ d₁ d₂ false then
-    refuse .unsupported "a solid to chamfer all round that is not convex"
+    refuse .unsupported "a solid to chamfer all round that is not convex: `bevelled` chamfers the edges that are picked"
   (ts.filter fun (p, q, n₁, n₂, d₁, d₂) => isEdge s p q n₁ n₂ d₁ d₂ true).mapM fun (p, q, n₁, n₂, _, _) =>
     return (p, q, ← into (q - p) n₁ n₂, ← into (q - p) n₂ n₁)
 
@@ -1302,7 +1392,7 @@ end PlaneEdges
 /-- `chamferAll s d corners` is the convex polyhedral solid `s` with every edge chamfered back by `d` along both its
 faces. With `corners`, each vertex is cut flat too, through the points on its faces at distance `d` from both
 edges. -/
-def chamferAll (s : Solid) (d : Surd) (corners : Bool) : Res Solid := do
+def chamferAll (s : Solid) (d : Surd) (corners : Bool) : Res Solid := Res.during "chamferAll" do
   let edges ← PlaneEdges.edges s
   let cut := fun (p q r inside : P3) =>
     let n := (q - p).cross (r - p)
@@ -1310,7 +1400,9 @@ def chamferAll (s : Solid) (d : Surd) (corners : Bool) : Res Solid := do
     halfSpace n (n.dot p)
   let bevels := edges.map fun (p, q, i, j) =>
     cut (p + i.smul d) (q + i.smul d) (p + j.smul d) (p + (i + j).smul (2 * d))
-  let s' := bevels.foldl (· ∩ ·) s
+  -- The new faces are told, so that `Solid.naming` can name them.
+  let new := if s.surfTags.all (·.2.isEmpty) then [] else bevels.flatMap fun c => c.surfsOf.map (·, [])
+  let s' := (bevels.foldl (· ∩ ·) s).withSides new
   if !corners then return s'
   let points := (edges.flatMap fun (p, q, _, _) => [p, q]).foldl
     (fun acc p => if acc.contains p then acc else p :: acc) ([] : List P3)

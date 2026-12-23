@@ -658,14 +658,14 @@ def at_ (g : Arc) (s : Float) : F3 × F3 :=
 /-- `g.wayAt s` is the derivative of the arc `g` at the parameter `s`, between 0 and `size`, exactly as its cubics
 give it there. -/
 def wayAt (g : Arc) (s : Surd) : Res P3 := do
-  let some x := s.rat? | throw "a place on an arc that is not told by a fraction"
+  let some x := s.rat? | refuse .undecided "a place on an arc that is not told by a fraction"
   let i := min (g.size - 1) x.floor.toNat
   let t := Surd.ofRat (x - i)
   match g.knots.drop i with
   | (p, v) :: (q, w) :: _ =>
     return p.smul (6 * t * t - 6 * t) + v.smul (3 * t * t - 4 * t + 1) + q.smul (6 * t - 6 * t * t) + w.smul (3 * t * t - 2 * t)
   | (_, v) :: _ => return v
-  | [] => throw "an arc with no knots"
+  | [] => refuse .unsupported "an arc with no knots"
 
 /-- The knots of `g` as floats, computed once for evaluating many points of it or meeting many surfaces. -/
 def floats (g : Arc) : Array (F3 × F3) := (g.knots.map fun (p, v) => (P3.float p, P3.float v)).toArray

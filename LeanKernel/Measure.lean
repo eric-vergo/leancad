@@ -31,7 +31,7 @@ namespace LeanKernel
 def signOf (what : String) (a : Val) : Res Int :=
   match a.sign? with
   | some s => .ok s
-  | none => .error ⟨.undecided, s!"{what} is not told", [.measure a]⟩
+  | none => .error { kind := .undecided, why := s!"{what} is not told", operands := [.measure a] }
 
 /-- `windsOf what a` is whether the angle `a`, a whole number of revolutions, is not zero. Where `Val.sign?` does
 not decide its sign, an enclosure of a well-formed `a` that lies within one revolution of zero shows that it is zero,
@@ -42,7 +42,7 @@ def windsOf (what : String) (a : Val) : Res Bool :=
   | none =>
     let e := a.enclose
     if a.fits && -(2 * Iv.pi.lo) < e.lo && e.hi < 2 * Iv.pi.lo then .ok false
-    else .error ⟨.undecided, s!"{what} is not told", [.measure a]⟩
+    else .error { kind := .undecided, why := s!"{what} is not told", operands := [.measure a] }
 
 /-- An edge as traversed by one face. -/
 structure Coedge where
@@ -94,35 +94,35 @@ def _root_.LeanKernel.besideOf (u w : P3) (s : Surd) : Res (Val × Val) := do
 def moment (c : Coedge) : Res (V3 Val) := do
   if let .traced g := c.edge.curve then
     -- We approximate it by the chords between its ends and knots, since it is only used to distinguish the two sides.
-    let (some (.t a, .t b), some (p, q)) := (c.edge.ends, c.ends) | throw "an arc with no ends"
-    let (some a, some b) := (a.rat?, b.rat?) | throw "a place on an arc that is not told by a fraction"
+    let (some (.t a, .t b), some (p, q)) := (c.edge.ends, c.ends) | refuse .unsupported "an arc with no ends"
+    let (some a, some b) := (a.rat?, b.rat?) | refuse .undecided "a place on an arc that is not told by a fraction"
     let inner := (g.knots.zipIdx.filter fun (_, i) => a < i && (i : Rat) < b).map (·.1.1)
     let l := p :: (if c.fwd then inner else inner.reverse) ++ [q]
     let sum := (l.zip (l.drop 1)).foldl (fun acc (p, q) => acc + p.cross (q - p)) (vec 0 0 0)
     return V3.of (sum.smul (Surd.ofRat (1 / 2)))
   if let .crossed _ _ al := c.edge.curve then
     -- We approximate this one too, by the chords to a point inside it.
-    let (some (.on x y r _, .on x' y' _ _), some (p, q)) := (c.edge.ends, c.ends) | throw "a crossing with no ends"
-    let some m := (if r then between (x, y) (x', y') else between (x', y') (x, y)) | throw "no place found within a crossing's piece"
-    let some mid := al.at m.1 m.2 r | throw "a crossing's piece that is not there"
+    let (some (.on x y r _, .on x' y' _ _), some (p, q)) := (c.edge.ends, c.ends) | refuse .unsupported "a crossing with no ends"
+    let some m := (if r then between (x, y) (x', y') else between (x', y') (x, y)) | refuse .undecided "no place found within a crossing's piece"
+    let some mid := al.at m.1 m.2 r | refuse .unsupported "a crossing's piece that is not there"
     return V3.of ((p.cross (mid - p) + mid.cross (q - mid)).smul (Surd.ofRat (1 / 2)))
   if let .tubed _ _ al := c.edge.curve then
     -- We approximate this one by the chords through thirty-one points inside it, so that a piece from a vertex all the
     -- way round to it is not taken as no area.
-    let (some (.on x y r m, .on x' y' _ m'), some (p, q)) := (c.edge.ends, c.ends) | throw "a crossing with no ends"
+    let (some (.on x y r m, .on x' y' _ m'), some (p, q)) := (c.edge.ends, c.ends) | refuse .unsupported "a crossing with no ends"
     let some inner := (List.range 31).mapM fun (i : Nat) => al.piece r (x, y) (x', y') m.isSome m'.isSome (mkRat (i + 1) 32)
-      | throw "a crossing's piece that is not there"
+      | refuse .unsupported "a crossing's piece that is not there"
     let l := p :: (if c.fwd then inner else inner.reverse) ++ [q]
     let sum := (l.zip (l.drop 1)).foldl (fun acc (p, q) => acc + p.cross (q - p)) (vec 0 0 0)
     return V3.of (sum.smul (Surd.ofRat (1 / 2)))
   if let .bow o u w back := c.edge.curve then
     -- About `o`, `x × dx` is `t² u × w dt`, or `-2 t⁻¹ u × w dt` when `back` holds.
-    let (some (.t a, .t b), some (p, q)) := (c.edge.ends, c.ends) | throw "a conic with no ends"
+    let (some (.t a, .t b), some (p, q)) := (c.edge.ends, c.ends) | refuse .unsupported "a conic with no ends"
     let part : Val := if back then Val.ofSurd (-1) * Val.log (b / a) else Val.ofSurd ((b * b * b - a * a * a) * Surd.ofRat (1 / 6))
     return V3.of ((o.cross (q - p)).smul (Surd.ofRat (1 / 2))) + (V3.of (u.cross w)).smul (if c.fwd then part else -part)
   if let .cube o v w k := c.edge.curve then
     -- About `o`, `x × dx` is `(t⁴ - b t²) v × w dt`.
-    let (some (.t a, .t b), some (p, q)) := (c.edge.ends, c.ends) | throw "a cubic with no ends"
+    let (some (.t a, .t b), some (p, q)) := (c.edge.ends, c.ends) | refuse .unsupported "a cubic with no ends"
     let part := (⟨[0, 0, -k, 0, 1]⟩ : Poly).over a b / 2
     return V3.of ((o.cross (q - p)).smul (Surd.ofRat (1 / 2)) + (v.cross w).smul (if c.fwd then part else -part))
   if let .beside _ u w s := c.edge.curve then
@@ -131,7 +131,7 @@ def moment (c : Coedge) : Res (V3 Val) := do
     return (V3.of (u.cross w)).smul ((if c.fwd then area else -area) * Val.ofSurd (← rootOf "an ellipse's area" ((u.cross w).dot (u.cross w))).inv)
   match c.edge.curve.frame? with
   | none =>
-    let some (p, q) := c.ends | throw "a line with no ends"
+    let some (p, q) := c.ends | refuse .unsupported "a line with no ends"
     return (V3.of ((p.cross q).smul (Surd.ofRat (1 / 2))))
   | some (o, u, w) =>
     let turned := (V3.of ((u.cross w).smul (Surd.ofRat (1 / 2))) : V3 Val).smul c.sweep
@@ -235,7 +235,7 @@ def onward (n : P3) (last : Coedge) (outs : List Coedge) : Res (Option Coedge) :
       let k := (c * s' - s * c').sign
       if k = 0 && unknown [u, v] then refuse .unsupported "two edges that leave a corner one way, and whose curvature is not known"
       let k := if k = 0 then -(right x u v) else k
-      if k = 0 then throw "two edges leave a corner one way"
+      if k = 0 then refuse .undecided "two edges leave a corner one way"
       return decide (k > 0)
     let best ← rest.foldlM (init := c) fun best d => do
       return if ← before (turn d) (turn best) then d else best
@@ -248,13 +248,13 @@ def Coedge.is (c d : Coedge) : Bool := c.fwd = d.fwd && c.edge.ends == d.edge.en
 unused edges. The function `out` gives where the face is looked at from at a point near which it goes on in some direction
 (`Surf.seenFrom`). -/
 def follow (out : P3 → P3 → Res (P3 × Option P3)) (first : Coedge) : Nat → Coedge → List Coedge → Res (List Coedge × List Coedge)
-  | 0, _, _ => .error ⟨.unclosed, "a loop does not close", []⟩
+  | 0, _, _ => .error { kind := .unclosed, why := "a loop does not close" }
   | fuel + 1, last, rest => do
     let some (_, here) := last.ends | return ([], rest)
     let at_ := fun (c : Coedge) => c.ends.any (·.1 == here)
     let outs := rest.filter at_ ++ (if at_ first then [first] else [])
     let next ← if outs.length < 2 then pure outs.head? else do
-      let some (_, i) := last.ways | throw "an edge with ends and no direction"
+      let some (_, i) := last.ways | refuse .unsupported "an edge with ends and no direction"
       let (n, axis) ← out here (-i)
       -- Of a double cone's two sides, the face goes on along the one it came by.
       let on := fun (c : Coedge) => axis.all fun a => c.ways.any fun (o, _) => (a.dot o).sign = -(a.dot i).sign
@@ -271,7 +271,7 @@ def follow (out : P3 → P3 → Res (P3 × Option P3)) (first : Coedge) : Nat �
 
 def loopsOf (out : P3 → P3 → Res (P3 × Option P3)) : Nat → List Coedge → Res (List (List Coedge))
   | _, [] => .ok []
-  | 0, _ => .error "too many loops"
+  | 0, _ => refuse .unsupported "too many loops"
   | fuel + 1, c :: rest =>
     match c.ends with
     | none => do return [c] :: (← loopsOf out fuel rest)
@@ -479,8 +479,8 @@ structure Run where
 
 /-- `knotsAlong c g` lists the knots of the arc `g` between the ends of the coedge `c`, in the coedge's direction. -/
 def knotsAlong (c : Coedge) (g : Arc) : Res (List (P3 × P3)) := do
-  let some (.t s, .t t) := c.edge.ends | throw "an arc with no ends"
-  let (some s, some t) := (s.rat?, t.rat?) | throw "a place on an arc that is not told by a fraction"
+  let some (.t s, .t t) := c.edge.ends | refuse .unsupported "an arc with no ends"
+  let (some s, some t) := (s.rat?, t.rat?) | refuse .undecided "a place on an arc that is not told by a fraction"
   let l := (g.knots.zipIdx.filter fun (_, i) => s < i && (i : Rat) < t).map (·.1)
   return if c.fwd then l else l.reverse.map fun (p, v) => (p, -v)
 
@@ -488,7 +488,7 @@ def knotsAlong (c : Coedge) (g : Arc) : Res (List (P3 × P3)) := do
 cross product of the two surfaces' normals there, oriented the way the arc's cubics go, or, where the surfaces are
 tangent, the cubics' own direction. -/
 def setOut (c : Coedge) (g : Arc) (p : P3) : Res P3 := do
-  let some (.t s, .t t) := c.edge.ends | throw "an arc with no ends"
+  let some (.t s, .t t) := c.edge.ends | refuse .unsupported "an arc with no ends"
   let k ← g.wayAt (if c.fwd then s else t)
   let k := if c.fwd then k else -k
   let n := (g.a.grad p).cross (g.b.grad p)
@@ -510,7 +510,7 @@ def runs (l : List Coedge) : Res (List Coedge × List Run) := do
     | .traced g => return (← knotsAlong c g, ← setOut c g p)
     | _ => match c.ways with
       | some (w, _) => return ([], w)
-      | none => throw "a crossing with no ends"
+      | none => refuse .unsupported "a crossing with no ends"
   for c in l do
     if let (some (sa, sb), some (p, q), some (a, b)) := (own c, c.edge.tips, c.edge.ends) then
       let apart := match c.edge.curve, a, b with
@@ -527,7 +527,7 @@ def runs (l : List Coedge) : Res (List Coedge × List Run) := do
   if plain.isEmpty && (l.map own).eraseDups.length = 1 then
     let starts := l.filterMap fun c => c.ends.map (·.1)
     for c in turned ((starts.zipIdx.find? fun (p, i) => (starts.drop (i + 1)).contains p).elim 0 (·.2)) do
-      let (some (sa, sb), some (p, q)) := (own c, c.ends) | throw "an arc with no ends"
+      let (some (sa, sb), some (p, q)) := (own c, c.ends) | refuse .unsupported "an arc with no ends"
       let (k, w) ← along c p
       open_ := true; knots := knots ++ k
       if from_.isNone then from_ := some p; way := w
@@ -540,7 +540,7 @@ def runs (l : List Coedge) : Res (List Coedge × List Run) := do
   let l := turned (first + 1)
   for (c, d) in l.zip (l.drop 1 ++ [l.head!]) do
     if let some (sa, sb) := own c then
-      let some (p, q) := c.ends | throw "an arc with no ends"
+      let some (p, q) := c.ends | refuse .unsupported "an arc with no ends"
       open_ := true
       if from_.isNone then from_ := some p; way := (← along c p).2
       -- Where the two surfaces touch, branches of the curve cross, and each continues its own way from there.
@@ -676,7 +676,7 @@ def ballShift (r2 : Surd) (o n m : P3) (ends : Option (P3 × P3)) : Res Val := d
 
 /-- The same for a circle on the sphere, measured from the pole `k`. -/
 def ballRim (r : Surd) (o k : P3) (c : Coedge) : Res Val := do
-  let .circle m a .. := c.edge.curve | throw "a line on a ball"
+  let .circle m a .. := c.edge.curve | refuse .unsupported "an edge of a ball's face that is no circle"
   let own ← if (a.cross k).isZero then pure k else pure (a.smul (← rootOf "a circle's axis" (a.dot a)).inv)
   let part := Val.ofSurd (r * (r - own.dot (m - o))) * (if (a.dot own).sign > 0 then c.sweep else -c.sweep)
   return part + (← ballShift (r * r) o k own c.ends)
@@ -721,7 +721,7 @@ structure Span where
 
 /-- The bands that make up the face `f` on a torus, where whole circles of one kind bound it. -/
 def ringSpans (f : Face) : Res (List Span) := do
-  let .torus c a R r := f.surf | throw "a ring is wanted"
+  let .torus c a R r := f.surf | refuse .unsupported "a face of no torus, measured as one"
   let all := f.loops.flatten
   let len ← rootOf "a torus's axis" (a.dot a)
   if all.any fun e => e.edge.ends.isSome then
@@ -762,7 +762,7 @@ def ringSpans (f : Face) : Res (List Span) := do
         let rho ← rootOf "a torus's circle" r2
         return ((((rho - R) / r, height c a len e.edge.curve / r) : Surd × Surd),
           decide (go e = decide ((a.dot b).sign > 0)))
-      | _ => throw "a line on a torus")
+      | _ => refuse .unsupported "an edge of a torus's face that is no circle")
   else if all.all fun e => (match e.edge.curve with | .circle _ b .. => (a.dot b).isZero | _ => false) then
     -- The circles go around the tube, each at an angle about the axis. Where the tube goes past the axis, none is whole.
     if (R - r).sign < 0 then refuse .unsupported "a whole circle round the tube of a torus that crosses its axis" [.surf f.surf]
@@ -820,7 +820,7 @@ def ringPatch (f : Face) (c a : P3) (len R r : Surd) : Res (Val × Val × Int) :
     -- Along each edge, and about the axis at a vertex on it, we take the angle turned, and the angle around the tube if
     -- it is about the axis.
     let steps ← (l.zip (l.drop 1 ++ l.take 1)).mapM fun (e, next) => do
-      let some (m, u, w) := e.edge.curve.frame? | throw "a line on a torus"
+      let some (m, u, w) := e.edge.curve.frame? | refuse .unsupported "an edge of a torus's face that is no circle"
       let b := u.cross w
       let o := m - c
       if a.parallel b then
@@ -832,7 +832,7 @@ def ringPatch (f : Face) (c a : P3) (len R r : Surd) : Res (Val × Val × Int) :
       let up := ((R * b.dot (a.cross o)).sign < 0) = e.fwd
       let along := (none, if up = e.fwd then e.sweep else -e.sweep)
       let some (_, p) := e.ends | return [along]
-      let some (m, _) := next.edge.curve.frame? | throw "a line on a torus"
+      let some (m, _) := next.edge.curve.frame? | refuse .unsupported "an edge of a torus's face that is no circle"
       if !((p - c).cross a).isZero then return [along]
       -- Seen from outside, the face is on the left. It lies below the edge there, and above one at the bottom.
       let on := fun (x y : P3) => Coedge.angle (1, 0) (x.dot y / (R * R), (a.cross x).dot y / (R * R * len))
@@ -1193,9 +1193,12 @@ def measure (f : Face) : Res Part := do
       return ((vec (← rootOf "a turned conic's circle" r2) 0 (a.dot (o - c) / len) : P3), decide ((e.fwd = out) = decide ((a.dot b).sign > 0)))
     let times := fun (k : Surd) (v : Res Val) => if k.isZero then (.ok 0 : Res Val) else v.map (Val.ofSurd k * ·)
     -- Where the conic crosses the axis, a face on it can close over the axis, and its part past the axis is not on it.
-    let reaches : Refusal := ⟨.unsupported, "a turned conic's face that reaches its axis is not measured", [.surf f.surf]⟩
+    let reaches : Refusal :=
+        { kind := .unsupported, why := "a turned conic's face that reaches its axis is not measured",
+          operands := [.surf f.surf] }
     let open_ : Refusal :=
-      if q.crossesAxis then reaches else ⟨.unclosed, "a turned conic's face open round", [.surf f.surf]⟩
+      if q.crossesAxis then reaches else
+          { kind := .unclosed, why := "a turned conic's face open round", operands := [.surf f.surf] }
     let parts : List (Val × Val) ← match g with
       | .ellipse m u w =>
         let turn := fun (p : P3) => (((p - m).dot u / u.dot u, (p - m).dot w / w.dot w) : Turn)
@@ -1242,7 +1245,7 @@ def measure (f : Face) : Res Part := do
             return ((area, (flow.zipIdx.foldr (fun (k, i) acc => (acc + k * Surd.ofRat (1 / (i + 1))) * t) 0)) : Val × Surd)
           let (a, b) := (← upTo s, ← upTo t)
           return (b.1 - a.1, Val.ofSurd (b.2 - a.2))
-      | _ => throw "a turned conic of another kind"
+      | _ => refuse .unsupported "a turned conic of another kind"
     let round := fun (l : List Val) => 2 * Val.pi * Val.sum l
     return ⟨vector, some (round (parts.map (·.1))), signed out (round (parts.map (·.2))), c, if rims.isEmpty then 1 else parts.length⟩
   | .lathe c a o g k b =>
@@ -1439,7 +1442,7 @@ def measure (f : Face) : Res Part := do
         | .circle _ a .. =>
           let len ← rootOf "an arc's axis" (a.dot a)
           return signed f.out (Val.ofSurd (r * height c a len e.edge.curve) * e.sweep)
-        | _ => throw "a line on a ball"
+        | _ => refuse .unsupported "an edge of a ball's face that is no circle"
       let corners ← (l.zip (l.drop 1 ++ l.take 1)).mapM fun (e, next) => do
         match e.ways, next.ways, e.ends with
         | some (_, i), some (o, _), some (_, p) =>

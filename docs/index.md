@@ -111,7 +111,8 @@ def volumes (merge : Bool) : Res (List String) := do
 
 A part of a recipe can carry a note: `Solid.note n s` is the solid `s` with the note `n` on it, as Lean's
 `Expr.mdata` carries data on a term that the term's meaning ignores. A note (`Note`) has a mark, `mark : Exactness`,
-`exact` unless given, and tags, `tags : List String`, empty unless given. An operation that reads a boundary or
+`exact` unless given, tags, `tags : List String`, empty unless given, and tags of single surfaces,
+`sides : List (Surf × List String)`, which operations give (section "Tags"). An operation that reads a boundary or
 takes an `Angle` marks what it makes with `Solid.withMark` (section "Where it is not exact"), and one that builds a
 part from numbers it reads through notes passes their marks on with `Solid.markedAs` (below); tags name parts
 (section "Tags").
@@ -140,8 +141,8 @@ def nothing := Solid.note { mark := .rounded } (block (vec 5 5 5) (vec 6 6 6))
   the parts it returns: a noted block turns, slides and grows as the bare block does, and the result has the note around
   it. Where an operation builds a new part from numbers it reads through a note inside a part, as `spin` reads the
   half-spaces of an intersection, the new part has a note with the least mark it read and the tags that every surface
-  it read carries (`Solid.markedAs`). A tag on only some of those surfaces is dropped, since the new part does not keep
-  them apart.
+  it read carries (`Solid.markedAs`), and with the other tags of a flat face where it is told in which plane the face
+  ends up. Any other tag of only some of the surfaces is given up.
 * An operation whose result holds its input, such as a chamfer, a round, a shell, an offset, a draft or a placement,
   keeps the input's notes in it. `edited` and `wrapped` build a new recipe from the boundary of their input alone, and
   keep none of its notes; they carry its tags as section "Tags" says, and are marked no more exact than that boundary,
@@ -179,15 +180,32 @@ def part := plate.tagged "plate" \ bore.tagged "bore"
 * `b.edgeTags s` names each edge by its faces, as `faceTags` gives them, and by how many edges before it in
   `Brep.edges` bound the same faces. Along a line or a conic the edges come in the curve's order, decided exactly;
   along a traced curve they come in the order of its parameters, which are found in floating point.
-* Faces that an operation makes carry tags too, and only where there are some, so a recipe without tags is built as
-  before. A chamfer's, a blend's or a round's face carries the tags that both faces of its edge carry, and what a ball
-  leaves at a vertex those that every face there carries. An offset piece carries the tags of its face, or those that
-  every face at its edge or vertex carries. Each part that `edited` builds from faces carries the tags that all its
-  faces carry, and a tag on only some of them is dropped, since a note names every surface of its part. A part that an
-  operation adds keeps only those of its tags that each of its surfaces already carries in the input
-  (`Solid.withTagsIn`), so no face of the input gains a name; a new face may then carry fewer tags. Without its notes,
-  what an operation gives for a tagged recipe is what it gives for the recipe without tags, so a later operation takes
-  it alike.
+* `s.taggedOn pick t` names single surfaces: `(block o p).taggedOn (facing (vec 0 0 1) 2) "top"`.
+* A tag stays with its own face through an operation. A chamfer, a round, a shell or a wrap leaves the faces of its input
+  their tags. `edited`, `drafted`, `grown`, `shrunk`, `sharply` and a placement move faces, and each takes its tags along. `slid` moves the flat faces that look ahead, and `spin` and `turn`
+  leave those square to the axis in place; the other faces of what is swept have no tag but those of the whole part.
+* `s.naming t f` is `f s` with the tag `t` on the faces that the operation `f` makes, and on no other. Without it, a new
+  face carries only the tags that all the faces it was made between have: a chamfer's or a round's those of both faces of
+  its edge, what a ball leaves at a vertex those of every face there, and the inside of a wall those that its face shares
+  with every face beside it. A tag of one face alone never spreads to a new one.
+* A tag that cannot be told for certain is given up. Tags are kept by surface, so where a new face lies in the surface of
+  an old one, or an operation moves two faces into one plane, that surface keeps only the tags that both have, and
+  `naming` gives it none.
+* Without its notes, what an operation gives for a tagged recipe is what it gives for the recipe without tags, so a later
+  operation takes it alike; a recipe without tags gets no note. Two recipes that differ in their tags alone have one
+  boundary and one report, which is proved (`Spec.sameBare_holds`, in `proofs/Proofs/Names.lean`).
+
+```lean
+import LeanKernel
+open LeanKernel Solid
+
+def drilled := block (vec 0 0 0) (vec 10 6 2) \ (cylinder (vec 3 3 (-1)) (vec 3 3 3) 1).tagged "bore"
+def eased := drilled.naming "round" (·.filleted (fun p => p.x == 10 && p.z == 2) 1)
+
+#eval do return ((← Brep.make (← eased)).faceTags (← eased)).map (·.tags)
+  -- "bore" on the bore, "round" on the round, and [] on the six faces of the block
+```
+
 * `r.tagsIn s` gives the tags of each surface a refusal `r` of `Brep.make s` is about.
 * A tag is the user's text. The kernel neither checks nor escapes it: a line break or a right-to-left override passes
   through as written, and a reader that shows a tag must treat it as untrusted.
@@ -262,8 +280,22 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
 * `hull_holds`, `slidHull_holds`: the solid that `hull` builds from points that span a solid (`solidly`) contains
   the convex hull of its points, and the solid that `slidHull` builds, where the points and the points moved span a
   solid, contains every position a vertex passes through as it slides. `hull` refuses points that span no solid, and a
-  refused part has no points, so the condition is the one the kernel tests. That neither contains more than this is
-  not yet proved.
+  refused part has no points, so the condition is the one the kernel tests. `Spec.points_hull`: the solid of `hull` is
+  the convex hull of its points and no more, and so is that of `slidHull`, which is `hull` of the points and the points
+  moved. That the sliding solid reaches every point of that hull is not yet
+  proved.
+* `Spec.ballRepresents_holds` and the theorems beside it in `Proofs/RepresentsHolds.lean`: a closed ball, a box, a
+  cylinder, a truncated cone, a cone, a torus and the convex hull of points that span a solid, as sets of Mathlib, are
+  the regularized point sets of the kernel's recipes for them, and so are unions, and the closures of the interiors of
+  intersections and differences, of sets that have a recipe (`Solid.Represents`). With `Proofs/Representable.lean`, Lean
+  finds the recipe of `Metric.closedBall (0 : Space) √2` by instance search (`Representable`), or by the tactic
+  `represent`.
+* `Spec.sandwichVolume_holds`, `Spec.coverCount_holds`, `Spec.approximableIff_holds`: for a set that no recipe is, an
+  inner and an outer recipe whose solids have the set between them (`Solid.Sandwiches`), so its volume lies between
+  theirs. Balls, cylinders and truncated cones of any real radius, convex sets, and the points of a box where a function
+  with an interval enclosure is not positive have such recipes, with a gap as small as asked for the last two. The sets
+  that have them for every gap (`Approximable`) are the bounded sets whose boundary has volume zero. None of this says
+  that the kernel reports a volume for the two recipes.
 * `same_plane`, `same_sphere`, `same_cyl`, `same_cone`, `same_torus`: when `Surf.same` finds that two such surfaces
   coincide, every point lies on the same side of both, or, for two planes it reports as facing opposite ways, on
   opposite sides.
@@ -456,6 +488,11 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   bounds as `volume_between` along with the reason. `volumeBetween` gives no bounds for a recipe with a part that is
   refused, or whose surface is not proper or has a number that is not well formed (`Solid.no`), as its report is refused
   for that reason.
+* `heldBy_spec`: a solid that `Solid.heldBy` shows to lie in a box has no point outside that box made a sixteenth larger on each
+  side. Nothing is asked of the recipe, of the boxes in it or of the box.
+* `volumeWithin_spec`: where `volumeWithin` gives two numbers, the volume of the solid is finite and lies between them. Nothing
+  else is asked. `volumeWithinUntil_spec` says the same of each result of a search that an action stops, and
+  `volumeWithin_shown` that the volume is no further from the number that `told` writes than it says after the ±.
 * `Solid.checkedReport_between`, `Solid.checkedReport_error`: where `checkedReport` finds the reported volume between
   the bounds, both that volume and, where the boxes of the recipe contain its parts, the volume of the solid lie between
   them, so the two differ by no more than the gap. Where it refuses a report and the boxes contain the parts, the report
@@ -727,6 +764,123 @@ so can one that `boxed` computes from an approximate boundary. The other way rou
 part can put a right volume outside the bounds, or give a volume below zero, and the report is then refused. The
 report's mark stays as it is.
 
+### Tight bounds on a volume
+
+`s.volumeWithin ask` gives two numbers for the volume of `s`, from the recipe alone and as close together as `ask` says, or the
+reason why there are none.
+
+```lean
+import LeanKernel
+open LeanKernel Solid
+
+#eval (ball (vec 0 0 0) 1).volumeWithin.toOption.map (·.told)   -- "4.18879 ± 0.00003"
+#eval (ball (vec 0 0 0) 1).volumeWithin { share := 0, width := 1 / 100 } |>.toOption.map (·.told)   -- "4.192 ± 0.006"
+```
+
+* `ask.share` is how far apart the bounds may be as a share of the lower one, `ask.width` how far apart in all; either is enough.
+  `ask.cells` limits the work and `ask.numbers` the memory. The bounds found when these are used up are given all the same, and
+  `reached` says whether they are as close together as was asked.
+* `volumeWithinUntil` asks an action before each step whether to stop, for a limit in time. `Tight.Search` is the search
+  itself, one step at a time.
+* `told` writes the bounds as `12.5664 ± 0.0005`. What it writes covers both bounds, rounding included.
+
+The search first shows that the solid has no point outside its box made a sixteenth larger on each side (`Solid.heldBy`), and gives
+no bounds where it does not succeed, as for a ball given a box of half its size. So bounds never rest on a box given by hand.
+It gives none either for a recipe without a box, or with a part that is not a solid (`Solid.no`). A recipe is taken as it stands,
+also where an operation was approximate.
+
+That the solid lies in the box made larger where `heldBy` says so is proved (`heldBy_spec`). That the volume lies between the two
+numbers is proved as well, without a condition on the recipe or the box (`volumeWithin_spec`), and also for a search that is
+stopped early (`volumeWithinUntil_spec`). The guesses in floating point enter these proofs as any numbers at all. The two
+numbers that `told` writes, the one before the ± and the one after it, cover the bounds, which is proved too
+(`Tight.Answer.shown_spec`). That its digits spell these numbers rests on tests (`Tests/Tight.lean`), as does how close together
+the bounds come.
+
+### Smooth lofts
+
+`Loft.through` makes a solid with a skin through two or more outlines, given from the lowest up. An outline is a closed
+curve of lines and arcs at a height, which is its last number. What the kernel cannot show to be clear of itself is
+refused.
+
+```lean
+import LeanKernel
+open LeanKernel
+
+def outlines : List Loft.Outline := [.square 40 0, .circle 15 40, .regular 6 25 80]
+
+#eval (Loft.through outlines).map (·.told)   -- "volume 81680.7685197 ± 0.0000002 (computed bounds, not proved)"
+```
+
+Every kind of loft is this one command with arguments that have names. A choice that does not fit the outlines is
+refused with the reason. `lake exe lofts DIR` draws them all.
+
+| Argument | What it does |
+| --- | --- |
+| `(skin := .smooth)` | The default: no crease at the outlines between the first and the last |
+| `(skin := .straight)` | Straight from each outline to the next. It takes no `below` or `above` |
+| `(matching := .leastTwist)` | The default: leg to leg, starting where the corners move the least. Outlines with different numbers of legs are matched by direction |
+| `(matching := .byDirection)` | Each corner goes to what lies in its direction from the centre of the other outlines |
+| `(matching := .inOrder)` | The first leg to the first leg, and so on. The outlines need the same number of legs |
+| `(matching := .starting [0, 3])` | The same from these corners on, one for each outline, counterclockwise. The start of an outline is corner 0 |
+| `(matching := .byHand [[0, 1, 2, 3], [1, 2, 3, 0]])` | The places that belong together, one list for each outline. `1/2` is halfway from corner 0 to corner 1, and on a circle half of the way round. Each corner has to be among them |
+| `(below := .free)`, `(above := .free)` | The default at the lowest and the highest outline: no bend there |
+| `(below := .square)`, `(above := .square)` | The skin leaves the outline at a right angle to its plane |
+| `(below := .leaning 20)`, `(above := .leaning 20)` | At 20 degrees from the right angle, so that the solid widens from the outline on. A negative angle narrows it. Each side of the outline leans by the angle |
+| `.square (hold := 5)`, `.leaning 20 (hold := 5)` | The skin keeps this direction for a height of 5, and then begins to bend |
+
+A loft is joined to solids, cut by them and intersected with them by the same signs as solids are with one another, once
+one part is written as a recipe by `built`:
+
+```lean
+import LeanKernel
+open LeanKernel
+
+def adapter := Loft.through [.square 40 0, .circle 15 60]
+def flange := Solid.cylinder (vec 0 0 (-5)) (vec 0 0 0) 40
+def drill := Solid.cylinder (vec (-60) 0 30) (vec 60 0 30) 6
+
+def part := (adapter.built ∪ flange) \ drill
+
+#eval repr (part.place (vec 0 0 30))              -- LeanKernel.Loft.Spot.outside, as this is in the drilled hole
+#eval part.told                                   -- "volume 88938.0 ± 0.5 (computed bounds, not proved)"
+#eval part.mesh.map (·.triangles.size)            -- its triangles; also `part.picture` and `part.step`
+```
+
+* `part.place p` tells whether `p` is inside or outside, by the exact signs of the solids' surfaces and enclosures of the
+  skin. It says `near` where that is not told: on the boundary, and where two parts are joined.
+* `part.mesh` has triangles that close up without gaps. The faces are found in floating point. Where that fails, or where
+  they do not close up, it is refused. The solids may have planes, balls, circular cylinders and cones, and tori that do not meet
+  their own axis; a part may be a loft again, as for a hollow duct.
+* `part.placed o i j k` moves and turns a recipe.
+* `part.told` tells the volume, and `part.volumeWithin ask` gives its bounds, as close together as is asked for
+  (see [Tight bounds on a volume](#tight-bounds-on-a-volume)). For a drill or anything else with one cross-section all along a direction,
+  the volume that it takes from the loft is an integral over the skin and the ends of the loft. Countersinks and balls take more work.
+  Bounds further apart than a hundredth of the volume are told as `volume between 111000 and 117000 (the bounds are wide; computed
+  bounds, not proved)`.
+* Two lofts in a recipe have a volume where they are shown to be apart or end to end, or one inside the other between the ends of both,
+  as a bore is. Their outlines have to be in parallel planes if they meet. Lofts whose skins cross or touch are refused there, but drawn.
+
+A hollow loft has holes in its outlines. `Loft.hollow` takes the outlines, and a list of outlines for each hole, with the arguments of
+`Loft.through`; `(within := …)` matches the outlines of the holes. A hole has to be inside, and apart from the others. It may
+end between the ends of the loft, as in a vase with a bottom:
+
+```lean
+import LeanKernel
+open LeanKernel
+
+def duct := Loft.hollow [.square 40 0, .circle 15 60] [[.square 34 0, .circle 12 60]]
+def vase := Loft.hollow [.circle 20 0, .circle 30 25, .circle 12 60] [[.circle 18 3, .circle 28 25, .circle 10 60]]
+
+#eval duct.told                                   -- "volume 20883.80940690 ± 0.00000008 (computed bounds, not proved)"
+#eval vase.told
+```
+
+The volume of a loft by itself is the integral over the height of the area of the cross-section, which is computed with enclosures. That
+these steps are right is tested against numbers integrated outside the kernel, and not proved. The triangles, the picture
+and the STEP file (`Loft.mesh`, `Loft.picture`, `Loft.step`) are in floating point.
+
+### What the tests compare
+
 `Tests.lean` checks so the volume of every bench case, of the solids worked out by hand, of a list of further solids,
 and of both parts of each random pair, their union, their intersection and their difference. Where a recipe gives no
 box, it computes the bounds over the box of the boundary that the kernel found, and such bounds are not proved. Some of
@@ -872,7 +1026,8 @@ about, where the kernel has that at hand. The kinds are:
   hold its part.
 * `unclosed`: a boundary that does not close, or a solid that goes on without end, is not shown to have one, or goes on
   past the box given to a part of it.
-* `unclassified`: any other. `throw` with a sentence alone gives this kind; `refuse` gives one of the others.
+* `unclassified`: any other. `throw` with a sentence alone gives this kind; `refuse` gives one of the others, and the
+  kernel's own functions give no refusal of this kind.
 
 What a refusal is about are surfaces, numbers, points and measures, where the kernel has them at hand:
 
@@ -889,12 +1044,17 @@ What a refusal is about are surfaces, numbers, points and measures, where the ke
 * the ends of the edge of a bevel that would take nothing away.
 
 Other refusals are about nothing. A refusal while the boundary is built gives the surfaces as the recipe writes them, at
-the solid's own size. One while the boundary is measured gives each at that size too, as the same surface as one of the
-recipe's (`Surf.same`), though not always in the same numbers. A number is a value that was given, such as the radius of
-a ball, and a measure is a quantity whose sign was not decided. A point in a sentence can be at the size the kernel
-works at, which is not always the solid's own; a point among the operands is at the solid's own size. A refusal does not
-name the operation that refused: a caller knows which of its calls it made, and within a recipe the surfaces a refusal
-is about lead back to the parts that made them.
+the solid's own size, and its sentence names them so (`Refusal.atSize`). One while the boundary is measured gives each at
+that size too, as the same surface as one of the recipe's (`Surf.same`), though not always in the same numbers. A number
+is a value that was given, such as the radius of a ball, and a measure is a quantity whose sign was not decided.
+
+A refusal names the operation that refused, `r.operation`, by the name a user writes, such as `filleted` or `extrude`.
+Where one operation is made of others, the innermost that a user could have written is named, so a round of a block with
+its corners reversed is refused by `block`. An operation on a solid also says what was asked for, with its numbers, before
+the reason: "a round of radius 12 cannot be made: it does not fit a face beside its edge, at (0, 12, 5); take a smaller
+size" (`Res.asked`). What is refused where a recipe is measured, such as a part without end or two surfaces too close to
+tell apart, names no operation: the surfaces it is about lead back to the parts that made them. Neither does `sharply`
+called by itself.
 
 Read the sentence of a refusal `r` as `r.why`, or `toString r`, and compare sentences as `r.why == "…"`; a
 refusal is not compared with a sentence. In `Res`, `throw` takes a sentence, and `try … catch` gives its handler
@@ -1010,4 +1170,7 @@ The kernel refuses:
 * No bounds on the volume (`volumeBetween`) of a recipe with a part that is refused, or whose surface is not proper or
   has a number that is not well formed (`Solid.no`), and no picture (`picture`) of it, with the same reason; and no
   picture of a recipe without end.
+* No tight bounds on the volume (`volumeWithin`) of a solid that is not shown to end inside its box made a sixteenth larger, as
+  `undecided`, or that is found to go on outside it, as `contradicted`. For a torus, and for the surfaces of chamfers and fillets
+  along an ellipse, the bounds are wide, a ring's up to half its volume apart.
 

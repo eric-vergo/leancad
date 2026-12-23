@@ -13,6 +13,10 @@ import LeanKernel.Offset
 import LeanKernel.Ellipsoid
 import LeanKernel.Lofted
 import LeanKernel.Loft
+import LeanKernel.LoftDraw
+import LeanKernel.LoftShown
+import LeanKernel.LoftPair
+import LeanKernel.LoftCells
 import LeanKernel.Follow
 import LeanKernel.Mould
 import LeanKernel.Round
@@ -25,6 +29,7 @@ import LeanKernel.Spin
 import LeanKernel.Slide
 import LeanKernel.Draw
 import LeanKernel.Tags
+import LeanKernel.Tight
 
 /-!
 # LeanKernel

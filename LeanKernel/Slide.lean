@@ -49,23 +49,33 @@ def slidEgg (c u v w d : P3) : Res Solid := do
   let between := prim [(shadow, false), (.plane (-n) (-(n.dot c)), false), (.plane n (n.dot (c + d)), false)] both
   return egg c ∪ egg (c + d) ∪ between
 
+/-- `slidSide sides d u` is where the plane `u` goes when a convex part slides by `d`, given the surfaces `sides` of the
+part, each with the side it is on (`Solid.oriented`). A face that looks along `d` goes with the part, and one that looks
+back or stands along `d` stays in its plane. Of a surface that is not a plane it tells nothing, unless nothing moves. -/
+def slidSide (sides : List (Surf × Bool)) (d : P3) (u : Surf) : List Surf :=
+  if d == vec 0 0 0 then [u] else sides.filterMap fun (s, flip) => match s with
+    | .plane n e => if (s.same u).isNone then none else
+      let way := n.dot d
+      some (.plane n (if (if flip then -way else way).sign > 0 then e + way else e))
+    | _ => none
+
 /-- `slid s d` is the region swept by `s` as it translates by `d`, where `s` is a union of convex parts, each a
-polyhedron, an ellipsoid or a ball. A part bounded by planes alone that is not shown to have an end (`Solid.bounded`)
-is refused as `unclosed`, about its planes. -/
+polyhedron, an ellipsoid or a ball. The flat faces keep their names (`slidSide`). A part bounded by planes
+alone that is not shown to have an end (`Solid.bounded`) is refused as `unclosed`, about its planes. -/
 def slid : Solid → P3 → Res Solid
   | .union s t, d => do return (← slid s d) ∪ (← slid t d)
-  | .note n s, d => do return .note n (← slid s d)
+  | .note n s, d => do return .note (n.moved (slidSide s.oriented d)) (← slid s d)
   | s, d => do
     if d == vec 0 0 0 then return s
     if let some sides := flatSides s then
       -- Its corners give its hull only where it has an end.
-      unless s.bounded do refuse .unclosed "a solid slid that goes on without end" (s.surfsOf.map .surf)
-      return (slidHull (cornersOf sides) d).markedAs s
+      unless s.bounded do refuseIn "slid" .unclosed "a solid slid that goes on without end; cut it off, for instance by `∩` with a block" (s.surfsOf.map .surf)
+      return (slidHull (cornersOf sides) d).markedAs s (slidSide s.oriented d)
     match s with
     | .prim [(.egg c u v w, false)] _ => slidEgg c u v w d
     | .prim [(.sphere c r2, false)] _ =>
       let r ← rootOf "a ball's radius" r2
       slidEgg c (vec r 0 0) (vec 0 r 0) (vec 0 0 r) d
-    | _ => refuse .unsupported "a solid slid that is not of convex parts of flat sides, ellipsoids and balls"
+    | _ => refuseIn "slid" .unsupported "a solid slid that is not of convex parts of flat sides, ellipsoids and balls"
 
 end LeanKernel.Solid
