@@ -8,8 +8,9 @@ path, its entry should be lowered or removed.
 import glob, os, re, sys
 
 # In Tight and TightGraph floats propose where to cut a cell and which graph to try, and whole numbers bound the error. In Upon they
-# propose a path along a surface, and whole numbers bound how far a curve is from it.
-KNOWN = {"Trace": 84, "Step": 71, "Fit": 34, "Upon": 25, "TightGraph": 24, "Tight": 16, "Tol": 12, "Brep": 10, "Curve": 5, "Measure": 4}
+# propose a path along a surface, and whole numbers bound how far a curve is from it. In LoftUpon and Reread they propose which part of a
+# loft's skin a curve or a surface follows, and whole numbers bound how far it is from that part.
+KNOWN = {"Trace": 84, "Step": 71, "Fit": 34, "LoftUpon": 30, "Upon": 25, "TightGraph": 24, "Tight": 16, "Tol": 12, "Brep": 10, "Curve": 5, "Measure": 4, "Reread": 4}
 
 def imports(path):
     return re.findall(r"^import (LeanKernel[\w.]*)", open(path).read(), re.M)

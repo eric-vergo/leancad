@@ -1300,7 +1300,7 @@ The kernel refuses:
   (`Patch.crosses_spec`), is proved too. The rest is tested, not proved: the reading of the text, the ends of the
   edges, that an edge runs once (`Extent.once`), that its pieces lead one way where surfaces meet at a slight angle
   (`Extent.oneWay`), the extent of the surfaces, and what belongs to one face or body.
-* The STEP file of a freeform body (`Net.Shape.step`, `Loft.step`, `Loft.Built.step`) that, read back, does not fit together,
+* The STEP file of a freeform body (`Net.Shape.step`, `Loft.Built.step`, and `Loft.step` where what follows below is not shown) that, read back, does not fit together,
   as `contradicted`: a face or an edge that is not the body's, a shell that does not close, or an edge's curve that is
   shown to be off its vertices, off a surface beside it, or away from where the body's edge runs (`Reread.fits`). The
   description of the others says "written, its edges fit within 1.E-7; the surfaces are not compared". That means: each
@@ -1310,6 +1310,15 @@ The kernel refuses:
   reaches further than 100 from the origin, rounded up to a power of ten. What is not decided is "not checked", as where
   the check comes to the limit of its work (`Reread.patient`): so it is for a bent reducer drilled across. All of this is
   tested, not proved.
+  The file of a loft alone, straight or smooth, whose outlines are not tilted, is compared with the loft (`Reread.lofted`).
+  Its description then says "checked against the loft whose numbers the kernel holds within 1.E-7". That loft is the one of
+  which the volume is told: the numbers of its lines and arcs are enclosures of the given ones, rounded to
+  120 bits, and its skin joins equal shares of the pieces that the matching made. Each surface is within the
+  stated accuracy of that skin or that flat end from end to end, as are the edges, point for point (`Loft.follows`,
+  `Loft.isOn`); the faces cover the skin and the ends once and leave nothing out (`Loft.role`, `Loft.whole`); and each faces
+  out. What this does not say: that the outlines are the ones meant, or that the comparison is proved. It is tested. Where it
+  is not decided, the description is the one above, and nothing is refused for it. A loft with a tilted outline, and one
+  that is joined with other solids, have that one, too.
 * No bounds on the volume (`volumeBetween`) of a recipe with a part that is refused, or whose surface is not proper or
   has a number that is not well formed (`Solid.no`), and no picture (`picture`) of it, with the same reason; and no
   picture of a recipe without end.

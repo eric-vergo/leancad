@@ -84,6 +84,7 @@ The kernel is in `LeanKernel/`, the proofs are a separate package in `proofs/`, 
 | `Edit.lean` | Chamfers, fillets, drafts, and deleting and moving faces |
 | `Round.lean` | Rounds along several edges at once, whose balls roll on over narrow faces |
 | `Upon.lean` | Whether a curve is near a surface that is given by control points, from end to end. Tested, not proved |
+| `LoftUpon.lean` | Whether the curves and surfaces that are written of a loft are on its skin, from end to end, and cover it once. Tested, not proved |
 | `Ops.lean`, `Step.lean` | Blocks, balls, extrusion, revolution and rigid motions; STEP export |
 | `Reread.lean`, `Bezier.lean`, `Extent.lean`, `Region.lean` | Reading a STEP file back and comparing it with the solid it was written for. Some steps are proved, the rest is tested |
 | `Draw.lean` | Rendering a solid by ray casting, in floating point |
