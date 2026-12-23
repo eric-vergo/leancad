@@ -138,7 +138,10 @@ theorem endless_bare (s : Solid) : s.bare.endless = s.endless := by
 end Solid
 
 theorem Brep.checked_bare (s : Solid) : Brep.checked s.bare = Brep.checked s := by
-  simp only [Brep.checked, Solid.no_bare, Solid.bounded_bare, Solid.endlessSurfs, Solid.endless_bare]
+  have e : Brep.endless s.bare = Brep.endless s := by
+    unfold Brep.endless; rw [Solid.endlessSurfs, Solid.endless_bare]; rfl
+  unfold Brep.checked
+  rw [Solid.no_bare, Solid.bounded_bare, e]
 
 /-- The boundary of a recipe is told by the recipe without its notes and its least mark. -/
 theorem Brep.make_eq_of_bare {s t : Solid} (h : s.bare = t.bare) (e : s.exactness = t.exactness) :
