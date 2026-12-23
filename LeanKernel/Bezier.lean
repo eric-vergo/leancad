@@ -94,19 +94,6 @@ def Weighed.arith (w : Grid) : Arith Weighed where
   mul a b := ⟨a.num * b.num, a.k + b.k⟩
   of c := ⟨⟨[⟨[Fine.ofIv (Iv.ofSurd c Fine.bits)]⟩]⟩, 0⟩
 
-/-- `Slope` is an enclosure of a function over a box, together with one of its gradient. -/
-structure Slope where
-  v : Iv
-  g : V3 Iv
-
-instance : Arith Slope where
-  add a b := ⟨a.v + b.v, a.g + b.g⟩
-  sub a b := ⟨a.v - b.v, a.g - b.g⟩
-  mul a b :=
-    let part := fun (x y : Iv) => (a.v.mul y Iv.bits) + (b.v.mul x Iv.bits)
-    ⟨a.v.mul b.v Iv.bits, ⟨part a.g.x b.g.x, part a.g.y b.g.y, part a.g.z b.g.z⟩⟩
-  of c := ⟨Iv.ofSurd c, ⟨⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩⟩⟩
-
 def Iv.mid (x : Iv) : Rat := (x.lo + x.hi) / 2
 /-- `x.over` is the reciprocal of the positive enclosure `x`. -/
 def Iv.over (x : Iv) : Iv := ⟨down x.hi⁻¹, up x.lo⁻¹⟩
@@ -116,10 +103,11 @@ def V3.iv (p : V3 Rat) : V3 Iv := ⟨.ofRat p.x, .ofRat p.y, .ofRat p.z⟩
 /-- `v.long` encloses the length of `v`. -/
 def V3.long (v : V3 Iv) : Iv := Iv.sqrtOfSquare (v.dot v)
 
-/-- `s.gradOver b` encloses the gradient of the polynomial of `s` over the box `b`. -/
+/-- `s.gradOver b` encloses the gradient of the polynomial of `s` over the box `b`, which is rounded outward first. -/
 def Surf.gradOver (s : Surf) (b : V3 Iv) : V3 Iv :=
-  let o : Iv := ⟨0, 0⟩; let e : Iv := ⟨1, 1⟩
-  (s.poly (⟨⟨b.x, ⟨e, o, o⟩⟩, ⟨b.y, ⟨o, e, o⟩⟩, ⟨b.z, ⟨o, o, e⟩⟩⟩ : V3 Slope)).g
+  let o := Iv.ofRat 0; let i := Iv.ofRat 1
+  let wide := fun (x : Iv) => (⟨Iv.down x.lo, Iv.up x.hi⟩ : Iv)
+  (s.poly (⟨⟨wide b.x, ⟨i, o, o⟩⟩, ⟨wide b.y, ⟨o, i, o⟩⟩, ⟨wide b.z, ⟨o, o, i⟩⟩⟩ : V3 Brep.Slope)).d
 
 /-- `s.onSheet b` holds only if every zero of the polynomial of `s` in the box `b` is a point of the surface `s`. The
 polynomial of some surfaces has others: a cone's has its other nappe, and a torus's that crosses itself its inner side. -/
@@ -172,8 +160,8 @@ def Surf.pinch (s : Surf) (d : Rat) (b : V3 Iv) : Option Rat :=
     if m > 0 then product (m * d) (q - p * ρ) (p * ρ * .ofRat 2) else none
   -- The box with the direction of the axis, along which the functions are differentiated, and `d` more on each side.
   let sloped := fun (a : P3) (w : V3 Iv) =>
-    let one := fun (x : Iv) (a : Surd) => (⟨⟨x.lo - d, x.hi + d⟩, ⟨Iv.ofSurd a, ⟨0, 0⟩, ⟨0, 0⟩⟩⟩ : Slope)
-    (⟨one w.x a.x, one w.y a.y, one w.z a.z⟩ : V3 Slope)
+    let one := fun (x : Iv) (a : Surd) => (⟨⟨Iv.down (x.lo - d), Iv.up (x.hi + d)⟩, ⟨Iv.ofSurd a, ⟨0, 0⟩, ⟨0, 0⟩⟩⟩ : Brep.Slope)
+    (⟨one w.x a.x, one w.y a.y, one w.z a.z⟩ : V3 Brep.Slope)
   match s with
   | .cone c a k2 =>
     -- Just behind the apex, it is the apex that is near.
@@ -193,12 +181,12 @@ def Surf.pinch (s : Surf) (d : Rat) (b : V3 Iv) : Option Rat :=
     let w := b - V3.of c
     let (p, q, _) := Surf.turning a f w
     let (p', q', _) := Surf.turning a f (sloped a w)
-    turned a w p q p'.g.x q'.g.x
+    turned a w p q p'.d.x q'.d.x
   | .lathe c a o v u k =>
     let w := b - V3.of c
     let (p, q, _, x, x0) := Surf.lathed a o v u k w
     let (p', q', _) := Surf.lathed a o v u k (sloped a w)
-    if k.sign > 0 && (x * along a w + x0 + Iv.ofSurd k).lo ≤ 0 then none else turned a w p q p'.g.x q'.g.x
+    if k.sign > 0 && (x * along a w + x0 + Iv.ofSurd k).lo ≤ 0 then none else turned a w p q p'.d.x q'.d.x
   | _ => none
 
 /-- A point of space with its weight, by which its coordinates are multiplied. -/
@@ -263,12 +251,15 @@ def halves (p : Patch) : Patch × Patch :=
     let (a, b) := cut (List.zipWith Pole.half) p.net; (⟨a⟩, ⟨b⟩)
   else let l := p.net.map (cut Pole.half); (⟨l.map (·.1)⟩, ⟨l.map (·.2)⟩)
 
+/-- `p.table f` is the polynomial with the values `f` at the control points of `p`. -/
+def table (p : Patch) (f : Pole → Fine) : Grid :=
+  let n := Bez.binomials (p.net.length - 1); let m := Bez.binomials ((p.net.headD []).length - 1)
+  ⟨(p.net.zip n).map fun (r, i) => ⟨(r.zip m).map fun (q, j) => (f q).many (i * j)⟩⟩
+
 /-- `p.along s` is the polynomial of the surface `s` along the piece `p`, with the weight that it is divided by. -/
 def along (p : Patch) (s : Surf) : Weighed × Grid :=
-  let n := Bez.binomials (p.net.length - 1); let m := Bez.binomials ((p.net.headD []).length - 1)
-  let of := fun (f : Pole → Fine) => (⟨(p.net.zip n).map fun (r, i) => ⟨(r.zip m).map fun (q, j) => (f q).many (i * j)⟩⟩ : Grid)
-  let w := of (·.w)
-  (@Surf.poly Weighed (Weighed.arith w) s ⟨⟨of (·.x), 1⟩, ⟨of (·.y), 1⟩, ⟨of (·.z), 1⟩⟩, w)
+  let w := p.table (·.w)
+  (@Surf.poly Weighed (Weighed.arith w) s ⟨⟨p.table (·.x), 1⟩, ⟨p.table (·.y), 1⟩, ⟨p.table (·.z), 1⟩⟩, w)
 
 /-- `small w f e` holds only if `f` is within `±e` over the whole piece whose weight is `w`. -/
 def small (w : Grid) (f : Weighed) (e : Rat) : Bool :=
