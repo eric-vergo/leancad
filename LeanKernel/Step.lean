@@ -1152,7 +1152,10 @@ private def seamed? (b : Brep) (f : Face) : Res (Option Seamed) := do
     (f.loops.length > 1 || !ends.contains p) && all.all fun (c : Coedge) => c.edge.ends.isNone || match c.edge.curve.at? p with
       | some x => (Brep.inside c.edge [x]).isEmpty
       | none => true
-  if !([start] ++ stop.toList).any bare then return none
+  -- Where an edge runs through the point where the surface starts and another loop goes round the axis, a reader needs the two loops
+  -- joined by a seam that leaves that point outside the face.
+  let held := f.loops.length > 1 && !bare start && stop.isNone
+  if !held && !([start] ++ stop.toList).any bare then return none
   let wide := trails.foldl (fun m (_, l) => l.foldl (fun m (u, v) => max m (max u.abs v.abs)) m) (0 : Float)
   let corners := all.flatMap fun c => (c.ends.map fun (p, q) => [flat (P3.float p), flat (P3.float q)]).getD []
   let ways : List Way := (List.range 48).filterMap fun (k : Nat) =>
@@ -1211,12 +1214,19 @@ private def seamed? (b : Brep) (f : Face) : Res (Option Seamed) := do
       let (low, high) := poles (← crossed way)
       if low || high then best := some way; break
       left := left.filter (·.along != way.along)
+  if held then
+    best := none
+    let mut left := ways.filter (·.count > 1)
+    for _ in ways do
+      let some way := Way.least left | break
+      if (← crossed way).2.2.2.head?.any (·.beyond) then best := some way; break
+      left := left.filter (·.along != way.along)
   let some way := best
     | refuse .unsupported "a face round its surface's axis with no meridian clear of its corners" [.surf f.surf]
   let (m, start, stop, l) ← crossed way
   let some first := l.head? | return none
   let (low, high) := poles (m, start, stop, l)
-  unless low || high do return none
+  unless low || high || held do return none
   let seam := fun (m : Curve) (x y : Curve.At × P3) =>
     let tips := if m.point x.1 == x.2 && m.point y.1 == y.2 then none else some (x.2, y.2)
     (⟨m, some (x.1, y.1), [⟨i, f.out, true⟩, ⟨i, f.out, false⟩], tips⟩ : Edge)

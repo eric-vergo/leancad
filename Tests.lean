@@ -950,6 +950,12 @@ def saddleChecks : List (String × Bool) :=
      (pieces (over (inner ∪ pipe))).map (·.mergeSort) == some [1, 2]),
    ("and so are quarters of them", bodies (over ((inner ∪ pipe).sector 0 1)) == some 2 &&
      pieces (over ((inner ∪ pipe).sector 0 1)) == some [1, 1]),
+   ("a hole in a parabolic face is of one region with its rim, and two pieces of such a face are two",
+     (((block (vec 0 0 0) (vec 40 40 40)).blended (· == vec 0 20 0) (fun _ => false) (.two 20 20) 1).toOption.map fun s =>
+       [block (vec 1 15 (-1)) (vec 12 25 41), block (vec (-1) 15 (-1)) (vec 41 25 41)].map fun t =>
+         (((Brep.make (s \ t)).bind Brep.faces).toOption.getD []).filterMap fun f =>
+           if f.surf matches .trough .. then (Step.partsOf f).toOption.map (·.map List.length) else none) ==
+     some [[[2]], [[1, 1]]]),
    ("the pipe alone above the saddle is one body", bodies (over pipe) == some 1 && pieces (over pipe) == some [2])]
 
 /-- The diagonal cuts have parabolic edges that project to lines. At a level cut the
@@ -1119,6 +1125,18 @@ Its tip is at `z = 4`. -/
 def halfCone (h : Surd) (left : Bool) : Solid :=
   frustum (vec 0 0 0) (vec 0 0 h) 3 (3 - 3 * h / 4) ∩ halfSpace (vec (if left then 1 else -1) 0 0) 0
 
+/-- A block 8 wide and 6 high, from `y = 0` to `y = w`, and in its lower third half a bore of radius 2 along z, about
+the middle of its side `y = 0`. With `w = 2` the bore touches the side opposite along a line. When `back` holds, the
+block and the bore are mirrored in `y = 0`. -/
+def boredHalf (w : Surd) (back : Bool := false) : Solid :=
+  (if back then block (vec (-4) (-w) 0) (vec 4 0 6) else block (vec (-4) 0 0) (vec 4 w 6)) \
+    Solid.cylinder (vec 0 0 (-1)) (vec 0 0 2) 2
+
+/-- A pyramid of five corners, whose tip is 6 up, or down, and its side through the x axis. -/
+def fourSided (down : Bool := false) : Solid × Surf :=
+  let h : Surd := if down then -6 else 6
+  (hull [vec 0 1 h, vec (-4) 0 0, vec 4 0 0, vec 1 3 0, vec (-1) 3 0], .plane (vec 0 (-6) (if down then -1 else 1)) 0)
+
 /-- Shells with an opening, and solids grown. The walls of a shell end square to their own faces there, or run on to the
 opening where that leaves a gap. We worked the volumes out by hand. Outside a convex solid, a kept face adds its area,
 an edge between two kept faces a sector of the angle between their normals, and a vertex of kept faces that part of a
@@ -1132,6 +1150,8 @@ def shellChecks : List (String × Res Solid × Val) :=
   let lean := Val.acos (ratio 3 10 * root 10)
   -- The pyramid's sides, and its four slanted edges.
   let sides := n 80 * root10 + n 4 * Val.ofSurd (root 11) * Val.acos (ratio 1 10)
+  let touching := n (273 / 8) - n 4 * π + Val.ofSurd (ratio 49 16 * root 2 - ratio 7 16 * root 5) +
+    n (567 / 64) * (Val.acos (ratio 1 9) - Val.acos (ratio 7 9))
   let slot := block (vec (-2) 0 0) (vec 2 3 4) \ block (vec (ratio (-1) 4) (-1) 2) (vec (ratio 1 4) 4 5)
   [("a frustum wrapped, its narrow end open", cone.wrapped 1 (level 6),
      (n 20 + n (1 / 15)) * root10 * π + n (128 / 3) * π + n 3 * π * π + n 6 * π * lean),
@@ -1164,7 +1184,18 @@ def shellChecks : List (String × Res Solid × Val) :=
    ("half a cone cut off its tip, grown", (halfCone 2 true).grown 1,
      n 9 + n (67 / 3) * π + n (3 / 2) * π * Val.acos (ratio (-3) 5) + n (3 / 4) * π * Val.acos (ratio 3 5)),
    ("its mirror image grown", (halfCone 2 false).grown 1,
-     n 9 + n (67 / 3) * π + n (3 / 2) * π * Val.acos (ratio (-3) 5) + n (3 / 4) * π * Val.acos (ratio 3 5))]
+     n 9 + n (67 / 3) * π + n (3 / 2) * π * Val.acos (ratio (-3) 5) + n (3 / 4) * π * Val.acos (ratio 3 5)),
+   -- The bore's wall has two arcs on each circle, one to each side of the line where it touches.
+   ("a block with a bore that touches a side, hollowed", (boredHalf 2).hollowed (ratio 1 4) (level 2), touching),
+   ("its mirror image hollowed", (boredHalf 2 true).hollowed (ratio 1 4) (level 2), touching),
+   ("a block with a bore clear of its sides, hollowed", (boredHalf 3).hollowed (ratio 1 4) (level 2),
+     n (327 / 8) - n 4 * π - Val.ofSurd (ratio 7 16 * root 5) + n (567 / 64) * Val.acos (ratio 1 9)),
+   ("a pyramid grown",
+     (hull [vec 0 0 4, vec 3 3 0, vec 3 (-3) 0, vec (-3) 3 0, vec (-3) (-3) 0]).grown 1,
+     n 144 + n (4 / 3) * π + n 12 * Val.acos (ratio (-3) 5) + n 2 * Val.ofSurd (root 34) * Val.acos (ratio 9 25)),
+   ("a block with a rounded edge, grown",
+     do (← (block (vec 0 0 0) (vec 4 4 4)).filleted (fun p => p.x == 4 && p.z == 4) 1).grown (ratio 1 2),
+     n 103 + n (31 / 6) * π + n (1 / 16) * π * π)]
 
 /-- Points that such shells hold and do not hold. -/
 def shellPoints : List (String × Bool) :=
@@ -1702,6 +1733,60 @@ def edgeEnds : List (String × Res Solid × Val) :=
      (cut ∩ bored ∩ steep).bevelled (upright 4 3) flat (.two (root 10) (root 10)),
      n 3540 - r (525 * root 10) + n 2500 * π + n 2500 * Val.acos (ratio 4 5))]
 
+/-- Bars 40 long whose walls a change along an outer edge can cut through: an angle iron with legs 40 long and 5 thick, its
+like with legs 10 long and 1 thick, a channel with walls 2 thick, and a block with a slot from below that leaves a wall 1
+thick. The factor `m` is 1, or -1 for the mirror image in the plane `x = 0`. The edges to change are at `x = 0`. -/
+def slab (m x x' y z z' : Surd) : Solid := if m.sign > 0 then block (vec x 0 z) (vec x' y z') else block (vec (-x') 0 z) (vec (-x) y z')
+def angleIron (m : Surd) : Solid := slab m 0 40 40 0 5 ∪ slab m 0 5 40 0 40
+def thinIron (m : Surd) : Solid := slab m 0 10 10 0 1 ∪ slab m 0 1 10 0 10
+def channel (m : Surd) : Solid := slab m 0 20 40 0 2 ∪ slab m 0 2 40 0 20 ∪ slab m 18 20 40 0 20
+def slotted (m : Surd) : Solid := slab m 0 10 10 0 10 \ slab m 1 2 10 0 (ratio 17 2)
+/-- Solids that a change can cut a part off away from the middle of its edge: an L-shaped plate with a quarter of a post of
+radius `r` on its inner corner, where the ball of a round swings, a block with a slanting end, whose hook has its foot
+over the end, and the block with a slot, with a pin of its own in the slot. -/
+def brick (m x x' y y' z z' : Surd) : Solid :=
+  if m.sign > 0 then block (vec x y z) (vec x' y' z') else block (vec (-x') y z) (vec (-x) y' z')
+def posted (m r : Surd) : Solid :=
+  (brick m 0 20 0 20 0 10 \ brick m 0 10 0 10 0 10) ∪ (Solid.cylinder (vec (m * 10) 10 9) (vec (m * 10) 10 15) r ∩ brick m 10 20 10 20 0 20)
+def postRims (m : Surd) (p : P3) : Bool := p == vec (m * 10) 5 10 || p == vec (m * 5) 10 10
+def hooked (m : Surd) : Solid :=
+  (brick m 0 14 0 10 0 10 ∩ halfSpace (vec m 0 (ratio 1 2)) (ratio 25 2)) ∪
+    brick m (ratio 38 5) 10 (-3) (ratio 3 10) (ratio 19 2) (ratio 97 10)
+def pinned (m x x' z z' : Surd) : Solid := (brick m 0 10 0 10 0 10 \ brick m 1 2 0 10 0 (ratio 19 2)) ∪ brick m x x' 4 5 z z'
+/-- A block with a cavity near its corner at the origin, and a cube with sides from 7/2 to `e` that hangs in the cavity's
+corner. -/
+def cavityCube (e : Surd) : Solid :=
+  let c := ratio 7 2
+  (block (vec 0 0 0) (vec 30 30 30) \ block (vec c c c) (vec 20 20 20)) ∪ block (vec c c c) (vec e e e)
+def cavityEdges (p : P3) : Bool := p == vec 15 0 0 || p == vec 0 15 0 || p == vec 0 0 15
+/-- Changes that cut a solid in two, or cut a part off. -/
+def cutThrough : List (String × Res Solid) :=
+  let at_ := fun (y z : Surd) (p : P3) => p == vec 0 y z
+  let flat := fun (_ : Surf) => false
+  [((1 : Surd), ""), (-1, ", mirrored")].flatMap fun (m, more) => [
+    ("an angle iron chamfered deeper than its legs are thick", (angleIron m).bevelled (at_ 20 0) flat (.two 12 12)),
+    ("the same down to the inner corner", (angleIron m).bevelled (at_ 20 0) flat (.two 10 10)),
+    ("the same, wider on one leg", (angleIron m).bevelled (at_ 20 0) flat (.two 8 20)),
+    ("the same, wider on the other leg", (angleIron m).bevelled (at_ 20 0) flat (.two 20 8)),
+    ("the same, wider towards one end", (angleIron m).bevelledTo (at_ 20 0) flat fun p => if p.y == 0 then .two 11 11 else .two 14 14),
+    ("the same, with a conic", (angleIron m).blended (at_ 20 0) flat (.two 24 24) 1),
+    ("a thin angle iron rounded", (thinIron m).filleted (at_ 5 0) 5),
+    ("the same by `rounded`", (thinIron m).rounded fun p => if at_ 5 0 p then some 5 else none),
+    ("a channel chamfered along a lower edge", (channel m).bevelled (at_ 20 0) flat (.two 5 5)),
+    ("the same along both lower edges", (channel m).bevelled
+      (fun p => p.y == 20 && p.z == 0 && (p.x == 0 || p.x == m * 20)) flat (.two 5 5)),
+    ("a block chamfered over a slot from below", (slotted m).bevelled (at_ 5 10) flat (.two 3 3)),
+    ("the same, wider towards one end", (slotted m).bevelledTo (at_ 5 10) flat fun p => if p.y == 0 then .two 3 3 else .two 4 4),
+    ("a post left loose where a ball swings round an inner corner", (posted m 2).filleted (postRims m) 4),
+    ("the same by `rounded`", (posted m 2).rounded fun p => if postRims m p then some 4 else none),
+    ("a hook left loose at a slanting end", (hooked m).bevelled (· == vec (m * ratio 15 4) 0 10) flat (.two 1 1)),
+    ("a chamfer that takes a loose pin away and parts the wall, so that there are two parts again",
+      (pinned m (ratio 11 10) (ratio 7 5) (ratio 43 5) (ratio 46 5)).bevelled (at_ 5 10) flat (.two 3 3))].map
+      fun (name, s) => (name ++ more, s)
+/-- A disc over a ring groove from below, which leaves a wall 1 thick outside it. -/
+def grooved : Solid :=
+  Solid.cylinder (vec 0 0 0) (vec 0 0 10) 10 \ (Solid.cylinder (vec 0 0 0) (vec 0 0 (ratio 17 2)) 9 \ Solid.cylinder (vec 0 0 0) (vec 0 0 10) 8)
+
 /-- Rounds that are refused for where they end or what their ball runs into, each with its kind and words of its reason. -/
 def edgeEndRefusals : List (String × Res Solid × Refusal.Kind × String) :=
   let foot := upright 0 0
@@ -1720,6 +1805,10 @@ def edgeEndRefusals : List (String × Res Solid × Refusal.Kind × String) :=
      .invalid, ballMeets),
    ("a round that rolls onto a lip, with a ridge across the floor in its way halfway along",
      (lipped ∪ (lipFloor ∩ halfSpace (vec 0 1 1) 8 ∩ halfSpace (vec 0 1 (-1)) (-2))).filleted (upright 10 6) 2, .invalid, ballMeets),
+   ("a conic drawn along an angle iron, just down to its inner corner",
+     (angleIron 1).blended (· == vec 0 20 0) (fun _ => false) (.two 20 20) 1, .invalid, loose),
+   ("a cube that hung in a cavity's corner, which a ball at the block's corner leaves loose",
+     (cavityCube (ratio 9 2)).filleted cavityEdges 10, .unsupported, "which part of a sphere a hole is in is not told"),
    ("a chamfer that ends at a slope, close under a part that hangs over it",
      (rising ∪ block (vec 0 0 (ratio 21 2)) (vec 10 10 21)).bevelled (fun p => foot p && p.z == 5) (fun _ => false)
        (.two 1 1), .undecided, unended),
@@ -1804,6 +1893,29 @@ def edgeEndShapes : List (String × Res Solid × String × List (String × Int) 
    ("a filled corner that ends under a ball which falls away from it",
      (ell ∩ prim [(.sphere (vec (-4) (-4) 4) 68, false)] none).bevelled foot flat one,
      "1923.7524644", [("plane", 6), ("sphere", 1)], 11, 6),
+   ("an angle iron chamfered almost down to the inner corner",
+     (angleIron 1).bevelled (· == vec 0 20 0) flat (.two (ratio 99 10) (ratio 99 10)), "13039.8", [("plane", 9)], 21, 14),
+   ("a thin angle iron rounded almost down to the inner corner",
+     (thinIron 1).filleted (· == vec 0 5 0) (ratio 17 5), "165.1920276887", [("plane", 8), ("cylinder", 1)], 21, 14),
+   ("a channel chamfered almost through its wall",
+     (channel 1).bevelled (· == vec 0 20 0) flat (.two (ratio 39 10) (ratio 39 10)), "4175.8", [("plane", 11)], 27, 18),
+   ("a block chamfered close above a slot from below",
+     (slotted 1).bevelled (· == vec 0 5 10) flat (.two (ratio 12 5) (ratio 12 5)), "886.2", [("plane", 11)], 27, 18),
+   ("a disc's rim chamfered close above a ring groove from below",
+     grooved.bevelled (fun p => p.z == 10) flat (.two (ratio 12 5) (ratio 12 5)), "2521.153237",
+     [("cylinder", 3), ("plane", 4), ("cone", 1)], 7, 0),
+   ("a post on an inner corner, broader than the ball that swings round there is",
+     (posted 1 5).filleted (postRims 1) 4, "3024.6832138249", [("plane", 12), ("cylinder", 3), ("torus", 1)], 36, 22),
+   ("the same, mirrored",
+     (posted (-1) 5).filleted (postRims (-1)) 4, "3024.6832138249", [("plane", 12), ("cylinder", 3), ("torus", 1)], 36, 22),
+   ("a cube in a cavity's corner that a ball at the block's corner leaves hanging",
+     (cavityCube 5).filleted cavityEdges 10, "20747.5212572747", [("plane", 15), ("cylinder", 3), ("sphere", 1)], 51, 33),
+   ("a slotted block chamfered over a loose pin that stays a part of its own",
+     (pinned 1 (ratio 6 5) (ratio 9 5) (ratio 1 2) 1).bevelled (· == vec 0 5 10) flat (.two (ratio 7 5) (ratio 7 5)),
+     "895.5", [("plane", 17)], 39, 26),
+   ("a bar chamfered beside a part of its own in the plane of its end",
+     (block (vec 0 0 0) (vec 6 10 10) ∪ block (vec 6 (ratio 1 2) 9) (vec 18 2 10) ∪ block (vec 6 10 12) (vec 7 12 13)).bevelled
+       (· == vec 3 0 10) flat one, "617.0", [("plane", 18)], 41, 27),
    ("a chamfer that ends under a bowl, where what the bowl keeps is not convex",
      (block (vec 0 0 0) (vec 10 10 20) \ ball (vec 5 5 30) 15).bevelled foot flat one,
      "1548.8253670672", [("plane", 6), ("sphere", 1)], 15, 10),
@@ -2577,6 +2689,11 @@ def reasons : List (String × Res Solid × String) :=
    -- Its flat face has one outline, of two edges round the tube that meet at its two vertices.
    ("a ring cut through its tube by a plane, hollowed with its round face open",
      (tube ∩ halfSpace (vec 1 0 0) 4).hollowed (ratio 1 4) (· matches .torus ..), "a flat face with an edge that is no line or circle"),
+   ("a pyramid of four sides wrapped, one of them open",
+     (let (s, side) := fourSided; s.wrapped 1 fun f => (f.same side).isSome),
+     "a shell at a corner where an opening meets two edges between kept faces"),
+   ("its mirror image wrapped", (let (s, side) := fourSided true; s.wrapped 1 fun f => (f.same side).isSome),
+     "a shell at a corner where an opening meets two edges between kept faces"),
    -- What is nearest to its tip is bounded by every line of the cone, not by the two edges alone.
    ("half a cone, grown", (halfCone 4 true).grown 1, "the region about a cone's tip that edges run to"),
    ("the other half, grown", (halfCone 4 false).grown 1, "the region about a cone's tip that edges run to"),
@@ -3574,8 +3691,6 @@ def known : List String := [
   "a crossing that is not alike on two sides is not measured",
   "a crossing cut short at a corner that no roots say is not measured",
   "a crossing cut short on a bore through a ball's middle is not measured",
-  -- Two solids whose boxes only touch are refused so too.
-  "meet in a place too small beside the whole solid to tell where they cross",
   "a loop is open"]  -- https://github.com/netrondev/leancad/issues/2
 
 /-- `backToBack p q` is `true` when the two solids may touch back to back, that is, when a face of each lies on the
@@ -4365,6 +4480,14 @@ def exactBesideHuge : List (String × Solid × Val) :=
    ("a post with a cone on it", inside (post ∪ frustum (vec 0 0 2) (vec 0 0 3) 1 0), pi (7 / 3)),
    ("a post with a ball in its end", inside (post \ ball (vec 0 0 2) 1), pi (4 / 3))]
 
+/-- Two parts side by side whose boxes touch along an edge alone, while the parts themselves are apart. The place where they could
+meet is as thin as one beside a huge part, and yet they are measured. -/
+def sideBySide : List (String × Solid × Val) :=
+  let pi := fun (x : Rat) => Val.ofSurd (Surd.ofRat x) * Val.pi
+  let wide := frustum (vec (-2) 2 (-2)) (vec (-2) 2 3) 2 3
+  let slim := frustum (vec 2 (-2) (-1)) (vec 2 (-2) 3) 1 0
+  [("two cones, their boxes touching", wide ∪ slim, pi 33), ("the one less the other", wide \ slim, pi (95 / 3))]
+
 /-- A solid whose crossing the tracer does not follow is refused, with what crosses. -/
 def strayArcs : List (String × Solid) :=
   let half := fun (x y : Rat) => halfSpace (vec (Surd.ofRat x) (Surd.ofRat y) 0) 0
@@ -4848,7 +4971,7 @@ def main (args : List String) : IO UInt32 := do
   let small := besideHuge.map fun (name, s, volume) => (name, Task.spawn fun _ => match s.report with
     | .ok r => let v := r.volume.enclose; if volume - 1 / 100 < v.lo && v.hi < volume + 1 / 100 then none else some s!"a volume of {r.volume}"
     | .error _ => none)
-  let exactly := exactBesideHuge.map fun (name, s, volume) => (name, Task.spawn fun _ => match s.report with
+  let exactly := (exactBesideHuge ++ sideBySide).map fun (name, s, volume) => (name, Task.spawn fun _ => match s.report with
     | .ok r => if (r.volume - volume).isZero then none else some s!"a volume of {r.volume}"
     | .error e => some s!"refused: {e}")
   let stray := strayArcs.map fun (name, s) => (name, Task.spawn fun _ =>
@@ -4857,7 +4980,7 @@ def main (args : List String) : IO UInt32 := do
     if let some why := wrong.get then
       failed := failed + 1
       say s!"FAILED {name}: {why}"
-  say s!"{small.length + exactly.length} small solids beside a huge block, {stray.length} crossing not followed{← took}"
+  say s!"{small.length + exactly.length} small solids beside a huge block or side by side, {stray.length} crossing not followed{← took}"
   say s!"{tips.length} solids of cones with one apex{← took}"
   let orders := orderChecks.flatMap fun (name, l, volume, area, count) => l.zipIdx.map fun (s, i) =>
     (s!"{name}, order {i + 1}", Task.spawn fun _ => orderWrong s volume area count)
@@ -5017,6 +5140,16 @@ def main (args : List String) : IO UInt32 := do
       if (why.why.splitOn words).length ≤ 1 then
         failed := failed + 1
         say s!"FAILED {name}: refused, but not with {words}: {why}"
+  let ringed := grooved.bevelled (fun p => p.z == 10) (fun _ => false) (.two 3 3)
+  for (name, s) in cutThrough ++ [("a disc's rim chamfered over a ring groove from below", ringed)] do
+    match s.bind report with
+    | .ok r =>
+      failed := failed + 1
+      say s!"FAILED {name}: not refused, but {r.volume}"
+    | .error why =>
+      if why.kind != .invalid || why.why != edgeEndRefusals.loose then
+        failed := failed + 1
+        say s!"FAILED {name}: refused with {why}"
   for (name, s, kind, words) in edgeEndRefusals do
     match s.bind report with
     | .ok r =>
@@ -5045,7 +5178,8 @@ def main (args : List String) : IO UInt32 := do
       say s!"FAILED two skew bars are between {lo.floor} and {hi.ceil}"
   | none => failed := failed + 1; say "FAILED two skew bars are in no box"
   say s!"{handChecks.length + edgeEnds.length + edgeEndShapes.length} volumes worked out by hand, {
-    refusals.length + reasons.length + crowdedRounds.length + edgeEndRefusals.length + tooWide.length} refusals{← took}"
+    refusals.length + reasons.length + crowdedRounds.length + cutThrough.length + 1 +
+      edgeEndRefusals.length + tooWide.length} refusals{← took}"
   for (name, s, want, mark) in meetingRounds.map (fun (n, s, w) => (n, s, w, Exactness.exact)) ++
       edgeEndsTraced.map (fun (n, s, w) => (n, s, w, Exactness.approximate)) do
     match s.bind report with
