@@ -55,24 +55,34 @@ open scoped FloatConst
 
 /-! ### Numbers -/
 
+/-- The rational `q` as a float close to it. It only proposes numbers, and nothing is claimed of how close it is. Lean's kernel can
+compute it: it uses no operation on floats that has no definition in Lean, as scaling by a power of two has none. -/
 def Rat.float (q : Rat) : Float :=
   -- We truncate to 120 bits, since a float may not hold either part in full.
   let cut := fun (n : Nat) => let k := n.log2; if k ≤ 120 then (n.toFloat, (0 : Int)) else ((n >>> (k - 120)).toFloat, (k - 120 : Int))
   let (n, i) := cut q.num.natAbs
   let (d, j) := cut q.den
-  let x := (n / d).scaleB (i - j)
+  -- A power of two from its bits. Two of them reach as far as a float does, and one of a number of this size is exact.
+  let two := fun (e : Int) => Float.ofBits (((min 1023 (max (-1022) e) + 1023).toNat <<< 52).toUInt64)
+  let e := i - j
+  let x := if e = 0 then n / d else n / d * two (e / 2) * two (e - e / 2)
   if q.num < 0 then -x else x
 
 def Surd.float : Surd → Float
   | .flat x => x.terms.foldl (fun acc (n, q) => acc + Rat.float q * n.toFloat.sqrt) 0
   | .ext a b r => a.float + b.float * r.float.sqrt
 
-/-- The exact rational value of a float. -/
+/-- The rational value of a float, read from its bits. It only proposes numbers, and nothing is claimed of it. As `Rat.float`, Lean's
+kernel can compute it. -/
 def floatRat (x : Float) : Rat :=
   if x == 0 || !x.isFinite then 0 else
-    let (m, e) := x.abs.frExp
-    let n : Nat := (m.scaleB 53).toUInt64.toNat
-    let q : Rat := if e ≥ 53 then ((n * 2 ^ (e - 53).toNat : Nat) : Rat) else mkRat n (2 ^ (53 - e).toNat)
+    -- The last 52 bits are the digits after a leading 1, and the bits before them are the power of two. Where those are 0 there is no
+    -- leading 1. The digits taken as a whole number, the power is 1075 too high.
+    let bits := x.abs.toBits.toNat
+    let e := bits >>> 52
+    let n := if e = 0 then bits else bits % 2 ^ 52 + 2 ^ 52
+    let e := max e 1
+    let q : Rat := if e ≥ 1075 then ((n * 2 ^ (e - 1075) : Nat) : Rat) else mkRat n (2 ^ (1075 - e))
     if x < 0 then -q else q
 
 instance : Arith Float := { of := Surd.float }

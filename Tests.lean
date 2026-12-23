@@ -3,6 +3,7 @@ import BrepBench.angles
 import LeanKernel.Alg
 import LeanKernel.Checked
 import Tests.Account
+import Tests.Kernel
 import Tests.Names
 import Tests.Loft
 import Tests.LoftKinds

@@ -223,6 +223,14 @@ def waysFrom (b : Brep) (h : Edge) (p : P3) : Res (List P3) := do
 /-- Why a change along an edge is refused at an end where several faces meet. -/
 def untold : String := "a change along an edge where it is not told which faces it ends at"
 
+/-- `sorted le l` is the list `l` in the order `le`, where equal elements stay in the order they had. It recurses on the list alone, so
+that Lean's kernel can compute it, which it cannot do for `List.mergeSort`. It is for short lists. -/
+def sorted {α : Type} (le : α → α → Bool) (l : List α) : List α :=
+  l.foldr put []
+where put (a : α) : List α → List α
+  | [] => [a]
+  | b :: l => if le a b then a :: b :: l else b :: put a l
+
 /-- `keptBy b g at_ d convex l` is what the faces `l` that cross the edge `g` at its end `at_`, which it leaves in
 direction `d`, keep of what runs along the edge, as a union of intersections of their sides.
 
@@ -261,7 +269,7 @@ def keptBy (b : Brep) (g : Edge) (at_ : Curve.At) (d : P3) (convex : Bool) (l : 
   let turn := fun (a b : P3) => ((a.cross b).dot d).sign
   let round := if turn i j ≠ 0 then turn i j else turn i (if convex then -n else n)
   let rays : List (Edge × P3) := near.filter fun (_, w) => turn i w = round && turn w j = round
-  let rays := rays.mergeSort fun x y => turn x.2 y.2 ≠ -round
+  let rays := sorted (fun x y => turn x.2 y.2 ≠ -round) rays
   if from_.1 = to.1 && rays.isEmpty then return [[from_.2]]
   -- How far along `d`, from the end, the face `s` stops what lies in the direction `w`.
   let grads : List (Nat × P3) ← l.mapM fun (k, s, _) => do
@@ -611,42 +619,51 @@ def standsPast (b : Brep) (solid t : Solid) (forward : Surf → Bool → Bool) (
 /-- Why a change along an edge is refused where the faces at its end do not decide how far it goes. -/
 def unended : String := "where a change along an edge ends at faces aslant to it is not told"
 
-/-- `t.reach i n hull` is a place out of the edge from its end `t` where nothing more of the cross-section, which lies
-within the polygon `hull` of the plane along `i` and `n`, is kept by the faces there. Floating point places it, and
-exact arithmetic then checks it. Where each face keeps a half-space or the inside of a sphere, a cylinder or a cone,
-each part of what they keep is convex and holds the edge's end, so it meets the cross-section carried along the edge
-over one stretch from there. Where in each part one face has the whole cross-section beyond it at the plane, nothing
-further out is kept either, and the plane takes away nothing that the faces keep. -/
-def Stop.reach (t : Stop) (i n : P3) (hull : List P2) : Res P3 := do
-  if t.faces.isEmpty then return t.at_
+/-- `t.tries i n hull` is how far out of the edge from its end `t`, in lengths of `t.on`, the faces there may keep nothing more of the
+cross-section, which lies within the polygon `hull` of the plane along `i` and `n`. Floating point proposes these numbers, and nothing
+is claimed of them: `Stop.beyond` checks each. -/
+def Stop.tries (t : Stop) (i n : P3) (hull : List P2) : List Rat :=
   let on := t.faces.flatten.flatMap fun (s, _) => hull.filterMap fun q =>
     let f : JetF := s.poly (alongF (P3.float (t.at_ + i.smul q.1 + n.smul q.2)) (P3.float t.on) ⟨0, 0, 0⟩)
     let l := if f.c2.abs < 1e-9 * f.c1.abs then [-f.c0 / f.c1] else
       let h := (max 0 (f.c1 * f.c1 - 4 * f.c2 * f.c0)).sqrt
       [(-f.c1 - h) / (2 * f.c2), (-f.c1 + h) / (2 * f.c2)]
-    match (l.filter (· > -1e-9)).mergeSort (· ≤ ·) with
+    match l.filter (· > -1e-9) with
     | [] => none
-    | x :: rest => some (x, rest.head?)
+    | [x] => some (x, none)
+    | x :: y :: _ => if x ≤ y then some (x, some y) else some (y, some x)
   -- It does not continue as far as where it reaches one again.
   let far := on.foldl (fun m x => max m x.1) 0
   let next := on.foldl (fun m x => min m (x.2.getD (2 * x.1 + 1))) (2 * far + 1)
   -- A face that a point crosses only once does not limit it further out, and where the faces' sides are shown
   -- only for a box about the cross-section, it may have to be further out still.
   let again := on.foldl (fun m x => (x.2.map (min m)).getD m) (2 * far + 1)
-  let at_ := fun (d : Rat) => t.at_ + t.on.smul (Surd.ofRat d)
+  [far + max far next, far + max far again, 4 * far + 2].map fun x => floatRat (x / 2)
+
+/-- `t.beyond i n hull d` holds only if the faces at the end `t` of an edge keep nothing of the cross-section, which lies within the
+polygon `hull` of the plane along `i` and `n`, at `d` lengths of `t.on` out of the edge or further. Its arithmetic is exact. Where each
+face keeps a half-space or the inside of a sphere, a cylinder or a cone, each part of what they keep is convex and holds the edge's end,
+so it meets the cross-section carried along the edge over one stretch from there. Where in each part one face has the whole
+cross-section beyond it at the plane, nothing further out is kept either, and the plane takes away nothing that the faces keep. -/
+def Stop.beyond (t : Stop) (i n : P3) (hull : List P2) (d : Rat) : Bool :=
   let convex := t.faces.flatten.all fun (s, flip) => match s with
     | .plane .. => true
     | .sphere .. | .cyl .. | .cone .. => !flip
     | _ => false
-  let beyond := fun (d : Rat) => convex && t.faces.all fun l => l.any fun (s, flip) =>
-    let l := hull.map fun q => at_ d + i.smul q.1 + n.smul q.2
+  convex && t.faces.all fun l => l.any fun (s, flip) =>
+    let l := hull.map fun q => t.at_ + t.on.smul (Surd.ofRat d) + i.smul q.1 + n.smul q.2
     match s with
     | .plane .. => l.all fun x => let v := s.side x; if flip then v < 0 else v > 0
     -- What the face keeps is convex, so it lies on one side of the face's tangent plane at the edge's end.
     | _ => (joinBoxes (l.map Box.point)).any (fun b => s.sideIv b.ivs == some false) ||
         (s.side t.at_ == 0 && let g := s.grad t.at_; l.all fun x => (g.dot (x - t.at_)).sign > 0)
-  match ([far + max far next, far + max far again, 4 * far + 2].map fun x => floatRat (x / 2)).find? beyond with
-  | some d => return at_ d
+
+/-- `t.reach i n hull` is a place out of the edge from its end `t` where nothing more of the cross-section, which lies within the
+polygon `hull` of the plane along `i` and `n`, is kept by the faces there. `Stop.tries` proposes it, and `Stop.beyond` checks it. -/
+def Stop.reach (t : Stop) (i n : P3) (hull : List P2) : Res P3 := do
+  if t.faces.isEmpty then return t.at_
+  match (t.tries i n hull).find? fun d => 0 ≤ d && t.beyond i n hull d with
+  | some d => return t.at_ + t.on.smul (Surd.ofRat d)
   | none => refuse .undecided unended [.point t.at_]
 
 /-- `t.clear i n hull v` is the place nearest to the end `t` of an edge, among some before the middle of the edge, which
@@ -1021,7 +1038,7 @@ def Corner.spans (c : Corner) (solid : Solid) (p : P3) : List P3 :=
       let ts := (found.filterMap id).flatten.filterMap fun t => match t with
         | .t t => if lo.lt t && t.lt hi then some t else none
         | _ => none
-      let ts := (ts.foldl (fun acc t => if acc.any (· == t) then acc else t :: acc) []).mergeSort fun a b => a.le b
+      let ts := sorted Surd.le (ts.foldl (fun acc t => if acc.any (· == t) then acc else t :: acc) [])
       let cuts := lo :: ts ++ [hi]
       (cuts.zip (cuts.drop 1)).map fun (a, b) => p + w.smul ((a + b) * Surd.ofRat (1 / 2))
     | .error _ => [p]
