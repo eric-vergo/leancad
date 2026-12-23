@@ -3618,10 +3618,10 @@ def markChecks : List (String × Bool) :=
      markedRough (boxed crossedTubes) &&
        markedRough (do return (← boxed crossedTubes) ∩ halfSpace (vec (-1) 0 0) (ratio (-499997) 100))),
    ("their planes alone, boxed, are exact", markedExact (boxed (planarSides crossedTubes))),
-   -- Only the second tube's centre moves. With it at (7, 8) the walls cross where no square root gives the corners,
-   -- so that the solid the edit makes and checks is approximate although the one it is given is exact.
-   ("two elliptic cylinders, one moved until they cross, are marked as the boundary made to check the edit",
-     [((7, 8), Exactness.approximate), ((7, 12), .exact)].all fun ((x, y), m) => (do
+   -- Only the second tube's centre moves. With it at (6, 7) the walls pass so close to each other that the kernel does not show
+   -- them apart, so that the solid the edit makes and checks is approximate although the one it is given is exact.
+   ("two elliptic cylinders, one moved until they nearly meet, are marked as the boundary made to check the edit",
+     [((6, 7), Exactness.approximate), ((7, 12), .exact)].all fun ((x, y), m) => (do
        let s := ellipticCylinder 5 4 (-10) 10 ∪ (← (ellipticCylinder 3 6 (-11) 11).moved (vec 0 16 0))
        let t ← s.edited fun f => pure (some (match f with
          | .tube c u w => .tube (if c.y.isZero then c else vec x y c.z) u w
