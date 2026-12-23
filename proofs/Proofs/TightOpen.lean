@@ -1,5 +1,6 @@
 import LeanKernel.TightOpen
 import Proofs.TightSearch
+import Mathlib.Analysis.Convex.Measure
 
 /-!
 # Surfaces as recipes over signs are right
