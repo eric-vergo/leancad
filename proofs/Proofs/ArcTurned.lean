@@ -389,6 +389,7 @@ theorem revolvePath_eq {start : P2} {legs : List Leg} {s : Solid}
             (rootOf "an arc's radius" ((a.1 - c.1) * (a.1 - c.1) + (a.2 - c.2) * (a.2 - c.2))).map fun r =>
               Surf.torus (vec 0 0 c.2) (vec 0 0 1) c.1 r := by
   unfold Solid.revolvePath at h
+  rw [Res.during_eq_ok] at h
   dsimp only at h
   cases k : Leg.notSimple start legs (fun p => vec p.1 0 p.2) with
   | some why => simp only [k] at h; cases h
