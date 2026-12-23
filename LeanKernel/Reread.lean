@@ -923,7 +923,7 @@ def check (first : Nat) (text : String) (book : Ledger) : Res Verdict := do
       match framed e.curve with
       | [] => if let [s, s'] := on then
           let told ← spend ((l.map fun p => p.work s + p.work s').sum)
-          unless told && Patch.measured s && Patch.measured s' && Patch.crosses s s' (steps l) l do leave "whether two surfaces cross along an edge"
+          unless told && Patch.measured s && Patch.measured s' && oneWay s s' d l do leave "whether two surfaces cross along an edge"
       | frame => for s in frame do shown (← lies s d l) "an edge on another curve" "whether an edge is on its curve"
       shown (Patch.comes (V3.of e.mark) d (steps l) l) "an edge that runs elsewhere" "whether an edge runs through its middle"
       if closed then

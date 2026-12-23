@@ -18,6 +18,8 @@ that are one are no part of its rim, and neither is a side that is one point.
 ## Main definitions
 
 * `Patch.range`: bounds of the polynomial of a surface along a piece.
+* `Extent.ahead`: whether a curve does not turn back.
+* `Extent.oneWay`: whether a curve leads one way where two surfaces meet.
 * `Extent.once`: whether a curve runs once between its ends.
 * `Extent.Sweep`, `Extent.Sweep.covers`: a swept surface.
 * `Extent.Net`, `Extent.Net.covers`: a net.
@@ -63,18 +65,58 @@ def outset (p : Patch) : V3 Iv :=
   let o := p.places.headD default
   ((p.places.drop 1).find? fun q => (q - o).long.lo > 0).getD o - o
 
-/-- Whether the curve of the pieces `l` never turns back, by more than `d`. -/
+/-- Pieces no wider than this say nothing of which way a curve goes that is known within `d`. Where a curve turns back by corners of less than
+60°, one of its pieces is at 60° or more to the way there. Its chord is 7/8 of its width or more, so that it leads more than `4 d` to the side,
+and there is no room for that: two curves that are both within `d` of the same surfaces across each other are not `4 d` apart. -/
+def fine (d : Rat) : Rat := 6 * d
+
+/-- `gathered m start l` holds only if pieces of `l` no wider than `m` that follow each other all stay within `m` of the start of the first of
+them. That is `start` where such pieces came before `l`. -/
+def gathered (m : Rat) : Option (V3 Iv) → List Patch → Bool
+  | _, [] => true
+  | start, p :: l =>
+    if p.wide ≤ m then
+      let o := start.getD p.first.place
+      let v := p.box - o
+      [v.x, v.y, v.z].all (fun x => -m ≤ x.lo && x.hi ≤ m) && gathered m (some o) l
+    else gathered m none l
+
+/-- The pieces of `l` wider than `m`, each with the smaller pieces just before it. Those are `small` where they came before `l`, the last
+of them first. -/
+def strides (m : Rat) (small : List Patch) : List Patch → List (List Patch × Patch)
+  | [] => []
+  | p :: l => if p.wide ≤ m then strides m (p :: small) l else (small.reverse, p) :: strides m [] l
+
+/-- The way from the start of the pieces `small` to the end of the piece `p` that follows them. -/
+def stride (small : List Patch) (p : Patch) : V3 Iv := p.last.place - ((small.head?.getD p).first).place
+
+/-- Whether the curve of the pieces `l`, which is known within `d`, does not turn back: it is cut into parts of which each is `Patch.steady` or
+too small to tell (`fine`), the small ones stay together, and the chords of the others are less than 60° apart, each from the next. Small
+ones may lead back a little, but not so far that the next piece does not make up for it. -/
 def ahead (d : Rat) (l : List Patch) : Bool :=
-  l.all (Patch.forward d 8) && (l.zip (l.drop 1)).all fun (a, b) => Patch.joins d 8 a b
+  let l := l.flatMap (Patch.parts (fine d) 8)
+  let long := strides (fine d) [] l
+  long.all (fun (small, p) => p.steady && Patch.slight (mkRat 7 8) (stride small p) p.chord) && gathered (fine d) none l &&
+    (long.zip (long.drop 1)).all fun (a, b) => Patch.slight (mkRat 1 2) a.2.chord b.2.chord
 
 /-- At most this many pieces are looked at for `l`: some for each, and more for the few that are halved down to the accuracy. It limits
 the time that a check takes, and what it cuts short is noted as not shown. -/
 def steps {α : Type} (l : List α) : Nat := 256 + 16 * l.length
 
-/-- The first part of a curve that goes straight on from its start, and the rest. -/
+/-- Whether the curve of the pieces `l` goes one way along the curve in which the surfaces `s` and `t` meet, at an angle (`Patch.crosses`).
+Where small pieces lead back, the next piece makes up for it there too. -/
+def oneWay (s t : Surf) (d : Rat) (l : List Patch) : Bool :=
+  let l := l.flatMap (Patch.parts (fine d) 8)
+  Patch.crosses s t (fine d) none (steps l) l && (strides (fine d) [] l).all fun (small, p) => small.isEmpty ||
+    let b := (Patch.mk ((p :: small).flatMap (·.net))).box
+    let w := (s.gradOver b).cross (t.gradOver b)
+    let (x, y) := ((stride small p).dot w, p.chord.dot w)
+    x.lo > 0 && y.lo > 0 || x.hi < 0 && y.hi < 0
+
+/-- The first part of a curve that is steady, and the rest. -/
 private def first : Nat → List Patch → Option (Patch × List Patch)
   | _, [] => none
-  | n, p :: l => if p.forward 0 0 then some (p, l) else match n with
+  | n, p :: l => if p.steady then some (p, l) else match n with
     | 0 => none
     | n + 1 => let (a, b) := p.halves; first n (a :: b :: l)
 
