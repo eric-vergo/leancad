@@ -3,7 +3,7 @@
 
 # Five of the 1000 random pairs of the tests, each refused.
 tests FAILED cone (0, (2, -2)) + 1 along x, r 1 to 2, ring (1, (-1, 1)) about z, 5 and 3: where a cone and a torus cross is not followed closely enough
-tests FAILED cone (1, (-1, -1)) + 2 along x, r 1 to 0, cone (-2, (-1, 0)) + 4 along z, r 3 to 1: a cone and a cone meet in a place too small beside the whole solid to tell where they cross
+tests FAILED cone (1, (-1, -1)) + 2 along x, r 1 to 0, cone (-2, (-1, 0)) + 4 along z, r 3 to 1: a cone and a cone meet in a place too small beside the whole solid to tell where they cross; make them overlap by more, or not at all
 tests FAILED cylinder (-1, (0, 1)) + (2, (0, 0)) r 2, ring (-1, (-1, 1)) about y, 1 and 1: a corner at the centre of a torus whose tube touches itself there
 tests FAILED ring (0, (1, -1)) about z, 3 and 2, ring (-2, (-1, 2)) about y, 3 and 3: where a torus and a torus cross is not followed closely enough
 tests FAILED ring (2, (1, 1)) about y, 1 and 1, cylinder (2, (-1, 0)) + (1, (0, 0)) r 3: a corner at the centre of a torus whose tube touches itself there
