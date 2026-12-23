@@ -262,8 +262,16 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
 * `hull_holds`, `slidHull_holds`: the solid that `hull` builds from points that span a solid (`solidly`) contains
   the convex hull of its points, and the solid that `slidHull` builds, where the points and the points moved span a
   solid, contains every position a vertex passes through as it slides. `hull` refuses points that span no solid, and a
-  refused part has no points, so the condition is the one the kernel tests. That neither contains more than this is
-  not yet proved.
+  refused part has no points, so the condition is the one the kernel tests. `Spec.points_hull`: the solid of `hull` is
+  the convex hull of its points and no more, and so is that of `slidHull`, which is `hull` of the points and the points
+  moved. That the sliding solid reaches every point of that hull is not yet
+  proved.
+* `Spec.ballRepresents_holds` and the theorems beside it in `Proofs/RepresentsHolds.lean`: a closed ball, a box, a
+  cylinder, a truncated cone, a cone, a torus and the convex hull of points that span a solid, as sets of Mathlib, are
+  the regularized point sets of the kernel's recipes for them, and so are unions, and the closures of the interiors of
+  intersections and differences, of sets that have a recipe (`Solid.Represents`). With `Proofs/Representable.lean`, Lean
+  finds the recipe of `Metric.closedBall (0 : Space) √2` by instance search (`Representable`), or by the tactic
+  `represent`.
 * `same_plane`, `same_sphere`, `same_cyl`, `same_cone`, `same_torus`: when `Surf.same` finds that two such surfaces
   coincide, every point lies on the same side of both, or, for two planes it reports as facing opposite ways, on
   opposite sides.
