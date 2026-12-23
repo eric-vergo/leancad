@@ -758,7 +758,7 @@ def curvesOf (_tab : List Surf) (_rule : Rule) (a b : Surf × List Place) :
   | _ =>
     let why := match found with
       | .error e => e
-      | _ => ⟨.unsupported, "they cross in no line, circle or ellipse", []⟩
+      | _ => { kind := .unsupported, why := "they cross in no line, circle or ellipse" }
     let places := places.filter fun p => !p.bare
     if places.isEmpty then return ([], false)
     -- Tracing a spheroid's parallel is not shown to find all of it, and finding nothing does not mean nothing is

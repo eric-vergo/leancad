@@ -139,7 +139,7 @@ def mkCircle (c a : P3) (r2 : Surd) : Res Curve := do
   let least := fun (root : Surd → Option Surd) => ways.findSome? fun e => (root (r2 / e.dot e)).map e.smul
   match (least Surd.sqrt?).orElse fun _ => least Surd.root? with
   | some u => .ok (.circle c a u ((a.cross u).smul len.inv) r2)
-  | none => .error ⟨.noRoot, s!"a circle of radius √({r2}) has no exact point in the directions tried", []⟩
+  | none => .error { kind := .noRoot, why := s!"a circle of radius √({r2}) has no exact point in the directions tried" }
 
 /-- A point on a curve, given by `t` along a line, or by a cosine and a sine around a circle. -/
 inductive At where
@@ -706,7 +706,8 @@ traced curve is evaluated in floats, and has no exact number. -/
 def meetsNear (g : Curve) (s : Surf) (b : Box) : Res (Option (List (At × Option (Bool × Num)))) := do
   let all := fun {α : Type} (p : Poly) (l : Option (List α)) (f : α → At × Option (Bool × Num)) => match l with
     | some l => .ok (some (l.map f))
-    | none => if p.isZero then .ok none else .error ⟨.undecided, s!"where the {g} meets a {s.kind}: its places are not told apart", []⟩
+    | none => if p.isZero then .ok none else .error
+        { kind := .undecided, why := s!"where the {g} meets a {s.kind}: its places are not told apart" }
   -- We take enough bits of `t` that a direction whose squared length is at most this places the point that closely.
   let size := max (b.hi.1 - b.lo.1) (max (b.hi.2.1 - b.lo.2.1) (b.hi.2.2 - b.lo.2.2))
   let bits := fun (way2 : Rat) => 53 + (if size > 0 then (way2 / (size * size)).ceil.toNat.log2 / 2 + 1 else 0)

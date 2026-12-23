@@ -222,7 +222,8 @@ def Along.walk (backs through : List Turn) (to : Turn) (toAt : Option Bool) :
       if let some k := key to then
         if not_before k (first backs) && not_before k (first through) then return [(high, ccw, pos, to)]
     let some (t, k) := first backs | .error "a crossing that does not come to its end"
-    if !not_before k (first through) then .error ⟨.unsupported, "a crossing that goes on through where it touches is not measured", []⟩
+    if !not_before k (first through) then
+      .error { kind := .unsupported, why := "a crossing that goes on through where it touches is not measured" }
     return (high, ccw, pos, t) :: (← Along.walk backs through to toAt fuel t (!high) (!ccw))
 
 /-- `a.look start way` describes the branch at the point `start`, moving in the direction `way`. It returns the angle,

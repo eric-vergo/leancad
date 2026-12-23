@@ -257,7 +257,8 @@ def keptBy (b : Brep) (g : Edge) (at_ : Curve.At) (d : P3) (convex : Bool) (l : 
     Res (List (List (Surf × Bool))) := do
   if l.length ≤ 1 then return [l.map (·.2)]
   let p := g.curve.point at_
-  let unclear : Refusal := ⟨.unsupported, untold, l.map (fun x => .surf x.2.1) ++ [.point p]⟩
+  let unclear : Refusal :=
+      { kind := .unsupported, why := untold, operands := l.map (fun x => .surf x.2.1) ++ [.point p] }
   let [(u, n, i), (v, _, j)] ← g.uses.mapM fun u => do return (u, (← beside b g p (g.curve.way at_) u).2) | throwThe Refusal unclear
   -- The other edges at the end, each with the direction in which it leaves.
   let near : List (Edge × P3) := (← (b.edges.filter fun h => !(h.curve == g.curve && h.ends == g.ends)).mapM fun h => do

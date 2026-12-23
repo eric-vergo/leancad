@@ -176,7 +176,7 @@ on. -/
 def side (s : Spline) (p : P3) : Res Solid :=
   match s.surf with
   | some t => .ok (.prim [(t, decide (t.side p > 0))] none)
-  | none => .error ⟨.unsupported, "a spline that is none of the plain surfaces", []⟩
+  | none => .error { kind := .unsupported, why := "a spline that is none of the plain surfaces" }
 
 end Spline
 end LeanKernel

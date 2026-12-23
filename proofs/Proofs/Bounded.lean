@@ -1,5 +1,5 @@
 import Proofs.Anchors
-import Proofs.Specs
+import Proofs.BoundedPoints
 
 /-!
 # Recipes with an end
@@ -44,7 +44,9 @@ theorem Solid.bounded_of_report {s : Solid} {r : Report} (h : s.report = .ok r) 
   cases e : s.bounded with
   | true => rfl
   | false =>
-    have : s.report = .error ⟨.unclosed, "the solid is not shown to have an end", s.endlessSurfs.map .surf⟩ := by
+    have : s.report = .error
+        { kind := .unclosed, why := "the solid is not shown to have an end",
+          operands := s.endlessSurfs.map .surf } := by
       simp [Solid.report, Brep.make, Brep.checked, hn, e, bind, Except.bind, refuse, MonadExceptOf.throw]
     rw [this] at h
     cases h
