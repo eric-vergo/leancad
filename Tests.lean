@@ -7,6 +7,7 @@ import Tests.Loft
 import Tests.LoftKinds
 import Tests.LoftBuilt
 import Tests.Tight
+import Tests.Refusals
 
 /-!
 # Tests
@@ -1797,9 +1798,9 @@ def edgeEndRefusals : List (String × Res Solid × Refusal.Kind × String) :=
   let foot := upright 0 0
   let sloped := block (vec 0 0 0) (vec 10 10 20) ∩ halfSpace (vec 0 (-1) 3) 27
   [("a round that grows along an edge that ends at a slope", sloped.eased foot (fun p => if p.z == 0 then 1 else 2),
-     .unsupported, "a round that grows along an edge that does not end square"),
+     .unsupported, "one that grows along an edge that does not end square to it"),
    ("a wall's foot on a narrow ledge, whose round's ball would reach into the floor below", lowLedge.filleted foot 4,
-     .invalid, "a round whose ball runs into another face"),
+     .invalid, "runs into another face"),
    ("a round that rolls onto a hollow and ends in a valley",
      (hollowWall 40 10 40 ∩ (halfSpace (vec 8 2 1) 30 ∪ halfSpace (vec 2 8 1) 30)).filleted foot 4,
      .unsupported, s!"a round that rolls on past its edge's faces: {untold}"),
@@ -1822,12 +1823,12 @@ def edgeEndRefusals : List (String × Res Solid × Refusal.Kind × String) :=
      .undecided, unended),
    ("a second round in a groove as wide as the first", do
      (← (groove 2).filleted (fun p => p.x == 4 && p.z == 5) 2).filleted (fun p => p.x == 6 && p.z == 5) 2, .invalid,
-     "a round with no room between its faces"),
+     "there is no room for it between the faces beside its edge"),
    -- The shaft's own face ends at the keyway, 5 above the collar; its ball runs into nothing.
    ("a shaft's foot rounded further up than a keyway in it begins",
      ((Solid.cylinder (vec 0 0 0) (vec 0 0 20) 10 ∪ Solid.cylinder (vec 0 0 (-10)) (vec 0 0 0) 25) \
        block (vec 7 (-2) 5) (vec 11 2 25)).filleted (fun p => p.z == 0 && p.x * p.x + p.y * p.y == 100) 6,
-     .invalid, "an edge worked wider than its faces, at (1120/113, 150/113, 5)"),
+     .invalid, "it does not fit a face beside its edge, at (1120/113, 150/113, 5)"),
    -- The corner of a notch touches the rim, and one of its walls there is square to it. The solid goes on whole below.
    ("a cone's upper rim chamfered up to where the corner of a notch touches it",
      (Solid.frustum (vec 0 0 0) (vec 0 0 4) 8 5 ∩ (halfSpace (vec (-1) (-1) 0) (-5) ∪ halfSpace (vec 1 0 0) 0)).bevelled
@@ -1866,8 +1867,8 @@ def edgeEndRefusals : List (String × Res Solid × Refusal.Kind × String) :=
          (drumRim 5 4) (fun _ => false) (.two 1 1), .undecided, unended)]
 where
   table : Solid := slab40 ∪ block (vec 1 1 10) (vec 2 2 14) ∪ block (vec 1 1 14) (vec 20 20 16)
-  ballMeets : String := "a round whose ball runs into another face"
-  loose : String := "a change along an edge that cuts off a part of the solid"
+  ballMeets : String := "runs into another face"
+  loose : String := "it cuts off a part of the solid"
 
 /-- Chamfers and rounds along edges with a name, their volume to as many places as are given, and what they leave: the faces
 of each kind, the edges and the vertices. Each has to be exact. Its volume is that of the solid less, or with, the integral
@@ -2615,15 +2616,15 @@ def crowdedRounds : List (String × Res Solid × String) :=
    ("a wall's foot and the rim of a hole beside it", roundedBy (holeBy (ratio 15 2)) (fun p => edge 4 p || p.z == 4 && onRim (ratio 15 2) 2 p) 1,
      place),
    ("the edges of a web 1 thick beside a slot, one longer than the other", (b 0 0 0 14 11 9 \ b 2 (-1) 1 4 12 10).rounded fun p =>
-     if p == vec 7 0 0 || p == vec 3 0 1 then some 1 else none, "with no room between its faces"),
+     if p == vec 7 0 0 || p == vec 3 0 1 then some 1 else none, "there is no room for it between the faces"),
    ("both edges of a bar's chamfer, with a wall on a part of the top", ((b 0 0 0 40 10 10 ∩ halfSpace (vec 0 1 1) 19) ∪
      b 10 0 10 40 9 15).rounded fun p => if p == vec 5 9 10 || p == vec 20 10 9 then some 2 else none,
      "whose two edges do not start and stop together"),
    -- The inner arc is near one end of the outer one, so that the tangent there has all of it on the far side.
    ("the two arcs of a wall's upper rim, 1 apart, the inner one shorter", wall.rounded fun p =>
-     if drumRim 10 10 p || drumRim 9 10 p then some 1 else none, "with no room between its faces"),
-   ("the floor of a hole, wider than the hole", roundedBy blindHole (·.z == 2) 4, "wider than its faces"),
-   ("the same by a fillet", blindHole.filleted (·.z == 2) 4, "wider than its faces")]
+     if drumRim 10 10 p || drumRim 9 10 p then some 1 else none, "there is no room for it between the faces"),
+   ("the floor of a hole, wider than the hole", roundedBy blindHole (·.z == 2) 4, "does not fit a face beside its edge"),
+   ("the same by a fillet", blindHole.filleted (·.z == 2) 4, "does not fit a face beside its edge")]
 
 /-- Inputs that are not valid solids, each refused by a check of its own. Each must be refused, and the reason must
 contain the words given, so that it is that check which refuses it. -/
@@ -2709,38 +2710,38 @@ def reasons : List (String × Res Solid × String) :=
      (ball (at_ 0 0 0) 5 ∩ halfSpace (at_ 0 0 1) 2).hollowed 1 (· matches .plane ..),
      "a shell's wall that runs on past a curved face to an opening"),
    ("an outline whose sides cross", .ok (extrude [(0, 0), (2, 2), (2, 0), (0, 1)] 0 1),
-     "an outline that is not simple: its sides from (0, 0) to (2, 2) and from (2, 0) to (0, 1) meet"),
-   ("an outline whose sides cross, turned", .ok (revolve [(1, 0), (3, 2), (3, 0), (1, 1)]), "an outline that is not simple"),
+     "an outline that crosses or touches itself: its sides from (0, 0) to (2, 2) and from (2, 0) to (0, 1) meet"),
+   ("an outline whose sides cross, turned", .ok (revolve [(1, 0), (3, 2), (3, 0), (1, 1)]), "an outline that crosses or touches itself"),
    ("a star of five points drawn in one line", .ok (extrude [(0, 3), (2, -3), (-3, 1), (3, 1), (-2, -3)] 0 1),
-     "an outline that is not simple"),
+     "an outline that crosses or touches itself"),
    ("a square with a slit", .ok (extrude [(0, 0), (2, 0), (2, 2), (1, 2), (1, 1), (1, 2), (0, 2)] 0 1),
-     "an outline that is not simple: its sides from (2, 2) to (1, 2) and from (1, 1) to (1, 2) meet"),
+     "an outline that crosses or touches itself: its sides from (2, 2) to (1, 2) and from (1, 1) to (1, 2) meet"),
    ("a square with a slit, as a path", .ok (extrudePath (0, 0) [.to (2, 0), .to (2, 2), .to (1, 2), .to (1, 1), .to (1, 2), .to (0, 2)] 0 1),
-     "an outline that is not simple: its side from (2, 2) to (1, 2) and side from (1, 1) to (1, 2) meet"),
-   ("a square with a slit, turned", .ok (revolve [(1, 0), (3, 0), (3, 2), (2, 2), (2, 1), (2, 2), (1, 2)]), "an outline that is not simple"),
+     "an outline that crosses or touches itself: its side from (2, 2) to (1, 2) and side from (1, 1) to (1, 2) meet"),
+   ("a square with a slit, turned", .ok (revolve [(1, 0), (3, 0), (3, 2), (2, 2), (2, 1), (2, 2), (1, 2)]), "an outline that crosses or touches itself"),
    ("a square with a slit, turned as a path", revolvePath (1, 0) [.to (3, 0), .to (3, 2), .to (2, 2), .to (2, 1), .to (2, 2), .to (1, 2)],
-     "an outline that is not simple"),
-   ("an L with a slit", .ok (extrude [(0, 0), (4, 0), (4, 2), (2, 2), (1, 1), (2, 2), (2, 4), (0, 4)] 0 1), "an outline that is not simple"),
+     "an outline that crosses or touches itself"),
+   ("an L with a slit", .ok (extrude [(0, 0), (4, 0), (4, 2), (2, 2), (1, 1), (2, 2), (2, 4), (0, 4)] 0 1), "an outline that crosses or touches itself"),
    ("a square with a spike out of it", .ok (extrude [(0, 0), (2, 0), (2, 2), (1, 2), (1, 3), (1, 2), (0, 2)] 0 1),
-     "an outline that is not simple"),
+     "an outline that crosses or touches itself"),
    ("two squares that touch at a corner", .ok (extrude [(0, 0), (1, 0), (1, 1), (2, 1), (2, 2), (1, 2), (1, 1), (0, 1)] 0 1),
-     "an outline that is not simple: its sides from (1, 0) to (1, 1) and from (1, 2) to (1, 1) meet"),
+     "an outline that crosses or touches itself: its sides from (1, 0) to (1, 1) and from (1, 2) to (1, 1) meet"),
    ("an outline that touches itself, one part of it a sheet", .ok (extrude [(2, 0), (0, 2), (1, 0), (0, 1), (0, 0)] 0 1),
-     "an outline that is not simple"),
-   ("a path that crosses itself", .ok (extrudePath (0, 0) [.to (1, 1), .to (1, 0), .to (0, 1)] 0 1), "an outline that is not simple"),
-   ("a path that crosses itself, turned", revolvePath (1, 0) [.to (2, 1), .to (2, 0), .to (1, 1)], "an outline that is not simple"),
-   ("a path of three points on a line", .ok (extrudePath (0, 0) [.to (1, 0), .to (2, 0)] 0 1), "an outline that is not simple"),
+     "an outline that crosses or touches itself"),
+   ("a path that crosses itself", .ok (extrudePath (0, 0) [.to (1, 1), .to (1, 0), .to (0, 1)] 0 1), "an outline that crosses or touches itself"),
+   ("a path that crosses itself, turned", revolvePath (1, 0) [.to (2, 1), .to (2, 0), .to (1, 1)], "an outline that crosses or touches itself"),
+   ("a path of three points on a line", .ok (extrudePath (0, 0) [.to (1, 0), .to (2, 0)] 0 1), "an outline that crosses or touches itself"),
    ("a side that crosses an arc", .ok (extrudePath (0, 0) [.arc (1, 0) true (2, 0), .to (0, -2), .to (0, 0)] 0 1),
-     "an outline that is not simple: its arc from (0, 0) to (2, 0) and side from (2, 0) to (0, -2) meet"),
+     "an outline that crosses or touches itself: its arc from (0, 0) to (2, 0) and side from (2, 0) to (0, -2) meet"),
    ("a side that crosses a conic arc", .ok (extrudePath (0, 0) [.bend (2, 4) 1 (4, 0), .to (0, 1), .to (0, 0)] 0 1),
-     "an outline that is not simple: its conic arc from (0, 0) to (4, 0) and side from (4, 0) to (0, 1) meet"),
+     "an outline that crosses or touches itself: its conic arc from (0, 0) to (4, 0) and side from (4, 0) to (0, 1) meet"),
    ("an arc that touches a conic arc", .ok (extrudePath (0, 0) [.bend (2, 4) 1 (4, 0), .arc (2, 0) true (0, 0)] 0 1),
-     "an outline that is not simple: its conic arc from (0, 0) to (4, 0) and arc from (4, 0) to (0, 0) meet"),
+     "an outline that crosses or touches itself: its conic arc from (0, 0) to (4, 0) and arc from (4, 0) to (0, 0) meet"),
    ("two whole circles, one inside the other, through one point",
      .ok (extrudePath (0, 0) [.arc (1, 0) true (0, 0), .arc (2, 0) true (0, 0)] 0 1),
-     "an outline that is not simple: its arc from (0, 0) to (0, 0) ends where it starts, among other legs"),
+     "an outline that crosses or touches itself: its arc from (0, 0) to (0, 0) ends where it starts, among other legs"),
    ("three whole circles through one point", .ok (extrudePath (0, 0) [.arc (1, 0) true (0, 0), .arc (2, 0) true (0, 0),
-     .arc (-1, 0) true (0, 0)] 0 1), "an outline that is not simple: its arc from (0, 0) to (0, 0) ends where it starts"),
+     .arc (-1, 0) true (0, 0)] 0 1), "an outline that crosses or touches itself: its arc from (0, 0) to (0, 0) ends where it starts"),
    ("two whole circles, one inside the other, through one point, turned",
      revolvePath (0, 0) [.arc (1, 0) true (0, 0), .arc (2, 0) true (0, 0)], "ends where it starts, among other legs"),
    ("a path with no legs", .ok (extrudePath (0, 0) [] 0 1), "an outline with no legs"),
@@ -5137,16 +5138,21 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED {name}"
   for (name, s) in refusals do
-    if let .ok r := s.bind report then
+    match s.bind report with
+    | .ok r =>
       failed := failed + 1
       say s!"FAILED {name}: not refused, but {r.volume}"
+    | .error why =>
+      if why.kind == .unclassified then
+        failed := failed + 1
+        say s!"FAILED {name}: refused without a kind: {why}"
   for (name, s, words) in reasons ++ crowdedRounds do
     match s.bind report with
     | .ok r =>
       failed := failed + 1
       say s!"FAILED {name}: not refused, but {r.volume}"
     | .error why =>
-      if (why.why.splitOn words).length ≤ 1 then
+      if !why.says words || why.kind == .unclassified then
         failed := failed + 1
         say s!"FAILED {name}: refused, but not with {words}: {why}"
   let ringed := grooved.bevelled (fun p => p.z == 10) (fun _ => false) (.two 3 3)
@@ -5156,7 +5162,7 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED {name}: not refused, but {r.volume}"
     | .error why =>
-      if why.kind != .invalid || why.why != edgeEndRefusals.loose then
+      if why.kind != .invalid || !why.says edgeEndRefusals.loose then
         failed := failed + 1
         say s!"FAILED {name}: refused with {why}"
   for (name, s, kind, words) in edgeEndRefusals do
@@ -5165,7 +5171,7 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED {name}: not refused, but {r.volume}"
     | .error why =>
-      if why.kind != kind || why.why != words then
+      if why.kind != kind || !why.says words then
         failed := failed + 1
         say s!"FAILED {name}: refused, but not with {words}: {why}"
   for (name, s) in tooWide do
@@ -5174,7 +5180,7 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED {name}: not refused, but {r.volume}"
     | .error why =>
-      if why.kind != .invalid || !why.why.startsWith "an edge worked wider than its faces" && why.why != edgeEndRefusals.ballMeets then
+      if why.kind != .invalid || !why.says "it does not fit a face beside its edge" && !why.says edgeEndRefusals.ballMeets then
         failed := failed + 1
         say s!"FAILED {name}: refused, but not for its width: {why}"
   -- These are two skew bars, which the kernel does not measure. The value is the integral of what they share, computed
@@ -5249,6 +5255,7 @@ def main (args : List String) : IO UInt32 := do
       say s!"FAILED {name}"
   say s!"{ops.length} operations on tagged parts, {tagChecks.length} checks of tags{← took}"
   failed := failed + (← NameTests.run say)
+  failed := failed + (← RefusalTests.run say)
   -- Each case is printed as it finishes, with how long it took, so that slow ones stand out. We use as many workers as
   -- `LEAN_NUM_THREADS` gives, or as the machine has threads, with each case alone on one so that the time is its own.
   let cases := BrepBench.all

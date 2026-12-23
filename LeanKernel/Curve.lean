@@ -413,7 +413,7 @@ def _root_.LeanKernel.solved : Nat → Poly → Res (List Surd)
   | 0, _ => return []
   | fuel + 1, p => do
     let at_ := fun (i : Nat) => p.c.getD i 0
-    if p.isZero then throw "every number is a root of nothing"
+    if p.isZero then refuse .unsupported "a polynomial that is zero everywhere"
     if p.degree ≤ 2 then return ← roots (at_ 2) (at_ 1) (at_ 0)
     let gcd := fun (p q : Poly) => (Poly.chain p q).getLast?.getD p
     let twice := gcd p p.deriv
