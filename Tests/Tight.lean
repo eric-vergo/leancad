@@ -42,7 +42,7 @@ def twoCones : Solid := prim [(.horn (vec 0 0 0) (vec 2 0 0) (vec 0 1 0) (vec 0 
 def noBall : Solid := prim [(.sphere (vec 0 0 0) 1, true)] (box (-1) (-1) (-1) 1 1 1)
 def noEnds : Solid := prim [(.cyl (vec 0 0 0) (vec 0 0 1) 1, false)] (box (-1) (-1) (-1) 1 1 1)
 /-- A paraboloid of an opening of a millionth, with a tail that leaves the box thin and far out. -/
-def tail : Solid := prim [(.quad (vec 0 0 0) (vec 1 2 2) (q 1 1000000) 0 0, false), (.sphere (vec 0 0 0) 100, false)] (box (-1) (-1) (-1) 1 1 1)
+def tail : Solid := prim [(.quad (vec 0 0 0) (vec 1 2 2) 0 (q 1 1000000) 0, false), (.sphere (vec 0 0 0) 100, false)] (box (-1) (-1) (-1) 1 1 1)
 /-- The cube from `x` to `y` along each axis, with the box `o` for its own. -/
 def blockIn (x y : Surd) (o : Option Box) : Solid := match block (vec x x x) (vec y y y) with
   | .prim l _ => prim l o
@@ -84,8 +84,10 @@ def solids : List (String × Res Solid × Known × Nat) := [
     .places (mkRat 665514790405 1000000000) 8, 4),
   ("nothing", .ok (ball (vec 0 0 0) 1 \ ball (vec 0 0 0) 2), .exact 0, 0),
   ("a ball at a fraction", .ok (ball (vec (q 1 3) (q 2 7) (q 5 11)) (q 17 13)), .exact (4 * Val.pi / 3 * Val.ofSurd (q 17 13) ^ 3), 5),
-  ("a cylinder about a slanted axis", .ok (Solid.cylinder (vec 0 0 0) (vec 1 2 3) 1), .exact (Val.pi * Val.ofSurd (√14)), 3),
-  ("a ring about a slanted axis", .ok (ring (vec 0 0 0) (vec 1 2 3) 5 2), .exact (40 * Val.pi ^ 2), 0),
+  ("a cylinder about a slanted axis", .ok (Solid.cylinder (vec 0 0 0) (vec 1 2 3) 1), .exact (Val.pi * Val.ofSurd (√14)), 5),
+  ("a ring about a slanted axis", .ok (ring (vec 0 0 0) (vec 1 2 3) 5 2), .exact (40 * Val.pi ^ 2), 5),
+  ("a ball with a slanted bore", .ok (ball (vec 1 0 0) 5 \ Solid.cylinder (vec (-5) (-12) (-12)) (vec 7 12 12) 3), .exact (256 * Val.pi / 3), 5),
+  ("two cones on one another", .ok (frustum (vec 0 0 0) (vec 0 0 6) 0 6 ∪ frustum (vec 0 0 6) (vec 0 0 9) 6 0), .exact (108 * Val.pi), 5),
   ("two cylinders that cross in a slanted plane", .ok (Solid.cylinder (vec (-4) (-8) (-8)) (vec 4 8 8) 3 ∩ Solid.cylinder (vec (-8) (-4) 8) (vec 8 4 (-8)) 3), .exact 144, 0),
   ("a thousandth of a ball less a ball", .ok (ball (vec 0 0 0) (q 1 1000) \ ball (vec (q 1 1000) 0 0) (q 1 1000)),
     .exact (11 * Val.pi / 12 * Val.ofSurd (q 1 1000000000)), 3),
@@ -111,7 +113,7 @@ def solids : List (String × Res Solid × Known × Nat) := [
   ("a ball in a box too small for it, beside a block", .ok (ballCut ∪ block (vec 5 0 0) (vec 6 1 1)), .exact (4 * Val.pi / 3 + 1), 4),
   ("a block without a ball in a box too small, in a box too small", .ok (blockIn (-3) 3 (box (-1) (-1) (-1) 1 1 1) \ ballCut),
     .exact (216 - 4 * Val.pi / 3), 4),
-  ("a solid with a thin tail", .ok tail, .places (mkRat 5235988 1000000000) 7, 0)]
+  ("a solid with a thin tail", .ok tail, .places (mkRat 5235988 100000000000) 10, 5)]
 end
 
 /-- What is wrong with the bounds of a solid whose volume is known, if anything: they don't hold it, or give fewer digits than
@@ -817,20 +819,23 @@ def testTold (n : Nat) : G Tally := do
     t := t.add e (5 / 2 * least) fun _ => s!"{a.told} is wider than {fl a.lo} to {fl a.hi}"
   return t
 
+/-- A ball in a block, whose surfaces are not all of revolution about one line, so that cells of space are looked at. -/
+def boxedBall : Solid := Solid.ball (vec 0 0 0) 1 ∩ Solid.block (vec (-2) (-2) (-2)) (vec 2 2 2)
+
 /-- Checks of the search as a whole. -/
 def searchChecks : List (String × (Unit → Bool)) := [
   ("bounds are as far apart as asked, or say that they are not", fun _ =>
-    match (ball 0 1).volumeWithin { width := 1 / 100, share := 0 }, (ball 0 1).volumeWithin { width := 1 / 10000, share := 0, cells := 100 } with
+    match boxedBall.volumeWithin { width := 1 / 100, share := 0 }, boxedBall.volumeWithin { width := 1 / 10000, share := 0, cells := 100 } with
     | .ok a, .ok b => a.reached && a.hi - a.lo ≤ 1 / 100 && !b.reached && b.hi - b.lo > 1 / 10000 && b.lo < b.hi
     | _, _ => false),
   ("a search stopped from outside has the bounds of so many steps", fun _ =>
     let stop : StateM Nat Bool := modifyGet fun n => (n == 0, n - 1)
-    match (((ball 0 1).volumeWithinUntil stop).run 60).1, Search.start (ball 0 1) with
+    match ((boxedBall.volumeWithinUntil stop).run 60).1, Search.start boxedBall with
     | .ok a, .ok t => (match (t.advance 60).result with | .ok b => a == b | _ => false) && a.lo ≤ 5 && 4 ≤ a.hi && !a.reached
     | _, _ => false),
   ("a search stopped before the solid is shown to lie in its box has no bounds", fun _ =>
-    match ((ball 0 1).volumeWithinUntil (m := Id) true) with | .error r => r.kind == .undecided | _ => false),
-  ("a search with little room ends", fun _ => match (ball 0 1).volumeWithin { numbers := 500, share := 0 } with
+    match (boxedBall.volumeWithinUntil (m := Id) true) with | .error r => r.kind == .undecided | _ => false),
+  ("a search with little room ends", fun _ => match boxedBall.volumeWithin { numbers := 500, share := 0 } with
     | .ok a => !a.reached && a.lo ≤ 5 && 4 ≤ a.hi | _ => false),
   ("a refused part has none, but its own reason", fun _ => match (Solid.refused { why := "so" } ∪ ball 0 1).volumeWithin with
     | .error r => r.why == "so" | _ => false),

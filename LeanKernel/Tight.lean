@@ -1,6 +1,7 @@
 import LeanKernel.Bounds
 import LeanKernel.Held
 import LeanKernel.TightGraph
+import LeanKernel.TightRound
 import LeanKernel.TightSeek
 
 /-!
@@ -10,8 +11,9 @@ In this file we compute two numbers that a solid's volume lies between, from the
 does, and much closer together for the same work.
 
 First the recipe is shown to lie in its extent made a sixteenth larger on each side (`Held.Plan`), as only this larger box is
-looked at. Where the recipe gives no extent, or one that it is not shown to lie in, a box is looked for (`Tight.Seek`). Then the box is cut into cells. The polynomial of each surface is computed once, with enclosures as coefficients, in
-coordinates that run from -1 to 1 across the box, and then only moved from a cell to its parts.
+looked at. Where the recipe gives no extent, or one that it is not shown to lie in, a box is looked for (`Tight.Seek`). Then the box is cut into cells. The polynomial of each surface is computed once, with enclosures as
+coefficients, in coordinates that run from -1 to 1 across the box, and then only moved from a cell to its parts. Where all surfaces are of
+revolution about one line, the box that is cut is one over the plane of squared distances from it and places along it (`Tight.Axle`).
 
 * A surface that a cell lies on one side of is decided there, as in `Solid.allOver`.
 * Where each surface left in a cell is a graph `w = g u v` over the same face of the cell (`Tight.graph`), the volume is that of
@@ -234,7 +236,8 @@ def aims (l : List Poly) : Nat × Option Nat := Id.run do
   -- surfaces have no common axis to be graphs along, and we cut where they change most, which makes the cell even.
   let (u, v, w) := could.2
   let axis := if could.1 < 0.25 then wide.2 else if u + v + w > 0 then widest (Float.ofInt u, Float.ofInt v, Float.ofInt w) else
-    widest <| (l.map Poly.bend).foldl (fun (a, b, c) (x, y, z) => (max a x, max b y, max c z)) (0, 0, 0)
+    let (a, b, c) := (l.map Poly.bend).foldl (fun (a, b, c) (x, y, z) => (max a x, max b y, max c z)) (0, 0, 0)
+    if a + b + c > 0 then widest (a, b, c) else wide.2
   return (axis, if steep then some sheer.2 else none)
 
 /-- The bounds of the volume of the part of a cell in the recipe `tree` over the surfaces `ids`, with the polynomials `l`, where these
@@ -254,11 +257,16 @@ def single (sheets : Array (Option Sheet)) (i : Nat) : Option Poly := match shee
 at. -/
 def measured (tree : Tree) (ids : List Nat) (sheets : Array (Option Sheet)) : (Int × Int) × Nat × Int :=
   let whole := shared (fun i => ((single sheets i).map Poly.share).getD (0, 8 * one)) tree
-  let (axis, steep) := aims (ids.map fun i => ((sheets[i]?.join.map Sheet.polys).getD []).headD default)
+  let polys := ids.flatMap fun i => (sheets[i]?.join.map Sheet.polys).getD []
+  let (axis, steep) := aims polys
   let found := steep.bind fun a => (ids.mapM (single sheets)).bind (drawn tree ids · a)
   let (bounds, axis) := match found with
     | some (b, axis) => ((max b.1 whole.1, min b.2 whole.2), axis)
     | none => (whole, axis)
+  -- A cut across an axis that nothing changes along is of no use.
+  let idle := fun a => polys.all fun p => p.slope a == (0, 0, 0, 0)
+  let others := [0, 1, 2].filter (!idle ·)
+  let axis := if idle axis then (others.find? (some · != steep)).getD (others.headD axis) else axis
   -- Where much is left undecided, a cut that leaves one of the surfaces out of the larger side comes first.
   let best := if bounds.2 - bounds.1 > one then (ids.filterMap (single sheets)).foldl (fun best p => [0, 1, 2].foldl (fun best a =>
       let (at_, n) := p.trim a
@@ -373,8 +381,8 @@ inductive Stage where
   | holding (p : Held.Plan)
   /-- A box is being looked for. -/
   | seeking (p : Seek)
-  /-- The volume is being measured. -/
-  | measuring (q : Queue)
+  /-- The volume is being measured. The numbers `g` are bounds of the volume of one unit of what cells count. -/
+  | measuring (q : Queue) (g : Rat × Rat)
   /-- There are no bounds, for this reason. -/
   | none (why : Refusal)
 deriving Inhabited
@@ -406,19 +414,19 @@ def start (s : Solid) (ask : Ask := {}) : Res Search :=
     | some b => if b.solid then { s, b, ask, stage := .holding (.of ask.work s b) } else none
     | _ => none
 
-/-- The volume of one unit of what cells count. -/
-def grain (t : Search) : Rat := t.b.widened.volume / (8 * one)
+/-- The bounds of the volume that the cells of `q` give, where that of one unit of what they count is between the numbers of `g`. -/
+def spread (q : Queue) (g : Rat × Rat) : Rat × Rat := (min (q.lo * g.1) (q.lo * g.2), max (q.hi * g.1) (q.hi * g.2))
 
 /-- Whether the bounds are as close together as was asked. -/
 def reached (t : Search) : Bool := match t.stage with
-  | .measuring q => ((q.hi - q.lo : Int) : Rat) * t.grain ≤ max t.ask.width (t.ask.share * (q.lo * t.grain))
+  | .measuring q g => let (lo, hi) := spread q g; hi - lo ≤ max t.ask.width (t.ask.share * lo)
   | _ => false
 
 /-- Whether another step would do nothing, or go beyond what may be spent. -/
 def over (t : Search) : Bool := match t.stage with
   | .holding _ => false
   | .seeking _ => t.cells ≥ Seek.limit
-  | .measuring q => t.cells ≥ t.ask.cells || q.numbers > t.ask.numbers || t.reached || q.rows.all (·.isEmpty)
+  | .measuring q _ => t.cells ≥ t.ask.cells || q.numbers > t.ask.numbers || t.reached || q.rows.all (·.isEmpty)
   | .none _ => true
 
 /-- Why there are no bounds where the solid is not shown to lie in a box. -/
@@ -436,17 +444,25 @@ def another (t : Search) : Search :=
 def step (t : Search) : Search := match t.stage with
   | .holding .yes =>
     let (tree, surfs) := treeOf t.s #[]
-    let p := across t.b.widened
-    { t with cells := 0, stage := .measuring (Queue.put {} ⟨1, 0, tree, surfs.map fun s => some (Surf.sheet s p), 0, 8 * one, 4, 0⟩) }
+    let all := fun (sheets : Array (Option Sheet)) => Queue.put {} ⟨1, 0, tree, sheets, 0, 8 * one, 4, 0⟩
+    let b := t.b.widened
+    match axleOf surfs.toList b with
+    | some x =>
+      let g := x.room.volume / 2 / (8 * one)
+      { t with cells := 0, stage := .measuring (all (surfs.map fun s => some (x.sheet s))) (x.unit.lo * g, x.unit.hi * g) }
+    | none =>
+      let p := across b
+      let g := b.volume / (8 * one)
+      { t with cells := 0, stage := .measuring (all (surfs.map fun s => some (Surf.sheet s p))) (g, g) }
   | .holding (.no _) => t.another
   | .holding p =>
     if t.cells < 4 * t.ask.work && p.held ≤ t.ask.numbers then { t with stage := .holding p.step, cells := t.cells + 1 } else t.another
   | .seeking p => match p.step with
     | .inl p => { t with stage := .seeking p, cells := t.cells + 1 }
     | .inr others => { t with others }.another
-  | .measuring q => match q.pop q.top with
+  | .measuring q g => match q.pop q.top with
     | none => t
-    | some (c, q) => let l := c.next; { t with stage := .measuring (l.foldl Queue.put q), cells := t.cells + l.length }
+    | some (c, q) => let l := c.next; { t with stage := .measuring (l.foldl Queue.put q) g, cells := t.cells + l.length }
   | .none _ => t
 
 /-- As many steps, or fewer if the search is over before. -/
@@ -456,7 +472,7 @@ def advance : Nat → Search → Search
 
 /-- What the search has found so far. -/
 def result (t : Search) : Res Answer := match t.stage with
-  | .measuring q => .ok ⟨q.lo * t.grain, q.hi * t.grain, t.reached, t.cells⟩
+  | .measuring q g => let (lo, hi) := spread q g; .ok ⟨lo, hi, t.reached, t.cells⟩
   | .none why => .error why
   | .holding _ | .seeking _ => refuse .undecided
     "the work allowed did not suffice to show that the solid lies in a box, so there are no bounds on its volume"
