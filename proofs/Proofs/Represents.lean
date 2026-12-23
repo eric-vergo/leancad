@@ -61,9 +61,9 @@ namespace LeanKernel
 /-- The solid of the recipe `s` is the set `A`, and `s` meets the conditions that the statements
 about recipes ask for.
 
-That `s` is accepted says that the kernel finds no fault with any of its parts (`Solid.no`). It
-does not say that the kernel reports a volume for `s`: a half-space meets every condition here, and
-the kernel reports nothing for it, as it has no end. -/
+The recipe has an end (`Solid.bounded`), so a half-space, for which the kernel reports nothing, meets
+all the conditions but that one. The conditions do not say that the kernel reports a volume for `s`:
+it can still refuse to measure how the surfaces of `s` meet. -/
 structure Solid.Represents (s : Solid) (A : Set Space) : Prop where
   /-- The numbers of the recipe are well formed. -/
   fit : s.Fit
@@ -73,6 +73,8 @@ structure Solid.Represents (s : Solid) (A : Set Space) : Prop where
   boxed : s.Boxed
   /-- The kernel refuses no part of the recipe. -/
   accepted : s.no = none
+  /-- The recipe passes the kernel's test of an end. -/
+  bounded : s.bounded = true
   /-- The regularized point set of the recipe is the set. -/
   regular_eq : s.regular = A
 
@@ -163,7 +165,8 @@ def torusRepresents : Prop := ∀ (c a : P3) (R r : Surd), c.Fit → a.Fit → R
 /-! ### Boolean operations
 
 Nothing is asked beyond a recipe for each of the two sets: the kernel refuses a part of a union, an
-intersection or a difference only where it refuses a part of one of the two. -/
+intersection or a difference only where it refuses a part of one of the two, and each of the three
+has an end where both parts have one. -/
 
 /-- The union of two represented sets. -/
 def unionRepresents : Prop := ∀ (s t : Solid) (A B : Set Space),
