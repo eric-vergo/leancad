@@ -123,6 +123,15 @@ inductive Plan where
   | either (p q : Plan)
 deriving Inhabited
 
+/-- The share of its size by which a box is made larger on each side before it is shown to hold the solid. -/
+def room : Rat := 1 / 8
+
+/-- A box about `b` with room to spare: it takes far fewer cells to show that a solid lies in this one. -/
+def roomy (b : Box) : Box :=
+  let f := fun (x y : Rat) => (x - room * (y - x), y + room * (y - x))
+  let (u, v, w) := (f b.lo.1 b.hi.1, f b.lo.2.1 b.hi.2.1, f b.lo.2.2 b.hi.2.2)
+  ⟨(u.1, v.1, w.1), (u.2, v.2, w.2)⟩
+
 namespace Plan
 
 /-- A search for a point of the recipe `s` outside the box `b` made larger, with `work` cells for each choice of weights. -/
@@ -133,10 +142,12 @@ def begin (work : Nat) (s : Solid) (b : Box) : Plan :=
 def inside (a b : Box) : Bool :=
   b.lo.1 ≤ a.lo.1 && b.lo.2.1 ≤ a.lo.2.1 && b.lo.2.2 ≤ a.lo.2.2 && a.hi.1 ≤ b.hi.1 && a.hi.2.1 ≤ b.hi.2.1 && a.hi.2.2 ≤ b.hi.2.2
 
-/-- As `begin`, but first in the recipe's own extent, where that is inside `b`: made larger, it is then inside `b` made larger. -/
+/-- As `begin`, but first in the recipe's own extent, with room to spare if it can be, where that is inside `b`: made larger, it is then inside `b` made larger. -/
 def alone (work : Nat) (b : Box) (s : Solid) : Plan :=
   match s.extent with
-  | some o => if o.solid && o != b && inside o b then .either (begin (work / 2) s o) (begin work s b) else begin work s b
+  | some o =>
+    let o := if inside (roomy o) b then roomy o else o
+    if o.solid && o != b && inside o b then .either (begin (work / 2) s o) (begin work s b) else begin work s b
   | none => begin work s b
 
 /-- By the parts of the recipe. -/

@@ -831,7 +831,18 @@ def testTold (n : Nat) : G Tally := do
 def boxedBall : Solid := Solid.ball (vec 0 0 0) 1 ∩ Solid.block (vec (-2) (-2) (-2)) (vec 2 2 2)
 
 /-- Checks of the search as a whole. -/
+def bench (name : String) : Res Solid := match (BrepBench.all : List BrepBench.Case).find? (·.name == name) with
+  | some c => c.solid ()
+  | none => refuse .undecided "there is no such part"
 def searchChecks : List (String × (Unit → Bool)) := [
+  ("the first bounds are there after a few steps", fun _ =>
+    [("offset/grooved-drum-grown", 6000), ("offset/filleted-cone-boss-grown-by-its-fillet", 6000), ("shell/rounded-puck-hollowed-past-its-rounds", 3000),
+      ("thicken/cup-past-its-bend", 1500)].all fun (name, n) => match (bench name).bind (Search.start ·) with
+        | .ok t => match (t.advance n).result with | .ok a => a.lo ≤ a.hi | _ => false
+        | _ => false),
+  ("five or more surfaces through a cell are told apart", fun _ =>
+    ["chamfer/sector-rim-distance-angle", "offset/ball-tipped-cone-shrunk-past-its-tip"].all fun name =>
+      match (bench name).bind (·.volumeWithin) with | .ok a => a.reached && a.lo > 0 | _ => false),
   ("bounds are as far apart as asked, or say that they are not", fun _ =>
     match boxedBall.volumeWithin { width := 1 / 100, share := 0 }, boxedBall.volumeWithin { width := 1 / 10000, share := 0, cells := 100 } with
     | .ok a, .ok b => a.reached && a.hi - a.lo ≤ 1 / 100 && !b.reached && b.hi - b.lo > 1 / 10000 && b.lo < b.hi

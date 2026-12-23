@@ -753,7 +753,8 @@ open LeanKernel Solid
   itself, one step at a time.
 * `told` writes the bounds as `12.5664 ± 0.0005`. What it writes covers both bounds, rounding included.
 
-The search first shows that the solid has no point outside its box made a sixteenth larger on each side (`Solid.heldBy`). Where the
+The search first shows that the solid has no point outside its box made an eighth larger on each side, and then a sixteenth more
+(`Solid.heldBy`): with room to spare that takes a fraction of the time. Where the
 recipe gives no box, or one that this is not shown for, as for a ball given a box of half its size, it looks for a box itself
 (`Tight.Seek`) and shows it for that one. So bounds never rest on a box given by hand. Where no such box is found there are no
 bounds, and none for a recipe with a part that is not a solid (`Solid.no`). A recipe is taken as it stands,
