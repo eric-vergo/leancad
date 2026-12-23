@@ -815,6 +815,8 @@ the bounds come.
 
 `s.report` is refused where a face has no exact measure, as one along a curve round a torus's tube. `s.account ask` gives what is
 known of such a solid too: an `Account` of its boundary and the bounds of `s.volumeWithin ask`, or the reason why there are none.
+A program that needs several of these builds the boundary once, `let b ← Brep.make s`, and asks `b.accountOf s ask` for the account
+and `b.step name` for the STEP file.
 
 ```lean
 import LeanKernel

@@ -76,11 +76,17 @@ def Account.beside (a : Account) (w : Tight.Answer) : Res Account := do
       [.measure v, .number (Surd.ofRat w.lo), .number (Surd.ofRat w.hi)]
   return { a with measures := refuse .undecided "the approximate volume found lies outside its bounds" }
 
-/-- What is known of the recipe `s`: the account of its boundary, and the bounds on its volume that `s.volumeWithin ask` gives, or the
-reason why there are none, compared with each other (`Account.beside`). -/
-def Solid.account (s : Solid) (ask : Tight.Ask := {}) : Res (Account × Res Tight.Answer) := do
-  let a ← (← Brep.make s).account
+/-- What is known of the recipe `s`, whose boundary is `b`: the account of `b`, and the bounds on its volume that
+`s.volumeWithin ask` gives, or the reason why there are none, compared with each other (`Account.beside`). A boundary can take
+far longer to build than to measure, so a caller that also draws the solid or writes it as STEP builds it once, by
+`Brep.make s`, and gives it to this, to `Brep.step` and to its drawing. -/
+def Brep.accountOf (b : Brep) (s : Solid) (ask : Tight.Ask := {}) : Res (Account × Res Tight.Answer) := do
+  let a ← b.account
   let w := s.volumeWithin ask
   return (← match w with | .ok w => a.beside w | .error _ => pure a, w)
+
+/-- What is known of the recipe `s`, by a boundary built for it (`Brep.accountOf`). -/
+def Solid.account (s : Solid) (ask : Tight.Ask := {}) : Res (Account × Res Tight.Answer) := do
+  (← Brep.make s).accountOf s ask
 
 end LeanKernel
