@@ -1017,12 +1017,15 @@ The kernel refuses:
   edges that run to where a surface comes to a point on its axis. It compares which holes belong to one face and which
   hollows to one body too, and leaves that open for several loops on a torus that reaches its axis or on a surface
   turned from a conic that does (`Unrolled.of`). The check does a limited amount of work (`Reread.patience`), and what
-  is not decided by then is "not checked". Of the check, the step that compares a curve or a surface with one of the
-  solid is proved (`Patch.lies_spec`): where `Patch.lies` accepts Bézier pieces, each of their points has a zero of
-  the surface's polynomial within the accuracy, where the gradient of that polynomial shows it, as it does but for
-  cones, tori, turned curves and some quadrics near their axis (`Patch.lies_near`). There `Surf.pinch` gives a bound
-  that the polynomial keeps to, and that this bound is small enough is tested, not proved. So are the reading of the
-  text, the ends and the course of the edges, the extent of the surfaces, and what belongs to one face or body.
+  is not decided by then is "not checked". Of the check, these steps are proved. Where `Patch.lies` accepts Bézier
+  pieces, the surface of the solid is within the accuracy of each of their points, also near an axis where the surface
+  comes to a point (`Patch.lies_on`); for rounded plates, ellipses' rounds and offset ellipsoids this is proved of a
+  zero of the surface's polynomial, and not of the sheet that it is on (`Patch.lies_spec`). Where `Extent.ahead`
+  accepts an edge, no piece of it turns back by more than the accuracy, nor does the edge where one piece follows
+  another (`Extent.ahead_spec`). Whether a curve comes near a point (`Patch.comes_spec`, `Patch.comes_not`), and whether
+  two surfaces meet along one strand near a curve (`Patch.crosses_spec`), is proved too. The rest is tested, not
+  proved: the reading of the text, the ends of the edges, that an edge runs once (`Extent.once`), the extent of the
+  surfaces, and what belongs to one face or body.
 * No bounds on the volume (`volumeBetween`) of a recipe with a part that is refused, or whose surface is not proper or
   has a number that is not well formed (`Solid.no`), and no picture (`picture`) of it, with the same reason; and no
   picture of a recipe without end.
