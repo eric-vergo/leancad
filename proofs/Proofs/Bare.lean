@@ -120,8 +120,8 @@ private theorem ok_of_mapError {ε ε' α : Type*} {x : Except ε α} {f : ε �
   | error e => cases h
   | ok b => exact congrArg _ (Except.ok.inj h)
 
-private theorem Brep.makeScaled_plain {s : Solid} {b : Brep} (h : Brep.makeScaled s = .ok b) : Plain b.exactness := by
-  unfold Brep.makeScaled at h
+private theorem Brep.makeSized_plain {s : Solid} {b : Brep} (h : Brep.makeSized s = .ok b) : Plain b.exactness := by
+  unfold Brep.makeSized at h
   cases hn : s.no with
   | some why =>
     simp only [hn] at h
@@ -136,6 +136,24 @@ private theorem Brep.makeScaled_plain {s : Solid} {b : Brep} (h : Brep.makeScale
         rw [Plain, Brep.scaledBack_exactness h]
         exact Brep.makeAs_plain (ok_of_mapError hc)
     · exact Brep.makeAs_plain h
+
+private theorem Brep.makeScaled_plain {s : Solid} {b : Brep} (h : Brep.makeScaled s = .ok b) : Plain b.exactness := by
+  unfold Brep.makeScaled at h
+  dsimp only at h
+  split at h
+  · exact Brep.makeSized_plain h
+  · split at h
+    · rename_i c hc
+      obtain rfl := Except.ok.inj h
+      split at hc
+      · exact Brep.makeSized_plain hc
+      · cases hc
+    · cases hs : Brep.makeSized s with
+      | error e => rw [hs] at h; cases h
+      | ok c =>
+        rw [hs] at h
+        obtain rfl := Except.ok.inj h
+        exact .inr (by cases c.exactness <;> rfl)
 
 /-! ### The report of a recipe and of the same recipe without notes -/
 

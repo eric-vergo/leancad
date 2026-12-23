@@ -131,10 +131,10 @@ theorem makeAsWith_eq {m : Memo} (hm : m.Sound) (s : Solid) :
     · show (do let b ← assemble tab rule met; pure (b, _)) = Except.map _ (assemble tab rule met)
       cases assemble tab rule met <;> rfl
 
-/-- From a sound memo, `makeScaledWith` gives what `makeScaled` gives, with a sound memo. -/
-theorem makeScaledWith_eq {m : Memo} (hm : m.Sound) (s : Solid) :
-    ∃ m' : Memo, m'.Sound ∧ makeScaledWith m s = (makeScaled s).map (·, m') := by
-  unfold makeScaledWith makeScaled
+/-- From a sound memo, `makeSizedWith` gives what `makeSized` gives, with a sound memo. -/
+theorem makeSizedWith_eq {m : Memo} (hm : m.Sound) (s : Solid) :
+    ∃ m' : Memo, m'.Sound ∧ makeSizedWith m s = (makeSized s).map (·, m') := by
+  unfold makeSizedWith makeSized
   cases s.no with
   | some why => exact ⟨m, hm, rfl⟩
   | none =>
@@ -159,6 +159,22 @@ theorem makeScaledWith_eq {m : Memo} (hm : m.Sound) (s : Solid) :
           | ok c =>
             dsimp only [Except.mapError, Except.map]
             cases c.scaledBack _ <;> rfl
+
+/-- From a sound memo, `makeScaledWith` gives what `makeScaled` gives, with a sound memo. -/
+theorem makeScaledWith_eq {m : Memo} (hm : m.Sound) (s : Solid) :
+    ∃ m' : Memo, m'.Sound ∧ makeScaledWith m s = (makeScaled s).map (·, m') := by
+  obtain ⟨m', hm', he⟩ := makeSizedWith_eq hm s
+  unfold makeScaledWith makeScaled
+  dsimp only
+  split_ifs with h k
+  · exact ⟨m', hm', he⟩
+  · obtain ⟨n, hn, hf⟩ := makeSizedWith_eq hm s.owned
+    rw [he, hf]
+    cases makeSized s.owned with
+    | ok b => exact ⟨n, hn, rfl⟩
+    | error e => exact ⟨m', hm', by cases makeSized s <;> rfl⟩
+  · rw [he]
+    exact ⟨m', hm', by cases makeSized s <;> rfl⟩
 
 /-- From a sound memo, `makeWith` gives what `make` gives, with a sound memo. -/
 theorem makeWith_eq {m : Memo} (hm : m.Sound) (s : Solid) :

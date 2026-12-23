@@ -462,11 +462,12 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   is wrong: its volume is not that of the solid, or its area is below zero (section "Reports checked against bounds").
 * `Brep.makeWith_fst`, `Brep.makeWith_sound`: from a memo whose every answer is what `curvesOf` gives for its key,
   `makeWith` gives the boundary, or the refusal, that `make` gives, and the memo it returns is such a memo again.
-* `Solid.bounded_of_report`, `Spec.boundedPoints_boxed`, `Spec.boundedPoints_planes`, `Spec.boundedPoints_ofPlanes`:
-  every recipe the kernel reports on passes its test of an end (`Solid.bounded`), and the test is right for a part with
-  a box that holds it, for a part of half-spaces, which it tests by Fourier–Motzkin elimination, and for every recipe
-  of half-spaces, its unions, intersections and differences included. That it is right for every recipe
-  (`Spec.boundedPoints`) is not yet proved.
+* `Solid.bounded_of_report`, `Spec.boundedPoints_holds`: every recipe the kernel reports on passes its test of an end
+  (`Solid.bounded`), and the test is right: a recipe of proper surfaces that passes it, with its parts inside their
+  boxes, is bounded. A set that is not bounded has points whose directions have a limit, and the test shows that the
+  sides of a part leave none.
+* `Solid.cut_owned`: cutting each part to the box that the kernel builds its boundary with changes no point of a recipe
+  of proper surfaces.
 * `box_right`, `boxesCommon_right`, `sphere_right`, `cylinder_right`: for these four cases, the volume computed by the
   kernel, evaluated inside the proof checker, equals the Lebesgue measure of the recipe's point set.
 * `points_note`, `holds_note`, `picture_note`, `volumeBetween_note`, `Brep.make_note`, `report_note`: a note changes no

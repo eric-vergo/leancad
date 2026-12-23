@@ -3175,10 +3175,79 @@ def parallelChecks : List (String × Bool) :=
          r.exactness == .exact && (r.volume - (4 * l + 6 * π)).isZero &&
            r.area.any fun area => (area - (10 * l + 16 * π)).isZero)]
 
+/-- Parts that no single side ends: each is ended by its sides together, whose directions at infinity leave none in common (`Solid.closedAtInfinity`, `Solid.coned`). With each, its volume,
+where the kernel measures it. -/
+def endedTogether : List (String × List (Surf × Bool) × Option Val) :=
+  let n := fun (x : Rat) => Val.ofSurd (Surd.ofRat x)
+  let along := fun (x y z : Int) (r2 : Surd) => ((.cyl (at_ 0 0 0) (at_ x y z) r2, false) : Surf × Bool)
+  let tube := fun (u w : P3) => ((.tube (at_ 0 0 0) u w, false) : Surf × Bool)
+  [("a double cone between z = 0 and z = 1", (.horn (at_ 0 0 0) (at_ 1 0 0) (at_ 0 1 0) (at_ 0 0 1), false) ::
+     planeSides [(0, 0, -1, 0), (0, 0, 1, 1)], some (n (1 / 3) * Val.pi)),
+   ("a parabolic cylinder between three planes", (.trough (at_ 0 0 0) (at_ 1 0 0) (at_ 0 0 1), false) ::
+     planeSides [(0, 0, 1, 1), (0, -1, 0, 0), (0, 1, 0, 1)], some (n (4 / 3))),
+   -- In polar coordinates about its axis the cone has the volume `1/6 ∫ dθ / (1 + |cos θ|)²`.
+   ("a cone that two half-spaces cut off only together", (.cone (at_ 0 0 0) (at_ 0 0 1) 1, false) :: planeSides [(1, 0, 1, 1), (-1, 0, 1, 1)],
+     some (n (4 / 9))),
+   ("a cone that a wider one takes the top of", [(.cone (at_ 0 0 0) (at_ 0 0 1) 1, false), (.cone (at_ 0 0 1) (at_ 0 0 1) 4, true)],
+     some (n (4 / 3) * Val.pi)),
+   ("two crossed cylinders", [along 1 0 0 1, along 0 1 0 1], some (n (16 / 3))),
+   ("two oblique cylinders", [along 1 0 0 1, along 1 1 0 1], none),
+   ("two crossed elliptic cylinders", [tube (at_ 0 5000 0) (at_ 0 0 1), tube (at_ 5000 0 0) (at_ 0 0 1)], none)]
+
+/-- Whether a recipe has a report marked exact with the volume `v`. -/
+def exactly (s : Solid) (v : Val) : Bool :=
+  (report s).toOption.any fun r => r.exactness == .exact && (r.volume - v).isZero
+
+/-- Parts that their sides end only together have an end, at each size, and none where one of the sides is taken away. -/
+def togetherChecks : List (String × Bool) :=
+  endedTogether.flatMap fun (name, sides, v) =>
+    [(s!"{name}: shown to have an end, at sizes from 1/1000 to 1000000", [ratio 1 1000, 1, 1000000].all fun k =>
+       ((prim sides none).scaled k).toOption.any (·.bounded)),
+     (s!"{name}: no end without one of its sides", (List.range sides.length).all fun i => !Solid.boundedBy (sides.eraseIdx i)),
+     (s!"{name}: its volume", v.all fun v => (boxed sides).toOption.any (exactly · v))]
+
+/-- Recipes with boxes that do not hold their parts, given by hand. The kernel builds them as if they had none, or marks the report approximate. -/
+def heldChecks : List (String × Bool) :=
+  let n := fun (x : Rat) => Val.ofSurd (Surd.ofRat x)
+  let π := Val.pi
+  let bore := fun (box : Option Box) => prim [(.cyl (at_ 5 5 0) (at_ 0 0 1) 4, false)] box
+  let drum := fun (box : Box) => prim ((.cyl (at_ 0 0 0) (at_ 0 0 1) 1, false) :: planeSides [(0, 0, -1, 0), (0, 0, 1, 1)]) (some box)
+  let small : Box := ⟨(4, 4, 4), (6, 6, 6)⟩
+  [("a bore whose box is a small cube within the block", exactly (b 0 0 0 10 10 10 \ bore (some small)) (n 1000 - n 40 * π)),
+   ("a bore whose box lies beside it", exactly (b 0 0 0 10 10 10 \ bore (some ⟨(100, 100, 100), (101, 101, 101)⟩)) (n 1000 - n 40 * π)),
+   ("a rod in a block whose box is a small cube within the block", exactly (b 0 0 0 10 10 10 ∩ bore (some small)) (n 40 * π)),
+   ("a drum whose box holds a quarter of it", exactly (drum ⟨(0, 0, 0), (1, 1, 1)⟩) π),
+   ("a drum whose box touches it all round is kept", (drum ⟨(-1, -1, 0), (1, 1, 1)⟩).owned == drum ⟨(-1, -1, 0), (1, 1, 1)⟩),
+   ("a drum whose box is short by a little is not kept", (drum ⟨(-1, -1, 0), (1, 1, 1 - 1 / 10 ^ 30)⟩).owned != drum ⟨(-1, -1, 0), (1, 1, 1 - 1 / 10 ^ 30)⟩),
+   ("a rod without end whose box is a cube has no exact report", (report (bore (some small))).toOption.all (·.exactness != .exact)),
+   -- Each kind of surface whose reach is tested, in a box that touches it and in one that is short of it.
+   ("a surface is kept in the box that touches it, and not in one that is short on a side",
+     let across := planeSides [(0, 0, -1, 1), (0, 0, 1, 1)]
+     [([((.sphere (at_ 0 0 0) 4, false) : Surf × Bool)], (2, 2, 2)), ([(.torus (at_ 0 0 0) (at_ 0 0 1) 3 1, false)], (4, 4, 1)),
+      ([(.egg (at_ 0 0 0) (at_ 1 0 0) (at_ 0 2 0) (at_ 0 0 3), false)], (1, 2, 3)), ((.cyl (at_ 0 0 0) (at_ 0 0 1) 4, false) :: across, (2, 2, 1)),
+      ([(.quad (at_ 0 0 0) (at_ 0 0 1) 4 0 (Surd.ofRat (-1 / 4)), false)], (2, 2, 4)),
+      ((.tube (at_ 0 0 0) (at_ 3 0 0) (at_ 0 2 0), false) :: across, (3, 2, 1)), ([(.plate (at_ 0 0 0) (at_ 2 0 0) (at_ 0 1 0) 1, false)], (4, 3, 2)),
+      ([(.husk (at_ 0 0 0) (at_ 2 0 0) (at_ 0 2 0) (at_ 0 0 1) false 1, false)], (4, 4, 3)),
+      -- An eave is farthest out at its lower end.
+      ((.eave (at_ 0 0 0) (at_ 2 0 0) (at_ 0 1 0) (at_ 0 0 2), false) :: across, (3, 2, 1))].all fun (sides, (x, y, z)) =>
+        let box := fun (d : Rat × Rat × Rat) => (⟨(-x, -y, -z), (x - d.1, y - d.2.1, z - d.2.2)⟩ : Box)
+        Solid.inBox sides (box (0, 0, 0)) && [(1 / 100, 0, 0), (0, 1 / 100, 0), (0, 0, 1 / 100)].all fun d => !Solid.inBox sides (box d)),
+   ("a cone is kept between its apex and its rim", Solid.inBox ((.cone (at_ 0 0 0) (at_ 0 0 1) 4, false) :: planeSides [(0, 0, 1, 1)]) ⟨(-2, -2, 0), (2, 2, 1)⟩ &&
+     !Solid.inBox ((.cone (at_ 0 0 0) (at_ 0 0 1) 4, false) :: planeSides [(0, 0, 1, 1)]) ⟨(-2, -2, 1 / 100), (2, 2, 1)⟩),
+   ("half a parabolic cylinder is kept in the box of its edges",
+     let half := fun (x : Rat) => Solid.inBox ((.trough (at_ 0 0 0) (at_ 1 0 0) (at_ 0 0 1), false) ::
+       planeSides [(0, 0, 1, 1), (-1, 0, 0, 0), (0, -1, 0, 0), (0, 1, 0, 1)]) ⟨(0, 0, 0), (x, 1, 1)⟩
+     half 1 && !half (99 / 100)),
+   ("a sixth of a drum is kept in its own box", Solid.inBox ((.cyl (at_ 0 0 0) (at_ 0 0 1) 25, false) ::
+     planeSides [(0, 0, -1, 0), (0, 0, 1, 1), (0, -1, 0, 0), (-4, 3, 0, 0)]) ⟨(0, 0, 0), (5, 4, 1)⟩ && Solid.inBox ((.cyl (at_ 0 0 0) (at_ 0 0 1) 25, false) ::
+     planeSides [(0, 0, -1, 0), (0, 0, 1, 1), (0, -1, 0, 0), (4, -3, 0, 0), (0, 1, 0, 4)]) ⟨(-5, 0, 0), (3, 4, 1)⟩),
+   ("a tetrahedron is kept in its box, and not in a smaller one", Solid.inBox (planeSides [(-1, 0, 0, 0), (0, -1, 0, 0), (0, 0, -1, 0), (1, 2, 3, 6)]) ⟨(0, 0, 0), (6, 3, 2)⟩ &&
+     !Solid.inBox (planeSides [(-1, 0, 0, 0), (0, -1, 0, 0), (0, 0, -1, 0), (1, 2, 3, 6)]) ⟨(0, 0, 0), (6, 3, 199 / 100)⟩)]
+
 /-- Boxes that `boxed` gives parts that have an end: the unit cube's exact, the others' those of their boundaries,
 wider by `2⁻¹⁰⁰` where a radius is a square root; and none to a part without end, and whether parts are shown to have
 an end. Turned cubics that close over their axis are refused. Each condition of `Solid.endsWithin` is needed for one of
-the parts `oneShort`, which meet the others. Parts that the test does not show to have an end are refused. -/
+the parts `oneShort`, which meet the others. -/
 def boxChecks : List (String × Bool) :=
   let w : Rat := 1 + 1 / 2 ^ 100
   let boxesOf := fun (s : Res Solid) => s.toOption.map Solid.boxes
@@ -3234,16 +3303,7 @@ def boxChecks : List (String × Bool) :=
        !Solid.boundedAbove (at_ 0 0 1) (Solid.halvesOf sixteenPlanes) 8),
    ("a cubic wall with sixteen general half-spaces is shown to have an end",
      (cubicWall (at_ 9 0 0) (at_ 15 0 8) (at_ 12 0 19) (at_ 0 0 24) (at_ 0 1 0) (at_ 1 0 1)).toOption.any fun w =>
-       Solid.endsWithin (w :: sixteenPlanes)),
-   -- These parts have an end, but the test does not show it, so they are refused.
-   ("a double cone between z = 0 and z = 1 is not shown to have an end",
-     refused .unclosed (boxed ((.horn (at_ 0 0 0) (at_ 1 0 0) (at_ 0 1 0) (at_ 0 0 1), false) ::
-       planeSides [(0, 0, -1, 0), (0, 0, 1, 1)]))),
-   ("a parabolic cylinder between three planes is not shown to have an end",
-     refused .unclosed (boxed ((.trough (at_ 0 0 0) (at_ 1 0 0) (at_ 0 0 1), false) ::
-       planeSides [(0, 0, 1, 1), (0, -1, 0, 0), (0, 1, 0, 1)]))),
-   ("a cone that two half-spaces cut off only together is not shown to have an end",
-     refused .unclosed (boxed ((.cone (at_ 0 0 0) (at_ 0 0 1) 1, false) :: planeSides [(1, 0, 1, 1), (-1, 0, 1, 1)])))] ++
+       Solid.endsWithin (w :: sixteenPlanes))] ++
   parallelChecks ++
   (missedByRadius.map fun (name, s, p) =>
     (name, (prim [(s, false)] none).holds p && invalidFrame s)) ++
@@ -5195,12 +5255,12 @@ def main (args : List String) : IO UInt32 := do
         failed := failed + 1
         say s!"FAILED {name}: {r.volume.decimal? 9}, not {want}"
   say s!"{meetingRounds.length + roundsUnderTops.length} volumes of rounds that meet, just fit or end under a top, {edgeEndsTraced.length} that are not exact{← took}"
-  for (name, ok) in kindChecks ++ boxChecks ++ pathPoints ++ shellPoints do
+  for (name, ok) in kindChecks ++ boxChecks ++ togetherChecks ++ heldChecks ++ pathPoints ++ shellPoints do
     if !ok then
       failed := failed + 1
       say s!"FAILED {name}"
   say s!"{kindChecks.length} refusals told apart by their kinds, \
-    {boxChecks.length + pathPoints.length + shellPoints.length} checks of boxes and points{← took}"
+    {boxChecks.length + togetherChecks.length + heldChecks.length + pathPoints.length + shellPoints.length} checks of boxes and points{← took}"
   -- Each recipe is measured three times, so the recipes are measured side by side.
   let noted := notedRecipes.map fun (name, s) => (name, Task.spawn fun _ =>
     let bare := s.bind report

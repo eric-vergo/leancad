@@ -404,8 +404,8 @@ def step (t : Search) : Search := match t.stage with
     let (tree, surfs) := treeOf t.s #[]
     let p := across t.b.widened
     { t with stage := .measuring (Queue.put {} ⟨1, 0, tree, surfs.map fun s => some (Surf.sheet s p), 0, 8 * one, 4, 0⟩) }
-  | .holding (.no true) => { t with stage := .none ⟨.contradicted, "the solid goes on outside the box that its recipe gives, so there are no bounds on its volume", []⟩ }
-  | .holding (.no false) => { t with stage := .none ⟨.undecided, "it is not shown that the solid ends inside its box, so there are no bounds on its volume", []⟩ }
+  | .holding (.no true) => { t with stage := .none { kind := .contradicted, why := "the solid goes on outside the box that its recipe gives, so there are no bounds on its volume" } }
+  | .holding (.no false) => { t with stage := .none { kind := .undecided, why := "it is not shown that the solid ends inside its box, so there are no bounds on its volume" } }
   | .holding p => { t with stage := .holding p.step, cells := t.cells + 1 }
   | .measuring q => match q.pop q.top with
     | none => t

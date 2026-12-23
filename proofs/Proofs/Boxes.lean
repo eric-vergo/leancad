@@ -103,9 +103,9 @@ def slidHullBoxed : Prop := ∀ (points : List P3) (d : P3), (∀ p ∈ points, 
 kernel builds for its surfaces is exact. This is a goal: it is not proved. The box is that of the part's boundary, and
 a part without end can have a boundary with a small box: `Solid.boxed` gives a box only where the sides pass the
 kernel's test of an end (`Solid.boundedBy_of_boxed`), and a part without a box is inside its boxes, as it has none
-(`Refuted.outside_boxed`). That the test shows the points bounded is proved only for some sides
-(`Spec.boundedPoints`), so the first condition stays. The second is there because the box of a boundary traced in
-floating point is not known to hold that boundary. -/
+(`Refuted.outside_boxed`). That the test shows the points bounded is proved for proper surfaces (`Spec.boundedPoints`), which are no condition
+here, so the first condition stays. The second is there because the kernel shows that the box of a boundary traced in floating point holds the part by
+a test that is not proved (`Solid.heldBy`). -/
 def boxedBoxed : Prop := ∀ (sides : List (Surf × Bool)) (s : Solid), (∀ x ∈ sides, x.1.Fit) →
   Solid.boxed sides = .ok s → Bornology.IsBounded s.points →
   (∀ (box : Option Box) (b : Brep), Brep.make (.prim sides box) = .ok b → b.exactness = .exact) → s.Boxed

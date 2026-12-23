@@ -4,7 +4,7 @@ import Proofs.Specs
 # The statement that a recipe with an end is bounded
 
 The kernel refuses a recipe that does not pass its test of an end (`Solid.bounded`). In this file we state what that test
-must show. The statement is a goal; its cases that are proved are in `Proofs/Bounded.lean`.
+must show. It is proved in `Proofs/Infinity.lean`.
 
 ## Main definitions
 

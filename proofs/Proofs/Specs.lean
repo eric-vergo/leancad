@@ -86,13 +86,10 @@ faces, and a convex solid of flat faces. How a round or a bevel ends where it me
 
 The first three are stated in Euclidean space (`Proofs/Space.lean`), for recipes that are fit, proper and inside their
 boxes, and the first and the third for bounded ones. `Proofs/Bare.lean` proves that these two say no more than their
-cases for the mark `exact`. `Proofs/Refuted.lean` proves that the volume statement is false without the condition that
-the recipe is inside its boxes, and that both statements are false with no condition but fit numbers and the mark
-`exact`. The kernel refuses a recipe that does not pass its test of an end, such as a half-space (`Refuted.half_refused`), and every recipe it reports on
-passes it (`Solid.bounded_of_report`). Where `Spec.boundedPoints` holds, the condition that the recipe is bounded
-follows from the others for every recipe the kernel reports on. Its cases for a part with a box, for a part of
-half-spaces, and for any recipe of half-spaces are proved (`Spec.boundedPoints_boxed`, `Spec.boundedPoints_planes`,
-`Spec.boundedPoints_ofPlanes` in `Proofs/Bounded.lean`).
+cases for the mark `exact`. The kernel builds a boundary only with boxes that it shows to hold the parts (`Solid.owned`), and cutting the parts to those changes
+no point of a proper recipe (`Solid.cut_owned` in `Proofs/Own.lean`). `Proofs/Refuted.lean` has recipes that do not meet the conditions, and what the kernel does with them. The kernel refuses a recipe that does not pass its test of an end, such as a half-space (`Refuted.half_refused`), and every recipe it reports on
+passes it (`Solid.bounded_of_report`). `Spec.boundedPoints` is proved (`Spec.boundedPoints_holds` in `Proofs/Infinity.lean`), so the condition that the
+recipe is bounded follows from the others for every recipe the kernel reports on.
 
 `Spec.volumeChecked` is proved, in `Proofs/Falsify.lean`. `Spec.volume` and `Spec.area` are goals: nothing here shows
 that the kernel meets them for every recipe. What is missing is a proof about the code that builds and measures a
