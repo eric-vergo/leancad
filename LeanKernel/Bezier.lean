@@ -19,7 +19,7 @@ coefficients of a product are the convolution of those of its factors.
 * `Patch.holds`: whether a piece is shown at once to lie near a surface.
 * `Patch.lies`: whether pieces lie near a surface, by halving them.
 * `Patch.comes`: whether pieces come near a point.
-* `Patch.forward`: whether a piece of a curve runs on without turning back.
+* `Patch.steady`: whether a piece of a curve does not turn back, as its control polygon keeps to its chord.
 
 ## Tags
 
@@ -387,42 +387,42 @@ def beyond (o e : V3 Iv) (d : Rat) : Nat → List Patch → List Patch
 /-- The control points of a piece of a curve. -/
 def places (p : Patch) : List (V3 Iv) := p.net.map fun r => (r.headD default).place
 
-/-- `onward d l` holds only if the points `l`, seen along the line from the first of them to the last, never go back by as much as `d`,
-and for `d = 0` only if they always go on. Where the last is the first there is no such line. -/
-def onward (d : Rat) (l : List (V3 Iv)) : Bool :=
-  let e := V3.iv ((l.getLastD default - l.headD default).mid)
-  let back := d * e.long.lo
-  let (_, ok) := (l.map fun q => e.dot q).foldl
-    (fun ((m, ok) : Option Rat × Bool) x => (some (max (m.getD x.hi) x.hi), ok && m.all fun m => m - x.lo < back)) (none, true)
-  e.long.lo > 0 && ok
+/-- `slight k v w` holds only if the cosine of the angle between the vectors `v` and `w` is at least `k`, or one of them is zero. -/
+def slight (k : Rat) (v w : V3 Iv) : Bool :=
+  let x := (v.dot w).lo
+  x ≥ 0 && x * x ≥ k * k * ((v.dot v).hi * (w.dot w).hi)
 
-/-- `meets a b n` holds only if the piece `a` of a curve and the piece `b` that starts at its end do not turn back there: a part of `a`
-up to that point, and one of `b` from there, go on along one line. We halve them at most `n` times. -/
-def meets (a b : Patch) : Nat → Bool
-  | 0 => onward 0 (a.places ++ b.places.drop 1)
-  | n + 1 => onward 0 (a.places ++ b.places.drop 1) || meets a.halves.2 b.halves.1 n
+/-- The way from the start of the piece `p` to its end. -/
+def chord (p : Patch) : V3 Iv := (p.places.getLastD default) - p.places.headD default
 
-/-- `joins d n a b` holds only if the curve does not turn back where the piece `b` follows `a` (`meets`), or one of them is no longer
-than `d`. -/
-def joins (d : Rat) (n : Nat) (a b : Patch) : Bool := a.wide ≤ d || b.wide ≤ d || a.meets b n
+/-- `p.steady` holds only if each leg of the control polygon of the piece `p` is within 29° of its chord, where the cosine is 7/8. The curve
+then has a part of its speed along the chord throughout: it does not turn back, and is at most 8/7 times as long as the chord. Where two such
+pieces follow each other without a corner, their chords are less than 60° apart. -/
+def steady (p : Patch) : Bool :=
+  let c := p.chord
+  (c.dot c).lo > 0 && (p.places.zip (p.places.drop 1)).all fun (a, b) => slight (mkRat 7 8) (b - a) c
 
-/-- `p.forward d n` holds only if the piece `p` of a curve stays within `d` of one that never turns back. A piece goes on along a line
-if its control points do, as it turns no more often than they do. We halve it at most `n` times over, and look at each place where two
-halves meet. -/
-def forward (d : Rat) (n : Nat) (p : Patch) : Bool :=
-  onward d p.places || match n with
-    | 0 => false
-    | n + 1 => let (a, b) := p.halves; forward d n a && forward d n b && joins d n a b
+/-- The parts of the piece `p`, halved at most `n` times over until each is `steady` or no wider than `m`. -/
+def parts (m : Rat) : Nat → Patch → List Patch
+  | 0, p => [p]
+  | n + 1, p => if p.steady || p.wide ≤ m then [p] else let (a, b) := p.halves; parts m n a ++ parts m n b
 
-/-- `crosses s t n l` holds only if the surfaces `s` and `t` meet at an angle everywhere along the pieces `l`. -/
-def crosses (s t : Surf) : Nat → List Patch → Bool
+/-- `crosses s t m n l` holds only if the surfaces `s` and `t` meet at an angle everywhere along the pieces `l`, and the chord of each piece
+wider than `m` leads the same way along the curve in which they meet, which is the way `way` if that is given. So the pieces do not lead back,
+however slight the angle is and however far beside each other two ways may then be. -/
+def crosses (s t : Surf) (m : Rat) (way : Option Bool) : Nat → List Patch → Bool
   | _, [] => true
   | 0, _ => false
   | n + 1, p :: l =>
     let b := p.box
-    let (g, h) := (s.gradOver b, t.gradOver b)
-    if ((g.cross h).dot ((V3.iv g.mid).cross (V3.iv h.mid))).lo > 0 then crosses s t n l
-    else let (a, b) := p.halves; crosses s t n (a :: b :: l)
+    let w := (s.gradOver b).cross (t.gradOver b)
+    let halved := fun (_ : Unit) => let (a, b) := p.halves; crosses s t m way n (a :: b :: l)
+    if (w.dot ((V3.iv (s.gradOver b).mid).cross (V3.iv (t.gradOver b).mid))).lo > 0 then
+      if p.wide ≤ m then crosses s t m way n l
+      else
+        let x := p.chord.dot w
+        if x.lo > 0 || x.hi < 0 then way.getD (x.lo > 0) == (x.lo > 0 : Bool) && crosses s t m (some (x.lo > 0)) n l else halved ()
+    else halved ()
 
 end Patch
 end LeanKernel

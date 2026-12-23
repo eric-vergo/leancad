@@ -3,30 +3,35 @@ import Proofs.Halving
 /-!
 # The course of a curve in a STEP file
 
-This file proves what three tests of a STEP file's edges show: that a curve never turns back by more than the accuracy
-(`Patch.forward`, `Extent.ahead`), that a curve comes near a point or does not (`Patch.comes`), and that two surfaces meet along one
-strand only near a curve (`Patch.crosses`).
+This file proves what four tests of a STEP file's edges show: that a piece of a curve does not turn back (`Patch.steady`), that a curve
+is cut into such pieces and small ones, and does not turn back from one to the next (`Extent.ahead`), that a curve comes near a point or
+does not (`Patch.comes`), and that two surfaces meet along one strand only near a curve (`Patch.crosses`).
 
 A Bernstein polynomial over another with positive coefficients rises where its control values do. For `s ≤ t` its values at
-`s` and at `t` differ by a sum over pairs of control values, each taken with a weight that is not negative.
+`s` and at `t` differ by a sum over pairs of control values, each taken with a weight that is not negative. So where the legs of a control
+polygon are all within a cone about an axis, the way from any point of the curve to any later one is within that cone.
 
 ## Main definitions
 
-* `LeanKernel.Onward`: a curve that never turns back by more than a distance.
-* `LeanKernel.Passes`, `LeanKernel.Joined`: two curves of which the second does not turn back where it follows the first.
+* `LeanKernel.Leans`: a vector whose angle to another has at least a given cosine.
+* `LeanKernel.Steady`: a curve on which the way from each point to each later one is within 29° of its chord.
+* `LeanKernel.Patch.Cut`: a part of a curve, cut into pieces.
+* `LeanKernel.Extent.Ahead`: pieces of a curve that do not turn back, but for small ones.
 * `LeanKernel.Surf.Strand`: two surfaces that meet along at most one strand in a box.
 
 ## Main statements
 
 * `LeanKernel.Bez.ev_ahead`: a rational Bernstein polynomial goes back no further than its control values do.
-* `LeanKernel.Patch.forward_spec`: where `Patch.forward` holds, the curve is `Onward`.
-* `LeanKernel.Extent.ahead_spec`: where `Extent.ahead` holds, each piece is `Onward`, and `Joined` to the next.
+* `LeanKernel.Steady.length_le`: a steady curve is at most 8/7 times as long as its chord.
+* `LeanKernel.Patch.steady_spec`: where `Patch.steady` holds, the curve is `Steady`.
+* `LeanKernel.Patch.parts_spec`: `Patch.parts` cuts a curve into its pieces.
+* `LeanKernel.Extent.ahead_spec`: where `Extent.ahead` holds, the pieces are `Ahead`.
 * `LeanKernel.Patch.comes_spec`, `LeanKernel.Patch.comes_not`: a curve that comes near a point, and one that does not.
 * `LeanKernel.Patch.crosses_spec`: where `Patch.crosses` holds, each point of the curve is in a box with one `Strand`.
 
 ## Tags
 
-Bézier curve, monotone, variation diminishing, transversal, STEP
+Bézier curve, arc length, variation diminishing, transversal, STEP
 -/
 
 namespace LeanKernel
@@ -92,47 +97,6 @@ theorem ev_ahead (hs : 0 ≤ s) (st : s ≤ t) (ht : t ≤ 1) {δ : ℝ} (hδ : 
     simp only [map_cons, ev, length_map]
     nlinarith
 
-/-- `ev_later` where all coefficients are positive. -/
-private theorem ev_later_lt (hs : 0 ≤ s) (st : s < t) (ht : t ≤ 1) : ∀ {l : List ℝ}, l ≠ [] → (∀ a ∈ l, 0 < a) →
-    s * (1 - t) ^ l.length * ev (1 - s) s l < t * (1 - s) ^ l.length * ev (1 - t) t l
-  | [], h, _ => absurd rfl h
-  | [a], _, h => by
-    have := mul_pos (h a mem_cons_self) (sub_pos.2 st)
-    simp only [ev, length_cons, length_nil, pow_zero, pow_one, zero_add, mul_one, mul_zero, add_zero]; nlinarith
-  | a :: b :: l, _, h => by
-    have ih := ev_later_lt hs st ht (l := b :: l) (by simp) fun x k => h x (mem_cons_of_mem _ k)
-    have ha := (h a mem_cons_self).le
-    have E := ev_nonneg (s := 1 - s) (t := s) (l := b :: l) (by linarith) hs fun x k => (h x (mem_cons_of_mem _ k)).le
-    generalize b :: l = l at ih E ⊢
-    have p := pow_nonneg (show (0 : ℝ) ≤ 1 - t by linarith) l.length
-    have q := pow_nonneg (show (0 : ℝ) ≤ 1 - s by linarith) l.length
-    have one : 0 ≤ (t - s) * (a * ((1 - t) ^ l.length * (1 - s) ^ l.length)) :=
-      mul_nonneg (by linarith) (mul_nonneg ha (mul_nonneg p q))
-    have two := mul_le_mul_of_nonneg_right (show s * (1 - t) ≤ t * (1 - s) by nlinarith) (mul_nonneg (mul_nonneg hs p) E)
-    have three := mul_lt_mul_of_pos_left ih (show 0 < t * (1 - s) from mul_pos (by linarith) (by linarith))
-    simp only [ev, length_cons, pow_succ]
-    nlinarith
-
-/-- For control values, each with its weight, that always go on, so does the quotient of the polynomials. -/
-theorem ev_ahead_lt (hs : 0 ≤ s) (st : s < t) (ht : t ≤ 1) {l : List (ℝ × ℝ)} (two : 2 ≤ l.length) (h : ∀ p ∈ l, 0 < p.1)
-    (k : l.Pairwise fun p q => p.2 < q.2) :
-    ev (1 - s) s (l.map fun p => p.1 * p.2) * ev (1 - t) t (l.map (·.1)) < ev (1 - t) t (l.map fun p => p.1 * p.2) * ev (1 - s) s (l.map (·.1)) := by
-  obtain _ | ⟨⟨a, x⟩, l⟩ := l
-  · simp at two
-  obtain ⟨k, k'⟩ := pairwise_cons.1 k
-  have h' : ∀ p ∈ l, 0 < p.1 := fun p m => h p (mem_cons_of_mem _ m)
-  have ha : 0 < a := h _ mem_cons_self
-  have ih := ev_ahead hs st.le ht le_rfl (fun p m => (h' p m).le) (k'.imp fun {p q} c => by rw [add_zero]; exact c.le)
-  have G := ev_later_lt hs st ht (l := l.map fun p => p.1 * p.2 + (-x) * p.1) (by
-    rw [Ne, map_eq_nil_iff]; rintro rfl; simp at two) fun b m => by
-    obtain ⟨p, hp, rfl⟩ := mem_map.1 m
-    nlinarith [mul_pos (h' p hp) (sub_pos.2 (k p hp))]
-  rw [ev_map_add, ev_map_add, ev_map_mul, ev_map_mul, length_map] at G
-  have one := mul_le_mul_of_nonneg_left ih (mul_nonneg hs (hs.trans st.le))
-  have two := mul_lt_mul_of_pos_left G ha
-  simp only [map_cons, ev, length_map]
-  nlinarith
-
 theorem ev_start (a : ℝ) (l : List ℝ) : ev (1 - 0) 0 (a :: l) = a := by simp [ev]
 
 theorem ev_end : ∀ {l : List ℝ} (h : l ≠ []), ev (1 - 1) 1 l = l.getLast h
@@ -142,73 +106,80 @@ theorem ev_end : ∀ {l : List ℝ} (h : l ≠ []), ev (1 - 1) 1 l = l.getLast h
 
 end Bez
 
-/-! ### Curves that never turn back -/
+/-! ### Curves that do not turn back -/
 
-/-- The curve `c` goes on along a line between the parameters `a` and `b`, but for `d`. -/
-def GoesOn (d : ℝ) (c : ℝ → V3 ℝ) (a b : ℝ) : Prop :=
-  ∃ e : V3 ℝ, 0 < e.dot e ∧ ∀ s t, a ≤ s → s ≤ t → t ≤ b → e.dot (c s) ≤ e.dot (c t) + d * √(e.dot e)
+/-- The vector `v` is at an angle to `w` whose cosine is at least `k`, or one of them is zero. -/
+def Leans (k : ℝ) (v w : V3 ℝ) : Prop := 0 ≤ v.dot w ∧ k ^ 2 * (v.dot v * w.dot w) ≤ v.dot w ^ 2
 
-/-- No coordinate changes by more than `d` along the curve `c` between the parameters `a` and `b`. -/
-def Short (d : ℝ) (c : ℝ → V3 ℝ) (a b : ℝ) : Prop :=
-  ∀ s ∈ Set.Icc a b, ∀ t ∈ Set.Icc a b, |(c s).x - (c t).x| ≤ d ∧ |(c s).y - (c t).y| ≤ d ∧ |(c s).z - (c t).z| ≤ d
+/-- On the curve `c` between the parameters 0 and 1, the way from each point to each later one is at an angle to the chord whose cosine is at
+least 7/8, and the chord is not zero. -/
+def Steady (c : ℝ → V3 ℝ) : Prop :=
+  0 < (c 1 - c 0).dot (c 1 - c 0) ∧ ∀ s t, 0 ≤ s → s ≤ t → t ≤ 1 → Leans (7 / 8) (c t - c s) (c 1 - c 0)
 
-/-- The curve `c'` from the parameter `m'` to `b` does not turn back where it follows the curve `c` from `a` to `m`: for a while before
-that place and for a while after it, both go strictly on along one line. -/
-def Passes (c : ℝ → V3 ℝ) (a m : ℝ) (c' : ℝ → V3 ℝ) (m' b : ℝ) : Prop :=
-  ∃ e : V3 ℝ, ∃ a' ∈ Set.Ico a m, ∃ b' ∈ Set.Ioc m' b,
-    (∀ s t, a' ≤ s → s < t → t ≤ m → e.dot (c s) < e.dot (c t)) ∧ ∀ s t, m' ≤ s → s < t → t ≤ b' → e.dot (c' s) < e.dot (c' t)
+section Vectors
+variable {k : ℝ} {u v w : V3 ℝ}
 
-/-- The curve `c'` does not turn back where it follows the curve `c`, or one of them is `Short`. -/
-def Joined (d : ℝ) (c : ℝ → V3 ℝ) (a m : ℝ) (c' : ℝ → V3 ℝ) (m' b : ℝ) : Prop :=
-  Short d c a m ∨ Short d c' m' b ∨ Passes c a m c' m' b
+private theorem sub_dot (u v w : V3 ℝ) : (u - v).dot w = u.dot w - v.dot w := by
+  change (u.x - v.x) * w.x + (u.y - v.y) * w.y + (u.z - v.z) * w.z = _
+  simp only [V3.dot]; ring
 
-/-- The curve `c` never turns back by more than `d` between the parameters `a` and `b`: it goes on along a line, but for `d`, or it does
-not turn back on either side of a parameter in between, nor there. -/
-inductive Onward (d : ℝ) (c : ℝ → V3 ℝ) : ℝ → ℝ → Prop
-  | straight {a b : ℝ} (h : GoesOn d c a b) : Onward d c a b
-  | join {a m b : ℝ} (am : a ≤ m) (mb : m ≤ b) (one : Onward d c a m) (two : Onward d c m b) (h : Joined d c a m c m b) : Onward d c a b
+private theorem dot_swap (v w : V3 ℝ) : v.dot w = w.dot v := by simp only [V3.dot]; ring
 
-section Scale
-variable {d r o o' : ℝ} {c c' k k' : ℝ → V3 ℝ} {a m m' b : ℝ}
+private theorem dot_self (v : V3 ℝ) : 0 ≤ v.dot v := by
+  simp only [V3.dot]; nlinarith [mul_self_nonneg v.x, mul_self_nonneg v.y, mul_self_nonneg v.z]
 
-theorem Short.scale (hr : 0 < r) (e : ∀ t, c t = k (r * t + o)) (h : Short d c a b) : Short d k (r * a + o) (r * b + o) := by
-  have pull : ∀ {s}, s ∈ Set.Icc (r * a + o) (r * b + o) → (s - o) / r ∈ Set.Icc a b ∧ k s = c ((s - o) / r) := fun {s} hs =>
-    ⟨⟨(le_div_iff₀ hr).2 (by linarith [hs.1]), (div_le_iff₀ hr).2 (by linarith [hs.2])⟩, by
-      rw [e, mul_div_cancel₀ _ hr.ne', sub_add_cancel]⟩
-  intro s hs t ht
-  rw [(pull hs).2, (pull ht).2]
-  exact h _ (pull hs).1 _ (pull ht).1
+private theorem dot_sq (v w : V3 ℝ) : v.dot w ^ 2 ≤ v.dot v * w.dot w := by
+  simp only [V3.dot]
+  nlinarith [sq_nonneg (v.x * w.y - v.y * w.x), sq_nonneg (v.y * w.z - v.z * w.y), sq_nonneg (v.z * w.x - v.x * w.z)]
 
-theorem Passes.scale (hr : 0 < r) (e : ∀ t, c t = k (r * t + o)) (e' : ∀ t, c' t = k' (r * t + o')) (h : Passes c a m c' m' b) :
-    Passes k (r * a + o) (r * m + o) k' (r * m' + o') (r * b + o') := by
-  have pull : ∀ {f g : ℝ → V3 ℝ} {o : ℝ}, (∀ t, f t = g (r * t + o)) → ∀ s, g s = f ((s - o) / r) := fun e s => by
-    rw [e, mul_div_cancel₀ _ hr.ne', sub_add_cancel]
-  obtain ⟨w, x, hx, y, hy, i, j⟩ := h
-  refine ⟨w, r * x + o, ⟨by nlinarith [hx.1], by nlinarith [hx.2]⟩, r * y + o', ⟨by nlinarith [hy.1], by nlinarith [hy.2]⟩,
-    fun s t hs st ht => ?_, fun s t hs st ht => ?_⟩
-  · rw [pull e, pull e]
-    exact i _ _ ((le_div_iff₀ hr).2 (by linarith)) (div_lt_div_of_pos_right (by linarith) hr) ((div_le_iff₀ hr).2 (by linarith))
-  · rw [pull e', pull e']
-    exact j _ _ ((le_div_iff₀ hr).2 (by linarith)) (div_lt_div_of_pos_right (by linarith) hr) ((div_le_iff₀ hr).2 (by linarith))
+theorem Leans.sqrt_le (h : Leans k v w) : k * (√(v.dot v) * √(w.dot w)) ≤ v.dot w := by
+  rw [← Real.sqrt_mul (dot_self v)]
+  refine (abs_le_of_sq_le_sq' ?_ h.1).2
+  rw [mul_pow, Real.sq_sqrt (mul_nonneg (dot_self v) (dot_self w))]
+  exact h.2
 
-theorem Passes.mono {a₁ b₁ : ℝ} (ha : a₁ ≤ a) (hb : b ≤ b₁) : Passes c a m c' m' b → Passes c a₁ m c' m' b₁ :=
-  fun ⟨w, x, hx, y, hy, h⟩ => ⟨w, x, ⟨ha.trans hx.1, hx.2⟩, y, ⟨hy.1, hy.2.trans hb⟩, h⟩
+/-- A vector is in the cone about `w` where it leans no less to `w` than to each vector as long as `k` times `w`. -/
+private theorem leans_of_forall (hk : 0 ≤ k) (h : ∀ u : V3 ℝ, u.dot u ≤ k ^ 2 * w.dot w → u.dot v ≤ w.dot v) : Leans k v w := by
+  have zero := h ⟨0, 0, 0⟩ (by simpa [V3.dot] using mul_nonneg (sq_nonneg k) (dot_self w))
+  have pos : 0 ≤ v.dot w := by rw [dot_swap]; simpa [V3.dot] using zero
+  refine ⟨pos, ?_⟩
+  rcases (dot_self v).eq_or_lt with e | v0
+  · rw [← e, zero_mul, mul_zero]; exact sq_nonneg _
+  have a := Real.sqrt_pos.2 v0
+  let r := k * √(w.dot w) / √(v.dot v)
+  have sm : ∀ x : V3 ℝ, (V3.smul r v).dot x = r * v.dot x := fun x => by simp only [V3.dot, V3.smul]; ring
+  have sq : r * v.dot v = k * √(w.dot w) * √(v.dot v) := by
+    have := Real.mul_self_sqrt v0.le
+    simp only [r]; field_simp; rw [sq, this]
+  have i := h (V3.smul r v) (by
+    rw [sm, dot_swap, sm, ← mul_assoc, mul_right_comm, sq]
+    have : r * √(v.dot v) = k * √(w.dot w) := div_mul_cancel₀ _ a.ne'
+    calc k * √(w.dot w) * √(v.dot v) * r = k * √(w.dot w) * (r * √(v.dot v)) := by ring
+      _ = k ^ 2 * √(w.dot w) ^ 2 := by rw [this]; ring
+      _ ≤ _ := by rw [Real.sq_sqrt (dot_self w)])
+  rw [sm, sq, dot_swap w v] at i
+  have := pow_le_pow_left₀ (by positivity) i 2
+  rw [mul_pow, mul_pow, Real.sq_sqrt (dot_self w), Real.sq_sqrt v0.le] at this
+  linarith
 
-theorem Joined.scale (hr : 0 < r) (e : ∀ t, c t = k (r * t + o)) (e' : ∀ t, c' t = k' (r * t + o')) (h : Joined d c a m c' m' b) :
-    Joined d k (r * a + o) (r * m + o) k' (r * m' + o') (r * b + o') :=
-  h.imp (·.scale hr e) (·.imp (·.scale hr e') (·.scale hr e e'))
+end Vectors
 
-theorem Onward.scale (hr : 0 < r) (e : ∀ t, c t = k (r * t + o)) (h : Onward d c a b) : Onward d k (r * a + o) (r * b + o) := by
-  induction h with
-  | straight h =>
-    obtain ⟨w, pos, on⟩ := h
-    refine .straight ⟨w, pos, fun s t hs st ht => ?_⟩
-    have i := on ((s - o) / r) ((t - o) / r) ((le_div_iff₀ hr).2 (by linarith)) (div_le_div_of_nonneg_right (by linarith) hr.le)
-      ((div_le_iff₀ hr).2 (by linarith))
-    rwa [e, e, mul_div_cancel₀ _ hr.ne', mul_div_cancel₀ _ hr.ne', sub_add_cancel, sub_add_cancel] at i
-  | join am mb _ _ h one two => exact .join (by nlinarith) (by nlinarith) one two (h.scale hr e e)
-
-end Scale
+/-- A steady curve is at most 8/7 times as long as its chord: so is each polygon with its corners on the curve, one after the other. -/
+theorem Steady.length_le {c : ℝ → V3 ℝ} (h : Steady c) {u : ℕ → ℝ} (mono : Monotone u) (mem : ∀ i, u i ∈ Set.Icc 0 1) (n : ℕ) :
+    ∑ i ∈ Finset.range n, √((c (u (i + 1)) - c (u i)).dot (c (u (i + 1)) - c (u i))) ≤ 8 / 7 * √((c 1 - c 0).dot (c 1 - c 0)) := by
+  obtain ⟨pos, h⟩ := h
+  have a := h 0 (u 0) le_rfl (mem 0).1 (mem 0).2 |>.1
+  have b := h (u n) 1 (mem n).1 (mem n).2 le_rfl |>.1
+  have each := fun i => (h (u i) (u (i + 1)) (mem i).1 (mono i.le_succ) (mem _).2).sqrt_le
+  have C := Real.mul_self_sqrt pos.le
+  have q := Real.sqrt_pos.2 pos
+  have self := sub_dot (c 1) (c 0) (c 1 - c 0)
+  generalize c 1 - c 0 = e at *
+  simp only [sub_dot _ _ e] at each a b
+  have sum := Finset.sum_le_sum fun i (_ : i ∈ Finset.range n) => each i
+  rw [Finset.sum_range_sub (fun i => (c (u i)).dot e), ← Finset.mul_sum, ← Finset.sum_mul] at sum
+  refine le_of_mul_le_mul_right ?_ q
+  nlinarith
 
 namespace Patch
 open Bez Grid
@@ -259,7 +230,7 @@ private theorem weight_pos {Q : List RealPole} (h : Q ≠ []) (pos : ∀ q ∈ Q
   obtain ⟨a, ha, rfl⟩ := mem_map.1 hx
   exact mul_pos (counted_pos ha) (pos _ (of_mem_zip ha).1)
 
-/-- GoesOn a direction, the point at `t` is the mean of the control points, by their weights at `t`. -/
+/-- Along a direction, the point at `t` is the mean of the control points, by their weights at `t`. -/
 private theorem dot_spot {Q : List RealPole} (h : Q ≠ []) (pos : ∀ q ∈ Q, 0 < q.w) (e : V3 ℝ) (t0 : 0 ≤ t) (t1 : t ≤ 1) :
     e.dot (spot (Q.map ([·])) t 0) * ev (1 - t) t ((counted Q).map fun a => (a.2 : ℝ) * a.1.w) =
       ev (1 - t) t ((counted Q).map fun a => (a.2 : ℝ) * a.1.w * e.dot a.1.place) := by
@@ -274,7 +245,7 @@ private theorem dot_spot {Q : List RealPole} (h : Q ≠ []) (pos : ∀ q ∈ Q, 
   field_simp
 
 /-- A curve starts and ends at its first and its last control point. -/
-private theorem spot_ends {Q : List RealPole} (h : Q ≠ []) (pos : ∀ q ∈ Q, 0 < q.w) :
+private theorem spot_ends {Q : List RealPole} (h : Q ≠ []) :
     spot (Q.map ([·])) 0 0 = (Q.head h).place ∧ spot (Q.map ([·])) 1 0 = (Q.getLast h).place := by
   have ne : counted Q ≠ [] := fun e => h (by rw [← counted_fst h, e]; rfl)
   have first : ∀ f : RealPole × ℕ → ℝ, ev (1 - 0) 0 ((counted Q).map f) = f ((counted Q).head ne) := fun f => by
@@ -307,7 +278,7 @@ private theorem curve_places (hp : p.IsCurve) (h : Forall₂ (Forall₂ Pole.Nea
   obtain ⟨P, Q, eP, rfl, near⟩ := curve_net hp.row h
   have hQ : Q ≠ [] := fun e => S.rows (by rw [e]; rfl)
   have pos : ∀ q ∈ Q, 0 < q.w := fun q hq => S.pos _ (mem_map_of_mem hq) _ mem_cons_self
-  refine ⟨Q, hQ, rfl, pos, ?_, ?_, spot_ends hQ pos⟩
+  refine ⟨Q, hQ, rfl, pos, ?_, ?_, spot_ends hQ⟩
   · have := hp.two; rw [eP, length_map, near.length_eq] at this; exact this
   rw [places, eP, map_map, forall₂_map_left_iff, forall₂_map_right_iff]
   have low : ∀ q ∈ P, 0 < q.w.lo := fun q hq => low _ (by rw [eP]; exact mem_map_of_mem hq) _ mem_cons_self
@@ -316,56 +287,78 @@ private theorem curve_places (hp : p.IsCurve) (h : Forall₂ (Forall₂ Pole.Nea
   | nil => exact .nil
   | cons a _ ih => exact .cons (place_spec a (low _ mem_cons_self)) (ih fun q m => low q (mem_cons_of_mem _ m))
 
-/-! ### Going forward -/
+private theorem rel_headD {α β : Type} {R : α → β → Prop} {d : α} {l : List α} {L : List β} (h : Forall₂ R l L) (hL : L ≠ []) :
+    R (l.headD d) (L.head hL) := by
+  cases h with
+  | nil => exact absurd rfl hL
+  | cons a _ => exact a
 
-/-- What the walk along the points in `onward` shows. -/
-private theorem walk_spec {back : ℚ} {l : List Iv} {xs : List ℝ} (h : Forall₂ Iv.Holds l xs) : ∀ {m : Option ℚ} {ok : Bool},
-    (l.foldl (fun ((m, ok) : Option Rat × Bool) x => (some (max (m.getD x.hi) x.hi), ok && m.all fun m => m - x.lo < back)) (m, ok)).2 = true →
-    ok = true ∧ (∀ k ∈ m, ∀ x ∈ xs, (k : ℝ) < x + back) ∧ xs.Pairwise fun x y : ℝ => x < y + back := by
-  induction h with
-  | nil => intro m ok h; exact ⟨h, by simp, .nil⟩
-  | @cons a x l xs hx _ ih =>
-    intro m ok h
-    rw [foldl_cons] at h
-    obtain ⟨i, j, k⟩ := ih h
-    rw [Bool.and_eq_true] at i
-    have j := j _ rfl
-    push_cast at j
-    refine ⟨i.1, fun k' hk y hy => ?_, pairwise_cons.2 ⟨fun y hy => ?_, k⟩⟩
-    · obtain rfl := Option.mem_def.1 hk
-      have q : ((k' : ℚ) : ℝ) - a.lo < back := by exact_mod_cast of_decide_eq_true (by simpa using i.2)
-      rcases mem_cons.1 hy with rfl | hy
-      · linarith [hx.1]
-      · exact lt_of_le_of_lt (le_max_left (k' : ℝ) (a.hi : ℝ)) (j y hy)
-    · exact (hx.2.trans (le_max_right _ _)).trans_lt (j y hy)
+private theorem rel_getLastD {α β : Type} {R : α → β → Prop} {d : α} {l : List α} {L : List β} (h : Forall₂ R l L) (hL : L ≠ []) :
+    R (l.getLastD d) (L.getLast hL) := by
+  have e := h.length_eq
+  have n := length_pos_of_ne_nil hL
+  have k := h.get (i := l.length - 1) (by omega) (by omega)
+  rw [getLast_eq_getElem, getLastD_eq_getLast?, getLast?_eq_getElem?, getElem?_eq_getElem (by omega)]
+  simpa [e] using k
 
-/-- Where `onward` holds, the points go on along some direction, but for `d`. -/
-theorem onward_spec {d : ℚ} (hd : 0 ≤ d) {l : List (V3 Iv)} {Y : List (V3 ℝ)} (h : Forall₂ (V3.Rel Iv.Holds) l Y) (o : onward d l = true) :
-    ∃ e : V3 ℝ, 0 < e.dot e ∧ Y.Pairwise fun x y : V3 ℝ => e.dot x < e.dot y + d * √(e.dot e) := by
-  unfold onward at o
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at o
-  obtain ⟨long, ok⟩ := o
-  generalize V3.mid _ = e at ok long
-  let E : V3 ℝ := ⟨e.x, e.y, e.z⟩
-  have hE : (V3.iv e).Rel Iv.Holds E := ⟨Iv.holds_ofRat _, Iv.holds_ofRat _, Iv.holds_ofRat _⟩
-  have E0 : 0 ≤ E.dot E := by simp only [V3.dot]; nlinarith [mul_self_nonneg E.x, mul_self_nonneg E.y, mul_self_nonneg E.z]
-  have hL : (V3.long (V3.iv e)).Holds √(E.dot E) := Iv.sqrtOfSquare_spec Iv.bits (holds_alike.dot hE hE) E0
-  have L0 : 0 < √(E.dot E) := lt_of_lt_of_le (by exact_mod_cast long) hL.1
-  obtain ⟨-, -, walk⟩ := walk_spec (xs := Y.map fun y => E.dot y)
-    (forall₂_map_left_iff.2 (forall₂_map_right_iff.2 (h.imp fun _ _ k => holds_alike.dot hE k))) ok
-  refine ⟨E, Real.sqrt_pos.1 L0, (pairwise_map.1 walk).imp fun {a b} k => lt_of_lt_of_le k (by
-    push_cast
-    exact (add_le_add_iff_left _).2 (mul_le_mul_of_nonneg_left hL.1 (by exact_mod_cast hd)))⟩
+/-- The first and the last control point of a piece of a curve are its ends. -/
+private theorem ends_spec (hp : p.IsCurve) (h : Forall₂ (Forall₂ Pole.Near) p.net N) :
+    p.first.place.Rel Iv.Holds (spot N 0 0) ∧ p.last.place.Rel Iv.Holds (spot N 1 0) := by
+  have S := sound_real hp.sound h
+  have low := sound_pos hp.sound
+  obtain ⟨P, Q, eP, rfl, near⟩ := curve_net hp.row h
+  have hQ : Q ≠ [] := fun e => S.rows (by rw [e]; rfl)
+  have hP : P ≠ [] := fun e => by subst e; cases near; exact hQ rfl
+  have pos : ∀ q ∈ Q, 0 < q.w := fun q hq => S.pos _ (mem_map_of_mem hq) _ mem_cons_self
+  have low : ∀ q ∈ P, 0 < q.w.lo := fun q hq => low _ (by rw [eP]; exact mem_map_of_mem hq) _ mem_cons_self
+  obtain ⟨a, b⟩ := spot_ends hQ
+  have f : p.first = P.headD default := by rw [Patch.first, eP]; cases P <;> rfl
+  have g : p.last = P.getLastD default := by
+    rw [Patch.last, eP, getLastD_eq_getLast?, getLastD_eq_getLast?, getLastD_eq_getLast?, getLast?_map, getLast?_eq_some_getLast hP]; rfl
+  have mf : P.headD default ∈ P := by cases P with | nil => exact absurd rfl hP | cons a l => exact mem_cons_self
+  have mg : P.getLastD default ∈ P := by rw [getLastD_eq_getLast?, getLast?_eq_some_getLast hP]; exact getLast_mem hP
+  rw [a, b, f, g]
+  exact ⟨place_spec (rel_headD near hQ) (low _ mf), place_spec (rel_getLastD near hQ) (low _ mg)⟩
 
-/-- A curve goes back no further than its control points do. -/
-private theorem spot_le {Q : List RealPole} (h : Q ≠ []) (pos : ∀ q ∈ Q, 0 < q.w) {e : V3 ℝ} {δ : ℝ} (hδ : 0 ≤ δ)
-    (k : (Q.map RealPole.place).Pairwise fun x y => e.dot x < e.dot y + δ) {s : ℝ} (s0 : 0 ≤ s) (st : s ≤ t) (t1 : t ≤ 1) :
-    e.dot (spot (Q.map ([·])) s 0) ≤ e.dot (spot (Q.map ([·])) t 0) + δ := by
-  have m := ev_ahead s0 st t1 hδ (l := (counted Q).map fun a => ((a.2 : ℝ) * a.1.w, e.dot a.1.place)) (fun x hx => by
+private theorem chord_spec (hp : p.IsCurve) (h : Forall₂ (Forall₂ Pole.Near) p.net N) : p.chord.Rel Iv.Holds (spot N 1 0 - spot N 0 0) := by
+  obtain ⟨Q, hQ, -, -, -, near, a, b⟩ := curve_places hp h
+  have ne : Q.map RealPole.place ≠ [] := by simpa using hQ
+  have i := rel_headD (d := default) near ne
+  have j := rel_getLastD (d := default) near ne
+  rw [head_map, ← a] at i
+  rw [getLast_map, ← b] at j
+  exact holds_alike.sub3 j i
+
+/-! ### Going ahead -/
+
+theorem seven_eighths : ((mkRat 7 8 : ℚ) : ℝ) = 7 / 8 := by rw [Rat.mkRat_eq_div]; norm_num
+
+theorem one_half : ((mkRat 1 2 : ℚ) : ℝ) = 1 / 2 := by rw [Rat.mkRat_eq_div]; norm_num
+
+theorem slight_spec {k : ℚ} {v w : V3 Iv} {V W : V3 ℝ} (hv : v.Rel Iv.Holds V) (hw : w.Rel Iv.Holds W) (h : slight k v w = true) :
+    Leans k V W := by
+  simp only [slight, ge_iff_le, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨h₀, h₁⟩ := h
+  have a : (0 : ℝ) ≤ (v.dot w).lo := by exact_mod_cast h₀
+  have b : (k : ℝ) * k * ((v.dot v).hi * (w.dot w).hi) ≤ (v.dot w).lo * (v.dot w).lo := by exact_mod_cast h₁
+  have x := (holds_alike.dot hv hw).1
+  have y := (holds_alike.dot hv hv).2
+  have z := (holds_alike.dot hw hw).2
+  refine ⟨a.trans x, ?_⟩
+  calc (k : ℝ) ^ 2 * (V.dot V * W.dot W) ≤ k ^ 2 * ((v.dot v).hi * (w.dot w).hi) :=
+        mul_le_mul_of_nonneg_left (mul_le_mul y z (dot_self W) ((dot_self V).trans y)) (sq_nonneg _)
+    _ ≤ (v.dot w).lo * (v.dot w).lo := by rw [sq]; exact b
+    _ ≤ _ := by rw [sq]; exact mul_self_le_mul_self a x
+
+/-- A curve goes on along a line if its control points do. -/
+private theorem spot_le {Q : List RealPole} (h : Q ≠ []) (pos : ∀ q ∈ Q, 0 < q.w) {e : V3 ℝ}
+    (k : (Q.map RealPole.place).Pairwise fun x y => e.dot x ≤ e.dot y) {s : ℝ} (s0 : 0 ≤ s) (st : s ≤ t) (t1 : t ≤ 1) :
+    e.dot (spot (Q.map ([·])) s 0) ≤ e.dot (spot (Q.map ([·])) t 0) := by
+  have m := ev_ahead s0 st t1 le_rfl (l := (counted Q).map fun a => ((a.2 : ℝ) * a.1.w, e.dot a.1.place)) (fun x hx => by
     obtain ⟨a, ha, rfl⟩ := mem_map.1 hx
     exact (mul_pos (counted_pos ha) (pos _ (of_mem_zip ha).1)).le) (by
     rw [← counted_fst h, map_map, pairwise_map] at k
-    exact pairwise_map.2 (k.imp fun {a b} k => k.le))
+    exact pairwise_map.2 (k.imp fun {a b} k => by rw [add_zero]; exact k))
   simp only [map_map, Function.comp_def] at m
   rw [← dot_spot h pos e s0 (st.trans t1), ← dot_spot h pos e (s0.trans st) t1] at m
   have a := weight_pos h pos s0 (st.trans t1)
@@ -373,135 +366,200 @@ private theorem spot_le {Q : List RealPole} (h : Q ≠ []) (pos : ∀ q ∈ Q, 0
   refine le_of_mul_le_mul_right ?_ (mul_pos a b)
   linarith
 
-/-- A curve whose control points always go on does so too. -/
-private theorem spot_lt {Q : List RealPole} (two : 2 ≤ Q.length) (pos : ∀ q ∈ Q, 0 < q.w) {e : V3 ℝ}
-    (k : (Q.map RealPole.place).Pairwise fun x y => e.dot x < e.dot y) {s : ℝ} (s0 : 0 ≤ s) (st : s < t) (t1 : t ≤ 1) :
-    e.dot (spot (Q.map ([·])) s 0) < e.dot (spot (Q.map ([·])) t 0) := by
-  have h : Q ≠ [] := ne_nil_of_length_pos (by omega)
-  have len : (counted Q).length = Q.length := by have := congrArg length (counted_fst h); rwa [length_map] at this
-  have m := ev_ahead_lt s0 st t1 (l := (counted Q).map fun a => ((a.2 : ℝ) * a.1.w, e.dot a.1.place)) (by rw [length_map, len]; exact two)
-    (fun x hx => by
-      obtain ⟨a, ha, rfl⟩ := mem_map.1 hx
-      exact mul_pos (counted_pos ha) (pos _ (of_mem_zip ha).1)) (by
-    rw [← counted_fst h, map_map, pairwise_map] at k
-    exact pairwise_map.2 k)
-  simp only [map_map, Function.comp_def] at m
-  rw [← dot_spot h pos e s0 (st.le.trans t1), ← dot_spot h pos e (s0.trans st.le) t1] at m
-  have a := weight_pos h pos s0 (st.le.trans t1)
-  have b := weight_pos h pos (s0.trans st.le) t1
-  refine lt_of_mul_lt_mul_right ?_ (mul_pos a b).le
+private theorem legs_spec {l : List (V3 Iv)} {Y : List (V3 ℝ)} (h : Forall₂ (V3.Rel Iv.Holds) l Y) {k : ℚ} {c : V3 Iv} {C : V3 ℝ}
+    (hc : c.Rel Iv.Holds C) : (∀ a ∈ l.zip (l.drop 1), slight k (a.2 - a.1) c = true) → Y.IsChain fun x y => Leans k (y - x) C := by
+  induction h with
+  | nil => intro _; exact .nil
+  | @cons a x l Y ax t ih =>
+    intro all
+    cases t with
+    | nil => exact .singleton _
+    | @cons b y l Y bY t =>
+      rw [drop_one, tail_cons, zip_cons_cons, forall_mem_cons] at all
+      exact .cons_cons (slight_spec (holds_alike.sub3 bY ax) hc all.1) (ih (by simpa using all.2))
+
+/-- Where `steady` holds, the curve is `Steady`. -/
+theorem steady_spec (hp : p.IsCurve) (h : Forall₂ (Forall₂ Pole.Near) p.net N) (ok : p.steady = true) : Steady fun t => spot N t 0 := by
+  have hC := chord_spec hp h
+  rw [steady, Bool.and_eq_true, decide_eq_true_eq, all_eq_true] at ok
+  obtain ⟨long, ok⟩ := ok
+  obtain ⟨Q, hQ, rfl, pos, -, near, -, -⟩ := curve_places hp h
+  have legs := legs_spec near hC (fun a ha => ok a ha)
+  rw [seven_eighths] at legs
+  refine ⟨lt_of_lt_of_le (by exact_mod_cast long) (holds_alike.dot hC hC).1, fun s t hs st ht => ?_⟩
+  dsimp only
+  generalize spot (Q.map ([·])) 1 0 - spot (Q.map ([·])) 0 0 = C at legs
+  refine leans_of_forall (by norm_num) fun u hu => ?_
+  have m := spot_le (e := C - u) hQ pos (by
+    refine (legs.imp fun {x y} (l : Leans _ (y - x) C) => ?_ : (Q.map RealPole.place).IsChain fun x y => (C - u).dot x ≤ (C - u).dot y).pairwise
+    have k := l.2
+    have i := (abs_le_of_sq_le_sq' (((dot_sq u (y - x)).trans (mul_le_mul_of_nonneg_right hu (dot_self _))).trans
+      (by linarith : _ ≤ (y - x).dot C ^ 2)) l.1).2
+    rw [dot_swap u, sub_dot, sub_dot] at i
+    rw [sub_dot, sub_dot, dot_swap C, dot_swap u, dot_swap C, dot_swap u]
+    linarith) hs st ht
+  rw [sub_dot, sub_dot, dot_swap C, dot_swap u, dot_swap C, dot_swap u] at m
+  rw [dot_swap u, dot_swap C, sub_dot, sub_dot]
   linarith
 
-/-- Where `meets` holds, a curve does not turn back where the next one follows it. -/
-theorem meets_spec : ∀ {n : ℕ} {a b : Patch} {N M : List (List RealPole)}, a.IsCurve → b.IsCurve → Forall₂ (Forall₂ Pole.Near) a.net N →
-    Forall₂ (Forall₂ Pole.Near) b.net M → spot N 1 0 = spot M 0 0 → a.meets b n = true →
-    Passes (fun t => spot N t 0) 0 1 (fun t => spot M t 0) 0 1 := by
-  have one : ∀ {a b : Patch} {N M : List (List RealPole)}, a.IsCurve → b.IsCurve → Forall₂ (Forall₂ Pole.Near) a.net N →
-      Forall₂ (Forall₂ Pole.Near) b.net M → spot N 1 0 = spot M 0 0 → onward 0 (a.places ++ b.places.drop 1) = true →
-      Passes (fun t => spot N t 0) 0 1 (fun t => spot M t 0) 0 1 := by
-    intro a b N M ha hb hN hM eq h
-    obtain ⟨Q, hQ, rfl, posQ, twoQ, nearQ, -, lastQ⟩ := curve_places ha hN
-    obtain ⟨R, hR, rfl, posR, twoR, nearR, firstR, -⟩ := curve_places hb hM
-    obtain ⟨e, -, k⟩ := onward_spec le_rfl (rel_append nearQ (forall₂_drop 1 nearR)) h
-    simp only [Rat.cast_zero, zero_mul, add_zero] at k
-    obtain ⟨k₁, k₂, k₃⟩ := pairwise_append.1 k
-    refine ⟨e, 0, ⟨le_rfl, one_pos⟩, 1, ⟨one_pos, le_rfl⟩, fun s t hs st ht => spot_lt twoQ posQ k₁ hs st ht,
-      fun s t hs st ht => spot_lt twoR posR ?_ hs st ht⟩
-    obtain _ | ⟨r, R⟩ := R
-    · exact absurd rfl hR
-    refine pairwise_cons.2 ⟨fun y hy => ?_, k₂⟩
-    have : (r.place) = (Q.getLast hQ).place := by rw [← lastQ, eq, firstR]; rfl
-    rw [this]
-    exact k₃ _ (mem_map_of_mem (getLast_mem hQ)) y hy
+/-- The pieces `l` are the curve `c` between the parameters `a` and `b`, one after the other. -/
+inductive Cut (c : ℝ → V3 ℝ) : ℝ → ℝ → List Patch → Prop
+  | one {a b : ℝ} {p : Patch} {N : List (List RealPole)} (ab : a < b) (hp : p.IsCurve) (h : Forall₂ (Forall₂ Pole.Near) p.net N)
+      (e : ∀ t, spot N t 0 = c (a + t * (b - a))) : Cut c a b [p]
+  | append {a m b : ℝ} {l l' : List Patch} (h : Cut c a m l) (h' : Cut c m b l') : Cut c a b (l ++ l')
+
+/-- `parts` cuts a curve into its pieces. -/
+theorem parts_spec {m : ℚ} {c : ℝ → V3 ℝ} : ∀ {n : ℕ} {p : Patch} {N : List (List RealPole)} {a b : ℝ}, a < b → p.IsCurve →
+    Forall₂ (Forall₂ Pole.Near) p.net N → (∀ t, spot N t 0 = c (a + t * (b - a))) → Cut c a b (parts m n p) := by
   intro n
   induction n with
-  | zero => intro a b N M ha hb hN hM eq h; exact one ha hb hN hM eq h
+  | zero => intro p N a b ab hp h e; exact .one ab hp h e
   | succ n ih =>
-    intro a b N M ha hb hN hM eq h
-    rw [meets, Bool.or_eq_true] at h
-    rcases h with h | h
-    · exact one ha hb hN hM eq h
-    · obtain ⟨-, ca, _, N₂, -, hN₂, eN⟩ := halves_curve ha hN
-      obtain ⟨cb, -, M₁, _, hM₁, -, eM⟩ := halves_curve hb hM
-      have e₁ : ∀ t, spot N₂ t 0 = spot N (1 / 2 * t + 1 / 2) 0 := fun t => by rw [(eN t).2]; congr 1; ring
-      have e₂ : ∀ t, spot M₁ t 0 = spot M (1 / 2 * t + 0) 0 := fun t => by rw [(eM t).1]; congr 1; ring
-      have j := (ih ca cb hN₂ hM₁ (by rw [e₁, e₂]; norm_num; exact eq) h).scale (k := fun t => spot N t 0) (k' := fun t => spot M t 0)
-        (by norm_num) e₁ e₂
-      norm_num at j
-      exact j.mono (by norm_num) (by norm_num)
+    intro p N a b ab hp h e
+    rw [parts]
+    split_ifs
+    · exact .one ab hp h e
+    · obtain ⟨x, y, N₁, N₂, h₁, h₂, k⟩ := halves_curve hp h
+      refine .append (m := (a + b) / 2) (ih (by linarith) x h₁ fun t => ?_) (ih (by linarith) y h₂ fun t => ?_)
+      · rw [(k t).1, e]; congr 1; ring
+      · rw [(k t).2, e]; congr 1; ring
 
-/-- A piece no wider than `d` is `Short`. -/
-private theorem short_of_wide {d : ℚ} (hp : p.IsCurve) (h : Forall₂ (Forall₂ Pole.Near) p.net N) (w : p.wide ≤ d) :
-    Short d (fun t => spot N t 0) 0 1 := by
-  intro s hs t ht
-  have a := points_spec hp.sound ⟨N, h, s, hs, 0, ⟨le_rfl, zero_le_one⟩, rfl⟩
-  have b := points_spec hp.sound ⟨N, h, t, ht, 0, ⟨le_rfl, zero_le_one⟩, rfl⟩
-  obtain ⟨x, w⟩ := max_le_iff.1 w
-  obtain ⟨y, z⟩ := max_le_iff.1 w
-  have one : ∀ {I : Iv} {x y : ℝ}, I.Holds x → I.Holds y → I.hi - I.lo ≤ d → |x - y| ≤ d := fun {I x y} hx hy w => by
-    have w : ((I.hi : ℚ) : ℝ) - I.lo ≤ d := by exact_mod_cast w
-    rw [abs_le]; constructor <;> linarith [hx.1, hx.2, hy.1, hy.2]
-  exact ⟨one a.1 b.1 x, one a.2.1 b.2.1 y, one a.2.2 b.2.2 z⟩
+/-- Every piece of a cut curve is one. -/
+theorem Cut.isCurve {c : ℝ → V3 ℝ} {a b : ℝ} {l : List Patch} (h : Cut c a b l) : ∀ p ∈ l, p.IsCurve := by
+  induction h with
+  | one _ hp => simpa using hp
+  | append _ _ i j => exact fun p hp => (mem_append.1 hp).elim (i p) (j p)
 
-/-- Where `joins` holds, a curve does not turn back where the next one follows it, or one of them is no longer than `d`. -/
-theorem joins_spec {d : ℚ} {n : ℕ} {a b : Patch} {N M : List (List RealPole)} (ha : a.IsCurve) (hb : b.IsCurve)
-    (hN : Forall₂ (Forall₂ Pole.Near) a.net N) (hM : Forall₂ (Forall₂ Pole.Near) b.net M) (eq : spot N 1 0 = spot M 0 0)
-    (h : joins d n a b = true) : Joined d (fun t => spot N t 0) 0 1 (fun t => spot M t 0) 0 1 := by
-  rw [joins, Bool.or_eq_true, Bool.or_eq_true, decide_eq_true_eq, decide_eq_true_eq] at h
-  rcases h with (h | h) | h
-  · exact .inl (short_of_wide ha hN h)
-  · exact .inr (.inl (short_of_wide hb hM h))
-  · exact .inr (.inr (meets_spec ha hb hN hM eq h))
+end Patch
 
-/-- Where `forward` holds, the piece never turns back by more than `d`. -/
-theorem forward_spec {d : ℚ} (hd : 0 ≤ d) : ∀ {n : ℕ} {p : Patch} {N : List (List RealPole)}, p.IsCurve → p.forward d n = true →
-    Forall₂ (Forall₂ Pole.Near) p.net N → Onward d (fun t => spot N t 0) 0 1 := by
-  have one : ∀ {p : Patch} {N : List (List RealPole)}, p.IsCurve → Forall₂ (Forall₂ Pole.Near) p.net N → onward d p.places = true →
-      Onward d (fun t => spot N t 0) 0 1 := by
-    intro p N hp h o
-    obtain ⟨Q, hQ, rfl, pos, -, near, -⟩ := curve_places hp h
-    obtain ⟨e, e0, k⟩ := onward_spec hd near o
-    exact .straight ⟨e, e0, fun s t hs st ht => spot_le hQ pos (mul_nonneg (by exact_mod_cast hd) (Real.sqrt_nonneg _)) k hs st ht⟩
-  intro n
-  induction n with
-  | zero =>
-    intro p N hp hf h
-    unfold forward at hf
-    exact one hp h (by simpa using hf)
-  | succ n ih =>
-    intro p N hp hf h
-    unfold forward at hf
-    simp only [Bool.or_eq_true, Bool.and_eq_true] at hf
-    rcases hf with o | ⟨⟨a, b⟩, j⟩
-    · exact one hp h o
-    · obtain ⟨c₁, c₂, N₁, N₂, h₁, h₂, eq⟩ := halves_curve hp h
-      have e₁ : ∀ t, spot N₁ t 0 = spot N (1 / 2 * t + 0) 0 := fun t => by rw [(eq t).1]; congr 1; ring
-      have e₂ : ∀ t, spot N₂ t 0 = spot N (1 / 2 * t + 1 / 2) 0 := fun t => by rw [(eq t).2]; congr 1; ring
-      have x := (ih c₁ a h₁).scale (k := fun t => spot N t 0) (by norm_num) e₁
-      have y := (ih c₂ b h₂).scale (k := fun t => spot N t 0) (by norm_num) e₂
-      have z := (joins_spec c₁ c₂ h₁ h₂ (by rw [e₁, e₂]; norm_num) j).scale (k := fun t => spot N t 0) (k' := fun t => spot N t 0)
-        (by norm_num) e₁ e₂
-      norm_num at x y z
-      exact .join (by norm_num) (by norm_num) x y z
+namespace Extent
+open Patch
 
-/-- Where `ahead` holds, no piece turns back by more than `d`, nor does the curve where one follows another. -/
-theorem _root_.LeanKernel.Extent.ahead_spec {d : ℚ} (hd : 0 ≤ d) {l : List Patch} {L : List (List (List RealPole))}
-    (hl : ∀ p ∈ l, p.IsCurve) (h : Forall₂ (fun p N => Forall₂ (Forall₂ Pole.Near) p.net N) l L) (ok : Extent.ahead d l = true) :
-    (∀ N ∈ L, Onward d (fun t => spot N t 0) 0 1) ∧
-      ∀ a ∈ L.zip (L.drop 1), spot a.1 1 0 = spot a.2 0 0 → Joined d (fun t => spot a.1 t 0) 0 1 (fun t => spot a.2 t 0) 0 1 := by
-  rw [Extent.ahead, Bool.and_eq_true, all_eq_true, all_eq_true] at ok
-  obtain ⟨each, meet⟩ := ok
-  refine ⟨fun N hN => ?_, fun a ha eq => ?_⟩
-  · obtain ⟨p, hp, k⟩ := exists_of_forall₂_right h hN
-    exact forward_spec hd (hl p hp) (each p hp) k
-  · obtain ⟨i, hi, rfl⟩ := getElem_of_mem ha
-    simp only [length_zip, length_drop] at hi
-    have e := h.length_eq
-    simp only [getElem_zip, getElem_drop] at eq ⊢
-    have g : ∀ j (hj : j < L.length), Forall₂ (Forall₂ Pole.Near) (l[j]'(e ▸ hj)).net L[j] := fun j hj => h.get (e ▸ hj) hj
-    refine joins_spec (hl _ (getElem_mem _)) (hl _ (getElem_mem _)) (g _ (by omega)) (g _ (by omega)) eq (meet (l[i]'(by omega), l[1 + i]'(by omega)) ?_)
-    rw [mem_iff_getElem]
-    exact ⟨i, by simp only [length_zip, length_drop]; omega, by simp [Nat.add_comm]⟩
+/-- Pieces of a curve that do not turn back, but for those no wider than `m`: each other piece is `Steady`; where only such small pieces are
+between two others, the chords of these are less than 60° apart; the way from the start of such small pieces to the end of the next other
+one is within 29° of its chord; and small pieces that follow each other stay within `m` of the start of the first, along each axis. -/
+structure Ahead (m : ℚ) (l : List Patch) : Prop where
+  steady : ∀ p ∈ l, m < p.wide → ∀ N, Forall₂ (Forall₂ Pole.Near) p.net N → Steady fun t => spot N t 0
+  turn : ∀ u a small b v, l = u ++ a :: (small ++ b :: v) → m < a.wide → (∀ p ∈ small, p.wide ≤ m) → m < b.wide →
+    ∀ N M, Forall₂ (Forall₂ Pole.Near) a.net N → Forall₂ (Forall₂ Pole.Near) b.net M →
+      Leans (1 / 2) (spot N 1 0 - spot N 0 0) (spot M 1 0 - spot M 0 0)
+  on : ∀ u o small b v, l = u ++ o :: (small ++ b :: v) → (∀ a ∈ u.getLast?, m < a.wide) → (∀ p ∈ o :: small, p.wide ≤ m) → m < b.wide →
+    ∀ N M, Forall₂ (Forall₂ Pole.Near) o.net N → Forall₂ (Forall₂ Pole.Near) b.net M →
+      Leans (7 / 8) (spot M 1 0 - spot N 0 0) (spot M 1 0 - spot M 0 0)
+  near : ∀ u o small v, l = u ++ o :: (small ++ v) → (∀ a ∈ u.getLast?, m < a.wide) → (∀ p ∈ o :: small, p.wide ≤ m) →
+    ∀ p ∈ o :: small, ∀ q ∈ p.points, ∀ N, Forall₂ (Forall₂ Pole.Near) o.net N →
+      |q.x - (spot N 0 0).x| ≤ m ∧ |q.y - (spot N 0 0).y| ≤ m ∧ |q.z - (spot N 0 0).z| ≤ m
+
+section Strides
+variable {m : ℚ}
+
+private theorem strides_small {b : Patch} {v : List Patch} (hb : m < b.wide) : ∀ {small s : List Patch}, (∀ p ∈ small, p.wide ≤ m) →
+    strides m s (small ++ b :: v) = (s.reverse ++ small, b) :: strides m [] v
+  | [], s, _ => by rw [nil_append, strides, ite_eq_right (not_le.2 hb), append_nil]
+  | p :: small, s, h => by
+    rw [cons_append, strides, ite_eq_left (h p mem_cons_self), strides_small hb fun q hq => h q (mem_cons_of_mem _ hq), reverse_cons,
+      append_assoc, singleton_append]
+
+private theorem strides_long {a : Patch} {w : List Patch} (ha : m < a.wide) : ∀ {u s : List Patch},
+    ∃ X q, strides m s (u ++ a :: w) = X ++ (q, a) :: strides m [] w
+  | [], s => ⟨[], s.reverse, by rw [nil_append, strides, ite_eq_right (not_le.2 ha), nil_append]⟩
+  | p :: u, s => by
+    rw [cons_append, strides]
+    split_ifs
+    · exact strides_long ha
+    · obtain ⟨X, q, e⟩ := strides_long (w := w) ha (u := u) (s := [])
+      exact ⟨(s.reverse, p) :: X, q, by rw [e, cons_append]⟩
+
+/-- After a piece wider than `m`, the strides start anew. -/
+private theorem strides_after {u w : List Patch} (hu : ∀ a ∈ u.getLast?, m < a.wide) : ∃ X, strides m [] (u ++ w) = X ++ strides m [] w := by
+  rcases eq_nil_or_concat u with rfl | ⟨u, a, rfl⟩
+  · exact ⟨[], rfl⟩
+  · obtain ⟨X, q, e⟩ := strides_long (w := w) (hu a (by simp)) (u := u) (s := [])
+    exact ⟨X ++ [(q, a)], by rw [concat_eq_append, append_assoc, singleton_append, e, append_assoc, singleton_append]⟩
+
+private theorem gathered_long {a : Patch} {w : List Patch} (ha : m < a.wide) : ∀ {u : List Patch} {s : Option (V3 Iv)},
+    gathered m s (u ++ a :: w) = true → gathered m none w = true
+  | [], s, h => by rwa [nil_append, gathered, ite_eq_right (not_le.2 ha)] at h
+  | p :: u, s, h => by
+    rw [cons_append, gathered] at h
+    split_ifs at h
+    · exact gathered_long ha (Bool.and_eq_true _ _ ▸ h).2
+    · exact gathered_long ha h
+
+private theorem gathered_after {u w : List Patch} (hu : ∀ a ∈ u.getLast?, m < a.wide) (h : gathered m none (u ++ w) = true) :
+    gathered m none w = true := by
+  rcases eq_nil_or_concat u with rfl | ⟨u, a, rfl⟩
+  · exact h
+  · rw [concat_eq_append, append_assoc, singleton_append] at h
+    exact gathered_long (hu a (by simp)) h
+
+private theorem gathered_spec {o : V3 Iv} {O : V3 ℝ} (hO : o.Rel Iv.Holds O) {v : List Patch} : ∀ {small : List Patch},
+    (∀ p ∈ small, p.wide ≤ m) → (∀ p ∈ small, p.sound = true) → gathered m (some o) (small ++ v) = true →
+    ∀ p ∈ small, ∀ q ∈ p.points, |q.x - O.x| ≤ m ∧ |q.y - O.y| ≤ m ∧ |q.z - O.z| ≤ m
+  | [], _, _, _ => by simp
+  | p :: small, w, hs, h => by
+    rw [cons_append, gathered, ite_eq_left (w p mem_cons_self), Bool.and_eq_true] at h
+    refine forall_mem_cons.2 ⟨fun q hq => ?_, gathered_spec hO (fun p hp => w p (mem_cons_of_mem _ hp)) (fun p hp => hs p (mem_cons_of_mem _ hp)) h.2⟩
+    have D := holds_alike.sub3 (points_spec (hs p mem_cons_self) hq) hO
+    have k := h.1
+    simp only [Option.getD_some, all_cons, all_nil, Bool.and_true, Bool.and_eq_true, decide_eq_true_eq] at k
+    have one : ∀ {I : Iv} {x : ℝ}, I.Holds x → -m ≤ I.lo ∧ I.hi ≤ m → |x| ≤ m := fun {I x} hx c => by
+      have a : -(m : ℝ) ≤ I.lo := by exact_mod_cast c.1
+      have b : (I.hi : ℝ) ≤ m := by exact_mod_cast c.2
+      exact abs_le.2 ⟨a.trans hx.1, hx.2.trans b⟩
+    exact ⟨one D.1 k.1, one D.2.1 k.2.1, one D.2.2 k.2.2⟩
+
+private theorem pair_mem {α : Type} (x y : α) (Z : List α) : ∀ X : List α, (x, y) ∈ (X ++ x :: y :: Z).zip ((X ++ x :: y :: Z).drop 1)
+  | [] => by simp
+  | [a] => by simp
+  | a :: b :: X => by
+    have := pair_mem x y Z (b :: X)
+    simp only [cons_append, drop_one, tail_cons, zip_cons_cons] at this ⊢
+    exact mem_cons_of_mem _ this
+
+end Strides
+
+/-- Where `ahead` holds, the parts into which it cuts the pieces of a curve, as `Patch.parts_spec` tells, are `Ahead`. -/
+theorem ahead_spec {d : ℚ} {l : List Patch} (hl : ∀ p ∈ l.flatMap (parts (fine d) 8), p.IsCurve) (ok : ahead d l = true) :
+    Ahead (fine d) (l.flatMap (parts (fine d) 8)) := by
+  rw [ahead] at ok
+  dsimp only at ok
+  generalize l.flatMap (parts (fine d) 8) = l at hl ok
+  generalize fine d = m at ok ⊢
+  simp only [Bool.and_eq_true, all_eq_true] at ok
+  obtain ⟨⟨each, gather⟩, pairs⟩ := ok
+  refine ⟨fun p hp long N h => ?_, ?_, ?_, ?_⟩
+  · obtain ⟨u, v, rfl⟩ := append_of_mem hp
+    obtain ⟨X, q, e⟩ := strides_long (w := v) long (u := u) (s := [])
+    exact steady_spec (hl _ hp) h (each (q, p) (by rw [e]; simp)).1
+  · rintro u a small b v rfl ha hs hb N M hN hM
+    obtain ⟨X, q, e⟩ := strides_long (w := small ++ b :: v) ha (u := u) (s := [])
+    rw [strides_small hb hs] at e
+    have k := pairs ((q, a), (small, b)) (by rw [e]; exact pair_mem _ _ _ X)
+    dsimp only at k
+    have := slight_spec (chord_spec (hl a (by simp)) hN) (chord_spec (hl b (by simp)) hM) k
+    rwa [one_half] at this
+  · rintro u o small b v rfl hu hs hb N M hN hM
+    obtain ⟨X, e⟩ := strides_after (w := o :: small ++ b :: v) hu
+    rw [strides_small hb hs, reverse_nil, nil_append] at e
+    have k := (each (o :: small, b) (by rw [← cons_append, e]; simp)).2
+    simp only [stride, head?_cons, Option.getD_some] at k
+    have := slight_spec (holds_alike.sub3 (ends_spec (hl b (by simp)) hM).2 (ends_spec (hl o (by simp)) hN).1) (chord_spec (hl b (by simp)) hM) k
+    rwa [seven_eighths] at this
+  · rintro u o small v rfl hu hs p hp q hq N hN
+    have g := gathered_after hu gather
+    have O := (ends_spec (hl o (by simp)) hN).1
+    refine gathered_spec O (v := v) hs (fun p hp => (hl p (by simp only [mem_append, mem_cons] at hp ⊢; tauto)).sound) ?_ p hp q hq
+    rw [gathered, ite_eq_left (hs o mem_cons_self)] at g
+    rw [cons_append, gathered, ite_eq_left (hs o mem_cons_self)]
+    exact g
+
+end Extent
+
+namespace Patch
+open Bez Grid
+
+variable {p : Patch} {N : List (List RealPole)} {t : ℝ}
 
 /-! ### Coming near a point -/
 
@@ -585,7 +643,7 @@ theorem comes_spec {q : V3 Iv} {y : V3 ℝ} (hy : q.Rel Iv.Holds y) {d : ℚ} : 
         have hP : P ≠ [] := fun e => hQ (by rw [e] at near; cases near; rfl)
         have pos : ∀ q ∈ Q, 0 < q.w := fun q hq => S.pos _ (mem_map_of_mem hq) _ mem_cons_self
         have low : ∀ q ∈ P, 0 < q.w.lo := fun q hq => low _ (by rw [eP]; exact mem_map_of_mem hq) _ mem_cons_self
-        obtain ⟨a, b⟩ := spot_ends hQ pos
+        obtain ⟨a, b⟩ := spot_ends hQ
         have hf : p.first = P.head hP := by
           rw [first, eP]; cases P with | nil => exact absurd rfl hP | cons x l => rfl
         have hz : p.last = P.getLast hP := by
@@ -622,21 +680,36 @@ def _root_.LeanKernel.Surf.Strand (s t : Surf) (b : V3 Iv) : Prop := ∃ e : V3 
   s.poly q = 0 → t.poly q = 0 → s.poly r = 0 → t.poly r = 0 → e.dot q = e.dot r → q = r
 
 /-- Where `crosses` holds, each point of the pieces is in a box in which the surfaces meet along one strand at most. -/
-theorem crosses_spec {s t : Surf} (hs : s.Fit) (ht : t.Fit) : ∀ {n : ℕ} {l : List Patch}, (∀ p ∈ l, p.sound = true) →
-    crosses s t n l = true → ∀ p ∈ l, ∀ q ∈ p.points, ∃ b : V3 Iv, b.Rel Iv.Holds q ∧ s.Strand t b := by
+theorem crosses_spec {s t : Surf} (hs : s.Fit) (ht : t.Fit) {m : ℚ} : ∀ {n : ℕ} {way : Option Bool} {l : List Patch}, (∀ p ∈ l, p.sound = true) →
+    crosses s t m way n l = true → ∀ p ∈ l, ∀ q ∈ p.points, ∃ b : V3 Iv, b.Rel Iv.Holds q ∧ s.Strand t b := by
   intro n
   induction n with
-  | zero => intro l _ h; cases l <;> simp_all [crosses]
+  | zero => intro way l _ h; cases l <;> simp_all [crosses]
   | succ n ih =>
-    intro l hl h
+    intro way l hl h
     cases l with
     | nil => simp
     | cons p l =>
       obtain ⟨hp, hl⟩ := forall_mem_cons.1 hl
       unfold crosses at h
       dsimp only at h
-      split_ifs at h with c
-      · refine forall_mem_cons.2 ⟨fun q hq => ⟨p.box, points_spec hp hq, ?_⟩, ih hl h⟩
+      have halved : ∀ {way}, crosses s t m way n (p.halves.1 :: p.halves.2 :: l) = true →
+          ∀ r ∈ p :: l, ∀ q ∈ r.points, ∃ b : V3 Iv, b.Rel Iv.Holds q ∧ s.Strand t b := fun h => by
+        obtain ⟨a, b⟩ := halves_sound hp
+        have j := ih (forall_mem_cons.2 ⟨a, forall_mem_cons.2 ⟨b, hl⟩⟩) h
+        rw [forall_mem_cons, forall_mem_cons] at j
+        exact forall_mem_cons.2 ⟨fun q hq => (halves_spec hp hq).elim (j.1 q) (j.2.1 q), j.2.2⟩
+      by_cases c : 0 < (((s.gradOver p.box).cross (t.gradOver p.box)).dot
+          ((V3.iv (s.gradOver p.box).mid).cross (V3.iv (t.gradOver p.box).mid))).lo
+      · rw [ite_eq_left c] at h
+        suffices S : s.Strand t p.box by
+          have done : ∀ {way}, crosses s t m way n l = true → ∀ r ∈ p :: l, ∀ q ∈ r.points, ∃ b : V3 Iv, b.Rel Iv.Holds q ∧ s.Strand t b :=
+            fun h => forall_mem_cons.2 ⟨fun q hq => ⟨p.box, points_spec hp hq, S⟩, ih hl h⟩
+          split_ifs at h
+          · exact done h
+          · exact done (Bool.and_eq_true _ _ ▸ h).2
+          · exact halved h
+        clear h halved
         generalize (s.gradOver p.box).mid = g at c
         generalize (t.gradOver p.box).mid = k at c
         let G : V3 ℝ := ⟨g.x, g.y, g.z⟩
@@ -670,10 +743,8 @@ theorem crosses_spec {s t : Surf} (hs : s.Fit) (ht : t.Fit) : ∀ {n : ℕ} {l :
         cases a; cases b
         simp only [V3.mk.injEq]
         exact ⟨(sub_eq_zero.1 x).symm, (sub_eq_zero.1 y).symm, (sub_eq_zero.1 z).symm⟩
-      · obtain ⟨a, b⟩ := halves_sound hp
-        have j := ih (forall_mem_cons.2 ⟨a, forall_mem_cons.2 ⟨b, hl⟩⟩) h
-        rw [forall_mem_cons, forall_mem_cons] at j
-        exact forall_mem_cons.2 ⟨fun q hq => (halves_spec hp hq).elim (j.1 q) (j.2.1 q), j.2.2⟩
+      · rw [ite_eq_right c] at h
+        exact halved h
 
 end Patch
 end LeanKernel

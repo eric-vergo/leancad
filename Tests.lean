@@ -4467,6 +4467,18 @@ def shortChanges : List (String × Res Solid × (String → String)) :=
         t.replace l s!"{(l.splitOn "=").headD ""}=B_SPLINE_CURVE_WITH_KNOTS('',{degree},({",".intercalate all}),.UNSPECIFIED.,.F.,.F.,({",".intercalate times}),({",".intercalate knots}),.UNSPECIFIED.);"
       | _ => t)]
 
+/-- A quarter of the accuracy that `courseFaults` asks for. -/
+def hair : Rat := mkRat 1 (4 * 10 ^ 7)
+
+/-- From the point `p`, `n` times: a piece just wider than what `Extent.fine` takes for small, two small ones that lead back by as much as may be,
+and the same with the axes exchanged. The whole leads back, 15 quarters of the accuracy each time. -/
+def sawtooth : Nat → Rat × Rat → List (List (Rat × Rat))
+  | 0, _ => []
+  | n + 1, p =>
+    let step := fun ((x, y) : Rat × Rat) (a b : Rat) => (x + a * hair, y + b * hair)
+    let q := [(25, 8), (-12, -12), (-12, -12), (8, 25), (-12, -12), (-12, -12)].foldl (fun l (a, b) => step (l.headD p) a b :: l) [p] |>.reverse
+    (q.zip (q.drop 1)).map (fun (a, b) => [a, b]) ++ sawtooth n (q.getLastD p)
+
 /-- Curves in a plane by the control points of their pieces, and whether they run once between their ends, as an edge does. The last
 closes on itself and goes round twice, by its start in the middle. -/
 def courses : List (String × List (List (Rat × Rat)) × Bool) := [
@@ -4478,6 +4490,18 @@ def courses : List (String × List (List (Rat × Rat)) × Bool) := [
   ("twice round a square, and to its end ever more slowly", [[(0, 0), (1, 0)], [(1, 0), (1, 1)], [(1, 1), (0, 1)], [(0, 1), (0, 0)],
     [(0, 0), (1, 0)], [(1, 0), (1, 1)], [(1, 1), (0, 1)], [(0, 1), (0, 0), (0, 0)]], false),
   ("on, back a little and on again in one piece", [[(0, 0), (1 / 2, 0), (-1 / 2, 0), (1, 0)]], false),
+  ("on, back and on again, turning in hairpins of a quarter of the accuracy", [[(0, 0), (7, 0)], [(7, 0), (8, 0), (8, hair), (7, hair)],
+    [(7, hair), (3, hair)], [(3, hair), (2, hair), (2, 2 * hair), (3, 2 * hair)], [(3, 2 * hair), (10, 0)]], false),
+  ("the same with shorter turns", [[(0, 0), (8, 0)], [(8, 0), (8 + hair, 0), (8 + hair, hair), (8, hair)], [(8, hair), (2, hair)],
+    [(2, hair), (2 - hair, hair), (2 - hair, 2 * hair), (2, 2 * hair)], [(2, 2 * hair), (10, 0)]], false),
+  ("on, back and on again, while it drifts to the side", [[(0, 0), (8, hair)], [(8, hair), (2, 2 * hair)], [(2, 2 * hair), (10, 3 * hair)]], false),
+  ("the same with turns in two pieces", [[(0, 0), (7, 0)], [(7, 0), (8, hair / 2)], [(8, hair / 2), (7, hair)], [(7, hair), (3, hair)],
+    [(3, hair), (2, hair / 2)], [(2, hair / 2), (3, 0)], [(3, 0), (10, 0)]], false),
+  ("on, back in 700 pieces shorter than the accuracy, and on again", [[(0, 0), (1, 0)]] ++
+    ((List.range 700).map fun (i : Nat) => [(1 - 2 * hair * i, 0), (1 - 2 * hair * (i + 1 : Nat), 0)]) ++ [[(1 - 1400 * hair, 0), (10, 0)]], false),
+  ("on and back in pieces some accuracies long, with turns as wide as two curves can be apart", [[(0, 0), (1, 0)], [(1, 0), (1 + 14 * hair, 14 * hair)],
+    [(1 + 14 * hair, 14 * hair), (1, 14 * hair)], [(1, 14 * hair), (1 / 2, 14 * hair)]], false),
+  ("on in long steps and further back in short ones", [[(0, 0), (1, 1)]] ++ sawtooth 40 (1, 1), false),
   ("once round in one piece", [[(0, 0), (3, 0), (0, 3), (0, 0)]], true),
   ("twice round in one piece", [[(45, 0), (-75, 180), (-387, -432), (765, 0), (-387, 432), (-75, -180), (45, 0)]], false)]
 

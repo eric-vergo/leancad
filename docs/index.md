@@ -1021,11 +1021,15 @@ The kernel refuses:
   pieces, the surface of the solid is within the accuracy of each of their points, also near an axis where the surface
   comes to a point (`Patch.lies_on`); for rounded plates, ellipses' rounds and offset ellipsoids this is proved of a
   zero of the surface's polynomial, and not of the sheet that it is on (`Patch.lies_spec`). Where `Extent.ahead`
-  accepts an edge, no piece of it turns back by more than the accuracy, nor does the edge where one piece follows
-  another (`Extent.ahead_spec`). Whether a curve comes near a point (`Patch.comes_spec`, `Patch.comes_not`), and whether
-  two surfaces meet along one strand near a curve (`Patch.crosses_spec`), is proved too. The rest is tested, not
-  proved: the reading of the text, the ends of the edges, that an edge runs once (`Extent.once`), the extent of the
-  surfaces, and what belongs to one face or body.
+  accepts an edge, its curve is cut into pieces, and each wider than six times the accuracy is at most 8/7 times as
+  long as its chord and does not turn back (`Patch.steady_spec`, `Steady.length_le`). The chords of two such pieces,
+  one after the other, are less than 60° apart, smaller pieces between them stay together, and the way over these and
+  the next larger one leads along that one's chord (`Extent.ahead_spec`). That such a curve, within the accuracy of two
+  surfaces, does not lead back along the edge in which they meet is argued in the comments and not proved. Whether a
+  curve comes near a point (`Patch.comes_spec`, `Patch.comes_not`), and whether two surfaces meet along one strand near
+  a curve (`Patch.crosses_spec`), is proved too. The rest is tested, not proved: the reading of the text, the ends of
+  the edges, that an edge runs once (`Extent.once`), that its pieces lead one way where surfaces meet at a slight angle
+  (`Extent.oneWay`), the extent of the surfaces, and what belongs to one face or body.
 * No bounds on the volume (`volumeBetween`) of a recipe with a part that is refused, or whose surface is not proper or
   has a number that is not well formed (`Solid.no`), and no picture (`picture`) of it, with the same reason; and no
   picture of a recipe without end.
