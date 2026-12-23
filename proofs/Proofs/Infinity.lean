@@ -803,6 +803,7 @@ theorem Ways.of_horn {c u w m : P3} (hf : (Surf.horn c u w m).Fit) (hp : (Surf.h
     rw [sum n, dot_comm n (-m).real, real_neg_dot, dot_comm m.real n]
     ring
 
+open scoped LeanKernel.Quick in
 theorem Ways.of_saddle {c u v w : P3} {flip : Bool} (hf : (Surf.saddle c u v w).Fit) (hp : (Surf.saddle c u v w).Proper) {r : V3 ℝ}
     (h : Limit (kept (.saddle c u v w) flip) r) : ∃ l ∈ Ways.of (.saddle c u v w, flip), l.Holds r := by
   obtain ⟨-, hu, hv, hw⟩ := hf
@@ -937,6 +938,8 @@ theorem Ways.of_torus {c a : P3} {R t : Surd} (hf : (Surf.torus c a R t).Fit) (h
     calc y * y = |y| ^ 2 := by rw [sq_abs]; ring
       _ ≤ _ := pow_le_pow_left₀ (abs_nonneg _) this 2
   exact add_le_add (add_le_add (sq a1 b1) (sq a2 b2)) (sq a3 b3)
+
+open scoped LeanKernel.Quick
 
 /-- A limit of the directions of points that a side of a proper surface keeps is in one of the lists for that side. -/
 theorem Ways.of_spec {s : Surf} {flip : Bool} (hf : s.Fit) (hp : s.Proper) {r : V3 ℝ} (r0 : r.dot r ≠ 0) (h : Limit (kept s flip) r) :

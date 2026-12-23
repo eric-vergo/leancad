@@ -32,6 +32,8 @@ bounded, Fourier–Motzkin elimination, half-space, polyhedron
 
 open Set
 
+open scoped LeanKernel.Quick
+
 namespace LeanKernel
 
 /-- Where the kernel gives a report for a recipe, the recipe passes its test of an end. -/
