@@ -41,6 +41,10 @@ abbrev W := StateT State Res
 /-- The number of the first entity after the header's own entities. -/
 def first : Nat := 10
 
+/-- The entities written so far. -/
+private def State.text (s : State) : String :=
+  String.join (s.lines.toList.zipIdx.map fun (l, i) => s!"#{first + i}={l};\n")
+
 def put (text : String) : W Nat := fun s =>
   -- We destructure the state so that the line is added to it in place, not to a copy.
   match s with
@@ -1420,6 +1424,11 @@ private def Made.reach (m : Made) : Option Box := do
     return b.grow (max (b.hi.1 - b.lo.1) (max (b.hi.2.1 - b.lo.2.1) (b.hi.2.2 - b.lo.2.2)))
   | _ => none
 
+/-- A box that the face `m` is not within a part of: it is about points of its edges, or about the whole face if that has none. -/
+private def Made.held (m : Made) : Option Box :=
+  if m.source.loops.isEmpty then m.box
+  else boxOf (m.source.loops.flatten.flatMap fun e => .point e.edge.mark :: (e.ends.elim [] fun (p, q) => [.point p, .point q]))
+
 /-- A point of a shell, including a shell with no edge. The centre of a
 cavity could lie on an island of material, so use its boundary. -/
 private def shellPoint (f : Face) : Option P3 := do
@@ -1643,17 +1652,20 @@ def body (b : Brep) : W (List Nat) := do
     let own := made.filter fun m => g.contains m.entity
     let n ← put ("CLOSED_SHELL(''," ++ refs g ++ ")")
     let shell : Shell := ⟨n, (own.mapM fun (m : Made) => m.volume).map Val.sum, own.map (·.source)⟩
-    return (shell, boxOf (own.filterMap (·.box)), (own.mapM Made.reach).bind boxOf)
+    return (shell, boxOf (own.filterMap Made.held), (own.mapM Made.reach).bind boxOf)
   let mayHold := fun (a b : Option Box) => match a, b with
     | some a, some b => a.lo.1 ≤ b.lo.1 && a.lo.2.1 ≤ b.lo.2.1 && a.lo.2.2 ≤ b.lo.2.2 &&
         b.hi.1 ≤ a.hi.1 && b.hi.2.1 ≤ a.hi.2.1 && b.hi.2.2 ≤ a.hi.2.2
     | _, _ => true
-  -- A shell faces inward if its volume is negative. If the volume is unknown, the shell must be
-  -- simple, which means alone or not contained in any box that another shell is certainly within.
-  let signed ← found.mapM fun (shell, box, _) => do
+  -- A shell faces inward if its volume is negative. If the volume is unknown, it does if it has points outside of each box that
+  -- another shell is certainly within, and otherwise the lines through the shell tell.
+  let signed ← (groups.zip found).mapM fun (own, shell, box, _) => do
     if let some v := shell.volume then return (shell, decide ((← signOf "which way a shell faces" v) > 0))
     if found.any fun (other, _, b) => other.entity ≠ shell.entity && mayHold b box then
-      refuse .unsupported "a shell within another, of no known volume"
+      let s ← get
+      let some out := Reread.outward first s.text (s.book.faces.filter fun (n, _) => own.contains n)
+        | refuse .unsupported "a shell that may be within another, of no known volume"
+      return (shell, out)
     return (shell, true)
   let (outer, hollow) := signed.partition (·.2)
   let outer := outer.map (·.1)
@@ -1697,7 +1709,7 @@ def entities (name : String) (body : W (List Nat)) : Res (String × Reread.Ledge
     let shape ← put ("PRODUCT_DEFINITION_SHAPE('',''," ++ ref defined ++ ")")
     let _ ← put ("SHAPE_DEFINITION_REPRESENTATION(" ++ ref shape ++ "," ++ ref rep ++ ")")
   let (_, s) ← all.run {}
-  return (String.join (s.lines.toList.zipIdx.map fun (l, i) => ref (first + i) ++ "=" ++ l ++ ";\n"), s.book)
+  return (s.text, s.book)
 
 /-- `checked name body` is what `body` writes, as a complete STEP file, and what its check against the solids gave
 (`Reread.check`). The text is read back for it, and refused if it is not one of these solids. What the check does not show is
