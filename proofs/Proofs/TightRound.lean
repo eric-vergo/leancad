@@ -13,7 +13,7 @@ This file proves that the polynomials of a surface of revolution over the plane 
 ## Main statements
 
 * `LeanKernel.Tight.round_same`: a surface of revolution has the same values at points as far from its axis and as far along it.
-* `LeanKernel.Tight.Axle.sheet_at`: the polynomials over the plane tell the side.
+* `LeanKernel.Tight.Axle.sheet_shows`: the polynomials over the plane have the signs of a surface's values.
 * `LeanKernel.Tight.axleOf_spec`: what `axleOf` gives is an axis of all the surfaces.
 * `LeanKernel.Tight.round_body`: the volume is a multiple of that of the region over the plane.
 
@@ -231,11 +231,11 @@ theorem Axle.Fit.values {x : Axle} (hx : x.Fit) {t : V3 ℝ} {l h : ℝ} (hl : C
 theorem rooted_kind (L : Cube Iv) (s : Surf) (p : V3 Rooted) (q : V3 ℝ) : (@Surf.parts _ (rooted L) s p).1 = (Surf.parts s q).1 := by
   cases s <;> rfl
 
-/-- The polynomials of a surface of revolution over the plane tell its side. -/
-theorem Axle.sheet_at {x : Axle} (hx : x.Fit) {t : V3 ℝ} (ht : Linear.Within t) {l h : ℝ} (hl : Cube.Holds t (across x.room).x l)
+/-- The polynomials of a surface of revolution over the plane have the signs of its values. -/
+theorem Axle.sheet_shows {x : Axle} (hx : x.Fit) {t : V3 ℝ} (ht : Linear.Within t) {l h : ℝ} (hl : Cube.Holds t (across x.room).x l)
     (hh : Cube.Holds t (across x.room).y h) (l0 : 0 ≤ l) {s : Surf} (hs : s.Fit) (z : s.about x.c x.a = true) :
-    (x.sheet s).At t (s.sideAt (x.spot √l h) ≤ 0) := by
-  have := Held.sheet_of (P := id) ht (fun {p r} h => ⟨1, zero_lt_one, by simpa using h⟩) hs (List.forall₂_map_left_iff.2 (hx.values hl hh l0 hs z))
+    (x.sheet s).Shows t (values s (x.spot √l h)) := by
+  have := Held.sheet_shows (P := id) ht (fun {p r} h => ⟨1, zero_lt_one, by simpa using h⟩) (List.forall₂_map_left_iff.2 (hx.values hl hh l0 hs z))
   rw [List.map_map, ← rooted_kind (across x.room).x s x.point] at this
   exact this
 

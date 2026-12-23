@@ -796,7 +796,8 @@ recipe gives no box, or one that this is not shown for, as for a ball given a bo
 (`Tight.Seek`) and shows it for that one. So bounds never rest on a box given by hand. Where no such box is found there are no
 bounds, and none for a recipe with a part that is not a solid (`Solid.no`). A recipe is taken as it stands,
 also where an operation was approximate. Where all surfaces are of revolution about one line, plane regions are measured in place of
-parts of space (`Tight.Axle`), so the bounds for a ring or a turned part come close after a few cells.
+parts of space (`Tight.Axle`), so the bounds for a ring or a turned part come close after a few cells. The side of a surface such as the rim of an
+elliptic hole follows from the signs of several polynomials, and it is written as a recipe over these (`Tight.opened`).
 
 That the solid lies in the box made larger where `heldBy` says so is proved (`heldBy_spec`). That the volume lies between the two
 numbers is proved as well, without a condition on the recipe or the box (`volumeWithin_spec`), and also for a search that is
@@ -1247,6 +1248,7 @@ The kernel refuses:
   has a number that is not well formed (`Solid.no`), and no picture (`picture`) of it, with the same reason; and no
   picture of a recipe without end.
 * No tight bounds on the volume (`volumeWithin`) of a solid for which no box is found that it is shown to lie in, as `undecided`:
-  one without an end, and some offsets of ellipses and outlines of splines. Where surfaces of chamfers
-  and fillets along an ellipse, a saddle, or two tori about different lines are in the recipe, the bounds stay wide, up to the whole volume apart.
+  one without an end, and some offsets of ellipses and outlines of splines. Where a fillet
+  along an ellipse, or two tori about different lines, are in the recipe, the bounds come together slowly: at the usual number of
+  cells they can still be a tenth of the volume apart, or more.
 
