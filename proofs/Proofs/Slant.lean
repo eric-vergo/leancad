@@ -235,7 +235,6 @@ theorem acosh_eq {x : Surd} {v : ℝ} (a : x.Eq v) (v1 : 1 ≤ v) : (Val.acosh x
     · rw [ite_eq_right (lt_irrefl _), arccos_one, ← arcosh_zero] at this; exact this
 
 theorem acos_eq {x : Surd} {v : ℝ} (a : x.Eq v) (lo : -1 ≤ v) (hi : v ≤ 1) : (Val.acos x).Eq (arccos v) := by
-  have z : ∀ s : SignType, (s : ℤ) < 0 ↔ s = -1 := by decide
   -- We first treat a nonnegative number.
   have up : ∀ {y : Surd} {w : ℝ}, y.Eq w → 0 ≤ w → w ≤ 1 →
       Val.Eq (if y.isZero then Val.ofSurd (Surd.ofRat (1 / 2)) * Val.pi else if y = 1 then 0
@@ -265,17 +264,15 @@ theorem acos_eq {x : Surd} {v : ℝ} (a : x.Eq v) (lo : -1 ≤ v) (hi : v ≤ 1)
     · have := one_arc b w0
       rwa [ite_eq_right (not_lt.2 w1)] at this
   by_cases n : v < 0
-  · have s : Surd.sign x < 0 := by rw [Surd.sign_spec a.1, z, sign_eq_neg_one_iff, a.2]; exact n
+  · have s : Surd.sign x < 0 := by rwa [Surd.sign_neg_iff a.1, a.2]
     have := Val.Eq.sub Val.pi_spec (up a.neg (by linarith) (by linarith))
     rw [arccos_neg, sub_sub_cancel] at this
     simpa only [Val.acos, s, decide_true, ite_true] using this
-  · have s : ¬ Surd.sign x < 0 := by rw [Surd.sign_spec a.1, z, sign_eq_neg_one_iff, a.2]; exact n
+  · have s : ¬ Surd.sign x < 0 := by rwa [Surd.sign_neg_iff a.1, a.2]
     simpa only [Val.acos, s, decide_false, Bool.false_eq_true, ite_false] using up a (not_lt.1 n) hi
 
 theorem Surd.Eq.isZero {x : Surd} {v : ℝ} (a : x.Eq v) : x.isZero = true ↔ v = 0 := by rw [Surd.isZero_spec a.1, a.2]
-theorem Surd.Eq.pos_iff {x : Surd} {v : ℝ} (a : x.Eq v) : x.sign > 0 ↔ 0 < v := by
-  have z : ∀ s : SignType, (s : ℤ) > 0 ↔ s = 1 := by decide
-  rw [Surd.sign_spec a.1, z, sign_eq_one_iff, a.2]
+theorem Surd.Eq.pos_iff {x : Surd} {v : ℝ} (a : x.Eq v) : x.sign > 0 ↔ 0 < v := a.2 ▸ Surd.sign_pos_iff a.1
 
 theorem root_run {what : String} {x : Surd} {v : ℝ} {α : Type} {f : Surd → Res α} {y : α} (a : x.Eq v)
     (h : (rootOf what x >>= f) = .ok y) : ∃ r : Surd, r.Eq √v ∧ f r = .ok y := by

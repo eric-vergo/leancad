@@ -1,6 +1,7 @@
 import LeanKernel.Measure
 import LeanKernel.Extent
 import LeanKernel.Upon
+import LeanKernel.LoftUpon
 
 /-!
 # Checking a STEP file against its solid
@@ -34,6 +35,7 @@ What contradicts this for certain is refused, as a file of another solid. What i
 * `Reread.Ledger`: what each edge and face of a file stands for.
 * `Reread.check`: the check of a file's entities.
 * `Reread.fits`: the check that a file fits together, for a body whose surfaces have no equations.
+* `Reread.lofted`: the check that a file is that of a loft.
 * `Reread.wrapped`: the check of the lines before and after them.
 
 ## Tags
@@ -413,7 +415,7 @@ def Text.skin (t : Text) (n : Nat) : Option Skin := do
   | [("CONICAL_SURFACE", [.text _, .ref f, .real r, .real a])] => do
     let (o, x, _, z) ← t.frame f
     let (c, s) ← turned a
-    guard (r > 0 && c.lo > 0 && s.lo > 0)
+    guard (r ≥ 0 && c.lo > 0 && s.lo > 0)
     -- A line from its apex on.
     let k := s.mul (Iv.over c) Fine.bits
     return .turned (.line (o + scale x r) (z + x.smul k) (some (-(r / k.mid)))) o z
@@ -462,6 +464,8 @@ structure Ledger where
   solids : List (List Nat) := []
   /-- What they stand for in a body whose surfaces have no equations. -/
   sewn : Option Sewn := none
+  /-- The loft that they stand for, where the body is one. -/
+  loft : Option Loft := none
 
 /-- What a check that contradicts nothing leaves: the accuracy it was made to, as the power of ten that it is the reciprocal of, and
 what it did not show. -/
@@ -648,25 +652,32 @@ def accuracy (size : Rat) : Int := places (size * mkRat 1 (10 ^ 9))
 
 private def bool : Arg → Option Bool | .word "T" => some true | .word "F" => some false | _ => none
 
-/-- A face as it is written: its surface's entity, whether its surface faces out, and its loops. -/
+/-- A face as it is written: its surface's entity, whether its surface faces out, its loops, and the points that are loops. Each of these is an
+empty one of the loops, too. -/
 private structure Read where
   number : Nat
   skin : Nat
   sense : Bool
   loops : List (List (Nat × Bool))
+  points : List (V3 Rat)
 
 private def face (t : Text) (n : Nat) : Option Read := do
   let [.list bounds, .ref s, sense] ← t.of "ADVANCED_FACE" n | none
-  let loops ← (← refsOf bounds).mapM fun b => do
+  let bound := fun (b : Nat) => (do
     let [.ref l, .word "T"] ← (t.of "FACE_OUTER_BOUND" b).or (t.of "FACE_BOUND" b) | none
-    if let some [.ref v] := t.of "VERTEX_LOOP" l then
-      let [.ref _] ← t.of "VERTEX_POINT" v | none
-      return []
+    return l : Option Nat)
+  let all ← (← refsOf bounds).mapM bound
+  let loops ← all.mapM fun l => do
+    if (t.of "VERTEX_LOOP" l).isSome then return []
     let [.list l] ← t.of "EDGE_LOOP" l | none
     (← refsOf l).mapM fun e => do
       let [.derived, .derived, .ref e, fwd] ← t.of "ORIENTED_EDGE" e | none
       return (e, ← bool fwd)
-  return ⟨n, s, ← bool sense, loops⟩
+  let points ← (all.filterMap (t.of "VERTEX_LOOP")).mapM fun l => do
+    let [.ref v] := l | none
+    let [.ref p] ← t.of "VERTEX_POINT" v | none
+    t.point p
+  return ⟨n, s, ← bool sense, loops, points⟩
 
 /-- The ends of an edge, as vertices, and its curve. -/
 private def edge (t : Text) (n : Nat) : Option (Nat × Nat × Nat) := do
@@ -726,7 +737,7 @@ private def onePiece (l : List Read) : Bool :=
   (go l.length [0] (({} : Std.HashSet Nat).insert 0)).size = l.length
 
 /-- The bodies of a file, each as its shells, the outer one first, where their faces are as those of the solids, and together
-closed. A face may have a point for a loop, as one that is a surface all round has, where `whole` says so. -/
+closed. A face may have a point for a loop, as one that is a surface all round or comes to a point on its axis has, where `whole` says so. -/
 private def shape (t : Text) (book : Ledger) (whole : Bool := false) : C (List (List (List Read))) := do
   let some solids := (t.named "ADVANCED_BREP_SHAPE_REPRESENTATION").head?.bind t.get | differs "it has no solids"
   let [("ADVANCED_BREP_SHAPE_REPRESENTATION", [.text _, .list (_ :: solids), .ref _])] := solids | differs "it has no solids"
@@ -949,6 +960,16 @@ private def reaches (l : List Patch) (p q : V3 Rat) (d : Rat) : C Unit :=
 private def beside (faces : List Read) : Std.HashMap Nat (List (Nat × Bool)) :=
   faces.foldl (init := {}) fun m f => f.loops.flatten.foldl (fun m (e, fwd) => m.insert e ((f.number, fwd) :: m.getD e [])) m
 
+/-- Nothing may be left over in a file that was not looked at. -/
+private def looked (t : Text) : C Unit := do
+  let known := ["CARTESIAN_POINT", "DIRECTION", "VECTOR", "AXIS1_PLACEMENT", "AXIS2_PLACEMENT_3D", "VERTEX_POINT", "EDGE_CURVE", "ORIENTED_EDGE",
+    "EDGE_LOOP", "VERTEX_LOOP", "FACE_BOUND", "FACE_OUTER_BOUND", "ADVANCED_FACE", "CLOSED_SHELL", "ORIENTED_CLOSED_SHELL", "MANIFOLD_SOLID_BREP", "BREP_WITH_VOIDS",
+    "LINE", "CIRCLE", "ELLIPSE", "PARABOLA", "HYPERBOLA", "TRIMMED_CURVE", "B_SPLINE_CURVE_WITH_KNOTS", "BOUNDED_CURVE", "PLANE", "SPHERICAL_SURFACE",
+    "CYLINDRICAL_SURFACE", "CONICAL_SURFACE", "TOROIDAL_SURFACE", "DEGENERATE_TOROIDAL_SURFACE", "SURFACE_OF_REVOLUTION",
+    "SURFACE_OF_LINEAR_EXTRUSION", "B_SPLINE_SURFACE_WITH_KNOTS", "BOUNDED_SURFACE"] ++ frameNames
+  for e in t.all do
+    unless (e.head?.map fun x => known.contains x.1).getD false do leave "an entity that is not known"
+
 /-- `check first text book` compares the entities `text`, the first of which has the number `first`, with the solid that `book` says
 they stand for. -/
 def check (first : Nat) (text : String) (book : Ledger) : Res Verdict := do
@@ -1014,14 +1035,7 @@ def check (first : Nat) (text : String) (book : Ledger) : Res Verdict := do
       let seams := (f.loops.flatten.map (·.1)).eraseDups.filter fun e => (solidEdges[e]?).isNone
       unless seams.isEmpty || l.any (seamsFit t f g s out seams path · d far) do leave s!"whether {named s} has its seams where it is cut"
     nested book surfs drawn loops bodies
-    -- Nothing may be left over that was not looked at.
-    let looked := ["CARTESIAN_POINT", "DIRECTION", "VECTOR", "AXIS1_PLACEMENT", "AXIS2_PLACEMENT_3D", "VERTEX_POINT", "EDGE_CURVE", "ORIENTED_EDGE",
-      "EDGE_LOOP", "FACE_BOUND", "FACE_OUTER_BOUND", "ADVANCED_FACE", "CLOSED_SHELL", "ORIENTED_CLOSED_SHELL", "MANIFOLD_SOLID_BREP", "BREP_WITH_VOIDS",
-      "LINE", "CIRCLE", "ELLIPSE", "PARABOLA", "HYPERBOLA", "TRIMMED_CURVE", "B_SPLINE_CURVE_WITH_KNOTS", "BOUNDED_CURVE", "PLANE", "SPHERICAL_SURFACE",
-      "CYLINDRICAL_SURFACE", "CONICAL_SURFACE", "TOROIDAL_SURFACE", "DEGENERATE_TOROIDAL_SURFACE", "SURFACE_OF_REVOLUTION",
-      "SURFACE_OF_LINEAR_EXTRUSION", "B_SPLINE_SURFACE_WITH_KNOTS", "BOUNDED_SURFACE"] ++ frameNames
-    for e in t.all do
-      unless (e.head?.map fun x => looked.contains x.1).getD false do leave "an entity that is not known"
+    looked t
     return digits
   -- A surface that is not measured is left open whatever the rest comes to, so that a quarter of the work must do for that.
   let sure := book.faces.all fun (_, s) => s.any fun (s, _) => Patch.measured s
@@ -1099,5 +1113,228 @@ def fits (first : Nat) (text : String) (sewn : Sewn) : Res Verdict := do
     return digits
   let (places, s) ← run.run { work := patient }
   return { places, left := s.left ++ ["surfaces fitted by splines"], fitted := s.left.isEmpty, work := patient - s.work }
+
+/-! ### Against a loft -/
+
+open scoped FloatConst
+
+/-- Whether pieces have weights that are one. -/
+private def plain (l : List Patch) : Bool := let one := Fine.ofRat 1; l.all fun p => p.net.all fun r => r.all fun q => q.w.lo = one.lo && q.w.hi = one.hi
+
+/-- The pieces of a curve that goes up or down at an even pace, each with the heights at its ends. -/
+private def climbing (f : Loft.Sought) (l : List Patch) : Option (List ((Rat × Rat) × Patch)) := do
+  let height := fun (p : Pole) => let p := p.place.mid; f.height ⟨Rat.float p.x, Rat.float p.y, Rat.float p.z⟩
+  let l := l.map fun p => ((height p.first, height p.last), p)
+  guard (l.all (fun ((a, b), _) => a < b) || l.all fun ((a, b), _) => b < a)
+  return l
+
+/-- The surface `g` as one that a loft's skin is compared with between the heights `z`, where it is a plane, or swept out along a horizontal
+direction or about a vertical axis, which may be off by no more than `d` as far as `far`. An axis is taken through the point of the
+loft that it passes that near. -/
+private def Skin.ground (g : Skin) (f : Loft.Sought) (z : Rat × Rat) (d far : Rat) : Option Loft.Ground := do
+  let upright := fun (v : V3 Iv) => (Iv.size v.x).2 * far ≤ d * v.long.lo && (Iv.size v.y).2 * far ≤ d * v.long.lo
+  let curve := fun (g : Track) => match g with
+    | .line p v _ => do
+      guard ((Iv.size v.z).1 > 0)
+      let at_ := fun (z : Rat) => p + v.smul ((Iv.ofRat z - p.z).mul (Iv.ofRat 1 * (if v.z.lo > 0 then Iv.over v.z else -Iv.over (-v.z))) Fine.bits)
+      return [(z, plainPiece [at_ z.1, at_ z.2])]
+    | .pieces l => do guard (plain l); climbing f l
+    | _ => none
+  match g with
+  | .drawn (.line o x _) y => return .plane o (x.cross y)
+  | .drawn (.round o a b none) v =>
+    -- The vectors across `v` whose products with `a` and `b` are one and zero.
+    let (p, q) := (b.cross v, v.cross a)
+    let k := a.dot p
+    let k ← if k.lo > 0 then some (Iv.over k) else if k.hi < 0 then some (-Iv.over (-k)) else none
+    return .oval o (p.smul k) (q.smul k) (max a.long.hi b.long.hi)
+  | .drawn g v => guard ((Iv.size v.z).2 * far ≤ d * v.long.lo); return .drawn ⟨v.x, v.y, .ofRat 0⟩ (← curve g)
+  | .turned g o v =>
+    guard (upright v)
+    let l ← curve g
+    let near := fun (p : V3 Iv) => (Iv.size (p.x - o.x)).2 ≤ d && (Iv.size (p.y - o.y)).2 ≤ d
+    let tips := f.loft.tipPoints.filter fun p => z.1 ≤ p.z.lo && p.z.hi ≤ z.2
+    guard (tips.all near)
+    -- Some point of the curve that is off the axis tells its direction from there.
+    let points := l.flatMap fun (_, p) => [p.first.place.mid, p.last.place.mid]
+    let out := points.foldl (init := ((0, 0) : Float × Float)) fun m p =>
+      let v := (Rat.float (p.x - o.x.mid), Rat.float (p.y - o.y.mid))
+      if v.1 * v.1 + v.2 * v.2 > m.1 * m.1 + m.2 * m.2 then v else m
+    let long := (out.1 * out.1 + out.2 * out.2).sqrt * (1 + Tol.rounding)
+    return .turned o l (floatRat (out.1 / long), floatRat (out.2 / long))
+  | .net _ => none
+
+/-- A piece of a curve as one along the second parameter. -/
+private def upward (p : Patch) : Patch := ⟨[p.net.map (·.headD default)]⟩
+
+/-- Whether the edge's curve `g` from `p` to `q`, whose pieces are `l`, is within `d` of the skin, along the line of it that is given back. -/
+private def Track.along (g : Track) (f : Loft.Sought) (p q : V3 Rat) (l : List Patch) (e : Int) (work : Nat) : Option Loft.Cell × Nat :=
+  let t := f.loft
+  let all := l.map Upon.Piece.of
+  let at_ := fun (x : Float) =>
+    let y := x * all.length.real; let k := min (all.length - 1) y.floor.toUInt64.toNat
+    match all[k]? with | some p => p.point (y - k.real) | none => ⟨0, 0, 0⟩
+  let c := f.seen p q at_
+  match g with
+  | .round o a b none => Id.run do
+    if c.z.1 != c.z.2 then return (none, work)
+    let angle := fun (v : F3) =>
+      let v := v - V3.mk (Rat.float o.x.mid) (Rat.float o.y.mid) (Rat.float o.z.mid)
+      let on := fun (a : V3 Iv) => let a : F3 := ⟨Rat.float a.x.mid, Rat.float a.y.mid, Rat.float a.z.mid⟩; v.dot a / a.dot a
+      Float.atan2 (on b) (on a)
+    let ends := fun (p : V3 Rat) => (⟨Rat.float p.x, Rat.float p.y, Rat.float p.z⟩ : F3)
+    let turns := Loft.turnsIn c.s
+    let places := c.s.1 :: turns ++ [c.s.2]
+    let points := ends p :: turns.map (fun s => f.point c.z.1 s.floor 0) ++ [ends q]
+    -- The angles go up, and once round in all where the ends are one, and less than that where they are not.
+    let round := (Iv.pi * .ofRat 2).mid
+    let once := Rat.float round
+    let angles := (points.drop 1).foldl (init := [floatRat (angle (ends p))]) fun l p =>
+      let last := l.getLastD 0
+      let x := Rat.float (floatRat (angle p) - last)
+      l ++ [last + floatRat (x - once * (x / once).floor)]
+    let from_ := angles.headD 0
+    let angles := if p == q then angles.dropLast ++ [from_ + round] else angles
+    if !(angles.zip (angles.drop 1)).all (fun (a, b) => a < b) || angles.getLastD 0 - from_ > round then return (none, work)
+    let cells := (places.zip (places.drop 1)).zip (angles.zip (angles.drop 1))
+    -- About the products of numbers that it takes to have the series of the outlines' pieces, and to add them up.
+    let cost := 400 * t.spans.size * cells.length
+    if work < cost then return (none, 0)
+    return (if cells.all fun (s, w) => t.followsArc e ⟨s, c.z⟩ o a b w then some c else none, work - cost)
+  | _ => Id.run do
+    if !plain l then return (none, work)
+    -- The curve is cut where it comes to the next piece of the skin.
+    let cells := (l.zip (l.drop 1)).foldl (init := (([] : List (Loft.Cell × Patch)), if c.z.1 = c.z.2 then c.s.1 else c.z.1)) fun (acc, from_) (p, _) =>
+      let q := p.last.place.mid
+      if c.z.1 = c.z.2 then
+        let on := f.place c.z.1 (Rat.float q.x, Rat.float q.y)
+        let to := if c.s.1 < c.s.2 then c.s.1 + t.onFrom c.s.1 on else c.s.1 - t.onFrom on c.s.1
+        (acc ++ [(⟨(from_, to), c.z⟩, p)], to)
+      else let to := f.height ⟨Rat.float q.x, Rat.float q.y, Rat.float q.z⟩; (acc ++ [(⟨c.s, (from_, to)⟩, upward p)], to)
+    let last := l.getLastD default
+    let cells := cells.1 ++ [(if c.z.1 = c.z.2 then ⟨(cells.2, c.s.2), c.z⟩ else ⟨c.s, (cells.2, c.z.2)⟩, if c.z.1 = c.z.2 then last else upward last)]
+    let mut work := work
+    let cells := cells.flatMap fun (c, p) => if c.z.1 = c.z.2 then (f.split c.z.1 p c.s p).map fun (s, p) => (⟨s, c.z⟩, p) else [(c, p)]
+    for (c, p) in cells do
+      let (ok, w) := t.follows e work c p
+      if ok != some true then return (none, w)
+      work := w
+    return (some c, work)
+
+/-- Whether the surface `g` of a face, whose sense is `sense`, is the skin over the rectangle `c`, and what work is left. Where it is given by
+control points they go over just that rectangle. Any other is near the skin there, and the skin goes over it one way, so that the lines round the
+rectangle bound the same part of both. The surface faces out. -/
+private def Skin.isWall (g : Skin) (f : Loft.Sought) (sense : Bool) (c : Loft.Cell) (d far : Rat) (work : Nat) : Bool × Nat :=
+  let t := f.loft
+  match g with
+  | .net l => Id.run do
+    if !plain l.flatten then return (false, work)
+    let some (cells, all, out) := f.spread l | return (false, work)
+    let same := t.upright all
+    if (same.s, same.z) != (c.s, c.z) || out != sense then return (false, work)
+    let mut work := work
+    for (c, p) in cells do
+      let (ok, w) := t.follows (t.unitsOf (d * mkRat 4 7)) work c p
+      work := w
+      if ok != some true then return (false, work)
+    return (true, work)
+  | _ => Id.run do
+    let some on := g.ground f c.z (d / 4) far | return (false, work)
+    let cells := t.tiles c (if t.isTilted then [] else on.levels)
+    -- About the products of numbers for the skin over a cell and for its distance from the surface, which is of twice its degree.
+    let cost := 4000 * t.spans.size * cells.length
+    if work < cost then return (false, 0)
+    let work := work - cost
+    let e := t.unitsOf (d / 4)
+    if !Loft.halved (t.isOn e on) 3 cells then return (false, work)
+    let one := fun (k : Int) => Loft.halved (fun c => t.goesRound on c = k) 6 cells
+    let some turn := if one 1 then some true else if one (-1) then some false else none | return (false, work)
+    -- The way out is to the right of the way round.
+    let out := (normals g far).findSome? fun (p, n) =>
+      let v : V3 Iv := match on with
+        | .plane _ n => ⟨n.x, n.y, .ofRat 0⟩
+        | .drawn v _ => ⟨v.y, -v.x, .ofRat 0⟩
+        | .turned o _ _ => ⟨.ofRat p.x - o.x, .ofRat p.y - o.y, .ofRat 0⟩
+        | .oval o a b _ => let w := V3.iv p - o; a.smul (a.dot w) + b.smul (b.dot w)
+      (v.dot n).signOf.map fun k => (k > 0) == turn
+    return (out == some sense, work)
+
+/-- Whether the plane `g` as written, as far as `far` from its origin, is within `d` of the plane of an end of the loft, and faces out
+of the loft. -/
+private def Skin.isEnd (g : Skin) (t : Loft) (upper sense : Bool) (d far : Rat) : Bool := match g, t.flatEnd upper with
+  | .drawn (.line o x _) y, some (c, n) =>
+    -- A point of the plane as written along the normal of the end.
+    let off := fun (v : V3 Iv) => (Iv.size (n.dot v)).2
+    let up := fun (v : V3 Iv) => (n.dot v).signOf.map fun k => (k > 0) == upper
+    decide (off (o - c) + far * (off x + off y) ≤ d * n.long.lo) && (normals g far).findSome? (fun (_, v) => up v) == some sense
+  | _, _ => false
+
+/-- `lofted first text loft` compares the entities `text`, the first of which has the number `first`, with a loft.
+For a file in which nothing is left open,
+
+* every edge's curve is within the file's accuracy of a line of the skin at one height or at one place around the outlines, point for point from
+  its start to its end;
+* the loops of each face are the lines round a rectangle of such heights and places, or round one of the flat ends;
+* these rectangles do not overlap and together are the whole skin, and each flat end that the loft has is there once;
+* every surface is within that accuracy of the skin over its rectangle, or of the plane of the end, covers it once, and faces out.
+
+The skin is that of the numbers of `loft`, which are enclosures. What is not shown is listed, and nothing is refused for it. -/
+def lofted (first : Nat) (text : String) (loft : Loft) : Res Verdict := do
+  let t ← match Text.read first text with
+    | .ok t => pure { t with exact := false }
+    | .error n => refuse .contradicted s!"the file written is not read back: its entity #{n}"
+  let run : C Int := do
+    meant t
+    if !onePart t then differs "its solids are not one part"
+    let bodies ← shape t { faces := (t.named "ADVANCED_FACE").map (·, none) } (whole := true)
+    let faces := bodies.flatten.flatten
+    if bodies.map (·.length) != [1] then leave "a loft that is not one solid without hollows"
+    let curves ← tracks t
+    let (size, digits, d) := extent curves
+    let f := loft.sought (d / 16)
+    let e := loft.unitsOf (d * mkRat 1 7)
+    let mut lines : Std.HashMap Nat Loft.Cell := {}
+    let share := (← get).work / (curves.length + faces.length)
+    let told := curves.map fun (n, p, q, _, l) => (n, p, q, l, Task.spawn fun _ =>
+      match (edge t n).bind fun (_, _, c) => t.curve c with
+      | some g => g.along f p q l e share
+      | none => (none, share))
+    for (n, p, q, l, x) in told do
+      reaches l p q d
+      let (c, left) := x.get
+      let _ ← spend (share - left)
+      match c with
+      | some c => lines := lines.insert n c
+      | none => leave "whether an edge is on the loft"
+    let roles := faces.map fun face => (do
+      let loops ← (face.loops.filter (!·.isEmpty)).mapM fun l => l.mapM fun (n, fwd) => do
+        let c ← lines[n]?
+        return if fwd then c else (⟨(c.s.2, c.s.1), (c.z.2, c.z.1)⟩ : Loft.Cell)
+      let role ← loft.role loops
+      -- A point that is a loop is where the skin comes to one, at an end of the face.
+      guard (face.points.all fun p => loft.tipPoints.any (fun q => (V3.iv p - q).long.hi ≤ d) &&
+        match role with | .wall c => [c.z.1, c.z.2].contains (f.height ⟨Rat.float p.x, Rat.float p.y, Rat.float p.z⟩) | .flat _ => false)
+      return role : Option Loft.Role)
+    match roles.mapM id with
+    | none => leave "what a face is of the loft"
+    | some roles => unless loft.whole roles do leave "whether the faces are the whole loft"
+    let far := 2 * size + d
+    let walls := (faces.zip roles).filterMap fun
+      | (face, some (.wall c)) => some (Task.spawn fun _ => match t.skin face.skin with
+        | some g => g.isWall f face.sense c (d / 4) far share
+        | none => (false, share))
+      | _ => none
+    for x in walls do
+      let (ok, left) := x.get
+      let _ ← spend (share - left)
+      unless ok do leave "whether a surface is on the loft"
+    for (face, role) in faces.zip roles do
+      if let some (.flat upper) := role then
+        let ok := (t.skin face.skin).any (·.isEnd loft upper face.sense (d / 2) far)
+        unless ok do leave "whether an end is flat"
+    looked t
+    return digits
+  let (places, s) ← run.run { work := patient }
+  return { places, left := s.left, work := patient - s.work }
 
 end LeanKernel.Reread

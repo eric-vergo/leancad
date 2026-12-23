@@ -5,6 +5,7 @@ import Mathlib.Topology.Order.LocalExtr
 import Mathlib.Algebra.Polynomial.Derivative
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Tactic
+import Proofs.SignCast
 
 /-!
 # Sturm's theorem
@@ -60,9 +61,7 @@ theorem sg_near {f : ℝ[X]} {c : ℝ} (h : f.eval c ≠ 0) : ∀ᶠ y in 𝓝 c
 theorem sg_cases (f : ℝ[X]) (y : ℝ) : sg f y = -1 ∨ sg f y = 0 ∨ sg f y = 1 := by
   unfold sg; cases SignType.sign (f.eval y) <;> simp
 
-theorem sg_zero {f : ℝ[X]} {y : ℝ} : sg f y = 0 ↔ f.eval y = 0 := by
-  have z : ∀ s : SignType, (s : ℤ) = 0 ↔ s = 0 := by decide
-  rw [sg, z, sign_eq_zero_iff]
+theorem sg_zero {f : ℝ[X]} {y : ℝ} : sg f y = 0 ↔ f.eval y = 0 := LeanKernel.sign_cast_eq_zero_iff
 
 theorem sg_neg {f g : ℝ[X]} {y : ℝ} (h : f.eval y = -g.eval y) : sg f y = -sg g y := by
   unfold sg; rw [h, Left.sign_neg]; cases SignType.sign (g.eval y) <;> rfl

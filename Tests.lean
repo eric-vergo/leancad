@@ -2142,15 +2142,15 @@ def coneChecks : List (String × Bool) :=
 /-! ### How exact the measures are -/
 
 /-- Solids, with how their boundaries are found and so how their measures are (`Exactness`). The second has vertices
-that no root expressible with square roots gives, but each is placed exactly on its surfaces. The third has such a
-vertex that is not. The fourth calls the tracer, though nothing it traces becomes an edge. The fifth is a chamfer that
-ends at a curved face, where exact arithmetic checks the plane that floating point places to limit it. The sixth has
-edges round its torus's tube, each exact, so that it is exact, though its torus's face is not measured. The last keeps
-traced edges, a rod slanted through the tube, so that it is not measured. -/
+that no root expressible with square roots gives, but each is placed exactly on its surfaces. The third has places on
+its curves that are not, and no edge ends at one. The fourth calls the tracer, though nothing it traces becomes an
+edge. The fifth is a chamfer that ends at a curved face, where exact arithmetic checks the plane that floating point
+places to limit it. The sixth has edges round its torus's tube, each exact, so that it is exact, though its torus's
+face is not measured. The last keeps traced edges, a rod slanted through the tube, so that it is not measured. -/
 def exactnessChecks : List (String × Res Solid × Exactness) :=
   [("a block less a ball", .ok (block (vec 0 0 0) (vec 4 4 4) \ ball (vec 4 4 4) 2), .exact),
    ("two cylinders crossing skew", BrepBench.boolean.skew_cylinders_united.solid (), .exact),
-   ("an elbow tighter than its tube", BrepBench.boolean.elbow_tighter_than_its_tube.solid (), .approximate),
+   ("an elbow tighter than its tube", BrepBench.boolean.elbow_tighter_than_its_tube.solid (), .exact),
    ("two linked tori", BrepBench.boolean.linked_tori.solid (), .approximate),
    ("a chamfer that ends under a dome",
      bevelled (block (vec 0 0 0) (vec 10 10 20) ∩ ball (vec 5 5 0) 15) (fun p => p.x == 0 && p.y == 0) (fun _ => false) (.two 1 1),
@@ -3618,10 +3618,10 @@ def markChecks : List (String × Bool) :=
      markedRough (boxed crossedTubes) &&
        markedRough (do return (← boxed crossedTubes) ∩ halfSpace (vec (-1) 0 0) (ratio (-499997) 100))),
    ("their planes alone, boxed, are exact", markedExact (boxed (planarSides crossedTubes))),
-   -- Only the second tube's centre moves. With it at (7, 8) the walls cross where no square root gives the corners,
-   -- so that the solid the edit makes and checks is approximate although the one it is given is exact.
-   ("two elliptic cylinders, one moved until they cross, are marked as the boundary made to check the edit",
-     [((7, 8), Exactness.approximate), ((7, 12), .exact)].all fun ((x, y), m) => (do
+   -- Only the second tube's centre moves. With it at (6, 7) the walls pass so close to each other that the kernel does not show
+   -- them apart, so that the solid the edit makes and checks is approximate although the one it is given is exact.
+   ("two elliptic cylinders, one moved until they nearly meet, are marked as the boundary made to check the edit",
+     [((6, 7), Exactness.approximate), ((7, 12), .exact)].all fun ((x, y), m) => (do
        let s := ellipticCylinder 5 4 (-10) 10 ∪ (← (ellipticCylinder 3 6 (-11) 11).moved (vec 0 16 0))
        let t ← s.edited fun f => pure (some (match f with
          | .tube c u w => .tube (if c.y.isZero then c else vec x y c.z) u w

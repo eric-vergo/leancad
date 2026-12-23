@@ -26,3 +26,12 @@ private def bevelled : Bool :=
   (s.bevelled (fun p => p.x = 40 && p.z = 20) (Solid.facing (vec 0 0 1) 20) (.two 2 2)).toOption.isSome
 
 example : bevelled = true := by decide +kernel
+
+/-- A chamfer on two edges of a block at once. The solid that is checked is then itself computed on the way, which the kernel finishes
+only if no equality test makes it compare unevaluated terms (`Quick.ratEq`). -/
+private def bevelledTwice : Bool :=
+  let s := Solid.block (vec 0 0 0) (vec 40 30 20)
+  (s.bevelled (fun p => p.x = 40 && (p.z = 20 || p.z = 0))
+    (fun f => Solid.facing (vec 0 0 1) 20 f || Solid.facing (vec 0 0 (-1)) 0 f) (.two 2 2)).toOption.isSome
+
+example : bevelledTwice = true := by decide +kernel

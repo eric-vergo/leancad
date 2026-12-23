@@ -55,6 +55,8 @@ tame surface, proper surface, quadric, cylinder, cone, torus, ellipsoid, saddle,
 
 open MeasureTheory Set
 
+open scoped LeanKernel.Quick
+
 namespace LeanKernel
 
 /-! ### The statements -/

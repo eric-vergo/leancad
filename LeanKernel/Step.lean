@@ -1712,19 +1712,23 @@ def entities (name : String) (body : W (List Nat)) : Res (String × Reread.Ledge
   return (s.text, s.book)
 
 /-- `checked name body` is what `body` writes, as a complete STEP file, and what its check against the solids gave
-(`Reread.check`). The text is read back for it, and refused if it is not one of these solids. What the check does not show is
-in the file's description, after "not checked". Of a body whose surfaces have no equations it is only looked at whether its edges fit
+(`Reread.check`), or against a loft (`Reread.lofted`). The text is read back for it, and refused if it is not one of these solids. What the
+check does not show is in the file's description, after "not checked". Of a body whose surfaces have no equations it is only looked at whether its edges fit
 (`Reread.fits`), and the description says no more than that.
 `alter` changes the entities before they are read, and `alterHead` the lines before them, which is for tests of the check. -/
 def checked (name : String) (body : W (List Nat)) (alter alterHead : String → String := id) : Res (String × Reread.Verdict) := do
   let name := quoted name
   let (data, book) ← entities name body
   let data := alter data
-  let v ← match book.sewn with
-    | some sewn => Reread.fits first data sewn
-    | none => Reread.check first data book
+  -- Where the surfaces are not shown to be those of a loft, the file is looked at as that of any body.
+  let lofted ← book.loft.mapM (Reread.lofted first data)
+  let v ← match lofted.filter (·.left.isEmpty), book.sewn with
+    | some v, _ => pure v
+    | none, some sewn => Reread.fits first data sewn
+    | none, none => Reread.check first data book
   let within := "1.E" ++ toString (-v.places)
-  let about := if v.left.isEmpty then s!"checked against its solid within {within}"
+  let what := if lofted.any (·.left.isEmpty) then "the loft whose numbers the kernel holds" else "its solid"
+  let about := if v.left.isEmpty then s!"checked against {what} within {within}"
     else if v.fitted then s!"written, its edges fit within {within}; the surfaces are not compared"
     else "not checked: " ++ String.intercalate ", " v.left
   let text := alterHead (head name about within) ++ data ++ "ENDSEC;\nEND-ISO-10303-21;\n"

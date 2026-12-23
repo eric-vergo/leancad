@@ -32,7 +32,12 @@ open Quick
 zero. -/
 structure Flat where
   terms : List (Nat × Rat)
-deriving DecidableEq, Repr, Inhabited
+deriving Repr, Inhabited
+
+/-- Equality of the terms decides equality of the sums. A derived instance would carry its answer along an equation,
+which can cost Lean's kernel exponentially many steps (`Quick.ratEq`). -/
+instance : DecidableEq Flat := fun a b =>
+  decidable_of_iff (a.terms = b.terms) (by cases a; cases b; simp)
 
 namespace Flat
 
@@ -315,9 +320,24 @@ order, given by `before`, and `a` and `b` contain only roots that come before `�
 inductive Surd where
   | flat (x : Flat)
   | ext (a b r : Surd)
-deriving DecidableEq, Repr
+deriving Repr
 
 namespace Surd
+
+/-- `a.same b` holds when `a` and `b` are the same number written in the same way. -/
+def same : Surd → Surd → Bool
+  | .flat x, .flat y => x = y
+  | .ext a b r, .ext a' b' r' => a.same a' && (b.same b' && r.same r')
+  | _, _ => false
+
+theorem same_iff : ∀ {a b : Surd}, a.same b = true ↔ a = b
+  | .flat x, .flat y => by simp [same]
+  | .ext a b r, .ext a' b' r' => by simp [same, same_iff (a := a), same_iff (a := b), same_iff (a := r)]
+  | .flat _, .ext .. => by simp [same]
+  | .ext .., .flat _ => by simp [same]
+
+/-- Equality of numbers is decided by `same`, with no step along an equation (`Quick.ratEq`). -/
+instance : DecidableEq Surd := fun _ _ => decidable_of_iff _ same_iff
 
 instance : Inhabited Surd := ⟨.flat ⟨[]⟩⟩
 def ofRat (q : Rat) : Surd := .flat (.ofRat q)

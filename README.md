@@ -69,7 +69,7 @@ The kernel is in `LeanKernel/`, the proofs are a separate package in `proofs/`, 
 | `Account.lean` | What is known of a solid also where a face has no exact measure: its counts, and the bounds on its volume |
 | `Tight.lean`, `TightGraph.lean`, `TightOpen.lean`, `TightPoly.lean`, `TightRound.lean`, `TightSeek.lean` | Bounds for the volume of a recipe to a width that is asked for, or the reason why there are none. That the bounds hold is proved |
 | `Held.lean` | Whether a recipe is shown to lie in a box, which is proved |
-| `LoftOutline.lean`, `LoftBody.lean`, `Patch.lean` | Smooth lofts through outlines of lines and arcs: matching, a skin that is shown not to meet itself, bounds on the volume. The volume is proved for untilted outlines, for a straight skin and for a smooth one that is free at both ends; the rest is tested, not proved |
+| `LoftOutline.lean`, `LoftBody.lean`, `Patch.lean` | Smooth lofts through outlines of lines and arcs: matching, a skin that is shown not to meet itself, bounds on the volume. The volume is proved for untilted outlines, for a straight skin and for a smooth one that is free or upright at each end; the rest is tested, not proved |
 | `LoftStated.lean` | Whether the volume of a loft is guaranteed, decided from its outlines. Proved |
 | `LoftDraw.lean` | Triangles, pictures and STEP files of smooth lofts, in floating point |
 | `LoftBuilt.lean`, `LoftShown.lean` | Lofts joined to solids, cut by them and intersected with them: whether a point is inside, and triangles, pictures and STEP files in floating point |
@@ -84,6 +84,7 @@ The kernel is in `LeanKernel/`, the proofs are a separate package in `proofs/`, 
 | `Edit.lean` | Chamfers, fillets, drafts, and deleting and moving faces |
 | `Round.lean` | Rounds along several edges at once, whose balls roll on over narrow faces |
 | `Upon.lean` | Whether a curve is near a surface that is given by control points, from end to end. Tested, not proved |
+| `LoftUpon.lean` | Whether the curves and surfaces that are written of a loft are on its skin, from end to end, and cover it once. Tested, not proved |
 | `Ops.lean`, `Step.lean` | Blocks, balls, extrusion, revolution and rigid motions; STEP export |
 | `Reread.lean`, `Bezier.lean`, `Extent.lean`, `Region.lean` | Reading a STEP file back and comparing it with the solid it was written for. Some steps are proved, the rest is tested |
 | `Draw.lean` | Rendering a solid by ray casting, in floating point |

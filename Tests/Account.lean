@@ -104,7 +104,7 @@ def run (say : String → IO Unit) : IO Nat := do
   let start ← IO.monoMsNow
   let mut failed := 0
   let wrong := unmeasured.map (fun (name, s, f, e, v, m, x) => (name, fun () => unmeasuredWrong s f e v m x)) ++
-    ["fillet/l-block-end-mixed-corner"].map (fun name => (name, fun () => approximateWrong name)) ++
+    ["fillet/square-boss-root-mixed-corners"].map (fun name => (name, fun () => approximateWrong name)) ++
     checks.map fun (name, ok) => (name, fun () => if ok then none else some "not so")
   for (name, why) in wrong do
     if let some why := why () then

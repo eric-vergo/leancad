@@ -247,20 +247,6 @@ theorem convex_below {ι : Type} {l : List ι} {pos : ι → ℝ × ℝ} {y : �
 
 /-! ### The kernel's convex parts -/
 
-/-- A sign is not negative exactly where the number is not negative. -/
-theorem sign_cast_nonneg_iff {v : ℝ} : 0 ≤ ((SignType.sign v : SignType) : ℤ) ↔ 0 ≤ v := by
-  rcases lt_trichotomy v 0 with h | h | h
-  · simp [_root_.sign_neg h, h.not_ge]
-  · simp [h]
-  · simp [_root_.sign_pos h, h.le]
-
-/-- A sign is not positive exactly where the number is not positive. -/
-theorem sign_cast_nonpos_iff {v : ℝ} : ((SignType.sign v : SignType) : ℤ) ≤ 0 ↔ v ≤ 0 := by
-  rcases lt_trichotomy v 0 with h | h | h
-  · simp [_root_.sign_neg h, h.le]
-  · simp [h]
-  · simp [_root_.sign_pos h, h.not_ge]
-
 open Spec in
 /-- The kernel's `left` is the sign of `cross2` at the points that fit numbers denote. -/
 theorem left_spec {a b c : Solid.P2} (ha : a.1.Fit ∧ a.2.Fit) (hb : b.1.Fit ∧ b.2.Fit) (hc : c.1.Fit ∧ c.2.Fit) :

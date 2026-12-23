@@ -676,7 +676,7 @@ theorem hull_below {points : List P3} (fit : ∀ p ∈ points, p.Fit) (hs : Soli
             refine le_antisymm ?_ (ge _ (List.mem_map_of_mem mx))
             have := of_decide_eq_true (List.all_eq_true.1 all _ (List.mem_map_of_mem mx))
             rw [v x mx] at this
-            exact sign_nonpos this
+            exact sign_cast_nonpos_iff.1 this
           simp only [V3.dot, zx, zy, zz]
           ring
         have all : (pts.map fun x => (((q - p).cross (r - p)).dot x - ((q - p).cross (r - p)).dot p).sign).all

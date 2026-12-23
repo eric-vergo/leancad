@@ -49,6 +49,27 @@ theorem Kind.known_congr {k : Kind} {neg pos neg' pos' : ℕ → Bool} (h : ∀ 
   clear h
   cases k <;> (try (rename_i q; cases q)) <;> simp (disch := decide) only [Kind.known, Kind.known.ruled, a, b]
 
+/-- More signs do not change what the rules for `p ρ + q` say. -/
+theorem ruled_mono {neg pos neg' pos' : ℕ → Bool} (hn : ∀ i, neg i = true → neg' i = true) (hp : ∀ i, pos i = true → pos' i = true)
+    (no : ∀ i, neg' i = true → pos' i = false) {p q v : ℕ} {x : Bool} (h : Kind.known.ruled neg pos p q v = .decided x) :
+    Kind.known.ruled neg' pos' p q v = .decided x := by
+  simp only [Kind.known.ruled] at h ⊢
+  grind
+
+/-- A side that follows from some signs follows from more of them. -/
+theorem Kind.known_mono {k : Kind} {neg pos neg' pos' : ℕ → Bool} (hn : ∀ i, neg i = true → neg' i = true)
+    (hp : ∀ i, pos i = true → pos' i = true) (no : ∀ i, neg' i = true → pos' i = false) {x : Bool}
+    (h : k.known neg pos = .decided x) : k.known neg' pos' = .decided x := by
+  cases k <;> simp only [Kind.known] at h ⊢
+  case spun => exact ruled_mono hn hp no h
+  case lathe =>
+    have r := fun {p q v x} => ruled_mono hn hp no (p := p) (q := q) (v := v) (x := x)
+    generalize e : Kind.known.ruled neg pos 4 5 3 = a at h
+    generalize e' : Kind.known.ruled neg pos 1 2 0 = b at h
+    rcases a with (_ | _) | _ | _ <;> rcases b with (_ | _) | _ | _ <;> simp_all <;>
+      rcases Kind.known.ruled neg' pos' 4 5 3 with (_ | _) | _ | _ <;> rfl
+  all_goals grind
+
 /-- The entry with the number `i`. -/
 def pick (l : List Bool) (i : ℕ) : Bool := l[i]?.getD false
 
@@ -59,22 +80,6 @@ def fills : List SignType → List (List Bool)
 
 /-- What is known where the values have the signs `l`. -/
 def Kind.seen (k : Kind) (l : List SignType) : Known := k.known (fun i => l[i]? = some (-1)) fun i => l[i]? = some 1
-
-theorem mem_fills {f : ℕ → Bool} : ∀ {l : List SignType} {n : ℕ}, (∀ i s, l[i]? = some s → (s = -1 → f (n + i) = true) ∧ (s = 1 → f (n + i) = false)) →
-    (List.range l.length).map (fun i => f (n + i)) ∈ fills l
-  | [], _, _ => by simp [fills]
-  | s :: l, n, h => by
-    have h0 := h 0 s rfl
-    have ih := mem_fills (f := f) (l := l) (n := n + 1) fun i s e => by
-      have := h (i + 1) s (by simpa using e)
-      rwa [show n + 1 + i = n + (i + 1) by omega]
-    rw [List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map, fills]
-    refine List.mem_flatMap.2 ⟨f (n + 0), ?_, List.mem_map.2 ⟨_, ih, ?_⟩⟩
-    · cases s <;> cases e : f (n + 0) <;> simp_all
-    · congr 1
-      refine List.map_congr_left fun i _ => ?_
-      simp only [Function.comp, Nat.succ_eq_add_one]
-      rw [show n + 1 + i = n + (i + 1) by omega]
 
 theorem of_mem_fills : ∀ {l : List SignType} {g : List Bool}, g ∈ fills l → ∀ i s, l[i]? = some s → (s = -1 → pick g i = true) ∧ (s = 1 → pick g i = false)
   | [], _, _, i, s, e => by simp at e
@@ -89,25 +94,62 @@ theorem of_mem_fills : ∀ {l : List SignType} {g : List Bool}, g ∈ fills l �
       have := of_mem_fills h' i s' (by simpa using e)
       simpa [pick] using this
 
-/-- What follows from some signs follows from each choice for the rest. -/
-def Kind.firm (k : Kind) (l : List SignType) : Bool := (fills l).all fun g => (k.seen l).side.all fun x => k.told (pick g) == some x
-
 /-- Whatever side the known signs allow is that for some choice of the rest. -/
 def Kind.free (k : Kind) (l : List SignType) : Bool :=
   [true, false].all fun x => (k.seen l).side.any (· != x) || (fills l).any fun g => k.told (pick g) == some x
 
-theorem firm_all : ∀ {k : Kind} {l : List SignType}, l.length = k.count → k.firm l = true
-  | .plain, [a], _ => by revert a; decide +kernel
-  | .cone, [a, b], _ => by revert a b; decide +kernel
-  | .torus, [a, b], _ => by revert a b; decide +kernel
-  | .lemon, [a, b], _ => by revert a b; decide +kernel
-  | .wall, [a, b], _ => by revert a b; decide +kernel
-  | .spun, [a, b, c], _ => by revert a b c; decide +kernel
-  | .lathe, [a, b, c, d, e, f], _ => by revert a b c d e f; decide +kernel
-  | .husk i, [a, b, c, d], _ => by revert i a b c d; decide +kernel
-  | .eave, [a, b, c, d, e], _ => by revert a b c d e; decide +kernel
-  | .plate, [a, b, c, d, e], _ => by revert a b c d e; decide +kernel
-  | .bead o, [a, b, c, d, e, f, g], _ => by revert o a b c d e f g; decide +kernel
+/-- `may s x` holds where `x` can stand for the sign `s`, with `true` for a value below zero. Either can stand for zero. -/
+def may (s : SignType) (x : Bool) : Prop := (s = -1 → x = true) ∧ (s = 1 → x = false)
+
+instance (s : SignType) (x : Bool) : Decidable (may s x) := inferInstanceAs (Decidable (_ ∧ _))
+
+theorem cons_fills {s : SignType} {x : Bool} {l : List SignType} {g : List Bool} (h : may s x) (k : g ∈ fills l) : x :: g ∈ fills (s :: l) := by
+  refine List.mem_flatMap.2 ⟨x, ?_, List.mem_map_of_mem k⟩
+  cases s <;> simp_all [may]
+
+/-- The rules for `p ρ + q` say all that the signs tell. -/
+theorem spun_reach : ∀ (v p q : SignType) (x : Bool), (Kind.spun.seen [v, p, q]).side = some (!x) ∨
+    ∃ a b c : Bool, may v a ∧ may p b ∧ may q c ∧ Kind.spun.told (pick [a, b, c]) = some x := by
+  decide +kernel
+
+/-- The side of a turned cubic, from what the rules for `p ρ + q` say of its two sums. -/
+def lathed : Option Bool → Option Bool → Option Bool
+  | some true, _ | _, some false => some false
+  | some false, x => x
+  | _, _ => none
+
+/-- A turned cubic takes the rules for `p ρ + q` twice, and each says all that its own signs tell. -/
+theorem lathe_free (a b c d e f : SignType) : Kind.lathe.free [a, b, c, d, e, f] = true := by
+  have seen : (Kind.lathe.seen [a, b, c, d, e, f]).side = lathed (Kind.spun.seen [d, e, f]).side (Kind.spun.seen [a, b, c]).side := by
+    simp only [Kind.seen, Kind.known, Kind.known.ruled, List.getElem?_cons_zero, List.getElem?_cons_succ]
+    split_ifs <;> rfl
+  have told : ∀ a b c d e f : Bool,
+      Kind.lathe.told (pick [a, b, c, d, e, f]) = lathed (Kind.spun.told (pick [d, e, f])) (Kind.spun.told (pick [a, b, c])) := by
+    decide +kernel
+  have some_ : ∀ s : SignType, ∃ x, may s x := by decide
+  refine List.all_eq_true.2 fun x _ => Bool.or_eq_true_iff.2 ?_
+  have reach : ∀ {a' b' c' d' e' f' : Bool}, may a a' → may b b' → may c c' → may d d' → may e e' → may f f' →
+      Kind.lathe.told (pick [a', b', c', d', e', f']) = some x →
+      ((fills [a, b, c, d, e, f]).any fun g => Kind.lathe.told (pick g) == some x) = true := fun ha hb hc hd he hf h =>
+    List.any_eq_true.2 ⟨_, cons_fills ha (cons_fills hb (cons_fills hc (cons_fills hd (cons_fills he (cons_fills hf (List.mem_singleton.2 rfl)))))),
+      beq_iff_eq.2 h⟩
+  have right : ∀ u, lathed u (some false) = some false := by decide
+  rw [seen]
+  cases x with
+  | false =>
+    rcases spun_reach d e f true with u | ⟨d', e', f', hd, he, hf, u⟩
+    · rcases spun_reach a b c false with w | ⟨a', b', c', ha, hb, hc, w⟩
+      · left; rw [u, w]; rfl
+      · obtain ⟨d', hd⟩ := some_ d; obtain ⟨e', he⟩ := some_ e; obtain ⟨f', hf⟩ := some_ f
+        exact .inr (reach ha hb hc hd he hf (by rw [told, w, right]))
+    · obtain ⟨a', ha⟩ := some_ a; obtain ⟨b', hb⟩ := some_ b; obtain ⟨c', hc⟩ := some_ c
+      exact .inr (reach ha hb hc hd he hf (by rw [told, u]; rfl))
+  | true =>
+    rcases spun_reach d e f false with u | ⟨d', e', f', hd, he, hf, u⟩
+    · left; rw [u]; rfl
+    · rcases spun_reach a b c true with w | ⟨a', b', c', ha, hb, hc, w⟩
+      · left; rw [w, Bool.not_true, right]; rfl
+      · exact .inr (reach ha hb hc hd he hf (by rw [told, u, w]; rfl))
 
 /-- For a kind whose rules say all that the signs tell. -/
 theorem free_all : ∀ {k : Kind} {l : List SignType}, l.length = k.count → k ≠ .eave → k ≠ .plate → (∀ o, k ≠ .bead o) → k.free l = true
@@ -117,7 +159,7 @@ theorem free_all : ∀ {k : Kind} {l : List SignType}, l.length = k.count → k 
   | .lemon, [a, b], _, _, _, _ => by clear * - a b; revert a b; decide +kernel
   | .wall, [a, b], _, _, _, _ => by clear * - a b; revert a b; decide +kernel
   | .spun, [a, b, c], _, _, _, _ => by clear * - a b c; revert a b c; decide +kernel
-  | .lathe, [a, b, c, d, e, f], _, _, _, _ => by clear * - a b c d e f; revert a b c d e f; decide +kernel
+  | .lathe, [a, b, c, d, e, f], _, _, _, _ => lathe_free a b c d e f
   | .husk i, [a, b, c, d], _, _, _, _ => by clear * - i a b c d; revert i a b c d; decide +kernel
   | .eave, _, _, h, _, _ => absurd rfl h
   | .plate, _, _, _, h, _ => absurd rfl h
@@ -129,14 +171,25 @@ theorem eave_reach : ∀ a b c d z e : SignType, ((fills [a, b, c, d, e]).any fu
 theorem plate_reach : ∀ a b c d z e : SignType, ((fills [a, b, c, d, e]).any fun g =>
     Kind.plate.told (pick g) == some (decide (Surf.plateSide a b c d z e ≤ 0))) = true := by decide +kernel
 
-theorem bead_reach : ∀ (o : Bool) (a b c d z e f g t : SignType), b ≠ 0 → ((fills [a, b, c, d, e, f, g]).any fun h =>
+/-- Signs can be chosen in place of zeros so that the point is on the near side of the husk just where its side is `-1`. -/
+theorem husk_reach : ∀ v c2 c1 c0 : SignType, ∃ x y z : Bool, may v x ∧ may c2 y ∧ may c1 z ∧
+    (x || (y && z)) = decide (Surf.huskSide false v 1 c2 c1 c0 = -1) := by decide +kernel
+
+/-- The other signs of a bead can be chosen so as well, where the side `f` of the husk is known. -/
+theorem bead_side : ∀ (o : Bool) (b f n x m t : SignType), b ≠ 0 → ∃ b' n' x' m' : Bool, may b b' ∧ may n n' ∧ may x x' ∧ may m m' ∧
+    (if m' || (if o then b' else !b') then false else !decide (f = -1) || n' || (!x' && !n')) = decide (Surf.beadSide o b f n x m t ≤ 0) := by
+  decide +kernel
+
+theorem bead_reach (o : Bool) (a b c d z e f g t : SignType) (h : b ≠ 0) : ((fills [a, b, c, d, e, f, g]).any fun h =>
     (Kind.bead o).told (pick h) == some (decide (Surf.beadSide o b (Surf.huskSide false a 1 c d z) e f g t ≤ 0))) = true := by
-  have key : ∀ (o : Bool) (b n x m t f : SignType), b ≠ 0 → Surf.beadSide o b f n x m t = Surf.beadSide o b f n x m 1 := by decide +kernel
-  have all : ∀ (o : Bool) (a b c d z e f g : SignType), b ≠ 0 → ((fills [a, b, c, d, e, f, g]).any fun h =>
-      (Kind.bead o).told (pick h) == some (decide (Surf.beadSide o b (Surf.huskSide false a 1 c d z) e f g 1 ≤ 0))) = true := by decide +kernel
-  intro o a b c d z e f g t h
-  rw [key o b e f g t _ h]
-  exact all o a b c d z e f g h
+  obtain ⟨a', c', d', ha, hc, hd, near⟩ := husk_reach a c d z
+  obtain ⟨b', e', f', g', hb, he, hf, hg, side⟩ := bead_side o b (Surf.huskSide false a 1 c d z) e f g t h
+  refine List.any_eq_true.2 ⟨_, cons_fills ha (cons_fills hb (cons_fills hc (cons_fills hd (cons_fills he (cons_fills hf (cons_fills hg
+    (List.mem_singleton.2 rfl))))))), ?_⟩
+  rw [← side, ← near]
+  clear * -
+  revert o a' b' c' d' e' f' g'
+  decide +kernel
 
 /-! ### The recipe for a kind of surface -/
 
@@ -150,37 +203,8 @@ theorem eval_fork (i : ℕ) (a b : Tree) (f : ℕ → Bool) : (Tree.fork i a b).
 
 /-- What is known from some signs is what follows from all of them. -/
 theorem Kind.told_of_known {k : Kind} {neg pos f : ℕ → Bool} (hn : ∀ i, neg i = true → f i = true) (hp : ∀ i, pos i = true → f i = false)
-    {x : Bool} (h : k.known neg pos = .decided x) : k.told f = some x := by
-  have one : ∀ i, ¬(neg i = true ∧ pos i = true) := fun i h => absurd (hp i h.2) (by simp [hn i h.1])
-  let l : List SignType := (List.range k.count).map fun i => if neg i then -1 else if pos i then 1 else 0
-  have ll : l.length = k.count := by simp [l]
-  have el : ∀ i s, l[i]? = some s → i < k.count ∧ s = if neg i then -1 else if pos i then 1 else 0 := fun i s e => by
-    simp only [l, List.getElem?_map, Option.map_eq_some_iff] at e
-    obtain ⟨j, e, rfl⟩ := e
-    obtain ⟨b, e⟩ := List.getElem?_eq_some_iff.1 e
-    obtain rfl : i = j := by simpa using e
-    exact ⟨by simpa using b, rfl⟩
-  have seen : k.seen l = .decided x := by
-    rw [← h]
-    refine Kind.known_congr fun i b => ?_
-    have e : l[i]? = some (if neg i then -1 else if pos i then 1 else 0) := by simp [l, b]
-    have := one i
-    rw [e]
-    cases c : neg i <;> cases d : pos i <;> simp_all
-  have m := mem_fills (f := f) (l := l) (n := 0) fun i s e => by
-    obtain ⟨-, rfl⟩ := el i s e
-    have := hn i; have := hp i
-    rw [zero_add]
-    cases c : neg i <;> cases d : pos i <;> simp_all
-  have := List.all_eq_true.1 (firm_all ll) _ m
-  rw [Known.side_eq.2 seen] at this
-  have : k.told (pick ((List.range l.length).map fun i => f (0 + i))) = some x := by simpa using this
-  rw [← this]
-  unfold Kind.told
-  congr 1
-  refine Kind.known_congr fun i b => ?_
-  have : pick ((List.range l.length).map fun i => f (0 + i)) i = f i := by simp [pick, ll, b]
-  exact ⟨this.symm, congrArg _ this.symm⟩
+    {x : Bool} (h : k.known neg pos = .decided x) : k.told f = some x :=
+  Known.side_eq.2 (Kind.known_mono hn (fun i l => by rw [hp i l]; rfl) (fun i l => by rw [l]; rfl) h)
 
 /-- The recipe for a kind of surface has the side that follows from the signs. -/
 theorem Kind.eval_tree {k : Kind} {at_ : ℕ} {f : ℕ → Bool} {x : Bool} (h : k.told (fun i => f (at_ + i)) = some x) :

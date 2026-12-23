@@ -14,6 +14,8 @@ This file proves that the sign of a number with nested square roots is the sign 
 ## Main statements
 
 * `LeanKernel.Surd.sign_spec`: the sign test is correct, however deeply the square roots are nested.
+* `LeanKernel.Surd.sign_pos_iff`, `sign_neg_iff`, `sign_nonneg_iff`, `sign_nonpos_iff`: a test of the sign of a
+  well-formed number is the comparison of its value with zero.
 * `LeanKernel.Surd.beq_spec`: two numbers compare equal exactly when they are equal.
 * `LeanKernel.Surd.inv_spec`: the reciprocal of a number is the reciprocal of the real it denotes.
 * `LeanKernel.Surd.sqrt_spec`, `LeanKernel.Surd.root_spec`: square roots are true square roots.
@@ -594,9 +596,20 @@ theorem signIn_spec (n : ℕ) {x : Surd} (hx : x.Fit) (h : x.roots.card ≤ n) :
 /-- The sign test is correct, however deeply the square roots are nested. -/
 theorem sign_spec {x : Surd} (h : x.Fit) : sign x = (SignType.sign x.val : ℤ) := signIn_spec _ h (card_roots x)
 
-theorem sign_eq_zero {x : Surd} (h : x.Fit) : sign x = 0 ↔ x.val = 0 := by
-  have z : ∀ s : SignType, (s : ℤ) = 0 ↔ s = 0 := by decide
-  rw [sign_spec h, z, sign_eq_zero_iff]
+/-- The sign of a well-formed number is `-1`, `0` or `1` as its value is below, at or above zero. -/
+theorem sign_cases {x : Surd} (h : x.Fit) :
+    (x.sign = -1 ∧ x.val < 0) ∨ (x.sign = 0 ∧ x.val = 0) ∨ (x.sign = 1 ∧ 0 < x.val) := by
+  simpa only [sign_spec h, and_comm] using sign_cast_cases x.val
+
+theorem sign_pos_iff {x : Surd} (h : x.Fit) : 0 < x.sign ↔ 0 < x.val := by rw [sign_spec h, sign_cast_pos_iff]
+
+theorem sign_neg_iff {x : Surd} (h : x.Fit) : x.sign < 0 ↔ x.val < 0 := by rw [sign_spec h, sign_cast_neg_iff]
+
+theorem sign_nonneg_iff {x : Surd} (h : x.Fit) : 0 ≤ x.sign ↔ 0 ≤ x.val := by rw [sign_spec h, sign_cast_nonneg_iff]
+
+theorem sign_nonpos_iff {x : Surd} (h : x.Fit) : x.sign ≤ 0 ↔ x.val ≤ 0 := by rw [sign_spec h, sign_cast_nonpos_iff]
+
+theorem sign_eq_zero {x : Surd} (h : x.Fit) : sign x = 0 ↔ x.val = 0 := by rw [sign_spec h, sign_cast_eq_zero_iff]
 
 theorem isZero_spec {x : Surd} (h : x.Fit) : isZero x = true ↔ x.val = 0 := by
   cases x with
@@ -604,14 +617,12 @@ theorem isZero_spec {x : Surd} (h : x.Fit) : isZero x = true ↔ x.val = 0 := by
   | ext a b r => rw [isZero, beq_iff_eq]; exact sign_eq_zero h; simp
 
 theorem lt_spec {x y : Surd} (hx : x.Fit) (hy : y.Fit) : lt x y = true ↔ x.val < y.val := by
-  have z : ∀ s : SignType, (s : ℤ) < 0 ↔ s = -1 := by decide
   unfold lt
-  rw [sign_spec (sub_fit hx hy).1, decide_eq_true_iff, z, sign_eq_neg_one_iff, val_sub, sub_neg]
+  rw [decide_eq_true_iff, sign_neg_iff (sub_fit hx hy).1, val_sub, sub_neg]
 
 theorem le_spec {x y : Surd} (hx : x.Fit) (hy : y.Fit) : le x y = true ↔ x.val ≤ y.val := by
-  have z : ∀ s : SignType, (s : ℤ) ≤ 0 ↔ s ≠ 1 := by decide
   unfold le
-  rw [sign_spec (sub_fit hx hy).1, decide_eq_true_iff, z, ne_eq, sign_eq_one_iff, val_sub, sub_pos, not_lt]
+  rw [decide_eq_true_iff, sign_nonpos_iff (sub_fit hx hy).1, val_sub, sub_nonpos]
 
 /-- Two numbers compare equal exactly when they are equal. -/
 theorem beq_spec {x y : Surd} (hx : x.Fit) (hy : y.Fit) : (x == y) = true ↔ x.val = y.val := by
@@ -689,9 +700,8 @@ theorem div_spec {x y : Surd} (hx : x.Fit) (hy : y.Fit) : (x / y).Fit ∧ (x / y
   exact ⟨(mul_fit hx i.1).1, by rw [val_mul hx.real i.1.real, i.2, div_eq_mul_inv]⟩
 
 theorem abs_spec {x : Surd} (hx : x.Fit) : x.abs.Fit ∧ x.abs.val = |x.val| := by
-  have z : ∀ s : SignType, (s : ℤ) < 0 ↔ s = -1 := by decide
   unfold abs
-  split_ifs with h <;> rw [sign_spec hx, z, sign_eq_neg_one_iff] at h
+  split_ifs with h <;> rw [sign_neg_iff hx] at h
   · exact ⟨(neg_fit hx).1, by rw [val_neg, abs_of_neg h]⟩
   · exact ⟨hx, (abs_of_nonneg (not_lt.1 h)).symm⟩
 
@@ -879,9 +889,7 @@ theorem rootIn_spec (n : ℕ) {x y : Surd} (hx : x.Fit) (h : rootIn n x = some y
       obtain ⟨s, hs, ht⟩ := Option.bind_eq_some_iff.1 ht
       obtain ⟨w, hw, ht⟩ := Option.bind_eq_some_iff.1 ht
       obtain rfl := Option.some.inj ht
-      have tp : 0 < t.val := by
-        have z : ∀ s : SignType, (s : ℤ) ≤ 0 ↔ s ≠ 1 := by decide
-        rw [sign_spec T.1, z, ne_eq, sign_eq_one_iff, not_not] at tn; exact tn
+      have tp : 0 < t.val := by rwa [sign_nonpos_iff T.1, not_le] at tn
       have S := ih T.1 hs
       have W : w.Fit ∧ w.val = √r.val := by
         unfold bare at hw
@@ -979,8 +987,7 @@ theorem root_spec {x y : Surd} (hx : x.Fit) (h : x.root? = some y) : y.Fit ∧ y
       rw [sign_eq_zero hx] at e0
       rw [e0, val_nil]; exact ⟨fit_ofRat _, by simp, le_rfl⟩
     · rename_i e1
-      have z : ∀ s : SignType, (s : ℤ) = 1 ↔ s = 1 := by decide
-      rw [sign_spec hx, z, sign_eq_one_iff] at e1
+      rw [sign_spec hx, sign_cast_eq_one_iff] at e1
       obtain ⟨c, hc, h⟩ := Option.bind_eq_some_iff.1 h
       obtain rfl := Option.some.inj h
       have C := sqrtRat_spec' hc

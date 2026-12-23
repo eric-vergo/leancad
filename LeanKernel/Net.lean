@@ -3686,10 +3686,16 @@ def Net.body (n : Net) : W (List Nat) := do
       let l := l.extract first l.size ++ l.extract 0 first
       let o ← Step.loop (l.toList.map fun (e, fwd) => (edges[e]!, fwd))
       bounds := bounds ++ [← put ((if f.loops.size = 1 then "FACE_OUTER_BOUND(''," else "FACE_BOUND(''," ) ++ ref o ++ ",.T.)")]
-    -- A whole sphere or torus has no edge.
-    if bounds.isEmpty then
-      let v ← put ("VERTEX_POINT(''," ++ ref (← point (s.at_ 0 0)) ++ ")")
-      bounds := [← put ("FACE_BOUND(''," ++ ref (← put ("VERTEX_LOOP(''," ++ ref v ++ ")")) ++ ",.T.)")]
+    -- A point on the axis that a revolved surface comes to within its face is a loop of its own: not every reader closes the face there
+    -- without it. A whole sphere or torus has no edge, and gets any of its points.
+    let corners := f.loops.flatten.flatMap fun (e, _) => let k := (n.pieces[e]!).knots; #[(k[0]!).p, (k.back!).p]
+    let onAxis := match f.drawn with
+      | some (d, l) => if !d.turned || l.isEmpty then #[] else
+        #[l[0]! 0, l.back! 1].filter fun p => (d.flat p).x < tol && !corners.any fun q => (p - q).len < tol
+      | none => #[]
+    for p in if bounds.isEmpty && onAxis.isEmpty then #[s.at_ 0 0] else onAxis do
+      let v ← put ("VERTEX_POINT(''," ++ ref (← point p) ++ ")")
+      bounds := bounds ++ [← put ("FACE_BOUND(''," ++ ref (← put ("VERTEX_LOOP(''," ++ ref v ++ ")")) ++ ",.T.)")]
     let surface ← if let some (d, l) := f.drawn then do
         -- We write a whole ellipse when it is swept along a direction, but when revolved about an axis only if it is
         -- clear of the axis. Otherwise the surface would pass each point twice.

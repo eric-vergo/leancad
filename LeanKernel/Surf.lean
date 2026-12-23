@@ -34,7 +34,10 @@ structure V3 (α : Type) where
   x : α
   y : α
   z : α
-deriving BEq, DecidableEq, Repr, Inhabited
+deriving BEq, ReflBEq, LawfulBEq, Repr, Inhabited
+
+/-- Equality of vectors is decided by `==`, with no step along an equation (`Quick.ratEq`). -/
+instance {α : Type} [DecidableEq α] : DecidableEq (V3 α) := instDecidableEqOfLawfulBEq
 
 namespace V3
 variable {α : Type} [Arith α]
@@ -154,6 +157,8 @@ def Jet.sign (a : Jet) : Int :=
   let s := a.c0.sign
   if s ≠ 0 then s else let s := a.c1.sign; if s ≠ 0 then s else a.c2.sign
 
+-- With this option `==` is derived as a plain match on both surfaces, with no step along an equation (`Quick.ratEq`).
+set_option deriving.beq.linear_construction_threshold 100 in
 inductive Surf where
   /-- The half-space `n · x ≤ d`. -/
   | plane (n : P3) (d : Surd)
@@ -702,7 +707,11 @@ def Surf.sideIv (s : Surf) (p : V3 Iv) : Option Bool :=
 structure Box where
   lo : Rat × Rat × Rat
   hi : Rat × Rat × Rat
-deriving BEq, DecidableEq, Repr, Inhabited
+deriving BEq, Repr, Inhabited
+
+/-- Equality of the corners decides equality of the boxes, with no step along an equation (`Quick.ratEq`). -/
+instance : DecidableEq Box := fun a b =>
+  decidable_of_iff (a.lo = b.lo ∧ a.hi = b.hi) (by cases a; cases b; simp)
 
 namespace Box
 def point (p : P3) : Box :=

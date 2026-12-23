@@ -27,55 +27,6 @@ open scoped FloatConst
 
 local notation "B" => Outline.bits
 
-/-- The weights of the outlines at the share `u` of the layer `k`, and how fast they change with the height. -/
-def weightsAt (t : Loft) (k : Nat) (u : Float) : Array (Float × Float) :=
-  let h := Rat.float (t.heights[k + 1]! - t.heights[k]!)
-  t.weights[k]!.map fun c =>
-    let c : FloatArray := ⟨c.map Rat.float⟩
-    (c.get! 0 + u * (c.get! 1 + u * (c.get! 2 + u * c.get! 3)), (c.get! 1 + u * (2 * c.get! 2 + 3 * u * c.get! 3)) / h)
-
-/-- A piece of an outline in floating point: a line from a point with its way to the other end, or an arc with its
-centre, its radius, the angle where it starts and how far it turns, or a part of an ellipse about a centre, as `Span.oval`. -/
-inductive Run where
-  | line (x y u v : Float)
-  | arc (x y r a turn : Float)
-  | oval (x y u u' v v' a turn : Float)
-deriving Inhabited
-
-/-- The pieces of the outlines in floating point, in the unit of what was given. -/
-def runs (t : Loft) : Array (Array Run) :=
-  let unit := (Float.ofInt t.scale).exp2
-  let near := fun (x : Fix) => Float.ofInt x.mid / Float.ofInt (2 ^ B)
-  let one := fun (x : Fix) => near x * unit
-  t.spans.map (·.map fun
-    | .line p q => .line (one p.1) (one p.2) (one (q.1 - p.1)) (one (q.2 - p.2))
-    | .arc c r a e => .arc (one c.1) (one c.2) (one r) (near a) (near (e - a))
-    | .oval c u v a e => .oval (one c.1) (one c.2) (one u.1) (one u.2) (one v.1) (one v.2) (near a) (near (e - a)))
-
-/-- `across l w i s` gives, at the share `s` of the length of the piece `i`, the point of the cross-section of the
-outlines `l` with the weights `w`, and the rates at which it changes along the outline and with the height. -/
-def across (l : Array (Array Run)) (w : Array (Float × Float)) (i : Nat) (s : Float) : (Float × Float) × (Float × Float) × (Float × Float) := Id.run do
-  let mut p := (0.0, 0.0); let mut a := (0.0, 0.0); let mut b := (0.0, 0.0)
-  for (l, v, v') in l.zip w do
-    let (x, y, dx, dy) := match l[i]! with
-      | .line x y u v => (x + u * s, y + v * s, u, v)
-      | .arc x y r a turn => let (c, k) := (r * (a + turn * s).cos, r * (a + turn * s).sin); (x + c, y + k, -k * turn, c * turn)
-      | .oval x y u u' v v' a turn =>
-        let (c, k) := ((a + turn * s).cos, (a + turn * s).sin)
-        (x + u * c + v * k, y + u' * c + v' * k, (v * c - u * k) * turn, (v' * c - u' * k) * turn)
-    p := (p.1 + v * x, p.2 + v * y)
-    a := (a.1 + v * dx, a.2 + v * dy)
-    b := (b.1 + v' * x, b.2 + v' * y)
-  return (p, a, b)
-
-/-- For the weights of a layer, how much higher the skin is than the height that it is given by, as `z + a x + b y`, and how fast
-these three change with that height. -/
-def liftAt (t : Loft) (w : Array (Float × Float)) : Pt × Pt :=
-  let near := fun (x : Fix) => Float.ofInt x.mid / Float.ofInt (2 ^ B)
-  (t.planes.zip w).foldl (init := (⟨0, 0, 0⟩, ⟨0, 0, 0⟩)) fun (s, r) (p, v, v') => match p with
-    | some p => let p : Pt := ⟨near p.a, near p.b, near p.z⟩; (s + p.smul v, r + p.smul v')
-    | none => (s, r)
-
 /-! ### Triangles -/
 
 /-- The triangles of a polygon that does not cross itself, counterclockwise: ear after ear is cut off. -/
@@ -226,8 +177,7 @@ def picture (t : Loft) (way : P3) (size : Nat) (lines : Bool := true) : Res Byte
 
 /-! ### As a solid with surfaces of any kind -/
 
-/-- The loft as a solid of `Net`, with a wall for each piece of the outlines, from the lowest outline to the
-highest or from crease to crease. -/
+/-- The loft as a solid of `Net`, with a wall for each piece of the outlines, from each outline to the next. -/
 def shape (t : Loft) : Net.Shape :=
   let z := t.heights.map Rat.float
   let top := z.back!
@@ -238,15 +188,13 @@ def shape (t : Loft) : Net.Shape :=
   let l := t.runs
   let point := fun (a b : Nat) (i : Nat) (h s : Float) => let ((x, y), _) := across l (layer a b h) i s; (⟨x, y, h⟩ : Pt)
   let pieces := t.spans[0]!.size
-  -- A wall goes on over an outline where its slope does, and a new one begins where the skin has a crease.
-  let far := fun (a b : Array (Float × Float)) => (a.zip b).foldl (fun (m : Float) (a, b) => max m (a.2 - b.2).abs) 0
   let all := t.weights.size
-  let cuts := (List.range (all - 1)).filter fun k => far (t.weightsAt k 1) (t.weightsAt (k + 1) 0) * (top - z[0]!) > Tol.way
-  let cuts := #[0] ++ (cuts.map (· + 1)).toArray ++ #[all]
   let wall := fun (a b : Nat) (i : Nat) => (⟨fun u v => point a b i (z[a]! + (z[b]! - z[a]!) * v) u, .spline⟩ : Net.Skin)
   let whole := Net.walled {} ((Array.range pieces).map (wall 0 all)) z[0]! top fun h x y =>
     Net.within2 (Net.outlined ((Array.range pieces).map fun i => point 0 all i h)) x y
-  let walls := (Array.range (cuts.size - 1)).flatMap fun k => (Array.range pieces).map (wall cuts[k]! cuts[k + 1]!)
+  -- The skin is one polynomial of the height from each outline to the next, and another one past it. So a wall ends at each outline, and
+  -- where the skin goes on smoothly there, the file has one face for both (`Net.Quilt`).
+  let walls := (Array.range all).flatMap fun k => (Array.range pieces).map (wall k (k + 1))
   let flat : Net.Shape := { whole with skins := walls ++ whole.skins.extract pieces whole.skins.size }
   if !t.isTilted then flat else
   -- Each point is lifted as its cross-section is.
@@ -273,7 +221,15 @@ def shape (t : Loft) : Net.Shape :=
           if w < 0 then a := m; u := w; v := v / 2 else b := m; v := w; u := u / 2
         return m⟩ }
 
+/-- What writes the loft's boundary as a STEP body, and says which loft it stands for. -/
+def written (t : Loft) : Except String (Step.W (List Nat)) := do
+  let n ← t.shape.net
+  return do
+    let l ← n.body
+    modify fun s => { s with book.loft := some t }
+    return l
+
 /-- The loft as a STEP file, its skin written as splines. -/
-def step (t : Loft) (name : String) : Except String String := t.shape.step name
+def step (t : Loft) (name : String) : Except String String := do (Step.wrap name (← t.written)).mapError (·.why)
 
 end LeanKernel.Loft

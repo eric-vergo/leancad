@@ -335,9 +335,9 @@ theorem beside_start (p q u₁ u₂ : Space) : beside p q u₁ u₂ 0 0 0 = p :=
 theorem beside_end (p q u₁ u₂ : Space) : beside p q u₁ u₂ 1 0 0 = q := by simp [beside]
 
 /-- Where the kernel reads the edge right, what `Corner.piece` gives for a change of a convex edge between flat faces
-whose cross-section is the triangle of the edge, the point `a` at `d` along the first face and the point `k` at `e` along
-the second, less the inside of `keep`. It is in that triangle, and it has all that `s` has of a set `C` in it, if `C` has
-all of the corner near the edge's ends and nothing of `s` past them. -/
+whose cross-section is the triangle of the edge, the point `a` at `d` along the first face and the point `k` at `e`
+along the second, less the inside of `keep`. It is in that triangle, and it has all that `s` has of a set `C` in it, if
+`C` has all of the corner near the edge's ends and nothing of `s` past them. -/
 theorem taken_of_read {s : Solid} {b : Brep} {x y : Stop} {m : P3} {p q u₁ u₂ : Space} {a k : P2} {d e : ℝ}
     {keep : Option Surf} {C : Set Space} {r : Option Solid} (hs : s.Fit) (hp : s.Proper) (flat : Flat s)
     (no : s.no = none) (fa : a.1.Fit ∧ a.2.Fit) (fk : k.1.Fit ∧ k.2.Fit)
@@ -452,7 +452,8 @@ theorem taken_of_read {s : Solid} {b : Brep} {x y : Stop} {m : P3} {p q u₁ u�
     obtain ⟨n, d, e⟩ := flat _ m
     exact k n d e
   obtain ⟨sub, sup⟩ := Corner.between_points E.ends E.straight E.kind (goesOn_false E.end₁ np hC)
-    (goesOn_false E.end₂ (by rwa [corner_swap]) (by rwa [slabOf_swap])) (be E.end₁) (be E.end₂) ⟨E.end₁.fit.2.1, E.end₁.fit.1⟩
+    (goesOn_false E.end₂ (by rwa [corner_swap]) (by rwa [slabOf_swap])) (be E.end₁) (be E.end₂)
+    ⟨E.end₁.fit.2.1, E.end₁.fit.1⟩
     ⟨E.end₂.fit.2.1, E.end₂.fit.1⟩ (forward_of E.end₁.fit.1 E.end₁.fit.2.1 _ _ _)
     (forward_of E.end₂.fit.1 E.end₂.fit.2.1 _ _ _) hP
   simp only [List.mem_singleton, iUnion_iUnion_eq_left] at sub sup

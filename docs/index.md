@@ -12,6 +12,10 @@ introduction, an example and an overview of the files.
   `kernel step DIR` to also write each case to `DIR` as STEP.
 * To run the tests, run `lake exe tests DIR [N]`. This runs `N` of the 1000 random pairs (CI uses 100) and writes the
   STEP files to `DIR`. `lake exe lofttests` runs the tests of smooth lofts, with their triangles and files.
+* To run ordinary mechanical parts, `Examples/Parts`, and compare their volumes, marks and times with a table, run
+  `lake build LeanKernel:shared Examples`, then
+  `lake env lean --load-dynlib=.lake/build/lib/libleancad_LeanKernel.dylib --run Examples/PartsBench.lean [NAME …]`
+  (`.so` in place of `.dylib` on Linux).
 * To check the proofs, which need Mathlib and [LeanCert](https://github.com/alerad/leancert), run `lake build` in `proofs/`.
 
 ## Using leancad as a dependency
@@ -532,6 +536,12 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   `Spec.extrudeArcs_holds`, `Spec.revolveArcs_holds`, `Spec.extrudeArcsSimple_holds`, `Spec.revolveArcsSimple_holds`: the same for every outline of
   segments and circular arcs that `extrudePath` or `revolvePath` accepts. For outlines with conic arcs neither is proved.
   They say nothing of the volume or the boundary that the kernel reports.
+* `Spec.chamfer_of_readsRight`, `Spec.round_of_readsRight`: on a solid of flat faces, the chamfer or the round of one straight
+  convex edge takes away what it should and nothing else, which for a round is what no ball of its radius in the corner reaches.
+  Past the edge's ends the solid must have nothing in the part that is changed, a round must not roll on over another edge, and the
+  kernel must have read the edge right from its boundary. `Corner.readsRight` and, for a round, `Corner.outsRight` test the last
+  exactly, but the kernel does not run them when it makes a chamfer or a round. Concave edges, curved faces and rounds of several
+  edges are not covered. `Spec.chamfer_plainBlock` is every chamfer of one edge of one block, with no such condition.
 * `Spec.blocksDecided_holds`: for a Boolean combination of blocks with rational corners, the tactic `block_volume` proves that
   the kernel reports the volume of the regularized solid. It runs the kernel on that one recipe in Lean's proof checker,
   so it says nothing of other recipes.
@@ -605,6 +615,9 @@ as formulas, and which the kernel computes exactly, belong here; the full bench 
   if either is approximate. Which pieces become edges is still decided by the sides of the surfaces, but with a
   tolerance. No brep-bench case keeps such an edge: the cases that trace one (intersections with a torus) find no part
   of it within their faces.
+* A traced curve, or a vertex placed at a nearby rational, makes the report approximate only where it can bear on the
+  solid. It does not where the two surfaces are shown, by enclosures, never to bound the solid at one place, nor where no
+  edge ends at the vertex and no other lies within 2⁻⁴⁸ of it.
 * The points where a surface meets a curve of `Along.lean` or `Tubed.lean` are not looked for where the numbers hold so many
   nested square roots that the search would take more than a fixed amount of work (`Poly.enough`). The boundary is then
   refused with that reason.
@@ -952,27 +965,29 @@ def vase := Loft.hollow [.circle 20 0, .circle 30 25, .circle 12 60] [[.circle 1
 
 ```lean
 #eval (Loft.stated [.square 40 0, .square 20 30]).map (·.told)        -- "volume 28000.00000000 ± 0.00000002 (guaranteed)"
-#eval (Loft.stated [.regular 7 25 0, .square 20 30]).map (·.told)     -- "volume … (guaranteed for the corners as rounded)"
-#eval (Loft.stated [.square 40 0, .circle 15 60]).map (·.standing.word)   -- "guaranteed"
+#eval (Loft.stated [.regular 7 25 0, .square 20 30]).map (·.told)     -- "volume … (guaranteed for the corners as rounded and the places joined as computed)"
+#eval (Loft.stated [.square 40 0, .circle 15 60]).map (·.standing.word)   -- "guaranteed for the places joined as computed"
 #eval (Loft.stated [.circle 20 0, .circle 30 25, .circle 12 60]).map (·.standing.word)   -- "guaranteed"
-#eval (Loft.stated [.square 40 0, .square 30 30] (below := .square)).map (·.standing.why?)   -- some "a skin whose direction at an end is given"
+#eval (Loft.stated [.square 40 0, .square 30 30] (below := .leaning 10)).map (·.standing.why?)   -- some "a skin that leans at an end"
 ```
 
-It says "guaranteed" where the skin is straight, or smooth with both ends free, no outline is
+It says "guaranteed" where the skin is straight, or smooth and at each end free or upright (`.square`, also held for a height), no outline is
 tilted, and all numbers are well formed; and that this is of the corners as rounded where an outline is
 marked so, as `Outline.regular` and `turned` do for an angle that `degrees` rounds. Corners that you make from `degrees` yourself are to be
-marked with `withMark .rounded`. That a theorem holds wherever it says so is proved (`Loft.stated_spec`). It is about the loft by itself:
+marked with `withMark .rounded`. Where a direction from the centre of an outline tells which places belong together (`.byDirection`, least twist
+through outlines with different numbers of legs, a circle beside an outline with corners), those places are computed, and the words say that
+the bounds are for the places joined as computed. Leg to leg, by hand and through circles only they are the very places. That a theorem holds wherever it says so is proved (`Loft.stated_spec`). It is about the loft by itself:
 recipes with lofts, hollow lofts, triangles and STEP files are not covered, and `Loft.told` always says "not proved".
 
 The volume of a loft by itself is the integral over the height of the area of the cross-section, which is computed with
 enclosures. For a loft through outlines of lines and arcs, points included, that are not tilted, with a straight skin or a smooth one
-that is free at both ends, it is proved that the volume lies between the two numbers (`Spec.loftBetween_holds` in
-`proofs/Proofs/LoftTraced.lean`, `Spec.smoothBetween_holds` in `proofs/Proofs/LoftNatural.lean` and, for the number that is written with
+that is free or upright at each end, it is proved that the volume lies between the two numbers (`Spec.loftBetween_holds` in
+`proofs/Proofs/LoftTraced.lean`, `Spec.heldBetween_holds` in `proofs/Proofs/LoftNatural.lean` and, for the number that is written with
 its ±, `Loft.stated_spec`): there are closed curves that trace the outlines as given, and the volume
-is that of the solid between these, which join the outlines point by point: by lines for a straight skin, and for a smooth one by natural cubic splines over the height.
-Through any points there is exactly one of these (`Spec.oneSpline_holds`). Which points belong together is the kernel's choice,
+is that of the solid between these, which join the outlines point by point: by lines for a straight skin, and for a smooth one by cubic splines over the height, natural
+ones where both ends are free. Through any points there is exactly one of these (`Spec.oneSpline_holds`, `Spec.oneHeld_holds`). Which points belong together is the kernel's choice,
 by the matching that was asked for; the picture shows it. No cross-section between two outlines meets itself
-(`Loft.Made.section_simple` in `proofs/Proofs/LoftSection.lean`). For given directions at the ends and tilted
+(`Loft.Made.section_simple` in `proofs/Proofs/LoftSection.lean`). For a skin that leans at an end and tilted
 outlines there is no statement: that the steps are right is tested there against numbers integrated outside the kernel. The
 triangles, the picture and the STEP file (`Loft.mesh`, `Loft.picture`, `Loft.step`) are in floating point.
 
@@ -1293,7 +1308,7 @@ The kernel refuses:
   (`Patch.crosses_spec`), is proved too. The rest is tested, not proved: the reading of the text, the ends of the
   edges, that an edge runs once (`Extent.once`), that its pieces lead one way where surfaces meet at a slight angle
   (`Extent.oneWay`), the extent of the surfaces, and what belongs to one face or body.
-* The STEP file of a freeform body (`Net.Shape.step`, `Loft.step`, `Loft.Built.step`) that, read back, does not fit together,
+* The STEP file of a freeform body (`Net.Shape.step`, `Loft.Built.step`, and `Loft.step` where what follows below is not shown) that, read back, does not fit together,
   as `contradicted`: a face or an edge that is not the body's, a shell that does not close, or an edge's curve that is
   shown to be off its vertices, off a surface beside it, or away from where the body's edge runs (`Reread.fits`). The
   description of the others says "written, its edges fit within 1.E-7; the surfaces are not compared". That means: each
@@ -1303,6 +1318,15 @@ The kernel refuses:
   reaches further than 100 from the origin, rounded up to a power of ten. What is not decided is "not checked", as where
   the check comes to the limit of its work (`Reread.patient`): so it is for a bent reducer drilled across. All of this is
   tested, not proved.
+  The file of a loft alone, straight or smooth, is compared with the loft (`Reread.lofted`), tilted outlines included.
+  Its description then says "checked against the loft whose numbers the kernel holds within 1.E-7". That loft is the one of
+  which the volume is told: the numbers of its lines and arcs are enclosures of the given ones, rounded to
+  120 bits, and its skin joins equal shares of the pieces that the matching made. Each surface is within the
+  stated accuracy of that skin or that flat end from end to end, as are the edges, point for point (`Loft.follows`,
+  `Loft.isOn`); the faces cover the skin and the ends once and leave nothing out (`Loft.role`, `Loft.whole`); and each faces
+  out. What this does not say: that the outlines are the ones meant, or that the comparison is proved. It is tested. Where it
+  is not decided, the description is the one above, and nothing is refused for it. A loft that is joined with other
+  solids or cut by them has that one, too.
 * No bounds on the volume (`volumeBetween`) of a recipe with a part that is refused, or whose surface is not proper or
   has a number that is not well formed (`Solid.no`), and no picture (`picture`) of it, with the same reason; and no
   picture of a recipe without end.

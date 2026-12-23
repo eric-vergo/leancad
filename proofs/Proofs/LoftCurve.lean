@@ -101,17 +101,16 @@ theorem Straight.track_sect (s : Straight t) (m : Made t) (c : ℕ → ℕ → P
 
 /-- There are pieces, as one of the outlines has an area. -/
 theorem Made.around_pos (m : Made t) : 0 < t.around := by
-  have two := m.two
   by_contra z
   have z : t.around = 0 := by omega
-  have hr : (if t.tips.1 then 1 else 0) < t.spans.size := by rw [m.spans]; split_ifs <;> omega
+  have hr : (if t.tips.1 then 1 else 0) < t.spans.size := by have := m.many; split_ifs <;> omega
   have e : (t.spans[if t.tips.1 then 1 else 0]!) = #[] := Array.eq_empty_of_size_eq_zero (by rw [m.even _ hr, z])
   have := m.real
   rw [m.forms, formsOf_at hr hr, e] at this
   simp [Outline.twiceArea, Fix.zero] at this
 
 /-- A cross-section is a simple closed curve. -/
-theorem Made.closedCurve_sect (m : Made t) (fits : t.Fits c) {k : ℕ} (hk : k + 1 < t.heights.size) {u : ℝ}
+theorem Made.closedCurve_sect (m : Made t) (fits : t.Keeps c) {k : ℕ} (hk : k + 1 < t.heights.size) {u : ℝ}
     (o : Open t.heights.size (t.tips.1 = true) (t.tips.2 = true) k u) : ClosedCurve (sect t c k u) t.around := by
   have w := m.rows k (by have := m.layers; omega)
   refine closedCurve_of_same m.around_pos (fun j _ x _ => (hasDerivAt_sect t c k u j x).continuousAt.continuousWithinAt)
@@ -120,7 +119,7 @@ theorem Made.closedCurve_sect (m : Made t) (fits : t.Fits c) {k : ℕ} (hk : k +
   exact Finset.sum_congr rfl fun i hi => by rw [fits.closes i (Finset.mem_range.1 hi) j hj]
 
 /-- What a cross-section encloses has the area of half the integral round it, up to its sign, and this is not zero. -/
-theorem Made.volume_filled (m : Made t) (fits : t.Fits c) {k : ℕ} (hk : k + 1 < t.heights.size) {u : ℝ}
+theorem Made.volume_filled (m : Made t) (fits : t.Keeps c) {k : ℕ} (hk : k + 1 < t.heights.size) {u : ℝ}
     (o : Open t.heights.size (t.tips.1 = true) (t.tips.2 = true) k u) :
     MeasureTheory.volume (filled (track (sect t c k u) t.around)) =
       ENNReal.ofReal (|Planar.around (sect t c k u) (sect' t c k u) t.around| / 2) ∧
@@ -139,7 +138,7 @@ theorem volume_filled_of_through {l : List Outline} {matching : Matching} (flat 
         Planar.around (sect t c k u) (sect' t c k u) t.around ≠ 0 := by
   obtain ⟨m, s, -⟩ := from_through flat made
   rw [← s.track_sect m c hk]
-  exact m.volume_filled fits hk (open_of_mem hu)
+  exact m.volume_filled (fits.keeps s.1) hk (open_of_mem hu)
 
 end Loft
 
