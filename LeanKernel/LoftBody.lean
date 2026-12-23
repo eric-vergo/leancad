@@ -338,20 +338,23 @@ def seriesOf (spans : Array (Array Span)) (s : Stretch) : Array Span.Lines :=
 def sheetOf (w : Array Two) (l : Array Span.Lines) : Sheet :=
   ⟨grid w (l.map (·.x)), grid w (l.map (·.y)), grid w (l.map (·.dx)), grid w (l.map (·.dy))⟩
 
+/-- The weights of a layer, or those that have been computed before. -/
+def layerWeights (t : Loft) (l : Layer) : Search (Array Two) := do
+  if let some w := (← get).weights[l]? then return w
+  let w := (t.sizes l.k).map fun c => upOf (Cubic.about c (middle l.n l.d) (reach l.d))
+  modify fun k => { k with weights := k.weights.insert l w }
+  return w
+
+def stretchSeries (t : Loft) (s : Stretch) : Search (Array Span.Lines) := do
+  if let some p := (← get).series[s]? then return p
+  let p := seriesOf t.spans s
+  modify fun k => { k with series := k.series.insert s p }
+  return p
+
 def sheet (t : Loft) (s : Stretch) (l : Layer) : Search Sheet := do
   if let some x := (← get).sheets[(s, l)]? then return x
-  let w ← match (← get).weights[l]? with
-    | some w => pure w
-    | none =>
-      let w := (t.sizes l.k).map fun c => upOf (Cubic.about c (middle l.n l.d) (reach l.d))
-      modify fun k => { k with weights := k.weights.insert l w }
-      pure w
-  let p ← match (← get).series[s]? with
-    | some p => pure p
-    | none =>
-      let p := seriesOf t.spans s
-      modify fun k => { k with series := k.series.insert s p }
-      pure p
+  let w ← layerWeights t l
+  let p ← stretchSeries t s
   let x := sheetOf w p
   modify fun k => { k with sheets := k.sheets.insert (s, l) x }
   return x
@@ -371,8 +374,38 @@ def fuel : Nat := 4 * deepest
 /-- How many pairs of stretches are looked at before a loft is given up as not decided. -/
 def patience : Nat := 400000
 
+/-- At how many ends the stretches `p` and `q` join, of an outline of `pieces` pieces. -/
+def joins (pieces : Nat) (p q : Stretch) : Nat := (if p.meets pieces q then 1 else 0) + (if q.meets pieces p then 1 else 0)
+
+/-- Whether the sheets `a` and `b` of the stretches `p` and `q`, which may be one, show that these meet nowhere in their layer but
+where one ends and the other starts. -/
+def settled (pieces : Nat) (p q : Stretch) (a b : Sheet) : Bool :=
+  if p == q then joins pieces p q == 0 && (let (u, v) := shortened a.dx.c[0]! a.dy.c[0]!; forward [a] u v)
+  else if joins pieces p q == 0 then a.clear b
+  else joins pieces p q == 1 && (let (u, v) := between a b; forward [a, b] u v)
+
+/-- What to look at in place of the stretches `p` and `q` in the layer `l`, with the sheets `a` and `b`: halves of what adds the
+most. There is nothing where that is at the smallest size. -/
+def parts (pieces : Nat) (p q : Stretch) (l : Layer) (a b : Sheet) : Option (List (Stretch × Stretch × Layer)) :=
+  let joins := joins pieces p q
+  -- For one stretch or neighbours the directions matter, and for others the places.
+  let near := p == q || joins > 0
+  let sum := fun (f : Two → Int) (s : Sheet) => if near then f s.dx + f s.dy else f s.x + f s.y
+  let (x, y, z) := (sum along a, sum along b, sum up a + sum up b)
+  let (p₁, p₂) := p.halves
+  let (q₁, q₂) := q.halves
+  -- A curve that joins itself at both ends, or a corner, is only told apart when it is cut.
+  if z > x + y && l.d < deepest && joins < 2 then some [(p, q, l.halves.1), (p, q, l.halves.2)]
+  else if p == q then
+    if p.d ≥ deepest then none else some [(p₁, p₁, l), (p₂, p₂, l), (p₁, p₂, l)]
+  else if min p.d q.d ≥ deepest then none
+  -- Of neighbours both are halved, as their directions differ where they join.
+  else if joins == 1 then some [(p₁, q₁, l), (p₁, q₂, l), (p₂, q₁, l), (p₂, q₂, l)]
+  else if p.d < q.d || p.d == q.d && x ≥ y then some [(p₁, q, l), (p₂, q, l)]
+  else some [(p, q₁, l), (p, q₂, l)]
+
 /-- Shows that the stretches `p` and `q`, which may be one, meet nowhere in the layer `l` but where one ends and the
-other starts. Halves what adds the most until that shows, at most as often as the first number says, and throws the place where it
+other starts. Looks at `parts` until that shows, at most as deep as the first number says, and throws the place where it
 does not. -/
 def simple (t : Loft) : Nat → Stretch → Stretch → Layer → Search Unit
   | 0, p, q, l => throw ⟨l, p, q, false⟩
@@ -381,46 +414,11 @@ def simple (t : Loft) : Nat → Stretch → Stretch → Layer → Search Unit
     let k ← modifyGet fun k => (k.looked, { k with looked := k.looked + 1 })
     if k ≥ patience then throw ⟨l, p, q, true⟩
     let a ← sheet t p l
-    let b ← if p == q then pure a else sheet t q l
-    let joins := (if p.meets pieces q then 1 else 0) + (if q.meets pieces p then 1 else 0)
-    let done :=
-      if p == q then joins == 0 && (let (u, v) := shortened a.dx.c[0]! a.dy.c[0]!; forward [a] u v)
-      else if joins == 0 then a.clear b
-      else joins == 1 && (let (u, v) := between a b; forward [a, b] u v)
-    if done then return
-    -- For one stretch or neighbours the directions matter, and for others the places.
-    let near := p == q || joins > 0
-    let grids := fun (s : Sheet) => if near then #[s.dx, s.dy] else #[s.x, s.y]
-    let sum := fun (f : Two → Int) (s : Sheet) => (grids s).foldl (fun m g => m + f g) 0
-    let (x, y, z) := (sum along a, sum along b, sum up a + sum up b)
-    -- A curve that joins itself at both ends, or a corner, is only told apart when it is cut.
-    if z > x + y && l.d < deepest && joins < 2 then
-      simple t fuel p q l.halves.1
-      simple t fuel p q l.halves.2
-    else if p == q then
-      if p.d ≥ deepest then throw ⟨l, p, q, false⟩
-      let (p₁, p₂) := p.halves
-      simple t fuel p₁ p₁ l
-      simple t fuel p₂ p₂ l
-      simple t fuel p₁ p₂ l
-    else
-      if min p.d q.d ≥ deepest then throw ⟨l, p, q, false⟩
-      if joins == 1 || p.d < q.d || p.d == q.d && x ≥ y then
-        -- Of neighbours both are halved, as their directions differ where they join.
-        let (p₁, p₂) := p.halves
-        if joins == 1 then
-          let (q₁, q₂) := q.halves
-          simple t fuel p₁ q₁ l
-          simple t fuel p₁ q₂ l
-          simple t fuel p₂ q₁ l
-          simple t fuel p₂ q₂ l
-        else
-          simple t fuel p₁ q l
-          simple t fuel p₂ q l
-      else
-        let (q₁, q₂) := q.halves
-        simple t fuel p q₁ l
-        simple t fuel p q₂ l
+    let b ← sheet t q l
+    if settled pieces p q a b then return
+    match parts pieces p q l a b with
+    | none => throw ⟨l, p, q, false⟩
+    | some todo => todo.forM fun (p, q, l) => simple t fuel p q l
 
 /-- Bounds of the two coordinates of the points of the skin. -/
 def bounded (t : Loft) : Search (Fix × Fix) := do
