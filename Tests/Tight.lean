@@ -153,12 +153,16 @@ def frac : G Rat := do
 
 def powr (x : Rat) : Nat → Rat | 0 => 1 | n + 1 => powr x n * x
 
+/-- How many coefficients a polynomial in two variables of total degree at most `d` has. -/
+def count (d : Nat) : Nat := (d + 1) * (d + 2) / 2
+
+/-- A polynomial of total degree at most `d`, from its coefficients in the order of their degree. -/
+def twoOf (d : Nat) (c : Array Int) (off : Int) : Two :=
+  ⟨Two.build (d + 1) (d + 1) fun i j => c[(i + j) * (i + j + 1) / 2 + j]!, off⟩
+
 def evalTwo (d : Nat) (p : Two) (u v : Rat) : Rat := Id.run do
   let mut s : Rat := 0
-  let mut at_ := 0
-  for t in [0:d + 1] do for j in [0:t + 1] do
-    s := s + p.c[at_]! * (powr u (t - j) * powr v j)
-    at_ := at_ + 1
+  for i in [0:d + 1] do for j in [0:d + 1 - i] do s := s + p.at_ (d + 1) i j * (powr u i * powr v j)
   return s
 def evalLine (p : Array Int) (u : Rat) : Rat := p.foldr (fun (a : Int) (y : Rat) => y * u + (a : Rat)) 0
 def evalCube (p : Tight.Poly) (x y z : Rat) : Rat := Id.run do
@@ -186,7 +190,7 @@ def randTwo (d : Nat) (b : Nat) : G Two := do
   let mut c : Array Int := #[]
   for _ in [0:count d] do c := c.push (← coeff b)
   let e ← nat (2 ^ (← nat 40))
-  return ⟨c, if (← nat 3) == 0 then 0 else (e : Int)⟩
+  return twoOf d c (if (← nat 3) == 0 then 0 else (e : Int))
 
 def testMul (d n : Nat) : G Tally := do
   let mut t : Tally := {}
@@ -194,7 +198,7 @@ def testMul (d n : Nat) : G Tally := do
     let b := 57 - (count d).log2 - 1
     let p ← randTwo d (← nat (b + 1))
     let q ← randTwo d (← nat (b + 1))
-    let r := Two.mul d p q
+    let r := Two.mul (d + 1) (d + 1) p q
     for _ in [0:4] do
       let (u, v) := (← frac, ← frac)
       let (x, y, z) := (evalTwo d p u v, evalTwo d q u v, evalTwo d r u v)
@@ -202,7 +206,7 @@ def testMul (d n : Nat) : G Tally := do
         t := t.add (absr ((x + e * p.off) * (y + f * q.off) / unit - z)) r.off fun _ => s!"d {d} at {u} {v}: {repr p.c} {p.off} {repr q.c} {q.off}"
   return t
 
-def randLine (n b : Nat) : G Line := do
+def randLine (n b : Nat) : G Two := do
   let mut c : Array Int := #[]
   for _ in [0:n] do c := c.push (← coeff b)
   let e ← nat (2 ^ (← nat 40))
@@ -213,7 +217,7 @@ def testLine (n k : Nat) : G Tally := do
   for _ in [0:k] do
     let b := 57 - n.log2 - 1
     let p ← randLine n (← nat (b + 1)); let q ← randLine n (← nat (b + 1))
-    let r := Line.mul p q
+    let r := Two.mul n 1 p q
     for _ in [0:4] do
       let u ← frac
       let (x, y, z) := (evalLine p.c u, evalLine q.c u, evalLine r.c u)
@@ -299,10 +303,8 @@ def qint (p : Q) (a b : Rat) : Rat := Id.run do
 /-- `∫_{u0}^{u1} ∫_{r(u)}^{1} p dv du`, in units, for the polynomial `p` in units. -/
 def exactOver (d : Nat) (p : Two) (r : Q) (u0 u1 : Rat) : Rat := Id.run do
   let mut s : Rat := 0
-  let mut at_ := 0
   for t in [0:d + 1] do for j in [0:t + 1] do
-    let c := p.c[at_]!
-    at_ := at_ + 1
+    let c := p.at_ (d + 1) (t - j) j
     if c != 0 then
       let f := qadd #[1] ((qpow r (j + 1)).map (- ·))
       let f := f.map (· * (c : Rat) / (j + 1 : Nat))
@@ -312,7 +314,7 @@ def exactOver (d : Nat) (p : Two) (r : Q) (u0 u1 : Rat) : Rat := Id.run do
 def ofTerms (d : Nat) (l : List (Nat × Nat × Rat)) : Two := Id.run do
   let mut c : Array Int := Array.replicate (count d) 0
   for (i, j, x) in l do c := c.modify ((i + j) * (i + j + 1) / 2 + j) (· + (x * unit).floor)
-  return ⟨c, 0⟩
+  return twoOf d c 0
 
 /-- `p = k (v - r u) h(u, v)`, with `h` near one, `r` a line or a curve that leaves the square at a rational place. The exact integral
 of its positive part against `positive`. Everything has denominators that go into the unit. -/
@@ -353,7 +355,7 @@ def testPositive (k : Nat) (wide : Bool) : G (Tally × Rat) := do
     let v := exactOver d p r u0 u1
     let flip ← nat 4
     -- the mirror images, and the variables exchanged
-    let p := if flip % 2 == 1 then p.turned d else p
+    let p := if flip % 2 == 1 then p.turned (d + 1) else p
     let ((lo, hi), _) := p.positive d
     widest := max widest ((hi - lo : Int) : Rat)
     t := t.add (max (v - hi) (lo - v)) 0 fun _ => s!"positive {repr p.c}: {lo} {hi} {fl v}, r {r}, {u0} {u1}"
@@ -368,7 +370,7 @@ def testPositiveLinear (k : Nat) : G Tally := do
     let nz : G Int := do let x ← upTo s; return if x == 0 then 1 else x
     let (a, b, c) := (← upTo (← nat 56), ← nz, ← nz)
     let off : Int := ((← nat (2 ^ (← nat 30))) : Nat)
-    let p : Two := { ofTerms d [] with c := ((Array.replicate (count d) (0 : Int)).set! 0 a |>.set! 1 b |>.set! 2 c), off }
+    let p : Two := twoOf d ((Array.replicate (count d) (0 : Int)).set! 0 a |>.set! 1 b |>.set! 2 c) off
     let ((lo, hi), _) := p.positive d
     let pos3 := fun (x : Rat) => if x ≤ 0 then (0 : Rat) else x * x * x / 6
     let exact := fun (a : Rat) => let (b, c) : Rat × Rat := (size b, size c)
@@ -387,7 +389,7 @@ def testBetween (k : Nat) : G (Tally × Tally) := do
     let p ← randLine n (← nat 53)
     let (s, e) := (← frac, ← frac)
     let (s, e) := (min s e, max s e)
-    let (lo, hi) := p.between (s * unit).floor (e * unit).floor
+    let (lo, hi) := Line.between n p (s * unit).floor (e * unit).floor
     let v := qint (p.c.map fun (x : Int) => (x : Rat)) s e
     for f in [(1 : Rat), -1] do
       let v := v + f * p.off * (e - s)
@@ -395,7 +397,7 @@ def testBetween (k : Nat) : G (Tally × Tally) := do
     -- a curve with a slope of one sign that crosses the level somewhere: the guess is moved off by a random amount
     let level : Int := if (← nat 2) == 0 then unit else -unit
     let guess : Int := (max (-1) (min 1 (← frac)) * unit).floor
-    if let some ((x, y), w) := p.atLeast level (some guess) then
+    if let some ((x, y), w) := Line.atLeast n p level (some guess) then
       for _ in [0:4] do
         let u ← frac
         let v := evalLine p.c u
@@ -466,7 +468,7 @@ def testRound (k : Nat) : G Tally := do
   return t
 
 /-- Polynomials with whole numbers for enclosed coefficients: the numbers of the enclosures that lie furthest. -/
-def testOfCubes (k : Nat) : G Tally := do
+def testOfCube (k : Nat) : G Tally := do
   let mut t : Tally := {}
   for _ in [0:k] do
     let n ← nat 4
@@ -477,7 +479,7 @@ def testOfCubes (k : Nat) : G Tally := do
       let a : Rat := mkRat (← upTo (← nat 60)) (1 + (← nat 1000)) * k0
       let w : Rat := mkRat (← nat (2 ^ (← nat 40))) (2 ^ (← nat 100)) * k0
       l := l.push (match ← nat 4 with | 0 => ⟨0, 0⟩ | 1 => ⟨a, a⟩ | _ => ⟨a, a + w⟩)
-    let some p := (Tight.Poly.ofCubes [⟨n, l⟩]).head? | continue
+    let p := Tight.Poly.ofCube ⟨n, l⟩
     let top := l.foldl (fun s x => max s (max x.hi (-x.lo))) 0
     if top == 0 then continue
     let e : Int := (top.den.log2 : Int) - top.num.natAbs.log2
@@ -492,7 +494,7 @@ def testOfCubes (k : Nat) : G Tally := do
         hi := hi + (if u ≥ 0 then c.hi else c.lo) * u
         lo := lo + (if u ≥ 0 then c.lo else c.hi) * u
       let v := evalCube p x y z
-      t := t.add (max (hi * scale - v) (v - lo * scale)) p.off fun _ => s!"ofCubes n {n} at {x} {y} {z}: off {p.off}"
+      t := t.add (max (hi * scale - v) (v - lo * scale)) p.off fun _ => s!"ofCube n {n} at {x} {y} {z}: off {p.off}"
   return t
 
 /-- A polynomial that has an error already, moved to a part of the cell. -/
@@ -590,7 +592,7 @@ def testIntegral (n : Nat) : G Tally := do
   for _ in [0:n] do
     let d := 1 + (← nat 8)
     let p ← randTwo d (← nat 54)
-    let (lo, hi) := p.integral d
+    let (lo, hi) := p.integral (d + 1)
     let v := exactOver d p #[-1] (-1) 1
     for s in [(1 : Rat), -1] do
       let v := v + 4 * s * p.off
@@ -607,12 +609,12 @@ def testAtLeast (k : Nat) : G Tally := do
     let mut c : Array Int := #[← upTo 54, (if (← nat 2) == 0 then 1 else -1) * 2 ^ 53]
     for i in [2:n] do c := c.push (← upTo (50 - min 49 (small + i)))
     let e ← nat (2 ^ (← nat 45))
-    let p : Line := ⟨c, (e : Int)⟩
+    let p : Two := ⟨c, (e : Int)⟩
     let level : Int := if (← nat 2) == 0 then unit else -unit
     let start : Rat := mkRat (level - c[0]!) c[1]!.natAbs * (if c[1]! < 0 then -1 else 1)
     let near ← upTo (← nat 50)
     let guess : Int := max (-unit) (min unit ((start * unit).floor + near))
-    if let some ((x, y), w) := p.atLeast level (some guess) then
+    if let some ((x, y), w) := Line.atLeast n p level (some guess) then
       for m in [x, y] do for h in [(0 : Rat), mkRat 1 3, mkRat (-1) 3, 1, -1, 1000, -1000] do
         let u := (m + h) / unit
         if -1 ≤ u && u ≤ 1 then
@@ -770,7 +772,7 @@ def steps (n : Nat) : List (String × G (List Tally)) :=
   ([2, 5, order, 20].map fun d => (s!"products of order {d}", do return [← testMul d n])) ++
   ([5, 2 * order + 1, 33].map fun l => (s!"products of {l} coefficients", do return [← testLine l n])) ++
   [("the roundings", do return [← testRound (10 * n)]),
-   ("whole numbers for enclosures", do return [← testOfCubes (3 * n)]),
+   ("whole numbers for enclosures", do return [← testOfCube (3 * n)]),
    ("a polynomial over a part of the cell", do return [← testMoved n, ← testMovedOff n]),
    ("a polynomial's range", do return [← testRange n]),
    ("the share of a half-space", do let (t, t') ← testShareOff (10 * n); return [← testShare (10 * n), t, t', ← testSharePower (10 * n)]),
