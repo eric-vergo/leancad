@@ -783,9 +783,9 @@ private def seamsFit (t : Text) (f : Read) (g : Skin) (s : Surf) (out : Bool) (s
   | [((a, b, _), l)], [_] => return along l && onAxis a && onAxis b && (closed || ((← vertex t a) |> V3.iv |> (· - V3.iv (← vertex t b))).long.lo > d)
   | [((a, b, _), l), ((a', b', _), l')], [[u, v, u', v']] =>
     guard (closed && !onAxis a && a = b && a' = b' && u.1 = u'.1 && v.1 = v'.1 && (along l && around l' || around l && along l'))
-    let (x, y) := ((← path u).headD default, (← path v).headD default)
-    let n : V3 Iv := V3.of (s.grad (Sweep.exact x.first.place))
-    return (((outset x).cross (outset y)).dot n).signOf.any fun k => (k > 0) == out
+    let (x, y) := (← path u, ← path v)
+    let n : V3 Iv := V3.of (s.grad (Sweep.exact (x.headD default).first.place))
+    return (((← outset d x).cross (← outset d y)).dot n).signOf.any fun k => (k > 0) == out
   | _, _ => none : Option Bool).getD false
 
 /-- Whether two faces are of one surface and on one side of it. -/
@@ -923,12 +923,12 @@ def check (first : Nat) (text : String) (book : Ledger) : Res Verdict := do
       match framed e.curve with
       | [] => if let [s, s'] := on then
           let told ← spend ((l.map fun p => p.work s + p.work s').sum)
-          unless told && Patch.measured s && Patch.measured s' && Patch.crosses s s' (steps l) l do leave "whether two surfaces cross along an edge"
+          unless told && Patch.measured s && Patch.measured s' && oneWay s s' d l do leave "whether two surfaces cross along an edge"
       | frame => for s in frame do shown (← lies s d l) "an edge on another curve" "whether an edge is on its curve"
       shown (Patch.comes (V3.of e.mark) d (steps l) l) "an edge that runs elsewhere" "whether an edge runs through its middle"
       if closed then
         let way := e.curve.way ((e.ends.map (·.1)).getD (.turn 1 0))
-        shown (((outset (l.headD default)).dot (V3.of way)).signOf.map (· > 0)) "an edge that runs the other way" "which way an edge runs"
+        shown ((outset d l).bind fun v => (v.dot (V3.of way)).signOf.map (· > 0)) "an edge that runs the other way" "which way an edge runs"
     let drawn : Std.HashMap Nat (List Patch) := .ofList (tracks.map fun (n, _, _, _, l) => (n, l))
     let path := fun ((e, fwd) : Nat × Bool) => (do
       let l ← drawn[e]?

@@ -1685,7 +1685,7 @@ private def head (name about within : String) : String :=
     "#9=(GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#8)) GLOBAL_UNIT_ASSIGNED_CONTEXT((#5,#6,#7)) REPRESENTATION_CONTEXT('','3D'));\n"
 
 /-- The entities of a file with the name `name` that has the solids `body`, and what its edges and faces stand for. -/
-private def entities (name : String) (body : W (List Nat)) : Res (String × Reread.Ledger) := do
+def entities (name : String) (body : W (List Nat)) : Res (String × Reread.Ledger) := do
   let all : W Unit := do
     let solids ← body
     let axes ← frame (vec 0 0 0) (vec 0 0 1) (vec 1 0 0)
