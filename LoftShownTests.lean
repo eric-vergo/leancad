@@ -20,6 +20,14 @@ namespace LoftShownTests
 
 /-- Recipes of which only the triangles are tested, not the volume. -/
 def others : List (String × Built) := [
+  ("a hollow elbow", hollow (bend 15) [bend 12] (below := .square) (above := .square)),
+  ("a drilled elbow", elbow \ rod (vec (-60) 0 20) (vec 60 0 20) 4),
+  ("a prism cut off at a slope", cutOff),
+  ("a drill as wide as the end", adapter \ rod (vec 0 0 40) (vec 0 0 61) 15),
+  ("a drill as wide as the end, all the way", adapter \ rod (vec 0 0 (-1)) (vec 0 0 61) 15),
+  ("a pin as wide as the end, from within", adapter ∪ rod (vec 0 0 40) (vec 0 0 80) 15),
+  ("a drilled pyramid", (Loft.through [.square 40 0, .point 0 0 60]).built \ rod (vec (-60) 0 20) (vec 60 0 20) 4),
+  ("a spindle", Loft.through [.point 0 0 0, .circle 20 30, .square 20 60, .point 0 0 90]),
   ("a loft with two holes", hollow [.square 60 0, .square 40 60]
     [[(Outline.circle 8 (-1)).moved 9 9, (Outline.circle 5 61).moved 9 9], [(Outline.circle 8 (-1)).moved (-9) (-9), (Outline.circle 5 61).moved (-9) (-9)]]),
   ("a hollow vase", hollow [.circle 20 0, .circle 30 25, .circle 12 60, .circle 18 80] [[.circle 18 0, .circle 28 25, .circle 10 60, .circle 16 80]]),

@@ -35,10 +35,11 @@ def weightsAt (t : Loft) (k : Nat) (u : Float) : Array (Float × Float) :=
     (c.get! 0 + u * (c.get! 1 + u * (c.get! 2 + u * c.get! 3)), (c.get! 1 + u * (2 * c.get! 2 + 3 * u * c.get! 3)) / h)
 
 /-- A piece of an outline in floating point: a line from a point with its way to the other end, or an arc with its
-centre, its radius, the angle where it starts and how far it turns. -/
+centre, its radius, the angle where it starts and how far it turns, or a part of an ellipse about a centre, as `Span.oval`. -/
 inductive Run where
   | line (x y u v : Float)
   | arc (x y r a turn : Float)
+  | oval (x y u u' v v' a turn : Float)
 deriving Inhabited
 
 /-- The pieces of the outlines in floating point, in the unit of what was given. -/
@@ -48,7 +49,8 @@ def runs (t : Loft) : Array (Array Run) :=
   let one := fun (x : Fix) => near x * unit
   t.spans.map (·.map fun
     | .line p q => .line (one p.1) (one p.2) (one (q.1 - p.1)) (one (q.2 - p.2))
-    | .arc c r a e => .arc (one c.1) (one c.2) (one r) (near a) (near (e - a)))
+    | .arc c r a e => .arc (one c.1) (one c.2) (one r) (near a) (near (e - a))
+    | .oval c u v a e => .oval (one c.1) (one c.2) (one u.1) (one u.2) (one v.1) (one v.2) (near a) (near (e - a)))
 
 /-- `across l w i s` gives, at the share `s` of the length of the piece `i`, the point of the cross-section of the
 outlines `l` with the weights `w`, and the rates at which it changes along the outline and with the height. -/
@@ -58,10 +60,21 @@ def across (l : Array (Array Run)) (w : Array (Float × Float)) (i : Nat) (s : F
     let (x, y, dx, dy) := match l[i]! with
       | .line x y u v => (x + u * s, y + v * s, u, v)
       | .arc x y r a turn => let (c, k) := (r * (a + turn * s).cos, r * (a + turn * s).sin); (x + c, y + k, -k * turn, c * turn)
+      | .oval x y u u' v v' a turn =>
+        let (c, k) := ((a + turn * s).cos, (a + turn * s).sin)
+        (x + u * c + v * k, y + u' * c + v' * k, (v * c - u * k) * turn, (v' * c - u' * k) * turn)
     p := (p.1 + v * x, p.2 + v * y)
     a := (a.1 + v * dx, a.2 + v * dy)
     b := (b.1 + v' * x, b.2 + v' * y)
   return (p, a, b)
+
+/-- For the weights of a layer, how much higher the skin is than the height that it is given by, as `z + a x + b y`, and how fast
+these three change with that height. -/
+def liftAt (t : Loft) (w : Array (Float × Float)) : Pt × Pt :=
+  let near := fun (x : Fix) => Float.ofInt x.mid / Float.ofInt (2 ^ B)
+  (t.planes.zip w).foldl (init := (⟨0, 0, 0⟩, ⟨0, 0, 0⟩)) fun (s, r) (p, v, v') => match p with
+    | some p => let p : Pt := ⟨near p.a, near p.b, near p.z⟩; (s + p.smul v, r + p.smul v')
+    | none => (s, r)
 
 /-! ### Triangles -/
 
@@ -99,13 +112,21 @@ def mesh (t : Loft) (n : Nat := 24) : Mesh := Id.run do
     for j in [if k == 0 then 0 else 1:n + 1] do
       let u := j.toFloat / n.toFloat
       let w := t.weightsAt k u
+      -- In a point the skin has no normal, and takes the one a little way from there.
+      let near := 1 / 1024
+      let w' := if t.tips.1 && k == 0 && j == 0 then t.weightsAt k near
+        else if t.tips.2 && k + 1 == t.weights.size && j == n then t.weightsAt k (1 - near) else w
       let h := z[k]! + (z[k + 1]! - z[k]!) * u
+      let (up, more) := t.liftAt w
       let mut row : Array Pt := #[]
       for i in [0:pieces] do
         for s in [0:n + 1] do
-          let (p, a, b) := across l w i (s.toFloat / n.toFloat)
-          row := row.push ⟨p.1, p.2, h⟩
-          normals := normals.push (Pt.unit ⟨a.2, -a.1, a.1 * b.2 - a.2 * b.1⟩)
+          let (p, _) := across l w i (s.toFloat / n.toFloat)
+          let (_, a, b) := across l w' i (s.toFloat / n.toFloat)
+          row := row.push ⟨p.1, p.2, h + up.z + up.x * p.1 + up.y * p.2⟩
+          let along : Pt := ⟨a.1, a.2, up.x * a.1 + up.y * a.2⟩
+          let rise : Pt := ⟨b.1, b.2, 1 + more.z + more.x * p.1 + more.y * p.2 + up.x * b.1 + up.y * b.2⟩
+          normals := normals.push (along.cross rise).unit
       points := points ++ row
       rows := rows.push row
   let wide := pieces * (n + 1)
@@ -113,14 +134,16 @@ def mesh (t : Loft) (n : Nat := 24) : Mesh := Id.run do
     for i in [0:pieces] do
       for s in [0:n] do
         let a := r * wide + i * (n + 1) + s
-        triangles := (triangles.push (a, a + 1, a + wide + 1)).push (a, a + wide + 1, a + wide)
+        if r > 0 || !t.tips.1 then triangles := triangles.push (a, a + 1, a + wide + 1)
+        if r + 2 < rows.size || !t.tips.2 then triangles := triangles.push (a, a + wide + 1, a + wide)
   let skin := triangles.size
   -- An end leaves out the last point of each piece, which is the first of the next.
   let ring := (Array.range wide).filter fun i => i % (n + 1) != n
-  for (row, up) in [(rows[0]!, false), (rows.back!, true)] do
+  for (row, up) in (if t.tips.1 then [] else [(rows[0]!, false)]) ++ if t.tips.2 then [] else [(rows.back!, true)] do
     let l := ring.map fun i => row[i]!
     let from_ := points.size
-    let way : Pt := ⟨0, 0, if up then 1 else -1⟩
+    let (s, _) := t.liftAt (if up then t.weightsAt (t.weights.size - 1) 1 else t.weightsAt 0 0)
+    let way := (⟨-s.x, -s.y, 1⟩ : Pt).unit.smul (if up then 1 else -1)
     points := points ++ l
     normals := normals ++ l.map fun _ => way
     triangles := triangles ++ (ears (l.map fun p => (p.x, p.y))).map fun (a, b, c) =>
@@ -224,7 +247,31 @@ def shape (t : Loft) : Net.Shape :=
   let whole := Net.walled {} ((Array.range pieces).map (wall 0 all)) z[0]! top fun h x y =>
     Net.within2 (Net.outlined ((Array.range pieces).map fun i => point 0 all i h)) x y
   let walls := (Array.range (cuts.size - 1)).flatMap fun k => (Array.range pieces).map (wall cuts[k]! cuts[k + 1]!)
-  { whole with skins := walls ++ whole.skins.extract pieces whole.skins.size }
+  let flat : Net.Shape := { whole with skins := walls ++ whole.skins.extract pieces whole.skins.size }
+  if !t.isTilted then flat else
+  -- Each point is lifted as its cross-section is.
+  let up := fun (h x y : Float) => let (s, _) := t.liftAt (layer 0 all h); h + s.z + s.x * x + s.y * y
+  let put := fun (p : Pt) => (⟨p.x, p.y, up p.z p.x p.y⟩ : Pt)
+  let ends := (whole.skins.extract pieces whole.skins.size).map fun k =>
+    let o := put (k.at_ 0.5 0.5)
+    Net.flat o (put (k.at_ 1 0.5) - o) (put (k.at_ 0.5 1) - o)
+  let low := z[0]!
+  { flat with
+    skins := walls.map (fun k => { at_ := fun u v => put (k.at_ u v), form := .spline }) ++ ends
+    side := fun p =>
+      if p.z < up low p.x p.y || p.z > up top p.x p.y then 1 else
+      whole.side ⟨p.x, p.y, Id.run do
+        -- The place where a line between two known values has the height, over and over. The weight of a value that stays is halved.
+        let mut (a, u) := (low, up low p.x p.y - p.z)
+        let mut (b, v) := (top, up top p.x p.y - p.z)
+        let mut m := a
+        for _ in [0:40] do
+          if v == u then break
+          m := (a * v - b * u) / (v - u)
+          let w := up m p.x p.y - p.z
+          if w.abs < Tol.rounding * (top - low) then break
+          if w < 0 then a := m; u := w; v := v / 2 else b := m; v := w; u := u / 2
+        return m⟩ }
 
 /-- The loft as a STEP file, its skin written as splines. -/
 def step (t : Loft) (name : String) : Except String String := t.shape.step name

@@ -152,20 +152,38 @@ def shape (b : Built) : Res Net.Shape := do
   let more ← l.mapM fun (s, r) => skins s r
   return { skins := own ++ more.flatten, side }
 
+/-- Whether the surface `k` is seen to bound the solid: whether, at one of the points looked at, the solid is on one side of it only. -/
+def bounds (side : Pt → Float) (size : Float) (k : Net.Skin) : Bool :=
+  (List.range 40).any fun i => (List.range 40).any fun j =>
+    let (u, v) := ((i.toFloat + 0.47) / 40, (j.toFloat + 0.53) / 40)
+    let (p, n) := (k.at_ u v, (k.normal u v).unit.smul (size * Tol.corner))
+    (side (p + n) < 0) != (side (p - n) < 0)
+
+/-- What `f` makes of the recipe's solid. Where a tool is just as wide as the end of a loft, nothing is left of that end but its border, on which
+no face can be found. So where `f` fails, it is tried once more without the surfaces that are not seen to bound the solid. If one of them was needed
+after all, the faces do not close up. -/
+def making {α : Type} (b : Built) (f : Net.Shape → Except String α) : Res α := do
+  let s ← b.shape
+  let why ← match f s with
+    | .ok x => return x
+    | .error why => pure why
+  let some r := b.room | refuse .undecided s!"the faces of a loft with solids: {why}"
+  let left := s.skins.filter (bounds s.side (r.2 - r.1).len)
+  if !left.isEmpty && left.size < s.skins.size then
+    if let .ok x := f { s with skins := left } then return x
+  refuse .undecided s!"the faces of a loft with solids: {why}"
+
 /-- `b.mesh fine` is the recipe in triangles that stay within about `fine` of its size from its surface. -/
 def mesh (b : Built) (fine : Float := 1 / 2000) : Res Mesh := do
-  match (← b.shape).net >>= (·.mesh fine) with
-  | .ok m => if m.closed then return m else refuse .undecided "triangles that do not close up, of a loft with solids"
-  | .error why => refuse .undecided s!"the faces of a loft with solids: {why}"
+  b.making fun s => do
+    let m ← s.net >>= (·.mesh fine)
+    if m.closed then return m else throw "the triangles do not close up"
 
 /-- A picture of the recipe along `way` (`Net.Mesh.picture`). -/
 def picture (b : Built) (way : P3) (size : Nat) (lines : Bool := true) : Res ByteArray := do (← b.mesh).picture way size lines
 
 /-- The recipe as a STEP file. -/
-def step (b : Built) (name : String) : Res String := do
-  match (← b.shape).step name with
-  | .ok s => return s
-  | .error why => refuse .undecided s!"the faces of a loft with solids: {why}"
+def step (b : Built) (name : String) : Res String := b.making (·.step name)
 
 end Built
 end LeanKernel.Loft

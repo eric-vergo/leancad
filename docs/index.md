@@ -828,6 +828,30 @@ refused with the reason. `lake exe lofts DIR` draws them all.
 | `(below := .leaning 20)`, `(above := .leaning 20)` | At 20 degrees from the right angle, so that the solid widens from the outline on. A negative angle narrows it. Each side of the outline leans by the angle |
 | `.square (hold := 5)`, `.leaning 20 (hold := 5)` | The skin keeps this direction for a height of 5, and then begins to bend |
 
+The first outline or the last may be one point, `.point x y z`: `Loft.through [.square 40 0, .point 0 0 60]` is a pyramid, of volume
+32000. The skin comes to it as the spline runs (`.free`). A point has no corners, so the lists of `.starting` and `.byHand` leave it out.
+
+The plane of an outline can be tilted, less than 90 degrees either way. `s.tilted a` tilts the outline `s` by `a` degrees about the line
+through the origin along x, `(axis := 90)` about the one along y, and `(about := (x, y))` about a line through another point. What is to
+the left of the line goes up. The outline keeps its shape in its plane, and `moved` takes the line along. So this is an elbow
+between two round pipes:
+
+```lean
+import LeanKernel
+open LeanKernel
+
+def elbow := Loft.through [.circle 15 0, ((Loft.Outline.circle 15 60).tilted 45 (axis := 90)).moved 20 0]
+  (below := .square) (above := .square)
+
+#eval elbow.map (·.told)                          -- "volume 44329.8218505 ± 0.0000004 (computed bounds, not proved)"
+```
+
+* The cross-sections of such a loft are in planes that turn from the one outline's to the next one's, as the skin goes. `.square` and
+  `.leaning` are measured from the tilted plane. A skin that is `.straight` is straight seen from above.
+* It is refused where these planes meet beside the loft: where the outlines are tilted much, and are close to each other.
+* `Loft.hollow` needs holes whose outlines have the same planes, `((Loft.Outline.circle 12 60).tilted 45 (axis := 90)).moved 20 0`
+  here. For any other two lofts that meet, one of them with a tilted outline, there is no volume.
+
 A loft is joined to solids, cut by them and intersected with them by the same signs as solids are with one another, once
 one part is written as a recipe by `built`:
 
@@ -876,7 +900,8 @@ def vase := Loft.hollow [.circle 20 0, .circle 30 25, .circle 12 60] [[.circle 1
 ```
 
 The volume of a loft by itself is the integral over the height of the area of the cross-section, which is computed with enclosures. That
-these steps are right is tested against numbers integrated outside the kernel, and not proved. The triangles, the picture
+these steps are right is tested against numbers integrated outside the kernel, and not proved. For a straight skin between
+outlines that are not tilted, `Spec.loftVolume` in `proofs/Proofs/Loft.lean` states what is to be proved. The triangles, the picture
 and the STEP file (`Loft.mesh`, `Loft.picture`, `Loft.step`) are in floating point.
 
 ### What the tests compare

@@ -58,9 +58,7 @@ def Meeting.turned : Meeting → Meeting
 
 /-- In how many stretches the wall `i` is looked at first, so that no arc turns by more than about half a unit in one. -/
 def _root_.LeanKernel.Loft.bent (t : Loft) (i : Nat) : Nat :=
-  t.spans.foldl (init := 1) fun n l => match l[i]! with
-    | .line .. => n
-    | .arc _ _ a e => max n ((2 * Fix.size (e - a) >>> Outline.bits).toNat + 1)
+  t.spans.foldl (init := 1) fun n l => max n ((2 * Fix.size l[i]!.turn >>> Outline.bits).toNat + 1)
 
 /-- The stretches of all walls of a loft that are looked at first. -/
 def _root_.LeanKernel.Loft.stretches (t : Loft) : List (Nat × Side) :=
@@ -88,6 +86,13 @@ def _root_.LeanKernel.Short.range (p : Short) : Int × Int :=
 def _root_.LeanKernel.Loft.stretch (t : Loft) (wall : Nat) (a : Side) : Array Span.Lines :=
   t.spans.map fun l => l[wall]!.lines Outline.bits Short.degree a.1 a.2
 
+/-- The sum of `f w` times `z + a x + b y` over the tilted outlines of a layer (`Loft.lifts`), with their weights `w`. -/
+def _root_.LeanKernel.Loft.lifted (t : Loft) (layer : Nat) (f : Cubic → Short) (x y : Short) (whole : Bool := true) : Short :=
+  let of := fun (x : Fix) => let k := Outline.bits - Tight.bits; Short.const (x.lo >>> k) (Fix.up x.hi k)
+  (t.lifts layer).foldl (init := Short.const 0 0) fun s (w, z, a, b) =>
+    let p := ((of a).mul x).add ((of b).mul y)
+    s.add ((f w).mul (if whole then (of z).add p else p))
+
 /-- A point of the skin in the layer `layer`, in space, on the stretch of a wall whose outlines are `l`. Its place along the outline
 is a polynomial in the variable `axis`, and its height in the third variable, over the shares `h` of the layer. -/
 def _root_.LeanKernel.Loft.skinAt (t : Loft) (s : Seat) (axis layer : Nat) (l : Array Span.Lines) (h : Side) : V3 Short := Id.run do
@@ -105,6 +110,7 @@ def _root_.LeanKernel.Loft.skinAt (t : Loft) (s : Seat) (axis layer : Nat) (l : 
       y := y.add (w.mul (line l.y))
   let (z₀, z₁) := (t.heights[layer]!, t.heights[layer + 1]!)
   let z := Short.along 2 #[one (z₀ + (z₁ - z₀) * h.1), one ((z₁ - z₀) * h.2)] 2
+  let z := z.add (t.lifted layer (fun c => Short.along 2 ((Cubic.about c h.1 h.2).map one) 4) x y)
   let p : V3 Short := ⟨x.shifted t.scale, y.shifted t.scale, z⟩
   return if s == {} then p else V3.of s.o + V3.way (V3.of s.i) (V3.of s.j) (V3.of s.k) p
 
@@ -204,6 +210,11 @@ def meeting (a b : Loft × Seat) : Res Meeting := do
   if same a b then return .first []
   if split a b then return .apart
   let (t, s) := a; let (r, m) := b
+  -- Cross-sections in planes that are tilted are compared only where both lofts have the same planes.
+  if t.isTilted || r.isTilted then
+    let planes := fun (t : Loft) => (List.range t.weights.size).map t.lifts
+    unless s == m && t.heights == r.heights && t.scale == r.scale && planes t == planes r do
+      refuse .unsupported "bounds on the volume of two lofts that meet and whose outlines are not in the same planes, one of which is tilted"
   unless (s.k.cross m.k).isZero do
     refuse .unsupported "bounds on the volume of two lofts that meet and whose outlines are not in parallel planes"
   -- The second loft is seen in the frame of the first, where its height `z` is at `e z + shift`.

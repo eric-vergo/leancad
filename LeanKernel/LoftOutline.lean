@@ -27,7 +27,7 @@ A choice that the outlines do not allow is refused.
 ## Main definitions
 
 * `LeanKernel.Loft.Outline`: an outline of lines and arcs at a height.
-* `LeanKernel.Loft.Outline.square`, `.rect`, `.circle`, `.polygon`, `.path`: outlines.
+* `LeanKernel.Loft.Outline.square`, `.rect`, `.circle`, `.polygon`, `.path`: outlines, and `.point` for an end in a point.
 * `LeanKernel.Loft.Matching`: how points of the outlines are matched.
 * `LeanKernel.Loft.Outline.matched`: the outlines cut into pieces that belong together.
 * `LeanKernel.Loft.Outline.outward`: which way each point of an outline moves when its sides move out.
@@ -40,22 +40,38 @@ loft, outline, section, matching, twist
 namespace LeanKernel.Loft
 open Solid
 
+/-- How the plane of an outline is tilted: by `degrees` about the line through the point `about` in the direction `axis`, whose length
+is one. What lies to the left of the line is lifted by a positive angle. -/
+structure Tilt where
+  degrees : Rat
+  axis : P2
+  about : P2
+
 /-- A closed outline of lines and arcs in the plane at `height`: from `start` along `legs`, and straight back to the
-start if they do not end there. -/
+start if they do not end there. The plane may then be tilted. -/
 structure Outline where
   start : P2
   legs : List Leg
   height : Rat
+  tilt : Option Tilt := none
 
 namespace Outline
 
 /-- The outline from `start` along `legs`, at the height `z`. -/
-def path (start : P2) (legs : List Leg) (z : Rat) : Outline := ⟨start, legs, z⟩
+def path (start : P2) (legs : List Leg) (z : Rat) : Outline := { start, legs, height := z }
 
 /-- The outline with straight sides through `points`, at the height `z`. -/
 def polygon (points : List P2) (z : Rat) : Outline := match points with
-  | [] => ⟨(0, 0), [], z⟩
-  | p :: rest => ⟨p, rest.map .to ++ [.to p], z⟩
+  | [] => path (0, 0) [] z
+  | p :: rest => path p (rest.map .to ++ [.to p]) z
+
+/-- The point `(x, y)` at the height `z`, in which a loft ends. -/
+def point (x y : Surd) (z : Rat) : Outline := path (x, y) [.to (x, y)] z
+
+/-- Where the outline is one point, that point. -/
+def point? (s : Outline) : Option P2 := match s.legs with
+  | [.to p] => if p == s.start then some p else none
+  | _ => none
 
 /-- A rectangle `w` wide along x and `d` deep along y about the z axis, at the height `z`. -/
 def rect (w d : Surd) (z : Rat) : Outline :=
@@ -66,7 +82,7 @@ def rect (w d : Surd) (z : Rat) : Outline :=
 def square (a : Surd) (z : Rat) : Outline := rect a a z
 
 /-- A circle of radius `r` about the z axis, at the height `z`. -/
-def circle (r : Surd) (z : Rat) : Outline := ⟨(r, 0), [.arc (0, 0) true (r, 0)], z⟩
+def circle (r : Surd) (z : Rat) : Outline := path (r, 0) [.arc (0, 0) true (r, 0)] z
 
 /-- The regular outline of `n` straight sides with its corners `r` from the z axis, the first of them on the x axis,
 at the height `z`. Its corners are those of `degrees`, exact where that is. -/
@@ -77,14 +93,22 @@ def regular (n : Nat) (r : Surd) (z : Rat) : Outline :=
 def rounded (w d r : Surd) (z : Rat) : Outline :=
   let (x, y) := (w / 2, d / 2)
   let (u, v) := (x - r, y - r)
-  ⟨(-u, -y), [.to (u, -y), .arc (u, -v) true (x, -v), .to (x, v), .arc (u, v) true (u, y), .to (-u, y),
-    .arc (-u, v) true (-x, v), .to (-x, -v), .arc (-u, -v) true (-u, -y)], z⟩
+  path (-u, -y) [.to (u, -y), .arc (u, -v) true (x, -v), .to (x, v), .arc (u, v) true (u, y), .to (-u, y),
+    .arc (-u, v) true (-x, v), .to (-x, -v), .arc (-u, -v) true (-u, -y)] z
 
 /-- `s.map f` is the outline with `f` applied to its points and centres. For `f` a motion of the plane that keeps its
 orientation. -/
 def map (s : Outline) (f : P2 → P2) : Outline :=
-  { s with start := f s.start, legs := s.legs.map fun
+  let tilt := s.tilt.map fun t => let (o, p) := (f (0, 0), f t.axis); { t with about := f t.about, axis := (p.1 - o.1, p.2 - o.2) }
+  { s with start := f s.start, tilt, legs := s.legs.map fun
     | .to p => .to (f p) | .arc c w p => .arc (f c) w (f p) | .bend c w p => .bend (f c) w (f p) }
+
+/-- `s.tilted a` is the outline with its plane tilted by `a` degrees, less than 90 either way, about the line through the point
+`about` of the plane, which makes the angle `axis` with the x axis, in degrees (`degrees`). The points of that line stay at the
+outline's height, and what lies to the left of it is lifted by a positive angle. The outline keeps its shape in its plane. An
+outline is tilted once; `moved` and `turned` take the line with them. -/
+def tilted (s : Outline) (a : Rat) (axis : Rat := 0) (about : P2 := (0, 0)) : Outline :=
+  { s with tilt := some ⟨a, degrees axis, about⟩ }
 
 /-- `s.moved dx dy` is the outline moved within its plane. -/
 def moved (s : Outline) (dx dy : Surd) : Outline := s.map fun p => (p.1 + dx, p.2 + dy)
@@ -125,6 +149,19 @@ def round? (l : List Piece) : Option P2 := match l with
   | _ => none
 
 end Outline
+
+/-- The plane of an outline, and where its points go when it is tilted. All is in the units of the loft, but for the height `z`: the
+plane is at the height `z + a x + b y` more than that of the outline, and the point `(x, y)` of the outline goes to `o + x i + y j`, seen
+from above. The upward direction of length one across the plane is `up`, of which the last number is the cosine of the tilt. -/
+structure Plane where
+  a : Fix
+  b : Fix
+  z : Fix
+  o : Fix × Fix
+  i : Fix × Fix
+  j : Fix × Fix
+  up : (Fix × Fix) × Fix
+deriving Inhabited
 
 /-- How the points of a loft's outlines are matched. Corners are numbered from 0 as the outline gives them: its start
 is corner 0, the end of its first leg is corner 1. Legs of no length are not counted. -/
@@ -169,13 +206,14 @@ def twiceArea (l : Array Span.Lines) (m : Array Span.Lines := l) : Fix :=
 
 /-- `traced k s` is the outline `s` with its coordinates divided by `2ᵏ`. -/
 def traced (k : Int) (s : Outline) : Res Traced := do
-  let l ← s.pieces
   let small := fun (x : Iv) (k : Int) => Fix.ofIv B <|
     let q : Rat := if k ≥ 0 then mkRat 1 (2 ^ k.toNat) else (2 ^ (-k).toNat : Nat)
     ⟨x.lo * q, x.hi * q⟩
   let more := B + k.natAbs + 8
   let one := fun (x : Surd) => small (Iv.ofSurd x more) k
   let two := fun (p : P2) => (one p.1, one p.2)
+  if let some p := s.point? then return ⟨#[.line (two p) (two p)], false, two p, Fix.zero, false⟩
+  let l ← s.pieces
   let spans : List Span ← l.mapM fun
     | .line p q => return .line (two p) (two q)
     | .arc c r2 ccw p q => do
@@ -209,6 +247,30 @@ def traced (k : Int) (s : Outline) : Res Traced := do
     let more := fun (x : Fix) => let m := x.mid * 2 ^ (B - Tight.fine); (⟨m, m⟩ : Fix)
     return ⟨spans, false, (more gx, more gy), twice, back⟩
 
+/-- The plane of an outline that is tilted, with coordinates divided by `2ᵏ`. -/
+def plane? (k : Int) (s : Outline) : Res (Option Plane) := do
+  let some t := s.tilt | return none
+  if t.degrees ≤ -90 || t.degrees ≥ 90 then
+    refuse .invalid s!"a loft through an outline that is tilted by {t.degrees} degrees; it is less than 90, either way"
+  if t.degrees == 0 then return none
+  let q : Rat := if k ≥ 0 then mkRat 1 (2 ^ k.toNat) else (2 ^ (-k).toNat : Nat)
+  let more := B + k.natAbs + 8
+  let one := fun (x : Surd) (q : Rat) => let x := Iv.ofSurd x more; Fix.ofIv B ⟨x.lo * q, x.hi * q⟩
+  let (s, c) := Fix.sinCos B (Fix.mul B (Fix.pi B) (Fix.ofRat B (t.degrees / 180)))
+  let some tan := s.over? B c | refuse .undecided "how far a loft's outline is tilted"
+  -- The direction `f` to the left of the axis is lifted, and gets shorter by the cosine, seen from above.
+  let f := (one (-t.axis.2) 1, one t.axis.1 1)
+  let at_ := (one t.about.1 q, one t.about.2 q)
+  let r := c - Fix.ofRat B 1
+  let (x, y, w) := (Fix.mul B r (Fix.mul B f.1 f.1), Fix.mul B r (Fix.mul B f.1 f.2), Fix.mul B r (Fix.mul B f.2 f.2))
+  let far := fun (p q : Fix × Fix) => Fix.mul B p.1 q.1 + Fix.mul B p.2 q.2
+  -- The height is in the unit of what was given.
+  let lift := Fix.mul B tan (one (t.about.2 * t.axis.1 - t.about.1 * t.axis.2) 1)
+  return some { a := Fix.mul B tan f.1, b := Fix.mul B tan f.2, z := lift.neg
+                o := ((far at_ (x, y)).neg, (far at_ (y, w)).neg)
+                i := (Fix.ofRat B 1 + x, y), j := (y, Fix.ofRat B 1 + w)
+                up := ((Fix.mul B s f.1.neg, Fix.mul B s f.2.neg), c) }
+
 /-- An angle moved by whole turns to within half a turn of `near`, as far as the middles of both tell. -/
 def lifted (a near : Fix) : Fix :=
   let turn := (Fix.pi B).times 2
@@ -219,7 +281,7 @@ def dot (p q : Fix × Fix) : Fix := Fix.mul B p.1 q.1 + Fix.mul B p.2 q.2
 def cross (p q : Fix × Fix) : Fix := Fix.mul B p.1 q.2 - Fix.mul B p.2 q.1
 
 /-- `hit s g d` is the place where the ray from `g` in the direction `d` leaves the inside through the piece `s`: a
-point for a line, and an angle for an arc. It is `none` where that is not shown to be a place between the ends of the
+point for a line, and an angle for an arc. (Outlines are matched before their planes are tilted, so there are no ellipses here.) It is `none` where that is not shown to be a place between the ends of the
 piece. -/
 def hit (s : Span) (g d : Fix × Fix) : Option ((Fix × Fix) ⊕ Fix) := match s with
   | .line p q => do
@@ -239,6 +301,7 @@ def hit (s : Span) (g d : Fix × Fix) : Option ((Fix × Fix) ⊕ Fix) := match s
     let l ← (if turn.lo > 0 then root - y else y.neg - root).over? B x
     let at_ := lifted (← Fix.angle B (w.1 + Fix.mul B d.1 l) (w.2 + Fix.mul B d.2 l)) ((a + e).parts 2)
     if (if turn.lo > 0 then (at_ - a).lo > 0 && (e - at_).lo > 0 else (a - at_).lo > 0 && (at_ - e).lo > 0) then some (.inr at_) else none
+  | .oval .. => none
 
 /-- The pieces of a whole circle between the directions `l`, which run once around. -/
 def circleAt (t : Traced) (l : Array Fix) : Res (Array Span) := do
@@ -333,6 +396,7 @@ def byDirection (l : Array Traced) : Res (Array (Array Span)) := do
         let e' := match to_ with | some (.inr x) => x | _ => e
         if (Fix.mul B (e' - a') (e - a)).lo ≤ 0 then unseen i
         return Span.arc c r a' e'
+      | .oval .. => unseen i
     return turnedOn ((groups.size - g₀) % groups.size) made
 
 /-- The place `x` of an outline of `n` legs as it was given, on the pieces that run counterclockwise. -/
@@ -432,6 +496,7 @@ def normal? (s : Span) (atEnd : Bool) : Option (Fix × Fix) := match s with
   | .arc _ _ a e =>
     let (s, c) := Fix.sinCos B (if atEnd then e else a)
     some (if (e - a).lo > 0 then (c, s) else (c.neg, s.neg))
+  | .oval .. => none
 
 /-- For the outline `l` of a loft, the way that each of its points moves, times `k`, when all of its sides move out by
 one: a corner goes along the line that halves it. Each piece gives a piece. An arc has to go on smoothly at both ends,
@@ -456,7 +521,7 @@ def outward (l : Array Span) (k : Fix) : Res (Array Span) := do
   -- Along a side it changes evenly from one corner to the next.
   let long := fun (i : Nat) => match l[i % n]! with
     | .line p q => let d := less q p; Fix.sqrt B (dot d d)
-    | .arc .. => Fix.zero
+    | .arc .. | .oval .. => Fix.zero
   let mut ways : Array (Fix × Fix) := Array.replicate n (Fix.zero, Fix.zero)
   for j in [0:n] do
     let i := (first + j) % n
@@ -483,6 +548,7 @@ def outward (l : Array Span) (k : Fix) : Res (Array Span) := do
         max (Fix.size (w.1 - Fix.mul B c k)) (Fix.size (w.2 - Fix.mul B s k))
       let c := Fix.zero.wider (max (off p a) (off q e))
       .arc (c, c) k a e
+    | .oval .. => l[i]!
 
 end Outline
 end LeanKernel.Loft
