@@ -2050,8 +2050,9 @@ where editedBy (b : Brep) (change : Surf → Res (Option Surf)) (all : Bool) (na
 inward as they rise along `pull`.
 
 A surface is tilted as a whole, wherever it appears in the recipe, according to which side of it the solid's own face
-has the solid on. So the result is the same however the recipe is written. What it makes is no more exact than the
-boundary of `s` it reads (`Solid.withMark`). -/
+has the solid on. So the result is the same however the recipe is written. A side that leans keeps its names. Where it
+comes to lie on the surface of another face, the two cannot be told apart, and that surface keeps only the names that
+both had. What it makes is no more exact than the boundary of `s` it reads (`Solid.withMark`). -/
 def drafted (s : Solid) (pick : Surf → Bool) (pull : P3) (level cos sin : Surd) : Res Solid :=
     Res.asked "drafted" "a draft" do
   let b ← Brep.make s
@@ -2062,7 +2063,13 @@ def drafted (s : Solid) (pick : Surf → Bool) (pull : P3) (level cos sin : Surd
     let some out := outs.head? | return none
     if outs.any (· != out) then refuse .invalid "a surface picked has the solid on either side of it, so there is no one way to tilt it; pick fewer faces"
     return some (t, ← lean t (if out then sin else -sin))
-  return (← go leant s).withMark b.exactness
+  let made ← go leant s
+  -- A surface without a face keeps its names where no face comes to lie on it: a side that leans away can bare it.
+  let new := fun () =>
+    let (faced, hidden) := (gathered s.surfTags).partition fun (t, _) => t.among b.shown
+    let faced := faced.map fun (t, tags) => (goes leant t, tags)
+    faced ++ (hidden.map fun (t, tags) => (goes leant t, tags)).filter fun (t, _) => !t.among (faced.map (·.1))
+  return (made.renamed s new).withMark b.exactness
 where
   /-- `written s` is the list of surfaces of the recipe `s`, as they appear in it. -/
   written : Solid → List Surf
@@ -2088,6 +2095,8 @@ where
       let o := c + pull.smul (level - pull.dot c)
       return .cone (o + pull.smul (r / tan)) (if tan.sign > 0 then -pull else pull) (tan * tan)
     | _ => refuse .unsupported s!"{s.told}, which is picked, is no plane and no cylinder, and its draft is not done"
+  /-- `goes leant t` is the surface that `t` becomes where each first surface of `leant` becomes the second. -/
+  goes (leant : List (Surf × Surf)) (t : Surf) : Surf := (leant.findSome? fun (u, u') => (u.same t).map fun _ => u').getD t
   go (leant : List (Surf × Surf)) : Solid → Res Solid
     | prim sides box => do
       let l := sides.map fun (s, flip) =>
@@ -2098,7 +2107,7 @@ where
     | diff a b => do return diff (← go leant a) (← go leant b)
     | refused why => throwThe Refusal why
     | note n s => do
-      return note (n.moved fun t => [(leant.findSome? fun (u, u') => (u.same t).map fun _ => u').getD t]) (← go leant s)
+      return note (n.moved fun t => [goes leant t]) (← go leant s)
 
 /-- `s.draftedBy pick pull level a` is `s.drafted pick pull level` by the angle `a`, no more exact than `a`. -/
 def draftedBy (s : Solid) (pick : Surf → Bool) (pull : P3) (level : Surd) (a : Angle) : Res Solid := do

@@ -180,6 +180,20 @@ def checks : List (String × Bool) :=
    ("a block drafted keeps the names of the sides that lean and of those that do not",
      let s := named.drafted (facing x 4) z 0 (q 4 5) (q 3 5)
      kept s ["right"] && besides s named == some [("plane", ["right"])]),
+   ("a side that a draft leans into the plane of a named face takes no name from it, and leaves it none",
+     let slope : Surf := .plane (vec 4 0 3) 16
+     let s := fun (post : Solid) => post ∪ ((block (vec 0 5 0) (vec 6 8 2) ∩ halfSpace (vec 4 0 3) 16).taggedOn
+       (fun t => (slope.same t).isSome) "slope")
+     let lean : Solid → Res Solid := (·.drafted (facing x 4) z 0 (q 4 5) (q 3 5))
+     let post := block (vec 0 0 0) (vec 4 3 2)
+     on (.ok (s post)) slope == some [["slope"]] && on (lean (s post)) slope == some [[]] &&
+       on (lean (s (post.tagged "post"))) slope == some [[]] &&
+       on (lean ((s post).tagged "part")) slope == some [["part"]]),
+   ("a side that a draft leans away bares a named face behind it, which has its name",
+     let s := block (vec 0 0 0) (vec 4 3 2) ∪ (block (vec 0 0 0) (vec 3 3 2)).taggedOn (facing x 3) "inner"
+     let s := s.drafted (facing x 4) z 0 (q 4 5) (q 3 5)
+     on s (.plane x 3) == some [["inner"]]),
+   ("names change nothing else in what is drafted", quiet named (·.drafted (facing x 4) z 0 (q 4 5) (q 3 5))),
    ("a block slid: the face in front has gone along, the one behind has stayed",
      let s := slid named (vec 0 0 3)
      kept s ["top"] && on s (.plane z 5) == some [["top"]]),
