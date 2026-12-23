@@ -1,4 +1,4 @@
-import Proofs.TightCells
+import Proofs.TightDrawn
 
 /-!
 # The search for bounds on a volume
@@ -24,11 +24,6 @@ open MeasureTheory
 
 namespace LeanKernel
 namespace Tight
-
-/-- **Staged, not proved.** The bounds of a cell in which the surfaces are graphs are right. -/
-def DrawnSpec : Prop := ∀ {tree : Tree} {ids : List ℕ} {l : List Poly} {a : ℕ} {q : (ℤ × ℤ) × ℕ} {G : R3 → ℕ → Bool},
-  drawn tree ids l a = some q → (∀ i, MeasurableSet {x | G x i = true}) → List.Forall₂ (fun i p => p.Cuts {x | G x i = true}) ids l →
-    (∀ i, tree.Names i → i ∈ ids) → Part (region tree G) q.1
 
 /-! ### Cells -/
 
@@ -154,7 +149,7 @@ theorem mapM_some {α β : Type} {f : α → Option β} : ∀ {l : List α} {m :
     obtain ⟨b, e, m, k, rfl⟩ := h
     exact .cons e (mapM_some k)
 
-theorem measured_spec (D : DrawnSpec) {tree : Tree} {sheets : Array (Option Sheet)} {G : R3 → ℕ → Bool} (m : ∀ i, MeasurableSet {x | G x i = true})
+theorem measured_spec {tree : Tree} {sheets : Array (Option Sheet)} {G : R3 → ℕ → Bool} (m : ∀ i, MeasurableSet {x | G x i = true})
     (k : ∀ t ∈ cell, AllAt sheets (V3.at_ t) (G t)) : Part (region tree G) (measured tree tree.used sheets).1 := by
   have whole : Part (region tree G) (shared (fun i => ((single sheets i).map Poly.share).getD (0, 8 * one)) tree) := by
     refine shared_spec m (fun i => ?_) tree
@@ -173,7 +168,7 @@ theorem measured_spec (D : DrawnSpec) {tree : Tree} {sheets : Array (Option Shee
     obtain ⟨b, ax'⟩ := y
     simp only [Option.bind_eq_some_iff] at e
     obtain ⟨a, -, l, el, ed⟩ := e
-    exact (D ed m ((mapM_some el).imp fun _ _ h => single_cuts h k) fun i n => Tree.mem_used.2 n).and whole
+    exact (drawn_spec ed ((mapM_some el).imp fun _ _ h => single_cuts h k) fun i n => Tree.mem_used.2 n).and whole
 
 /-! ### The cells that a cell is cut into -/
 
@@ -186,7 +181,7 @@ theorem Carries.within {part : ℤ} (hp : 0 ≤ part) {deep : ℕ} {tree : Tree}
   rw [e]
   exact mul_nonneg (div_nonneg (by exact_mod_cast hp) (by positivity)) (mul_nonneg one_pos.le measureReal_nonneg)
 
-theorem settle_spec (D : DrawnSpec) : ∀ (fuel : ℕ) {part : ℤ} {deep : ℕ} {tree : Tree} {sheets : Array (Option Sheet)} {v : ℝ}, 0 ≤ part →
+theorem settle_spec : ∀ (fuel : ℕ) {part : ℤ} {deep : ℕ} {tree : Tree} {sheets : Array (Option Sheet)} {v : ℝ}, 0 ≤ part →
     Carries part deep tree sheets v → Splits (settle fuel part deep tree sheets) v
   | 0, part, deep, tree, sheets, v, hp, h => by
     have := h.within hp
@@ -249,7 +244,7 @@ theorem settle_spec (D : DrawnSpec) : ∀ (fuel : ℕ) {part : ℤ} {deep : ℕ}
               (part / 2 ^ deep * ((one : ℤ) * volume.real (region tree G ∩ {t | real x < t (axis a) ∧ t (axis a) ≤ real y} ∩ cell))) := by
           intro x y dx dy x0 xy y0
           split_ifs with l
-          · exact settle_spec D fuel (share dx dy xy).1 (slab k m x0 y0 l (by omega) (share dx dy xy).2 tree)
+          · exact settle_spec fuel (share dx dy xy).1 (slab k m x0 y0 l (by omega) (share dx dy xy).2 tree)
           · obtain rfl : x = y := by omega
             have : {t : R3 | real x < t (axis a) ∧ t (axis a) ≤ real x} = ∅ := by ext t; simp
             rw [this]; simpa using Splits.nil
@@ -269,14 +264,14 @@ theorem settle_spec (D : DrawnSpec) : ∀ (fuel : ℕ) {part : ℤ} {deep : ℕ}
         ring
       · -- The cell is measured.
         obtain ⟨G, m, k, e⟩ := h
-        have b := scaled_bounds hp deep (measured_spec D (tree := tree) m k)
+        have b := scaled_bounds hp deep (measured_spec (tree := tree) m k)
         rw [← e] at b
         exact .one ⟨hp, b.1, b.2, fun _ => ⟨G, m, k, e⟩⟩
 
-theorem next_spec (D : DrawnSpec) {c : Cell} {v : ℝ} (hp : 0 ≤ c.part) (h : Carries c.part c.deep c.tree c.sheets v) : Splits c.next v := by
+theorem next_spec {c : Cell} {v : ℝ} (hp : 0 ≤ c.part) (h : Carries c.part c.deep c.tree c.sheets v) : Splits c.next v := by
   unfold Cell.next
   split_ifs
-  · exact settle_spec D _ hp h
+  · exact settle_spec _ hp h
   obtain ⟨G, m, k, e⟩ := h
   dsimp only
   generalize hc : max (-3) (min 3 c.cut) = cut
@@ -292,8 +287,8 @@ theorem next_spec (D : DrawnSpec) {c : Cell} {v : ℝ} (hp : 0 ≤ c.part) (h : 
   have mono : ∀ {x y : ℤ}, x ≤ y → real x ≤ real y := fun l => div_le_div_of_nonneg_right (by exact_mod_cast l) one_pos.le
   rw [← whole_slab c.axis, ← r1, ← real_one, slabs c.axis (region_measurable m c.tree) (mono l0.le) (mono l1.le), mul_add, mul_add] at e
   rw [e]
-  refine .append (settle_spec D _ (mul_nonneg hp (by omega)) (slab k m le_rfl l1.le l0 (by omega) ?_ c.tree))
-    (settle_spec D _ (mul_nonneg hp (by omega)) (slab k m l0.le le_rfl l1 (by omega) ?_ c.tree))
+  refine .append (settle_spec _ (mul_nonneg hp (by omega)) (slab k m le_rfl l1.le l0 (by omega) ?_ c.tree))
+    (settle_spec _ (mul_nonneg hp (by omega)) (slab k m l0.le le_rfl l1 (by omega) ?_ c.tree))
   · have : (cut * 2 ^ 98 - -one) / 2 = (cut + 4) * 2 ^ 97 := by omega
     unfold real; rw [this, or, pow_add]; push_cast; field_simp; ring
   · have : (one - cut * 2 ^ 98) / 2 = (4 - cut) * 2 ^ 97 := by omega

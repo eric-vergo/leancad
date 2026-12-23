@@ -22,9 +22,9 @@ coordinates that run from -1 to 1 across the box, and then only moved from a cel
 Floating point only proposes graphs and the places to cut. The numbers of the bounds are whole multiples of a power of two. The
 cell that leaves the most undecided is cut next, so the work goes where it is needed.
 
-**That the volume lies between the two numbers is not proved.** It is proved but for the bounds of a cell that come from graphs
-(`LeanKernel.Tight.DrawnSpec`). These rest on tests: on solids whose volume is known, and on exact comparisons of the single steps. The recipe is taken as it stands: where an operation has put a surface in the place of
-another that is only near it (`Solid.approx`), the bounds are those of the recipe with the new surface.
+That the volume lies between the two numbers is proved (`Solid.volumeWithin_spec`), and also where the search is stopped early
+(`Solid.volumeWithinUntil_spec`). The recipe is taken as it stands: where an operation has put a surface in the place of another
+that is only near it (`Solid.approx`), the bounds are those of the recipe with the new surface.
 
 The work is counted in cells, so the same recipe gives the same numbers on any run. A caller that has a time limit instead steps
 the search itself (`Tight.Search.step`) or uses `Solid.volumeWithinUntil`, and has the bounds found so far at any time.
@@ -455,29 +455,34 @@ def decimal (n : Int) (d : Int) : String :=
     let digits := toString (n.natAbs % 10 ^ d)
     s!"{sign}{n.natAbs / 10 ^ d}.{"".pushn '0' (d - digits.length)}{digits}"
 
-/-- The bounds as a decimal number and how far the volume can be from it, `12.5664 ± 0.0005`. No point between the bounds is
-further from the number as it is written. The last place written is the first place of what follows the ±, so no digit is written
-that says nothing, and bounds that are equal, or nearly, are written with twelve digits. -/
-def told (a : Answer) : String :=
+/-- The unit of the `d`th decimal, or of the place with `-d` zeros before the point. -/
+def place (d : Int) : Rat := if d ≥ 0 then mkRat 1 (10 ^ d.toNat) else ((10 ^ (-d).toNat : Nat) : Rat)
+
+/-- The numbers `n`, `e` and `d` for which the bounds are written as `n ± e` units of the `d`th decimal. No point between the bounds
+is further from `n` units than `e` units. The last place written is the first place of `e`, so no digit is written that says
+nothing, and bounds that are equal, or nearly, are written with twelve digits. -/
+def shown (a : Answer) : Int × Int × Int :=
   let mid := (a.lo + a.hi) / 2
   let most := max a.hi (-a.lo)
   let half := max ((a.hi - a.lo) / 2) (most / 10 ^ 12)
-  if half ≤ 0 then "0 ± 0" else
+  if half ≤ 0 then (0, 0, 0) else
     -- The largest power of ten that is at most `half`, from a number of bits that is never too small.
-    let place := fun (d : Int) => if d ≥ 0 then mkRat 1 (10 ^ d.toNat) else ((10 ^ (-d).toNat : Nat) : Rat)
     let start : Int := -((half.num.natAbs.log2 : Int) - half.den.log2 + 1) * 3 / 10 - 1
     let d := (List.range 4).foldl (fun (d : Int) _ => if place d > half then d + 1 else d) start
     let n := (mid / place d + 1 / 2).floor
-    let e := ((max (a.hi - n * place d) (n * place d - a.lo)) / place d).ceil
-    s!"{decimal n d} ± {decimal e d}"
+    (n, ((max (a.hi - n * place d) (n * place d - a.lo)) / place d).ceil, d)
+
+/-- The bounds as a decimal number and how far the volume can be from it, `12.5664 ± 0.0005`: the numbers of `shown`. -/
+def told (a : Answer) : String :=
+  let (n, e, d) := a.shown
+  s!"{decimal n d} ± {decimal e d}"
 
 end Answer
 end Tight
 
 /-- `s.volumeWithin ask` gives lower and upper bounds on the volume of `s`, and whether they are as close together as was asked,
 or the reason why there are none: a part that is refused or not a solid (`Solid.no`), a recipe that gives no box, or gives one
-that is flat or that the solid is not shown to lie in. That the volume lies between them is not proved for cells where graphs are used, and rests on tests
-there. -/
+that is flat or that the solid is not shown to lie in. The volume lies between them (`Solid.volumeWithin_spec`). -/
 def Solid.volumeWithin (s : Solid) (ask : Tight.Ask := {}) : Res Tight.Answer := do
   let t ← Tight.Search.start s ask
   (t.advance t.steps).result
