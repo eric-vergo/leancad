@@ -456,6 +456,8 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   bounds as `volume_between` along with the reason. `volumeBetween` gives no bounds for a recipe with a part that is
   refused, or whose surface is not proper or has a number that is not well formed (`Solid.no`), as its report is refused
   for that reason.
+* `heldBy_spec`: a solid that `Solid.heldBy` shows to lie in a box has no point outside that box made a sixteenth larger on each
+  side. Nothing is asked of the recipe, of the boxes in it or of the box.
 * `Solid.checkedReport_between`, `Solid.checkedReport_error`: where `checkedReport` finds the reported volume between
   the bounds, both that volume and, where the boxes of the recipe contain its parts, the volume of the solid lie between
   them, so the two differ by no more than the gap. Where it refuses a report and the boxes contain the parts, the report
@@ -753,8 +755,8 @@ no bounds where it does not succeed, as for a ball given a box of half its size.
 It gives none either for a recipe without a box, or with a part that is not a solid (`Solid.no`). A recipe is taken as it stands,
 also where an operation was approximate.
 
-**That the volume lies between the two numbers is not proved yet**, and neither is that `heldBy` is right. Both rest on
-`Tests/Tight.lean`: on solids of known volume, among them every bench case, and on comparisons of the single steps with exact values.
+That the solid lies in the box made larger where `heldBy` says so is proved (`heldBy_spec`). **That the volume lies between the two
+numbers is not proved yet.** It rests on `Tests/Tight.lean`: on solids of known volume, among them every bench case, and on comparisons of the single steps with exact values.
 The bounds of `volumeBetween` are wider, and proved.
 
 ### What the tests compare
