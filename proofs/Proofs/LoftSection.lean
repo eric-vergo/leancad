@@ -1,5 +1,6 @@
 import Proofs.ArcSeries
 import Proofs.LoftMade
+import Proofs.LoftHeld
 
 /-!
 # The cross-sections of a loft with a straight skin
@@ -82,13 +83,20 @@ theorem Piece.In.follows {k : ℤ} {p : Piece} {s : Span} (h : p.In k s) {n : �
 variable {t : Loft} {c : ℕ → ℕ → Piece}
 
 /-- The kernel's polynomials are near the lines and arcs whose numbers a loft holds. -/
-theorem Fits.rows (fits : t.Fits c) (spans : t.spans.size = t.heights.size) : Rows t (way t.scale c) (way' t.scale c) where
-  near i hi j hj _ m h hn := (fits.holds i (spans ▸ hi) j hj).follows hn m h
+theorem Keeps.rows (fits : t.Keeps c) : Rows t (way t.scale c) (way' t.scale c) where
+  near i hi j hj _ m h hn := (fits.holds i hi j hj).follows hn m h
   deriv i _ j _ x := by
     obtain ⟨d1, d2⟩ := (c i j).hasDerivAt x
     exact ⟨d1.const_mul _, d2.const_mul _⟩
   cont i _ j _ := show Continuous fun s => _ from (c i j).continuous_rate.const_smul (((2 : ℝ) ^ t.scale)⁻¹)
-  closes i hi j hj := by simp only [way, fits.closes i (spans ▸ hi) j hj]
+  closes i hi j hj := by simp only [way, fits.closes i hi j hj]
+
+/-- Where each outline has its own height, `Fits` and `Keeps` say the same. -/
+theorem Fits.keeps (fits : t.Fits c) (e : t.spans.size = t.heights.size) : t.Keeps c :=
+  ⟨by rw [e]; exact fits.holds, by rw [e]; exact fits.closes, fits.low, by rw [e]; exact fits.high⟩
+
+theorem Keeps.fits (h : t.Keeps c) (e : t.spans.size = t.heights.size) : t.Fits c :=
+  ⟨by rw [← e]; exact h.holds, by rw [← e]; exact h.closes, h.low, by rw [← e]; exact h.high⟩
 
 /-- The piece `j` of the cross-section at the share `u` of the layer `k`, and how its point moves. -/
 noncomputable def sect (t : Loft) (c : ℕ → ℕ → Piece) (k : ℕ) (u : ℝ) : ℕ → ℝ → ℝ × ℝ :=
@@ -98,7 +106,7 @@ noncomputable def sect' (t : Loft) (c : ℕ → ℕ → Piece) (k : ℕ) (u : �
 
 /-- No cross-section meets itself: two places with the same point are the same place of the closed curve. Next to an outline that
 is a point this is said of the heights that are not its own. -/
-theorem Made.section_simple (m : Made t) (fits : t.Fits c) {k : ℕ} (hk : k + 1 < t.heights.size) {u : ℝ}
+theorem Made.section_simple (m : Made t) (fits : t.Keeps c) {k : ℕ} (hk : k + 1 < t.heights.size) {u : ℝ}
     (o : Open t.heights.size (t.tips.1 = true) (t.tips.2 = true) k u) {i j : ℕ} (hi : i < t.around) (hj : j < t.around) {x y : ℝ}
     (hx : x ∈ Set.Icc (0 : ℝ) 1) (hy : y ∈ Set.Icc (0 : ℝ) 1) (e : sect t c k u i x = sect t c k u j y) :
       Same t.around i x j y := by
@@ -106,7 +114,7 @@ theorem Made.section_simple (m : Made t) (fits : t.Fits c) {k : ℕ} (hk : k + 1
     rintro i ⟨p, hp⟩
     refine ⟨((2 : ℝ) ^ t.scale)⁻¹ • p, fun j hj x => ?_⟩
     rw [way, hp j hj, Piece.at_, ← add_smul, sub_add_cancel, one_smul]
-  refine m.same (fits.rows m.spans) (fun a => tip _ (fits.low a)) (fun a => tip _ (fits.high a)) hk o hi hj hx hy ?_
+  refine m.same fits.rows (fun a => tip _ (fits.low a)) (fun a => tip _ (fits.high a)) hk o hi hj hx hy ?_
   have go : ∀ j x, fig t.weights[k]! (way t.scale c) u j x = ((2 : ℝ) ^ t.scale)⁻¹ • sect t c k u j x := fun j x => by
     simp only [sect, fig, way, Finset.smul_sum]
     exact Finset.sum_congr rfl fun a _ => smul_comm _ _ _
@@ -122,7 +130,7 @@ theorem section_simple_of_through {l : List Outline} {matching : Matching} (flat
     (e : (1 - u) • (c k i).at_ x + u • (c (k + 1) i).at_ x = (1 - u) • (c k j).at_ y + u • (c (k + 1) j).at_ y) :
     Same t.around i x j y := by
   obtain ⟨m, s, -⟩ := from_through flat made
-  refine m.section_simple fits hk (open_of_mem hu) hi hj hx hy ?_
+  refine m.section_simple (fits.keeps s.1) hk (open_of_mem hu) hi hj hx hy ?_
   simpa only [sect, s.fig m hk] using e
 
 end LeanKernel.Loft

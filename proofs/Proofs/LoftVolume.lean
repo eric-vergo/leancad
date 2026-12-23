@@ -3,7 +3,7 @@ import Proofs.LoftCurve
 /-!
 # The volume of a loft
 
-In this file we prove that the volume of a loft through untilted outlines of lines and arcs, free at both ends, is between the
+In this file we prove that the volume of a loft through untilted outlines of lines and arcs, free or upright at its ends, is between the
 kernel's two numbers, for all closed outlines that its enclosures hold.
 
 ## Main statements
@@ -145,40 +145,39 @@ variable {t : Loft} {c : ℕ → ℕ → Piece}
 theorem Made.sectionArea_eq (m : Made t) {k : ℕ} (hk : k + 1 < t.heights.size) (u : ℝ) :
     sectionArea t (way t.scale c) (way' t.scale c) k u =
       ((2 : ℝ) ^ t.scale)⁻¹ * ((2 : ℝ) ^ t.scale)⁻¹ * (Planar.around (sect t c k u) (sect' t c k u) t.around / 2) := by
-  rw [around_sect, sectionArea, m.rows k (by have := m.layers; omega), m.spans, Finset.sum_div, Finset.mul_sum]
+  rw [around_sect, sectionArea, m.rows k (by have := m.layers; omega), Finset.sum_div, Finset.mul_sum]
   refine Finset.sum_congr rfl fun i _ => ?_
   rw [Finset.sum_div, Finset.mul_sum]
   refine Finset.sum_congr rfl fun j _ => ?_
   rw [around2_way]; ring
 
-theorem Made.around_zero (m : Made t) {k : ℕ} (hk : k + 1 < t.heights.size) (n : ℕ) :
-    Planar.around (sect t c k 0) (sect' t c k 0) n = mixed c n k k := by
-  have hw : k < t.weights.size := by have := m.layers; omega
-  rw [around_sect, m.rows k hw, Finset.sum_eq_single k, Finset.sum_eq_single k]
-  · rw [m.at_zero hw (by omega), ite_eq_left rfl]; ring
-  · intro j hj q; rw [m.at_zero hw (Finset.mem_range.1 hj), ite_eq_right q]; ring
-  · intro q; exact absurd (Finset.mem_range.2 (by omega)) q
-  · intro j hj q; simp only [m.at_zero hw (Finset.mem_range.1 hj), ite_eq_right q, zero_mul, Finset.sum_const_zero]
-  · intro q; exact absurd (Finset.mem_range.2 (by omega)) q
+/-- Where one outline has the weight one and the others zero, the integral round the cross-section is that round the outline. -/
+theorem Made.around_own (m : Made t) {k : ℕ} (hk : k < t.weights.size) {u : ℝ} {a : ℕ} (ha : a < t.spans.size)
+    (h : ∀ i < t.spans.size, ((t.weights[k]!)[i]!).at_ u = if i = a then 1 else 0) (n : ℕ) :
+    Planar.around (sect t c k u) (sect' t c k u) n = mixed c n a a := by
+  rw [around_sect, m.rows k hk, Finset.sum_eq_single a, Finset.sum_eq_single a]
+  · rw [h a ha, ite_eq_left rfl]; ring
+  · intro j hj q; rw [h j (Finset.mem_range.1 hj), ite_eq_right q]; ring
+  · intro q; exact absurd (Finset.mem_range.2 ha) q
+  · intro j hj q; simp only [h j (Finset.mem_range.1 hj), ite_eq_right q, zero_mul, Finset.sum_const_zero]
+  · intro q; exact absurd (Finset.mem_range.2 ha) q
 
-theorem Made.around_one (m : Made t) {k : ℕ} (hk : k + 1 < t.heights.size) (n : ℕ) :
-    Planar.around (sect t c k 1) (sect' t c k 1) n = mixed c n (k + 1) (k + 1) := by
-  have hw : k < t.weights.size := by have := m.layers; omega
-  rw [around_sect, m.rows k hw, Finset.sum_eq_single (k + 1), Finset.sum_eq_single (k + 1)]
-  · rw [m.at_one hw hk, ite_eq_left rfl]; ring
-  · intro j hj q; rw [m.at_one hw (Finset.mem_range.1 hj), ite_eq_right q]; ring
-  · intro q; exact absurd (Finset.mem_range.2 hk) q
-  · intro j hj q; simp only [m.at_one hw (Finset.mem_range.1 hj), ite_eq_right q, zero_mul, Finset.sum_const_zero]
-  · intro q; exact absurd (Finset.mem_range.2 hk) q
+theorem Made.around_join (m : Made t) {k : ℕ} (hk : k + 1 < t.weights.size) (n : ℕ) :
+    Planar.around (sect t c k 1) (sect' t c k 1) n = Planar.around (sect t c (k + 1) 0) (sect' t c (k + 1) 0) n := by
+  have e : ∀ i < t.spans.size, ((t.weights[k]!)[i]!).at_ 1 = ((t.weights[k + 1]!)[i]!).at_ 0 := fun i hi => by
+    rw [Cubic.at_one, Cubic.at_zero, m.joins k hk i hi]
+  rw [around_sect, around_sect, m.rows k (by omega), m.rows (k + 1) hk]
+  exact Finset.sum_congr rfl fun i hi => Finset.sum_congr rfl fun j hj => by
+    rw [e i (Finset.mem_range.1 hi), e j (Finset.mem_range.1 hj)]
 
 /-- The cross-sections of a loft, layer by layer. -/
-theorem Made.stack (m : Made t) (fits : t.Fits c) :
+theorem Made.stack (m : Made t) (fits : t.Keeps c) :
     Stack t.heights.size (t.tips.1 = true) (t.tips.2 = true) (fun k => (t.heights[k]! : ℝ))
       (fun k u => Planar.around (sect t c k u) (sect' t c k u) t.around) fun k u => filled (track (sect t c k u) t.around) := by
   have two := m.two
   have s0 : (0 : ℝ) < ((2 : ℝ) ^ t.scale)⁻¹ := by positivity
-  have hr : (if t.tips.1 then 1 else 0) < t.spans.size := by rw [m.spans]; split_ifs <;> omega
-  have p := Fix.pos_of_holds (formsOf_spec (fits.rows m.spans) m.even hr hr) (m.forms ▸ m.real)
+  have hr : (if t.tips.1 then 1 else 0) < t.spans.size := by have := m.many; split_ifs <;> omega
+  have p := Fix.pos_of_holds (formsOf_spec fits.rows m.even hr hr) (m.forms ▸ m.real)
   rw [around2_way] at p
   have p := (mul_pos_iff_of_pos_left (mul_pos s0 s0)).1 p
   refine ⟨fun k hk => by exact_mod_cast m.rise k hk, m.both, fun k _ => ?_, fun k hk => ?_,
@@ -188,23 +187,27 @@ theorem Made.stack (m : Made t) (fits : t.Fits c) :
   · simp only [around_sect]
     exact continuous_finsetSum _ fun i _ => continuous_finsetSum _ fun j _ =>
       ((Cubic.continuous_at _).mul (Cubic.continuous_at _)).mul continuous_const
-  · rw [m.around_one (by omega), m.around_zero (by omega)]
+  · exact m.around_join (by have := m.layers; omega) _
   · rw [ite_eq_left l] at p
-    rw [m.around_one (by omega)]; exact p
+    rw [m.around_own (by have := m.layers; omega) (a := 1) (by have := m.many; omega) fun i hi => ?_]
+    · exact p
+    · rw [Cubic.at_one, m.second l i hi]; split_ifs <;> simp
   · rw [ite_eq_right l] at p
-    rw [m.around_zero (by omega)]; exact p
+    rw [m.around_own (by have := m.layers; omega) (a := 0) (by have := m.many; omega) fun i hi => ?_]
+    · exact p
+    · rw [Cubic.at_zero, m.first i hi]; split_ifs <;> simp
 
 /-- What the cross-sections of all layers enclose. -/
 def stacked (t : Loft) (c : ℕ → ℕ → Piece) : Set R3 := {x | ∃ k, k + 1 < t.heights.size ∧ ∃ u ∈ Icc (0 : ℝ) 1,
   x 2 = (1 - u) * (t.heights[k]! : ℝ) + u * (t.heights[k + 1]! : ℝ) ∧ (x 0, x 1) ∈ filled (track (sect t c k u) t.around)}
 
 /-- The volume of a loft through untilted outlines of lines and arcs, whatever closed outlines its numbers hold. -/
-theorem Made.within (m : Made t) (fits : t.Fits c) : t.Within (t.stacked c) := by
+theorem Made.within (m : Made t) (fits : t.Keeps c) : t.Within (t.stacked c) := by
   have ly := m.layers
   have s0 : (2 : ℝ) ^ t.scale ≠ 0 := by positivity
   have stack := m.stack fits
   have v := stack.volume_slabs
-  have w := weighedVolume_spec (fits.rows m.spans) m.even m.forms m.flat
+  have w := weighedVolume_spec fits.rows m.even m.forms m.flat
   have e : (∑ k ∈ Finset.range t.weights.size, ((t.heights[k + 1]! : ℝ) - t.heights[k]!) * ∫ u in (0 : ℝ)..1,
       sectionArea t (way t.scale c) (way' t.scale c) k u) * (2 : ℝ) ^ (t.scale * 2) =
       ∑ k ∈ Finset.range (t.heights.size - 1), ((t.heights[k + 1]! : ℝ) - t.heights[k]!) * ∫ u in (0 : ℝ)..1,
@@ -238,6 +241,6 @@ end Loft
 all closed outlines of lines and arcs that its enclosures hold. -/
 theorem Spec.loftVolume_holds : loftVolume := fun _ _ _ h c fits =>
   let ⟨m, s, _⟩ := Loft.from_through h.flat h.made
-  s.stacked_eq m c ▸ m.within fits
+  s.stacked_eq m c ▸ m.within (fits.keeps s.1)
 
 end LeanKernel

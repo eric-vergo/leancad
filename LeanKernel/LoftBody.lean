@@ -29,9 +29,9 @@ the point `(x, y)` in the plane of the height `h` to `h + z + a x + b y`, for th
 (`Loft.lifts`). A loft is made only where that grows with `h` for all points in the bounds of the skin (`Loft.rising`), so the map takes
 no two points to one. The volume is then the integral of the rate at which it grows.
 
-For untilted outlines, with a straight skin or a smooth one that is free at both ends, it is proved that these steps are right
-(`Spec.loftBetween_holds`, `Spec.smoothBetween_holds` and `Loft.Made.section_simple` in `proofs/`). For tilted outlines and given
-directions at the ends it is not.
+For untilted outlines, with a straight skin or a smooth one that is free or upright at each end, it is proved that these steps are
+right (`Spec.loftBetween_holds`, `Spec.heldBetween_holds` and `Loft.Made.section_simple` in `proofs/`). For tilted outlines and a skin
+that leans at an end it is not.
 
 ## Main definitions
 
@@ -68,6 +68,13 @@ inductive Loft.End where
   `hold`, and then begins to bend. -/
   | leaning (degrees : Rat) (hold : Rat := 0)
 deriving BEq, Repr, Inhabited
+
+/-- For an end where the skin is free, `some none`; for one where it is upright, and stays so for the height `h`, `some (some h)`; and
+`none` for one where it leans. -/
+def Loft.End.rest? : Loft.End → Option (Option Rat)
+  | .free => some none
+  | .square hold => some (some hold)
+  | .leaning a hold => if a = 0 then some (some hold) else none
 
 /-- A polynomial of degree three, from its constant term up. -/
 abbrev Loft.Cubic := Array Rat
@@ -515,22 +522,37 @@ def orderly (l : Array Outline) (skin : Skin) (below above : End) : Res Unit := 
     refuse .invalid "a loft whose direction is given at an end that is a point; only `.free` can be there"
   if l.any fun s => isPoint s && s.tilt.isSome then refuse .invalid "a loft that ends in a point that is tilted"
 
-/-- Whether the weights `w` of the layers between the heights `z` are those of the natural cubic spline: the weight of each outline
-is one at its own height and zero at those of the others, its first and second derivatives with the height do not jump at an outline
-in between, and its second derivative is zero at both ends. No others have these properties. -/
-def isNatural (z : Array Rat) (w : Array (Array Cubic)) : Bool :=
-  let room := fun (k : Nat) => z[k + 1]! - z[k]!
+/-- Whether `w` are the weights, in the layers between the heights `h`, of a smooth skin through outlines at the heights `z`, held
+upright for the height `low` from the lowest on and for `high` up to the highest, or free there where that is `none`. The layers
+rise. In a layer in which the skin is held it does not move. In the others the weight of each outline is one at its own height and
+zero at those of the others, its first and second derivatives with the height do not jump at an outline in between, and at an end the
+second derivative is zero where the skin is free, and the first where it is held. No others have these properties. The
+skin is held in the lowest `a` layers and in the highest `b`. -/
+def isSplineAt (z : Array Rat) (low high : Option Rat) (h : Array Rat) (w : Array (Array Cubic)) (a b : Nat) : Bool :=
+  let n := z.size
+  -- The heights at which the cubics meet.
+  let knot := fun (i : Nat) => z[i]! + (if i = 0 then low.getD 0 else 0) - (if i + 1 = n then high.getD 0 else 0)
+  let own := fun (k : Nat) => min (k - a) (n - 1)
   let one := fun (i k : Nat) => if i = k then (1 : Rat) else 0
-  w.size + 1 == z.size && (List.range w.size).all fun k => w[k]!.size == z.size && (List.range z.size).all fun i =>
-    let c := w[k]![i]!
-    c[0]! == one i k && c[0]! + c[1]! + c[2]! + c[3]! == one i (k + 1) && (k != 0 || c[2]! == 0) &&
-      if k + 1 == w.size then c[2]! + 3 * c[3]! == 0 else
-        let d := w[k + 1]![i]!
-        (c[1]! + 2 * c[2]! + 3 * c[3]!) * room (k + 1) == d[1]! * room k &&
-          (c[2]! + 3 * c[3]!) * room (k + 1) ^ 2 == d[2]! * room k ^ 2
+  let room := fun (k : Nat) => h[k + 1]! - h[k]!
+  h.size == n + a + b && w.size + 1 == h.size && h[0]! == z[0]! && h[n + a + b - 1]! == z[n - 1]! &&
+    ((List.range n).all fun i => h[a + i]! == knot i) && (List.range w.size).all fun k =>
+      decide (h[k]! < h[k + 1]!) && w[k]!.size == n && (List.range n).all fun i =>
+        let c := w[k]![i]!
+        c[0]! == one i (own k) && c[0]! + c[1]! + c[2]! + c[3]! == one i (own (k + 1)) &&
+          if k < a ∨ a + n ≤ k + 1 then c[1]! == 0 && c[2]! == 0 && c[3]! == 0 else
+            (k != a || (if low.isSome then c[1]! == 0 else c[2]! == 0)) &&
+              if k + 2 = a + n then (if high.isSome then c[1]! + 2 * c[2]! + 3 * c[3]! == 0 else c[2]! + 3 * c[3]! == 0) else
+                let d := w[k + 1]![i]!
+                (c[1]! + 2 * c[2]! + 3 * c[3]!) * room (k + 1) == d[1]! * room k &&
+                  (c[2]! + 3 * c[3]!) * room (k + 1) ^ 2 == d[2]! * room k ^ 2
 
-/-- `weigh`, where the heights for which an end is held leave room between the outlines. The weights of a smooth skin that is
-free at both ends are checked by `isNatural`. -/
+/-- `isSplineAt`, with a layer more at each end where the skin is held for a height above zero. -/
+def isSpline (z : Array Rat) (low high : Option Rat) (h : Array Rat) (w : Array (Array Cubic)) : Bool :=
+  isSplineAt z low high h w (if low.getD 0 > 0 then 1 else 0) (if high.getD 0 > 0 then 1 else 0)
+
+/-- `weigh`, where the heights for which an end is held leave room between the outlines. Those of a smooth skin that
+is free or held upright at each end are checked by `isSpline`. -/
 def layered (z : Array Rat) (n : Nat) (skin : Skin) (low high : Option Held) : Res (Array Rat × Array (Array Cubic)) := do
   let room := fun (i : Nat) => z[i + 1]! - z[i]!
   let last := z.size - 1
@@ -538,8 +560,8 @@ def layered (z : Array Rat) (n : Nat) (skin : Skin) (low high : Option Held) : R
   if a ≥ room 0 || b ≥ room (last - 1) || last == 1 && a + b ≥ room 0 then
     refuse .invalid "a loft whose skin holds its direction at an end up to the next outline, or beyond it"
   let r := weigh z n skin low high
-  if skin == .smooth && low.isNone && high.isNone then
-    unless isNatural z r.2 do refuse .undecided "a smooth skin that is not shown to be one"
+  if skin == .smooth && low.all (·.way.isNone) && high.all (·.way.isNone) then
+    unless isSpline z (low.map (·.hold)) (high.map (·.hold)) r.1 r.2 do refuse .undecided "a smooth skin that is not shown to be one"
   return r
 
 /-- Whether all outlines have as many pieces, and are gone round counterclockwise. The volume is that of the solid only then. It is
