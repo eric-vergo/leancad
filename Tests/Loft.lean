@@ -90,12 +90,17 @@ def checks : List (String × (Unit → Bool)) := [
     says (stated [.rounded 40 30 5 0, .circle 15 60]) sure && says (stated [.rounded 40 20 10 0, .circle 15 60]) sure &&
     says (stated [.rounded 40 30 5 0, .rounded 30 20 5 40, .circle 8 60] (skin := .straight)) sure &&
     says (stated [.circle 20 0, .point 0 0 30]) sure && says (stated [.circle 20 0, (Outline.square 20 30).withMark .rounded]) near),
+  ("so is a smooth skin through more outlines", fun _ => says (stated [.square 40 0, .square 30 30, .square 40 60]) sure &&
+    says (stated [.circle 20 0, .circle 30 25, .circle 12 60]) sure && says (stated [.square 40 0, .circle 15 30, .square 30 70]) sure &&
+    says (stated [.circle 20 0, .rounded 50 30 5 25, .circle 12 60, .point 0 0 80]) sure &&
+    says (stated [.circle 20 0, .circle 30 25, .regular 7 12 60]) near),
+  ("weights with a jump are no smooth skin", fun _ =>
+    isNatural #[0, 1, 3] (weigh #[0, 1, 3] 3 .smooth none none).2 && !isNatural #[0, 1, 3] (weigh #[0, 1, 3] 3 .straight none none).2 &&
+    !isNatural #[0, 1, 4] (weigh #[0, 1, 3] 3 .smooth none none).2),
   ("rounded corners are said", fun _ => says (stated [.regular 7 25 0, .square 20 30]) near &&
     says (stated [.square 40 0, ((Outline.square 40 30).turned 10).moved 1 0]) near &&
     says (stated [.square 40 0, (Outline.square 20 30).withMark .rounded]) near),
-  ("others are not proved, for a reason", fun _ => says (stated [.square 40 0, .square 30 30, .square 40 60]) Tight.standing "more than two" &&
-    says (stated [.circle 20 0, .circle 30 25, .circle 12 60]) Tight.standing "more than two" &&
-    says (stated [.square 40 0, .square 30 30] (below := .square)) Tight.standing "direction at an end" &&
+  ("others are not proved, for a reason", fun _ => says (stated [.square 40 0, .square 30 30] (below := .square)) Tight.standing "direction at an end" &&
     says (stated [.square 40 0, (Outline.square 30 60).tilted 20]) Tight.standing "tilted" &&
     says (stated [.square 40 0, (Outline.square 30 60).withMark .approximate]) Tight.standing "floating point"),
   ("a refusal stays one", fun _ => refusedFor ((stated [.square 40 0]).map (·.loft)) "fewer than two"),

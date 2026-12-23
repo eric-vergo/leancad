@@ -23,6 +23,8 @@ surface, half-space, quadric, torus, sphere, cone, ellipsoid, offset, polynomial
 
 namespace LeanKernel
 
+open scoped Quick
+
 /-- `Arith α` is the arithmetic in which the surfaces' polynomials are evaluated. Its instances are exact numbers,
 jets and interval enclosures. -/
 class Arith (α : Type) extends Add α, Sub α, Mul α where
@@ -619,6 +621,18 @@ def same (s t : Surf) : Option Bool :=
     if c == c' && u == u' && w == w' && (a == a' || a == -a') && outer == outer' then some false else none
   | egg .., egg .. | lathe .., lathe .. | saddle .., saddle .. | trough .., trough .. | wall .., wall .. | horn .., horn .. | husk .., husk .. | plate .., plate .. | eave .., eave .. => if s == t then some false else none
   | _, _ => none
+
+/-- `s.flipped` is the surface `s` written with its two sides exchanged. It is `s` itself where a surface of its kind is
+written one way only (`Surf.same`). -/
+def flipped : Surf → Surf
+  | plane n d => plane (-n) (-d)
+  | spun c a q => spun c a ⟨-q.xx, -q.xy, -q.yy, -q.x, -q.y, -q.o⟩
+  | s => s
+
+/-- `s.facingOut out` is the surface `s` as it faces out of a solid, where `out` is whether a face of the solid on `s` has the
+solid inside `s` (`Use.out`). A boundary lists a surface that several parts share once, turned as the first of them has it.
+So a predicate on faces is asked about this, and not about the surface in the list. -/
+def facingOut (s : Surf) (out : Bool) : Surf := if out then s else s.flipped
 
 def kind : Surf → String
   | plane .. => "plane" | sphere .. => "sphere" | cyl .. => "cylinder"

@@ -59,7 +59,7 @@ theorem down_nonneg {q : ℚ} (h : 0 ≤ q) (n : ℕ) : 0 ≤ down q n := by
 theorem holds_ofRat (q : ℚ) : Holds (ofRat q) q := ⟨le_rfl, le_rfl⟩
 
 theorem holds_add {a b : Iv} {x y : ℝ} (h : a.Holds x) (k : b.Holds y) : (a + b).Holds (x + y) := by
-  change ((a.lo + b.lo : ℚ) : ℝ) ≤ _ ∧ _ ≤ ((a.hi + b.hi : ℚ) : ℝ)
+  rw [add_eq]; change ((a.lo + b.lo : ℚ) : ℝ) ≤ _ ∧ _ ≤ ((a.hi + b.hi : ℚ) : ℝ)
   push_cast; exact ⟨add_le_add h.1 k.1, add_le_add h.2 k.2⟩
 
 theorem holds_neg {a : Iv} {x : ℝ} (h : a.Holds x) : (-a).Holds (-x) := by
@@ -83,7 +83,7 @@ theorem corner {x y c d u v lo hi : ℝ} (h1 : c ≤ x) (h2 : x ≤ d) (h3 : u �
     · rcases le_total 0 c with j | j <;> nlinarith
 
 theorem holds_mul {a b : Iv} {x y : ℝ} (h : a.Holds x) (k : b.Holds y) : (a * b).Holds (x * y) := by
-  change ((min (min (a.lo * b.lo) (a.lo * b.hi)) (min (a.hi * b.lo) (a.hi * b.hi)) : ℚ) : ℝ) ≤ _ ∧
+  rw [mul_eq]; change ((min (min (a.lo * b.lo) (a.lo * b.hi)) (min (a.hi * b.lo) (a.hi * b.hi)) : ℚ) : ℝ) ≤ _ ∧
     _ ≤ ((max (max (a.lo * b.lo) (a.lo * b.hi)) (max (a.hi * b.lo) (a.hi * b.hi)) : ℚ) : ℝ)
   push_cast
   exact corner h.1 h.2 k.1 k.2 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)

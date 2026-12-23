@@ -22,6 +22,8 @@ ellipse, principal axes, conjugate diameters, semi-axis
 -/
 
 namespace LeanKernel
+
+open scoped Quick
 open Surd
 
 /-- `Squared u w U W` holds when `U` and `W` are the semi-axes `u` and `w` rotated together by an angle,

@@ -11,7 +11,7 @@ introduction, an example and an overview of the files.
   whose names contain it, `kernel bounds` for close bounds on the volumes that are approximate or missing, and
   `kernel step DIR` to also write each case to `DIR` as STEP.
 * To run the tests, run `lake exe tests DIR [N]`. This runs `N` of the 1000 random pairs (CI uses 100) and writes the
-  STEP files to `DIR`.
+  STEP files to `DIR`. `lake exe lofttests` runs the tests of smooth lofts, with their triangles and files.
 * To check the proofs, which need Mathlib and [LeanCert](https://github.com/alerad/leancert), run `lake build` in `proofs/`.
 
 ## Using leancad as a dependency
@@ -25,7 +25,7 @@ name = "leancad"
 git = "https://github.com/netrondev/leancad"
 rev = "main"
 
-# The kernel with its proofs, which brings in Mathlib.
+# The kernel with its proofs, which brings in Mathlib and LeanCert.
 [[require]]
 name = "leancad_proofs"
 git = "https://github.com/netrondev/leancad"
@@ -166,7 +166,7 @@ def plate := block (vec 0 0 0) (vec 10 6 1)
 def bore := cylinder (vec 3 3 (-1)) (vec 3 3 2) 1
 def part := plate.tagged "plate" \ bore.tagged "bore"
 
-#eval do return ((← Brep.make part).faceTags part).map (·.tags)
+#eval do return ((← Brep.make part).faceTags part).map FaceTags.tags
   -- [["plate"], ["plate"], ["plate"], ["plate"], ["plate"], ["plate"], ["bore"]]
 ```
 
@@ -203,8 +203,8 @@ open LeanKernel Solid
 def drilled := block (vec 0 0 0) (vec 10 6 2) \ (cylinder (vec 3 3 (-1)) (vec 3 3 3) 1).tagged "bore"
 def eased := drilled.naming "round" (·.filleted (fun p => p.x == 10 && p.z == 2) 1)
 
-#eval do return ((← Brep.make (← eased)).faceTags (← eased)).map (·.tags)
-  -- "bore" on the bore, "round" on the round, and [] on the six faces of the block
+#eval do return ((← Brep.make (← eased)).faceTags (← eased)).map FaceTags.tags
+  -- [[], [], [], [], [], [], ["bore"], ["round"]]: nothing on the six faces of the block
 ```
 
 * `r.tagsIn s` gives the tags of each surface a refusal `r` of `Brep.make s` is about.
@@ -540,9 +540,11 @@ It is stated, but proved for the unit block only, that the faces of a boundary n
 the regularized point set (`Spec.boundaryFaces`, and `Spec.flatFaces` for the edges of flat faces).
 
 The following are not proved: that the kernel never uses a rounded root (some roots are stored as nearby rationals);
-where surfaces intersect and what meets them; trimming and measurement in general; any area; and the STEP writer, which
-writes non-conic intersection curves and offsets of ellipses as splines within about 10⁻¹¹ of the model size. These are
-tested instead, by brep-bench and by `Tests.lean`. The latter checks touching parts against their exact volumes and
+where surfaces intersect and what meets them, in general; trimming and measurement in general, so that the closed form of a
+volume is proved for single solids only; any area but that of the unit block; and the STEP writer, which
+writes non-conic intersection curves and offsets of ellipses as splines within about 10⁻¹¹ of the model size. Its files are
+read back and compared with the solid (section "What it refuses"), and some steps of that are proved. All of
+this is tested instead, by brep-bench and by `Tests.lean`. The latter checks touching parts against their exact volumes and
 random pairs of solids against the laws of volume, and writes STEP files that Open CASCADE reads. These include a solid
 for every kind of surface, whole and cut in twelve ways, and one for every kind of curve. Each must be valid, and have
 the volume, the area and the number of faces that the kernel reports; and each spline must keep within 10⁻⁹ of the
@@ -603,6 +605,9 @@ as formulas, and which the kernel computes exactly, belong here; the full bench 
   if either is approximate. Which pieces become edges is still decided by the sides of the surfaces, but with a
   tolerance. No brep-bench case keeps such an edge: the cases that trace one (intersections with a torus) find no part
   of it within their faces.
+* The points where a surface meets a curve of `Along.lean` or `Tubed.lean` are not looked for where the numbers hold so many
+  nested square roots that the search would take more than a fixed amount of work (`Poly.enough`). The boundary is then
+  refused with that reason.
 * A solid with an intersection curve as an edge is measured exactly, whether the edge is a full loop or runs between two
   vertices expressible with square roots. If a vertex is only approximate, if the two surfaces are neither a circular
   cylinder with another surface nor a cone with a sphere, or on a torus face, there is no exact volume. A face with an
@@ -614,8 +619,13 @@ as formulas, and which the kernel computes exactly, belong here; the full bench 
   Where two rims of one face touch at a point, the file has vertices on them that the report does not count.
   On an ellipsoid such a file is refused.
 * Everything bounded by freeform surfaces: sweeps, helical sweeps, lofts, splines, threads and fillets along chains of
-  edges.
-* None of this is proved, except that the integrals for such intersections lie in their enclosures.
+  edges. A smooth loft has no closed form either, but its volume has bounds (section "Smooth lofts").
+* The numbers of edges and vertices are those of the kernel's own boundary. A whole circle counts as one edge without a
+  vertex, as each rim of a cylinder does. The curves of `Along.lean` and `Tubed.lean` have vertices also where nothing else
+  meets them: the oval in which a plane cuts a ring's tube counts as two edges and two vertices, and each of the two rims of
+  a ball cut by a thin cylinder beside its centre as one edge and one vertex.
+* What is proved of all this is said under "What is proved": that the curves of `Along.lean` and `Tubed.lean` lie on both surfaces,
+  that the integrals for those of `Along.lean` lie in their enclosures, and the bounds on volumes.
 
 Whether an outline is simple is decided exactly. Two sides meet where rationals and square roots say; a side, an arc or a
 conic arc against an arc or a conic arc meet at the real roots of one polynomial of degree at most four, found by `Alg`.
@@ -634,7 +644,8 @@ written from the closed forms are rounded. It is `exact` where exact arithmetic 
 in the recipe has a lower mark (see Notes above). It is
 `approximate` where floating point decided any of it: where the tracer was called for a pair of surfaces, whether or not
 anything it traced became an edge; where a vertex that no root gives was placed at a nearby rational that lies off one
-of its surfaces; or where vertices were moved to others by their distance (`Edge.tips`). A vertex placed at a rational
+of its surfaces; or where vertices were moved to others by their distance (`Edge.tips`). It is also `approximate` where the kernel does not show
+that the boxes in the recipe hold its parts, and finds no boundary with boxes that do (`Solid.owned`). A vertex placed at a rational
 that lies exactly on all its surfaces is the root itself, since that rational lies in the interval that isolates the
 root. STEP files and pictures give coordinates as decimals, and are approximate however their boundary was found.
 
@@ -683,6 +694,7 @@ on there, or, at a concave edge, has ended: in `filleted`, `rounded` and `eased`
 at a ledge or a boss nearer to the edge than the chamfer reaches, which would be left hanging over it. Where a face
 beside a convex edge ends with only air beyond it, or at a hole, the whole cross-section is taken, and the change is
 refused where it lies on one of its faces nowhere (`Corner.fits`), or where it cuts off a part of the solid (`inOne`).
+Along a straight or circular concave edge, a change that would fill part of the mouth of a hole is refused.
 So a chamfer deeper than the wall it stands on, which would part the two legs of an angle iron, is refused, and so is one
 that parts a wall from the roof of a slot below it. The boundary of the result tells this, so it is made once
 in any call that changes a convex edge. A solid of several parts may keep them. Not always told, and then
@@ -763,12 +775,13 @@ def shown (s : Solid) : String :=
 
 A volume that passes is not proved to be right. Of the area the check sees only the sign, and of the faces and the shape
 nothing. It sees an error in the volume only where that is larger than the gap between the bounds, which gets smaller
-with `n`, at a cost. The bounds are proved for a recipe whose boxes contain its parts (`volumeBetween_spec`). The
-boundary is built within the same boxes, so where a box misses its part the report and the bounds can be wrong alike:
-the unit block given a box far from it reports the volume 0, between 0 and 0. A box given by hand can miss its part, and
-so can one that `boxed` computes from an approximate boundary. The other way round, a box given by hand that cuts its
-part can put a right volume outside the bounds, or give a volume below zero, and the report is then refused. The
-report's mark stays as it is.
+with `n`, at a cost. The bounds are proved for a recipe whose boxes contain its parts (`volumeBetween_spec`). A box given by
+hand can miss its part, and so can one that `boxed` computes from an approximate boundary. The boundary is built with boxes
+that are shown to hold the parts (`Solid.owned`), but `volumeBetween` takes the boxes as they are given. So where a box misses its part,
+the volume can be right and lie outside the bounds, and the report is then refused: the unit block given a box far from
+it has the volume 1, and the bounds 0 and 0. Where no such boxes are found, the boundary is built with the given ones, and marked
+`approximate`; the volume and the bounds can then be wrong alike. The bounds of the next section do not rest on a box
+given by hand. The report's mark stays as it is.
 
 ### Tight bounds on a volume
 
@@ -811,6 +824,8 @@ the bounds come.
 
 `s.report` is refused where a face has no exact measure, as one along a curve round a torus's tube. `s.account ask` gives what is
 known of such a solid too: an `Account` of its boundary and the bounds of `s.volumeWithin ask`, or the reason why there are none.
+A program that needs several of these builds the boundary once, `let b ← Brep.make s`, and asks `b.accountOf s ask` for the account
+and `b.step name` for the STEP file.
 
 ```lean
 import LeanKernel
@@ -939,22 +954,25 @@ def vase := Loft.hollow [.circle 20 0, .circle 30 25, .circle 12 60] [[.circle 1
 #eval (Loft.stated [.square 40 0, .square 20 30]).map (·.told)        -- "volume 28000.00000000 ± 0.00000002 (guaranteed)"
 #eval (Loft.stated [.regular 7 25 0, .square 20 30]).map (·.told)     -- "volume … (guaranteed for the corners as rounded)"
 #eval (Loft.stated [.square 40 0, .circle 15 60]).map (·.standing.word)   -- "guaranteed"
-#eval (Loft.stated [.circle 20 0, .circle 30 25, .circle 12 60]).map (·.standing.why?)   -- some "a smooth skin through more than two outlines"
+#eval (Loft.stated [.circle 20 0, .circle 30 25, .circle 12 60]).map (·.standing.word)   -- "guaranteed"
+#eval (Loft.stated [.square 40 0, .square 30 30] (below := .square)).map (·.standing.why?)   -- some "a skin whose direction at an end is given"
 ```
 
-It says "guaranteed" where the skin is straight, or goes through two outlines with both ends free, which is the same skin, no outline is
+It says "guaranteed" where the skin is straight, or smooth with both ends free, no outline is
 tilted, and all numbers are well formed; and that this is of the corners as rounded where an outline is
 marked so, as `Outline.regular` and `turned` do for an angle that `degrees` rounds. Corners that you make from `degrees` yourself are to be
 marked with `withMark .rounded`. That a theorem holds wherever it says so is proved (`Loft.stated_spec`). It is about the loft by itself:
 recipes with lofts, hollow lofts, triangles and STEP files are not covered, and `Loft.told` always says "not proved".
 
 The volume of a loft by itself is the integral over the height of the area of the cross-section, which is computed with
-enclosures. For a loft with a straight skin through outlines of lines and arcs, points included, that are not tilted, it is proved
-that the volume lies between the two numbers (`Spec.loftBetween_holds` and, for the number that is written with its ±,
-`Loft.volume_shown`, in `proofs/Proofs/LoftTraced.lean`): there are closed curves that trace the outlines as given, and the volume
-is that of the solid between these, which join the outlines point by point. Which points belong together is the kernel's choice,
+enclosures. For a loft through outlines of lines and arcs, points included, that are not tilted, with a straight skin or a smooth one
+that is free at both ends, it is proved that the volume lies between the two numbers (`Spec.loftBetween_holds` in
+`proofs/Proofs/LoftTraced.lean`, `Spec.smoothBetween_holds` in `proofs/Proofs/LoftNatural.lean` and, for the number that is written with
+its ±, `Loft.stated_spec`): there are closed curves that trace the outlines as given, and the volume
+is that of the solid between these, which join the outlines point by point: by lines for a straight skin, and for a smooth one by natural cubic splines over the height.
+Through any points there is exactly one of these (`Spec.oneSpline_holds`). Which points belong together is the kernel's choice,
 by the matching that was asked for; the picture shows it. No cross-section between two outlines meets itself
-(`Loft.section_simple_of_through` in `proofs/Proofs/LoftSection.lean`). For smooth skins and tilted
+(`Loft.Made.section_simple` in `proofs/Proofs/LoftSection.lean`). For given directions at the ends and tilted
 outlines there is no statement: that the steps are right is tested there against numbers integrated outside the kernel. The
 triangles, the picture and the STEP file (`Loft.mesh`, `Loft.picture`, `Loft.step`) are in floating point.
 
@@ -971,7 +989,7 @@ the solids worked out by hand have no box either way, and their volumes are comp
 
 ### The floating-point tracer and the tested path
 
-This is the state, as of 2026-12-17, of taking the tracer (`traced`, called from `Brep.lean`) off the path that the
+This is the state of taking the tracer (`traced`, called from `Brep.lean`) off the path that the
 tests and the bench exercise ([#10](https://github.com/netrondev/leancad/issues/10)).
 
 Before `Curve.crossed`, a trace on each call of `traced`, with the cases run on one worker, showed that 36 of the 490
@@ -1029,9 +1047,10 @@ enclosures) before tracing was also tried: it removes 28 of 129 calls, but slows
 
 Only traced curves still use floating point on the measured path (`sideNear`, `outward`, `ownSheet`, `usesNear`); the
 other floats there write STEP (`Coedge.trail`, `crossedSweep`). The tested path, by imports, is checked in CI by
-`.github/floats.py`, which fails if the floats on it grow. It has 34 modules, of which only `Trace`, `Step`, `Fit`,
-`Brep`, `Curve`, `Tol` and `Measure` mention floats. `Net` and the sweeps, lofts, moulds and rolls of freeform surfaces
-are not on it: every case's recipe consists of surfaces only (`Solid.prim`), and the bench imports none of them.
+`.github/floats.py`, which fails if the floats on it grow, and which names each module on it that mentions floats. In `Tight`
+and `TightGraph`, which find the bounds on a volume, floats only propose what to try, and whole numbers bound the error. `Net`
+and the sweeps, moulds, rolls and the lofts of `Loft.lean` are not on it: every case's recipe consists of surfaces only (`Solid.prim`),
+and the bench imports none of them.
 
 The torus intersections are now exact where the other surface is a plane, or about an axis parallel to the torus's
 (`Tubed.lean`). By the angle $φ$ round the tube, with $\rho = R + r \cos φ$ the distance from the axis, the curve is at
@@ -1256,7 +1275,7 @@ The kernel refuses:
   (to and fro within about six times the accuracy along an edge is not seen), that a surface which ends somewhere
   covers its face once (`LeanKernel.Extent`), and that a seam is where the surface is cut open. The lines before the
   entities, with the units and the accuracy, are compared as text (`Reread.wrapped`). The file's description says to
-  what accuracy it was checked, or "not checked" with what was not decided: so it is for surfaces fitted by splines,
+  what accuracy it was checked, as "checked against its solid within 1.E-7", or "not checked:" with what was not decided: so it is for
   rounded plates, the round and the slope along an ellipse, and edges that run to where a surface comes to a point on
   its axis. It compares which holes belong to one face and which hollows to one body too, and leaves that open for
   several loops on a torus that reaches its axis or on a surface turned from a conic that does (`Unrolled.of`). The
@@ -1274,6 +1293,16 @@ The kernel refuses:
   (`Patch.crosses_spec`), is proved too. The rest is tested, not proved: the reading of the text, the ends of the
   edges, that an edge runs once (`Extent.once`), that its pieces lead one way where surfaces meet at a slight angle
   (`Extent.oneWay`), the extent of the surfaces, and what belongs to one face or body.
+* The STEP file of a freeform body (`Net.Shape.step`, `Loft.step`, `Loft.Built.step`) that, read back, does not fit together,
+  as `contradicted`: a face or an edge that is not the body's, a shell that does not close, or an edge's curve that is
+  shown to be off its vertices, off a surface beside it, or away from where the body's edge runs (`Reread.fits`). The
+  description of the others says "written, its edges fit within 1.E-7; the surfaces are not compared". That means: each
+  curve is within the stated accuracy of the surfaces of both its faces as they are written, from end to end and not at
+  sample points (`Upon.lies`). It does not mean that these surfaces are the body's: a spline with another shape
+  between its edges has the same description. The stated accuracy is 10⁻⁷, or a thousand-millionth of the size of a body that
+  reaches further than 100 from the origin, rounded up to a power of ten. What is not decided is "not checked", as where
+  the check comes to the limit of its work (`Reread.patient`): so it is for a bent reducer drilled across. All of this is
+  tested, not proved.
 * No bounds on the volume (`volumeBetween`) of a recipe with a part that is refused, or whose surface is not proper or
   has a number that is not well formed (`Solid.no`), and no picture (`picture`) of it, with the same reason; and no
   picture of a recipe without end.

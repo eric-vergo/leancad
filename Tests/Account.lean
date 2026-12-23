@@ -90,6 +90,13 @@ def checks : List (String × Bool) :=
    ("a boundary that does not close has no account", match Brep.make unit with
       | .ok b => kind ({ b with edges := b.edges.drop 1 } : Brep).account == some .unclosed
       | .error _ => false),
+   ("one boundary gives the account and the file that the recipe gives", ([tube ∩ halfSpace (vec 1 0 0) 4, unit] : List Solid).all fun s =>
+      match Brep.make s, s.account few, s.step "part" with
+      | .ok b, .ok (a, w), .ok file => (b.accountOf s few).toOption.any (fun (a', w') =>
+          toString (repr a'.faces) == toString (repr a.faces) && (a'.edges, a'.vertices, a'.exactness) == (a.edges, a.vertices, a.exactness) &&
+            w'.toOption.map (·.told) == w.toOption.map (·.told) && w.toOption.isSome) &&
+          (b.step "part").toOption == some file
+      | _, _, _ => false),
    ("a refused part has no account", (Solid.refused { kind := .invalid, why := "no" }).account.toOption.isNone)]
 
 /-- Runs the tests, and gives how many failed. -/

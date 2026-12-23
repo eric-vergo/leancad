@@ -1,5 +1,5 @@
 import Proofs.ChamferAll
-import Proofs.Placed
+import Proofs.Laws
 import Proofs.Second
 
 /-!
@@ -10,8 +10,10 @@ import Proofs.Second
 
 * `mapped_body`: mapping every surface of a recipe so that each puts the image of a point on the side the point was
   keeps the recipe: the image of a point is in the result just where the point is in the recipe.
-* `frame_onto`: a square frame of nonzero length reaches every point.
-* `placed_holds`: with `Placed.placed_spec` for each surface, the theorem.
+* `frame_bij`: a square frame of nonzero length maps space onto itself one to one.
+* `Surf.Laws.Placement.cut_placed`: the inside of a placed surface is the image of the surface's inside, for any surface
+  that is given by its laws.
+* `placed_holds`: with the law `Surf.placement` for each surface, the theorem.
 -/
 
 namespace LeanKernel
@@ -112,6 +114,22 @@ theorem frame_bij {i j k : P3} {L : ℝ} (f : Frame i.real j.real k.real L) (L0 
       inv_mul_cancel₀ L0, one_smul]
     abel
 
+/-- The points inside a surface that a square frame of positive length has placed, or outside it, are the image of the
+points inside the surface, or outside it, for any surface that is given by its laws. -/
+theorem Surf.Laws.Placement.cut_placed {L : Surf.Laws} (P : L.Placement) (hL : L.Fit) {o i j k : P3} {l2 l : Surd}
+    (ho : o.Fit) (hi : i.Fit) (hj : j.Fit) (hk : k.Fit) (h2 : l2.Fit) (hl : l.Fit)
+    (f : Frame i.real j.real k.real l2.val) (ll : l.val = √l2.val) (pos : 0 < l2.val) (flip : Bool) :
+    (P.placed o i j k l2 l).cut flip =
+      (fun x : R3 => pt o + x 0 • pt i + x 1 • pt j + x 2 • pt k) '' L.cut flip := by
+  have bij := frame_bij f pos.ne' (pt o)
+  have mem : ∀ x : R3, pt o + x 0 • pt i + x 1 • pt j + x 2 • pt k ∈ (P.placed o i j k l2 l).cut flip ↔
+      x ∈ L.cut flip := fun x => by
+    simp only [Surf.Laws.cut, Set.mem_ofPred_eq, at_place, P.placed_spec hL ho hi hj hk h2 hl f ll pos]
+  ext y
+  obtain ⟨x, rfl⟩ := bij.2 y
+  rw [mem x]
+  exact ⟨fun h => ⟨x, h, rfl⟩, fun ⟨x', h, e⟩ => bij.1 e ▸ h⟩
+
 theorem placed_holds : placed := by
   intro s s' o i j k hs ho hi hj hk h
   unfold Solid.placed at h
@@ -140,7 +158,7 @@ theorem placed_holds : placed := by
   obtain ⟨⟨lF, lv⟩, -⟩ := rootOf_eq fii hl
   have hb := mapped_body (G := fun t => t.placed o i j k (V3.dot i i) l)
     (φ := fun x => pt o + x 0 • pt i + x 1 • pt j + x 2 • pt k)
-    (fun t ht x => by rw [at_place]; exact placed_spec ht ho hi hj hk fii lF F lv pos (V3.at_ x)) s s' hs h
+    (fun t ht x => by rw [at_place]; exact t.placement.placed_spec ht ho hi hj hk fii lF F lv pos (V3.at_ x)) s s' hs h
   have bij := frame_bij F pos.ne' (pt o)
   ext y
   obtain ⟨x, rfl⟩ := bij.2 y

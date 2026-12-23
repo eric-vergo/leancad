@@ -1,5 +1,5 @@
 import Mathlib.Algebra.Order.Star.Real
-import Proofs.Specs
+import Proofs.PlaneLin
 import Proofs.Sectors
 
 /-!
@@ -10,6 +10,9 @@ import Proofs.Sectors
 * `near_signs`: near a point, a plane not through it keeps its side.
 * `edge_view`: seen along a line, a plane through the line is a line of the view: the point view of descriptive
   geometry, where `n · v` is the dot product of the plane's view with the view of `v`.
+
+A solid of planes is the one thing this file asks of the kinds of its surfaces (`Solid.Flat`). What it needs of a plane
+is in `Proofs/PlaneLin.lean`.
 -/
 
 namespace LeanKernel
@@ -53,11 +56,6 @@ theorem verdict_congr {s : Solid} {σ τ : Surf → SignType} (h : ∀ f ∈ s.s
   | refused => exact Iff.rfl
   | note n s ih => exact ih h
 
-/-- The affine function of a plane, `n · x - d`, which is zero on it and negative inside; zero for other surfaces. -/
-noncomputable def lin : Surf → R3 → ℝ
-  | .plane n d, x => dot (pt n) x - d.val
-  | _, _ => 0
-
 /-- A recipe made only of planes. -/
 def Solid.Flat (s : Solid) : Prop := ∀ f ∈ s.surfsOf, ∃ n d, f = .plane n d
 
@@ -65,13 +63,7 @@ theorem flat_body {s : Solid} (hs : s.Flat) (x : R3) : x ∈ s.body ↔ s.verdic
   rw [body_verdict]
   refine verdict_congr fun f hf => ?_
   obtain ⟨n, d, rfl⟩ := hs f hf
-  show SignType.sign ((V3.of n : V3 ℝ).dot (V3.at_ x) - d.val) = _
-  simp only [lin, dot, Fin.sum_univ_three, V3.dot, V3.of, V3.at_, pt, Arith.of, Matrix.cons_val_zero,
-    Matrix.cons_val_one, Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons]
-
-theorem continuous_lin (f : Surf) : Continuous (lin f) := by
-  cases f <;> first | exact continuous_const |
-    (show Continuous fun x => dot _ x - _; simp only [dot, Fin.sum_univ_three]; fun_prop)
+  exact sideAt_plane n d x
 
 theorem eventually_sign {X : Type*} [TopologicalSpace X] {g : X → ℝ} {x₀ : X} (hg : ContinuousAt g x₀)
     (h : g x₀ ≠ 0) : ∀ᶠ x in 𝓝 x₀, SignType.sign (g x) = SignType.sign (g x₀) := by
@@ -102,11 +94,6 @@ theorem edge_view {n u e : R3} (v : R3) (hn : dot n e = 0) (hu : dot u e = 0) :
   ring
 
 /-! ### The check of an edge -/
-
-/-- The normal of a plane; zero for other surfaces. -/
-noncomputable def normalOf : Surf → R3
-  | .plane n _ => pt n
-  | _ => 0
 
 /-- The view along `e` of a normal, in the frame of `u` and `e × u`. -/
 noncomputable def view (u e n : R3) : ℝ × ℝ := (dot n u, dot n (cross e u))
@@ -141,21 +128,6 @@ view. -/
 def EdgeCheck (s : Solid) (p q n₁ n₂ : R3) (d₁ d₂ : ℝ) (convex : Bool) (ls : List (ℝ × ℝ)) : Prop :=
   OnLine s p q n₁ n₂ d₁ d₂ ∧ ViewLines s p q n₁ n₂ ls ∧ ∀ w ∈ Sectors.samples ls,
     (s.verdict (sideOn p q n₁ w) ↔ wedgeView (view n₁ (q - p) n₁) (view n₁ (q - p) n₂) convex w)
-
-theorem lin_mix (f : Surf) {a b : ℝ} (ab : a + b = 1) (p q : R3) :
-    lin f (a • p + b • q) = a * lin f p + b * lin f q := by
-  cases f
-  case plane n d =>
-    simp only [lin, dot, Fin.sum_univ_three, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-    linear_combination d.val * ab
-  all_goals simp [lin]
-
-theorem lin_at {f : Surf} {m : R3} (h : lin f m = 0) (x : R3) : lin f x = dot (normalOf f) (x - m) := by
-  cases f
-  case plane n d =>
-    simp only [lin, normalOf, dot, Fin.sum_univ_three, Pi.sub_apply] at h ⊢
-    linear_combination h
-  all_goals simp [lin, normalOf, dot]
 
 theorem dot_self_pos {n : R3} (h : n ≠ 0) : 0 < n ⬝ᵥ n :=
   lt_of_le_of_ne (dotProduct_self_star_nonneg n) (Ne.symm fun e => h (dotProduct_self_eq_zero.1 e))

@@ -104,11 +104,39 @@ def Along.onTurn (a : Along) (far : Bool) : V3 Wed × Turned :=
     | some h => let L := of e * X + of f * Y + of (h * k); ⟨[of c + M * L, L]⟩
   (⟨side a.c.x a.e.x a.f.x a.k.x, side a.c.y a.e.y a.f.y a.k.y, side a.c.z a.e.z a.f.z a.k.z⟩, D)
 
+/-- The most effort (`Poly.effort`) that is spent on the roots of a polynomial: about as many steps on single bits as a machine
+does in seconds. It is an amount of work and no time, so that the same solid is refused, or not, on every machine. -/
+def Poly.enough : Nat := 2 ^ 30
+
+/-- Why roots that take more effort than that are refused. -/
+def Poly.tooMuch : String := "the surfaces that meet here have too many square roots nested in their numbers to find where " ++
+  "their edges cross; leave the edges there as they are"
+
+/-- `p.effort` tells how much work the roots of `p` are, before any of it is done. The remainders that count them
+(`Poly.chain`) come to have numbers in every product of the roots that the coefficients of `p` hold, `d` of them say, so that one
+product of two numbers takes `d²` of rationals. There are as many products as the square of the degree, of rationals that are as
+long as all of `p`, in bits, or longer. -/
+def Poly.effort (p : Poly) : Nat :=
+  let bits := fun (q : Rat) => q.num.natAbs.log2 + q.den.log2 + 1
+  let rec go : Surd → List Nat × List Surd × Nat
+    | .flat x => (x.terms.map (·.1), [], (x.terms.map fun (r, q) => r.log2 + bits q).sum)
+    | .ext a b r =>
+      let (l, m, n) := go a; let (l', m', n') := go b; let (l'', m'', n'') := go r
+      (l ++ l' ++ l'', r :: m ++ m' ++ m'', n + n' + n'')
+  let told := p.c.map go
+  let square := fun (n : Nat) => let r := Flat.isqrt n; r * r == n
+  let products := ((told.flatMap (·.1)).eraseDups).foldl (init := [1]) fun l r =>
+    -- (More products than this are too many whatever else holds, so that they need not all be listed.)
+    if l.length ^ 2 > Poly.enough || l.any fun x => square (x * r) then l else l ++ l.map (· * r)
+  let d := products.length * 2 ^ (told.flatMap (·.2.1)).eraseDups.length
+  (p.degree * d) ^ 2 * (told.map (·.2.2)).sum
+
 /-- `meetsOn chart one s` lists the points where a curve with two roots over an angle meets the surface `s`, as
 `Along.meets` gives them. On the half of the curve that `far` gives, `chart far` is its point as a polynomial in its offset
 `w` from its mean, and its radicand `w²`, each in the tangent of half the angle. With `one`, the curve has a single root,
 at `w = 0`. The surface's polynomial on the curve is first divided by every power of `1 + t²` it holds, which keeps its
-degree, and the time its roots take, down where the curve's own terms share such powers. -/
+degree, and the time its roots take, down where the curve's own terms share such powers. Roots that would take more than
+`Poly.enough` are not looked for. -/
 def meetsOn (chart : Bool → V3 Wed × Turned) (one : Bool) (s : Surf) : Res (Option (List (Bool × Alg × Option Bool))) := do
   let half := fun (far : Bool) => (do
     let (p, D) := chart far
@@ -120,10 +148,14 @@ def meetsOn (chart : Bool → V3 Wed × Turned) (one : Bool) (s : Surf) : Res (O
     let inRange := fun (x : Alg) => if far then x.cmpRat (-1) > 0 && x.cmpRat 1 < 0 else x.cmpRat (-1) ≥ 0 && x.cmpRat 1 ≤ 0
     -- Where `R` has no root in range, the curve meets the surface nowhere, and the roots of `R` alone cost less to find
     -- than those of `R D`.
-    if !one && (R.num.roots.any fun l => !l.any inRange) then return some []
+    let roots := fun (p : Poly) =>
+      if p.effort > Poly.enough then
+        refuse .undecided Poly.tooMuch
+      else return p.roots
+    if !one && ((← roots R.num).any fun l => !l.any inRange) then return some []
     -- Each root of `R` is isolated as a root of `R D`, so its interval holds no root of `D` other than possibly the
     -- root itself, and the curve is present at any number there.
-    let some (l : List Alg) := (if one then R else R * D).num.roots | refuse .undecided "the roots of a polynomial were not told apart"
+    let some (l : List Alg) := ← roots (if one then R else R * D).num | refuse .undecided "the roots of a polynomial were not told apart"
     let l := l.filter inRange
     if one then return some (l.map fun x => (far, x, some true))
     -- (Each sign at all the roots at once, so that a common divisor is found once: `Alg.signs`.)
