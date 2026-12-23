@@ -1,5 +1,5 @@
 import BrepBench
-import LeanKernel.Checked
+import LeanKernel.Account
 
 /-!
 # The `kernel` executable
@@ -7,10 +7,15 @@ import LeanKernel.Checked
 `kernel` builds every case, and `kernel NAME …` builds only the cases whose names contain one of the given words. For
 each case it prints one line of JSON: the case's measures in closed form and as decimals, and how exact the closed forms
 and the counts are (`exactness`: the case's `Exactness`, from its boundary and from the marks in its recipe,
-`Solid.report`), or the reason it has none. The decimals are rounded to 20 places, however exact the closed
+`Solid.account`), or the reason it has none. The decimals are rounded to 20 places, however exact the closed
 forms are.
-Where it has none, but the case's recipe gives a bounding box and no part of it is refused or bounded by a surface that
-is not proper, the line then gives a lower and an upper bound on its volume, from `Solid.volumeBetween`. The theorem
+Where a face has no exact measure, the volume and the area are `null`, and `reason` says why (`Solid.account`). The number of
+faces is `null` too where it is not told.
+Where the measures are approximate or missing, the line gives a lower and an upper bound on the volume as `volume_within`, from
+`Solid.volumeWithin`, or as `no_bounds` the reason why there are none. That the volume of the recipe lies between them is proved
+(`Solid.volumeWithin_spec`). An approximate volume outside them is not given.
+Where there is not even a boundary, but the case's recipe gives a bounding box and no part of it is refused or bounded by a
+surface that is not proper, the line gives the bounds of `Solid.volumeBetween`, as `volume_between`. The theorem
 `Solid.volumeBetween_spec` says that the function's two numbers are bounds wherever the boxes in the recipe contain its
 parts. This program does not test that.
 -/
@@ -21,21 +26,35 @@ def quote (s : String) : String := "\"" ++ (s.replace "\\" "\\\\").replace "\"" 
 
 def faceCount (f : String × Int) : String := quote f.1 ++ ": " ++ toString f.2
 
-def told : Res Report → String
-  | .error why => "\"status\": \"refused\", \"reason\": " ++ quote why.why
-  | .ok r =>
-    let area : Option String := match r.area with
+/-- The boundary's counts, the kinds of faces where they are told, and the mark. -/
+def counts (faces : Option (List (String × Int))) (edges vertices : Nat) (mark : Exactness) : String :=
+  ", \"faces\": " ++ ((faces.map fun l => "{" ++ String.intercalate ", " (l.map faceCount) ++ "}").getD "null") ++
+  ", \"edges\": " ++ toString edges ++ ", \"vertices\": " ++ toString vertices ++
+  ", \"exactness\": " ++ quote (toString mark)
+
+def told (a : Account) : String :=
+  let counts := counts a.faces a.edges a.vertices a.exactness
+  match a.measures with
+  | .error why => "\"status\": \"ok\", \"closed\": true, \"volume\": null, \"area\": null, \"reason\": " ++ quote why.why ++ counts
+  | .ok (v, area) =>
+    let places : Option String := match area with
       | none => some "null"
       | some a => a.decimal? 20
-    match r.volume.decimal? 20, area with
-    | some volume, some area =>
-    "\"status\": \"ok\", \"closed\": true" ++
-    ", \"volume\": " ++ volume ++ ", \"area\": " ++ area ++
-    ", \"volume_exact\": " ++ quote (toString r.volume) ++ ", \"area_exact\": " ++ quote ((r.area.map toString).getD "none") ++
-    ", \"faces\": {" ++ String.intercalate ", " (r.faces.map faceCount) ++
-    "}, \"edges\": " ++ toString r.edges ++ ", \"vertices\": " ++ toString r.vertices ++
-    ", \"exactness\": " ++ quote (toString r.exactness)
+    match v.decimal? 20, places with
+    | some volume, some places =>
+      "\"status\": \"ok\", \"closed\": true" ++
+      ", \"volume\": " ++ volume ++ ", \"area\": " ++ places ++
+      ", \"volume_exact\": " ++ quote (toString v) ++ ", \"area_exact\": " ++ quote ((area.map toString).getD "none") ++ counts
     | _, _ => "\"status\": \"refused\", \"reason\": " ++ quote "the volume or the area is not told to the 20 places it is written to"
+
+/-- The account `a` of the solid `s`, with bounds on the volume where the account gives none that is exact or rounded. -/
+def within (s : Solid) (a : Account) : String :=
+  if a.measures.toOption.isSome && a.exactness != .approximate then told a else
+    match s.volumeWithin with
+    | .error why => told a ++ ", \"no_bounds\": " ++ quote why.why
+    | .ok w => match a.beside w with
+      | .error why => "\"status\": \"refused\", \"reason\": " ++ quote why.why
+      | .ok a => told a ++ s!", \"volume_within\": [{places w.lo false}, {places w.hi true}]"
 
 /-- For a solid `s` whose volume was not computed, `range s` gives a lower and an upper bound on its volume
 (`Solid.volumeBetween`), which hold where the boxes in the recipe contain its parts. -/
@@ -54,10 +73,11 @@ def main (args : List String) : IO UInt32 := do
     if !args.isEmpty && !args.any fun a => (name.splitOn a).length > 1 then continue
     let t0 ← IO.monoNanosNow
     let solid := c.solid ()
-    let report := solid.bind Solid.report
-    let line := told report ++ match solid, report with
-      | .ok s, .error _ => range s
-      | _, _ => ""
+    let account := solid.bind fun s => do (← Brep.make s).account
+    let line := match solid, account with
+      | .ok s, .ok a => within s a
+      | .ok s, .error why => "\"status\": \"refused\", \"reason\": " ++ quote why.why ++ range s
+      | .error why, _ => "\"status\": \"refused\", \"reason\": " ++ quote why.why
     let t1 ← if line.length > 0 then IO.monoNanosNow else pure 0
     IO.println ("{\"case\": " ++ quote name ++ ", " ++ line ++ ", \"ms\": " ++ toString ((t1 - t0) / 1000000) ++ "}")
     (← IO.getStdout).flush

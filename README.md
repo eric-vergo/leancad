@@ -60,6 +60,7 @@ The kernel is in `LeanKernel/`, the proofs are a separate package in `proofs/`, 
 | `Trace.lean` | Intersection curves of other kinds, found from the roots of one surface's polynomial along the other's lines or circles |
 | `Solid.lean` | A solid as a CSG recipe: the region bounded by some surfaces, combined by union, intersection and difference |
 | `Bounds.lean`, `Checked.lean` | Lower and upper bounds for the volume of any recipe, and reports compared with them |
+| `Account.lean` | What is known of a solid also where a face has no exact measure: its counts, and the bounds on its volume |
 | `Tight.lean`, `TightGraph.lean`, `TightPoly.lean` | Bounds for the volume of a recipe to a width that is asked for, or the reason why there are none. That the bounds hold is proved |
 | `Held.lean` | Whether a recipe is shown to lie in a box, which is proved |
 | `LoftOutline.lean`, `LoftBody.lean`, `Patch.lean` | Smooth lofts through outlines of lines and arcs: matching, a skin that is shown not to meet itself, bounds on the volume. Tested, not proved |
