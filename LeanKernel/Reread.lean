@@ -1,0 +1,755 @@
+import LeanKernel.Measure
+import LeanKernel.Bezier
+
+/-!
+# Checking a STEP file against its solid
+
+In this file we read the text of a STEP file back and compare what it says with the solid that it was written for. The
+reader shares nothing with the writer but the format. It takes every entity of the text, or says that it does not. The
+writer hands over a `Ledger`, which says which edge of the solid each `EDGE_CURVE` stands for, and which surface each
+`ADVANCED_FACE`.
+
+Every number is taken as written, and every distance is bounded by enclosures over whole pieces (`Patch.lies`), so what
+passes is shown and not sampled. For a file in which nothing is left open,
+
+* every edge is used by the faces that the solid's edge bounds, and in the same directions, every loop closes, and every
+  shell uses each of its edges once each way;
+* every edge's curve, all along, is within the file's accuracy of the surfaces of the solid that it lies between, and goes
+  from its one vertex to its other without turning back by more than that, through the middle of the solid's edge;
+* every surface, as far as it is written or as the solid reaches, is within that accuracy of the solid's surface, and faces
+  out of the solid. Of a surface that is turned from a curve across its axis, this is so for the sheet of the one side.
+
+What contradicts this for certain is refused, as a file of another solid. What is neither shown nor contradicted is listed.
+Which holes belong to one face, and which hollows to one body, is not compared.
+
+## Main definitions
+
+* `Reread.Text`: the entities of a file.
+* `Reread.Track`, `Reread.Skin`: a curve and a surface as they are written.
+* `Reread.Ledger`: what each edge and face of a file stands for.
+* `Reread.check`: the check of a file.
+
+## Tags
+
+STEP, ISO 10303-21, parser, verification, export
+-/
+
+namespace LeanKernel.Reread
+open LeanKernel
+
+/-! ### The text -/
+
+/-- An argument of an entity. -/
+inductive Arg where
+  | ref (n : Nat)
+  | int (n : Int)
+  | real (q : Rat)
+  | word (s : String)
+  | text (s : String)
+  | none
+  | derived
+  | list (l : List Arg)
+  | made (name : String) (l : List Arg)
+deriving Inhabited
+
+/-- An entity: its name and its arguments, or several of them for one that is of several types at once. -/
+abbrev Entity := List (String × List Arg)
+
+private def nat (l : List Char) : Option (Nat × List Char) :=
+  let d := l.takeWhile Char.isDigit
+  if d.isEmpty then none else some (d.foldl (fun n c => 10 * n + (c.toNat - '0'.toNat)) 0, l.dropWhile Char.isDigit)
+
+/-- A number has a point if it is real, and digits before it. An exponent is one of the numbers that `Step.digits` writes, well
+within four digits, so a longer one is no number, and none makes one of a size that would stop the check. -/
+private def number (l : List Char) : Option (Arg × List Char) := do
+  let (neg, l) := match l with | '-' :: l => (true, l) | l => (false, l)
+  let sign : Int := if neg then -1 else 1
+  let (n, l) ← nat l
+  let '.' :: l := l | return (.int (sign * n), l)
+  let (k, places, l) := match nat l with
+    | some (k, r) => (k, l.length - r.length, r)
+    | none => (0, 0, l)
+  let q := mkRat (sign * (n * 10 ^ places + k)) (10 ^ places)
+  let 'E' :: l := l | return (.real q, l)
+  let (down, l) := match l with | '-' :: l => (true, l) | l => (false, l)
+  let (e, r) ← nat l
+  guard (l.length - r.length < 4)
+  return (.real (if down then q / (10 ^ e : Nat) else q * (10 ^ e : Nat)), r)
+
+private def quoted : List Char → List Char → Option (String × List Char)
+  | '\'' :: '\'' :: l, s => quoted l ('\'' :: s)
+  | '\'' :: l, s => some (String.ofList s.reverse, l)
+  | c :: l, s => quoted l (c :: s)
+  | [], _ => none
+
+private def isName (c : Char) : Bool := c.isUpper || c.isDigit || c = '_'
+
+mutual
+/-- One argument, for a text of at most `n` characters. -/
+private def arg : Nat → List Char → Option (Arg × List Char)
+  | 0, _ => none
+  | n + 1, l => match l with
+    | '#' :: l => (nat l).map fun (n, l) => (.ref n, l)
+    | '\'' :: l => (quoted l []).map fun (s, l) => (.text s, l)
+    | '$' :: l => some (.none, l)
+    | '*' :: l => some (.derived, l)
+    | '.' :: l =>
+      match l.dropWhile isName with
+      | '.' :: r => some (.word (String.ofList (l.takeWhile isName)), r)
+      | _ => none
+    | '(' :: l => (args n l).map fun (a, l) => (.list a, l)
+    | c :: _ =>
+      if c.isUpper then match l.dropWhile isName with
+        | '(' :: r => (args n r).map fun (a, r) => (.made (String.ofList (l.takeWhile isName)) a, r)
+        | _ => none
+      else number l
+    | [] => none
+/-- The arguments up to the closing bracket. -/
+private def args : Nat → List Char → Option (List Arg × List Char)
+  | 0, _ => none
+  | n + 1, l => match l with
+    | ')' :: l => some ([], l)
+    | l => do
+      let (a, l) ← arg n l
+      match l with
+      | ')' :: l => return ([a], l)
+      | ',' :: l =>
+        -- After a comma comes another argument.
+        guard (l.head? != some ')')
+        let (b, l) ← args n l
+        return (a :: b, l)
+      | _ => none
+end
+
+/-- The types of an entity that is of several at once, up to the closing bracket. -/
+private def types : Nat → List Char → Option (Entity × List Char)
+  | 0, _ => none
+  | n + 1, l => match l with
+    | ')' :: l => some ([], l)
+    | l => do
+      let (.made name a, l) ← arg l.length l | none
+      let (more, l) ← types n l
+      return ((name, a) :: more, l)
+
+/-- The entity numbered `n`, as a line of the file has it. -/
+private def entity (n : Nat) (line : String) : Option Entity := do
+  let '#' :: l := line.toList | none
+  let (m, l) ← nat l
+  guard (m = n)
+  let '=' :: l := l | none
+  match l with
+  | '(' :: l =>
+    let (e, [';']) ← types l.length l | none
+    return e
+  | l =>
+    let (.made name a, [';']) ← arg (l.length + 1) l | none
+    return [(name, a)]
+
+private partial def refsIn : Arg → List Nat
+  | .ref n => [n]
+  | .list l | .made _ l => l.flatMap refsIn
+  | _ => []
+
+/-- The entities of a file, of which the first has the number `first`. -/
+structure Text where
+  first : Nat
+  all : Array Entity
+
+/-- `Text.read first s` reads the lines of `s`, one entity on each, numbered from `first`, or gives the number of the first one that
+is not read. An entity refers only to those before it, as the writer has it, so that no reference is left open or goes round. -/
+def Text.read (first : Nat) (s : String) : Except Nat Text := do
+  let lines := s.splitOn "\n"
+  let lines := if lines.getLast? == some "" then lines.dropLast else lines
+  let all ← lines.zipIdx.mapM fun (l, i) => match entity (first + i) l with
+    | some e => if e.all fun (_, a) => a.all fun x => (refsIn x).all fun k => 0 < k && k < first + i then .ok e else .error (first + i)
+    | none => .error (first + i)
+  return ⟨first, all.toArray⟩
+
+def Text.get (t : Text) (n : Nat) : Option Entity := if n < t.first then none else t.all[n - t.first]?
+/-- The arguments of the entity `n`, if it has the one type `name`, after its label. -/
+def Text.of (t : Text) (name : String) (n : Nat) : Option (List Arg) := do
+  let [(m, .text _ :: l)] ← t.get n | none
+  if m = name then some l else none
+/-- The numbers of the entities of the type `name`. -/
+def Text.named (t : Text) (name : String) : List Nat :=
+  (List.range t.all.size).filterMap fun i => match t.all[i]? with | some [(m, _)] => if m = name then some (t.first + i) else none | _ => none
+
+/-! ### Points, curves and surfaces as they are written -/
+
+private def reals (l : List Arg) : Option (List Rat) := l.mapM fun | .real q => some q | _ => none
+private def nats (l : List Arg) : Option (List Nat) := l.mapM fun | .int n => if n < 0 then none else some n.toNat | _ => none
+private def refsOf (l : List Arg) : Option (List Nat) := l.mapM fun | .ref n => some n | _ => none
+private def lists (l : List Arg) : Option (List (List Arg)) := l.mapM fun | .list l => some l | _ => none
+
+def Text.point (t : Text) (n : Nat) : Option (V3 Rat) := do
+  let [.list l] ← t.of "CARTESIAN_POINT" n | none
+  let [x, y, z] ← reals l | none
+  return ⟨x, y, z⟩
+
+/-- How far from 1 the squared length of a direction may be that is written to 17 places, and how far from 0 the product of
+two that are perpendicular. -/
+private def rounded : Rat := mkRat 1 (10 ^ 16)
+
+def Text.direction (t : Text) (n : Nat) : Option (V3 Rat) := do
+  let [.list l] ← t.of "DIRECTION" n | none
+  let [x, y, z] ← reals l | none
+  guard ((x * x + y * y + z * z - 1).abs ≤ rounded)
+  return ⟨x, y, z⟩
+
+/-- An axis placement: its origin and its three axes. -/
+def Text.frame (t : Text) (n : Nat) : Option (V3 Iv × V3 Iv × V3 Iv × V3 Iv) := do
+  let [.ref o, .ref z, .ref x] ← t.of "AXIS2_PLACEMENT_3D" n | none
+  let (o, z, x) := (V3.iv (← t.point o), V3.iv (← t.direction z), V3.iv (← t.direction x))
+  guard ((z.dot x).hi ≤ rounded && -rounded ≤ (z.dot x).lo)
+  return (o, x, z.cross x, z)
+
+/-- `turned q` encloses the cosine and the sine of an angle `q` between 0 and 7, more than a full turn. We halve it six times, sum
+the series, which then gains more than six bits with each term, and double it again. -/
+private def turned (q : Rat) : Option (Iv × Iv) := do
+  guard (0 ≤ q && q ≤ 7)
+  let b := Fine.bits
+  let x := q / 64
+  let terms := b / 6
+  let (c, s, p) := (List.range terms).foldl (init := ((⟨0, 0⟩ : Iv), (⟨0, 0⟩ : Iv), Iv.ofRat 1)) fun (c, s, p) i =>
+    let next : Iv := let y := p.mul (.ofRat x) b; ⟨Iv.down (y.lo / (i + 1 : Nat)) b, Iv.up (y.hi / (i + 1 : Nat)) b⟩
+    let p' := if i % 4 < 2 then p else -p
+    if i % 2 = 0 then (c + p', s, next) else (c, s + p', next)
+  -- The terms fall by more than half each, so the rest is less than twice the next one.
+  let rest : Iv := ⟨-2 * p.hi, 2 * p.hi⟩
+  return (List.range 6).foldl (init := (c + rest, s + rest)) fun (c, s) _ => (.ofRat 1 - (s.mul s b) * .ofRat 2, (c.mul s b) * .ofRat 2)
+
+/-- A curve as it is written. -/
+inductive Track where
+  /-- The line `p + t v`, for `t` from `lo` on if that is given. -/
+  | line (p v : V3 Iv) (lo : Option Rat)
+  /-- `o + cos θ a + sin θ b`, once round, or from 0 to the angle with the cosine and sine `to`. -/
+  | round (o a b : V3 Iv) (to : Option (Iv × Iv))
+  /-- `o + t² a + 2 t b`. -/
+  | bowl (o a b : V3 Iv)
+  /-- `o + cosh t a + sinh t b`. -/
+  | branch (o a b : V3 Iv)
+  | pieces (l : List Patch)
+
+/-- The quarter of a turn in which the direction `(c, s)` is, and the tangent of half the angle from its start. -/
+private def quarter (c s : Rat) : Nat × Rat :=
+  let (k, c, s) : Nat × Rat × Rat :=
+    if c > 0 && s ≥ 0 then (0, c, s) else if c ≤ 0 && s > 0 then (1, s, -c) else if c < 0 && s ≤ 0 then (2, -c, -s) else (3, -s, c)
+  let r := Iv.sqrtHi (c * c + s * s) Fine.bits
+  (k, if c + r ≤ 0 then 0 else min 1 (Iv.down (s / (c + r)) Fine.bits))
+
+/-- The arc `o + cos θ a + sin θ b` from one place to another, each a quarter and the tangent of half an angle in it. It goes once
+round where they are the same. In a quarter the arc is `((1 - t²) a + 2 t b) / (1 + t²)` for the axes of that quarter. -/
+private def arc (o a b : V3 Iv) (from_ to : Nat × Rat) : List Patch :=
+  let one := fun ((k, x, y) : Nat × Rat × Rat) =>
+    let neg := fun (v : V3 Iv) => (⟨-v.x, -v.y, -v.z⟩ : V3 Iv)
+    let (a, b) := match k % 4 with | 0 => (a, b) | 1 => (b, neg a) | 2 => (neg a, neg b) | _ => (neg b, a)
+    Patch.curve <| [(x, x), (x, y), (y, y)].map fun (x, y) =>
+      let w := 1 + x * y
+      let p := o.smul (.ofRat w) + a.smul (.ofRat (1 - x * y)) + b.smul (.ofRat (x + y))
+      ⟨.ofIv p.x, .ofIv p.y, .ofIv p.z, .ofRat w⟩
+  let l := if from_.1 = to.1 && from_.2 < to.2 then [(from_.1, from_.2, to.2)] else
+    (from_.1, from_.2, 1) :: (List.range ((to.1 + 3 - from_.1) % 4)).map (fun i => (from_.1 + 1 + i, 0, 1)) ++ [(to.1, 0, to.2)]
+  (l.filter fun (_, x, y) => x < y).map one
+
+/-- A Bézier piece with polynomials for coordinates. -/
+private def plainPiece (l : List (V3 Iv)) : Patch := .curve (l.map (Pole.of ·))
+
+/-- The pieces of a curve, as far as `far` from its origin at least. -/
+def Track.patches (far : Rat) : Track → List Patch
+  | .line p v lo => [plainPiece [p + v.smul (.ofRat (lo.getD (-far))), p + v.smul (.ofRat far)]]
+  | .round o a b none => arc o a b (0, 0) (0, 0)
+  | .round o a b (some (c, s)) => arc o a b (0, 0) (quarter c.mid s.mid)
+  | .bowl o a b =>
+    -- It is this far off along its axis or across it, whichever is first.
+    let t := min (far / b.long.lo) (Iv.sqrtHi (far / a.long.lo))
+    [plainPiece [o + a.smul (.ofRat (t * t)) - b.smul (.ofRat (2 * t)), o - a.smul (.ofRat (t * t)), o + a.smul (.ofRat (t * t)) + b.smul (.ofRat (2 * t))]]
+  | .branch o a b =>
+    let c := max 2 (min (far / a.long.lo) (1 + far / b.long.lo))
+    -- `cosh` is `(1 + t²) / (1 - t²)` and `sinh` is `2 t / (1 - t²)`.
+    let t := Iv.up (Iv.sqrtHi ((c - 1) / (c + 1)))
+    let one := fun (x y : Rat) =>
+      let w := 1 - x * y
+      let p := o.smul (.ofRat w) + a.smul (.ofRat (1 + x * y)) + b.smul (.ofRat (x + y))
+      (⟨.ofIv p.x, .ofIv p.y, .ofIv p.z, .ofRat w⟩ : Pole)
+    [.curve [one (-t) (-t), one (-t) t, one t t]]
+  | .pieces l => l
+
+/-- What control points are made of: numbers, and rows of them. -/
+private class Mix (α : Type) where
+  mix : Rat → α → α → α
+private instance : Mix (V3 Rat × Rat) where
+  mix t a b := if t = 0 then a else if t = 1 then b else
+    let on := fun (x y : Rat) => x + t * (y - x)
+    (⟨on a.1.x b.1.x, on a.1.y b.1.y, on a.1.z b.1.z⟩, on a.2 b.2)
+private instance {α : Type} [Mix α] : Mix (List α) := ⟨fun t => List.zipWith (Mix.mix t)⟩
+
+/-- The Bézier control points of the pieces of a spline, by **blossoming**: the `i`th of a piece is the value of its polar form with
+the piece's end in `i` of its arguments and the start in the others, which **de Boor's algorithm** computes. It is `none` for
+knots that do not go up, or are not as many as the degree and the control points ask for. -/
+private def pieces {α : Type} [Inhabited α] [Mix α] (d : Nat) (l : List α) (times : List Nat) (knots : List Rat) : Option (List (List α)) := do
+  guard (d > 0 && times.length = knots.length && knots.length ≥ 2 && times.all fun m => 0 < m && m ≤ d + 1)
+  guard ((knots.zip (knots.drop 1)).all fun (x, y) => x < y)
+  guard (times.head? = some (d + 1) && times.getLast? = some (d + 1) && times.sum = l.length + d + 1)
+  let u := ((times.zip knots).flatMap fun (m, x) => List.replicate m x).toArray
+  let p := l.toArray
+  return (List.range (u.size - 1)).filterMap fun j =>
+    let (a, b) := (u[j]!, u[j + 1]!)
+    if !(a < b) then none else some <| (List.range (d + 1)).map fun i =>
+      let start := (List.range (d + 1)).map fun k => p[j - d + k]!
+      ((List.range d).foldl (init := start) fun (row : List α) r =>
+        let x := if r < i then b else a
+        -- After `r` steps the row has the points `r` to `d`.
+        ((row.zip (row.drop 1)).zipIdx).map fun ((s, t), k) =>
+          let i := r + 1 + k
+          let lo := u[j - d + i]!; let hi := u[j + i - r]!
+          Mix.mix ((x - lo) / (hi - lo)) s t).headD default
+
+private def weighed (p : V3 Rat) (w : Rat) : V3 Rat × Rat := (⟨p.x * w, p.y * w, p.z * w⟩, w)
+private def pole (p : V3 Rat × Rat) : Pole := ⟨.ofRat p.1.x, .ofRat p.1.y, .ofRat p.1.z, .ofRat p.2⟩
+private def sound (l : List Patch) : Option (List Patch) := if !l.isEmpty && l.all Patch.sound then some l else none
+
+private def curveOf (t : Text) (d : Nat) (points : List Arg) (weights : Option (List Arg)) (times knots : List Arg) : Option Track := do
+  let points ← (← refsOf points).mapM t.point
+  let weights ← match weights with | some w => reals w | none => some (points.map fun _ => 1)
+  guard (weights.length = points.length)
+  let l ← pieces d (List.zipWith weighed points weights) (← nats times) (← reals knots)
+  return .pieces (← sound (l.map fun l => .curve (l.map pole)))
+
+private def scale (a : V3 Iv) (r : Rat) : V3 Iv := a.smul (.ofRat r)
+
+/-- The curve that is written as the entity `n`. -/
+def Text.curve (t : Text) (n : Nat) : Option Track := do
+  match ← t.get n with
+  | [("LINE", [.text _, .ref p, .ref v])] =>
+    let [.ref d, .real 1] ← t.of "VECTOR" v | none
+    return .line (.iv (← t.point p)) (.iv (← t.direction d)) none
+  | [("CIRCLE", [.text _, .ref f, .real r])] => do
+    let (o, x, y, _) ← t.frame f
+    guard (r > 0)
+    return .round o (scale x r) (scale y r) none
+  | [("ELLIPSE", [.text _, .ref f, .real r, .real s])] => do
+    let (o, x, y, _) ← t.frame f
+    guard (r > 0 && s > 0)
+    return .round o (scale x r) (scale y s) none
+  | [("HYPERBOLA", [.text _, .ref f, .real r, .real s])] => do
+    let (o, x, y, _) ← t.frame f
+    guard (r > 0 && s > 0)
+    return .branch o (scale x r) (scale y s)
+  | [("PARABOLA", [.text _, .ref f, .real r])] => do
+    let (o, x, y, _) ← t.frame f
+    guard (r > 0)
+    return .bowl o (scale x r) (scale y r)
+  | [("TRIMMED_CURVE", [.text _, .ref c, .list [.made "PARAMETER_VALUE" [.real 0]], .list [.made "PARAMETER_VALUE" [.real q]], .word "T", .word "PARAMETER"])] => do
+    let [.ref f, .real r] ← t.of "CIRCLE" c | none
+    let (o, x, y, _) ← t.frame f
+    guard (r > 0)
+    return .round o (scale x r) (scale y r) (some (← turned q))
+  | [("B_SPLINE_CURVE_WITH_KNOTS", [.text _, .int d, .list l, .word "UNSPECIFIED", .word "F", .word "F", .list m, .list k, .word "UNSPECIFIED"])] =>
+    curveOf t d.toNat l none m k
+  | [("BOUNDED_CURVE", []), ("B_SPLINE_CURVE", [.int d, .list l, .word "UNSPECIFIED", .word "F", .word "F"]),
+      ("B_SPLINE_CURVE_WITH_KNOTS", [.list m, .list k, .word "UNSPECIFIED"]), ("CURVE", []), ("GEOMETRIC_REPRESENTATION_ITEM", []),
+      ("RATIONAL_B_SPLINE_CURVE", [.list w]), ("REPRESENTATION_ITEM", [.text _])] =>
+    curveOf t d.toNat l (some w) m k
+  | _ => none
+
+/-- A surface as it is written. -/
+inductive Skin where
+  /-- A curve moved along the direction `v`. -/
+  | drawn (g : Track) (v : V3 Iv)
+  /-- A curve revolved about the line through `o` along `z`. -/
+  | turned (g : Track) (o z : V3 Iv)
+  | net (l : List Patch)
+
+private def netOf (t : Text) (du dv : Nat) (points : List Arg) (weights : Option (List Arg)) (mu mv ku kv : List Arg) : Option Skin := do
+  let points ← (← lists points).mapM fun r => do (← refsOf r).mapM t.point
+  let weights ← match weights with
+    | some w => do (← lists w).mapM reals
+    | none => some (points.map (·.map fun _ => 1))
+  guard (weights.map (·.length) = points.map (·.length))
+  let net := List.zipWith (List.zipWith weighed) points weights
+  guard (net.all fun r => r.length = (net.headD []).length)
+  let rows ← pieces du net (← nats mu) (← reals ku)
+  let all ← rows.mapM fun piece => do
+    -- Each row of the piece falls into the same pieces along the other parameter.
+    let cut ← piece.mapM fun r => do pieces dv r (← nats mv) (← reals kv)
+    return (List.range ((cut.headD []).length)).map fun k => (⟨cut.map fun r => (r.getD k []).map pole⟩ : Patch)
+  return .net (← sound all.flatten)
+
+/-- The surface that is written as the entity `n`, and whether it is a plane. -/
+def Text.skin (t : Text) (n : Nat) : Option Skin := do
+  match ← t.get n with
+  | [("PLANE", [.text _, .ref f])] => do let (o, x, y, _) ← t.frame f; return .drawn (.line o x none) y
+  | [("SPHERICAL_SURFACE", [.text _, .ref f, .real r])] => do
+    let (o, x, _, z) ← t.frame f
+    guard (r > 0)
+    return .turned (.round o (scale x r) (scale z r) none) o z
+  | [("CYLINDRICAL_SURFACE", [.text _, .ref f, .real r])] => do
+    let (o, x, _, z) ← t.frame f
+    guard (r > 0)
+    return .turned (.line (o + scale x r) z none) o z
+  | [("CONICAL_SURFACE", [.text _, .ref f, .real r, .real a])] => do
+    let (o, x, _, z) ← t.frame f
+    let (c, s) ← turned a
+    guard (r > 0 && c.lo > 0 && s.lo > 0)
+    -- A line from its apex on.
+    let k := s.mul (Iv.over c) Fine.bits
+    return .turned (.line (o + scale x r) (z + x.smul k) (some (-(r / k.mid)))) o z
+  | [("TOROIDAL_SURFACE", [.text _, .ref f, .real R, .real r])] => do
+    let (o, x, _, z) ← t.frame f
+    guard (0 < r && r < R)
+    return .turned (.round (o + scale x R) (scale x r) (scale z r) none) o z
+  | [("DEGENERATE_TOROIDAL_SURFACE", [.text _, .ref f, .real R, .real r, .word "T"])] => do
+    let (o, x, _, z) ← t.frame f
+    guard (0 < r && r = R)
+    return .turned (.round (o + scale x R) (scale x r) (scale z r) none) o z
+  | [("SURFACE_OF_REVOLUTION", [.text _, .ref c, .ref a])] => do
+    let [.ref o, .ref z] ← t.of "AXIS1_PLACEMENT" a | none
+    return .turned (← t.curve c) (.iv (← t.point o)) (.iv (← t.direction z))
+  | [("SURFACE_OF_LINEAR_EXTRUSION", [.text _, .ref c, .ref v])] => do
+    let [.ref d, .real 1] ← t.of "VECTOR" v | none
+    return .drawn (← t.curve c) (.iv (← t.direction d))
+  | [("B_SPLINE_SURFACE_WITH_KNOTS", [.text _, .int du, .int dv, .list l, .word "UNSPECIFIED", .word "F", .word "F", .word "F",
+      .list mu, .list mv, .list ku, .list kv, .word "UNSPECIFIED"])] => netOf t du.toNat dv.toNat l none mu mv ku kv
+  | [("BOUNDED_SURFACE", []), ("B_SPLINE_SURFACE", [.int du, .int dv, .list l, .word "UNSPECIFIED", .word "F", .word "F", .word "F"]),
+      ("B_SPLINE_SURFACE_WITH_KNOTS", [.list mu, .list mv, .list ku, .list kv, .word "UNSPECIFIED"]), ("GEOMETRIC_REPRESENTATION_ITEM", []),
+      ("RATIONAL_B_SPLINE_SURFACE", [.list w]), ("REPRESENTATION_ITEM", [.text _]), ("SURFACE", [])] =>
+    netOf t du.toNat dv.toNat l (some w) mu mv ku kv
+  | _ => none
+
+/-! ### Against the solid -/
+
+/-- What the edges and faces of a file stand for. -/
+structure Ledger where
+  /-- The edges, each with the surfaces of the faces it bounds, whether each face points out of that surface, and whether the edge
+  runs forward round it. -/
+  edges : List (Nat × Edge × List (Surf × Bool × Bool)) := []
+  /-- The faces, each with its surface and whether it points out of it. A face that is written as several has none. -/
+  faces : List (Nat × Option (Surf × Bool)) := []
+
+/-- What a check that contradicts nothing leaves: the accuracy it was made to, as the power of ten that it is the reciprocal of, and
+what it did not show. -/
+structure Verdict where
+  places : Int
+  left : List String
+
+private abbrev C := StateT (List String) Res
+
+private def leave (why : String) : C Unit := modify fun l => if l.contains why then l else l ++ [why]
+private def differs {α : Type} (why : String) : C α := refuse .contradicted s!"the file written is not one of this solid: {why}"
+/-- Takes what was decided: a contradiction is refused, and what is open is noted. -/
+private def shown (told : Option Bool) (why : String) (left : String) : C Unit := match told with
+  | some true => pure ()
+  | some false => differs why
+  | none => leave left
+
+/-- At most this many pieces are looked at for `l`: some for each, and more for the few that lie at an apex, where they are halved
+down to the accuracy. It limits the time that a check takes, and what it cuts short is noted as not shown. -/
+private def steps {α : Type} (l : List α) : Nat := 256 + 16 * l.length
+
+/-- `within x d` is whether a number in the enclosure `x` is at most `d`, where that is told. -/
+private def within (x : Iv) (d : Rat) : Option Bool := if x.hi ≤ d then some true else if x.lo > d then some false else none
+
+private def both (a b : Option Bool) : Option Bool := match a, b with
+  | some false, _ | _, some false => some false
+  | some true, some true => some true
+  | _, _ => none
+
+/-- The surfaces across each other that an edge's curve lies on, for a line, a conic or another curve in a plane. What is within a
+distance of both is within one and a half times that of the curve. -/
+private def framed : Curve → List Surf
+  | .line p v =>
+    let e := vec 1 0 0; let f := vec 0 1 0
+    let n := if v.parallel e then v.cross f else v.cross e
+    [n, v.cross n].map fun n => .plane n (n.dot p)
+  | .circle c a _ _ r2 => [.plane a (a.dot c), .sphere c r2]
+  | .ellipse c u w => [flat c u w, .tube c u w]
+  | .bow c u w false => [flat c u w, .trough c u w]
+  | .cube c v w b => [flat c v w, .wall c v w b]
+  | .beside c u w s => [flat c u w, .husk c u (vec 0 0 0) w false s]
+  | _ => []
+where flat (c u w : P3) : Surf := let n := u.cross w; .plane n (n.dot c)
+
+/-- The part of a curve from the point `p` to the point `q`, once round where they are the same, and whether it goes that way. -/
+private def Track.between (g : Track) (p q : V3 Rat) : Option (List Patch × Bool) :=
+  let (p, q) := (V3.iv p, V3.iv q)
+  match g with
+  | .line o v none =>
+    let at_ := fun (p : V3 Iv) => (v.dot (p - o)).mid / (v.dot v).mid
+    let (x, y) := (at_ p, at_ q)
+    some ([plainPiece [o + v.smul (.ofRat x), o + v.smul (.ofRat y)]], x < y)
+  | .round o a b none =>
+    let at_ := fun (p : V3 Iv) => quarter ((a.dot (p - o)).mid / (a.dot a).mid) ((b.dot (p - o)).mid / (b.dot b).mid)
+    some (arc o a b (at_ p) (at_ q), true)
+  | .pieces l => some (l, true)
+  | _ => none
+
+private def ends (l : List Patch) : V3 Iv × V3 Iv := ((l.headD default).first.place, (l.getLastD default).last.place)
+
+/-- The direction in which a piece sets out, or, `back`ward, the one from which it comes in, turned round. -/
+private def outset (p : Patch) (back : Bool := false) : V3 Iv :=
+  let p := p.net.map fun r => (r.headD default).place
+  let p := if back then p.reverse else p
+  let o := p.headD default
+  ((p.drop 1).find? fun q => (q - o).long.lo > 0).getD o - o
+
+/-- The axis about which a surface is round: a point of it and its direction, for the axis `(o, z)` that is asked about. -/
+private def axisOf (o z : V3 Iv) : Surf → Option (V3 Iv × V3 Iv)
+  | .plane n _ => some (o, V3.of n)
+  | .sphere c _ => some (V3.of c, z)
+  | .cyl c a _ | .cone c a _ | .torus c a .. | .quad c a .. | .spun c a _ | .lathe c a .. => some (V3.of c, V3.of a)
+  | .husk c _ v w .. => if v.isZero then none else some (V3.of c, V3.of w)
+  | _ => none
+
+/-- An enclosure of the absolute value of a number in `x`. -/
+private def size (x : Iv) : Iv := ⟨max 0 (max x.lo (-x.hi)), max x.hi (-x.lo)⟩
+
+/-- How far the direction `v` is from one along which the surface `s` runs straight, as the sine of an angle. -/
+private def tilt (v : V3 Iv) : Surf → Option Iv
+  | .plane n _ => let n : V3 Iv := V3.of n; some (size (n.dot v) * Iv.over (n.long * v.long))
+  | .cyl _ a _ => some (askew a)
+  | .tube _ u w | .trough _ u w | .wall _ u w _ => some (askew (u.cross w))
+  | .husk _ u o w .. => if o.isZero then some (askew (u.cross w)) else none
+  | _ => none
+where askew (a : P3) : Iv := let a : V3 Iv := V3.of a; (a.cross v).long * Iv.over (a.long * v.long)
+
+/-- A point of the surface as written with a normal of it, on the side to which its parameters turn. -/
+private def normals (g : Skin) (far : Rat) : List (V3 Rat × V3 Iv) :=
+  let along := fun (l : List Patch) (across : V3 Iv → V3 Iv → V3 Iv) => l.flatMap fun p =>
+    let q := p.halves.1
+    let l := q.net.map fun r => (r.headD default).place
+    match l.reverse with | y :: x :: _ => [(y.mid, across y (y - x))] | _ => []
+  match g with
+  | .drawn g v => along (g.patches far) fun _ d => d.cross v
+  | .turned g o z => along (g.patches far) fun p d => (z.cross (p - o)).cross d
+  | .net l => l.filterMap fun p =>
+    -- We go to the middle along each parameter.
+    let u := (Patch.cut (List.zipWith Pole.half) p.net).1
+    let l := (u.map fun r => (Patch.cut Pole.half r).1.map Pole.place).reverse.map List.reverse
+    match l with
+    | (y :: x :: _) :: (w :: _) :: _ => some (y.mid, (y - w).cross (y - x))
+    | _ => none
+
+/-- Whether a surface as written, as far as `far` from its origin, is within `d` of `s`. -/
+private def Skin.on (g : Skin) (s : Surf) (d far : Rat) : Option Bool :=
+  -- What a curve, its axis and that one's direction are each off adds up.
+  let part := d / 8
+  let lies := fun (l : List Patch) => Patch.lies s part (steps l) l
+  let reach := fun (l : List Patch) (o : V3 Iv) => l.foldl (fun m p => max m (p.box - o).long.hi) 0
+  match g with
+  | .net l => lies l
+  | .drawn g v =>
+    let l := g.patches far
+    match tilt v s with
+    | none => none
+    | some x => both (within (x * .ofRat far) part) (lies l)
+  | .turned g o z =>
+    let l := g.patches far
+    match axisOf o z s with
+    | none => none
+    | some (c, a) =>
+      let sine := fun (v : V3 Iv) => (a.cross v).long * Iv.over a.long
+      -- A curve that crosses the axis sweeps out two sheets. The solid's surface is one of them, and the face is on that one, since
+      -- its edges are.
+      let curve := match lies l with
+        | some true => some true
+        | told =>
+          let out := fun (p : V3 Iv) => let w := p - o; w - z.smul (z.dot w)
+          let far := l.foldl (fun m p => let v := out p.first.place; if v.long.lo > m.long.lo then v else m) ⟨⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩⟩
+          let on := fun (e : V3 Iv) => match Patch.beyond o e part (steps l) l with | [] => told | l => lies l
+          match on far, on (⟨⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩⟩ - far) with
+          | some true, _ | _, some true => some true
+          | some false, some false => some false
+          | _, _ => none
+      both (both (within (sine (o - c)) part) (within (sine z * .ofRat (reach l o)) part)) curve
+
+/-- Whether the surface `s`, on the side `out`, has the normals `l`, of which the first that is told counts. -/
+private def facing (s : Surf) (out : Bool) (l : List (V3 Rat × V3 Iv)) : Option Bool :=
+  l.findSome? fun (p, n) =>
+    let g : V3 Iv := V3.of (s.grad ⟨.ofRat p.x, .ofRat p.y, .ofRat p.z⟩)
+    ((g.dot n).signOf).map fun k => (k > 0) == out
+
+/-- The first power of ten, by its number of places, that is no smaller than `x`, and no smaller than what a file always states. -/
+private def places (x : Rat) : Int :=
+  let up := (List.range 400).find? fun k => x ≤ mkRat (10 ^ k) (10 ^ 7)
+  7 - (up.getD 400 : Nat)
+
+/-- The accuracy of a file is a hundred times what its splines are fitted to (`Step.fitTol`), and not less than 10⁻⁷, for a solid
+that reaches `size` from the origin. -/
+def accuracy (size : Rat) : Int := places (size * mkRat 1 (10 ^ 9))
+
+private def bool : Arg → Option Bool | .word "T" => some true | .word "F" => some false | _ => none
+
+/-- A face as it is written: its surface's entity, whether its surface faces out, and its loops. -/
+private structure Read where
+  number : Nat
+  skin : Nat
+  sense : Bool
+  loops : List (List (Nat × Bool))
+
+private def face (t : Text) (n : Nat) : Option Read := do
+  let [.list bounds, .ref s, sense] ← t.of "ADVANCED_FACE" n | none
+  let loops ← (← refsOf bounds).mapM fun b => do
+    let [.ref l, .word "T"] ← (t.of "FACE_OUTER_BOUND" b).or (t.of "FACE_BOUND" b) | none
+    let [.list l] ← t.of "EDGE_LOOP" l | none
+    (← refsOf l).mapM fun e => do
+      let [.derived, .derived, .ref e, fwd] ← t.of "ORIENTED_EDGE" e | none
+      return (e, ← bool fwd)
+  return ⟨n, s, ← bool sense, loops⟩
+
+/-- The ends of an edge, as vertices, and its curve. -/
+private def edge (t : Text) (n : Nat) : Option (Nat × Nat × Nat) := do
+  let [.ref a, .ref b, .ref c, .word "T"] ← t.of "EDGE_CURVE" n | none
+  return (a, b, c)
+
+private def vertex (t : Text) (n : Nat) : Option (V3 Rat) := do
+  let [.ref p] ← t.of "VERTEX_POINT" n | none
+  t.point p
+
+/-- Whether no direction has another length than one, no two axes of a placement are aslant, and no spline's knots go back. Such an
+entity means nothing. -/
+private def meant (t : Text) : C Unit := do
+  for (e, i) in t.all.toList.zipIdx do
+    let n := t.first + i
+    match e with
+    | [("DIRECTION", _)] => if (t.direction n).isNone then differs "a direction whose length is not one"
+    | [("AXIS2_PLACEMENT_3D", _)] => if (t.frame n).isNone then differs "axes that are not square to each other"
+    | _ =>
+      for (name, l) in e do
+        if ["B_SPLINE_CURVE_WITH_KNOTS", "B_SPLINE_SURFACE_WITH_KNOTS"].contains name then
+          for a in l do
+            if let .list l := a then if let some k := reals l then
+              if (k.zip (k.drop 1)).any fun (x, y) => y ≤ x then differs "the knots of a spline that go back"
+
+/-- The names of the entities that name the part, in their order, after those of its solids. -/
+private def frameNames : List String := ["ADVANCED_BREP_SHAPE_REPRESENTATION", "PRODUCT", "PRODUCT_RELATED_PRODUCT_CATEGORY",
+  "PRODUCT_DEFINITION_FORMATION", "PRODUCT_DEFINITION", "PRODUCT_DEFINITION_SHAPE", "SHAPE_DEFINITION_REPRESENTATION"]
+
+/-- Whether the last entities make the solids one part, in the axes of space. Entities before the first of the file are its
+header's, of which #3 is the context of a product, #4 that of a definition and #9 the one with the units. -/
+private def onePart (t : Text) : Bool :=
+  let n := t.first + t.all.size
+  n ≥ t.first + 7 && (frameNames.zipIdx.all fun (name, i) => t.named name = [n - 7 + i]) &&
+  let args := fun (i : Nat) => (((t.get (n - 7 + i)).bind List.head?).map (·.2) : Option (List Arg))
+  match args 0, args 1, args 2, args 3, args 4, args 5, args 6 with
+  | some [.text _, .list (.ref axes :: _), .ref 9], some [.text _, .text _, .text _, .list [.ref 3]], some [.text _, .none, .list [.ref a]],
+      some [.text _, .text _, .ref b], some [.text _, .text _, .ref c, .ref 4], some [.text _, .text _, .ref d], some [.ref e, .ref f] =>
+    [a, b, c, d, e, f] = [n - 6, n - 6, n - 4, n - 3, n - 2, n - 7] &&
+    match t.of "AXIS2_PLACEMENT_3D" axes with
+    | some [.ref o, .ref z, .ref x] => (do
+        let (o, z, x) := (← t.point o, ← t.direction z, ← t.direction x)
+        return (o.x, o.y, o.z) = (0, 0, 0) && (z.x, z.y, z.z) = (0, 0, 1) && (x.x, x.y, x.z) = (1, 0, 0)).getD false
+    | _ => false
+  | _, _, _, _, _, _, _ => false
+
+/-- The faces of a file, where they are as those of the solid, and together closed. -/
+private def shape (t : Text) (book : Ledger) : C (List Read) := do
+  let some solids := (t.named "ADVANCED_BREP_SHAPE_REPRESENTATION").head?.bind t.get | differs "it has no solids"
+  let [("ADVANCED_BREP_SHAPE_REPRESENTATION", [.text _, .list (_ :: solids), .ref _])] := solids | differs "it has no solids"
+  let some shells := (do (← refsOf solids).mapM fun s => match t.of "MANIFOLD_SOLID_BREP" s, t.of "BREP_WITH_VOIDS" s with
+      | some [.ref o], _ => some [o]
+      | _, some [.ref o, .list l] => do
+        return o :: (← (← refsOf l).mapM fun h => do
+          let [.derived, .ref h, .word "T"] ← t.of "ORIENTED_CLOSED_SHELL" h | none
+          return h)
+      | _, _ => none) | differs "a body that is not read"
+  let shells := shells.flatten
+  let some shells := (shells.mapM fun s => do
+      let [.list l] ← t.of "CLOSED_SHELL" s | none
+      (← refsOf l).mapM (face t) : Option (List (List Read)))
+    | differs "a face that is not read"
+  let faces := shells.flatten
+  let sorted := fun (l : List Nat) => l.mergeSort
+  if sorted (faces.map (·.number)) != sorted (book.faces.map (·.1)) || sorted (t.named "ADVANCED_FACE") != sorted (book.faces.map (·.1)) then
+    differs "it has other faces"
+  let used := faces.flatMap fun f => f.loops.flatten.map (·.1)
+  if book.edges.any (fun e => !used.contains e.1) || (t.named "EDGE_CURVE").any (!used.contains ·) then differs "an edge of no face"
+  for shell in shells do
+    let mut uses : Std.HashMap (Nat × Bool) Nat := {}
+    for f in shell do
+      for l in f.loops do
+        let some path := l.mapM fun (e, fwd) => do let (a, b, _) ← edge t e; return if fwd then (a, b) else (b, a)
+          | differs "an edge that is not read"
+        if path.isEmpty || !(path.zip (path.drop 1 ++ path.take 1)).all fun (x, y) => x.2 == y.1 then differs "a loop that does not close"
+        for u in l do uses := uses.insert u (uses.getD u 0 + 1)
+    if uses.toList.any fun ((e, fwd), n) => n != 1 || uses.getD (e, !fwd) 0 != 1 then differs "a shell that does not close"
+  return faces
+
+/-- `check first text book` compares the entities `text`, the first of which has the number `first`, with the solid that `book` says
+they stand for. -/
+def check (first : Nat) (text : String) (book : Ledger) : Res Verdict := do
+  let t ← match Text.read first text with
+    | .ok t => pure t
+    | .error n => refuse .contradicted s!"the file written is not read back: its entity #{n}"
+  let run : C Int := do
+    meant t
+    if !onePart t then differs "its solids are not one part"
+    let faces ← shape t book
+    let surfs : Std.HashMap Nat (Option (Surf × Bool)) := .ofList book.faces
+    let solidEdges : Std.HashMap Nat (Edge × List (Surf × Bool × Bool)) := .ofList book.edges
+    -- The faces along each edge.
+    let mut along : Std.HashMap Nat (List (Nat × Bool)) := {}
+    for f in faces do
+      for (e, fwd) in f.loops.flatten do along := along.insert e ((f.number, fwd) :: along.getD e [])
+    -- The edges' curves, between their vertices.
+    let mut tracks : List (Nat × V3 Rat × V3 Rat × Bool × List Patch) := []
+    for n in t.named "EDGE_CURVE" do
+      let some (a, b, c) := edge t n | differs "an edge that is not read"
+      let some (p, q) := (do return (← vertex t a, ← vertex t b)) | differs "a vertex that is not read"
+      let some g := t.curve c | differs "a curve that is not read"
+      match g.between p q with
+      | some (_, false) => differs "a line that runs the other way"
+      | some (l, true) => tracks := (n, p, q, a == b, l) :: tracks
+      | none => leave "the part of a curve that an edge has"
+    let size := tracks.foldl (fun m (_, _, _, _, l) => l.foldl (fun m p => max m p.box.long.hi) m) 0
+    let digits := accuracy size
+    let d : Rat := if digits ≥ 0 then mkRat 1 (10 ^ digits.toNat) else (10 ^ (-digits).toNat : Nat)
+    for (n, p, q, closed, l) in tracks do
+      let uses := along.getD n []
+      let sides := uses.map fun (f, fwd) => ((surfs.getD f none), fwd)
+      let known := sides.filterMap (·.1)
+      let on := (known.map (·.1)).eraseDups
+      let (x, y) := ends l
+      shown (both (within (x - V3.iv p).long d) (within (y - V3.iv q).long d)) "a curve that misses its vertices" "whether a curve reaches its vertices"
+      if !l.all (Patch.forward d 8) || (l.zip (l.drop 1)).any fun (a, b) =>
+          a.wide > d && b.wide > d && ((outset a true).dot (outset b)).lo ≥ 0 then
+        leave "whether a curve turns back"
+      if known.length < sides.length then leave "an edge of a rounded plate"
+      for s in on do
+        shown (Patch.lies s d (steps l) l) s!"an edge that is not on its {s.kind}" s!"whether an edge is on its {s.kind}"
+      -- An edge that the solid does not have is a seam, and its surface alone tells it.
+      let some (e, faces) := solidEdges[n]? | do
+        unless uses.length = 2 && (uses.map (·.1)).eraseDups.length = 1 || known.length < sides.length do differs "an edge that the solid does not have"
+        continue
+      if known.length = sides.length then
+        let mine := sides.filterMap fun (s, fwd) => s.map fun (s, out) => (s, out, fwd)
+        unless mine.length = faces.length && faces.all (fun f => mine.count f = faces.count f) do differs "an edge between other faces"
+      let near := fun (a : V3 Rat) (b : P3) => within ((V3.iv a) - V3.of b).long d
+      match e.corners with
+      | [a, b] => shown (both (near p a) (near q b)) "a vertex elsewhere" "where a vertex is"
+      | _ => unless closed do differs "an edge that does not close"
+      match framed e.curve with
+      | [] => if let [s, s'] := on then unless Patch.crosses s s' (steps l) l do leave "whether two surfaces cross along an edge"
+      | frame => for s in frame do shown (Patch.lies s d (steps l) l) "an edge on another curve" "whether an edge is on its curve"
+      shown (Patch.comes (V3.of e.mark) d (steps l) l) "an edge that runs elsewhere" "whether an edge runs through its middle"
+      if closed then
+        let way := e.curve.way ((e.ends.map (·.1)).getD (.turn 1 0))
+        shown (((outset (l.headD default)).dot (V3.of way)).signOf.map (· > 0)) "an edge that runs the other way" "which way an edge runs"
+    for f in faces do
+      let some (s, out) := surfs.getD f.number none | leave "a rounded plate"
+      let some g := t.skin f.skin | differs s!"a {s.kind} that is not read"
+      let far := 2 * size + d
+      shown (g.on s d far) s!"another {s.kind}" s!"a {s.kind} as it is written"
+      shown ((facing s out (normals g far)).map (· == f.sense)) s!"a {s.kind} that faces the other way" s!"which way a {s.kind} faces"
+    -- Nothing may be left over that was not looked at.
+    let looked := ["CARTESIAN_POINT", "DIRECTION", "VECTOR", "AXIS1_PLACEMENT", "AXIS2_PLACEMENT_3D", "VERTEX_POINT", "EDGE_CURVE", "ORIENTED_EDGE",
+      "EDGE_LOOP", "FACE_BOUND", "FACE_OUTER_BOUND", "ADVANCED_FACE", "CLOSED_SHELL", "ORIENTED_CLOSED_SHELL", "MANIFOLD_SOLID_BREP", "BREP_WITH_VOIDS",
+      "LINE", "CIRCLE", "ELLIPSE", "PARABOLA", "HYPERBOLA", "TRIMMED_CURVE", "B_SPLINE_CURVE_WITH_KNOTS", "BOUNDED_CURVE", "PLANE", "SPHERICAL_SURFACE",
+      "CYLINDRICAL_SURFACE", "CONICAL_SURFACE", "TOROIDAL_SURFACE", "DEGENERATE_TOROIDAL_SURFACE", "SURFACE_OF_REVOLUTION",
+      "SURFACE_OF_LINEAR_EXTRUSION", "B_SPLINE_SURFACE_WITH_KNOTS", "BOUNDED_SURFACE"] ++ frameNames
+    for e in t.all do
+      unless (e.head?.map fun x => looked.contains x.1).getD false do leave "an entity that is not known"
+    return digits
+  let (places, left) ← run.run []
+  return ⟨places, left⟩
+
+end LeanKernel.Reread

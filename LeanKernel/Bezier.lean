@@ -1,0 +1,372 @@
+import LeanKernel.Integral
+import LeanKernel.Brep
+
+/-!
+# Bézier pieces against surfaces
+
+In this file we decide whether a rational Bézier piece, of a curve or of a surface, lies within a given distance of a
+surface. The polynomial of the surface along the piece is a polynomial in the parameters, whose coefficients we enclose.
+Bounds of the coefficients bound it over the whole piece, so nothing here is decided by sampling.
+
+A polynomial of degree `n` is held by the coefficients `aᵢ` of `Σ aᵢ (1 - t)ⁿ⁻ⁱ tⁱ`, without its binomials, so that the
+coefficients of a product are the convolution of those of its factors.
+
+## Main definitions
+
+* `Bez`: a polynomial, given by its coefficients.
+* `Fine`: an enclosure to a fixed number of bits, for the coefficients.
+* `Patch`: a rational Bézier piece of a curve or a surface.
+* `Patch.holds`: whether a piece is shown at once to lie near a surface.
+* `Patch.lies`: whether pieces lie near a surface, by halving them.
+* `Patch.comes`: whether pieces come near a point.
+* `Patch.forward`: whether a piece of a curve runs on without turning back.
+
+## Tags
+
+Bézier, Bernstein polynomial, enclosure, distance, surface, B-spline
+-/
+
+namespace LeanKernel
+
+/-- `Bez α` is a polynomial with coefficients in `α`. -/
+structure Bez (α : Type) where
+  c : List α
+deriving Inhabited
+
+namespace Bez
+variable {α : Type} [Add α] [Mul α]
+
+def plus : List α → List α → List α
+  | a :: l, b :: m => (a + b) :: plus l m
+  | [], m => m
+  | l, [] => l
+
+def times : List α → List α → List α
+  | [], _ => []
+  | [a], m => m.map (a * ·)
+  | a :: l, m => match m.map (a * ·) with
+    | [] => []
+    | x :: xs => x :: plus xs (times l m)
+
+instance : Add (Bez α) := ⟨fun a b => ⟨plus a.c b.c⟩⟩
+instance : Mul (Bez α) := ⟨fun a b => ⟨times a.c b.c⟩⟩
+
+/-- `binomials n` are the binomial coefficients of `n`. -/
+def binomials (n : Nat) : List Nat := (List.range n).foldl (fun l _ => times [1, 1] l) [1]
+end Bez
+
+/-- `Fine` is an enclosure in integer multiples of a power of two. -/
+def Fine := Fix
+instance : Inhabited Fine := ⟨⟨0, 0⟩⟩
+
+namespace Fine
+/-- The coefficients are kept to this many bits after the binary point. A number in a file has 17 places, or 57 bits,
+and the products of a surface's polynomial need the rest, so that what is lost to rounding is no part of a distance. -/
+def bits : Nat := 160
+def ofIv (x : Iv) : Fine := Fix.ofIv bits x
+def ofRat (x : Rat) : Fine := Fix.ofRat bits x
+def iv (x : Fine) : Iv := Fix.toIv bits x
+instance : Add Fine := ⟨fun x y => (⟨x.lo + y.lo, x.hi + y.hi⟩ : Fix)⟩
+instance : Neg Fine := ⟨fun x => (⟨-x.hi, -x.lo⟩ : Fix)⟩
+instance : Mul Fine := ⟨Fix.mul bits⟩
+/-- `x` times a whole number, which is exact. -/
+def many (n : Nat) (x : Fine) : Fine := (⟨n * x.lo, n * x.hi⟩ : Fix)
+def half (x y : Fine) : Fine := (⟨(x.lo + y.lo) >>> 1, Fix.up (x.hi + y.hi) 1⟩ : Fix)
+end Fine
+
+/-- A polynomial in the two parameters of a piece. -/
+abbrev Grid := Bez (Bez Fine)
+
+/-- `Weighed` is the quotient of a polynomial by the `k`th power of a piece's weight. -/
+structure Weighed where
+  num : Grid
+  k : Nat
+
+/-- `a.raised w n` is the numerator of `a` over the `n`th power of the weight `w`. -/
+def Weighed.raised (w : Grid) (a : Weighed) (n : Nat) : Grid := (List.range (n - a.k)).foldl (fun g _ => w * g) a.num
+
+-- Passed explicitly where it is needed and never found by instance search, so it stays semireducible.
+set_option warn.classDefReducibility false in
+/-- The arithmetic of quotients by powers of the weight `w`. -/
+def Weighed.arith (w : Grid) : Arith Weighed where
+  add a b := let n := max a.k b.k; ⟨a.raised w n + b.raised w n, n⟩
+  sub a b := let n := max a.k b.k; ⟨a.raised w n + ⟨(b.raised w n).c.map fun r => ⟨r.c.map fun x => -x⟩⟩, n⟩
+  mul a b := ⟨a.num * b.num, a.k + b.k⟩
+  of c := ⟨⟨[⟨[Fine.ofIv (Iv.ofSurd c Fine.bits)]⟩]⟩, 0⟩
+
+/-- `Slope` is an enclosure of a function over a box, together with one of its gradient. -/
+structure Slope where
+  v : Iv
+  g : V3 Iv
+
+instance : Arith Slope where
+  add a b := ⟨a.v + b.v, a.g + b.g⟩
+  sub a b := ⟨a.v - b.v, a.g - b.g⟩
+  mul a b :=
+    let part := fun (x y : Iv) => (a.v.mul y Iv.bits) + (b.v.mul x Iv.bits)
+    ⟨a.v.mul b.v Iv.bits, ⟨part a.g.x b.g.x, part a.g.y b.g.y, part a.g.z b.g.z⟩⟩
+  of c := ⟨Iv.ofSurd c, ⟨⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩⟩⟩
+
+def Iv.mid (x : Iv) : Rat := (x.lo + x.hi) / 2
+/-- `x.over` is the reciprocal of the positive enclosure `x`. -/
+def Iv.over (x : Iv) : Iv := ⟨down x.hi⁻¹, up x.lo⁻¹⟩
+def V3.mid (p : V3 Iv) : V3 Rat := ⟨p.x.mid, p.y.mid, p.z.mid⟩
+/-- The enclosure that holds the one point `p`. -/
+def V3.iv (p : V3 Rat) : V3 Iv := ⟨.ofRat p.x, .ofRat p.y, .ofRat p.z⟩
+/-- `v.long` encloses the length of `v`. -/
+def V3.long (v : V3 Iv) : Iv := Iv.sqrtOfSquare (v.dot v)
+
+/-- `s.gradOver b` encloses the gradient of the polynomial of `s` over the box `b`. -/
+def Surf.gradOver (s : Surf) (b : V3 Iv) : V3 Iv :=
+  let o : Iv := ⟨0, 0⟩; let e : Iv := ⟨1, 1⟩
+  (s.poly (⟨⟨b.x, ⟨e, o, o⟩⟩, ⟨b.y, ⟨o, e, o⟩⟩, ⟨b.z, ⟨o, o, e⟩⟩⟩ : V3 Slope)).g
+
+/-- `s.onSheet b` holds only if every zero of the polynomial of `s` in the box `b` is a point of the surface `s`. The
+polynomial of some surfaces has others: a cone's has its other nappe, and a torus's that crosses itself its inner side. -/
+def Surf.onSheet (s : Surf) (b : V3 Iv) : Bool :=
+  let above := fun (x : Iv) => x.signOf == some 1
+  let below := fun (x : Iv) => x.signOf == some (-1)
+  let apart := fun (p q : Iv) => below p && above q || above p && below q
+  match s with
+  | .cone c a _ => above ((V3.of a).dot (b - V3.of c))
+  | .torus c _ R r => (if R.sign > 0 then above else below) (Surf.twice c R r b)
+  | .spun c a q => let (p, q, _) := Surf.turning a q (b - V3.of c); apart p q
+  -- Where `k` is positive, the point where `x` is `-k` is a zero apart from the cubic.
+  | .wall c v w k => k.sign ≤ 0 || above ((Surf.flat v w (b - V3.of c)).1 + Iv.ofSurd k)
+  | .lathe c a o v w k =>
+    let (p, q, r2, x, x0) := Surf.lathed a o v w k (b - V3.of c)
+    apart p q && (k.sign ≤ 0 || above (x * Iv.sqrtOfSquare r2 + x0 + Iv.ofSurd k))
+  | .husk c u v w long s =>
+    let (_, o, c2, c1, _) := Surf.husked u v w long s (b - V3.of c)
+    (if s.sign < 0 then below o else above o) && (above c2 || above c1)
+  | .eave c u w a =>
+    let ((_, o, c2, c1, _), z) := Surf.eaved u w a (b - V3.of c)
+    (above z && below o || below z && above o) && (above c2 || above c1)
+  | .plate c u w s =>
+    let ((_, o, c2, c1, _), e) := Surf.plated u w s (b - V3.of c)
+    below o || above o && above e && (above c2 || above c1)
+  | .bead .. => false
+  | _ => true
+
+/-- `s.pinch d b` is a bound such that every point of the box `b` where the polynomial of `s` is no larger is within `d` of
+`s`, if there is one that needs no gradient of the polynomial. It is for a surface that comes to a point or crosses itself
+where it meets its axis, as the gradient is zero there.
+
+On a cone the polynomial is `ρ² - k² h²`, and `(ρ - k |h|)²` is no larger. For a torus, and for a turned conic or cubic, the
+polynomial is a product `V W` of which `V` alone is zero on the surface, and `W` is `V` and a multiple of `ρ`, the distance
+from the axis. So `V` is small where the product is and `W` is not, or where both the product and `ρ` are.
+* For a torus, `V` is `D² - r²` with the distance `D` from the tube's centre, and `|D - r|` is at most `|V| / r`.
+* For a turned curve `V` is `q + p ρ`, and moving along the axis changes it at a rate of at least `m`. -/
+def Surf.pinch (s : Surf) (d : Rat) (b : V3 Iv) : Option Rat :=
+  let long := fun (v : P3) => (V3.of v : V3 Iv).long
+  let size := fun (x : Iv) => (max x.lo (-x.hi), max x.hi (-x.lo))
+  -- `V` may be up to `v`. The other factor is `w`, and it is off `V` by at most `g`.
+  let product := fun (v : Rat) (w g : Iv) =>
+    if (size w).1 > 0 then some (v * (size w).1) else let x := v - (size g).2; if x > 0 then some (x * x) else none
+  let along := fun (a : P3) (w : V3 Iv) =>
+    let h := (V3.of a).dot w
+    Iv.sqrtOfSquare (w.dot w - Iv.ofSurd (1 / a.dot a) * (h * h))
+  let turned := fun (a : P3) (w : V3 Iv) (p q p' q' : Iv) =>
+    let ρ := along a w
+    let m := (size (q' + p' * ρ)).1 / (long a).hi
+    if m > 0 then product (m * d) (q - p * ρ) (p * ρ * .ofRat 2) else none
+  -- The box with the direction of the axis, along which the functions are differentiated, and `d` more on each side.
+  let sloped := fun (a : P3) (w : V3 Iv) =>
+    let one := fun (x : Iv) (a : Surd) => (⟨⟨x.lo - d, x.hi + d⟩, ⟨Iv.ofSurd a, ⟨0, 0⟩, ⟨0, 0⟩⟩⟩ : Slope)
+    (⟨one w.x a.x, one w.y a.y, one w.z a.z⟩ : V3 Slope)
+  match s with
+  | .cone c a k2 =>
+    -- Just behind the apex, it is the apex that is near.
+    let h := (V3.of a).dot (b - V3.of c)
+    let k := 1 + (Iv.ofSurd k2).hi
+    if h.lo ≥ -(d * (long a).lo / (2 * (1 + k))) then some ((d / 2) * (d / 2)) else none
+  | .horn _ u w _ => let k := d / ((long u).hi + (long w).hi); some (k * k)
+  | .quad _ _ p q k => if k.sign > 0 && (q * q - 4 * p * k).isZero then some (d * d) else none
+  | .torus c a R r =>
+    let w := b - V3.of c
+    let g := Iv.ofSurd (2 * R) * along a w
+    let k := Surf.twice c R r b
+    -- `twice` is `V + 2 R ρ`, and has the sign of `R` where the point is nearer to the tube's own side.
+    let outer := if R.sign > 0 then k.lo > 0 else k.hi < 0
+    if outer then product ((Iv.ofSurd r).lo * d) (k + g) g else product ((Iv.ofSurd r).lo * d) ⟨0, 0⟩ (g + g)
+  | .spun c a f =>
+    let w := b - V3.of c
+    let (p, q, _) := Surf.turning a f w
+    let (p', q', _) := Surf.turning a f (sloped a w)
+    turned a w p q p'.g.x q'.g.x
+  | .lathe c a o v u k =>
+    let w := b - V3.of c
+    let (p, q, _, x, x0) := Surf.lathed a o v u k w
+    let (p', q', _) := Surf.lathed a o v u k (sloped a w)
+    if k.sign > 0 && (x * along a w + x0 + Iv.ofSurd k).lo ≤ 0 then none else turned a w p q p'.g.x q'.g.x
+  | _ => none
+
+/-- A point of space with its weight, by which its coordinates are multiplied. -/
+structure Pole where
+  x : Fine
+  y : Fine
+  z : Fine
+  w : Fine
+deriving Inhabited
+
+namespace Pole
+def half (p q : Pole) : Pole := ⟨p.x.half q.x, p.y.half q.y, p.z.half q.z, p.w.half q.w⟩
+/-- The point `p` with the weight `w`. -/
+def of (p : V3 Iv) (w : Iv := .ofRat 1) : Pole := ⟨.ofIv (p.x * w), .ofIv (p.y * w), .ofIv (p.z * w), .ofIv w⟩
+/-- The point itself, if its weight is positive. -/
+def place (p : Pole) : V3 Iv :=
+  let w := p.w.iv
+  if w.lo = 1 && w.hi = 1 then ⟨p.x.iv, p.y.iv, p.z.iv⟩ else
+    let k := Iv.over w; ⟨p.x.iv.mul k Fine.bits, p.y.iv.mul k Fine.bits, p.z.iv.mul k Fine.bits⟩
+end Pole
+
+/-- A `Patch` is a rational Bézier piece, given by its control points in rows along the second parameter. In a piece of a
+curve each row is one point. -/
+structure Patch where
+  net : List (List Pole)
+deriving Inhabited
+
+namespace Patch
+
+/-- A piece of a curve. -/
+def curve (l : List Pole) : Patch := ⟨l.map ([·])⟩
+
+/-- `sound p` holds when the piece `p` has points, as many in each row, all of positive weight. -/
+def sound (p : Patch) : Bool :=
+  match p.net with
+  | r :: _ => !r.isEmpty && p.net.all fun s => s.length = r.length && s.all fun q => q.w.lo > 0
+  | [] => false
+
+/-- `cut mid l` is the two halves of the Bézier piece with the control points `l`, by **de Casteljau's algorithm**. -/
+def cut {α : Type} (mid : α → α → α) (l : List α) : List α × List α := go l.length l [] []
+where go : Nat → List α → List α → List α → List α × List α
+  | 0, _, a, b => (a.reverse, b)
+  | n + 1, l, a, b => go n (List.zipWith mid l (l.drop 1)) (l.take 1 ++ a) (l.drop (l.length - 1) ++ b)
+
+/-- The smallest box about the control points, which holds the piece. -/
+def box (p : Patch) : V3 Iv :=
+  match p.net.flatten.map Pole.place with
+  | q :: l =>
+    let join := fun (a b : Iv) => (⟨min a.lo b.lo, max a.hi b.hi⟩ : Iv)
+    l.foldl (fun a b => ⟨join a.x b.x, join a.y b.y, join a.z b.z⟩) q
+  | [] => default
+
+def first (p : Patch) : Pole := (p.net.headD []).headD default
+def last (p : Patch) : Pole := (p.net.getLastD []).getLastD default
+
+/-- The two halves of the piece `p`, across the parameter along which it is longer. -/
+def halves (p : Patch) : Patch × Patch :=
+  let far := fun (a b : Pole) => let d := b.place - a.place; let l := (d.dot d).mid; l
+  let along := far p.first ((p.net.getLastD []).headD default) + far ((p.net.headD []).getLastD default) p.last
+  let across := far p.first ((p.net.headD []).getLastD default) + far ((p.net.getLastD []).headD default) p.last
+  if (p.net.headD []).length < 2 || (p.net.length ≥ 2 && along ≥ across) then
+    let (a, b) := cut (List.zipWith Pole.half) p.net; (⟨a⟩, ⟨b⟩)
+  else let l := p.net.map (cut Pole.half); (⟨l.map (·.1)⟩, ⟨l.map (·.2)⟩)
+
+/-- `p.along s` is the polynomial of the surface `s` along the piece `p`, with the weight that it is divided by. -/
+def along (p : Patch) (s : Surf) : Weighed × Grid :=
+  let n := Bez.binomials (p.net.length - 1); let m := Bez.binomials ((p.net.headD []).length - 1)
+  let of := fun (f : Pole → Fine) => (⟨(p.net.zip n).map fun (r, i) => ⟨(r.zip m).map fun (q, j) => (f q).many (i * j)⟩⟩ : Grid)
+  let w := of (·.w)
+  (@Surf.poly Weighed (Weighed.arith w) s ⟨⟨of (·.x), 1⟩, ⟨of (·.y), 1⟩, ⟨of (·.z), 1⟩⟩, w)
+
+/-- `small w f e` holds only if `f` is within `±e` over the whole piece whose weight is `w`. -/
+def small (w : Grid) (f : Weighed) (e : Rat) : Bool :=
+  let e : Fine := (⟨(e * (2 ^ Fine.bits : Nat)).floor, (e * (2 ^ Fine.bits : Nat)).floor⟩ : Fix)
+  let one : Weighed := ⟨⟨[⟨[Fine.ofRat 1]⟩]⟩, 0⟩
+  let w := one.raised w f.k
+  f.num.c.length = w.c.length && (f.num.c.zip w.c).all fun (a, b) => a.c.length = b.c.length && (a.c.zip b.c).all fun (x, y) =>
+    let y := e * y; x.hi ≤ y.lo && -y.lo ≤ x.lo
+
+def grown (b : V3 Iv) (d : Rat) : V3 Iv :=
+  let one := fun (x : Iv) => (⟨x.lo - d, x.hi + d⟩ : Iv); ⟨one b.x, one b.y, one b.z⟩
+
+/-- `p.holds s d` holds only if every point of the piece `p` is within `d` of the surface `s`.
+
+Over the box of the piece, and `d` further on each side, the polynomial `f` of `s` rises along some direction `e` at a rate
+of at least `m`. Where `|f| ≤ m d`, it is therefore zero no more than `d` away. Where that shows nothing, `Surf.pinch` may. -/
+def holds (p : Patch) (s : Surf) (d : Rat) : Bool :=
+  let box := p.box
+  let b := grown box d
+  let g := s.gradOver b
+  let e := V3.iv g.mid
+  let m := g.dot e
+  let bound := if m.lo > 0 && s.onSheet b then some (m.lo * d / (V3.long e).hi) else s.pinch d box
+  match bound with
+  | some e => let (f, w) := p.along s; small w f e
+  | none => false
+
+/-- `off s d q` holds only if the point `q` is further than `d` from the surface `s`: a whole box about it is on one side. -/
+def off (s : Surf) (d : Rat) (q : Pole) : Bool := (s.sideIv (grown q.place d)).isSome
+
+/-- `measured s` holds for the surfaces that `holds` may show a piece to be near to. The polynomials of the others have a degree
+that would take a time of their own, and their gradients are zero along the ellipse that these surfaces follow. -/
+def measured : Surf → Bool | .bead .. | .eave .. | .plate .. => false | _ => true
+
+/-- The longest side of the box of `p`. -/
+def wide (p : Patch) : Rat := let b := p.box; max (b.x.hi - b.x.lo) (max (b.y.hi - b.y.lo) (b.z.hi - b.z.lo))
+
+/-- `lies s d n l` is `some true` only if every point of the pieces `l` is within `d` of the surface `s`, and `some false`
+only if one of their points is further away. We halve the pieces until each is decided, or so much shorter than `d` that a box
+about it is no larger than one about a point, in at most `n` steps, which is a limit on time alone. -/
+def lies (s : Surf) (d : Rat) (n : Nat) (l : List Patch) : Option Bool := go (if measured s then n else 0) l true
+where go : Nat → List Patch → Bool → Option Bool
+  | _, [], told => if told then some true else none
+  | 0, l, _ => if l.any fun p => off s d p.first || off s d p.last then some false else none
+  | n + 1, p :: l, told =>
+    if p.holds s d then go n l told
+    else if off s d p.first || off s d p.last then some false
+    else if p.wide ≤ d / 16 then go n l false
+    else let (a, b) := p.halves; go n (a :: b :: l) told
+
+/-- `comes q d n l` is `some true` only if one of the pieces `l` has a point within `d` of the point `q`, and `some false`
+only if none has. It takes at most `n` steps. -/
+def comes (q : V3 Iv) (d : Rat) (n : Nat) (l : List Patch) (told : Bool := true) : Option Bool :=
+  let within := fun (p : Pole) => (p.place - q).long.hi ≤ d
+  match n, l with
+  | _, [] => if told then some false else none
+  | 0, _ => none
+  | n + 1, p :: l =>
+    if within p.first || within p.last then some true else
+      let b := grown p.box d
+      let apart := fun (x y : Iv) => x.hi < y.lo || y.hi < x.lo
+      if apart b.x q.x || apart b.y q.y || apart b.z q.z then comes q d n l told
+      else if p.wide ≤ d / 2 then comes q d n l false
+      else let (a, b) := p.halves; comes q d n (a :: b :: l) told
+
+/-- `beyond o e d n l` is the part of the pieces `l` where `e · (x - o)` is positive, but for what is within `d` of where it is
+zero, or not reached in `n` steps. -/
+def beyond (o e : V3 Iv) (d : Rat) : Nat → List Patch → List Patch
+  | _, [] => []
+  | 0, _ => []
+  | n + 1, p :: l =>
+    let x := e.dot (p.box - o)
+    if x.lo ≥ 0 then p :: beyond o e d n l
+    else if x.hi ≤ 0 || p.wide ≤ d then beyond o e d n l
+    else let (a, b) := p.halves; beyond o e d n (a :: b :: l)
+
+/-- `p.forward d n` holds only if the piece `p` of a curve stays within `d` of one that never turns back. Seen along the
+line from its start to its end, the control points go on, but for `d`, and a piece turns no more often than they do. We halve
+it at most `n` times over. -/
+def forward (d : Rat) (n : Nat) (p : Patch) : Bool :=
+  let l := p.net.map fun r => (r.headD default).place
+  let e := V3.iv ((l.getLastD default - l.headD default).mid)
+  let back := d * e.long.lo
+  let on := l.map fun q => e.dot q
+  let (_, ok) := on.foldl (fun ((m, ok) : Option Rat × Bool) x => (some (max (m.getD x.hi) x.hi), ok && m.all fun m => m - x.lo ≤ back)) (none, true)
+  ok || match n with
+    | 0 => false
+    | n + 1 => let (a, b) := p.halves; forward d n a && forward d n b
+
+/-- `crosses s t n l` holds only if the surfaces `s` and `t` meet at an angle everywhere along the pieces `l`. -/
+def crosses (s t : Surf) : Nat → List Patch → Bool
+  | _, [] => true
+  | 0, _ => false
+  | n + 1, p :: l =>
+    let b := p.box
+    let (g, h) := (s.gradOver b, t.gradOver b)
+    if ((g.cross h).dot ((V3.iv g.mid).cross (V3.iv h.mid))).lo > 0 then crosses s t n l
+    else let (a, b) := p.halves; crosses s t n (a :: b :: l)
+
+end Patch
+end LeanKernel

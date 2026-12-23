@@ -4239,6 +4239,61 @@ def fileRow (name : String) (s : Res Solid) (kind : Brep → Bool) : Except Stri
     | .error _ => let (volume, error) := counted s; [s!"{volume}±{error}", "-", "-"]
   return (text, "\t".intercalate (name :: found))
 
+/-! ### STEP files of another solid -/
+
+/-- `lineChanged kind i change text` is the entities `text` with the `i`th line of the type `kind` changed. -/
+def lineChanged (kind : String) (i : Nat) (change : String → String) (text : String) : String :=
+  let lines := text.splitOn "\n"
+  let at_ := (lines.zipIdx.filter fun (l, _) => (l.splitOn "=")[1]?.any (·.startsWith (kind ++ "("))).map (·.2)
+  "\n".intercalate (lines.zipIdx.map fun (l, k) => if at_[i]? == some k then change l else l)
+
+/-- The last list of numbers of a line, turned round. -/
+def lastListReversed (l : String) : String :=
+  let parts := l.splitOn "("
+  let last := (parts.getLast?.getD "").splitOn ")"
+  "(".intercalate (parts.dropLast ++ [")".intercalate (",".intercalate ((last.headD "").splitOn ",").reverse :: last.drop 1)])
+
+/-- Changes to the entities that a STEP file of a solid of `fileCurves` has. Each makes it a file of another solid, or of none, which
+`Step.fileChecked` refuses as `contradicted`. -/
+def fileChanges : List (String × String × (String → String)) :=
+  let refs := fun (l : String) => ((l.splitOn "#").drop 2).map fun r => "#" ++ (r.takeWhile (·.isDigit)).toString
+  let first := fun (l : String) => l.replace ("," ++ (refs l)[2]?.getD "") ("," ++ (refs l)[0]?.getD "")
+  let onePoint := fun (l : String) => (refs l).foldl (fun l r => (l.replace (r ++ ",") ((refs l).headD "" ++ ",")).replace (r ++ ")") ((refs l).headD "" ++ ")")) l
+  [("an edge with the curve of another", "crossed-bars", fun t =>
+      let curves := (t.splitOn "\n").filter fun l => (l.splitOn "B_SPLINE_CURVE").length > 1
+      let number := fun (i : Nat) => ((curves[i]?.getD "").splitOn "=").headD ""
+      t.replace ("," ++ number 1 ++ ",.T.);") ("," ++ number 0 ++ ",.T.);")),
+   ("a vertex for the curve of an edge", "prism", lineChanged "EDGE_CURVE" 0 first),
+   ("a spline with all its points in one", "crossed-bars", lineChanged "B_SPLINE_CURVE_WITH_KNOTS" 0 onePoint),
+   ("knots that go back", "crossed-bars", lineChanged "B_SPLINE_CURVE_WITH_KNOTS" 0 lastListReversed),
+   ("a radius that is a millionth larger", "crossed-bars", lineChanged "CYLINDRICAL_SURFACE" 0 fun l => l.replace ",2.0000" ",2.000001"),
+   ("a torus of another radius", "ring-cut-aslant", lineChanged "TOROIDAL_SURFACE" 0 fun l => l.replace ",3.0000" ",3.000001"),
+   ("a face with the plane of another", "prism", fun t =>
+      let planes := (t.splitOn "\n").filter fun l => (l.splitOn "=PLANE(").length > 1
+      lineChanged "PLANE" 1 (fun l => (l.splitOn "=").headD "" ++ "=" ++ (((planes.headD "").splitOn "=")[1]?.getD "")) t),
+   ("a face turned round", "prism", lineChanged "ADVANCED_FACE" 0 fun l => l.replace ".T.)" ".F.)"),
+   ("a direction longer than one", "prism", lineChanged "DIRECTION" 0 fun l => l.replace "1.0000" "1.0010"),
+   ("an edge along which a loop runs the wrong way", "prism", lineChanged "ORIENTED_EDGE" 0 fun l =>
+      if (l.splitOn ".T.").length > 1 then l.replace ".T." ".F." else l.replace ".F." ".T."),
+   ("a blank before a name", "prism", lineChanged "ADVANCED_FACE" 0 fun l => l.replace "=" "= "),
+   ("a name that is no entity's", "ring-cut-aslant", lineChanged "TOROIDAL_SURFACE" 0 fun l => l.replace "TOROIDAL_SURFACE" "TOROIDAL"),
+   ("no text", "prism", fun _ => "")]
+
+/-- What is wrong with how the files of `fileChanges` are refused, and with what a right file says of its check: a file whose check
+leaves nothing open says to what accuracy it was checked, and one that is not decided is written and says what is open. -/
+def fileChangeFaults : List String :=
+  let brep := fun (name : String) => ((fileCurves.find? (·.2.1 == name)).elim (throw "no such solid") (·.2.2)).bind Brep.make
+  let says := fun (name about : String) (b : Res Brep) => match b.bind fun b => Step.file name [b] with
+    | .ok text => if (text.splitOn s!"FILE_DESCRIPTION(('{about}").length = 2 then [] else [s!"{name}: its file does not say: {about}"]
+    | .error e => [s!"{name}: refused: {e.why}"]
+  fileChanges.flatMap (fun (why, name, change) => match brep name with
+    | .error e => [s!"{why}: {e.why}"]
+    | .ok b => match Step.fileChecked name [b] change with
+      | .ok _ => [s!"{why}: the file is written"]
+      | .error e => if e.kind == .contradicted && e.operation == some "step" then [] else [s!"{why}: {e.why}"]) ++
+  says "crossed-bars" "checked against its solid within 1.E-7'" (brep "crossed-bars") ++
+  says "a lemon" "not checked: whether an edge is on its torus" (((fileSolids.find? (·.name == "lemon")).elim (throw "no such solid") (·.solid)).bind Brep.make)
+
 /-- Balls cut by circles that touch each other, where a loop has a cusp: it turns by half a turn, to the left at a sharp point of
 the face and to the right where the face goes round one. Each comes with its volume, its area where that is worked out, both by
 hand, and its faces, but for the flat one that a bore touches along a line. A cap of height `h` has volume `π h² (3 r - h) / 3`
@@ -5087,6 +5142,10 @@ def main (args : List String) : IO UInt32 := do
       say s!"FAILED {name}: written, and listed as refused"
   IO.FS.writeFile s!"{dir}/expected.tsv" (String.join (table.reverse.map (· ++ "\n")))
   say s!"{table.length} STEP files over {fileSolids.length} solids, {fileCuts.length} cuts of each, {fileMirrors.length} in a mirror, {fileHoles.length} with holes in a parabolic wall, and {fileCurves.length} solids for the kinds of curve; {filesRefused.length} refused{← took}"
+  for why in fileChangeFaults do
+    failed := failed + 1
+    say s!"FAILED {why}"
+  say s!"{fileChanges.length} STEP files changed into ones of other solids{← took}"
   for (name, s, want) in cavityExports do
     match s.step name with
     | .error e =>
