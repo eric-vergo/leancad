@@ -131,6 +131,17 @@ def toldChecked (told : String) : Bool := told.startsWith "checked against the l
 /-- A cone to a circle about its axis, of which the kernel has six pieces, and the file one face. -/
 def capped : Res Loft := straight [.point 0 0 0, (Outline.circle 6 12).moved 1 2, .regular 6 9 25] .byDirection
 
+/-- An elbow whose upper end is tilted about the direction `axis` and is moved to the side by `off`. -/
+def elbow (tilt : Rat) (off : Surd := 20) (axis : Rat := 90) : Res Loft :=
+  through [.circle 15 0, ((Outline.circle 15 60).tilted tilt (axis := axis)).moved off 0] (below := .square) (above := .square)
+
+/-- A square prism that is cut off at a slope below. -/
+def cutOff : Res Loft := straight [(Outline.rect 80 40 0).tilted (-60) (axis := 90), .square 40 60]
+
+/-- A pipe between two parallel outlines that are tilted, and one that leans. -/
+def pipe : Res Loft := straight [(Outline.circle 20 0).tilted 20, (Outline.circle 20 60).tilted 20]
+def leaning : Res Loft := straight [.circle 3 0, (Outline.circle 3 7).moved 5 1]
+
 def lofts : List (String × Res Loft) := [
   ("an adapter", LoftTests.adapter),
   ("a neck", LoftTests.neck),
@@ -144,7 +155,14 @@ def lofts : List (String × Res Loft) := [
   ("a square that widens, with sides that are swept", through [.square 2 0, .square 4 1] (below := .square) (above := .square)),
   ("a duct to one side", through [.rect 60 40 0, (Outline.circle 15 50).moved 40 0, (Outline.circle 15 80).moved 60 0] (below := .square) (above := .square)),
   ("a prism whose sides lean", through [.square 4 0, .square 4 1] (below := .leaning 45) (above := .leaning 45)),
-  ("a direction that is held", through [.square 40 0, .circle 15 40, (Outline.square 30 80).turned 45] (below := .square (hold := 5)) (above := .leaning (-10) (hold := 5)))]
+  ("a direction that is held", through [.square 40 0, .circle 15 40, (Outline.square 30 80).turned 45] (below := .square (hold := 5)) (above := .leaning (-10) (hold := 5))),
+  ("a cone that begins with its point, beside the origin", straight [.point 20 5 0, (Outline.circle 3 7).moved 20 5]),
+  ("a pipe that leans", leaning),
+  ("an elbow, whose upper end is tilted", elbow 45),
+  ("a prism that is cut off at a slope", cutOff),
+  ("a pipe between tilted ends", pipe),
+  ("a square to a circle, both tilted, and on to a hexagon", through [(Outline.square 40 0).tilted 8 (axis := 50), .circle 15 40, (Outline.regular 6 25 80).tilted 20 (axis := 90)]),
+  ("a tent on a tilted square", straight [(Outline.square 40 0).tilted 15, .point 0 0 60])]
 
 /-- A face that faces the other way: the last argument of the `n`th is the other one. -/
 def faced (n : Nat) (t : String) : String := match (linesOf "ADVANCED_FACE" t)[n]? with
@@ -180,7 +198,16 @@ def loftChanges : List (String × Res Loft × (String → String)) :=
   ("in a cone, the circle", straight [.circle 3 0, .point 0 0 7], widened "CIRCLE"),
   ("in a vase, a point of the curve that is turned", through [.circle 20 0, .circle 30 25, .circle 12 60, .circle 18 80], poleMoved "B_SPLINE_CURVE_WITH_KNOTS" 2 (mkRat 1 1000000)),
   ("in a square that widens, a point of the curve that is swept", through [.square 2 0, .square 4 1] (below := .square) (above := .square),
-    poleMoved "B_SPLINE_CURVE_WITH_KNOTS" 2 (mkRat 1 1000000))]
+    poleMoved "B_SPLINE_CURVE_WITH_KNOTS" 2 (mkRat 1 1000000)),
+  ("in an elbow, a surface that bulges by a millionth", elbow 45, middleMoved (mkRat 1 1000000)),
+  ("in an elbow, a wall that faces in", elbow 45, faced 0),
+  ("in an elbow, two planes", elbow 45, traded "PLANE"),
+  ("in a prism that is cut off, a wall that faces in", cutOff, faced 0),
+  ("in a prism that is cut off, two planes", cutOff, traded "PLANE"),
+  ("in a pipe between tilted ends, a wall that faces in", pipe, faced 0),
+  ("in a pipe that leans, a wall that faces in", leaning, faced 0),
+  ("in a tent, a point of a curve that is swept", straight [(Outline.square 40 0).tilted 15, .point 0 0 60], poleMoved "B_SPLINE_CURVE_WITH_KNOTS" 1 (mkRat 1 1000000)),
+  ("in a tent, a wall that faces in", straight [(Outline.square 40 0).tilted 15, .point 0 0 60], faced 0)]
 
 /-- Lofts that are nearly the neck, or have its outlines and another skin. -/
 def otherNecks : List (String × Res Loft) := [
@@ -190,6 +217,13 @@ def otherNecks : List (String × Res Loft) := [
   ("ends square to the outlines", through [.square 40 0, .circle 15 40, .regular 6 25 80] (below := .square) (above := .square)),
   ("another matching", through [.square 40 0, .circle 15 40, .regular 6 25 80] (matching := .byHand [[0, 1, 3/2, 2, 3, 7/2], [5/8, 7/8, 0, 1/8, 3/8, 1/2], [4, 5, 0, 1, 2, 3]])),
   ("an adapter", LoftTests.adapter)]
+
+/-- Lofts that are nearly the elbow. -/
+def otherElbows : List (String × Res Loft) := [
+  ("another tilt", elbow (45 + mkRat 1 100000)),
+  ("another place", elbow 45 (off := 20 + ratio 1 1000000)),
+  ("another direction of the tilt", elbow 45 (axis := 90 + mkRat 1 100000)),
+  ("no tilt", elbow 0)]
 
 /-- Runs the tests of the files of lofts, tells of each that fails, and returns how many do. -/
 def runLofts (say : String → IO Unit) : IO Nat := do
@@ -204,13 +238,14 @@ def runLofts (say : String → IO Unit) : IO Nat := do
       let own := match t.body.bind fun b => (Step.entities "loft" b).mapError (·.why) with | .ok (data, _) => data | .error _ => ""
       if change own == own then failed := failed + 1; say s!"FAILED {name}: nothing is changed"
       if toldChecked (saidOf t (alter := change)) then failed := failed + 1; say s!"FAILED {name}: taken for the loft"
-  match LoftTests.neck with
-  | .error why => failed := failed + 1; say s!"FAILED the neck: {why.why}"
-  | .ok neck => for (name, t) in otherNecks do
-      match t with
-      | .error why => failed := failed + 1; say s!"FAILED {name}: {why.why}"
-      | .ok t => if toldChecked (saidOf neck (other := t)) then failed := failed + 1; say s!"FAILED a neck taken for a loft with {name}"
-  say s!"{lofts.length + loftChanges.length + otherNecks.length} checks of what the files of lofts say"
+  for (own, name, others) in [(LoftTests.neck, "a neck", otherNecks), (elbow 45, "an elbow", otherElbows)] do
+    match own with
+    | .error why => failed := failed + 1; say s!"FAILED {name}: {why.why}"
+    | .ok own => for (other, t) in others do
+        match t with
+        | .error why => failed := failed + 1; say s!"FAILED {other}: {why.why}"
+        | .ok t => if toldChecked (saidOf own (other := t)) then failed := failed + 1; say s!"FAILED {name} taken for a loft with {other}"
+  say s!"{lofts.length + loftChanges.length + otherNecks.length + otherElbows.length} checks of what the files of lofts say"
   return failed
 
 /-- Runs the tests, tells of each that fails, and returns how many do. -/
