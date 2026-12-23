@@ -12,6 +12,8 @@ earlier.
 
 * `LeanKernel.Solid.volumeWithin_spec`: the volume lies between the two numbers.
 * `LeanKernel.Solid.volumeWithinUntil_spec`: the same for a search that is stopped by an action.
+* `LeanKernel.Tight.Answer.shown_spec`: the numbers that are written as `n ± e` cover both bounds.
+* `LeanKernel.Solid.volumeWithin_shown`: the volume is as near to the number that is written as is said after the ±.
 * `LeanKernel.Tight.Search.advance_good`: after any number of steps the search has right bounds.
 
 ## Tags
@@ -323,6 +325,42 @@ theorem result_spec {t : Search} (h : t.Good) {a : Answer} (e : t.result = .ok a
   · cases e
 
 end Search
+
+/-! ### The numbers that are written -/
+
+theorem Answer.place_eq (d : ℤ) : Answer.place d = (10 : ℚ) ^ (-d) := by
+  unfold Answer.place
+  split_ifs with h
+  · obtain ⟨n, rfl⟩ := Int.eq_ofNat_of_zero_le h
+    rw [Rat.mkRat_eq_div]; simp [zpow_neg]
+  · obtain ⟨n, e⟩ := Int.eq_ofNat_of_zero_le (show 0 ≤ -d by omega)
+    rw [e]; simp
+
+/-- What is written as `n ± e` units of a decimal covers both bounds. -/
+theorem Answer.shown_spec (a : Answer) :
+    a.shown.1 * Answer.place a.shown.2.2 - a.shown.2.1 * Answer.place a.shown.2.2 ≤ a.lo ∧
+      a.hi ≤ a.shown.1 * Answer.place a.shown.2.2 + a.shown.2.1 * Answer.place a.shown.2.2 := by
+  unfold Answer.shown
+  dsimp only
+  split_ifs with h
+  · have h1 := (le_max_right _ _).trans h
+    have h1 : max a.hi (-a.lo) ≤ 0 := by
+      by_contra n
+      exact absurd h1 (not_le.2 (div_pos (not_le.1 n) (by positivity)))
+    have := (le_max_left _ _).trans h1; have := (le_max_right _ _).trans h1
+    simp only [Int.cast_zero, zero_mul, sub_zero, add_zero]
+    constructor <;> linarith
+  · generalize List.foldl _ _ (List.range 4) = d
+    dsimp only
+    have p : 0 < Answer.place d := by rw [Answer.place_eq]; positivity
+    generalize (((a.lo + a.hi) / 2) / Answer.place d + 1 / 2).floor = n
+    have c := Rat.le_ceil (x := max (a.hi - n * Answer.place d) (n * Answer.place d - a.lo) / Answer.place d)
+    rw [div_le_iff₀ p] at c
+    have c1 := (le_max_left _ _).trans c; have c2 := (le_max_right _ _).trans c
+    constructor
+    · exact sub_le_comm.1 c2
+    · exact sub_le_iff_le_add'.1 c1
+
 end Tight
 
 /-- A solid's volume is finite and lies between the bounds that the kernel gives. -/
@@ -337,6 +375,15 @@ theorem Solid.volumeWithin_spec {s : Solid} {ask : Tight.Ask} {a : Tight.Answer}
     have k := Tight.Search.advance_good t.steps g
     have := Tight.Search.result_spec k.1 h
     rwa [k.2] at this
+
+/-- A solid's volume is no further from the number that is written than what is written after the ±. -/
+theorem Solid.volumeWithin_shown {s : Solid} {ask : Tight.Ask} {a : Tight.Answer} (h : s.volumeWithin ask = .ok a) :
+    |volume.real s.body - (a.shown.1 * Tight.Answer.place a.shown.2.2 : ℚ)| ≤ (a.shown.2.1 * Tight.Answer.place a.shown.2.2 : ℚ) := by
+  have v := (volumeWithin_spec h).2
+  have w := a.shown_spec
+  have w1 := (Rat.cast_le (K := ℝ)).2 w.1; have w2 := (Rat.cast_le (K := ℝ)).2 w.2
+  rw [Rat.cast_sub] at w1; rw [Rat.cast_add] at w2
+  exact abs_le.2 ⟨by linarith, by linarith⟩
 
 /-- The same for each result of a search that is stopped by an action, whatever the action does and whenever it says to stop: the
 search is an action whose results all come with the proof that their bounds are right. -/
