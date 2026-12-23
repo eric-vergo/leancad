@@ -8,7 +8,7 @@ must show. It is proved in `Proofs/Infinity.lean`.
 
 ## Main definitions
 
-* `LeanKernel.Spec.boundedPoints`: a recipe that passes the test is bounded.
+* `LeanKernel.Spec.boundedPoints`: a fit recipe of proper surfaces that lies in its boxes and passes the test is bounded.
 
 ## Tags
 

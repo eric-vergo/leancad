@@ -79,8 +79,8 @@ faces, and a convex solid of flat faces. How a round or a bevel ends where it me
   whatever the mark, is wrong by no more than the bounds are apart.
 * `Spec.area`: the area of a report that is not marked approximate is the area of the boundary of the solid's
   regularized point set.
-* `Spec.boundedPoints` (`Proofs/BoundedPoints.lean`): a recipe that passes the kernel's test of an end
-  (`Solid.bounded`) is bounded.
+* `Spec.boundedPoints` (`Proofs/BoundedPoints.lean`): a fit recipe of proper surfaces that lies in its boxes and passes the
+  kernel's test of an end (`Solid.bounded`) is bounded.
 * `Spec.boxedBounded`, `Spec.boxedExtentBounded`: a part that `Solid.boxed` gives a box passes the test of an end of its
   sides.
 
@@ -89,7 +89,7 @@ boxes, and the first and the third for bounded ones. `Proofs/Bare.lean` proves t
 cases for the mark `exact`. The kernel builds a boundary only with boxes that it shows to hold the parts (`Solid.owned`), and cutting the parts to those changes
 no point of a proper recipe (`Solid.cut_owned` in `Proofs/Own.lean`). `Proofs/Refuted.lean` has recipes that do not meet the conditions, and what the kernel does with them. The kernel refuses a recipe that does not pass its test of an end, such as a half-space (`Refuted.half_refused`), and every recipe it reports on
 passes it (`Solid.bounded_of_report`). `Spec.boundedPoints` is proved (`Spec.boundedPoints_holds` in `Proofs/Infinity.lean`), so the condition that the
-recipe is bounded follows from the others for every recipe the kernel reports on.
+recipe is bounded follows from the others, among them that it lies in its boxes, for every recipe the kernel reports on.
 
 `Spec.volumeChecked` is proved, in `Proofs/Falsify.lean`. `Spec.volume` and `Spec.area` are goals: nothing here shows
 that the kernel meets them for every recipe. What is missing is a proof about the code that builds and measures a

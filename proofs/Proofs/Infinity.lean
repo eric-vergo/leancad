@@ -24,7 +24,8 @@ are left. That gives what `Solid.Ways.of` says of the limit.
 * `LeanKernel.Solid.Nappe.misses_spec`: a cone and half-spaces that pass the test leave no direction but zero.
 * `LeanKernel.Solid.Ways.of_spec`: each limit of a side of a proper surface is in one of the lists for the side.
 * `LeanKernel.Solid.boundedBy_spec`: sides of proper surfaces that pass the test of an end bound a part.
-* `LeanKernel.Spec.boundedPoints_holds`: a recipe that passes the test of an end is bounded.
+* `LeanKernel.Spec.boundedPoints_holds`: a fit recipe of proper surfaces that lies in its boxes and passes the test of an
+  end is bounded.
 
 ## Tags
 
@@ -2045,7 +2046,8 @@ theorem boundedBy_spec {sides : List (Surf × Bool)} (hf : ∀ s ∈ sides, s.1.
 
 end Solid
 
-/-- The kernel's test that a recipe has an end is right (`Spec.boundedPoints`). -/
+/-- The kernel's test that a recipe has an end is right (`Spec.boundedPoints`), for a fit recipe of proper surfaces that
+lies in its boxes. The test takes a part with a box to have an end, so a part without end that has a box passes it. -/
 theorem Spec.boundedPoints_holds : Spec.boundedPoints := by
   intro s
   induction s with

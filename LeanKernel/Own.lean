@@ -104,7 +104,7 @@ def underBy (halves : List (P3 × Surd)) (e : P3) (h : Surd) (s : Surf) : Bool :
 
 /-- The multiples `k` of the half-space `n · x ≤ d` that `keptUnder` takes off the direction `e`, for the sides `sides`. The first leaves of `e` what lies in the plane:
 where the plane passes through the axis of a surface, as the planes at the ends of an arc do, that is the direction of the arc's end. The others
-leave the direction square to a parabolic cylinder where the plane crosses it. So the bound is exact where a part ends at such an edge. -/
+leave the direction square to a cylinder, round or parabolic, where the plane crosses it along two lines. So the bound is exact where a part ends at such an edge. -/
 def rates (sides : List (Surf × Bool)) (e n : P3) (d : Surd) : List Surd :=
   e.dot n / n.dot n :: sides.flatMap fun (s, _) => match s with
     | .trough c u w =>
@@ -114,6 +114,15 @@ def rates (sides : List (Surf × Bool)) (e n : P3) (d : Surd) : List Surd :=
         | some r => [(r - x) / (2 * y), (-r - x) / (2 * y)]
         | none => []
       ends.map fun t => (e.dot u + 2 * t * e.dot w) / (x + 2 * t * y)
+    | .cyl c a r2 =>
+      let v := a.cross n
+      let (nn, vv, z) := (n.dot n, v.dot v, d - n.dot c)
+      -- The plane crosses it at the points `c + z / nn n ± t v`, where `t² vv = r2 - z² / nn`, and is beside its axis.
+      if !(n.dot a).isZero then [] else match ((r2 - z * z / nn) / vv).sqrt? with
+        | some t => if t.isZero then [] else
+          let l := e.dot v * z / (t * vv)
+          [(e.dot n - l) / nn, (e.dot n + l) / nn]
+        | none => []
     | _ => []
 
 /-- Whether the sides `sides` of a part are shown to keep it where `e · x ≤ h`, for a unit vector `e` along a coordinate axis. The coordinate `c` is

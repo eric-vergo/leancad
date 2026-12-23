@@ -3242,6 +3242,22 @@ def heldChecks : List (String × Bool) :=
    ("a sixth of a drum is kept in its own box", Solid.inBox ((.cyl (at_ 0 0 0) (at_ 0 0 1) 25, false) ::
      planeSides [(0, 0, -1, 0), (0, 0, 1, 1), (0, -1, 0, 0), (-4, 3, 0, 0)]) ⟨(0, 0, 0), (5, 4, 1)⟩ && Solid.inBox ((.cyl (at_ 0 0 0) (at_ 0 0 1) 25, false) ::
      planeSides [(0, 0, -1, 0), (0, 0, 1, 1), (0, -1, 0, 0), (4, -3, 0, 0), (0, 1, 0, 4)]) ⟨(-5, 0, 0), (3, 4, 1)⟩),
+   ("a segment of a drum cut along a chord is kept in its own box, and not in a shorter one",
+     let within := fun (x : Rat) => Solid.inBox ((.cyl (at_ 0 0 0) (at_ 0 0 1) 25, false) ::
+       planeSides [(0, 0, -1, 0), (0, 0, 1, 1), (-1, 0, 0, -3)]) ⟨(3, -4, 0), (5, x, 1)⟩
+     within 4 && !within (399 / 100)),
+   -- Around a disc of radius 2, a ball, and a spheroid of semi-axes 2, 2 and 1, each grown by half its longest semi-axis, and
+   -- a circle of radius 2 with a slope, in a box that is too small for each: alone, and taken from a cube.
+   ("a round plate, half of it, a ball, a grown spheroid and a slope are measured whole in a small box",
+     let (o, x, y, z, half) := (at_ 0 0 0, at_ 2 0 0, at_ 0 2 0, at_ 0 0 1, (1 / 2 : Surd))
+     [([((.plate o x y half, false) : Surf × Bool)], n (28 / 3) * π + n 2 * π * π),
+      ((.plate o x y half, false) :: planeSides [(0, 0, 1, 0)], n (14 / 3) * π + π * π),
+      ([(.husk o (at_ 1 0 0) (at_ 0 1 0) z false half, false)], n (9 / 2) * π),
+      ([(.husk o x y z false half, false)],
+        n (50 / 3) * π + Val.ofSurd (Surd.ofRat (8 / 9) * root 3) * π * π + Val.ofSurd (Surd.ofRat (4 / 3) * root 3) * π * Val.acosh 2),
+      ((.eave o x y (at_ 0 0 2), false) :: planeSides [(0, 0, -1, 1), (0, 0, 1, 1)], n (26 / 3) * π)].all fun (sides, v) =>
+        let part := prim sides (some ⟨(-1, -1, -1 / 4), (1, 1, 1 / 4)⟩)
+        exactly part v && exactly (b (-5) (-5) (-5) 5 5 5 \ part) (n 1000 - v)),
    ("a tetrahedron is kept in its box, and not in a smaller one", Solid.inBox (planeSides [(-1, 0, 0, 0), (0, -1, 0, 0), (0, 0, -1, 0), (1, 2, 3, 6)]) ⟨(0, 0, 0), (6, 3, 2)⟩ &&
      !Solid.inBox (planeSides [(-1, 0, 0, 0), (0, -1, 0, 0), (0, 0, -1, 0), (1, 2, 3, 6)]) ⟨(0, 0, 0), (6, 3, 199 / 100)⟩)]
 
@@ -3252,7 +3268,6 @@ the parts `oneShort`, which meet the others. -/
 def boxChecks : List (String × Bool) :=
   let w : Rat := 1 + 1 / 2 ^ 100
   let boxesOf := fun (s : Res Solid) => s.toOption.map Solid.boxes
-  let refused := fun (k : Refusal.Kind) (s : Res Solid) => (refusalOf (s.bind report)).any (·.kind == k)
   let missing := fun (side : Surf → Bool) (s : Res Solid) =>
     (refusalOf (s.bind report)).any fun r => r.kind == .unsupported && r.surfs.length == 1 && r.surfs.all side
   let throughAxis := boxed [(.spun (at_ 0 0 0) (at_ 0 0 1) ⟨1, 0, 1, -1, 0, -1⟩, false)]
