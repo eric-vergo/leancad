@@ -682,7 +682,7 @@ theorem under_spec {tree : Tree} {ids : List ℕ} {gs : List Graph} {a : ℕ} {G
       let r := l.foldl (fun (((lo, hi), (eu, ev)) : (ℤ × ℤ) × Blame) (n, l) =>
         if n = 0 then ((lo, hi), (eu, ev)) else
           let ((x, y), (u, v)) := below l
-          let m := Float.ofInt (size n)
+          let m := few n.natAbs
           ((if n > 0 then (lo + n * x, hi + n * y) else (lo + n * y, hi + n * x)), (eu + m * u, ev + m * v))) s
       (r.1.1 : ℝ) ≤ v + (unit : ℤ) * (l.map fun x => (x.1 : ℝ) * volume.real (unders a x.2 ∩ cell)).sum ∧
         v + (unit : ℤ) * (l.map fun x => (x.1 : ℝ) * volume.real (unders a x.2 ∩ cell)).sum ≤ r.1.2 := by

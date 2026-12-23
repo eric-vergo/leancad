@@ -1,4 +1,5 @@
-import Mathlib
+import Mathlib.Analysis.Real.Sqrt
+import Mathlib.Tactic
 import LeanKernel
 
 /-!

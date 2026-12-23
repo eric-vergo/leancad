@@ -10,7 +10,7 @@ proved. These tests check the compiled program against volumes known apart from 
 
 * Solids whose volume is known, by a closed form or by an integral worked out apart from the kernel, and every case of
   brep-bench: the bounds hold the volume.
-* Recipes that reach outside the box they give: there are no bounds, but a reason.
+* Recipes without an end, though they give a box: there are no bounds, but a reason.
 * Each single step, on random numbers and where its error is at its largest: the enclosure holds the exact value, computed in
   rational numbers in another way.
 
@@ -42,19 +42,16 @@ def twoCones : Solid := prim [(.horn (vec 0 0 0) (vec 2 0 0) (vec 0 1 0) (vec 0 
 def noBall : Solid := prim [(.sphere (vec 0 0 0) 1, true)] (box (-1) (-1) (-1) 1 1 1)
 def noEnds : Solid := prim [(.cyl (vec 0 0 0) (vec 0 0 1) 1, false)] (box (-1) (-1) (-1) 1 1 1)
 /-- A paraboloid of an opening of a millionth, with a tail that leaves the box thin and far out. -/
-def tail : Solid := prim [(.quad (vec 0 0 0) (vec 1 2 2) (q 1 1000000) 0 0, false), (.sphere (vec 0 0 0) 100, false)] (box (-1) (-1) (-1) 1 1 1)
+def tail : Solid := prim [(.quad (vec 0 0 0) (vec 1 2 2) 0 (q 1 1000000) 0, false), (.sphere (vec 0 0 0) 100, false)] (box (-1) (-1) (-1) 1 1 1)
 /-- The cube from `x` to `y` along each axis, with the box `o` for its own. -/
 def blockIn (x y : Surd) (o : Option Box) : Solid := match block (vec x x x) (vec y y y) with
   | .prim l _ => prim l o
   | s => s
 
-/-- Recipes that reach outside the box they give, and whether the reason must be that a part of space outside it was found to be
-in the solid. -/
+/-- Recipes without an end, though they give a box. -/
 def outsides : List (String × Solid) := [
-  ("a ball in a box too small for it", ballCut), ("a trough with an open end", openTrough), ("two cones in the box of one", twoCones),
-  ("the outside of a ball", noBall), ("a cylinder without ends", noEnds), ("a solid with a thin tail", tail),
-  ("a block in a box elsewhere", blockIn 0 1 (box 100 100 100 101 101 101)), ("a ball in a box too small for it, beside a block", ballCut ∪ block (vec 5 0 0) (vec 6 1 1)),
-  ("a block without a ball in a box too small, in a box too small", blockIn (-3) 3 (box (-1) (-1) (-1) 1 1 1) \ ballCut)]
+  ("a trough with an open end", openTrough), ("two cones in the box of one", twoCones), ("the outside of a ball", noBall),
+  ("a cylinder without ends", noEnds)]
 
 def rod : Solid := ellipticCylinder 3 3 (-4) 4
 def slot : Solid := prim [(.plane (vec 4 0 (-1)) 40, false), (.plane (vec (-4) 0 (-1)) (-40), false),
@@ -87,8 +84,13 @@ def solids : List (String × Res Solid × Known × Nat) := [
     .places (mkRat 665514790405 1000000000) 8, 4),
   ("nothing", .ok (ball (vec 0 0 0) 1 \ ball (vec 0 0 0) 2), .exact 0, 0),
   ("a ball at a fraction", .ok (ball (vec (q 1 3) (q 2 7) (q 5 11)) (q 17 13)), .exact (4 * Val.pi / 3 * Val.ofSurd (q 17 13) ^ 3), 5),
-  ("a cylinder about a slanted axis", .ok (Solid.cylinder (vec 0 0 0) (vec 1 2 3) 1), .exact (Val.pi * Val.ofSurd (√14)), 3),
-  ("a ring about a slanted axis", .ok (ring (vec 0 0 0) (vec 1 2 3) 5 2), .exact (40 * Val.pi ^ 2), 0),
+  ("a cylinder about a slanted axis", .ok (Solid.cylinder (vec 0 0 0) (vec 1 2 3) 1), .exact (Val.pi * Val.ofSurd (√14)), 5),
+  ("a ring about a slanted axis", .ok (ring (vec 0 0 0) (vec 1 2 3) 5 2), .exact (40 * Val.pi ^ 2), 5),
+  ("a ball with a slanted bore", .ok (ball (vec 1 0 0) 5 \ Solid.cylinder (vec (-5) (-12) (-12)) (vec 7 12 12) 3), .exact (256 * Val.pi / 3), 5),
+  ("two cones on one another", .ok (frustum (vec 0 0 0) (vec 0 0 6) 0 6 ∪ frustum (vec 0 0 6) (vec 0 0 9) 6 0), .exact (108 * Val.pi), 5),
+  ("a drum with a saddle for its top", .ok saddleDrum, .exact (640 * Val.pi), 5),
+  ("an elliptic drum with its rim chamfered", (ovalDrum 6 3).bevelled (atHeight 10) (fun _ => false) (.two 1 1),
+    .exact (180 * Val.pi - (1 / 2 : Surd) * oval 6 3 + (1 / 3 : Surd) * Val.pi), 1),
   ("two cylinders that cross in a slanted plane", .ok (Solid.cylinder (vec (-4) (-8) (-8)) (vec 4 8 8) 3 ∩ Solid.cylinder (vec (-8) (-4) 8) (vec 8 4 (-8)) 3), .exact 144, 0),
   ("a thousandth of a ball less a ball", .ok (ball (vec 0 0 0) (q 1 1000) \ ball (vec (q 1 1000) 0 0) (q 1 1000)),
     .exact (11 * Val.pi / 12 * Val.ofSurd (q 1 1000000000)), 3),
@@ -106,7 +108,20 @@ def solids : List (String × Res Solid × Known × Nat) := [
   ("a cube with a corner rounded by 6", (block (vec 0 0 0) (vec 10 10 10)).rounded fun p =>
     if at3 p 10 10 5 || at3 p 10 5 10 || at3 p 5 10 10 then some 6 else none, .places (mkRat 804389342117 1000000000) 8, 3),
   ("a block with an edge cut off", (block (vec 0 0 0) (vec 10 8 6)).bevelled (at3 · 10 8 3) (facing (vec 1 0 0) 10) (.two 1 1), .exact 477, 5),
-  ("two elliptic cylinders that cross, 5000 long", boxed (tubes 1000), .places (mkRat 52226331292274 100) 2, 3)]
+  ("two elliptic cylinders that cross, 5000 long", boxed (tubes 1000), .places (mkRat 52226331292274 100) 2, 3),
+  ("a ball in a box too small for it", .ok ballCut, .exact (4 * Val.pi / 3), 4),
+  ("a ball in a flat box", .ok (prim [(.sphere (vec 0 0 0) 1, false)] (box (-1) (-1) 0 1 1 0)), .exact (4 * Val.pi / 3), 4),
+  ("a ball without a box, far from the origin", .ok (prim [(.sphere (vec 1000 0 0) 1, false)] none), .exact (4 * Val.pi / 3), 4),
+  ("a block in a box elsewhere", .ok (blockIn 0 1 (box 100 100 100 101 101 101)), .exact 1, 6),
+  ("a ball in a box too small for it, beside a block", .ok (ballCut ∪ block (vec 5 0 0) (vec 6 1 1)), .exact (4 * Val.pi / 3 + 1), 4),
+  ("a block without a ball in a box too small, in a box too small", .ok (blockIn (-3) 3 (box (-1) (-1) (-1) 1 1 1) \ ballCut),
+    .exact (216 - 4 * Val.pi / 3), 4),
+  ("a solid with a thin tail", .ok tail, .places (mkRat 5235988 100000000000) 10, 5)]
+
+/-- As `solids`, with how many cells are measured: a cell of these takes long. -/
+def slow : List (String × Res Solid × Known × Nat × Nat) := [
+  ("an elliptic drum with its rim filleted", (ovalDrum 6 3).filleted (atHeight 10) 1,
+    .exact (180 * Val.pi - (1 - Val.pi / 4) * oval 6 3 + 2 * Val.pi * (5 / 6 - Val.pi / 4)), 0, 400)]
 end
 
 /-- What is wrong with the bounds of a solid whose volume is known, if anything: they don't hold it, or give fewer digits than
@@ -812,25 +827,35 @@ def testTold (n : Nat) : G Tally := do
     t := t.add e (5 / 2 * least) fun _ => s!"{a.told} is wider than {fl a.lo} to {fl a.hi}"
   return t
 
+/-- A ball in a block, whose surfaces are not all of revolution about one line, so that cells of space are looked at. -/
+def boxedBall : Solid := Solid.ball (vec 0 0 0) 1 ∩ Solid.block (vec (-2) (-2) (-2)) (vec 2 2 2)
+
 /-- Checks of the search as a whole. -/
+def bench (name : String) : Res Solid := match (BrepBench.all : List BrepBench.Case).find? (·.name == name) with
+  | some c => c.solid ()
+  | none => refuse .undecided "there is no such part"
 def searchChecks : List (String × (Unit → Bool)) := [
+  ("the first bounds are there after a few steps", fun _ =>
+    [("offset/grooved-drum-grown", 6000), ("offset/filleted-cone-boss-grown-by-its-fillet", 6000), ("shell/rounded-puck-hollowed-past-its-rounds", 3000),
+      ("thicken/cup-past-its-bend", 1500)].all fun (name, n) => match (bench name).bind (Search.start ·) with
+        | .ok t => match (t.advance n).result with | .ok a => a.lo ≤ a.hi | _ => false
+        | _ => false),
+  ("five or more surfaces through a cell are told apart", fun _ =>
+    ["chamfer/sector-rim-distance-angle", "offset/ball-tipped-cone-shrunk-past-its-tip"].all fun name =>
+      match (bench name).bind (·.volumeWithin) with | .ok a => a.reached && a.lo > 0 | _ => false),
   ("bounds are as far apart as asked, or say that they are not", fun _ =>
-    match (ball 0 1).volumeWithin { width := 1 / 100, share := 0 }, (ball 0 1).volumeWithin { width := 1 / 10000, share := 0, cells := 100 } with
+    match boxedBall.volumeWithin { width := 1 / 100, share := 0 }, boxedBall.volumeWithin { width := 1 / 10000, share := 0, cells := 100 } with
     | .ok a, .ok b => a.reached && a.hi - a.lo ≤ 1 / 100 && !b.reached && b.hi - b.lo > 1 / 10000 && b.lo < b.hi
     | _, _ => false),
   ("a search stopped from outside has the bounds of so many steps", fun _ =>
     let stop : StateM Nat Bool := modifyGet fun n => (n == 0, n - 1)
-    match (((ball 0 1).volumeWithinUntil stop).run 60).1, Search.start (ball 0 1) with
+    match ((boxedBall.volumeWithinUntil stop).run 60).1, Search.start boxedBall with
     | .ok a, .ok t => (match (t.advance 60).result with | .ok b => a == b | _ => false) && a.lo ≤ 5 && 4 ≤ a.hi && !a.reached
     | _, _ => false),
   ("a search stopped before the solid is shown to lie in its box has no bounds", fun _ =>
-    match ((ball 0 1).volumeWithinUntil (m := Id) true) with | .error r => r.kind == .undecided | _ => false),
-  ("a search with little room ends", fun _ => match (ball 0 1).volumeWithin { numbers := 500, share := 0 } with
+    match (boxedBall.volumeWithinUntil (m := Id) true) with | .error r => r.kind == .undecided | _ => false),
+  ("a search with little room ends", fun _ => match boxedBall.volumeWithin { numbers := 500, share := 0 } with
     | .ok a => !a.reached && a.lo ≤ 5 && 4 ≤ a.hi | _ => false),
-  ("a recipe without a box has no bounds", fun _ => match (Solid.prim [(.sphere (vec 0 0 0) 1, false)] none).volumeWithin with
-    | .error r => r.kind == .undecided | _ => false),
-  ("a flat box has none", fun _ => match (Solid.prim [(.sphere (vec 0 0 0) 1, false)] (some ⟨(-1, -1, 0), (1, 1, 0)⟩)).volumeWithin with
-    | .error r => r.kind == .undecided | _ => false),
   ("a refused part has none, but its own reason", fun _ => match (Solid.refused { why := "so" } ∪ ball 0 1).volumeWithin with
     | .error r => r.why == "so" | _ => false),
   ("a solid is held by a box, and by no smaller one", fun _ => let s := (ball 0 1)
@@ -844,10 +869,12 @@ where ball (_ : Nat) (r : Surd) : Solid := Solid.ball (vec 0 0 0) r
 def run (say : String → IO Unit) (threads : Nat) : IO Nat := do
   let mut jobs : Array (String × (Unit → Option String)) := #[]
   for (name, s) in outsides do
-    jobs := jobs.push (s!"{name}, outside its box", fun _ => match s.volumeWithin with
-      | .error r => if r.kind == .contradicted || r.kind == .undecided then none else some s!"another reason: {r}"
+    jobs := jobs.push (s!"{name}, which has no volume", fun _ => match s.volumeWithin with
+      | .error r => if r.kind == .undecided then none else some s!"another reason: {r}"
       | .ok a => some s!"bounds {a.told}")
   for (name, s, v, digits) in solids do jobs := jobs.push (s!"the volume of {name}", fun _ => solidWrong s v digits)
+  for (name, s, v, digits, cells) in slow do
+    jobs := jobs.push (s!"the volume of {name}", fun _ => solidWrong s v digits { cells })
   for ((name, checks), i) in (steps 60).zipIdx do
     jobs := jobs.push (name, fun _ => (((checks.run (i + 1).toUInt64).1).find? (·.bad > 0)).map (·.first))
   jobs := jobs.push ("bounds as they are printed", fun _ => let t := ((testTold 2000).run 1).1; if t.bad > 0 then some t.first else none)

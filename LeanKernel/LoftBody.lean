@@ -189,7 +189,7 @@ structure Stretch where
   span : Nat
   d : Nat
   n : Nat
-deriving BEq, Hashable, Repr, Inhabited
+deriving DecidableEq, Hashable, Repr, Inhabited
 
 /-- A layer of heights: in the layer `k` between two outlines, the shares of its height from `n / 2ᵈ` to `(n + 1) /
 2ᵈ`. -/
@@ -197,7 +197,7 @@ structure Layer where
   k : Nat
   d : Nat
   n : Nat
-deriving BEq, Hashable, Repr, Inhabited
+deriving DecidableEq, Hashable, Repr, Inhabited
 
 def Stretch.halves (s : Stretch) : Stretch × Stretch := (⟨s.span, s.d + 1, 2 * s.n⟩, ⟨s.span, s.d + 1, 2 * s.n + 1⟩)
 def Layer.halves (s : Layer) : Layer × Layer := (⟨s.k, s.d + 1, 2 * s.n⟩, ⟨s.k, s.d + 1, 2 * s.n + 1⟩)
@@ -338,20 +338,23 @@ def seriesOf (spans : Array (Array Span)) (s : Stretch) : Array Span.Lines :=
 def sheetOf (w : Array Two) (l : Array Span.Lines) : Sheet :=
   ⟨grid w (l.map (·.x)), grid w (l.map (·.y)), grid w (l.map (·.dx)), grid w (l.map (·.dy))⟩
 
+/-- The weights of a layer, or those that have been computed before. -/
+def layerWeights (t : Loft) (l : Layer) : Search (Array Two) := do
+  if let some w := (← get).weights[l]? then return w
+  let w := (t.sizes l.k).map fun c => upOf (Cubic.about c (middle l.n l.d) (reach l.d))
+  modify fun k => { k with weights := k.weights.insert l w }
+  return w
+
+def stretchSeries (t : Loft) (s : Stretch) : Search (Array Span.Lines) := do
+  if let some p := (← get).series[s]? then return p
+  let p := seriesOf t.spans s
+  modify fun k => { k with series := k.series.insert s p }
+  return p
+
 def sheet (t : Loft) (s : Stretch) (l : Layer) : Search Sheet := do
   if let some x := (← get).sheets[(s, l)]? then return x
-  let w ← match (← get).weights[l]? with
-    | some w => pure w
-    | none =>
-      let w := (t.sizes l.k).map fun c => upOf (Cubic.about c (middle l.n l.d) (reach l.d))
-      modify fun k => { k with weights := k.weights.insert l w }
-      pure w
-  let p ← match (← get).series[s]? with
-    | some p => pure p
-    | none =>
-      let p := seriesOf t.spans s
-      modify fun k => { k with series := k.series.insert s p }
-      pure p
+  let w ← layerWeights t l
+  let p ← stretchSeries t s
   let x := sheetOf w p
   modify fun k => { k with sheets := k.sheets.insert (s, l) x }
   return x
@@ -365,53 +368,57 @@ def Stretch.meets (pieces : Nat) (s r : Stretch) : Bool :=
 size of the errors of the numbers. -/
 def deepest : Nat := Tight.half
 
+/-- More than how often a layer and two stretches are halved before all of them have reached `deepest`. -/
+def fuel : Nat := 4 * deepest
+
 /-- How many pairs of stretches are looked at before a loft is given up as not decided. -/
 def patience : Nat := 400000
 
-/-- Shows that the stretches `p` and `q`, which may be one, meet nowhere in the layer `l` but where one ends and the
-other starts. Halves what adds the most until that shows, and throws the place where it does not. -/
-partial def simple (t : Loft) (p q : Stretch) (l : Layer) : Search Unit := do
-  let pieces := t.spans[0]!.size
-  let k ← modifyGet fun k => (k.looked, { k with looked := k.looked + 1 })
-  if k ≥ patience then throw ⟨l, p, q, true⟩
-  let a ← sheet t p l
-  let b ← if p == q then pure a else sheet t q l
-  let joins := (if p.meets pieces q then 1 else 0) + (if q.meets pieces p then 1 else 0)
-  let done :=
-    if p == q then joins == 0 && (let (u, v) := shortened a.dx.c[0]! a.dy.c[0]!; forward [a] u v)
-    else if joins == 0 then a.clear b
-    else joins == 1 && (let (u, v) := between a b; forward [a, b] u v)
-  if done then return
+/-- At how many ends the stretches `p` and `q` join, of an outline of `pieces` pieces. -/
+def joins (pieces : Nat) (p q : Stretch) : Nat := (if p.meets pieces q then 1 else 0) + (if q.meets pieces p then 1 else 0)
+
+/-- Whether the sheets `a` and `b` of the stretches `p` and `q`, which may be one, show that these meet nowhere in their layer but
+where one ends and the other starts. -/
+def settled (pieces : Nat) (p q : Stretch) (a b : Sheet) : Bool :=
+  if p == q then joins pieces p q == 0 && (let (u, v) := shortened a.dx.c[0]! a.dy.c[0]!; forward [a] u v)
+  else if joins pieces p q == 0 then a.clear b
+  else joins pieces p q == 1 && (let (u, v) := between a b; forward [a, b] u v)
+
+/-- What to look at in place of the stretches `p` and `q` in the layer `l`, with the sheets `a` and `b`: halves of what adds the
+most. There is nothing where that is at the smallest size. -/
+def parts (pieces : Nat) (p q : Stretch) (l : Layer) (a b : Sheet) : Option (List (Stretch × Stretch × Layer)) :=
+  let joins := joins pieces p q
   -- For one stretch or neighbours the directions matter, and for others the places.
   let near := p == q || joins > 0
-  let grids := fun (s : Sheet) => if near then #[s.dx, s.dy] else #[s.x, s.y]
-  let sum := fun (f : Two → Int) (s : Sheet) => (grids s).foldl (fun m g => m + f g) 0
+  let sum := fun (f : Two → Int) (s : Sheet) => if near then f s.dx + f s.dy else f s.x + f s.y
   let (x, y, z) := (sum along a, sum along b, sum up a + sum up b)
+  let (p₁, p₂) := p.halves
+  let (q₁, q₂) := q.halves
   -- A curve that joins itself at both ends, or a corner, is only told apart when it is cut.
-  if z > x + y && l.d < deepest && joins < 2 then
-    simple t p q l.halves.1
-    simple t p q l.halves.2
+  if z > x + y && l.d < deepest && joins < 2 then some [(p, q, l.halves.1), (p, q, l.halves.2)]
   else if p == q then
-    if p.d ≥ deepest then throw ⟨l, p, q, false⟩
-    let (p₁, p₂) := p.halves
-    simple t p₁ p₁ l
-    simple t p₂ p₂ l
-    simple t p₁ p₂ l
-  else
-    if min p.d q.d ≥ deepest then throw ⟨l, p, q, false⟩
-    if joins == 1 || p.d < q.d || p.d == q.d && x ≥ y then
-      -- Of neighbours both are halved, as their directions differ where they join.
-      let (p₁, p₂) := p.halves
-      if joins == 1 then
-        let (q₁, q₂) := q.halves
-        for p in [p₁, p₂] do for q in [q₁, q₂] do simple t p q l
-      else
-        simple t p₁ q l
-        simple t p₂ q l
-    else
-      let (q₁, q₂) := q.halves
-      simple t p q₁ l
-      simple t p q₂ l
+    if p.d ≥ deepest then none else some [(p₁, p₁, l), (p₂, p₂, l), (p₁, p₂, l)]
+  else if min p.d q.d ≥ deepest then none
+  -- Of neighbours both are halved, as their directions differ where they join.
+  else if joins == 1 then some [(p₁, q₁, l), (p₁, q₂, l), (p₂, q₁, l), (p₂, q₂, l)]
+  else if p.d < q.d || p.d == q.d && x ≥ y then some [(p₁, q, l), (p₂, q, l)]
+  else some [(p, q₁, l), (p, q₂, l)]
+
+/-- Shows that the stretches `p` and `q`, which may be one, meet nowhere in the layer `l` but where one ends and the
+other starts. Looks at `parts` until that shows, at most as deep as the first number says, and throws the place where it
+does not. -/
+def simple (t : Loft) : Nat → Stretch → Stretch → Layer → Search Unit
+  | 0, p, q, l => throw ⟨l, p, q, false⟩
+  | fuel + 1, p, q, l => do
+    let pieces := t.spans[0]!.size
+    let k ← modifyGet fun k => (k.looked, { k with looked := k.looked + 1 })
+    if k ≥ patience then throw ⟨l, p, q, true⟩
+    let a ← sheet t p l
+    let b ← sheet t q l
+    if settled pieces p q a b then return
+    match parts pieces p q l a b with
+    | none => throw ⟨l, p, q, false⟩
+    | some todo => todo.forM fun (p, q, l) => simple t fuel p q l
 
 /-- Bounds of the two coordinates of the points of the skin. -/
 def bounded (t : Loft) : Search (Fix × Fix) := do
@@ -429,12 +436,10 @@ def bounded (t : Loft) : Search (Fix × Fix) := do
   return out.getD (Fix.zero, Fix.zero)
 
 /-- Shows that no cross-section of the loft meets itself. -/
-def shown (t : Loft) : Search Unit := do
+def shown (t : Loft) : Search Unit :=
   let n := t.spans[0]!.size
-  for k in [0:t.weights.size] do
-    let l : Layer := ⟨k, 0, 0⟩
-    for i in [0:n] do
-      for j in [i:n] do simple t ⟨i, 0, 0⟩ ⟨j, 0, 0⟩ l
+  (List.range t.weights.size).forM fun k => do
+    (List.range n).forM fun i => (List.range (n - i)).forM fun j => simple t fuel ⟨i, 0, 0⟩ ⟨i + j, 0, 0⟩ ⟨k, 0, 0⟩
     modify fun k => { k with sheets := {} }
 
 /-! ### Making a loft -/
@@ -482,6 +487,64 @@ def End.held (e : End) (l : Array Span) (plane : Option Plane) (k : Int) (h sign
     let some t := s.over? B c | refuse .undecided "how far a loft's skin leans"
     return (some ⟨hold, some at_, sign / h⟩, #[tilted (← Outline.outward l (Fix.mul B t (Fix.ofRat B (h * unit))))])
 
+/-- A number no less than any coordinate of the outlines, or distance along one from a centre. -/
+def mostOf (l : List Outline) : Rat :=
+  let points := l.flatMap fun s => s.start :: s.legs.flatMap fun | .arc c _ p => [c, p, (p.1 - c.1, p.2 - c.2)] | leg => [leg.stop]
+  (points.flatMap fun p => [p.1, p.2]).foldl (init := 0) fun most x => let x := Iv.ofSurd x; max most (max x.hi (-x.lo))
+
+/-- The exponent of the unit of a loft: a power of two no less than any coordinate, or distance from a centre. -/
+def unitOf (l : List Outline) : Res Int := do
+  let most := mostOf l
+  if most ≤ 0 then refuse .invalid "a loft through an outline that is one point"
+  return (most.num.natAbs.log2 : Int) - most.den.log2 + 2
+
+/-- Refuses outlines that no loft of this kind goes through, whatever their shapes are. -/
+def orderly (l : Array Outline) (skin : Skin) (below above : End) : Res Unit := do
+  if l.size < 2 then refuse .invalid "a loft through fewer than two outlines"
+  if skin == .straight && (below != .free || above != .free) then
+    refuse .invalid "a loft with a straight skin whose direction at an end is given; only a smooth skin can take it"
+  let last := l.size - 1
+  if let some i := (List.range last).find? fun i => l[i + 1]!.height ≤ l[i]!.height then
+    refuse .invalid s!"a loft whose outlines do not come from the lowest up: {l[i + 1]!.height} after {l[i]!.height}"
+  let isPoint := fun (s : Outline) => s.point?.isSome
+  if (List.range l.size).any fun i => isPoint l[i]! && 0 < i && i < last then refuse .invalid "a loft with a point between its ends"
+  if l.all isPoint then refuse .invalid "a loft from a point to a point"
+  if isPoint l[0]! && below != .free || isPoint l[last]! && above != .free then
+    refuse .invalid "a loft whose direction is given at an end that is a point; only `.free` can be there"
+  if l.any fun s => isPoint s && s.tilt.isSome then refuse .invalid "a loft that ends in a point that is tilted"
+
+/-- `weigh`, where the heights for which an end is held leave room between the outlines. -/
+def layered (z : Array Rat) (n : Nat) (skin : Skin) (low high : Option Held) : Res (Array Rat × Array (Array Cubic)) := do
+  let room := fun (i : Nat) => z[i + 1]! - z[i]!
+  let last := z.size - 1
+  let (a, b) := ((low.map (·.hold)).getD 0, (high.map (·.hold)).getD 0)
+  if a ≥ room 0 || b ≥ room (last - 1) || last == 1 && a + b ≥ room 0 then
+    refuse .invalid "a loft whose skin holds its direction at an end up to the next outline, or beyond it"
+  return weigh z n skin low high
+
+/-- Whether all outlines have as many pieces, and are gone round counterclockwise. The volume is that of the solid only then. It is
+enough to know the way round for one of them, as no cross-section between meets itself. -/
+def fitting (t : Loft) : Bool :=
+  let real := if t.tips.1 then 1 else 0
+  t.spans.all (·.size == t.spans[0]!.size) && (t.forms[real]!)[real]!.lo > 0
+
+/-- The loft `t`, where its skin is shown to be clear of itself. -/
+def finished (t : Loft) : Res Loft := do
+  unless t.fitting do refuse .undecided "a loft whose outlines are not shown to fit each other"
+  unless t.rising do
+    refuse .invalid ("a loft through tilted outlines whose planes meet beside it, or come close to that: tilt them less, or put them " ++
+      "farther from each other")
+  match (shown t).run.run {} |>.1 with
+  | .ok () => return t
+  | .error d =>
+    let z := Iv.decimalOf (heightOf t d.layer) 3
+    let at_ := if d.one.span == d.two.span then s!"in its wall {d.one.span + 1}"
+      else s!"between its walls {d.one.span + 1} and {d.two.span + 1}"
+    if d.spent then refuse .undecided ("a loft whose skin is not shown to be clear of itself within the work allowed, " ++
+      s!"last at height {z}, {at_}")
+    refuse .invalid (s!"a loft whose skin meets itself, or comes too close to that to tell, near height {z}, {at_}; " ++
+      "match the outlines another way, or add one between")
+
 /-- `through l` is the solid with a skin through the outlines `l`, given from the lowest up. Each of its kinds is chosen by
 an argument with a name:
 
@@ -498,61 +561,26 @@ The plane of an outline may be tilted (`Outline.tilted`). The cross-sections bet
 It is refused where a choice does not fit the outlines, and where the skin is not shown to be clear of itself. -/
 def through (l : List Outline) (skin : Skin := .smooth) (matching : Matching := .leastTwist) (below above : End := .free) : Res Loft :=
   Res.during "Loft.through" do
-  if l.length < 2 then refuse .invalid "a loft through fewer than two outlines"
-  if skin == .straight && (below != .free || above != .free) then
-    refuse .invalid "a loft with a straight skin whose direction at an end is given; only a smooth skin can take it"
+  let k ← (do orderly l.toArray skin below above; unitOf l)
   let l := l.toArray
   let heights := l.map (·.height)
-  for i in [1:l.size] do
-    if heights[i]! ≤ heights[i - 1]! then
-      refuse .invalid s!"a loft whose outlines do not come from the lowest up: {heights[i]!} after {heights[i - 1]!}"
   let last := heights.size - 1
   let points := l.map (·.point?.isSome)
   let tips := (points[0]!, points[last]!)
-  if (List.range l.size).any fun i => points[i]! && 0 < i && i < last then refuse .invalid "a loft with a point between its ends"
-  if points.all id then refuse .invalid "a loft from a point to a point"
-  if tips.1 && below != .free || tips.2 && above != .free then
-    refuse .invalid "a loft whose direction is given at an end that is a point; only `.free` can be there"
-  -- The unit is a power of two no less than any coordinate, or distance from a centre.
-  let mut most : Rat := 0
-  for s in l do
-    let points := s.start :: s.legs.flatMap fun | .arc c _ p => [c, p, (p.1 - c.1, p.2 - c.2)] | leg => [leg.stop]
-    for p in points do for x in [p.1, p.2] do
-      let x := Iv.ofSurd x
-      most := max most (max x.hi (-x.lo))
-  if most ≤ 0 then refuse .invalid "a loft through an outline that is one point"
-  let k : Int := (most.num.natAbs.log2 : Int) - most.den.log2 + 2
-  if (l.zip points).any fun (s, p) => p && s.tilt.isSome then refuse .invalid "a loft that ends in a point that is tilted"
   let planes ← l.mapM (Outline.plane? k)
   let traced ← l.mapM (Outline.traced k)
   -- A point belongs to all pieces of the others.
-  let real ← Outline.matched ((traced.zip points).filterMap fun (s, p) => if p then none else some s) matching
+  let real ← Outline.matched (traced.extract (if tips.1 then 1 else 0) (if tips.2 then last else l.size)) matching
   let tip := fun (i : Nat) => #[real[0]!.map fun _ => traced[i]!.spans[0]!]
   let spans := (if tips.1 then tip 0 else #[]) ++ real ++ (if tips.2 then tip last else #[])
   let room := fun (i : Nat) => heights[i + 1]! - heights[i]!
   let (low, ways) ← below.held spans[0]! planes[0]! k (room 0) 1 spans.size
   let (high, ways') ← above.held spans.back! planes[last]! k (room (last - 1)) (-1) (spans.size + ways.size)
   let spans := (spans.zip planes).map (fun (l, p) => match p with | some p => l.map (·.mapped B p.o p.i p.j) | none => l) ++ ways ++ ways'
-  let (a, b) := ((low.map (·.hold)).getD 0, (high.map (·.hold)).getD 0)
-  if a ≥ room 0 || b ≥ room (last - 1) || last == 1 && a + b ≥ room 0 then
-    refuse .invalid "a loft whose skin holds its direction at an end up to the next outline, or beyond it"
-  let (heights, weights) := weigh heights spans.size skin low high
+  let (heights, weights) ← layered heights spans.size skin low high
   let planes := planes ++ (ways ++ ways').map fun _ => none
   let t : Loft := ⟨k, heights, spans, weights, formsOf spans, planes, (Fix.zero, Fix.zero), tips, last⟩
-  let t := if t.isTilted then { t with hull := match (bounded t).run.run {} |>.1 with | .ok x => x | .error _ => (Fix.zero, Fix.zero) } else t
-  unless t.rising do
-    refuse .invalid ("a loft through tilted outlines whose planes meet beside it, or come close to that: tilt them less, or put them " ++
-      "farther from each other")
-  match (shown t).run.run {} |>.1 with
-  | .ok () => return t
-  | .error d =>
-    let z := Iv.decimalOf (heightOf t d.layer) 3
-    let at_ := if d.one.span == d.two.span then s!"in its wall {d.one.span + 1}"
-      else s!"between its walls {d.one.span + 1} and {d.two.span + 1}"
-    if d.spent then refuse .undecided ("a loft whose skin is not shown to be clear of itself within the work allowed, " ++
-      s!"last at height {z}, {at_}")
-    refuse .invalid (s!"a loft whose skin meets itself, or comes too close to that to tell, near height {z}, {at_}; " ++
-      "match the outlines another way, or add one between")
+  finished <| if t.isTilted then { t with hull := match (bounded t).run.run {} |>.1 with | .ok x => x | .error _ => (Fix.zero, Fix.zero) } else t
 
 /-! ### Area and volume -/
 

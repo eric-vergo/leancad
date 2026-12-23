@@ -1,5 +1,7 @@
 import Proofs.Extent
 import Batteries.Lean.LawfulMonad
+import Proofs.TightOpen
+import Proofs.TightRound
 import Proofs.TightSearch
 
 /-!
@@ -191,53 +193,163 @@ theorem place_volume {b : Box} (hb : b.solid = true) (S : Set R3) : volume.real 
   have q : 0 < ∏ i, halved b i := Finset.prod_pos fun i _ => halved_pos hb i
   rw [e, Measure.real, Measure.real, v, ENNReal.toReal_mul, ENNReal.toReal_ofReal (inv_nonneg.2 q.le), ← p, mul_inv_cancel_left₀ q.ne']
 
-/-- At the start the sheets tell the sides of the surfaces, throughout the box. -/
-theorem start_carries {s : Solid} (hs : s.Fit) (b : Box) :
-    Carries 1 0 (treeOf s #[]).1 ((treeOf s #[]).2.map fun s => some (Surf.sheet s (across b))) ((one : ℤ) * volume.real (place b ⁻¹' s.body ∩ cell)) := by
-  refine ⟨fun t => sides (treeOf s #[]).2 (V3.at_ (place b t)), fun i => ?_, fun t ht i x e => ?_, ?_⟩
-  · cases e : (treeOf s #[]).2[i]? with
+/-- The sides of the surfaces in a list, at the point that `f` gives, as a recipe over the signs of their polynomials. -/
+theorem listed_carries {tree : Tree} {l : Array Surf} (fit : ∀ s ∈ l, s.Fit) {sheet : Surf → Sheet}
+    (kind : ∀ (s : Surf) (p : V3 ℝ), (sheet s).kind = (Surf.parts s p).1)
+    {f : R3 → R3} (hf : Continuous f)
+    (null : ∀ s ∈ l, (∃ o, (Surf.parts s (V3.at_ 0)).1 = .bead o) → volume (f ⁻¹' {t : R3 | values s (V3.at_ t) 1 = 0} ∩ cell) = 0)
+    (shows : ∀ t ∈ cell, ∀ s ∈ l, (sheet s).Shows (V3.at_ t) (values s (V3.at_ (f t)))) :
+    Carries 1 0 (opened tree (l.map sheet)).1 (opened tree (l.map sheet)).2
+      ((one : ℤ) * volume.real (region tree (fun t => sides l (V3.at_ (f t))) ∩ cell)) := by
+  -- Where a point is just as far out as the ellipse of a bead, there may be no choice of signs.
+  let K : Set Surf := {s | s ∈ l.toList ∧ ∃ o, (Surf.parts s (V3.at_ 0)).1 = .bead o}
+  let z : Set R3 := ⋃ s ∈ K, f ⁻¹' {t : R3 | values s (V3.at_ t) 1 = 0} ∩ cell
+  have fin : K.Finite := l.toList.finite_toSet.subset fun s h => h.1
+  have z0 : volume z = 0 := (measure_biUnion_null_iff fin.countable).2 fun s h => null s (Array.mem_toList_iff.1 h.1) h.2
+  refine opened_carries (v := fun t i => values (l[i]?.getD (.plane ⟨0, 0, 0⟩ 0)) (V3.at_ (f t))) (fun i => ?_)
+    (fun i j => ((values_continuous _ j).comp hf).measurable) (fun t ht i x e => ?_) z0 fun t ht tz i x e => ?_
+  · cases e : l[i]? with
     | none => simp [sides, e]
     | some x =>
-      have := (place_continuous b).measurable (Solid.cutOff_measurable x false)
-      convert this using 1
+      convert hf.measurable (Solid.cutOff_measurable x false) using 1
       ext t; simp [cutOff, sides_eq e]
   · simp only [Array.getElem?_map, Option.map_eq_some_iff] at e
-    obtain ⟨x', e, e'⟩ := e
-    obtain rfl := Option.some.inj e'
-    rw [sides_eq e]
-    have fit := treeOf_fit (l := #[]) hs (by simp) x' (Array.mem_of_getElem? e)
-    refine Held.sheet_at (P := id) (y := V3.at_ t) (cell_within ht) (fun {p r} h => ⟨1, zero_lt_one, by simpa using h⟩) (cube_alike _) fit ?_
-    refine ⟨?_, ?_, ?_⟩
-    · exact Held.coord_spec (a := 0)
-    · exact Held.coord_spec (a := 1)
-    · exact Held.coord_spec (a := 2)
-  · have : region (treeOf s #[]).1 (fun t => sides (treeOf s #[]).2 (V3.at_ (place b t))) = place b ⁻¹' s.body := by
-      ext t
-      exact (treeOf_spec (place b t) s #[]).2 _ fun _ _ h => h
-    rw [this]; simp
+    obtain ⟨s, e, rfl⟩ := e
+    rw [e]; exact shows t ht s (Array.mem_of_getElem? e)
+  · simp only [Array.getElem?_map, Option.map_eq_some_iff] at e
+    obtain ⟨s, e, rfl⟩ := e
+    have m := Array.mem_of_getElem? e
+    have d : sides l (V3.at_ (f t)) i = decide (s.sideAt (V3.at_ (f t)) ≤ 0) := Bool.eq_iff_iff.2 (by simp [sides_eq e])
+    rw [e, kind s (V3.at_ (f t)), d, Option.getD_some]
+    refine parts_reach (fit s m) _ fun h => ?_
+    intro v
+    exact tz (Set.mem_biUnion (x := s) ⟨Array.mem_toList_iff.2 m, by rwa [← kind s, kind s (V3.at_ (f t))]⟩ ⟨v, ht⟩)
+
+/-- At the start the polynomials tell the sides of the surfaces, throughout the box. -/
+theorem start_carries {s : Solid} (hs : s.Fit) {b : Box} (hb : b.solid = true) :
+    Carries 1 0 (opened (treeOf s #[]).1 ((treeOf s #[]).2.map (Surf.sheet · (across b)))).1
+      (opened (treeOf s #[]).1 ((treeOf s #[]).2.map (Surf.sheet · (across b)))).2 ((one : ℤ) * volume.real (place b ⁻¹' s.body ∩ cell)) := by
+  have : region (treeOf s #[]).1 (fun t => sides (treeOf s #[]).2 (V3.at_ (place b t))) = place b ⁻¹' s.body := by
+    ext t
+    exact (treeOf_spec (place b t) s #[]).2 _ fun _ _ h => h
+  rw [← this]
+  refine listed_carries (treeOf_fit (l := #[]) hs (by simp)) (kind := fun s p => by cases s <;> rfl) (place_continuous b) (fun x _ k => ?_) fun t ht x m => ?_
+  · have v := volume_stretch (middle b) (halved_pos hb) {t : R3 | values x (V3.at_ t) 1 = 0}
+    rw [bead_null _ k, mul_zero] at v
+    exact measure_mono_null Set.inter_subset_left v
+  · exact Held.sheet_shows (P := id) (y := V3.at_ t) (cell_within ht) (fun {p r} h => ⟨1, zero_lt_one, by simpa using h⟩)
+      (Held.parts_alike (cube_alike _) (treeOf_fit (l := #[]) hs (by simp) x m)
+        ⟨Held.coord_spec (a := 0), Held.coord_spec (a := 1), Held.coord_spec (a := 2)⟩)
+
+/-- At the start the polynomials over the plane tell the sides of surfaces of revolution. -/
+theorem round_carries {s : Solid} (hs : s.Fit) {b : Box} {x : Axle} (h : axleOf (treeOf s #[]).2.toList b = some x) :
+    Carries 1 0 (opened (treeOf s #[]).1 ((treeOf s #[]).2.map x.sheet)).1 (opened (treeOf s #[]).1 ((treeOf s #[]).2.map x.sheet)).2
+      ((one : ℤ) * volume.real (place x.room ⁻¹' ((fun t : R3 => x.put (t 0, t 1)) ⁻¹' s.body) ∩ cell)) := by
+  have fit : ∀ f ∈ (treeOf s #[]).2.toList, f.Fit := fun f m => treeOf_fit (l := #[]) hs (by simp) f (Array.mem_toList_iff.1 m)
+  obtain ⟨hx, all, solid, ⟨l0, -, -⟩, -, -⟩ := axleOf_spec fit h
+  have : region (treeOf s #[]).1 (fun t => sides (treeOf s #[]).2 (V3.at_ (x.put (place x.room t 0, place x.room t 1)))) =
+      place x.room ⁻¹' ((fun t : R3 => x.put (t 0, t 1)) ⁻¹' s.body) := by
+    ext t
+    exact (treeOf_spec (x.put (place x.room t 0, place x.room t 1)) s #[]).2 _ fun _ _ h => h
+  rw [← this]
+  have fit' := treeOf_fit (l := #[]) hs (by simp)
+  refine listed_carries (f := fun t => x.put (place x.room t 0, place x.room t 1)) fit' (kind := fun s p => by cases s <;> rfl)
+    (x.put_continuous.comp ?_) (fun f m k => ?_) fun t ht f m => ?_
+  · have := place_continuous x.room
+    exact ((continuous_apply 0).comp this).prodMk ((continuous_apply 1).comp this)
+  · -- A bead is no surface of revolution.
+    have := all f (Array.mem_toList_iff.2 m)
+    cases f with
+    | bead => simp [Surf.about] at this
+    | torus c a R r => simp only [Surf.parts] at k; split_ifs at k <;> simp at k
+    | _ => simp [Surf.parts] at k
+  · have p := (Box.mem_set.1 ((place_mem solid t).2 ht)).1.1
+    rw [l0, Rat.cast_zero] at p
+    exact Axle.sheet_shows hx (cell_within ht) (Held.coord_spec (a := 0)) (Held.coord_spec (a := 1)) p.le (fit' f m) (all f (Array.mem_toList_iff.2 m))
 
 /-! ### The search -/
 
 namespace Search
 
-/-- The volume in the box, in the multiples that a cell's bounds are counted in. -/
-noncomputable def units (s : Solid) (b : Box) : ℝ := (one : ℤ) * volume.real (place b.widened ⁻¹' s.body ∩ cell)
+/-- The solid's volume is `u` units, for a unit between the numbers of `g`. -/
+def Counts (s : Solid) (g : ℚ × ℚ) (u : ℝ) : Prop :=
+  volume s.body ≠ ⊤ ∧ ∃ m : ℝ, 0 ≤ m ∧ (g.1 : ℝ) ≤ m ∧ m ≤ g.2 ∧ volume.real s.body = u * m
 
 /-- What the search has found so far is right. -/
 def Good (t : Search) : Prop := t.s.Fit ∧ t.b.solid = true ∧ match t.stage with
   | .holding p => p.Shows (Held.In t.s t.b)
-  | .measuring q => Held.In t.s t.b ∧ q.Good (units t.s t.b)
-  | .none _ => True
+  | .measuring q g => ∃ u, Counts t.s g u ∧ q.Good u
+  | .seeking _ | .none _ => True
+
+theorem cube_solid : (cube 0).solid = true := by decide +kernel
 
 theorem start_good {s : Solid} {ask : Ask} {t : Search} (h : start s ask = .ok t) : t.Good ∧ t.s = s := by
   unfold start at h
   split at h
   · cases h
-  · cases h
-  · rename_i e _
-    split_ifs at h with b
+  · rename_i e
+    have fit := Solid.fit_of_no e
     obtain rfl := Except.ok.inj h
-    exact ⟨⟨Solid.fit_of_no e, b, Held.of_shows _ (Solid.fit_of_no e) _⟩, rfl⟩
+    split
+    · dsimp only
+      split_ifs with b
+      · exact ⟨⟨fit, b, Held.of_shows _ fit _⟩, rfl⟩
+      · exact ⟨⟨fit, cube_solid, trivial⟩, rfl⟩
+    · exact ⟨⟨fit, cube_solid, trivial⟩, rfl⟩
+
+theorem another_good {t : Search} (fit : t.s.Fit) (solid : t.b.solid = true) : t.another.Good ∧ t.another.s = t.s := by
+  unfold another
+  split
+  · split_ifs with b
+    · exact ⟨⟨fit, b, Held.of_shows _ fit _⟩, rfl⟩
+    · exact ⟨⟨fit, solid, trivial⟩, rfl⟩
+  · split_ifs <;> exact ⟨⟨fit, solid, trivial⟩, rfl⟩
+
+/-- The queue at the start holds all of it. -/
+theorem all_good {tree : Tree} {sheets : Array (Option Sheet)} {v : ℝ} (c : Carries 1 0 tree sheets v) :
+    (Queue.put {} ⟨1, 0, tree, sheets, 0, 8 * one, 4, 0⟩).Good v := by
+  have w := c.within zero_le_one
+  have := put_good Queue.good_empty (c := ⟨1, 0, tree, sheets, 0, 8 * one, 4, 0⟩)
+    ⟨zero_le_one, by simpa using w.1, by simpa [over2] using w.2, fun _ => c⟩
+  rwa [zero_add] at this
+
+theorem volume_nonneg {b : Box} (h : b.solid = true) : (0 : ℝ) ≤ b.volume := by
+  have : 0 ≤ b.volume := Box.volume_nonneg (by
+    simp only [Box.solid, Bool.and_eq_true, decide_eq_true_eq] at h; exact ⟨h.1.1.le, h.1.2.le, h.2.le⟩)
+  exact_mod_cast this
+
+/-- A solid that lies in a box has the volume that it has in the box, which is finite. -/
+theorem volume_inside {s : Solid} {b : Box} (inside : Held.In s b) :
+    volume s.body ≠ ⊤ ∧ volume.real s.body = volume.real (s.body ∩ b.widened.set) := by
+  have ae : (s.body : Set R3) =ᵐ[volume] (s.body ∩ b.widened.set : Set R3) := by
+    have := ae_eq_set_inter (show s.body =ᵐ[volume] s.body by rfl) b.widened.shut
+    rwa [show s.body ∩ {p | b.widened.ivs.Rel Iv.Holds (V3.at_ p)} = s.body from Set.inter_eq_left.2 inside] at this
+  exact ⟨by rw [measure_congr ae]; exact Box.finite _ _, measureReal_congr ae⟩
+
+theorem box_counts {s : Solid} {b : Box} (solid : b.solid = true) (inside : Held.In s b) :
+    Counts s (b.widened.volume / (8 * one), b.widened.volume / (8 * one)) ((one : ℤ) * volume.real (place b.widened ⁻¹' s.body ∩ cell)) := by
+  obtain ⟨fin, e⟩ := volume_inside inside
+  have ws := Held.widened_solid solid
+  have v := volume_nonneg ws
+  have o := one_pos
+  refine ⟨fin, ((b.widened.volume / (8 * one) : ℚ) : ℝ), by push_cast; positivity, le_rfl, le_rfl, ?_⟩
+  rw [e, place_volume ws]
+  push_cast; field_simp
+
+theorem round_counts {s : Solid} (hs : s.Fit) {b : Box} {x : Axle} (h : axleOf (treeOf s #[]).2.toList b.widened = some x) (inside : Held.In s b) :
+    Counts s (x.unit.lo * (x.room.volume / 2 / (8 * one)), x.unit.hi * (x.room.volume / 2 / (8 * one)))
+      ((one : ℤ) * volume.real (place x.room ⁻¹' ((fun t : R3 => x.put (t 0, t 1)) ⁻¹' s.body) ∩ cell)) := by
+  have fit : ∀ f ∈ (treeOf s #[]).2.toList, f.Fit := fun f m => treeOf_fit (l := #[]) hs (by simp) f (Array.mem_toList_iff.1 m)
+  have solid := (axleOf_spec fit h).2.2.1
+  obtain ⟨u, hu, u0, e⟩ := round_body hs h inside
+  have v := volume_nonneg solid
+  have o := one_pos
+  have g : (0 : ℝ) ≤ ((x.room.volume / 2 / (8 * one) : ℚ) : ℝ) := by push_cast; positivity
+  refine ⟨(volume_inside inside).1, u * ((x.room.volume / 2 / (8 * one) : ℚ) : ℝ), mul_nonneg u0 g, ?_, ?_, ?_⟩
+  · rw [Rat.cast_mul]; exact mul_le_mul_of_nonneg_right hu.1 g
+  · rw [Rat.cast_mul]; exact mul_le_mul_of_nonneg_right hu.2 g
+  · rw [e, place_volume solid]
+    push_cast; field_simp
 
 theorem step_good {t : Search} (h : t.Good) : t.step.Good ∧ t.step.s = t.s := by
   obtain ⟨fit, solid, h⟩ := h
@@ -245,28 +357,31 @@ theorem step_good {t : Search} (h : t.Good) : t.step.Good ∧ t.step.s = t.s := 
   split
   · rename_i e
     rw [e] at h
-    refine ⟨⟨fit, solid, h, ?_⟩, rfl⟩
-    have c := start_carries fit t.b.widened
-    have w := c.within zero_le_one
-    have := put_good Queue.good_empty (c := ⟨1, 0, (treeOf t.s #[]).1, (treeOf t.s #[]).2.map fun s => some (Surf.sheet s (across t.b.widened)), 0, 8 * one, 4, 0⟩)
-      ⟨zero_le_one, by simpa using w.1, by simpa [over2] using w.2, fun _ => c⟩
-    rw [zero_add] at this
-    exact this
-  · exact ⟨⟨fit, solid, trivial⟩, rfl⟩
-  · exact ⟨⟨fit, solid, trivial⟩, rfl⟩
-  · rename_i p _ _ _ e
+    dsimp only
+    split
+    · rename_i x k
+      exact ⟨⟨fit, solid, _, round_counts fit k h, all_good (round_carries fit k)⟩, rfl⟩
+    · exact ⟨⟨fit, solid, _, box_counts solid h, all_good (start_carries fit (Held.widened_solid solid))⟩, rfl⟩
+  · exact another_good fit solid
+  · rename_i p _ _ e
     rw [e] at h
-    exact ⟨⟨fit, solid, Held.step_shows h⟩, rfl⟩
-  · rename_i q e
+    split_ifs
+    · exact ⟨⟨fit, solid, Held.step_shows h⟩, rfl⟩
+    · exact another_good fit solid
+  · split
+    · exact ⟨⟨fit, solid, trivial⟩, rfl⟩
+    · exact another_good (t := { t with others := _ }) fit solid
+  · rename_i q g e
     rw [e] at h
+    obtain ⟨u, count, h⟩ := h
     split
     · refine ⟨⟨fit, solid, ?_⟩, rfl⟩
-      rw [e]; exact h
+      rw [e]; exact ⟨u, count, h⟩
     · rename_i c q' e'
-      obtain ⟨w, k, g⟩ := pop_good _ e' h.2
-      have := putAll_good (next_spec k.1 k.2.2.2) g
+      obtain ⟨w, k, left⟩ := pop_good _ e' h
+      have := putAll_good (next_spec k.1 k.2.2.2) left
       rw [sub_add_cancel] at this
-      exact ⟨⟨fit, solid, h.1, this⟩, rfl⟩
+      exact ⟨⟨fit, solid, u, count, this⟩, rfl⟩
   · exact ⟨⟨fit, solid, h⟩, rfl⟩
 
 theorem advance_good : ∀ (n : ℕ) {t : Search}, t.Good → (t.advance n).Good ∧ (t.advance n).s = t.s
@@ -299,30 +414,25 @@ theorem result_spec {t : Search} (h : t.Good) {a : Answer} (e : t.result = .ok a
   obtain ⟨-, solid, h⟩ := h
   unfold result at e
   split at e
-  · rename_i q e'
+  · rename_i q g e'
     rw [e'] at h
-    obtain ⟨inside, good⟩ := h
+    obtain ⟨u, ⟨fin, m, m0, lo, hi, v⟩, good⟩ := h
     obtain rfl := Except.ok.inj e
-    have ws := Held.widened_solid solid
-    have ae : (t.s.body : Set R3) =ᵐ[volume] (t.s.body ∩ t.b.widened.set : Set R3) := by
-      have := ae_eq_set_inter (show t.s.body =ᵐ[volume] t.s.body by rfl) t.b.widened.shut
-      rwa [show t.s.body ∩ {p | t.b.widened.ivs.Rel Iv.Holds (V3.at_ p)} = t.s.body from Set.inter_eq_left.2 inside] at this
-    refine ⟨by rw [measure_congr ae]; exact Box.finite _ _, ?_⟩
-    rw [measureReal_congr ae, place_volume ws]
     have b := good.bounds
-    have v : (0 : ℝ) ≤ t.b.widened.volume := by
-      have : 0 ≤ t.b.widened.volume := Box.volume_nonneg (by
-        simp only [Box.solid, Bool.and_eq_true, decide_eq_true_eq] at ws; exact ⟨ws.1.1.le, ws.1.2.le, ws.2.le⟩)
-      exact_mod_cast this
-    have o := one_pos
-    have g : (0 : ℝ) ≤ t.grain := by unfold grain; push_cast; positivity
-    have u : t.b.widened.volume / 8 * volume.real (place t.b.widened ⁻¹' t.s.body ∩ cell) = units t.s t.b * t.grain := by
-      unfold units grain; push_cast; field_simp
-    rw [u]
+    refine ⟨fin, ?_⟩
+    rw [v]
+    dsimp only
     push_cast
-    exact ⟨mul_le_mul_of_nonneg_right b.1 g, mul_le_mul_of_nonneg_right b.2 g⟩
-  · cases e
-  · cases e
+    constructor
+    · refine le_trans ?_ (mul_le_mul_of_nonneg_right b.1 m0)
+      rcases le_total (0 : ℝ) q.lo with z | z
+      · exact (min_le_left _ _).trans (mul_le_mul_of_nonneg_left lo z)
+      · exact (min_le_right _ _).trans (mul_le_mul_of_nonpos_left hi z)
+    · refine (mul_le_mul_of_nonneg_right b.2 m0).trans ?_
+      rcases le_total (0 : ℝ) q.hi with z | z
+      · exact (mul_le_mul_of_nonneg_left hi z).trans (le_max_right _ _)
+      · exact (mul_le_mul_of_nonpos_left lo z).trans (le_max_left _ _)
+  all_goals cases e
 
 end Search
 

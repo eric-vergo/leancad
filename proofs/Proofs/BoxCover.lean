@@ -25,7 +25,7 @@ need no report: they are the numbers of cells times the volume of a cell (`Spec.
 * `LeanKernel.Box.Strict`: a box with a length along each axis.
 * `LeanKernel.Encloses`: an interval function encloses a real function.
 * `LeanKernel.Tight`: the enclosures become as narrow as asked on small enough parts of a box.
-* `LeanKernel.Fine`: an enclosure with both properties, of a function that is bounded on the box.
+* `LeanKernel.FineOn`: an enclosure with both properties, of a function that is bounded on the box.
 * `LeanKernel.levelSet`: the points of a box where a function is not positive.
 * `LeanKernel.Box.cells`: the cells of a box.
 * `LeanKernel.innerCells`, `LeanKernel.outerCells`: the cells of the two solids.
@@ -74,8 +74,8 @@ def Tight (F : V3 Iv → Iv) (b : Box) : Prop := ∀ δ : ℚ, 0 < δ → ∃ η
 
 /-- An enclosure `F` of `f` that is tight on the box `b`, where `f` is bounded there. Coordinates
 and constants have one, and sums, differences and products of functions that have one do too
-(`Fine.add`, `Fine.sub`, `Fine.mul`), so every polynomial with rational coefficients has one. -/
-structure Fine (b : Box) (F : V3 Iv → Iv) (f : Space → ℝ) : Prop where
+(`FineOn.add`, `FineOn.sub`, `FineOn.mul`), so every polynomial with rational coefficients has one. -/
+structure FineOn (b : Box) (F : V3 Iv → Iv) (f : Space → ℝ) : Prop where
   /-- The enclosure holds the values of the function. -/
   encloses : Encloses F f
   /-- The enclosure is narrow on small boxes. -/
@@ -544,12 +544,12 @@ theorem Box.corner_mem {c : Box} (h : c.Right) :
     (WithLp.toLp 2 ![(c.lo.1 : ℝ), c.lo.2.1, c.lo.2.2] : Space) ∈ c.points :=
   ⟨⟨le_rfl, Rat.cast_le.2 h.1⟩, ⟨le_rfl, Rat.cast_le.2 h.2.1⟩, ⟨le_rfl, Rat.cast_le.2 h.2.2⟩⟩
 
-namespace Fine
+namespace FineOn
 
 variable {b : Box} {F G : V3 Iv → Iv} {f g : Space → ℝ}
 
 /-- A constant. -/
-theorem const (b : Box) (q : ℚ) : Fine b (fun _ => .ofRat q) fun _ => q where
+theorem const (b : Box) (q : ℚ) : FineOn b (fun _ => .ofRat q) fun _ => q where
   encloses _ _ _ := Iv.holds_ofRat q
   tight δ h := ⟨1, one_pos, fun _ _ _ _ _ _ => by simpa [Iv.ofRat] using h.le⟩
   bounded := ⟨|q|, fun _ _ => (Rat.cast_abs q).ge⟩
@@ -561,19 +561,19 @@ private theorem abs_le_ends {lo hi : ℚ} {x : ℝ} (h : (lo : ℝ) ≤ x ∧ x 
   exact abs_le_max_abs_abs h.1 h.2
 
 /-- The first coordinate. -/
-theorem x (b : Box) : Fine b V3.x fun p => p 0 where
+theorem x (b : Box) : FineOn b V3.x fun p => p 0 where
   encloses _ _ h := h.1
   tight δ h := ⟨δ, h, fun _ _ _ hx _ _ => hx⟩
   bounded := ⟨_, fun _ hp => abs_le_ends hp.1⟩
 
 /-- The second coordinate. -/
-theorem y (b : Box) : Fine b V3.y fun p => p 1 where
+theorem y (b : Box) : FineOn b V3.y fun p => p 1 where
   encloses _ _ h := h.2.1
   tight δ h := ⟨δ, h, fun _ _ _ _ hy _ => hy⟩
   bounded := ⟨_, fun _ hp => abs_le_ends hp.2.1⟩
 
 /-- The third coordinate. -/
-theorem z (b : Box) : Fine b V3.z fun p => p 2 where
+theorem z (b : Box) : FineOn b V3.z fun p => p 2 where
   encloses _ _ h := h.2.2
   tight δ h := ⟨δ, h, fun _ _ _ _ _ hz => hz⟩
   bounded := ⟨_, fun _ hp => abs_le_ends hp.2.2⟩
@@ -591,7 +591,7 @@ private theorem both (hF : Tight F b) (hG : Tight G b) {δ : ℚ} (h : 0 < δ) :
       (a'.trans (min_le_right _ _)) (a''.trans (min_le_right _ _))⟩⟩
 
 /-- A sum. -/
-theorem add (hF : Fine b F f) (hG : Fine b G g) : Fine b (fun v => F v + G v)
+theorem add (hF : FineOn b F f) (hG : FineOn b G g) : FineOn b (fun v => F v + G v)
     fun p => f p + g p where
   encloses v p h := Iv.holds_add (hF.encloses v p h) (hG.encloses v p h)
   tight δ h := by
@@ -608,7 +608,7 @@ theorem add (hF : Fine b F f) (hG : Fine b G g) : Fine b (fun v => F v + G v)
       exact (abs_add_le _ _).trans (add_le_add (hM p hp) (hN p hp))⟩
 
 /-- A function with the sign changed. -/
-theorem neg (hF : Fine b F f) : Fine b (fun v => -F v) fun p => -f p where
+theorem neg (hF : FineOn b F f) : FineOn b (fun v => -F v) fun p => -f p where
   encloses v p h := Iv.holds_neg (hF.encloses v p h)
   tight δ h := by
     obtain ⟨η, h0, k⟩ := hF.tight δ h
@@ -619,8 +619,8 @@ theorem neg (hF : Fine b F f) : Fine b (fun v => -F v) fun p => -f p where
   bounded := hF.bounded.imp fun M hM p hp => (abs_neg (f p)).trans_le (hM p hp)
 
 /-- A difference. -/
-theorem sub (hF : Fine b F f) (hG : Fine b G g) :
-    Fine b (fun v => F v - G v) fun p => f p - g p := by
+theorem sub (hF : FineOn b F f) (hG : FineOn b G g) :
+    FineOn b (fun v => F v - G v) fun p => f p - g p := by
   simp only [sub_eq_add_neg (f _)]
   exact hF.add hG.neg
 
@@ -634,7 +634,7 @@ private theorem ends_le {a : Iv} {x : ℝ} {M : ℚ} (h : a.Holds x) (w : a.hi -
   exact ⟨abs_le.2 ⟨by linarith, by linarith⟩, abs_le.2 ⟨by linarith, by linarith⟩⟩
 
 /-- A product. -/
-theorem mul (hF : Fine b F f) (hG : Fine b G g) : Fine b (fun v => F v * G v)
+theorem mul (hF : FineOn b F f) (hG : FineOn b G g) : FineOn b (fun v => F v * G v)
     fun p => f p * g p where
   encloses v p h := Iv.holds_mul (hF.encloses v p h) (hG.encloses v p h)
   tight δ h := by
@@ -695,7 +695,7 @@ theorem mul (hF : Fine b F f) (hG : Fine b G g) : Fine b (fun v => F v * G v)
     push_cast
     exact mul_le_mul (hM p hp) (hN p hp) (abs_nonneg _) ((abs_nonneg _).trans (hM p hp))
 
-end Fine
+end FineOn
 
 /-! ### An example -/
 
@@ -712,12 +712,12 @@ def quarticIv (v : V3 Iv) : Iv :=
 def unitBox : Box := ⟨(0, 0, 0), (1, 1, 1)⟩
 
 theorem fine_quarticIv (b : Box) :
-    Fine b quarticIv fun p => p 0 ^ 4 + p 1 ^ 4 + p 2 ^ 4 - 1 := by
-  have s : ∀ {F : V3 Iv → Iv} {f : Space → ℝ}, Fine b F f →
-      Fine b (fun v => F v * F v * (F v * F v)) fun p => f p ^ 4 := fun h => by
+    FineOn b quarticIv fun p => p 0 ^ 4 + p 1 ^ 4 + p 2 ^ 4 - 1 := by
+  have s : ∀ {F : V3 Iv → Iv} {f : Space → ℝ}, FineOn b F f →
+      FineOn b (fun v => F v * F v * (F v * F v)) fun p => f p ^ 4 := fun h => by
     convert (h.mul h).mul (h.mul h) using 2
     ring
-  have h := (((s (Fine.x b)).add (s (Fine.y b))).add (s (Fine.z b))).sub (Fine.const b 1)
+  have h := (((s (FineOn.x b)).add (s (FineOn.y b))).add (s (FineOn.z b))).sub (FineOn.const b 1)
   simp only [Rat.cast_one] at h
   exact h
 

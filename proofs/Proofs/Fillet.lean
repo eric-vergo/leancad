@@ -1,4 +1,9 @@
-import Mathlib
+import Mathlib.Analysis.Calculus.Deriv.Comp
+import Mathlib.Analysis.Calculus.Deriv.Mul
+import Mathlib.Analysis.Calculus.Deriv.Pow
+import Mathlib.Analysis.Calculus.Deriv.Slope
+import Mathlib.Analysis.InnerProductSpace.LinearMap
+import Mathlib.Tactic
 
 /-!
 # Fillets as point sets

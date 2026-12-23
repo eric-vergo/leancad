@@ -968,6 +968,32 @@ def cutAt (e : Edge) (l : List Curve.At) : List Edge :=
       | none, l => l ++ l.take 1
     (cuts.zip (cuts.drop 1)).map fun (a, b) => { e with ends := some (a, b) }
 
+/-- `e.middle` is the parameter of the middle of the edge `e`, or of a point between its ends elsewhere than on a line: the
+point that `pick` is asked about. Its ends lie on other edges too. Only where no number is found between them, as where a
+crossing's roots there are no square roots or a traced curve closes, is it an end. -/
+def _root_.LeanKernel.Edge.middle (e : Edge) : Curve.At :=
+  let half := Surd.ofRat (1 / 2)
+  match e.curve, e.ends with
+  | .line .., none => .t 0
+  -- A traced edge can run on past where its closed curve starts.
+  | .traced _, some (.t x, .t y) => .t (if x.lt y then (x + y) * half else x)
+  | _, some (.t x, .t y) => .t ((x + y) * half)
+  | _, some (.turn x y, .turn x' y') =>
+    ((LeanKernel.between (x, y) (x', y')).map fun ((c, s) : Surd × Surd) => Curve.At.turn c s).getD (.turn x y)
+  | g, some (.on x y high side, .on x' y' _ _) =>
+    -- A crossing's edge goes counter-clockwise along the higher root, and back along the lower.
+    let mid := do
+      let (_, _, a) ← g.branched?
+      let (c, s) ← if high then LeanKernel.between (x, y) (x', y') else LeanKernel.between (x', y') (x, y)
+      let _ ← a.point c s high
+      return Curve.At.on c s high none
+    mid.getD (.on x y high side)
+  | _, some (x, _) => x
+  | _, none => .turn 1 0
+
+/-- `e.mark` is the point of the edge `e` that `pick` is asked about. -/
+def _root_.LeanKernel.Edge.mark (e : Edge) : P3 := e.curve.point e.middle
+
 /-- `e.corners` is the list of vertices the edge `e` runs between. -/
 def _root_.LeanKernel.Edge.corners (e : Edge) : List P3 :=
   match e.tips, e.ends with

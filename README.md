@@ -60,9 +60,11 @@ The kernel is in `LeanKernel/`, the proofs are a separate package in `proofs/`, 
 | `Trace.lean` | Intersection curves of other kinds, found from the roots of one surface's polynomial along the other's lines or circles |
 | `Solid.lean` | A solid as a CSG recipe: the region bounded by some surfaces, combined by union, intersection and difference |
 | `Bounds.lean`, `Checked.lean` | Lower and upper bounds for the volume of any recipe, and reports compared with them |
-| `Tight.lean`, `TightGraph.lean`, `TightPoly.lean` | Bounds for the volume of a recipe to a width that is asked for, or the reason why there are none. That the bounds hold is proved |
+| `Account.lean` | What is known of a solid also where a face has no exact measure: its counts, and the bounds on its volume |
+| `Tight.lean`, `TightGraph.lean`, `TightOpen.lean`, `TightPoly.lean`, `TightRound.lean`, `TightSeek.lean` | Bounds for the volume of a recipe to a width that is asked for, or the reason why there are none. That the bounds hold is proved |
 | `Held.lean` | Whether a recipe is shown to lie in a box, which is proved |
-| `LoftOutline.lean`, `LoftBody.lean`, `Patch.lean` | Smooth lofts through outlines of lines and arcs: matching, a skin that is shown not to meet itself, bounds on the volume. Tested, not proved |
+| `LoftOutline.lean`, `LoftBody.lean`, `Patch.lean` | Smooth lofts through outlines of lines and arcs: matching, a skin that is shown not to meet itself, bounds on the volume. The volume is proved for a straight skin through untilted outlines of straight sides; the rest is tested, not proved |
+| `LoftStated.lean` | Whether the volume of a loft is guaranteed, decided from its outlines. Proved |
 | `LoftDraw.lean` | Triangles, pictures and STEP files of smooth lofts, in floating point |
 | `LoftBuilt.lean`, `LoftShown.lean` | Lofts joined to solids, cut by them and intersected with them: whether a point is inside, and triangles, pictures and STEP files in floating point |
 | `LoftPair.lean` | Whether two lofts are apart or one is inside the other, and hollow lofts. Tested, not proved |
@@ -85,3 +87,7 @@ The kernel is in `LeanKernel/`, the proofs are a separate package in `proofs/`, 
 ## License
 
 leancad is available under the MIT or Apache-2.0 license, at your option.
+
+The proofs in `proofs/` use [Mathlib](https://github.com/leanprover-community/mathlib4) and
+[LeanCert](https://github.com/alerad/leancert), by Alejandro Radisic and the LeanCert contributors, both under the Apache-2.0
+license. Lake downloads them; no part of either is in this repository, and the kernel uses neither.

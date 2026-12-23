@@ -8,10 +8,11 @@ introduction, an example and an overview of the files.
 
 * To build the kernel, which needs only Lean, run `lake build`.
 * To run every example case, run `.lake/build/bin/kernel`. Pass a word, as in `kernel sphere`, to run only the cases
-  whose names contain it, and `kernel step DIR` to also write each case to `DIR` as STEP.
+  whose names contain it, `kernel bounds` for close bounds on the volumes that are approximate or missing, and
+  `kernel step DIR` to also write each case to `DIR` as STEP.
 * To run the tests, run `lake exe tests DIR [N]`. This runs `N` of the 1000 random pairs (CI uses 100) and writes the
   STEP files to `DIR`.
-* To check the proofs, which need Mathlib, run `lake build` in `proofs/`.
+* To check the proofs, which need Mathlib and [LeanCert](https://github.com/alerad/leancert), run `lake build` in `proofs/`.
 
 ## Using leancad as a dependency
 
@@ -484,8 +485,9 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
 * `volumeBetween_spec`: the same bounds hold for the whole solid when its recipe provides a bounding box. That box
   contains the solid if the boxes of its parts contain them (`extent_spec`), which is proved for blocks, balls,
   cylinders and tori. The kernel does not test whether a recipe's boxes contain its parts, so for one whose boxes were
-  given by hand the bounds are only as good as the boxes. When `kernel` refuses to measure a solid, it prints these
-  bounds as `volume_between` along with the reason. `volumeBetween` gives no bounds for a recipe with a part that is
+  given by hand the bounds are only as good as the boxes. When `kernel` has no volume of a solid, it prints these
+  bounds as `volume_between` along with the reason. `kernel bounds` prints those of `volumeWithin` as `volume_within` where
+  the volume is approximate or missing. `volumeBetween` gives no bounds for a recipe with a part that is
   refused, or whose surface is not proper or has a number that is not well formed (`Solid.no`), as its report is refused
   for that reason.
 * `heldBy_spec`: a solid that `Solid.heldBy` shows to lie in a box has no point outside that box made a sixteenth larger on each
@@ -604,7 +606,8 @@ as formulas, and which the kernel computes exactly, belong here; the full bench 
 * A solid with an intersection curve as an edge is measured exactly, whether the edge is a full loop or runs between two
   vertices expressible with square roots. If a vertex is only approximate, if the two surfaces are neither a circular
   cylinder with another surface nor a cone with a sphere, or on a torus face, there is no exact volume. A face with an
-  edge round a torus's tube is not measured at all.
+  edge round a torus's tube is not measured at all. Such a solid has no report, but an account with bounds on its volume
+  (section "Solids without an exact measure").
 * Where two edges of one face touch, the face is pinched to a point there and may be two. Which it is follows from how
   the two edges bend. If they bend alike, the number of faces is not told, and the report is approximate.
 * A STEP file has the flat sides of the parallel of an elliptic plate as faces of their own, two more than the report.
@@ -776,8 +779,9 @@ reason why there are none.
 import LeanKernel
 open LeanKernel Solid
 
-#eval (ball (vec 0 0 0) 1).volumeWithin.toOption.map (·.told)   -- "4.18879 ± 0.00003"
-#eval (ball (vec 0 0 0) 1).volumeWithin { share := 0, width := 1 / 100 } |>.toOption.map (·.told)   -- "4.192 ± 0.006"
+#eval (ball (vec 0 0 0) 1).volumeWithin.toOption.map (·.told)   -- "4.188790204786 ± 0.000000000001"
+#eval (ball (vec 0 0 0) 1 ∩ block (vec 0 0 0) (vec 1 1 1)).volumeWithin { share := 0, width := 1 / 100 }
+  |>.toOption.map (·.told)   -- "0.523 ± 0.006"
 ```
 
 * `ask.share` is how far apart the bounds may be as a share of the lower one, `ask.width` how far apart in all; either is enough.
@@ -787,10 +791,14 @@ open LeanKernel Solid
   itself, one step at a time.
 * `told` writes the bounds as `12.5664 ± 0.0005`. What it writes covers both bounds, rounding included.
 
-The search first shows that the solid has no point outside its box made a sixteenth larger on each side (`Solid.heldBy`), and gives
-no bounds where it does not succeed, as for a ball given a box of half its size. So bounds never rest on a box given by hand.
-It gives none either for a recipe without a box, or with a part that is not a solid (`Solid.no`). A recipe is taken as it stands,
-also where an operation was approximate.
+The search first shows that the solid has no point outside its box made an eighth larger on each side, and then a sixteenth more
+(`Solid.heldBy`): with room to spare that takes a fraction of the time. Where the
+recipe gives no box, or one that this is not shown for, as for a ball given a box of half its size, it looks for a box itself
+(`Tight.Seek`) and shows it for that one. So bounds never rest on a box given by hand. Where no such box is found there are no
+bounds, and none for a recipe with a part that is not a solid (`Solid.no`). A recipe is taken as it stands,
+also where an operation was approximate. Where all surfaces are of revolution about one line, plane regions are measured in place of
+parts of space (`Tight.Axle`), so the bounds for a ring or a turned part come close after a few cells. The side of a surface such as the rim of an
+elliptic hole follows from the signs of several polynomials, and it is written as a recipe over these (`Tight.opened`).
 
 That the solid lies in the box made larger where `heldBy` says so is proved (`heldBy_spec`). That the volume lies between the two
 numbers is proved as well, without a condition on the recipe or the box (`volumeWithin_spec`), and also for a search that is
@@ -798,6 +806,29 @@ stopped early (`volumeWithinUntil_spec`). The guesses in floating point enter th
 numbers that `told` writes, the one before the ± and the one after it, cover the bounds, which is proved too
 (`Tight.Answer.shown_spec`). That its digits spell these numbers rests on tests (`Tests/Tight.lean`), as does how close together
 the bounds come.
+
+### Solids without an exact measure
+
+`s.report` is refused where a face has no exact measure, as one along a curve round a torus's tube. `s.account ask` gives what is
+known of such a solid too: an `Account` of its boundary and the bounds of `s.volumeWithin ask`, or the reason why there are none.
+
+```lean
+import LeanKernel
+open LeanKernel Solid
+
+#eval do
+  let (a, bounds) ← (ring (vec 0 0 0) (vec 0 0 1) 4 1 ∩ halfSpace (vec 1 0 0) 4).account
+  return (toString (repr a.faces), a.edges, a.vertices, toString a.exactness, (← bounds).told)
+```
+
+* `a.measures` is the volume and the area as in the report, or the reason why there are none.
+* `a.faces` is `none` where the number of faces is not told. That is so for a face that is not measured, on a torus and with several
+  loops. On another surface the parts of such a face are found in floating point, and the mark is then approximate.
+* `a.exactness` is the mark of the counts, and of the measures where they are there. It says nothing of the bounds, which rest on
+  the recipe alone.
+* An exact or rounded volume outside the bounds is refused as `contradicted`. An approximate one is left out.
+
+There is no account where the boundary does not close, where a face is not bounded by its edges, or where a sign is not decided.
 
 ### Smooth lofts
 
@@ -902,9 +933,28 @@ def vase := Loft.hollow [.circle 20 0, .circle 30 25, .circle 12 60] [[.circle 1
 #eval vase.told
 ```
 
-The volume of a loft by itself is the integral over the height of the area of the cross-section, which is computed with enclosures. That
-these steps are right is tested against numbers integrated outside the kernel, and not proved. For a straight skin between
-outlines that are not tilted, `Spec.loftVolume` in `proofs/Proofs/Loft.lean` states what is to be proved. The triangles, the picture
+`Loft.stated` takes the arguments of `Loft.through` and gives the loft with what may be said of its volume:
+
+```lean
+#eval (Loft.stated [.square 40 0, .square 20 30]).map (·.told)        -- "volume 28000.00000000 ± 0.00000002 (guaranteed)"
+#eval (Loft.stated [.regular 7 25 0, .square 20 30]).map (·.told)     -- "volume … (guaranteed for the corners as rounded)"
+#eval (Loft.stated [.square 40 0, .circle 15 60]).map (·.standing.why?)   -- some "an outline with arcs"
+```
+
+It says "guaranteed" where the skin is straight, or goes through two outlines with both ends free, which is the same skin, no outline is
+tilted, all sides are straight and all numbers are well formed; and that this is of the corners as rounded where an outline is
+marked so, as `Outline.regular` and `turned` do for an angle that `degrees` rounds. Corners that you make from `degrees` yourself are to be
+marked with `withMark .rounded`. That a theorem holds wherever it says so is proved (`Loft.stated_spec`). It is about the loft by itself:
+recipes with lofts, hollow lofts, triangles and STEP files are not covered, and `Loft.told` always says "not proved".
+
+The volume of a loft by itself is the integral over the height of the area of the cross-section, which is computed with enclosures.
+For a loft with a straight skin through outlines of straight sides, points included, that are not tilted, it is proved that the volume
+lies between the two numbers (`Spec.loftBetween_polygonal` and, for the number that is written with its ±, `Loft.volume_shown`, in
+`proofs/Proofs/LoftTraced.lean`): there are closed curves that trace the outlines as given, and the volume is that of the solid between
+these, which join the outlines point by point. Which points belong together is the kernel's choice, by the matching that was asked for;
+the picture shows it. For outlines with arcs `Spec.loftVolume` and `Spec.loftFits` in `proofs/Proofs/Loft.lean` state what is to be
+proved, and for smooth skins and tilted outlines there is no statement: that the steps are right is tested there against numbers
+integrated outside the kernel. The triangles, the picture
 and the STEP file (`Loft.mesh`, `Loft.picture`, `Loft.step`) are in floating point.
 
 ### What the tests compare
@@ -974,7 +1024,7 @@ enclosures) before tracing was also tried: it removes 28 of 129 calls, but slows
 
 Only traced curves still use floating point on the measured path (`sideNear`, `outward`, `ownSheet`, `usesNear`); the
 other floats there write STEP (`Coedge.trail`, `crossedSweep`). The tested path, by imports, is checked in CI by
-`.github/floats.py`, which fails if the floats on it grow. It has 29 modules, of which only `Trace`, `Step`, `Fit`,
+`.github/floats.py`, which fails if the floats on it grow. It has 34 modules, of which only `Trace`, `Step`, `Fit`,
 `Brep`, `Curve`, `Tol` and `Measure` mention floats. `Net` and the sweeps, lofts, moulds and rolls of freeform surfaces
 are not on it: every case's recipe consists of surfaces only (`Solid.prim`), and the bench imports none of them.
 
@@ -1049,8 +1099,8 @@ about, where the kernel has that at hand. The kinds are:
   cannot be followed.
 * `noRoot`: a number that square roots do not give, such as the root of a number below zero.
 * `digits`: digits that an enclosure does not determine, where a STEP file needs them.
-* `contradicted`: a report that the kernel's own bounds on the volume contradict, or one with a volume or an area below
-  zero (`checkedReport`). This is a defect of the kernel, not of what was asked for, unless a box given by hand does not
+* `contradicted`: a report that the kernel's own bounds on the volume contradict, one with a volume or an area below
+  zero (`checkedReport`), or a STEP file that, read back, is not one of its solid. This is a defect of the kernel, not of what was asked for, unless a box given by hand does not
   hold its part.
 * `unclosed`: a boundary that does not close, or a solid that goes on without end, is not shown to have one, or goes on
   past the box given to a part of it.
@@ -1195,10 +1245,25 @@ The kernel refuses:
   `unclosed`, about its planes. A flat part, such as a square, is turned as a solid part is: it sweeps a solid.
 * A report whose volume lies outside the bounds computed from its recipe, or whose volume or area is below zero, as
   `contradicted`, where the report is asked for with `checkedReport`. `report` does not compare.
+* A STEP file that, read back, is not one of its solid, as `contradicted`. `Step.file` reads each file it writes and
+  compares every edge and face with the solid's, to the accuracy that the file states (`Reread.check`): a curve or a
+  surface from end to end of what is written of it and not at sample points, that each edge runs along its curve once,
+  that a surface which ends somewhere covers its face once (`LeanKernel.Extent`), and that a seam is where the surface
+  is cut open. The lines before the entities, with the units and the accuracy, are compared as text (`Reread.wrapped`).
+  The file's description says to what accuracy it was checked, or "not checked" with what was not decided: so it is
+  for surfaces fitted by splines, rounded plates, the round and the slope along an ellipse, and edges that run to
+  where a surface comes to a point on its axis. It compares which holes belong to one face and which hollows to one
+  body too, and leaves that open for several loops on a torus that reaches its axis or on a surface turned from a
+  conic that does (`Unrolled.of`). The check does a limited amount of work (`Reread.patience`), and what is not
+  decided by then is "not checked". Of the check, one step is proved (`Patch.exists_zero_of_holds`): a Bézier piece
+  that `Patch.holds` accepts has, within the accuracy of each of its points, a zero of the surface's polynomial, where
+  the gradient of that polynomial shows it. The reading of the text, the halving of pieces, the comparison with the
+  edges and the case where a surface comes to a point are tested, not proved.
 * No bounds on the volume (`volumeBetween`) of a recipe with a part that is refused, or whose surface is not proper or
   has a number that is not well formed (`Solid.no`), and no picture (`picture`) of it, with the same reason; and no
   picture of a recipe without end.
-* No tight bounds on the volume (`volumeWithin`) of a solid that is not shown to end inside its box made a sixteenth larger, as
-  `undecided`, or that is found to go on outside it, as `contradicted`. For a torus, and for the surfaces of chamfers and fillets
-  along an ellipse, the bounds are wide, a ring's up to half its volume apart.
+* No tight bounds on the volume (`volumeWithin`) of a solid for which no box is found that it is shown to lie in, as `undecided`:
+  one without an end, and some offsets of ellipses and outlines of splines. Where a fillet
+  along an ellipse, or two tori about different lines, are in the recipe, the bounds come together slowly: at the usual number of
+  cells they can still be a tenth of the volume apart, or more.
 
