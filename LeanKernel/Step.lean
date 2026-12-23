@@ -1300,7 +1300,7 @@ private def rimTouches (b : Brep) (f : Face) : Res (List (Nat × Curve.At)) := d
         if alike then
           refuse .unsupported "two edges round a face that touch and bend alike" [.surf f.surf, .point (c.edge.curve.point x)]
         return true
-      | none => if plane then return [] else refuse .unsupported "whether two edges round a face touch is not told" [.surf f.surf]
+      | none => if plane then return [] else refuse .unsupported s!"whether two edges round one face touch is not told: {f.surf.told}; without that no STEP file is written" [.surf f.surf]
     return if plane then [] else l.flatten.eraseDups.map (k, ·)
   let egg := match f.surf with | .egg .. => true | .quad _ _ _ _ s => s.sign < 0 | _ => false
   if let (true, some (k, x)) := (egg, l.flatten.head?) then

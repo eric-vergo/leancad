@@ -1795,6 +1795,11 @@ def cutThrough : List (String × Res Solid) :=
 def grooved : Solid :=
   Solid.cylinder (vec 0 0 0) (vec 0 0 10) 10 \ (Solid.cylinder (vec 0 0 0) (vec 0 0 (ratio 17 2)) 9 \ Solid.cylinder (vec 0 0 0) (vec 0 0 10) 8)
 
+/-- A plate with a wall on it, whose foot is at x = 5, z = 5, and a hole of radius `r` through the plate, 4 from the wall in its middle. -/
+def shelf (r : Surd) : Solid := (block (vec 0 0 0) (vec 20 20 5) ∪ block (vec 0 0 5) (vec 5 20 20)) \
+  Solid.cylinder (vec 9 10 (-1)) (vec 9 10 6) r
+def wallFoot (p : P3) : Bool := p.x == 5 && p.z == 5
+
 /-- Rounds that are refused for where they end or what their ball runs into, each with its kind and words of its reason. -/
 def edgeEndRefusals : List (String × Res Solid × Refusal.Kind × String) :=
   let foot := upright 0 0
@@ -1831,6 +1836,19 @@ def edgeEndRefusals : List (String × Res Solid × Refusal.Kind × String) :=
      ((Solid.cylinder (vec 0 0 0) (vec 0 0 20) 10 ∪ Solid.cylinder (vec 0 0 (-10)) (vec 0 0 0) 25) \
        block (vec 7 (-2) 5) (vec 11 2 25)).filleted (fun p => p.z == 0 && p.x * p.x + p.y * p.y == 100) 6,
      .invalid, "it does not fit a face beside its edge, at (1120/113, 150/113, 5)"),
+   ("the foot of a wall with a hole through it that the round would cover",
+     ((lowWall 6) \ Solid.cylinder (vec (-9) 1 5) (vec 9 1 5) (ratio 1 2)).filleted foot 2, .invalid, covered),
+   ("a wall's foot rounded over a part of a hole's mouth in the floor", (shelf 2).filleted wallFoot 3, .invalid, covered),
+   ("the same filled by a chamfer", (shelf 2).bevelled wallFoot (fun _ => false) (.two 3 3), .invalid, covered),
+   ("the same by a radius that grows", (shelf 2).eased wallFoot (fun p => if p.y == 0 then 2 else 4), .invalid, covered),
+   ("the same by `rounded`", (shelf 2).rounded (fun p => if wallFoot p then some 3 else none), .invalid, covered),
+   ("a wall's foot rounded over the whole mouth of a hole", (shelf 1).filleted wallFoot 6, .invalid, covered),
+   ("a pipe's foot rounded over a part of a bolt hole, away from where the foot is marked",
+     (flanged \ Solid.cylinder (vec 0 20 (-1)) (vec 0 20 6) 3).filleted pipeFoot 9, .invalid, covered),
+   ("the foot of a pipe that crosses another, which is no circle",
+     (Solid.cylinder (vec (-60) 0 0) (vec 60 0 0) 24 ∪ Solid.cylinder (vec 0 0 0) (vec 0 0 57) 17).filleted
+       (fun p => p.x * p.x + p.y * p.y == 289 && p.z != 57) 4,
+     .unsupported, "the edge between a cylinder and a cylinder is neither straight nor a circle nor an ellipse"),
    -- The corner of a notch touches the rim, and one of its walls there is square to it. The solid goes on whole below.
    ("a cone's upper rim chamfered up to where the corner of a notch touches it",
      (Solid.frustum (vec 0 0 0) (vec 0 0 4) 8 5 ∩ (halfSpace (vec (-1) (-1) 0) (-5) ∪ halfSpace (vec 1 0 0) 0)).bevelled
@@ -1870,6 +1888,7 @@ def edgeEndRefusals : List (String × Res Solid × Refusal.Kind × String) :=
 where
   table : Solid := slab40 ∪ block (vec 1 1 10) (vec 2 2 14) ∪ block (vec 1 1 14) (vec 20 20 16)
   ballMeets : String := "runs into another face"
+  covered : String := "it would cover part of the mouth of a hole beside its edge"
   loose : String := "it cuts off a part of the solid"
 
 /-- Chamfers and rounds along edges with a name, their volume to as many places as are given, and what they leave: the faces
@@ -1952,9 +1971,8 @@ def edgeEndShapes : List (String × Res Solid × String × List (String × Int) 
      "1084.3141652942", [("plane", 8), ("cylinder", 1)], 20, 13),
    ("the foot of a wall whose top rises, rounded by less", (risingWall 3).rounded (fun p => if foot p then some 2 else none),
      "1073.5840734641", [("plane", 8), ("cylinder", 1)], 21, 14),
-   ("the foot of a wall with a hole through it that the round runs across",
-     ((lowWall 6) \ Solid.cylinder (vec (-9) 1 5) (vec 9 1 5) (ratio 1 2)).filleted foot 2,
-     "1144.6570826471", [("plane", 9), ("cylinder", 2)], 23, 14),
+   ("a wall's foot rounded short of a hole in the floor", (shelf 2).filleted wallFoot (ratio 3 2),
+     "3446.8252295753", [("plane", 8), ("cylinder", 2)], 23, 14),
    ("a chamfer of a post that stands where the ground rises away from it",
      ((block (vec (-10) (-10) (-10)) (vec 10 10 10) ∩ halfSpace (vec (ratio (-1) 2) (ratio (-1) 2) 1) 0) ∪
        block (vec 0 0 (-8)) (vec 5 5 20)).bevelled foot flat one, "4427.6666666667", [("plane", 12)], 26, 17),
@@ -1980,9 +1998,6 @@ def edgeEndShapes : List (String × Res Solid × String × List (String × Int) 
    ("the foot of a pipe chamfered between two keyways",
      (flanged \ (block (vec 7 (-2) 5) (vec 11 2 31) ∪ block (vec (-11) (-2) 5) (vec (-7) 2 31))).bevelled pipeFoot flat one,
      "21433.0007528979", [("cylinder", 3), ("plane", 9), ("cone", 2)], 32, 20),
-   ("a pipe's foot rounded, with a bolt hole beyond the round where the foot is marked",
-     (flanged \ Solid.cylinder (vec 0 20 (-1)) (vec 0 20 6) 3).filleted pipeFoot 9,
-     "23161.5314920058", [("cylinder", 3), ("plane", 4), ("torus", 1)], 9, 2),
    ("an inner edge filled up to a slanting slot across it",
      ((block (vec (-12) (-12) 0) (vec 12 0 20) ∪ block (vec (-12) (-12) 0) (vec 0 12 20)) \
        (halfSpace (vec (ratio 1 3) 1 (-1)) (-13) ∩ halfSpace (vec (ratio (-1) 3) (-1) 1) 15)).bevelled
