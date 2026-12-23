@@ -603,6 +603,9 @@ as formulas, and which the kernel computes exactly, belong here; the full bench 
   if either is approximate. Which pieces become edges is still decided by the sides of the surfaces, but with a
   tolerance. No brep-bench case keeps such an edge: the cases that trace one (intersections with a torus) find no part
   of it within their faces.
+* A traced curve, or a vertex placed at a nearby rational, makes the report approximate only where it can bear on the
+  solid. It does not where the two surfaces are shown, by enclosures, never to bound the solid at one place, nor where no
+  edge ends at the vertex and no other lies within 2⁻⁴⁸ of it.
 * The points where a surface meets a curve of `Along.lean` or `Tubed.lean` are not looked for where the numbers hold so many
   nested square roots that the search would take more than a fixed amount of work (`Poly.enough`). The boundary is then
   refused with that reason.
