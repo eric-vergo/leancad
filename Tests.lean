@@ -4600,6 +4600,53 @@ def courseFaults : List String :=
     let d := mkRat 1 (10 ^ 7)
     if (Extent.ahead d l && Extent.once d l) == once then none else some s!"a curve that goes {name}"
 
+/-- The rim of a cap of a ball as a spline in place of its circle: `left` says which way round it goes, and `hidden` whether it starts with
+less than half the accuracy the other way and back. Gives whether the file, changed so, is said to be checked. The points are new entities
+before the circle, so that all later numbers move, in the list of what the entities stand for too. -/
+def rimChecked (left hidden : Bool) : Option Bool := do
+  let cap := ball (at_ 0 0 0) 2 ∩ halfSpace (at_ 0 0 (-1)) (-1)
+  let (t, book) ← ((Brep.make cap).bind fun b => Step.entities "cap" (Step.body b)).toOption
+  let rim ← (entityLines "EDGE_CURVE" 3 t).head?
+  let [p] := polesOf t (entityAt t rim 0) | none
+  let circle ← (entityRefs rim)[2]?
+  let at_ := (circle.drop 1).toNat!
+  -- The rim is about the axis `z`. The parts of a quarter end where the tangent of half the angle is a multiple of a sixteenth.
+  let spot := fun (q k : Nat) => (List.range q).foldl (fun ((x, y) : Rat × Rat) _ => (-y, x))
+    (let u := mkRat k 16; ((1 - u * u) / (1 + u * u), 2 * u / (1 + u * u)))
+  let sense : Rat := if left then 1 else -1
+  let put := fun ((c, s) : Rat × Rat) => (⟨c * p.x - sense * s * p.y, c * p.y + sense * s * p.x, p.z⟩ : V3 Rat)
+  let arcs := (List.range 4).flatMap fun q => (List.range 16).flatMap fun k =>
+    let ((c, s), (c', s')) := (spot q k, spot q (k + 1))
+    -- `m` is `4/3` of the tangent of a quarter of the arc's angle, of which `u` is the tangent of half.
+    let u := mkRat 1 16 / (1 + mkRat (k * (k + 1)) 256)
+    let m := 4 / 3 * (u / 2 - u * u * u / 8 + u * u * u * u * u / 16)
+    [put (c - m * s, s + m * c), put (c' + m * s', s' - m * c'), put (c', s')]
+  let back := put (1, -mkRat 1 (4 * 10 ^ 7))
+  let points := p :: ((if hidden then [back, back, p] else []) ++ arcs)
+  let (n, pieces) := (points.length, (points.length - 1) / 3)
+  let number := fun (m : Nat) => if m ≥ at_ then m + n else m
+  let moved := fun (l : String) => "#".intercalate (match l.splitOn "#" with
+    | [] => []
+    | a :: l => a :: l.map fun s =>
+      let digits := String.ofList (s.toList.takeWhile Char.isDigit)
+      toString (number digits.toNat!) ++ (s.drop digits.length).toString)
+  let row := fun (f : Nat → String) => ",".intercalate ((List.range (pieces + 1)).map f)
+  let spline := points.zipIdx.map (fun (q, i) => s!"#{at_ + i}=CARTESIAN_POINT('',({decimal q.x},{decimal q.y},{decimal q.z}));") ++
+    [s!"#{at_ + n}=B_SPLINE_CURVE_WITH_KNOTS('',3,({",".intercalate ((List.range n).map fun i => s!"#{at_ + i}")}),.UNSPECIFIED.,.F.,.F.,(" ++
+      row (fun i => if i = 0 || i = pieces then "4" else "3") ++ "),(" ++ row (fun i => s!"{i}.") ++ "),.UNSPECIFIED.);"]
+  let text := "\n".intercalate ((t.splitOn "\n").flatMap fun l => if l.startsWith (circle ++ "=") then spline else [moved l])
+  let book : Reread.Ledger := { edges := book.edges.map fun (m, e) => (number m, e), faces := book.faces.map fun (m, f) => (number m, f),
+                                solids := book.solids.map (·.map number) }
+  return (Reread.check Step.first text book).toOption.any (·.left.isEmpty)
+
+/-- What is wrong with how a rim is checked that goes round one way or the other (`rimChecked`): one way is right, also where it starts with a
+little of the other way. -/
+def rimFaults : List String :=
+  let all := [true, false].map fun left => (rimChecked left false, rimChecked left true)
+  let (yes, no) := ((some true, some true), (some false, some false))
+  if all == [yes, no] || all == [no, yes] then []
+  else [s!"the rim of a cap as a spline, one way and the other, and each with a little of the other way before it: checked {all}"]
+
 /-- What `Patch.lies` says of two points of the axis under the dimple of an apple, whose tube meets the axis at a slight angle, so that
 the surface is seven times as far from such a point as the tube's circle is. One is within `d` of the surface, and the other is not. -/
 def dimpleFaults : List String :=
@@ -5486,7 +5533,7 @@ def main (args : List String) : IO UInt32 := do
       say s!"FAILED {name}: written, and listed as refused"
   IO.FS.writeFile s!"{dir}/expected.tsv" (String.join (table.reverse.map (· ++ "\n")))
   say s!"{table.length} STEP files over {fileSolids.length} solids, {fileCuts.length} cuts of each, {fileMirrors.length} in a mirror, {fileHoles.length} with holes in a parabolic wall, and {fileCurves.length} solids for the kinds of curve; {filesRefused.length} refused{← took}"
-  for why in fileChangeFaults ++ nestFaults ++ shortFaults ++ courseFaults ++ dimpleFaults do
+  for why in fileChangeFaults ++ nestFaults ++ shortFaults ++ courseFaults ++ rimFaults ++ dimpleFaults do
     failed := failed + 1
     say s!"FAILED {why}"
   say s!"{fileChanges.length + nestChanges.length + shortChanges.length} STEP files changed into ones of other solids{← took}"
