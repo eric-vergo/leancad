@@ -156,6 +156,16 @@ def checks : List (String × Bool) :=
      let s := ((block (vec 0 0 0) (vec 10 10 4) \ block (vec 3 3 3) (vec 5 5 5)).taggedOn (facing z 4) "top").taggedOn
        (fun s => ((Surf.plane z 3).same s).isSome) "floor"
      on (s.sharply (-1) none_) (.plane z 3) == some [["top"]] && on (s.sharply (-1) none_) (.plane z 2) == some [["floor"]]),
+   ("a wall's inside that comes to lie in the plane of a named face takes no name, and the plane gives its own up",
+     let at_ := fun (d : Surd) (s : Surf) => ((Surf.plane z d).same s).isSome
+     let s := (block (vec 0 0 0) (vec 9 6 3) \ block (vec 5 (-1) 2) (vec 10 7 4)).taggedOn (at_ 2) "step"
+     on (s.shell 1 none_) (.plane z 2) == some [[], []] && on (s.shell (q 1 2) none_) (.plane z 2) == some [["step"]]),
+   ("nor does a face without a name that is moved into one plane with a named one",
+     let at_ := fun (d : Surd) (s : Surf) => ((Surf.plane z d).same s).isSome
+     let s := ((block (vec 0 0 0) (vec 6 3 6) \ block (vec 1 (-1) 1) (vec 3 4 3)) \ block (vec 4 (-1) 2) (vec 7 4 5)).taggedOn
+       (at_ 2) "floor"
+     on (s.sharply (q 1 2) none_) (.plane z (q 5 2)) == some [[], []] &&
+       on (s.sharply (q 1 4) none_) (.plane z (q 9 4)) == some [["floor"]]),
    ("a shell with sharp edges: the faces outside keep their names, and those inside have none",
      let s := named.shell (q 1 4) (facing z 2)
      kept s && besides s named == some (List.replicate 5 ("plane", []))),
