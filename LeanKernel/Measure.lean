@@ -31,7 +31,7 @@ namespace LeanKernel
 def signOf (what : String) (a : Val) : Res Int :=
   match a.sign? with
   | some s => .ok s
-  | none => .error ⟨.undecided, s!"{what} is not told", [.measure a]⟩
+  | none => .error { kind := .undecided, why := s!"{what} is not told", operands := [.measure a] }
 
 /-- `windsOf what a` is whether the angle `a`, a whole number of revolutions, is not zero. Where `Val.sign?` does
 not decide its sign, an enclosure of a well-formed `a` that lies within one revolution of zero shows that it is zero,
@@ -42,7 +42,7 @@ def windsOf (what : String) (a : Val) : Res Bool :=
   | none =>
     let e := a.enclose
     if a.fits && -(2 * Iv.pi.lo) < e.lo && e.hi < 2 * Iv.pi.lo then .ok false
-    else .error ⟨.undecided, s!"{what} is not told", [.measure a]⟩
+    else .error { kind := .undecided, why := s!"{what} is not told", operands := [.measure a] }
 
 /-- An edge as traversed by one face. -/
 structure Coedge where
@@ -248,7 +248,7 @@ def Coedge.is (c d : Coedge) : Bool := c.fwd = d.fwd && c.edge.ends == d.edge.en
 unused edges. The function `out` gives where the face is looked at from at a point near which it goes on in some direction
 (`Surf.seenFrom`). -/
 def follow (out : P3 → P3 → Res (P3 × Option P3)) (first : Coedge) : Nat → Coedge → List Coedge → Res (List Coedge × List Coedge)
-  | 0, _, _ => .error ⟨.unclosed, "a loop does not close", []⟩
+  | 0, _, _ => .error { kind := .unclosed, why := "a loop does not close" }
   | fuel + 1, last, rest => do
     let some (_, here) := last.ends | return ([], rest)
     let at_ := fun (c : Coedge) => c.ends.any (·.1 == here)
@@ -1193,9 +1193,12 @@ def measure (f : Face) : Res Part := do
       return ((vec (← rootOf "a turned conic's circle" r2) 0 (a.dot (o - c) / len) : P3), decide ((e.fwd = out) = decide ((a.dot b).sign > 0)))
     let times := fun (k : Surd) (v : Res Val) => if k.isZero then (.ok 0 : Res Val) else v.map (Val.ofSurd k * ·)
     -- Where the conic crosses the axis, a face on it can close over the axis, and its part past the axis is not on it.
-    let reaches : Refusal := ⟨.unsupported, "a turned conic's face that reaches its axis is not measured", [.surf f.surf]⟩
+    let reaches : Refusal :=
+        { kind := .unsupported, why := "a turned conic's face that reaches its axis is not measured",
+          operands := [.surf f.surf] }
     let open_ : Refusal :=
-      if q.crossesAxis then reaches else ⟨.unclosed, "a turned conic's face open round", [.surf f.surf]⟩
+      if q.crossesAxis then reaches else
+          { kind := .unclosed, why := "a turned conic's face open round", operands := [.surf f.surf] }
     let parts : List (Val × Val) ← match g with
       | .ellipse m u w =>
         let turn := fun (p : P3) => (((p - m).dot u / u.dot u, (p - m).dot w / w.dot w) : Turn)

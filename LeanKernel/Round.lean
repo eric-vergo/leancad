@@ -31,7 +31,7 @@ def apart2 (a b : P2) : Surd := dot2 (a.1 - b.1, a.2 - b.2) (a.1 - b.1, a.2 - b.
 /-- `Side.meet p s q t` is where the sides `s` and `t` of a cross-section meet, each extended backwards past the edge
 it starts at. The side `s` starts at `p`, and `t` starts at `q`. -/
 def Side.meet (p : P2) (s : Side) (q : P2) (t : Side) : Res P2 := do
-  let none_ : Refusal := ⟨.invalid, "a round with no room between its faces", []⟩
+  let none_ : Refusal := { kind := .invalid, why := "a round with no room between its faces" }
   -- `on a v c b` is the point nearer to `p` where the line through `a` along `v` is as far from `c` as `b` is.
   let on := fun (a v c b : P2) => (do
     let w : P2 := (a.1 - c.1, a.2 - c.2)

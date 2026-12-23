@@ -265,7 +265,7 @@ theorem walk_next {backs through : List Turn} {goal : Turn} {toAt : Option Bool}
   have goesOn : (match B with
       | some (t, k) =>
         if (!Option.all (fun x => !Turn.before x.2 k) T) = true then do
-          Except.error (⟨.unsupported, "a crossing that goes on through where it touches is not measured", []⟩ : Refusal)
+          Except.error (Refusal.mk .unsupported "a crossing that goes on through where it touches is not measured" [] none)
           let __do_lift ← Along.walk backs through goal toAt fuel t (!high) !ccw
           pure ((high, ccw, pos, t) :: __do_lift)
         else do

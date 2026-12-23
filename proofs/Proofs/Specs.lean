@@ -79,7 +79,8 @@ faces, and a convex solid of flat faces. How a round or a bevel ends where it me
   whatever the mark, is wrong by no more than the bounds are apart.
 * `Spec.area`: the area of a report that is not marked approximate is the area of the boundary of the solid's
   regularized point set.
-* `Spec.boundedPoints`: a recipe that passes the kernel's test of an end (`Solid.bounded`) is bounded.
+* `Spec.boundedPoints` (`Proofs/BoundedPoints.lean`): a recipe that passes the kernel's test of an end
+  (`Solid.bounded`) is bounded.
 * `Spec.boxedBounded`, `Spec.boxedExtentBounded`: a part that `Solid.boxed` gives a box passes the test of an end of its
   sides.
 
@@ -507,13 +508,6 @@ about circles, and the rod named there contradicts this statement too where the 
 def area : Prop := ∀ (s : Solid) (r : Report) (a : Val), s.Fit → s.Proper → s.Boxed → Bornology.IsBounded s.points →
   s.report = .ok r → r.exactness ≠ .approximate → r.area = some a →
     0 ≤ a.val ∧ μHE[2] (frontier s.regular) = ENNReal.ofReal a.val
-
-/-- The kernel's test that a recipe has an end is right. Let the recipe `s` be fit, proper (`Solid.Proper`) and inside
-its boxes (`Solid.Boxed`), and let the kernel's test `s.bounded` pass, as it does for every recipe the kernel reports
-on (`Solid.bounded_of_report`). Then its point set is bounded. The test counts a part with a box as bounded, so the
-condition that the recipe is inside its boxes is needed. -/
-def boundedPoints : Prop := ∀ s : Solid, s.Fit → s.Proper → s.Boxed → s.bounded = true →
-  Bornology.IsBounded s.points
 
 /-- Where `Solid.boxed` gives a part a box, the sides it was given pass the kernel's test of an end
 (`Solid.boundedBy`). -/

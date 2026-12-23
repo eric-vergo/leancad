@@ -143,6 +143,9 @@ structure Note where
   mark : Exactness := .exact
   /-- Names given to the part, as a user wrote them. -/
   tags : List String := []
+  /-- Names given to single surfaces of the part, each with the surface it is for, which is the same whatever way it is
+  written (`Surf.same`). No operation gives such names yet, and nothing reads them. -/
+  sides : List (Surf × List String) := []
 deriving BEq, DecidableEq, Repr, Inhabited
 
 inductive Solid where
@@ -352,8 +355,13 @@ def boxes : Solid → List Box
 are not well formed (`Surf.fits`) or that is not proper (`Surf.proper`). -/
 def no : Solid → Option Refusal
   | .prim sides _ => (sides.find? fun (s, _) => !s.fits || !s.proper).map fun (s, _) =>
-    if s.fits then ⟨.invalid, s!"{s.told} whose numbers are not those of a surface of its kind", [.surf s]⟩
-    else ⟨.invalid, s!"{s.told} with a number that is not well formed, as a root of a number below zero is not", [.surf s]⟩
+    if s.fits then
+        { kind := .invalid, why := s!"{s.told} whose numbers are not those of a surface of its kind",
+          operands := [.surf s] }
+    else
+        { kind := .invalid,
+          why := s!"{s.told} with a number that is not well formed, as a root of a number below zero is not",
+          operands := [.surf s] }
   | .union a b | .inter a b | .diff a b => a.no <|> b.no
   | .refused why => some why
   | .note _ s => s.no
