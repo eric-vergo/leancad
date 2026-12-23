@@ -736,8 +736,8 @@ reason why there are none.
 import LeanKernel
 open LeanKernel Solid
 
-#eval (ball (vec 0 0 0) 1).volumeWithin.toOption.map (·.told)                            -- "4.18879 ± 0.00002"
-#eval (ball (vec 0 0 0) 1).volumeWithin { share := 0, width := 1 / 100 } |>.toOption.map (·.told)
+#eval (ball (vec 0 0 0) 1).volumeWithin.toOption.map (·.told)   -- "4.18879 ± 0.00003"
+#eval (ball (vec 0 0 0) 1).volumeWithin { share := 0, width := 1 / 100 } |>.toOption.map (·.told)   -- "4.192 ± 0.006"
 ```
 
 * `ask.share` is how far apart the bounds may be as a share of the lower one, `ask.width` how far apart in all; either is enough.
