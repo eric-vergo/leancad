@@ -148,8 +148,8 @@ def parts (work : Nat) (b : Box) : Solid → Plan
   | .inter x y => .either (parts work b x) (.either (parts work b y) (alone work b (.inter x y)))
   | .diff x y => .either (parts work b x) (alone work b (.diff x y))
 
-/-- By the parts of the recipe, each with an eighth of `work`, and then all at once. -/
-def of (work : Nat) (s : Solid) (b : Box) : Plan := if b.solid then .either (parts (work / 8) b s) (begin work s b) else .no false
+/-- By the parts of the recipe, each with a quarter of `work`, and then all at once. -/
+def of (work : Nat) (s : Solid) (b : Box) : Plan := if b.solid then .either (parts (work / 4) b s) (begin work s b) else .no false
 
 /-- One cell more: whether the recipe is empty in it, all of it, or neither, in which case the cell is halved. -/
 def looked (l : Look) : Plan :=
