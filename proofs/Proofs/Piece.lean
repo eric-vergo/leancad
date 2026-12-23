@@ -119,7 +119,7 @@ theorem corners'_line {b : Brep} {pick : P3 → Bool} {first : Surf → Bool} {l
     · extract_lets flat _ at he
       obtain ⟨x', hx, he⟩ := bind_ok he
       obtain ⟨y', hy, he⟩ := bind_ok he
-      obtain ⟨z', -, he⟩ := bind_ok he
+      obtain ⟨_, -, he⟩ := bind_ok he
       cases he
       refine ⟨rfl, rfl, fun f g hf hg => ?_⟩
       obtain rfl : s' = f := Option.some.inj (H.1.symm.trans hf)

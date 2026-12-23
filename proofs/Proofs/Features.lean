@@ -12,9 +12,11 @@ statement gives the regularized point set of the result (`Solid.regular`), the c
 
 As in `Proofs/Specs.lean`, each statement is a `Prop`. One is proved by the theorem named after it with `_holds`, and
 one without such a theorem is a goal. `shrunkConvex` is proved, in `Proofs/Shrunk.lean`; the others are goals. Of
-`chamferTakes`, `Proofs/ChamferTaken.lean` proves the case of a solid of flat faces whose boundary tells its edges right
-(`EdgesToldFor`), where each place that the kernel proposes past an end of an edge is not before that end
-(`Solid.ReachesOn`).
+`chamferTakes` these cases are proved, for solids of flat faces:
+
+* in `Proofs/ChamferTaken.lean`, every solid whose boundary tells its edges right (`EdgesToldFor`);
+* in `Proofs/EdgeReads.lean`, every edge that passes an exact test of what the kernel reads of it;
+* in `Proofs/Rounded.lean`, one edge of one block with no such condition, and there one round too.
 
 ## How an edge is described
 
@@ -65,9 +67,11 @@ def reg (A : Set Space) : Set Space := closure (interior A)
 /-- The points of the region `V` that no ball of radius `r` in `V` reaches. -/
 def cusp (r : ℝ) (V : Set Space) : Set Space := {x ∈ V | ∀ c, closedBall c r ⊆ V → x ∉ closedBall c r}
 
-/-- Among the surfaces of `s`, `first` takes the one on which `F` lies and not the one on which `G` lies. -/
-def TakesFirst (s : Solid) (first : Surf → Bool) (F G : Set Space) : Prop := ∀ f ∈ s.surfsOf,
-  ((∀ x ∈ F, f.sideAt (coords x) = 0) → first f = true) ∧ ((∀ x ∈ G, f.sideAt (coords x) = 0) → first f = false)
+/-- Among the surfaces of `s`, `first` takes the one on which `F` lies and not the one on which `G` lies, also where
+such a surface is written with other numbers (`Surf.same`), as the kernel's boundary can have it. -/
+def TakesFirst (s : Solid) (first : Surf → Bool) (F G : Set Space) : Prop :=
+  ∀ g ∈ s.surfsOf, ∀ f, f.Fit → g.same f = some false →
+    ((∀ x ∈ F, g.sideAt (coords x) = 0) → first f = true) ∧ ((∀ x ∈ G, g.sideAt (coords x) = 0) → first f = false)
 
 /-! ### Straight edges between two flat faces -/
 
@@ -303,11 +307,12 @@ noncomputable def across (c : Solid.Corner) (w : Solid.P2) : Space :=
   w.1.val • c.frame.2.1.toSpace + w.2.val • c.frame.2.2.toSpace
 
 /-- The boundary `b` of `s` names a face of the edge from `p` to `q` right, the one that leaves the edge in the
-direction `u₁`, where the other leaves it in the direction `u₂`: it is on a plane of `s`, and `use` tells on which
+direction `u₁`, where the other leaves it in the direction `u₂`: it is on a plane of `s`, which `b` can write with other
+numbers, and `use` tells on which
 side of that plane `s` is. -/
 def FaceRead (s : Solid) (b : Brep) (use : Use) (p q u₁ u₂ : Space) (convex : Bool) : Prop :=
-  ∃ f ∈ s.surfsOf, b.surfs[use.surf]? = some f ∧ (∃ n d, f = .plane n d) ∧
-    (∀ τ α, f.sideAt (coords (beside p q u₁ u₂ τ α 0)) = 0) ∧
+  ∃ g ∈ s.surfsOf, ∃ f, b.surfs[use.surf]? = some f ∧ f.Fit ∧ g.same f = some false ∧ (∃ n d, f = .plane n d) ∧
+    (∀ τ α, g.sideAt (coords (beside p q u₁ u₂ τ α 0)) = 0) ∧
     ∀ τ α β, 0 < β → (f.sideAt (coords (beside p q u₁ u₂ τ α β)) < 0 ↔ use.out = convex)
 
 /-- The kernel reads the end `p` of the edge from `p` to `q` right. The end `x` is at `p`, and `x.on` leads out of the

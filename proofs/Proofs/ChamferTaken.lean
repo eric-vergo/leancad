@@ -12,10 +12,9 @@ the corner that the chamfer changes, and nothing else, for a solid of flat faces
 faces, and the edge any angle below half a turn. Past the edge's ends the solid has nothing in the changed part of the
 corner.
 
-Two conditions stay. The kernel has to read the edge right from its boundary of the solid (`Spec.EdgeTold`): that is a
-condition on the one edge and call. And each place that `Stop.reach` proposes past an end of an edge must not be before
-that end (`Spec.ReachesOn`), which is a goal: the kernel computes the place with floats, which Lean's proofs say nothing
-about. How far past the end the place is makes no difference.
+One condition stays: the kernel has to read the edge right from its boundary of the solid (`Spec.EdgeTold`). It is a
+condition on the one edge and call. The kernel proposes with floats how far past an end of the edge the change goes, and
+the theorem holds for every place at that end or past it, which is all that `Stop.reach` is asked for.
 
 The proof follows the kernel. `Corner.piece` gives the swept triangle of the chamfer, and `Corner.between` ends it
 past the edge's ends. Where faces of the solid stop it, `Solid.agrees` has shown that the solid is just what those
@@ -209,19 +208,29 @@ theorem told_spec {g : Ground} {hull : List P2} {l : List P3} {z : Space}
       ((if turned then -1 else 1) * x < 0 ↔ (k != turned) = true)) x turned k h0 hk
   · exact sideOver_spec hV hz hf h0 h
 
-/-- Every place that `Stop.reach` gives is on the line that leaves the edge at its end, at a distance that is not below
-zero. -/
-def ReachesOn : Prop := ∀ (t : Stop) (i n : P3) (hull : List P2) (q : P3), t.reach i n hull = .ok q →
-  ∃ d : ℚ, 0 ≤ d ∧ q = t.at_ + t.on.smul (.ofRat d)
+/-- The place that `Stop.reach` gives for an end of an edge is at that end or past it. -/
+theorem reach_spec {t : Stop} (ha : t.at_.Fit) (ho : t.on.Fit) {i n : P3} {hull : List P2} {q : P3}
+    (h : t.reach i n hull = .ok q) : q.Fit ∧ ∃ d : ℝ, 0 ≤ d ∧ q.toSpace = t.at_.toSpace + d • t.on.toSpace := by
+  unfold Stop.reach at h
+  split at h
+  · cases h
+    exact ⟨ha, 0, le_rfl, by rw [zero_smul, add_zero]⟩
+  · split at h
+    · rename_i d hd
+      cases h
+      have k := List.find?_some hd
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at k
+      have fd : (Surd.ofRat d).Fit := Surd.fit_ofRat d
+      exact ⟨fit_add3 ha (fit_smul fd ho), d, by exact_mod_cast k.1, by
+        rw [toSpace_add, toSpace_smul ho fd, Surd.val_ofRat]⟩
+    · cases h
 
-theorem forward_of (h : ReachesOn) {t : Stop} (ha : t.at_.Fit) (ho : t.on.Fit) (i n : P3) (hull : List P2) :
+theorem forward_of {t : Stop} (ha : t.at_.Fit) (ho : t.on.Fit) (i n : P3) (hull : List P2) :
     t.Forward i n hull := fun q hq => by
-  obtain ⟨d, hd, rfl⟩ := h t i n hull q hq
-  have fd : (Surd.ofRat d).Fit := Surd.fit_ofRat d
-  refine ⟨fit_add3 ha (fit_smul fd ho), ?_⟩
-  rw [toSpace_add, toSpace_smul ho fd, Surd.val_ofRat, inner_add_right, inner_smul_right]
-  have : (0 : ℝ) ≤ d := by exact_mod_cast hd
-  have := mul_nonneg this (real_inner_self_nonneg (x := t.on.toSpace))
+  obtain ⟨fq, d, hd, e⟩ := reach_spec ha ho hq
+  refine ⟨fq, ?_⟩
+  rw [e, inner_add_right, inner_smul_right]
+  have := mul_nonneg hd (real_inner_self_nonneg (x := t.on.toSpace))
   linarith
 
 /-- The surfaces of a solid of planes make up a thin set. -/
@@ -318,7 +327,7 @@ theorem goesOn_false {s : Solid} {x : Stop} {p q u₁ u₂ : Space} {d e : ℝ} 
 
 /-- Where the kernel reads the edge right, what it takes for a chamfer of a convex edge between flat faces is what the
 chamfer should take. -/
-theorem cut_of_read (hr : ReachesOn) {s : Solid} {b : Brep} {x y : Stop} {m : P3} {p q u₁ u₂ : Space} {d e : Surd}
+theorem cut_of_read {s : Solid} {b : Brep} {x y : Stop} {m : P3} {p q u₁ u₂ : Space} {d e : Surd}
     {r : Option Solid} (hs : s.Fit) (hp : s.Proper) (flat : Flat s) (no : s.no = none) (fd : d.Fit) (fe : e.Fit)
     (d0 : 0 < d.val) (e0 : 0 < e.val) (ne : p ≠ q) (s1 : inner ℝ u₁ (q - p) = 0) (s2 : inner ℝ u₂ (q - p) = 0)
     (li : LinearIndependent ℝ ![u₁, u₂]) (hm : m.toSpace = midpoint ℝ p q)
@@ -444,8 +453,8 @@ theorem cut_of_read (hr : ReachesOn) {s : Solid} {b : Brep} {x y : Stop} {m : P3
   have s2' : inner ℝ u₂ (p - q) = 0 := by rw [← neg_sub, inner_neg_right, s2, neg_zero]
   obtain ⟨sub, sup⟩ := Corner.between_points E.ends E.straight E.kind (goesOn_false ne s1 s2 li E.end₁ hC)
     (goesOn_false ne.symm s1' s2' li E.end₂ hC') (be E.end₁) (be E.end₂) ⟨E.end₁.fit.2.1, E.end₁.fit.1⟩
-    ⟨E.end₂.fit.2.1, E.end₂.fit.1⟩ (forward_of hr E.end₁.fit.1 E.end₁.fit.2.1 _ _ _)
-    (forward_of hr E.end₂.fit.1 E.end₂.fit.2.1 _ _ _) hP
+    ⟨E.end₂.fit.2.1, E.end₂.fit.1⟩ (forward_of E.end₁.fit.1 E.end₁.fit.2.1 _ _ _)
+    (forward_of E.end₂.fit.1 E.end₂.fit.2.1 _ _ _) hP
   simp only [List.mem_singleton, iUnion_iUnion_eq_left] at sub sup
   have put : (c.put s (some P)).points = s.points \ P.points := by simp only [Corner.put, E.kind, ite_true]; rfl
   rw [put]
@@ -485,18 +494,12 @@ theorem cut_of_read (hr : ReachesOn) {s : Solid} {b : Brep} {x y : Stop} {m : P3
       rw [this]
       have : 0 ≤ 1 - τ := by linarith
       simp only [RCLike.conj_to_real]; positivity
-    · obtain ⟨d1, d1', rfl⟩ := hr _ _ _ _ _ hp'
-      obtain ⟨d2, d2', rfl⟩ := hr _ _ _ _ _ hq'
-      have fd1 : (Surd.ofRat d1).Fit := Surd.fit_ofRat d1
-      have fd2 : (Surd.ofRat d2).Fit := Surd.fit_ofRat d2
-      have fp := fit_add3 E.end₁.fit.1 (fit_smul fd1 E.end₁.fit.2.1)
-      have fq := fit_add3 E.end₂.fit.1 (fit_smul fd2 E.end₂.fit.2.1)
-      have ep : (x.at_ + x.on.smul (Surd.ofRat d1)).toSpace = p - (d1 * a1) • (q - p) := by
-        rw [toSpace_add, toSpace_smul E.end₁.fit.2.1 fd1, Surd.val_ofRat, E.end₁.place, oa]; module
-      have eq : (y.at_ + y.on.smul (Surd.ofRat d2)).toSpace = q + (d2 * a2) • (q - p) := by
-        rw [toSpace_add, toSpace_smul E.end₂.fit.2.1 fd2, Surd.val_ofRat, E.end₂.place, ob]; module
-      have D1 : (0 : ℝ) ≤ d1 * a1 := mul_nonneg (by exact_mod_cast d1') pa.le
-      have D2 : (0 : ℝ) ≤ d2 * a2 := mul_nonneg (by exact_mod_cast d2') pb.le
+    · obtain ⟨fp, d1, d1', ep⟩ := reach_spec E.end₁.fit.1 E.end₁.fit.2.1 hp'
+      obtain ⟨fq, d2, d2', eq⟩ := reach_spec E.end₂.fit.1 E.end₂.fit.2.1 hq'
+      have ep : p'.toSpace = p - (d1 * a1) • (q - p) := by rw [ep, E.end₁.place, oa]; module
+      have eq : q'.toSpace = q + (d2 * a2) • (q - p) := by rw [eq, E.end₂.place, ob]; module
+      have D1 : 0 ≤ d1 * a1 := mul_nonneg d1' pa.le
+      have D2 : 0 ≤ d2 * a2 := mul_nonneg d2' pb.le
       have corner_ : ∀ {v : P3} {r : P2}, v.Fit → r.1.Fit ∧ r.2.Fit →
           (v + c.frame.2.1.smul r.1 + c.frame.2.2.smul r.2).Fit ∧
           (v + c.frame.2.1.smul r.1 + c.frame.2.2.smul r.2).toSpace = v.toSpace + (r.1.val • I + r.2.val • N) :=
@@ -507,16 +510,16 @@ theorem cut_of_read (hr : ReachesOn) {s : Solid} {b : Brep} {x y : Stop} {m : P3
         fun f v hf h0 hv => told_spec ?_ ?_ ?_ hf h0 hv).1 (interior_subset hzA)
       · obtain ⟨m, hm, hfm⟩ := hof l hl f hf
         exact (List.mem_append.1 hm).elim (fun hm => E.end₁.fit.2.2 m hm f hfm) fun hm => E.end₂.fit.2.2 m hm f hfm
-      · obtain ⟨f1, m1, g1, -, -, o1⟩ := E.face₁
-        obtain ⟨f2, m2, g2, -, -, o2⟩ := E.face₂
-        have pl : ∀ f ∈ s.surfsOf, f.IsPlane := fun f hf => by
-          obtain ⟨n, d, e, hn, hd, -⟩ := flat' f hf
-          exact ⟨n, d, e, hn, hd⟩
+      · obtain ⟨-, -, f1, g1, t1, -, m1, -, o1⟩ := E.face₁
+        obtain ⟨-, -, f2, g2, t2, -, m2, -, o2⟩ := E.face₂
+        have pl : ∀ {f : Surf}, f.Fit → (∃ n d, f = .plane n d) → f.IsPlane := by
+          rintro _ hf ⟨n, d, rfl⟩
+          exact ⟨n, d, rfl, hf.1, hf.2⟩
         have := o2 τ β α α0
         rw [beside_comm] at this
         simp only [Corner.own, List.filterMap_cons, List.filterMap_nil, g1, g2, Option.map_some, List.mem_cons,
           List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
-        exact ⟨⟨pl _ m1, o1 τ α β β0⟩, pl _ m2, this⟩
+        exact ⟨⟨pl t1 m1, o1 τ α β β0⟩, pl t2 m2, this⟩
       · simp only [List.flatMap_cons, List.flatMap_nil, List.map_cons, List.map_nil, List.cons_append, List.nil_append,
           List.append_nil, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
         exact ⟨(corner_ fp fu).1, (corner_ fp fw).1, (corner_ fp f00).1, (corner_ fq fu).1, (corner_ fq fw).1,
@@ -531,8 +534,8 @@ theorem cut_of_read (hr : ReachesOn) {s : Solid} {b : Brep} {x y : Stop} {m : P3
         generalize u.1.val • I + u.2.val • N = Uv
         generalize w.1.val • I + w.2.val • N = Wv
         simp only [PlaneEdges.zero_val, zero_smul, add_zero, inner_add_right, inner_sub_right, inner_smul_right]
-        generalize (d1 : ℝ) * a1 = E1 at *
-        generalize (d2 : ℝ) * a2 = E2 at *
+        generalize d1 * a1 = E1 at *
+        generalize d2 * a2 = E2 at *
         generalize inner ℝ n p = np
         generalize inner ℝ n q = nq
         generalize inner ℝ n Uv = gu
@@ -589,7 +592,7 @@ theorem bevelled_ok {s t : Solid} {pick : P3 → Bool} {first : Surf → Bool} {
 
 /-- **A chamfer of a convex edge that ends square**, on a solid of flat faces, takes away what it should, where the
 kernel reads that edge right. That is a condition on the one edge and call. -/
-theorem chamfer_of_edgeTold (hr : ReachesOn) {s t : Solid} {pick : P3 → Bool} {first : Surf → Bool} {d e : Surd}
+theorem chamfer_of_edgeTold {s t : Solid} {pick : P3 → Bool} {first : Surf → Bool} {d e : Surd}
     {m : P3} {p q u₁ u₂ : Space} (hs : s.Fit) (hp : s.Proper) (flat : Flat s) (fd : d.Fit) (fe : e.Fit) (d0 : 0 < d.val)
     (e0 : 0 < e.val) (ne : p ≠ q) (s1 : inner ℝ u₁ (q - p) = 0) (s2 : inner ℝ u₂ (q - p) = 0)
     (li : LinearIndependent ℝ ![u₁, u₂]) (mid : m.toSpace = midpoint ℝ p q)
@@ -608,25 +611,26 @@ theorem chamfer_of_edgeTold (hr : ReachesOn) {s t : Solid} {pick : P3 → Bool} 
   have no := no_of_make hb
   -- The first face of the cross-section is the one that `first` takes.
   have order : ∀ {x y : Stop} {p' q' v₁ v₂ : Space}, EdgeRead s b c x y m p' q' v₁ v₂ true → c.at_ = (0, 0) ∧
-      c.oval = none ∧ c.first.centre = none ∧ c.second.centre = none ∧ ∃ f ∈ s.surfsOf, ∃ g ∈ s.surfsOf,
-        (∀ τ α, f.sideAt (coords (beside p' q' v₁ v₂ τ α 0)) = 0) ∧
-        (∀ τ α, g.sideAt (coords (beside p' q' v₂ v₁ τ α 0)) = 0) ∧ (first g = true → first f = true) := fun E => by
+      c.oval = none ∧ c.first.centre = none ∧ c.second.centre = none ∧ ∃ f' ∈ s.surfsOf, ∃ g' ∈ s.surfsOf, ∃ f g,
+        f.Fit ∧ g.Fit ∧ f'.same f = some false ∧ g'.same g = some false ∧
+        (∀ τ α, f'.sideAt (coords (beside p' q' v₁ v₂ τ α 0)) = 0) ∧
+        (∀ τ α, g'.sideAt (coords (beside p' q' v₂ v₁ τ α 0)) = 0) ∧ (first g = true → first f = true) := fun E => by
     obtain ⟨at0, ov, k⟩ := corners'_line hl List.mem_cons_self E.straight
-    obtain ⟨f, mf, bf, pf, zf, -⟩ := E.face₁
-    obtain ⟨g, mg, bg, pg, zg, -⟩ := E.face₂
+    obtain ⟨f', mf, f, bf, tf, ef, pf, zf, -⟩ := E.face₁
+    obtain ⟨g', mg, g, bg, tg, eg, pg, zg, -⟩ := E.face₂
     obtain ⟨k0, k1, k2⟩ := k f g bf bg
-    exact ⟨at0, ov, k1 pf, k2 pg, f, mf, g, mg, zf, zg, k0⟩
+    exact ⟨at0, ov, k1 pf, k2 pg, f', mf, g', mg, f, g, tf, tg, ef, eg, zf, zg, k0⟩
   have S1 : inner ℝ u₁ (p - q) = 0 := by rw [← neg_sub, inner_neg_right, s1, neg_zero]
   have S2 : inner ℝ u₂ (p - q) = 0 := by rw [← neg_sub, inner_neg_right, s2, neg_zero]
   -- The kernel cannot have taken the faces the other way round.
   have not : ∀ {x y : Stop} {p' q' : Space}, (∀ u₁ u₂ τ α β, ∃ σ, beside p q u₁ u₂ τ α β = beside p' q' u₁ u₂ σ α β) →
       ¬ EdgeRead s b c x y m p' q' u₂ u₁ true := fun sw E => by
-    obtain ⟨-, -, -, -, f, mf, g, mg, zf, zg, k⟩ := order E
-    have g1 : first g = true := (hf g mg).1 (by
+    obtain ⟨-, -, -, -, f', mf, g', mg, f, g, tf, tg, ef, eg, zf, zg, k⟩ := order E
+    have g1 : first g = true := (hf g' mg g tg eg).1 (by
       rintro _ ⟨τ, α, -, rfl⟩
       obtain ⟨σ, e⟩ := sw u₁ u₂ τ α 0
       rw [e]; exact zg _ _)
-    have f1 : first f = false := (hf f mf).2 (by
+    have f1 : first f = false := (hf f' mf f tf ef).2 (by
       rintro _ ⟨τ, α, -, rfl⟩
       rw [← beside_comm]
       obtain ⟨σ, e⟩ := sw u₂ u₁ τ α 0
@@ -641,21 +645,21 @@ theorem chamfer_of_edgeTold (hr : ReachesOn) {s t : Solid} {pick : P3 → Bool} 
     obtain ⟨r, hr', ht⟩ := ht c rfl c1 c2
     change reg t.points = _
     rw [ht]
-    exact cut_of_read hr hs hp flat no fd fe d0 e0 ne s1 s2 li mid E at0 ov c1 c2 hC hr'
+    exact cut_of_read hs hp flat no fd fe d0 e0 ne s1 s2 li mid E at0 ov c1 c2 hC hr'
   · obtain ⟨at0, ov, c1, c2, -⟩ := order E
     obtain ⟨r, hr', ht⟩ := ht c rfl c1 c2
     change reg t.points = _
-    have := cut_of_read hr hs hp flat no fd fe d0 e0 ne.symm S1 S2 li (mid.trans (midpoint_comm ..)) E
+    have := cut_of_read hs hp flat no fd fe d0 e0 ne.symm S1 S2 li (mid.trans (midpoint_comm ..)) E
       at0 ov c1 c2 (by rw [chamferPrism_swap, slabOf_swap]; exact hC) hr'
     rw [ht, this, chamferPrism_swap]
   · exact (not same E).elim
   · exact (not swap E).elim
 
 /-- `ChamferTakesFor` holds for a solid of flat faces whose boundary tells its edges right. -/
-theorem chamferTakesFor_of_edgesTold (hr : ReachesOn) {s : Solid} (hs : s.Fit) (hp : s.Proper) (flat : Flat s)
+theorem chamferTakesFor_of_edgesTold {s : Solid} (hs : s.Fit) (hp : s.Proper) (flat : Flat s)
     (told : EdgesToldFor s) : ChamferTakesFor s :=
   fun _ pick first _ _ m p q u₁ u₂ fd fe d0 e0 S hpick hf hC h ha =>
-    chamfer_of_edgeTold hr hs hp flat fd fe d0 e0 S.ne S.square₁ S.square₂ S.independent S.middle
+    chamfer_of_edgeTold hs hp flat fd fe d0 e0 S.ne S.square₁ S.square₂ S.independent S.middle
       (told pick first m p q u₁ u₂ true S hpick) hf hC h ha
 
 end LeanKernel.Spec

@@ -87,10 +87,10 @@ def Corner.told (c : Corner) (g : Ground) (hull : List P2) (l : List P3) (s : Su
 cross-section `s` swept along the edge, and has all of that between the planes through the ends, but for what the
 faces at the ends cut off where they are shown to be all that the solid has there. -/
 theorem Corner.between_points {c : Corner} {g : Ground} {a b : P2} {l hull : List P2} {s : List Solid} {x y : Stop}
-    {P : Solid} (he : c.ends = some (x, y)) (ha : c.axis = none) (hc : c.convex = true) (gx : x.goesOn = false)
-    (gy : y.goesOn = false) (bx : x.beside = []) (by_ : y.beside = []) (fx : x.on.Fit ∧ x.at_.Fit)
-    (fy : y.on.Fit ∧ y.at_.Fit) (rx : x.Forward c.frame.2.1 c.frame.2.2 hull)
-    (ry : y.Forward c.frame.2.1 c.frame.2.2 hull) (h : c.between g (a :: b :: l) hull s none = .ok P) :
+    {keep : Option Surf} {P : Solid} (he : c.ends = some (x, y)) (ha : c.axis = none) (hc : c.convex = true)
+    (gx : x.goesOn = false) (gy : y.goesOn = false) (bx : x.beside = []) (by_ : y.beside = [])
+    (fx : x.on.Fit ∧ x.at_.Fit) (fy : y.on.Fit ∧ y.at_.Fit) (rx : x.Forward c.frame.2.1 c.frame.2.2 hull)
+    (ry : y.Forward c.frame.2.1 c.frame.2.2 hull) (h : c.between g (a :: b :: l) hull s keep = .ok P) :
     P.points ⊆ ⋃ t ∈ s, t.points ∧ ∀ z ∈ ⋃ t ∈ s, t.points,
       inner ℝ x.on.toSpace z ≤ inner ℝ x.on.toSpace x.at_.toSpace →
       inner ℝ y.on.toSpace z ≤ inner ℝ y.on.toSpace y.at_.toSpace →
@@ -103,9 +103,12 @@ theorem Corner.between_points {c : Corner} {g : Ground} {a b : P2} {l hull : Lis
   unfold Corner.between at h
   rw [he, ha] at h
   extract_lets made less within' own whole' parted cap flat turn wide off big aside nearer jp at h
-  obtain ⟨_, -, h⟩ := bind_ok h
-  obtain ⟨cut, -, h⟩ := bind_ok h
-  replace h : jp cut = .ok P := h
+  obtain ⟨cut, h⟩ : ∃ cut, jp cut = .ok P := by
+    split at h
+    · exact ⟨_, h⟩
+    · obtain ⟨_, -, h⟩ := bind_ok h
+      exact ⟨_, h⟩
+    · exact ⟨_, h⟩
   simp -zeta only [jp] at h
   clear * - h he ha hc gx gy bx by_ fx fy rx ry hU
   have whole : ∀ (t : Stop) (z : Space), Keeps t.faces z →
