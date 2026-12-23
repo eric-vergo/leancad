@@ -50,8 +50,9 @@ inductive Refusal.Kind where
   end. -/
   | unclosed
   /-- A result of the kernel that another result of it contradicts: a volume outside the bounds computed from the
-  recipe, or a volume or an area below zero (`Report.checked`). The kernel is at fault, except in one case: a box given
-  by hand that does not hold its part can put a right volume outside the bounds, or give a volume below zero. -/
+  recipe, a volume or an area below zero (`Report.checked`), or a STEP file that, read back, is not one of its solid
+  (`Reread.check`). The kernel is at fault, except in one case: a box given by hand that does not hold its part can put a
+  right volume outside the bounds, or give a volume below zero. -/
   | contradicted
   /-- A refusal not sorted into one of the kinds above. -/
   | unclassified

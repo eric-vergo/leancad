@@ -2,8 +2,11 @@ name = "leancad_proofs"
 version = "0.1.0"
 defaultTargets = ["Proofs"]
 
+# LeanCert's tactics take `native_decide` by default, which trusts the compiler. Here the kernel checks what they find.
+# `axioms.lean` finds a proof that sets the option back.
 [leanOptions]
 autoImplicit = false
+weak.leancert.trust = "kernel"
 
 [[require]]
 name = "leancad"
@@ -13,6 +16,13 @@ path = ".."
 name = "mathlib"
 scope = "leanprover-community"
 rev = "v4.36.0"
+
+# Proved bounds on functions of one variable: polynomials and what is made of them. The proofs alone use it, never the
+# kernel. By Alejandro Radisic and the LeanCert contributors, under the Apache License 2.0 (`LICENSE` in the package).
+[[require]]
+name = "LeanCert"
+git = "https://github.com/alerad/leancert"
+rev = "fe6aa4903b16e9b27209deac8a64302abd62e030"
 
 [[lean_lib]]
 name = "Proofs"

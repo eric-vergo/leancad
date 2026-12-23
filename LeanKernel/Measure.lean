@@ -1509,27 +1509,33 @@ def Face.Part.volume (p : Face.Part) : Val :=
 /-- Whether `a` is shown to be zero or less. -/
 def notAbove (a : Val) : Bool := a.sign?.any (· ≤ 0)
 
-/-- The measures of `faces`, each with the kind of its surface. A face with edges has an area above zero and at least one part,
-and faces that bound a solid a volume above zero. Where one is shown not to have it, an edge or a face was not found, and we
-refuse. A face with no edges is a whole surface, which can have shrunk to a point. -/
+/-- The measures of `f`. A face with edges has an area above zero and at least one part. Where it is shown not to have it, an
+edge was not found, and we refuse. A face with no edges is a whole surface, which can have shrunk to a point. -/
+def Face.bounded (f : Face) : Res Face.Part := do
+  let p ← f.measure
+  if !f.loops.isEmpty && (p.area.any notAbove || p.parts ≤ 0) then
+    refuse .unclosed s!"a {f.surf.kind}'s face whose edges do not bound it" [.surf f.surf]
+  return p
+
+/-- The measures of `faces` (`Face.bounded`), each with the kind of its surface. Faces that bound a solid have a volume above
+zero. Where they are shown not to have it, a face was not found, and we refuse. -/
 def Face.measures (faces : List Face) : Res (List (String × Face.Part)) := do
-  let parts ← faces.mapM fun f => do
-    let p ← f.measure
-    if !f.loops.isEmpty && (p.area.any notAbove || p.parts ≤ 0) then
-      refuse .unclosed s!"a {f.surf.kind}'s face whose edges do not bound it" [.surf f.surf]
-    return (f.surf.kind, p)
+  let parts ← faces.mapM fun f => return (f.surf.kind, ← f.bounded)
   if faces.any (!·.loops.isEmpty) && notAbove (Val.sum (parts.map (·.2.volume))) then
     refuse .unclosed "the faces found bound no solid" ((faces.map (·.surf)).eraseDups.map .surf)
   return parts
+
+/-- The sum of the counts for each kind of surface present, in order of first appearance. -/
+def kindsOf (parts : List (String × Int)) : List (String × Int) :=
+  (parts.map (·.1)).eraseDups.filterMap fun k =>
+    let n := (parts.filter (·.1 = k)).foldl (fun n p => n + p.2) 0
+    if n = 0 then none else some (k, n)
 
 def Brep.measure (b : Brep) : Res Report := do
   if !b.closed then refuse .unclosed "the boundary found does not close"
   let faces ← b.faces
   let parts ← Face.measures faces
-  -- The count for each kind of surface present, in order of first appearance.
-  let kinds := (parts.map (·.1)).eraseDups.filterMap fun k =>
-    let n : Int := (parts.filter (·.1 = k)).foldl (fun n p => n + p.2.parts) 0
-    if n = 0 then none else some (k, n)
+  let kinds := kindsOf (parts.map fun (k, p) => (k, p.parts))
   let volume := Val.sum (parts.map (·.2.volume))
   let area := (parts.mapM fun (p : String × Face.Part) => p.2.area).map Val.sum
   -- What is proved about closed forms is about well-formed ones, so a report gives no other.
