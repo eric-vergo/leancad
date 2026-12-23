@@ -113,7 +113,7 @@ private def bernstein (n : Nat) (t : Float) : FloatArray × FloatArray := Id.run
   return (b, d)
 
 /-- The point of a patch at `(u, v)` with its two derivatives. -/
-private def Piece.at_ (s : Piece) (u v : Float) : F3 × F3 × F3 := Id.run do
+def Piece.at_ (s : Piece) (u v : Float) : F3 × F3 × F3 := Id.run do
   let (a, a') := bernstein s.du u
   let (b, b') := bernstein s.dv v
   let mut l : FloatArray := .mk (Array.replicate 12 0)
@@ -136,7 +136,7 @@ private def apart (p q : F3) : Float := F3.len (p - q)
 
 /-- The parameters of the point of a patch nearest to `q`, by the **Gauss–Newton method** from `(u, v)`, which stays within the patch. It goes
 on as long as it comes nearer, or to as many steps as a float has digits. -/
-private def Piece.foot (s : Piece) (q : F3) (u v : Float) : Float × Float := Id.run do
+def Piece.foot (s : Piece) (q : F3) (u v : Float) : Float × Float := Id.run do
   let in_ := fun (x : Float) => max 0 (min 1 x)
   let mut u := u
   let mut v := v
@@ -169,7 +169,7 @@ private def Piece.find (s : Piece) (q : F3) (e : Float) : Option (Float × Float
     if apart (s.at_ u v).1 q ≤ e then some (u, v) else none
 
 /-- The point of a piece of a curve at `t`. -/
-private def Piece.point (c : Piece) (t : Float) : F3 := (c.at_ t 0).1
+def Piece.point (c : Piece) (t : Float) : F3 := (c.at_ t 0).1
 
 /-- The highest degree of a path. The work of `holds` goes up with the square of it, and the number of pieces that a curve is cut into
 goes down with the root of one more than it, which for the nine digits of a file's accuracy (`Reread.accuracy`) is least about here. -/
@@ -213,7 +213,7 @@ private def until_ (c s : Piece) (e : Float) : Option Float := do
   return t
 
 /-- The piece `p` of a curve cut in two at `t`. -/
-private def cutAt (t : Rat) (p : Patch) : Patch × Patch :=
+def cutAt (t : Rat) (p : Patch) : Patch × Patch :=
   let (x, y) := (Fine.ofRat (1 - t), Fine.ofRat t)
   let mix := fun (a b : Pole) => (⟨x * a.x + y * b.x, x * a.y + y * b.y, x * a.z + y * b.z, x * a.w + y * b.w⟩ : Pole)
   let (a, b) := Patch.cut (List.zipWith mix) p.net

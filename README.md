@@ -76,6 +76,7 @@ The kernel is in `LeanKernel/`, the proofs are a separate package in `proofs/`, 
 | `Skin.lean` | Offsets: growing, shrinking, shelling and thickening solids |
 | `Edit.lean` | Chamfers, fillets, drafts, and deleting and moving faces |
 | `Upon.lean` | Whether a curve is near a surface that is given by control points, from end to end. Tested, not proved |
+| `LoftUpon.lean` | Whether the curves and surfaces that are written of a loft are on its skin, from end to end, and cover it once. Tested, not proved |
 | `Ops.lean`, `Step.lean` | Blocks, balls, extrusion, revolution and rigid motions; STEP export |
 | `Draw.lean` | Rendering a solid by ray casting, in floating point |
 | `Carried.lean` | The volume swept by a revolved tool moving along lines and arcs perpendicular to its axis |
