@@ -66,7 +66,7 @@ def addTo {α β : Type} : List (α × List β) → β → List (α × List β)
 `(ρ, z)` is given up one side by `start` and `legs`, from its axis at the bottom to its axis at the top. The profile
 never descends, so that at each height the tool is one disc. The tool's origin starts at `here`, and `course` lists its
 moves. -/
-def carried (start : P2) (legs : List Leg) (here : P3) (course : List Go) : Res Solid := do
+def carried (start : P2) (legs : List Leg) (here : P3) (course : List Go) : Res Solid := Res.during "carried" do
   let sides := ((start :: legs.map Leg.stop).zip legs)
   let up := sides.all fun (a, l) => match l with
     | .to b => (b.2 - a.2).sign ≥ 0

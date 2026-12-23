@@ -271,7 +271,7 @@ theorem walk_next {backs through : List Turn} {goal : Turn} {toAt : Option Bool}
         else do
           let __do_lift ← Along.walk backs through goal toAt fuel t (!high) !ccw
           pure ((high, ccw, pos, t) :: __do_lift)
-      | _ => Except.error ("a crossing that does not come to its end" : Refusal)) = Except.ok legs →
+      | _ => Except.error (Refusal.mk .undecided "a crossing that does not come to its end" [] none)) = Except.ok legs →
       ∃ t k rest, t ∈ backs ∧ Turn.ahead pos ccw t = some k ∧
         (∀ t' ∈ backs ++ through, ∀ k', Turn.ahead pos ccw t' = some k' → Turn.before k' k = false) ∧
         legs = (high, ccw, pos, t) :: rest ∧ Along.walk backs through goal toAt fuel t (!high) (!ccw) = .ok rest := by

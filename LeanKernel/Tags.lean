@@ -9,9 +9,11 @@ parts carries both names. An edge is named by its faces, and by its place among 
 
 Tags are read from the recipe after its boundary is built, and nothing that builds it reads them: a tag changes no
 point, no measure, no count and no refusal. An operation that carries tags onto what it makes puts them in notes around
-whole parts, so that its result without its notes is what it gives for the recipe without tags. Each face is matched to
-the recipe's surfaces by `Surf.same`, since the boundary's surfaces are those of the recipe scaled and scaled back,
-which may be written differently.
+whole parts, where they name single surfaces (`Note.sides`), so that its result without its notes is what it gives for
+the recipe without tags. A name stays with its own face: a face that an operation moves takes it along, a face it makes
+between others gets the names that all of those have, and a name that cannot be told for certain is given up. Each face
+is matched to the recipe's surfaces by `Surf.same`, since the boundary's surfaces are those of the recipe scaled and
+scaled back, which may be written differently.
 
 ## Main definitions
 
@@ -19,7 +21,8 @@ which may be written differently.
 * `LeanKernel.Brep.faceSides`: the surface and side of each face, in the order of `Brep.faces`.
 * `LeanKernel.Brep.faceTags`: the tags of each face, in the order of `Brep.faces`.
 * `LeanKernel.Brep.edgeTags`: the faces of each edge, with its place among the edges between them.
-* `LeanKernel.Solid.withTagsIn`: a part that an operation adds, with the tags it may carry.
+* `LeanKernel.Solid.carrying`, `LeanKernel.Solid.renamed`: what an operation makes, with the names of its surfaces.
+* `LeanKernel.Solid.naming`: what an operation makes, with a name for its new faces.
 * `LeanKernel.Refusal.tagsIn`: the tags of the surfaces a refusal is about.
 
 ## Tags
@@ -53,6 +56,9 @@ def faceSides (b : Brep) : List (Nat × Bool) :=
     if b.edges.any fun e => e.uses.any fun u => u.surf = i && u.out = out then some (i, out) else none) ++
   b.whole.filter fun (i, _) => i < b.surfs.length
 
+/-- `b.shown` is the surface of each face of `b`, in the order of `faceSides`. -/
+def shown (b : Brep) : List Surf := b.faceSides.filterMap fun (i, _) => b.surfs[i]?
+
 /-- `b.faceTags s` is each face of the boundary `b` of the recipe `s`, in the order of `Brep.faces` (`faceSides`), with
 the tags of the parts of `s` that have its surface (`Surf.tagsIn`). -/
 def faceTags (b : Brep) (s : Solid) : List FaceTags :=
@@ -85,13 +91,82 @@ def sharedOf : List (List String) → List String
   | [] => []
   | l :: rest => l.filter fun t => rest.all (·.contains t)
 
-/-- `s.withTagsIn l named` is `s` with a note of those tags of `l` that each surface of `s` carries in a recipe whose
-surfaces, with their tags, are `named` (`Solid.surfTags`), where that recipe has the surface. A part that an operation
-adds to that recipe with this note gives no face on one of the recipe's own surfaces a tag it did not have. -/
-def Solid.withTagsIn (s : Solid) (l : List String) (named : List (Surf × List String)) : Solid :=
-  if l.isEmpty then s else
-    let sides := (Solid.surfsOf s).filter fun t => named.any fun (u, _) => (t.same u).isSome
-    s.withTags (l.filter fun tag => sides.all fun t => (t.tagsIn named).contains tag)
+/-- `t.among l` is whether the surface `t` is one of `l` (`Surf.same`). -/
+def Surf.among (t : Surf) (l : List Surf) : Bool := l.any fun u => (t.same u).isSome
+
+/-- `gathered l` is the surfaces of `l`, each once (`Surf.same`), with all the tags that `l` gives it. -/
+def gathered (l : List (Surf × List String)) : List (Surf × List String) :=
+  (l.foldl (fun acc (t, _) => if t.among acc then acc else t :: acc) []).reverse.map fun t => (t, t.tagsIn l)
+
+/-- `agreed l` is the surfaces of `l`, each once (`Surf.same`), with the tags that `l` gives it every time. Faces that come
+to lie on one surface cannot be told apart by it, so a name of only one of them is given up. -/
+def agreed (l : List (Surf × List String)) : List (Surf × List String) :=
+  (gathered l).map fun (t, _) => (t, sharedOf (l.filterMap fun (u, tags) => if (t.same u).isSome then some tags else none))
+
+namespace Solid
+
+/-- `made.renamed s l` is the recipe `made`, which an operation built from the recipe `s`, with the names `l` of its
+surfaces and no others: for an operation that leaves no face of `s` where it was. Where `s` has no name, it is `made`,
+and `l` is not worked out. -/
+def renamed (made s : Solid) (l : Unit → List (Surf × List String)) : Solid :=
+  if s.surfTags.all (·.2.isEmpty) then made else
+    let there := made.surfsOf
+    made.unnamed.withSides (agreed ((l ()).filter (·.1.among there)))
+
+/-- `made.carrying shown s l` is the recipe `made`, which an operation built from the recipe `s`, whose faces lie on the
+surfaces `shown` (`Brep.shown`), with the names that `s` gives its surfaces, and those that `l` gives the surfaces the
+operation made. A name is that of a surface, so where a face of `s` lies on a surface that the operation made too, no
+one can tell the two apart by it, and the surface keeps only the names that both have. Where `s` has no name, it is
+`made`, and `l` is not worked out. -/
+def carrying (made : Solid) (shown : List Surf) (s : Solid) (l : Unit → List (Surf × List String)) :
+    Solid :=
+  let named := s.surfTags
+  if named.all (·.2.isEmpty) then made else
+    let there := made.surfsOf
+    let new := agreed ((l ()).filter (·.1.among there))
+    let noted := s.sideTags.map (·.1)
+    let both := (gathered named).filterMap fun (t, tags) =>
+      match new.find? fun (u, _) => (t.same u).isSome with
+      | none => if tags.isEmpty && !t.among noted then none else some (t, tags)
+      | some (_, own) => if t.among shown then some (t, tags.filter own.contains) else none
+    let left := new.filter fun (t, _) => !t.among (both.map (·.1))
+    made.unnamed.withSides (both ++ left)
+
+/-- `s.withNames l` is the part `s`, bounded by the surfaces of `l`, with the tags that `l` gives them: those that all of
+them carry name the part, and the others each their own surface. -/
+def withNames (s : Solid) (l : List (Surf × List String)) : Solid :=
+  let shared := sharedOf (l.map (·.2))
+  let own := l.filterMap fun (t, tags) =>
+    let tags := tags.filter (!shared.contains ·)
+    if tags.isEmpty then none else some (t, tags)
+  (s.withTags shared).withSides own
+
+/-- `s.naming name change` is what `change` gives for the recipe `s`, with the name `name` on each face that it makes:
+`plate.naming "round" (·.filleted pick 1)` is the plate with its edges rounded, and the rounds are called `round`. A face
+that `change` leaves in place, or moves, keeps the names it had and does not get this one.
+
+An operation says which surfaces it makes (`Note.sides`), and those that are not surfaces of `s` get the name. So a face
+that lies on a surface `s` had before does not get it, nor does one that an operation does not tell of, as the wall of a
+hole that is cut: name the solid that is cut away.
+
+To tell a face that moved from one that is made, `change` is given `s` with a name of its own on each surface. These are
+taken out again. A note changes nothing that an operation makes, so the points are those of `change s`, as long as
+`change` does not itself read the names. -/
+def naming (s : Solid) (name : String) (change : Solid → Res Solid) : Res Solid := do
+  let old := (gathered s.surfTags).map (·.1)
+  -- No tag of `s` is as long as this.
+  let mark := "".pushn '#' (s.tags.foldl (fun k t => max k t.length) 0 + 1)
+  let made ← change (s.withSides (old.zipIdx.map fun (t, i) => (t, [s!"{mark}{i}"])))
+  let ours := fun (tag : String) => tag.startsWith mark
+  let new := (gathered made.sideTags).filter fun (t, tags) => !tags.any ours && !t.among old
+  let left := made.renoted fun n => { n with
+    tags := n.tags.filter (!ours ·)
+    sides := n.sides.filterMap fun (t, l) =>
+      let own := l.filter (!ours ·)
+      if own.isEmpty && !l.isEmpty then none else some (t, own) }
+  return left.withSides (new.map fun (t, _) => (t, [name]))
+
+end Solid
 
 /-- `r.tagsIn s` is, for each surface that the refusal `r` is about, the tags of the parts of the recipe `s` that have
 it (`Surf.tagsIn`). A refusal of `Brep.make s` gives its surfaces at the size of `s`. -/
