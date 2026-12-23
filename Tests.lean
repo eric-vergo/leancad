@@ -751,9 +751,6 @@ def patchChecks : List (String × Bool) :=
     return t.exactness == Exactness.exact && (t.volume - v).isZero && t.faces.lookup "quadric" == some (Int.ofNat counts.length) &&
       t.area.isSome && (groups.flatten.map List.length).mergeSort == counts).getD false
   let equal := fun (s : Solid) (a : Option Val) => (area s).any fun b => a.any fun v => (b - v).isZero
-  let unsupported := fun (s : Solid) => match s.step "cut" with
-    | .ok _ => false
-    | .error r => r.kind == .unsupported
   let written := fun (s : Solid) => (s.step "cut").toOption.isSome
   let stepped := caps ∪ (q 2 3).sector 0 1
   let notch := q 0 3 \ (q 0 2).sector (-1) 0
@@ -793,7 +790,8 @@ def patchChecks : List (String × Bool) :=
    ("two shallow caps", check (q (-h) h) (n (31 / 1500)) [1, 1]),
    ("a cap scaled down", ((q 0 2).scaled (ratio 1 10)).toOption.any fun s => check s (n (1 / 750)) [1]),
    ("a divided rim", check stepped (n 4) [1, 1] && written stepped),
-   ("a cap cut aslant is refused", unsupported (caps ∩ halfSpace (vec 1 0 0) 1)),
+   ("two caps cut aslant are two bodies", ((caps ∩ halfSpace (vec 1 0 0) 1).step "cut").toOption.any fun t =>
+     (t.splitOn "=MANIFOLD_SOLID_BREP(").length = 3),
    ("full bands with separate sectors", [mixed, farther ∪ pair].all fun s =>
      check s (n (112 / 3)) [1, 1, 2, 2] && equal s (sum pair farther)),
    ("the axis reversed", (mixed.placed (vec 0 0 0) (vec 1 0 0) (vec 0 (-1) 0) (vec 0 0 (-1))).toOption.any fun s =>
