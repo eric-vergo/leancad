@@ -305,51 +305,56 @@ theorem slabOf_swap (p q : Space) : slabOf q p = slabOf p q := by
   simp only [slabOf, mem_ofPred_eq, e, mem_Icc, norm_sub_rev p q]
   constructor <;> rintro ⟨a, b⟩ <;> constructor <;> linarith
 
-/-- The solid does not go on past an end of the edge, where it has nothing there in what the chamfer takes. -/
-theorem goesOn_false {s : Solid} {x : Stop} {p q u₁ u₂ : Space} {d e : ℝ} (ne : p ≠ q) (h1 : inner ℝ u₁ (q - p) = 0)
-    (h2 : inner ℝ u₂ (q - p) = 0) (li : LinearIndependent ℝ ![u₁, u₂]) (E : EndRead s x p q u₁ u₂ true)
-    (hC : interior s.regular ∩ chamferPrism p q u₁ u₂ d e ⊆ slabOf p q) : x.goesOn = false := by
+/-- The solid does not go on past an end of the edge, where it has nothing there in what the change takes. -/
+theorem goesOn_false {s : Solid} {x : Stop} {p q u₁ u₂ : Space} {C : Set Space} (E : EndRead s x p q u₁ u₂ true)
+    (near : ∀ᶠ z in 𝓝 p, z ∈ corner p q u₁ u₂ → z ∈ C) (hC : interior s.regular ∩ C ⊆ slabOf p q) :
+    x.goesOn = false := by
   by_contra k
-  obtain ⟨T, A, B, -, cA, cB, hz, hc⟩ := exists_coords ne h1 h2 li
-  have hp : beside p q u₁ u₂ 0 0 0 = p := by simp [beside]
-  have near : ∀ᶠ z in 𝓝 p, A z / d + B z / e < 1 := by
-    refine ((cA.div_const d).add (cB.div_const e)).continuousAt.eventually_lt continuousAt_const ?_
-    have h0 := hc 0 0 0
-    rw [hp] at h0
-    change A p / d + B p / e < 1
-    rw [h0.2.1, h0.2.2]; norm_num
   obtain ⟨z, ⟨hz1, hz2, hz3⟩, hz4⟩ := ((E.past rfl (by simpa using k)).and_eventually near).exists
-  obtain ⟨τ, α, β, a, b, e'⟩ := interior_subset hz2
+  exact absurd (hC ⟨hz1, hz4 (interior_subset hz2)⟩).1 (not_le.2 hz3)
+
+/-- Near an end of the edge, the corner is in what a chamfer changes. -/
+theorem near_chamferPrism {p q u₁ u₂ : Space} {d e : ℝ} (ne : p ≠ q) (h1 : inner ℝ u₁ (q - p) = 0)
+    (h2 : inner ℝ u₂ (q - p) = 0) (li : LinearIndependent ℝ ![u₁, u₂]) (τ : ℝ) :
+    ∀ᶠ z in 𝓝 (beside p q u₁ u₂ τ 0 0), z ∈ corner p q u₁ u₂ → z ∈ chamferPrism p q u₁ u₂ d e := by
+  obtain ⟨T, A, B, -, cA, cB, hz, hc⟩ := exists_coords ne h1 h2 li
+  have near : ∀ᶠ z in 𝓝 (beside p q u₁ u₂ τ 0 0), A z / d + B z / e < 1 := by
+    refine ((cA.div_const d).add (cB.div_const e)).continuousAt.eventually_lt continuousAt_const ?_
+    have h0 := hc τ 0 0
+    change A _ / d + B _ / e < 1
+    rw [h0.2.1, h0.2.2]; norm_num
+  filter_upwards [near] with z h
+  rintro ⟨τ, α, β, a, b, e'⟩
   have hA := (hc τ α β).2.1
   have hB := (hc τ α β).2.2
   rw [← e'] at hA hB
-  exact absurd (hC ⟨hz1, τ, α, β, a, b, by rwa [hA, hB] at hz4, e'⟩).1 (not_le.2 hz3)
+  exact ⟨τ, α, β, a, b, by rwa [hA, hB] at h, e'⟩
 
-/-- Where the kernel reads the edge right, what it takes for a chamfer of a convex edge between flat faces is what the
-chamfer should take. -/
-theorem cut_of_read {s : Solid} {b : Brep} {x y : Stop} {m : P3} {p q u₁ u₂ : Space} {d e : Surd}
-    {r : Option Solid} (hs : s.Fit) (hp : s.Proper) (flat : Flat s) (no : s.no = none) (fd : d.Fit) (fe : e.Fit)
-    (d0 : 0 < d.val) (e0 : 0 < e.val) (ne : p ≠ q) (s1 : inner ℝ u₁ (q - p) = 0) (s2 : inner ℝ u₂ (q - p) = 0)
+theorem beside_start (p q u₁ u₂ : Space) : beside p q u₁ u₂ 0 0 0 = p := by simp [beside]
+
+theorem beside_end (p q u₁ u₂ : Space) : beside p q u₁ u₂ 1 0 0 = q := by simp [beside]
+
+/-- Where the kernel reads the edge right, what `Corner.piece` gives for a change of a convex edge between flat faces
+whose cross-section is the triangle of the edge, the point `a` at `d` along the first face and the point `k` at `e` along
+the second, less the inside of `keep`. It is in that triangle, and it has all that `s` has of a set `C` in it, if `C` has
+all of the corner near the edge's ends and nothing of `s` past them. -/
+theorem taken_of_read {s : Solid} {b : Brep} {x y : Stop} {m : P3} {p q u₁ u₂ : Space} {a k : P2} {d e : ℝ}
+    {keep : Option Surf} {C : Set Space} {r : Option Solid} (hs : s.Fit) (hp : s.Proper) (flat : Flat s)
+    (no : s.no = none) (fa : a.1.Fit ∧ a.2.Fit) (fk : k.1.Fit ∧ k.2.Fit)
+    (va : a.1.val = c.first.into.1.val * d ∧ a.2.val = c.first.into.2.val * d)
+    (vk : k.1.val = c.second.into.1.val * e ∧ k.2.val = c.second.into.2.val * e)
+    (d0 : 0 < d) (e0 : 0 < e) (ne : p ≠ q) (s1 : inner ℝ u₁ (q - p) = 0) (s2 : inner ℝ u₂ (q - p) = 0)
     (li : LinearIndependent ℝ ![u₁, u₂]) (hm : m.toSpace = midpoint ℝ p q)
     (E : EdgeRead s b c x y m p q u₁ u₂ true) (at0 : c.at_ = (0, 0)) (ov : c.oval = none) (c1 : c.first.centre = none)
-    (c2 : c.second.centre = none) (hC : interior s.regular ∩ chamferPrism p q u₁ u₂ d.val e.val ⊆ slabOf p q)
-    (h : c.piece (s, b) (add2 c.at_ c.first.into d) (add2 c.at_ c.second.into e) none = .ok r) :
-    reg (c.put s r).points = reg (s.regular \ chamferPrism p q u₁ u₂ d.val e.val) := by
+    (c2 : c.second.centre = none) (hP' : C ⊆ chamferPrism p q u₁ u₂ d e)
+    (np : ∀ᶠ z in 𝓝 p, z ∈ corner p q u₁ u₂ → z ∈ C) (nq : ∀ᶠ z in 𝓝 q, z ∈ corner p q u₁ u₂ → z ∈ C)
+    (hC : interior s.regular ∩ C ⊆ slabOf p q) (h : c.piece (s, b) a k keep = .ok r) :
+    ∃ P : Solid, (c.put s r).points = s.points \ (match keep with | none => P.points | some f => P.points \ f.points) ∧
+      (∀ τ α β, beside p q u₁ u₂ τ α β ∈ P.points → 0 ≤ α ∧ 0 ≤ β ∧ α / d + β / e ≤ 1) ∧
+      ∀ z ∈ interior s.points, z ∈ C → z ∈ interior (corner p q u₁ u₂) →
+        z ∉ {z : Space | ∃ f ∈ s.surfsOf, f.sideAt (coords z) = 0} → z ∈ P.points := by
   obtain ⟨fo, fi, fn⟩ := E.fit.1
-  obtain ⟨⟨i1, i2⟩, j1, j2⟩ := E.fit.2
   have f0 : (0 : Surd).Fit := Surd.fit_ofRat 0
-  have mul := fun {x y : Surd} (h : x.Fit) (k : y.Fit) => Surd.val_mul h.real k.real
-  rw [at0] at h
-  set a := add2 (0, 0) c.first.into d with ha
-  set k := add2 (0, 0) c.second.into e with hk
-  have fa : a.1.Fit ∧ a.2.Fit :=
-    ⟨(Surd.add_fit f0 (Surd.mul_fit i1 fd).1).1, (Surd.add_fit f0 (Surd.mul_fit i2 fd).1).1⟩
-  have fk : k.1.Fit ∧ k.2.Fit :=
-    ⟨(Surd.add_fit f0 (Surd.mul_fit j1 fe).1).1, (Surd.add_fit f0 (Surd.mul_fit j2 fe).1).1⟩
-  have va : a.1.val = c.first.into.1.val * d.val ∧ a.2.val = c.first.into.2.val * d.val := by
-    constructor <;> rw [ha, add2, Surd.val_add, PlaneEdges.zero_val, zero_add, mul (by assumption) fd]
-  have vk : k.1.val = c.second.into.1.val * e.val ∧ k.2.val = c.second.into.2.val * e.val := by
-    constructor <;> rw [hk, add2, Surd.val_add, PlaneEdges.zero_val, zero_add, mul (by assumption) fe]
   set I := c.frame.2.1.toSpace with hI
   set N := c.frame.2.2.toSpace with hN
   have u1 : u₁ = c.first.into.1.val • I + c.first.into.2.val • N := E.into₁.symm
@@ -359,7 +364,7 @@ theorem cut_of_read {s : Solid} {b : Brep} {x y : Stop} {m : P3} {p q u₁ u₂ 
     intro hX
     simp only [det2, PlaneEdges.val2, va.1, va.2, vk.1, vk.2] at hX
     have hX : c.first.into.1.val * c.second.into.2.val - c.first.into.2.val * c.second.into.1.val = 0 := by
-      have : (d.val * e.val) *
+      have : (d * e) *
           (c.first.into.1.val * c.second.into.2.val - c.first.into.2.val * c.second.into.1.val) = 0 := by
         linear_combination hX
       exact (mul_eq_zero.1 this).resolve_left (mul_pos d0 e0).ne'
@@ -383,26 +388,26 @@ theorem cut_of_read {s : Solid} {b : Brep} {x y : Stop} {m : P3} {p q u₁ u₂ 
   obtain ⟨u, w, ord, fu, fw, D, co⟩ : ∃ u w : P2, ((u, w) = (a, k) ∧ ¬ left a k (0, 0) < 0 ∨
       (u, w) = (k, a) ∧ left a k (0, 0) < 0) ∧ (u.1.Fit ∧ u.2.Fit) ∧ (w.1.Fit ∧ w.2.Fit) ∧
       0 < det2 (PlaneEdges.val2 u) (PlaneEdges.val2 w) ∧ ∀ τ α β, ∃ l v : ℝ,
-        (0 ≤ l ∧ 0 ≤ v ∧ l + v ≤ 1 ↔ 0 ≤ α ∧ 0 ≤ β ∧ α / d.val + β / e.val ≤ 1) ∧
+        (0 ≤ l ∧ 0 ≤ v ∧ l + v ≤ 1 ↔ 0 ≤ α ∧ 0 ≤ β ∧ α / d + β / e ≤ 1) ∧
         beside p q u₁ u₂ τ α β = c.frame.1.toSpace + (τ - 1 / 2) • (q - p) + l • (u.1.val • I + u.2.val • N) +
           v • (w.1.val • I + w.2.val • N) := by
-    have sa : ∀ α, 0 ≤ α / d.val ↔ 0 ≤ α := fun α =>
+    have sa : ∀ α, 0 ≤ α / d ↔ 0 ≤ α := fun α =>
       ⟨fun h => by simpa [div_mul_cancel₀ _ d0.ne'] using mul_nonneg h d0.le, fun h => div_nonneg h d0.le⟩
-    have sb : ∀ β, 0 ≤ β / e.val ↔ 0 ≤ β := fun β =>
+    have sb : ∀ β, 0 ≤ β / e ↔ 0 ≤ β := fun β =>
       ⟨fun h => by simpa [div_mul_cancel₀ _ e0.ne'] using mul_nonneg h e0.le, fun h => div_nonneg h e0.le⟩
-    have ea : ∀ α : ℝ, (α / d.val) • (a.1.val • I + a.2.val • N) = α • u₁ := fun α => by
+    have ea : ∀ α : ℝ, (α / d) • (a.1.val • I + a.2.val • N) = α • u₁ := fun α => by
       rw [u1, va.1, va.2]
       match_scalars <;> field_simp
-    have eb : ∀ β : ℝ, (β / e.val) • (k.1.val • I + k.2.val • N) = β • u₂ := fun β => by
+    have eb : ∀ β : ℝ, (β / e) • (k.1.val • I + k.2.val • N) = β • u₂ := fun β => by
       rw [u2, vk.1, vk.2]
       match_scalars <;> field_simp
     rcases lt_or_gt_of_ne X with g | g
-    · refine ⟨k, a, .inr ⟨rfl, (left_val fa fk).2.2 g⟩, fk, fa, ?_, fun τ α β => ⟨β / e.val, α / d.val, ?_, ?_⟩⟩
+    · refine ⟨k, a, .inr ⟨rfl, (left_val fa fk).2.2 g⟩, fk, fa, ?_, fun τ α β => ⟨β / e, α / d, ?_, ?_⟩⟩
       · simp only [det2] at g ⊢; linarith
       · rw [sa, sb, add_comm (β / _)]; tauto
       · rw [ea, eb, mid, beside]; module
     · refine ⟨a, k, .inl ⟨rfl, fun h => (((left_val fa fk).2.1 h).trans g).false⟩, fa, fk, g,
-        fun τ α β => ⟨α / d.val, β / e.val, ?_, ?_⟩⟩
+        fun τ α β => ⟨α / d, β / e, ?_, ?_⟩⟩
       · rw [sa, sb]
       · rw [ea, eb, mid, beside]; module
   have z2 : PlaneEdges.val2 (0, 0) = 0 := by ext <;> exact PlaneEdges.zero_val
@@ -427,7 +432,7 @@ theorem cut_of_read {s : Solid} {b : Brep} {x y : Stop} {m : P3} {p q u₁ u₂ 
   have sI : inner ℝ I (q - p) = (0 : ℝ) := E.square.1
   have sN : inner ℝ N (q - p) = (0 : ℝ) := E.square.2
   have tri : ∀ τ α β, beside p q u₁ u₂ τ α β ∈ (prim [c.line u w, c.line w (0, 0), c.line (0, 0) u] none).points ↔
-      0 ≤ α ∧ 0 ≤ β ∧ α / d.val + β / e.val ≤ 1 := fun τ α β => by
+      0 ≤ α ∧ 0 ≤ β ∧ α / d + β / e ≤ 1 := fun τ α β => by
     obtain ⟨l, v, hl, hz⟩ := co τ α β
     have e' : beside p q u₁ u₂ τ α β - c.frame.1.toSpace = (τ - 1 / 2) • (q - p) + l • (u.1.val • I + u.2.val • N) +
           v • (w.1.val • I + w.2.val • N) := by rw [hz]; abel
@@ -440,36 +445,28 @@ theorem cut_of_read {s : Solid} {b : Brep} {x y : Stop} {m : P3} {p q u₁ u₂ 
     have hn : n.toSpace ≠ 0 := hp _ hf
     exact ⟨n, d, rfl, ff.1, ff.2, (isZero3_eq_false ff.1).2 fun h =>
       inner_self_ne_zero.2 hn ((inner_toSpace n n.toSpace).trans h)⟩
-  obtain ⟨T, A, B, -, -, -, hz, hc⟩ := exists_coords ne s1 s2 li
   have be : ∀ {x : Stop} {p q : Space} {u₁ u₂ : Space}, EndRead s x p q u₁ u₂ true → x.beside = [] := by
     intro x p q u₁ u₂ E
     refine List.eq_nil_iff_forall_not_mem.2 fun f hf => ?_
     obtain ⟨m, k⟩ := E.touched f hf
     obtain ⟨n, d, e⟩ := flat _ m
     exact k n d e
-  have hC' : interior s.regular ∩ chamferPrism q p u₁ u₂ d.val e.val ⊆ slabOf q p := by
-    rw [chamferPrism_swap, slabOf_swap]; exact hC
-  have s1' : inner ℝ u₁ (p - q) = 0 := by rw [← neg_sub, inner_neg_right, s1, neg_zero]
-  have s2' : inner ℝ u₂ (p - q) = 0 := by rw [← neg_sub, inner_neg_right, s2, neg_zero]
-  obtain ⟨sub, sup⟩ := Corner.between_points E.ends E.straight E.kind (goesOn_false ne s1 s2 li E.end₁ hC)
-    (goesOn_false ne.symm s1' s2' li E.end₂ hC') (be E.end₁) (be E.end₂) ⟨E.end₁.fit.2.1, E.end₁.fit.1⟩
+  obtain ⟨sub, sup⟩ := Corner.between_points E.ends E.straight E.kind (goesOn_false E.end₁ np hC)
+    (goesOn_false E.end₂ (by rwa [corner_swap]) (by rwa [slabOf_swap])) (be E.end₁) (be E.end₂) ⟨E.end₁.fit.2.1, E.end₁.fit.1⟩
     ⟨E.end₂.fit.2.1, E.end₂.fit.1⟩ (forward_of E.end₁.fit.1 E.end₁.fit.2.1 _ _ _)
     (forward_of E.end₂.fit.1 E.end₂.fit.2.1 _ _ _) hP
   simp only [List.mem_singleton, iUnion_iUnion_eq_left] at sub sup
-  have put : (c.put s (some P)).points = s.points \ P.points := by simp only [Corner.put, E.kind, ite_true]; rfl
-  rw [put]
-  refine reg_diff_of_cut (thin_surfs hs hp) (chamferPrism_subset ne s1 s2 li d0 e0) (fun z hzP => ?_)
-    fun z hzA hzC hzN => ?_
-  · have := sub hzP
-    rw [hz z] at this ⊢
-    obtain ⟨a, b, k⟩ := (tri _ _ _).1 this
-    exact mem_closure_chamferPrism a b k
-  · have hin : z ∈ interior (corner p q u₁ u₂) := by
-      refine interior_mono ?_ hzC
-      rintro _ ⟨τ, α, β, a, b, _, e⟩
-      exact ⟨τ, α, β, a, b, e⟩
-    have slab := hC ⟨interior_maximal subset_closure isOpen_interior hzA, interior_subset hzC⟩
-    obtain ⟨τ, α, β, a0, b0, k1, rfl⟩ := interior_subset hzC
+  refine ⟨P, ?_, fun τ α β h => (tri _ _ _).1 (sub h), fun z hzA hzC hin hzN => ?_⟩
+  · simp only [Corner.put, E.kind, ite_true]
+    cases keep with
+    | none => rfl
+    | some f =>
+      change s.points \ (P.points \ _) = _
+      congr 2
+      simp only [points, List.mem_singleton, forall_eq]
+      rfl
+  · have slab := hC ⟨interior_maximal subset_closure isOpen_interior hzA, hzC⟩
+    obtain ⟨τ, α, β, a0, b0, k1, rfl⟩ := hP' hzC
     obtain ⟨α0, β0⟩ := pos_of_mem_interior ne s1 s2 li hin
     have L : 0 < ‖q - p‖ ^ 2 := by have := norm_pos_iff.2 (sub_ne_zero.2 ne.symm); positivity
     have e1 : inner ℝ (q - p) (beside p q u₁ u₂ τ α β - p) = τ * ‖q - p‖ ^ 2 := by
@@ -558,6 +555,41 @@ theorem cut_of_read {s : Solid} {b : Brep} {x y : Stop} {m : P3} {p q u₁ u₂ 
         · exact mix_le θ1 θ0 (mix3_le l0 v0 r0 h1 h2 h3) (mix3_le l0 v0 r0 h4 h5 h6)
         · exact le_mix θ1 θ0 (le_mix3 l0 v0 r0 h1 h2 h3) (le_mix3 l0 v0 r0 h4 h5 h6)
 
+/-- Where the kernel reads the edge right, what it takes for a chamfer of a convex edge between flat faces is what the
+chamfer should take. -/
+theorem cut_of_read {s : Solid} {b : Brep} {x y : Stop} {m : P3} {p q u₁ u₂ : Space} {d e : Surd}
+    {r : Option Solid} (hs : s.Fit) (hp : s.Proper) (flat : Flat s) (no : s.no = none) (fd : d.Fit) (fe : e.Fit)
+    (d0 : 0 < d.val) (e0 : 0 < e.val) (ne : p ≠ q) (s1 : inner ℝ u₁ (q - p) = 0) (s2 : inner ℝ u₂ (q - p) = 0)
+    (li : LinearIndependent ℝ ![u₁, u₂]) (hm : m.toSpace = midpoint ℝ p q)
+    (E : EdgeRead s b c x y m p q u₁ u₂ true) (at0 : c.at_ = (0, 0)) (ov : c.oval = none) (c1 : c.first.centre = none)
+    (c2 : c.second.centre = none) (hC : interior s.regular ∩ chamferPrism p q u₁ u₂ d.val e.val ⊆ slabOf p q)
+    (h : c.piece (s, b) (add2 c.at_ c.first.into d) (add2 c.at_ c.second.into e) none = .ok r) :
+    reg (c.put s r).points = reg (s.regular \ chamferPrism p q u₁ u₂ d.val e.val) := by
+  obtain ⟨⟨i1, i2⟩, j1, j2⟩ := E.fit.2
+  have f0 : (0 : Surd).Fit := Surd.fit_ofRat 0
+  have mul := fun {x y : Surd} (h : x.Fit) (k : y.Fit) => Surd.val_mul h.real k.real
+  rw [at0] at h
+  have n1 := near_chamferPrism (d := d.val) (e := e.val) ne s1 s2 li 0
+  have n2 := near_chamferPrism (d := d.val) (e := e.val) ne s1 s2 li 1
+  rw [beside_start] at n1
+  rw [beside_end] at n2
+  obtain ⟨P, put, sub, sup⟩ := taken_of_read hs hp flat no
+    ⟨(Surd.add_fit f0 (Surd.mul_fit i1 fd).1).1, (Surd.add_fit f0 (Surd.mul_fit i2 fd).1).1⟩
+    ⟨(Surd.add_fit f0 (Surd.mul_fit j1 fe).1).1, (Surd.add_fit f0 (Surd.mul_fit j2 fe).1).1⟩
+    (by constructor <;> rw [add2, Surd.val_add, PlaneEdges.zero_val, zero_add, mul (by assumption) fd])
+    (by constructor <;> rw [add2, Surd.val_add, PlaneEdges.zero_val, zero_add, mul (by assumption) fe])
+    d0 e0 ne s1 s2 li hm E at0 ov c1 c2 Subset.rfl n1 n2 hC h
+  obtain ⟨T, A, B, -, -, -, hz, -⟩ := exists_coords ne s1 s2 li
+  rw [put]
+  refine reg_diff_of_cut (thin_surfs hs hp) (chamferPrism_subset ne s1 s2 li d0 e0) (fun z hzP => ?_)
+    fun z hzA hzC hzN => sup z hzA (interior_subset hzC) (interior_mono ?_ hzC) hzN
+  · dsimp only at hzP
+    rw [hz z] at hzP ⊢
+    obtain ⟨a, b, k⟩ := sub _ _ _ hzP
+    exact mem_closure_chamferPrism a b k
+  · rintro _ ⟨τ, α, β, a, b, _, e⟩
+    exact ⟨τ, α, β, a, b, e⟩
+
 /-- What `bevelled` gives for one straight edge between flat faces: the solid less what `Corner.piece` gives. -/
 theorem bevelled_ok {s t : Solid} {pick : P3 → Bool} {first : Surf → Bool} {d e : Surd}
     (h : s.bevelled pick first (.two d e) = .ok t) : ∃ b l, Brep.make s = .ok b ∧ corners' b pick first = .ok l ∧
@@ -598,7 +630,7 @@ theorem chamfer_of_edgeTold {s t : Solid} {pick : P3 → Bool} {first : Surf →
     (li : LinearIndependent ℝ ![u₁, u₂]) (mid : m.toSpace = midpoint ℝ p q)
     (told : EdgeTold s pick first m p q u₁ u₂ true)
     (hf : TakesFirst s first {x | ∃ τ α, 0 ≤ α ∧ x = beside p q u₁ u₂ τ α 0}
-      {x | ∃ τ β, 0 ≤ β ∧ x = beside p q u₁ u₂ τ 0 β})
+      {x | ∃ τ β, 0 ≤ β ∧ x = beside p q u₁ u₂ τ 0 β} true)
     (hC : interior s.regular ∩ chamferPrism p q u₁ u₂ d.val e.val ⊆ slabOf p q)
     (h : s.bevelled pick first (.two d e) = .ok t) (ha : t.exactness ≠ .approximate) :
     t.regular = reg (s.regular \ chamferPrism p q u₁ u₂ d.val e.val) := by
@@ -614,27 +646,39 @@ theorem chamfer_of_edgeTold {s t : Solid} {pick : P3 → Bool} {first : Surf →
       c.oval = none ∧ c.first.centre = none ∧ c.second.centre = none ∧ ∃ f' ∈ s.surfsOf, ∃ g' ∈ s.surfsOf, ∃ f g,
         f.Fit ∧ g.Fit ∧ f'.same f = some false ∧ g'.same g = some false ∧
         (∀ τ α, f'.sideAt (coords (beside p' q' v₁ v₂ τ α 0)) = 0) ∧
-        (∀ τ α, g'.sideAt (coords (beside p' q' v₂ v₁ τ α 0)) = 0) ∧ (first g = true → first f = true) := fun E => by
+        (∀ τ α, g'.sideAt (coords (beside p' q' v₂ v₁ τ α 0)) = 0) ∧
+        (∀ τ α β, 0 < β → (f.sideAt (coords (beside p' q' v₁ v₂ τ α β)) < 0 ↔ c.uses.1.out = true)) ∧
+        (∀ τ α β, 0 < β → (g.sideAt (coords (beside p' q' v₂ v₁ τ α β)) < 0 ↔ c.uses.2.out = true)) ∧
+        (first (g.facingOut c.uses.2.out) = true → first (f.facingOut c.uses.1.out) = true) := fun E => by
     obtain ⟨at0, ov, k⟩ := corners'_line hl List.mem_cons_self E.straight
-    obtain ⟨f', mf, f, bf, tf, ef, pf, zf, -⟩ := E.face₁
-    obtain ⟨g', mg, g, bg, tg, eg, pg, zg, -⟩ := E.face₂
+    obtain ⟨f', mf, f, bf, tf, ef, pf, zf, wf⟩ := E.face₁
+    obtain ⟨g', mg, g, bg, tg, eg, pg, zg, wg⟩ := E.face₂
     obtain ⟨k0, k1, k2⟩ := k f g bf bg
-    exact ⟨at0, ov, k1 pf, k2 pg, f', mf, g', mg, f, g, tf, tg, ef, eg, zf, zg, k0⟩
+    exact ⟨at0, ov, k1 pf, k2 pg, f', mf, g', mg, f, g, tf, tg, ef, eg, zf, zg, wf, wg, k0⟩
   have S1 : inner ℝ u₁ (p - q) = 0 := by rw [← neg_sub, inner_neg_right, s1, neg_zero]
   have S2 : inner ℝ u₂ (p - q) = 0 := by rw [← neg_sub, inner_neg_right, s2, neg_zero]
   -- The kernel cannot have taken the faces the other way round.
   have not : ∀ {x y : Stop} {p' q' : Space}, (∀ u₁ u₂ τ α β, ∃ σ, beside p q u₁ u₂ τ α β = beside p' q' u₁ u₂ σ α β) →
       ¬ EdgeRead s b c x y m p' q' u₂ u₁ true := fun sw E => by
-    obtain ⟨-, -, -, -, f', mf, g', mg, f, g, tf, tg, ef, eg, zf, zg, k⟩ := order E
-    have g1 : first g = true := (hf g' mg g tg eg).1 (by
+    obtain ⟨-, -, -, -, f', mf, g', mg, f, g, tf, tg, ef, eg, zf, zg, wf, wg, k⟩ := order E
+    have g1 : first (g.facingOut c.uses.2.out) = true := (hf g' mg g tg eg _).1 ⟨by
       rintro _ ⟨τ, α, -, rfl⟩
       obtain ⟨σ, e⟩ := sw u₁ u₂ τ α 0
-      rw [e]; exact zg _ _)
-    have f1 : first f = false := (hf f' mf f tf ef).2 (by
+      rw [e]; exact zg _ _, by
+      rintro _ ⟨τ, β, hβ, rfl⟩ nz
+      obtain ⟨σ, e⟩ := sw u₁ u₂ τ 0 β
+      rw [e] at nz ⊢
+      exact wg _ _ _ (hβ.lt_of_ne fun h => nz (by rw [← h]; exact zg _ _))⟩
+    have f1 : first (f.facingOut c.uses.1.out) = false := (hf f' mf f tf ef _).2 ⟨by
       rintro _ ⟨τ, α, -, rfl⟩
       rw [← beside_comm]
       obtain ⟨σ, e⟩ := sw u₂ u₁ τ α 0
-      rw [e]; exact zf _ _)
+      rw [e]; exact zf _ _, by
+      rintro _ ⟨τ, β, hβ, rfl⟩ nz
+      rw [← beside_comm] at nz ⊢
+      obtain ⟨σ, e⟩ := sw u₂ u₁ τ 0 β
+      rw [e] at nz ⊢
+      exact wf _ _ _ (hβ.lt_of_ne fun h => nz (by rw [← h]; exact zf _ _))⟩
     rw [k g1] at f1
     cases f1
   have same : ∀ u₁ u₂ τ α β, ∃ σ, beside p q u₁ u₂ τ α β = beside p q u₁ u₂ σ α β := fun _ _ τ _ _ => ⟨τ, rfl⟩

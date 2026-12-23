@@ -402,9 +402,10 @@ def tried {α : Type} (r : Res (Option α)) : Res (Option α) := match r with
   | .ok x => .ok x
 
 /-- `corners' b pick first` is the list of cross-sections of the edges that `pick` selects. Each is determined by a
-point on the edge and its two faces, and the face for which `first` holds is put first. What is past an edge's end is looked at
-from the plane across the edge there. Where the points at which that plane meets the crossings that end there take too much work
-(`Poly.tooMuch`), the edge is refused before any other work is done on it. -/
+point on the edge and its two faces, and the face for which `first` holds is put first, asked about its surface as it faces
+out of the solid (`Surf.facingOut`). What is past an edge's end is looked at from the plane across the edge there. Where the points
+at which that plane meets the crossings that end there take too much work (`Poly.tooMuch`), the edge is refused before any other work
+is done on it. -/
 def corners' (b : Brep) (pick : P3 → Bool) (first : Surf → Bool) : Res (List Corner) := do
   let crossings := (b.edges.filter fun e => e.curve matches .crossed .. | .tubed ..).map fun e => (e.curve, e.corners)
   let l ← b.edges.filterMapM fun e => do
@@ -413,7 +414,7 @@ def corners' (b : Brep) (pick : P3 → Bool) (first : Surf → Bool) : Res (List
     if !pick p then return none
     let by_ ← e.uses.mapM fun u => do return (u, ← beside b e p (e.curve.way at_) u)
     let [(us, s, n, i), (ut, t, m, j)] := by_ | refuse .unsupported "an edge of more faces than two is not done"
-    let ((us, s, n, i), (ut, t, m, j)) := if first t && !first s then ((ut, t, m, j), (us, s, n, i)) else ((us, s, n, i), (ut, t, m, j))
+    let ((us, s, n, i), (ut, t, m, j)) := if first (t.facingOut ut.out) && !first (s.facingOut us.out) then ((ut, t, m, j), (us, s, n, i)) else ((us, s, n, i), (ut, t, m, j))
     let convex := decide ((m.dot i).sign < 0)
     let ends := fun (convex : Bool) => e.ends.mapM fun (x, y) => do
       let stop := fun (x : Curve.At) (back : Bool) => show Res Stop from do
@@ -1959,8 +1960,26 @@ def goneTo (changed : List (Option Surf)) (faces : List Nat) (tags : Nat → Lis
   let l := changed.zipIdx.filterMap fun (t, i) => if faces.contains i then t.map (·, tags i) else none
   if l.all (·.2.isEmpty) then [] else agreed l
 
-/-- `s.edited change` is the solid `s` with each face's surface replaced by `change`. Where `change` gives `none`,
-the face is deleted, and the faces next to it are extended until they meet.
+/-- `changedOn b change` is what `change` makes of each surface of the boundary `b`. It is asked about the surface as it
+faces out of the solid (`Surf.facingOut`), and what it gives is turned back. Where a surface has faces with the solid on
+either side of it, both are asked, and it is refused if they would not go to one surface. -/
+def changedOn (b : Brep) (change : Surf → Res (Option Surf)) : Res (List (Option Surf)) :=
+  b.surfs.zipIdx.mapM fun (s, i) => do
+    let outs := (b.faceSides.filter (·.1 = i)).map (·.2)
+    let asked := fun (out : Bool) => return (← change (s.facingOut out)).map (·.facingOut out)
+    if !outs.contains false then return ← asked true
+    let t ← asked false
+    if outs.contains true then
+      let one := match ← asked true, t with
+        | some x, some y => x.same y == some false
+        | none, none => true
+        | _, _ => false
+      if !one then refuse .invalid "a surface to be changed has the solid on either side of it, in faces that would not stay on one surface; change both alike, or neither" [.surf s]
+    return t
+
+/-- `s.edited change` is the solid `s` with each face's surface replaced by `change`, which is asked about the surface as
+it faces out of the solid. Where `change` gives `none`, the face is deleted, and the faces next to it are extended until
+they meet. A surface moves with all its faces, and is refused where `change` would part them (`changedOn`).
 
 The remaining faces determine which side of the remaining surfaces is solid. Immediately inside each face is solid,
 and immediately outside is not. A region of space next to no face is taken to be outside. The result must be bounded
@@ -1975,7 +1994,8 @@ def edited (s : Solid) (change : Surf → Res (Option Surf)) : Res Solid := Res.
   -- surfaces it was built from.
   let faces := fun (b : Brep) => ((b.edges.flatMap fun e => e.uses.map fun u => (u.surf, u.out)) ++ b.whole).filterMap
     fun (i, out) => (b.surfs[i]?).map (·, out)
-  let left ← (faces b).filterMapM fun (s, out) => do return (← change s).map (·, out)
+  let changed ← changedOn b change
+  let left := b.faceSides.filterMap fun (i, out) => ((changed[i]?).join).map (·, out)
   let alike := fun ((s, out) : Surf × Bool) ((t, out') : Surf × Bool) => (s.same t).any fun turned => out == (out' != turned)
   -- A part is sound where the faces of its own boundary are those left. That boundary decides it, with how exact it is.
   let sound := fun (made : Solid) => do
@@ -1983,18 +2003,17 @@ def edited (s : Solid) (change : Surf → Res (Option Surf)) : Res Solid := Res.
     let now := faces b
     return (now.all (left.any <| alike ·) && left.all (now.any <| alike ·), b.exactness)
   let named := s.surfTags
-  let (made, mark) ← match (editedBy b change false named).bind fun made => do return (made, ← sound made) with
+  let (made, mark) ← match (editedBy b changed false named).bind fun made => do return (made, ← sound made) with
     | .ok (made, true, mark) => pure (made, mark)
     | first => do
-      let made ← editedBy b change true named
+      let made ← editedBy b changed true named
       let (ok, mark) ← sound made
       if !ok then refuse .unclosed "the faces left do not bound a solid; the faces next to a deleted one have to meet when they are extended"
       -- Where the first part's boundary turned it down, that boundary decided the result too.
       pure (made, match first with | .ok (_, _, m) => m.min mark | .error _ => mark)
   return made.withMark (b.exactness.min mark)
-where editedBy (b : Brep) (change : Surf → Res (Option Surf)) (all : Bool) (named : List (Surf × List String)) :
+where editedBy (b : Brep) (changed : List (Option Surf)) (all : Bool) (named : List (Surf × List String)) :
     Res Solid := do
-  let changed ← b.surfs.mapM change
   let faces := (b.edges.flatMap fun e => e.uses.map (·.surf)) ++ b.whole.map (·.1)
   let stays := (List.range b.surfs.length).filter fun i => (all || faces.contains i) && ((changed[i]?).join).isSome
   let signs := fun (side : Surf → Int) (i : Nat) (within : Bool) => stays.mapM fun j => do

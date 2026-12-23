@@ -67,11 +67,15 @@ def reg (A : Set Space) : Set Space := closure (interior A)
 /-- The points of the region `V` that no ball of radius `r` in `V` reaches. -/
 def cusp (r : ℝ) (V : Set Space) : Set Space := {x ∈ V | ∀ c, closedBall c r ⊆ V → x ∉ closedBall c r}
 
-/-- Among the surfaces of `s`, `first` takes the one on which `F` lies and not the one on which `G` lies, also where
-such a surface is written with other numbers (`Surf.same`), as the kernel's boundary can have it. -/
-def TakesFirst (s : Solid) (first : Surf → Bool) (F G : Set Space) : Prop :=
-  ∀ g ∈ s.surfsOf, ∀ f, f.Fit → g.same f = some false →
-    ((∀ x ∈ F, g.sideAt (coords x) = 0) → first f = true) ∧ ((∀ x ∈ G, g.sideAt (coords x) = 0) → first f = false)
+/-- Of the two faces of an edge of `s`, `first` takes the one on which `F` lies and not the one on which `G` lies. It is
+asked about each surface as it faces out of the solid (`Surf.facingOut`), also where that surface is written with other
+numbers (`Surf.same`), as the kernel's boundary can have it. The solid is inside the surface of the one face where the
+other face goes inside from it, if the edge is convex, or outside, if it is concave. -/
+def TakesFirst (s : Solid) (first : Surf → Bool) (F G : Set Space) (convex : Bool) : Prop :=
+  ∀ g ∈ s.surfsOf, ∀ f, f.Fit → g.same f = some false → ∀ out : Bool,
+    let faces := fun A B : Set Space => (∀ x ∈ A, g.sideAt (coords x) = 0) ∧
+      ∀ x ∈ B, g.sideAt (coords x) ≠ 0 → (f.sideAt (coords x) < 0 ↔ out = convex)
+    (faces F G → first (f.facingOut out) = true) ∧ (faces G F → first (f.facingOut out) = false)
 
 /-! ### Straight edges between two flat faces -/
 
@@ -123,7 +127,8 @@ the chamfer changes lies between the edge's ends. Then the chamfer takes that pa
 def ChamferTakesFor (s : Solid) : Prop := ∀ (t : Solid) (pick : P3 → Bool) (first : Surf → Bool) (d e : Surd) (m : P3)
   (p q u₁ u₂ : Space), d.Fit → e.Fit → 0 < d.val → 0 < e.val → StraightEdge s m p q u₁ u₂ true →
   (∀ x, pick x = true ↔ x = m) →
-  TakesFirst s first {x | ∃ τ α, 0 ≤ α ∧ x = beside p q u₁ u₂ τ α 0} {x | ∃ τ β, 0 ≤ β ∧ x = beside p q u₁ u₂ τ 0 β} →
+  TakesFirst s first {x | ∃ τ α, 0 ≤ α ∧ x = beside p q u₁ u₂ τ α 0} {x | ∃ τ β, 0 ≤ β ∧ x = beside p q u₁ u₂ τ 0 β}
+    true →
   let C := chamferPrism p q u₁ u₂ d.val e.val
   interior s.regular ∩ C ⊆ slabOf p q →
   s.bevelled pick first (.two d e) = .ok t → t.exactness ≠ .approximate → t.regular = reg (s.regular \ C)
@@ -145,7 +150,8 @@ Then the chamfer takes that part away up to the faces that end it. -/
 def chamferTakesConvex : Prop := ∀ (s t : Solid) (pick : P3 → Bool) (first : Surf → Bool) (d e : Surd) (m : P3)
   (p q u₁ u₂ : Space), s.Fit → s.Proper → d.Fit → e.Fit → 0 < d.val → 0 < e.val → StraightEdge s m p q u₁ u₂ true →
   (∀ x, pick x = true ↔ x = m) →
-  TakesFirst s first {x | ∃ τ α, 0 ≤ α ∧ x = beside p q u₁ u₂ τ α 0} {x | ∃ τ β, 0 ≤ β ∧ x = beside p q u₁ u₂ τ 0 β} →
+  TakesFirst s first {x | ∃ τ α, 0 ≤ α ∧ x = beside p q u₁ u₂ τ α 0} {x | ∃ τ β, 0 ≤ β ∧ x = beside p q u₁ u₂ τ 0 β}
+    true →
   let C := chamferPrism p q u₁ u₂ d.val e.val
   Flat s → Convex ℝ (s.regular ∩ C) → (∀ x ∈ ({p, q} : Set Space), ∀ᶠ y in 𝓝 x, y ∈ s.regular → y ∈ corner p q u₁ u₂) →
   s.bevelled pick first (.two d e) = .ok t → t.regular = reg (s.regular \ C)
@@ -164,7 +170,8 @@ square to the edge at its ends, and nothing else. -/
 def chamferFills : Prop := ∀ (s t : Solid) (pick : P3 → Bool) (first : Surf → Bool) (d e : Surd) (m : P3)
   (p q u₁ u₂ : Space), s.Fit → s.Proper → d.Fit → e.Fit → 0 < d.val → 0 < e.val → StraightEdge s m p q u₁ u₂ false →
   (∀ x, pick x = true ↔ x = m) →
-  TakesFirst s first {x | ∃ τ α, 0 ≤ α ∧ x = beside p q u₁ u₂ τ α 0} {x | ∃ τ β, 0 ≤ β ∧ x = beside p q u₁ u₂ τ 0 β} →
+  TakesFirst s first {x | ∃ τ α, 0 ≤ α ∧ x = beside p q u₁ u₂ τ α 0} {x | ∃ τ β, 0 ≤ β ∧ x = beside p q u₁ u₂ τ 0 β}
+    false →
   EndsSquare s q p u₁ u₂ → EndsSquare s p q u₁ u₂ →
   s.bevelled pick first (.two d e) = .ok t → t.exactness ≠ .approximate →
   t.regular = s.regular ∪ closure (chamferPrism p q u₁ u₂ d.val e.val ∩ slabOf p q)
@@ -211,7 +218,8 @@ nothing else. -/
 def chamferRim : Prop := ∀ (s t : Solid) (pick : P3 → Bool) (first : Surf → Bool) (d e : Surd) (m : P3) (c a : Space)
   (ρ : ℝ) (out convex : Bool), s.Fit → s.Proper → d.Fit → e.Fit → 0 < d.val → 0 < e.val → RimEdge s m c a ρ out convex →
   (∀ x, pick x = true ↔ x = m) →
-  TakesFirst s first {x ∈ rimCorner c a ρ out | heightOver c a x = 0} {x ∈ rimCorner c a ρ out | fromAxis c a x = ρ} →
+  TakesFirst s first {x ∈ rimCorner c a ρ out | heightOver c a x = 0} {x ∈ rimCorner c a ρ out | fromAxis c a x = ρ}
+    convex →
   s.bevelled pick first (.two d e) = .ok t → t.exactness ≠ .approximate →
   let C := chamferRing c a ρ out d.val e.val
   t.regular = if convex then reg (s.regular \ C) else s.regular ∪ closure C
@@ -355,7 +363,8 @@ def EdgeTold (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (m : P3) (
         EdgeRead s b c x y m p q u₂ u₁ convex ∨ EdgeRead s b c x y m q p u₂ u₁ convex)
 
 /-- What the boundary of the recipe `s` tells of straight edges between two flat faces is right (`EdgeTold`). A theorem
-that needs this has it as a condition on its own `s`, so it holds for each solid whose boundary is right. -/
+that needs this has it as a condition on its own `s`, so it holds for each solid whose boundary is right. It is
+not shown here for any solid: `Corner.readsRight` tests one edge, and this asks for every edge and every `pick`. -/
 def EdgesToldFor (s : Solid) : Prop := ∀ (pick : P3 → Bool) (first : Surf → Bool) (m : P3) (p q u₁ u₂ : Space)
   (convex : Bool), StraightEdge s m p q u₁ u₂ convex → (∀ x, pick x = true ↔ x = m) →
   EdgeTold s pick first m p q u₁ u₂ convex

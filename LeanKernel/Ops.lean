@@ -1273,7 +1273,10 @@ def shell (s : Solid) (t : Surd) (opening : Surf → Bool) : Res Solid :=
   let outside := s.renoted fun n => { n with sides := n.sides.filter fun (u, _) => !u.among inside }
   return outside \ (← (s.renoted fun n => { n with sides := [] }).sharply (-t) opening)
 
-/-- `facing n d` selects as an opening the plane `n · x = d` with outward normal `n`. -/
+/-- `facing n d` selects as an opening the plane `n · x = d` with outward normal `n`. An operation that reads the faces
+off the solid's boundary asks it about each surface as it faces out of the solid (`Surf.facingOut`). One that goes through
+the recipe, as `shell`, `sharply`, `drafted` and `taggedOn` do, asks it about each surface as the recipe has it, where
+the wall of a hole is turned as on what was cut out. -/
 def facing (n : P3) (d : Surd) : Surf → Bool := fun s => ((Surf.plane n d).same s) = some false
 
 /-- `s.sector cos sin` is the part of the solid `s` from `+x` around to the angle with cosine `cos` and sine `sin`,

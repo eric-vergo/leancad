@@ -350,8 +350,8 @@ def beside (b : Brep) (e : Edge) (p way : P3) (u : Use) : Res (Surf × P3 × P3)
   let w := n.cross (if u.fwd then way else -way)
   return (s, n, w.smul (← rootOf "an edge's length" (w.dot w)).inv)
 
-/-- `near b t inward kept sharp` is the region within `t` of the faces that `kept` accepts, outside the solid or
-inside it, as pieces to add or to subtract. When `sharp` holds, the offset faces are extended past an edge until they
+/-- `near b t inward kept sharp` is the region within `t` of the faces that `kept` accepts, each asked about by its surface
+as it faces out of the solid (`Surf.facingOut`), outside the solid or inside it, as pieces to add or to subtract. When `sharp` holds, the offset faces are extended past an edge until they
 meet. The names of the surfaces it makes are those of `nearNames`. Each piece is no more exact than `b`
 (`Solid.withMark`).
 
@@ -366,7 +366,8 @@ the corner by more than half a turn. It is refused about a cone's tip that edges
 opening meets two edges between kept faces that bend away from the region. -/
 def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : Bool := false) :
     Res (List Solid) := do
-  let faces := (← b.faces).filter fun f => kept f.surf
+  let kept := fun (s : Surf) (out : Bool) => kept (s.facingOut out)
+  let faces := (← b.faces).filter fun f => kept f.surf f.out
   let slabs := (← faces.mapM fun f => do
     let groups ← if f.loops.isEmpty then pure [[]] else Step.partsOf f
     groups.mapM fun l => slab f l t inward).flatten
@@ -383,8 +384,8 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : B
       let (s, n, i) ← beside b e p way u
       -- This is the inside of the offset surface. Nothing bounds it where the face has shrunk away.
       let along := u.out != inward
-      let moved ← if sharp && kept s then Surf.out s (if along then t else -t) else pure none
-      return (kept s, if inward then -n else n, i, (moved.map (·, !along)).toList, s, along)
+      let moved ← if sharp && kept s u.out then Surf.out s (if along then t else -t) else pure none
+      return (kept s u.out, if inward then -n else n, i, (moved.map (·, !along)).toList, s, along)
     match by_ with
     | [] => return (e, false, [])
     -- This is where a sheet ends.
@@ -478,7 +479,7 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : B
   -- where the face extended meets both the opening and that face.
   let gaps ← met.flatMapM fun (e, _, l) => do
     let ([(m, i, _, far)], some (x, y)) := (l, e.ends) | return []
-    let some a := e.uses.find? fun u => (b.surfs[u.surf]?).any kept | return []
+    let some a := e.uses.find? fun u => (b.surfs[u.surf]?).any (kept · u.out) | return []
     [(x, -(e.curve.way x)), (y, e.curve.way y)].filterMapM fun (x, w) => do
       let p := e.curve.point x
       let others := b.edges.filter fun h => !(h.curve == e.curve && h.ends == e.ends) && h.corners.contains p &&
@@ -533,13 +534,13 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : B
     let faces := around.flatMap fun (e, x, d) => e.uses.map fun u => (e, x, d, u)
     let goesRound ← faces.anyM fun (e, x, d, u) => do
       let some f := b.surfs[u.surf]? | return false
-      if !kept f || f matches .cone .. then return false
+      if !kept f u.out || f matches .cone .. then return false
       let (_, _, i) ← beside b e p (e.curve.way x) u
       return around.all fun (h, _, d') =>
         (h.curve == e.curve && d' == d) || !(h.uses.any (·.surf == u.surf)) || (i.dot d').sign < 0
     if goesRound then return none
     -- Beside an opening, the kept edges alone do not bound it.
-    if faces.any fun (_, _, _, u) => (b.surfs[u.surf]?).any (!kept ·) then
+    if faces.any fun (_, _, _, u) => (b.surfs[u.surf]?).any (!kept · u.out) then
       refuse .unsupported "a shell at a corner where an opening meets two edges between kept faces is not done" [.point p]
     let limits := ds.foldl (fun acc d => if acc.any fun (x : P3) => x.parallel d && (x.dot d).sign > 0 then acc else d :: acc) ([] : List P3)
     return some (bounded (.sphere p (t * t), false) (at_.flatMap (·.2.1)) (limits.map fun d => (.plane d (d.dot p), false)) (some ((Box.point p).grow (up t))))
@@ -556,7 +557,7 @@ def nearNames (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (name
   let tagsAt := fun (l : List Edge) => sharedOf (l.flatMap fun e => e.uses.map fun u => tags[u.surf]?.getD [])
   let faces := b.faceSides.filterMap fun (i, out) => do
     let f ← b.surfs[i]?
-    if !kept f then none
+    if !kept (f.facingOut out) then none
     let moved ← (Surf.out f (if out != inward then t else -t)).toOption.join
     let edges := b.edges.filter (·.uses.any (·.surf == i))
     return (moved, if walls && !edges.isEmpty then tagsAt edges else tags[i]?.getD [])
