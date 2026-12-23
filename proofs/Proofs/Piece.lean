@@ -171,7 +171,8 @@ def Corner.own (c : Corner) (b : Brep) : List (Surf × Bool) :=
 /-- What `Corner.piece` gives for a change of a straight edge between flat faces, where the edge lies on the left of
 the line from `u` to `w`: the triangle of the edge and the two points, swept along the edge, less the inside of `keep`,
 which is a round's cylinder. -/
-theorem piece_ok {c : Corner} {g : Solid × Brep} {a b u w : P2} {keep : Option Surf} {r : Option Solid} (at0 : c.at_ = (0, 0))
+theorem piece_ok {c : Corner} {g : Solid × Brep} {a b u w : P2} {keep : Option Surf} {r : Option Solid}
+    (at0 : c.at_ = (0, 0))
     (ax : c.axis = none) (ov : c.oval = none) (c1 : c.first.centre = none) (c2 : c.second.centre = none)
     (hab : (u, w) = (a, b) ∧ ¬ left a b (0, 0) < 0 ∨ (u, w) = (b, a) ∧ left a b (0, 0) < 0)
     (hD : 0 < left u w (0, 0)) (uw : (u == w) = false) (u0 : (u == (0, 0)) = false) (w0 : (w == (0, 0)) = false)
