@@ -137,11 +137,12 @@ def ChamferTakesFor (s : Solid) : Prop := ∀ (t : Solid) (pick : P3 → Bool) (
 def chamferTakes : Prop := ∀ s : Solid, s.Fit → s.Proper → ChamferTakesFor s
 
 /-- **A round of a convex edge that ends square.** As for `ChamferTakesFor`, with what the balls in the corner do not
-reach for the part that is changed. -/
+reach for the part that is changed. As far as that part goes along the two faces, `s` ends there. Where it rises past
+a face, as at a step, the ball rolls on over the turn, and the round is another. -/
 def roundTakes : Prop := ∀ (s t : Solid) (pick : P3 → Bool) (r : Surd) (m : P3) (p q u₁ u₂ : Space), s.Fit → s.Proper →
   r.Fit → 0 < r.val → StraightEdge s m p q u₁ u₂ true → (∀ x, pick x = true ↔ x = m) →
   let C := cusp r.val (corner p q u₁ u₂)
-  interior s.regular ∩ C ⊆ slabOf p q →
+  interior s.regular ∩ C ⊆ slabOf p q → closure C ∩ frontier (corner p q u₁ u₂) ∩ s.regular ⊆ frontier s.regular →
   s.filleted pick r = .ok t → t.exactness ≠ .approximate → t.regular = reg (s.regular \ C)
 
 /-- **A chamfer of a convex edge between flat faces that end it aslant**, as on a wedge or a pyramid. All faces of `s`
@@ -157,11 +158,13 @@ def chamferTakesConvex : Prop := ∀ (s t : Solid) (pick : P3 → Bool) (first :
   s.bevelled pick first (.two d e) = .ok t → t.regular = reg (s.regular \ C)
 
 /-- **A round of a convex edge between flat faces that end it aslant.** As for `chamferTakesConvex`; the convex part is
-that in the convex hull of what is changed, up to the plane through the lines where the round touches the faces. -/
+that in the convex hull of what is changed, up to the plane through the lines where the round touches the faces. As in
+`roundTakes`, `s` ends at the faces as far as that goes. -/
 def roundTakesConvex : Prop := ∀ (s t : Solid) (pick : P3 → Bool) (r : Surd) (m : P3) (p q u₁ u₂ : Space), s.Fit →
   s.Proper → r.Fit → 0 < r.val → StraightEdge s m p q u₁ u₂ true → (∀ x, pick x = true ↔ x = m) →
   let C := cusp r.val (corner p q u₁ u₂)
   Flat s → Convex ℝ (s.regular ∩ convexHull ℝ C) →
+  closure C ∩ frontier (corner p q u₁ u₂) ∩ s.regular ⊆ frontier s.regular →
   (∀ x ∈ ({p, q} : Set Space), ∀ᶠ y in 𝓝 x, y ∈ s.regular → y ∈ corner p q u₁ u₂) →
   s.filleted pick r = .ok t → t.regular = reg (s.regular \ C)
 
