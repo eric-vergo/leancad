@@ -288,7 +288,7 @@ theorem chamfer_of_readsRight {s t : Solid} {b : Brep} {pick : P3 → Bool} {fir
   cases hb'
   rw [one] at hl
   cases hl
-  obtain ⟨at0, ov, k⟩ := corners'_line one List.mem_cons_self E.straight
+  obtain ⟨at0, ov, k⟩ := cornersOn_line one List.mem_cons_self E.straight
   obtain ⟨-, -, f, bf, -, -, pf, -⟩ := E.face₁
   obtain ⟨-, -, g, bg, -, -, pg, -⟩ := E.face₂
   obtain ⟨-, k1, k2⟩ := k f g bf bg

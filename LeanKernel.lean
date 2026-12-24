@@ -2,6 +2,10 @@ import LeanKernel.Account
 import LeanKernel.Bounds
 import LeanKernel.Checked
 import LeanKernel.Edit
+import LeanKernel.Feature
+import LeanKernel.Outlined
+import LeanKernel.Select
+import LeanKernel.Several
 import LeanKernel.Alg
 import LeanKernel.Refusal
 import LeanKernel.Sweep

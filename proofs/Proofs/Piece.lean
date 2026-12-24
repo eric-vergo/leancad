@@ -5,11 +5,11 @@ import Proofs.PlaneEdges
 # The steps of a chamfer
 
 In this file we follow the kernel through the chamfer of a straight edge between flat faces: which cross-section it
-takes (`corners'`), and which triangle it sweeps along the edge (`Corner.piece`).
+takes (`cornersOn`), and which triangle it sweeps along the edge (`Corner.piece`).
 
 ## Main statements
 
-* `LeanKernel.Solid.corners'_line`: the cross-section of a straight edge, with the face that is asked for first.
+* `LeanKernel.Solid.cornersOn_line`: the cross-section of a straight edge, with the face that is asked for first.
 * `LeanKernel.Solid.piece_ok`: what is swept.
 
 ## Tags
@@ -84,14 +84,14 @@ theorem mem_of_mapM {b : Brep} {e : Edge} {p way : P3} : ∀ {l : List Use} {m :
       exact beside_surf hz
     · exact mem_of_mapM hm x hx
 
-/-- What `corners'` gives for a straight edge: a cross-section about the edge, with the face that `first` picks first,
+/-- What `cornersOn` gives for a straight edge: a cross-section about the edge, with the face that `first` picks first,
 asked as it faces out of the solid, and sides that are straight on flat faces. -/
-theorem corners'_line {b : Brep} {pick : P3 → Bool} {first : Surf → Bool} {l : List Corner} {c : Corner}
-    (h : corners' b pick first = .ok l) (hc : c ∈ l) (ax : c.axis = none) :
+theorem cornersOn_line {b : Brep} {pick : Edge → Bool} {first : Surf → Bool} {l : List Corner} {c : Corner}
+    (h : cornersOn b pick first = .ok l) (hc : c ∈ l) (ax : c.axis = none) :
     c.at_ = (0, 0) ∧ c.oval = none ∧ ∀ f g, b.surfs[c.uses.1.surf]? = some f → b.surfs[c.uses.2.surf]? = some g →
       (first (g.facingOut c.uses.2.out) = true → first (f.facingOut c.uses.1.out) = true) ∧
       ((∃ n d, f = .plane n d) → c.first.centre = none) ∧ ((∃ n d, g = .plane n d) → c.second.centre = none) := by
-  unfold corners' at h
+  unfold cornersOn at h
   obtain ⟨m, hm, h⟩ := bind_ok h
   have hc : c ∈ m := by
     split at h
@@ -99,9 +99,9 @@ theorem corners'_line {b : Brep} {pick : P3 → Bool} {first : Surf → Bool} {l
     · cases h; exact hc
   obtain ⟨e, -, he⟩ := filterMapM_ok hm c hc
   clear hm h
-  extract_lets at_ p at he
   split at he
   · cases he
+  extract_lets at_ p at he
   obtain ⟨by_, hby, he⟩ := bind_ok he
   split at he
   · next us s n i ut t m' j =>
