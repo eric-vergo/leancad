@@ -9,7 +9,7 @@ hypothesis Lean's kernel decides by computing the recipe of the part:
 
     def ring : Res Solid := Solid.revolvePath (4, 0) [.arc (3, 0) true (4, 0)]
 
-    theorem ring_torus : ∃ s, ring = .ok s ∧
+    theorem ring_torus : ∃ s, ring = .ok s ∧ s.no = none ∧
         Nonempty (s.regular ≃ₜ closedBall (0 : ℂ) 1 × Circle) ∧
         Nonempty (frontier s.regular ≃ₜ Circle × Circle) :=
       Solid.torus_of_isTorus (by decide +kernel)
@@ -20,7 +20,13 @@ as names of faces. Where the kernel refuses the part, the test fails, so that a 
 no theorem.
 
 The test reads the recipe. Where it fails, nothing is proved: another recipe can have the same
-points. A circle drawn as two arcs has such a recipe, and `Solid.torus_of_two_arcs` is for it.
+points. A circle drawn as two arcs has such a recipe, and `Solid.torus_of_two_arcs` is for it. A
+rectangle or another polygon that is revolved fails the test too.
+
+The theorems are about the solid of the recipe as it is written. The test does not look at two
+things that a recipe can hold besides: a mark that its numbers were rounded or are approximate, so
+that nothing is said of the shape that was meant before rounding; and the box, which the kernel
+works out for its own parts and which a recipe written by hand can have wrong.
 
 ## Main definitions
 
@@ -45,7 +51,8 @@ open Metric Shapes
 namespace LeanKernel.Solid
 
 /-- Whether the recipe `s`, without its notes, is one torus with an axis whose tube has a positive
-radius less than the radius of its centre circle. -/
+radius less than the radius of its centre circle. The marks and the box of the recipe are not looked
+at. -/
 def isTorus (s : Solid) : Bool :=
   match s.bare with
   | .prim [(.torus c a R r, false)] _ =>
@@ -77,25 +84,47 @@ theorem exists_ring_of_isTorus {s : Solid} (h : s.isTorus = true) :
     rfl
   · cases h
 
+/-- The kernel accepts a recipe that passes the test. -/
+theorem no_of_isTorus {s : Solid} (h : s.isTorus = true) : s.no = none := by
+  unfold isTorus at h
+  split at h
+  · next c a R r b e =>
+    simp only [Bool.and_eq_true, V3.fits_iff, Surd.fits_iff, Bool.not_eq_true'] at h
+    obtain ⟨⟨⟨⟨⟨⟨hc, ha⟩, hR⟩, hr⟩, a0⟩, r0⟩, lt⟩ := h
+    have r0 : 0 < r.val := by
+      have := (Surd.lt_spec (Surd.fit_ofRat 0) hr).1 r0
+      rwa [Surd.val_ofRat, Rat.cast_zero] at this
+    have lt := (Surd.lt_spec hr hR).1 lt
+    have a1 : a.toSpace ≠ 0 := (toSpace_ne_zero_iff a).2 fun z => by
+      rw [(isZero_dot ha).2 z] at a0
+      cases a0
+    have f : (Surf.torus c a R r).Fit := ⟨hc, ha, hR, hr⟩
+    have p := (Surf.proper_iff f trivial).2 (by
+      simp only [Surf.Proper]
+      exact ⟨a1, r0, .inl (r0.trans lt)⟩)
+    rw [← no_bare, e]
+    simp [Solid.no, Surf.fits_iff.2 f, p]
+  · cases h
+
 /-- A part that passes the test is the round solid torus about some axis: the points at most `r`
 from a circle of radius `R`, with `0 < r < R`. -/
 theorem solidTorus_of_isTorus {part : Res Solid} (h : part.toOption.any isTorus = true) :
-    ∃ s, part = .ok s ∧ ∃ (c a : Space) (R r : ℝ), a ≠ 0 ∧ 0 < r ∧ r < R ∧
+    ∃ s, part = .ok s ∧ s.no = none ∧ ∃ (c a : Space) (R r : ℝ), a ≠ 0 ∧ 0 < r ∧ r < R ∧
       s.regular = solidTorus c a R r := by
   cases part with
   | error => cases h
   | ok s =>
     obtain ⟨c, a, R, r, -, -, -, -, a0, r0, lt, e⟩ := exists_ring_of_isTorus h
-    exact ⟨s, rfl, _, _, _, _, a0, r0, lt, e⟩
+    exact ⟨s, rfl, no_of_isTorus h, _, _, _, _, a0, r0, lt, e⟩
 
 /-- **A part is a torus, by computing its recipe.** The kernel accepts the part; its solid is
 homeomorphic to a closed disc times a circle, a solid torus; and its boundary to a circle times a
 circle, a closed torus. -/
 theorem torus_of_isTorus {part : Res Solid} (h : part.toOption.any isTorus = true) :
-    ∃ s, part = .ok s ∧ Nonempty (s.regular ≃ₜ closedBall (0 : ℂ) 1 × Circle) ∧
+    ∃ s, part = .ok s ∧ s.no = none ∧ Nonempty (s.regular ≃ₜ closedBall (0 : ℂ) 1 × Circle) ∧
       Nonempty (frontier s.regular ≃ₜ Circle × Circle) := by
-  obtain ⟨s, e, c, a, R, r, a0, r0, lt, k⟩ := solidTorus_of_isTorus h
-  refine ⟨s, e, ?_⟩
+  obtain ⟨s, e, n, c, a, R, r, a0, r0, lt, k⟩ := solidTorus_of_isTorus h
+  refine ⟨s, e, n, ?_⟩
   rw [k]
   exact ⟨(solidTorus_homeomorph_iff a0 (r0.trans lt) r0).2 lt,
     (frontier_solidTorus_homeomorph_iff a0 (r0.trans lt) r0).2 lt⟩
@@ -110,7 +139,7 @@ def twoArcsMissAxis (a b c : P2) (ccw : Bool) : Bool :=
 
 /-- **A circle drawn as two arcs is a torus**, by computing with its numbers. -/
 theorem torus_of_two_arcs {a b c : P2} {ccw : Bool} (h : twoArcsMissAxis a b c ccw = true) :
-    ∃ s, revolvePath a [.arc c ccw b, .arc c ccw a] = .ok s ∧
+    ∃ s, revolvePath a [.arc c ccw b, .arc c ccw a] = .ok s ∧ s.no = none ∧
       Nonempty (s.regular ≃ₜ closedBall (0 : ℂ) 1 × Circle) ∧
       Nonempty (frontier s.regular ≃ₜ Circle × Circle) := by
   simp only [twoArcsMissAxis, Bool.and_eq_true, Surd.fits_iff, Bool.not_eq_true'] at h
@@ -148,6 +177,6 @@ theorem torus_of_two_arcs {a b c : P2} {ccw : Bool} (h : twoArcsMissAxis a b c c
       have : 0 ≤ (Spec.pt2 c).1 := hr.le.trans le
       change _ < (Spec.pt2 c).1 * (Spec.pt2 c).1 at lt
       nlinarith
-    exact ⟨s, rfl, t.2 lt, u.2 lt⟩
+    exact ⟨s, rfl, (Planar.revolvePath_eq e).2.2.1, t.2 lt, u.2 lt⟩
 
 end LeanKernel.Solid

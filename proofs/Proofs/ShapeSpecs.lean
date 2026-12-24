@@ -13,7 +13,8 @@ and `≃ₜ` is a homeomorphism.
 
 An outline is drawn in points `(ρ, z)`, a distance from the z axis and a height, and the kernel
 turns it about the z axis. `Spec.revolvedCirclePlaced` carries the statement to any place and any
-axis: the frame `i`, `j`, `k` at `o` takes the z axis to the line through `o` along `k`.
+axis for which the kernel accepts a frame: the frame `i`, `j`, `k` at `o` takes the z axis to the
+line through `o` along `k`.
 
 The kernel accepts a circle that touches the axis, and the statements say what is not true of it.
 It refuses a circle that crosses the axis, so nothing is stated of one.
@@ -27,7 +28,7 @@ As in `Proofs/Specs.lean`, each statement is a `Prop`, proved by the theorem of 
 * `LeanKernel.Spec.revolvedCircle`: a whole circle, drawn as one arc back to its start.
 * `LeanKernel.Spec.revolvedCircleArcs`: a circle drawn as any outline of segments and arcs.
 * `LeanKernel.Spec.placedShape`: a placement keeps the shape of any solid.
-* `LeanKernel.Spec.revolvedCirclePlaced`: a whole circle, revolved about any axis.
+* `LeanKernel.Spec.revolvedCirclePlaced`: a whole circle, revolved and then placed by a frame.
 * `LeanKernel.Spec.ringShape`: the kernel's ring, about any axis.
 
 ## Tags
@@ -72,11 +73,13 @@ def placedShape : Prop := ∀ (s s' : Solid) (o i j k : P3), s.Fit → o.Fit →
   s.placed o i j k = .ok s' →
   Nonempty (s.regular ≃ₜ s'.regular) ∧ Nonempty (frontier s.regular ≃ₜ frontier s'.regular)
 
-/-- **A circle, revolved about any axis.** Let the kernel accept a whole circle as in
+/-- **A circle, revolved about another axis.** Let the kernel accept a whole circle as in
 `revolvedCircle`, and place the solid by the frame `i`, `j`, `k` at `o` to give `s'`. Then `s'` is
 the image of the closed disc, revolved, by the map `x ↦ o + x₀ i + x₁ j + x₂ k`, which takes the z
 axis to the line through `o` along `k`; and `s'` is a solid torus, and its boundary a closed torus,
-just when the radius is less than the distance of `c` from the axis. -/
+just when the radius is less than the distance of `c` from the axis. The kernel accepts only a frame
+of three axes at right angles and of one length. Such a frame may scale or mirror the solid. The
+radius and the distance are those of the drawn circle, not of the placed solid. -/
 def revolvedCirclePlaced : Prop := ∀ (a c : Solid.P2) (ccw : Bool) (s s' : Solid) (o i j k : P3),
   a.1.Fit → a.2.Fit → c.1.Fit → c.2.Fit → o.Fit → i.Fit → j.Fit → k.Fit →
   Solid.revolvePath a [.arc c ccw a] = .ok s → s.placed o i j k = .ok s' →

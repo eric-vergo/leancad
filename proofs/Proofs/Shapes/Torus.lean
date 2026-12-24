@@ -138,7 +138,7 @@ theorem mem_shell (x : E³) :
 circle, revolved. The part of the circle past the axis takes no part. -/
 theorem frontier_touching (hR : 0 ≤ R) (h : R ≤ r) :
     frontier (revolved (disc (R, 0) r)) = revolved (rim (R, 0) r) := by
-  have hc : IsClosed (revolved (disc (R, 0) r)) := 
+  have hc : IsClosed (revolved (disc (R, 0) r)) :=
     isClosed_revolved (isClosed_disc _ _)
   have k : 0 ≤ r ^ 2 - R ^ 2 := by nlinarith
   rw [hc.frontier_eq]

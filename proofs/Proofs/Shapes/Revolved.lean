@@ -6,8 +6,9 @@ import Mathlib.Analysis.InnerProductSpace.PiL2
 
 A plane set `P`, read as pairs of a distance from the z axis and a height, gives the solid of
 revolution `Shapes.revolved P` of Euclidean space: the points whose distance from the z axis,
-with their height, is in `P`. It is what `P`, drawn in a half-plane that ends at the axis, sweeps
-in a whole turn (`Shapes.revolved_eq_iUnion`).
+with their height, is in `P`. Points of `P` at a negative distance count nothing. Where `P` has none,
+the solid is what `P`, drawn in a half-plane that ends at the axis, sweeps in a whole turn
+(`Shapes.revolved_eq_iUnion`).
 
 Where `P` stays off the axis, the solid is homeomorphic to `P × Circle`, whatever `P` is, and where
 `P` is closed too, the boundary of the solid is the boundary of `P`, revolved. So the topology of
@@ -25,7 +26,8 @@ This file needs nothing of the kernel.
 
 ## Main statements
 
-* `Shapes.revolved_eq_iUnion`: a solid of revolution is the union of the rotations of its profile.
+* `Shapes.revolved_eq_iUnion`: the solid of revolution of a profile that has no point at a negative
+  distance is the union of the rotations of that profile.
 * `Shapes.interior_revolved`, `Shapes.frontier_revolved`: off the axis, the interior and the
   boundary of a solid of revolution are those of its profile, revolved.
 
