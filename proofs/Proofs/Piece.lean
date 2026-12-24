@@ -99,9 +99,9 @@ theorem cornersOn_line {b : Brep} {pick : Edge → Bool} {first : Surf → Bool}
     · cases h; exact hc
   obtain ⟨e, -, he⟩ := filterMapM_ok hm c hc
   clear hm h
-  extract_lets at_ p at he
   split at he
   · cases he
+  extract_lets at_ p at he
   obtain ⟨by_, hby, he⟩ := bind_ok he
   split at he
   · next us s n i ut t m' j =>
@@ -149,14 +149,6 @@ theorem cornersOn_line {b : Brep} {pick : Edge → Bool} {first : Surf → Bool}
       · cases he
     all_goals cases he
   · cases he
-
-/-- The same for `corners'`, which picks edges by their marks. -/
-theorem corners'_line {b : Brep} {pick : P3 → Bool} {first : Surf → Bool} {l : List Corner} {c : Corner}
-    (h : corners' b pick first = .ok l) (hc : c ∈ l) (ax : c.axis = none) :
-    c.at_ = (0, 0) ∧ c.oval = none ∧ ∀ f g, b.surfs[c.uses.1.surf]? = some f → b.surfs[c.uses.2.surf]? = some g →
-      (first (g.facingOut c.uses.2.out) = true → first (f.facingOut c.uses.1.out) = true) ∧
-      ((∃ n d, f = .plane n d) → c.first.centre = none) ∧ ((∃ n d, g = .plane n d) → c.second.centre = none) :=
-  cornersOn_line h hc ax
 
 /-- The half-space on the left of the line from `a` to `b` of the cross-section of a straight edge. -/
 def Corner.line (c : Corner) (a b : P2) : Surf × Bool :=
