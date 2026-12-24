@@ -137,13 +137,13 @@ def awayOf : Solid → Pt → Float
 /-- The name `t` of a face of the feature `f`. -/
 def nameIn (f t : String) : String := if f.isEmpty then t else s!"{f}.{t}"
 
-/-- The sheets of the lofts and of the shapes in floating point, each with the names of its face, and about how far a point is outside
-the recipe. -/
+/-- The sheets of the lofts, and of the shapes in floating point with the names of their faces, and
+about how far a point is outside the recipe. -/
 def parts : Built → Res (Array (Net.Skin × List String) × (Pt → Float))
   | .solid s => return (#[], awayOf s)
   | .loft t f =>
     let f := f.frame; let s := t.shape
-    return (s.skins.map fun k => ({ at_ := fun u v => f.put (k.at_ u v), form := k.form.map f.put }, ["loft"]), fun p => s.side (f.back p))
+    return (s.skins.map fun k => ({ at_ := fun u v => f.put (k.at_ u v), form := k.form.map f.put }, []), fun p => s.side (f.back p))
   | .approx t f name => do
     let (l, side, _) ← t.sheets f.frame
     return (l.map fun (n, k) => (k, [nameIn name n]), side)
