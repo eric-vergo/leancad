@@ -4,17 +4,18 @@ import Proofs.Assembly.Plates
 /-!
 # Pegs and holes
 
-In this file we prove which square peg goes through a round hole (`Assembly.squarePegRoundHole`) and which round peg through a square one
-(`Assembly.roundPegSquareHole`), at whatever angle the peg stands.
+In this file we prove which square peg can stand lengthwise through a round hole, one end on each side (`Assembly.squarePegRoundHole`), and
+which round peg through a square one (`Assembly.roundPegSquareHole`), at whatever angle the peg stands. Pegs that pass on their side are the
+matter of `Proofs/Assembly/Slides.lean`.
 
-For a peg that goes through, take the plane at the height of a point of the peg that is in the hole. The section of the peg with that plane is
+For a peg that stands so, take the plane at the height of a point of the peg that is in the hole. The section of the peg with that plane is
 convex and does not meet the inside of the plate, so all of it is in the hole. Every line along the peg crosses the plane, since the ends of the
 peg are on two sides of the plate. So each point of the base of the peg has a point above it in the section, and two of those are
 no nearer to each other than the two points of the base.
 
 ## Main statements
 
-* `LeanKernel.Assembly.section_within`: the section of a peg that goes through a hole is in the hole.
+* `LeanKernel.Assembly.section_within`: the section of a peg that stands through a hole is in the hole.
 * `LeanKernel.Assembly.squarePegRoundHole_holds`, `LeanKernel.Assembly.roundPegSquareHole_holds`.
 
 ## Tags
@@ -42,11 +43,11 @@ theorem Gauge.within_of_isPreconnected (G : Gauge ν) (hW : ρ < W) {S : Set Spa
   obtain ⟨z, hz, e⟩ := hS.intermediate_value hs hx G.continuous.continuousOn ⟨h.trans c1.le, cx.le⟩
   exact Set.disjoint_left.1 clear hz ⟨(G.abs_zero_le z).trans_lt (e ▸ cW), (G.abs_one_le z).trans_lt (e ▸ cW), height z hz, by rw [e]; exact c1⟩
 
-/-- **The section of a peg in a hole.** Let `g` put the convex peg `P` through a hole of the plate. Then at some height within the plate, every
+/-- **The section of a peg in a hole.** Let the convex peg `P`, moved by `g`, stand through a hole of the plate. Then at some height within the plate, every
 point of the peg is in the hole, and above every point of the base of the peg there is one at that height. -/
 theorem section_within (G : Gauge ν) (hL : 0 ≤ L) (hW : ρ < W) {g : Space ≃ᵃⁱ[ℝ] Space} {P Q H : Set Space}
     (cP : Convex ℝ P) (rP : P ⊆ closure (interior P)) (hQ : openPlate ν W T ρ ⊆ interior Q)
-    (hH : ∀ x ∈ H, x 2 ∈ Ioo 0 T → ν x ≤ ρ) (h : GoesThrough g L T P Q H) :
+    (hH : ∀ x ∈ H, x 2 ∈ Ioo 0 T → ν x ≤ ρ) (h : StandsThrough g L T P Q H) :
     ∃ z ∈ Ioo 0 T, (∀ x ∈ P, g x 2 = z → ν (g x) ≤ ρ) ∧
       ∀ u v : ℝ, (∀ s ∈ Icc 0 L, (!₂[u, v, s] : Space) ∈ P) → ∃ s ∈ Icc 0 L, g !₂[u, v, s] 2 = z := by
   obtain ⟨s, hs, height, inH⟩ := h.within
@@ -77,11 +78,11 @@ theorem section_within (G : Gauge ν) (hL : 0 ≤ L) (hW : ρ < W) {g : Space �
     obtain ⟨s, hs, e⟩ := intermediate_value_Icc hL c.continuousOn ⟨a.trans height.1.le, height.2.le.trans b⟩
     exact ⟨s, hs, e⟩
 
-/-- A peg that is moved sideways into the hole goes through it, and can be pushed along the axis without overlap. -/
-theorem goesThrough_shift (G : Gauge ν) (h0 : 0 < ρ) (hT : 0 < T) (hL : T ≤ L) {P Q H : Set Space} (u v : ℝ)
+/-- A peg that is moved sideways into the hole stands through it, and can be pushed along the axis without overlap. -/
+theorem standsThrough_shift (G : Gauge ν) (h0 : 0 < ρ) (hT : 0 < T) (hL : T ≤ L) {P Q H : Set Space} (u v : ℝ)
     (hP : ∀ x ∈ P, ν ((!₂[u, v, 0] : Space) + x) ≤ ρ) (hQ : ∀ x ∈ Q, ρ ≤ ν x) (hs : (!₂[-u, -v, T / 2] : Space) ∈ P)
     (hH : (!₂[0, 0, T / 2] : Space) ∈ H) :
-    ∃ g : Space ≃ᵃⁱ[ℝ] Space, GoesThrough g L T P Q H ∧
+    ∃ g : Space ≃ᵃⁱ[ℝ] Space, StandsThrough g L T P Q H ∧
       ∀ z : ℝ, Disjoint (interior ((fun x => g x + EuclideanSpace.single 2 z) '' P)) (interior Q) := by
   let g : Space ≃ᵃⁱ[ℝ] Space := AffineIsometryEquiv.constVAdd ℝ Space (!₂[u, v, 0] : Space)
   have eg : ∀ x, g x = !₂[u, v, 0] + x := fun x => rfl
@@ -112,7 +113,7 @@ theorem squarePegRoundHole_holds : squarePegRoundHole := by
   have rQ := regular_boredPlate fW fT fr T0 r0 rW
   rw [rep.regular_eq, rQ, (represents_drill fT fr T0 r0).regular_eq]
   refine ⟨fun h => ?_, fun ⟨g, h⟩ => ?_⟩
-  · refine goesThrough_shift gauge_radial r0 T0 TL (-(a.val / 2)) (-(a.val / 2)) ?_ (fun x hx => hx.2.2.2) ?_ ?_
+  · refine standsThrough_shift gauge_radial r0 T0 TL (-(a.val / 2)) (-(a.val / 2)) ?_ (fun x hx => hx.2.2.2) ?_ ?_
     · rintro x ⟨⟨h0, h0'⟩, ⟨h1, h1'⟩, -⟩
       rw [radial_le_iff r0.le]
       simp only [PiLp.add_apply]
@@ -142,16 +143,21 @@ theorem squarePegRoundHole_holds : squarePegRoundHole := by
     nlinarith [sq_nonneg (s - s'), sq_nonneg (g !₂[0, 0, s] 0 + g !₂[a.val, a.val, s'] 0),
       sq_nonneg (g !₂[0, 0, s] 1 + g !₂[a.val, a.val, s'] 1)]
 
+/-- How much two points differ in a coordinate after a rigid motion, by the axis of that coordinate as it is seen from the peg. -/
+theorem sub_apply_eq_inner (g : Space ≃ᵃⁱ[ℝ] Space) (x y : Space) (i : Fin 3) :
+    g x i - g y i = ⟪g.linearIsometryEquiv.symm (EuclideanSpace.single i 1), x - y⟫ := by
+  let G := g.linearIsometryEquiv
+  have e : g x - g y = G (x - y) := (g.map_vsub x y).symm
+  rw [← PiLp.sub_apply, e, ← G.inner_map_map, G.apply_symm_apply, EuclideanSpace.inner_single_left]
+  simp
+
 /-- Let `g` be a rigid motion that takes the direction of the peg to one that is not level. Then some direction in the base of the peg is one
 along which points at one height are moved apart, along the first axis, by no less than their distance in the base. -/
 theorem exists_direction (g : Space ≃ᵃⁱ[ℝ] Space) {s : ℝ} (hs : g !₂[0, 0, s] 2 ≠ g !₂[0, 0, 0] 2) :
     ∃ u v : ℝ, u ^ 2 + v ^ 2 = 1 ∧ ∀ (r t t' : ℝ), 0 ≤ r → g !₂[r * u, r * v, t] 2 = g !₂[-(r * u), -(r * v), t'] 2 →
       2 * r ≤ g !₂[r * u, r * v, t] 0 - g !₂[-(r * u), -(r * v), t'] 0 := by
   let G := g.linearIsometryEquiv
-  have diff : ∀ (x y : Space) (i : Fin 3), g x i - g y i = ⟪G.symm (EuclideanSpace.single i 1), x - y⟫ := fun x y i => by
-    have e : g x - g y = G (x - y) := (g.map_vsub x y).symm
-    rw [← PiLp.sub_apply, e, ← G.inner_map_map, G.apply_symm_apply, EuclideanSpace.inner_single_left]
-    simp
+  have diff := sub_apply_eq_inner g
   obtain ⟨α, hα⟩ : ∃ α, α = G.symm (EuclideanSpace.single 0 1) := ⟨_, rfl⟩
   obtain ⟨β, hβ⟩ : ∃ β, β = G.symm (EuclideanSpace.single 2 1) := ⟨_, rfl⟩
   have αα : α 0 ^ 2 + α 1 ^ 2 + α 2 ^ 2 = 1 := by
@@ -202,6 +208,15 @@ theorem exists_direction (g : Space ≃ᵃⁱ[ℝ] Space) {s : ℝ} (hs : g !₂
   rw [this]
   nlinarith
 
+/-- An upright cylinder about the z axis is convex. -/
+theorem convex_upright (r L : ℝ) : Convex ℝ {x : Space | x 0 ^ 2 + x 1 ^ 2 ≤ r ^ 2 ∧ x 2 ∈ Icc 0 L} := by
+  rintro x ⟨hx, hx2⟩ y ⟨hy, hy2⟩ p q hp hq pq
+  obtain rfl : q = 1 - p := by linarith
+  refine ⟨?_, convex_Icc _ _ hx2 hy2 hp hq pq⟩
+  change (p * x 0 + (1 - p) * y 0) ^ 2 + (p * x 1 + (1 - p) * y 1) ^ 2 ≤ r ^ 2
+  nlinarith [mul_le_mul_of_nonneg_left hx hp, mul_le_mul_of_nonneg_left hy hq,
+    mul_nonneg (mul_nonneg hp hq) (add_nonneg (sq_nonneg (x 0 - y 0)) (sq_nonneg (x 1 - y 1)))]
+
 theorem roundPegSquareHole_holds : roundPegSquareHole := by
   intro r L W T b fr fL fW fT fb r0 T0 TL b0 bW
   dsimp only
@@ -211,7 +226,7 @@ theorem roundPegSquareHole_holds : roundPegSquareHole := by
   have rQ := regular_windowPlate fW fT fb T0 b0 bW
   rw [rep.regular_eq, rQ, (represents_punch fT fb T0 b0).regular_eq]
   refine ⟨fun h => ?_, fun ⟨g, h⟩ => ?_⟩
-  · refine goesThrough_shift gauge_lateral b0 T0 TL 0 0 ?_ (fun x hx => hx.2.2.2) ?_ ?_
+  · refine standsThrough_shift gauge_lateral b0 T0 TL 0 0 ?_ (fun x hx => hx.2.2.2) ?_ ?_
     · rintro x ⟨h1, -⟩
       have k0 := (gauge_radial.abs_zero_le x).trans (((radial_le_iff r0.le).2 h1).trans h)
       have k1 := (gauge_radial.abs_one_le x).trans (((radial_le_iff r0.le).2 h1).trans h)
@@ -221,14 +236,7 @@ theorem roundPegSquareHole_holds : roundPegSquareHole := by
       · simp; positivity
       · simp; constructor <;> linarith
     · refine ⟨?_, ?_, ?_⟩ <;> simp <;> first | linarith | (constructor <;> linarith)
-  · have cP : Convex ℝ {x : Space | x 0 ^ 2 + x 1 ^ 2 ≤ r.val ^ 2 ∧ x 2 ∈ Icc 0 L.val} := by
-      rintro x ⟨hx, hx2⟩ y ⟨hy, hy2⟩ p q hp hq pq
-      obtain rfl : q = 1 - p := by linarith
-      refine ⟨?_, convex_Icc _ _ hx2 hy2 hp hq pq⟩
-      change (p * x 0 + (1 - p) * y 0) ^ 2 + (p * x 1 + (1 - p) * y 1) ^ 2 ≤ r.val ^ 2
-      nlinarith [mul_le_mul_of_nonneg_left hx hp, mul_le_mul_of_nonneg_left hy hq,
-        mul_nonneg (mul_nonneg hp hq) (add_nonneg (sq_nonneg (x 0 - y 0)) (sq_nonneg (x 1 - y 1)))]
-    obtain ⟨z, -, on, ex⟩ := section_within gauge_lateral L0.le bW cP rep.closure_interior.ge
+  · obtain ⟨z, -, on, ex⟩ := section_within gauge_lateral L0.le bW (convex_upright _ _) rep.closure_interior.ge
       gauge_lateral.openPlate_subset_interior (by intro x hx _; exact lateral_le_iff.2 ⟨hx.1, hx.2.1⟩) h
     have m0 : ∀ s ∈ Icc 0 L.val, (!₂[0, 0, s] : Space) ∈ {x : Space | x 0 ^ 2 + x 1 ^ 2 ≤ r.val ^ 2 ∧ x 2 ∈ Icc 0 L.val} := fun s hs =>
       ⟨by simp; positivity, hs⟩

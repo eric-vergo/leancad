@@ -12,7 +12,7 @@ that rest against each other touch and do not overlap. So `Disjoint A B` says th
 `Disjoint (interior A) (interior B)` that they do not overlap.
 
 A rigid motion is a term of `Space ≃ᵃⁱ[ℝ] Space`: a map of space that keeps all distances. Mirror images are among them, which
-makes the statements that something fits in no position stronger.
+makes the statements that no position will do stronger.
 
 Each statement is a `Prop`, proved by the theorem of the same name with `_holds`.
 
@@ -21,7 +21,8 @@ Each statement is a `Prop`, proved by the theorem of the same name with `_holds`
 * `LeanKernel.Assembly.turn`: the turn about an axis by an angle.
 * `LeanKernel.Assembly.swept`: what a set sweeps in a whole turn.
 * `LeanKernel.Assembly.boredPlate`, `LeanKernel.Assembly.windowPlate`: a square plate with a round or a square hole.
-* `LeanKernel.Assembly.GoesThrough`: a position in which a peg goes through the hole of a plate.
+* `LeanKernel.Assembly.StandsThrough`: a position in which a peg stands lengthwise through the hole of a plate, one end on each side.
+* `LeanKernel.Assembly.SlidesThrough`: a position from which a peg is pushed straight through the hole, without turning on the way.
 * `LeanKernel.Assembly.Separated`: two sets with a plane between them.
 * `LeanKernel.Assembly.Hooked`: how two circles lie that are linked.
 
@@ -29,7 +30,9 @@ Each statement is a `Prop`, proved by the theorem of the same name with `_holds`
 
 * `LeanKernel.Assembly.turningClear`: a part clears its housing at every angle just when what it sweeps does.
 * `LeanKernel.Assembly.barInWindow`: which bar turns freely in a square window.
-* `LeanKernel.Assembly.squarePegRoundHole`, `LeanKernel.Assembly.roundPegSquareHole`: the largest peg that goes through.
+* `LeanKernel.Assembly.squarePegRoundHole`, `LeanKernel.Assembly.roundPegSquareHole`: the largest peg that stands lengthwise through a hole.
+* `LeanKernel.Assembly.squarePegStraight`, `LeanKernel.Assembly.roundPegStraight`: which pegs can be pushed straight through a hole, in
+  whatever position they are held.
 * `LeanKernel.Assembly.chainLink`, `LeanKernel.Assembly.hookedRings`: linked rings do not come apart.
 * `LeanKernel.Assembly.fitWithinTolerance`: a shaft and a hole of any sizes within their tolerances keep a gap.
 
@@ -83,16 +86,17 @@ def barInWindow : Prop := ∀ (a b l h W T w : Surd), a.Fit → b.Fit → l.Fit 
 
 /-! ### Pegs and holes -/
 
-/-- The rigid motion `g` puts the peg `P`, which stands from the height 0 to the height `L`, through a hole of the plate `Q`, which
-lies from the height 0 to the height `T`:
+/-- The peg `P`, drawn from the height 0 to the height `L`, *stands lengthwise through* a hole of the plate `Q`, which lies from the
+height 0 to the height `T`, when the rigid motion `g` has moved it:
 
 * the two do not overlap (they may touch);
 * one end of the peg is on or below the lower side of the plate, and the other on or above its upper side;
 * between these two sides some point of the peg is in `H`, which is what was cut out of the plate, so that the peg does not
   pass beside the plate.
 
-Nothing is asked of the angle at which the peg stands. -/
-structure GoesThrough (g : Space ≃ᵃⁱ[ℝ] Space) (L T : ℝ) (P Q H : Set Space) : Prop where
+Nothing is asked of the angle at which the peg stands. This is about one position, with one end of the peg on each side: a peg that passes
+the hole with another side first never comes to stand so. -/
+structure StandsThrough (g : Space ≃ᵃⁱ[ℝ] Space) (L T : ℝ) (P Q H : Set Space) : Prop where
   /-- The peg and the plate have no inner point in common. -/
   clear : Disjoint (interior (g '' P)) (interior Q)
   /-- One end is not above the lower side of the plate. -/
@@ -102,30 +106,66 @@ structure GoesThrough (g : Space ≃ᵃⁱ[ℝ] Space) (L T : ℝ) (P Q H : Set 
   /-- The peg is in the hole. -/
   within : ∃ x ∈ P, g x 2 ∈ Ioo 0 T ∧ g x ∈ H
 
+/-- The peg `P`, moved by the rigid motion `g` and then held so, *slides straight through* a hole of the plate `Q`, which lies from the height 0
+to the height `T`. It is pushed along the z axis, the axis of the hole, from a place where all of it is on or above the upper side of the
+plate to one where all of it is on or below the lower side. On the way
+
+* the two overlap nowhere (they may touch);
+* at some moment a point of the peg is in `H`, which is what was cut out of the plate, between the two sides, so that the peg does not
+  pass beside the plate.
+
+The peg may be held in any position, also laid on its side, but on the way it does not turn, tilt or move sideways. -/
+def SlidesThrough (g : Space ≃ᵃⁱ[ℝ] Space) (T : ℝ) (P Q H : Set Space) : Prop :=
+  ∃ low high : ℝ, (∀ x ∈ P, T ≤ g x 2 + high) ∧ (∀ x ∈ P, g x 2 + low ≤ 0) ∧
+    (∀ z ∈ Icc low high, Disjoint (interior ((fun x => g x + EuclideanSpace.single 2 z) '' P)) (interior Q)) ∧
+    ∃ z ∈ Icc low high, ∃ x ∈ P, g x 2 + z ∈ Ioo 0 T ∧ g x + EuclideanSpace.single 2 z ∈ H
+
 /-- **A square peg in a round hole.** A peg with a square section of side `a`, at least as long as the plate is thick, and a hole
-of radius `r`. If `a² ≤ 2 r²`, that is, if the diagonal of the section is at most the diameter of the hole, the peg goes
-through the hole, and can be pushed in along the axis without ever overlapping the plate. If the peg is larger, no position
-at any angle takes it through the hole. -/
+of radius `r`. If `a² ≤ 2 r²`, that is, if the diagonal of the section is at most the diameter of the hole, the peg can stand
+lengthwise through the hole, and can be pushed along the axis without ever overlapping the plate. If the peg is larger, it stands
+lengthwise through the hole in no position, at no angle. (A short one may still pass on its side: `squarePegStraight`.) -/
 def squarePegRoundHole : Prop := ∀ (a L W T r : Surd), a.Fit → L.Fit → W.Fit → T.Fit → r.Fit →
   0 < a.val → 0 < T.val → T.val ≤ L.val → 0 < r.val → r.val < W.val →
   let peg := (Solid.block (vec 0 0 0) (vec a a L)).regular
   let plate := (boredPlate W T r).regular
   let hole := (Solid.cylinder (vec 0 0 (-1)) (vec 0 0 (T + 1)) r).regular
-  (a.val ^ 2 ≤ 2 * r.val ^ 2 → ∃ g, GoesThrough g L.val T.val peg plate hole ∧
+  (a.val ^ 2 ≤ 2 * r.val ^ 2 → ∃ g, StandsThrough g L.val T.val peg plate hole ∧
     ∀ z : ℝ, Disjoint (interior ((fun x => g x + EuclideanSpace.single 2 z) '' peg)) (interior plate)) ∧
-  ((∃ g, GoesThrough g L.val T.val peg plate hole) → a.val ^ 2 ≤ 2 * r.val ^ 2)
+  ((∃ g, StandsThrough g L.val T.val peg plate hole) → a.val ^ 2 ≤ 2 * r.val ^ 2)
 
 /-- **A round peg in a square hole.** A round peg of radius `r`, at least as long as the plate is thick, and a square hole that
-is `2 * b` wide. If `r ≤ b`, the peg goes through the hole, and can be pushed in along the axis without ever overlapping the
-plate. If the peg is larger, no position at any angle takes it through the hole. -/
+is `2 * b` wide. If `r ≤ b`, the peg can stand lengthwise through the hole, and can be pushed along the axis without ever overlapping
+the plate. If the peg is larger, it stands lengthwise through the hole in no position, at no angle. (A short one may still pass on
+its side: `roundPegStraight`.) -/
 def roundPegSquareHole : Prop := ∀ (r L W T b : Surd), r.Fit → L.Fit → W.Fit → T.Fit → b.Fit →
   0 < r.val → 0 < T.val → T.val ≤ L.val → 0 < b.val → b.val < W.val →
   let peg := (Solid.cylinder (vec 0 0 0) (vec 0 0 L) r).regular
   let plate := (windowPlate W T b).regular
   let hole := (Solid.block (vec (-b) (-b) (-1)) (vec b b (T + 1))).regular
-  (r.val ≤ b.val → ∃ g, GoesThrough g L.val T.val peg plate hole ∧
+  (r.val ≤ b.val → ∃ g, StandsThrough g L.val T.val peg plate hole ∧
     ∀ z : ℝ, Disjoint (interior ((fun x => g x + EuclideanSpace.single 2 z) '' peg)) (interior plate)) ∧
-  ((∃ g, GoesThrough g L.val T.val peg plate hole) → r.val ≤ b.val)
+  ((∃ g, StandsThrough g L.val T.val peg plate hole) → r.val ≤ b.val)
+
+/-- **Which square pegs slide straight through a round hole.** A peg with a square section of side `a`, of any length `L`, and a hole of
+radius `r`. There is a position from which the peg slides straight through just when the diagonal of its square end or that of
+one of its long sides is at most the diameter of the hole: it slides through upright or laid on its side, or from no position. -/
+def squarePegStraight : Prop := ∀ (a L W T r : Surd), a.Fit → L.Fit → W.Fit → T.Fit → r.Fit →
+  0 < a.val → 0 < L.val → 0 < T.val → 0 < r.val → r.val < W.val →
+  let peg := (Solid.block (vec 0 0 0) (vec a a L)).regular
+  let plate := (boredPlate W T r).regular
+  let hole := (Solid.cylinder (vec 0 0 (-1)) (vec 0 0 (T + 1)) r).regular
+  (∃ g, SlidesThrough g T.val peg plate hole) ↔ a.val ^ 2 ≤ 2 * r.val ^ 2 ∨ a.val ^ 2 + L.val ^ 2 ≤ (2 * r.val) ^ 2
+
+/-- **Which round pegs slide straight through a square hole.** A round peg of radius `r`, of any length `L`, and a square hole that is
+`2 * b` wide. There is a position from which the peg slides straight through just when `r ≤ b` or `2 r + L ≤ 2 √2 b`. The first is the
+peg upright. The second is the peg laid on its side along a diagonal of the hole: `2 √2 b` is that diagonal, and a rectangle with the
+sides `2 r` and `L` that lies along it needs a diagonal of `2 r + L`. -/
+def roundPegStraight : Prop := ∀ (r L W T b : Surd), r.Fit → L.Fit → W.Fit → T.Fit → b.Fit →
+  0 < r.val → 0 < L.val → 0 < T.val → 0 < b.val → b.val < W.val →
+  let peg := (Solid.cylinder (vec 0 0 0) (vec 0 0 L) r).regular
+  let plate := (windowPlate W T b).regular
+  let hole := (Solid.block (vec (-b) (-b) (-1)) (vec b b (T + 1))).regular
+  (∃ g, SlidesThrough g T.val peg plate hole) ↔ r.val ≤ b.val ∨ 2 * r.val + L.val ≤ 2 * √2 * b.val
 
 /-! ### Linked rings -/
 
