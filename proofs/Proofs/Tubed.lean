@@ -21,6 +21,8 @@ angle round the tube, on either root, wherever its radicand is not below zero.
 * `LeanKernel.tubeOf_spec`: `tubeOf` gives a level and a radicand whose points lie on the other surface.
 * `LeanKernel.tubed_on`: the intersection curve `Surf.tubed` gives lies on both surfaces.
 * `LeanKernel.Tubed.at_spec`: `Tubed.at` gives the point `Tubed.pointAt` at a root of the radicand.
+* `LeanKernel.mirrored_on`: two tori that `Surf.mirrored` finds to be mirror images share what either shares with the plane that
+  mirrors them, and a circle.
 * `LeanKernel.tubed_at_on`: each point `Tubed.at` gives of a curve `Surf.tubed` gives lies on both surfaces.
 
 ## Tags
@@ -611,5 +613,175 @@ theorem tubed_at_on {s t : Surf} {a : Tubed} (hs : s.Fit) (ht : t.Fit) (h : Surf
   obtain ⟨w, hw, -, -, e⟩ := Tubed.at_spec (tubed_fit hs ht h) hx hy hp
   rw [e]
   exact tubed_on hs ht h hxy hw
+
+/-! ### Two tori that a plane mirrors -/
+
+/-- The squared length of `q` from its parts along two perpendicular vectors and across both. -/
+private theorem across_both {a n : V3 ℝ} (an : a.dot n = 0) (q : V3 ℝ) :
+    q.dot q * (a.dot a * n.dot n) = a.dot q * a.dot q * n.dot n + n.dot q * n.dot q * a.dot a +
+      (a.cross n).dot q * (a.cross n).dot q := by
+  simp only [V3.dot, V3.cross] at an ⊢
+  linear_combination ((q.x * q.x + q.y * q.y + q.z * q.z) * (a.x * n.x + a.y * n.y + a.z * n.z) -
+    2 * (a.x * q.x + a.y * q.y + a.z * q.z) * (n.x * q.x + n.y * q.y + n.z * q.z)) * an
+
+/-- A torus's polynomial at `q` from the centre of a circle round its tube, where `e` leads from the torus's centre to that of the
+circle and `n` is the normal of the plane that holds the axis and the circle: with `D = |q|² - r²`, it is
+`D² + 4 D (R² + e · q)`, less `4 R²` times the squared distance of `q` from that plane. -/
+theorem torus_from_tube {c a : P3} {R r : Surd} (hs : (Surf.torus c a R r).Fit) {n e : V3 ℝ} {μ : ℝ} (a0 : a.real.dot a.real ≠ 0)
+    (an : a.real.dot n = 0) (he : e = (a.real.cross n).smul μ) (ee : e.dot e = R.val * R.val) (q : V3 ℝ) :
+    (Surf.torus c a R r).poly (c.real + e + q) * n.dot n =
+      ((q.dot q - r.val * r.val) ^ 2 + 4 * (q.dot q - r.val * r.val) * (R.val * R.val + e.dot q)) * n.dot n -
+        4 * (R.val * R.val) * (n.dot q * n.dot q) := by
+  obtain ⟨hc, ha, hR, hr⟩ := hs
+  have eR : R.Eq R.val := ⟨hR, rfl⟩
+  have er : r.Eq r.val := ⟨hr, rfl⟩
+  have e1 := (eR.mul eR).sub (er.mul er)
+  have e2 := ((eqNat 4).mul eR).mul eR
+  simp only [Surf.poly, of_real, show ∀ x : Surd, (Arith.of x : ℝ) = x.val from fun _ => rfl, val_inv (fit_dot ha ha),
+    real_dot ha ha, e1.2, e2.2]
+  have G := across_both an q
+  have cc : (a.real.cross n).dot (a.real.cross n) = a.real.dot a.real * n.dot n := by
+    simp only [V3.dot, V3.cross] at an ⊢
+    linear_combination (-(a.real.x * n.x + a.real.y * n.y + a.real.z * n.z)) * an
+  have RR : R.val * R.val = μ * μ * (a.real.dot a.real * n.dot n) := by
+    rw [← ee, he, ← cc]; simp only [V3.dot, smul_x, smul_y, smul_z]; ring
+  have w : c.real + e + q - c.real = e + q := by
+    apply V3.ext' <;> simp only [add_x, add_y, add_z, sub_x, sub_y, sub_z] <;> ring
+  have ww : (e + q).dot (e + q) = R.val * R.val + 2 * e.dot q + q.dot q := by
+    rw [← ee]; simp only [V3.dot, add_x, add_y, add_z]; ring
+  have aw : a.real.dot (e + q) = a.real.dot q := by
+    rw [he]; simp only [V3.dot, V3.cross, add_x, add_y, add_z, smul_x, smul_y, smul_z]; ring
+  have eq : e.dot q = μ * (a.real.cross n).dot q := by rw [he]; simp only [V3.dot, smul_x, smul_y, smul_z]; ring
+  rw [w, ww, aw, eq]
+  field_simp
+  linear_combination (-4 * (R.val * R.val)) * G - 4 * ((a.real.cross n).dot q * (a.real.cross n).dot q) * RR
+
+/-- What two tori share that a plane mirrors, over the reals: `e` and `e'` lead from their centres to `m`, the centre of a circle
+round both tubes, and `n` is the normal of the plane of the axes. -/
+private theorem mirror_shared {P Q D z nn x x' RR : ℝ} (n0 : nn ≠ 0) (R0 : RR ≠ 0)
+    (hP : P * nn = (D ^ 2 + 4 * D * (RR + x)) * nn - 4 * RR * (z * z))
+    (hQ : Q * nn = (D ^ 2 + 4 * D * (RR + x')) * nn - 4 * RR * (z * z)) (P0 : P = 0) :
+    Q = 0 ↔ x - x' = 0 ∨ (D = 0 ∧ z = 0) := by
+  subst P0
+  have k : Q * nn = 4 * D * (x' - x) * nn := by linear_combination hQ - hP
+  have q : Q = 4 * D * (x' - x) := mul_right_cancel₀ n0 k
+  constructor
+  · intro h
+    rw [h] at q
+    rcases mul_eq_zero.1 q.symm with d | d
+    · have d0 : D = 0 := by linarith
+      refine Or.inr ⟨d0, ?_⟩
+      rw [d0] at hP
+      have : RR * (z * z) = 0 := by linarith
+      exact mul_self_eq_zero.1 ((mul_eq_zero.1 this).resolve_left R0)
+    · exact Or.inl (by linarith)
+  · rintro (h | ⟨h, -⟩)
+    · rw [q, show x' - x = 0 by linarith, mul_zero]
+    · rw [q, h]; ring
+
+private theorem out_spec {a n e : P3} {R l : Surd} {what : String} (ha : a.Fit) (hn : n.Fit) (hR : R.Fit)
+    (hl : rootOf what ((a.cross n).dot (a.cross n)) = .ok l) (he : e = (a.cross n).smul (R * l.inv))
+    (an : a.real.dot n.real = 0) (a0 : a.real.dot a.real ≠ 0) (n0 : n.real.dot n.real ≠ 0) :
+    e.Fit ∧ ∃ μ : ℝ, e.real = (a.real.cross n.real).smul μ ∧ e.real.dot e.real = R.val * R.val := by
+  have fv := fit_cross ha hn
+  obtain ⟨L, vv⟩ := rootOf_eq (fit_dot fv fv) hl
+  rw [real_dot fv fv, real_cross ha hn] at L vv
+  have cc : (a.real.cross n.real).dot (a.real.cross n.real) = a.real.dot a.real * n.real.dot n.real := by
+    simp only [V3.dot, V3.cross] at an ⊢
+    linear_combination (-(a.real.x * n.real.x + a.real.y * n.real.y + a.real.z * n.real.z)) * an
+  have ll : l.val * l.val = a.real.dot a.real * n.real.dot n.real := by rw [L.2, Real.mul_self_sqrt vv, cc]
+  have l0 : l.val ≠ 0 := fun z => mul_ne_zero a0 n0 (by rw [← ll, z, zero_mul])
+  have I := Surd.inv_spec L.1
+  have M := (show R.Eq R.val from ⟨hR, rfl⟩).mul (show l.inv.Eq l.val⁻¹ from I)
+  subst he
+  refine ⟨fit_smul M.1 fv, R.val * l.val⁻¹, by rw [real_smul M.1 fv, real_cross ha hn, M.2], ?_⟩
+  rw [real_smul M.1 fv, real_cross ha hn, M.2]
+  have : ((a.real.cross n.real).smul (R.val * l.val⁻¹)).dot ((a.real.cross n.real).smul (R.val * l.val⁻¹)) =
+      (R.val * l.val⁻¹) * (R.val * l.val⁻¹) * (a.real.cross n.real).dot (a.real.cross n.real) := by
+    simp only [V3.dot, smul_x, smul_y, smul_z]; ring
+  rw [this, cc, ← ll]
+  field_simp
+
+/-- `Surf.mirrored` gives, for two tori of the same size, the centre `m` of a circle round both tubes, the normal `n` of the plane
+of the axes, and a plane, so that a point of the first torus is on the second one if and only if it is on that plane or on the
+circle. -/
+theorem mirrored_on {c a c' a' : P3} {R r R' r' : Surd} (hs : (Surf.torus c a R r).Fit) (ht : (Surf.torus c' a' R' r').Fit)
+    {m n : P3} {flat : Surf} (h : (Surf.torus c a R r).mirrored (.torus c' a' R' r') = some (m, n, flat)) {p : V3 ℝ}
+    (hp : (Surf.torus c a R r).poly p = 0) :
+    (Surf.torus c' a' R' r').poly p = 0 ↔
+      flat.poly p = 0 ∨ ((p - m.real).dot (p - m.real) = r.val * r.val ∧ n.real.dot (p - m.real) = 0) := by
+  have hs' := hs
+  have ht' := ht
+  obtain ⟨hc, ha, hR, hr⟩ := hs
+  obtain ⟨hc', ha', hR', hr'⟩ := ht
+  simp only [Surf.mirrored, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.guard_eq_some'] at h
+  obtain ⟨-, g, -, g', e, ⟨l, hl, he⟩, e', ⟨l', hl', he'⟩, ⟨x, x'⟩, hf, -, hw, ho⟩ := h
+  have hN : ∃ N : P3, N = (if (a.cross a').isZero = true then a.cross (c' - c) else a.cross a') ∧ N.Fit ∧
+      a.real.dot N.real = 0 ∧ a'.real.dot N.real = 0 := by
+    refine ⟨_, rfl, ?_⟩
+    by_cases z : (a.cross a').isZero = true
+    · obtain ⟨zx, zy, zz⟩ := zero_parts (fit_cross ha ha') z
+      rw [real_cross ha ha'] at zx zy zz
+      rw [ite_eq_left z, real_cross ha (fit_sub3 hc' hc)]
+      refine ⟨fit_cross ha (fit_sub3 hc' hc), ?_, ?_⟩
+      · simp only [V3.dot, V3.cross]; ring
+      · simp only [V3.dot, V3.cross] at zx zy zz ⊢
+        linear_combination (-(c' - c).real.x) * zx - (c' - c).real.y * zy - (c' - c).real.z * zz
+    · rw [ite_eq_right z, real_cross ha ha']
+      refine ⟨fit_cross ha ha', ?_, ?_⟩ <;> · simp only [V3.dot, V3.cross]; ring
+  obtain ⟨N, eN, fN, an, an'⟩ := hN
+  rw [← eN] at g' hl he hl' he' ho
+  simp only [Bool.and_eq_true, Bool.not_eq_true'] at g g' hw
+  obtain ⟨⟨⟨gR, gr⟩, ga⟩, ga'⟩ := g
+  simp only [pure, Option.some.injEq, Prod.mk.injEq] at he he' ho
+  obtain ⟨rfl, rfl, rfl⟩ := ho
+  have nonzero : ∀ {v : P3}, v.Fit → v.isZero = false → v.real.dot v.real ≠ 0 := fun {v} hv z k => by
+    rw [(isZero_dot hv).2 k] at z; cases z
+  have told : ∀ {y : Res Surd} {l : Surd}, y.toOption = some l → y = .ok l := fun {y l} k => by
+    cases y <;> simp_all [Except.toOption]
+  have n0 := nonzero fN g'.1
+  have a0 := nonzero ha ga
+  have a0' := nonzero ha' ga'
+  -- What holds of the way out from a centre holds of the opposite way.
+  let Out := fun (b v : P3) => v.Fit ∧ ∃ μ : ℝ, v.real = (b.real.cross N.real).smul μ ∧ v.real.dot v.real = R.val * R.val
+  have back : ∀ {b v : P3}, Out b v → Out b (-v) := fun {b v} ⟨fv, μ, k, k'⟩ => by
+    refine ⟨fit_neg3 fv, -μ, ?_, ?_⟩
+    · rw [real_neg3, k]; apply V3.ext' <;> simp only [smul_x, smul_y, smul_z] <;> ring
+    · rw [real_neg3, ← k']; simp only [V3.dot]; ring
+  have E : Out a e := out_spec ha fN hR (told hl) he.symm an a0 n0
+  have E' : Out a' e' := out_spec ha' fN hR (told hl') he'.symm an' a0' n0
+  have X : Out a x ∧ Out a' x' := by
+    have k := List.mem_of_find?_eq_some hf
+    simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at k
+    rcases k with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    exacts [⟨E, E'⟩, ⟨E, back E'⟩, ⟨back E, E'⟩, ⟨back E, back E'⟩]
+  obtain ⟨⟨fx, μ, xe, xx⟩, ⟨fx', μ', xe', xx'⟩⟩ := X
+  have hz := List.find?_some hf
+  have fd := fit_sub3 hc' hc
+  obtain ⟨zx, zy, zz⟩ := zero_parts (fit_sub3 (fit_add3 fd fx') fx) hz
+  simp only [real_sub3, real_add, add_x, add_y, add_z, sub_x, sub_y, sub_z] at zx zy zz
+  have eR : R.val = R'.val := by
+    have := (Surd.isZero_spec (Surd.sub_fit hR hR').1).1 gR; rw [Surd.val_sub] at this; linarith
+  have er : r.val = r'.val := by
+    have := (Surd.isZero_spec (Surd.sub_fit hr hr').1).1 gr; rw [Surd.val_sub] at this; linarith
+  have R0 : R.val * R.val ≠ 0 := fun k => by
+    rw [k] at xx xx'
+    obtain ⟨u, v, w⟩ := dot_self.1 xx
+    obtain ⟨u', v', w'⟩ := dot_self.1 xx'
+    exact nonzero (fit_sub3 fx fx') hw (by rw [real_sub3]; simp only [V3.dot, sub_x, sub_y, sub_z, u, v, w, u', v', w']; ring)
+  set q := p - (c + x).real with hq
+  have e1 : p = c.real + x.real + q := by
+    rw [hq, real_add]; apply V3.ext' <;> simp only [add_x, add_y, add_z, sub_x, sub_y, sub_z] <;> ring
+  have e2 : p = c'.real + x'.real + q := by
+    rw [hq, real_add]; apply V3.ext' <;> simp only [add_x, add_y, add_z, sub_x, sub_y, sub_z] <;> linarith
+  have S := torus_from_tube hs' a0 an xe xx q
+  have T := torus_from_tube ht' a0' an' xe' (by rw [xx', eR]) q
+  rw [← e1] at S
+  rw [← e2, ← eR, ← er] at T
+  have F : (Surf.plane (x - x') ((x - x').dot (c + x))).poly p = x.real.dot q - x'.real.dot q := by
+    simp only [Surf.poly, of_real, show ∀ x : Surd, (Arith.of x : ℝ) = x.val from fun _ => rfl]
+    rw [real_dot (fit_sub3 fx fx') (fit_add3 hc fx), real_sub3, hq]
+    simp only [V3.dot, sub_x, sub_y, sub_z]; ring
+  rw [F, mirror_shared n0 R0 S T hp, sub_eq_zero (a := q.dot q)]
 
 end LeanKernel
