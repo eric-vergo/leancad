@@ -21,6 +21,10 @@ scaled back, which may be written differently.
 * `LeanKernel.Brep.faceSides`: the surface and side of each face, in the order of `Brep.faces`.
 * `LeanKernel.Brep.faceTags`: the tags of each face, in the order of `Brep.faces`.
 * `LeanKernel.Brep.edgeTags`: the faces of each edge, with its place among the edges between them.
+* `LeanKernel.Solid.namesAt`: the names of the face of a recipe on a surface, near a point.
+* `LeanKernel.Brep.edgeNames`, `LeanKernel.Brep.faceNames`: the names of the faces at each edge, and of each face, read
+  off the parts of the recipe that reach them.
+* `LeanKernel.Solid.isNamed`: whether every surface has the name of a feature.
 * `LeanKernel.Solid.carrying`, `LeanKernel.Solid.renamed`: what an operation makes, with the names of its surfaces.
 * `LeanKernel.Solid.naming`: what an operation makes, with a name for its new faces.
 * `LeanKernel.Refusal.tagsIn`: the tags of the surfaces a refusal is about.
@@ -109,11 +113,83 @@ def agreed (l : List (Surf × List String)) : List (Surf × List String) :=
 
 namespace Solid
 
+/-- `s.namesOn t out near` is the names that the parts of the recipe `s` give their sides on the surface `t` that face as a
+face with `out` does (`Use.out`), of those parts for which `near` holds, asked about the part's other sides. -/
+def namesOn (s : Solid) (t : Surf) (out : Bool) (near : List (Surf × Bool) → Bool) : List String :=
+  (go false [] [] s).eraseDups
+where
+  /-- `turned` is whether the part is cut away; `tags` and `around` are the names in the notes around it. -/
+  go (turned : Bool) (tags : List String) (around : List (Surf × List String)) : Solid → List String
+    | prim sides _ =>
+      let on := fun ((u, flip) : Surf × Bool) => (t.same u).any fun opposite => ((flip != turned) != opposite) != out
+      let own := tags ++ t.tagsIn around
+      if !own.isEmpty && sides.any on && near sides then own else []
+    | union a b | inter a b => go turned tags around a ++ go turned tags around b
+    | diff a b => go turned tags around a ++ go (!turned) tags around b
+    | refused _ => []
+    | note n s => if n.named then go turned [] n.sides s else go turned (tags ++ n.tags) (around ++ n.sides) s
+
+/-- `s.namesAt t out p` is the names of the face of `s` on the surface `t` near its point `p`: those of the parts of the
+recipe that hold `p` and have it on a side that lies on `t` and faces the same way. -/
+def namesAt (s : Solid) (t : Surf) (out : Bool) (p : P3) : List String :=
+  s.namesOn t out fun sides => sides.all fun (u, flip) => if flip then u.side p ≥ 0 else u.side p ≤ 0
+
+end Solid
+
+namespace Brep
+
+/-- `b.namesOf s i out p` is the names of the face of `b`, the boundary of `s`, on its surface numbered `i`, near its
+point `p`. Where none is found there, as where `p` was placed near an edge by floating point, it is the names of every
+part that has a side on that surface facing that way. -/
+def namesOf (b : Brep) (s : Solid) (i : Nat) (out : Bool) (p : P3) : List String :=
+  match b.surfs[i]? with
+  | none => []
+  | some t => match s.namesAt t out p with
+    | [] => s.namesOn t out fun _ => true
+    | l => l
+
+/-- `b.edgeNames s` is, for each edge of the boundary `b` of `s`, in the order of `Brep.edges`, the names of each face
+that meets there, in the order of `Edge.uses`. -/
+def edgeNames (b : Brep) (s : Solid) : List (List (List String)) :=
+  b.edges.map fun e => let p := e.mark; e.uses.map fun u => b.namesOf s u.surf u.out p
+
+/-- `b.faceNames s` is the names of each face of the boundary `b` of `s`, in the order of `Brep.faceSides`: those that it
+has at its edges, or, for a face without edges, those of its surface. -/
+def faceNames (b : Brep) (s : Solid) : List (List String) :=
+  let at_ := (b.edges.zip (b.edgeNames s)).flatMap fun (e, l) => e.uses.zip l
+  b.faceSides.map fun (i, out) =>
+    match (at_.filter fun (u, _) => u.surf = i && u.out = out).flatMap (·.2) with
+    | [] => (b.surfs[i]?).elim [] fun t => s.namesOn t out fun _ => true
+    | l => l.eraseDups
+
+end Brep
+
+namespace Solid
+
+/-- `s.isNamed` is whether each surface of the recipe `s` has the name of a feature (`Note.named`), with no other name around
+it. It reads no name, so that Lean's kernel can work it out. -/
+def isNamed : Solid → Bool
+  | prim .. => false
+  | union a b | inter a b | diff a b => a.isNamed && b.isNamed
+  | refused _ => true
+  | note n s => n.named || n.tags.isEmpty && n.sides.isEmpty && s.isNamed
+
+/-- `t.tagsFacing l` is the tags of the surface `t` among the surfaces of `l` that face the same way, and, where none of
+them has a tag, of those that face the other way. -/
+def _root_.LeanKernel.Surf.tagsFacing (t : Surf) (l : List (Surf × List String)) : List String :=
+  match t.tagsIn (l.filter fun (u, _) => t.same u == some false) with
+  | [] => t.tagsIn l
+  | tags => tags
+
+/-- `s.facingTags` is `s.surfTags` with each surface as it faces out of `s` (`Surf.facingOut`). -/
+def facingTags (s : Solid) : List (Surf × List String) :=
+  (s.surfTags.zip s.oriented).map fun ((t, tags), (_, flip)) => (t.facingOut !flip, tags)
+
 /-- `made.renamed s l` is the recipe `made`, which an operation built from the recipe `s`, with the names `l` of its
 surfaces and no others: for an operation that leaves no face of `s` where it was. Where `s` has no name, it is `made`,
-and `l` is not worked out. -/
+and `l` is not worked out. It is `made` too where the names of features went along in it (`isNamed`). -/
 def renamed (made s : Solid) (l : Unit → List (Surf × List String)) : Solid :=
-  if s.surfTags.all (·.2.isEmpty) then made else
+  if made.isNamed || s.surfTags.all (·.2.isEmpty) then made else
     let there := made.surfsOf
     made.unnamed.withSides (agreed ((l ()).filter (·.1.among there)))
 
@@ -121,11 +197,18 @@ def renamed (made s : Solid) (l : Unit → List (Surf × List String)) : Solid :
 surfaces `shown` (`Brep.shown`), with the names that `s` gives its surfaces, and those that `l` gives the surfaces the
 operation made. A name is that of a surface, so where a face of `s` lies on a surface that the operation made too, no
 one can tell the two apart by it, and the surface keeps only the names that both have. Where `s` has no name, it is
-`made`, and `l` is not worked out. -/
+`made`, and `l` is not worked out.
+
+Where every surface of `s` has the name of a feature (`isNamed`), the parts of `s` in `made` keep their own. Then the note
+around `made` is for the parts that the operation made: it has the names of the surfaces of `s`, each as it faces, and the
+new surfaces without a name. -/
 def carrying (made : Solid) (shown : List Surf) (s : Solid) (l : Unit → List (Surf × List String)) :
     Solid :=
   let named := s.surfTags
-  if named.all (·.2.isEmpty) then made else
+  if s.isNamed then
+    let new := (gathered (l ())).map (·.1)
+    made.withSides (new.map (·, []) ++ s.facingTags.filter fun (t, _) => t.among shown && !t.among new)
+  else if named.all (·.2.isEmpty) then made else
     let there := made.surfsOf
     let new := agreed ((l ()).filter (·.1.among there))
     let noted := s.sideTags.map (·.1)

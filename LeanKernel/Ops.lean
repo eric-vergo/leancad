@@ -1286,7 +1286,7 @@ where go (t : Surd) (still : Surf → Bool) : Solid → Res Solid
     let went := s.outward t still
     let noted := went.filterMap fun (r, u) => if r.among (n.sides.map (·.1)) then some u else none
     let sides := (agreed (went.map fun (r, u) => (u, r.tagsIn n.sides))).filter (·.1.among noted)
-    return note { n with sides := if n.sides.isEmpty then [] else sides } (← go t still s)
+    return note { n with sides := if n.sides.isEmpty then [] else sides, named := n.named && sides.all (!·.2.isEmpty) } (← go t still s)
 
 /-- `s.shell t opening` is the solid `s` minus everything more than `t` inside its faces. The faces on the surfaces
 for which `opening` holds are left out, and they become the rim of the wall. It is asked about each as it faces out of the
@@ -1297,8 +1297,8 @@ def shell (s : Solid) (t : Surd) (opening : Surf → Bool) : Res Solid :=
   let (opening, mark) ← s.sidesPicked opening
   let inside := s.oriented.filterMap fun (r, flip) =>
     if opening (r.facingOut !flip) then none else (Surf.out r (if flip then t else -t)).toOption.join
-  let outside := s.renoted fun n => { n with sides := n.sides.filter fun (u, _) => !u.among inside }
-  return (outside \ (← (s.renoted fun n => { n with sides := [] }).sharply (-t) opening)).withMark mark
+  let outside := s.renoted fun n => { n with sides := if n.named then n.sides else n.sides.filter fun (u, _) => !u.among inside }
+  return (outside \ (← (s.renoted fun n => { n with sides := [], named := false }).sharply (-t) opening)).withMark mark
 
 /-- `facing n d` selects the face in the plane `n · x = d` whose normal out of the solid is `n`. Every operation asks it
 about a face as that faces out of the solid (`Surf.facingOut`), so the wall of a hole is named by the direction into the
