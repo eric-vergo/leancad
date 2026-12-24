@@ -1,3 +1,4 @@
+import LeanKernel.LoftBuilt
 import LeanKernel.Select
 
 /-!
@@ -13,11 +14,16 @@ A split of the body `b` by the feature `f` gives the bodies `b.f.inside` and `b.
 `f.inside` and `f.outside` where a part of one body is split. A body that the tool misses keeps its name. An operation says
 which bodies it changes, and the others go on as they are, with what was worked out about them.
 
+A body can be approximate: a thread, a pipe or a smooth outline, or a solid joined to one (`Body.ofBuilt`). It stands beside
+the others in the part, and no operation changes it.
+
 ## Main definitions
 
 * `LeanKernel.Body`: a solid with a name, its boundary and its measures, each worked out once, when it is asked for.
+* `LeanKernel.Body.ofBuilt`: a body that is a recipe with a thread, a pipe, a smooth outline or a loft in it.
 * `LeanKernel.Bodies`: a part of several bodies, in order.
 * `LeanKernel.Bodies.on`, `LeanKernel.Bodies.onEach`: a change of the bodies that are named.
+* `LeanKernel.Bodies.beside`: a part with a body more.
 * `LeanKernel.Cutter`: what a body is split by.
 * `LeanKernel.Bodies.split`, `LeanKernel.Solid.split`: the bodies on either side of a cutter.
 * `LeanKernel.Bodies.splitAs`: the same, given which bodies the cutter goes through.
@@ -38,12 +44,22 @@ structure Body where
   measures : Thunk (Res Report) := Thunk.mk fun _ => boundary.get.bind Brep.measure
   boundary_eq : boundary.get = Brep.make solid := by rfl
   measures_eq : measures.get = boundary.get.bind Brep.measure := by rfl
+  /-- The recipe of a body that is no exact solid. Then `solid` is a refusal that says so. -/
+  shown : Option Loft.Built := none
 
 /-- The body `solid` with the name `name`. -/
 def Body.of (name : String) (solid : Solid) : Body := { name, solid }
 
+/-- The body `b` with the name `name`. It is no exact solid, and what asks for one is refused with a sentence. -/
+def Body.ofBuilt (name : String) (b : Loft.Built) : Body where
+  name
+  solid := .refused { kind := .unsupported, why := s!"the body {name} is {b.kindTold}: it has no exact solid. {Loft.Built.notChanged}" }
+  shown := b
+
 instance : Inhabited Body := ⟨.of "" default⟩
-instance : Repr Body := ⟨fun b _ => s!"Body.of {repr b.name} " ++ reprArg b.solid⟩
+instance : Repr Body := ⟨fun b _ => match b.shown with
+  | some s => s!"Body.ofBuilt {repr b.name} ({s.kindTold})"
+  | none => s!"Body.of {repr b.name} " ++ reprArg b.solid⟩
 
 /-- A part of several bodies, in order. -/
 structure Bodies where
@@ -56,6 +72,9 @@ structure Cutter where
   solidFor : Option Box → Res Solid
 
 instance : Coe Solid Cutter := ⟨fun s => ⟨fun _ => .ok s⟩⟩
+
+/-- `s.bodies name` is the part of one body, the solid `s` with the name `name`. -/
+def Solid.bodies (s : Solid) (name : String) : Bodies := ⟨[.of name s]⟩
 
 namespace Bodies
 
@@ -86,6 +105,13 @@ def onEach (b : Bodies) (l : List String) (change : Solid → Res Solid) : Res B
 /-- `b.on t change` is `b` with `change` made to the body `t`. The others stay as they are. -/
 def on (b : Bodies) (t : String) (change : Solid → Res Solid) : Res Bodies := b.onEach [t] change
 
+/-- `b.beside name x` is `b` with one body more, the recipe `x`. The others stay as they are. Whether it runs into one of them is not
+looked at. -/
+def beside (b : Bodies) (name : String) (x : Loft.Built) : Res Bodies := do
+  if let some why := x.no then throwThe Refusal why
+  if name.isEmpty || b.names.contains name then refuse .invalid s!"a body beside others needs a name of its own; {repr name} is none"
+  return ⟨b.list ++ [match x with | .solid s => .of name s | _ => .ofBuilt name x]⟩
+
 /-- `x.halves tool f` is the two bodies on either side of `tool`, made of the body `x` by the feature `f`. -/
 def _root_.LeanKernel.Body.halves (x : Body) (tool : Solid) (f : String) : List Body :=
   let under := if x.name.isEmpty then f else s!"{x.name}.{f}"
@@ -112,7 +138,8 @@ def split (b : Bodies) (tool : Cutter) (only : List String := [])
     | a, c => a <|> c
   let tool ← tool.solidFor box
   let l ← b.list.mapM fun x => do
-    if !only.isEmpty && !only.contains x.name then return [x]
+    -- A body that is no exact solid is split only where it is named, and then refused.
+    if only.isEmpty && x.shown.isSome || !only.isEmpty && !only.contains x.name then return [x]
     let l := x.halves (tool.called name) name
     if ← l.anyM (·.isEmpty) then return [x] else return l
   if l.all (·.length = 1) then refuse .invalid "the tool goes through no body"
@@ -128,6 +155,6 @@ def Solid.split (s : Solid) (tool : Cutter)
 
 instance : Named Bodies where
   called f b := do
-    return ⟨← b.list.mapM fun x => if x.solid.isNamed then return x else return .of x.name (← Named.called f x.solid)⟩
+    return ⟨← b.list.mapM fun x => if x.shown.isSome || x.solid.isNamed then return x else return .of x.name (← Named.called f x.solid)⟩
 
 end LeanKernel
