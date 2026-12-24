@@ -292,6 +292,16 @@ def checks : List (String × Bool) := [
       s.filletedOn [.edge "bar.top" "bar.front" (nth := 1) (count := 2)] (q 1 2)
     -- The round of radius 1/2 takes `(1 - π / 4) / 4` off for each unit of its length 3.
     (made.bind fun s => (Body.of "" s).measures.get).toOption.any fun r => toString r.volume == "221/4 + 3/16·π"),
+  ("a round of a hollow edge and a ridge at once is that of one after the other, and leaves the ridge's other half",
+    let bar := do
+      let bar ← of "bar" (block (vec 0 0 0) (vec 20 6 6))
+      return bar \ (← of "slot" (block (vec 8 (-1) 3) (vec 12 7 7)))
+    let round := fun (l : List EdgePick) (s : Res Solid) => do (← s).filletedOn l 1
+    let volume := fun (s : Res Solid) => (s.bind fun s => (Body.of "" s).measures.get).toOption.map (toString ·.volume)
+    let hollow : EdgePick := .edge "slot.bottom" "slot.left"
+    let ridge : EdgePick := .edge "bar.top" "bar.front" (nth := 1) (count := 2)
+    -- The fill adds `1 - π / 4` for each unit of its length 6, and the round takes as much for each of its length 8.
+    volume (round [hollow, ridge] bar) == some "646 + 1/2·π" && volume (round [ridge] (round [hollow] bar)) == some "646 + 1/2·π"),
   ("an edge that runs along two flush blocks has the names of both, however long each is",
     [2, 4, 6].all fun (w : Surd) => (do
       let b ← of "base" (block (vec 0 0 0) (vec w 3 2))
