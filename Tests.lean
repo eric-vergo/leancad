@@ -10,6 +10,7 @@ import Tests.LoftKinds
 import Tests.LoftBuilt
 import Tests.Tight
 import Tests.Turned
+import Tests.Crossed
 import Tests.Refusals
 
 /-!
@@ -5757,6 +5758,7 @@ def main (args : List String) : IO UInt32 := do
   failed := failed + (← NameTests.run say)
   failed := failed + (← RefusalTests.run say)
   failed := failed + (← TurnedTests.run say)
+  failed := failed + (← CrossedTests.run say)
   -- Each case is printed as it finishes, with how long it took, so that slow ones stand out. We use as many workers as
   -- `LEAN_NUM_THREADS` gives, or as the machine has threads, with each case alone on one so that the time is its own.
   let cases := BrepBench.all

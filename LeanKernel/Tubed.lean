@@ -12,12 +12,20 @@ that is `A`, a polynomial of degree two at most in the cosine and the sine of th
 the sine, so the angles where the two roots coincide are given by square roots. Where the curve meets a further surface
 is given by the roots of a polynomial in the tangent of half the angle, found by `Alg`, as for `Along`.
 
+Two tori of the same size that share a circle round their tubes, in the plane of their axes, are mirror images of each other,
+and what else they share is what either shares with the plane that mirrors them. For a point at `q` from the circle's centre, let
+`D = |q|² - r²`, let `z` be the part of `q` across the plane of the axes, and `x` its part away from one torus's axis in that
+plane. The point is on that torus where `D² + 4 D R (R + x) - 4 R² z² = 0`. With `x'` for the other torus, a point on both has
+`4 D R (x - x') = 0`. Either `x = x'`, on the plane that mirrors them, or `D = 0`, and then `z = 0` too, on the circle.
+
 ## Main definitions
 
 * `LeanKernel.Tubed`: an intersection curve on a torus, parametrized by the angle round its tube.
 * `LeanKernel.tubeOf`: the direction across the axis, the level and the radicand of such a curve.
 * `LeanKernel.Surf.tubed`: the intersection curve of a ring torus with a plane, or with a cylinder, a cone or a sphere
   about an axis parallel to its own.
+* `LeanKernel.Surf.mirrored`: the circle and the plane that two tori of the same size share so.
+* `LeanKernel.Surf.ringed`: the intersection curve of a ring torus with any of these surfaces or its mirror image.
 * `LeanKernel.Tubed.meets`: the points where such a curve meets a surface, exactly.
 * `LeanKernel.Tubed.at`, `LeanKernel.Tubed.way`: the point and the tangent of a curve at an angle, on either root.
 * `LeanKernel.Tubed.backs`: the angles where the two roots of a curve coincide.
@@ -270,6 +278,26 @@ def tubeOf (c k : P3) (R r : Surd) (t : Surf) :
       (-(q * q), [at_ (R - δ), at_ (R + δ)]))
   | _ => refuse .unsupported s!"a torus's crossing with {t.told} is not taken round its tube"
 
+/-- `Surf.mirrored s t` is, for two tori of the same size that share a circle round their tubes in the plane of their axes, the
+centre of that circle, the normal of the plane of the axes, and the plane that mirrors one torus into the other. All that
+they share besides the circle is on that plane (see the module docstring). -/
+def Surf.mirrored (s t : Surf) : Option (P3 × P3 × Surf) := do
+  let (.torus c a R r, .torus c' a' R' r') := (s, t) | none
+  guard ((R - R').isZero && (r - r').isZero && !a.isZero && !a'.isZero)
+  let d := c' - c
+  let across := a.cross a'
+  let n := if across.isZero then a.cross d else across
+  guard (!n.isZero && (n.dot d).isZero)
+  -- From each centre, the way within the plane of the axes to the circles round the tube there.
+  let out := fun (a : P3) => do let v := a.cross n; some (v.smul (R * (← (rootOf "a torus's way out" (v.dot v)).toOption).inv))
+  let e ← out a
+  let e' ← out a'
+  let (e, e') ← [(e, e'), (e, -e'), (-e, e'), (-e, -e')].find? fun (e, e') => (d + e' - e).isZero
+  let m := c + e
+  let w := e - e'
+  guard !w.isZero
+  return (m, n, .plane w (w.dot m))
+
 /-- `Surf.tubed s t` is the intersection curve of the torus `s` and the surface `t`, taken round the tube: `t` is a plane
 not perpendicular to the torus's axis, or a circular cylinder, a cone or a sphere whose axis is parallel to the torus's
 and does not coincide with it. The torus is a ring, its tube narrower than its centre is far from the axis. -/
@@ -284,5 +312,9 @@ def Surf.tubed (s t : Surf) : Res Tubed := do
   let al : Tubed := ⟨c, n, k.cross n, k.smul r, mean, root⟩
   if al.backs.isNone then refuse .noRoot "where a crossing round a torus's tube turns back is no square root"
   return al
+
+/-- `Surf.ringed s t` is `Surf.tubed s t`, or, where `t` is the mirror image of the torus `s` (`Surf.mirrored`), the curve that
+they share besides their circle: that of `s` and the plane that mirrors them. -/
+def Surf.ringed (s t : Surf) : Res Tubed := s.tubed (((s.mirrored t).map (·.2.2)).getD t)
 
 end LeanKernel

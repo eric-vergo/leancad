@@ -92,7 +92,7 @@ private theorem plain_ite (p : Prop) [Decidable p] : Plain (if p then .approxima
   · exact .inr (ite_eq_left h)
   · exact .inl (ite_eq_right h)
 
-private theorem Brep.assemble_plain {tab rule met} {b : Brep} (h : Brep.assemble tab rule met = .ok b) :
+private theorem Brep.assemble_plain {tab rule asked left met} {b : Brep} (h : Brep.assemble tab rule asked left met = .ok b) :
     Plain b.exactness := by
   unfold Brep.assemble at h
   obtain ⟨_, -, h⟩ := exists_of_bind h

@@ -117,19 +117,19 @@ private theorem mem_zip_of_mapM {α β γ ε : Type} {f : α → Except ε β} {
 theorem makeAsWith_eq {m : Memo} (hm : m.Sound) (s : Solid) :
     ∃ m' : Memo, m'.Sound ∧ makeAsWith m s = (makeAs s).map (·, m') := by
   unfold makeAsWith makeAs
-  generalize s.number (some ⟨none, []⟩) [] = p
-  obtain ⟨tab, rule⟩ := p
+  generalize tabled s = p
+  obtain ⟨tab, rule, asked, left⟩ := p
   have spawn : ∀ f : Unit → Curves, (Task.spawn f).get = f () := fun _ => rfl
   simp only [List.map_map, List.mapM_map, Function.comp_def, Memo.find_get hm, spawn]
-  cases hmet : (pairs tab).mapM fun x => curvesOf (tab.map (·.1)) rule x.1 x.2 with
+  cases hmet : asked.mapM fun x => curvesOf (tab.map (·.1)) rule x.1 x.2 with
   | error e => exact ⟨m, hm, rfl⟩
   | ok met =>
-    refine ⟨m.keep (((pairs tab).map fun x => (⟨x.1, x.2⟩ : Memo.Key)).zip (met.map .ok)), ?_, ?_⟩
+    refine ⟨m.keep ((asked.map fun x => (⟨x.1, x.2⟩ : Memo.Key)).zip (met.map .ok)), ?_, ?_⟩
     · refine Memo.keep_sound hm _ fun x hx => ?_
       obtain ⟨⟨a, c⟩, _, rfl⟩ := mem_zip_of_mapM hmet hx
       rfl
-    · show (do let b ← assemble tab rule met; pure (b, _)) = Except.map _ (assemble tab rule met)
-      cases assemble tab rule met <;> rfl
+    · show (do let b ← assemble tab rule asked left met; pure (b, _)) = Except.map _ (assemble tab rule asked left met)
+      cases assemble tab rule asked left met <;> rfl
 
 /-- From a sound memo, `makeSizedWith` gives what `makeSized` gives, with a sound memo. -/
 theorem makeSizedWith_eq {m : Memo} (hm : m.Sound) (s : Solid) :

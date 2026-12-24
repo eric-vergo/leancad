@@ -199,17 +199,35 @@ def Surf.gradF (s : Surf) (p : F3) : F3 := s.held.grad p
 /-! ### Roots -/
 
 abbrev Cx := Float × Float
-def Cx.mul (a b : Cx) : Cx := (a.1 * b.1 - a.2 * b.2, a.1 * b.2 + a.2 * b.1)
 def Cx.div (a b : Cx) : Cx :=
   let d := b.1 * b.1 + b.2 * b.2
   ((a.1 * b.1 + a.2 * b.2) / d, (a.2 * b.1 - a.1 * b.2) / d)
-def Cx.sub (a b : Cx) : Cx := (a.1 - b.1, a.2 - b.2)
 def Cx.add (a b : Cx) : Cx := (a.1 + b.1, a.2 + b.2)
 def Cx.abs (a : Cx) : Float := (a.1 * a.1 + a.2 * a.2).sqrt
 
+/-- The value at `x + y i` of the polynomial with the leading coefficient 1 and the `n` others `cx + cy i`, from the constant term
+up, and that of its derivative, by Horner's rule from the value `f + g i` and the derivative `d + e i` so far. -/
+def horner (cx cy : FloatArray) (x y f g d e : Float) (n : Nat) : Cx × Cx :=
+  match n with
+  | 0 => ((f, g), (d, e))
+  | k + 1 =>
+    horner cx cy x y (f * x - g * y + cx.get! k) (f * y + g * x + cy.get! k) (d * x - e * y + f) (d * y + e * x + g) k
+
+/-- The sum of `1 / (x + y i - z)` over the first `n` numbers `z` of `zx + zy i`, but for the one with the number `i` and those
+that are `x + y i` itself, added to `sx + sy i`. -/
+def pushes (zx zy : FloatArray) (x y sx sy : Float) (i n : Nat) (j : Nat := 0) : Cx :=
+  if j < n then
+    let u := x - zx.get! j
+    let v := y - zy.get! j
+    let q := u * u + v * v
+    if j ≠ i && q.sqrt > 0 then pushes zx zy x y (sx + (1 * u + 0 * v) / q) (sy + (0 * u - 1 * v) / q) i n (j + 1)
+    else pushes zx zy x y sx sy i n (j + 1)
+  else (sx, sy)
+termination_by n - j
+
 /-- All complex roots of a polynomial, given by its coefficients from the constant term up, found by Aberth's method. -/
 def allRoots (given_ : Array Cx) : Array Cx := Id.run do
-  let size : Float := given_.foldl (fun (m : Float) x => max m (Cx.abs x)) 0
+  let size := given_.foldl (fun (m : Float) x => max m (Cx.abs x)) 0
   let mut cut := given_
   for _ in [0:given_.size] do if cut.size > 1 && Cx.abs cut.back! ≤ 1e-13 * size then cut := cut.pop
   let n := cut.size - 1
@@ -218,32 +236,36 @@ def allRoots (given_ : Array Cx) : Array Cx := Id.run do
   let c := cut.map (Cx.div · lead)
   let reach : Float := 1 + c.pop.foldl (fun (m : Float) x => max m (Cx.abs x)) 0
   let sizes : Float := (Array.range n).foldl (fun (m : Float) i => max m ((Cx.abs c[i]!).pow (1 / (n - i).real))) 0
-  let reach : Float := min reach (2.0 * sizes + 1e-300)
-  let mut z : Array Cx := (Array.range n).map fun i =>
+  let reach := min reach (2.0 * sizes + 1e-300)
+  -- The parts of a number are kept apart from here on, so that compiled code allocates none.
+  let re := fun (l : Array Cx) => l.foldl (fun (a : FloatArray) x => a.push x.1) .empty
+  let im := fun (l : Array Cx) => l.foldl (fun (a : FloatArray) x => a.push x.2) .empty
+  let (cx, cy) := (re c, im c)
+  let start := (Array.range n).map fun i =>
     let t := 0.4 + 6.283185307179586 * i.real / n.real
-    (0.6 * reach * t.cos, 0.6 * reach * t.sin)
+    ((0.6 * reach * t.cos, 0.6 * reach * t.sin) : Cx)
+  let mut zx := re start
+  let mut zy := im start
   for _ in [0:80] do
     let mut moved := 0.0
     for i in [0:n] do
-      let x := z[i]!
-      let mut f : Cx := (1, 0)
-      let mut d : Cx := (0, 0)
-      for k in [0:n] do
-        d := Cx.add (Cx.mul d x) f
-        f := Cx.add (Cx.mul f x) c[n - 1 - k]!
-      if Cx.abs f == 0 then continue
-      let w := Cx.div d f
-      let mut s : Cx := (0, 0)
-      for j in [0:n] do
-        if j ≠ i then
-          let e := Cx.sub x z[j]!
-          if Cx.abs e > 0 then s := Cx.add s (Cx.div (1, 0) e)
-      let step := Cx.div (1, 0) (Cx.sub w s)
-      if step.1.isFinite && step.2.isFinite then
-        z := z.set! i (Cx.sub x step)
-        moved := max moved (Cx.abs step / (1e-300 + reach))
+      let x := zx.get! i
+      let y := zy.get! i
+      let ((f, g), (d, e)) := horner cx cy x y 1 0 0 0 n
+      if (f * f + g * g).sqrt == 0 then continue
+      let q := f * f + g * g
+      let (sx, sy) := pushes zx zy x y 0 0 i n
+      let wx := (d * f + e * g) / q - sx
+      let wy := (e * f - d * g) / q - sy
+      let q := wx * wx + wy * wy
+      let stepx := (1 * wx + 0 * wy) / q
+      let stepy := (0 * wx - 1 * wy) / q
+      if stepx.isFinite && stepy.isFinite then
+        zx := zx.set! i (x - stepx)
+        zy := zy.set! i (y - stepy)
+        moved := max moved ((stepx * stepx + stepy * stepy).sqrt / (1e-300 + reach))
     if moved < 1e-16 then break
-  return z
+  return (Array.range n).map fun i => (zx.get! i, zy.get! i)
 
 /-! ### A surface as a family of lines or circles -/
 
@@ -726,16 +748,21 @@ def part (g : Arc) (a b : Float) : List (F3 × F3) :=
   -- Each with the steps before and after it, since they differ in length at the ends.
   at_.map g.at_
 
+/-- Whether every knot of an arc is taken to lie on the surface `s`. -/
+def liesOn (s : Surf) (knots : Array (F3 × F3)) : Bool :=
+  let held := s.held
+  knots.all fun (p, _) => (held.away p).abs < 3e-8
+
 /-- The parameters where `g` meets the surface `s`, not counting its own ends. The result is `none` if `g` lies on the
 surface. -/
 def meets (g : Arc) (s : Surf) (knots : Array (F3 × F3) := g.floats) : Option (List Float) := Id.run do
+  if liesOn s knots then return none
   let held := s.held
   let at_ := fun (x : Float) =>
     let i := min (knots.size - 2) x.floor.toUInt64.toNat
     (amid knots[i]! knots[i + 1]! (x - i.real)).1
   let pts := knots.map (·.1)
   let ds := pts.map held.away
-  if ds.all fun d => d.abs < 3e-8 then return none
   let f := fun (x : Float) => held.away (at_ x)
   let mut out : List Float := []
   let n := g.size
