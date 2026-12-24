@@ -4,7 +4,7 @@ import Proofs.Split.CubeProfiles
 # The cube split by planes has 27 bodies
 
 In this file we prove that the cube of `Proofs/Split/Cube.lean`, split six times by planes with `split`, has 27 bodies, none of
-them empty, that make up the cube without a common interior point.
+them empty. Together they are the cube, and no two have an interior point in common.
 
 ## Main statements
 
@@ -27,9 +27,9 @@ private theorem goes : Goes plane where
   top := Res.cutsAt_of_lists [List.range 9] (by decide) (List.forall_mem_singleton.2 (by decide +kernel))
   bottom := Res.cutsAt_of_lists [List.range 18] (by decide) (List.forall_mem_singleton.2 (by decide +kernel))
 
-/-- The kernel accepts the cube of side 54 split six times by planes, and it has 27 bodies. Each has an interior point and a
-volume that is neither zero nor infinite. Together they are the cube, no point is interior to two of them, and their volumes
-add up to `54 ^ 3`. -/
+/-- The kernel accepts the cube of side 54 split six times by planes, and it has 27 bodies. It accepts the recipe of each,
+and each has an interior point and a volume that is neither zero nor infinite. Together they are the cube, no two have an
+interior point in common, and their volumes add up to `54 ^ 3`. -/
 theorem planeCube_bodies : InTwentySeven (bottom plane) :=
   bottom_bodies tame_plane (by decide +kernel) (by decide +kernel) (by decide +kernel) goes
 

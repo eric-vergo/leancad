@@ -7,7 +7,8 @@ import Proofs.Split.Runs
 
 A cube of side 54 is split six times by one cutter, turned to each of its six sides. In this file we state what is to hold
 of its 27 bodies, and prove it of any cutter for which Lean's kernel works out some tests: how many bodies there are, that none is
-empty, that they make up the cube without a common interior point, and that their volumes add up to `54 ^ 3`.
+empty, that they are together the cube, that no two have an interior point in common, and that their volumes add up to
+`54 ^ 3`. The bodies are at rest: nothing is said about turning a layer of them, nor that each is in one piece.
 
 The six splits are written as a file writes them, with `split` (`Cube27.bottom`). Beside it stands the same chain that is told
 which bodies the cutter goes through (`Cube27.told`), whose bodies are quickly worked out. The two are the same part where
@@ -130,11 +131,12 @@ end
 
 /-! ### The statements -/
 
-/-- What is said of a cube of side 54 in 27 bodies. The kernel accepts the part `x`, and it has 27 bodies. Each has an
-interior point and a volume that is neither zero nor infinite. Together they are the cube, no point is interior to two of
-them, and their volumes add up to `54 ^ 3`. -/
+/-- What is said of a cube of side 54 in 27 bodies. The kernel accepts the part `x`, and it has 27 bodies. It
+accepts the recipe of each, and each has an interior point and a volume that is neither zero nor infinite. Together they are
+the cube, no two have an interior point in common, and their volumes add up to `54 ^ 3`. -/
 def InTwentySeven (x : Res Bodies) : Prop := ∃ b, x = .ok b ∧ b.list.length = 27 ∧
-  (∀ y ∈ b.list, (interior y.solid.regular).Nonempty ∧ 0 < volume y.solid.regular ∧ volume y.solid.regular < ⊤) ∧
+  (∀ y ∈ b.list, y.solid.no = none ∧ (interior y.solid.regular).Nonempty ∧
+    0 < volume y.solid.regular ∧ volume y.solid.regular < ⊤) ∧
   ⋃ y ∈ b.list, y.solid.regular = solidCube 27 ∧
   b.list.Pairwise (fun y z => Disjoint (interior y.solid.regular) (interior z.solid.regular)) ∧
   (b.list.map fun y => volume y.solid.regular).sum = ENNReal.ofReal (54 ^ 3)
@@ -170,8 +172,8 @@ theorem told_bodies (hc : ∀ a, (cut a).Tame) (ht : hasTools cut = true)
   obtain ⟨b, e, n, i, w, a, v⟩ := Bodies.of_points come (by rw [volume_cubeSolid]; exact ENNReal.ofReal_lt_top) hl
   exact ⟨b, e, n, i, w.trans regular_cubeSolid, a, v.trans volume_cubeSolid⟩
 
-/-- Whatever bodies the six splits give, they divide the cube: together they are the cube, no point is interior to two of
-them, and their volumes add up to its volume. This does not say that the kernel accepts the part, nor how many bodies it
+/-- Whatever bodies the six splits give, they divide the cube: together they are the cube, no two have an interior point in
+common, and their volumes add up to its volume. This does not say that the kernel accepts the part, nor how many bodies it
 has. -/
 theorem bottom_divide (hc : ∀ a, (cut a).Tame) : ∀ b, bottom cut = .ok b → b.Divide (solidCube 27) := by
   have first : (right cut).Come cubeSolid := by
@@ -209,8 +211,8 @@ theorem bottom_eq_told (ht : hasTools cut = true) (hn : hasSizes cut = true) (h 
   rw [e5]
   exact split_eq_told h6 n6 h.bottom
 
-/-- **The Rubik's cube.** Where the tests pass, the cube that is split six times by `split` has 27 bodies, none of them
-empty, that make it up without a common interior point. -/
+/-- **A cube in 27 bodies.** Where the tests pass, the cube that is split six times by `split` has 27 bodies, none of them
+empty. Together they are the cube, and no two have an interior point in common. -/
 theorem bottom_bodies (hc : ∀ a, (cut a).Tame) (ht : hasTools cut = true) (hn : hasSizes cut = true)
     (hl : (told cut).toOption.any (·.haveInside points) = true) (h : Goes cut) : InTwentySeven (bottom cut) :=
   bottom_eq_told ht hn h ▸ told_bodies hc ht hl

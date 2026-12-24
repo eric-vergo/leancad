@@ -17,8 +17,8 @@ kinds of `Surf.Tested` (`Solid.tame_of_accepted`). Nothing is asked of the solid
 
 ## Main definitions
 
-* `LeanKernel.Bodies.Divide`: the bodies of a part make up a set, without a common interior point, and their volumes add
-  up to its volume.
+* `LeanKernel.Bodies.Divide`: the bodies of a part make up a set, no two have an interior point in common, and their volumes
+  add up to its volume.
 * `LeanKernel.Bodies.From`: the parts that splits make of one solid.
 
 ## Main statements
@@ -26,7 +26,7 @@ kinds of `Surf.Tested` (`Solid.tame_of_accepted`). Nothing is asked of the solid
 * `LeanKernel.Spec.splitWhole`, `LeanKernel.Spec.splitApart`, `LeanKernel.Spec.splitVolume`, `LeanKernel.Spec.splitMissed`:
   one solid, split once.
 * `LeanKernel.Spec.splitRuns`: which bodies `Bodies.split` gives.
-* `LeanKernel.Spec.splitChain`: any chain of splits of one solid.
+* `LeanKernel.Spec.splitChain`: one solid, split as often as one likes.
 
 ## Tags
 
@@ -37,8 +37,8 @@ open MeasureTheory Set
 
 namespace LeanKernel
 
-/-- The bodies `b` divide the set `A` among them: together they are `A`, no point is interior to two of them, and their
-volumes add up to the volume of `A`. A body can be empty. -/
+/-- The bodies `b` divide the set `A` among them: together they are `A`, no two have an interior point in common, and
+their volumes add up to the volume of `A`. A body can be empty. -/
 structure Bodies.Divide (b : Bodies) (A : Set Space) : Prop where
   whole : ⋃ x ∈ b.list, x.solid.regular = A
   apart : b.list.Pairwise fun x y => Disjoint (interior x.solid.regular) (interior y.solid.regular)
@@ -97,9 +97,9 @@ def splitRuns : Prop := ∀ (b c : Bodies) (tool : Cutter) (only : List String) 
       if (only.isEmpty || only.contains x.name) && (x.isWhole (t.called name) name matches .ok false)
       then x.halves (t.called name) name else [x]
 
-/-- Any chain of splits. The bodies that splits make of a solid divide it among them: together they are the solid, no
-point is interior to two of them, and their volumes add up to its volume. If the solid is bounded, each of these
-volumes is finite. -/
+/-- One solid, split as often as one likes, with no other operation between the splits. The bodies divide the solid among
+them: together they are the solid, no two have an interior point in common, and their volumes add up to its volume. Some
+can be empty. If the solid is bounded, each of these volumes is finite. -/
 def splitChain : Prop := ∀ (s : Solid) (b : Bodies), b.From s →
   b.Divide s.regular ∧ (Bornology.IsBounded s.points →
     MeasureTheory.volume s.regular < ⊤ ∧ ∀ x ∈ b.list, MeasureTheory.volume x.solid.regular < ⊤)

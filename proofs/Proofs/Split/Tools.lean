@@ -176,6 +176,16 @@ theorem Bodies.nonempty_of_haveInside {b : Bodies} {l : List P3} (h : b.haveInsi
   have k := h.2 (b.list[i], l[i]'(h.1 ▸ hi)) (List.mem_iff_getElem.2 ⟨i, by simp [← h.1, hi], by simp⟩)
   exact ⟨⟨_, Solid.mem_interior_of_hasInside k⟩, Solid.volume_pos_of_hasInside k⟩
 
+/-- Where the test `Bodies.haveInside` passes, the kernel accepts the recipe of every body. -/
+theorem Bodies.no_of_haveInside {b : Bodies} {l : List P3} (h : b.haveInside l = true) :
+    ∀ x ∈ b.list, x.solid.no = none := by
+  simp only [Bodies.haveInside, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h
+  intro x hx
+  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hx
+  have k := h.2 (b.list[i], l[i]'(h.1 ▸ hi)) (List.mem_iff_getElem.2 ⟨i, by simp [← h.1, hi], by simp⟩)
+  simp only [Solid.hasInside, Solid.isTool, Bool.and_eq_true, Option.isNone_iff_eq_none] at k
+  exact k.1.1.1.1
+
 /-! ### From a test to the bodies of a part -/
 
 /-- A feature that holds no refusal gives its solid, with names. -/
@@ -190,12 +200,13 @@ theorem tame_of_ok {x : Res Solid} (h : x.toOption.all (·.isTool) = true) : ∀
 
 /-- **The bodies of a part.** Let the part `x` come from the solid `s` by splits, let the volume of `s` be finite, and let the
 test `Bodies.haveInside` pass for `x` with the points `l`. Then the kernel accepts `x`, and it has as many bodies as `l` has
-points. Each of them has an interior point and a volume that is neither zero nor infinite; together they are `s`, no
-point is interior to two of them, and their volumes add up to that of `s`. -/
+points. The kernel accepts the recipe of each of them, and each has an interior point and a volume that is neither zero nor
+infinite. Together they are `s`, no two have an interior point in common, and their volumes add up to that of `s`. -/
 theorem Bodies.of_points {x : Res Bodies} {s : Solid} (h : x.Come s) (hs : volume s.regular < ⊤) {l : List P3}
     (hl : x.toOption.any (·.haveInside l) = true) :
     ∃ b, x = .ok b ∧ b.list.length = l.length ∧
-      (∀ y ∈ b.list, (interior y.solid.regular).Nonempty ∧ 0 < volume y.solid.regular ∧ volume y.solid.regular < ⊤) ∧
+      (∀ y ∈ b.list, y.solid.no = none ∧ (interior y.solid.regular).Nonempty ∧
+        0 < volume y.solid.regular ∧ volume y.solid.regular < ⊤) ∧
       ⋃ y ∈ b.list, y.solid.regular = s.regular ∧
       b.list.Pairwise (fun y z => Disjoint (interior y.solid.regular) (interior z.solid.regular)) ∧
       (b.list.map fun y => volume y.solid.regular).sum = volume s.regular := by
@@ -205,7 +216,9 @@ theorem Bodies.of_points {x : Res Bodies} {s : Solid} (h : x.Come s) (hs : volum
     replace hl : b.haveInside l = true := hl
     have d := (Spec.splitChain_holds s b (h b rfl)).1
     have n := Bodies.nonempty_of_haveInside hl
+    have a := Bodies.no_of_haveInside hl
     simp only [Bodies.haveInside, Bool.and_eq_true, beq_iff_eq] at hl
-    exact ⟨b, rfl, hl.1, fun y hy => ⟨(n y hy).1, (n y hy).2, d.volume_le hy |>.trans_lt hs⟩, d.whole, d.apart, d.volume⟩
+    exact ⟨b, rfl, hl.1, fun y hy => ⟨a y hy, (n y hy).1, (n y hy).2, d.volume_le hy |>.trans_lt hs⟩, d.whole, d.apart,
+      d.volume⟩
 
 end LeanKernel

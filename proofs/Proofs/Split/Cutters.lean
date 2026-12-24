@@ -6,9 +6,13 @@ import Proofs.Split.Tools
 # The surfaces that a file splits with
 
 `Bodies.split` takes a cutter: a plane, a profile revolved about an axis, or a profile extruded. In this file we prove that
-each meets the condition of the theorems about splits (`Cutter.Tame`), whatever numbers it is given, so that a user has
-nothing to check. A profile that is revolved may have segments and circular arcs. One with a conic arc is left out, since
-no condition is stated for a turned conic.
+each of `Cutter.plane`, `Cutter.revolved` and `Cutter.extruded` meets the condition of the theorems about splits
+(`Cutter.Tame`), whatever numbers it is given. A profile that is extruded may have legs of every kind, and one that is
+revolved segments and circular arcs.
+
+A solid is a cutter too, and meets the condition where its surfaces are of the kinds in `Surf.Tested`. Not covered are a
+revolved profile with a conic arc, and solids with a turned conic or a turned cubic, an offset ellipsoid, or a round, a slope or a
+plate along an ellipse.
 
 ## Main statements
 

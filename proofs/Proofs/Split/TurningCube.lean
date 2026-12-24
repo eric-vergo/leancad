@@ -5,8 +5,8 @@ import Proofs.Split.CubeProfiles
 # The example TurningCube has 27 bodies
 
 In this file we prove that the part of `Examples/Features/TurningCube.lean`, as it stands there, has 27 bodies, none of
-them empty, that make up the cube without a common interior point. Lean's kernel works out for each of the six splits which bodies the
-cutter goes through. Boxes tell it, so that no boundary is built.
+them empty. Together they are the cube, and no two have an interior point in common. Lean's kernel works out for each of the
+six splits which bodies the cutter goes through. Boxes tell it, so that no boundary is built.
 
 ## Main statements
 
@@ -72,9 +72,10 @@ theorem turningCube_eq : TurningCube.bottom = Cube27.bottom slope := by
   rw [e5, cutter_eq]
   rfl
 
-/-- **The Rubik's cube.** The kernel accepts the part `bottom` of the example, and it has 27 bodies. Each has an interior point
-and a volume that is neither zero nor infinite. Together they are the cube of side 54, no point is interior to two of them,
-and their volumes add up to `54 ^ 3`. -/
+/-- **A cube in 27 bodies.** The kernel accepts the part `bottom` of the example, and it has 27 bodies. It accepts the
+recipe of each, and each has an interior point and a volume that is neither zero nor infinite. Together they are the cube of
+side 54, no two have an interior point in common, and their volumes add up to `54 ^ 3`. The bodies are at rest: nothing is
+said about turning a layer of them. -/
 theorem turningCube_bodies : InTwentySeven TurningCube.bottom :=
   turningCube_eq ▸ bottom_bodies tame_slope (by decide +kernel) (by decide +kernel) (by decide +kernel) goes
 
