@@ -259,6 +259,38 @@ def checks : List (String × Bool) := [
       (·.1 == "a round of radius 1 cannot be made: no edge between base.top and base.lid, where 1 is expected; there is no face base.lid") &&
     (told (do (← base).filletedOn [.around "base.top" 3] 1)).any
       (·.1 == "a round of radius 1 cannot be made: 4 edges of the face base.top, where 3 are expected")),
+  ("edges on one line are counted the same way in a part that is turned about",
+    -- Turned by half a turn about z, the first of the two is the one that was first.
+    let slotted := fun (f : Rat) => do
+      let b := (vec 0 0 0, vec 8 4 1); let c := (vec 2 (-1) (mkRat 1 2), vec 3 5 2)
+      let turn := fun ((p, q) : P3 × P3) => if f == 1 then block p q else block (vec (-q.x) (-q.y) p.z) (vec (-p.x) (-p.y) q.z)
+      return (← of "plate" (turn b)) \ (← of "slot" (turn c))
+    let marks := fun (f : Rat) (a b : String) => ([1, 2].mapM fun n => do
+      let s ← slotted f
+      let b' ← Brep.make s
+      let l ← b'.pickEdges s [.edge a b (nth := n) (count := 2)]
+      return l.map fun k => ((b'.edges[k]?).map Edge.mark).getD (vec 0 0 0) : Res (List (List P3))).toOption
+    marks 1 "plate.top" "plate.front" == (marks (-1) "plate.top" "plate.back").map (·.map (·.map fun (p : P3) => vec (-p.x) (-p.y) p.z))
+      && (marks 1 "plate.top" "plate.front").any (·.flatten.length == 2)
+      && marks 1 "plate.top" "plate.front" == (marks 1 "plate.front" "plate.top").map (·.reverse)),
+  ("the two edges of a flat on a rod have no order",
+    (told (do let s ← feature (do return cylinder (vec 0 0 0) (vec 0 0 6) 2 ∩ halfSpace (vec 1 0 0) 1) "rod"
+              s.filletedOn [.edge "rod.right" "rod.wall" (nth := 1) (count := 2)] (q 1 8))).any
+      fun (why, _) => (why.splitOn "no common line").length == 2),
+  ("a chamfer of two sizes is measured from the face that is picked, and refused where none is",
+    let made := fun (l : List FacePick) => do (← base).chamferedOn [.edge "base.top" "base.right"] (.two 1 (q 1 2)) l
+    let right := fun (n : P3) (d : Surd) => do (← base).bevelled (fun p => p.x == 4 && p.z == 2) (facing n d) (.two 1 (q 1 2))
+    let text := fun (s : Res Solid) => s.toOption.map fun s => reprStr s.bare
+    text (made [.face "base.top"]) == text (right (vec 0 0 1) 2) && text (made [.face "base.right"]) == text (right (vec 1 0 0) 4) &&
+      text (made [.face "base.top"]) != text (made [.face "base.right"]) &&
+      (told (made [])).any (fun (why, _) => (why.splitOn "neither face").length == 2) &&
+      (told (made [.face "base.left"])).isSome),
+  ("a round leaves alone an edge on the same line that is not picked",
+    let made := do
+      let s ← feature (do return block (vec 0 0 0) (vec 8 4 2) \ block (vec 3 (-1) 1) (vec 5 5 3)) "bar"
+      s.filletedOn [.edge "bar.top" "bar.front" (nth := 1) (count := 2)] (q 1 2)
+    -- The round of radius 1/2 takes `(1 - π / 4) / 4` off for each unit of its length 3.
+    (made.bind fun s => (Body.of "" s).measures.get).toOption.any fun r => toString r.volume == "221/4 + 3/16·π"),
   ("an aslant cone has a wide end and a narrow one", faces cone == some [["cone.wall"], ["cone.narrow"], ["cone.wide"]]),
   ("a face's frame is right-handed, with its third vector out of the solid, also in a hole's floor",
     let frame := fun (s : Res Solid) (t : String) => (s.bind (·.faceFrame (.face t))).toOption

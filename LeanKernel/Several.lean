@@ -57,14 +57,6 @@ structure Cutter where
 
 instance : Coe Solid Cutter := ⟨fun s => ⟨fun _ => .ok s⟩⟩
 
-/-- The side of a cutter that a body is on. -/
-inductive Side.Of where
-  /-- The cutter goes through the body, which becomes two. -/
-  | both
-  /-- The body is wholly inside the cutter, or wholly outside, and stays as it is. -/
-  | whole
-deriving BEq, DecidableEq, Repr, Inhabited
-
 namespace Bodies
 
 /-- The names of the bodies, in order. -/
@@ -105,7 +97,7 @@ at. -/
 def splitAs (b : Bodies) (tool : Solid) (f : String) (through : List String) : Bodies :=
   ⟨b.list.flatMap fun x => if through.contains x.name then x.halves tool f else [x]⟩
 
-/-- `isEmpty s` is whether the body `x` has no point inside: its boundary has no face. -/
+/-- `x.isEmpty` is whether the body `x` has no point inside: its boundary has no face. -/
 def _root_.LeanKernel.Body.isEmpty (x : Body) : Res Bool := do
   let b ← x.boundary.get
   return b.edges.isEmpty && b.whole.isEmpty

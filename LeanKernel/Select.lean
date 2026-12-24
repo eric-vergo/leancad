@@ -29,8 +29,9 @@ namespace LeanKernel
 /-- Edges, by the names of the faces they lie between. -/
 inductive EdgePick where
   /-- The edges between the face `a` and the face `b`. There have to be `count` of them. With `nth` above 0 only the
-  `nth` of them is picked, counted from 1 in the order of the boundary (`Brep.edgeTags`). With `ends`, only those count
-  that end at each of the faces `ends`. -/
+  `nth` of them is picked, counted from 1 along the line they lie on, in the direction of `n × m`, where `n` and `m` point
+  out of the solid at `a` and `b`. So a part that is turned or moved keeps the count, and where they lie on no common line
+  the pick is refused. With `ends`, only those count that end at each of the faces `ends`. -/
   | edge (a b : String) (nth : Nat := 0) (count : Nat := 1) (ends : List String := [])
   /-- Every edge of the face `a`. There have to be `count` of them. -/
   | around (a : String) (count : Nat)
@@ -66,6 +67,22 @@ def unknown (l : List String) (names : List String) : String :=
 
 namespace Brep
 
+/-- `b.inLine l` is the places `l` of edges in the order along the line that they all lie on, or nothing where they lie on no
+common line. Each edge comes with the places in `Edge.uses` of its two faces, `x` and `y`. The direction is that of
+`n × m`, where `n` and `m` point out of the solid at `x` and `y`. -/
+def inLine (b : Brep) (l : List (Nat × Nat × Nat)) : Option (List Nat) := do
+  let l ← l.mapM fun (k, x, y) => do
+    let e ← b.edges[k]?
+    if !(e.curve matches .line ..) then none
+    let p := e.mark
+    let normal := fun (i : Nat) => do
+      let u ← e.uses[i]?
+      return ((← b.surfs[u.surf]?).facingOut u.out).grad p
+    return (k, p, (← normal x).cross (← normal y))
+  let (_, p, d) ← l.head?
+  if d.isZero || l.any fun (_, q, c) => !((q - p).cross d).isZero || (c.dot d).sign ≤ 0 then none
+  return (l.mergeSort fun (_, q, _) (_, r, _) => decide (((q - r).dot d).sign ≤ 0)).map (·.1)
+
 /-- `b.pickEdges s l` is the places in `Brep.edges` of the edges of the boundary `b` of `s` that `l` picks, each once. A
 pick that finds another number of edges than it says is refused. -/
 def pickEdges (b : Brep) (s : Solid) (l : List EdgePick) : Res (List Nat) := do
@@ -76,24 +93,25 @@ def pickEdges (b : Brep) (s : Solid) (l : List EdgePick) : Res (List Nat) := do
   let endsAt := fun (k : Nat) (a : String) => (corners[k]?.getD []).any fun q =>
     (corners.zip names).zipIdx.any fun ((l, m), j) => j != k && l.contains q && m.any (·.contains a)
   let found ← l.mapM fun pick => do
-    let l ← match pick with
-      | .around a _ => pure <| names.zipIdx.filterMap fun (m, k) => if m.any (·.contains a) then some k else none
-      | .edge a b _ _ ends => pure <| names.zipIdx.filterMap fun (m, k) =>
-        let on := m.zipIdx.any fun (x, i) => x.contains a && m.zipIdx.any fun (y, j) => i != j && y.contains b
-        if on && (ends.all fun a => endsAt k a) then some k else none
+    -- Each edge comes with which of its faces has the first name, and which the second.
+    let l := names.zipIdx.filterMap fun (m, k) => match pick with
+      | .around a _ => (m.findIdx? (·.contains a)).map ((k, ·, 0))
+      | .edge a b _ _ ends =>
+        let on := (List.range m.length).flatMap fun i => (List.range m.length).filterMap fun j =>
+          if i != j && (m[i]?.getD []).contains a && (m[j]?.getD []).contains b then some (k, i, j) else none
+        if ends.all fun a => endsAt k a then on.head? else none
     if l.length ≠ pick.wanted then
       let asked := match pick with | .edge a b _ _ ends => a :: b :: ends | .around a _ => [a]
-      let places := l.filterMap fun k => (b.edges[k]?).map (Refusal.Operand.point ·.mark)
+      let places := l.filterMap fun (k, _) => (b.edges[k]?).map (Refusal.Operand.point ·.mark)
       refuse .invalid s!"{counted l.length "edge"} {pick.told}, where {pick.wanted} {isAre pick.wanted} expected{unknown asked known}" places
     match pick with
     | .edge _ _ (nth + 1) .. =>
-      let some k := l[nth]? | refuse .invalid s!"the edge number {nth + 1} {pick.told}, where there are {l.length}"
-      -- Pieces of one closed curve are counted from where the curve starts, which another size can put on another piece.
-      let curveOf := fun (k : Nat) => (b.edges[k]?).map (·.curve)
-      if l.any fun j => j != k && curveOf j == curveOf k && !((curveOf k).any (· matches .line ..)) then
-        refuse .invalid s!"the edge number {nth + 1} {pick.told}: several are pieces of one curve, so their order is not kept; say by `ends` which faces it ends at"
-      return [k]
-    | _ => return l
+      if l.length ≤ nth then refuse .invalid s!"the edge number {nth + 1} {pick.told}, where {isAre l.length} {counted l.length "edge"}"
+      if l.length = 1 then return l.map (·.1)
+      let some l := b.inLine l | refuse .invalid (s!"the edge number {nth + 1} {pick.told}: they lie on no common line, so " ++
+        "no order of them is kept when a size changes; say by `ends` which faces it ends at, or pick them all")
+      return (l[nth]?).toList
+    | _ => return l.map (·.1)
   return found.flatten.eraseDups
 
 /-- `b.pickFaces s l` is the places in `Brep.faceSides` of the faces of the boundary `b` of `s` that `l` picks, each once. A
@@ -149,20 +167,29 @@ def faceFrame (s : Solid) (pick : FacePick) : Res FaceFrame := Res.asked "faceFr
 /-- `s.filletedOn edges r` rounds the edges that `edges` picks with the radius `r`, and those that run on smoothly from them,
 as `filleted` does. -/
 def filletedOn (s : Solid) (edges : List EdgePick) (r : Surd) : Res Solid := Res.asked "filletedOn" s!"a round of radius {r}" do
+  if r.sign ≤ 0 then refuse .invalid "its radius is not above 0" [.number r]
+  if edges.isEmpty then refuse .invalid "no edge is picked"
   let b ← Brep.make s
   let l := (← b.pickEdges s edges).filterMap (b.edges[·]?)
-  (s.filleted (fun p => l.any (·.mark == p)) r).calledAs "filletedOn" "filleted"
+  s.filletedEdges b (fun e => l.any (·.is e)) r
 
 /-- `s.chamferedOn edges b first` chamfers the edges that `edges` picks by `b`, as `bevelled` does. The first size of `b` is
-measured on the face of the edge that `first` picks; it may be left out where both sizes are the same. -/
+measured on the face of the edge that `first` picks. Of each edge one face has to be picked, and not both. Only where both
+sizes are the same may `first` be left out. -/
 def chamferedOn (s : Solid) (edges : List EdgePick) (b : Bevel) (first : List FacePick := []) : Res Solid :=
     Res.asked "chamferedOn" (b.told "a chamfer") do
+  if edges.isEmpty then refuse .invalid "no edge is picked"
   let brep ← Brep.make s
   let l := (← brep.pickEdges s edges).filterMap (brep.edges[·]?)
-  let f := (← brep.pickFaces s first).filterMap fun k => do
-    let (i, out) ← brep.faceSides[k]?
-    return (← brep.surfs[i]?).facingOut out
-  (s.bevelled (fun p => l.any (·.mark == p)) (fun t => f.any fun u => t.same u == some false) b).calledAs "chamferedOn" "bevelled"
+  let sides := (← brep.pickFaces s first).filterMap (brep.faceSides[·]?)
+  let even := match b with | .two d e => d == e | _ => false
+  if !(even && first.isEmpty) then
+    for e in l do
+      let n := (e.uses.filter fun u => sides.contains (u.surf, u.out)).length
+      if n ≠ 1 then refuse .invalid (s!"its sizes differ, and `first` picks {if n = 0 then "neither face" else "both faces"} of an " ++
+        "edge; pick the face that the first size is measured on") [.point e.mark]
+  let f := sides.filterMap fun (i, out) => (brep.surfs[i]?).map (·.facingOut out)
+  s.bevelledEdges brep [(b, fun e => l.any (·.is e))] fun t => f.any fun u => t.same u == some false
 
 /-- `s.shelledOn faces t` hollows `s` out to a wall of thickness `t`, open at the faces that `faces` picks. -/
 def shelledOn (s : Solid) (faces : List FacePick) (t : Surd) : Res Solid := Res.asked "shelledOn" s!"a shell of thickness {t}" do
