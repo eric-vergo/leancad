@@ -13,24 +13,21 @@ drawing is at `o + x i + y j`, and a drawing is extruded along `k`.
     FaceFrame.xy.offset 5                        -- the plane z = 5
     (← base).faceFrame (.face "base.top")        -- the plane of a face
 
-A drawing that divides or bounds a solid is a `Profile`, a chain of segments, arcs and conics, open or closed.
-
 ## Main definitions
 
 * `LeanKernel.FaceFrame.xy`, `LeanKernel.FaceFrame.xz`, `LeanKernel.FaceFrame.yz`: the planes of two coordinate axes.
 * `LeanKernel.FaceFrame.offset`: a plane beside another.
 * `LeanKernel.FaceFrame.axis`: the frame of a line in a plane, for a revolution about it.
 * `LeanKernel.Solid.onFrame`: a solid made in coordinates, placed by a frame.
-* `LeanKernel.Profile`: an open or closed chain of legs, with the names of its legs.
 
 ## Tags
 
-plane, frame, origin, normal, axis, outline, profile
+plane, frame, origin, normal, axis
 -/
 
 namespace LeanKernel
 
-open Solid (P2 Leg)
+open Solid (P2)
 
 namespace FaceFrame
 
@@ -76,18 +73,5 @@ end FaceFrame
 def Solid.onFrame (s : Solid) (f : FaceFrame) : Res Solid := do
   f.check
   s.placed f.o f.i f.j f.k
-
-/-- A chain of legs in a plane: an outline where it is `closed`, so that its last leg ends at `start`, and else a line from
-`start` to the end of the last leg, which can divide a solid. `names` has a name for each leg, in order. -/
-structure Profile where
-  /-- The point the first leg starts from. -/
-  start : P2
-  /-- The legs, each from the end of the one before. -/
-  legs : List Leg
-  /-- Whether the last leg ends at `start`. -/
-  closed : Bool
-  /-- The name of each leg, in order. -/
-  names : List String := []
-deriving Inhabited
 
 end LeanKernel
