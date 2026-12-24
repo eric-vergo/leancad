@@ -33,11 +33,12 @@ open MeasureTheory Set
 
 namespace LeanKernel
 
-/-- How high a set is in the direction of the vector `a`: the greatest distance between the feet of two of its points on a
-line in that direction. (For a set with no bound in that direction this is zero, as `Metric.diam` is.) -/
+/-- How high a set is in the direction of the vector `a`: the least upper bound of the distances between the feet of two of its
+points on a line in that direction, which for a compact set is the greatest of them. (For a set with no bound in that direction, and for
+`a = 0`, this is zero, as `Metric.diam` is.) -/
 noncomputable def heightAlong (a : Space) (A : Set Space) : ℝ := Metric.diam ((fun x => inner ℝ (‖a‖⁻¹ • a) x) '' A)
 
-/-- The centroid of a set of the plane: the mean of its points. -/
+/-- The centroid of a set of the plane: the mean of its points. (It is `0` where the set has no area, infinite area, or no mean.) -/
 noncomputable def centroid (P : Set (ℝ × ℝ)) : ℝ × ℝ := ⨍ p in P, p
 
 namespace Classic
