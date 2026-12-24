@@ -6,6 +6,7 @@ import LeanKernel.Feature
 import LeanKernel.Outlined
 import LeanKernel.Select
 import LeanKernel.Several
+import LeanKernel.Cutting
 import LeanKernel.Alg
 import LeanKernel.Refusal
 import LeanKernel.Sweep

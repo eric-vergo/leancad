@@ -6,6 +6,7 @@ import Tests.Account
 import Tests.Kernel
 import Tests.Names
 import Tests.Features
+import Tests.Cutting
 import Tests.Loft
 import Tests.LoftKinds
 import Tests.LoftBuilt
@@ -5757,6 +5758,7 @@ def main (args : List String) : IO UInt32 := do
   say s!"{ops.length} operations on tagged parts, {tagChecks.length} checks of tags{← took}"
   failed := failed + (← NameTests.run say)
   failed := failed + (← FeatureTests.run say)
+  failed := failed + (← CuttingTests.run say)
   failed := failed + (← RefusalTests.run say)
   failed := failed + (← TurnedTests.run say)
   -- Each case is printed as it finishes, with how long it took, so that slow ones stand out. We use as many workers as
