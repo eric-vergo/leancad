@@ -125,29 +125,60 @@ where
     | refused _ => []
     | note n s => if n.named then go turned [] n.sides s else go turned (tags ++ n.tags) (around ++ n.sides) s
 
+/-- `sidesHold sides p` is whether the part with the sides `sides` holds the point `p`, inside or on a side. -/
+def sidesHold (sides : List (Surf × Bool)) (p : P3) : Bool :=
+  sides.all fun (u, flip) => if flip then u.side p ≥ 0 else u.side p ≤ 0
+
 /-- `s.namesAt t out p` is the names of the face of `s` on the surface `t` near its point `p`: those of the parts of the
 recipe that hold `p` and have it on a side that lies on `t` and faces the same way. -/
-def namesAt (s : Solid) (t : Surf) (out : Bool) (p : P3) : List String :=
-  s.namesOn t out fun sides => sides.all fun (u, flip) => if flip then u.side p ≥ 0 else u.side p ≤ 0
+def namesAt (s : Solid) (t : Surf) (out : Bool) (p : P3) : List String := s.namesOn t out (sidesHold · p)
 
 end Solid
 
+/-- `e.runsIn sides` is whether the edge `e` is found to run along the part with the sides `sides`. We look at the edge's
+middle, at three more points of a whole circle, and on a straight edge at the middle of the stretch that the part's flat
+sides leave of it. So an edge that runs along parts that are flush is found for each of them; along two parts that share an
+arc, only the one at its middle is. -/
+def Edge.runsIn (e : Edge) (sides : List (Surf × Bool)) : Bool :=
+  Solid.sidesHold sides e.mark || match e.curve, e.ends with
+    | .circle c _ u w _, none =>
+      let at_ := fun (x y : Rat) => c + u.smul (.ofRat x) + w.smul (.ofRat y)
+      [at_ (3 / 5) (4 / 5), at_ (-4 / 5) (3 / 5), at_ (-3 / 5) (-4 / 5), at_ (4 / 5) (-3 / 5)].any (Solid.sidesHold sides)
+    | .line .., some (x, y) =>
+      let (p, q) := (e.curve.point x, e.curve.point y)
+      -- The stretch from `lo` to `hi`, in parts of the edge.
+      let kept := sides.foldl (init := some ((0 : Surd), (1 : Surd))) fun kept (u, flip) => match kept, u with
+        | some (lo, hi), .plane n d =>
+          let off := fun (p : P3) => if flip then d - n.dot p else n.dot p - d
+          let (f, g) := (off p, off q)
+          match (g - f).sign with
+          | 0 => if f.sign > 0 then none else kept
+          | k =>
+            let cut := f / (f - g)
+            let (lo, hi) := if k > 0 then (lo, if cut.lt hi then cut else hi) else (if lo.lt cut then cut else lo, hi)
+            if lo.lt hi then some (lo, hi) else none
+        | _, _ => kept
+      match kept with
+      | some (lo, hi) => Solid.sidesHold sides (p + (q - p).smul ((lo + hi) / 2))
+      | none => false
+    | _, _ => false
+
 namespace Brep
 
-/-- `b.namesOf s i out p` is the names of the face of `b`, the boundary of `s`, on its surface numbered `i`, near its
-point `p`. Where none is found there, as where `p` was placed near an edge by floating point, it is the names of every
-part that has a side on that surface facing that way. -/
-def namesOf (b : Brep) (s : Solid) (i : Nat) (out : Bool) (p : P3) : List String :=
+/-- `b.namesOf s i out e` is the names of the face of `b`, the boundary of `s`, on its surface numbered `i`, along its
+edge `e`: those of the parts that the edge runs along (`Edge.runsIn`). Where none is found, as where the edge was followed in
+floating point, it is the names of every part that has a side on that surface facing that way. -/
+def namesOf (b : Brep) (s : Solid) (i : Nat) (out : Bool) (e : Edge) : List String :=
   match b.surfs[i]? with
   | none => []
-  | some t => match s.namesAt t out p with
+  | some t => match s.namesOn t out e.runsIn with
     | [] => s.namesOn t out fun _ => true
     | l => l
 
 /-- `b.edgeNames s` is, for each edge of the boundary `b` of `s`, in the order of `Brep.edges`, the names of each face
 that meets there, in the order of `Edge.uses`. -/
 def edgeNames (b : Brep) (s : Solid) : List (List (List String)) :=
-  b.edges.map fun e => let p := e.mark; e.uses.map fun u => b.namesOf s u.surf u.out p
+  b.edges.map fun e => e.uses.map fun u => b.namesOf s u.surf u.out e
 
 /-- `b.faceNames s` is the names of each face of the boundary `b` of `s`, in the order of `Brep.faceSides`: those that it
 has at its edges, or, for a face without edges, those of its surface. -/

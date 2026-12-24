@@ -1,5 +1,6 @@
 import LeanKernel.Several
 import LeanKernel.Outlined
+import Examples.Features.PuzzleCube
 
 /-!
 # Tests of features, of the names they give and of what is picked by name
@@ -291,6 +292,22 @@ def checks : List (String × Bool) := [
       s.filletedOn [.edge "bar.top" "bar.front" (nth := 1) (count := 2)] (q 1 2)
     -- The round of radius 1/2 takes `(1 - π / 4) / 4` off for each unit of its length 3.
     (made.bind fun s => (Body.of "" s).measures.get).toOption.any fun r => toString r.volume == "221/4 + 3/16·π"),
+  ("an edge that runs along two flush blocks has the names of both, however long each is",
+    [2, 4, 6].all fun (w : Surd) => (do
+      let b ← of "base" (block (vec 0 0 0) (vec w 3 2))
+      let s ← feature (do return b ∪ block (vec w 0 0) (vec 8 3 2)) "flush"
+      let b' ← Brep.make s
+      return (← b'.pickEdges s [.edge "base.top" "base.front"]) == (← b'.pickEdges s [.edge "flush.top" "flush.front"]) : Res Bool).toOption
+        == some true),
+  ("the walls of a drawn slot, of a circle in two halves and of a plate with a bump have the names of their sides",
+    let named := fun (l : List Leg) (start : Solid.P2) (names : List String) =>
+      (faces (feature (do return extrudedPath start l 0 1 names) "p")).map (·.map (·.map fun t => String.ofList (t.toList.drop 2)))
+    let same := fun (a : Option (List (List String))) (b : List (List String)) => a.any fun a => a.all b.contains && b.all a.contains
+    same (named [.to (4, 0), .arc (4, 1) true (4, 2), .to (0, 2), .arc (0, 1) true (0, 0)] (0, 0) ["low", "right", "up", "left"])
+        [["low"], ["right"], ["up"], ["left"], ["top"], ["bottom"]] &&
+      same (named [.arc (0, 0) true (-2, 0), .arc (0, 0) true (2, 0)] (2, 0) []) [["side1", "side2"], ["top"], ["bottom"]] &&
+      same (named [.to (6, 0), .to (6, 4), .to (4, 4), .arc (3, 4) true (2, 4), .to (0, 4)] (0, 0) [])
+        [["side1"], ["side2"], ["side3", "side5"], ["side4"], ["side6"], ["top"], ["bottom"]]),
   ("an aslant cone has a wide end and a narrow one", faces cone == some [["cone.wall"], ["cone.narrow"], ["cone.wide"]]),
   ("a face's frame is right-handed, with its third vector out of the solid, also in a hole's floor",
     let frame := fun (s : Res Solid) (t : String) => (s.bind (·.faceFrame (.face t))).toOption
@@ -303,6 +320,14 @@ def checks : List (String × Bool) := [
       volumes right == some [("top.inside.right.inside", "24"), ("top.inside.right.outside", "48"), ("top.outside", "144")]),
   ("a change of one body leaves the others",
     volumes dimpled == some [("top.inside.right.inside", "24"), ("top.inside.right.outside", "48"), ("top.outside", "144 - 2/3·π")]),
+  ("a puzzle cube comes apart into 27 bodies of different names, every face named, whose volumes make up the cube",
+    (do
+      let l := (← Examples.Features.PuzzleCube.front).list
+      let volume ← l.foldlM (init := Val.ofSurd 0) fun v x => do return v + (← x.measures.get).volume
+      let named ← l.allM fun x => do return ((← x.boundary.get).faceNames x.solid).all fun f => f.length == 1
+      return (l.length, (l.map (·.name)).eraseDups.length, toString volume, named,
+        l.any (·.name == "top.inside.right.inside.back.inside")) : Res (Nat × Nat × String × Bool × Bool)).toOption
+      == some (27, 27, "157464", true, true)),
   ("a split that misses every body is refused", (told missed).any (·.1 == "the tool goes through no body")),
   ("a body that is not there is refused with the names there are",
     (told (do (← top).on "top" fun s => return s)).any (·.1 == "there is no body top; the bodies are top.inside, top.outside"))]
