@@ -1895,12 +1895,34 @@ def filletedEdgesOnce (s : Solid) (b : Brep) (pick : Edge → Bool) (r : Surd) :
 /-- `s.filletedOnce b pick r` is `s.filletedEdgesOnce b` for the edges whose marks `pick` selects. -/
 def filletedOnce (s : Solid) (b : Brep) (pick : P3 → Bool) (r : Surd) : Res Solid := s.filletedEdgesOnce b (pick ·.mark) r
 
+/-- `e.overlaps h` is whether `h`, an edge on the curve of `e`, has a stretch in common with it, told for straight edges and
+arcs of circles, and taken to hold on any other curve. Of arcs, one has to hold the middle of the other, as it does where one
+is a part of the other. -/
+def _root_.LeanKernel.Edge.overlaps (e h : Edge) : Bool :=
+  match e.curve, e.ends, h.ends with
+  | .line _ v, some (x, y), some (z, w) =>
+    let (x, y) := (v.dot (e.curve.point x), v.dot (e.curve.point y))
+    let (z, w) := (v.dot (h.curve.point z), v.dot (h.curve.point w))
+    let (x, y) := if y.lt x then (y, x) else (x, y)
+    let (z, w) := if w.lt z then (w, z) else (z, w)
+    x.lt w && z.lt y
+  | .circle .., some _, some _ => holds e h.mark || holds h e.mark
+  | _, _, _ => true
+where
+  /-- Whether the arc `e` of a circle holds the point `p` of the circle. -/
+  holds (e : Edge) (p : P3) : Bool := match e.curve, e.ends with
+    | .circle c a .., some (x, y) =>
+      let turns := fun (p q : P3) => (((p - c).cross (q - c)).dot a).sign
+      let (x, y) := (e.curve.point x, e.curve.point y)
+      if turns x y > 0 then turns x p ≥ 0 && turns p y ≥ 0 else !(turns y p > 0 && turns p x > 0)
+    | _, _ => true
+
 /-- `s.filletedEdges b pick r chain` fillets the edges of `b`, the boundary of `s`, that `pick` selects with radius `r`, as
 `filletedEdgesOnce` does, and the edges of the same convexity that run on from them within the angle whose cosine is
 `chain`, along which the ball rolls on: with 1 only those that run on smoothly. Where both concave and convex edges are
 picked, the concave ones are filled first and the convex ones rounded after, since the order changes the result. The
-convex ones are then the edges on their curves, by their points, and the edges the fills made that run on from those, as
-round a filled concave edge's end. What it makes is no more exact than the boundaries it reads (`Solid.withMark`). -/
+convex ones are then the edges on their curves that have a stretch in common with them, and the edges the fills made that run
+on from those, as round a filled concave edge's end. What it makes is no more exact than the boundaries it reads (`Solid.withMark`). -/
 def filletedEdges (s : Solid) (b : Brep) (pick : Edge → Bool) (r : Surd) (chain : Rat := 1) : Res Solid := do
   let convex := fun (e : Edge) => match cornersOn b (·.is e) fun _ => false with
     | .ok [c] => some c.convex
@@ -1912,10 +1934,10 @@ def filletedEdges (s : Solid) (b : Brep) (pick : Edge → Bool) (r : Surd) (chai
   -- `cornersOn` keeps every edge picked, in order.
   let picked := (b.edges.filter pick).zip l
   let filled ← s.filletedEdgesOnce b (fun h => picked.any fun (e, c) => !c.convex && e.is h) r
-  let curves := (picked.filter (·.2.convex)).map (·.1.curve.key)
+  let ridges := (picked.filter (·.2.convex)).map fun (e, _) => (e, e.curve.key)
   let b' ← Brep.makeUnbounded filled
   let made := b'.edges.filter fun e => !b.edges.any (·.curve.key == e.curve.key)
-  let round := chained 1 (fun _ _ => true) (b'.edges.filter fun e => curves.contains e.curve.key) made
+  let round := chained 1 (fun _ _ => true) (b'.edges.filter fun h => ridges.any fun (e, k) => k == h.curve.key && e.overlaps h) made
   filled.filletedEdgesOnce b' (fun h => round.any (·.is h)) r
 
 /-- `s.filleted pick r chain` fillets the edges whose marks (`Edge.mark`) `pick` selects with radius `r`, and those of the
