@@ -14,8 +14,6 @@ faces in one plane, an edge of the one is told from an edge of the other.
 ## Main definitions
 
 * `LeanKernel.EdgePick`, `LeanKernel.FacePick`: edges and faces, by names.
-* `LeanKernel.Solid.namesAt`: the names of the face of a recipe on a surface, near a point.
-* `LeanKernel.Brep.edgeNames`, `LeanKernel.Brep.faceNames`: the names of the faces at each edge, and of each face.
 * `LeanKernel.Brep.pickEdges`, `LeanKernel.Brep.pickFaces`: what is picked, by its place in the boundary.
 * `LeanKernel.Solid.faceFrame`: the frame of a flat face.
 * `LeanKernel.Solid.filletedOn`, `LeanKernel.Solid.chamferedOn`, `LeanKernel.Solid.shelledOn`,
@@ -44,59 +42,6 @@ inductive FacePick where
   have to be `count` faces of the name. -/
   | face (a : String) (also : List String := []) (count : Nat := 1)
 deriving BEq, DecidableEq, Repr, Inhabited
-
-namespace Solid
-
-/-- `s.namesOn t out near` is the names that the parts of the recipe `s` give their sides on the surface `t` that face as a
-face with `out` does (`Use.out`), of those parts for which `near` holds, asked about the part's other sides. -/
-def namesOn (s : Solid) (t : Surf) (out : Bool) (near : List (Surf × Bool) → Bool) : List String :=
-  (go false [] [] s).eraseDups
-where
-  /-- `turned` is whether the part is cut away; `tags` and `around` are the names in the notes around it. -/
-  go (turned : Bool) (tags : List String) (around : List (Surf × List String)) : Solid → List String
-    | prim sides _ =>
-      let on := fun ((u, flip) : Surf × Bool) => (t.same u).any fun opposite => ((flip != turned) != opposite) != out
-      let own := tags ++ t.tagsIn around
-      if !own.isEmpty && sides.any on && near sides then own else []
-    | union a b | inter a b => go turned tags around a ++ go turned tags around b
-    | diff a b => go turned tags around a ++ go (!turned) tags around b
-    | refused _ => []
-    | note n s => go turned (tags ++ n.tags) (around ++ n.sides) s
-
-/-- `s.namesAt t out p` is the names of the face of `s` on the surface `t` near its point `p`: those of the parts of the
-recipe that hold `p` and have it on a side that lies on `t` and faces the same way. -/
-def namesAt (s : Solid) (t : Surf) (out : Bool) (p : P3) : List String :=
-  s.namesOn t out fun sides => sides.all fun (u, flip) => if flip then u.side p ≥ 0 else u.side p ≤ 0
-
-end Solid
-
-namespace Brep
-
-/-- `b.namesOf s i out p` is the names of the face of `b`, the boundary of `s`, on its surface numbered `i`, near its
-point `p`. Where none is found there, as where `p` was placed near an edge by floating point, it is the names of every
-part that has a side on that surface facing that way. -/
-def namesOf (b : Brep) (s : Solid) (i : Nat) (out : Bool) (p : P3) : List String :=
-  match b.surfs[i]? with
-  | none => []
-  | some t => match s.namesAt t out p with
-    | [] => s.namesOn t out fun _ => true
-    | l => l
-
-/-- `b.edgeNames s` is, for each edge of the boundary `b` of `s`, in the order of `Brep.edges`, the names of each face
-that meets there, in the order of `Edge.uses`. -/
-def edgeNames (b : Brep) (s : Solid) : List (List (List String)) :=
-  b.edges.map fun e => let p := e.mark; e.uses.map fun u => b.namesOf s u.surf u.out p
-
-/-- `b.faceNames s` is the names of each face of the boundary `b` of `s`, in the order of `Brep.faceSides`: those that it
-has at its edges, or, for a face without edges, those of its surface. -/
-def faceNames (b : Brep) (s : Solid) : List (List String) :=
-  let at_ := (b.edges.zip (b.edgeNames s)).flatMap fun (e, l) => e.uses.zip l
-  b.faceSides.map fun (i, out) =>
-    match (at_.filter fun (u, _) => u.surf = i && u.out = out).flatMap (·.2) with
-    | [] => (b.surfs[i]?).elim [] fun t => s.namesOn t out fun _ => true
-    | l => l.eraseDups
-
-end Brep
 
 /-- What a pick asks for, in words. -/
 def EdgePick.told : EdgePick → String

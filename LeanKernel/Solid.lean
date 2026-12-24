@@ -152,7 +152,8 @@ structure Note where
   written (`Surf.same`). An operation gives them, so that a face keeps its name where the faces beside it have others. A
   surface with no name here is one that an operation made and found none for (`Solid.naming`). -/
   sides : List (Surf × List String) := []
-  /-- Whether a feature gave these names, one for each surface of the part (`Solid.called`). -/
+  /-- Whether `sides` has names for every surface of the part, which a feature gave them (`Solid.called`). They then stand
+  for themselves: no name in a note further out is added to them. -/
   named : Bool := false
 deriving BEq, DecidableEq, Repr, Inhabited
 
@@ -254,7 +255,7 @@ where
     | prim sides _ => sides.map fun (t, _) => (t, above t)
     | union a b | inter a b | diff a b => go above a ++ go above b
     | refused _ => []
-    | note n s => go (fun t => above t ++ n.tags ++ t.tagsIn n.sides) s
+    | note n s => go (fun t => if n.named then t.tagsIn n.sides else above t ++ n.tags ++ t.tagsIn n.sides) s
 
 /-- `s.sideTags` is the names of single surfaces in the notes of the recipe `s` (`Note.sides`), in the order of the
 recipe. -/
@@ -309,9 +310,9 @@ def markedAs (r s : Solid) (to : Surf → List Surf := fun _ => []) : Solid :=
   if n == {} then r else note n r
 
 /-- `n.moved to` is the note `n` for a part whose surfaces have moved, each surface `t` to the surfaces `to t`. The names
-of a surface that goes nowhere are given up. -/
+of a surface that goes nowhere are given up, so it is no longer taken to name every surface. -/
 def _root_.LeanKernel.Note.moved (n : Note) (to : Surf → List Surf) : Note :=
-  { n with sides := n.sides.flatMap fun (t, l) => (to t).map (·, l) }
+  { n with sides := n.sides.flatMap fun (t, l) => (to t).map (·, l), named := false }
 
 /-! ### Placing -/
 
@@ -324,7 +325,7 @@ def mapped (f : Surf → Res (Surf × Bool)) (g : Box → Box) : Solid → Res S
   | diff a b => do return diff (← a.mapped f g) (← b.mapped f g)
   | refused why => throwThe Refusal why
   | note n s => do
-    return note (n.moved fun t => match f t with | .ok (u, _) => [u] | .error _ => []) (← s.mapped f g)
+    return note { n.moved fun t => match f t with | .ok (u, _) => [u] | .error _ => [] with named := n.named } (← s.mapped f g)
 
 /-- `V3.way i j k v` is `x·i + y·j + z·k`, where `v` is `(x, y, z)`. -/
 def _root_.LeanKernel.V3.way {α : Type} [Arith α] (i j k v : V3 α) : V3 α := i.smul v.x + j.smul v.y + k.smul v.z

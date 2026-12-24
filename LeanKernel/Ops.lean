@@ -1262,7 +1262,7 @@ def sharply (t : Surd) (still : Surf → Bool) : Solid → Res Solid
     let went := s.outward t still
     let noted := went.filterMap fun (r, u) => if r.among (n.sides.map (·.1)) then some u else none
     let sides := (agreed (went.map fun (r, u) => (u, r.tagsIn n.sides))).filter (·.1.among noted)
-    return note { n with sides := if n.sides.isEmpty then [] else sides } (← s.sharply t still)
+    return note { n with sides := if n.sides.isEmpty then [] else sides, named := n.named && sides.all (!·.2.isEmpty) } (← s.sharply t still)
 
 /-- `s.shell t opening` is the solid `s` minus everything more than `t` inside its faces. The faces on the surfaces
 for which `opening` holds are left out, and they become the rim of the wall. The names of single faces stay on the outside,
@@ -1270,8 +1270,8 @@ and one is given up where the wall's inside lies on the surface it names; a tag 
 def shell (s : Solid) (t : Surd) (opening : Surf → Bool) : Res Solid :=
     Res.asked "shell" s!"a shell of thickness {t}" do
   let inside := (s.outward (-t) opening).filterMap fun (r, u) => if opening r then none else some u
-  let outside := s.renoted fun n => { n with sides := n.sides.filter fun (u, _) => !u.among inside }
-  return outside \ (← (s.renoted fun n => { n with sides := [] }).sharply (-t) opening)
+  let outside := s.renoted fun n => { n with sides := if n.named then n.sides else n.sides.filter fun (u, _) => !u.among inside }
+  return outside \ (← (s.renoted fun n => { n with sides := [], named := false }).sharply (-t) opening)
 
 /-- `facing n d` selects as an opening the plane `n · x = d` with outward normal `n`. An operation that reads the faces
 off the solid's boundary asks it about each surface as it faces out of the solid (`Surf.facingOut`). One that goes through

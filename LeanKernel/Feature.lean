@@ -74,20 +74,12 @@ def shapeNames (sides : List (Surf × Bool)) : List String :=
         | _ => "face"
     | _ => "wall"
 
-/-- `s.isNamed` is whether each surface of the recipe `s` has the name of a feature (`Note.named`), with no other name around
-it. It reads no name, so that Lean's kernel can work it out. -/
-def isNamed : Solid → Bool
-  | prim .. => false
-  | union a b | inter a b | diff a b => a.isNamed && b.isNamed
-  | refused _ => true
-  | note n s => n.named || n.tags.isEmpty && n.sides.isEmpty && s.isNamed
-
 /-- `s.called f` is the recipe `s` with a name of the feature `f` for every surface that has none of a feature: `f.top`,
 or `f.bolt.top` where the part was tagged `bolt`. A surface that has a name of its own, as `taggedOn` gives it, keeps that
 after the feature's: `f.seat`. Else it is named by its shape (`shapeNames`), or `face` where an operation made it. A
 surface that has the name of a feature keeps it, with the number of the copy in it where the part was numbered
 (`numbered`): `hole.3.wall`. -/
-def called (s : Solid) (f : String) : Solid := if s.isNamed then s else go [] [] s
+def called (s : Solid) (f : String) : Solid := if s.isNamed then s else go false [] [] s
 where
   /-- The name `t` with the numbers of `path` after its feature. -/
   counted (path : List String) (t : String) : String :=
@@ -99,20 +91,21 @@ where
     match own.filter isQualified with
     | [] => (if own.isEmpty then [shape] else own).map fun t => ".".intercalate (f :: path ++ [t])
     | l => l.map (counted path)
-  /-- `path` is the tags of the parts around this one, and `around` the names of single surfaces in the notes around
-  it. -/
-  go (path : List String) (around : List (Surf × List String)) : Solid → Solid
+  /-- `path` is the tags of the parts around this one, `around` the names of single surfaces in the notes around it, and
+  `turned` whether it is cut away. -/
+  go (turned : Bool) (path : List String) (around : List (Surf × List String)) : Solid → Solid
     | prim sides box =>
-      note { sides := (sides.zip (shapeNames sides)).map fun ((t, _), shape) =>
+      note { sides := (sides.zip (shapeNames sides)).map fun ((t, flip), shape) =>
         let made := around.any fun (u, _) => (t.same u).isSome
-        (t, full path (t.tagsIn around) (if made then "face" else shape)), named := true } (prim sides box)
-    | union a b => union (go path around a) (go path around b)
-    | inter a b => inter (go path around a) (go path around b)
-    | diff a b => diff (go path around a) (go path around b)
+        (t, full path ((t.facingOut (flip == turned)).tagsFacing around) (if made then "face" else shape)), named := true }
+        (prim sides box)
+    | union a b => union (go turned path around a) (go turned path around b)
+    | inter a b => inter (go turned path around a) (go turned path around b)
+    | diff a b => diff (go turned path around a) (go (!turned) path around b)
     | refused why => refused why
     | note n s =>
       if n.named then note { n with sides := n.sides.map fun (t, l) => (t, l.map (counted path)) } s else
-      let inner := go (path ++ n.tags) (around ++ n.sides) s
+      let inner := go turned (path ++ n.tags) (around ++ n.sides) s
       if n.mark = .exact then inner else note { mark := n.mark } inner
 
 /-- `numbered l` is the parts `l`, each tagged with its place in the list, counted from 1, so that a feature tells their
@@ -141,7 +134,7 @@ def feature {α : Type} [Named α] (x : Res α) (name : String := by exact LeanK
 
 /-- Names change nothing else in a recipe. -/
 theorem Solid.bare_called (s : Solid) (f : String) : (s.called f).bare = s.bare := by
-  have go : ∀ (s : Solid) path around, (Solid.called.go f path around s).bare = s.bare := by
+  have go : ∀ (s : Solid) turned path around, (Solid.called.go f turned path around s).bare = s.bare := by
     intro s
     induction s with
     | prim sides box => intros; simp [Solid.called.go, Solid.bare]
@@ -149,7 +142,7 @@ theorem Solid.bare_called (s : Solid) (f : String) : (s.called f).bare = s.bare 
       intros; simp [Solid.called.go, Solid.bare, ha, hb]
     | refused why => intros; simp [Solid.called.go, Solid.bare]
     | note n s h =>
-      intro path around
+      intro turned path around
       simp only [Solid.called.go]
       split
       · rfl
@@ -157,7 +150,7 @@ theorem Solid.bare_called (s : Solid) (f : String) : (s.called f).bare = s.bare 
   unfold Solid.called
   split
   · rfl
-  · exact go s [] []
+  · exact go s false [] []
 
 /-- A feature whose step gives the solid `s`, which holds no refusal, gives a solid with the recipe of `s` but for its
 notes. So a theorem about the part follows from one about `s`. -/

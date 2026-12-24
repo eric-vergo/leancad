@@ -2159,7 +2159,7 @@ where
     | diff a b => do return diff (← go leant a) (← go leant b)
     | refused why => throwThe Refusal why
     | note n s => do
-      return note (n.moved fun t => [goes leant t]) (← go leant s)
+      return note { n.moved fun t => [goes leant t] with named := n.named } (← go leant s)
 
 /-- `s.draftedBy pick pull level a` is `s.drafted pick pull level` by the angle `a`, no more exact than `a`. -/
 def draftedBy (s : Solid) (pick : Surf → Bool) (pull : P3) (level : Surd) (a : Angle) : Res Solid := do
