@@ -133,8 +133,7 @@ theorem volume_ring {c a : P3} {R r : Surd} (fc : c.Fit) (fa : a.Fit) (fR : R.Fi
   rw [(Spec.torusRepresents_holds c a R r fc fa fR fr a0 (r0.trans_le rR) r0).regular_eq, volume_solidTorus a0 r0 rR]
   congr 1; ring
 
-/-- The volume of a disc beside the z axis that is turned about that axis, as a circle that is drawn and revolved gives it. The
-disc may touch the axis. -/
+/-- The volume of a disc beside the z axis that is turned about that axis. The disc may touch the axis. -/
 theorem volume_axial_disc (h : ℝ) (r0 : 0 < r) (rR : r ≤ R) :
     volume (Solid.axial ⁻¹' {z | (z.1 - R) ^ 2 + (z.2 - h) ^ 2 ≤ r ^ 2}) =
       ENNReal.ofReal (Real.pi * r ^ 2 * (2 * Real.pi * R)) := by

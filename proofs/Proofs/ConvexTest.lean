@@ -1,4 +1,5 @@
 import Proofs.Bare
+import Proofs.Extent
 import Proofs.Infinity
 import Proofs.RepresentsHolds
 import Proofs.Shapes.Hollow
@@ -13,17 +14,23 @@ hypothesis that Lean's kernel decides by computing the recipe of the part:
 
     def crate : Res Solid := .ok (Solid.block (vec 0 0 0) (vec 4 2 1))
 
-    theorem crate_ball : ∃ s, crate = .ok s ∧
+    theorem crate_ball : ∃ s, crate = .ok s ∧ s.no = none ∧
         Nonempty (s.regular ≃ₜ closedBall (0 : Space) 1) ∧
         Nonempty (frontier s.regular ≃ₜ sphere (0 : Space) 1) :=
       Solid.ball_of_isConvex (by decide +kernel)
 
 The first test, `Solid.isConvex`, is of a recipe whose points are those inside some planes, spheres,
 cylinders and cones, all at once. The inside of each of these is convex, so the part is. The test
-asks further that the kernel can show that the sides bound the part, and that the middle of its box
-is strictly inside all of them. So a block, a ball, a cylinder, a cone, a truncated cone, a hull of
-points, and an intersection of such parts can pass. A part made by a union or a difference does not
-pass, though it can be convex.
+asks further that the kernel can show that the sides bound the part, and that one of 27 points is
+strictly inside all of them: those at one, two and three quarters of the length, the width and the
+height of the box of the part. So a block, a ball, a cylinder, a cone, a truncated cone, a wedge, a
+hull of points, and an intersection of such parts can pass.
+
+The test fails for some convex parts, and then nothing is said of the part. It fails where none of
+the 27 points is strictly inside, as can be in a thin needle that lies aslant in its box; where the
+part is made by a union or a difference; and where a side is of another kind, as the side of an
+ellipsoid. It reads the recipe as it is written: a note that says that a number was rounded is not
+looked at.
 
 The second, `Solid.isHollowBall`, is of a ball less a smaller one about the same point, and
 `Solid.isInnerBlock` is of the corners of two blocks, one of them inside the other. For any two
@@ -38,7 +45,7 @@ convex sets that recipes represent, one inside the other, there is
 
 ## Main statements
 
-* `LeanKernel.Solid.convex_of_isConvex`: a part that passes the first test is a compact convex set
+* `LeanKernel.Solid.convex_of_isConvex`: a recipe that passes the first test is a compact convex set
   with a point inside.
 * `LeanKernel.Solid.ball_of_isConvex`: it is homeomorphic to a ball, and its boundary to a sphere.
 * `LeanKernel.Solid.no_homeomorph_of_isTorus`: a part that is a torus is homeomorphic to none that
@@ -222,22 +229,52 @@ def sharedBox? : Solid → Option Box
   | .note _ s => s.sharedBox?
   | _ => none
 
-/-- The middle of a box. -/
-def middle (b : Box) : P3 :=
-  vec (.ofRat ((b.lo.1 + b.hi.1) / 2)) (.ofRat ((b.lo.2.1 + b.hi.2.1) / 2))
-    (.ofRat ((b.lo.2.2 + b.hi.2.2) / 2))
+/-- The 27 points of a box at one, two and three quarters of each of its sides, the middle first. -/
+def quarters (b : Box) : List P3 :=
+  let at_ := fun (lo hi k : Rat) => Surd.ofRat (lo + (hi - lo) * k)
+  let parts : List Rat := [1 / 2, 1 / 4, 3 / 4]
+  parts.flatMap fun i => parts.flatMap fun j => parts.map fun k =>
+    vec (at_ b.lo.1 b.hi.1 i) (at_ b.lo.2.1 b.hi.2.1 j) (at_ b.lo.2.2 b.hi.2.2 k)
 
-theorem middle_fit (b : Box) : (middle b).Fit :=
-  ⟨Surd.fit_ofRat _, Surd.fit_ofRat _, Surd.fit_ofRat _⟩
+theorem fit_of_mem_quarters {b : Box} {p : P3} (h : p ∈ quarters b) : p.Fit := by
+  simp only [quarters, List.mem_flatMap, List.mem_map] at h
+  obtain ⟨i, -, j, -, k, -, rfl⟩ := h
+  exact ⟨Surd.fit_ofRat _, Surd.fit_ofRat _, Surd.fit_ofRat _⟩
 
 /-- Whether the points of the recipe `s` are those inside some planes, spheres, cylinders and cones,
-where these are shown to bound a part and the middle of the box of `s` (`sharedBox?`) is strictly
-inside them all. -/
+where these are shown to bound a part and one of the points `quarters` of the box of `s`
+(`sharedBox?`) is strictly inside them all. -/
 def isConvex (s : Solid) : Bool :=
   match s.meetSides?, s.sharedBox? with
-  | some sides, some b => boundedBy sides && sides.all fun (f, flip) =>
-      !flip && f.isRound && f.fits && f.proper && f.side (middle b) == -1
+  | some sides, some b => boundedBy sides &&
+      (sides.all fun (f, flip) => !flip && f.isRound && f.fits && f.proper) &&
+      (quarters b).any fun p => sides.all fun (f, _) => f.side p == -1
   | _, _ => false
+
+theorem no_of_meetSides? : ∀ {s : Solid} {l : List (Surf × Bool)}, s.meetSides? = some l →
+    (∀ f ∈ l, f.1.fits = true ∧ f.1.proper = true) → s.no = none
+  | .prim .., _, h, k => by
+    cases h
+    simp only [Solid.no, Option.map_eq_none_iff, List.find?_eq_none]
+    intro f m
+    simp [k f m]
+  | .note _ s, _, h, k => no_of_meetSides? (s := s) h k
+  | .inter a b, l, h, k => by
+    simp only [meetSides?, bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h
+    obtain ⟨x, hx, y, hy, rfl⟩ := h
+    simp only [Solid.no, no_of_meetSides? hx fun f m => k f (List.mem_append_left _ m),
+      no_of_meetSides? hy fun f m => k f (List.mem_append_right _ m)]
+    rfl
+  | .union .., _, h, _ | .diff .., _, h, _ | .refused _, _, h, _ => by cases h
+
+/-- The kernel accepts a recipe that passes the test. -/
+theorem no_of_isConvex {s : Solid} (h : s.isConvex = true) : s.no = none := by
+  unfold isConvex at h
+  split at h
+  · next sides b e _ =>
+    simp only [Bool.and_eq_true, List.all_eq_true] at h
+    exact no_of_meetSides? e fun f m => ⟨(h.1.2 f m).1.2, (h.1.2 f m).2⟩
+  · cases h
 
 /-- A recipe that passes the test is a compact convex set with a point inside. -/
 theorem convex_of_isConvex {s : Solid} (h : s.isConvex = true) :
@@ -245,36 +282,36 @@ theorem convex_of_isConvex {s : Solid} (h : s.isConvex = true) :
   unfold isConvex at h
   split at h
   · next sides b e _ =>
-    simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', Surf.fits_iff,
-      beq_iff_eq] at h
-    obtain ⟨hb, h⟩ := h
+    simp only [Bool.and_eq_true, List.all_eq_true, List.any_eq_true, Bool.not_eq_true',
+      Surf.fits_iff, beq_iff_eq] at h
+    obtain ⟨⟨hb, h⟩, q, mq, inside⟩ := h
     have hp : ∀ f ∈ sides, f.1.Proper := fun f m => by
-      obtain ⟨⟨⟨⟨-, r⟩, hf⟩, p⟩, -⟩ := h f m
+      obtain ⟨⟨⟨-, r⟩, hf⟩, p⟩ := h f m
       refine (Surf.proper_iff hf ?_).1 p
       cases k : f.1 <;> rw [k] at r <;> first | exact trivial | cases r
-    have each := fun f m => Surf.convex_points (h f m).1.1.2 (hp f m) (h f m).1.1.1.2
+    have each := fun f m => Surf.convex_points (h f m).1.2 (hp f m) (h f m).1.1.2
     have pts : s.points = ⋂ f ∈ {f | f ∈ sides}, f.1.points := by
       rw [points_of_meetSides? e]
       ext x
       simp only [Solid.points, mem_ofPred_eq, mem_iInter]
-      exact forall₂_congr fun f m => by rw [(h f m).1.1.1.1]; simp
+      exact forall₂_congr fun f m => by rw [(h f m).1.1.1]; simp
     have c : Convex ℝ s.points := by
       rw [pts]; exact convex_iInter₂ fun f m => (each f m).1
     have cl : IsClosed s.points := by
       rw [pts]; exact isClosed_biInter fun f m => (each f m).2.1
     have ne : (interior s.points).Nonempty := by
-      refine ⟨(middle b).toSpace, ?_⟩
+      refine ⟨q.toSpace, ?_⟩
       rw [pts, (List.finite_toSet sides).interior_biInter]
       refine mem_iInter₂.2 fun f m => (each f m).2.2 _ ?_
-      have k := (h f m).2
-      rw [side_spec (h f m).1.1.2 (middle_fit b)] at k
-      change f.1.sideAt (middle b).real = -1
-      generalize f.1.sideAt (middle b).real = t at k ⊢
+      have k := inside f m
+      rw [side_spec (h f m).1.2 (fit_of_mem_quarters mq)] at k
+      change f.1.sideAt q.real = -1
+      generalize f.1.sideAt q.real = t at k ⊢
       revert k
       cases t <;> decide
     have bd : Bornology.IsBounded s.points := by
       rw [points_of_meetSides? e]
-      exact boundedBy_spec (fun f m => (h f m).1.1.2) hp hb
+      exact boundedBy_spec (fun f m => (h f m).1.2) hp hb
     have k : s.regular = s.points := by
       rw [Solid.regular, c.closure_interior_eq_closure_of_nonempty_interior ne, cl.closure_eq]
     rw [k]
@@ -284,25 +321,26 @@ theorem convex_of_isConvex {s : Solid} (h : s.isConvex = true) :
 /-- **A convex part is a ball, by computing its recipe.** The kernel accepts the part; its solid is
 homeomorphic to a closed ball, and its boundary to a sphere. -/
 theorem ball_of_isConvex {part : Res Solid} (h : part.toOption.any isConvex = true) :
-    ∃ s, part = .ok s ∧ Nonempty (s.regular ≃ₜ closedBall (0 : Space) 1) ∧
+    ∃ s, part = .ok s ∧ s.no = none ∧ Nonempty (s.regular ≃ₜ closedBall (0 : Space) 1) ∧
       Nonempty (frontier s.regular ≃ₜ sphere (0 : Space) 1) := by
   cases part with
   | error => cases h
   | ok s =>
     obtain ⟨c, k, i⟩ := convex_of_isConvex (s := s) h
-    exact ⟨s, rfl, convex_homeomorph_ball c k i, frontier_convex_homeomorph_sphere c k i⟩
+    exact ⟨s, rfl, no_of_isConvex h, convex_homeomorph_ball c k i,
+      frontier_convex_homeomorph_sphere c k i⟩
 
 /-- **A ring is no convex part.** Let the kernel accept two parts, of which the first passes the
 test of a torus and the second that of a convex part. Then there is no homeomorphism between the two
 solids, and none between their boundaries. -/
 theorem no_homeomorph_of_isTorus {ring body : Res Solid}
     (h : ring.toOption.any isTorus = true) (k : body.toOption.any isConvex = true) :
-    ∃ s t, ring = .ok s ∧ body = .ok t ∧ IsEmpty (s.regular ≃ₜ t.regular) ∧
-      IsEmpty (frontier s.regular ≃ₜ frontier t.regular) := by
-  obtain ⟨s, hs, ⟨e⟩, ⟨f⟩⟩ := torus_of_isTorus h
-  obtain ⟨t, ht, ⟨e'⟩, ⟨f'⟩⟩ := ball_of_isConvex k
+    ∃ s t, ring = .ok s ∧ body = .ok t ∧ s.no = none ∧ t.no = none ∧
+      IsEmpty (s.regular ≃ₜ t.regular) ∧ IsEmpty (frontier s.regular ≃ₜ frontier t.regular) := by
+  obtain ⟨s, hs, ns, ⟨e⟩, ⟨f⟩⟩ := torus_of_isTorus h
+  obtain ⟨t, ht, nt, ⟨e'⟩, ⟨f'⟩⟩ := ball_of_isConvex k
   have : Nonempty (closedBall (0 : ℂ) 1) := ⟨⟨0, by simp⟩⟩
-  exact ⟨s, t, hs, ht,
+  exact ⟨s, t, hs, ht, ns, nt,
     ⟨fun g => (isEmpty_homeomorph_convex e (convex_closedBall (0 : Space) 1)).false (g.trans e')⟩,
     ⟨fun g => isEmpty_sphere_homeomorph_torus.false ((f'.symm.trans g.symm).trans f)⟩⟩
 
@@ -385,10 +423,28 @@ theorem exists_of_isHollowBall {s : Solid} (h : s.isHollowBall = true) :
           exact closedBall_subset_ball lt1), interior_closedBall _ r1.ne']
   · cases h
 
+/-- The kernel accepts a recipe that passes the test. -/
+theorem no_of_isHollowBall {s : Solid} (h : s.isHollowBall = true) : s.no = none := by
+  unfold isHollowBall at h
+  split at h
+  · next c R2 b d r2 b' e =>
+    simp only [Bool.and_eq_true, V3.fits_iff, Surd.fits_iff] at h
+    obtain ⟨⟨⟨⟨⟨⟨hc, hd⟩, hR⟩, hr⟩, -⟩, r0⟩, lt⟩ := h
+    have r0 : 0 < r2.val := by
+      have := (Surd.lt_spec (Surd.fit_ofRat 0) hr).1 r0
+      rwa [Surd.val_ofRat, Rat.cast_zero] at this
+    have R0 := r0.trans ((Surd.lt_spec hr hR).1 lt)
+    have proper : ∀ (c : P3) (q : Surd), c.Fit → q.Fit → 0 < q.val →
+        (Surf.sphere c q).fits = true ∧ (Surf.sphere c q).proper = true := fun c q fc fq q0 =>
+      ⟨Surf.fits_iff.2 ⟨fc, fq⟩, (Surf.proper_iff (f := .sphere c q) ⟨fc, fq⟩ trivial).2 q0⟩
+    rw [← no_bare, e]
+    simp [Solid.no, proper c R2 hc hR R0, proper d r2 hd hr r0]
+  · cases h
+
 /-- **The boundary of a hollow ball is two spheres**, by computing its recipe. The kernel accepts
 the part, and its boundary is homeomorphic to two separate spheres, so it is not connected. -/
 theorem spheres_of_isHollowBall {part : Res Solid} (h : part.toOption.any isHollowBall = true) :
-    ∃ s, part = .ok s ∧
+    ∃ s, part = .ok s ∧ s.no = none ∧
       Nonempty (frontier s.regular ≃ₜ sphere (0 : Space) 1 ⊕ sphere (0 : Space) 1) ∧
       ¬ IsPreconnected (frontier s.regular) := by
   cases part with
@@ -404,7 +460,7 @@ theorem spheres_of_isHollowBall {part : Res Solid} (h : part.toOption.any isHoll
     have k := frontier_hollow_homeomorph (convex_closedBall c R) (isCompact_closedBall c R)
       (convex_closedBall c r) (isCompact_closedBall c r) ne sub
     rw [← e] at k
-    exact ⟨s, rfl, k, k.elim not_isPreconnected_of_homeomorph⟩
+    exact ⟨s, rfl, no_of_isHollowBall h, k, k.elim not_isPreconnected_of_homeomorph⟩
 
 /-- Whether the block from `c` to `d` has a size and lies strictly inside the block from `a` to
 `b`. -/
@@ -413,10 +469,31 @@ def isInnerBlock (a b c d : P3) : Bool :=
   a.fits && b.fits && c.fits && d.fits && within a.x c.x d.x b.x && within a.y c.y d.y b.y &&
     within a.z c.z d.z b.z
 
+/-- The kernel accepts a block that has a size in each direction. -/
+theorem no_block {a b : P3} (ha : a.Fit) (hb : b.Fit) (h : ∀ i, a.toSpace i < b.toSpace i) :
+    (block a b).no = none := by
+  have rep := Spec.boxRepresents_holds a b ha hb h
+  rcases block_cases a b with ⟨why, e⟩ | e
+  · have k := rep.regular_eq
+    have m : a.toSpace ∈ (WithLp.ofLp ⁻¹' Icc a.toSpace.ofLp b.toSpace.ofLp : Set Space) :=
+      ⟨le_rfl, fun i => (h i).le⟩
+    rw [← k, e] at m
+    simp [Solid.regular, Solid.points] at m
+  · have F := rep.fit
+    have P := rep.proper
+    rw [e] at F P ⊢
+    simp only [Solid.no, Option.map_eq_none_iff, List.find?_eq_none]
+    intro x hx
+    have t : x.1.Tested := by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+      rcases hx with rfl | rfl | rfl | rfl | rfl | rfl <;> trivial
+    have q := (Surf.proper_iff (F x hx) t).2 (P x.1 (List.mem_map_of_mem hx))
+    simp [Surf.fits_iff.2 (F x hx), q]
+
 /-- **The boundary of a block with a closed cavity is two spheres**, by computing with the corners
 of the two blocks: it is homeomorphic to two separate spheres, so it is not connected. -/
 theorem spheres_of_isInnerBlock {a b c d : P3} (h : isInnerBlock a b c d = true) :
-    ∃ s, (.ok (block a b \ block c d) : Res Solid) = .ok s ∧
+    ∃ s, (.ok (block a b \ block c d) : Res Solid) = .ok s ∧ s.no = none ∧
       Nonempty (frontier s.regular ≃ₜ sphere (0 : Space) 1 ⊕ sphere (0 : Space) 1) ∧
       ¬ IsPreconnected (frontier s.regular) := by
   simp only [isInnerBlock, Bool.and_eq_true, V3.fits_iff] at h
@@ -432,7 +509,12 @@ theorem spheres_of_isInnerBlock {a b c d : P3} (h : isInnerBlock a b c d = true)
         (Surd.lt_spec hd.2.2 hb.2.2).1 hz.2⟩
   have conv : ∀ u v : Fin 3 → ℝ, Convex ℝ (WithLp.ofLp ⁻¹' Icc u v : Set Space) := fun u v =>
     (convex_Icc u v).linear_preimage (WithLp.linearEquiv 2 ℝ (Fin 3 → ℝ)).toLinearMap
-  refine ⟨_, rfl, (Spec.boxRepresents_holds a b ha hb fun i => (in_ i).1.trans
+  have no : (block a b \ block c d).no = none := by
+    change ((block a b).no <|> (block c d).no) = none
+    rw [no_block ha hb fun i => (in_ i).1.trans ((in_ i).2.1.trans (in_ i).2.2),
+      no_block hc hd fun i => (in_ i).2.1]
+    rfl
+  refine ⟨_, rfl, no, (Spec.boxRepresents_holds a b ha hb fun i => (in_ i).1.trans
     ((in_ i).2.1.trans (in_ i).2.2)).hollow_of_convex
     (Spec.boxRepresents_holds c d hc hd fun i => (in_ i).2.1) (conv _ _) (conv _ _)
     ⟨c.toSpace, le_rfl, fun i => (in_ i).2.1.le⟩ ?_⟩

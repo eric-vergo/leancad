@@ -31,14 +31,14 @@ theorem volume_revolvedCircle {a c : Solid.P2} {ccw : Bool} {s : Solid} (a1 : a.
   rw [e]
   exact volume_axial_disc c.2.val r0 rR
 
-/-- The O-ring, a circle of radius 1 whose centre is 3 from the axis, has the volume `6 * π ^ 2`. -/
-theorem oring_volume : ∃ s, Examples.Features.oring = .ok s ∧ volume s.regular = ENNReal.ofReal (6 * Real.pi ^ 2) := by
+/-- The kernel accepts the O-ring, a circle of radius 1 whose centre is 3 from the axis, and its volume is `6 * π ^ 2`. -/
+theorem oring_volume : ∃ s, Examples.Features.oring = .ok s ∧ s.no = none ∧ volume s.regular = ENNReal.ofReal (6 * Real.pi ^ 2) := by
   refine feature_carries_regular (P := fun A => volume A = ENNReal.ofReal (6 * Real.pi ^ 2)) "oring" (by decide +kernel) ?_
   have ok : (Solid.revolvePath (4, 0) [.arc (3, 0) true (4, 0)]).isOk = true := by decide +kernel
   cases e : Solid.revolvePath (4, 0) [.arc (3, 0) true (4, 0)] with
   | error => rw [e] at ok; cases ok
   | ok s =>
-    refine ⟨s, rfl, ?_⟩
+    refine ⟨s, rfl, (Planar.revolvePath_eq e).2.2.1, ?_⟩
     have v : ∀ q : ℚ, (Surd.ofRat q).val = q := Surd.val_ofRat
     have r : Spec.radius (3, 0) (4, 0) = 1 := by
       change √(((Surd.ofRat 4).val - (Surd.ofRat 3).val) ^ 2 + ((Surd.ofRat 0).val - (Surd.ofRat 0).val) ^ 2) = 1

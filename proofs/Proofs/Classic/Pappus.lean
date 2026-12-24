@@ -1,5 +1,6 @@
+import Proofs.ArcTurned
 import Proofs.Classic.Statements
-import Proofs.Classic.RevolvedFit
+import Proofs.Reported
 import Proofs.Similar
 import Proofs.Slices
 
@@ -10,14 +11,16 @@ In this file we prove the theorem of Pappus on volumes, first for sets and then 
 an outline of segments and circular arcs (`Classic.pappus`).
 
 For any measurable set of the half-plane beside the axis, the volume of the solid that it sweeps is `2 * π` times the integral of
-the distance from the axis over it. That integral is the area times the distance of the centroid from the axis.
+the distance from the axis over it. For a bounded measurable set beside the axis that has some area, that integral is the area times the
+distance of the centroid from the axis.
 
 ## Main statements
 
 * `LeanKernel.Classic.volume_revolved`: the volume by that integral, for any measurable set and about any axis.
-* `LeanKernel.Classic.volume_revolved_eq_centroid`: the volume by the way of the centroid, for a bounded set.
+* `LeanKernel.Classic.volume_revolved_eq_centroid`: the volume by the way of the centroid, for a bounded measurable set beside
+  the axis that has some area.
 * `LeanKernel.Classic.pappus_holds`: the volume of a revolved outline of segments and circular arcs.
-* `LeanKernel.Classic.pappus_placed`: the same for such a solid that is placed by a frame, so that it stands about any other axis.
+* `LeanKernel.Classic.pappus_placed`: the same for such a solid that is placed by a frame that the kernel accepts, and so stands about another axis.
 
 ## Tags
 
@@ -112,7 +115,7 @@ theorem integrableOn_id : IntegrableOn (fun p : ℝ × ℝ => p) P := by
   obtain ⟨R, hR⟩ := bd.subset_closedBall 0
   exact (continuous_id.continuousOn.integrableOn_compact (isCompact_closedBall 0 R)).mono_set hR
 
-/-- The area times the distance of the centroid from the axis is the integral of the distance. -/
+/-- For a bounded set with some area, the area times the first coordinate of the centroid is the integral of the first coordinate. -/
 theorem measureReal_mul_centroid (h0 : volume P ≠ 0) : volume.real P * (centroid P).1 = ∫ p in P, p.1 := by
   have h1 : volume.real P ≠ 0 := (measureReal_ne_zero_iff bd.measure_lt_top.ne).2 h0
   rw [centroid, setAverage_eq, Prod.smul_fst, smul_eq_mul, mul_inv_cancel_left₀ h1]
@@ -120,7 +123,7 @@ theorem measureReal_mul_centroid (h0 : volume P ≠ 0) : volume.real P * (centro
 
 include hP front
 
-/-- The centroid of a set of some area beside the axis is off the axis. -/
+/-- The centroid of a bounded measurable set beside the axis that has some area is off the axis. -/
 theorem centroid_pos (h0 : volume P ≠ 0) : 0 < (centroid P).1 := by
   have i : IntegrableOn (fun p : ℝ × ℝ => p.1) P := (integrableOn_id bd).fst
   have pos : 0 < ∫ p in P, p.1 := by
@@ -137,8 +140,8 @@ theorem centroid_pos (h0 : volume P ≠ 0) : 0 < (centroid P).1 := by
   rw [← measureReal_mul_centroid bd h0] at pos
   exact pos_of_mul_pos_right pos measureReal_nonneg
 
-/-- **Pappus, for sets, by the centroid.** For a bounded set beside the axis that has some area, the volume that it sweeps is its
-area times the length of the way of its centroid. -/
+/-- **Pappus, for sets, by the centroid.** For a bounded measurable set beside the axis that has some area, the volume that it
+sweeps is its area times the length of the way of its centroid. -/
 theorem volume_revolved_eq_centroid (h0 : volume P ≠ 0) :
     volume (Solid.axial ⁻¹' P) = volume P * ENNReal.ofReal (2 * Real.pi * (centroid P).1) := by
   have i : IntegrableOn (fun p : ℝ × ℝ => p.1) P := (integrableOn_id bd).fst
@@ -231,7 +234,7 @@ theorem pappus_holds : pappus := by
   have h0 := ((Planar.isOpen_inside cl).measure_pos volume ring.nonempty_inside).trans_le (measure_mono subset_closure)
   exact ⟨rfl, h0, bd.measure_lt_top, centroid_pos hP bd front h0.ne', volume_revolved_eq_centroid hP bd front h0.ne'⟩
 
-/-- **Pappus about any axis.** Let `revolvePath` accept an outline of segments and circular arcs, and let the kernel place the
+/-- **Pappus about another axis.** Let `revolvePath` accept an outline of segments and circular arcs, and let the kernel place the
 solid by the frame `i`, `j`, `k` at `o`. The volume is that of `pappus` times the cube of the length of `i`, which is one where
 the frame moves the solid and does not scale it. -/
 theorem pappus_placed (start : Solid.P2) (legs : List Solid.Leg) (s s' : Solid) (o i j k : P3) (f1 : start.1.Fit)
@@ -240,8 +243,8 @@ theorem pappus_placed (start : Solid.P2) (legs : List Solid.Leg) (s s' : Solid) 
     (placed : s.placed o i j k = .ok s') :
     volume s'.regular = ENNReal.ofReal (‖i.toSpace‖ ^ 3) * (volume (Spec.region start (legs ++ [.to start])) *
       ENNReal.ofReal (2 * Real.pi * (centroid (Spec.region start (legs ++ [.to start]))).1)) := by
-  obtain ⟨f, -, -, -, hv, -⟩ :=
-    Spec.placedRegular_holds s s' o i j k (Solid.fit_revolvePath ⟨f1, f2⟩ fl ar ok) fo fi fj fk placed
+  obtain ⟨-, -, no, -⟩ := Planar.revolvePath_eq ok
+  obtain ⟨f, -, -, -, hv, -⟩ := Spec.placedRegular_holds s s' o i j k (Solid.fit_of_no no) fo fi fj fk placed
   rw [hv, (pappus_holds start legs s f1 f2 fl ar ok).2.2.2.2]
 
 end Classic

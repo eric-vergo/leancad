@@ -8,8 +8,13 @@ circle revolved about a line outside it, the same about another axis, a circle d
 and the kernel's ring. The last part is a circle that touches its axis: the kernel makes a solid of
 it, which is no torus.
 
-A theorem about a part says that the kernel accepts the part and what its solid then is. So a part
-that is refused makes no theorem true.
+A theorem about a part says that the kernel accepts the part (`part = .ok s`, and `s.no = none`:
+there is no reason against the recipe) and what its solid then is. So a part that is refused makes
+no theorem true.
+
+*Solid torus* means here homeomorphic to a closed disc times a circle, and *torus* homeomorphic to
+a circle times a circle. Neither says how the solid lies in space or that it is round. That a part
+that passes the test is the round solid torus is `Solid.solidTorus_of_isTorus`.
 
 ## Main statements
 
@@ -17,7 +22,8 @@ that is refused makes no theorem true.
   axis, revolved, is a solid torus, and its boundary a closed torus.
 * `Examples.Torus.tilted_torus`, `Examples.Torus.drawn_torus`, `Examples.Torus.hoop_torus`: the same
   of the other parts.
-* `Examples.Torus.horn_not_torus`: the boundary of the last part is no torus.
+* `Examples.Torus.horn_not_torus`: the kernel accepts the last part; its solid is no solid torus,
+  and its boundary no torus.
 
 ## Tags
 
@@ -32,7 +38,7 @@ namespace Examples.Torus
 def oring : Res Solid := revolvePath (4, 0) [.arc (3, 0) true (4, 0)]
 
 /-- The O-ring is a solid torus, and its surface is a torus. -/
-theorem oring_torus : ∃ s, oring = .ok s ∧
+theorem oring_torus : ∃ s, oring = .ok s ∧ s.no = none ∧
     Nonempty (s.regular ≃ₜ closedBall (0 : ℂ) 1 × Circle) ∧
     Nonempty (frontier s.regular ≃ₜ Circle × Circle) :=
   torus_of_isTorus (by decide +kernel)
@@ -43,7 +49,7 @@ def tilted : Res Solid := do
     (vec (1 / 3) (2 / 3) (2 / 3))
 
 /-- About the other axis too it is a solid torus, and its surface is a torus. -/
-theorem tilted_torus : ∃ s, tilted = .ok s ∧
+theorem tilted_torus : ∃ s, tilted = .ok s ∧ s.no = none ∧
     Nonempty (s.regular ≃ₜ closedBall (0 : ℂ) 1 × Circle) ∧
     Nonempty (frontier s.regular ≃ₜ Circle × Circle) :=
   torus_of_isTorus (by decide +kernel)
@@ -52,7 +58,7 @@ theorem tilted_torus : ∃ s, tilted = .ok s ∧
 def drawn : Res Solid := revolvePath (4, 0) [.arc (3, 0) true (2, 0), .arc (3, 0) true (4, 0)]
 
 /-- Drawn so, it is a solid torus, and its surface is a torus. -/
-theorem drawn_torus : ∃ s, drawn = .ok s ∧
+theorem drawn_torus : ∃ s, drawn = .ok s ∧ s.no = none ∧
     Nonempty (s.regular ≃ₜ closedBall (0 : ℂ) 1 × Circle) ∧
     Nonempty (frontier s.regular ≃ₜ Circle × Circle) :=
   torus_of_two_arcs (by decide +kernel)
@@ -61,7 +67,7 @@ theorem drawn_torus : ∃ s, drawn = .ok s ∧
 def hoop : Res Solid := .ok (ring (vec 0 0 0) (vec 1 0 0) 5 1)
 
 /-- The hoop is a solid torus, and its surface is a torus. -/
-theorem hoop_torus : ∃ s, hoop = .ok s ∧
+theorem hoop_torus : ∃ s, hoop = .ok s ∧ s.no = none ∧
     Nonempty (s.regular ≃ₜ closedBall (0 : ℂ) 1 × Circle) ∧
     Nonempty (frontier s.regular ≃ₜ Circle × Circle) :=
   torus_of_isTorus (by decide +kernel)
@@ -71,7 +77,7 @@ def horn : Res Solid := revolvePath (2, 0) [.arc (1, 0) true (2, 0)]
 
 /-- The kernel accepts the circle that touches the axis, and its solid is no solid torus and has a
 surface that is no torus. -/
-theorem horn_not_torus : ∃ s, horn = .ok s ∧
+theorem horn_not_torus : ∃ s, horn = .ok s ∧ s.no = none ∧
     IsEmpty (s.regular ≃ₜ closedBall (0 : ℂ) 1 × Circle) ∧
     IsEmpty (frontier s.regular ≃ₜ Circle × Circle) := by
   have ok : horn.isOk = true := by decide +kernel
@@ -86,7 +92,7 @@ theorem horn_not_torus : ∃ s, horn = .ok s ∧
     obtain ⟨-, -, -, t, u⟩ := Spec.revolvedCircle_holds (2, 0) (1, 0) true s (Surd.fit_ofRat _)
       (Surd.fit_ofRat _) (Surd.fit_ofRat _) (Surd.fit_ofRat _) e
     rw [r, one] at t u
-    exact ⟨s, rfl, not_nonempty_iff.1 fun n => lt_irrefl _ (t.1 n),
+    exact ⟨s, rfl, (Planar.revolvePath_eq e).2.2.1, not_nonempty_iff.1 fun n => lt_irrefl _ (t.1 n),
       not_nonempty_iff.1 fun n => lt_irrefl _ (u.1 n)⟩
 
 /-- The test fails for the circle that touches the axis, and for one that crosses it, which the
