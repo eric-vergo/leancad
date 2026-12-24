@@ -4,8 +4,8 @@ import Proofs.Split.CubeProfiles
 /-!
 # The example TurningCube has 27 bodies
 
-In this file we prove that the part of `Examples/Features/TurningCube.lean`, as it stands there, has 27 bodies, none of them empty,
-that make up the cube without a common interior point. Lean's kernel works out for each of the six splits which bodies the
+In this file we prove that the part of `Examples/Features/TurningCube.lean`, as it stands there, has 27 bodies, none of
+them empty, that make up the cube without a common interior point. Lean's kernel works out for each of the six splits which bodies the
 cutter goes through. Boxes tell it, so that no boundary is built.
 
 ## Main statements

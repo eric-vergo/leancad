@@ -162,8 +162,8 @@ private theorem ok_of_mapError {ε ε' α : Type*} {x : Except ε α} {f : ε �
   | error e => cases h
   | ok b => exact congrArg _ (Except.ok.inj h)
 
-private theorem exists_of_bind {ε : Type*} {α β : Type*} {x : Except ε α} {f : α → Except ε β} {b : β} (h : x.bind f = .ok b) :
-    ∃ a, x = .ok a ∧ f a = .ok b := by
+private theorem exists_of_bind {ε α β : Type*} {x : Except ε α} {f : α → Except ε β} {b : β}
+    (h : x.bind f = .ok b) : ∃ a, x = .ok a ∧ f a = .ok b := by
   cases x with
   | error e => cases h
   | ok a => exact ⟨a, rfl, h⟩

@@ -7,9 +7,9 @@ import Proofs.Split.Bodies
 `Bodies.split` finds out itself which bodies the tool goes through. In this file we name what it finds, as tests that Lean's
 kernel can work out one body at a time, and prove that `split` then gives the bodies that `Bodies.splitAs` would, being told.
 
-The tests come to an end in Lean's kernel where boxes tell on which side of the tool each body is. Where they do not, `split`
-builds a boundary, and a boundary with an edge that is no conic is followed in floating point, which Lean's kernel does not
-work out.
+The tests are for Lean's kernel to work out where boxes tell on which side of the tool each body is. Where they do not,
+`split` builds a boundary. That can take functions of floating-point numbers that Lean's kernel does not work out, such as the
+sine.
 
 ## Main definitions
 

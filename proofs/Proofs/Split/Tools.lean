@@ -188,8 +188,8 @@ theorem tame_of_ok {x : Res Solid} (h : x.toOption.all (·.isTool) = true) : ∀
   rintro t rfl
   exact Solid.tame_of_isTool h
 
-/-- **The bodies of a part.** Let the part `x` come from the solid `s` by splits, let the volume of `s` be
-finite, and let the test `Bodies.haveInside` pass for `x` with the points `l`. Then the kernel accepts `x`, and it has as many bodies as `l` has
+/-- **The bodies of a part.** Let the part `x` come from the solid `s` by splits, let the volume of `s` be finite, and let the
+test `Bodies.haveInside` pass for `x` with the points `l`. Then the kernel accepts `x`, and it has as many bodies as `l` has
 points. Each of them has an interior point and a volume that is neither zero nor infinite; together they are `s`, no
 point is interior to two of them, and their volumes add up to that of `s`. -/
 theorem Bodies.of_points {x : Res Bodies} {s : Solid} (h : x.Come s) (hs : volume s.regular < ⊤) {l : List P3}

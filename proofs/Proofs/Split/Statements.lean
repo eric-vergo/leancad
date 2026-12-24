@@ -79,7 +79,8 @@ three are finite. -/
 def splitVolume : Prop := ∀ s t : Solid, t.Tame →
   MeasureTheory.volume (s ∩ t).regular + MeasureTheory.volume (s \ t).regular = MeasureTheory.volume s.regular ∧
   (Bornology.IsBounded s.points →
-    MeasureTheory.volume (s ∩ t).regular < ⊤ ∧ MeasureTheory.volume (s \ t).regular < ⊤ ∧ MeasureTheory.volume s.regular < ⊤)
+    MeasureTheory.volume (s ∩ t).regular < ⊤ ∧ MeasureTheory.volume (s \ t).regular < ⊤ ∧
+      MeasureTheory.volume s.regular < ⊤)
 
 /-- Where the tool and the solid have no interior point in common, and only there, the body inside the tool is empty, and
 then the body outside it is the solid. -/
