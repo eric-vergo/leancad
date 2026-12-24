@@ -59,7 +59,7 @@ The kernel is in `LeanKernel/`, the proofs are a separate package in `proofs/`, 
 | `Alg.lean` | Real roots of polynomials of any degree, each stored as its polynomial and an isolating interval with rational endpoints. Root counts, their order, and the sign of another polynomial at a root are exact |
 | `Surf.lean`, `Curve.lean` | Surfaces: planes, spheres, cylinders, cones, tori, quadrics of revolution, elliptic and parabolic cylinders, walls along plane cubics, oblique cones, ellipsoids, offsets of spheroids and ellipses, chamfers and fillets along an ellipse, conics and plane cubics revolved about an axis, and saddles. Curves: the lines, circles, ellipses, parabolas, hyperbolas and cubics in which they intersect |
 | `Along.lean` | The intersection curve of a circular cylinder and a quadric, or of a cone and a sphere: its points, tangent directions and vertices, and where a further surface meets it, all exact |
-| `Tubed.lean` | The intersection curve of a ring torus and a plane, or a cylinder, a cone or a sphere about an axis parallel to the torus's, all exact |
+| `Tubed.lean` | The intersection curve of a ring torus and a plane, or a cylinder, a cone or a sphere about an axis parallel to the torus's, or a torus that is its mirror image, all exact |
 | `Trace.lean` | Intersection curves of other kinds, found from the roots of one surface's polynomial along the other's lines or circles |
 | `Solid.lean` | A solid as a CSG recipe: the region bounded by some surfaces, combined by union, intersection and difference. A part can carry a note with a mark and tags. Whether a recipe is shown to have an end |
 | `Refusal.lean` | The reason for a refusal: its sentence, its kind, what it is about, and the operation that refused |

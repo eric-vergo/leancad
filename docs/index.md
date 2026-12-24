@@ -412,6 +412,8 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
 * `tubed_at_on`: each point that `Tubed.at` computes of such a curve lies on both surfaces. `Tubed.at_spec` says that
   the point it computes on the higher or the lower root is the point of `tubed_on` at the nonnegative or the
   nonpositive square root of the radicand, and `tubed_fit` that the curve's coefficients are fit.
+* `mirrored_on`: where `Surf.mirrored` finds two tori of the same size to be mirror images that share a circle round their
+  tubes, a point of one is on the other if and only if it is on the plane that mirrors them or on that circle.
 * `mayBeSquare_of_sq`, `ratio_complete`: the residue test `mayBeSquare` never rejects a perfect square, so above `told`
   `ratio?` finds the ratio of two square roots whenever there is one; the test only saves time.
 * `turnOf_spec`: the rational angle that `turnOf` picks between vertices lies on the unit circle, at the point given by
@@ -645,11 +647,17 @@ as formulas, and which the kernel computes exactly, belong here; the full bench 
   angle near its root, on the curve, so that a solid with one is approximate. To draw a piece of it and to write it to
   STEP, the angle runs smoothly from one end to the other, as the square of the parameter where the two roots meet, and
   each point is the middle of an enclosure to 100 bits; the spline written follows those points.
+* Two ring tori of the same size whose axes lie in one plane, and that share a circle round their tubes there, touch along that
+  circle. All else that they share lies in the plane that mirrors them (`Surf.mirrored`), so it is one such curve. A groove
+  turned about two axes leaves such tori where its section is its own mirror image.
+* The curves of two surfaces are looked for only where both may bound the solid: the box of the solid is halved again and again,
+  and the recipe is evaluated over each part in intervals (`Brep.bearing`). A pair of surfaces that is shown never to bound it
+  together is left out. The halving ends at a limit that grows with the number of pairs, and then no more pairs are left out.
 * Any other intersection curve that is not a line, circle, ellipse, parabola or hyperbola, or a hyperbola whose
   asymptotes require a nested root, is traced in floating point to about 10⁻⁹, as are the vertices where something
   crosses such a curve. These are a torus's intersections with a cylinder or a cone aslant its axis, with another torus
-  and with any surface other than a plane, a cylinder, a cone or a sphere, and those of a torus that is no ring. When a
-  line, circle or ellipse is crossed at a point that cannot be expressed with square roots, the number of vertices is
+  but for a mirror image as above, and with any surface other than a plane, a cylinder, a cone or a sphere, and those of a torus that is
+  no ring. When a line, circle or ellipse is crossed at a point that cannot be expressed with square roots, the number of vertices is
   still exact, and each is represented by a nearby rational. Vertices on the same curve of this kind are distinguished
   exactly. Vertices on two different curves, or on a traced curve, are identified within `Tol.corner` of the model size
   if either is approximate. Which pieces become edges is still decided by the sides of the surfaces, but with a
