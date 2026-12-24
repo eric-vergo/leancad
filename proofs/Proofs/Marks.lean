@@ -96,6 +96,21 @@ def blendedAngleMark : Prop := ∀ (s t : Solid) (b : Brep) pick first (d : Surd
   Brep.make s = .ok b → Solid.corners' b pick first = .ok (c :: l) → s.blended pick first (.angled d a) w2 = .ok t →
     t.exactness ≤ a.mark
 
+/-- Chamfers of edges of a given boundary, each by its own bevel, are no more exact than it. -/
+def bevelledEdgesMark : Prop := ∀ (s t : Solid) (b : Brep) bevels first,
+  s.bevelledEdges b bevels first = .ok t → t.exactness ≤ b.exactness
+
+/-- Chamfers of edges of a given boundary are no more exact than the angle of any of their bevels given by an `Angle` that
+chamfers an edge. -/
+def bevelledEdgesAngleMark : Prop := ∀ (s t : Solid) (b : Brep) bevels pick first (d : Surd) (a : Angle)
+    (c : Solid.Corner) l,
+  (.angled d a, pick) ∈ bevels → Solid.cornersOn b pick first = .ok (c :: l) →
+    s.bevelledEdges b bevels first = .ok t → t.exactness ≤ a.mark
+
+/-- Chamfers of edges that are picked by the names of their faces are no more exact than the boundary they are found on. -/
+def chamferedOnMark : Prop := ∀ (s t : Solid) (b : Brep) edges bevel first,
+  Brep.make s = .ok b → s.chamferedOn edges bevel first = .ok t → t.exactness ≤ b.exactness
+
 /-- Chamfers, each by its own bevel, are no more exact than the boundary they are found on. -/
 def bevelledEachMark : Prop := ∀ (s t : Solid) (b : Brep) bevels first,
   Brep.make s = .ok b → s.bevelledEach bevels first = .ok t → t.exactness ≤ b.exactness
@@ -111,6 +126,26 @@ def bevelledToMark : Prop := ∀ (s t : Solid) (b : Brep) pick first bevel,
 /-- Blends are no more exact than the boundary they are found on. -/
 def blendedMark : Prop := ∀ (s t : Solid) (b : Brep) pick first bevel w2,
   Brep.make s = .ok b → s.blended pick first bevel w2 = .ok t → t.exactness ≤ b.exactness
+
+/-- Fillets of edges of a given boundary are no more exact than it. -/
+def filletedEdgesOnceMark : Prop := ∀ (s t : Solid) (b : Brep) pick r,
+  s.filletedEdgesOnce b pick r = .ok t → t.exactness ≤ b.exactness
+
+/-- Fillets of edges of a given boundary, and of those that run on from them, are no more exact than it. -/
+def filletedEdgesMark : Prop := ∀ (s t : Solid) (b : Brep) pick r chain,
+  s.filletedEdges b pick r chain = .ok t → t.exactness ≤ b.exactness
+
+/-- Fillets of edges that are picked by the names of their faces are no more exact than the boundary they are found on. -/
+def filletedOnMark : Prop := ∀ (s t : Solid) (b : Brep) edges r,
+  Brep.make s = .ok b → s.filletedOn edges r = .ok t → t.exactness ≤ b.exactness
+
+/-- A shell open at faces that are picked by name is no more exact than the boundary they are found on. -/
+def shelledOnMark : Prop := ∀ (s t : Solid) (b : Brep) faces d,
+  Brep.make s = .ok b → s.shelledOn faces d = .ok t → t.exactness ≤ b.exactness
+
+/-- A draft of faces that are picked by name is no more exact than the boundary they are found on. -/
+def draftedOnMark : Prop := ∀ (s t : Solid) (b : Brep) faces pull level a,
+  Brep.make s = .ok b → s.draftedOn faces pull level a = .ok t → t.exactness ≤ b.exactness
 
 /-- Fillets on a given boundary are no more exact than it. -/
 def filletedOnceMark : Prop := ∀ (s t : Solid) (b : Brep) pick r,
@@ -334,17 +369,21 @@ theorem Spec.angleMarks_holds : Spec.angleMarks := fun s t a a' => by
 
 /-! ### Operations that read a boundary -/
 
-theorem Spec.bevelledEachMark_holds : Spec.bevelledEachMark := fun s t b bevels first h1 h => by
-  simp only [Solid.bevelledEach, h1, ok_bind, Res.asked_eq_ok] at h
+theorem Spec.bevelledEdgesMark_holds : Spec.bevelledEdgesMark := fun s t b bevels first h => by
+  simp only [Solid.bevelledEdges] at h
   peel h
   refine Exactness.le_trans (ok_withMark h) (foldl_le _ (fun m x => ?_) _ _)
   split
   · exact Exactness.le_refl _
   · exact Exactness.min_le_left _ _
 
-theorem Spec.bevelledEachAngleMark_holds : Spec.bevelledEachAngleMark :=
-    fun s t b bevels pick first d a c l h1 hm h2 h => by
+theorem Spec.bevelledEachMark_holds : Spec.bevelledEachMark := fun s t b _ first h1 h => by
   simp only [Solid.bevelledEach, h1, ok_bind, Res.asked_eq_ok] at h
+  exact Spec.bevelledEdgesMark_holds s t b _ first h
+
+theorem Spec.bevelledEdgesAngleMark_holds : Spec.bevelledEdgesAngleMark :=
+    fun s t b bevels pick first d a c l hm h2 h => by
+  simp only [Solid.bevelledEdges] at h
   obtain ⟨found, hf, h⟩ := bind_eq_ok.1 h
   peel h
   refine Exactness.le_trans (ok_withMark h) ?_
@@ -360,23 +399,18 @@ theorem Spec.bevelledEachAngleMark_holds : Spec.bevelledEachAngleMark :=
   · simp only [List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte]
     exact Exactness.min_le_right _ _
 
+theorem Spec.bevelledEachAngleMark_holds : Spec.bevelledEachAngleMark :=
+    fun s t b bevels pick first d a c l h1 hm h2 h => by
+  simp only [Solid.bevelledEach, h1, ok_bind, Res.asked_eq_ok] at h
+  exact Spec.bevelledEdgesAngleMark_holds s t b _ (pick ·.mark) first d a c l
+    (List.mem_map.2 ⟨_, hm, rfl⟩) h2 h
+
 theorem Spec.bevelledMark_holds : Spec.bevelledMark := fun s t b _ first _ h1 h =>
   Spec.bevelledEachMark_holds s t b _ first h1 (Res.calledAs_eq_ok.1 h)
 
-theorem Spec.bevelAngleMark_holds : Spec.bevelAngleMark := fun s t b pick first d a c l h1 h2 h => by
-  simp only [Solid.bevelled, Solid.bevelledEach, h1, ok_bind, Res.asked_eq_ok, Res.calledAs_eq_ok] at h
-  obtain ⟨found, hf, h⟩ := bind_eq_ok.1 h
-  simp only [List.mapM_cons, List.mapM_nil, h2, ok_bind] at hf
-  obtain ⟨w, hw, hf⟩ := bind_eq_ok.1 hf
-  cases hf
-  obtain ⟨x, hx, hw⟩ := bind_eq_ok.1 hw
-  cases hw
-  obtain ⟨y, -, hx⟩ := bind_eq_ok.1 hx
-  obtain ⟨ys, -, hx⟩ := bind_eq_ok.1 hx
-  cases hx
-  peel h
-  simp only [List.foldl_cons, List.foldl_nil, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte] at h
-  exact Exactness.le_trans (ok_withMark h) (Exactness.min_le_right _ _)
+theorem Spec.bevelAngleMark_holds : Spec.bevelAngleMark := fun s t b pick first d a c l h1 h2 h =>
+  Spec.bevelledEachAngleMark_holds s t b _ pick first d a c l h1 (List.mem_singleton.2 rfl) h2
+    (Res.calledAs_eq_ok.1 h)
 
 theorem Spec.bevelledToMark_holds : Spec.bevelledToMark := fun s t b pick first bevel h1 h => by
   simp only [Solid.bevelledTo, h1, ok_bind, Res.asked_eq_ok] at h
@@ -445,15 +479,16 @@ theorem Spec.blendedMark_holds : Spec.blendedMark := fun s t b pick first bevel 
   · exact Exactness.le_refl _
   · exact Exactness.min_le_left _ _
 
-theorem Spec.filletedOnceMark_holds : Spec.filletedOnceMark := fun s t b pick r h => by
-  simp only [Solid.filletedOnce] at h
+theorem Spec.filletedEdgesOnceMark_holds : Spec.filletedEdgesOnceMark := fun s t b pick r h => by
+  simp only [Solid.filletedEdgesOnce] at h
   peel h
   exact ok_withMark h
 
-theorem Spec.filletedMark_holds : Spec.filletedMark := fun s t b pick r chain h1 h => by
-  simp only [Solid.filleted, h1, ok_bind, Res.asked_eq_ok] at h
-  split at h
-  · cases h
+theorem Spec.filletedOnceMark_holds : Spec.filletedOnceMark := fun s t b _ r h =>
+  Spec.filletedEdgesOnceMark_holds s t b _ r h
+
+theorem Spec.filletedEdgesMark_holds : Spec.filletedEdgesMark := fun s t b pick r chain h => by
+  simp only [Solid.filletedEdges] at h
   peel h
   split at h
   · peel h
@@ -464,8 +499,37 @@ theorem Spec.filletedMark_holds : Spec.filletedMark := fun s t b pick r chain h1
       rw [Brep.makeUnbounded_eq] at hb
       cases he : Brep.makeScaled filled.bare <;> rw [he] at hb <;> cases hb
       exact Exactness.min_le_right _ _
-    exact Exactness.le_trans (Spec.filletedOnceMark_holds _ _ _ _ _ h)
-      (Exactness.le_trans hm (Spec.filletedOnceMark_holds _ _ _ _ _ hf))
+    exact Exactness.le_trans (Spec.filletedEdgesOnceMark_holds _ _ _ _ _ h)
+      (Exactness.le_trans hm (Spec.filletedEdgesOnceMark_holds _ _ _ _ _ hf))
+
+theorem Spec.filletedMark_holds : Spec.filletedMark := fun s t b pick r chain h1 h => by
+  simp only [Solid.filleted, h1, ok_bind, Res.asked_eq_ok] at h
+  split at h
+  · cases h
+  exact Spec.filletedEdgesMark_holds s t b _ r chain h
+
+theorem Spec.filletedOnMark_holds : Spec.filletedOnMark := fun s t b edges r h1 h => by
+  simp only [Solid.filletedOn, h1, ok_bind, Res.asked_eq_ok] at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
+  exact Spec.filletedEdgesMark_holds s t b _ r _ h
+
+theorem Spec.chamferedOnMark_holds : Spec.chamferedOnMark := fun s t b edges bevel first h1 h => by
+  simp only [Solid.chamferedOn, h1, ok_bind, Res.asked_eq_ok] at h
+  repeat' first | exact Spec.bevelledEdgesMark_holds s t b _ _ h | obtain ⟨_, _, h⟩ := bind_eq_ok.1 h | split at h | cases h
+
+theorem Spec.shelledOnMark_holds : Spec.shelledOnMark := fun s t b faces d h1 h => by
+  simp only [Solid.shelledOn, h1, ok_bind, Res.asked_eq_ok] at h
+  obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
+  cases h
+
+theorem Spec.draftedOnMark_holds : Spec.draftedOnMark := fun s t b faces pull level a h1 h => by
+  simp only [Solid.draftedOn, h1, ok_bind, Res.asked_eq_ok] at h
+  obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
+  cases h
 
 theorem Spec.easedMark_holds : Spec.easedMark := fun s t b pick r h1 h => by
   simp only [Solid.eased, h1, ok_bind, Res.asked_eq_ok] at h
