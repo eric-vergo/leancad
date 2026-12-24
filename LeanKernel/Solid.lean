@@ -152,6 +152,8 @@ structure Note where
   written (`Surf.same`). An operation gives them, so that a face keeps its name where the faces beside it have others. A
   surface with no name here is one that an operation made and found none for (`Solid.naming`). -/
   sides : List (Surf × List String) := []
+  /-- Whether a feature gave these names, one for each surface of the part (`Solid.called`). -/
+  named : Bool := false
 deriving BEq, DecidableEq, Repr, Inhabited
 
 inductive Solid where

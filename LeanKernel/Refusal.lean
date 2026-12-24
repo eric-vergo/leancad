@@ -72,8 +72,8 @@ inductive Refusal.Operand where
 deriving BEq, Repr, Inhabited
 
 /-- A refusal: the reason the kernel gives where it refuses. `why` is the sentence, `kind` the kind of refusal,
-`operands` the surfaces, numbers, points and measures it is about, where the kernel has them at hand, and `operation`
-the operation that refused, where it is named (`Res.during`, `Res.asked`). -/
+`operands` the surfaces, numbers, points and measures it is about, where the kernel has them at hand, `operation` the
+operation that refused, where it is named (`Res.during`, `Res.asked`), and `feature` the feature it stands in. -/
 structure Refusal where
   /-- The kind of refusal. -/
   kind : Refusal.Kind := .unclassified
@@ -84,6 +84,8 @@ structure Refusal where
   /-- The operation that refused, by the name a user writes, such as `filleted`; `none` where nothing names it. It is no
   part of the sentence. -/
   operation : Option String := none
+  /-- The feature that refused, by its name (`feature`); `none` outside of one. It is no part of the sentence. -/
+  feature : Option String := none
 deriving Repr, Inhabited
 
 namespace Refusal
@@ -116,6 +118,10 @@ def asked (r : Refusal) (op what : String) : Refusal :=
 `inner`, and a user wrote `op`. -/
 def calledAs (r : Refusal) (op inner : String) : Refusal :=
   if r.operation == some inner then { r with operation := some op } else r
+
+/-- `r.within f` is `r` with `f` as the feature that refused, or `r` itself where it names one already. So a refusal
+passes through the features built on the one that refused, and keeps that one's name. -/
+def within (r : Refusal) (f : String) : Refusal := { r with feature := r.feature <|> some f }
 
 /-- The surfaces a refusal is about. -/
 def surfs (r : Refusal) : List Surf := r.operands.filterMap fun | .surf s => some s | _ => none
