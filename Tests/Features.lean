@@ -1,5 +1,6 @@
 import LeanKernel.Several
 import LeanKernel.Outlined
+import LeanKernel.Planes
 
 /-!
 # Tests of features, of the names they give and of what is picked by name
@@ -305,7 +306,22 @@ def checks : List (String × Bool) := [
     volumes dimpled == some [("top.inside.right.inside", "24"), ("top.inside.right.outside", "48"), ("top.outside", "144 - 2/3·π")]),
   ("a split that misses every body is refused", (told missed).any (·.1 == "the tool goes through no body")),
   ("a body that is not there is refused with the names there are",
-    (told (do (← top).on "top" fun s => return s)).any (·.1 == "there is no body top; the bodies are top.inside, top.outside"))]
+    (told (do (← top).on "top" fun s => return s)).any (·.1 == "there is no body top; the bodies are top.inside, top.outside")),
+  ("the planes of two axes are right-handed frames, also moved and turned",
+    [FaceFrame.xy, .xz, .yz, .offset .xz 3, .turned .xy, .turned .yz 2, .turned .xz (-1)].all (·.check.isOk) &&
+      FaceFrame.xz.point (2, 3) == vec 2 0 3 && (FaceFrame.offset .xz 4).o == vec 0 (-4) 0 &&
+      (FaceFrame.turned .xy (-1)).point (0, 1) == vec 1 0 0 && !({ FaceFrame.xy with k := vec 0 0 (-1) } : FaceFrame).check.isOk),
+  ("the frame of a line in a plane has the line for its third vector, and the point to its right in front",
+    let f := FaceFrame.xz.axis (5, 0) (0, 1)
+    f.check.isOk && f.k == vec 0 0 1 && f.i == vec 1 0 0 && f.o == vec 5 0 0),
+  ("a drawing on a plane beside another is placed there",
+    -- The corner (1, 2) of the drawing at the height 3 over the plane y = 0 is at (1, -3, 2).
+    ((Solid.extruded [(0, 0), (1, 0), (1, 2), (0, 2)] 0 3).onFrame .xz).toOption.any fun s =>
+      (s.extent.map fun b => (b.lo.2.1, b.hi.2.1, b.hi.2.2)) == some (-3, 0, 2)),
+  ("a remark stays through names and cuts, and is told once",
+    let s := base.map (·.withRemarks ["loose"])
+    let cut : Res Solid := do return (← feature s "a") \ (← feature (do return (← s) ∩ ball (vec 0 0 0) 1) "b")
+    (cut.map (·.remarks)).toOption == some ["loose"] && (base.map (·.remarks)).toOption == some [])]
 
 /-- Runs the tests and says how many failed. -/
 def run (say : String → IO Unit) : IO Nat := do

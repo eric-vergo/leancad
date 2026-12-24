@@ -4,6 +4,7 @@ import LeanKernel.Checked
 import LeanKernel.Edit
 import LeanKernel.Feature
 import LeanKernel.Outlined
+import LeanKernel.Planes
 import LeanKernel.Select
 import LeanKernel.Several
 import LeanKernel.Cutting
