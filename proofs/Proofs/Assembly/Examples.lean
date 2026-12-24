@@ -1,5 +1,5 @@
-import Proofs.Assembly.Pegs
 import Proofs.Assembly.Rings
+import Proofs.Assembly.Slides
 import Proofs.Assembly.Tolerance
 import Proofs.Assembly.Turning
 
@@ -9,15 +9,18 @@ import Proofs.Assembly.Turning
 Parts as they are written in a file, one definition each, with a theorem on how they fit: a bar that turns in a window, pegs and holes, two
 links of a chain, and a shaft and a hole with tolerances. Each kind comes with a part that does not fit.
 
-A theorem about parts says that the kernel accepts them and what holds of their solids. The solids are closed, so `Disjoint` says that they do not
-even touch, and `Disjoint` of the interiors that they do not overlap.
+A theorem about parts says that the kernel accepts them (`part = .ok s`, and `s.no = none`: there is no reason against the recipe) and what holds of
+their solids. The solids are closed, so `Disjoint` says that they do not even touch, and `Disjoint` of the interiors that they do not overlap. The two
+theorems on the shaft are about the sets `shaft` and `holed`, whose sizes are any real numbers. That these are the kernel's solids, for sizes that the
+kernel can write, is said by `Assembly.sizedParts_holds`, and `Assembly.fit_of_solids` says the fit of the kernel's solids.
 
 ## Main statements
 
 * `Examples.Assembly.bar_turns`, `Examples.Assembly.bar_sticks`: a bar that turns freely, and one that fits as drawn and hits when it turns.
-* `Examples.Assembly.peg_fits`, `Examples.Assembly.peg_too_large`: a square peg of side 7 goes through a round hole of diameter 10, and one of
-  side 7.1 in no position.
-* `Examples.Assembly.rod_fits`, `Examples.Assembly.rod_too_large`: the same for a round peg in a square hole.
+* `Examples.Assembly.peg_fits`, `Examples.Assembly.peg_too_large`: a square peg of side 7 and length 20 goes through a round hole of diameter 10,
+  upright. One of side 7.1 neither stands lengthwise through the hole nor can be pushed straight through it, however it is held.
+* `Examples.Assembly.short_peg_passes`: a peg of side 7.1 that is only 6 long cannot stand through the hole either, but slides through on its side.
+* `Examples.Assembly.rod_fits`, `Examples.Assembly.rod_too_large`: a round peg in a square hole, as the first two.
 * `Examples.Assembly.links_hold`: two links of a chain.
 * `Examples.Assembly.shaft_runs`: a shaft of 10 mm in its hole, for every size in the tolerances.
 
@@ -33,6 +36,8 @@ namespace Examples.Assembly
 theorem val_nat (n : ℕ) [n.AtLeastTwo] : (ofNat(n) : Surd).val = ofNat(n) := (Surd.val_ofRat _).trans (Rat.cast_ofNat n)
 
 theorem fit_nat (n : ℕ) : (OfNat.ofNat n : Surd).Fit := Surd.fit_ofRat _
+
+theorem accepted {s : Solid} (h : s.no.isNone = true) : s.no = none := Option.isNone_iff_eq_none.1 h
 
 /-- Works out the values of the numbers of a part and compares them. -/
 local macro "vals" : tactic => `(tactic| (simp only [val_nat, val_zero, Surd.val_one, Surd.val_ofRat]; norm_num))
@@ -50,19 +55,20 @@ def narrow : Res Solid :=
   .ok (block (vec (-8) (-8) 0) (vec 8 8 2) \ block (vec (-.ofRat (9 / 2)) (-.ofRat (9 / 2)) (-1)) (vec (.ofRat (9 / 2)) (.ofRat (9 / 2)) (2 + 1)))
 
 /-- The bar turns in the wide window and touches it at no angle. -/
-theorem bar_turns : ∃ s t, bar = .ok s ∧ wide = .ok t ∧
+theorem bar_turns : ∃ s t, bar = .ok s ∧ wide = .ok t ∧ s.no = none ∧ t.no = none ∧
     ∀ θ, Disjoint (turn 0 (vec 0 0 1).toSpace θ '' s.regular) t.regular := by
-  refine ⟨_, _, rfl, rfl, ((barInWindow_holds 3 4 0 2 8 2 6 (fit_nat 3) (fit_nat 4) (fit_nat 0) (fit_nat 2) (fit_nat 8) (fit_nat 2) (fit_nat 6)
+  refine ⟨_, _, rfl, rfl, accepted (by decide +kernel), accepted (by decide +kernel),
+    ((barInWindow_holds 3 4 0 2 8 2 6 (fit_nat 3) (fit_nat 4) (fit_nat 0) (fit_nat 2) (fit_nat 8) (fit_nat 2) (fit_nat 6)
     ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_).2).2 ?_⟩ <;> vals
 
 /-- In the narrow window the bar clears as it is drawn, and at some angle it does not. -/
-theorem bar_sticks : ∃ s t, bar = .ok s ∧ narrow = .ok t ∧ Disjoint s.regular t.regular ∧
+theorem bar_sticks : ∃ s t, bar = .ok s ∧ narrow = .ok t ∧ s.no = none ∧ t.no = none ∧ Disjoint s.regular t.regular ∧
     ∃ θ, ¬ Disjoint (turn 0 (vec 0 0 1).toSpace θ '' s.regular) t.regular := by
   have h := barInWindow_holds 3 4 0 2 8 2 (.ofRat (9 / 2)) (fit_nat 3) (fit_nat 4) (fit_nat 0) (fit_nat 2) (fit_nat 8) (fit_nat 2) (Surd.fit_ofRat _)
     (by vals) (by vals) (by vals) (by vals)
     (by vals) (by vals) (by vals)
     (by vals)
-  refine ⟨_, _, rfl, rfl, h.1.2 ?_, not_forall.1 fun k => absurd (h.2.1 k) ?_⟩ <;> vals
+  refine ⟨_, _, rfl, rfl, accepted (by decide +kernel), accepted (by decide +kernel), h.1.2 ?_, not_forall.1 fun k => absurd (h.2.1 k) ?_⟩ <;> vals
 
 /-! ### Pegs and holes -/
 
@@ -72,52 +78,79 @@ def bored : Res Solid := .ok (block (vec (-8) (-8) 0) (vec 8 8 2) \ cylinder (ve
 /-- What the drill took out. -/
 def drill : Solid := cylinder (vec 0 0 (-1)) (vec 0 0 (2 + 1)) 5
 
-/-- A square peg of side 7. -/
-def peg : Res Solid := .ok (block (vec 0 0 0) (vec 7 7 6))
+/-- A square peg of side 7 and length 20. -/
+def peg : Res Solid := .ok (block (vec 0 0 0) (vec 7 7 20))
 
-/-- A square peg of side 7.1. -/
-def bigPeg : Res Solid := .ok (block (vec 0 0 0) (vec (.ofRat (71 / 10)) (.ofRat (71 / 10)) 6))
+/-- A square peg of side 7.1 and length 20. -/
+def bigPeg : Res Solid := .ok (block (vec 0 0 0) (vec (.ofRat (71 / 10)) (.ofRat (71 / 10)) 20))
 
-/-- The peg of side 7 goes through the round hole. -/
-theorem peg_fits : ∃ s t, peg = .ok s ∧ bored = .ok t ∧ ∃ g, GoesThrough g 6 2 s.regular t.regular drill.regular := by
-  obtain ⟨g, h, -⟩ := (squarePegRoundHole_holds 7 6 8 2 5 (fit_nat 7) (fit_nat 6) (fit_nat 8) (fit_nat 2) (fit_nat 5)
-    (by vals) (by vals) (by vals) (by vals)
-    (by vals)).1 (by vals)
-  simp only [val_nat] at h
-  exact ⟨_, _, rfl, rfl, g, h⟩
+/-- A square peg of side 7.1 that is only 6 long. -/
+def shortPeg : Res Solid := .ok (block (vec 0 0 0) (vec (.ofRat (71 / 10)) (.ofRat (71 / 10)) 6))
 
-/-- The peg of side 7.1 goes through it in no position. -/
-theorem peg_too_large : ∃ s t, bigPeg = .ok s ∧ bored = .ok t ∧ ¬ ∃ g, GoesThrough g 6 2 s.regular t.regular drill.regular := by
+/-- The peg of side 7 can stand lengthwise through the round hole, and there is a position from which it slides straight through. -/
+theorem peg_fits : ∃ s t, peg = .ok s ∧ bored = .ok t ∧ s.no = none ∧ t.no = none ∧
+    (∃ g, StandsThrough g 20 2 s.regular t.regular drill.regular) ∧ ∃ g, SlidesThrough g 2 s.regular t.regular drill.regular := by
+  obtain ⟨g, h, -⟩ := (squarePegRoundHole_holds 7 20 8 2 5 (fit_nat 7) (fit_nat 20) (fit_nat 8) (fit_nat 2) (fit_nat 5)
+    (by vals) (by vals) (by vals) (by vals) (by vals)).1 (by vals)
+  have k := (squarePegStraight_holds 7 20 8 2 5 (fit_nat 7) (fit_nat 20) (fit_nat 8) (fit_nat 2) (fit_nat 5)
+    (by vals) (by vals) (by vals) (by vals) (by vals)).2 (.inl (by vals))
+  simp only [val_nat] at h k
+  exact ⟨_, _, rfl, rfl, accepted (by decide +kernel), accepted (by decide +kernel), ⟨g, h⟩, k⟩
+
+/-- **The longer peg of side 7.1 does not go through the round hole in either way.** In no position does it stand lengthwise through it, one end on
+each side, and from no position, upright, aslant or lying, can it be pushed straight through. Whether it can be worked through by tilting it on the
+way is not said. -/
+theorem peg_too_large : ∃ s t, bigPeg = .ok s ∧ bored = .ok t ∧ s.no = none ∧ t.no = none ∧
+    (¬ ∃ g, StandsThrough g 20 2 s.regular t.regular drill.regular) ∧ ¬ ∃ g, SlidesThrough g 2 s.regular t.regular drill.regular := by
+  have h := (squarePegRoundHole_holds (.ofRat (71 / 10)) 20 8 2 5 (Surd.fit_ofRat _) (fit_nat 20) (fit_nat 8) (fit_nat 2) (fit_nat 5)
+    (by vals) (by vals) (by vals) (by vals) (by vals)).2
+  have k := (squarePeg_straight_iff_of_le (a := .ofRat (71 / 10)) (L := 20) (W := 8) (T := 2) (r := 5) (Surd.fit_ofRat _) (fit_nat 20) (fit_nat 8)
+    (fit_nat 2) (fit_nat 5) (by vals) (by vals) (by vals) (by vals) (by vals)).1
+  simp only [val_nat, Surd.val_ofRat] at h k
+  exact ⟨_, _, rfl, rfl, accepted (by decide +kernel), accepted (by decide +kernel), fun q => absurd (h q) (by norm_num),
+    fun q => absurd (k q) (by norm_num)⟩
+
+/-- **A short peg goes through on its side.** The peg of side 7.1 that is only 6 long is as much too wide for the round hole, and in no position does
+it stand lengthwise through it. Laid on its side it can be pushed straight through: the diagonal of a side 7.1 by 6 is less than 10. -/
+theorem short_peg_passes : ∃ s t, shortPeg = .ok s ∧ bored = .ok t ∧ s.no = none ∧ t.no = none ∧
+    (¬ ∃ g, StandsThrough g 6 2 s.regular t.regular drill.regular) ∧ ∃ g, SlidesThrough g 2 s.regular t.regular drill.regular := by
   have h := (squarePegRoundHole_holds (.ofRat (71 / 10)) 6 8 2 5 (Surd.fit_ofRat _) (fit_nat 6) (fit_nat 8) (fit_nat 2) (fit_nat 5)
-    (by vals) (by vals) (by vals) (by vals)
-    (by vals)).2
-  simp only [val_nat, Surd.val_ofRat] at h
-  exact ⟨_, _, rfl, rfl, fun k => absurd (h k) (by norm_num)⟩
+    (by vals) (by vals) (by vals) (by vals) (by vals)).2
+  have k := (squarePegStraight_holds (.ofRat (71 / 10)) 6 8 2 5 (Surd.fit_ofRat _) (fit_nat 6) (fit_nat 8) (fit_nat 2) (fit_nat 5)
+    (by vals) (by vals) (by vals) (by vals) (by vals)).2 (.inr (by vals))
+  simp only [val_nat, Surd.val_ofRat] at h k
+  exact ⟨_, _, rfl, rfl, accepted (by decide +kernel), accepted (by decide +kernel), fun q => absurd (h q) (by norm_num), k⟩
 
-/-- A round peg of diameter 12. -/
-def rod : Res Solid := .ok (cylinder (vec 0 0 0) (vec 0 0 6) 6)
+/-- A round peg of diameter 12 and length 20. -/
+def rod : Res Solid := .ok (cylinder (vec 0 0 0) (vec 0 0 20) 6)
 
-/-- A round peg of diameter 12.02. -/
-def bigRod : Res Solid := .ok (cylinder (vec 0 0 0) (vec 0 0 6) (.ofRat (601 / 100)))
+/-- A round peg of diameter 12.02 and length 20. -/
+def bigRod : Res Solid := .ok (cylinder (vec 0 0 0) (vec 0 0 20) (.ofRat (601 / 100)))
 
 /-- What was cut out of `wide`. -/
 def punch : Solid := block (vec (-6) (-6) (-1)) (vec 6 6 (2 + 1))
 
-/-- The round peg as wide as the square hole goes through it. -/
-theorem rod_fits : ∃ s t, rod = .ok s ∧ wide = .ok t ∧ ∃ g, GoesThrough g 6 2 s.regular t.regular punch.regular := by
-  obtain ⟨g, h, -⟩ := (roundPegSquareHole_holds 6 6 8 2 6 (fit_nat 6) (fit_nat 6) (fit_nat 8) (fit_nat 2) (fit_nat 6)
-    (by vals) (by vals) (by vals) (by vals)
-    (by vals)).1 le_rfl
-  simp only [val_nat] at h
-  exact ⟨_, _, rfl, rfl, g, h⟩
+/-- The round peg as wide as the square hole can stand lengthwise through it, and there is a position from which it slides straight through. -/
+theorem rod_fits : ∃ s t, rod = .ok s ∧ wide = .ok t ∧ s.no = none ∧ t.no = none ∧
+    (∃ g, StandsThrough g 20 2 s.regular t.regular punch.regular) ∧ ∃ g, SlidesThrough g 2 s.regular t.regular punch.regular := by
+  obtain ⟨g, h, -⟩ := (roundPegSquareHole_holds 6 20 8 2 6 (fit_nat 6) (fit_nat 20) (fit_nat 8) (fit_nat 2) (fit_nat 6)
+    (by vals) (by vals) (by vals) (by vals) (by vals)).1 le_rfl
+  have k := (roundPegStraight_holds 6 20 8 2 6 (fit_nat 6) (fit_nat 20) (fit_nat 8) (fit_nat 2) (fit_nat 6)
+    (by vals) (by vals) (by vals) (by vals) (by vals)).2 (.inl le_rfl)
+  simp only [val_nat] at h k
+  exact ⟨_, _, rfl, rfl, accepted (by decide +kernel), accepted (by decide +kernel), ⟨g, h⟩, k⟩
 
-/-- The wider one goes through it in no position. -/
-theorem rod_too_large : ∃ s t, bigRod = .ok s ∧ wide = .ok t ∧ ¬ ∃ g, GoesThrough g 6 2 s.regular t.regular punch.regular := by
-  have h := (roundPegSquareHole_holds (.ofRat (601 / 100)) 6 8 2 6 (Surd.fit_ofRat _) (fit_nat 6) (fit_nat 8) (fit_nat 2) (fit_nat 6)
-    (by vals) (by vals) (by vals) (by vals)
-    (by vals)).2
-  simp only [val_nat, Surd.val_ofRat] at h
-  exact ⟨_, _, rfl, rfl, fun k => absurd (h k) (by norm_num)⟩
+/-- **The wider round peg does not go through the square hole in either way**: in no position does it stand lengthwise through it, and from no
+position can it be pushed straight through. Whether it can be worked through by tilting it on the way is not said. -/
+theorem rod_too_large : ∃ s t, bigRod = .ok s ∧ wide = .ok t ∧ s.no = none ∧ t.no = none ∧
+    (¬ ∃ g, StandsThrough g 20 2 s.regular t.regular punch.regular) ∧ ¬ ∃ g, SlidesThrough g 2 s.regular t.regular punch.regular := by
+  have h := (roundPegSquareHole_holds (.ofRat (601 / 100)) 20 8 2 6 (Surd.fit_ofRat _) (fit_nat 20) (fit_nat 8) (fit_nat 2) (fit_nat 6)
+    (by vals) (by vals) (by vals) (by vals) (by vals)).2
+  have k := (roundPeg_straight_iff_of_le (r := .ofRat (601 / 100)) (L := 20) (W := 8) (T := 2) (b := 6) (Surd.fit_ofRat _) (fit_nat 20) (fit_nat 8)
+    (fit_nat 2) (fit_nat 6) (by vals) (by vals) (by vals) (by vals) (by vals)).1
+  simp only [val_nat, Surd.val_ofRat] at h k
+  exact ⟨_, _, rfl, rfl, accepted (by decide +kernel), accepted (by decide +kernel), fun q => absurd (h q) (by norm_num),
+    fun q => absurd (k q) (by norm_num)⟩
 
 /-! ### Two links of a chain -/
 
@@ -129,10 +162,10 @@ def nextLink : Res Solid := .ok (ring (vec 4 0 0) (vec 0 1 0) 4 1)
 
 /-- **The two links do not come apart.** The first is held still. However the second is moved, without a jump and without overlapping the first, there is at
 no time a plane between them. -/
-theorem links_hold : ∃ s t, link = .ok s ∧ nextLink = .ok t ∧ Disjoint (interior s.regular) (interior t.regular) ∧
+theorem links_hold : ∃ s t, link = .ok s ∧ nextLink = .ok t ∧ s.no = none ∧ t.no = none ∧ Disjoint (interior s.regular) (interior t.regular) ∧
     ∀ g : unitInterval → (Space ≃ᵃⁱ[ℝ] Space), Continuous (fun q : unitInterval × Space => g q.1 q.2) → (∀ x, g 0 x = x) →
       (∀ τ, Disjoint (interior s.regular) (interior (g τ '' t.regular))) → ∀ τ, ¬ Separated s.regular (g τ '' t.regular) :=
-  ⟨_, _, rfl, rfl, chainLink_holds 4 1 (fit_nat 4) (fit_nat 1) (by vals) (by vals)⟩
+  ⟨_, _, rfl, rfl, accepted (by decide +kernel), accepted (by decide +kernel), chainLink_holds 4 1 (fit_nat 4) (fit_nat 1) (by vals) (by vals)⟩
 
 /-! ### Tolerances -/
 
