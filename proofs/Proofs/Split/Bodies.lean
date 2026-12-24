@@ -271,4 +271,60 @@ theorem Spec.splitChain_holds : Spec.splitChain := by
   exact (measure_mono ((subset_biUnion_of_mem (s := {x | x ∈ b.list}) (u := fun x : Body => x.solid.regular) hx).trans d.whole.subset)).trans_lt
     (Solid.volume_lt_top hb)
 
+/-! ### Chains, as a file writes them -/
+
+namespace Bodies
+
+/-- `x.Come s` says that the part `x`, if it is not refused, comes from the solid `s` by splits. The theorems below follow
+the features of a file: each takes the part before it. -/
+def _root_.LeanKernel.Res.Come (x : Res Bodies) (s : Solid) : Prop := ∀ b, x = .ok b → b.From s
+
+/-- What a feature gives where it is not refused, from the step in it. -/
+private theorem come_feature {x : Res Bodies} {s : Solid} (h : x.Come s) (name : String) :
+    Res.Come (LeanKernel.feature x name) s := by
+  intro c e
+  obtain ⟨b, rfl, -⟩ := exists_of_bind (ok_of_mapError e)
+  exact (h b rfl).feature name e
+
+/-- The first split: `feature do (← base).split (← knife)`. -/
+theorem come_first {base knife : Res Solid} {s : Solid} (hs : base = .ok s) (hk : ∀ t, knife = .ok t → t.Tame)
+    (split name : String) :
+    Res.Come (LeanKernel.feature (do (← base).split (← knife) split) name) s := by
+  refine come_feature (fun c e => ?_) name
+  obtain ⟨u, hu, e⟩ := exists_of_bind e
+  obtain ⟨t, ht, e⟩ := exists_of_bind e
+  obtain rfl := Except.ok.inj (hs.symm.trans hu)
+  exact .split _ _ _ (.one "") (fun _ u hu => by cases hu; exact hk t ht) e
+
+/-- A further split: `feature do (← bodies).split (← knife) only`. -/
+theorem come_split {x : Res Bodies} {knife : Res Solid} {s : Solid} (h : x.Come s)
+    (hk : ∀ t, knife = .ok t → t.Tame) (only : List String) (split name : String) :
+    Res.Come (LeanKernel.feature (do (← x).split (← knife) only split) name) s := by
+  refine come_feature (fun c e => ?_) name
+  obtain ⟨b, hb, e⟩ := exists_of_bind e
+  obtain ⟨t, ht, e⟩ := exists_of_bind e
+  exact .split _ _ _ (h b hb) (fun _ u hu => by cases hu; exact hk t ht) e
+
+/-- A split that says itself which bodies the tool goes through:
+`feature do return (← bodies).splitAs (← knife) "top" through`. -/
+theorem come_splitAs {x : Res Bodies} {knife : Res Solid} {s : Solid} (h : x.Come s)
+    (hk : ∀ t, knife = .ok t → t.Tame) (split : String) (through : List String) (name : String) :
+    Res.Come (LeanKernel.feature (do return (← x).splitAs (← knife) split through) name) s := by
+  refine come_feature (fun c e => ?_) name
+  obtain ⟨b, hb, e⟩ := exists_of_bind e
+  obtain ⟨t, ht, e⟩ := exists_of_bind e
+  obtain rfl := Except.ok.inj e
+  exact .splitAs _ _ _ (h b hb) (hk t ht)
+
+/-- A part of one body, before any split: `feature do return ⟨[.of "" (← base)]⟩`. -/
+theorem come_one {base : Res Solid} {s : Solid} (hs : base = .ok s) (body name : String) :
+    Res.Come (LeanKernel.feature (do return ⟨[.of body (← base)]⟩) name) s := by
+  refine come_feature (fun c e => ?_) name
+  obtain ⟨u, hu, e⟩ := exists_of_bind e
+  obtain rfl := Except.ok.inj (hs.symm.trans hu)
+  obtain rfl := Except.ok.inj e
+  exact .one body
+
+end Bodies
+
 end LeanKernel
