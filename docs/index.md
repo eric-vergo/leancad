@@ -186,6 +186,8 @@ def part := plate.tagged "plate" \ bore.tagged "bore"
   `Brep.edges` bound the same faces. Along a line or a conic the edges come in the curve's order, decided exactly;
   along a traced curve they come in the order of its parameters, which are found in floating point.
 * `s.taggedOn pick t` names single surfaces: `(block o p).taggedOn (facing (vec 0 0 1) 2) "top"`.
+  It is refused where `pick` accepts none. `facing n d` is asked about a face as it faces out of the solid, so the wall of
+  a hole is named by the direction into the hole.
 * A tag stays with its own face through an operation. A chamfer, a round, a shell or a wrap leaves the faces of its input
   their tags. `edited`, `drafted`, `grown`, `shrunk`, `sharply` and a placement move faces, and each takes its tags along. `slid` moves the flat faces that look ahead, and `spin` and `turn`
   leave those square to the axis in place; the other faces of what is swept have no tag but those of the whole part.

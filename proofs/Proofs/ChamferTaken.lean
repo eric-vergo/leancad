@@ -601,6 +601,7 @@ theorem bevelled_ok {s t : Solid} {pick : P3 → Bool} {first : Surf → Bool} {
   simp only [bevelledEach, Res.asked_eq_ok] at h
   obtain ⟨b, hb, h⟩ := bind_ok h
   obtain ⟨found, hf, h⟩ := bind_ok h
+  obtain ⟨_, -, h⟩ := bind_ok h
   obtain ⟨made, hm, h⟩ := bind_ok h
   obtain ⟨_, -, h⟩ := bind_ok h
   obtain ⟨_, -, h⟩ := bind_ok h
@@ -651,7 +652,7 @@ theorem chamfer_of_edgeTold {s t : Solid} {pick : P3 → Bool} {first : Surf →
         (∀ τ α β, 0 < β → (f.sideAt (coords (beside p' q' v₁ v₂ τ α β)) < 0 ↔ c.uses.1.out = true)) ∧
         (∀ τ α β, 0 < β → (g.sideAt (coords (beside p' q' v₂ v₁ τ α β)) < 0 ↔ c.uses.2.out = true)) ∧
         (first (g.facingOut c.uses.2.out) = true → first (f.facingOut c.uses.1.out) = true) := fun E => by
-    obtain ⟨at0, ov, k⟩ := corners'_line hl List.mem_cons_self E.straight
+    obtain ⟨at0, ov, k⟩ := cornersOn_line hl List.mem_cons_self E.straight
     obtain ⟨f', mf, f, bf, tf, ef, pf, zf, wf⟩ := E.face₁
     obtain ⟨g', mg, g, bg, tg, eg, pg, zg, wg⟩ := E.face₂
     obtain ⟨k0, k1, k2⟩ := k f g bf bg

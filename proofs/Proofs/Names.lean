@@ -114,15 +114,19 @@ theorem bare_carrying (made : Solid) (shown : List Surf) (s : Solid)
     (l : Unit → List (Surf × List String)) : (made.carrying shown s l).bare = made.bare := by
   simp only [carrying]
   split
-  · rfl
-  · rw [bare_withSides, bare_unnamed]
+  · rw [bare_withSides]
+  · split
+    · rfl
+    · rw [bare_withSides, bare_unnamed]
 
 theorem exactness_carrying (made : Solid) (shown : List Surf) (s : Solid)
     (l : Unit → List (Surf × List String)) : (made.carrying shown s l).exactness = made.exactness := by
   simp only [carrying]
   split
-  · rfl
-  · rw [exactness_withSides, exactness_unnamed]
+  · rw [exactness_withSides]
+  · split
+    · rfl
+    · rw [exactness_withSides, exactness_unnamed]
 
 theorem endless_bare (s : Solid) : s.bare.endless = s.endless := by
   induction s with
@@ -207,12 +211,15 @@ theorem Solid.mem_tags_of_go (s : Solid) :
     simp only [Solid.surfTags.go] at hp
     simp only [Solid.tags, List.mem_eraseDups, List.mem_append, List.mem_flatMap]
     rcases ih _ p hp x hx with h | h
-    · simp only [List.mem_append] at h
-      rcases h with (h | h) | h
-      · exact .inl h
-      · exact .inr (.inl (.inl h))
+    · split at h
       · obtain ⟨q, hq, hx⟩ := Surf.mem_of_mem_tagsIn h
         exact .inr (.inl (.inr ⟨q, hq, hx⟩))
+      · simp only [List.mem_append] at h
+        rcases h with (h | h) | h
+        · exact .inl h
+        · exact .inr (.inl (.inl h))
+        · obtain ⟨q, hq, hx⟩ := Surf.mem_of_mem_tagsIn h
+          exact .inr (.inl (.inr ⟨q, hq, hx⟩))
     · exact .inr (.inr h)
 
 theorem Spec.faceTagsGiven_holds : Spec.faceTagsGiven := fun b s f hf x hx => by

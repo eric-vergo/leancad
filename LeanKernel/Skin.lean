@@ -657,6 +657,7 @@ accepts. How the wall ends at an opening is told at `near`. It is no more exact 
 def hollowed (s : Solid) (t : Surd) (opening : Surf → Bool) : Res Solid :=
     Res.asked "hollowed" s!"a shell of thickness {t}" do
   let b ← Brep.make s
+  turnedRight b.faced opening
   let made := s ∩ unions (← near b t true fun f => !opening f)
   return (made.carrying b.shown s fun () => nearNames b t true (fun f => !opening f) s.surfTags true).withMark b.exactness
 
@@ -688,6 +689,7 @@ way that leans. It is no more exact than the boundary of `s` it reads (`Solid.wi
 def wrapped (s : Solid) (t : Surd) (opening : Surf → Bool) : Res Solid :=
     Res.asked "wrapped" s!"a wall of thickness {t} around a solid" do
   let b ← Brep.make s
+  turnedRight b.faced opening
   -- Across a groove, what is near one side reaches into the solid past the other.
   let made := unions (← near b t false fun f => !opening f) \ s
   return (made.carrying b.shown s fun () => nearNames b t false (fun f => !opening f) s.surfTags true).withMark b.exactness
