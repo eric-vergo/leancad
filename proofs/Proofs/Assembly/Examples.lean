@@ -97,9 +97,9 @@ theorem peg_fits : ∃ s t, peg = .ok s ∧ bored = .ok t ∧ s.no = none ∧ t.
   simp only [val_nat] at h k
   exact ⟨_, _, rfl, rfl, accepted (by decide +kernel), accepted (by decide +kernel), ⟨g, h⟩, k⟩
 
-/-- **No straight push takes the long peg of side 7.1 through the round hole.** In no position does it stand lengthwise through it, one end on
-each side, and from no position, upright, aslant or lying, can it be pushed straight through. Whether it can be worked through by tilting it on the
-way is not said. -/
+/-- **No push along the axis of the round hole takes the long peg of side 7.1 through it.** In no position does it stand lengthwise through it,
+one end on each side, and from no position, upright, aslant or lying, does such a push take it through. Whether it can be worked through by tilting
+it on the way is not said. -/
 theorem peg_too_large : ∃ s t, bigPeg = .ok s ∧ bored = .ok t ∧ s.no = none ∧ t.no = none ∧
     (¬ ∃ g, StandsThrough g 20 2 s.regular t.regular drill.regular) ∧ ¬ ∃ g, SlidesThrough g 2 s.regular t.regular drill.regular := by
   have h := (squarePegRoundHole_holds (.ofRat (71 / 10)) 20 8 2 5 (Surd.fit_ofRat _) (fit_nat 20) (fit_nat 8) (fit_nat 2) (fit_nat 5)
@@ -140,8 +140,8 @@ theorem rod_fits : ∃ s t, rod = .ok s ∧ wide = .ok t ∧ s.no = none ∧ t.n
   simp only [val_nat] at h k
   exact ⟨_, _, rfl, rfl, accepted (by decide +kernel), accepted (by decide +kernel), ⟨g, h⟩, k⟩
 
-/-- **No straight push takes the wider round peg through the square hole.** In no position does it stand lengthwise through it, and from no
-position can it be pushed straight through. Whether it can be worked through by tilting it on the way is not said. -/
+/-- **No push along the axis of the square hole takes the wider round peg through it.** In no position does it stand lengthwise through it, and
+from no position does such a push take it through. Whether it can be worked through by tilting it on the way is not said. -/
 theorem rod_too_large : ∃ s t, bigRod = .ok s ∧ wide = .ok t ∧ s.no = none ∧ t.no = none ∧
     (¬ ∃ g, StandsThrough g 20 2 s.regular t.regular punch.regular) ∧ ¬ ∃ g, SlidesThrough g 2 s.regular t.regular punch.regular := by
   have h := (roundPegSquareHole_holds (.ofRat (601 / 100)) 20 8 2 6 (Surd.fit_ofRat _) (fit_nat 20) (fit_nat 8) (fit_nat 2) (fit_nat 6)

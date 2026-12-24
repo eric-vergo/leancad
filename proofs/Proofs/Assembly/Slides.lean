@@ -194,8 +194,8 @@ theorem squarePegStraight_holds : squarePegStraight := by
   rw [radial_le_iff r0.le]
   exact ⟨fun h => h.1, fun h => ⟨h, by linarith [hx.1], by linarith [hx.2]⟩⟩
 
-/-- **A square peg that is at least as long as it is wide.** Held in any position, it can be pushed straight through a round hole just when the
-diagonal of its section is at most the diameter of the hole. -/
+/-- **A square peg that is at least as long as it is wide.** Held in any position, a push along the axis of the hole takes it through a round
+hole just when the diagonal of its section is at most the diameter of the hole. -/
 theorem squarePeg_straight_iff_of_le {a L W T r : Surd} (fa : a.Fit) (fL : L.Fit) (fW : W.Fit) (fT : T.Fit) (fr : r.Fit) (a0 : 0 < a.val)
     (T0 : 0 < T.val) (r0 : 0 < r.val) (rW : r.val < W.val) (aL : a.val ≤ L.val) :
     (∃ g, SlidesThrough g T.val (Solid.block (vec 0 0 0) (vec a a L)).regular (boredPlate W T r).regular
@@ -341,8 +341,8 @@ theorem roundPegStraight_holds : roundPegStraight := by
   rw [lateral_le_iff]
   exact ⟨fun h => ⟨h.1, h.2.1⟩, fun h => ⟨h.1, h.2, by linarith [hx.1], by linarith [hx.2]⟩⟩
 
-/-- **A round peg that is at least as long as it is wide.** Held in any position, it can be pushed straight through a square hole just when its
-diameter is at most the side of the hole. -/
+/-- **A round peg that is at least as long as it is wide.** Held in any position, a push along the axis of the hole takes it through a square
+hole just when its diameter is at most the side of the hole. -/
 theorem roundPeg_straight_iff_of_le {r L W T b : Surd} (fr : r.Fit) (fL : L.Fit) (fW : W.Fit) (fT : T.Fit) (fb : b.Fit) (r0 : 0 < r.val)
     (T0 : 0 < T.val) (b0 : 0 < b.val) (bW : b.val < W.val) (rL : 2 * r.val ≤ L.val) :
     (∃ g, SlidesThrough g T.val (Solid.cylinder (vec 0 0 0) (vec 0 0 L) r).regular (windowPlate W T b).regular
