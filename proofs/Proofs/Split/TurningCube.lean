@@ -19,8 +19,10 @@ split, cube, cone, body, volume
 
 namespace LeanKernel.Examples
 
-open Cube27 Cubes
+open Cube27 Cubes _root_.Examples.Features
 
+set_option maxHeartbeats 0 in
+-- Lean's kernel compares boxes for 39 bodies here, some with more than a thousand boxes.
 /-- The bodies are looked at one or a few at a time, one test after the other, which bounds the memory it takes. -/
 private theorem goes : Goes slope where
   right := Res.cutsAt_of_lists [[0]] (by decide)
@@ -42,10 +44,38 @@ private theorem goes : Goes slope where
       List.forall_mem_cons.2 ⟨by decide +kernel, List.forall_mem_cons.2 ⟨by decide +kernel,
       List.forall_mem_cons.2 ⟨by decide +kernel, List.forall_mem_nil _⟩⟩⟩⟩⟩⟩⟩⟩⟩)
 
+private theorem cube_eq_cube : TurningCube.cube = Cube27.cube := by
+  unfold TurningCube.cube Cube27.cube
+  rw [show -TurningCube.side / 2 = (-27 : Surd) by decide +kernel,
+    show TurningCube.side / 2 = (27 : Surd) by decide +kernel]
+  rfl
+
+private theorem cutter_eq (a : P3) :
+    Cutter.revolved (0, TurningCube.inner + 2) TurningCube.profile (a := a) = slope a := by
+  unfold TurningCube.profile
+  rw [show TurningCube.inner + 2 = (10 : Surd) by decide +kernel]
+  rfl
+
+/-- The part of the example is the cube split by the cutter `slope`. -/
+theorem turningCube_eq : TurningCube.bottom = Cube27.bottom slope := by
+  have e1 : TurningCube.right = Cube27.right slope := by
+    unfold TurningCube.right; rw [cube_eq_cube, cutter_eq]; rfl
+  have e2 : TurningCube.left = Cube27.left slope := by
+    unfold TurningCube.left; rw [e1, cutter_eq]; rfl
+  have e3 : TurningCube.back = Cube27.back slope := by
+    unfold TurningCube.back; rw [e2, cutter_eq]; rfl
+  have e4 : TurningCube.front = Cube27.front slope := by
+    unfold TurningCube.front; rw [e3, cutter_eq]; rfl
+  have e5 : TurningCube.top = Cube27.top slope := by
+    unfold TurningCube.top; rw [e4, cutter_eq]; rfl
+  unfold TurningCube.bottom
+  rw [e5, cutter_eq]
+  rfl
+
 /-- **The Rubik's cube.** The kernel accepts the part `bottom` of the example, and it has 27 bodies. Each has an interior point
 and a volume that is neither zero nor infinite. Together they are the cube of side 54, no point is interior to two of them,
 and their volumes add up to `54 ^ 3`. -/
-theorem turningCube_bodies : InTwentySeven Examples.Features.TurningCube.bottom :=
-  bottom_bodies tame_slope (by decide +kernel) (by decide +kernel) (by decide +kernel) goes
+theorem turningCube_bodies : InTwentySeven TurningCube.bottom :=
+  turningCube_eq ▸ bottom_bodies tame_slope (by decide +kernel) (by decide +kernel) (by decide +kernel) goes
 
 end LeanKernel.Examples
