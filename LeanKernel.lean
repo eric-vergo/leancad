@@ -7,6 +7,7 @@ import LeanKernel.Outlined
 import LeanKernel.Planes
 import LeanKernel.Select
 import LeanKernel.Several
+import LeanKernel.Cutting
 import LeanKernel.Alg
 import LeanKernel.Refusal
 import LeanKernel.Sweep
