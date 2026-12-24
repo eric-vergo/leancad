@@ -20,7 +20,7 @@ distance of the centroid from the axis.
 * `LeanKernel.Classic.volume_revolved_eq_centroid`: the volume by the way of the centroid, for a bounded measurable set beside
   the axis that has some area.
 * `LeanKernel.Classic.pappus_holds`: the volume of a revolved outline of segments and circular arcs.
-* `LeanKernel.Classic.pappus_placed`: the same for such a solid that is placed by a frame, so that it stands about any other axis.
+* `LeanKernel.Classic.pappus_placed`: the same for such a solid that is placed by a frame that the kernel accepts, and so stands about another axis.
 
 ## Tags
 

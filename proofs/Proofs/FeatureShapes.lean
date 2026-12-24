@@ -15,7 +15,7 @@ a feature as it is. A theorem about the text of a step, such as `Solid.torus_of_
 ## Main statements
 
 * `LeanKernel.feature_carries`: what holds for the step of a feature, and does not depend on notes, holds for the feature.
-* `LeanKernel.feature_carries_regular`: the same for what is said of the points of the closed solid.
+* `LeanKernel.feature_carries_regular`: the same for what is said of the points of the closed solid of a part that the kernel accepts.
 * `Examples.Features.oring_torus`, `Examples.Features.drawn_torus`, `Examples.Features.crate_ball`,
   `Examples.Features.float_spheres`, `Examples.Features.casket_spheres`: a torus of one arc and of two, a convex part and two hollow
   ones, each written in features.
@@ -37,15 +37,15 @@ theorem feature_carries {P : Solid → Prop} (hP : ∀ s t : Solid, s.bare = t.b
   obtain ⟨t, e', b⟩ := feature_ok e r f
   exact ⟨t, e', hP s t b.symm p⟩
 
-/-- What holds for the closed solid of a step holds for that of the feature. That the step gives a solid without a refusal is
-decided by computing it. -/
+/-- Where the kernel accepts a step, it accepts the feature, and what holds for the closed solid of the step holds for that of the
+feature. That the step gives a solid without a refusal is decided by computing it. -/
 theorem feature_carries_regular {P : Set Space → Prop} {x : Res Solid} (f : String)
-    (r : x.toOption.any (·.refusal?.isNone) = true) (h : ∃ s, x = .ok s ∧ P s.regular) :
-    ∃ t, feature x f = .ok t ∧ P t.regular := by
-  refine feature_carries (P := fun s => P s.regular) (fun s t e p => ?_) f ?_
-  · rwa [← t.regular_bare, ← e, s.regular_bare]
-  · obtain ⟨s, rfl, p⟩ := h
-    exact ⟨s, rfl, Option.isNone_iff_eq_none.1 r, p⟩
+    (r : x.toOption.any (·.refusal?.isNone) = true) (h : ∃ s, x = .ok s ∧ s.no = none ∧ P s.regular) :
+    ∃ t, feature x f = .ok t ∧ t.no = none ∧ P t.regular := by
+  refine feature_carries (P := fun s => s.no = none ∧ P s.regular) (fun s t e p => ?_) f ?_
+  · rwa [← t.regular_bare, ← t.no_bare, ← e, s.regular_bare, s.no_bare]
+  · obtain ⟨s, rfl, n, p⟩ := h
+    exact ⟨s, rfl, Option.isNone_iff_eq_none.1 r, n, p⟩
 
 end LeanKernel
 
@@ -55,7 +55,7 @@ namespace Examples.Features
 def oring : Res Solid := feature do revolvePath (4, 0) [.arc (3, 0) true (4, 0)]
 
 /-- The O-ring is a solid torus, and its surface is a torus. -/
-theorem oring_torus : ∃ s, oring = .ok s ∧ Nonempty (s.regular ≃ₜ closedBall (0 : ℂ) 1 × Circle) ∧
+theorem oring_torus : ∃ s, oring = .ok s ∧ s.no = none ∧ Nonempty (s.regular ≃ₜ closedBall (0 : ℂ) 1 × Circle) ∧
     Nonempty (frontier s.regular ≃ₜ Circle × Circle) :=
   torus_of_isTorus (by decide +kernel)
 
@@ -63,7 +63,7 @@ theorem oring_torus : ∃ s, oring = .ok s ∧ Nonempty (s.regular ≃ₜ closed
 def drawn : Res Solid := feature do revolvePath (4, 0) [.arc (3, 0) true (2, 0), .arc (3, 0) true (4, 0)]
 
 /-- Drawn so, it is a solid torus, and its surface is a torus. -/
-theorem drawn_torus : ∃ s, drawn = .ok s ∧ Nonempty (s.regular ≃ₜ closedBall (0 : ℂ) 1 × Circle) ∧
+theorem drawn_torus : ∃ s, drawn = .ok s ∧ s.no = none ∧ Nonempty (s.regular ≃ₜ closedBall (0 : ℂ) 1 × Circle) ∧
     Nonempty (frontier s.regular ≃ₜ Circle × Circle) :=
   feature_carries_regular
     (P := fun A => Nonempty (A ≃ₜ closedBall (0 : ℂ) 1 × Circle) ∧ Nonempty (frontier A ≃ₜ Circle × Circle)) "drawn"
@@ -73,7 +73,7 @@ theorem drawn_torus : ∃ s, drawn = .ok s ∧ Nonempty (s.regular ≃ₜ closed
 def crate : Res Solid := feature do return block (vec 0 0 0) (vec 4 2 1)
 
 /-- The crate is a ball, and its surface a sphere, up to homeomorphism. -/
-theorem crate_ball : ∃ s, crate = .ok s ∧ Nonempty (s.regular ≃ₜ closedBall (0 : Space) 1) ∧
+theorem crate_ball : ∃ s, crate = .ok s ∧ s.no = none ∧ Nonempty (s.regular ≃ₜ closedBall (0 : Space) 1) ∧
     Nonempty (frontier s.regular ≃ₜ sphere (0 : Space) 1) :=
   ball_of_isConvex (by decide +kernel)
 
@@ -84,7 +84,7 @@ def shell : Res Solid := feature do return ball (vec 1 2 3) 5
 def float : Res Solid := feature do return (← shell) \ ball (vec 1 2 3) 4
 
 /-- The surface of the float is two spheres that do not touch: it is not connected. -/
-theorem float_spheres : ∃ s, float = .ok s ∧ Nonempty (frontier s.regular ≃ₜ sphere (0 : Space) 1 ⊕ sphere (0 : Space) 1) ∧
+theorem float_spheres : ∃ s, float = .ok s ∧ s.no = none ∧ Nonempty (frontier s.regular ≃ₜ sphere (0 : Space) 1 ⊕ sphere (0 : Space) 1) ∧
     ¬ IsPreconnected (frontier s.regular) :=
   spheres_of_isHollowBall (by decide +kernel)
 
@@ -92,7 +92,7 @@ theorem float_spheres : ∃ s, float = .ok s ∧ Nonempty (frontier s.regular �
 def casket : Res Solid := feature do return block (vec 0 0 0) (vec 4 4 3) \ block (vec 1 1 1) (vec 3 3 2)
 
 /-- The surface of the box with a cavity is two spheres that do not touch, up to homeomorphism. -/
-theorem casket_spheres : ∃ s, casket = .ok s ∧ Nonempty (frontier s.regular ≃ₜ sphere (0 : Space) 1 ⊕ sphere (0 : Space) 1) ∧
+theorem casket_spheres : ∃ s, casket = .ok s ∧ s.no = none ∧ Nonempty (frontier s.regular ≃ₜ sphere (0 : Space) 1 ⊕ sphere (0 : Space) 1) ∧
     ¬ IsPreconnected (frontier s.regular) :=
   feature_carries_regular
     (P := fun A => Nonempty (frontier A ≃ₜ sphere (0 : Space) 1 ⊕ sphere (0 : Space) 1) ∧ ¬ IsPreconnected (frontier A)) "casket"

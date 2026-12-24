@@ -17,7 +17,7 @@ kernel can write, is said by `Assembly.sizedParts_holds`, and `Assembly.fit_of_s
 ## Main statements
 
 * `Examples.Assembly.bar_turns`, `Examples.Assembly.bar_sticks`: a bar that turns freely, and one that fits as drawn and hits when it turns.
-* `Examples.Assembly.peg_fits`, `Examples.Assembly.peg_too_large`: a square peg of side 7 and length 20 goes through a round hole of diameter 10,
+* `Examples.Assembly.peg_fits`, `Examples.Assembly.peg_too_large`: a square peg of side 7 and length 20 slides through a round hole of diameter 10,
   upright. One of side 7.1 neither stands lengthwise through the hole nor can be pushed straight through it, however it is held.
 * `Examples.Assembly.short_peg_passes`: a peg of side 7.1 that is only 6 long cannot stand through the hole either, but slides through on its side.
 * `Examples.Assembly.rod_fits`, `Examples.Assembly.rod_too_large`: a round peg in a square hole, as the first two.
@@ -97,7 +97,7 @@ theorem peg_fits : ∃ s t, peg = .ok s ∧ bored = .ok t ∧ s.no = none ∧ t.
   simp only [val_nat] at h k
   exact ⟨_, _, rfl, rfl, accepted (by decide +kernel), accepted (by decide +kernel), ⟨g, h⟩, k⟩
 
-/-- **The longer peg of side 7.1 does not go through the round hole in either way.** In no position does it stand lengthwise through it, one end on
+/-- **No straight push takes the long peg of side 7.1 through the round hole.** In no position does it stand lengthwise through it, one end on
 each side, and from no position, upright, aslant or lying, can it be pushed straight through. Whether it can be worked through by tilting it on the
 way is not said. -/
 theorem peg_too_large : ∃ s t, bigPeg = .ok s ∧ bored = .ok t ∧ s.no = none ∧ t.no = none ∧
@@ -110,7 +110,7 @@ theorem peg_too_large : ∃ s t, bigPeg = .ok s ∧ bored = .ok t ∧ s.no = non
   exact ⟨_, _, rfl, rfl, accepted (by decide +kernel), accepted (by decide +kernel), fun q => absurd (h q) (by norm_num),
     fun q => absurd (k q) (by norm_num)⟩
 
-/-- **A short peg goes through on its side.** The peg of side 7.1 that is only 6 long is as much too wide for the round hole, and in no position does
+/-- **A short peg slides through on its side.** The peg of side 7.1 that is only 6 long is as much too wide for the round hole, and in no position does
 it stand lengthwise through it. Laid on its side it can be pushed straight through: the diagonal of a side 7.1 by 6 is less than 10. -/
 theorem short_peg_passes : ∃ s t, shortPeg = .ok s ∧ bored = .ok t ∧ s.no = none ∧ t.no = none ∧
     (¬ ∃ g, StandsThrough g 6 2 s.regular t.regular drill.regular) ∧ ∃ g, SlidesThrough g 2 s.regular t.regular drill.regular := by
@@ -140,7 +140,7 @@ theorem rod_fits : ∃ s t, rod = .ok s ∧ wide = .ok t ∧ s.no = none ∧ t.n
   simp only [val_nat] at h k
   exact ⟨_, _, rfl, rfl, accepted (by decide +kernel), accepted (by decide +kernel), ⟨g, h⟩, k⟩
 
-/-- **The wider round peg does not go through the square hole in either way**: in no position does it stand lengthwise through it, and from no
+/-- **No straight push takes the wider round peg through the square hole.** In no position does it stand lengthwise through it, and from no
 position can it be pushed straight through. Whether it can be worked through by tilting it on the way is not said. -/
 theorem rod_too_large : ∃ s t, bigRod = .ok s ∧ wide = .ok t ∧ s.no = none ∧ t.no = none ∧
     (¬ ∃ g, StandsThrough g 20 2 s.regular t.regular punch.regular) ∧ ¬ ∃ g, SlidesThrough g 2 s.regular t.regular punch.regular := by
