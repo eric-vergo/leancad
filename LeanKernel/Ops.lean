@@ -1220,18 +1220,41 @@ def boxed (sides : List (Surf × Bool)) : Res Solid := Res.during "boxed" do
   | .error _ => return (prim sides outer).withMark mark
 
 /-- `s.outward t still` is each surface written in the recipe `s`, with the one it becomes where the faces of `s` are
-offset outward by `t`, those on the surfaces for which `still` holds staying. One that shrinks away is left out. -/
+offset outward by `t`, those staying for which `still` holds as they face out of the solid. One that shrinks away is
+left out. -/
 def outward (s : Solid) (t : Surd) (still : Surf → Bool) : List (Surf × Surf) :=
   s.oriented.filterMap fun (r, flip) =>
-    if still r then some (r, r) else (Surf.out r (if flip then -t else t)).toOption.join.map (r, ·)
+    if still (r.facingOut !flip) then some (r, r) else (Surf.out r (if flip then -t else t)).toOption.join.map (r, ·)
+
+/-- `s.sidesPicked pick` is the predicate by which `sharply` and `shell` keep or move each surface of the recipe `s`,
+and the mark of what it was read from. It is `pick`, asked about each surface as the recipe turns it (`Solid.faced`),
+unless a plane is written there both ways round and `pick` accepts only one of them. So it is with a pocket cut flush
+with a face, whose cutting tool ends in that face's plane turned into the pocket. The boundary of `s` then tells the two
+apart: a surface written the way round in which no face of `s` has it goes with the face that does. It is refused where
+`pick` accepts no surface but would accept one the other way round (`turnedRight`). -/
+def sidesPicked (s : Solid) (pick : Surf → Bool) : Res ((Surf → Bool) × Exactness) := do
+  let written := s.faced
+  if !written.any (fun f => pick f != pick f.flipped && written.any (·.same f == some true)) then
+    turnedRight written pick
+    return (pick, .exact)
+  let b ← Brep.make s
+  let shown := b.faced
+  turnedRight shown pick
+  let asked := fun f =>
+    if shown.any (·.same f == some true) && !shown.any (·.same f == some false) then pick f.flipped else pick f
+  return (asked, b.exactness)
 
 /-- `s.sharply t still` is the recipe `s` with each face offset outward by `t`, and the offset faces extended until
-they meet so that edges stay sharp. The surfaces for which `still` holds do not move. For intersections and
+they meet so that edges stay sharp. The surfaces for which `still` holds, asked about each as it faces out of the solid
+(`Solid.sidesPicked`), do not move. For intersections and
 differences of balls, half-spaces and the like, it is the solid of every point at least `-t` inside. A union is
 refused, since its parts would each be offset separately. Where the boundary of a part decides which of its sides
 bound a face, the part offset is no more exact than that boundary (`Solid.withMark`). A part with a surface that is
 not proper is refused with that surface: moved, it could become a surface of another kind, one that is proper. -/
-def sharply (t : Surd) (still : Surf → Bool) : Solid → Res Solid
+def sharply (s : Solid) (t : Surd) (still : Surf → Bool) : Res Solid := do
+  let (still, mark) ← s.sidesPicked still
+  return (← go t still s).withMark mark
+where go (t : Surd) (still : Surf → Bool) : Solid → Res Solid
   | prim sides box => do
     if let some why := (prim sides box).no then throwThe Refusal why
     let empty := prim [(.plane (vec 0 0 1) 0, false), (.plane (vec 0 0 (-1)) (-1), false)] (some ⟨(0, 0, 0), (0, 0, 0)⟩)
@@ -1244,7 +1267,7 @@ def sharply (t : Surd) (still : Surf → Bool) : Solid → Res Solid
       | some (f :: l) => sides.filter fun ((s, _) : Surf × Bool) => (f :: l).any fun t => (t.same s).isSome
       | _ => sides
     let l ← sides.mapM fun (s, flip) => do
-      if still s then return some (some (s, flip))
+      if still (s.facingOut !flip) then return some (some (s, flip))
       match ← Surf.out s (if flip then -t else t) with
       | some s => return some (some (s, flip))
       | none => return if flip then some none else none
@@ -1253,8 +1276,9 @@ def sharply (t : Surd) (still : Surf → Bool) : Solid → Res Solid
       -- Offset inward, it stays inside its original box.
       | some l => if t.sign > 0 && box.isSome then boxed (l.filterMap id) else pure (prim (l.filterMap id) box)
     return made.withMark ((found.map (·.exactness)).getD .exact)
-  | inter a b => do return inter (← a.sharply t still) (← b.sharply t still)
-  | diff a b => do return diff (← a.sharply t still) (← b.sharply (-t) still)
+  | inter a b => do return inter (← go t still a) (← go t still b)
+  -- What is cut out faces the other way.
+  | diff a b => do return diff (← go t still a) (← go (-t) (fun f => still f.flipped) b)
   | union _ _ => refuse .unsupported "a union's faces are not moved one part at a time: `hollowed`, `grown` and `shrunk` take a union"
   | refused why => throwThe Refusal why
   | note n s => do
@@ -1262,21 +1286,24 @@ def sharply (t : Surd) (still : Surf → Bool) : Solid → Res Solid
     let went := s.outward t still
     let noted := went.filterMap fun (r, u) => if r.among (n.sides.map (·.1)) then some u else none
     let sides := (agreed (went.map fun (r, u) => (u, r.tagsIn n.sides))).filter (·.1.among noted)
-    return note { n with sides := if n.sides.isEmpty then [] else sides } (← s.sharply t still)
+    return note { n with sides := if n.sides.isEmpty then [] else sides } (← go t still s)
 
 /-- `s.shell t opening` is the solid `s` minus everything more than `t` inside its faces. The faces on the surfaces
-for which `opening` holds are left out, and they become the rim of the wall. The names of single faces stay on the outside,
+for which `opening` holds are left out, and they become the rim of the wall. It is asked about each as it faces out of the
+solid (`Solid.sidesPicked`). The names of single faces stay on the outside,
 and one is given up where the wall's inside lies on the surface it names; a tag of the whole part names both sides. -/
 def shell (s : Solid) (t : Surd) (opening : Surf → Bool) : Res Solid :=
     Res.asked "shell" s!"a shell of thickness {t}" do
-  let inside := (s.outward (-t) opening).filterMap fun (r, u) => if opening r then none else some u
+  let (opening, mark) ← s.sidesPicked opening
+  let inside := s.oriented.filterMap fun (r, flip) =>
+    if opening (r.facingOut !flip) then none else (Surf.out r (if flip then t else -t)).toOption.join
   let outside := s.renoted fun n => { n with sides := n.sides.filter fun (u, _) => !u.among inside }
-  return outside \ (← (s.renoted fun n => { n with sides := [] }).sharply (-t) opening)
+  return (outside \ (← (s.renoted fun n => { n with sides := [] }).sharply (-t) opening)).withMark mark
 
-/-- `facing n d` selects as an opening the plane `n · x = d` with outward normal `n`. An operation that reads the faces
-off the solid's boundary asks it about each surface as it faces out of the solid (`Surf.facingOut`). One that goes through
-the recipe, as `shell`, `sharply`, `drafted` and `taggedOn` do, asks it about each surface as the recipe has it, where
-the wall of a hole is turned as on what was cut out. -/
+/-- `facing n d` selects the face in the plane `n · x = d` whose normal out of the solid is `n`. Every operation asks it
+about a face as that faces out of the solid (`Surf.facingOut`), so the wall of a hole is named by the direction into the
+hole: in `block (vec 0 0 0) (vec 9 9 3) \ block (vec 3 3 0) (vec 6 6 3)`, `facing (vec 1 0 0) 3` is the hole's wall at
+`x = 3`. -/
 def facing (n : P3) (d : Surd) : Surf → Bool := fun s => ((Surf.plane n d).same s) = some false
 
 /-- `s.sector cos sin` is the part of the solid `s` from `+x` around to the angle with cosine `cos` and sine `sin`,

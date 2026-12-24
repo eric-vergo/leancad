@@ -387,6 +387,7 @@ theorem Spec.bevelledToMark_holds : Spec.bevelledToMark := fun s t b pick first 
 
 theorem Spec.bevelledToAngleMark_holds : Spec.bevelledToAngleMark := fun s t b pick first d a c l h1 h2 h => by
   simp only [Solid.bevelledTo, h1, h2, ok_bind, Res.asked_eq_ok] at h
+  obtain ⟨_, -, h⟩ := bind_eq_ok.1 h
   obtain ⟨r, hr, h⟩ := bind_eq_ok.1 h
   peel h
   refine Exactness.le_trans (ok_withMark h) ?_
@@ -397,6 +398,7 @@ theorem Spec.bevelledToAngleMark_holds : Spec.bevelledToAngleMark := fun s t b p
 theorem Spec.bevelledToEndsMark_holds : Spec.bevelledToEndsMark :=
     fun s t b pick first bevel l h1 h2 h c hc x y hxy => by
   simp only [Solid.bevelledTo, h1, h2, ok_bind, Res.asked_eq_ok] at h
+  obtain ⟨_, -, h⟩ := bind_eq_ok.1 h
   obtain ⟨r, hr, h⟩ := bind_eq_ok.1 h
   peel h
   obtain ⟨z, hz, e⟩ := mapM_ok_mem hr c hc
@@ -426,6 +428,7 @@ theorem Spec.blendedAngleMark_holds : Spec.blendedAngleMark := fun s t b pick fi
   simp only [Solid.blended, h1, h2, ok_bind, Res.asked_eq_ok] at h
   split at h
   · cases h
+  obtain ⟨_, -, h⟩ := bind_eq_ok.1 h
   obtain ⟨r, hr, h⟩ := bind_eq_ok.1 h
   peel h
   refine Exactness.le_trans (ok_withMark h) ?_
@@ -481,6 +484,8 @@ theorem Spec.editedByMark_holds : Spec.editedByMark := fun b change all named t 
 
 theorem Spec.draftedMark_holds : Spec.draftedMark := fun s t b pick pull level cos sin h1 h => by
   simp only [Solid.drafted, h1, ok_bind, Res.asked_eq_ok] at h
+  split at h
+  · cases h
   peel h
   exact ok_withMark h
 
@@ -564,17 +569,24 @@ theorem Spec.boxedMark_holds : Spec.boxedMark := fun sides t h => by
       exact Exactness.le_trans (ok_withMark h) (Exactness.min_le_right _ _)
 
 theorem Spec.sharplyMark_holds : Spec.sharplyMark := fun sides box b u t still h1 h => by
-  simp only [Solid.sharply, h1, Except.toOption, Option.map, Option.getD] at h
-  split at h
-  · cases h
-  repeat' (first | obtain ⟨_, _, h⟩ := bind_eq_ok.1 h | split at h)
-  all_goals exact ok_withMark h
+  simp only [Solid.sharply] at h
+  obtain ⟨⟨asked, m⟩, -, hm⟩ := bind_eq_ok.1 h
+  obtain ⟨v, hv, e⟩ := bind_eq_ok.1 hm
+  cases e
+  refine Exactness.le_trans (Solid.withMark_le_self v m) ?_
+  clear h hm
+  simp only [Solid.sharply.go, h1, Except.toOption, Option.map, Option.getD] at hv
+  split at hv
+  · cases hv
+  repeat' (first | obtain ⟨_, _, hv⟩ := bind_eq_ok.1 hv | split at hv)
+  all_goals exact ok_withMark hv
 
 theorem Spec.shellMark_holds : Spec.shellMark := fun sides box b u t opening h1 h => by
   simp only [Solid.shell, Solid.renoted, Res.asked_eq_ok] at h
   peel h
   cases h
-  exact Exactness.le_trans (Exactness.min_le_right _ _) (Spec.sharplyMark_holds sides box b _ _ _ h1 ‹_›)
+  exact Exactness.le_trans (Solid.withMark_le_self _ _)
+    (Exactness.le_trans (Exactness.min_le_right _ _) (Spec.sharplyMark_holds sides box b _ _ _ h1 ‹_›))
 
 private theorem pairs_map {α β : Type} (g : α → β) :
     ∀ l : List α, Brep.pairs (l.map g) = (Brep.pairs l).map fun p => (g p.1, g p.2)

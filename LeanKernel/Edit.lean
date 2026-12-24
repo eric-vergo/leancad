@@ -1437,8 +1437,13 @@ def inOne (b : Brep) (made : Solid) (convex : Bool) : Res Unit := do
   let left := (List.range old.length).filterMap fun k => if told.contains k then none else (old[k]?).map (·.1)
   if !(kept && go ((new.filter (·.2.isEmpty)).map (·.1)) left) then apart
 
+/-- `besides b l` is the faces of the boundary `b` beside the edges of the corners `l`, each as it faces out of the solid. -/
+def besides (b : Brep) (l : List Corner) : List Surf :=
+  l.flatMap fun c => [c.uses.1, c.uses.2].filterMap fun u => (b.surfs[u.surf]?).map (·.facingOut u.out)
+
 /-- `s.bevelledEach bevels first` chamfers, for each `(b, pick)` in `bevels`, the edges that `pick` selects by `b`,
-all found on the one boundary of `s`. The predicate `first` holds for the face each chamfer is measured from first.
+all found on the one boundary of `s`. The predicate `first` holds for the face each chamfer is measured from first. It is
+refused where `first` holds for no face beside those edges but would for one turned round (`turnedRight`).
 Each chamfer's face carries the tags that both faces of its edge carry (`Corner.tagsIn`). What it makes is no more
 exact than the boundary of `s` it reads, nor than any bevel that chamfers an edge (`Bevel.mark`, `Solid.withMark`). -/
 def bevelledEach (s : Solid) (bevels : List (Bevel × (P3 → Bool))) (first : Surf → Bool) : Res Solid :=
@@ -1447,6 +1452,7 @@ def bevelledEach (s : Solid) (bevels : List (Bevel × (P3 → Bool))) (first : S
   let found ← bevels.mapM fun (b, pick) => do
     return (b.mark, ← (← corners' brep pick first).mapM fun c => do return (c, ← b.ends c.at_ c.first c.second))
   let l := found.flatMap (·.2)
+  turnedRight (besides brep (l.map (·.1))) first
   let named := s.surfTags
   let made ← l.foldlM (init := s) fun t (c, x, y) => do
     return c.put t (← c.piece (s, brep) x y none)
@@ -1476,6 +1482,7 @@ def bevelledTo (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : P3 
   let brep ← Brep.make s
   let named := s.surfTags
   let l ← corners' brep pick first
+  turnedRight (besides brep l) first
   let l ← l.mapM fun c => do
     let (some (x, y), none, none, none) := (c.ends, c.axis, c.first.centre, c.second.centre) |
       refuse .unsupported "one that grows is done only along a straight edge between flat faces"
@@ -1523,7 +1530,9 @@ def blended (s : Solid) (pick : P3 → Bool) (first : Surf → Bool) (b : Bevel)
   if w2.sign ≤ 0 then refuse .invalid s!"the square of its weight, {w2}, is not above 0" [.number w2]
   let brep ← Brep.make s
   let named := s.surfTags
-  let l ← (← corners' brep pick first).mapM fun c => do return (c, ← b.ends c.at_ c.first c.second)
+  let l ← corners' brep pick first
+  turnedRight (besides brep l) first
+  let l ← l.mapM fun c => do return (c, ← b.ends c.at_ c.first c.second)
   let made ← l.foldlM (init := s) fun t (c, x, y) => do
     return c.put t (← c.piece (s, brep) x y (some (← c.conic x y w2)))
   for (c, x, y) in l do
@@ -2079,7 +2088,8 @@ where editedBy (b : Brep) (changed : List (Option Surf)) (all : Bool) (named : L
 
 /-! ### Sides drafted -/
 
-/-- `s.drafted pick pull level cos sin` drafts the sides that `pick` selects by the angle with cosine `cos` and sine
+/-- `s.drafted pick pull level cos sin` drafts the sides that `pick` selects, asked about each face as it faces out of the
+solid (`Surf.facingOut`), by the angle with cosine `cos` and sine
 `sin`, about their intersection with the plane `pull · x = level`, where `pull` is a unit vector. The sides tilt
 inward as they rise along `pull`.
 
@@ -2091,9 +2101,11 @@ def drafted (s : Solid) (pick : Surf → Bool) (pull : P3) (level cos sin : Surd
     Res.asked "drafted" "a draft" do
   let b ← Brep.make s
   let faces := (b.edges.flatMap fun e => e.uses.map fun u => (u.surf, u.out)) ++ b.whole
-  let picked := b.surfs.zipIdx.filterMap fun (t, i) => if (written s).any fun s => pick s && (t.same s).isSome then some (t, i) else none
-  let leant ← picked.filterMapM fun (t, i) => do
+  if let some why := missed b.faced pick then throwThe Refusal why
+  let picked := b.surfs.zipIdx.filterMap fun (t, i) =>
     let outs := faces.filterMap fun (j, out) => if i = j then some out else none
+    if outs.any fun out => pick (t.facingOut out) then some (t, outs) else none
+  let leant ← picked.filterMapM fun (t, outs) => do
     let some out := outs.head? | return none
     if outs.any (· != out) then refuse .invalid "a surface picked has the solid on either side of it, so there is no one way to tilt it; pick fewer faces"
     return some (t, ← lean t (if out then sin else -sin))
@@ -2105,12 +2117,6 @@ def drafted (s : Solid) (pick : Surf → Bool) (pull : P3) (level cos sin : Surd
     faced ++ (hidden.map fun (t, tags) => (goes leant t, tags)).filter fun (t, _) => !t.among (faced.map (·.1))
   return (made.renamed s new).withMark b.exactness
 where
-  /-- `written s` is the list of surfaces of the recipe `s`, as they appear in it. -/
-  written : Solid → List Surf
-    | prim sides _ => sides.map (·.1)
-    | union a b | inter a b | diff a b => written a ++ written b
-    | refused _ => []
-    | note _ s => written s
   /-- `lean s sin` is the surface `s` tilted inward as it rises, with the solid inside it. -/
   lean (s : Surf) (sin : Surd) : Res Surf := do
     match s with
