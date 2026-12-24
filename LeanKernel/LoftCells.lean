@@ -399,6 +399,10 @@ def sumOf (apart : Part → Part → Bool) : Solid → Option Sum
   | .note _ s => sumOf apart s
 where few (l : Sum) : Option Sum := if l.length ≤ 64 then some l else none
 
+/-- There are no bounds with a shape in the recipe that is computed in floating point. -/
+def noBounds {α : Type} (t : Approx) : Res α :=
+  refuse .unsupported s!"bounds on the volume of a part with {t.told} in it, which is approximate"
+
 /-- For each of the lofts `l`, the sum that its function is multiplied by in that of the recipe, and before these the sum
 without a loft. `meet` tells what a loft has in common with each up to itself. -/
 def shares (apart : Part → Part → Bool) (l : Array (Loft × Seat)) (meet : Array (Array (Res Meeting))) : Built → Res (Array Sum)
@@ -411,6 +415,7 @@ def shares (apart : Part → Part → Bool) (l : Array (Loft × Seat)) (meet : A
     few (plus (plus a b 1) (← times a b) (-1))
   | .inter a b => do few (← times (← shares apart l meet a) (← shares apart l meet b))
   | .diff a b => do let a ← shares apart l meet a; few (plus a (← times a (← shares apart l meet b)) (-1))
+  | .approx t .. => noBounds t
   | .refused why => throwThe Refusal why
 where
   none_ : Array Sum := Array.replicate (l.size + 1) []
@@ -439,7 +444,7 @@ def _root_.LeanKernel.Solid.boxedParts : Solid → List (Part × Option Box)
 
 def boxedParts : Built → List (Part × Option Box)
   | .solid s => s.boxedParts
-  | .loft .. | .refused _ => []
+  | .loft .. | .approx .. | .refused _ => []
   | .union a b | .inter a b | .diff a b => a.boxedParts ++ b.boxedParts
 
 /-- The part as a prism along `a`, if it is one. -/
@@ -540,9 +545,10 @@ def Frame.start (base : Frame) (of : Nat) (parts : Sum) : Iv × Frame × List Ce
   return (own, { base with surfs, prisms }, start)
 
 /-- `b.volumeWithin ask` is bounds on the volume of `b`. A recipe is refused in which two lofts are neither shown to be apart nor one
-of them inside the other. -/
+of them inside the other, and one with a thread, a pipe or a smooth outline in it (`approximateVolume`). -/
 def volumeWithin (b : Built) (ask : Tight.Ask := {}) : Res Tight.Answer := do
   if let some why := b.no then throwThe Refusal why
+  if let (t, _) :: _ := b.approximations then noBounds t
   let l := b.lofts.foldl (fun (l : Array (Loft × Seat)) x => if l.any (same x) then l else l.push x) #[]
   let some (first, _) := l[0]? |
     match b.without with
