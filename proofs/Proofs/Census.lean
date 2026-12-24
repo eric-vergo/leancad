@@ -62,12 +62,16 @@ def steps : List (Name × Name) := [
   (``Solid.Corner.between, ``Solid.Corner.piece), (``Solid.Corner.run, ``Solid.rounded)]
 
 /-- The functions that read a boundary only to choose, or keep it beside the recipe it is of, and put nothing of it into a
-recipe, each with the theorem that says what recipes they give. -/
+recipe, or hand a solid on to a function above, each with the theorem that says what recipes they give. -/
 def choosing : List (Name × Name) := [
   (``Bodies.split, ``Spec.splitBodies_holds), (``Solid.split, ``Spec.solidSplitBodies_holds),
   (``Bodies.onEach, ``Spec.onEachBodies_holds), (``Bodies.on, ``Spec.onBodies_holds),
   (``Bodies.splitAs, ``Spec.splitAsBodies_holds), (``Body.halves, ``Spec.halvesOf_holds), (``Body.of, ``Spec.bodyOf_holds),
-  (``instInhabitedBody, ``Spec.noBody_holds), (``instNamedBodies, ``Spec.calledBodies_holds)]
+  (``instInhabitedBody, ``Spec.noBody_holds), (``instNamedBodies, ``Spec.calledBodies_holds),
+  (``Solid.bodies, ``Spec.oneBody_holds), (``Body.ofBuilt, ``Spec.builtBody_holds), (``Bodies.beside, ``Spec.besideBodies_holds),
+  (``Loft.Built.filletedOn, ``Spec.roundBuilt_holds), (``Loft.Built.chamferedOn, ``Spec.chamferBuilt_holds),
+  (``Loft.Built.shelledOn, ``Spec.shellBuilt_holds), (``Loft.Built.draftedOn, ``Spec.draftBuilt_holds),
+  (``Loft.Built.split, ``Spec.splitBuilt_holds)]
 
 /-- Whether the module `m` is one of the kernel's. -/
 def ofKernel (m : Name) : Bool := (`LeanKernel).isPrefixOf m
