@@ -1,4 +1,5 @@
 import Lean
+import Proofs.Bodies
 import Proofs.Marks
 
 /-!
@@ -19,6 +20,8 @@ boundary, or its edges, is not found: such are the steps of the operations.
 * `LeanKernel.Census.marked`: the functions with a proved statement of their mark.
 * `LeanKernel.Census.stated`: those whose statement is not proved, with the statement.
 * `LeanKernel.Census.steps`: those that are a step of one of these, or of another step.
+* `LeanKernel.Census.choosing`: those that only choose by a boundary among recipes that are not made from it, each with a
+  theorem that says which these are.
 * `LeanKernel.Census.faults`: what the lists lack, or say wrongly. An error is given for each.
 
 ## Tags
@@ -32,6 +35,10 @@ namespace LeanKernel.Census
 
 /-- The functions whose mark is proved, each with the theorem. -/
 def marked : List (Name × Name) := [
+  (``Solid.bevelledEdges, ``Spec.bevelledEdgesMark_holds), (``Solid.chamferedOn, ``Spec.chamferedOnMark_holds),
+  (``Solid.filletedEdgesOnce, ``Spec.filletedEdgesOnceMark_holds), (``Solid.filletedEdges, ``Spec.filletedEdgesMark_holds),
+  (``Solid.filletedOn, ``Spec.filletedOnMark_holds), (``Solid.shelledOn, ``Spec.shelledOnMark_holds),
+  (``Solid.draftedOn, ``Spec.draftedOnMark_holds),
   (``Solid.bevelledEach, ``Spec.bevelledEachMark_holds), (``Solid.bevelled, ``Spec.bevelledMark_holds),
   (``Solid.bevelledTo, ``Spec.bevelledToMark_holds), (``Solid.blended, ``Spec.blendedMark_holds),
   (``Solid.filletedOnce, ``Spec.filletedOnceMark_holds), (``Solid.filleted, ``Spec.filletedMark_holds),
@@ -51,8 +58,16 @@ def stated : List (Name × Name) := [(``Solid.opened, ``Spec.openedMark), (``Sol
 
 /-- The steps of a function above, or of an earlier step here. The function above marks what it makes from them. -/
 def steps : List (Name × Name) := [
-  (``Solid.drafted.go, ``Solid.drafted), (``Solid.Corner.piece, ``Solid.bevelledEach),
+  (``Solid.drafted.go, ``Solid.drafted), (``Solid.Corner.piece, ``Solid.bevelledEdges),
   (``Solid.Corner.between, ``Solid.Corner.piece), (``Solid.Corner.run, ``Solid.rounded)]
+
+/-- The functions that read a boundary only to choose, or keep it beside the recipe it is of, and put nothing of it into a
+recipe, each with the theorem that says what recipes they give. -/
+def choosing : List (Name × Name) := [
+  (``Bodies.split, ``Spec.splitBodies_holds), (``Solid.split, ``Spec.solidSplitBodies_holds),
+  (``Bodies.onEach, ``Spec.onEachBodies_holds), (``Bodies.on, ``Spec.onBodies_holds),
+  (``Bodies.splitAs, ``Spec.splitAsBodies_holds), (``Body.halves, ``Spec.halvesOf_holds), (``Body.of, ``Spec.bodyOf_holds),
+  (``instInhabitedBody, ``Spec.noBody_holds), (``instNamedBodies, ``Spec.calledBodies_holds)]
 
 /-- Whether the module `m` is one of the kernel's. -/
 def ofKernel (m : Name) : Bool := (`LeanKernel).isPrefixOf m
@@ -119,7 +134,7 @@ a statement that is not there, not proved where it should be, or about another f
 def faults : MetaM (List MessageData) := do
   let env ← getEnv
   let found ← readers
-  let listed := (marked ++ stated ++ steps).map (·.1)
+  let listed := (marked ++ stated ++ steps ++ choosing).map (·.1)
   let names := fun (statement f : Name) => ((env.find? statement).bind (·.value?)).any (·.getUsedConstants.contains f)
   let states := fun (statement f : Name) => names statement f && names statement ``Brep.exactness
   let missing := (found.filter (!listed.contains ·)).map fun n => m!"{n} reads a boundary and is not listed with a statement of its mark"
@@ -129,10 +144,15 @@ def faults : MetaM (List MessageData) := do
       | some (.thmInfo t) => match t.type with | .const s _ => states s f | _ => false
       | _ => false
     if right then none else some m!"{thm} is no theorem that bounds the mark of {f} by a boundary's"
+  let untold := choosing.filterMap fun (f, thm) =>
+    let right := match env.find? thm with
+      | some (.thmInfo t) => match t.type with | .const s _ => names s f | _ => false
+      | _ => false
+    if right then none else some m!"{thm} is no theorem about what {f} gives"
   let unstated := stated.filterMap fun (f, s) => if states s f then none else some m!"{s} does not state the mark of {f}"
   let loose := steps.zipIdx.filterMap fun ((f, g), i) =>
     if (marked ++ stated ++ steps.take i).any (·.1 == g) && names g f then none else some m!"{f} is no step of {g}, or {g} is not listed"
-  return missing ++ extra ++ unproved ++ unstated ++ loose
+  return missing ++ extra ++ unproved ++ untold ++ unstated ++ loose
 
 run_meta do for m in ← faults do logError m
 
