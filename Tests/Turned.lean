@@ -50,7 +50,63 @@ def refused (s : Res Solid) : Bool := match s with | .ok _ => false | .error w =
 /-- The top of the block raised by one half. -/
 def raised (t : Surf) : Res (Option Surf) := pure (some (if top t then .plane z (q 7 2) else t))
 
+/-- A plate of 9 by 9 by 3 with a square hole through it, 3 wide. -/
+def pierced : Solid := block (vec 0 0 0) (vec 9 9 3) \ block (vec 3 3 (-3)) (vec 6 6 6)
+/-- The hole's wall at `x = 3`: the way it faces, into the hole, and the other way. -/
+def wall : Surf → Bool := facing (vec 1 0 0) 3
+def wallBack : Surf → Bool := facing (vec (-1) 0 0) (-3)
+
+/-- Whether the operation is refused, and says that a face would be picked the other way round. -/
+def saysTurned (s : Res Solid) : Bool := match s.bind Brep.make with
+  | .ok _ => false
+  | .error w => w.kind == .invalid && (w.why.splitOn "the other way round").length == 2 &&
+    w.surfs.any fun t => (t.same (.plane (vec 1 0 0) 3)).isSome
+
+/-- Every operation that is told of a face, with the volume it leaves of `pierced` where that is the hole's wall at
+`x = 3`. -/
+def asked : List (String × ((Surf → Bool) → Res Solid) × Val) := [
+  ("a shell", (pierced.shell (q 1 2) ·), .ofSurd (216 - 2 * (8 * 8 - 4 * (q 7 2)))),
+  ("a shell with its corners kept, outward", (pierced.sharply 1 ·), .ofSurd (5 * (121 - 2 * 1))),
+  ("a shell from the boundary", (pierced.hollowed (q 1 2) ·), .ofSurd 115 + Val.pi * .ofSurd (q 1 4)),
+  ("a draft", (pierced.drafted · z 0 (q 4 5) (q 3 5)), .ofSurd (216 - 3 * (q 27 8))),
+  ("a name", fun f => pure (pierced.taggedOn f "wall"), .ofSurd 216),
+  ("a chamfer", (pierced.bevelled (· == vec 3 (q 9 2) 3) · (.two 1 (q 1 2))), .ofSurd (216 - q 3 4))]
+
+/-- A block of 10 by 10 by 6 with a pocket 3 deep cut flush with its top, so that the cutting tool's own top lies in
+the plane of the block's top, turned the other way. -/
+def pocket : Solid := block (vec 0 0 0) (vec 10 10 6) \ block (vec 2 2 3) (vec 8 8 6)
+
+/-- The mouth of `pocket`, by the way the face round it looks and by the other way. -/
+def mouth : Surf → Bool := facing z 6
+def mouthBack : Surf → Bool := facing (-z) (-6)
+
+/-- Whether the operation is refused because a face would be picked the other way round. -/
+def refusedTurned (s : Res Solid) : Bool := match s.bind Brep.make with
+  | .ok _ => false
+  | .error w => (w.why.splitOn "the other way round").length == 2
+
+def flush : List (String × Bool) := [
+  ("a shell open at the mouth of a flush pocket", has (.ofSurd (600 - 108 - 64)) (pocket.shell 1 mouth)),
+  ("and offset outward with sharp edges, open there, puts no lid on the pocket",
+    has (.ofSurd (1008 - 32)) (pocket.sharply 1 mouth)),
+  ("a shell of it told of the mouth the other way round is refused", refusedTurned (pocket.shell 1 mouthBack)),
+  ("and so is an offset of it", refusedTurned (pocket.sharply 1 mouthBack))]
+
 def checks : List (String × Bool) :=
+  flush ++ asked.flatMap (fun (name, f, v) => [
+    (s!"{name} told of a hole's wall by the way it faces", has v (f wall)),
+    (s!"{name} told of it the other way round is refused, with that reason", saysTurned (f wallBack))]) ++
+  [("a wall round a solid told of a hole's wall the wrong way is refused, with that reason", saysTurned (pierced.wrapped (q 1 2) wallBack)),
+   ("a name is put on the hole's wall and on no other face", match Brep.make (pierced.taggedOn wall "wall") with
+      | .ok b => (b.faceTags (pierced.taggedOn wall "wall")).all fun f =>
+          (f.tags == ["wall"]) == (b.surfs[f.surf]?).any fun t => (t.same (.plane (vec 1 0 0) 3)).isSome
+      | .error _ => false),
+   ("a draft and a name of no face are refused", refused (pierced.drafted (facing z 8) z 0 (q 4 5) (q 3 5)) &&
+      refused (do let s := pierced.taggedOn (facing z 8) "none"; discard <| Brep.make s; return s)),
+   ("a shell with no face open is made", has (.ofSurd (216 - 2 * (64 - 16))) (pierced.shell (q 1 2) fun _ => false)),
+   ("a side is drafted and its name found beside a part on the other side of its plane",
+      either apart (·.drafted (facing (vec 1 0 0) 4) z 0 (q 4 5) (q 3 5)) (has (.ofSurd (25 - 2 * (q 27 8)))) &&
+      either apart (fun s => pure (s.taggedOn top "top")) (has (.ofSurd 25)))] ++
   let edge := fun (p : P3) => p == vec 2 0 3
   let uneven : Bevel := .two 1 (q 1 2)
   let edits : List (String × (Solid → Res Solid)) := [

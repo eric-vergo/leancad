@@ -59,6 +59,10 @@ def faceSides (b : Brep) : List (Nat × Bool) :=
 /-- `b.shown` is the surface of each face of `b`, in the order of `faceSides`. -/
 def shown (b : Brep) : List Surf := b.faceSides.filterMap fun (i, _) => b.surfs[i]?
 
+/-- `b.faced` is the surface of each face of `b` as it faces out of the solid (`Surf.facingOut`), in the order of
+`faceSides`. A question about faces is asked about these. -/
+def faced (b : Brep) : List Surf := b.faceSides.filterMap fun (i, out) => (b.surfs[i]?).map (·.facingOut out)
+
 /-- `b.faceTags s` is each face of the boundary `b` of the recipe `s`, in the order of `Brep.faces` (`faceSides`), with
 the tags of the parts of `s` that have its surface (`Surf.tagsIn`). -/
 def faceTags (b : Brep) (s : Solid) : List FaceTags :=

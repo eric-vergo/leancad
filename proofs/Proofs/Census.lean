@@ -51,7 +51,7 @@ def stated : List (Name × Name) := [(``Solid.opened, ``Spec.openedMark), (``Sol
 
 /-- The steps of a function above, or of an earlier step here. The function above marks what it makes from them. -/
 def steps : List (Name × Name) := [
-  (``Solid.drafted.go, ``Solid.drafted), (``Solid.Corner.piece, ``Solid.bevelledEach),
+  (``Solid.drafted.go, ``Solid.drafted), (``Solid.sharply.go, ``Solid.sharply), (``Solid.Corner.piece, ``Solid.bevelledEach),
   (``Solid.Corner.between, ``Solid.Corner.piece), (``Solid.Corner.run, ``Solid.rounded)]
 
 /-- Whether the module `m` is one of the kernel's. -/

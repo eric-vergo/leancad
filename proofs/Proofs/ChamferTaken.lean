@@ -601,6 +601,7 @@ theorem bevelled_ok {s t : Solid} {pick : P3 → Bool} {first : Surf → Bool} {
   simp only [bevelledEach, Res.asked_eq_ok] at h
   obtain ⟨b, hb, h⟩ := bind_ok h
   obtain ⟨found, hf, h⟩ := bind_ok h
+  obtain ⟨_, -, h⟩ := bind_ok h
   obtain ⟨made, hm, h⟩ := bind_ok h
   obtain ⟨_, -, h⟩ := bind_ok h
   obtain ⟨_, -, h⟩ := bind_ok h

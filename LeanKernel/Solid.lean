@@ -231,10 +231,6 @@ def withMark (s : Solid) (m : Exactness) : Solid := if s.exactness ≤ m then s 
 is empty. -/
 def withSides (s : Solid) (l : List (Surf × List String)) : Solid := if l.isEmpty then s else note { sides := l } s
 
-/-- `s.taggedOn pick t` is the recipe `s` with the name `t` on those of its surfaces that `pick` accepts, as
-`(block o p).taggedOn (facing (vec 0 0 1) 1) "top"` names the top of a block (`Solid.facing`). -/
-def taggedOn (s : Solid) (pick : Surf → Bool) (t : String) : Solid :=
-  s.withSides ((s.surfsOf.filter pick).map fun u => (u, [t]))
 
 /-- `t.tagsIn l` is the tags of the surfaces of `l` that are the surface `t` (`Surf.same`), each tag once, in the order
 of `l`. With `l` a recipe's `Solid.surfTags`, a surface that `Table.put` merged from several parts carries the tags of
@@ -286,6 +282,34 @@ def oriented : Solid → List (Surf × Bool)
   | diff a b => a.oriented ++ b.oriented.map fun (t, flip) => (t, !flip)
   | refused _ => []
   | note _ s => s.oriented
+
+/-- `s.faced` is every surface written in the recipe `s`, as it faces out of the solid (`Surf.facingOut`). A question about
+faces that reads no boundary is asked about these. -/
+def faced (s : Solid) : List Surf := s.oriented.map fun (t, flip) => t.facingOut !flip
+
+/-- `misnamed faces pick` is a surface of `faces` that `pick` accepts the other way round (`Surf.flipped`), where it accepts
+none as they are. That is how a recipe goes wrong which names the wall of a hole by the direction out of the hole. -/
+def misnamed (faces : List Surf) (pick : Surf → Bool) : Option Surf :=
+  if faces.any pick then none else faces.find? fun t => pick t.flipped
+
+/-- What an operation is refused with where `misnamed` gives the surface `t`. -/
+def misnamedWhy (t : Surf) : Refusal :=
+  { kind := .invalid, operands := [.surf t],
+    why := s!"no face is picked, but {t.told} would be the other way round; each face is asked about as it faces out of the \
+      solid, so the wall of a hole faces into the hole: turn the direction round" }
+
+/-- `turnedRight faces pick` refuses where `pick` accepts none of `faces` but would accept one the other way round. A
+question that accepts none either way is let through: `fun _ => false` is how an operation is told of no face. -/
+def turnedRight (faces : List Surf) (pick : Surf → Bool) : Res Unit :=
+  match misnamed faces pick with
+  | some t => throwThe Refusal (misnamedWhy t)
+  | none => pure ()
+
+/-- `missed faces pick` is what an operation that needs a face is refused with where `pick` accepts none of `faces`. -/
+def missed (faces : List Surf) (pick : Surf → Bool) : Option Refusal :=
+  if faces.any pick then none else match misnamed faces pick with
+    | some t => some (misnamedWhy t)
+    | none => some { kind := .invalid, why := "no face is picked, so check which faces `pick` accepts" }
 
 /-- `s.sharedTags` is the tags that every surface of the recipe `s` carries (`surfTags`), each once. It is empty where
 `s` has no surface. -/
@@ -439,6 +463,15 @@ def no : Solid → Option Refusal
   | .union a b | .inter a b | .diff a b => a.no <|> b.no
   | .refused why => some why
   | .note _ s => s.no
+
+/-- `s.taggedOn pick t` is the recipe `s` with the name `t` on those of its surfaces that `pick` accepts, as
+`(block o p).taggedOn (facing (vec 0 0 1) 1) "top"` names the top of a block (`Solid.facing`). It asks about each as it
+faces out of the solid (`Solid.faced`), and is refused where `pick` accepts none. The name goes on the whole surface,
+so where `s` has faces on one plane that look opposite ways, both take it. -/
+def taggedOn (s : Solid) (pick : Surf → Bool) (t : String) : Solid :=
+  if s.no.isSome then s else match missed s.faced pick with
+    | some why => refused (why.asked "taggedOn" s!"the name {t}")
+    | none => s.withSides ((s.oriented.filter fun (u, flip) => pick (u.facingOut !flip)).map fun (u, _) => (u, [t]))
 
 /-! ### Recipes with an end -/
 
