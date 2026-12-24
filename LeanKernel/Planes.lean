@@ -11,12 +11,14 @@ drawing is at `o + x i + y j`, and a drawing is extruded along `k`.
     FaceFrame.xz                                 -- x to the right, z up, the normal against y
     FaceFrame.yz                                 -- y to the right, z up, the normal along x
     FaceFrame.xy.offset 5                        -- the plane z = 5
+    FaceFrame.xy.turned (-1)                     -- the plane z = 0, with x up
     (← base).faceFrame (.face "base.top")        -- the plane of a face
 
 ## Main definitions
 
 * `LeanKernel.FaceFrame.xy`, `LeanKernel.FaceFrame.xz`, `LeanKernel.FaceFrame.yz`: the planes of two coordinate axes.
 * `LeanKernel.FaceFrame.offset`: a plane beside another.
+* `LeanKernel.FaceFrame.turned`: a plane with its directions turned by quarter turns.
 * `LeanKernel.FaceFrame.axis`: the frame of a line in a plane, for a revolution about it.
 * `LeanKernel.Solid.onFrame`: a solid made in coordinates, placed by a frame.
 
@@ -43,6 +45,15 @@ def yz : FaceFrame := ⟨vec 0 0 0, vec 0 1 0, vec 0 0 1, vec 1 0 0⟩
 /-- `f.offset d` is the plane at the distance `d` from the plane `f`, on the side that its normal points to, or on the
 other where `d` is below zero. The point that was at the origin is moved straight across. -/
 def offset (f : FaceFrame) (d : Surd) : FaceFrame := { f with o := f.o + f.k.smul d }
+
+/-- `f.turned n` is the plane `f` with what is drawn in it turned by `n` quarter turns about its origin, against the clock as seen from the
+side that its normal points to. -/
+def turned (f : FaceFrame) (n : Int := 1) : FaceFrame :=
+  match n % 4 with
+  | 1 => { f with i := f.j, j := -f.i }
+  | 2 => { f with i := -f.i, j := -f.j }
+  | 3 => { f with i := -f.j, j := f.i }
+  | _ => f
 
 /-- `f.point p` is the point `p` of a drawing in the plane `f`, in space. -/
 def point (f : FaceFrame) (p : P2) : P3 := f.o + f.i.smul p.1 + f.j.smul p.2
