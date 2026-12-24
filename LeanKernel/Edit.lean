@@ -60,6 +60,11 @@ inductive Bevel where
   | angle (d cos sin : Surd)
   | angled (d : Surd) (a : Angle)
 
+/-- The sizes of a bevel, without its angle. -/
+def Bevel.sizes : Bevel → List Surd
+  | .two d e => [d, e]
+  | .angle d .. | .angled d _ => [d]
+
 /-- `b.told what` says the bevel `b` in words, where `what` is what is made by it, such as "a chamfer". -/
 def Bevel.told (what : String) (b : Bevel) : String :=
   let above := fun (l : List Surd) => if l.all (0 < ·.sign) then "" else " (a size has to be above 0)"
@@ -1011,9 +1016,11 @@ def Corner.put (c : Corner) (solid : Solid) : Option Solid → Solid
   | none => solid
 
 /-- `c.tagsIn b named` is the tags that both faces of the edge of `c` carry, on the boundary `b` of a recipe whose
-surfaces, with their tags, are `named` (`Solid.surfTags`). A face that an edit makes along the edge carries them. -/
+surfaces, with their tags, are `named` (`Solid.surfTags`). A face that an edit makes along the edge carries them, and, where
+both faces have the name of a feature, the name that is `joined` from these. -/
 def Corner.tagsIn (c : Corner) (b : Brep) (named : List (Surf × List String)) : List String :=
-  sharedOf [b.tagsOn named c.uses.1.surf, b.tagsOn named c.uses.2.surf]
+  let l := [b.tagsOn named c.uses.1.surf, b.tagsOn named c.uses.2.surf]
+  sharedOf l ++ joined l
 
 /-- `c.names b named t` is the name of the surface `t` that an edit makes along the edge of `c`, if there is one, with
 the tags that `Corner.tagsIn` gives, as `Solid.carrying` takes it. -/
@@ -1872,15 +1879,15 @@ def filletedEdgesOnce (s : Solid) (b : Brep) (pick : Edge → Bool) (r : Surd) :
     | some (x, y), none, none, none =>
       let (_, i, n) := c.frame
       let out := [c.first, c.second].map fun s => i.smul s.out.1 + n.smul s.out.2
-      let tags := c.tagsIn b named
+      let tags := (c.tagsIn b named, [b.tagsOn named c.uses.1.surf, b.tagsOn named c.uses.2.surf])
       [(x, c.convex, out, tags), (y, c.convex, out, tags)]
     | _, _, _, _ => []
   let places := tips.foldl (fun acc (t, _) => if acc.contains t.at_ then acc else t.at_ :: acc) ([] : List P3)
   let balls ← places.filterMapM fun p => do
     let here := tips.filter fun (t, _) => t.at_ == p
     let faces := here.foldl (fun acc (_, _, l, _) => l.foldl (fun acc n => if acc.any (· == n) then acc else n :: acc) acc) ([] : List P3)
-    -- What a ball leaves at the vertex carries the tags that every face there carries.
-    let tags := sharedOf (here.map (·.2.2.2))
+    -- What a ball leaves at the vertex carries the tags that every face there carries, and a name joined from theirs.
+    let tags := sharedOf (here.map (·.2.2.2.1)) ++ joined (here.flatMap (·.2.2.2.2))
     match here with
     | [(_, k, _, _), (_, k', _, _), (_, k'', _, _)] => if k != k' || k != k'' then return none else
       return (cornered p r k faces (here.map (·.1.on))).map fun x => (k, x, tags)
@@ -1917,6 +1924,14 @@ where
       if turns x y > 0 then turns x p ≥ 0 && turns p y ≥ 0 else !(turns y p > 0 && turns p x > 0)
     | _, _ => true
 
+/-- `b.runOn picked chain` is the edges `picked` of the boundary `b` and those of the same convexity that run on from them within the
+angle whose cosine is `chain` (`chained`). -/
+def _root_.LeanKernel.Brep.runOn (b : Brep) (picked : List Edge) (chain : Rat := 1) : List Edge :=
+  let convex := fun (e : Edge) => match cornersOn b (·.is e) fun _ => false with
+    | .ok [c] => some c.convex
+    | _ => none
+  chained chain (fun e h => convex e == convex h) picked b.edges
+
 /-- `s.filletedEdges b pick r chain` fillets the edges of `b`, the boundary of `s`, that `pick` selects with radius `r`, as
 `filletedEdgesOnce` does, and the edges of the same convexity that run on from them within the angle whose cosine is
 `chain`, along which the ball rolls on: with 1 only those that run on smoothly. Where both concave and convex edges are
@@ -1924,10 +1939,7 @@ picked, the concave ones are filled first and the convex ones rounded after, sin
 convex ones are then the edges on their curves that have a stretch in common with them, and the edges the fills made that run
 on from those, as round a filled concave edge's end. What it makes is no more exact than the boundaries it reads (`Solid.withMark`). -/
 def filletedEdges (s : Solid) (b : Brep) (pick : Edge → Bool) (r : Surd) (chain : Rat := 1) : Res Solid := do
-  let convex := fun (e : Edge) => match cornersOn b (·.is e) fun _ => false with
-    | .ok [c] => some c.convex
-    | _ => none
-  let held := chained chain (fun e h => convex e == convex h) (b.edges.filter pick) b.edges
+  let held := b.runOn (b.edges.filter pick) chain
   let pick := fun e => held.any (·.is e)
   let l ← cornersOn b pick fun _ => false
   if l.all (·.convex) || l.all (!·.convex) then return ← s.filletedEdgesOnce b pick r

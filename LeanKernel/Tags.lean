@@ -99,6 +99,20 @@ def sharedOf : List (List String) → List String
   | [] => []
   | l :: rest => l.filter fun t => rest.all (·.contains t)
 
+/-- `isQualified t` is whether the name `t` says which feature it is of, as `base.top` does. -/
+def isQualified (t : String) : Bool := t.toList.contains '.'
+
+/-- `sideOf t` is the name `t` of a face without the feature it is of, in one word: `top` for `base.top`, `3_wall` for
+`holes.3.wall`. -/
+def sideOf (t : String) : String := "_".intercalate ((t.splitOn ".").drop 1)
+
+/-- `joined l` is the name of a face that an operation makes where the faces with the names `l` meet: the words of `sideOf` in
+alphabetical order, so `right_top` for `base.top` and `base.right`. It does not depend on the order in which edges are picked or
+on how many there are, so another round in the same feature does not change it. It is none where a face has no name of a feature. -/
+def joined (l : List (List String)) : List String :=
+  if l.isEmpty || l.any (!·.any isQualified) then [] else
+    ["_".intercalate ((((l.flatten.filter isQualified).map sideOf).eraseDups).mergeSort (· ≤ ·))]
+
 /-- `t.among l` is whether the surface `t` is one of `l` (`Surf.same`). -/
 def Surf.among (t : Surf) (l : List Surf) : Bool := l.any fun u => (t.same u).isSome
 
@@ -232,13 +246,13 @@ one can tell the two apart by it, and the surface keeps only the names that both
 
 Where every surface of `s` has the name of a feature (`isNamed`), the parts of `s` in `made` keep their own. Then the note
 around `made` is for the parts that the operation made: it has the names of the surfaces of `s`, each as it faces, and the
-new surfaces without a name. -/
+new surfaces with the names of `l` that are of no feature yet, so that the feature they are made in is put before them. -/
 def carrying (made : Solid) (shown : List Surf) (s : Solid) (l : Unit → List (Surf × List String)) :
     Solid :=
   let named := s.surfTags
   if s.isNamed then
-    let new := (gathered (l ())).map (·.1)
-    made.withSides (new.map (·, []) ++ s.facingTags.filter fun (t, _) => t.among shown && !t.among new)
+    let new := (gathered (l ())).map fun (t, tags) => (t, tags.filter (!isQualified ·))
+    made.withSides (new ++ s.facingTags.filter fun (t, _) => t.among shown && !t.among (new.map (·.1)))
   else if named.all (·.2.isEmpty) then made else
     let there := made.surfsOf
     let new := agreed ((l ()).filter (·.1.among there))

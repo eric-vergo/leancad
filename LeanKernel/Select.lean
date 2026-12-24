@@ -1,5 +1,6 @@
-import LeanKernel.Edit
 import LeanKernel.Feature
+import LeanKernel.Room
+import LeanKernel.Round
 
 /-!
 # Faces and edges picked by name
@@ -16,8 +17,8 @@ faces in one plane, an edge of the one is told from an edge of the other.
 * `LeanKernel.EdgePick`, `LeanKernel.FacePick`: edges and faces, by names.
 * `LeanKernel.Brep.pickEdges`, `LeanKernel.Brep.pickFaces`: what is picked, by its place in the boundary.
 * `LeanKernel.Solid.faceFrame`: the frame of a flat face.
-* `LeanKernel.Solid.filletedOn`, `LeanKernel.Solid.chamferedOn`, `LeanKernel.Solid.shelledOn`,
-  `LeanKernel.Solid.draftedOn`: rounds, chamfers, shells and drafts of what is picked.
+* `LeanKernel.Solid.filletedOn`, `LeanKernel.Solid.filletedOnEach`, `LeanKernel.Solid.chamferedOn`,
+  `LeanKernel.Solid.shelledOn`, `LeanKernel.Solid.draftedOn`: rounds, chamfers, shells and drafts of what is picked.
 
 ## Tags
 
@@ -165,20 +166,58 @@ def faceFrame (s : Solid) (pick : FacePick) : Res FaceFrame := Res.asked "faceFr
   | none => refuse .invalid "one face has to be picked"
 
 /-- `s.filletedOn edges r` rounds the edges that `edges` picks with the radius `r`, and those that run on smoothly from them,
-as `filleted` does. -/
+as `filleted` does. Where the radius is more than the faces beside the edges leave room for, the refusal gives the largest
+one that they do, if that can be made. In a part whose faces have names of features, each face that is made has a name `joined`
+from those of the two faces of its edge. -/
 def filletedOn (s : Solid) (edges : List EdgePick) (r : Surd) : Res Solid := Res.asked "filletedOn" s!"a round of radius {r}" do
   if r.sign ≤ 0 then refuse .invalid "its radius is not above 0" [.number r]
   if edges.isEmpty then refuse .invalid "no edge is picked"
   let b ← Brep.make s
   let l := (← b.pickEdges s edges).filterMap (b.edges[·]?)
-  s.filletedEdges b (fun e => l.any (·.is e)) r
+  let made := fun (r : Surd) => s.filletedEdges b (fun e => l.any (·.is e)) r
+  (made r).mapError fun e => match b.roundRoom l with
+    | some m => if m.lt r then fitting e [m] s!"a radius of {m} fits" fun _ => made m else e
+    | none => e
+
+/-- `s.filletedOnEach rounds` rounds the edges that each `(edges, r)` of `rounds` picks with the radius `r`, all at once and
+all found on `s`, with those that run on smoothly from them. Where rounds of two radii end at one corner, they are mitred there, as
+`rounded` does it. An edge that is to have two radii is refused. -/
+def filletedOnEach (s : Solid) (rounds : List (List EdgePick × Surd)) : Res Solid :=
+    Res.asked "filletedOnEach" s!"rounds of radius {" and ".intercalate ((rounds.map (toString ·.2)).eraseDups)}" do
+  if rounds.isEmpty || rounds.any (·.1.isEmpty) then refuse .invalid "no edge is picked"
+  if let some (_, r) := rounds.find? (·.2.sign ≤ 0) then refuse .invalid s!"the radius {r} is not above 0" [.number r]
+  let b ← Brep.make s
+  let l ← rounds.mapM fun (edges, r) => do
+    let picked := (← b.pickEdges s edges).filterMap (b.edges[·]?)
+    return (b.runOn picked, r)
+  let one := (l.map (·.2)).eraseDups.length = 1
+  if one then return ← s.filletedEdges b (fun e => l.any (·.1.any (·.is e))) ((l.head?.map (·.2)).getD 0)
+  let all := l.flatMap fun (edges, r) => edges.map (·, r)
+  for (e, r) in all do
+    for (h, r') in all do
+      if r != r' && e.is h then refuse .invalid s!"an edge is to have the radius {r} and the radius {r'}; edges that run on smoothly from each other are rounded together" [.point e.mark]
+  if let some e := b.edges.find? fun e => !all.any (·.1.is e) && all.any (·.1.mark == e.mark) then
+    refuse .unsupported "an edge whose middle is that of another one is not told from it here; round them one after the other" [.point e.mark]
+  s.rounded fun p => (all.find? (·.1.mark == p)).map (·.2)
+
+/-- `smaller made room b err` is the refusal `err` of the chamfer `b` that `made` makes, with the largest sizes that `room` leaves for it, as
+`fitting` tells them. -/
+def smaller (made : Bevel → Res Solid) (room : Option Surd × Option Surd) (b : Bevel) (err : Refusal) : Refusal :=
+  match b with
+  | .two d e =>
+    let (d', e') := ((least room.1 (some d)).getD d, (least room.2 (some e)).getD e)
+    if d' == d && e' == e then err else if d == e && d' == e' then fitting err [d'] s!"a size of {d'} fits" fun _ => made (.two d' d')
+    else fitting err [d', e'] s!"the sizes {d'} and {e'} fit" fun _ => made (.two d' e')
+  | _ => err
 
 /-- `s.chamferedOn edges b first` chamfers the edges that `edges` picks by `b`, as `bevelled` does. The first size of `b` is
 measured on the face of the edge that `first` picks. Of each edge one face has to be picked, and not both. Only where both
-sizes are the same may `first` be left out. -/
+sizes are the same may `first` be left out. Where a size is more than the faces beside the edges leave room for, the refusal
+gives the largest ones that they do, if these can be made. The faces that are made are named as those of `filletedOn`. -/
 def chamferedOn (s : Solid) (edges : List EdgePick) (b : Bevel) (first : List FacePick := []) : Res Solid :=
     Res.asked "chamferedOn" (b.told "a chamfer") do
   if edges.isEmpty then refuse .invalid "no edge is picked"
+  if b.sizes.any (·.sign ≤ 0) then refuse .invalid "its size is not above 0" (b.sizes.map .number)
   let brep ← Brep.make s
   let l := (← brep.pickEdges s edges).filterMap (brep.edges[·]?)
   let sides := (← brep.pickFaces s first).filterMap (brep.faceSides[·]?)
@@ -189,18 +228,163 @@ def chamferedOn (s : Solid) (edges : List EdgePick) (b : Bevel) (first : List Fa
       if n ≠ 1 then refuse .invalid (s!"its sizes differ, and `first` picks {if n = 0 then "neither face" else "both faces"} of an " ++
         "edge; pick the face that the first size is measured on") [.point e.mark]
   let f := sides.filterMap fun (i, out) => (brep.surfs[i]?).map (·.facingOut out)
-  s.bevelledEdges brep [(b, fun e => l.any (·.is e))] fun t => f.any fun u => t.same u == some false
+  let made := fun (b : Bevel) => s.bevelledEdges brep [(b, fun e => l.any (·.is e))] fun t => f.any fun u => t.same u == some false
+  (made b).mapError (smaller made (brep.bevelRoom l (if first.isEmpty then none else some fun u => sides.contains (u.surf, u.out))) b)
 
-/-- `s.shelledOn faces t` hollows `s` out to a wall of thickness `t`, open at the faces that `faces` picks. -/
-def shelledOn (s : Solid) (faces : List FacePick) (t : Surd) : Res Solid := Res.asked "shelledOn" s!"a shell of thickness {t}" do
-  let _ ← (← Brep.make s).pickFaces s faces
-  refuse .unsupported "it is not done"
+/-- The names of the faces of a wall beside a face with the names `l`: those without their features. -/
+def wallNames (l : List String) : List String := (l.filter isQualified).map sideOf |>.eraseDups
+
+/-- `wallHolds made still offset openings` refuses where the boundary of `made`, a wall made from a solid with the boundary `b`, has a
+face that is neither one of `still` nor one of `offset`, the far side of the wall, where nothing of the far side is left, or where
+the wall closes one of `openings`. It gives how exact that boundary is. -/
+def wallHolds (made : Solid) (still offset openings : List (Surf × Bool)) : Res Exactness := do
+  let w ← Brep.make made
+  let there := w.sided
+  if !there.any fun f => offset.any (facesAs f) then refuse .invalid "it leaves no hollow; take a thinner one"
+  if let some (f, _) := there.find? fun f => !(still ++ offset).any (facesAs f) then
+    refuse .unsupported s!"the far side of the wall would have a face on {f.told}, where the solid has none" [.surf f]
+  let on := fun (l : List (Surf × Bool)) (u : Use) => (w.surfs[u.surf]?).any fun f => l.any (facesAs (f, u.out))
+  if let some (f, _) := openings.find? fun f => there.any (facesAs f) && !w.edges.any fun e => e.uses.any (on [f]) && e.uses.any (on offset) then
+    refuse .invalid s!"the wall closes the opening on {f.told}; take a thinner one" [.surf f]
+  return w.exactness
+
+/-- Whether a recipe holds a union. -/
+def hasUnion : Solid → Bool
+  | prim .. | refused _ => false
+  | union .. => true
+  | inter a b | diff a b => a.hasUnion || b.hasUnion
+  | note _ s => s.hasUnion
+
+/-- `b.called s f` is the face `f` of the solid `s` with the boundary `b`, in words: by its name, or by its surface where it has none. -/
+def _root_.LeanKernel.Brep.called (b : Brep) (s : Solid) (f : Surf × Bool) : String :=
+  match f.1.tagsIn s.surfTags |>.filter isQualified, b.sided.any (facesAs f) with
+  | t :: _, true => s!"the face {t}"
+  | _, _ => s!"the face on {f.1.told}"
+
+/-- `b.depth n d` is how deep the solid with the boundary `b` goes behind its flat face on `n · x = d`, where `n` points out of it. It is told
+where all the edges are straight or circles, and the faces flat, cylinders or cones, so that no face goes further than the edges. -/
+def _root_.LeanKernel.Brep.depth (b : Brep) (n : P3) (d : Surd) : Option Surd := do
+  let lows ← b.edges.mapM fun e => match e.curve, e.ends with
+    | .line .., some _ => (e.corners.map fun p => n.dot p).foldl (fun m x => least m (some x)) none
+    | .circle c a _ _ r2, _ => do
+      let k := n.dot a
+      return n.dot c - (← (rootOf "a rim's reach" (r2 * (n.dot n - k * k / a.dot a))).toOption)
+    | _, _ => none
+  if !b.whole.isEmpty || !b.sided.all fun (s, _) => s matches .plane .. | .cyl .. | .cone .. then none
+  let low ← lows.foldl (fun m x => least m (some x)) none
+  return (d - low) / (← (rootOf "a normal" (n.dot n)).toOption)
+
+/-- `s.hollowable b t closed openings` refuses a wall of the thickness `t` inside the solid `s` with the boundary `b` where it is shown to fill the solid
+up. From a point of the hollow one goes on straight away from a flat face of `closed` until the solid ends, and the other way. Where no
+opening is square to that way or slanted to it, both ways end at a face with a wall, so two walls have to fit into the depth
+of the solid. Where the openings only face away from the flat face, one has to. -/
+def hollowable (s : Solid) (b : Brep) (t : Surd) (closed openings : List (Surf × Bool)) : Res Unit := do
+  for f in closed do
+    if let (.plane n d, out) := f then
+      let (n, d) := if out then (n, d) else (-n, -d)
+      let facing : List Int := openings.map fun f => match f with
+        | (.plane m _, out) => if out then (n.dot m).sign else -(n.dot m).sign
+        | _ => 1
+      if facing.any (· > 0) then continue
+      if let some deep := b.depth n d then
+        let most := if facing.any (· < 0) then deep else deep / 2
+        if !t.lt most then
+          refuse .invalid s!"the solid is {deep} deep behind {b.called s f}, so it leaves no hollow; it has to be thinner than {most}"
+            [.surf f.1, .number most]
+
+/-- `s.walled b t closed openings outward` is the wall of `shelledOn` of the solid `s` with the boundary `b`, with how exact the boundary of the
+wall is. It is made in the first of two ways that gives a wall that `wallHolds` accepts. -/
+def walled (s : Solid) (b : Brep) (t : Surd) (closed openings : List (Surf × Bool)) (outward : Bool) : Res (Solid × Exactness) := do
+  let opening := fun (f : Surf) => openings.any fun (g, out) => (g.facingOut out).same f == some false
+  -- The far side faces the other way than the face it comes from where it bounds the hollow.
+  let moved := closed.filterMap fun f => (shifted (if outward then t else -t) (fun _ => false) f).map (f, ·)
+  let turned := fun (f : Surf × Bool) => (f.1, !f.2)
+  let (still, offset) := if outward then (closed.map turned ++ openings, moved.map (·.2)) else (closed ++ openings, moved.map (turned ·.2))
+  let names := fun () =>
+    let named := s.surfTags
+    moved.map fun (f, g) => (g.1, wallNames (f.1.tagsIn named))
+  -- The names come from the faces, since a side that moved is no longer the face that its part names.
+  let bare := fun (s : Solid) => s.renoted fun n => { n with sides := [], named := false }
+  let sure := fun (made : Solid) => do
+    let mark ← wallHolds made still offset openings
+    return (if s.isNamed then made.carrying b.shown s names else made, mark)
+  let moving := fun () => show Res (Solid × Exactness) from do
+    if s.hasUnion then refuse .unsupported "a union's faces are not moved one part at a time"
+    if outward then sure ((bare (← s.sharply t opening)) \ bare s)
+    else sure (← s.shell t opening)
+  let pieces := fun () => show Res (Solid × Exactness) from do
+    let l ← near b t (!outward) (fun f => !opening f) true
+    sure (if outward then unions l \ s else s ∩ unions l)
+  match moving () with
+  | .ok made => return made
+  | .error e => match pieces () with
+    | .ok made => return made
+    | .error e' => throwThe Refusal (if e'.kind matches .invalid || s.hasUnion then e' else e)
+
+/-- `s.shelledOn faces t outward` hollows `s` out to a wall of thickness `t`, open at the faces that `faces` picks; with no face it is
+closed all round. With `outward` the wall lies outside `s` instead, and what was `s` is the hollow. The far side of the wall is each face of `s`
+moved by `t`, extended until the faces meet, so its edges are as sharp as those of `s`; where a face shrinks away, as a round of a
+smaller radius does, its neighbours meet.
+
+The recipe's own surfaces are moved where that is shown to give this (`sharply`), and else the wall is put together from the faces of
+`s` (`near`). Either way the boundary of the wall is looked at: each of its faces has to be one of `s` or one that moved, and
+the openings have to be open. In a part whose faces have names of features, the far side of a face `base.right` has the name `right` in
+the feature that makes the shell. -/
+def shelledOn (s : Solid) (faces : List FacePick) (t : Surd) (outward : Bool := false) : Res Solid :=
+    Res.asked "shelledOn" s!"a shell of thickness {t}" do
+  if t.sign ≤ 0 then refuse .invalid "its thickness is not above 0" [.number t]
+  let b ← Brep.make s
+  let picked := (← b.pickFaces s faces).filterMap (b.faceSides[·]?)
+  let sided := fun (open_ : Bool) => b.faceSides.filterMap fun (i, out) =>
+    if picked.contains (i, out) == open_ then (b.surfs[i]?).map (·, out) else none
+  if (sided false).isEmpty then refuse .invalid "every face is open, so there is no wall"
+  if !outward then s.hollowable b t (sided false) (sided true)
+  let made ← s.walled b t (sided false) (sided true) outward
+  return made.1.withMark (b.exactness.min made.2)
+
+/-- `s.smoothOut b picked` refuses where a face of `picked`, places in `Brep.faceSides`, runs on smoothly into one that is not picked. The
+boundary of `s` is `b`. -/
+def smoothOut (s : Solid) (b : Brep) (picked : List (Nat × Bool)) : Res Unit := do
+  let called := fun (u : Use) => (b.surfs[u.surf]?).elim "a face" fun f => b.called s (f, u.out)
+  -- The way out of the solid at a point of a face.
+  let outward := fun (u : Use) (p : P3) => (b.surfs[u.surf]?).map fun f => if u.out then f.grad p else -(f.grad p)
+  for e in b.edges do
+    for (u, v) in Brep.pairs e.uses do
+      let (u, v) := if picked.contains (u.surf, u.out) then (u, v) else (v, u)
+      if picked.contains (u.surf, u.out) && !picked.contains (v.surf, v.out) then
+        if let (some n, some m) := (outward u e.mark, outward v e.mark) then
+          if (n.cross m).isZero && (n.dot m).sign > 0 then
+            refuse .invalid s!"{called u} runs on smoothly into {called v}, which is not picked; draft it before the round is made, or pick both"
+              [.point e.mark]
+
+/-- `draftHolds after rest picked leant` refuses where the boundary `after` of a drafted solid has a face that is neither one of
+`rest` nor one of `leant`, which are the faces `picked` tilted, or where it lacks one of them. -/
+def draftHolds (after : Brep) (rest picked leant : List (Surf × Bool)) : Res Unit := do
+  let there := after.sided
+  if let some (f, _) := there.find? fun f => !(rest ++ leant).any (facesAs f) then
+    refuse .unsupported s!"it would leave a face on {f.told}, where the solid has none" [.surf f]
+  if let some ((f, _), _) := ((rest ++ picked).zip (rest ++ leant)).find? fun (_, f) => !there.any (facesAs f) then
+    refuse .invalid s!"nothing would be left of the face on {f.told}; take a smaller angle" [.surf f]
 
 /-- `s.draftedOn faces pull level a` tilts the faces that `faces` picks by the angle `a`, about where they meet the plane
-`pull · x = level`, as `draftedBy` does. -/
-def draftedOn (s : Solid) (faces : List FacePick) (_pull : P3) (_level : Surd) (_a : Angle) : Res Solid := Res.asked "draftedOn" "a draft" do
-  let _ ← (← Brep.make s).pickFaces s faces
-  refuse .unsupported "it is not done"
+`pull · x = level`, as `draftedBy` does: they lean in as they rise along `pull`, which may have any length. A face that
+runs on smoothly into one that is not picked, as into a round, is refused, since the two would part. So is an angle with which a
+face of the solid is no longer there. The faces keep their names. -/
+def draftedOn (s : Solid) (faces : List FacePick) (pull : P3) (level : Surd) (a : Angle) : Res Solid := Res.asked "draftedOn" "a draft" do
+  if faces.isEmpty then refuse .invalid "no face is picked"
+  if pull.isZero then refuse .invalid "its pull has no direction"
+  if a.sin.isZero || a.cos.sign ≤ 0 then refuse .invalid "its angle is not one between 0 and 90 degrees, either way"
+  let b ← Brep.make s
+  let l := (← b.pickFaces s faces).filterMap (b.faceSides[·]?)
+  s.smoothOut b l
+  let len ← rootOf "the length of the pull" (pull.dot pull)
+  let (pull, level) := (pull.smul len.inv, level / len)
+  let picked := l.filterMap fun (i, out) => (b.surfs[i]?).map (·, out)
+  let leant ← picked.mapM fun (f, out) => return (← drafted.lean pull level a.cos f (if out then a.sin else -a.sin), out)
+  let made ← s.draftedBy (fun f => picked.any fun (g, out) => (g.facingOut out).same f == some false) pull level a
+  let after ← Brep.make made
+  draftHolds after (b.sided.filter fun f => !picked.any (facesAs f)) picked leant
+  return made.withMark (b.exactness.min after.exactness)
 
 end Solid
 end LeanKernel

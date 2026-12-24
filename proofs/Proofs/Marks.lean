@@ -140,8 +140,12 @@ def filletedOnMark : Prop := ∀ (s t : Solid) (b : Brep) edges r,
   Brep.make s = .ok b → s.filletedOn edges r = .ok t → t.exactness ≤ b.exactness
 
 /-- A shell open at faces that are picked by name is no more exact than the boundary they are found on. -/
-def shelledOnMark : Prop := ∀ (s t : Solid) (b : Brep) faces d,
-  Brep.make s = .ok b → s.shelledOn faces d = .ok t → t.exactness ≤ b.exactness
+def shelledOnMark : Prop := ∀ (s t : Solid) (b : Brep) faces d outward,
+  Brep.make s = .ok b → s.shelledOn faces d outward = .ok t → t.exactness ≤ b.exactness
+
+/-- Fillets of several radii of edges that are picked by name are no more exact than the boundary they are found on. -/
+def filletedOnEachMark : Prop := ∀ (s t : Solid) (b : Brep) rounds,
+  Brep.make s = .ok b → s.filletedOnEach rounds = .ok t → t.exactness ≤ b.exactness
 
 /-- A draft of faces that are picked by name is no more exact than the boundary they are found on. -/
 def draftedOnMark : Prop := ∀ (s t : Solid) (b : Brep) faces pull level a,
@@ -508,28 +512,43 @@ theorem Spec.filletedMark_holds : Spec.filletedMark := fun s t b pick r chain h1
   · cases h
   exact Spec.filletedEdgesMark_holds s t b _ r chain h
 
+private theorem mapError_eq_ok {ε ε' α : Type} {f : ε → ε'} {x : Except ε α} {a : α} (h : x.mapError f = .ok a) :
+    x = .ok a := by
+  cases x with
+  | error e => cases h
+  | ok y => cases h; rfl
+
 theorem Spec.filletedOnMark_holds : Spec.filletedOnMark := fun s t b edges r h1 h => by
   simp only [Solid.filletedOn, h1, ok_bind, Res.asked_eq_ok] at h
-  split at h
-  · cases h
-  split at h
-  · cases h
-  obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
-  exact Spec.filletedEdgesMark_holds s t b _ r _ h
+  repeat' first
+    | exact Spec.filletedEdgesMark_holds s t b _ r _ (mapError_eq_ok h)
+    | obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
+    | split at h
+    | cases h
 
 theorem Spec.chamferedOnMark_holds : Spec.chamferedOnMark := fun s t b edges bevel first h1 h => by
   simp only [Solid.chamferedOn, h1, ok_bind, Res.asked_eq_ok] at h
-  repeat' first | exact Spec.bevelledEdgesMark_holds s t b _ _ h | obtain ⟨_, _, h⟩ := bind_eq_ok.1 h | split at h | cases h
+  repeat' first
+    | exact Spec.bevelledEdgesMark_holds s t b _ _ (mapError_eq_ok h)
+    | obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
+    | split at h
+    | cases h
 
-theorem Spec.shelledOnMark_holds : Spec.shelledOnMark := fun s t b faces d h1 h => by
+theorem Spec.shelledOnMark_holds : Spec.shelledOnMark := fun s t b faces d outward h1 h => by
   simp only [Solid.shelledOn, h1, ok_bind, Res.asked_eq_ok] at h
-  obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
-  cases h
+  repeat' first
+    | exact Exactness.le_trans (ok_withMark h) (Exactness.min_le_left _ _)
+    | obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
+    | split at h
+    | cases h
 
 theorem Spec.draftedOnMark_holds : Spec.draftedOnMark := fun s t b faces pull level a h1 h => by
   simp only [Solid.draftedOn, h1, ok_bind, Res.asked_eq_ok] at h
-  obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
-  cases h
+  repeat' first
+    | exact Exactness.le_trans (ok_withMark h) (Exactness.min_le_left _ _)
+    | obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
+    | split at h
+    | cases h
 
 theorem Spec.easedMark_holds : Spec.easedMark := fun s t b pick r h1 h => by
   simp only [Solid.eased, h1, ok_bind, Res.asked_eq_ok] at h
@@ -565,6 +584,15 @@ theorem Spec.roundedMark_holds : Spec.roundedMark := fun s t b radius h1 h => by
   simp only [Solid.rounded, h1, ok_bind, Res.asked_eq_ok] at h
   peel h
   exact ok_withMark h
+
+theorem Spec.filletedOnEachMark_holds : Spec.filletedOnEachMark := fun s t b rounds h1 h => by
+  simp only [Solid.filletedOnEach, h1, ok_bind, Res.asked_eq_ok] at h
+  repeat' first
+    | exact Spec.filletedEdgesMark_holds s t b _ _ _ h
+    | exact Spec.roundedMark_holds s t b _ h1 h
+    | obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
+    | split at h
+    | cases h
 
 theorem Spec.nearMark_holds : Spec.nearMark := fun b t inward kept sharp l h => by
   simp only [Solid.near] at h
@@ -633,7 +661,7 @@ theorem Spec.boxedMark_holds : Spec.boxedMark := fun sides t h => by
       exact Exactness.le_trans (ok_withMark h) (Exactness.min_le_right _ _)
 
 theorem Spec.sharplyMark_holds : Spec.sharplyMark := fun sides box b u t still h1 h => by
-  simp only [Solid.sharply] at h
+  simp only [Solid.sharply, Solid.trimmed, Solid.peeled, ↓reduceIte] at h
   obtain ⟨⟨asked, m⟩, -, hm⟩ := bind_eq_ok.1 h
   obtain ⟨v, hv, e⟩ := bind_eq_ok.1 hm
   cases e
