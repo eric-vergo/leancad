@@ -38,11 +38,11 @@ def Corner.outsRight (c : Corner) : Bool :=
 
 /-- The edges of the boundary `b` that `Solid.filleted` rounds where `pick` picks: those that it picks, and those that
 run on from them. -/
-def roundsOn (b : Brep) (pick : P3 → Bool) (chain : Rat) (p : P3) : Bool :=
-  let convex := fun (e : Edge) => match corners' b (· == e.mark) fun _ => false with
+def roundsOn (b : Brep) (pick : P3 → Bool) (chain : Rat) (e : Edge) : Bool :=
+  let convex := fun (e : Edge) => match cornersOn b (·.is e) fun _ => false with
     | .ok [c] => some c.convex
     | _ => none
-  (chained chain (fun e h => convex e == convex h) (b.edges.filter (pick ·.mark)) b.edges).any (·.mark == p)
+  (chained chain (fun e h => convex e == convex h) (b.edges.filter (pick ·.mark)) b.edges).any (·.is e)
 
 /-- The disc that touches two flat sides of a convex edge, and where it touches them. -/
 theorem touching_ok {s t : Side} {r : Surd} {o x y : P2} (c1 : s.centre = none) (c2 : t.centre = none)
@@ -79,22 +79,22 @@ theorem rolled_ok {c : Corner} {s : Solid} {b : Brep} {r : Surd} {o x y : P2} (n
     Bool.and_false, Bool.false_and, Bool.false_eq_true, ite_false, ok_bind', Bool.and_self, Bool.not_false]
   rfl
 
-theorem edges_ne_nil {b : Brep} {pick : P3 → Bool} {first : Surf → Bool} {c : Corner}
-    (h : corners' b pick first = .ok [c]) : b.edges ≠ [] := by
+theorem edges_ne_nil {b : Brep} {pick : Edge → Bool} {first : Surf → Bool} {c : Corner}
+    (h : cornersOn b pick first = .ok [c]) : b.edges ≠ [] := by
   intro e
-  unfold corners' at h
+  unfold cornersOn at h
   rw [e] at h
   cases h
 
-/-- What `filletedOnce` gives for one straight edge between flat faces, where the disc does not roll on: the solid less
+/-- What `filletedEdgesOnce` gives for one straight edge between flat faces, where the disc does not roll on: the solid less
 what `Corner.piece` gives. -/
-theorem filletedOnce_ok {s t : Solid} {b : Brep} {pick : P3 → Bool} {r : Surd} {c : Corner} {x y : Stop} {o u w : P2}
-    (one : corners' b pick (fun _ => false) = .ok [c]) (ax : c.axis = none) (c1 : c.first.centre = none)
+theorem filletedEdgesOnce_ok {s t : Solid} {b : Brep} {pick : Edge → Bool} {r : Surd} {c : Corner} {x y : Stop} {o u w : P2}
+    (one : cornersOn b pick (fun _ => false) = .ok [c]) (ax : c.axis = none) (c1 : c.first.centre = none)
     (c2 : c.second.centre = none) (he : c.ends = some (x, y)) (ne : (x.at_ == y.at_) = false)
     (ne' : (y.at_ == x.at_) = false)
-    (roll : c.rolled s b r = .ok (o, u, w, [], [], false, false)) (h : s.filletedOnce b pick r = .ok t) :
+    (roll : c.rolled s b r = .ok (o, u, w, [], [], false, false)) (h : s.filletedEdgesOnce b pick r = .ok t) :
     ∃ f v, c.disc o r = .ok f ∧ c.piece (s, b) u w (some f) = .ok v ∧ t.points = (c.put s v).points := by
-  unfold filletedOnce at h
+  unfold filletedEdgesOnce at h
   rw [one, ok_bind'] at h
   extract_lets named bare tips places at h
   simp only [List.mapM_cons, List.mapM_nil, roll, ok_bind', pure_bind] at h
@@ -139,14 +139,14 @@ theorem filletedOnce_ok {s t : Solid} {b : Brep} {pick : P3 → Bool} {r : Surd}
 /-- What `filleted` gives where the edges that it rounds have one cross-section, which is of a convex edge: it rounds
 them all at once. -/
 theorem filleted_ok {s t : Solid} {b : Brep} {pick : P3 → Bool} {r : Surd} {chain : Rat} {c : Corner}
-    (made : Brep.make s = .ok b) (one : corners' b (roundsOn b pick chain) (fun _ => false) = .ok [c])
+    (made : Brep.make s = .ok b) (one : cornersOn b (roundsOn b pick chain) (fun _ => false) = .ok [c])
     (cv : c.convex = true) (h : s.filleted pick r chain = .ok t) :
-    s.filletedOnce b (roundsOn b pick chain) r = .ok t := by
+    s.filletedEdgesOnce b (roundsOn b pick chain) r = .ok t := by
   simp only [filleted, Res.asked_eq_ok] at h
   split at h
   · cases h
   simp only [made, ok_bind'] at h
-  change (corners' b (roundsOn b pick chain) (fun _ => false) >>= _) = _ at h
+  change (cornersOn b (roundsOn b pick chain) (fun _ => false) >>= _) = _ at h
   rw [one, ok_bind'] at h
   simp only [List.all_cons, List.all_nil, cv, Bool.and_true, Bool.true_or, ite_true] at h
   exact h
@@ -352,7 +352,7 @@ say yes. Let the ball touch each of its two faces before another edge of that fa
 ball of radius `r` in the corner reaches, and nothing else. -/
 theorem round_of_readsRight {s t : Solid} {b : Brep} {pick : P3 → Bool} {chain : Rat} {c : Corner} {x y : Stop}
     {r : Surd} {o u w : P2} (hs : s.Fit) (hp : s.Proper) (flat : Flat s) (fr : r.Fit) (r0 : 0 < r.val)
-    (made : Brep.make s = .ok b) (one : corners' b (roundsOn b pick chain) (fun _ => false) = .ok [c])
+    (made : Brep.make s = .ok b) (one : cornersOn b (roundsOn b pick chain) (fun _ => false) = .ok [c])
     (he : c.ends = some (x, y)) (told : c.readsRight s b = true) (outs : c.outsRight = true)
     (touch : touching c.at_ c.first c.second r c.convex = .ok (o, u, w))
     (past₁ : c.past b c.uses.1 c.at_ c.first u = .ok none) (past₂ : c.past b c.uses.2 c.at_ c.second w = .ok none)
@@ -362,7 +362,7 @@ theorem round_of_readsRight {s t : Solid} {b : Brep} {pick : P3 → Bool} {chain
     t.regular = reg (s.regular \ cusp r.val (corner x.at_.toSpace y.at_.toSpace (across c c.first.into)
       (across c c.second.into))) := by
   obtain ⟨E, ne, s1, s2, li, mid⟩ := edgeRead_of_readsRight hs he told
-  obtain ⟨at0, ov, k⟩ := corners'_line one List.mem_cons_self E.straight
+  obtain ⟨at0, ov, k⟩ := cornersOn_line one List.mem_cons_self E.straight
   obtain ⟨-, -, f, bf, -, -, pf, -⟩ := E.face₁
   obtain ⟨-, -, g, bg, -, -, pg, -⟩ := E.face₂
   obtain ⟨-, k1, k2⟩ := k f g bf bg
@@ -381,7 +381,7 @@ theorem round_of_readsRight {s t : Solid} {b : Brep} {pick : P3 → Bool} {chain
   have fx := E.end₁.fit.1
   have fy := E.end₂.fit.1
   have roll := rolled_ok (s := s) (edges_ne_nil one) touch past₁ past₂
-  obtain ⟨K, v, hK, hv, ht⟩ := filletedOnce_ok one E.straight c1 c2 he (atne fx fy ne) (atne fy fx ne.symm) roll
+  obtain ⟨K, v, hK, hv, ht⟩ := filletedEdgesOnce_ok one E.straight c1 c2 he (atne fx fy ne) (atne fy fx ne.symm) roll
     (filleted_ok made one E.kind h)
   rw [at0, E.kind] at touch
   obtain ⟨-, i1, i2⟩ := E.fit
@@ -458,7 +458,7 @@ radius 1. -/
 private def runsRight : Bool :=
   match Brep.make plainBlock with
   | .error _ => false
-  | .ok b => match corners' b (roundsOn b (· == edgeMiddle) 1) (fun _ => false) with
+  | .ok b => match cornersOn b (roundsOn b (· == edgeMiddle) 1) (fun _ => false) with
     | .ok [c] => c.ends.isSome && c.readsRight plainBlock b && c.outsRight &&
       match touching c.at_ c.first c.second 1 c.convex with
       | .ok (_, u, w) => (match c.past b c.uses.1 c.at_ c.first u with | .ok none => true | _ => false) &&
@@ -472,7 +472,7 @@ private theorem run_runsRight : runsRight = true := by decide +kernel
 /-- The round of radius 1 of the top front edge of the block of 4 by 2 by 3 passes every test of
 `round_of_readsRight`. `exists_rounded_block` tells what it is. -/
 theorem exists_round_tested : ∃ b c x y o u w, Brep.make plainBlock = .ok b ∧
-    corners' b (roundsOn b (· == edgeMiddle) 1) (fun _ => false) = .ok [c] ∧ c.ends = some (x, y) ∧
+    cornersOn b (roundsOn b (· == edgeMiddle) 1) (fun _ => false) = .ok [c] ∧ c.ends = some (x, y) ∧
     c.readsRight plainBlock b = true ∧ c.outsRight = true ∧
     touching c.at_ c.first c.second 1 c.convex = .ok (o, u, w) ∧
     c.past b c.uses.1 c.at_ c.first u = .ok none ∧ c.past b c.uses.2 c.at_ c.second w = .ok none := by
