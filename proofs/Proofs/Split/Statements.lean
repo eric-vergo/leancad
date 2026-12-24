@@ -44,8 +44,16 @@ structure Bodies.Divide (b : Bodies) (A : Set Space) : Prop where
   apart : b.list.Pairwise fun x y => Disjoint (interior x.solid.regular) (interior y.solid.regular)
   volume : (b.list.map fun x => volume x.solid.regular).sum = volume A
 
-/-- A cutter is tame when each solid that it gives is. -/
-def Cutter.Tame (c : Cutter) : Prop := ∀ box t, c.solidFor box = .ok t → t.Tame
+/-- A cutter is tame when each solid that it gives, and that the kernel accepts, is. A split by a solid that the kernel
+does not accept is refused. -/
+def Cutter.Tame (c : Cutter) : Prop := ∀ box t, c.solidFor box = .ok t → t.no = none → t.Tame
+
+/-- `x.isWhole tool f` is whether the kernel finds the body `x` to be on one side of `tool`: boxes show it, or, where boxes
+do not tell, one of the two halves has a boundary with no face. -/
+def Body.isWhole (x : Body) (tool : Solid) (f : String) : Res Bool :=
+  match x.box?.bind (x.solid.seenBy tool) with
+  | some s => .ok (s != .through)
+  | none => (x.halves tool f).anyM (·.isEmpty)
 
 /-- `b.From s` says that the part `b` comes from the solid `s` by splits: it is `s` as its one body, or a split of such a
 part by a tame tool, with the names of a feature or without. A split is `Bodies.split`, which looks for the bodies that the
@@ -79,14 +87,13 @@ def splitMissed : Prop := ∀ s t : Solid, t.Tame →
   ((s ∩ t).regular = ∅ ↔ Disjoint (interior s.regular) (interior t.regular)) ∧
   ((s ∩ t).regular = ∅ → (s \ t).regular = s.regular)
 
-/-- What `Bodies.split` gives, where it does not refuse. The cutter gives a tool, and each body `x` of the part that is to be
-split stays the same value, or is replaced by its two halves. It is replaced just when the kernel finds for both
-halves a boundary with a face. A body that is not to be split stays. -/
+/-- What `Bodies.split` gives, where it does not refuse. The cutter gives a tool that the kernel accepts, and each body `x`
+of the part that is to be split stays the same value, or is replaced by its two halves. It is replaced just when the
+kernel finds that it is not on one side of the tool (`Body.isWhole`). A body that is not to be split stays. -/
 def splitRuns : Prop := ∀ (b c : Bodies) (tool : Cutter) (only : List String) (name : String),
-  b.split tool only name = .ok c → ∃ box t, tool.solidFor box = .ok t ∧
+  b.split tool only name = .ok c → ∃ box t, tool.solidFor box = .ok t ∧ t.no = none ∧
     c.list = b.list.flatMap fun x =>
-      if (only.isEmpty || only.contains x.name) &&
-        (x.halves (t.called name) name).all (·.isEmpty matches .ok false)
+      if (only.isEmpty || only.contains x.name) && (x.isWhole (t.called name) name matches .ok false)
       then x.halves (t.called name) name else [x]
 
 /-- Any chain of splits. The bodies that splits make of a solid divide it among them: together they are the solid, no

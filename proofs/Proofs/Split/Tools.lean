@@ -93,7 +93,7 @@ theorem tame_ring {c a : P3} {R r : Surd} (h : (ring c a R r).no = none) : (ring
   dsimp only
   split <;> simp [surfsOf, Surf.Tested]
 
-private theorem tested_turnedSide {a b : P2} {f : Surf × Bool} (h : turnedSide a b = some f) : f.1.Tested := by
+theorem tested_turnedSide {a b : P2} {f : Surf × Bool} (h : turnedSide a b = some f) : f.1.Tested := by
   unfold turnedSide at h
   dsimp only at h
   split_ifs at h <;> cases h <;> trivial
