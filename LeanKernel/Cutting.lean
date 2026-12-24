@@ -36,6 +36,8 @@ continuation does.
 * `LeanKernel.Cutter.placed`: a cutter moved by a frame.
 * `LeanKernel.Leg.reversed`: a profile gone along the other way, which swaps the two sides of an open one.
 * `LeanKernel.Body.pieces`, `LeanKernel.Bodies.loose`: how many loose pieces a body is in.
+* `LeanKernel.Bodies.reports`: the measures of all bodies.
+* `LeanKernel.Body.label`: a short name of a body, to be shown.
 
 ## Tags
 
@@ -347,8 +349,12 @@ end Cutter
 
 /-! ### Loose pieces -/
 
-/-- `b.lumps` is how many solids the boundary `b` bounds, of which no two share more than an edge. -/
-def Brep.lumps (b : Brep) : Res Nat := return (← (Step.body b).run {}).1.length
+/-- `b.lumps` is how many solids the boundary `b` bounds, of which no two share more than an edge. A boundary of one shell bounds
+one solid. Where there are more, some can be cavities, and they are sorted as for a file (`Step.body`). -/
+def Brep.lumps (b : Brep) : Res Nat := do
+  let shells := (Solid.shellsOf b).toOption.map (·.length + b.whole.length)
+  if shells == some 1 then return 1
+  return (← (Step.body b).run {}).1.length
 
 /-- `x.pieces` is how many loose pieces the body `x` is in. -/
 def Body.pieces (x : Body) : Res Nat := do (← x.boundary.get).lumps
@@ -357,5 +363,30 @@ def Body.pieces (x : Body) : Res Nat := do (← x.boundary.get).lumps
 def Bodies.loose (b : Bodies) : List String := b.list.filterMap fun x => match x.pieces with
   | .ok n => if n > 1 then some s!"{x.name} is in {n} loose pieces" else none
   | .error _ => none
+
+/-- `b.reports` is the name and the report of each body of `b`, in order, worked out side by side. Each is kept in its body, so that
+asking again costs nothing. -/
+def Bodies.reports (b : Bodies) : List (String × Res Report) :=
+  (b.list.map fun x => (x.name, Task.spawn fun _ => x.measures.get)).map fun (t, r) => (t, r.get)
+
+/-! ### Short names -/
+
+/-- The features among the parts of the name of a body that it is inside of, in order. It is `none` where the name is not one that splits give. -/
+private def insides : List String → Option (List String)
+  | [] => some []
+  | f :: side :: rest =>
+    if side == "inside" then (insides rest).map (f :: ·) else if side == "outside" then insides rest else none
+  | [_] => none
+
+/-- `x.label` is a short name of the body `x`, to be shown: the features that it lies inside of, as `right.back.top` for
+`right.inside.back.inside.top.inside`, or `rest` where it is outside of all. Two bodies that splits made of one solid have different ones: at the
+first split that parts them only one of them is inside. A body of another name is shown by that. -/
+def Body.label (x : Body) : String :=
+  let l := x.name.splitOn "."
+  -- A body that was split has its own name in front.
+  match insides l <|> insides (l.drop 1) with
+  | some [] => "rest"
+  | some l => ".".intercalate l
+  | none => x.name
 
 end LeanKernel

@@ -129,7 +129,9 @@ def _root_.LeanKernel.Body.cut (x : Body) (tool : Solid) (carried : List Carried
   for c in carried do
     if seen c.zone == some .clear then continue
     for y in l do
-      if ((← y.boundary.get).faceNames y.solid).any (·.contains s!"{f}.{c.face}") then
+      -- Where the face lies on one that the body had, it cuts nothing: there the side has a name of the body too.
+      if ((← y.boundary.get).edgeNames y.solid).any (·.any fun names => names.contains s!"{f}.{c.face}" &&
+          names.all (·.startsWith s!"{f}.")) then
         throwThe Refusal (if x.name.isEmpty then c.why else c.why.reworded (s!"in the body {x.name}: {·}"))
   return l
 
