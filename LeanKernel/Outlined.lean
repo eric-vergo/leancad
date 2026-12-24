@@ -46,16 +46,18 @@ def legNames (start : P2) (legs : List Leg) (names : List String) : List (P2 × 
     (a, l, names[i]?.getD s!"side{i + 1}")
 
 /-- The names of the straight legs that the side from `p` to `q` of a part has a stretch in common with: more than one where
-legs run on straight. A side where the outline was cut has none, and is a `cut`. -/
+legs run on straight. A side where the outline was cut has none. It is no wall, and has the names of the legs on the line
+through it, whose walls lie in its plane, or is a `cut`. -/
 def sideNames (l : List (P2 × Leg × String)) (p q : P2) : List String :=
   let on := fun (a b x : P2) =>
     left a b x = 0 && ((x.1 - a.1) * (x.1 - b.1)).sign ≤ 0 && ((x.2 - a.2) * (x.2 - b.2)).sign ≤ 0
-  match l.filterMap fun
-    | (a, .to b, t) =>
-      if a != b && (([a, b].filter (on p q ·)) ++ [p, q].filter (on a b ·)).eraseDups.length > 1 then some t else none
-    | _ => none with
-  | [] => ["cut"]
-  | names => names
+  let straight := l.filterMap fun
+    | (a, .to b, t) => if a != b && left p q a = 0 && left p q b = 0 then some (a, b, t) else none
+    | _ => none
+  let along := straight.filter fun (a, b, _) => (([a, b].filter (on p q ·)) ++ [p, q].filter (on a b ·)).eraseDups.length > 1
+  match along, straight with
+  | [], [] => ["cut"]
+  | [], l | l, _ => l.map (·.2.2)
 
 /-- The name of the curved leg that the cap `c` is over. -/
 def capName (l : List (P2 × Leg × String)) (c : Cap) : String :=
@@ -100,7 +102,7 @@ last. -/
 def extrudedPath (start : P2) (legs : List Leg) (lo hi : Surd) (names : List String := []) : Solid :=
   let l := legNames start legs names
   labelling (within start legs (fun part => label ((sides part).map (fun (a, b) => sideNames l a b) ++ [["top"], ["bottom"]]))
-    fun c => label ([capName l c] :: ((if c.a == c.b then [] else [["cut"]]) ++ [["top"], ["bottom"]])))
+    fun c => label ([capName l c] :: ((if c.a == c.b then [] else [sideNames l c.a c.b]) ++ [["top"], ["bottom"]])))
     (extrudePath start legs lo hi)
 
 /-- `revolvedPath start legs names` is `revolvePath start legs`, with names for the faces that the legs sweep, as
