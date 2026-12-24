@@ -265,6 +265,8 @@ def checkRoom (l : Array Stretch) (closed : Bool) (r : Float) (radius : Surd) : 
         let d := (spots[i]! - spots[j]!).len
         if d < best.1 then best := (d, j)
     return best).map Task.get
+  -- The least distance of all, so that the radius named fits everywhere.
+  let mut closest : Float × Pt := (1 / 0, ⟨0, 0, 0⟩)
   for i in [0:n + 1] do
     let (_, j) := found[i]!
     if j ≤ n then
@@ -276,9 +278,10 @@ def checkRoom (l : Array Stretch) (closed : Bool) (r : Float) (radius : Surd) : 
           if (place u - place v).len < (place x - place y).len && apart u v > pi * r then x := u; y := v
         by_ := by_ / 2
       let d := (place x - place y).len
-      if d ≤ 2 * r * (1 + Tol.way) then
-        refuse .invalid s!"a pipe of radius {said r} on a path of which two parts come within {said d} of each other, at {saidAt (place x)}: it would cross \
-          itself there. A pipe of a radius below {said (min (d / 2) least.1)} fits" [.number radius]
+      if d < closest.1 then closest := (d, place x)
+  if closest.1 ≤ 2 * r * (1 + Tol.way) then
+    refuse .invalid s!"a pipe of radius {said r} on a path of which two parts come within {said closest.1} of each other, at \
+      {saidAt closest.2}: it would cross itself there. A pipe of a radius below {said (min (closest.1 / 2) least.1)} fits" [.number radius]
 
 /-- The surfaces about a path at the distance `r`, two for each stretch, with borders that run on from one stretch to the next, and the circles in
 which they begin and end, each in two halves. -/
