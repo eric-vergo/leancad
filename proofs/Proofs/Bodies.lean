@@ -81,21 +81,32 @@ private theorem mapM_forall₂ {α β : Type} {f : α → Res β} : ∀ {l : Lis
     cases h
     exact .cons hy (mapM_forall₂ hs)
 
+/-- One body is cut into its two halves on either side of the tool, or left as it is. -/
+private theorem cut_eq_ok {x : Body} {tool : Solid} {carried : List Carried} {f : String} {m : List Body}
+    (h : x.cut tool carried f = .ok m) : m = [x] ∨ m = x.halves tool f := by
+  simp only [Body.cut] at h
+  split at h <;> obtain ⟨w, _, h⟩ := bind_eq_ok.1 h <;> split at h
+  · cases h; exact .inl rfl
+  · obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
+    cases h; exact .inr rfl
+  · cases h; exact .inl rfl
+  · obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
+    cases h; exact .inr rfl
+
 theorem Spec.splitBodies_holds : Spec.splitBodies := fun b t tool only f h => by
   simp only [Bodies.split, Res.during_eq_ok] at h
   obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
   obtain ⟨c, _, h⟩ := bind_eq_ok.1 h
+  split at h
+  · cases h
   obtain ⟨l, hl, h⟩ := bind_eq_ok.1 h
-  refine ⟨c.called f, l, ?_, (mapM_forall₂ hl).imp fun x m hx => ?_⟩
+  refine ⟨c.called f, l, ?_, (List.forall₂_map_left_iff.1 (mapM_forall₂ hl)).imp fun x m hx => ?_⟩
   · split at h
     · cases h
     · cases h; rfl
   · split at hx
     · cases hx; exact .inl rfl
-    · obtain ⟨_, _, hx⟩ := bind_eq_ok.1 hx
-      split at hx <;> cases hx
-      · exact .inl rfl
-      · exact .inr rfl
+    · exact cut_eq_ok hx
 
 theorem Spec.solidSplitBodies_holds : Spec.solidSplitBodies := fun s t tool f h => by
   obtain ⟨c, l, ht, hl⟩ := Spec.splitBodies_holds _ _ _ _ _ h

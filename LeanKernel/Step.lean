@@ -1166,7 +1166,7 @@ private def seamed? (b : Brep) (f : Face) : Res (Option Seamed) := do
   if !held && !([start] ++ stop.toList).any bare then return none
   let wide := trails.foldl (fun m (_, l) => l.foldl (fun m (u, v) => max m (max u.abs v.abs)) m) (0 : Float)
   let corners := all.flatMap fun c => (c.ends.map fun (p, q) => [flat (P3.float p), flat (P3.float q)]).getD []
-  let ways : List Way := (List.range 48).filterMap fun (k : Nat) =>
+  let allWays : List Way := (List.range 48).filterMap fun (k : Nat) =>
     let turn := tau * (k.toFloat + 0.37) / 48
     let (x, y) := (floatRat (turn.cos * 8).round, floatRat (turn.sin * 8 / long * 1024).round / 1024)
     let (xf, yf) : Float × Float := let (x, y) := (x.float, y.float * long); let l := (x * x + y * y).sqrt; (x / l, y / l)
@@ -1178,8 +1178,10 @@ private def seamed? (b : Brep) (f : Face) : Res (Option Seamed) := do
       let ((s, c), (s', c')) := (off p, off q); (s < 0) != (s' < 0) && (c * s' - c' * s) / (s' - s) > wide * Tol.corner).length)
     -- Along the frame itself, or halfway, it may go through the point that a circle starts from.
     let aligned := x = 0 || y = 0 || (xf.abs - yf.abs).abs < Tol.aligned
-    if aligned || clear < 0.02 || hits.any fun (c, n) => n > 0 && c.edge.tips.isSome then none
+    if aligned || clear < 0.02 then none
     else some ⟨e.smul (Surd.ofRat x) + g.smul (Surd.ofRat y), hits, (hits.map (·.2)).sum, clear⟩
+  -- A seam cuts the edges that it crosses, and one whose ends were moved cannot be cut.
+  let ways := allWays.filter fun w => !w.hits.any fun (c, n) => n > 0 && c.edge.tips.isSome
   -- The places along one of the ways at which it crosses the edges, in order.
   let crossed := fun (way : Way) => do
     let d := way.along
@@ -1229,6 +1231,12 @@ private def seamed? (b : Brep) (f : Face) : Res (Option Seamed) := do
       let some way := Way.least left | break
       if (← crossed way).2.2.2.head?.any (·.beyond) then best := some way; break
       left := left.filter (·.along != way.along)
+  -- Where every way crosses an edge that cannot be cut, one of them still tells whether the face holds a point of the axis. On a
+  -- surface that goes on without end, a face does not if a meridian misses its edges.
+  if best.isNone && !held then
+    if let some way := Way.least (allWays.filter fun w => w.count > 0 || stop.isNone) then
+      let (low, high) := poles (← crossed way)
+      unless low || high do return none
   let some way := best
     | refuse .unsupported "a face round its surface's axis with no meridian clear of its corners" [.surf f.surf]
   let (m, start, stop, l) ← crossed way
