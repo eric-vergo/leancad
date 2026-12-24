@@ -3,6 +3,7 @@ import BrepBench.angles
 import LeanKernel.Alg
 import LeanKernel.Checked
 import Tests.Account
+import Tests.Copies
 import Tests.Kernel
 import Tests.Names
 import Tests.Features
@@ -5759,6 +5760,7 @@ def main (args : List String) : IO UInt32 := do
   failed := failed + (← NameTests.run say)
   failed := failed + (← FeatureTests.run say)
   failed := failed + (← CuttingTests.run say)
+  failed := failed + (← CopyTests.run say)
   failed := failed + (← RefusalTests.run say)
   failed := failed + (← TurnedTests.run say)
   -- Each case is printed as it finishes, with how long it took, so that slow ones stand out. We use as many workers as

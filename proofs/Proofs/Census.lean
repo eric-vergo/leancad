@@ -1,5 +1,6 @@
 import Lean
 import Proofs.Bodies
+import Proofs.Copies
 import Proofs.Marks
 
 /-!
@@ -67,7 +68,11 @@ def choosing : List (Name × Name) := [
   (``Bodies.split, ``Spec.splitBodies_holds), (``Solid.split, ``Spec.solidSplitBodies_holds),
   (``Bodies.onEach, ``Spec.onEachBodies_holds), (``Bodies.on, ``Spec.onBodies_holds),
   (``Bodies.splitAs, ``Spec.splitAsBodies_holds), (``Body.halves, ``Spec.halvesOf_holds), (``Body.of, ``Spec.bodyOf_holds),
-  (``instInhabitedBody, ``Spec.noBody_holds), (``instNamedBodies, ``Spec.calledBodies_holds)]
+  (``instInhabitedBody, ``Spec.noBody_holds), (``instNamedBodies, ``Spec.calledBodies_holds),
+  (``Bodies.apart, ``Spec.apartBodies_holds), (``Bodies.copied, ``Spec.copiedBodies_holds), (``Bodies.mirrored, ``Spec.mirroredBodies_holds),
+  (``Solid.copiedApart, ``Spec.copiedApartBodies_holds), (``Solid.mirroredApart, ``Spec.mirroredApartBodies_holds),
+  (``Solid.apartAlong, ``Spec.apartAlongBodies_holds), (``Solid.apartAround, ``Spec.apartAroundBodies_holds),
+  (``Bodies.copiedAlong, ``Spec.copiedAlongBodies_holds), (``Bodies.copiedAround, ``Spec.copiedAroundBodies_holds)]
 
 /-- Whether the module `m` is one of the kernel's. -/
 def ofKernel (m : Name) : Bool := (`LeanKernel).isPrefixOf m

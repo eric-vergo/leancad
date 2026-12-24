@@ -1,0 +1,343 @@
+import LeanKernel.Several
+
+/-!
+# Mirrored parts and patterns of copies
+
+In this file we define the features that repeat something: a part with its mirror image, and copies of a part, of a tool
+or of a body, along one or two directions or round an axis:
+
+    def plate : Res Solid := feature do return block (vec 0 0 0) (vec 20 10 1)
+    def drill : Res Solid := feature do return cylinder (vec 2 2 (-1)) (vec 2 2 2) 1
+    def holes : Res Solid := feature do (← plate).cutAlong (← drill) (vec 1 0 0) 4 5 (vec 0 1 0) 3 2
+    def whole : Res Solid := feature do (← holes).mirrored ⟨vec 0 0 0, vec 0 1 0, vec 0 0 1, vec 1 0 0⟩
+
+Every copy has a number, which is that of its place and not of its turn: the third along the first direction is `3`, the
+third along the first and second along the second is `3-2`. So a copy keeps its number when more are added, or when others are
+left out. The faces of the copy `3` that the feature `holes` makes of a tool are `holes.3.wall` and so on. Of a whole part,
+the copy `1` is the part itself, with the names it has, and the face `base.top` of another copy is `whole.2.base.top`: the
+name of the feature that made it, its number, and the name of the face that it is a copy of.
+
+A copy is placed by a rigid motion or a reflection, which is checked for each. Copies that overlap or touch are joined by the
+kernel's union, and copies that are bodies of their own are refused where two overlap.
+
+## Main definitions
+
+* `LeanKernel.Axis`: a line in space, and `LeanKernel.Solid.faceAxis`, that of a round face picked by name.
+* `LeanKernel.Pattern`: where copies are.
+* `LeanKernel.Pattern.copies`: the copies, each with its number and its frame.
+* `LeanKernel.Solid.mirrored`, `LeanKernel.Solid.mirroredApart`, `LeanKernel.Bodies.mirrored`: mirror images of a part, joined to it
+  or in its place, or as bodies.
+* `LeanKernel.Solid.cutCopies`, `LeanKernel.Solid.joinCopies`: a part with copies of a tool cut away, or of a piece added.
+* `LeanKernel.Solid.copied`, `LeanKernel.Solid.copiedApart`, `LeanKernel.Bodies.copied`: copies of a whole part, joined or as bodies.
+* `LeanKernel.Solid.cutAlong`, `LeanKernel.Solid.cutAround` and those named like them: the same, with the numbers of the pattern as
+  arguments.
+
+## Tags
+
+mirror, reflection, pattern, array, copy, name
+-/
+
+namespace LeanKernel
+
+/-- The line through `point` along `dir`. Angles about it are right-handed. -/
+structure Axis where
+  point : P3
+  dir : P3
+deriving BEq, Repr, Inhabited
+
+namespace Axis
+
+/-- The x axis. -/
+def x : Axis := ⟨vec 0 0 0, vec 1 0 0⟩
+/-- The y axis. -/
+def y : Axis := ⟨vec 0 0 0, vec 0 1 0⟩
+/-- The z axis. -/
+def z : Axis := ⟨vec 0 0 0, vec 0 0 1⟩
+
+end Axis
+
+/-- A copy of something: its number in the pattern, and the frame `o`, `i`, `j`, `k` that it is placed by (`Solid.placed`). -/
+structure Copy where
+  number : String
+  o : P3 := vec 0 0 0
+  i : P3 := vec 1 0 0
+  j : P3 := vec 0 1 0
+  k : P3 := vec 0 0 1
+  /-- How exact the numbers of the frame are. -/
+  mark : Exactness := .exact
+  /-- Whether this is the thing itself, where it is. -/
+  first : Bool := false
+deriving Repr, Inhabited
+
+/-- `c.place s` is the solid `s` where the copy `c` is. The frame has to be one that keeps every length. -/
+def Copy.place (c : Copy) (s : Solid) : Res Solid := do
+  if c.first then return s
+  if c.i.dot c.i != 1 then refuse .invalid s!"the copy {c.number} would have another size" [.point c.i]
+  return (← s.placed c.o c.i c.j c.k).withMark c.mark
+
+/-- Where copies are. The first of them is the thing itself. -/
+inductive Pattern where
+  /-- `count` copies along `dir`, each at `distance` from the one before, and of that row `count2` along `dir2`, each at
+  `distance2` from the one before. The length of a direction does not matter. A distance below zero goes the other way. -/
+  | along (dir : P3) (distance : Surd) (count : Nat) (dir2 : P3 := vec 0 1 0) (distance2 : Surd := 1) (count2 : Nat := 1)
+  /-- `count` copies turned about `axis`, each by `angle`, in degrees, from the one before. Where it is not given, they share a
+  whole turn evenly. An angle whose cosine and sine square roots do not give is rounded and marked so (`Angle.ofDegrees`). -/
+  | around (axis : Axis) (count : Nat) (angle : Rat := 360 / count)
+  /-- The thing and its mirror image at `plane`. -/
+  | mirror (plane : FaceFrame)
+deriving Repr, Inhabited
+
+namespace Pattern
+
+/-- The step of `distance` along `dir`, where `count` copies need one. -/
+def step (dir : P3) (distance : Surd) (count : Nat) : Res P3 := do
+  if count = 0 then refuse .invalid "a pattern of no copies: the count is 1 or more"
+  if count = 1 then return vec 0 0 0
+  if dir.isZero then refuse .invalid "a pattern along no direction: one of its three numbers has to differ from 0" [.point dir]
+  if distance.isZero then refuse .invalid "a pattern whose copies are at the distance 0, so all in one place" [.number distance]
+  return dir.smul (distance / (← rootOf "the length of a pattern's direction" (dir.dot dir)))
+
+/-- The frame of the turn by `t` about `axis`, whose direction is not zero. -/
+def turn (axis : Axis) (t : Angle) (number : String) : Res Copy := do
+  let a := axis.dir
+  let a2 := a.dot a
+  let s ← if t.sin.isZero then pure 0 else (rootOf "the length of an axis" a2).map (t.sin / ·)
+  -- What is along the axis stays, and what is across it turns.
+  let to := fun (v : P3) => v.smul t.cos + (a.cross v).smul s + a.smul (a.dot v * (1 - t.cos) / a2)
+  return { number, o := axis.point - to axis.point, i := to (vec 1 0 0), j := to (vec 0 1 0), k := to (vec 0 0 1), mark := t.mark }
+
+/-- The frame of the reflection at the plane through `p` square to `n`, which is not zero. -/
+def reflection (p n : P3) (number : String) : Copy :=
+  let n2 := n.dot n
+  let to := fun (v : P3) => v - n.smul (2 * n.dot v / n2)
+  { number, o := n.smul (2 * n.dot p / n2), i := to (vec 1 0 0), j := to (vec 0 1 0), k := to (vec 0 0 1) }
+
+/-- The copies of the pattern `p`, in the order of their numbers. No two are in one place. -/
+def copies : Pattern → Res (List Copy)
+  | along dir distance count dir2 distance2 count2 => do
+    let d ← step dir distance count
+    let e ← step dir2 distance2 count2
+    if count > 1 && count2 > 1 && (d.cross e).isZero then
+      refuse .invalid s!"a pattern whose two directions {dir} and {dir2} are along one line" [.point dir, .point dir2]
+    return (List.range count2).flatMap fun (m : Nat) => (List.range count).map fun (n : Nat) =>
+      { number := if m = 0 then s!"{n + 1}" else s!"{n + 1}-{m + 1}", first := m = 0 && n = 0
+        o := d.smul (.ofRat n) + e.smul (.ofRat m) }
+  | around axis count angle => do
+    if count = 0 then refuse .invalid "a pattern of no copies: the count is 1 or more"
+    if count > 1 && axis.dir.isZero then
+      refuse .invalid "a pattern about an axis of no direction: one of its three numbers has to differ from 0" [.point axis.dir]
+    (List.range count).mapM fun (n : Nat) => do
+      let a := angle * n
+      let number := s!"{n + 1}"
+      if n = 0 then return { number, first := true }
+      if (a / 360).den = 1 then
+        refuse .invalid s!"the copy {number}, turned by {Flat.showRat a}°, is where the first is: give a smaller count or another angle"
+      turn axis (Angle.ofDegrees a) number
+  | mirror plane => do
+    if plane.k.isZero then refuse .invalid "a mirror whose plane has no normal" [.point plane.k]
+    return [{ number := "1", first := true }, reflection plane.o plane.k "2"]
+
+/-- The copies of `p` but for those whose numbers are in `without`. -/
+def copiesBut (p : Pattern) (without : List String) : Res (List Copy) := do
+  let l ← p.copies
+  if let some t := without.find? fun t => !l.any (·.number == t) then
+    let last := (l.getLast?.map (·.number)).getD ""
+    refuse .invalid s!"there is no copy {t} to leave out: the copies are 1 to {last}"
+  let l := l.filter fun c => !without.contains c.number
+  if l.isEmpty then refuse .invalid "a pattern with every copy left out"
+  return l
+
+end Pattern
+
+namespace Solid
+
+/-- `s.faceAxis pick` is the axis of the one face of `s` that `pick` picks, which is round: that of a cylinder, a cone, a ring or
+another surface of revolution. -/
+def faceAxis (s : Solid) (pick : FacePick) : Res Axis := Res.asked "faceAxis" "an axis on a face" do
+  let b ← Brep.make s
+  let [f] ← b.pickFaces s [pick] | refuse .invalid "one face has to be picked"
+  match b.shown[f]? with
+  | some (.cyl c a _) | some (.cone c a _) | some (.torus c a _ _) | some (.quad c a ..) | some (.spun c a _) | some (.lathe c a ..) =>
+    return ⟨c, a⟩
+  | some t => refuse .invalid s!"the face is on {t.told}, which has no axis" [.surf t]
+  | none => refuse .invalid "one face has to be picked"
+
+/-- `s.numberedBy f number tool` is the recipe `s` for the copy `number` that the feature `f` makes of it. The name of each surface has the
+feature and the number in front: `f.3.base.top`. Names of `f` itself, and where `s` is a tool that one feature made, those of that
+feature, have them in its place: `f.3.wall`. -/
+def numberedBy (s : Solid) (f number : String) (tool : Bool) : Solid :=
+  let s := s.called f
+  let feature := fun (t : String) => String.ofList (t.toList.takeWhile (· != '.'))
+  let one := match (s.tags.map feature).eraseDups with
+    | [g] => if tool then g else f
+    | _ => f
+  let name := fun (t : String) =>
+    if isQualified t && (feature t == f || feature t == one) then s!"{f}.{number}" ++ String.ofList (t.toList.dropWhile (· != '.'))
+    else s!"{f}.{number}.{t}"
+  s.renoted fun n => { n with sides := n.sides.map fun (t, l) => (t, l.map name) }
+
+/-- The copies `l` of a tool or a piece `s` that the feature `f` makes. -/
+def toolCopies (s : Solid) (l : List Copy) (f : String) : Res (List Solid) :=
+  l.mapM fun c => c.place (s.numberedBy f c.number true)
+
+/-- The copies `l` of a part `s` that the feature `f` makes. The first is `s` with the names it has. -/
+def partCopies (s : Solid) (l : List Copy) (f : String) : Res (List Solid) :=
+  l.mapM fun c => c.place (if c.first then s else s.numberedBy f c.number false)
+
+/-- `s.cutCopies tool p` is `s` with the copies of `tool` in the pattern `p` cut away, but for those whose numbers are in `without`. -/
+def cutCopies (s tool : Solid) (p : Pattern) (without : List String := [])
+    (name : String := by exact LeanKernel.featureName decl_name%) : Res Solid := Res.during "cutCopies" do
+  return cuts s (← tool.toolCopies (← p.copiesBut without) name)
+
+/-- `s.joinCopies piece p` is `s` joined to the copies of `piece` in the pattern `p`, but for those whose numbers are in `without`. -/
+def joinCopies (s piece : Solid) (p : Pattern) (without : List String := [])
+    (name : String := by exact LeanKernel.featureName decl_name%) : Res Solid := Res.during "joinCopies" do
+  return (← piece.toolCopies (← p.copiesBut without) name).foldl (· ∪ ·) s
+
+/-- `s.copied p` is the copies of `s` in the pattern `p` joined to one part, but for those whose numbers are in `without`. -/
+def copied (s : Solid) (p : Pattern) (without : List String := [])
+    (name : String := by exact LeanKernel.featureName decl_name%) : Res Solid := Res.during "copied" do
+  match ← s.partCopies (← p.copiesBut without) name with
+  | [] => refuse .invalid "a pattern with every copy left out"
+  | a :: l => return l.foldl (· ∪ ·) a
+
+/-- `s.mirrored plane` is the part `s` joined to its mirror image at `plane`. Without `keep` it is the image alone, whose faces have
+the names that they have in `s`. -/
+def mirrored (s : Solid) (plane : FaceFrame) (keep : Bool := true)
+    (name : String := by exact LeanKernel.featureName decl_name%) : Res Solid := Res.during "mirrored" do
+  if keep then s.copied (.mirror plane) [] name else
+    match ← (Pattern.mirror plane).copies with
+    | [_, c] => c.place s
+    | _ => refuse .invalid "a mirror has two copies"
+
+end Solid
+
+namespace Bodies
+
+/-- `apart l` is the bodies of `l`, and is refused where two of them overlap, that is where some volume is in both, and one of the two
+is new, as its flag says. Bodies that touch pass; at an angle that is rounded they can overlap by as much as that is off, and are
+refused. Where the boundaries that show that two bodies do not overlap are not exact, the two are marked as no more exact than
+those. -/
+def apart (l : List (Body × Bool)) : Res (List Body) := do
+  let boxed := l.map fun (x, new) => (x, new, x.solid.extent)
+  let pairs := (Brep.pairs boxed).filter fun ((_, m, a), (_, n, b)) => (m || n) && match a, b with
+    | some a, some b => (a.meet b).any fun c => c.lo.1 < c.hi.1 && c.lo.2.1 < c.hi.2.1 && c.lo.2.2 < c.hi.2.2
+    | _, _ => true
+  let tried := pairs.map fun ((x, _), (y, _)) => (x.name, y.name, Task.spawn fun _ => do
+    let both := Body.of "" (x.solid ∩ y.solid)
+    return (← both.isEmpty, (← both.boundary.get).exactness))
+  let marks ← tried.mapM fun (x, y, t) => match t.get with
+    | .ok (true, m) => pure (x, y, m)
+    | .ok (false, m) => refuse .invalid <| match m with
+      | .exact => s!"the bodies {x} and {y} overlap: join them to one part, or give them more room"
+      | m => s!"the bodies {x} and {y} overlap, or touch, which numbers that are {m} do not tell apart: " ++
+        "join them to one part, or give them more room"
+    | .error e => throwThe Refusal (e.reworded (s!"whether the bodies {x} and {y} overlap is not decided: {·}"))
+  return l.map fun (x, _) =>
+    let m := marks.foldl (fun m (a, b, n) => if x.name == a || x.name == b then m.min n else m) .exact
+    if m == .exact then x else .of x.name (x.solid.withMark m)
+
+/-- `b.copied p only` is `b` with the copies in the pattern `p` of the bodies that `only` names, or of all of them where it names none, as
+bodies of their own, but for those whose numbers are in `without`. The body `b` stays as it is, as the first copy, and the copy `3` of
+it by the feature `f` is `b.f.3`, after it. -/
+def copied (b : Bodies) (p : Pattern) (only : List String := []) (without : List String := [])
+    (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies := Res.during "copied" do
+  b.refuseUnknown only
+  let copies ← p.copiesBut without
+  let l ← b.list.mapM fun x => do
+    if !only.isEmpty && !only.contains x.name then return [(x, false)]
+    let under := if x.name.isEmpty then name else s!"{x.name}.{name}"
+    copies.mapM fun c => do
+      if c.first && !x.name.isEmpty then return (x, false)
+      let s := if c.first then x.solid else x.solid.numberedBy name c.number false
+      return (.of s!"{under}.{c.number}" (← c.place s), true)
+  return ⟨← apart l.flatten⟩
+
+/-- `b.mirrored plane only` is `b` with the mirror images at `plane` of the bodies that `only` names, or of all of them where it names
+none, as bodies of their own: that of the body `b` by the feature `f` is `b.f.2`. Without `keep` each image takes the place and the name
+of its body. -/
+def mirrored (b : Bodies) (plane : FaceFrame) (only : List String := []) (keep : Bool := true)
+    (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies := Res.during "mirrored" do
+  if keep then b.copied (.mirror plane) only [] name else
+    b.onEach (if only.isEmpty then b.names else only) (·.mirrored plane false name)
+
+end Bodies
+
+/-- `s.copiedApart p` is the copies of `s` in the pattern `p` as bodies of their own, `f.1`, `f.2` and so on by the feature `f`, but for
+those whose numbers are in `without`. -/
+def Solid.copiedApart (s : Solid) (p : Pattern) (without : List String := [])
+    (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies :=
+  (Bodies.mk [.of "" s]).copied p [] without name
+
+/-- `s.mirroredApart plane` is the part `s` and its mirror image at `plane` as two bodies, `f.1` and `f.2` by the feature `f`. -/
+def Solid.mirroredApart (s : Solid) (plane : FaceFrame)
+    (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies :=
+  s.copiedApart (.mirror plane) [] name
+
+/-! ### With the numbers of the pattern as arguments -/
+
+namespace Solid
+
+/-- `s.cutAlong tool dir distance count` is `s` with copies of `tool` along one or two directions cut away (`Pattern.along`). -/
+def cutAlong (s tool : Solid) (dir : P3) (distance : Surd) (count : Nat) (dir2 : P3 := vec 0 1 0) (distance2 : Surd := 1)
+    (count2 : Nat := 1) (without : List String := [])
+    (name : String := by exact LeanKernel.featureName decl_name%) : Res Solid :=
+  s.cutCopies tool (.along dir distance count dir2 distance2 count2) without name
+
+/-- `s.cutAround tool axis count` is `s` with copies of `tool` round an axis cut away (`Pattern.around`). -/
+def cutAround (s tool : Solid) (axis : Axis) (count : Nat) (angle : Rat := 360 / count) (without : List String := [])
+    (name : String := by exact LeanKernel.featureName decl_name%) : Res Solid :=
+  s.cutCopies tool (.around axis count angle) without name
+
+/-- `s.joinAlong piece dir distance count` is `s` joined to copies of `piece` along one or two directions (`Pattern.along`). -/
+def joinAlong (s piece : Solid) (dir : P3) (distance : Surd) (count : Nat) (dir2 : P3 := vec 0 1 0) (distance2 : Surd := 1)
+    (count2 : Nat := 1) (without : List String := [])
+    (name : String := by exact LeanKernel.featureName decl_name%) : Res Solid :=
+  s.joinCopies piece (.along dir distance count dir2 distance2 count2) without name
+
+/-- `s.joinAround piece axis count` is `s` joined to copies of `piece` round an axis (`Pattern.around`). -/
+def joinAround (s piece : Solid) (axis : Axis) (count : Nat) (angle : Rat := 360 / count) (without : List String := [])
+    (name : String := by exact LeanKernel.featureName decl_name%) : Res Solid :=
+  s.joinCopies piece (.around axis count angle) without name
+
+/-- `s.copiedAlong dir distance count` is copies of `s` along one or two directions, joined to one part (`Pattern.along`). -/
+def copiedAlong (s : Solid) (dir : P3) (distance : Surd) (count : Nat) (dir2 : P3 := vec 0 1 0) (distance2 : Surd := 1)
+    (count2 : Nat := 1) (without : List String := [])
+    (name : String := by exact LeanKernel.featureName decl_name%) : Res Solid :=
+  s.copied (.along dir distance count dir2 distance2 count2) without name
+
+/-- `s.copiedAround axis count` is copies of `s` round an axis, joined to one part (`Pattern.around`). -/
+def copiedAround (s : Solid) (axis : Axis) (count : Nat) (angle : Rat := 360 / count) (without : List String := [])
+    (name : String := by exact LeanKernel.featureName decl_name%) : Res Solid :=
+  s.copied (.around axis count angle) without name
+
+/-- `s.apartAlong dir distance count` is copies of `s` along one or two directions, as bodies of their own (`Pattern.along`). -/
+def apartAlong (s : Solid) (dir : P3) (distance : Surd) (count : Nat) (dir2 : P3 := vec 0 1 0) (distance2 : Surd := 1)
+    (count2 : Nat := 1) (without : List String := [])
+    (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies :=
+  s.copiedApart (.along dir distance count dir2 distance2 count2) without name
+
+/-- `s.apartAround axis count` is copies of `s` round an axis, as bodies of their own (`Pattern.around`). -/
+def apartAround (s : Solid) (axis : Axis) (count : Nat) (angle : Rat := 360 / count) (without : List String := [])
+    (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies :=
+  s.copiedApart (.around axis count angle) without name
+
+end Solid
+
+namespace Bodies
+
+/-- `b.copiedAlong dir distance count` is `b` with copies of the bodies that `only` names along one or two directions
+(`Pattern.along`). -/
+def copiedAlong (b : Bodies) (dir : P3) (distance : Surd) (count : Nat) (dir2 : P3 := vec 0 1 0) (distance2 : Surd := 1)
+    (count2 : Nat := 1) (only : List String := []) (without : List String := [])
+    (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies :=
+  b.copied (.along dir distance count dir2 distance2 count2) only without name
+
+/-- `b.copiedAround axis count only` is `b` with copies of the bodies that `only` names round an axis (`Pattern.around`). -/
+def copiedAround (b : Bodies) (axis : Axis) (count : Nat) (angle : Rat := 360 / count)
+    (only : List String := []) (without : List String := [])
+    (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies :=
+  b.copied (.around axis count angle) only without name
+
+end Bodies
+end LeanKernel
