@@ -307,7 +307,7 @@ the features of a file: each takes the part before it. -/
 def _root_.LeanKernel.Res.Come (x : Res Bodies) (s : Solid) : Prop := ∀ b, x = .ok b → b.From s
 
 /-- What a feature gives where it is not refused, from the step in it. -/
-private theorem come_feature {x : Res Bodies} {s : Solid} (h : x.Come s) (name : String) :
+theorem come_feature {x : Res Bodies} {s : Solid} (h : x.Come s) (name : String) :
     Res.Come (LeanKernel.feature x name) s := by
   intro c e
   obtain ⟨b, rfl, -⟩ := exists_of_bind (ok_of_mapError e)

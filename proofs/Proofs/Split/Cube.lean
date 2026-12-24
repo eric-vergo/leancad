@@ -1,29 +1,28 @@
 import Proofs.RegularPrimitives
-import Proofs.Split.Tools
+import Proofs.Split.Cutters
+import Proofs.Split.Runs
 
 /-!
 # A cube of 27 bodies
 
-A cube of side 54 is split six times by one tool, turned to each of its six sides. In this file we prove that a tool that
-passes a test, which Lean's kernel works out, gives 27 bodies, none of them empty, that make up the cube without a common
-interior point, and whose volumes add up to `54 ^ 3`.
+A cube of side 54 is split six times by one cutter, turned to each of its six sides. In this file we state what is to hold
+of its 27 bodies, and prove it of any cutter for which Lean's kernel works out some tests: how many bodies there are, that none is
+empty, that they make up the cube without a common interior point, and that their volumes add up to `54 ^ 3`.
 
-The six splits are written twice. `Cube27.run` is what a file says: `split`, which finds out which bodies the tool goes
-through by building a boundary of each half. `Cube27.told` is written with `splitAs`, which is told. The two are equal
-where the kernel finds what `told` says (`Cube27.found`). Where curved surfaces cross, the kernel follows their curve in
-floating point, which Lean's kernel does not evaluate; there `run_divide` says what holds of the bodies of `run`, whatever
-they are, and `told_bodies` that the 27 bodies of `told` are as they should be.
+The six splits are written as a file writes them, with `split` (`Cube27.bottom`). Beside it stands the same chain that is told
+which bodies the cutter goes through (`Cube27.told`), whose bodies are quickly worked out. The two are the same part where
+the kernel finds what `told` says (`Cube27.Goes`).
 
 ## Main definitions
 
-* `LeanKernel.Cube27.run`, `LeanKernel.Cube27.told`: the cube, split six times.
+* `LeanKernel.Cube27.bottom`: the cube, split six times by `split`.
 * `LeanKernel.Cube27.InTwentySeven`: what is said of a cube of 27 bodies.
 
 ## Main statements
 
-* `LeanKernel.Cube27.told_bodies`: a tool that passes the test splits the cube into 27 bodies.
-* `LeanKernel.Cube27.run_divide`: whatever bodies `split` gives, they divide the cube.
-* `LeanKernel.Cube27.run_eq_told`: when `split` gives the 27 bodies.
+* `LeanKernel.Cube27.bottom_bodies`: the 27 bodies of `split`, where the tests pass.
+* `LeanKernel.Cube27.told_bodies`: the 27 bodies of `told`, where fewer tests pass.
+* `LeanKernel.Cube27.bottom_divide`: whatever bodies `split` gives, they divide the cube.
 
 ## Tags
 
@@ -65,71 +64,67 @@ abbrev cubeSolid : Solid := (block (vec (-27) (-27) (-27)) (vec 27 27 27)).calle
 
 section
 
-variable (above : Res Solid)
+variable (cut : P3 → Cutter)
 
-/-! ### The tools, for the side above and turned towards each other side -/
+/-! ### The six splits -/
 
-def below : Res Solid := feature do (← above).placed (vec 0 0 0) (vec 1 0 0) (vec 0 (-1) 0) (vec 0 0 (-1))
-def onRight : Res Solid := feature do (← above).placed (vec 0 0 0) (vec 0 1 0) (vec 0 0 1) (vec 1 0 0)
-def onLeft : Res Solid := feature do (← above).placed (vec 0 0 0) (vec 0 0 1) (vec 0 1 0) (vec (-1) 0 0)
-def behind : Res Solid := feature do (← above).placed (vec 0 0 0) (vec 0 0 1) (vec 1 0 0) (vec 0 1 0)
-def inFront : Res Solid := feature do (← above).placed (vec 0 0 0) (vec 1 0 0) (vec 0 0 1) (vec 0 (-1) 0)
+def right : Res Bodies := feature do (← cube).split (cut (vec 1 0 0))
+def left : Res Bodies := feature do (← right cut).split (cut (vec (-1) 0 0))
+def back : Res Bodies := feature do (← left cut).split (cut (vec 0 1 0))
+def front : Res Bodies := feature do (← back cut).split (cut (vec 0 (-1) 0))
+def top : Res Bodies := feature do (← front cut).split (cut (vec 0 0 1))
+/-- The cube, split by the cutters `cut` along each axis both ways. -/
+def bottom : Res Bodies := feature do (← top cut).split (cut (vec 0 0 (-1)))
 
-/-! ### The six splits, by `split` -/
+/-! ### The bodies that each split goes through -/
 
-def up : Res Bodies := feature do (← cube).split (← above)
-def down : Res Bodies := feature do (← up above).split (← below above)
-def right : Res Bodies := feature do (← down above).split (← onRight above)
-def left : Res Bodies := feature do (← right above).split (← onLeft above)
-def back : Res Bodies := feature do (← left above).split (← behind above)
-def front : Res Bodies := feature do (← back above).split (← inFront above)
-
-/-- The cube, split six times by `split`. -/
-abbrev run : Res Bodies := front above
-
-/-! ### The six splits, with the bodies that each goes through -/
-
-/-- The names of the three layers. -/
-def layers : List String := ["up.inside", "up.outside.down.inside", "up.outside.down.outside"]
+/-- The names of the three slices, from right to left. -/
+def slices : List String := ["right.inside", "right.outside.left.inside", "right.outside.left.outside"]
 
 /-- The names of the nine columns. -/
-def columns : List String := layers.flatMap fun n =>
-  [n ++ ".right.inside", n ++ ".right.outside.left.inside", n ++ ".right.outside.left.outside"]
+def columns : List String := slices.flatMap fun n =>
+  [n ++ ".back.inside", n ++ ".back.outside.front.inside", n ++ ".back.outside.front.outside"]
 
 def told0 : Res Bodies := .ok ⟨[.of "" cubeSolid]⟩
-def told1 : Res Bodies := feature (do return (← told0).splitAs (← above) "up" [""]) "up"
-def told2 : Res Bodies := feature (do return (← told1 above).splitAs (← below above) "down" ["up.outside"]) "down"
-def told3 : Res Bodies := feature (do return (← told2 above).splitAs (← onRight above) "right" layers) "right"
-def told4 : Res Bodies :=
-  feature (do return (← told3 above).splitAs (← onLeft above) "left" (layers.map (· ++ ".right.outside"))) "left"
-def told5 : Res Bodies := feature (do return (← told4 above).splitAs (← behind above) "back" columns) "back"
-/-- The cube, split six times by `splitAs`, which is told which bodies the tool goes through. -/
-def told : Res Bodies :=
-  feature (do return (← told5 above).splitAs (← inFront above) "front" (columns.map (· ++ ".back.outside"))) "front"
+def told1 : Res Bodies := told0.told (cut (vec 1 0 0)) "right" [""]
+def told2 : Res Bodies := (told1 cut).told (cut (vec (-1) 0 0)) "left" ["right.outside"]
+def told3 : Res Bodies := (told2 cut).told (cut (vec 0 1 0)) "back" slices
+def told4 : Res Bodies := (told3 cut).told (cut (vec 0 (-1) 0)) "front" (slices.map (· ++ ".back.outside"))
+def told5 : Res Bodies := (told4 cut).told (cut (vec 0 0 1)) "top" columns
+/-- The cube, split six times, each time in the bodies that are named. -/
+def told : Res Bodies := (told5 cut).told (cut (vec 0 0 (-1))) "bottom" (columns.map (· ++ ".top.outside"))
 
 /-! ### The tests -/
 
 /-- A point inside each of the 27 bodies, in their order. -/
 def points : List P3 :=
   let at_ : List Surd := [20, -20, 0]
-  at_.flatMap fun z => at_.flatMap fun x => at_.map fun y => vec x y z
+  at_.flatMap fun x => at_.flatMap fun y => at_.map fun z => vec x y z
 
-/-- Whether the kernel accepts the tool and its turned copies, if it does not refuse them, and their surfaces are of the
-kinds in `Surf.Tested`. -/
-def areTools : Bool :=
-  [above, below above, onRight above, onLeft above, behind above, inFront above].all (·.toOption.all (·.isTool))
+/-- Whether the kernel accepts the six solids that split the cube. -/
+def hasTools : Bool :=
+  told0.hasTool (cut (vec 1 0 0)) "right" [""] &&
+  (told1 cut).hasTool (cut (vec (-1) 0 0)) "left" ["right.outside"] &&
+  (told2 cut).hasTool (cut (vec 0 1 0)) "back" slices &&
+  (told3 cut).hasTool (cut (vec 0 (-1) 0)) "front" (slices.map (· ++ ".back.outside")) &&
+  (told4 cut).hasTool (cut (vec 0 0 1)) "top" columns &&
+  (told5 cut).hasTool (cut (vec 0 0 (-1))) "bottom" (columns.map (· ++ ".top.outside"))
 
-/-- Whether the kernel finds, for each split, that the tool goes through the bodies that `told` says and through no
-other. -/
-structure Found : Prop where
-  one : (do return (← told0).cutBy (← above) "up" [""] : Res Bool).toOption = some true
-  two : (do return (← told1 above).cutBy (← below above) "down" ["up.outside"] : Res Bool).toOption = some true
-  three : (do return (← told2 above).cutBy (← onRight above) "right" layers : Res Bool).toOption = some true
-  four : (do return (← told3 above).cutBy (← onLeft above) "left" (layers.map (· ++ ".right.outside")) :
-    Res Bool).toOption = some true
-  five : (do return (← told4 above).cutBy (← behind above) "back" columns : Res Bool).toOption = some true
-  six : (do return (← told5 above).cutBy (← inFront above) "front" (columns.map (· ++ ".back.outside")) :
-    Res Bool).toOption = some true
+/-- Whether the parts have no more bodies than 1, 2, 3, 6, 9 and 18. -/
+def hasSizes : Bool :=
+  let atMost := fun (x : Res Bodies) (n : ℕ) => x.toOption.all (·.list.length ≤ n)
+  atMost told0 1 && atMost (told1 cut) 2 && atMost (told2 cut) 3 && atMost (told3 cut) 6 && atMost (told4 cut) 9 &&
+    atMost (told5 cut) 18
+
+/-- The kernel finds, for each split, that the cutter goes through the bodies that are named and through no other. -/
+structure Goes : Prop where
+  right : ∀ i, i < 1 → told0.cutsAt (cut (vec 1 0 0)) "right" [""] [i] = true
+  left : ∀ i, i < 2 → (told1 cut).cutsAt (cut (vec (-1) 0 0)) "left" ["right.outside"] [i] = true
+  back : ∀ i, i < 3 → (told2 cut).cutsAt (cut (vec 0 1 0)) "back" slices [i] = true
+  front : ∀ i, i < 6 → (told3 cut).cutsAt (cut (vec 0 (-1) 0)) "front" (slices.map (· ++ ".back.outside")) [i] = true
+  top : ∀ i, i < 9 → (told4 cut).cutsAt (cut (vec 0 0 1)) "top" columns [i] = true
+  bottom : ∀ i, i < 18 →
+    (told5 cut).cutsAt (cut (vec 0 0 (-1))) "bottom" (columns.map (· ++ ".top.outside")) [i] = true
 
 end
 
@@ -160,49 +155,65 @@ theorem volume_cubeSolid : volume cubeSolid.regular = ENNReal.ofReal (54 ^ 3) :=
   rw [regular_cubeSolid, volume_solidCube (by norm_num)]
   norm_num
 
-variable {above : Res Solid}
+variable {cut : P3 → Cutter}
 
-/-- **The Rubik's cube.** Where the tool passes the test, and the 27 points are inside the bodies, the six splits of
-`told` make 27 bodies of the cube. -/
-theorem told_bodies (h : areTools above = true) (hl : (told above).toOption.any (·.haveInside points) = true) :
-    InTwentySeven (told above) := by
-  simp only [areTools, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
-  have come : (told above).Come cubeSolid :=
-    Bodies.come_splitAs (Bodies.come_splitAs (Bodies.come_splitAs (Bodies.come_splitAs (Bodies.come_splitAs
-      (Bodies.come_splitAs (fun b hb => by obtain rfl := Except.ok.inj hb; exact .one "") (tame_of_ok h1) _ _ _)
-      (tame_of_ok h2) _ _ _) (tame_of_ok h3) _ _ _) (tame_of_ok h4) _ _ _) (tame_of_ok h5) _ _ _) (tame_of_ok h6) _ _ _
+/-- The bodies of `told` are as they should be, where the kernel accepts the tools and the 27 points are inside the
+bodies. -/
+theorem told_bodies (hc : ∀ a, (cut a).Tame) (ht : hasTools cut = true)
+    (hl : (told cut).toOption.any (·.haveInside points) = true) : InTwentySeven (told cut) := by
+  simp only [hasTools, Bool.and_eq_true] at ht
+  obtain ⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩ := ht
+  have come : (told cut).Come cubeSolid :=
+    Bodies.come_told (Bodies.come_told (Bodies.come_told (Bodies.come_told (Bodies.come_told (Bodies.come_told
+      (fun b hb => by obtain rfl := Except.ok.inj hb; exact .one "") (hc _) h1) (hc _) h2) (hc _) h3) (hc _) h4)
+      (hc _) h5) (hc _) h6
   obtain ⟨b, e, n, i, w, a, v⟩ := Bodies.of_points come (by rw [volume_cubeSolid]; exact ENNReal.ofReal_lt_top) hl
   exact ⟨b, e, n, i, w.trans regular_cubeSolid, a, v.trans volume_cubeSolid⟩
 
-/-- Whatever bodies the six splits of `run` give, they divide the cube: together they are the cube, no point is interior to
-two of them, and their volumes add up to its volume. This does not say that the kernel accepts the part, nor how many
-bodies it has. -/
-theorem run_divide (h : areTools above = true) : ∀ b, run above = .ok b → b.Divide (solidCube 27) := by
+/-- Whatever bodies the six splits give, they divide the cube: together they are the cube, no point is interior to two of
+them, and their volumes add up to its volume. This does not say that the kernel accepts the part, nor how many bodies it
+has. -/
+theorem bottom_divide (hc : ∀ a, (cut a).Tame) : ∀ b, bottom cut = .ok b → b.Divide (solidCube 27) := by
+  have first : (right cut).Come cubeSolid := by
+    intro c e
+    unfold right at e
+    rw [cube_eq] at e
+    exact Bodies.come_feature (x := (⟨[.of "" cubeSolid]⟩ : Bodies).split (cut (vec 1 0 0)) [] "right")
+      (fun d hd => .split _ _ _ (.one "") (hc _) hd) _ c e
+  have next : ∀ {x : Res Bodies} (a : P3) (f g : String), x.Come cubeSolid →
+      (feature (do (← x).split (cut a) [] f) g).Come cubeSolid := by
+    intro x a f g h
+    refine Bodies.come_feature (fun d hd => ?_) _
+    cases x with
+    | error _ => cases hd
+    | ok b => exact .split _ _ _ (h b rfl) (hc a) hd
   intro b e
-  simp only [areTools, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
-  have c := Bodies.come_split (Bodies.come_split (Bodies.come_split (Bodies.come_split (Bodies.come_split
-    (Bodies.come_first cube_eq (tame_of_ok h1) _ _) (tame_of_ok h2) _ _ _) (tame_of_ok h3) _ _ _)
-    (tame_of_ok h4) _ _ _) (tame_of_ok h5) _ _ _) (tame_of_ok h6) _ _ _ b e
+  have c : b.From cubeSolid := next _ _ _ (next _ _ _ (next _ _ _ (next _ _ _ (next _ _ _ first)))) b e
   exact regular_cubeSolid ▸ (Spec.splitChain_holds _ b c).1
 
-/-- Where the kernel finds that the tool goes through the bodies that `told` says, `split` gives those bodies. -/
-theorem run_eq_told (h : Found above) : run above = told above := by
-  have first : up above = told1 above := by
-    have e : up above = feature (do (← told0).split (← above) [] "up") "up" := by
-      unfold up
-      rw [cube_eq]
-      rfl
-    rw [e]
-    exact feature_split_eq rfl h.one _
-  exact feature_split_eq (feature_split_eq (feature_split_eq (feature_split_eq (feature_split_eq first h.two _)
-    h.three _) h.four _) h.five _) h.six _
+/-- Where the kernel finds that the cutter goes through the bodies that `told` names, `split` gives those bodies. -/
+theorem bottom_eq_told (ht : hasTools cut = true) (hn : hasSizes cut = true) (h : Goes cut) : bottom cut = told cut := by
+  simp only [hasTools, Bool.and_eq_true] at ht
+  obtain ⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩ := ht
+  simp only [hasSizes, Bool.and_eq_true] at hn
+  obtain ⟨⟨⟨⟨⟨n1, n2⟩, n3⟩, n4⟩, n5⟩, n6⟩ := hn
+  have e1 : right cut = told1 cut := by
+    unfold right
+    rw [cube_eq]
+    exact split_eq_told h1 n1 h.right
+  have e2 : left cut = told2 cut := by unfold left; rw [e1]; exact split_eq_told h2 n2 h.left
+  have e3 : back cut = told3 cut := by unfold back; rw [e2]; exact split_eq_told h3 n3 h.back
+  have e4 : front cut = told4 cut := by unfold front; rw [e3]; exact split_eq_told h4 n4 h.front
+  have e5 : top cut = told5 cut := by unfold top; rw [e4]; exact split_eq_told h5 n5 h.top
+  unfold bottom
+  rw [e5]
+  exact split_eq_told h6 n6 h.bottom
 
-/-- So the part that is written with `split` has the 27 bodies too. -/
-theorem run_bodies (h : areTools above = true) (hl : (told above).toOption.any (·.haveInside points) = true)
-    (hf : Found above) : InTwentySeven (run above) :=
-  run_eq_told hf ▸ told_bodies h hl
+/-- **The Rubik's cube.** Where the tests pass, the cube that is split six times by `split` has 27 bodies, none of them
+empty, that make it up without a common interior point. -/
+theorem bottom_bodies (hc : ∀ a, (cut a).Tame) (ht : hasTools cut = true) (hn : hasSizes cut = true)
+    (hl : (told cut).toOption.any (·.haveInside points) = true) (h : Goes cut) : InTwentySeven (bottom cut) :=
+  bottom_eq_told ht hn h ▸ told_bodies hc ht hl
 
 end Cube27
 
