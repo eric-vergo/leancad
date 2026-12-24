@@ -17,6 +17,7 @@ In this file we prove the statements of `Proofs/Split/Statements.lean`.
 * `LeanKernel.Bodies.Divide.splitAs`, `LeanKernel.Bodies.Divide.split`, `LeanKernel.Bodies.Divide.feature`: one step of a
   chain.
 * `LeanKernel.Spec.splitRuns_holds`, `LeanKernel.Spec.splitChain_holds`: what `Bodies.split` gives, and any chain.
+* `LeanKernel.Bodies.split_eq_splitAs`: when `Bodies.split` gives what `Bodies.splitAs` says.
 
 ## Tags
 
@@ -89,6 +90,12 @@ private theorem Divide.congr {b c : Bodies} {A : Set Space} (h : b.Divide A)
       exact ⟨fun k => ⟨k.whole, k.apart, k.volume⟩, fun k => ⟨k.1, k.2.1, k.2.2⟩⟩
   rw [key, e, ← key]
   exact h
+
+/-- A body has at most the volume of what is divided. -/
+theorem Divide.volume_le {b : Bodies} {A : Set Space} (h : b.Divide A) {x : Body} (hx : x ∈ b.list) :
+    MeasureTheory.volume x.solid.regular ≤ MeasureTheory.volume A :=
+  measure_mono ((subset_biUnion_of_mem (s := {x | x ∈ b.list}) (u := fun x : Body => x.solid.regular) hx).trans
+    h.whole.subset)
 
 /-- What the bodies `l` have to do with the body `x` that they came from: they make it up, without a common interior
 point, and with its volume. -/
@@ -267,9 +274,91 @@ theorem Spec.splitChain_holds : Spec.splitChain := by
     | split tool only name _ ht e ih => exact ih.split ht e
     | splitAs tool name through _ ht ih => exact ih.splitAs ht name through
     | feature name _ e ih => exact ih.feature e
-  refine ⟨d, fun hb => ⟨Solid.volume_lt_top hb, fun x hx => ?_⟩⟩
-  exact (measure_mono ((subset_biUnion_of_mem (s := {x | x ∈ b.list}) (u := fun x : Body => x.solid.regular) hx).trans d.whole.subset)).trans_lt
-    (Solid.volume_lt_top hb)
+  exact ⟨d, fun hb => ⟨Solid.volume_lt_top hb, fun x hx => (d.volume_le hx).trans_lt (Solid.volume_lt_top hb)⟩⟩
+
+/-! ### Where `split` gives what `splitAs` says -/
+
+/-- `b.cutBy tool f through` is whether the kernel finds what `through` says of the split of `b` by `tool` in the feature
+`f`: both halves of each body that `through` names have a boundary with a face, and a half of each other body has a boundary
+without one. At least one body is named, and every surface of the tool has a name. -/
+def Bodies.cutBy (b : Bodies) (tool : Solid) (f : String) (through : List String) : Bool :=
+  tool.isNamed && (b.list.any fun x => through.contains x.name) && b.list.all fun x =>
+    if through.contains x.name then (x.halves tool f).all (·.isEmpty matches .ok false)
+    else (x.halves tool f).anyM (·.isEmpty) matches .ok true
+
+private theorem mapM_of_forall {ε α β : Type*} {f : α → Except ε β} {g : α → β} :
+    ∀ {l : List α}, (∀ x ∈ l, f x = .ok (g x)) → l.mapM f = .ok (l.map g)
+  | [], _ => rfl
+  | x :: l, h => by
+    rw [List.mapM_cons, h x List.mem_cons_self, mapM_of_forall fun y hy => h y (List.mem_cons_of_mem _ hy)]
+    rfl
+
+/-- Where the kernel finds what `through` says, `split` does not refuse, and gives the bodies of `splitAs`. -/
+theorem Bodies.split_eq_splitAs {b : Bodies} {tool : Solid} {f : String} {through : List String}
+    (h : b.cutBy tool f through = true) : b.split tool [] f = .ok (b.splitAs tool f through) := by
+  simp only [cutBy, Bool.and_eq_true, List.any_eq_true, List.all_eq_true] at h
+  obtain ⟨⟨hn, x, hx, hxt⟩, ha⟩ := h
+  have c : tool.called f = tool := by unfold Solid.called; rw [ite_eq_left hn]
+  let g : Body → List Body := fun x => if through.contains x.name then x.halves tool f else [x]
+  have step : ∀ x ∈ b.list, (do
+      if !([] : List String).isEmpty && !([] : List String).contains x.name then return [x]
+      let l := x.halves (tool.called f) f
+      if ← l.anyM (·.isEmpty) then return [x] else return l : Res (List Body)) = .ok (g x) := by
+    intro x hx
+    have k := ha x hx
+    rw [c]
+    change ((x.halves tool f).anyM (·.isEmpty) >>= fun e =>
+      if e = true then .ok [x] else .ok (x.halves tool f)) = Except.ok (g x)
+    dsimp only [g]
+    by_cases t : through.contains x.name = true
+    · rw [ite_eq_left t] at k ⊢
+      obtain ⟨p, q, hl⟩ : ∃ p q, x.halves tool f = [p, q] := ⟨_, _, rfl⟩
+      rw [hl] at k ⊢
+      simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at k
+      have hp : p.isEmpty = .ok false := by
+        have := k.1; split at this
+        · assumption
+        · cases this
+      have hq : q.isEmpty = .ok false := by
+        have := k.2; split at this
+        · assumption
+        · cases this
+      simp only [List.anyM, hp, hq]
+      rfl
+    · rw [ite_eq_right t] at k ⊢
+      have hp : (x.halves tool f).anyM (·.isEmpty) = .ok true := by
+        split at k
+        · assumption
+        · cases k
+      rw [hp]
+      rfl
+  have two : ((b.list.map g).all (·.length = 1)) = false := by
+    rw [Bool.eq_false_iff]
+    intro n
+    have := List.all_eq_true.1 n (g x) (List.mem_map_of_mem hx)
+    have gx : g x = x.halves tool f := ite_eq_left hxt
+    simp [gx, Body.halves] at this
+  unfold Bodies.split Res.during
+  simp only [refuseUnknown, List.forIn_nil]
+  change Except.mapError _ ((b.list.mapM _) >>= _) = _
+  rw [mapM_of_forall step]
+  change Except.mapError _ (if ((b.list.map g).all (·.length = 1)) = true then _ else _) = _
+  rw [two]
+  change Except.ok (Bodies.mk (b.list.map g).flatten) = _
+  rw [← List.flatMap_def]
+  rfl
+
+/-- The same for a feature of a file: `feature do (← x).split (← knife)`. -/
+theorem feature_split_eq {x y : Res Bodies} {knife : Res Solid} {f : String} {through : List String} (e : x = y)
+    (h : (do return (← y).cutBy (← knife) f through : Res Bool).toOption = some true) (name : String) :
+    feature (do (← x).split (← knife) [] f) name = feature (do return (← y).splitAs (← knife) f through) name := by
+  subst e
+  cases x with
+  | error _ => cases h
+  | ok b =>
+    cases knife with
+    | error _ => cases h
+    | ok t => exact congrArg (feature · name) (Bodies.split_eq_splitAs (Option.some.inj h))
 
 /-! ### Chains, as a file writes them -/
 

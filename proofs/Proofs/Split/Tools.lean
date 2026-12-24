@@ -188,11 +188,11 @@ theorem tame_of_ok {x : Res Solid} (h : x.toOption.all (·.isTool) = true) : ∀
   rintro t rfl
   exact Solid.tame_of_isTool h
 
-/-- **The bodies of a part.** Let the part `x` come from the bounded solid `s` by splits, and let the test
-`Bodies.haveInside` pass for it with the points `l`. Then the kernel accepts `x`, and it has as many bodies as `l` has
+/-- **The bodies of a part.** Let the part `x` come from the solid `s` by splits, let the volume of `s` be
+finite, and let the test `Bodies.haveInside` pass for `x` with the points `l`. Then the kernel accepts `x`, and it has as many bodies as `l` has
 points. Each of them has an interior point and a volume that is neither zero nor infinite; together they are `s`, no
 point is interior to two of them, and their volumes add up to that of `s`. -/
-theorem Bodies.of_points {x : Res Bodies} {s : Solid} (h : x.Come s) (hs : Bornology.IsBounded s.points) {l : List P3}
+theorem Bodies.of_points {x : Res Bodies} {s : Solid} (h : x.Come s) (hs : volume s.regular < ⊤) {l : List P3}
     (hl : x.toOption.any (·.haveInside l) = true) :
     ∃ b, x = .ok b ∧ b.list.length = l.length ∧
       (∀ y ∈ b.list, (interior y.solid.regular).Nonempty ∧ 0 < volume y.solid.regular ∧ volume y.solid.regular < ⊤) ∧
@@ -203,9 +203,9 @@ theorem Bodies.of_points {x : Res Bodies} {s : Solid} (h : x.Come s) (hs : Borno
   | error e => cases hl
   | ok b =>
     replace hl : b.haveInside l = true := hl
-    obtain ⟨d, f⟩ := Spec.splitChain_holds s b (h b rfl)
+    have d := (Spec.splitChain_holds s b (h b rfl)).1
     have n := Bodies.nonempty_of_haveInside hl
     simp only [Bodies.haveInside, Bool.and_eq_true, beq_iff_eq] at hl
-    exact ⟨b, rfl, hl.1, fun y hy => ⟨(n y hy).1, (n y hy).2, (f hs).2 y hy⟩, d.whole, d.apart, d.volume⟩
+    exact ⟨b, rfl, hl.1, fun y hy => ⟨(n y hy).1, (n y hy).2, d.volume_le hy |>.trans_lt hs⟩, d.whole, d.apart, d.volume⟩
 
 end LeanKernel
