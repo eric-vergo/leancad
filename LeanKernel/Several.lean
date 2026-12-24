@@ -1,4 +1,5 @@
 import LeanKernel.Select
+import LeanKernel.Apart
 
 /-!
 # Parts of several bodies
@@ -50,12 +51,21 @@ structure Bodies where
   list : List Body
 deriving Repr, Inhabited
 
+/-- A face of a cutter that nobody drew, where a surface was carried on: the name `face` of it, a region `zone` that it lies in, and
+the refusal `why` of a split in which a body would be cut by it. -/
+structure Carried where
+  face : String
+  zone : Solid
+  why : Refusal
+
 /-- What a body is split by: a solid that divides space into its inside and its outside. It is made from a box that holds
 the bodies, where they have one, so that a surface can be carried on past them. -/
 structure Cutter where
   solidFor : Option Box → Res Solid
+  /-- The faces of that solid that may cut no body. -/
+  carried : Option Box → List Carried := fun _ => []
 
-instance : Coe Solid Cutter := ⟨fun s => ⟨fun _ => .ok s⟩⟩
+instance : Coe Solid Cutter := ⟨fun s => { solidFor := fun _ => .ok s }⟩
 
 namespace Bodies
 
@@ -102,19 +112,39 @@ def _root_.LeanKernel.Body.isEmpty (x : Body) : Res Bool := do
   let b ← x.boundary.get
   return b.edges.isEmpty && b.whole.isEmpty
 
+/-- `x.box?` is a box that holds the body `x`: that of its recipe, or else of its boundary. -/
+def _root_.LeanKernel.Body.box? (x : Body) : Option Box :=
+  x.solid.extent <|> (x.boundary.get.toOption.bind Brep.extent)
+
+/-- `x.cut tool carried f` is the two bodies on either side of `tool` that the feature `f` makes of the body `x`, or `x` itself where it is
+wholly on one side. Boxes tell which where they can (`Solid.seenBy`), and then no boundary is built. It is refused where a
+face of `carried` would cut the body. -/
+def _root_.LeanKernel.Body.cut (x : Body) (tool : Solid) (carried : List Carried) (f : String) : Res (List Body) := do
+  let l := x.halves tool f
+  let seen := fun (t : Solid) => x.box?.bind (x.solid.seenBy t)
+  let whole ← match seen tool with
+    | some s => pure (s != .through)
+    | none => l.anyM (·.isEmpty)
+  if whole then return [x]
+  for c in carried do
+    if seen c.zone == some .clear then continue
+    for y in l do
+      if ((← y.boundary.get).faceNames y.solid).any (·.contains s!"{f}.{c.face}") then
+        throwThe Refusal (if x.name.isEmpty then c.why else c.why.reworded (s!"in the body {x.name}: {·}"))
+  return l
+
 /-- `b.split tool only` splits the bodies of `b` that `only` names, or all of them where it names none, by `tool`. A body
 that is wholly on one side of it stays as it is and keeps its name. It is refused where `tool` goes through none. -/
 def split (b : Bodies) (tool : Cutter) (only : List String := [])
     (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies := Res.during "split" do
   b.refuseUnknown only
-  let box := b.list.foldl (init := (none : Option Box)) fun acc x => match acc, x.solid.extent with
-    | some a, some c => some (a.join c)
-    | a, c => a <|> c
-  let tool ← tool.solidFor box
-  let l ← b.list.mapM fun x => do
-    if !only.isEmpty && !only.contains x.name then return [x]
-    let l := x.halves (tool.called name) name
-    if ← l.anyM (·.isEmpty) then return [x] else return l
+  let box := (b.list.mapM Body.box?).bind Solid.joinBoxes
+  let solid := (← tool.solidFor box).called name
+  if let some why := solid.no then throwThe Refusal why
+  let carried := tool.carried box
+  let tried := b.list.map fun x =>
+    if !only.isEmpty && !only.contains x.name then .pure (.ok [x]) else Task.spawn fun _ => x.cut solid carried name
+  let l ← tried.mapM Task.get
   if l.all (·.length = 1) then refuse .invalid "the tool goes through no body"
   return ⟨l.flatten⟩
 
