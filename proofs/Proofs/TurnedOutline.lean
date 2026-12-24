@@ -47,7 +47,7 @@ def convexMissesAxis (outline : List P2) : Bool :=
 inside and misses the axis. -/
 theorem exists_revolved_of_convexMissesAxis {outline : List P2}
     (h : convexMissesAxis outline = true) :
-    ∃ P : Set (ℝ × ℝ), (revolve outline).regular = revolved P ∧ Convex ℝ P ∧ IsCompact P ∧
+    ∃ P : Set (ℝ × ℝ), (revolve outline).regular = Shapes.revolved P ∧ Convex ℝ P ∧ IsCompact P ∧
       (interior P).Nonempty ∧ ∀ p ∈ P, 0 < p.1 := by
   simp only [convexMissesAxis, Bool.and_eq_true, List.all_eq_true, Surd.fits_iff,
     Option.isNone_iff_eq_none] at h
