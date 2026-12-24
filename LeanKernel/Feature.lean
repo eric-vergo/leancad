@@ -106,7 +106,7 @@ where
     | note n s =>
       if n.named then note { n with sides := n.sides.map fun (t, l) => (t, l.map (counted path)) } s else
       let inner := go turned (path ++ n.tags) (around ++ n.sides) s
-      if n.mark = .exact then inner else note { mark := n.mark } inner
+      if n.mark = .exact && n.remarks.isEmpty then inner else note { mark := n.mark, remarks := n.remarks } inner
 
 /-- `numbered l` is the parts `l`, each tagged with its place in the list, counted from 1, so that a feature tells their
 faces apart: `hole.1.wall`, `hole.2.wall`. A part keeps its number where more are added at the end. -/
