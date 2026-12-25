@@ -155,6 +155,9 @@ structure Note where
   /-- Whether `sides` has names for every surface of the part, which a feature gave them (`Solid.called`). They then stand
   for themselves: no name in a note further out is added to them. -/
   named : Bool := false
+  /-- What was assumed when the part was made and its reader should know, each in a sentence, as that a sketch was drawn
+  with some of its sizes left free. A report shows them (`Solid.remarks`). -/
+  remarks : List String := []
 deriving BEq, DecidableEq, Repr, Inhabited
 
 inductive Solid where
@@ -266,6 +269,15 @@ def tags : Solid → List String
   | union a b | inter a b | diff a b => (a.tags ++ b.tags).eraseDups
   | note n s => (n.tags ++ n.sides.flatMap (·.2) ++ s.tags).eraseDups
 
+/-- `s.remarks` is the remarks of the notes in the recipe `s` (`Note.remarks`), each once, in the order of the recipe. -/
+def remarks : Solid → List String
+  | prim .. | refused _ => []
+  | union a b | inter a b | diff a b => (a.remarks ++ b.remarks).eraseDups
+  | note n s => (n.remarks ++ s.remarks).eraseDups
+
+/-- `s.withRemarks l` is the recipe `s` with a note of the remarks `l` around it, or `s` itself where `l` is empty. -/
+def withRemarks (s : Solid) (l : List String) : Solid := if l.isEmpty then s else note { remarks := l } s
+
 /-- `s.renoted g` is the recipe `s` with each note `n` in it replaced by `g n`, or left out where that says nothing. -/
 def renoted (g : Note → Note) : Solid → Solid
   | prim sides box => prim sides box
@@ -275,8 +287,8 @@ def renoted (g : Note → Note) : Solid → Solid
   | refused why => refused why
   | note n s => if g n = {} then s.renoted g else note (g n) (s.renoted g)
 
-/-- `s.unnamed` is the recipe `s` without its names. It keeps its marks. -/
-def unnamed (s : Solid) : Solid := s.renoted fun n => { mark := n.mark }
+/-- `s.unnamed` is the recipe `s` without its names. It keeps its marks and its remarks. -/
+def unnamed (s : Solid) : Solid := s.renoted fun n => { mark := n.mark, remarks := n.remarks }
 
 /-- `s.oriented` is every surface written in the recipe `s`, with whether the recipe has its solid outside of it. -/
 def oriented : Solid → List (Surf × Bool)
@@ -322,15 +334,15 @@ def sharedTags (s : Solid) : List String :=
   | (_, l) :: rest => l.eraseDups.filter fun t => rest.all (·.2.contains t)
 
 /-- `r.markedAs s` is the recipe `r`, built from numbers read out of the recipe `s`, with a note around it of the mark
-of `s`, of the tags that every surface of `s` carries (`sharedTags`) and of the other tags of each surface `t`, on the
-surfaces `to t` of `r` that its face goes to. It has no note where all of that says nothing. A tag on only some
-surfaces of `s` is given up where `to` tells none for them. -/
+and the remarks of `s`, of the tags that every surface of `s` carries (`sharedTags`) and of the other tags of each
+surface `t`, on the surfaces `to t` of `r` that its face goes to. It has no note where all of that says nothing. A tag
+on only some surfaces of `s` is given up where `to` tells none for them. -/
 def markedAs (r s : Solid) (to : Surf → List Surf := fun _ => []) : Solid :=
   let shared := s.sharedTags
   let sides := s.surfTags.flatMap fun (t, l) =>
     let own := l.filter (!shared.contains ·)
     if own.isEmpty then [] else (to t).map (·, own)
-  let n : Note := { mark := s.exactness, tags := shared, sides }
+  let n : Note := { mark := s.exactness, tags := shared, sides, remarks := s.remarks }
   if n == {} then r else note n r
 
 /-- `n.moved to` is the note `n` for a part whose surfaces have moved, each surface `t` to the surfaces `to t`. The names
