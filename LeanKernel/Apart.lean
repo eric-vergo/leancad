@@ -110,9 +110,9 @@ private def samePlane : Surf → Surf → Option Bool
     if n.parallel m && (d * n.dot m - e * n.dot n).isZero then some ((n.dot m).sign < 0) else none
   | _, _ => none
 
-/-- `s.seenBy tool box` is how the part `s`, which lies in `box`, lies to the solid `tool`, or none where 4096 cells do not tell. A
+/-- `s.seenBy tool box` is how the part `s`, which lies in `box`, lies to the solid `tool`, or none where `cells` cells do not tell. A
 part of no volume is not told, nor is one that `tool` touches with no volume in common, unless the faces that touch are on one plane. -/
-def seenBy (s tool : Solid) (box : Box) : Option Seen :=
+def seenBy (s tool : Solid) (box : Box) (cells : Nat := 4096) : Option Seen :=
   if !box.solid then none else
   let (part, surfs) := treeOf s #[]
   let (tool, surfs) := treeOf tool surfs
@@ -121,7 +121,7 @@ def seenBy (s tool : Solid) (box : Box) : Option Seen :=
   let as := renamed fun i => first[i]?.getD (i, false)
   let (part, tool) := (as part, as tool)
   let p := across box
-  seek 64 4096 false false [{
+  seek 64 cells false false [{
     size := (box.hi.1 - box.lo.1, box.hi.2.1 - box.lo.2.1, box.hi.2.2 - box.lo.2.2)
     sheets := surfs.map fun s => some (Tight.Surf.sheet s p)
     into := part.both' tool, out := part.but' tool }]

@@ -58,21 +58,35 @@ private def about : Bodies := ⟨[.of "a" ((ball (vec 0 0 0) 2).withMark .approx
 /-- A part, and the pairs that are to be told of it, each with whether the two are shown to overlap. -/
 private def rows : List (String × Res Bodies × List Overlap) := [
   ("the bodies of a split", parted, []),
-  ("a new body in a foot", core, [⟨"parted.up", "core", true⟩]),
+  ("a new body in a foot", core, [⟨"parted.up", "core", true, .exact⟩]),
   ("a flat that touches the foot", flatted, []),
   ("a flat below the foot", lower, []),
   ("the new body cut from the other", seated, []),
   ("two bodies with a gap", pair, []),
-  ("a cut whose faces move out", grown, [⟨"halves.inside", "halves.outside", true⟩]),
+  ("a cut whose faces move out", grown, [⟨"halves.inside", "halves.outside", true, .exact⟩]),
   ("a cut whose faces move in", shrunk, []),
   ("a pin that touches the other body", pinned, []),
   ("a body near an inner edge", toothed, []),
-  ("a round that fills the edge", filledIn, [⟨"toothed.base", "toothed", true⟩]),
-  ("a shell to the outside", shelled, [⟨"pair.base", "pair", true⟩]),
-  ("a body that is moved into the other", moved, [⟨"pair.base", "pair", true⟩]),
-  ("bodies put together by hand", .ok byHand, [⟨"a", "b", true⟩]),
-  ("a body beside another, in it", besides, [⟨"slab", "ball", true⟩]),
-  ("approximate bodies that touch", .ok about, [⟨"a", "b", false⟩])]
+  ("a round that fills the edge", filledIn, [⟨"toothed.base", "toothed", true, .exact⟩]),
+  ("a shell to the outside", shelled, [⟨"pair.base", "pair", true, .exact⟩]),
+  ("a body that is moved into the other", moved, [⟨"pair.base", "pair", true, .exact⟩]),
+  ("bodies put together by hand", .ok byHand, [⟨"a", "b", true, .exact⟩]),
+  ("a body beside another, in it", besides, [⟨"slab", "ball", true, .exact⟩]),
+  ("approximate bodies that touch", .ok about, [⟨"a", "b", false, .exact⟩])]
+
+private def one : Solid := block (vec 0 0 0) (vec 2 2 2)
+
+/-- Bodies of other marks than exact, the pairs that are told of them, and how exact it is that the others are apart. -/
+private def marked : List (String × List (String × Solid) × List Overlap × Exactness) :=
+  let far := block (vec 5 5 5) (vec 6 6 6)
+  let into := block (vec 1 1 1) (vec 3 3 3)
+  let half := halfSpace (vec 1 0 0) 1
+  [("exact bodies with a gap", [("a", one), ("b", far)], [], .exact),
+   ("an exact body and a rounded one with a gap", [("a", one), ("b", far.withMark .rounded)], [], .rounded),
+   ("an exact body and an approximate one with a gap", [("a", one), ("b", far.withMark .approximate)], [], .approximate),
+   ("an approximate body in an exact one", [("a", one), ("b", into.withMark .approximate)], [⟨"a", "b", true, .approximate⟩], .exact),
+   ("a rounded body in an exact one", [("a", one), ("b", into.withMark .rounded)], [⟨"a", "b", true, .rounded⟩], .exact),
+   ("two halves of an approximate solid", [("a", one.withMark .approximate ∩ half), ("b", one.withMark .approximate \ half)], [], .exact)]
 
 /-- What is refused still: a piece that is joined where another body is. -/
 private def refused : List (String × Res Bodies × String) := [
@@ -94,7 +108,10 @@ def run (say : String → IO Unit) : IO Nat := do
   match do (← core).joinTo "core" (block (vec (-2) (-2) (-16)) (vec 2 2 (-14))) with
   | .ok _ => pure ()
   | .error e => failed := failed + 1; say s!"FAIL a join to a body that overlaps another: {e.why}"
-  say s!"{rows.length + refused.length + 1} parts whose bodies overlap or do not: {failed} failed"
+  for (what, l, wanted) in marked do
+    let got := (Bodies.mk (l.map fun (n, s) => .of n s)).meetings
+    unless got == wanted do failed := failed + 1; say s!"FAIL {what}: {repr got}"
+  say s!"{rows.length + refused.length + marked.length + 1} parts whose bodies overlap or do not: {failed} failed"
   return failed
 
 end OverlapTests

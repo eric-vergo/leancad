@@ -302,6 +302,7 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
 * A body that `withBody` adds may overlap another one, as where a later feature makes room for it. Nothing about it is decided
   by the others, so each body is as exact as its own recipe. `Bodies.overlaps` tells which pairs of
   the bodies of a part are not shown to be apart, from their finished recipes, whatever features made them (`LeanKernel/Overlap.lean`).
+  With numbers that are not exact, this has the mark of the bodies that were compared (`Bodies.meetings`).
   Only where there is none do the volumes of the bodies add up to that of the part. `Spec.partsApart_holds` says what the recipes alone show.
 * `(← part).splitEach [("up", ← lid), ("right", ← side)]` splits by several tools in one feature. A body is named after the tools it
   lies in, `f.up.right`, or `f.core` where it lies in none. `(← part).keep l` takes the bodies that `l` names, `without l` the
