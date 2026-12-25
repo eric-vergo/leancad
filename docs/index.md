@@ -283,13 +283,17 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
 * `(← part).split tool` gives two bodies, `f.inside` and `f.outside` for the feature `f`, and `Bodies.split` splits some or all of
   several. A body that no feature changes keeps its boundary and its report. `Spec.splitBodies_holds` says which bodies a split gives.
   What a split gives of a body is no more exact than what tells on which side of the tool the body is: a body that a rounded tool touches
-  is `rounded`, unless their boxes have a clear gap.
+  is `rounded`, unless their boxes have a clear gap. A cutter takes the numbers of its profile, axis or plane as exact, and one that
+  was rounded before has to be told: `(Cutter.revolved start legs).withMark (degreesExactness a)`. All halves then have that mark, and
+  so do the bodies that `splitEach`, `keep` and `without` give of them (`Proofs/Split/Marks.lean`).
   Where one tool splits a part a second time, in another place, its names get the split before them: `right.knife.wall`.
   `Examples/Features/PuzzleCube.lean` splits a cube into 27.
 * The recipe of a revolved or extruded cutter is written over the surfaces that its sides sweep, and few others, with the same names
   (`Solid.fewer`, `LeanKernel/Fewer.lean`), so that the steps after a split have less to go through. All regions between the surfaces
   are looked at, exactly, and where the two recipes differ on one, or two sides with names of their own lie on one surface, or a side is
   a conic arc, the cutter keeps the recipe that is put together from convex parts.
+  The boundary can have an edge in more or fewer pieces with the one recipe than with the other, and a pick counts pieces: where a cutter
+  gets another recipe, a pick with an `nth` or a `count` may need another number.
 * `(← part).cutBy tool` cuts a solid from the bodies of a part, `keptIn` keeps what lies in it, `joinTo` joins it to one body, and
   `withBody` makes it a body of its own (`LeanKernel/Joining.lean`). A body that `cutBy` or `keptIn` leaves as it is, is no more exact than
   what tells so: `approximate` beside a solid that is approximate, and `rounded` beside one that is rounded, unless their boxes have a
@@ -840,7 +844,7 @@ exact it is: `Angle.ofDegrees` marks it `rounded` where `degreesExactness` says 
 operations that take one (`turnedBy`, `sectorBy`, `turnBy`, `draftedBy`, and a chamfer by `Bevel.angled`) mark what
 they make no more exact than the angle. A number rounded before it enters a recipe as a plain coordinate, such as one
 from `degrees`, `tanDeg` or `acosDeg`, is one the kernel cannot follow, and the recipe says so itself with
-`Solid.withMark`. Since a report is no more exact than any mark in its recipe, such a mark can only lower a report's
+`Solid.withMark`, and a cutter with `Cutter.withMark`. Since a report is no more exact than any mark in its recipe, such a mark can only lower a report's
 mark, never raise it; a mark on a part that turns out not to matter, such as a subtracted part that removes nothing,
 still lowers it.
 

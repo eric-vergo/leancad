@@ -1,4 +1,5 @@
 import LeanKernel.Cutting
+import LeanKernel.Parting
 
 /-!
 # Tests of splits by profiles and planes
@@ -47,6 +48,26 @@ def beside (m : Exactness) : Res Bodies := feature (do
   let angled := block (vec 0 0 0) (vec 20 10 4) \ block (vec 10 5 (-1)) (vec 21 11 5)
   let b ← (← (angled.bodies "angled").beside "far" (.solid (block (vec 90 0 0) (vec 91 1 1)))).beside "low" (.solid (block (vec 0 0 (-3)) (vec 1 1 (-1))))
   b.split ((block (vec 10 5 0) (vec 20 10 4) ∪ block (vec 0 0 (-3)) (vec 1 1 (-2))).withMark m) [] "cut") "cut"
+
+/-- The angle 72.1°, whose cosine and sine are rounded, and its mark. -/
+def angle : Surd × Surd := degrees (721 / 10)
+def angleMark : Exactness := degreesExactness (721 / 10)
+
+/-- A slope at that angle to the axis, in `(ρ, h)`, from `(3, 5)` on. -/
+def leaning : Cutter := .revolved (0, 5) [.to (3, 5), .to (3 + 10 * angle.2, 5 - 10 * angle.1)]
+
+/-- The cube of side 20 split by `t`, a cutter of numbers as exact as `m`. -/
+def leant (t : Cutter) (m : Exactness) : Res Bodies := split (cubeOf 20) (t.withMark m)
+
+/-- Whether `b` has `n` bodies and all have the mark `m`, in their recipes and in the boundaries of these. -/
+def allMarked (b : Res Bodies) (n : Nat) (m : Exactness) : Bool := b.toOption.any fun b => b.list.length = n && b.list.all fun (x : Body) =>
+  x.solid.exactness == m && x.boundary.get.toOption.any (·.exactness == m)
+
+/-- A block without a round hole, split by a cone. In the plane of the top the cone touches the edge of the block at one point, on a
+crossing that has its other end at the hole, where no root gives it. -/
+def tipped : Res Bodies :=
+  split (of "block" (block (vec (-5) 0 (-2)) (vec 2 8 1) \ cylinder (vec (-2) 4 (-3)) (vec (-2) 4 2) (q 7 4)))
+    (.revolved (q 9 2, 1) [.to (q 11 2, -1)] (vec 1 1 (-1)) (vec (-1) 0 0))
 
 /-- Whether `b` is refused by the feature `cut` with a sentence that has `words` in it. -/
 def refusedAs (b : Res Bodies) (words : String) : Bool := match b with
@@ -205,6 +226,30 @@ def checks : List (String × (Unit → Bool)) := [
   ("a body that a tool of rounded numbers touches is no more exact than these, and one far from it is exact", fun _ =>
     marks (beside .rounded) == some [("angled", .rounded), ("far", .exact), ("low.cut.inside", .rounded), ("low.cut.outside", .rounded)] &&
       (marks (beside .exact)).any (·.all (·.2 == .exact))),
+  ("a cutter with a rounded number says so, and all halves have its mark", fun _ =>
+    let way := vec angle.2 0 angle.1
+    let tools : List Cutter := [leaning, .revolved (0, 5) [.to (10, 5)] (a := way), .plane (vec 0 0 1) way,
+      .extruded (0, 5) [.to (3, 5), .to (3 + 10 * angle.2, 5 - 10 * angle.1)], cylinder (vec 0 0 0) (vec 0 0 30) angle.2]
+    angleMark == .rounded && tools.all fun t => allMarked (leant t angleMark) 2 .rounded && allMarked (leant t .exact) 2 .exact &&
+      allMarked (leant t .approximate) 2 .approximate && allMarked (leant (t.placed (vec 1 0 0) (vec 0 1 0) (vec 0 0 1) (vec 1 0 0)) angleMark) 2 .rounded),
+  ("such a mark goes through splits by several tools, and to the bodies that are kept", fun _ =>
+    let up := leaning.withMark angleMark
+    let each := feature (do (← cubeOf 20).splitEach [("up", up), ("right", .plane (vec 0 0 (-7)) (vec 0 0 (-1)))] "cut") "cut"
+    let kept := feature (do (← each).keep ["cut.up", "cut.core"]) "kept"
+    let left := feature (do (← each).without ["cut.up"]) "left"
+    marks each == some [("cut.up", .rounded), ("cut.right", .rounded), ("cut.core", .rounded)] &&
+      marks kept == some [("cut.up", .rounded), ("cut.core", .rounded)] && marks left == some [("cut.right", .rounded), ("cut.core", .rounded)] &&
+      marks (feature (do (← kept).split (.plane (vec 0 0 0) (vec 1 0 0)) [] "again") "again") ==
+        some [("cut.up.again.inside", .rounded), ("cut.up.again.outside", .rounded), ("cut.core.again.inside", .rounded), ("cut.core.again.outside", .rounded)]),
+  ("a body far from a cutter with a rounded number is exact", fun _ =>
+    let round : Cutter := (cylinder (vec 0 0 0) (vec 0 0 30) 3 : Solid)
+    let far := block (vec 90 0 0) (vec 91 1 1)
+    let two := feature (do (← ((← cubeOf 20).bodies "cube").beside "far" (.solid far)).split (round.withMark .rounded) [] "cut") "cut"
+    marks two == some [("cube.cut.inside", .rounded), ("cube.cut.outside", .rounded), ("far", .exact)]),
+  ("two pieces that touch at a point of a crossing with a rough end are two", fun _ =>
+    (tipped.toOption.bind fun b => (b.list.mapM fun (x : Body) => x.pieces).toOption) == some [2, 1] &&
+      (tipped.toOption.bind fun b => (b.list.mapM fun (x : Body) => do return ((← x.solid.step "piece").splitOn "MANIFOLD_SOLID_BREP(").length - 1).toOption) ==
+        some [2, 1]),
   ("splits that boxes decide leave a cube exact", fun _ =>
     (marks (pieces 54 (0, 9) [.to (1, 9)])).any fun l => l.length = 27 && l.all (·.2 == .exact)),
   ("profiles that cross themselves, with what is drawn or carried on", fun _ =>

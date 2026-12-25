@@ -250,7 +250,7 @@ private def seenIn (b : Box) (o i j k : P3) : Box :=
   ⟨(x.lo, y.lo, z.lo), (x.hi, y.hi, z.hi)⟩
 
 /-- `t.placed o i j k` is the cutter `t` with `(x, y, z)` moved to `o + x·i + y·j + z·k`, where `i`, `j` and `k` are of one length and
-at right angles (`Solid.placed`). -/
+at right angles (`Solid.placed`). What it gives is as exact as what `t` does. -/
 def placed (t : Cutter) (o i j k : P3) : Cutter :=
   let local_ := fun (b : Option Box) => if i.isZero then none else b.map (seenIn · o i j k)
   let moved := fun (r : Refusal) => { r with operands := r.operands.map fun
@@ -274,7 +274,8 @@ private def orRefuse : Res Cutter → Cutter
   | .ok t => t
   | .error why => ⟨fun _ => .error why, fun _ => []⟩
 
-/-- `Cutter.plane p n` is the plane through `p` square to `n`. Its inside is the side that `n` points to. -/
+/-- `Cutter.plane p n` is the plane through `p` square to `n`. Its inside is the side that `n` points to. Where a number of these was
+rounded, `Cutter.withMark` says so. -/
 def plane (p n : P3) : Cutter where
   solidFor _ :=
     if n.isZero then refuse .invalid "a plane whose normal has no length" [.point p] else
@@ -314,7 +315,8 @@ profile goes from `start` along `legs`, in points `(ρ, h)` with the distance `�
 from `p`. Its legs have the names that `names` has in their place, or `side1`, `side2` and so on.
 
 The inside of a closed profile is what it encloses, and that of an open one is to its left, with `ρ` to the right and `h` up. An open one is
-carried on straight at its ends, past the bodies or up to the axis. -/
+carried on straight at its ends, past the bodies or up to the axis. Where a number of the profile or of the axis was rounded,
+`Cutter.withMark` says so. -/
 def revolved (start : P2) (legs : List Leg) (p : P3 := vec 0 0 0) (a : P3 := vec 0 0 1) (names : List String := []) : Cutter :=
   orRefuse <| (axes a).map fun (i, j, k) => (revolvedZ start legs names).placed p i j k
 
@@ -347,7 +349,7 @@ ways. The profile goes from `start` along `legs`, in points `(x, y)` that stand 
 right angles. Its legs have the names that `names` has in their place, or `side1`, `side2` and so on.
 
 The inside of a closed profile is what it encloses, and that of an open one is to its left, with `i` to the right and `j` up. An open one is
-carried on straight at its ends, past the bodies. -/
+carried on straight at its ends, past the bodies. Where a number of the profile or of its frame was rounded, `Cutter.withMark` says so. -/
 def extruded (start : P2) (legs : List Leg) (o : P3 := vec 0 0 0) (i : P3 := vec 1 0 0) (j : P3 := vec 0 1 0)
     (names : List String := []) : Cutter :=
   orRefuse <| do
