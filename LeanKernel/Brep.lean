@@ -18,6 +18,7 @@ point an arbitrarily small step off the edge, from the signs of exact jets.
 * `Use`: how an edge bounds a face.
 * `Edge`: a segment of an intersection curve, with the faces it bounds.
 * `Brep`: a boundary, given by its surfaces, its edges and its faces with no edges.
+* `Brep.narrowed`: the curves of the pairs of surfaces, each only where both surfaces of its pair may bound the solid.
 * `Brep.shared`: the curves of all pairs of surfaces, one that three or more surfaces have in common only once.
 * `Brep.assemble`: the boundary of a recipe over a table of surfaces, from the curves of each pair of them.
 * `Brep.scaledBack`: a boundary built at another size, at the size of its solid.
@@ -161,7 +162,8 @@ far as the places `reach` extend, if they have boxes, and a closed curve all the
 affects only how much is found to be out of the way, and nothing about the solid. It is `none` for a traced curve. -/
 def pieces (g : Curve) (reach : List Place) : Option (List Box) :=
   let n := 16
-  let box := fun (x y z : Iv) => (⟨(x.lo, y.lo, z.lo), (x.hi, y.hi, z.hi)⟩ : Box)
+  -- The corners are rounded outward to few digits, since many polynomials are evaluated over each segment.
+  let box := fun (x y z : Iv) => (⟨(Iv.down x.lo 24, Iv.down y.lo 24, Iv.down z.lo 24), (Iv.up x.hi 24, Iv.up y.hi 24, Iv.up z.hi 24)⟩ : Box)
   -- We merge overlapping spans into one, since many places may share a stretch.
   let merged := fun (spans : List Iv) =>
     (sortBy (fun (s t : Iv) => s.lo < t.lo || s.lo = t.lo && s.hi < t.hi) spans).foldl (init := ([] : List Iv)) fun l t => match l with
@@ -562,6 +564,61 @@ def joined : List (Curve.At × Curve.At × List Use) → List (Curve.At × Curve
     | (b', c, v) :: more => if b == b' && u = v then (a, c, u) :: more else (a, b, u) :: (b', c, v) :: more
     | [] => [(a, b, u)]
 
+/-- `rule.tree` is the recipe `rule` as one from which decided surfaces can be left out (`Tight.Tree.cut`). -/
+def _root_.LeanKernel.Rule.tree : Rule → Tight.Tree
+  | .lit i flip => .lit i flip
+  | .all l => l.foldr (fun (i, flip) t => (Tight.Tree.lit i flip).both' t) (.all true)
+  | .or a b => a.tree.either' b.tree
+  | .and a b => a.tree.both' b.tree
+  | .but a b => a.tree.but' b.tree
+
+/-- Whether the table `tab` has so few surfaces that no look at the parts of the solid is worth it: their curves are few or
+found at once, and Lean's kernel can compute the boundary of such a solid only without one. -/
+def fewSurfs (tab : Table) : Bool := tab.length < 10 || tab.countP (!·.1 matches .plane ..) < 3
+
+/-- A `Cell` is a box and the surfaces that may bound the solid in it, as the bits of a number: bit `i` for the surface `i` of
+the table. -/
+structure Cell where
+  box : Box
+  surfs : Nat
+
+/-- `cells surfs rule work b` is the parts of the box `b` in which `least` or more of the surfaces `surfs` may bound the solid, two
+unless it is given, from halving `b` up to `3 + deep` times. In the rest of `b` they are shown not to, as in `bearing`, so no edge
+runs there. It is `none` where that takes more than `work` numbers in the polynomials of all cells together, and at once where
+halving `b` as many as `deep` times would. -/
+def cells (surfs : List Surf) (rule : Rule) (work : Nat) (b : Box) (least : Nat := 2) (deep : Nat := 12) : Option (List Cell) :=
+  let half := Tight.one / 2
+  let halves := fun (b : Box) (sheets : Array (Option Tight.Sheet)) =>
+    let (x, y, z) := (b.hi.1 - b.lo.1, b.hi.2.1 - b.lo.2.1, b.hi.2.2 - b.lo.2.2)
+    let a := if x ≥ y && x ≥ z then 0 else if y ≥ z then 1 else 2
+    let mid := fun (lo hi : Rat) => (lo + hi) / 2
+    let lower : Box := match a with
+      | 0 => ⟨b.lo, (mid b.lo.1 b.hi.1, b.hi.2)⟩
+      | 1 => ⟨b.lo, (b.hi.1, mid b.lo.2.1 b.hi.2.1, b.hi.2.2)⟩
+      | _ => ⟨b.lo, (b.hi.1, b.hi.2.1, mid b.lo.2.2 b.hi.2.2)⟩
+    let upper : Box := match a with
+      | 0 => ⟨(mid b.lo.1 b.hi.1, b.lo.2), b.hi⟩
+      | 1 => ⟨(b.lo.1, mid b.lo.2.1 b.hi.2.1, b.lo.2.2), b.hi⟩
+      | _ => ⟨(b.lo.1, b.lo.2.1, mid b.lo.2.2 b.hi.2.2), b.hi⟩
+    [(lower, -half), (upper, half)].map fun (b, m) => (b, sheets.map fun s => s.map (·.moved a m half))
+  let weight := fun (sheets : Array (Option Tight.Sheet)) => sheets.foldl (fun n s => n + (s.map (·.numbers)).getD 0) 0
+  let rec go : Nat → Tight.Tree → Box × Array (Option Tight.Sheet) → Nat × List Cell → Nat × List Cell
+    | deep, tree, (b, sheets), (work, found) =>
+      if work = 0 then (work, found) else
+      let (tree, sheets) := Tight.told tree sheets
+      let left := tree.used
+      if left.length < least then (work, found) else
+      match deep with
+      | 0 => (work, ⟨b, left.foldl (fun n i => n ||| 1 <<< i) 0⟩ :: found)
+      | deep + 1 => (halves b sheets).foldl (fun found cell => go deep tree cell found) (work - 2 * weight sheets, found)
+  let p := Tight.across b
+  let whole := (b, (surfs.map fun s => some (Tight.Surf.sheet s p)).toArray)
+  if work < 2 ^ deep * weight whole.2 then none else
+  -- Eight parts of the box are looked at side by side.
+  let parts := (List.range 3).foldl (fun l _ => l.flatMap fun (b, sheets) => halves b sheets) [whole]
+  let found := (parts.map fun cell => Task.spawn fun _ => go deep rule.tree cell (work / 8 + 1, [])).map Task.get
+  if found.any (·.1 = 0) then none else some (found.flatMap (·.2))
+
 /-- `edgesOf tab rooms rule g more reach` is the list of edges of the curve `g`, together with the vertices known
 only approximately, and the places where a surface meets the curve, whether or not a face changes there. The curve is also
 split where the surfaces `more` meet it, since two curves of one pair of surfaces can cross where no third surface passes. -/
@@ -582,8 +639,9 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
   -- since nothing starts or ends elsewhere. A surface the curve may lie on is kept.
   let all := pieces g reach
   let reach := reach.map Room.of
-  let held := (all.getD []).filter fun b => reach.any (·.meets b)
   let touches := fun (s : Surf) (b : Box) => (s.poly b.ivs).hasZero
+  let held := (all.getD []).filter fun b => reach.any (·.meets b)
+  if all.isSome && held.isEmpty then return ([], [], [])
   let seen := (tab.zip rooms).zipIdx.filterMap fun (((s, l), rooms), i) =>
     let l := l.filterMap fun (a : Place) => if a.box.any past then none else own.meet a
     if l.isEmpty || all.any fun all => !(held.any fun b => touches s b && rooms.any (·.meets b)) && !all.all (touches s) then none
@@ -1171,6 +1229,37 @@ def pinches (surfs : List Surf) (tips : List Tip) (i : Nat) (e : Edge) (l : List
     return (x, sides.any (· == some 1), sides.any (·.isNone))
   ((found.filter (·.2.1)).map (·.1), found.any fun (_, sure, unsure) => unsure && !sure)
 
+/-- `narrowed tab rule asked met` is the curves `met` of the pairs `asked` of surfaces of the table `tab`, each only in those
+parts of the solid where both surfaces of its pair may bound it (`cells`), since an edge between their faces runs nowhere else.
+Most curves of a solid with many surfaces have no such part and are left out. A crossing or a traced curve that has one keeps
+its places, which more than one pair may share (`shared`). -/
+def narrowed (tab : Table) (rule : Rule) (asked : List ((Surf × List Place) × (Surf × List Place))) (met : List (List Found)) : List Found :=
+  let surfs := tab.map (·.1)
+  -- Conics are soon compared with every surface, and crossings take far longer. So the look is as long as these are many.
+  let long := (met.map fun l => l.countP (·.1.pair?.isSome)).sum
+  let parts := if long = 0 || fewSurfs tab then none else match (tab.flatMap fun (_, l) => l.map (·.box)).mapM id with
+    | some (b :: rest) => cells surfs rule (4096 * long * surfs.length) (rest.foldl Box.join b)
+    | _ => none
+  match parts with
+  | none => met.flatten
+  | some parts =>
+    -- The parts where each surface may bound the solid, so that not all are gone through for each pair.
+    let ofSurf := ((List.range surfs.length).map fun i => parts.filter (·.surfs.testBit i)).toArray
+    -- The surfaces of a pair are the table's own, so how they are written tells them, with no look at their numbers.
+    let find := fun (s : Surf) => surfs.findIdx? (decide <| · = s)
+    (asked.zip met).flatMap fun ((a, b), l) =>
+      if l.isEmpty then [] else match find a.1, find b.1 with
+      | some i, some j =>
+        let own := (((ofSurf[i]?).getD []).filter (·.surfs.testBit j)).map (·.box)
+        l.filterMap fun (g, more, reach) =>
+          if g.pair?.isSome then
+            if g.box?.all fun x => own.any fun b => (b.meet x).isSome then some (g, more, reach) else none
+          else
+            let rooms := reach.map Room.of
+            let here := own.filter fun b => rooms.any (·.meets b)
+            if here.isEmpty then none else some (g, more, here.map fun b => ⟨some b, []⟩)
+      | _, _ => l
+
 /-- `assemble tab rule asked left met` is the boundary of the recipe over the surfaces of the table `tab` that `rule` gives, where
 `met` is what `curvesOf` gives for each of the pairs `asked`, in order. The table's other pairs are `left`: no edge lies on
 their curves (`tabled`). -/
@@ -1178,7 +1267,7 @@ def assemble (tab : Table) (rule : Rule) (asked left : List ((Surf × List Place
     (met : List (List (Curve × List Surf × List Place) × Bool)) : Res Brep := do
   let surfs := tab.map (·.1)
   -- One circle is given as an ellipse by a surface with elliptic sections, and as a circle by others.
-  let curves := (met.map (·.1)).flatten.map fun (g, l) => (g.rounded, l)
+  let curves := (narrowed tab rule asked (met.map (·.1))).map fun (g, l) => (g.rounded, l)
   -- We keep each curve once. Their enclosures usually show that two curves are distinct.
   let curves := (curves.map fun g => let k := g.1.key; ((k, k.2.map (Iv.ofSurd ·)), g)).foldl (init := []) fun acc (k, g) =>
     let same := fun (j : (Option Arc × List Surd) × List Iv) => (j.2.zip k.2).all (fun (a, b) => (a - b).hasZero) && j.1 == k.1
@@ -1227,14 +1316,6 @@ def assemble (tab : Table) (rule : Rule) (asked left : List ((Surf × List Place
       !(Surf.crossed b a matches .ok _) && !(Surf.ringed a b matches .ok _) && !(Surf.ringed b a matches .ok _) &&
       !idlePair ((a, l), (b, m))
   return ⟨surfs, edges, whole ++ apart, if floats then .approximate else .exact⟩
-
-/-- `rule.tree` is the recipe `rule` as one from which decided surfaces can be left out (`Tight.Tree.cut`). -/
-def _root_.LeanKernel.Rule.tree : Rule → Tight.Tree
-  | .lit i flip => .lit i flip
-  | .all l => l.foldr (fun (i, flip) t => (Tight.Tree.lit i flip).both' t) (.all true)
-  | .or a b => a.tree.either' b.tree
-  | .and a b => a.tree.both' b.tree
-  | .but a b => a.tree.but' b.tree
 
 /-- `bearing surfs rule work b` is the numbers of the surfaces of `surfs` that may bound the solid somewhere in the box `b`, and
 the pairs of numbers of those that may do so at one place, the smaller first. All others are shown not to: in each cell of the box
@@ -1300,8 +1381,7 @@ at once, and Lean's kernel can compute the boundary of such a solid only without
 def tabled (solid : Solid) :
     Table × Rule × List ((Surf × List Place) × (Surf × List Place)) × List ((Surf × List Place) × (Surf × List Place)) :=
   let (tab, rule) := solid.number (some ⟨none, []⟩) []
-  let few := tab.length < 10 || tab.countP (!·.1 matches .plane ..) < 3
-  match if few then none else solid.extent with
+  match if fewSurfs tab then none else solid.extent with
   | none => (tab, rule, pairs tab, [])
   | some b =>
     let (ones, twos) := bearing (tab.map (·.1)) rule 16384 b
