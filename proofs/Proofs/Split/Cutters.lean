@@ -242,24 +242,28 @@ open Solid
 def Tested (c : Cutter) : Prop := ∀ box t, c.solidFor box = .ok t → t.Tested
 
 /-- A cutter that gives solids with surfaces of the kinds in `Surf.Tested` is tame. -/
-theorem Tested.tame {c : Cutter} (h : c.Tested) : c.Tame := fun box t e n => tame_of_accepted n (h box t e)
+theorem tame_of_tested {c : Cutter} (h : c.Tested) : c.Tame := fun box t e n => tame_of_accepted n (h box t e)
+
+/-- Whether every surface of a solid is of a kind in `Surf.Tested` can be worked out. -/
+theorem _root_.LeanKernel.Solid.tested_of_all {s : Solid} (h : (s.surfsOf.all fun f => decide f.Tested) = true) : s.Tested :=
+  fun f hf => of_decide_eq_true (List.all_eq_true.1 h f hf)
 
 /-- A solid with surfaces of the kinds in `Surf.Tested`, as a cutter. -/
 theorem tame_solid {s : Solid} (h : s.Tested) : (s : Cutter).Tame :=
-  Tested.tame fun _ t e => by obtain rfl := Except.ok.inj e; exact h
+  tame_of_tested fun _ t e => by obtain rfl := Except.ok.inj e; exact h
 
 /-- A solid with surfaces of the kinds in `Surf.Tested`, as a cutter, where it is not refused. -/
 theorem tame_solidOf {k : Res Solid} (h : (k.toOption.all fun s => s.surfsOf.all fun f => decide f.Tested) = true) :
     ∀ s, k = .ok s → (s : Cutter).Tame := by
   rintro s rfl
-  exact tame_solid fun f hf => of_decide_eq_true (List.all_eq_true.1 h f hf)
+  exact tame_solid (tested_of_all h)
 
 private theorem bare_taggedOn (s : Solid) (pick : Surf → Bool) (t : String) : (s.taggedOn pick t).bare = s.bare := by
   unfold taggedOn withSides
   split <;> rfl
 
 /-- A plane is tame. Where its normal is zero it refuses. -/
-theorem tame_plane (p n : P3) : (plane p n).Tame := Tested.tame fun _ t e => by
+theorem tame_plane (p n : P3) : (plane p n).Tame := tame_of_tested fun _ t e => by
   dsimp only [plane] at e
   split at e
   · cases e
@@ -373,7 +377,7 @@ theorem tested_revolved {start : P2} {legs : List Leg} (ha : ∀ l ∈ legs, IsA
 
 /-- A profile of segments and circular arcs, open or closed, revolved about any axis, is tame. -/
 theorem tame_revolved {start : P2} {legs : List Leg} (ha : ∀ l ∈ legs, IsArc l) (p a : P3) (names : List String) :
-    (revolved start legs p a names).Tame := (tested_revolved ha p a names).tame
+    (revolved start legs p a names).Tame := tame_of_tested (tested_revolved ha p a names)
 
 theorem tested_extruded (start : P2) (legs : List Leg) (o i j : P3) (names : List String) :
     (extruded start legs o i j names).Tested := by
@@ -402,7 +406,7 @@ theorem tested_extruded (start : P2) (legs : List Leg) (o i j : P3) (names : Lis
 
 /-- A profile, open or closed, extruded in any plane, is tame. -/
 theorem tame_extruded (start : P2) (legs : List Leg) (o i j : P3) (names : List String) :
-    (extruded start legs o i j names).Tame := (tested_extruded start legs o i j names).tame
+    (extruded start legs o i j names).Tame := tame_of_tested (tested_extruded start legs o i j names)
 
 end Cutter
 

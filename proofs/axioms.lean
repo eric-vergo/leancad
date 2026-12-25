@@ -6,14 +6,18 @@ import Lean
 Run `lake env lean --run axioms.lean` after building the proofs. It fails if anything in `Proofs/` depends on more
 than Lean's three standard axioms, as an unfinished proof (`sorryAx`) does, and one that trusts the compiler: a tactic of
 LeanCert that takes `native_decide` leaves an axiom of its own for each use.
+
+Folders given as arguments are checked in place of `Proofs/`: after `lake build LongProofs`, run
+`lake env lean --run axioms.lean Proofs LongProofs`.
 -/
 
 open Lean
 
-unsafe def main : IO UInt32 := do
+unsafe def main (folders : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
   enableInitializersExecution
-  let files := (← System.FilePath.walkDir "Proofs").filter (·.extension == some "lean")
+  let folders := if folders.isEmpty then ["Proofs"] else folders
+  let files := (← folders.toArray.flatMapM fun (f : String) => System.FilePath.walkDir f).filter (·.extension == some "lean")
   let modules : Array Name := files.map fun f => (f.withExtension "").components.foldl .str .anonymous
   let env ← importModules (modules.map fun m => { module := m }) {} (loadExts := true)
   let mine := env.constants.fold (init := #[]) fun (l : Array Name) n _ =>

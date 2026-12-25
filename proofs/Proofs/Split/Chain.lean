@@ -4,16 +4,17 @@ import Proofs.Split.Cutters
 /-!
 # What a file says of the bodies of its splits
 
-A file starts with one solid and splits it, as often as it likes. In this file we make one line of the proof that the bodies are
-together the solid, that no two of them have an interior point in common, and that their volumes add up to its volume:
+A file starts with one solid and splits it, as often as it likes. In this file we make one line of the proof that the bodies
+are together the solid, that no two of them have an interior point in common, and that their volumes add up to its volume:
 
     theorem front_divides : front.Divides cube := by split_chain
 
-Nothing is evaluated for it, so it costs the same for every size and every number of bodies. It is about the bodies of a part
-that the kernel accepts. It says neither that it accepts the part, nor how many bodies there are, nor that none is empty.
+It works out no body and no boundary, so its cost grows with the number of splits and not with the number of bodies. It is
+about the bodies of a part that the kernel accepts. It says neither that it accepts the part, nor how many bodies there are, nor that none is empty.
 
-The tactic `split_chain` reads the definitions of the part back to the solid. Each step between has to be a split, with a
-cutter of the kinds that `tame_cutter` knows. A package with cutters of its own adds them with `macro_rules`.
+The tactic `split_chain` reads the definitions of the part back to the solid. Each definition between has to be one split of the
+one before, with a cutter of the kinds that `tame_cutter` knows. Otherwise a goal is left that shows the step. A
+package with cutters of its own adds them with `macro_rules`.
 
 ## Main definitions
 
@@ -106,13 +107,14 @@ end Res.SplitFrom
 
 /-! ### The tactics -/
 
-/-- `tame_cutter` proves that a cutter meets the condition of the theorems about splits: a plane, a profile of segments and circular
-arcs that is revolved, a profile that is extruded, a solid whose surfaces are of the kinds in `Surf.Tested`, and what
-`macro_rules` add. -/
+/-- `tame_cutter` proves that a cutter meets the condition of the theorems about splits: a plane, a profile of segments and
+circular arcs that is revolved, a profile that is extruded, a solid whose surfaces are of the kinds in `Surf.Tested`, and
+what `macro_rules` add. -/
 syntax "tame_cutter" : tactic
 
 macro_rules | `(tactic| tame_cutter) => `(tactic| assumption)
 macro_rules | `(tactic| tame_cutter) => `(tactic| exact Cutter.tame_solidOf (by decide +kernel))
+macro_rules | `(tactic| tame_cutter) => `(tactic| (refine Cutter.tame_solid (Solid.tested_of_all ?_); decide +kernel))
 macro_rules | `(tactic| tame_cutter) => `(tactic| exact Cutter.tame_plane _ _)
 macro_rules | `(tactic| tame_cutter) => `(tactic| exact Cutter.tame_extruded _ _ _ _ _ _)
 macro_rules | `(tactic| tame_cutter) => `(tactic| exact Cutter.tame_revolved (by decide) _ _ _)
@@ -128,10 +130,39 @@ macro "split_chain" : tactic => `(tactic| (
     | refine Res.SplitFrom.firstOf ?_
     | tame_cutter))
 
-/-! ### An example -/
+/-! ### Examples -/
 
 /-- The bodies of the example `TurningCube` divide its cube. -/
 theorem Examples.turningCube_divides :
     Res.Divides _root_.Examples.Features.TurningCube.bottom _root_.Examples.Features.TurningCube.cube := by split_chain
+
+namespace SplitChain
+
+open Solid
+
+/-- A cube about the origin. -/
+def cube : Res Solid := feature do return block (vec (-5) (-5) (-5)) (vec 5 5 5)
+
+/-- A ball at a corner of the cube. -/
+def corner : Res Solid := feature do return ball (vec 5 5 5) 3
+
+/-- The cube split by a solid. -/
+def byBall : Res Bodies := feature do (← cube).split (← corner)
+
+/-- One of the bodies split again, by a plane. -/
+def byPlane : Res Bodies := feature do (← byBall).split (.plane (vec 0 0 0) (vec 0 0 1)) ["byBall.outside"]
+
+/-- The bodies split by a profile with an arc that is revolved. -/
+def byArc : Res Bodies := feature do
+  (← byPlane).split (.revolved (0, 1) [.to (1, 1), .arc (1, 0) false (2, 0), .to (2, -9)])
+
+/-- The bodies split by a profile with a conic arc that is extruded. -/
+def byConic : Res Bodies := feature do
+  (← byArc).split (.extruded (-9, 1) [.to (0, 1), .bend (1, 1) (1 / 2) (2, 0), .to (9, 0)])
+
+/-- The bodies divide the cube, for a cutter of every kind that `tame_cutter` knows. -/
+theorem byConic_divides : byConic.Divides cube := by split_chain
+
+end SplitChain
 
 end LeanKernel

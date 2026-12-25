@@ -7,7 +7,7 @@ In this file we split the cube of `Proofs/Split/Cube.lean` with five cutters: a 
 each axis. Lean's kernel works out that the kernel accepts them and that each of the 27 bodies has a point inside.
 
 What is proved here of the 27 bodies is about the splits that are told which bodies to split. For `split`, which finds
-out itself, `Proofs/Split/TurningCube.lean` has the profile of straight lines. The theorems `…_divide` say of all five that
+out itself, `LongProofs/TurningCube.lean` has the profile of straight lines. The theorems `…_divide` say of all five that
 the bodies divide the cube, whatever they are.
 
 ## Main statements

@@ -27,3 +27,8 @@ rev = "fe6aa4903b16e9b27209deac8a64302abd62e030"
 [[lean_lib]]
 name = "Proofs"
 globs = ["Proofs.+"]
+
+# Proofs that take Lean's kernel minutes and more than 10 GB. `lake build` leaves them out; `lake build LongProofs` checks them.
+[[lean_lib]]
+name = "LongProofs"
+globs = ["LongProofs.+"]
