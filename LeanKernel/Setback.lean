@@ -18,7 +18,7 @@ is made from the faces (`Solid.passedOver`) with the same check, or refused.
 ## Main definitions
 
 * `LeanKernel.Solid.setbackOn`: a solid with chosen faces set back.
-* `LeanKernel.Bodies.setback`: the faces that some features made, set back on every body that has them.
+* `LeanKernel.Solid.setback`, `LeanKernel.Bodies.setback`: the faces that some features made, set back, on every body that has them.
 * `LeanKernel.Solid.overFaces`: a recipe over the faces of a solid alone.
 
 ## Tags
@@ -380,6 +380,14 @@ protected def setbackOn (s : Solid) (faces : List FacePick) (t : Surd) (madeBy :
   s.smoothOut b l "set it back before the round is made, or pick both"
   let made ← s.setBack b (l.filterMap fun (i, out) => (b.surfs[i]?).map (·, out)) t madeBy
   return made.1.withMark (b.exactness.min made.2)
+
+/-- `s.setback features t` sets every face that `features` made back by `t` (`Solid.setbackOn`). It is refused where one of them made no
+face of `s`. The same call on a part of several bodies is `Bodies.setback`. -/
+protected def setback (s : Solid) (features : List String) (t : Surd) : Res Solid := do
+  if features.isEmpty then refuse .invalid "no feature is named"
+  if let some f := features.find? fun f => !s.tags.any (·.startsWith (f ++ ".")) then
+    refuse .invalid s!"no face of the part was made by {f}"
+  s.setbackOn [] t features
 end Solid
 
 /-- `x.hasFaceOf f` is whether a side of the recipe of the body `x` has a name of the feature `f`. -/

@@ -43,6 +43,7 @@ def volumes : List (String × Res Solid × String) := [
   ("every face of a block", back base [] 1 ["base"], "64"),
   ("the floor of a pocket", back pocket ["p.bottom"] 1, "222"),
   ("all of a pocket", back pocket [] (q 1 2) ["p"], "210"),
+  ("all of a pocket, by its name alone", feature (name := "back") do (← pocket).setback ["p"] (q 1 2), "210"),
   ("all of a pocket, out", back pocket [] (q (-1) 2) ["p"], "237"),
   ("the face that a pocket is in", back pocket ["base.top"] 1, "174"),
   ("the face that a pocket is in, out", back pocket ["base.top"] (-1), "282"),
@@ -74,6 +75,7 @@ def refusals : List (String × Res Solid × List String) := [
   ("nothing", back base ["base.top"] 0, ["nothing moves"]),
   ("no face", back base [] 1, ["no face is picked"]),
   ("no such feature", back base [] 1 ["cut"], ["no face was made by cut"]),
+  ("a feature that made no face", feature (name := "back") do (← pocket).setback ["p", "cut"] 1, ["no face of the part was made by cut"]),
   ("into a round", back (feature (name := "round") do (← base).filletedOn [.edge "base.top" "base.right"] 1) ["base.top"] (q 1 2),
     ["before the round is made"])]
 
