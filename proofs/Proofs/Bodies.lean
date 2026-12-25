@@ -1,3 +1,4 @@
+import LeanKernel.ApproxFeature
 import LeanKernel.Several
 import Mathlib.Data.List.Forall2
 import Proofs.Refusals
@@ -15,6 +16,11 @@ change makes of it. So a boundary that is approximate puts nothing approximate i
   body, or its two halves on either side of one cutter.
 * `LeanKernel.Spec.onEachBodies`, `LeanKernel.Spec.onBodies`: a change gives in the place of each body either that body, or
   what the change makes of it under the same name.
+* `LeanKernel.Spec.besideBodies`, `LeanKernel.Spec.builtBody`: a body that is set beside others leaves them as they are, and has no
+  exact recipe where it is no exact solid.
+* `LeanKernel.Spec.roundBuilt`, `LeanKernel.Spec.chamferBuilt`, `LeanKernel.Spec.shellBuilt`, `LeanKernel.Spec.draftBuilt`,
+  `LeanKernel.Spec.splitBuilt`: a change of a recipe that may hold a shape in floating point gives only what the same change gives of
+  a solid.
 * `LeanKernel.Spec.calledBodies`: names of faces that are given to bodies change neither their names nor their shapes.
 
 ## Tags
@@ -64,6 +70,37 @@ def splitAsBodies : Prop := ∀ (b : Bodies) (c : Solid) (f : String) (l : List 
 /-- Names of faces that a feature gives to bodies leave each body its name and its shape. -/
 def calledBodies : Prop := ∀ (b t : Bodies) (f : String), instNamedBodies.called f b = .ok t →
   List.Forall₂ (fun x y => y.name = x.name ∧ y.solid.bare = x.solid.bare) b.list t.list
+
+/-- A solid as a part of one body is that solid. -/
+def oneBody : Prop := ∀ (s : Solid) (n : String), (s.bodies n).list = [.of n s]
+
+/-- The body of a recipe in floating point, or with a loft in it, has no exact recipe: in its place is a refusal. -/
+def builtBody : Prop := ∀ (n : String) (x : Loft.Built), ∃ why, (Body.ofBuilt n x).solid = .refused why
+
+/-- A body that is set beside others leaves them as they are, in order. It is a solid where it is given as one alone, and
+else has no exact recipe. -/
+def besideBodies : Prop := ∀ (b t : Bodies) (n : String) (x : Loft.Built), b.beside n x = .ok t →
+  ∃ y, t.list = b.list ++ [y] ∧ ((∃ s, x = .solid s ∧ y = .of n s) ∨ ∃ why, y.solid = .refused why)
+
+/-- A round of a recipe that may hold a shape in floating point is that of a solid. -/
+def roundBuilt : Prop := ∀ (b t : Loft.Built) (l : List EdgePick) (r : Surd), b.filletedOn l r = .ok t →
+  ∃ s u, b = .solid s ∧ s.filletedOn l r = .ok u ∧ t = .solid u
+
+/-- A chamfer of a recipe that may hold a shape in floating point is that of a solid. -/
+def chamferBuilt : Prop := ∀ (b t : Loft.Built) (l : List EdgePick) (v : Solid.Bevel) (first : List FacePick),
+  b.chamferedOn l v first = .ok t → ∃ s u, b = .solid s ∧ s.chamferedOn l v first = .ok u ∧ t = .solid u
+
+/-- A shell of a recipe that may hold a shape in floating point is that of a solid. -/
+def shellBuilt : Prop := ∀ (b t : Loft.Built) (l : List FacePick) (d : Surd), b.shelledOn l d = .ok t →
+  ∃ s u, b = .solid s ∧ s.shelledOn l d = .ok u ∧ t = .solid u
+
+/-- A draft of a recipe that may hold a shape in floating point is that of a solid. -/
+def draftBuilt : Prop := ∀ (b t : Loft.Built) (l : List FacePick) (pull : P3) (level : Surd) (a : Angle),
+  b.draftedOn l pull level a = .ok t → ∃ s u, b = .solid s ∧ s.draftedOn l pull level a = .ok u ∧ t = .solid u
+
+/-- A split of a recipe that may hold a shape in floating point is that of a solid. -/
+def splitBuilt : Prop := ∀ (b : Loft.Built) (t : Bodies) (tool : Cutter) (f : String), b.split tool f = .ok t →
+  ∃ s, b = .solid s ∧ s.split tool f = .ok t
 
 end Spec
 
@@ -146,6 +183,45 @@ theorem Spec.halvesOf_holds : Spec.halvesOf := fun _ _ _ => rfl
 
 theorem Spec.splitAsBodies_holds : Spec.splitAsBodies := fun b c f l => by
   simp only [Bodies.splitAs, List.flatMap, List.contains_iff_mem]
+
+theorem Spec.oneBody_holds : Spec.oneBody := fun _ _ => rfl
+
+theorem Spec.builtBody_holds : Spec.builtBody := fun _ _ => ⟨_, rfl⟩
+
+theorem Spec.besideBodies_holds : Spec.besideBodies := fun b t n x h => by
+  simp only [Bodies.beside] at h
+  split at h
+  · cases h
+  · split at h
+    · cases h
+    · cases h
+      refine ⟨_, rfl, ?_⟩
+      cases x
+      case solid => exact .inl ⟨_, rfl, rfl⟩
+      all_goals exact .inr ⟨_, rfl⟩
+
+private theorem ifSolid_eq_ok {α : Type} {b : Loft.Built} {o w : String} {f : Solid → Res α} {t : α}
+    (h : b.ifSolid o w f = .ok t) : ∃ s, b = .solid s ∧ f s = .ok t := by
+  cases b
+  case solid => exact ⟨_, rfl, h⟩
+  all_goals cases h
+
+private theorem ifSolid_map {b t : Loft.Built} {o w : String} {f : Solid → Res Solid}
+    (h : b.ifSolid o w (fun s => return .solid (← f s)) = .ok t) : ∃ s u, b = .solid s ∧ f s = .ok u ∧ t = .solid u := by
+  obtain ⟨s, hs, h⟩ := ifSolid_eq_ok h
+  obtain ⟨u, hu, h⟩ := bind_eq_ok.1 h
+  cases h
+  exact ⟨s, u, hs, hu, rfl⟩
+
+theorem Spec.roundBuilt_holds : Spec.roundBuilt := fun _ _ _ _ h => ifSolid_map h
+
+theorem Spec.chamferBuilt_holds : Spec.chamferBuilt := fun _ _ _ _ _ h => ifSolid_map h
+
+theorem Spec.shellBuilt_holds : Spec.shellBuilt := fun _ _ _ _ h => ifSolid_map h
+
+theorem Spec.draftBuilt_holds : Spec.draftBuilt := fun _ _ _ _ _ _ h => ifSolid_map h
+
+theorem Spec.splitBuilt_holds : Spec.splitBuilt := fun _ _ _ _ h => ifSolid_eq_ok h
 
 theorem Spec.calledBodies_holds : Spec.calledBodies := fun b t f h => by
   simp only [Named.called] at h

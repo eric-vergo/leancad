@@ -24,6 +24,9 @@ import LeanKernel.Ellipsoid
 import LeanKernel.Lofted
 import LeanKernel.Loft
 import LeanKernel.LoftDraw
+import LeanKernel.Approx
+import LeanKernel.ApproxShape
+import LeanKernel.ApproxFeature
 import LeanKernel.LoftShown
 import LeanKernel.LoftStated
 import LeanKernel.LoftPair

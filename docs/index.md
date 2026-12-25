@@ -1048,6 +1048,46 @@ For a simple closed curve of smooth pieces, whatever they are, `proofs/Proofs/Ro
 twice the area inside, up to its sign (`ClosedCurve.volume_inside`), that it winds once, always the same way, round each point inside and
 not at all round those outside (`ClosedCurve.exists_winding`), and that its own points have no area (`SmoothPieces.volume_track`).
 
+### Threads, pipes and smooth outlines
+
+These shapes are features of a part as solids are, but they are computed in floating point and **approximate**: nothing about
+them is exact or proved. A solid that one is joined to, or that it is cut from, gives a part that is approximate too.
+
+```lean
+import LeanKernel
+open LeanKernel Solid Loft
+
+def plate : Res Solid := feature do return block (vec (-15) (-15) 0) (vec 15 15 8)
+def bolt : Res Built := feature do Approx.thread 10 (3 / 2) 20
+def tapped : Res Built := feature do
+  return (← plate) \ (← Approx.thread 10 (3 / 2) 10 (side := .inside) (plane := { Approx.flat with o := vec 0 0 (-1) }))
+def pipe : Res Built := feature do
+  Approx.pipe (.bent [vec 0 0 0, vec 40 0 0, vec 40 30 0] 8) 3 (wall := 1 / 2)
+def wire : Res Built := feature do Approx.pipe (.through [vec 0 0 0, vec 10 0 5, vec 20 10 0]) 2
+def cam : Res Built := feature do Approx.extruded [(14, 0), (0, 10), (-10, -4), (0, -9)] 0 6
+def bowl : Res Built := feature do Approx.revolved [(10, 0), (13, 4), (10, 9), (6, 4)] 270
+```
+
+| Shape | Its arguments |
+| --- | --- |
+| `Approx.thread` | The outer diameter, the pitch and the length. `(hand := .left)`, `(side := .inside)`, `(clearance := …)` of the radius, and `(depth := …)`, which is otherwise that of ISO 68-1 |
+| `Approx.pipe` | The path, the outer radius, and `(wall := …)` for a bore. The path is `.legs start [.line p, .turn p, .arc through p, …]`, where a turn is the arc that goes on in the same direction, `.bent points radius` with a bend at each corner, or `.through points`, a smooth curve |
+| `Approx.extruded` | The points of a smooth closed outline, in order round it, and two heights |
+| `Approx.revolved` | The same points, to the right of the second axis of the plane, about which they are revolved, and an angle |
+
+* Each takes `(plane := …)`, a frame such as `Solid.faceFrame` gives, in which its numbers are meant.
+* A shape that would cross itself is refused with the number that would work: the pitch or the depth of a thread, and the radius
+  of a pipe on a path that bends too tightly or comes too close to itself. A path with a corner is refused.
+* `b.told` and `b.volumeWithin` are for exact solids and lofts, and refuse these. `b.approximateVolume` gives a volume where two computations agree:
+  the triangles and a formula for one shape by itself, within half a percent, and the triangles and a count of points for a part of
+  several, within one percent. This is no bound.
+* `b.mark` is `approximate`. No such part can be turned into a `Solid`. Rounds, chamfers, shells, drafts, splits and frames on faces are
+  refused for it, so they are to be made on the exact solid before it is joined to a thread or a pipe.
+* `b.faces` gives the triangles with the names of the faces, as `bolt.crest`, `bolt.flank`, `bolt.root`, `pipe.outside`, `pipe.inside`,
+  `cam.wall`, and `start` and `end` or `top` and `bottom` for the flat ones. The names are for a picture and pick nothing.
+* `b.step` writes the file. Its edges are compared with the surfaces beside them, and the surfaces are not compared with the shape.
+* `bodies.beside "wire" x` puts such a shape as a body of its own beside others, which stay exact. It is neither split nor changed there.
+
 ### What the tests compare
 
 `Tests.lean` checks so the volume of every bench case, of the solids worked out by hand, of a list of further solids,
