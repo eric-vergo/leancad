@@ -8,7 +8,7 @@ import Proofs.Split.Statements
 /-!
 # The bodies of a split divide the solid
 
-In this file we prove the statements of `Proofs/Split/Statements.lean`.
+In this file we prove the statements of `Proofs/Split/Statements.lean` about one split. `Proofs/Split/Steps.lean` puts splits together.
 
 ## Main statements
 
@@ -17,7 +17,7 @@ In this file we prove the statements of `Proofs/Split/Statements.lean`.
   `LeanKernel.Spec.splitMissed_holds`: one split of one solid.
 * `LeanKernel.Bodies.Divide.splitAs`, `LeanKernel.Bodies.Divide.split`, `LeanKernel.Bodies.Divide.feature`: one step of a
   chain.
-* `LeanKernel.Spec.splitRuns_holds`, `LeanKernel.Spec.splitChain_holds`: what `Bodies.split` gives, and any chain.
+* `LeanKernel.Spec.splitRuns_holds`: what `Bodies.split` gives.
 
 ## Tags
 
@@ -274,7 +274,7 @@ theorem Spec.splitRuns_holds : Spec.splitRuns := by
   · have o' : (only.isEmpty && x.shown.isSome || !only.isEmpty && !only.contains x.name) = false := by
       cases ha : only.isEmpty <;> cases hs : x.shown <;> cases hb : only.contains x.name <;> simp_all
     rw [o'] at hr
-    rw [if_pos o]
+    rw [ite_eq_left o]
     change (x.cut _ _ _).map _ = .ok r at hr
     cases k : x.cut (b.knife t name) (tool.carried _) name with
     | error _ => rw [k] at hr; cases hr
@@ -302,12 +302,12 @@ theorem Divide.split {b c : Bodies} {A : Set Space} (h : b.Divide A) {tool : Cut
   exact .ite ((Of.either ((ht box t hb hn).knife b name)).marked _) (.same rfl)
 
 /-- The names that a feature gives change nothing in what the bodies are. -/
-theorem Divide.feature {b c : Bodies} {A : Set Space} (h : b.Divide A) {name : String}
-    (e : LeanKernel.feature (.ok b) name = .ok c) : c.Divide A := by
+theorem regular_feature {b c : Bodies} {name : String} (e : LeanKernel.feature (.ok b) name = .ok c) :
+    c.list.map (fun x => x.solid.regular) = b.list.map fun x => x.solid.regular := by
   replace e := ok_of_mapError e
   obtain ⟨l, hl, e⟩ := exists_of_bind (show Named.called name b = .ok c from e)
   obtain rfl := Except.ok.inj e
-  refine h.congr (map_of_mapM hl fun x y hy => ?_)
+  refine map_of_mapM hl fun x y hy => ?_
   split at hy
   · obtain rfl := Except.ok.inj hy
     rfl
@@ -323,71 +323,9 @@ theorem Divide.feature {b c : Bodies} {A : Set Space} (h : b.Divide A) {name : S
   · obtain rfl := Except.ok.inj hy
     exact x.solid.regular_called name
 
-end Bodies
-
-theorem Spec.splitChain_holds : Spec.splitChain := by
-  intro s b h
-  have d : b.Divide s.regular := by
-    induction h with
-    | one name => exact Bodies.divide_one name s
-    | split tool only name _ ht e ih => exact ih.split ht e
-    | splitAs tool name through _ ht ih => exact ih.splitAs ht name through
-    | feature name _ e ih => exact ih.feature e
-  exact ⟨d, fun hb => ⟨Solid.volume_lt_top hb, fun x hx => (d.volume_le hx).trans_lt (Solid.volume_lt_top hb)⟩⟩
-
-/-! ### Chains, as a file writes them -/
-
-namespace Bodies
-
-/-- `x.Come s` says that the part `x`, if it is not refused, comes from the solid `s` by splits. The theorems below follow
-the features of a file: each takes the part before it. -/
-def _root_.LeanKernel.Res.Come (x : Res Bodies) (s : Solid) : Prop := ∀ b, x = .ok b → b.From s
-
-/-- What a feature gives where it is not refused, from the step in it. -/
-theorem come_feature {x : Res Bodies} {s : Solid} (h : x.Come s) (name : String) :
-    Res.Come (LeanKernel.feature x name) s := by
-  intro c e
-  obtain ⟨b, rfl, -⟩ := exists_of_bind (ok_of_mapError e)
-  exact (h b rfl).feature name e
-
-/-- The first split: `feature do (← base).split (← knife)`. -/
-theorem come_first {base knife : Res Solid} {s : Solid} (hs : base = .ok s) (hk : ∀ t, knife = .ok t → t.Tame)
-    (split name : String) :
-    Res.Come (LeanKernel.feature (do (← base).split (← knife) split) name) s := by
-  refine come_feature (fun c e => ?_) name
-  obtain ⟨u, hu, e⟩ := exists_of_bind e
-  obtain ⟨t, ht, e⟩ := exists_of_bind e
-  obtain rfl := Except.ok.inj (hs.symm.trans hu)
-  exact .split _ _ _ (.one "") (fun _ u hu _ => by cases hu; exact hk t ht) e
-
-/-- A further split: `feature do (← bodies).split (← knife) only`. -/
-theorem come_split {x : Res Bodies} {knife : Res Solid} {s : Solid} (h : x.Come s)
-    (hk : ∀ t, knife = .ok t → t.Tame) (only : List String) (split name : String) :
-    Res.Come (LeanKernel.feature (do (← x).split (← knife) only split) name) s := by
-  refine come_feature (fun c e => ?_) name
-  obtain ⟨b, hb, e⟩ := exists_of_bind e
-  obtain ⟨t, ht, e⟩ := exists_of_bind e
-  exact .split _ _ _ (h b hb) (fun _ u hu _ => by cases hu; exact hk t ht) e
-
-/-- A split that says itself which bodies the tool goes through:
-`feature do return (← bodies).splitAs (← knife) "top" through`. -/
-theorem come_splitAs {x : Res Bodies} {knife : Res Solid} {s : Solid} (h : x.Come s)
-    (hk : ∀ t, knife = .ok t → t.Tame) (split : String) (through : List String) (name : String) :
-    Res.Come (LeanKernel.feature (do return (← x).splitAs (← knife) split through) name) s := by
-  refine come_feature (fun c e => ?_) name
-  obtain ⟨b, hb, e⟩ := exists_of_bind e
-  obtain ⟨t, ht, e⟩ := exists_of_bind e
-  obtain rfl := Except.ok.inj e
-  exact .splitAs _ _ _ (h b hb) (hk t ht)
-
-/-- A part of one body, before any split: `feature do return ⟨[.of "" (← base)]⟩`. -/
-theorem come_one {base : Res Solid} {s : Solid} (hs : base = .ok s) (body name : String) :
-    Res.Come (LeanKernel.feature (do return ⟨[.of body (← base)]⟩) name) s := by
-  refine come_feature (fun c e => ?_) name
-  obtain ⟨u, hu, e⟩ := exists_of_bind e
-  obtain rfl := Except.ok.inj (hs.symm.trans hu)
-  obtain rfl := Except.ok.inj e
-  exact .one body
+/-- What the bodies of a part divide, they divide with the names of a feature. -/
+theorem Divide.feature {b c : Bodies} {A : Set Space} (h : b.Divide A) {name : String}
+    (e : LeanKernel.feature (.ok b) name = .ok c) : c.Divide A := h.congr (regular_feature e)
 
 end Bodies
 

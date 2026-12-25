@@ -1,6 +1,6 @@
 import LeanKernel.Outlined
 import Proofs.RegularLayer
-import Proofs.Split.Bodies
+import Proofs.Split.Steps
 
 /-!
 # Which recipes can split a solid, and which bodies have an inside

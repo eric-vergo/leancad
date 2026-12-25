@@ -9,6 +9,7 @@ them empty. Together they are the cube, and no two have an interior point in com
 ## Main statements
 
 * `LeanKernel.Examples.planeCube_bodies`: the 27 bodies.
+* `LeanKernel.Examples.planeCubeEach_bodies`: the 27 bodies where all six cuts are made in one step.
 
 ## Tags
 
@@ -36,10 +37,19 @@ private theorem goes : Goes plane where
       List.forall_mem_cons.2 ⟨by decide +kernel, List.forall_mem_cons.2 ⟨by decide +kernel, List.forall_mem_cons.2 ⟨by decide +kernel,
       List.forall_mem_nil _⟩⟩⟩⟩⟩⟩)
 
+private theorem tools : hasTools plane = true := by decide +kernel
+
+private theorem sizes : hasSizes plane = true := by decide +kernel
+
+private theorem inside : (told plane).toOption.any (·.haveInside points) = true := by decide +kernel
+
 /-- The kernel accepts the cube of side 54 split six times by planes, and it has 27 bodies. It accepts the recipe of each,
 and each has an interior point and a volume that is neither zero nor infinite. Together they are the cube, no two have an
 interior point in common, and their volumes add up to `54 ^ 3`. -/
 theorem planeCube_bodies : InTwentySeven (bottom plane) :=
-  bottom_bodies tame_plane (by decide +kernel) (by decide +kernel) (by decide +kernel) goes
+  bottom_bodies tame_plane tools sizes inside goes
+
+/-- The same of the cube that is split by the six planes in one step, in the order right, left, back, front, top, bottom. -/
+theorem planeCubeEach_bodies : InTwentySeven (each plane) := each_bodies tame_plane tools sizes inside goes
 
 end LeanKernel.Examples
