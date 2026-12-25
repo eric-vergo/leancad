@@ -48,6 +48,12 @@ def beside (m : Exactness) : Res Bodies := feature (do
   let b ← (← (angled.bodies "angled").beside "far" (.solid (block (vec 90 0 0) (vec 91 1 1)))).beside "low" (.solid (block (vec 0 0 (-3)) (vec 1 1 (-1))))
   b.split ((block (vec 10 5 0) (vec 20 10 4) ∪ block (vec 0 0 (-3)) (vec 1 1 (-2))).withMark m) [] "cut") "cut"
 
+/-- A block without a round hole, split by a cone. In the plane of the top the cone touches the edge of the block at one point, on a
+crossing that has its other end at the hole, where no root gives it. -/
+def tipped : Res Bodies :=
+  split (of "block" (block (vec (-5) 0 (-2)) (vec 2 8 1) \ cylinder (vec (-2) 4 (-3)) (vec (-2) 4 2) (q 7 4)))
+    (.revolved (q 9 2, 1) [.to (q 11 2, -1)] (vec 1 1 (-1)) (vec (-1) 0 0))
+
 /-- Whether `b` is refused by the feature `cut` with a sentence that has `words` in it. -/
 def refusedAs (b : Res Bodies) (words : String) : Bool := match b with
   | .error e => e.feature == some "cut" && (e.why.splitOn words).length > 1
@@ -205,6 +211,10 @@ def checks : List (String × (Unit → Bool)) := [
   ("a body that a tool of rounded numbers touches is no more exact than these, and one far from it is exact", fun _ =>
     marks (beside .rounded) == some [("angled", .rounded), ("far", .exact), ("low.cut.inside", .rounded), ("low.cut.outside", .rounded)] &&
       (marks (beside .exact)).any (·.all (·.2 == .exact))),
+  ("two pieces that touch at a point of a crossing with a rough end are two", fun _ =>
+    (tipped.toOption.bind fun b => (b.list.mapM fun (x : Body) => x.pieces).toOption) == some [2, 1] &&
+      (tipped.toOption.bind fun b => (b.list.mapM fun (x : Body) => do return ((← x.solid.step "piece").splitOn "MANIFOLD_SOLID_BREP(").length - 1).toOption) ==
+        some [2, 1]),
   ("splits that boxes decide leave a cube exact", fun _ =>
     (marks (pieces 54 (0, 9) [.to (1, 9)])).any fun l => l.length = 27 && l.all (·.2 == .exact)),
   ("profiles that cross themselves, with what is drawn or carried on", fun _ =>

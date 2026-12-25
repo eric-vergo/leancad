@@ -1052,15 +1052,20 @@ def inside (e : Edge) (l : List Curve.At) : List Curve.At :=
   | none, [] => []
 
 /-- `cutAt e l` is the edge `e` split at those places of `l` that lie within it. A whole circle cut at one place is also cut
-at the opposite one. -/
+at the opposite one. Where `e` has its ends moved (`settled`), its outer parts keep them, and a place at one of them is none
+within `e`. -/
 def cutAt (e : Edge) (l : List Curve.At) : List Edge :=
+  let l := l.filter fun x => e.tips.all fun (p, q) => let r := e.curve.point x; !nearly p r && !nearly q r
   let l := (inside e l).foldr (fun x l => if l.head? == some x then l else x :: l) []
-  if e.tips.isSome || l.isEmpty then [e] else
+  if l.isEmpty then [e] else
     let cuts := match e.ends, l with
       | some (a, b), l => [a] ++ l ++ [b]
       | none, [.turn c s] => [.turn c s, .turn (-c) (-s), .turn c s]
       | none, l => l ++ l.take 1
-    (cuts.zip (cuts.drop 1)).map fun (a, b) => { e with ends := some (a, b) }
+    let tips := fun (i : Nat) (a b : Curve.At) => e.tips.bind fun (p, q) =>
+      let first := i == 0; let last := i + 2 == cuts.length
+      if first || last then some (if first then p else e.curve.point a, if last then q else e.curve.point b) else none
+    (cuts.zip (cuts.drop 1)).zipIdx.map fun ((a, b), i) => { e with ends := some (a, b), tips := tips i a b }
 
 /-- `e.middle` is the parameter of the middle of the edge `e`, or of a point between its ends elsewhere than on a line: the
 point that `pick` is asked about. Its ends lie on other edges too. Only where no number is found between them, as where a
@@ -1280,7 +1285,7 @@ def assemble (tab : Table) (rule : Rule) (asked left : List ((Surf × List Place
   let rough := (found.flatMap (·.2.1)).filter fun (p, on) => on.isEmpty || on.any fun s => !(s.poly p).isZero
   let edges := settled (found.flatMap (·.1)) rough
   let places := (edges.zip (found.flatMap fun (l, _, m) => l.map fun _ => m)).map fun (e, m) =>
-    (e, if e.tips.isSome then [] else inside e m)
+    (e, inside e m)
   -- Where an edge with more than two faces ends on another edge of one of those faces, that edge belongs to two
   -- bodies, or to one body that touches itself there, and we split it.
   let many := (edges.filter (·.uses.length > 2)).flatMap fun f =>
