@@ -131,10 +131,14 @@ theorem filletedEdgesOnce_ok {s t : Solid} {b : Brep} {pick : Edge → Bool} {r 
     · next k => exact absurd (few _ k) (by simp)
     · cases h
   subst no
-  obtain ⟨_, -, h⟩ := bind_ok h
-  cases h
-  rw [points_withMark', ← points_bare, bare_carrying, points_bare]
-  rfl
+  repeat' split at h
+  all_goals
+    first
+      | cases h
+      | obtain ⟨_, -, h⟩ := bind_ok h
+        cases h
+    rw [points_withMark', ← points_bare, bare_carrying, points_bare]
+    rfl
 
 /-- What `filleted` gives where the edges that it rounds have one cross-section, which is of a convex edge: it rounds
 them all at once. -/
