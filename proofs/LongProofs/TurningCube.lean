@@ -6,7 +6,7 @@ import Proofs.Split.CubeProfiles
 
 In this file we prove that the part of `Examples/Features/TurningCube.lean`, as it stands there, has 27 bodies, none of
 them empty. Together they are the cube, and no two have an interior point in common. Lean's kernel works out for each of the
-six splits which bodies the cutter goes through. Boxes tell it, so that no boundary is built.
+six splits which bodies the cutter goes through. Cells of a box tell it, so that no boundary is built.
 
 ## Main statements
 
@@ -22,7 +22,7 @@ namespace LeanKernel.Examples
 open Cube27 Cubes _root_.Examples.Features
 
 set_option maxHeartbeats 0 in
--- Lean's kernel compares boxes for 39 bodies here, some with more than a thousand boxes.
+-- Lean's kernel works out cells for 39 bodies here.
 /-- The bodies are looked at one or a few at a time, one test after the other, which bounds the memory it takes. -/
 private theorem goes : Goes slope where
   right := Res.cutsAt_of_lists [[0]] (by decide)
