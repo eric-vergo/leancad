@@ -1,4 +1,5 @@
 import LeanKernel.Cutting
+import Proofs.Names
 import Proofs.Split.Steps
 
 /-!
@@ -54,6 +55,27 @@ theorem refusal?_bare (s : Solid) : s.bare.refusal? = s.refusal? := by
   | union a b ha hb | inter a b ha hb | diff a b ha hb => simp only [bare, refusal?, ha, hb]
   | note _ _ ih => exact ih
 
+theorem exactness_called (s : Solid) (f : String) : (s.called f).exactness = s.exactness := by
+  have go : ∀ (s : Solid) count turned before path around,
+      (called.go f count turned before path around s).exactness = s.exactness := by
+    intro s
+    induction s with
+    | prim | refused => intros; rfl
+    | union a b ha hb | inter a b ha hb | diff a b ha hb => intros; simp only [called.go, exactness, ha, hb]
+    | note n s h =>
+      intro count turned before path around
+      simp only [called.go]
+      split
+      · rfl
+      · split
+        · rename_i k
+          rw [h, exactness, of_decide_eq_true (Bool.and_eq_true_iff.1 k).1, Exactness.exact_min]
+        · simp only [exactness, h]
+  unfold called
+  split
+  · rfl
+  · exact go s _ false [] [] []
+
 /-- A recipe that the kernel accepts has no refused part. -/
 theorem refusal?_of_no {s : Solid} (h : s.no = none) : s.refusal? = none := by
   induction s with
@@ -81,6 +103,15 @@ theorem seenBy_bare (s t : Solid) (b : Box) : s.bare.seenBy t.bare b = s.seenBy 
   simp only [treeOf_bare]
 
 end Solid
+
+theorem Bodies.exactness_knife (b : Bodies) (s : Solid) (f : String) : (b.knife s f).exactness = s.exactness := by
+  unfold Bodies.knife
+  split
+  · refine Eq.trans ?_ (Solid.exactness_called s f)
+    unfold Solid.under
+    refine Solid.exactness_renoted ?_ _
+    exact fun _ => rfl
+  · exact Solid.exactness_called s f
 
 /-- On which side of `t` cells of the box that the recipe of `x` has show the body `x` to be. -/
 def Body.side (x : Body) (t : Solid) : Option Solid.Seen := x.solid.extent.bind (x.solid.seenBy t)
@@ -115,14 +146,16 @@ def box? (b : Bodies) : Option Box := (b.list.mapM Body.box?).bind Solid.joinBox
 /-- The solid that splits the bodies `b` by `tool` in the feature `f`. -/
 def toolOf (b : Bodies) (tool : Cutter) (f : String) : Res Solid := (tool.solidFor b.box?).map (b.knife · f)
 
-/-- What the kernel finds of the bodies `b` and the cutter `c`, where `c` gives the solid `t`: it accepts `t`, which has no face that may cut
-no body. Every body is an exact solid with an exact box, and cells of it tell on which side of `t` the body is. The solid goes through
+/-- What the kernel finds of the bodies `b` and the cutter `c`, where `c` gives the solid `t`: it accepts `t`, whose recipe is exact, and
+which has no face that may cut no body. Every body is a solid with an exact recipe and an exact box, and cells of it tell on which side of `t` the body is. The solid goes through
 one body at least. -/
 structure Passes (b : Bodies) (c : Cutter) (t : Solid) : Prop where
   made : c.solidFor b.box? = .ok t
   no : t.no = none
+  exact : t.exactness = .exact
   carried : c.carried b.box? = []
   boxed : ∀ x ∈ b.list, x.shown = none ∧ x.solid.extent.isSome = true
+  exacts : ∀ x ∈ b.list, x.solid.exactness = .exact
   seen : ∀ x ∈ b.list, (x.side t).isSome = true
   one : ∃ x ∈ b.list, x.through t = true
 
@@ -182,8 +215,14 @@ theorem split_of_passes {b : Bodies} {c : Cutter} {t : Solid} (h : b.Passes c t)
       unfold Body.isWhole
       rw [k]
     have m : ∀ l, x.cutMark (b.knife t f) [] l = .exact := fun l => by
+      have e : x.solid.exactness.min (b.knife t f).exactness = .exact := by
+        rw [h.exacts x hx, Bodies.exactness_knife, h.exact]
+        rfl
+      have z : x.boxMark (b.knife t f) = .exact := by
+        unfold Body.boxMark
+        simp [e, hm x hx]
       unfold Body.cutMark
-      simp [k, hm x hx]
+      simp [k, z]
     have u : x.through t = !(s != .through) := by
       unfold Body.through
       rw [hs]
@@ -233,18 +272,21 @@ end Bodies
 
 /-! ### The tests -/
 
+private theorem eq_exact {m : Exactness} (h : (m == .exact) = true) : m = .exact := by
+  cases m <;> first | rfl | cases h
+
 /-- The part `x` with the bodies split by `tool` that `through` names, as `Bodies.splitAs` does, in the feature `f`. -/
 def Res.told (x : Res Bodies) (tool : Cutter) (f : String) (through : List String) : Res Bodies :=
   feature (do let b ← x; return b.splitAs (← b.toolOf tool f) f through) f
 
 /-- Whether the kernel accepts the solid that splits the part `x` by `tool`, and that solid has no face that may cut no
-body, and every body is an exact solid with an exact box, and one at least is named by `through`. -/
+body, and it and every body have exact recipes and boxes, and one body at least is named by `through`. -/
 def Res.hasTool (x : Res Bodies) (tool : Cutter) (f : String) (through : List String) : Bool := match x with
   | .error _ => false
-  | .ok b => b.list.all (·.solid.extent.isSome) && b.list.all (·.shown.isNone) && (tool.carried b.box?).isEmpty &&
+  | .ok b => b.list.all (·.solid.exactness == .exact) && b.list.all (·.solid.extent.isSome) && b.list.all (·.shown.isNone) && (tool.carried b.box?).isEmpty &&
     b.list.any (through.contains ·.name) && match b.toolOf tool f with
       | .error _ => false
-      | .ok t => t.no.isNone
+      | .ok t => t.exactness == .exact && t.no.isNone
 
 /-- Whether cells of a box show that the body `x` is on one side of `tool` if `whole` says so, and that `tool` goes through it if not. -/
 def Body.goes (x : Body) (tool : Solid) (whole : Bool) : Bool := match x.side tool with
@@ -275,7 +317,7 @@ theorem Res.passes {b : Bodies} {tool : Cutter} {f : String} {through : List Str
   have made : b.toolOf tool f = .ok (b.knife t f) := by unfold Bodies.toolOf; rw [hs]; rfl
   rw [made] at ht hl
   simp only [Bool.and_eq_true, List.isEmpty_iff, List.any_eq_true, List.all_eq_true] at ht
-  obtain ⟨⟨⟨⟨hm, hx⟩, hc⟩, y, hy, hyt⟩, no⟩ := ht
+  obtain ⟨⟨⟨⟨⟨hz, hm⟩, hx⟩, hc⟩, y, hy, hyt⟩, zt, no⟩ := ht
   have seen : ∀ x ∈ b.list, ∃ s, x.side t = some s ∧ (s != .through) = !through.contains x.name := by
     intro x hx
     obtain ⟨i, hi, e⟩ := List.getElem_of_mem hx
@@ -293,7 +335,8 @@ theorem Res.passes {b : Bodies} {tool : Cutter} {f : String} {through : List Str
     unfold Body.through
     rw [e]
     cases s <;> rfl
-  refine ⟨t, ⟨hs, ?_, hc, fun x h => ⟨Option.isNone_iff_eq_none.1 (hx x h), hm x h⟩, fun x h => ?_, y, hy, ?_⟩, names⟩
+  refine ⟨t, ⟨hs, ?_, (b.exactness_knife t f).symm.trans (eq_exact zt), hc, fun x h => ⟨Option.isNone_iff_eq_none.1 (hx x h), hm x h⟩,
+    fun x h => eq_exact (hz x h), fun x h => ?_, y, hy, ?_⟩, names⟩
   · rw [← Solid.no_knife b t f]
     exact Option.isNone_iff_eq_none.1 no
   · obtain ⟨s, e, -⟩ := seen x h
@@ -355,13 +398,18 @@ theorem Res.cutsAt_of_lists {x : Res Bodies} {tool : Cutter} {f : String} {throu
 
 namespace Bodies
 
+/-- What two bodies have in common that differ only in names: their recipes without names, and how exact these are. -/
+structure _root_.LeanKernel.Body.Alike (x y : Body) : Prop where
+  bare : x.solid.bare = y.solid.bare
+  exactness : x.solid.exactness = y.solid.exactness
+  shown : x.shown.isSome = y.shown.isSome
+
 /-- The bodies of `b` and of `c` have, in order, the same recipes but for names. -/
-def Alike (b c : Bodies) : Prop :=
-  List.Forall₂ (fun x y : Body => x.solid.bare = y.solid.bare ∧ x.shown.isSome = y.shown.isSome) b.list c.list
+def Alike (b c : Bodies) : Prop := List.Forall₂ Body.Alike b.list c.list
 
-theorem Alike.refl (b : Bodies) : b.Alike b := List.forall₂_same.2 fun _ _ => ⟨rfl, rfl⟩
+theorem Alike.refl (b : Bodies) : b.Alike b := List.forall₂_same.2 fun _ _ => ⟨rfl, rfl, rfl⟩
 
-theorem Alike.symm {b c : Bodies} (h : b.Alike c) : c.Alike b := h.flip.imp fun _ _ k => ⟨k.1.symm, k.2.symm⟩
+theorem Alike.symm {b c : Bodies} (h : b.Alike c) : c.Alike b := h.flip.imp fun _ _ k => ⟨k.1.symm, k.2.symm, k.3.symm⟩
 
 theorem Alike.trans {b c d : Bodies} (h : b.Alike c) (k : c.Alike d) : b.Alike d := by
   unfold Alike at h k ⊢
@@ -370,10 +418,10 @@ theorem Alike.trans {b c d : Bodies} (h : b.Alike c) (k : c.Alike d) : b.Alike d
   | nil => exact k
   | cons a _ ih =>
     cases k with
-    | cons a' k => exact .cons ⟨a.1.trans a'.1, a.2.trans a'.2⟩ (ih _ k)
+    | cons a' k => exact .cons ⟨a.1.trans a'.1, a.2.trans a'.2, a.3.trans a'.3⟩ (ih _ k)
 
 theorem Alike.exists_of_mem {b c : Bodies} (h : b.Alike c) {x : Body} (hx : x ∈ b.list) :
-    ∃ y ∈ c.list, x.solid.bare = y.solid.bare ∧ x.shown.isSome = y.shown.isSome := by
+    ∃ y ∈ c.list, x.Alike y := by
   unfold Alike at h
   generalize b.list = l, c.list = m at h hx
   induction h with
@@ -404,7 +452,7 @@ private theorem box?_of_boxed {b : Bodies} (h : ∀ x ∈ b.list, x.solid.extent
 /-- What the kernel finds of a part it finds of one that differs in names. -/
 theorem Passes.congr {b c : Bodies} {k : Cutter} {t : Solid} (h : c.Passes k t) (e : b.Alike c) : b.Passes k t := by
   have boxed : ∀ x ∈ b.list, x.shown = none ∧ x.solid.extent.isSome = true := fun x hx => by
-    obtain ⟨y, hy, a, s⟩ := e.exists_of_mem hx
+    obtain ⟨y, hy, a, -, s⟩ := e.exists_of_mem hx
     obtain ⟨n, z⟩ := h.boxed y hy
     refine ⟨?_, ?_⟩
     · rw [n] at s
@@ -413,7 +461,9 @@ theorem Passes.congr {b c : Bodies} {k : Cutter} {t : Solid} (h : c.Passes k t) 
   have box : b.box? = c.box? := by
     rw [box?_of_boxed fun x hx => (boxed x hx).2, box?_of_boxed fun x hx => (h.boxed x hx).2,
       e.map_eq (f := fun x : Body => x.solid.extent) fun x y a => by rw [← Solid.extent_bare, a, Solid.extent_bare]]
-  refine ⟨box ▸ h.made, h.no, box ▸ h.carried, boxed, fun x hx => ?_, ?_⟩
+  refine ⟨box ▸ h.made, h.no, h.exact, box ▸ h.carried, boxed, fun x hx => ?_, fun x hx => ?_, ?_⟩
+  · obtain ⟨y, hy, a⟩ := e.exists_of_mem hx
+    exact a.exactness.trans (h.exacts y hy)
   · obtain ⟨y, hy, a, -⟩ := e.exists_of_mem hx
     rw [Body.side_congr a rfl]
     exact h.seen y hy
@@ -424,9 +474,10 @@ theorem Passes.congr {b c : Bodies} {k : Cutter} {t : Solid} (h : c.Passes k t) 
 /-- Parts that differ only in names are split into parts that do. -/
 theorem Alike.parted {b c : Bodies} (h : b.Alike c) (t : Solid) (f g : String) : (b.parted t f).Alike (c.parted t g) := by
   have k : (b.knife t f).bare = (c.knife t g).bare := (b.bare_knife t f).trans (c.bare_knife t g).symm
+  have e : (b.knife t f).exactness = (c.knife t g).exactness := (b.exactness_knife t f).trans (c.exactness_knife t g).symm
   unfold Alike Bodies.parted at *
   dsimp only
-  generalize b.knife t f = u, c.knife t g = v at k
+  generalize b.knife t f = u, c.knife t g = v at k e
   generalize b.list = l, c.list = m at h
   induction h with
   | nil => exact .nil
@@ -435,7 +486,8 @@ theorem Alike.parted {b c : Bodies} (h : b.Alike c) (t : Solid) (f g : String) :
     refine List.rel_append ?_ ih
     rw [Body.through_congr a.1 rfl]
     split
-    · exact .cons ⟨congrArg₂ Solid.inter a.1 k, rfl⟩ (.cons ⟨congrArg₂ Solid.diff a.1 k, rfl⟩ .nil)
+    · exact .cons ⟨congrArg₂ Solid.inter a.1 k, congrArg₂ Exactness.min a.2 e, rfl⟩
+        (.cons ⟨congrArg₂ Solid.diff a.1 k, congrArg₂ Exactness.min a.2 e, rfl⟩ .nil)
     · exact .cons a .nil
 
 private theorem forall₂_of_mapM {ε α β : Type*} {f : α → Except ε β} {R : α → β → Prop} :
@@ -457,10 +509,9 @@ private theorem forall₂_of_mapM {ε α β : Type*} {f : α → Except ε β} {
         obtain rfl := Except.ok.inj h
         exact .cons (k x r hr) (forall₂_of_mapM hm k)
 
-/-- What a feature changes, where it is not refused: the names of faces. No body of it has a refused part. -/
+/-- What a feature changes, where it is not refused: the names of faces. -/
 theorem of_feature {b c : Bodies} {f : String} (h : feature (.ok b) f = .ok c) :
-    List.Forall₂ (fun x y : Body => x.name = y.name ∧ x.solid.bare = y.solid.bare ∧ x.shown.isSome = y.shown.isSome ∧
-      (x.shown = none → x.solid.refusal? = none)) b.list c.list := by
+    List.Forall₂ (fun x y : Body => x.name = y.name ∧ x.Alike y) b.list c.list := by
   unfold feature at h
   cases hl : (Named.called f b : Res Bodies) with
   | error _ => simp [Except.bind, hl, Except.mapError] at h
@@ -477,9 +528,8 @@ theorem of_feature {b c : Bodies} {f : String} (h : feature (.ok b) f = .ok c) :
       obtain rfl := Except.ok.inj hl
       refine forall₂_of_mapM hm fun x y hy => ?_
       split at hy
-      · rename_i s
-        obtain rfl := Except.ok.inj hy
-        exact ⟨rfl, rfl, rfl, fun n => by rw [n] at s; cases s⟩
+      · obtain rfl := Except.ok.inj hy
+        exact ⟨rfl, rfl, rfl, rfl⟩
       · rename_i s
         unfold Solid.sound at hy
         cases r : x.solid.refusal? with
@@ -490,12 +540,12 @@ theorem of_feature {b c : Bodies} {f : String} (h : feature (.ok b) f = .ok c) :
           change (if x.solid.isNamed then pure x else pure (.of x.name (x.solid.called f)) : Res Body) = _ at hy
           split at hy
           · obtain rfl := Except.ok.inj hy
-            exact ⟨rfl, rfl, rfl, fun _ => rfl⟩
+            exact ⟨rfl, rfl, rfl, rfl⟩
           · obtain rfl := Except.ok.inj hy
-            exact ⟨rfl, (Solid.bare_called _ _).symm, s', fun _ => rfl⟩
+            exact ⟨rfl, (Solid.bare_called _ _).symm, (Solid.exactness_called _ _).symm, s'⟩
 
 theorem alike_feature {b c : Bodies} {f : String} (h : feature (.ok b) f = .ok c) : b.Alike c :=
-  (of_feature h).imp fun _ _ k => ⟨k.2.1, k.2.2.1⟩
+  (of_feature h).imp fun _ _ k => k.2
 
 theorem names_feature {b c : Bodies} {f : String} (h : feature (.ok b) f = .ok c) : c.names = b.names := by
   have k := of_feature h
@@ -544,7 +594,7 @@ theorem Bodies.come_told {x : Res Bodies} {s : Solid} (h : x.Come s) {tool : Cut
     have no : t.no = none := by
       rw [← Solid.no_knife b t f]
       simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hh
-      exact hh.2
+      exact hh.2.2
     intro c e
     unfold Res.told at e
     replace e : feature (do return b.splitAs (← b.toolOf tool f) f through) f = .ok c := e

@@ -41,6 +41,13 @@ def touched : Res Bodies := feature (do
   let tori := ring (vec 0 0 0) (vec 0 0 1) 3 1 ∪ ring (vec 5 0 (q (-1) 2)) (vec 0 0 1) 3 1
   (← (tori.bodies "tori").beside "peg" (.solid (block (vec 20 0 0) (vec 22 2 2)))).split (.plane (vec 0 0 1) (vec 0 0 1)) [] "cut") "cut"
 
+/-- A plate without a corner, a block far away and a low block, split by a tool of numbers as exact as `m`, which fills the corner, and
+goes through the low block alone. -/
+def beside (m : Exactness) : Res Bodies := feature (do
+  let angled := block (vec 0 0 0) (vec 20 10 4) \ block (vec 10 5 (-1)) (vec 21 11 5)
+  let b ← (← (angled.bodies "angled").beside "far" (.solid (block (vec 90 0 0) (vec 91 1 1)))).beside "low" (.solid (block (vec 0 0 (-3)) (vec 1 1 (-1))))
+  b.split ((block (vec 10 5 0) (vec 20 10 4) ∪ block (vec 0 0 (-3)) (vec 1 1 (-2))).withMark m) [] "cut") "cut"
+
 /-- Whether `b` is refused by the feature `cut` with a sentence that has `words` in it. -/
 def refusedAs (b : Res Bodies) (words : String) : Bool := match b with
   | .error e => e.feature == some "cut" && (e.why.splitOn words).length > 1
@@ -196,6 +203,9 @@ def checks : List (String × (Unit → Bool)) := [
     marks touched == some [("tori", .approximate), ("peg.cut.inside", .exact), ("peg.cut.outside", .exact)] &&
       marks (feature (do (← touched).split (.plane (vec 21 0 0) (vec 1 0 0)) ["peg.cut.inside"] "again") "again") ==
         some [("tori", .approximate), ("peg.cut.inside.again.inside", .exact), ("peg.cut.inside.again.outside", .exact), ("peg.cut.outside", .exact)]),
+  ("a body that a tool of rounded numbers touches is no more exact than these, and one far from it is exact", fun _ =>
+    marks (beside .rounded) == some [("angled", .rounded), ("far", .exact), ("low.cut.inside", .rounded), ("low.cut.outside", .rounded)] &&
+      (marks (beside .exact)).any (·.all (·.2 == .exact))),
   ("splits that boxes decide leave a cube exact", fun _ =>
     (marks (pieces 54 (0, 9) [.to (1, 9)])).any fun l => l.length = 27 && l.all (·.2 == .exact)),
   ("profiles that cross themselves, with what is drawn or carried on", fun _ =>

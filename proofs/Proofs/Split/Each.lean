@@ -51,7 +51,7 @@ def tellsApart (name : String) : (ways l : List String) → (flags : List (List 
 
 /-- Whether `splitEach` takes the ways `ways`, and its names tell the bodies apart (`tellsApart`). -/
 def tells (name : String) (ways l : List String) (flags : List (List Bool)) : Bool :=
-  !ways.isEmpty && !(ways.any fun w => w.isEmpty || w == "core" || ways.count w > 1) && tellsApart name ways l flags
+  !ways.isEmpty && !(ways.any fun w => w.isEmpty || w == "core" || decide ('.' ∈ w.toList) || ways.count w > 1) && tellsApart name ways l flags
 
 private theorem names_parted (b : Bodies) (t : Solid) (f : String) :
     (b.parted t f).names = partedNames f b.names (b.list.map (·.through t)) := by
@@ -157,7 +157,7 @@ theorem splitEach_of_splits {b d : Bodies} {tools : List (String × Cutter)} {ls
   have all : b.list.filter (·.shown.isNone) = b.list := List.filter_eq_self.2 fun x hx => by rw [boxed x hx]; rfl
   rw [List.isEmpty_map] at some'
   unfold splitEach
-  simp only [show b.refuseUnknown [] = .ok () from rfl, ok_bind, List.isEmpty_nil, ite_true, all, some', ways, List.isEmpty_map, filled,
+  simp only [String.contains_char_eq, show b.refuseUnknown [] = .ok () from rfl, ok_bind, List.isEmpty_nil, ite_true, all, some', ways, List.isEmpty_map, filled,
     Bool.false_eq_true, ite_false]
   refine exists_bind (loop ?_ h (.refl b) (by rw [List.map_map]; rfl) n) fun r a => ⟨_, rfl, ?_⟩
   · intro p s n hs
@@ -165,7 +165,7 @@ theorem splitEach_of_splits {b d : Bodies} {tools : List (String × Cutter)} {ls
     rfl
   · unfold Alike at a ⊢
     refine List.forall₂_map_left_iff.2 (a.imp fun x y k => ?_)
-    split <;> exact k
+    split <;> exact ⟨k.1, k.2, k.3⟩
 
 end Bodies
 

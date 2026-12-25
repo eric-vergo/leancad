@@ -493,7 +493,10 @@ theorem Spec.blendedMark_holds : Spec.blendedMark := fun s t b pick first bevel 
 theorem Spec.filletedEdgesOnceMark_holds : Spec.filletedEdgesOnceMark := fun s t b pick r h => by
   simp only [Solid.filletedEdgesOnce] at h
   peel h
-  exact ok_withMark h
+  repeat' split at h
+  all_goals
+    peel h
+    exact ok_withMark h
 
 theorem Spec.filletedOnceMark_holds : Spec.filletedOnceMark := fun s t b _ r h =>
   Spec.filletedEdgesOnceMark_holds s t b _ r h
@@ -502,8 +505,11 @@ theorem Spec.filletedEdgesMark_holds : Spec.filletedEdgesMark := fun s t b pick 
   simp only [Solid.filletedEdges] at h
   peel h
   split at h
-  · peel h
-    exact ok_withMark h
+  · first
+      | exact Spec.filletedEdgesOnceMark_holds _ _ _ _ _ h
+      | obtain ⟨_, hx, h⟩ := bind_eq_ok.1 h
+        cases h
+        exact Spec.filletedEdgesOnceMark_holds _ _ _ _ _ hx
   · obtain ⟨filled, hf, h⟩ := bind_eq_ok.1 h
     obtain ⟨b', hb, h⟩ := bind_eq_ok.1 h
     have hm : b'.exactness ≤ filled.exactness := by

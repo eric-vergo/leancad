@@ -267,16 +267,19 @@ namespace Bodies
 
 /-- `apart l` is the bodies of `l`, and is refused where two of them overlap, that is where some volume is in both, and one of the two
 is new, as its flag says. Bodies that touch pass; at an angle that is rounded they can overlap by as much as that is off, and are
-refused. Where the boundaries that show that two bodies do not overlap are not exact, the two are marked as no more exact than
-those. -/
+refused. What shows that two bodies do not overlap can be other than exact: the boundary of what they have in common, or, where their boxes
+do not overlap, the bodies themselves (`Body.boxMark`). Then the two are marked as no more exact than that. -/
 def apart (l : List (Body × Bool)) : Res (List Body) := do
   let boxed := l.map fun (x, new) => (x, new, x.solid.extent)
-  let pairs := (Brep.pairs boxed).filter fun ((_, m, a), (_, n, b)) => (m || n) && match a, b with
+  let near : Option Box → Option Box → Bool := fun a b => match a, b with
     | some a, some b => (a.meet b).any fun c => c.lo.1 < c.hi.1 && c.lo.2.1 < c.hi.2.1 && c.lo.2.2 < c.hi.2.2
     | _, _ => true
-  let tried := pairs.map fun ((x, _), (y, _)) => (x.name, y.name, Task.spawn fun _ => do
+  let pairs := (Brep.pairs boxed).filter fun ((_, m, _), (_, n, _)) => m || n
+  let look := fun (x y : Body) => show Res (Bool × Exactness) from do
     let both := Body.of "" (x.solid ∩ y.solid)
-    return (← both.isEmpty, (← both.boundary.get).exactness))
+    return (← both.isEmpty, (← both.boundary.get).exactness)
+  let tried := pairs.map fun ((x, _, a), (y, _, b)) =>
+    (x.name, y.name, if near a b then Task.spawn fun _ => look x y else Task.pure (.ok (true, x.boxMark y.solid)))
   let marks ← tried.mapM fun (x, y, t) => match t.get with
     | .ok (true, m) => pure (x, y, m)
     | .ok (false, m) => refuse .invalid <| match m with

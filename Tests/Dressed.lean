@@ -296,7 +296,16 @@ def checks : List (String × Bool) := [
   ("a rounded block is hollowed out right by `shell` and by the names of its faces",
     let part := do feature (name := "rounded") do (← base).filletedOn [.edge "base.top" "base.right"] 1
     volume (do (← part).shell (q 1 2) fun _ => false) == some "329/4 + 19/16·π" &&
-      volume (do (← part).shelledOn [] (q 1 2)) == some "329/4 + 19/16·π")]
+      volume (do (← part).shelledOn [] (q 1 2)) == some "329/4 + 19/16·π"),
+  ("an edge that begins at a hollow like a ball is rounded up to there, by itself or with others",
+    -- What the round takes begins where the hollow of radius 7 about (-1, -2, -3) ends, 5 along the edge.
+    let part := feature (name := "part") do return block (vec 0 0 0) (vec 12 12 12) \ (← feature (name := "hollow") do return ball (vec (-1) (-2) (-3)) 7)
+    let size := fun (s : Res Solid) => (s.bind fun s => return (← (← Brep.make s).measure).volume).toOption
+    let lost := fun (l : List EdgePick) => do ((← size part) - (← size (do (← part).filletedOn l 1))).decimal? 6
+    -- The cross-section integrated by hand, over the length of the edge outside the hollow at each of its points.
+    -- With the two other edges at its far corner, 21 (1 - π/4) and 1 - π/6 more.
+    lost [.edge "part.front" "part.bottom"] == some "1.546092" &&
+      lost [.edge "part.front" "part.bottom", .edge "part.front" "part.right", .edge "part.right" "part.bottom"] == some "6.529132")]
 
 def run (say : String → IO Unit) : IO Nat := do
   let mut failed := 0
