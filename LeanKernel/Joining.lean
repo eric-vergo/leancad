@@ -42,7 +42,7 @@ def extent (b : Bodies) : Option Box := do Solid.joinBoxes (← b.list.mapM (·.
 
 /-- `b.met tool only change` is `b` with `change x how` in the place of each body `x` that `only` names, or of each where it names none, where
 `how` is how `x` lies to `tool`. It is refused where `tool` meets none of them. -/
-private def met (b : Bodies) (tool : Solid) (only : List String) (change : Body → Solid.Seen → Res Body) : Res Bodies := do
+def met (b : Bodies) (tool : Solid) (only : List String) (change : Body → Solid.Seen → Res Body) : Res Bodies := do
   b.refuseUnknown only
   if let some why := tool.no then throwThe Refusal why
   let tried := b.list.map fun x =>

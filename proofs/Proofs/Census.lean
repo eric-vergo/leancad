@@ -1,6 +1,7 @@
 import Lean
 import Proofs.Bodies
 import Proofs.Copies
+import Proofs.Joining
 import Proofs.Marks
 
 /-!
@@ -40,7 +41,7 @@ def marked : List (Name × Name) := [
   (``Solid.filletedEdgesOnce, ``Spec.filletedEdgesOnceMark_holds), (``Solid.filletedEdges, ``Spec.filletedEdgesMark_holds),
   (``Solid.filletedOn, ``Spec.filletedOnMark_holds),
   (``Solid.filletedOnEach, ``Spec.filletedOnEachMark_holds), (``Solid.shelledOn, ``Spec.shelledOnMark_holds),
-  (``Solid.draftedOn, ``Spec.draftedOnMark_holds),
+  (``Solid.draftedOn, ``Spec.draftedOnMark_holds), (``Solid.drilledOn, ``Spec.drilledOnMark_holds),
   (``Solid.bevelledEach, ``Spec.bevelledEachMark_holds), (``Solid.bevelled, ``Spec.bevelledMark_holds),
   (``Solid.bevelledTo, ``Spec.bevelledToMark_holds), (``Solid.blended, ``Spec.blendedMark_holds),
   (``Solid.filletedOnce, ``Spec.filletedOnceMark_holds), (``Solid.filleted, ``Spec.filletedMark_holds),
@@ -79,7 +80,10 @@ def choosing : List (Name × Name) := [
   (``Solid.bodies, ``Spec.oneBody_holds), (``Body.ofBuilt, ``Spec.builtBody_holds), (``Bodies.beside, ``Spec.besideBodies_holds),
   (``Loft.Built.filletedOn, ``Spec.roundBuilt_holds), (``Loft.Built.chamferedOn, ``Spec.chamferBuilt_holds),
   (``Loft.Built.shelledOn, ``Spec.shellBuilt_holds), (``Loft.Built.draftedOn, ``Spec.draftBuilt_holds),
-  (``Loft.Built.split, ``Spec.splitBuilt_holds)]
+  (``Loft.Built.split, ``Spec.splitBuilt_holds),
+  (``Bodies.met, ``Spec.metBodies_holds), (``Bodies.cutBy, ``Spec.cutByBodies_holds), (``Bodies.keptIn, ``Spec.keptInBodies_holds),
+  (``Bodies.joinTo, ``Spec.joinToBodies_holds), (``Bodies.withBody, ``Spec.withBodyBodies_holds),
+  (``Solid.withBody, ``Spec.withBodySolid_holds), (``Solid.drilled, ``Spec.drilledRecipe_holds)]
 
 /-- Whether the module `m` is one of the kernel's. -/
 def ofKernel (m : Name) : Bool := (`LeanKernel).isPrefixOf m
