@@ -316,32 +316,159 @@ theorem interior_arc (h : Leg.unfit a (.arc c ccw b) = none) (ab : pt2 a ≠ pt2
     have s0 : -(turnOf ccw : ℝ) ≠ 0 := by rcases turnOf_or ccw with e | e <;> rw [e] <;> norm_num
     exact mem_chord on ab ((mul_eq_zero.1 e.symm).resolve_left s0) h1
 
+/-- A segment that the kernel finds to be nowhere inside the circle of a cap is so. -/
+theorem off_of_misses {p q : P2} (fp : FitP p) (fq : FitP q) (k : (arcCap a c ccw b).misses p q = true) :
+    ∀ z ∈ segment ℝ (pt2 p) (pt2 q), dsq (pt2 c) (pt2 a) ≤ dsq (pt2 c) z := by
+  obtain ⟨fc, vc⟩ := conic_arcCap (ccw := ccw) fa f
+  have p1 := eq_self fp.1; have p2 := eq_self fp.2
+  have q1 := eq_self fq.1; have q2 := eq_self fq.2
+  unfold Solid.Cap.misses at k
+  dsimp only at k
+  have fm : FitP ((p.1 + q.1) / 2, (p.2 + q.2) / 2) :=
+    ⟨((p1.add q1).div (eqNat 2)).1, ((p2.add q2).div (eqNat 2)).1⟩
+  have F := conicAt_eq fc fp
+  have G := conicAt_eq fc fq
+  have H := conicAt_eq fc fm
+  have M := (eqNat 2).mul ((F.add G).sub ((eqNat 2).mul H))
+  have K := (G.sub F).sub M
+  simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, ge_iff_le] at k
+  rw [F.nonneg_iff, G.nonneg_iff, K.nonneg_iff, (K.add ((eqNat 2).mul M)).nonpos_iff,
+    ((((eqNat 4).mul M).mul F).sub (K.mul K)).nonneg_iff, vc, vc, vc] at k
+  -- The value along the chord is a polynomial of the second degree.
+  have mid : pt2 ((p.1 + q.1) / 2, (p.2 + q.2) / 2) =
+      (((pt2 p).1 + (pt2 q).1) / 2, ((pt2 p).2 + (pt2 q).2) / 2) :=
+    Prod.ext ((p1.add q1).div (eqNat 2)).2 ((p2.add q2).div (eqNat 2)).2
+  rw [mid] at k
+  have along : ∀ u v : ℝ, u + v = 1 → ∀ F0 G0 H0 : ℝ, F0 = dsq (pt2 c) (pt2 p) - dsq (pt2 c) (pt2 a) →
+      G0 = dsq (pt2 c) (pt2 q) - dsq (pt2 c) (pt2 a) →
+      H0 = dsq (pt2 c) (((pt2 p).1 + (pt2 q).1) / 2, ((pt2 p).2 + (pt2 q).2) / 2) - dsq (pt2 c) (pt2 a) →
+      dsq (pt2 c) (u • pt2 p + v • pt2 q) - dsq (pt2 c) (pt2 a) =
+        F0 + (G0 - F0 - 2 * (F0 + G0 - 2 * H0)) * v + 2 * (F0 + G0 - 2 * H0) * v * v := by
+    rintro u v uv _ _ _ rfl rfl rfl
+    obtain rfl : u = 1 - v := by linarith
+    simp only [dsq, Prod.fst_add, Prod.snd_add, Prod.smul_fst, Prod.smul_snd, smul_eq_mul]
+    ring
+  have size : ∀ F0 G0 H0 : ℝ, F0 = dsq (pt2 c) (pt2 p) - dsq (pt2 c) (pt2 a) →
+      G0 = dsq (pt2 c) (pt2 q) - dsq (pt2 c) (pt2 a) →
+      H0 = dsq (pt2 c) (((pt2 p).1 + (pt2 q).1) / 2, ((pt2 p).2 + (pt2 q).2) / 2) - dsq (pt2 c) (pt2 a) →
+      0 ≤ 2 * (F0 + G0 - 2 * H0) := by
+    rintro _ _ _ rfl rfl rfl
+    have := dsq_nonneg (pt2 p) (pt2 q)
+    have e : dsq (pt2 p) (pt2 q) = 2 * (dsq (pt2 c) (pt2 p) - dsq (pt2 c) (pt2 a) +
+        (dsq (pt2 c) (pt2 q) - dsq (pt2 c) (pt2 a)) - 2 * (dsq (pt2 c) (((pt2 p).1 + (pt2 q).1) / 2,
+          ((pt2 p).2 + (pt2 q).2) / 2) - dsq (pt2 c) (pt2 a))) := by simp only [dsq]; ring
+    linarith
+  generalize hF : dsq (pt2 c) (pt2 p) - dsq (pt2 c) (pt2 a) = F0 at k
+  generalize hG : dsq (pt2 c) (pt2 q) - dsq (pt2 c) (pt2 a) = G0 at k
+  generalize hH : dsq (pt2 c) (((pt2 p).1 + (pt2 q).1) / 2, ((pt2 p).2 + (pt2 q).2) / 2) - dsq (pt2 c) (pt2 a) = H0 at k
+  have along := fun u v uv => along u v uv F0 G0 H0 hF.symm hG.symm hH.symm
+  have size := size F0 G0 H0 hF.symm hG.symm hH.symm
+  have two : (OfNat.ofNat 2 : ℝ) = 2 := rfl
+  generalize hK : G0 - F0 - 2 * (F0 + G0 - 2 * H0) = K0 at along k
+  generalize hM : 2 * (F0 + G0 - 2 * H0) = M0 at along size k
+  rintro z ⟨u, v, u0, v0, uv, rfl⟩
+  have e := along u v uv
+  suffices 0 ≤ F0 + K0 * v + M0 * v * v by linarith
+  obtain ⟨⟨k1, k2⟩, (k3 | k3) | k3⟩ := k
+  · have := mul_nonneg k3 v0; have := mul_nonneg (mul_nonneg size v0) v0
+    linarith
+  · obtain rfl : v = 1 - u := by linarith
+    have := mul_nonneg (neg_nonneg.2 k3) u0; have := mul_nonneg (mul_nonneg size u0) u0
+    have g : G0 = F0 + K0 + M0 := by rw [← hK, ← hM]; ring
+    nlinarith
+  · rcases size.eq_or_lt with m0 | m0
+    · rw [← m0] at k3 ⊢
+      have : K0 = 0 := by nlinarith [mul_self_nonneg K0]
+      rw [this]; linarith
+    · by_contra n
+      nlinarith [mul_pos m0 (neg_pos.2 (not_le.1 n)), mul_self_nonneg (2 * M0 * v + K0)]
+
+/-- The point where a segment with an end on either side of the chord's line crosses it. -/
+theorem crossing_spec {p q : P2} (fp : FitP p) (fq : FitP q) :
+    let s := fun z => -(turnOf ccw : ℝ) * cross2 (pt2 a) (pt2 b) z
+    FitP ((arcCap a c ccw b).crossing p q) ∧ pt2 ((arcCap a c ccw b).crossing p q) =
+      (s (pt2 q) / (s (pt2 q) - s (pt2 p))) • pt2 p + (-s (pt2 p) / (s (pt2 q) - s (pt2 p))) • pt2 q := by
+  intro s
+  obtain ⟨f1, f2⟩ := fit_arcCap (ccw := ccw) fa f
+  have p1 := eq_self fp.1; have p2 := eq_self fp.2
+  have q1 := eq_self fq.1; have q2 := eq_self fq.2
+  have off : ∀ {z : P2}, FitP z → (((arcCap a c ccw b).b.1 - (arcCap a c ccw b).a.1) * (z.2 - (arcCap a c ccw b).a.2) -
+      ((arcCap a c ccw b).b.2 - (arcCap a c ccw b).a.2) * (z.1 - (arcCap a c ccw b).a.1)).Eq (s (pt2 z)) := fun {z} fz => by
+    have z1 := eq_self fz.1; have z2 := eq_self fz.2
+    have a1 := eq_self f1.1; have a2 := eq_self f1.2
+    have b1 := eq_self f2.1; have b2 := eq_self f2.2
+    have e := (((b1.sub a1).mul (z2.sub a2)).sub ((b2.sub a2).mul (z1.sub a1)))
+    exact ⟨e.1, e.2.trans (chord_arcCap (a := a) (c := c) (b := b) (ccw := ccw) (pt2 z))⟩
+  have x := off fp; have y := off fq
+  have m1 := ((p1.mul y).sub (q1.mul x)).div (y.sub x)
+  have m2 := ((p2.mul y).sub (q2.mul x)).div (y.sub x)
+  refine ⟨⟨m1.1, m2.1⟩, Prod.ext (m1.2.trans ?_) (m2.2.trans ?_)⟩
+  all_goals
+    simp only [Prod.fst_add, Prod.snd_add, Prod.smul_fst, Prod.smul_snd, smul_eq_mul, pt2]
+    ring
+
+/-- A cap is clear of a segment that leaves its chord's line to the cap's side and is nowhere inside the circle there. -/
+theorem clears_of_off (h : Leg.unfit a (.arc c ccw b) = none) (ab : pt2 a ≠ pt2 b) {x y : ℝ × ℝ}
+    (off : ∀ z ∈ segment ℝ x y, 0 ≤ -(turnOf ccw : ℝ) * cross2 (pt2 a) (pt2 b) z → dsq (pt2 c) (pt2 a) ≤ dsq (pt2 c) z) :
+    (archOf (a, .arc c ccw b)).Clears x y := by
+  obtain ⟨-, on⟩ := arc_unfit fa f h
+  refine ⟨fun z hz hi => ?_, fun y hy hz => ?_⟩
+  · have i := interior_arc fa f h ab hi
+    exact absurd i.1 (not_lt.2 (off z hz i.2.le))
+  · obtain ⟨u, v, u0, v0, uv, rfl⟩ := hy
+    change u • pt2 a + v • pt2 b ∈ _ at hz
+    have zero : cross2 (pt2 a) (pt2 b) (u • pt2 a + v • pt2 b) = 0 := by
+      rw [cross2_combo uv]; simp only [cross2]; ring
+    refine absurd (off _ hz (by rw [zero, mul_zero])) (not_le.2 ?_)
+    rw [dsq_combo _ _ _ uv, on]
+    have := mul_pos (mul_pos u0 v0) (dsq_pos ab.symm)
+    have e : u * dsq (pt2 c) (pt2 a) + v * dsq (pt2 c) (pt2 a) = dsq (pt2 c) (pt2 a) := by rw [← add_mul, uv, one_mul]
+    linarith
+
+/-- What crosses the chord's line and is nowhere inside the circle from there on is so on the cap's whole side of that line. -/
+theorem off_of_crossing {p q : P2} (fp : FitP p) (fq : FitP q)
+    (hp : -(turnOf ccw : ℝ) * cross2 (pt2 a) (pt2 b) (pt2 p) < 0) (hq : 0 < -(turnOf ccw : ℝ) * cross2 (pt2 a) (pt2 b) (pt2 q))
+    (k : (arcCap a c ccw b).misses ((arcCap a c ccw b).crossing p q) q = true) :
+    ∀ z ∈ segment ℝ (pt2 p) (pt2 q), 0 ≤ -(turnOf ccw : ℝ) * cross2 (pt2 a) (pt2 b) z → dsq (pt2 c) (pt2 a) ≤ dsq (pt2 c) z := by
+  obtain ⟨fm, em⟩ := crossing_spec (ccw := ccw) fa f fp fq
+  have off := off_of_misses fa f fm fq k
+  rintro z ⟨u, v, u0, v0, uv, rfl⟩ hz
+  refine off _ ?_
+  rw [cross2_combo uv] at hz
+  rw [em]
+  dsimp only
+  generalize hX : -(turnOf ccw : ℝ) * cross2 (pt2 a) (pt2 b) (pt2 p) = X at *
+  generalize hY : -(turnOf ccw : ℝ) * cross2 (pt2 a) (pt2 b) (pt2 q) = Y at *
+  have hz : 0 ≤ u * X + v * Y := by rw [← hX, ← hY]; linarith
+  have d : 0 < Y - X := by linarith
+  refine ⟨u * (Y - X) / Y, (u * X + v * Y) / Y, by positivity, by positivity, ?_, ?_⟩
+  · field_simp
+    linear_combination Y * uv
+  · ext <;> simp only [Prod.fst_add, Prod.snd_add, Prod.smul_fst, Prod.smul_snd, smul_eq_mul] <;> field_simp <;> ring
+
 /-- A cap that passes the kernel's test is clear of the chord. -/
 theorem clears_of_clear (h : Leg.unfit a (.arc c ccw b) = none) (ab : pt2 a ≠ pt2 b) {p q : P2} (fp : FitP p)
     (fq : FitP q) (k : (arcCap a c ccw b).clear (p, q) = true) :
     (archOf (a, .arc c ccw b)).Clears (pt2 p) (pt2 q) := by
-  obtain ⟨-, on⟩ := arc_unfit fa f h
-  obtain ⟨fc, vc⟩ := conic_arcCap (ccw := ccw) fa f
   obtain ⟨f1, f2⟩ := fit_arcCap (ccw := ccw) fa f
-  have p1 := eq_self fp.1; have p2 := eq_self fp.2
-  have q1 := eq_self fq.1; have q2 := eq_self fq.2
   have T : (archOf (a, .arc c ccw b)).turn = turnOf ccw := rfl
   have A : (archOf (a, .arc c ccw b)).a = pt2 a := rfl
   have B : (archOf (a, .arc c ccw b)).b = pt2 b := rfl
+  have L : ∀ {r : P2}, FitP r → Solid.left (arcCap a c ccw b).a (arcCap a c ccw b).b r =
+      ((SignType.sign (-(turnOf ccw : ℝ) * cross2 (pt2 a) (pt2 b) (pt2 r)) : SignType) : ℤ) := fun fr => by
+    rw [left_spec f1 f2 fr, chord_arcCap]
+  have neg : ∀ {x : ℝ}, ((SignType.sign x : SignType) : ℤ) < 0 → x < 0 := fun {x} h => by
+    by_contra n
+    exact absurd h (not_lt.2 (sign_cast_nonneg_iff.2 (not_lt.1 n)))
+  have pos : ∀ {x : ℝ}, 0 < ((SignType.sign x : SignType) : ℤ) → 0 < x := fun {x} h => by
+    by_contra n
+    exact absurd h (not_lt.2 (sign_cast_nonpos_iff.2 (not_lt.1 n)))
   unfold Solid.Cap.clear at k
   dsimp only at k
-  rw [Bool.or_eq_true] at k
-  rcases k with k | k
+  rw [L fp, L fq] at k
+  simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at k
+  rcases k with ((⟨⟨k1, k2⟩, k3⟩ | k) | ⟨⟨k1, k2⟩, k3⟩) | ⟨⟨k1, k2⟩, k3⟩
   · -- The chord is beyond the chord of the cap.
-    have L : ∀ {r : P2}, FitP r → Solid.left (arcCap a c ccw b).a (arcCap a c ccw b).b r =
-        ((SignType.sign (-(turnOf ccw : ℝ) * cross2 (pt2 a) (pt2 b) (pt2 r)) : SignType) : ℤ) := fun fr => by
-      rw [left_spec f1 f2 fr, chord_arcCap]
-    rw [L fp, L fq] at k
-    simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at k
-    have neg : ∀ {x : ℝ}, ((SignType.sign x : SignType) : ℤ) < 0 → x < 0 := fun {x} h => by
-      by_contra n
-      exact absurd h (not_lt.2 (sign_cast_nonneg_iff.2 (not_lt.1 n)))
-    obtain ⟨⟨k1, k2⟩, k3⟩ := k
     have k1 := sign_cast_nonpos_iff.1 k1
     have k2 := sign_cast_nonpos_iff.1 k2
     constructor
@@ -356,73 +483,11 @@ theorem clears_of_clear (h : Leg.unfit a (.arc c ccw b) = none) (ab : pt2 a ≠ 
       · exact .inl (by linarith [neg k3])
       · exact .inr (by linarith [neg k3])
   · -- The chord is nowhere inside the circle.
-    have fm : FitP ((p.1 + q.1) / 2, (p.2 + q.2) / 2) :=
-      ⟨((p1.add q1).div (eqNat 2)).1, ((p2.add q2).div (eqNat 2)).1⟩
-    have F := conicAt_eq fc fp
-    have G := conicAt_eq fc fq
-    have H := conicAt_eq fc fm
-    have M := (eqNat 2).mul ((F.add G).sub ((eqNat 2).mul H))
-    have K := (G.sub F).sub M
-    simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, ge_iff_le] at k
-    rw [F.nonneg_iff, G.nonneg_iff, K.nonneg_iff, (K.add ((eqNat 2).mul M)).nonpos_iff,
-      ((((eqNat 4).mul M).mul F).sub (K.mul K)).nonneg_iff, vc, vc, vc] at k
-    -- The value along the chord is a polynomial of the second degree.
-    have mid : pt2 ((p.1 + q.1) / 2, (p.2 + q.2) / 2) =
-        (((pt2 p).1 + (pt2 q).1) / 2, ((pt2 p).2 + (pt2 q).2) / 2) :=
-      Prod.ext ((p1.add q1).div (eqNat 2)).2 ((p2.add q2).div (eqNat 2)).2
-    rw [mid] at k
-    have along : ∀ u v : ℝ, u + v = 1 → ∀ F0 G0 H0 : ℝ, F0 = dsq (pt2 c) (pt2 p) - dsq (pt2 c) (pt2 a) →
-        G0 = dsq (pt2 c) (pt2 q) - dsq (pt2 c) (pt2 a) →
-        H0 = dsq (pt2 c) (((pt2 p).1 + (pt2 q).1) / 2, ((pt2 p).2 + (pt2 q).2) / 2) - dsq (pt2 c) (pt2 a) →
-        dsq (pt2 c) (u • pt2 p + v • pt2 q) - dsq (pt2 c) (pt2 a) =
-          F0 + (G0 - F0 - 2 * (F0 + G0 - 2 * H0)) * v + 2 * (F0 + G0 - 2 * H0) * v * v := by
-      rintro u v uv _ _ _ rfl rfl rfl
-      obtain rfl : u = 1 - v := by linarith
-      simp only [dsq, Prod.fst_add, Prod.snd_add, Prod.smul_fst, Prod.smul_snd, smul_eq_mul]
-      ring
-    have size : ∀ F0 G0 H0 : ℝ, F0 = dsq (pt2 c) (pt2 p) - dsq (pt2 c) (pt2 a) →
-        G0 = dsq (pt2 c) (pt2 q) - dsq (pt2 c) (pt2 a) →
-        H0 = dsq (pt2 c) (((pt2 p).1 + (pt2 q).1) / 2, ((pt2 p).2 + (pt2 q).2) / 2) - dsq (pt2 c) (pt2 a) →
-        0 ≤ 2 * (F0 + G0 - 2 * H0) := by
-      rintro _ _ _ rfl rfl rfl
-      have := dsq_nonneg (pt2 p) (pt2 q)
-      have e : dsq (pt2 p) (pt2 q) = 2 * (dsq (pt2 c) (pt2 p) - dsq (pt2 c) (pt2 a) +
-          (dsq (pt2 c) (pt2 q) - dsq (pt2 c) (pt2 a)) - 2 * (dsq (pt2 c) (((pt2 p).1 + (pt2 q).1) / 2,
-            ((pt2 p).2 + (pt2 q).2) / 2) - dsq (pt2 c) (pt2 a))) := by simp only [dsq]; ring
-      linarith
-    generalize hF : dsq (pt2 c) (pt2 p) - dsq (pt2 c) (pt2 a) = F0 at k
-    generalize hG : dsq (pt2 c) (pt2 q) - dsq (pt2 c) (pt2 a) = G0 at k
-    generalize hH : dsq (pt2 c) (((pt2 p).1 + (pt2 q).1) / 2, ((pt2 p).2 + (pt2 q).2) / 2) - dsq (pt2 c) (pt2 a) = H0 at k
-    have along := fun u v uv => along u v uv F0 G0 H0 hF.symm hG.symm hH.symm
-    have size := size F0 G0 H0 hF.symm hG.symm hH.symm
-    have two : (OfNat.ofNat 2 : ℝ) = 2 := rfl
-    generalize hK : G0 - F0 - 2 * (F0 + G0 - 2 * H0) = K0 at along k
-    generalize hM : 2 * (F0 + G0 - 2 * H0) = M0 at along size k
-    have off : ∀ z ∈ segment ℝ (pt2 p) (pt2 q), dsq (pt2 c) (pt2 a) ≤ dsq (pt2 c) z := by
-      rintro z ⟨u, v, u0, v0, uv, rfl⟩
-      have e := along u v uv
-      suffices 0 ≤ F0 + K0 * v + M0 * v * v by linarith
-      obtain ⟨⟨k1, k2⟩, (k3 | k3) | k3⟩ := k
-      · have := mul_nonneg k3 v0; have := mul_nonneg (mul_nonneg size v0) v0
-        linarith
-      · obtain rfl : v = 1 - u := by linarith
-        have := mul_nonneg (neg_nonneg.2 k3) u0; have := mul_nonneg (mul_nonneg size u0) u0
-        have g : G0 = F0 + K0 + M0 := by rw [← hK, ← hM]; ring
-        nlinarith
-      · rcases size.eq_or_lt with m0 | m0
-        · rw [← m0] at k3 ⊢
-          have : K0 = 0 := by nlinarith [mul_self_nonneg K0]
-          rw [this]; linarith
-        · by_contra n
-          nlinarith [mul_pos m0 (neg_pos.2 (not_le.1 n)), mul_self_nonneg (2 * M0 * v + K0)]
-    refine ⟨fun z hz hi => absurd (interior_arc fa f h ab hi).1 (not_lt.2 (off z hz)), fun y hy hz => ?_⟩
-    refine absurd (off y hz) (not_le.2 ?_)
-    obtain ⟨u, v, u0, v0, uv, rfl⟩ := hy
-    change dsq (pt2 c) (u • pt2 a + v • pt2 b) < _
-    rw [dsq_combo _ _ _ uv, on]
-    have := mul_pos (mul_pos u0 v0) (dsq_pos ab.symm)
-    have e : u * dsq (pt2 c) (pt2 a) + v * dsq (pt2 c) (pt2 a) = dsq (pt2 c) (pt2 a) := by rw [← add_mul, uv, one_mul]
-    linarith
+    exact clears_of_off fa f h ab fun z hz _ => off_of_misses fa f fp fq k z hz
+  · -- The chord crosses the line of the cap's chord, and is nowhere inside the circle beyond it.
+    exact clears_of_off fa f h ab (off_of_crossing fa f fp fq (neg k1) (pos k2) k3)
+  · exact clears_of_off fa f h ab fun z hz =>
+      off_of_crossing fa f fq fp (neg k1) (pos k2) k3 z (segment_symm ℝ (pt2 p) (pt2 q) ▸ hz)
 
 end Cap
 

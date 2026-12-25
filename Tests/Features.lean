@@ -398,6 +398,14 @@ def checks : List (String × Bool) := [
       same (named [.arc (0, 0) true (-2, 0), .arc (0, 0) true (2, 0)] (2, 0) []) [["side1", "side2"], ["top"], ["bottom"]] &&
       same (named [.to (6, 0), .to (6, 4), .to (4, 4), .arc (3, 4) true (2, 4), .to (0, 4)] (0, 0) [])
         [["side1"], ["side2"], ["side3", "side5"], ["side4"], ["side6"], ["top"], ["bottom"]]),
+  ("a side that crosses the line of an arc's chord outside the arc's circle is clear of the arc, and one that runs on into it is not",
+    -- The arc from (5, 0) to (3, 4) has its chord on the line `2 x + y = 10`, which the side along `x = 0` crosses at (0, 10).
+    let cap : Solid.Cap := ⟨⟨1, 0, 1, 0, 0, -25⟩, (3, 4), (5, 0), .inl ((0, 0), 25)⟩
+    let clear := fun (p q : Solid.P2) => cap.clear (p, q) && cap.clear (q, p)
+    let body := extrudePath (5, 0) [.arc (0, 0) true (3, 4), .to (0, 4), .to (0, 12), .to (-1, 12), .to (-1, 0)] 0 1
+    clear (0, 4) (0, 12) && !clear (0, 4) (8, 0) && !clear (0, 0) (q 9 2, 2) && !clear (0, 4) (q 9 2, q 3 2) &&
+      -- `18 + (25/2) arctan (4/3)`.
+      ((Brep.make body).bind (·.measure)).toOption.any (·.volume.decimal? 6 == some "29.591190")),
   ("the flat side of a shape that one arc and one line close has the name of the line, extruded and revolved",
     [[Leg.arc (6, 0) true (9, -4)], [.arc (6, 0) true (9, -4), .to (9, 0)]].all fun l =>
       let flat := if l.length = 1 then ["shaft.flat"] else ["shaft.flat", "shaft.flat2"]
