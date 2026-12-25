@@ -2121,11 +2121,16 @@ where
     | _, _ => true
 
 /-- `b.runOn picked chain` is the edges `picked` of the boundary `b` and those of the same convexity that run on from them within the
-angle whose cosine is `chain` (`chained`). -/
+angle whose cosine is `chain` (`chained`). They count also where no round along them is done, so that a round that would stop at one
+of them, and leave a ledge there, is refused for it. -/
 def _root_.LeanKernel.Brep.runOn (b : Brep) (picked : List Edge) (chain : Rat := 1) : List Edge :=
   let convex := fun (e : Edge) => match cornersOn b (·.is e) fun _ => false with
     | .ok [c] => some c.convex
-    | _ => none
+    | _ =>
+      let p := e.curve.point e.middle
+      match e.uses.mapM fun u => Solid.beside b e p (e.curve.way e.middle) u with
+      | .ok [(_, _, i), (_, m, _)] => if (m.dot i).isZero then none else some (decide ((m.dot i).sign < 0))
+      | _ => none
   chained chain (fun e h => convex e == convex h) picked b.edges
 
 /-- `s.filletedEdges b pick r chain` fillets the edges of `b`, the boundary of `s`, that `pick` selects with radius `r`, as
@@ -2192,6 +2197,42 @@ def _root_.LeanKernel.Brep.spurOf (b : Brep) (e : Edge) : Res (Option Spur) := d
     | _ => refuse .unsupported "an edge down a cone that ends at more faces than one, or at none, is not done" [.point q]
   return some ⟨e, tip, p - tip, ((s, u.out), (t, v.out)), turn < 0, ends⟩
 
+/-- `c.behind (s, a) (s', a', out) d d' across` is the normal of a plane through the tip that cuts what is outside of the cone `s` of
+the edge `c`, about `a`, on one side of the plane `across · x = across · tip` through the lines along `d` on `s` and along `d'` on
+the other face, `s'`: the part that has the edge, between the two lines, is on one side of it, and all the rest on the other. The change is outside of `s'`
+if `out` holds, and else inside.
+
+It is spanned by two directions inside `s`. One is by the edge, on the side of `s'` where the change is not, and the other by the line along `d`,
+beyond the plane `across`. Seen from the tip, the inside of `s` is a disc less than half round, so all between the two directions
+is in it. What is left on this side is then what lies between the two arcs of the faces and the line `across`, seen from the
+first direction: no more than the change. The directions are taken with few digits, as near to the edge and the line as they have
+to be, and their places are told exactly. Where none is found, the plane through the edge and the line does it as well. -/
+def Spur.behind (c : Spur) (face : Surf × P3) (other : Surf × P3 × Bool) (d d' across : P3) : P3 :=
+  let ((s, a), (s', a', out)) := (face, other)
+  let near := fun (bits : Nat) (v : P3) =>
+    let at_ := fun (x : Surd) => Surd.ofRat (mkRat ((Iv.ofSurd x).lo * (2 ^ bits : Nat)).floor (2 ^ bits))
+    vec (at_ v.x) (at_ v.y) (at_ v.z)
+  -- The direction `v`, about 1 long, and those as long across it that lie toward `u` or away from it.
+  let unit := fun (v : P3) => let l := Iv.sqrtHi (Iv.ofSurd (v.dot v)).hi; near 20 (v.smul (.ofRat (1 / l)))
+  let lean := fun (v u : P3) => u - v.smul (v.dot u)
+  -- The way across `v` that comes nearer to `u` and to `w` by one each, or goes as far from `w`.
+  let both := fun (v u w : P3) (toward : Bool) =>
+    let (u, w) := (lean v u, lean v w)
+    let (uu, uw, ww) := (u.dot u, u.dot w, w.dot w)
+    let det := uu * ww - uw * uw
+    let k : Surd := if toward then 1 else -1
+    if det.isZero then u else (u.smul (ww - k * uw) + w.smul (k * uu - uw)).smul det.inv
+  let (e, l, a, a', n) := (unit c.on, unit d, unit a, unit a', unit across)
+  let (byEdge, byLine) := (both e a a' out, both l a n false)
+  let found := (List.range 12).findSome? fun k =>
+    let far := Surd.ofRat (1 / 2 ^ (k + 3))
+    let (v, w) := (near (k + 6) (e + byEdge.smul far), near (k + 6) (l + byLine.smul far))
+    let m := v.cross w
+    let ahead := (m.dot d').sign
+    if s.side (c.tip + v) < 0 && s'.side (c.tip + v) = (if out then -1 else 1) && s.side (c.tip + w) < 0 && (across.dot w).sign < 0 &&
+      ahead != 0 && (m.dot c.on).sign = ahead && (m.dot d).sign = ahead then some m else none
+  found.getD (c.on.cross d)
+
 /-- `c.eased t` is what a round along the edge `c` takes away, or fills in, whose ball is `t` times as large as it is far from the
 tip. The balls of all sizes lie in one cone with the same tip, which touches each of the two faces along a line. It comes with this
 cone and the directions of these lines.
@@ -2225,17 +2266,24 @@ def Spur.eased (c : Spur) (t : Surd) : Res (Solid × Surf × List P3) := do
   let touch := a.smul cos + (way - a.smul p).smul (sin * q.inv)
   let touch' := a'.smul cos' + (way - a'.smul p').smul (sin' * q'.inv)
   let cone := Surf.cone c.tip way (t * t)
-  -- The change lies between the two lines and the edge, on that side of each of these planes through the tip which has the edge.
-  let toEdge := fun (m : P3) => let m := if (m.dot c.on).sign > 0 then -m else m; (Surf.plane m (m.dot c.tip), false)
+  -- Seen from the tip, the change is a triangle whose corners are the edge and the two lines, with the two faces for sides. Its third
+  -- side is the plane through the lines, which the ball's cone goes beyond. Where it is inside both faces, that is all there is
+  -- on this side of that plane. What is outside of a cone goes on, round the cone and beyond the tip, so there it takes a
+  -- plane more, inside the cone (`Spur.behind`).
+  let toward := fun (m d : P3) => let m := if (m.dot d).sign > 0 then -m else m; (Surf.plane m (m.dot c.tip), false)
   let bounds := [c.faces.1, c.faces.2].map fun (s, out) => (s, out != c.convex)
   let stops := c.ends.map fun (_, s) => (s, s.side c.edge.mark > 0)
-  let planes := [touch.cross touch', way.cross touch, way.cross touch'].map toEdge
-  return (prim (bounds ++ stops ++ planes) none \ prim [(cone, false)] none, cone, [touch, touch'])
+  let across := touch.cross touch'
+  let across := if (across.dot c.on).sign < 0 then -across else across
+  let sides := [((c.faces.1, a), (c.faces.2, a'), touch, touch'), ((c.faces.2, a'), (c.faces.1, a), touch', touch)].filterMap
+    fun (((s, out), a), ((s', out'), a'), d, d') => if out != c.convex && s matches .cone .. then
+      some (toward (c.behind (s, a) (s', a', out' != c.convex) d d' across) d') else none
+  return (prim (bounds ++ stops ++ toward across c.on :: sides) none \ prim [(cone, false)] none, cone, [touch, touch'])
 
 /-- `c.settles b' cone ways kept` refuses unless the boundary `b'` is the one `c` was read from but for the round along the
 edge of `c` whose face is on `cone`. That face has to be bounded by the lines from the tip along `ways`, in which it goes over
 into the edge's two faces, and by one edge at each end of `c`. The edges `kept`, which `c` does not reach, have to be there as
-they were. -/
+they were, those that only share the tip with it among them. -/
 def Spur.settles (c : Spur) (b' : Brep) (cone : Surf) (ways : List P3) (kept : List Edge) : Res Unit := do
   let isOn := fun (s : Surf) (u : Use) => (b'.surfs[u.surf]?).any fun t => (t.same s).isSome
   let rims := b'.edges.filter (·.uses.any (isOn cone))
@@ -2266,6 +2314,12 @@ def eased (s : Solid) (pick : P3 → Bool) (r : P3 → Surd) : Res Solid :=
   let named := s.surfTags
   let spurs ← (brep.edges.filter (pick ·.mark)).filterMapM brep.spurOf
   let flat := fun p => pick p && !spurs.any (·.edge.mark == p)
+  for e in brep.edges do
+    if flat e.mark then
+      if let [some (Surf.cone c _ _), some (Surf.cone c' _ _)] := e.uses.map fun u => brep.surfs[u.surf]? then
+        if c != c' then
+          refuse .unsupported ("between two cones it is done only where they have one tip. After a set-back they have two, and after " ++
+            "this round its faces cannot be set back, so a part has the one or the other here") [.point e.mark]
   let l ← if !spurs.isEmpty && !brep.edges.any (flat ·.mark) then pure [] else corners' brep flat fun _ => false
   let grown ← spurs.mapM fun c => do
     let sizes ← c.ends.mapM fun (q, _) => return r q * (← rootOf "an edge's length" ((q - c.tip).dot (q - c.tip))).inv
@@ -2317,9 +2371,18 @@ def eased (s : Solid) (pick : P3 → Bool) (r : P3 → Surd) : Res Solid :=
     return done.withMark brep.exactness
   let b' ← Brep.make made
   if l.any (·.convex) || spurs.any (·.convex) then oneFrom brep b'
-  let ends := (brep.edges.filter (pick ·.mark)).flatMap (·.corners)
+  let ends := (brep.edges.filter fun e => flat e.mark).flatMap (·.corners) ++ spurs.flatMap (·.ends.map (·.1))
   let kept := brep.edges.filter fun f => !pick f.mark && !f.corners.any ends.contains
   for (c, _, cone, ways) in grown do c.settles b' cone ways kept
+  -- Nor is there anything new: every other face lies on a surface that had one, and every other edge along one that was there.
+  let made' := parts.map (fun (_, t, _) => t) ++ grown.map fun (_, _, t, _) => t
+  let isNew := fun (s : Surf) => made'.any fun t => (t.same s).isSome
+  let stray := b'.edges.find? fun f => !(f.uses.any fun u => (b'.surfs[u.surf]?).any isNew) &&
+    !brep.edges.any fun e => e.curve.key == f.curve.key && e.overlaps f
+  if let some f := stray then
+    refuse .undecided "what the round leaves has an edge that neither the part had nor the round makes" [.point f.mark]
+  if b'.shown.any fun s => !isNew s && !brep.shown.any fun t => (t.same s).isSome then
+    refuse .undecided "what the round leaves has a face that neither the part had nor the round makes"
   return done.withMark (brep.exactness.min b'.exactness)
 
 /-- `s.opened r` is the solid `s` with every convex edge filleted with radius `r` and every vertex rounded by a

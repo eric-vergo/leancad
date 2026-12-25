@@ -329,6 +329,28 @@ def checks : List (String × Bool) := [
       changed (ringed (ball tip 6 \ (up ∩ along))) (fun p => p.x == p.z && !p.y.isZero) == some "-0.03156759" &&
       changed (ringed (up \ along)) (fun p => p.x == p.z && !p.y.isZero) == some "0.00317245" &&
       changed (ringed (up ∩ halfSpace (vec 1 0 0) 0)) (fun p => p.x.isZero && 4 * p.y * p.y == 9 * p.z * p.z) == some "0.01074249"),
+  ("a round along an edge of two cones changes nothing elsewhere, also not beyond their tip",
+    let tip := vec 0 0 0
+    let cone := fun (a : P3) (k : Surd) => prim [(.cone tip a k, false)] none
+    let up := cone (vec 0 0 1)
+    let size := fun (s : Solid) => (do return (← (← Brep.make s).measure).volume : Res _).toOption
+    let changed := fun (s : Solid) (k : Surd) => do
+      let l ← (do let b ← Brep.make s; b.edges.filterMapM b.spurOf : Res _).toOption
+      let t ← (s.eased (fun p => l.any (·.edge.mark == p)) fun p => (p.dot p).root?.getD 0 * k).toOption
+      if l.length != 2 || t.exactness != .exact then none else ((← size s) - (← size t)).decimal? 8
+    -- Two joined cones, what two cones leave of a ball, and a cone joined to all below a plane. The solid angles by the edges,
+    -- worked out apart from the kernel, are 0.00019515623, 0.00002837067 and 0.01047962041.
+    changed (((up (q 9 4) ∪ cone (vec 3 0 4) 1) ∩ ball tip 5) \ ball tip 2) (q 1 10) == some "-0.01522219" &&
+      changed ((ball tip 5 \ up 9) \ cone (vec 4 0 3) (q 9 4)) (q 1 40) == some "0.00236422" &&
+      changed ((up (q 9 4) ∪ halfSpace (vec 4 0 3) 0) ∩ ball tip 5) (q 1 10) == some "-0.87330170"),
+  ("a round that would leave a ledge at an edge that runs on from its own is refused",
+    -- The upright edge runs on smoothly into the end of the round on the bottom edge: an ellipse where the wall is slanted.
+    let wedge := fun (x : Surd) => extrude [(0, 0), (3, 0), (3 - x, q 5 2), (x, q 5 2)] 0 8
+    let twice := fun (x : Surd) => do
+      let s ← (wedge x).filleted (· == vec (x * q 1 2) (q 5 4) 0) (q 1 4)
+      let up := (← Brep.make s).edges.filter fun e => (e.curve matches .line ..) && e.mark.x == x && e.mark.y == q 5 2
+      s.filleted (fun p => up.any (·.mark == p)) (q 1 3)
+    saying "an elliptic rim of a cylinder is not done" (twice (q (-1) 2)) && saying "at (19/60, 5/2, 3/10); take a smaller size" (twice 0)),
   ("a round on the rim of a part cut in two is the round on the whole rim, cut in two",
     let tip := vec 0 0 0
     let about := fun (e : Edge) (b : Brep) => e.uses.all fun u => (b.surfs[u.surf]?).any fun s => match s with
@@ -356,7 +378,9 @@ def checks : List (String × Bool) := [
     let tip := vec 0 0 0
     let part := (prim [(.cone tip (vec 0 0 1) (q 9 4), false), (.cone tip (vec 1 0 0) (q 9 4), false)] none ∩ ball tip 5) \ ball tip 2
     let eased := fun (r : P3 → Surd) => part.eased (fun p => p.x == p.z && !p.y.isZero) r
-    saying "so that it is to the distance from the tip as at the edge's other end" (eased fun _ => q 1 10) &&
+    let apart := prim [(.cone tip (vec 0 0 1) (q 9 4), false), (.cone (vec 1 0 0) (vec 1 0 0) (q 9 4), false)] none ∩ ball tip 5
+    saying "so a part has the one or the other here" (apart.eased (fun p => p.y.sign > 0) fun _ => q 1 10) &&
+      saying "so that it is to the distance from the tip as at the edge's other end" (eased fun _ => q 1 10) &&
       saying "no ball of that size touches both faces there; take a smaller radius" (eased fun p => (p.dot p).root?.getD 0 * q 1 4))]
 
 def run (say : String → IO Unit) : IO Nat := do
