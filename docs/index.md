@@ -289,6 +289,8 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   (`Solid.fewer`, `LeanKernel/Fewer.lean`), so that the steps after a split have less to go through. All regions between the surfaces
   are looked at, exactly, and where the two recipes differ on one, or two sides with names of their own lie on one surface, or a side is
   a conic arc, the cutter keeps the recipe that is put together from convex parts.
+  The boundary can have an edge in more or fewer pieces with the one recipe than with the other, and a pick counts pieces: where a cutter
+  gets another recipe, a pick with an `nth` or a `count` may need another number.
 * `(← part).cutBy tool` cuts a solid from the bodies of a part, `keptIn` keeps what lies in it, `joinTo` joins it to one body, and
   `withBody` makes it a body of its own (`LeanKernel/Joining.lean`). A body that `cutBy` or `keptIn` leaves as it is, is no more exact than
   what tells so: beside a solid that is `rounded` or `approximate` it has the same mark, unless a clear gap is between their boxes.
