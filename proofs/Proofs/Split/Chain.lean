@@ -1,0 +1,168 @@
+import Examples.Features.TurningCube
+import Proofs.Split.Cutters
+
+/-!
+# What a file says of the bodies of its splits
+
+A file starts with one solid and splits it, as often as it likes. In this file we make one line of the proof that the bodies
+are together the solid, that no two of them have an interior point in common, and that their volumes add up to its volume:
+
+    theorem front_divides : front.Divides cube := by split_chain
+
+It works out no body and no boundary, so its cost grows with the number of splits and not with the number of bodies. It is
+about the bodies of a part that the kernel accepts. It says neither that it accepts the part, nor how many bodies there are, nor that none is empty.
+
+The tactic `split_chain` reads the definitions of the part back to the solid. Each definition between has to be one split of the
+one before, with a cutter of the kinds that `tame_cutter` knows. Otherwise a goal is left that shows the step. A
+package with cutters of its own adds them with `macro_rules`.
+
+## Main definitions
+
+* `LeanKernel.Res.Divides`: the bodies of a part divide a solid.
+* `LeanKernel.Res.SplitFrom`: a part comes from a solid by splits.
+
+## Main statements
+
+* `LeanKernel.Res.SplitFrom.divides`: the bodies of a part that comes from a solid by splits divide it.
+* `LeanKernel.Examples.turningCube_divides`: an example.
+
+## Tags
+
+split, body, volume, partition, tactic
+-/
+
+namespace LeanKernel
+
+open Spec (IsArc)
+
+instance : DecidablePred IsArc := fun l => by
+  cases l <;> first | exact isTrue trivial | exact isFalse id
+
+/-- The bodies of the part `x` divide the solid `base`, where neither is refused: they are together the solid, no two have an
+interior point in common, and their volumes add up to its volume. -/
+def Res.Divides (x : Res Bodies) (base : Res Solid) : Prop :=
+  ∀ b s, x = .ok b → base = .ok s → b.Divide s.regular
+
+/-- The part `x` comes from the solid `base` by splits with tame cutters, where it is not refused. -/
+def Res.SplitFrom (x : Res Bodies) (base : Res Solid) : Prop := ∀ b, x = .ok b → ∃ s, base = .ok s ∧ b.From s
+
+namespace Res.SplitFrom
+
+variable {α : Type} {x : Res Bodies} {base : Res Solid} {k : Res α} {g : α → Cutter}
+
+/-- The bodies of a part that comes from a solid by splits divide it. -/
+theorem divides (h : x.SplitFrom base) : x.Divides base := by
+  intro b s hb hs
+  obtain ⟨t, ht, f⟩ := h b hb
+  obtain rfl := Except.ok.inj (ht.symm.trans hs)
+  exact (Spec.splitChain_holds _ b f).1
+
+private theorem of_bind {β γ : Type} {y : Res β} {f : β → Res γ} {c : γ} (h : (y >>= f) = .ok c) :
+    ∃ a, y = .ok a ∧ f a = .ok c := by
+  cases y with
+  | error _ => cases h
+  | ok a => exact ⟨a, rfl, h⟩
+
+/-- The names of a feature change nothing. -/
+theorem feature (h : x.SplitFrom base) (name : String) : (LeanKernel.feature x name).SplitFrom base := by
+  intro c e
+  cases x with
+  | error _ => cases e
+  | ok b =>
+    obtain ⟨s, hs, f⟩ := h b rfl
+    exact ⟨s, hs, f.feature name e⟩
+
+/-- The first split, by a cutter that is written out. -/
+theorem first {c : Cutter} {f : String} (hc : c.Tame) : (do (← base).split c f : Res Bodies).SplitFrom base := by
+  intro d e
+  obtain ⟨s, hs, e⟩ := of_bind e
+  exact ⟨s, hs, .split c [] f (.one "") hc e⟩
+
+/-- The first split, by a cutter that can be refused. -/
+theorem firstOf {f : String} (hc : ∀ t, k = .ok t → (g t).Tame) :
+    (do (← base).split (g (← k)) f : Res Bodies).SplitFrom base := by
+  intro d e
+  obtain ⟨s, hs, e⟩ := of_bind e
+  obtain ⟨t, ht, e⟩ := of_bind e
+  exact ⟨s, hs, .split (g t) [] f (.one "") (hc t ht) e⟩
+
+/-- A further split, by a cutter that is written out. -/
+theorem split {c : Cutter} {only : List String} {f : String} (h : x.SplitFrom base) (hc : c.Tame) :
+    (do (← x).split c only f : Res Bodies).SplitFrom base := by
+  intro d e
+  obtain ⟨b, hb, e⟩ := of_bind e
+  obtain ⟨s, hs, r⟩ := h b hb
+  exact ⟨s, hs, .split c only f r hc e⟩
+
+/-- A further split, by a cutter that can be refused. -/
+theorem splitOf {only : List String} {f : String} (h : x.SplitFrom base) (hc : ∀ t, k = .ok t → (g t).Tame) :
+    (do (← x).split (g (← k)) only f : Res Bodies).SplitFrom base := by
+  intro d e
+  obtain ⟨b, hb, e⟩ := of_bind e
+  obtain ⟨t, ht, e⟩ := of_bind e
+  obtain ⟨s, hs, r⟩ := h b hb
+  exact ⟨s, hs, .split (g t) only f r (hc t ht) e⟩
+
+end Res.SplitFrom
+
+/-! ### The tactics -/
+
+/-- `tame_cutter` proves that a cutter meets the condition of the theorems about splits: a plane, a profile of segments and
+circular arcs that is revolved, a profile that is extruded, a solid whose surfaces are of the kinds in `Surf.Tested`, and
+what `macro_rules` add. -/
+syntax "tame_cutter" : tactic
+
+macro_rules | `(tactic| tame_cutter) => `(tactic| assumption)
+macro_rules | `(tactic| tame_cutter) => `(tactic| exact Cutter.tame_solidOf (by decide +kernel))
+macro_rules | `(tactic| tame_cutter) => `(tactic| (refine Cutter.tame_solid (Solid.tested_of_all ?_); decide +kernel))
+macro_rules | `(tactic| tame_cutter) => `(tactic| exact Cutter.tame_plane _ _)
+macro_rules | `(tactic| tame_cutter) => `(tactic| exact Cutter.tame_extruded _ _ _ _ _ _)
+macro_rules | `(tactic| tame_cutter) => `(tactic| exact Cutter.tame_revolved (by decide) _ _ _)
+
+/-- `split_chain` proves `part.Divides solid`, where `part` is made of `solid` by splits alone. -/
+macro "split_chain" : tactic => `(tactic| (
+  refine Res.SplitFrom.divides ?_
+  repeat' first
+    | refine Res.SplitFrom.feature ?_ _
+    | refine Res.SplitFrom.split ?_ ?_
+    | refine Res.SplitFrom.splitOf ?_ ?_
+    | refine Res.SplitFrom.first ?_
+    | refine Res.SplitFrom.firstOf ?_
+    | tame_cutter))
+
+/-! ### Examples -/
+
+/-- The bodies of the example `TurningCube` divide its cube. -/
+theorem Examples.turningCube_divides :
+    Res.Divides _root_.Examples.Features.TurningCube.bottom _root_.Examples.Features.TurningCube.cube := by split_chain
+
+namespace SplitChain
+
+open Solid
+
+/-- A cube about the origin. -/
+def cube : Res Solid := feature do return block (vec (-5) (-5) (-5)) (vec 5 5 5)
+
+/-- A ball at a corner of the cube. -/
+def corner : Res Solid := feature do return ball (vec 5 5 5) 3
+
+/-- The cube split by a solid. -/
+def byBall : Res Bodies := feature do (← cube).split (← corner)
+
+/-- One of the bodies split again, by a plane. -/
+def byPlane : Res Bodies := feature do (← byBall).split (.plane (vec 0 0 0) (vec 0 0 1)) ["byBall.outside"]
+
+/-- The bodies split by a profile with an arc that is revolved. -/
+def byArc : Res Bodies := feature do
+  (← byPlane).split (.revolved (0, 1) [.to (1, 1), .arc (1, 0) false (2, 0), .to (2, -9)])
+
+/-- The bodies split by a profile with a conic arc that is extruded. -/
+def byConic : Res Bodies := feature do
+  (← byArc).split (.extruded (-9, 1) [.to (0, 1), .bend (1, 1) (1 / 2) (2, 0), .to (9, 0)])
+
+/-- The bodies divide the cube, for a cutter of every kind that `tame_cutter` knows. -/
+theorem byConic_divides : byConic.Divides cube := by split_chain
+
+end SplitChain
+
+end LeanKernel
