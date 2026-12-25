@@ -1,3 +1,4 @@
+import Mathlib.Topology.Connected.Basic
 import Proofs.BRep.Family
 
 /-!

@@ -1,3 +1,4 @@
+import Mathlib.Analysis.Calculus.MeanValue
 import Proofs.BRep.Family
 
 /-!

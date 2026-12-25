@@ -1,6 +1,6 @@
 module
 
-public import Mathlib
+public import Mathlib.Topology.Homotopy.Lifting
 public import Proofs.Jordan.JordanCurve.Arcs
 
 @[expose] public section

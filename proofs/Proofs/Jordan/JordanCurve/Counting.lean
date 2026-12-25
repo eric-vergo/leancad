@@ -1,6 +1,7 @@
 module
 
-public import Mathlib
+public import Mathlib.SetTheory.Cardinal.Finite
+public import Mathlib.Topology.Connected.Clopen
 
 @[expose] public section
 
