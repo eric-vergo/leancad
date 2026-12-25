@@ -280,7 +280,9 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
 * `(← part).split tool` gives two bodies, `f.inside` and `f.outside` for the feature `f`, and `Bodies.split` splits some or all of
   several. A body that no feature changes keeps its boundary and its report. `Spec.splitBodies_holds` says which bodies a split gives.
   What a split gives of a body is no more exact than what tells on which side of the tool the body is: a body that a rounded tool touches
-  is `rounded`, unless their boxes have a clear gap.
+  is `rounded`, unless their boxes have a clear gap. A cutter takes the numbers of its profile, axis or plane as exact, and one that
+  was rounded before has to be told: `(Cutter.revolved start legs).withMark (degreesExactness a)`. All halves then have that mark, and
+  so do the bodies that `splitEach`, `keep` and `without` give of them (`Proofs/Split/Marks.lean`).
   Where one tool splits a part a second time, in another place, its names get the split before them: `right.knife.wall`.
   `Examples/Features/PuzzleCube.lean` splits a cube into 27.
 * The recipe of a revolved or extruded cutter is written over the surfaces that its sides sweep, and few others, with the same names
@@ -831,7 +833,7 @@ exact it is: `Angle.ofDegrees` marks it `rounded` where `degreesExactness` says 
 operations that take one (`turnedBy`, `sectorBy`, `turnBy`, `draftedBy`, and a chamfer by `Bevel.angled`) mark what
 they make no more exact than the angle. A number rounded before it enters a recipe as a plain coordinate, such as one
 from `degrees`, `tanDeg` or `acosDeg`, is one the kernel cannot follow, and the recipe says so itself with
-`Solid.withMark`. Since a report is no more exact than any mark in its recipe, such a mark can only lower a report's
+`Solid.withMark`, and a cutter with `Cutter.withMark`. Since a report is no more exact than any mark in its recipe, such a mark can only lower a report's
 mark, never raise it; a mark on a part that turns out not to matter, such as a subtracted part that removes nothing,
 still lowers it.
 

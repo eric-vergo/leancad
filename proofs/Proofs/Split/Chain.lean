@@ -217,8 +217,8 @@ theorem Cutter.allTame_cons {n : String} {c : Cutter} {l : List (String × Cutte
 /-! ### The tactics -/
 
 /-- `tame_cutter` proves that a cutter meets the condition of the theorems about splits: a plane, a profile of segments and
-circular arcs that is revolved, a profile that is extruded, a solid whose surfaces are of the kinds in `Surf.Tested`, and
-what `macro_rules` add. -/
+circular arcs that is revolved, a profile that is extruded, a solid whose surfaces are of the kinds in `Surf.Tested`, one of
+these with a mark (`Cutter.withMark`), and what `macro_rules` add. -/
 syntax "tame_cutter" : tactic
 
 macro_rules | `(tactic| tame_cutter) => `(tactic| assumption)
@@ -227,6 +227,7 @@ macro_rules | `(tactic| tame_cutter) => `(tactic| (refine Cutter.tame_solid (Sol
 macro_rules | `(tactic| tame_cutter) => `(tactic| exact Cutter.tame_plane _ _)
 macro_rules | `(tactic| tame_cutter) => `(tactic| exact Cutter.tame_extruded _ _ _ _ _ _)
 macro_rules | `(tactic| tame_cutter) => `(tactic| exact Cutter.tame_revolved (by decide) _ _ _)
+macro_rules | `(tactic| tame_cutter) => `(tactic| (refine Cutter.tame_withMark ?_ _; tame_cutter))
 
 /-- `split_chain` proves `part.Divides solid`, where `part` is made of `solid` by splits alone, and `part.Within solid`, where bodies are
 left out after them. -/
@@ -290,6 +291,13 @@ def byConic : Res Bodies := feature do
 
 /-- The bodies divide the cube, for a cutter of every kind that `tame_cutter` knows. -/
 theorem byConic_divides : byConic.Divides cube := by split_chain
+
+/-- The bodies split by a profile whose slope is at the angle of 72.1°, a number that is rounded and said to be. -/
+def byAngle : Res Bodies := feature do
+  let (c, s) := degrees (721 / 10)
+  (← byPlane).split ((Cutter.revolved (0, 1) [.to (1, 1), .to (1 + s, 1 - c)]).withMark (degreesExactness (721 / 10)))
+
+theorem byAngle_divides : byAngle.Divides cube := by split_chain
 
 /-- The kernel accepts the cube split by a plane, so there are bodies, and they divide the cube. -/
 theorem halves_exist : ∃ b s, halves = .ok b ∧ cube = .ok s ∧ b.Divide s.regular :=

@@ -17,6 +17,7 @@ plate along an ellipse.
 ## Main statements
 
 * `LeanKernel.Cutter.tame_plane`, `LeanKernel.Cutter.tame_revolved`, `LeanKernel.Cutter.tame_extruded`: the three cutters.
+* `LeanKernel.Cutter.tame_withMark`: a tame cutter with a mark.
 * `LeanKernel.Cutter.tame_solid`: a solid with surfaces of the kinds in `Surf.Tested`, as a cutter.
 
 ## Tags
@@ -279,6 +280,22 @@ theorem tame_plane (p n : P3) : (plane p n).Tame := tame_of_tested fun _ t e => 
 private theorem tested_placed {c : Cutter} (h : c.Tested) (o i j k : P3) : (c.placed o i j k).Tested := fun _ t e => by
   obtain ⟨u, hu, e⟩ := of_bind e
   exact (h _ u (of_mapError hu)).placed e
+
+/-- A cutter that is told to be no more exact than a mark is tame where the cutter is. -/
+theorem tame_withMark {c : Cutter} (h : c.Tame) (m : Exactness) : (c.withMark m).Tame := fun box t e n => by
+  unfold withMark at e
+  dsimp only at e
+  cases hu : c.solidFor box with
+  | error _ => rw [hu] at e; cases e
+  | ok u =>
+    rw [hu] at e
+    obtain rfl := Except.ok.inj e
+    change (u.withMark m).no = none at n
+    change (u.withMark m).Tame
+    unfold Solid.withMark at n ⊢
+    split at n <;> rename_i k
+    · rw [ite_eq_left k]; exact h box u hu n
+    · rw [ite_eq_right k]; exact (tame_note _ _).2 (h box u hu n)
 
 /-- The pieces of a profile that is carried on are its own and segments. -/
 private theorem isArc_opened {start : P2} {legs : List Leg} {names : List String} {w : Window} {turned : Bool} {at_ : P2 → P3}

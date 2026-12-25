@@ -26,6 +26,7 @@ the others in the part, and no operation changes it.
 * `LeanKernel.Bodies.on`, `LeanKernel.Bodies.onEach`: a change of the bodies that are named.
 * `LeanKernel.Bodies.beside`: a part with a body more.
 * `LeanKernel.Cutter`: what a body is split by.
+* `LeanKernel.Cutter.withMark`: a cutter that takes a number rounded before it came in.
 * `LeanKernel.Bodies.split`, `LeanKernel.Solid.split`: the bodies on either side of a cutter.
 * `LeanKernel.Bodies.splitAs`: the same, given which bodies the cutter goes through.
 
@@ -76,13 +77,22 @@ structure Carried where
   why : Refusal
 
 /-- What a body is split by: a solid that divides space into its inside and its outside. It is made from a box that holds
-the bodies, where they have one, so that a surface can be carried on past them. -/
+the bodies, where they have one, so that a surface can be carried on past them. That solid has the marks of how exact its numbers are
+(`Solid.exactness`), and what a split makes with it has them too. A cutter takes its numbers as exact: one that was rounded before
+it came in, such as a point of a profile at an angle of 72.1°, has to be told by `Cutter.withMark`. -/
 structure Cutter where
   solidFor : Option Box → Res Solid
   /-- The faces of that solid that may cut no body. -/
   carried : Option Box → List Carried := fun _ => []
 
 instance : Coe Solid Cutter := ⟨fun s => { solidFor := fun _ => .ok s }⟩
+
+/-- `c.withMark m` is the cutter `c`, no more exact than `m`: each solid that it gives is marked so (`Solid.withMark`), and is itself
+where `m` is `exact`. It is how a cutter says that it takes a number rounded before it came in, as
+`(Cutter.revolved start legs).withMark (degreesExactness a)` does for a profile with a point at the angle `a`. Each half that it cuts of
+a body is then no more exact than `m`, and so is a body that it leaves whole, unless a clear gap is between the two
+(`Body.farFrom`). -/
+def Cutter.withMark (c : Cutter) (m : Exactness) : Cutter := { c with solidFor := fun b => (c.solidFor b).map (·.withMark m) }
 
 /-- `s.bodies name` is the part of one body, the solid `s` with the name `name`. -/
 def Solid.bodies (s : Solid) (name : String) : Bodies := ⟨[.of name s]⟩
@@ -209,12 +219,13 @@ def _root_.LeanKernel.Body.boxMark (x : Body) (tool : Solid) : Exactness :=
 
 /-- `x.cutMark tool carried l` is how exact what decides `x.cut tool carried` is, where `l` is the two halves of `x`. Where boxes tell on
 which side of `tool` the body is, and that no face of `carried` is near, it is as exact as that (`Body.boxMark`). A region of `carried` is
-no more exact than `tool`. Else it is no more exact than the box of `x` and the boundaries of the halves, which are then asked. -/
+no more exact than `tool`. Else it is no more exact than the box of `x` and the boundaries of the halves, which are then asked. A half
+whose boundary is refused counts as its recipe does. -/
 def _root_.LeanKernel.Body.cutMark (x : Body) (tool : Solid) (carried : List Carried) (l : List Body) : Exactness :=
   let seen := fun (t : Solid) => x.box?.bind (x.solid.seenBy t)
   if (seen tool).isSome && carried.all (seen ·.zone == some .clear) then
     carried.foldl (fun m c => m.min (x.boxMark (c.zone.withMark tool.exactness))) (x.boxMark tool) else
-  l.foldl (fun m y => m.min (((y.boundary.get.toOption).map (·.exactness)).getD .exact)) x.boundMark
+  l.foldl (fun m y => m.min (((y.boundary.get.toOption).map (·.exactness)).getD y.solid.exactness)) x.boundMark
 
 /-- `x.marked m` is the body `x`, no more exact than `m`: `x` itself where `m` is `exact`. -/
 def _root_.LeanKernel.Body.marked (x : Body) (m : Exactness) : Body :=
