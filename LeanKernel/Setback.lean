@@ -143,6 +143,14 @@ def _root_.LeanKernel.Surf.awayBy (f : Surf) (t : Surd) : Res (Option Surf) := d
   | .cone c a k2 => return some (.cone (c - a.smul (further (t / (← rootOf "a cone's angle" (k2 / (1 + k2) * a.dot a))))) a k2)
   | _ => Surf.out f t
 
+/-- `f.lies near g` is whether the surfaces `f` and `g` are one, or are parallel planes no further than `near` from each other. -/
+def _root_.LeanKernel.Surf.lies (f : Surf) (near : Surd) (g : Surf) : Bool := match f, g with
+  | .plane n d, .plane m e =>
+    let k := n.dot m
+    let apart := d - e * n.dot n / k
+    ((n.cross m).dot (n.cross m)).isZero && (near * near * n.dot n - apart * apart).sign ≥ 0
+  | _, _ => (g.same f).isSome
+
 /-- `s.sidesCut turned` is the sides of the parts of the recipe `s`, each with whether its part is outside of it, and whether the part is
 itself cut away, where `turned` says so of `s`. -/
 def sidesCut (turned : Bool) : Solid → List (Surf × Bool × Bool)
@@ -154,14 +162,14 @@ def sidesCut (turned : Bool) : Solid → List (Surf × Bool × Bool)
 
 /-- `s.sidesMoved move grow turned` is the recipe `s` with each side of its parts moved: to where `move` says, asked about its surface with
 whether the solid is inside it (`Use.out`), and where `move` says nothing, because no face of the solid is there, away from its own
-part by `grow`. So where two parts share such a side, they go on overlapping, and a tool goes on reaching out of what it cuts.
+part by what `grow` says. So where two parts share such a side, they go on overlapping, and a tool goes on reaching out of what it cuts.
 `turned` is whether `s` is itself cut away. A name goes where its surface goes. -/
-def sidesMoved (move : Surf × Bool → Option (Option Surf)) (grow : Surd) (turned : Bool) : Solid → Res Solid
+def sidesMoved (move : Surf × Bool → Option (Option Surf)) (grow : Surf → Surd) (turned : Bool) : Solid → Res Solid
   | prim sides box => do
     let l ← sides.mapM fun (f, flip) => do
       let to ← match move (f, flip == turned) with
         | some to => pure to
-        | none => f.awayBy (if flip then -grow else grow)
+        | none => f.awayBy (if flip then -(grow f) else grow f)
       return (f, flip, to)
     -- Nothing is left inside a ball that shrinks away, and everything is outside of it.
     if l.any fun (_, flip, to) => to.isNone && !flip then
@@ -180,7 +188,7 @@ def sidesMoved (move : Surf × Bool → Option (Option Surf)) (grow : Surd) (tur
       | some to => pure (to.map (f, ·))
       | none =>
         if went.any fun (g, _, to) => to.isSome && (g.same f).isSome then pure none else
-          return (← f.awayBy (if flip then -grow else grow)).map (f, ·)
+          return (← f.awayBy (if flip then -(grow f) else grow f)).map (f, ·)
     let noted := went.filterMap fun (f, to) => if f.among (n.sides.map (·.1)) then some to else none
     let sides := (agreed (went.map fun (f, to) => (to, f.tagsIn n.sides))).filter (·.1.among noted)
     return note { n with sides := if n.sides.isEmpty then [] else sides } (← s.sidesMoved move grow turned)
@@ -277,11 +285,21 @@ def withTheirFeature (s : Solid) (shown picked : List (Surf × Bool)) (features 
   let whole := features ++ (of picked).filter (!left.contains ·)
   (named.filter fun (_, l) => l.any whole.contains).map (·.1)
 
+/-- `firstMade l` is the first of the results `l` that is not refused, or the first refusal where all are. -/
+def firstMade {α : Type} : List (Unit → Res α) → Res α
+  | [] => refuse .unsupported "there is no way to make it"
+  | x :: rest => match x () with
+    | .ok made => .ok made
+    | .error why => match rest.findSome? fun y => (y ()).toOption with
+      | some made => .ok made
+      | none => .error why
+
 /-- `s.setBy b plain called picked t features parts` is the solid `s` with the boundary `b` where the faces `picked` are set back by `t`, and
 how exact the boundary of it is. It is made in the first of these ways whose boundary is shown to be right: from the recipe as it
 stands, from the recipe `plain` over faces alone, and, unless `parts`, from the faces. In a recipe the sides that are no faces first move like
 the faces of their feature, where these are all picked or it is one of `features`: a tool that cut two bodies apart moves as a whole.
-Else, they stay, and then they move away from their part, so that a boss still reaches into what it stands on. -/
+Else those move away from their part that a moving face lies on or comes near to, so that a boss still reaches into what it stands on,
+and the others stay. Then all stay, and then all move away. -/
 def setBy (s : Solid) (b : Brep) (plain : Thunk (Solid × Exactness)) (called : Surf × Bool → String) (picked : List (Surf × Bool))
     (t : Surd) (features : List String) (parts : Bool := false) : Res (Solid × Exactness) := do
   let still := fun (f : Surf) => !picked.any fun (g, out) => (g.facingOut out).same f == some false
@@ -295,15 +313,18 @@ def setBy (s : Solid) (b : Brep) (plain : Thunk (Solid × Exactness)) (called : 
     let to := fun (along : List (Surf × Bool)) (f : Surf × Bool) => show Option (Option Surf) from
       let all := along.any (facesAs f)
       if all || there.any (facesAs f) then some ((shifted (-t) (fun g => !all && still g) f).map fun (g : Surf × Bool) => g.1) else none
-    let tried := fun (along : List (Surf × Bool)) (grow : Surd) => do sure (← s.sidesMoved (to along) grow false) mark
-    if (s.oriented.all fun (f, flip) => there.any (facesAs (f, !flip))) then tried [] 0 else
-    let first := if along.isEmpty then tried [] 0 else tried along (2 * t.abs)
-    match first with
-    | .ok made => return made
-    | .error (why : Refusal) =>
-      match (if along.isEmpty then .error why else tried [] 0) with
-      | .ok made => return made
-      | .error _ => (tried [] (2 * t.abs)).mapError fun e => if along.isEmpty then e else why
+    let tried := fun (along : List (Surf × Bool)) (grow : Surf → Surd) => show Res (Solid × Exactness) from do
+      sure (← s.sidesMoved (to along) grow false) mark
+    let far := 2 * t.abs
+    let near := fun (f : Surf) => picked.any fun (g, _) => f.lies far g
+    let bare := (s.oriented.filter fun (f, flip) => !there.any (facesAs (f, !flip))).map (·.1)
+    if bare.isEmpty then tried [] (fun _ => 0) else
+    let stay : Surf → Surd := fun _ => 0
+    let reach : Surf → Surd := fun _ => far
+    let mixed : Surf → Surd := fun f => if near f then far else 0
+    let ways : List (List (Surf × Bool) × (Surf → Surd)) := (if along.isEmpty then [] else [(along, reach)]) ++ [([], mixed)] ++
+      (if bare.any near then [([], stay)] else []) ++ (if bare.all near then [] else [([], reach)])
+    firstMade (ways.map fun (w : List (Surf × Bool) × (Surf → Surd)) => fun _ => tried w.1 w.2)
   match moving s .exact with
   | .ok made => return made
   | .error first =>

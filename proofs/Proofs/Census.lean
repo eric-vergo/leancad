@@ -55,7 +55,8 @@ def marked : List (Name × Name) := [
   (``Solid.boxed, ``Spec.boxedMark_holds), (``Solid.sharply, ``Spec.sharplyMark_holds),
   (``Solid.shell, ``Spec.shellMark_holds), (``Solid.edited.editedBy, ``Spec.editedByMark_holds),
   (``Solid.Sheet.thickened, ``Spec.thickenedMark_holds), (``Solid.draftedBy, ``Spec.draftedByMark_holds),
-  (``Solid.unite, ``Spec.uniteMark_holds), (``Solid.setbackOn, ``Spec.setbackOnMark_holds)]
+  (``Solid.unite, ``Spec.uniteMark_holds), (``Solid.setbackOn, ``Spec.setbackOnMark_holds),
+  (``Solid.setback, ``Spec.setbackMark_holds)]
 
 /-- The functions whose mark is stated and not proved, each with the statement. `Tests.lean` tests
 them on one approximate and one exact boundary (`markOps`). -/

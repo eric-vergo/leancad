@@ -10,7 +10,7 @@ that body, or what the set-back makes of its recipe, under the same name.
 
 ## Main definitions
 
-* `LeanKernel.Spec.setbackOnMark`: the mark of a set-back.
+* `LeanKernel.Spec.setbackOnMark`, `LeanKernel.Spec.setbackMark`: the mark of a set-back.
 * `LeanKernel.Spec.setbackBody`, `LeanKernel.Spec.setbackBodies`: which bodies a set-back gives.
 
 ## Tags
@@ -25,6 +25,10 @@ namespace Spec
 /-- A solid with faces set back is no more exact than the boundary that the faces are found on. -/
 def setbackOnMark : Prop := ∀ (s t : Solid) (b : Brep) faces d madeBy,
   Brep.make s = .ok b → s.setbackOn faces d madeBy = .ok t → t.exactness ≤ b.exactness
+
+/-- So is one whose faces are told by the features that made them. -/
+def setbackMark : Prop := ∀ (s t : Solid) (b : Brep) features d,
+  Brep.make s = .ok b → s.setback features d = .ok t → t.exactness ≤ b.exactness
 
 /-- A set-back of a body gives that body, or the set-back of its recipe under the same name, which holds no refusal. -/
 def setbackBody : Prop := ∀ (x y : Body) (l : List String) (d : Surd), x.setback l d = .ok y →
@@ -63,6 +67,13 @@ theorem Spec.setbackOnMark_holds : Spec.setbackOnMark := fun s t b faces d madeB
     | cases h
     | obtain ⟨_, hb, h⟩ := bind_eq_ok.1 h
       first | cases hb | skip
+    | split at h
+
+theorem Spec.setbackMark_holds : Spec.setbackMark := fun s t b features d h1 h => by
+  simp only [Solid.setback] at h
+  repeat' first
+    | exact Spec.setbackOnMark_holds s t b [] d features h1 h
+    | cases h
     | split at h
 
 theorem Spec.setbackBody_holds : Spec.setbackBody := fun x y l d h => by
