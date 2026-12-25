@@ -609,11 +609,20 @@ theorem Spec.nearMark_holds : Spec.nearMark := fun b t inward kept sharp l h => 
 theorem Spec.passedOverMark_holds : Spec.passedOverMark := fun s b t still l h => by
   simp only [Solid.passedOver] at h
   obtain ⟨l', hl, h⟩ := bind_eq_ok.1 h
-  repeat' (first | obtain ⟨_, _, h⟩ := bind_eq_ok.1 h | split at h | cases h)
-  all_goals
-    intro x hx
-    obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
-    exact Exactness.le_trans (Solid.withMark_le_self _ _) (Spec.nearMark_holds b _ _ _ _ _ hl y hy)
+  replace hl := Spec.nearMark_holds b _ _ _ _ _ hl
+  -- What the boundary of the result is does not matter here.
+  generalize Brep.make _ = r at h
+  cases r with
+  | error e => cases h
+  | ok after =>
+    dsimp only at h
+    split at h
+    · obtain ⟨_, h, -⟩ := bind_eq_ok.1 h
+      cases h
+    · cases h
+      intro x hx
+      obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
+      exact Exactness.le_trans (Solid.withMark_le_self _ _) (hl y hy)
 
 theorem Spec.grownRodMark_holds : Spec.grownRodMark := fun sides t b u h1 h => by
   simp only [Solid.grownRod, h1, ok_bind] at h
@@ -676,7 +685,7 @@ theorem Spec.boxedMark_holds : Spec.boxedMark := fun sides t h => by
 private theorem sharplyByParts_le {sides : List (Surf × Bool)} {box} {b : Brep} {u : Solid} {t : Surd} {still}
     (h1 : Brep.makeUnbounded (.prim sides box) = .ok b) (h : (Solid.prim sides box).sharplyByParts t still = .ok u) :
     u.exactness ≤ b.exactness := by
-  simp only [Solid.sharplyByParts, Solid.trimmed, Solid.peeled, ↓reduceIte] at h
+  simp only [Solid.sharplyByParts, Solid.trimmed, Solid.peeled] at h
   obtain ⟨⟨asked, m⟩, -, hm⟩ := bind_eq_ok.1 h
   dsimp only at hm
   split at hm
@@ -696,7 +705,6 @@ private theorem sharplyByParts_le {sides : List (Surf × Bool)} {box} {b : Brep}
     subst hb
     obtain ⟨v, -, hm⟩ := bind_eq_ok.1 hm
     obtain ⟨after, -, hm⟩ := bind_eq_ok.1 hm
-    peel hm
     split at hm
     · cases hm
     · exact Exactness.le_trans (ok_withMark hm) (Exactness.le_trans (Exactness.min_le_left _ _) (Exactness.min_le_right _ _))
