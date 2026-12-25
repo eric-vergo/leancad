@@ -704,6 +704,8 @@ private theorem sharplyByParts_le {sides : List (Surf × Bool)} {box} {b : Brep}
       exact Except.ok.inj (hb'.symm.trans h1)
     subst hb
     obtain ⟨v, -, hm⟩ := bind_eq_ok.1 hm
+    split at hm
+    · exact Exactness.le_trans (ok_withMark hm) (Exactness.min_le_right _ _)
     obtain ⟨after, -, hm⟩ := bind_eq_ok.1 hm
     split at hm
     · cases hm
