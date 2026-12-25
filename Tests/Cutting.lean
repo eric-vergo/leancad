@@ -194,7 +194,7 @@ def checks : List (String × (Unit → Bool)) := [
     (b.toOption.map (·.names)) == some ["cut.inside", "cut.outside.again.inside", "cut.outside.again.outside"]),
   ("a body is no more exact than the boundary that shows it to be on one side", fun _ =>
     marks touched == some [("tori", .approximate), ("peg.cut.inside", .exact), ("peg.cut.outside", .exact)] &&
-      marks (feature (do (← touched).split (.plane (vec 20 0 0) (vec 1 0 0)) ["peg.cut.inside"] "again") "again") ==
+      marks (feature (do (← touched).split (.plane (vec 21 0 0) (vec 1 0 0)) ["peg.cut.inside"] "again") "again") ==
         some [("tori", .approximate), ("peg.cut.inside.again.inside", .exact), ("peg.cut.inside.again.outside", .exact), ("peg.cut.outside", .exact)]),
   ("splits that boxes decide leave a cube exact", fun _ =>
     (marks (pieces 54 (0, 9) [.to (1, 9)])).any fun l => l.length = 27 && l.all (·.2 == .exact)),
