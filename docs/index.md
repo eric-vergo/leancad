@@ -243,8 +243,11 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   `wall.right` it is `rounded.base:top&wall:right`. They stand in the order of the alphabet, and the name does not depend on which
   edges are picked with it or in what order. Rounds of several edges between the same two faces share a name.
 * A feature that makes several shapes numbers them from the second on, by their places in the recipe: the tops of two blocks in
-  the feature `lugs` are `lugs.top` and `lugs.piece2.top`. It does so where each is a block, a cylinder, a cone, a ball or a
-  half-space.
+  the feature `lugs` are `lugs.top` and `lugs.piece2.top`. It does so where each is a block, a cylinder, a cone, a ball, a
+  half-space, or an outline by `extruded`, `extrudedPath`, `revolved` or `revolvedPath`. An outline is one piece, and what is
+  cut out of it belongs to it: the top of a plate with holes is `plate.top`.
+* Where several pieces of a feature have a face of one name and no number tells them apart, as with `extrude` used twice, the
+  name ends in a star, `raw.top*`, and a pick by it is refused, also where only one of the faces shows.
 * `numbered l` tells copies apart: `cuts plate (numbered l)` in the feature `holes` gives `holes.1.wall`, `holes.2.wall`. In a
   pattern of rows and columns, number the copies in a row, and then the rows, so that a longer row changes no other number.
 * A face has the names of the parts that bound the solid there, and no name of a part that was cut away or covered at that place.

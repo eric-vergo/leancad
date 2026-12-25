@@ -158,6 +158,9 @@ structure Note where
   /-- What was assumed when the part was made and its reader should know, each in a sentence, as that a sketch was drawn
   with some of its sizes left free. A report shows them (`Solid.remarks`). -/
   remarks : List String := []
+  /-- Whether the part is one shape as a user drew it, though it is made of several: an outline that was cut into convex parts.
+  A feature numbers such a shape as a whole (`Solid.called`). -/
+  whole : Bool := false
 deriving BEq, DecidableEq, Repr, Inhabited
 
 inductive Solid where
