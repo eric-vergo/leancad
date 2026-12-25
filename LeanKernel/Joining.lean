@@ -81,28 +81,31 @@ def keptIn (b : Bodies) (tool : Solid) (only : List String := [])
     | (.through, _) => return .of x.name (x.solid ∩ tool)
     | (.clear, _) => refuse .invalid s!"nothing would be left of the body {x.name}; name the bodies that are to change"
 
-/-- `b.joinTo t piece` is `b` with `piece` joined to the body `t`. It is refused where `piece` overlaps another body. -/
+/-- `b.joinTo t piece` is `b` with `piece` joined to the body `t`. It is refused where `piece` overlaps another body. Whether `t` did so
+before is not looked at. -/
 def joinTo (b : Bodies) (t : String) (piece : Solid)
     (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies := Res.during "joinTo" do
   b.refuseUnknown [t]
   let piece := piece.called name
   if let some why := piece.no then throwThe Refusal why
-  return ⟨← apart (b.list.map fun x => if x.name == t then (.of t (x.solid ∪ piece), true) else (x, false))⟩
+  let l ← apart (b.list.map fun x => if x.name == t then (.of t piece, true) else (x, false))
+  return ⟨List.zipWith (fun x y => if x.name == t then .of t (x.solid ∪ y.solid) else y) b.list l⟩
 
-/-- `b.withBody s` is `b` with the solid `s` as one more body, the last, of the name of the feature. It is refused where `s` overlaps
-another body, and where a body has that name already. -/
+/-- `b.withBody s` is `b` with the solid `s` as one more body, the last, of the name of the feature. The others stay as they are. It is
+refused where a body has that name already. The new body may overlap another one, as where a later feature makes room for it
+(`Bodies.overlaps`). -/
 def withBody (b : Bodies) (s : Solid) (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies :=
     Res.during "withBody" do
   if name.isEmpty || b.names.contains name then
     refuse .invalid s!"a body beside others needs a name of its own; {repr name} is none"
   let s := s.called name
   if let some why := s.no then throwThe Refusal why
-  return ⟨← apart (b.list.map (·, false) ++ [(.of name s, true)])⟩
+  return ⟨b.list ++ [.of name s]⟩
 
 end Bodies
 
 /-- `s.withBody new` is the solid `s` and the solid `new` as two bodies. By the feature `f` the first is `f.base` and the second
-`f`. It is refused where the two overlap. -/
+`f`. The two may overlap. -/
 protected def Solid.withBody (s new : Solid) (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies :=
   (Bodies.mk [.of s!"{name}.base" s]).withBody new name
 

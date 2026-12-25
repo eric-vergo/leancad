@@ -6,8 +6,8 @@ import LeanKernel.Parting
 # Tests of how exact a body is that stands beside another solid
 
 In this file we place a body and a solid in 26 ways, touching, with a gap or one inside the other, and mark the solid as exact, rounded or
-approximate. We test how exact the body is after `cutBy`, `keptIn`, `split`, `splitEach`, `withBody` and `joinTo`: as the solid, unless a
-clear gap is between their boxes, and never more exact than its own recipe.
+approximate. We test how exact the body is after `cutBy`, `keptIn`, `split`, `splitEach` and `joinTo`: as the solid, unless a clear gap is
+between their boxes, and never more exact than its own recipe. `withBody` leaves each body as exact as its recipe is.
 
 ## Tags
 
@@ -94,7 +94,7 @@ private def besides (m : Exactness) : List Row := places.flatMap fun (what, lie,
   let joined := if lie == .sliver then none else some [w, m]
   [(s!"cutBy, {what}", marks (b.cutBy t [] "f"), if lie == .nested then none else some [w, m]),
    (s!"split, {what}", marks (b.split t [] "f"), cut), (s!"splitEach, {what}", marks (b.splitEach [("w", t)] [] "f"), cut),
-   (s!"withBody, {what}", marks ((Bodies.mk [.of "s" (s.called "s")]).withBody t "f"), joined),
+   (s!"withBody, {what}", marks ((Bodies.mk [.of "s" (s.called "s")]).withBody t "f"), some [.exact, m]),
    (s!"joinTo, {what}", marks (b.joinTo "c" t "f"), joined)]
 
 /-- The solid also goes through a block far away, so that `split` splits something. -/
@@ -116,7 +116,7 @@ private def own : List Row :=
     [(s!"a new body far from one that is {m}", marks ((one cube m).withBody new "f"), some [m, .exact]),
      (s!"a new body that is {m}, far from an exact one", marks ((one cube .exact).withBody (new.withMark m) "f"), some [.exact, m]),
      (s!"a new body far from two that are {m}", marks ((part m).withBody (box 9 9 9 10 10 10) "f"), some [m, m, .exact]),
-     (s!"a new body on one of two that are {m}", marks ((part m).withBody (box 0 1 0 1 2 1) "f"), some [m, m, m])]
+     (s!"a new body on one of two that are {m}", marks ((part m).withBody (box 0 1 0 1 2 1) "f"), some [m, m, .exact])]
 
 /-- Runs the tests, says with `say` which failed, and returns how many. -/
 def run (say : String → IO Unit) : IO Nat := do

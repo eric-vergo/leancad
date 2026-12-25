@@ -49,15 +49,13 @@ def joinToBodies : Prop := ∀ (b t : Bodies) (n : String) (piece : Solid) (f : 
   List.Forall₂ (fun x y => y.name = x.name ∧
     y.solid.bare = if x.name = n then (x.solid ∪ piece.called f).bare else x.solid.bare) b.list t.list
 
-/-- A solid as one more body leaves the others as they are, marks and names of faces aside, and is the last, with the name of the feature.
-No body had that name. -/
+/-- A solid as one more body leaves the others as they are, and is the last, with the name of the feature. No body had that name. -/
 def withBodyBodies : Prop := ∀ (b t : Bodies) (s : Solid) (f : String), b.withBody s f = .ok t →
-  f ∉ b.names ∧ ∃ l y, t.list = l ++ [y] ∧ List.Forall₂ (fun x y => y.name = x.name ∧ y.solid.bare = x.solid.bare) b.list l ∧
-    y.name = f ∧ y.solid.bare = s.bare
+  f ∉ b.names ∧ t.list = b.list ++ [.of f (s.called f)]
 
-/-- Two solids as two bodies are these solids, marks and names of faces aside. -/
+/-- Two solids as two bodies are these solids, the first as it is and the second with the name of the feature. -/
 def withBodySolid : Prop := ∀ (s new : Solid) (t : Bodies) (f : String), s.withBody new f = .ok t →
-  ∃ x y, t.list = [x, y] ∧ x.solid.bare = s.bare ∧ y.name = f ∧ y.solid.bare = new.bare
+  t.list = [.of s!"{f}.base" s, .of f (new.called f)]
 
 /-- Holes in a plane cut the solid by their tools, one at each place, numbered. With `flip` they go in along the normal. -/
 def drilledRecipe : Prop := ∀ (s t : Solid) (f : FaceFrame) (places : List Solid.P2) (h : Hole) (flip : Bool),
@@ -89,12 +87,10 @@ private theorem forall₂_trans {α β γ : Type} {R : α → β → Prop} {S : 
   | _, _, _, .nil, .nil => .nil
   | _, _, _, .cons h l, .cons k r => .cons ⟨_, h, k⟩ (forall₂_trans l r)
 
-private theorem forall₂_last {α β : Type} {R : α → β → Prop} {a : α} : ∀ {l : List α} {r : List β}, List.Forall₂ R (l ++ [a]) r →
-    ∃ m y, r = m ++ [y] ∧ List.Forall₂ R l m ∧ R a y
-  | [], _, .cons h .nil => ⟨[], _, rfl, .nil, h⟩
-  | _ :: _, _, .cons h t =>
-    let ⟨m, y, e, hm, hy⟩ := forall₂_last t
-    ⟨_ :: m, y, by rw [e, List.cons_append], .cons h hm, hy⟩
+private theorem forall₂_zipWith {α β γ : Type} {R : α → β → Prop} {S : α → γ → Prop} {g : α → β → γ} (h : ∀ x y, R x y → S x (g x y)) :
+    ∀ {l : List α} {m : List β}, List.Forall₂ R l m → List.Forall₂ S l (List.zipWith g l m)
+  | [], _, .nil => .nil
+  | _ :: _, _, .cons a t => .cons (h _ _ a) (forall₂_zipWith h t)
 
 /-- The bodies that `Bodies.apart` gives are those that it looks at, in order, marks aside. -/
 private theorem apart_forall₂ {l : List (Body × Bool)} {r : List Body} (h : Bodies.apart l = .ok r) :
@@ -157,10 +153,12 @@ theorem Spec.joinToBodies_holds : Spec.joinToBodies := fun b t n piece f h => by
   · cases h
   obtain ⟨r, hr, h⟩ := bind_eq_ok.1 h
   cases h
-  refine (List.forall₂_map_left_iff.1 (apart_forall₂ hr)).imp fun x y hy => ?_
+  refine forall₂_zipWith (fun x y hy => ?_) (List.forall₂_map_left_iff.1 (apart_forall₂ hr))
   by_cases e : x.name = n
   · subst e
-    simpa [Body.of] using hy
+    have same : y.solid.bare = (piece.called f).bare := by simpa [Body.of] using hy.2
+    have both : (x.solid ∪ y.solid).bare = (x.solid ∪ piece.called f).bare := congrArg (Solid.union x.solid.bare) same
+    exact ⟨by simp [Body.of], by simpa [Body.of] using both⟩
   · simpa [e] using hy
 
 theorem Spec.withBodyBodies_holds : Spec.withBodyBodies := fun b t s f h => by
@@ -170,17 +168,10 @@ theorem Spec.withBodyBodies_holds : Spec.withBodyBodies := fun b t s f h => by
   rename_i own
   split at h
   · cases h
-  obtain ⟨r, hr, h⟩ := bind_eq_ok.1 h
   cases h
-  obtain ⟨l, y, e, hl, hy⟩ := forall₂_last (apart_forall₂ hr)
-  exact ⟨by simp_all, l, y, e, List.forall₂_map_left_iff.1 hl, hy.1, hy.2.trans (Solid.bare_called s f)⟩
+  exact ⟨by simp_all, rfl⟩
 
-theorem Spec.withBodySolid_holds : Spec.withBodySolid := fun s new t f h => by
-  obtain ⟨_, l, y, e, hl, hy⟩ := Spec.withBodyBodies_holds _ _ _ _ h
-  cases hl with
-  | cons hx hl =>
-    cases hl
-    exact ⟨_, y, e, hx.2, hy⟩
+theorem Spec.withBodySolid_holds : Spec.withBodySolid := fun _ _ _ _ h => (Spec.withBodyBodies_holds _ _ _ _ h).2
 
 theorem Spec.drilledRecipe_holds : Spec.drilledRecipe := fun s t f places h flip e => by
   simp only [Solid.drilled, Res.asked_eq_ok] at e
