@@ -314,7 +314,7 @@ where
           let len ← rootOf "a section's length" (d.1 * d.1 + d.2 * d.2)
           let m := (d.2.abs / len * t', -(d.1 / len * t') * Surd.ofRat d.2.sign)
           let e := (o.1 + m.1, o.2 + m.2)
-          let cap := Solid.between [if d.2.sign > 0 then (e, o) else (o, e)] [(.sphere (vec 0 0 o.2) (t' * t'), false)] [o] t' 
+          let cap := Solid.between [if d.2.sign > 0 then (e, o) else (o, e)] [(.sphere (vec 0 0 o.2) (t' * t'), false)] [o] t'
           pure (s ∪ cap)
       | _, [p, q] => turnedSlab f.surf p q t'
       | _, _ => refuse .unsupported s!"a {f.surf.kind}'s face between no two circles about its axis is not done" [.surf f.surf]
