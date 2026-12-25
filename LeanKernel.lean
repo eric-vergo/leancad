@@ -27,6 +27,7 @@ import LeanKernel.LoftDraw
 import LeanKernel.Approx
 import LeanKernel.ApproxShape
 import LeanKernel.ApproxFeature
+import LeanKernel.LoftFeature
 import LeanKernel.LoftShown
 import LeanKernel.LoftStated
 import LeanKernel.LoftPair
