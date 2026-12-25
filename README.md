@@ -92,7 +92,7 @@ The kernel is in `LeanKernel/`, the proofs are a separate package in `proofs/`, 
 | `Spin.lean` | The volume swept by a solid made of convex parts with planar faces as it rotates about a line, through a full revolution or part of one |
 | `Slide.lean` | The volume swept by a solid made of convex parts with planar faces, ellipsoids and spheres as it translates along a line |
 | `Net.lean`, `Sweep.lean`, `Carry.lean`, `Roll.lean`, `Follow.lean`, `Knit.lean`, `Loft.lean` and the files built on them | Sweeps, helical sweeps, lofts, splines, threads and fillets along chains of edges: solids bounded by freeform surfaces, computed in floating point with tolerances. None of it is exact or proved. The smooth lofts above are apart from these |
-| `Approx.lean`, `ApproxShape.lean`, `ApproxFeature.lean` | Threads, pipes along a path and solids of a smooth outline, as features of a part. In floating point, and marked approximate |
+| `Approx.lean`, `ApproxPath.lean`, `ApproxRoom.lean`, `ApproxShape.lean`, `ApproxFeature.lean` | Threads, pipes along a path and solids of a smooth outline, as features of a part. In floating point, and marked approximate |
 | `BrepBench/` | Cases from [brep-bench](https://github.com/bmander/brep-bench), [one file per case](https://netrondev.github.io/leancad/docs/#brep-bench-cases) |
 
 ## License

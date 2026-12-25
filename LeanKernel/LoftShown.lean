@@ -201,6 +201,12 @@ def what (b : Built) : String :=
     | .approx .. => t.told
     | _ => s!"a part with {t.told} in it"
 
+/-- The sentence for a recipe whose faces could not be worked out, for the reason `why`. -/
+def unmade (b : Built) (why : String) : String :=
+  if b.approximations.isEmpty then s!"the faces of {b.what}: {why}" else
+    s!"the faces of {b.what} could not be worked out: no closed border was found around one of them. This happens where surfaces nearly touch, or meet \
+      at a very small angle; a slightly different size or place often helps ({why})"
+
 /-- What `f` makes of the recipe's solid and the names of its sheets. Where a tool is just as wide as the end of a loft, nothing is left of that end but its border, on which
 no face can be found. So where `f` fails, it is tried once more without the surfaces that are not seen to bound the solid. If one of them was needed
 after all, the faces do not close up. -/
@@ -209,11 +215,11 @@ def makingNamed {α : Type} (b : Built) (f : Net.Shape → Array (List String) �
   let why ← match f s names with
     | .ok x => return x
     | .error why => pure why
-  let some r := b.room | refuse .undecided s!"the faces of {b.what}: {why}"
+  let some r := b.room | refuse .undecided (b.unmade why)
   let left := (s.skins.zip names).filter fun (k, _) => bounds s.side (r.2 - r.1).len k
   if !left.isEmpty && left.size < s.skins.size then
     if let .ok x := f { s with skins := left.map (·.1) } (left.map (·.2)) then return x
-  refuse .undecided s!"the faces of {b.what}: {why}"
+  refuse .undecided (b.unmade why)
 
 /-- What `f` makes of the recipe's solid (`makingNamed`). -/
 def making {α : Type} (b : Built) (f : Net.Shape → Except String α) : Res α := b.makingNamed fun s _ => f s
@@ -236,10 +242,12 @@ structure Volume where
   within : Rat
   how : String
 
+/-- How many decimals the volume is told with: about four figures of it, or the whole number and one decimal. -/
+def Volume.digits (v : Volume) : Nat := if v.value ≥ 100 then 1 else if v.value ≥ 1 then 3 else Approx.digits v.value + 2
+
 /-- The volume in a sentence, with the word approximate. -/
 def Volume.told (v : Volume) : String :=
-  let digits := if v.value ≥ 100 then 1 else if v.value ≥ 1 then 3 else 6
-  let said := fun (x : Float) => Iv.decimalOf (floatRat x) digits
+  let said := fun (x : Float) => Iv.decimalOf (floatRat x) v.digits
   s!"approximate volume {said v.value} ({v.how} {said v.check}; they agree within {Iv.decimalOf (v.within * 100) 1} %)"
 
 /-- How much of the box of the recipe is inside it, from a count of `2 ^ 18` evenly spread points, as a volume. -/
