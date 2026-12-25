@@ -253,15 +253,18 @@ def checks : List (String × Bool) := [
       grown (plate \ block (vec 3 3 1) (vec 6 6 4)) == some "603" &&
       grown (plate \ cylinder (vec 4 4 (-1)) (vec 4 4 4) 2) == some "605 - 5·π"),
   ("a draft that would leave a web between two cuts, or take away the wall beside it, is refused",
-    -- The second pocket overlaps the first by 1/8. The wall that the first has alone at x = 5 leans over it, and would part the two.
+    -- The second pocket overlaps the first by 1/8. The wall that the first has alone at x = 5 leans over it, and would
+    -- part the two.
     let pockets := [block (vec 2 2 1) (vec 5 6 21), block (vec (q 39 8) 4 1) (vec 8 9 21)]
     let part := feature (name := "part") do return cuts (block (vec 0 0 0) (vec 12 12 20)) (numbered pockets)
     let lean : Angle := ⟨q 312 313, q 25 313, .exact⟩
     let pull := vec 0 0 1
     -- Leaning by 25/312 up to a height of 1 moves the wall by less than the overlap.
     let low := feature (name := "low") do return (← part) ∩ halfSpace (vec 0 0 1) 2
-    [lean, { lean with sin := -lean.sin }].any (fun a => saying "not meet each other as before" (do (← part).draftedOn [.face "part.1.right"] pull 1 a)) &&
-      [lean, { lean with sin := -lean.sin }].all fun a => (do (← low).draftedOn [.face "part.1.right"] pull 1 a : Res Solid).toOption.isSome),
+    let leant := fun (s : Res Solid) (a : Angle) => (do (← s).draftedOn [.face "part.1.right"] pull 1 a : Res Solid)
+    let ways := [lean, { lean with sin := -lean.sin }]
+    ways.any (fun a => saying "not meet each other as before" (leant part a)) &&
+      ways.all fun a => (leant low a).toOption.isSome),
   ("a wall around a part with two cuts that touch, or with one that ends level with another face, has the volume of its faces' walls",
     let part := fun (l : List Solid) => feature (name := "part") do return cuts (block (vec 0 0 0) (vec 12 12 6)) (numbered l)
     let wall := fun (l : List Solid) (t : Surd) => volume (do (← part l).shelledOn [] t (outward := true))
@@ -281,7 +284,7 @@ def checks : List (String × Bool) := [
     let wedge := extrude [(1, q 11 2), (6, 6), (1, q 13 2)] 1 5
     let s : Res Solid := feature (name := "part") do return cuts (block (vec 0 0 0) (vec 12 12 4)) (numbered [wedge, block (vec 5 2 1) (vec 7 10 5)])
     match (do (← Brep.make (← (← s).shelledOn [] (q 1 4))).measure : Res _), (do
-      let t ← s; (← Brep.make (t ∩ unions (← near (← Brep.make t) (q 1 4) true (fun _ => true) true))).measure : Res _) with
+      let t ← s; (← Brep.make (t ∩ unions (← Solid.near (← Brep.make t) (q 1 4) true (fun _ => true) true))).measure : Res _) with
     | .ok m, .ok n => (m.volume - n.volume).isZero
     | _, _ => false),
   ("a rounded block is hollowed out right by `shell` and by the names of its faces",

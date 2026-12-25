@@ -188,6 +188,10 @@ def roundedMark : Prop := ∀ (s t : Solid) (b : Brep) radius,
 def nearMark : Prop := ∀ (b : Brep) t inward kept sharp (l : List Solid),
   Solid.near b t inward kept sharp = .ok l → ∀ x ∈ l, x.exactness ≤ b.exactness
 
+/-- Each piece that moving faces pass over is no more exact than the boundary they are read from. -/
+def passedOverMark : Prop := ∀ (s : Solid) (b : Brep) t still (l : List Solid),
+  s.passedOver b t still = .ok l → ∀ x ∈ l, x.exactness ≤ b.exactness
+
 /-- A grown rod is no more exact than the boundary of the rod without a box. -/
 def grownRodMark : Prop := ∀ (sides : List (Surf × Bool)) t (b : Brep) (u : Solid),
   Brep.makeUnbounded (.prim sides none) = .ok b → Solid.grownRod sides t = .ok (some u) → u.exactness ≤ b.exactness
@@ -601,6 +605,12 @@ theorem Spec.nearMark_holds : Spec.nearMark := fun b t inward kept sharp l h => 
   intro x hx
   obtain ⟨y, -, rfl⟩ := List.mem_map.1 hx
   exact Solid.withMark_le _ _
+
+theorem Spec.passedOverMark_holds : Spec.passedOverMark := fun s b t still l h => by
+  simp only [Solid.passedOver] at h
+  obtain ⟨l', hl, h⟩ := bind_eq_ok.1 h
+  repeat' (first | obtain ⟨_, _, h⟩ := bind_eq_ok.1 h | split at h | cases h)
+  all_goals exact Spec.nearMark_holds b _ _ _ _ _ hl
 
 theorem Spec.grownRodMark_holds : Spec.grownRodMark := fun sides t b u h1 h => by
   simp only [Solid.grownRod, h1, ok_bind] at h
