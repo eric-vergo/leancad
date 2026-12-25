@@ -2,12 +2,13 @@ import LeanKernel.Bounds
 import LeanKernel.Cutting
 import LeanKernel.Holes
 import LeanKernel.Joining
+import LeanKernel.Parting
 
 /-!
 # Tests of holes and of solids added to a part of several bodies
 
 In this file we test holes on faces, straight, blind and with widened mouths, and new solids that are cut from bodies, joined to one,
-or stand beside them: their volumes against closed forms worked out by hand from the sizes, the names of their faces and
+or stand beside them; and of several cuts in one feature and bodies left out: their volumes against closed forms worked out by hand from the sizes, the names of their faces and
 bodies, and what is refused.
 
 ## Tags
@@ -50,6 +51,13 @@ def oneSlot : Res Bodies := feature do (← halves).cutBy (← slot) (only := ["
 def corner : Res Bodies := feature do (← halves).cutBy (block (vec 0 0 0) (vec 1 1 1))
 def core : Res Bodies := feature do (← halves).keptIn (block (vec 5 2 0) (vec 15 8 4))
 def pinned : Res Bodies := feature do (← halves).joinTo "halves.outside" (block (vec 1 1 4) (vec 3 3 6))
+/-- Two cuts in one feature: x > 5 and y > 5. -/
+def ways : List (String × Cutter) := [("right", .plane (vec 5 0 0) (vec 1 0 0)), ("back", .plane (vec 0 5 0) (vec 0 1 0))]
+def quarters : Res Bodies := feature do (← plate).splitEach ways
+/-- The second cut goes through one body only, and the other body keeps its name. -/
+def thirds : Res Bodies := feature do (← halves).splitEach [("back", .plane (vec 0 5 0) (vec 0 1 0))] (only := ["halves.inside"])
+def chosen : Res Bodies := feature do (← quarters).keep ["quarters.core", "quarters.right.back"]
+def fewer : Res Bodies := feature do (← quarters).without ["quarters.core", "quarters.right.back"]
 def lidded : Res Bodies := feature do (← halves).withBody (block (vec 0 0 4) (vec 20 10 5))
 def two : Res Bodies := feature do (← plate).withBody (block (vec 0 0 4) (vec 20 10 5))
 
@@ -73,6 +81,12 @@ private def bodies : List (String × Res Bodies × List (String × Val)) := [
   ("what is common", core, [("halves.inside", withPi 120), ("halves.outside", withPi 120)]),
   ("a pin on one", pinned, [("halves.inside", withPi 400), ("halves.outside", withPi 408)]),
   ("a lid", lidded, [("halves.inside", withPi 400), ("halves.outside", withPi 400), ("lidded", withPi 200)]),
+  ("two cuts in one feature", quarters, [("quarters.right.back", withPi 300), ("quarters.right", withPi 300),
+    ("quarters.back", withPi 100), ("quarters.core", withPi 100)]),
+  ("a cut through one of two", thirds, [("halves.inside.thirds.back", withPi 200), ("halves.inside.thirds.core", withPi 200),
+    ("halves.outside", withPi 400)]),
+  ("bodies kept", chosen, [("quarters.right.back", withPi 300), ("quarters.core", withPi 100)]),
+  ("bodies left out", fewer, [("quarters.right", withPi 300), ("quarters.back", withPi 100)]),
   ("two bodies", two, [("two.base", withPi 800), ("two", withPi 200)])]
 
 private def asSolid (b : Res Bodies) : Res Solid := do unions <$> pure ((← b).list.map (·.solid))
@@ -90,6 +104,10 @@ private def refusals : List (String × Res Solid × String) := [
   ("a tool beside all bodies", asSolid do (← halves).cutBy (block (vec 0 0 9) (vec 1 1 10)), "meets no body"),
   ("a whole body cut away", asSolid do (← halves).cutBy (block (vec (-1) (-1) (-1)) (vec 10 11 5)), "nothing would be left"),
   ("a body outside", asSolid do (← halves).keptIn (block (vec 1 1 1) (vec 2 2 2)), "name the bodies"),
+  ("a way beside the part", asSolid do (← plate).splitEach [("up", .plane (vec 0 0 9) (vec 0 0 1))], "up: "),
+  ("one way twice", asSolid do (← plate).splitEach (ways ++ ways), "a name of its own"),
+  ("all bodies left out", asSolid do (← halves).without ["halves.inside", "halves.outside"], "nothing would be left"),
+  ("no body kept", asSolid do (← halves).keep [], "no body to keep"),
   ("an unknown body", asSolid do (← halves).joinTo "halves.top" (block (vec 1 1 4) (vec 3 3 6)), "there is no body"),
   ("a body in another", asSolid do (← halves).withBody (block (vec 1 1 1) (vec 2 2 2)), "overlap")]
 

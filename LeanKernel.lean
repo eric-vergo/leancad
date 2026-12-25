@@ -10,6 +10,7 @@ import LeanKernel.Several
 import LeanKernel.Cutting
 import LeanKernel.Copies
 import LeanKernel.Joining
+import LeanKernel.Parting
 import LeanKernel.Holes
 import LeanKernel.Alg
 import LeanKernel.Refusal
