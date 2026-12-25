@@ -266,9 +266,9 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   to them. `(← split1).setback ["split1"] (1 / 10)` does so on every body with all faces that the split made, which leaves a gap of
   twice as much between two bodies that touched. Copies of what the split made move too, and `Bodies.facesMadeBy` tells beforehand
   how many faces on which bodies. The faces keep their names, and where they cannot it is refused. With `t` below 0 bodies that
-  touched overlap afterwards. Do it before the edges there are
-  rounded, or pick the rounds too. Where a face
-  would vanish, it is refused, with an amount that fits if one is found.
+  touched overlap afterwards. A feature is named as at the front of its faces' names, or after the name and number of a copy: `up` in
+  `up.wall` and `mir.2.up.wall`, not in `cuts.up.plane`. Do it before the edges there are rounded, or pick the rounds too. Where a
+  face would vanish, it is refused, with an amount that fits if one is found.
 * `filletedOnEach` makes rounds of several radii at once. `shelledOn faces t` hollows a part out to a wall of thickness `t`, open at
   `faces`, and with `(outward := true)` puts the wall round it. The far side of the wall behind `base.right` is `hollow.base:right` for
   the feature `hollow` that makes the shell. `draftedOn faces pull level a` tilts faces, which keep their names.
