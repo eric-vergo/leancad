@@ -268,8 +268,8 @@ namespace Bodies
 /-- `apart l` is the bodies of `l`, and is refused where two of them overlap, that is where some volume is in both, and one of the two
 is new, as its flag says. Bodies that touch pass; at an angle that is rounded they can overlap by as much as that is off, and are
 refused. What shows that two bodies do not overlap can be other than exact: the boundary of what they have in common, or, where their boxes
-do not overlap, the bodies themselves, unless a clear gap is between the boxes (`Body.boxMark`). Then the two are marked as no more exact
-than that. -/
+do not overlap, the bodies themselves, unless these are rounded only and far apart (`Body.boxMark`). Then the two are marked as no more
+exact than that. -/
 def apart (l : List (Body × Bool)) : Res (List Body) := do
   let boxed := l.map fun (x, new) => (x, new, x.solid.extent)
   let near : Option Box → Option Box → Bool := fun a b => match a, b with

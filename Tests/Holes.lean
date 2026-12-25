@@ -56,6 +56,10 @@ def ways : List (String × Cutter) := [("right", .plane (vec 5 0 0) (vec 1 0 0))
 def quarters : Res Bodies := feature do (← plate).splitEach ways
 /-- The second cut goes through one body only, and the other body keeps its name. -/
 def thirds : Res Bodies := feature do (← halves).splitEach [("back", .plane (vec 0 5 0) (vec 0 1 0))] (only := ["halves.inside"])
+/-- Holes in a part of two bodies: one hole in each, on the cut and in one of the two alone. -/
+def bothDrilled : Res Bodies := feature do (← halves).drilledOn (.face "plate.top") [(4, 5), (16, 5)] (.through 2)
+def cutDrilled : Res Bodies := feature do (← halves).drilled ⟨vec 0 0 4, vec 1 0 0, vec 0 1 0, vec 0 0 1⟩ [(10, 5)] (.blind 2 3)
+def oneDrilled : Res Bodies := feature do (← halves).drilledOn (.face "plate.top") [(10, 5)] (.through 2) (only := ["halves.inside"])
 def chosen : Res Bodies := feature do (← quarters).keep ["quarters.core", "quarters.right.back"]
 def fewer : Res Bodies := feature do (← quarters).without ["quarters.core", "quarters.right.back"]
 def lidded : Res Bodies := feature do (← halves).withBody (block (vec 0 0 4) (vec 20 10 5))
@@ -96,6 +100,9 @@ private def solids : List (String × Res Solid × Val) := [
 private def bodies : List (String × Res Bodies × List (String × Val)) := [
   ("a slot through both", slotted, [("halves.inside", withPi 360), ("halves.outside", withPi 360)]),
   ("a slot through one", oneSlot, [("halves.inside", withPi 360), ("halves.outside", withPi 400)]),
+  ("a hole in each of two bodies", bothDrilled, [("halves.inside", withPi 400 (-4)), ("halves.outside", withPi 400 (-4))]),
+  ("a hole on the cut", cutDrilled, [("halves.inside", withPi 400 (q (-3) 2)), ("halves.outside", withPi 400 (q (-3) 2))]),
+  ("a hole in one of two bodies", oneDrilled, [("halves.inside", withPi 400 (-2)), ("halves.outside", withPi 400)]),
   ("a corner of one", corner, [("halves.inside", withPi 400), ("halves.outside", withPi 399)]),
   ("what is common", core, [("halves.inside", withPi 120), ("halves.outside", withPi 120)]),
   ("a pin on one", pinned, [("halves.inside", withPi 400), ("halves.outside", withPi 408)]),
@@ -114,7 +121,7 @@ private def marks : List (String × Res Bodies × List Exactness) := [
   ("a split by an exact tool that touches a body", touchedExact, [.exact, .exact, .exact]),
   ("a split by a rounded tool far from a body", untouched, [.exact, .rounded, .rounded]),
   ("several splits, one by a rounded tool that touches a body", touchedEach, [.rounded, .rounded, .rounded]),
-  ("a rounded body against an exact one", leant, [.rounded, .rounded]),
+  ("a rounded body against an exact one", leant, [.exact, .rounded]),
   ("an exact body against another", leantExact, [.exact, .exact]),
   ("a rounded body far from an exact one", away, [.exact, .rounded]),
   ("a rounded tool that touches a body", beside, [.rounded, .rounded]),
@@ -136,6 +143,8 @@ private def refusals : List (String × Res Solid × String) := [
   ("a hole wider than the part", do (← plate).drilledOn (.face "plate.top") [(10, 5)] (.through 60), "nothing would be left"),
   ("holes that together are wider", do (← plate).drilledOn (.face "plate.top") [(5, 5), (15, 5)] (.through 15), "the holes together"),
   ("a hole in a wall", do (← drilled).drilledOn (.face "drilled.1.wall") [(0, 0)] (.through 1), "not flat"),
+  ("a hole beside all bodies", asSolid do (← halves).drilledOn (.face "plate.top") [(4, 5), (40, 5)] (.through 1), "meets no body"),
+  ("a face of no body", asSolid do (← halves).drilledOn (.face "plate.lid") [(4, 5)] (.through 1), "plate.lid"),
   ("a tool beside all bodies", asSolid do (← halves).cutBy (block (vec 0 0 9) (vec 1 1 10)), "meets no body"),
   ("a whole body cut away", asSolid do (← halves).cutBy (block (vec (-1) (-1) (-1)) (vec 10 11 5)), "nothing would be left"),
   ("a body outside", asSolid do (← halves).keptIn (block (vec 1 1 1) (vec 2 2 2)), "name the bodies"),
@@ -147,8 +156,7 @@ private def refusals : List (String × Res Solid × String) := [
     (← (← halves).withBody (block (vec 0 0 4) (vec 1 1 5)) "new").withBody (block (vec 5 5 4) (vec 6 6 5)) "new", "a name of its own"),
   ("all bodies left out", asSolid do (← halves).without ["halves.inside", "halves.outside"], "nothing would be left"),
   ("no body kept", asSolid do (← halves).keep [], "no body to keep"),
-  ("an unknown body", asSolid do (← halves).joinTo "halves.top" (block (vec 1 1 4) (vec 3 3 6)), "there is no body"),
-  ("a body in another", asSolid do (← halves).withBody (block (vec 1 1 1) (vec 2 2 2)), "overlap")]
+  ("an unknown body", asSolid do (← halves).joinTo "halves.top" (block (vec 1 1 4) (vec 3 3 6)), "there is no body")]
 
 /-- Runs the tests and gives how many failed. -/
 def run (say : String → IO Unit) : IO Nat := do

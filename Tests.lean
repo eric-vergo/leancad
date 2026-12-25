@@ -11,6 +11,7 @@ import Tests.Fewer
 import Tests.Cutting
 import Tests.Holes
 import Tests.Marks
+import Tests.Overlaps
 import Tests.Loft
 import Tests.LoftKinds
 import Tests.LoftBuilt
@@ -5769,6 +5770,7 @@ def main (args : List String) : IO UInt32 := do
   failed := failed + (← FewerTests.run say)
   failed := failed + (← HoleTests.run say)
   failed := failed + (← MarkTests.run say)
+  failed := failed + (← OverlapTests.run say)
   failed := failed + (← CopyTests.run say)
   failed := failed + (← RefusalTests.run say)
   failed := failed + (← TurnedTests.run say)

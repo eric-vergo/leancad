@@ -292,14 +292,20 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   a conic arc, the cutter keeps the recipe that is put together from convex parts.
 * `(← part).cutBy tool` cuts a solid from the bodies of a part, `keptIn` keeps what lies in it, `joinTo` joins it to one body, and
   `withBody` makes it a body of its own (`LeanKernel/Joining.lean`). A body that `cutBy` or `keptIn` leaves as it is, is no more exact than
-  what tells so: beside a solid that is `rounded` or `approximate` it has the same mark, unless a clear gap is between their boxes.
-  The same holds for `split`, `joinTo` and `withBody`.
+  what tells so: `approximate` beside a solid that is approximate, and `rounded` beside one that is rounded, unless their boxes have a
+  clear gap.
+  The same holds for `split` and `joinTo`. A piece that `joinTo` joins may not overlap another body.
+* A body that `withBody` adds may overlap another one, as where a later feature makes room for it. Nothing about it is decided
+  by the others, so each body is as exact as its own recipe. `Bodies.overlaps` tells which pairs of
+  the bodies of a part are not shown to be apart, from their finished recipes, whatever features made them (`LeanKernel/Overlap.lean`).
+  Only where there is none do the volumes of the bodies add up to that of the part. `Spec.partsApart_holds` says what the recipes alone show.
 * `(← part).splitEach [("up", ← lid), ("right", ← side)]` splits by several tools in one feature. A body is named after the tools it
   lies in, `f.up.right`, or `f.core` where it lies in none. `(← part).keep l` takes the bodies that `l` names, `without l` the
   others (`LeanKernel/Parting.lean`). The name of a tool has no full stop.
 * `(← part).drilledOn (.face "base.top") [(1, 1), (3, 1)] (.through 1)` drills holes into a flat face at places of its plane. A hole
   is `.through d` or `.blind d depth`, and its mouth `.counterbore d depth` or `.countersink d` (`LeanKernel/Holes.lean`).
-  Holes that leave nothing of the part are refused.
+  Holes that leave nothing of the part are refused. In a part of several bodies each body gets the holes that meet it, or only the bodies
+  that `only` names.
 * A name is a tag, and changes no point, measure or mark. A tag of the user's that has a full stop in it is no different from the
   name of a feature.
 

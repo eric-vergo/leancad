@@ -44,6 +44,7 @@ def marked : List (Name × Name) := [
   (``Solid.filletedOn, ``Spec.filletedOnMark_holds),
   (``Solid.filletedOnEach, ``Spec.filletedOnEachMark_holds), (``Solid.shelledOn, ``Spec.shelledOnMark_holds),
   (``Solid.draftedOn, ``Spec.draftedOnMark_holds), (``Solid.drilledOn, ``Spec.drilledOnMark_holds),
+  (``Bodies.drilledOn, ``Spec.drilledOnBodies_holds),
   (``Solid.bevelledEach, ``Spec.bevelledEachMark_holds), (``Solid.bevelled, ``Spec.bevelledMark_holds),
   (``Solid.bevelledTo, ``Spec.bevelledToMark_holds), (``Solid.blended, ``Spec.blendedMark_holds),
   (``Solid.filletedOnce, ``Spec.filletedOnceMark_holds), (``Solid.filleted, ``Spec.filletedMark_holds),
@@ -92,6 +93,7 @@ def choosing : List (Name × Name) := [
   (``Bodies.met, ``Spec.metBodies_holds), (``Bodies.cutBy, ``Spec.cutByBodies_holds), (``Bodies.keptIn, ``Spec.keptInBodies_holds),
   (``Bodies.joinTo, ``Spec.joinToBodies_holds), (``Bodies.withBody, ``Spec.withBodyBodies_holds),
   (``Solid.withBody, ``Spec.withBodySolid_holds), (``Solid.drilled, ``Spec.drilledRecipe_holds),
+  (``Bodies.cutByEach, ``Spec.cutByEachBodies_holds), (``Bodies.drilled, ``Spec.drilledBodies_holds),
   (``Body.setback, ``Spec.setbackBody_holds), (``Bodies.setback, ``Spec.setbackBodies_holds)]
 
 /-- Whether the module `m` is one of the kernel's. -/
