@@ -3,6 +3,7 @@ import Proofs.Bodies
 import Proofs.Copies
 import Proofs.Joining
 import Proofs.Marks
+import Proofs.Parting
 
 /-!
 # Every operation that reads a boundary, and the statement of its mark
@@ -72,6 +73,7 @@ def choosing : List (Name × Name) := [
   (``Bodies.split, ``Spec.splitBodies_holds), (``Solid.split, ``Spec.solidSplitBodies_holds),
   (``Bodies.onEach, ``Spec.onEachBodies_holds), (``Bodies.on, ``Spec.onBodies_holds),
   (``Bodies.splitAs, ``Spec.splitAsBodies_holds), (``Body.cut, ``Spec.cutBody_holds),
+  (``Body.marked, ``Spec.markedBody_holds), (``Bodies.splitEach, ``Spec.splitEachBodies_holds), (``Solid.splitEach, ``Spec.splitEachSolid_holds),
   (``Body.halves, ``Spec.halvesOf_holds), (``Body.of, ``Spec.bodyOf_holds),
   (``Res.whole, ``Spec.wholeBody_holds), (``instCoeResSolidBodies, ``Spec.wholeBody_holds),
   (``instInhabitedBody, ``Spec.noBody_holds), (``instNamedBodies, ``Spec.calledBodies_holds),

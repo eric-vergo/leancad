@@ -100,6 +100,7 @@ private theorem apart_forall₂ {l : List (Body × Bool)} {r : List Body} (h : B
   obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
   cases h
   refine List.forall₂_map_right_iff.2 (List.forall₂_same.2 fun x _ => ?_)
+  unfold Body.marked
   split
   · exact ⟨rfl, rfl⟩
   · exact ⟨rfl, Solid.bare_withMark _ _⟩

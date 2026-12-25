@@ -55,6 +55,9 @@ def Body.isWhole (x : Body) (tool : Solid) (f : String) : Res Bool :=
   | some s => .ok (s != .through)
   | none => (x.halves tool f).anyM (·.isEmpty)
 
+/-- How exact the box of the bodies that are exact solids is, which a cutter is made for. -/
+def Bodies.bound (b : Bodies) : Exactness := (b.list.filter (·.shown.isNone)).foldl (fun m y => m.min y.boundMark) .exact
+
 /-- `b.From s` says that the part `b` comes from the solid `s` by splits: it is `s` as its one body, or a split of such a
 part by a tame tool, with the names of a feature or without. A split is `Bodies.split`, which looks for the bodies that the
 tool goes through, or `Bodies.splitAs`, which is told. -/
@@ -89,14 +92,17 @@ def splitMissed : Prop := ∀ s t : Solid, t.Tame →
   ((s ∩ t).regular = ∅ → (s \ t).regular = s.regular)
 
 /-- What `Bodies.split` gives, where it does not refuse. The cutter gives a tool that the kernel accepts, and each body `x`
-of the part that is to be split stays the same value, or is replaced by its two halves. It is replaced just when the
-kernel finds that it is not on one side of the tool (`Body.isWhole`). A body that is not to be split stays: where no body is
-named, one that is no exact solid. -/
+of the part that is to be split stays, or is replaced by its two halves. It is replaced just when the
+kernel finds that it is not on one side of the tool (`Body.isWhole`). What is there then is marked no more exact than what decided this:
+the box of the bodies, and what tells on which side of the tool `x` is (`Body.cutMark`). A body that is not to be split stays the same
+value: where no body is named, one that is no exact solid. -/
 def splitRuns : Prop := ∀ (b c : Bodies) (tool : Cutter) (only : List String) (name : String),
   b.split tool only name = .ok c → ∃ box t, tool.solidFor box = .ok t ∧ t.no = none ∧
     c.list = b.list.flatMap fun x =>
-      if (if only.isEmpty then x.shown.isNone else only.contains x.name) && (x.isWhole (b.knife t name) name matches .ok false)
-      then x.halves (b.knife t name) name else [x]
+      if (if only.isEmpty then x.shown.isNone else only.contains x.name) then
+        (if x.isWhole (b.knife t name) name matches .ok false then x.halves (b.knife t name) name else [x]).map
+          (·.marked (b.bound.min (x.cutMark (b.knife t name) (tool.carried box) (x.halves (b.knife t name) name))))
+      else [x]
 
 /-- One solid, split as often as one likes, with no other operation between the splits. The bodies divide the solid among
 them: together they are the solid, no two have an interior point in common, and their volumes add up to its volume. Some

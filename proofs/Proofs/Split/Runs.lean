@@ -49,12 +49,20 @@ def Res.told (x : Res Bodies) (tool : Cutter) (f : String) (through : List Strin
   feature (do let b ← x; return b.splitAs (← b.toolOf tool f) f through) f
 
 /-- Whether the kernel accepts the solid that splits the part `x` by `tool`, and that solid has no face that may cut no
-body, and every body is an exact solid, and one at least is named by `through`. -/
+body, and every body is an exact solid with an exact box, and one at least is named by `through`. -/
 def Res.hasTool (x : Res Bodies) (tool : Cutter) (f : String) (through : List String) : Bool := match x with
   | .error _ => false
-  | .ok b => b.list.all (·.shown.isNone) && (tool.carried b.box?).isEmpty && b.list.any (through.contains ·.name) && match b.toolOf tool f with
+  | .ok b => b.list.all (·.boundMark == .exact) && b.list.all (·.shown.isNone) && (tool.carried b.box?).isEmpty && b.list.any (through.contains ·.name) && match b.toolOf tool f with
     | .error _ => false
     | .ok t => t.no.isNone
+
+/-- Whether the kernel finds, by what is exact, that the body `x` is on one side of `tool` if `whole` says so, and that `tool` goes through
+it if not. -/
+def Body.goes (x : Body) (tool : Solid) (f : String) (whole : Bool) : Bool := match x.box?.bind (x.solid.seenBy tool) with
+  | some s => (s != .through) == whole
+  | none => x.cutMark tool [] (x.halves tool f) == .exact && match (x.halves tool f).anyM (·.isEmpty) with
+    | .error _ => false
+    | .ok w => w == whole
 
 /-- Whether the kernel finds of each body of the part `x` with its place in `l` that `tool` goes through it if `through` names
 it, and that it is on one side of `tool` if not. -/
@@ -64,9 +72,39 @@ def Res.cutsAt (x : Res Bodies) (tool : Cutter) (f : String) (through : List Str
     | .error _ => false
     | .ok t => l.all fun i => match b.list[i]? with
       | none => true
-      | some y => match y.isWhole t f with
-        | .error _ => false
-        | .ok w => w == !through.contains y.name
+      | some y => y.goes t f (!through.contains y.name)
+
+private theorem eq_exact {m : Exactness} (h : (m == .exact) = true) : m = .exact := by
+  cases m <;> first | rfl | cases h
+
+private theorem of_goes {x : Body} {tool : Solid} {f : String} {w : Bool} (h : x.goes tool f w = true) (hx : x.boundMark = .exact) :
+    x.isWhole tool f = .ok w ∧ x.cutMark tool [] (x.halves tool f) = .exact := by
+  unfold Body.goes at h
+  unfold Body.isWhole
+  cases k : x.box?.bind (x.solid.seenBy tool) with
+  | some s =>
+    rw [k] at h
+    refine ⟨congrArg _ (eq_of_beq h), ?_⟩
+    unfold Body.cutMark
+    simp [k, hx]
+  | none =>
+    rw [k] at h
+    dsimp only at h ⊢
+    obtain ⟨m, h⟩ := Bool.and_eq_true_iff.1 h
+    refine ⟨?_, eq_exact m⟩
+    cases e : (x.halves tool f).anyM (·.isEmpty) with
+    | error _ => rw [e] at h; cases h
+    | ok v => rw [e] at h; exact congrArg _ (eq_of_beq h)
+
+private theorem foldl_exact : ∀ {l : List Body}, (∀ x ∈ l, x.boundMark = .exact) → l.foldl (fun m y => m.min y.boundMark) Exactness.exact = Exactness.exact
+  | [], _ => rfl
+  | x :: l, h => by
+    rw [List.foldl_cons, h x List.mem_cons_self]
+    exact foldl_exact fun y hy => h y (List.mem_cons_of_mem _ hy)
+
+private theorem map_marked (l : List Body) : l.map (·.marked .exact) = l := by
+  have e : (fun x : Body => x.marked .exact) = id := rfl
+  rw [e, List.map_id]
 
 private theorem cut_of_isWhole {x : Body} {tool : Solid} {f : String} {w : Bool} (h : x.isWhole tool f = .ok w) :
     x.cut tool [] f = .ok (if w = true then [x] else x.halves tool f) := by
@@ -103,27 +141,32 @@ theorem split_eq_told {x : Res Bodies} {tool : Cutter} {f : String} {through : L
     have made : b.toolOf tool f = .ok (b.knife s f) := by unfold Bodies.toolOf; rw [hs]; rfl
     rw [made] at ht hl
     simp only [Bool.and_eq_true, List.isEmpty_iff, List.any_eq_true, List.all_eq_true] at ht
-    obtain ⟨⟨⟨hx, hc⟩, y, hy, hyt⟩, no⟩ := ht
+    obtain ⟨⟨⟨⟨hm, hx⟩, hc⟩, y, hy, hyt⟩, no⟩ := ht
+    replace hm : ∀ x ∈ b.list, x.boundMark = .exact := fun x h => eq_exact (hm x h)
     replace no := Option.isNone_iff_eq_none.1 no
     have exact : b.list.filter (·.shown.isNone) = b.list := List.filter_eq_self.2 hx
     refine congrArg (feature · f) ?_
     change b.split tool [] f = (do return b.splitAs (← b.toolOf tool f) f through)
     rw [made]
     let g : Body → List Body := fun x => if through.contains x.name then x.halves (b.knife s f) f else [x]
-    have step : ∀ x ∈ b.list, x.cut (b.knife s f) [] f = .ok (g x) := by
+    let named : List Carried → Solid → Body → Res (List Body) := fun l t x => (x.cut t l f).map fun r =>
+      let mark := (b.list.foldl (fun m y => m.min y.boundMark) Exactness.exact).min (x.cutMark t l (if r.length = 1 then x.halves t f else r))
+      r.map (·.marked mark)
+    have step : ∀ x ∈ b.list, named [] (b.knife s f) x = .ok (g x) := by
       intro x hx
       obtain ⟨i, hi, e⟩ := List.getElem_of_mem hx
       have k := hl i (Nat.lt_of_lt_of_le hi (by simpa [Except.toOption] using hn))
       simp only [List.all_cons, List.all_nil, Bool.and_true, List.getElem?_eq_getElem hi, e] at k
-      cases w : x.isWhole (b.knife s f) f with
-      | error _ => rw [w] at k; cases k
-      | ok u =>
-        rw [w] at k
-        rw [cut_of_isWhole w]
-        dsimp only at k
-        rw [eq_of_beq k]
-        dsimp only [g]
-        cases through.contains x.name <;> rfl
+      obtain ⟨w, m⟩ := of_goes k (hm x hx)
+      dsimp only [named]
+      rw [cut_of_isWhole w, foldl_exact hm]
+      dsimp only [Except.map, g]
+      cases through.contains x.name
+      · simp only [Bool.not_false, ite_true, List.length_singleton, m]
+        exact congrArg _ (map_marked _)
+      · have pair : (x.halves (b.knife s f) f).length ≠ 1 := by simp [Body.halves]
+        simp only [Bool.not_true, Bool.false_eq_true, ite_false, pair, m]
+        exact congrArg _ (map_marked _)
     have two : ((b.list.map g).all (·.length = 1)) = false := by
       rw [Bool.eq_false_iff]
       intro n
@@ -136,7 +179,7 @@ theorem split_eq_told {x : Res Bodies} {tool : Cutter} {f : String} {through : L
     let only : List String := []
     let go : List Carried → Solid → Body → Task (Res (List Body)) := fun l t x =>
       if only.isEmpty && x.shown.isSome || !only.isEmpty && !only.contains x.name then .pure (.ok [x])
-      else Task.spawn fun _ => x.cut t l f
+      else Task.spawn fun _ => named l t x
     change Except.mapError _ (do
       let solid ← tool.solidFor b.box?
       if let some why := solid.no then throwThe Refusal why

@@ -1,6 +1,7 @@
 import LeanKernel.ApproxFeature
 import LeanKernel.Several
 import Mathlib.Data.List.Forall2
+import Proofs.Marks
 import Proofs.Refusals
 
 /-!
@@ -15,6 +16,7 @@ change makes of it. So a boundary that is approximate puts nothing approximate i
 * `LeanKernel.Spec.splitBodies`, `LeanKernel.Spec.solidSplitBodies`: a split gives in the place of each body either that
   body, or its two halves on either side of one cutter.
 * `LeanKernel.Spec.cutBody`: the same of a body by itself.
+* `LeanKernel.Spec.markedBody`: a mark changes nothing else of a body.
 * `LeanKernel.Spec.onEachBodies`, `LeanKernel.Spec.onBodies`: a change gives in the place of each body either that body, or
   what the change makes of it under the same name.
 * `LeanKernel.Spec.besideBodies`, `LeanKernel.Spec.builtBody`: a body that is set beside others leaves them as they are, and has no
@@ -35,17 +37,19 @@ namespace LeanKernel
 
 namespace Spec
 
-/-- A split gives in the place of each body, in order, either that body or its two halves on either side of one solid. That
-solid is what the cutter gives for some box, but for the names in it, and the kernel accepts it. -/
+/-- A split gives in the place of each body, in order, either that body or its two halves on either side of one solid, marked no more
+exact than some `k` (`Body.marked`). That solid is what the cutter gives for some box, but for the names in it, and the kernel accepts
+it. -/
 def splitBodies : Prop := ∀ (b t : Bodies) (tool : Cutter) (only : List String) (f : String),
   b.split tool only f = .ok t →
     ∃ (box : Option Box) (c₀ c : Solid) (l : List (List Body)), tool.solidFor box = .ok c₀ ∧ c₀.no = none ∧ c.bare = c₀.bare ∧
-      t.list = l.flatten ∧ List.Forall₂ (fun x m => m = [x] ∨ m = x.halves c f) b.list l
+      t.list = l.flatten ∧ List.Forall₂ (fun x m => ∃ k, m = [x.marked k] ∨ m = (x.halves c f).map (·.marked k)) b.list l
 
-/-- A split of a solid gives its two halves on either side of what the cutter gives, or the solid. -/
+/-- A split of a solid gives its two halves on either side of what the cutter gives, or the solid, marked no more exact than some
+`k`. -/
 def solidSplitBodies : Prop := ∀ (s : Solid) (t : Bodies) (tool : Cutter) (f : String),
   s.split tool f = .ok t → ∃ (box : Option Box) (c₀ c : Solid), tool.solidFor box = .ok c₀ ∧ c₀.no = none ∧ c.bare = c₀.bare ∧
-    (t.list = [.of "" s] ∨ t.list = (Body.of "" s).halves c f)
+    ∃ k, t.list = [(Body.of "" s).marked k] ∨ t.list = ((Body.of "" s).halves c f).map (·.marked k)
 
 /-- A change gives in the place of each body, in order, that body where its name is not asked for, and else what the change
 makes of its recipe, under the same name. What the change makes holds no refusal. -/
@@ -69,6 +73,12 @@ def noBody : Prop := (instInhabitedBody.default).solid = (default : Solid)
 /-- The two halves of a body are its parts inside and outside the cutter. -/
 def halvesOf : Prop := ∀ (x : Body) (c : Solid) (f : String),
   (x.halves c f).map (·.solid) = [x.solid ∩ c, x.solid \ c]
+
+/-- A body marked no more exact than `m` keeps its name, and its recipe but for the notes in it. It is itself where `m` is `exact`, and
+else no more exact than `m`. -/
+def markedBody : Prop := ∀ (x : Body) (m : Exactness),
+  (x.marked m).name = x.name ∧ (x.marked m).solid.bare = x.solid.bare ∧ (m = .exact → x.marked m = x) ∧
+    (m ≠ .exact → (x.marked m).solid.exactness ≤ m)
 
 /-- A cut of a body gives that body, or its two halves on either side of the cutter. -/
 def cutBody : Prop := ∀ (x : Body) (tool : Solid) (carried : List Carried) (f : String) (m : List Body),
@@ -148,6 +158,12 @@ theorem Spec.cutBody_holds : Spec.cutBody := fun x tool carried f m h => by
   · obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
     cases h; exact .inr rfl
 
+theorem Spec.markedBody_holds : Spec.markedBody := fun x m => by
+  unfold Body.marked
+  cases m
+  · exact ⟨rfl, rfl, fun _ => rfl, fun h => absurd rfl h⟩
+  all_goals exact ⟨rfl, Solid.bare_withMark _ _, nofun, fun _ => Solid.withMark_le _ _⟩
+
 private theorem sound_eq_ok {s t : Solid} {n : String} : s.sound n = .ok t ↔ s.refusal? = none ∧ t = s := by
   unfold Solid.sound
   cases s.refusal? with
@@ -169,8 +185,15 @@ theorem Spec.splitBodies_holds : Spec.splitBodies := fun b t tool only f h => by
     · cases h₄; rfl
   · simp only [id_eq] at hx
     split at hx
-    · cases hx; exact .inl rfl
-    · exact Spec.cutBody_holds _ _ _ _ _ hx
+    · cases hx; exact ⟨.exact, .inl rfl⟩
+    · replace hx : (x.cut (b.knife c f) _ f).map _ = .ok m := hx
+      cases e : x.cut (b.knife c f) (tool.carried _) f with
+      | error _ => rw [e] at hx; cases hx
+      | ok l =>
+        rw [e] at hx
+        cases hx
+        obtain rfl | rfl := Spec.cutBody_holds _ _ _ _ _ e
+        exacts [⟨_, .inl rfl⟩, ⟨_, .inr rfl⟩]
 
 theorem Spec.solidSplitBodies_holds : Spec.solidSplitBodies := fun s t tool f h => by
   obtain ⟨box, c₀, c, l, h₀, hn, hc, ht, hl⟩ := Spec.splitBodies_holds _ _ _ _ _ h
@@ -179,7 +202,7 @@ theorem Spec.solidSplitBodies_holds : Spec.solidSplitBodies := fun s t tool f h 
     cases h2
     refine ⟨box, c₀, c, h₀, hn, hc, ?_⟩
     rw [ht]
-    exact h1.imp (fun e => by simp [e]) fun e => by simp [e]
+    exact h1.imp fun _ => Or.imp (fun e => by simp [e]) fun e => by simp [e]
 
 theorem Spec.onEachBodies_holds : Spec.onEachBodies := fun b t l change h => by
   simp only [Bodies.onEach] at h

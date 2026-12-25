@@ -159,9 +159,6 @@ theorem regular_of_bare {s t : Solid} (h : s.bare = t.bare) : s.regular = t.regu
 theorem fit_of_bare {s t : Solid} (h : s.bare = t.bare) (ht : t.Fit) : s.Fit := by
   rw [← fit_iff_bare, h, fit_iff_bare]; exact ht
 
-theorem bare_withMark (s : Solid) (m : Exactness) : (s.withMark m).bare = s.bare := by
-  unfold withMark; split <;> rfl
-
 end Solid
 
 /-! ### Copies -/
@@ -584,6 +581,7 @@ theorem Spec.apartBodies_holds : Spec.apartBodies := fun l r h y hy => by
   cases h
   obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hy
   refine ⟨x, hx, ?_⟩
+  unfold Body.marked
   split
   · exact ⟨rfl, rfl⟩
   · exact ⟨rfl, Solid.bare_withMark _ _⟩

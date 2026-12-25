@@ -1,5 +1,6 @@
 import Proofs.Bare
 import Proofs.Kinds
+import Proofs.Marks
 import Proofs.Reported
 import Proofs.Split.Sets
 import Proofs.Split.Statements
@@ -35,6 +36,11 @@ theorem Solid.tame_of_accepted {s : Solid} (h : s.no = none) (k : ∀ f ∈ s.su
 
 theorem Solid.regular_congr {s t : Solid} (h : s.bare = t.bare) : s.regular = t.regular := by
   rw [← s.regular_bare, h, t.regular_bare]
+
+theorem Body.regular_marked (x : Body) (m : Exactness) : (x.marked m).solid.regular = x.solid.regular := by
+  unfold Body.marked
+  split
+  exacts [rfl, Solid.regular_congr (Solid.bare_withMark _ _)]
 
 theorem Solid.tame_congr {s t : Solid} (h : s.bare = t.bare) : s.Tame ↔ t.Tame := by
   unfold Solid.Tame
@@ -76,7 +82,7 @@ theorem divide_one (name : String) (s : Solid) : (⟨[.of name s]⟩ : Bodies).D
   ⟨by simp [Body.of], by simp, by simp [Body.of]⟩
 
 /-- Whether bodies divide a set depends on their closed solids alone. -/
-private theorem Divide.congr {b c : Bodies} {A : Set Space} (h : b.Divide A)
+theorem Divide.congr {b c : Bodies} {A : Set Space} (h : b.Divide A)
     (e : c.list.map (fun x => x.solid.regular) = b.list.map fun x => x.solid.regular) : c.Divide A := by
   have key : ∀ d : Bodies, d.Divide A ↔ (⋃ P ∈ d.list.map (fun x => x.solid.regular), P = A) ∧
       (d.list.map fun x => x.solid.regular).Pairwise (fun P Q => Disjoint (interior P) (interior Q)) ∧
@@ -116,6 +122,16 @@ private theorem Of.either {x : Body} {t : Solid} {f : String} {p : Prop} [Decida
     Of x (if p then x.halves t f else [x]) := by
   split
   exacts [Of.halves x h f, Of.same rfl]
+
+private theorem Of.marked {x : Body} {l : List Body} (h : Of x l) (m : Exactness) : Of x (l.map (·.marked m)) := by
+  refine ⟨?_, ?_, ?_⟩
+  · simpa [Body.regular_marked] using h.whole
+  · simpa [List.pairwise_map, Body.regular_marked] using h.apart
+  · simpa [Function.comp_def, Body.regular_marked] using h.volume
+
+private theorem Of.ite {x : Body} {l m : List Body} {p : Prop} [Decidable p] (hl : Of x l) (hm : Of x m) : Of x (if p then l else m) := by
+  split
+  exacts [hl, hm]
 
 /-- Where each body is replaced by bodies that make it up, the new bodies divide what the old ones did. -/
 private theorem Divide.replace {b c : Bodies} {A : Set Space} (h : b.Divide A) {g : Body → List Body}
@@ -218,6 +234,11 @@ private theorem cut_eq {x : Body} {tool : Solid} {l : List Carried} {f : String}
     rw [hw]
     exact fin h
 
+/-- The two halves of a body, told from what a cut gives: that is one body, or already the halves. -/
+private theorem halves_of (x : Body) (t : Solid) (f : String) (p : Prop) [Decidable p] :
+    (if (if p then x.halves t f else [x]).length = 1 then x.halves t f else if p then x.halves t f else [x]) = x.halves t f := by
+  by_cases h : p <;> simp [h, Body.halves]
+
 theorem Solid.no_called (s : Solid) (f : String) : (s.called f).no = s.no := by
   rw [← (s.called f).no_bare, s.bare_called, s.no_bare]
 
@@ -253,8 +274,17 @@ theorem Spec.splitRuns_holds : Spec.splitRuns := by
   · have o' : (only.isEmpty && x.shown.isSome || !only.isEmpty && !only.contains x.name) = false := by
       cases ha : only.isEmpty <;> cases hs : x.shown <;> cases hb : only.contains x.name <;> simp_all
     rw [o'] at hr
-    rw [o, Bool.true_and]
-    exact cut_eq hr
+    rw [if_pos o]
+    change (x.cut _ _ _).map _ = .ok r at hr
+    cases k : x.cut (b.knife t name) (tool.carried _) name with
+    | error _ => rw [k] at hr; cases hr
+    | ok l =>
+      rw [k] at hr
+      obtain rfl := Except.ok.inj hr
+      obtain rfl := cut_eq k
+      dsimp only
+      rw [halves_of]
+      rfl
   · have o' : (only.isEmpty && x.shown.isSome || !only.isEmpty && !only.contains x.name) = true := by
       cases ha : only.isEmpty <;> cases hs : x.shown <;> cases hb : only.contains x.name <;> simp_all
     rw [o'] at hr
@@ -269,7 +299,7 @@ theorem Divide.split {b c : Bodies} {A : Set Space} (h : b.Divide A) {tool : Cut
     {only : List String} {name : String} (e : b.split tool only name = .ok c) : c.Divide A := by
   obtain ⟨box, t, hb, hn, e⟩ := Spec.splitRuns_holds b c tool only name e
   refine h.replace (fun x _ => ?_) e
-  exact Of.either ((ht box t hb hn).knife b name)
+  exact .ite ((Of.either ((ht box t hb hn).knife b name)).marked _) (.same rfl)
 
 /-- The names that a feature gives change nothing in what the bodies are. -/
 theorem Divide.feature {b c : Bodies} {A : Set Space} (h : b.Divide A) {name : String}

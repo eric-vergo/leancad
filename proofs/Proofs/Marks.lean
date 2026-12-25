@@ -276,6 +276,9 @@ theorem exactness_withMark (s : Solid) (m : Exactness) : (s.withMark m).exactnes
   · exact (Exactness.le_def.1 h).symm
   · exact Exactness.min_comm _ _
 
+theorem bare_withMark (s : Solid) (m : Exactness) : (s.withMark m).bare = s.bare := by
+  unfold withMark; split <;> rfl
+
 theorem withMark_le (s : Solid) (m : Exactness) : (s.withMark m).exactness ≤ m := by
   rw [exactness_withMark]
   exact Exactness.min_le_right _ _
