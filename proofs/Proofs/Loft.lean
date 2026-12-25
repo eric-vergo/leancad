@@ -10,13 +10,13 @@ This file states that the volume of a loft with a straight skin lies between the
 The kernel holds each piece of an outline, a line or an arc, by enclosures of its numbers. We say what solid it stands
 for with real pieces: closed curves of lines and arcs whose numbers are in these enclosures (`Loft.Fits`). At each height
 between two outlines the cross-section is bounded by the curve that joins equal places on both, point by point
-(`Loft.curveAt`). The solid is what these curves enclose (`Loft.body`).
+(`Loft.curveAt`). The solid is what these curves enclose (`Loft.straightBody`).
 
 ## Main definitions
 
 * `LeanKernel.Loft.Piece`: a line or an arc in the plane.
 * `LeanKernel.Loft.Fits`: real pieces that the numbers of a loft hold.
-* `LeanKernel.Loft.body`: the solid.
+* `LeanKernel.Loft.straightBody`: the solid.
 
 ## Main statements
 
@@ -74,7 +74,7 @@ def curveAt (n : ℕ) (b c : ℕ → Piece) (u : ℝ) : Set (ℝ × ℝ) :=
 def filled (K : Set (ℝ × ℝ)) : Set (ℝ × ℝ) := K ∪ {x | x ∉ K ∧ Bornology.IsBounded (connectedComponentIn Kᶜ x)}
 
 /-- The solid between the outlines `c i`, each at its height: a point is in it where the curve at its height encloses it. -/
-def body (t : Loft) (c : ℕ → ℕ → Piece) : Set R3 :=
+def straightBody (t : Loft) (c : ℕ → ℕ → Piece) : Set R3 :=
   {x | ∃ i, i + 1 < t.heights.size ∧ ∃ u ∈ Icc (0 : ℝ) 1,
     x 2 = (1 - u) * (t.heights[i]! : ℝ) + u * (t.heights[i + 1]! : ℝ) ∧
       (x 0, x 1) ∈ filled (curveAt t.around (c i) (c (i + 1)) u)}
@@ -82,7 +82,7 @@ def body (t : Loft) (c : ℕ → ℕ → Piece) : Set R3 :=
 /-- Between two outlines that are the same the solid is the right prism over what the outline encloses. -/
 theorem body_prism {t : Loft} {c : ℕ → ℕ → Piece} (two : t.heights.size = 2)
     (up : t.heights[0]! < t.heights[1]!) (same : c 1 = c 0) :
-    t.body c = {x | (x 0, x 1) ∈ filled (curveAt t.around (c 0) (c 0) 0) ∧
+    t.straightBody c = {x | (x 0, x 1) ∈ filled (curveAt t.around (c 0) (c 0) 0) ∧
       (t.heights[0]! : ℝ) ≤ x 2 ∧ x 2 ≤ (t.heights[1]! : ℝ)} := by
   have still : ∀ u, curveAt t.around (c 0) (c 0) u = curveAt t.around (c 0) (c 0) 0 := fun u => by
     simp only [curveAt, ← add_smul, sub_add_cancel]
@@ -120,7 +120,7 @@ structure Straight (l : List Loft.Outline) (matching : Loft.Matching) (t : Loft)
 
 /-- The volume of a loft with a straight skin is finite and lies between the kernel's two numbers, for all closed outlines
 that its enclosures hold. -/
-def loftVolume : Prop := ∀ l matching t, Straight l matching t → ∀ c, t.Fits c → t.Within (t.body c)
+def loftVolume : Prop := ∀ l matching t, Straight l matching t → ∀ c, t.Fits c → t.Within (t.straightBody c)
 
 /-- The enclosures of a loft hold the outlines that were given: there are closed curves in them, at the outlines' heights,
 whose points are those of the outlines. -/
@@ -133,7 +133,7 @@ that was asked for, and is not part of the statement: it says that `c` traces th
 seen in `Loft.spans`, and in the picture of the loft, whose straight lines from outline to outline join points that belong
 together. -/
 def loftBetween : Prop := ∀ l matching t, Straight l matching t →
-  t.heights.toList = l.map (·.height) ∧ ∃ c, t.Fits c ∧ Loft.Traces t.around c l ∧ t.Within (t.body c)
+  t.heights.toList = l.map (·.height) ∧ ∃ c, t.Fits c ∧ Loft.Traces t.around c l ∧ t.Within (t.straightBody c)
 
 theorem loftBetween_of (v : loftVolume) (f : loftFits) : loftBetween := fun l m t h =>
   let ⟨z, c, h1, h2⟩ := f l m t h

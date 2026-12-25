@@ -186,7 +186,8 @@ def edgeAxis (s : Solid) (pick : EdgePick) : Res Axis := Res.asked "edgeAxis" "a
   -- the normal at the place `i` among the faces of the edge
   let normal := fun (i : Nat) => show Option P3 from do
     let u ← e.uses[i]?
-    return ((← b.surfs[u.surf]?).facingOut u.out).grad p
+    let n := (← b.surfs[u.surf]?).grad p
+    return if u.out then n else -n
   let along : Option P3 := do
     let i ← names.findIdx? fun (l : List String) => l.contains first
     return (← normal i).cross (← normal (if i = 0 then 1 else 0))

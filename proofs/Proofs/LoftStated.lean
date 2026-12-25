@@ -73,7 +73,7 @@ theorem given_of_stated {l : List Outline} {skin : Skin} {matching : Matching} {
 /-- The solid between the outlines `c`, at the heights of `l`, with a straight skin, or with a smooth one that is free or upright
 at each end. -/
 noncomputable def solid (t : Loft) (l : List Outline) (below above : End) : Skin → (ℕ → ℕ → Piece) → Set R3
-  | .straight => t.body
+  | .straight => t.straightBody
   | .smooth => Spec.heldSolid l below.rest?.join above.rest?.join t
 
 /-- Where `Loft.stated` names no reason against it, closed curves trace the outlines as they are given, and the volume of the
@@ -91,7 +91,7 @@ theorem stated_spec {l : List Outline} {skin : Skin} {matching : Matching} {belo
     cases skin with
     | straight =>
       obtain ⟨m, st, -⟩ := from_steps g.flat g.low g.high g.made
-      change s.loft.Within (s.loft.body c)
+      change s.loft.Within (s.loft.straightBody c)
       rw [← (st rfl).1.stacked_eq m c]
       exact m.within keeps
     | smooth =>

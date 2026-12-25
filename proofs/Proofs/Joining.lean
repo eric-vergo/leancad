@@ -86,6 +86,13 @@ private theorem forall₂_trans {α β γ : Type} {R : α → β → Prop} {S : 
   | _, _, _, .nil, .nil => .nil
   | _, _, _, .cons h l, .cons k r => .cons ⟨_, h, k⟩ (forall₂_trans l r)
 
+private theorem forall₂_last {α β : Type} {R : α → β → Prop} {a : α} : ∀ {l : List α} {r : List β}, List.Forall₂ R (l ++ [a]) r →
+    ∃ m y, r = m ++ [y] ∧ List.Forall₂ R l m ∧ R a y
+  | [], _, .cons h .nil => ⟨[], _, rfl, .nil, h⟩
+  | _ :: _, _, .cons h t =>
+    let ⟨m, y, e, hm, hy⟩ := forall₂_last t
+    ⟨_ :: m, y, by rw [e, List.cons_append], .cons h hm, hy⟩
+
 /-- The bodies that `Bodies.apart` gives are those that it looks at, in order, marks aside. -/
 private theorem apart_forall₂ {l : List (Body × Bool)} {r : List Body} (h : Bodies.apart l = .ok r) :
     List.Forall₂ (fun x y => y.name = x.1.name ∧ y.solid.bare = x.1.solid.bare) l r := by
@@ -115,8 +122,8 @@ theorem Spec.metBodies_holds : Spec.metBodies := fun b t tool only change h => b
   · have named : only = [] ∨ x.name ∈ only := by
       cases only with
       | nil => exact .inl rfl
-      | cons => exact .inr (by simpa using o)
-    simp only [o, ite_false, Option.map_some] at hz
+      | cons => exact .inr (by simpa [or_iff_not_imp_left] using o)
+    simp only [o] at hz
     obtain ⟨s, _, hz⟩ := bind_eq_ok.1 hz
     cases hz
     exact .inr ⟨named, s, hy⟩
@@ -158,11 +165,8 @@ theorem Spec.withBodyBodies_holds : Spec.withBodyBodies := fun b t s f h => by
   · cases h
   obtain ⟨r, hr, h⟩ := bind_eq_ok.1 h
   cases h
-  obtain ⟨l, m, hl, hm, e⟩ := List.forall₂_append_left_iff.1 (apart_forall₂ hr)
-  cases hm with
-  | cons hy hm =>
-    cases hm
-    exact ⟨l, _, e, List.forall₂_map_left_iff.1 hl, hy.1, hy.2.trans (Solid.bare_called s f)⟩
+  obtain ⟨l, y, e, hl, hy⟩ := forall₂_last (apart_forall₂ hr)
+  exact ⟨l, y, e, List.forall₂_map_left_iff.1 hl, hy.1, hy.2.trans (Solid.bare_called s f)⟩
 
 theorem Spec.withBodySolid_holds : Spec.withBodySolid := fun s new t f h => by
   obtain ⟨l, y, e, hl, hy⟩ := Spec.withBodyBodies_holds _ _ _ _ h
@@ -184,7 +188,7 @@ theorem Spec.drilledOnMark_holds : Spec.drilledOnMark := fun s t b face places h
   obtain ⟨⟨f, m⟩, hf, e⟩ := bind_eq_ok.1 e
   obtain ⟨u, _, e⟩ := bind_eq_ok.1 e
   cases e
-  refine Exactness.le_trans (withMark_le u m) ?_
+  refine Exactness.le_trans (Solid.withMark_le u m) ?_
   simp only [Solid.faceFrameTold, hb, Res.asked_eq_ok] at hf
   repeat' first
     | (cases hf; done)

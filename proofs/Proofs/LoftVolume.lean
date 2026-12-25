@@ -229,7 +229,7 @@ theorem Made.within (m : Made t) (fits : t.Keeps c) : t.Within (t.stacked c) := 
   exact ⟨fin, w.1, w.2⟩
 
 /-- For a straight skin these are the solid of the statements about it. -/
-theorem Straight.stacked_eq (s : Straight t) (m : Made t) (c : ℕ → ℕ → Piece) : t.stacked c = t.body c := by
+theorem Straight.stacked_eq (s : Straight t) (m : Made t) (c : ℕ → ℕ → Piece) : t.stacked c = t.straightBody c := by
   ext x
   refine exists_congr fun k => and_congr_right fun hk => exists_congr fun u => and_congr_right fun _ => and_congr_right fun _ =>
     ?_
