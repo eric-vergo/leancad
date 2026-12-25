@@ -161,11 +161,29 @@ def sidesCut (turned : Bool) : Solid → List (Surf × Bool × Bool)
   | refused _ => []
   | note _ s => s.sidesCut turned
 
-/-- `s.sidesMoved move grow turned` is the recipe `s` with each side of its parts moved: to where `move` says, asked about its surface with
+/-- `f.besideRound g g'` is where the plane `f` goes when the round face on `g` moves to `g'`, where `f` goes through the tip of the cone `g`,
+along the axis of the cylinder `g`, or past the ball `g` in which rounds meet at a corner. A round is cut out of a part that such a
+plane bounds: the plane through the two lines in which the round touches the faces beside it. After the change it goes through the
+new lines, so it keeps its direction, and its distance from the axis or from the centre grows as the radius does. It is none for
+other surfaces. -/
+def _root_.LeanKernel.Surf.besideRound (f g g' : Surf) : Res (Option Surf) := do
+  let grown := fun (n : P3) (d : Surd) (c c' : P3) (r2 r2' : Surd) => show Res (Option Surf) from do
+    let far := d - n.dot c
+    if far.isZero then return some (.plane n (n.dot c'))
+    return some (.plane n (n.dot c' + far * (← rootOf "how a round grows" (r2' / r2))))
+  match f, g, g' with
+  | .plane n d, .cone c _ _, .cone c' _ _ => return if (n.dot c - d).isZero then some (.plane n (n.dot c')) else none
+  | .plane n d, .cyl c a r2, .cyl c' _ r2' => if (n.dot a).isZero then grown n d c c' r2 r2' else return none
+  | .plane n d, .sphere c r2, .sphere c' r2' => grown n d c c' r2 r2'
+  | _, _, _ => return none
+
+/-- `s.sidesMoved shown move grow turned` is the recipe `s` with each side of its parts moved: to where `move` says, asked about its surface with
 whether the solid is inside it (`Use.out`), and where `move` says nothing, because no face of the solid is there, away from its own
 part by what `grow` says. So where two parts share such a side, they go on overlapping, and a tool goes on reaching out of what it cuts.
+The sides of what a round is cut out of go with the round (`Surf.besideRound`), except for faces, those that `shown` holds for.
 `turned` is whether `s` is itself cut away. A name goes where its surface goes. -/
-def sidesMoved (move : Surf × Bool → Option (Option Surf)) (grow : Surf → Surd) (turned : Bool) : Solid → Res Solid
+def sidesMoved (shown : Surf × Bool → Bool) (move : Surf × Bool → Option (Option Surf)) (grow : Surf → Surd) (turned : Bool) :
+    Solid → Res Solid
   | prim sides box => do
     let l ← sides.mapM fun (f, flip) => do
       let to ← match move (f, flip == turned) with
@@ -178,9 +196,22 @@ def sidesMoved (move : Surf × Bool → Option (Option Surf)) (grow : Surf → S
     let made := l.filterMap fun (_, flip, to) => to.map (·, flip)
     let same := l.all fun (f, _, to) => to.any fun t => (t.same f).isSome
     if box.isNone || same then return prim made box else boxed made
-  | union a b => return union (← a.sidesMoved move grow turned) (← b.sidesMoved move grow turned)
-  | inter a b => return inter (← a.sidesMoved move grow turned) (← b.sidesMoved move grow turned)
-  | diff a b => return diff (← a.sidesMoved move grow turned) (← b.sidesMoved move grow (!turned))
+  | union a b => return union (← a.sidesMoved shown move grow turned) (← b.sidesMoved shown move grow turned)
+  | inter a b => return inter (← a.sidesMoved shown move grow turned) (← b.sidesMoved shown move grow turned)
+  | diff a b => do
+    let tool ← b.sidesMoved shown move grow (!turned)
+    let round := match b.bare with
+      | prim [(g, false)] _ => (move (g, turned)).join.map fun g' => (g, g')
+      | _ => none
+    let some (g, g') := round | return diff (← a.sidesMoved shown move grow turned) tool
+    -- What a round is cut out of has sides that go with the round.
+    let beside ← (a.oriented.filter fun (f, _) => f matches .plane ..).filterMapM fun (f, _) => do
+      if (g.same f).isSome then return none
+      return (← f.besideRound g g').map (f, ·)
+    let moves := fun (f : Surf × Bool) => match beside.find? fun (h, _) => !shown f && (h.same f.1).isSome with
+      | some (_, h) => some (some h)
+      | none => move f
+    return diff (← a.sidesMoved shown moves grow turned) tool
   | refused why => throwThe Refusal why
   | note n s => do
     let went := (s.sidesCut turned).map fun (f, flip, turned) => (f, flip, move (f, flip == turned))
@@ -192,7 +223,7 @@ def sidesMoved (move : Surf × Bool → Option (Option Surf)) (grow : Surf → S
           return (← f.awayBy (if flip then -(grow f) else grow f)).map (f, ·)
     let noted := went.filterMap fun (f, to) => if f.among (n.sides.map (·.1)) then some to else none
     let sides := (agreed (went.map fun (f, to) => (to, f.tagsIn n.sides))).filter (·.1.among noted)
-    return note { n with sides := if n.sides.isEmpty then [] else sides } (← s.sidesMoved move grow turned)
+    return note { n with sides := if n.sides.isEmpty then [] else sides } (← s.sidesMoved shown move grow turned)
 
 /-! ### Set-backs -/
 
@@ -326,6 +357,11 @@ def keepingNames (made s : Solid) (b c : Brep) (names : List Naming) (move : Sur
   | none => return again
   | some (f, n) => refuse .undecided s!"the face {(n.all.head?).getD "without a name"} would lose its name" [.surf f.1]
 
+/-- Whether the boundary `b` is quick to read anew, so that a change of it can be tried several times: it has few edges, or not very many, and flat
+and cylindrical faces alone. -/
+def _root_.LeanKernel.Brep.isQuick (b : Brep) : Bool :=
+  b.edges.length ≤ 20 || b.edges.length ≤ 60 && b.surfs.all fun | .plane .. | .cyl .. => true | _ => false
+
 /-- `firstMade l` is the first of the results `l` that is not refused, or the first refusal where all are. -/
 def firstMade {α : Type} : List (Unit → Res α) → Res α
   | [] => refuse .unsupported "there is no way to make it"
@@ -356,7 +392,7 @@ def setBy (s : Solid) (b : Brep) (names : Thunk (List Naming)) (plain : Thunk (S
       let all := along.any (facesAs f)
       if all || there.any (facesAs f) then some ((shifted (-t) (fun g => !all && still g) f).map fun (g : Surf × Bool) => g.1) else none
     let tried := fun (along : List (Surf × Bool)) (grow : Surf → Surd) => show Res (Solid × Exactness) from do
-      sure (← s.sidesMoved (to along) grow false) mark
+      sure (← s.sidesMoved (fun f => there.any (facesAs f)) (to along) grow false) mark
     let far := 2 * t.abs
     let near := fun (f : Surf) => picked.any fun (g, _) => f.lies far g
     let bare := (s.oriented.filter fun (f, flip) => !there.any (facesAs (f, !flip))).map (·.1)
@@ -365,7 +401,7 @@ def setBy (s : Solid) (b : Brep) (names : Thunk (List Naming)) (plain : Thunk (S
     let reach : Surf → Surd := fun _ => far
     let mixed : Surf → Surd := fun f => if near f then far else 0
     let ways : List (List (Surf × Bool) × (Surf → Surd)) := (if along.isEmpty then [] else [(along, reach)]) ++ [([], mixed)] ++
-      (if bare.any near then [([], stay)] else []) ++ (if bare.all near then [] else [([], reach)])
+      (if !b.isQuick then [] else (if bare.any near then [([], stay)] else []) ++ (if bare.all near then [] else [([], reach)]))
     firstMade (ways.map fun (w : List (Surf × Bool) × (Surf → Surd)) => fun _ => tried w.1 w.2)
   match moving s .exact with
   | .ok made => return made
@@ -398,9 +434,11 @@ def setBack (s : Solid) (b : Brep) (picked : List (Surf × Bool)) (t : Surd) (fe
   match s.setBy b names plain called picked t features with
   | .ok made => .ok made
   | .error why =>
+    -- Each trial reads a boundary anew. For a part that is not quick to read that takes too long to say no.
+    if !b.isQuick then .error why else
     let tried := fun (x : Rat) => s.setBy b names plain called picked (.ofRat (if t.sign < 0 then -x else x)) features true
     let most := (Iv.ofSurd t.abs).lo
-    let (lo, last) := (List.range (if b.edges.length ≤ 40 then 7 else 3)).foldl (init := ((0, most), why)) fun ((lo, hi), last) _ =>
+    let (lo, last) := (List.range 7).foldl (init := ((0, most), why)) fun ((lo, hi), last) _ =>
       let x := twoDigits (if lo = 0 then hi / 2 else (lo + hi) / 2)
       if x ≤ lo then ((lo, hi), last) else match tried x with
         | .ok _ => ((x, hi), last)

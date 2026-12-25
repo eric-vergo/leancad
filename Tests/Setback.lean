@@ -37,8 +37,17 @@ def dome : Res Solid := do return (← of "s" (ball (vec 0 0 0) 5)) ∩ (← of 
 def back (s : Res Solid) (faces : List String) (t : Surd) (madeBy : List String := []) : Res Solid :=
   feature (name := "back") do (← s).setbackOn (faces.map (.face ·)) t madeBy
 
+/-- A block with one round edge, and one with three that meet at a corner. -/
+def round1 : Res Solid := feature (name := "round") do (← base).filletedOn [.edge "base.top" "base.right"] 1
+def round3 : Res Solid := feature (name := "round") do
+  (← base).filletedOn [.edge "base.top" "base.right", .edge "base.top" "base.back", .edge "base.right" "base.back"] 1
+
 /-- What is set back, and the volume that is left, by hand. -/
 def volumes : List (String × Res Solid × String) := [
+  ("a round edge with all faces", back round1 [] (q 1 2) ["base", "round"], "535/4 + 5/16·π"),
+  ("a round edge with all faces, out", back round1 [] (q (-1) 2) ["base", "round"], "1477/4 + 63/16·π"),
+  ("three round edges that meet at a corner", back round3 [] (q 1 2) ["base", "round"], "131 + 95/96·π"),
+  ("a round edge with the two faces beside it", back round1 ["base.top", "base.right"] (q 1 2) ["round"], "198 + 3/8·π"),
   ("the top of a block", back base ["base.top"] 1, "180"),
   ("the top of a block, out", back base ["base.top"] (-1), "300"),
   ("every face of a block", back base [] 1 ["base"], "64"),
