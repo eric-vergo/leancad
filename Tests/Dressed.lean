@@ -254,8 +254,8 @@ def checks : List (String × Bool) := [
       grown (plate \ cylinder (vec 4 4 (-1)) (vec 4 4 4) 2) == some "605 - 5·π"),
   ("a draft that would leave a web between two cuts, or take away the wall beside it, is refused",
     -- The second pocket overlaps the first by 1/8. The wall that the first has alone at x = 5 leans over it, and would part the two.
-    let part := feature (name := "part") do return cuts (block (vec 0 0 0) (vec 12 12 20))
-      (numbered [block (vec 2 2 1) (vec 5 6 21), block (vec (q 39 8) 4 1) (vec 8 9 21)])
+    let pockets := [block (vec 2 2 1) (vec 5 6 21), block (vec (q 39 8) 4 1) (vec 8 9 21)]
+    let part := feature (name := "part") do return cuts (block (vec 0 0 0) (vec 12 12 20)) (numbered pockets)
     let lean : Angle := ⟨q 312 313, q 25 313, .exact⟩
     let pull := vec 0 0 1
     -- Leaning by 25/312 up to a height of 1 moves the wall by less than the overlap.

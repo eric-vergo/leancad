@@ -671,7 +671,8 @@ where a hole's rim touches a wall, or where two pockets meet in a point: the fac
 def passedOver (s : Solid) (b : Brep) (t : Surd) (still : Surf → Bool) : Res (List Solid) := do
   let inward := decide (t.sign < 0)
   let l ← near b t.abs inward (fun f => !still f) true
-  let after ← Brep.make (if inward then cuts s l else s ∪ unions l)
+  let .ok after := Brep.make (if inward then cuts s l else s ∪ unions l)
+    | refuse .unsupported "what its faces leave when they are moved is not found; take another thickness"
   let moved := b.sided.filterMap (shifted t still)
   if let some (f, _) := after.sided.find? fun f => !moved.any (facesAs f) then
     refuse .unsupported s!"its faces do not tell how they go on at a corner; moved, they would leave a face on {f.told}" [.surf f]
