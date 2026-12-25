@@ -39,10 +39,7 @@ def Corner.outsRight (c : Corner) : Bool :=
 /-- The edges of the boundary `b` that `Solid.filleted` rounds where `pick` picks: those that it picks, and those that
 run on from them. -/
 def roundsOn (b : Brep) (pick : P3 → Bool) (chain : Rat) (e : Edge) : Bool :=
-  let convex := fun (e : Edge) => match cornersOn b (·.is e) fun _ => false with
-    | .ok [c] => some c.convex
-    | _ => none
-  (chained chain (fun e h => convex e == convex h) (b.edges.filter (pick ·.mark)) b.edges).any (·.is e)
+  (b.runOn (b.edges.filter (pick ·.mark)) chain).any (·.is e)
 
 /-- The disc that touches two flat sides of a convex edge, and where it touches them. -/
 theorem touching_ok {s t : Side} {r : Surd} {o x y : P2} (c1 : s.centre = none) (c2 : t.centre = none)

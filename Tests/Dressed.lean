@@ -379,7 +379,7 @@ def checks : List (String × Bool) := [
     let part := (prim [(.cone tip (vec 0 0 1) (q 9 4), false), (.cone tip (vec 1 0 0) (q 9 4), false)] none ∩ ball tip 5) \ ball tip 2
     let eased := fun (r : P3 → Surd) => part.eased (fun p => p.x == p.z && !p.y.isZero) r
     let apart := prim [(.cone tip (vec 0 0 1) (q 9 4), false), (.cone (vec 1 0 0) (vec 1 0 0) (q 9 4), false)] none ∩ ball tip 5
-    saying "so a part has the one or the other here" (apart.eased (fun p => p.y.sign > 0) fun _ => q 1 10) &&
+    saying "make this round first, and set its face back with the others" (apart.eased (fun p => p.y.sign > 0) fun _ => q 1 10) &&
       saying "so that it is to the distance from the tip as at the edge's other end" (eased fun _ => q 1 10) &&
       saying "no ball of that size touches both faces there; take a smaller radius" (eased fun p => (p.dot p).root?.getD 0 * q 1 4))]
 
