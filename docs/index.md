@@ -794,6 +794,12 @@ polygon has to lie inside it there, and what is carried along the edge has enter
 polygon, so that the polygon holds the arc's bulge. Along an arc the places are angles beside the end, found by trying
 nearer and nearer ones. A round whose radius varies along its edge is made only where the edge ends square.
 
+Between two round cones with one tip, or such a cone and a plane through its tip, a straight edge runs out from the tip. No ball
+of one size rolls along it, but one that grows evenly from the tip does, and all its sizes lie in one cone with the same tip. So
+`eased` makes that round exactly, where the radius it is given is 0 at the tip and grows evenly from there (`Spur`). The boundary of the
+result has to have the new face with a line along each of the two cones and one edge at each end, and the edges that the round does not
+reach have to be there as they were. Otherwise the round is refused.
+
 A round's disc is tangent to its edge's own two faces, wherever other faces are, as in a groove narrower than the disc is
 wide. A round is refused where one of those faces is narrower than the round at any place along the edge and the solid goes
 on there, or, at a concave edge, has ended: in `filleted`, `rounded` and `eased` alike (`Corner.beds`). So is a chamfer, as

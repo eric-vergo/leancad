@@ -445,7 +445,7 @@ def cornersOn (b : Brep) (pick : Edge → Bool) (first : Surf → Bool) : Res (L
           | .plane .. => pure none
           | .cyl c a _ => if a.parallel v then pure (some (flat (c - p))) else refuse .unsupported "an edge along a tube aslant is not done"
           | .cone .. => refuse .unsupported <| "an edge that runs straight down a cone is not done: a ball of one size does not " ++
-              "roll straight along it"
+              "roll straight along it. A round that grows evenly from the cone's tip is done (`eased`)"
           | _ => refuse .unsupported s!"an edge of a {s.kind} along a line is not done"
         return (⟨flat i, flat n, centre⟩ : Side)
       let (x', y') := (← side s n i, ← side t m j)
@@ -1412,19 +1412,15 @@ where
     let some odd := told | refuse .undecided "whether an edge goes round a face's axis is not told"
     return odd
 
-/-- `inOne b made convex` refuses where `made`, a solid with the boundary `b` less what was taken along its edges and at
-their ends, has more parts than that solid: a boss, say, whose foot was taken away under it, or a leg of an angle iron.
-The boundary of `made` tells, and is asked where `convex` says that a convex edge was changed. A cavity that the change
-opens leaves one shell fewer, which would hide such a part. So where there are several shells, no two may come from one
-shell of `b`. A shell comes from those of `b` that it has a vertex or a closed edge of. Its other faces have to be on
-surfaces of these, looking the same way, or, where the change bared what stood against the edge's end, the other way. A
+/-- `oneFrom b b'` refuses where a solid with the boundary `b'`, which is one with the boundary `b` less what was taken along its
+edges and at their ends, has more parts than that solid: a boss, say, whose foot was taken away under it, or a leg of an angle iron.
+A cavity that the change opens leaves one shell fewer, which would hide such a part. So where there are several shells, no two
+may come from one shell of `b`. A shell comes from those of `b` that it has a vertex or a closed edge of. Its other faces have to
+be on surfaces of these, looking the same way, or, where the change bared what stood against the edge's end, the other way. A
 shell with no such vertex or edge has to have all its faces, but for the change's own, on surfaces of one that no other
-comes from. Where the boundary of `made` cannot be had, that is refused here, since a cut of `made` could have one. It
-refuses too where the change has a curved face that just reaches another edge, since the solid may hang together only
-along that. -/
-def inOne (b : Brep) (made : Solid) (convex : Bool) : Res Unit := do
-  if !convex then return
-  let b' ← Brep.make made
+comes from. It refuses too where the change has a curved face that just reaches another edge, since the solid may hang together
+only along that. -/
+def oneFrom (b b' : Brep) : Res Unit := do
   let parts ← shellsOf b'
   let apart := refuse .invalid "it cuts off a part of the solid, which would be left loose; take a smaller size"
   -- A face with no edges that was not there before is a part of its own.
@@ -1464,6 +1460,12 @@ def inOne (b : Brep) (made : Solid) (convex : Bool) : Res Unit := do
       (old[k]?).any (fun m => !l.isEmpty && l.all fun x => m.any (one x)) && go rest (old.eraseIdx k)
   let left := (List.range old.length).filterMap fun k => if told.contains k then none else (old[k]?).map (·.1)
   if !(kept && go ((new.filter (·.2.isEmpty)).map (·.1)) left) then apart
+
+/-- `inOne b made convex` refuses where `made`, a solid with the boundary `b` less what was taken along its edges and at
+their ends, has more parts than that solid, as its boundary tells (`oneFrom`). It is asked where `convex` says that a convex edge
+was changed. Where the boundary of `made` cannot be had, that is refused here, since a cut of `made` could have one. -/
+def inOne (b : Brep) (made : Solid) (convex : Bool) : Res Unit := do
+  if convex then oneFrom b (← Brep.make made)
 
 /-- A `Paring` is what bounds a change along a straight convex edge that comes off without parting the solid: the corners of a
 prism that holds it, that side of the prism which faces away from the edge, as a plane with its normal away from the edge, and
@@ -2045,16 +2047,124 @@ def filleted (s : Solid) (pick : P3 → Bool) (r : Surd) (chain : Rat := 1) : Re
   if r.sign ≤ 0 then refuse .invalid "its radius is not above 0" [.number r]
   s.filletedEdges (← Brep.make s) (pick ·.mark) r chain
 
-/-- `s.eased pick r` fillets the straight edges between planar faces that `pick` selects, each with a radius varying
-linearly from the value of `r` at one end to its value at the other. The cross-sections perpendicular to the edge are
-circles tangent to both faces, so the fillet is made of lines that all meet where the radius would reach zero. Each
-fillet's face carries the tags that both faces of its edge carry. What it makes is no more exact than the boundary
-of `s` it reads (`Solid.withMark`). -/
+/-- A `Spur` is a straight edge that runs out from a point, the tip, between two faces that each are a round cone with this tip or a
+plane through it, one of them at least a cone. Seen from the tip, the faces look the same at every distance. -/
+structure Spur where
+  edge : Edge
+  tip : P3
+  /-- The direction of the edge, away from the tip. -/
+  on : P3
+  /-- The two faces, each with whether it faces out of its surface. -/
+  faces : (Surf × Bool) × (Surf × Bool)
+  convex : Bool
+  /-- The ends of the edge other than the tip, each with the surface that the edge ends at there. -/
+  ends : List (P3 × Surf)
+
+/-- `b.spurOf e` is the edge `e` of the boundary `b` as a `Spur`, and `none` where it is none. -/
+def _root_.LeanKernel.Brep.spurOf (b : Brep) (e : Edge) : Res (Option Spur) := do
+  let ([u, v], .line .., some _) := (e.uses, e.curve, e.ends) | return none
+  let (some s, some t) := (b.surfs[u.surf]?, b.surfs[v.surf]?) | return none
+  let some tip := [s, t].findSome? (fun | .cone c .. => some c | _ => none) | return none
+  let about := fun
+    | .cone c .. => c == tip
+    | .plane n d => (n.dot tip - d).isZero
+    | _ => false
+  if ![s, t].all about then return none
+  let p := e.mark
+  let normal := fun (s : Surf) (u : Use) => if u.out then s.grad p else -s.grad p
+  -- Seen from outside, a face lies to the left of its edges.
+  let left := let d := (s.grad p).cross (e.curve.way e.middle); if u.out == u.fwd then d else -d
+  let turn := (left.dot (normal t v)).sign
+  if turn = 0 then refuse .unsupported "an edge along which two faces touch is not done" [.point p]
+  let ends ← (e.corners.filter (· != tip)).mapM fun q => do
+    let on := (b.edges.filter fun f => !f.is e && f.corners.contains q).flatMap fun f => f.uses.map (·.surf)
+    match (on.filter fun k => k != u.surf && k != v.surf).eraseDups.filterMap (b.surfs[·]?) with
+    | [s] => return (q, s)
+    | _ => refuse .unsupported "an edge down a cone that ends at more faces than one, or at none, is not done" [.point q]
+  return some ⟨e, tip, p - tip, ((s, u.out), (t, v.out)), turn < 0, ends⟩
+
+/-- `c.eased t` is what a round along the edge `c` takes away, or fills in, whose ball is `t` times as large as it is far from the
+tip. The balls of all sizes lie in one cone with the same tip, which touches each of the two faces along a line. It comes with this
+cone and the directions of these lines.
+
+Where the ball of size `t` touches a cone of half angle `α` at the distance 1 from the tip, its centre is `√(1 + t²)` from the
+tip, at an angle to the cone's axis whose cosine times that distance is `cos α ± t sin α`, with `+` inside the cone. A plane is a
+cone of half angle 90° for this. -/
+def Spur.eased (c : Spur) (t : Surd) : Res (Solid × Surf × List P3) := do
+  -- For a face: the direction of its axis, the cosine and the sine of its half angle, and, for the centre of the ball, how far it
+  -- is along the axis and how far from the axis.
+  let seen := fun ((s, out) : Surf × Bool) => (do
+    let (a, cos, sin) : P3 × Surd × Surd ← match s with
+      | .cone _ a k2 =>
+        let cos := (← rootOf "a cone's slope" (1 + k2)).inv
+        pure (a.smul (← rootOf "an axis" (a.dot a)).inv, cos, cos * (← rootOf "a cone's slope" k2))
+      | .plane n _ => pure (n.smul (-(← rootOf "a normal" (n.dot n)).inv), 0, 1)
+      | _ => refuse .unsupported s!"an edge of a {s.kind} is not done"
+    let t := if out == c.convex then t else -t
+    return (a, cos, sin, cos + sin * t, sin - cos * t) : Res (P3 × Surd × Surd × Surd × Surd))
+  let wide : Res Unit := refuse .invalid "no ball of that size touches both faces there; take a smaller radius" [.point c.edge.mark]
+  let ((a, cos, sin, p, q), (a', cos', sin', p', q')) := (← seen c.faces.1, ← seen c.faces.2)
+  if q.sign ≤ 0 || q'.sign ≤ 0 then wide
+  let n := a.cross a'
+  let (g, d, side) := (a.dot a', n.dot n, (n.dot c.on).sign)
+  if side = 0 then refuse .unsupported "an edge along which two cones touch is not done" [.point c.edge.mark]
+  let (x, y) := ((p - g * p') * d.inv, (p' - g * p) * d.inv)
+  let z2 := (1 + t * t - x * p - y * p') * d.inv
+  if z2.sign ≤ 0 then wide
+  let z ← rootOf "the place of a ball between two cones" z2
+  let way := a.smul x + a'.smul y + n.smul (if side > 0 then z else -z)
+  let touch := a.smul cos + (way - a.smul p).smul (sin * q.inv)
+  let touch' := a'.smul cos' + (way - a'.smul p').smul (sin' * q'.inv)
+  let cone := Surf.cone c.tip way (t * t)
+  -- The change lies between the two lines and the edge, on that side of each of these planes through the tip which has the edge.
+  let toEdge := fun (m : P3) => let m := if (m.dot c.on).sign > 0 then -m else m; (Surf.plane m (m.dot c.tip), false)
+  let bounds := [c.faces.1, c.faces.2].map fun (s, out) => (s, out != c.convex)
+  let stops := c.ends.map fun (_, s) => (s, s.side c.edge.mark > 0)
+  let planes := [touch.cross touch', way.cross touch, way.cross touch'].map toEdge
+  return (prim (bounds ++ stops ++ planes) none \ prim [(cone, false)] none, cone, [touch, touch'])
+
+/-- `c.settles b' cone ways kept` refuses unless the boundary `b'` is the one `c` was read from but for the round along the
+edge of `c` whose face is on `cone`. That face has to be bounded by the lines from the tip along `ways`, in which it goes over
+into the edge's two faces, and by one edge at each end of `c`. The edges `kept`, which `c` does not reach, have to be there as
+they were. -/
+def Spur.settles (c : Spur) (b' : Brep) (cone : Surf) (ways : List P3) (kept : List Edge) : Res Unit := do
+  let isOn := fun (s : Surf) (u : Use) => (b'.surfs[u.surf]?).any fun t => (t.same s).isSome
+  let rims := b'.edges.filter (·.uses.any (isOn cone))
+  let lines := rims.filter fun f => f.curve matches .line ..
+  let reaches := fun (f : Edge) => c.ends.all fun (_, s) => f.corners.any fun q => s.side q = 0
+  let joined := (ways.zip [c.faces.1.1, c.faces.2.1]).all fun (w, s) => lines.any fun f =>
+    f.uses.any (isOn s) && reaches f && f.corners.all fun q => ((q - c.tip).cross w).isZero
+  let ended := c.ends.all fun (_, s) => (rims.countP fun f => !(f.curve matches .line ..) && f.uses.any (isOn s)) = 1
+  if !(joined && ended && rims.length = 2 + c.ends.length) then
+    refuse .invalid "there is no room for a round of that size between the edge's faces: it meets another edge; take a smaller radius"
+      [.point c.edge.mark]
+  if let some f := kept.find? fun f => !b'.edges.any (·.is f) then
+    refuse .invalid "a round of that size changes another edge; take a smaller radius" [.point f.mark]
+
+/-- `s.eased pick r` fillets the straight edges that `pick` selects, each with a radius varying linearly from the value of `r` at
+one end to its value at the other.
+
+Between planar faces the cross-sections perpendicular to the edge are circles tangent to both faces, so the fillet is made of
+lines that all meet where the radius would reach zero. Between two cones with one tip, or such a cone and a plane through its tip,
+the radius has to reach zero at the tip. There, the ball that touches both faces as far from the tip as a point `p` of the edge is
+has the radius `r p`, and the fillet is a cone with the same tip.
+
+Each fillet's face carries the tags that both faces of its edge carry. What it makes is no more exact than the boundaries it reads
+(`Solid.withMark`). -/
 def eased (s : Solid) (pick : P3 → Bool) (r : P3 → Surd) : Res Solid :=
     Res.asked "eased" "a round whose radius grows along its edge" do
   let brep ← Brep.make s
   let named := s.surfTags
-  let l ← corners' brep pick fun _ => false
+  let spurs ← (brep.edges.filter (pick ·.mark)).filterMapM brep.spurOf
+  let flat := fun p => pick p && !spurs.any (·.edge.mark == p)
+  let l ← if !spurs.isEmpty && !brep.edges.any (flat ·.mark) then pure [] else corners' brep flat fun _ => false
+  let grown ← spurs.mapM fun c => do
+    let sizes ← c.ends.mapM fun (q, _) => return r q * (← rootOf "an edge's length" ((q - c.tip).dot (q - c.tip))).inv
+    let t := sizes.headD 0
+    if t.sign ≤ 0 || !sizes.all (· == t) || c.edge.corners.any fun q => q == c.tip && !(r q).isZero then
+      refuse .invalid ("between cones the radius has to be above 0 and to grow evenly from 0 at their tip, so that it is to the " ++
+        "distance from the tip as at the edge's other end") (.point c.tip :: c.ends.map fun (q, _) => .number (r q))
+    return (c, ← c.eased t)
   let parts ← l.mapM fun c => do
     let (some (x, y), none, none, none) := (c.ends, c.axis, c.first.centre, c.second.centre) |
       refuse .unsupported "one that grows is done only along a straight edge between flat faces"
@@ -2088,9 +2198,20 @@ def eased (s : Solid) (pick : P3 → Bool) (r : P3 → Surd) : Res Solid :=
     let horn := Surf.horn tip foot ((way.cross foot).smul (← rootOf "an edge's length" (way.dot way)).inv) (q + mid - tip)
     return (c, horn, part \ prim [(horn, false)] none)
   let made := parts.foldl (init := s) fun s (c, _, part) => if c.convex then s \ part else s ∪ part
-  inOne brep made (l.any (·.convex))
-  let new := fun () => parts.flatMap fun (c, t, _) => c.names brep named (.ok (some t))
-  return (made.carrying brep.shown s new).withMark brep.exactness
+  let made := grown.foldl (init := made) fun s (c, part, _) => if c.convex then s \ part else s ∪ part
+  let new := fun () => parts.flatMap (fun (c, t, _) => c.names brep named (.ok (some t))) ++ grown.map fun (c, _, cone, _) =>
+    let l := c.edge.uses.map fun u => brep.tagsOn named u.surf
+    (cone, sharedOf l ++ joined l)
+  let done := made.carrying brep.shown s new
+  if grown.isEmpty then
+    inOne brep made (l.any (·.convex))
+    return done.withMark brep.exactness
+  let b' ← Brep.make made
+  if l.any (·.convex) || spurs.any (·.convex) then oneFrom brep b'
+  let ends := (brep.edges.filter (pick ·.mark)).flatMap (·.corners)
+  let kept := brep.edges.filter fun f => !pick f.mark && !f.corners.any ends.contains
+  for (c, _, cone, ways) in grown do c.settles b' cone ways kept
+  return done.withMark (brep.exactness.min b'.exactness)
 
 /-- `s.opened r` is the solid `s` with every convex edge filleted with radius `r` and every vertex rounded by a
 ball. It is the union of every ball of that radius inside the solid. -/

@@ -550,18 +550,28 @@ structure Cap where
   b : P2
   by_ : (P2 × Surd) ⊕ (P2 × Surd)
 
+/-- `c.misses p q` is whether the straight line from `p` to `q` is shown to be nowhere inside the conic of the cap `c`. -/
+def Cap.misses (c : Cap) (p q : P2) : Bool :=
+  -- At fraction `t` of the way along it, the conic's value is `f + k t + m t²`.
+  let mid := ((p.1 + q.1) / 2, (p.2 + q.2) / 2)
+  let (f, g, h) := (c.conic.at_ p.1 p.2, c.conic.at_ q.1 q.2, c.conic.at_ mid.1 mid.2)
+  let m := 2 * (f + g - 2 * h)
+  let k := g - f - m
+  f.sign ≥ 0 && g.sign ≥ 0 && (k.sign ≥ 0 || (k + 2 * m).sign ≤ 0 || (4 * m * f - k * k).sign ≥ 0)
+
+/-- `c.crossing p q` is the point at which the line through `p` and `q` crosses the line of the chord of the cap `c`. -/
+def Cap.crossing (c : Cap) (p q : P2) : P2 :=
+  let off := fun (z : P2) => (c.b.1 - c.a.1) * (z.2 - c.a.2) - (c.b.2 - c.a.2) * (z.1 - c.a.1)
+  let (x, y) := (off p, off q)
+  ((p.1 * y - q.1 * x) / (y - x), (p.2 * y - q.2 * x) / (y - x))
+
 /-- `c.clear e` is whether the edge `e` is clear of the cap `c`, that is, whether it lies entirely on the other side
-of the chord or nowhere inside the conic. -/
+of the chord, or nowhere inside the conic, or crosses the chord's line and is nowhere inside the conic on the cap's side of it. -/
 def Cap.clear (c : Cap) : P2 × P2 → Bool
   | (p, q) =>
     let (x, y) := (Solid.left c.a c.b p, Solid.left c.a c.b q)
-    -- At fraction `t` of the way along it, the conic's value is `f + k t + m t²`.
-    let mid := ((p.1 + q.1) / 2, (p.2 + q.2) / 2)
-    let (f, g, h) := (c.conic.at_ p.1 p.2, c.conic.at_ q.1 q.2, c.conic.at_ mid.1 mid.2)
-    let m := 2 * (f + g - 2 * h)
-    let k := g - f - m
-    x ≤ 0 && y ≤ 0 && (x < 0 || y < 0) ||
-      f.sign ≥ 0 && g.sign ≥ 0 && (k.sign ≥ 0 || (k + 2 * m).sign ≤ 0 || (4 * m * f - k * k).sign ≥ 0)
+    x ≤ 0 && y ≤ 0 && (x < 0 || y < 0) || c.misses p q ||
+      x < 0 && 0 < y && c.misses (c.crossing p q) q || y < 0 && 0 < x && c.misses (c.crossing q p) p
 
 /-- `bent at_ a p b w2` is the surface tangent to the lines from `at_ p` to `at_ a` and `at_ b` at those points,
 extruded perpendicular to them. Its cross-section is `Conic.blend`. -/
