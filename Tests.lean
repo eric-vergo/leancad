@@ -3511,11 +3511,11 @@ def roughCut : Solid :=
   block (vec (-4) (-4) (-4)) (vec 4 4 4) ∩ Solid.cylinder (vec 0 0 (-5)) (vec 0 0 5) 2 ∩
     Solid.cylinder (vec (-5) (ratio 1 2) 0) (vec 5 (ratio 1 2) 0) 3 ∩ halfSpace (vec 1 1 1) (ratio 1 3)
 
-/-- A part of a ring inside a cylinder across its axis. The tracer finds their crossing,
-so the boundary is approximate. It is an approximate input of `markOps`. -/
+/-- One part with the sides of two cylinders that cross and of two planes, one of which meets their crossing at corners that
+no roots give, so that the boundary is approximate. It is an approximate input of `markOps`. -/
 def roughPart : Solid :=
-  prim [(.torus (at_ 0 0 0) (at_ 0 0 1) 4 1, false), (.cyl (at_ 4 0 0) (at_ 0 1 0) 2, false)]
-    (some ⟨(-5, -5, -1), (5, 5, 1)⟩)
+  prim [(.cyl (vec 0 0 0) (vec 0 0 1) 4, false), (.cyl (vec 0 (ratio 1 2) 0) (vec 1 0 0) 9, false),
+    (.plane (vec 1 1 1) (ratio 1 3), false), (.plane (vec 0 0 (-1)) 4, false)] none
 
 /-- The sides of two elliptic cylinders that cross at right angles, half axes 5000 and 4000 about the z-axis and 3000
 and 6000 about the x-axis, inside a cube of planes at 100000. Floating point traces their crossing, so the boundary

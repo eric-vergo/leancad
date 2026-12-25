@@ -102,8 +102,8 @@ def places : List (P3 × Spot) := [
 
 /-- A loft that stands on the top of a plate. -/
 def standing : Res Built := do
-  let base := Solid.block (vec (-20) (-20) (-5)) (vec 20 20 0)
-  return Built.solid base ∪ (← Loft.body [.square 40 0, .circle 15 60] (plane := ← base.faceFrame (.face "top")))
+  let base := (Solid.block (vec (-20) (-20) (-5)) (vec 20 20 0)).called "base"
+  return Built.solid base ∪ (← Loft.body [.square 40 0, .circle 15 60] (plane := ← base.faceFrame (.face "base.top")))
 
 /-- Runs the tests, tells of each that fails, and returns how many do. -/
 def run (say : String → IO Unit) : IO Nat := do
