@@ -116,7 +116,7 @@ def run (say : String → IO Unit) : IO Nat := do
   for (name, b, word) in refused do
     if (b.told.splitOn word).length < 2 then failed := failed + 1; say s!"FAILED {name}: {b.told}"
   match standing with
-  | .ok b => if !holds b 757447579/10000 then failed := failed + 1; say s!"FAILED a loft on a face: {b.told}"
+  | .ok b => if !holds b (757447579 / 10000) then failed := failed + 1; say s!"FAILED a loft on a face: {b.told}"
   | .error why => failed := failed + 1; say s!"FAILED a loft on a face: {why.why}"
   let part : Built := (adapter ∪ rod (vec 0 0 (-5)) (vec 0 0 0) 40) \ rod (vec (-60) 0 30) (vec 60 0 30) 6
   for (p, spot) in places do
