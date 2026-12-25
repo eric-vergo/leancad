@@ -63,8 +63,34 @@ private def seek : Nat → Nat → Bool → Bool → List Spot → Option Seen
     if !out && left.all (·.isAll true) then some .within else
     seek n (budget - l.length) into out (left.flatMap fun x => x.box.halves.map fun b => { x with box := b })
 
+/-- A small box about the middle of each cell of a grid of `n` cells each way in `b`. -/
+private def spots (n : Nat) (b : Box) : List Box :=
+  let at_ := fun (i : Nat) (lo hi : Rat) =>
+    let c := lo + (hi - lo) * mkRat (2 * i + 1) (2 * n)
+    let d := (hi - lo) * mkRat 1 (64 * n)
+    (c - d, c + d)
+  (List.range (n * n * n)).map fun i =>
+    let x := at_ (i % n) b.lo.1 b.hi.1
+    let y := at_ (i / n % n) b.lo.2.1 b.hi.2.1
+    let z := at_ (i / (n * n)) b.lo.2.2 b.hi.2.2
+    ⟨(x.1, y.1, z.1), (x.2, y.2, z.2)⟩
+
+/-- Whether one of the boxes `l` is filled by the part and inside the tool, and whether one is filled by the part and outside it. The rest
+is not looked at once both are found. -/
+private def glance (part tool : Solid) (into out : Bool) : List Box → Bool × Bool
+  | [] => (into, out)
+  | b :: l =>
+    if into && out then (into, out) else
+    match Spot.told ⟨b, part, .inr tool⟩ with
+    | some (x, true) => glance part tool (into || x.isAll true) (out || x.isAll false) l
+    | _ => glance part tool into out l
+
 /-- `s.seenBy tool box` is how the part `s`, which has some volume and lies in `box`, lies to the solid `tool`, or none where
-4096 boxes do not tell. A part that `tool` touches with no volume in common, and not from afar, is not told. -/
-def seenBy (s tool : Solid) (box : Box) : Option Seen := seek 64 4096 false false [⟨box, s, .inr tool⟩]
+4096 boxes do not tell. Small boxes on two grids are looked at first, which is mostly enough for a tool that goes through the part. A
+part that `tool` touches with no volume in common, and not from afar, is not told. -/
+def seenBy (s tool : Solid) (box : Box) : Option Seen :=
+  match glance s tool false false (spots 4 box ++ spots 8 box) with
+  | (true, true) => some .through
+  | (into, out) => seek 64 4096 into out [⟨box, s, .inr tool⟩]
 
 end LeanKernel.Solid

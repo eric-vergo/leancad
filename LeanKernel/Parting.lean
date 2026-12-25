@@ -65,8 +65,9 @@ def splitEach (b : Bodies) (tools : List (String × Cutter)) (only : List String
     now ← (now.split tool (pieces.map (·.now)) f).mapError (·.reworded (s!"{way}: {·}"))
     let names := now.names
     pieces := pieces.flatMap (·.after f way names)
+  -- What was worked out about a body stays with it under its new name.
   return ⟨now.list.map fun x => match pieces.find? (·.now == x.name) with
-    | some p => if p.now == p.before then x else .of (p.called name) x.solid
+    | some p => { x with name := p.called name }
     | none => x⟩
 
 /-- `b.keep l` is the bodies of `b` that `l` names, as they are. The others are left out. -/
