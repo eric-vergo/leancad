@@ -47,7 +47,8 @@ def marked : List (Name × Name) := [
   (``Solid.filletedOnce, ``Spec.filletedOnceMark_holds), (``Solid.filleted, ``Spec.filletedMark_holds),
   (``Solid.eased, ``Spec.easedMark_holds), (``Solid.edited, ``Spec.editedMark_holds),
   (``Solid.drafted, ``Spec.draftedMark_holds), (``Solid.rounded, ``Spec.roundedMark_holds),
-  (``Solid.near, ``Spec.nearMark_holds), (``Solid.grownRod, ``Spec.grownRodMark_holds),
+  (``Solid.near, ``Spec.nearMark_holds), (``Solid.passedOver, ``Spec.passedOverMark_holds),
+  (``Solid.grownRod, ``Spec.grownRodMark_holds),
   (``Solid.grown, ``Spec.grownMark_holds), (``Solid.shrunk, ``Spec.shrunkMark_holds),
   (``Solid.hollowed, ``Spec.hollowedMark_holds), (``Solid.wrapped, ``Spec.wrappedMark_holds),
   (``Solid.boxed, ``Spec.boxedMark_holds), (``Solid.sharply, ``Spec.sharplyMark_holds),
@@ -61,7 +62,8 @@ def stated : List (Name × Name) := [(``Solid.opened, ``Spec.openedMark), (``Sol
 
 /-- The steps of a function above, or of an earlier step here. The function above marks what it makes from them. -/
 def steps : List (Name × Name) := [
-  (``Solid.drafted.go, ``Solid.drafted), (``Solid.walled, ``Solid.shelledOn), (``Solid.sharply.go, ``Solid.sharply), (``Solid.Corner.piece, ``Solid.bevelledEdges),
+  (``Solid.drafted.go, ``Solid.drafted), (``Solid.walled, ``Solid.shelledOn), (``Solid.sharplyByParts, ``Solid.sharply),
+  (``Solid.sharplyByParts.go, ``Solid.sharplyByParts), (``Solid.Corner.piece, ``Solid.bevelledEdges),
   (``Solid.Corner.between, ``Solid.Corner.piece), (``Solid.Corner.run, ``Solid.rounded)]
 
 /-- The functions that read a boundary only to choose, or keep it beside the recipe it is of, and put nothing of it into a

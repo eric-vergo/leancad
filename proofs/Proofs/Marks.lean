@@ -188,6 +188,10 @@ def roundedMark : Prop := ∀ (s t : Solid) (b : Brep) radius,
 def nearMark : Prop := ∀ (b : Brep) t inward kept sharp (l : List Solid),
   Solid.near b t inward kept sharp = .ok l → ∀ x ∈ l, x.exactness ≤ b.exactness
 
+/-- Each piece that moving faces pass over is no more exact than the boundary they are read from. -/
+def passedOverMark : Prop := ∀ (s : Solid) (b : Brep) t still (l : List Solid),
+  s.passedOver b t still = .ok l → ∀ x ∈ l, x.exactness ≤ b.exactness
+
 /-- A grown rod is no more exact than the boundary of the rod without a box. -/
 def grownRodMark : Prop := ∀ (sides : List (Surf × Bool)) t (b : Brep) (u : Solid),
   Brep.makeUnbounded (.prim sides none) = .ok b → Solid.grownRod sides t = .ok (some u) → u.exactness ≤ b.exactness
@@ -602,6 +606,15 @@ theorem Spec.nearMark_holds : Spec.nearMark := fun b t inward kept sharp l h => 
   obtain ⟨y, -, rfl⟩ := List.mem_map.1 hx
   exact Solid.withMark_le _ _
 
+theorem Spec.passedOverMark_holds : Spec.passedOverMark := fun s b t still l h => by
+  simp only [Solid.passedOver] at h
+  obtain ⟨l', hl, h⟩ := bind_eq_ok.1 h
+  repeat' (first | obtain ⟨_, _, h⟩ := bind_eq_ok.1 h | split at h | cases h)
+  all_goals
+    intro x hx
+    obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
+    exact Exactness.le_trans (Solid.withMark_le_self _ _) (Spec.nearMark_holds b _ _ _ _ _ hl y hy)
+
 theorem Spec.grownRodMark_holds : Spec.grownRodMark := fun sides t b u h1 h => by
   simp only [Solid.grownRod, h1, ok_bind] at h
   repeat' (first | obtain ⟨_, _, h⟩ := bind_eq_ok.1 h | split at h)
@@ -660,18 +673,41 @@ theorem Spec.boxedMark_holds : Spec.boxedMark := fun sides t h => by
     · rw [hb] at h
       exact Exactness.le_trans (ok_withMark h) (Exactness.min_le_right _ _)
 
-theorem Spec.sharplyMark_holds : Spec.sharplyMark := fun sides box b u t still h1 h => by
-  simp only [Solid.sharply, Solid.trimmed, Solid.peeled, ↓reduceIte] at h
+private theorem sharplyByParts_le {sides : List (Surf × Bool)} {box} {b : Brep} {u : Solid} {t : Surd} {still}
+    (h1 : Brep.makeUnbounded (.prim sides box) = .ok b) (h : (Solid.prim sides box).sharplyByParts t still = .ok u) :
+    u.exactness ≤ b.exactness := by
+  simp only [Solid.sharplyByParts, Solid.trimmed, Solid.peeled, ↓reduceIte] at h
   obtain ⟨⟨asked, m⟩, -, hm⟩ := bind_eq_ok.1 h
-  obtain ⟨v, hv, e⟩ := bind_eq_ok.1 hm
-  cases e
-  refine Exactness.le_trans (Solid.withMark_le_self v m) ?_
-  clear h hm
-  simp only [Solid.sharply.go, h1, Except.toOption, Option.map, Option.getD] at hv
-  split at hv
-  · cases hv
-  repeat' (first | obtain ⟨_, _, hv⟩ := bind_eq_ok.1 hv | split at hv)
-  all_goals exact ok_withMark hv
+  dsimp only at hm
+  split at hm
+  · obtain ⟨v, hv, e⟩ := bind_eq_ok.1 hm
+    cases e
+    refine Exactness.le_trans (Solid.withMark_le_self v m) ?_
+    clear h hm
+    simp only [Solid.sharplyByParts.go, h1, Except.toOption, Option.map, Option.getD] at hv
+    split at hv
+    · cases hv
+    repeat' (first | obtain ⟨_, _, hv⟩ := bind_eq_ok.1 hv | split at hv)
+    all_goals exact ok_withMark hv
+  · obtain ⟨b', hb', hm⟩ := bind_eq_ok.1 hm
+    have hb : b' = b := by
+      obtain ⟨-, -, hb'⟩ := bind_eq_ok.1 hb'
+      exact Except.ok.inj (hb'.symm.trans h1)
+    subst hb
+    obtain ⟨v, -, hm⟩ := bind_eq_ok.1 hm
+    obtain ⟨after, -, hm⟩ := bind_eq_ok.1 hm
+    peel hm
+    split at hm
+    · cases hm
+    · exact Exactness.le_trans (ok_withMark hm) (Exactness.le_trans (Exactness.min_le_left _ _) (Exactness.min_le_right _ _))
+
+theorem Spec.sharplyMark_holds : Spec.sharplyMark := fun sides box b u t still h1 h => by
+  simp only [Solid.sharply] at h
+  split at h
+  · cases h
+    exact sharplyByParts_le h1 ‹_›
+  · simp only [Solid.peeled, Bool.or_true, ↓reduceIte] at h
+    cases h
 
 theorem Spec.shellMark_holds : Spec.shellMark := fun sides box b u t opening h1 h => by
   simp only [Solid.shell, Solid.renoted, Res.asked_eq_ok] at h

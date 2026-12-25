@@ -111,7 +111,7 @@ def parts : List Part := [
     make := fun t => feature (name := "channel") do
       return extruded [(0, 0), (6, 0), (6, 5), (6 - t, 5), (6 - t, t), (t, t), (t, 5), (0, 5)] 0 10
         ["floor", "right", "rim", "innerRight", "innerFloor", "innerLeft", "rim2", "left"]
-    sizes := [q 1 2, 1, 2]
+    sizes := [q 3 2, 1, 2]
     ops := [.round [([.edge "channel.innerFloor" "channel.innerLeft"], 1), ([.edge "channel.floor" "channel.left"], q 1 4)],
       .chamfer [.edge "channel.floor" "channel.right"] (q 1 4), .shell [.face "channel.top"] (q 1 8),
       .draft [.face "channel.left"] 0 lean]
@@ -252,9 +252,44 @@ def checks : List (String × Bool) := [
     grown (plate \ block (vec 3 3 (-1)) (vec 6 6 4)) == some "600" && grown (plate \ block (vec 3 3 1) (vec 6 6 3)) == some "603" &&
       grown (plate \ block (vec 3 3 1) (vec 6 6 4)) == some "603" &&
       grown (plate \ cylinder (vec 4 4 (-1)) (vec 4 4 4) 2) == some "605 - 5·π"),
-  ("a recipe whose surfaces cannot be moved one by one is refused by `shell`, and hollowed out by the names of its faces",
+  ("a draft that would leave a web between two cuts, or take away the wall beside it, is refused",
+    -- The second pocket overlaps the first by 1/8. The wall that the first has alone at x = 5 leans over it, and would
+    -- part the two.
+    let pockets := [block (vec 2 2 1) (vec 5 6 21), block (vec (q 39 8) 4 1) (vec 8 9 21)]
+    let part := feature (name := "part") do return cuts (block (vec 0 0 0) (vec 12 12 20)) (numbered pockets)
+    let lean : Angle := ⟨q 312 313, q 25 313, .exact⟩
+    let pull := vec 0 0 1
+    -- Leaning by 25/312 up to a height of 1 moves the wall by less than the overlap.
+    let low := feature (name := "low") do return (← part) ∩ halfSpace (vec 0 0 1) 2
+    let leant := fun (s : Res Solid) (a : Angle) => (do (← s).draftedOn [.face "part.1.right"] pull 1 a : Res Solid)
+    let ways := [lean, { lean with sin := -lean.sin }]
+    ways.any (fun a => saying "not meet each other as before" (leant part a)) &&
+      ways.all fun a => (leant low a).toOption.isSome),
+  ("a wall around a part with two cuts that touch, or with one that ends level with another face, has the volume of its faces' walls",
+    let part := fun (l : List Solid) => feature (name := "part") do return cuts (block (vec 0 0 0) (vec 12 12 6)) (numbered l)
+    let wall := fun (l : List Solid) (t : Surd) => volume (do (← part l).shelledOn [] t (outward := true))
+    let grown := fun (l : List Solid) (t : Surd) => volume (do (← part l).sharply t fun _ => false)
+    -- Two pockets that lie askew and overlap by 1: the neck between them is still 1/2 wide.
+    let askew := [block (vec 2 2 3) (vec 6 7 7), block (vec 5 4 3) (vec 10 10 7)]
+    -- A pocket, and a lower one that begins at its floor.
+    let deep := [block (vec 2 2 3) (vec 7 10 7), block (vec 4 2 1) (vec 10 10 3)]
+    -- A tunnel, a step, and a hole through the step whose cutter ends level with the tunnel's ceiling.
+    let level := [block (vec 2 (-1) 0) (vec 4 13 4), block (vec 4 (-1) 2) (vec 13 13 7), block (vec 6 4 (-1)) (vec 10 8 4)]
+    let higher := level.take 2 ++ [block (vec 6 4 (-1)) (vec 10 8 5)]
+    -- The whole outside is 27/2 by 27/2 by 15/2, the part 723, and what is left of the pockets 101/4 wide and 3 deep.
+    wall askew (q 3 4) == some "4545/8" && wall deep (q 1 4) == some "1561/8" && wall level 1 == wall higher 1 &&
+      (wall level 1).isSome && grown askew (q 3 4) == some "10329/8" && grown deep (q 1 4) == some "6745/8"),
+  ("a hollow stays as far from a cut whose sharp corner lies just inside another cut",
+    -- The corner of the triangle at (6, 6), of 1 to 8, would reach 1/4 * √65 = 2.0 beyond it, and out of the slot, if moved by itself.
+    let wedge := extrude [(1, q 11 2), (6, 6), (1, q 13 2)] 1 5
+    let s : Res Solid := feature (name := "part") do return cuts (block (vec 0 0 0) (vec 12 12 4)) (numbered [wedge, block (vec 5 2 1) (vec 7 10 5)])
+    match (do (← Brep.make (← (← s).shelledOn [] (q 1 4))).measure : Res _), (do
+      let t ← s; (← Brep.make (t ∩ unions (← Solid.near (← Brep.make t) (q 1 4) true (fun _ => true) true))).measure : Res _) with
+    | .ok m, .ok n => (m.volume - n.volume).isZero
+    | _, _ => false),
+  ("a rounded block is hollowed out right by `shell` and by the names of its faces",
     let part := do feature (name := "rounded") do (← base).filletedOn [.edge "base.top" "base.right"] 1
-    (do (← part).shell (q 1 2) fun _ => false : Res Solid).toOption.isNone &&
+    volume (do (← part).shell (q 1 2) fun _ => false) == some "329/4 + 19/16·π" &&
       volume (do (← part).shelledOn [] (q 1 2)) == some "329/4 + 19/16·π")]
 
 def run (say : String → IO Unit) : IO Nat := do

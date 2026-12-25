@@ -345,13 +345,6 @@ def wallHolds (made : Solid) (still offset openings : List (Surf × Bool)) : Res
     refuse .invalid s!"the wall closes the opening on {f.told}; take a thinner one" [.surf f]
   return w.exactness
 
-/-- Whether a recipe holds a union. -/
-def hasUnion : Solid → Bool
-  | prim .. | refused _ => false
-  | union .. => true
-  | inter a b | diff a b => a.hasUnion || b.hasUnion
-  | note _ s => s.hasUnion
-
 /-- `b.called s f` is the face `f` of the solid `s` with the boundary `b`, in words: by its name, or by its surface
 where it has none. -/
 def _root_.LeanKernel.Brep.called (b : Brep) (s : Solid) (f : Surf × Bool) : String :=
@@ -429,10 +422,10 @@ def walled (s : Solid) (b : Brep) (t : Surd) (closed openings : List (Surf × Bo
     return (if s.isNamed then made.carrying b.shown s names else made, mark)
   let moving := fun () => show Res (Solid × Exactness) from do
     if s.hasUnion then refuse .unsupported "a union's faces are not moved one part at a time"
-    if outward then sure ((bare (← s.sharply t opening)) \ bare s)
-    else sure (← s.shell t opening)
+    if outward then sure ((bare (← s.sharplyByParts t opening)) \ bare s)
+    else sure (← s.shell t opening sharplyByParts)
   let pieces := fun () => show Res (Solid × Exactness) from do
-    let l ← Solid.near b t (!outward) (fun f => !opening f) true
+    let l ← s.passedOver b (if outward then t else -t) opening
     sure (if outward then unions l \ s else s ∩ unions l)
   match moving () with
   | .ok made => return made
@@ -445,8 +438,8 @@ with no face it is closed all round. With `outward` the wall lies outside `s` in
 The far side of the wall is each face of `s` moved by `t`, extended until the faces meet, so its edges are as sharp as
 those of `s`; where a face shrinks away, as a round of a smaller radius does, its neighbours meet.
 
-The recipe's own surfaces are moved where that is shown to give this (`sharply`), and else the wall is put together
-from the faces of `s` (`near`). Either way the boundary of the wall is looked at: each of its faces has to be one of
+The recipe's own surfaces are moved where that is shown to give this (`sharplyByParts`), and else the wall is put together
+from the faces of `s` (`passedOver`). Either way the boundary of the wall is looked at: each of its faces has to be one of
 `s` or one that moved, and the openings have to be open. In a part whose faces have names of features, the far side of
 a face `base.right` has the name `base:right` in the feature that makes the shell. -/
 def shelledOn (s : Solid) (faces : List FacePick) (t : Surd) (outward : Bool := false) : Res Solid :=
@@ -463,15 +456,19 @@ def shelledOn (s : Solid) (faces : List FacePick) (t : Surd) (outward : Bool := 
   let made ← s.walled b t (sided false) (sided true) outward
   return made.1.withMark (b.exactness.min made.2)
 
-/-- `draftHolds called after rest picked leant` refuses where the boundary `after` of a drafted solid has a face that
+/-- `draftHolds called before after rest picked leant` refuses where the boundary `after` of a drafted solid is not shown to be
+that of the solid, `before`, with its faces tilted (`Brep.moves`). It says so in words where `after` has a face that
 is neither one of `rest` nor one of `leant`, which are the faces `picked` tilted, or where it lacks one of them. The
 faces are `called` so in words. -/
-def draftHolds (called : Surf × Bool → String) (after : Brep) (rest picked leant : List (Surf × Bool)) : Res Unit := do
+def draftHolds (called : Surf × Bool → String) (before after : Brep) (rest picked leant : List (Surf × Bool)) : Res Unit := do
   let there := after.sided
   if let some (f, _) := there.find? fun f => !(rest ++ leant).any (facesAs f) then
     refuse .unsupported s!"it would leave a face on {f.told}, where the solid has none" [.surf f]
   if let some (f, _) := ((rest ++ picked).zip (rest ++ leant)).find? fun (_, f) => !there.any (facesAs f) then
     refuse .invalid s!"nothing would be left of {called f}; take a smaller angle" [.surf f.1]
+  let tilted := fun (f : Surf × Bool) => ((picked.zip leant).find? fun (p, _) => facesAs f p).elim (some f) fun (_, l) => some l
+  if !before.moves after tilted then
+    refuse .unsupported "its faces would not meet each other as before; take a smaller angle, or draft before the parts beside the face are made"
 
 /-- `s.draftedOn faces pull level a` tilts the faces that `faces` picks by the angle `a`, about where they meet the
 plane `pull · x = level`, as `draftedBy` does: they lean in as they rise along `pull`, which may have any length. A
@@ -490,7 +487,7 @@ def draftedOn (s : Solid) (faces : List FacePick) (pull : P3) (level : Surd) (a 
   let leant ← picked.mapM fun (f, out) => return (← drafted.lean pull level a.cos f (if out then a.sin else -a.sin), out)
   let made ← s.draftedBy (fun f => picked.any fun (g, out) => (g.facingOut out).same f == some false) pull level a
   let after ← Brep.make made
-  draftHolds (b.called s) after (b.sided.filter fun f => !picked.any (facesAs f)) picked leant
+  draftHolds (b.called s) b after (b.sided.filter fun f => !picked.any (facesAs f)) picked leant
   return made.withMark (b.exactness.min after.exactness)
 
 end Solid

@@ -56,7 +56,7 @@ which points `pick` accepts"),
       corner (fun _ => false) (.two 5 5), some "bevelled", .invalid,
     "a chamfer of 5 cannot be made: it cuts off a part of the solid, which would be left loose; take a smaller size"),
   ("a shell of a part made of two", bracket.shell 1 top, some "shell", .unsupported,
-    "a shell of thickness 1 cannot be made: a union's faces are not moved one part at a time: `hollowed`, `grown` and \
+    "a shell of thickness 1 cannot be made: a union's faces are not moved one part at a time: `shelledOn`, `hollowed`, `grown` and \
 `shrunk` take a union"),
   ("a chamfer all round of a part that turns in", bracket.chamferAll 1 false, some "chamferAll", .unsupported,
     "a solid to chamfer all round that is not convex: `bevelled` chamfers the edges that are picked"),
