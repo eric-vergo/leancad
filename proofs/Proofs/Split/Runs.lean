@@ -49,10 +49,10 @@ def Res.told (x : Res Bodies) (tool : Cutter) (f : String) (through : List Strin
   feature (do let b ← x; return b.splitAs (← b.toolOf tool f) f through) f
 
 /-- Whether the kernel accepts the solid that splits the part `x` by `tool`, and that solid has no face that may cut no
-body, and one body at least is named by `through`. -/
+body, and every body is an exact solid, and one at least is named by `through`. -/
 def Res.hasTool (x : Res Bodies) (tool : Cutter) (f : String) (through : List String) : Bool := match x with
   | .error _ => false
-  | .ok b => (tool.carried b.box?).isEmpty && b.list.any (through.contains ·.name) && match b.toolOf tool f with
+  | .ok b => b.list.all (·.shown.isNone) && (tool.carried b.box?).isEmpty && b.list.any (through.contains ·.name) && match b.toolOf tool f with
     | .error _ => false
     | .ok t => t.no.isNone
 
@@ -102,8 +102,10 @@ theorem split_eq_told {x : Res Bodies} {tool : Cutter} {f : String} {through : L
     | ok s =>
     have made : b.toolOf tool f = .ok (s.called f) := by unfold Bodies.toolOf; rw [hs]; rfl
     rw [made] at ht hl
-    simp only [Bool.and_eq_true, List.isEmpty_iff, Option.isNone_iff_eq_none, List.any_eq_true] at ht
-    obtain ⟨⟨hc, y, hy, hyt⟩, no⟩ := ht
+    simp only [Bool.and_eq_true, List.isEmpty_iff, List.any_eq_true, List.all_eq_true] at ht
+    obtain ⟨⟨⟨hx, hc⟩, y, hy, hyt⟩, no⟩ := ht
+    replace no := Option.isNone_iff_eq_none.1 no
+    have exact : b.list.filter (·.shown.isNone) = b.list := List.filter_eq_self.2 hx
     refine congrArg (feature · f) ?_
     change b.split tool [] f = (do return b.splitAs (← b.toolOf tool f) f through)
     rw [made]
@@ -130,10 +132,15 @@ theorem split_eq_told {x : Res Bodies} {tool : Cutter} {f : String} {through : L
       simp [gx, Body.halves] at this
     unfold Bodies.split Res.during
     simp only [Bodies.refuseUnknown, List.forIn_nil]
+    rw [exact]
+    let only : List String := []
+    let go : List Carried → Solid → Body → Task (Res (List Body)) := fun l t x =>
+      if only.isEmpty && x.shown.isSome || !only.isEmpty && !only.contains x.name then .pure (.ok [x])
+      else Task.spawn fun _ => x.cut t l f
     change Except.mapError _ (do
       let solid := (← tool.solidFor b.box?).called f
       if let some why := solid.no then throwThe Refusal why
-      let l ← (b.list.map fun x => Task.spawn fun _ => x.cut solid (tool.carried b.box?) f).mapM Task.get
+      let l ← (b.list.map (go (tool.carried b.box?) solid)).mapM Task.get
       if l.all (·.length = 1) then refuse .invalid "the tool goes through no body"
       return ⟨l.flatten⟩ : Res Bodies) = _
     rw [hs, hc]
@@ -142,8 +149,11 @@ theorem split_eq_told {x : Res Bodies} {tool : Cutter} {f : String} {through : L
     · rename_i why e
       rw [no] at e; cases e
     rw [List.mapM_map]
-    have run : b.list.mapM (Task.get ∘ fun x => Task.spawn fun _ => x.cut (s.called f) [] f) = .ok (b.list.map g) :=
-      mapM_of_forall step
+    have run : b.list.mapM (Task.get ∘ go [] (s.called f)) = .ok (b.list.map g) := mapM_of_forall fun x h => by
+      have exactly := Option.isNone_iff_eq_none.1 (hx x h)
+      simp only [Function.comp_apply, go, only, exactly, List.isEmpty_nil, Option.isSome_none, Bool.and_false, Bool.not_true,
+        Bool.false_and, Bool.or_false, Bool.false_eq_true, ite_false]
+      exact step x h
     rw [run]
     dsimp only
     rw [two]

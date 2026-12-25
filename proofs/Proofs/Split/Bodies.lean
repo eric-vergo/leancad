@@ -244,14 +244,14 @@ theorem Spec.splitRuns_holds : Spec.splitRuns := by
   rw [List.mapM_map] at hm
   refine flatten_of_mapM hm fun x r hr => ?_
   dsimp only [Function.comp_apply] at hr
-  by_cases o : (only.isEmpty || only.contains x.name) = true
-  · have o' : (!only.isEmpty && !only.contains x.name) = false := by
-      cases ha : only.isEmpty <;> cases hb : only.contains x.name <;> simp_all
+  by_cases o : (if only.isEmpty then x.shown.isNone else only.contains x.name) = true
+  · have o' : (only.isEmpty && x.shown.isSome || !only.isEmpty && !only.contains x.name) = false := by
+      cases ha : only.isEmpty <;> cases hs : x.shown <;> cases hb : only.contains x.name <;> simp_all
     rw [o'] at hr
     rw [o, Bool.true_and]
     exact cut_eq hr
-  · have o' : (!only.isEmpty && !only.contains x.name) = true := by
-      cases ha : only.isEmpty <;> cases hb : only.contains x.name <;> simp_all
+  · have o' : (only.isEmpty && x.shown.isSome || !only.isEmpty && !only.contains x.name) = true := by
+      cases ha : only.isEmpty <;> cases hs : x.shown <;> cases hb : only.contains x.name <;> simp_all
     rw [o'] at hr
     rw [Bool.not_eq_true] at o
     rw [o]
