@@ -2,6 +2,7 @@ import LeanKernel.Copies
 import LeanKernel.Cutting
 import LeanKernel.Setback
 import LeanKernel.Outlined
+import LeanKernel.Parting
 
 /-!
 # Faces of ordinary parts and of split ones set back
@@ -138,6 +139,20 @@ def mirrored : Res Bodies := feature (name := "mir") do
   let cut := feature (name := "cut") do (← base).split (Cutter.plane (vec 4 0 0) (vec 1 0 0)) (name := "cut")
   (← cut).mirrored ⟨vec (-1) 0 0, vec 0 1 0, vec 0 0 1, vec 1 0 0⟩ (name := "mir")
 
+/-- The block with a hole through it, made by the feature `f`, split in one feature by two flats, the ways `up` and `right`. -/
+def quarters (f : String) : Res Bodies := feature (name := "cuts") do
+  let s := (← base) \ (← of f (cylinder (vec 5 3 (-1)) (vec 5 3 5) 1))
+  s.splitEach [("up", Cutter.plane (vec 0 0 2) (vec 0 0 1)), ("right", Cutter.plane (vec 5 0 0) (vec 1 0 0))] (name := "cuts")
+
+/-- A block with a hole that the feature `2` made, and its mirror image as a body of its own. -/
+def numbered : Res Bodies := feature (name := "mir") do
+  let s := (← base) \ (← of "2" (cylinder (vec 5 3 (-1)) (vec 5 3 5) 1))
+  s.mirroredApart ⟨vec (-1) 0 0, vec 0 1 0, vec 0 0 1, vec 1 0 0⟩ (name := "mir")
+
+/-- Two bosses of two features on one block, 2 and 3 high. -/
+def bosses : Res Solid := do
+  return (← base) ∪ (← of "b1" (block (vec 1 1 4) (vec 3 3 6))) ∪ (← of "b2" (block (vec 5 1 4) (vec 7 3 7)))
+
 /-- An outline with a re-entrant corner. -/
 def notched : Res Solid := feature (name := "v") do return extruded [(0, 0), (8, 0), (8, 6), (4, 3), (0, 6)] 0 2
 
@@ -158,6 +173,24 @@ def claims : List (String × Res Bool) :=
       return l.length == 4 && l.all (·.2 == 1)),
     ("faces keep their names where the sides of parts lie inside", do return (← namesOf first) == (← namesOf notched)),
     ("so all of them move the next time", do return (toString (← exact (back first [] (q 1 4) ["v"])).volume) == "4635/128"),
+    ("a feature with the name of a way of a later split moves alone", do
+      return volumes (← (← quarters "up").setback ["up"] (q (-1) 4)) == List.replicate 4 "60 - 9/16·π"),
+    ("the ways move with their feature", do
+      let l ← (← quarters "up").facesMadeBy ["cuts"]
+      return l.length == 4 && l.all (·.2 == 2)),
+    ("a feature with the name of a number of a copy moves alone", do
+      let b ← numbered
+      return (← b.facesMadeBy ["2"]).map (·.2) == [1, 1] && (← b.facesMadeBy ["mir"]).map (·.2) == [0, 7] &&
+        volumes (← b.setback ["2"] (q (-1) 2)) == ["240 - π", "240 - π"]),
+    ("which names are of a feature", do
+      let yes := [("mir.2.cut.plane", "cut"), ("mir.2.cut.plane", "mir"), ("mir.2.grid.3-2.cut.plane", "cut"), ("cuts.up.plane", "cuts"),
+        ("grid.3.wall", "grid")]
+      let no := [("mir.2.cut.plane", "2"), ("cuts.up.plane", "up"), ("f.bolt.top", "bolt"), ("mir.2.f.bolt.top", "bolt"),
+        ("cut.plane", "plane"), ("split10.plane", "split1"), ("grid.3.wall", "wall"), ("top", "top")]
+      return yes.all (fun (t, f) => isMadeBy t f) && !no.any fun (t, f) => isMadeBy t f),
+    ("a boss raised to the level of another has one face with it", do
+      let s := back bosses ["b1.top"] (-1)
+      return toString (← exact s).volume == "264" && (← namesOf s).contains ["b1.top", "b2.top"]),
     ("a negative amount", do return volumes (← (← halves).setback ["cut"] (q (-2) 10)) == ["732/5", "492/5"])]
 
 /-- Runs the tests and gives how many failed. -/
