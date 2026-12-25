@@ -245,7 +245,7 @@ def joinCopies (s piece : Solid) (p : Pattern) (without : List String := [])
   return (← piece.toolCopies (← p.copiesBut without) name).foldl (· ∪ ·) s
 
 /-- `s.copied p` is the copies of `s` in the pattern `p` joined to one part, but for those whose numbers are in `without`. -/
-def copied (s : Solid) (p : Pattern) (without : List String := [])
+protected def copied (s : Solid) (p : Pattern) (without : List String := [])
     (name : String := by exact LeanKernel.featureName decl_name%) : Res Solid := Res.during "copied" do
   match ← s.partCopies (← p.copiesBut without) name with
   | [] => refuse .invalid "a pattern with every copy left out"
@@ -253,7 +253,7 @@ def copied (s : Solid) (p : Pattern) (without : List String := [])
 
 /-- `s.mirrored plane` is the part `s` joined to its mirror image at `plane`. Without `keep` it is the image alone, whose faces have
 the names that they have in `s`. -/
-def mirrored (s : Solid) (plane : FaceFrame) (keep : Bool := true)
+protected def mirrored (s : Solid) (plane : FaceFrame) (keep : Bool := true)
     (name : String := by exact LeanKernel.featureName decl_name%) : Res Solid := Res.during "mirrored" do
   if keep then s.copied (.mirror plane) [] name else
     match ← (Pattern.mirror plane).copies with
