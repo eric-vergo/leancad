@@ -1,6 +1,6 @@
 import Proofs.RegularPrimitives
 import Proofs.Split.Cutters
-import Proofs.Split.Runs
+import Proofs.Split.Each
 
 /-!
 # A cube of 27 bodies
@@ -12,16 +12,19 @@ empty, that they are together the cube, that no two have an interior point in co
 
 The six splits are written as a file writes them, with `split` (`Cube27.bottom`). Beside it stands the same chain that is told
 which bodies the cutter goes through (`Cube27.told`), whose bodies are quickly worked out. The two are the same part where
-the kernel finds what `told` says (`Cube27.Goes`).
+the kernel finds what `told` says (`Cube27.Goes`). Then `splitEach`, with the six tools in one step (`Cube27.each`), gives these bodies
+too, with other names.
 
 ## Main definitions
 
 * `LeanKernel.Cube27.bottom`: the cube, split six times by `split`.
+* `LeanKernel.Cube27.each`: the cube, split by the six tools in one step.
 * `LeanKernel.Cube27.InTwentySeven`: what is said of a cube of 27 bodies.
 
 ## Main statements
 
 * `LeanKernel.Cube27.bottom_bodies`: the 27 bodies of `split`, where the tests pass.
+* `LeanKernel.Cube27.each_bodies`: the 27 bodies of `splitEach`, where the same tests pass.
 * `LeanKernel.Cube27.told_bodies`: the 27 bodies of `told`, where fewer tests pass.
 * `LeanKernel.Cube27.bottom_divide`: whatever bodies `split` gives, they divide the cube.
 
@@ -216,6 +219,101 @@ empty. Together they are the cube, and no two have an interior point in common. 
 theorem bottom_bodies (hc : ∀ a, (cut a).Tame) (ht : hasTools cut = true) (hn : hasSizes cut = true)
     (hl : (told cut).toOption.any (·.haveInside points) = true) (h : Goes cut) : InTwentySeven (bottom cut) :=
   bottom_eq_told ht hn h ▸ told_bodies hc ht hl
+
+/-! ### All six tools in one step -/
+
+section
+
+variable (cut : P3 → Cutter)
+
+/-- The six tools, each with a name. -/
+def ways : List (String × Cutter) :=
+  [("right", cut (vec 1 0 0)), ("left", cut (vec (-1) 0 0)), ("back", cut (vec 0 1 0)), ("front", cut (vec 0 (-1) 0)),
+    ("top", cut (vec 0 0 1)), ("bottom", cut (vec 0 0 (-1)))]
+
+/-- The cube, split by the six tools in one step. -/
+def each : Res Bodies := feature do (← cube).splitEach (ways cut)
+
+/-- For each step of `told`, through which of the bodies with the names `l` it goes. -/
+def flags : List (String × List String) → List String → List (List Bool)
+  | [], _ => []
+  | (f, through) :: steps, l => let m := l.map through.contains; m :: flags steps (Bodies.partedNames f l m)
+
+/-- The steps of `told`. -/
+def steps : List (String × List String) :=
+  [("right", [""]), ("left", ["right.outside"]), ("back", slices), ("front", slices.map (· ++ ".back.outside")), ("top", columns),
+    ("bottom", columns.map (· ++ ".top.outside"))]
+
+end
+
+private theorem step_of_told {x : Res Bodies} {tool : Cutter} {f : String} {through : List String} {n : ℕ} {d e : Bodies}
+    {ks : List Cutter} {r : List (String × List String)} (ht : x.hasTool tool f through = true)
+    (hn : x.toOption.all (·.list.length ≤ n) = true) (hl : ∀ i, i < n → x.cutsAt tool f through [i] = true)
+    (hd : x.told tool f through = .ok d) (h : d.Splits ks (flags r d.names) e) :
+    ∃ b, x = .ok b ∧ b.Splits (tool :: ks) (flags ((f, through) :: r) b.names) e := by
+  cases x with
+  | error _ => cases ht
+  | ok b =>
+    obtain ⟨t, p, k⟩ := Res.passes ht (by simpa [Except.toOption] using hn) hl
+    rw [Res.told_eq p k] at hd
+    have m : b.list.map (·.through t) = b.names.map through.contains := by
+      unfold Bodies.names
+      rw [List.map_map]
+      exact List.map_congr_left k
+    refine ⟨b, rfl, ?_⟩
+    have s := Bodies.Splits.cons f p (Bodies.alike_feature hd) h
+    rw [Bodies.names_told hd, m] at s
+    exact s
+
+/-- Where the kernel finds that the cutter goes through the bodies that `told` names, the six tools in one step give the bodies of
+`told` but for names. -/
+theorem each_alike_told (ht : hasTools cut = true) (hn : hasSizes cut = true) (h : Goes cut) {d : Bodies} (hd : told cut = .ok d)
+    (hr : ∀ y ∈ d.list, y.solid.refusal? = none) : ∃ b, each cut = .ok b ∧ b.Alike d := by
+  simp only [hasTools, Bool.and_eq_true] at ht
+  obtain ⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩ := ht
+  simp only [hasSizes, Bool.and_eq_true] at hn
+  obtain ⟨⟨⟨⟨⟨n1, n2⟩, n3⟩, n4⟩, n5⟩, n6⟩ := hn
+  obtain ⟨b5, e5, s5⟩ := step_of_told (r := []) h6 n6 h.bottom hd (.nil d)
+  obtain ⟨b4, e4, s4⟩ := step_of_told h5 n5 h.top e5 s5
+  obtain ⟨b3, e3, s3⟩ := step_of_told h4 n4 h.front e4 s4
+  obtain ⟨b2, e2, s2⟩ := step_of_told h3 n3 h.back e3 s3
+  obtain ⟨b1, e1, s1⟩ := step_of_told h2 n2 h.left e2 s2
+  obtain ⟨b0, e0, s0⟩ := step_of_told h1 n1 h.right e1 s1
+  obtain rfl := Except.ok.inj e0
+  have names : Bodies.tells "each" ["right", "left", "back", "front", "top", "bottom"] [""] (flags steps [""]) = true := by
+    decide +kernel
+  obtain ⟨c, hc, a⟩ := Bodies.splitEach_of_splits (tools := ways cut) s0 names
+  obtain ⟨b, hb⟩ := Bodies.exists_feature (b := c) (fun x hx => by
+    obtain ⟨y, hy, k, -⟩ := a.exists_of_mem hx
+    rw [← Solid.refusal?_bare, k, Solid.refusal?_bare]
+    exact hr y hy) "each"
+  refine ⟨b, ?_, (Bodies.alike_feature hb).symm.trans a⟩
+  unfold each
+  rw [cube_eq]
+  change feature ((Bodies.mk [.of "" cubeSolid]).splitEach (ways cut) [] "each") "each" = _
+  rw [hc, hb]
+
+/-- What is said of a cube of 27 bodies does not depend on names. -/
+theorem InTwentySeven.of_alike {b d : Bodies} (h : InTwentySeven (.ok d)) (a : b.Alike d) : InTwentySeven (.ok b) := by
+  obtain ⟨d', e, n, i, w, p, v⟩ := h
+  obtain rfl := Except.ok.inj e
+  have k := a.divide (A := solidCube 27) ⟨w, p, by rw [v, ← regular_cubeSolid, volume_cubeSolid]⟩
+  refine ⟨b, rfl, (List.Forall₂.length_eq a).trans n, fun x hx => ?_, k.whole, k.apart, k.volume.trans ?_⟩
+  · obtain ⟨y, hy, z, -⟩ := a.exists_of_mem hx
+    rw [Solid.regular_congr z, ← Solid.no_bare, z, Solid.no_bare]
+    exact i y hy
+  · rw [← regular_cubeSolid, volume_cubeSolid]
+
+/-- **A cube in 27 bodies, by six tools in one step.** Where the tests pass that `bottom_bodies` asks for, the cube that `splitEach`
+splits by the six tools has 27 bodies, none of them empty. Together they are the cube, and no two have an interior point in common. -/
+theorem each_bodies (hc : ∀ a, (cut a).Tame) (ht : hasTools cut = true) (hn : hasSizes cut = true)
+    (hl : (told cut).toOption.any (·.haveInside points) = true) (h : Goes cut) : InTwentySeven (each cut) := by
+  have t := told_bodies hc ht hl
+  obtain ⟨d, e, -, i, -⟩ := id t
+  obtain ⟨b, hb, a⟩ := each_alike_told ht hn h e fun y hy => Solid.refusal?_of_no (i y hy).1
+  rw [e] at t
+  rw [hb]
+  exact t.of_alike a
 
 end Cube27
 

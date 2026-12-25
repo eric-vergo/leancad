@@ -14,13 +14,19 @@ about the bodies of a part that the kernel accepts, and says that the solid is a
 kernel accepts the part, nor how many bodies there are, nor that none is empty. Where Lean's kernel can evaluate the part,
 `Res.Divides.of_isOk` with `by decide +kernel` shows that it is accepted.
 
-The tactic `split_chain` reads the definitions of the part back to the solid. Each definition between has to be one split of the
-one before, with a cutter of the kinds that `tame_cutter` knows. Otherwise a goal is left that shows the step. A
-package with cutters of its own adds them with `macro_rules`.
+The tactic `split_chain` reads the definitions of the part back to the solid. Each definition between has to be one step that splits the
+one before, with `split` or with `splitEach`, by cutters of the kinds that `tame_cutter` knows. Otherwise a goal is left that shows the
+step. A package with cutters of its own adds them with `macro_rules`.
+
+After `keep` or `without` the bodies need not be the whole solid. Of them the same line proves less: they lie in the solid, no two have an
+interior point in common, and their volumes add up to at most its volume.
+
+    theorem kept_within : kept.Within cube := by split_chain
 
 ## Main definitions
 
 * `LeanKernel.Res.Divides`: the bodies of a part divide a solid.
+* `LeanKernel.Res.Within`: the bodies of a part are within a solid.
 * `LeanKernel.Res.SplitFrom`: a part comes from a solid by splits.
 
 ## Main statements
@@ -47,12 +53,26 @@ nothing; `Res.Divides.of_isOk` takes the evidence that it is not. -/
 def Res.Divides (x : Res Bodies) (base : Res Solid) : Prop :=
   ∀ b, x = .ok b → ∃ s, base = .ok s ∧ b.Divide s.regular
 
+/-- Where the part `x` is not refused, neither is the solid `base`, and the bodies of `x` are within it: they lie in the solid, no two have
+an interior point in common, and their volumes add up to at most its volume. That they are the whole solid is not said. -/
+def Res.Within (x : Res Bodies) (base : Res Solid) : Prop :=
+  ∀ b, x = .ok b → ∃ s, base = .ok s ∧ b.Within s.regular
+
 /-- The part `x` comes from the solid `base` by splits with tame cutters, where it is not refused. -/
 def Res.SplitFrom (x : Res Bodies) (base : Res Solid) : Prop := ∀ b, x = .ok b → ∃ s, base = .ok s ∧ b.From s
 
 /-- A part that is not refused has bodies, and they divide the solid that it is made of, which is not refused either. -/
 theorem Res.Divides.of_isOk {x : Res Bodies} {base : Res Solid} (h : x.Divides base) (hx : x.isOk = true) :
     ∃ b s, x = .ok b ∧ base = .ok s ∧ b.Divide s.regular := by
+  cases x with
+  | error _ => cases hx
+  | ok b =>
+    obtain ⟨s, hs, d⟩ := h b rfl
+    exact ⟨b, s, rfl, hs, d⟩
+
+/-- A part that is not refused has bodies, and they are within the solid that it is made of, which is not refused either. -/
+theorem Res.Within.of_isOk {x : Res Bodies} {base : Res Solid} (h : x.Within base) (hx : x.isOk = true) :
+    ∃ b s, x = .ok b ∧ base = .ok s ∧ b.Within s.regular := by
   cases x with
   | error _ => cases hx
   | ok b =>
@@ -115,7 +135,84 @@ theorem splitOf {only : List String} {f : String} (h : x.SplitFrom base) (hc : �
   obtain ⟨s, hs, r⟩ := h b hb
   exact ⟨s, hs, .split (g t) only f r (hc t ht) e⟩
 
+/-- A step that takes the solid, whatever it does then. -/
+theorem firstStep {f : Solid → Res Bodies} (h : ∀ s, (f s).Come s) : (base >>= f).SplitFrom base := by
+  intro d e
+  obtain ⟨s, hs, e⟩ := of_bind e
+  exact ⟨s, hs, h s d e⟩
+
+/-- A step that takes the bodies before it, whatever it does then. -/
+theorem nextStep {f : Bodies → Res Bodies} (h : x.SplitFrom base) (hf : ∀ s b, b.From s → (f b).Come s) :
+    (x >>= f).SplitFrom base := by
+  intro d e
+  obtain ⟨b, hb, e⟩ := of_bind e
+  obtain ⟨s, hs, r⟩ := h b hb
+  exact ⟨s, hs, hf s b r d e⟩
+
+/-- A step that takes a solid to split by. -/
+theorem takeSolid {s : Solid} {k : Res Solid} {f : Solid → Res Bodies} (hk : ∀ t, k = .ok t → Cutter.Tame t)
+    (hf : ∀ t : Solid, Cutter.Tame t → (f t).Come s) : (k >>= f).Come s := by
+  intro d e
+  obtain ⟨t, ht, e⟩ := of_bind e
+  exact hf t (hk t ht) d e
+
+/-- A step that takes a cutter. -/
+theorem takeCutter {s : Solid} {k : Res Cutter} {f : Cutter → Res Bodies} (hk : ∀ t, k = .ok t → t.Tame)
+    (hf : ∀ t, t.Tame → (f t).Come s) : (k >>= f).Come s := by
+  intro d e
+  obtain ⟨t, ht, e⟩ := of_bind e
+  exact hf t (hk t ht) d e
+
+/-- A step that takes several cutters at once. -/
+theorem takeCutters {s : Solid} {k : Res (List (String × Cutter))} {f : List (String × Cutter) → Res Bodies}
+    (hk : ∀ l, k = .ok l → Cutter.AllTame l) (hf : ∀ l, Cutter.AllTame l → (f l).Come s) : (k >>= f).Come s := by
+  intro d e
+  obtain ⟨t, ht, e⟩ := of_bind e
+  exact hf t (hk t ht) d e
+
 end Res.SplitFrom
+
+namespace Res.Within
+
+variable {x : Res Bodies} {base : Res Solid}
+
+private theorem step {f : Bodies → Res Bodies} (h : x.Within base) (hf : ∀ b c, f b = .ok c → c.list.Sublist b.list) :
+    (x >>= f).Within base := by
+  intro c e
+  cases x with
+  | error _ => cases e
+  | ok b =>
+    obtain ⟨s, hs, w⟩ := h b rfl
+    exact ⟨s, hs, w.of_sublist (hf b c e)⟩
+
+/-- The bodies of a part that comes from a solid by splits are within it. -/
+theorem of_splitFrom (h : x.SplitFrom base) : x.Within base := fun b hb => by
+  obtain ⟨s, hs, d⟩ := h.divides b hb
+  exact ⟨s, hs, d.within⟩
+
+/-- The names of a feature change nothing. -/
+theorem feature (h : x.Within base) (name : String) : (LeanKernel.feature x name).Within base := by
+  intro c e
+  cases x with
+  | error _ => cases e
+  | ok b =>
+    obtain ⟨s, hs, w⟩ := h b rfl
+    exact ⟨s, hs, w.feature e⟩
+
+/-- The bodies that are kept. -/
+theorem keep (h : x.Within base) (l : List String) : (do (← x).keep l : Res Bodies).Within base :=
+  step h fun b c e => (Spec.keepBodies_holds b c l e).1 ▸ List.filter_sublist
+
+/-- The bodies that are left where some are left out. -/
+theorem without (h : x.Within base) (l : List String) : (do (← x).without l : Res Bodies).Within base :=
+  step h fun b c e => (Spec.withoutBodies_holds b c l e).1 ▸ List.filter_sublist
+
+end Res.Within
+
+theorem Cutter.allTame_nil : Cutter.AllTame [] := List.forall_mem_nil _
+
+theorem Cutter.allTame_cons {n : String} {c : Cutter} {l : List (String × Cutter)} (h : c.Tame) (hl : Cutter.AllTame l) :
+    Cutter.AllTame ((n, c) :: l) := List.forall_mem_cons.2 ⟨h, hl⟩
 
 /-! ### The tactics -/
 
@@ -131,15 +228,31 @@ macro_rules | `(tactic| tame_cutter) => `(tactic| exact Cutter.tame_plane _ _)
 macro_rules | `(tactic| tame_cutter) => `(tactic| exact Cutter.tame_extruded _ _ _ _ _ _)
 macro_rules | `(tactic| tame_cutter) => `(tactic| exact Cutter.tame_revolved (by decide) _ _ _)
 
-/-- `split_chain` proves `part.Divides solid`, where `part` is made of `solid` by splits alone. -/
+/-- `split_chain` proves `part.Divides solid`, where `part` is made of `solid` by splits alone, and `part.Within solid`, where bodies are
+left out after them. -/
 macro "split_chain" : tactic => `(tactic| (
-  refine Res.SplitFrom.divides ?_
+  first
+    | refine Res.SplitFrom.divides ?_
+    | (repeat first
+        | refine Res.Within.feature ?_ _
+        | refine Res.Within.keep ?_ _
+        | refine Res.Within.without ?_ _)
+      refine Res.Within.of_splitFrom ?_
   repeat' first
     | refine Res.SplitFrom.feature ?_ _
     | refine Res.SplitFrom.split ?_ ?_
     | refine Res.SplitFrom.splitOf ?_ ?_
     | refine Res.SplitFrom.first ?_
     | refine Res.SplitFrom.firstOf ?_
+    | exact Cutter.allTame_nil
+    | refine Cutter.allTame_cons ?_ ?_
+    | refine Bodies.come_eachSolid ?_ _
+    | refine Bodies.come_each (by assumption) ?_ _ _
+    | refine Res.SplitFrom.takeSolid ?_ fun _ _ => ?_
+    | refine Res.SplitFrom.takeCutter ?_ fun _ _ => ?_
+    | refine Res.SplitFrom.takeCutters ?_ fun _ _ => ?_
+    | refine Res.SplitFrom.nextStep ?_ fun _ _ _ => ?_
+    | refine Res.SplitFrom.firstStep fun _ => ?_
     | tame_cutter))
 
 /-! ### Examples -/
@@ -180,6 +293,34 @@ theorem byConic_divides : byConic.Divides cube := by split_chain
 
 /-- The kernel accepts the cube split by a plane, so there are bodies, and they divide the cube. -/
 theorem halves_exist : ∃ b s, halves = .ok b ∧ cube = .ok s ∧ b.Divide s.regular :=
+  Res.Divides.of_isOk (by split_chain) (by decide +kernel)
+
+/-- The cube split by two tools in one step, a solid of the file and a plane. -/
+def pieces : Res Bodies := feature do (← cube).splitEach [("ball", ← corner), ("up", .plane (vec 0 0 0) (vec 0 0 1))]
+
+/-- One of these bodies split again by two tools in one step. -/
+def smaller : Res Bodies := feature do
+  (← pieces).splitEach [("right", .plane (vec 0 0 0) (vec 1 0 0)), ("back", .plane (vec 0 0 0) (vec 0 1 0))] (only := ["pieces.core"])
+
+/-- Two of the bodies. -/
+def kept : Res Bodies := feature do (← smaller).keep ["pieces.ball", "pieces.up"]
+
+/-- All bodies but one, and then one less. -/
+def fewer : Res Bodies := feature do (← (do (← pieces).without ["pieces.core"] : Res Bodies)).without ["pieces.up"]
+
+theorem smaller_divides : smaller.Divides cube := by split_chain
+
+/-- Bodies that are kept are within the cube. That they are the whole cube is not said. -/
+theorem kept_within : kept.Within cube := by split_chain
+
+theorem fewer_within : fewer.Within cube := by split_chain
+
+/-- The kernel accepts the part of two bodies that are kept, so there are such bodies, and they are within the cube. -/
+theorem kept_exist : ∃ b s, kept = .ok b ∧ cube = .ok s ∧ b.Within s.regular :=
+  Res.Within.of_isOk (by split_chain) (by decide +kernel)
+
+/-- The kernel accepts the cube split by two tools in one step, so there are bodies, and they divide the cube. -/
+theorem pieces_exist : ∃ b s, pieces = .ok b ∧ cube = .ok s ∧ b.Divide s.regular :=
   Res.Divides.of_isOk (by split_chain) (by decide +kernel)
 
 end SplitChain

@@ -11,6 +11,7 @@ six splits which bodies the cutter goes through. Cells of a box tell it, so that
 ## Main statements
 
 * `LeanKernel.Examples.turningCube_bodies`: the 27 bodies.
+* `LeanKernel.Examples.slopeCubeEach_bodies`: the 27 bodies where all six cuts are made in one step.
 
 ## Tags
 
@@ -43,6 +44,12 @@ private theorem goes : Goes slope where
       List.forall_mem_cons.2 ⟨by decide +kernel, List.forall_mem_cons.2 ⟨by decide +kernel,
       List.forall_mem_cons.2 ⟨by decide +kernel, List.forall_mem_cons.2 ⟨by decide +kernel,
       List.forall_mem_cons.2 ⟨by decide +kernel, List.forall_mem_nil _⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+
+private theorem tools : hasTools slope = true := by decide +kernel
+
+private theorem sizes : hasSizes slope = true := by decide +kernel
+
+private theorem inside : (told slope).toOption.any (·.haveInside points) = true := by decide +kernel
 
 private theorem cube_eq_cube : TurningCube.cube = Cube27.cube := by
   unfold TurningCube.cube Cube27.cube
@@ -77,6 +84,11 @@ recipe of each, and each has an interior point and a volume that is neither zero
 side 54, no two have an interior point in common, and their volumes add up to `54 ^ 3`. The bodies are at rest: nothing is
 said about turning a layer of them. -/
 theorem turningCube_bodies : InTwentySeven TurningCube.bottom :=
-  turningCube_eq ▸ bottom_bodies tame_slope (by decide +kernel) (by decide +kernel) (by decide +kernel) goes
+  turningCube_eq ▸ bottom_bodies tame_slope tools sizes inside goes
+
+/-- **A cube in 27 bodies, by one step.** The same of the cube that is split by the cutter of the example from all six sides in one step,
+with `splitEach`: the kernel accepts the part, it has 27 bodies, none of them empty, together they are the cube, no two have an interior
+point in common, and their volumes add up to `54 ^ 3`. -/
+theorem slopeCubeEach_bodies : InTwentySeven (each slope) := each_bodies tame_slope tools sizes inside goes
 
 end LeanKernel.Examples
