@@ -334,6 +334,10 @@ theorem beside_start (p q u₁ u₂ : Space) : beside p q u₁ u₂ 0 0 0 = p :=
 
 theorem beside_end (p q u₁ u₂ : Space) : beside p q u₁ u₂ 1 0 0 = q := by simp [beside]
 
+/-- What a change of a convex edge takes away. -/
+theorem put_convex {c : Corner} (h : c.convex = true) (s t : Solid) : c.put s (some t) = s \ t := by
+  rw [Corner.put, if_pos h]
+
 /-- Where the kernel reads the edge right, what `Corner.piece` gives for a change of a convex edge between flat faces
 whose cross-section is the triangle of the edge, the point `a` at `d` along the first face and the point `k` at `e`
 along the second, less the inside of `keep`. It is in that triangle, and it has all that `s` has of a set `C` in it, if
@@ -458,7 +462,7 @@ theorem taken_of_read {s : Solid} {b : Brep} {x y : Stop} {m : P3} {p q u₁ u�
     (forward_of E.end₂.fit.1 E.end₂.fit.2.1 _ _ _) hP
   simp only [List.mem_singleton, iUnion_iUnion_eq_left] at sub sup
   refine ⟨P, ?_, fun τ α β h => (tri _ _ _).1 (sub h), fun z hzA hzC hin hzN => ?_⟩
-  · simp only [Corner.put, E.kind, ite_true]
+  · rw [put_convex E.kind]
     cases keep with
     | none => rfl
     | some f =>
