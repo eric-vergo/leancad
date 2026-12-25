@@ -65,6 +65,20 @@ no answer: `sign`, `isZero`, `lt` and `==` are proved to agree with the real num
 written in two ways. -/
 def told : Nat := 20000 * 20000 * 20000
 
+/-- The product of all primes up to 20000, the largest divisor that `rootParts` tries. -/
+def smallPrimes : Thunk Nat := Thunk.mk fun _ =>
+  ((List.range 20001).filter fun n => 2 ≤ n && (List.range (n.sqrt + 1)).all fun d => d < 2 || n % d != 0).foldl (· * ·) 1
+
+/-- `steps n` is how many divisors `rootParts` tries on `n`: 20000, or for a long number only as many as reach the largest prime
+up to 20000 that divides it, and one more for each square that may be taken out. One greatest common divisor tells these
+primes, and dividing a long number 20000 times takes far longer. -/
+def steps (n : Nat) : Nat :=
+  if n < told then 20000 else
+    let rec last : Nat → Nat → Nat → Nat
+      | 0, d, _ => d
+      | fuel + 1, d, g => if g = 1 then d else last fuel (d + 1) (if g % d = 0 then g / d else g)
+    min 20000 (last 20000 2 (n.gcd smallPrimes.get) + n.log2)
+
 /-- `rootParts n` is the square root of the natural number `n` written as `s √m`, with `m` square-free. It is `none`
 where that would take more divisors than are tried. Once no divisor up to its cube root divides it, what is left is a
 prime, a product of two primes, or the square of a prime. Where that is not reached, what is left stays unfactored, and
@@ -84,7 +98,7 @@ def rootParts (n : Nat) : Option (Nat × Nat) :=
         else if m % (d * d) = 0 then go fuel d (s * d) k (m / (d * d))
         else if m % d = 0 then go fuel (d + 1) s (k * d) (m / d)
         else go fuel (d + 1) s k m
-    go 20000 2 1 1 n
+    go (steps n) 2 1 1 n
 
 /-- `tidy large n q` is the term `q √n`, where `n` comes from larger radicands. A square factor not found in those is
 found once what is left is small enough. -/

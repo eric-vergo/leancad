@@ -58,8 +58,16 @@ open scoped FloatConst
 /-- The rational `q` as a float close to it. It only proposes numbers, and nothing is claimed of how close it is. Lean's kernel can
 compute it: it uses no operation on floats that has no definition in Lean, as scaling by a power of two has none. -/
 def Rat.float (q : Rat) : Float :=
+  -- A machine word is rounded to a float at once, and a longer number bit by bit, which takes far longer. So of a number of up to
+  -- 127 bits we take the first 64, the last of them set where anything but zeros follows, so that they are rounded the same
+  -- way, and then a power of two, which is exact.
+  let word := fun (n : Nat) => n.toUInt64.toFloat
+  let nearest := fun (n : Nat) => if n < 2 ^ 64 then word n else
+    let k := n.log2 - 63
+    let m := n >>> k
+    word (if m <<< k = n then m else m ||| 1) * word (1 <<< k)
   -- We truncate to 120 bits, since a float may not hold either part in full.
-  let cut := fun (n : Nat) => let k := n.log2; if k ≤ 120 then (n.toFloat, (0 : Int)) else ((n >>> (k - 120)).toFloat, (k - 120 : Int))
+  let cut := fun (n : Nat) => let k := n.log2; if k ≤ 120 then (nearest n, (0 : Int)) else (nearest (n >>> (k - 120)), (k - 120 : Int))
   let (n, i) := cut q.num.natAbs
   let (d, j) := cut q.den
   -- A power of two from its bits. Two of them reach as far as a float does, and one of a number of this size is exact.
@@ -69,7 +77,7 @@ def Rat.float (q : Rat) : Float :=
   if q.num < 0 then -x else x
 
 def Surd.float : Surd → Float
-  | .flat x => x.terms.foldl (fun acc (n, q) => acc + Rat.float q * n.toFloat.sqrt) 0
+  | .flat x => x.terms.foldl (fun acc (n, q) => acc + Rat.float q * (Rat.float n).sqrt) 0
   | .ext a b r => a.float + b.float * r.float.sqrt
 
 /-- The rational value of a float, read from its bits. It only proposes numbers, and nothing is claimed of it. As `Rat.float`, Lean's
