@@ -660,18 +660,41 @@ theorem Spec.boxedMark_holds : Spec.boxedMark := fun sides t h => by
     · rw [hb] at h
       exact Exactness.le_trans (ok_withMark h) (Exactness.min_le_right _ _)
 
-theorem Spec.sharplyMark_holds : Spec.sharplyMark := fun sides box b u t still h1 h => by
-  simp only [Solid.sharply, Solid.trimmed, Solid.peeled, ↓reduceIte] at h
+private theorem sharplyByParts_le {sides : List (Surf × Bool)} {box} {b : Brep} {u : Solid} {t : Surd} {still}
+    (h1 : Brep.makeUnbounded (.prim sides box) = .ok b) (h : (Solid.prim sides box).sharplyByParts t still = .ok u) :
+    u.exactness ≤ b.exactness := by
+  simp only [Solid.sharplyByParts, Solid.trimmed, Solid.peeled, ↓reduceIte] at h
   obtain ⟨⟨asked, m⟩, -, hm⟩ := bind_eq_ok.1 h
-  obtain ⟨v, hv, e⟩ := bind_eq_ok.1 hm
-  cases e
-  refine Exactness.le_trans (Solid.withMark_le_self v m) ?_
-  clear h hm
-  simp only [Solid.sharply.go, h1, Except.toOption, Option.map, Option.getD] at hv
-  split at hv
-  · cases hv
-  repeat' (first | obtain ⟨_, _, hv⟩ := bind_eq_ok.1 hv | split at hv)
-  all_goals exact ok_withMark hv
+  dsimp only at hm
+  split at hm
+  · obtain ⟨v, hv, e⟩ := bind_eq_ok.1 hm
+    cases e
+    refine Exactness.le_trans (Solid.withMark_le_self v m) ?_
+    clear h hm
+    simp only [Solid.sharplyByParts.go, h1, Except.toOption, Option.map, Option.getD] at hv
+    split at hv
+    · cases hv
+    repeat' (first | obtain ⟨_, _, hv⟩ := bind_eq_ok.1 hv | split at hv)
+    all_goals exact ok_withMark hv
+  · obtain ⟨b', hb', hm⟩ := bind_eq_ok.1 hm
+    have hb : b' = b := by
+      obtain ⟨-, -, hb'⟩ := bind_eq_ok.1 hb'
+      exact Except.ok.inj (hb'.symm.trans h1)
+    subst hb
+    obtain ⟨v, -, hm⟩ := bind_eq_ok.1 hm
+    obtain ⟨after, -, hm⟩ := bind_eq_ok.1 hm
+    peel hm
+    split at hm
+    · cases hm
+    · exact Exactness.le_trans (ok_withMark hm) (Exactness.le_trans (Exactness.min_le_left _ _) (Exactness.min_le_right _ _))
+
+theorem Spec.sharplyMark_holds : Spec.sharplyMark := fun sides box b u t still h1 h => by
+  simp only [Solid.sharply] at h
+  split at h
+  · cases h
+    exact sharplyByParts_le h1 ‹_›
+  · simp only [Solid.peeled, Bool.or_true, ↓reduceIte] at h
+    cases h
 
 theorem Spec.shellMark_holds : Spec.shellMark := fun sides box b u t opening h1 h => by
   simp only [Solid.shell, Solid.renoted, Res.asked_eq_ok] at h

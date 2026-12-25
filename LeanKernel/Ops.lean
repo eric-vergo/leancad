@@ -16,7 +16,7 @@ In this file we define the operations a user of the kernel builds solids with.
 * `Solid.extrudePath`, `Solid.revolvePath`: solids from outlines with arcs and rational parabolas.
 * `Solid.solidly`: whether some four of some points are not in one plane.
 * `Solid.hull`: the convex hull of some points that span a solid.
-* `Solid.sharply`, `Solid.shell`: offsets and shells.
+* `Solid.sharplyByParts`: the offset with sharp edges of a recipe whose sides can be moved one by one.
 * `Solid.chamferAll`: the chamfers of a convex polyhedral solid.
 
 ## Tags
@@ -1314,36 +1314,93 @@ solid by `t`, or into it where `t` is negative. It stays where `still` holds for
 def shifted (t : Surd) (still : Surf → Bool) : Surf × Bool → Option (Surf × Bool)
   | (f, out) => if still (f.facingOut out) then some (f, out) else (Surf.out f (if out then t else -t)).toOption.join.map (·, out)
 
-/-- `s.sharply t still` is the recipe `s` with each face offset outward by `t`, and the offset faces extended until
-they meet so that edges stay sharp. The surfaces for which `still` holds, asked about each as it faces out of the solid
-(`Solid.sidesPicked`), do not move. For intersections and
-differences of balls, half-spaces and the like, it is the solid of every point at least `-t` inside. A union is
-refused, since its parts would each be offset separately. Where the boundary of a part decides which of its sides
-bound a face, the part offset is no more exact than that boundary (`Solid.withMark`). A part with a surface that is
-not proper is refused with that surface: moved, it could become a surface of another kind, one that is proper.
+/-- `b.moves c move` is whether the boundary `c` is found to be that of `b` with each face moved to where `move` says, and
+extended until the faces meet. That is so where the two have the same shape: every face of `b` has moved to one of `c`, and
+their edges correspond, between the same faces, bent the same way, with the same faces at each end. An end is the point
+that its faces share, so at least three have to meet there. Where fewer do, as where a hole's rim touches an edge, none of them
+may move, and `c` has to have the same point. Where a face vanishes, or two come together that did not meet
+before, the shapes differ, and this does not hold. -/
+def _root_.LeanKernel.Brep.moves (b c : Brep) (move : Surf × Bool → Option (Surf × Bool)) : Bool :=
+  let there := c.sided
+  let place := fun (f : Surf × Bool) => there.findIdx? (facesAs f)
+  let sorted := sortBy (α := Nat) (decide <| · < ·)
+  let points := c.edges.flatMap Edge.corners
+  -- Each edge: which way it bends, the faces beside it, and those at its ends, told by their places in `there`.
+  let shape := fun (b : Brep) (to : Surf × Bool → Option Nat) (stays : Nat × Bool → Bool) =>
+      show Option (List (Int × List Nat × List (List Nat)) × List Nat) from do
+    let known := b.faceSides.map fun f => (f, (b.surfs[f.1]?).bind fun s => to (s, f.2))
+    let at_ := fun (f : Nat × Bool) => (known.find? (·.1 == f)).bind (·.2)
+    let beside ← b.edges.mapM fun e => return (e, e.corners, ← e.uses.mapM fun u => at_ (u.surf, u.out))
+    let edges ← beside.mapM fun (e, ends, l) => do
+      let ends ← ends.mapM fun p => do
+        let met := beside.filter fun (_, ends, _) => ends.contains p
+        let faces := sorted (met.flatMap fun (_, _, l) => l)
+        if faces.length < 3 && !(points.contains p && met.all fun (e, _) => e.uses.all fun u => stays (u.surf, u.out)) then none
+        return faces
+      let start := match e.curve, e.ends with
+        | _, some (x, _) => x
+        | .line .., _ => .t 0
+        | _, _ => .turn 1 0
+      let p := e.curve.point start
+      -- The way out of the solid at `p`.
+      let out := fun (u : Use) => (b.surfs[u.surf]?).map fun s => if u.out then s.grad p else -(s.grad p)
+      let bend := match e.uses.map fun u => (u, out u) with
+        | [(u, some n), (_, some m)] => (m.dot (n.cross (if u.fwd then e.curve.way start else -(e.curve.way start)))).sign
+        | _ => 0
+      return (bend, sorted l, ends)
+    return (edges, ← b.whole.mapM at_)
+  let stays := fun (f : Nat × Bool) => (b.surfs[f.1]?).any fun s => (move (s, f.2)).any (facesAs (s, f.2))
+  match shape b (fun f => (move f).bind place) stays, shape c place fun _ => true with
+  | some (l, whole), some (m, whole') =>
+    let alike := fun (x y : Int × List Nat × List (List Nat)) =>
+      x.1 = y.1 && x.2.1 = y.2.1 && (x.2.2 = y.2.2 || x.2.2 = y.2.2.reverse)
+    l.length = m.length && sorted whole = sorted whole' && whole.length = whole'.length &&
+      l.all fun x => l.countP (alike x) = m.countP (alike x)
+  | _, _ => false
 
-A side of a part that bounds no face of `s` must not move into it, as the end of a drill would that goes through a plate.
-Such sides are left out where `s` is the same without them (`trimmed`, `lessSides`). Else the result is made with them,
-and refused where it has a face that no face of `s` has moved to. -/
-def sharply (s : Solid) (t : Surd) (still : Surf → Bool) : Res Solid := do
+/-- Whether the recipe `s` is one convex part, or parts with only an intersection of such. Moved into it, all its sides
+together bound the points that far inside its faces, also those sides that bound no face. -/
+def convexly : Solid → Bool
+  | prim sides _ => sides.length ≤ 1 || sides.all fun (s, flip) => match s with
+    | .plane .. => true
+    | .sphere .. | .cyl .. | .cone .. | .plate .. => !flip
+    | _ => false
+  | inter a b => a.convexly && b.convexly
+  | note _ s => s.convexly
+  | _ => false
+
+/-- Whether a recipe holds a union. -/
+def hasUnion : Solid → Bool
+  | prim .. | refused _ => false
+  | union .. => true
+  | inter a b | diff a b => a.hasUnion || b.hasUnion
+  | note _ s => s.hasUnion
+
+/-- `s.sharplyByParts t still` is `s.sharply t still` made from the recipe `s` alone, each side of its parts moved by itself.
+A union is refused. A part with a surface that is not proper is refused with that surface: moved, it could become a surface
+of another kind, one that is proper. Where the boundary of a part decides which of its sides bound a face, the part offset
+is no more exact than that boundary (`Solid.withMark`).
+
+A side that bounds no face of `s` must not come out as one, as the end of a drill would that goes through a plate, so such
+sides are left out where `s` is the same without them (`trimmed`, `lessSides`). Two parts that were cut out side by side, moved
+apart, would leave a web between them. So the boundary of what is made is compared with that of `s`, and it is refused
+where that does not show it to be `s` with its faces moved (`Brep.moves`). It need not be where `s` is one convex part, or
+where all the faces of a convex `s` move inward (`convexly`). -/
+def sharplyByParts (s : Solid) (t : Surd) (still : Surf → Bool) : Res Solid := do
   let s := s.trimmed none
   let (still, mark) ← s.sidesPicked still
-  if (s.peeled).2 matches prim .. then return (← go t still s).withMark mark
-  -- Without a boundary, as for a part without end, nothing tells more.
-  let .ok b := Brep.make s | return (← go t still s).withMark mark
-  let faced := b.sided
-  let bare := fun (f : Surf × Bool) => !faced.any (facesAs f)
+  let stays := s.oriented.any fun (f, flip) => still (f.facingOut !flip)
+  if s.convexly && ((s.peeled).2 matches prim .. || t.sign ≤ 0 && !stays) then return (← go t still s).withMark mark
+  let b ← Brep.make s
+  let bare := fun (f : Surf × Bool) => !b.sided.any (facesAs f)
   let mark := mark.min b.exactness
   let spare := fun (s : Solid) => s.oriented.any fun (f, flip) => bare (f, !flip)
-  if !spare s then return (← go t still s).withMark mark
-  let less := s.lessSides bare false
-  if !spare less && (Brep.make less).toOption.any b.bounds then return (← go t still less).withMark mark
-  let made ← go t still s
+  let less := if spare s then s.lessSides bare false else s
+  let same := !spare s || !spare less && (Brep.make less).toOption.any b.bounds
+  let made ← go t still (if same then less else s)
   let after ← Brep.make made
-  let wanted := faced.filterMap (shifted t still)
-  if after.sided.any fun f => !wanted.any (facesAs f) then
-    refuse .unsupported ("its faces cannot be moved one by one: a side of a part that is cut away, or of a round, would come out as a face " ++
-      "of its own; `hollowed`, `wrapped`, `grown` and `shrunk` go by the solid's faces")
+  if !b.moves after (shifted t still) then
+    refuse .unsupported ("its faces cannot be moved one part at a time: a face would vanish, or come out where the solid has none")
   return made.withMark (mark.min after.exactness)
 where go (t : Surd) (still : Surf → Bool) : Solid → Res Solid
   | prim sides box => do
@@ -1370,7 +1427,7 @@ where go (t : Surd) (still : Surf → Bool) : Solid → Res Solid
   | inter a b => do return inter (← go t still a) (← go t still b)
   -- What is cut out faces the other way.
   | diff a b => do return diff (← go t still a) (← go (-t) (fun f => still f.flipped) b)
-  | union _ _ => refuse .unsupported "a union's faces are not moved one part at a time: `hollowed`, `grown` and `shrunk` take a union"
+  | union _ _ => refuse .unsupported "a union's faces are not moved one part at a time: `shelledOn`, `hollowed`, `grown` and `shrunk` take a union"
   | refused why => throwThe Refusal why
   | note n s => do
     -- A name goes where its surface goes. Where surfaces come to be one, it keeps only the names that all of them had.
@@ -1378,18 +1435,6 @@ where go (t : Surd) (still : Surf → Bool) : Solid → Res Solid
     let noted := went.filterMap fun (r, u) => if r.among (n.sides.map (·.1)) then some u else none
     let sides := (agreed (went.map fun (r, u) => (u, r.tagsIn n.sides))).filter (·.1.among noted)
     return note { n with sides := if n.sides.isEmpty then [] else sides, named := n.named && sides.all (!·.2.isEmpty) } (← go t still s)
-
-/-- `s.shell t opening` is the solid `s` minus everything more than `t` inside its faces. The faces on the surfaces
-for which `opening` holds are left out, and they become the rim of the wall. It is asked about each as it faces out of the
-solid (`Solid.sidesPicked`). The names of single faces stay on the outside,
-and one is given up where the wall's inside lies on the surface it names; a tag of the whole part names both sides. -/
-def shell (s : Solid) (t : Surd) (opening : Surf → Bool) : Res Solid :=
-    Res.asked "shell" s!"a shell of thickness {t}" do
-  let (opening, mark) ← s.sidesPicked opening
-  let inside := s.oriented.filterMap fun (r, flip) =>
-    if opening (r.facingOut !flip) then none else (Surf.out r (if flip then t else -t)).toOption.join
-  let outside := s.renoted fun n => { n with sides := if n.named then n.sides else n.sides.filter fun (u, _) => !u.among inside }
-  return (outside \ (← (s.renoted fun n => { n with sides := [], named := false }).sharply (-t) opening)).withMark mark
 
 /-- `facing n d` selects the face in the plane `n · x = d` whose normal out of the solid is `n`. Every operation asks it
 about a face as that faces out of the solid (`Surf.facingOut`), so the wall of a hole is named by the direction into the

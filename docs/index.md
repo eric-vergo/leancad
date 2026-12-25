@@ -257,7 +257,9 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   the feature `hollow` that makes the shell. `draftedOn faces pull level a` tilts faces, which keep their names.
 * A round or a chamfer that is too large for the faces beside its edges is refused, and where a smaller size is found and can be made
   the refusal gives it. A shell that is too thick for the part says what it has to be thinner than. Of these, each result
-  is looked at again: a shell or a draft with a face that no face of the part has moved to is refused.
+  is looked at again: a shell or a draft with a face that no face of the part has moved to is refused. `shelledOn` and `sharply` move
+  the sides of a recipe's parts one by one only where the boundary shows that this moves the faces of the part, all of
+  them still meeting as before (`Brep.moves`). Else they go by the faces themselves, since two cuts side by side would come apart.
 * A feature that is refused refuses every one after it, with the same reason and its own name in `Refusal.feature`. `suppressed
   before after` leaves the feature `after` out. Where `after` splits a part of one solid, what is left is one body without a name.
 * `(← part).split tool` gives two bodies, `f.inside` and `f.outside` for the feature `f`, and `Bodies.split` splits some or all of

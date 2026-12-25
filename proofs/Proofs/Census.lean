@@ -60,7 +60,7 @@ def stated : List (Name × Name) := [(``Solid.opened, ``Spec.openedMark), (``Sol
 
 /-- The steps of a function above, or of an earlier step here. The function above marks what it makes from them. -/
 def steps : List (Name × Name) := [
-  (``Solid.drafted.go, ``Solid.drafted), (``Solid.walled, ``Solid.shelledOn), (``Solid.sharply.go, ``Solid.sharply), (``Solid.Corner.piece, ``Solid.bevelledEdges),
+  (``Solid.drafted.go, ``Solid.drafted), (``Solid.walled, ``Solid.shelledOn), (``Solid.sharplyByParts, ``Solid.sharply), (``Solid.sharplyByParts.go, ``Solid.sharplyByParts), (``Solid.Corner.piece, ``Solid.bevelledEdges),
   (``Solid.Corner.between, ``Solid.Corner.piece), (``Solid.Corner.run, ``Solid.rounded)]
 
 /-- The functions that read a boundary only to choose, or keep it beside the recipe it is of, and put nothing of it into a

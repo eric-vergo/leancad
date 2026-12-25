@@ -15,6 +15,7 @@ edges.
 * `slab`: the region a part of a face sweeps when offset along its normals.
 * `near`: the region within `t` of some faces of a solid, as pieces to add or to subtract.
 * `grown`, `shrunk`: a solid offset outward and inward.
+* `sharply`, `shell`: an offset and a shell whose edges stay sharp.
 * `hollowed`, `wrapped`: a solid shelled inside and outside.
 * `shellFills`, `hollowedFills`: whether the wall of a shell leaves no hollow, where that is shown.
 * `Sheet.thickened`: a sheet thickened into a solid.
@@ -660,6 +661,51 @@ def hollowed (s : Solid) (t : Surd) (opening : Surf → Bool) : Res Solid :=
   turnedRight b.faced opening
   let made := s ∩ unions (← near b t true fun f => !opening f)
   return (made.carrying b.shown s fun () => nearNames b t true (fun f => !opening f) s.surfTags true).withMark b.exactness
+
+/-- `s.passedOver b t still` is what the faces of the solid `s` with the boundary `b` pass over where they move outward by `t`,
+or inward where `t` is negative, those staying for which `still` holds, and are extended until they meet (`near`). The pieces
+are to be added to `s` or taken away. It is refused where that leaves a face that no face of `s` has moved to. So it is at a corner
+where a hole's rim touches a wall, or where two pockets meet in a point: the faces there do not tell how they go on. -/
+def passedOver (s : Solid) (b : Brep) (t : Surd) (still : Surf → Bool) : Res (List Solid) := do
+  let inward := decide (t.sign < 0)
+  let l ← near b t.abs inward (fun f => !still f) true
+  let after ← Brep.make (if inward then cuts s l else s ∪ unions l)
+  let moved := b.sided.filterMap (shifted t still)
+  if let some (f, _) := after.sided.find? fun f => !moved.any (facesAs f) then
+    refuse .unsupported s!"its faces do not tell how they go on at a corner; moved, they would leave a face on {f.told}" [.surf f]
+  return l
+
+/-- `s.sharply t still` is the solid `s` with each face offset outward by `t`, and the offset faces extended until
+they meet so that edges stay sharp. The surfaces for which `still` holds, asked about each as it faces out of the solid
+(`Solid.sidesPicked`), do not move. For intersections and
+differences of balls, half-spaces and the like, it is the solid of every point at least `-t` inside. A union is refused.
+
+The parts of the recipe are moved where that is shown to give this (`sharplyByParts`), and else what the faces of `s` pass over is
+added or taken away (`passedOver`), which is no more exact than the boundary of `s` (`Solid.withMark`). A recipe of a single part is
+moved as such or refused. -/
+def sharply (s : Solid) (t : Surd) (still : Surf → Bool) : Res Solid :=
+  match s.sharplyByParts t still with
+  | .ok made => return made
+  | .error why => do
+    if !(why.kind matches .unsupported) || s.hasUnion || (s.peeled).2 matches prim .. then throwThe Refusal why
+    let b ← Brep.make s
+    turnedRight b.faced still
+    let l ← s.passedOver b t still
+    let inward := decide (t.sign < 0)
+    let made := if inward then cuts s l else s ∪ unions l
+    return (made.renamed s fun () => nearNames b t.abs inward (fun f => !still f) s.surfTags false).withMark b.exactness
+
+/-- `s.shell t opening` is the solid `s` minus everything more than `t` inside its faces. The faces on the surfaces
+for which `opening` holds are left out, and they become the rim of the wall. It is asked about each as it faces out of the
+solid (`Solid.sidesPicked`). The names of single faces stay on the outside,
+and one is given up where the wall's inside lies on the surface it names; a tag of the whole part names both sides. -/
+def shell (s : Solid) (t : Surd) (opening : Surf → Bool) (offset := sharply) : Res Solid :=
+    Res.asked "shell" s!"a shell of thickness {t}" do
+  let (opening, mark) ← s.sidesPicked opening
+  let inside := s.oriented.filterMap fun (r, flip) =>
+    if opening (r.facingOut !flip) then none else (Surf.out r (if flip then t else -t)).toOption.join
+  let outside := s.renoted fun n => { n with sides := if n.named then n.sides else n.sides.filter fun (u, _) => !u.among inside }
+  return (outside \ (← offset (s.renoted fun n => { n with sides := [], named := false }) (-t) opening)).withMark mark
 
 /-- `noHollow op t hollow` says that a wall of thickness `t`, made by the operation `op`, leaves no hollow, where
 `hollow`, which is what the wall leaves inside the solid, is shown to be empty: its boundary is found exactly and has no
