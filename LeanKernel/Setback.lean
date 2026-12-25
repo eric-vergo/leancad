@@ -123,17 +123,16 @@ def isPieced : Solid → Bool
   | inter a b | diff a b => a.isPieced || b.isPieced
   | note _ s => s.isPieced
 
-/-- `s.plainly` is the recipe `s` with each part that is a union, and in which nothing is noted, written anew over its own faces
-(`overFaces`), and the least mark of the boundaries read for it. A part for which that is not found stays as it is, with what is in it
-written anew. -/
-def plainly (s : Solid) : Solid × Exactness :=
+/-- `s.plainly anew` is the recipe `s` with each part that is a union, and in which nothing is noted, replaced by what `anew` gives for it, and
+the least mark that `anew` gives. A part for which it gives none stays as it is, with what is in it replaced so. -/
+def plainly (anew : Solid → Option (Solid × Exactness)) (s : Solid) : Solid × Exactness :=
   let parts := fun (_ : Unit) => match s with
     | prim .. | refused _ => (s, .exact)
-    | union a b => let (a, m) := a.plainly; let (b, n) := b.plainly; (union a b, m.min n)
-    | inter a b => let (a, m) := a.plainly; let (b, n) := b.plainly; (inter a b, m.min n)
-    | diff a b => let (a, m) := a.plainly; let (b, n) := b.plainly; (diff a b, m.min n)
-    | note n s => let (s, m) := s.plainly; (note n s, m)
-  if s.isUnnoted && s.hasUnion then s.overFaces.getD (parts ()) else parts ()
+    | union a b => let (a, m) := a.plainly anew; let (b, n) := b.plainly anew; (union a b, m.min n)
+    | inter a b => let (a, m) := a.plainly anew; let (b, n) := b.plainly anew; (inter a b, m.min n)
+    | diff a b => let (a, m) := a.plainly anew; let (b, n) := b.plainly anew; (diff a b, m.min n)
+    | note n s => let (s, m) := s.plainly anew; (note n s, m)
+  if s.isUnnoted && s.hasUnion then (anew s).getD (parts ()) else parts ()
 
 /-- `f.awayBy t` is the surface `f` moved out along its normals by `t` or a little more, or in where `t` is negative (`Surf.out`). It is for a
 side that no face lies on, where only the side matters: a plane and a cone move by a fraction, so that no root comes into the recipe. -/
@@ -330,7 +329,7 @@ def twoDigits (x : Rat) : Rat :=
 the same side, are set back by `t`, among them all that `features` made, and how exact the boundaries read for it are. Where that is
 refused, the refusal gives a smaller amount that was tried and can be made, if a few trials find one. -/
 def setBack (s : Solid) (b : Brep) (picked : List (Surf × Bool)) (t : Surd) (features : List String := []) : Res (Solid × Exactness) :=
-  let plain := Thunk.mk fun _ => s.plainly
+  let plain := Thunk.mk fun _ => s.plainly overFaces
   let called := b.called s
   match s.setBy b plain called picked t features with
   | .ok made => .ok made
