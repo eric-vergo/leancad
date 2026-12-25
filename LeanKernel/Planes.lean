@@ -55,6 +55,9 @@ def turned (f : FaceFrame) (n : Int := 1) : FaceFrame :=
   | 3 => { f with i := -f.j, j := f.i }
   | _ => f
 
+/-- The frame `f` with its plane seen from the other side: `j` and `k` point the other way. -/
+def over (f : FaceFrame) : FaceFrame := { f with j := -f.j, k := -f.k }
+
 /-- `f.point p` is the point `p` of a drawing in the plane `f`, in space. -/
 def point (f : FaceFrame) (p : P2) : P3 := f.o + f.i.smul p.1 + f.j.smul p.2
 

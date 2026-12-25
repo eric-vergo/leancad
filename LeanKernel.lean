@@ -9,6 +9,8 @@ import LeanKernel.Select
 import LeanKernel.Several
 import LeanKernel.Cutting
 import LeanKernel.Copies
+import LeanKernel.Joining
+import LeanKernel.Holes
 import LeanKernel.Alg
 import LeanKernel.Refusal
 import LeanKernel.Sweep
@@ -27,6 +29,7 @@ import LeanKernel.ApproxPath
 import LeanKernel.ApproxRoom
 import LeanKernel.ApproxShape
 import LeanKernel.ApproxFeature
+import LeanKernel.LoftFeature
 import LeanKernel.LoftShown
 import LeanKernel.LoftStated
 import LeanKernel.LoftPair

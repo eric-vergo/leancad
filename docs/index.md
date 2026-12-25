@@ -272,6 +272,10 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   several. A body that no feature changes keeps its boundary and its report. `Spec.splitBodies_holds` says which bodies a split gives.
   Where one tool splits a part a second time, in another place, its names get the split before them: `right.knife.wall`.
   `Examples/Features/PuzzleCube.lean` splits a cube into 27.
+* `(← part).cutBy tool` cuts a solid from the bodies of a part, `keptIn` keeps what lies in it, `joinTo` joins it to one body, and
+  `withBody` makes it a body of its own (`LeanKernel/Joining.lean`).
+* `(← part).drilledOn (.face "base.top") [(1, 1), (3, 1)] (.through 1)` drills holes into a flat face at places of its plane. A hole
+  is `.through d` or `.blind d depth`, and its mouth `.counterbore d depth` or `.countersink d` (`LeanKernel/Holes.lean`).
 * A name is a tag, and changes no point, measure or mark. A tag of the user's that has a full stop in it is no different from the
   name of a feature.
 

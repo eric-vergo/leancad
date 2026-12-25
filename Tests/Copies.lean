@@ -213,6 +213,18 @@ def checks : List (String × (Unit → Bool)) := [
     (flange.bind (·.faceAxis (.face "flange.1.wall"))).toOption.any
         (fun a => a.point.x == 7 && a.point.y == 0 && (a.dir.cross (vec 0 0 1)).isZero) &&
       (flange.bind (·.faceAxis (.face "disc.top"))).toOption.isNone),
+  ("an axis is that of a round edge, or runs along a straight one, by the order of its two faces", fun _ =>
+    let along := fun (s : Res Solid) (a b : String) => (s.bind (·.edgeAxis (.edge a b))).toOption
+    (along flange "flange.1.wall" "disc.top").any
+        (fun a => a.point.x == 7 && a.point.y == 0 && a.dir.x.isZero && a.dir.y.isZero && a.dir.z.sign > 0) &&
+      (along plate "plate.front" "plate.top").any
+        (fun a => a.dir.x.sign < 0 && a.dir.y.isZero && a.dir.z.isZero && a.point.y == 0 && a.point.z == 1) &&
+      (along plate "plate.top" "plate.front").any (·.dir.x.sign > 0) && (along plate "plate.top" "plate.bottom").isNone),
+  ("a frame at a round edge is at its centre and points out of the flat face there", fun _ =>
+    let at_ := fun (a b : String) => (flange.bind (·.edgeFrame (.edge a b))).toOption
+    (at_ "flange.3.wall" "disc.top").any (fun f => f.o == vec 0 7 1 && f.k == vec 0 0 1 && f.i.cross f.j == f.k) &&
+      (at_ "disc.bottom" "flange.3.wall").any (fun f => f.o == vec 0 7 0 && f.k == vec 0 0 (-1) && f.over.k == vec 0 0 1) &&
+      (plate.bind (·.edgeFrame (.edge "plate.front" "plate.top"))).toOption.isNone),
   ("a mirror at a flat face that is picked, at the end of the arm and where it stands", fun _ =>
     let at_ := fun (pick : FacePick) => (reportOf (do
       let s ← feature (do
