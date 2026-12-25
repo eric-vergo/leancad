@@ -13,6 +13,7 @@ cylinder's or a cone's axis. It tells a size to try, and not that this size can 
 * `LeanKernel.Brep.gap`: how far a face goes on from one of its edges until another comes.
 * `LeanKernel.Brep.roundRoom`, `LeanKernel.Brep.bevelRoom`: the largest radius, and the largest sizes of a chamfer, that the faces
   leave room for.
+* `LeanKernel.Brep.crowded`: whether changes along two edges would touch or cross on a face.
 * `LeanKernel.fitting`: a refusal with a smaller size that can be made.
 
 ## Tags
@@ -31,8 +32,9 @@ def least (a b : Option Surd) : Option Surd :=
 namespace Brep
 open Solid
 
-/-- `b.gap e u h` is how far the face `u` of the edge `e` goes on from `e`, square to it, until the edge `h` of that face comes, over the
-length of `e`. It is none where `h` does not lie beside `e`, as an edge that starts at its end does not, and where it is not told. -/
+/-- `b.gap e u h` is how far the face `u` of the edge `e` goes on from `e`, square to it, until the edge `h` of that
+face comes, over the length of `e`. It is none where `h` does not lie beside `e`, as an edge that starts at its end
+does not, and where it is not told. -/
 def gap (b : Brep) (e : Edge) (u : Use) (h : Edge) : Option Surd := do
   if e.is h || !h.uses.any (fun w => w.surf = u.surf && w.out == u.out) then none
   if e.corners.any h.corners.contains then none
@@ -89,12 +91,15 @@ def gap (b : Brep) (e : Edge) (u : Use) (h : Edge) : Option Surd := do
       positive (if !outward then r - (d + r') else if r'.lt d then d - r' - r else r' - d - r)
     | _, _ => none
   | .circle c a .., _, .cyl .. | .circle c a .., _, .cone .. => match h.curve with
-    | .circle c' a' .. => if a.parallel a' then positive (i.dot (c' - c) / (if s matches .cyl .. then 1 else i.dot (a.smul (i.dot a / a.dot a)))) else none
+    | .circle c' a' .. =>
+      -- On a cone the way along the face has only a part along the axis.
+      let along := if s matches .cyl .. then 1 else i.dot (a.smul (i.dot a / a.dot a))
+      if a.parallel a' then positive (i.dot (c' - c) / along) else none
     | _ => none
   | _, _, _ => none
 
-/-- `b.strip e` is how wide a strip a round of radius 1 along the edge `e` takes of each of its two faces: `1 / tan (θ / 2)` for faces
-that meet at the angle `θ`. -/
+/-- `b.strip e` is how wide a strip a round of radius 1 along the edge `e` takes of each of its two faces: `1 / tan (θ
+/ 2)` for faces that meet at the angle `θ`. -/
 def strip (b : Brep) (e : Edge) : Option Surd := do
   let [u, v] := e.uses | none
   let at_ ← match e.curve, e.ends with
@@ -109,9 +114,9 @@ def strip (b : Brep) (e : Edge) : Option Surd := do
   let sin ← (rootOf "a sine" (1 - cos * cos)).toOption
   if sin.isZero then none else some ((1 + cos) / sin)
 
-/-- `b.roomFor l size` is the largest `k` for which strips of the faces beside the edges `l`, each `k` times as wide as `size` says, do not
-reach another edge of the face, nor the strip of another edge of `l`, and on a disc not its centre. The number `size` is asked for an
-edge and which of its faces it is. -/
+/-- `b.roomFor l size` is the largest `k` for which strips of the faces beside the edges `l`, each `k` times as wide
+as `size` says, do not reach another edge of the face, nor the strip of another edge of `l`, and on a disc not its
+centre. The number `size` is asked for an edge and which of its faces it is. -/
 def roomFor (b : Brep) (l : List Edge) (size : Edge → Use → Option Surd) : Option Surd :=
   l.foldl (init := none) fun m e => e.uses.foldl (init := m) fun m u => match size e u with
     | none => m
@@ -119,8 +124,9 @@ def roomFor (b : Brep) (l : List Edge) (size : Edge → Use → Option Surd) : O
       if w.sign ≤ 0 then m else
       let m := match e.curve, b.surfs[u.surf]? with
         | .circle c a _ _ r2, some s@(.plane ..) =>
-          let p := e.curve.point ((e.ends.map (·.1)).getD (.turn 1 0))
-          let inward := (beside b e p (e.curve.way ((e.ends.map (·.1)).getD (.turn 1 0))) u).toOption.any fun (_, _, i) => (i.dot (p - c)).sign < 0
+          let at_ := (e.ends.map (·.1)).getD (.turn 1 0)
+          let p := e.curve.point at_
+          let inward := (beside b e p (e.curve.way at_) u).toOption.any fun (_, _, i) => (i.dot (p - c)).sign < 0
           if inward && (s.grad p).parallel a then least m ((rootOf "a radius" r2).toOption.map (· / w)) else m
         | _, _ => m
       b.edges.foldl (init := m) fun m h => match b.gap e u h with
@@ -134,18 +140,34 @@ def roundRoom (b : Brep) (l : List Edge) : Option Surd :=
   let wide := l.map fun e => (e, b.strip e)
   b.roomFor l fun e _ => (wide.find? (·.1.is e)).bind (·.2)
 
-/-- The largest sizes, on the face for which `first` holds and on the other one, that the faces beside the edges `l` leave room for, each
-where it is told. The two are the same where `first` holds for none. -/
+/-- The largest sizes, on the face for which `first` holds and on the other one, that the faces beside the edges `l`
+leave room for, each where it is told. The two are the same where `first` holds for none. -/
 def bevelRoom (b : Brep) (l : List Edge) (first : Option (Use → Bool)) : Option Surd × Option Surd :=
   match first with
   | none => let m := b.roomFor l fun _ _ => some 1; (m, m)
   | some first =>
     (b.roomFor l fun _ u => if first u then some 1 else none, b.roomFor l fun _ u => if first u then none else some 1)
 
+/-- `b.crowded l` is an edge of `l` on whose face the change along it comes up to that along another edge of `l`, or
+past it, where one of the two is a rim and they do not run side by side, so that they touch in a point or cross. In
+`l` each edge has how wide a strip the change takes of its faces. The number is what the sizes would have to be
+multiplied by for the two just to touch. -/
+def crowded (b : Brep) (l : List (Edge × Surd)) : Option (Edge × Surd) :=
+  l.foldl (init := none) fun m (e, w) => l.foldl (init := m) fun m (h, w') =>
+    let aside := match e.curve, h.curve with
+      | .line .., .line .. => true
+      | .circle c a .., .circle c' .. => ((c' - c).cross a).isZero
+      | _, _ => false
+    if aside then m else e.uses.foldl (init := m) fun m u => match b.gap e u h with
+      | none => m
+      | some g =>
+        let k := g / (w + w')
+        if k.sign > 0 && !(1 : Surd).lt k && !m.any (fun (_, k') => !k.lt k') then some (e, k) else m
+
 end Brep
 
-/-- `fitting e size told` is the refusal `e` with the words `told` and the numbers `size` of a smaller change, where `made`, which makes that,
-is not refused. -/
+/-- `fitting e size told` is the refusal `e` with the words `told` and the numbers `size` of a smaller change, where
+`made`, which makes that, is not refused. -/
 def fitting (e : Refusal) (size : List Surd) (told : String) (made : Unit → Res Solid) : Refusal :=
   match made () with
   | .ok _ => { e with why := s!"{e.why}; {told}", operands := e.operands ++ size.map .number }

@@ -102,16 +102,17 @@ def sharedOf : List (List String) → List String
 /-- `isQualified t` is whether the name `t` says which feature it is of, as `base.top` does. -/
 def isQualified (t : String) : Bool := t.toList.contains '.'
 
-/-- `sideOf t` is the name `t` of a face without the feature it is of, in one word: `top` for `base.top`, `3_wall` for
-`holes.3.wall`. -/
-def sideOf (t : String) : String := "_".intercalate ((t.splitOn ".").drop 1)
+/-- `withinName t` is the name `t` of a face as it stands in the name of another face: `base:top` for `base.top`. So
+the name of a feature is always followed by a full stop or a colon, and a rename finds it. -/
+def withinName (t : String) : String := ":".intercalate (t.splitOn ".")
 
-/-- `joined l` is the name of a face that an operation makes where the faces with the names `l` meet: the words of `sideOf` in
-alphabetical order, so `right_top` for `base.top` and `base.right`. It does not depend on the order in which edges are picked or
-on how many there are, so another round in the same feature does not change it. It is none where a face has no name of a feature. -/
+/-- `joined l` is the name of a face that an operation makes where the faces with the names `l` meet: their names in
+alphabetical order, so `base:right&base:top` for `base.top` and `base.right`. It does not depend on the order in which
+edges are picked or on how many there are, so another round in the same feature does not change it, and edges between
+other faces have another name. It is none where a face has no name of a feature. -/
 def joined (l : List (List String)) : List String :=
   if l.isEmpty || l.any (!·.any isQualified) then [] else
-    ["_".intercalate ((((l.flatten.filter isQualified).map sideOf).eraseDups).mergeSort (· ≤ ·))]
+    ["&".intercalate (((l.flatten.filter isQualified).eraseDups.mergeSort (· ≤ ·)).map withinName)]
 
 /-- `t.among l` is whether the surface `t` is one of `l` (`Surf.same`). -/
 def Surf.among (t : Surf) (l : List Surf) : Bool := l.any fun u => (t.same u).isSome

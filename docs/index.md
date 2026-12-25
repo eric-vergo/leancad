@@ -237,10 +237,10 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   flat side square to an axis is `top`, `bottom`, `right`, `left`, `back` or `front` of the part it was made as, so a pocket's floor
   is the `bottom` of what was cut out. A curved side is a `wall`, the ends of an aslant cylinder or cone are `start` and `end` or
   `narrow` and `wide`, and any other side is a `face`. A face keeps the name it got first.
-* What a round or a chamfer makes has the names of the two faces beside its edge: `rounded.right_top` lies between `base.right` and
-  `base.top`, and the ball where three rounds meet is `rounded.front_right_top`. The words stand in the order of the alphabet, and the
-  name does not depend on which edges are picked with it or in what order. Rounds of several edges between the same two faces share
-  a name.
+* What a round or a chamfer makes has the names of the two faces beside its edge: `rounded.base:right&base:top` lies between `base.right` and
+  `base.top`, and the ball where three rounds meet is `rounded.base:front&base:right&base:top`. Between `base.top` and
+  `wall.right` it is `rounded.base:top&wall:right`. They stand in the order of the alphabet, and the name does not depend on which
+  edges are picked with it or in what order. Rounds of several edges between the same two faces share a name.
 * `numbered l` tells copies apart: `cuts plate (numbered l)` in the feature `holes` gives `holes.1.wall`, `holes.2.wall`. Copies
   without a number share a name.
 * `extruded`, `extrudedPath`, `revolved` and `revolvedPath` make what `extrude` and the others make, with a name for the wall over
@@ -252,8 +252,8 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   edge that runs along both has both names too, and either picks the whole of it. Of parts that share an arc, only the one at the
   arc's middle is told.
 * `filletedOnEach` makes rounds of several radii at once. `shelledOn faces t` hollows a part out to a wall of thickness `t`, open at
-  `faces`, and with `(outward := true)` puts the wall round it. The far side of the wall behind `base.right` is `right` of the feature
-  that makes the shell. `draftedOn faces pull level a` tilts faces, which keep their names.
+  `faces`, and with `(outward := true)` puts the wall round it. The far side of the wall behind `base.right` is `hollow.base:right` for
+  the feature `hollow` that makes the shell. `draftedOn faces pull level a` tilts faces, which keep their names.
 * A round or a chamfer that is too large for the faces beside its edges is refused, and where a smaller size is found and can be made
   the refusal gives it. A shell that is too thick for the part says what it has to be thinner than. Of these, each result
   is looked at again: a shell or a draft with a face that no face of the part has moved to is refused.

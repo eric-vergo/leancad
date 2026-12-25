@@ -189,7 +189,7 @@ def parts : List Case := [
       let base ← plate 8 4
       let rounded ← feature (base.filletedOn [.edge "plate.top" "plate.right"] r) "rounded"
       return rounded \ (← of "hole" (cylinder (vec 2 2 (-1)) (vec 2 2 2) 1))
-    pick := [.edge "hole.wall" "plate.top", .edge "rounded.right_top" "plate.top"]
+    pick := [.edge "hole.wall" "plate.top", .edge "rounded.plate:right&plate:top" "plate.top"]
     right := fun r p => p.z == 1 && (p.x == 8 - r || p.x == 2 && p.y == 3)
     sizes := [q 1 4, q 1 2]
     round := 0 }]

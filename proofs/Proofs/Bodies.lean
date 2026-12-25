@@ -16,6 +16,7 @@ change makes of it. So a boundary that is approximate puts nothing approximate i
 * `LeanKernel.Spec.onEachBodies`, `LeanKernel.Spec.onBodies`: a change gives in the place of each body either that body, or
   what the change makes of it under the same name.
 * `LeanKernel.Spec.calledBodies`: names of faces that are given to bodies change neither their names nor their shapes.
+* `LeanKernel.Spec.wholeBody`: a part of one solid is one body of that solid.
 
 ## Tags
 
@@ -64,6 +65,10 @@ def splitAsBodies : Prop := ∀ (b : Bodies) (c : Solid) (f : String) (l : List 
 /-- Names of faces that a feature gives to bodies leave each body its name and its shape. -/
 def calledBodies : Prop := ∀ (b t : Bodies) (f : String), instNamedBodies.called f b = .ok t →
   List.Forall₂ (fun x y => y.name = x.name ∧ y.solid.bare = x.solid.bare) b.list t.list
+
+/-- A part of one solid, where one of several bodies is wanted, is the one body of that solid, without a name. -/
+def wholeBody : Prop := ∀ (x : Res Solid) (t : Bodies), Res.whole x = .ok t ∨ instCoeResSolidBodies.coe x = .ok t →
+  ∃ s, x = .ok s ∧ t.list = [.of "" s]
 
 end Spec
 
@@ -128,6 +133,12 @@ theorem Spec.onBodies_holds : Spec.onBodies := fun b t n change h =>
   (Spec.onEachBodies_holds b t [n] change h).imp fun _ _ hx => by simpa using hx
 
 theorem Spec.bodyOf_holds : Spec.bodyOf := fun _ _ => ⟨rfl, rfl⟩
+
+theorem Spec.wholeBody_holds : Spec.wholeBody := fun x t h => by
+  replace h : Res.whole x = .ok t := h.elim id id
+  cases x with
+  | error e => cases h
+  | ok s => cases h; exact ⟨s, rfl, rfl⟩
 
 theorem Spec.noBody_holds : Spec.noBody := rfl
 
