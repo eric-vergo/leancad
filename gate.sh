@@ -9,7 +9,7 @@
 #                              it builds nothing and ends "selftest PASS" (exit 0) or "selftest FAIL" (exit 1)
 #
 # Of CI's jobs, the gate runs "kernel and proofs" (proofs) and "leancad's own tests" (tests), every check of each,
-# with 1000 random pairs where CI runs 100, and with the proofs of Large, which CI does not build; it does not
+# with 1000 random pairs where CI runs 100, and with the proofs of LongProofs, which CI does not build; it does not
 # install Open CASCADE, as CI does, but uses the interpreter in PYTHON. It does not run "brep-bench" (bench), nor
 # "results page" (page), which only publishes what bench measured. bench checks out the external brep-bench
 # repository at the head of its main branch, builds its tools with Rust and runs every case of the bench, with a
@@ -22,9 +22,10 @@
 #   tolerances  .github/tolerances.py: no more raw tolerances than there were
 #   floats      .github/floats.py: no more floats on the tested path than there were
 #   picture     lake exe sponge draws the same picture as Examples/sponge.png
-#   proofs      lake build in proofs/, with Mathlib as it is already built, and then lake build Large, whose proofs
-#               take minutes and more than 10 GB of memory each
-#   axioms      lake env lean --run axioms.lean Proofs Large in proofs/: nothing rests on more than the standard axioms
+#   proofs      lake build in proofs/, with Mathlib as it is already built, and then lake build LongProofs, whose
+#               proofs take minutes and more than 10 GB of memory each
+#   axioms      lake env lean --run axioms.lean Proofs LongProofs in proofs/: nothing rests on more than the
+#               standard axioms
 #   tests       lake exe tests with all 1000 random pairs (CI runs 100); the STEP files go to the logs folder
 #   step-files  .github/step.py on those STEP files; it needs Open CASCADE, the Python module OCP
 # Every step runs whatever the steps before it gave, except axioms without proofs and step-files without tests.
@@ -328,8 +329,8 @@ step kernel lake build
 step tolerances "$py" .github/tolerances.py
 step floats "$py" .github/floats.py
 step picture sh -c 'lake exe sponge "$1" && cmp "$1" Examples/sponge.png' sh "$logs/sponge.png"
-step proofs sh -c 'cd proofs && lake build && lake build Large'
-needs axioms proofs && step axioms sh -c 'cd proofs && lake env lean --run axioms.lean Proofs Large'
+step proofs sh -c 'cd proofs && lake build && lake build LongProofs'
+needs axioms proofs && step axioms sh -c 'cd proofs && lake env lean --run axioms.lean Proofs LongProofs'
 step tests lake exe tests "$logs/made" 1000
 needs step-files tests && step step-files check_step_files
 

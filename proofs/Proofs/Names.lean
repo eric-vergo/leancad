@@ -95,7 +95,7 @@ theorem exactness_withSides (s : Solid) (l : List (Surf × List String)) :
 theorem bare_unnamed (s : Solid) : s.unnamed.bare = s.bare := bare_renoted _ s
 
 theorem exactness_unnamed (s : Solid) : s.unnamed.exactness = s.exactness :=
-  exactness_renoted (g := fun n => { mark := n.mark }) (fun _ => rfl) s
+  exactness_renoted (g := fun n => { mark := n.mark, remarks := n.remarks }) (fun _ => rfl) s
 
 theorem bare_renamed (made s : Solid) (l : Unit → List (Surf × List String)) : (made.renamed s l).bare = made.bare := by
   unfold renamed

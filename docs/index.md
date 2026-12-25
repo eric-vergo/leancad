@@ -17,7 +17,7 @@ introduction, an example and an overview of the files.
   `lake env lean --load-dynlib=.lake/build/lib/libleancad_LeanKernel.dylib --run Examples/PartsBench.lean [NAME …]`
   (`.so` in place of `.dylib` on Linux).
 * To check the proofs, which need Mathlib and [LeanCert](https://github.com/alerad/leancert), run `lake build` in `proofs/`. The proofs in
-  `proofs/Large` take minutes and more than 10 GB of memory each, and are built by `lake build Large`.
+  `proofs/LongProofs` take minutes and more than 10 GB of memory each, and are built by `lake build LongProofs`.
 
 ## Using leancad as a dependency
 

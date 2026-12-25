@@ -246,9 +246,13 @@ theorem tame_of_tested {c : Cutter} (h : ∀ box t, c.solidFor box = .ok t → t
 theorem tame_solid {s : Solid} (h : s.Tested) : (s : Cutter).Tame :=
   tame_of_tested fun _ t e => by obtain rfl := Except.ok.inj e; exact h
 
-private theorem bare_taggedOn (s : Solid) (pick : Surf → Bool) (t : String) : (s.taggedOn pick t).bare = s.bare := by
-  unfold taggedOn withSides
-  split <;> rfl
+private theorem tested_taggedOn {s : Solid} (h : s.Tested) (pick : Surf → Bool) (t : String) : (s.taggedOn pick t).Tested := by
+  unfold taggedOn
+  split
+  · exact h
+  · split
+    · simp [Tested, surfsOf]
+    · exact (tested_of_bare (by unfold withSides; split <;> rfl)).2 h
 
 /-- A plane is tame. Where its normal is zero it refuses. -/
 theorem tame_plane (p n : P3) : (plane p n).Tame := tame_of_tested fun _ t e => by
@@ -256,7 +260,7 @@ theorem tame_plane (p n : P3) : (plane p n).Tame := tame_of_tested fun _ t e => 
   split at e
   · cases e
   obtain rfl := Except.ok.inj e
-  refine (tested_of_bare (t := halfSpace (-n) (-(n.dot p))) (bare_taggedOn _ _ _)).2 fun f hf => ?_
+  refine tested_taggedOn (s := halfSpace (-n) (-(n.dot p))) (fun f hf => ?_) _ _
   obtain rfl : f = .plane (-n) (-(n.dot p)) := by simpa [halfSpace, surfsOf] using hf
   trivial
 

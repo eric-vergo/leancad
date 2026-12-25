@@ -1295,12 +1295,12 @@ and splits no edge. A tool that is closed off far outside what it cuts has sever
 solid nowhere together is left out, as no edge lies on their curves. The chord that cuts off the cap of an arc in a turned outline
 is of this kind beside the surfaces of another tool.
 
-Where all surfaces are planes no pair is left out: their lines are found at once, and Lean's kernel can compute the boundary of such
-a solid only without this look at its parts. -/
+Where there are fewer than ten surfaces, or all are planes, no pair is left out: their curves are few or found at once, and Lean's
+kernel can compute the boundary of such a solid only without this look at its parts. -/
 def tabled (solid : Solid) :
     Table × Rule × List ((Surf × List Place) × (Surf × List Place)) × List ((Surf × List Place) × (Surf × List Place)) :=
   let (tab, rule) := solid.number (some ⟨none, []⟩) []
-  match if tab.all (·.1 matches .plane ..) then none else solid.extent with
+  match if tab.length < 10 || tab.all (·.1 matches .plane ..) then none else solid.extent with
   | none => (tab, rule, pairs tab, [])
   | some b =>
     let (ones, twos) := bearing (tab.map (·.1)) rule 16384 b

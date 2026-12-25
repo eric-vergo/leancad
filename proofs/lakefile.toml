@@ -28,8 +28,7 @@ rev = "fe6aa4903b16e9b27209deac8a64302abd62e030"
 name = "Proofs"
 globs = ["Proofs.+"]
 
-# Proofs in which Lean's kernel computes so much that one takes minutes and more than 10 GB of memory. `lake build Large` builds
-# them, and `lake build` does not.
+# Proofs that take Lean's kernel minutes and more than 10 GB. `lake build` leaves them out; `lake build LongProofs` checks them.
 [[lean_lib]]
-name = "Large"
-globs = ["Large.+"]
+name = "LongProofs"
+globs = ["LongProofs.+"]
