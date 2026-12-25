@@ -262,9 +262,11 @@ def checks : List (String × Bool) := [
     -- Leaning by 25/312 up to a height of 1 moves the wall by less than the overlap.
     let low := feature (name := "low") do return (← part) ∩ halfSpace (vec 0 0 1) 2
     let leant := fun (s : Res Solid) (a : Angle) => (do (← s).draftedOn [.face "part.1.right"] pull 1 a : Res Solid)
-    let ways := [lean, { lean with sin := -lean.sin }]
-    ways.any (fun a => saying "not meet each other as before" (leant part a)) &&
-      ways.all fun a => (leant low a).toOption.isSome),
+    let back := { lean with sin := -lean.sin }
+    -- The low part is 288 less a pocket of 12 and one of 125/8 with 1/4 in both. The wall leans over 2 by 25/624 on average.
+    saying "its faces would not meet each other as before; take a smaller angle, or draft before the parts beside the face are made"
+        (leant part back) && volume (leant part lean) == some "90907/39" &&
+      volume (leant low lean) == some "40645/156" && volume (leant low back) == some "20335/78"),
   ("a wall around a part with two cuts that touch, or with one that ends level with another face, has the volume of its faces' walls",
     let part := fun (l : List Solid) => feature (name := "part") do return cuts (block (vec 0 0 0) (vec 12 12 6)) (numbered l)
     let wall := fun (l : List Solid) (t : Surd) => volume (do (← part l).shelledOn [] t (outward := true))
