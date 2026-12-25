@@ -551,17 +551,19 @@ def near (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (sharp : B
 the surfaces of the recipe with the boundary `b`, with their tags, are `named` (`Solid.surfTags`). The surface of a face
 that is offset carries the tags of the face, which has moved there. With `walls`, the face stays where it is, and the
 offset one is the far side of a wall: it carries only the tags that every face next to that face has too, and which so name
-more than the one face. The surface about an edge or a vertex carries the tags that every face there carries. -/
+more than the one face. The surface about an edge or a vertex carries the tags that every face there carries. Where `sole`
+gives the names of a face (`Solid.soleNames`), it carries those, and the surfaces about edges and vertices carry none. -/
 def nearNames (b : Brep) (t : Surd) (inward : Bool) (kept : Surf → Bool) (named : List (Surf × List String))
-    (walls : Bool) : List (Surf × List String) :=
+    (walls : Bool) (sole : Surf → Bool → Option (List String) := fun _ _ => none) : List (Surf × List String) :=
   let tags := b.surfs.map (·.tagsIn named)
-  let tagsAt := fun (l : List Edge) => sharedOf (l.flatMap fun e => e.uses.map fun u => tags[u.surf]?.getD [])
+  let tagsAt := fun (l : List Edge) => sharedOf <| l.flatMap fun e => e.uses.map fun u =>
+    if (b.surfs[u.surf]?).any fun f => (sole f u.out).isSome then [] else tags[u.surf]?.getD []
   let faces := b.faceSides.filterMap fun (i, out) => do
     let f ← b.surfs[i]?
     if !kept (f.facingOut out) then none
     let moved ← (Surf.out f (if out != inward then t else -t)).toOption.join
     let edges := b.edges.filter (·.uses.any (·.surf == i))
-    return (moved, if walls && !edges.isEmpty then tagsAt edges else tags[i]?.getD [])
+    return (moved, (sole f out).getD (if walls && !edges.isEmpty then tagsAt edges else tags[i]?.getD []))
   let tubes := b.edges.filterMap fun e => match e.curve with
     | .line p v => some (Surf.cyl p v (t * t), tagsAt [e])
     | .circle c a _ _ r2 => (rootOf "a circle's radius" r2).toOption.map fun r => (Surf.torus c a r t, tagsAt [e])
@@ -621,7 +623,7 @@ def grown (s : Solid) (t : Surd) : Res Solid := Res.asked "grown" s!"a solid gro
   let b ← Brep.make s
   let made := unions (s :: (← near b t false fun _ => true))
   -- No face of `s` is left, unless nothing grows.
-  let new := fun () => nearNames b t false (fun _ => true) s.surfTags false
+  let new := fun () => nearNames b t false (fun _ => true) s.surfTags false s.soleNames
   return (if t.isZero then made else made.renamed s new).withMark b.exactness
 
 /-- The set of points of the solid `s` at least `t` from its outside. Where it reads the boundary of `s`, it is no
@@ -649,7 +651,7 @@ def shrunk (s : Solid) (t : Surd) : Res Solid := Res.asked "shrunk" s!"a solid s
   if let some x ← each s then return x
   let b ← Brep.make s
   let made := cuts s (← near b t true fun _ => true)
-  let new := fun () => nearNames b t true (fun _ => true) s.surfTags false
+  let new := fun () => nearNames b t true (fun _ => true) s.surfTags false s.soleNames
   return (if t.isZero then made else made.renamed s new).withMark b.exactness
 
 /-- The set of points of the solid `s` within `t` of its faces, except faces on the surfaces that `opening`

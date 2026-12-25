@@ -67,7 +67,7 @@ deriving Repr, Inhabited
 
 /-- `outward g lo hi` is an interval that has all numbers from `lo` to `hi` inside it, with multiples of `g` for its ends, where `g`
 is positive. -/
-def outward (g lo hi : Rat) : Rat × Rat := (((lo / g).floor - 1 : Int) * g, ((hi / g).ceil + 1 : Int) * g)
+private def outward (g lo hi : Rat) : Rat × Rat := (((lo / g).floor - 1 : Int) * g, ((hi / g).ceil + 1 : Int) * g)
 
 namespace Window
 

@@ -842,8 +842,8 @@ and the volume of the solid between them is finite and no further from the numbe
 the ±. -/
 theorem volume_shown {l : List Outline} {matching : Matching} {t : Loft}
     (h : Spec.Straight l matching t) :
-    ∃ c, t.Fits c ∧ Traces t.around c l ∧ MeasureTheory.volume (t.body c) ≠ ⊤ ∧
-      |MeasureTheory.volume.real (t.body c) - (t.bounds.shown.1 * Tight.Answer.place t.bounds.shown.2.2 : ℚ)| ≤
+    ∃ c, t.Fits c ∧ Traces t.around c l ∧ MeasureTheory.volume (t.straightBody c) ≠ ⊤ ∧
+      |MeasureTheory.volume.real (t.straightBody c) - (t.bounds.shown.1 * Tight.Answer.place t.bounds.shown.2.2 : ℚ)| ≤
         (t.bounds.shown.2.1 * Tight.Answer.place t.bounds.shown.2.2 : ℚ) :=
   let ⟨_, c, h1, h2, h3⟩ := Spec.loftBetween_holds l matching t h
   ⟨c, h1, h2, h3.1, h3.shown⟩

@@ -242,16 +242,23 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   `base.top`, and the ball where three rounds meet is `rounded.base:front&base:right&base:top`. Between `base.top` and
   `wall.right` it is `rounded.base:top&wall:right`. They stand in the order of the alphabet, and the name does not depend on which
   edges are picked with it or in what order. Rounds of several edges between the same two faces share a name.
-* `numbered l` tells copies apart: `cuts plate (numbered l)` in the feature `holes` gives `holes.1.wall`, `holes.2.wall`. Copies
-  without a number share a name.
+* A feature that makes several shapes numbers them from the second on, by their places in the recipe: the tops of two blocks in
+  the feature `lugs` are `lugs.top` and `lugs.piece2.top`. It does so where each is a block, a cylinder, a cone, a ball or a
+  half-space.
+* `numbered l` tells copies apart: `cuts plate (numbered l)` in the feature `holes` gives `holes.1.wall`, `holes.2.wall`. In a
+  pattern of rows and columns, number the copies in a row, and then the rows, so that a longer row changes no other number.
+* A face has the names of the parts that bound the solid there, and no name of a part that was cut away or covered at that place.
+  The pieces that a round or a chamfer makes have names of that feature only.
 * `extruded`, `extrudedPath`, `revolved` and `revolvedPath` make what `extrude` and the others make, with a name for the wall over
   each side of the outline: the one it is given, or `side1`, `side2` and so on (`LeanKernel/Outlined.lean`).
 * A pick says how many edges or faces it is for, and is refused where it finds another number, with what it found. So when a size
   changes, a round stays on its edge or is refused. `ends` picks by the faces that an edge ends at. `nth` counts along the straight
   line that the edges lie on, and is refused where they lie on none.
+* A name that several faces of the recipe have picks nothing, also where only one of them shows. `Brep.edgePicks` and
+  `Brep.facePicks` give the pick to write for an edge or a face that a person points at, each tried, or say why there is none.
 * Where two parts are flush, their faces are one face, which has the names of both. A pick of it has to give them all (`also`). An
-  edge that runs along both has both names too, and either picks the whole of it. Of parts that share an arc, only the one at the
-  arc's middle is told.
+  edge that runs along both has both names too, and either picks the whole of it. Where an edge was followed in floating point and
+  several parts have its surface, their names are not shown there, and a pick by them is refused.
 * `filletedOnEach` makes rounds of several radii at once. `shelledOn faces t` hollows a part out to a wall of thickness `t`, open at
   `faces`, and with `(outward := true)` puts the wall round it. The far side of the wall behind `base.right` is `hollow.base:right` for
   the feature `hollow` that makes the shell. `draftedOn faces pull level a` tilts faces, which keep their names.
@@ -260,11 +267,17 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   is looked at again: a shell or a draft with a face that no face of the part has moved to is refused. `shelledOn` and `sharply` move
   the sides of a recipe's parts one by one only where the boundary shows that this moves the faces of the part, all of
   them still meeting as before (`Brep.moves`). Else they go by the faces themselves, since two cuts side by side would come apart.
-* A feature that is refused refuses every one after it, with the same reason and its own name in `Refusal.feature`. `suppressed
-  before after` leaves the feature `after` out. Where `after` splits a part of one solid, what is left is one body without a name.
+* A feature that is refused refuses every one after it, with the same reason and its own name in `Refusal.feature`. So is a feature
+  of several bodies where one of them has a refused part (`Spec.soundBodies_holds`). `suppressed before after` leaves the feature
+  `after` out. Where `after` splits a part of one solid, what is left is one body without a name.
 * `(← part).split tool` gives two bodies, `f.inside` and `f.outside` for the feature `f`, and `Bodies.split` splits some or all of
   several. A body that no feature changes keeps its boundary and its report. `Spec.splitBodies_holds` says which bodies a split gives.
+  Where one tool splits a part a second time, in another place, its names get the split before them: `right.knife.wall`.
   `Examples/Features/PuzzleCube.lean` splits a cube into 27.
+* `(← part).cutBy tool` cuts a solid from the bodies of a part, `keptIn` keeps what lies in it, `joinTo` joins it to one body, and
+  `withBody` makes it a body of its own (`LeanKernel/Joining.lean`).
+* `(← part).drilledOn (.face "base.top") [(1, 1), (3, 1)] (.through 1)` drills holes into a flat face at places of its plane. A hole
+  is `.through d` or `.blind d depth`, and its mouth `.counterbore d depth` or `.countersink d` (`LeanKernel/Holes.lean`).
 * A name is a tag, and changes no point, measure or mark. A tag of the user's that has a full stop in it is no different from the
   name of a feature.
 
@@ -1055,6 +1068,46 @@ triangles, the picture and the STEP file (`Loft.mesh`, `Loft.picture`, `Loft.ste
 For a simple closed curve of smooth pieces, whatever they are, `proofs/Proofs/RoundArea.lean` proves that the integral round it is
 twice the area inside, up to its sign (`ClosedCurve.volume_inside`), that it winds once, always the same way, round each point inside and
 not at all round those outside (`ClosedCurve.exists_winding`), and that its own points have no area (`SmoothPieces.volume_track`).
+
+### Threads, pipes and smooth outlines
+
+These shapes are features of a part as solids are, but they are computed in floating point and **approximate**: nothing about
+them is exact or proved. A solid that one is joined to, or that it is cut from, gives a part that is approximate too.
+
+```lean
+import LeanKernel
+open LeanKernel Solid Loft
+
+def plate : Res Solid := feature do return block (vec (-15) (-15) 0) (vec 15 15 8)
+def bolt : Res Built := feature do Approx.thread 10 (3 / 2) 20
+def tapped : Res Built := feature do
+  return (← plate) \ (← Approx.thread 10 (3 / 2) 10 (side := .inside) (plane := { Approx.flat with o := vec 0 0 (-1) }))
+def pipe : Res Built := feature do
+  Approx.pipe (.bent [vec 0 0 0, vec 40 0 0, vec 40 30 0] 8) 3 (wall := 1 / 2)
+def wire : Res Built := feature do Approx.pipe (.through [vec 0 0 0, vec 10 0 5, vec 20 10 0]) 2
+def cam : Res Built := feature do Approx.extruded [(14, 0), (0, 10), (-10, -4), (0, -9)] 0 6
+def bowl : Res Built := feature do Approx.revolved [(10, 0), (13, 4), (10, 9), (6, 4)] 270
+```
+
+| Shape | Its arguments |
+| --- | --- |
+| `Approx.thread` | The outer diameter, the pitch and the length. `(hand := .left)`, `(side := .inside)`, `(clearance := …)` of the radius, and `(depth := …)`, which is otherwise that of ISO 68-1 |
+| `Approx.pipe` | The path, the outer radius, and `(wall := …)` for a bore. The path is `.legs start [.line p, .turn p, .arc through p, …]`, where a turn is the arc that goes on in the same direction, `.bent points radius` with a bend at each corner, or `.through points`, a smooth curve |
+| `Approx.extruded` | The points of a smooth closed outline, in order round it, and two heights |
+| `Approx.revolved` | The same points, to the right of the second axis of the plane, about which they are revolved, and an angle |
+
+* Each takes `(plane := …)`, a frame such as `Solid.faceFrame` gives, in which its numbers are meant.
+* A shape that would cross itself is refused with the number that would work: the pitch or the depth of a thread, and the radius
+  of a pipe on a path that bends too tightly or comes too close to itself. A path with a corner is refused.
+* `b.told` and `b.volumeWithin` are for exact solids and lofts, and refuse these. `b.approximateVolume` gives a volume where two computations agree:
+  the triangles and a formula for one shape by itself, within half a percent, and the triangles and a count of points for a part of
+  several, within one percent. This is no bound.
+* `b.mark` is `approximate`. No such part can be turned into a `Solid`. Rounds, chamfers, shells, drafts, splits and frames on faces are
+  refused for it, so they are to be made on the exact solid before it is joined to a thread or a pipe.
+* `b.faces` gives the triangles with the names of the faces, as `bolt.crest`, `bolt.flank`, `bolt.root`, `pipe.outside`, `pipe.inside`,
+  `cam.wall`, and `start` and `end` or `top` and `bottom` for the flat ones. The names are for a picture and pick nothing.
+* `b.step` writes the file. Its edges are compared with the surfaces beside them, and the surfaces are not compared with the shape.
+* `bodies.beside "wire" x` puts such a shape as a body of its own beside others, which stay exact. It is neither split nor changed there.
 
 ### What the tests compare
 

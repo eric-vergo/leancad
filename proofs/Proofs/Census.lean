@@ -1,6 +1,7 @@
 import Lean
 import Proofs.Bodies
 import Proofs.Copies
+import Proofs.Joining
 import Proofs.Marks
 
 /-!
@@ -40,7 +41,7 @@ def marked : List (Name × Name) := [
   (``Solid.filletedEdgesOnce, ``Spec.filletedEdgesOnceMark_holds), (``Solid.filletedEdges, ``Spec.filletedEdgesMark_holds),
   (``Solid.filletedOn, ``Spec.filletedOnMark_holds),
   (``Solid.filletedOnEach, ``Spec.filletedOnEachMark_holds), (``Solid.shelledOn, ``Spec.shelledOnMark_holds),
-  (``Solid.draftedOn, ``Spec.draftedOnMark_holds),
+  (``Solid.draftedOn, ``Spec.draftedOnMark_holds), (``Solid.drilledOn, ``Spec.drilledOnMark_holds),
   (``Solid.bevelledEach, ``Spec.bevelledEachMark_holds), (``Solid.bevelled, ``Spec.bevelledMark_holds),
   (``Solid.bevelledTo, ``Spec.bevelledToMark_holds), (``Solid.blended, ``Spec.blendedMark_holds),
   (``Solid.filletedOnce, ``Spec.filletedOnceMark_holds), (``Solid.filleted, ``Spec.filletedMark_holds),
@@ -64,7 +65,7 @@ def steps : List (Name × Name) := [
   (``Solid.Corner.between, ``Solid.Corner.piece), (``Solid.Corner.run, ``Solid.rounded)]
 
 /-- The functions that read a boundary only to choose, or keep it beside the recipe it is of, and put nothing of it into a
-recipe, each with the theorem that says what recipes they give. -/
+recipe, or hand a solid on to a function above, each with the theorem that says what recipes they give. -/
 def choosing : List (Name × Name) := [
   (``Bodies.split, ``Spec.splitBodies_holds), (``Solid.split, ``Spec.solidSplitBodies_holds),
   (``Bodies.onEach, ``Spec.onEachBodies_holds), (``Bodies.on, ``Spec.onBodies_holds),
@@ -75,7 +76,14 @@ def choosing : List (Name × Name) := [
   (``Bodies.apart, ``Spec.apartBodies_holds), (``Bodies.copied, ``Spec.copiedBodies_holds), (``Bodies.mirrored, ``Spec.mirroredBodies_holds),
   (``Solid.copiedApart, ``Spec.copiedApartBodies_holds), (``Solid.mirroredApart, ``Spec.mirroredApartBodies_holds),
   (``Solid.apartAlong, ``Spec.apartAlongBodies_holds), (``Solid.apartAround, ``Spec.apartAroundBodies_holds),
-  (``Bodies.copiedAlong, ``Spec.copiedAlongBodies_holds), (``Bodies.copiedAround, ``Spec.copiedAroundBodies_holds)]
+  (``Bodies.copiedAlong, ``Spec.copiedAlongBodies_holds), (``Bodies.copiedAround, ``Spec.copiedAroundBodies_holds),
+  (``Solid.bodies, ``Spec.oneBody_holds), (``Body.ofBuilt, ``Spec.builtBody_holds), (``Bodies.beside, ``Spec.besideBodies_holds),
+  (``Loft.Built.filletedOn, ``Spec.roundBuilt_holds), (``Loft.Built.chamferedOn, ``Spec.chamferBuilt_holds),
+  (``Loft.Built.shelledOn, ``Spec.shellBuilt_holds), (``Loft.Built.draftedOn, ``Spec.draftBuilt_holds),
+  (``Loft.Built.split, ``Spec.splitBuilt_holds),
+  (``Bodies.met, ``Spec.metBodies_holds), (``Bodies.cutBy, ``Spec.cutByBodies_holds), (``Bodies.keptIn, ``Spec.keptInBodies_holds),
+  (``Bodies.joinTo, ``Spec.joinToBodies_holds), (``Bodies.withBody, ``Spec.withBodyBodies_holds),
+  (``Solid.withBody, ``Spec.withBodySolid_holds), (``Solid.drilled, ``Spec.drilledRecipe_holds)]
 
 /-- Whether the module `m` is one of the kernel's. -/
 def ofKernel (m : Name) : Bool := (`LeanKernel).isPrefixOf m

@@ -1,4 +1,4 @@
-import Mathlib
+import Mathlib.Topology.Instances.Real.Lemmas
 
 /-!
 # Families of solids

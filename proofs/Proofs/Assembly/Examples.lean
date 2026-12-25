@@ -1,5 +1,5 @@
+import Proofs.Assembly.Motions
 import Proofs.Assembly.Rings
-import Proofs.Assembly.Slides
 import Proofs.Assembly.Tolerance
 import Proofs.Assembly.Turning
 
@@ -21,6 +21,8 @@ kernel can write, is said by `Assembly.sizedParts_holds`, and `Assembly.fit_of_s
   upright. One of side 7.1 neither stands lengthwise through the hole nor can be pushed straight through it, however it is held.
 * `Examples.Assembly.short_peg_passes`: a peg of side 7.1 that is only 6 long cannot stand through the hole either, but slides through on its side.
 * `Examples.Assembly.rod_fits`, `Examples.Assembly.rod_too_large`: a round peg in a square hole, as the first two.
+* `Examples.Assembly.peg_no_motion`, `Examples.Assembly.rod_no_motion`: no motion at all takes the longer peg or rod that is too large through its
+  hole. By `Examples.Assembly.peg_moves`, `Examples.Assembly.rod_moves` and `Examples.Assembly.short_peg_moves` some motion takes the others through.
 * `Examples.Assembly.links_hold`: two links of a chain.
 * `Examples.Assembly.shaft_runs`: a shaft of 10 mm in its hole, for every size in the tolerances.
 
@@ -98,8 +100,8 @@ theorem peg_fits : ∃ s t, peg = .ok s ∧ bored = .ok t ∧ s.no = none ∧ t.
   exact ⟨_, _, rfl, rfl, accepted (by decide +kernel), accepted (by decide +kernel), ⟨g, h⟩, k⟩
 
 /-- **No push along the axis of the round hole takes the long peg of side 7.1 through it.** In no position does it stand lengthwise through it,
-one end on each side, and from no position, upright, aslant or lying, does such a push take it through. Whether it can be worked through by tilting
-it on the way is not said. -/
+one end on each side, and from no position, upright, aslant or lying, does such a push take it through. That
+no other motion does either is `peg_no_motion`. -/
 theorem peg_too_large : ∃ s t, bigPeg = .ok s ∧ bored = .ok t ∧ s.no = none ∧ t.no = none ∧
     (¬ ∃ g, StandsThrough g 20 2 s.regular t.regular drill.regular) ∧ ¬ ∃ g, SlidesThrough g 2 s.regular t.regular drill.regular := by
   have h := (squarePegRoundHole_holds (.ofRat (71 / 10)) 20 8 2 5 (Surd.fit_ofRat _) (fit_nat 20) (fit_nat 8) (fit_nat 2) (fit_nat 5)
@@ -121,6 +123,30 @@ theorem short_peg_passes : ∃ s t, shortPeg = .ok s ∧ bored = .ok t ∧ s.no 
   simp only [val_nat, Surd.val_ofRat] at h k
   exact ⟨_, _, rfl, rfl, accepted (by decide +kernel), accepted (by decide +kernel), fun q => absurd (h q) (by norm_num), k⟩
 
+/-- Some motion takes the peg of side 7 through the round hole. -/
+theorem peg_moves : ∃ s t, peg = .ok s ∧ bored = .ok t ∧ s.no = none ∧ t.no = none ∧
+    MovesThrough 2 s.regular t.regular drill.regular := by
+  have h := squarePegMotion_holds 7 20 8 2 5 (fit_nat 7) (fit_nat 20) (fit_nat 8) (fit_nat 2) (fit_nat 5)
+    (by vals) (by vals) (by vals) (by vals) (by vals)
+  simp only [val_nat, Surd.val_ofRat] at h
+  exact ⟨_, _, rfl, rfl, accepted (by decide +kernel), accepted (by decide +kernel), h.1 (.inl (by norm_num))⟩
+
+/-- Some motion takes the short peg of side 7.1 through the round hole. -/
+theorem short_peg_moves : ∃ s t, shortPeg = .ok s ∧ bored = .ok t ∧ s.no = none ∧ t.no = none ∧
+    MovesThrough 2 s.regular t.regular drill.regular := by
+  have h := squarePegMotion_holds (.ofRat (71 / 10)) 6 8 2 5 (Surd.fit_ofRat _) (fit_nat 6) (fit_nat 8) (fit_nat 2) (fit_nat 5)
+    (by vals) (by vals) (by vals) (by vals) (by vals)
+  simp only [val_nat, Surd.val_ofRat] at h
+  exact ⟨_, _, rfl, rfl, accepted (by decide +kernel), accepted (by decide +kernel), h.1 (.inr (by norm_num))⟩
+
+/-- **No motion takes the long peg of side 7.1 through the round hole**, however it turns, tilts and moves sideways on the way. -/
+theorem peg_no_motion : ∃ s t, bigPeg = .ok s ∧ bored = .ok t ∧ s.no = none ∧ t.no = none ∧
+    ¬ MovesThrough 2 s.regular t.regular drill.regular := by
+  have h := squarePegMotion_holds (.ofRat (71 / 10)) 20 8 2 5 (Surd.fit_ofRat _) (fit_nat 20) (fit_nat 8) (fit_nat 2) (fit_nat 5)
+    (by vals) (by vals) (by vals) (by vals) (by vals)
+  simp only [val_nat, Surd.val_ofRat] at h
+  exact ⟨_, _, rfl, rfl, accepted (by decide +kernel), accepted (by decide +kernel), fun k => absurd ((h.2 (by norm_num)).1 k) (by norm_num)⟩
+
 /-- A round peg of diameter 12 and length 20. -/
 def rod : Res Solid := .ok (cylinder (vec 0 0 0) (vec 0 0 20) 6)
 
@@ -141,7 +167,7 @@ theorem rod_fits : ∃ s t, rod = .ok s ∧ wide = .ok t ∧ s.no = none ∧ t.n
   exact ⟨_, _, rfl, rfl, accepted (by decide +kernel), accepted (by decide +kernel), ⟨g, h⟩, k⟩
 
 /-- **No push along the axis of the square hole takes the wider round peg through it.** In no position does it stand lengthwise through it, and
-from no position does such a push take it through. Whether it can be worked through by tilting it on the way is not said. -/
+from no position does such a push take it through. That no other motion does either is `rod_no_motion`. -/
 theorem rod_too_large : ∃ s t, bigRod = .ok s ∧ wide = .ok t ∧ s.no = none ∧ t.no = none ∧
     (¬ ∃ g, StandsThrough g 20 2 s.regular t.regular punch.regular) ∧ ¬ ∃ g, SlidesThrough g 2 s.regular t.regular punch.regular := by
   have h := (roundPegSquareHole_holds (.ofRat (601 / 100)) 20 8 2 6 (Surd.fit_ofRat _) (fit_nat 20) (fit_nat 8) (fit_nat 2) (fit_nat 6)
@@ -151,6 +177,22 @@ theorem rod_too_large : ∃ s t, bigRod = .ok s ∧ wide = .ok t ∧ s.no = none
   simp only [val_nat, Surd.val_ofRat] at h k
   exact ⟨_, _, rfl, rfl, accepted (by decide +kernel), accepted (by decide +kernel), fun q => absurd (h q) (by norm_num),
     fun q => absurd (k q) (by norm_num)⟩
+
+/-- Some motion takes the round peg that is as wide as the square hole through it. -/
+theorem rod_moves : ∃ s t, rod = .ok s ∧ wide = .ok t ∧ s.no = none ∧ t.no = none ∧
+    MovesThrough 2 s.regular t.regular punch.regular := by
+  have h := roundPegMotion_holds 6 20 8 2 6 (fit_nat 6) (fit_nat 20) (fit_nat 8) (fit_nat 2) (fit_nat 6)
+    (by vals) (by vals) (by vals) (by vals) (by vals)
+  simp only [val_nat, Surd.val_ofRat] at h
+  exact ⟨_, _, rfl, rfl, accepted (by decide +kernel), accepted (by decide +kernel), h.1 (.inl le_rfl)⟩
+
+/-- **No motion takes the wider round peg through the square hole**, however it turns, tilts and moves sideways on the way. -/
+theorem rod_no_motion : ∃ s t, bigRod = .ok s ∧ wide = .ok t ∧ s.no = none ∧ t.no = none ∧
+    ¬ MovesThrough 2 s.regular t.regular punch.regular := by
+  have h := roundPegMotion_holds (.ofRat (601 / 100)) 20 8 2 6 (Surd.fit_ofRat _) (fit_nat 20) (fit_nat 8) (fit_nat 2) (fit_nat 6)
+    (by vals) (by vals) (by vals) (by vals) (by vals)
+  simp only [val_nat, Surd.val_ofRat] at h
+  exact ⟨_, _, rfl, rfl, accepted (by decide +kernel), accepted (by decide +kernel), fun k => absurd ((h.2 (by norm_num)).1 k) (by norm_num)⟩
 
 /-! ### Two links of a chain -/
 

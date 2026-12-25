@@ -67,7 +67,7 @@ def oneSpline : Prop := ∀ (n : ℕ) (z : ℕ → ℝ) (p : ℕ → ℝ × ℝ)
 
 /-- Through two outlines, one above the other, the solid is the one with a straight skin. -/
 def smoothTwo : Prop := ∀ (t : Loft) (c : ℕ → ℕ → Loft.Piece), t.heights.size = 2 → t.heights[0]! < t.heights[1]! →
-  t.smoothBody c = t.body c
+  t.smoothBody c = t.straightBody c
 
 /-- What is given to the statements below: outlines `l` that are not tilted and have fit numbers, and the loft `t` with a smooth
 skin, free at both ends, that the kernel makes of them. -/

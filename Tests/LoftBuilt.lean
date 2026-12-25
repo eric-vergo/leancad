@@ -1,4 +1,5 @@
 import LeanKernel.LoftCells
+import LeanKernel.LoftFeature
 
 /-!
 # Tests of lofts joined to solids, cut by them and intersected with them
@@ -99,6 +100,11 @@ def places : List (P3 × Spot) := [
   (vec 0 6 30, .near), (vec 0 (6 + 1/1000000000) 30, .inside), (vec 0 (6 - 1/1000000000) 30, .outside),
   (vec 30 0 0, .near), (vec 0 0 60, .near), (vec 0 0 61, .outside)]
 
+/-- A loft that stands on the top of a plate. -/
+def standing : Res Built := do
+  let base := Solid.block (vec (-20) (-20) (-5)) (vec 20 20 0)
+  return Built.solid base ∪ (← Loft.body [.square 40 0, .circle 15 60] (plane := ← base.faceFrame (.face "top")))
+
 /-- Runs the tests, tells of each that fails, and returns how many do. -/
 def run (say : String → IO Unit) : IO Nat := do
   let mut failed := 0
@@ -109,10 +115,13 @@ def run (say : String → IO Unit) : IO Nat := do
   if !(wide.startsWith "volume between " && (wide.splitOn "the bounds are wide").length == 2) then failed := failed + 1; say s!"FAILED wide bounds: {wide}"
   for (name, b, word) in refused do
     if (b.told.splitOn word).length < 2 then failed := failed + 1; say s!"FAILED {name}: {b.told}"
+  match standing with
+  | .ok b => if !holds b (757447579 / 10000) then failed := failed + 1; say s!"FAILED a loft on a face: {b.told}"
+  | .error why => failed := failed + 1; say s!"FAILED a loft on a face: {why.why}"
   let part : Built := (adapter ∪ rod (vec 0 0 (-5)) (vec 0 0 0) 40) \ rod (vec (-60) 0 30) (vec 60 0 30) 6
   for (p, spot) in places do
     if part.place p != spot then failed := failed + 1; say s!"FAILED the place of {repr p}: {repr (part.place p)}"
-  say s!"{known.length + bounded.length + several.length + refused.length + 1 + places.length} checks of lofts with solids"
+  say s!"{known.length + bounded.length + several.length + refused.length + 2 + places.length} checks of lofts with solids"
   return failed
 
 end LoftBuiltTests

@@ -405,7 +405,7 @@ theorem smoothTwo_holds : smoothTwo := by
     · rintro rfl
       exact ⟨_, line _, (val fun i => (c i j).at_ s).symm⟩
   ext x
-  simp only [smoothBody, body, two, mem_ofPred_eq]
+  simp only [smoothBody, straightBody, two, mem_ofPred_eq]
   constructor
   · rintro ⟨h, hx⟩
     have hu : (x 2 - t.heights[0]!) / (t.heights[1]! - t.heights[0]!) ∈ Icc (0 : ℝ) 1 :=

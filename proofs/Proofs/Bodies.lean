@@ -1,3 +1,4 @@
+import LeanKernel.ApproxFeature
 import LeanKernel.Several
 import Mathlib.Data.List.Forall2
 import Proofs.Refusals
@@ -16,8 +17,14 @@ change makes of it. So a boundary that is approximate puts nothing approximate i
 * `LeanKernel.Spec.cutBody`: the same of a body by itself.
 * `LeanKernel.Spec.onEachBodies`, `LeanKernel.Spec.onBodies`: a change gives in the place of each body either that body, or
   what the change makes of it under the same name.
+* `LeanKernel.Spec.besideBodies`, `LeanKernel.Spec.builtBody`: a body that is set beside others leaves them as they are, and has no
+  exact recipe where it is no exact solid.
+* `LeanKernel.Spec.roundBuilt`, `LeanKernel.Spec.chamferBuilt`, `LeanKernel.Spec.shellBuilt`, `LeanKernel.Spec.draftBuilt`,
+  `LeanKernel.Spec.splitBuilt`: a change of a recipe that may hold a shape in floating point gives only what the same change gives of
+  a solid.
 * `LeanKernel.Spec.calledBodies`: names of faces that are given to bodies change neither their names nor their shapes.
 * `LeanKernel.Spec.wholeBody`: a part of one solid is one body of that solid.
+* `LeanKernel.Spec.soundBodies`: no exact body that a feature gives holds a refusal.
 
 ## Tags
 
@@ -28,26 +35,30 @@ namespace LeanKernel
 
 namespace Spec
 
-/-- A split gives in the place of each body, in order, either that body or its two halves on either side of one cutter. -/
+/-- A split gives in the place of each body, in order, either that body or its two halves on either side of one solid. That
+solid is what the cutter gives for some box, but for the names in it, and the kernel accepts it. -/
 def splitBodies : Prop := ∀ (b t : Bodies) (tool : Cutter) (only : List String) (f : String),
   b.split tool only f = .ok t →
-    ∃ (c : Solid) (l : List (List Body)), t.list = l.flatten ∧
-      List.Forall₂ (fun x m => m = [x] ∨ m = x.halves c f) b.list l
+    ∃ (box : Option Box) (c₀ c : Solid) (l : List (List Body)), tool.solidFor box = .ok c₀ ∧ c₀.no = none ∧ c.bare = c₀.bare ∧
+      t.list = l.flatten ∧ List.Forall₂ (fun x m => m = [x] ∨ m = x.halves c f) b.list l
 
-/-- A split of a solid gives its two halves on either side of the cutter, or the solid. -/
+/-- A split of a solid gives its two halves on either side of what the cutter gives, or the solid. -/
 def solidSplitBodies : Prop := ∀ (s : Solid) (t : Bodies) (tool : Cutter) (f : String),
-  s.split tool f = .ok t → ∃ c : Solid, t.list = [.of "" s] ∨ t.list = (Body.of "" s).halves c f
+  s.split tool f = .ok t → ∃ (box : Option Box) (c₀ c : Solid), tool.solidFor box = .ok c₀ ∧ c₀.no = none ∧ c.bare = c₀.bare ∧
+    (t.list = [.of "" s] ∨ t.list = (Body.of "" s).halves c f)
 
 /-- A change gives in the place of each body, in order, that body where its name is not asked for, and else what the change
-makes of its recipe, under the same name. -/
+makes of its recipe, under the same name. What the change makes holds no refusal. -/
 def onEachBodies : Prop := ∀ (b t : Bodies) (l : List String) (change : Solid → Res Solid),
   b.onEach l change = .ok t →
-    List.Forall₂ (fun x y => x.name ∉ l ∧ y = x ∨ x.name ∈ l ∧ ∃ s, change x.solid = .ok s ∧ y = .of x.name s) b.list t.list
+    List.Forall₂ (fun x y => x.name ∉ l ∧ y = x ∨ x.name ∈ l ∧ ∃ s, change x.solid = .ok s ∧ s.refusal? = none ∧ y = .of x.name s)
+      b.list t.list
 
 /-- A change of one body leaves the bodies of other names as they are. -/
 def onBodies : Prop := ∀ (b t : Bodies) (n : String) (change : Solid → Res Solid),
   b.on n change = .ok t →
-    List.Forall₂ (fun x y => x.name ≠ n ∧ y = x ∨ x.name = n ∧ ∃ s, change x.solid = .ok s ∧ y = .of x.name s) b.list t.list
+    List.Forall₂ (fun x y => x.name ≠ n ∧ y = x ∨ x.name = n ∧ ∃ s, change x.solid = .ok s ∧ s.refusal? = none ∧ y = .of x.name s)
+      b.list t.list
 
 /-- A body made of a recipe has that recipe, and the name it is given. -/
 def bodyOf : Prop := ∀ (n : String) (s : Solid), (Body.of n s).solid = s ∧ (Body.of n s).name = n
@@ -75,6 +86,42 @@ def calledBodies : Prop := ∀ (b t : Bodies) (f : String), instNamedBodies.call
 def wholeBody : Prop := ∀ (x : Res Solid) (t : Bodies), Res.whole x = .ok t ∨ instCoeResSolidBodies.coe x = .ok t →
   ∃ s, x = .ok s ∧ t.list = [.of "" s]
 
+/-- A solid as a part of one body is that solid. -/
+def oneBody : Prop := ∀ (s : Solid) (n : String), (s.bodies n).list = [.of n s]
+
+/-- The body of a recipe in floating point, or with a loft in it, has no exact recipe: in its place is a refusal. -/
+def builtBody : Prop := ∀ (n : String) (x : Loft.Built), ∃ why, (Body.ofBuilt n x).solid = .refused why
+
+/-- A body that is set beside others leaves them as they are, in order. It is a solid where it is given as one alone, and
+else has no exact recipe. -/
+def besideBodies : Prop := ∀ (b t : Bodies) (n : String) (x : Loft.Built), b.beside n x = .ok t →
+  ∃ y, t.list = b.list ++ [y] ∧ ((∃ s, x = .solid s ∧ y = .of n s) ∨ ∃ why, y.solid = .refused why)
+
+/-- A round of a recipe that may hold a shape in floating point is that of a solid. -/
+def roundBuilt : Prop := ∀ (b t : Loft.Built) (l : List EdgePick) (r : Surd), b.filletedOn l r = .ok t →
+  ∃ s u, b = .solid s ∧ s.filletedOn l r = .ok u ∧ t = .solid u
+
+/-- A chamfer of a recipe that may hold a shape in floating point is that of a solid. -/
+def chamferBuilt : Prop := ∀ (b t : Loft.Built) (l : List EdgePick) (v : Solid.Bevel) (first : List FacePick),
+  b.chamferedOn l v first = .ok t → ∃ s u, b = .solid s ∧ s.chamferedOn l v first = .ok u ∧ t = .solid u
+
+/-- A shell of a recipe that may hold a shape in floating point is that of a solid. -/
+def shellBuilt : Prop := ∀ (b t : Loft.Built) (l : List FacePick) (d : Surd), b.shelledOn l d = .ok t →
+  ∃ s u, b = .solid s ∧ s.shelledOn l d = .ok u ∧ t = .solid u
+
+/-- A draft of a recipe that may hold a shape in floating point is that of a solid. -/
+def draftBuilt : Prop := ∀ (b t : Loft.Built) (l : List FacePick) (pull : P3) (level : Surd) (a : Angle),
+  b.draftedOn l pull level a = .ok t → ∃ s u, b = .solid s ∧ s.draftedOn l pull level a = .ok u ∧ t = .solid u
+
+/-- A split of a recipe that may hold a shape in floating point is that of a solid. -/
+def splitBuilt : Prop := ∀ (b : Loft.Built) (t : Bodies) (tool : Cutter) (f : String), b.split tool f = .ok t →
+  ∃ s, b = .solid s ∧ s.split tool f = .ok t
+
+/-- No body that a feature gives holds a refusal, but for one that is no exact solid, whose place a refusal takes. So a theorem that a
+part is made speaks of no step that was refused. -/
+def soundBodies : Prop := ∀ (x : Res Bodies) (t : Bodies) (f : String), feature x f = .ok t →
+  ∀ y ∈ t.list, y.shown = none → y.solid.refusal? = none
+
 end Spec
 
 private theorem bind_eq_ok {ε α β : Type} {m : Except ε α} {f : α → Except ε β} {t : β} :
@@ -101,27 +148,36 @@ theorem Spec.cutBody_holds : Spec.cutBody := fun x tool carried f m h => by
   · obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
     cases h; exact .inr rfl
 
+private theorem sound_eq_ok {s t : Solid} {n : String} : s.sound n = .ok t ↔ s.refusal? = none ∧ t = s := by
+  unfold Solid.sound
+  cases s.refusal? with
+  | some why => simp
+  | none => simp only [Except.ok.injEq, true_and]; exact eq_comm
+
 theorem Spec.splitBodies_holds : Spec.splitBodies := fun b t tool only f h => by
   simp only [Bodies.split, Res.during_eq_ok] at h
-  obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
-  obtain ⟨c, _, h⟩ := bind_eq_ok.1 h
-  split at h
-  · cases h
-  obtain ⟨l, hl, h⟩ := bind_eq_ok.1 h
-  refine ⟨c.called f, l, ?_, (List.forall₂_map_left_iff.1 (mapM_forall₂ hl)).imp fun x m hx => ?_⟩
-  · split at h
-    · cases h
-    · cases h; rfl
-  · split at hx
+  obtain ⟨_, _, h₁⟩ := bind_eq_ok.1 h
+  obtain ⟨c, hc, h₂⟩ := bind_eq_ok.1 h₁
+  split at h₂
+  · cases h₂
+  rename_i hn
+  obtain ⟨l, hl, h₄⟩ := bind_eq_ok.1 h₂
+  refine ⟨_, c, b.knife c f, l, hc, Option.eq_none_iff_forall_ne_some.2 hn, b.bare_knife c f, ?_,
+    (List.forall₂_map_left_iff.1 (List.forall₂_map_left_iff.1 (mapM_forall₂ hl))).imp fun x m hx => ?_⟩
+  · split at h₄
+    · cases h₄
+    · cases h₄; rfl
+  · simp only [id_eq] at hx
+    split at hx
     · cases hx; exact .inl rfl
     · exact Spec.cutBody_holds _ _ _ _ _ hx
 
 theorem Spec.solidSplitBodies_holds : Spec.solidSplitBodies := fun s t tool f h => by
-  obtain ⟨c, l, ht, hl⟩ := Spec.splitBodies_holds _ _ _ _ _ h
+  obtain ⟨box, c₀, c, l, h₀, hn, hc, ht, hl⟩ := Spec.splitBodies_holds _ _ _ _ _ h
   cases hl with
   | cons h1 h2 =>
     cases h2
-    refine ⟨c, ?_⟩
+    refine ⟨box, c₀, c, h₀, hn, hc, ?_⟩
     rw [ht]
     exact h1.imp (fun e => by simp [e]) fun e => by simp [e]
 
@@ -136,9 +192,11 @@ theorem Spec.onEachBodies_holds : Spec.onEachBodies := fun b t l change h => by
     cases hx
     exact .inl ⟨by simpa using hn, rfl⟩
   · rename_i hn
-    obtain ⟨s, hs, hx⟩ := bind_eq_ok.1 hx
-    cases hx
-    refine .inr ⟨by simpa using hn, s, ?_, rfl⟩
+    obtain ⟨s, hs, hy⟩ := bind_eq_ok.1 hx
+    obtain ⟨_, ht, hz⟩ := bind_eq_ok.1 hy
+    obtain ⟨hr, e⟩ := sound_eq_ok.1 ht
+    cases hz
+    refine .inr ⟨by simpa using hn, s, ?_, hr, by rw [e]⟩
     cases hc : change x.solid with
     | ok u => rw [hc] at hs; cases hs; rfl
     | error => rw [hc] at hs; cases hs
@@ -161,6 +219,45 @@ theorem Spec.halvesOf_holds : Spec.halvesOf := fun _ _ _ => rfl
 theorem Spec.splitAsBodies_holds : Spec.splitAsBodies := fun b c f l => by
   simp only [Bodies.splitAs, List.flatMap, List.contains_iff_mem]
 
+theorem Spec.oneBody_holds : Spec.oneBody := fun _ _ => rfl
+
+theorem Spec.builtBody_holds : Spec.builtBody := fun _ _ => ⟨_, rfl⟩
+
+theorem Spec.besideBodies_holds : Spec.besideBodies := fun b t n x h => by
+  simp only [Bodies.beside] at h
+  split at h
+  · cases h
+  · split at h
+    · cases h
+    · cases h
+      refine ⟨_, rfl, ?_⟩
+      cases x
+      case solid => exact .inl ⟨_, rfl, rfl⟩
+      all_goals exact .inr ⟨_, rfl⟩
+
+private theorem ifSolid_eq_ok {α : Type} {b : Loft.Built} {o w : String} {f : Solid → Res α} {t : α}
+    (h : b.ifSolid o w f = .ok t) : ∃ s, b = .solid s ∧ f s = .ok t := by
+  cases b
+  case solid => exact ⟨_, rfl, h⟩
+  all_goals cases h
+
+private theorem ifSolid_map {b t : Loft.Built} {o w : String} {f : Solid → Res Solid}
+    (h : b.ifSolid o w (fun s => return .solid (← f s)) = .ok t) : ∃ s u, b = .solid s ∧ f s = .ok u ∧ t = .solid u := by
+  obtain ⟨s, hs, h⟩ := ifSolid_eq_ok h
+  obtain ⟨u, hu, h⟩ := bind_eq_ok.1 h
+  cases h
+  exact ⟨s, u, hs, hu, rfl⟩
+
+theorem Spec.roundBuilt_holds : Spec.roundBuilt := fun _ _ _ _ h => ifSolid_map h
+
+theorem Spec.chamferBuilt_holds : Spec.chamferBuilt := fun _ _ _ _ _ h => ifSolid_map h
+
+theorem Spec.shellBuilt_holds : Spec.shellBuilt := fun _ _ _ _ h => ifSolid_map h
+
+theorem Spec.draftBuilt_holds : Spec.draftBuilt := fun _ _ _ _ _ _ h => ifSolid_map h
+
+theorem Spec.splitBuilt_holds : Spec.splitBuilt := fun _ _ _ _ h => ifSolid_eq_ok h
+
 theorem Spec.calledBodies_holds : Spec.calledBodies := fun b t f h => by
   simp only [Named.called] at h
   obtain ⟨r, hr, h⟩ := bind_eq_ok.1 h
@@ -168,9 +265,36 @@ theorem Spec.calledBodies_holds : Spec.calledBodies := fun b t f h => by
   refine (mapM_forall₂ hr).imp fun x y hx => ?_
   split at hx
   · cases hx; exact ⟨rfl, rfl⟩
-  · obtain ⟨s, hs, hx⟩ := bind_eq_ok.1 hx
-    split at hs <;> cases hs
-    cases hx
-    exact ⟨rfl, x.solid.bare_called f⟩
+  obtain ⟨_, hs, hx⟩ := bind_eq_ok.1 hx
+  obtain ⟨-, rfl⟩ := sound_eq_ok.1 hs
+  split at hx <;> cases hx
+  · exact ⟨rfl, rfl⟩
+  · exact ⟨rfl, x.solid.bare_called f⟩
+
+theorem Spec.soundBodies_holds : Spec.soundBodies := fun x t f h => by
+  cases x with
+  | error e => simp [feature, Except.bind, Except.mapError] at h
+  | ok b =>
+    have h : instNamedBodies.called f b = .ok t := by
+      simp only [feature, Except.bind] at h
+      cases hb : instNamedBodies.called f b with
+      | error e => rw [hb] at h; cases h
+      | ok u => rw [hb] at h; exact h
+    simp only [Named.called] at h
+    obtain ⟨r, hr, h⟩ := bind_eq_ok.1 h
+    cases h
+    have made : List.Forall₂ (fun (_ y : Body) => y.shown = none → y.solid.refusal? = none) b.list r := (mapM_forall₂ hr).imp fun x y hx hy => by
+      split at hx
+      · rename_i shown
+        cases hx
+        simp [hy] at shown
+      obtain ⟨_, hs, hx⟩ := bind_eq_ok.1 hx
+      obtain ⟨hn, rfl⟩ := sound_eq_ok.1 hs
+      split at hx <;> cases hx
+      · exact hn
+      · exact (x.solid.refusal?_called f).trans hn
+    intro y hy
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hy
+    exact List.Forall₂.get made (made.length_eq ▸ hi) hi
 
 end LeanKernel

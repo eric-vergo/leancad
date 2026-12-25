@@ -8,6 +8,7 @@ Apache License 2.0 in `LICENSE`:
 - `JordanCurve/Brouwer.lean`: Brouwer's fixed point theorem in the plane.
 - `JordanCurve/Arcs.lean`, `JordanCurve/Counting.lean`: what those use.
 
-Changed: only the import paths, from `JordanPick.JordanCurve` to `Proofs.Jordan.JordanCurve`.
+Changed: only the imports. The paths go from `JordanPick.JordanCurve` to `Proofs.Jordan.JordanCurve`, and the modules of
+Mathlib that a file uses stand in the place of `import Mathlib`.
 
 The specs use it for outlines: the region of a simple closed outline is the bounded one of the two parts.

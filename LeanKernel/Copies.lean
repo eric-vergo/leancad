@@ -23,6 +23,8 @@ kernel's union, and copies that are bodies of their own are refused where two ov
 ## Main definitions
 
 * `LeanKernel.Axis`: a line in space, and `LeanKernel.Solid.faceAxis`, that of a round face picked by name.
+* `LeanKernel.Solid.edgeAxis`: the line along a straight edge, or the axis of a round one, and `LeanKernel.Solid.edgeFrame`, the frame at
+  the centre of a round one.
 * `LeanKernel.Pattern`: where copies are.
 * `LeanKernel.Pattern.copies`: the copies, each with its number and its frame.
 * `LeanKernel.Solid.mirrored`, `LeanKernel.Solid.mirroredApart`, `LeanKernel.Bodies.mirrored`: mirror images of a part, joined to it
@@ -53,6 +55,15 @@ def x : Axis := ⟨vec 0 0 0, vec 1 0 0⟩
 def y : Axis := ⟨vec 0 0 0, vec 0 1 0⟩
 /-- The z axis. -/
 def z : Axis := ⟨vec 0 0 0, vec 0 0 1⟩
+
+/-- The frame at the point of the axis `a`, with `k` along it. `i` is level, and along x where `k` is upright. -/
+def frame (a : Axis) : Res FaceFrame := do
+  if a.dir.isZero then refuse .invalid "an axis of no direction: one of its three numbers has to differ from 0" [.point a.dir]
+  let k := a.dir.smul (← rootOf "the length of an axis" (a.dir.dot a.dir)).inv
+  let level := (vec 0 0 1).cross k
+  let i ← if level.isZero then pure (vec 1 0 0) else
+    (rootOf "a level direction square to an axis" (level.dot level)).map fun len => level.smul len.inv
+  return ⟨a.point, i, k.cross i, k⟩
 
 end Axis
 
@@ -162,6 +173,46 @@ def faceAxis (s : Solid) (pick : FacePick) : Res Axis := Res.asked "faceAxis" "a
   | some t => refuse .invalid s!"the face is on {t.told}, which has no axis" [.surf t]
   | none => refuse .invalid "one face has to be picked"
 
+/-- `s.edgeAxis pick` is the line along the one straight edge of `s` that `pick` picks, or the axis of a round one. With `n` and `m` pointing
+out of the solid at the first and the second face that `pick` names, a straight edge runs along `n × m`, and a round one turns
+that way about its axis. So the direction does not change when the part is made in another way. -/
+def edgeAxis (s : Solid) (pick : EdgePick) : Res Axis := Res.asked "edgeAxis" "an axis along an edge" do
+  let b ← Brep.make s
+  let [k] ← b.pickEdges s [pick] | refuse .invalid "one edge has to be picked"
+  let some e := b.edges[k]? | refuse .invalid "one edge has to be picked"
+  let p := e.mark
+  let names : List (List String) := (b.edgeNames s)[k]?.getD []
+  let first := match pick with | .edge a .. | .around a _ => a
+  -- the normal at the place `i` among the faces of the edge
+  let normal := fun (i : Nat) => show Option P3 from do
+    let u ← e.uses[i]?
+    let n := (← b.surfs[u.surf]?).grad p
+    return if u.out then n else -n
+  let along : Option P3 := do
+    let i ← names.findIdx? fun (l : List String) => l.contains first
+    return (← normal i).cross (← normal (if i = 0 then 1 else 0))
+  let some d := along | refuse .invalid "the edge has no two faces that tell its direction" [.point p]
+  if d.isZero then refuse .invalid "the two faces of the edge run on smoothly there, so they tell no direction of it" [.point p]
+  match e.curve with
+  | .line q v => return ⟨q, if (v.dot d).sign < 0 then -v else v⟩
+  | .circle c a .. => return ⟨c, if (a.dot ((p - c).cross d)).sign < 0 then -a else a⟩
+  | _ => refuse .invalid "the edge is neither straight nor a circle, so it has no axis" [.point p]
+
+/-- `s.edgeFrame pick` is the frame at the one round edge of `s` that `pick` picks: the centre `o` of its circle, and `k` along its axis. Where
+one of its two faces is flat, `k` points out of the solid there, and else as `Solid.edgeAxis` has it. `i` is level, as for a face. -/
+def edgeFrame (s : Solid) (pick : EdgePick) : Res FaceFrame := Res.asked "edgeFrame" "a frame at a round edge" do
+  let b ← Brep.make s
+  let [n] ← b.pickEdges s [pick] | refuse .invalid "one edge has to be picked"
+  let some e := b.edges[n]? | refuse .invalid "one edge has to be picked"
+  let .circle c a .. := e.curve | refuse .invalid "the edge is no circle" [.point e.mark]
+  let flat : Option P3 := e.uses.findSome? fun (u : Use) => match b.surfs[u.surf]? with
+    | some (Surf.plane n _) => some (if u.out then n else -n)
+    | _ => none
+  let up ← match flat with
+    | some n => pure (if (a.dot n).sign < 0 then -a else a)
+    | none => return ← (← s.edgeAxis pick).frame
+  Axis.frame ⟨c, up⟩
+
 /-- `s.numberedBy f number tool` is the recipe `s` for the copy `number` that the feature `f` makes of it. The name of each surface has the
 feature and the number in front: `f.3.base.top`. Names of `f` itself, and where `s` is a tool that one feature made, those of that
 feature, have them in its place: `f.3.wall`. -/
@@ -195,7 +246,7 @@ def joinCopies (s piece : Solid) (p : Pattern) (without : List String := [])
   return (← piece.toolCopies (← p.copiesBut without) name).foldl (· ∪ ·) s
 
 /-- `s.copied p` is the copies of `s` in the pattern `p` joined to one part, but for those whose numbers are in `without`. -/
-def copied (s : Solid) (p : Pattern) (without : List String := [])
+protected def copied (s : Solid) (p : Pattern) (without : List String := [])
     (name : String := by exact LeanKernel.featureName decl_name%) : Res Solid := Res.during "copied" do
   match ← s.partCopies (← p.copiesBut without) name with
   | [] => refuse .invalid "a pattern with every copy left out"
@@ -203,7 +254,7 @@ def copied (s : Solid) (p : Pattern) (without : List String := [])
 
 /-- `s.mirrored plane` is the part `s` joined to its mirror image at `plane`. Without `keep` it is the image alone, whose faces have
 the names that they have in `s`. -/
-def mirrored (s : Solid) (plane : FaceFrame) (keep : Bool := true)
+protected def mirrored (s : Solid) (plane : FaceFrame) (keep : Bool := true)
     (name : String := by exact LeanKernel.featureName decl_name%) : Res Solid := Res.during "mirrored" do
   if keep then s.copied (.mirror plane) [] name else
     match ← (Pattern.mirror plane).copies with

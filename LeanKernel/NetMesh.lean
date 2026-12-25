@@ -33,6 +33,8 @@ structure Mesh where
   skin : Nat := 0
   /-- Lines for a picture: the edges where the surface has a crease, and on a loft where matched corners go. -/
   lines : Array (Array Pt) := #[]
+  /-- For each face, in the order of the triangles, the number of the sheet it lies on and of its first triangle. -/
+  faces : Array (Nat × Nat) := #[]
 deriving Inhabited
 
 /-! ### Triangles in the plane -/
@@ -293,7 +295,8 @@ def Net.mesh (n : Net) (fine : Float := 1 / 2000) : Except String Mesh := do
     let normal := fun (u v : Float) => let w := (s.normal u v).unit; if f.out then w else -w
     return ({ points := loops.flatten.map (·.2) ++ back.map fun (u, v) => s.at_ u v,
               normals := (ends ++ back).map fun (u, v) => normal u v,
-              triangles := cut.map fun (a, b, c) => if f.out then (a, b, c) else (a, c, b), skin := if flat then 0 else 1 } : Mesh)
+              triangles := cut.map fun (a, b, c) => if f.out then (a, b, c) else (a, c, b), skin := if flat then 0 else 1,
+              faces := #[(f.skin, 0)] } : Mesh)
   let parts ← (n.faces.map fun f => Task.spawn fun _ => one f).mapM Task.get
   let mut out : Mesh := {}
   for curved in [true, false] do
@@ -301,6 +304,7 @@ def Net.mesh (n : Net) (fine : Float := 1 / 2000) : Except String Mesh := do
       if (m.skin == 1) == curved then
         let k := out.points.size
         out := { out with points := out.points ++ m.points, normals := out.normals ++ m.normals,
+                          faces := out.faces ++ m.faces.map fun (s, _) => (s, out.triangles.size),
                           triangles := out.triangles ++ m.triangles.map fun (a, b, c) => (a + k, b + k, c + k) }
     if curved then out := { out with skin := out.triangles.size }
   -- A line is drawn where the two faces at an edge do not go on smoothly from one to the other.
@@ -322,7 +326,9 @@ def Mesh.closed (m : Mesh) : Bool :=
   let sides := m.triangles.foldl (init := ({} : Std.HashMap _ Int)) fun h (a, b, c) =>
     [(a, b), (b, c), (c, a)].foldl (init := h) fun h (a, b) =>
       let (a, b) := (key a, key b)
-      if a == b then h else (h.insert (a, b) (h.getD (a, b) 0 + 1)).insert (b, a) (h.getD (b, a) 0 - 1)
+      -- The table is read before it is changed, so that nothing copies it.
+      let (i, j) := (h.getD (a, b) 0, h.getD (b, a) 0)
+      if a == b then h else (h.insert (a, b) (i + 1)).insert (b, a) (j - 1)
   sides.all fun _ k => k == 0
 
 /-- The volume that the triangles bound. -/

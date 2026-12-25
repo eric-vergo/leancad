@@ -1,6 +1,8 @@
 module
 
-public import Mathlib
+public import Mathlib.Analysis.Complex.Tietze
+public import Mathlib.Analysis.Normed.Module.Connected
+public import Mathlib.Tactic.Positivity.Finset
 public import Proofs.Jordan.JordanCurve.Arcs
 public import Proofs.Jordan.JordanCurve.Counting
 public import Proofs.Jordan.JordanCurve.Brouwer

@@ -9,6 +9,8 @@ import LeanKernel.Select
 import LeanKernel.Several
 import LeanKernel.Cutting
 import LeanKernel.Copies
+import LeanKernel.Joining
+import LeanKernel.Holes
 import LeanKernel.Alg
 import LeanKernel.Refusal
 import LeanKernel.Sweep
@@ -22,6 +24,12 @@ import LeanKernel.Ellipsoid
 import LeanKernel.Lofted
 import LeanKernel.Loft
 import LeanKernel.LoftDraw
+import LeanKernel.Approx
+import LeanKernel.ApproxPath
+import LeanKernel.ApproxRoom
+import LeanKernel.ApproxShape
+import LeanKernel.ApproxFeature
+import LeanKernel.LoftFeature
 import LeanKernel.LoftShown
 import LeanKernel.LoftStated
 import LeanKernel.LoftPair
@@ -38,6 +46,7 @@ import LeanKernel.Carried
 import LeanKernel.Spin
 import LeanKernel.Slide
 import LeanKernel.Draw
+import LeanKernel.Owners
 import LeanKernel.Tags
 import LeanKernel.Tight
 

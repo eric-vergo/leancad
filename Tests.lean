@@ -8,6 +8,7 @@ import Tests.Kernel
 import Tests.Names
 import Tests.Features
 import Tests.Cutting
+import Tests.Holes
 import Tests.Loft
 import Tests.LoftKinds
 import Tests.LoftBuilt
@@ -5762,6 +5763,7 @@ def main (args : List String) : IO UInt32 := do
   failed := failed + (← NameTests.run say)
   failed := failed + (← FeatureTests.run say)
   failed := failed + (← CuttingTests.run say)
+  failed := failed + (← HoleTests.run say)
   failed := failed + (← CopyTests.run say)
   failed := failed + (← RefusalTests.run say)
   failed := failed + (← TurnedTests.run say)

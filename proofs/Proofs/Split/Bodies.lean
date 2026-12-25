@@ -221,6 +221,12 @@ private theorem cut_eq {x : Body} {tool : Solid} {l : List Carried} {f : String}
 theorem Solid.no_called (s : Solid) (f : String) : (s.called f).no = s.no := by
   rw [← (s.called f).no_bare, s.bare_called, s.no_bare]
 
+theorem Solid.no_knife (b : Bodies) (s : Solid) (f : String) : (b.knife s f).no = s.no := by
+  rw [← (b.knife s f).no_bare, b.bare_knife, s.no_bare]
+
+theorem Solid.Tame.knife {s : Solid} (h : s.Tame) (b : Bodies) (f : String) : (b.knife s f).Tame :=
+  (Solid.tame_congr (b.bare_knife s f)).2 h
+
 theorem Spec.splitRuns_holds : Spec.splitRuns := by
   intro b c tool only name h
   unfold Bodies.split Res.during at h
@@ -233,7 +239,6 @@ theorem Spec.splitRuns_holds : Spec.splitRuns := by
   rename_i hn
   replace hn := Option.eq_none_iff_forall_ne_some.2 hn
   obtain ⟨m, hm, h⟩ := exists_of_bind h
-  rw [Solid.no_called] at hn
   refine ⟨_, t, ht, hn, ?_⟩
   have e : c.list = m.flatten := by
     split at h
@@ -241,17 +246,17 @@ theorem Spec.splitRuns_holds : Spec.splitRuns := by
     · obtain rfl := Except.ok.inj h
       rfl
   rw [e]
-  rw [List.mapM_map] at hm
+  rw [List.mapM_map, List.mapM_map] at hm
   refine flatten_of_mapM hm fun x r hr => ?_
-  dsimp only [Function.comp_apply] at hr
-  by_cases o : (only.isEmpty || only.contains x.name) = true
-  · have o' : (!only.isEmpty && !only.contains x.name) = false := by
-      cases ha : only.isEmpty <;> cases hb : only.contains x.name <;> simp_all
+  dsimp only [Function.comp_apply, id_eq] at hr
+  by_cases o : (if only.isEmpty then x.shown.isNone else only.contains x.name) = true
+  · have o' : (only.isEmpty && x.shown.isSome || !only.isEmpty && !only.contains x.name) = false := by
+      cases ha : only.isEmpty <;> cases hs : x.shown <;> cases hb : only.contains x.name <;> simp_all
     rw [o'] at hr
     rw [o, Bool.true_and]
     exact cut_eq hr
-  · have o' : (!only.isEmpty && !only.contains x.name) = true := by
-      cases ha : only.isEmpty <;> cases hb : only.contains x.name <;> simp_all
+  · have o' : (only.isEmpty && x.shown.isSome || !only.isEmpty && !only.contains x.name) = true := by
+      cases ha : only.isEmpty <;> cases hs : x.shown <;> cases hb : only.contains x.name <;> simp_all
     rw [o'] at hr
     rw [Bool.not_eq_true] at o
     rw [o]
@@ -264,7 +269,7 @@ theorem Divide.split {b c : Bodies} {A : Set Space} (h : b.Divide A) {tool : Cut
     {only : List String} {name : String} (e : b.split tool only name = .ok c) : c.Divide A := by
   obtain ⟨box, t, hb, hn, e⟩ := Spec.splitRuns_holds b c tool only name e
   refine h.replace (fun x _ => ?_) e
-  exact Of.either ((ht box t hb hn).called name)
+  exact Of.either ((ht box t hb hn).knife b name)
 
 /-- The names that a feature gives change nothing in what the bodies are. -/
 theorem Divide.feature {b c : Bodies} {A : Set Space} (h : b.Divide A) {name : String}
@@ -276,15 +281,17 @@ theorem Divide.feature {b c : Bodies} {A : Set Space} (h : b.Divide A) {name : S
   split at hy
   · obtain rfl := Except.ok.inj hy
     rfl
-  · obtain ⟨t, ht, hy⟩ := exists_of_bind hy
-    obtain rfl := Except.ok.inj hy
-    change (match x.solid.refusal? with
-      | some why => Except.error why
-      | none => Except.ok (x.solid.called name)) = Except.ok t at ht
+  obtain ⟨t, ht, hy⟩ := exists_of_bind hy
+  obtain rfl : t = x.solid := by
+    unfold Solid.sound at ht
     split at ht
     · cases ht
-    · obtain rfl := Except.ok.inj ht
-      exact x.solid.regular_called name
+    · exact (Except.ok.inj ht).symm
+  split at hy
+  · obtain rfl := Except.ok.inj hy
+    rfl
+  · obtain rfl := Except.ok.inj hy
+    exact x.solid.regular_called name
 
 end Bodies
 

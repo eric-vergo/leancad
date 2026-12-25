@@ -10,7 +10,9 @@ are together the solid, that no two of them have an interior point in common, an
     theorem front_divides : front.Divides cube := by split_chain
 
 It works out no body and no boundary, so its cost grows with the number of splits and not with the number of bodies. It is
-about the bodies of a part that the kernel accepts. It says neither that it accepts the part, nor how many bodies there are, nor that none is empty.
+about the bodies of a part that the kernel accepts, and says that the solid is accepted then too. It says neither that the
+kernel accepts the part, nor how many bodies there are, nor that none is empty. Where Lean's kernel can evaluate the part,
+`Res.Divides.of_isOk` with `by decide +kernel` shows that it is accepted.
 
 The tactic `split_chain` reads the definitions of the part back to the solid. Each definition between has to be one split of the
 one before, with a cutter of the kinds that `tame_cutter` knows. Otherwise a goal is left that shows the step. A
@@ -24,6 +26,7 @@ package with cutters of its own adds them with `macro_rules`.
 ## Main statements
 
 * `LeanKernel.Res.SplitFrom.divides`: the bodies of a part that comes from a solid by splits divide it.
+* `LeanKernel.Res.Divides.of_isOk`: the same as a statement that there are such bodies, for a part that is not refused.
 * `LeanKernel.Examples.turningCube_divides`: an example.
 
 ## Tags
@@ -38,13 +41,23 @@ open Spec (IsArc)
 instance : DecidablePred IsArc := fun l => by
   cases l <;> first | exact isTrue trivial | exact isFalse id
 
-/-- The bodies of the part `x` divide the solid `base`, where neither is refused: they are together the solid, no two have an
-interior point in common, and their volumes add up to its volume. -/
+/-- Where the part `x` is not refused, neither is the solid `base`, and the bodies of `x` divide it: they are together the solid,
+no two have an interior point in common, and their volumes add up to its volume. For a part that is refused this says
+nothing; `Res.Divides.of_isOk` takes the evidence that it is not. -/
 def Res.Divides (x : Res Bodies) (base : Res Solid) : Prop :=
-  ∀ b s, x = .ok b → base = .ok s → b.Divide s.regular
+  ∀ b, x = .ok b → ∃ s, base = .ok s ∧ b.Divide s.regular
 
 /-- The part `x` comes from the solid `base` by splits with tame cutters, where it is not refused. -/
 def Res.SplitFrom (x : Res Bodies) (base : Res Solid) : Prop := ∀ b, x = .ok b → ∃ s, base = .ok s ∧ b.From s
+
+/-- A part that is not refused has bodies, and they divide the solid that it is made of, which is not refused either. -/
+theorem Res.Divides.of_isOk {x : Res Bodies} {base : Res Solid} (h : x.Divides base) (hx : x.isOk = true) :
+    ∃ b s, x = .ok b ∧ base = .ok s ∧ b.Divide s.regular := by
+  cases x with
+  | error _ => cases hx
+  | ok b =>
+    obtain ⟨s, hs, d⟩ := h b rfl
+    exact ⟨b, s, rfl, hs, d⟩
 
 namespace Res.SplitFrom
 
@@ -52,10 +65,9 @@ variable {α : Type} {x : Res Bodies} {base : Res Solid} {k : Res α} {g : α �
 
 /-- The bodies of a part that comes from a solid by splits divide it. -/
 theorem divides (h : x.SplitFrom base) : x.Divides base := by
-  intro b s hb hs
-  obtain ⟨t, ht, f⟩ := h b hb
-  obtain rfl := Except.ok.inj (ht.symm.trans hs)
-  exact (Spec.splitChain_holds _ b f).1
+  intro b hb
+  obtain ⟨s, hs, f⟩ := h b hb
+  exact ⟨s, hs, (Spec.splitChain_holds _ b f).1⟩
 
 private theorem of_bind {β γ : Type} {y : Res β} {f : β → Res γ} {c : γ} (h : (y >>= f) = .ok c) :
     ∃ a, y = .ok a ∧ f a = .ok c := by
@@ -146,6 +158,9 @@ def cube : Res Solid := feature do return block (vec (-5) (-5) (-5)) (vec 5 5 5)
 /-- A ball at a corner of the cube. -/
 def corner : Res Solid := feature do return ball (vec 5 5 5) 3
 
+/-- The cube split by a plane. -/
+def halves : Res Bodies := feature do (← cube).split (.plane (vec 0 0 0) (vec 0 0 1))
+
 /-- The cube split by a solid. -/
 def byBall : Res Bodies := feature do (← cube).split (← corner)
 
@@ -162,6 +177,10 @@ def byConic : Res Bodies := feature do
 
 /-- The bodies divide the cube, for a cutter of every kind that `tame_cutter` knows. -/
 theorem byConic_divides : byConic.Divides cube := by split_chain
+
+/-- The kernel accepts the cube split by a plane, so there are bodies, and they divide the cube. -/
+theorem halves_exist : ∃ b s, halves = .ok b ∧ cube = .ok s ∧ b.Divide s.regular :=
+  Res.Divides.of_isOk (by split_chain) (by decide +kernel)
 
 end SplitChain
 
