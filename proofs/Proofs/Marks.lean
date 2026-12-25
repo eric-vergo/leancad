@@ -682,6 +682,12 @@ theorem Spec.boxedMark_holds : Spec.boxedMark := fun sides t h => by
     · rw [hb] at h
       exact Exactness.le_trans (ok_withMark h) (Exactness.min_le_right _ _)
 
+/-- What an `if` gives is what one of its two sides does. -/
+private theorem of_ite_eq {α : Type} {c : Prop} [Decidable c] {a b d : α} (h : (if c then a else b) = d) : a = d ∨ b = d := by
+  split at h
+  · exact .inl h
+  · exact .inr h
+
 private theorem sharplyByParts_le {sides : List (Surf × Bool)} {box} {b : Brep} {u : Solid} {t : Surd} {still}
     (h1 : Brep.makeUnbounded (.prim sides box) = .ok b) (h : (Solid.prim sides box).sharplyByParts t still = .ok u) :
     u.exactness ≤ b.exactness := by
@@ -704,7 +710,7 @@ private theorem sharplyByParts_le {sides : List (Surf × Bool)} {box} {b : Brep}
       exact Except.ok.inj (hb'.symm.trans h1)
     subst hb
     obtain ⟨v, -, hm⟩ := bind_eq_ok.1 hm
-    split at hm
+    obtain hm | hm := of_ite_eq hm
     · exact Exactness.le_trans (ok_withMark hm) (Exactness.min_le_right _ _)
     obtain ⟨after, -, hm⟩ := bind_eq_ok.1 hm
     split at hm
