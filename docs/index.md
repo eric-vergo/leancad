@@ -289,9 +289,11 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   a conic arc, the cutter keeps the recipe that is put together from convex parts.
 * `(← part).cutBy tool` cuts a solid from the bodies of a part, `keptIn` keeps what lies in it, `joinTo` joins it to one body, and
   `withBody` makes it a body of its own (`LeanKernel/Joining.lean`). A body that `cutBy` or `keptIn` leaves as it is, is no more exact than
-  what tells so: beside a solid that is `rounded` or `approximate` it has the same mark, unless a clear gap is between their boxes.
+  what tells so: `approximate` beside a solid that is approximate, and `rounded` beside one that is rounded, unless their boxes have a
+  clear gap.
   The same holds for `split` and `joinTo`. A piece that `joinTo` joins may not overlap another body.
-* A body that `withBody` adds may overlap another one, as where a later feature makes room for it. `Bodies.overlaps` tells which pairs of
+* A body that `withBody` adds may overlap another one, as where a later feature makes room for it. Nothing about it is decided
+  by the others, so each body is as exact as its own recipe. `Bodies.overlaps` tells which pairs of
   the bodies of a part are not shown to be apart, from their finished recipes, whatever features made them (`LeanKernel/Overlap.lean`).
   Only where there is none do the volumes of the bodies add up to that of the part. `Spec.partsApart_holds` says what the recipes alone show.
 * `(← part).splitEach [("up", ← lid), ("right", ← side)]` splits by several tools in one feature. A body is named after the tools it

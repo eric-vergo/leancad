@@ -6,8 +6,8 @@ import LeanKernel.Parting
 # Tests of how exact a body is that stands beside another solid
 
 In this file we place a body and a solid in 26 ways, touching, with a gap or one inside the other, and mark the solid as exact, rounded or
-approximate. We test how exact the body is after `cutBy`, `keptIn`, `split`, `splitEach` and `joinTo`: as the solid, unless a clear gap is
-between their boxes, and never more exact than its own recipe. `withBody` leaves each body as exact as its recipe is.
+approximate. We test how exact the body is after `cutBy`, `keptIn`, `split`, `splitEach` and `joinTo`: as the solid, unless that is
+rounded and a clear gap is between their boxes, and never more exact than its own recipe. `withBody` leaves each body as exact as its recipe is.
 
 ## Tags
 
@@ -29,9 +29,7 @@ private def half (n : Int) : Surd := .ofRat (mkRat n 2)
 private inductive Lie where
   /-- They touch, or are too near to each other for numbers that are not exact. -/
   | near
-  /-- Their boxes have a gap that is clear for rounded numbers, and not for approximate ones. -/
-  | narrow
-  /-- Their boxes have a clear gap. -/
+  /-- Their boxes have a gap that is clear for rounded numbers. For approximate ones none is. -/
   | clear
   /-- They overlap by very little. -/
   | sliver
@@ -41,7 +39,7 @@ deriving BEq
 
 /-- The mark that a body has beside a solid of the mark `m`. -/
 private def Lie.told (l : Lie) (m : Exactness) : Exactness := match l, m with
-  | .clear, _ | .narrow, .rounded => .exact
+  | .clear, .rounded => .exact
   | _, m => m
 
 private def cube : Solid := box 0 0 0 10 10 10
@@ -56,7 +54,7 @@ private def over (z : Surd) : Solid := .prim [(.plane (vec 0 0 (-1)) (-z), false
 private def places : List (String × Lie × Solid × Solid × Solid) := [
   ("a face", .near, cube, box 0 0 10 10 10 25, above),
   ("a face, a gap of 1", .clear, cube, box 0 0 11 10 10 25, above),
-  ("a face, a gap of 1/1000", .narrow, cube, box 0 0 (10 + tiny 3) 10 10 25, above),
+  ("a face, a gap of 1/1000", .clear, cube, box 0 0 (10 + tiny 3) 10 10 25, above),
   ("a face, a gap of 10⁻⁷", .near, cube, box 0 0 (10 + tiny 7) 10 10 25, above),
   ("a face, a gap of 10⁻³⁰", .near, cube, box 0 0 (10 + tiny 30) 10 10 25, above),
   ("a face, an overlap of 10⁻³⁰", .sliver, cube, box 0 0 (10 - tiny 30) 10 10 25, above),

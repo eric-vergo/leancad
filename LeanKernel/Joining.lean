@@ -91,8 +91,8 @@ def joinTo (b : Bodies) (t : String) (piece : Solid)
   let l ← apart (b.list.map fun x => if x.name == t then (.of t piece, true) else (x, false))
   return ⟨List.zipWith (fun x y => if x.name == t then .of t (x.solid ∪ y.solid) else y) b.list l⟩
 
-/-- `b.withBody s` is `b` with the solid `s` as one more body, the last, of the name of the feature. The others stay as they are. It is
-refused where a body has that name already. The new body may overlap another one, as where a later feature makes room for it
+/-- `b.withBody s` is `b` with the solid `s` as one more body, the last, of the name of the feature. The others stay as they are, and nothing
+about the new one is decided by them, so it is as exact as `s`. It is refused where a body has that name already. The new body may overlap another one, as where a later feature makes room for it
 (`Bodies.overlaps`). -/
 def withBody (b : Bodies) (s : Solid) (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies :=
     Res.during "withBody" do
