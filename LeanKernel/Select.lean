@@ -354,7 +354,9 @@ def _root_.LeanKernel.Brep.called (b : Brep) (s : Solid) (f : Surf × Bool) : St
 
 /-- `b.depth n d` is how deep the solid with the boundary `b` is behind its flat face on `n · x = d`, where `n` points out
 of it. It is told where no part of the solid is before that face, all the edges are straight or circles, and the faces
-are flat, cylinders or cones, so that no face goes further than the edges. -/
+are flat, cylinders or cones. Such a face goes no further than its edges, but for a cone's tip, so it is not told either where
+a cone may have a tip that does. From the tip on, a cone that only whole circles bound is a face up to the first, none up to the
+second and so on, or the other way round: with an even number of them its tip is on no face. -/
 def _root_.LeanKernel.Brep.depth (b : Brep) (n : P3) (d : Surd) : Option Surd := do
   let ends ← b.edges.mapM fun e => match e.curve, e.ends with
     | .line .., some _ => some (e.corners.map fun p => n.dot p)
@@ -367,14 +369,22 @@ def _root_.LeanKernel.Brep.depth (b : Brep) (n : P3) (d : Surd) : Option Surd :=
   if !b.whole.isEmpty || !b.sided.all fun (s, _) => s matches .plane .. | .cyl .. | .cone .. then none
   if ends.any d.lt then none
   let low ← ends.foldl (fun m x => least m (some x)) none
+  let tipped := fun (s : Surf) (i : Nat) => match s with
+    | .cone tip .. =>
+      let rims := b.edges.flatMap fun e => (e.uses.filter (·.surf == i)).map fun _ => e.ends.isNone && e.curve matches .circle ..
+      let h := n.dot tip
+      (h.lt low || d.lt h) && !(rims.all id && rims.length % 2 = 0)
+    | _ => false
+  if b.surfs.zipIdx.any fun (s, i) => tipped s i then none
   return (d - low) / (← (rootOf "a normal" (n.dot n)).toOption)
 
 /-- `s.hollowable b t closed openings` refuses a wall of the thickness `t` inside the solid `s` with the boundary `b`
 where it is shown to fill the solid up. From a point of the hollow one goes on straight away from a flat face of
 `closed` until the solid ends, and the other way. Where every opening runs along
 that way, both ways end at a face with a wall, so two walls have to fit into the depth of the solid. Where some of the
-openings face away from the flat face, one has to. -/
+openings face away from the flat face, one has to. The refusal names the face that leaves the least room. -/
 def hollowable (s : Solid) (b : Brep) (t : Surd) (closed openings : List (Surf × Bool)) : Res Unit := do
+  let mut limit : Option (Surd × Surd × (Surf × Bool)) := none
   for f in closed do
     if let (.plane n d, out) := f then
       let (n, d) := if out then (n, d) else (-n, -d)
@@ -384,9 +394,11 @@ def hollowable (s : Solid) (b : Brep) (t : Surd) (closed openings : List (Surf �
       if facing.any (· > 0) then continue
       if let some deep := b.depth n d then
         let most := if facing.any (· < 0) then deep else deep / 2
-        if !t.lt most then
-          refuse .invalid s!"the solid is {deep} deep behind {b.called s f}, so it leaves no hollow; it has to be thinner than {most}"
-            [.surf f.1, .number most]
+        if limit.all fun (m, _) => most.lt m then limit := some (most, deep, f)
+  if let some (most, deep, f) := limit then
+    if !t.lt most then
+      refuse .invalid s!"the solid is {deep} deep behind {b.called s f}, so it leaves no hollow; it has to be thinner than {most}"
+        [.surf f.1, .number most]
 
 /-- `s.smoothOut b picked` refuses where a face of `picked`, places in `Brep.faceSides`, runs on smoothly into one
 that is not picked, and says what to do, `advice`. The boundary of `s` is `b`. -/

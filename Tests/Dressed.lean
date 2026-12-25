@@ -209,7 +209,15 @@ def checks : List (String × Bool) := [
   ("a shell says what it has to be thinner than, and one that is as thin can be made",
     let shell := fun (l : List FacePick) (t : Surd) => do (← base).shelledOn l t
     saying "it has to be thinner than 3" (shell [.face "base.top"] 3) && volume (shell [.face "base.top"] (q 5 2)) == some "375/2" &&
-      saying "it has to be thinner than 2" (shell [] 2) && volume (shell [] 1) == some "144"),
+      saying "it has to be thinner than 2" (shell [] 2) && volume (shell [] 1) == some "144" &&
+      -- Of several faces that are too near, the one that leaves the least room is named.
+      saying "it has to be thinner than 2" (shell [] 9) && saying "it has to be thinner than 3" (shell [.face "base.top"] 9)),
+  ("a part that ends in a cone's tip is hollowed out as far as the tip leaves room, and a cut-off cone says how thin a wall has to be",
+    let rod := do feature (name := "rod") do return cylinder (vec 0 0 0) (vec 0 0 4) 3 ∪ frustum (vec 0 0 4) (vec 0 0 10) 3 0
+    let stump := do feature (name := "stump") do return frustum (vec 0 0 0) (vec 0 0 6) 40 30
+    -- The hollow is a cylinder of radius 3/4 from 9/4 up to `17/2 - 9/4 · √5`, and a cone on it that is 3/2 high.
+    volume (do (← rod).shelledOn [] (q 9 4)) == some "(3213/64 + 81/64·√5)·π" &&
+      saying "it has to be thinner than 3" (do (← stump).shelledOn [] 3)),
   ("a part that goes on beyond a face is hollowed out where it is thick enough",
     -- Half a unit of wall fills the upright, and leaves in the foot a hollow of 7 by 5 by 1/2 round the hole's wall, of radius 3/2. A
     -- whole unit fills both blocks.
