@@ -126,7 +126,8 @@ private theorem mem_once {g : List Solid → Solid → Bool} : ∀ (l r : List S
   | [], _, _, h => .inl h
   | t :: l, r, a, h => by
     rcases mem_once l _ a h with h | h
-    · split at h
+    · dsimp only at h
+      split at h
       · exact .inl h
       · rcases List.mem_append.1 h with h | h
         · exact .inl h
@@ -171,14 +172,14 @@ theorem Spec.repeatedRecipe_holds : Spec.repeatedRecipe := fun s t features p wi
     | obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
     | split at h
 
-theorem Spec.repeatedAlongRecipe_holds : Spec.repeatedAlongRecipe := fun s t features _ _ _ _ _ _ without n hs hd hx he hy h =>
-  Spec.repeatedRecipe_holds s t features _ without n hs ⟨hd, hx, he, hy⟩ h
+theorem Spec.repeatedAlongRecipe_holds : Spec.repeatedAlongRecipe := fun s t features d e x y m k without n hs hd hx he hy h =>
+  Spec.repeatedRecipe_holds s t features (.along d x m e y k) without n hs ⟨hd, hx, he, hy⟩ h
 
-theorem Spec.repeatedAroundRecipe_holds : Spec.repeatedAroundRecipe := fun s t features _ _ _ without n hs hp hd h =>
-  Spec.repeatedRecipe_holds s t features _ without n hs ⟨hp, hd⟩ h
+theorem Spec.repeatedAroundRecipe_holds : Spec.repeatedAroundRecipe := fun s t features axis count angle without n hs hp hd h =>
+  Spec.repeatedRecipe_holds s t features (.around axis count angle) without n hs ⟨hp, hd⟩ h
 
-theorem Spec.repeatedSixWaysRecipe_holds : Spec.repeatedSixWaysRecipe := fun s t features _ without n hs hc h =>
-  Spec.repeatedRecipe_holds s t features _ without n hs hc h
+theorem Spec.repeatedSixWaysRecipe_holds : Spec.repeatedSixWaysRecipe := fun s t features centre without n hs hc h =>
+  Spec.repeatedRecipe_holds s t features (.sixWays centre) without n hs hc h
 
 theorem Spec.repeatedBodies_holds : Spec.repeatedBodies := fun b t features p only without n hs hp h => by
   simp only [Bodies.repeated, Res.asked_eq_ok] at h
@@ -187,13 +188,13 @@ theorem Spec.repeatedBodies_holds : Spec.repeatedBodies := fun b t features p on
   exact ⟨l, Solid.isTakenCopy_of_mem (by simpa using hs) (Pattern.fit_copiesBut hp hc) hl, Spec.cutByEachBodies_holds _ _ _ _ _ h⟩
 
 theorem Spec.repeatedAlongBodies_holds : Spec.repeatedAlongBodies :=
-  fun b t features _ _ _ _ _ _ only without n hs hd hx he hy h =>
-    Spec.repeatedBodies_holds b t features _ only without n hs ⟨hd, hx, he, hy⟩ h
+  fun b t features d e x y m k only without n hs hd hx he hy h =>
+    Spec.repeatedBodies_holds b t features (.along d x m e y k) only without n hs ⟨hd, hx, he, hy⟩ h
 
-theorem Spec.repeatedAroundBodies_holds : Spec.repeatedAroundBodies := fun b t features _ _ _ only without n hs hp hd h =>
-  Spec.repeatedBodies_holds b t features _ only without n hs ⟨hp, hd⟩ h
+theorem Spec.repeatedAroundBodies_holds : Spec.repeatedAroundBodies := fun b t features axis count angle only without n hs hp hd h =>
+  Spec.repeatedBodies_holds b t features (.around axis count angle) only without n hs ⟨hp, hd⟩ h
 
-theorem Spec.repeatedSixWaysBodies_holds : Spec.repeatedSixWaysBodies := fun b t features _ only without n hs hc h =>
-  Spec.repeatedBodies_holds b t features _ only without n hs hc h
+theorem Spec.repeatedSixWaysBodies_holds : Spec.repeatedSixWaysBodies := fun b t features centre only without n hs hc h =>
+  Spec.repeatedBodies_holds b t features (.sixWays centre) only without n hs hc h
 
 end LeanKernel
