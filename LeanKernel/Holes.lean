@@ -148,7 +148,7 @@ protected def drilled (s : Solid) (f : FaceFrame) (places : List P2) (h : Hole) 
 
 /-- `s.drilledOn face places h` is the solid `s` with the hole `h` at each of the places `places` of its flat face `face`, in the
 coordinates of `Solid.faceFrame`. -/
-def drilledOn (s : Solid) (face : FacePick) (places : List P2) (h : Hole) : Res Solid := do
+protected def drilledOn (s : Solid) (face : FacePick) (places : List P2) (h : Hole) : Res Solid := do
   s.drilled (← s.faceFrame face) places h
 
 end Solid

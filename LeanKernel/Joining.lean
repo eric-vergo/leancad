@@ -95,7 +95,7 @@ end Bodies
 
 /-- `s.withBody new` is the solid `s` and the solid `new` as two bodies. By the feature `f` the first is `f.base` and the second
 `f`. It is refused where the two overlap. -/
-def Solid.withBody (s new : Solid) (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies :=
+protected def Solid.withBody (s new : Solid) (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies :=
   (Bodies.mk [.of s!"{name}.base" s]).withBody new name
 
 end LeanKernel
