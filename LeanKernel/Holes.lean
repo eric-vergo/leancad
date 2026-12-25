@@ -128,8 +128,8 @@ end Hole
 namespace Solid
 
 /-- `s.drilled f places h` is the solid `s` with the hole `h` at each of the places `places` of the plane `f`, going in against its
-normal from the plane on, or along the normal with `flip`. It is refused where two places are the same, and where a hole meets
-nothing of `s`. -/
+normal from the plane on, or along the normal with `flip`. It is refused where two places are the same, where a hole meets
+nothing of `s`, and where the holes would leave nothing of it. -/
 protected def drilled (s : Solid) (f : FaceFrame) (places : List P2) (h : Hole) (flip : Bool := false) : Res Solid :=
     Res.asked "drilled" "a hole" do
   h.check
@@ -142,12 +142,19 @@ protected def drilled (s : Solid) (f : FaceFrame) (places : List P2) (h : Hole) 
       refuse .invalid s!"the place ({p.1}, {p.2}) is given twice" [.point (f.point p)]
   let body := Body.of "" s
   for (p, t) in places.zip tools do
-    if (← body.lies t) == .clear then
+    match (← body.lies t).1 with
+    | .through => pure ()
+    | .clear =>
       refuse .invalid s!"at ({p.1}, {p.2}) there is nothing of the part on the side that the hole goes to" [.point (f.point p)]
-  return cuts s (numbered tools)
+    | .within => refuse .invalid s!"nothing would be left of the part: the hole at ({p.1}, {p.2}) takes all of it" [.point (f.point p)]
+  let rest := cuts s (numbered tools)
+  if tools.length > 1 then
+    if ← (Body.of "" rest).isEmpty then refuse .invalid "nothing would be left of the part: the holes together take all of it"
+  return rest
 
 /-- `s.drilledOn face places h` is the solid `s` with the hole `h` at each of the places `places` of its flat face `face`, in the
-coordinates of `Solid.faceFrame`. It is no more exact than the boundary that the frame is read from. -/
+coordinates of `Solid.faceFrame`. A place may lie in the plane of the face beside it: the hole then goes through whatever of `s` is below
+the plane there. It is no more exact than the boundary that the frame is read from. -/
 protected def drilledOn (s : Solid) (face : FacePick) (places : List P2) (h : Hole) : Res Solid := do
   let (f, mark) ← s.faceFrameTold face
   return (← s.drilled f places h).withMark mark
