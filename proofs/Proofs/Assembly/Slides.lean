@@ -6,7 +6,7 @@ import Proofs.Infinity
 
 In this file we prove which square pegs can be pushed straight through a round hole (`Assembly.squarePegStraight`) and which round pegs
 through a square one (`Assembly.roundPegStraight`), in whatever position the peg is held. On the way the peg does not turn, tilt or move
-sideways. Whether a peg that cannot be pushed so can be worked through by tilting it on the way is not treated here.
+sideways. Pegs that do are the matter of `Proofs/Assembly/Motions.lean`.
 
 A peg that is pushed along the axis goes through the hole just when its shadow along the axis lies in the hole (`Gauge.slidesThrough_iff`).
 
