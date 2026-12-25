@@ -287,6 +287,12 @@ def clicks (s : Solid) : Res (Nat × Nat) := do
     | .error _ => return false
   return (l.length, right.length)
 
+/-- An L-shaped outline 8 wide and 8 deep with a corner at `(x, y)`, which is cut into several parts. -/
+def ell (x y : Surd) : List P2 := [(x, y), (x + 8, y), (x + 8, y + 4), (x + 4, y + 4), (x + 4, y + 8), (x, y + 8)]
+def square (x y a : Surd) : List P2 := [(x, y), (x + a, y), (x + a, y + a), (x, y + a)]
+def floor (h : Surd) : Res Solid := feature do return block (vec 0 0 0) (vec 30 12 h)
+def hump (x : Surd) : Res Solid := feature do return (← floor 1) ∪ block (vec x 0 1) (vec (x + 10) 12 8)
+
 def checks : List (String × Bool) := [
   ("a part that was cut away gives no name to a face in the plane where it was",
     (picked (slotted 3) [.edge "plate.top" "slot.left"]).toOption == some [vec 3 5 4] &&
@@ -413,6 +419,37 @@ def checks : List (String × Bool) := [
       let b ← Brep.make s
       return (b.edgePicks s (List.range b.edges.length)).filterMap (told · |>.map (·.1))).toOption.any
         fun l => l.length == 2 && l.all (·.startsWith "2 edges are between shaft.side1 and shaft.side2, and neither")),
+  ("an outline is one piece of its feature, with its holes, however many parts it is cut into",
+    let two := feature (do return (extruded (ell 0 0) 0 5 \ extruded (square 1 1 1) 0 5 ["a", "b", "c", "d"]) ∪
+      (extruded (ell 20 0) 0 5 \ extruded (square 21 1 1) 0 5 ["a", "b", "c", "d"]) ∪ cylinder (vec 40 0 0) (vec 40 0 5) 1) "f"
+    let names := ((faces two).getD []).flatten
+    ["f.top", "f.side6", "f.a", "f.piece2.top", "f.piece2.side6", "f.piece2.a", "f.piece3.wall", "f.piece3.top"].all names.contains &&
+      !names.any (·.contains '*')),
+  ("one outline, with holes or cut by other shapes, has no number",
+    let one := feature (do return ((extruded (ell 0 0) 0 5 \ extruded (square 1 1 1) 0 5 ["a", "b", "c", "d"]) \
+      cylinder (vec 6 1 (-1)) (vec 6 1 6) (1 / 2))) "f"
+    ((faces one).getD []).flatten.eraseDups.mergeSort (· ≤ ·) ==
+      ["f.a", "f.b", "f.bottom", "f.c", "f.d", "f.side1", "f.side2", "f.side3", "f.side4", "f.side5", "f.side6", "f.top", "f.wall"]),
+  ("a pick on one of two outlines does not go to the other when that is the only one to be seen",
+    let bosses := fun (x : Surd) => feature (do
+      return (← hump x) ∪ (extruded (ell 3 3) 1 3 ∪ extruded (ell 15 3) 1 3)) "bosses"
+    let pick := [EdgePick.edge "bosses.top" "bosses.side1"]
+    (picked (bosses 14) pick).toOption == some [vec 7 3 3] && !(picked (bosses 2) pick).isOk &&
+      (picked (bosses 2) [.edge "bosses.piece2.top" "bosses.piece2.side1"]).toOption == some [vec 19 3 3]),
+  ("the ceiling of a slot does not take the place of a top drawn in the same feature",
+    let both := fun (s t : Surd) => feature (do
+      return ((← floor 4) \ extruded (ell 2 s) 1 2) ∪ extruded (ell 14 t) 0 2) "both"
+    let pick := [EdgePick.edge "both.top" "floor.front"]
+    (picked (both (-2) 3) pick).toOption == some [vec 6 0 2] && !(picked (both 3 (-2)) pick).isOk),
+  ("a name that several shapes of a feature have, of which none is known to be a piece, picks nothing",
+    let raw := feature (do return extrude (square 0 0 5) 0 5 ∪ extrude (square 10 0 5) 0 5) "raw"
+    let seats := feature (do return (block (vec 0 0 0) (vec 5 5 5)).taggedOn (facing (vec 0 0 1) 5) "seat" ∪
+      ((block (vec 9 0 0) (vec 14 5 5)).taggedOn (facing (vec 0 0 1) 5) "seat")) "seats"
+    let walls := feature (do return extruded (ell 0 0) 0 5 \ extruded (square 1 1 1) 0 5) "walls"
+    let refused := fun (s : Res Solid) (t : String) =>
+      (told (do let s ← s; (← Brep.make s).pickFaces s [.face t])).any (·.1.startsWith "several pieces")
+    refused raw "raw.top" && refused seats "seats.seat" && refused walls "walls.side1" && refused raw "raw.top*" &&
+      (do let s ← walls; (← Brep.make s).pickFaces s [.face "walls.top"]).isOk),
   ("a grown part's face has no name of a part that faces the other way there",
     let part := feature (do return (← base) ∪ block (vec 1 0 2) (vec 2 3 5)) "rib"
     (faces (feature (do (← part).grown (1 / 2)) "grown")).any fun l =>

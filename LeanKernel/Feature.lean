@@ -84,16 +84,86 @@ def isPlain : List (Surf × Bool) → Bool
       (.plane c' _, false)] => a' == -a && b' == -b && c' == -c
   | _ => false
 
-/-- `s.plainPieces path` is the tags around each part of the recipe `s`, in order, of those parts that have no name of a feature,
-where `s` stands in notes with the tags `path`. It is nothing where one of them is no shape of its own (`isPlain`), or where single
-surfaces have names of their own, as `extruded` gives them to each part that it makes of one outline. -/
-def plainPieces (path : List String) : Solid → Option (List (List String))
+/-- `s.isOutline` is whether the recipe `s` is one shape that is made of several parts (`Note.whole`) and has no name of a feature
+yet, or what is left of one where others are cut out of it or it is cut off by them. What is cut out of an outline has its ends
+in the planes of the outline's, and belongs to it: a plate with holes, drawn in one sketch, has one top. -/
+def isOutline : Solid → Bool
+  | prim .. | refused _ | union .. => false
+  | inter a _ | diff a _ => a.isOutline
+  | note n s => !n.named && (n.whole || n.sides.isEmpty && s.isOutline)
+
+/-- `s.pieces path` is the tags around each shape of the recipe `s`, in order, of those that have no name of a feature, where `s`
+stands in notes with the tags `path`. An outline is one shape with what is cut out of it (`isOutline`). It is nothing where a part
+is not known to be a shape of its own (`isPlain`, `Note.whole`), or where single surfaces of a part have names of their own. -/
+def pieces (path : List String) : Solid → Option (List (List String))
   | prim sides _ => if isPlain sides then some [path] else none
-  | union a b | inter a b | diff a b => match a.plainPieces path, b.plainPieces path with
-    | some l, some m => some (l ++ m)
-    | _, _ => none
+  | union a b => both (a.pieces path) (b.pieces path)
+  | inter a b | diff a b => both (a.pieces path) (if a.isOutline then (b.pieces path).map fun _ => [] else b.pieces path)
   | refused _ => some []
-  | note n s => if n.named then some [] else if n.sides.isEmpty then s.plainPieces (path ++ n.tags) else none
+  | note n s =>
+    if n.named then some [] else if n.whole then some [path ++ n.tags] else
+    if n.sides.isEmpty then s.pieces (path ++ n.tags) else none
+where both : Option (List (List String)) → Option (List (List String)) → Option (List (List String))
+  | some l, some m => some (l ++ m)
+  | _, _ => none
+
+/-- What stands after the name of a face where several shapes that a feature makes have a face of that name: nothing is picked by
+it. -/
+def shared : String := "*"
+
+/-- `s.origins t` is, for each part of the recipe `s`, the names that its sides got from a feature, each with the shape that has it:
+its place in the recipe and its surfaces. Here `t` is what `Solid.called` makes of `s` before it marks the names of several
+shapes. A shape is what an operation told the name of in one note (`around`, the innermost first); else the outline around the
+part (`whole`); else the part. What is cut out of an outline, or cuts it off, is left out with the names that every part of the
+outline has, as its ends do: the outline lies on one side of such a face, so nothing else has a face there. -/
+def origins (s t : Solid) : List (List (String × Nat × List Surf)) := go [] none 1 s t
+where
+  go (around : List (Note × Nat × List Surf)) (whole : Option (Nat × List Surf)) (place : Nat) :
+      Solid → Solid → List (List (String × Nat × List Surf))
+    | prim sides _, note m _ => [m.sides.flatMap fun (t, l) => l.map fun a =>
+        let tells := fun ((n, _) : Note × Nat × List Surf) =>
+          n.sides.any fun (u, own) => (t.same u).isSome && (own.isEmpty || own.any (a.endsWith s!".{·}"))
+        (a, match around.filter tells with
+          | [] => whole.getD (place, sides.map (·.1))
+          | n :: l => (l.getLastD n).2)]
+    | union a b, union c d => go around whole (2 * place) a c ++ go around whole (2 * place + 1) b d
+    | inter a b, inter c d | diff a b, diff c d =>
+      let l := go around whole (2 * place) a c
+      let ends := if !a.isOutline then [] else match l with
+        | p@((_, outline, _) :: _) :: _ =>
+          let parts := l.filter fun q => q.head?.any (·.2.1 == outline)
+          (p.map (·.1)).filter fun t => parts.all fun q => q.any (·.1 == t)
+        | _ => []
+      l ++ (go around whole (2 * place + 1) b d).map (·.filter fun (t, _) => !ends.contains t)
+    | note n s, t =>
+      if n.named then [] else
+      let t := if n.mark = .exact && n.remarks.isEmpty then t else match t with | note _ t => t | t => t
+      if n.whole then go around (whole <|> some (place, s.surfsOf)) (2 * place) s t else
+      go (if n.sides.isEmpty || whole.isSome then around else (n, place, s.surfsOf) :: around) whole (2 * place) s t
+    | _, _ => []
+
+/-- `s.isLone` is whether the recipe `s` is one part or one outline alone. -/
+def isLone : Solid → Bool
+  | prim .. => true
+  | note n s => n.whole || s.isLone
+  | _ => false
+
+/-- `s.hasOutline` is whether an outline without the name of a feature is in the recipe `s` (`Note.whole`). -/
+def hasOutline : Solid → Bool
+  | prim .. | refused _ => false
+  | union a b | inter a b | diff a b => a.hasOutline || b.hasOutline
+  | note n s => !n.named && (n.whole || s.hasOutline)
+
+/-- `s.sharedNames t f` is the names of the feature `f` that several shapes of the recipe `s` have in `t` (`origins`). Where each
+shape is a part that has a number of its own, there are none. A name of an earlier feature that an operation carried on is
+no new one. -/
+def sharedNames (s t : Solid) (f : String) : List String :=
+  if s.isLone || !s.hasOutline && (s.pieces []).isSome then [] else
+  (((s.origins t).flatten.filter (·.1.startsWith s!"{f}.")).foldl (init := (([] : List (String × Nat × List Surf)), ([] : List String))) fun (seen, l) (t, u) =>
+    match seen.lookup t with
+    | none => ((t, u) :: seen, l)
+    -- The same shape can stand in several places of what an operation made.
+    | some v => if u.1 == v.1 || l.contains t || u.2 == v.2 then (seen, l) else (seen, t :: l)).2
 
 /-- `s.called f` is the recipe `s` with a name of the feature `f` for every surface that has none of a feature: `f.top`,
 or `f.bolt.top` where the part was tagged `bolt`. A surface that has a name of its own, as `taggedOn` gives it, keeps that
@@ -103,10 +173,17 @@ surface that has the name of a feature keeps it, with the number of the copy in 
 
 Where the feature makes several shapes, the faces of the first have the names above, and those of the second and third are
 `f.piece2.top` and `f.piece3.top`. The number is the place in the recipe and does not depend on a size, and it stays when a
-shape is added at the end. It is given only where each part is a shape of its own (`plainPieces`). Else a name can belong to
-several faces, and then nothing is picked by it (`Brep.pickEdges`). -/
+shape is added at the end. An outline is one shape, however many parts it is cut into, and what is cut out of it has the names of
+that shape: `extruded` twice in one feature gives `f.top` and `f.piece2.top`. The numbers are given only where each part is known to
+be a shape of its own or a part of an outline (`pieces`). A name that several shapes have all the same gets a mark at its end,
+`f.top*`, and nothing is picked by it (`Brep.pickEdges`), also where only one of them shows. -/
 def called (s : Solid) (f : String) : Solid :=
-  if s.isNamed then s else go (s.plainPieces []).isSome false [] [] [] s
+  if s.isNamed then s else
+  let t := go (s.pieces []).isSome false [] [] [] s
+  match s.sharedNames t f with
+  | [] => t
+  | l => t.renoted fun n => { n with sides := n.sides.map fun (t, names) =>
+      (t, names.map fun a => if l.contains a then a ++ shared else a) }
 where
   /-- The name `t` with the numbers of `path` after its feature. -/
   counted (path : List String) (t : String) : String :=
@@ -136,16 +213,21 @@ where
         (t, full path ((t.facingOut (flip == turned)).tagsFacing around) (if made then "face" else shape)), named := true }
         (prim sides box)
     | union a b => union (go count turned before path around a) (go count turned (after count before path a) path around b)
-    | inter a b => inter (go count turned before path around a) (go count turned (after count before path a) path around b)
-    | diff a b => diff (go count turned before path around a) (go count (!turned) (after count before path a) path around b)
+    | inter a b => inter (go count turned before path around a)
+        (go count turned (if a.isOutline then before else after count before path a) path around b)
+    | diff a b => diff (go count turned before path around a)
+        (go count (!turned) (if a.isOutline then before else after count before path a) path around b)
     | refused why => refused why
     | note n s =>
       if n.named then note { n with sides := n.sides.map fun (t, l) => (t, l.map (counted path)) } s else
-      let inner := go count turned before (path ++ n.tags) (around ++ n.sides) s
+      let path := path ++ n.tags
+      -- The parts of an outline have one number, that of the outline.
+      let path := if count && n.whole then placed before path else path
+      let inner := go (count && !n.whole) turned before path (around ++ n.sides) s
       if n.mark = .exact && n.remarks.isEmpty then inner else note { mark := n.mark, remarks := n.remarks } inner
   /-- The tags of the parts that come before what stands after `a`. -/
   after (count : Bool) (before : List (List String)) (path : List String) (a : Solid) : List (List String) :=
-    if count then before ++ (a.plainPieces path).getD [] else []
+    if count then before ++ (a.pieces path).getD [] else []
 
 /-- `s.under f` is the recipe `s` with the name of the feature `f` before each name of a feature in it: `f.knife.wall`. -/
 def under (s : Solid) (f : String) : Solid :=
@@ -175,6 +257,11 @@ def feature {α : Type} [Named α] (x : Res α) (name : String := by exact LeanK
 
 /-! ### What a name does not change -/
 
+theorem Solid.bare_renoted (g : Note → Note) (s : Solid) : (s.renoted g).bare = s.bare := by
+  induction s with
+  | note n s h => simp only [Solid.renoted]; split <;> simp [Solid.bare, h]
+  | _ => simp_all [Solid.renoted, Solid.bare]
+
 /-- Names change nothing else in a recipe. -/
 theorem Solid.bare_called (s : Solid) (f : String) : (s.called f).bare = s.bare := by
   have go : ∀ (s : Solid) count turned before path around, (Solid.called.go f count turned before path around s).bare = s.bare := by
@@ -193,14 +280,17 @@ theorem Solid.bare_called (s : Solid) (f : String) : (s.called f).bare = s.bare 
   unfold Solid.called
   split
   · rfl
-  · exact go s _ false [] [] []
-
-theorem Solid.bare_renoted (g : Note → Note) (s : Solid) : (s.renoted g).bare = s.bare := by
-  induction s with
-  | note n s h => simp only [Solid.renoted]; split <;> simp [Solid.bare, h]
-  | _ => simp_all [Solid.renoted, Solid.bare]
+  · dsimp only
+    split
+    · exact go s _ false [] [] []
+    · rw [Solid.bare_renoted]; exact go s _ false [] [] []
 
 theorem Solid.bare_under (s : Solid) (f : String) : (s.under f).bare = s.bare := Solid.bare_renoted _ s
+
+theorem Solid.refusal?_renoted (g : Note → Note) (s : Solid) : (s.renoted g).refusal? = s.refusal? := by
+  induction s with
+  | note n s h => simp only [Solid.renoted]; split <;> simp [Solid.refusal?, h]
+  | _ => simp_all [Solid.renoted, Solid.refusal?]
 
 /-- Names leave a refusal in a recipe where it is. -/
 theorem Solid.refusal?_called (s : Solid) (f : String) : (s.called f).refusal? = s.refusal? := by
@@ -220,7 +310,10 @@ theorem Solid.refusal?_called (s : Solid) (f : String) : (s.called f).refusal? =
   unfold Solid.called
   split
   · rfl
-  · exact go s _ false [] [] []
+  · dsimp only
+    split
+    · exact go s _ false [] [] []
+    · rw [Solid.refusal?_renoted]; exact go s _ false [] [] []
 
 /-- What a feature gives holds no refusal. -/
 theorem refusal?_of_feature {x : Res Solid} {f : String} {t : Solid} (h : feature x f = .ok t) : t.refusal? = none := by

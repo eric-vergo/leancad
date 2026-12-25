@@ -10,6 +10,9 @@ two sides of the outline whose walls lie in one plane have different names.
 
 The names change nothing else (`bare_extruded` and the theorems after it).
 
+A note says that the parts are one shape (`Note.whole`), so that a feature that draws several outlines numbers them, however many
+parts each is cut into.
+
 ## Main definitions
 
 * `LeanKernel.Solid.extruded`, `LeanKernel.Solid.extrudedPath`: `extrude` and `extrudePath` with names.
@@ -38,6 +41,13 @@ theorem bare_labelling (l s : Solid) : (Solid.labelling l s).bare = s.bare := by
     cases s <;> simp [Solid.labelling, bare, ha, hb]
   | prim | refused => cases s <;> rfl
   | note n s' _ => cases s <;> rfl
+
+/-- `s.asWhole` is the recipe `s` with a note that says that its parts are one shape (`Note.whole`). -/
+protected def asWhole : Solid → Solid
+  | refused why => refused why
+  | s => note { whole := true } s
+
+theorem bare_asWhole (s : Solid) : s.asWhole.bare = s.bare := by cases s <;> rfl
 
 /-- The outline from `start` along `legs`, each leg with the point it starts from and its name: that of `names` in its
 place, or its place, counted from 1. The leg that closes the outline comes last. -/
@@ -99,7 +109,7 @@ def extruded (outline : List P2) (lo hi : Surd) (names : List String := []) : So
   let outline' := ccw (tidied outline)
   let labels := (convexParts outline'.length outline').map fun part =>
     Solid.label (((Solid.sides part).filter fun (a, b) => a != b).map (fun (a, b) => sideNames l a b) ++ [["top"], ["bottom"]])
-  Solid.labelling (unions labels) (extrude outline lo hi)
+  (Solid.labelling (unions labels) (extrude outline lo hi)).asWhole
 
 /-- `revolved outline names` is `revolve outline`, with names for the faces that the sides of the outline sweep, as
 `extruded` gives them to its walls. -/
@@ -110,14 +120,14 @@ def revolved (outline : List P2) (names : List String := []) : Solid :=
   let outline' := ccw (tidied outline)
   let labels := ((convexParts outline'.length outline').filter fun part => part.any (·.1.sign > 0)).map fun part =>
     Solid.label ((Solid.sides part).filterMap fun (a, b) => (turnedSide a b).map fun _ => sideNames l a b)
-  Solid.labelling (unions labels) (revolve outline)
+  (Solid.labelling (unions labels) (revolve outline)).asWhole
 
 /-- `extrudedPath start legs lo hi names` is `extrudePath start legs lo hi`, with names: `top`, `bottom`, and for the wall
 over each leg the name that `names` has in its place, or `side1`, `side2` and so on. The leg that closes the outline comes
 last. -/
 def extrudedPath (start : P2) (legs : List Leg) (lo hi : Surd) (names : List String := []) : Solid :=
   let l := legNames start legs names
-  Solid.labelling (within start legs (fun part => Solid.label ((Solid.sides part).map (fun (a, b) => sideNames l a b) ++ [["top"], ["bottom"]]))
+  Solid.asWhole <| Solid.labelling (within start legs (fun part => Solid.label ((Solid.sides part).map (fun (a, b) => sideNames l a b) ++ [["top"], ["bottom"]]))
     fun c => Solid.label ([capName l c] :: ((if c.a == c.b then [] else [chordNames l c]) ++ [["top"], ["bottom"]])))
     (extrudePath start legs lo hi)
 
@@ -125,24 +135,27 @@ def extrudedPath (start : P2) (legs : List Leg) (lo hi : Surd) (names : List Str
 `extrudedPath` gives them to its walls. -/
 def revolvedPath (start : P2) (legs : List Leg) (names : List String := []) : Res Solid :=
   let l := legNames start legs names
-  (revolvePath start legs).map <| Solid.labelling <| within start legs
+  (revolvePath start legs).map <| Solid.asWhole ∘ (Solid.labelling <| within start legs
     (fun part => Solid.label ((Solid.sides part).filterMap fun (a, b) => (turnedSide a b).map fun _ => sideNames l a b))
-    fun c => Solid.label ([capName l c] :: ((turnedSide c.a c.b).map fun _ => chordNames l c).toList ++ [["cut"]])
+    fun c => Solid.label ([capName l c] :: ((turnedSide c.a c.b).map fun _ => chordNames l c).toList ++ [["cut"]]))
 
 theorem bare_extruded (outline : List P2) (lo hi : Surd) (names : List String) :
-    (extruded outline lo hi names).bare = (extrude outline lo hi).bare := bare_labelling _ _
+    (extruded outline lo hi names).bare = (extrude outline lo hi).bare :=
+  (bare_asWhole _).trans (bare_labelling _ _)
 
 theorem bare_revolved (outline : List P2) (names : List String) :
-    (revolved outline names).bare = (revolve outline).bare := bare_labelling _ _
+    (revolved outline names).bare = (revolve outline).bare :=
+  (bare_asWhole _).trans (bare_labelling _ _)
 
 theorem bare_extrudedPath (start : P2) (legs : List Leg) (lo hi : Surd) (names : List String) :
-    (extrudedPath start legs lo hi names).bare = (extrudePath start legs lo hi).bare := bare_labelling _ _
+    (extrudedPath start legs lo hi names).bare = (extrudePath start legs lo hi).bare :=
+  (bare_asWhole _).trans (bare_labelling _ _)
 
 theorem bare_revolvedPath (start : P2) (legs : List Leg) (names : List String) :
     (revolvedPath start legs names).map bare = (revolvePath start legs).map bare := by
   unfold revolvedPath
   cases revolvePath start legs with
   | error => rfl
-  | ok s => exact congrArg Except.ok (bare_labelling _ s)
+  | ok s => exact congrArg Except.ok ((bare_asWhole _).trans (bare_labelling _ s))
 
 end LeanKernel.Solid

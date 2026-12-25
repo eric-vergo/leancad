@@ -34,7 +34,7 @@ inductive EdgePick where
   /-- The edges between the face `a` and the face `b`. There have to be `count` of them. With `nth` above 0 only the
   `nth` of them is picked, counted from 1 along the line they lie on, in the direction of `n × m`, where `n` and `m` point
   out of the solid at `a` and `b`. So a part that is turned or moved keeps the count, and where they lie on no common line
-  the pick is refused. With `ends`, only those count that end at each of the faces `ends`. Each name has to be that of one
+  the pick is refused. In a mirror image without the original (`Solid.mirrored`) it counts from the other end. With `ends`, only those count that end at each of the faces `ends`. Each name has to be that of one
   face. -/
   | edge (a b : String) (nth : Nat := 0) (count : Nat := 1) (ends : List String := [])
   /-- Every edge of the face `a`. There have to be `count` of them. -/
@@ -87,10 +87,17 @@ def inLine (b : Brep) (l : List (Nat × Nat × Nat)) : Option (List Nat) := do
   if d.isZero || l.any fun (_, q, c) => !((q - p).cross d).isZero || (c.dot d).sign ≤ 0 then none
   return (l.mergeSort fun (_, q, _) (_, r, _) => decide (((q - r).dot d).sign ≤ 0)).map (·.1)
 
-/-- `s.oneFaceEach names` refuses where a name of `names` is that of several faces of the recipe `s` (`Solid.facesCalled`), also
-where the boundary shows only one of them: with another size it could show another one. -/
+/-- `s.oneFaceEach names` refuses where a name of `names` is that of several faces of the recipe `s` (`Solid.facesCalled`), or of
+several shapes that one feature makes (`Solid.shared`), also where the boundary shows only one of them: with another size it could
+show another one. -/
 def _root_.LeanKernel.Solid.oneFaceEach (s : Solid) (names : List String) : Res Unit := do
   for t in names.eraseDups do
+    let several := if t.contains Solid.shared then t else t ++ Solid.shared
+    let l := s.facesCalled several
+    if !l.isEmpty || several == t then
+      refuse .invalid (s!"several pieces of one feature can have a face with the name {t}, at this size or another, so it does not tell " ++
+        "which one is meant; make each piece a feature of its own, number them by `numbered`, or draw an outline by `extruded` or " ++
+        "`revolved`, which make it one piece") (l.map .surf)
     let l := s.facesCalled t
     if l.length > 1 then
       refuse .invalid (s!"{l.length} faces of the part can have the name {t}, at this size or another, so it does not tell which one is meant; " ++
@@ -173,7 +180,7 @@ along a line. -/
 def edgePicks (b : Brep) (s : Solid) (l : List Nat) : List (Res EdgePick) :=
   let names := b.edgeNaming s
   let corners := b.edges.map (·.corners)
-  let clear := fun (t : String) => (s.facesCalled t).length ≤ 1
+  let clear := fun (t : String) => (s.oneFaceEach [t]).isOk
   l.map fun k => do
     let some (e, m) := (b.edges.zip names)[k]? | refuse .invalid "there is no such edge"
     let at_ := [Refusal.Operand.point e.mark]
