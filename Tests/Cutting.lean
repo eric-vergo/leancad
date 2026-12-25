@@ -31,6 +31,16 @@ def split (s : Res Solid) (t : Cutter) : Res Bodies := feature (do (← s).split
 def volumes (b : Res Bodies) : Option (List (String × String)) := do
   (← b.toOption).list.mapM fun x => do return (x.name, toString (← x.measures.get.toOption).volume)
 
+/-- The names of the bodies of `b`, each with the mark of its recipe. -/
+def marks (b : Res Bodies) : Option (List (String × Exactness)) :=
+  b.toOption.map fun b => b.list.map fun (x : Body) => (x.name, x.solid.exactness)
+
+/-- Two tori that cross, and a peg, split by a plane that goes through the peg, and touches one torus. No box tells that it only
+touches, so the boundary decides, which is approximate. -/
+def touched : Res Bodies := feature (do
+  let tori := ring (vec 0 0 0) (vec 0 0 1) 3 1 ∪ ring (vec 5 0 (q (-1) 2)) (vec 0 0 1) 3 1
+  (← (tori.bodies "tori").beside "peg" (.solid (block (vec 20 0 0) (vec 22 2 2)))).split (.plane (vec 0 0 1) (vec 0 0 1)) [] "cut") "cut"
+
 /-- Whether `b` is refused by the feature `cut` with a sentence that has `words` in it. -/
 def refusedAs (b : Res Bodies) (words : String) : Bool := match b with
   | .error e => e.feature == some "cut" && (e.why.splitOn words).length > 1
@@ -182,6 +192,12 @@ def checks : List (String × (Unit → Bool)) := [
   ("a body that the tool misses goes on as it is", fun _ =>
     let b := do (← split plate (.plane (vec 5 0 0) (vec 1 0 0))).split (.plane (vec 2 0 0) (vec 1 0 0)) [] "again"
     (b.toOption.map (·.names)) == some ["cut.inside", "cut.outside.again.inside", "cut.outside.again.outside"]),
+  ("a body is no more exact than the boundary that shows it to be on one side", fun _ =>
+    marks touched == some [("tori", .approximate), ("peg.cut.inside", .exact), ("peg.cut.outside", .exact)] &&
+      marks (feature (do (← touched).split (.plane (vec 20 0 0) (vec 1 0 0)) ["peg.cut.inside"] "again") "again") ==
+        some [("tori", .approximate), ("peg.cut.inside.again.inside", .exact), ("peg.cut.inside.again.outside", .exact), ("peg.cut.outside", .exact)]),
+  ("splits that boxes decide leave a cube exact", fun _ =>
+    (marks (pieces 54 (0, 9) [.to (1, 9)])).any fun l => l.length = 27 && l.all (·.2 == .exact)),
   ("profiles that cross themselves, with what is drawn or carried on", fun _ =>
     refusedAs (split plate (.extruded (0, 5) [.to (10, 5), .to (10, 8), .to (5, 8), .to (5, 2)])) "side from (5, 8) to (5, 2) meet at (5, 5)" &&
       refusedAs (split plate (.extruded (0, 5) [.to (10, 5), .to (10, 8), .to (5, 8), .to (5, 7)])) "continuation past its end (5, 7) meet at (5, 5)"),

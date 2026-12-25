@@ -186,9 +186,26 @@ theorem bare_knife (b : Bodies) (s : Solid) (f : String) : (b.knife s f).bare = 
   · rw [Solid.bare_under, Solid.bare_called]
   · rw [Solid.bare_called]
 
+/-- `x.boundMark` is how exact the box `x.box?` is: `exact` where the recipe tells it, and else as the boundary is. -/
+def _root_.LeanKernel.Body.boundMark (x : Body) : Exactness :=
+  if x.solid.extent.isSome then .exact else ((x.boundary.get.toOption).map (·.exactness)).getD .exact
+
+/-- `x.cutMark tool carried l` is how exact what decides `x.cut tool carried` is, where `l` is the two halves of `x`. It is as exact as
+the box of `x` where boxes tell on which side of `tool` the body is, and that no face of `carried` is near (`Solid.seenBy`). Else it is
+no more exact than the boundaries of the halves either, which are then asked. -/
+def _root_.LeanKernel.Body.cutMark (x : Body) (tool : Solid) (carried : List Carried) (l : List Body) : Exactness :=
+  let seen := fun (t : Solid) => x.box?.bind (x.solid.seenBy t)
+  if (seen tool).isSome && carried.all (seen ·.zone == some .clear) then x.boundMark else
+  l.foldl (fun m y => m.min (((y.boundary.get.toOption).map (·.exactness)).getD .exact)) x.boundMark
+
+/-- `x.marked m` is the body `x`, no more exact than `m`: `x` itself where `m` is `exact`. -/
+def _root_.LeanKernel.Body.marked (x : Body) (m : Exactness) : Body :=
+  if m == .exact then x else .of x.name (x.solid.withMark m)
+
 /-- `b.split tool only` splits the bodies of `b` that `only` names, or all of them where it names none, by `tool`. A body
 that is wholly on one side of it stays as it is and keeps its name. It is refused where `tool` goes through none, or has a
-refused part. -/
+refused part. Where the boundaries that decide on which side a body is are not exact, what it gives of that body is no more
+exact than those (`Body.cutMark`). -/
 def split (b : Bodies) (tool : Cutter) (only : List String := [])
     (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies := Res.during "split" do
   b.refuseUnknown only
@@ -198,9 +215,13 @@ def split (b : Bodies) (tool : Cutter) (only : List String := [])
   if let some why := solid.no then throwThe Refusal why
   let solid := b.knife solid name
   let carried := tool.carried box
+  -- The surfaces of the tool can depend on the box of all the bodies.
+  let bound := (b.list.filter (·.shown.isNone)).foldl (fun m y => m.min y.boundMark) Exactness.exact
   let tried := b.list.map fun x =>
     if only.isEmpty && x.shown.isSome || !only.isEmpty && !only.contains x.name then .pure (.ok [x])
-    else Task.spawn fun _ => x.cut solid carried name
+    else Task.spawn fun _ => (x.cut solid carried name).map fun l =>
+      let mark := bound.min (x.cutMark solid carried (if l.length = 1 then x.halves solid name else l))
+      l.map (·.marked mark)
   let l ← (tried.map Task.get).mapM id
   if l.all (·.length = 1) then refuse .invalid "the tool goes through no body"
   return ⟨l.flatten⟩

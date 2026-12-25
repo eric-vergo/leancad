@@ -285,8 +285,7 @@ def apart (l : List (Body × Bool)) : Res (List Body) := do
         "join them to one part, or give them more room"
     | .error e => throwThe Refusal (e.reworded (s!"whether the bodies {x} and {y} overlap is not decided: {·}"))
   return l.map fun (x, _) =>
-    let m := marks.foldl (fun m (a, b, n) => if x.name == a || x.name == b then m.min n else m) .exact
-    if m == .exact then x else .of x.name (x.solid.withMark m)
+    x.marked (marks.foldl (fun m (a, b, n) => if x.name == a || x.name == b then m.min n else m) .exact)
 
 /-- `b.copied p only` is `b` with the copies in the pattern `p` of the bodies that `only` names, or of all of them where it names none, as
 bodies of their own, but for those whose numbers are in `without`. The body `b` stays as it is, as the first copy, and the copy `3` of
