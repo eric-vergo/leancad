@@ -667,7 +667,8 @@ def hollowed (s : Solid) (t : Surd) (opening : Surf → Bool) : Res Solid :=
 /-- `s.passedOver b t still` is what the faces of the solid `s` with the boundary `b` pass over where they move outward by `t`,
 or inward where `t` is negative, those staying for which `still` holds, and are extended until they meet (`near`). The pieces
 are to be added to `s` or taken away. It is refused where that leaves a face that no face of `s` has moved to. So it is at a corner
-where a hole's rim touches a wall, or where two pockets meet in a point: the faces there do not tell how they go on. -/
+where a hole's rim touches a wall, or where two pockets meet in a point: the faces there do not tell how they go on. The pieces
+are no more exact than the boundary that shows this. -/
 def passedOver (s : Solid) (b : Brep) (t : Surd) (still : Surf → Bool) : Res (List Solid) := do
   let inward := decide (t.sign < 0)
   let l ← Solid.near b t.abs inward (fun f => !still f) true
@@ -676,7 +677,7 @@ def passedOver (s : Solid) (b : Brep) (t : Surd) (still : Surf → Bool) : Res (
   let moved := b.sided.filterMap (shifted t still)
   if let some (f, _) := after.sided.find? fun f => !moved.any (facesAs f) then
     refuse .unsupported s!"its faces do not tell how they go on at a corner; moved, they would leave a face on {f.told}" [.surf f]
-  return l
+  return l.map (·.withMark after.exactness)
 
 /-- `s.sharply t still` is the solid `s` with each face offset outward by `t`, and the offset faces extended until
 they meet so that edges stay sharp. The surfaces for which `still` holds, asked about each as it faces out of the solid

@@ -610,7 +610,10 @@ theorem Spec.passedOverMark_holds : Spec.passedOverMark := fun s b t still l h =
   simp only [Solid.passedOver] at h
   obtain ⟨l', hl, h⟩ := bind_eq_ok.1 h
   repeat' (first | obtain ⟨_, _, h⟩ := bind_eq_ok.1 h | split at h | cases h)
-  all_goals exact Spec.nearMark_holds b _ _ _ _ _ hl
+  all_goals
+    intro x hx
+    obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
+    exact Exactness.le_trans (Solid.withMark_le_self _ _) (Spec.nearMark_holds b _ _ _ _ _ hl y hy)
 
 theorem Spec.grownRodMark_holds : Spec.grownRodMark := fun sides t b u h1 h => by
   simp only [Solid.grownRod, h1, ok_bind] at h
