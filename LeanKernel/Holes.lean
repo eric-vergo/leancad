@@ -1,5 +1,5 @@
 import LeanKernel.Planes
-import LeanKernel.Apart
+import LeanKernel.Joining
 
 /-!
 # Holes drilled into a face
@@ -128,20 +128,22 @@ end Hole
 namespace Solid
 
 /-- `s.drilled f places h` is the solid `s` with the hole `h` at each of the places `places` of the plane `f`, going in against its
-normal from the plane on. It is refused where two places are the same, and where a hole meets nothing of `s`. -/
-def drilled (s : Solid) (f : FaceFrame) (places : List P2) (h : Hole) : Res Solid :=
+normal from the plane on, or along the normal with `flip`. It is refused where two places are the same, and where a hole meets
+nothing of `s`. -/
+def drilled (s : Solid) (f : FaceFrame) (places : List P2) (h : Hole) (flip : Bool := false) : Res Solid :=
     Res.asked "drilled" "a hole" do
   h.check
   f.check
+  let f := if flip then { f with k := -f.k } else f
   if places.isEmpty then refuse .invalid "no place is given for it"
   let tools := places.map (h.tool f)
   for (p, i) in places.zipIdx do
     if (places.take i).any fun q => q.1 == p.1 && q.2 == p.2 then
       refuse .invalid s!"the place ({p.1}, {p.2}) is given twice" [.point (f.point p)]
-  if let some b := s.extent then
-    for (p, t) in places.zip tools do
-      if s.seenBy t b == some .clear then
-        refuse .invalid s!"at ({p.1}, {p.2}) there is nothing of the part behind the face" [.point (f.point p)]
+  let body := Body.of "" s
+  for (p, t) in places.zip tools do
+    if (← body.lies t) == .clear then
+      refuse .invalid s!"at ({p.1}, {p.2}) there is nothing of the part on the side that the hole goes to" [.point (f.point p)]
   return cuts s (numbered tools)
 
 /-- `s.drilledOn face places h` is the solid `s` with the hole `h` at each of the places `places` of its flat face `face`, in the

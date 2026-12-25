@@ -35,7 +35,9 @@ def sunk : Res Solid := feature do (← plate).drilledOn (.face "plate.top") [(4
 def sunkBlind : Res Solid := feature do
   (← plate).drilledOn (.face "plate.top") [(4, 5)] (.blind 2 3 (head := .countersink 4 60))
 def side : Res Solid := feature do (← drilled).drilledOn (.face "plate.right") [(5, 2)] (.blind 1 2)
-/-- A round on the wall of the second hole's mouth. -/
+/-- A hole from below, along the normal of the plane z = 0. -/
+def below : Res Solid := feature do (← plate).drilled .xy [(4, 5)] (.blind 2 3) (flip := true)
+/-- A chamfer on the mouth of the second hole. -/
 def eased : Res Solid := feature do
   (← drilled).chamferedOn [.edge "drilled.2.wall" "plate.top"] (.two (q 1 2) (q 1 2))
 
@@ -61,6 +63,7 @@ private def solids : List (String × Res Solid × Val) := [
   ("a countersink of 90°", sunk, withPi 800 (q (-16) 3)),
   -- of height √3: 7/3 √3 π, and the shaft below it is 3 - √3 long
   ("a blind countersink of 60°", sunkBlind, withPi 800 (-(3 + q 4 3 * Surd.sqrtRat 3))),
+  ("a hole from below", below, withPi 800 (-3)),
   ("a hole in the side", side, withPi 800 (q (-17) 2))]
 
 private def bodies : List (String × Res Bodies × List (String × Val)) := [
@@ -79,6 +82,7 @@ private def refusals : List (String × Res Solid × String) := [
   ("no place", do (← plate).drilledOn (.face "plate.top") [] (.through 1), "no place"),
   ("one place twice", do (← plate).drilledOn (.face "plate.top") [(4, 5), (4, 5)] (.through 1), "given twice"),
   ("beside the part", do (← plate).drilledOn (.face "plate.top") [(40, 5)] (.through 1), "nothing of the part"),
+  ("away from the part", do (← plate).drilled .xy [(4, 5)] (.through 1), "nothing of the part"),
   ("a narrow head", do (← plate).drilledOn (.face "plate.top") [(4, 5)] (.through 2 (head := .counterbore 1 1)), "wider"),
   ("a head below the bottom", do (← plate).drilledOn (.face "plate.top") [(4, 5)] (.blind 2 1 (head := .counterbore 4 1)), "above the bottom"),
   ("a flat countersink", do (← plate).drilledOn (.face "plate.top") [(4, 5)] (.through 2 (head := .countersink 4 180)), "below 180"),
