@@ -1,0 +1,182 @@
+import LeanKernel.ApproxFeature
+import LeanKernel.Copies
+import LeanKernel.Cutting
+import LeanKernel.LoftCells
+import LeanKernel.LoftShown
+
+/-!
+# Tests of threads, pipes and smooth outlines
+
+In this file the shapes of `Approx` are drawn, measured and written, alone and joined to solids. The triangles have to
+close up, and the approximate volume has to be told, which it is only where two computations of it agree. Shapes that cross
+themselves have to be refused with a number, and that number has to work. All of it is in floating point, so it is no part of
+`lake exe tests`.
+
+## Tags
+
+thread, pipe, spline, test, mesh, STEP, volume
+-/
+
+open LeanKernel Solid Loft
+
+namespace ApproxTests
+
+def q (a : Int) (b : Nat := 1) : Surd := .ofRat (mkRat a b)
+
+def plate : Res Solid := feature do return block (vec (-15) (-15) 0) (vec 15 15 8)
+def head : Res Solid := feature do return block (vec (-8) (-8) (-6)) (vec 8 8 0)
+
+def outside : Res Built := feature do Approx.thread 10 (3 / 2) 20
+def leftHand : Res Built := feature do Approx.thread 10 (3 / 2) 20 (hand := .left)
+def bolt : Res Built := feature do return (← head) ∪ (← Approx.thread 10 (3 / 2) 20)
+def longBolt : Res Built := feature do return (← head) ∪ cylinder (vec 0 0 (-1)) (vec 0 0 12) 5 ∪
+  (← Approx.thread 10 (3 / 2) 12 (clearance := 1 / 20) (plane := ⟨vec 0 0 11, vec 1 0 0, vec 0 1 0, vec 0 0 1⟩))
+def tapped : Res Built := feature do
+  return (← plate) \ (← Approx.thread 10 (3 / 2) 10 (side := .inside) (plane := ⟨vec 0 0 (-1), vec 1 0 0, vec 0 1 0, vec 0 0 1⟩))
+def tappedLeft : Res Built := feature do
+  return (← plate) \ (← Approx.thread 10 (3 / 2) 10 (hand := .left) (side := .inside) (clearance := 1 / 10)
+    (plane := ⟨vec 0 0 (-1), vec 1 0 0, vec 0 1 0, vec 0 0 1⟩))
+
+def bend : Approx.Path := .legs (vec 0 0 0) [.line (vec 0 0 10), .turn (vec 5 0 15), .line (vec 12 0 15)]
+def elbow : Approx.Path := .bent [vec 0 0 0, vec 20 0 0, vec 20 20 0, vec 20 20 15] 5
+def curve : Approx.Path := .through [vec 0 0 0, vec 10 0 5, vec 20 10 0, vec 30 0 0]
+def loop : Approx.Path := .through [vec 20 0 0, vec 0 20 6, vec (-20) 0 0, vec 0 (-20) 6, vec 20 0 0]
+def circle : Approx.Path := .legs (vec 10 0 0) [.arc (vec 0 10 0) (vec (-10) 0 0), .arc (vec 0 (-10) 0) (vec 10 0 0)]
+
+def egg : List P2 := [(10, 0), (13, 4), (10, 9), (6, 4)]
+def star : List P2 := [(20, 0), (6, 6), (0, 20), (-6, 6), (-20, 0), (-6, -6), (0, -20), (6, -6)]
+
+/-- Shapes that are drawn, measured and written. -/
+def shapes : List (String × Res Built) := [
+  ("an outside thread", outside),
+  ("a left-handed thread", leftHand),
+  ("a thread of less than a turn", Approx.thread 10 (3 / 2) 1),
+  ("a fine thread of a stated depth", Approx.thread 30 1 6 (depth := q 1 2)),
+  ("a bolt", bolt),
+  ("a bolt with a shank", longBolt),
+  ("a tapped plate", tapped),
+  ("a plate with a left-handed thread", tappedLeft),
+  ("a pipe of lines and a turn", Approx.pipe bend 2 (wall := 1)),
+  ("a bent pipe", Approx.pipe elbow 2 (wall := q 1 2)),
+  ("a bent bar", Approx.pipe elbow 2),
+  ("a bar along a smooth curve", Approx.pipe curve 2),
+  ("a pipe along a smooth curve", Approx.pipe curve 2 (wall := q 1 4)),
+  ("a closed loop", Approx.pipe loop 2),
+  ("a hollow closed loop", Approx.pipe loop 2 (wall := q 1 2)),
+  ("a ring", Approx.pipe circle 3),
+  ("a pipe through a plate", do return (← plate) ∪ (← Approx.pipe (.legs (vec 0 0 4) [.line (vec 0 0 20), .turn (vec 10 0 30)]) 3)),
+  ("a channel through a plate", do return (← plate) \ (← Approx.pipe (.through [vec (-20) (-5) 4, vec 0 5 4, vec 20 (-5) 4]) 2)),
+  ("an egg extruded", Approx.extruded egg 0 10),
+  ("a star extruded on a plane", Approx.extruded star (-3) 5 (plane := ⟨vec 1 2 3, vec 1 0 0, vec 0 0 1, vec 0 (-1) 0⟩)),
+  ("an egg revolved", Approx.revolved egg),
+  ("an egg revolved by 90 degrees", Approx.revolved egg 90),
+  ("an egg revolved by 300 degrees", Approx.revolved egg 300),
+  ("a plate with a smooth hole", do return (← plate) \ (← Approx.extruded [(6, 0), (0, 8), (-6, 0), (0, -4)] (-1) 9))]
+
+/-- The shapes whose files are written and read back. The others are left out for the work that it is. -/
+def filed : List String := ["a thread of less than a turn", "a tapped plate", "a bent bar", "a ring", "a pipe through a plate",
+  "a star extruded on a plane", "an egg revolved by 90 degrees"]
+
+def contains (s t : String) : Bool := (s.splitOn t).length > 1
+
+/-- What is wrong with a shape, if anything. -/
+def fault (name : String) (r : Res Built) : Option String :=
+  let tried : Except String Unit := do
+    let b ← r.mapError (·.why)
+    if b.mark != .approximate then throw "it is not marked approximate"
+    if b.volumeWithin matches .ok _ then throw "it is given bounds"
+    let (_, names) ← (b.faces).mapError (·.why)
+    if names.any (·.isEmpty) then throw "a face without a name"
+    let _ ← b.approximateVolume.mapError (·.why)
+    if filed.contains name && !contains (← (b.step "shape").mapError (·.why)) "written, its edges fit within 1.E-7; the surfaces are not compared" then
+      throw "a file that says something else of itself"
+  match tried with
+  | .ok _ => none
+  | .error why => some why
+
+/-- Refusals, each with words that have to be in its sentence. -/
+def refusals : List (String × Res Built × List String) := [
+  ("a pitch too small for its depth", Approx.thread 10 1 20 (depth := 1), ["would cross", "A pitch above 1.31"]),
+  ("a pitch too large for the diameter", Approx.thread 2 4 20, ["cut to its axis", "a pitch below 1.84"]),
+  ("no pitch", Approx.thread 10 0 20, ["pitch is 0"]),
+  ("a bend tighter than the pipe", Approx.pipe elbow 6, ["bends with the radius 5", "below 5"]),
+  ("a curve tighter than the pipe", Approx.pipe curve 9, ["it would cross itself", "A pipe of a radius below"]),
+  ("two parts too close", Approx.pipe (.bent [vec 0 0 0, vec 20 0 0, vec 20 6 0, vec 0 6 0] 3) (q 31 10), ["cross itself"]),
+  ("two parts side by side", Approx.pipe (.bent [vec 0 0 0, vec 40 0 0, vec 40 20 0, vec 0 20 0, vec 0 3 0, vec 20 3 0] 4) 2,
+    ["come within 3", "below 1.5"]),
+  ("a corner", Approx.pipe (.legs (vec 0 0 0) [.line (vec 0 0 10), .line (vec 10 0 10)]) 1, ["corner of 90", "Approx.Path.bent"]),
+  ("bends that do not fit", Approx.pipe (.bent [vec 0 0 0, vec 6 0 0, vec 6 6 0, vec 12 6 0] 5) 1, ["do not fit", "at most 3"]),
+  ("a wall as thick as the pipe", Approx.pipe elbow 2 (wall := 2), ["no bore"]),
+  ("an outline that crosses itself", Approx.extruded [(0, 0), (10, 10), (10, 0), (0, 10)] 0 1, ["crosses itself"]),
+  ("an outline over the axis", Approx.revolved [(-2, 0), (5, 5), (8, 0)], ["comes to the axis"]),
+  ("a plane that is no frame", Approx.thread 10 1 5 (plane := ⟨vec 0 0 0, vec 2 0 0, vec 0 1 0, vec 0 0 2⟩), ["length"]),
+  ("a round", do (← tapped).filletedOn [.edge "plate.top" "plate.left"] 1, ["before the thread", "approximate"]),
+  ("a shell", do (← outside).shelledOn [.face "outside.end"] 1, ["a thread, which is approximate"]),
+  ("a named face", do let _ ← (← outside).faceFrame (.face "outside.end"); outside, ["exact"]),
+  ("a split", do let _ ← (← outside).split (block (vec 0 0 0) (vec 9 9 9)); outside, ["exact"])]
+
+/-- The numbers that the refusals above give: just within them, the shape can be made. -/
+def mended : List (String × Res Built) := [
+  ("the pitch above the one named", Approx.thread 10 (q 132 100) 20 (depth := 1)),
+  ("the pitch below the one named", Approx.thread 2 (q 184 100) 20),
+  ("the radius below the one named", Approx.pipe elbow (q 49 10)),
+  ("the radius that leaves room", Approx.pipe (.bent [vec 0 0 0, vec 40 0 0, vec 40 20 0, vec 0 20 0, vec 0 3 0, vec 20 3 0] 4) (q 149 100)),
+  ("the bends that fit", Approx.pipe (.bent [vec 0 0 0, vec 6 0 0, vec 6 6 0, vec 12 6 0] 3) 1)]
+
+/-- An approximate body beside an exact one. -/
+def pair : Res Bodies := feature do ((← plate).bodies "plate").beside "wire" (← Approx.pipe curve 2)
+
+def others : List (String × (Unit → Bool)) := [
+  ("the names of a bolt's faces", fun _ => match bolt >>= (·.faces) with
+    | .ok (_, names) => ["bolt.crest", "bolt.flank", "bolt.root", "bolt.end", "head.top", "head.bottom"].all fun t => names.any (·.contains t)
+    | _ => false),
+  ("the names of a tapped plate's faces", fun _ => match tapped >>= (·.faces) with
+    | .ok (_, names) => ["tapped.crest", "tapped.root", "plate.top"].all fun t => names.any (·.contains t)
+    | _ => false),
+  ("a thread and its mirror have one volume", fun _ => match outside >>= (·.approximateVolume), leftHand >>= (·.approximateVolume) with
+    | .ok a, .ok b => a.value == b.value && contains a.told "approximate"
+    | _, _ => false),
+  ("which way a thread winds", fun _ => match outside >>= (·.shape), leftHand >>= (·.shape) with
+    -- A quarter of a turn counterclockwise, seen from above, the crest of a right-handed thread is a quarter of the pitch higher.
+    | .ok r, .ok l => let p : Net.Pt := ⟨0, 4.9, 3.375⟩; let q : Net.Pt := ⟨0, -4.9, 3.375⟩; r.side p < 0 && r.side q > 0 && l.side p > 0 && l.side q < 0
+    | _, _ => false),
+  ("an exact body stays exact beside a pipe", fun _ => match pair with
+    | .ok p => p.names == ["plate", "wire"] && (match p.list with
+      | [a, b] => (match a.measures.get, b.measures.get with
+        | .ok r, .error why => (r.volume - 7200).isZero && contains why.why "approximate"
+        | _, _ => false)
+      | _ => false)
+    | _ => false),
+  ("a split passes over the pipe beside", fun _ => match do (← pair).split (block (vec 0 (-20) (-1)) (vec 20 20 9)) (name := "cut") with
+    | .ok p => p.names == ["plate.cut.inside", "plate.cut.outside", "wire"]
+    | _ => false),
+  ("a split of the pipe is refused", fun _ => match do (← pair).split (block (vec 0 (-20) (-1)) (vec 20 20 9)) ["wire"] (name := "cut") with
+    | .error why => contains why.why "approximate"
+    | _ => false),
+  ("a split by a profile that is carried on passes over the pipe beside", fun _ =>
+    match do (← pair).split (.revolved (0, 1) [.to (1, 1)]) (name := "cut") with
+    | .ok p => p.names == ["plate.cut.inside", "plate.cut.outside", "wire"]
+    | _ => false),
+  ("copies of a part with a pipe are refused", fun _ => match do (← pair).copiedAlong (vec 0 0 1) 100 2 (name := "row") with
+    | .error why => contains why.why "approximate"
+    | _ => false),
+  ("copies beside a pipe are refused", fun _ => match do (← pair).copiedAlong (vec 0 0 1) 100 2 (only := ["plate"]) (name := "row") with
+    | .error why => contains why.why "approximate"
+    | _ => false)]
+
+def run (out : String → IO Unit) : IO Nat := do
+  let mut failed := 0
+  let tried := (shapes ++ mended).map fun (name, r) => (name, Task.spawn fun _ => fault name r)
+  for (name, t) in tried do
+    if let some why := t.get then failed := failed + 1; out s!"FAILED {name}: {why}"
+  for (name, r, words) in refusals do
+    match r with
+    | .ok _ => failed := failed + 1; out s!"FAILED {name}: it is not refused"
+    | .error why => for w in words do
+      if !contains why.why w then failed := failed + 1; out s!"FAILED {name}: no \"{w}\" in: {why.why}"
+  for (name, ok) in others do
+    if !ok () then failed := failed + 1; out s!"FAILED {name}"
+  out s!"{shapes.length + mended.length + refusals.length + others.length} tests of threads, pipes and smooth outlines, {failed} failed"
+  return failed
+
+end ApproxTests

@@ -122,7 +122,7 @@ def reaches (t : Loft) (s : Seat) (n : P3) : Int × Int :=
   l.foldl (fun (x, y) (u, v) => (min x u, max y v)) (l.headD (0, 0))
 
 /-- Whether two lofts are apart, by a plane across a direction of one of their frames or an axis. -/
-def split (a b : Loft × Seat) : Bool :=
+def areApart (a b : Loft × Seat) : Bool :=
   [vec 1 0 0, vec 0 1 0, vec 0 0 1, a.2.i, a.2.j, a.2.k, b.2.i, b.2.j, b.2.k].any fun n =>
     let (x, y) := reaches a.1 a.2 n; let (u, v) := reaches b.1 b.2 n
     y < u || v < x
@@ -208,7 +208,7 @@ def effort : Nat := 8000
 inside it between the ends of both. -/
 def meeting (a b : Loft × Seat) : Res Meeting := do
   if same a b then return .first []
-  if split a b then return .apart
+  if areApart a b then return .apart
   let (t, s) := a; let (r, m) := b
   -- Cross-sections in planes that are tilted are compared only where both lofts have the same planes.
   if t.isTilted || r.isTilted then
