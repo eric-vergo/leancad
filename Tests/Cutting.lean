@@ -53,6 +53,29 @@ def profiles : List (String × P2 × List Leg) := [
   ("an arc about the middle", (0, 12), [.arc (0, 0) false (root 80, 8), .to (30, 8)]),
   ("an arc about a point of the axis", (0, 10), [.arc (0, -15) false (15, 5), .to (30, 5)])]
 
+/-- Profiles for a cube of side 57 whose pieces hold each other: a cone from the point (0, 2) of the axis, a ball about the middle, a cone with
+its tip there, a larger ball, and flat. All numbers are fractions, and the triangles 44, 117, 125 and so on have whole sides. -/
+def holding : List (String × List Leg) := [
+  ("feet and a middle core", [.to (q 21 5, q 72 5), .arc (0, 0) false (q 351 25, q 132 25), .to (q 22581 1250, q 4246 625),
+    .arc (0, 0) true (q 84 5, q 19 2), .to (90, q 19 2)]),
+  ("deep feet", [.to (q 98 25, q 336 25), .arc (0, 0) false (q 490 37, q 168 37), .to (q 1351 74, q 1158 185),
+    .arc (0, 0) true (q 84 5, q 19 2), .to (90, q 19 2)]),
+  ("a large core", [.to (q 126 25, q 432 25), .arc (0, 0) false (q 2106 125, q 792 125), .to (q 4199 200, q 3553 450),
+    .arc (0, 0) true (q 1463 72, q 19 2), .to (90, q 19 2)]),
+  ("stairs", [.to (q 1071 65, q 272 65), .arc (0, 0) true (q 1989 125, q 748 125), .to (q 4199 200, q 3553 450),
+    .arc (0, 0) true (q 1463 72, q 19 2), .to (90, q 19 2)])]
+
+/-- The boxes and cells tell how every body lies to every one of the six tools, so that no boundary is built, and there are 27 bodies. -/
+def cellsTell (side : Surd) (start : P2) (legs : List Leg) : Bool := (do
+  let tools ← [vec 1 0 0, vec (-1) 0 0, vec 0 1 0, vec 0 (-1) 0, vec 0 0 1, vec 0 0 (-1)].mapM fun a =>
+    ((Cutter.revolved start legs (a := a)).solidFor (some ⟨(-30, -30, -30), (30, 30, 30)⟩)).toOption
+  let bodies ← tools.foldlM (init := [← (cubeOf side).toOption]) fun l t =>
+    (l.map fun s => Task.spawn fun _ => (s, s.extent.bind (s.seenBy t))).foldlM (init := []) fun l x => match x.get with
+      | (s, some .through) => some (l ++ [s ∩ t, s \ t])
+      | (s, some _) => some (l ++ [s])
+      | (_, none) => none
+  return bodies.length == 27 : Option Bool) == some true
+
 /-- What is wrong with the pieces of a cube, if anything: they are 27 with different short names, and lie as the names say, and
 their volumes make up that of the cube. A corner, an edge, a centre and the core are measured, and count for all pieces of
 their kind, or `all` are. -/
@@ -88,7 +111,29 @@ def wrong (side : Surd) (start : P2) (legs : List Leg) (all : Bool) : Option Str
 def wave : P2 × List Leg := ((0, 5), [.arc (3, 1) false (6, 5), .arc (9, 9) true (12, 5), .arc (15, 1) false (18, 5), .to (20, 5)])
 def dome : P2 := (0, 7)
 
+/-- How the solid `s` is shown to lie to `t`, with no boundary. -/
+def lies (s t : Solid) : Option Seen := s.extent.bind (s.seenBy t)
+def brick : Solid := block (vec 0 0 0) (vec 4 4 4)
+
 def checks : List (String × (Unit → Bool)) := [
+  ("cells tell a tool that goes through, one that misses and one that holds the part", fun _ =>
+    lies brick (cylinder (vec 2 2 (-1)) (vec 2 2 5) 1) == some .through && lies brick (ball (vec 9 2 2) 4) == some .clear &&
+      lies brick (ball (vec 2 2 2) 4) == some .within && lies brick (ball (vec 4 4 4) (q 1 1000)) == some .through),
+  ("and one that touches in a plane, however that is written", fun _ =>
+    lies brick (block (vec 4 0 0) (vec 6 4 4)) == some .clear && lies brick (block (vec 0 0 0) (vec 4 4 9)) == some .within &&
+      lies brick (cylinder (vec 2 2 4) (vec 2 2 11) 1) == some .clear && lies brick brick == some .within),
+  ("a tool in two parts with a common face holds a part across it", fun _ =>
+    lies brick (block (vec (-1) (-1) (-1)) (vec 1 5 5) ∪ block (vec 1 (-1) (-1)) (vec 5 5 5)) == some .within),
+  ("cells do not tell a ball that touches in a point, and never take it for one that goes through", fun _ =>
+    lies brick (ball (vec 6 2 2) 2) == none && lies (ball (vec 2 2 2) 2) brick == none),
+  ("an arc that ends along an axis is carried on straight, and that still may not cut a body", fun _ =>
+    let big : Res Solid := .ok (block (vec (-10) (-10) (-10)) (vec 10 10 10))
+    -- What is carried on is a cylinder, two planes, and a disc.
+    refusedAs (split big (.revolved (0, -5) [.arc (0, 0) true (5, 0)])) "ends inside the body, on an arc, at (5, 0)" &&
+      refusedAs (split big (.extruded (3, 0) [.arc (0, 0) true (0, 3)])) "ends inside the body, on an arc" &&
+      refusedAs (split (.ok (block (vec (-2) (-2) 0) (vec 2 2 5))) (.revolved (9, 0) [.arc (6, 0) true (6, 3)])) "on an arc, at (6, 3)"),
+  ("cells alone tell the bodies of a cube with pieces that hold each other", fun _ =>
+    holding.all fun (_, legs) => cellsTell 57 (0, 2) legs),
   ("a cylinder split by a dome", fun _ =>
     volumes (split can (.revolved dome [.arc (0, 0) false (7, 0)])) ==
       some [("cut.inside", "(64/3 + 32·√6)·π"), ("cut.outside", "(686/3 - 32·√6)·π")]),
@@ -163,7 +208,12 @@ def run (say : String → IO Unit) : IO Nat := do
       if let some why := wrong side start legs (i = 0) then
         failed := failed + 1
         say s!"FAILED a cube of side {side} in 27 pieces, {name}: {why}"
-  say s!"{checks.length} checks of splits, and a cube in 27 pieces with {profiles.length} profiles"
+  for (name, legs) in holding do
+    let b := pieces 57 (0, 2) legs
+    if (b.toOption.map fun b => (b.list.map (·.label)).eraseDups.length) != some 27 then
+      failed := failed + 1
+      say s!"FAILED a cube of side 57 in 27 pieces, {name}{match b with | .error e => s!": {e}" | .ok b => s!": {b.list.map fun (x : Body) => x.label}"}"
+  say s!"{checks.length} checks of splits, and a cube in 27 pieces with {profiles.length + holding.length} profiles"
   return failed
 
 end CuttingTests

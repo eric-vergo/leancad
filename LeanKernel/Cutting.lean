@@ -210,14 +210,21 @@ def Opened.outline (o : Opened) : P2 × List Leg × List String :=
   let far := (o.window.corners stop start).map Leg.to
   (start, merged.map (·.leg) ++ far, merged.map (·.name) ++ (far ++ [Leg.to start]).map fun _ => "far")
 
-/-- The continuations of the profile that are surfaces of their own, since the leg that they go on from is curved, each with the box of the
-plane that it lies in and the refusal of a body that it would cut. -/
+/-- The box `b` of the plane, made wider and higher where it is flat, by as much as it is long. A straight leg along an axis has a flat box,
+and what that sweeps has no volume, so that every body would have none in common with it. -/
+private def thickened (b : Box) : Box :=
+  let (w, h) := (b.hi.1 - b.lo.1, b.hi.2.1 - b.lo.2.1)
+  let (x, y) := (if w = 0 then h else 0, if h = 0 then w else 0)
+  ⟨(b.lo.1 - x, b.lo.2.1 - y, b.lo.2.2), (b.hi.1 + x, b.hi.2.1 + y, b.hi.2.2)⟩
+
+/-- The continuations of the profile that are surfaces of their own, since the leg that they go on from is curved, each with a box of the
+plane that it lies in, which is not flat, and the refusal of a body that it would cut. -/
 def Opened.carried (o : Opened) (at_ : P2 → P3) : List (String × Box × Refusal) :=
   let next := fun (l : List ProfilePiece) => match l with
     | a :: b :: _ =>
       if a.drawn || b.leg matches .to _ then none else
         let place := if a.name == "before" then a.leg.stop else a.start
-        some (a.name, Leg.box a.start a.leg,
+        some (a.name, thickened (Leg.box a.start a.leg),
           ({ kind := .invalid,
              why := s!"the profile does not pass right through: it ends inside the body, on an arc, at {toldPoint place}; draw it on " ++
                "until it is outside the body, or end it with a straight side, which is carried on",
