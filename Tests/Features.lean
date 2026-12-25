@@ -242,7 +242,85 @@ def faces (s : Res Solid) : Option (List (List String)) := do
   let s ← s.toOption
   return (← (Brep.make s).toOption).faceNames s
 
+/-- The middles of the edges of `s` that `l` picks. -/
+def picked (s : Res Solid) (l : List EdgePick) : Res (List P3) := do
+  let s ← s
+  let b ← Brep.make s
+  return (← b.pickEdges s l).filterMap fun k => (b.edges[k]?).map (·.mark)
+
+/-- A post in a pocket of a plate, as high as the plate, and a slot across at `x`. -/
+def slotted (x : Surd) : Res Solid := feature (name := "slot") do
+  let plate ← of "plate" (block (vec 0 0 0) (vec 20 10 4))
+  let pocket ← feature (return plate \ block (vec 8 (-1) 1) (vec 18 11 5)) "pocket"
+  let post ← feature (return pocket ∪ block (vec 11 2 1) (vec 15 8 4)) "post"
+  return post \ block (vec x (-1) 3) (vec (x + 1) 11 5)
+
+/-- Two blocks of one feature on a plate, up to the heights `h` and `k`. -/
+def lugs (h k : Surd) : Res Solid := feature do
+  return (← of "plate" (block (vec 0 0 0) (vec 20 10 4))) ∪
+    (block (vec 2 2 1) (vec 5 8 h) ∪ block (vec 12 2 1) (vec 15 8 k))
+
+/-- A roof of two slopes with a trough across, the slopes in the order of `l`. -/
+def roof (l : List Solid) : Res Solid := feature do
+  return l.foldl (· ∩ ·) (block (vec 0 0 0) (vec 6 20 10)) \ block (vec 0 8 1) (vec 6 10 10)
+
+/-- Two ribs on a floor that are level in front, with a round at the foot of the first. -/
+def foot : Res Solid := feature do
+  let floor ← of "floor" (block (vec 0 0 0) (vec 20 4 1))
+  let one ← feature (return floor ∪ block (vec 4 0 1) (vec 6 4 5)) "one"
+  let two ← feature (return one ∪ block (vec 14 0 1) (vec 16 4 5)) "two"
+  two.filletedOn [.edge "one.right" "floor.top"] (q 1 2)
+
+/-- A body in which a hole of radius `r` is drilled, and a later feature on the other body. -/
+def drilledBody (r : Surd) : Res Bodies := feature do
+  (← top).on "top.inside" fun s => return s \ cylinder (vec 0 0 0) (vec 0 0 4) r
+def laterBody (r : Surd) : Res Bodies := feature do
+  (← drilledBody r).on "top.outside" fun s => return s \ ball (vec 0 0 (-3)) 1
+
+/-- How many edges of `s` there are, and how many of them the picks for a click (`Brep.edgePicks`) find again, each alone. -/
+def clicks (s : Solid) : Res (Nat × Nat) := do
+  let b ← Brep.make s
+  let l := b.edgePicks s (List.range b.edges.length)
+  let right ← l.zipIdx.filterM fun (p, k) => match p with
+    | .ok p => return (← b.pickEdges s [p]) == [k]
+    | .error _ => return false
+  return (l.length, right.length)
+
 def checks : List (String × Bool) := [
+  ("a part that was cut away gives no name to a face in the plane where it was",
+    (picked (slotted 3) [.edge "plate.top" "slot.left"]).toOption == some [vec 3 5 4] &&
+      (picked (slotted 12) [.edge "plate.top" "slot.left"]).toOption.isNone &&
+      (picked (slotted 12) [.edge "post.top" "slot.left"]).toOption == some [vec 12 5 4]),
+  ("each shape of a feature has names of its own, whichever of them shows",
+    [(6, 3), (3, 6), (6, 6)].all fun ((h, k) : Surd × Surd) =>
+      (picked (lugs h k) [.edge "lugs.top" "lugs.right"]).toOption.all (· == [vec 5 5 h]) &&
+      (picked (lugs h k) [.edge "lugs.piece2.top" "lugs.piece2.right"]).toOption.all (· == [vec 15 5 k]) &&
+      (picked (lugs h k) [.edge "lugs.top" "lugs.right"]).toOption.isSome == (h == 6)),
+  ("a name that two faces of a recipe have picks nothing, also where one of them shows",
+    let both := fun (h k : Surd) => feature (name := "part") do
+      return (← of "plate" (block (vec 0 0 0) (vec 20 10 4))) ∪
+        ((← of "lug" (block (vec 2 2 1) (vec 5 8 h))) ∪ (← of "lug" (block (vec 12 2 1) (vec 15 8 k))))
+    [(6, 3), (3, 6), (6, 6)].all fun ((h, k) : Surd × Surd) =>
+      (told (picked (both h k) [.edge "lug.top" "lug.right"])).any (·.1.startsWith "2 faces of the part can have the name lug.")),
+  ("the edges between the two slopes of a roof do not depend on their order in the recipe",
+    let l := [halfSpace (vec 1 0 1) 6, halfSpace (vec (-1) 0 1) 0]
+    [l, l.reverse].all fun l => (picked (roof l) [.edge "roof.face" "roof.face" (nth := 1) (count := 2)]).toOption.isNone),
+  ("the piece that a round makes has no name of a face that lies in the plane of its end",
+    -- The names that the round's feature gives, and the edges between each and the front of a face.
+    let made := ((faces foot).getD []).flatten.filter (·.startsWith "foot.")
+    let to := fun (front : String) => made.filterMap fun t => (picked foot [.edge front t]).toOption
+    !made.isEmpty && (to "two.front").isEmpty && (to "one.front").isEmpty),
+  ("a refused step inside a body refuses the part, with the name of the feature",
+    (told (drilledBody 0)).any (fun (why, f) => f == some "drilledBody" && (why.splitOn "no radius").length == 2) &&
+      told (laterBody 0) == told (drilledBody 0) && (laterBody 1).toOption.isSome),
+  ("a split by a refused tool is refused",
+    (told (feature (do (← cube).split (cylinder (vec 0 0 0) (vec 0 0 4) 0) "cut") "cut" : Res Bodies)).isSome &&
+      (told (feature (do return (← top).splitAs (cylinder (vec 0 0 0) (vec 0 0 4) 0) "cut" ["top.inside"]) "cut")).isSome),
+  ("a click on any edge of an ordinary part writes a pick that finds that edge",
+    [lugs 6 6, slotted 3, slotted 12, bracket 2, foot].all fun s => (s.bind clicks).toOption.any fun (n, k) => n == k && n > 0),
+  ("each edge of a corner piece of the puzzle cube can be clicked, though one tool made three of its faces",
+    (do clicks (← (← Examples.Features.PuzzleCube.front).body "top.inside.right.inside.back.inside")).toOption.any
+      fun ((n, k) : Nat × Nat) => n == k && n > 0),
   ("a feature names the faces of a block",
     faces base == some [["base.right"], ["base.back"], ["base.top"], ["base.left"], ["base.front"], ["base.bottom"]]),
   ("a feature that is refused is named",
@@ -276,7 +354,7 @@ def checks : List (String × Bool) := [
       && marks 1 "plate.top" "plate.front" == (marks 1 "plate.front" "plate.top").map (·.reverse)),
   ("the two edges of a flat on a rod have no order",
     (told (do let s ← feature (do return cylinder (vec 0 0 0) (vec 0 0 6) 2 ∩ halfSpace (vec 1 0 0) 1) "rod"
-              s.filletedOn [.edge "rod.right" "rod.wall" (nth := 1) (count := 2)] (q 1 8))).any
+              s.filletedOn [.edge "rod.piece2.right" "rod.wall" (nth := 1) (count := 2)] (q 1 8))).any
       fun (why, _) => (why.splitOn "no common line").length == 2),
   ("a chamfer of two sizes is measured from the face that is picked, and refused where none is",
     let made := fun (l : List FacePick) => do (← base).chamferedOn [.edge "base.top" "base.right"] (.two 1 (q 1 2)) l
@@ -311,13 +389,33 @@ def checks : List (String × Bool) := [
         == some true),
   ("the walls of a drawn slot, of a circle in two halves and of a plate with a bump have the names of their sides",
     let named := fun (l : List Leg) (start : Solid.P2) (names : List String) =>
-      (faces (feature (do return extrudedPath start l 0 1 names) "p")).map (·.map (·.map fun t => String.ofList (t.toList.drop 2)))
+      (faces (feature (do return extrudedPath start l 0 1 names) "p")).map (·.map fun l =>
+        (l.map fun t => String.ofList (t.toList.drop 2)).mergeSort (· ≤ ·))
     let same := fun (a : Option (List (List String))) (b : List (List String)) => a.any fun a => a.all b.contains && b.all a.contains
     same (named [.to (4, 0), .arc (4, 1) true (4, 2), .to (0, 2), .arc (0, 1) true (0, 0)] (0, 0) ["low", "right", "up", "left"])
         [["low"], ["right"], ["up"], ["left"], ["top"], ["bottom"]] &&
       same (named [.arc (0, 0) true (-2, 0), .arc (0, 0) true (2, 0)] (2, 0) []) [["side1", "side2"], ["top"], ["bottom"]] &&
       same (named [.to (6, 0), .to (6, 4), .to (4, 4), .arc (3, 4) true (2, 4), .to (0, 4)] (0, 0) [])
         [["side1"], ["side2"], ["side3", "side5"], ["side4"], ["side6"], ["top"], ["bottom"]]),
+  ("the flat side of a shape that one arc and one line close has the name of the line, extruded and revolved",
+    [[Leg.arc (6, 0) true (9, -4)], [.arc (6, 0) true (9, -4), .to (9, 0)]].all fun l =>
+      let flat := if l.length = 1 then ["shaft.flat"] else ["shaft.flat", "shaft.flat2"]
+      let named := fun (s : Res Solid) => (faces (feature s "shaft")).any fun f => f.contains ["shaft.round"] && f.contains flat
+      named (return extrudedPath (9, 4) l 0 1 ["round", "flat", "flat2"]) && named (revolvedPath (9, 4) l ["round", "flat", "flat2"])),
+  ("a plate with a round notch in a side can be picked by its top, whichever way its outline is drawn",
+    [((0, 0), [Leg.to (6, 0), .to (6, 4), .to (4, 4), .arc (3, 4) false (2, 4), .to (0, 4)], "side2"),
+      ((0, 4), [.to (2, 4), .arc (3, 4) true (4, 4), .to (6, 4), .to (6, 0), .to (0, 0)], "side4")].all
+        fun ((start, l, right) : Solid.P2 × List Leg × String) =>
+          (picked (feature (return extrudedPath start l 0 1) "plate") [.edge "plate.top" s!"plate.{right}"]).toOption == some [vec 6 2 1]),
+  ("where edges between the same faces cannot be told apart, a click gets no pick but the reason",
+    ((feature (return extrudedPath (3, 4) [.arc (0, 0) true (3, -4)] 0 1) "shaft").bind fun s => do
+      let b ← Brep.make s
+      return (b.edgePicks s (List.range b.edges.length)).filterMap (told · |>.map (·.1))).toOption.any
+        fun l => l.length == 2 && l.all (·.startsWith "2 edges are between shaft.side1 and shaft.side2, and neither")),
+  ("a grown part's face has no name of a part that faces the other way there",
+    let part := feature (do return (← base) ∪ block (vec 1 0 2) (vec 2 3 5)) "rib"
+    (faces (feature (do (← part).grown (1 / 2)) "grown")).any fun l =>
+      l.contains ["base.top"] && l.contains ["rib.top"] && l.all fun t => !t.contains "rib.bottom"),
   ("an aslant cone has a wide end and a narrow one", faces cone == some [["cone.wall"], ["cone.narrow"], ["cone.wide"]]),
   ("a face's frame is right-handed, with its third vector out of the solid, also in a hole's floor",
     let frame := fun (s : Res Solid) (t : String) => (s.bind (·.faceFrame (.face t))).toOption
@@ -334,7 +432,7 @@ def checks : List (String × Bool) := [
     (do
       let l := (← Examples.Features.PuzzleCube.front).list
       let volume ← l.foldlM (init := Val.ofSurd 0) fun v x => do return v + (← x.measures.get).volume
-      let named ← l.allM fun x => do return ((← x.boundary.get).faceNames x.solid).all fun f => f.length == 1
+      let named ← l.allM fun x => do return ((← x.boundary.get).faceNames x.solid).all fun f => !f.isEmpty
       return (l.length, (l.map (·.name)).eraseDups.length, toString volume, named,
         l.any (·.name == "top.inside.right.inside.back.inside")) : Res (Nat × Nat × String × Bool × Bool)).toOption
       == some (27, 27, "157464", true, true)),

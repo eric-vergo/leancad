@@ -16,6 +16,7 @@ change makes of it. So a boundary that is approximate puts nothing approximate i
 * `LeanKernel.Spec.onEachBodies`, `LeanKernel.Spec.onBodies`: a change gives in the place of each body either that body, or
   what the change makes of it under the same name.
 * `LeanKernel.Spec.calledBodies`: names of faces that are given to bodies change neither their names nor their shapes.
+* `LeanKernel.Spec.soundBodies`: no body that a feature gives holds a refusal.
 
 ## Tags
 
@@ -26,26 +27,30 @@ namespace LeanKernel
 
 namespace Spec
 
-/-- A split gives in the place of each body, in order, either that body or its two halves on either side of one cutter. -/
+/-- A split gives in the place of each body, in order, either that body or its two halves on either side of one solid. That
+solid is what the cutter gives for some box, but for the names in it, and the kernel accepts it. -/
 def splitBodies : Prop := ∀ (b t : Bodies) (tool : Cutter) (only : List String) (f : String),
   b.split tool only f = .ok t →
-    ∃ (c : Solid) (l : List (List Body)), t.list = l.flatten ∧
-      List.Forall₂ (fun x m => m = [x] ∨ m = x.halves c f) b.list l
+    ∃ (box : Option Box) (c₀ c : Solid) (l : List (List Body)), tool.solidFor box = .ok c₀ ∧ c₀.no = none ∧ c.bare = c₀.bare ∧
+      t.list = l.flatten ∧ List.Forall₂ (fun x m => m = [x] ∨ m = x.halves c f) b.list l
 
-/-- A split of a solid gives its two halves on either side of the cutter, or the solid. -/
+/-- A split of a solid gives its two halves on either side of what the cutter gives, or the solid. -/
 def solidSplitBodies : Prop := ∀ (s : Solid) (t : Bodies) (tool : Cutter) (f : String),
-  s.split tool f = .ok t → ∃ c : Solid, t.list = [.of "" s] ∨ t.list = (Body.of "" s).halves c f
+  s.split tool f = .ok t → ∃ (box : Option Box) (c₀ c : Solid), tool.solidFor box = .ok c₀ ∧ c₀.no = none ∧ c.bare = c₀.bare ∧
+    (t.list = [.of "" s] ∨ t.list = (Body.of "" s).halves c f)
 
 /-- A change gives in the place of each body, in order, that body where its name is not asked for, and else what the change
-makes of its recipe, under the same name. -/
+makes of its recipe, under the same name. What the change makes holds no refusal. -/
 def onEachBodies : Prop := ∀ (b t : Bodies) (l : List String) (change : Solid → Res Solid),
   b.onEach l change = .ok t →
-    List.Forall₂ (fun x y => x.name ∉ l ∧ y = x ∨ x.name ∈ l ∧ ∃ s, change x.solid = .ok s ∧ y = .of x.name s) b.list t.list
+    List.Forall₂ (fun x y => x.name ∉ l ∧ y = x ∨ x.name ∈ l ∧ ∃ s, change x.solid = .ok s ∧ s.refusal? = none ∧ y = .of x.name s)
+      b.list t.list
 
 /-- A change of one body leaves the bodies of other names as they are. -/
 def onBodies : Prop := ∀ (b t : Bodies) (n : String) (change : Solid → Res Solid),
   b.on n change = .ok t →
-    List.Forall₂ (fun x y => x.name ≠ n ∧ y = x ∨ x.name = n ∧ ∃ s, change x.solid = .ok s ∧ y = .of x.name s) b.list t.list
+    List.Forall₂ (fun x y => x.name ≠ n ∧ y = x ∨ x.name = n ∧ ∃ s, change x.solid = .ok s ∧ s.refusal? = none ∧ y = .of x.name s)
+      b.list t.list
 
 /-- A body made of a recipe has that recipe, and the name it is given. -/
 def bodyOf : Prop := ∀ (n : String) (s : Solid), (Body.of n s).solid = s ∧ (Body.of n s).name = n
@@ -65,6 +70,10 @@ def splitAsBodies : Prop := ∀ (b : Bodies) (c : Solid) (f : String) (l : List 
 def calledBodies : Prop := ∀ (b t : Bodies) (f : String), instNamedBodies.called f b = .ok t →
   List.Forall₂ (fun x y => y.name = x.name ∧ y.solid.bare = x.solid.bare) b.list t.list
 
+/-- No body that a feature gives holds a refusal. So a theorem that a part is made speaks of no step that was refused. -/
+def soundBodies : Prop := ∀ (x : Res Bodies) (t : Bodies) (f : String), feature x f = .ok t →
+  ∀ y ∈ t.list, y.solid.refusal? = none
+
 end Spec
 
 private theorem bind_eq_ok {ε α β : Type} {m : Except ε α} {f : α → Except ε β} {t : β} :
@@ -81,15 +90,24 @@ private theorem mapM_forall₂ {α β : Type} {f : α → Res β} : ∀ {l : Lis
     cases h
     exact .cons hy (mapM_forall₂ hs)
 
+private theorem sound_eq_ok {s t : Solid} {n : String} : s.sound n = .ok t ↔ s.refusal? = none ∧ t = s := by
+  unfold Solid.sound
+  cases s.refusal? with
+  | some why => simp
+  | none => simp only [Except.ok.injEq, true_and]; exact eq_comm
+
 theorem Spec.splitBodies_holds : Spec.splitBodies := fun b t tool only f h => by
   simp only [Bodies.split, Res.during_eq_ok] at h
-  obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
-  obtain ⟨c, _, h⟩ := bind_eq_ok.1 h
-  obtain ⟨l, hl, h⟩ := bind_eq_ok.1 h
-  refine ⟨c.called f, l, ?_, (mapM_forall₂ hl).imp fun x m hx => ?_⟩
-  · split at h
-    · cases h
-    · cases h; rfl
+  obtain ⟨_, _, h₁⟩ := bind_eq_ok.1 h
+  obtain ⟨c, hc, h₂⟩ := bind_eq_ok.1 h₁
+  split at h₂
+  · cases h₂
+  rename_i hn
+  obtain ⟨l, hl, h₄⟩ := bind_eq_ok.1 h₂
+  refine ⟨_, c, b.knife c f, l, hc, Option.eq_none_iff_forall_ne_some.2 hn, b.bare_knife c f, ?_, (mapM_forall₂ hl).imp fun x m hx => ?_⟩
+  · split at h₄
+    · cases h₄
+    · cases h₄; rfl
   · split at hx
     · cases hx; exact .inl rfl
     · obtain ⟨_, _, hx⟩ := bind_eq_ok.1 hx
@@ -98,11 +116,11 @@ theorem Spec.splitBodies_holds : Spec.splitBodies := fun b t tool only f h => by
       · exact .inr rfl
 
 theorem Spec.solidSplitBodies_holds : Spec.solidSplitBodies := fun s t tool f h => by
-  obtain ⟨c, l, ht, hl⟩ := Spec.splitBodies_holds _ _ _ _ _ h
+  obtain ⟨box, c₀, c, l, h₀, hn, hc, ht, hl⟩ := Spec.splitBodies_holds _ _ _ _ _ h
   cases hl with
   | cons h1 h2 =>
     cases h2
-    refine ⟨c, ?_⟩
+    refine ⟨box, c₀, c, h₀, hn, hc, ?_⟩
     rw [ht]
     exact h1.imp (fun e => by simp [e]) fun e => by simp [e]
 
@@ -117,9 +135,11 @@ theorem Spec.onEachBodies_holds : Spec.onEachBodies := fun b t l change h => by
     cases hx
     exact .inl ⟨by simpa using hn, rfl⟩
   · rename_i hn
-    obtain ⟨s, hs, hx⟩ := bind_eq_ok.1 hx
-    cases hx
-    refine .inr ⟨by simpa using hn, s, ?_, rfl⟩
+    obtain ⟨s, hs, hy⟩ := bind_eq_ok.1 hx
+    obtain ⟨_, ht, hz⟩ := bind_eq_ok.1 hy
+    obtain ⟨hr, e⟩ := sound_eq_ok.1 ht
+    cases hz
+    refine .inr ⟨by simpa using hn, s, ?_, hr, by rw [e]⟩
     cases hc : change x.solid with
     | ok u => rw [hc] at hs; cases hs; rfl
     | error => rw [hc] at hs; cases hs
@@ -141,11 +161,32 @@ theorem Spec.calledBodies_holds : Spec.calledBodies := fun b t f h => by
   obtain ⟨r, hr, h⟩ := bind_eq_ok.1 h
   cases h
   refine (mapM_forall₂ hr).imp fun x y hx => ?_
-  split at hx
-  · cases hx; exact ⟨rfl, rfl⟩
-  · obtain ⟨s, hs, hx⟩ := bind_eq_ok.1 hx
-    split at hs <;> cases hs
-    cases hx
-    exact ⟨rfl, x.solid.bare_called f⟩
+  obtain ⟨_, hs, hx⟩ := bind_eq_ok.1 hx
+  obtain ⟨-, rfl⟩ := sound_eq_ok.1 hs
+  split at hx <;> cases hx
+  · exact ⟨rfl, rfl⟩
+  · exact ⟨rfl, x.solid.bare_called f⟩
+
+theorem Spec.soundBodies_holds : Spec.soundBodies := fun x t f h => by
+  cases x with
+  | error e => simp [feature, Except.bind, Except.mapError] at h
+  | ok b =>
+    have h : instNamedBodies.called f b = .ok t := by
+      simp only [feature, Except.bind] at h
+      cases hb : instNamedBodies.called f b with
+      | error e => rw [hb] at h; cases h
+      | ok u => rw [hb] at h; exact h
+    simp only [Named.called] at h
+    obtain ⟨r, hr, h⟩ := bind_eq_ok.1 h
+    cases h
+    have made : List.Forall₂ (fun (_ y : Body) => y.solid.refusal? = none) b.list r := (mapM_forall₂ hr).imp fun x y hx => by
+      obtain ⟨_, hs, hx⟩ := bind_eq_ok.1 hx
+      obtain ⟨hn, rfl⟩ := sound_eq_ok.1 hs
+      split at hx <;> cases hx
+      · exact hn
+      · exact (x.solid.refusal?_called f).trans hn
+    intro y hy
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hy
+    exact List.Forall₂.get made (made.length_eq ▸ hi) hi
 
 end LeanKernel

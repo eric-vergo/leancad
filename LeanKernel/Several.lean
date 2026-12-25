@@ -76,12 +76,21 @@ def body (b : Bodies) (t : String) : Res Solid := do
   | some x => return x.solid
   | none => refuse .invalid s!"there is no body {t}"
 
-/-- `b.onEach l change` is `b` with `change` made to each body that `l` names. The others stay as they are. -/
+/-- `s.sound name` is the solid `s` of the body `name`, or the refusal that stands in its recipe (`Solid.refusal?`). A body
+with a refused part is no body: the part would count as nothing, joined or cut away. -/
+def _root_.LeanKernel.Solid.sound (s : Solid) (name : String) : Res Solid :=
+  match s.refusal? with
+  | some why => .error (if name.isEmpty then why else why.reworded (s!"in the body {name}: {·}"))
+  | none => .ok s
+
+/-- `b.onEach l change` is `b` with `change` made to each body that `l` names. The others stay as they are. It is refused
+where the change is, or makes a recipe with a refused part. -/
 def onEach (b : Bodies) (l : List String) (change : Solid → Res Solid) : Res Bodies := do
   b.refuseUnknown l
   return ⟨← b.list.mapM fun x => do
     if !l.contains x.name then return x
-    return .of x.name (← (change x.solid).mapError (·.reworded (s!"in the body {x.name}: {·}")))⟩
+    let s ← (change x.solid).mapError (·.reworded (s!"in the body {x.name}: {·}"))
+    return .of x.name (← s.sound x.name)⟩
 
 /-- `b.on t change` is `b` with `change` made to the body `t`. The others stay as they are. -/
 def on (b : Bodies) (t : String) (change : Solid → Res Solid) : Res Bodies := b.onEach [t] change
@@ -102,18 +111,34 @@ def _root_.LeanKernel.Body.isEmpty (x : Body) : Res Bool := do
   let b ← x.boundary.get
   return b.edges.isEmpty && b.whole.isEmpty
 
+/-- `b.knife s f` is the solid `s` as what the feature `f` splits `b` by, with names. Where a body has a name of `s` already, as
+where one tool splits a part twice in two places, the names get `f` before them: `right.knife.wall`. So each face keeps a
+name of its own. -/
+def knife (b : Bodies) (s : Solid) (f : String) : Solid :=
+  -- A solid with no name of a feature gets names of `f`, which no body has yet.
+  if s.tags.any fun t => isQualified t && b.list.any (·.solid.tags.contains t) then (s.called f).under f else s.called f
+
+theorem bare_knife (b : Bodies) (s : Solid) (f : String) : (b.knife s f).bare = s.bare := by
+  unfold knife
+  split
+  · rw [Solid.bare_under, Solid.bare_called]
+  · rw [Solid.bare_called]
+
 /-- `b.split tool only` splits the bodies of `b` that `only` names, or all of them where it names none, by `tool`. A body
-that is wholly on one side of it stays as it is and keeps its name. It is refused where `tool` goes through none. -/
+that is wholly on one side of it stays as it is and keeps its name. It is refused where `tool` goes through none, or has a
+refused part. -/
 def split (b : Bodies) (tool : Cutter) (only : List String := [])
     (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies := Res.during "split" do
   b.refuseUnknown only
   let box := b.list.foldl (init := (none : Option Box)) fun acc x => match acc, x.solid.extent with
     | some a, some c => some (a.join c)
     | a, c => a <|> c
-  let tool ← tool.solidFor box
+  let solid ← tool.solidFor box
+  if let some why := solid.no then throwThe Refusal why
+  let tool := b.knife solid name
   let l ← b.list.mapM fun x => do
     if !only.isEmpty && !only.contains x.name then return [x]
-    let l := x.halves (tool.called name) name
+    let l := x.halves tool name
     if ← l.anyM (·.isEmpty) then return [x] else return l
   if l.all (·.length = 1) then refuse .invalid "the tool goes through no body"
   return ⟨l.flatten⟩
@@ -126,8 +151,12 @@ def Solid.split (s : Solid) (tool : Cutter)
     (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies :=
   (Bodies.mk [.of "" s]).split tool [] name
 
+/-- A feature of several bodies is refused where one of them holds a refusal. The bodies whose faces all have names of features
+pass as they are, so that nothing about them is worked out twice. -/
 instance : Named Bodies where
   called f b := do
-    return ⟨← b.list.mapM fun x => if x.solid.isNamed then return x else return .of x.name (← Named.called f x.solid)⟩
+    return ⟨← b.list.mapM fun x => do
+      let s ← x.solid.sound x.name
+      if s.isNamed then return x else return .of x.name (s.called f)⟩
 
 end LeanKernel

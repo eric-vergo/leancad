@@ -1,4 +1,4 @@
-import LeanKernel.Edit
+import LeanKernel.Feature
 import Proofs.Bare
 
 /-!
@@ -60,14 +60,6 @@ def placedNote : Prop := ∀ (G : Surf → Surf) (g : Box → Box) (n : Note) (s
 end Spec
 
 namespace Solid
-
-theorem bare_renoted (g : Note → Note) (s : Solid) : (s.renoted g).bare = s.bare := by
-  induction s with
-  | prim | refused => rfl
-  | union a b iha ihb | inter a b iha ihb | diff a b iha ihb => simp only [renoted, bare, iha, ihb]
-  | note n s ih =>
-    simp only [renoted]
-    split <;> exact ih
 
 theorem exactness_renoted {g : Note → Note} (hg : ∀ n, (g n).mark = n.mark) (s : Solid) :
     (s.renoted g).exactness = s.exactness := by
