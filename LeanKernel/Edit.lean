@@ -2275,10 +2275,13 @@ def Spur.eased (c : Spur) (t : Surd) : Res (Solid × Surf × List P3) := do
   let stops := c.ends.map fun (_, s) => (s, s.side c.edge.mark > 0)
   let across := touch.cross touch'
   let across := if (across.dot c.on).sign < 0 then -across else across
+  -- The planes through the middle of the ball and each line hold the change too. They keep it, and what has to be found out about
+  -- it, near the edge.
+  let beside := [way.cross touch, way.cross touch'].map (toward · c.on)
   let sides := [((c.faces.1, a), (c.faces.2, a'), touch, touch'), ((c.faces.2, a'), (c.faces.1, a), touch', touch)].filterMap
     fun (((s, out), a), ((s', out'), a'), d, d') => if out != c.convex && s matches .cone .. then
       some (toward (c.behind (s, a) (s', a', out' != c.convex) d d' across) d') else none
-  return (prim (bounds ++ stops ++ toward across c.on :: sides) none \ prim [(cone, false)] none, cone, [touch, touch'])
+  return (prim (bounds ++ stops ++ toward across c.on :: beside ++ sides) none \ prim [(cone, false)] none, cone, [touch, touch'])
 
 /-- `c.settles b' cone ways kept` refuses unless the boundary `b'` is the one `c` was read from but for the round along the
 edge of `c` whose face is on `cone`. That face has to be bounded by the lines from the tip along `ways`, in which it goes over
