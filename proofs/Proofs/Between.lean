@@ -102,7 +102,7 @@ theorem Corner.between_points {c : Corner} {g : Ground} {a b : P2} {l hull : Lis
   set U := ⋃ t ∈ s, t.points with hU
   unfold Corner.between at h
   rw [he, ha] at h
-  extract_lets made less within' own whole' parted cap flat turn wide off big aside nearer jp at h
+  extract_lets made less within' own whole' parted cap flat turn wide off big aside jp at h
   obtain ⟨cut, h⟩ : ∃ cut, jp cut = .ok P := by
     split at h
     · exact ⟨_, h⟩

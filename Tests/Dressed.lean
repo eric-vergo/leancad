@@ -329,6 +329,29 @@ def checks : List (String × Bool) := [
       changed (ringed (ball tip 6 \ (up ∩ along))) (fun p => p.x == p.z && !p.y.isZero) == some "-0.03156759" &&
       changed (ringed (up \ along)) (fun p => p.x == p.z && !p.y.isZero) == some "0.00317245" &&
       changed (ringed (up ∩ halfSpace (vec 1 0 0) 0)) (fun p => p.x.isZero && 4 * p.y * p.y == 9 * p.z * p.z) == some "0.01074249"),
+  ("a round on the rim of a part cut in two is the round on the whole rim, cut in two",
+    let tip := vec 0 0 0
+    let about := fun (e : Edge) (b : Brep) => e.uses.all fun u => (b.surfs[u.surf]?).any fun s => match s with
+      | .sphere _ r2 => r2 == 25
+      | .cone _ a _ => a.x.isZero
+      | .plane n d => n.x.isZero && d.abs == 3 * n.z.abs
+      | _ => false
+    let round := fun (s : Solid) => (do
+      let b ← Brep.make s
+      s.filletedEdges b (fun e => (e.curve matches .circle ..) && about e b) (q 1 4) : Res _)
+    let cone := fun (a : P3) (z : Surd) => prim [(.cone (a.smul z) a (q 16 9), false)] none
+    let nothing := fun (s : Solid) => match s.volumeWithin { width := 1 / 1000, cells := 1000 } with
+      | .ok v => v.lo ≤ 0 && v.hi ≤ 1 / 500
+      | .error _ => false
+    let same := fun (whole cut : Solid) (edges : Nat) => match (do return (← round whole, ← round (whole ∩ cut)) : Res _) with
+      | .ok (r, r') => nothing (r' \ (r ∩ cut)) && nothing ((r ∩ cut) \ r') &&
+        (Brep.make r').toOption.map (·.edges.length) == some edges
+      | .error _ => false
+    let flat := halfSpace (vec 1 0 0) (q 1 2)
+    -- A ball in a cone, a cap standing on a disc, and a ball in a cone that another cone cuts, at whose crossing the round ends.
+    let part := cylinder (vec 0 0 3) (vec 0 0 6) 6 ∪ (cylinder tip (vec 0 0 6) 6 ∩ ball tip 5)
+    same (ball tip 5 ∩ cone (vec 0 0 1) 0) flat 6 && same part flat 15 &&
+      same (ball tip 5 ∩ cone (vec 0 0 1) 1) (cone (vec 1 0 0) (-1)) 8),
   ("a round that does not grow evenly from the tip of two cones is refused, and one too wide for them",
     let tip := vec 0 0 0
     let part := (prim [(.cone tip (vec 0 0 1) (q 9 4), false), (.cone tip (vec 1 0 0) (q 9 4), false)] none ∩ ball tip 5) \ ball tip 2
