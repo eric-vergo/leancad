@@ -282,7 +282,7 @@ def withTheirFeature (s : Solid) (shown picked : List (Surf × Bool)) (features 
 how exact the boundary of it is. It is made in the first of these ways whose boundary is shown to be right: from the recipe as it
 stands, from the recipe `plain` over faces alone, and, unless `parts`, from the faces. In a recipe the sides that are no faces first move like
 the faces of their feature, where these are all picked or it is one of `features`: a tool that cut two bodies apart moves as a whole.
-Else, they move away from their part. -/
+Else, they stay, and then they move away from their part, so that a boss still reaches into what it stands on. -/
 def setBy (s : Solid) (b : Brep) (plain : Thunk (Solid × Exactness)) (called : Surf × Bool → String) (picked : List (Surf × Bool))
     (t : Surd) (features : List String) (parts : Bool := false) : Res (Solid × Exactness) := do
   let still := fun (f : Surf) => !picked.any fun (g, out) => (g.facingOut out).same f == some false
@@ -296,11 +296,15 @@ def setBy (s : Solid) (b : Brep) (plain : Thunk (Solid × Exactness)) (called : 
     let to := fun (along : List (Surf × Bool)) (f : Surf × Bool) => show Option (Option Surf) from
       let all := along.any (facesAs f)
       if all || there.any (facesAs f) then some ((shifted (-t) (fun g => !all && still g) f).map fun (g : Surf × Bool) => g.1) else none
-    let away := fun (_ : Unit) => do sure (← s.sidesMoved (to []) (2 * t.abs) false) mark
-    if along.isEmpty then away () else
-      match (do sure (← s.sidesMoved (to along) (2 * t.abs) false) mark) with
+    let tried := fun (along : List (Surf × Bool)) (grow : Surd) => do sure (← s.sidesMoved (to along) grow false) mark
+    if (s.oriented.all fun (f, flip) => there.any (facesAs (f, !flip))) then tried [] 0 else
+    let first := if along.isEmpty then tried [] 0 else tried along (2 * t.abs)
+    match first with
+    | .ok made => return made
+    | .error (why : Refusal) =>
+      match (if along.isEmpty then .error why else tried [] 0) with
       | .ok made => return made
-      | .error why => (away ()).mapError fun _ => why
+      | .error _ => (tried [] (2 * t.abs)).mapError fun e => if along.isEmpty then e else why
   match moving s .exact with
   | .ok made => return made
   | .error first =>

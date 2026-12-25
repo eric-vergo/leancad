@@ -259,6 +259,10 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
 * Where two parts are flush, their faces are one face, which has the names of both. A pick of it has to give them all (`also`). An
   edge that runs along both has both names too, and either picks the whole of it. Where an edge was followed in floating point and
   several parts have its surface, their names are not shown there, and a pick by them is refused.
+* `setbackOn faces t` moves faces into the part by `t`, or out of it where `t` is below 0; all others stay, and end sooner or run on
+  to them. `(← split1).setback ["split1"] (1 / 10)` does so on every body with all faces that the split made, which leaves a gap of
+  twice as much between two bodies that touched. The faces keep their names. Do it before the edges there are rounded. Where a face
+  would vanish, it is refused, with an amount that fits if one is found.
 * `filletedOnEach` makes rounds of several radii at once. `shelledOn faces t` hollows a part out to a wall of thickness `t`, open at
   `faces`, and with `(outward := true)` puts the wall round it. The far side of the wall behind `base.right` is `hollow.base:right` for
   the feature `hollow` that makes the shell. `draftedOn faces pull level a` tilts faces, which keep their names.

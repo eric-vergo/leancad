@@ -87,24 +87,27 @@ def coneOn (a : P3) (t r h : Surd) : Res Solid :=
   (Cutter.revolved (0, t) [.to (40 * r, t + 40 * h), .to (0, t + 40 * h), .to (0, t)] (a := a) (names := ["side", "far", "axis"])).solidFor none
 
 /-- A layer that turns about the axis `a`: what is above a flat, or in a ball and above a cone; without what lies in a smaller ball and not above a
-steeper cone. Each of its five sides is written once. -/
-def layer (n : String) (a : P3) : Res Solid := do
+steeper cone. Each of its five sides is written once. The first cone goes `r` out for each `h` up. -/
+def layer (r h : Surd) (n : String) (a : P3) : Res Solid := do
   return ((← of (n ++ "Flat") (cylinder (a.smul (q 19 2)) (a.smul 40) 60)) ∪
-      ((← of (n ++ "Ball") (ball (vec 0 0 0) (q 193 10))) ∩ (← feature (name := n ++ "Cone") (coneOn a 0 117 44)))) \
+      ((← of (n ++ "Ball") (ball (vec 0 0 0) (q 193 10))) ∩ (← feature (name := n ++ "Cone") (coneOn a 0 r h)))) \
     ((← of (n ++ "Core") (ball (vec 0 0 0) 15)) \ (← feature (name := n ++ "Tip") (coneOn a 2 21 62)))
 
 /-- The piece of the cube inside some layers and outside others. -/
-def piece (inside outside : List String) : Res Solid := do
+def piece (r h : Surd) (inside outside : List String) : Res Solid := do
   let named := fun (l : List String) => sides.filter fun (n, _) => l.contains n
   let cube ← of "cube" (block (vec (q (-57) 2) (q (-57) 2) (q (-57) 2)) (vec (q 57 2) (q 57 2) (q 57 2)))
-  let s ← (named inside).foldlM (fun s (n, a) => return s ∩ (← layer n a)) cube
-  (named outside).foldlM (fun s (n, a) => return s \ (← layer n a)) s
+  let s ← (named inside).foldlM (fun s (n, a) => return s ∩ (← layer r h n a)) cube
+  (named outside).foldlM (fun s (n, a) => return s \ (← layer r h n a)) s
 
 /-- The pieces, with the volume before and after 1/10 comes off every face that a layer made, by Open CASCADE. -/
-def pieces : List (String × List String × List String × String × String) := [
-  ("a corner", ["right", "back", "top"], [], "7223.1177", "7086.4143"),
-  ("an edge", ["back", "top"], ["right", "left"], "7149.4046", "6984.7829"),
-  ("a centre", ["top"], ["right", "back", "left", "front"], "4825.4709", "4666.4453")]
+def pieces : List (String × (Surd × Surd) × List String × List String × String × String) := [
+  ("a corner", (176, 57), ["right", "back", "top"], [], "7366.4313", "7220.4961"),
+  ("an edge", (176, 57), ["back", "top"], ["right", "left"], "7133.6271", "6966.3772"),
+  ("a centre", (176, 57), ["top"], ["right", "back", "left", "front"], "4665.9410", "4507.8535"),
+  ("a corner, first cone at 69.4°", (117, 44), ["right", "back", "top"], [], "7223.1177", "7086.4143"),
+  ("an edge, first cone at 69.4°", (117, 44), ["back", "top"], ["right", "left"], "7149.4046", "6984.7829"),
+  ("a centre, first cone at 69.4°", (117, 44), ["top"], ["right", "back", "left", "front"], "4825.4709", "4666.4453")]
 
 def made (l : List String) : List String := l.flatMap fun n => ["Flat", "Ball", "Cone", "Core", "Tip"].map (n ++ ·)
 
@@ -137,8 +140,8 @@ def run (say : String → IO Unit) : IO Nat := do
             | "a block of no height" => (back base ["base.top"] x).toOption.isSome && !x.lt 3
             | "a hole closed" => (back hole ["h.wall"] x).toOption.isSome && x.sign < 0
             | _ => true) do failed := failed + 1; say s!"FAIL {what}: the size {x} does not fit, or is too careful"
-  for (what, inside, outside, v, w) in pieces do
-    let s := piece inside outside
+  for (what, (r, h), inside, outside, v, w) in pieces do
+    let s := piece r h inside outside
     for (s, v) in [(s, v), (back s [] (q 1 10) (made (inside ++ outside)), w)] do
       match exact s with
       | .ok r => unless r.volume.decimal? 4 == some v do failed := failed + 1; say s!"FAIL {what}: {r.volume.decimal? 4}, not {v}"

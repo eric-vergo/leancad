@@ -3,6 +3,7 @@ import Proofs.Bodies
 import Proofs.Copies
 import Proofs.Joining
 import Proofs.Marks
+import Proofs.Setback
 
 /-!
 # Every operation that reads a boundary, and the statement of its mark
@@ -54,7 +55,7 @@ def marked : List (Name × Name) := [
   (``Solid.boxed, ``Spec.boxedMark_holds), (``Solid.sharply, ``Spec.sharplyMark_holds),
   (``Solid.shell, ``Spec.shellMark_holds), (``Solid.edited.editedBy, ``Spec.editedByMark_holds),
   (``Solid.Sheet.thickened, ``Spec.thickenedMark_holds), (``Solid.draftedBy, ``Spec.draftedByMark_holds),
-  (``Solid.unite, ``Spec.uniteMark_holds)]
+  (``Solid.unite, ``Spec.uniteMark_holds), (``Solid.setbackOn, ``Spec.setbackOnMark_holds)]
 
 /-- The functions whose mark is stated and not proved, each with the statement. `Tests.lean` tests
 them on one approximate and one exact boundary (`markOps`). -/
@@ -64,7 +65,9 @@ def stated : List (Name × Name) := [(``Solid.opened, ``Spec.openedMark), (``Sol
 def steps : List (Name × Name) := [
   (``Solid.drafted.go, ``Solid.drafted), (``Solid.walled, ``Solid.shelledOn), (``Solid.sharplyByParts, ``Solid.sharply),
   (``Solid.sharplyByParts.go, ``Solid.sharplyByParts), (``Solid.Corner.piece, ``Solid.bevelledEdges),
-  (``Solid.Corner.between, ``Solid.Corner.piece), (``Solid.Corner.run, ``Solid.rounded)]
+  (``Solid.Corner.between, ``Solid.Corner.piece), (``Solid.Corner.run, ``Solid.rounded),
+  (``Solid.setBack, ``Solid.setbackOn), (``Solid.setBy, ``Solid.setBack), (``Solid.plainly, ``Solid.setBack),
+  (``Solid.overFaces, ``Solid.plainly)]
 
 /-- The functions that read a boundary only to choose, or keep it beside the recipe it is of, and put nothing of it into a
 recipe, or hand a solid on to a function above, each with the theorem that says what recipes they give. -/
@@ -85,7 +88,8 @@ def choosing : List (Name × Name) := [
   (``Loft.Built.split, ``Spec.splitBuilt_holds),
   (``Bodies.met, ``Spec.metBodies_holds), (``Bodies.cutBy, ``Spec.cutByBodies_holds), (``Bodies.keptIn, ``Spec.keptInBodies_holds),
   (``Bodies.joinTo, ``Spec.joinToBodies_holds), (``Bodies.withBody, ``Spec.withBodyBodies_holds),
-  (``Solid.withBody, ``Spec.withBodySolid_holds), (``Solid.drilled, ``Spec.drilledRecipe_holds)]
+  (``Solid.withBody, ``Spec.withBodySolid_holds), (``Solid.drilled, ``Spec.drilledRecipe_holds),
+  (``Body.setback, ``Spec.setbackBody_holds), (``Bodies.setback, ``Spec.setbackBodies_holds)]
 
 /-- Whether the module `m` is one of the kernel's. -/
 def ofKernel (m : Name) : Bool := (`LeanKernel).isPrefixOf m
