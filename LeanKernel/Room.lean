@@ -44,7 +44,7 @@ def gap (b : Brep) (e : Edge) (u : Use) (h : Edge) : Option Surd := do
     | .circle .., none => some (.turn 1 0)
     | _, _ => none
   let p := e.curve.point at_
-  let (s, _, i) ← (beside b e p (e.curve.way at_) u).toOption
+  let (s, _, i) ← (Solid.beside b e p (e.curve.way at_) u).toOption
   let positive := fun (x : Surd) => if x.sign > 0 then some x else none
   let root := fun (x : Surd) => (rootOf "a distance" x).toOption
   match e.curve, e.ends, s with
@@ -108,8 +108,8 @@ def strip (b : Brep) (e : Edge) : Option Surd := do
     | .circle .., none => some (.turn 1 0)
     | _, _ => none
   let p := e.curve.point at_
-  let (_, _, i) ← (beside b e p (e.curve.way at_) u).toOption
-  let (_, _, j) ← (beside b e p (e.curve.way at_) v).toOption
+  let (_, _, i) ← (Solid.beside b e p (e.curve.way at_) u).toOption
+  let (_, _, j) ← (Solid.beside b e p (e.curve.way at_) v).toOption
   let cos := i.dot j
   let sin ← (rootOf "a sine" (1 - cos * cos)).toOption
   if sin.isZero then none else some ((1 + cos) / sin)
@@ -126,7 +126,7 @@ def roomFor (b : Brep) (l : List Edge) (size : Edge → Use → Option Surd) : O
         | .circle c a _ _ r2, some s@(.plane ..) =>
           let at_ := (e.ends.map (·.1)).getD (.turn 1 0)
           let p := e.curve.point at_
-          let inward := (beside b e p (e.curve.way at_) u).toOption.any fun (_, _, i) => (i.dot (p - c)).sign < 0
+          let inward := (Solid.beside b e p (e.curve.way at_) u).toOption.any fun (_, _, i) => (i.dot (p - c)).sign < 0
           if inward && (s.grad p).parallel a then least m ((rootOf "a radius" r2).toOption.map (· / w)) else m
         | _, _ => m
       b.edges.foldl (init := m) fun m h => match b.gap e u h with

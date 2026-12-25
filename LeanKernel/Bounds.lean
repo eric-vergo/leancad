@@ -127,18 +127,18 @@ where
 
 /-- Bounds on the fraction of a box inside both of two sets, from the bounds for each. The fraction is no more than
 either, and no less than the amount by which their sum exceeds the whole. -/
-def both (a b : Rat × Rat) : Rat × Rat := (max 0 (a.1 + b.1 - 1), min a.2 b.2)
+protected def both (a b : Rat × Rat) : Rat × Rat := (max 0 (a.1 + b.1 - 1), min a.2 b.2)
 
 /-- Bounds on the fraction outside a set. -/
-def rest (a : Rat × Rat) : Rat × Rat := (1 - a.2, 1 - a.1)
+protected def rest (a : Rat × Rat) : Rat × Rat := (1 - a.2, 1 - a.1)
 
 /-- `shares b s` gives lower and upper bounds on the fraction of the box `b` inside the solid `s`, from the fraction
 inside each surface. -/
 def shares (b : Box) : Solid → Rat × Rat
-  | .prim sides _ => sides.foldr (fun (s, flip) q => both ((b.share s flip).getD (0, 1)) q) (1, 1)
-  | .union x y => rest (both (rest (shares b x)) (rest (shares b y)))
-  | .inter x y => both (shares b x) (shares b y)
-  | .diff x y => both (shares b x) (rest (shares b y))
+  | .prim sides _ => sides.foldr (fun (s, flip) q => Solid.both ((b.share s flip).getD (0, 1)) q) (1, 1)
+  | .union x y => Solid.rest (Solid.both (Solid.rest (shares b x)) (Solid.rest (shares b y)))
+  | .inter x y => Solid.both (shares b x) (shares b y)
+  | .diff x y => Solid.both (shares b x) (Solid.rest (shares b y))
   | .refused _ => (0, 0)
   | .note _ s => shares b s
 

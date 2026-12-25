@@ -4,7 +4,7 @@ open LeanKernel Solid BrepBench
 namespace BrepBench.swept.box_slid_aslant
 
 /-- A box slid obliquely. -/
-def solid (_ : Unit) : Res Solid := .ok (slidHull (corners o (vec 10 6 4)) (vec 8 5 3))
+def solid (_ : Unit) : Res Solid := .ok (slidHull (Solid.corners o (vec 10 6 4)) (vec 8 5 3))
 
 def volume (_ : Unit) : Val :=
   let a : Surd := 10

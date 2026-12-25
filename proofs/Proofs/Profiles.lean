@@ -77,7 +77,7 @@ theorem points_unions : ∀ l : List Solid, (unions l).points = ⋃ s ∈ l, s.p
 
 /-- The recipe of a convex part, extruded. -/
 def extrudedPart (lo hi : Surd) (part : List P2) (box : Option Box) : Solid :=
-  prim ((((sides part).filter fun (a, b) => a != b).map fun (a, b) =>
+  prim ((((Solid.sides part).filter fun (a, b) => a != b).map fun (a, b) =>
       let n := vec (b.2 - a.2) (a.1 - b.1) 0
       (Surf.plane n (n.dot (vec a.1 a.2 0)), false)) ++
     [(.plane (vec 0 0 1) hi, false), (.plane (vec 0 0 (-1)) (-lo), false)]) box
@@ -105,7 +105,7 @@ theorem extrude_eq {o : List P2} {lo hi : Surd} (h : (extrude o lo hi).no = none
 
 /-- The recipe of a convex part, revolved. -/
 def revolvedPart (part : List P2) (box : Option Box) : Solid :=
-  prim ((sides part).filterMap fun (a, b) => turnedSide a b) box
+  prim ((Solid.sides part).filterMap fun (a, b) => turnedSide a b) box
 
 /-- What `revolve` has tested where it accepts an outline, and the recipe it gives. -/
 theorem revolve_eq {o : List P2} (h : (revolve o).no = none) :
@@ -222,8 +222,8 @@ theorem points_extrude {p : P2} {rest : List P2} {lo hi : Surd} (fit : ∀ q ∈
 line. -/
 theorem parts_turn {fuel : ℕ} {l : List P2} (fit : ∀ q ∈ l, FitP q) (cut : cutWhole l (convexParts fuel l) = true) :
     ∀ part ∈ convexParts fuel l, (∀ p ∈ part, FitP p) ∧ Turns part ∧
-      (∀ s ∈ sides part, ∀ c ∈ part, 0 ≤ cross2 (pt2 s.1) (pt2 s.2) (pt2 c)) ∧
-      (∃ a ∈ part, ∃ b ∈ part, ∃ c ∈ part, left a b c ≠ 0) ∧
+      (∀ s ∈ Solid.sides part, ∀ c ∈ part, 0 ≤ cross2 (pt2 s.1) (pt2 s.2) (pt2 c)) ∧
+      (∃ a ∈ part, ∃ b ∈ part, ∃ c ∈ part, Solid.left a b c ≠ 0) ∧
       ∃ a ∈ part, ∃ b ∈ part, ∃ c ∈ part, cross2 (pt2 a) (pt2 b) (pt2 c) ≠ 0 := by
   intro part mp
   obtain ⟨f, conv⟩ := convexParts_spec kept_fit fit part mp
@@ -379,7 +379,7 @@ theorem turnedSide_of_pos {a b : P2} (fa : a.1.Fit ∧ a.2.Fit) (fb : b.1.Fit �
 
 /-- A point in the interior of a convex part is strictly on the left of each side that has a length. -/
 theorem cross2_pos_of_mem_interior {part : List P2} {y : ℝ × ℝ} (h : y ∈ interior (leftOf pt2 part)) {s : P2 × P2}
-    (ms : s ∈ sides part) (ne : pt2 s.1 ≠ pt2 s.2) : 0 < cross2 (pt2 s.1) (pt2 s.2) y := by
+    (ms : s ∈ Solid.sides part) (ne : pt2 s.1 ≠ pt2 s.2) : 0 < cross2 (pt2 s.1) (pt2 s.2) y := by
   obtain ⟨ε, ε0, k⟩ := exists_step h ((pt2 s.2).2 - (pt2 s.1).2, -((pt2 s.2).1 - (pt2 s.1).1))
   have k := k s ms
   have e : cross2 (pt2 s.1) (pt2 s.2) (y + ε • ((pt2 s.2).2 - (pt2 s.1).2, -((pt2 s.2).1 - (pt2 s.1).1))) =
@@ -401,7 +401,7 @@ theorem cross2_pos_of_mem_interior {part : List P2} {y : ℝ × ℝ} (h : y ∈ 
 section Part
 
 variable {part : List P2} (fit : ∀ p ∈ part, FitP p) (conv : Turns part)
-  (three : ∃ a ∈ part, ∃ b ∈ part, ∃ c ∈ part, left a b c ≠ 0) (front : ∀ p ∈ part, 0 ≤ p.1.val)
+  (three : ∃ a ∈ part, ∃ b ∈ part, ∃ c ∈ part, Solid.left a b c ≠ 0) (front : ∀ p ∈ part, 0 ≤ p.1.val)
 
 include fit conv three front
 
@@ -569,7 +569,7 @@ theorem simplyClosed_of_isSimple {p : P2} {rest : List P2} (h : IsSimple (p :: r
   refine ⟨by simp [Leg.stop], ?_⟩
   intro i j ij P hP Q hQ z hz
   rw [pc, ← sides_cons, List.getElem?_map] at hP hQ
-  have len : (sides (p :: rest)).length = (p :: rest).length := by simp [sides]
+  have len : (Solid.sides (p :: rest)).length = (p :: rest).length := by simp [Solid.sides]
   have jn : j < (p :: rest).length := by
     by_contra n
     rw [List.getElem?_eq_none (by omega)] at hQ

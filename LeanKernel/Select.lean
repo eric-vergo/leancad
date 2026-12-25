@@ -432,7 +432,7 @@ def walled (s : Solid) (b : Brep) (t : Surd) (closed openings : List (Surf × Bo
     if outward then sure ((bare (← s.sharply t opening)) \ bare s)
     else sure (← s.shell t opening)
   let pieces := fun () => show Res (Solid × Exactness) from do
-    let l ← near b t (!outward) (fun f => !opening f) true
+    let l ← Solid.near b t (!outward) (fun f => !opening f) true
     sure (if outward then unions l \ s else s ∩ unions l)
   match moving () with
   | .ok made => return made

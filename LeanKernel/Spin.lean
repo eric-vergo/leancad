@@ -41,7 +41,7 @@ def flatSides : Solid → Option (List (P3 × Surd))
 
 /-- `span lo hi l` is the interval of heights `h` from `lo` to `hi` with `α + β h ≤ 0` for every `(α, β)` in `l`. It is
 `none` if that interval is empty or a single point. -/
-def span (lo hi : Surd) (l : List (Surd × Surd)) : Option (Surd × Surd) := do
+protected def span (lo hi : Surd) (l : List (Surd × Surd)) : Option (Surd × Surd) := do
   let (lo, hi) ← l.foldlM (init := (lo, hi)) fun (lo, hi) (α, β) =>
     if β.isZero then (if α.sign ≤ 0 then some (lo, hi) else none)
     else let h := -α / β; if β.sign > 0 then some (lo, if Surd.lt h hi then h else hi) else some (if Surd.lt lo h then h else lo, hi)
@@ -120,9 +120,9 @@ def spinSides (sides : List (P3 × Surd)) (c a : P3) : Res Solid := do
     if np2.isZero then none else
       let k := d - m.dot c
       let (f, g) := (c + np.smul (k / np2), a - np.smul (m.dot a / np2))
-      (span lo hi (sides.map fun (m', e) => (m'.dot f - e, m'.dot g))).map fun (l, h) =>
+      (Solid.span lo hi (sides.map fun (m', e) => (m'.dot f - e, m'.dot g))).map fun (l, h) =>
         (k * k / np2, -(2 * k * m.dot a / np2), m.dot a * m.dot a / np2, l, h)
-  let axis := (span lo hi (sides.map fun (m, e) => (m.dot c - e, m.dot a))).toList.map fun (l, h) => slab l h
+  let axis := (Solid.span lo hi (sides.map fun (m, e) => (m.dot c - e, m.dot a))).toList.map fun (l, h) => slab l h
   -- An edge or a face that the axis lies on is at distance 0 from it. It has nothing inside, and the whole slab
   -- between its two heights is outside it.
   let onAxis := fun ((p, q, s, _, _) : Surd × Surd × Surd × Surd × Surd) => p.isZero && q.isZero && s.isZero

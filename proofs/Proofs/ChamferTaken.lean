@@ -66,8 +66,8 @@ def det2 (a b : ℝ × ℝ) : ℝ := a.1 * b.2 - a.2 * b.1
 variable {c : Corner} {a b u w : P2}
 
 theorem left_val (ha : a.1.Fit ∧ a.2.Fit) (hb : b.1.Fit ∧ b.2.Fit) :
-    (0 < left a b (0, 0) ↔ 0 < det2 (PlaneEdges.val2 a) (PlaneEdges.val2 b)) ∧
-    (left a b (0, 0) < 0 ↔ det2 (PlaneEdges.val2 a) (PlaneEdges.val2 b) < 0) := by
+    (0 < Solid.left a b (0, 0) ↔ 0 < det2 (PlaneEdges.val2 a) (PlaneEdges.val2 b)) ∧
+    (Solid.left a b (0, 0) < 0 ↔ det2 (PlaneEdges.val2 a) (PlaneEdges.val2 b) < 0) := by
   have f0 : (0 : Surd).Fit := Surd.fit_ofRat 0
   have m := fun {x y : Surd} (h : x.Fit) (k : y.Fit) => Surd.val_mul h.real k.real
   have g := fun {x y : Surd} (h : x.Fit) (k : y.Fit) => (Surd.sub_fit h k).1
@@ -385,8 +385,8 @@ theorem taken_of_read {s : Solid} {b : Brep} {x y : Stop} {m : P3} {p q u₁ u�
   have mid : c.frame.1.toSpace = p + (1 / 2 : ℝ) • (q - p) := by
     rw [E.middle, hm, midpoint_eq_smul_add, invOf_eq_inv]; module
   -- The kernel takes them in the order in which the edge is on the left.
-  obtain ⟨u, w, ord, fu, fw, D, co⟩ : ∃ u w : P2, ((u, w) = (a, k) ∧ ¬ left a k (0, 0) < 0 ∨
-      (u, w) = (k, a) ∧ left a k (0, 0) < 0) ∧ (u.1.Fit ∧ u.2.Fit) ∧ (w.1.Fit ∧ w.2.Fit) ∧
+  obtain ⟨u, w, ord, fu, fw, D, co⟩ : ∃ u w : P2, ((u, w) = (a, k) ∧ ¬ Solid.left a k (0, 0) < 0 ∨
+      (u, w) = (k, a) ∧ Solid.left a k (0, 0) < 0) ∧ (u.1.Fit ∧ u.2.Fit) ∧ (w.1.Fit ∧ w.2.Fit) ∧
       0 < det2 (PlaneEdges.val2 u) (PlaneEdges.val2 w) ∧ ∀ τ α β, ∃ l v : ℝ,
         (0 ≤ l ∧ 0 ≤ v ∧ l + v ≤ 1 ↔ 0 ≤ α ∧ 0 ≤ β ∧ α / d + β / e ≤ 1) ∧
         beside p q u₁ u₂ τ α β = c.frame.1.toSpace + (τ - 1 / 2) • (q - p) + l • (u.1.val • I + u.2.val • N) +

@@ -179,7 +179,7 @@ instance : Inter Solid := ⟨inter⟩
 instance : SDiff Solid := ⟨diff⟩
 
 /-- `s.holds p` holds when the recipe `s` contains the point `p`. -/
-def holds : Solid → P3 → Bool
+protected def holds : Solid → P3 → Bool
   | prim sides _, p => sides.all fun (s, flip) => if flip then s.side p ≥ 0 else s.side p ≤ 0
   | union a b, p => a.holds p || b.holds p
   | inter a b, p => a.holds p && b.holds p
@@ -304,7 +304,7 @@ def faced (s : Solid) : List Surf := s.oriented.map fun (t, flip) => t.facingOut
 
 /-- `misnamed faces pick` is a surface of `faces` that `pick` accepts the other way round (`Surf.flipped`), where it accepts
 none as they are. That is how a recipe goes wrong which names the wall of a hole by the direction out of the hole. -/
-def misnamed (faces : List Surf) (pick : Surf → Bool) : Option Surf :=
+protected def misnamed (faces : List Surf) (pick : Surf → Bool) : Option Surf :=
   if faces.any pick then none else faces.find? fun t => pick t.flipped
 
 /-- What an operation is refused with where `misnamed` gives the surface `t`. -/
@@ -316,13 +316,13 @@ def misnamedWhy (t : Surf) : Refusal :=
 /-- `turnedRight faces pick` refuses where `pick` accepts none of `faces` but would accept one the other way round. A
 question that accepts none either way is let through: `fun _ => false` is how an operation is told of no face. -/
 def turnedRight (faces : List Surf) (pick : Surf → Bool) : Res Unit :=
-  match misnamed faces pick with
+  match Solid.misnamed faces pick with
   | some t => throwThe Refusal (misnamedWhy t)
   | none => pure ()
 
 /-- `missed faces pick` is what an operation that needs a face is refused with where `pick` accepts none of `faces`. -/
-def missed (faces : List Surf) (pick : Surf → Bool) : Option Refusal :=
-  if faces.any pick then none else match misnamed faces pick with
+protected def missed (faces : List Surf) (pick : Surf → Bool) : Option Refusal :=
+  if faces.any pick then none else match Solid.misnamed faces pick with
     | some t => some (misnamedWhy t)
     | none => some { kind := .invalid, why := "no face is picked, so check which faces `pick` accepts" }
 
@@ -484,7 +484,7 @@ def no : Solid → Option Refusal
 faces out of the solid (`Solid.faced`), and is refused where `pick` accepts none. The name goes on the whole surface,
 so where `s` has faces on one plane that look opposite ways, both take it. -/
 def taggedOn (s : Solid) (pick : Surf → Bool) (t : String) : Solid :=
-  if s.no.isSome then s else match missed s.faced pick with
+  if s.no.isSome then s else match Solid.missed s.faced pick with
     | some why => refused (why.asked "taggedOn" s!"the name {t}")
     | none => s.withSides ((s.oriented.filter fun (u, flip) => pick (u.facingOut !flip)).map fun (u, _) => (u, [t]))
 

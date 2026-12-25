@@ -174,15 +174,15 @@ which is a round's cylinder. -/
 theorem piece_ok {c : Corner} {g : Solid × Brep} {a b u w : P2} {keep : Option Surf} {r : Option Solid}
     (at0 : c.at_ = (0, 0))
     (ax : c.axis = none) (ov : c.oval = none) (c1 : c.first.centre = none) (c2 : c.second.centre = none)
-    (hab : (u, w) = (a, b) ∧ ¬ left a b (0, 0) < 0 ∨ (u, w) = (b, a) ∧ left a b (0, 0) < 0)
-    (hD : 0 < left u w (0, 0)) (uw : (u == w) = false) (u0 : (u == (0, 0)) = false) (w0 : (w == (0, 0)) = false)
+    (hab : (u, w) = (a, b) ∧ ¬ Solid.left a b (0, 0) < 0 ∨ (u, w) = (b, a) ∧ Solid.left a b (0, 0) < 0)
+    (hD : 0 < Solid.left u w (0, 0)) (uw : (u == w) = false) (u0 : (u == (0, 0)) = false) (w0 : (w == (0, 0)) = false)
     (u0' : ((0, 0) == u) = false) (h : c.piece g a b keep = .ok r) :
     ∃ P, r = some (match (generalizing := false) keep with | none => P | some f => P \ prim [(f, false)] none) ∧
       c.between ⟨g.1, g.2, c.own g.2⟩ [u, w, (0, 0)] [u, w, (0, 0)]
       [prim [c.line u w, c.line w (0, 0), c.line (0, 0) u] none] keep = .ok P := by
   have beq0 : (((0, 0) : P2) == (0, 0)) = true := by decide
-  have hD0 : left u w (0, 0) ≠ 0 := hD.ne'
-  have hDl : ¬ left u w (0, 0) < 0 := not_lt.2 hD.le
+  have hD0 : Solid.left u w (0, 0) ≠ 0 := hD.ne'
+  have hDl : ¬ Solid.left u w (0, 0) < 0 := not_lt.2 hD.le
   unfold Corner.piece at h
   rcases hab with ⟨e, k⟩ | ⟨e, k⟩ <;>
   · obtain ⟨rfl, rfl⟩ := Prod.mk.inj e

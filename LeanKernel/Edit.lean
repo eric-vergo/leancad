@@ -255,7 +255,7 @@ def keptBy (b : Brep) (g : Edge) (at_ : Curve.At) (d : P3) (convex : Bool) (l : 
   let p := g.curve.point at_
   let unclear : Refusal :=
       { kind := .unsupported, why := untold, operands := l.map (fun x => .surf x.2.1) ++ [.point p] }
-  let [(u, n, i), (v, _, j)] ← g.uses.mapM fun u => do return (u, (← beside b g p (g.curve.way at_) u).2) | throwThe Refusal unclear
+  let [(u, n, i), (v, _, j)] ← g.uses.mapM fun u => do return (u, (← Solid.beside b g p (g.curve.way at_) u).2) | throwThe Refusal unclear
   -- The other edges at the end, each with the direction in which it leaves.
   let near : List (Edge × P3) := (← (b.edges.filter fun h => !(h.curve == g.curve && h.ends == g.ends)).mapM fun h => do
     return (← waysFrom b h p).map (h, ·)).flatten
@@ -419,7 +419,7 @@ def cornersOn (b : Brep) (pick : Edge → Bool) (first : Surf → Bool) : Res (L
     if !pick e then return none
     let at_ := e.middle
     let p := e.curve.point at_
-    let by_ ← e.uses.mapM fun u => do return (u, ← beside b e p (e.curve.way at_) u)
+    let by_ ← e.uses.mapM fun u => do return (u, ← Solid.beside b e p (e.curve.way at_) u)
     let [(us, s, n, i), (ut, t, m, j)] := by_ | refuse .unsupported "an edge of more faces than two is not done"
     let ((us, s, n, i), (ut, t, m, j)) := if first (t.facingOut ut.out) && !first (s.facingOut us.out) then ((ut, t, m, j), (us, s, n, i)) else ((us, s, n, i), (ut, t, m, j))
     let convex := decide ((m.dot i).sign < 0)
@@ -476,7 +476,7 @@ def cornersOn (b : Brep) (pick : Edge → Bool) (first : Surf → Bool) : Res (L
       let out := u.smul far.inv
       -- We take the cross-section at the end of the longer semi-axis, where the edge runs along the shorter. It goes
       -- around `u × w` as before.
-      let sides ← (← e.uses.mapM (beside b e (c + u) w)).mapM
+      let sides ← (← e.uses.mapM (Solid.beside b e (c + u) w)).mapM
         fun (s, n, i) => do
           match s with
           | .plane m _ => if !m.parallel a then refuse .unsupported "an elliptic rim aslant to its face is not done"
@@ -935,7 +935,7 @@ in the way of the cross-section between the chord `a b` and the edge, less what 
 follows no cross-section past its end, since that varies along the edge. -/
 def Corner.nothingPast (c : Corner) (g : Solid × Brep) (t : Stop) (a b : P2) (keep : Option Surf) : Res Unit := do
   if !c.capped t || t.faces.isEmpty || a == b then return
-  let (a, b) := if left a b c.at_ < 0 then (b, a) else (a, b)
+  let (a, b) := if Solid.left a b c.at_ < 0 then (b, a) else (a, b)
   let some chord ← c.half a b | return
   let (_, i, n) := c.frame
   let faces := [c.first, c.second].map fun f => let m := i.smul f.out.1 + n.smul f.out.2; (Surf.plane m (m.dot t.at_), false)
@@ -959,15 +959,15 @@ def Corner.piece (c : Corner) (g : Solid × Brep) (a b : P2) (keep : Option Surf
   let p := c.at_
   if a == p && b == p then return none
   -- We order the points so that the edge lies to the left of the line from `a` to `b`.
-  let ((a, s, va), (b, t, vb)) := if left a b p < 0 then ((b, c.second, vb), (a, c.first, va)) else ((a, c.first, va), (b, c.second, vb))
+  let ((a, s, va), (b, t, vb)) := if Solid.left a b p < 0 then ((b, c.second, vb), (a, c.first, va)) else ((a, c.first, va), (b, c.second, vb))
   -- Each side's pieces, from the edge out: where the shape rolled on past a face, it runs on along the next.
   let path := fun (s : Side) (v : List (P2 × Side)) (x : P2) =>
     let at_ := p :: v.map (·.1); (at_.zip (v.map (·.1) ++ [x])).zip (s :: v.map (·.2))
   let (ps, pt) := (path s va a, path t vb b)
   -- The cross-section is a fan of triangles from the edge, one beyond each piece that does not start there.
   let triangle := fun (x y : P2) => do
-    if left x y p = 0 then return none
-    let (x, y) := if left x y p < 0 then (y, x) else (x, y)
+    if Solid.left x y p = 0 then return none
+    let (x, y) := if Solid.left x y p < 0 then (y, x) else (x, y)
     return some (prim (← [(x, y), (y, p), (p, x)].filterMapM fun (u, w) => c.half u w) none)
   -- A chamfer's face lies on the chord's plane, a side of the first triangle.
   let chord ← triangle a b
@@ -977,7 +977,7 @@ def Corner.piece (c : Corner) (g : Solid × Brep) (a b : P2) (keep : Option Surf
   -- Where a face is curved, we add the region between it and its own chord.
   let bulge := fun (s : Side) (x y z : P2) => do
     let some o := s.centre | return none
-    if left x y o * left x y z ≤ 0 then return none
+    if Solid.left x y o * Solid.left x y z ≤ 0 then return none
     let w := (x.1 - o.1, x.2 - o.2)
     let some side ← c.half y x | return none
     return some (prim [side, (← c.disc o (← rootOf "an arc's radius" (dot2 w w)), false)] none)
@@ -988,7 +988,7 @@ def Corner.piece (c : Corner) (g : Solid × Brep) (a b : P2) (keep : Option Surf
     (pt.map fun ((x, y), s) => (s, y, x, a)) ++ ps.map fun ((x, y), s) => (s, x, y, b)
   let tips ← arcs.filterMapM fun (f, x, y, z) => do
     let some o := f.centre | return none
-    if left x y o * left x y z ≤ 0 then return none
+    if Solid.left x y o * Solid.left x y z ≤ 0 then return none
     let (u, v) := ((x.1 - o.1, x.2 - o.2), (y.1 - o.1, y.2 - o.2))
     let k := dot2 u u + dot2 u v
     if k.sign ≤ 0 then refuse .invalid "it would go half a turn or more across its edge; take a smaller size"
@@ -1268,8 +1268,8 @@ def Corner.beds (c : Corner) (b : Brep) (ball : Bool) (l : List Bed) (made : Sur
           fun y => pure ((into.dot (y - from_)).sign > 0 && (m.dot (y - p)).sign < 0), fun _ => into)
       | none, some m =>
         let radial := fun (q : P2) => let w := up3 (-(q.2 - m.2), q.1 - m.1); Surf.plane w (w.dot (o + up3 m))
-        let l := left m x.start x.to
-        let across := fun (y : P3) => let q := ((y - o).dot i, (y - o).dot n); left m x.start q == l && left m q x.to == l
+        let l := Solid.left m x.start x.to
+        let across := fun (y : P3) => let q := ((y - o).dot i, (y - o).dot n); Solid.left m x.start q == l && Solid.left m q x.to == l
         pure ([radial x.start, radial x.to], fun y => pure (l ≠ 0 && across y),
           fun y => let q := ((y - o).dot i - m.1, (y - o).dot n - m.2); (up3 (-q.2, q.1)).smul (Surd.ofRat l))
       | some (q, k), centre => do
@@ -1289,10 +1289,10 @@ def Corner.beds (c : Corner) (b : Brep) (ball : Bool) (l : List Bed) (made : Sur
           else pure (cuts, fun y => pure ((far2 y - r * r).sign * (far2 y - r' * r').sign < 0),
             fun y => if r.lt r' then out y else -(out y))
         | some m =>
-          let l := left m x.start x.to
+          let l := Solid.left m x.start x.to
           pure (cuts, fun y => do
             let z : P2 := (← rootOf "how far a place is from an axis" (far2 y), n.dot (y - q))
-            return l ≠ 0 && left m x.start z == l && left m z x.to == l, fun y => out y)
+            return l ≠ 0 && Solid.left m x.start z == l && Solid.left m z x.to == l, fun y => out y)
     -- Whether a curve of a kind that is not divided into pieces is shown to lie on the far side of one of the bed's bounds,
     -- or past one of a straight edge's ends.
     let far := fun (e : Edge) =>
@@ -1333,7 +1333,7 @@ def Corner.beds (c : Corner) (b : Brep) (ball : Bool) (l : List Bed) (made : Sur
           if again y then refuse .undecided unended [.point y]
           continue
         let way := e.curve.way at_
-        let ways ← e.uses.mapM fun u => do return (u, (← beside b e y way u).2)
+        let ways ← e.uses.mapM fun u => do return (u, (← Solid.beside b e y way u).2)
         let some (_, _, w) := ways.find? (·.1.surf = x.use.surf) | continue
         let some (_, m, _) := ways.find? (·.1.surf ≠ x.use.surf) | continue
         -- Whether the solid goes on above the face past `e`. Where the two faces there are tangent, a step from a flat
@@ -1634,7 +1634,7 @@ def Corner.past (c : Corner) (b : Brep) (u : Use) (from_ : P2) (s : Side) (x : P
   let between := fun (q : P2) => match s.centre with
     | none => (dot2 (q.1 - from_.1, q.2 - from_.2) (x.1 - from_.1, x.2 - from_.2)).sign > 0 &&
         (dot2 (q.1 - x.1, q.2 - x.2) (from_.1 - x.1, from_.2 - x.2)).sign > 0
-    | some m => let l := left m from_ x; l ≠ 0 && left m from_ q == l && left m q x == l
+    | some m => let l := Solid.left m from_ x; l ≠ 0 && Solid.left m from_ q == l && Solid.left m q x == l
   let found ← b.edges.filterMapM fun e => do
     let some u' := e.uses.find? (·.surf ≠ u.surf) | return none
     if !e.uses.any (·.surf = u.surf) then return none
@@ -1647,7 +1647,7 @@ def Corner.past (c : Corner) (b : Brep) (u : Use) (from_ : P2) (s : Side) (x : P
     if !((p - o).dot (i.cross n)).isZero then return none
     let q := flat (p - o)
     if !between q then return none
-    let (t, n', i') ← beside b e p (e.curve.way at') u'
+    let (t, n', i') ← Solid.beside b e p (e.curve.way at') u'
     let s' ← c.side t n' i'
     let back : P2 := match s.centre with
       | none => (-s.into.1, -s.into.2)
@@ -2153,7 +2153,7 @@ def drafted (s : Solid) (pick : Surf → Bool) (pull : P3) (level cos sin : Surd
     Res.asked "drafted" "a draft" do
   let b ← Brep.make s
   let faces := (b.edges.flatMap fun e => e.uses.map fun u => (u.surf, u.out)) ++ b.whole
-  if let some why := missed b.faced pick then throwThe Refusal why
+  if let some why := Solid.missed b.faced pick then throwThe Refusal why
   let picked := b.surfs.zipIdx.filterMap fun (t, i) =>
     let outs := faces.filterMap fun (j, out) => if i = j then some out else none
     if outs.any fun out => pick (t.facingOut out) then some (t, outs) else none

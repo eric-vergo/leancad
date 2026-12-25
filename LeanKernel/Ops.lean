@@ -262,22 +262,22 @@ def parabolic (a b c : P2) : Solid :=
   prim [(.trough a u w, false)] none
 
 /-- `left a b c` is the sign of twice the signed area of `a b c`, positive with `c` to the left of `a b`. -/
-def left (a b c : P2) : Int := ((b.1 - a.1) * (c.2 - a.2) - (b.2 - a.2) * (c.1 - a.1)).sign
+protected def left (a b c : P2) : Int := ((b.1 - a.1) * (c.2 - a.2) - (b.2 - a.2) * (c.1 - a.1)).sign
 
-def sides {α : Type} (l : List α) : List (α × α) := l.zip (l.drop 1 ++ l.take 1)
+protected def sides {α : Type} (l : List α) : List (α × α) := l.zip (l.drop 1 ++ l.take 1)
 
 /-- `earParts fuel l` splits the counter-clockwise outline `l` into convex parts, one ear at a time. -/
 def earParts : Nat → List P2 → List (List P2)
   | 0, _ => []
   | fuel + 1, l =>
     if l.length < 3 then []
-    else if (sides l).all fun (a, b) => l.all fun c => left a b c ≥ 0 then [l]
+    else if (Solid.sides l).all fun (a, b) => l.all fun c => Solid.left a b c ≥ 0 then [l]
     else
       let turned := (List.range l.length).map fun k => l.drop k ++ l.take k
       let ear := turned.findSome? fun
         | a :: b :: c :: rest =>
-          if left a b c > 0 && rest.all fun p =>
-            !(left a b p ≥ 0 && left b c p ≥ 0 && left c a p ≥ 0) then some ([a, b, c], a :: c :: rest) else none
+          if Solid.left a b c > 0 && rest.all fun p =>
+            !(Solid.left a b p ≥ 0 && Solid.left b c p ≥ 0 && Solid.left c a p ≥ 0) then some ([a, b, c], a :: c :: rest) else none
         | _ => none
       match ear with
       | some (t, rest) => t :: earParts fuel rest
@@ -305,13 +305,13 @@ def cutIn (hubs l : List P2) : Option (List P2 × List P2) :=
           | none => some h) none
   let tidy := fun (l : List P2) =>
     -- We keep no vertex twice, and none where the outline does not turn.
-    let l := (sides l).filterMap fun (a, b) => if a == b then none else some a
+    let l := (Solid.sides l).filterMap fun (a, b) => if a == b then none else some a
     let n := l.length
-    (((l.drop (n - 1) ++ l).zip (l.zip (l.drop 1 ++ l.take 1))).filter fun (a, b, c) => left a b c ≠ 0).map (·.2.1)
+    (((l.drop (n - 1) ++ l).zip (l.zip (l.drop 1 ++ l.take 1))).filter fun (a, b, c) => Solid.left a b c ≠ 0).map (·.2.1)
   let cuts := turned.flatMap fun
     | b :: rest => match rest.getLast?, rest.head? with
       | some a, some c =>
-        if left a b c ≥ 0 then [] else
+        if Solid.left a b c ≥ 0 then [] else
           [a, c].filterMap fun from_ =>
             let d := (b.1 - from_.1, b.2 - from_.2)
             (hit b d rest).map fun (t, i, h) =>
@@ -329,7 +329,7 @@ def slicedParts (hubs : List P2) : Nat → List P2 → Option (List (List P2))
   | 0, _ => none
   | fuel + 1, l =>
     if l.length < 3 then some []
-    else if (sides l).all fun (a, b) => l.all fun c => left a b c ≥ 0 then some [l]
+    else if (Solid.sides l).all fun (a, b) => l.all fun c => Solid.left a b c ≥ 0 then some [l]
     else do
       let (x, y) ← cutIn hubs l
       return (← slicedParts hubs fuel x) ++ (← slicedParts hubs fuel y)
@@ -338,7 +338,7 @@ def convexParts (fuel : Nat) (l : List P2) (hubs : List P2 := []) : List (List P
   (slicedParts hubs (2 * fuel) l).getD (earParts fuel l)
 
 /-- `twiceArea l` is twice the signed area the outline `l` encloses, positive where it goes round counter-clockwise. -/
-def twiceArea (l : List P2) : Surd := (sides l).foldl (fun acc (a, b) => acc + (a.1 * b.2 - a.2 * b.1)) (0 : Surd)
+def twiceArea (l : List P2) : Surd := (Solid.sides l).foldl (fun acc (a, b) => acc + (a.1 * b.2 - a.2 * b.1)) (0 : Surd)
 
 def ccw (l : List P2) : List P2 :=
   if (twiceArea l).sign < 0 then l.reverse else l
@@ -357,10 +357,10 @@ cross, the ends of either that lie on the other, and, where they overlap along a
 empty exactly where they do not meet. -/
 def segmentsMeet (a b c d : P2) : List P2 :=
   let on := fun (p q x : P2) =>
-    left p q x = 0 && ((x.1 - p.1) * (x.1 - q.1)).sign ≤ 0 && ((x.2 - p.2) * (x.2 - q.2)).sign ≤ 0
+    Solid.left p q x = 0 && ((x.1 - p.1) * (x.1 - q.1)).sign ≤ 0 && ((x.2 - p.2) * (x.2 - q.2)).sign ≤ 0
   let e : P2 := (b.1 - a.1, b.2 - a.2)
   let f : P2 := (d.1 - c.1, d.2 - c.2)
-  if left a b c * left a b d < 0 && left c d a * left c d b < 0 then
+  if Solid.left a b c * Solid.left a b d < 0 && Solid.left c d a * Solid.left c d b < 0 then
     let k := ((c.1 - a.1) * f.2 - (c.2 - a.2) * f.1) / (e.1 * f.2 - e.2 * f.1)
     [(a.1 + e.1 * k, a.2 + e.2 * k)]
   else
@@ -374,7 +374,7 @@ def segmentsMeet (a b c d : P2) : List P2 :=
 ends and the next starts, with the points where they meet. The outline is simple where there are none. No point of
 `l` is the one before it. -/
 def crossed (l : List P2) : Option ((P2 × P2) × (P2 × P2) × List P2) :=
-  let s := (sides l).zipIdx
+  let s := (Solid.sides l).zipIdx
   s.findSome? fun ((a, b), i) => (s.drop (i + 1)).findSome? fun ((c, d), j) =>
     -- Two sides that follow each other share the corner between them.
     let shared := (if j = i + 1 then [b] else []) ++ (if i = 0 && j + 1 = s.length then [a] else [])
@@ -438,7 +438,7 @@ def extrude (outline : List P2) (lo hi : Surd) : Solid :=
     refused { kind := .unsupported, why := "an outline not cut into convex parts that make it up", operation := some "extrude" } else
   unions (parts.map fun part =>
     -- A point the outline repeats is the end of no side.
-    let walls := ((sides part).filter fun (a, b) => a != b).map fun (a, b) =>
+    let walls := ((Solid.sides part).filter fun (a, b) => a != b).map fun (a, b) =>
       let n := vec (b.2 - a.2) (a.1 - b.1) 0
       (Surf.plane n (n.dot (vec a.1 a.2 0)), false)
     let boxes := part.map fun p => (Box.point (vec p.1 p.2 lo)).join (Box.point (vec p.1 p.2 hi))
@@ -487,7 +487,7 @@ def revolveCut (outline : List P2) : Solid :=
   -- A convex part with no point at `ρ > 0` has only a piece of the axis at `ρ ≥ 0`, and its sides, which constrain
   -- nothing past the axis, would bound no solid; it is left out.
   unions ((parts.filter fun part => part.any (·.1.sign > 0)).map fun part =>
-    prim ((sides part).filterMap fun (a, b) => turnedSide a b) (joinBoxes (part.map fun p =>
+    prim ((Solid.sides part).filterMap fun (a, b) => turnedSide a b) (joinBoxes (part.map fun p =>
       (Box.point (vec p.1 p.1 p.2)).join (Box.point (vec (-p.1) (-p.1) p.2)))))
 
 /-- `revolve outline` is the outline of points `(ρ, z)`, `ρ ≥ 0`, revolved a full turn about the z axis. An outline
@@ -554,7 +554,7 @@ structure Cap where
 of the chord or nowhere inside the conic. -/
 def Cap.clear (c : Cap) : P2 × P2 → Bool
   | (p, q) =>
-    let (x, y) := (left c.a c.b p, left c.a c.b q)
+    let (x, y) := (Solid.left c.a c.b p, Solid.left c.a c.b q)
     -- At fraction `t` of the way along it, the conic's value is `f + k t + m t²`.
     let mid := ((p.1 + q.1) / 2, (p.2 + q.2) / 2)
     let (f, g, h) := (c.conic.at_ p.1 p.2, c.conic.at_ q.1 q.2, c.conic.at_ mid.1 mid.2)
@@ -651,11 +651,11 @@ def within (start : P2) (legs : List Leg) (flat : List P2 → Solid) (round : Ca
       let (s, t) := if turn then (b, a) else (a, b)
       some ((a, b), some (turn, ⟨⟨1, 0, 1, -2 * c.1, -2 * c.2, c.1 * c.1 + c.2 * c.2 - r2⟩, s, t, .inl (c, r2)⟩))
     | .bend p w2 b =>
-      let turn := left a b p < 0
+      let turn := Solid.left a b p < 0
       let (s, t) := if turn then (b, a) else (a, b)
       some ((a, b), some (turn, ⟨Conic.blend s p t w2, s, t, .inr (p, w2)⟩))
   let caps := all.zipIdx.filterMap fun ((_, x), i) => x.map (i, ·)
-  let twice := (sides corners).foldl (fun acc (a, b) => acc + (a.1 * b.2 - a.2 * b.1)) (0 : Surd)
+  let twice := (Solid.sides corners).foldl (fun acc (a, b) => acc + (a.1 * b.2 - a.2 * b.1)) (0 : Surd)
   let parts := (convexParts corners.length (ccw corners)).filter fun p => (twiceArea p).sign > 0
   -- Where the corners enclose no area, as for a whole circle, they do not tell which way the outline turns, and the
   -- points inside are those inside an odd number of caps.
@@ -666,7 +666,7 @@ def within (start : P2) (legs : List Leg) (flat : List P2 → Solid) (round : Ca
       (cut.map fun (_, _, cap) => round cap)
   else
     let fan := match corners with
-      | hub :: rest => (rest.zip (rest.drop 1)).filterMap fun (a, b) => if left hub a b = 0 then none else some (ccw [hub, a, b])
+      | hub :: rest => (rest.zip (rest.drop 1)).filterMap fun (a, b) => if Solid.left hub a b = 0 then none else some (ccw [hub, a, b])
       | [] => []
     let l := fan.map flat ++ caps.map fun (_, _, cap) => round cap
     odd l.length l
@@ -698,12 +698,12 @@ def Cap.box (c : Cap) : Box := match c.by_ with
 
 /-- `line a b` is the linear function `(α, β, γ)`, read as `α x + β y + γ`, that is zero on the line through `a` and
 `b` and positive to its left. -/
-def line (a b : P2) : Surd × Surd × Surd := (a.2 - b.2, b.1 - a.1, a.1 * b.2 - a.2 * b.1)
+protected def line (a b : P2) : Surd × Surd × Surd := (a.2 - b.2, b.1 - a.1, a.1 * b.2 - a.2 * b.1)
 
 /-- `Leg.carrier a l` is the line, circle or conic that the leg `l` from `a` lies on, as a conic that is zero there.
 A line is a conic with no terms of the second degree. -/
 def Leg.carrier (a : P2) : Leg → Conic
-  | .to b => let (α, β, γ) := line a b; ⟨0, 0, 0, α, β, γ⟩
+  | .to b => let (α, β, γ) := Solid.line a b; ⟨0, 0, 0, α, β, γ⟩
   | .arc c _ _ => ⟨1, 0, 1, -2 * c.1, -2 * c.2, 2 * c.1 * a.1 + 2 * c.2 * a.2 - a.1 * a.1 - a.2 * a.2⟩
   | .bend p w2 b => Conic.blend a p b w2
 
@@ -729,10 +729,10 @@ its chord, all of a circle where it ends where it starts, and a conic arc in the
 def Leg.bounds (a : P2) : Leg → List (Surd × Surd × Surd)
   | .to b => [(b.1 - a.1, b.2 - a.2, -(a.1 * (b.1 - a.1) + a.2 * (b.2 - a.2))),
       (a.1 - b.1, a.2 - b.2, -(b.1 * (a.1 - b.1) + b.2 * (a.2 - b.2)))]
-  | .arc _ ccw b => if a == b then [] else [line (if ccw then b else a) (if ccw then a else b)]
+  | .arc _ ccw b => if a == b then [] else [Solid.line (if ccw then b else a) (if ccw then a else b)]
   | .bend p _ b =>
-    let k : Surd := Surd.ofRat (left a p b)
-    [line a p, line p b, line b a].map fun (α, β, γ) => (k * α, k * β, k * γ)
+    let k : Surd := Surd.ofRat (Solid.left a p b)
+    [Solid.line a p, Solid.line p b, Solid.line b a].map fun (α, β, γ) => (k * α, k * β, k * γ)
 
 /-- `Leg.inside a l` is a point of the leg `l` from `a` that is neither of its ends. -/
 def Leg.inside (a : P2) : Leg → P2
@@ -834,7 +834,7 @@ def Leg.unfit (a : P2) : Leg → Option String
     else if !(r2 a - r2 b).isZero then some "an arc that ends off its circle" else none
   | .bend p w2 b =>
     if w2.sign ≤ 0 then some "a conic arc whose weight is not above zero"
-    else if left a p b = 0 then some "a conic arc whose pole is on the line through its ends" else none
+    else if Solid.left a p b = 0 then some "a conic arc whose pole is on the line through its ends" else none
 
 /-- `Leg.notSimple start legs at_` is the refusal of the outline from `start` along `legs`, as `Leg.pieces` reads it,
 where it is not simple: it has no leg; a leg is not a curve of its kind (`Leg.unfit`); a leg ends where it starts, as
@@ -898,7 +898,7 @@ def extrudePath (start : P2) (legs : List Leg) (lo hi : Surd) : Solid :=
     let n := vec (b.2 - a.2) (a.1 - b.1) 0
     (Surf.plane n (n.dot (vec a.1 a.2 0)), false)
   within start legs
-    (fun part => prim ((sides part).map side ++ ends)
+    (fun part => prim ((Solid.sides part).map side ++ ends)
       (joinBoxes (part.map fun p => (Box.point (vec p.1 p.2 lo)).join (Box.point (vec p.1 p.2 hi)))))
     fun c =>
       let b' := c.box
@@ -925,7 +925,7 @@ def revolvePath (start : P2) (legs : List Leg) : Res Solid := Res.during "revolv
             why := s!"an outline that reaches past the axis, to ρ below 0, on its {Leg.toldAs a l}: ρ is the distance from the axis",
             operands := [a, l.stop].map (.point ∘ at_) }
   let s := within start legs
-    (fun part => prim ((sides part).filterMap fun (a, b) => turnedSide a b)
+    (fun part => prim ((Solid.sides part).filterMap fun (a, b) => turnedSide a b)
       (joinBoxes (part.map fun p => (Box.point (vec p.1 p.1 p.2)).join (Box.point (vec (-p.1) (-p.1) p.2)))))
     fun c =>
       let b' := c.box
@@ -1045,7 +1045,7 @@ def hull (points : List P3) : Solid :=
   prim (planes.map (·, false)) (joinBoxes (points.map Box.point))
 
 /-- `corners a b` is the list of vertices of the block between `a` and `b`. -/
-def corners (a b : P3) : List P3 :=
+protected def corners (a b : P3) : List P3 :=
   [a.x, b.x].flatMap fun x => [a.y, b.y].flatMap fun y => [a.z, b.z].map fun z => vec x y z
 
 /-- `slidHull points d` is the volume swept by a convex solid with vertices `points` as it translates by `d`: the hull
