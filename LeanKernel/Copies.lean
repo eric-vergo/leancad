@@ -181,14 +181,14 @@ def edgeAxis (s : Solid) (pick : EdgePick) : Res Axis := Res.asked "edgeAxis" "a
   let [k] ← b.pickEdges s [pick] | refuse .invalid "one edge has to be picked"
   let some e := b.edges[k]? | refuse .invalid "one edge has to be picked"
   let p := e.mark
-  let names := (b.edgeNames s)[k]?.getD []
+  let names : List (List String) := (b.edgeNames s)[k]?.getD []
   let first := match pick with | .edge a .. | .around a _ => a
   -- the normal at the place `i` among the faces of the edge
-  let normal := fun (i : Nat) => do
+  let normal := fun (i : Nat) => show Option P3 from do
     let u ← e.uses[i]?
     return ((← b.surfs[u.surf]?).facingOut u.out).grad p
-  let along := do
-    let i ← names.findIdx? (·.contains first)
+  let along : Option P3 := do
+    let i ← names.findIdx? fun (l : List String) => l.contains first
     return (← normal i).cross (← normal (if i = 0 then 1 else 0))
   let some d := along | refuse .invalid "the edge has no two faces that tell its direction" [.point p]
   if d.isZero then refuse .invalid "the two faces of the edge run on smoothly there, so they tell no direction of it" [.point p]
@@ -204,8 +204,8 @@ def edgeFrame (s : Solid) (pick : EdgePick) : Res FaceFrame := Res.asked "edgeFr
   let [n] ← b.pickEdges s [pick] | refuse .invalid "one edge has to be picked"
   let some e := b.edges[n]? | refuse .invalid "one edge has to be picked"
   let .circle c a .. := e.curve | refuse .invalid "the edge is no circle" [.point e.mark]
-  let flat := e.uses.findSome? fun u => match b.surfs[u.surf]? with
-    | some (.plane n _) => some (if u.out then n else -n)
+  let flat : Option P3 := e.uses.findSome? fun (u : Use) => match b.surfs[u.surf]? with
+    | some (Surf.plane n _) => some (if u.out then n else -n)
     | _ => none
   let up ← match flat with
     | some n => pure (if (a.dot n).sign < 0 then -a else a)

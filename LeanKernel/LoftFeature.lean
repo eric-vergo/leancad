@@ -28,6 +28,6 @@ namespace LeanKernel.Loft
 def body (l : List Outline) (skin : Skin := .smooth) (matching : Matching := .leastTwist) (below above : End := .free)
     (plane : FaceFrame := .xy) : Res Built := do
   plane.check
-  return .loft (← through l skin matching below above) { o := plane.o, i := plane.i, j := plane.j, k := plane.k }
+  return Built.loft (← through l skin matching below above) { o := plane.o, i := plane.i, j := plane.j, k := plane.k }
 
 end LeanKernel.Loft
