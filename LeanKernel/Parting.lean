@@ -46,15 +46,15 @@ private def Piece.called (p : Piece) (name : String) : String :=
 
 /-- `b.splitEach tools only` splits the bodies of `b` that `only` names, or all of them where it names none, by each tool of `tools` in turn,
 in one feature. Each tool has the name of its way. A new body is named after the ways that it lies in, `cuts.up.right`, or `cuts.core`
-where it lies in none; the faces that a tool cuts are named after the feature and the way, `cuts.up.wall`. It is refused where a tool goes
-through none of the bodies, as `Bodies.split` is. -/
+where it lies in none; the faces that a tool cuts are named after the feature and the way, `cuts.up.wall`. It is refused where two ways
+have one name, where a way has a full stop in its name, and where a tool goes through none of the bodies, as `Bodies.split` is. -/
 def splitEach (b : Bodies) (tools : List (String × Cutter)) (only : List String := [])
     (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies := do
   b.refuseUnknown only
   if tools.isEmpty then refuse .invalid "no tool to split by"
   let ways := tools.map (·.1)
-  if ways.any fun w => w.isEmpty || w == "core" || ways.count w > 1 then
-    refuse .invalid s!"each tool needs a name of its own, and not \"core\": {", ".intercalate ways}"
+  if ways.any fun w => w.isEmpty || w == "core" || w.contains '.' || ways.count w > 1 then
+    refuse .invalid s!"each tool needs a name of its own, not \"core\" and without a full stop: {", ".intercalate ways}"
   let mut now := b
   -- As in `split`, a body that is no exact solid is meant only where it is named.
   let mut pieces : List Piece := (b.list.filter fun x => if only.isEmpty then x.shown.isNone else only.contains x.name).map fun x =>

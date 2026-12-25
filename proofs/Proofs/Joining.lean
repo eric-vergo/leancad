@@ -28,28 +28,31 @@ namespace Spec
 
 /-- A change of the bodies that a solid meets gives in the place of each body, in order, that body or what the change makes of it. Where
 bodies are named, only those change. -/
-def metBodies : Prop := ∀ (b t : Bodies) (tool : Solid) (only : List String) (change : Body → Solid.Seen → Res Body),
+def metBodies : Prop := ∀ (b t : Bodies) (tool : Solid) (only : List String) (change : Body → Solid.Seen × Exactness → Res Body),
   b.met tool only change = .ok t →
     List.Forall₂ (fun x y => y = x ∨ (only = [] ∨ x.name ∈ only) ∧ ∃ s, change x s = .ok y) b.list t.list
 
-/-- A solid cut from the bodies of a part leaves each body, in order, as it is or without the solid. Where bodies are named, only those
-change. -/
+/-- A solid cut from the bodies of a part leaves each body, in order, as it is, marked no more exact than some `k`, or without the solid.
+Where bodies are named, only those change. -/
 def cutByBodies : Prop := ∀ (b t : Bodies) (tool : Solid) (only : List String) (f : String), b.cutBy tool only f = .ok t →
-  List.Forall₂ (fun x y => y = x ∨ (only = [] ∨ x.name ∈ only) ∧ y = .of x.name (x.solid \ tool.called f)) b.list t.list
+  List.Forall₂ (fun x y => y = x ∨ (only = [] ∨ x.name ∈ only) ∧
+    ((∃ k, y = x.marked k) ∨ y = .of x.name (x.solid \ tool.called f))) b.list t.list
 
-/-- What the bodies of a part have in common with a solid is, for each body in order, that body or its part in the solid. Where bodies are
-named, only those change. -/
+/-- What the bodies of a part have in common with a solid is, for each body in order, that body, marked no more exact than some `k`, or its part in
+the solid. Where bodies are named, only those change. -/
 def keptInBodies : Prop := ∀ (b t : Bodies) (tool : Solid) (only : List String) (f : String), b.keptIn tool only f = .ok t →
-  List.Forall₂ (fun x y => y = x ∨ (only = [] ∨ x.name ∈ only) ∧ y = .of x.name (x.solid ∩ tool.called f)) b.list t.list
+  List.Forall₂ (fun x y => y = x ∨ (only = [] ∨ x.name ∈ only) ∧
+    ((∃ k, y = x.marked k) ∨ y = .of x.name (x.solid ∩ tool.called f))) b.list t.list
 
-/-- A solid joined to the body `n` leaves all others as they are, marks aside, and in the place of `n` is its union with the solid. -/
+/-- A solid joined to the body `n` leaves all others as they are, marks and names of faces aside, and in the place of `n` is its union with the solid. -/
 def joinToBodies : Prop := ∀ (b t : Bodies) (n : String) (piece : Solid) (f : String), b.joinTo n piece f = .ok t →
   List.Forall₂ (fun x y => y.name = x.name ∧
     y.solid.bare = if x.name = n then (x.solid ∪ piece.called f).bare else x.solid.bare) b.list t.list
 
-/-- A solid as one more body leaves the others as they are, marks aside, and is the last, with the name of the feature. -/
+/-- A solid as one more body leaves the others as they are, marks and names of faces aside, and is the last, with the name of the feature.
+No body had that name. -/
 def withBodyBodies : Prop := ∀ (b t : Bodies) (s : Solid) (f : String), b.withBody s f = .ok t →
-  ∃ l y, t.list = l ++ [y] ∧ List.Forall₂ (fun x y => y.name = x.name ∧ y.solid.bare = x.solid.bare) b.list l ∧
+  f ∉ b.names ∧ ∃ l y, t.list = l ++ [y] ∧ List.Forall₂ (fun x y => y.name = x.name ∧ y.solid.bare = x.solid.bare) b.list l ∧
     y.name = f ∧ y.solid.bare = s.bare
 
 /-- Two solids as two bodies are these solids, marks and names of faces aside. -/
@@ -134,18 +137,18 @@ theorem Spec.cutByBodies_holds : Spec.cutByBodies := fun b t tool only f h => by
   refine (Spec.metBodies_holds _ _ _ _ _ h).imp fun x y hy => ?_
   obtain e | ⟨named, s, e⟩ := hy
   · exact .inl e
-  · cases s <;> cases e
-    · exact .inl rfl
-    · exact .inr ⟨named, rfl⟩
+  · obtain ⟨_ | _ | _, k⟩ := s <;> cases e
+    · exact .inr ⟨named, .inl ⟨k, rfl⟩⟩
+    · exact .inr ⟨named, .inr rfl⟩
 
 theorem Spec.keptInBodies_holds : Spec.keptInBodies := fun b t tool only f h => by
   simp only [Bodies.keptIn, Res.during_eq_ok] at h
   refine (Spec.metBodies_holds _ _ _ _ _ h).imp fun x y hy => ?_
   obtain e | ⟨named, s, e⟩ := hy
   · exact .inl e
-  · cases s <;> cases e
-    · exact .inl rfl
-    · exact .inr ⟨named, rfl⟩
+  · obtain ⟨_ | _ | _, k⟩ := s <;> cases e
+    · exact .inr ⟨named, .inl ⟨k, rfl⟩⟩
+    · exact .inr ⟨named, .inr rfl⟩
 
 theorem Spec.joinToBodies_holds : Spec.joinToBodies := fun b t n piece f h => by
   simp only [Bodies.joinTo, Res.during_eq_ok] at h
@@ -164,13 +167,16 @@ theorem Spec.withBodyBodies_holds : Spec.withBodyBodies := fun b t s f h => by
   simp only [Bodies.withBody, Res.during_eq_ok] at h
   split at h
   · cases h
+  rename_i own
+  split at h
+  · cases h
   obtain ⟨r, hr, h⟩ := bind_eq_ok.1 h
   cases h
   obtain ⟨l, y, e, hl, hy⟩ := forall₂_last (apart_forall₂ hr)
-  exact ⟨l, y, e, List.forall₂_map_left_iff.1 hl, hy.1, hy.2.trans (Solid.bare_called s f)⟩
+  exact ⟨by simp_all, l, y, e, List.forall₂_map_left_iff.1 hl, hy.1, hy.2.trans (Solid.bare_called s f)⟩
 
 theorem Spec.withBodySolid_holds : Spec.withBodySolid := fun s new t f h => by
-  obtain ⟨l, y, e, hl, hy⟩ := Spec.withBodyBodies_holds _ _ _ _ h
+  obtain ⟨_, l, y, e, hl, hy⟩ := Spec.withBodyBodies_holds _ _ _ _ h
   cases hl with
   | cons hx hl =>
     cases hl
@@ -181,6 +187,7 @@ theorem Spec.drilledRecipe_holds : Spec.drilledRecipe := fun s t f places h flip
   repeat' first
     | (cases e; done)
     | (cases e; rfl)
+    | (obtain rfl := Except.ok.inj e; simp only [*, ite_true, ite_false, Bool.false_eq_true]; done)
     | obtain ⟨_, _, e⟩ := bind_eq_ok.1 e
     | split at e
 
