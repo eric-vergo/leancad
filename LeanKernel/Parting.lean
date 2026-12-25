@@ -53,7 +53,7 @@ def splitEach (b : Bodies) (tools : List (String × Cutter)) (only : List String
   b.refuseUnknown only
   if tools.isEmpty then refuse .invalid "no tool to split by"
   let ways := tools.map (·.1)
-  if ways.any fun w => w.isEmpty || w == "core" || w.contains '.' || ways.count w > 1 then
+  if ways.any fun w => w.isEmpty || w == "core" || '.' ∈ w.toList || ways.count w > 1 then
     refuse .invalid s!"each tool needs a name of its own, not \"core\" and without a full stop: {", ".intercalate ways}"
   let mut now := b
   -- As in `split`, a body that is no exact solid is meant only where it is named.
