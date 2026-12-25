@@ -242,26 +242,35 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   `base.top`, and the ball where three rounds meet is `rounded.base:front&base:right&base:top`. Between `base.top` and
   `wall.right` it is `rounded.base:top&wall:right`. They stand in the order of the alphabet, and the name does not depend on which
   edges are picked with it or in what order. Rounds of several edges between the same two faces share a name.
-* `numbered l` tells copies apart: `cuts plate (numbered l)` in the feature `holes` gives `holes.1.wall`, `holes.2.wall`. Copies
-  without a number share a name.
+* A feature that makes several shapes numbers them from the second on, by their places in the recipe: the tops of two blocks in
+  the feature `lugs` are `lugs.top` and `lugs.piece2.top`. It does so where each is a block, a cylinder, a cone, a ball or a
+  half-space.
+* `numbered l` tells copies apart: `cuts plate (numbered l)` in the feature `holes` gives `holes.1.wall`, `holes.2.wall`. In a
+  pattern of rows and columns, number the copies in a row, and then the rows, so that a longer row changes no other number.
+* A face has the names of the parts that bound the solid there, and no name of a part that was cut away or covered at that place.
+  The pieces that a round or a chamfer makes have names of that feature only.
 * `extruded`, `extrudedPath`, `revolved` and `revolvedPath` make what `extrude` and the others make, with a name for the wall over
   each side of the outline: the one it is given, or `side1`, `side2` and so on (`LeanKernel/Outlined.lean`).
 * A pick says how many edges or faces it is for, and is refused where it finds another number, with what it found. So when a size
   changes, a round stays on its edge or is refused. `ends` picks by the faces that an edge ends at. `nth` counts along the straight
   line that the edges lie on, and is refused where they lie on none.
+* A name that several faces of the recipe have picks nothing, also where only one of them shows. `Brep.edgePicks` and
+  `Brep.facePicks` give the pick to write for an edge or a face that a person points at, each tried, or say why there is none.
 * Where two parts are flush, their faces are one face, which has the names of both. A pick of it has to give them all (`also`). An
-  edge that runs along both has both names too, and either picks the whole of it. Of parts that share an arc, only the one at the
-  arc's middle is told.
+  edge that runs along both has both names too, and either picks the whole of it. Where an edge was followed in floating point and
+  several parts have its surface, their names are not shown there, and a pick by them is refused.
 * `filletedOnEach` makes rounds of several radii at once. `shelledOn faces t` hollows a part out to a wall of thickness `t`, open at
   `faces`, and with `(outward := true)` puts the wall round it. The far side of the wall behind `base.right` is `hollow.base:right` for
   the feature `hollow` that makes the shell. `draftedOn faces pull level a` tilts faces, which keep their names.
 * A round or a chamfer that is too large for the faces beside its edges is refused, and where a smaller size is found and can be made
   the refusal gives it. A shell that is too thick for the part says what it has to be thinner than. Of these, each result
   is looked at again: a shell or a draft with a face that no face of the part has moved to is refused.
-* A feature that is refused refuses every one after it, with the same reason and its own name in `Refusal.feature`. `suppressed
-  before after` leaves the feature `after` out. Where `after` splits a part of one solid, what is left is one body without a name.
+* A feature that is refused refuses every one after it, with the same reason and its own name in `Refusal.feature`. So is a feature
+  of several bodies where one of them has a refused part (`Spec.soundBodies_holds`). `suppressed before after` leaves the feature
+  `after` out. Where `after` splits a part of one solid, what is left is one body without a name.
 * `(← part).split tool` gives two bodies, `f.inside` and `f.outside` for the feature `f`, and `Bodies.split` splits some or all of
   several. A body that no feature changes keeps its boundary and its report. `Spec.splitBodies_holds` says which bodies a split gives.
+  Where one tool splits a part a second time, in another place, its names get the split before them: `right.knife.wall`.
   `Examples/Features/PuzzleCube.lean` splits a cube into 27.
 * A name is a tag, and changes no point, measure or mark. A tag of the user's that has a full stop in it is no different from the
   name of a feature.

@@ -41,6 +41,7 @@ import LeanKernel.Carried
 import LeanKernel.Spin
 import LeanKernel.Slide
 import LeanKernel.Draw
+import LeanKernel.Owners
 import LeanKernel.Tags
 import LeanKernel.Tight
 

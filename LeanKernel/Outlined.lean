@@ -45,19 +45,35 @@ def legNames (start : P2) (legs : List Leg) (names : List String) : List (P2 × 
   ((start :: legs.map Leg.stop).zip (legs ++ [.to start])).zipIdx.map fun ((a, l), i) =>
     (a, l, names[i]?.getD s!"side{i + 1}")
 
-/-- The names of the straight legs that the side from `p` to `q` of a part has a stretch in common with: more than one where
-legs run on straight. A side where the outline was cut has none. It is no wall, and has the names of the legs on the line
-through it, whose walls lie in its plane, or is a `cut`. -/
-def sideNames (l : List (P2 × Leg × String)) (p q : P2) : List String :=
+/-- The straight legs on the line through `p` and `q`, each from its first point to its last, with its name. -/
+def onLine (l : List (P2 × Leg × String)) (p q : P2) : List (P2 × P2 × String) := l.filterMap fun
+  | (a, .to b, t) => if a != b && left p q a = 0 && left p q b = 0 then some (a, b, t) else none
+  | _ => none
+
+/-- The names of the straight legs that the line from `p` to `q` has a stretch in common with: more than one where legs run
+on straight, and none where the outline was cut. -/
+def legsAlong (l : List (P2 × Leg × String)) (p q : P2) : List String :=
   let on := fun (a b x : P2) =>
     left a b x = 0 && ((x.1 - a.1) * (x.1 - b.1)).sign ≤ 0 && ((x.2 - a.2) * (x.2 - b.2)).sign ≤ 0
-  let straight := l.filterMap fun
-    | (a, .to b, t) => if a != b && left p q a = 0 && left p q b = 0 then some (a, b, t) else none
-    | _ => none
-  let along := straight.filter fun (a, b, _) => (([a, b].filter (on p q ·)) ++ [p, q].filter (on a b ·)).eraseDups.length > 1
-  match along, straight with
+  ((onLine l p q).filter fun (a, b, _) => (([a, b].filter (on p q ·)) ++ [p, q].filter (on a b ·)).eraseDups.length > 1).map (·.2.2)
+
+/-- The names of the side from `p` to `q` of a convex part of the outline, which the part lies left of: those of the legs
+along it. A side where the outline was cut is no wall. It has the names of the legs on its line that have the outline's
+corners on the same side, whose walls lie in its plane, or is a `cut`. -/
+def sideNames (l : List (P2 × Leg × String)) (p q : P2) : List String :=
+  -- Which way the corners go round. Where they enclose no area, no way is told apart.
+  let turn := (l.foldl (fun acc (a, leg, _) => acc + (a.1 * leg.stop.2 - a.2 * leg.stop.1)) (0 : Surd)).sign
+  let same := (onLine l p q).filter fun (a, b, _) => turn * ((b.1 - a.1) * (q.1 - p.1) + (b.2 - a.2) * (q.2 - p.2)).sign ≥ 0
+  match legsAlong l p q, same with
   | [], [] => ["cut"]
-  | [], l | l, _ => l.map (·.2.2)
+  | [], l => l.map (·.2.2)
+  | l, _ => l
+
+/-- The names of the flat side of the cap `c`: those of the legs along its chord, or `cut`. -/
+def chordNames (l : List (P2 × Leg × String)) (c : Cap) : List String :=
+  match legsAlong l c.a c.b with
+  | [] => ["cut"]
+  | l => l
 
 /-- The name of the curved leg that the cap `c` is over. -/
 def capName (l : List (P2 × Leg × String)) (c : Cap) : String :=
@@ -102,7 +118,7 @@ last. -/
 def extrudedPath (start : P2) (legs : List Leg) (lo hi : Surd) (names : List String := []) : Solid :=
   let l := legNames start legs names
   labelling (within start legs (fun part => label ((sides part).map (fun (a, b) => sideNames l a b) ++ [["top"], ["bottom"]]))
-    fun c => label ([capName l c] :: ((if c.a == c.b then [] else [sideNames l c.a c.b]) ++ [["top"], ["bottom"]])))
+    fun c => label ([capName l c] :: ((if c.a == c.b then [] else [chordNames l c]) ++ [["top"], ["bottom"]])))
     (extrudePath start legs lo hi)
 
 /-- `revolvedPath start legs names` is `revolvePath start legs`, with names for the faces that the legs sweep, as
@@ -111,7 +127,7 @@ def revolvedPath (start : P2) (legs : List Leg) (names : List String := []) : Re
   let l := legNames start legs names
   (revolvePath start legs).map <| labelling <| within start legs
     (fun part => label ((sides part).filterMap fun (a, b) => (turnedSide a b).map fun _ => sideNames l a b))
-    fun c => label ([capName l c] :: List.replicate 2 ["cut"])
+    fun c => label ([capName l c] :: ((turnedSide c.a c.b).map fun _ => chordNames l c).toList ++ [["cut"]])
 
 theorem bare_extruded (outline : List P2) (lo hi : Surd) (names : List String) :
     (extruded outline lo hi names).bare = (extrude outline lo hi).bare := bare_labelling _ _

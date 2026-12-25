@@ -95,8 +95,8 @@ named, one that is no exact solid. -/
 def splitRuns : Prop := ∀ (b c : Bodies) (tool : Cutter) (only : List String) (name : String),
   b.split tool only name = .ok c → ∃ box t, tool.solidFor box = .ok t ∧ t.no = none ∧
     c.list = b.list.flatMap fun x =>
-      if (if only.isEmpty then x.shown.isNone else only.contains x.name) && (x.isWhole (t.called name) name matches .ok false)
-      then x.halves (t.called name) name else [x]
+      if (if only.isEmpty then x.shown.isNone else only.contains x.name) && (x.isWhole (b.knife t name) name matches .ok false)
+      then x.halves (b.knife t name) name else [x]
 
 /-- One solid, split as often as one likes, with no other operation between the splits. The bodies divide the solid among
 them: together they are the solid, no two have an interior point in common, and their volumes add up to its volume. Some

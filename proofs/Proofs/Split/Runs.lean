@@ -40,7 +40,7 @@ namespace Bodies
 def box? (b : Bodies) : Option Box := (b.list.mapM Body.box?).bind Solid.joinBoxes
 
 /-- The solid that splits the bodies `b` by `tool` in the feature `f`. -/
-def toolOf (b : Bodies) (tool : Cutter) (f : String) : Res Solid := (tool.solidFor b.box?).map (·.called f)
+def toolOf (b : Bodies) (tool : Cutter) (f : String) : Res Solid := (tool.solidFor b.box?).map (b.knife · f)
 
 end Bodies
 
@@ -100,7 +100,7 @@ theorem split_eq_told {x : Res Bodies} {tool : Cutter} {f : String} {through : L
     cases hs : tool.solidFor b.box? with
     | error e => simp [Bodies.toolOf, hs, Except.map] at ht
     | ok s =>
-    have made : b.toolOf tool f = .ok (s.called f) := by unfold Bodies.toolOf; rw [hs]; rfl
+    have made : b.toolOf tool f = .ok (b.knife s f) := by unfold Bodies.toolOf; rw [hs]; rfl
     rw [made] at ht hl
     simp only [Bool.and_eq_true, List.isEmpty_iff, List.any_eq_true, List.all_eq_true] at ht
     obtain ⟨⟨⟨hx, hc⟩, y, hy, hyt⟩, no⟩ := ht
@@ -109,13 +109,13 @@ theorem split_eq_told {x : Res Bodies} {tool : Cutter} {f : String} {through : L
     refine congrArg (feature · f) ?_
     change b.split tool [] f = (do return b.splitAs (← b.toolOf tool f) f through)
     rw [made]
-    let g : Body → List Body := fun x => if through.contains x.name then x.halves (s.called f) f else [x]
-    have step : ∀ x ∈ b.list, x.cut (s.called f) [] f = .ok (g x) := by
+    let g : Body → List Body := fun x => if through.contains x.name then x.halves (b.knife s f) f else [x]
+    have step : ∀ x ∈ b.list, x.cut (b.knife s f) [] f = .ok (g x) := by
       intro x hx
       obtain ⟨i, hi, e⟩ := List.getElem_of_mem hx
       have k := hl i (Nat.lt_of_lt_of_le hi (by simpa [Except.toOption] using hn))
       simp only [List.all_cons, List.all_nil, Bool.and_true, List.getElem?_eq_getElem hi, e] at k
-      cases w : x.isWhole (s.called f) f with
+      cases w : x.isWhole (b.knife s f) f with
       | error _ => rw [w] at k; cases k
       | ok u =>
         rw [w] at k
@@ -128,7 +128,7 @@ theorem split_eq_told {x : Res Bodies} {tool : Cutter} {f : String} {through : L
       rw [Bool.eq_false_iff]
       intro n
       have := List.all_eq_true.1 n (g y) (List.mem_map_of_mem hy)
-      have gx : g y = y.halves (s.called f) f := ite_eq_left hyt
+      have gx : g y = y.halves (b.knife s f) f := ite_eq_left hyt
       simp [gx, Body.halves] at this
     unfold Bodies.split Res.during
     simp only [Bodies.refuseUnknown, List.forIn_nil]
@@ -138,20 +138,20 @@ theorem split_eq_told {x : Res Bodies} {tool : Cutter} {f : String} {through : L
       if only.isEmpty && x.shown.isSome || !only.isEmpty && !only.contains x.name then .pure (.ok [x])
       else Task.spawn fun _ => x.cut t l f
     change Except.mapError _ (do
-      let solid := (← tool.solidFor b.box?).called f
+      let solid ← tool.solidFor b.box?
       if let some why := solid.no then throwThe Refusal why
-      let l ← (b.list.map (go (tool.carried b.box?) solid)).mapM Task.get
+      let l ← ((b.list.map (go (tool.carried b.box?) (b.knife solid f))).map Task.get).mapM id
       if l.all (·.length = 1) then refuse .invalid "the tool goes through no body"
       return ⟨l.flatten⟩ : Res Bodies) = _
     rw [hs, hc]
     dsimp only [bind, Except.bind]
     split
     · rename_i why e
-      rw [no] at e; cases e
-    rw [List.mapM_map]
-    have run : b.list.mapM (Task.get ∘ go [] (s.called f)) = .ok (b.list.map g) := mapM_of_forall fun x h => by
+      rw [← Solid.no_knife b s f, no] at e; cases e
+    rw [List.mapM_map, List.mapM_map]
+    have run : b.list.mapM ((id ∘ Task.get) ∘ go [] (b.knife s f)) = .ok (b.list.map g) := mapM_of_forall fun x h => by
       have exactly := Option.isNone_iff_eq_none.1 (hx x h)
-      simp only [Function.comp_apply, go, only, exactly, List.isEmpty_nil, Option.isSome_none, Bool.and_false, Bool.not_true,
+      simp only [Function.comp_apply, id_eq, go, only, exactly, List.isEmpty_nil, Option.isSome_none, Bool.and_false, Bool.not_true,
         Bool.false_and, Bool.or_false, Bool.false_eq_true, ite_false]
       exact step x h
     rw [run]
@@ -195,16 +195,16 @@ theorem Bodies.come_told {x : Res Bodies} {s : Solid} (h : x.Come s) {tool : Cut
     cases hs : tool.solidFor b.box? with
     | error e => simp [Bodies.toolOf, hs, Except.map] at hh
     | ok t =>
-    have made : b.toolOf tool f = .ok (t.called f) := by unfold Bodies.toolOf; rw [hs]; rfl
+    have made : b.toolOf tool f = .ok (b.knife t f) := by unfold Bodies.toolOf; rw [hs]; rfl
     rw [made] at hh
     have no : t.no = none := by
-      rw [← Solid.no_called t f]
+      rw [← Solid.no_knife b t f]
       simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hh
       exact hh.2
     intro c e
     unfold Res.told at e
     replace e : feature (do return b.splitAs (← b.toolOf tool f) f through) f = .ok c := e
     rw [made] at e
-    exact .feature f (.splitAs _ f through (h b rfl) ((ht _ t hs no).called f)) e
+    exact .feature f (.splitAs _ f through (h b rfl) ((ht _ t hs no).knife b f)) e
 
 end LeanKernel

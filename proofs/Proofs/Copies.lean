@@ -624,7 +624,7 @@ theorem Spec.mirroredBodies_holds : Spec.mirroredBodies := fun b t plane only ke
     intro y hy
     obtain ⟨x, hx, h⟩ := exists_of_mem (Spec.onEachBodies_holds _ _ _ _ h) hy
     refine ⟨x, hx, ?_⟩
-    rcases h with ⟨-, rfl⟩ | ⟨-, u, hu, rfl⟩
+    rcases h with ⟨-, rfl⟩ | ⟨-, u, hu, -, rfl⟩
     · exact .inl rfl
     · simp only [Solid.mirrored, Bool.false_eq_true, ite_false, Res.during_eq_ok] at hu
       obtain ⟨l, hl, hu⟩ := bind_eq_ok.1 hu
