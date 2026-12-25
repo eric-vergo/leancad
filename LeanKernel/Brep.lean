@@ -1245,13 +1245,6 @@ told apart by halving, and the polynomials of some surfaces are large. So the ce
 as long as that takes no more than `work` numbers in the polynomials of all cells together for each pair of surfaces: the more
 pairs, the more there is to leave out. The answer is that of the last round that was finished. -/
 def bearing (surfs : List Surf) (rule : Rule) (work : Nat) (b : Box) : List Nat × List (Nat × Nat) :=
-  let half := Tight.one / 2
-  -- The parts of a cell halved across its longest side, whose sizes along the axes are `size`.
-  let halves := fun (size : Rat × Rat × Rat) (sheets : Array (Option Tight.Sheet)) =>
-    let (x, y, z) := size
-    let a := if x ≥ y && x ≥ z then 0 else if y ≥ z then 1 else 2
-    let size := if a = 0 then (x / 2, y, z) else if a = 1 then (x, y / 2, z) else (x, y, z / 2)
-    [half, -half].map fun m => (size, sheets.map fun s => s.map (·.moved a m half))
   let weight := fun (sheets : Array (Option Tight.Sheet)) => sheets.foldl (fun n s => n + (s.map (·.numbers)).getD 0) 0
   -- What is found in a cell halved up to `deep` times, added to what is known, with what is left of the work.
   let rec go : Nat → Tight.Tree → (Rat × Rat × Rat) × Array (Option Tight.Sheet) → Nat × List Nat × List (Nat × Nat) →
@@ -1267,12 +1260,12 @@ def bearing (surfs : List Surf) (rule : Rule) (work : Nat) (b : Box) : List Nat 
       | 0 => (work, ones' ++ ones, twos' ++ twos)
       | deep + 1 =>
         if left.length ≤ 1 then (work, ones' ++ ones, twos) else
-        (halves size sheets).foldl (fun found cell => go deep tree cell found) (work - 2 * weight sheets, ones, twos)
+        (Tight.halves size sheets).foldl (fun found cell => go deep tree cell found) (work - 2 * weight sheets, ones, twos)
   -- Eight parts of the box are looked at side by side.
   let p := Tight.across b
   let whole := ((b.hi.1 - b.lo.1, b.hi.2.1 - b.lo.2.1, b.hi.2.2 - b.lo.2.2),
     (surfs.map fun s => some (Tight.Surf.sheet s p)).toArray)
-  let cells := (List.range 3).foldl (fun l _ => l.flatMap fun (size, sheets) => halves size sheets) [whole]
+  let cells := (List.range 3).foldl (fun l _ => l.flatMap fun (size, sheets) => Tight.halves size sheets) [whole]
   let round := fun (deep work : Nat) =>
     let found := (cells.map fun cell => Task.spawn fun _ => go deep rule.tree cell (work / 8, [], [])).map Task.get
     found.foldl (fun (left, ones, twos) (n, o, t) =>

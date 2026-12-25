@@ -68,7 +68,8 @@ structure Bodies where
 deriving Repr, Inhabited
 
 /-- A face of a cutter that nobody drew, where a surface was carried on: the name `face` of it, a region `zone` that it lies in, and
-the refusal `why` of a split in which a body would be cut by it. -/
+the refusal `why` of a split in which a body would be cut by it. The region is that of a solid with volume all about: a body that has no
+volume in common with it is not cut by the face, which could not be said of a flat one. -/
 structure Carried where
   face : String
   zone : Solid

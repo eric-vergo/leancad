@@ -365,6 +365,15 @@ def told (tree : Tree) (sheets : Array (Option Sheet)) : Tree × Array (Option S
       | none => some s
     | _, _ => s)
 
+/-- The two parts of a cell halved across its longest side, where `size` is its sizes along the axes, with the polynomials in the
+coordinates of each. -/
+def halves (size : Rat × Rat × Rat) (sheets : Array (Option Sheet)) : List ((Rat × Rat × Rat) × Array (Option Sheet)) :=
+  let (x, y, z) := size
+  let a := if x ≥ y && x ≥ z then 0 else if y ≥ z then 1 else 2
+  let size := if a = 0 then (x / 2, y, z) else if a = 1 then (x, y / 2, z) else (x, y, z / 2)
+  let half := one / 2
+  [half, -half].map fun m => (size, sheets.map fun s => s.map (·.moved a m half))
+
 /-- The point at the coordinates of the cell that is the box `b`. -/
 def across (b : Box) : V3 (Cube Iv) :=
   let axis := fun (a : Nat) (lo hi : Rat) => Cube.coord a ((lo + hi) / 2) ((hi - lo) / 2)
