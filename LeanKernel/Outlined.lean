@@ -24,18 +24,18 @@ namespace LeanKernel.Solid
 
 /-- `labelling labels s` is the recipe `s` with names for the sides of its parts. The recipe `labels` is of the shape
 of `s`, and has in the place of each part a note with the names of the part's sides, in order (`label`). -/
-def labelling : Solid → Solid → Solid
-  | union a b, union c d => union (labelling a c) (labelling b d)
-  | inter a b, inter c d => inter (labelling a c) (labelling b d)
-  | diff a b, diff c d => diff (labelling a c) (labelling b d)
+protected def labelling : Solid → Solid → Solid
+  | union a b, union c d => union (Solid.labelling a c) (Solid.labelling b d)
+  | inter a b, inter c d => inter (Solid.labelling a c) (Solid.labelling b d)
+  | diff a b, diff c d => diff (Solid.labelling a c) (Solid.labelling b d)
   | note n _, prim sides box =>
     note { sides := (sides.zip n.sides).map fun ((t, _), (_, l)) => (t, l) } (prim sides box)
   | _, s => s
 
-theorem bare_labelling (l s : Solid) : (labelling l s).bare = s.bare := by
+theorem bare_labelling (l s : Solid) : (Solid.labelling l s).bare = s.bare := by
   induction l generalizing s with
   | union a b ha hb | inter a b ha hb | diff a b ha hb =>
-    cases s <;> simp [labelling, bare, ha, hb]
+    cases s <;> simp [Solid.labelling, bare, ha, hb]
   | prim | refused => cases s <;> rfl
   | note n s' _ => cases s <;> rfl
 
@@ -47,14 +47,14 @@ def legNames (start : P2) (legs : List Leg) (names : List String) : List (P2 × 
 
 /-- The straight legs on the line through `p` and `q`, each from its first point to its last, with its name. -/
 def onLine (l : List (P2 × Leg × String)) (p q : P2) : List (P2 × P2 × String) := l.filterMap fun
-  | (a, .to b, t) => if a != b && left p q a = 0 && left p q b = 0 then some (a, b, t) else none
+  | (a, .to b, t) => if a != b && Solid.left p q a = 0 && Solid.left p q b = 0 then some (a, b, t) else none
   | _ => none
 
 /-- The names of the straight legs that the line from `p` to `q` has a stretch in common with: more than one where legs run
 on straight, and none where the outline was cut. -/
 def legsAlong (l : List (P2 × Leg × String)) (p q : P2) : List String :=
   let on := fun (a b x : P2) =>
-    left a b x = 0 && ((x.1 - a.1) * (x.1 - b.1)).sign ≤ 0 && ((x.2 - a.2) * (x.2 - b.2)).sign ≤ 0
+    Solid.left a b x = 0 && ((x.1 - a.1) * (x.1 - b.1)).sign ≤ 0 && ((x.2 - a.2) * (x.2 - b.2)).sign ≤ 0
   ((onLine l p q).filter fun (a, b, _) => (([a, b].filter (on p q ·)) ++ [p, q].filter (on a b ·)).eraseDups.length > 1).map (·.2.2)
 
 /-- The names of the side from `p` to `q` of a convex part of the outline, which the part lies left of: those of the legs
@@ -87,7 +87,7 @@ def capName (l : List (P2 × Leg × String)) (c : Cap) : String :=
     if ends && turned then some t else none).getD "cut"
 
 /-- A note with the names `l` of the sides of a part, in order, in the place of the part. -/
-def label (l : List (List String)) : Solid := note { sides := l.map (.plane (vec 0 0 1) 0, ·) } (prim [] none)
+protected def label (l : List (List String)) : Solid := note { sides := l.map (.plane (vec 0 0 1) 0, ·) } (prim [] none)
 
 /-- `extruded outline lo hi names` is `extrude outline lo hi`, with names: `top`, `bottom`, and for the wall over each side
 of the outline the name that `names` has in its place, or `side1`, `side2` and so on. The first side runs from the first
@@ -98,8 +98,8 @@ def extruded (outline : List P2) (lo hi : Surd) (names : List String := []) : So
     | p :: rest => legNames p (rest.map .to) names
   let outline' := ccw (tidied outline)
   let labels := (convexParts outline'.length outline').map fun part =>
-    label (((sides part).filter fun (a, b) => a != b).map (fun (a, b) => sideNames l a b) ++ [["top"], ["bottom"]])
-  labelling (unions labels) (extrude outline lo hi)
+    Solid.label (((Solid.sides part).filter fun (a, b) => a != b).map (fun (a, b) => sideNames l a b) ++ [["top"], ["bottom"]])
+  Solid.labelling (unions labels) (extrude outline lo hi)
 
 /-- `revolved outline names` is `revolve outline`, with names for the faces that the sides of the outline sweep, as
 `extruded` gives them to its walls. -/
@@ -109,25 +109,25 @@ def revolved (outline : List P2) (names : List String := []) : Solid :=
     | p :: rest => legNames p (rest.map .to) names
   let outline' := ccw (tidied outline)
   let labels := ((convexParts outline'.length outline').filter fun part => part.any (·.1.sign > 0)).map fun part =>
-    label ((sides part).filterMap fun (a, b) => (turnedSide a b).map fun _ => sideNames l a b)
-  labelling (unions labels) (revolve outline)
+    Solid.label ((Solid.sides part).filterMap fun (a, b) => (turnedSide a b).map fun _ => sideNames l a b)
+  Solid.labelling (unions labels) (revolve outline)
 
 /-- `extrudedPath start legs lo hi names` is `extrudePath start legs lo hi`, with names: `top`, `bottom`, and for the wall
 over each leg the name that `names` has in its place, or `side1`, `side2` and so on. The leg that closes the outline comes
 last. -/
 def extrudedPath (start : P2) (legs : List Leg) (lo hi : Surd) (names : List String := []) : Solid :=
   let l := legNames start legs names
-  labelling (within start legs (fun part => label ((sides part).map (fun (a, b) => sideNames l a b) ++ [["top"], ["bottom"]]))
-    fun c => label ([capName l c] :: ((if c.a == c.b then [] else [chordNames l c]) ++ [["top"], ["bottom"]])))
+  Solid.labelling (within start legs (fun part => Solid.label ((Solid.sides part).map (fun (a, b) => sideNames l a b) ++ [["top"], ["bottom"]]))
+    fun c => Solid.label ([capName l c] :: ((if c.a == c.b then [] else [chordNames l c]) ++ [["top"], ["bottom"]])))
     (extrudePath start legs lo hi)
 
 /-- `revolvedPath start legs names` is `revolvePath start legs`, with names for the faces that the legs sweep, as
 `extrudedPath` gives them to its walls. -/
 def revolvedPath (start : P2) (legs : List Leg) (names : List String := []) : Res Solid :=
   let l := legNames start legs names
-  (revolvePath start legs).map <| labelling <| within start legs
-    (fun part => label ((sides part).filterMap fun (a, b) => (turnedSide a b).map fun _ => sideNames l a b))
-    fun c => label ([capName l c] :: ((turnedSide c.a c.b).map fun _ => chordNames l c).toList ++ [["cut"]])
+  (revolvePath start legs).map <| Solid.labelling <| within start legs
+    (fun part => Solid.label ((Solid.sides part).filterMap fun (a, b) => (turnedSide a b).map fun _ => sideNames l a b))
+    fun c => Solid.label ([capName l c] :: ((turnedSide c.a c.b).map fun _ => chordNames l c).toList ++ [["cut"]])
 
 theorem bare_extruded (outline : List P2) (lo hi : Surd) (names : List String) :
     (extruded outline lo hi names).bare = (extrude outline lo hi).bare := bare_labelling _ _

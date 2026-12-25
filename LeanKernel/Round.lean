@@ -218,19 +218,19 @@ def Rounding.over (solid : Solid) (picked : List (P3 × P3)) (a b : Rounding) : 
     | .error _ => true
   let some ends := c.stops d goesOn | (do no "whose two edges do not start and stop together with it"; return none)
   if !c.joined solid s p q ends then no "which does not run from one edge to the other, or has something standing on it"
-  let near ← if left p q o < 0 then c.half p q else c.half q p
+  let near ← if Solid.left p q o < 0 then c.half p q else c.half q p
   return some { edge := { c with at_ := o, ends, first := s'.from_ c.at_ o, second := t'.from_ d.at_ o, uses := (u, v) }
                 r := a.r, from_ := (p', q'), near := a.near ++ b.near ++ near.toList }
 
 /-- `past solid picked k l` is the edges `l` of `solid`, with those that have a face with no room between them merged. -/
-def past (solid : Solid) (picked : List (P3 × P3)) : Nat → List Rounding → Res (List Rounding)
+protected def past (solid : Solid) (picked : List (P3 × P3)) : Nat → List Rounding → Res (List Rounding)
   | 0, l => return l
   | k + 1, l => do
     let found ← (Brep.pairs l.zipIdx).findSomeM? fun (a, b) => (do
       return (← a.1.over solid picked b.1).map fun c => (c, a.2, b.2) : Res (Option (Rounding × Nat × Nat)))
     match found with
     | none => return l
-    | some (c, i, j) => past solid picked k (c :: (l.zipIdx.filter fun x => x.2 != i && x.2 != j).map (·.1))
+    | some (c, i, j) => Solid.past solid picked k (c :: (l.zipIdx.filter fun x => x.2 != i && x.2 != j).map (·.1))
 
 /-- `c.run t x y d far` is what a fillet between `x` and `y` of the cross-section, outside the disc `d`,
 removes or fills around the end `t` of its edge, extended `far` to both sides. -/
@@ -313,7 +313,7 @@ def rounded (s : Solid) (radius : P3 → Option Surd) : Res Solid := Res.asked "
   let picked := l.flatMap fun a => match a.edge.ends with
     | some (t, u) => [(t.at_, t.on), (u.at_, u.on)]
     | none => []
-  let l ← (← Res.asked "rounded" (radiiTold l) (past s picked l.length l)).mapM fun a => Res.asked "rounded" (radiiTold [a]) do
+  let l ← (← Res.asked "rounded" (radiiTold l) (Solid.past s picked l.length l)).mapM fun a => Res.asked "rounded" (radiiTold [a]) do
     let c := a.edge
     let (o, x, y) ← touching c.at_ c.first c.second a.r c.convex
     let d ← c.disc o a.r

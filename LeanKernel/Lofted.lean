@@ -30,8 +30,8 @@ def loft (a b : List P3) : Res Solid := Res.during "loft" do
   -- `on l` is the number of the hull's faces that all the vertices `l` lie on.
   let on := fun (l : List P3) => (faces.filter fun (s, _) => l.all fun p => s.side p = 0).length
   if on a = 0 || on b = 0 then refuse .invalid "a section of a loft that is not flat, or not at its end: the points of each section have to lie in one plane, with the other section on one side of it"
-  if !(sides a ++ sides b).all fun (p, q) => on [p, q] ≥ 2 then refuse .invalid "a section of a loft that turns in: this loft takes convex sections"
-  if a.length = b.length && !((sides a).zip (sides b)).all fun ((p, q), (r, s)) => on [p, q, r, s] ≥ 1 then
+  if !(Solid.sides a ++ Solid.sides b).all fun (p, q) => on [p, q] ≥ 2 then refuse .invalid "a section of a loft that turns in: this loft takes convex sections"
+  if a.length = b.length && !((Solid.sides a).zip (Solid.sides b)).all fun ((p, q), (r, s)) => on [p, q, r, s] ≥ 1 then
     refuse .invalid "a wall of a loft that is not flat, or turns in: each side of a section and the side of the other that it is joined to have to lie in one plane"
   return body
 

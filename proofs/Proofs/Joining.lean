@@ -189,7 +189,9 @@ theorem Spec.drilledOnMark_holds : Spec.drilledOnMark := fun s t b face places h
   obtain ⟨u, _, e⟩ := bind_eq_ok.1 e
   cases e
   refine Exactness.le_trans (Solid.withMark_le u m) ?_
-  simp only [Solid.faceFrameTold, hb, Res.asked_eq_ok] at hf
+  simp only [Solid.faceFrameTold, Res.asked_eq_ok] at hf
+  obtain ⟨b', hb', hf⟩ := bind_eq_ok.1 hf
+  obtain rfl : b = b' := Except.ok.inj (hb.symm.trans hb')
   repeat' first
     | (cases hf; done)
     | (cases hf; exact Exactness.le_refl _)

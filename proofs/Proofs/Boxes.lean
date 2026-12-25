@@ -793,7 +793,7 @@ theorem extrude_boxed {outline : List P2} {lo hi : Surd} (fit : ∀ p ∈ outlin
   have bot : (vec 0 0 (-1)).real.dot (V3.at_ y) - (-lo).val ≤ 0 :=
     (sign_le _).1 (hy (.plane (vec 0 0 (-1)) (-lo), false) (by simp))
   simp only [V3.dot, V3.real, vec, Surd.val_neg, z0, o1] at top bot
-  have side : ∀ s ∈ sides part, 0 ≤ cross2 (pt2 s.1) (pt2 s.2) ((V3.at_ y).x, (V3.at_ y).y) := fun s ms => by
+  have side : ∀ s ∈ Solid.sides part, 0 ≤ cross2 (pt2 s.1) (pt2 s.2) ((V3.at_ y).x, (V3.at_ y).y) := fun s ms => by
     obtain ⟨fa, fb⟩ := (fun m => (⟨fp _ m.1, fp _ m.2⟩ : (s.1.1.Fit ∧ s.1.2.Fit) ∧ s.2.1.Fit ∧ s.2.2.Fit))
       (mem_of_mem_sides ms)
     by_cases e : (s.1 != s.2) = true
@@ -992,7 +992,7 @@ theorem revolve_boxed {outline : List P2} (fit : ∀ p ∈ outline, p.1.Fit ∧ 
   -- The distance of the point from the axis.
   obtain ⟨ρ, hρ, e⟩ : ∃ ρ : ℝ, 0 ≤ ρ ∧ ρ * ρ = (V3.at_ y).x * (V3.at_ y).x + (V3.at_ y).y * (V3.at_ y).y :=
     ⟨_, Real.sqrt_nonneg _, Real.mul_self_sqrt (add_nonneg (mul_self_nonneg _) (mul_self_nonneg _))⟩
-  have side : ∀ s ∈ sides part, 0 ≤ cross2 (pt2 s.1) (pt2 s.2) (ρ, (V3.at_ y).z) := fun s ms => by
+  have side : ∀ s ∈ Solid.sides part, 0 ≤ cross2 (pt2 s.1) (pt2 s.2) (ρ, (V3.at_ y).z) := fun s ms => by
     have m := mem_of_mem_sides ms
     refine turnedSide_spec (fp _ m.1) (fp _ m.2) hρ e (fun t ht => hy t (List.mem_filterMap.2 ⟨s, ms, ht⟩))
       fun e1 n => ?_
