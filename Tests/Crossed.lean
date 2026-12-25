@@ -12,7 +12,7 @@ alone, that a piece with none has bounds within one percent, and that tools that
 
 ## Tags
 
-torus, sphere, intersection, volume, bounds, test
+torus, sphere, cone, intersection, volume, bounds, test
 -/
 
 open LeanKernel Solid
@@ -113,6 +113,16 @@ def sparing (s : Solid) : Bool :=
     | .sphere c _, .cone p w _ | .cone p w _, .sphere c _ => ((c - p).cross w).isZero
     | _, _ => true
 
+/-- Two opposite cones with one tip, in both orders. The polynomial of either is zero on both. -/
+def opposite : List (Solid × Solid) :=
+  let half := fun (s : Surd) => prim [(.cone (vec 0 0 0) (vec s 0 0) 1, false)] none
+  [(half 1, half (-1)), (half (-1), half 1)]
+
+/-- The boundary of `s` closes with this many edges and faces on this many surfaces. -/
+def counts (s : Solid) (edges surfs : Nat) : Bool := match Brep.make s with
+  | .ok b => b.edges.length == edges && b.sided.length == surfs && b.faces.toOption.isSome
+  | .error _ => false
+
 def checks : List (String × (Unit → Bool)) :=
   let o := vec 0 0 0; let z := vec 0 0 1
   let blank := block (vec (-5) (-5) (-5)) (vec 13 5 5)
@@ -139,7 +149,13 @@ def checks : List (String × (Unit → Bool)) :=
       neverWrong ((blank \ a) \ ring (vec 0 0 2) z 3 1) (whole - one - one),
    test "two rings that touch along a circle, one in the other" fun _ =>
       neverWrong ((blank \ a) \ ring (vec 0 0 (1 / 2)) z 3 (1 / 2)) (whole - one),
-   test "the same ring taken twice" fun _ => neverWrong ((blank \ a) \ a) (whole - one)]
+   test "the same ring taken twice" fun _ => neverWrong ((blank \ a) \ a) (whole - one),
+   test "a ring cut by two opposite cones has the edges of both" fun _ => opposite.all fun (l, r) =>
+      let ring := prim [(.torus (vec 0 0 0) (vec 0 0 1) 2 (1 / 2), false)] none
+      counts (ring \ l) 4 2 && counts ((ring \ l) \ r) 8 3 && counts (ring ∩ (l ∪ r)) 8 3,
+   test "a ball about the tip of two opposite cones, cut flat beside it" fun _ => opposite.all fun (l, r) =>
+      let flat := halfSpace (vec 0 1 0) (1 / 2)
+      counts ((ball (vec 0 0 0) 5 ∩ (l ∪ r)) ∩ flat) 6 4 && counts (((ball (vec 0 0 0) 5 \ l) \ r) ∩ flat) 6 4]
 
 /-- Run the tests, print each that fails and a line that counts them, and return how many failed. -/
 def run (say : String → IO Unit) : IO Nat := do

@@ -528,6 +528,12 @@ def _root_.LeanKernel.Surf.tips : Surf → List P3
       | .error _ => []
   | _ => []
 
+/-- `ownsNear s knots` is whether a curve through the points `knots`, along which the polynomial of `s` is zero, runs on the
+surface itself anywhere but at its tips, where its sheets meet. -/
+def ownsNear (s : Surf) (knots : Array (F3 × F3)) : Bool :=
+  let tips := s.tips.map P3.float
+  knots.any fun (p, _) => ownSheet s p && !tips.any fun q => F3.len (p - q) < Tol.corner
+
 /-- Whether the arc `g`, traced in the box `b`, is no more than a tip (`Surf.tips`) of one of its two surfaces that lies on the
 other, to within rounding. There the tracer finds arcs even where the surfaces share that one point alone, and such an arc bounds
 nothing. Near the tip the one surface is a cone to first order and the other is a cone or a plane, so what they have in common are
@@ -682,15 +688,18 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
     else some (s, l, i)
   -- These are the surfaces the curve lies on, computed once.
   let holders := Thunk.mk fun _ => surfs.filter fun t => (all.all fun all => all.all (touches t)) &&
-    match g.meets t knots with | .ok none => true | _ => false
+    (match g.meets t knots with | .ok none => true | _ => false) && (t matches .cone .. || knots.all fun (p, _) => ownSheet t p)
   let near := fun (s : Surf) (l : List Place) => do
     match g.meetsTold s knots with
     | .ok m => return (m, false)
     | .error why =>
       -- Where a surface the curve lies on intersects this one in planar curves, the curve meets it in their planes.
-      let found := holders.get.findSome? fun t => match crossings t s with
-        | .ok (some l) => do
-          let flats ← l.mapM fun h => h.frame?.map fun (c, u, w) => let n := u.cross w; Surf.plane n (n.dot c)
+      -- The curve may lie on a cone's other nappe, where that cone's own curves tell nothing of it, so we take both.
+      let found := holders.get.findSome? fun t =>
+        let sheets := match t with | .cone c a k2 => [t, .cone c (-a) k2] | t => [t]
+        match sheets.mapM fun t => (crossings t s).toOption.join with
+        | some l => do
+          let flats ← l.flatten.mapM fun h => h.frame?.map fun (c, u, w) => let n := u.cross w; Surf.plane n (n.dot c)
           let m ← flats.mapM fun f => (g.meetsTold f).toOption.join
           some (m.flatten.filter fun a => (s.poly (g.point a.1)).isZero)
         | _ => none
@@ -1185,7 +1194,7 @@ def shared (surfs : List Surf) (l : List Found) : Res (List Found) := do
     let all := pieces g reach
     let knots := g.floats
     let holds := ((rivals.flatMap fun (_, i, j) => [i, j]).eraseDups.filter fun i => i = own.2.1 || i = own.2.2 ||
-      (surfs[i]?).any fun s => (all.all fun all => all.all fun b => (s.poly b.ivs).hasZero) &&
+      (surfs[i]?).any fun s => (all.all fun all => all.all fun b => (s.poly b.ivs).hasZero) && ownsNear s knots &&
         match g with
         | .traced _ => Arc.liesOn s knots
         | _ => match g.meets s knots with | .ok none => true | _ => false)

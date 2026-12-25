@@ -566,10 +566,10 @@ def halfway (e t : Turn) (after : Bool) : Turn :=
   let (c, s) := ((1 - t * t) / (1 + t * t), 2 * t / (1 + t * t))
   (Surd.ofRat (if x < 0 then -c else c), Surd.ofRat s)
 
-/-- `plainly k u r e t after` is `halfway e t after`, or an angle near it whose direction has few digits. Angles are measured from
+/-- `fewDigits k u r e t after` is `halfway e t after`, or an angle near it whose direction has few digits. Angles are measured from
 `u`, of length `r`, about the unit vector `k`, and where `k` is along a coordinate axis, a direction square to it can be rational
 though `u` is not. It lies between the angles halfway to `e` and halfway to `t`. -/
-def plainly (k u : P3) (r : Surd) (e t : Turn) (after : Bool) : Turn :=
+def fewDigits (k u : P3) (r : Surd) (e t : Turn) (after : Bool) : Turn :=
   let half := halfway e t after
   let across := ([vec 1 0 0, vec 0 1 0, vec 0 0 1] : List P3).filter fun x => (x.dot k).isZero
   match across, half.ahead after e, half.ahead after t with
@@ -924,7 +924,7 @@ def Corner.between (c : Corner) (g : Ground) (l hull : List P2) (s : List Solid)
     -- cross-section and one before the end where it keeps all of it, which we look for nearer and nearer the end. In
     -- between, each circle about the axis goes once over a plane or a sphere.
     let nearer := fun (e other : Turn) (after : Bool) =>
-      (List.range 7).foldl (init := ([] : List Turn)) fun acc _ => acc ++ [plainly k u c.at_.1 e (acc.getLast?.getD other) after]
+      (List.range 7).foldl (init := ([] : List Turn)) fun acc _ => acc ++ [fewDigits k u c.at_.1 e (acc.getLast?.getD other) after]
     let place := fun (e other : Turn) (l : List (List (Surf × Bool))) (after kept : Bool) (first : Option Turn) =>
       match (first.toList ++ nearer e other after).find? fun t => l.flatten.all (clear t kept) with
       | some t => (pure t : Res Turn)
