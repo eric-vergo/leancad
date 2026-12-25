@@ -36,9 +36,6 @@ def featureName : Lean.Name → String
   | .num p _ => featureName p
   | .anonymous => "part"
 
-/-- `isQualified t` is whether the name `t` says which feature it is of, as `base.top` does. -/
-def isQualified (t : String) : Bool := t.toList.contains '.'
-
 namespace Solid
 
 /-- `s.refusal?` is the first refusal that stands in the recipe `s` in the place of a part. -/

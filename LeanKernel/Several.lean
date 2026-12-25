@@ -76,7 +76,8 @@ def names (b : Bodies) : List String := b.list.map (·.name)
 def refuseUnknown (b : Bodies) (l : List String) : Res Unit := do
   for t in l do
     let n := b.names.count t
-    if n = 0 then refuse .invalid s!"there is no body {t}; the bodies are {", ".intercalate b.names}"
+    if n = 0 then refuse .invalid <| if b.names == [""] then s!"there is no body {t}; the part is one body, which nothing has split yet"
+      else s!"there is no body {t}; the bodies are {", ".intercalate b.names}"
     if n > 1 then refuse .invalid s!"{n} bodies have the name {t}"
 
 /-- The body of the name `t`. -/
@@ -157,6 +158,13 @@ end Bodies
 def Solid.split (s : Solid) (tool : Cutter)
     (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies :=
   (Bodies.mk [.of "" s]).split tool [] name
+
+/-- `x.whole` is the part `x` of one solid as a part of several bodies: the one body, which has no name. -/
+def Res.whole (x : Res Solid) : Res Bodies := x.map fun s => ⟨[.of "" s]⟩
+
+/-- Where a part of several bodies is wanted, one solid is one body. So the first split of a part can be left out as any feature
+can: `def top : Res Bodies := suppressed cube <| feature do (← cube).split (← lid)`. -/
+instance : Coe (Res Solid) (Res Bodies) := ⟨Res.whole⟩
 
 instance : Named Bodies where
   called f b := do
