@@ -68,7 +68,7 @@ def steps : List (Name × Name) := [
   (``Solid.sharplyByParts.go, ``Solid.sharplyByParts), (``Solid.Corner.piece, ``Solid.bevelledEdges),
   (``Solid.Corner.between, ``Solid.Corner.piece), (``Solid.Corner.run, ``Solid.rounded),
   (``Solid.setBack, ``Solid.setbackOn), (``Solid.setBy, ``Solid.setBack),
-  (``Solid.sidesMoved, ``Solid.setBy), (``Solid.overFaces, ``Solid.setBack)]
+  (``Solid.sidesMoved, ``Solid.setBy), (``Solid.keepingNames, ``Solid.setBy), (``Solid.overFaces, ``Solid.setBack)]
 
 /-- The functions that read a boundary only to choose, or keep it beside the recipe it is of, and put nothing of it into a
 recipe, or hand a solid on to a function above, each with the theorem that says what recipes they give. -/

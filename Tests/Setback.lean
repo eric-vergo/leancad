@@ -1,3 +1,4 @@
+import LeanKernel.Copies
 import LeanKernel.Cutting
 import LeanKernel.Setback
 import LeanKernel.Outlined
@@ -123,6 +124,33 @@ def halves : Res Bodies := feature (name := "gap") do
   let cut := feature (name := "cut") do (← base).split (Cutter.plane (vec 4 0 0) (vec 1 0 0)) (name := "cut")
   (← cut).setback ["cut"] (q 1 10)
 
+/-- The two halves and their mirror images. -/
+def mirrored : Res Bodies := feature (name := "mir") do
+  let cut := feature (name := "cut") do (← base).split (Cutter.plane (vec 4 0 0) (vec 1 0 0)) (name := "cut")
+  (← cut).mirrored ⟨vec (-1) 0 0, vec 0 1 0, vec 0 0 1, vec 1 0 0⟩ (name := "mir")
+
+/-- An outline with a re-entrant corner. -/
+def notched : Res Solid := feature (name := "v") do return extruded [(0, 0), (8, 0), (8, 6), (4, 3), (0, 6)] 0 2
+
+/-- The names of the faces of a part. -/
+def namesOf (s : Res Solid) : Res (List (List String)) := do
+  let s ← s
+  let b ← Brep.make s
+  return ((b.faceNaming s (b.edgeNaming s)).map fun n => n.sure.mergeSort (· ≤ ·)).mergeSort fun l m => toString l ≤ toString m
+
+/-- What has to be so of names and of several bodies, each with whether it is. -/
+def claims : List (String × Res Bool) :=
+  let volumes := fun (b : Bodies) => b.list.map fun x => (x.measures.get.toOption.map (toString ·.volume)).getD "none"
+  let first := back notched ["v.side3", "v.side4"] (q 1 2)
+  [("copies move with what they were copied from", do
+      return volumes (← (← mirrored).setback ["cut"] (q 1 10)) == ["708/5", "708/5", "468/5", "468/5"]),
+    ("the faces that will move are counted", do
+      let l ← (← mirrored).facesMadeBy ["cut"]
+      return l.length == 4 && l.all (·.2 == 1)),
+    ("faces keep their names where the sides of parts lie inside", do return (← namesOf first) == (← namesOf notched)),
+    ("so all of them move the next time", do return (toString (← exact (back first [] (q 1 4) ["v"])).volume) == "4635/128"),
+    ("a negative amount", do return volumes (← (← halves).setback ["cut"] (q (-2) 10)) == ["732/5", "492/5"])]
+
 /-- Runs the tests and gives how many failed. -/
 def run (say : String → IO Unit) : IO Nat := do
   let mut failed := 0
@@ -156,6 +184,11 @@ def run (say : String → IO Unit) : IO Nat := do
     unless l == [("cut.inside", some "708/5"), ("cut.outside", some "468/5")] do failed := failed + 1; say s!"FAIL two halves: {l}"
     let eased := do (← b.on "cut.inside" fun s => s.filletedOn [.edge "cut.plane" "base.top"] (q 1 2)).body "cut.inside"
     if let .error e := eased.bind Brep.make then failed := failed + 1; say s!"FAIL a round after it: {e.why}"
+  for (what, r) in claims do
+    match r with
+    | .ok true => pure ()
+    | .ok false => failed := failed + 1; say s!"FAIL {what}"
+    | .error e => failed := failed + 1; say s!"FAIL {what}: {e.why}"
   say s!"set back: {failed} failed"
   return failed
 
