@@ -59,7 +59,7 @@ def Res.hasTool (x : Res Bodies) (tool : Cutter) (f : String) (through : List St
 /-- Whether the kernel finds, by what is exact, that the body `x` is on one side of `tool` if `whole` says so, and that `tool` goes through
 it if not. -/
 def Body.goes (x : Body) (tool : Solid) (f : String) (whole : Bool) : Bool := match x.box?.bind (x.solid.seenBy tool) with
-  | some s => (s != .through) == whole
+  | some s => x.boxMark tool == .exact && (s != .through) == whole
   | none => x.cutMark tool [] (x.halves tool f) == .exact && match (x.halves tool f).anyM (·.isEmpty) with
     | .error _ => false
     | .ok w => w == whole
@@ -77,16 +77,17 @@ def Res.cutsAt (x : Res Bodies) (tool : Cutter) (f : String) (through : List Str
 private theorem eq_exact {m : Exactness} (h : (m == .exact) = true) : m = .exact := by
   cases m <;> first | rfl | cases h
 
-private theorem of_goes {x : Body} {tool : Solid} {f : String} {w : Bool} (h : x.goes tool f w = true) (hx : x.boundMark = .exact) :
+private theorem of_goes {x : Body} {tool : Solid} {f : String} {w : Bool} (h : x.goes tool f w = true) :
     x.isWhole tool f = .ok w ∧ x.cutMark tool [] (x.halves tool f) = .exact := by
   unfold Body.goes at h
   unfold Body.isWhole
   cases k : x.box?.bind (x.solid.seenBy tool) with
   | some s =>
     rw [k] at h
+    obtain ⟨m, h⟩ := Bool.and_eq_true_iff.1 h
     refine ⟨congrArg _ (eq_of_beq h), ?_⟩
     unfold Body.cutMark
-    simp [k, hx]
+    simp [k, eq_exact m]
   | none =>
     rw [k] at h
     dsimp only at h ⊢
@@ -157,7 +158,7 @@ theorem split_eq_told {x : Res Bodies} {tool : Cutter} {f : String} {through : L
       obtain ⟨i, hi, e⟩ := List.getElem_of_mem hx
       have k := hl i (Nat.lt_of_lt_of_le hi (by simpa [Except.toOption] using hn))
       simp only [List.all_cons, List.all_nil, Bool.and_true, List.getElem?_eq_getElem hi, e] at k
-      obtain ⟨w, m⟩ := of_goes k (hm x hx)
+      obtain ⟨w, m⟩ := of_goes k
       dsimp only [named]
       rw [cut_of_isWhole w, foldl_exact hm]
       dsimp only [Except.map, g]

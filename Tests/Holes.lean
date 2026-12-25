@@ -69,6 +69,15 @@ def beside : Res Bodies := feature do (← angled).cutBy (rounded (block (vec 10
 def besideExact : Res Bodies := feature do (← angled).cutBy (block (vec 10 5 0) (vec 20 10 4) ∪ block (vec 0 0 9) (vec 1 1 (q 19 2)))
 def above : Res Bodies := feature do (← angled).cutBy (rounded (block (vec 0 0 9) (vec 1 1 (q 19 2))))
 def inside : Res Bodies := feature do (← angled).keptIn (rounded (block (vec 0 0 0) (vec 20 10 4))) (only := ["angled"])
+def corner40 : Solid := rounded (block (vec 10 5 0) (vec 20 10 4) ∪ block (vec 0 0 9) (vec 1 1 (q 19 2)))
+def touched : Res Bodies := feature do (← angled).split corner40
+def touchedExact : Res Bodies := feature do (← angled).split (block (vec 10 5 0) (vec 20 10 4) ∪ block (vec 0 0 9) (vec 1 1 (q 19 2)) : Solid)
+def untouched : Res Bodies := feature do (← angled).split (rounded (block (vec 0 0 9) (vec 1 1 (q 19 2))))
+def touchedEach : Res Bodies := feature do (← angled).splitEach [("up", corner40)]
+/-- Two blocks with one face in common, whose boxes touch and do not overlap. -/
+def leant : Res Bodies := feature do (← plate).withBody (rounded (block (vec 20 0 0) (vec 22 10 4)))
+def leantExact : Res Bodies := feature do (← plate).withBody (block (vec 20 0 0) (vec 22 10 4))
+def away : Res Bodies := feature do (← plate).withBody (rounded (block (vec 21 0 0) (vec 22 10 4)))
 def two : Res Bodies := feature do (← plate).withBody (block (vec 0 0 4) (vec 20 10 5))
 
 private def volume (s : Res Solid) : Res Val := do return (← report (← s)).volume
@@ -101,6 +110,13 @@ private def bodies : List (String × Res Bodies × List (String × Val)) := [
 
 /-- How exact the bodies of a part are. -/
 private def marks : List (String × Res Bodies × List Exactness) := [
+  ("a split by a rounded tool that touches a body", touched, [.rounded, .rounded, .rounded]),
+  ("a split by an exact tool that touches a body", touchedExact, [.exact, .exact, .exact]),
+  ("a split by a rounded tool far from a body", untouched, [.exact, .rounded, .rounded]),
+  ("several splits, one by a rounded tool that touches a body", touchedEach, [.rounded, .rounded, .rounded]),
+  ("a rounded body against an exact one", leant, [.rounded, .rounded]),
+  ("an exact body against another", leantExact, [.exact, .exact]),
+  ("a rounded body far from an exact one", away, [.exact, .rounded]),
   ("a rounded tool that touches a body", beside, [.rounded, .rounded]),
   ("an exact tool that touches a body", besideExact, [.exact, .exact]),
   ("a rounded tool far from a body", above, [.exact, .rounded]),
