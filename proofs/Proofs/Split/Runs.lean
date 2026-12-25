@@ -74,7 +74,12 @@ theorem exactness_called (s : Solid) (f : String) : (s.called f).exactness = s.e
   unfold called
   split
   · rfl
-  · exact go s _ false [] [] []
+  · dsimp only
+    split
+    · exact go s _ false [] [] []
+    · refine Eq.trans ?_ (go s (s.pieces []).isSome false [] [] [])
+      refine exactness_renoted ?_ _
+      exact fun _ => rfl
 
 /-- A recipe that the kernel accepts has no refused part. -/
 theorem refusal?_of_no {s : Solid} (h : s.no = none) : s.refusal? = none := by

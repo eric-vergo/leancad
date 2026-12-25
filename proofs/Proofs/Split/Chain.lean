@@ -315,9 +315,19 @@ theorem kept_within : kept.Within cube := by split_chain
 
 theorem fewer_within : fewer.Within cube := by split_chain
 
+/-- The kernel accepts the part of two bodies that are kept, so there are such bodies, and they are within the cube. -/
+theorem kept_exist : ∃ b s, kept = .ok b ∧ cube = .ok s ∧ b.Within s.regular :=
+  Res.Within.of_isOk (by split_chain) (by
+    unfold kept smaller pieces Solid.splitEach Bodies.splitEach
+    simp only [String.contains_char_eq]
+    decide +kernel)
+
 /-- The kernel accepts the cube split by two tools in one step, so there are bodies, and they divide the cube. -/
 theorem pieces_exist : ∃ b s, pieces = .ok b ∧ cube = .ok s ∧ b.Divide s.regular :=
-  Res.Divides.of_isOk (by split_chain) (by unfold pieces Solid.splitEach Bodies.splitEach; simp only [String.contains_char_eq]; decide +kernel)
+  Res.Divides.of_isOk (by split_chain) (by
+    unfold pieces Solid.splitEach Bodies.splitEach
+    simp only [String.contains_char_eq]
+    decide +kernel)
 
 end SplitChain
 
