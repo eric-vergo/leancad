@@ -1,0 +1,310 @@
+import LeanKernel.Several
+
+/-!
+# Faces of a body set back
+
+In this file we move chosen faces of a solid along their normals, into it or out of it, while all its other faces stay:
+
+    def printable : Res Bodies := feature do (← pieces).setback ["split1"] (1 / 10)
+
+The faces beside a chosen one are cut shorter or run on until they meet it where it is now. A plane, a ball, a cylinder and a
+cone stay surfaces of their kinds, so the new solid is as exact as the old one.
+
+The sides of the recipe are moved, each by itself, and a part of the recipe whose sides are more than its faces, as a turned profile
+that is put together from triangles, is first written anew over its faces alone. Neither step is believed as such: the boundary of what
+is made has to be that of the solid with the chosen faces moved, face by face and edge by edge (`Brep.moves`). Where it is not, the change
+is made from the faces (`Solid.passedOver`) with the same check, or refused.
+
+## Main definitions
+
+* `LeanKernel.Solid.setbackOn`: a solid with chosen faces set back.
+* `LeanKernel.Bodies.setback`: the faces that some features made, set back on every body that has them.
+* `LeanKernel.Solid.overFaces`: a recipe over the faces of a solid alone.
+
+## Tags
+
+set back, offset, clearance, gap, face, move
+-/
+
+namespace LeanKernel
+
+/-! ### A recipe over faces alone -/
+
+namespace Refit
+
+/-- Points in and around the solid with the boundary `b`, whose box is `box`: `n` that fill the box evenly, and some close to each edge
+and each corner, in every direction. -/
+def points (b : Brep) (box : Box) (n : Nat) : List P3 :=
+  let size := (max (box.hi.1 - box.lo.1) (max (box.hi.2.1 - box.lo.2.1) (box.hi.2.2 - box.lo.2.2)))
+  let near := fun (x : Rat) => mkRat (x * 4096).floor 4096
+  let place := fun (x y z : Rat) => vec (.ofRat x) (.ofRat y) (.ofRat z)
+  -- The digits of `k` in the base `p`, read backwards behind the point.
+  let spread := fun (p k : Nat) => (digits p k k).foldr (fun (d : Nat) (x : Rat) => (x + (d : Rat)) / (p : Rat)) 0
+  let even := (List.range n).map fun k =>
+    let at_ := fun (lo hi : Rat) (p : Nat) => near (lo + (hi - lo) * spread p (k + 1))
+    place (at_ box.lo.1 box.hi.1 2) (at_ box.lo.2.1 box.hi.2.1 3) (at_ box.lo.2.2 box.hi.2.2 5)
+  let marks := (b.edges.flatMap fun e => e.mark :: e.corners).eraseDups
+  let ways : List Rat := [-1, 0, 1]
+  let close := marks.flatMap fun p =>
+    let m := Box.point p
+    [size / 100, size / 1000].flatMap fun r => ways.flatMap fun x => ways.flatMap fun y => ways.map fun z =>
+      -- The steps differ a little, so that no point lies on a plane through `p` that is square to an axis or halfway between two.
+      place (near (m.lo.1 + r * (x + 1 / 7))) (near (m.lo.2.1 + r * (y + 1 / 11))) (near (m.lo.2.2 + r * (z - 1 / 13)))
+  close ++ even
+where
+  /-- The digits of a number in the base `p`, the last first. -/
+  digits (p : Nat) : Nat → Nat → List Nat
+    | 0, _ => []
+    | f + 1, k => if k = 0 then [] else k % p :: digits p f (k / p)
+
+/-- `clauses full yes no` is sets of places, as bits of a number below `full + 1`, such that each set of `yes` has a place in common with
+each of them, and each set of `no` has none in common with one. They are few and small, not the fewest. There are none where a set of
+`yes` lies in one of `no`. -/
+def clauses (full : Nat) (yes no : List Nat) : Option (List Nat) := do
+  let bits := (List.range (full.log2 + 1)).map (1 <<< ·)
+  let found ← no.mapM fun f => do
+    let all := full ^^^ (f &&& full)
+    if yes.any (· &&& all = 0) then none
+    return bits.foldl (fun c k => if c &&& k = 0 then c else let less := c ^^^ k; if yes.any (· &&& less = 0) then c else less) all
+  let rec cover : Nat → List Nat → List Nat → List Nat
+    | 0, _, _ => []
+    | n + 1, left, l =>
+      if left.isEmpty then [] else
+        let best := l.foldl (fun (c, k) d => let m := left.countP (· &&& d = 0); if m > k then (d, m) else (c, k)) (0, 0)
+        best.1 :: cover n (left.filter (· &&& best.1 ≠ 0)) l
+  return cover no.length no found.eraseDups
+
+end Refit
+
+/-- `s.overFaces` is a recipe with the points of `s` whose sides are the faces of `s`, each once or a few times, and no other surface,
+or none where such a recipe is not found. It is found from points of which it is known whether `s` holds them, and then its boundary is
+compared with that of `s` (`Brep.bounds`). The mark is that of the boundaries that were compared. -/
+def Solid.overFaces (s : Solid) : Option (Solid × Exactness) := do
+  let b ← (Brep.make s).toOption
+  let box ← b.extent
+  let faces := b.sided.foldl (fun l f => if l.any (Solid.facesAs f) then l else l ++ [f]) []
+  if faces.length < 2 || faces.length > 32 then none
+  let full := (1 <<< faces.length) - 1
+  let at_ := fun (p : Rat × Rat × Rat) => vec (.ofRat p.1) (.ofRat p.2.1) (.ofRat p.2.2)
+  let around := box.grow ((box.hi.1 - box.lo.1 + (box.hi.2.1 - box.lo.2.1) + (box.hi.2.2 - box.lo.2.2)) / 40)
+  let told := (Refit.points b around 1500).filterMap fun p =>
+    let sides : List Int := faces.map fun (f, out) => if out then -(f.side p) else f.side p
+    if sides.contains 0 then none else
+      some ((sides.zipIdx.foldl (fun m (x, i) => if x > 0 then m ||| 1 <<< i else m) 0), s.holds p)
+  let sets := fun (inside : Bool) => ((told.filter (·.2 == inside)).map (·.1)).eraseDups
+  let (yes, no) := (sets true, sets false)
+  let turn := fun (l : List Nat) => l.map (full ^^^ ·)
+  let size := fun (l : List Nat) => l.foldl (fun n c => n + (List.range faces.length).countP (c.testBit ·)) 0
+  let side := fun (f : Surf × Bool) => Solid.prim [(f.1, !f.2)] none
+  let of := fun (c : Nat) => faces.zipIdx.filterMap fun (f, i) => if c.testBit i then some (side f) else none
+  let all := fun (l : List Solid) => match l with | x :: rest => rest.foldl Solid.inter x | [] => .prim [] none
+  let any := fun (l : List Solid) => match l with | x :: rest => rest.foldl Solid.union x | [] => .prim [] none
+  let one := (Refit.clauses full yes no).map fun l => (size l, all (l.map fun c => any (of c)))
+  let two := (Refit.clauses full (turn no) (turn yes)).map fun l => (size l, any (l.map fun c => all (of c)))
+  let made ← match one, two with
+    | some (n, x), some (m, y) => some (if m < n then y else x)
+    | x, y => (x.or y).map (·.2)
+  let c ← (Brep.make (block (at_ around.lo) (at_ around.hi) ∩ made)).toOption
+  if !b.bounds c then none
+  return (made, b.exactness.min c.exactness)
+
+/-! ### The sides of a recipe moved -/
+
+namespace Solid
+
+/-- Whether the recipe `s` has no name, no remark and no mark in it, so that nothing of it is lost where it is written anew. -/
+def isUnnoted (s : Solid) : Bool := s.tags.isEmpty && s.remarks.isEmpty && s.exactness == .exact
+
+/-- Whether the recipe `s` has a union in it in which nothing is noted, as a profile that is put together from triangles has. Its parts share
+sides that are no faces. -/
+def isPieced : Solid → Bool
+  | prim .. | refused _ => false
+  | union a b => a.isUnnoted && b.isUnnoted || a.isPieced || b.isPieced
+  | inter a b | diff a b => a.isPieced || b.isPieced
+  | note _ s => s.isPieced
+
+/-- `s.plainly` is the recipe `s` with each part that is a union, and in which nothing is noted, written anew over its own faces
+(`overFaces`), and the least mark of the boundaries read for it. A part for which that is not found stays as it is, with what is in it
+written anew. -/
+def plainly (s : Solid) : Solid × Exactness :=
+  let parts := fun (_ : Unit) => match s with
+    | prim .. | refused _ => (s, .exact)
+    | union a b => let (a, m) := a.plainly; let (b, n) := b.plainly; (union a b, m.min n)
+    | inter a b => let (a, m) := a.plainly; let (b, n) := b.plainly; (inter a b, m.min n)
+    | diff a b => let (a, m) := a.plainly; let (b, n) := b.plainly; (diff a b, m.min n)
+    | note n s => let (s, m) := s.plainly; (note n s, m)
+  if s.isUnnoted && s.hasUnion then s.overFaces.getD (parts ()) else parts ()
+
+/-- `s.sidesMoved move grow turned` is the recipe `s` with each side of its parts moved: to where `move` says, asked about its surface with
+whether the solid is inside it (`Use.out`), and where `move` says nothing, because no face of the solid is there, away from its own
+part by `grow`. So where two parts share such a side, they go on overlapping, and a tool goes on reaching out of what it cuts.
+`turned` is whether `s` is itself cut away. A name goes where its surface goes. -/
+def sidesMoved (move : Surf × Bool → Option (Option Surf)) (grow : Surd) (turned : Bool) : Solid → Res Solid
+  | prim sides box => do
+    let l ← sides.mapM fun (f, flip) => do
+      let to ← match move (f, flip == turned) with
+        | some to => pure to
+        | none => Surf.out f (if flip then -grow else grow)
+      return (f, flip, to)
+    -- Nothing is left inside a ball that shrinks away, and everything is outside of it.
+    if l.any fun (_, flip, to) => to.isNone && !flip then
+      return prim [(.plane (vec 0 0 1) 0, false), (.plane (vec 0 0 (-1)) (-1), false)] (some ⟨(0, 0, 0), (0, 0, 0)⟩)
+    let made := l.filterMap fun (_, flip, to) => to.map (·, flip)
+    let same := l.all fun (f, _, to) => to.any fun t => (t.same f).isSome
+    if box.isNone || same then return prim made box else boxed made
+  | union a b => return union (← a.sidesMoved move grow turned) (← b.sidesMoved move grow turned)
+  | inter a b => return inter (← a.sidesMoved move grow turned) (← b.sidesMoved move grow turned)
+  | diff a b => return diff (← a.sidesMoved move grow turned) (← b.sidesMoved move grow (!turned))
+  | refused why => throwThe Refusal why
+  | note n s => do
+    let went := s.oriented.map fun (f, flip) => (f, move (f, flip == turned))
+    -- A side that is no face keeps its name only where no face has it, so that the name goes on meaning the face.
+    let went ← went.filterMapM fun (f, to) => match to with
+      | some to => pure (to.map (f, ·))
+      | none =>
+        if went.any fun (g, to) => to.isSome && (g.same f).isSome then pure none else
+          return (← Surf.out f grow).map (f, ·)
+    let noted := went.filterMap fun (f, to) => if f.among (n.sides.map (·.1)) then some to else none
+    let sides := (agreed (went.map fun (f, to) => (to, f.tagsIn n.sides))).filter (·.1.among noted)
+    return note { n with sides := if n.sides.isEmpty then [] else sides } (← s.sidesMoved move grow turned)
+
+/-! ### Set-backs -/
+
+/-- `setHolds called before after picked t` is nothing where the boundary `after` is that of the solid with the boundary `before`, its
+faces `picked` moved into it by `t` (`Brep.moves`), and else why not, in words. The faces are `called` so in words. -/
+def setHolds (called : Surf × Bool → String) (before after : Brep) (move : Surf × Bool → Option (Surf × Bool)) : Res Unit := do
+  if before.moves after move then return
+  let there := after.sided
+  let moved := before.sided.map fun f => (f, move f)
+  if let some (f, _) := moved.find? fun (_, to) => !to.any fun g => there.any (facesAs g) then
+    refuse .invalid s!"nothing would be left of {called f}" [.surf f.1]
+  if let some (f, _) := there.find? fun f => !moved.any fun (_, to) => to.any (facesAs f) then
+    refuse .unsupported s!"it would leave a face on {f.told}, where the solid has none" [.surf f]
+  let beside := (before.edges.filter fun e => !after.edges.any fun h =>
+    e.uses.length = h.uses.length && e.uses.all fun u => (before.surfs[u.surf]?).any fun f => (move (f, u.out)).any fun g =>
+      h.uses.any fun v => (after.surfs[v.surf]?).any fun k => facesAs g (k, v.out)).flatMap (·.uses)
+  match beside.findSome? fun u => (before.surfs[u.surf]?).bind fun f => if (move (f, u.out)).any (facesAs (f, u.out)) then none else some (f, u.out) with
+  | some f => refuse .unsupported s!"{called f} would not meet the faces beside it as before" [.surf f.1]
+  | none => refuse .unsupported "its faces would not meet each other as before"
+
+/-- `s.setBy b plain called picked t parts` is the solid `s` with the boundary `b` where the faces `picked` are set back by `t`, and
+how exact the boundary of it is. It is made in the first of three ways whose boundary is shown to be right: from the recipe as
+it stands, from the recipe `plain` over faces alone, and, unless `parts`, from the faces. -/
+def setBy (s : Solid) (b : Brep) (plain : Thunk (Solid × Exactness)) (called : Surf × Bool → String) (picked : List (Surf × Bool))
+    (t : Surd) (parts : Bool := false) : Res (Solid × Exactness) := do
+  let still := fun (f : Surf) => !picked.any fun (g, out) => (g.facingOut out).same f == some false
+  let move := shifted (-t) still
+  let there := b.sided
+  let sure := fun (made : Solid) (mark : Exactness) => show Res (Solid × Exactness) from do
+    let after ← Brep.make made
+    setHolds called b after move
+    return (made, mark.min after.exactness)
+  let moving := fun (s : Solid) (mark : Exactness) => do
+    sure (← s.sidesMoved (fun f => if there.any (facesAs f) then some ((move f).map (·.1)) else none) (2 * t.abs) false) mark
+  let whole := !s.isPieced
+  -- Of a union without names the parts share sides that are no faces, so its own recipe is not tried.
+  match (if whole then moving s .exact else refuse .unsupported "its recipe is put together from pieces") with
+  | .ok made => return made
+  | .error first =>
+    let second := if whole then .error first else moving plain.get.1 plain.get.2
+    match second with
+    | .ok made => return made
+    | .error (why : Refusal) =>
+      if parts || why.kind matches .invalid then .error why else
+      let l ← (s.passedOver b (-t) still).mapError fun _ => why
+      let made := if t.sign > 0 then cuts s l else s ∪ unions l
+      (sure (made.renamed s fun () => nearNames b t.abs (t.sign > 0) (fun f => !still f) s.surfTags false) .exact).mapError fun _ => why
+
+/-- `twoDigits x` is `x` with everything after its first two digits left out, where `x` is above 0. -/
+def twoDigits (x : Rat) : Rat :=
+  let rec go : Nat → Rat → Rat
+    | 0, u => u
+    | n + 1, u => if x < 10 * u then go n (u / 10) else if 100 * u ≤ x then go n (u * 10) else u
+  let u := go 40 1
+  u * (x / u).floor
+
+/-- `s.setBack b picked t` is the solid `s` with the boundary `b` where the faces `picked`, all those on their surfaces with the solid on
+the same side, are set back by `t`, and how exact the boundaries read for it are. Where that is refused, the refusal gives a smaller
+amount that was tried and can be made, if a few trials find one. -/
+def setBack (s : Solid) (b : Brep) (picked : List (Surf × Bool)) (t : Surd) : Res (Solid × Exactness) :=
+  let plain := Thunk.mk fun _ => s.plainly
+  let called := b.called s
+  match s.setBy b plain called picked t with
+  | .ok made => .ok made
+  | .error why =>
+    let tried := fun (x : Rat) => s.setBy b plain called picked (.ofRat (if t.sign < 0 then -x else x)) true
+    let most := (Iv.ofSurd t.abs).lo
+    let (lo, last) := (List.range (if b.edges.length ≤ 40 then 7 else 3)).foldl (init := ((0, most), why)) fun ((lo, hi), last) _ =>
+      let x := twoDigits (if lo = 0 then hi / 2 else (lo + hi) / 2)
+      if x ≤ lo then ((lo, hi), last) else match tried x with
+        | .ok _ => ((x, hi), last)
+        | .error e => ((lo, x), e)
+    if lo.1 = 0 then .error why else
+      let size := Surd.ofRat (if t.sign < 0 then -lo.1 else lo.1)
+      .error { last with why := s!"{last.why}; {size} fits", operands := last.operands ++ [.number size] }
+
+/-- `s.setbackOn faces t madeBy` sets the faces that `faces` picks back by `t`: each moves along its normals, into the solid where `t` is above 0,
+so that material comes off, and out of it where `t` is below 0, so that some is added. All other faces stay on their surfaces, and
+where they meet a face that moved, they end sooner or run on to it. Every face and every edge is still there afterwards, and the
+faces keep their names; where a face or an edge would vanish, the change is refused, with the face and an amount that fits.
+
+`madeBy` picks more faces, all those that the features of these names made, as a split made the walls of the bodies on
+either side of it. A face that is one with a face of a feature that is not named is refused, as is one that runs on smoothly into a
+face that stays.
+
+The numbers are as exact as the boundary of `s` and that of what is made: the mark is the least of them. -/
+protected def setbackOn (s : Solid) (faces : List FacePick) (t : Surd) (madeBy : List String := []) : Res Solid :=
+    Res.asked "setbackOn" s!"a set-back of {t}" do
+  if t.isZero then refuse .invalid "its amount is 0, so nothing moves" [.number t]
+  if faces.isEmpty && madeBy.isEmpty then refuse .invalid "no face is picked"
+  let b ← Brep.make s
+  let named ← if madeBy.isEmpty then pure [] else s.facesMadeBy b madeBy
+  let l := ((← b.pickFaces s faces).filterMap (b.faceSides[·]?) ++ named).eraseDups
+  if l.isEmpty then refuse .invalid s!"no face was made by {" or ".intercalate madeBy}"
+  s.smoothOut b l "set it back before the round is made, or pick both"
+  let made ← s.setBack b (l.filterMap fun (i, out) => (b.surfs[i]?).map (·, out)) t
+  return made.1.withMark (b.exactness.min made.2)
+where
+  /-- `s.facesMadeBy b features` is the faces of the boundary `b` of `s` that have a name of one of `features`, each as in `Brep.faceSides`. It is
+  refused where one of them has a name of another feature too, and where it is not told whether a face has such a name. -/
+  _root_.LeanKernel.Solid.facesMadeBy (s : Solid) (b : Brep) (features : List String) : Res (List (Nat × Bool)) := do
+    let of := fun (t : String) => features.any fun f => t.startsWith (f ++ ".")
+    let names := b.faceNaming s (b.edgeNaming s)
+    let found ← (b.faceSides.zip names).filterMapM fun (f, n) => do
+      let shown := (b.surfs[f.1]?).toList.map Refusal.Operand.surf
+      if !n.all.any of then return none
+      if !n.sure.any of then refuse .undecided s!"it is not told whether a face was made by {" or ".intercalate features}" shown
+      if let some t := n.sure.find? fun t => isQualified t && !of t then
+        refuse .invalid s!"the face {((n.sure.find? of).getD "")} is one face with {t}; name the feature that made that too, or pick the faces" shown
+      return some f
+    return found
+
+end Solid
+
+/-- `x.hasFaceOf f` is whether a side of the recipe of the body `x` has a name of the feature `f`. -/
+def Body.hasFaceOf (x : Body) (f : String) : Bool := x.shown.isNone && x.solid.tags.any (·.startsWith (f ++ "."))
+
+/-- `x.setback features t` is the body `x` with every face that `features` made set back by `t` (`Solid.setbackOn`), under the same name, or
+`x` as it is where it has no such face. -/
+def Body.setback (x : Body) (features : List String) (t : Surd) : Res Body := do
+  if !features.any x.hasFaceOf then return x
+  if (← x.solid.facesMadeBy (← x.boundary.get) features).isEmpty then return x
+  let s ← (x.solid.setbackOn [] t features).mapError fun e => if x.name.isEmpty then e else e.reworded (s!"in the body {x.name}: {·}")
+  return .of x.name (← s.sound x.name)
+
+/-- `b.setback features t only` sets every face that `features` made back by `t` (`Solid.setbackOn`), on the bodies that `only` names, or on
+all where it names none. A body without such a face stays as it is. So after a split, `(← pieces).setback ["split1"] (1 / 10)` leaves a
+gap of twice as much between any two bodies that touched, and what was the outside of the part stays where it was. It is refused where
+one of `features` made no face of these bodies. -/
+def Bodies.setback (b : Bodies) (features : List String) (t : Surd) (only : List String := []) : Res Bodies :=
+    Res.asked "setback" s!"a set-back of {t}" do
+  if features.isEmpty then refuse .invalid "no feature is named"
+  if t.isZero then refuse .invalid "its amount is 0, so nothing moves" [.number t]
+  b.refuseUnknown only
+  let asked := fun (x : Body) => only.isEmpty || only.contains x.name
+  if let some f := features.find? fun f => !(b.list.filter asked).any (·.hasFaceOf f) then
+    refuse .invalid s!"no face of the bodies was made by {f}"
+  let tried := b.list.map fun x => if asked x then Task.spawn fun _ => x.setback features t else .pure (.ok x)
+  return ⟨← (tried.map Task.get).mapM id⟩
+
+end LeanKernel
