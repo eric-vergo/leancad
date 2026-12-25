@@ -1,5 +1,5 @@
+import LeanKernel.ApproxRoom
 import LeanKernel.Bodies
-import LeanKernel.Carry
 import LeanKernel.LoftBuilt
 
 /-!
@@ -31,257 +31,7 @@ open Net (Pt Skin Shape Frame pi lower upper)
 open Solid (P2)
 open scoped FloatConst
 
-/-- A point in floating point. -/
-def pt (p : P3) : Pt := let p := P3.float p; ⟨p.x, p.y, p.z⟩
-
-/-- A number in a sentence, with four decimals, rounded down or up. -/
-def said (x : Float) (up : Bool := false) : String :=
-  let q := floatRat x * 10000
-  Iv.decimalOf ((if up then q.ceil else q.floor : Int) / 10000) 4
-
-def saidAt (p : Pt) : String := s!"({said p.x}, {said p.y}, {said p.z})"
-
-/-- The integral of a smooth function over `[0, 1]`, by the five-point rule of Gauss in eight parts. -/
-def integral (f : Float → Float) : Float := Id.run do
-  let a := (5 - 2 * (10 / 7 : Float).sqrt).sqrt / 6; let b := (5 + 2 * (10 / 7 : Float).sqrt).sqrt / 6
-  let r := 13 * (70 : Float).sqrt
-  let rule : Array (Float × Float) := #[(0, 128 / 450), (a, (322 + r) / 1800), (-a, (322 + r) / 1800), (b, (322 - r) / 1800), (-b, (322 - r) / 1800)]
-  let mut sum := 0.0
-  for i in [0:8] do
-    for (x, w) in rule do sum := sum + w * f ((i.real + 0.5 + x) / 8)
-  return sum / 8
-
-/-! ### Smooth curves through points -/
-
-/-- A cubic piece of a curve, by its four control points. -/
-abbrev Piece := Array Pt
-
-def Piece.at_ (b : Piece) : Net.Path := Net.bez b
-/-- The derivative of a piece. -/
-def Piece.rate (b : Piece) : Net.Path := Net.bez ((Array.range 3).map fun i => (b[i + 1]! - b[i]!).smul 3)
-/-- The second derivative of a piece. -/
-def Piece.bend (b : Piece) : Net.Path :=
-  Net.bez ((Array.range 2).map fun i => (b[i + 2]! - (b[i + 1]!).smul 2 + b[i]!).smul 6)
-
-/-- The cubic spline through the points `p`, which are apart, in pieces from each to the next: its first two derivatives have no jump, over
-parameters that are as far apart as the points. A closed one goes on from the last point to the first. An open one
-does not bend at its ends. -/
-def smooth (p : Array Pt) (closed : Bool) : Array Piece := Id.run do
-  let n := p.size
-  let many := if closed then n else n - 1
-  let h := (Array.range many).map fun i => (p[(i + 1) % n]! - p[i]!).len
-  let d := (Array.range many).map fun i => (p[(i + 1) % n]! - p[i]!).smul (1 / h[i]!)
-  -- The slopes solve a system in which each is at least twice the share of its neighbours, so each round halves the error.
-  let mut m := (Array.range n).map fun i => d[min i (many - 1)]!
-  for _ in [0:64] do
-    for i in [0:n] do
-      let slope :=
-        if !closed && i == 0 then ((d[0]!).smul 3 - m[1]!).smul (1 / 2)
-        else if !closed && i + 1 == n then ((d[many - 1]!).smul 3 - m[n - 2]!).smul (1 / 2)
-        else
-          let j := (i + n - 1) % n
-          let (a, b) := (h[j]!, h[i]!)
-          ((d[j]!).smul (3 * b) + (d[i]!).smul (3 * a) - (m[j]!).smul b - (m[(i + 1) % n]!).smul a).smul (1 / (2 * (a + b)))
-      m := m.set! i slope
-  return (Array.range many).map fun i =>
-    let j := (i + 1) % n; let k := h[i]! / 3
-    #[p[i]!, p[i]! + (m[i]!).smul k, p[j]! - (m[j]!).smul k, p[j]!]
-
-/-- The most points that an outline or a path may have. -/
-def mostPoints : Nat := 200
-
-/-- Refuses points that make no curve. -/
-def checkPoints (what : String) (p : Array Pt) (least : Nat) (closed : Bool) : Res Unit := do
-  if p.size < least then refuse .invalid s!"{what} through {p.size} points; it needs at least {least}"
-  if p.size > mostPoints then refuse .unsupported s!"{what} through {p.size} points; at most {mostPoints} are taken"
-  let size := (p.foldl upper p[0]! - p.foldl lower p[0]!).len
-  for i in [0:if closed then p.size else p.size - 1] do
-    let j := (i + 1) % p.size
-    if (p[j]! - p[i]!).len ≤ Tol.corner * size then
-      refuse .invalid s!"{what} whose points {i + 1} and {j + 1} are the same, {saidAt p[i]!}"
-
-/-! ### Paths -/
-
-/-- What a stretch of a path is. -/
-inductive Kind where
-  | straight
-  /-- About the axis `z` through `o`, at the distance `radius`. -/
-  | round (o z : Pt) (radius : Float)
-  | free
-
-/-- A stretch of a path over the parameters 0 to 1. -/
-structure Stretch where
-  at_ : Net.Path
-  /-- Its direction, of length one. -/
-  way : Net.Path
-  length : Float
-  kind : Kind
-  /-- The parameter of its point nearest to a point. -/
-  near : Pt → Float
-  /-- The smallest radius of its bends, and where that is. -/
-  tightest : Option (Float × Pt)
-instance : Inhabited Stretch := ⟨⟨fun _ => ⟨0, 0, 0⟩, fun _ => ⟨0, 0, 1⟩, 0, .straight, fun _ => 0, none⟩⟩
-
-def clamped (t : Float) : Float := max 0 (min 1 t)
-
-def straight (a b : Pt) : Stretch :=
-  let d := b - a; let w := d.unit
-  ⟨fun t => a.mix b t, fun _ => w, d.len, .straight, fun p => clamped ((p - a).dot d / d.dot d), none⟩
-
-/-- The arc from `a` about the axis `z` through `o` by the angle `turn`, in stretches of at most a third of a turn. -/
-def arc (o z a : Pt) (turn : Float) : Array Stretch :=
-  let n := (turn / (2 * pi / 3)).ceil.toUInt64.toNat
-  let x := a - o; let y := z.cross x; let r := x.len
-  let on := fun (w : Float) => o + x.smul w.cos + y.smul w.sin
-  (Array.range n).map fun i =>
-    let each := turn / n.real; let first := each * i.real
-    ⟨fun t => on (first + each * t), fun t => let w := first + each * t; (y.smul w.cos - x.smul w.sin).unit, each * r, .round o z r,
-      fun p =>
-        let q := p - o; let w := Float.atan2 (q.dot y) (q.dot x) - (first + each / 2)
-        clamped ((w - 2 * pi * (w / (2 * pi)).round) / each + 1 / 2),
-      some (r, on first)⟩
-
-/-- A piece of a spline in stretches that each turn by no more than about a unit. -/
-def bending (b : Piece) : Array Stretch :=
-  let look := 64
-  let ways := (Array.range (look + 1)).map fun i => (b.rate (i.real / look.real)).unit
-  let turn := (Array.range look).foldl (init := 0.0) fun s i => s + (ways[i + 1]! - ways[i]!).len
-  let n := turn.floor.toUInt64.toNat + 1
-  (Array.range n).map fun i =>
-    let to := fun (t : Float) => (i.real + t) / n.real
-    let f : Net.Path := fun t => b.at_ (to t)
-    let spots := (Array.range 33).map fun k => f (k.real / 32)
-    let bends := (Array.range (look + 1)).map fun k =>
-      let t := to (k.real / look.real); let d := b.rate t
-      (d.len * d.len * d.len / ((d.cross (b.bend t)).len + Tol.tiny), b.at_ t)
-    ⟨f, fun t => (b.rate (to t)).unit, integral (fun t => (b.rate (to t)).len) / n.real, .free,
-      fun p =>
-        let best := (Array.range 33).foldl (fun m k => if (spots[k]! - p).len < (spots[m]! - p).len then k else m) 0
-        let t := best.real / 32
-        Net.nearestIn f p t (max 0 (t - 1 / 32)) (min 1 (t + 1 / 32)),
-      some (bends.foldl (fun m x => if x.1 < m.1 then x else m) bends[0]!)⟩
-
-/-- A path as its stretches, and whether it is closed. A path with a corner is refused. -/
-def Path.stretches (path : Path) : Res (Array Stretch × Bool) := do
-  let l ← match path with
-    | .legs start steps =>
-      let mut a := pt start
-      let mut l : Array Stretch := #[]
-      for (g, i) in steps.zipIdx do
-        match g with
-        | .line to =>
-          let b := pt to
-          if (b - a).len == 0 then refuse .invalid s!"a path whose leg {i + 1} has no length"
-          l := l.push (straight a b); a := b
-        | .arc middle to =>
-          let (m, b) := (pt middle, pt to)
-          let u := m - a; let v := b - a; let w := u.cross v
-          if w.len ≤ Tol.way * u.len * v.len then refuse .invalid s!"a path whose leg {i + 1} is an arc through three points in one line"
-          let o := a + ((w.cross u).smul (v.dot v) + (v.cross w).smul (u.dot u)).smul (1 / (2 * w.dot w))
-          let z := w.unit
-          let turn := Float.atan2 ((a - o).cross (b - o) |>.dot z) ((a - o).dot (b - o))
-          l := l ++ arc o z a (if turn < 0 then turn + 2 * pi else turn); a := b
-        | .turn to =>
-          let some last := l.back? | refuse .invalid "a path that begins with a turn: there is no direction yet that it goes on in"
-          let (w, b) := (last.way 1, pt to)
-          let u := b - a; let side := u - w.smul (u.dot w)
-          if side.len ≤ Tol.way * u.len then refuse .invalid s!"a path whose leg {i + 1} is a turn to a point straight ahead or behind: a line goes there"
-          let r := u.dot u / (2 * side.len); let o := a + side.unit.smul r
-          let z := w.cross side.unit
-          let turn := Float.atan2 ((a - o).cross (b - o) |>.dot z) ((a - o).dot (b - o))
-          l := l ++ arc o z a (if turn < 0 then turn + 2 * pi else turn); a := b
-      if l.isEmpty then refuse .invalid "a path without a leg"
-      pure l
-    | .bent points bend =>
-      let p := (points.map pt).toArray; let r := bend.float
-      checkPoints "a bent path" p 2 false
-      if p.size > 2 && !(r > 0) then refuse .invalid "a bent path whose bends have no radius" [.number bend]
-      -- How far before and after each corner its arc begins and ends.
-      let backs := (Array.range p.size).map fun i => if i = 0 || i + 1 = p.size then 0.0 else
-        let v := (p[i]! - p[i - 1]!).unit; let w := (p[i + 1]! - p[i]!).unit
-        (v.cross w).len / (1 + v.dot w)
-      for i in [1:p.size - 1] do
-        if (p[i]! - p[i - 1]!).unit.dot (p[i + 1]! - p[i]!).unit < -1 + Tol.way then
-          refuse .invalid s!"a path that turns back at {saidAt p[i]!}"
-      let mut l : Array Stretch := #[]
-      for i in [0:p.size - 1] do
-        let (a, b) := (p[i]!, p[i + 1]!); let d := b - a; let w := d.unit
-        let spent := r * (backs[i]! + backs[i + 1]!)
-        if spent > d.len * (1 + Tol.way) then
-          refuse .invalid s!"a path whose bends of radius {said r} do not fit between {saidAt a} and {saidAt b}: \
-            a radius of at most {said (d.len / (backs[i]! + backs[i + 1]!))} does" [.number bend]
-        if spent < d.len * (1 - Tol.way) then l := l.push (straight (a + w.smul (r * backs[i]!)) (b - w.smul (r * backs[i + 1]!)))
-        if i + 2 < p.size && backs[i + 1]! > Tol.way then
-          let next := (p[i + 2]! - b).unit; let z := (w.cross next).unit
-          let from_ := b - w.smul (r * backs[i + 1]!)
-          l := l ++ arc (from_ + (z.cross w).smul r) z from_ (2 * (backs[i + 1]!).atan)
-      pure l
-    | .through points =>
-      let p := (points.map pt).toArray
-      let closed := p.size > 3 && (p.back! - p[0]!).len == 0
-      let p := if closed then p.pop else p
-      checkPoints "a smooth path" p 2 closed
-      pure ((smooth p closed).flatMap bending)
-  let size := l.foldl (fun s g => s + g.length) 0
-  let closed := (l.back!.at_ 1 - l[0]!.at_ 0).len ≤ Tol.corner * size
-  for i in [0:if closed then l.size else l.size - 1] do
-    let (v, w) := (l[i]!.way 1, l[(i + 1) % l.size]!.way 0)
-    if (v - w).len > Tol.way then
-      let turn := Float.atan2 (v.cross w).len (v.dot w) * 180 / pi
-      refuse .invalid s!"a path with a corner of {said turn true} degrees at {saidAt (l[i]!.at_ 1)}: the wall of a pipe has to go on smoothly there. \
-        A bend larger than the radius of the pipe does it (Approx.Path.bent)"
-  return (l, closed)
-
-/-- The stretch of a path nearest to a point, the parameter there, and the distance. -/
-def nearest (l : Array Stretch) (p : Pt) : Nat × Float × Float :=
-  (Array.range l.size).foldl (init := (0, 0, 1 / 0)) fun best i =>
-    let g := l[i]!; let t := g.near p; let d := (g.at_ t - p).len
-    if d < best.2.2 then (i, t, d) else best
-
-/-- How long the path is before each stretch, and all of it. -/
-def before (l : Array Stretch) : Array Float := l.foldl (fun s g => s.push (s.back! + g.length)) #[0]
-
-/-- Refuses a pipe of the radius `r` that crosses itself: where the path bends more tightly than that, or where two parts of it that are
-further than half a turn of such a bend apart along it come closer to each other than twice the radius. A path that bends no more
-tightly keeps nearer parts apart. -/
-def checkRoom (l : Array Stretch) (closed : Bool) (r : Float) (radius : Surd) : Res Unit := do
-  let tight := l.filterMap (·.tightest)
-  let least := tight.foldl (fun (m : Float × Pt) x => if x.1 < m.1 then x else m) (1 / 0, ⟨0, 0, 0⟩)
-  if least.1 ≤ r * (1 + Tol.way) then
-    refuse .invalid s!"a pipe of radius {said r} on a path that bends with the radius {said least.1} at {saidAt least.2}: it would cross \
-      itself there. A pipe of a radius below {said least.1} fits, or a bend larger than {said r true}" [.number radius]
-  let s := before l; let all := s.back!
-  let n := min 4000 ((4 * all / r).ceil.toUInt64.toNat + 1)
-  let place := fun (x : Float) =>
-    let i := ((Array.range l.size).foldl (fun m i => if s[i]! ≤ x then i else m) 0)
-    let g := l[i]!; g.at_ (clamped ((x - s[i]!) / g.length))
-  let spots := (Array.range (n + 1)).map fun i => place (all * i.real / n.real)
-  let step := all / n.real
-  let apart := fun (x y : Float) => let d := (x - y).abs; if closed then min d (all - d) else d
-  let found := ((Array.range (n + 1)).map fun i => Task.spawn fun _ => Id.run do
-    let mut best := (2 * r + 2 * step, n + 1)
-    for j in [i + 1:n + 1] do
-      if apart (step * i.real) (step * j.real) > pi * r then
-        let d := (spots[i]! - spots[j]!).len
-        if d < best.1 then best := (d, j)
-    return best).map Task.get
-  -- The least distance of all, so that the radius named fits everywhere.
-  let mut closest : Float × Pt := (1 / 0, ⟨0, 0, 0⟩)
-  for i in [0:n + 1] do
-    let (_, j) := found[i]!
-    if j ≤ n then
-      -- The two places are moved to where they are closest, each a little at a time.
-      let mut x := step * i.real; let mut y := step * j.real; let mut by_ := step / 2
-      for _ in [0:24] do
-        for (dx, dy) in [(by_, 0.0), (-by_, 0), (0, by_), (0, -by_)] do
-          let (u, v) := (max 0 (min all (x + dx)), max 0 (min all (y + dy)))
-          if (place u - place v).len < (place x - place y).len && apart u v > pi * r then x := u; y := v
-        by_ := by_ / 2
-      let d := (place x - place y).len
-      if d < closest.1 then closest := (d, place x)
-  if closest.1 ≤ 2 * r * (1 + Tol.way) then
-    refuse .invalid s!"a pipe of radius {said r} on a path of which two parts come within {said closest.1} of each other, at \
-      {saidAt closest.2}: it would cross itself there. A pipe of a radius below {said (min (closest.1 / 2) least.1)} fits" [.number radius]
+/-! ### Pipes -/
 
 /-- The surfaces about a path at the distance `r`, two for each stretch, with borders that run on from one stretch to the next, and the circles in
 which they begin and end, each in two halves. -/
@@ -293,7 +43,7 @@ def around (l : Array Stretch) (closed : Bool) (r : Float) : Array Skin × Array
     | .round _ z _ =>
       let (v, w) := (g.way 0, g.way t); let turn := Float.atan2 ((v.cross w).dot z) (v.dot w)
       Net.Motion.turn ⟨0, 0, 0⟩ z turn x
-    | .free => let w := g.way t; (x - w.smul (x.dot w)).unit
+    | .free _ => let w := g.way t; (x - w.smul (x.dot w)).unit
   let mut starts := #[first]
   for g in l do
     let w := g.way 1; let x := carry g starts.back! 1
@@ -311,7 +61,7 @@ def around (l : Array Stretch) (closed : Bool) (r : Float) : Array Skin × Array
     let form : Net.Form := match g.kind with
       | .straight => .cyl (g.at_ 0) (g.way 0) r
       | .round o z R => .ring o z R r
-      | .free => .spline
+      | .free _ => .spline
     (⟨fun u v => on i v (pi * (half.real + u)), form⟩ : Skin)
   let rim := fun (i : Nat) (t : Float) => (Array.range 2).map fun half => ((fun u => on i t (pi * (half.real + u))) : Net.Path)
   return (skins, rim 0 0, rim (l.size - 1) 1)
@@ -331,6 +81,9 @@ structure Profile where
 def Profile.corners (p : Profile) : Array Pt :=
   #[⟨p.crest, -p.half, 0⟩, ⟨p.crest, p.half, 0⟩, ⟨p.root, p.half + p.flank, 0⟩, ⟨p.root, p.pitch - p.half - p.flank, 0⟩, ⟨p.crest, p.pitch - p.half, 0⟩]
 
+/-- The most turns that a thread may have. -/
+def mostTurns : Nat := 60
+
 /-- The profile of a thread, or why there is none. -/
 def profile (diameter pitch length : Surd) (side : Side) (clearance depth : Surd) : Res Profile := do
   for (x, what) in [(diameter, "diameter"), (pitch, "pitch"), (length, "length")] do
@@ -339,22 +92,27 @@ def profile (diameter pitch length : Surd) (side : Side) (clearance depth : Surd
     if x.sign < 0 then refuse .invalid s!"a thread whose {what} is {x}" [.number x]
   let p := pitch.float; let root3 := (3 : Float).sqrt
   let r := diameter.float / 2 + (if side == .inside then 1 else -1) * clearance.float
+  if r ≤ 0 then refuse .invalid s!"a thread of the diameter {diameter} and the clearance {clearance}: nothing is left of it. A clearance below \
+    {said (diameter.float / 2)} leaves some" [.number clearance]
   let deep := if depth.isZero then 5 / 16 * root3 * p else depth.float
   let flank := deep / root3
+  -- A number is named only where the thread with it is not refused for another reason. The thread may have no more than so many turns.
+  let short := length.float / mostTurns.real
   if 2 * flank ≥ 7 / 8 * p then
-    refuse .invalid s!"a thread of the depth {depth} and the pitch {pitch}: its turns would cross each other. A pitch above {said (16 / 7 * flank) true} \
-      leaves room, or a depth below {said (7 / 16 * root3 * p)}" [.number pitch, .number depth]
+    let more := if deep < r then s!"A pitch above {said (16 / 7 * flank) true} leaves room, or a" else "A"
+    refuse .invalid s!"a thread of the depth {depth} and the pitch {pitch}: its turns would cross each other. \
+      {more} depth below {said (min r (7 / 16 * root3 * p))}{if deep < r then "" else " leaves room"}" [.number pitch, .number depth]
   if deep ≥ r then
-    let fits := if depth.isZero then s!"a pitch below {said (r * 16 / (5 * root3))}" else s!"a depth below {said r}"
-    refuse .invalid s!"a thread of the diameter {diameter} and the pitch {pitch}: it is cut to its axis. It takes {fits}" [.number diameter, .number pitch]
+    let most := r * 16 / (5 * root3)
+    let fits := if !depth.isZero then s!"It takes a depth below {said r}"
+      else if most > short then s!"It takes a pitch below {said most}"
+      else s!"A pitch below {said most} would do, but at this length that is more than {mostTurns} turns"
+    refuse .invalid s!"a thread of the diameter {diameter} and the pitch {pitch}: it is cut to its axis. {fits}" [.number diameter, .number pitch]
   return ⟨r, r - deep, p / 16, flank, p⟩
-
-/-- The most turns that a thread may have. -/
-def mostTurns : Nat := 60
 
 def threadSheets (p : Profile) (length : Float) (hand : Hand) (side : Side) (f : Frame) : Res (Array (String × Skin)) := do
   if length > mostTurns.real * p.pitch then
-    refuse .unsupported s!"a thread of {said (length / p.pitch)} turns; at most {mostTurns} are drawn"
+    refuse .unsupported s!"a thread of {said (length / p.pitch)} turns; at most {mostTurns} are drawn, which are {said (mostTurns.real * p.pitch)} long"
   let c := p.corners
   let rise := if hand == .right then p.pitch else -p.pitch
   -- No patch goes round a whole turn, where it would meet itself.
@@ -444,7 +202,7 @@ def sheets (a : Approx) (f : Frame) : Res (Array (String × Skin) × (Pt → Flo
     if (radius - wall).sign ≤ 0 then
       refuse .invalid s!"a pipe of the radius {radius} whose wall is {wall} thick: it leaves no bore. A wall below {radius} does, and 0 is for none" [.number wall]
     let (l, closed) ← path.stretches
-    checkRoom l closed r radius
+    checkRoom path l closed radius wall
     let put := fun (s : Skin) => (⟨fun u v => f.put (s.at_ u v), s.form.map f.put⟩ : Skin)
     let (outer, first, last) := around l closed r
     let bore := if wall.isZero then none else some (around l closed (r - w))

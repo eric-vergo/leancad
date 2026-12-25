@@ -43,6 +43,23 @@ def curve : Approx.Path := .through [vec 0 0 0, vec 10 0 5, vec 20 10 0, vec 30 
 def loop : Approx.Path := .through [vec 20 0 0, vec 0 20 6, vec (-20) 0 0, vec 0 (-20) 6, vec 20 0 0]
 def circle : Approx.Path := .legs (vec 10 0 0) [.arc (vec 0 10 0) (vec (-10) 0 0), .arc (vec 0 (-10) 0) (vec 10 0 0)]
 
+/-- A ring of the radius 10 that stops a little short of closing. Its flat ends are in planes through its axis. -/
+def ring : Approx.Path := .legs (vec (q 50 13) (q 120 13) 0) [.arc (vec 0 (-10) 0) (vec (q (-50) 13) (q 120 13) 0)]
+/-- A frame whose ends face each other, 3 apart. -/
+def frame : Approx.Path := .bent [vec 20 (q 3 2) 0, vec 20 20 0, vec (-20) 20 0, vec (-20) (-20) 0, vec 20 (-20) 0, vec 20 (q (-3) 2) 0] 5
+/-- A path that comes over itself, 1 above. -/
+def over : Approx.Path := .bent [vec 0 0 0, vec 20 0 0, vec 20 20 (q 1 2), vec 10 20 1, vec 10 (-20) 1] (q 3 2)
+
+/-- Paths about which a pipe of the radius 30 crosses itself: at a bend, side by side, one over another, at an end that comes to a leg or to the
+other end, and around a closed path. -/
+def tightPaths : List Approx.Path := [elbow, curve, loop, circle, ring, over,
+  .bent [vec 0 0 0, vec 40 0 0, vec 40 20 0, vec 0 20 0, vec 0 3 0, vec 20 3 0] 4,
+  .bent [vec 0 0 0, vec 30 0 0, vec 30 7 0, vec 5 7 0] (q 7 2),
+  .bent [vec 0 0 0, vec 30 0 0, vec 30 20 0, vec 12 20 2, vec 12 5 0] 3,
+  .legs (vec 0 0 0) [.arc (vec 8 8 0) (vec 0 16 0), .turn (vec (-9) 5 0)],
+  .through ((List.range 24).map fun (i : Nat) => (⟨.ofRat (floatRat (8 * (0.6 * i.toFloat).cos)), .ofRat (floatRat (8 * (0.6 * i.toFloat).sin)), q (i : Int)⟩ : P3)),
+  .through [vec 0 0 0, vec 12 3 1, vec 3 11 4, vec (-2) 1 6, vec 9 (-4) 8]]
+
 def egg : List P2 := [(10, 0), (13, 4), (10, 9), (6, 4)]
 def star : List P2 := [(20, 0), (6, 6), (0, 20), (-6, 6), (-20, 0), (-6, -6), (0, -20), (6, -6)]
 
@@ -79,6 +96,18 @@ def filed : List String := ["a thread of less than a turn", "a tapped plate", "a
 
 def contains (s t : String) : Bool := (s.splitOn t).length > 1
 
+/-- What is wrong with the radius that a refusal names for a pipe about `p`, if anything: just below it the pipe is made, and just above it is not. -/
+def misnamed (p : Approx.Path) : Option String :=
+  match Approx.pipe p 30 with
+  | .ok _ => some "a pipe of the radius 30 is not refused"
+  | .error why => match why.why.splitOn "radius below " with
+    | [_, t] =>
+      let digits := t.toList.takeWhile fun c => c.isDigit || c == '.'
+      let r := mkRat (Int.ofNat ((String.ofList (digits.filter (· != '.'))).toNat?.getD 0)) (10 ^ (digits.length - 1 - digits.idxOf '.'))
+      if (Approx.pipe p (.ofRat (r * 9998 / 10000))) matches .error _ then some s!"just below the radius named it is refused: {why.why}"
+      else if (Approx.pipe p (.ofRat (r * 1002 / 1000))) matches .ok _ then some s!"above the radius named it is made: {why.why}" else none
+    | _ => some s!"no radius is named: {why.why}"
+
 /-- What is wrong with a shape, if anything. -/
 def fault (name : String) (r : Res Built) : Option String :=
   let tried : Except String Unit := do
@@ -103,7 +132,15 @@ def refusals : List (String × Res Built × List String) := [
   ("a curve tighter than the pipe", Approx.pipe curve 9, ["it would cross itself", "A pipe of a radius below"]),
   ("two parts too close", Approx.pipe (.bent [vec 0 0 0, vec 20 0 0, vec 20 6 0, vec 0 6 0] 3) (q 31 10), ["cross itself"]),
   ("two parts side by side", Approx.pipe (.bent [vec 0 0 0, vec 40 0 0, vec 40 20 0, vec 0 20 0, vec 0 3 0, vec 20 3 0] 4) 2,
-    ["come within 3", "below 1.5"]),
+    ["too close to itself", "below 1.5"]),
+  ("an open ring with no hole", Approx.pipe ring 10, ["bends with the radius 10.0000", "below 9.9999 fits"]),
+  ("a wire over itself", Approx.pipe over 2, ["bends with the radius 1.5000", "below 0.5000 fits"]),
+  ("a wall thicker than the radius that fits", Approx.pipe elbow 6 (wall := q 11 2), ["below 5.0000 fits, with a thinner wall"]),
+  ("a bend that can be larger", Approx.pipe elbow 6, ["or bends of a radius above 6.0000"]),
+  ("a path that crosses itself", Approx.pipe (.bent [vec 0 0 0, vec 20 0 0, vec 20 20 0, vec 10 20 0, vec 10 (-20) 0] 1) (q 1 2), ["a pipe of no radius fits"]),
+  ("a clearance that leaves nothing", Approx.thread 2 (q 1 2) 20 (clearance := 1), ["nothing is left", "below 1.0000"]),
+  ("a pitch too large for the diameter of a long thread", Approx.thread 2 4 200, ["below 1.8475 would do", "more than 60 turns"]),
+  ("a depth beyond the axis", Approx.thread 2 4 20 (depth := 3), ["cut to its axis", "a depth below 1.0000"]),
   ("a corner", Approx.pipe (.legs (vec 0 0 0) [.line (vec 0 0 10), .line (vec 10 0 10)]) 1, ["corner of 90", "Approx.Path.bent"]),
   ("bends that do not fit", Approx.pipe (.bent [vec 0 0 0, vec 6 0 0, vec 6 6 0, vec 12 6 0] 5) 1, ["do not fit", "at most 3"]),
   ("a wall as thick as the pipe", Approx.pipe elbow 2 (wall := 2), ["no bore"]),
@@ -121,6 +158,12 @@ def mended : List (String × Res Built) := [
   ("the pitch below the one named", Approx.thread 2 (q 184 100) 20),
   ("the radius below the one named", Approx.pipe elbow (q 49 10)),
   ("the radius that leaves room", Approx.pipe (.bent [vec 0 0 0, vec 40 0 0, vec 40 20 0, vec 0 20 0, vec 0 3 0, vec 20 3 0] 4) (q 149 100)),
+  ("an open ring", Approx.pipe ring 4),
+  ("an open ring with next to no hole", Approx.pipe ring (q 999 100)),
+  ("a frame of wire whose ends face each other", Approx.pipe frame 2),
+  ("a wire just below the radius named", Approx.pipe over (q 4999 10000)),
+  ("the larger bend", Approx.pipe (.bent [vec 0 0 0, vec 40 0 0, vec 40 30 0] (q 601 100)) 6),
+  ("the depth below the one named", Approx.thread 2 4 20 (depth := q 99 100)),
   ("the bends that fit", Approx.pipe (.bent [vec 0 0 0, vec 6 0 0, vec 6 6 0, vec 12 6 0] 3) 1)]
 
 /-- An approximate body beside an exact one. -/
@@ -150,6 +193,13 @@ def others : List (String × (Unit → Bool)) := [
   ("a split passes over the pipe beside", fun _ => match do (← pair).split (block (vec 0 (-20) (-1)) (vec 20 20 9)) (name := "cut") with
     | .ok p => p.names == ["plate.cut.inside", "plate.cut.outside", "wire"]
     | _ => false),
+  ("a small volume is told with four figures", fun _ => match Approx.pipe (.legs (vec 0 0 0) [.line (vec 0 0 (q 1 1000))]) (q 1 1000) >>= (·.approximateVolume) with
+    | .ok v => contains v.told "volume 0.00000000314"
+    | _ => false),
+  ("a split by a sketch passes over the pipe beside", fun _ =>
+    match do (← pair).split (Cutter.extruded (0, -30) [.to (0, 30)]) (name := "cut") with
+    | .ok p => p.names == ["plate.cut.inside", "plate.cut.outside", "wire"]
+    | _ => false),
   ("a split of the pipe is refused", fun _ => match do (← pair).split (block (vec 0 (-20) (-1)) (vec 20 20 9)) ["wire"] (name := "cut") with
     | .error why => contains why.why "approximate"
     | _ => false),
@@ -174,9 +224,11 @@ def run (out : String → IO Unit) : IO Nat := do
     | .ok _ => failed := failed + 1; out s!"FAILED {name}: it is not refused"
     | .error why => for w in words do
       if !contains why.why w then failed := failed + 1; out s!"FAILED {name}: no \"{w}\" in: {why.why}"
+  for (p, i) in tightPaths.zipIdx do
+    if let some why := misnamed p then failed := failed + 1; out s!"FAILED path {i + 1}: {why}"
   for (name, ok) in others do
     if !ok () then failed := failed + 1; out s!"FAILED {name}"
-  out s!"{shapes.length + mended.length + refusals.length + others.length} tests of threads, pipes and smooth outlines, {failed} failed"
+  out s!"{shapes.length + mended.length + refusals.length + tightPaths.length + others.length} tests of threads, pipes and smooth outlines, {failed} failed"
   return failed
 
 end ApproxTests

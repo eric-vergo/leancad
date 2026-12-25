@@ -23,6 +23,8 @@ import LeanKernel.Lofted
 import LeanKernel.Loft
 import LeanKernel.LoftDraw
 import LeanKernel.Approx
+import LeanKernel.ApproxPath
+import LeanKernel.ApproxRoom
 import LeanKernel.ApproxShape
 import LeanKernel.ApproxFeature
 import LeanKernel.LoftShown
