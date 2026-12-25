@@ -49,6 +49,7 @@ import LeanKernel.Draw
 import LeanKernel.Owners
 import LeanKernel.Tags
 import LeanKernel.Tight
+import LeanKernel.Setback
 
 /-!
 # LeanKernel
