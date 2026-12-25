@@ -1,5 +1,6 @@
 import LeanKernel.Several
 import LeanKernel.Outlined
+import LeanKernel.Fewer
 import LeanKernel.Step
 
 /-!
@@ -26,6 +27,8 @@ the outline is closed, where no body is cut by it.
 
 A straight side that is carried on is the same surface, so it may end inside a body. The continuation of an arc is another
 surface, which nobody drew, so a split where it would cut a body is refused (`Carried`).
+
+The recipe of a cutter is over the surfaces that its sides sweep, where that is found (`Solid.fewer`).
 
 A profile that crosses or touches itself, or the axis other than with an end, is refused, and so is one whose
 continuation does.
@@ -296,9 +299,9 @@ def revolvedZ (start : P2) (legs : List Leg) (names : List String := []) : Cutte
     let w := Window.around (section_ :: ((start :: legs.map Leg.stop).zip legs).map fun (a, l) => Leg.box a l)
     Opened.of start legs names { w with lo := (0, w.lo.2) } true at_
   { solidFor := fun b => do
-      if isClosed start legs then return ← revolvedPath start legs names
+      if isClosed start legs then return (← revolvedPath start legs names).fewer true
       let (start, legs, names) := (← opened b).outline
-      revolvedPath start legs names
+      return (← revolvedPath start legs names).fewer true
     carried := fun b => if isClosed start legs then [] else
       ((opened b).toOption.map (·.carried at_)).getD [] |>.map fun (face, b, why) =>
         let ring : Rat → Surf := fun r => .cyl (vec 0 0 0) (vec 0 0 1) (Surd.ofRat (r * r))
@@ -329,7 +332,7 @@ def extrudedZ (start : P2) (legs : List Leg) (names : List String := []) : Cutte
         let s := extrudedPath start legs (Surd.ofRat lo) (Surd.ofRat hi) names
         match s.refusal? with
         | some why => throwThe Refusal why
-        | none => return s
+        | none => return s.fewer false
       if isClosed start legs then return ← made start legs names
       let (start, legs, names) := (← opened b).outline
       made start legs names

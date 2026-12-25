@@ -279,6 +279,10 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   is `rounded`, unless their boxes have a clear gap.
   Where one tool splits a part a second time, in another place, its names get the split before them: `right.knife.wall`.
   `Examples/Features/PuzzleCube.lean` splits a cube into 27.
+* The recipe of a revolved or extruded cutter is written over the surfaces that its sides sweep, and few others, with the same names
+  (`Solid.fewer`, `LeanKernel/Fewer.lean`), so that the steps after a split have less to go through. All regions between the surfaces
+  are looked at, exactly, and where the two recipes differ on one, or two sides with names of their own lie on one surface, or a side is
+  a conic arc, the cutter keeps the recipe that is put together from convex parts.
 * `(← part).cutBy tool` cuts a solid from the bodies of a part, `keptIn` keeps what lies in it, `joinTo` joins it to one body, and
   `withBody` makes it a body of its own (`LeanKernel/Joining.lean`). A body that `cutBy` or `keptIn` leaves as it is, is no more exact than
   what tells so: with rounded numbers it is `rounded`, unless it is far from the solid.

@@ -3,6 +3,7 @@ import LeanKernel.Bounds
 import LeanKernel.Checked
 import LeanKernel.Edit
 import LeanKernel.Feature
+import LeanKernel.Fewer
 import LeanKernel.Outlined
 import LeanKernel.Planes
 import LeanKernel.Select
