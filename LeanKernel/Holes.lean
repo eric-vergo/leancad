@@ -130,7 +130,7 @@ namespace Solid
 /-- `s.drilled f places h` is the solid `s` with the hole `h` at each of the places `places` of the plane `f`, going in against its
 normal from the plane on, or along the normal with `flip`. It is refused where two places are the same, and where a hole meets
 nothing of `s`. -/
-def drilled (s : Solid) (f : FaceFrame) (places : List P2) (h : Hole) (flip : Bool := false) : Res Solid :=
+protected def drilled (s : Solid) (f : FaceFrame) (places : List P2) (h : Hole) (flip : Bool := false) : Res Solid :=
     Res.asked "drilled" "a hole" do
   h.check
   f.check
@@ -148,7 +148,7 @@ def drilled (s : Solid) (f : FaceFrame) (places : List P2) (h : Hole) (flip : Bo
 
 /-- `s.drilledOn face places h` is the solid `s` with the hole `h` at each of the places `places` of its flat face `face`, in the
 coordinates of `Solid.faceFrame`. -/
-def drilledOn (s : Solid) (face : FacePick) (places : List P2) (h : Hole) : Res Solid := do
+protected def drilledOn (s : Solid) (face : FacePick) (places : List P2) (h : Hole) : Res Solid := do
   s.drilled (← s.faceFrame face) places h
 
 end Solid
