@@ -67,7 +67,8 @@ recipe, each with the theorem that says what recipes they give. -/
 def choosing : List (Name × Name) := [
   (``Bodies.split, ``Spec.splitBodies_holds), (``Solid.split, ``Spec.solidSplitBodies_holds),
   (``Bodies.onEach, ``Spec.onEachBodies_holds), (``Bodies.on, ``Spec.onBodies_holds),
-  (``Bodies.splitAs, ``Spec.splitAsBodies_holds), (``Body.halves, ``Spec.halvesOf_holds), (``Body.of, ``Spec.bodyOf_holds),
+  (``Bodies.splitAs, ``Spec.splitAsBodies_holds), (``Body.cut, ``Spec.cutBody_holds),
+  (``Body.halves, ``Spec.halvesOf_holds), (``Body.of, ``Spec.bodyOf_holds),
   (``instInhabitedBody, ``Spec.noBody_holds), (``instNamedBodies, ``Spec.calledBodies_holds),
   (``Bodies.apart, ``Spec.apartBodies_holds), (``Bodies.copied, ``Spec.copiedBodies_holds), (``Bodies.mirrored, ``Spec.mirroredBodies_holds),
   (``Solid.copiedApart, ``Spec.copiedApartBodies_holds), (``Solid.mirroredApart, ``Spec.mirroredApartBodies_holds),
