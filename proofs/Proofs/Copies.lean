@@ -438,7 +438,7 @@ theorem Spec.mirrorImage_holds : Spec.mirrorImage := fun s t plane f hs ho hk h 
 
 namespace Solid
 
-theorem points_unions (l : List Solid) (a : Solid) :
+theorem points_foldl_union (l : List Solid) (a : Solid) :
     (l.foldl (· ∪ ·) a).points = {x | ∃ b ∈ a :: l, x ∈ b.points} := by
   induction l generalizing a with
   | nil => simp
@@ -459,7 +459,7 @@ theorem points_cuts (l : List Solid) (a : Solid) : (cuts a l).points = a.points 
     rfl
 
 /-- Solids of which no two share volume have together the sum of their volumes. -/
-theorem volume_unions (l : List Solid) (a : Solid)
+theorem volume_foldl_union (l : List Solid) (a : Solid)
     (h : (a :: l).Pairwise fun b c => volume (b.points ∩ c.points) = 0) :
     volume (l.foldl (· ∪ ·) a).points = ((a :: l).map fun b => volume b.points).sum := by
   induction l generalizing a with
@@ -537,8 +537,8 @@ theorem Spec.copiedVolume_holds : Spec.copiedVolume := fun s t p without f hs hp
   | nil => cases h
   | cons a r =>
     cases h
-    refine ⟨(Solid.points_unions r a).trans (union_images he), fun hd => ?_⟩
-    rw [Solid.volume_unions r a (pairwise_images he hd), sum_images he]
+    refine ⟨(Solid.points_foldl_union r a).trans (union_images he), fun hd => ?_⟩
+    rw [Solid.volume_foldl_union r a (pairwise_images he hd), sum_images he]
 
 theorem Spec.cutCopiesPoints_holds : Spec.cutCopiesPoints := fun s tool t p without f ht hp h => by
   simp only [Solid.cutCopies, Res.during_eq_ok] at h
