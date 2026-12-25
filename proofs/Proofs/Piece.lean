@@ -84,6 +84,12 @@ theorem mem_of_mapM {b : Brep} {e : Edge} {p way : P3} : ∀ {l : List Use} {m :
       exact beside_surf hz
     · exact mem_of_mapM hm x hx
 
+private theorem ok_of_mapError {ε ε' α : Type*} {x : Except ε α} {f : ε → ε'} {a : α} (h : x.mapError f = .ok a) :
+    x = .ok a := by
+  cases x with
+  | error _ => cases h
+  | ok a => exact congrArg Except.ok (Except.ok.inj h)
+
 /-- What `cornersOn` gives for a straight edge: a cross-section about the edge, with the face that `first` picks first,
 asked as it faces out of the solid, and sides that are straight on flat faces. -/
 theorem cornersOn_line {b : Brep} {pick : Edge → Bool} {first : Surf → Bool} {l : List Corner} {c : Corner}
@@ -102,6 +108,7 @@ theorem cornersOn_line {b : Brep} {pick : Edge → Bool} {first : Surf → Bool}
   split at he
   · cases he
   extract_lets at_ p at he
+  replace he := ok_of_mapError he
   obtain ⟨by_, hby, he⟩ := bind_ok he
   split at he
   · next us s n i ut t m' j =>

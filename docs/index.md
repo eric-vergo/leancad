@@ -771,7 +771,8 @@ The place past an end is found in floating point and checked exactly (`Stop.reac
 half-space or the inside of a sphere, a cylinder or a cone, what each part keeps is convex, and the check is that in each
 part one face has the whole cross-section beyond it: by the corners of a polygon that holds the cross-section for a plane
 and for the plane tangent to a curved face at the edge's end, and over a box about that polygon (`Surf.sideIv`)
-otherwise. Where a side of the cross-section is an arc, the point where the tangents at its ends meet is a corner of that
+otherwise. A face can also keep the outside of one of these, as a hollow like a ball does that an edge runs into. Then the
+polygon has to lie inside it there, and what is carried along the edge has entered it before that place for good. Where a side of the cross-section is an arc, the point where the tangents at its ends meet is a corner of that
 polygon, so that the polygon holds the arc's bulge. Along an arc the places are angles beside the end, found by trying
 nearer and nearer ones. A round whose radius varies along its edge is made only where the edge ends square.
 
@@ -784,7 +785,9 @@ refused where it lies on one of its faces nowhere (`Corner.fits`), or where it c
 Along a straight or circular concave edge, a change that would fill part of the mouth of a hole is refused.
 So a chamfer deeper than the wall it stands on, which would part the two legs of an angle iron, is refused, and so is one
 that parts a wall from the roof of a slot below it. The boundary of the result tells this, so it is made once
-in any call that changes a convex edge. A solid of several parts may keep them. Not always told, and then
+in a call that changes a convex edge, but for rounds that are seen to come off like parings (`Corner.paring`): along straight edges
+between planar faces, each cut off by one face at either end, where nothing else bounds the solid beside the edge. That look
+is at the neighbourhood of the edge alone, however many faces the solid has elsewhere. A solid of several parts may keep them. Not always told, and then
 refused too, is whether a part comes off where the change opens a cavity that has no vertex or whole closed edge left, and
 where a curved change just reaches an inner edge.
 

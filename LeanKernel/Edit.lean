@@ -409,7 +409,7 @@ def tried {α : Type} (r : Res (Option α)) : Res (Option α) := match r with
   | .ok x => .ok x
 
 /-- `cornersOn b pick first` is the list of cross-sections of the edges that `pick` selects. Each is determined by a
-point on the edge and its two faces, and the face for which `first` holds is put first, asked about its surface as it faces
+point on the edge and its two faces, which a refusal names where it names no other place, and the face for which `first` holds is put first, asked about its surface as it faces
 out of the solid (`Surf.facingOut`). What is past an edge's end is looked at from the plane across the edge there. Where the points
 at which that plane meets the crossings that end there take too much work (`Poly.tooMuch`), the edge is refused before any other work
 is done on it. -/
@@ -419,6 +419,8 @@ def cornersOn (b : Brep) (pick : Edge → Bool) (first : Surf → Bool) : Res (L
     if !pick e then return none
     let at_ := e.middle
     let p := e.curve.point at_
+    -- A refusal that names no place is about this edge.
+    Except.mapError (fun (why : Refusal) => if why.operands.isEmpty then { why with operands := [.point p] } else why) do
     let by_ ← e.uses.mapM fun u => do return (u, ← Solid.beside b e p (e.curve.way at_) u)
     let [(us, s, n, i), (ut, t, m, j)] := by_ | refuse .unsupported "an edge of more faces than two is not done"
     let ((us, s, n, i), (ut, t, m, j)) := if first (t.facingOut ut.out) && !first (s.facingOut us.out) then ((ut, t, m, j), (us, s, n, i)) else ((us, s, n, i), (ut, t, m, j))
@@ -442,6 +444,8 @@ def cornersOn (b : Brep) (pick : Edge → Bool) (first : Surf → Bool) : Res (L
         let centre ← match s with
           | .plane .. => pure none
           | .cyl c a _ => if a.parallel v then pure (some (flat (c - p))) else refuse .unsupported "an edge along a tube aslant is not done"
+          | .cone .. => refuse .unsupported <| "an edge that runs straight down a cone is not done: a ball of one size does not " ++
+              "roll straight along it"
           | _ => refuse .unsupported s!"an edge of a {s.kind} along a line is not done"
         return (⟨flat i, flat n, centre⟩ : Side)
       let (x', y') := (← side s n i, ← side t m j)
@@ -648,14 +652,15 @@ def unended : String := "where a change along an edge ends at faces aslant to it
 cross-section, which lies within the polygon `hull` of the plane along `i` and `n`. Floating point proposes these numbers, and nothing
 is claimed of them: `Stop.beyond` checks each. -/
 def Stop.tries (t : Stop) (i n : P3) (hull : List P2) : List Rat :=
-  let on := t.faces.flatten.flatMap fun (s, _) => hull.filterMap fun q =>
+  let on := t.faces.flatten.flatMap fun (s, flip) => hull.filterMap fun q =>
     let f : JetF := s.poly (alongF (P3.float (t.at_ + i.smul q.1 + n.smul q.2)) (P3.float t.on) ⟨0, 0, 0⟩)
     let l := if f.c2.abs < 1e-9 * f.c1.abs then [-f.c0 / f.c1] else
       let h := (max 0 (f.c1 * f.c1 - 4 * f.c2 * f.c0)).sqrt
       [(-f.c1 - h) / (2 * f.c2), (-f.c1 + h) / (2 * f.c2)]
     match l.filter (· > -1e-9) with
     | [] => none
-    | [x] => some (x, none)
+    -- A point that is past the face from the start, as inside a ball that the edge ends on, comes out again further on.
+    | [x] => some (if flip && l.length = 2 then (0, some x) else (x, none))
     | x :: y :: _ => if x ≤ y then some (x, some y) else some (y, some x)
   -- It does not continue as far as where it reaches one again.
   let far := on.foldl (fun m x => max m x.1) 0
@@ -666,22 +671,23 @@ def Stop.tries (t : Stop) (i n : P3) (hull : List P2) : List Rat :=
   [far + max far next, far + max far again, 4 * far + 2].map fun x => floatRat (x / 2)
 
 /-- `t.beyond i n hull d` holds only if the faces at the end `t` of an edge keep nothing of the cross-section, which lies within the
-polygon `hull` of the plane along `i` and `n`, at `d` lengths of `t.on` out of the edge or further. Its arithmetic is exact. Where each
-face keeps a half-space or the inside of a sphere, a cylinder or a cone, each part of what they keep is convex and holds the edge's end,
-so it meets the cross-section carried along the edge over one stretch from there. Where in each part one face has the whole
-cross-section beyond it at the plane, nothing further out is kept either, and the plane takes away nothing that the faces keep. -/
+polygon `hull` of the plane along `i` and `n`, at `d` lengths of `t.on` out of the edge. Its arithmetic is exact. In each part of
+what the faces keep, one face has the whole cross-section beyond it there.
+
+Where that face keeps a half-space or the inside of a ball, a cylinder or a cone, which is convex and holds the edge's end, it keeps
+nothing further out either. Where it keeps the outside of one of these, whatever is carried along the edge is inside it
+over one stretch, which holds that place. So up to there the face stops it once and for all, though it may keep
+something again further out. -/
 def Stop.beyond (t : Stop) (i n : P3) (hull : List P2) (d : Rat) : Bool :=
-  let convex := t.faces.flatten.all fun (s, flip) => match s with
-    | .plane .. => true
-    | .sphere .. | .cyl .. | .cone .. => !flip
-    | _ => false
-  convex && t.faces.all fun l => l.any fun (s, flip) =>
-    let l := hull.map fun q => t.at_ + t.on.smul (Surd.ofRat d) + i.smul q.1 + n.smul q.2
-    match s with
+  let l := hull.map fun q => t.at_ + t.on.smul (Surd.ofRat d) + i.smul q.1 + n.smul q.2
+  let gone := fun ((s, flip) : Surf × Bool) => match s with
     | .plane .. => l.all fun x => let v := s.side x; if flip then v < 0 else v > 0
-    -- What the face keeps is convex, so it lies on one side of the face's tangent plane at the edge's end.
-    | _ => (joinBoxes (l.map Box.point)).any (fun b => s.sideIv b.ivs == some false) ||
-        (s.side t.at_ == 0 && let g := s.grad t.at_; l.all fun x => (g.dot (x - t.at_)).sign > 0)
+    | .sphere .. | .cyl .. | .cone .. => if flip then l.all (s.side · < 0) else
+        -- What the face keeps is convex, so it lies on one side of the face's tangent plane at the edge's end.
+        (joinBoxes (l.map Box.point)).any (fun b => s.sideIv b.ivs == some false) ||
+          (s.side t.at_ == 0 && let g := s.grad t.at_; l.all fun x => (g.dot (x - t.at_)).sign > 0)
+    | _ => false
+  t.faces.flatten.all (fun (s, _) => s matches .plane .. | .sphere .. | .cyl .. | .cone ..) && t.faces.all (·.any gone)
 
 /-- `t.reach i n hull` is a place out of the edge from its end `t` where nothing more of the cross-section, which lies within the
 polygon `hull` of the plane along `i` and `n`, is kept by the faces there. `Stop.tries` proposes it, and `Stop.beyond` checks it. -/
@@ -691,15 +697,27 @@ def Stop.reach (t : Stop) (i n : P3) (hull : List P2) : Res P3 := do
   | some d => return t.at_ + t.on.smul (Surd.ofRat d)
   | none => refuse .undecided unended [.point t.at_]
 
+/-- `t.nearest i n hull` is a place as `t.reach i n hull` gives, but the nearest to the edge that halving the way there finds. -/
+def Stop.nearest (t : Stop) (i n : P3) (hull : List P2) : Option P3 :=
+  if t.faces.isEmpty then some t.at_ else
+    ((t.tries i n hull).find? fun d => 0 ≤ d && t.beyond i n hull d).map fun d =>
+      let near := (List.range 7).foldl (fun d _ => if t.beyond i n hull (d / 2) then d / 2 else d) d
+      t.at_ + t.on.smul (Surd.ofRat near)
+
 /-- `t.clear i n hull v` is the place nearest to the end `t` of an edge, among some before the middle of the edge, which
 runs along `v`, where the faces at that end keep all of the cross-section, which lies within the polygon `hull`. The corners tell this for a
-face that keeps a convex part, but not for one that keeps the outside of a ball, a cylinder or a cone. -/
+face that keeps a convex part. For one that keeps the outside of a ball, a cylinder or a cone, the plane tells it that touches the
+face at the edge's end: all of the ball is on the one side of it, and the corners have to be on the other. -/
 def Stop.clear (t : Stop) (i n : P3) (hull : List P2) (v : P3) : Option P3 :=
   ([1 / 16, 1 / 8, 1 / 4, 1 / 2] : List Rat).findSome? fun k =>
     let p := t.at_ - t.on.smul (Surd.ofRat k * (t.on.dot v).abs / t.on.dot t.on)
     let l := hull.map fun q => p + i.smul q.1 + n.smul q.2
-    let holds := fun ((s, flip) : Surf × Bool) =>
-      (!flip || s matches .plane ..) && l.all fun x => if flip then s.side x ≥ 0 else s.side x ≤ 0
+    let holds := fun ((s, flip) : Surf × Bool) => match s, flip with
+      | .plane .., true => l.all fun x => s.side x ≥ 0
+      | .sphere .., true | .cyl .., true | .cone .., true =>
+        s.side t.at_ == 0 && let g := s.grad t.at_; l.all fun x => (g.dot (x - t.at_)).sign > 0
+      | _, true => false
+      | _, false => l.all fun x => s.side x ≤ 0
     if t.faces.any (·.all holds) then some p else none
 
 /-- Whether the faces at the end `t` of a convex edge are where the solid ends, so that between the edge's ends all of
@@ -1447,6 +1465,68 @@ def inOne (b : Brep) (made : Solid) (convex : Bool) : Res Unit := do
   let left := (List.range old.length).filterMap fun k => if told.contains k then none else (old[k]?).map (·.1)
   if !(kept && go ((new.filter (·.2.isEmpty)).map (·.1)) left) then apart
 
+/-- A `Paring` is what bounds a change along a straight convex edge that comes off without parting the solid: the corners of a
+prism that holds it, that side of the prism which faces away from the edge, as a plane with its normal away from the edge, and
+the two ends of the edge. -/
+structure Paring where
+  hull : List P3
+  chord : Surf
+  ends : P3 × P3
+
+/-- Whether two parings do not get in each other's way: their edges share an end, or the far side of one has all of the other
+beyond it. Several that overlap could take a thin part away between them, though none does by itself. -/
+def Paring.clearOf (a b : Paring) : Bool :=
+  let beyond := fun (a b : Paring) => b.hull.all fun p => a.chord.side p ≥ 0
+  let (p, q) := a.ends
+  p == b.ends.1 || p == b.ends.2 || q == b.ends.1 || q == b.ends.2 || beyond a b || beyond b a ||
+    match joinBoxes (a.hull.map Box.point), joinBoxes (b.hull.map Box.point) with
+    | some x, some y => (x.meet y).isNone
+    | _, _ => false
+
+/-- `c.paring b tab rule x y` is what is taken along the convex edge `c`, between its corner and the points `x` and `y` of its two
+faces in the cross-section, where it is shown that the solid hangs together afterwards as it did before, and `none` elsewhere. It looks
+only at that part of the solid with the boundary `b`, which `rule` gives over the surfaces of `tab`. The edge is straight,
+between planar faces, and at each end one face at most cuts it off, clear of the middle of the edge. Then every line along the
+edge through the cross-section runs in the solid over one stretch, where no other surface bounds the solid there (`Brep.cells`).
+So what is left borders on what is taken along one piece, the new face with the end faces that the solid goes on behind, and no
+part of it is held by that alone. -/
+def Corner.paring (c : Corner) (b : Brep) (tab : Table) (rule : Rule) (x y : P2) : Option Paring :=
+  let (o, i, n) := c.frame
+  let hull := [c.at_, x, y]
+  let (cut, use) := (fun (t : Stop) => t.faces.flatten.map (·.1), fun (u : Use) => (b.surfs[u.surf]?).toList)
+  let ended := fun (t : Stop) (v : P3) => t.beside.isEmpty && (cut t).length ≤ 1 && (t.square || (t.clear i n hull v).isSome)
+  match c.ends with
+  | some (s, t) =>
+      if !(c.convex && c.axis.isNone && c.oval.isNone && c.first.centre.isNone && c.second.centre.isNone &&
+        ended s (s.at_ - t.at_) && ended t (s.at_ - t.at_)) then none else
+      -- An end face square to the edge stops what is taken at the edge's end.
+      let last := fun (t : Stop) => if t.square then some t.at_ else t.nearest i n hull
+      match last s, last t with
+      | some p, some q =>
+        let along := fun (p : P3) (q : P2) => p + i.smul (q.1 - c.at_.1) + n.smul (q.2 - c.at_.2)
+        let own := cut s ++ cut t ++ use c.uses.1 ++ use c.uses.2
+        -- A surface with no face at all bounds nothing, though it may come near, as the chord of an arc does.
+        let faced := fun (k : Nat) => b.edges.any (·.uses.any (·.surf = k)) || b.whole.any (·.1 = k)
+        let others := (b.surfs.zipIdx.filter fun (e, k) => faced k && !own.any fun t => (t.same e).isSome).map (·.1)
+        let others := tab.zipIdx.foldl (fun n ((e, _), k) => if others.any fun t => (t.same e).isSome then n ||| 1 <<< k else n) 0
+        -- The third side of the cross-section, with its normal away from the edge.
+        let (u, v) := (x.2 - y.2, y.1 - x.1)
+        let away := if (dot2 (u, v) (c.at_.1 - x.1, c.at_.2 - x.2)).sign > 0 then (-u, -v) else (u, v)
+        let m := i.smul away.1 + n.smul away.2
+        let chord := Surf.plane m (m.dot (o + i.smul x.1 + n.smul x.2))
+        let outside := fun (z : Box) => ((use c.uses.1).zip [c.uses.1] ++ (use c.uses.2).zip [c.uses.2]).any fun (s, u) =>
+          s.sideIv z.ivs == some (!u.out)
+        -- What is taken stops at the faces that end the edge.
+        let past := fun (z : Box) => (s.faces.flatten ++ t.faces.flatten).any fun (e, flip) => e.sideIv z.ivs == some flip
+        let hull := hull.map (along p) ++ hull.map (along q)
+        (joinBoxes (hull.map Box.point)).bind fun box =>
+          (Brep.cells (tab.map (·.1)) rule (2 ^ 20) (box.grow (box.width / 64)) 1 6).bind fun l =>
+            if l.all fun z => chord.sideIv z.box.ivs == some false || outside z.box || past z.box || z.surfs &&& others == 0 then
+              some ⟨hull, chord, (s.at_, t.at_)⟩
+            else none
+      | _, _ => none
+  | none => none
+
 /-- `besides b l` is the faces of the boundary `b` beside the edges of the corners `l`, each as it faces out of the solid. -/
 def besides (b : Brep) (l : List Corner) : List Surf :=
   l.flatMap fun c => [c.uses.1, c.uses.2].filterMap fun u => (b.surfs[u.surf]?).map (·.facingOut u.out)
@@ -1890,13 +1970,18 @@ def filletedEdgesOnce (s : Solid) (b : Brep) (pick : Edge → Bool) (r : Surd) :
     let tags := sharedOf (here.map (·.2.2.2.1)) ++ joined (here.flatMap (·.2.2.2.2))
     match here with
     | [(_, k, _, _), (_, k', _, _), (_, k'', _, _)] => if k != k' || k != k'' then return none else
-      return (cornered p r k faces (here.map (·.1.on))).map fun x => (k, x, tags)
-    | [(t, true, l, _), (t', true, l', _)] => return (← swung p r t.on t'.on l l').map fun x => (true, x, tags)
+      return (cornered p r k faces (here.map (·.1.on))).map fun x => (k, x, tags, false)
+    | [(t, true, l, _), (t', true, l', _)] => return (← swung p r t.on t'.on l l').map fun x => (true, x, tags, true)
     | _ => return none
   let done := balls.foldl (fun s (k, x, _) => if k then s \ x else s ∪ x) made
   let new := fun () => touched.flatMap (fun (c, o, _) => c.names b named (some <$> c.disc o r)) ++
-    balls.flatMap fun (_, x, tags) => x.ballNames tags
-  inOne b done (l.any (·.convex))
+    balls.flatMap fun (_, x, tags, _) => x.ballNames tags
+  -- Beside a complicated solid the boundary of `done` takes far longer than the change, and a paring needs no look at it.
+  let (tab, rule) := s.bare.number (some ⟨none, []⟩) []
+  let parings := if balls.any fun (_, _, _, swings) => swings then none else touched.mapM fun (c, _, x, y, va, vb, ran) =>
+    if va.isEmpty && vb.isEmpty && ran == (false, false) then c.paring b tab rule x y else none
+  if !parings.any fun l => l.zipIdx.all fun (a, i) => (l.drop (i + 1)).all a.clearOf then
+    inOne b done (l.any (·.convex))
   return (done.carrying b.shown s new).withMark b.exactness
 
 /-- `s.filletedOnce b pick r` is `s.filletedEdgesOnce b` for the edges whose marks `pick` selects. -/
