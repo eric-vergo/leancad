@@ -87,7 +87,7 @@ theorem turningCube_bodies : InTwentySeven TurningCube.bottom :=
   turningCube_eq ▸ bottom_bodies tame_slope tools sizes inside goes
 
 /-- **A cube in 27 bodies, by one step.** The same of the cube that is split by the cutter of the example from all six sides in one step,
-with `splitEach`: the kernel accepts the part, it has 27 bodies, none of them empty, together they are the cube, no two have an interior
+with `splitEach`, in the order right, left, back, front, top, bottom: the kernel accepts the part, it has 27 bodies, none of them empty, together they are the cube, no two have an interior
 point in common, and their volumes add up to `54 ^ 3`. -/
 theorem slopeCubeEach_bodies : InTwentySeven (each slope) := each_bodies tame_slope tools sizes inside goes
 

@@ -20,7 +20,8 @@ kinds of `Surf.Tested` (`Solid.tame_of_accepted`). Nothing is asked of the solid
 
 * `LeanKernel.Bodies.Divide`: the bodies of a part make up a set, no two have an interior point in common, and their volumes
   add up to its volume.
-* `LeanKernel.Bodies.Within`: they lie in a set, and no two have an interior point in common.
+* `LeanKernel.Bodies.Within`: they lie in a set, no two have an interior point in common, and their volumes add up
+  to at most its volume.
 * `LeanKernel.Bodies.From`: the parts that splits make of one solid.
 
 ## Main statements

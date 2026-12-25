@@ -49,7 +49,7 @@ interior point in common, and their volumes add up to `54 ^ 3`. -/
 theorem planeCube_bodies : InTwentySeven (bottom plane) :=
   bottom_bodies tame_plane tools sizes inside goes
 
-/-- The same of the cube that is split by the six planes in one step. -/
+/-- The same of the cube that is split by the six planes in one step, in the order right, left, back, front, top, bottom. -/
 theorem planeCubeEach_bodies : InTwentySeven (each plane) := each_bodies tame_plane tools sizes inside goes
 
 end LeanKernel.Examples
