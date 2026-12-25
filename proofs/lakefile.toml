@@ -27,3 +27,9 @@ rev = "fe6aa4903b16e9b27209deac8a64302abd62e030"
 [[lean_lib]]
 name = "Proofs"
 globs = ["Proofs.+"]
+
+# Proofs in which Lean's kernel computes so much that one takes minutes and more than 10 GB of memory. `lake build Large` builds
+# them, and `lake build` does not.
+[[lean_lib]]
+name = "Large"
+globs = ["Large.+"]
