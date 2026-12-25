@@ -34,6 +34,7 @@ import LeanKernel.LoftPair
 import LeanKernel.LoftCells
 import LeanKernel.Follow
 import LeanKernel.Mould
+import LeanKernel.Room
 import LeanKernel.Round
 import LeanKernel.Plainer
 import LeanKernel.Bodies

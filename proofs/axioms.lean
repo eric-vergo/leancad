@@ -17,7 +17,7 @@ unsafe def main (folders : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
   enableInitializersExecution
   let folders := if folders.isEmpty then ["Proofs"] else folders
-  let files := (← folders.toArray.flatMapM fun f => System.FilePath.walkDir f).filter (·.extension == some "lean")
+  let files := (← folders.toArray.flatMapM fun (f : String) => System.FilePath.walkDir f).filter (·.extension == some "lean")
   let modules : Array Name := files.map fun f => (f.withExtension "").components.foldl .str .anonymous
   let env ← importModules (modules.map fun m => { module := m }) {} (loadExts := true)
   let mine := env.constants.fold (init := #[]) fun (l : Array Name) n _ =>

@@ -14,6 +14,7 @@ change makes of it. So a boundary that is approximate puts nothing approximate i
 
 * `LeanKernel.Spec.splitBodies`, `LeanKernel.Spec.solidSplitBodies`: a split gives in the place of each body either that
   body, or its two halves on either side of one cutter.
+* `LeanKernel.Spec.cutBody`: the same of a body by itself.
 * `LeanKernel.Spec.onEachBodies`, `LeanKernel.Spec.onBodies`: a change gives in the place of each body either that body, or
   what the change makes of it under the same name.
 * `LeanKernel.Spec.besideBodies`, `LeanKernel.Spec.builtBody`: a body that is set beside others leaves them as they are, and has no
@@ -22,6 +23,7 @@ change makes of it. So a boundary that is approximate puts nothing approximate i
   `LeanKernel.Spec.splitBuilt`: a change of a recipe that may hold a shape in floating point gives only what the same change gives of
   a solid.
 * `LeanKernel.Spec.calledBodies`: names of faces that are given to bodies change neither their names nor their shapes.
+* `LeanKernel.Spec.wholeBody`: a part of one solid is one body of that solid.
 
 ## Tags
 
@@ -63,6 +65,10 @@ def noBody : Prop := (instInhabitedBody.default).solid = (default : Solid)
 def halvesOf : Prop := ∀ (x : Body) (c : Solid) (f : String),
   (x.halves c f).map (·.solid) = [x.solid ∩ c, x.solid \ c]
 
+/-- A cut of a body gives that body, or its two halves on either side of the cutter. -/
+def cutBody : Prop := ∀ (x : Body) (tool : Solid) (carried : List Carried) (f : String) (m : List Body),
+  x.cut tool carried f = .ok m → m = [x] ∨ m = x.halves tool f
+
 /-- A split of the bodies that are named gives in the place of each of them its two halves, and leaves the others. -/
 def splitAsBodies : Prop := ∀ (b : Bodies) (c : Solid) (f : String) (l : List String),
   (b.splitAs c f l).list = (b.list.map fun x => if x.name ∈ l then x.halves c f else [x]).flatten
@@ -102,6 +108,10 @@ def draftBuilt : Prop := ∀ (b t : Loft.Built) (l : List FacePick) (pull : P3) 
 def splitBuilt : Prop := ∀ (b : Loft.Built) (t : Bodies) (tool : Cutter) (f : String), b.split tool f = .ok t →
   ∃ s, b = .solid s ∧ s.split tool f = .ok t
 
+/-- A part of one solid, where one of several bodies is wanted, is the one body of that solid, without a name. -/
+def wholeBody : Prop := ∀ (x : Res Solid) (t : Bodies), Res.whole x = .ok t ∨ instCoeResSolidBodies.coe x = .ok t →
+  ∃ s, x = .ok s ∧ t.list = [.of "" s]
+
 end Spec
 
 private theorem bind_eq_ok {ε α β : Type} {m : Except ε α} {f : α → Except ε β} {t : β} :
@@ -118,9 +128,7 @@ private theorem mapM_forall₂ {α β : Type} {f : α → Res β} : ∀ {l : Lis
     cases h
     exact .cons hy (mapM_forall₂ hs)
 
-/-- One body is cut into its two halves on either side of the tool, or left as it is. -/
-private theorem cut_eq_ok {x : Body} {tool : Solid} {carried : List Carried} {f : String} {m : List Body}
-    (h : x.cut tool carried f = .ok m) : m = [x] ∨ m = x.halves tool f := by
+theorem Spec.cutBody_holds : Spec.cutBody := fun x tool carried f m h => by
   simp only [Body.cut] at h
   split at h <;> obtain ⟨w, _, h⟩ := bind_eq_ok.1 h <;> split at h
   · cases h; exact .inl rfl
@@ -143,7 +151,7 @@ theorem Spec.splitBodies_holds : Spec.splitBodies := fun b t tool only f h => by
     · cases h; rfl
   · split at hx
     · cases hx; exact .inl rfl
-    · exact cut_eq_ok hx
+    · exact Spec.cutBody_holds _ _ _ _ _ hx
 
 theorem Spec.solidSplitBodies_holds : Spec.solidSplitBodies := fun s t tool f h => by
   obtain ⟨c, l, ht, hl⟩ := Spec.splitBodies_holds _ _ _ _ _ h
@@ -176,6 +184,12 @@ theorem Spec.onBodies_holds : Spec.onBodies := fun b t n change h =>
   (Spec.onEachBodies_holds b t [n] change h).imp fun _ _ hx => by simpa using hx
 
 theorem Spec.bodyOf_holds : Spec.bodyOf := fun _ _ => ⟨rfl, rfl⟩
+
+theorem Spec.wholeBody_holds : Spec.wholeBody := fun x t h => by
+  replace h : Res.whole x = .ok t := h.elim id id
+  cases x with
+  | error e => cases h
+  | ok s => cases h; exact ⟨s, rfl, rfl⟩
 
 theorem Spec.noBody_holds : Spec.noBody := rfl
 

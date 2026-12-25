@@ -1244,16 +1244,107 @@ def sidesPicked (s : Solid) (pick : Surf → Bool) : Res ((Surf → Bool) × Exa
     if shown.any (·.same f == some true) && !shown.any (·.same f == some false) then pick f.flipped else pick f
   return (asked, b.exactness)
 
+/-- `s.keeps box flip` is whether the box `box` is shown to lie wholly on the side of the surface `s` that a part with the
+side `(s, flip)` has inside, or on `s`. -/
+def Surf.keeps (s : Surf) (box : Box) (flip : Bool) : Bool :=
+  match s with
+  | .plane n d =>
+    let n := if flip then -n else n
+    let far := fun (c : Surd) (lo hi : Rat) => c * Surd.ofRat (if c.sign > 0 then hi else lo)
+    let most := far n.x box.lo.1 box.hi.1 + far n.y box.lo.2.1 box.hi.2.1 + far n.z box.lo.2.2 box.hi.2.2
+    !(if flip then -d else d).lt most
+  | s => s.sideIv box.ivs == some (!flip)
+
+/-- `s.trimmed within` is the recipe `s` without the sides of its parts that everything around the part is inside of, as
+its boxes show. Such a side bounds nothing: it is where a drill that goes through a plate ends in the air, or where a pocket's cutter
+ends level with the face it is cut into. The points are the same as those of `s`, as long as `s` is wanted within the box
+`within` alone. An operation that moves the sides of the recipe asks for it first, since such a side, moved, could come to lie
+inside the solid. -/
+def trimmed (within : Option Box) : Solid → Solid
+  | prim sides box => match within with
+    | none => prim sides box
+    | some w =>
+      let l := sides.filter fun (s, flip) => !Surf.keeps s w flip
+      if l.isEmpty || l.length = sides.length then prim sides box else prim l none
+  | union a b => union (a.trimmed within) (b.trimmed within)
+  -- What is kept of `b`, and what is cut away by it, lies in the box of `a`.
+  | inter a b => inter (a.trimmed within) (b.trimmed (inBoth within a.extent))
+  | diff a b => diff (a.trimmed within) (b.trimmed (inBoth within a.extent))
+  | refused why => refused why
+  | note n s => note n (s.trimmed within)
+where
+  /-- A box that holds what two boxes, where they are given, both hold. -/
+  inBoth : Option Box → Option Box → Option Box
+    | some a, some b => (a.meet b).or (some a)
+    | a, b => a.or b
+
+/-- `s.lessSides gone turned` is the recipe `s` without the sides of its parts that `gone` accepts. It is asked about each
+surface with whether the solid is inside it there (`Use.out`); `turned` is whether `s` is itself cut away. A part of which no side
+would be left keeps them all. -/
+def lessSides (gone : Surf × Bool → Bool) (turned : Bool) : Solid → Solid
+  | prim sides box =>
+    let l := sides.filter fun (s, flip) => !gone (s, flip == turned)
+    if l.isEmpty || l.length = sides.length then prim sides box else prim l none
+  | union a b => union (a.lessSides gone turned) (b.lessSides gone turned)
+  | inter a b => inter (a.lessSides gone turned) (b.lessSides gone turned)
+  | diff a b => diff (a.lessSides gone turned) (b.lessSides gone (!turned))
+  | refused why => refused why
+  | note n s => note n (s.lessSides gone turned)
+
+/-- `facesAs f g` is whether the faces `f` and `g`, each a surface and whether the solid is inside it, lie on one surface with the
+solid on the same side of it. -/
+def facesAs (f g : Surf × Bool) : Bool := (f.1.same g.1).any fun turned => turned == (f.2 != g.2)
+
+/-- The faces of the boundary `b`, each as its surface and whether the solid is inside that. -/
+def _root_.LeanKernel.Brep.sided (b : Brep) : List (Surf × Bool) :=
+  b.faceSides.filterMap fun (i, out) => (b.surfs[i]?).map (·, out)
+
+/-- `b.bounds c` is whether the boundaries `b` and `c` are found to be the same: the same edges on the same curves, between
+faces on the same surfaces with the solid on the same side, and the same faces without edges. -/
+def _root_.LeanKernel.Brep.bounds (b c : Brep) : Bool :=
+  let sides := fun (b : Brep) (e : Edge) => e.uses.filterMap fun u => (b.surfs[u.surf]?).map (·, u.out)
+  let whole := fun (b : Brep) => b.whole.filterMap fun (i, out) => (b.surfs[i]?).map (·, out)
+  let alike := fun (l m : List (Surf × Bool)) => l.length = m.length && l.all fun s => m.any (facesAs s)
+  b.edges.length = c.edges.length && alike (whole b) (whole c) &&
+    (b.edges.all fun e => c.edges.any fun h => e.mark == h.mark && e.corners.length = h.corners.length &&
+      e.corners.all h.corners.contains && alike (sides b e) (sides c h))
+
+/-- `shifted t still (f, out)` is where the face on `f`, with the solid inside `f` where `out` holds, goes when it moves out of the
+solid by `t`, or into it where `t` is negative. It stays where `still` holds for it. It is `none` where nothing is left of `f`. -/
+def shifted (t : Surd) (still : Surf → Bool) : Surf × Bool → Option (Surf × Bool)
+  | (f, out) => if still (f.facingOut out) then some (f, out) else (Surf.out f (if out then t else -t)).toOption.join.map (·, out)
+
 /-- `s.sharply t still` is the recipe `s` with each face offset outward by `t`, and the offset faces extended until
 they meet so that edges stay sharp. The surfaces for which `still` holds, asked about each as it faces out of the solid
 (`Solid.sidesPicked`), do not move. For intersections and
 differences of balls, half-spaces and the like, it is the solid of every point at least `-t` inside. A union is
 refused, since its parts would each be offset separately. Where the boundary of a part decides which of its sides
 bound a face, the part offset is no more exact than that boundary (`Solid.withMark`). A part with a surface that is
-not proper is refused with that surface: moved, it could become a surface of another kind, one that is proper. -/
+not proper is refused with that surface: moved, it could become a surface of another kind, one that is proper.
+
+A side of a part that bounds no face of `s` must not move into it, as the end of a drill would that goes through a plate.
+Such sides are left out where `s` is the same without them (`trimmed`, `lessSides`). Else the result is made with them,
+and refused where it has a face that no face of `s` has moved to. -/
 def sharply (s : Solid) (t : Surd) (still : Surf → Bool) : Res Solid := do
+  let s := s.trimmed none
   let (still, mark) ← s.sidesPicked still
-  return (← go t still s).withMark mark
+  if (s.peeled).2 matches prim .. then return (← go t still s).withMark mark
+  -- Without a boundary, as for a part without end, nothing tells more.
+  let .ok b := Brep.make s | return (← go t still s).withMark mark
+  let faced := b.sided
+  let bare := fun (f : Surf × Bool) => !faced.any (facesAs f)
+  let mark := mark.min b.exactness
+  let spare := fun (s : Solid) => s.oriented.any fun (f, flip) => bare (f, !flip)
+  if !spare s then return (← go t still s).withMark mark
+  let less := s.lessSides bare false
+  if !spare less && (Brep.make less).toOption.any b.bounds then return (← go t still less).withMark mark
+  let made ← go t still s
+  let after ← Brep.make made
+  let wanted := faced.filterMap (shifted t still)
+  if after.sided.any fun f => !wanted.any (facesAs f) then
+    refuse .unsupported ("its faces cannot be moved one by one: a side of a part that is cut away, or of a round, would come out as a face " ++
+      "of its own; `hollowed`, `wrapped`, `grown` and `shrunk` go by the solid's faces")
+  return made.withMark (mark.min after.exactness)
 where go (t : Surd) (still : Surf → Bool) : Solid → Res Solid
   | prim sides box => do
     if let some why := (prim sides box).no then throwThe Refusal why
