@@ -445,7 +445,7 @@ def cornersOn (b : Brep) (pick : Edge → Bool) (first : Surf → Bool) : Res (L
           | .plane .. => pure none
           | .cyl c a _ => if a.parallel v then pure (some (flat (c - p))) else refuse .unsupported "an edge along a tube aslant is not done"
           | .cone .. => refuse .unsupported <| "an edge that runs straight down a cone is not done: a ball of one size does not " ++
-              "roll straight along it. A round that grows evenly from the cone's tip is done (`eased`)"
+              "roll straight along it. One that grows evenly from the cone's tip can"
           | _ => refuse .unsupported s!"an edge of a {s.kind} along a line is not done"
         return (⟨flat i, flat n, centre⟩ : Side)
       let (x', y') := (← side s n i, ← side t m j)
@@ -2321,8 +2321,8 @@ def eased (s : Solid) (pick : P3 → Bool) (r : P3 → Surd) : Res Solid :=
     if flat e.mark then
       if let [some (Surf.cone c _ _), some (Surf.cone c' _ _)] := e.uses.map fun u => brep.surfs[u.surf]? then
         if c != c' then
-          refuse .unsupported ("between two cones it is done only where they have one tip. After a set-back they have two, and after " ++
-            "this round its faces cannot be set back, so a part has the one or the other here") [.point e.mark]
+          refuse .unsupported ("between two cones it is done only where they have one tip. After a set-back they have two: make this " ++
+            "round first, and set its face back with the others") [.point e.mark]
   let l ← if !spurs.isEmpty && !brep.edges.any (flat ·.mark) then pure [] else corners' brep flat fun _ => false
   let grown ← spurs.mapM fun c => do
     let sizes ← c.ends.mapM fun (q, _) => return r q * (← rootOf "an edge's length" ((q - c.tip).dot (q - c.tip))).inv
