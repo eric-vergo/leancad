@@ -160,7 +160,7 @@ theorem Body.cutMark_le {x : Body} {tool : Solid} (h : x.farFrom tool = false) (
   · refine Exactness.le_trans (foldl_le _ l _).1 ?_
     unfold Body.boxMark
     dsimp only
-    rw [h, Bool.or_false]
+    rw [h, Bool.and_false, Bool.or_false]
     split
     · rename_i e
       have e : x.solid.exactness.min tool.exactness = .exact := eq_exact e
