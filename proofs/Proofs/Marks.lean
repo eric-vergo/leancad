@@ -562,8 +562,10 @@ theorem Spec.draftedOnMark_holds : Spec.draftedOnMark := fun s t b faces pull le
 
 theorem Spec.easedMark_holds : Spec.easedMark := fun s t b pick r h1 h => by
   simp only [Solid.eased, h1, ok_bind, Res.asked_eq_ok] at h
-  peel h
-  exact ok_withMark h
+  repeat' (first | obtain ⟨_, _, h⟩ := bind_eq_ok.1 h | split at h)
+  all_goals first
+    | exact ok_withMark h
+    | exact Exactness.le_trans (ok_withMark h) (Exactness.min_le_left _ _)
 
 theorem Spec.editedMark_holds : Spec.editedMark := fun s t b change h1 h => by
   simp only [Solid.edited, h1, ok_bind, Res.asked_eq_ok] at h

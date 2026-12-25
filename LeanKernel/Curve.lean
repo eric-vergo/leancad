@@ -1223,7 +1223,17 @@ def crossings (s t : Surf) : Res (Option (List Curve)) := do
       pair ((r2 - s * s * d2) / b.dot b) "two cylinders' lines" fun off =>
         line (c + d.smul s + b.smul off) a
     | .cone c a k2, .cone c' a' k2' =>
-      if c != c' || k2 != k2' then return none
+      if c != c' then return none
+      if k2 != k2' then
+        -- With the same apex, they meet in the directions `d` at their half angles to both axes. We take those with `d · a = 1`,
+        -- so that `d · d = l`, and find `d` from what `d · a'` is then, as `a` and `a'` and their normal span the space.
+        let n := a.cross a'
+        if n.isZero then return none
+        let (aa, bb, ab, nn) := (a.dot a, a'.dot a', a.dot a', n.dot n)
+        let l := (1 + k2) / aa
+        let h ← rootOf "two cones' axes" (bb * l / (1 + k2'))
+        let (x, y) := ((bb - h * ab) / nn, (h * aa - ab) / nn)
+        return ← pair ((l - x - y * h) / nn) "two cones' lines" fun off => line c (a.smul x + a'.smul y + n.smul off)
       -- With the same apex and the same angle, they meet in the plane between their axes.
       let n := a - a'.smul (← rootOf "two cones' axes" (a.dot a / a'.dot a'))
       let b := a.cross n

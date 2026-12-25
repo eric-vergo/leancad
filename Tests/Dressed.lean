@@ -305,7 +305,28 @@ def checks : List (String × Bool) := [
     -- The cross-section integrated by hand, over the length of the edge outside the hollow at each of its points.
     -- With the two other edges at its far corner, 21 (1 - π/4) and 1 - π/6 more.
     lost [.edge "part.front" "part.bottom"] == some "1.546092" &&
-      lost [.edge "part.front" "part.bottom", .edge "part.front" "part.right", .edge "part.right" "part.bottom"] == some "6.529132")]
+      lost [.edge "part.front" "part.bottom", .edge "part.front" "part.right", .edge "part.right" "part.bottom"] == some "6.529132"),
+  ("a straight edge between two round cones with one tip, or one and a plane through it, is rounded by a cone with that tip",
+    let tip := vec 0 0 0
+    let cone := fun (a : P3) => prim [(.cone tip a (q 9 4), false)] none
+    let ringed := fun (s : Solid) => (s ∩ ball tip 5) \ ball tip 2
+    let (up, along) := (cone (vec 0 0 1), cone (vec 1 0 0))
+    let size := fun (s : Solid) => (do return (← (← Brep.make s).measure).volume : Res _).toOption
+    let changed := fun (s : Solid) (pick : P3 → Bool) => do
+      let t ← (s.eased pick fun p => (p.dot p).root?.getD 0 * q 1 40).toOption
+      if t.exactness != .exact then none else ((← size s) - (← size t)).decimal? 8
+    -- The part of a ball between the edge and the round is the solid angle between three circles, by Gauss and Bonnet, worked out
+    -- apart from the kernel: 0.0157837933, 0.0015862240 and 0.0053712473 between radii 2 and 5. There are two edges each.
+    changed (ringed (up ∩ along)) (fun p => p.x == p.z && !p.y.isZero) == some "0.03156759" &&
+      changed (ringed (ball tip 6 \ (up ∩ along))) (fun p => p.x == p.z && !p.y.isZero) == some "-0.03156759" &&
+      changed (ringed (up \ along)) (fun p => p.x == p.z && !p.y.isZero) == some "0.00317245" &&
+      changed (ringed (up ∩ halfSpace (vec 1 0 0) 0)) (fun p => p.x.isZero && 4 * p.y * p.y == 9 * p.z * p.z) == some "0.01074249"),
+  ("a round that does not grow evenly from the tip of two cones is refused, and one too wide for them",
+    let tip := vec 0 0 0
+    let part := (prim [(.cone tip (vec 0 0 1) (q 9 4), false), (.cone tip (vec 1 0 0) (q 9 4), false)] none ∩ ball tip 5) \ ball tip 2
+    let eased := fun (r : P3 → Surd) => part.eased (fun p => p.x == p.z && !p.y.isZero) r
+    saying "so that it is to the distance from the tip as at the edge's other end" (eased fun _ => q 1 10) &&
+      saying "no ball of that size touches both faces there; take a smaller radius" (eased fun p => (p.dot p).root?.getD 0 * q 1 4))]
 
 def run (say : String → IO Unit) : IO Nat := do
   let mut failed := 0
