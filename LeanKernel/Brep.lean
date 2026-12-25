@@ -1293,11 +1293,14 @@ whose curves are looked for, and the pairs that are left out.
 A surface that is shown to bound nothing in the solid's extent (`bearing`) has no regions left, so that it has no curve to find
 and splits no edge. A tool that is closed off far outside what it cuts has several. A pair of surfaces that are shown to bound the
 solid nowhere together is left out, as no edge lies on their curves. The chord that cuts off the cap of an arc in a turned outline
-is of this kind beside the surfaces of another tool. -/
+is of this kind beside the surfaces of another tool.
+
+Where all surfaces are planes no pair is left out: their lines are found at once, and Lean's kernel can compute the boundary of such
+a solid only without this look at its parts. -/
 def tabled (solid : Solid) :
     Table × Rule × List ((Surf × List Place) × (Surf × List Place)) × List ((Surf × List Place) × (Surf × List Place)) :=
   let (tab, rule) := solid.number (some ⟨none, []⟩) []
-  match solid.extent with
+  match if tab.all (·.1 matches .plane ..) then none else solid.extent with
   | none => (tab, rule, pairs tab, [])
   | some b =>
     let (ones, twos) := bearing (tab.map (·.1)) rule 16384 b
