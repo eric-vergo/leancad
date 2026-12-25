@@ -190,20 +190,22 @@ theorem bare_knife (b : Bodies) (s : Solid) (f : String) : (b.knife s f).bare = 
 def _root_.LeanKernel.Body.boundMark (x : Body) : Exactness :=
   if x.solid.extent.isSome then .exact else ((x.boundary.get.toOption).map (·.exactness)).getD .exact
 
-/-- `x.farFrom tool` is whether boxes of the body `x` and of the solid `tool` have a gap between them of more than a millionth of the largest
-coordinate. An angle that is `rounded` is off by far less (`degrees`). -/
+/-- `x.farFrom tool` is whether boxes of the body `x` and of the solid `tool` have a clear gap between them. For `rounded` numbers it is more
+than a millionth of the largest coordinate: an angle that is rounded is off by far less (`degrees`). Of an `approximate` solid no bound on the
+error is known, and it is more than a thousandth, which is wider than any place that floating point leaves out (`Tol.short`). -/
 def _root_.LeanKernel.Body.farFrom (x : Body) (tool : Solid) : Bool := match x.box?, tool.extent with
   | some a, some b =>
     let reach := [a.lo, a.hi, b.lo, b.hi].foldl (fun m (x, y, z) => [x, y, z].foldl (fun m c => max m c.abs) m) 0
-    ((a.grow (reach / 1000000)).meet b).isNone
+    let share := if x.solid.exactness.min tool.exactness == .approximate then 1000 else 1000000
+    ((a.grow (reach / share)).meet b).isNone
   | _, _ => false
 
 /-- `x.boxMark tool` is how exact it is what boxes tell of the body `x` and the solid `tool` (`Solid.seenBy`). They tell it for the numbers
-of the recipes: with others than exact ones, whether the two touch or overlap a little is no more exact than these. Rounded ones tell it
-exactly of solids that are far apart (`Body.farFrom`). -/
+of the recipes: with others than exact ones, whether the two touch or overlap a little is no more exact than these. A clear gap between the
+boxes (`Body.farFrom`) tells for all of them that the two are apart, and then it is as exact as the box of `x`. -/
 def _root_.LeanKernel.Body.boxMark (x : Body) (tool : Solid) : Exactness :=
   let mark := x.solid.exactness.min tool.exactness
-  if mark == .exact || mark == .rounded && x.farFrom tool then x.boundMark else x.boundMark.min mark
+  if mark == .exact || x.farFrom tool then x.boundMark else x.boundMark.min mark
 
 /-- `x.cutMark tool carried l` is how exact what decides `x.cut tool carried` is, where `l` is the two halves of `x`. Where boxes tell on
 which side of `tool` the body is, and that no face of `carried` is near, it is as exact as that (`Body.boxMark`). A region of `carried` is
@@ -221,7 +223,7 @@ def _root_.LeanKernel.Body.marked (x : Body) (m : Exactness) : Body :=
 /-- `b.split tool only` splits the bodies of `b` that `only` names, or all of them where it names none, by `tool`. A body
 that is wholly on one side of it stays as it is and keeps its name. It is refused where `tool` goes through none, or has a
 refused part. What it gives of a body is no more exact than what decides on which side the body is: the boundaries that are asked, or the
-recipes that boxes are asked about, unless these are rounded only and far apart (`Body.cutMark`). -/
+recipes that boxes are asked about, unless a clear gap is between their boxes (`Body.cutMark`). -/
 def split (b : Bodies) (tool : Cutter) (only : List String := [])
     (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies := Res.during "split" do
   b.refuseUnknown only

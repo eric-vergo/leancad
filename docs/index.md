@@ -281,7 +281,8 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   `Examples/Features/PuzzleCube.lean` splits a cube into 27.
 * `(← part).cutBy tool` cuts a solid from the bodies of a part, `keptIn` keeps what lies in it, `joinTo` joins it to one body, and
   `withBody` makes it a body of its own (`LeanKernel/Joining.lean`). A body that `cutBy` or `keptIn` leaves as it is, is no more exact than
-  what tells so: with rounded numbers it is `rounded`, unless it is far from the solid.
+  what tells so: beside a solid that is `rounded` or `approximate` it has the same mark, unless a clear gap is between their boxes.
+  The same holds for `split`, `joinTo` and `withBody`.
 * `(← part).splitEach [("up", ← lid), ("right", ← side)]` splits by several tools in one feature. A body is named after the tools it
   lies in, `f.up.right`, or `f.core` where it lies in none. `(← part).keep l` takes the bodies that `l` names, `without l` the
   others (`LeanKernel/Parting.lean`). The name of a tool has no full stop.
