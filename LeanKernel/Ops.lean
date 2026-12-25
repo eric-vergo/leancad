@@ -1385,7 +1385,8 @@ A side that bounds no face of `s` must not come out as one, as the end of a dril
 sides are left out where `s` is the same without them (`trimmed`, `lessSides`). Two parts that were cut out side by side, moved
 apart, would leave a web between them. So the boundary of what is made is compared with that of `s`, and it is refused
 where that does not show it to be `s` with its faces moved (`Brep.moves`). It need not be where `s` is one convex part, or
-where all the faces of a convex `s` move inward (`convexly`). -/
+where the faces of a convex `s` (`convexly`) move inward: all of them, or some if every side of the recipe bounds a face. A
+face may vanish there, as the opening of a ball does where the hollow does not come up to it. -/
 def sharplyByParts (s : Solid) (t : Surd) (still : Surf → Bool) : Res Solid := do
   let s := s.trimmed none
   let (still, mark) ← s.sidesPicked still
@@ -1398,6 +1399,7 @@ def sharplyByParts (s : Solid) (t : Surd) (still : Surf → Bool) : Res Solid :=
   let less := if spare s then s.lessSides bare false else s
   let same := !spare s || !spare less && (Brep.make less).toOption.any b.bounds
   let made ← go t still (if same then less else s)
+  if same && s.convexly && t.sign ≤ 0 then return made.withMark mark
   let after ← Brep.make made
   if !b.moves after (shifted t still) then
     refuse .unsupported ("its faces cannot be moved one part at a time: a face would vanish, or come out where the solid has none")

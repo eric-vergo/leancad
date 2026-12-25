@@ -267,6 +267,10 @@ def checks : List (String × Bool) := [
     saying "its faces would not meet each other as before; take a smaller angle, or draft before the parts beside the face are made"
         (leant part back) && volume (leant part lean) == some "90907/39" &&
       volume (leant low lean) == some "40645/156" && volume (leant low back) == some "20335/78"),
+  ("a ball is hollowed out also where the hollow does not come up to the opening",
+    -- In units of π: the ball of 5 without what is above 9/2 is 25 · 19/2 - (729/8 + 125)/3 = 3971/24, and the hollow,
+    -- a ball of 4, is 256/3.
+    volume ((ball (vec 0 0 0) 5 ∩ halfSpace (vec 0 0 1) (q 9 2)).shell 1 (facing (vec 0 0 1) (q 9 2))) == some "641/8·π"),
   ("a wall around a part with two cuts that touch, or with one that ends level with another face, has the volume of its faces' walls",
     let part := fun (l : List Solid) => feature (name := "part") do return cuts (block (vec 0 0 0) (vec 12 12 6)) (numbered l)
     let wall := fun (l : List Solid) (t : Surd) => volume (do (← part l).shelledOn [] t (outward := true))
