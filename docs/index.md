@@ -308,7 +308,9 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   others (`LeanKernel/Parting.lean`). The name of a tool has no full stop.
 * `(← part).drilledOn (.face "base.top") [(1, 1), (3, 1)] (.through 1)` drills holes into a flat face at places of its plane. A hole
   is `.through d` or `.blind d depth`, and its mouth `.counterbore d depth` or `.countersink d` (`LeanKernel/Holes.lean`).
-  Holes that leave nothing of the part are refused. In a part of several bodies each body gets the holes that meet it, or only the bodies
+  Holes that leave nothing of the part are refused. `(← drilled).repeatedAround ["drilled"] .z 4` takes away again, round an axis, what the
+  feature `drilled` took away, and `repeatedSixWays ["drilled"]` does so in all six directions of the axes (`LeanKernel/Repeats.lean`).
+  In a part of several bodies each body gets the holes that meet it, or only the bodies
   that `only` names.
 * A name is a tag, and changes no point, measure or mark. A tag of the user's that has a full stop in it is no different from the
   name of a feature.

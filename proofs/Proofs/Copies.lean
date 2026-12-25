@@ -55,6 +55,7 @@ def Pattern.Fit : Pattern → Prop
   | .along dir distance _ dir2 distance2 _ => dir.Fit ∧ distance.Fit ∧ dir2.Fit ∧ distance2.Fit
   | .around axis _ _ => axis.point.Fit ∧ axis.dir.Fit
   | .mirror plane => plane.o.Fit ∧ plane.k.Fit
+  | .sixWays centre => centre.Fit
 
 namespace Spec
 
@@ -298,6 +299,11 @@ theorem Pattern.fit_reflection {p n : P3} (hp : p.Fit) (hn : n.Fit) (number : St
   have go : ∀ v : P3, v.Fit → (v - n.smul (2 * n.dot v / n.dot n)).Fit := fun v hv => Solid.fit_sub3 hv (fit_smul (c v hv) hn)
   exact ⟨fit_smul (c p hp) hn, go _ fit_x3, go _ fit_y3, go _ fit_z3⟩
 
+theorem Pattern.fit_axesTo {centre i j : P3} (hc : centre.Fit) (hi : i.Fit) (hj : j.Fit) (number : String) :
+    (Pattern.axesTo centre i j number).Fit := by
+  have hk := fit_cross hi hj
+  exact ⟨Solid.fit_sub3 hc (fit_add3 (fit_add3 (fit_smul hc.1 hi) (fit_smul hc.2.1 hj)) (fit_smul hc.2.2 hk)), hi, hj, hk⟩
+
 theorem Pattern.fit_copies {p : Pattern} {l : List Copy} (hp : p.Fit) (h : p.copies = .ok l) : ∀ c ∈ l, c.Fit := by
   cases p with
   | along dir distance count dir2 distance2 count2 =>
@@ -336,6 +342,20 @@ theorem Pattern.fit_copies {p : Pattern} {l : List Copy} (hp : p.Fit) (h : p.cop
     rcases hc with rfl | rfl
     · exact ⟨fit_zero3, fit_x3, fit_y3, fit_z3⟩
     · exact fit_reflection hp.1 hp.2 _
+  | sixWays centre =>
+    simp only [Pattern.copies] at h
+    cases h
+    have neg : (-1 : Surd).Fit := (Surd.neg_fit (Surd.fit_ofRat 1)).1
+    have o : (0 : Surd).Fit := Surd.fit_ofRat 0
+    intro c hc
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+    rcases hc with rfl | rfl | rfl | rfl | rfl | rfl
+    · exact ⟨fit_zero3, fit_x3, fit_y3, fit_z3⟩
+    · exact fit_axesTo hp fit_y3 fit_z3 _
+    · exact fit_axesTo hp fit_z3 fit_x3 _
+    · exact fit_axesTo hp ⟨o, neg, o⟩ ⟨neg, o, o⟩ _
+    · exact fit_axesTo hp ⟨neg, o, o⟩ ⟨o, o, neg⟩ _
+    · exact fit_axesTo hp ⟨o, o, neg⟩ ⟨o, neg, o⟩ _
 
 theorem Pattern.fit_copiesBut {p : Pattern} {without : List String} {l : List Copy} (hp : p.Fit)
     (h : p.copiesBut without = .ok l) : ∀ c ∈ l, c.Fit := by

@@ -14,6 +14,7 @@ import LeanKernel.Joining
 import LeanKernel.Overlap
 import LeanKernel.Parting
 import LeanKernel.Holes
+import LeanKernel.Repeats
 import LeanKernel.Alg
 import LeanKernel.Refusal
 import LeanKernel.Sweep
