@@ -365,6 +365,16 @@ private theorem tested_revolvedPath {start : P2} {legs : List Leg} {names : List
     rw [e] at b
     exact (tested_of_bare (Except.ok.inj b)).2 (tested_revolvePath ha e)
 
+/-- The recipe over few surfaces has only surfaces of the one it is made from (`Solid.fewer`). -/
+theorem _root_.LeanKernel.Solid.surfsOf_fewer {s : Solid} {half : Bool} : ∀ f ∈ (s.fewer half).surfsOf, f ∈ s.surfsOf := by
+  unfold Solid.fewer
+  cases e : s.fewer? half with
+  | none => exact fun f hf => hf
+  | some t => exact Solid.surfsOf_fewer? e
+
+private theorem tested_fewer {s : Solid} (h : s.Tested) (half : Bool) : (s.fewer half).Tested := fun f hf =>
+  h f (Solid.surfsOf_fewer f hf)
+
 theorem tested_revolved {start : P2} {legs : List Leg} (ha : ∀ l ∈ legs, IsArc l) (p a : P3) (names : List String) :
     (revolved start legs p a names).Tested := by
   unfold revolved
@@ -374,10 +384,14 @@ theorem tested_revolved {start : P2} {legs : List Leg} (ha : ∀ l ∈ legs, IsA
     refine tested_placed (fun box t e => ?_) p f.1 f.2.1 f.2.2
     dsimp only [revolvedZ] at e
     split at e
-    · exact tested_revolvedPath ha e
+    · obtain ⟨s, hs, e⟩ := of_bind e
+      obtain rfl := Except.ok.inj e
+      exact tested_fewer (tested_revolvedPath ha hs) true
     · obtain ⟨o, ho, e⟩ := of_bind e
       obtain ⟨b, -, ho⟩ := of_bind ho
-      exact tested_revolvedPath (isArc_outline (isArc_opened ha ho)) e
+      obtain ⟨s, hs, e⟩ := of_bind e
+      obtain rfl := Except.ok.inj e
+      exact tested_fewer (tested_revolvedPath (isArc_outline (isArc_opened ha ho)) hs) true
 
 /-- A profile of segments and circular arcs, open or closed, revolved about any axis, is tame. -/
 theorem tame_revolved {start : P2} {legs : List Leg} (ha : ∀ l ∈ legs, IsArc l) (p a : P3) (names : List String) :
@@ -388,12 +402,12 @@ theorem tested_extruded (start : P2) (legs : List Leg) (o i j : P3) (names : Lis
   have made : ∀ (start : P2) (legs : List Leg) (names : List String) (lo hi : Surd) (t : Solid),
       (match (extrudedPath start legs lo hi names).refusal? with
         | some why => throwThe Refusal why
-        | none => return extrudedPath start legs lo hi names : Res Solid) = .ok t → t.Tested := by
+        | none => return (extrudedPath start legs lo hi names).fewer false : Res Solid) = .ok t → t.Tested := by
     intro start legs names lo hi t e
     split at e
     · cases e
     obtain rfl := Except.ok.inj e
-    exact (tested_of_bare (bare_extrudedPath start legs lo hi names)).2 (tested_extrudePath start legs lo hi)
+    exact tested_fewer ((tested_of_bare (bare_extrudedPath start legs lo hi names)).2 (tested_extrudePath start legs lo hi)) false
   unfold extruded
   split_ifs
   · intro _ _ e; cases e

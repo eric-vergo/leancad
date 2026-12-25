@@ -149,9 +149,8 @@ def checks : List (String × (Unit → Bool)) := [
     refusedAs (split big (.revolved (0, -5) [.arc (0, 0) true (5, 0)])) "ends inside the body, on an arc, at (5, 0)" &&
       refusedAs (split big (.extruded (3, 0) [.arc (0, 0) true (0, 3)])) "ends inside the body, on an arc" &&
       refusedAs (split (.ok (block (vec (-2) (-2) 0) (vec 2 2 5))) (.revolved (9, 0) [.arc (6, 0) true (6, 3)])) "on an arc, at (6, 3)"),
-  -- In the recipe of the stairs a sphere and a cone run close to each other all the way round. There the cells run out, and boundaries tell.
-  ("cells alone tell the bodies of a cube with pieces that hold each other, but for the stairs", fun _ =>
-    holding.all fun (name, legs) => cellsTell 57 (0, 2) legs == (name != "stairs")),
+  ("cells alone tell the bodies of a cube with pieces that hold each other", fun _ =>
+    holding.all fun (_, legs) => cellsTell 57 (0, 2) legs),
   ("a cylinder split by a dome", fun _ =>
     volumes (split can (.revolved dome [.arc (0, 0) false (7, 0)])) ==
       some [("cut.inside", "(64/3 + 32·√6)·π"), ("cut.outside", "(686/3 - 32·√6)·π")]),
