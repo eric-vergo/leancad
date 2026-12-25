@@ -19,8 +19,8 @@ change makes of it. So a boundary that is approximate puts nothing approximate i
   what the change makes of it under the same name.
 * `LeanKernel.Spec.besideBodies`, `LeanKernel.Spec.builtBody`: a body that is set beside others leaves them as they are, and has no
   exact recipe where it is no exact solid.
-* `LeanKernel.Spec.roundBuilt`, `LeanKernel.Spec.chamferBuilt`, `LeanKernel.Spec.shellBuilt`, `LeanKernel.Spec.draftBuilt`,
-  `LeanKernel.Spec.splitBuilt`: a change of a recipe that may hold a shape in floating point gives only what the same change gives of
+* `LeanKernel.Spec.roundBuilt`, `LeanKernel.Spec.easedBuilt`, `LeanKernel.Spec.chamferBuilt`, `LeanKernel.Spec.shellBuilt`,
+  `LeanKernel.Spec.draftBuilt`, `LeanKernel.Spec.splitBuilt`: a change of a recipe that may hold a shape in floating point gives only what the same change gives of
   a solid.
 * `LeanKernel.Spec.calledBodies`: names of faces that are given to bodies change neither their names nor their shapes.
 * `LeanKernel.Spec.wholeBody`: a part of one solid is one body of that solid.
@@ -100,6 +100,10 @@ def besideBodies : Prop := ∀ (b t : Bodies) (n : String) (x : Loft.Built), b.b
 /-- A round of a recipe that may hold a shape in floating point is that of a solid. -/
 def roundBuilt : Prop := ∀ (b t : Loft.Built) (l : List EdgePick) (r : Surd), b.filletedOn l r = .ok t →
   ∃ s u, b = .solid s ∧ s.filletedOn l r = .ok u ∧ t = .solid u
+
+/-- A round that grows from the tip of a cone, of a recipe that is a solid, is that of the solid. -/
+def easedBuilt : Prop := ∀ (b t : Loft.Built) (l : List EdgePick) (r : Surd), b.easedOn l r = .ok t →
+  ∃ s u, b = .solid s ∧ s.easedOn l r = .ok u ∧ t = .solid u
 
 /-- A chamfer of a recipe that may hold a shape in floating point is that of a solid. -/
 def chamferBuilt : Prop := ∀ (b t : Loft.Built) (l : List EdgePick) (v : Solid.Bevel) (first : List FacePick),
@@ -249,6 +253,8 @@ private theorem ifSolid_map {b t : Loft.Built} {o w : String} {f : Solid → Res
   exact ⟨s, u, hs, hu, rfl⟩
 
 theorem Spec.roundBuilt_holds : Spec.roundBuilt := fun _ _ _ _ h => ifSolid_map h
+
+theorem Spec.easedBuilt_holds : Spec.easedBuilt := fun _ _ _ _ h => ifSolid_map h
 
 theorem Spec.chamferBuilt_holds : Spec.chamferBuilt := fun _ _ _ _ _ h => ifSolid_map h
 

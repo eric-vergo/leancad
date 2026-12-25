@@ -2301,8 +2301,8 @@ def Spur.settles (c : Spur) (b' : Brep) (cone : Surf) (ways : List P3) (kept : L
   if let some f := kept.find? fun f => !b'.edges.any (·.is f) then
     refuse .invalid "a round of that size changes another edge; take a smaller radius" [.point f.mark]
 
-/-- `s.eased pick r` fillets the straight edges that `pick` selects, each with a radius varying linearly from the value of `r` at
-one end to its value at the other.
+/-- `s.easedEdges brep pick r` fillets the straight edges of `s` that `pick` selects on its boundary `brep`, each with a radius varying
+linearly from the value of `r` at one end to its value at the other.
 
 Between planar faces the cross-sections perpendicular to the edge are circles tangent to both faces, so the fillet is made of
 lines that all meet where the radius would reach zero. Between two cones with one tip, or such a cone and a plane through its tip,
@@ -2311,19 +2311,17 @@ has the radius `r p`, and the fillet is a cone with the same tip.
 
 Each fillet's face carries the tags that both faces of its edge carry. What it makes is no more exact than the boundaries it reads
 (`Solid.withMark`). -/
-def eased (s : Solid) (pick : P3 → Bool) (r : P3 → Surd) : Res Solid :=
-    Res.asked "eased" "a round whose radius grows along its edge" do
-  let brep ← Brep.make s
+def easedEdges (s : Solid) (brep : Brep) (pick : Edge → Bool) (r : P3 → Surd) : Res Solid := do
   let named := s.surfTags
-  let spurs ← (brep.edges.filter (pick ·.mark)).filterMapM brep.spurOf
-  let flat := fun p => pick p && !spurs.any (·.edge.mark == p)
+  let spurs ← (brep.edges.filter pick).filterMapM brep.spurOf
+  let flat := fun e => pick e && !spurs.any (·.edge.is e)
   for e in brep.edges do
-    if flat e.mark then
+    if flat e then
       if let [some (Surf.cone c _ _), some (Surf.cone c' _ _)] := e.uses.map fun u => brep.surfs[u.surf]? then
         if c != c' then
           refuse .unsupported ("between two cones it is done only where they have one tip. After a set-back they have two: make this " ++
             "round first, and set its face back with the others") [.point e.mark]
-  let l ← if !spurs.isEmpty && !brep.edges.any (flat ·.mark) then pure [] else corners' brep flat fun _ => false
+  let l ← if !spurs.isEmpty && !brep.edges.any flat then pure [] else cornersOn brep flat fun _ => false
   let grown ← spurs.mapM fun c => do
     let sizes ← c.ends.mapM fun (q, _) => return r q * (← rootOf "an edge's length" ((q - c.tip).dot (q - c.tip))).inv
     let t := sizes.headD 0
@@ -2374,8 +2372,8 @@ def eased (s : Solid) (pick : P3 → Bool) (r : P3 → Surd) : Res Solid :=
     return done.withMark brep.exactness
   let b' ← Brep.make made
   if l.any (·.convex) || spurs.any (·.convex) then oneFrom brep b'
-  let ends := (brep.edges.filter fun e => flat e.mark).flatMap (·.corners) ++ spurs.flatMap (·.ends.map (·.1))
-  let kept := brep.edges.filter fun f => !pick f.mark && !f.corners.any ends.contains
+  let ends := (brep.edges.filter flat).flatMap (·.corners) ++ spurs.flatMap (·.ends.map (·.1))
+  let kept := brep.edges.filter fun f => !pick f && !f.corners.any ends.contains
   for (c, _, cone, ways) in grown do c.settles b' cone ways kept
   -- Nor is there anything new: every other face lies on a surface that had one, and every other edge along one that was there.
   let made' := parts.map (fun (_, t, _) => t) ++ grown.map fun (_, _, t, _) => t
@@ -2387,6 +2385,11 @@ def eased (s : Solid) (pick : P3 → Bool) (r : P3 → Surd) : Res Solid :=
   if b'.shown.any fun s => !isNew s && !brep.shown.any fun t => (t.same s).isSome then
     refuse .undecided "what the round leaves has a face that neither the part had nor the round makes"
   return done.withMark (brep.exactness.min b'.exactness)
+
+/-- `s.eased pick r` is `s.easedEdges` for the edges whose marks (`Edge.mark`) `pick` selects. -/
+def eased (s : Solid) (pick : P3 → Bool) (r : P3 → Surd) : Res Solid :=
+    Res.asked "eased" "a round whose radius grows along its edge" do
+  s.easedEdges (← Brep.make s) (pick ·.mark) r
 
 /-- `s.opened r` is the solid `s` with every convex edge filleted with radius `r` and every vertex rounded by a
 ball. It is the union of every ball of that radius inside the solid. -/
