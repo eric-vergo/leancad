@@ -272,7 +272,8 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   `after` out. Where `after` splits a part of one solid, what is left is one body without a name.
 * `(← part).split tool` gives two bodies, `f.inside` and `f.outside` for the feature `f`, and `Bodies.split` splits some or all of
   several. A body that no feature changes keeps its boundary and its report. `Spec.splitBodies_holds` says which bodies a split gives.
-  Where only a boundary tells on which side of the tool a body is, what a split gives of it is no more exact than that boundary.
+  What a split gives of a body is no more exact than what tells on which side of the tool the body is: a body that a rounded tool touches
+  is `rounded`, unless their boxes have a clear gap.
   Where one tool splits a part a second time, in another place, its names get the split before them: `right.knife.wall`.
   `Examples/Features/PuzzleCube.lean` splits a cube into 27.
 * `(← part).cutBy tool` cuts a solid from the bodies of a part, `keptIn` keeps what lies in it, `joinTo` joins it to one body, and

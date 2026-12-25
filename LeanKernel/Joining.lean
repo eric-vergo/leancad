@@ -26,23 +26,12 @@ bodies, union, cut, common
 
 namespace LeanKernel
 
-/-- `x.farFrom tool` is whether boxes of the body `x` and of the solid `tool` have a gap between them of more than a millionth of the largest
-coordinate. An angle that is `rounded` is off by far less (`degrees`). -/
-def Body.farFrom (x : Body) (tool : Solid) : Bool := match x.box?, tool.extent with
-  | some a, some b =>
-    let reach := [a.lo, a.hi, b.lo, b.hi].foldl (fun m (x, y, z) => [x, y, z].foldl (fun m c => max m c.abs) m) 0
-    ((a.grow (reach / 1000000)).meet b).isNone
-  | _, _ => false
-
-/-- `x.lies tool` is how the body `x` lies to the solid `tool`, and how exact what tells it is. Boxes tell it where they can, for the
-numbers of the recipes: with others than exact ones, whether two solids touch or overlap a little is no more exact than these. Rounded ones
-tell it exactly of solids that are far apart (`Body.farFrom`). Else the boundaries of the two parts tell it: that `x` is clear of `tool` the boundary of what they have in common,
+/-- `x.lies tool` is how the body `x` lies to the solid `tool`, and how exact what tells it is. Boxes tell it where they can
+(`Body.boxMark`). Else the boundaries of the two parts tell it: that `x` is clear of `tool` the boundary of what they have in common,
 that it is within, the boundary of the rest. -/
 def Body.lies (x : Body) (tool : Solid) : Res (Solid.Seen × Exactness) := do
   match x.box?.bind (x.solid.seenBy tool) with
-  | some s =>
-    let mark := x.solid.exactness.min tool.exactness
-    return (s, if mark == .exact || mark == .rounded && x.farFrom tool then x.boundMark else x.boundMark.min mark)
+  | some s => return (s, x.boxMark tool)
   | none =>
     let common := Body.of "" (x.solid ∩ tool)
     let mark := (← common.boundary.get).exactness
