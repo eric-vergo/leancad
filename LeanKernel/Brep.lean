@@ -528,6 +528,19 @@ def _root_.LeanKernel.Surf.tips : Surf → List P3
       | .error _ => []
   | _ => []
 
+/-- `ownsBox s b` is whether the zero set of the polynomial of `s` is the surface itself everywhere in the box `b` (`ownSheet`), as
+far as intervals tell. -/
+def ownsBox (s : Surf) (b : Box) : Bool :=
+  let p : V3 Iv := b.ivs
+  let above := fun (x : Iv) => decide ((0 : Rat) < x.lo)
+  match s with
+  | .cone c a _ => above ((p - V3.of c).dot (V3.of a))
+  | .spun c a q => let (x, y, _) := Surf.turning (α := Iv) a q (p - V3.of c); above (-(x * y))
+  | .lathe c a o g k b => let (x, y, _) := Surf.lathed (α := Iv) a o g k b (p - V3.of c); above (-(x * y))
+  | .torus c _ R r =>
+    (R - r).sign > 0 || (let x := Surf.twice (α := Iv) c R r p; above (if R.sign > 0 then x else -x))
+  | _ => true
+
 /-- `ownsNear s knots` is whether a curve through the points `knots`, along which the polynomial of `s` is zero, runs on the
 surface itself anywhere but at its tips, where its sheets meet. -/
 def ownsNear (s : Surf) (knots : Array (F3 × F3)) : Bool :=
@@ -1198,12 +1211,19 @@ def shared (surfs : List Surf) (l : List Found) : Res (List Found) := do
     if rivals.isEmpty then own else
     let all := pieces g reach
     let knots := g.floats
+    -- The pieces of a crossing where it bounds something. On a cone it does so on the nappe that it opens to alone
+    -- (`Along.branched`, `Tubed.branched`), so that the opposite cone does not hold it. Where no piece is told to be on a surface,
+    -- both pairs keep the curve, and the boundary does not close.
+    let opens := match g with
+      | .crossed _ _ a => a.flare.map fun _ => (a.c, a.k)
+      | .tubed _ (.cone o b _) _ => some (o, b)
+      | _ => none
+    let real := (all.getD []).filter fun b => opens.all fun (o, k) => decide ((0 : Rat) < ((b.ivs - V3.of o).dot (V3.of k) : Iv).lo)
     let holds := ((rivals.flatMap fun (_, i, j) => [i, j]).eraseDups.filter fun i => i = own.2.1 || i = own.2.2 ||
       (surfs[i]?).any fun s => (all.all fun all => all.all fun b => (s.poly b.ivs).hasZero) &&
         match g with
-        -- A trace covers a part of what the polynomials share, a crossing all of it, whatever sheets that is on.
         | .traced _ => ownsNear s knots && Arc.liesOn s knots
-        | _ => match g.meets s knots with | .ok none => true | _ => false)
+        | _ => real.any (ownsBox s) && match g.meets s knots with | .ok none => true | _ => false)
     (rivals.filter fun (_, i, j) => holds.contains i && holds.contains j).foldl (fun x y => if sooner y x then y else x) own
   let kept := (l.map fun x => (x, Task.spawn fun _ => keeper x.1 x.2.2)).map fun (x, k) => (x, k.get)
   let given := kept.filterMap fun ((g, _, reach), k) => if k == pairOf g then none else k.map (·, reach)

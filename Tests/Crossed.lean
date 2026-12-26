@@ -118,6 +118,14 @@ def opposite : List (Solid × Solid) :=
   let half := fun (s : Surd) => prim [(.cone (vec 0 0 0) (vec s 0 0) 1, false)] none
   [(half 1, half (-1)), (half (-1), half 1)]
 
+/-- The solids `parts` have volumes that come to that of `whole` together, as far as their enclosures tell. -/
+def comeTo (whole : Solid) (parts : List Solid) : Bool :=
+  match whole.report, parts.mapM report with
+  | .ok w, .ok l =>
+    let (v, sum) := (w.volume.enclose, (Val.sum (l.map (·.volume))).enclose)
+    sum.lo ≤ v.hi && v.lo ≤ sum.hi
+  | _, _ => false
+
 /-- The boundary of `s` closes with this many edges and faces on this many surfaces. -/
 def counts (s : Solid) (edges surfs : Nat) : Bool := match Brep.make s with
   | .ok b => b.edges.length == edges && b.sided.length == surfs && b.faces.toOption.isSome
@@ -155,7 +163,21 @@ def checks : List (String × (Unit → Bool)) :=
       counts (ring \ l) 4 2 && counts ((ring \ l) \ r) 8 3 && counts (ring ∩ (l ∪ r)) 8 3,
    test "a ball about the tip of two opposite cones, cut flat beside it" fun _ => opposite.all fun (l, r) =>
       let flat := halfSpace (vec 0 1 0) (1 / 2)
-      counts ((ball (vec 0 0 0) 5 ∩ (l ∪ r)) ∩ flat) 6 4 && counts (((ball (vec 0 0 0) 5 \ l) \ r) ∩ flat) 6 4]
+      counts ((ball (vec 0 0 0) 5 ∩ (l ∪ r)) ∩ flat) 6 4 && counts (((ball (vec 0 0 0) 5 \ l) \ r) ∩ flat) 6 4,
+   test "a ball aside of the tip of two opposite cones has a rim on each" fun _ => opposite.all fun (l, r) =>
+      let ball := ball (vec 0 (1 / 2) 0) 3
+      counts (ball ∩ l) 1 2 && counts (ball ∩ (l ∪ r)) 2 3 && counts ((ball \ l) \ r) 2 3 &&
+        comeTo ball [ball ∩ l, ball ∩ r, (ball \ l) \ r],
+   test "a rod across the axis of two opposite cones has two rims on each" fun _ => opposite.all fun (l, r) =>
+      let rod := cylinder (vec (1 / 2) 0 (-6)) (vec (1 / 2) 0 6) 1
+      counts (rod ∩ (l ∪ r)) 4 3 && counts ((rod \ l) \ r) 6 5 && comeTo rod [rod ∩ l, rod ∩ r, (rod \ l) \ r],
+   test "a ring aside of the axis of two opposite cones has the edges of both" fun _ => opposite.all fun (l, r) =>
+      let ring := fun (x : Surd) => prim [(.torus (vec x 2 0) (vec 1 0 0) 3 1, false)] none
+      counts (ring 0 ∩ l) 2 2 && counts (ring 0 ∩ (l ∪ r)) 4 3 && counts ((ring 0 \ l) \ r) 4 3 &&
+        counts (ring (1 / 2) ∩ (l ∪ r)) 2 2 && counts (((ring (1 / 2)) \ l) \ r) 2 2,
+   test "parts of two rings that meet in a plane share its curves" fun _ =>
+      let half := fun (s : Surd) => ring (vec s 0 0) z 3 1 ∩ halfSpace (vec s 0 0) 0
+      counts (half 1 ∪ half (-1)) 2 2 && counts (half (-1) ∪ half 1) 2 2]
 
 /-- Run the tests, print each that fails and a line that counts them, and return how many failed. -/
 def run (say : String → IO Unit) : IO Nat := do

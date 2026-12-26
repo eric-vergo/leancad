@@ -308,9 +308,11 @@ def key : Curve → Option Arc × List Surd :=
     let (n, mx, my, xx, yy, xy) := a.mean
     let (p, q, r) := a.root.getD (0, 0, 0)
     (none, of a.c ++ of a.k ++ of a.e ++ of a.f ++ [n, mx, my, xx, yy, xy, p, q, r, a.flare.getD 0])
-  | tubed _ _ a =>
+  -- On a cone it is the part on the nappe that the cone opens to, and the opposite cone gives the other part.
+  | tubed _ t a =>
     let (n, mx, my, xx, yy, xy) := a.mean
-    (none, of a.c ++ of a.n ++ of a.u ++ of a.f ++ [n, mx, my, xx, yy, xy, a.root.1] ++ a.root.2.flatMap fun (p, q, r) => [p, q, r])
+    let opens : Surd := match t with | .cone _ b _ => if (b.dot a.f).sign > 0 then 1 else -1 | _ => 0
+    (none, of a.c ++ of a.n ++ of a.u ++ of a.f ++ [n, mx, my, xx, yy, xy, a.root.1, opens] ++ a.root.2.flatMap fun (p, q, r) => [p, q, r])
   | traced g => (some g, [])
 
 def toString : Curve → String
