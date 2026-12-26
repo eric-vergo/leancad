@@ -1926,11 +1926,12 @@ def edgeEndShapes : List (String × Res Solid × String × List (String × Int) 
      (ell ∩ prim [(.sphere (vec (-4) (-4) 4) 68, false)] none).bevelled foot flat one,
      "1923.7524644", [("plane", 6), ("sphere", 1)], 11, 6),
    -- The corner of a notch touches the rim, and one of its walls there is square to it. The solid goes on whole below. What
-   -- comes off is half a turn of a triangle of area 1/20, whose centroid is 301/60 from the axis.
+   -- comes off is half a turn of a triangle of area 1/20, whose centroid is 301/60 from the axis. The top is a half disc and a
+   -- sliver that touch at the notch's corner, and the wall's plane has the wall on one side and the end of the chamfer on the other.
    ("a cone's upper rim chamfered up to where the corner of a notch touches it",
      (Solid.frustum (vec 0 0 0) (vec 0 0 4) 8 5 ∩ (halfSpace (vec (-1) (-1) 0) (-5) ∪ halfSpace (vec 1 0 0) 0)).bevelled
        (· == vec (-4) (-3) 4) (fun s => s.side (vec 0 0 4) == 0) (.two (ratio 1 4) (ratio 1 2)),
-     "359.97249311", [("plane", 5), ("cone", 2)], 16, 11),
+     "359.97249311", [("cone", 2), ("plane", 6)], 16, 10),
    ("an angle iron chamfered almost down to the inner corner",
      (angleIron 1).bevelled (· == vec 0 20 0) flat (.two (ratio 99 10) (ratio 99 10)), "13039.8", [("plane", 9)], 21, 14),
    ("a thin angle iron rounded almost down to the inner corner",
