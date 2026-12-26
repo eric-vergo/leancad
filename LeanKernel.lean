@@ -4,6 +4,7 @@ import LeanKernel.Checked
 import LeanKernel.Edit
 import LeanKernel.Feature
 import LeanKernel.Fewer
+import LeanKernel.Gear
 import LeanKernel.Outlined
 import LeanKernel.Planes
 import LeanKernel.Select
