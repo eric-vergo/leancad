@@ -178,6 +178,31 @@ def Part.faults (p : Part) : List String :=
 hole that takes the root away, or with one that cuts it in two. -/
 def bracketSizes : List Surd × List Surd := ([q 17 4, q 9 2, 5, 9, 40, 400], [q 1 2, 1, q 5 4, 2, 3, q 7 2, 4])
 
+/-- One layer of a cube 57 wide that is cut in six directions, seen from the way `a`: a flat side, a ball, a cone with its tip in
+the middle of the cube, a smaller ball, and a steep cone. -/
+def layer (f : String) (a : P3) : Res Solid := feature (name := f) do
+  let o := vec 0 0 0
+  let flank := prim [(.cone o a (.ofRat ((176 / 57) ^ 2)), false)] none
+  let shaft := prim [(.cone (a.smul 2) a (.ofRat ((21 / 62) ^ 2)), false)] none
+  return (halfSpace (-a) (q (-19) 2) ∪ (ball o (q 193 10) ∩ flank)) \ (ball o 15 \ shaft)
+
+/-- The three pieces of the cube, each with the edges between the cones that have the middle of the cube for their tip, and its volume
+with those rounded. What a round takes or fills was also found from the solid angle between the edge and the ball that rolls along
+it: 0.6622302, 0.5261415 and 0.8365890. -/
+def puzzle : List (Res Solid × List EdgePick × String) :=
+  let cube := block (vec (-57/2) (-57/2) (-57/2)) (vec (57/2) (57/2) (57/2))
+  let (up, back, front) := (layer "up" (vec 0 0 1), layer "back" (vec 0 1 0), layer "front" (vec 0 (-1) 0))
+  let (right, left) := (layer "right" (vec 1 0 0), layer "left" (vec (-1) 0 0))
+  let edge := fun (a b : String) => EdgePick.edge s!"{a}.piece3.wall" s!"{b}.piece3.wall"
+  let sides := [edge "back" "right", edge "back" "left", edge "front" "right", edge "front" "left"]
+  [(do return cube ∩ (← up) ∩ (← right) ∩ (← back), [edge "up" "right", edge "up" "back", edge "right" "back"], "7365.769115"),
+    (do return ((cube ∩ (← up) ∩ (← back)) \ (← right)) \ (← left),
+      [edge "up" "right", edge "up" "left", edge "back" "right", edge "back" "left"], "7133.100978"),
+    (do return ((((cube ∩ (← up)) \ (← back)) \ (← right)) \ (← left)) \ (← front), sides, "4665.104431")]
+
+/-- The volume of `s` to six places. -/
+def volumeOf (s : Solid) : Res (Option String) := return (← (← Brep.make s).measure).volume.decimal? 6
+
 def checks : List (String × Bool) := [
   ("the rounds of a bracket stay on their edges while its first block goes from 17/4 to 400, or are refused with a reason",
     let r : Surd := q 1 16
@@ -381,7 +406,26 @@ def checks : List (String × Bool) := [
     let apart := prim [(.cone tip (vec 0 0 1) (q 9 4), false), (.cone (vec 1 0 0) (vec 1 0 0) (q 9 4), false)] none ∩ ball tip 5
     saying "make this round first, and set its face back with the others" (apart.eased (fun p => p.y.sign > 0) fun _ => q 1 10) &&
       saying "so that it is to the distance from the tip as at the edge's other end" (eased fun _ => q 1 10) &&
-      saying "no ball of that size touches both faces there; take a smaller radius" (eased fun p => (p.dot p).root?.getD 0 * q 1 4))]
+      saying "no ball of that size touches both faces there; take a smaller radius" (eased fun p => (p.dot p).root?.getD 0 * q 1 4)),
+  ("edges between cones with one tip are rounded by name, with a radius that grows from the tip", puzzle.all fun (s, l, size) => (do
+    let t ← (← s).easedOn l (q 12 25)
+    return (t.exactness, ← volumeOf t) : Res _).toOption == some (.exact, some size)),
+  ("a round that grows from the tip is refused with its reason",
+    let tip := vec 0 0 0
+    let two := fun (o : P3) (a b : String) => do
+      let l ← feature (return prim [(.cone o (vec 0 0 1) (q 9 4), false)] none) a
+      let r ← feature (return prim [(.cone o (vec 1 0 0) (q 9 4), false)] none) b
+      return l ∩ r ∩ ball o 5
+    let edge := fun (a b : String) (n : Nat) => EdgePick.edge a b (count := n)
+    let one := two tip "up" "right"
+    let far := vec 20 0 0
+    let both := do return (← one) ∪ (← two far "up2" "right2")
+    saying "its radius is not above 0" (do (← one).easedOn [edge "up.wall" "right.wall" 2] 0) &&
+      saying "no edge is picked" (do (← one).easedOn [] 1) &&
+      saying "take a smaller radius" (do (← one).easedOn [edge "up.wall" "right.wall" 2] 4) &&
+      saying "round it with one radius" (do (← of "base" (block tip (vec 1 1 1))).easedOn [edge "base.top" "base.right" 1] (q 1 9)) &&
+      saying "round those of each tip by themselves" (do
+        (← both).easedOn [edge "up.wall" "right.wall" 2, edge "up2.wall" "right2.wall" 2] (q 1 9)))]
 
 def run (say : String → IO Unit) : IO Nat := do
   let mut failed := 0

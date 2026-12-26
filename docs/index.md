@@ -266,9 +266,9 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   to them. `(← split1).setback ["split1"] (1 / 10)` does so on every body with all faces that the split made, which leaves a gap of
   twice as much between two bodies that touched. Copies of what the split made move too, and `Bodies.facesMadeBy` tells beforehand
   how many faces on which bodies. The faces keep their names, and where they cannot it is refused. With `t` below 0 bodies that
-  touched overlap afterwards. Do it before the edges there are
-  rounded, or pick the rounds too. Where a face
-  would vanish, it is refused, with an amount that fits if one is found.
+  touched overlap afterwards. A feature is named as at the front of its faces' names, or after the name and number of a copy: `up` in
+  `up.wall` and `mir.2.up.wall`, not in `cuts.up.plane`. Do it before the edges there are rounded, or pick the rounds too. Where a
+  face would vanish, it is refused, with an amount that fits if one is found.
 * `filletedOnEach` makes rounds of several radii at once. `shelledOn faces t` hollows a part out to a wall of thickness `t`, open at
   `faces`, and with `(outward := true)` puts the wall round it. The far side of the wall behind `base.right` is `hollow.base:right` for
   the feature `hollow` that makes the shell. `draftedOn faces pull level a` tilts faces, which keep their names.
@@ -302,6 +302,7 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
 * A body that `withBody` adds may overlap another one, as where a later feature makes room for it. Nothing about it is decided
   by the others, so each body is as exact as its own recipe. `Bodies.overlaps` tells which pairs of
   the bodies of a part are not shown to be apart, from their finished recipes, whatever features made them (`LeanKernel/Overlap.lean`).
+  With numbers that are not exact, this has the mark of the bodies that were compared (`Bodies.meetings`).
   Only where there is none do the volumes of the bodies add up to that of the part. `Spec.partsApart_holds` says what the recipes alone show.
 * `(← part).splitEach [("up", ← lid), ("right", ← side)]` splits by several tools in one feature. A body is named after the tools it
   lies in, `f.up.right`, or `f.core` where it lies in none. `(← part).keep l` takes the bodies that `l` names, `without l` the
@@ -812,7 +813,8 @@ nearer and nearer ones. A round whose radius varies along its edge is made only 
 
 Between two round cones with one tip, or such a cone and a plane through its tip, a straight edge runs out from the tip. No ball
 of one size rolls along it, but one that grows evenly from the tip does, and all its sizes lie in one cone with the same tip. So
-`eased` makes that round exactly, where the radius it is given is 0 at the tip and grows evenly from there (`Spur`). The boundary of the
+`eased` makes that round exactly, where the radius it is given is 0 at the tip and grows evenly from there (`Spur`), and `easedOn`
+for edges picked by name and the radius at their farthest end. A set-back takes the tips apart, so it comes after. The boundary of the
 result has to have the new face with a line along each of the two cones and one edge at each end, and the edges that the round does not
 reach have to be there as they were. Otherwise the round is refused.
 

@@ -105,6 +105,10 @@ def ifSolid {α : Type} (b : Built) (operation told : String) (change : Solid �
 def filletedOn (b : Built) (edges : List EdgePick) (r : Surd) : Res Built :=
   b.ifSolid "filletedOn" s!"a round of radius {r}" fun s => return .solid (← s.filletedOn edges r)
 
+/-- A round of edges that grows from the tip of a cone, which only an exact solid can have. -/
+def easedOn (b : Built) (edges : List EdgePick) (r : Surd) : Res Built :=
+  b.ifSolid "easedOn" s!"a round that grows from the tip of a cone to the radius {r}" fun s => return .solid (← s.easedOn edges r)
+
 /-- A chamfer of edges, which only an exact solid can have. -/
 def chamferedOn (b : Built) (edges : List EdgePick) (bevel : Solid.Bevel) (first : List FacePick := []) : Res Built :=
   b.ifSolid "chamferedOn" (bevel.told "a chamfer") fun s => return .solid (← s.chamferedOn edges bevel first)

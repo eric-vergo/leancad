@@ -126,7 +126,7 @@ def isPieced : Solid → Bool
 
 /-- `s.plainly anew` is the recipe `s` with each part that is a union, and in which nothing is noted, replaced by what `anew` gives for it, and
 the least mark that `anew` gives. A part for which it gives none stays as it is, with what is in it replaced so. -/
-def plainly (anew : Solid → Option (Solid × Exactness)) (s : Solid) : Solid × Exactness :=
+protected def plainly (anew : Solid → Option (Solid × Exactness)) (s : Solid) : Solid × Exactness :=
   let parts := fun (_ : Unit) => match s with
     | prim .. | refused _ => (s, .exact)
     | union a b => let (a, m) := a.plainly anew; let (b, n) := b.plainly anew; (union a b, m.min n)
@@ -307,9 +307,17 @@ def setHolds (called : Surf × Bool → String) (before after : Brep) (move : Su
   | some f => refuse .unsupported s!"{called f} would not meet the faces beside it as before" [.surf f.1]
   | none => refuse .unsupported "its faces would not meet each other as before"
 
-/-- `isMadeBy t f` is whether the feature `f` stands anywhere in front of the last part of the name `t` of a face. The feature that made the face
-does, and so do those that copied it or cut the body again since then: `mir.2.cut.plane` is made by `cut` and by `mir`. -/
-def isMadeBy (t f : String) : Bool := (s!".{t}".splitOn s!".{f}.").length > 1
+/-- Whether `t` is the number of a copy (`Copy.number`): `3`, or `3-2` in a pattern along two directions. -/
+def isCopyNumber (t : String) : Bool := t.toList.head?.any Char.isDigit && t.toList.all fun c => c.isDigit || c == '-'
+
+/-- `isMadeBy t f` is whether the feature `f` made the face of the name `t`, or copied it. The name begins with that of the feature that made
+it, after what copies put in front, which is a name and a number for each: `mir.2.cut.plane` is made by `cut` and by `mir`. What
+follows is no feature: `cuts.up.plane`, where `cuts` split by a tool called `up`, is made by `cuts` alone. -/
+def isMadeBy (t f : String) : Bool :=
+  let rec go : List String → Bool
+    | x :: n :: rest => !rest.isEmpty && isCopyNumber n && go rest || x == f
+    | _ => false
+  go (t.splitOn ".")
 
 /-- `s.withTheirFeature shown picked features` is the sides of the parts of the recipe `s`, each with whether the solid is inside its surface,
 that have a name of one of `features`, or of a feature with faces among the faces `shown` of `s` that are all `picked`. -/
@@ -335,13 +343,16 @@ def namedBy (names : Surf × Bool → List String) (turned : Bool) : Solid → S
     if n.mark == .exact && n.remarks.isEmpty then inner else note { mark := n.mark, remarks := n.remarks } inner
 
 /-- `made.keepingNames s b c names move` is the solid `made`, with the boundary `c`, in which each face has the names of the face of `s` that
-it was: `names` is those of the faces of its boundary `b` (`Brep.faceNaming`), and `move` says where each face went. It is `made` itself
-where that is so already, or where the surfaces of `s` have no names of features. It is refused where a face cannot keep its names. -/
+it was, or of all those that came to lie on one surface: `names` is those of the faces of its boundary `b` (`Brep.faceNaming`), and `move`
+says where each face went. It is `made` itself where that is so already, or where the surfaces of `s` have no names of features. It is
+refused where a face cannot keep its names. -/
 def keepingNames (made s : Solid) (b c : Brep) (names : List Naming) (move : Surf × Bool → Option (Surf × Bool)) : Res Solid := do
   if !s.isNamed then return made
-  let want : List ((Surf × Bool) × Naming) := (b.faceSides.zip names).filterMap fun ((i, out), n) => do
+  let went : List ((Surf × Bool) × Naming) := (b.faceSides.zip names).filterMap fun ((i, out), n) => do
     let f ← b.surfs[i]?
     return (← move (f, out), n)
+  -- Faces that come to lie on one surface are one face with the names of all.
+  let want := went.map fun (f, _) => (f, Naming.join ((went.filter fun (g, _) => facesAs f g).map (·.2)))
   let alike := fun (l m : List String) => l.all m.contains && m.all l.contains
   let lost := fun (made : Solid) =>
     let now : List ((Surf × Bool) × Naming) := (c.faceSides.zip (c.faceNaming made (c.edgeNaming made))).filterMap fun ((i, out), n) =>
@@ -467,8 +478,9 @@ def facesMadeBy (s : Solid) (b : Brep) (features : List String) : Res (List (Nat
 
 /-- `s.setbackOn faces t madeBy` sets the faces that `faces` picks back by `t`: each moves along its normals, into the solid where `t` is above 0,
 so that material comes off, and out of it where `t` is below 0, so that some is added. All other faces stay on their surfaces, and
-where they meet a face that moved, they end sooner or run on to it. Every face and every edge is still there afterwards, and the
-faces keep their names; where a face or an edge would vanish, the change is refused, with the face and an amount that fits.
+where they meet a face that moved, they end sooner or run on to it. Every face and every edge is still there
+afterwards, with a new short edge at most where more than three faces met, and the faces keep their names; where a face or an edge would
+vanish, the change is refused, with the face and an amount that fits.
 
 `madeBy` picks more faces, all those that the features of these names made, as a split made the walls of the bodies on
 either side of it. A face that is one with a face of a feature that is not named is refused, as is one that runs on smoothly into a

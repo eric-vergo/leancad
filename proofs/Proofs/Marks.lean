@@ -160,6 +160,13 @@ where concave and convex edges are both picked. -/
 def filletedMark : Prop := ∀ (s t : Solid) (b : Brep) pick r chain,
   Brep.make s = .ok b → s.filleted pick r chain = .ok t → t.exactness ≤ b.exactness
 
+/-- Fillets of varying radius on a given boundary are no more exact than it. -/
+def easedEdgesMark : Prop := ∀ (s t : Solid) (b : Brep) pick r, s.easedEdges b pick r = .ok t → t.exactness ≤ b.exactness
+
+/-- Fillets that grow from the tip of a cone, of edges picked by name, are no more exact than the boundary they are found on. -/
+def easedOnMark : Prop := ∀ (s t : Solid) (b : Brep) edges r,
+  Brep.make s = .ok b → s.easedOn edges r = .ok t → t.exactness ≤ b.exactness
+
 /-- Fillets of varying radius are no more exact than the boundary they are found on. -/
 def easedMark : Prop := ∀ (s t : Solid) (b : Brep) pick r,
   Brep.make s = .ok b → s.eased pick r = .ok t → t.exactness ≤ b.exactness
@@ -563,12 +570,24 @@ theorem Spec.draftedOnMark_holds : Spec.draftedOnMark := fun s t b faces pull le
     | split at h
     | cases h
 
-theorem Spec.easedMark_holds : Spec.easedMark := fun s t b pick r h1 h => by
-  simp only [Solid.eased, h1, ok_bind, Res.asked_eq_ok] at h
+theorem Spec.easedEdgesMark_holds : Spec.easedEdgesMark := fun s t b pick r h => by
+  simp only [Solid.easedEdges] at h
   repeat' (first | obtain ⟨_, _, h⟩ := bind_eq_ok.1 h | split at h)
   all_goals first
     | exact ok_withMark h
     | exact Exactness.le_trans (ok_withMark h) (Exactness.min_le_left _ _)
+
+theorem Spec.easedMark_holds : Spec.easedMark := fun s t b pick r h1 h => by
+  simp only [Solid.eased, h1, ok_bind, Res.asked_eq_ok] at h
+  exact Spec.easedEdgesMark_holds s t b _ r h
+
+theorem Spec.easedOnMark_holds : Spec.easedOnMark := fun s t b edges r h1 h => by
+  simp only [Solid.easedOn, h1, ok_bind, Res.asked_eq_ok] at h
+  repeat' first
+    | exact Spec.easedEdgesMark_holds s t b _ _ h
+    | obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
+    | split at h
+    | cases h
 
 theorem Spec.editedMark_holds : Spec.editedMark := fun s t b change h1 h => by
   simp only [Solid.edited, h1, ok_bind, Res.asked_eq_ok] at h

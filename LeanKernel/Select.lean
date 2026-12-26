@@ -19,7 +19,7 @@ faces in one plane, an edge of the one is told from an edge of the other.
 * `LeanKernel.Brep.pickEdges`, `LeanKernel.Brep.pickFaces`: what is picked, by its place in the boundary.
 * `LeanKernel.Brep.edgePicks`, `LeanKernel.Brep.facePicks`: the picks to write for edges and faces that a person points at.
 * `LeanKernel.Solid.faceFrame`: the frame of a flat face.
-* `LeanKernel.Solid.filletedOn`, `LeanKernel.Solid.filletedOnEach`, `LeanKernel.Solid.chamferedOn`,
+* `LeanKernel.Solid.filletedOn`, `LeanKernel.Solid.easedOn`, `LeanKernel.Solid.filletedOnEach`, `LeanKernel.Solid.chamferedOn`,
   `LeanKernel.Solid.shelledOn`, `LeanKernel.Solid.draftedOn`: rounds, chamfers, shells and drafts of what is picked.
 
 ## Tags
@@ -275,6 +275,27 @@ def filletedOn (s : Solid) (edges : List EdgePick) (r : Surd) : Res Solid := Res
   (made r).mapError fun e => match b.roundRoom l with
     | some m => if m.lt r then fitting e [m] s!"a radius of {m} fits" fun _ => made m else e
     | none => e
+
+/-- `s.easedOn edges r` rounds the edges that `edges` picks, each running straight down from the tip of a cone between two cones with
+that tip or such a cone and a plane through it. The radius grows evenly from 0 at the tip, which all the edges have in common, and
+is `r` at that one of their ends that is farthest from it (`easedEdges`). -/
+def easedOn (s : Solid) (edges : List EdgePick) (r : Surd) : Res Solid :=
+    Res.asked "easedOn" s!"a round that grows from the tip of a cone to the radius {r}" do
+  if r.sign ≤ 0 then refuse .invalid "its radius is not above 0" [.number r]
+  if edges.isEmpty then refuse .invalid "no edge is picked"
+  let b ← Brep.make s
+  let l := (← b.pickEdges s edges).filterMap (b.edges[·]?)
+  let spurs ← l.mapM fun e => do
+    let some c ← b.spurOf e |
+      refuse .unsupported "an edge does not run straight down from the tip of a cone; round it with one radius" [.point e.mark]
+    return c
+  let tip := (spurs.head?.map (·.tip)).getD (vec 0 0 0)
+  if let some c := spurs.find? (·.tip != tip) then
+    refuse .unsupported "the edges run from different tips; round those of each tip by themselves" [.point c.edge.mark]
+  let square := fun (p : P3) => (p - tip).dot (p - tip)
+  let far := (spurs.flatMap (·.ends)).foldl (fun m (q, _) => if m.lt (square q) then square q else m) (0 : Surd)
+  let share := r * (← rootOf "the distance of an edge's end from the tip" far).inv
+  s.easedEdges b (fun e => l.any (·.is e)) fun p => ((square p).root?.getD 0) * share
 
 /-- `s.filletedOnEach rounds` rounds the edges that each `(edges, r)` of `rounds` picks with the radius `r`, all at
 once and all found on `s`, with those that run on smoothly from them. Where rounds of two radii end at one corner,

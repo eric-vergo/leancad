@@ -306,6 +306,6 @@ theorem surfsOf_fewer? {s t : Solid} {half : Bool} {cut : String} (h : s.fewer? 
   exact of_decide_eq_true e ▸ hg
 
 /-- `s.fewer half` is `s.fewer? half`, or `s` itself where that is none. -/
-def fewer (s : Solid) (half : Bool) : Solid := (s.fewer? half).getD s
+protected def fewer (s : Solid) (half : Bool) : Solid := (s.fewer? half).getD s
 
 end LeanKernel.Solid
