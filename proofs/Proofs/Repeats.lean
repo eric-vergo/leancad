@@ -137,7 +137,7 @@ private theorem mem_once {g : List Solid → Solid → Bool} : ∀ (l r : List S
 /-- Each copy is the image by an isometry of something that one of the features took away. -/
 theorem isTakenCopy_of_mem {parts l : List Solid} {features : List String} {c : List Copy} {n : String} (hs : ∀ s ∈ parts, s.Fit)
     (hc : ∀ x ∈ c, x.Fit) (h : Solid.takenCopies parts features c n = .ok l) : ∀ u ∈ l, IsTakenCopy parts features u := by
-  simp only [takenCopies] at h
+  simp only [Solid.takenCopies] at h
   split at h
   · simp [bind, Except.bind] at h
   obtain ⟨tools, ht, h⟩ := bind_eq_ok.1 h
