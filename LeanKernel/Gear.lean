@@ -215,7 +215,7 @@ def Rack.near (r : Rack) (within : Rat) : Rat := within / (20 * (r.pitch + 1))
 
 /-- `r.side within` is the side of a space that the rack `r` cuts. As many circles are taken for the flank as keep 16 points of the involute on
 each of them within `within`, at most 12. The root is one circle, through the ends of the two flanks and the lowest point that the rack cuts. It
-stays within 1/20 of the curve that the rack's round corner cuts, and leaves no more there for the tip of another gear to meet. -/
+stays within about 1/10 of the curve that the rack's round corner cuts, and leaves no more there for the tip of another gear to meet. -/
 def Rack.side (r : Rack) (within : Rat) : Option Side := (List.range 12).findSome? fun n => do
   let (bottom, top) := (r.foot.1, r.top)
   let joints := (List.range (n + 2)).map fun (i : Nat) =>
@@ -292,7 +292,7 @@ teeth on the `z` axis and in mesh with it.
 
 The flanks are arcs, within `within` of the involute in the unit of the other numbers, 0.005 unless it is given. This is measured, at 17 points
 along each arc, and each space is turned to its place to within 1/20 of `within` at the tip. So the gear is marked as rounded, and its remarks
-tell the distance. The arc in the root is within about 1/20 of the module of the rack's own curve, and leaves room for the tips of any other
+tell the distance. The arc in the root is within about 1/10 of the module of the rack's own curve, and leaves room for the tips of any other
 gear. With few teeth the rack cuts into the foot of the flank, as it does where gears are cut. A gear is refused, with the smallest number of
 teeth, where that or a pointed tooth would leave less than 11 teeth in 10 in contact with a gear like it.
 
