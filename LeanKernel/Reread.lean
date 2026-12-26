@@ -1029,6 +1029,9 @@ def check (first : Nat) (text : String) (book : Ledger) : Res Verdict := do
       let far := 2 * size + d
       shown (← g.on s d far) s!"another {s.kind}" s!"{named s} as it is written"
       shown ((facing s out (normals g far)).map (· == f.sense)) s!"{named s} that faces the other way" s!"which way {named s} faces"
+      -- Two outlines on either side of one edge bound two regions, and a face is one. `seamless` joins them.
+      let ways := f.loops.map fun l => (l.map (·.1)).eraseDups
+      unless ways.flatten.eraseDups.length = ways.flatten.length do differs s!"{named s} that an edge cuts in two"
       let l := loops.getD f.number none
       unless !f.loops.isEmpty && l.any (g.covers s out · d far) do leave s!"whether {named s} covers its face"
       -- The seams are the edges that the solid does not have.
