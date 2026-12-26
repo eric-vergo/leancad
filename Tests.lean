@@ -1858,11 +1858,6 @@ def edgeEndRefusals : List (String × Res Solid × Refusal.Kind × String) :=
      (Solid.cylinder (vec (-60) 0 0) (vec 60 0 0) 24 ∪ Solid.cylinder (vec 0 0 0) (vec 0 0 57) 17).filleted
        (fun p => p.x * p.x + p.y * p.y == 289 && p.z != 57) 4,
      .unsupported, "the edge between a cylinder and a cylinder is neither straight nor a circle nor an ellipse"),
-   -- The corner of a notch touches the rim, and one of its walls there is square to it. The solid goes on whole below.
-   ("a cone's upper rim chamfered up to where the corner of a notch touches it",
-     (Solid.frustum (vec 0 0 0) (vec 0 0 4) 8 5 ∩ (halfSpace (vec (-1) (-1) 0) (-5) ∪ halfSpace (vec 1 0 0) 0)).bevelled
-       (· == vec (-4) (-3) 4) (fun s => s.side (vec 0 0 4) == 0) (.two (ratio 1 4) (ratio 1 2)), .noRoot,
-     "where a conic meets a surface is no square root"),
    ("a chamfer up to where a hole's corner touches the edge, the wall there square to it",
      cornerHole.bevelled (· == vec 10 4 10) (fun _ => false) (.two 1 1), .unsupported, untold),
    ("a chamfer from there on", cornerHole.bevelled (· == vec 10 14 10) (fun _ => false) (.two 1 1), .undecided, unended),
@@ -1875,7 +1870,8 @@ def edgeEndRefusals : List (String × Res Solid × Refusal.Kind × String) :=
    ("a corner rounded by a radius that grows, under a boss that stands on it",
      (slab40 ∪ Solid.cylinder (vec 1 1 5) (vec 1 1 15) (ratio 1 2)).eased foot (fun p => if p.z == 0 then 8 else 10),
      .unsupported, "a change that varies along its edge, with something past the edge's end"),
-   ("a round from there on", cornerHole.filleted (· == vec 10 14 10) 1, .undecided, unended),
+   -- The edge runs on into the first one, so the round would go on there.
+   ("a round from there on", cornerHole.filleted (· == vec 10 14 10) 1, .unsupported, untold),
    ("the same corner under that block, where the chamfer opens a small cavity too",
      ((slab40 ∪ block (vec (-1) (-1) 10) (vec 2 2 14)) \ block (vec 1 1 4) (vec 2 2 6)).bevelled foot (fun _ => false) (.two 5 5),
      .invalid, loose),
@@ -1929,6 +1925,12 @@ def edgeEndShapes : List (String × Res Solid × String × List (String × Int) 
    ("a filled corner that ends under a ball which falls away from it",
      (ell ∩ prim [(.sphere (vec (-4) (-4) 4) 68, false)] none).bevelled foot flat one,
      "1923.7524644", [("plane", 6), ("sphere", 1)], 11, 6),
+   -- The corner of a notch touches the rim, and one of its walls there is square to it. The solid goes on whole below. What
+   -- comes off is half a turn of a triangle of area 1/20, whose centroid is 301/60 from the axis.
+   ("a cone's upper rim chamfered up to where the corner of a notch touches it",
+     (Solid.frustum (vec 0 0 0) (vec 0 0 4) 8 5 ∩ (halfSpace (vec (-1) (-1) 0) (-5) ∪ halfSpace (vec 1 0 0) 0)).bevelled
+       (· == vec (-4) (-3) 4) (fun s => s.side (vec 0 0 4) == 0) (.two (ratio 1 4) (ratio 1 2)),
+     "359.97249311", [("plane", 5), ("cone", 2)], 16, 11),
    ("an angle iron chamfered almost down to the inner corner",
      (angleIron 1).bevelled (· == vec 0 20 0) flat (.two (ratio 99 10) (ratio 99 10)), "13039.8", [("plane", 9)], 21, 14),
    ("a thin angle iron rounded almost down to the inner corner",

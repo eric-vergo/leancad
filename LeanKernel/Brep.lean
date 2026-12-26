@@ -1199,9 +1199,10 @@ def shared (surfs : List Surf) (l : List Found) : Res (List Found) := do
     let all := pieces g reach
     let knots := g.floats
     let holds := ((rivals.flatMap fun (_, i, j) => [i, j]).eraseDups.filter fun i => i = own.2.1 || i = own.2.2 ||
-      (surfs[i]?).any fun s => (all.all fun all => all.all fun b => (s.poly b.ivs).hasZero) && ownsNear s knots &&
+      (surfs[i]?).any fun s => (all.all fun all => all.all fun b => (s.poly b.ivs).hasZero) &&
         match g with
-        | .traced _ => Arc.liesOn s knots
+        -- A trace covers a part of what the polynomials share, a crossing all of it, whatever sheets that is on.
+        | .traced _ => ownsNear s knots && Arc.liesOn s knots
         | _ => match g.meets s knots with | .ok none => true | _ => false)
     (rivals.filter fun (_, i, j) => holds.contains i && holds.contains j).foldl (fun x y => if sooner y x then y else x) own
   let kept := (l.map fun x => (x, Task.spawn fun _ => keeper x.1 x.2.2)).map fun (x, k) => (x, k.get)
