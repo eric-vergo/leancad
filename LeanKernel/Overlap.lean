@@ -35,20 +35,20 @@ deriving instance DecidableEq for Refusal.Operand, Refusal, Solid
 namespace Solid
 
 /-- `s.around` is solids that contain all points of the solid `s`, as its recipe shows. -/
-def around : Solid → List Solid
+protected def around : Solid → List Solid
   | .note _ s => s.around
   | .inter a b => (a.inter b).bare :: (a.around ++ b.around)
   | .diff a b => (a.diff b).bare :: a.around
   | s => [s.bare]
 
 /-- `s.members` is solids all of whose points are in the solid `s`, as its recipe shows. -/
-def members : Solid → List Solid
+protected def members : Solid → List Solid
   | .note _ s => s.members
   | .union a b => (a.union b).bare :: (a.members ++ b.members)
   | s => [s.bare]
 
 /-- `s.shut` is solids with which the solid `s` has no point in common, as its recipe shows. -/
-def shut : Solid → List Solid
+protected def shut : Solid → List Solid
   | .note _ s => s.shut
   | .inter a b => a.shut ++ b.shut
   | .diff a b => b.members ++ a.shut
@@ -56,7 +56,7 @@ def shut : Solid → List Solid
 
 /-- `s.partsFrom t` is whether the recipes of `s` and `t` show that they have no point in common: one of them lies in a solid that the
 other was cut by. -/
-def partsFrom (s t : Solid) : Bool := s.around.any (t.shut.contains ·) || t.around.any (s.shut.contains ·)
+protected def partsFrom (s t : Solid) : Bool := s.around.any (t.shut.contains ·) || t.around.any (s.shut.contains ·)
 
 /-- `s.overlaps? t` is whether the solids `s` and `t` have some volume in common, or none where neither their recipes nor their boxes nor
 `cells` cells tell. No boundary is built. -/
@@ -88,7 +88,7 @@ the others are. What the recipes alone tell (`Solid.partsFrom`) holds whatever t
 more exact than the two solids. A boundary that is less exact than the two does not show that they are apart. The boundary of what two have
 in common is asked for where at most `boundaries` pairs need it, and else for none. Where `boxed` is false, the boxes in the recipes are not
 known to hold their parts, and only `Solid.partsFrom` tells. For each pair at most `cells` cells are looked at. -/
-def meetings (l : List (String × Solid)) (boundaries : Nat := Bodies.boundaries) (boxed : Bool := true) (cells : Nat := 4096) :
+protected def meetings (l : List (String × Solid)) (boundaries : Nat := Bodies.boundaries) (boxed : Bool := true) (cells : Nat := 4096) :
     List Overlap × Exactness :=
   let tried := (Brep.pairs l).map fun (x, y) =>
     let mark := x.2.exactness.min y.2.exactness
@@ -113,7 +113,7 @@ def meetings (l : List (String × Solid)) (boundaries : Nat := Bodies.boundaries
 
 /-- `overlapsOf l` is the pairs of the solids of `l` that are not shown to be apart (`meetings`). -/
 def overlapsOf (l : List (String × Solid)) (boundaries : Nat := Bodies.boundaries) (boxed : Bool := true) : List Overlap :=
-  (meetings l boundaries boxed).1
+  (LeanKernel.meetings l boundaries boxed).1
 
 /-- `b.meetings` is the pairs of the bodies of `b` that are not shown to be apart, and how exact it is that the others are. So it is how exact
 at most the sum of the volumes is. A body that is no exact solid is not looked at. -/

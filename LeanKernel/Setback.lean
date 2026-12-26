@@ -126,7 +126,7 @@ def isPieced : Solid → Bool
 
 /-- `s.plainly anew` is the recipe `s` with each part that is a union, and in which nothing is noted, replaced by what `anew` gives for it, and
 the least mark that `anew` gives. A part for which it gives none stays as it is, with what is in it replaced so. -/
-def plainly (anew : Solid → Option (Solid × Exactness)) (s : Solid) : Solid × Exactness :=
+protected def plainly (anew : Solid → Option (Solid × Exactness)) (s : Solid) : Solid × Exactness :=
   let parts := fun (_ : Unit) => match s with
     | prim .. | refused _ => (s, .exact)
     | union a b => let (a, m) := a.plainly anew; let (b, n) := b.plainly anew; (union a b, m.min n)
