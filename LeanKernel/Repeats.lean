@@ -34,12 +34,12 @@ namespace LeanKernel
 namespace Solid
 
 /-- `s.isOf f` is whether the recipe `s` has names of faces, all of them of the feature `f`. -/
-def isOf (s : Solid) (f : String) : Bool := !s.tags.isEmpty && s.tags.all (·.startsWith s!"{f}.")
+protected def isOf (s : Solid) (f : String) : Bool := !s.tags.isEmpty && s.tags.all (·.startsWith s!"{f}.")
 
 /-- `s.takenBy f` is the solids that the feature `f` took away from the solid `s`, in the order of the recipe: those that the recipe
 cuts away and whose faces all have names of `f`. Each has the marks of the notes around the place where it is cut away, since a number of
 its own can be what they tell of. -/
-def takenBy (s : Solid) (f : String) : List Solid := go .exact s
+protected def takenBy (s : Solid) (f : String) : List Solid := go .exact s
 where
   /-- `mark` is the least mark of the notes around this part of the recipe. -/
   go (mark : Exactness) : Solid → List Solid
@@ -50,7 +50,7 @@ where
 
 /-- The copies `l`, but for the first, of the solids that the features `features` took away from the solids `parts`. The feature `name`
 makes them. A solid that was cut away from several parts is copied once. It is refused where a feature took nothing away. -/
-def takenCopies (parts : List Solid) (features : List String) (l : List Copy) (name : String) : Res (List Solid) := do
+protected def takenCopies (parts : List Solid) (features : List String) (l : List Copy) (name : String) : Res (List Solid) := do
   if features.isEmpty then refuse .invalid "no feature is given whose shape is to be repeated"
   let tools ← features.mapM fun f => do
     let taken := parts.flatMap (·.takenBy f)
@@ -66,9 +66,9 @@ def takenCopies (parts : List Solid) (features : List String) (l : List Copy) (n
 /-- `s.repeated features p` is `s` with the shapes that `features` took away from it taken away again at the places of the pattern `p`, but
 for those whose numbers are in `without`. The first place is that of the shapes themselves. It is refused where a copy meets nothing of
 `s`, and where nothing of `s` would be left. -/
-def repeated (s : Solid) (features : List String) (p : Pattern) (without : List String := [])
+protected def repeated (s : Solid) (features : List String) (p : Pattern) (without : List String := [])
     (name : String := by exact LeanKernel.featureName decl_name%) : Res Solid := Res.asked "repeated" "a repeated hole" do
-  let tools ← takenCopies [s] features (← p.copiesBut without) name
+  let tools ← Solid.takenCopies [s] features (← p.copiesBut without) name
   let body := Body.of "" s
   for t in tools do
     match (← body.lies t).1 with
@@ -81,23 +81,23 @@ def repeated (s : Solid) (features : List String) (p : Pattern) (without : List 
 
 /-- `s.repeatedAlong features dir distance count` repeats the shapes that `features` took away along one or two directions
 (`Pattern.along`). -/
-def repeatedAlong (s : Solid) (features : List String) (dir : P3) (distance : Surd) (count : Nat) (dir2 : P3 := vec 0 1 0)
+protected def repeatedAlong (s : Solid) (features : List String) (dir : P3) (distance : Surd) (count : Nat) (dir2 : P3 := vec 0 1 0)
     (distance2 : Surd := 1) (count2 : Nat := 1) (without : List String := [])
     (name : String := by exact LeanKernel.featureName decl_name%) : Res Solid :=
   s.repeated features (.along dir distance count dir2 distance2 count2) without name
 
 /-- `s.repeatedAround features axis count` repeats the shapes that `features` took away round an axis (`Pattern.around`). -/
-def repeatedAround (s : Solid) (features : List String) (axis : Axis) (count : Nat) (angle : Rat := 360 / count)
+protected def repeatedAround (s : Solid) (features : List String) (axis : Axis) (count : Nat) (angle : Rat := 360 / count)
     (without : List String := []) (name : String := by exact LeanKernel.featureName decl_name%) : Res Solid :=
   s.repeated features (.around axis count angle) without name
 
 /-- `s.repeatedSixWays features` repeats the shapes that `features` took away in all six directions (`Pattern.sixWays`). -/
-def repeatedSixWays (s : Solid) (features : List String) (centre : P3 := vec 0 0 0) (without : List String := [])
+protected def repeatedSixWays (s : Solid) (features : List String) (centre : P3 := vec 0 0 0) (without : List String := [])
     (name : String := by exact LeanKernel.featureName decl_name%) : Res Solid :=
   s.repeated features (.sixWays centre) without name
 
 /-- `s.cutSixWays tool` is `s` with copies of `tool` in all six directions cut away (`Pattern.sixWays`). -/
-def cutSixWays (s tool : Solid) (centre : P3 := vec 0 0 0) (without : List String := [])
+protected def cutSixWays (s tool : Solid) (centre : P3 := vec 0 0 0) (without : List String := [])
     (name : String := by exact LeanKernel.featureName decl_name%) : Res Solid :=
   s.cutCopies tool (.sixWays centre) without name
 
@@ -108,7 +108,7 @@ namespace Bodies
 /-- `b.repeated features p` is `b` with the shapes that `features` took away from its bodies taken away again at the places of the pattern
 `p`, but for those whose numbers are in `without`. The bodies that `only` names get the copies, or, where it names none, those that a
 shape of `features` was taken away from. It is refused where a copy meets none of them, and where nothing of a body would be left. -/
-def repeated (b : Bodies) (features : List String) (p : Pattern) (only : List String := []) (without : List String := [])
+protected def repeated (b : Bodies) (features : List String) (p : Pattern) (only : List String := []) (without : List String := [])
     (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies := Res.asked "repeated" "a repeated hole" do
   let tools ← Solid.takenCopies (b.list.map (·.solid)) features (← p.copiesBut without) name
   let had := (b.list.filter fun x => features.any fun f => !(x.solid.takenBy f).isEmpty).map (·.name)
@@ -116,19 +116,19 @@ def repeated (b : Bodies) (features : List String) (p : Pattern) (only : List St
 
 /-- `b.repeatedAlong features dir distance count` repeats the shapes that `features` took away along one or two directions
 (`Pattern.along`). -/
-def repeatedAlong (b : Bodies) (features : List String) (dir : P3) (distance : Surd) (count : Nat) (dir2 : P3 := vec 0 1 0)
+protected def repeatedAlong (b : Bodies) (features : List String) (dir : P3) (distance : Surd) (count : Nat) (dir2 : P3 := vec 0 1 0)
     (distance2 : Surd := 1) (count2 : Nat := 1) (only : List String := []) (without : List String := [])
     (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies :=
   b.repeated features (.along dir distance count dir2 distance2 count2) only without name
 
 /-- `b.repeatedAround features axis count` repeats the shapes that `features` took away round an axis (`Pattern.around`). -/
-def repeatedAround (b : Bodies) (features : List String) (axis : Axis) (count : Nat) (angle : Rat := 360 / count)
+protected def repeatedAround (b : Bodies) (features : List String) (axis : Axis) (count : Nat) (angle : Rat := 360 / count)
     (only : List String := []) (without : List String := [])
     (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies :=
   b.repeated features (.around axis count angle) only without name
 
 /-- `b.repeatedSixWays features` repeats the shapes that `features` took away in all six directions (`Pattern.sixWays`). -/
-def repeatedSixWays (b : Bodies) (features : List String) (centre : P3 := vec 0 0 0) (only : List String := [])
+protected def repeatedSixWays (b : Bodies) (features : List String) (centre : P3 := vec 0 0 0) (only : List String := [])
     (without : List String := []) (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies :=
   b.repeated features (.sixWays centre) only without name
 

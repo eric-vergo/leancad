@@ -102,17 +102,17 @@ namespace Solid
 
 /-- What a feature took away from a solid of fit numbers has fit numbers. -/
 theorem fit_takenBy {s a : Solid} {f : String} (hs : s.Fit) (h : a ∈ s.takenBy f) : a.Fit := by
-  have go : ∀ (s : Solid) (m : Exactness), s.Fit → a ∈ takenBy.go f m s → a.Fit := by
+  have go : ∀ (s : Solid) (m : Exactness), s.Fit → a ∈ Solid.takenBy.go f m s → a.Fit := by
     intro s
     induction s with
-    | prim | refused => intro m _ h; simp [takenBy.go] at h
+    | prim | refused => intro m _ h; simp [Solid.takenBy.go] at h
     | union b c hb hc | inter b c hb hc =>
       intro m hs h
-      simp only [takenBy.go, List.mem_append] at h
+      simp only [Solid.takenBy.go, List.mem_append] at h
       exact h.elim (hb m hs.1) (hc m hs.2)
     | diff b c hb _ =>
       intro m hs h
-      simp only [takenBy.go, List.mem_append] at h
+      simp only [Solid.takenBy.go, List.mem_append] at h
       refine h.elim (hb m hs.1) fun h => ?_
       split at h
       · rw [List.mem_singleton.1 h]
@@ -136,7 +136,7 @@ private theorem mem_once {g : List Solid → Solid → Bool} : ∀ (l r : List S
 
 /-- Each copy is the image by an isometry of something that one of the features took away. -/
 theorem isTakenCopy_of_mem {parts l : List Solid} {features : List String} {c : List Copy} {n : String} (hs : ∀ s ∈ parts, s.Fit)
-    (hc : ∀ x ∈ c, x.Fit) (h : takenCopies parts features c n = .ok l) : ∀ u ∈ l, IsTakenCopy parts features u := by
+    (hc : ∀ x ∈ c, x.Fit) (h : Solid.takenCopies parts features c n = .ok l) : ∀ u ∈ l, IsTakenCopy parts features u := by
   simp only [takenCopies] at h
   split at h
   · simp [bind, Except.bind] at h
