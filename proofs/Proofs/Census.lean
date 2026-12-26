@@ -4,6 +4,7 @@ import Proofs.Copies
 import Proofs.Joining
 import Proofs.Marks
 import Proofs.Parting
+import Proofs.Repeats
 import Proofs.Setback
 
 /-!
@@ -96,7 +97,11 @@ def choosing : List (Name × Name) := [
   (``Bodies.joinTo, ``Spec.joinToBodies_holds), (``Bodies.withBody, ``Spec.withBodyBodies_holds),
   (``Solid.withBody, ``Spec.withBodySolid_holds), (``Solid.drilled, ``Spec.drilledRecipe_holds),
   (``Bodies.cutByEach, ``Spec.cutByEachBodies_holds), (``Bodies.drilled, ``Spec.drilledBodies_holds),
-  (``Body.setback, ``Spec.setbackBody_holds), (``Bodies.setback, ``Spec.setbackBodies_holds)]
+  (``Body.setback, ``Spec.setbackBody_holds), (``Bodies.setback, ``Spec.setbackBodies_holds),
+  (``Solid.repeated, ``Spec.repeatedRecipe_holds), (``Solid.repeatedAround, ``Spec.repeatedAroundRecipe_holds),
+  (``Solid.repeatedAlong, ``Spec.repeatedAlongRecipe_holds), (``Bodies.repeatedAlong, ``Spec.repeatedAlongBodies_holds),
+  (``Solid.repeatedSixWays, ``Spec.repeatedSixWaysRecipe_holds), (``Bodies.repeated, ``Spec.repeatedBodies_holds),
+  (``Bodies.repeatedAround, ``Spec.repeatedAroundBodies_holds), (``Bodies.repeatedSixWays, ``Spec.repeatedSixWaysBodies_holds)]
 
 /-- Whether the module `m` is one of the kernel's. -/
 def ofKernel (m : Name) : Bool := (`LeanKernel).isPrefixOf m

@@ -96,6 +96,9 @@ inductive Pattern where
   | around (axis : Axis) (count : Nat) (angle : Rat := 360 / count)
   /-- The thing and its mirror image at `plane`. -/
   | mirror (plane : FaceFrame)
+  /-- The thing and five more of it, turned about `centre` by whole turns of the axes. A direction along one axis goes to each of the
+  six directions of the axes once, whichever of them it is. -/
+  | sixWays (centre : P3 := vec 0 0 0)
 deriving Repr, Inhabited
 
 namespace Pattern
@@ -123,6 +126,12 @@ def reflection (p n : P3) (number : String) : Copy :=
   let to := fun (v : P3) => v - n.smul (2 * n.dot v / n2)
   { number, o := n.smul (2 * n.dot p / n2), i := to (vec 1 0 0), j := to (vec 0 1 0), k := to (vec 0 0 1) }
 
+/-- The frame of the turn about `centre` that takes the x axis along `i` and the y axis along `j`, two of the six directions of the
+axes that are square to each other. -/
+def axesTo (centre i j : P3) (number : String) : Copy :=
+  let k := i.cross j
+  { number, i, j, k, o := centre - (i.smul centre.x + j.smul centre.y + k.smul centre.z) }
+
 /-- The copies of the pattern `p`, in the order of their numbers. No two are in one place. -/
 def copies : Pattern → Res (List Copy)
   | along dir distance count dir2 distance2 count2 => do
@@ -147,6 +156,11 @@ def copies : Pattern → Res (List Copy)
   | mirror plane => do
     if plane.k.isZero then refuse .invalid "a mirror whose plane has no normal" [.point plane.k]
     return [{ number := "1", first := true }, reflection plane.o plane.k "2"]
+  | sixWays centre =>
+    -- The turns about the diagonal of x, y and z, and each of them after the half turn that takes z to -z, x to -y and y to -x.
+    return [{ number := "1", first := true }, axesTo centre (vec 0 1 0) (vec 0 0 1) "2", axesTo centre (vec 0 0 1) (vec 1 0 0) "3",
+      axesTo centre (vec 0 (-1) 0) (vec (-1) 0 0) "4", axesTo centre (vec (-1) 0 0) (vec 0 0 (-1)) "5",
+      axesTo centre (vec 0 0 (-1)) (vec 0 (-1) 0) "6"]
 
 /-- The copies of `p` but for those whose numbers are in `without`. -/
 def copiesBut (p : Pattern) (without : List String) : Res (List Copy) := do

@@ -2,6 +2,7 @@ import LeanKernel.Bounds
 import LeanKernel.Cutting
 import LeanKernel.Holes
 import LeanKernel.Joining
+import LeanKernel.Repeats
 import LeanKernel.Parting
 
 /-!
@@ -42,6 +43,31 @@ def below : Res Solid := feature do (← plate).drilled .xy [(4, 5)] (.blind 2 3
 def eased : Res Solid := feature do
   (← drilled).chamferedOn [.edge "drilled.2.wall" "plate.top"] (.two (q 1 2) (q 1 2))
 
+/-! ### Repeated holes -/
+
+def cube : Res Solid := feature do return block (vec (-6) (-6) (-6)) (vec 6 6 6)
+def topHole : Res Solid := feature do (← cube).drilledOn (.face "cube.top") [(0, 0)] (.blind 2 3 (head := .counterbore 4 1))
+def sixHoles : Res Solid := feature do (← topHole).repeatedSixWays ["topHole"]
+def fiveHoles : Res Solid := feature do (← topHole).repeatedSixWays ["topHole"] (without := ["4"])
+/-- From a hole beside the middle of the right face. -/
+def sixFromSide : Res Solid := feature do
+  let s ← feature (name := "sideHole") do (← cube).drilledOn (.face "cube.right") [(1, 1)] (.blind 2 3)
+  s.repeatedSixWays ["sideHole"]
+def sixSlots : Res Solid := feature do (← cube).cutSixWays (cylinder (vec 0 0 3) (vec 0 0 7) 1)
+/-- In a cube that is not about the origin. -/
+def sixAway : Res Solid := feature do
+  let s ← feature (name := "far") do return block (vec 4 (-6) (-6)) (vec 16 6 6) \ cylinder (vec 10 0 3) (vec 10 0 7) 1
+  s.repeatedSixWays ["far"] (centre := vec 10 0 0)
+def row : Res Solid := feature do
+  let s ← feature (name := "first") do (← plate).drilledOn (.face "plate.top") [(4, 5)] (.through 2)
+  s.repeatedAlong ["first"] (vec 1 0 0) 6 3
+def pair : Res Solid := feature do
+  let s ← feature (name := "first") do (← plate).drilledOn (.face "plate.top") [(4, 5)] (.through 2)
+  s.repeatedAround ["first"] ⟨vec 10 5 0, vec 0 0 1⟩ 2
+/-- The part was split after the hole was made, which is in both halves. -/
+def cut : Res Bodies := feature do (← topHole).split (.plane (vec 0 0 0) (vec 1 0 0))
+def sixInHalves : Res Bodies := feature do (← cut).repeatedSixWays ["topHole"]
+
 /-! ### Bodies -/
 
 def halves : Res Bodies := feature do (← plate).split (.plane (vec 10 0 0) (vec 1 0 0))
@@ -60,6 +86,10 @@ def thirds : Res Bodies := feature do (← halves).splitEach [("back", .plane (v
 def bothDrilled : Res Bodies := feature do (← halves).drilledOn (.face "plate.top") [(4, 5), (16, 5)] (.through 2)
 def cutDrilled : Res Bodies := feature do (← halves).drilled ⟨vec 0 0 4, vec 1 0 0, vec 0 1 0, vec 0 0 1⟩ [(10, 5)] (.blind 2 3)
 def oneDrilled : Res Bodies := feature do (← halves).drilledOn (.face "plate.top") [(10, 5)] (.through 2) (only := ["halves.inside"])
+def oneHole : Res Bodies := feature do (← halves).drilledOn (.face "plate.top") [(4, 5)] (.through 2)
+/-- The copy goes into the other body, which is named. -/
+def intoOther : Res Bodies := feature do
+  (← oneHole).repeatedAround ["oneHole"] ⟨vec 10 5 0, vec 0 0 1⟩ 2 (only := ["halves.inside"])
 def chosen : Res Bodies := feature do (← quarters).keep ["quarters.core", "quarters.right.back"]
 def fewer : Res Bodies := feature do (← quarters).without ["quarters.core", "quarters.right.back"]
 def lidded : Res Bodies := feature do (← halves).withBody (block (vec 0 0 4) (vec 20 10 5))
@@ -95,7 +125,14 @@ private def solids : List (String × Res Solid × Val) := [
   -- of height √3: 7/3 √3 π, and the shaft below it is 3 - √3 long
   ("a blind countersink of 60°", sunkBlind, withPi 800 (-(3 + q 4 3 * Surd.sqrtRat 3))),
   ("a hole from below", below, withPi 800 (-3)),
-  ("a hole in the side", side, withPi 800 (q (-17) 2))]
+  ("a hole in the side", side, withPi 800 (q (-17) 2)),
+  ("a hole in all six directions", sixHoles, withPi 1728 (-36)),
+  ("one of them left out", fiveHoles, withPi 1728 (-30)),
+  ("a hole beside the middle of a side, in all six", sixFromSide, withPi 1728 (-18)),
+  ("a tool in all six directions", sixSlots, withPi 1728 (-18)),
+  ("six directions about another point", sixAway, withPi 1728 (-18)),
+  ("a hole in a row", row, withPi 800 (-12)),
+  ("a hole round an axis", pair, withPi 800 (-8))]
 
 private def bodies : List (String × Res Bodies × List (String × Val)) := [
   ("a slot through both", slotted, [("halves.inside", withPi 360), ("halves.outside", withPi 360)]),
@@ -113,6 +150,9 @@ private def bodies : List (String × Res Bodies × List (String × Val)) := [
     ("halves.outside", withPi 400)]),
   ("bodies kept", chosen, [("quarters.right.back", withPi 300), ("quarters.core", withPi 100)]),
   ("bodies left out", fewer, [("quarters.right", withPi 300), ("quarters.back", withPi 100)]),
+  ("a hole repeated in another body", intoOther, [("halves.inside", withPi 400 (-4)), ("halves.outside", withPi 400 (-4))]),
+  -- half of four holes, and one whole one
+  ("six holes in two halves", sixInHalves, [("cut.inside", withPi 864 (-18)), ("cut.outside", withPi 864 (-18))]),
   ("two bodies", two, [("two.base", withPi 800), ("two", withPi 200)])]
 
 /-- How exact the bodies of a part are. -/
@@ -131,7 +171,21 @@ private def marks : List (String × Res Bodies × List Exactness) := [
 
 private def asSolid (b : Res Bodies) : Res Solid := do unions <$> pure ((← b).list.map (·.solid))
 
+/-- Names of faces that a part has, and names that it has not. -/
+private def named : List (String × Res Solid × List String × List String) := [
+  ("six holes", sixHoles, ["topHole.1.wall", "topHole.1.seat", "sixHoles.2.1.wall", "sixHoles.6.1.floor", "sixHoles.6.1.seat"],
+    ["sixHoles.1.1.wall", "sixHoles.7.1.wall"]),
+  ("five holes", fiveHoles, ["topHole.1.wall", "fiveHoles.3.1.wall", "fiveHoles.5.1.wall"], ["fiveHoles.4.1.wall"]),
+  ("copies of a tool", sixSlots, ["sixSlots.1.wall", "sixSlots.4.wall"], [])]
+
 private def refusals : List (String × Res Solid × String) := [
+  ("nothing to repeat", do (← topHole).repeatedSixWays [], "no feature is given"),
+  ("a feature that took nothing", do (← topHole).repeatedSixWays ["cube"], "no shape that cube took away"),
+  ("a copy beside the part", do (← topHole).repeatedSixWays ["topHole"] (centre := vec 40 0 0), "meets nothing of the part"),
+  ("a hole onto itself", do (← topHole).repeatedAround ["topHole"] .z 2, "meets nothing of the part"),
+  ("every copy left out", do (← topHole).repeatedAround ["topHole"] .x 2 (without := ["2"]), "no copy beside the first"),
+  ("a copy in another body", asSolid do
+    (← oneHole).repeatedAround ["oneHole"] ⟨vec 10 5 0, vec 0 0 1⟩ 2, "meets no body"),
   ("no diameter", do (← plate).drilledOn (.face "plate.top") [(4, 5)] (.through 0), "has to be above 0"),
   ("no place", do (← plate).drilledOn (.face "plate.top") [] (.through 1), "no place"),
   ("one place twice", do (← plate).drilledOn (.face "plate.top") [(4, 5), (4, 5)] (.through 1), "given twice"),
@@ -179,6 +233,11 @@ def run (say : String → IO Unit) : IO Nat := do
   for (what, b, l) in marks do
     let got := (b.map (·.list.map (·.solid.exactness))).toOption
     unless got == some l do failed := failed + 1; say s!"FAIL {what}: {got}"
+  for (what, s, have_, lack) in named do
+    match (do let s ← s; return ((← Brep.make s).faceNames s).flatten : Res (List String)) with
+    | .error e => failed := failed + 1; say s!"FAIL {what}: {e.why}"
+    | .ok l => unless have_.all l.contains && !lack.any l.contains do
+        failed := failed + 1; say s!"FAIL {what}: the names are {l.eraseDups}"
   match eased with
   | .ok _ => pure ()
   | .error e => failed := failed + 1; say s!"FAIL the mouth of the second hole: {e.why}"
