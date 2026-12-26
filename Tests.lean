@@ -4327,6 +4327,17 @@ def fileHoles : List (String × Res Solid) :=
    ("holes-trough-round", .ok (trough \ Solid.cylinder (vec 0 (-5) (ratio 3 2)) (vec 0 5 (ratio 3 2)) (ratio 1 2))),
    ("holes-trough-two", .ok (trough \ two)), ("holes-groove", .ok groove), ("holes-groove-mirrored", mirror groove)]
 
+/-- Solids with a face on a cone whose outline goes through the tip and that also has a hole. No other outline goes round the axis,
+and a seam from the tip would cut the face in two. -/
+def fileTips : List (String × Res Solid) :=
+  let o := vec 0 0 0
+  let pointed := fun (a : P3) (k : Surd) => prim [(.cone o a k, false)] none ∩ ball o 5
+  let up := pointed (vec 0 0 1) 1
+  let hole := (up ∩ halfSpace (vec 0 1 0) 0) \ ball (vec 0 (-2) 2) (ratio 1 2)
+  [("tip-half-cone", .ok hole), ("tip-half-cone-with-two-holes", .ok (hole \ ball (vec (-2) (-1) 2) (ratio 1 2))),
+   ("tip-two-cones", .ok ((pointed (vec 0 0 1) 4 ∩ pointed (vec 1 0 0) 4) \ ball (vec 3 0 (ratio 3 2)) (ratio 1 2))),
+   ("tip-cone-in-cone", .ok ((up \ pointed (vec 0 (-1) 1) (ratio 1 50)) \ ball (vec 0 2 2) (ratio 1 2)))]
+
 /-- Separate pieces of one ring in one file, whose volumes the kernel does not know, as bodies and as hollows. -/
 def torusPieces : List (String × Bool) :=
   let ring := ring (vec 0 0 0) (vec 0 0 1) 3 1
@@ -4718,6 +4729,55 @@ def rimFaults : List String :=
   let (yes, no) := ((some true, some true), (some false, some false))
   if all == [yes, no] || all == [no, yes] then []
   else [s!"the rim of a cap as a spline, one way and the other, and each with a little of the other way before it: checked {all}"]
+
+/-- What the check says of a block's file in which one face has two outlines, one on each side of a diagonal: the kind of its refusal,
+if it is refused. The sides of the face are 3 and 4 long. -/
+def halvedFace : Option Refusal.Kind := do
+  let block := block (vec 0 0 0) (vec 3 4 3)
+  let (t, book) ← ((Brep.make block).bind fun b => Step.entities "block" (Step.body b)).toOption
+  let face ← (entityLines "ADVANCED_FACE" 2 t).getLast?
+  let bound := entityAt t face 0
+  let sides := entityRefs (entityAt t bound 0)
+  let [_, _, _, _] := sides | none
+  -- Where the side `i` of the face starts.
+  let start := fun (i : Nat) => do
+    let side ← (t.splitOn "\n").find? (·.startsWith ((sides[i]?.getD "") ++ "="))
+    let ends := entityRefs (entityAt t side 0)
+    ends[if (side.splitOn ".T.").length > 1 then 0 else 1]?
+  let (p, q) := (← start 0, ← start 2)
+  let spot := fun (v : String) => do
+    let v ← (t.splitOn "\n").find? (·.startsWith (v ++ "="))
+    let [x] := polesOf t v | none
+    return (x, (entityRefs v)[0]?.getD "")
+  let ((a, origin), (b, _)) := (← spot p, ← spot q)
+  let at_ := ((entityRefs bound)[0]?.getD "").drop 1 |>.toNat!
+  let n := fun (i : Nat) => s!"#{at_ + i}"
+  let way := fun (f : V3 Rat → Rat) => decimal ((f b - f a) / 5)
+  let two := [s!"DIRECTION('',({way (·.x)},{way (·.y)},{way (·.z)}))", s!"VECTOR('',{n 0},1.)", s!"LINE('',{origin},{n 1})",
+    s!"EDGE_CURVE('',{p},{q},{n 2},.T.)", s!"ORIENTED_EDGE('',*,*,{n 3},.T.)", s!"ORIENTED_EDGE('',*,*,{n 3},.F.)",
+    s!"EDGE_LOOP('',({sides[0]!},{sides[1]!},{n 5}))", s!"EDGE_LOOP('',({n 4},{sides[2]!},{sides[3]!}))",
+    s!"FACE_BOUND('',{n 6},.T.)", s!"FACE_BOUND('',{n 7},.T.)"]
+  -- The ten take the places of the loop and its bound.
+  let number := fun (m : Nat) => if m > at_ + 1 then m + 8 else m
+  let moved := fun (l : String) => "#".intercalate (match l.splitOn "#" with
+    | [] => []
+    | a :: l => a :: l.map fun s =>
+      let digits := String.ofList (s.toList.takeWhile Char.isDigit)
+      toString (number digits.toNat!) ++ (s.drop digits.length).toString)
+  let text := "\n".intercalate ((t.splitOn "\n").flatMap fun l =>
+    if l.startsWith (n 0 ++ "=") then two.zipIdx.map fun (l, i) => s!"{n i}={l};"
+    else if l.startsWith (n 1 ++ "=") then []
+    else if l == face then [(moved l).replace s!"({n 1})" s!"({n 8},{n 9})"] else [moved l])
+  let book : Reread.Ledger := { edges := book.edges, faces := book.faces.map fun (m, f) => (number m, f),
+                                solids := book.solids.map (·.map number) }
+  match Reread.check Step.first text book with
+  | .ok _ => none
+  | .error e => e.kind
+
+/-- What is wrong with how a face with an outline on each side of an edge is checked (`halvedFace`): it is two regions. -/
+def halvedFaults : List String :=
+  if halvedFace == some .contradicted then [] else
+    [s!"a face cut in two along an edge: {(halvedFace.map fun _ => "refused for another reason").getD "not refused"}"]
 
 /-- What `Patch.lies` says of two points of the axis under the dimple of an apple, whose tube meets the axis at a slight angle, so that
 the surface is seven times as far from such a point as the tube's circle is. One is within `d` of the surface, and the other is not. -/
@@ -5587,7 +5647,7 @@ def main (args : List String) : IO UInt32 := do
       fileRow s!"kind-{f.name}-{cut}" (f.solid.bind change) fun b => cut != "whole" || b.surfs.any (·.kind == f.kind))) ++
     (fileCurves.map fun (kind, name, s) => (s!"curve-{name}", Task.spawn fun _ =>
       fileRow s!"curve-{name}" s fun b => b.edges.any (curveKind ·.curve == kind))) ++
-    ((fileMirrors ++ fileHoles).map fun (name, s) => (name, Task.spawn fun _ => fileRow name s fun _ => true)) ++
+    ((fileMirrors ++ fileHoles ++ fileTips).map fun (name, s) => (name, Task.spawn fun _ => fileRow name s fun _ => true)) ++
     pinchedSolids.zipIdx.flatMap fun (p, i) => p.orders.zipIdx.map fun (s, k) => (s!"pinched-{i + 1}-{k + 1}", Task.spawn fun _ =>
       fileRow s!"pinched-{i + 1}-{k + 1}" (.ok s) fun _ => true)
   let mut table : List String := []
@@ -5604,8 +5664,8 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
       say s!"FAILED {name}: written, and listed as refused"
   IO.FS.writeFile s!"{dir}/expected.tsv" (String.join (table.reverse.map (· ++ "\n")))
-  say s!"{table.length} STEP files over {fileSolids.length} solids, {fileCuts.length} cuts of each, {fileMirrors.length} in a mirror, {fileHoles.length} with holes in a parabolic wall, and {fileCurves.length} solids for the kinds of curve; {filesRefused.length} refused{← took}"
-  for why in fileChangeFaults ++ nestFaults ++ shortFaults ++ courseFaults ++ rimFaults ++ dimpleFaults do
+  say s!"{table.length} STEP files over {fileSolids.length} solids, {fileCuts.length} cuts of each, {fileMirrors.length} in a mirror, {fileHoles.length} with holes in a parabolic wall, {fileTips.length} with a hole beside a cone's tip, and {fileCurves.length} solids for the kinds of curve; {filesRefused.length} refused{← took}"
+  for why in fileChangeFaults ++ nestFaults ++ shortFaults ++ courseFaults ++ rimFaults ++ halvedFaults ++ dimpleFaults do
     failed := failed + 1
     say s!"FAILED {why}"
   say s!"{fileChanges.length + nestChanges.length + shortChanges.length} STEP files changed into ones of other solids{← took}"

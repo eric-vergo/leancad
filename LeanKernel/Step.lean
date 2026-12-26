@@ -1152,17 +1152,21 @@ private def seamed? (b : Brep) (f : Face) : Res (Option Seamed) := do
   let all := f.loops.flatten
   let trails : List (Coedge × List (Float × Float)) := all.map fun c => (c, c.trail.map flat)
   let ends := all.flatMap fun (c : Coedge) => (c.ends.map fun (p, q) => [p, q]).getD []
-  -- Where an edge of the face runs through a point of the axis, or ends there, that point is not inside it. A seam goes to it all
-  -- the same if the face has another loop, since that one goes round the axis.
   let (m, start, stop) ← t.meridian e
+  let onAxis := ([start] ++ stop.toList).map m.point
+  let through := fun (p : P3) (c : Coedge) => match c.edge.curve.at? p with
+    | some x => c.edge.ends.isNone || !(Brep.inside c.edge [x]).isEmpty
+    | none => false
+  let touches := fun (l : List Coedge) (p : P3) => l.any fun c => through p c || c.ends.any fun (x, y) => x == p || y == p
+  -- Where an edge of the face runs through a point of the axis, or ends there, that point is not inside it. A seam goes to it all
+  -- the same if another loop of the face goes round the axis. One that does not is a hole, and a seam would cut its face in two.
+  let another := f.loops.any fun l => woundF (l.flatMap fun c => (c.trail.map flat).dropLast) (0, 0) != 0 && !onAxis.any (touches l)
   let bare := fun (x : Curve.At) =>
     let p := m.point x
-    (f.loops.length > 1 || !ends.contains p) && all.all fun (c : Coedge) => c.edge.ends.isNone || match c.edge.curve.at? p with
-      | some x => (Brep.inside c.edge [x]).isEmpty
-      | none => true
+    (another || !ends.contains p) && all.all fun (c : Coedge) => c.edge.ends.isNone || !through p c
   -- Where an edge runs through the point where the surface starts and another loop goes round the axis, a reader needs the two loops
   -- joined by a seam that leaves that point outside the face.
-  let held := f.loops.length > 1 && !bare start && stop.isNone
+  let held := another && !bare start && stop.isNone
   if !held && !([start] ++ stop.toList).any bare then return none
   let wide := trails.foldl (fun m (_, l) => l.foldl (fun m (u, v) => max m (max u.abs v.abs)) m) (0 : Float)
   let corners := all.flatMap fun c => (c.ends.map fun (p, q) => [flat (P3.float p), flat (P3.float q)]).getD []
