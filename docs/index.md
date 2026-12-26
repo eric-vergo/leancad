@@ -313,6 +313,11 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   feature `drilled` took away, and `repeatedSixWays ["drilled"]` does so in all six directions of the axes (`LeanKernel/Repeats.lean`).
   In a part of several bodies each body gets the holes that meet it, or only the bodies
   that `only` names.
+* `gear1 : Res Solid := Gear.spur 2 20 10 (bore := 8)` is a spur gear of the module 2 with 20 teeth, 10 wide, with a hole of the diameter 8
+  (`LeanKernel/Gear.lean`). `Gear.spur 2 40 10 (beside := 20)` stands beside it and meshes with it. `backlash` is the play of the two along the
+  pitch circle, and `pressure` the pressure angle, 20 degrees unless it is given. The flanks are arcs within 0.005 of the involute, or within
+  `within`, so a gear has the mark `rounded`, and its remarks tell the distance. Too few teeth to run evenly are refused, with the
+  smallest number that fits. Its faces are `gear1.top`, `.bottom`, `.bore`, `.tip`, `.root.1` and `.flank.1.left.1`.
 * A name is a tag, and changes no point, measure or mark. A tag of the user's that has a full stop in it is no different from the
   name of a feature.
 
