@@ -268,10 +268,15 @@ def last (p : Patch) : Pole := (p.net.getLastD []).getLastD default
 
 /-- The two halves of the piece `p`, across the parameter along which it is longer. -/
 def halves (p : Patch) : Patch × Patch :=
-  let far := fun (a b : Pole) => let d := b.place - a.place; let l := (d.dot d).mid; l
-  let along := far p.first ((p.net.getLastD []).headD default) + far ((p.net.headD []).getLastD default) p.last
-  let across := far p.first ((p.net.headD []).getLastD default) + far ((p.net.getLastD []).headD default) p.last
-  if (p.net.headD []).length < 2 || (p.net.length ≥ 2 && along ≥ across) then
+  -- A curve has only one direction to cut. Compare the corner distances only for a surface.
+  let longer := fun (_ : Unit) =>
+    let far := fun (a b : Pole) => let d := b.place - a.place; (d.dot d).mid
+    let along := far p.first ((p.net.getLastD []).headD default) +
+      far ((p.net.headD []).getLastD default) p.last
+    let across := far p.first ((p.net.headD []).getLastD default) +
+      far ((p.net.getLastD []).headD default) p.last
+    along ≥ across
+  if (p.net.headD []).length < 2 || (p.net.length ≥ 2 && longer ()) then
     let (a, b) := cut (List.zipWith Pole.half) p.net; (⟨a⟩, ⟨b⟩)
   else let l := p.net.map (cut Pole.half); (⟨l.map (·.1)⟩, ⟨l.map (·.2)⟩)
 
@@ -336,8 +341,12 @@ def work (p : Patch) (s : Surf) : Nat :=
 that would take a time of their own, and their gradients are zero along the ellipse that these surfaces follow. -/
 def measured : Surf → Bool | .bead .. | .eave .. | .plate .. => false | _ => true
 
+/-- The longest side of the given interval box. -/
+private def width (b : V3 Iv) : Rat :=
+  max (b.x.hi - b.x.lo) (max (b.y.hi - b.y.lo) (b.z.hi - b.z.lo))
+
 /-- The longest side of the box of `p`. -/
-def wide (p : Patch) : Rat := let b := p.box; max (b.x.hi - b.x.lo) (max (b.y.hi - b.y.lo) (b.z.hi - b.z.lo))
+def wide (p : Patch) : Rat := width p.box
 
 /-- `lies s d n l work` is `some true` only if every point of the pieces `l` is within `d` of the surface `s`, and `some false`
 only if one of their points is further away. We halve the pieces until each is decided, or so much shorter than `d` that a box
@@ -367,10 +376,11 @@ def comes (q : V3 Iv) (d : Rat) (n : Nat) (l : List Patch) (told : Bool := true)
   | 0, _ => none
   | n + 1, p :: l =>
     if within p.first || within p.last then some true else
-      let b := grown p.box d
+      let original := p.box
+      let b := grown original d
       let apart := fun (x y : Iv) => x.hi < y.lo || y.hi < x.lo
       if apart b.x q.x || apart b.y q.y || apart b.z q.z then comes q d n l told
-      else if p.wide ≤ d / 2 then comes q d n l false
+      else if width original ≤ d / 2 then comes q d n l false
       else let (a, b) := p.halves; comes q d n (a :: b :: l) told
 
 /-- `beyond o e d n l` is the part of the pieces `l` where `e · (x - o)` is positive, but for what is within `d` of where it is
