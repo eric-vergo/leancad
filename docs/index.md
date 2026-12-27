@@ -307,7 +307,9 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
 * `(← part).splitEach [("up", ← lid), ("right", ← side)]` splits by several tools in one feature. A body is named after the tools it
   lies in, `f.up.right`, or `f.core` where it lies in none. `(← part).keep l` takes the bodies that `l` names, `without l` the
   others (`LeanKernel/Parting.lean`). The name of a tool has no full stop.
-* Splits, copies and mirrors give each body a distinct name. Look at `part.names` for the names in order.
+  When a tool splits a selected body, both halves stay selected for the remaining tools, whatever their names.
+* For a part with distinct body names, successful splits, copies and mirrors keep the names distinct.
+  Look at `part.names` for the names in order.
   If a new half and a body that keeps its name both ask for `stock.cut.inside`, the new half gets
   `stock.cut.inside_`. If this too is taken, it gets `stock.cut.inside__`, and so on. Among new bodies
   the first in order has priority. Each suffix avoids all the original names, all names proposed for
