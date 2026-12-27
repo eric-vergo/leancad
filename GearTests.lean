@@ -137,6 +137,21 @@ def clash (g h : Spec) : Option String := match gap g h h, gap g h { h with hand
     else if g.angle ≠ 0 && b > -0.1 then some s!"with one hand they overlap only by {-b}" else none
   | .error why, _ | _, .error why => some why
 
+/-- What is wrong with the part of two bodies that are a pair in mesh, if anything. -/
+def bodiesFault (g h : Spec) : Option String :=
+  let tried : Except String Unit := do
+    let p ← (do (← (← made g).bodies "one").beside "two" (← beside g h (← made h)) : Res Bodies).mapError (·.why)
+    if p.names != ["one", "two"] then throw s!"the names {p.names}"
+    let [some a, some b] := p.list.map (·.shown) | throw "a body is not told to be approximate"
+    let (m, n) := (← a.mesh.mapError (·.why), ← b.mesh.mapError (·.why))
+    let side := (← a.shape.mapError (·.why)).side
+    let least := n.points.foldl (fun (d : Float) x => min d (side x)) 1e9
+    if !(m.closed && n.closed) then throw "triangles that do not close up"
+    if !(-1e-8 < least && least < 0.01) then throw s!"the second is {least} from the first"
+  match tried with
+  | .ok _ => none
+  | .error why => some why
+
 def q (a : Int) (b : Nat := 1) : Surd := .ofRat (mkRat a b)
 def pin (x y r lo hi : Surd) : Solid := cylinder ⟨x, y, lo⟩ ⟨x, y, hi⟩ r
 def holes (hi : Surd) (b : Built) : Built :=
@@ -195,6 +210,7 @@ def refusals : List (String × Res Built × List String) := [
   ("a split", do let _ ← (← made spur).split (block (vec 0 0 0) (vec 9 9 9)); made spur, ["exact solids", "blank"]),
   ("5 teeth", toothed 2 5 10, ["6"]),
   ("too little shift", toothed 2 6 10 (shift := some 0) (mate := some { teeth := 20 }), ["a shift of", "fits"]),
+  ("a gear beside one of another module", do beside spur (toothedSpec 3 20 10) (← made spur), ["module"]),
   ("a bore into the teeth", toothed 2 20 10 (bore := 36), ["bore"])]
 
 def contains (s t : String) : Bool := (s.splitOn t).length > 1
@@ -202,6 +218,7 @@ def contains (s t : String) : Bool := (s.splitOn t).length > 1
 def run (out : String → IO Unit) : IO Nat := do
   let mut failed := 0
   let tried := (gears.map fun (name, g, v) => (name, Task.spawn fun _ => fault g v)) ++ (pairs.map fun (name, g, h) => (name, Task.spawn fun _ => clash g h)) ++
+    (pairs.map fun (name, g, h) => (name ++ " as two bodies", Task.spawn fun _ => bodiesFault g h)) ++
     parts.map fun (name, g, f, v) => (name, Task.spawn fun _ => partFault name g f v)
   for (name, t) in tried do
     if let some why := t.get then failed := failed + 1; out s!"FAILED {name}: {why}"
@@ -213,7 +230,7 @@ def run (out : String → IO Unit) : IO Nat := do
   -- The gear with straight teeth is no way out for one whose teeth are not.
   let told := match do (← made helical).shelledOn [.face "helical.top"] 1 with | .error e => e.why | .ok _ => "Gear.spur"
   if contains told "Gear.spur" then failed := failed + 1; out s!"FAILED a shell of a helical gear: {told}"
-  out s!"{gears.length + pairs.length + parts.length + refusals.length + 1} tests of gears, {failed} failed"
+  out s!"{gears.length + 2 * pairs.length + parts.length + refusals.length + 1} tests of gears, {failed} failed"
   return failed
 
 end GearTests
