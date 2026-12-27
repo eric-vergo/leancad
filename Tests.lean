@@ -3608,6 +3608,10 @@ def markChecks : List (String × Bool) :=
   [("a block marked rounded is rounded", mark (.ok rounded) == some .rounded),
    ("and has the volume of the bare block", (rounded.report.toOption.map (·.volume.toString)) ==
      (cube.report.toOption.map (·.volume.toString))),
+   ("a block described by its faces is no more exact than its recipe, whatever boundary is given",
+     [Exactness.exact, .rounded, .approximate].all fun m => match do (cube.withMark m).fromFaces (← Brep.make cube) with
+       | .ok (t, _, _) => t.exactness == m && mark (.ok t) == some m
+       | .error _ => false),
    ("a block marked exact is the block", reprStr (cube.withMark .exact) == reprStr cube),
    ("a rounded block marked exact stays rounded", mark (.ok (rounded.withMark .exact)) == some .rounded),
    ("a rounded block marked approximate is approximate",

@@ -175,9 +175,14 @@ def easedMark : Prop := ∀ (s t : Solid) (b : Brep) pick r,
 def editedMark : Prop := ∀ (s t : Solid) (b : Brep) change,
   Brep.make s = .ok b → s.edited change = .ok t → t.exactness ≤ b.exactness
 
-/-- A solid described by its faces is no more exact than the boundary that they are read from. -/
+/-- A solid described by its faces is no more exact than its recipe, nor than the boundary that they are read from, whatever boundary is
+given. -/
 def fromFacesMark : Prop := ∀ (s t : Solid) (b c : Brep) gone all left,
-  s.fromFaces b gone all = .ok (t, c, left) → t.exactness ≤ b.exactness
+  s.fromFaces b gone all = .ok (t, c, left) → t.exactness ≤ s.exactness ∧ t.exactness ≤ b.exactness
+
+/-- The recipes for a solid whose faces have passed others are no more exact than its own recipe, nor than the boundary that is given. -/
+def sweptMark : Prop := ∀ (s : Solid) (b : Brep) moves l,
+  s.swept b moves = some l → ∀ t ∈ l, t.exactness ≤ s.exactness ∧ t.exactness ≤ b.exactness
 
 /-- A draft is no more exact than the boundary of the solid it drafts. -/
 def draftedMark : Prop := ∀ (s t : Solid) (b : Brep) pick pull level cos sin,
@@ -600,7 +605,15 @@ theorem Spec.fromFacesMark_holds : Spec.fromFacesMark := fun s t b c gone all le
   · cases h
   obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
   cases h
-  exact Exactness.le_trans (Solid.withMark_le _ _) (Exactness.min_le_left _ _)
+  exact Exactness.le_min_iff.1 (Exactness.le_trans (Solid.withMark_le _ _) (Exactness.min_le_left _ _))
+
+theorem Spec.sweptMark_holds : Spec.sweptMark := fun s b moves l h t ht => by
+  unfold Solid.swept at h
+  dsimp only at h
+  obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.1 h
+  cases h
+  obtain ⟨u, _, rfl⟩ := List.mem_map.1 ht
+  exact Exactness.le_min_iff.1 (Solid.withMark_le _ _)
 
 theorem Spec.draftedMark_holds : Spec.draftedMark := fun s t b pick pull level cos sin h1 h => by
   simp only [Solid.drafted, h1, ok_bind, Res.asked_eq_ok] at h
