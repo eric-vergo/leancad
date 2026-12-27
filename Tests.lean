@@ -4,6 +4,7 @@ import LeanKernel.Alg
 import LeanKernel.Checked
 import Tests.Account
 import Tests.Copies
+import Tests.Contours
 import Tests.Kernel
 import Tests.Names
 import Tests.Features

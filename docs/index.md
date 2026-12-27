@@ -321,6 +321,32 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
 * A name is a tag, and changes no point, measure or mark. A tag of the user's that has a full stop in it is no different from the
   name of a feature.
 
+## Contours with holes
+
+`Solid.outlines` takes simple closed polygons in any order. It fills where the sum of their
+winding numbers is nonzero. For example, the inner rectangle below runs clockwise and makes
+a hole. Reverse it and the entire outer rectangle stays filled.
+
+```lean
+import LeanKernel
+open LeanKernel Solid
+
+def frame : Res Solid := do
+  let os ← outlines [[(1, 1), (1, 3), (5, 3), (5, 1)], [(0, 0), (6, 0), (6, 4), (0, 4)]]
+  return unions (os.map fun o => o.extrude 0 2)
+```
+
+Each `Perforated` has a counterclockwise `rim` and clockwise `holes` in input order. An island in
+a hole starts its own piece. `Perforated.extrude` takes away just that piece's holes, so an
+island survives when the pieces are joined. Contours that cross or touch are refused. The
+input consists of straight sides. Any approximation of a curve must be accounted for separately.
+
+`Solid.outlines_correct` in `LeanKernel/Contours.lean` checks the signs and nesting of
+polygonal contours. Every boundary where the computed winding changes between zero and
+nonzero is accounted for. Each hole is assigned to the smallest enclosing rim. These are
+statements about the kernel's segment tests, signed areas and ray counts. The connection
+to the interior of a real polygon is outside this theorem.
+
 ## A memo of curves
 
 An editor builds the boundary of a recipe again after each change, and most pairs of surfaces in it are the same as

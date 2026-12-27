@@ -6,6 +6,7 @@ import LeanKernel.Feature
 import LeanKernel.Fewer
 import LeanKernel.Gear
 import LeanKernel.Outlined
+import LeanKernel.Contours
 import LeanKernel.Planes
 import LeanKernel.Select
 import LeanKernel.Several

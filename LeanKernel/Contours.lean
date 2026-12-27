@@ -133,4 +133,67 @@ def OutlinesCorrect : Prop :=
     (∀ l ∈ all, (twiceArea l).isZero = false ∧ crossed l = none) ∧
     all.Pairwise (fun l m => apart l m = true) ∧ Assigned b.1 b.2 os
 
+private theorem nested_of_ordered {o : Perforated} (h : ordered o = true) : o.Nested := by
+  simpa only [ordered, Perforated.Nested, Bool.and_eq_true, List.all_eq_true, beq_iff_eq,
+    decide_eq_true_eq, beside, and_assoc] using h
+
+private theorem holes_eq (rs hs : List (List P2)) (r : List P2) :
+    (((hs.map fun h => (home rs h, h)).filter fun a => a.1 = some r).map Prod.snd) =
+      hs.filter fun h => home rs h = some r := by
+  induction hs with
+  | nil => rfl
+  | cons h hs ih =>
+    simp only [List.map_cons, List.filter_cons]
+    split <;> simp only [List.map_cons, ih]
+
+private theorem grouped_correct {rs hs : List (List P2)} {os : List Perforated}
+    (h : grouped rs hs = .ok os) : Assigned rs hs os := by
+  simp only [grouped] at h
+  split at h
+  · rename_i placed
+    split at h
+    · rename_i checked
+      cases h
+      refine ⟨by simp [List.map_map, Function.comp_def], ?_, ?_⟩
+      · intro o ho
+        refine ⟨nested_of_ordered (List.all_eq_true.mp checked o ho), ?_⟩
+        obtain ⟨r, _, rfl⟩ := List.mem_map.mp ho
+        exact holes_eq rs.reverse hs r
+      · intro k hk
+        have has : (home rs.reverse k).isSome = true :=
+          List.all_eq_true.mp placed _ (List.mem_map_of_mem hk)
+        obtain ⟨r, hr⟩ := Option.isSome_iff_exists.mp has
+        have mem : r ∈ rs := List.mem_reverse.mp (List.mem_of_find?_eq_some hr)
+        refine ⟨_, List.mem_map_of_mem mem, ?_⟩
+        change k ∈ ((hs.map fun h => (home rs.reverse h, h)).filter
+          fun a => a.1 = some r).map Prod.snd
+        rw [holes_eq]
+        exact List.mem_filter.mpr ⟨hk, decide_eq_true hr⟩
+    · cases h
+  · cases h
+
+/-- Successful grouping preserves the active rims and holes, with their orientation and
+nesting determined by signed area and ray crossings. -/
+theorem outlines_correct : OutlinesCorrect := by
+  intro cs os h
+  simp only [outlines] at h
+  split at h
+  · cases h
+  rename_i area
+  split at h
+  · cases h
+  rename_i simple
+  split at h
+  · cases h
+  rename_i separate
+  refine ⟨?_, Decidable.byContradiction separate, grouped_correct h⟩
+  intro l hl
+  constructor
+  · cases az : (twiceArea l).isZero with
+    | false => rfl
+    | true => exact False.elim (area (List.any_eq_true.mpr ⟨l, hl, az⟩))
+  · cases cr : crossed l with
+    | none => rfl
+    | some _ => exact False.elim (simple (List.any_eq_true.mpr ⟨l, hl, by simp [cr]⟩))
+
 end LeanKernel.Solid
