@@ -1582,8 +1582,9 @@ end PlaneEdges
 
 /-- `chamferAll s d corners` is the convex polyhedral solid `s` with every edge chamfered back by `d` along both its
 faces. With `corners`, each vertex is cut flat too, through the points on its faces at distance `d` from both
-edges. -/
+edges. A `d` that is not above 0 is refused. -/
 def chamferAll (s : Solid) (d : Surd) (corners : Bool) : Res Solid := Res.during "chamferAll" do
+  if d.sign ≤ 0 then refuse .invalid s!"a chamfer all round of the size {d}, which has to be above 0" [.number d]
   let edges ← PlaneEdges.edges s
   let cut := fun (p q r inside : P3) =>
     let n := (q - p).cross (r - p)
