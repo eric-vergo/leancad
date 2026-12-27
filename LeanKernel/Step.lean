@@ -152,7 +152,11 @@ namespace LeanKernel.Step
 open LeanKernel
 
 def triple (p : V3 Iv) : W String := do
-  return "(" ++ (← real p.x) ++ "," ++ (← real p.y) ++ "," ++ (← real p.z) ++ ")"
+  -- A coordinate that is nearly zero is written by its places where its enclosure is too wide for its own digits.
+  let one := fun (x : Iv) => match (digits x).orElse fun _ => x.decimal? 17 with
+    | some t => pure t
+    | none => real x
+  return "(" ++ (← one p.x) ++ "," ++ (← one p.y) ++ "," ++ (← one p.z) ++ ")"
 
 /-- The square root of an exact number, computed to twice the bits, since a root has half the bits of its
 argument. A negative number has no root and is refused. Its sign is determined exactly. -/
@@ -162,9 +166,11 @@ def lengthIv (x : Surd) : W Iv :=
 /-- The length of a vector, the square root of a sum of squares. -/
 def lengthOf (p : P3) : Iv := Iv.sqrtOfSquare (Iv.ofSurd (p.dot p) (2 * Iv.bits))
 /-- The reciprocal of a positive number. -/
-def overIv (x : Iv) : Iv := ⟨Iv.down x.hi⁻¹, Iv.up x.lo⁻¹⟩
+def overIv (x : Iv) (bits : Nat := Iv.bits) : Iv := ⟨Iv.down x.hi⁻¹ bits, Iv.up x.lo⁻¹ bits⟩
 def ivs (p : P3) : V3 Iv := V3.of p
-def unit (p : P3) : V3 Iv := (ivs p).smul (overIv (lengthOf p))
+/-- The vector `p` made of length 1. The reciprocal of its length has as many bits more as `p` is long: a direction divided by its first
+coordinate, where that is nearly zero, is very long. -/
+def unit (p : P3) : V3 Iv := let l := lengthOf p; (ivs p).smul (overIv l (Iv.bits + l.hi.ceil.toNat.log2))
 
 def point (p : P3) : W Nat := do put ("CARTESIAN_POINT(''," ++ (← triple (ivs p)) ++ ")")
 def direction (p : P3) : W Nat := do

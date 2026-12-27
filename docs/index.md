@@ -369,6 +369,16 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   `bar.flank.1.left` faces the second tooth across `bar.root.1`. For a double the
   flanks and roots have `.lower` and `.upper` after their names. The two planes at
   either end share a name, so it cannot pick just one of them.
+* `ball1 : Res Solid := feature do polyhedron .truncatedIcosahedron (.edge 10)` is a Platonic, Archimedean or Catalan solid about the origin
+  (`LeanKernel/Polyhedron.lean`): 31 kinds, each given by one length, `.edge`, `.across` two opposite faces, `.circumradius`, `.midradius` or
+  `.inradius`, and those with edges of several lengths by `.shortEdge` or `.longEdge`. A size that a kind does not have is refused. The faces are
+  `ball1.pentagon.1` to `.12` and `ball1.hexagon.1` to `.20`. The snub cube, the snub dodecahedron and their duals have the mark `rounded`.
+* `s.cutCopies tool (.turns .dodecahedron (some dir))` repeats a cut by the rotations of a dodecahedron, a cube or a tetrahedron
+  (`LeanKernel/Rotations.lean`), one copy for each direction that they take `dir` to. Without `dir` there is one for each of the 60, 24 or 12
+  rotations. `joinCopies`, `copied`, `copiedApart` and `repeated` take the same pattern.
+  A tool whose recipe does not show that it is the same after the group's turns about `dir`, such as a slot about a four-fold axis, gets a copy
+  for each of those turns that gives another one, numbered `3`, `3-2` and so on in the place `3`, with a remark. In `without`, `3-2` is that copy and `3` the whole place. `cutCopies` after
+  `joinCopies` cuts into the joined pieces of all copies.
 * A name is a tag, and changes no point, measure or mark. A tag of the user's that has a full stop in it is no different from the
   name of a feature.
 

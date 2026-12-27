@@ -170,7 +170,7 @@ theorem Spec.putBesideBodies_holds : Spec.putBesideBodies := fun b t c only f h 
   obtain ⟨r, hr, h⟩ := bind_eq_ok.1 h
   cases h
   intro y hy
-  obtain ⟨v, hv, -, e⟩ := Spec.apartBodies_holds _ _ hr y hy
+  obtain ⟨v, hv, -, e⟩ := Spec.apartBodies_holds _ _ _ hr y hy
   obtain ⟨⟨z, w⟩, hz, hvz⟩ := Bodies.input_of_mem (Bodies.distinguish_order _ _) hv
   rw [hvz] at e
   obtain ⟨m, hm, hz⟩ := List.mem_flatten.1 hz

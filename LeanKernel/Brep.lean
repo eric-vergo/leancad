@@ -893,17 +893,16 @@ def _root_.LeanKernel.Box.width (b : Box) : Rat :=
   max (min x y) (min (max x y) z)
 
 /-- `curvesOf tab rule a b` is the list of intersection curves of the surfaces `a` and `b`, in the places where the
-sides of both can matter. The curves depend on `a` and `b` alone: `tab` and `rule` are not read. It also gives whether
+sides of both can matter. Each place of `a` and `b` alone holds its surface (`Place.holds`), so only planes that come together are looked at
+again. The curves depend on `a` and `b` alone: `tab` and `rule` are not read. It also gives whether
 they were traced in floating point (`traced`), which holds even where nothing was found, unless the surfaces are shown
 to be apart there. -/
 def curvesOf (_tab : List Surf) (_rule : Rule) (a b : Surf × List Place) :
     Res (List (Curve × List Surf × List Place) × Bool) := do
-  let places := (a.2.flatMap fun p => b.2.filterMap p.meet).filter fun p => !p.flat &&
-    [a.1, b.1].all fun s =>
+  let places := a.2.flatMap fun p => b.2.filterMap fun q => (p.meet q).filter fun r =>
+    !r.box.any Box.flat && [(a.1, p), (b.1, q)].all fun (s, own) =>
       -- No part of a surface lies in a box that is entirely inside or entirely outside it.
-      p.box.all (fun b => (s.sideIv b.ivs).isNone) && match s with
-        | .plane n d => p.opens n d
-        | _ => true
+      r.box.all (fun b => (s.sideIv b.ivs).isNone) && (r.planes = own.planes || r.holds s)
   if places.isEmpty then return ([], false)
   let found := crossings a.1 b.1
   match found with
@@ -1252,7 +1251,8 @@ def shared (surfs : List Surf) (l : List Found) : Res (List Found) := do
   let fresh := (given.map (·.1)).eraseDups.filter fun k => k.1 = 1 && !(more k (ownOf k)).isEmpty
   let again ← fresh.mapM fun k => do
     let (some s, some t) := (surfs[k.2.1]?, surfs[k.2.2]?) | refuse .unsupported "a traced curve of no two surfaces"
-    let (found, _) ← curvesOf surfs (.all []) (s, ownOf k ++ more k (ownOf k)) (t, [⟨none, []⟩])
+    -- Places that other pairs give need not hold this one's surfaces. `curvesOf` looks at the second again, whose own place has no planes.
+    let (found, _) ← curvesOf surfs (.all []) (s, (ownOf k ++ more k (ownOf k)).filter (·.holds s)) (t, [⟨none, []⟩])
     -- Another pair may still come before this one on a curve that only the new places show.
     return found.filter fun (g, _, reach) => keeper g reach == some k
   let still := mine.filter fun (_, k) => k.all (!fresh.contains ·)
@@ -1576,14 +1576,16 @@ at once, and Lean's kernel can compute the boundary of such a solid only without
 def tabled (solid : Solid) :
     Table × Rule × List ((Surf × List Place) × (Surf × List Place)) × List ((Surf × List Place) × (Surf × List Place)) :=
   let (tab, rule) := solid.number (some ⟨none, []⟩) []
+  -- What each surface's own regions tell is found once, and not for each pair.
+  let held := List.map fun ((s, l) : Surf × List Place) => (s, l.filter (·.holds s))
   match if fewSurfs tab then none else solid.extent with
-  | none => (tab, rule, pairs tab, [])
+  | none => (tab, rule, pairs (held tab), [])
   | some b =>
     let (ones, twos) := bearing (tab.map (·.1)) rule 16384 b
     let tab := tab.zipIdx.map fun ((s, l), i) => (s, if ones.contains i then l else [])
-    let (asked, left) := (pairs tab.zipIdx).partition fun ((_, i), (_, j)) => twos.contains (i, j)
-    let bare := List.map fun (((a, _), (b, _)) : ((Surf × List Place) × Nat) × ((Surf × List Place) × Nat)) => (a, b)
-    (tab, rule, bare asked, bare left)
+    let of := fun (tab : Table) (asked : Bool) =>
+      ((pairs tab.zipIdx).filter fun ((_, i), (_, j)) => twos.contains (i, j) == asked).map fun ((a, _), (b, _)) => (a, b)
+    (tab, rule, of (held tab) true, of tab false)
 
 /-- `makeAs solid` is the boundary of the recipe `solid`, built at its own size. -/
 def makeAs (solid : Solid) : Res Brep := do
