@@ -6,6 +6,7 @@ import Proofs.Marks
 import Proofs.Parting
 import Proofs.Repeats
 import Proofs.Setback
+import Proofs.Across
 
 /-!
 # Every operation that reads a boundary, and the statement of its mark
@@ -60,7 +61,9 @@ def marked : List (Name × Name) := [
   (``Solid.shell, ``Spec.shellMark_holds), (``Solid.edited.editedBy, ``Spec.editedByMark_holds),
   (``Solid.Sheet.thickened, ``Spec.thickenedMark_holds), (``Solid.draftedBy, ``Spec.draftedByMark_holds),
   (``Solid.unite, ``Spec.uniteMark_holds), (``Solid.setbackOn, ``Spec.setbackOnMark_holds),
-  (``Solid.setback, ``Spec.setbackMark_holds)]
+  (``Solid.setback, ``Spec.setbackMark_holds),
+  (``Solid.roundedRuns, ``Spec.roundedRunsMark_holds), (``Solid.filletedAcross, ``Spec.filletedAcrossMark_holds),
+  (``Solid.filletedOver, ``Spec.filletedOverMark_holds)]
 
 /-- The functions whose mark is stated and not proved, each with the statement. `Tests.lean` tests
 them on one approximate and one exact boundary (`markOps`). -/
@@ -72,7 +75,8 @@ def steps : List (Name × Name) := [
   (``Solid.sharplyByParts.go, ``Solid.sharplyByParts), (``Solid.Corner.piece, ``Solid.bevelledEdges),
   (``Solid.Corner.between, ``Solid.Corner.piece), (``Solid.Corner.run, ``Solid.rounded),
   (``Solid.setBack, ``Solid.setbackOn), (``Solid.setBy, ``Solid.setBack),
-  (``Solid.sidesMoved, ``Solid.setBy), (``Solid.keepingNames, ``Solid.setBy), (``Solid.overFaces, ``Solid.setBack)]
+  (``Solid.sidesMoved, ``Solid.setBy), (``Solid.keepingNames, ``Solid.setBy), (``Solid.overFaces, ``Solid.setBack),
+  (``Solid.Rest.region, ``Solid.roundedRuns)]
 
 /-- The functions that read a boundary only to choose, or keep it beside the recipe it is of, and put nothing of it into a
 recipe, or hand a solid on to a function above, each with the theorem that says what recipes they give. -/
