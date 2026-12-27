@@ -205,8 +205,94 @@ private def pilot (x radius bottom : Surd) : Solid :=
 private def holes : Res Solid := feature do
   (← plate).drilledOn (.face "plate.top") [(0, 0), (10, 0)] (.through 8)
 
+/-- Along +x the cutter reaches its major radius at an integral number of pitches.
+A quarter of a pitch later the flank has fallen by 3√3/16 pitches. Half a pitch
+later the drill wall is exposed where the cutter is narrower than the drill. -/
+private def coarseTap (diameter pitch drill : Surd) : String × (Unit → Bool) :=
+  (s!"tap diameter {diameter}, pitch {pitch}, pilot {drill}", fun _ =>
+    let r := diameter.float / 2
+    let wall := drill.float / 2
+    let p := pitch.float
+    let flank := max wall (r - 3 * (3 : Float).sqrt * p / 16)
+    let rows : List (Float × Float) :=
+      [(r, 2 * p), (flank, 2.25 * p), (wall, 2.5 * p), (flank, 2.75 * p)]
+    let nearWall := fun (offset : Float) => rows.map fun (x, z) => (⟨x + offset, 0, z⟩ : Net.Pt)
+    samples ((pilot 0 (drill / 2) (-2)).tapped pilotEdge diameter pitch 10)
+      (nearWall 0.0001) (nearWall (-0.0001)))
+
+/-- The first twelve trials use coarse pitches and drill diameters from M3 to M12.
+Sources for the test inputs in millimetres
+* https://www.vandf.co.uk/design-data/metric-tapping-drill-sizes/
+* https://www.thurmer.com/special-sizes-faq/
+
+The next three try the diameter less the pitch. -/
+private def drillTests : List (String × (Unit → Bool)) := [
+  coarseTap 3 (1 / 2) (5 / 2),
+  coarseTap (7 / 2) (3 / 5) (29 / 10),
+  coarseTap 4 (7 / 10) (33 / 10),
+  coarseTap (9 / 2) (3 / 4) (37 / 10),
+  coarseTap 5 (4 / 5) (21 / 5),
+  coarseTap 6 1 5,
+  coarseTap 7 1 6,
+  coarseTap 8 (5 / 4) (34 / 5),
+  coarseTap 9 (5 / 4) (39 / 5),
+  coarseTap 10 (3 / 2) (17 / 2),
+  coarseTap 11 (3 / 2) (19 / 2),
+  coarseTap 12 (7 / 4) (51 / 5),
+  coarseTap (9 / 2) (3 / 4) (15 / 4),
+  coarseTap 9 (5 / 4) (31 / 4),
+  coarseTap 12 (7 / 4) (41 / 4),
+  coarseTap 10 (3 / 2) 9,
+  coarseTap 10 (3 / 2) (9999 / 1000),
+  ("a thin blank clips the crests without changing the roots", fun _ =>
+    let blank := (cylinder (vec 0 0 0) (vec 0 0 10) (99 / 20)).called "rod"
+    samples (blank.threaded endEdge 10 (3 / 2) 10)
+      [⟨4.9499, 0, 3⟩, ⟨4.188, 0, 3.75⟩]
+      [⟨4.9501, 0, 3⟩, ⟨4.1882, 0, 3.75⟩]),
+  ("radial clearance can move the root beyond the drill wall", fun _ =>
+    samples ((pilot 0 (17 / 4) (-2)).tapped pilotEdge 10 (3 / 2) 10 (clearance := 1 / 5))
+      [⟨5.2001, 0, 3⟩, ⟨4.3882, 0, 3.75⟩]
+      [⟨5.1999, 0, 3⟩, ⟨4.388, 0, 3.75⟩]),
+  ("a wide pilot with a chamfer keeps its wall past the entry", fun _ =>
+    samples ((pilot 0 (17 / 4) (-2)).tapped pilotEdge 10 (3 / 2) 10 (chamfer := 1 / 4))
+      [⟨5.21, 0, 0.05⟩, ⟨4.2501, 0, 3.75⟩]
+      [⟨5.19, 0, 0.05⟩, ⟨4.2499, 0, 3.75⟩]),
+  ("the pilot wall coincides with the root at exactly full depth", fun _ =>
+    let radius := 5 - 15 * Surd.sqrtRat 3 / 32
+    stopped ((pilot 0 radius (-2)).tapped pilotEdge 10 (3 / 2) 10) "coincide"),
+  ("the pilot depth uses the full radial depth of the cutter", fun _ =>
+    let d := Threading.depth 10 (3 / 2) (17 / 2) 0 .inside
+    d.ratio * (15 * Surd.sqrtRat 3 / 32) == 3 / 4 && !d.shallow &&
+      d.told == "Thread depth 92 % of full (pilot 8.5; full at 8.376)" &&
+      contains d.hint "mm" && !contains d.hint "Below 50 %"),
+  ("the rod depth measures the metal left above the root", fun _ =>
+    let d := Threading.depth 10 (3 / 2) (99 / 10) 0 .outside
+    (1 - d.ratio) * (15 * Surd.sqrtRat 3 / 32) == 1 / 20 && !d.shallow &&
+      d.told == "Thread depth 94 % of full (rod 9.9; full at 10)" && contains d.hint "mm"),
+  ("a small positive depth and the pilot remain distinct from their limits", fun _ =>
+    let d := Threading.depth 10 (3 / 2) (999999 / 100000) 0 .inside
+    d.told == "Thread depth <1 % of full (pilot 9.99999; full at 8.376)" &&
+      d.hint == "Radial depth 0.000005 mm of 0.8119 mm. Below 50 % of full depth."),
+  ("a rounded full-depth drill size stays distinct from the exact threshold", fun _ =>
+    let d := Threading.depth 10 (3 / 2) (8376 / 1000) 0 .inside
+    d.told == "Thread depth 100 % of full (pilot 8.376; full at 8.376202)"),
+  ("a depth just under or over half is distinguished from half", fun _ =>
+    let half := 10 - 15 * Surd.sqrtRat 3 / 32
+    let atHalf := Threading.depth 10 (3 / 2) half 0 .inside
+    let under := Threading.depth 10 (3 / 2) (half + 1 / 100000) 0 .inside
+    let over := Threading.depth 10 (3 / 2) (half - 1 / 100000) 0 .inside
+    contains atHalf.told "depth 50 %" && contains under.told "depth <50 %" &&
+      contains over.told "depth >50 %" && contains under.hint "Below 50 %" &&
+      !contains over.hint "Below 50 %"),
+  ("only a depth below half gets the warning", fun _ =>
+    let half := 10 - 15 * Surd.sqrtRat 3 / 32
+    let a := Threading.depth 10 (3 / 2) half 0 .inside
+    let b := Threading.depth 10 (3 / 2) (half + 1 / 10000) 0 .inside
+    a.ratio == 1 / 2 && !a.shallow && !contains a.hint "Below 50 %" &&
+      b.shallow && contains b.hint "Below 50 %")]
+
 /-- Full-length threads, read from both ends, and edits which invalidate a pick or its sizes. -/
-def threading : List (String × (Unit → Bool)) := [
+def threading : List (String × (Unit → Bool)) := drillTests ++ [
   ("a plain rod loses the grooves but keeps both ends", fun _ =>
     samples (do (← rod).threaded endEdge 10 (3 / 2) 10)
       [⟨4.5, 0, 0.05⟩, ⟨4.9, 0, 3⟩, ⟨0, 0, 9.95⟩]
@@ -262,7 +348,7 @@ def threading : List (String × (Unit → Bool)) := [
   ("a missing rim", fun _ =>
     stopped (do (← rod).threaded (.edge "rod.old" "rod.wall") 10 1 10) "rod.old"),
   ("an overwide pilot", fun _ =>
-    stopped ((pilot 0 (9 / 2) (-2)).tapped pilotEdge 10 (3 / 2) 10) "pilot is too wide"),
+    stopped ((pilot 0 5 (-2)).tapped pilotEdge 10 (3 / 2) 10) "pilot is too wide"),
   ("a blind pilot", fun _ =>
     stopped ((pilot 0 4 1).tapped (.edge "pilotBlock.top" "pilotBlock.piece2.wall")
       10 (3 / 2) 10) "goes through"),

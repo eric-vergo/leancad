@@ -86,4 +86,32 @@ def Tapped (s : Solid) (f : FaceFrame) (diameter pitch length chamfer clearance 
     m.thread (f.offset (-pitch)) diameter pitch (length + 2 * pitch) hand .inside clearance p = true →
     zone.holds p = true) → UnchangedOutside m s zone b
 
+/-- Where an undersize rod limits the outside thread, the thread must lie between
+the end planes and the limiter must lie in the checked cylinder within that slab.
+Without a limiter the thread itself must lie in the cylinder. -/
+def RodBound (f : FaceFrame) (length : Surd) (profile : P3 → Bool)
+    (zone limiter : Solid) (clip : Bool) : Prop :=
+  if clip then
+    (∀ p, profile p = true → inStock f length p = true) ∧
+    (∀ p, inStock f length p = true → limiter.holds p = true → zone.holds p = true)
+  else ∀ p, profile p = true → zone.holds p = true
+
+/-- Membership outside the actual blank is unchanged, also when the blank is
+smaller than the nominal thread. Only the actual blank sets the protected region. -/
+def ThreadedBlank (s : Solid) (f : FaceFrame)
+    (radius diameter pitch length clearance : Surd) (hand : Approx.Hand)
+    (limiter : Solid) (b : Loft.Built) : Prop :=
+  ∃ reverse,
+    let zone := rodCylinder f (2 * radius) length reverse
+    (∀ p, s.holds p = zone.holds p) ∧
+    ∀ m : Material, RodBound f length (m.thread f diameter pitch length hand .outside clearance)
+      zone limiter (radius.lt (diameter / 2 - clearance)) → UnchangedOutside m s zone b
+
+/-- The tap never adds material. The selected pilot is an actual empty region of
+the input and remains empty, independently of any bounds on the thread or entry. -/
+def EmptyPilot (s : Solid) (selected : Solid → Prop) (b : Loft.Built) : Prop :=
+  (∀ m : Material, ∀ p, m.holds p b = true → s.holds p = true) ∧
+  ∃ tool, selected tool ∧ ∀ p, tool.holds p = true →
+    s.holds p = false ∧ ∀ m : Material, m.holds p b = false
+
 end LeanKernel.Threading
