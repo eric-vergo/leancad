@@ -57,6 +57,8 @@ def eased : Res Solid := bar [(0, 0), (10, 0), (10, 2), (6, 2), (6, q 39 5), (q 
 /-- A slot with the walls `d` and `f` and the floor `e`. -/
 def slot : Res Solid := bar [(0, 0), (10, 0), (10, 8), (6, 8), (6, 3), (4, 3), (4, 8), (0, 8)]
 def disc : Res Solid := turned [(0, 0), (5, 0), (5, 2), (0, 2)]
+/-- A cone `d` that goes over into a bore `c`. -/
+def bore : Res Solid := turned [(0, 0), (7, 4), (1, 5), (1, 4)]
 def tube : Res Solid := turned [(3, 0), (5, 0), (5, 8), (3, 8)]
 /-- A boss `e` on a plate `c` with a slope `d` at its foot. -/
 def boss : Res Solid := turned [(0, 0), (10, 0), (10, 2), (4, 2), (3, 3), (3, 8), (0, 8)]
@@ -354,7 +356,8 @@ def run (say : String → IO Unit) : IO Nat := do
     for (s, k) in l.zipIdx do failed := failed + (← right s!"{what}, way {k}" (s >>= op) v)
   -- Where the two faces meet in an edge, this is the round of that edge.
   for (what, s, a, also, b, r) in [("a block", box, "b", [], "c", (3 : Surd)), ("a corner", corner, "c", [], "d", 3), ("a rib", rib, "c", ["p.g"], "d", 2),
-      ("a rim", disc, "b", [], "c", 1), ("the foot of a boss", boss, "c", [], "d", q 1 2), ("a dovetail", dovetail, "d", [], "e", q 1 2)] do
+      ("a rim", disc, "b", [], "c", 1), ("the foot of a boss", boss, "c", [], "d", q 1 2), ("a dovetail", dovetail, "d", [], "e", q 1 2),
+      ("a bore narrower than the ball", bore, "c", [], "d", q 3 2)] do
     let edge := do (← s).filletedOn [.edge s!"p.{a}" s!"p.{b}"] r
     if (exact edge).toOption.isNone || told edge != told (do (← s).filletedAcross [.face s!"p.{a}" also] (face b) r) then
       failed := failed + 1; say s!"FAIL {what}: not the round of the edge"

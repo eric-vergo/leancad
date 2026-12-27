@@ -259,8 +259,8 @@ def Run.rests (w : Run) (ball : Ball) : Res (List Rest) := do
   return (← thirds.mapM fun (third, middle) => do
     (← balls (sides ++ [third])).filterMapM fun (o, r) => do
       let (some x, some y) := (← s.touch p o r outer, ← t.touch q o r outer) | return none
-      -- Round an axis, a cross-section has no place past it.
-      if w.edge.axis.isSome && o.1.sign < 0 then return none
+      -- Round an axis, a cross-section ends there. The ball's centre may lie past it, as over an edge in a narrow bore.
+      if w.edge.axis.isSome && (x.1.sign < 0 || y.1.sign < 0) then return none
       if !(ahead s p x && ahead t q y) then return none
       let (a, b) := if w.left == w.edge.convex then (from_ r o x, from_ r o y) else (from_ r o y, from_ r o x)
       let turns ← match middle with
