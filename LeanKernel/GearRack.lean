@@ -103,9 +103,8 @@ private def RackProfile.solid (p : RackProfile) (g : Spec) (under : Surd) (name 
       make ".lower" 0 (g.width / 2) 0 p.lean ∪
       make ".upper" (g.width / 2) g.width (p.lean * g.width) (-p.lean)
     else make "" 0 g.width 0 p.lean
-  note { mark := .rounded, whole := true,
-    remarks := ["the rack has plane faces. Its pitch and any slopes not given by rooted are rounded"] }
-    shape
+  let remarks := ["the rack has plane faces. Its pitch and any slopes not given by rooted are rounded"]
+  note { mark := .rounded, whole := true, remarks } shape
 
 /-- Make the rack for the given numbers, with `name` before each face name. -/
 def Spec.rackSolid (g : Spec) (name : String) : Res Solid :=
@@ -140,8 +139,13 @@ private theorem RackProfile.stretch_exact (p : RackProfile) (g : Spec) (under : 
 
 private theorem RackProfile.solid_mark (p : RackProfile) (g : Spec) (under : Surd) (name : String) :
     (p.solid g under name).exactness = .rounded := by
-  unfold solid
-  split <;> simp only [Solid.exactness, stretch_exact] <;> rfl
+  simp only [solid, Solid.exactness]
+  split
+  · change Exactness.rounded.min (Solid.union _ _).exactness = _
+    rw [Solid.exactness, stretch_exact, stretch_exact]
+    rfl
+  · rw [stretch_exact]
+    rfl
 
 /-- The numeric checks and the two section inequalities suffice for construction. -/
 theorem Spec.rackSolid_of_checked (g : Spec) (under : Surd) (f : Flat) (name : String)
@@ -153,7 +157,8 @@ theorem Spec.rackSolid_of_checked (g : Spec) (under : Surd) (f : Flat) (name : S
     ∃ s, g.rackSolid name = .ok s ∧ s.exactness = .rounded := by
   have fits : (g.rackProfile f).fits g.teeth := ⟨tip, space⟩
   exact ⟨(g.rackProfile f).solid g under name,
-    by simp only [rackSolid, checked, kind, sizes, if_pos fits], RackProfile.solid_mark ..⟩
+    by simp only [rackSolid, checked, sizes]; simp only [kind, ite_eq_left fits],
+    RackProfile.solid_mark ..⟩
 
 /-- Every successful rack reports the rounding of the pitch. -/
 theorem Spec.rackSolid_mark (g : Spec) (name : String) (s : Solid)
@@ -162,7 +167,8 @@ theorem Spec.rackSolid_mark (g : Spec) (name : String) (s : Solid)
   split at h
   · contradiction
   · split at h
-    · split at h
+    · dsimp only at h
+      split at h
       · cases h
         exact RackProfile.solid_mark ..
       · contradiction

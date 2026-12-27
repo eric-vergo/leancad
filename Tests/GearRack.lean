@@ -293,12 +293,12 @@ def run (say : String → IO Unit) : IO Nat := do
   let widths : List (Surd × Surd) := [(6, 4), (4, 6), (6, 6)]
   let phases : List (String × (Unit → Res Unit)) := widths.flatMap fun (g, h) =>
     [Approx.Hand.right, .left].map fun hand =>
-      (s!"phase {g}, {h}, {repr hand}", fun _ : Unit => do
+      (s!"phase {g}, {h}, {repr hand}", fun (_ : Unit) => do
         for n in [8, 9] do rackPhase g h n hand)
-  let cases := (examples.map fun (label, g) => (label, fun _ : Unit => check g)) ++
-    [("machining", fun _ => do machining (← rack 2 3 5 4 (name := "bar"))),
-      ("refusals", fun _ => refusals bad)] ++ phases ++
-    ((List.range 5).map fun k => (s!"roll {k}/4", fun _ => roll k))
+  let cases : List (String × (Unit → Res Unit)) := (examples.map fun (label, g) => (label, fun (_ : Unit) => check g)) ++
+    [("machining", fun (_ : Unit) => do machining (← rack 2 3 5 4 (name := "bar"))),
+      ("refusals", fun (_ : Unit) => refusals bad)] ++ phases ++
+    ((List.range 5).map fun k => (s!"roll {k}/4", fun (_ : Unit) => roll k))
   let mut failed := 0
   for (what, test) in cases do
     let start ← IO.monoMsNow
