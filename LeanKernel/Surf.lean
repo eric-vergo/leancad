@@ -767,19 +767,22 @@ def Place.meet (a b : Place) : Option Place :=
   -- Of two planes facing the same way, we keep the tighter.
   let narrow := fun (l : List (P3 × Surd)) (n, d) =>
     if l.any (·.1 == n) then l.map fun (m, e) => (m, if m == n && d != e && (d - e).sign < 0 then d else e) else (n, d) :: l
-  let planes := b.planes.foldl narrow a.planes
+  -- Two regions of one part have the same planes, and that of a curve alone has none.
+  let planes := if a.planes.isEmpty || a.planes = b.planes then b.planes else b.planes.foldl narrow a.planes
   match a.box, b.box with
   | some x, some y => (x.meet y).map fun z => ⟨some z, planes⟩
   | x, y => some ⟨x.or y, planes⟩
+
+/-- Whether a box has a side of the length zero. -/
+def Box.flat (b : Box) : Bool := b.lo.1 = b.hi.1 || b.lo.2.1 = b.hi.2.1 || b.lo.2.2 = b.hi.2.2
 
 /-- `a.flat` is whether the place `a` has no thickness, because its box has zero width or two of its planes face
 opposite ways at the same position. An intersection curve of two surfaces there lies in that plane, and is found as
 the plane's own intersection with either surface. Otherwise the two surfaces share only isolated points there. -/
 def Place.flat (a : Place) : Bool :=
-  (match a.box with
-    | some x => x.lo.1 = x.hi.1 || x.lo.2.1 = x.hi.2.1 || x.lo.2.2 = x.hi.2.2
-    | none => false) ||
-  a.planes.any fun (n, d) => let back := -n; a.planes.any fun (m, e) => m == back && (d + e).sign ≤ 0
+  a.box.any Box.flat ||
+  let planes := a.planes.map fun (n, d) => (n, d, (Iv.ofSurd d).lo)
+  planes.any fun (n, d, x) => let back := -n; planes.any fun (m, e, y) => x + y ≤ 0 && m == back && (d + e).sign ≤ 0
 
 /-- `a.bare` is whether the box of `a` is shown to lie entirely beyond one of its planes, so that the place is
 empty. -/
@@ -795,9 +798,35 @@ def Surf.told : Surf → String
   | .torus c a R r => s!"a torus (about {c} along {a}, {R} and {r})"
   | s => s!"{if "aeiou".contains s.kind.front then "an" else "a"} {s.kind}"
 
+/-- `roomSeen l` holds only if the half-planes `l` leave room between them, as in `roomy`: a point is found by whole numbers, in units of
+`2⁻⁴⁰`, and shown by enclosures to lie strictly inside all of them. It misses room that is about as narrow as the unit. -/
+def roomSeen (l : List (Surd × Surd × Surd)) : Bool :=
+  let bits := 40
+  let fix := fun (x : Surd) => let i := Iv.ofSurd x bits; ((i.lo * (2 ^ bits : Nat)).floor, (i.hi * (2 ^ bits : Nat)).ceil)
+  let l := l.map fun (x, y, d) => (fix x, fix y, fix d)
+  let near := l.map fun (x, y, d) => (x.1, y.1, d.1)
+  -- The middle between the least of the upper bounds and the greatest of the lower ones, each a quotient `d / x`.
+  let amid := fun (l : List (Int × Int)) =>
+    let hi := (l.filterMap fun (x, d) => if x > 0 then some ((d <<< bits) / x) else none).min?
+    let lo := (l.filterMap fun (x, d) => if x < 0 then some ((d <<< bits) / x) else none).max?
+    let one : Int := 1 <<< bits
+    match hi, lo with
+    | some h, some b => (h + b) / 2
+    | some h, none => h - one
+    | none, some b => b + one
+    | none, none => 0
+  let up := near.filter (·.1 > 0)
+  let down := near.filter (·.1 < 0)
+  let y := amid ((near.filter (·.1 = 0)).map (·.2) ++ up.flatMap fun (x, y, d) => down.map fun (x', y', d') => (y' * x - y * x', d' * x - d * x'))
+  let x := amid (near.map fun (a, b, d) => (a, d - (b * y) >>> bits))
+  let most := fun (a : Int × Int) (t : Int) => if t < 0 then a.1 * t else a.2 * t
+  l.all fun (a, b, d) => most a x + most b y < d.1 <<< bits
+
 /-- `roomy l` is whether the half-planes `l`, each `x a + y b ≤ d`, leave room between them, that is, whether some
-point lies strictly inside all of them. We eliminate one of the two coordinates pairwise, and then the other. -/
+point lies strictly inside all of them. We eliminate one of the two coordinates pairwise, and then the other, but where there are many
+of them we first look for such a point (`roomSeen`). -/
 def roomy (l : List (Surd × Surd × Surd)) : Bool :=
+  if l.length ≥ 10 && roomSeen l then true else
   let none_ := l.filter (·.1.isZero)
   let up := l.filter (·.1.sign > 0)
   let down := l.filter (·.1.sign < 0)
@@ -823,5 +852,12 @@ def Place.opens (a : Place) (n : P3) (d : Surd) : Bool :=
   let w := n.cross u
   let o := n.smul (d / n.dot n)
   roomy ((a.planes.filter fun (m, _) => !m.parallel n).map fun (m, e) => (m.dot u, m.dot w, e - m.dot o))
+
+/-- `a.holds s` is whether curves of the surface `s` in the place `a` are looked for: `a` has a thickness, and holds an open part of `s`
+where that is a plane. -/
+def Place.holds (a : Place) (s : Surf) : Bool :=
+  !a.flat && match s with
+    | .plane n d => a.opens n d
+    | _ => true
 
 end LeanKernel
