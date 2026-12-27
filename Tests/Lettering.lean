@@ -59,4 +59,44 @@ private def hole := Solid.block (vec 1 3 (-1)) (vec 2 5 1)
 private def missingTop : Solid := .prim [(.plane (vec 0 0 (-1)) 0, true)] none
 #guard refuses (plate ∩ missingTop) top recess "I" "clearance"
 
+-- The inner corner is one unit from the interior of the outer side. Every edge
+-- is at least two units long and even the nearest outer corner is √2 away.
+#guard refuses plate top { relief with least := 5 / 4, gap := 2 } "O" "stroke"
+
+-- The outer rim may reach both upper bounds of the patch, but cannot cross either.
+private def atCorner : Style := { relief with x := 12, y := 4 }
+#guard (mark plate top atCorner glyphs "O").toOption.isSome
+#guard refuses plate top { atCorner with x := 12 + 1 / 1024 } "O" "beyond the face"
+#guard refuses plate top { atCorner with y := 4 + 1 / 1024 } "O" "outside the face"
+
+-- The blank occupies its own cell. A missing entry cannot silently stand in for it.
+private def keepsSpace : Bool :=
+  match layout top relief glyphs "O I" with
+  | .ok [o, blank, i] =>
+    o.char == 'O' && blank.char == ' ' && blank.x == 6 && blank.parts.isEmpty &&
+      i.char == 'I' && i.x == 9
+  | _ => false
+
+private def missingSpace : Bool :=
+  let table := fun c => if c == ' ' then none else glyphs c
+  match mark plate top relief table "O I" with
+  | .error why => why.kind == .invalid && why.why.contains "no outline"
+  | .ok _ => false
+
+#guard keepsSpace
+#guard missingSpace
+
+-- The joined blocks fill the patch, but neither alone certifies its whole
+-- backing. A smaller patch entirely on the first block passes the same check.
+private def joined : Solid :=
+  Solid.block (vec 0 0 (-2)) (vec 8 8 0) ∪ Solid.block (vec 8 0 (-2)) (vec 16 8 0)
+
+private def undecided : Bool :=
+  match mark joined top recess glyphs "OI" with
+  | .error why => why.kind == .undecided && why.why.contains "fill the face patch"
+  | .ok _ => false
+
+#guard undecided
+#guard (mark joined { top with width := 8 } recess glyphs "OI").toOption.isSome
+
 end LetteringTests
