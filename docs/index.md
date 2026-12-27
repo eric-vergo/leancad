@@ -318,6 +318,13 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   pitch circle, and `pressure` the pressure angle, 20 degrees unless it is given. The flanks are arcs within 0.005 of the involute, or within
   `within`, so a gear has the mark `rounded`, and its remarks tell the distance. Too few teeth to run evenly are refused, with the
   smallest number that fits. Its faces are `gear1.top`, `.bottom`, `.bore`, `.tip`, `.root.1` and `.flank.1.left.1`.
+* `ball1 : Res Solid := feature do polyhedron .truncatedIcosahedron (.edge 10)` is a Platonic, Archimedean or Catalan solid about the origin
+  (`LeanKernel/Polyhedron.lean`): 31 kinds, each given by one length, `.edge`, `.across` two opposite faces, `.circumradius`, `.midradius` or
+  `.inradius`, and those with edges of several lengths by `.shortEdge` or `.longEdge`. A size that a kind does not have is refused. The faces are
+  `ball1.pentagon.1` to `.12` and `ball1.hexagon.1` to `.20`. The snub cube, the snub dodecahedron and their duals have the mark `rounded`.
+* `s.cutCopies tool (.turns .dodecahedron (some dir))` repeats a cut by the rotations of a dodecahedron, a cube or a tetrahedron
+  (`LeanKernel/Rotations.lean`), one copy for each direction that they take `dir` to. Without `dir` there is one for each of the 60, 24 or 12
+  rotations. `joinCopies`, `copied`, `copiedApart` and `repeated` take the same pattern.
 * A name is a tag, and changes no point, measure or mark. A tag of the user's that has a full stop in it is no different from the
   name of a feature.
 

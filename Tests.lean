@@ -22,6 +22,7 @@ import Tests.Dressed
 import Tests.Refusals
 import Tests.Setback
 import Tests.Gear
+import Tests.Polyhedron
 
 /-!
 # Tests
@@ -5649,7 +5650,7 @@ def main (args : List String) : IO UInt32 := do
       fileRow s!"kind-{f.name}-{cut}" (f.solid.bind change) fun b => cut != "whole" || b.surfs.any (·.kind == f.kind))) ++
     (fileCurves.map fun (kind, name, s) => (s!"curve-{name}", Task.spawn fun _ =>
       fileRow s!"curve-{name}" s fun b => b.edges.any (curveKind ·.curve == kind))) ++
-    ((fileMirrors ++ fileHoles ++ fileTips).map fun (name, s) => (name, Task.spawn fun _ => fileRow name s fun _ => true)) ++
+    ((fileMirrors ++ fileHoles ++ fileTips ++ PolyhedronTests.files).map fun (name, s) => (name, Task.spawn fun _ => fileRow name s fun _ => true)) ++
     pinchedSolids.zipIdx.flatMap fun (p, i) => p.orders.zipIdx.map fun (s, k) => (s!"pinched-{i + 1}-{k + 1}", Task.spawn fun _ =>
       fileRow s!"pinched-{i + 1}-{k + 1}" (.ok s) fun _ => true)
   let mut table : List String := []
@@ -5842,6 +5843,7 @@ def main (args : List String) : IO UInt32 := do
   failed := failed + (← DressedTests.run say)
   failed := failed + (← SetbackTests.run say)
   failed := failed + (← GearTests.run say)
+  failed := failed + (← PolyhedronTests.run say)
   -- Each case is printed as it finishes, with how long it took, so that slow ones stand out. We use as many workers as
   -- `LEAN_NUM_THREADS` gives, or as the machine has threads, with each case alone on one so that the time is its own.
   let cases := BrepBench.all

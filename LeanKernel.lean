@@ -7,6 +7,7 @@ import LeanKernel.Fewer
 import LeanKernel.Gear
 import LeanKernel.Outlined
 import LeanKernel.Planes
+import LeanKernel.Polyhedron
 import LeanKernel.Select
 import LeanKernel.Several
 import LeanKernel.Cutting
@@ -16,6 +17,7 @@ import LeanKernel.Overlap
 import LeanKernel.Parting
 import LeanKernel.Holes
 import LeanKernel.Repeats
+import LeanKernel.Rotations
 import LeanKernel.Alg
 import LeanKernel.Refusal
 import LeanKernel.Sweep
