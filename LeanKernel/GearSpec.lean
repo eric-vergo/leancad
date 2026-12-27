@@ -715,6 +715,9 @@ def checked (k : Known := g.known) (sizes : Thunk (Option Round) := .mk fun _ =>
   let most := 2 * quarterTurn - 4 * (Across.of g.pressure 0).tan.mid - 2 / 5
   if most < g.play then
     refuse .invalid s!"a backlash of {g.backlash}: above about {Iv.decimalOf (g.scaled (ofRat most)).lo 3} the teeth would be pointed" [.number g.backlash]
+  -- Then two gears with this backlash turn by less than half a pitch to each side. This asks for certainty, where the limit above takes a rounded number.
+  if (Iv.piTo Iv.bits).lo * (Iv.ofSurd g.module).lo ≤ (Iv.ofSurd g.backlash).hi then
+    refuse .undecided s!"it is not told that a backlash of {g.backlash} is below the pitch of the teeth" [.number g.backlash]
   match g.kind with
   | .external => external g k sizes
   | .ring outer => inside g outer k sizes
