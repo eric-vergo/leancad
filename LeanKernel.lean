@@ -58,6 +58,7 @@ import LeanKernel.Draw
 import LeanKernel.Owners
 import LeanKernel.Tags
 import LeanKernel.Tight
+import LeanKernel.FoundAgain
 import LeanKernel.Setback
 import LeanKernel.Resized
 
