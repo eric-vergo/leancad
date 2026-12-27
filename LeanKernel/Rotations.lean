@@ -7,6 +7,9 @@ In this file we list the rotations that carry a tetrahedron, a cube and a dodeca
 The two-fold axes of the first and the last are the axes of the coordinates, and so are the four-fold axes of the cube. So the twelve rotations
 of the tetrahedron are in both other groups. An octahedron has the rotations of the cube, and an icosahedron those of the dodecahedron.
 
+That a list is closed and has the inverses is proved (`Spec.rotationsClosed`). That its rotations are all different, and how many places `toEach`
+gives, is tested and not proved.
+
 ## Main definitions
 
 * `LeanKernel.Rotation`: a linear map, given by where it takes the three axes.

@@ -799,7 +799,8 @@ def Surf.told : Surf → String
   | s => s!"{if "aeiou".contains s.kind.front then "an" else "a"} {s.kind}"
 
 /-- `roomSeen l` holds only if the half-planes `l` leave room between them, as in `roomy`: a point is found by whole numbers, in units of
-`2⁻⁴⁰`, and shown by enclosures to lie strictly inside all of them. It misses room that is about as narrow as the unit. -/
+`2⁻⁴⁰`, and shown by enclosures to lie strictly inside all of them. It misses room that is about as narrow as the unit. That it never
+sees room where there is none is tested and not proved. -/
 def roomSeen (l : List (Surd × Surd × Surd)) : Bool :=
   let bits := 40
   let fix := fun (x : Surd) => let i := Iv.ofSurd x bits; ((i.lo * (2 ^ bits : Nat)).floor, (i.hi * (2 ^ bits : Nat)).ceil)

@@ -257,12 +257,13 @@ private def numbersAgree : Res Bool := do
 
 private def refusals : List (String × Res Solid × String) := [
   ("no size", make .cube (.edge 0), "above 0"),
+  ("no size, of a kind with a vowel", make .icosidodecahedron (.edge 0), "an icosidodecahedron"),
   ("edges of several lengths", make .triakisTetrahedron (.edge 1), "2 lengths"),
   ("edges of three lengths", make .disdyakisTriacontahedron (.edge 1), "3 lengths"),
   ("no opposite faces", make .tetrahedron (.across 1), "opposite"),
   ("no opposite faces of a dual", make .pentagonalIcositetrahedron (.across 1), "opposite"),
   ("several sorts of opposite faces", make .cuboctahedron (.across 1), "square, triangle"),
-  ("no such faces", make .cuboctahedron (.across 1 (some 5)), "no faces of 5 sides"),
+  ("no such faces", make .cuboctahedron (.across 1 (some 5)), "no faces of 5 sides, but squares, triangles"),
   ("no ball through the corners", make .rhombicDodecahedron (.circumradius 1), "no ball goes through them"),
   ("no ball at the faces", make .snubCube (.inradius 1), "no ball touches them all"),
   ("no direction", do (← make .cube (.edge 1)).cutCopies (ball (vec 0 0 1) 1) (.turns .cube (some (vec 0 0 0))) (name := "cut"), "no direction")]

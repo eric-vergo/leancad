@@ -1235,7 +1235,8 @@ def shared (surfs : List Surf) (l : List Found) : Res (List Found) := do
   let fresh := (given.map (·.1)).eraseDups.filter fun k => k.1 = 1 && !(more k (ownOf k)).isEmpty
   let again ← fresh.mapM fun k => do
     let (some s, some t) := (surfs[k.2.1]?, surfs[k.2.2]?) | refuse .unsupported "a traced curve of no two surfaces"
-    let (found, _) ← curvesOf surfs (.all []) (s, ownOf k ++ more k (ownOf k)) (t, [⟨none, []⟩])
+    -- Places that other pairs give need not hold this one's surfaces. `curvesOf` looks at the second again, whose own place has no planes.
+    let (found, _) ← curvesOf surfs (.all []) (s, (ownOf k ++ more k (ownOf k)).filter (·.holds s)) (t, [⟨none, []⟩])
     -- Another pair may still come before this one on a curve that only the new places show.
     return found.filter fun (g, _, reach) => keeper g reach == some k
   let still := mine.filter fun (_, k) => k.all (!fresh.contains ·)

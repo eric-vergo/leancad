@@ -252,6 +252,9 @@ def Kind.words (k : Kind) : String :=
 
 instance : ToString Kind := ⟨Kind.words⟩
 
+/-- A kind with its article: `an icosahedron`. -/
+def Kind.told (k : Kind) : String := s!"{if "aeiou".contains k.words.front then "an" else "a"} {k}"
+
 /-- The normals of all faces of one sort, in the order of the rotations. -/
 def Shape.normals (s : Shape) (f : Faces) : List P3 := f.normals.flatMap fun n => (s.group.toEach n).map (·.2)
 
@@ -293,7 +296,7 @@ def Shape.factor (s : Shape) (size : Size) : Res Surd := do
     let faces := s.faces.flatMap fun f => (s.normals f).map (·, f.far)
     let asked := s.faces.filter fun f => sides.all (· == f.sides)
     if asked.isEmpty then
-      refuse .invalid s!"it has no faces of {sides.getD 0} sides, but {", ".intercalate (s.faces.map (·.name)).eraseDups}s"
+      refuse .invalid s!"it has no faces of {sides.getD 0} sides, but {", ".intercalate ((s.faces.map (·.name)).eraseDups.map (· ++ "s"))}"
     let found ← asked.filterMapM fun f => show Res (Option Surd) from do
       let some n := f.normals.head? | return none
       let some (m, far) := faces.find? fun (m, _) => (m.dot n).sign < 0 && m.parallel n | return none
@@ -318,12 +321,13 @@ the rotations of `RotationGroup.all` for the group of its kind, so a cut repeate
 that the kind does not have, as the ball through the corners of a Catalan solid, is refused.
 
 Its faces are named by their shape and numbered: `triangle.1` to `triangle.20` and `pentagon.1` to `pentagon.12`. The number `n` is that of the
-copy that `Pattern.turns` makes of something on the first of these faces, with the normal of that face for its direction.
+copy that `Pattern.turns` makes of something on the first of these faces, with the normal of that face for its direction, which is
+tested and not proved.
 
 The snub cube, the snub dodecahedron and their duals have rounded numbers and are marked so. They are made of one hand; `Solid.mirrored` gives
 the other. -/
 def polyhedron (kind : Polyhedron.Kind) (size : Polyhedron.Size) (name : String := by exact LeanKernel.featureName decl_name%) : Res Solid :=
-  Res.asked "polyhedron" s!"a {kind}" do
+  Res.asked "polyhedron" kind.told do
     let s := kind.shape
     let k ← s.factor size
     let planes := s.faces.flatMap fun f => (s.normals f).map fun n => (f.name, Surf.plane n (f.far * k))
@@ -334,7 +338,7 @@ def polyhedron (kind : Polyhedron.Kind) (size : Polyhedron.Size) (name : String 
     let note_ : Note := { sides, named := true }
     let note_ := if !s.rounded then note_ else { note_ with
       mark := .rounded
-      remarks := [s!"the corners of a {kind} are rounded, since they need the root of a cubic: " ++
+      remarks := [s!"the corners of {kind.told} are rounded, since they need the root of a cubic: " ++
         "edges that should be equal differ by less than a part in 10^17"] }
     return note note_ (prim (planes.map fun (_, p) => (p, false)) (joinBoxes (corners.map Box.point)))
 

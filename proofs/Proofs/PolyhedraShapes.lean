@@ -49,7 +49,12 @@ def Shape.asked (s : Shape) (sides : Option Nat) : List Faces := s.faces.filter 
 /-- The length `x` is `a`, but for the slack of the shape. -/
 def Shape.Near (s : Shape) (x a : ℝ) : Prop := |x - a| ≤ s.slack * a
 
-/-- The shape `s` times `k` has the size `size`. -/
+/-- The faces `f` have one opposite to them, and in the shape times `k` the two are at the distance `a`. -/
+def Shape.Spans (s : Shape) (k a : ℝ) (f : Faces) : Prop := ∃ n ∈ f.normals, ∃ f' ∈ s.faces, ∃ m ∈ s.normals f', ∃ t > 0,
+  m.real = n.real.smul (-t) ∧ s.Near (k * ((f.far.val + f'.far.val / t) / √(n.dot n).val)) a
+
+/-- The shape `s` times `k` has the size `size`. For the distance between opposite faces, some faces of those that are asked for have opposite
+ones (`Shape.opposite`), and all that have are at that distance. -/
 def Shape.Has (s : Shape) (k : ℝ) : Size → Prop
   | .edge a => ∀ l ∈ s.edges, ∀ e ∈ l, s.Near (k * √(square e).val) a.val
   | .shortEdge a => (∃ e ∈ s.heads, s.Near (k * √(square e).val) a.val ∧ ∀ e' ∈ s.heads, √(square e).val ≤ √(square e').val) ∧
@@ -59,8 +64,7 @@ def Shape.Has (s : Shape) (k : ℝ) : Size → Prop
   | .circumradius a => ∀ p ∈ s.corners, s.Near (k * √(p.dot p).val) a.val
   | .midradius a => ∀ l ∈ s.edges, ∀ e ∈ l, s.Near (k * √(reach e).val) a.val
   | .inradius a => ∀ f ∈ s.faces, ∀ n ∈ f.normals, s.Near (k * (f.far.val / √(n.dot n).val)) a.val
-  | .across a sides => ∃ f ∈ s.asked sides, ∃ n ∈ f.normals, ∃ f' ∈ s.faces, ∃ m ∈ s.normals f', ∃ t > 0,
-      m.real = n.real.smul (-t) ∧ s.Near (k * ((f.far.val + f'.far.val / t) / √(n.dot n).val)) a.val
+  | .across a sides => (∃ f ∈ s.asked sides, (s.opposite f).isSome) ∧ ∀ f ∈ s.asked sides, (s.opposite f).isSome → s.Spans k a.val f
 
 /-! ### What is checked of each shape -/
 

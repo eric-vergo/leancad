@@ -16,8 +16,13 @@ The two snub solids and their duals have rounded numbers, and there the length i
 * `LeanKernel.Spec.polyhedronGiven`: there is a polyhedron for a kind and a size just where the length is above 0 and the kind has such a size
   (`Kind.Takes`).
 
-Each is a `Prop`, proved by the theorem named after it with `_holds`. The sizes are those of the edges and corners that a shape lists. That these are
-the edges and corners of the set of points is not proved.
+Each is a `Prop`, proved by the theorem named after it with `_holds`. The sizes are those of the edges and corners that a shape lists.
+
+## What is not proved
+
+Both speak of the recipe that `Solid.polyhedron` gives. No theorem here says that `Brep.make` builds its boundary, or tells how many faces, edges
+and corners it has, its volume or its mark, or that the box of the recipe holds the solid. Nor is it proved that the edges and corners of a shape are
+those of the set of points.
 
 ## Tags
 
@@ -66,14 +71,14 @@ instance (kind : Kind) (size : Size) : Decidable (kind.Takes size) := by cases s
 
 end Polyhedron
 
-/-- The number by which a polyhedron is scaled is above 0, gives the size that was asked for, and tells the points. -/
+/-- The number by which the recipe of a polyhedron is scaled is above 0, gives the size that was asked for, and tells the points. -/
 def Spec.polyhedronSized : Prop := ∀ (kind : Polyhedron.Kind) (size : Polyhedron.Size) (f : String) (s : Solid),
   Solid.polyhedron kind size f = .ok s → size.length.Fit →
     ∃ k : Surd, kind.shape.factor size = .ok k ∧ 0 < k.val ∧ kind.shape.Has k.val size ∧
     ∀ x : Space, x ∈ s.points ↔ ∀ a ∈ kind.shape.faces, ∀ n ∈ a.normals, ∀ g ∈ kind.shape.group.all,
       (g.map n.real).dot (coords x) ≤ a.far.val * k.val
 
-/-- There is a polyhedron just for a length above 0 of a sort that the kind has. -/
+/-- There is a recipe of a polyhedron just for a length above 0 of a sort that the kind has. Whether its boundary is built is not said. -/
 def Spec.polyhedronGiven : Prop := ∀ (kind : Polyhedron.Kind) (size : Polyhedron.Size) (f : String), size.length.Fit →
   ((∃ s, Solid.polyhedron kind size f = .ok s) ↔ 0 < size.length.val ∧ kind.Takes size)
 
@@ -452,7 +457,8 @@ theorem fit_toEach {G : RotationGroup} {v : P3} (hv : v.Fit) : ∀ q ∈ G.toEac
   exact go G.all [] (fun _ h => RotationGroup.fit h) (by simp) q (List.mem_reverse.1 hq)
 
 theorem gives_opposite {s : Shape} (h : s.sound = true) {a : Surd} (fit : a.Fit) {sides : Option Nat} {f : Faces} (hf : f ∈ s.asked sides)
-    {L D : Surd} (hp : s.opposite f = some (L, D)) : s.Gives L D (.across a sides) := by
+    {L D : Surd} (hp : s.opposite f = some (L, D)) :
+    ∃ r, s.root L = .ok r ∧ r.Fit ∧ D.Fit ∧ 0 < r.val ∧ 0 < D.val ∧ (0 < a.val → s.Spans (a * r / D).val a.val f) := by
   simp only [Shape.sound, Bool.and_eq_true] at h
   obtain ⟨-, faces⟩ := h
   have faces : ∀ f ∈ s.faces, f.far.Fit ∧ 0 < f.far.val ∧ ∀ n ∈ f.normals, n.Fit ∧ s.good (n.dot n) (n.dot n) (n.dot n) = true := by
@@ -502,7 +508,7 @@ theorem gives_opposite {s : Shape} (h : s.sound = true) {a : Surd} (fit : a.Fit)
   have vD : (f.far + f'.far / (-(m.dot n) / n.dot n)).val = f.far.val + f'.far.val / (-(m.dot n).val / (n.dot n).val) := by
     rw [Surd.val_add, quot.2, long.2, Surd.val_neg]
   have pD : 0 < (f.far + f'.far / (-(m.dot n) / n.dot n)).val := by rw [vD]; positivity
-  refine ⟨r, hr, fr, fD, pr, pD, fun pa => ⟨f, hf, n, hn, f', hf', m, hm, _, pt, ?_, ?_⟩⟩
+  refine ⟨r, hr, fr, fD, pr, pD, fun pa => ⟨n, hn, f', hf', m, hm, _, pt, ?_, ?_⟩⟩
   · rw [along]; congr 1; ring
   · have near := near a fit pa
     have far := (Surd.mul_fit fit fr).1
@@ -553,28 +559,30 @@ theorem factor_given (kind : Kind) (size : Size) (fit : size.length.Fit) (pos : 
     rw [ok] at eq
     change _ = g _ at eq
     rw [← List.map_filterMap] at eq
-    have all : ∀ q ∈ (kind.shape.asked n).filterMap kind.shape.opposite, kind.shape.Gives q.1 q.2 (.across a n) := fun q hq => by
+    have all : ∀ q ∈ (kind.shape.asked n).filterMap kind.shape.opposite,
+        ∃ r, kind.shape.root q.1 = .ok r ∧ r.Fit ∧ q.2.Fit ∧ 0 < r.val ∧ 0 < q.2.val := fun q hq => by
       obtain ⟨f, hf, e⟩ := List.mem_filterMap.1 hq
-      exact gives_opposite snd fit hf e
+      obtain ⟨r, hr, fr, fD, pr, pD, -⟩ := gives_opposite snd fit hf e
+      exact ⟨r, hr, fr, fD, pr, pD⟩
+    have mem : ∀ q, q ∈ (kind.shape.asked n).filterMap kind.shape.opposite ↔
+        ∃ f ∈ kind.shape.asked n, kind.shape.opposite f = Option.some q := fun q => List.mem_filterMap
     have agree := agree_iff kind n
     unfold Shape.agree at agree
-    generalize (kind.shape.asked n).filterMap kind.shape.opposite = l at eq all agree
+    generalize (kind.shape.asked n).filterMap kind.shape.opposite = l at eq all agree mem
     match l with
     | [] =>
       rw [ite_eq_right (fun h => by simpa using agree.2 h)]
       obtain ⟨x, hx⟩ := none
       exact ⟨x, eq.trans hx⟩
     | (L, D) :: l =>
-      have first : kind.shape.Gives L D (.across a n) := all (L, D) List.mem_cons_self
+      obtain ⟨r, hr, fr, fD, pr, pD⟩ := all (L, D) List.mem_cons_self
+      have u := Surd.div_spec (Surd.mul_fit fit fr).1 fD
       have same : (l.map fun q => a * kind.shape.rootD q.1 / q.2).all (· == a * kind.shape.rootD L / D) =
           l.all fun (L', D') => kind.shape.rootD L' * D == kind.shape.rootD L * D' := by
         rw [List.all_map, Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
         refine forall₂_congr fun q hq => ?_
         obtain ⟨L', D'⟩ := q
-        have other : kind.shape.Gives L' D' (.across a n) := all (L', D') (List.mem_cons_of_mem _ hq)
-        obtain ⟨r, hr, fr, fD, pr, pD, -⟩ := first
-        obtain ⟨r', hr', fr', fD', pr', pD', -⟩ := other
-        have u := Surd.div_spec (Surd.mul_fit fit fr).1 fD
+        obtain ⟨r', hr', fr', fD', pr', pD'⟩ := all (L', D') (List.mem_cons_of_mem _ hq)
         have v := Surd.div_spec (Surd.mul_fit fit fr').1 fD'
         simp only [Function.comp, rootD_of hr, rootD_of hr']
         rw [Surd.beq_spec v.1 u.1, Surd.beq_spec (Surd.mul_fit fr' fD).1 (Surd.mul_fit fr fD').1, u.2, v.2,
@@ -583,7 +591,23 @@ theorem factor_given (kind : Kind) (size : Size) (fit : size.length.Fit) (pos : 
       obtain ⟨yes, no⟩ := some (a * kind.shape.rootD L / D) (l.map fun q => a * kind.shape.rootD q.1 / q.2)
       rw [same] at yes no
       split
-      · next h => exact ⟨L, D, first, eq.trans (yes (agree.2 h))⟩
+      · next h =>
+        have h := agree.2 h
+        refine ⟨L, D, ⟨r, hr, fr, fD, pr, pD, fun _ => ⟨?_, fun f hf some => ?_⟩⟩, eq.trans (yes h)⟩
+        · obtain ⟨f, hf, e⟩ := (mem (L, D)).1 List.mem_cons_self
+          exact ⟨f, hf, by rw [e]; rfl⟩
+        · obtain ⟨⟨L', D'⟩, e⟩ := Option.isSome_iff_exists.1 some
+          obtain ⟨r', hr', fr', fD', -, -, spans⟩ := gives_opposite snd fit hf e
+          have spans := spans pos
+          rcases List.mem_cons.1 ((mem _).2 ⟨f, hf, e⟩) with e' | hq
+          · cases e'
+            cases hr.symm.trans hr'
+            exact spans
+          · have := List.all_eq_true.1 (same.trans h) _ (List.mem_map.2 ⟨_, hq, rfl⟩)
+            simp only [rootD_of hr, rootD_of hr'] at this
+            rw [Surd.beq_spec (Surd.div_spec (Surd.mul_fit fit fr').1 fD').1 u.1] at this
+            change kind.shape.Spans (a * r / D).val a.val f
+            rwa [← this]
       · next h =>
         obtain ⟨x, hx⟩ := no (Bool.eq_false_iff.2 fun e => h (agree.1 e))
         exact ⟨x, eq.trans hx⟩
