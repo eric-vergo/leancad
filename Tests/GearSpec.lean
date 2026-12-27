@@ -106,13 +106,15 @@ def misfits : List (String × Spec × Spec × String) :=
     ("two worms", wormSpec 2 1 20 40, wormWheelSpec 2 30 2 20 12, "both have to have"),
     ("worm and wheel of two hands", wormSpec 2 2 20 40, wormWheelSpec 2 30 2 20 12 (hand := .left), "hands")]
 
-/-- Whether the gear `h`, in the place `p`, has the middle of a space in the direction `back`, which goes from its axis to the place of contact. -/
+/-- Whether the gear `h`, in the place `p`, has the middle of a space in the direction `back`, which goes from its axis to the place of contact, at the height of the
+first gear's lower end. Its teeth are taken to go on as far as that. -/
 def faces (h : Spec) (p : Spec.Place) (back : P3) : Bool :=
   -- In the gear's own frame that is half a step from a tooth.
   let mid := fun (x : Surd) => (Iv.ofSurd x).mid
   let (x, y) := (mid (back.dot p.seat.i), mid (back.dot p.seat.j))
   let step := 4 * quarterTurn / h.teeth
-  match (Fix.angle 80 (.ofRat 80 x) (.ofRat 80 y)).map fun a => (a.toIv 80).mid / step - 1 / 2 with
+  let ahead := if h.double then (h.round.map (·.twist.mid)).getD 0 * -(mid p.seat.o.z) else 0
+  match (Fix.angle 80 (.ofRat 80 x) (.ofRat 80 y)).map fun a => ((a.toIv 80).mid - ahead) / step - 1 / 2 with
   | some turns => (turns - (turns + 1 / 2).floor).abs < mkRat 1 (10 ^ 9)
   | none => false
 
@@ -139,6 +141,11 @@ def run (say : String → IO Unit) : IO Nat := do
         | _, _ => none
       if let some back := back then
         unless faces h p back do failed := failed + 1; say s!"FAILED {what}: no space of the second gear faces the first tooth"
+  -- A herringbone rack that begins 2 above its gear stands `2 tan 25°` farther along, where its teeth have gone by then.
+  match (toothedSpec 2 20 20 (helix := 25) (double := true)).meets (rackSpec 2 8 16 5 (helix := 25) (double := true) (hand := .left)) with
+  | .ok p => unless about (Iv.ofSurd p.seat.o.y).mid 0.932615316309990 do
+      failed := failed + 1; say s!"FAILED a herringbone rack: at {Iv.decimalOf (Iv.ofSurd p.seat.o.y).mid 15}"
+  | .error e => failed := failed + 1; say s!"FAILED a herringbone rack: {e.why}"
   -- The place of a spur gear beside another is that of `Gear.spur`, which has its own tests.
   for z in [12, 13] do
     match Gear.spur 2 z 10, Gear.spur 2 z 10 (beside := 20), (toothedSpec 2 20 10).meets (toothedSpec 2 z 10) with

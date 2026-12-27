@@ -616,6 +616,9 @@ where
         else s!"{g.told} and {h.told} with one hand do not fit: one has to be right-handed and the other left-handed")
   /-- The lower end of `h` where the middles of two herringbone gears are at one height. -/
   low (g h : Spec) : Rat := if g.double then short (Iv.ofSurd ((g.width - h.width) / 2)).mid else 0
+  /-- The angle in degrees by which the teeth of `h` turn from the lower end of `g` to its own, `up` above that. Its first tooth is in the middle at its own
+  lower end, and has to be where it would be if it began with `g`. -/
+  ahead (h : Spec) (up : Rat) : Rat := if up = 0 then 0 else ((h.round.map (·.twist.mid)).getD 0) * up * 90 / quarterTurn
   /-- The contact ratio with the overlap `b sin β / (π m)` of the common width `b`, or half of it for a herringbone gear. -/
   evenly (g h : Spec) (w : Option Working) : Res Rat := do
     let some e := g.ratio h w | refuse .undecided "how many teeth are in contact is not found"
@@ -640,7 +643,8 @@ where
         refuse .invalid (s!"the tips of the gear of {one.teeth} teeth reach too far into the other: make it for a mate of {two.teeth} teeth " ++
           s!"with the profile shift {shown two.shift}, so that they are cut to suit it") [.number (.ofRat two.teeth), .number (.ofRat two.shift)]
     let e ← evenly g h (some w)
-    return ⟨far, e, seated (short far.mid, 0, low g h) (1, 0, 0) (0, 1, 0) (0, 0, 1) (180 + 180 / h.teeth)⟩
+    let up := low g h
+    return ⟨far, e, seated (short far.mid, 0, up) (1, 0, 0) (0, 1, 0) (0, 0, 1) (180 + 180 / h.teeth + ahead h up)⟩
   /-- The gear `g` in the ring `h`, where the ring is the second one if `last`. -/
   within (g h : Spec) (last : Bool) : Res Place := do
     angles g h true
@@ -669,7 +673,7 @@ where
     let e ← evenly g h (some w)
     let at_ := if last then -short far.mid else short far.mid
     let up := if last then low g h else low h g
-    return ⟨far, e, seated (at_, 0, up) (1, 0, 0) (0, 1, 0) (0, 0, 1) (180 / (if last then h.teeth else g.teeth))⟩
+    return ⟨far, e, seated (at_, 0, up) (1, 0, 0) (0, 1, 0) (0, 0, 1) (180 / (if last then h.teeth else g.teeth) + ahead (if last then h else g) up)⟩
   /-- The gear `g` on the rack `h`, where the rack is the second one if `last`. -/
   along (g h : Spec) (last : Bool) : Res Place := do
     angles g h false
@@ -679,7 +683,9 @@ where
     -- The space of the rack that is nearest to its middle.
     let space := if h.teeth % 2 = 0 then 0 else short (t.pitch.mid / 2)
     let (d, up) := (short far.mid, if last then low g h else low h g)
-    return ⟨far, e, if last then seated (d, -space, up) (0, 1, 0) (-1, 0, 0) (0, 0, 1) 0 else seated (space, d, up) (0, -1, 0) (1, 0, 0) (0, 0, 1) 0⟩
+    let along := short (t.lean.mid * up)
+    return ⟨far, e, if last then seated (d, along - space, up) (0, 1, 0) (-1, 0, 0) (0, 0, 1) 0
+      else seated (space, d, up) (0, -1, 0) (1, 0, 0) (0, 0, 1) (ahead g up)⟩
   conical (g h : Spec) (a b : Rat) : Res Place := do
     unless a = b do
       refuse .invalid s!"bevel gears for {a} and {b} degrees between the axes do not fit: both have to have one angle" [.number (.ofRat a), .number (.ofRat b)]
