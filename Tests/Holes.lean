@@ -1,5 +1,6 @@
 import LeanKernel.Bounds
 import LeanKernel.Cutting
+import LeanKernel.Gears
 import LeanKernel.Holes
 import LeanKernel.Joining
 import LeanKernel.Repeats
@@ -178,6 +179,20 @@ private def named : List (String × Res Solid × List String × List String) := 
   ("five holes", fiveHoles, ["topHole.1.wall", "fiveHoles.3.1.wall", "fiveHoles.5.1.wall"], ["fiveHoles.4.1.wall"]),
   ("copies of a tool", sixSlots, ["sixSlots.1.wall", "sixSlots.4.wall"], [])]
 
+/-- Two gears that mesh, one of arcs as a solid and one of involutes, which has no exact solid. -/
+def spurOne : Res Solid := feature do Gear.spur 2 20 10
+def toothedOne : Res Loft.Built := Gear.toothed 2 20 10
+def toothedTwo : Res Loft.Built := Gear.toothed 2 31 10
+def solidBuilt : Res Bodies := feature do (← spurOne).withBody (← toothedTwo)
+def builtSolid : Res Bodies := feature do (← toothedOne).withBody (← spurOne)
+def builtBuilt : Res Bodies := feature do (← toothedOne).withBody (← toothedTwo)
+def builtThird : Res Bodies := feature do (← builtBuilt).withBody (block (vec 0 0 20) (vec 1 1 21))
+def solidThird : Res Bodies := feature do (← lidded).withBody (← toothedOne)
+/-- A recipe that is a solid alone gives the body of that solid. -/
+def alone : Res Bodies := feature do (← plate).withBody (Loft.Built.solid (block (vec 0 0 4) (vec 20 10 5)))
+/-- Solids whose kind is told by nothing but the function they are given to. -/
+def dotted : Res Bodies := Solid.withBody (.block (vec 0 0 0) (vec 4 4 4)) (.ball (vec 4 4 4) 1) "ball"
+
 private def refusals : List (String × Res Solid × String) := [
   ("nothing to repeat", do (← topHole).repeatedSixWays [], "no feature is given"),
   ("a feature that took nothing", do (← topHole).repeatedSixWays ["cube"], "no shape that cube took away"),
@@ -208,9 +223,32 @@ private def refusals : List (String × Res Solid × String) := [
     (← plate).splitEach [("a.b", .plane (vec 5 0 0) (vec 1 0 0)), ("a", .plane (vec 0 5 0) (vec 0 1 0))], "full stop"),
   ("two new bodies of one name", asSolid do
     (← (← halves).withBody (block (vec 0 0 4) (vec 1 1 5)) "new").withBody (block (vec 5 5 4) (vec 6 6 5)) "new", "a name of its own"),
+  ("a gear with the name of another body", asSolid do
+    (← (← toothedOne).withBody (← toothedTwo) "new").withBody (← toothedTwo) "new.base", "a name of its own"),
+  ("a gear that is refused", asSolid do (← plate).withBody (Loft.Built.refused { kind := .invalid, why := "no such gear" }) "new", "no such gear"),
   ("all bodies left out", asSolid do (← halves).without ["halves.inside", "halves.outside"], "nothing would be left"),
   ("no body kept", asSolid do (← halves).keep [], "no body to keep"),
   ("an unknown body", asSolid do (← halves).joinTo "halves.top" (block (vec 1 1 4) (vec 3 3 6)), "there is no body")]
+
+/-- Parts with bodies of both kinds: the name of each body, and its mark where it is a solid. -/
+def mixed : List (String × Res Bodies × List (String × Option Exactness)) := [
+  ("a gear of involutes beside a solid", solidBuilt, [("solidBuilt.base", some .rounded), ("solidBuilt", none)]),
+  ("a solid beside a gear of involutes", builtSolid, [("builtSolid.base", none), ("builtSolid", some .rounded)]),
+  ("two gears of involutes", builtBuilt, [("builtBuilt.base", none), ("builtBuilt", none)]),
+  ("a block beside two gears of involutes", builtThird, [("builtBuilt.base", none), ("builtBuilt", none), ("builtThird", some .exact)]),
+  ("a gear of involutes beside two solids", solidThird,
+    [("halves.inside", some .exact), ("halves.outside", some .exact), ("lidded", some .exact), ("solidThird", none)]),
+  ("a recipe that is a solid alone", alone, [("alone.base", some .exact), ("alone", some .exact)]),
+  ("solids written without their kind", dotted, [("ball.base", some .exact), ("ball", some .exact)])]
+
+/-- What is wrong with a part of `mixed`: a body with a recipe in floating point has no measures, and every other one has its mark. -/
+def mixedFault (b : Res Bodies) (l : List (String × Option Exactness)) : Option String := match b with
+  | .error e => some (toString e)
+  | .ok b =>
+    let told := b.list.map fun x => (x.name, if x.shown.isSome then none else x.measures.get.toOption.map (·.exactness))
+    if told != l then some s!"{repr told}"
+    else if b.list.any fun x => x.shown.isSome && x.measures.get.toOption.isSome then some "a body in floating point has exact measures"
+    else none
 
 /-- Runs the tests and gives how many failed. -/
 def run (say : String → IO Unit) : IO Nat := do
@@ -219,6 +257,8 @@ def run (say : String → IO Unit) : IO Nat := do
     match volume s with
     | .ok w => unless (w - v).sign? == some 0 do failed := failed + 1; say s!"FAIL {what}: {w}, not {v}"
     | .error e => failed := failed + 1; say s!"FAIL {what}: {e.why}"
+  for (what, b, l) in mixed do
+    if let some why := mixedFault b l then failed := failed + 1; say s!"FAIL {what}: {why}"
   for (what, b, l) in bodies do
     match b with
     | .error e => failed := failed + 1; say s!"FAIL {what}: {e.why}"

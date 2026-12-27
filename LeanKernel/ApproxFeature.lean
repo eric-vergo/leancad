@@ -79,16 +79,6 @@ end Approx
 
 namespace Loft.Built
 
-/-- `b.nameAll f` is the recipe with the names of the feature `f` for every solid and every shape in floating point that has none. -/
-def nameAll (f : String) : Built → Built
-  | .solid s => .solid (s.called f)
-  | .loft t seat => .loft t seat
-  | .approx t seat name => .approx t seat (if name.isEmpty then f else name)
-  | .union a b => .union (a.nameAll f) (b.nameAll f)
-  | .inter a b => .inter (a.nameAll f) (b.nameAll f)
-  | .diff a b => .diff (a.nameAll f) (b.nameAll f)
-  | .refused why => .refused why
-
 instance : Named Built where
   called f b := match b.no with
     | some why => .error why

@@ -98,6 +98,16 @@ def Cutter.withMark (c : Cutter) (m : Exactness) : Cutter := { c with solidFor :
 /-- `s.bodies name` is the part of one body, the solid `s` with the name `name`. -/
 def Solid.bodies (s : Solid) (name : String) : Bodies := ⟨[.of name s]⟩
 
+/-- `b.nameAll f` is the recipe with the names of the feature `f` for every solid and every shape in floating point that has none. -/
+def Loft.Built.nameAll (f : String) : Loft.Built → Loft.Built
+  | .solid s => .solid (s.called f)
+  | .loft t seat => .loft t seat
+  | .approx t seat name => .approx t seat (if name.isEmpty then f else name)
+  | .union a b => .union (a.nameAll f) (b.nameAll f)
+  | .inter a b => .inter (a.nameAll f) (b.nameAll f)
+  | .diff a b => .diff (a.nameAll f) (b.nameAll f)
+  | .refused why => .refused why
+
 /-- `Body.ofAny name x` is the body `x` with the name `name`: an exact one where the recipe is an exact solid. A recipe with a refused part is none. -/
 def Body.ofAny (name : String) (x : Loft.Built) : Res Body := do
   if let some why := x.no then throwThe Refusal why

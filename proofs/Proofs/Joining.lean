@@ -15,6 +15,8 @@ them into a recipe. The frame of a face is read from a boundary, so holes placed
 * `LeanKernel.Spec.cutByBodies`, `LeanKernel.Spec.keptInBodies`: a body stays, or is cut by the solid, or met with it.
 * `LeanKernel.Spec.joinToBodies`: the bodies stay but for the one that the solid is joined to.
 * `LeanKernel.Spec.withBodyBodies`, `LeanKernel.Spec.withBodySolid`: the bodies stay, and the solid is one more, the last.
+* `LeanKernel.Spec.withBodyBuilt`, `LeanKernel.Spec.withBodyNeverExact`, `LeanKernel.Spec.builtWithBody`: the same for a recipe with a gear, a
+  thread or a loft in it, whose body has no exact solid.
 * `LeanKernel.Spec.drilledRecipe`: holes cut the solid by their tools, one at each place.
 * `LeanKernel.Spec.cutByEachBodies`, `LeanKernel.Spec.drilledBodies`: of several bodies, each is cut by some of the tools.
 * `LeanKernel.Spec.drilledOnBodies`: a body that holes on a face change is no more exact than the boundaries that the face is read from.
@@ -59,6 +61,18 @@ def withBodyBodies : Prop := ∀ (b t : Bodies) (s : Solid) (f : String), b.with
 /-- Two solids as two bodies are these solids, the first as it is and the second with the name of the feature. -/
 def withBodySolid : Prop := ∀ (s new : Solid) (t : Bodies) (f : String), s.withBody new f = .ok t →
   t.list = [.of s!"{f}.base" s, .of f (new.called f)]
+
+/-- A recipe as one more body leaves the others as they are, and is the last, with the name of the feature. No body had that name. -/
+def withBodyBuilt : Prop := ∀ (b t : Bodies) (x : Loft.Built) (f : String), b.withBody x f = .ok t →
+  f ∉ b.names ∧ ∃ y, Body.ofAny f (x.nameAll f) = .ok y ∧ y.name = f ∧ t.list = b.list ++ [y]
+
+/-- A body made of a recipe that is not a solid alone holds a refusal in the place of a solid, so that nothing exact is told of it. -/
+def withBodyNeverExact : Prop := ∀ (b t : Bodies) (x : Loft.Built) (f : String), (∀ s, x ≠ .solid s) → b.withBody x f = .ok t →
+  ∃ y why, t.list = b.list ++ [y] ∧ y.solid = .refused why
+
+/-- A recipe and a body more as two bodies are these, with the names `f.base` and `f`. -/
+def builtWithBody : Prop := ∀ (x : Loft.Built) (new : Solid) (t : Bodies) (f : String), x.withBody new f = .ok t →
+  ∃ y, Body.ofAny s!"{f}.base" x = .ok y ∧ t.list = [y, .of f (new.called f)]
 
 /-- Holes in a plane cut the solid by their tools, one at each place, numbered. With `flip` they go in along the normal. -/
 def drilledRecipe : Prop := ∀ (s t : Solid) (f : FaceFrame) (places : List Solid.P2) (h : Hole) (flip : Bool),
@@ -187,12 +201,46 @@ theorem Spec.withBodyBodies_holds : Spec.withBodyBodies := fun b t s f h => by
   split at h
   · cases h
   rename_i own
-  split at h
-  · cases h
+  obtain ⟨y, hy, h⟩ := bind_eq_ok.1 h
   cases h
+  simp only [AsBody.asBody] at hy
+  split at hy
+  · cases hy
+  cases hy
   exact ⟨by simp_all, rfl⟩
 
 theorem Spec.withBodySolid_holds : Spec.withBodySolid := fun _ _ _ _ h => (Spec.withBodyBodies_holds _ _ _ _ h).2
+
+private theorem ofAny_eq_ok {f : String} {x : Loft.Built} {y : Body} (h : Body.ofAny f x = .ok y) :
+    y.name = f ∧ ((∃ s, x = .solid s) ∨ ∃ why, y.solid = .refused why) := by
+  simp only [Body.ofAny] at h
+  split at h
+  · cases h
+  cases h
+  cases x
+  case solid => exact ⟨rfl, .inl ⟨_, rfl⟩⟩
+  all_goals exact ⟨rfl, .inr ⟨_, rfl⟩⟩
+
+theorem Spec.withBodyBuilt_holds : Spec.withBodyBuilt := fun b t x f h => by
+  simp only [Bodies.withBody, Res.during_eq_ok] at h
+  split at h
+  · cases h
+  rename_i own
+  obtain ⟨y, hy, h⟩ := bind_eq_ok.1 h
+  cases h
+  exact ⟨by simp_all, y, hy, (ofAny_eq_ok hy).1, rfl⟩
+
+theorem Spec.withBodyNeverExact_holds : Spec.withBodyNeverExact := fun b t x f hx h => by
+  obtain ⟨-, y, hy, -, e⟩ := Spec.withBodyBuilt_holds b t x f h
+  rcases (ofAny_eq_ok hy).2 with ⟨s, hs⟩ | ⟨why, hw⟩
+  · cases x
+    case solid s' => exact absurd rfl (hx s')
+    all_goals cases hs
+  · exact ⟨y, why, e, hw⟩
+
+theorem Spec.builtWithBody_holds : Spec.builtWithBody := fun x new t f h => by
+  obtain ⟨y, hy, h⟩ := bind_eq_ok.1 h
+  exact ⟨y, hy, (Spec.withBodyBodies_holds _ _ _ _ h).2⟩
 
 private theorem tools_eq {h : Hole} {f : FaceFrame} {places : List Solid.P2} {flip : Bool} {l : List Solid}
     (e : h.tools f places flip = .ok l) :

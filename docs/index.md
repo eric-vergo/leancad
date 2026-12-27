@@ -300,6 +300,9 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   what tells so: `approximate` beside a solid that is approximate, and `rounded` beside one that is rounded, unless their boxes have a
   clear gap.
   The same holds for `split` and `joinTo`. A piece that `joinTo` joins may not overlap another body.
+* What `withBody` adds can also be a gear, a thread, a pipe or a loft, and so can the part that it is added to:
+  `def pair : Res Bodies := feature do (← wheel).withBody (← pinion)` has the bodies `pair.base` and `pair`, whether each of the two is a solid or
+  a recipe in floating point. A body made of such a recipe has no exact solid, and the other one keeps its own mark.
 * A body that `withBody` adds may overlap another one, as where a later feature makes room for it. Nothing about it is decided
   by the others, so each body is as exact as its own recipe. `Bodies.overlaps` tells which pairs of
   the bodies of a part are not shown to be apart, from their finished recipes, whatever features made them (`LeanKernel/Overlap.lean`).

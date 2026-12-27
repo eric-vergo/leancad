@@ -17,7 +17,8 @@ it is, with its name and with what was worked out about it. Where only rounded n
 
 * `LeanKernel.Bodies.cutBy`, `LeanKernel.Bodies.keptIn`: the bodies without a solid, and what lies in it.
 * `LeanKernel.Bodies.joinTo`: a solid joined to one body.
-* `LeanKernel.Bodies.withBody`, `LeanKernel.Solid.withBody`: a solid as one more body.
+* `LeanKernel.Bodies.withBody`, `LeanKernel.Solid.withBody`, `LeanKernel.Loft.Built.withBody`: a solid, or a recipe with a gear or a
+  thread in it, as one more body.
 
 ## Tags
 
@@ -40,6 +41,23 @@ def Body.lies (x : Body) (tool : Solid) : Res (Solid.Seen × Exactness) := do
     let other := (← rest.boundary.get).exactness
     if ← rest.isEmpty then return (.within, other)
     return (.through, mark.min other)
+
+/-- What can be a body of a part: a solid, or a recipe with a thread, a pipe, a gear, a smooth outline or a loft in it. -/
+class AsBody (α : Type) where
+  /-- `asBody f x` is the body `x` with the name `f`, whose faces have the names of the feature `f`. It is refused where `x` holds a
+  refusal. -/
+  asBody : String → α → Res Body
+
+/-- A solid is what is meant where nothing else tells the kind. -/
+@[default_instance] instance Solid.asBody : AsBody Solid where
+  asBody f s := do
+    let s := s.called f
+    if let some why := s.no then throwThe Refusal why
+    return .of f s
+
+/-- A recipe that is not a solid alone gives a body that is never exact (`Body.ofBuilt`). -/
+instance Loft.Built.asBody : AsBody Loft.Built where
+  asBody f x := Body.ofAny f (x.nameAll f)
 
 namespace Bodies
 
@@ -91,22 +109,26 @@ def joinTo (b : Bodies) (t : String) (piece : Solid)
   let l ← apart (b.list.map fun x => if x.name == t then (.of t piece, true) else (x, false))
   return ⟨List.zipWith (fun x y => if x.name == t then .of t (x.solid ∪ y.solid) else y) b.list l⟩
 
-/-- `b.withBody s` is `b` with the solid `s` as one more body, the last, of the name of the feature. The others stay as they are, and nothing
-about the new one is decided by them, so it is as exact as `s`. It is refused where a body has that name already. The new body may overlap another one, as where a later feature makes room for it
+/-- `b.withBody x` is `b` with the solid or the recipe `x` as one more body, the last, of the name of the feature. The others stay as they
+are, and nothing about the new one is decided by them, so it is as exact as `x`. It is refused where a body has that name already. The new body may overlap another one, as where a later feature makes room for it
 (`Bodies.overlaps`). -/
-def withBody (b : Bodies) (s : Solid) (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies :=
+def withBody {α : Type} [AsBody α] (b : Bodies) (x : α) (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies :=
     Res.during "withBody" do
   if name.isEmpty || b.names.contains name then
     refuse .invalid s!"a body beside others needs a name of its own; {repr name} is none"
-  let s := s.called name
-  if let some why := s.no then throwThe Refusal why
-  return ⟨b.list ++ [.of name s]⟩
+  return ⟨b.list ++ [← AsBody.asBody name x]⟩
 
 end Bodies
 
-/-- `s.withBody new` is the solid `s` and the solid `new` as two bodies. By the feature `f` the first is `f.base` and the second
+/-- `s.withBody new` is the solid `s` and the solid or the recipe `new` as two bodies. By the feature `f` the first is `f.base` and the second
 `f`. The two may overlap. -/
-protected def Solid.withBody (s new : Solid) (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies :=
+protected def Solid.withBody {α : Type} [AsBody α] (s : Solid) (new : α)
+    (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies :=
   (Bodies.mk [.of s!"{name}.base" s]).withBody new name
+
+/-- `x.withBody new` is the recipe `x` and the solid or the recipe `new` as two bodies, named as those of `Solid.withBody`. -/
+protected def Loft.Built.withBody {α : Type} [AsBody α] (x : Loft.Built) (new : α)
+    (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies := do
+  (Bodies.mk [← Body.ofAny s!"{name}.base" x]).withBody new name
 
 end LeanKernel
