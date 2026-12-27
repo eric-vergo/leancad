@@ -175,7 +175,7 @@ def run (say : String → IO Unit) : IO Nat := do
   -- Every type is refused as not made only after its numbers were found to fit.
   let made : List (String × Option Refusal) :=
     let no := fun {α : Type} (r : Res α) => match r with | .error e => some e | .ok _ => none
-    [("toothed", no (toothed 2 20 10)), ("ring", no (ring 2 42 15 10 100)), ("rack", no (rack 2 9 10 5 (name := "rack"))), ("bevel", no (bevel 2 20 30 10)),
+    [("ring", no (ring 2 42 15 10 100)), ("rack", no (rack 2 9 10 5 (name := "rack"))), ("bevel", no (bevel 2 20 30 10)),
       ("worm", no (worm 2 1 20 40)), ("wormWheel", no (wormWheel 2 30 1 20 12))]
   for (what, e) in made do
     unless e.any fun e => e.operation == some s!"Gear.{what}" && (e.why.splitOn "not made yet").length > 1 do

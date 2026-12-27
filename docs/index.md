@@ -321,8 +321,11 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
 * `Gear.Spec` is one record for the numbers of a gear of any type: spur, helical, herringbone, toothed ring, rack, bevel, worm and worm wheel
   (`LeanKernel/GearSpec.lean`). `g.checked` refuses numbers that make no gear, with the number that would fit. `g.round`, `g.flat`, `g.cone` and
   `g.screw` are its sizes, as enclosures. `g.meets h` is the place of a second gear in mesh with the first and how many teeth are in contact, or the
-  reason why the two do not fit. `Gear.toothedSpec 2 8 10` has the profile shift that 8 teeth need. The functions `Gear.toothed`, `.ring`, `.rack`,
+  reason why the two do not fit. `Gear.toothedSpec 2 8 10` has the profile shift that 8 teeth need. The functions `Gear.ring`, `.rack`,
   `.bevel`, `.worm` and `.wormWheel` (`LeanKernel/Gears.lean`) check their numbers and then refuse, since their surfaces are not made yet.
+* `gear2 := Gear.toothed 2 20 10 (bore := 8) (helix := 20) (hand := .left)` is a gear with involute teeth from 6 teeth up: a spur gear without `helix`, and with
+  `double := true` a herringbone gear. It is a recipe in floating point, so a part with it is marked `approximate`. A bore, a keyway, a hub and holes are
+  joined and cut as for any part, and `volumeWithin` gives computed bounds. Its edges cannot be rounded: round the blank before, and keep `gear ∩ blank`.
 * A name is a tag, and changes no point, measure or mark. A tag of the user's that has a full stop in it is no different from the
   name of a feature.
 

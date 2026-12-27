@@ -1,3 +1,4 @@
+import LeanKernel.GearVolume
 import LeanKernel.LoftPair
 
 /-!
@@ -22,6 +23,13 @@ the positive sense as in the negative and once more, and a point outside equally
 the one once and round the other not at all. So the centre need not see all of the outline.
 The numbers' box is cut into cells. In each, the coordinates are polynomials (`Short`), and the surfaces of the solids
 are followed over it as `Solid.volumeWithin` follows them. No cell holds an edge between two walls of the loft.
+
+## Gears
+
+For a gear in the recipe (`Built.toothed`) the volume is that of the recipe with the gear's core in its place, the cylinder within its teeth, and what
+the teeth add. Let `V₀` and `V₁` be the volumes with the core and with the cylinder about the tips in its place. Where the ring between the two
+cylinders is untouched by the rest of the recipe, `V₁ - V₀` is its volume, and the teeth add all of theirs. What is missing from it is an upper bound on
+what is missing from the teeth.
 
 That these steps are right is not proved as a theorem.
 
@@ -544,9 +552,8 @@ def Frame.start (base : Frame) (of : Nat) (parts : Sum) : Iv × Frame × List Ce
       start := start ++ cells (if a.z.isZero && !t.isTilted then ends.drop 2 else ends) on [(n, tree x.around)]
   return (own, { base with surfs, prisms }, start)
 
-/-- `b.volumeWithin ask` is bounds on the volume of `b`. A recipe is refused in which two lofts are neither shown to be apart nor one
-of them inside the other, and one with a thread, a pipe or a smooth outline in it (`approximateVolume`). -/
-def volumeWithin (b : Built) (ask : Tight.Ask := {}) : Res Tight.Answer := do
+/-- `volumeWithin` for a recipe with no shape in floating point. -/
+def plainWithin (b : Built) (ask : Tight.Ask) : Res Tight.Answer := do
   if let some why := b.no then throwThe Refusal why
   if let (t, _) :: _ := b.approximations then noBounds t
   let l := b.lofts.foldl (fun (l : Array (Loft × Seat)) x => if l.any (same x) then l else l.push x) #[]
@@ -583,6 +590,45 @@ def volumeWithin (b : Built) (ask : Tight.Ask := {}) : Res Tight.Answer := do
   let (q, cells) := search (fun c => match frames[c.of]? with | some f => f.next c | none => [c]) enough ask.cells start.length (start.foldl Queue.put {})
   let (lo, hi) := of q.lo q.hi
   return { lo := max 0 lo, hi, reached := enough q.lo q.hi, cells := cells + rest.cells }
+
+/-- The first shape in floating point, where it stands, whether `b` has more in it where that shape does, or else less, and `b` with another recipe in its place. -/
+def first : Built → Option (Approx × Seat × Bool × (Built → Built))
+  | .solid _ | .loft .. | .refused _ => none
+  | .approx t seat _ => some (t, seat, true, id)
+  | .union a b => (a.first.map fun (t, s, more, put) => (t, s, more, fun x => .union (put x) b)) <|>
+      b.first.map fun (t, s, more, put) => (t, s, more, fun x => .union a (put x))
+  | .inter a b => (a.first.map fun (t, s, more, put) => (t, s, more, fun x => .inter (put x) b)) <|>
+      b.first.map fun (t, s, more, put) => (t, s, more, fun x => .inter a (put x))
+  | .diff a b => (a.first.map fun (t, s, more, put) => (t, s, more, fun x => .diff (put x) b)) <|>
+      b.first.map fun (t, s, more, put) => (t, s, !more, fun x => .diff a (put x))
+
+/-- Bounds on the volume of a recipe with the gear `g` in the place that `put` fills, where `within` gives them for a recipe with one shape in floating point less. -/
+def toothed (g : Gear.Spec) (seat : Seat) (more : Bool) (put : Built → Built) (ask : Tight.Ask)
+    (within : Built → Tight.Ask → Res Tight.Answer) : Res Tight.Answer := do
+  let (some (core, r), some (full, r'), some teeth) := (g.drum false, g.drum true, g.teethVolume) | noBounds (.gearOf g)
+  let ask' := { ask with share := ask.share / 8, width := ask.width / 8 }
+  let set := fun (s : Solid) => return put (.solid (← s.placed seat.o seat.i seat.j seat.k))
+  let x ← within (← set core) ask'
+  let y ← within (← set full) ask'
+  let ring := Iv.pi * Iv.ofSurd ((r' * r' - r * r) * g.width)
+  let missing := max 0 (min teeth.hi (ring.hi - if more then y.lo - x.hi else x.lo - y.hi))
+  let adds : Iv := ⟨teeth.lo - missing, teeth.hi⟩
+  let sum := (⟨x.lo, x.hi⟩ : Iv) + if more then adds else -adds
+  let lo := max 0 sum.lo
+  return { lo, hi := sum.hi, reached := sum.hi - lo ≤ max ask.width (ask.share * lo), cells := x.cells + y.cells }
+
+/-- `b.volumeWithin ask` is bounds on the volume of `b`. A recipe is refused in which two lofts are neither shown to be apart nor one
+of them inside the other, and one with a shape in floating point in it, but for gears (`approximateVolume`). -/
+def volumeWithin (b : Built) (ask : Tight.Ask := {}) : Res Tight.Answer := go b.approximations.length b ask
+where
+  go : Nat → Built → Tight.Ask → Res Tight.Answer
+    | 0, b, ask => b.plainWithin ask
+    | n + 1, b, ask => do
+      if let some why := b.no then throwThe Refusal why
+      match b.first with
+      | some (.gearOf g, seat, more, put) => toothed g seat more put ask (go n)
+      | some (t, _) => noBounds t
+      | none => b.plainWithin ask
 
 /-- The volume in words, and what its bounds rest on, or why there are none. -/
 def told (b : Built) (ask : Tight.Ask := {}) : String := match b.volumeWithin ask with

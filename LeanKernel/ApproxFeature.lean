@@ -2,7 +2,7 @@ import LeanKernel.ApproxShape
 import LeanKernel.Several
 
 /-!
-# Threads, pipes and smooth outlines as features
+# Threads, pipes, smooth outlines and gears as features
 
 In this file we define what a part is written with where a feature of it is a thread, a pipe or a smooth outline:
 
@@ -99,7 +99,7 @@ def ifSolid {Î± : Type} (b : Built) (operation told : String) (change : Solid â†
   match b with
   | .solid s => change s
   | .refused why => .error why
-  | _ => Res.asked operation told do refuse .unsupported s!"{b.kindTold}: it has no exact faces or edges to work on. {notChanged}"
+  | _ => Res.asked operation told do refuse .unsupported s!"{b.kindTold}: it has no exact faces or edges to work on. {b.notChanged}"
 
 /-- A round of edges, which only an exact solid can have. -/
 def filletedOn (b : Built) (edges : List EdgePick) (r : Surd) : Res Built :=

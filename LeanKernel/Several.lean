@@ -55,7 +55,7 @@ def Body.of (name : String) (solid : Solid) : Body := { name, solid }
 /-- The body `b` with the name `name`. It is no exact solid, and what asks for one is refused with a sentence. -/
 def Body.ofBuilt (name : String) (b : Loft.Built) : Body where
   name
-  solid := .refused { kind := .unsupported, why := s!"the body {name} is {b.kindTold}: it has no exact solid. {Loft.Built.notChanged}" }
+  solid := .refused { kind := .unsupported, why := s!"the body {name} is {b.kindTold}: it has no exact solid. {b.notChanged}" }
   shown := b
 
 instance : Inhabited Body := ⟨.of "" default⟩

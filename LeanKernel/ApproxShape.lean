@@ -1,5 +1,6 @@
 import LeanKernel.ApproxRoom
 import LeanKernel.Bodies
+import LeanKernel.GearPatch
 import LeanKernel.LoftBuilt
 
 /-!
@@ -261,6 +262,7 @@ def sheets (a : Approx) (f : Frame) : Res (Array (String × Skin) × (Pt → Flo
         -- How far a point is past the nearer end, or within both.
         let off := if w ≤ turn then -(min w (turn - w)) else min (w - turn) (2 * pi - w)
         max d (r * (if off.abs < 1 then off.sin else off)), whole)
+  | .gearOf g => g.sheets f
 
 /-- The shape as a solid with surfaces of any kind. -/
 def shape (a : Approx) (f : Frame := {}) : Res Shape := do
@@ -285,5 +287,8 @@ def formula (a : Approx) : Res Float := do
   | .revolvedOf points degrees =>
     let l ← outline points
     return (l.foldl (fun s b => s + integral fun t => let p := b.at_ t; p.x * p.x / 2 * (b.rate t).y) 0).abs * (Rat.float degrees * pi / 180)
+  | .gearOf g =>
+    let some v := g.volume | g.notMade
+    return Rat.float v.mid
 
 end LeanKernel.Approx

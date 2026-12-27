@@ -2,10 +2,10 @@ import LeanKernel.GearRecord
 import LeanKernel.Ops
 
 /-!
-# Recipes of threads, pipes and spline outlines
+# Recipes of threads, pipes, spline outlines and gears
 
 In this file we define the recipes of the shapes that the kernel computes in floating point alone: threads, pipes along a
-path, and solids of a smooth outline through points. A recipe holds the numbers as they are given, and what is made of it
+path, solids of a smooth outline through points, and gears. A recipe holds the numbers as they are given, and what is made of it
 is approximate, whatever it is joined to. No `Solid` is made from one.
 
 ## Main definitions
@@ -16,7 +16,7 @@ is approximate, whatever it is joined to. No `Solid` is made from one.
 
 ## Tags
 
-thread, pipe, spline, floating point, recipe
+thread, pipe, spline, gear, floating point, recipe
 -/
 
 namespace LeanKernel
@@ -65,6 +65,8 @@ inductive Approx where
   | extrudedOf (points : List P2) (lo hi : Surd)
   /-- The same outline revolved about the y axis of its plane by an angle in degrees, right-handed. -/
   | revolvedOf (points : List P2) (degrees : Rat)
+  /-- A gear, where `LeanKernel/GearSpec.lean` tells that it stands. -/
+  | gearOf (g : Gear.Spec)
 deriving BEq, Repr, Inhabited
 
 namespace Approx
@@ -75,6 +77,7 @@ def told : Approx → String
   | pipeOf .. => "a pipe"
   | extrudedOf .. => "an extruded smooth outline"
   | revolvedOf .. => "a revolved smooth outline"
+  | gearOf g => g.told
 
 /-- The names of the faces of the shape. Those of an inside thread are the ones they have in the nut, so its `root` is where
 it is widest. -/
@@ -83,6 +86,7 @@ def faceNames : Approx → List String
   | pipeOf _ _ wall => if wall.isZero then ["outside", "start", "end"] else ["outside", "inside", "start", "end"]
   | extrudedOf .. => ["wall", "bottom", "top"]
   | revolvedOf _ a => if a = 360 then ["wall"] else ["wall", "start", "end"]
+  | gearOf g => g.faceNames
 
 end Approx
 end LeanKernel

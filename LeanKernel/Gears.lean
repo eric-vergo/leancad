@@ -9,7 +9,8 @@ where there is no such gear. Where a gear stands and what its numbers mean is to
 
 A second gear is brought to its place by `Gear.Spec.meets`.
 
-The surfaces are not made yet. Until they are, numbers that fit are refused as `unsupported`.
+Gears with teeth on the outside of a cylinder are recipes of the kernel's shapes in floating point (`Approx.gearOf`), and so they are approximate. Solids
+can be joined to them and cut from them. The surfaces of the other types are not made yet. Until they are, numbers that fit are refused as `unsupported`.
 
 ## Main definitions
 
@@ -24,10 +25,11 @@ gear, helical, herringbone, ring gear, rack, bevel gear, worm
 
 namespace LeanKernel.Gear
 
-/-- A gear whose numbers fit, before there are surfaces for its type. -/
-private def notMade {α : Type} (g : Spec) : Res α := do
-  let g ← g.checked
-  refuse .unsupported s!"{g.told}: its numbers fit, but its surfaces are not made yet"
+/-- A gear of a type for which there are no surfaces yet, refused once its numbers are found to fit. -/
+private def notMade {α : Type} (g : Spec) : Res α := do (← g.checked).notMade
+
+/-- The recipe of a gear, where it stands. -/
+private def made (g : Spec) : Res Loft.Built := return .approx (.gearOf (← g.checked)) {}
 
 /-- The numbers of `toothed`. -/
 def toothedSpec (module : Surd) (teeth : Nat) (width : Surd) (bore : Surd := 0) (pressure : Rat := 20) (backlash : Surd := 0) (helix : Rat := 0)
@@ -40,7 +42,7 @@ a herringbone one. With 6 teeth or more it is given the profile shift that it ne
 teeth and the shift of the gear that it runs with. It matters where one of the two has a shift: then the tips are cut to suit. -/
 def toothed (module : Surd) (teeth : Nat) (width : Surd) (bore : Surd := 0) (pressure : Rat := 20) (backlash : Surd := 0) (helix : Rat := 0)
     (hand : Approx.Hand := .right) (double : Bool := false) (shift : Option Rat := none) (mate : Option Mate := none) : Res Loft.Built :=
-  Res.during "Gear.toothed" <| notMade (toothedSpec module teeth width bore pressure backlash helix hand double shift mate)
+  Res.during "Gear.toothed" <| made (toothedSpec module teeth width bore pressure backlash helix hand double shift mate)
 
 /-- The numbers of `ring`. -/
 def ringSpec (module : Surd) (teeth pinion : Nat) (width outer : Surd) (pressure : Rat := 20) (backlash : Surd := 0) (helix : Rat := 0)
