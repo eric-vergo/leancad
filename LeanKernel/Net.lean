@@ -2495,28 +2495,39 @@ def Shape.cutUp (s : Shape) : Array Piece × Array Pt × Float × Array (Array N
   let mut same : Array (Array Nat) := Array.replicate skins.size #[]
   let mut cut := borders
   if !s.plain.isWhole then
-    let on := (borders.map fun t => Task.spawn fun _ => t.onto skins grids size sheets).map Task.get
+    let full := (borders.map fun t => Task.spawn fun _ => t.onto skins grids size sheets).map Task.get
     -- These are the borders of one surface alone, also where they lie on another surface that it may only touch there.
-    let lonely := (Array.range on.size).filterMap fun i => if borders[i]!.owners.size = 1 then some on[i]! else none
+    let lonely := (Array.range full.size).filterMap fun i => if borders[i]!.owners.size = 1 then some full[i]! else none
     let passed := passedOf grids lonely
-    let edges := (on.map fun t => Task.spawn fun _ => t.cut skins grids size lonely passed).map Task.get
+    let edges := (full.map fun t => Task.spawn fun _ => t.cut skins grids size lonely passed).map Task.get
     let starts := (startsOf edges skins.size).map fun l => l.toArray.groupByKey (·.1)
     let tips := (startsOf edges skins.size (·.tips)).map fun l => l.toArray.groupByKey (·.1)
     -- The box around each border reaches further out than a curve beside it can be.
-    let reach := Boxes.of (on.map fun e => reachOf e.knots (size * 2e-3))
+    let reach := Boxes.of (full.map fun e => reachOf e.knots (size * 2e-3))
     let mut jobs := #[]; let mut pairs := #[]
+    -- What two flat surfaces have in common can be narrower than `twins` sees. Then a border of one runs inside the other from one vertex to the next.
+    let bounding := (edges.flatMap fun t => t.owners.map (·, t)).groupByKey (·.1)
+    let runsIn := fun (i j : Nat) => (bounding.getD i #[]).any fun (_, t) => (Array.range (t.nodes.size - 1)).any fun m =>
+      let (a, b) := (t.nodes[m]!, t.nodes[m + 1]!)
+      match (if b > a + 1 then some t.knots[(a + b) / 2]! else t.on t.knots[a]! t.knots[b]! 0.5).bind fun k => on grids[j]! skins[j]! k.p size with
+      | some (u, v) => #[u, v].all fun (c : Float) => c > 1e-6 && c < 1 - 1e-6
+      | none => false
+    let inOnePlane := fun (i j : Nat) => match skins[i]!.form, skins[j]!.form with
+      | .plane o x, .plane q y => (x.unit.cross y.unit).len < 1e-5 && ((o - q).dot x.unit).abs < size * 1e-7
+      | _, _ => false
     for j in [0:skins.size] do
       let b := grids[j]!
       for i in sheets.meeting b.lo b.hi do
         if i < j then
           let a := grids[i]!
-          pairs := pairs.push (i, j, Task.spawn fun _ => twins skins[i]! skins[j]! a b size || twins skins[j]! skins[i]! b a size)
+          pairs := pairs.push (i, j, Task.spawn fun _ => twins skins[i]! skins[j]! a b size || twins skins[j]! skins[i]! b a size ||
+            inOnePlane i j && (runsIn i j || runsIn j i))
     for (i, j, t) in pairs do
       if t.get then same := same.modify j (·.push i) else
         let l := (starts[i]!.getD j #[]).map (·.2); let l' := (tips[i]!.getD j #[]).map (·.2)
         jobs := jobs.push (Task.spawn fun _ => (crossing i j skins[i]! skins[j]! grids[i]! grids[j]! size l l').map fun t => Task.spawn fun _ =>
           let t := t.cut skins grids size lonely passed
-          if t.beside (fun p => (reach.about p 0).map (on[·]!)) skins size then none else some t)
+          if t.beside (fun p => (reach.about p 0).map (full[·]!)) skins size then none else some t)
     -- Where a border on one surface crosses another, the intersection curve of those two crosses it too.
     let marks := (edges.flatMap fun t => t.hits.flatMap fun (c, x, u, v) =>
       (Array.range t.owners.size).map fun slot => (t.owners[slot]!, c, x, #[x.par[2 * slot]!, x.par[2 * slot + 1]!], #[u, v])).groupByKey
