@@ -343,8 +343,8 @@ input consists of straight sides. Any approximation of a curve must be accounted
 
 `Solid.outlines_correct` in `LeanKernel/Contours.lean` checks the signs and nesting of
 polygonal contours. Every boundary where the computed winding changes between zero and
-nonzero is accounted for. Each hole is assigned to the smallest enclosing rim. These are
-statements about the kernel's segment tests, signed areas and ray counts. The connection
+nonzero is accounted for. Each hole goes to the first enclosing rim in reverse computed
+order. These are statements about the kernel's segment tests, signed areas and ray counts. The connection
 to the interior of a real polygon is outside this theorem.
 
 ## A memo of curves

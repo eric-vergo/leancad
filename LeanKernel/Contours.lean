@@ -197,4 +197,14 @@ theorem outlines_correct : OutlinesCorrect := by
     | none => rfl
     | some _ => exact False.elim (simple (List.any_eq_true.mpr ⟨l, hl, by simp [cr]⟩))
 
+/-- From the input alone, a rim starts at winding zero and a hole ends there. The output
+keeps all such rims with multiplicity and assigns precisely those holes. -/
+def FillTransitions : Prop :=
+  ∀ (cs : List (List P2)) (os : List Perforated), outlines cs = .ok os →
+    let all := cs.map tidied
+    let entering := all.filter fun l => outside all l = 0
+    let leaving := all.filter fun l => outside all l + (twiceArea l).sign = 0
+    (os.map Perforated.rim).Perm (entering.map ccw) ∧
+    Assigned (os.map Perforated.rim) (leaving.map fun l => (ccw l).reverse) os
+
 end LeanKernel.Solid
