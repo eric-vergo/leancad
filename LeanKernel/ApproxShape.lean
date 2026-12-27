@@ -13,7 +13,7 @@ proved.
 A thread is what lies within a radius that depends on the angle and the height through `z - rise · θ / 2π` alone. So every
 cross-section of it is the same, turned, and has the area of a revolved profile divided by the pitch. A pipe is a disc or a ring carried along a path
 square to it. Where it is nowhere tighter than its radius, its volume is that disc times the length of the path. The volumes of
-outlines are integrals along them. These formulas (`Approx.formula`) use none of the surfaces.
+outlines are integrals along them. The surfaces of gears are those of `Gear.Spec.sheets`, and their volume is `Gear.Spec.volume`. These formulas (`Approx.formula`) use none of the surfaces.
 
 ## Main definitions
 

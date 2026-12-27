@@ -4,7 +4,7 @@ import LeanKernel.Several
 /-!
 # Threads, pipes, smooth outlines and gears as features
 
-In this file we define what a part is written with where a feature of it is a thread, a pipe or a smooth outline:
+In this file we define what a part is written with where a feature of it is a thread, a pipe or a smooth outline (for gears see `LeanKernel/Gears.lean`):
 
     def bolt : Res Loft.Built := feature do Approx.thread 10 (3 / 2) 20
     def tapped : Res Loft.Built := feature do

@@ -5,12 +5,13 @@ import Tests.LoftBuilt
 import Tests.LoftKinds
 import FittedTests
 import ApproxTests
+import GearTests
 
 /-!
 # Tests of smooth lofts as they are drawn and written
 
 `lake exe lofttests` runs these and those of `Tests/Loft.lean`, `Tests/LoftKinds.lean`, `Tests/LoftBuilt.lean`,
-`LoftShownTests.lean`, `FittedTests.lean` and `ApproxTests.lean`. The volume of the triangles of `Loft.mesh` is compared with that of the loft, and lofts are written as STEP files. This is all in floating point, so it is no part of `lake exe tests`.
+`LoftShownTests.lean`, `FittedTests.lean`, `ApproxTests.lean` and `GearTests.lean`. The volume of the triangles of `Loft.mesh` is compared with that of the loft, and lofts are written as STEP files. This is all in floating point, so it is no part of `lake exe tests`.
 
 ## Tags
 
@@ -65,7 +66,7 @@ def drawn : List (String × (Unit → Bool)) := [
 
 def main : IO UInt32 := do
   let mut failed := (← LoftTests.run IO.println) + (← LoftKindTests.run IO.println) + (← LoftBuiltTests.run IO.println) +
-    (← LoftShownTests.run IO.println) + (← FittedTests.run IO.println) + (← ApproxTests.run IO.println)
+    (← LoftShownTests.run IO.println) + (← FittedTests.run IO.println) + (← ApproxTests.run IO.println) + (← GearTests.run IO.println)
   for (name, ok) in drawn do
     if !ok () then
       failed := failed + 1
