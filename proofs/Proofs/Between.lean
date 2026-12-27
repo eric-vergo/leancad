@@ -102,7 +102,7 @@ theorem Corner.between_points {c : Corner} {g : Ground} {a b : P2} {l hull : Lis
   set U := ⋃ t ∈ s, t.points with hU
   unfold Corner.between at h
   rw [he, ha] at h
-  extract_lets made less within' own whole' parted cap flat turn wide off big aside jp at h
+  extract_lets made less within' own whole' parted cap flat alone turn wide off big aside jp at h
   obtain ⟨cut, h⟩ : ∃ cut, jp cut = .ok P := by
     split at h
     · exact ⟨_, h⟩
@@ -183,7 +183,7 @@ theorem Corner.between_points {c : Corner} {g : Ground} {a b : P2} {l hull : Lis
     exact ⟨a, fun z hz h1 h2 k1 k2 => b z hz h1 h2 (mem_prim_append.2 ⟨whole x z k1, whole y z k2⟩)
       (by simpa using ⟨k1, k2⟩)⟩
   -- What is given is the region itself, once it is looked at (`Corner.ownOnly`).
-  have halone : ∀ {r t : Solid}, (do c.ownOnly g.solid r (less r); return r : Res Solid) = .ok t → r = t := fun h => by
+  have halone : ∀ {r t : Solid}, alone r = .ok t → r = t := fun h => by
     obtain ⟨_, -, h⟩ := bind_ok h
     exact Except.ok.inj h
   have hjp : jp () = .ok P → P.points ⊆ U ∧ ∀ z ∈ U,
