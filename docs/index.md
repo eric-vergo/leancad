@@ -313,6 +313,15 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   feature `drilled` took away, and `repeatedSixWays ["drilled"]` does so in all six directions of the axes (`LeanKernel/Repeats.lean`).
   In a part of several bodies each body gets the holes that meet it, or only the bodies
   that `only` names.
+* `(← part).translated (.along (vec 0 0 1) 10)` moves a part along a direction, `.vector (vec 1 2 3)` by a vector, and `rotated .z 90`
+  turns it about an axis by an angle in degrees (`LeanKernel/Moving.lean`). Its faces keep their names. With `(keep := true)` the part is
+  joined to that copy of it, whose faces are named as those of a pattern, `f.2.top` by the feature `f`. `duplicated` and `duplicatedAround`
+  give the part and the copy as the bodies `f.1` and `f.2`. In a part of several bodies each of these is for the bodies that `only` names,
+  or for all, and the copy of the body `b` is `b.f.2`. A copy that is where the original is, is refused, and so is a body that would
+  overlap another one. A turn is exact by a multiple of 3 degrees, and else `rounded`.
+* `(← part).scaledAbout k centre` makes a part `k` times as large about a point, and `offsetBy t` makes it thicker by `t` on every face, or
+  thinner where `t` is below 0 (`LeanKernel/Resized.lean`). The faces keep their names. An offset keeps the corners sharp, and is refused, with
+  an amount that fits if one is found, where a face would vanish. With `(rounded := true)` the outer edges get rounds.
 * `gear1 : Res Solid := Gear.spur 2 20 10 (bore := 8)` is a spur gear of the module 2 with 20 teeth, 10 wide, with a hole of the diameter 8
   (`LeanKernel/Gear.lean`). `Gear.spur 2 40 10 (beside := 20)` stands beside it and meshes with it. `backlash` is the play of the two along the
   pitch circle, and `pressure` the pressure angle, 20 degrees unless it is given. The flanks are arcs within 0.005 of the involute, or within

@@ -3,8 +3,10 @@ import Proofs.Bodies
 import Proofs.Copies
 import Proofs.Joining
 import Proofs.Marks
+import Proofs.Moving
 import Proofs.Parting
 import Proofs.Repeats
+import Proofs.Resized
 import Proofs.Setback
 
 /-!
@@ -60,7 +62,7 @@ def marked : List (Name × Name) := [
   (``Solid.shell, ``Spec.shellMark_holds), (``Solid.edited.editedBy, ``Spec.editedByMark_holds),
   (``Solid.Sheet.thickened, ``Spec.thickenedMark_holds), (``Solid.draftedBy, ``Spec.draftedByMark_holds),
   (``Solid.unite, ``Spec.uniteMark_holds), (``Solid.setbackOn, ``Spec.setbackOnMark_holds),
-  (``Solid.setback, ``Spec.setbackMark_holds)]
+  (``Solid.setback, ``Spec.setbackMark_holds), (``Solid.offsetBy, ``Spec.offsetByMark_holds)]
 
 /-- The functions whose mark is stated and not proved, each with the statement. `Tests.lean` tests
 them on one approximate and one exact boundary (`markOps`). -/
@@ -88,6 +90,13 @@ def choosing : List (Name × Name) := [
   (``Solid.copiedApart, ``Spec.copiedApartBodies_holds), (``Solid.mirroredApart, ``Spec.mirroredApartBodies_holds),
   (``Solid.apartAlong, ``Spec.apartAlongBodies_holds), (``Solid.apartAround, ``Spec.apartAroundBodies_holds),
   (``Bodies.copiedAlong, ``Spec.copiedAlongBodies_holds), (``Bodies.copiedAround, ``Spec.copiedAroundBodies_holds),
+  (``Bodies.putBeside, ``Spec.putBesideBodies_holds), (``Bodies.putAt, ``Spec.putAtBodies_holds),
+  (``Solid.translatedApart, ``Spec.translatedApartBodies_holds), (``Bodies.translated, ``Spec.translatedBodies_holds),
+  (``Solid.rotatedApart, ``Spec.rotatedApartBodies_holds), (``Bodies.rotated, ``Spec.rotatedBodies_holds),
+  (``Solid.duplicated, ``Spec.duplicatedSolid_holds), (``Bodies.duplicated, ``Spec.duplicatedBodies_holds),
+  (``Solid.duplicatedAround, ``Spec.duplicatedAroundSolid_holds),
+  (``Bodies.duplicatedAround, ``Spec.duplicatedAroundBodies_holds),
+  (``Bodies.scaledAbout, ``Spec.scaledAboutBodies_holds), (``Bodies.offsetBy, ``Spec.offsetByBodies_holds),
   (``Solid.bodies, ``Spec.oneBody_holds), (``Body.ofBuilt, ``Spec.builtBody_holds), (``Bodies.beside, ``Spec.besideBodies_holds),
   (``Loft.Built.filletedOn, ``Spec.roundBuilt_holds), (``Loft.Built.easedOn, ``Spec.easedBuilt_holds),
   (``Loft.Built.chamferedOn, ``Spec.chamferBuilt_holds),
