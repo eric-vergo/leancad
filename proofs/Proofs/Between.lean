@@ -182,6 +182,10 @@ theorem Corner.between_points {c : Corner} {g : Ground} {a b : P2} {l hull : Lis
     obtain ⟨a, b⟩ := go p q (whole' x ++ whole' y) [] [x, y] fp fq hp hq (by simp)
     exact ⟨a, fun z hz h1 h2 k1 k2 => b z hz h1 h2 (mem_prim_append.2 ⟨whole x z k1, whole y z k2⟩)
       (by simpa using ⟨k1, k2⟩)⟩
+  -- What is given is the region itself, once it is looked at (`Corner.ownOnly`).
+  have halone : ∀ {r t : Solid}, (do c.ownOnly g.solid r (less r); return r : Res Solid) = .ok t → r = t := fun h => by
+    obtain ⟨_, -, h⟩ := bind_ok h
+    exact Except.ok.inj h
   have hjp : jp () = .ok P → P.points ⊆ U ∧ ∀ z ∈ U,
       inner ℝ x.on.toSpace z ≤ inner ℝ x.on.toSpace x.at_.toSpace →
       inner ℝ y.on.toSpace z ≤ inner ℝ y.on.toSpace y.at_.toSpace → z ∈ P.points := fun h => by
@@ -191,7 +195,9 @@ theorem Corner.between_points {c : Corner} {g : Ground} {a b : P2} {l hull : Lis
       have hn : cap x = false ∧ cap y = false := by
         simp only [caps, Bool.and_eq_true, List.isEmpty_iff] at hn
         simpa using hn.1.1
-      obtain ⟨a, b⟩ := hplain h
+      obtain ⟨r, hr, h⟩ := bind_ok h
+      cases halone h
+      obtain ⟨a, b⟩ := hplain hr
       exact ⟨a, fun z hz h1 h2 => b z hz h1 h2 (.inl (hcap x gx hn.1)) (.inl (hcap y gy hn.2))⟩
     have hpart : ∀ (t : Stop), t.goesOn = false → t.at_.Fit → t.Forward i n hull → ∀ p r, part t = .ok (p, r) → p.Fit ∧
         inner ℝ t.on.toSpace t.at_.toSpace ≤ inner ℝ t.on.toSpace p.toSpace ∧ ∀ u ∈ r, u.points ⊆ U := by
@@ -241,7 +247,7 @@ theorem Corner.between_points {c : Corner} {g : Ground} {a b : P2} {l hull : Lis
         simpa using hne
     obtain ⟨⟨p, r⟩, hp, h⟩ := bind_ok h
     obtain ⟨⟨q, r'⟩, hq, h⟩ := bind_ok h
-    cases h
+    cases halone h
     obtain ⟨fp, hp, hr⟩ := hpart x gx fx.2 rx p r hp
     obtain ⟨fq, hq, hr'⟩ := hpart y gy fy.2 ry q r' hq
     have hheld : ∀ t ∈ held, t.faces = [] := fun t m => by
