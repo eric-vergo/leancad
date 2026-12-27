@@ -11,7 +11,12 @@ A place is found exactly where one face or edge there, and no other, is the same
 other one of before. Two sides of the surfaces of a boundary are never both the same as one side of another boundary, where no surface
 is listed twice.
 
-What `Brep.sameFace` says of the points of the two faces is not proved here.
+A boundary can list one face twice, so `Spec.foundEach` supposes that it does not. Turn the cubic with the radius `(t + 2)(t + 1)(t - 3)` at
+the height `t²` about its axis, below a lid at the height 16. The surface it sweeps has a rim at the lid and another part with no rim, and
+`Brep.make` gives it once as a face with edges and once as a whole one. Such a face is not found again: the search is refused for two.
+
+Two things are not proved here. One is what `Brep.sameFace` says of the points of the two faces: that they are the same. The other is what
+`Brep.sharesStrip` says of them: that the two faces have a piece in common.
 
 ## Main definitions
 

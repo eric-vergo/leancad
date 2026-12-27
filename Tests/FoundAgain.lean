@@ -209,6 +209,22 @@ def blind : Bool := match plate.bind Brep.make with
       (b.facesLeft b [0] [1]).length = 1 && (c.facesLeft c [0] [1]).isEmpty
   | .error _ => false
 
+/-- The inside of the cubic with the radius `(t + 2)(t + 1)(t - 3)` at the height `t²`, turned about its axis, below a lid at the height 16. -/
+def cubic : Solid := .prim [(.lathe (vec 0 0 0) (vec 0 0 1) (-6, 0) (0, 1) (1, 0) (-7), false), (.plane (vec 0 0 1) 16, false)] none
+
+/-- The same without the closed lobe at its foot. -/
+def horned : Solid := .inter cubic (.prim [(.plane (vec 0 0 (-1)) (-6), false)] none)
+
+/-- Whether two faces that do not touch, on one side of one surface, are refused for two. One has a rim and the other is a closed lobe. By
+their sides and edges alone they are the same (`Brep.sameFace`), and one of them is not taken for the other either where only one is left. -/
+def twice : Bool := match Brep.make cubic, Brep.make horned with
+  | .ok b, .ok c => b.faceSides == [(0, true), (1, true), (0, true)] && c.faceSides == [(0, true), (1, true)] &&
+      Brep.places (b.sameFace b (0, true)) b.faceSides == [0, 2] && Brep.places (b.sharesStrip b (0, true)) b.faceSides == [0, 2] &&
+      [b.facesAgain b [0], b.facesKept b [0], b.facesAgain b [2], b.facesAgain c [0], b.facesAgain c [2], b.facesKept c [2],
+        c.facesAgain b [0], c.facesKept b [0]].all (!·.isOk) &&
+      (b.facesAgain b [1]).toOption == some [1] && (b.edgesAgain b [0]).toOption == some [0] && (c.facesAgain c [0]).toOption == some [0]
+  | _, _ => false
+
 /-- Runs the tests and says how many failed. -/
 def run (say : String → IO Unit) : IO Nat := do
   let mut failed := 0
@@ -219,7 +235,10 @@ def run (say : String → IO Unit) : IO Nat := do
   if !blind then
     failed := failed + 1
     say "FAILED found again: an approximate boundary"
-  say s!"{checks.length + 1} checks of faces and edges found again"
+  if !twice then
+    failed := failed + 1
+    say "FAILED found again: a face that is listed twice"
+  say s!"{checks.length + 2} checks of faces and edges found again"
   return failed
 
 end FoundAgainTests
