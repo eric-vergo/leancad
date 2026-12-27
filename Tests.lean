@@ -11,6 +11,8 @@ import Tests.Fewer
 import Tests.Cutting
 import Tests.Holes
 import Tests.Marks
+import Tests.Datum
+import Tests.Moving
 import Tests.Overlaps
 import Tests.Loft
 import Tests.LoftKinds
@@ -20,6 +22,7 @@ import Tests.Turned
 import Tests.Crossed
 import Tests.Dressed
 import Tests.Refusals
+import Tests.Resized
 import Tests.Setback
 import Tests.Gear
 import Tests.GearRoll
@@ -5838,6 +5841,9 @@ def main (args : List String) : IO UInt32 := do
   failed := failed + (← MarkTests.run say)
   failed := failed + (← OverlapTests.run say)
   failed := failed + (← CopyTests.run say)
+  failed := failed + (← DatumTests.run say)
+  failed := failed + (← MovingTests.run say)
+  failed := failed + (← ResizedTests.run say)
   failed := failed + (← RefusalTests.run say)
   failed := failed + (← TurnedTests.run say)
   failed := failed + (← CrossedTests.run say)
