@@ -188,30 +188,44 @@ def copiesBut (p : Pattern) (without : List String) : Res (List Copy) := do
   if l.isEmpty then refuse .invalid "a pattern with every copy left out"
   return l
 
-/-- The parts of a rule, sorted and each once, and whether they are joined, or else what is in all of them. -/
-def _root_.LeanKernel.Rule.parts : Rule → Bool × List String
-  | .lit i flip => (false, [side i flip])
-  | .all l => (false, sorted (l.map fun (i, flip) => side i flip))
-  | .or a b => (true, sorted (within true a.parts ++ within true b.parts))
-  | .and a b => (false, sorted (within false a.parts ++ within false b.parts))
-  | .but a b => (false, sorted (within false a.parts ++ [s!"-{whole b.parts}"]))
-where
-  side (i : Nat) (flip : Bool) : String := if flip then s!"-{i}" else s!"{i}"
-  sorted (l : List String) : List String := (l.mergeSort fun a b => decide (a ≤ b)).eraseDups
-  whole : Bool × List String → String
-    | (_, [a]) => a
-    | (joined, l) => s!"{if joined then "∪" else "∩"}({", ".intercalate l})"
-  within (joined : Bool) (p : Bool × List String) : List String := if p.1 == joined then p.2 else [whole p]
+/-- Whether `s` and `t` are shown to have the same points inside, with the same way out. For the kinds named here `Surf.same` is proved to show
+it, and a surface of another kind has to be written with the same numbers. -/
+def _root_.LeanKernel.Surf.alike (s t : Surf) : Bool :=
+  match s with
+  | .plane .. | .sphere .. | .cyl .. | .cone .. | .torus .. => s.same t == some false
+  | _ => s = t
 
-/-- Whether the recipe of `thing` shows that the rotation `g` about `centre` takes it into itself: the turned recipe is the same one, but for the
-order of its parts and surfaces (`Rule.parts`). -/
+/-- `s.joined any out` is the parts that the recipe `s`, or its outside where `out` is true, is written as a union of, where `any` is true, or else
+as an intersection of. Each part has whether its outside is meant. What is written in no such way is one part. -/
+def _root_.LeanKernel.Solid.joined (any out : Bool) : Solid → List (Bool × Solid)
+  | .union a b => if any == out then [(out, .union a b)] else a.joined any out ++ b.joined any out
+  | .inter a b => if any == out then a.joined any out ++ b.joined any out else [(out, .inter a b)]
+  | .diff a b => if any == out then a.joined any out ++ b.joined any !out else [(out, .diff a b)]
+  | .prim sides box => if any == out then sides.map fun s => (out, .prim [s] none) else [(out, .prim sides box)]
+  | .refused e => [(out, .refused e)]
+  | .note _ s => s.joined any out
+
+/-- Whether two recipes, or their outsides, are the same but for the order, the repetition and the nesting of the parts of a union or an
+intersection, and for how a surface is written (`Surf.alike`). What is left when the number of steps runs out is not shown to be the same. -/
+def alike : Nat → Bool × Solid → Bool × Solid → Bool
+  | 0, _, _ => false
+  | n + 1, (out, a), (out', b) => match a, b with
+    | .prim [(s, flip)] _, .prim [(t, flip')] _ => s.alike t && (flip != out) == (flip' != out')
+    | .prim [_] _, _ => false
+    | a, b =>
+      let any := match a with | .union .. => !out | _ => out
+      let l := a.joined any out
+      let m := b.joined any out'
+      -- Each part of the one is one of the other. A part that was found once is not compared again.
+      match l.mapM fun x => m.findIdx? (alike n x) with
+      | none => false
+      | some found => m.zipIdx.all fun (y, i) => found.contains i || l.any (alike n · y)
+
+/-- Whether the recipe of `thing` shows that the rotation `g` about `centre` takes it to itself: the turned recipe is the same one (`alike`). -/
 def keeps (thing : Solid) (g : Rotation) (centre : P3) : Bool :=
   match thing.bare.placed (centre - g.on centre) g.i g.j g.k with
   | .error _ => false
-  | .ok turned =>
-    let (tab, rule) := thing.number none []
-    let (all, after) := turned.number none tab
-    all.length == tab.length && after.parts == rule.parts
+  | .ok turned => alike (thing.surfsOf.length + 1) (false, turned) (false, thing.bare)
 
 /-- The copies of `thing` in the pattern `p`, but for those whose numbers are in `without`. They are those of `copiesBut`, except for a pattern
 of rotations with a direction (`Pattern.turns`) and a thing that is not shown to be the same after the turns about that direction. Then the
@@ -224,7 +238,7 @@ def copiesFor (p : Pattern) (thing : Solid) (without : List String) : Res (List 
   let own := about.filter (keeps thing · centre)
   -- A turn that is one of the thing's own after an earlier one gives that copy again.
   let turns := (about.zipIdx.filter fun (h, n) => !(.one :: about.take n).any fun (k : Rotation) => own.any fun t =>
-    let g := k.after t; g.i == h.i && g.j == h.j).map (·.1)
+    k.after t = h).map (·.1)
   if turns.isEmpty then return l
   let remark := s!"the recipe of what is copied does not show that it is the same after each turn about {dir} that the pattern has, " ++
     s!"so there are {turns.length + 1} copies in each place"

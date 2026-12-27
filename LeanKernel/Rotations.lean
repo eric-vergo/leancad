@@ -98,7 +98,7 @@ def toEach (G : RotationGroup) (v : P3) : List (Rotation × P3) :=
 
 /-- The rotations of the group `G`, other than that by nothing, that keep the vector `v`: the turns about its line. -/
 def about (G : RotationGroup) (v : P3) : List Rotation :=
-  G.all.filter fun g => g.on v == v && !(g.i == vec 1 0 0 && g.j == vec 0 1 0)
+  G.all.filter fun g => g.on v == v && g != .one
 
 end RotationGroup
 end LeanKernel
