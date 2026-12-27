@@ -38,6 +38,7 @@ import LeanKernel.ApproxPath
 import LeanKernel.ApproxRoom
 import LeanKernel.ApproxShape
 import LeanKernel.ApproxFeature
+import LeanKernel.Threading
 import LeanKernel.LoftFeature
 import LeanKernel.LoftShown
 import LeanKernel.LoftStated
