@@ -26,4 +26,9 @@ def FormulaReadable : Prop :=
   (∀ k : Fin 10, (ink formula k.val.digitChar).Nonempty) ∧
     Function.Injective (fun k : Fin 10 => ink formula k.val.digitChar)
 
+/-- Each cross section through the unit height shows the very same outline. -/
+def FormulaExtruded : Prop :=
+  ∀ (k : Fin 10) (z : ℝ), 0 ≤ z → z ≤ 1 →
+    sectionAt (formula k.val.digitChar) z = ink formula k.val.digitChar
+
 end LeanKernel.Dial

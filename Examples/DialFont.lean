@@ -56,12 +56,16 @@ def fill (hole : Bool) (c : Contour) : Solid :=
   let (added, cut) := caps.partition fun t => t.1 != hole
   Solid.cuts (Solid.unions (flats ++ added.map Prod.snd)) (cut.map Prod.snd)
 
+/-- The vertical walls of the glyph before clipping it to the height of the relief. -/
+def columns (c : Char) : Solid :=
+  match table c with
+  | [] => Solid.unions []
+  | rim :: holes => Solid.cuts (fill false rim) (holes.map (fill true))
+
 end Numerals
 
 /-- The formula digits raised one unit, with any holes cut through. Every other
 character has an empty relief. -/
-def formula : Font := fun c => clip <| match Numerals.table c with
-  | [] => Solid.unions []
-  | rim :: holes => Solid.cuts (Numerals.fill false rim) (holes.map (Numerals.fill true))
+def formula : Font := fun c => clip (Numerals.columns c)
 
 end LeanKernel.Dial
