@@ -152,7 +152,11 @@ namespace LeanKernel.Step
 open LeanKernel
 
 def triple (p : V3 Iv) : W String := do
-  return "(" ++ (← real p.x) ++ "," ++ (← real p.y) ++ "," ++ (← real p.z) ++ ")"
+  -- A coordinate that is nearly zero is written by its places where its enclosure is too wide for its own digits.
+  let one := fun (x : Iv) => match (digits x).orElse fun _ => x.decimal? 17 with
+    | some t => pure t
+    | none => real x
+  return "(" ++ (← one p.x) ++ "," ++ (← one p.y) ++ "," ++ (← one p.z) ++ ")"
 
 /-- The square root of an exact number, computed to twice the bits, since a root has half the bits of its
 argument. A negative number has no root and is refused. Its sign is determined exactly. -/
