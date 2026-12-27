@@ -254,6 +254,9 @@ deriving Repr, Inhabited
 namespace Spec
 variable (g : Spec)
 
+/-- The refusal of a gear whose numbers fit, where there are no surfaces for its type. -/
+def notMade {α : Type} : Res α := refuse .unsupported s!"{g.told}: its numbers fit, but its surfaces are not made yet"
+
 /-- The hand as a sign: 1 for right-handed, -1 for left-handed. -/
 def sign : Rat := if g.hand == .right then 1 else -1
 
