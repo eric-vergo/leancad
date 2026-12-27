@@ -393,25 +393,28 @@ theorem Pattern.fit_copiesFor {p : Pattern} {thing : Solid} {without : List Stri
   unfold Pattern.copiesFor at h
   obtain ⟨m, hm, h⟩ := bind_eq_ok.1 h
   have fit := fit_copiesBut hp hm
-  split at h
-  · next group dir centre =>
-    dsimp only at h
-    split at h
-    · cases h; exact fit
-    cases h
-    have turn : ∀ (g : Rotation) {q : Rotation × ℕ → Bool}, g ∈ ((group.about dir).zipIdx.filter q).map (·.1) → g ∈ group.all := by
-      intro g q hg
-      obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hg
-      exact (List.mem_filter.1 (List.fst_mem_of_mem_zipIdx (List.mem_filter.1 hx).1)).1
-    intro c hc
-    obtain ⟨b, hb, hc⟩ := List.mem_flatMap.1 hc
-    rcases List.mem_cons.1 hc with rfl | hc
-    · exact fit b hb
-    · obtain ⟨⟨g, n⟩, hq, rfl⟩ := List.mem_map.1 hc
-      have hg := RotationGroup.fit (turn g (List.fst_mem_of_mem_zipIdx hq))
-      have ha := Rotation.fit_after hg (h := ⟨b.i, b.j, b.k⟩) (fit b hb).2
-      exact ⟨Solid.fit_sub3 hp (Rotation.fit_on ha hp), ha⟩
-  · cases h; exact fit
+  cases p with
+  | turns group dir centre =>
+    cases dir with
+    | none => cases h; exact fit
+    | some dir =>
+      dsimp only at h
+      split at h
+      · cases h; exact fit
+      cases h
+      have turn : ∀ (g : Rotation) {q : Rotation × ℕ → Bool}, g ∈ ((group.about dir).zipIdx.filter q).map (·.1) → g ∈ group.all := by
+        intro g q hg
+        obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hg
+        exact (List.mem_filter.1 (List.fst_mem_of_mem_zipIdx (List.mem_filter.1 hx).1)).1
+      intro c hc
+      obtain ⟨b, hb, hc⟩ := List.mem_flatMap.1 hc
+      rcases List.mem_cons.1 hc with rfl | hc
+      · exact fit b hb
+      · obtain ⟨⟨g, n⟩, hq, rfl⟩ := List.mem_map.1 hc
+        have hg := RotationGroup.fit (turn g (List.fst_mem_of_mem_zipIdx hq))
+        have ha := Rotation.fit_after hg (h := ⟨b.i, b.j, b.k⟩) (fit b hb).2
+        exact ⟨Solid.fit_sub3 hp (Rotation.fit_on ha hp), ha⟩
+  | _ => cases h; exact fit
 
 /-! ### Mirrors -/
 
