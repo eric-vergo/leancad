@@ -24,6 +24,8 @@ def helical : Spec := toothedSpec 2 31 20 (backlash := 0.1) (helix := 25)
 def few : Spec := toothedSpec 2 8 10 (shift := some 0.533) (mate := some { teeth := 20 })
 def many : Spec := toothedSpec 2 20 10 (mate := some { teeth := 8, shift := 0.533 })
 def ringed : Spec := ringSpec 2 42 15 10 100
+/-- A gear of module 1 with the shift `s`, for a mate of `z'` teeth with the shift `s'`. -/
+def low (z z' : Nat) (s s' : Rat) : Spec := toothedSpec 1 z 5 (shift := some s) (mate := some { teeth := z', shift := s' })
 def bevels (z z' : Nat) (shaft : Rat) : Spec := bevelSpec 2 z z' 10 (shaft := shaft) (spiral := 35) (backlash := 0.1)
 
 /-- Sizes with their right values. -/
@@ -31,7 +33,7 @@ def sizes : List (String × Option Iv × Rat) :=
   let bevel := fun (z z' : Nat) (shaft pitch back base tip root spiral half : Rat) =>
     let c := (bevels z z' shaft).cone
     let straight := (bevelSpec 2 z z' 10 (shaft := shaft)).cone
-    [("pitch cone", c.map (·.pitch), pitch), ("back", c.map (·.back), back), ("base cone", straight.map (·.base), base), ("tip cone", c.map (·.tip), tip),
+    [("pitch cone", c.map (·.pitch), pitch), ("cone distance", c.map (·.distance), back), ("base cone", straight.map (·.base), base), ("tip cone", c.map (·.tip), tip),
       ("root cone", c.map (·.root), root), ("spiral", c.map (·.spiral), spiral), ("half a tooth", c.map (·.half), half)].map
         fun (n, x, v) => (s!"bevel gear {z}/{z'} at {shaft}: {n}", x, v)
   [("helical pitch", helical.round.map (·.pitch), 34.204715487837244), ("helical base", helical.round.map (·.base), 31.740774747862683),
@@ -41,6 +43,9 @@ def sizes : List (String × Option Iv × Rat) :=
     ("tip of 20 beside 8", many.round.map (·.tip), 21.889362160223110),
     ("tip of 20 alone", (toothedSpec 2 20 10).round.map (·.tip), 22), ("root of 8", few.round.map (·.root), 6.566),
     ("tip of a ring", (ringSpec 2 42 18 10 100).round.map (·.tip), 40.37566753233501800), ("root of a ring", ringed.round.map (·.root), 44.5),
+    ("tip of 30 with shifts below 0", (low 30 30 (-0.5) (-0.5)).round.map (·.tip), 14.960594958407229),
+    ("tip of 40 with shifts below 0", (low 40 100 (-1) (-0.8)).round.map (·.tip), 19.492957333578256),
+    ("tip of 100 with shifts below 0", (low 100 40 (-0.8) (-1)).round.map (·.tip), 49.640345628020969),
     ("tip of a shifted ring", (ringSpec 2 42 15 10 100 (shift := some 0.5) (pinionShift := some 0.2)).round.map (·.tip), 41.02890071816119617),
     ("lead of a worm", (wormSpec 2 2 20 40).screw.map (·.lead), 12.566370614359173),
     ("root of a worm", (wormSpec 2 2 20 40).screw.map (·.root), 7.5),
@@ -81,6 +86,11 @@ def pairs : List (String × Spec × Spec × Rat × Option Rat) :=
     ("shifted in a ring", toothedSpec 2 15 10 (shift := some 0.2), ringSpec 2 42 15 10 100 (shift := some 0.5) (pinionShift := some 0.2),
       27.559141789165828, none),
     ("40 on a rack", spur 40, rackSpec 2 9 10 5, 40, some 1.847171360406579), ("rack under 8", rackSpec 2 8 10 5, few, 9.066, none),
+    ("shifts below 0", low 30 30 (-0.5) (-0.5), low 30 30 (-0.5) (-0.5), 28.772912779266313, none),
+    ("shifts far below 0", low 40 100 (-1) (-0.8), low 100 40 (-0.8) (-1), 67.942696606118872, none),
+    ("bevel without a spiral", bevelSpec 1 20 30 5, bevelSpec 1 30 20 5, 0, some 1.684823643731134905),
+    ("bevel with a spiral of 35", bevelSpec 1 20 30 5 (spiral := 35), bevelSpec 1 30 20 5 (spiral := 35) (hand := .left), 0, some 2.831434332659625463),
+    ("bevel with a spiral of 45", bevelSpec 1 20 30 5 (spiral := 45), bevelSpec 1 30 20 5 (spiral := 45) (hand := .left), 0, some 3.292369472422028266),
     ("bevel", bevels 20 30 90, { bevels 30 20 90 with hand := .left }, 0, none),
     ("bevel at 120", bevelSpec 2 20 30 10 (shaft := 120), bevelSpec 2 30 20 10 (shaft := 120), 0, none),
     ("worm and wheel", wormSpec 2 2 20 40, wormWheelSpec 2 30 2 20 12, 40, none), ("wheel and worm", wormWheelSpec 2 30 2 20 12, wormSpec 2 2 20 40, 40, none)]
@@ -95,6 +105,11 @@ def refusals : List (String × Spec × String) :=
     ("a large backlash", rackSpec 2 20 10 5 (backlash := 3), "above about 2.571"), ("a backlash that points few teeth", toothedSpec 2 12 10 (backlash := 2), "pointed"),
     ("9 teeth at 30 degrees", toothedSpec 2 9 10 (pressure := 30), "11 teeth fit"),
     ("a large shift", toothedSpec 2 20 10 (shift := some 2), "-1 to 1"),
+    ("a ring whose spaces close", ringSpec 1 37 15 5 50 (pressure := 30), "close at their roots"),
+    ("a bevel gear whose spaces close", bevelSpec 1 200 200 20 (pressure := 30) (spiral := 30), "close at their roots"),
+    ("pointed bevel teeth", bevelSpec 1 14 14 3 (backlash := 1.25), "pointed"),
+    ("12 teeth with a shift below 0", toothedSpec 1 12 5 (shift := some (-0.5)), "nearer to 0"),
+    ("20 teeth with a shift below 0", toothedSpec 1 20 5 (shift := some (-1)), "nearer to 0"),
     ("a narrow ring", ringSpec 2 42 15 10 88, "about 89.001"), ("a ring as small as its gear", ringSpec 2 15 15 10 100, "more than that"),
     ("a ring for no gear", { ringed with mate := none }, "needs the number of teeth"), ("a ring with a bore", { ringed with bore := 5 }, "give 0"),
     ("a rack of no teeth", rackSpec 2 0 10 5, "at least 1"), ("a rack without height", rackSpec 2 9 10 0, "above 0"),
@@ -115,6 +130,7 @@ def misfits : List (String × Spec × Spec × String) :=
       toothedSpec 2 6 10 (mate := some { teeth := 6, shift := 0.65 }), "on average"),
     ("a ring for another gear", ringSpec 2 42 30 10 100, spur 15, "mate of 15"), ("a ring too near", spur 38, ringSpec 2 42 38 10 100, "run into each other"),
     ("ring and ring", ringed, ringed, "do not run"), ("bevel and spur", bevels 20 30 90, spur 30, "do not run"),
+    ("shifts below 0 without a mate", toothedSpec 1 30 5 (shift := some (-0.5)), toothedSpec 1 30 5 (shift := some (-0.5)), "make it for a mate"),
     ("two shaft angles", bevels 20 30 90, bevels 30 20 80, "one angle"), ("another cone", bevels 20 30 90, bevels 20 30 90, "cones differ"),
     ("two worms", wormSpec 2 1 20 40, wormWheelSpec 2 30 2 20 12, "both have to have"),
     ("worm and wheel of two hands", wormSpec 2 2 20 40, wormWheelSpec 2 30 2 20 12 (hand := .left), "hands")]
@@ -234,9 +250,24 @@ def run (say : String → IO Unit) : IO Nat := do
       let e := bitten z y (float s.tip)
       unless e < 1e-9 do failed := failed + 1; say s!"FAILED {y} teeth in a ring of {z}: its tips cut {e} into the roots"
     | none => failed := failed + 1; say s!"FAILED {y} teeth in a ring of {z}: no sizes"
-  -- The rack's corner cuts into the flanks of 15 teeth. Where they begin is found in steps of the angle down to `2 ^ -48` of a quarter turn.
-  let tip := (ringed.round.map fun s => s.tip.mid).getD 0
-  unless (tip - 40.61249679653924265).abs < mkRat 1 (2 ^ 40) do failed := failed + 1; say s!"FAILED tip of a ring for 15 teeth: {Iv.decimalOf tip 15}"
+  -- Where a flank begins is enclosed to the bits that are asked for: 15 teeth have an undercut, and 15 with a shift have none.
+  for (z, s, v) in ([(15, 0, 0.171352534039505192), (15, 0.2, 0.226107554812045696), (18, 0, 0.154376889767931345)] : List (Nat × Rat × Rat)) do
+    let (a, b) := ((Across.of 20 0).start z 0 s, (Across.of 20 0).start z 0 s 256)
+    unless near a v && b.hi - b.lo < mkRat 1 (2 ^ 240) && a.lo ≤ b.hi && b.lo ≤ a.hi do
+      failed := failed + 1; say s!"FAILED the flank of {z} teeth begins at {Iv.decimalOf a.mid 18}"
+  -- Teeth that are cut short for their mate end at one height at any number of bits.
+  let cut6 := toothedSpec 1 6 5 (mate := some { teeth := 20 })
+  unless (cut6.round 128).any fun a => (cut6.round 256).any fun b => a.tip.lo == b.tip.lo && a.tip.hi == b.tip.hi do
+    failed := failed + 1; say "FAILED the tip of 6 teeth depends on the bits"
+  -- The spaces of a ring for few teeth: the tips of the gear have 1/4 of the module below them, and the space does not close.
+  for (z, y, p) in ([(12, 6, 20), (16, 6, 20), (18, 6, 20), (20, 6, 25)] : List (Nat × Nat × Rat)) do
+    let g := ringSpec 1 z y 5 (.ofRat (z + 10)) (pressure := p)
+    let mate := toothedSpec 1 y 5 (pressure := p) (mate := some { teeth := z, shift := g.shift, ring := true })
+    let some s := g.round | failed := failed + 1; say s!"FAILED a ring of {z}: no sizes"
+    let some t := mate.round | failed := failed + 1; say s!"FAILED {y} teeth: no sizes"
+    let space := (g.ringSpace s.across s.root).mid
+    unless leastSpace ≤ space && near (s.root - t.tip - Iv.ofRat ((z - y : Nat) / 2)) (1 / 4) && s.root.hi < z / 2 + 5 / 4 + g.shift do
+      failed := failed + 1; say s!"FAILED a ring of {z} for {y}: a space of {Iv.decimalOf space 5} at its root"
   -- The place of a spur gear beside another is that of `Gear.spur`, which has its own tests.
   for z in [12, 13] do
     match Gear.spur 2 z 10, Gear.spur 2 z 10 (beside := 20), (toothedSpec 2 20 10).meets (toothedSpec 2 z 10) with
