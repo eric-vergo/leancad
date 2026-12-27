@@ -2618,10 +2618,14 @@ def fromFaces (s : Solid) (b : Brep) (gone : List Nat := []) (all : Bool := fals
 it faces out of the solid. Where `change` gives `none`, the face is deleted, and the faces next to it are extended until
 they meet. A surface moves with all its faces, and is refused where `change` would part them (`changedOn`).
 
-The faces that are deleted go first: the faces left say which regions of space between their surfaces are solid, and only a region that
-a deleted face passes through may become solid or empty by that (`fromFaces`). Then the surfaces that `change` gives are put into the
-recipe (`replacing`). Where that moves a face past another, or a surface of the recipe that has no face comes to bound the solid, the
-solid is described by its faces first. Where `change` gives every surface back, the result is `s`.
+Where no face is deleted, the result is the recipe `s` with these surfaces replaced wherever it has them (`replacing`), so where a face
+passes another, the recipe says what becomes of the solid. Where a surface that has no face would then bound the solid, the
+result is the solid with the boundary of `s` and its faces moved, if that keeps its shape, and else the edit is refused
+(`edited.replaced`). Where `change` gives every surface back, the result is `s`.
+
+Faces that are deleted go first: the faces left say which regions of space between their surfaces are solid, and only a region that
+a deleted face passes through may become solid or empty by that (`fromFaces`). Faces may move besides only where that keeps the
+shape of what is left (`edited.kept`).
 
 The result must be bounded by the remaining faces, each with the solid on the same side as before, and by no others. Otherwise it is
 refused. Each face of the result carries the tags that it had in `s`, moved or not, and faces that `change`
@@ -2643,7 +2647,7 @@ def edited (s : Solid) (change : Surf → Res (Option Surf)) : Res Solid := Res.
     let (t, c) ← match shorn false with
       | .ok x => pure x
       | .error _ => shorn true
-    if moves.isEmpty then pure t else replaced t c moves
+    if moves.isEmpty then pure t else kept t c moves
   let told := fun () => goneTo changed (b.faceSides.map (·.1)) (b.tagsOn s.surfTags)
   return (made.renamed s told).withMark b.exactness
 where
@@ -2662,21 +2666,33 @@ where
     let c ← Brep.makeUnbounded t
     if !bounds c left then refuse .unclosed "the faces left do not bound a solid; the faces next to a moved one have to meet when they are extended"
     return (t.withMark c.exactness, c)
-  /-- The solid `s`, with the boundary `b`, with the surfaces `moves` replaced: in its recipe, where its faces and edges stay in the
-  same order about each other (`Brep.moves`), else in what its faces describe, and else in its recipe all the same. -/
+  /-- Where `moves` takes a face, given as its surface and whether the solid is inside that. -/
+  movedTo (moves : List (Surf × Surf)) (f : Surf × Bool) : Surf × Bool :=
+    (moves.findSome? fun (u, t) => (u.same f.1).map fun turned => (t, f.2 != turned)).getD f
+  /-- The solid `u`, with the boundary `b`, with the surfaces `moves` replaced, where that keeps the shape of the boundary: every
+  face, edge and corner is one of `b`, moved (`Brep.moves`). A recipe other than the one that was edited may depend on a
+  surface in another way, and that shows when a face passes another, so of such a recipe nothing else is taken. -/
+  kept (u : Solid) (b : Brep) (moves : List (Surf × Surf)) : Res Solid := do
+    let (t, c) ← swapped u moves (b.sided.map (movedTo moves))
+    if !b.moves c (some <| movedTo moves ·) then refuse .undecided "a moved face passes another, and the recipe does not say what the solid is then"
+    return t
+  /-- What the faces of the solid `s`, with the boundary `b`, describe, with the surfaces `moves` replaced and its shape kept. -/
+  byFaces (s : Solid) (b : Brep) (moves : List (Surf × Surf)) : Res Solid :=
+    let described := fun (all : Bool) => do kept (← s.fromFaces b [] all).1 b moves
+    match described false with
+    | .ok u => return u
+    | .error _ => described true
+  /-- The solid `s`, with the boundary `b`, with the surfaces `moves` replaced in its recipe, where the faces moved bound that. Where a
+  surface without a face comes to bound it instead, the solid that its faces describe is taken, if they keep their shape
+  (`kept`). Where both give a solid and these are not found alike, the move is refused. -/
   replaced (s : Solid) (b : Brep) (moves : List (Surf × Surf)) : Res Solid := do
-    let to := fun (f : Surf × Bool) => (moves.findSome? fun (u, t) => (u.same f.1).map fun turned => (t, f.2 != turned)).getD f
-    let left := b.sided.map to
-    let described := fun (all : Bool) => do
-      let (u, _) ← s.fromFaces b [] all
-      return (← swapped u moves left).1
-    match swapped s moves left with
-    | .ok (t, c) => if b.moves c (some <| to ·) then return t else match described false with
-      | .ok u => return u
-      | .error _ => return t
-    | .error _ => match described false with
-      | .ok u => return u
-      | .error _ => described true
+    match swapped s moves (b.sided.map (movedTo moves)) with
+    | .error _ => byFaces s b moves
+    | .ok (t, c) =>
+      if b.moves c (some <| movedTo moves ·) then return t
+      if (byFaces s b moves).toOption.any fun u => !t.alike u then
+        refuse .undecided "a surface of the recipe that has no face would come to bound the solid, where the faces moved bound one without it"
+      return t
 
 /-! ### Sides drafted -/
 

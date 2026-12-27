@@ -7,14 +7,16 @@ import Proofs.Names
 # Faces deleted and moved
 
 The kernel edits the faces of a solid by `Solid.edited`. In this file we prove that it loses nothing: an edit that changes no face
-gives the solid itself, whatever its surfaces, and one that only moves flat faces gives a recipe with the points of the
-solid, with these surfaces replaced in it. Where faces are deleted, the solid is described by the faces left first
+gives the solid itself, whatever its surfaces, and one that only moves faces gives the recipe with these surfaces
+replaced in it. Where a surface without a face would bound that, it may give the solid that the faces describe instead,
+moved with every face, edge and corner kept. Where faces are deleted, the solid is described by the faces left first
 (`Solid.fromFaces`), and we prove that this has the points of the solid outside the regions that it names.
 
 ## Main statements
 
 * `LeanKernel.Solid.edited_unchanged`: an edit that gives every surface back gives the same points.
-* `LeanKernel.Solid.edited_moved`: an edit that deletes no face of a flat solid replaces surfaces in a recipe with its points.
+* `LeanKernel.Solid.edited_moved`: an edit that deletes no face replaces surfaces in the recipe, or keeps the shape of the boundary
+  (`LeanKernel.Solid.Follows`).
 * `LeanKernel.Solid.fromFaces_spec`: a flat solid described by its faces is the same outside the regions named.
 * `LeanKernel.Solid.fromFaces_regular`: where no face is left out, it is the same solid, with the same volume.
 
@@ -23,8 +25,9 @@ solid, with these surfaces replaced in it. Where faces are deleted, the solid is
 * `LeanKernel.Spec.fromFacesOpen`: in each region named, a deleted face passes: the solid has points there and lacks some.
 * `LeanKernel.Spec.fromFacesCurved`: `fromFaces_spec` for every kind of surface. The kernel finds this by the boundaries
   of what one recipe has and the other has not (`Solid.matched`), so it rests on `Brep.make`.
+* `LeanKernel.Spec.movesAlone`: a boundary moved with its shape kept bounds one solid at most.
 
-Both are stated here and not proved.
+All are stated here and not proved.
 
 ## Tags
 
@@ -103,44 +106,63 @@ theorem fromFaces_regular {s t : Solid} (hs : s.Planar) (no : s.no = none) {b c 
   exact alike_regular hs no k
 
 theorem swapped_spec {u t : Solid} {c : Brep} {moves : List (Surf × Surf)} {left : List (Surf × Bool)}
-    (h : edited.swapped u moves left = .ok (t, c)) : ∃ r, replacing moves u = .ok r ∧ t.points = r.points := by
+    (h : edited.swapped u moves left = .ok (t, c)) :
+    ∃ r, replacing moves u = .ok r ∧ Brep.makeUnbounded r = .ok c ∧ t.points = r.points := by
   unfold edited.swapped at h
   obtain ⟨r, hr, h⟩ := bind_eq_ok.1 h
-  obtain ⟨c', -, h⟩ := bind_eq_ok.1 h
+  obtain ⟨c', hc, h⟩ := bind_eq_ok.1 h
   split at h
   · cases h
   · cases h
-    exact ⟨r, hr, points_withMark' r _⟩
+    exact ⟨r, hr, hc, points_withMark' r _⟩
 
-/-- The points of `t` are those of a recipe of the solid `s`, with its volume, in which the surfaces `moves` are replaced. -/
-def Replaces (s t : Solid) (moves : List (Surf × Surf)) : Prop := ∃ u r : Solid,
-  (u.regular = s.regular ∧ volume u.points = volume s.points) ∧ replacing moves u = .ok r ∧ t.points = r.points
+/-- The solid `t` has the points of the recipe `u` with the surfaces `moves` replaced, and its boundary is found to be `b` with
+its faces moved, each face, edge and corner of it (`Brep.moves`). -/
+def KeepsShape (u t : Solid) (b : Brep) (moves : List (Surf × Surf)) : Prop := ∃ (r : Solid) (c : Brep),
+  replacing moves u = .ok r ∧ Brep.makeUnbounded r = .ok c ∧ b.moves c (some <| edited.movedTo moves ·) = true ∧ t.points = r.points
 
-theorem replaced_spec {s t : Solid} (hs : s.Planar) (no : s.no = none) {b : Brep} {moves : List (Surf × Surf)}
-    (h : edited.replaced s b moves = .ok t) : s.Replaces t moves := by
-  have own : ∀ {left t c}, edited.swapped s moves left = .ok (t, c) → s.Replaces t moves := fun h =>
-    let ⟨r, hr, e⟩ := swapped_spec h
-    ⟨s, r, ⟨rfl, rfl⟩, hr, e⟩
-  have faces : ∀ {left all t}, (do
-      let (u, _) ← s.fromFaces b [] all
-      return (← edited.swapped u moves left).1 : Res Solid) = .ok t → s.Replaces t moves := fun {left all t} h => by
-    obtain ⟨⟨u, c, l⟩, hu, h⟩ := bind_eq_ok.1 h
-    obtain ⟨⟨t', c'⟩, ht, h⟩ := bind_eq_ok.1 h
-    cases h
-    obtain ⟨r, hr, e⟩ := swapped_spec ht
-    exact ⟨u, r, fromFaces_regular hs no hu, hr, e⟩
-  unfold edited.replaced at h
+theorem kept_spec {u t : Solid} {b : Brep} {moves : List (Surf × Surf)} (h : edited.kept u b moves = .ok t) :
+    u.KeepsShape t b moves := by
+  unfold edited.kept at h
+  obtain ⟨⟨t', c⟩, hc, h⟩ := bind_eq_ok.1 h
   dsimp only at h
   split at h
+  · cases h
+  next k =>
+    cases h
+    obtain ⟨r, hr, hc, e⟩ := swapped_spec hc
+    exact ⟨r, c, hr, hc, by simpa using k, e⟩
+
+/-- **What an edit that moves faces means.** The points of `t` are those of the recipe `s` with the surfaces `moves` replaced wherever
+it has them. Or else they are those of what the faces of the boundary `b` of `s` describe, moved with their shape kept. -/
+def Follows (s t : Solid) (b : Brep) (moves : List (Surf × Surf)) : Prop :=
+  (∃ r, replacing moves s = .ok r ∧ t.points = r.points) ∨
+    ∃ u c all left, s.fromFaces b [] all = .ok (u, c, left) ∧ u.KeepsShape t b moves
+
+theorem byFaces_spec {s t : Solid} {b : Brep} {moves : List (Surf × Surf)} (h : edited.byFaces s b moves = .ok t) :
+    s.Follows t b moves := by
+  have faces : ∀ {all t}, (do edited.kept (← s.fromFaces b [] all).1 b moves : Res Solid) = .ok t → s.Follows t b moves :=
+    fun {all t} h => by
+      obtain ⟨⟨u, c, l⟩, hu, h⟩ := bind_eq_ok.1 h
+      exact .inr ⟨u, c, all, l, hu, kept_spec h⟩
+  unfold edited.byFaces at h
+  dsimp only at h
+  split at h
+  next h2 => cases h; exact faces h2
+  · exact faces h
+
+theorem replaced_spec {s t : Solid} {b : Brep} {moves : List (Surf × Surf)} (h : edited.replaced s b moves = .ok t) :
+    s.Follows t b moves := by
+  unfold edited.replaced at h
+  split at h
+  · exact byFaces_spec h
   next h1 =>
+    obtain ⟨r, hr, -, e⟩ := swapped_spec h1
     split at h
-    · cases h; exact own h1
+    · cases h; exact .inl ⟨r, hr, e⟩
     · split at h
-      next h2 => cases h; exact faces h2
-      · cases h; exact own h1
-  · split at h
-    next h2 => cases h; exact faces h2
-    · exact faces h
+      · cases h
+      · cases h; exact .inl ⟨r, hr, e⟩
 
 /-- Where every surface is given back, what `changedOn` makes of the surfaces is these. -/
 theorem changedOn_eq {b : Brep} {change : Surf → Res (Option Surf)} (hc : ∀ f, change f = .ok (some f)) {l : List (Option Surf)}
@@ -232,14 +254,13 @@ theorem edited_unchanged {s t : Solid} {change : Surf → Res (Option Surf)} (hc
       cases e; rfl
     simp
 
-/-- **An edit that moves flat faces.** Where an edit of a flat solid deletes no face, it gives a recipe
-of the solid in which the surfaces that the edit moves are replaced by the new ones. -/
-theorem edited_moved {s t : Solid} (hs : s.Fit) (hf : s.Flat) {change : Surf → Res (Option Surf)} {b : Brep}
-    {changed : List (Option Surf)} (hb : Brep.make s = .ok b) (hl : changedOn b change = .ok changed)
-    (gone : edited.goneOf b changed = []) (moves : edited.movesOf b changed ≠ []) (h : s.edited change = .ok t) :
-    s.Replaces t (edited.movesOf b changed) := by
-  have no : s.no = none := no_of_make hb
-  have hs := hf.planar hs no
+/-- **An edit that moves faces.** Where an edit deletes no face, it gives the recipe with the surfaces that it moves replaced, or else
+the solid that the faces describe, moved with its shape kept. For a flat solid, that one is `s` itself before the
+move (`fromFaces_regular`). -/
+theorem edited_moved {s t : Solid} {change : Surf → Res (Option Surf)} {b : Brep} {changed : List (Option Surf)}
+    (hb : Brep.make s = .ok b) (hl : changedOn b change = .ok changed) (gone : edited.goneOf b changed = [])
+    (moves : edited.movesOf b changed ≠ []) (h : s.edited change = .ok t) :
+    s.Follows t b (edited.movesOf b changed) := by
   rw [edited, Res.asked_eq_ok, hb] at h
   obtain ⟨_, e, h⟩ := bind_eq_ok.1 h
   cases e
@@ -251,8 +272,11 @@ theorem edited_moved {s t : Solid} (hs : s.Fit) (hf : s.Flat) {change : Surf →
   next c => exact absurd (by simpa using c) moves
   · obtain ⟨made, hm, h⟩ := bind_eq_ok.1 h
     cases h
-    obtain ⟨u, r, hu, hr, e⟩ := replaced_spec hs no hm
-    exact ⟨u, r, hu, hr, by rw [points_withMark', points_renamed, e]⟩
+    have e : ((made.renamed s fun _ => goneTo changed (b.faceSides.map (·.1)) (b.tagsOn s.surfTags)).withMark b.exactness).points =
+        made.points := by rw [points_withMark', points_renamed]
+    rcases replaced_spec hm with ⟨r, hr, k⟩ | ⟨u, c, all, l, hu, r, c', hr, hc, hm, k⟩
+    · exact .inl ⟨r, hr, e.trans k⟩
+    · exact .inr ⟨u, c, all, l, hu, r, c', hr, hc, hm, e.trans k⟩
 
 /-- The theorem is about something: the block with two steps, flat and written with rational numbers, is edited with its side at
 `x = 10` moved out to `11`. -/
@@ -279,6 +303,12 @@ def fromFacesCurved : Prop := ∀ (s t : Solid) (b c : Brep) (gone : List ℕ) (
   s.Fit → s.Proper → Brep.make s = .ok b → s.fromFaces b gone all = .ok (t, c, left) → t.exactness ≠ .approximate →
     ∀ z : Space, (∀ f ∈ s.surfsOf, f.sideAt (coords z) ≠ 0) →
       (∃ l ∈ left, z ∈ (Solid.prim l none).points) ∨ (z ∈ t.points ↔ z ∈ s.points)
+
+/-- Two flat solids whose boundaries are both found to be `b` with its faces moved in the same way are one solid. So the moved
+boundary says which solid it is, in whatever recipe that is written. -/
+def movesAlone : Prop := ∀ (r r' : Solid) (b c c' : Brep) (move : Surf × Bool → Option (Surf × Bool)),
+  r.Fit → r.Flat → r'.Fit → r'.Flat → Brep.make r = .ok c → Brep.make r' = .ok c' →
+    b.moves c move = true → b.moves c' move = true → r.regular = r'.regular
 
 end Spec
 end LeanKernel
