@@ -111,14 +111,14 @@ def splitMissed : Prop := ∀ s t : Solid, t.Tame →
 of the part that is to be split stays, or is replaced by its two halves. It is replaced just when the
 kernel finds that it is not on one side of the tool (`Body.isWhole`). What is there then is marked no more exact than what decided this:
 the box of the bodies, and what tells on which side of the tool `x` is (`Body.cutMark`). A body that is not to be split stays the same
-value: where no body is named, one that is no exact solid. -/
+value: where no body is named, one that is no exact solid. Generated names are settled together. -/
 def splitRuns : Prop := ∀ (b c : Bodies) (tool : Cutter) (only : List String) (name : String),
   b.split tool only name = .ok c → ∃ box t, tool.solidFor box = .ok t ∧ t.no = none ∧
-    c.list = b.list.flatMap fun x =>
+    c.list = Bodies.cutList b.names (b.list.map fun x =>
       if (if only.isEmpty then x.shown.isNone else only.contains x.name) then
         (if x.isWhole (b.knife t name) name matches .ok false then x.halves (b.knife t name) name else [x]).map
           (·.marked (b.bound.min (x.cutMark (b.knife t name) (tool.carried box) (x.halves (b.knife t name) name))))
-      else [x]
+      else [x])
 
 /-- One solid, split as often as one likes, by one tool or several in a step, with no other operation between. The bodies divide the solid among
 them: together they are the solid, no two have an interior point in common, and their volumes add up to its volume. Some

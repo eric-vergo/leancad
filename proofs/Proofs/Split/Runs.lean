@@ -166,7 +166,7 @@ structure Passes (b : Bodies) (c : Cutter) (t : Solid) : Prop where
 
 /-- The bodies `b`, with those split by `t` in the feature `f` that `t` goes through. -/
 def parted (b : Bodies) (t : Solid) (f : String) : Bodies :=
-  ⟨b.list.flatMap fun x => if x.through t then x.halves (b.knife t f) f else [x]⟩
+  ⟨cutList b.names (b.list.map fun x => if x.through t then x.halves (b.knife t f) f else [x])⟩
 
 private theorem foldl_exact : ∀ {l : List Body}, (∀ x ∈ l, x.boundMark = .exact) →
     l.foldl (fun m y => m.min y.boundMark) Exactness.exact = Exactness.exact
@@ -254,7 +254,7 @@ theorem split_of_passes {b : Bodies} {c : Cutter} {t : Solid} (h : b.Passes c t)
     if let some why := solid.no then throwThe Refusal why
     let l ← ((b.list.map (go (c.carried b.box?) (b.knife solid f))).map Task.get).mapM id
     if l.all (·.length = 1) then refuse .invalid "the tool goes through no body"
-    return ⟨l.flatten⟩ : Res Bodies) = _
+    return ⟨cutList b.names l⟩ : Res Bodies) = _
   rw [h.made, h.carried]
   dsimp only [bind, Except.bind]
   split
@@ -351,8 +351,8 @@ theorem Res.passes {b : Bodies} {tool : Cutter} {f : String} {through : List Str
 private theorem parted_eq {b : Bodies} {t : Solid} {through : List String} (h : ∀ x ∈ b.list, x.through t = through.contains x.name)
     (f : String) : b.parted t f = b.splitAs (b.knife t f) f through := by
   unfold Bodies.parted Bodies.splitAs
-  rw [List.flatMap_def, List.flatMap_def]
-  exact congrArg (fun l => Bodies.mk (List.flatten l)) (List.map_congr_left fun x hx => by rw [h x hx])
+  exact congrArg (fun l => Bodies.mk (Bodies.cutList b.names l))
+    (List.map_congr_left fun x hx => by rw [h x hx])
 
 /-- What `told` gives, in the words of the tests. -/
 theorem Res.told_eq {b : Bodies} {tool : Cutter} {t : Solid} (h : b.Passes tool t) {f : String} {through : List String}
@@ -476,12 +476,20 @@ theorem Passes.congr {b c : Bodies} {k : Cutter} {t : Solid} (h : c.Passes k t) 
     obtain ⟨x, hx, a, -⟩ := e.symm.exists_of_mem hy
     exact ⟨x, hx, (Body.through_congr a rfl).symm.trans z⟩
 
+/-- Choosing fresh names does not change the order or the solids. -/
+theorem alike_cutList (old : List String) (gs : List (List Body)) :
+    (Bodies.mk gs.flatten).Alike ⟨cutList old gs⟩ :=
+  (cutList_order old gs).imp fun x y h => by rw [h]; exact ⟨rfl, rfl, rfl⟩
+
 /-- Parts that differ only in names are split into parts that do. -/
 theorem Alike.parted {b c : Bodies} (h : b.Alike c) (t : Solid) (f g : String) : (b.parted t f).Alike (c.parted t g) := by
   have k : (b.knife t f).bare = (c.knife t g).bare := (b.bare_knife t f).trans (c.bare_knife t g).symm
   have e : (b.knife t f).exactness = (c.knife t g).exactness := (b.exactness_knife t f).trans (c.exactness_knife t g).symm
-  unfold Alike Bodies.parted at *
+  unfold Bodies.parted
+  refine (alike_cutList _ _).symm.trans (Alike.trans ?_ (alike_cutList _ _))
+  unfold Alike at *
   dsimp only
+  rw [← List.flatMap_def, ← List.flatMap_def]
   generalize b.knife t f = u, c.knife t g = v at k e
   generalize b.list = l, c.list = m at h
   induction h with

@@ -134,6 +134,8 @@ theorem Spec.metBodies_holds : Spec.metBodies := fun b t tool only change h => b
   split at h
   · cases h
   obtain ⟨r, hr, h⟩ := bind_eq_ok.1 h
+  split at h
+  case isFalse => cases h
   cases h
   refine (forall₂_trans (List.forall₂_map_left_iff.1 (List.forall₂_map_left_iff.1 (mapM_forall₂ hl))) (mapM_forall₂ hr)).imp
     fun x y ⟨⟨z, m⟩, hz, hy⟩ => ?_

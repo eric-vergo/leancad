@@ -193,25 +193,28 @@ theorem Spec.splitMarks_holds : Spec.splitMarks := fun b c tool m only f ht h =>
   have hm : (b.knife t f).exactness ≤ m := (b.exactness_knife t f).symm ▸ ht _ _ hb
   refine ⟨box, t, hb, fun y hy => ?_⟩
   rw [hc] at hy
-  obtain ⟨x, hx, hy⟩ := List.mem_flatMap.1 hy
+  obtain ⟨g, hg, w, hw, solid, kept⟩ := Bodies.mem_cutList hy
+  obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hg
+  rw [solid]
   refine ⟨x, hx, ?_⟩
   by_cases asked : (if only.isEmpty then x.shown.isNone else only.contains x.name) = true
   swap
-  · rw [ite_eq_right asked] at hy
-    obtain rfl := List.mem_singleton.1 hy
-    refine ⟨Exactness.le_refl _, .inr ⟨rfl, rfl, .inl ?_⟩⟩
+  · rw [ite_eq_right asked] at hw kept
+    have e := List.mem_singleton.1 hw
+    subst w
+    refine ⟨Exactness.le_refl _, .inr ⟨rfl, kept rfl, .inl ?_⟩⟩
     by_cases o : only.isEmpty = true
     · rw [ite_eq_left o] at asked ⊢
-      cases k : y.shown with
+      cases k : x.shown with
       | none => rw [k] at asked; exact absurd rfl asked
       | some _ => rfl
     · rw [ite_eq_right o] at asked ⊢
       simpa using asked
-  rw [ite_eq_left asked] at hy
-  obtain ⟨z, hz, rfl⟩ := List.mem_map.1 hy
+  rw [ite_eq_left asked] at hw kept
+  obtain ⟨z, hz, rfl⟩ := List.mem_map.1 hw
   set k := b.bound.min (x.cutMark (b.knife t f) (tool.carried box) (x.halves (b.knife t f) f)) with hk
   obtain ⟨low, mark⟩ := marked_le z k
-  split at hz
+  split at hz <;> rename_i branch
   · have e : z.solid = x.solid ∩ b.knife t f ∨ z.solid = x.solid \ b.knife t f := by
       rcases List.mem_cons.1 hz with rfl | hz
       · exact .inl rfl
@@ -224,7 +227,15 @@ theorem Spec.splitMarks_holds : Spec.splitMarks := fun b c tool m only f ht h =>
   · obtain rfl := List.mem_singleton.1 hz
     refine ⟨low, ?_⟩
     cases far : z.farFrom (b.knife t f) with
-    | true => exact .inr ⟨(Spec.markedBody_holds z k).2.1, (Spec.markedBody_holds z k).1, .inr rfl⟩
+    | true =>
+      have e := kept (by
+        cases hs : z.isWhole (b.knife t f) f with
+        | error _ => rfl
+        | ok v =>
+          cases v
+          · exact (branch hs).elim
+          · rfl)
+      exact .inr ⟨(Spec.markedBody_holds z k).2.1, e.trans (Spec.markedBody_holds z k).1, .inr rfl⟩
     | false =>
       exact .inl (Exactness.le_trans (Exactness.le_trans mark (Exactness.min_le_right _ _)) (Exactness.le_trans (Body.cutMark_le far _ f) hm))
 

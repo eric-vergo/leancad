@@ -38,7 +38,13 @@ def under (n f : String) : String := if n.isEmpty then f else s!"{n}.{f}"
 
 /-- The names after a split in the feature `f` of the bodies with the names `l` that `flags` says. -/
 def partedNames (f : String) (l : List String) (flags : List Bool) : List String :=
-  (l.zip flags).flatMap fun (n, w) => if w then [s!"{under n f}.inside", s!"{under n f}.outside"] else [n]
+  issued l <| (l.zip flags).flatMap fun (n, w) =>
+    if w then [(s!"{under n f}.inside", true), (s!"{under n f}.outside", true)] else [(n, false)]
+
+private def working (f : String) (old next : List String) (n : String) : List String :=
+  match cutNames n f old next with
+  | some (i, o) => [i, o]
+  | none => [n]
 
 /-- Whether the names in between, from `l` on, tell the bodies apart, for tools of the ways `ways` that go through the bodies that
 `flags` says. -/
@@ -46,7 +52,8 @@ def tellsApart (name : String) : (ways l : List String) → (flags : List (List 
   | w :: ways, l, m :: flags =>
     let f := s!"{name}.{w}"
     let next := partedNames f l m
-    decide l.Nodup && (l.zip m).all (fun (n, w) => next.contains s!"{under n f}.inside" == w) && tellsApart name ways next flags
+    decide l.Nodup && (l.flatMap (working f l next) == next) &&
+      tellsApart name ways next flags
   | _, _, _ => true
 
 /-- Whether `splitEach` takes the ways `ways`, and its names tell the bodies apart (`tellsApart`). -/
@@ -55,8 +62,12 @@ def tells (name : String) (ways l : List String) (flags : List (List Bool)) : Bo
 
 private theorem names_parted (b : Bodies) (t : Solid) (f : String) :
     (b.parted t f).names = partedNames f b.names (b.list.map (·.through t)) := by
-  unfold names parted partedNames
+  unfold names parted partedNames cutList
   dsimp only
+  rw [List.map_map]
+  refine ((resolve_spec _ _).1).trans ?_
+  apply congrArg (issued _)
+  rw [List.flatMap_map]
   induction b.list with
   | nil => rfl
   | cons x l ih =>
@@ -82,26 +93,22 @@ private theorem refuseUnknown_ok {b : Bodies} (h : b.names.Nodup) : ∀ {l : Lis
 
 open private Piece Piece.now Piece.after from LeanKernel.Parting
 
-private theorem names_after {f way : String} {m : List String} : ∀ {ps : List Piece} {flags : List Bool}, ps.length = flags.length →
-    (((ps.map Piece.now).zip flags).all fun (n, w) => m.contains s!"{under n f}.inside" == w) = true →
-    (ps.flatMap (Piece.after · f way m)).map Piece.now = partedNames f (ps.map Piece.now) flags
-  | [], [], _, _ => rfl
-  | p :: ps, w :: flags, e, h => by
-    rw [List.map_cons, List.zip_cons_cons, List.all_cons, Bool.and_eq_true] at h
-    have ih := names_after (way := way) (Nat.succ.inj e) h.2
-    have k : m.contains s!"{under (Piece.now p) f}.inside" = w := eq_of_beq h.1
-    unfold partedNames at ih ⊢
-    rw [List.flatMap_cons, List.map_append, ih, List.map_cons, List.zip_cons_cons, List.flatMap_cons]
+private theorem names_after (f way : String) (old next : List String) (ps : List Piece) :
+    (ps.flatMap (Piece.after · f way old next)).map Piece.now =
+      (ps.map Piece.now).flatMap (working f old next) := by
+  induction ps with
+  | nil => rfl
+  | cons p ps ih =>
+    rw [List.flatMap_cons, List.map_append, ih, List.map_cons, List.flatMap_cons]
     refine congrArg (· ++ _) ?_
-    unfold Piece.after
-    unfold under at k ⊢
-    dsimp only at k ⊢
-    rw [k]
-    cases w <;> rfl
+    unfold Piece.after working
+    cases cutNames (Piece.now p) f old next with
+    | none => rfl
+    | some q => cases q; rfl
 
 private theorem loop {name : String} {body : String × Cutter → Bodies × List Piece → Res (ForInStep (Bodies × List Piece))}
     (hb : ∀ p s n, s.1.split p.2 (s.2.map Piece.now) s!"{name}.{p.1}" = .ok n →
-      body p s = .ok (.yield (n, s.2.flatMap (Piece.after · s!"{name}.{p.1}" p.1 n.names)))) :
+      body p s = .ok (.yield (n, s.2.flatMap (Piece.after · s!"{name}.{p.1}" p.1 s.1.names n.names)))) :
     ∀ {tools : List (String × Cutter)} {ls : List (List Bool)} {b d now : Bodies} {ps : List Piece},
       b.Splits (tools.map (·.2)) ls d → now.Alike b → ps.map Piece.now = now.names →
       tellsApart name (tools.map (·.1)) now.names ls = true → ∃ r, forIn tools (now, ps) body = .ok r ∧ r.1.Alike d
@@ -124,10 +131,8 @@ private theorem loop {name : String} {body : String × Cutter → Bodies × List
     rw [List.forIn_cons, hb p (now, ps) _ s]
     rw [← k] at told n
     refine loop hb h ((a.parted t _ f).trans hc) ?_ n
-    rw [names_after (flags := now.list.map (·.through t)) ?_ (by rw [e]; exact told), e, k]
-    rw [← List.length_map (f := Piece.now), e, List.length_map]
-    unfold names
-    rw [List.length_map]
+    rw [names_after, e]
+    exact eq_of_beq told
 
 private theorem ok_bind {α β : Type} (a : α) (f : α → Res β) : ((.ok a : Res α) >>= f) = f a := rfl
 
@@ -135,6 +140,15 @@ private theorem exists_bind {α β : Type} {x : Res α} {f : α → Res β} {P :
     (k : ∀ r, P r → ∃ c, f r = .ok c ∧ Q c) : ∃ c, (x >>= f) = .ok c ∧ Q c := by
   obtain ⟨r, rfl, p⟩ := h
   exact k r p
+
+private theorem named_alike (old : List String) (l : List (Body × Bool)) :
+    (Bodies.mk ((distinguish old l).map Prod.fst)).Alike ⟨l.map Prod.fst⟩ := by
+  unfold Alike
+  rw [List.forall₂_map_left_iff, List.forall₂_map_right_iff]
+  exact (distinguish_order old l).flip.imp fun x y k => by
+    change x.1 = { y.1 with name := x.1.name } at k
+    rw [k]
+    exact ⟨rfl, rfl, rfl⟩
 
 /-- **Several tools in one step.** Where the kernel finds on which side of each tool each body is, and the names tell the bodies apart,
 `splitEach` is not refused, and gives the bodies of the splits one after another but for names. -/
@@ -157,15 +171,18 @@ theorem splitEach_of_splits {b d : Bodies} {tools : List (String × Cutter)} {ls
   have all : b.list.filter (·.shown.isNone) = b.list := List.filter_eq_self.2 fun x hx => by rw [boxed x hx]; rfl
   rw [List.isEmpty_map] at some'
   unfold splitEach
-  simp only [String.contains_char_eq, show b.refuseUnknown [] = .ok () from rfl, ok_bind, List.isEmpty_nil, ite_true, all, some', ways, List.isEmpty_map, filled,
-    Bool.false_eq_true, ite_false]
+  simp only [show b.refuseUnknown [] = .ok () from rfl, ok_bind, List.isEmpty_nil, ite_true, all,
+    some', ways, List.isEmpty_map, filled, Bool.false_eq_true, ite_false]
   refine exists_bind (loop ?_ h (.refl b) (by rw [List.map_map]; rfl) n) fun r a => ⟨_, rfl, ?_⟩
   · intro p s n hs
     rw [hs]
     rfl
-  · unfold Alike at a ⊢
-    refine List.forall₂_map_left_iff.2 (a.imp fun x y k => ?_)
-    split <;> exact ⟨k.1, k.2, k.3⟩
+  · refine (named_alike _ _).trans (Alike.trans ?_ a)
+    unfold Alike
+    rw [List.map_map]
+    refine List.forall₂_map_left_iff.2 (List.forall₂_same.2 fun x _ => ?_)
+    dsimp only [Function.comp_apply]
+    split <;> exact ⟨rfl, rfl, rfl⟩
 
 end Bodies
 

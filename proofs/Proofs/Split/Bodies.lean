@@ -1,3 +1,4 @@
+import Proofs.BodyNaming
 import Proofs.Bare
 import Proofs.Kinds
 import Proofs.Marks
@@ -161,10 +162,19 @@ private theorem Divide.replace {b c : Bodies} {A : Set Space} (h : b.Divide A) {
       rw [List.flatMap_cons, List.map_append, List.sum_append, (hg x List.mem_cons_self).volume,
         ih fun y hy => hg y (List.mem_cons_of_mem _ hy), List.map_cons, List.sum_cons]
 
+private theorem Divide.replaceNamed {b c : Bodies} {A : Set Space} (h : b.Divide A)
+    {g : Body → List Body} (hg : ∀ x ∈ b.list, Of x (g x))
+    (e : c.list = cutList b.names (b.list.map g)) : c.Divide A := by
+  have raw : (Bodies.mk (b.list.flatMap g)).Divide A := h.replace hg rfl
+  apply raw.congr
+  rw [e]
+  simpa only [List.flatMap_def, List.map_map, Function.comp_def] using
+    congrArg (List.map Solid.regular) (cutList_solids b.names (b.list.map g))
+
 /-- A split of some of the bodies divides what they did. -/
 theorem Divide.splitAs {b : Bodies} {A : Set Space} (h : b.Divide A) {tool : Solid} (ht : tool.Tame) (f : String)
     (through : List String) : (b.splitAs tool f through).Divide A :=
-  h.replace (g := fun x => if through.contains x.name then x.halves tool f else [x]) (fun x _ => by
+  h.replaceNamed (g := fun x => if through.contains x.name then x.halves tool f else [x]) (fun x _ => by
     split
     exacts [Of.halves x ht f, Of.same rfl]) rfl
 
@@ -196,19 +206,6 @@ private theorem map_of_mapM {ε α β γ : Type*} {f : α → Except ε β} {φ 
     obtain ⟨m', hm, h⟩ := exists_of_bind h
     obtain rfl := Except.ok.inj h
     rw [List.map_cons, List.map_cons, map_of_mapM hm k, k x r hr]
-
-private theorem flatten_of_mapM {ε α β : Type*} {f : α → Except ε (List β)} {g : α → List β} :
-    ∀ {l : List α} {m : List (List β)}, l.mapM f = .ok m → (∀ x r, f x = .ok r → r = g x) → m.flatten = l.flatMap g
-  | [], m, h, _ => by
-    rw [List.mapM_nil] at h
-    obtain rfl := Except.ok.inj h
-    rfl
-  | x :: l, m, h, k => by
-    rw [List.mapM_cons] at h
-    obtain ⟨r, hr, h⟩ := exists_of_bind h
-    obtain ⟨m', hm, h⟩ := exists_of_bind h
-    obtain rfl := Except.ok.inj h
-    rw [List.flatten_cons, List.flatMap_cons, flatten_of_mapM hm k, k x r hr]
 
 /-- What `Body.cut` gives, where it does not refuse. -/
 private theorem cut_eq {x : Body} {tool : Solid} {l : List Carried} {f : String} {r : List Body}
@@ -261,14 +258,17 @@ theorem Spec.splitRuns_holds : Spec.splitRuns := by
   replace hn := Option.eq_none_iff_forall_ne_some.2 hn
   obtain ⟨m, hm, h⟩ := exists_of_bind h
   refine ⟨_, t, ht, hn, ?_⟩
-  have e : c.list = m.flatten := by
+  have e : c.list = Bodies.cutList b.names m := by
     split at h
     · cases h
     · obtain rfl := Except.ok.inj h
       rfl
   rw [e]
   rw [List.mapM_map, List.mapM_map] at hm
-  refine flatten_of_mapM hm fun x r hr => ?_
+  apply congrArg (Bodies.cutList b.names)
+  rw [← List.map_id m]
+  refine map_of_mapM hm fun x r hr => ?_
+  change r = _
   dsimp only [Function.comp_apply, id_eq] at hr
   by_cases o : (if only.isEmpty then x.shown.isNone else only.contains x.name) = true
   · have o' : (only.isEmpty && x.shown.isSome || !only.isEmpty && !only.contains x.name) = false := by
@@ -298,7 +298,7 @@ namespace Bodies
 theorem Divide.split {b c : Bodies} {A : Set Space} (h : b.Divide A) {tool : Cutter} (ht : tool.Tame)
     {only : List String} {name : String} (e : b.split tool only name = .ok c) : c.Divide A := by
   obtain ⟨box, t, hb, hn, e⟩ := Spec.splitRuns_holds b c tool only name e
-  refine h.replace (fun x _ => ?_) e
+  refine h.replaceNamed (fun x _ => ?_) e
   exact .ite ((Of.either ((ht box t hb hn).knife b name)).marked _) (.same rfl)
 
 /-- The names that a feature gives change nothing in what the bodies are. -/

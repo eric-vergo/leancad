@@ -72,6 +72,13 @@ private theorem of_mapError {ε ε' α : Type} {x : Except ε α} {f : ε → ε
   | error _ => cases h
   | ok _ => exact congrArg _ (Except.ok.inj h)
 
+private theorem named_solids (old : List String) (xs : List (Body × Bool)) :
+    ((Bodies.distinguish old xs).map Prod.fst).map Body.solid = xs.map (·.1.solid) := by
+  rw [List.map_map]
+  symm
+  rw [← List.forall₂_eq_eq_eq, List.forall₂_map_left_iff, List.forall₂_map_right_iff]
+  exact (Bodies.distinguish_order old xs).imp fun _ _ he => (congrArg Body.solid he).symm
+
 theorem Spec.splitEachBodies_holds : Spec.splitEachBodies := fun b t tools only f h => by
   unfold Bodies.splitEach at h
   obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
@@ -89,7 +96,7 @@ theorem Spec.splitEachBodies_holds : Spec.splitEachBodies := fun b t tools only 
   · obtain ⟨d, hd, hr⟩ := bind_eq_ok.1 hr
     cases hr
     exact ⟨_, rfl, .split _ _ _ hp (List.mem_map_of_mem ha) (of_mapError hd)⟩
-  · rw [List.map_map]
+  · rw [named_solids, List.map_map]
     refine List.map_congr_left fun x _ => ?_
     dsimp only [Function.comp_apply]
     split <;> rfl
