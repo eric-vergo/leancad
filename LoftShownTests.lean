@@ -18,6 +18,11 @@ open LeanKernel LeanKernel.Loft LoftBuiltTests
 
 namespace LoftShownTests
 
+/-- A square prism, 40 wide and 10 high, that is a loft. -/
+def slab : Built := (Loft.through [.square 40 0, .square 40 10] (skin := .straight)).built
+/-- A length that is thinner than corners are told apart in a solid as large as `slab`. -/
+def thin : Rat := 3 / 100000
+
 /-- Recipes of which only the triangles are tested, not the volume. -/
 def others : List (String × Built) := [
   ("a hollow elbow", hollow (bend 15) [bend 12] (below := .square) (above := .square)),
@@ -41,11 +46,14 @@ def others : List (String × Built) := [
   ("a ring about the rim", adapter ∪ Solid.ring (vec 0 0 60) (vec 0 0 1) 15 4),
   ("what a ball has in common with a loft", adapter ∩ Solid.ball (vec 0 0 20) 24),
   ("a half-space", adapter ∩ Solid.prim [(.plane (vec 1 1 1) 20, false)] none),
-  ("a countersunk hole", (adapter \ Solid.frustum (vec 0 0 50) (vec 0 0 61) 2 11) \ rod (vec 0 0 (-1)) (vec 0 0 61) 4)]
+  ("a countersunk hole", (adapter \ Solid.frustum (vec 0 0 50) (vec 0 0 61) 2 11) \ rod (vec 0 0 (-1)) (vec 0 0 61) 4),
+  ("a block a little higher than the loft it is joined to", slab ∪ Solid.block (vec 0 (-10) 0) (vec 30 10 (10 + thin)))]
 
 def refusals : List (String × Built × String) := [
   ("a loft that is refused", Loft.through [.square 40 0] ∪ Solid.ball (vec 0 0 0) 1, "fewer than two outlines"),
   ("a solid that is refused", adapter ∪ Solid.ball (vec 0 0 0) 0, "no radius"),
+  ("a pocket that leaves a thin floor", slab \ Solid.block (vec (-10) (-10) thin) (vec 10 10 20), "triangles"),
+  ("a block a thin gap above a loft", slab ∪ Solid.block (vec (-10) (-10) (10 + thin)) (vec 10 10 20), "triangles"),
   ("nothing left", adapter ∩ Solid.ball (vec 100 0 0) 10, "nothing is left"),
   ("an elliptic hole", adapter \ Solid.prim [(.tube (vec 0 0 0) (vec 3 0 0) (vec 0 5 0), false)] none, "elliptic cylinder"),
   ("without end", adapter ∪ Solid.prim [(.plane (vec 0 0 1) 0, false)] none, "without end"),

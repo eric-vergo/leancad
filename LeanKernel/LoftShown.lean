@@ -8,11 +8,11 @@ In this file a recipe with lofts and solids (`Loft.Built`) is made into a solid 
 curves in which its surfaces meet, and from there into triangles, a picture and a STEP file. All of it is in floating
 point, and approximate.
 
-The solids may be bounded by planes, spheres, circular cylinders and cones, and ring tori. Others are refused. Threads, pipes and
-smooth outlines (`Approx`) are parts of a recipe as lofts are.
+The solids may be bounded by planes, spheres, circular cylinders and cones, and ring tori. Others are refused. Threads, pipes,
+smooth outlines and gears (`Approx`) are parts of a recipe as lofts are.
 
 A volume is told for a recipe in floating point only where two computations of it agree. One is that of the triangles. The other
-is a formula where the recipe is a single thread, pipe or smooth outline, and else a count of evenly spread points.
+is a formula where the recipe is a single thread, pipe, smooth outline or gear, and else a count of evenly spread points.
 
 ## Main definitions
 

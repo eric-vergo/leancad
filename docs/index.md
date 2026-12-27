@@ -335,8 +335,13 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   (`LeanKernel/GearSpec.lean`). `g.checked` refuses numbers that make no gear, with the number that would fit. `g.round`, `g.flat`, `g.cone` and
   `g.screw` are its sizes, as enclosures, and `g.cutForMate` is how much shorter its teeth are for its mate. `g.meets h` is the place of a second gear
   in mesh with the first and how many teeth are in contact, or the reason why the two do not fit. `Gear.toothedSpec 2 8 10` has the profile shift that
-  8 teeth need. The functions `Gear.toothed`, `.ring`, `.rack`, `.bevel`, `.worm` and `.wormWheel` (`LeanKernel/Gears.lean`) check their numbers and
+  8 teeth need. The functions `Gear.ring`, `.rack`, `.bevel`, `.worm` and `.wormWheel` (`LeanKernel/Gears.lean`) check their numbers and
   then refuse, since their surfaces are not made yet.
+* `gear2 := Gear.toothed 2 20 10 (bore := 8) (helix := 20) (hand := .left)` is a gear with involute teeth from 6 teeth up: a spur gear without `helix`, and with
+  `double := true` a herringbone gear. It is a recipe in floating point, so a part with it is marked `approximate`. A bore, a keyway, a hub and holes are
+  joined and cut as for any part, and `volumeWithin` gives computed bounds. `Gear.beside g h x` puts `x`, the gear with the numbers `h`, where it meshes with
+  the one with the numbers `g`, and `(← (← gear1).bodies "one").beside "two" x` makes the two one part of two bodies.
+  The edges of a gear cannot be rounded: round the blank before, and keep `gear ∩ blank`.
 * A name is a tag, and changes no point, measure or mark. A tag of the user's that has a full stop in it is no different from the
   name of a feature.
 

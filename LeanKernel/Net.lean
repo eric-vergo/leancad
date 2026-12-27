@@ -2495,28 +2495,41 @@ def Shape.cutUp (s : Shape) : Array Piece × Array Pt × Float × Array (Array N
   let mut same : Array (Array Nat) := Array.replicate skins.size #[]
   let mut cut := borders
   if !s.plain.isWhole then
-    let on := (borders.map fun t => Task.spawn fun _ => t.onto skins grids size sheets).map Task.get
+    let full := (borders.map fun t => Task.spawn fun _ => t.onto skins grids size sheets).map Task.get
     -- These are the borders of one surface alone, also where they lie on another surface that it may only touch there.
-    let lonely := (Array.range on.size).filterMap fun i => if borders[i]!.owners.size = 1 then some on[i]! else none
+    let lonely := (Array.range full.size).filterMap fun i => if borders[i]!.owners.size = 1 then some full[i]! else none
     let passed := passedOf grids lonely
-    let edges := (on.map fun t => Task.spawn fun _ => t.cut skins grids size lonely passed).map Task.get
+    let edges := (full.map fun t => Task.spawn fun _ => t.cut skins grids size lonely passed).map Task.get
     let starts := (startsOf edges skins.size).map fun l => l.toArray.groupByKey (·.1)
     let tips := (startsOf edges skins.size (·.tips)).map fun l => l.toArray.groupByKey (·.1)
     -- The box around each border reaches further out than a curve beside it can be.
-    let reach := Boxes.of (on.map fun e => reachOf e.knots (size * 2e-3))
+    let reach := Boxes.of (full.map fun e => reachOf e.knots (size * 2e-3))
     let mut jobs := #[]; let mut pairs := #[]
+    -- What two flat surfaces have in common can be narrower than `twins` sees. Then a border of one runs inside the other from one vertex to the next.
+    -- They have to be one plane there up to rounding, since two that are only near each other bound a thin part or a gap.
+    let bounding := (edges.flatMap fun t => t.owners.map (·, t)).groupByKey (·.1)
+    let runsIn := fun (i j : Nat) => (bounding.getD i #[]).any fun (_, t) => (Array.range (t.nodes.size - 1)).any fun m =>
+      let (a, b) := (t.nodes[m]!, t.nodes[m + 1]!)
+      #[a, b].all (fun k => (exactly grids[j]! skins[j]! t.knots[k]!.p size).isSome) &&
+        match (if b > a + 1 then some t.knots[(a + b) / 2]! else t.on t.knots[a]! t.knots[b]! 0.5).bind fun k => exactly grids[j]! skins[j]! k.p size with
+        | some (u, v) => #[u, v].all fun (c : Float) => c > Tol.corner && c < 1 - Tol.corner
+        | none => false
+    let parallel := fun (i j : Nat) => match skins[i]!.form, skins[j]!.form with
+      | .plane _ x, .plane _ y => (x.unit.cross y.unit).len < Tol.way
+      | _, _ => false
     for j in [0:skins.size] do
       let b := grids[j]!
       for i in sheets.meeting b.lo b.hi do
         if i < j then
           let a := grids[i]!
-          pairs := pairs.push (i, j, Task.spawn fun _ => twins skins[i]! skins[j]! a b size || twins skins[j]! skins[i]! b a size)
+          pairs := pairs.push (i, j, Task.spawn fun _ => twins skins[i]! skins[j]! a b size || twins skins[j]! skins[i]! b a size ||
+            parallel i j && (runsIn i j || runsIn j i))
     for (i, j, t) in pairs do
       if t.get then same := same.modify j (·.push i) else
         let l := (starts[i]!.getD j #[]).map (·.2); let l' := (tips[i]!.getD j #[]).map (·.2)
         jobs := jobs.push (Task.spawn fun _ => (crossing i j skins[i]! skins[j]! grids[i]! grids[j]! size l l').map fun t => Task.spawn fun _ =>
           let t := t.cut skins grids size lonely passed
-          if t.beside (fun p => (reach.about p 0).map (on[·]!)) skins size then none else some t)
+          if t.beside (fun p => (reach.about p 0).map (full[·]!)) skins size then none else some t)
     -- Where a border on one surface crosses another, the intersection curve of those two crosses it too.
     let marks := (edges.flatMap fun t => t.hits.flatMap fun (c, x, u, v) =>
       (Array.range t.owners.size).map fun slot => (t.owners[slot]!, c, x, #[x.par[2 * slot]!, x.par[2 * slot + 1]!], #[u, v])).groupByKey
@@ -2626,16 +2639,19 @@ def Shape.cutUp (s : Shape) : Array Piece × Array Pt × Float × Array (Array N
       if p.owners.contains j || !meets l[0]! l[0]! (g.lo - pad) (g.hi + pad) then continue
       if l.all fun q => (on g skins[j]! q size).isSome then p := join rough[j]! p j
     return p).map Task.get
-  -- A border may also lie on two surfaces exactly where those cross, and is then found again as their intersection.
-  if !same.any (!·.isEmpty) && !pieces.any (fun (p : Piece) => p.owners.size > 2) then return (pieces, corners, size, same)
+  -- A border may also lie on two surfaces exactly where those cross, and is then found again as their intersection. And where a round touches the face
+  -- beside it, the surface that ends the round there crosses both along one curve, which is found on the two pairs. The points of either then lie on
+  -- the surfaces of both up to rounding.
   -- Pieces found twice, on one of two such surfaces and on the other, are one piece, on all of them.
   let mut out : Array Piece := #[]
   let mut borders : Array Bool := #[]
   let mut between : Std.HashMap (Nat × Nat) (Array Nat) := {}     -- The pieces from one vertex to another.
   let pals := palsOf same
+  let twice := same.any (!·.isEmpty) || pieces.any fun (p : Piece) => p.owners.size > 2
   for (p, border, _) in pieces.zip todo do
     let ends := (min p.first p.last, max p.first p.last)
-    let places := #[0.21, 0.5, 0.83].map fun (x : Float) => p.knots[(x * (p.knots.size - 1).real).round.toUInt64.toNat]!
+    let placesOf := fun (p : Piece) => #[0.21, 0.5, 0.83].map fun (x : Float) => p.knots[(x * (p.knots.size - 1).real).round.toUInt64.toNat]!
+    let places := placesOf p
     let mut found := false
     for i in between.getD ends #[] do
       let q := out[i]!
@@ -2643,8 +2659,11 @@ def Shape.cutUp (s : Shape) : Array Piece × Array Pt × Float × Array (Array N
       -- cross. A piece is a border only if it lies on it as a border lies on a surface. Near a tip the two run together
       -- for a while and are not the same.
       let onOne := p.owners.any fun j => !q.owners.contains j
-      if (borders[i]! || onOne) &&
-        p.owners.all (fun j => q.owners.contains j || pals[j]!.any q.owners.contains) && places.all (fun (x : Knot) => q.has p x (size * if onOne then 1e-6 else 1e-7) size) then
+      if (borders[i]! && twice || onOne) &&
+        p.owners.all (fun j => q.owners.contains j || pals[j]!.any q.owners.contains ||
+          p.owners.any q.owners.contains && (placesOf q).all (fun x => (exactly grids[j]! skins[j]! x.p size).isSome) &&
+            q.owners.all fun l => places.all fun x => (exactly grids[l]! skins[l]! x.p size).isSome) &&
+        places.all (fun (x : Knot) => q.has p x (size * if onOne then 1e-6 else 1e-7) size) then
         found := true
         -- We add the surfaces only the second is on, with their parameters at the knots of the first.
         let mut q := q
@@ -2667,6 +2686,9 @@ def Shape.cutUp (s : Shape) : Array Piece × Array Pt × Float × Array (Array N
     return q).map Task.get
   return (all, corners, size, same)
 where
+  /-- The parameters of a point that lies on a surface up to rounding: as near as an equation is solved (`solved`). -/
+  exactly (g : Grid) (s : Skin) (p : Pt) (size : Float) : Option (Float × Float) :=
+    (on g s p size).filter fun (u, v) => (s.at_ u v - p).len ≤ solved * size
   on (g : Grid) (s : Skin) (p : Pt) (size : Float) (sure : Bool := false) : Option (Float × Float) := Id.run do
     let near := size * 1e-7
     -- Off a plane, this is decided quickly.

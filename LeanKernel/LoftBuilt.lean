@@ -173,9 +173,13 @@ def kindTold (b : Built) : String :=
   | _, (t, _) :: _ => s!"a part with {t.told} in it, which is approximate"
   | _, [] => "a part with a loft in it"
 
-/-- What cannot be done with a recipe that is no exact solid, and what to do instead. -/
-def notChanged : String :=
-  "Rounds, chamfers, shells, drafts, splits and frames on faces are for exact solids: do them before the thread, pipe, outline or loft is joined"
+/-- What cannot be done with the recipe `b`, which is no exact solid, and what to do instead. -/
+def notChanged (b : Built) : String :=
+  "Rounds, chamfers, shells, drafts, splits and frames on faces are for exact solids: " ++
+    match b.approximations.findSome? fun (t, _) => if let .gearOf g := t then some g else none with
+    | none => "do them before the thread, pipe, outline or loft is joined"
+    | some g => "make the round on the blank before the teeth, as an exact solid, and keep of the gear what lies in it (gear ∩ blank)" ++
+      if g.angle = 0 && g.shift = 0 then ", or take the exact gear with straight teeth, Gear.spur" else ""
 
 end Built
 end LeanKernel.Loft
