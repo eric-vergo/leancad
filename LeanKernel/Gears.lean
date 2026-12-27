@@ -7,7 +7,13 @@ In this file we define the functions by which a part asks for a gear. Each puts 
 where there is no such gear. Where a gear stands and what its numbers mean is told in `LeanKernel/GearSpec.lean`. Beside these there is
 `Gear.spur`, whose flanks are arcs, so that its edges can be rounded.
 
-A second gear is brought to its place by `Gear.Spec.meets`.
+A second gear is brought to its place by `Gear.beside`, which asks `Gear.Spec.meets` for it. The two can be the bodies of one part:
+
+    def pinion : Res Loft.Built := feature do Gear.toothed 2 12 10 (mate := some { teeth := 30 })
+    def wheel : Res Loft.Built := feature do Gear.toothed 2 30 10 (mate := some { teeth := 12 })
+    def pair : Res Bodies := do
+      let (g, h) := (Gear.toothedSpec 2 12 10 (mate := some { teeth := 30 }), Gear.toothedSpec 2 30 10 (mate := some { teeth := 12 }))
+      (← (← pinion).bodies "pinion").beside "wheel" (← Gear.beside g h (← wheel))
 
 Gears with teeth on the outside of a cylinder are recipes of the kernel's shapes in floating point (`Approx.gearOf`), and so they are approximate. Solids
 can be joined to them and cut from them. The surfaces of the other types are not made yet. Until they are, numbers that fit are refused as `unsupported`.
@@ -16,6 +22,7 @@ can be joined to them and cut from them. The surfaces of the other types are not
 
 * `LeanKernel.Gear.toothed`, `LeanKernel.Gear.ring`, `LeanKernel.Gear.rack`, `LeanKernel.Gear.bevel`, `LeanKernel.Gear.worm`,
   `LeanKernel.Gear.wormWheel`: the gears.
+* `LeanKernel.Gear.beside`: a gear at its place beside another.
 * `LeanKernel.Gear.toothedSpec` and the others with this ending: their numbers alone.
 
 ## Tags
@@ -100,5 +107,13 @@ def wormWheelSpec (module : Surd) (teeth starts : Nat) (across width : Surd) (bo
 def wormWheel (module : Surd) (teeth starts : Nat) (across width : Surd) (bore : Surd := 0) (hand : Approx.Hand := .right) (pressure : Rat := 20)
     (backlash : Surd := 0) : Res Loft.Built :=
   Res.during "Gear.wormWheel" <| notMade (wormWheelSpec module teeth starts across width bore hand pressure backlash)
+
+/-- `beside g h x` is `x`, which is the gear with the numbers `h` or a part made from it, brought to the place where it meshes with a gear with the
+numbers `g` that stands as it is made. It is refused where the two do not fit (`Spec.meets`). -/
+def beside (g h : Spec) (x : Loft.Built) : Res Loft.Built := Res.during "Gear.beside" do
+  let s := (← g.meets h).seat
+  let x := x.placed s.o s.i s.j s.k
+  if let some why := x.no then throwThe Refusal why
+  return x
 
 end LeanKernel.Gear

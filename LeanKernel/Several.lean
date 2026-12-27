@@ -23,6 +23,7 @@ the others in the part, and no operation changes it.
 * `LeanKernel.Body`: a solid with a name, its boundary and its measures, each worked out once, when it is asked for.
 * `LeanKernel.Body.ofBuilt`: a body that is a recipe with a thread, a pipe, a smooth outline or a loft in it.
 * `LeanKernel.Bodies`: a part of several bodies, in order.
+* `LeanKernel.Solid.bodies`, `LeanKernel.Loft.Built.bodies`: a part of one body.
 * `LeanKernel.Bodies.on`, `LeanKernel.Bodies.onEach`: a change of the bodies that are named.
 * `LeanKernel.Bodies.beside`: a part with a body more.
 * `LeanKernel.Cutter`: what a body is split by.
@@ -97,6 +98,14 @@ def Cutter.withMark (c : Cutter) (m : Exactness) : Cutter := { c with solidFor :
 /-- `s.bodies name` is the part of one body, the solid `s` with the name `name`. -/
 def Solid.bodies (s : Solid) (name : String) : Bodies := ⟨[.of name s]⟩
 
+/-- `Body.ofAny name x` is the body `x` with the name `name`: an exact one where the recipe is an exact solid. A recipe with a refused part is none. -/
+def Body.ofAny (name : String) (x : Loft.Built) : Res Body := do
+  if let some why := x.no then throwThe Refusal why
+  return match x with | .solid s => .of name s | _ => .ofBuilt name x
+
+/-- `x.bodies name` is the part of one body, the recipe `x` with the name `name`. -/
+def Loft.Built.bodies (x : Loft.Built) (name : String) : Res Bodies := return ⟨[← Body.ofAny name x]⟩
+
 namespace Bodies
 
 /-- The names of the bodies, in order. -/
@@ -139,9 +148,9 @@ def on (b : Bodies) (t : String) (change : Solid → Res Solid) : Res Bodies := 
 /-- `b.beside name x` is `b` with one body more, the recipe `x`. The others stay as they are. Whether it runs into one of them is not
 looked at. -/
 def beside (b : Bodies) (name : String) (x : Loft.Built) : Res Bodies := do
-  if let some why := x.no then throwThe Refusal why
+  let x ← Body.ofAny name x
   if name.isEmpty || b.names.contains name then refuse .invalid s!"a body beside others needs a name of its own; {repr name} is none"
-  return ⟨b.list ++ [match x with | .solid s => .of name s | _ => .ofBuilt name x]⟩
+  return ⟨b.list ++ [x]⟩
 
 /-- `x.halves tool f` is the two bodies on either side of `tool`, made of the body `x` by the feature `f`. -/
 def _root_.LeanKernel.Body.halves (x : Body) (tool : Solid) (f : String) : List Body :=
