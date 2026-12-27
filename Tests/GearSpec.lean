@@ -257,9 +257,17 @@ def run (say : String → IO Unit) : IO Nat := do
     | none => failed := failed + 1; say s!"FAILED {y} teeth in a ring of {z}: no sizes"
   -- Where a flank begins is enclosed to the bits that are asked for: 15 teeth have an undercut, and 15 with a shift have none.
   for (z, s, v) in ([(15, 0, 0.171352534039505192), (15, 0.2, 0.226107554812045696), (18, 0, 0.154376889767931345)] : List (Nat × Rat × Rat)) do
-    let (a, b) := ((Across.of 20 0).start z 0 s, (Across.of 20 0).start z 0 s 256)
+    let (a, b) := ((Across.of 20 0).start z (.ofRat 0) s, (Across.of 20 0).start z (.ofRat 0) s 256)
     unless near a v && b.hi - b.lo < mkRat 1 (2 ^ 240) && a.lo ≤ b.hi && b.lo ≤ a.hi do
       failed := failed + 1; say s!"FAILED the flank of {z} teeth begins at {Iv.decimalOf a.mid 18}"
+  -- The play is not rounded: 1/30 of the module has no end as a number in twos. Where the flank of a gear and that of its mate begin with a rounded play is
+  -- outside of what encloses it for the true one, at any number of bits.
+  let loose := ringSpec 3 42 15 30 200 (pressure := 25) (backlash := 0.1) (shift := some 0) (pinionShift := some 0)
+  for n in [Iv.bits, 200] do
+    let true_ := (loose.across 300).start 15 (Iv.quot (.ofRat 1) (.ofRat 30) 400) 0 300
+    let own := { loose with kind := .external, teeth := 15, mate := none }
+    for (what, a) in [("its mate", (loose.known n).mateStart.get), ("the gear", (own.known n).start.get)] do
+      unless a.lo ≤ true_.lo && true_.hi ≤ a.hi do failed := failed + 1; say s!"FAILED where the flank of {what} begins at {n} bits: not with the true play"
   -- Teeth that are cut short for their mate end at one height at any number of bits.
   let cut6 := toothedSpec 1 6 5 (mate := some { teeth := 20 })
   unless (cut6.round 128).any fun a => (cut6.round 256).any fun b => a.tip.lo == b.tip.lo && a.tip.hi == b.tip.hi do

@@ -229,13 +229,13 @@ def Across.rack (x : Across) (teeth : Nat) (play shift : Rat := 0) : Rack :=
 across the axis: where the straight side of the rack ends, or, where the rack's corner has cut into the flank, where that ends. There the angles
 about the axis of the corner's curve and of the involute are compared at points of the corner, in enclosures. The radius of the corner is enclosed too,
 where `x.rack` has a rounded number. That the curve of the corner comes nearer to the axis all the way, and crosses the involute once, is not proved. -/
-def Across.start (x : Across) (teeth : Nat) (play shift : Rat) (n : Nat := Iv.bits) : Iv := Id.run do
+def Across.start (x : Across) (teeth : Nat) (play : Iv) (shift : Rat) (n : Nat := Iv.bits) : Iv := Id.run do
   let k := n + 32
-  let r := (Across.of x.pressure x.helix).rack teeth play shift
+  let r := (Across.of x.pressure x.helix).rack teeth play.mid shift
   let y := Across.of x.pressure x.helix k
   let mul := fun (a b : Iv) => Iv.mul a b k
   let long := ofRat r.pitch
-  let half := mul (Iv.piTo k) (ofRat (1 / 4)) + mul y.cosHelix (ofRat (play / 4)) - mul (mul y.cosHelix (ofRat shift)) y.tan
+  let half := mul (Iv.piTo k) (ofRat (1 / 4)) + mul y.cosHelix (play * ofRat (1 / 4)) - mul (mul y.cosHelix (ofRat shift)) y.tan
   -- The rack's tooth and its corner, as in `Rack.set`: half the width at the end, and the tangent of half the angle there.
   let low := half - mul (mul y.cosHelix (ofRat (below - shift))) y.tan
   let slant := quot y.cos (ofRat 1 + y.sin) k
@@ -443,8 +443,11 @@ def faceNames : List String :=
 /-- The hand as a sign: 1 for right-handed, -1 for left-handed. -/
 def sign : Rat := if g.hand == .right then 1 else -1
 
-/-- The backlash for a module of 1. -/
+/-- The backlash for a module of 1, rounded, for the numbers that come from the rack. -/
 def play : Rat := cut (Iv.ofSurd (g.backlash / g.module)).mid
+
+/-- The backlash for a module of 1, enclosed. -/
+def playWithin (n : Nat := Iv.bits) : Iv := quot (Iv.ofSurd g.backlash n) (Iv.ofSurd g.module n) n
 
 /-- The angle between the axes of a bevel gear and its mate, in degrees, and else 0. -/
 def shaft : Rat := if let .bevel a := g.kind then a else 0
@@ -457,9 +460,9 @@ def across (n : Nat := Iv.bits) : Across := match g.kind with
 
 /-- `g.known n` are these numbers to `n` bits. -/
 def known (n : Nat := Iv.bits) : Known where
-  start := .mk fun _ => (g.across n).start g.teeth g.play g.shift n
+  start := .mk fun _ => (g.across n).start g.teeth (g.playWithin (n + 32)) g.shift n
   mateStart := .mk fun _ => match g.mate with
-    | some m => (g.across n).start m.teeth g.play m.shift n
+    | some m => (g.across n).start m.teeth (g.playWithin (n + 32)) m.shift n
     | none => ofRat 0
   working := .mk fun _ => g.mate.bind fun m =>
     if g.kind matches .ring _ then (g.across n).working (g.teeth - m.teeth) (g.shift - m.shift) n
@@ -881,7 +884,8 @@ def isRound : Bool := g.kind matches .external | .ring _
 
 /-- Whether `g` is made for `h`, with the same play and the same section. Then what `g.known` has of the mate of `g` is what `h.known` has of `h`. -/
 def madeFor (g h : Spec) : Bool :=
-  g.isRound && h.isRound && g.mate == some ⟨h.teeth, h.shift, h.kind matches .ring _⟩ && g.pressure = h.pressure && g.angle = h.angle && g.play = h.play
+  g.isRound && h.isRound && g.mate == some ⟨h.teeth, h.shift, h.kind matches .ring _⟩ && g.pressure = h.pressure && g.angle = h.angle && g.module == h.module &&
+    g.backlash == h.backlash
 
 /-- How two gears on parallel axes run, of which one may be a ring. -/
 def running (g h : Spec) : Option Working := match g.kind, h.kind with
