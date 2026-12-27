@@ -143,6 +143,8 @@ def holes (hi : Surd) (b : Built) : Built :=
   [(11, 0), (0, 11), (-11, 0), (0, -11)].foldl (fun (b : Built) ((x, y) : Int × Int) => b \ pin (q x) (q y) 2 (-1) hi) b
 
 def disc (w : Surd) : Res Solid := feature (name := "blank") do return cylinder (vec 0 0 0) ⟨0, 0, w⟩ 22
+/-- A blank with its upper rim rounded. -/
+def blank (w : Surd) : Res Solid := do (← disc w).filletedOn [.edge "blank.top" "blank.wall"] 1
 
 /-- What a keyway to `x = 5`, where `|y| ≤ 1`, takes from outside the bore of the radius 4, for each unit of height. -/
 def key : Float := 10 - (15.0.sqrt + 16 * (0.25 : Float).asin)
@@ -156,6 +158,8 @@ def parts : List (String × Spec × (Built → Res Built) × Option Float) := [
     some (288 * Net.pi - 16 * key - 160 * Net.pi)),
   ("a flat across the teeth", spur, fun b => return b \ block ⟨q 63 4, -30, -1⟩ (vec 30 30 11), none),
   ("a hole across", helical, fun b => return b \ cylinder (vec (-30) 0 10) (vec 30 0 10) 2, none),
+  ("a rounded blank", spur, fun b => return b ∩ (← blank 10), none),
+  ("a rounded helical blank", helical, fun b => return b ∩ (← blank 20), none),
   ("a pocket", spur, fun b => return (block (vec (-30) (-30) (-2)) (vec 30 30 5) : Built) \ b, none)]
 
 /-- The parts whose files are written and read back. The others are left out for the work that it is. -/
