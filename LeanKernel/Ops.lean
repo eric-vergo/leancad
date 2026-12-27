@@ -1327,8 +1327,8 @@ def shifted (t : Surd) (still : Surf → Bool) : Surf × Bool → Option (Surf �
 /-- `b.moves c move` is whether the boundary `c` is found to be that of `b` with each face moved to where `move` says, and
 extended until the faces meet. That is so where the two have the same shape: every face of `b` has moved to one of `c`, and
 their edges correspond, between the same faces, bent the same way, with the same faces at each end. An end is the point
-that its faces share, so at least three have to meet there. Where fewer do, as where a hole's rim touches an edge, none of them
-may move, and `c` has to have the same point. Where a face vanishes, or two come together that did not meet
+that its faces share, so at least three have to meet there, or it divides one crossing of two faces, as where a hole goes into
+a pipe. Where else fewer do, as where a hole's rim touches an edge, none of them may move, and `c` has to have the same point. Where a face vanishes, or two come together that did not meet
 before, the shapes differ, and this does not hold. -/
 def _root_.LeanKernel.Brep.moves (b c : Brep) (move : Surf × Bool → Option (Surf × Bool)) : Bool :=
   let there := c.sided
@@ -1345,7 +1345,7 @@ def _root_.LeanKernel.Brep.moves (b c : Brep) (move : Surf × Bool → Option (S
       let ends ← ends.mapM fun p => do
         let met := beside.filter fun (_, ends, _) => ends.contains p
         let faces := sorted (met.flatMap fun (_, _, l) => l)
-        if faces.length < 3 && !(points.contains p && met.all fun (e, _) => e.uses.all fun u => stays (u.surf, u.out)) then none
+        if faces.length < 3 && (met.flatMap fun (_, ends, _) => ends.filter (· == p)).length ≠ 2 && !(points.contains p && met.all fun (e, _) => e.uses.all fun u => stays (u.surf, u.out)) then none
         return faces
       let start := match e.curve, e.ends with
         | _, some (x, _) => x

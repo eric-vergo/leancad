@@ -2630,7 +2630,9 @@ def fromFaces (s : Solid) (b : Brep) (gone : List Nat := []) (all : Bool := fals
       look n (left ++ more.map fun (l, x, _) => (l, x)) (open_ ++ more.filterMap fun (l, _, m) => m.map fun _ => l)
         (more.foldl (fun m (_, _, k) => m.min (k.getD .exact)) mark)
   let (made, c, open_, mark) ← look ((b.edges.length + 1) * (cuts.length + 1)) (sure ++ rest) (past.map (·.2)).eraseDups .exact
-  if !gone.isEmpty && !wallsKept (b.wallsOn cuts gone) (c.wallsOn cuts) open_ then
+  -- A surface without a face does not end one. So the regions here are those between the faces' surfaces.
+  let faced := s.cutsOf b gone false
+  if !gone.isEmpty && !wallsKept (b.wallsOn faced gone) (c.wallsOn faced) (open_.map (·.filter fun (i, _) => (faced.lookup i).isSome)) then
     refuse .undecided "the faces left can be extended to bound more than one solid; delete the faces next to them too, or cut the part away"
   let open_ := if gone.isEmpty then [] else open_
   let shown : Res Exactness := if s.alike made (open_.map sides) then .ok mark else

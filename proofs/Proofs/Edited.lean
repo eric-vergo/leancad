@@ -6,17 +6,19 @@ import Proofs.Names
 /-!
 # Faces deleted and moved
 
-The kernel edits the faces of a solid by `Solid.edited`. In this file we prove that it loses nothing: an edit that changes no face
-gives the solid itself, whatever its surfaces, and one that only moves faces gives the recipe with these surfaces
-replaced in it. Where a surface without a face would bound that, it may give the solid that the faces describe instead,
-moved with every face, edge and corner kept. Where faces are deleted, the solid is described by the faces left first
-(`Solid.fromFaces`), and we prove that this has the points of the solid outside the regions that it names.
+The kernel edits the faces of a solid by `Solid.edited`. In this file we prove that it loses nothing and adds nothing. An edit that
+changes no face gives the solid itself, whatever its surfaces. One that only moves faces of a flat solid keeps every face, edge and
+corner. Or else faces pass others, and the result is the solid less all that its faces pass over going in, and with all that they
+pass over going out (`Solid.swept`). What that is depends on the boundary of the solid alone, and not on how its recipe is
+written. Where faces are deleted, the solid is described by the faces left first (`Solid.fromFaces`), and we prove that this
+has the points of the solid outside the regions that it names, and bares no face that was covered.
 
 ## Main statements
 
 * `LeanKernel.Solid.edited_unchanged`: an edit that gives every surface back gives the same points.
-* `LeanKernel.Solid.edited_moved`: an edit that deletes no face replaces surfaces in the recipe, or keeps the shape of the boundary
-  (`LeanKernel.Solid.Follows`).
+* `LeanKernel.Solid.edited_moved`: an edit of a flat solid that deletes no face keeps the shape of the boundary, or takes away and adds
+  what the faces pass over (`LeanKernel.Solid.Follows`).
+* `LeanKernel.Solid.sweeps_of_agrees`: so does any recipe that is found to agree with what `Solid.swept` gives.
 * `LeanKernel.Solid.fromFaces_spec`: a flat solid described by its faces is the same outside the regions named.
 * `LeanKernel.Solid.fromFaces_walls`: a deletion bares no face that was covered.
 * `LeanKernel.Solid.fromFaces_regular`: where no face is left out, it is the same solid, with the same volume.
@@ -26,6 +28,7 @@ moved with every face, edge and corner kept. Where faces are deleted, the solid 
 * `LeanKernel.Spec.fromFacesOpen`: in each region named, a deleted face passes: the solid has points there and lacks some.
 * `LeanKernel.Spec.fromFacesCurved`: `fromFaces_spec` for every kind of surface. The kernel finds this by the boundaries
   of what one recipe has and the other has not (`Solid.matched`), so it rests on `Brep.make`.
+* `LeanKernel.Spec.editedCurved`: `edited_moved` for every kind of surface, on the same ground.
 * `LeanKernel.Spec.movesAlone`: a boundary moved with its shape kept bounds one solid at most.
 
 All are stated here and not proved.
@@ -104,13 +107,14 @@ theorem fromFaces_nil {s t : Solid} {b c : Brep} {all : Bool} {left : List (List
   cases h
   rfl
 
-/-- **No face is bared that was covered.** Where faces are deleted, two regions that meet at a surface have a face between them only
-where the faces left have one, and have it where they do, unless a deleted face passes through one of the two. -/
+/-- **No face is bared that was covered.** Where faces are deleted, two regions between the faces left that meet at a surface have a face
+between them only where the faces left have one, and have it where they do, unless a deleted face passes through one of the two. -/
 theorem fromFaces_walls {s t : Solid} {b c : Brep} {gone : List ℕ} {all : Bool} {left : List (List (Surf × Bool))}
     (h : s.fromFaces b gone all = .ok (t, c, left)) (some_ : gone ≠ []) : ∃ (made : Brep) (open_ : List Cell),
       c = { made with exactness := c.exactness } ∧
       left = open_.map (fun l => l.filterMap fun (i, within) => ((s.cutsOf b gone all).lookup i).map (·, !within)) ∧
-      wallsKept (b.wallsOn (s.cutsOf b gone all) gone) (made.wallsOn (s.cutsOf b gone all)) open_ = true := by
+      wallsKept (b.wallsOn (s.cutsOf b gone false) gone) (made.wallsOn (s.cutsOf b gone false))
+        (open_.map (·.filter fun (i, _) => ((s.cutsOf b gone false).lookup i).isSome)) = true := by
   have some_ : gone.isEmpty = false := by simpa using some_
   unfold fromFaces at h
   dsimp only at h
@@ -192,7 +196,7 @@ def Sweeps (s t : Solid) (b : Brep) (moves : List (Surf × Surf)) : Prop := ∃ 
     t.regular = closure (interior first) ∧ t.regular = closure (interior last) ∧ volume t.points = volume first ∧
       volume t.points = volume last
 
-theorem points_cuts (l : List Solid) (s : Solid) : (l.foldl diff s).points = s.points \ ⋃ q ∈ l, q.points := by
+theorem points_taken (l : List Solid) (s : Solid) : (l.foldl diff s).points = s.points \ ⋃ q ∈ l, q.points := by
   induction l generalizing s with
   | nil => simp
   | cons q l ih =>
@@ -200,7 +204,7 @@ theorem points_cuts (l : List Solid) (s : Solid) : (l.foldl diff s).points = s.p
     change (s.points \ q.points) \ _ = _
     ext z; simp [and_assoc]
 
-theorem points_adds (l : List Solid) (s : Solid) : (l.foldl union s).points = s.points ∪ ⋃ q ∈ l, q.points := by
+theorem points_joined (l : List Solid) (s : Solid) : (l.foldl union s).points = s.points ∪ ⋃ q ∈ l, q.points := by
   induction l generalizing s with
   | nil => simp
   | cons q l ih =>
@@ -208,12 +212,12 @@ theorem points_adds (l : List Solid) (s : Solid) : (l.foldl union s).points = s.
     change (s.points ∪ q.points) ∪ _ = _
     ext z; simp [or_assoc]
 
-theorem surfsOf_cuts (l : List Solid) (s : Solid) : (l.foldl diff s).surfsOf = s.surfsOf ++ l.flatMap surfsOf := by
+theorem surfsOf_taken (l : List Solid) (s : Solid) : (l.foldl diff s).surfsOf = s.surfsOf ++ l.flatMap surfsOf := by
   induction l generalizing s with
   | nil => simp
   | cons q l ih => rw [List.foldl_cons, ih]; simp [surfsOf]
 
-theorem surfsOf_adds (l : List Solid) (s : Solid) : (l.foldl union s).surfsOf = s.surfsOf ++ l.flatMap surfsOf := by
+theorem surfsOf_joined (l : List Solid) (s : Solid) : (l.foldl union s).surfsOf = s.surfsOf ++ l.flatMap surfsOf := by
   induction l generalizing s with
   | nil => simp
   | cons q l ih => rw [List.foldl_cons, ih]; simp [surfsOf]
@@ -451,12 +455,12 @@ theorem sweeps_of_agrees {s t : Solid} {b : Brep} {moves : List (Surf × Surf)} 
     refine all f ?_
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hu
     rcases hu with rfl | rfl <;>
-      simp only [surfsOf_adds, surfsOf_cuts, surfsOf_bare, List.mem_append, List.flatMap_append] at hf ⊢ <;> tauto
+      simp only [surfsOf_joined, surfsOf_taken, surfsOf_bare, List.mem_append, List.flatMap_append] at hf ⊢ <;> tauto
   have same := agrees_alike h fun u hu => List.all_eq_true.2 fun f hf => by obtain ⟨n, d, rfl, -⟩ := plan u hu f hf; rfl
   obtain ⟨e1, v1⟩ := alike_regular (plan _ (by simp)) (same _ (by simp)).1 (same (more.foldl union (less.foldl diff s.bare)) (by simp)).2
   obtain ⟨e2, v2⟩ := alike_regular (plan _ (by simp)) (same _ (by simp)).1 (same (less.foldl diff (more.foldl union s.bare)) (by simp)).2
   refine ⟨less, more, h1, h2, ?_⟩
-  simp only [regular, points_adds, points_cuts, points_bare] at e1 v1 e2 v2 ⊢
+  simp only [regular, points_joined, points_taken, points_bare] at e1 v1 e2 v2 ⊢
   exact ⟨e1, e2, v1, v2⟩
 
 theorem replaced_spec {s t : Solid} {b : Brep} {moves : List (Surf × Surf)} (hs : s.Planar)
@@ -606,6 +610,13 @@ def fromFacesCurved : Prop := ∀ (s t : Solid) (b c : Brep) (gone : List ℕ) (
   s.Fit → s.Proper → Brep.make s = .ok b → s.fromFaces b gone all = .ok (t, c, left) → t.exactness ≠ .approximate →
     ∀ z : Space, (∀ f ∈ s.surfsOf, f.sideAt (coords z) ≠ 0) →
       (∃ l ∈ left, z ∈ (Solid.prim l none).points) ∨ (z ∈ t.points ↔ z ∈ s.points)
+
+/-- An edit that moves faces of a solid of any kind and deletes none, where the result is not marked approximate, keeps the shape or takes
+away and adds what the faces pass over. -/
+def editedCurved : Prop := ∀ (s t : Solid) (change : Surf → Res (Option Surf)) (b : Brep) (changed : List (Option Surf)),
+  s.Fit → s.Proper → Brep.make s = .ok b → Solid.changedOn b change = .ok changed → Solid.edited.goneOf b changed = [] →
+    Solid.edited.movesOf b changed ≠ [] → s.edited change = .ok t → t.exactness ≠ .approximate →
+      s.Follows t b (Solid.edited.movesOf b changed)
 
 /-- Two flat solids whose boundaries are both found to be `b` with its faces moved in the same way are one solid. So the moved
 boundary says which solid it is, in whatever recipe that is written. -/

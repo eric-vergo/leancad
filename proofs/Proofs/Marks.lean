@@ -596,6 +596,8 @@ theorem Spec.editedMark_holds : Spec.editedMark := fun s t b change h1 h => by
 theorem Spec.fromFacesMark_holds : Spec.fromFacesMark := fun s t b c gone all left h => by
   simp only [Solid.fromFaces] at h
   obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
+  split at h
+  · cases h
   obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
   cases h
   exact Exactness.le_trans (Solid.withMark_le _ _) (Exactness.min_le_left _ _)
