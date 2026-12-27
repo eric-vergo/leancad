@@ -27,6 +27,7 @@ import Tests.Dressed
 import Tests.Refusals
 import Tests.Resized
 import Tests.Setback
+import Tests.Across
 import Tests.Gear
 import Tests.GearRoll
 import Tests.GearSpec
@@ -5880,6 +5881,7 @@ def main (args : List String) : IO UInt32 := do
   failed := failed + (← CrossedTests.run say)
   failed := failed + (← DressedTests.run say)
   failed := failed + (← SetbackTests.run say)
+  failed := failed + (← AcrossTests.run say)
   failed := failed + (← GearTests.run say)
   failed := failed + (← GearSpecTests.run say)
   failed := failed + (← GearRackTests.run say)

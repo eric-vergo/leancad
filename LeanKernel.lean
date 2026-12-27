@@ -67,6 +67,7 @@ import LeanKernel.Tight
 import LeanKernel.FoundAgain
 import LeanKernel.Setback
 import LeanKernel.Resized
+import LeanKernel.Across
 
 /-!
 # LeanKernel
