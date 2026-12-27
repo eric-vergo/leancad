@@ -2,13 +2,14 @@ import LeanKernel.ApproxFeature
 import LeanKernel.Gears
 import LeanKernel.LoftCells
 import LeanKernel.LoftShown
+import Tests.GearRack
 
 /-!
 # Tests of gears with involute teeth
 
 In this file gears with straight, helical and herringbone teeth are drawn, measured and written, alone and joined to solids. The corners of the triangles
 have to lie where a rack cutter that rolls along the gear leaves them (`clear`). That is computed here from the cutter alone, without the curves that the
-kernel draws. Pairs are turned through one tooth in the places that `Gear.Spec.meets` gives them, and no corner of one gear may come into the other. The bounds
+kernel draws. The same goes for a gear and a rack that slides along it. Pairs are turned through one tooth in the places that `Gear.Spec.meets` gives them, and no corner of one gear may come into the other. The bounds
 on the volume have to hold numbers that were found by integrating round the outlines elsewhere. All of it is in floating point, so it is no part of
 `lake exe tests`.
 
@@ -137,6 +138,68 @@ def clash (g h : Spec) : Option String := match gap g h h, gap g h { h with hand
     else if g.angle ≠ 0 && b > -0.1 then some s!"with one hand they overlap only by {-b}" else none
   | .error why, _ | _, .error why => some why
 
+/-- Gears that run with a rack, whose teeth lean the other way. -/
+def racks : List (String × Spec × Spec) :=
+  let pair := fun (hand : Approx.Hand) (double : Bool) (angle : Rat) =>
+    (toothedSpec 2 20 10 (helix := angle) (hand := hand) (double := double),
+      rackSpec 2 8 10 4 (helix := angle) (hand := if hand == .right then .left else .right) (double := double))
+  [("a rack with a spur gear", pair .right false 0), ("a rack with a right-handed gear", pair .right false 30),
+    ("a rack with a left-handed gear", pair .left false 30), ("a double rack with a herringbone gear", pair .right true 30)]
+
+/-- How far a point is outside a long rack with the numbers `h`, in the frame of the rack. It is computed from the straight sides of its teeth alone. -/
+def rackSide (h : Spec) (f : Gear.Flat) (p : Net.Pt) : Float :=
+  let mid := fun (i : Iv) => Rat.float i.mid
+  let up := if h.double then min p.z (h.width.float - p.z) else p.z
+  let pitch := mid f.pitch
+  let u := p.x - mid f.lean * up - (if h.teeth % 2 = 0 then pitch / 2 else 0)
+  let u := (u - pitch * (u / pitch).round).abs
+  let slope := mid f.slope
+  min (p.y - mid f.root) (max ((u - mid f.half + p.y * slope) / (1 + slope * slope).sqrt) (p.y - mid f.tip))
+
+/-- The least distance of a point of the gear `g` or the rack from the other, while the gear turns through one tooth and the rack slides along. The rack
+is drawn as `h'` in the place for `h`. -/
+def rackGap (g h h' : Spec) : Except String Float := do
+  let place ← (g.meets h).mapError (·.why)
+  let some size := g.round | throw "no sizes"
+  let some flat := h'.flat | throw "no sizes of the rack"
+  let b ← (made g).mapError (·.why)
+  let corners := (← (b.mesh).mapError (·.why)).points
+  let side := (← (b.shape).mapError (·.why)).side
+  let f := place.seat.frame
+  let mid := fun (i : Iv) => Rat.float i.mid
+  let turn := fun (a : Float) (p : Net.Pt) => (⟨p.x * a.cos - p.y * a.sin, p.x * a.sin + p.y * a.cos, p.z⟩ : Net.Pt)
+  let mut least := 1e9
+  for i in [0:8] do
+    let a := 2 * Net.pi * i.toFloat / 8 / g.teeth.toFloat
+    let slide := mid size.pitch * a
+    for p in corners do
+      let p := turn a p; least := min least (rackSide h' flat (f.back ⟨p.x, p.y - slide, p.z⟩))
+    -- Points on both sides of each tooth, from the root to the tip, at some heights.
+    for k in [0:h'.teeth] do
+      for j in [0:9] do
+        for n in [1:8] do
+          let z := h'.width.float * n.toFloat / 8
+          let y := mid flat.root + (mid flat.tip - mid flat.root) * j.toFloat / 8
+          let up := if h'.double then min z (h'.width.float - z) else z
+          let x := mid flat.lean * up + (k.toFloat - (h'.teeth.toFloat - 1) / 2) * mid flat.pitch
+          for s in [-1.0, 1.0] do
+            let p := f.at_ (x + s * (mid flat.half - y * mid flat.slope)) y z
+            least := min least (side (turn (-a) ⟨p.x, p.y + slide, p.z⟩))
+  return least
+
+/-- What is wrong with a gear and a rack, if anything. -/
+def rackClash (g h : Spec) : Option String := match rackGap g h h, rackGap g h { h with hand := if h.hand == .right then .left else .right } with
+  | .ok a, .ok b =>
+    if a < -1e-8 then some s!"they overlap by {-a}" else if a > 0.01 then some s!"they are {a} apart"
+    else if g.angle ≠ 0 && b > -0.1 then some s!"with one hand they overlap only by {-b}" else none
+  | .error why, _ | _, .error why => some why
+
+/-- What is wrong with where a rack has its teeth and gaps beside a helical gear with the hand `hand`, if anything. -/
+def handFault (hand : Approx.Hand) (double : Bool) : Option String :=
+  match GearRackTests.helicalHand (fun b p => return (← b.shape).side ⟨p.x.float, p.y.float, p.z.float⟩ < 0) hand double with
+  | .ok _ => none
+  | .error e => some e.why
+
 /-- What is wrong with the part of two bodies that are a pair in mesh, if anything. -/
 def bodiesFault (g h : Spec) : Option String :=
   let tried : Except String Unit := do
@@ -217,7 +280,9 @@ def contains (s t : String) : Bool := (s.splitOn t).length > 1
 
 def run (out : String → IO Unit) : IO Nat := do
   let mut failed := 0
-  let tried := (gears.map fun (name, g, v) => (name, Task.spawn fun _ => fault g v)) ++ (pairs.map fun (name, g, h) => (name, Task.spawn fun _ => clash g h)) ++
+  let hands := [Approx.Hand.right, .left].flatMap fun hand => [false, true].map fun double =>
+    (s!"teeth and gaps beside a rack, {repr hand}, double {double}", Task.spawn fun _ => handFault hand double)
+  let tried := hands ++ (racks.map fun (name, g, h) => (name, Task.spawn fun _ => rackClash g h)) ++ (gears.map fun (name, g, v) => (name, Task.spawn fun _ => fault g v)) ++ (pairs.map fun (name, g, h) => (name, Task.spawn fun _ => clash g h)) ++
     (pairs.map fun (name, g, h) => (name ++ " as two bodies", Task.spawn fun _ => bodiesFault g h)) ++
     parts.map fun (name, g, f, v) => (name, Task.spawn fun _ => partFault name g f v)
   for (name, t) in tried do
@@ -230,7 +295,7 @@ def run (out : String → IO Unit) : IO Nat := do
   -- The gear with straight teeth is no way out for one whose teeth are not.
   let told := match do (← made helical).shelledOn [.face "helical.top"] 1 with | .error e => e.why | .ok _ => "Gear.spur"
   if contains told "Gear.spur" then failed := failed + 1; out s!"FAILED a shell of a helical gear: {told}"
-  out s!"{gears.length + 2 * pairs.length + parts.length + refusals.length + 1} tests of gears, {failed} failed"
+  out s!"{hands.length + racks.length + gears.length + 2 * pairs.length + parts.length + refusals.length + 1} tests of gears, {failed} failed"
   return failed
 
 end GearTests
