@@ -1,3 +1,4 @@
+import LeanKernel.GearRecord
 import LeanKernel.Ops
 
 /-!
@@ -11,7 +12,7 @@ is approximate, whatever it is joined to. No `Solid` is made from one.
 
 * `LeanKernel.Approx`: such a recipe.
 * `LeanKernel.Approx.Path`: the middle line of a pipe.
-* `LeanKernel.Approx.Hand`, `LeanKernel.Approx.Side`: which way a thread winds, and whether it is on a bolt or in a nut.
+* `LeanKernel.Approx.Side`: whether a thread is on a bolt or in a nut.
 
 ## Tags
 
@@ -23,12 +24,6 @@ namespace LeanKernel
 open Solid (P2)
 
 namespace Approx
-
-/-- Which way a thread winds: a right-handed one goes away from who turns it clockwise. -/
-inductive Hand where
-  | right
-  | left
-deriving BEq, DecidableEq, Repr, Inhabited
 
 /-- Whether a thread is the outside one of a bolt, or the inside one of a nut. The inside one is given as the body that is cut away. -/
 inductive Side where
