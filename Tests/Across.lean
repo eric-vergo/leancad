@@ -8,7 +8,8 @@ import LeanKernel.Step
 In this file we round between two faces with a chamfer, a round, a step, a groove or a web between them, and over a face between two
 others: the top of a rib, the floor of a slot, the rim of a disc and the end of a tube. The volumes are those of the cross-section
 drawn by hand, with the ball's centre worked out from the two or three distances and the area, or the volume it sweeps about the
-axis, summed along its outline. Each new face has to lean as its two neighbours do where it meets them.
+axis, summed along its outline. Radii from the least that reaches over what is between to the greatest that the faces have room
+for all have to be made, as have rounds over ribs of many widths. Each new face has to lean as its two neighbours do where it meets them.
 
 ## Tags
 
@@ -124,6 +125,23 @@ def radii : List (String × Res Solid × (String × String × String) × String)
   ("a rib that is narrower at the top", tapered, ("d", "e", "f"), "1.387425887"),
   ("a rib that is wider at the top", dovetail, ("d", "e", "f"), "2.162277660")]
 
+/-- Radii from one end of what fits to the other, all of which have to be made, with the volume by hand: a corner of two walls at
+right angles, rounded with `r`, is `r² (1 - π/4)` off the square of side `r`. It comes off the block's 1000 or is added to the 360 of the
+floor and the wall, whatever lies between the two faces. -/
+def ranges : List (String × Res Solid × (Surd → Solid → Res Solid) × List Surd × Int × Int) := [
+  ("over a chamfer", chamfered, across "b" "d", [1 + root 2 / 2, 2, 3, q 9 2, 6, 8, q 99 10, 10], 1000, -10),
+  ("over a step", stepped, across "b" "e", [2 + root 2, 4, 6, 8, q 99 10, 10], 1000, -10),
+  ("over an old round", rounded1, across "b" "c", [q 11 10, 2, 5, 10], 1000, -10),
+  ("over a slope", sloped, across "c" "e", [2 + root 2, 4, 5, 6, 7, q 79 10, 8], 360, 10),
+  ("over a groove in the corner", undercut, across "c" "f", [1, q 3 2, 3, 5, q 79 10, 8], 360, 10),
+  ("in a corner over an old one", filled1, across "c" "d", [q 11 10, 2, 5, 8], 360, 10)]
+
+/-- Half the widths of ribs with the height 6 over a plate of 200, all of which have to be rounded over, with `w (12 - (2 - π/2) w)`
+in the cross-section. -/
+def widths : List Surd := [q 1 100, q 1 2, 1, root 2, 2, 3, q 9 2]
+def wide (w : Surd) : Res Solid :=
+  bar [(0, 0), (10, 0), (10, 2), (5 + w, 2), (5 + w, 8), (5 - w, 8), (5 - w, 2), (0, 2)]
+
 /-- What is refused, words of the refusal, and the radius that it says fits. -/
 def refusals : List (String × Res Solid × (Solid → Res Solid) × List String × Option Surd) := [
   ("a ball too small to reach over a chamfer", chamfered, across "b" "d" 1, ["reaches over"], some (1 + root 2 / 2)),
@@ -167,6 +185,14 @@ def run (say : String → IO Unit) : IO Nat := do
       unless r.volume.decimal? 6 == some v do failed := failed + 1; say s!"FAIL {what}: {r.volume.decimal? 6}, not {v}"
       unless n == k do failed := failed + 1; say s!"FAIL {what}: {n} smooth seams"
     | .error e, _ | _, .error e => failed := failed + 1; say s!"FAIL {what}: {e.why}"
+  let accepted := (ranges.flatMap fun (what, s, op, l, whole, k) => l.map fun r =>
+      (s!"{what} with {r}", s >>= op r, Val.ofSurd (q whole + q k * r * r) - Val.ofSurd (q k * r * r / 4) * Val.pi)) ++
+    widths.map fun w => (s!"a rib {2 * w} wide", wide w >>= over "d" "e" "f",
+      Val.ofSurd (200 + 10 * w * (12 - 2 * w)) + Val.ofSurd (5 * w * w) * Val.pi)
+  for (what, s, v) in accepted do
+    match exact s with
+    | .ok r => unless (r.volume - v).isZero do failed := failed + 1; say s!"FAIL {what}: {r.volume}, not {v}"
+    | .error e => failed := failed + 1; say s!"FAIL {what}: {e.why}"
   for (what, s, (a, m, b), v) in radii do
     match (do (← s).radiiOver (face a) (face m) (face b) : Res (List Surd)) with
     | .ok [r] => unless (Iv.ofSurd r).decimal? 9 == some v || toString r == v do failed := failed + 1; say s!"FAIL {what}: the radius {r}, not {v}"
