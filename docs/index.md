@@ -272,8 +272,10 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
 * `filletedAcross one other r` rounds from one face to another that it need not meet, over a chamfer, a smaller round, a step, a
   groove or a web between them (`LeanKernel/Across.lean`). `filletedOver one middle other` rounds the face `middle` away into the two
   beside it, as the top of a rib, with the one ball that touches all three, and `radiiOver` gives its radius, which is exact. The
-  faces and those between them run along one line or round one axis; others are refused. A radius that is too small to reach over
-  what is between, or too large for a face, is refused with one at the end of what fits, where it is found and can be made.
+  faces and those between them run along one line or round one axis; others are refused. Where the two faces meet in several places,
+  each is rounded. The ball has to rest on both faces all along them: where what lies between changes, as at a notch or a boss, and it
+  does not, or where two balls would do, the round is refused, and it is best made before the notch or the boss. A radius that does
+  not fit is refused with one at the end of what does, where it is found and can be made.
 * `filletedOnEach` makes rounds of several radii at once. `shelledOn faces t` hollows a part out to a wall of thickness `t`, open at
   `faces`, and with `(outward := true)` puts the wall round it. The far side of the wall behind `base.right` is `hollow.base:right` for
   the feature `hollow` that makes the shell. `draftedOn faces pull level a` tilts faces, which keep their names.
@@ -545,8 +547,11 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   them unless `a` and `b` are both zero.
 * `balls_sound`, `balls_complete`: each ball that `Solid.balls` finds for a round between faces satisfies the three conditions it is
   found from, and each ball that satisfies them is found, where no small move of it keeps to all three to first order.
-  `tangent_line` and `tangent_circle` say that such a condition is that of touching a side. That the right one of several balls is
-  taken, that the solid made is the one it leaves, and for which solids a round is given and not refused, is not covered.
+  `tangent_line` and `tangent_circle` say that such a condition is that of touching a side, and from which side of it.
+* `roundedRuns_points`, `region_ball`: a round between faces agrees with the old solid at every point outside the regions between a
+  ball and the outline that it goes over, and, where it goes over a face, these have nothing of the ball in them. That the outline is
+  read rightly from the boundary, that a region has all that it should, and for which solids a round is given and not refused, is
+  not proved. The kernel looks at each result again, and tests compare it with a ball rolled in the plane by another program.
 * `Val.isZero_spec`: a measure that the kernel reports as zero is zero, so a test that checks a volume or an area against
   its formula checks it exactly. `noTurn_spec`: a sum of integer multiples of arc cosines and inverse hyperbolic cosines
   is zero where the rotations they describe compose to the identity and the sum lies within less than one revolution of
@@ -836,7 +841,18 @@ A round between two faces that do not meet is found in the cross-section that th
 each face is a line or a circle, so that a disc with the centre $(x, y)$ and the radius $r$ touches it where a polynomial in $(x, y, r)$
 is zero that is linear for a line and $x^2 + y^2 - r^2$ and a linear part for a circle. Two sides and a given radius, or three sides, leave
 one equation of degree two at most (`balls`), so the radius of a round over a face is found by square roots. What lies between the
-disc and the outline is taken at a ridge and filled in a hollow (`Rest.region`), and the disc has to clear every face between.
+disc and the outline is taken at a ridge and filled in a hollow (`Rest.region`).
+
+Of the discs that touch both faces, the one that is meant follows from the outline (`Run.rests`): its arc takes the place of the
+outline from the one face to the other, so it has to turn the way the outline does, by less than half a turn, or, over a middle face,
+by way of where it touches that. The disc has to clear all that it goes over and touch each face before its end. This leaves out the way
+round the back of the solid, and it reads the same from either face. Two discs over the same edge are two answers, and refused.
+
+The solid that is made is then looked at again, exactly. The two lines along which the ball touches the faces are divided where any
+face of the solid crosses them. Where the faces reach the ball, the solid has to follow it (`Rest.covers`), so no part of the length is
+left out in silence. The ball's face may end only at these two lines and at the ends of the round (`Rest.alone`), so nothing is left
+hanging on it, and it runs into nothing else. Each part of what is taken or filled has to have a piece of an edge that the round goes
+over (`Rest.only`), so nothing across a gap changes.
 
 A round's disc is tangent to its edge's own two faces, wherever other faces are, as in a groove narrower than the disc is
 wide. A round is refused where one of those faces is narrower than the round at any place along the edge and the solid goes
