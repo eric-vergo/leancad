@@ -9,6 +9,7 @@ import Proofs.Parting
 import Proofs.Repeats
 import Proofs.Resized
 import Proofs.Setback
+import Proofs.Threading.Marks
 
 /-!
 # Every operation that reads a boundary, and the statement of its mark
@@ -63,7 +64,8 @@ def marked : List (Name × Name) := [
   (``Solid.shell, ``Spec.shellMark_holds), (``Solid.fromFaces, ``Spec.fromFacesMark_holds),
   (``Solid.Sheet.thickened, ``Spec.thickenedMark_holds), (``Solid.draftedBy, ``Spec.draftedByMark_holds),
   (``Solid.unite, ``Spec.uniteMark_holds), (``Solid.setbackOn, ``Spec.setbackOnMark_holds),
-  (``Solid.setback, ``Spec.setbackMark_holds), (``Solid.offsetBy, ``Spec.offsetByMark_holds)]
+  (``Solid.setback, ``Spec.setbackMark_holds), (``Solid.offsetBy, ``Spec.offsetByMark_holds),
+  (``Solid.threaded, ``Spec.threadedMark_holds), (``Solid.tapped, ``Spec.tappedMark_holds)]
 
 /-- The functions whose mark is stated and not proved, each with the statement. `Tests.lean` tests
 them on one approximate and one exact boundary (`markOps`). -/
