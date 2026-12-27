@@ -339,7 +339,7 @@ def Rest.region (t : Rest) (g : Solid × Brep) : Res Solid := do
   let hull := y :: hull.flatten
   -- Each part is ended by itself, so that each is shown to have an end.
   let ended := fun (part : Res (List (Surf × Bool))) =>
-    match (do c.between ⟨g.1, g.2, []⟩ hull hull [prim (← part) none] (some d) : Res Solid) with
+    match (do c.between ⟨g.1, g.2, [], []⟩ hull hull [prim (← part) none] (some d) : Res Solid) with
       | .ok s => s
       | .error e => refused e
   let made := Solid.within x legs (fun l => ended ((Solid.sides l).filterMapM fun (p, q) => c.half p q)) fun cap => ended do

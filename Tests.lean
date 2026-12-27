@@ -1823,9 +1823,7 @@ def cutThrough : List (String × Res Solid) :=
     ("the same, wider towards one end", (slotted m).bevelledTo (at_ 5 10) flat fun p => if p.y == 0 then .two 3 3 else .two 4 4),
     ("a post left loose where a ball swings round an inner corner", (posted m 2).filleted (postRims m) 4),
     ("the same by `rounded`", (posted m 2).rounded fun p => if postRims m p then some 4 else none),
-    ("a hook left loose at a slanting end", (hooked m).bevelled (· == vec (m * ratio 15 4) 0 10) flat (.two 1 1)),
-    ("a chamfer that takes a loose pin away and parts the wall, so that there are two parts again",
-      (pinned m (ratio 11 10) (ratio 7 5) (ratio 43 5) (ratio 46 5)).bevelled (at_ 5 10) flat (.two 3 3))].map
+    ("a hook left loose at a slanting end", (hooked m).bevelled (· == vec (m * ratio 15 4) 0 10) flat (.two 1 1))].map
       fun (name, s) => (name ++ more, s)
 /-- A disc over a ring groove from below, which leaves a wall 1 thick outside it. -/
 def grooved : Solid :=
@@ -1916,7 +1914,11 @@ def edgeEndRefusals : List (String × Res Solid × Refusal.Kind × String) :=
    ("a rim up to a slanting side that a lug stands on, a little inside the rim",
      ((Solid.cylinder (vec 0 0 0) (vec 0 0 4) 5 ∩ halfSpace (vec (-1) 0 (ratio 1 2)) 2) ∪
        (block (vec (-3) 3 0) (vec 1 (ratio 49 10) (ratio 39 10)) ∩ halfSpace (vec 1 0 (ratio (-1) 2)) (-2))).bevelled
-         (drumRim 5 4) (fun _ => false) (.two 1 1), .undecided, unended)]
+         (drumRim 5 4) (fun _ => false) (.two 1 1), .undecided, unended)] ++
+  [((1 : Surd), ""), (-1, ", mirrored")].map fun (m, more) =>
+    ("a chamfer that would take a loose pin away and part the wall" ++ more,
+      (pinned m (ratio 11 10) (ratio 7 5) (ratio 43 5) (ratio 46 5)).bevelled (· == vec 0 5 10) (fun _ => false) (.two 3 3),
+      .unsupported, "a piece of another part of the solid")
 where
   table : Solid := slab40 ∪ block (vec 1 1 10) (vec 2 2 14) ∪ block (vec 1 1 14) (vec 20 20 16)
   ballMeets : String := "runs into another face"

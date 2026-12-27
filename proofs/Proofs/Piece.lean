@@ -185,7 +185,7 @@ theorem piece_ok {c : Corner} {g : Solid × Brep} {a b u w : P2} {keep : Option 
     (hD : 0 < Solid.left u w (0, 0)) (uw : (u == w) = false) (u0 : (u == (0, 0)) = false) (w0 : (w == (0, 0)) = false)
     (u0' : ((0, 0) == u) = false) (h : c.piece g a b keep = .ok r) :
     ∃ P, r = some (match (generalizing := false) keep with | none => P | some f => P \ prim [(f, false)] none) ∧
-      c.between ⟨g.1, g.2, c.own g.2⟩ [u, w, (0, 0)] [u, w, (0, 0)]
+      c.between ⟨g.1, g.2, c.own g.2, []⟩ [u, w, (0, 0)] [u, w, (0, 0)]
       [prim [c.line u w, c.line w (0, 0), c.line (0, 0) u] none] keep = .ok P := by
   have beq0 : (((0, 0) : P2) == (0, 0)) = true := by decide
   have hD0 : Solid.left u w (0, 0) ≠ 0 := hD.ne'

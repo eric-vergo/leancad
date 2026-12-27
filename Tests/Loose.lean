@@ -64,6 +64,19 @@ private def cases : List (String × Solid × P3 × Surd × Surd × Surd × Bool)
     (s!"a slot of {g}, the one side", slotted g, vec 10 (q 133 16 + g * q 1 4) 10, 1, q 27 8 - g * q 1 2, q (-1) 8, false),
     (s!"a slot of {g}, the other side", slotted g, vec 10 (q 53 16) 10, 1, q 53 8, q 1 8, false)]
 
+/-- Hollows of the box that lie all within what is taken at its edge x = y = 10, each with a loose part in it, and whether it touches the
+new face, which only a chamfer does. -/
+private def hollows : List (String × Solid × Solid × Bool) :=
+  let at_ := fun (z : Surd) => vec (q 39 4) (q 39 4) z
+  let small := cube "l" (q 155 16) (q 155 16) (q 71 16) (q 157 16) (q 157 16) (q 73 16)
+  [("a flat hollow", cube "h" (q 97 10) (q 97 10) 4 (q 39 4) (q 39 4) 5, cube "l" (q 971 100) (q 971 100) (q 9 2) (q 972 100) (q 972 100) (q 19 4), false),
+    ("a flat hollow at the new face", cube "h" 9 9 4 (q 19 2) (q 19 2) 5, cube "l" (q 37 4) (q 37 4) (q 9 2) (q 75 8) (q 75 8) (q 19 4), true),
+    ("a flat hollow that a part touches along a line", cube "h" (q 19 2) (q 19 2) 4 (q 79 8) (q 79 8) 5,
+      (cube "l" (q 19 2) (q 48 5) (q 9 2) (q 48 5) (q 49 5) (q 19 4) ∩ halfSpace (vec (-1) 1 0) (q 1 5)) ∩ halfSpace (vec (-1) (-1) 0) (q (-96) 5), false),
+    ("a round hollow", (cylinder (at_ 4) (at_ 5) (q 3 16)).called "h", small, false),
+    ("a hollow that tapers", (frustum (at_ 4) (at_ 5) (q 3 16) (q 1 8)).called "h", small, false),
+    ("a ball", (ball (at_ (q 9 2)) (q 3 16)).called "h", small, false)]
+
 /-- Runs the tests and gives how many failed. -/
 def run (say : String → IO Unit) : IO Nat := do
   let mut failed := 0
@@ -76,16 +89,22 @@ def run (say : String → IO Unit) : IO Nat := do
         unless (before - after - takes round r l k).isZero do failed := failed + 1; say s!"FAILED {named}: another volume, {after}"
       | _, .error e => if needed || (e.why.splitOn "no edge is picked").length > 1 then failed := failed + 1; say s!"FAILED {named}: {e.why}"
       | .error e, _ => failed := failed + 1; say s!"FAILED {named}: {e.why}"
-  -- A hollow that lies all within what is taken goes with it.
-  for round in [true, false] do
-    let volume := fun (s : Solid) => show Res Val from do return (← (← Brep.make (← change round (vec 10 10 5) 2 s)).measure).volume
-    match volume box, volume (hollow (q 97 10) (q 39 4)) with
-    | .ok a, .ok b => unless (a - b).isZero do failed := failed + 1; say s!"FAILED a hollow within what is taken: {b}, not {a}"
-    | .error e, _ | _, .error e => failed := failed + 1; say s!"FAILED a hollow within what is taken: {e.why}"
+  -- A hollow that lies all within what is taken goes with it, and not with a loose part in it.
+  let volume := fun (s : Res Solid) => show Res Val from do return (← (← Brep.make (← s)).measure).volume
+  for (what, h, l, touches) in hollows do
+    for round in if touches then [false] else [true, false] do
+      let made := fun (s : Solid) => change round (vec 10 10 5) 2 s
+      let named := s!"{what}, {if round then "round" else "chamfer"}"
+      match volume (made box), volume (made (box \ h)) with
+      | .ok a, .ok b => unless (a - b).isZero do failed := failed + 1; say s!"FAILED {named}: {b}, not {a}"
+      | .error e, _ | _, .error e => failed := failed + 1; say s!"FAILED {named}: {e.why}"
+      match made ((box \ h) ∪ l) with
+      | .ok _ => failed := failed + 1; say s!"FAILED {named}: made, with a loose part in it"
+      | .error e => if (e.why.splitOn "does not hang together").length < 2 then failed := failed + 1; say s!"FAILED {named}, with a loose part: {e.why}"
   -- What is refused names the place and the way out.
   let why := match change true (vec 10 10 4) 3 (leant ∪ arm (q 36 5)) with | .ok _ => "made" | .error e => e.why
   let told := "a round of radius 3 cannot be made: it would take a piece of another part of the solid, at (93/10, 10, 36/5), that does not " ++
-    "hang together with the edge there; make it before that part is joined"
+    "hang together with the edge there; take a smaller size, or make it before that part is joined"
   if why != told then failed := failed + 1; say s!"FAILED the words for an arm beside an edge: {why}"
   say s!"{2 * cases.length} changes of edges with other parts beside them: {failed} failed"
   return failed
