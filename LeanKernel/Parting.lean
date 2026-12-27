@@ -9,7 +9,8 @@ In this file we split the bodies of a part by several tools in one feature, and 
     def pieces : Res Bodies := feature do (← cuts).keep ["cuts.up", "cuts.up.right", "cuts.core"]
 
 Each tool has a name, its way. A body that `splitEach` makes is named after the ways it lies in: `cuts.up.right` is inside both tools,
-`cuts.up` inside the first alone, and `cuts.core` inside none.
+`cuts.up` inside the first alone, and `cuts.core` inside none. A new body whose name is taken
+gets underscores at the end as in `Bodies.issued`.
 
 ## Main definitions
 
@@ -25,22 +26,40 @@ namespace LeanKernel
 
 namespace Bodies
 
-/-- What `splitEach` knows of a body that it may split: its name now, the name it had before, and the ways it lies in. -/
+/-- Each selected piece has the name of its original body and the ways it lies in.
+An outside half is new even when it lies in none of the ways. -/
 private structure Piece where
-  now : String
   before : String
   ways : List String := []
+  made : Bool := false
 
-/-- The pieces of `p` after the feature `f` has split by the tool of the way `way`, where `names` are the names of all bodies. -/
-private def Piece.after (p : Piece) (f way : String) (names : List String) : List Piece :=
-  let under := if p.now.isEmpty then f else s!"{p.now}.{f}"
-  if names.contains s!"{under}.inside" then
-    [{ p with now := s!"{under}.inside", ways := p.ways ++ [way] }, { p with now := s!"{under}.outside" }]
-  else [p]
+/-- The labels to check for ambiguity if a part contains duplicate names. -/
+private def selected (names : List String) (ps : List (Option Piece)) : List String :=
+  (names.zip ps).filterMap fun p => if p.2.isSome then some p.1 else none
+
+/-- Use the groups from `splitMask` in order. Only the inside child takes the way. -/
+private def advance (way : String) (ps : List (Option Piece)) (flags : List Bool) :
+    List (Option Piece) :=
+  (ps.zip flags).flatMap fun (p, cut) =>
+    if cut then
+      [p.map fun x => { x with made := true, ways := x.ways ++ [way] },
+        p.map fun x => { x with made := true }]
+    else [p]
+
+/-- Which bodies to cut is given by their places alone. For a malformed part
+with duplicate names, keep the refusal for an ambiguous selected name. -/
+private def splitWay (name : String) (tool : String × Cutter)
+    (s : Bodies × List (Option Piece)) : Res (Bodies × List (Option Piece)) := do
+  if !s.2.any Option.isSome then refuse .invalid "no body that a tool can split"
+  if ¬s.1.names.Nodup then
+    (Res.during "split" (s.1.refuseUnknown (selected s.1.names s.2))).mapError
+      (·.reworded (s!"{tool.1}: {·}"))
+  let step ← (s.1.splitMask tool.2 (s.2.map Option.isSome) s!"{name}.{tool.1}").mapError
+    (·.reworded (s!"{tool.1}: {·}"))
+  return (step.1, advance tool.1 s.2 step.2)
 
 /-- The name that the feature `name` gives the piece `p`, which keeps the one it had where no tool went through it. -/
 private def Piece.called (p : Piece) (name : String) : String :=
-  if p.now == p.before then p.before else
   let under := if p.before.isEmpty then name else s!"{p.before}.{name}"
   ".".intercalate (under :: if p.ways.isEmpty then ["core"] else p.ways)
 
@@ -55,20 +74,20 @@ def splitEach (b : Bodies) (tools : List (String × Cutter)) (only : List String
   let ways := tools.map (·.1)
   if ways.any fun w => w.isEmpty || w == "core" || '.' ∈ w.toList || ways.count w > 1 then
     refuse .invalid s!"each tool needs a name of its own, not \"core\" and without a full stop: {", ".intercalate ways}"
-  let mut now := b
   -- As in `split`, a body that is no exact solid is meant only where it is named.
-  let mut pieces : List Piece := (b.list.filter fun x => if only.isEmpty then x.shown.isNone else only.contains x.name).map fun x =>
-    { now := x.name, before := x.name }
-  if pieces.isEmpty then refuse .invalid "no body that a tool can split"
-  for (way, tool) in tools do
-    let f := s!"{name}.{way}"
-    now ← (now.split tool (pieces.map (·.now)) f).mapError (·.reworded (s!"{way}: {·}"))
-    let names := now.names
-    pieces := pieces.flatMap (·.after f way names)
+  let pieces : List (Option Piece) := b.list.map fun x =>
+    if (if only.isEmpty then x.shown.isNone else only.contains x.name) then
+      some { before := x.name }
+    else none
+  let mut state := (b, pieces)
+  for tool in tools do
+    state ← splitWay name tool state
+  let (now, pieces) := state
   -- What was worked out about a body stays with it under its new name.
-  return ⟨now.list.map fun x => match pieces.find? (·.now == x.name) with
-    | some p => { x with name := p.called name }
-    | none => x⟩
+  let proposed := (now.list.zip pieces).map fun (x, piece) => match piece with
+    | some p => if p.made then ({ x with name := p.called name }, true) else (x, false)
+    | none => (x, false)
+  return ⟨(distinguish b.names proposed).map Prod.fst⟩
 
 /-- `b.keep l` is the bodies of `b` that `l` names, as they are. The others are left out. -/
 def keep (b : Bodies) (l : List String) : Res Bodies := Res.during "keep" do

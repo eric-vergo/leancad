@@ -58,7 +58,8 @@ namespace Bodies
 def extent (b : Bodies) : Option Box := do Solid.joinBoxes (← b.list.mapM (·.solid.extent))
 
 /-- `b.met tool only change` is `b` with `change x how` in the place of each body `x` that `only` names, or of each where it names none, where
-`how` is how `x` lies to `tool` (`Body.lies`). It is refused where `tool` meets none of them. -/
+`how` is how `x` lies to `tool` (`Body.lies`). It is refused where `tool` meets none of them
+or the change assigns the same name to two bodies. -/
 def met (b : Bodies) (tool : Solid) (only : List String) (change : Body → Solid.Seen × Exactness → Res Body) : Res Bodies := do
   b.refuseUnknown only
   if let some why := tool.no then throwThe Refusal why
@@ -68,9 +69,15 @@ def met (b : Bodies) (tool : Solid) (only : List String) (change : Body → Soli
     let some r := r | return (x, none)
     return (x, some (← r.mapError (·.reworded (s!"in the body {x.name}: {·}"))))
   if l.all fun (_, s) => s.all (·.1 == .clear) then refuse .invalid "the new solid meets no body that it is to change"
-  return ⟨← l.mapM fun (x, s) => match s with
+  let out ← l.mapM fun (x, s) => match s with
     | none => return x
-    | some s => change x s⟩
+    | some s => change x s
+  let part := Bodies.mk out
+  if part.names.Nodup then return part
+  let clash := (part.names.find? fun n => part.names.count n > 1).getD ""
+  let sources := (b.list.zip out).filterMap fun (x, y) =>
+    if y.name == clash then some (toString (repr x.name)) else none
+  refuse .invalid s!"the change gives the bodies {", ".intercalate sources} the same name {repr clash}"
 
 /-- `b.cutBy tool only` is `b` with `tool` cut away from the bodies that `only` names, or from all of them where it names none. A body
 that `tool` does not meet stays, no more exact than what tells so. It is refused where nothing of a body would be left. -/

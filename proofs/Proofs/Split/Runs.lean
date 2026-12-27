@@ -166,7 +166,7 @@ structure Passes (b : Bodies) (c : Cutter) (t : Solid) : Prop where
 
 /-- The bodies `b`, with those split by `t` in the feature `f` that `t` goes through. -/
 def parted (b : Bodies) (t : Solid) (f : String) : Bodies :=
-  ⟨b.list.flatMap fun x => if x.through t then x.halves (b.knife t f) f else [x]⟩
+  ⟨cutList b.names (b.list.map fun x => if x.through t then x.halves (b.knife t f) f else [x])⟩
 
 private theorem foldl_exact : ∀ {l : List Body}, (∀ x ∈ l, x.boundMark = .exact) →
     l.foldl (fun m y => m.min y.boundMark) Exactness.exact = Exactness.exact
@@ -196,11 +196,11 @@ private theorem cut_of_isWhole {x : Body} {tool : Solid} {f : String} {w : Bool}
     rw [h]
     cases w <;> rfl
 
-/-- Where the tests pass, `split` does not refuse, and splits the bodies that the tool goes through. It may name none of the bodies, or
-all of them. -/
-theorem split_of_passes {b : Bodies} {c : Cutter} {t : Solid} (h : b.Passes c t) {only : List String} (f : String)
+/-- Where the tests pass, the cut returns the part and its flags. -/
+theorem step_of_passes {b : Bodies} {c : Cutter} {t : Solid} (h : b.Passes c t)
+    {only : List String} (f : String)
     (ho : b.refuseUnknown only = .ok ()) (hc : only = [] ∨ ∀ x ∈ b.list, x.name ∈ only) :
-    b.split c only f = .ok (b.parted t f) := by
+    ∃ flags, b.splitStep c only f = .ok (b.parted t f, flags) := by
   have hm : ∀ x ∈ b.list, x.boundMark = .exact := fun x hx => by
     unfold Body.boundMark
     exact ite_eq_left (h.boxed x hx).2
@@ -245,24 +245,26 @@ theorem split_of_passes {b : Bodies} {c : Cutter} {t : Solid} (h : b.Passes c t)
     have gx : g y = y.halves (b.knife t f) f := ite_eq_left hyt
     simp [gx, Body.halves] at this
   let go : List Carried → Solid → Body → Task (Res (List Body)) := fun l t x =>
-    if only.isEmpty && x.shown.isSome || !only.isEmpty && !only.contains x.name then .pure (.ok [x])
+    if !(if only.isEmpty then x.shown.isNone else only.contains x.name) then .pure (.ok [x])
     else Task.spawn fun _ => named l t x
-  unfold Bodies.split Res.during
-  rw [ho, exact]
+  refine ⟨(b.list.map g).map (·.length != 1), ?_⟩
+  unfold Bodies.splitStep Bodies.splitMask Res.during
+  rw [ho, exact, Bodies.zip_choices]
+  conv_lhs => simp only [List.length_map, ne_eq, not_true_eq_false, ite_false, List.map_map]
   change Except.mapError _ (do
     let solid ← c.solidFor b.box?
     if let some why := solid.no then throwThe Refusal why
-    let l ← ((b.list.map (go (c.carried b.box?) (b.knife solid f))).map Task.get).mapM id
+    let l ← (b.list.map (Task.get ∘ go (c.carried b.box?) (b.knife solid f))).mapM id
     if l.all (·.length = 1) then refuse .invalid "the tool goes through no body"
-    return ⟨l.flatten⟩ : Res Bodies) = _
+    return (⟨cutList b.names l⟩, l.map (·.length != 1)) : Res (Bodies × List Bool)) = _
   rw [h.made, h.carried]
   dsimp only [bind, Except.bind]
   split
   · rename_i why e
     rw [h.no] at e; cases e
-  rw [List.mapM_map, List.mapM_map]
-  have run : b.list.mapM ((id ∘ Task.get) ∘ go [] (b.knife t f)) = .ok (b.list.map g) := mapM_of_forall fun x hx => by
-    have o : (only.isEmpty && x.shown.isSome || !only.isEmpty && !only.contains x.name) = false := by
+  rw [List.mapM_map]
+  have run : b.list.mapM (id ∘ Task.get ∘ go [] (b.knife t f)) = .ok (b.list.map g) := mapM_of_forall fun x hx => by
+    have o : (!(if only.isEmpty then x.shown.isNone else only.contains x.name)) = false := by
       rcases hc with rfl | hc
       · simp [(h.boxed x hx).1]
       · simp [(h.boxed x hx).1, hc x hx]
@@ -272,6 +274,15 @@ theorem split_of_passes {b : Bodies} {c : Cutter} {t : Solid} (h : b.Passes c t)
   dsimp only
   rw [two]
   rfl
+
+/-- Where the tests pass, `split` does not refuse, and splits the bodies that the tool goes through.
+It may name none of the bodies, or all of them. -/
+theorem split_of_passes {b : Bodies} {c : Cutter} {t : Solid} (h : b.Passes c t)
+    {only : List String} (f : String)
+    (ho : b.refuseUnknown only = .ok ()) (hc : only = [] ∨ ∀ x ∈ b.list, x.name ∈ only) :
+    b.split c only f = .ok (b.parted t f) := by
+  obtain ⟨_, e⟩ := step_of_passes h f ho hc
+  exact split_of_step e
 
 end Bodies
 
@@ -351,8 +362,8 @@ theorem Res.passes {b : Bodies} {tool : Cutter} {f : String} {through : List Str
 private theorem parted_eq {b : Bodies} {t : Solid} {through : List String} (h : ∀ x ∈ b.list, x.through t = through.contains x.name)
     (f : String) : b.parted t f = b.splitAs (b.knife t f) f through := by
   unfold Bodies.parted Bodies.splitAs
-  rw [List.flatMap_def, List.flatMap_def]
-  exact congrArg (fun l => Bodies.mk (List.flatten l)) (List.map_congr_left fun x hx => by rw [h x hx])
+  exact congrArg (fun l => Bodies.mk (Bodies.cutList b.names l))
+    (List.map_congr_left fun x hx => by rw [h x hx])
 
 /-- What `told` gives, in the words of the tests. -/
 theorem Res.told_eq {b : Bodies} {tool : Cutter} {t : Solid} (h : b.Passes tool t) {f : String} {through : List String}
@@ -476,12 +487,20 @@ theorem Passes.congr {b c : Bodies} {k : Cutter} {t : Solid} (h : c.Passes k t) 
     obtain ⟨x, hx, a, -⟩ := e.symm.exists_of_mem hy
     exact ⟨x, hx, (Body.through_congr a rfl).symm.trans z⟩
 
+/-- Choosing fresh names does not change the order or the solids. -/
+theorem alike_cutList (old : List String) (gs : List (List Body)) :
+    (Bodies.mk gs.flatten).Alike ⟨cutList old gs⟩ :=
+  (cutList_order old gs).imp fun x y h => by rw [h]; exact ⟨rfl, rfl, rfl⟩
+
 /-- Parts that differ only in names are split into parts that do. -/
 theorem Alike.parted {b c : Bodies} (h : b.Alike c) (t : Solid) (f g : String) : (b.parted t f).Alike (c.parted t g) := by
   have k : (b.knife t f).bare = (c.knife t g).bare := (b.bare_knife t f).trans (c.bare_knife t g).symm
   have e : (b.knife t f).exactness = (c.knife t g).exactness := (b.exactness_knife t f).trans (c.exactness_knife t g).symm
-  unfold Alike Bodies.parted at *
+  unfold Bodies.parted
+  refine (alike_cutList _ _).symm.trans (Alike.trans ?_ (alike_cutList _ _))
+  unfold Alike at *
   dsimp only
+  rw [← List.flatMap_def, ← List.flatMap_def]
   generalize b.knife t f = u, c.knife t g = v at k e
   generalize b.list = l, c.list = m at h
   induction h with
