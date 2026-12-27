@@ -150,9 +150,10 @@ def nothing := Solid.note { mark := .rounded } (block (vec 5 5 5) (vec 6 6 6))
   it read carries (`Solid.markedAs`), and with the other tags of a flat face where it is told in which plane the face
   ends up. Any other tag of only some of the surfaces is given up.
 * An operation whose result holds its input, such as a chamfer, a round, a shell, an offset, a draft or a placement,
-  keeps the input's notes in it. `edited` and `wrapped` build a new recipe from the boundary of their input alone, and
-  keep none of its notes; they carry its tags as section "Tags" says, and are marked no more exact than that boundary,
-  which holds the least mark of the input's recipe.
+  keeps the input's notes in it. `edited` keeps them where it moves faces in the recipe. Where it deletes faces, or has to
+  describe the solid by its faces before it moves them (`fromFaces`), it builds a new recipe, as `wrapped` does. These keep
+  none of the notes; they carry the tags as section "Tags" says, and are marked no more exact than the boundary they are
+  read from, which holds the least mark of the input's recipe.
 * `s.withMark m` is `s` with a note of the mark `m` around it, where that lowers the least mark of `s`, and `s`
   itself otherwise. It is how a recipe says that it takes a number rounded before it entered, and how an operation
   marks what it makes from a boundary or an angle; it never removes or replaces a note.
@@ -650,6 +651,11 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   kernel must have read the edge right from its boundary. `Corner.readsRight` and, for a round, `Corner.outsRight` test the last
   exactly, but the kernel does not run them when it makes a chamfer or a round. Concave edges, curved faces and rounds of several
   edges are not covered. `Spec.chamfer_plainBlock` is every chamfer of one edge of one block, with no such condition.
+* `Solid.edited_unchanged`, `Solid.edited_moved`: an edit of faces that changes none gives a solid with the same points,
+  whatever its surfaces, and one that moves flat faces, and deletes none, gives a recipe of the same solid with these
+  surfaces replaced in it. `Solid.fromFaces_spec`: where faces of a flat solid are deleted, the solid described by the faces left has the points
+  of the solid outside the regions that `fromFaces` names. That a deleted face passes through each of these
+  (`Spec.fromFacesOpen`), and the same for curved faces (`Spec.fromFacesCurved`), is stated and not proved.
 * `Spec.blocksDecided_holds`: for a Boolean combination of blocks with rational corners, the tactic `block_volume` proves that
   the kernel reports the volume of the regularized solid. It runs the kernel on that one recipe in Lean's proof checker,
   so it says nothing of other recipes.
