@@ -220,28 +220,32 @@ def Across.rack (x : Across) (teeth : Nat) (play shift : Rat := 0) : Rack :=
 
 /-- `x.start teeth play shift n` is where the flank of a gear begins on the line of contact, from the foot of the perpendicular from the axis, for a module of 1
 across the axis: where the straight side of the rack ends, or, where the rack's corner has cut into the flank, where that ends. There the angles
-about the axis of the corner's curve and of the involute are compared at points of the corner, in enclosures. The radius of the corner is that of
-`x.rack`, a rational number. That the curve of the corner comes nearer to the axis all the way, and crosses the involute once, is not proved. -/
+about the axis of the corner's curve and of the involute are compared at points of the corner, in enclosures. The radius of the corner is enclosed too,
+where `x.rack` has a rounded number. That the curve of the corner comes nearer to the axis all the way, and crosses the involute once, is not proved. -/
 def Across.start (x : Across) (teeth : Nat) (play shift : Rat) (n : Nat := Iv.bits) : Iv := Id.run do
   let k := n + 32
   let r := (Across.of x.pressure x.helix).rack teeth play shift
   let y := Across.of x.pressure x.helix k
   let mul := fun (a b : Iv) => Iv.mul a b k
   let long := ofRat r.pitch
-  let centre := ofRat r.round - mul y.cosHelix (ofRat (below - shift))
-  let plain := mul long y.sin + quot (centre - mul (ofRat r.round) y.sin) y.sin k
-  if plain.lo ≥ 0 then return plain
   let half := mul (Iv.piTo k) (ofRat (1 / 4)) + mul y.cosHelix (ofRat (play / 4)) - mul (mul y.cosHelix (ofRat shift)) y.tan
-  let beside := half - mul (mul y.cosHelix (ofRat (below - shift))) y.tan - mul (ofRat r.round) (quot y.cos (ofRat 1 + y.sin) k)
+  -- The rack's tooth and its corner, as in `Rack.set`: half the width at the end, and the tangent of half the angle there.
+  let low := half - mul (mul y.cosHelix (ofRat (below - shift))) y.tan
+  let slant := quot y.cos (ofRat 1 + y.sin) k
+  let round := (quot (mul y.cosHelix (ofRat (below - above))) (ofRat 1 - y.sin) k).smaller (quot (mul low (ofRat (19 / 20))) slant k)
+  let centre := round - mul y.cosHelix (ofRat (below - shift))
+  let beside := low - mul round slant
+  let plain := mul long y.sin + quot (centre - mul round y.sin) y.sin k
+  if plain.lo ≥ 0 then return plain
   let base := mul long y.cos
   -- The square of the distance along the line of contact of the point of the corner at the angle `b`, and its angle from the middle of the space.
   let point := fun (b : Rat) =>
     let (s, c) := (ofRat b).sinCos k
-    let up := centre - mul (ofRat r.round) s
+    let up := centre - mul round s
     let across := -(quot (mul up c) s k)
     let far := long + up
     (mul across across + mul far far - mul base base,
-      quot (beside + mul (ofRat r.round) c - across) long k + (quot across far k).arctan k)
+      quot (beside + mul round c - across) long k + (quot across far k).arctan k)
   -- Whether the corner has cut off the involute at this point, where the enclosures tell it.
   let first := quot half long k - involuteAngle y.tan k
   let takes := fun (b : Rat) =>
@@ -517,21 +521,31 @@ def ringTooth (x : Across) (r : Iv) (n : Nat := Iv.bits) : Iv :=
 def ringSpace (x : Across) (r : Iv) (n : Nat := Iv.bits) : Iv :=
   Iv.mul (ofRat 2 * r) (quot (Iv.piTo n) (ofRat g.teeth) n - g.ringTooth x r n) n
 
+/-- The root circle of a ring 5/4 outside of the pitch circle and the shift, in modules. -/
+def ringFull (x : Across) (n : Nat := Iv.bits) : Iv := quot (ofRat (g.teeth / 2)) x.cosHelix n + ofRat (below + g.shift)
+
+/-- The gear that runs in a ring with the mate `m`, with the ring's numbers for what both share. -/
+def pinion (m : Mate) : Spec := { g with kind := .external, teeth := m.teeth, shift := m.shift, mate := some ⟨g.teeth, g.shift, true⟩ }
+
+/-- The circle 1/4 of the module outside of the tips of the mate of a ring, in modules. -/
+def ringNear (x : Across) (n : Nat := Iv.bits) (k : Known := g.known n) : Option Iv := do
+  let m ← g.mate
+  let w ← k.working.get
+  return w.distance + quot (ofRat (m.teeth / 2)) x.cosHelix n + (g.pinion m).reach x n + ofRat (below - above)
+
+/-- Whether the roots of a ring are on `ringNear`: where a space would be narrower than `leastSpace` on `ringFull`, and `ringNear` is nearer. This compares
+middles of enclosures, always at `Iv.bits`, so it does not depend on the number of bits for the sizes. `near` is `ringNear` to that many. -/
+def ringShallow (near : Option Iv := g.ringNear g.across) : Bool :=
+  let x := g.across
+  let full := g.ringFull x
+  near.any fun near => (g.ringSpace x full).mid < leastSpace && near.mid < full.mid
+
 /-- The root circle of a ring, in modules: 5/4 outside of the pitch circle and the shift. Where a space would be narrower there than `leastSpace`, it
-ends 1/4 of the module outside of the tips of the mate, if that is nearer. -/
+ends 1/4 of the module outside of the tips of the mate, if that is nearer (`ringShallow`). -/
 def ringRoot (x : Across) (n : Nat := Iv.bits) (k : Known := g.known n) : Iv :=
-  let full := fun (x : Across) (n : Nat) => quot (ofRat (g.teeth / 2)) x.cosHelix n + ofRat (below + g.shift)
-  let near := fun (x : Across) (k : Known) (n : Nat) => do
-    let m ← g.mate
-    let w ← k.working.get
-    let mate := { g with kind := .external, teeth := m.teeth, shift := m.shift, mate := some ⟨g.teeth, g.shift, true⟩ }
-    return w.distance + quot (ofRat (m.teeth / 2)) x.cosHelix n + mate.reach x n + ofRat (below - above)
-  -- Which of the two it is does not depend on the number of bits.
-  let there := near x k n
-  let y := g.across
-  match if n = Iv.bits then there else near y g.known Iv.bits, there with
-  | some at_, some there => if (g.ringSpace y (full y Iv.bits)).mid < leastSpace && at_.mid < (full y Iv.bits).mid then there else full x n
-  | _, _ => full x n
+  match g.ringNear x n k with
+  | some near => if g.ringShallow (if n = Iv.bits then some near else g.ringNear g.across) then near else g.ringFull x n
+  | none => g.ringFull x n
 
 /-- `g.scaled x n` is `x` modules as a length. -/
 def scaled (x : Iv) (n : Nat := Iv.bits) : Iv := Iv.mul (Iv.ofSurd g.module n) x n
