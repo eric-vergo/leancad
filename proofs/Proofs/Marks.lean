@@ -175,9 +175,9 @@ def easedMark : Prop := ∀ (s t : Solid) (b : Brep) pick r,
 def editedMark : Prop := ∀ (s t : Solid) (b : Brep) change,
   Brep.make s = .ok b → s.edited change = .ok t → t.exactness ≤ b.exactness
 
-/-- The parts that an edit of faces makes from a given boundary are no more exact than it. -/
-def editedByMark : Prop := ∀ (b : Brep) change all named (t : Solid),
-  Solid.edited.editedBy b change all named = .ok t → t.exactness ≤ b.exactness
+/-- A solid described by its faces is no more exact than the boundary that they are read from. -/
+def fromFacesMark : Prop := ∀ (s t : Solid) (b c : Brep) gone all left,
+  s.fromFaces b gone all = .ok (t, c, left) → t.exactness ≤ b.exactness
 
 /-- A draft is no more exact than the boundary of the solid it drafts. -/
 def draftedMark : Prop := ∀ (s t : Solid) (b : Brep) pick pull level cos sin,
@@ -591,13 +591,14 @@ theorem Spec.easedOnMark_holds : Spec.easedOnMark := fun s t b edges r h1 h => b
 
 theorem Spec.editedMark_holds : Spec.editedMark := fun s t b change h1 h => by
   simp only [Solid.edited, h1, ok_bind, Res.asked_eq_ok] at h
-  repeat' (first | obtain ⟨_, _, h⟩ := bind_eq_ok.1 h | split at h)
-  all_goals exact Exactness.le_trans (ok_withMark h) (Exactness.min_le_left _ _)
+  repeat' (first | exact ok_withMark h | obtain ⟨_, _, h⟩ := bind_eq_ok.1 h | split at h)
 
-theorem Spec.editedByMark_holds : Spec.editedByMark := fun b change all named t h => by
-  simp only [Solid.edited.editedBy] at h
-  repeat' (first | obtain ⟨_, _, h⟩ := bind_eq_ok.1 h | split at h)
-  all_goals exact ok_withMark h
+theorem Spec.fromFacesMark_holds : Spec.fromFacesMark := fun s t b c gone all left h => by
+  simp only [Solid.fromFaces] at h
+  obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
+  obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
+  cases h
+  exact Exactness.le_trans (Solid.withMark_le _ _) (Exactness.min_le_left _ _)
 
 theorem Spec.draftedMark_holds : Spec.draftedMark := fun s t b pick pull level cos sin h1 h => by
   simp only [Solid.drafted, h1, ok_bind, Res.asked_eq_ok] at h
