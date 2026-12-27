@@ -441,6 +441,21 @@ def usesAt (tab : List Surf) (rule : Rule) (on : List Nat) (p way : P3) : Res (L
     turnLt (turn a) (turn b) ||
       (!turnLt (turn b) (turn a) && t.sideJet (s.step p a) * ((t.grad p).dot (way.cross b)).sign < 0)) uses.flatten
 
+/-- Whether the interval sides of surfaces away from the curve decide the recipe
+without asking about any surface through the curve. -/
+def noUse (tab : List Surf) (rule : Rule) (on : List Nat) (p : P3) : Bool :=
+  let about : V3 Iv := V3.of p
+  let far : Array (Thunk (Option Bool)) := (tab.zipIdx.map fun ((s, i) : Surf × Nat) =>
+    Thunk.mk fun _ => if on.contains i then none else s.sideIv about).toArray
+  (tell (fun i => (far[i]?).bind (·.get)) rule).isSome
+
+/-- The face uses at an exact sample. Away from lines, test first whether
+the sides of the other surfaces already exclude a boundary. -/
+def guardedUsesAt (g : Curve) (tab : List Surf) (rule : Rule) (on : List Nat)
+    (p way : P3) : Res (List Use) :=
+  if !(g matches .line ..) && noUse tab rule on p then .ok []
+  else usesAt tab rule on p way
+
 /-- `sideNear s t p d` is the side of surface `t` reached by a step from `p` along `d`, kept on `s`. It is computed
 in floats. -/
 def sideNear (s t : Surf) (p d : F3) : Int :=
@@ -670,7 +685,8 @@ and near such a place in the part a surface left out there makes no difference t
 def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (more : List Surf) (reach : List Place)
     (parts : List Cell := []) :
     Res (List Edge × List (P3 × List Surf) × List Curve.At) := do
-  let usesAt := fun surfs rule on p way => (usesAt surfs rule on p way).mapError (·.reworded (s!"{·}, on the {g}"))
+  let usesAt := fun surfs rule on p way =>
+    (guardedUsesAt g surfs rule on p way).mapError (·.reworded (s!"{·}, on the {g}"))
   let usesNear := fun surfs rule on p way => (usesNear surfs rule on p way).mapError (·.reworded (s!"{·}, on the {g}"))
   let surfs := tab.map (·.1)
   let knots := g.floats
@@ -1332,6 +1348,120 @@ def narrowed (tab : Table) (rule : Rule) (asked : List ((Surf × List Place) × 
       | _, _ => l
     (left, parts)
 
+namespace Pairs
+
+/-- A pair of surfaces together with the places where each one can matter. -/
+abbrev Pair := (Surf × List Place) × (Surf × List Place)
+
+/-- The same pair with the list of intersections of their places. -/
+abbrev Test := Surf × Surf × List Place
+
+/-- Two table indices checked together in a common box. -/
+abbrev Job := Nat × Nat
+
+/-- A shared search's remaining cell allowance and the cost of projecting it onto one pair. -/
+structure Cost where
+  spare : Nat
+  spent : Job → Nat
+
+/-- Propagate signs as in `apart`. -/
+def update (tab : List Surf) (known : Array (Option Bool)) (b : Box) : Array (Option Bool) :=
+  let p := b.ivs
+  ((known.toList.zip tab).map fun
+    | (none, s) => s.sideIv p
+    | (k, _) => k).toArray
+
+/-- A decided side, or one missing from the reduced rule with at most six other undecided sides. -/
+def still (n : Nat) (tree : Tight.Tree) (known : Array (Option Bool)) : Nat → Bool :=
+  let within := fun i => (known[i]?).join
+  let unknown := (List.range n).filter fun i => (within i).isNone
+  let used := (tree.cut within).used
+  fun i => (within i).isSome ||
+    (!used.contains i && (unknown.filter fun j => j != i).length ≤ 6)
+
+/-- Visit a box once for all active pairs. The two children get the same unresolved
+pairs and the same signs. Each such pair pays for both child searches. -/
+def visit (tab : List Surf) (tree : Tight.Tree) :
+    Nat → Nat → Array (Option Bool) → Box → List Job → Option Cost
+  | 0, _, _, _, _ | _, 0, _, _, _ => none
+  | fuel + 1, cap + 1, known, b, jobs => do
+    let known := update tab known b
+    let quiet := still tab.length tree known
+    let next := jobs.filter fun (i, j) => !(quiet i || quiet j)
+    if next.isEmpty then return ⟨cap, fun _ => 1⟩
+    let [l, r] := b.halves | none
+    let x ← visit tab tree fuel cap known l next
+    let y ← visit tab tree fuel x.spare known r next
+    return ⟨y.spare, fun j => if next.contains j then 1 + x.spent j + y.spent j else 1⟩
+
+/-- The indices consulted by `apart` for a surface pair. -/
+def turns (tab turn : List Surf) : List Nat :=
+  tab.zipIdx.filterMap fun (s, i) => if turn.contains s then some i else none
+
+/-- The box of the unique common place, if any. -/
+def single : Test → Option Box
+  | (_, _, [p]) => p.box
+  | _ => none
+
+/-- The two indices used by the original decision when the test has just this box. -/
+def job? (tab : List Surf) (box : Box) (x : Test) : Option Job := do
+  guard (single x = some box)
+  let [i, j] := turns tab [x.1, x.2.1] | none
+  return (i, j)
+
+/-- Share the search only across single places spanning the common box.
+Every successful pair must fit the original per-place allowance. -/
+def marks? (tab : List Surf) (rule : Rule) (todo : List Test) : Option (Box × List Job × Cost) := do
+  let b :: bs := todo.filterMap single | none
+  let box := bs.foldl Box.join b
+  let jobs := todo.filterMap (job? tab box)
+  -- Spend at most two per-place allowances on the batch. Require at least twice
+  -- that many pairs and cap the work for their membership tests at each node.
+  if jobs.length < 4 || jobs.length > 128 then none else
+    let cost ← visit tab rule.tree 40 8192 (Array.replicate tab.length none) box jobs
+    return (box, jobs, cost)
+
+/-- Whether a shared search covered this test within the per-place budget. -/
+def marked (tab : List Surf) (box : Box) (jobs : List Job) (cost : Cost) (x : Test) : Bool :=
+  (job? tab box x).any fun j => jobs.contains j && cost.spent j ≤ 4096
+
+/-- Pairs still needing a check after the analytic intersection tests. -/
+def ready : Pair → Bool
+  | ((a, _), (b, _)) =>
+    !(crossings a b matches .ok (some _)) && !(Surf.crossed a b matches .ok _) &&
+    !(Surf.crossed b a matches .ok _) && !(Surf.ringed a b matches .ok _) &&
+    !(Surf.ringed b a matches .ok _)
+
+/-- The places common to the two surfaces. -/
+def test : Pair → Test
+  | ((a, l), (b, m)) => (a, b, l.flatMap fun p => m.filterMap p.meet)
+
+/-- Every common place has a box in which the two surfaces give no edge. -/
+def quiet (tab : List Surf) (rule : Rule) (x : Test) : Bool :=
+  x.2.2.all fun p => p.box.any (Brep.apart tab rule [x.1, x.2.1] [x.1, x.2.1] p.planes 4096)
+
+/-- Whether to collect meetings before trying each pair separately. Even if all
+pairs need a test, this limits collection to 1,024 × 8 × 8 place intersections.
+The table bound also limits the signs examined at each shared node. -/
+def fits (tab : List Surf) (left : List Pair) : Bool :=
+  (tab.drop 128).isEmpty && (left.drop 1024).isEmpty &&
+    left.all fun ((_, l), (_, m)) => (l.drop 8).isEmpty && (m.drop 8).isEmpty
+
+/-- Try a shared certificate for eligible pairs, then the original decision for each miss. -/
+def batched (tab : List Surf) (rule : Rule) (left : List Pair) : Bool :=
+  let todo := (left.filter ready).map test
+  match marks? tab rule todo with
+  | none => todo.any fun x => !quiet tab rule x
+  | some (box, jobs, cost) => todo.any fun x => !(marked tab box jobs cost x || quiet tab rule x)
+
+/-- Whether any remaining pair lacks a certificate of irrelevance. Large inputs retain the
+original short-circuit traversal, without materialising all meetings first. -/
+def floats (tab : List Surf) (rule : Rule) (left : List Pair) : Bool :=
+  if fits tab left then batched tab rule left
+  else left.any fun p => ready p && !quiet tab rule (test p)
+
+end Pairs
+
 /-- `assemble tab rule asked left met` is the boundary of the recipe over the surfaces of the table `tab` that `rule` gives, where
 `met` is what `curvesOf` gives for each of the pairs `asked`, in order. The table's other pairs are `left`: no edge lies on
 their curves (`tabled`). -/
@@ -1386,9 +1516,7 @@ def assemble (tab : Table) (rule : Rule) (asked left : List ((Surf × List Place
     (a.2.flatMap fun p => b.2.filterMap p.meet).all fun p => p.box.any (Brep.apart surfs rule [a.1, b.1] [a.1, b.1] p.planes 4096)
   let floats := split.any (·.2) || !rough.isEmpty || (edges.any fun e => e.curve matches .traced _ || e.tips.isSome) ||
     ((asked.zip met).any fun (p, _, traced) => traced && !idlePair p) ||
-    left.any fun ((a, l), (b, m)) => !(crossings a b matches .ok (some _)) && !(Surf.crossed a b matches .ok _) &&
-      !(Surf.crossed b a matches .ok _) && !(Surf.ringed a b matches .ok _) && !(Surf.ringed b a matches .ok _) &&
-      !idlePair ((a, l), (b, m))
+    Pairs.floats surfs rule left
   return ⟨surfs, edges, whole ++ apart, if floats then .approximate else .exact⟩
 
 /-- `bearing surfs rule work b` is the numbers of the surfaces of `surfs` that may bound the solid somewhere in the box `b`, and
