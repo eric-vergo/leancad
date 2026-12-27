@@ -260,6 +260,12 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   line that the edges lie on, and is refused where they lie on none.
 * A name that several faces of the recipe have picks nothing, also where only one of them shows. `Brep.edgePicks` and
   `Brep.facePicks` give the pick to write for an edge or a face that a person points at, each tried, or say why there is none.
+* A changed recipe can leave a pick without its face, or give the old name to another one. `(← Brep.make old).facesAgain new l` finds
+  the faces at the places `l` again in the boundary `new`: the same side of the same surface, with the same outline edge for edge.
+  `facesKept` asks for a common stretch of outline only, for what uses no more than the plane of a face, and `edgesAgain` is for edges.
+  `facePickAgain` and `edgePickAgain` write the pick that means them now, and `facesLeft` and `edgesLeft` tell where a pick has moved from a
+  face or an edge that is still there. A face that is found twice is not chosen, and nothing is found in an approximate
+  boundary (`LeanKernel/FoundAgain.lean`, `Proofs/FoundAgain.lean`).
 * Where two parts are flush, their faces are one face, which has the names of both. A pick of it has to give them all (`also`). An
   edge that runs along both has both names too, and either picks the whole of it. Where an edge was followed in floating point and
   several parts have its surface, their names are not shown there, and a pick by them is refused.
