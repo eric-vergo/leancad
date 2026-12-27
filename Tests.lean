@@ -20,6 +20,7 @@ import Tests.Overlaps
 import Tests.Loft
 import Tests.LoftKinds
 import Tests.LoftBuilt
+import Tests.Loose
 import Tests.Tight
 import Tests.Turned
 import Tests.Crossed
@@ -5951,6 +5952,7 @@ def main (args : List String) : IO UInt32 := do
   failed := failed + (← LoftTests.run say)
   failed := failed + (← LoftKindTests.run say)
   failed := failed + (← LoftBuiltTests.run say)
+  failed := failed + (← LooseTests.run say)
   let mut drawn : UInt64 := 0x9E3779B97F4A7C15
   let combinations := min many 200
   let mut right := 0

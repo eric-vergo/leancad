@@ -949,7 +949,9 @@ right (`Corner.between`):
 - **A convex edge whose end is where the solid ends.** Between the planes square to the edge at its ends, the whole
   cross-section is taken. Past an end, exact arithmetic first looks for a place where these faces keep nothing more,
   and tests that up to there the recipe is what they keep, on whichever side of the other surfaces one is
-  (`Solid.agrees`). Where that is not shown, the kernel builds the boundary of what the solid has in the cross-section
+  (`Solid.agrees`). Where that is not shown, all that the solid has in the region taken has to hang together with the edge
+  there (`Corner.ownOnly`): a piece of another body, as across a thin slot or loose in a hollow, is never cut, and the
+  change is refused with the place. And the kernel builds the boundary of what the solid has in the cross-section
   past the end (`standsPast`). If all of that joins on at the end, it is taken; if none does, nothing is; and if only
   a part does, or it does not end within a few widths of the cross-section, the chamfer or round is refused. An end
   square to the edge is treated alike, so a boss that stands on the face there goes with the corner under it, unless
