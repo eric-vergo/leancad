@@ -44,20 +44,13 @@ def Body.lies (x : Body) (tool : Solid) : Res (Solid.Seen × Exactness) := do
 
 /-- What can be a body of a part: a solid, or a recipe with a thread, a pipe, a gear, a smooth outline or a loft in it. -/
 class AsBody (α : Type) where
-  /-- `asBody f x` is the body `x` with the name `f`, whose faces have the names of the feature `f`. It is refused where `x` holds a
-  refusal. -/
-  asBody : String → α → Res Body
+  /-- `recipe x` is `x` as a recipe. -/
+  recipe : α → Loft.Built
 
 /-- A solid is what is meant where nothing else tells the kind. -/
-@[default_instance] instance Solid.asBody : AsBody Solid where
-  asBody f s := do
-    let s := s.called f
-    if let some why := s.no then throwThe Refusal why
-    return .of f s
+@[default_instance] instance Solid.asBody : AsBody Solid := ⟨.solid⟩
 
-/-- A recipe that is not a solid alone gives a body that is never exact (`Body.ofBuilt`). -/
-instance Loft.Built.asBody : AsBody Loft.Built where
-  asBody f x := Body.ofAny f (x.nameAll f)
+instance Loft.Built.asBody : AsBody Loft.Built := ⟨id⟩
 
 namespace Bodies
 
@@ -116,7 +109,7 @@ def withBody {α : Type} [AsBody α] (b : Bodies) (x : α) (name : String := by 
     Res.during "withBody" do
   if name.isEmpty || b.names.contains name then
     refuse .invalid s!"a body beside others needs a name of its own; {repr name} is none"
-  return ⟨b.list ++ [← AsBody.asBody name x]⟩
+  return ⟨b.list ++ [← Body.ofAny name ((AsBody.recipe x).nameAll name)]⟩
 
 end Bodies
 
