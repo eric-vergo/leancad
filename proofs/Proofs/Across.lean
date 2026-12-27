@@ -40,7 +40,7 @@ We also prove that what is made is no more exact than the boundary it is read fr
 * `LeanKernel.Solid.tangent_fit`: that condition has well-formed numbers, as the two statements on balls ask.
 * `LeanKernel.Solid.roundedRuns_points`: a round changes nothing outside its regions.
 * `LeanKernel.Solid.region_ball`: a region has nothing of the ball in it.
-* `LeanKernel.Solid.filletedAcross_ok`, `LeanKernel.Solid.filletedOver_ok`: both commands give such a round.
+* `LeanKernel.Solid.filletedAcross_ok`, `LeanKernel.Solid.filletedOver_ok`: both commands give such a round, by some balls.
 * `LeanKernel.Spec.filletedAcrossMark_holds`, `LeanKernel.Spec.filletedOverMark_holds`: the marks of the two rounds.
 
 ## Tags
@@ -361,7 +361,7 @@ private theorem points_put {c : Corner} {s q : Solid} {z : Space} (h : z ∉ q.p
   cases k : c.convex <;> simp [Corner.put, k, taken, joined, h]
 
 /-- A round agrees with the old solid at every point that is in no region between a ball and the outline of its run
-(`Rest.region`). -/
+(`Rest.region`). It does not say where such a region lies. -/
 theorem roundedRuns_points {s t : Solid} {b : Brep} {ways : List (List Edge)} {rests : List Rest}
     (h : s.roundedRuns b ways rests = .ok t) {z : Space}
     (hz : ∀ r ∈ rests, ∀ q, r.region (s, b) = .ok q → z ∉ q.points) : z ∈ t.points ↔ z ∈ s.points := by
@@ -474,7 +474,8 @@ theorem Spec.roundedByMark_holds : Spec.roundedByMark := fun s t b _ _ h =>
   let ⟨_, h⟩ := Solid.roundedBy_ok h
   Spec.roundedRunsMark_holds s t b _ _ h
 
-/-- A round from one face to another is one by balls that touch both, so `Solid.roundedRuns_points` holds of it. -/
+/-- A round from one face to another is `Solid.roundedRuns` of some balls, so `Solid.roundedRuns_points` holds of it. That these
+balls come from `Solid.restsOn` and touch the two faces is not stated here. -/
 theorem Solid.filletedAcross_ok {s t : Solid} {b : Brep} {one other : List FacePick} {r : Surd} (h1 : Brep.make s = .ok b)
     (h : s.filletedAcross one other r = .ok t) : ∃ ways rests, s.roundedRuns b ways rests = .ok t := by
   simp only [Solid.filletedAcross, h1, Res.asked_eq_ok] at h
@@ -485,7 +486,7 @@ theorem Solid.filletedAcross_ok {s t : Solid} {b : Brep} {one other : List FaceP
       try cases hb
     | split at h
 
-/-- So is a round over a face. -/
+/-- So is a round over a face, with the same left open. -/
 theorem Solid.filletedOver_ok {s t : Solid} {b : Brep} {one middle other : List FacePick} (h1 : Brep.make s = .ok b)
     (h : s.filletedOver one middle other = .ok t) : ∃ ways rests, s.roundedRuns b ways rests = .ok t := by
   simp only [Solid.filletedOver, h1, Res.asked_eq_ok] at h

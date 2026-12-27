@@ -550,7 +550,8 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   `tangent_line` and `tangent_circle` say that such a condition is that of touching a side, and from which side of it.
 * `roundedRuns_points`, `region_ball`: a round between faces agrees with the old solid at every point outside the regions between a
   ball and the outline that it goes over, and, where it goes over a face, these have nothing of the ball in them. That the outline is
-  read rightly from the boundary, that a region has all that it should, and for which solids a round is given and not refused, is
+  read rightly from the boundary, that the balls of a round touch the two faces picked, where a region lies and that it has all that
+  it should, and for which solids a round is given and not refused, is
   not proved. The kernel looks at each result again, and tests compare it with a ball rolled in the plane by another program.
 * `Val.isZero_spec`: a measure that the kernel reports as zero is zero, so a test that checks a volume or an area against
   its formula checks it exactly. `noTurn_spec`: a sum of integer multiples of arc cosines and inverse hyperbolic cosines
