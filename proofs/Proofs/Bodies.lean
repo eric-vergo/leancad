@@ -177,22 +177,32 @@ private theorem sound_eq_ok {s t : Solid} {n : String} : s.sound n = .ok t ↔ s
   | none => simp only [Except.ok.injEq, true_and]; exact eq_comm
 
 theorem Spec.splitBodies_holds : Spec.splitBodies := fun b t tool only f h => by
-  simp only [Bodies.split, Res.during_eq_ok] at h
-  obtain ⟨_, _, h₁⟩ := bind_eq_ok.1 h
+  unfold Bodies.split at h
+  obtain ⟨⟨d, flags⟩, hs, h⟩ := bind_eq_ok.1 h
+  cases h
+  unfold Bodies.splitStep at hs
+  obtain ⟨_, _, h₁⟩ := bind_eq_ok.1 hs
+  simp only [Bodies.splitMask, Res.during_eq_ok, List.length_map, ne_eq, not_true_eq_false,
+    ite_false, Bodies.zip_choices, List.map_map, Function.comp_def] at h₁
   obtain ⟨c, hc, h₂⟩ := bind_eq_ok.1 h₁
   split at h₂
   · cases h₂
   rename_i hn
   obtain ⟨l, hl, h₄⟩ := bind_eq_ok.1 h₂
   refine ⟨_, c, b.knife c f, l, hc, Option.eq_none_iff_forall_ne_some.2 hn, b.bare_knife c f, ?_,
-    (List.forall₂_map_left_iff.1 (List.forall₂_map_left_iff.1 (mapM_forall₂ hl))).imp fun x m hx => ?_⟩
+    (List.forall₂_map_left_iff.1 (mapM_forall₂ hl)).imp fun x m hx => ?_⟩
   · split at h₄
     · cases h₄
     · cases h₄; rfl
   · simp only [id_eq] at hx
-    split at hx
-    · cases hx; exact ⟨.exact, .inl rfl⟩
-    · replace hx : (x.cut (b.knife c f) _ f).map _ = .ok m := hx
+    cases choice : (if only.isEmpty then x.shown.isNone else only.contains x.name) with
+    | false =>
+      rw [choice] at hx
+      cases hx
+      exact ⟨.exact, .inl rfl⟩
+    | true =>
+      rw [choice] at hx
+      replace hx : (x.cut (b.knife c f) _ f).map _ = .ok m := hx
       cases e : x.cut (b.knife c f) (tool.carried _) f with
       | error _ => rw [e] at hx; cases hx
       | ok l =>

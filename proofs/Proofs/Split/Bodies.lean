@@ -207,15 +207,26 @@ private theorem map_of_mapM {ε α β γ : Type*} {f : α → Except ε β} {φ 
     obtain rfl := Except.ok.inj h
     rw [List.map_cons, List.map_cons, map_of_mapM hm k, k x r hr]
 
-/-- What `Body.cut` gives, where it does not refuse. -/
+private theorem groups_of_mapM {α β : Type} {f : α → Res β} :
+    ∀ {l : List α} {r : List β}, l.mapM f = .ok r →
+    List.Forall₂ (fun x y => f x = .ok y) l r
+  | [], _, h => by cases h; exact .nil
+  | _ :: _, _, h => by
+    rw [List.mapM_cons] at h
+    obtain ⟨_, hy, h⟩ := exists_of_bind h
+    obtain ⟨_, hs, h⟩ := exists_of_bind h
+    cases h
+    exact .cons hy (groups_of_mapM hs)
+
+/-- What `Body.cut` gives, including the decision when a cut misses. -/
 private theorem cut_eq {x : Body} {tool : Solid} {l : List Carried} {f : String} {r : List Body}
-    (h : x.cut tool l f = .ok r) : r = if (x.isWhole tool f matches .ok false) then x.halves tool f else [x] := by
+    (h : x.cut tool l f = .ok r) :
+    ∃ w, x.isWhole tool f = .ok w ∧ r = if w then [x] else x.halves tool f := by
   unfold Body.cut at h
   dsimp only at h
   unfold Body.isWhole
   have fin : ∀ {w : Bool} {m : Res PUnit}, ((if w = true then pure [x] else m >>= fun _ => pure (x.halves tool f)) :
-      Res (List Body)) = .ok r →
-      r = if ((.ok w : Res Bool) matches .ok false) then x.halves tool f else [x] := by
+      Res (List Body)) = .ok r → r = if w then [x] else x.halves tool f := by
     intro w m h
     cases w with
     | true => exact (Except.ok.inj h).symm
@@ -223,18 +234,11 @@ private theorem cut_eq {x : Body} {tool : Solid} {l : List Carried} {f : String}
       obtain ⟨_, -, h⟩ := exists_of_bind h
       exact (Except.ok.inj h).symm
   cases k : x.box?.bind (x.solid.seenBy tool) with
-  | some s => rw [k] at h; exact fin h
+  | some s => rw [k] at h; exact ⟨_, rfl, fin h⟩
   | none =>
     rw [k] at h
     obtain ⟨w, hw, h⟩ := exists_of_bind h
-    dsimp only
-    rw [hw]
-    exact fin h
-
-/-- The two halves of a body, told from what a cut gives: that is one body, or already the halves. -/
-private theorem halves_of (x : Body) (t : Solid) (f : String) (p : Prop) [Decidable p] :
-    (if (if p then x.halves t f else [x]).length = 1 then x.halves t f else if p then x.halves t f else [x]) = x.halves t f := by
-  by_cases h : p <;> simp [h, Body.halves]
+    exact ⟨w, hw, fin h⟩
 
 theorem Solid.no_called (s : Solid) (f : String) : (s.called f).no = s.no := by
   rw [← (s.called f).no_bare, s.bare_called, s.no_bare]
@@ -245,11 +249,14 @@ theorem Solid.no_knife (b : Bodies) (s : Solid) (f : String) : (b.knife s f).no 
 theorem Solid.Tame.knife {s : Solid} (h : s.Tame) (b : Bodies) (f : String) : (b.knife s f).Tame :=
   (Solid.tame_congr (b.bare_knife s f)).2 h
 
-theorem Spec.splitRuns_holds : Spec.splitRuns := by
-  intro b c tool only name h
-  unfold Bodies.split Res.during at h
+/-- The tool's successful whole-body test determines both the output group and its flag. -/
+theorem Spec.splitMaskRuns_holds : Spec.splitMaskRuns := by
+  intro b c tool take name flags h
+  unfold Bodies.splitMask Res.during at h
   replace h := ok_of_mapError h
-  obtain ⟨_, -, h⟩ := exists_of_bind h
+  split at h
+  · cases h
+  rename_i length
   obtain ⟨t, ht, h⟩ := exists_of_bind h
   dsimp only at h
   split at h
@@ -257,40 +264,74 @@ theorem Spec.splitRuns_holds : Spec.splitRuns := by
   rename_i hn
   replace hn := Option.eq_none_iff_forall_ne_some.2 hn
   obtain ⟨m, hm, h⟩ := exists_of_bind h
-  refine ⟨_, t, ht, hn, ?_⟩
-  have e : c.list = Bodies.cutList b.names m := by
-    split at h
-    · cases h
-    · obtain rfl := Except.ok.inj h
-      rfl
-  rw [e]
+  split at h
+  · cases h
+  cases h
+  refine ⟨not_not.mp length, _, t, m, rfl, ht, hn, rfl, rfl, ?_⟩
   rw [List.mapM_map, List.mapM_map] at hm
-  apply congrArg (Bodies.cutList b.names)
-  rw [← List.map_id m]
-  refine map_of_mapM hm fun x r hr => ?_
-  change r = _
-  dsimp only [Function.comp_apply, id_eq] at hr
-  by_cases o : (if only.isEmpty then x.shown.isNone else only.contains x.name) = true
-  · have o' : (only.isEmpty && x.shown.isSome || !only.isEmpty && !only.contains x.name) = false := by
-      cases ha : only.isEmpty <;> cases hs : x.shown <;> cases hb : only.contains x.name <;> simp_all
-    rw [o'] at hr
-    rw [ite_eq_left o]
+  refine (groups_of_mapM hm).imp ?_
+  rintro ⟨x, chosen⟩ r hr
+  dsimp only [Function.comp_apply, id_eq] at hr ⊢
+  cases chosen with
+  | false => exact (Except.ok.inj hr).symm
+  | true =>
     change (x.cut _ _ _).map _ = .ok r at hr
     cases k : x.cut (b.knife t name) (tool.carried _) name with
     | error _ => rw [k] at hr; cases hr
     | ok l =>
       rw [k] at hr
       obtain rfl := Except.ok.inj hr
-      obtain rfl := cut_eq k
-      dsimp only
-      rw [halves_of]
-      rfl
-  · have o' : (only.isEmpty && x.shown.isSome || !only.isEmpty && !only.contains x.name) = true := by
-      cases ha : only.isEmpty <;> cases hs : x.shown <;> cases hb : only.contains x.name <;> simp_all
-    rw [o'] at hr
-    rw [Bool.not_eq_true] at o
-    rw [o]
-    exact (Except.ok.inj hr).symm
+      obtain ⟨w, hw, rfl⟩ := cut_eq k
+      refine ⟨w, hw, ?_⟩
+      cases w <;> rfl
+
+private theorem step_detail {b c : Bodies} {tool : Cutter} {only : List String} {name : String}
+    {flags : List Bool} (h : b.splitStep tool only name = .ok (c, flags)) :
+    ∃ box t gs, tool.solidFor box = .ok t ∧ t.no = none ∧
+      c.list = Bodies.cutList b.names gs ∧ flags = gs.map (·.length != 1) ∧
+      gs = b.list.map fun x =>
+        if (if only.isEmpty then x.shown.isNone else only.contains x.name) then
+          (if x.isWhole (b.knife t name) name matches .ok false then
+            x.halves (b.knife t name) name else [x]).map
+            (·.marked (b.bound.min (x.cutMark (b.knife t name) (tool.carried box)
+              (x.halves (b.knife t name) name))))
+        else [x] := by
+  unfold Bodies.splitStep at h
+  obtain ⟨_, _, h⟩ := exists_of_bind h
+  obtain ⟨_, box, t, gs, _, ht, hn, e, u, shape⟩ := Spec.splitMaskRuns_holds _ _ _ _ _ _ h
+  refine ⟨box, t, gs, ht, hn, e, u, ?_⟩
+  rw [Bodies.zip_choices, List.forall₂_map_left_iff] at shape
+  symm
+  rw [← List.forall₂_eq_eq_eq, List.forall₂_map_left_iff]
+  refine shape.imp fun x g hx => ?_
+  dsimp only at hx
+  by_cases a : (if only.isEmpty then x.shown.isNone else only.contains x.name) = true
+  · simp only [a, ite_true] at hx ⊢
+    obtain ⟨w, hw, rfl⟩ := hx
+    rw [hw]
+    cases w <;> rfl
+  · simp only [a, Bool.false_eq_true, ite_false] at hx ⊢
+    exact hx.symm
+
+/-- Each flag describes precisely the group at that input position. -/
+theorem Spec.splitStepRuns_holds : Spec.splitStepRuns := by
+  intro b d tool only f flags h
+  obtain ⟨box, t, gs, ht, hn, e, u, rfl⟩ := step_detail h
+  refine ⟨box, t, _, ht, hn, e, u, ?_⟩
+  rw [List.forall₂_map_right_iff, List.forall₂_same]
+  intro x _
+  by_cases a : (if only.isEmpty then x.shown.isNone else only.contains x.name) = true
+  · simp only [a, ite_true]
+    split <;> first | exact ⟨_, .inr rfl⟩ | exact ⟨_, .inl rfl⟩
+  · simp only [ite_eq_right a]
+
+theorem Spec.splitRuns_holds : Spec.splitRuns := by
+  intro b c tool only name h
+  unfold Bodies.split at h
+  obtain ⟨⟨d, flags⟩, hs, h⟩ := exists_of_bind h
+  cases h
+  obtain ⟨box, t, gs, ht, hn, e, _, rfl⟩ := step_detail hs
+  exact ⟨box, t, ht, hn, e⟩
 
 namespace Bodies
 

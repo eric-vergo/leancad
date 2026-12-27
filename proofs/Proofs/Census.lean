@@ -81,6 +81,8 @@ def choosing : List (Name × Name) := [
   (``Bodies.resolve, ``Spec.resolveRecipes_holds),
   (``Bodies.distinguish, ``Spec.distinguishRecipes_holds),
   (``Bodies.cutList, ``Spec.cutListRecipes_holds),
+  (``Bodies.splitMask, ``Spec.splitMaskRuns_holds),
+  (``Bodies.splitStep, ``Spec.splitStepRuns_holds),
   (``Bodies.split, ``Spec.splitBodies_holds), (``Solid.split, ``Spec.solidSplitBodies_holds),
   (``Bodies.onEach, ``Spec.onEachBodies_holds), (``Bodies.on, ``Spec.onBodies_holds),
   (``Bodies.splitAs, ``Spec.splitAsBodies_holds), (``Body.cut, ``Spec.cutBody_holds),

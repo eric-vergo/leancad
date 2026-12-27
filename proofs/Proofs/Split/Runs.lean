@@ -196,11 +196,11 @@ private theorem cut_of_isWhole {x : Body} {tool : Solid} {f : String} {w : Bool}
     rw [h]
     cases w <;> rfl
 
-/-- Where the tests pass, `split` does not refuse, and splits the bodies that the tool goes through. It may name none of the bodies, or
-all of them. -/
-theorem split_of_passes {b : Bodies} {c : Cutter} {t : Solid} (h : b.Passes c t) {only : List String} (f : String)
+/-- Where the tests pass, the cut returns the part and its flags. -/
+theorem step_of_passes {b : Bodies} {c : Cutter} {t : Solid} (h : b.Passes c t)
+    {only : List String} (f : String)
     (ho : b.refuseUnknown only = .ok ()) (hc : only = [] ∨ ∀ x ∈ b.list, x.name ∈ only) :
-    b.split c only f = .ok (b.parted t f) := by
+    ∃ flags, b.splitStep c only f = .ok (b.parted t f, flags) := by
   have hm : ∀ x ∈ b.list, x.boundMark = .exact := fun x hx => by
     unfold Body.boundMark
     exact ite_eq_left (h.boxed x hx).2
@@ -245,24 +245,26 @@ theorem split_of_passes {b : Bodies} {c : Cutter} {t : Solid} (h : b.Passes c t)
     have gx : g y = y.halves (b.knife t f) f := ite_eq_left hyt
     simp [gx, Body.halves] at this
   let go : List Carried → Solid → Body → Task (Res (List Body)) := fun l t x =>
-    if only.isEmpty && x.shown.isSome || !only.isEmpty && !only.contains x.name then .pure (.ok [x])
+    if !(if only.isEmpty then x.shown.isNone else only.contains x.name) then .pure (.ok [x])
     else Task.spawn fun _ => named l t x
-  unfold Bodies.split Res.during
-  rw [ho, exact]
+  refine ⟨(b.list.map g).map (·.length != 1), ?_⟩
+  unfold Bodies.splitStep Bodies.splitMask Res.during
+  rw [ho, exact, Bodies.zip_choices]
+  conv_lhs => simp only [List.length_map, ne_eq, not_true_eq_false, ite_false, List.map_map]
   change Except.mapError _ (do
     let solid ← c.solidFor b.box?
     if let some why := solid.no then throwThe Refusal why
-    let l ← ((b.list.map (go (c.carried b.box?) (b.knife solid f))).map Task.get).mapM id
+    let l ← (b.list.map (Task.get ∘ go (c.carried b.box?) (b.knife solid f))).mapM id
     if l.all (·.length = 1) then refuse .invalid "the tool goes through no body"
-    return ⟨cutList b.names l⟩ : Res Bodies) = _
+    return (⟨cutList b.names l⟩, l.map (·.length != 1)) : Res (Bodies × List Bool)) = _
   rw [h.made, h.carried]
   dsimp only [bind, Except.bind]
   split
   · rename_i why e
     rw [h.no] at e; cases e
-  rw [List.mapM_map, List.mapM_map]
-  have run : b.list.mapM ((id ∘ Task.get) ∘ go [] (b.knife t f)) = .ok (b.list.map g) := mapM_of_forall fun x hx => by
-    have o : (only.isEmpty && x.shown.isSome || !only.isEmpty && !only.contains x.name) = false := by
+  rw [List.mapM_map]
+  have run : b.list.mapM (id ∘ Task.get ∘ go [] (b.knife t f)) = .ok (b.list.map g) := mapM_of_forall fun x hx => by
+    have o : (!(if only.isEmpty then x.shown.isNone else only.contains x.name)) = false := by
       rcases hc with rfl | hc
       · simp [(h.boxed x hx).1]
       · simp [(h.boxed x hx).1, hc x hx]
@@ -272,6 +274,15 @@ theorem split_of_passes {b : Bodies} {c : Cutter} {t : Solid} (h : b.Passes c t)
   dsimp only
   rw [two]
   rfl
+
+/-- Where the tests pass, `split` does not refuse, and splits the bodies that the tool goes through.
+It may name none of the bodies, or all of them. -/
+theorem split_of_passes {b : Bodies} {c : Cutter} {t : Solid} (h : b.Passes c t)
+    {only : List String} (f : String)
+    (ho : b.refuseUnknown only = .ok ()) (hc : only = [] ∨ ∀ x ∈ b.list, x.name ∈ only) :
+    b.split c only f = .ok (b.parted t f) := by
+  obtain ⟨_, e⟩ := step_of_passes h f ho hc
+  exact split_of_step e
 
 end Bodies
 

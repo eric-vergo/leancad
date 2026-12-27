@@ -1,4 +1,5 @@
 import LeanKernel.Parting
+import Mathlib.Data.List.Forall2
 import Proofs.Meaning
 
 /-!
@@ -134,6 +135,33 @@ def tracksChildren (step : Bodies → Cutter → List String → String → Res 
         if (if only.isEmpty then x.shown.isNone else only.contains x.name) then
           ∃ k, g = [x.marked k] ∨ g = (x.halves (b.knife t f) f).map (·.marked k)
         else g = [x]) b.list gs
+
+/-- The named operation records the children of its inputs in order. -/
+def splitStepRuns : Prop := tracksChildren Bodies.splitStep
+
+/-- Each selected slot either misses and stays one body, or gives the inside
+and outside of its own body. An unselected slot passes through untouched.
+The flags describe the groups consumed by the actual naming pass. -/
+def positions (step : Bodies → Cutter → List Bool → String → Res (Bodies × List Bool)) :
+    Prop :=
+  ∀ (b d : Bodies) (tool : Cutter) (take : List Bool) (f : String) (flags : List Bool),
+    step b tool take f = .ok (d, flags) →
+    take.length = b.list.length ∧
+    ∃ (box : Option Box) (t : Solid) (gs : List (List Body)),
+      box = ((b.list.filter (·.shown.isNone)).mapM Body.box?).bind Solid.joinBoxes ∧
+      tool.solidFor box = .ok t ∧ t.no = none ∧
+      d.list = Bodies.cutList b.names gs ∧ flags = gs.map (·.length != 1) ∧
+      List.Forall₂ (fun (p : Body × Bool) g =>
+        let x := p.1
+        if p.2 then
+          ∃ whole, x.isWhole (b.knife t f) f = .ok whole ∧
+            g = (if whole then [x] else x.halves (b.knife t f) f).map
+              (·.marked (b.bound.min (x.cutMark (b.knife t f) (tool.carried box)
+                (x.halves (b.knife t f) f))))
+        else g = [x]) (b.list.zip take) gs
+
+/-- The worker used by each cut returns exactly the groups described by its flags. -/
+def splitMaskRuns : Prop := positions Bodies.splitMask
 
 /-- After any successful sequence of tools, an unselected body is still there
 with the same name, solid, boundary and measures. Without an explicit list,

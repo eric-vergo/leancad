@@ -11,6 +11,13 @@ The name is the only field that may change.
 
 namespace LeanKernel.Bodies
 
+/-- A choice computed on the input at each place stays with that input. -/
+theorem zip_choices (xs : List Body) (f : Body → Bool) :
+    xs.zip (xs.map f) = xs.map (fun x => (x, f x)) := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih => rw [List.map_cons, List.zip_cons_cons, ih, List.map_cons]
+
 /-- Distinct requests are unchanged. A body that keeps its name has priority over
 a generated name. All bodies, in order, keep their recipes and flags. -/
 def Resolves (resolve : List (Body × Bool) → List (Body × Bool)) : Prop :=

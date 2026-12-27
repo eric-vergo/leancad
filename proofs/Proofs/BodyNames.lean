@@ -134,9 +134,6 @@ private theorem each_ok (b : Bodies) (ts : List (String × Cutter)) (l : List St
   unfold Bodies.splitEach at h
   obtain ⟨_, _, h⟩ := bound h
   dsimp only at h
-  generalize List.map _ (List.filter _ b.list) = ps at h
-  split at h
-  · cases h
   split at h
   · cases h
   split at h
