@@ -29,6 +29,87 @@ namespace LeanKernel
 
 namespace Threading
 
+private def lesser (a b : Surd) : Surd := if a.lt b then a else b
+
+/-- Full radial depth of the 60° profile with its crest and root flats. -/
+def height (pitch : Surd) : Surd := 5 * Surd.sqrtRat 3 * pitch / 16
+
+/-- The radial tooth depth available in a pilot or on a rod, away from the chamfer.
+All dimensions are in millimetres. This compares profiles, without predicting the fit. -/
+structure Depth where
+  /-- Inside for the pilot and outside for the rod. -/
+  side : Approx.Side
+  /-- The measured diameter of the pilot or rod. -/
+  stockDiameter : Surd
+  /-- The diameter at which the whole tooth height becomes available. -/
+  fullDiameter : Surd
+  /-- The height of the full tooth. -/
+  full : Surd
+  /-- The height left by the drill or the size of the rod. -/
+  remaining : Surd
+
+/-- Tooth height as a fraction of the full profile. -/
+def Depth.ratio (d : Depth) : Surd := if d.full.sign ≤ 0 then 0 else d.remaining / d.full
+
+/-- The warning is decided before rounding the displayed percentage. -/
+def Depth.shallow (d : Depth) : Bool := d.ratio.lt (1 / 2)
+
+/-- The tooth depth for a thread of positive pitch, using the actual stock diameter
+and the radial clearance on this part. The result describes the profile only. Use
+`prepareRod` or `prepareHole` to check the part and obtain its radius first. -/
+def depth (diameter pitch stockDiameter clearance : Surd) (side : Approx.Side) : Depth :=
+  let full := height pitch
+  let major := diameter / 2 + (if side == .inside then clearance else -clearance)
+  let root := major - full
+  let radius := stockDiameter / 2
+  let gap := if side == .inside then major - radius else radius - root
+  { side, stockDiameter
+    fullDiameter := 2 * (if side == .inside then root else major)
+    full
+    remaining := if gap.sign > 0 then lesser full gap else 0 }
+
+/-- Round a fraction between zero and one to a whole percent by exact comparison. -/
+private def rounded (x : Surd) : Nat → Nat
+  | 0 => 0
+  | n + 1 => if (200 * x).lt (Surd.ofRat (2 * n + 1)) then rounded x n else n + 1
+
+/-- Decimal millimetres without trailing zeroes. -/
+private def decimal (x : Surd) (digits : Nat) : String :=
+  match (Iv.ofSurd x).decimal? digits with
+  | none => toString x
+  | some s => ((s.dropEndWhile '0').dropEndWhile '.').toString
+
+/-- Add digits where rounding would hide the difference from zero or from a limit.
+Use the exact number if even the longer decimals coincide. -/
+private def mm (x : Surd) (digits : Nat) (limits : List Surd) : String :=
+  let distinct := (0 :: limits).filter (· != x)
+  let showAt := fun n =>
+    let text := decimal x n
+    if distinct.any (fun y => decimal y n == text) then none else some text
+  match [digits, digits + 3, digits + 6].findSome? showAt with
+  | some text => text
+  | none => toString x
+
+/-- Percentage of the full modelled tooth depth and the stock size which gives full depth. -/
+def Depth.told (d : Depth) : String :=
+  let part := if d.side == .inside then "pilot" else "rod"
+  let percent := match rounded d.ratio 100 with
+    | 0 => if d.ratio.isZero then "0" else "<1"
+    | 50 => if d.shallow then "<50" else if d.ratio == 1 / 2 then "50" else ">50"
+    | 100 => if d.ratio.lt 1 then ">99" else "100"
+    | n => toString n
+  let change := if d.side == .inside then d.full else -d.full
+  let stock := mm d.stockDiameter 3
+    [d.fullDiameter, d.fullDiameter + change, d.fullDiameter + 2 * change]
+  let sizes := s!"{part} {stock}; full at {mm d.fullDiameter 3 [d.stockDiameter]}"
+  s!"Thread depth {percent} % of full ({sizes})"
+
+/-- The radial dimensions behind the percentage, with a warning below half depth. -/
+def Depth.hint (d : Depth) : String :=
+  let warning := if d.shallow then " Below 50 % of full depth." else ""
+  let left := mm d.remaining 4 [d.full, d.full / 2]
+  s!"Radial depth {left} mm of {mm d.full 4 [d.remaining]} mm.{warning}"
+
 /-- The inward frame and radius of a whole circular edge at a flat end. -/
 private def rim (s : Solid) (pick : EdgePick) (inside : Bool) : Res (FaceFrame × Surd) := do
   let .edge .. := pick | refuse .invalid "Choose the edge between the flat end and the wall"
@@ -98,34 +179,38 @@ def blank (s : Solid) (f : FaceFrame) (diameter length : Surd) : Bool :=
     hasSides s (Solid.cylinder (f.offset length).o f.o (diameter / 2))
 
 private def rodEnd (s : Solid) (edge : EdgePick)
-    (diameter pitch length chamfer clearance : Surd) : Res FaceFrame := Res.during "threaded" do
+    (diameter pitch length chamfer clearance : Surd) : Res (FaceFrame × Surd) :=
+    Res.during "threaded" do
   sizes diameter pitch length chamfer clearance false
   let .prim sides _ := s.bare | refuse .unsupported "Choose a single cylindrical blank"
   let (f, radius) ← rim s edge false
-  if 2 * radius != diameter then
-    refuse .invalid s!"The rod has diameter {2 * radius} mm. Use that diameter for the thread"
+  let major := diameter / 2 - clearance
+  if (diameter / 2).lt radius then
+    refuse .invalid s!"The rod has diameter {2 * radius} mm. Turn it down to {diameter} mm"
+  unless (major - height pitch).lt radius do
+    refuse .invalid s!"The rod has diameter {2 * radius} mm. It leaves no thread above the root"
   ends sides f length
-  unless chamfer.lt (radius - clearance) && chamfer.lt length do
+  unless chamfer.lt (lesser radius major) && chamfer.lt length do
     refuse .invalid "Reduce the chamfer so it clears the axis and the other end"
-  return f
+  return (f, radius)
 
-/-- The frame of a full-length outside thread, pointing into the selected rod. -/
+/-- The inward frame and measured radius of the cylindrical blank. -/
 def prepareRod (s : Solid) (edge : EdgePick)
-    (diameter pitch length chamfer clearance : Surd) : Res FaceFrame :=
+    (diameter pitch length chamfer clearance : Surd) : Res (FaceFrame × Surd) :=
   match rodEnd s edge diameter pitch length chamfer clearance with
   | .error e => .error e
-  | .ok f =>
-    if blank s f diameter length then .ok f else
+  | .ok (f, radius) =>
+    if blank s f (2 * radius) length then .ok (f, radius) else
       .error {
         kind := .unsupported
         operation := some "threaded"
-        why := "Choose an unmodified cylinder of the thread diameter and length" }
+        why := "Choose an unmodified cylinder of the full length" }
 
 /-- Preparing an outside thread checks every primitive side of the blank. -/
 theorem prepareRod_blank {s : Solid} {edge : EdgePick}
-    {diameter pitch length chamfer clearance : Surd} {f : FaceFrame}
-    (h : prepareRod s edge diameter pitch length chamfer clearance = .ok f) :
-    blank s f diameter length = true := by
+    {diameter pitch length chamfer clearance radius : Surd} {f : FaceFrame}
+    (h : prepareRod s edge diameter pitch length chamfer clearance = .ok (f, radius)) :
+    blank s f (2 * radius) length = true := by
   unfold prepareRod at h
   split at h
   · contradiction
@@ -165,7 +250,7 @@ private def room (sides : List (Surf × Bool)) (f : FaceFrame) (length radius : 
 
 /-- Identify the matching through pilot among the cuts. Even a second hole with an
 unbroken circular rim may leave too little material for the wider tap. -/
-private def pilotCut (tool : Solid) (f : FaceFrame) (length pilot radius : Surd) : Res Bool := do
+def pilotCut (tool : Solid) (f : FaceFrame) (length pilot radius : Surd) : Res Bool := do
   let .prim ((.cyl p v r2, false) :: caps) _ := tool
     | refuse .unsupported "Choose a part drilled with plain cylindrical holes"
   unless v.along f.k do refuse .unsupported "Choose holes with parallel axes"
@@ -182,7 +267,7 @@ private def pilotCut (tool : Solid) (f : FaceFrame) (length pilot radius : Surd)
   return false
 
 /-- Traverse a chain of cuts down to the stock. The result records whether the pilot was found. -/
-private def drilled (f : FaceFrame) (length pilot radius : Surd) : Solid → Res Bool
+def drilled (f : FaceFrame) (length pilot radius : Surd) : Solid → Res Bool
   | .diff body tool => do
     let found ← drilled f length pilot radius body
     let here ← pilotCut tool f length pilot radius
@@ -200,16 +285,16 @@ def prepareHole (s : Solid) (edge : EdgePick)
   sizes diameter pitch length chamfer clearance true
   let (f, pilot) ← rim s edge true
   let major := diameter / 2 + clearance
-  unless deeperThanThread (major - pilot) pitch do
-    refuse .invalid "The pilot is too wide for a full thread"
+  unless pilot.lt major do
+    refuse .invalid "The pilot is too wide to leave a thread"
+  if pilot == major - height pitch then
+    refuse .unsupported "The pilot wall and the thread crest coincide. Use a different drill size"
   let radius := major + chamfer
   if !chamfer.isZero && length.le (radius - pilot) then
     refuse .invalid "Reduce the entry so it ends inside the pilot before the far face"
   unless (← drilled f length pilot radius s.bare) do
     refuse .invalid "Choose the rim of a through pilot"
   return (f, pilot)
-
-private def lesser (a b : Surd) : Surd := if a.lt b then a else b
 
 /-- The 45° envelope, extending a millimetre past both ends, or less to keep its
 small radius positive. Its radius at the first end is the crest radius less the chamfer. -/
@@ -227,22 +312,35 @@ def mouth (f : FaceFrame) (pilot diameter pitch length chamfer clearance : Surd)
   let d := reach + extra
   Solid.frustum (f.offset (-1)).o (f.offset d).o (r + 1) (r - d)
 
+/-- Clip the crests of an outside thread to the stock radius. The extra pitch beyond
+both ends keeps the two circular caps away from the thread. -/
+def limit (f : FaceFrame) (radius pitch length : Surd) : Solid :=
+  Solid.cylinder (f.offset (-pitch)).o (f.offset (length + pitch)).o radius
+
+/-- The chamfer starts from the smaller of the rod radius and the cleared crest radius. -/
+def shoulder (f : FaceFrame) (radius diameter length chamfer clearance : Surd) : Solid :=
+  nose f (2 * lesser radius (diameter / 2 - clearance)) length chamfer 0
+
 end Threading
 
 namespace Solid
 
 /-- Replace one exact cylinder by an approximate thread starting at the named edge.
-The diameter and length must match the rod. Radial clearance shrinks the crest radius.
+The rod must have the full length. A smaller blank trims the crests down to its radius.
+Radial clearance is measured from the nominal radius.
 The optional 45° chamfer is part of the length. -/
 def threaded (s : Solid) (edge : EdgePick) (diameter pitch length : Surd)
     (chamfer : Surd := 0) (clearance : Surd := 0) (hand : Approx.Hand := .right) : Res Loft.Built := do
-  let f ← Threading.prepareRod s edge diameter pitch length chamfer clearance
+  let (f, r) ← Threading.prepareRod s edge diameter pitch length chamfer clearance
   let t ← Approx.thread diameter pitch length hand .outside clearance 0 f
-  if chamfer.isZero then return t
-  return t ∩ Loft.Built.solid (Threading.nose f diameter length chamfer clearance)
+  let body := if r.lt (diameter / 2 - clearance) then
+      t ∩ Loft.Built.solid (Threading.limit f r pitch length)
+    else t
+  if chamfer.isZero then return body
+  return body ∩ Loft.Built.solid (Threading.shoulder f r diameter length chamfer clearance)
 
 /-- Widen a straight through pilot to an approximate internal thread starting at the named
-edge. The pilot must be inside the narrowest part of the cutter. The 45° entry widens
+edge. A wide pilot can trim the crests. A wall exactly on the crest is refused. The 45° entry widens
 the opening by `chamfer` beyond the thread radius including radial clearance. -/
 def tapped (s : Solid) (edge : EdgePick) (diameter pitch length : Surd)
     (chamfer : Surd := 0) (clearance : Surd := 0) (hand : Approx.Hand := .right) : Res Loft.Built := do
