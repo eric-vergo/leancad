@@ -347,6 +347,42 @@ winding changes between zero and nonzero. Each hole goes to the first enclosing 
 reverse computed order. These are statements about the kernel's segment tests, signed areas
 and ray counts. The connection to the interior of a real polygon is outside these theorems.
 
+## Raised and cut letters
+
+`Lettering.mark` places a string on a rectangular patch of a flat face. Supply a table
+from characters to optional glyphs. A glyph gives the advance to the next cell and
+the contours in units of the text height. Each contour closes back to its first point.
+The example cuts three bars one unit wide, then shows how to raise them instead.
+
+```lean
+import LeanKernel.Lettering
+open LeanKernel
+
+def bars : Lettering.Table
+  | 'I' => some ⟨1 / 4, [[(0, 0), (1 / 4, 0), (1 / 4, 1), (0, 1)]]⟩
+  | _ => none
+
+def plate := Solid.block (vec 0 0 (-2)) (vec 16 8 0)
+def face : Lettering.Patch := ⟨FaceFrame.xy, 16, 8, 2⟩
+def lettering : Lettering.Style :=
+  { size := 4, depth := 1, least := 1, x := 1, y := 2, gap := 1, role := .cut }
+
+def cut : Res Solid := Lettering.mark plate face lettering bars "III"
+def raised : Res Solid := Lettering.mark plate face { lettering with role := .raised } bars "III"
+```
+
+The patch starts at the frame origin and extends along its two in-plane axes. The
+third axis points out of the part. The patch here is 16 by 8 with two units of backing.
+The first cell starts at `(x, y)`. Each step is the scaled advance plus `gap`.
+`Examples/FaceText.lean` gives a letter with a hole and a space that advances the row.
+
+Missing characters, text outside the patch and undersized features are refused.
+In each scaled glyph, `least` sets a lower bound on each edge length and each distance from a
+vertex to a side that does not end there. A short chord can therefore fail even
+on a broad stroke. At both sides of each cell, twice the margin plus `gap` must
+reach `least`. The host must fill the whole backing and leave room in front.
+The check can refuse a patch spanning two joined blocks if neither covers it alone.
+
 ## A memo of curves
 
 An editor builds the boundary of a recipe again after each change, and most pairs of surfaces in it are the same as
