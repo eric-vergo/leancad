@@ -96,8 +96,8 @@ distinct names on the lists they return. -/
 def listNames : Prop :=
   (∀ (x : Body) (t : Solid) (l : List Carried) (f : String) (xs : List Body),
     x.cut t l f = .ok xs → (xs.map Body.name).Nodup) ∧
-  (∀ (ps : List (Body × Bool)) (xs : List Body), (ps.map (·.1.name)).Nodup →
-    Bodies.apart ps = .ok xs → (xs.map Body.name).Nodup)
+  (∀ (ps : List (Body × Bool)) (remarks : List String) (xs : List Body), (ps.map (·.1.name)).Nodup →
+    Bodies.apart ps remarks = .ok xs → (xs.map Body.name).Nodup)
 
 /-- Assigning new names preserves the whole ordered list of bodies, names aside. -/
 def resolveRecipes : Prop :=
@@ -171,8 +171,8 @@ theorem splitNames_holds : splitNames := by
   · simp [Body.halves]
   · exact fun _ => rfl
 
-private theorem apart_ok {ps : List (Body × Bool)} {xs : List Body}
-    (nd : (ps.map (·.1.name)).Nodup) (h : Bodies.apart ps = .ok xs) :
+private theorem apart_ok {ps : List (Body × Bool)} {remarks : List String} {xs : List Body}
+    (nd : (ps.map (·.1.name)).Nodup) (h : Bodies.apart ps remarks = .ok xs) :
     (xs.map Body.name).Nodup := by
   unfold Bodies.apart at h
   obtain ⟨_, _, h⟩ := bound h
@@ -187,7 +187,7 @@ private theorem apart_ok {ps : List (Body × Bool)} {xs : List Body}
 /-- A cut replaces one body by itself or by two distinctly named halves.
 Checking that copies do not overlap leaves their names in place. -/
 theorem listNames_holds : listNames := by
-  refine ⟨?_, fun _ _ => apart_ok⟩
+  refine ⟨?_, fun _ _ _ => apart_ok⟩
   intro x t l f xs h
   rcases cutBody_holds x t l f xs h with rfl | rfl
   · exact List.nodup_singleton _
