@@ -1,3 +1,4 @@
+import LeanKernel.Rotations
 import LeanKernel.Several
 
 /-!
@@ -99,6 +100,10 @@ inductive Pattern where
   /-- The thing and five more of it, turned about `centre` by whole turns of the axes. A direction along one axis goes to each of the
   six directions of the axes once, whichever of them it is. -/
   | sixWays (centre : P3 := vec 0 0 0)
+  /-- The thing turned about `centre` by the rotations of a tetrahedron, a cube or a dodecahedron. Without `dir` there is a copy for each
+  rotation: 12, 24 or 60. With `dir` there is one for each direction that the rotations take `dir` to, for a thing that is the same all round
+  `dir` as far as the group goes, as a cylinder along `dir` is: 12 of them for the direction of a face of the dodecahedron. -/
+  | turns (group : RotationGroup) (dir : Option P3 := none) (centre : P3 := vec 0 0 0)
 deriving Repr, Inhabited
 
 namespace Pattern
@@ -161,6 +166,13 @@ def copies : Pattern → Res (List Copy)
     return [{ number := "1", first := true }, axesTo centre (vec 0 1 0) (vec 0 0 1) "2", axesTo centre (vec 0 0 1) (vec 1 0 0) "3",
       axesTo centre (vec 0 (-1) 0) (vec (-1) 0 0) "4", axesTo centre (vec (-1) 0 0) (vec 0 0 (-1)) "5",
       axesTo centre (vec 0 0 (-1)) (vec 0 (-1) 0) "6"]
+  | turns group dir centre => do
+    if dir.any (·.isZero) then refuse .invalid "a pattern about no direction: one of its three numbers has to differ from 0"
+    let l : List Rotation := match dir with
+      | none => group.all
+      | some v => (group.toEach v).map (·.1)
+    return l.zipIdx.map fun (g, n) =>
+      { number := s!"{n + 1}", first := n = 0, o := centre - g.on centre, i := g.i, j := g.j, k := g.k }
 
 /-- The copies of `p` but for those whose numbers are in `without`. -/
 def copiesBut (p : Pattern) (without : List String) : Res (List Copy) := do
