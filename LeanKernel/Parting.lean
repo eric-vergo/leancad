@@ -9,7 +9,8 @@ In this file we split the bodies of a part by several tools in one feature, and 
     def pieces : Res Bodies := feature do (← cuts).keep ["cuts.up", "cuts.up.right", "cuts.core"]
 
 Each tool has a name, its way. A body that `splitEach` makes is named after the ways it lies in: `cuts.up.right` is inside both tools,
-`cuts.up` inside the first alone, and `cuts.core` inside none.
+`cuts.up` inside the first alone, and `cuts.core` inside none. A new body whose name is taken
+gets underscores at the end as in `Bodies.issued`.
 
 ## Main definitions
 
@@ -31,12 +32,24 @@ private structure Piece where
   before : String
   ways : List String := []
 
-/-- The pieces of `p` after the feature `f` has split by the tool of the way `way`, where `names` are the names of all bodies. -/
-private def Piece.after (p : Piece) (f way : String) (names : List String) : List Piece :=
-  let under := if p.now.isEmpty then f else s!"{p.now}.{f}"
-  if names.contains s!"{under}.inside" then
-    [{ p with now := s!"{under}.inside", ways := p.ways ++ [way] }, { p with now := s!"{under}.outside" }]
-  else [p]
+/-- The two working names after a cut. Inside and outside requests end in a
+letter. A fresh extension of either cannot be another requested half.
+The old names are reserved even when a cut removes one of them. -/
+def cutNames (now f : String) (old names : List String) : Option (String × String) :=
+  let under := if now.isEmpty then f else s!"{now}.{f}"
+  let actual := fun n =>
+    if old.contains n then
+      let other := unused old n
+      if names.contains other then other else n
+    else n
+  let left := s!"{under}.inside"
+  if names.contains left then some (actual left, actual s!"{under}.outside") else none
+
+/-- The pieces after a tool of the given way, with their working names. -/
+private def Piece.after (p : Piece) (f way : String) (old names : List String) : List Piece :=
+  match cutNames p.now f old names with
+  | some (i, o) => [{ p with now := i, ways := p.ways ++ [way] }, { p with now := o }]
+  | none => [p]
 
 /-- The name that the feature `name` gives the piece `p`, which keeps the one it had where no tool went through it. -/
 private def Piece.called (p : Piece) (name : String) : String :=
@@ -62,13 +75,15 @@ def splitEach (b : Bodies) (tools : List (String × Cutter)) (only : List String
   if pieces.isEmpty then refuse .invalid "no body that a tool can split"
   for (way, tool) in tools do
     let f := s!"{name}.{way}"
+    let old := now.names
     now ← (now.split tool (pieces.map (·.now)) f).mapError (·.reworded (s!"{way}: {·}"))
     let names := now.names
-    pieces := pieces.flatMap (·.after f way names)
+    pieces := pieces.flatMap (·.after f way old names)
   -- What was worked out about a body stays with it under its new name.
-  return ⟨now.list.map fun x => match pieces.find? (·.now == x.name) with
-    | some p => { x with name := p.called name }
-    | none => x⟩
+  let proposed := now.list.map fun x => match pieces.find? (·.now == x.name) with
+    | some p => ({ x with name := p.called name }, p.now != p.before)
+    | none => (x, false)
+  return ⟨(distinguish b.names proposed).map Prod.fst⟩
 
 /-- `b.keep l` is the bodies of `b` that `l` names, as they are. The others are left out. -/
 def keep (b : Bodies) (l : List String) : Res Bodies := Res.during "keep" do

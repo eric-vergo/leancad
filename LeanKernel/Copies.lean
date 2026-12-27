@@ -307,7 +307,8 @@ def apart (l : List (Body × Bool)) : Res (List Body) := do
 
 /-- `b.copied p only` is `b` with the copies in the pattern `p` of the bodies that `only` names, or of all of them where it names none, as
 bodies of their own, but for those whose numbers are in `without`. The body `b` stays as it is, as the first copy, and the copy `3` of
-it by the feature `f` is `b.f.3`, after it. -/
+it by the feature `f` is `b.f.3`, after it. Where that name is taken the copy gets a suffix
+like `b.f.3_` (`Bodies.issued`). -/
 def copied (b : Bodies) (p : Pattern) (only : List String := []) (without : List String := [])
     (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies := Res.during "copied" do
   b.refuseUnknown only
@@ -319,7 +320,7 @@ def copied (b : Bodies) (p : Pattern) (only : List String := []) (without : List
       if c.first && !x.name.isEmpty then return (x, false)
       let s := if c.first then x.solid else x.solid.numberedBy name c.number false
       return (.of s!"{under}.{c.number}" (← c.place s), true)
-  return ⟨← apart l.flatten⟩
+  return ⟨← apart (distinguish b.names l.flatten)⟩
 
 /-- `b.mirrored plane only` is `b` with the mirror images at `plane` of the bodies that `only` names, or of all of them where it names
 none, as bodies of their own: that of the body `b` by the feature `f` is `b.f.2`. Without `keep` each image takes the place and the name
