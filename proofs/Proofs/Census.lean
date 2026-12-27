@@ -59,7 +59,7 @@ def marked : List (Name × Name) := [
   (``Solid.grown, ``Spec.grownMark_holds), (``Solid.shrunk, ``Spec.shrunkMark_holds),
   (``Solid.hollowed, ``Spec.hollowedMark_holds), (``Solid.wrapped, ``Spec.wrappedMark_holds),
   (``Solid.boxed, ``Spec.boxedMark_holds), (``Solid.sharply, ``Spec.sharplyMark_holds),
-  (``Solid.shell, ``Spec.shellMark_holds), (``Solid.edited.editedBy, ``Spec.editedByMark_holds),
+  (``Solid.shell, ``Spec.shellMark_holds), (``Solid.fromFaces, ``Spec.fromFacesMark_holds),
   (``Solid.Sheet.thickened, ``Spec.thickenedMark_holds), (``Solid.draftedBy, ``Spec.draftedByMark_holds),
   (``Solid.unite, ``Spec.uniteMark_holds), (``Solid.setbackOn, ``Spec.setbackOnMark_holds),
   (``Solid.setback, ``Spec.setbackMark_holds), (``Solid.offsetBy, ``Spec.offsetByMark_holds)]
@@ -70,7 +70,11 @@ def stated : List (Name × Name) := [(``Solid.opened, ``Spec.openedMark), (``Sol
 
 /-- The steps of a function above, or of an earlier step here. The function above marks what it makes from them. -/
 def steps : List (Name × Name) := [
-  (``Solid.drafted.go, ``Solid.drafted), (``Solid.walled, ``Solid.shelledOn), (``Solid.sharplyByParts, ``Solid.sharply),
+  (``Solid.replacing, ``Solid.drafted), (``Solid.fromFaces.look, ``Solid.fromFaces),
+  (``Solid.edited.replaced, ``Solid.edited), (``Solid.edited.described, ``Solid.edited.replaced),
+  (``Solid.edited.kept, ``Solid.edited.described), (``Solid.edited.still, ``Solid.edited.kept), (``Solid.edited.swapped, ``Solid.edited.kept),
+  (``Solid.edited.passed, ``Solid.edited.replaced), (``Solid.swept, ``Solid.edited.passed), (``Solid.swept.over, ``Solid.swept),
+  (``Solid.walled, ``Solid.shelledOn), (``Solid.sharplyByParts, ``Solid.sharply),
   (``Solid.sharplyByParts.go, ``Solid.sharplyByParts), (``Solid.Corner.piece, ``Solid.bevelledEdges),
   (``Solid.Corner.between, ``Solid.Corner.piece), (``Solid.Corner.run, ``Solid.rounded),
   (``Solid.setBack, ``Solid.setbackOn), (``Solid.setBy, ``Solid.setBack),

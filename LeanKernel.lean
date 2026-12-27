@@ -1,4 +1,5 @@
 import LeanKernel.Account
+import LeanKernel.Alike
 import LeanKernel.Bounds
 import LeanKernel.Checked
 import LeanKernel.Edit

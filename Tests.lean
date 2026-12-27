@@ -27,6 +27,7 @@ import Tests.Setback
 import Tests.Gear
 import Tests.GearRoll
 import Tests.GearSpec
+import Tests.Edited
 
 /-!
 # Tests
@@ -37,6 +38,7 @@ points that the kernel finds, draws or writes in floating point are checked to w
 -/
 
 open LeanKernel Solid
+open EditedTests (described)
 
 /-! ### Touching parts, united both with and without merging -/
 
@@ -1550,11 +1552,11 @@ def handChecks : List (String × Res Solid × Val) :=
      .ok (planesOnly [(1, 0, 0, 10), (-1, 0, 0, 0), (0, 1, 0, 10), (0, -1, 0, 0), (0, 0, -1, 0)] ∩
        prim [(.saddle (at_ 0 0 0) (at_ 1 0 0) (at_ 0 1 0) (at_ 0 0 1), false)] none), n 2500),
    ("the solid under a saddle over a square, rebuilt from its faces with no box",
-     do (← BrepBench.fill.coons_patch_of_four_lines.solid ()).edited fun s => .ok (some s), n 750),
+     do described (← BrepBench.fill.coons_patch_of_four_lines.solid ()), n 750),
    ("a cylinder outside a hyperboloid of one sheet, in a part with no box",
      .ok (prim [(.cyl (at_ 0 0 0) (at_ 0 0 1) 4, false), (.quad (at_ 0 0 0) (at_ 0 0 1) 1 0 1, true)] none),
      Val.ofSurd (4 * root 3) * π),
-   ("an outline that a parabola is cut into, turned, rebuilt from its faces with no box",
+   ("an outline that a parabola is cut into, turned, edited without a change",
      do (← revolvePath (10, 0) [.to (20, 0), .to (20, 5), .bend (15, 0) 1 (10, 5)]).edited fun s => .ok (some s),
      n 1000 * π),
    -- A flat part turned sweeps a solid: the square, from 1 to 2 out, sweeps a quarter or a half of a ring of area 3π.
@@ -3660,10 +3662,9 @@ def markChecks : List (String × Bool) :=
        return (Brep.make s).toOption.any (·.exactness == .exact) && t.exactness == m &&
          t.report.toOption.any fun r => r.exactness == m &&
            (m != .exact || (r.volume - 796 * Val.pi).isZero) : Res Bool).toOption.getD false),
-   ("parts edited from an approximate boundary given to it are approximate",
+   ("a solid described by the faces of an approximate boundary is approximate",
      [false, true].all fun all => markedRough do
-       let b ← Brep.make roughBlock
-       Solid.edited.editedBy b (← changedOn b fun t => pure (match t with | .torus .. => none | t => some t)) all []),
+       return (← roughCut.fromFaces (← Brep.make roughCut) [] all).1),
    ("a block offset by 0 or by 1/4 keeps a mark of its recipe", [Exactness.rounded, .approximate].all fun m => [(0 : Surd), ratio 1 4].all fun t =>
      [(·.grown t), (·.shrunk t), (·.opened t), (·.filled t), (·.hollowed t fun _ => false), (·.wrapped t fun _ => false),
        fun s => ({ of := s } : Sheet).thickened t t].all fun (f : Solid → Res Solid) =>
@@ -3733,8 +3734,8 @@ def taggedOps : List (String × Solid × (Solid → Res Solid)) :=
    ("the rim of a plate's tagged hole, chamfered", holed 7 1,
      (·.bevelled rim (fun _ => false) (.two (ratio 1 4) (ratio 1 4))))]
 
-/-- Operations on what `edited` gives for recipes with tagged parts. Each must give what it gives for the bare
-recipe (`sameBare`): a part that `edited` builds from faces with different tags is the part it is without them. -/
+/-- Operations on what `edited` gives for recipes with tagged parts, and on that described by its faces. Each must give what it
+gives for the bare recipe (`sameBare`). -/
 def editedThen : List (String × Solid × (Solid → Res Solid)) :=
   let raise : Surf → Res (Option Surf) := fun t =>
     if (t.same (.plane (at_ 0 0 1) 2)).isSome then pure (some (.plane (at_ 0 0 1) 3)) else pure (some t)
@@ -3756,8 +3757,9 @@ def editedThen : List (String × Solid × (Solid → Res Solid)) :=
     ("drafted", (·.drafted (fun t => (t.same (.plane (at_ 1 0 0) 2)).isSome) (at_ 0 0 1) 0 (ratio 4 5) (ratio 3 5))),
     ("grown", (·.grown (ratio 1 4))),
     ("shrunk", (·.shrunk (ratio 1 4)))]
-  inputs.flatMap fun (name, s, change) => ops.map fun (op, f) =>
-    (s!"{name}, edited, then {op}", s, fun s => do f (← s.edited change))
+  inputs.flatMap fun (name, s, change) => ops.flatMap fun (op, f) => [
+    (s!"{name}, edited, then {op}", s, fun s => do f (← s.edited change)),
+    (s!"{name}, edited and described by its faces, then {op}", s, fun s => do f (← described (← s.edited change)))]
 
 def tagChecks : List (String × Bool) :=
   let plate := List.replicate 6 ("plane", true, ["plate"])
@@ -5871,6 +5873,7 @@ def main (args : List String) : IO UInt32 := do
   failed := failed + (← GearTests.run say)
   failed := failed + (← GearSpecTests.run say)
   failed := failed + (← GearRollTests.run say)
+  failed := failed + (← EditedTests.run say)
   -- Each case is printed as it finishes, with how long it took, so that slow ones stand out. We use as many workers as
   -- `LEAN_NUM_THREADS` gives, or as the machine has threads, with each case alone on one so that the time is its own.
   let cases := BrepBench.all

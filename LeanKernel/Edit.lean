@@ -1,3 +1,4 @@
+import LeanKernel.Alike
 import LeanKernel.Skin
 
 /-!
@@ -2401,6 +2402,22 @@ def filled (s : Solid) (r : Surd) : Res Solid :=
 
 /-! ### Faces deleted and moved -/
 
+/-- `goesTo leant t` is the surface that `t` becomes where each first surface of `leant` becomes the second. -/
+def goesTo (leant : List (Surf × Surf)) (t : Surf) : Surf := (leant.findSome? fun (u, u') => (u.same t).map fun _ => u').getD t
+
+/-- `replacing leant s` is the recipe `s` with each first surface of `leant` replaced by the second, wherever it is written. -/
+def replacing (leant : List (Surf × Surf)) : Solid → Res Solid
+  | prim sides box => do
+    let l := sides.map fun (s, flip) =>
+      (leant.findSome? fun (t, t') => (t.same s).map fun turned => (t', flip != turned)).getD (s, flip)
+    if l == sides || box.isNone then return prim l box else boxed l
+  | union a b => do return union (← replacing leant a) (← replacing leant b)
+  | inter a b => do return inter (← replacing leant a) (← replacing leant b)
+  | diff a b => do return diff (← replacing leant a) (← replacing leant b)
+  | refused why => throwThe Refusal why
+  | note n s => do
+    return note { n.moved fun t => [goesTo leant t] with named := n.named } (← replacing leant s)
+
 /-- `goneTo changed faces tags` is the surfaces that faces of a boundary go to, with their tags, where the surface
 numbered `i` of the boundary becomes `changed[i]`, has the tags `tags i`, and has a face where `faces` holds `i`. -/
 def goneTo (changed : List (Option Surf)) (faces : List Nat) (tags : Nat → List String) : List (Surf × List String) :=
@@ -2413,7 +2430,9 @@ either side of it, both are asked, and it is refused if they would not go to one
 def changedOn (b : Brep) (change : Surf → Res (Option Surf)) : Res (List (Option Surf)) :=
   b.surfs.zipIdx.mapM fun (s, i) => do
     let outs := (b.faceSides.filter (·.1 = i)).map (·.2)
-    let asked := fun (out : Bool) => return (← change (s.facingOut out)).map (·.facingOut out)
+    let asked := fun (out : Bool) => do
+      let u := s.facingOut out
+      return (← change u).map fun t => if t = u then s else t.facingOut out
     if !outs.contains false then return ← asked true
     let t ← asked false
     if outs.contains true then
@@ -2424,103 +2443,364 @@ def changedOn (b : Brep) (change : Surf → Res (Option Surf)) : Res (List (Opti
       if !one then refuse .invalid "a surface to be changed has the solid on either side of it, in faces that would not stay on one surface; change both alike, or neither" [.surf s]
     return t
 
+/-- What is beside a face of a boundary at one point, on one side of the face: the `face`, as its surface's number and whether the
+solid is inside that (`Brep.faceSides`), whether the point is `inside` the solid, and which side of a surface it is on, as far as that
+is told. -/
+structure Sight where
+  face : Nat × Bool
+  inside : Bool
+  side : Surf → Option Bool
+
+/-- `b.sights cuts` is what is on both sides of each face of the boundary `b` right beside each of its edges, with the edge, and of
+each ball without edges. An edge is looked at in every piece into which the surfaces `cuts` divide it (`Edge.middles`). Where
+that is not told, it is looked at in the pieces that those of `cuts` divide it into that are known to meet it, or in
+three places. -/
+def _root_.LeanKernel.Brep.sights (b : Brep) (cuts : List Surf) : List (Edge × List Sight) × List Sight :=
+  let sight := fun (s : Surf) (face : Nat × Bool) (side : Surf → Option Bool) (within : Bool) =>
+    { face, inside := within == face.2, side := fun t => ((s.same t).map (within != ·)).or (side t) : Sight }
+  let places := fun (e : Edge) => match e.middles cuts with
+    | .ok l => l
+    | .error _ => match e.middles (cuts.filter fun t => (e.curve.meets t).toBool) with
+      | .ok l => l
+      | .error _ => match e.ends with
+        | some (.t x, .t y) => [1, 5, 9].map fun (k : Nat) => .t (x + (y - x) * Surd.ofRat (mkRat k 10))
+        | some (.turn x y, .turn x' y') => (Brep.between' (x, y) (x', y')).map fun (c, s) => .turn c s
+        | _ => (spots 1).map fun (c, s) => .turn c s
+  let beside := fun (e : Edge) => (places e).flatMap fun at_ =>
+    let p := e.curve.point at_
+    let way := e.curve.way at_
+    let about : V3 Iv := V3.of p
+    e.uses.flatMap fun u => match b.surfs[u.surf]? with
+      | none => []
+      | some s =>
+        let d := (s.grad p).cross way
+        let q := s.step p (if u.fwd = u.out then d else -d)
+        [true, false].map (sight s (u.surf, u.out) fun t => (t.sideIv about).or (Brep.told (t.sideJet q)))
+  let whole := b.whole.flatMap fun (i, out) => match b.surfs[i]? with
+    | some (.sphere c r2) => match Curve.mkCircle c (vec 2 2 1) r2 with
+      | .ok g => (spots 1).flatMap fun (x, y) =>
+        let p := g.point (.turn x y)
+        [true, false].map (sight (.sphere c r2) (i, out) fun t => Brep.told (t.side p))
+      | .error _ => []
+    | _ => []
+  (b.edges.map fun e => (e, beside e), whole)
+
+/-- A region of space by the surfaces around it: the number of each, and whether the region is inside it. -/
+abbrev Cell := List (Nat × Bool)
+
+/-- `s.matched t cuts cells` is how exact it is that the recipes `s` and `t` have the same points
+outside the regions `cells`, each given by its sides of the surfaces `cuts`, or the reason why that is not shown. The
+boundaries of what one recipe has and the other has not decide: beside their edges there may be `cells` only, and outside
+those nothing. -/
+def matched (s t : Solid) (cuts : List (Nat × Surf)) (cells : List Cell) : Res Exactness := do
+  let sides := fun (l : Cell) => l.filterMap fun (i, within) => (cuts.lookup i).map (·, !within)
+  let lost : Res Exactness := refuse .undecided "a region between the faces left is not told to be solid or empty"
+  let mut mark := Exactness.exact
+  for more in [s.bare \ t.bare, t.bare \ s.bare] do
+    let b ← Brep.makeUnbounded more
+    mark := mark.min b.exactness
+    if b.edges.isEmpty && b.whole.isEmpty then continue
+    let (edges, whole) := b.sights (cuts.map (·.2))
+    let seen := ((edges.flatMap (·.2) ++ whole).filter (·.inside)).filterMap fun x => cuts.mapM fun (i, f) => (x.side f).map (i, ·)
+    let seen := seen.eraseDups
+    if !seen.all cells.contains then return ← lost
+    let b ← Brep.makeUnbounded (more \ unions (seen.map fun l => prim (sides l) none))
+    mark := mark.min b.exactness
+    if !(b.edges.isEmpty && b.whole.isEmpty) then return ← lost
+  return mark
+
+/-- The surfaces of the boundary `b` of `s` that divide space for `fromFaces`, but for those numbered in `gone`: those with faces, or `all`.
+Each is given as the recipe writes it, with the number that it has in `b`. -/
+def cutsOf (s : Solid) (b : Brep) (gone : List Nat) (all : Bool) : List (Nat × Surf) :=
+  let faces := b.faceSides.map (·.1)
+  let own := s.surfsOf
+  (b.surfs.zipIdx.filter fun (_, i) => (all || faces.contains i) && !gone.contains i).map fun (f, i) =>
+    (i, (own.find? fun t => (f.same t).isSome).getD f)
+
+/-- Where the boundary `b` has a face, but for those of its surfaces that `gone` numbers: the number in `cuts` of the surface of the face, and
+the regions on both sides of it, as they are seen beside its edges. -/
+def _root_.LeanKernel.Brep.wallsOn (b : Brep) (cuts : List (Nat × Surf)) (gone : List Nat := []) : List (Nat × Cell) :=
+  let (edges, whole) := b.sights (cuts.map (·.2))
+  ((edges.flatMap (·.2) ++ whole).filter (!gone.contains ·.face.1)).filterMap fun x => do
+    let f ← b.surfs[x.face.1]?
+    let (i, _) ← cuts.find? fun (_, t) => (f.same t).isSome
+    return (i, ← cuts.mapM fun (j, t) => (x.side t).map (j, ·))
+
+/-- Whether two regions that meet at a surface have a face between them in `after` only where they have one in `before`, and have it
+where they do, unless one of the two is among `open_`, those that a deleted face passes through. -/
+def wallsKept (before after : List (Nat × Cell)) (open_ : List Cell) : Bool :=
+  let free := fun ((i, l) : Nat × Cell) => !open_.any fun o => o = l || o = l.map fun (j, within) => (j, within != (i == j))
+  after.all before.contains && (before.filter free).all after.contains
+
+/-- `s.fromFaces b gone all` is the solid `s`, with the boundary `b`, described by the surfaces of its faces, or, where `all` holds, by all
+of its surfaces, without those that `gone` numbers: which of the regions between these surfaces are solid.
+
+Every region beside an edge is looked at, on each face there. Then every region where the solid described is found to differ from `s` is
+looked at, until there is none: where all surfaces are planes, by their sides (`unlike`), and else beside the edges of the solid
+described. A region that no deleted face passes through is as `s` has it. One that a deleted face does pass through is
+solid or empty as the edges of the faces left have it, or, where they do not tell, those of the deleted face. Where that leaves
+it open, it goes with the region across a surface that has no face there.
+
+Where faces are deleted, the solid described has a face between two regions only where the faces left have one, and has it where they do,
+unless a deleted face passes through one of the two. Where that cannot be, as where a face would be bared that was wholly
+covered, it is refused.
+
+The solid described is shown to have the points of `s` in every region that no deleted face passes through (`alike`, `matched`), and is
+refused otherwise. It comes with its boundary and with the other regions, each as the sides of a part (`prim`), and is no more
+exact than what shows it. -/
+def fromFaces (s : Solid) (b : Brep) (gone : List Nat := []) (all : Bool := false) :
+    Res (Solid × Brep × List (List (Surf × Bool))) := do
+  let cuts := s.cutsOf b gone all
+  let turned := fun (i : Nat) => ((cuts.lookup i).bind fun t => (b.surfs[i]?).bind (·.same t)) == some true
+  let sides := fun (l : Cell) => l.filterMap fun (i, within) => (cuts.lookup i).map (·, !within)
+  let cellOf := fun (x : Sight) => cuts.mapM fun (i, f) => (x.side f).map (i, ·)
+  let stays := fun (x : Sight) => !gone.contains x.face.1
+  let (edges, whole) := b.sights (cuts.map (·.2))
+  let seen := fun (l : List Sight) => (l.filter stays).filterMap fun x => (cellOf x).map (·, x.inside)
+  let (by_, free) := edges.partition fun (e, _) => e.uses.any fun u => gone.contains u.surf
+  let sure := (free.flatMap (seen ·.2) ++ seen whole).eraseDups
+  -- Next to a deleted face, what is seen may belong only to what that face bounded. It decides a region only
+  -- where nothing else does, and only where all of it agrees.
+  let rest := (by_.flatMap (seen ·.2)).eraseDups
+  let rest := rest.filter fun (l, inside) => !sure.any (·.1 = l) && !rest.contains (l, !inside)
+  -- The regions that a deleted face is seen to pass through, with that face: `s` has points in them, and has not all.
+  let past := ((by_.flatMap (·.2) ++ whole).filter (!stays ·)).filterMap fun x => (cellOf x).map (x.face, ·, x.inside)
+  let past := past.eraseDups
+  let past := (past.filter fun (f, l, inside) => inside && past.contains (f, l, false)).map fun (f, l, _) => (f, l)
+  let looks := fun (i : Nat) (out : Bool) => b.faceSides.contains (i, out != turned i)
+  let holds := fun (part l : Cell) => part.all l.contains
+  let build := fun (seen : List (Cell × Bool)) => show Res Solid from do
+    let cells := (seen.filter (·.2)).map (·.1)
+    let outs := (seen.filter (!·.2)).map (·.1)
+    if cells.any outs.contains then refuse .unclosed "the faces left do not close; the faces next to a deleted one have to meet when they are extended"
+    -- Beyond a surface that has no face facing that way, what is next to the solid is solid too, and that surface
+    -- does not bound the part, provided nothing outside the solid would then fall inside it.
+    let parts := cells.foldl (init := ([] : List Cell)) fun acc l =>
+      let part := l.foldl (init := l) fun part side =>
+        let more := part.erase side
+        if looks side.1 side.2 || outs.any (holds more) then part else more
+      if acc.any (holds · part) then acc else part :: acc.filter (!holds part ·)
+    if parts.isEmpty then refuse .invalid "no face is left; keep the faces that bound the solid"
+    return unions (← parts.mapM fun l => boxed (sides l))
+  let (tab, rule) := s.number none []
+  -- Whether `s` has the point of a sight.
+  let has := fun (x : Sight) =>
+    let within := (tab.map fun (t, _) => x.side t).toArray
+    Brep.tell (fun i => (within[i]?).join) rule
+  -- How exact it is that a deleted face passes through a region, where one does. Two points of the region, one in `s` and
+  -- one not, show it however they were found.
+  let passes := fun (l : Cell) (here : Bool) => show Res (Option Exactness) from do
+    if s.alike (if here then everything else nothing) ((sides l).map fun (f, flip) => [(f, !flip)]) then return none
+    let part ← Brep.makeUnbounded (s.bare ∩ prim (sides l) none)
+    let met := part.sided.any fun f => gone.any fun i => (b.surfs[i]?).any fun t => (t.same f.1).isSome
+    if part.exactness == .exact then return if met then some .exact else none
+    let (edges, whole) := part.sights (cuts.map (·.2))
+    let two := ((edges.flatMap (·.2) ++ whole).filter (cellOf · == some l)).filterMap has
+    return if two.contains true && two.contains false then some .exact else if met then some part.exactness else none
+  -- `left` is what is seen, and `open_` the regions that are not told by `s`, since a deleted face passes through.
+  let flat := s.surfsOf.all (· matches .plane ..)
+  let rec look : Nat → List (Cell × Bool) → List Cell → Exactness → Res (Solid × Brep × List Cell × Exactness)
+    | 0, _, _, _ => refuse .undecided "the regions between the faces left are too many to look at"
+    | n + 1, left, open_, mark => do
+      let made ← build left
+      let fresh ← if flat then match s.unlike made (open_.map sides) with
+          | .ok _ => return (made, ← Brep.makeUnbounded made, open_, mark)
+          | .error side => do
+            let some x := side.bind fun side => do
+                let x : Sight := { face := (0, true), inside := false, side }
+                return (← cellOf x, ← has x) | refuse .undecided "a region between the faces left is not told to be solid or empty"
+            pure [x]
+        else do
+          let c ← Brep.makeUnbounded made
+          let (edges, whole) := c.sights (cuts.map (·.2))
+          let fresh := ((edges.flatMap (·.2) ++ whole).filterMap fun x => do
+            let l ← cellOf x
+            let here ← has x
+            if here == x.inside || (left.lookup l).isSome then none else some (l, here)).eraseDups
+          if fresh.isEmpty then return (made, c, open_, mark.min c.exactness)
+          pure fresh
+      if fresh.any fun (l, _) => (left.lookup l).isSome then refuse .undecided "a region between the faces left is not told to be solid or empty"
+      let more ← fresh.mapM fun (l, here) => do
+        let some mark ← (if gone.isEmpty then pure none else passes l here) | return (l, here, none)
+        let faces := (past.filter (·.2 = l)).map (·.1)
+        match ((past.filter (faces.contains ·.1)).filterMap (left.lookup ·.2)).eraseDups with
+        | [] => return (l, !here, some mark)
+        | [x] => return (l, x, some mark)
+        | _ => refuse .undecided "whether a region that a deleted face passes through becomes solid is not told"
+      look n (left ++ more.map fun (l, x, _) => (l, x)) (open_ ++ more.filterMap fun (l, _, m) => m.map fun _ => l)
+        (more.foldl (fun m (_, _, k) => m.min (k.getD .exact)) mark)
+  let (made, c, open_, mark) ← look ((b.edges.length + 1) * (cuts.length + 1)) (sure ++ rest) (past.map (·.2)).eraseDups .exact
+  -- A surface without a face does not end one. So the regions here are those between the faces' surfaces.
+  let faced := s.cutsOf b gone false
+  if !gone.isEmpty && !wallsKept (b.wallsOn faced gone) (c.wallsOn faced) (open_.map (·.filter fun (i, _) => (faced.lookup i).isSome)) then
+    refuse .undecided "the faces left can be extended to bound more than one solid; delete the faces next to them too, or cut the part away"
+  let open_ := if gone.isEmpty then [] else open_
+  let shown : Res Exactness := if s.alike made (open_.map sides) then .ok mark else
+    if flat then refuse .undecided "a region between the faces left is not told to be solid or empty" else
+      do return mark.min (← s.matched made cuts open_)
+  let mark := b.exactness.min (← shown)
+  return (made.withMark mark, { c with exactness := c.exactness.min mark }, open_.map sides)
+
+/-- `s.swept b moves` is the solid `s`, with the boundary `b`, after its faces have moved as `moves` says, each from the first surface to
+the second, as a list of recipes that then have to agree. What a face passes over on its way takes the solid's side of the face, or the
+side without it, whatever was there. A face passes over what is between the two surfaces, on the sides of the
+surfaces next to the face on which it is itself, seen beside its edges, and where one of these only touches the face, no further than
+straight up from the edge there. It is `none` where a surface next to a moved face moves
+too. Nothing but the boundary of `s` counts, not how its recipe is written. -/
+def swept (s : Solid) (b : Brep) (moves : List (Surf × Surf)) : Option (List Solid) := do
+  let passed ← (b.faceSides.filter fun (i, _) => (went b moves i).isSome).mapM (over s b moves)
+  let less := passed.flatMap (·.1)
+  let more := passed.flatMap (·.2)
+  let cut := fun (s : Solid) => less.foldl diff s
+  let add := fun (s : Solid) => more.foldl union s
+  return [add (cut s.bare), cut (add s.bare)]
+where
+  /-- The surface with the number `i` in `b`, and the one that it moves to, if it moves. -/
+  went (b : Brep) (moves : List (Surf × Surf)) (i : Nat) : Option (Surf × Surf) := do
+    let f ← b.surfs[i]?
+    (moves.find? fun (u, _) => u = f).map (f, ·.2)
+  /-- What the face `(i, out)` passes over, on the solid's side of it and on the other. -/
+  over (s : Solid) (b : Brep) (moves : List (Surf × Surf)) : Nat × Bool → Option (List Solid × List Solid) := fun (i, out) => do
+    let (f, to) ← went b moves i
+    let own := fun (f : Surf) => s.surfsOf.find? fun t => (f.same t).isSome
+    let round := b.edges.filter (·.uses.any fun u => (u.surf, u.out) = (i, out))
+    let beside := (round.flatMap (·.uses.map (·.surf))).filter (· ≠ i)
+    if beside.any fun j => (went b moves j).isSome then none
+    let beside ← beside.eraseDups.mapM fun j => (b.surfs[j]?).bind own
+    let ends ← brims s b i f round
+    let (edges, whole) := b.sights b.surfs
+    let seen := (edges.flatMap (·.2) ++ whole).filter (·.face = (i, out))
+    let spots ← seen.mapM fun x => (beside ++ ends).mapM fun g => (x.side g).map (g, !·)
+    let from_ ← own f
+    let turned ← f.same from_
+    -- What is inside `f` and outside `to`, or the other way round.
+    let between := fun (within : Bool) => (@List.eraseDups _ instBEqOfDecidableEq spots).map fun l => prim ((from_, turned == within) :: (to, within) :: l) none
+    -- Between planes, a part is convex, and so it is all above the face. Else that is seen to.
+    if !(from_ :: to :: beside).all (· matches .plane ..) && !(between out ++ between !out).all (starts s f out) then none
+    return (between out, between !out)
+  /-- A surface that only touches the face on `f`, numbered `i`, at one of its edges `round` does not end there what the face passes over.
+  These are across the face there, and do. -/
+  brims (s : Solid) (b : Brep) (i : Nat) (f : Surf) (round : List Edge) : Option (List Surf) :=
+    let touches := fun (e : Edge) (g : Surf) => ((f.grad e.mark).cross (g.grad e.mark)).isZero
+    if s.surfsOf.all (· matches .plane ..) then some [] else
+      (round.filter fun e => e.uses.any fun u => u.surf ≠ i && (b.surfs[u.surf]?).any (touches e)).mapM (across f)
+  /-- Whether each piece of the part `q` starts from a face of `s` on the surface `f`, with `s` inside `f` there as `out` says, and
+  from nothing else. The surfaces around `q` may have it in several pieces, as those of a hole through one wall of a pipe have one in
+  the other wall. -/
+  starts (s : Solid) (f : Surf) (out : Bool) (q : Solid) : Bool := (show Res Bool from do
+    let c ← Brep.makeUnbounded q
+    let on := fun (i : Nat) => (c.surfs[i]?).any fun g => (g.same f).isSome
+    if !c.whole.isEmpty || !(← shellsOf c).all (·.any fun i => (c.edges[i]?).any (·.uses.any (on ·.surf))) then return false
+    let (tab, rule) := s.number none []
+    return ((c.sights (tab.map (·.1))).1.flatMap (·.2) |>.filter (on ·.face.1)).all fun x =>
+      let within := (tab.map fun (t, _) => x.side t).toArray
+      let here := Brep.tell (fun i => (within[i]?).join) rule
+      here.isSome && here == (x.side f).map (· == out)).toOption.getD false
+  /-- A surface that meets the surface `f` at right angles along the edge `e`, a line or a circle. -/
+  across (f : Surf) (e : Edge) : Option Surf := match e.curve with
+    | .line p v => let n := v.cross (f.grad p); some (.plane n (n.dot p))
+    | .circle c a _ _ r2 => if ((f.grad e.mark).cross a).isZero then some (.cyl c a r2) else
+      if ((f.grad e.mark).dot a).isZero then some (.plane a (a.dot c)) else none
+    | _ => none
+
 /-- `s.edited change` is the solid `s` with each face's surface replaced by `change`, which is asked about the surface as
 it faces out of the solid. Where `change` gives `none`, the face is deleted, and the faces next to it are extended until
 they meet. A surface moves with all its faces, and is refused where `change` would part them (`changedOn`).
 
-The remaining faces determine which side of the remaining surfaces is solid. Immediately inside each face is solid,
-and immediately outside is not. A region of space next to no face is taken to be outside. The result must be bounded
-by the remaining faces, each with the solid on the same side as before, and by no others. Otherwise it is
+Where faces move and none is deleted, only the boundary of `s` says what the result is, and not how its recipe is written. Either every face,
+edge and corner is kept, on the surfaces that they move to (`Brep.moves`). Or a face passes another, and then the result
+is `s` with what the moved faces pass over taken away or added (`swept`). Else the edit is refused. Where `change` gives
+every surface back, the result is `s`.
+
+Faces that are deleted go first: the faces left say which regions of space between their surfaces are solid, and only a region that
+a deleted face passes through may become solid or empty by that (`fromFaces`). Faces may move besides only where that keeps the
+shape of what is left (`edited.kept`).
+
+The result must be bounded by the remaining faces, each with the solid on the same side as before, and by no others. Otherwise it is
 refused. Each face of the result carries the tags that it had in `s`, moved or not, and faces that `change`
 puts on one surface keep only those that all of them had; the result without its notes is that of `s` without its
-notes. It is no more exact than the boundary of `s`, nor than the boundaries of the parts it checks against the faces
-left (`Solid.withMark`). -/
+notes. It is no more exact than the boundary of `s`, nor than the boundaries it is checked by (`Solid.withMark`). -/
 def edited (s : Solid) (change : Surf → Res (Option Surf)) : Res Solid := Res.asked "edited" "an edit of faces" do
   let b ← Brep.make s
-  -- We use the faces' own surfaces. Where those do not separate the solid's parts, we use all the
-  -- surfaces it was built from.
-  let faces := fun (b : Brep) => ((b.edges.flatMap fun e => e.uses.map fun u => (u.surf, u.out)) ++ b.whole).filterMap
-    fun (i, out) => (b.surfs[i]?).map (·, out)
   let changed ← changedOn b change
-  let left := b.faceSides.filterMap fun (i, out) => ((changed[i]?).join).map (·, out)
-  let alike := fun ((s, out) : Surf × Bool) ((t, out') : Surf × Bool) => (s.same t).any fun turned => out == (out' != turned)
-  -- A part is sound where the faces of its own boundary are those left. That boundary decides it, with how exact it is.
-  let sound := fun (made : Solid) => do
-    let b ← Brep.makeUnbounded made
-    let now := faces b
-    return (now.all (left.any <| alike ·) && left.all (now.any <| alike ·), b.exactness)
-  let named := s.surfTags
-  let (made, mark) ← match (editedBy b changed false named).bind fun made => do return (made, ← sound made) with
-    | .ok (made, true, mark) => pure (made, mark)
-    | first => do
-      let made ← editedBy b changed true named
-      let (ok, mark) ← sound made
-      if !ok then refuse .unclosed "the faces left do not bound a solid; the faces next to a deleted one have to meet when they are extended"
-      -- Where the first part's boundary turned it down, that boundary decided the result too.
-      pure (made, match first with | .ok (_, _, m) => m.min mark | .error _ => mark)
-  return made.withMark (b.exactness.min mark)
-where editedBy (b : Brep) (changed : List (Option Surf)) (all : Bool) (named : List (Surf × List String)) :
-    Res Solid := do
-  let faces := (b.edges.flatMap fun e => e.uses.map (·.surf)) ++ b.whole.map (·.1)
-  let stays := (List.range b.surfs.length).filter fun i => (all || faces.contains i) && ((changed[i]?).join).isSome
-  let signs := fun (side : Surf → Int) (i : Nat) (within : Bool) => stays.mapM fun j => do
-    if j = i then return (j, within)
-    return (j, ← Brep.told (side (← b.surfs[j]?)))
-  -- We describe the regions of space next to each edge, on each of its faces, by their sides of the remaining
-  -- surfaces.
-  let beside := fun (e : Edge) =>
-    let places : List Curve.At := match e.ends with
-      | some (.t x, .t y) => [1, 5, 9].map fun (k : Nat) => .t (x + (y - x) * Surd.ofRat (mkRat k 10))
-      | some (.turn x y, .turn x' y') => ((Brep.between' (x, y) (x', y')).map fun (c, s) => .turn c s)
-      | _ => (spots 1).map fun (c, s) => .turn c s
-    places.flatMap fun at_ =>
-      let p := e.curve.point at_
-      let way := e.curve.way at_
-      (e.uses.filter fun u => stays.contains u.surf).flatMap fun u =>
-        match b.surfs[u.surf]? with
-        | none => []
-        | some s =>
-          let d := (s.grad p).cross way
-          let q := s.step p (if u.fwd = u.out then d else -d)
-          let cell := fun within => (signs (·.sideJet q) u.surf within).map fun l => (l, decide (within = u.out))
-          [cell true, cell false]
-  let (by_, free) := b.edges.partition fun e => e.uses.any fun u => !stays.contains u.surf
-  let wholes ← b.whole.mapM fun (i, out) => do
-    match b.surfs[i]? with
-    | some (.sphere c r2) =>
-      let g ← Curve.mkCircle c (vec 2 2 1) r2
-      return (spots 1).flatMap fun (x, y) =>
-        let p := g.point (.turn x y)
-        [true, false].map fun within => (signs (·.side p) i within).map fun l => (l, decide (within = out))
-    | _ => return []
-  let sure := (free.flatMap beside ++ wholes.flatten).filterMap id
-  -- Next to a deleted face, what is seen may belong only to what that face bounded. It decides a region only
-  -- where nothing else does, and only where all of it agrees.
-  let rest := (by_.flatMap beside).filterMap id
-  let rest := rest.filter fun (l, inside) => !sure.any (·.1 = l) && rest.all fun (m, i) => m ≠ l || i = inside
-  let seen := sure ++ rest
-  let cells := (seen.filter (·.2)).foldl (fun acc (l, _) => if acc.contains l then acc else l :: acc) ([] : List (List (Nat × Bool)))
-  if seen.any fun (l, inside) => !inside && cells.contains l then refuse .unclosed "the faces left do not close; the faces next to a deleted one have to meet when they are extended"
-  -- Beyond a surface that has no face facing that way, what is next to the solid is solid too, and that surface
-  -- does not bound the part, provided nothing outside the solid would then fall inside it.
-  let looks := fun (i : Nat) (out : Bool) =>
-    (b.edges.any fun e => e.uses.any fun u => u.surf = i && u.out = out) || b.whole.contains (i, out)
-  let outs := (seen.filter (!·.2)).map (·.1)
-  let holds := fun (part l : List (Nat × Bool)) => part.all l.contains
-  let cells := cells.foldl (init := ([] : List (List (Nat × Bool)))) fun acc l =>
-    let part := l.foldl (init := l) fun part side =>
-      let more := part.erase side
-      if looks side.1 side.2 || outs.any (holds more) then part else more
-    if acc.any (holds · part) then acc else part :: acc.filter (!holds part ·)
-  let told := goneTo changed faces (b.tagsOn named)
-  let parts ← cells.mapM fun l => do
-    let sides := l.filterMap fun (i, within) => ((changed[i]?).join).map fun s => (s, !within)
-    -- The notes are around the whole part: it is the one part it is without tags, and other operations take it as they
-    -- take that part.
-    return (← boxed sides).withNames (sides.map fun (s, _) => (s, s.tagsIn told))
-  if parts.isEmpty then refuse .invalid "no face is left; keep the faces that bound the solid"
-  -- What it makes from the faces of `b` is no more exact than `b`.
-  return (unions parts).withMark b.exactness
+  let gone := goneOf b changed
+  let moves := movesOf b changed
+  if gone.isEmpty && moves.isEmpty then return s.withMark b.exactness
+  let made ← if gone.isEmpty then replaced s b moves else do
+    let left := b.sided.zip b.faceSides |>.filterMap fun (f, i, _) => if gone.contains i then none else some f
+    let shorn := fun (all : Bool) => do
+      let (t, c, _) ← s.fromFaces b gone all
+      if !bounds c left then refuse .unclosed "the faces left do not bound a solid; the faces next to a deleted one have to meet when they are extended"
+      return (t, c)
+    -- Where the faces' own surfaces do not separate the solid's parts, all the surfaces it was built from do.
+    let (t, c) ← match shorn false with
+      | .ok x => pure x
+      | .error _ => shorn true
+    if moves.isEmpty then pure t else kept t c moves
+  let told := fun () => goneTo changed (b.faceSides.map (·.1)) (b.tagsOn s.surfTags)
+  return (made.renamed s told).withMark b.exactness
+where
+  notSaid : String := "a moved face passes another, and what becomes of the solid there is not told by its faces; move it less far, or not past that face"
+  /-- The numbers of the surfaces of the boundary `b` whose faces an edit deletes. -/
+  goneOf (b : Brep) (changed : List (Option Surf)) : List Nat :=
+    ((b.faceSides.map (·.1)).filter fun i => changed[i]? matches some none).eraseDups
+  /-- Each surface of the boundary `b` that an edit changes, with the one it becomes. -/
+  movesOf (b : Brep) (changed : List (Option Surf)) : List (Surf × Surf) :=
+    (b.surfs.zip changed).filterMap fun (f, t) => t.bind fun t => if t = f || f.same t == some false then none else some (f, t)
+  /-- Whether the faces of the boundary `c` are those of `left`. -/
+  bounds (c : Brep) (left : List (Surf × Bool)) : Bool :=
+    c.sided.all (left.any <| facesAs ·) && left.all (c.sided.any <| facesAs ·)
+  /-- The recipe `s` with the surfaces `moves` replaced, where its faces are `left` then, and its boundary. -/
+  swapped (s : Solid) (moves : List (Surf × Surf)) (left : List (Surf × Bool)) : Res (Solid × Brep) := do
+    let t ← replacing moves s
+    let c ← Brep.makeUnbounded t
+    if !bounds c left then refuse .unclosed "the faces left do not bound a solid; the faces next to a moved one have to meet when they are extended, and none may vanish or appear"
+    return (t.withMark c.exactness, c)
+  /-- Where `moves` takes a face, given as its surface and whether the solid is inside that. -/
+  movedTo (moves : List (Surf × Surf)) (f : Surf × Bool) : Surf × Bool :=
+    (moves.findSome? fun (u, t) => (u.same f.1).map fun turned => (t, f.2 != turned)).getD f
+  /-- The solid that `swapped` gives, where every face, edge and corner of its boundary is one of `b`, moved (`Brep.moves`). -/
+  still (b : Brep) (moves : List (Surf × Surf)) (made : Solid × Brep) : Res Solid := do
+    if !b.moves made.2 (some <| movedTo moves ·) then refuse .undecided notSaid
+    return made.1
+  /-- The solid `u`, with the boundary `b`, with the surfaces `moves` replaced, where that keeps the shape of the boundary. -/
+  kept (u : Solid) (b : Brep) (moves : List (Surf × Surf)) : Res Solid := do
+    still b moves (← swapped u moves (b.sided.map (movedTo moves)))
+  /-- How exact it is that the solid `t` is each of the recipes `l`, or why that is not shown. -/
+  agrees (l : List Solid) (t : Solid) : Res Exactness := do
+    if l.all fun u => u.no.isNone && u.alike t then return .exact
+    if l.all (·.surfsOf.all (· matches .plane ..)) then refuse .undecided notSaid
+    l.foldlM (fun m u => return m.min (← u.matched t [] [])) .exact
+  /-- The solid `s`, with the boundary `b`, with what its faces passed over taken away or added (`swept`), written as the recipe `direct` where
+  that is the same. -/
+  passed (s : Solid) (b : Brep) (moves : List (Surf × Surf)) (direct : Option Solid) : Res Solid :=
+    match s.swept b moves with
+    | some (u :: l) => match direct.bind fun t => (agrees (u :: l) t).toOption.map (t, ·) with
+      | some (t, m) => .ok (t.withMark m)
+      | none => do
+        let c ← Brep.makeUnbounded u
+        if !bounds c (b.sided.map (movedTo moves)) then refuse .undecided notSaid
+        let m ← agrees (u :: l) u
+        return u.withMark (c.exactness.min m)
+    | _ => refuse .undecided notSaid
+  /-- What the faces of `s`, with the boundary `b`, describe, with the surfaces `moves` replaced and the shape kept. -/
+  described (s : Solid) (b : Brep) (moves : List (Surf × Surf)) (all : Bool) : Res Solid := do
+    let (u, _) ← s.fromFaces b [] all
+    kept u b moves
+  /-- The solid `s`, with the boundary `b`, with the surfaces `moves` replaced. That is its recipe with these replaced, where the shape is
+  kept (`still`). Else it is `s` with what its faces passed over taken away or added (`passed`), or what its
+  faces describe, with the shape kept (`described`). -/
+  replaced (s : Solid) (b : Brep) (moves : List (Surf × Surf)) : Res Solid :=
+    let direct := swapped s moves (b.sided.map (movedTo moves))
+    match direct.bind (still b moves) with
+    | .ok t => .ok t
+    | .error why => match passed s b moves (direct.toOption.map (·.1)) with
+      | .ok t => .ok t
+      | .error _ => match described s b moves false with
+        | .ok t => .ok t
+        | .error _ => match described s b moves true with
+          | .ok t => .ok t
+          | .error _ => .error why
 
 /-! ### Sides drafted -/
 
@@ -2545,12 +2825,12 @@ def drafted (s : Solid) (pick : Surf → Bool) (pull : P3) (level cos sin : Surd
     let some out := outs.head? | return none
     if outs.any (· != out) then refuse .invalid "a surface picked has the solid on either side of it, so there is no one way to tilt it; pick fewer faces"
     return some (t, ← lean t (if out then sin else -sin))
-  let made ← go leant s
+  let made ← replacing leant s
   -- A surface without a face keeps its names where no face comes to lie on it: a side that leans away can bare it.
   let new := fun () =>
     let (faced, hidden) := (gathered s.surfTags).partition fun (t, _) => t.among b.shown
-    let faced := faced.map fun (t, tags) => (goes leant t, tags)
-    faced ++ (hidden.map fun (t, tags) => (goes leant t, tags)).filter fun (t, _) => !t.among (faced.map (·.1))
+    let faced := faced.map fun (t, tags) => (goesTo leant t, tags)
+    faced ++ (hidden.map fun (t, tags) => (goesTo leant t, tags)).filter fun (t, _) => !t.among (faced.map (·.1))
   return (made.renamed s new).withMark b.exactness
 where
   /-- `lean s sin` is the surface `s` tilted inward as it rises, with the solid inside it. -/
@@ -2571,19 +2851,6 @@ where
       let o := c + pull.smul (level - pull.dot c)
       return .cone (o + pull.smul (r / tan)) (if tan.sign > 0 then -pull else pull) (tan * tan)
     | _ => refuse .unsupported s!"{s.told}, which is picked, is no plane and no cylinder, and its draft is not done"
-  /-- `goes leant t` is the surface that `t` becomes where each first surface of `leant` becomes the second. -/
-  goes (leant : List (Surf × Surf)) (t : Surf) : Surf := (leant.findSome? fun (u, u') => (u.same t).map fun _ => u').getD t
-  go (leant : List (Surf × Surf)) : Solid → Res Solid
-    | prim sides box => do
-      let l := sides.map fun (s, flip) =>
-        (leant.findSome? fun (t, t') => (t.same s).map fun turned => (t', flip != turned)).getD (s, flip)
-      if l == sides || box.isNone then return prim l box else boxed l
-    | union a b => do return union (← go leant a) (← go leant b)
-    | inter a b => do return inter (← go leant a) (← go leant b)
-    | diff a b => do return diff (← go leant a) (← go leant b)
-    | refused why => throwThe Refusal why
-    | note n s => do
-      return note { n.moved fun t => [goes leant t] with named := n.named } (← go leant s)
 
 /-- `s.draftedBy pick pull level a` is `s.drafted pick pull level` by the angle `a`, no more exact than `a`. -/
 def draftedBy (s : Solid) (pick : Surf → Bool) (pull : P3) (level : Surd) (a : Angle) : Res Solid := do
