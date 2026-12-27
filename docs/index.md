@@ -274,7 +274,9 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   beside it, as the top of a rib, with the one ball that touches all three, and `radiiOver` gives its radius, which is exact. The
   faces and those between them run along one line or round one axis; others are refused. Where the two faces meet in several places,
   each is rounded. The ball has to rest on both faces all along them: where what lies between changes, as at a notch or a boss, and it
-  does not, or where two balls would do, the round is refused, and it is best made before the notch or the boss. A radius that does
+  does not, or where two balls would do, the round is refused, and it is best made before the notch or the boss. Where another part
+  of the solid buries one of the faces, or what lies between them, along a part of the length, the round stops there, as the round of
+  an edge does; to round all along, make the round before the parts are joined. A radius that does
   not fit is refused with one at the end of what does, where it is found and can be made.
 * `filletedOnEach` makes rounds of several radii at once. `shelledOn faces t` hollows a part out to a wall of thickness `t`, open at
   `faces`, and with `(outward := true)` puts the wall round it. The far side of the wall behind `base.right` is `hollow.base:right` for

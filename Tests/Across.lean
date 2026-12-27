@@ -314,6 +314,17 @@ def orders : List (String × List (Res Solid) × (Solid → Res Solid) × String
   ("a shallow slot across a rib", [do return (← rib) \ cube "s" 3 (q 15 2) 4 7 9 6, do return (← rib) \ cube "s" 3 (q 15 2) 4 7 20 6],
     over "d" "e" "f", "")]
 
+/-- Solids of which another part buries a face or what is between, from 4 to 6 of a length of 10, with the volume `a + b·π` by hand. The
+round stops there, as that of the edge of a block does. -/
+def buried : List (String × Res Solid × (Solid → Res Solid) × Int × Int) :=
+  let bar_ := cube "t" (-1) (q 17 2) 4 11 11 6
+  let edge := do return (← box) ∪ bar_
+  [("a rib between two blocks", do return ((← bar [(0, 0), (10, 0), (10, 2), (6, 2), (6, q 15 2), (3, q 15 2), (3, 2), (0, 2)]) ∪
+      (cube "t" 5 1 4 8 9 6)) ∪ (cube "u" 1 7 4 8 9 6), over "d" "e" "f", 374, 9),
+    ("a step in a block", do return (← stepped) ∪ bar_, across "b" "e" 4, 902, 32),
+    ("an edge in a block, from face to face", edge, across "b" "c" 3, 958, 18),
+    ("an edge in a block", edge, fun s => s.filletedOn [.edge "p.b" "p.c" (count := 2)] 3, 958, 18)]
+
 /-- `seams s made` is how many edges of the solid `made` lie between a face on a surface that `s` has too and one on a
 surface that it has not, with the two leaning alike there. A round makes two, one on either side, and half a ball that
 touches a face in a point one. -/
@@ -364,8 +375,9 @@ def run (say : String → IO Unit) : IO Nat := do
       failed := failed + 1; say s!"FAIL {what}: not the round of the edge"
   let accepted := (ranges.flatMap fun (what, s, op, l, whole, k) => l.map fun r =>
       (s!"{what} with {r}", s >>= op r, Val.ofSurd (q whole + q k * r * r) - Val.ofSurd (q k * r * r / 4) * Val.pi)) ++
-    widths.map fun w => (s!"a rib {2 * w} wide", wide w >>= over "d" "e" "f",
-      Val.ofSurd (200 + 10 * w * (12 - 2 * w)) + Val.ofSurd (5 * w * w) * Val.pi)
+    (widths.map fun w => (s!"a rib {2 * w} wide", wide w >>= over "d" "e" "f",
+      Val.ofSurd (200 + 10 * w * (12 - 2 * w)) + Val.ofSurd (5 * w * w) * Val.pi)) ++
+    buried.map fun (what, s, op, a, k) => (what, s >>= op, Val.ofSurd (q a) + Val.ofSurd (q k) * Val.pi)
   for (what, s, v) in accepted do
     match exact s with
     | .ok r => unless (r.volume - v).isZero do failed := failed + 1; say s!"FAIL {what}: {r.volume}, not {v}"

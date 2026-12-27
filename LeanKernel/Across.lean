@@ -555,7 +555,8 @@ def _root_.LeanKernel.Brep.twoSides (b : Brep) (s : Solid) (one other : List Fac
 `r`. The faces need not meet: the round takes, or fills, whatever lies between them, as a chamfer, a smaller round, a
 step or a groove. They and the faces between them have to share a cross-section. Where the radius is too small to reach
 over what is between, or more than a face has room for, the refusal gives one at the end of what fits, where it is found
-and can be made. -/
+and can be made. Where another part of the solid buries one of the faces, or what lies between them, along a part of the length, the
+round stops there, as the round of an edge does; to round all along, make the round before the parts are joined. -/
 def filletedAcross (s : Solid) (one other : List FacePick) (r : Surd) : Res Solid :=
     Res.asked "filletedAcross" s!"a round of radius {r} between two faces" do
   if r.sign ≤ 0 then refuse .invalid "its radius is not above 0" [.number r]
@@ -596,7 +597,8 @@ def restsOver (s : Solid) (b : Brep) (one middle other : List FacePick) : Res (L
 
 /-- `s.filletedOver one middle other` rounds the face that `middle` picks away, into the faces beside it that `one` and
 `other` pick, with the ball that touches all three. Its radius follows from them (`Solid.radiiOver`), and is exact. The
-faces need not meet, as `filletedAcross` says. -/
+faces need not meet, and where another part of the solid buries one of them along a part of the length the round stops there, as
+`filletedAcross` says. -/
 def filletedOver (s : Solid) (one middle other : List FacePick) : Res Solid := Res.asked "filletedOver" "a round over a face" do
   let b ← Brep.make s
   let (rests, runs) ← s.restsOver b one middle other
