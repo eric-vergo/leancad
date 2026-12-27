@@ -25,6 +25,12 @@ gear (`Gear.Rack`), whose numbers are rounded to about eighteen places.
   the axis. Those of a worm are of the section through its axis, and those of its wheel of the section across the wheel's axis.
 * The backlash is the play of a pair along the pitch circles. Each of the two gears gives half of it.
 
+## Stricter than need be
+
+Two rules refuse some gears that would run with the right mate. A ring has to have spaces at least 1/20 of the module wide at their roots, which a
+cutter can still reach, though the tips of its mate need less: this refuses rings with few teeth or a pressure angle near 30 degrees. And a gear has
+to have one tooth in contact on average with a rack, whatever it is to run with, though some pairs with shifts far below 0 have one with each other.
+
 ## Main definitions
 
 * `LeanKernel.Gear.Spec`: the numbers of a gear.
@@ -176,7 +182,7 @@ def fewestTeeth : Nat := 6
 def above : Rat := 1
 /-- How far a space reaches below the pitch circle, in modules. -/
 def below : Rat := 5 / 4
-/-- The least width of a space at its root, in modules. -/
+/-- The least width of a space at its root, in modules. It is a choice: a pair runs with any width above 0. -/
 def leastSpace : Rat := 1 / 20
 
 /-- A profile shift as it is told: as a decimal where three places give it exactly. -/
@@ -763,7 +769,7 @@ where
     match g.ratio { g with kind := .rack 1 } none (g.flank k sizes.get) with
     | some e => if e < 1 then
         refuse .invalid (s!"a gear of {g.teeth} teeth with a profile shift of {shown g.shift} and a backlash of {g.backlash}: less than one tooth would be " ++
-          "in contact on average; take a shift nearer to 0, less backlash or more teeth") [.number (.ofRat g.shift), .number g.backlash]
+          "in contact on average with a rack, and every gear made here has to run with one; take a shift nearer to 0, less backlash or more teeth") [.number (.ofRat g.shift), .number g.backlash]
     | none => pure ()
     let some s := sizes.get | refuse .undecided "the sizes of the gear are not found"
     unless (Iv.ofSurd (g.bore / 2)).hi < s.root.lo do
@@ -789,7 +795,7 @@ where
     let x := g.across
     if (g.ringSpace x (g.ringRoot x (k := k))).mid < leastSpace then
       refuse .invalid (s!"a toothed ring of {g.teeth} teeth for a gear of {m.teeth}, with a pressure angle of {g.pressure} degrees and a profile shift of " ++
-        s!"{shown g.shift}: its spaces would close at their roots, or almost; take more teeth, a smaller pressure angle or a smaller shift")
+        s!"{shown g.shift}: its spaces would close at their roots, or be narrower than 1/20 of the module; take more teeth, a smaller pressure angle or a smaller shift")
         [.number (.ofRat g.teeth), .number (.ofRat g.pressure), .number (.ofRat g.shift)]
     let tip := quot s.tip (Iv.ofSurd g.module)
     if (2 * tip.mid) * (g.ringTooth x tip).mid < 1 / 5 then
@@ -816,7 +822,7 @@ where
     let told := s!"with a pressure angle of {g.pressure} degrees and a spiral angle of {g.angle}"
     -- The space of a rack at its root, `π / 2 - 5/2 tan αₜ` wide.
     if quarterTurn - 2 * below * tan < leastSpace then
-      refuse .invalid s!"a bevel gear {told}: its spaces would close at their roots, or almost; take a smaller angle" [.number (.ofRat g.pressure), .number (.ofRat g.angle)]
+      refuse .invalid s!"a bevel gear {told}: its spaces would close at their roots, or be narrower than 1/20 of the module; take a smaller angle" [.number (.ofRat g.pressure), .number (.ofRat g.angle)]
     let across := (g.flattened g.teeth one).across
     for (z, d) in [(g.teeth, one), (m.teeth, two)] do
       let like := fun (z : Nat) => (g.flattened z d).teeth
