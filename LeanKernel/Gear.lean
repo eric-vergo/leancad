@@ -53,7 +53,7 @@ def turning (a near : Rat) : Q2 :=
   | 0 => (c, s) | 1 => (-s, c) | 2 => (-c, -s) | _ => (s, -c)
 
 /-- The rack that cuts a gear of `teeth` teeth, for a module of 1. Its teeth have straight sides at the pressure angle and a round corner. They
-reach 5/4 into the gear from its pitch circle. Points of a space of the gear are given with the middle of the space on the `y` axis. The curves
+reach 5/4 into the gear from its pitch circle, or less by the profile shift. Points of a space of the gear are given with the middle of the space on the `y` axis. The curves
 are those of the side at `x > 0`; the other side is its mirror image. -/
 structure Rack where
   teeth : Nat
@@ -67,6 +67,8 @@ structure Rack where
   round : Rat
   /-- The centre of the round corner, from the middle of the tooth and from the pitch line. -/
   corner : Q2
+  /-- How far the gear's teeth reach above its pitch circle. -/
+  tip : Rat := 1
 
 namespace Rack
 variable (r : Rack)
@@ -74,19 +76,25 @@ variable (r : Rack)
 /-- The radius of the pitch circle. -/
 def pitch : Rat := r.teeth / 2
 
-/-- `Rack.of teeth angle play` is the rack for gears of `teeth` teeth with the pressure angle `angle`, in degrees. Two gears that it cuts have
-the play `play` along the pitch circle. The round corner is as large as it can be where a gear's tip needs the rack to be straight as far as 1
-below the pitch line, and where a flat is left between the two corners. -/
+/-- `Rack.set teeth angle sin cos play shift above below` is the rack for gears of `teeth` teeth with the pressure angle `angle`, in radians, whose
+sine and cosine are given. Two gears that it cuts have the play `play` along the pitch circle. The rack is moved out from the gear's axis by
+`shift`. Its teeth would reach `below` into the gear, and those of the gear `above` out of it, where it is not moved. The round corner is as
+large as it can be where a gear's tip needs the rack to be straight as far as `above` below its middle line, and where a flat is left between the
+two corners. -/
+def set (teeth : Nat) (angle sin cos play : Rat) (shift : Rat := 0) (above : Rat := 1) (below : Rat := 5 / 4) : Rack :=
+  let half := quarterTurn / 2 + play / 4 - shift * sin / cos
+  let low := half - (below - shift) * sin / cos
+  -- The tangent of half the angle between the side and the end of the tooth.
+  let t := cos / (1 + sin)
+  let round := cut (min ((below - above) / (1 - sin)) (19 / 20 * low / t))
+  { teeth, angle, sin, cos, half := cut half, round, corner := (cut (low - round * t), round - (below - shift)), tip := above + shift }
+
+/-- `Rack.of teeth angle play` is the rack for gears of `teeth` teeth with the pressure angle `angle`, in degrees, that is not moved
+(`Rack.set`). -/
 def of (teeth : Nat) (angle play : Rat) : Rack :=
   let angle := cut (quarterTurn * angle / 90)
   let (s, c) := sinCos angle
-  let (s, c) := (cut s, cut c)
-  let half := quarterTurn / 2 + play / 4
-  let low := half - 5 / 4 * s / c
-  -- The tangent of half the angle between the side and the end of the tooth.
-  let t := c / (1 + s)
-  let round := cut (min (1 / 4 / (1 - s)) (19 / 20 * low / t))
-  { teeth, angle, sin := s, cos := c, half := cut half, round, corner := (cut (low - round * t), round - 5 / 4) }
+  set teeth angle (cut s) (cut c) play
 
 /-- `r.rolled x y f` is the point `x` beside the pitch point and `y` above it, in the plane of the gear, once this has rolled on by the angle `f`. -/
 def rolled (x y f : Rat) : Q2 :=
@@ -112,7 +120,7 @@ def heightAt (d : Rat) : Rat :=
   cut (s * (root (r.pitch * r.pitch - (r.pitch * r.pitch - d) / s) - r.pitch))
 
 /-- The height at which the rack's side cuts the tip of the flank. -/
-def top : Rat := r.heightAt ((r.pitch + 1) * (r.pitch + 1))
+def top : Rat := r.heightAt ((r.pitch + r.tip) * (r.pitch + r.tip))
 
 /-- Where the flank ends in the root: the height at which the rack cuts that point, and the angle of the point of the round corner that cuts it.
 Where the rack reaches below the foot of the involute, its corner cuts some of the flank off again, and the two curves cross. -/
@@ -148,11 +156,13 @@ def tipHalf : Rat :=
 
 end Rack
 
+/-- Whether a gear that the rack `r` cuts runs evenly with one like it (`fits`), where `wide` is the module across a tooth. -/
+def Rack.runs (r : Rack) (wide : Rat := 1) : Bool := 11 / 10 ≤ r.contact && wide / 10 ≤ r.tipHalf
+
 /-- `fits teeth angle` is whether a gear of `teeth` teeth with the pressure angle `angle` runs evenly with one like it: at least 11 teeth in 10 are in
 contact on average, and a tooth is at least 1/5 of the module wide at the tip. -/
 def fits (teeth : Nat) (angle : Rat) : Bool :=
-  let r := Rack.of teeth angle 0
-  11 / 10 ≤ r.contact && 1 / 10 ≤ r.tipHalf
+  (Rack.of teeth angle 0).runs
 
 /-- `leastTeeth angle` is the smallest number of teeth for the pressure angle `angle`, in degrees. -/
 def leastTeeth (angle : Rat) : Nat := ((List.range 60).find? fun z => 5 ≤ z && fits z angle).getD 60
