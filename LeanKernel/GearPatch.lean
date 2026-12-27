@@ -95,7 +95,7 @@ def off (r a : Float) : Float :=
 end Half
 
 /-- The numbers of half a tooth of an external gear. -/
-def Spec.halfTooth (g : Spec) : Option Half := do
+def Spec.half (g : Spec) : Option Half := do
   let s ← g.round
   let x := s.across
   let r := x.rack g.teeth g.play g.shift
@@ -156,7 +156,7 @@ boundary and no more. -/
 def Spec.sheets (g : Spec) (f : Net.Frame) : Res (Array (String × Skin) × (Pt → Float) × Bool) := do
   let g ← g.checked
   let .external := g.kind | g.notMade
-  let (some h, some s) := (g.halfTooth, g.round) | g.notMade
+  let (some h, some s) := (g.half, g.round) | g.notMade
   let wide := g.width.float
   let twist := Rat.float s.twist.mid
   let double := g.double && g.angle ≠ 0
