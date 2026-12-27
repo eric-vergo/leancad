@@ -1,4 +1,6 @@
 import Proofs.DialAdder
+import Proofs.DialDigits
+import Proofs.DialFont
 import Proofs.DialValidity
 
 /-!
@@ -10,6 +12,7 @@ have an unobstructed view down to the tops of the strokes.
 
 ## Main statements
 
+* `LeanKernel.Dial.formula_sum` shows and decodes the sum in the formula font.
 * `LeanKernel.Dial.checked_success` checks every accepted placement and the full union.
 * `LeanKernel.Dial.both_dials` builds both dials and proves their readouts.
 * `LeanKernel.Dial.carry_example` reads 47 + 85, which carries twice.
@@ -132,5 +135,45 @@ theorem carry_example {font : Char → Solid} {d : Solid}
   constructor
   · simpa only [digits, List.map_cons, List.map_nil] using he
   · exact fun m hm => decode cert 47 85 (by decide) (by decide) m hm
+
+/-- The seven-segment digits supply every test used for reading a dial. -/
+theorem segment_alphabet : Alphabet DialDigits.glyph :=
+  ⟨DialDigits.ok, DialDigits.planesWalls, DialDigits.inCell, DialDigits.height,
+   DialDigits.uniform, DialDigits.nonempty, DialDigits.injective⟩
+
+/-- Decimal and binary readouts, with no hypotheses on the seven-segment font. -/
+theorem segment_dials : BothDials DialDigits.glyph := both_dials segment_alphabet
+
+/-- The decimal glyphs of the regular formula face meet the same tests. -/
+theorem formula_alphabet : Alphabet formula :=
+  ⟨formula_ok, formula_planesWalls, formula_inside, formula_height,
+   formula_section, formula_nonempty, formula_injective⟩
+
+/-- Decimal and binary readouts for the digits of the formula face. -/
+theorem formula_dials : BothDials formula := both_dials formula_alphabet
+
+/-- A specific checked dial carries 47 + 85. The formula glyphs read back as 132. -/
+theorem formula_carry :
+    ∃ d, checked (letters 10 formula) = .ok d ∧
+      shown d 47 85 = [ink formula '1', ink formula '3', ink formula '2'] ∧
+      ∀ m : ℕ, (pad (Nat.repr m).toList).map (ink formula) = shown d 47 85 → m = 132 := by
+  obtain ⟨d, made, -⟩ := formula_dials.1
+  exact ⟨d, made, carry_example made formula_inside formula_injective⟩
+
+/-- The same checked decimal dial serves all pairs of two-digit inputs. Read the
+formula glyphs in Lean's decimal spelling of the sum, padded on the left by zeroes.
+Every decimal number whose padded spelling fits these windows equals that sum. -/
+theorem formula_sum :
+    ∃ d, numerals 10 formula = .ok d ∧ d.no = none ∧ Sight 10 formula d ∧
+      ∀ a b : ℕ, a < 100 → b < 100 →
+        AtRest (decimalAngles a b) (decimalStops a b) ∧
+        shown d a b = (pad (Nat.repr (a + b)).toList).map (ink formula) ∧
+        Reads 10 (ink formula) (shown d a b) (a + b) ∧
+        ∀ m : ℕ, (pad (Nat.repr m).toList).map (ink formula) = shown d a b → m = a + b := by
+  obtain ⟨d, built, seen, cert⟩ := formula_dials.1
+  refine ⟨d, ((checked_iff _ _).mp built).2.1, cert.1, seen, ?_⟩
+  intro a b ha hb
+  obtain ⟨rest, written, read⟩ := cert.2.2 a b ha hb
+  exact ⟨rest, written, read, decode cert a b ha hb⟩
 
 end LeanKernel.Dial
