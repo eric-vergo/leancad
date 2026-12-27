@@ -652,10 +652,12 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   exactly, but the kernel does not run them when it makes a chamfer or a round. Concave edges, curved faces and rounds of several
   edges are not covered. `Spec.chamfer_plainBlock` is every chamfer of one edge of one block, with no such condition.
 * `Solid.edited_unchanged`, `Solid.edited_moved`: an edit of faces that changes none gives a solid with the same points,
-  whatever its surfaces, and one that moves flat faces, and deletes none, gives a recipe of the same solid with these
-  surfaces replaced in it. `Solid.fromFaces_spec`: where faces of a flat solid are deleted, the solid described by the faces left has the points
+  whatever its surfaces, and one that moves faces, and deletes none, gives the recipe with these surfaces replaced wherever it has
+  them. Where a surface without a face would come to bound that, it is refused, or gives the solid that the faces describe,
+  with every face, edge and corner kept and moved. `Solid.fromFaces_spec`: where faces of a flat solid are deleted, the solid described by the faces left has the points
   of the solid outside the regions that `fromFaces` names. That a deleted face passes through each of these
-  (`Spec.fromFacesOpen`), and the same for curved faces (`Spec.fromFacesCurved`), is stated and not proved.
+  (`Spec.fromFacesOpen`), the same for curved faces (`Spec.fromFacesCurved`), and that a boundary moved so bounds one solid
+  (`Spec.movesAlone`), are stated and not proved.
 * `Spec.blocksDecided_holds`: for a Boolean combination of blocks with rational corners, the tactic `block_volume` proves that
   the kernel reports the volume of the regularized solid. It runs the kernel on that one recipe in Lean's proof checker,
   so it says nothing of other recipes.

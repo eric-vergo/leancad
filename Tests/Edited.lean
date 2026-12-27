@@ -30,17 +30,22 @@ def Boxes.solid (s : Boxes) : Solid :=
   let one := fun (b : Box) => block (at_ b.1) (at_ b.2)
   s.cut.foldl (fun s b => s \ one b) (unions (s.add.map one))
 
-/-- The volume, as the sum over the cells into which all corners divide space. -/
-def Boxes.volume (s : Boxes) : Rat :=
-  let spans := fun (f : Rat × Rat × Rat → Rat) =>
-    let l := (((s.add ++ s.cut).flatMap fun (a, b) => [f a, f b]).mergeSort (· ≤ ·)).eraseDups
-    l.zip (l.drop 1)
-  let within := fun (x y z : Rat) (b : Box) =>
-    b.1.1 < x && x < b.2.1 && b.1.2.1 < y && y < b.2.2.1 && b.1.2.2 < z && z < b.2.2.2
-  (spans (·.1)).foldl (init := 0) fun v (x, x') => (spans (·.2.1)).foldl (init := v) fun v (y, y') =>
-    (spans (·.2.2)).foldl (init := v) fun v (z, z') =>
-      let here := within ((x + x') / 2) ((y + y') / 2) ((z + z') / 2)
-      if s.add.any here && !s.cut.any here then v + (x' - x) * (y' - y) * (z' - z) else v
+/-- The coordinates of the corners along each axis, in order. -/
+def Boxes.ticks (s : Boxes) : Array (Array Rat) := #[(·.1), (·.2.1), (·.2.2)].map fun (f : Rat × Rat × Rat → Rat) =>
+  (((s.add ++ s.cut).flatMap fun (a, b) => [f a, f b]).mergeSort (· ≤ ·)).eraseDups.toArray
+
+def Boxes.has (s : Boxes) (p : Rat × Rat × Rat) : Bool :=
+  let within := fun (b : Box) => b.1.1 < p.1 && p.1 < b.2.1 && b.1.2.1 < p.2.1 && p.2.1 < b.2.2.1 && b.1.2.2 < p.2.2 && p.2.2 < b.2.2.2
+  s.add.any within && !s.cut.any within
+
+/-- The middle and the volume of each cell into which all corners divide space. -/
+def Boxes.cells (s : Boxes) : List ((Rat × Rat × Rat) × Rat) :=
+  let spans := s.ticks.map fun l => l.toList.zip (l.toList.drop 1)
+  (spans[0]!).flatMap fun (x, x') => (spans[1]!).flatMap fun (y, y') => (spans[2]!).map fun (z, z') =>
+    (((x + x') / 2, (y + y') / 2, (z + z') / 2), (x' - x) * (y' - y) * (z' - z))
+
+/-- The volume, as the sum over the cells. -/
+def Boxes.volume (s : Boxes) : Rat := s.cells.foldl (fun v (p, w) => if s.has p then v + w else v) 0
 
 /-- A block of `length` by 4 by 4 with a step 2 high and 2 wide over each of the `spans` of its length. -/
 def steps (length : Rat) (spans : List (Rat × Rat)) : Boxes :=
@@ -144,9 +149,9 @@ def roundChecks : List (String × Bool) :=
 
 /-- Random shapes, each with how its edits come out: whether one is wrong, and whether the deletion of its first step or pocket is
 refused. -/
-def randomChecks (seed count : Nat) : List (String × Task (Option Bool)) :=
+def randomChecks (seed count : Nat) : List (String × (Unit → Option Bool)) :=
   let (shapes, _) := ((List.range count).mapM fun i => random (2 + i % 3)).run seed
-  shapes.zipIdx.map fun (s, i) => (s!"random shape {i}", Task.spawn fun _ =>
+  shapes.zipIdx.map fun (s, i) => (s!"random shape {i}", fun _ =>
     let v := rat s.volume
     let (b, step, left) := match s.add, s.cut with
       | a :: b :: more, _ => (b, true, { s with add := a :: more })
@@ -157,6 +162,98 @@ def randomChecks (seed count : Nat) : List (String × Task (Option Bool)) :=
       has (rat (raised s (21 / 4))) (s.solid.edited (lift 5 (21 / 4))) && (!gone.isOk || has (rat left.volume) gone)
     if right then some gone.isOk else none)
 
+/-! ### Faces moved past others -/
+
+/-- A plane across an axis: the number of the axis, and where. -/
+abbrev Cross := Nat × Rat
+
+/-- `p` with its coordinate along the axis `i` put at `x`. -/
+def put (i : Nat) (x : Rat) (p : Rat × Rat × Rat) : Rat × Rat × Rat :=
+  if i == 0 then (x, p.2) else if i == 1 then (p.1, x, p.2.2) else (p.1, p.2.1, x)
+
+def along (i : Nat) (p : Rat × Rat × Rat) : Rat := if i == 0 then p.1 else if i == 1 then p.2.1 else p.2.2
+
+/-- The area of the faces across the axis of `c` that lie in that plane and look ahead, and of those that look back. -/
+def Boxes.areas (s : Boxes) (c : Cross) : Rat × Rat :=
+  let one := { add := s.add.map fun (a, b) => (put c.1 0 a, put c.1 1 b), cut := s.cut.map fun (a, b) => (put c.1 0 a, put c.1 1 b) : Boxes }
+  -- A plane just before `c` and one just after it, as near as no other corner is.
+  let near := ((s.ticks[c.1]!).toList.filter (· != c.2)).foldl (fun d x => min d (abs (x - c.2) / 2)) 1
+  one.cells.foldl (init := (0, 0)) fun (ahead, back) (p, area) =>
+    match s.has (put c.1 (c.2 - near) p), s.has (put c.1 (c.2 + near) p) with
+    | true, false => (ahead + area, back)
+    | false, true => (ahead, back + area)
+    | _, _ => (ahead, back)
+where abs (x : Rat) : Rat := if x < 0 then -x else x
+
+/-- The planes that hold faces, each with whether these look ahead. -/
+def Boxes.faces (s : Boxes) : List (Cross × Bool) := (List.range 3).flatMap fun i => (s.ticks[i]!).toList.flatMap fun x =>
+  let (ahead, back) := s.areas (i, x)
+  (if ahead != 0 then [((i, x), true)] else []) ++ if back != 0 then [((i, x), false)] else []
+
+/-- The blocks with every corner in the plane `c` moved to `x`. -/
+def Boxes.moved (s : Boxes) (c : Cross) (x : Rat) : Boxes :=
+  let go := fun p => if along c.1 p == c.2 then put c.1 x p else p
+  { add := s.add.map fun (a, b) => (go a, go b), cut := s.cut.map fun (a, b) => (go a, go b) }
+
+/-- The edit that moves the plane `c` to `x`. -/
+def shift (c : Cross) (x : Rat) (t : Surf) : Res (Option Surf) :=
+  let plane := fun (x : Rat) => Surf.plane (vec (.ofRat (along 0 (put c.1 1 (0, 0, 0)))) (.ofRat (along 1 (put c.1 1 (0, 0, 0))))
+    (.ofRat (along 2 (put c.1 1 (0, 0, 0))))) (.ofRat x)
+  pure <| some <| match t.same (plane c.2) with
+    | some turned => (plane x).facingOut (!turned)
+    | none => t
+
+/-- What comes of moving a plane: the recipe moved, the boundary moved, a refusal, or a wrong solid. -/
+inductive Move where
+  | recipe | faces | refused | wrong
+  deriving BEq, Repr
+
+/-- Move the plane `c` of the solid to `x`, and compare with the blocks. Where the blocks moved have faces in the planes that the
+faces go to alone, these are right, point by point. Where they have another, that is of a corner hidden before, and only
+the boundary moved is right: its volume has grown by what the moved faces sweep. -/
+def judge (s : Boxes) (c : Cross) (x : Rat) : Move :=
+  match s.solid.edited (shift c x) with
+  | .error _ => .refused
+  | .ok t =>
+    let m := s.moved c x
+    let to := s.faces.map fun (d, ahead) => (if d == c then (c.1, x) else d, ahead)
+    let (ahead, back) := s.areas c
+    let at_ := fun (p : Rat × Rat × Rat) => vec (.ofRat p.1) (.ofRat p.2.1) (.ofRat p.2.2)
+    if m.faces.all to.contains then
+      if has (rat m.volume) (pure t) && m.cells.all fun (p, _) => t.holds (at_ p) == m.has p then .recipe else .wrong
+    else if has (rat (s.volume + (x - c.2) * (ahead - back))) (pure t) then .faces else .wrong
+
+/-- A block with `k` pockets, pins, steps and through holes, which may overlap and share planes, and a move of one of the planes. -/
+def crossing (k : Nat) : StateM Nat (Boxes × Cross × Rat) := do
+  let mut s : Boxes := { add := [((0, 0, 0), (10, 8, 5))] }
+  for _ in List.range k do
+    let halves := fun (low n : Nat) => do return mkRat (low + (← pick n)) 2
+    let (x, y, w, d) := (← halves 1 14, ← halves 1 10, ← halves 1 8, ← halves 1 7)
+    let (z, h) := (← halves 1 9, ← halves 1 6)
+    let foot := fun (low high : Rat) => ((x, y, low), (x + w, y + d, high))
+    match ← pick 5 with
+    | 0 => s := { s with cut := s.cut ++ [foot (-1) 9] }
+    | 1 | 2 => s := { s with cut := s.cut ++ [foot z 9] }
+    | 3 => s := { s with add := s.add ++ [foot 5 (5 + h)] }
+    | _ => s := { s with add := s.add ++ [foot z (5 + h)] }
+  let (a, b) := (s.add ++ s.cut)[← pick (k + 1)]!
+  let i ← pick 3
+  let x := along i (if (← pick 2) == 0 then a else b)
+  return (s, (i, x), x + mkRat ((1 + (← pick 10)) * (if (← pick 2) == 0 then 1 else -1)) 4)
+
+def moveChecks (seed count : Nat) : List (Boxes × Cross × Rat) :=
+  (((List.range count).mapM fun i => crossing (2 + i % 3)).run seed).1
+
+/-- Two pockets, one of which grows into the other, two pins that do, and one hidden in a block that the block's end passes. -/
+def crossed : List (String × Boxes × Cross × Rat × Move) :=
+  let base : Box := ((0, 0, 0), (10, 6, 4))
+  let two : Boxes := { add := [base], cut := [((1, 1, 2), (3, 3, 8)), ((5, 2, 1), (7, 4, 8))] }
+  let pins : Boxes := { add := [base, ((1, 1, 4), (3, 3, 8)), ((5, 2, 4), (7, 4, 6))] }
+  [("a pocket grows into another", two, (0, 3), 6, .recipe), ("a pocket's wall stops before the other", two, (0, 3), 4, .recipe),
+   ("a pocket's wall stops at the other", two, (0, 3), 5, .recipe), ("a pocket grows over the other", two, (0, 3), 8, .recipe),
+   ("the other pocket grows back", two, (0, 5), 2, .recipe), ("a pin grows into another", pins, (0, 3), 6, .recipe),
+   ("a block's end passes the end of a part inside it", { add := [base, ((2, 1, 1), (5, 3, 3))] }, (0, 10), 4, .faces)]
+
 /-- Run the tests, print each that fails and a line that counts them, and return how many failed. -/
 def run (say : String → IO Unit) : IO Nat := do
   let mut failed := 0
@@ -165,12 +262,30 @@ def run (say : String → IO Unit) : IO Nat := do
     if !ok then
       failed := failed + 1
       say s!"FAILED {name}"
+  -- The random shapes go one after the other, as each is measured on several tasks of its own.
   let random := randomChecks 5 40
+  let mut made := 0
   for (name, t) in random do
-    if t.get.isNone then
+    let right := t ()
+    if right == some true then made := made + 1
+    if right.isNone then
       failed := failed + 1
       say s!"FAILED {name}: an edit has a wrong volume"
-  let made := random.countP (·.2.get == some true)
+  for (name, s, c, x, want) in crossed do
+    let got := judge s c x
+    if got != want then
+      failed := failed + 1
+      say s!"FAILED {name}: {repr got}"
+  let moves := moveChecks 7 120
+  let mut got : List Move := []
+  for (s, c, x) in moves do
+    let m := judge s c x
+    got := m :: got
+    if m == .wrong then
+      failed := failed + 1
+      say s!"FAILED {s.add} less {s.cut}: {c} moved to {x} gives a wrong solid"
+  say s!"{crossed.length} faces moved past others, {moves.length} random moves: {got.count .recipe} as the recipe says, {got.count .faces} with \
+    the shape kept, {got.count .refused} refused"
   -- A deletion may be refused, where the faces left do not tell what becomes of a region. Most are not.
   if made < 34 then
     failed := failed + 1
