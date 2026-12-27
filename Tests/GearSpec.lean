@@ -131,6 +131,11 @@ def misfits : List (String × Spec × Spec × String) :=
     ("a ring for another gear", ringSpec 2 42 30 10 100, spur 15, "mate of 15"), ("a ring too near", spur 38, ringSpec 2 42 38 10 100, "run into each other"),
     ("ring and ring", ringed, ringed, "do not run"), ("bevel and spur", bevels 20 30 90, spur 30, "do not run"),
     ("shifts below 0 without a mate", toothedSpec 1 30 5 (shift := some (-0.5)), toothedSpec 1 30 5 (shift := some (-0.5)), "make it for a mate"),
+    -- The gear's flank ends at 5.955 on the line of contact and the ring's begins at 9.600.
+    ("a helical gear that does not reach its ring", toothedSpec 1 11 20 (helix := 30) (shift := some 1),
+      ringSpec 1 76 11 20 200 (helix := 30) (shift := some (-1)) (pinionShift := some 1), "do not reach each other"),
+    ("a herringbone gear that does not reach its ring", toothedSpec 1 14 40 (helix := 30) (double := true) (shift := some 1),
+      ringSpec 1 79 14 40 200 (helix := 30) (double := true) (shift := some (-1)) (pinionShift := some 1), "do not reach each other"),
     ("two shaft angles", bevels 20 30 90, bevels 30 20 80, "one angle"), ("another cone", bevels 20 30 90, bevels 20 30 90, "cones differ"),
     ("two worms", wormSpec 2 1 20 40, wormWheelSpec 2 30 2 20 12, "both have to have"),
     ("worm and wheel of two hands", wormSpec 2 2 20 40, wormWheelSpec 2 30 2 20 12 (hand := .left), "hands")]

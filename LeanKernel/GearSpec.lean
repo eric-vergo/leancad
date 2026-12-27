@@ -946,7 +946,17 @@ where
     let wide := min (Iv.ofSurd g.width).mid (Iv.ofSurd h.width).mid
     let x := g.across
     let over_ := wide * (x.tanHelix.mid * x.cosHelix.mid) / (2 * quarterTurn * (Iv.ofSurd g.module).mid)
-    let e := cut (e + if g.double then over_ / 2 else over_)
+    lasting g h e (if g.double then over_ / 2 else over_)
+  /-- The contact ratio `e` of a section across the axes with the overlap `more` of teeth at an angle. Where the teeth do not touch in a section, `e` is not above
+  0, and then they touch nowhere, however long they are: every section is like the others, but turned. -/
+  lasting (g h : Spec) (e more : Rat) : Res Rat := do
+    if e ≤ 0 then
+      let slant := if g.angle = 0 then "" else ", and the angle of the teeth cannot make up for that"
+      let near := if h.kind matches .ring _ then "each other" else "0"
+      refuse .invalid (s!"{g.told} of {g.teeth} teeth and {h.told} of {h.teeth} with the profile shifts {shown g.shift} and {shown h.shift}: their teeth " ++
+        s!"do not reach each other in any section across the axes{slant}; take shifts nearer to {near}, or more teeth")
+        [.number (.ofRat g.shift), .number (.ofRat h.shift), .number (.ofRat g.teeth), .number (.ofRat h.teeth)]
+    let e := cut (e + more)
     if e < 1 then
       refuse .invalid (s!"{g.told} of {g.teeth} teeth and {h.told} of {h.teeth}: only {Iv.decimalOf e 2} teeth would be in contact on average, " ++
         "and it takes 1 for an even motion; take more teeth") [.number (.ofRat g.teeth), .number (.ofRat h.teeth)]
@@ -1026,8 +1036,9 @@ where
     let small := s.distance - Iv.ofSurd g.width
     let long := Iv.acosh (quot (s.distance * s.distance + small * small) (ofRat 2 * s.distance * small)) Iv.bits
     let over_ := if g.angle = 0 then 0 else g.teeth * s.spiral.mid.abs * long.mid / (4 * quarterTurn)
+    let e ← lasting g h e over_
     let (c, si) := turning a (mkRat 1 (2 ^ 40))
-    return ⟨ofRat 0, cut (e + over_), seated (0, 0, 0) (c, 0, -si) (0, 1, 0) (si, 0, c) (180 + 180 / h.teeth)⟩
+    return ⟨ofRat 0, e, seated (0, 0, 0) (c, 0, -si) (0, 1, 0) (si, 0, c) (180 + 180 / h.teeth)⟩
   /-- The worm `g` and the wheel `h`, where the wheel is the second one if `last`. -/
   crossed (g h : Spec) (across : Surd) (starts : Nat) (across' : Surd) (last : Bool) : Res Place := do
     unless g.teeth = starts && across == across' do
