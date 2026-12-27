@@ -374,14 +374,35 @@ def raised : Res Solid := Lettering.mark plate face { lettering with role := .ra
 The patch starts at the frame origin and extends along its two in-plane axes. The
 third axis points out of the part. The patch here is 16 by 8 with two units of backing.
 The first cell starts at `(x, y)`. Each step is the scaled advance plus `gap`.
-`Examples/FaceText.lean` gives a letter with a hole and a space that advances the row.
+Supply a table entry for each character, even a space. In `Examples/FaceText.lean`,
+the table `Lettering.Sample.glyphs` gives the O a square opening and the space
+an empty outline. With `Lettering.Sample.relief`, the I starts at x = 6
+in `OI` and x = 9 in `O I`.
 
-Missing characters, text outside the patch and undersized features are refused.
-In each scaled glyph, `least` sets a lower bound on each edge length and each distance from a
-vertex to a side that does not end there. A short chord can therefore fail even
-on a broad stroke. At both sides of each cell, twice the margin plus `gap` must
-reach `least`. The host must fill the whole backing and leave room in front.
-The check can refuse a patch spanning two joined blocks if neither covers it alone.
+Missing characters, cells outside the patch and undersized features are refused.
+A cut must be shallower than the backing.
+The host must fill the whole backing and leave room in front for the specified
+depth. The check can refuse a patch spanning two joined blocks if neither
+covers it alone. A smaller patch on just one block can then work.
+
+In each scaled glyph, `least` sets a minimum edge length and minimum distance from
+a vertex to a side that does not end there, including sides of holes. Equality
+is allowed. Leave off the repeated closing point to avoid a zero-length edge.
+A short chord can fail even on a broad stroke. At both sides of each cell,
+twice the margin plus `gap` must reach `least`.
+
+Two theorems in `LeanKernel.Lettering` apply whenever `mark` succeeds.
+
+* `mark_observation` in `Proofs.LetterObservation` reads the finished part
+  halfway through the specified depth. Within the patch, gaps below the face
+  for a cut or material above it for relief give exactly the filled glyphs
+  laid out in string order. This uses the raw point set. Different characters
+  may share an outline, so the shape alone need not identify the string.
+* `physical_spacing` in `Proofs.LetterPhysical` gives the edge and vertex
+  bounds in three dimensions at that same level. Points in different glyphs
+  are separated by at least the requested minimum. The sides
+  meeting at a corner may taper to a sharp tip. The bounds do not certify
+  clearance for a cutter of any particular radius.
 
 ## A memo of curves
 
