@@ -269,6 +269,11 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   touched overlap afterwards. A feature is named as at the front of its faces' names, or after the name and number of a copy: `up` in
   `up.wall` and `mir.2.up.wall`, not in `cuts.up.plane`. Do it before the edges there are rounded, or pick the rounds too. Where a
   face would vanish, it is refused, with an amount that fits if one is found.
+* `filletedAcross one other r` rounds from one face to another that it need not meet, over a chamfer, a smaller round, a step, a
+  groove or a web between them (`LeanKernel/Across.lean`). `filletedOver one middle other` rounds the face `middle` away into the two
+  beside it, as the top of a rib, with the one ball that touches all three, and `radiiOver` gives its radius, which is exact. The
+  faces and those between them run along one line or round one axis; others are refused. A radius that is too small to reach over
+  what is between, or too large for a face, is refused with one at the end of what fits, where it is found and can be made.
 * `filletedOnEach` makes rounds of several radii at once. `shelledOn faces t` hollows a part out to a wall of thickness `t`, open at
   `faces`, and with `(outward := true)` puts the wall round it. The far side of the wall behind `base.right` is `hollow.base:right` for
   the feature `hollow` that makes the shell. `draftedOn faces pull level a` tilts faces, which keep their names.
@@ -538,6 +543,9 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   and every real root is among them.
 * `curve_roots_spec`: the roots that `Curve.roots` gives for $a x^2 + b x + c$ are roots, and every real root is among
   them unless `a` and `b` are both zero.
+* `balls_sound`: each ball that `Solid.balls` finds for a round between faces satisfies the three conditions it is found from, and
+  `tangent_line` and `tangent_circle` say that such a condition is that of touching a side. That the right one of several balls is
+  taken, and that the solid made is the one it leaves, is not covered.
 * `Val.isZero_spec`: a measure that the kernel reports as zero is zero, so a test that checks a volume or an area against
   its formula checks it exactly. `noTurn_spec`: a sum of integer multiples of arc cosines and inverse hyperbolic cosines
   is zero where the rotations they describe compose to the identity and the sum lies within less than one revolution of
@@ -822,6 +830,12 @@ of one size rolls along it, but one that grows evenly from the tip does, and all
 for edges picked by name and the radius at their farthest end. A set-back takes the tips apart, so it comes after. The boundary of the
 result has to have the new face with a line along each of the two cones and one edge at each end, and the edges that the round does not
 reach have to be there as they were. Otherwise the round is refused.
+
+A round between two faces that do not meet is found in the cross-section that they share with all faces between them (`Run`). There
+each face is a line or a circle, so that a disc with the centre $(x, y)$ and the radius $r$ touches it where a polynomial in $(x, y, r)$
+is zero that is linear for a line and $x^2 + y^2 - r^2$ and a linear part for a circle. Two sides and a given radius, or three sides, leave
+one equation of degree two at most (`balls`), so the radius of a round over a face is found by square roots. What lies between the
+disc and the outline is taken at a ridge and filled in a hollow (`Rest.region`), and the disc has to clear every face between.
 
 A round's disc is tangent to its edge's own two faces, wherever other faces are, as in a groove narrower than the disc is
 wide. A round is refused where one of those faces is narrower than the round at any place along the edge and the solid goes
