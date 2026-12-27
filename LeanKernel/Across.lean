@@ -357,10 +357,10 @@ def Rest.tucked (t : Rest) : Bool := t.run.over.all fun ((z, _, _), z') => [z, z
 /-- `t.covers s b made` refuses the round of the ball `t`, which makes `made` of the solid `s` with the boundary `b`, where it leaves a
 part of the length out. The lines along which the ball touches the two faces are divided where a surface of `s` crosses either and where
 one of the edges `ways` between the two faces ends, so that one place decides for each piece. Where both faces reach the ball, or
-one does and an edge that the round goes over is there, or a whole way from the one face to the other, what is made has to follow
-the ball and not the face. A place where neither face reaches the ball, as in a slot through both, is left as it is. -/
+a middle face does, or an edge that the round goes over is there, or one face does beside another whole way to the other, what is
+made has to follow the ball and not the face. A place with none of these, as in a slot through all of it, has nothing to round. -/
 def Rest.covers (t : Rest) (s : Solid) (b : Brep) (ways : List (List Edge)) (made : Solid) : Res Unit := do
-  let ⟨w, o, r, x, y, _⟩ := t
+  let ⟨w, o, r, x, y, touched⟩ := t
   let c := w.edge
   let (f, i, n) := c.frame
   let d := i.cross n
@@ -389,7 +389,8 @@ def Rest.covers (t : Rest) (s : Solid) (b : Brep) (ways : List (List Edge)) (mad
   let turn := fun (z : P2) (on : Bool) => (if on then (o.2 - z.2, z.1 - o.1) else (z.2 - o.2, o.1 - z.1) : P2)
   let on := w.left == c.convex
   let ((_, _, g), (_, _, h)) := w.last
-  let beds := [(x, g, turn x on), (y, h, turn y !on)].map fun (z, side, v) =>
+  let middle ← (touched.drop 2).filterMapM fun (p, _, m) => do return (← m.touch p o r !c.convex).map fun z => (z, m, turn z on)
+  let beds := ([(x, g, turn x on), (y, h, turn y !on)] ++ middle).map fun (z, side, v) =>
     let ball : P2 := ((o.1 - z.1) / 2, (o.2 - z.2) / 2)
     let face : P2 := match side.centre with
       | none => (0, 0)
@@ -408,8 +409,9 @@ def Rest.covers (t : Rest) (s : Solid) (b : Brep) (ways : List (List Edge)) (mad
       let step := fun (a : P2) => Surf.along (f' + up z) (up v) (up a)
       (is s (step a) && isnt s (step a'), isnt made (step a))
     let runs := fun ((e, z) : Edge × P2) => show Res Bool from return !(← waysFrom b e (f' + up z)).isEmpty
-    let beside := (← over.anyM runs) || (← ways.anyM (·.allM runs))
-    if (here.all (·.1) || beside && here.any (·.1)) && here.any fun (there, done) => there && !done then
+    let some_ := here.any (·.1)
+    let asked := (here.take 2).all (·.1) || (here.drop 2).any (·.1) || (← over.anyM runs) || some_ && (← ways.anyM (·.allM runs))
+    if asked && !(some_ && here.all fun (there, done) => !there || done) then
       refuse .unsupported ("what lies between the two faces changes along them, and the ball does not rest everywhere as it does at " ++
         "one place: a part would be left without a round; make the round before the notch or the boss that is in the way") [.point m]
 

@@ -276,6 +276,7 @@ def blocked : List (String × String × List String × String × String × Strin
   ("blocks g1.91", "0,0 10,0 10,2 3,2 3,1 2,1 2,10 0,10", ["+1/8,45/8,25/8,49/8,57/8,81/8"], "c", "", "f", q 3, "422.978228"),
   ("a block that stands out past the side of a rib", "0,0 10,0 10,2 6,2 6,8 4,8 4,2 0,2", ["-25/8,33/8,1/8,33/8,45/8,25/8", "+25/8,57/8,9/8,33/8,69/8,25/8"], "d", "e", "f", 0, ""),
   ("a pocket behind the wall over a part", "0,0 10,0 10,2 4,2 2,4 2,10 0,10", ["-9/8,29/8,-1,49/8,41/8,4"], "c", "", "e", q 4, ""),
+  ("a boss before one side of a rib and a notch in the other", "0,0 10,0 10,2 8,2 6,8 4,8 2,2 0,2", ["+49/8,37/8,3,53/8,73/8,7", "-17/8,53/8,3,41/8,69/8,7"], "d", "e", "f", 0, ""),
   ("a notch in a corner", "0,0 10,0 10,10 0,10", ["-77/8,49/8,1,89/8,85/8,3"], "b", "", "c", q 2, "")]
 
 def withBlocks (l : String) (blocks : List String) : Res Solid := do
