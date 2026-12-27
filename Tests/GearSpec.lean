@@ -124,7 +124,11 @@ def refusals : List (String × Spec × String) :=
 def misfits : List (String × Spec × Spec × String) :=
   let spur := fun (z : Nat) => toothedSpec 2 z 10
   let turned := fun (hand : Approx.Hand) (angle : Rat) => toothedSpec 2 20 10 (helix := angle) (hand := hand)
-  [("two modules", spur 20, toothedSpec 1 20 10, "one module"), ("two pressure angles", spur 20, toothedSpec 2 20 10 (pressure := 25), "pressure"),
+  -- The tips of these two overlap by less than the enclosures of the sizes are wide.
+  let edge : Rat := 0.4067057108483663867284889456
+  [("a ring too near by less than the enclosures tell", toothedSpec 2 30 10 (shift := some edge),
+      ringSpec 2 37 30 10 100 (shift := some edge) (pinionShift := some edge), "run into each other"),
+    ("two modules", spur 20, toothedSpec 1 20 10, "one module"), ("two pressure angles", spur 20, toothedSpec 2 20 10 (pressure := 25), "pressure"),
     ("one hand", turned .right 20, turned .right 20, "left-handed"), ("two angles", turned .right 20, turned .left 25, "same angle"),
     ("tips not cut", toothedSpec 2 8 10, spur 20, "make it for a mate of 8 teeth with the profile shift 0.533"), ("two of 6 teeth", toothedSpec 2 6 10 (mate := some { teeth := 6, shift := 0.65 }),
       toothedSpec 2 6 10 (mate := some { teeth := 6, shift := 0.65 }), "on average"),
