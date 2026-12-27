@@ -262,11 +262,13 @@ def Net.mesh (n : Net) (fine : Float := 1 / 2000) : Except String Mesh := do
         let run := runs[e.piece]!
         let order := (Array.range run.size).map fun k => if e.fwd then k else run.size - 1 - k
         return order.map fun k => (((run[k]!.par[2 * e.slot]!, run[k]!.par[2 * e.slot + 1]!) : Flat), place e.piece k)
-      -- The end of an edge is the start of the next, but at a tip, where they are apart in the parameters. A flat face is not seen in these.
+      -- The end of an edge is the start of the next, but at a tip, where they are apart in the parameters. A flat face is not seen in these. The parameters of
+      -- one vertex on two edges are known less well than the vertex, but are nearer than a place that a curve is traced in.
       let m := around.size
       let around := (Array.range m).filterMap fun i =>
         let ((u, v), p) := around[i]!; let ((u', v'), p') := around[(i + 1) % m]!
-        if if flat then (p - p').len == 0 else (u - u').abs + (v - v').abs < Tol.corner / 8 then none else some ((u, v), p)
+        let one := (p - p').len == 0
+        if one && flat || (u - u').abs + (v - v').abs < (if one then Tol.short else Tol.corner / 8) then none else some ((u, v), p)
       if f.out then around else around.reverse
     let ends := loops.flatten.map (·.1)
     -- The sides of the triangles of a flat face are straight in its plane, and in the parameters of its surface they need not be.
