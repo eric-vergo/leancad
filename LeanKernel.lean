@@ -11,6 +11,7 @@ import LeanKernel.Select
 import LeanKernel.Several
 import LeanKernel.Cutting
 import LeanKernel.Copies
+import LeanKernel.Datum
 import LeanKernel.Moving
 import LeanKernel.Joining
 import LeanKernel.Overlap
