@@ -276,6 +276,43 @@ def crossed : List (String × Boxes × Cross × Rat × Move) :=
    ("the other pocket grows back", two, (0, 5), 2, .right), ("a pin grows into another", pins, (0, 3), 6, .right),
    ("a block's end passes the end of a part inside it", { add := [base, ((2, 1, 1), (5, 3, 3))] }, (0, 10), 4, .right)]
 
+/-- Two half pipes, one from `z = 0` to `10` and one from `14` to `24`, with a bore of radius 1 through the wall of the lower one at `z = 5`.
+Where `one` holds, a whole pipe from `10` to `14` joins them. The walls of both lie on the same cylinders. -/
+def halves (one long : Bool) : Solid :=
+  let pipe := cylinder (vec 0 0 0) (vec 0 0 24) 6 \ cylinder (vec 0 0 (-1)) (vec 0 0 25) 4
+  let both := block (vec 0 (-8) (-1)) (vec 8 8 10) ∪ block (vec (-8) (-8) 14) (vec 0 8 25)
+  (pipe ∩ if one then both ∪ block (vec (-8) (-8) 10) (vec 8 8 14) else both) \
+    cylinder (vec (if long then -8 else 0) 0 5) (vec 8 0 5) 1
+
+/-- What becomes of the bore of `halves` where its wall is moved up by `h`, more than its width: refused, right, where the solid has nothing on the
+side of the lower half there, has something where the bore was, and the upper half has no hole, or wrong. -/
+def bored (one long : Bool) (h : Rat) : Move :=
+  match (halves one long).edited fun t => pure (some (if (t.same (.cyl (vec 0 0 5) (vec 1 0 0) 1)).isSome then
+      .cyl (vec 0 0 (.ofRat (5 + h))) (vec 1 0 0) 1 else t)) with
+  | .error _ => .refused
+  | .ok t => if !t.holds (vec 5 0 (.ofRat (5 + h))) && t.holds (vec 5 0 5) && t.holds (vec (-5) 0 19) then .right else .wrong
+
+/-- Two towers side by side with their fronts in one plane and their backs in another, and a tunnel through one of them. -/
+def towers : Boxes := { add := [((0, 0, 0), (4, 4, 6)), ((6, 0, 0), (10, 4, 5))], cut := [((1, -1, 1), (2, 5, 2))] }
+
+/-- Holes that go to another part of the solid, on the same surfaces. The last is known to be wrong: the halves are one shell, and nothing asks
+where on it the bore goes. -/
+def switched : List (String × Move × Move) := [
+  ("a bore moves in a half pipe", bored false false 2, .right), ("and a long one", bored false true 2, .right),
+  ("a bore moves to the other half pipe", bored false false 14, .refused), ("and a long one", bored false true 14, .refused),
+  ("a tunnel moves in its tower", jumped 1, .right), ("a tunnel moves to the other tower", jumped 6, .refused),
+  ("a bore moves in one of two joined halves", bored true false 2, .right),
+  ("known to be wrong: a bore moves to the other of two joined halves", bored true false 14, .wrong)]
+where
+  /-- The tunnel of `towers`, moved along by `x`. -/
+  jumped (x : Rat) : Move :=
+    match towers.solid.edited fun t => do
+        let t' ← shift (0, 1) (1 + x) t
+        if t' == some t then shift (0, 2) (2 + x) t else return t' with
+    | .error _ => .refused
+    | .ok t => if has (rat ({ towers with cut := [((1 + x, -1, 1), (2 + x, 5, 2))] }).volume) (.ok t) &&
+        t.holds (vec 9 2 (.ofRat (3 / 2))) then .right else .wrong
+
 /-- Run the tests, print each that fails and a line that counts them, and return how many failed. -/
 def run (say : String → IO Unit) : IO Nat := do
   let mut failed := 0
@@ -302,6 +339,10 @@ def run (say : String → IO Unit) : IO Nat := do
       if judge s c x (described block) == .wrong then
         failed := failed + 1
         say s!"FAILED {name}, recipe {i} described by its faces: wrong"
+  for (name, got, want) in switched do
+    if got != want then
+      failed := failed + 1
+      say s!"FAILED {name}: {repr got}"
   let moves := moveChecks 7 40
   let mut got : List Move := []
   for ((s, c, x), i) in moves.zipIdx do
@@ -311,6 +352,7 @@ def run (say : String → IO Unit) : IO Nat := do
     if m == .wrong || judge s c x (described block) == .wrong then
       failed := failed + 1
       say s!"FAILED {s.add} less {s.cut}: {c} moved to {x} gives a wrong solid"
+  say s!"{switched.length} holes moved, one of them known to be wrong"
   say s!"{crossed.length} faces moved past others, {moves.length} random moves, {got.count .refused} of them refused"
   -- A deletion may be refused, where the faces left do not tell what becomes of a region. Most are not.
   if made * 4 < random.length * 3 then

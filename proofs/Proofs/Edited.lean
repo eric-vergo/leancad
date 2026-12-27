@@ -9,8 +9,8 @@ import Proofs.Recipe
 
 The kernel edits the faces of a solid by `Solid.edited`. In this file we prove that it loses nothing and adds nothing. An edit that
 changes no face gives the solid itself, whatever its surfaces. One that only moves faces of a flat solid keeps every face, edge and
-corner. Or else faces pass others, and the result is the solid less all that its faces pass over going in, and with all that they
-pass over going out (`Solid.swept`). What that is depends on the boundary of the solid alone, and not on how its recipe is
+corner, in each shell of the boundary. Or else faces pass others, and the result is the solid less all that its faces pass over going
+in, and with all that they pass over going out (`Solid.swept`). What that is depends on the boundary of the solid alone, and not on how its recipe is
 written. Where faces are deleted, the solid is described by the faces left first (`Solid.fromFaces`), and we prove that this
 has the points of the solid outside the regions that it names, and bares no face that was covered.
 
@@ -152,10 +152,29 @@ theorem swapped_spec {u t : Solid} {c : Brep} {moves : List (Surf × Surf)} {lef
   · cases h
     exact ⟨r, hr, hc, points_withMark' r _⟩
 
+/-- Each shell of the boundary `c` is one shell of `b` with every face, edge and corner of it moved, and each shell of `b` is taken once. -/
+def _root_.LeanKernel.Brep.KeepsShells (b c : Brep) (move : Surf × Bool → Option (Surf × Bool)) : Prop := ∃ old new l,
+  shellsOf b = .ok old ∧ shellsOf c = .ok new ∧ (new.map c.shell).Perm l ∧ List.Forall₂ (fun p q => p.moves q move = true) (old.map b.shell) l
+
+theorem paired_spec {move : Surf × Bool → Option (Surf × Bool)} : ∀ {old l : List Brep}, edited.paired move old l = true →
+    ∃ l', l.Perm l' ∧ List.Forall₂ (fun p q => p.moves q move = true) old l'
+  | [], l, h => ⟨[], by simpa [edited.paired] using h, .nil⟩
+  | p :: old, l, h => by
+    unfold edited.paired at h
+    split at h
+    next i k =>
+      obtain ⟨hi, k, -⟩ := List.findIdx?_eq_some_iff_getElem.1 k
+      obtain ⟨l', h1, h2⟩ := paired_spec h
+      exact ⟨l[i] :: l', (List.getElem_cons_eraseIdx_perm hi).symm.trans (h1.cons _), .cons k h2⟩
+    · cases h
+
 /-- The solid `t` has the points of the recipe `u` with the surfaces `moves` replaced, and its boundary is found to be `b` with
-its faces moved, each face, edge and corner of it (`Brep.moves`). -/
+its faces moved, each face, edge and corner of it (`Brep.moves`), shell by shell (`Brep.KeepsShells`). These are told by the surfaces that
+they lie on, and not by their places. Two curved surfaces can meet at several places, and this does not say at which of them, on one shell,
+a moved face is. -/
 def KeepsShape (u t : Solid) (b : Brep) (moves : List (Surf × Surf)) : Prop := ∃ (r : Solid) (c : Brep),
-  replacing moves u = .ok r ∧ Brep.makeUnbounded r = .ok c ∧ b.moves c (some <| edited.movedTo moves ·) = true ∧ t.points = r.points
+  replacing moves u = .ok r ∧ Brep.makeUnbounded r = .ok c ∧ b.moves c (some <| edited.movedTo moves ·) = true ∧
+    b.KeepsShells c (some <| edited.movedTo moves ·) ∧ t.points = r.points
 
 theorem kept_spec {u t : Solid} {b : Brep} {moves : List (Surf × Surf)} (h : edited.kept u b moves = .ok t) :
     u.KeepsShape t b moves := by
@@ -165,9 +184,16 @@ theorem kept_spec {u t : Solid} {b : Brep} {moves : List (Surf × Surf)} (h : ed
   split at h
   · cases h
   next k =>
-    cases h
-    obtain ⟨r, hr, hc, e⟩ := swapped_spec hc
-    exact ⟨r, c, hr, hc, by simpa using k, e⟩
+    obtain ⟨old, h1, h⟩ := bind_eq_ok.1 h
+    obtain ⟨new, h2, h⟩ := bind_eq_ok.1 h
+    dsimp only at h
+    split at h
+    · cases h
+    next k' =>
+      cases h
+      obtain ⟨r, hr, hc, e⟩ := swapped_spec hc
+      obtain ⟨l, p, q⟩ := paired_spec (by simpa using k')
+      exact ⟨r, c, hr, hc, by simpa using k, ⟨old, new, l, h1, h2, p, q⟩, e⟩
 
 /-- What is seen of the faces of the boundary `b` beside their edges. -/
 def seen (b : Brep) : List Sight := (b.sights b.surfs).1.flatMap (·.2) ++ (b.sights b.surfs).2
@@ -221,6 +247,9 @@ theorem surfsOf_taken (l : List Solid) (s : Solid) : (l.foldl diff s).surfsOf = 
   induction l generalizing s with
   | nil => simp
   | cons q l ih => rw [List.foldl_cons, ih]; simp [surfsOf]
+
+theorem surfsOf_withMark (s : Solid) (m : Exactness) : (s.withMark m).surfsOf = s.surfsOf := by
+  unfold withMark; split <;> rfl
 
 theorem surfsOf_joined (l : List Solid) (s : Solid) : (l.foldl union s).surfsOf = s.surfsOf ++ l.flatMap surfsOf := by
   induction l generalizing s with
@@ -365,7 +394,8 @@ theorem sweptOver_spec {s : Solid} {b : Brep} {moves : List (Surf × Surf)} {fac
 
 /-- The recipes that `swept` gives take away what the faces pass over going in, and add what they pass over going out. -/
 theorem swept_spec {s : Solid} {b : Brep} {moves : List (Surf × Surf)} {l : List Solid} (h : s.swept b moves = some l) :
-    ∃ less more : List Solid, l = [more.foldl union (less.foldl diff s.bare), less.foldl diff (more.foldl union s.bare)] ∧
+    ∃ less more : List Solid, l = [more.foldl union (less.foldl diff s.bare), less.foldl diff (more.foldl union s.bare)].map
+        (·.withMark (s.exactness.min b.exactness)) ∧
       s.AllPassedOver b moves true less ∧ s.AllPassedOver b moves false more ∧
       ((s.surfsOf.all fun f => f matches .plane ..) = true ∨ b.Crossing moves → ∀ q ∈ less ++ more, ∀ f ∈ q.surfsOf,
         f ∈ s.surfsOf ∨ ∃ m ∈ moves, m.2 = f) := by
@@ -432,7 +462,7 @@ theorem replaced_cases {s t : Solid} {b : Brep} {moves : List (Surf × Surf)} (h
         obtain ⟨t'', -, k⟩ := Option.bind_eq_some_iff.1 k
         obtain ⟨m', k, e⟩ := Option.map_eq_some_iff.1 k
         cases e
-        exact ⟨_, _, m, m, hl, ok_of_toOption k, rfl⟩
+        exact ⟨_, _, m, _, hl, ok_of_toOption k, rfl⟩
       · obtain ⟨c, -, h⟩ := bind_eq_ok.1 h
         dsimp only at h
         split at h
@@ -466,16 +496,20 @@ theorem sweeps_of_alike {s t : Solid} {b : Brep} {moves : List (Surf × Surf)} (
       rcases h3 hc q hq f hf with k | ⟨m, k, rfl⟩
       · exact hs f k
       · exact hm m k
-  have plan : ∀ u ∈ [more.foldl union (less.foldl diff s.bare), less.foldl diff (more.foldl union s.bare)], u.Straight := by
+  have plan : ∀ u ∈ [more.foldl union (less.foldl diff s.bare), less.foldl diff (more.foldl union s.bare)].map
+      (·.withMark (s.exactness.min b.exactness)), u.Straight := by
     intro u hu f hf
     refine all f ?_
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hu
+    simp only [List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at hu
     rcases hu with rfl | rfl <;>
-      simp only [surfsOf_joined, surfsOf_taken, surfsOf_bare, List.mem_append, List.flatMap_append] at hf ⊢ <;> tauto
-  obtain ⟨e1, v1⟩ := alike_regular (plan _ (by simp)) (same _ (by simp)).1 (same (more.foldl union (less.foldl diff s.bare)) (by simp)).2
-  obtain ⟨e2, v2⟩ := alike_regular (plan _ (by simp)) (same _ (by simp)).1 (same (less.foldl diff (more.foldl union s.bare)) (by simp)).2
+      simp only [surfsOf_withMark, surfsOf_joined, surfsOf_taken, surfsOf_bare, List.mem_append, List.flatMap_append] at hf ⊢ <;> tauto
+  rw [List.map_cons, List.map_cons, List.map_nil] at plan same
+  obtain ⟨e1, v1⟩ := alike_regular (plan _ List.mem_cons_self) (same _ List.mem_cons_self).1 (same _ List.mem_cons_self).2
+  have last := List.mem_cons_of_mem ((more.foldl union (less.foldl diff s.bare)).withMark (s.exactness.min b.exactness))
+    (List.mem_singleton_self ((less.foldl diff (more.foldl union s.bare)).withMark (s.exactness.min b.exactness)))
+  obtain ⟨e2, v2⟩ := alike_regular (plan _ last) (same _ last).1 (same _ last).2
   refine ⟨less, more, h1, h2, ?_⟩
-  simp only [regular, points_joined, points_taken, points_bare] at e1 v1 e2 v2 ⊢
+  simp only [regular, points_withMark', points_joined, points_taken, points_bare] at e1 v1 e2 v2 ⊢
   exact ⟨e1, e2, v1, v2⟩
 
 /-- Where all is flat, what `edited.agrees` accepts is such a solid. -/
@@ -488,9 +522,9 @@ theorem sweeps_of_agrees {s t : Solid} {b : Brep} {moves : List (Surf × Surf)} 
   obtain ⟨less, more, rfl, -, -, h3⟩ := swept_spec hl
   refine fun u hu => List.all_eq_true.2 fun f hf => ?_
   have : f ∈ s.surfsOf ∨ f ∈ (less ++ more).flatMap surfsOf := by
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hu
+    simp only [List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at hu
     rcases hu with rfl | rfl <;>
-      simp only [surfsOf_joined, surfsOf_taken, surfsOf_bare, List.mem_append, List.flatMap_append] at hf ⊢ <;> tauto
+      simp only [surfsOf_withMark, surfsOf_joined, surfsOf_taken, surfsOf_bare, List.mem_append, List.flatMap_append] at hf ⊢ <;> tauto
   rcases this with k | k
   · exact List.all_eq_true.1 flat f k
   · obtain ⟨q, hq, k⟩ := List.mem_flatMap.1 k
