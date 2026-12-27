@@ -268,10 +268,15 @@ def last (p : Patch) : Pole := (p.net.getLastD []).getLastD default
 
 /-- The two halves of the piece `p`, across the parameter along which it is longer. -/
 def halves (p : Patch) : Patch × Patch :=
-  let far := fun (a b : Pole) => let d := b.place - a.place; let l := (d.dot d).mid; l
-  let along := far p.first ((p.net.getLastD []).headD default) + far ((p.net.headD []).getLastD default) p.last
-  let across := far p.first ((p.net.headD []).getLastD default) + far ((p.net.getLastD []).headD default) p.last
-  if (p.net.headD []).length < 2 || (p.net.length ≥ 2 && along ≥ across) then
+  -- A curve has only one direction to cut. Compare the corner distances only for a surface.
+  let longer := fun (_ : Unit) =>
+    let far := fun (a b : Pole) => let d := b.place - a.place; (d.dot d).mid
+    let along := far p.first ((p.net.getLastD []).headD default) +
+      far ((p.net.headD []).getLastD default) p.last
+    let across := far p.first ((p.net.headD []).getLastD default) +
+      far ((p.net.getLastD []).headD default) p.last
+    along ≥ across
+  if (p.net.headD []).length < 2 || (p.net.length ≥ 2 && longer ()) then
     let (a, b) := cut (List.zipWith Pole.half) p.net; (⟨a⟩, ⟨b⟩)
   else let l := p.net.map (cut Pole.half); (⟨l.map (·.1)⟩, ⟨l.map (·.2)⟩)
 
