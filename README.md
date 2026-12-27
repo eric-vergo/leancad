@@ -81,6 +81,7 @@ The kernel is in `LeanKernel/`, the proofs are a separate package in `proofs/`, 
 | `Crossing.lean` | Exact results for closed intersection curves of a circular cylinder and a quadric |
 | `Measure.lean` | Volume and area from the edges, by the theorems of **Green**, **Gauss** and **Bonnet** |
 | `Skin.lean` | Offsets: growing, shrinking, shelling and thickening solids |
+| `Alike.lean` | Whether two recipes have the same points, proved for flat faces |
 | `Edit.lean` | Chamfers, fillets, drafts, and deleting and moving faces |
 | `Round.lean` | Rounds along several edges at once, whose balls roll on over narrow faces |
 | `Upon.lean` | Whether a curve is near a surface that is given by control points, from end to end. Tested, not proved |

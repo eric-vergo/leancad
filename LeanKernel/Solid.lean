@@ -548,8 +548,10 @@ the first two coordinates are eliminated (`eliminate`), no half-space with no co
 bound, and the least bound from above on the third is not below the greatest bound from below. That comparison is what
 eliminating the third would give, without the product of the rows above and below that it would make. Each elimination
 makes a half-space for each pair of one with a positive and one with a negative coefficient; where either would make
-more than `budget`, it holds without eliminating, which is the answer that asks least of what follows. -/
-def feasible (rows : List (P3 × Surd)) (budget : Nat := 4096) : Bool :=
+more than `budget`, it holds without eliminating, which is the answer that asks least of what follows. Where `strict`
+holds, the half-spaces are open, `n · x < d`, and so are the comparisons. -/
+def feasible (rows : List (P3 × Surd)) (budget : Nat := 4096) (strict : Bool := false) : Bool :=
+  let fits := fun (d : Surd) => if strict then decide (d.sign > 0) else decide (d.sign ≥ 0)
   let size := fun (c : P3 → Surd) (l : List (P3 × Surd)) =>
     (l.filter fun (n, _) => (c n).sign > 0).length * (l.filter fun (n, _) => (c n).sign < 0).length +
       (l.filter fun (n, _) => (c n).sign = 0).length
@@ -561,8 +563,8 @@ def feasible (rows : List (P3 × Surd)) (budget : Nat := 4096) : Bool :=
   let down := l.filterMap fun (n, d) => if n.z.sign < 0 then some (d / n.z) else none
   let least := up.foldl (fun x y => if y.lt x then y else x) <$> up.head?
   let greatest := down.foldl (fun x y => if x.lt y then y else x) <$> down.head?
-  (l.all fun (n, d) => n.z.sign ≠ 0 || d.sign ≥ 0) && match least, greatest with
-    | some hi, some lo => (hi - lo).sign ≥ 0
+  (l.all fun (n, d) => n.z.sign ≠ 0 || fits d) && match least, greatest with
+    | some hi, some lo => fits (hi - lo)
     | _, _ => true
 
 /-- `boundedAbove f rows budget` holds when `f · x` is shown to be bounded above on the points in all of the half-spaces

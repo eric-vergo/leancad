@@ -159,7 +159,7 @@ theorem foldl_pick_mem {f : Surd → Surd → Surd} (hf : ∀ x y, f x y = x ∨
 theorem feasible_spec {rows : List (P3 × Surd)} {budget : Nat} (h : feasible rows budget = false) {x : V3 ℝ}
     (hx : ∀ r ∈ rows, RowHolds x r) : False := by
   unfold feasible at h
-  dsimp only at h
+  simp only [Bool.false_eq_true, ↓reduceIte] at h
   split_ifs at h
   have hf : ∀ r ∈ rows, r.1.Fit ∧ r.2.Fit := fun r hr => ⟨(hx r hr).1, (hx r hr).2.1⟩
   have f1 := eliminate_fit coord_x hf
@@ -1058,7 +1058,7 @@ theorem sums_trans {a b : List (P3 × Surd)} (h : ∀ r ∈ a, tuple r ∈ sums 
 theorem feasible_sums {rows : List (P3 × Surd)} {budget : Nat} (hf : ∀ r ∈ rows, r.1.Fit ∧ r.2.Fit) (h : feasible rows budget = false) :
     ∃ e < 0, ((0, 0, 0, e) : ℝ × ℝ × ℝ × ℝ) ∈ sums rows := by
   unfold feasible at h
-  dsimp only at h
+  simp only [Bool.false_eq_true, ↓reduceIte] at h
   split_ifs at h
   have f1 := eliminate_fit coord_x hf
   have f2 := eliminate_fit coord_y f1
