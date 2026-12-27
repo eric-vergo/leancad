@@ -373,6 +373,14 @@ def wrong (g h : Spec) : Option String := match g.meets h with
       else if g.backlash.isZero then if r.most > r.slack then s!"{r.most} apart at some time" else none
       else if r.least ≤ r.slack then "no room, for all their play" else none
 
+/-- Gears with the length by which their tips are cut for the mate, worked out with the textbook formulas
+to eight places. For a module of 1, two gears with the
+shifts `s` and `s'` whose axes are `C` apart lose `s + s' - (C - (z + z') / 2)`. With shifts that sum below 0 a tip ends at `√(r_b² + (C sin α' - l)²)`
+from the axis, and in a ring at `√(r_b² + (C sin α' + l)²)`, where the mate's flank begins at `l = r sin α - (1 - s) / sin α`. -/
+def shortened : List (String × Spec × String) :=
+  [("20 for 31", (beside 20 31).1, "0.00000000"), ("40 for 60, shifted out", { (beside 40 60 0.5 0.5).1 with module := 2 }, "0.12481590"),
+    ("30 for 30, shifted in", (beside 30 30 (-0.5) (-0.5)).1, "0.53940504"), ("a ring of 60 for 30", (inside 30 60).2, "0.12985809")]
+
 /-- Runs the tests and gives how many failed. -/
 def run (say : String → IO Unit) : IO Nat := do
   let fit := pairs.map fun (what, g, h) => (what, Task.spawn fun _ => wrong g h)
@@ -388,6 +396,10 @@ def run (say : String → IO Unit) : IO Nat := do
   let mut failed := 0
   for (what, t) in fit ++ clash ++ [("20 and 30 moved apart", apart)] do
     if let some why := t.get then failed := failed + 1; say s!"FAILED {what}: {why}"
+  for (what, g, by_) in shortened do
+    match g.cutForMate with
+    | some x => unless Iv.decimalOf x 8 = by_ do failed := failed + 1; say s!"FAILED {what}: the tips are cut by {Iv.decimalOf x 8}, not {by_}"
+    | none => failed := failed + 1; say s!"FAILED {what}: no sizes"
   say s!"gears rolled: {pairs.length} pairs that fit, {clashes.length + 1} that do not"
   return failed
 

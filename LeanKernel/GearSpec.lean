@@ -25,10 +25,17 @@ gear (`Gear.Rack`), whose numbers are rounded to about eighteen places.
   the axis. Those of a worm are of the section through its axis, and those of its wheel of the section across the wheel's axis.
 * The backlash is the play of a pair along the pitch circles. Each of the two gears gives half of it.
 
+## Stricter than need be
+
+Two rules refuse some gears that would run with the right mate. A ring has to have spaces at least 1/20 of the module wide at their roots, which a
+cutter can still reach, though the tips of its mate need less: this refuses rings with few teeth or a pressure angle near 30 degrees. And a gear has
+to have one tooth in contact on average with a rack, whatever it is to run with, though some pairs with shifts far below 0 have one with each other.
+
 ## Main definitions
 
 * `LeanKernel.Gear.Spec`: the numbers of a gear.
 * `LeanKernel.Gear.Spec.round`, `LeanKernel.Gear.Spec.flat`, `LeanKernel.Gear.Spec.cone`, `LeanKernel.Gear.Spec.screw`: its sizes.
+* `LeanKernel.Gear.Spec.cutForMate`: by how much its tips are cut for its mate.
 * `LeanKernel.Gear.Spec.checked`: the numbers, or the reason why there is no such gear.
 * `LeanKernel.Gear.Spec.meets`: the place of a second gear, or the reason why the two do not fit.
 * `LeanKernel.Gear.shiftFor`: the profile shift that a small number of teeth needs.
@@ -55,11 +62,26 @@ def sinCos (x : Iv) (n : Nat := bits) : Iv × Iv :=
   let (s, c) := (Fix.ofIv n x).sinCos n
   (s.toIv n, c.toIv n)
 
-/-- `t.arctan n` encloses the arc tangent of any number. -/
-def arctan (t : Iv) (n : Nat := bits) : Iv := ⟨(one t.lo).lo, (one t.hi).hi⟩
+/-- The lower end of `atan x n`, without the upper one. -/
+def atanLo (x : Rat) (n : Nat) : Rat :=
+  let half := fun (x : Rat) => down (x / (1 + sqrtHi (1 + x * x) n)) n
+  4 * (atanSmall (half (half x)) n).lo
+
+/-- The upper end of `atan x n`, without the lower one. -/
+def atanHi (x : Rat) (n : Nat) : Rat :=
+  let half := fun (x : Rat) => up (x / (1 + sqrtLo (1 + x * x) n)) n
+  4 * (atanSmall (half (half x)) n).hi
+
+theorem atanLo_eq (x : Rat) (n : Nat) : atanLo x n = (atan x n).lo := rfl
+theorem atanHi_eq (x : Rat) (n : Nat) : atanHi x n = (atan x n).hi := rfl
+
+/-- `t.arctan n` encloses the arc tangent of any number. Each end of `t` gives one end of it. -/
+def arctan (t : Iv) (n : Nat := bits) : Iv :=
+  ⟨if t.lo < 0 then -most (-t.lo) else least t.lo, if t.hi < 0 then -least (-t.hi) else most t.hi⟩
 where
-  small (q : Rat) : Iv := if q ≤ 1 then atan q n else let h := piTo n; let r := atan q⁻¹ n; ⟨h.lo / 2 - r.hi, h.hi / 2 - r.lo⟩
-  one (q : Rat) : Iv := if q < 0 then -small (-q) else small q
+  /-- A lower and an upper bound of the arc tangent of a number from 0 up. -/
+  least (q : Rat) : Rat := if q ≤ 1 then atanLo q n else (piTo n).lo / 2 - atanHi q⁻¹ n
+  most (q : Rat) : Rat := if q ≤ 1 then atanHi q n else (piTo n).hi / 2 - atanLo q⁻¹ n
 
 /-- `x.arccos n` encloses the arc cosine of a number between -1 and 1. -/
 def arccos (x : Iv) (n : Nat := bits) : Iv :=
@@ -161,7 +183,7 @@ def fewestTeeth : Nat := 6
 def above : Rat := 1
 /-- How far a space reaches below the pitch circle, in modules. -/
 def below : Rat := 5 / 4
-/-- The least width of a space at its root, in modules. -/
+/-- The least width of a space at its root, in modules. It is a choice: a pair runs with any width above 0. -/
 def leastSpace : Rat := 1 / 20
 
 /-- A profile shift as it is told: as a decimal where three places give it exactly. -/
@@ -205,33 +227,38 @@ def Across.rack (x : Across) (teeth : Nat) (play shift : Rat := 0) : Rack :=
 
 /-- `x.start teeth play shift n` is where the flank of a gear begins on the line of contact, from the foot of the perpendicular from the axis, for a module of 1
 across the axis: where the straight side of the rack ends, or, where the rack's corner has cut into the flank, where that ends. There the angles
-about the axis of the corner's curve and of the involute are compared at points of the corner, in enclosures. The radius of the corner is that of
-`x.rack`, a rational number. That the curve of the corner comes nearer to the axis all the way, and crosses the involute once, is not proved. -/
-def Across.start (x : Across) (teeth : Nat) (play shift : Rat) (n : Nat := Iv.bits) : Iv := Id.run do
+about the axis of the corner's curve and of the involute are compared at points of the corner, in enclosures. The radius of the corner is enclosed too,
+where `x.rack` has a rounded number. That the curve of the corner comes nearer to the axis all the way, and crosses the involute once, is not proved. -/
+def Across.start (x : Across) (teeth : Nat) (play : Iv) (shift : Rat) (n : Nat := Iv.bits) : Iv := Id.run do
   let k := n + 32
-  let r := (Across.of x.pressure x.helix).rack teeth play shift
+  let r := (Across.of x.pressure x.helix).rack teeth play.mid shift
   let y := Across.of x.pressure x.helix k
   let mul := fun (a b : Iv) => Iv.mul a b k
   let long := ofRat r.pitch
-  let centre := ofRat r.round - mul y.cosHelix (ofRat (below - shift))
-  let plain := mul long y.sin + quot (centre - mul (ofRat r.round) y.sin) y.sin k
+  let half := mul (Iv.piTo k) (ofRat (1 / 4)) + mul y.cosHelix (play * ofRat (1 / 4)) - mul (mul y.cosHelix (ofRat shift)) y.tan
+  -- The rack's tooth and its corner, as in `Rack.set`: half the width at the end, and the tangent of half the angle there.
+  let low := half - mul (mul y.cosHelix (ofRat (below - shift))) y.tan
+  let slant := quot y.cos (ofRat 1 + y.sin) k
+  let round := (quot (mul y.cosHelix (ofRat (below - above))) (ofRat 1 - y.sin) k).smaller (quot (mul low (ofRat (19 / 20))) slant k)
+  let centre := round - mul y.cosHelix (ofRat (below - shift))
+  let beside := low - mul round slant
+  let plain := mul long y.sin + quot (centre - mul round y.sin) y.sin k
   if plain.lo ≥ 0 then return plain
-  let half := mul (Iv.piTo k) (ofRat (1 / 4)) + mul y.cosHelix (ofRat (play / 4)) - mul (mul y.cosHelix (ofRat shift)) y.tan
-  let beside := half - mul (mul y.cosHelix (ofRat (below - shift))) y.tan - mul (ofRat r.round) (quot y.cos (ofRat 1 + y.sin) k)
   let base := mul long y.cos
   -- The square of the distance along the line of contact of the point of the corner at the angle `b`, and its angle from the middle of the space.
   let point := fun (b : Rat) =>
     let (s, c) := (ofRat b).sinCos k
-    let up := centre - mul (ofRat r.round) s
+    let up := centre - mul round s
     let across := -(quot (mul up c) s k)
     let far := long + up
     (mul across across + mul far far - mul base base,
-      quot (beside + mul (ofRat r.round) c - across) long k + (quot across far k).arctan k)
+      quot (beside + mul round c - across) long k + (quot across far k).arctan k)
   -- Whether the corner has cut off the involute at this point, where the enclosures tell it.
+  let first := quot half long k - involuteAngle y.tan k
   let takes := fun (b : Rat) =>
     let (d, angle) := point b
     if d.hi < 0 then some true else if d.lo < 0 then none else
-      let involute := quot half long k - involuteAngle y.tan k + involuteAngle (quot (d.sqrtOfSquare k) base k) k
+      let involute := first + involuteAngle (quot (d.sqrtOfSquare k) base k) k
       (angle - involute).signOf.map (· == 1)
   let along := fun (b : Rat) => ((point b).1.larger (ofRat 0)).sqrtOfSquare k
   let near := r.foot.2
@@ -250,9 +277,14 @@ def Across.start (x : Across) (teeth : Nat) (play shift : Rat) (n : Nat := Iv.bi
       return ⟨(along hi).lo, (along lo).hi⟩
   return ⟨0, (mul long y.sin).hi⟩
 
-/-- The smallest number of teeth that needs no profile shift with this section, by the rule of `fits`. -/
-def Across.least (x : Across) : Nat :=
-  ((List.range 60).find? fun z => 5 ≤ z && (x.rack z).runs (cut x.cosHelix.mid)).getD 60
+/-- The smallest number of teeth that needs no profile shift with this section, by the rule of `fits`. The search begins with `first` teeth, where it is
+known that fewer do not fit. -/
+def Across.least (x : Across) (first : Nat := 5) : Nat :=
+  ((List.range 60).find? fun z => first ≤ z && (x.rack z).runs (cut x.cosHelix.mid)).getD 60
+
+/-- Whether `x.least ≤ teeth`. The search goes down from `teeth`, so it ends at once where that many teeth run evenly. -/
+def Across.enough (x : Across) (teeth : Nat) : Bool :=
+  60 ≤ teeth || (List.range (teeth + 1)).reverse.any fun z => 5 ≤ z && (x.rack z).runs (cut x.cosHelix.mid)
 
 /-- The least shift, in modules, with which the straight side of the rack does not cut into the foot of the flank:
 `1 - z sin² αₜ / (2 cos β)`, rounded up to thousandths. -/
@@ -264,7 +296,7 @@ def Across.clears (x : Across) (teeth : Nat) : Rat :=
 evenly without, and else the least with which the rack does not cut into the foot of the flank. -/
 def shiftFor (teeth : Nat) (pressure : Rat := 20) (helix : Rat := 0) : Rat :=
   let x := Across.of pressure helix
-  if x.least ≤ teeth then 0 else max 0 (x.clears teeth)
+  if x.enough teeth then 0 else max 0 (x.clears teeth)
 
 /-- Two gears whose axes are parallel, for a module of 1 square to a tooth: the distance of their axes, and the tangent, the sine and the cosine of the
 pressure angle at which they run. -/
@@ -292,17 +324,17 @@ def Across.working (x : Across) (z : Nat) (s : Rat) (n : Nat := Iv.bits) : Optio
       let long := (ofRat 1 + t * t).sqrtOfSquare n
       some ⟨Iv.mul (Iv.mul plain x.cos n) long n, t, quot t long n, quot (ofRat 1) long n⟩
 
-/-- `x.clear teeth play shift w n` is where on the line of contact, from the foot of the perpendicular from its own axis, the flank of a ring has to end
-at the latest, for a module of 1 square to a tooth: where that of the gear of `teeth` teeth begins that runs in it as `w` tells. Farther in, the
-ring's tips would run into the curve of the gear's roots. -/
-def Across.clear (x : Across) (teeth : Nat) (play shift : Rat) (w : Working) (n : Nat := Iv.bits) : Iv :=
-  Iv.mul w.distance w.sin n + quot (x.start teeth play shift n) x.cosHelix n
+/-- `x.clear start w n` is where on the line of contact, from the foot of the perpendicular from its own axis, the flank of a ring has to end
+at the latest, for a module of 1 square to a tooth: where that of the gear begins that runs in it as `w` tells, which is at `start` on that gear's
+own line (`Across.start`). Farther in, the ring's tips would run into the curve of the gear's roots. -/
+def Across.clear (x : Across) (start : Iv) (w : Working) (n : Nat := Iv.bits) : Iv :=
+  Iv.mul w.distance w.sin n + quot start x.cosHelix n
 
-/-- `x.farthest teeth z play s w n` is how far from its axis a gear of `teeth` teeth may reach, for a module of 1 square to a tooth, so that its tips do not
-run into the curve of the roots of its mate, a gear of `z` teeth with the shift `s`, where the two run as `w` tells. -/
-def Across.farthest (x : Across) (teeth z : Nat) (play s : Rat) (w : Working) (n : Nat := Iv.bits) : Iv :=
+/-- `x.farthest teeth start w n` is how far from its axis a gear of `teeth` teeth may reach, for a module of 1 square to a tooth, so that its tips do not
+run into the curve of the roots of its mate, a gear whose flank begins at `start` (`Across.start`), where the two run as `w` tells. -/
+def Across.farthest (x : Across) (teeth : Nat) (start : Iv) (w : Working) (n : Nat := Iv.bits) : Iv :=
   let base := Iv.mul (quot (ofRat (teeth / 2)) x.cosHelix n) x.cos n
-  let line := (Iv.mul w.distance w.sin n - quot (x.start z play s n) x.cosHelix n).larger (ofRat 0)
+  let line := (Iv.mul w.distance w.sin n - quot start x.cosHelix n).larger (ofRat 0)
   (base * base + line * line).sqrtOfSquare n
 
 /-! ### Sizes -/
@@ -371,6 +403,15 @@ structure Screw where
   half : Iv
 deriving Repr, Inhabited
 
+/-- Numbers of a gear, or of its mate, that its sizes and its contact come from and that take long to find. Each is found when it is first asked
+for, and then passed on: a function that is given none of them as `k` finds them itself (`Spec.known`). In a pair the two gears share them. -/
+structure Known where
+  /-- Where the flank of the gear begins, and that of its mate with the play of this gear (`Across.start`). -/
+  start : Thunk Iv
+  mateStart : Thunk Iv
+  /-- How the gear runs with its mate, `none` where it has none. -/
+  working : Thunk (Option Working)
+
 namespace Spec
 variable (g : Spec)
 
@@ -402,8 +443,11 @@ def faceNames : List String :=
 /-- The hand as a sign: 1 for right-handed, -1 for left-handed. -/
 def sign : Rat := if g.hand == .right then 1 else -1
 
-/-- The backlash for a module of 1. -/
+/-- The backlash for a module of 1, rounded, for the numbers that come from the rack. -/
 def play : Rat := cut (Iv.ofSurd (g.backlash / g.module)).mid
+
+/-- The backlash for a module of 1, enclosed. -/
+def playWithin (n : Nat := Iv.bits) : Iv := quot (Iv.ofSurd g.backlash n) (Iv.ofSurd g.module n) n
 
 /-- The angle between the axes of a bevel gear and its mate, in degrees, and else 0. -/
 def shaft : Rat := if let .bevel a := g.kind then a else 0
@@ -413,6 +457,16 @@ pressure angle that are given. So its wheel has them in the section across its o
 def across (n : Nat := Iv.bits) : Across := match g.kind with
   | .worm _ | .wheel .. => .of g.pressure 0 n
   | _ => .of g.pressure g.angle n
+
+/-- `g.known n` are these numbers to `n` bits. -/
+def known (n : Nat := Iv.bits) : Known where
+  start := .mk fun _ => (g.across n).start g.teeth (g.playWithin (n + 32)) g.shift n
+  mateStart := .mk fun _ => match g.mate with
+    | some m => (g.across n).start m.teeth (g.playWithin (n + 32)) m.shift n
+    | none => ofRat 0
+  working := .mk fun _ => g.mate.bind fun m =>
+    if g.kind matches .ring _ then (g.across n).working (g.teeth - m.teeth) (g.shift - m.shift) n
+    else if m.ring then none else (g.across n).working (g.teeth + m.teeth) (g.shift + m.shift) n
 
 /-- `g.pointed x tall` is how far above the pitch circle, in modules, the teeth reach where they may reach `tall`. They end below that where they would
 be narrower there than 1/5 of the module, to within a thousandth. -/
@@ -428,33 +482,34 @@ def pointed (x : Across) (tall : Rat) : Rat :=
 what the distance to its mate is shorter than the two shifts together would make it, `x₁ + x₂ - (C - C₀) / m`. So the room between a tip and the root
 of the other gear stays 1/4 of the module. Where the two shifts sum below 0, the rack that cuts the mate is nearer to its axis than this gear's
 tips allow for, and they end where the flank of the mate begins: at most at `√(r_b² + (C sin α' - l)²)` from the axis (`Across.start`). -/
-def tall (x : Across) (n : Nat := Iv.bits) : Iv :=
+def tall (x : Across) (n : Nat := Iv.bits) (k : Known := g.known n) : Iv :=
   let full := ofRat (above + g.shift)
   match g.mate with
     | some ⟨z, s, false⟩ =>
       let sum := g.shift + s
-      match x.working (g.teeth + z) sum n with
+      match k.working.get with
       | some w =>
         let tall := full - (ofRat sum - (w.distance - quot (ofRat ((g.teeth + z : Nat) / 2)) x.cosHelix n)).larger (ofRat 0)
         if sum ≥ 0 then tall else
           let r := quot (ofRat (g.teeth / 2)) x.cosHelix n
-          tall.smaller (x.farthest g.teeth z g.play s w n - r)
+          tall.smaller (x.farthest g.teeth k.mateStart.get w n - r)
       | none => full
     | _ => full
 
 /-- The height above the pitch circle, in modules, at which teeth with a shift end that would be pointed if they were `tall`, and `none` where they
-would not be. It is one rational number, whatever number of bits other sizes are taken to, and is by definition where such teeth end. -/
-def blunt : Option Rat :=
+would not be. It is one rational number, whatever number of bits other sizes are taken to, and is by definition where such teeth end. `k` are the
+numbers to `Iv.bits`. -/
+def blunt (k : Known := g.known) : Option Rat :=
   if g.shift ≤ 0 then none else
     let x := g.across
-    let tall := (g.tall x).mid
+    let tall := (g.tall x (k := k)).mid
     let most := g.pointed x tall
     if most < tall then some most else none
 
 /-- How far above the pitch circle the teeth of an external gear reach, in modules: `tall`, or less for teeth that would be pointed (`blunt`). -/
-def reach (x : Across) (n : Nat := Iv.bits) : Iv := match g.blunt with
+def reach (x : Across) (n : Nat := Iv.bits) (k : Known := g.known n) : Iv := match g.blunt (if n = Iv.bits then k else g.known) with
   | some h => ofRat h
-  | none => g.tall x n
+  | none => g.tall x n k
 
 /-- Whether `n` bits tell if the gear and its mate can run without play at some distance. -/
 def mateTold (x : Across) (n : Nat := Iv.bits) : Bool := match g.kind, g.mate with
@@ -476,20 +531,31 @@ def ringTooth (x : Across) (r : Iv) (n : Nat := Iv.bits) : Iv :=
 def ringSpace (x : Across) (r : Iv) (n : Nat := Iv.bits) : Iv :=
   Iv.mul (ofRat 2 * r) (quot (Iv.piTo n) (ofRat g.teeth) n - g.ringTooth x r n) n
 
+/-- The root circle of a ring 5/4 outside of the pitch circle and the shift, in modules. -/
+def ringFull (x : Across) (n : Nat := Iv.bits) : Iv := quot (ofRat (g.teeth / 2)) x.cosHelix n + ofRat (below + g.shift)
+
+/-- The gear that runs in a ring with the mate `m`, with the ring's numbers for what both share. -/
+def pinion (m : Mate) : Spec := { g with kind := .external, teeth := m.teeth, shift := m.shift, mate := some ⟨g.teeth, g.shift, true⟩ }
+
+/-- The circle 1/4 of the module outside of the tips of the mate of a ring, in modules. -/
+def ringNear (x : Across) (n : Nat := Iv.bits) (k : Known := g.known n) : Option Iv := do
+  let m ← g.mate
+  let w ← k.working.get
+  return w.distance + quot (ofRat (m.teeth / 2)) x.cosHelix n + (g.pinion m).reach x n + ofRat (below - above)
+
+/-- Whether the roots of a ring are on `ringNear`: where a space would be narrower than `leastSpace` on `ringFull`, and `ringNear` is nearer. This compares
+middles of enclosures, always at `Iv.bits`, so it does not depend on the number of bits for the sizes. `near` is `ringNear` to that many. -/
+def ringShallow (near : Option Iv := g.ringNear g.across) : Bool :=
+  let x := g.across
+  let full := g.ringFull x
+  near.any fun near => (g.ringSpace x full).mid < leastSpace && near.mid < full.mid
+
 /-- The root circle of a ring, in modules: 5/4 outside of the pitch circle and the shift. Where a space would be narrower there than `leastSpace`, it
-ends 1/4 of the module outside of the tips of the mate, if that is nearer. -/
-def ringRoot (x : Across) (n : Nat := Iv.bits) : Iv :=
-  let full := fun (x : Across) (n : Nat) => quot (ofRat (g.teeth / 2)) x.cosHelix n + ofRat (below + g.shift)
-  let near := fun (x : Across) (n : Nat) => do
-    let m ← g.mate
-    let w ← x.working (g.teeth - m.teeth) (g.shift - m.shift) n
-    let mate := { g with kind := .external, teeth := m.teeth, shift := m.shift, mate := some ⟨g.teeth, g.shift, true⟩ }
-    return w.distance + quot (ofRat (m.teeth / 2)) x.cosHelix n + mate.reach x n + ofRat (below - above)
-  -- Which of the two it is does not depend on the number of bits.
-  let y := g.across
-  match near y Iv.bits, near x n with
-  | some at_, some there => if (g.ringSpace y (full y Iv.bits)).mid < leastSpace && at_.mid < (full y Iv.bits).mid then there else full x n
-  | _, _ => full x n
+ends 1/4 of the module outside of the tips of the mate, if that is nearer (`ringShallow`). -/
+def ringRoot (x : Across) (n : Nat := Iv.bits) (k : Known := g.known n) : Iv :=
+  match g.ringNear x n k with
+  | some near => if g.ringShallow (if n = Iv.bits then some near else g.ringNear g.across) then near else g.ringFull x n
+  | none => g.ringFull x n
 
 /-- `g.scaled x n` is `x` modules as a length. -/
 def scaled (x : Iv) (n : Nat := Iv.bits) : Iv := Iv.mul (Iv.ofSurd g.module n) x n
@@ -498,8 +564,9 @@ def scaled (x : Iv) (n : Nat := Iv.bits) : Iv := Iv.mul (Iv.ofSurd g.module n) x
 whether the gear can run with its mate. The radii are `m z / (2 cos β)` for the pitch circle, `cos αₜ`
 times this for the base circle, and those of the tips and the roots 1 module above and 5/4 below, moved by the shift. The tips of a ring are shorter
 where they would reach below the foot of its mate's flank: they are no nearer to the axis than `√(r_b² + (C sin α' + l)²)`, where that flank begins
-at `l` on the line of contact (`Across.start`). Its roots are nearer to the axis where its spaces would close (`ringRoot`). -/
-def round (n : Nat := Iv.bits) : Option Round :=
+at `l` on the line of contact (`Across.start`). Its roots are nearer to the axis where its spaces would close (`ringRoot`). `k` are the numbers
+`g.known n`, where they are at hand. -/
+def round (n : Nat := Iv.bits) (k : Known := g.known n) : Option Round :=
   let x := g.across n
   let r := quot (ofRat (g.teeth / 2)) x.cosHelix n
   let base := Iv.mul r x.cos n
@@ -510,19 +577,28 @@ def round (n : Nat := Iv.bits) : Option Round :=
        root := g.scaled root n, half, twist := twist slope } : Round)
   if g.teeth = 0 || g.module.sign ≤ 0 || (g.scaled r n).lo ≤ 0 || !g.mateTold x n then none else
   match g.kind with
-  | .external => made (r + g.reach x n) (r - ofRat (below - g.shift)) (half g.shift) x.tanHelix
+  | .external => made (r + g.reach x n k) (r - ofRat (below - g.shift)) (half g.shift) x.tanHelix
   | .ring _ =>
     let tip := r - ofRat (above - g.shift)
     let tip := match g.mate with
-      | some m => match x.working (g.teeth - m.teeth) (g.shift - m.shift) n with
+      | some _ => match k.working.get with
         | some w =>
-          let line := x.clear m.teeth g.play m.shift w n
+          let line := x.clear k.mateStart.get w n
           tip.larger ((base * base + line * line).sqrtOfSquare n)
         | none => tip
       | none => tip
-    made tip (g.ringRoot x n) (half (-g.shift)) x.tanHelix
+    made tip (g.ringRoot x n k) (half (-g.shift)) x.tanHelix
   | .wheel starts across => made (r + ofRat above) (r - ofRat below) (half 0) (Iv.ofSurd (g.module * Surd.ofRat starts / across) n)
   | _ => none
+
+/-- By how much the tips of a gear or a ring are cut for its mate, as a length to about twenty places: how much farther its teeth would reach if it were
+made for none, and 0 where they would reach no farther. It is `none` where `round` is. Where the teeth would be pointed without the mate it is known to
+within a thousandth of the module (`pointed`). -/
+def cutForMate : Option Rat := do
+  let s ← g.round
+  let t ← { g with mate := none }.round
+  let more := if g.kind matches .ring _ then s.tip - t.tip else t.tip - s.tip
+  return if more.signOf == some 1 then cut more.mid else 0
 
 /-- The sizes of a rack, and nothing for other types. Along the rack the pitch is `π m / cos β`. -/
 def flat (n : Nat := Iv.bits) : Option Flat :=
@@ -582,32 +658,33 @@ def screw (n : Nat := Iv.bits) : Option Screw := match g.kind with
 /-! ### Contact -/
 
 /-- Where the flank of a gear begins and ends on the line of contact, from the foot of the perpendicular from the axis, for a module of 1 across the
-axis: at the distance `R` from the axis this is `√(R² - r_b²)`. -/
-def flankWithin (n : Nat := Iv.bits) : Option (Iv × Iv) := do
-  let s ← g.round n
-  let x := s.across
+axis: at the distance `R` from the axis this is `√(R² - r_b²)`. `sizes` are those of the gear, where they are at hand. -/
+def flankWithin (n : Nat := Iv.bits) (k : Known := g.known n) (sizes : Option Round := g.round n k) : Option (Iv × Iv) := do
+  let s ← sizes
   let along := fun (r : Iv) => let (r, b) := (quot r s.module n, quot s.base s.module n); (r * r - b * b).sqrtOfSquare n
   match g.kind with
   | .ring _ => return (along s.tip, along s.root)
-  | _ => return (x.start g.teeth g.play g.shift n, along s.tip)
+  | _ => return (k.start.get, along s.tip)
 
 /-- The middles of `flankWithin`, to about twenty places. -/
-def flank : Option (Rat × Rat) := g.flankWithin.map fun (a, b) => (cut a.mid, cut b.mid)
+def flank (k : Known := g.known) (sizes : Option Round := g.round (k := k)) : Option (Rat × Rat) :=
+  (g.flankWithin (k := k) (sizes := sizes)).map fun (a, b) => (cut a.mid, cut b.mid)
 
 /-- How many teeth of `g` and `h` are in contact on average in a section across their axes, where the pair runs as `w` tells, for two external gears, a
-gear and a ring, or a gear and a rack. The numbers of a rack are not used. -/
-def ratio (g h : Spec) (w : Option Working) : Option Rat := do
-  let (low, high) ← g.flank
+gear and a ring, or a gear and a rack. The numbers of a rack are not used. `one` and `two` are the flanks of the gears, where they are at hand. -/
+def ratio (g h : Spec) (w : Option Working) (one : Option (Rat × Rat) := g.flank) (two : Thunk (Option (Rat × Rat)) := .mk fun _ => h.flank) :
+    Option Rat := do
+  let (low, high) ← one
   let x := g.across
   let c := cut x.cosHelix.mid
   let step := 2 * quarterTurn * x.cos.mid
   match h.kind, w with
   | .external, some w =>
-    let (low', high') ← h.flank
+    let (low', high') ← two.get
     let long := (Iv.mul w.distance w.sin Iv.bits).mid * c
     return (min high (long - low') - max low (long - high')) / step
   | .ring _, some w =>
-    let (low', high') ← h.flank
+    let (low', high') ← two.get
     let long := (Iv.mul w.distance w.sin Iv.bits).mid * c
     return (min high (high' - long) - max low (low' - long)) / step
   | _, _ =>
@@ -618,8 +695,8 @@ def ratio (g h : Spec) (w : Option Working) : Option Rat := do
 /-! ### Refusals -/
 
 /-- `g.checked` is `g` where a gear with these numbers can be made and run, and else the reason why it cannot, which names the number and tells what
-would fit. -/
-def checked : Res Spec := do
+would fit. `k` are the numbers `g.known`, and `sizes` the sizes `g.round`, where they are at hand. -/
+def checked (k : Known := g.known) (sizes : Thunk (Option Round) := .mk fun _ => g.round (k := k)) : Res Spec := do
   if g.module.sign ≤ 0 then refuse .invalid s!"{g.told} with the module {g.module}: it has to be above 0" [.number g.module]
   if g.width.sign ≤ 0 then
     let what := if let .worm _ := g.kind then "length" else "width"
@@ -639,8 +716,8 @@ def checked : Res Spec := do
   if most < g.play then
     refuse .invalid s!"a backlash of {g.backlash}: above about {Iv.decimalOf (g.scaled (ofRat most)).lo 3} the teeth would be pointed" [.number g.backlash]
   match g.kind with
-  | .external => external g
-  | .ring outer => inside g outer
+  | .external => external g k sizes
+  | .ring outer => inside g outer k sizes
   | .rack under =>
     if g.teeth = 0 then refuse .invalid "a rack of 0 teeth: it has to have at least 1" [.number 0]
     if under.sign ≤ 0 then
@@ -683,32 +760,34 @@ where
   bored (g : Spec) (most : Surd) : Res Unit := do
     unless g.bore.lt most do
       refuse .invalid s!"a bore of the diameter {g.bore}: it has to be below that of the root circle, {most}" [.number g.bore]
-  external (g : Spec) : Res Unit := do
+  external (g : Spec) (k : Known) (sizes : Thunk (Option Round)) : Res Unit := do
     let x := g.across
     if g.teeth < fewestTeeth then
       refuse .invalid s!"a gear of {g.teeth} teeth: too few of them would be in contact; {fewestTeeth} fits" [.number (.ofRat fewestTeeth)]
-    let least := x.least
     let clears := x.clears g.teeth
-    if g.teeth < least && g.shift < clears then
+    -- The least number of teeth takes a long search, so it is looked for only where it is told.
+    if g.shift < clears && !x.enough g.teeth then
+      let least := x.least (first := max 5 (g.teeth + 1))
       refuse .invalid (s!"a gear of {g.teeth} teeth with a profile shift of {shown g.shift}: with a pressure angle of {g.pressure} degrees so much of so few " ++
         s!"teeth is cut away in the root that they do not run evenly; a shift of {shown clears} fits, or {least} teeth") [.number (.ofRat clears)]
     if g.shift < -1 || 1 < g.shift then
       refuse .invalid s!"a profile shift of {shown g.shift} modules: -1 to 1 are made" [.number (.ofRat g.shift)]
     let c := cut x.cosHelix.mid
     if g.shift ≤ 0 && (x.rack g.teeth 0 g.shift).tipHalf < c / 10 then
+      let least := x.least
       refuse .invalid (s!"a gear of {g.teeth} teeth with a pressure angle of {g.pressure} degrees and a profile shift of {shown g.shift}: its teeth " ++
         s!"would be pointed; {least} teeth fit, or a smaller pressure angle") [.number (.ofRat least), .number (.ofRat g.pressure)]
     if g.shift ≤ 0 && (x.rack g.teeth g.play g.shift).tipHalf < c / 10 then
       refuse .invalid s!"a backlash of {g.backlash}: the teeth would be pointed" [.number g.backlash]
-    match g.ratio { g with kind := .rack 1 } none with
+    match g.ratio { g with kind := .rack 1 } none (g.flank k sizes.get) with
     | some e => if e < 1 then
         refuse .invalid (s!"a gear of {g.teeth} teeth with a profile shift of {shown g.shift} and a backlash of {g.backlash}: less than one tooth would be " ++
-          "in contact on average; take a shift nearer to 0, less backlash or more teeth") [.number (.ofRat g.shift), .number g.backlash]
+          "in contact on average with a rack, and every gear made here has to run with one; take a shift nearer to 0, less backlash or more teeth") [.number (.ofRat g.shift), .number g.backlash]
     | none => pure ()
-    let some s := g.round | refuse .undecided "the sizes of the gear are not found"
+    let some s := sizes.get | refuse .undecided "the sizes of the gear are not found"
     unless (Iv.ofSurd (g.bore / 2)).hi < s.root.lo do
       refuse .invalid s!"a bore of the diameter {g.bore}: it has to be below that of the root circle, about {Iv.decimalOf (2 * s.root.lo) 3}" [.number g.bore]
-  inside (g : Spec) (outer : Surd) : Res Unit := do
+  inside (g : Spec) (outer : Surd) (k : Known) (sizes : Thunk (Option Round)) : Res Unit := do
     unless g.bore.isZero do refuse .invalid s!"a bore of the diameter {g.bore} in a ring, which is open inside; give 0" [.number g.bore]
     let some m := g.mate
       | refuse .invalid "a toothed ring needs the number of teeth of the gear that runs in it, since its tips are cut to suit that"
@@ -719,17 +798,17 @@ where
       refuse .invalid s!"a toothed ring of {g.teeth} teeth for a gear of {m.teeth}: it has to have more than that" [.number (.ofRat g.teeth)]
     if g.shift < -1 || 1 < g.shift then
       refuse .invalid s!"a profile shift of {shown g.shift} modules: -1 to 1 are made" [.number (.ofRat g.shift)]
-    if ((g.across).working (g.teeth - m.teeth) (g.shift - m.shift)).isNone then
+    if k.working.get.isNone then
       refuse .invalid s!"a toothed ring with a profile shift of {shown g.shift} for a gear with {shown m.shift}: they do not run at any distance; give both the same"
         [.number (.ofRat g.shift), .number (.ofRat m.shift)]
-    let some s := g.round | refuse .undecided "the sizes of the ring are not found"
+    let some s := sizes.get | refuse .undecided "the sizes of the ring are not found"
     unless s.tip.hi < s.root.lo do
       refuse .invalid s!"a toothed ring of {g.teeth} teeth for a gear of {m.teeth}: nothing is left of its teeth; take more teeth"
         [.number (.ofRat g.teeth)]
     let x := g.across
-    if (g.ringSpace x (g.ringRoot x)).mid < leastSpace then
+    if (g.ringSpace x (g.ringRoot x (k := k))).mid < leastSpace then
       refuse .invalid (s!"a toothed ring of {g.teeth} teeth for a gear of {m.teeth}, with a pressure angle of {g.pressure} degrees and a profile shift of " ++
-        s!"{shown g.shift}: its spaces would close at their roots, or almost; take more teeth, a smaller pressure angle or a smaller shift")
+        s!"{shown g.shift}: its spaces would close at their roots, or be narrower than 1/20 of the module; take more teeth, a smaller pressure angle or a smaller shift")
         [.number (.ofRat g.teeth), .number (.ofRat g.pressure), .number (.ofRat g.shift)]
     let tip := quot s.tip (Iv.ofSurd g.module)
     if (2 * tip.mid) * (g.ringTooth x tip).mid < 1 / 5 then
@@ -756,11 +835,12 @@ where
     let told := s!"with a pressure angle of {g.pressure} degrees and a spiral angle of {g.angle}"
     -- The space of a rack at its root, `π / 2 - 5/2 tan αₜ` wide.
     if quarterTurn - 2 * below * tan < leastSpace then
-      refuse .invalid s!"a bevel gear {told}: its spaces would close at their roots, or almost; take a smaller angle" [.number (.ofRat g.pressure), .number (.ofRat g.angle)]
-    let least := (g.flattened g.teeth one).across.least
+      refuse .invalid s!"a bevel gear {told}: its spaces would close at their roots, or be narrower than 1/20 of the module; take a smaller angle" [.number (.ofRat g.pressure), .number (.ofRat g.angle)]
+    let across := (g.flattened g.teeth one).across
     for (z, d) in [(g.teeth, one), (m.teeth, two)] do
       let like := fun (z : Nat) => (g.flattened z d).teeth
-      if like z < least then
+      if !across.enough (like z) then
+        let least := across.least (first := max 5 (like z + 1))
         let fit := ((List.range (least + 1)).find? fun k => z ≤ k && least ≤ like k).getD least
         refuse .invalid (s!"a bevel gear of {z} teeth: {told} too few of them would be in contact; " ++
           s!"about {fit} fit") [.number (.ofRat fit)]
@@ -799,23 +879,48 @@ def seated (o : Rat × Rat × Rat) (i j k : Rat × Rat × Rat) (turn : Rat) : Lo
   let mix := fun (a b : Rat) => of (a * i.1 + b * j.1, a * i.2.1 + b * j.2.1, a * i.2.2 + b * j.2.2)
   { o := of o, i := mix c s, j := mix (-s) c, k := of k }
 
+/-- Whether the teeth of `g` are on a cylinder, outside or inside. -/
+def isRound : Bool := g.kind matches .external | .ring _
+
+/-- Whether `g` is made for `h`, with the same play and the same section. Then what `g.known` has of the mate of `g` is what `h.known` has of `h`. -/
+def madeFor (g h : Spec) : Bool :=
+  g.isRound && h.isRound && g.mate == some ⟨h.teeth, h.shift, h.kind matches .ring _⟩ && g.pressure = h.pressure && g.angle = h.angle && g.module == h.module &&
+    g.backlash == h.backlash
+
+/-- How two gears on parallel axes run, of which one may be a ring. -/
+def running (g h : Spec) : Option Working := match g.kind, h.kind with
+  | .ring _, _ => (g.across).working (g.teeth - h.teeth) (g.shift - h.shift)
+  | _, .ring _ => (g.across).working (h.teeth - g.teeth) (h.shift - g.shift)
+  | _, _ => (g.across).working (g.teeth + h.teeth) (g.shift + h.shift)
+
+/-- `g.knownFor h k start w` are the numbers `k` of `g`, with those that it shares with `h` where it is made for it: `start` is where the flank of `h`
+begins, and `w` is how the two run. A gear does not ask how it runs in a ring. -/
+def knownFor (h : Spec) (k : Known) (start : Thunk Iv) (w : Thunk (Option Working)) : Known :=
+  if !g.madeFor h then k else if h.kind matches .ring _ then { k with mateStart := start } else { k with mateStart := start, working := w }
+
 /-- `g.meets h` is where `h` stands in mesh with `g`, which stands as told at the head of this file, or the reason why the two do not fit. A second gear
 stands on the side of `+x`, a ring about its gear on that of `-x`, and a gear stands above a rack, on the side of `+y`. The first
 tooth of a gear goes into a space of the other. -/
 def meets (g h : Spec) : Res Place := do
-  let _ ← g.checked
-  let _ ← h.checked
+  -- What the numbers of both gears have in common is found once.
+  let w : Thunk (Option Working) := .mk fun _ => g.running h
+  let (a, b) := (g.known, h.known)
+  let (a, b) := (g.knownFor h a b.start w, h.knownFor g b a.start w)
+  let s : Thunk (Option Round) := .mk fun _ => g.round (k := a)
+  let t : Thunk (Option Round) := .mk fun _ => h.round (k := b)
+  let _ ← g.checked a s
+  let _ ← h.checked b t
   unless g.module == h.module do
     refuse .invalid s!"gears of the modules {g.module} and {h.module} do not fit: both have to have one module" [.number g.module, .number h.module]
   unless g.pressure = h.pressure do
     refuse .invalid s!"gears with the pressure angles {g.pressure} and {h.pressure} do not fit: both have to have the same"
       [.number (.ofRat g.pressure), .number (.ofRat h.pressure)]
   match g.kind, h.kind with
-  | .external, .external => apart g h
-  | .external, .ring _ => within g h true
-  | .ring _, .external => within h g false
-  | .external, .rack _ => along g h true
-  | .rack _, .external => along h g false
+  | .external, .external => apart g h a b s t w
+  | .external, .ring _ => within g h a b s t w true
+  | .ring _, .external => within h g b a t s w false
+  | .external, .rack _ => along g h a s true
+  | .rack _, .external => along h g b t false
   | .bevel a, .bevel b => conical g h a b
   | .worm across, .wheel starts across' => crossed g h across starts across' true
   | .wheel starts across', .worm across => crossed h g across starts across' false
@@ -838,44 +943,56 @@ where
   late (lean : Iv) (up : Rat) : Iv := Iv.mul lean (ofRat up) Iv.bits
   /-- An angle in degrees. -/
   degrees (a : Iv) : Rat := short (quot (a * ofRat 180) (Iv.piTo Iv.bits)).mid
-  /-- The contact ratio with the overlap `b sin β / (π m)` of the common width `b`, or half of it for a herringbone gear. -/
-  evenly (g h : Spec) (w : Option Working) : Res Rat := do
-    let some e := g.ratio h w | refuse .undecided "how many teeth are in contact is not found"
+  /-- The contact ratio with the overlap `b sin β / (π m)` of the common width `b`, or half of it for a herringbone gear. `one` and `two` are
+  the flanks. -/
+  evenly (g h : Spec) (w : Option Working) (one : Option (Rat × Rat)) (two : Thunk (Option (Rat × Rat))) : Res Rat := do
+    let some e := g.ratio h w one two | refuse .undecided "how many teeth are in contact is not found"
     let wide := min (Iv.ofSurd g.width).mid (Iv.ofSurd h.width).mid
     let x := g.across
     let over_ := wide * (x.tanHelix.mid * x.cosHelix.mid) / (2 * quarterTurn * (Iv.ofSurd g.module).mid)
-    let e := cut (e + if g.double then over_ / 2 else over_)
+    lasting g h e (if g.double then over_ / 2 else over_)
+  /-- The contact ratio `e` of a section across the axes with the overlap `more` of teeth at an angle. Where the teeth do not touch in a section, `e` is not above
+  0, and then they touch nowhere, however long they are: every section is like the others, but turned. -/
+  lasting (g h : Spec) (e more : Rat) : Res Rat := do
+    if e ≤ 0 then
+      let slant := if g.angle = 0 then "" else ", and the angle of the teeth cannot make up for that"
+      let near := if h.kind matches .ring _ then "each other" else "0"
+      refuse .invalid (s!"{g.told} of {g.teeth} teeth and {h.told} of {h.teeth} with the profile shifts {shown g.shift} and {shown h.shift}: their teeth " ++
+        s!"do not reach each other in any section across the axes{slant}; take shifts nearer to {near}, or more teeth")
+        [.number (.ofRat g.shift), .number (.ofRat h.shift), .number (.ofRat g.teeth), .number (.ofRat h.teeth)]
+    let e := cut (e + more)
     if e < 1 then
       refuse .invalid (s!"{g.told} of {g.teeth} teeth and {h.told} of {h.teeth}: only {Iv.decimalOf e 2} teeth would be in contact on average, " ++
         "and it takes 1 for an even motion; take more teeth") [.number (.ofRat g.teeth), .number (.ofRat h.teeth)]
     return e
-  apart (g h : Spec) : Res Place := do
+  apart (g h : Spec) (k k' : Known) (sizes sizes' : Thunk (Option Round)) (w : Thunk (Option Working)) : Res Place := do
     angles g h false
-    let some w := (g.across).working (g.teeth + h.teeth) (g.shift + h.shift)
+    let some w := w.get
       | refuse .invalid s!"gears with the profile shifts {shown g.shift} and {shown h.shift}: their teeth would be too thin to touch at any distance"
           [.number (.ofRat g.shift), .number (.ofRat h.shift)]
-    let (some s, some t) := (g.round, h.round) | refuse .undecided "the sizes of the gears are not found"
+    let (some s, some t) := (sizes.get, sizes'.get) | refuse .undecided "the sizes of the gears are not found"
     let far := g.scaled w.distance
     let free := g.scaled (ofRat (below - above))
-    for (a, b, one, two) in [(s, t, g, h), (t, s, h, g)] do
+    -- The flank of the second one begins there for its own play.
+    for (a, b, one, two, start) in [(s, t, g, h, k'.start), (t, s, h, g, k.start)] do
       let deep := g.shift + h.shift < 0 &&
-        (a.tip - g.scaled ((g.across).farthest one.teeth two.teeth two.play two.shift w)).signOf == some 1
+        (a.tip - g.scaled ((g.across).farthest one.teeth start.get w)).signOf == some 1
       if deep || (a.tip + b.root + free - far).signOf == some 1 then
         refuse .invalid (s!"the tips of the gear of {one.teeth} teeth reach too far into the other: make it for a mate of {two.teeth} teeth " ++
           s!"with the profile shift {shown two.shift}, so that they are cut to suit it") [.number (.ofRat two.teeth), .number (.ofRat two.shift)]
-    let e ← evenly g h (some w)
+    let e ← evenly g h (some w) (g.flank k sizes.get) (.mk fun _ => h.flank k' sizes'.get)
     return ⟨far, e, seated (short far.mid, 0, low g h) (1, 0, 0) (0, 1, 0) (0, 0, 1) (180 + 180 / h.teeth + degrees (late t.twist (low g h)))⟩
   /-- The gear `g` in the ring `h`, where the ring is the second one if `last`. -/
-  within (g h : Spec) (last : Bool) : Res Place := do
+  within (g h : Spec) (k k' : Known) (sizes sizes' : Thunk (Option Round)) (w : Thunk (Option Working)) (last : Bool) : Res Place := do
     angles g h true
     if h.teeth ≤ g.teeth then
       refuse .invalid s!"a gear of {g.teeth} teeth in a ring of {h.teeth}: the ring has to have more" [.number (.ofRat g.teeth), .number (.ofRat h.teeth)]
-    let some w := (g.across).working (h.teeth - g.teeth) (h.shift - g.shift)
+    let some w := w.get
       | refuse .invalid s!"a gear with the profile shift {shown g.shift} in a ring with {shown h.shift}: they do not run at any distance; give both the same"
           [.number (.ofRat g.shift), .number (.ofRat h.shift)]
-    let (some s, some t) := (g.round, h.round) | refuse .undecided "the sizes of the gears are not found"
+    let (some s, some t) := (sizes.get, sizes'.get) | refuse .undecided "the sizes of the gears are not found"
     let far := g.scaled w.distance
-    let line := g.scaled ((g.across).clear g.teeth g.play g.shift w)
+    let line := g.scaled ((g.across).clear k.start.get w)
     if (t.base * t.base + line * line - t.tip * t.tip).signOf == some 1 then
       refuse .invalid (s!"the tips of the ring reach below the flanks of a gear of {g.teeth} teeth: make the ring for a mate of {g.teeth} teeth " ++
         s!"with the profile shift {shown g.shift} and the same backlash") [.number (.ofRat g.teeth), .number (.ofRat g.shift)]
@@ -890,17 +1007,17 @@ where
     if (one * ofRat (g.teeth / h.teeth) - two).signOf == some (-1) then
       refuse .invalid (s!"a gear of {g.teeth} teeth in a ring of {h.teeth}: their tips would run into each other beside the place of contact; " ++
         "take a ring with more teeth or a gear with fewer") [.number (.ofRat g.teeth), .number (.ofRat h.teeth)]
-    let e ← evenly g h (some w)
+    let e ← evenly g h (some w) (g.flank k sizes.get) (.mk fun _ => h.flank k' sizes'.get)
     let at_ := if last then -short far.mid else short far.mid
     let up := if last then low g h else low h g
     return ⟨far, e, seated (at_, 0, up) (1, 0, 0) (0, 1, 0) (0, 0, 1)
       (180 / (if last then h.teeth else g.teeth) + degrees (late (if last then t else s).twist up))⟩
   /-- The gear `g` on the rack `h`, where the rack is the second one if `last`. -/
-  along (g h : Spec) (last : Bool) : Res Place := do
+  along (g h : Spec) (k : Known) (sizes : Thunk (Option Round)) (last : Bool) : Res Place := do
     angles g h false
-    let (some s, some t) := (g.round, h.flat) | refuse .undecided "the sizes of the gear and the rack are not found"
+    let (some s, some t) := (sizes.get, h.flat) | refuse .undecided "the sizes of the gear and the rack are not found"
     let far := s.pitch + g.scaled (ofRat g.shift)
-    let e ← evenly g h none
+    let e ← evenly g h none (g.flank k sizes.get) (.pure none)
     -- The space of the rack that is nearest to its middle.
     let space := if h.teeth % 2 = 0 then 0 else short (t.pitch.mid / 2)
     let (d, up) := (short far.mid, if last then low g h else low h g)
@@ -923,8 +1040,9 @@ where
     let small := s.distance - Iv.ofSurd g.width
     let long := Iv.acosh (quot (s.distance * s.distance + small * small) (ofRat 2 * s.distance * small)) Iv.bits
     let over_ := if g.angle = 0 then 0 else g.teeth * s.spiral.mid.abs * long.mid / (4 * quarterTurn)
+    let e ← lasting g h e over_
     let (c, si) := turning a (mkRat 1 (2 ^ 40))
-    return ⟨ofRat 0, cut (e + over_), seated (0, 0, 0) (c, 0, -si) (0, 1, 0) (si, 0, c) (180 + 180 / h.teeth)⟩
+    return ⟨ofRat 0, e, seated (0, 0, 0) (c, 0, -si) (0, 1, 0) (si, 0, c) (180 + 180 / h.teeth)⟩
   /-- The worm `g` and the wheel `h`, where the wheel is the second one if `last`. -/
   crossed (g h : Spec) (across : Surd) (starts : Nat) (across' : Surd) (last : Bool) : Res Place := do
     unless g.teeth = starts && across == across' do
