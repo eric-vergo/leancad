@@ -72,8 +72,8 @@ def Solid.putAt (s : Solid) (c : Copy) (keep : Bool) (name : String) : Res Solid
     return s ∪ (← c.place (s.numberedBy name c.number false))
 
 /-- `b.putBeside c only name` is `b` with the copies in the place `c` of the bodies that `only` names, or of all of them where it names none,
-as bodies of their own that the feature `name` makes. They are named as those of a pattern (`Bodies.copied`), and refused where one
-overlaps another body. -/
+as bodies of their own that the feature `name` makes. They are named as those of a pattern (`Bodies.copied`), also where such a name is taken
+(`Bodies.issued`), and refused where one overlaps another body. -/
 def Bodies.putBeside (b : Bodies) (c : Copy) (only : List String) (name : String) : Res Bodies := do
   b.refuseUnknown only
   c.refuseStill
@@ -82,7 +82,7 @@ def Bodies.putBeside (b : Bodies) (c : Copy) (only : List String) (name : String
     let under := if x.name.isEmpty then name else s!"{x.name}.{name}"
     let copy := (Body.of s!"{under}.{c.number}" (← c.place (x.solid.numberedBy name c.number false)), true)
     return [if x.name.isEmpty then (Body.of s!"{under}.1" x.solid, true) else (x, false), copy]
-  return ⟨← apart l.flatten⟩
+  return ⟨← apart (distinguish b.names l.flatten)⟩
 
 /-- `b.putAt c only keep name` is `b` with the bodies that `only` names, or all of them where it names none, in the place of the copy `c`, with
 the names that they have. With `keep` the bodies stay and the copies are bodies beside them. -/

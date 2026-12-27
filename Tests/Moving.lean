@@ -40,6 +40,14 @@ def lifted : Res Bodies := feature do (← two).translated (.vector (vec 0 0 1))
 def spread : Res Bodies := feature do (← two).rotated .z 180 [] (keep := true)
 def faced : Res Bodies := feature do (← two).rotated .x 180 ["two.1"]
 
+/-- Two bodies, of which the second has the name that a copy of the first by the feature `f` would get. -/
+def taken : Res Bodies := feature do return ⟨[.of "a" (← part), .of "a.f.2" (← off)]⟩
+def besideTaken : Res Bodies := feature do (← taken).translated (.vector (vec 0 20 0)) ["a"] (keep := true) (name := "f")
+def turnedTaken : Res Bodies := feature do (← taken).rotated .z 180 ["a"] (keep := true) (name := "f")
+/-- Two copies of each body by features of one name. -/
+def twice : Res Bodies := feature do
+  (← (← two).duplicated (.vector (vec 0 20 0)) (name := "f")).duplicated (.vector (vec 0 40 0)) (name := "f")
+
 /-- The volume, the mark and the box of a part. -/
 def told (s : Res Solid) : Except String (String × Exactness × String) := do
   let t ← s.mapError toString
@@ -97,6 +105,14 @@ def checks : List (String × (Unit → Bool)) := [
       has three ["two.1", "two.2", "two.2.three.2"] &&
       has round ["two.1", "two.1.round.2", "two.2", "two.2.round.2"] &&
       has spread ["two.1", "two.1.spread.2", "two.2", "two.2.spread.2"]),
+  ("a copy whose name is taken gets another, and the body that had it keeps it", fun _ =>
+    has besideTaken ["a", "a.f.2_", "a.f.2"] && lowest besideTaken "a.f.2_" == some (0, 20, 0) &&
+      lowest besideTaken "a.f.2" == some (10, -3, 1/2) &&
+      has turnedTaken ["a", "a.f.2_", "a.f.2"] && lowest turnedTaken "a.f.2_" == some (-6, -4, 0) &&
+      lowest turnedTaken "a.f.2" == some (10, -3, 1/2)),
+  ("copies made twice by features of one name are told apart", fun _ =>
+    has twice ["two.1", "two.1.f.2_", "two.1.f.2", "two.1.f.2.f.2", "two.2", "two.2.f.2_", "two.2.f.2", "two.2.f.2.f.2"] &&
+      lowest twice "two.1.f.2" == some (0, 20, 0) && lowest twice "two.1.f.2_" == some (0, 40, 0)),
   ("bodies that are moved keep their names, and the others their place", fun _ =>
     has lifted ["two.1", "two.2"] && lowest lifted "two.1" == some (0, 0, 0) && lowest lifted "two.2" == some (0, 0, 10) &&
       has faced ["two.1", "two.2"] && lowest faced "two.1" == some (0, -4, -5)),
