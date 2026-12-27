@@ -1,4 +1,4 @@
-import Proofs.Alike
+import Proofs.AlikeParts
 import Proofs.Copies
 
 /-!
