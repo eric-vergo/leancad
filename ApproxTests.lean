@@ -3,6 +3,8 @@ import LeanKernel.Copies
 import LeanKernel.Cutting
 import LeanKernel.LoftCells
 import LeanKernel.LoftShown
+import LeanKernel.Holes
+import LeanKernel.Threading
 
 /-!
 # Tests of threads, pipes and smooth outlines
@@ -169,7 +171,113 @@ def mended : List (String × Res Built) := [
 /-- An approximate body beside an exact one. -/
 def pair : Res Bodies := feature do ((← plate).bodies "plate").beside "wire" (← Approx.pipe curve 2)
 
-def others : List (String × (Unit → Bool)) := [
+/-! ### Threads on a chosen rod or through hole -/
+
+private def rod : Res Solid := feature do return cylinder (vec 0 0 0) (vec 0 0 10) 5
+
+private def pilotBlock : Res Solid := feature do
+  return block (vec (-10) (-10) 0) (vec 10 10 10) \ cylinder (vec 0 0 (-2)) (vec 0 0 12) 4
+
+private def endEdge : EdgePick := .edge "rod.bottom" "rod.wall"
+private def pilotEdge : EdgePick := .edge "pilotBlock.bottom" "pilotBlock.piece2.wall"
+
+private def screw : Res Built := feature do (← rod).threaded endEdge 10 (3 / 2) 10 (chamfer := 1)
+private def nut : Res Built := feature do (← pilotBlock).tapped pilotEdge 10 (3 / 2) 10 (chamfer := 1 / 4)
+
+/-- Material and empty space at points away from the surfaces, in the shape used for drawing. -/
+private def samples (result : Res Built) (full empty : List Net.Pt) : Bool :=
+  match result with
+  | .error _ => false
+  | .ok b => b.mark == .approximate && b.no.isNone && match b.shape with
+    | .error _ => false
+    | .ok s => full.all (fun p => s.side p < 0) && empty.all (fun p => s.side p > 0)
+
+private def stopped (result : Res Built) (word : String) : Bool :=
+  match result with
+  | .error why => contains why.why word
+  | .ok _ => false
+
+private def pilot (x radius bottom : Surd) : Solid :=
+  ((block (vec (-10) (-10) 0) (vec 10 10 10) \
+    cylinder (vec x 0 bottom) (vec x 0 12) radius).called "pilotBlock")
+
+/-- A through drill from a separate feature gives the pilot its own numbered wall. -/
+private def holes : Res Solid := feature do
+  (← plate).drilledOn (.face "plate.top") [(0, 0), (10, 0)] (.through 8)
+
+/-- Full-length threads, read from both ends, and edits which invalidate a pick or its sizes. -/
+def threading : List (String × (Unit → Bool)) := [
+  ("a plain rod loses the grooves but keeps both ends", fun _ =>
+    samples (do (← rod).threaded endEdge 10 (3 / 2) 10)
+      [⟨4.5, 0, 0.05⟩, ⟨4.9, 0, 3⟩, ⟨0, 0, 9.95⟩]
+      [⟨4.9, 0, 3.75⟩, ⟨0, 0, 10.05⟩]),
+  ("the nose starts at radius four", fun _ =>
+    samples screw [⟨3.9, 0, 0.05⟩, ⟨4.9, 0, 3⟩, ⟨0, 0, 9.95⟩]
+      [⟨4.5, 0, 0.05⟩, ⟨4.9, 0, 3.75⟩, ⟨0, 0, 10.05⟩]),
+  ("a thread widens the through pilot at the crest", fun _ =>
+    samples (do (← pilotBlock).tapped pilotEdge 10 (3 / 2) 10)
+      [⟨5.1, 0, 0.05⟩, ⟨4.9, 0, 3.75⟩] [⟨4.9, 0, 3⟩, ⟨0, 0, 9.95⟩]),
+  ("the entry opens to diameter ten and a half", fun _ =>
+    samples nut [⟨5.3, 0, 0.05⟩, ⟨4.9, 0, 3.75⟩, ⟨9, 9, 9⟩]
+      [⟨5.1, 0, 0.05⟩, ⟨4.9, 0, 3⟩, ⟨0, 0, 9.95⟩]),
+  ("the opposite end follows a move, with left hand and radial clearance", fun _ =>
+    samples (do
+      let body ← (← rod).moved (vec 20 0 10)
+      body.threaded (.edge "rod.wall" "rod.top") 10 (3 / 2) 10
+        (clearance := 1 / 5) (hand := .left))
+      [⟨20, 4.7, 16.625⟩] [⟨20, -4.7, 16.625⟩, ⟨20, 4.9, 16.625⟩, ⟨0, 0, 1⟩]),
+  ("a tap widens only the selected drill", fun _ =>
+    samples (do
+      (← holes).tapped (.edge "plate.top" "holes.1.wall") 10 (3 / 2) 8 (clearance := 1 / 5))
+      [⟨5.3, 0, 5⟩, ⟨14.5, 0, 5⟩] [⟨5.1, 0, 5⟩, ⟨10, 0, 5⟩]),
+  -- The outward normal at the bottom is −x. The level first axis is z × (−x) = −y.
+  ("a turned rod follows its named bottom edge", fun _ =>
+    samples (do
+      let body ← (← rod).placed (vec 0 0 0) (vec 0 1 0) (vec 0 0 1) (vec 1 0 0)
+      body.threaded endEdge 10 (3 / 2) 10)
+      [⟨3, -4.9, 0⟩] [⟨3.75, -4.9, 0⟩, ⟨10.05, 0, 0⟩]),
+  ("the through pilot can also be in a round part", fun _ =>
+    samples (do
+      let barrel := cylinder (vec 0 0 0) (vec 0 0 10) 8 \ cylinder (vec 0 0 (-2)) (vec 0 0 12) 4
+      (barrel.called "tube").tapped (.edge "tube.bottom" "tube.piece2.wall") 10 (3 / 2) 10)
+      [⟨7, 0, 3⟩] [⟨4.9, 0, 3⟩, ⟨9, 0, 3⟩]),
+  ("a zero pitch", fun _ =>
+    stopped (do (← rod).threaded endEdge 10 0 10) "positive"),
+  ("clearance would remove the thread", fun _ =>
+    stopped (do (← rod).threaded endEdge 10 1 10 (clearance := 9 / 2)) "axis"),
+  ("a negative chamfer", fun _ =>
+    stopped (do (← rod).threaded endEdge 10 1 10 (chamfer := -1)) "zero or more"),
+  ("a nose reaching the axis", fun _ =>
+    stopped (do (← rod).threaded endEdge 10 1 10 (chamfer := 5)) "Reduce the chamfer"),
+  ("a changed rod diameter", fun _ =>
+    stopped (do (← rod).threaded endEdge 12 1 10) "diameter 10"),
+  ("a change beyond the other end", fun _ =>
+    stopped (do (← rod).threaded endEdge 10 1 11) "Only 10 mm"),
+  ("a short thread", fun _ =>
+    stopped (do (← rod).threaded endEdge 10 1 8) "runout"),
+  ("a rod with material removed", fun _ =>
+    stopped (do ((← rod) \ ball (vec 4 0 5) 2).threaded endEdge 10 1 10) "single cylindrical"),
+  ("a rounded placement", fun _ =>
+    stopped (do ((← rod).withMark .rounded).threaded endEdge 10 1 10) "known exactly"),
+  ("a missing rim", fun _ =>
+    stopped (do (← rod).threaded (.edge "rod.old" "rod.wall") 10 1 10) "rod.old"),
+  ("an overwide pilot", fun _ =>
+    stopped ((pilot 0 (9 / 2) (-2)).tapped pilotEdge 10 (3 / 2) 10) "pilot is too wide"),
+  ("a blind pilot", fun _ =>
+    stopped ((pilot 0 4 1).tapped (.edge "pilotBlock.top" "pilotBlock.piece2.wall")
+      10 (3 / 2) 10) "goes through"),
+  ("an entry just touching the side", fun _ =>
+    stopped ((pilot (19 / 4) 4 (-2)).tapped pilotEdge 10 (3 / 2) 10 (chamfer := 1 / 4))
+      "outer wall"),
+  ("a tap reaching the other drill", fun _ =>
+    stopped (do (← holes).tapped (.edge "plate.top" "holes.1.wall") 12 (3 / 2) 8)
+      "another hole"),
+  ("the two extra turns count towards the limit", fun _ =>
+    stopped (do (← pilotBlock).tapped pilotEdge 10 (1 / 6) 10) "extra turn"),
+  ("an entry that would cross the far face", fun _ =>
+    stopped (do (← pilotBlock).tapped pilotEdge 10 (3 / 2) 10 (chamfer := 9)) "far face")]
+
+def others : List (String × (Unit → Bool)) := threading ++ [
   ("the names of a bolt's faces", fun _ => match bolt >>= (·.faces) with
     | .ok (_, names) => ["bolt.crest", "bolt.flank", "bolt.root", "bolt.end", "head.top", "head.bottom"].all fun t => names.any (·.contains t)
     | _ => false),
