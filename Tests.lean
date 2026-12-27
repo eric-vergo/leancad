@@ -1223,6 +1223,9 @@ def shellPoints : List (String × Bool) :=
    ("a pyramid's shell ends at the rim of its open narrow end", ((leaningIn.2).wrapped 1 top).toOption.any fun s =>
       !s.holds (vec 0 (ratio 19991 2) 30006) && s.holds (vec (ratio 53 10) 0 3))]
 
+/-- What the ball of radius 3 about the origin and the cylinder of radius 3/2 from `(1, 0, -2)` to `(1, 0, 2)` have in common. -/
+def ballAndPost : Solid := .ball (vec 0 0 0) 3 ∩ .cylinder (vec 1 0 (-2)) (vec 1 0 2) (ratio 3 2)
+
 /-- Volumes worked out by hand. -/
 def handChecks : List (String × Res Solid × Val) :=
   let leaning : Solid := prim [(.cyl (vec 0 0 0) (vec 0 0 1) 9, false), (.plane (vec (-1) 0 (-1)) 10, false), (.plane (vec (-1) 0 1) 0, false)]
@@ -1262,6 +1265,15 @@ def handChecks : List (String × Res Solid × Val) :=
    ("a spheroid grown in two steps", do (← (BrepBench.spheroid 6 3).grown (1 / 2)).grown (1 / 2),
      144 * π + BrepBench.flatArea + BrepBench.flatBend + 4 * π / 3),
    ("a spheroid grown and shrunk back", do (← (BrepBench.spheroid 6 3).grown 1).shrunk 1, 144 * π),
+   ("what a ball and a cylinder have in common, opened by a radius at which only the cylinder counts", ballAndPost.opened 1,
+     n (19 / 3) * π + n (1 / 2) * π * π),
+   ("a block grown by 0", (b 0 0 0 4 4 4).grown 0, n 64), ("a block opened by 0", (b 0 0 0 4 4 4).opened 0, n 64),
+   ("a cylinder grown by 0", (c 0 0 0 0 0 4 2).grown 0, n 16 * π), ("a cylinder filled by 0", (c 0 0 0 0 0 4 2).filled 0, n 16 * π),
+   ("an angle grown by 0", (b 0 0 0 4 2 1 ∪ b 0 0 0 1 2 3).grown 0, n 12),
+   ("an angle shrunk by 0", (b 0 0 0 4 2 1 ∪ b 0 0 0 1 2 3).shrunk 0, n 12),
+   ("an angle filled by 0", (b 0 0 0 4 2 1 ∪ b 0 0 0 1 2 3).filled 0, n 12),
+   ("a wall of no thickness in an angle", (b 0 0 0 4 2 1 ∪ b 0 0 0 1 2 3).hollowed 0 fun _ => false, 0),
+   ("a wall of no thickness around a block", (b 0 0 0 4 4 4).wrapped 0 fun _ => false, 0),
    ("a slab as thin as a sliver", .ok (block (vec 0 0 0) (vec sliver 1 1)), Val.ofSurd sliver),
    ("an elliptic cylinder twice as large and turned, shrunk by 2", do
       (← (BrepBench.ovalDrum 5 3).placed (vec 1 2 3) (vec (6 / 5) (8 / 5) 0) (vec (-(8 / 5)) (6 / 5) 0) (vec 0 0 2)).shrunk 2,
@@ -2708,8 +2720,8 @@ def reasons : List (String × Res Solid × String) :=
    ("an outline that crosses itself into two equal loops", .ok (extrude [(0, 0), (1, 1), (1, 0), (0, 1)] 0 1),
      "an outline whose signed area is zero"),
    ("a sector of no angle", .ok (sector (c 0 0 0 0 0 1 1) 0 0), "a sector of no angle"),
-   ("a cylinder grown by minus its radius", (c 0 0 0 0 0 1 1).grown (-1), s!"1 and -1) {numbers}"),
-   ("a ring grown by minus its tube", (ring (at_ 0 0 0) (at_ 0 0 1) 3 1).grown (-1), s!"3 and 0) {numbers}"),
+   ("a cylinder grown by minus its radius", (c 0 0 0 0 0 1 1).grown (-1), "its size is below 0"),
+   ("a ring grown by minus its tube", (ring (at_ 0 0 0) (at_ 0 0 1) 3 1).grown (-1), "its size is below 0"),
    ("a block and what is outside a cone of no slope", .ok (b 2 2 2 3 3 3 ∩ prim [(.cone (at_ 0 0 0) (at_ 0 0 1) 0, true)] none),
      s!"tan² = 0) {numbers}"),
    ("a block and what is outside a cylinder of no radius", .ok (b 2 2 2 3 3 3 ∩ prim [(.cyl (at_ 0 0 0) (at_ 0 0 1) 0, true)] none),
@@ -3647,6 +3659,13 @@ def markChecks : List (String × Bool) :=
      [false, true].all fun all => markedRough do
        let b ← Brep.make roughBlock
        Solid.edited.editedBy b (← changedOn b fun t => pure (match t with | .torus .. => none | t => some t)) all []),
+   ("a block offset by 0 or by 1/4 keeps a mark of its recipe", [Exactness.rounded, .approximate].all fun m => [(0 : Surd), ratio 1 4].all fun t =>
+     [(·.grown t), (·.shrunk t), (·.opened t), (·.filled t), (·.hollowed t fun _ => false), (·.wrapped t fun _ => false),
+       fun s => ({ of := s } : Sheet).thickened t t].all fun (f : Solid → Res Solid) =>
+         (f (cube.withMark m)).toOption.any (·.exactness == m)),
+   -- The two surfaces cross in a curve that no root gives. Shrunk side by side, the ball is out of reach of the cylinder.
+   ("what a ball and a cylinder have in common is approximate, and exact where it is opened by 1",
+     mark (.ok ballAndPost) == some .approximate && mark (ballAndPost.opened 1) == some .exact),
    ("an approximate sheet thickened by nothing is approximate",
      markedRough (({ of := roughBlock } : Sheet).thickened 0 0))]
 
