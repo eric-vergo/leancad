@@ -69,6 +69,14 @@ def ringed : Res Solid := turned [(0, 0), (10, 0), (10, 6), (8, 6), (8, 3), (6, 
 def rodEnd : Res Solid := turned [(0, 0), (5, 0), (5, 7), (4, 8), (0, 8)]
 def bowl : Res Solid := turned [(0, 0), (10, 0), (10, 8), (6, 8), (6, 4), (4, 2), (0, 2)]
 
+/-- A ball, and a ring, over a plate, each on a neck. -/
+def knob : Res Solid := do
+  return (← of "plate" (cylinder (vec 0 0 0) (vec 0 0 2) 12)) ∪ (← of "neck" (cylinder (vec 0 0 1) (vec 0 0 6) 1)) ∪
+    (← of "ball" (ball (vec 0 0 8) 4))
+def bead : Res Solid := do
+  return (← of "plate" (cylinder (vec 0 0 0) (vec 0 0 2) 12)) ∪ (← of "neck" (cylinder (vec 0 0 1) (vec 0 0 5) 6)) ∪
+    (← of "bead" (ring (vec 0 0 5) (vec 0 0 1) 6 1))
+
 /-- A rod of radius 2 over a plate, on a web. -/
 def rod : Res Solid := do
   return (← of "plate" (block (vec (-10) 0 0) (vec 10 2 10))) ∪ (← of "rod" (cylinder (vec 0 8 0) (vec 0 8 10) 2)) ∪
@@ -104,6 +112,10 @@ def volumes : List (String × Res Solid × (Solid → Res Solid) × String × Na
   ("a boss, over the slope at its foot", boss, across "c" "e" 2, "816.554616", 2),
   ("a cone, over the groove at its foot", cone, across "c" "f" 3, "941.061329", 2),
   ("a rod and the plate under it, on both sides of a web", rod, rodRound 3, "649.285128", 4),
+  ("a ball and the plate under it, over a neck", knob, fun s => s.filletedAcross [.face "plate.top"] [.face "ball.wall"] 3,
+    "1319.608507", 2),
+  ("a ring and the plate under it, over a neck", bead, fun s => s.filletedAcross [.face "plate.top"] [.face "bead.wall"] 2,
+    "1445.980367", 2),
   ("over a chamfer, up to a leaning end", leaning chamfered, across "b" "d" 3, "731.332959", 2),
   ("over a chamfer, turned", moved chamfered, across "b" "d" 3, "980.685835", 2),
   ("a rib", rib, over "d" "e" "f", "315.707963", 2),
