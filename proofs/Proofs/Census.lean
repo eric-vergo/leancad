@@ -69,9 +69,9 @@ def stated : List (Name × Name) := [(``Solid.opened, ``Spec.openedMark), (``Sol
 /-- The steps of a function above, or of an earlier step here. The function above marks what it makes from them. -/
 def steps : List (Name × Name) := [
   (``Solid.replacing, ``Solid.drafted), (``Solid.fromFaces.look, ``Solid.fromFaces),
-  (``Solid.edited.replaced, ``Solid.edited), (``Solid.edited.byFaces, ``Solid.edited.replaced),
-  (``Solid.edited.kept, ``Solid.edited.byFaces),
-  (``Solid.edited.swapped, ``Solid.edited.kept),
+  (``Solid.edited.replaced, ``Solid.edited), (``Solid.edited.described, ``Solid.edited.replaced),
+  (``Solid.edited.kept, ``Solid.edited.described), (``Solid.edited.still, ``Solid.edited.kept), (``Solid.edited.swapped, ``Solid.edited.kept),
+  (``Solid.edited.passed, ``Solid.edited.replaced), (``Solid.swept, ``Solid.edited.passed), (``Solid.swept.over, ``Solid.swept),
   (``Solid.walled, ``Solid.shelledOn), (``Solid.sharplyByParts, ``Solid.sharply),
   (``Solid.sharplyByParts.go, ``Solid.sharplyByParts), (``Solid.Corner.piece, ``Solid.bevelledEdges),
   (``Solid.Corner.between, ``Solid.Corner.piece), (``Solid.Corner.run, ``Solid.rounded),
