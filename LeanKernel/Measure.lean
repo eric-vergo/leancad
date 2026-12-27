@@ -279,7 +279,8 @@ def loopsOf (out : P3 → P3 → Res (P3 × Option P3)) : Nat → List Coedge �
       let (loop, rest) ← follow out c (rest.length + 1) c rest
       return (c :: loop) :: (← loopsOf out fuel rest)
 
-/-- The faces of `b`, one per surface and orientation. `Face.parts` counts the separate parts of a face. -/
+/-- The faces of `b`: one for the edges on each side of a surface, and one for each whole surface (`Brep.whole`). `Face.parts` counts the
+separate parts of a face. A closed lobe of a surface that has edges elsewhere is a face of its own, on the same side of the same surface. -/
 def Brep.faces (b : Brep) : Res (List Face) := do
   let made ← (b.surfs.zipIdx.flatMap fun (s, i) => [(s, i, true), (s, i, false)]).filterMapM
     fun (s, i, out) => do
