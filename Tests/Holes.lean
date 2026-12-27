@@ -226,6 +226,8 @@ private def refusals : List (String × Res Solid × String) := [
   ("a gear with the name of another body", asSolid do
     (← (← toothedOne).withBody (← toothedTwo) "new").withBody (← toothedTwo) "new.base", "a name of its own"),
   ("a gear that is refused", asSolid do (← plate).withBody (Loft.Built.refused { kind := .invalid, why := "no such gear" }) "new", "no such gear"),
+  ("a change that gives two bodies one name", asSolid do
+    (← halves).met (block (vec 5 1 1) (vec 15 2 2)) [] fun x _ => return { x with name := "same" }, "the same name"),
   ("all bodies left out", asSolid do (← halves).without ["halves.inside", "halves.outside"], "nothing would be left"),
   ("no body kept", asSolid do (← halves).keep [], "no body to keep"),
   ("an unknown body", asSolid do (← halves).joinTo "halves.top" (block (vec 1 1 4) (vec 3 3 6)), "there is no body")]
