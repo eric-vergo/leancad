@@ -372,6 +372,89 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
 * A name is a tag, and changes no point, measure or mark. A tag of the user's that has a full stop in it is no different from the
   name of a feature.
 
+## Contours with holes
+
+`Solid.outlines` takes simple closed polygons in any order. It fills where the sum of their
+winding numbers is nonzero. For example, the inner rectangle below runs clockwise and makes
+a hole. Reverse it and the entire outer rectangle stays filled.
+
+```lean
+import LeanKernel
+open LeanKernel Solid
+
+def frame : Res Solid := do
+  let os ← outlines [[(1, 1), (1, 3), (5, 3), (5, 1)], [(0, 0), (6, 0), (6, 4), (0, 4)]]
+  return unions (os.map fun o => o.extrude 0 2)
+```
+
+Each `Perforated` has a counterclockwise `rim` and clockwise `holes` in input order. An island in
+a hole starts its own piece. `Perforated.extrude` takes away just that piece's holes, so an
+island survives when the pieces are joined. Contours that cross or touch are refused. The
+input consists of straight sides. Any approximation of a curve must be accounted for separately.
+
+`Solid.outlines_correct` in `LeanKernel/Contours.lean` checks the signs and nesting of
+polygonal contours. `Solid.fill_transitions` accounts for every boundary where the computed
+winding changes between zero and nonzero. Each hole goes to the first enclosing rim in
+reverse computed order. These are statements about the kernel's segment tests, signed areas
+and ray counts. The connection to the interior of a real polygon is outside these theorems.
+
+## Raised and cut letters
+
+`Lettering.mark` places a string on a rectangular patch of a flat face. Supply a table
+from characters to optional glyphs. A glyph gives the advance to the next cell and
+the contours in units of the text height. Each contour closes back to its first point.
+The example cuts three bars one unit wide, then shows how to raise them instead.
+
+```lean
+import LeanKernel.Lettering
+open LeanKernel
+
+def bars : Lettering.Table
+  | 'I' => some ⟨1 / 4, [[(0, 0), (1 / 4, 0), (1 / 4, 1), (0, 1)]]⟩
+  | _ => none
+
+def plate := Solid.block (vec 0 0 (-2)) (vec 16 8 0)
+def face : Lettering.Patch := ⟨FaceFrame.xy, 16, 8, 2⟩
+def lettering : Lettering.Style :=
+  { size := 4, depth := 1, least := 1, x := 1, y := 2, gap := 1, role := .cut }
+
+def cut : Res Solid := Lettering.mark plate face lettering bars "III"
+def raised : Res Solid := Lettering.mark plate face { lettering with role := .raised } bars "III"
+```
+
+The patch starts at the frame origin and extends along its two in-plane axes. The
+third axis points out of the part. The patch here is 16 by 8 with two units of backing.
+The first cell starts at `(x, y)`. Each step is the scaled advance plus `gap`.
+Supply a table entry for each character, even a space. In `Examples/FaceText.lean`,
+the table `Lettering.Sample.glyphs` gives the O a square opening and the space
+an empty outline. With `Lettering.Sample.relief`, the I starts at x = 6
+in `OI` and x = 9 in `O I`.
+
+Missing characters, cells outside the patch and undersized features are refused.
+A cut must be shallower than the backing.
+The host must fill the whole backing and leave room in front for the specified
+depth. The check can refuse a patch spanning two joined blocks if neither
+covers it alone. A smaller patch on just one block can then work.
+
+In each scaled glyph, `least` sets a minimum edge length and minimum distance from
+a vertex to a side that does not end there, including sides of holes. Equality
+is allowed. Leave off the repeated closing point to avoid a zero-length edge.
+A short chord can fail even on a broad stroke. At both sides of each cell,
+twice the margin plus `gap` must reach `least`.
+
+Two theorems in `LeanKernel.Lettering` apply whenever `mark` succeeds.
+
+* `mark_observation` in `Proofs.LetterObservation` reads the finished part
+  halfway through the specified depth. Within the patch, gaps below the face
+  for a cut or material above it for relief give exactly the filled glyphs
+  laid out in string order. This uses the raw point set. Different characters
+  may share an outline, so the shape alone need not identify the string.
+* `physical_spacing` in `Proofs.LetterPhysical` gives the edge and vertex
+  bounds in three dimensions at that same level. Points in different glyphs
+  are separated by at least the requested minimum. The sides
+  meeting at a corner may taper to a sharp tip. The bounds do not certify
+  clearance for a cutter of any particular radius.
+
 ## A memo of curves
 
 An editor builds the boundary of a recipe again after each change, and most pairs of surfaces in it are the same as

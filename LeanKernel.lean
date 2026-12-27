@@ -8,6 +8,9 @@ import LeanKernel.Fewer
 import LeanKernel.Gear
 import LeanKernel.Gears
 import LeanKernel.Outlined
+import LeanKernel.Contours
+import LeanKernel.Stroke
+import LeanKernel.Lettering
 import LeanKernel.Planes
 import LeanKernel.Select
 import LeanKernel.Several
