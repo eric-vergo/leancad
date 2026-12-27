@@ -320,9 +320,10 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   smallest number that fits. Its faces are `gear1.top`, `.bottom`, `.bore`, `.tip`, `.root.1` and `.flank.1.left.1`.
 * `Gear.Spec` is one record for the numbers of a gear of any type: spur, helical, herringbone, toothed ring, rack, bevel, worm and worm wheel
   (`LeanKernel/GearSpec.lean`). `g.checked` refuses numbers that make no gear, with the number that would fit. `g.round`, `g.flat`, `g.cone` and
-  `g.screw` are its sizes, as enclosures. `g.meets h` is the place of a second gear in mesh with the first and how many teeth are in contact, or the
-  reason why the two do not fit. `Gear.toothedSpec 2 8 10` has the profile shift that 8 teeth need. The functions `Gear.toothed`, `.ring`, `.rack`,
-  `.bevel`, `.worm` and `.wormWheel` (`LeanKernel/Gears.lean`) check their numbers and then refuse, since their surfaces are not made yet.
+  `g.screw` are its sizes, as enclosures, and `g.cutForMate` is how much shorter its teeth are for its mate. `g.meets h` is the place of a second gear
+  in mesh with the first and how many teeth are in contact, or the reason why the two do not fit. `Gear.toothedSpec 2 8 10` has the profile shift that
+  8 teeth need. The functions `Gear.toothed`, `.ring`, `.rack`, `.bevel`, `.worm` and `.wormWheel` (`LeanKernel/Gears.lean`) check their numbers and
+  then refuse, since their surfaces are not made yet.
 * A name is a tag, and changes no point, measure or mark. A tag of the user's that has a full stop in it is no different from the
   name of a feature.
 

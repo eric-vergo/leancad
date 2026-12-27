@@ -35,6 +35,7 @@ to have one tooth in contact on average with a rack, whatever it is to run with,
 
 * `LeanKernel.Gear.Spec`: the numbers of a gear.
 * `LeanKernel.Gear.Spec.round`, `LeanKernel.Gear.Spec.flat`, `LeanKernel.Gear.Spec.cone`, `LeanKernel.Gear.Spec.screw`: its sizes.
+* `LeanKernel.Gear.Spec.cutForMate`: by how much its tips are cut for its mate.
 * `LeanKernel.Gear.Spec.checked`: the numbers, or the reason why there is no such gear.
 * `LeanKernel.Gear.Spec.meets`: the place of a second gear, or the reason why the two do not fit.
 * `LeanKernel.Gear.shiftFor`: the profile shift that a small number of teeth needs.
@@ -586,6 +587,15 @@ def round (n : Nat := Iv.bits) (k : Known := g.known n) : Option Round :=
     made tip (g.ringRoot x n k) (half (-g.shift)) x.tanHelix
   | .wheel starts across => made (r + ofRat above) (r - ofRat below) (half 0) (Iv.ofSurd (g.module * Surd.ofRat starts / across) n)
   | _ => none
+
+/-- By how much the tips of a gear or a ring are cut for its mate, as a length to about twenty places: how much farther its teeth would reach if it were
+made for none, and 0 where they would reach no farther. It is `none` where `round` is. Where the teeth would be pointed without the mate it is known to
+within a thousandth of the module (`pointed`). -/
+def cutForMate : Option Rat := do
+  let s ← g.round
+  let t ← { g with mate := none }.round
+  let more := if g.kind matches .ring _ then s.tip - t.tip else t.tip - s.tip
+  return if more.signOf == some 1 then cut more.mid else 0
 
 /-- The sizes of a rack, and nothing for other types. Along the rack the pitch is `π m / cos β`. -/
 def flat (n : Nat := Iv.bits) : Option Flat :=
