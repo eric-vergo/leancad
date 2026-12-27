@@ -4,6 +4,8 @@ The tested path is every module the test cases import, together with what those 
 mentions `Float` is listed in `KNOWN` with the number of mentions. The check fails when a module with floats joins the
 path, or when a module mentions them more often than listed. When a module mentions them less often, or leaves the
 path, its entry should be lowered or removed.
+
+Only imports of `LeanKernel` modules are followed, so what a test reaches through another module, such as one of `Examples`, is not counted.
 """
 import glob, os, re, sys
 

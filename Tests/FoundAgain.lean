@@ -1,4 +1,7 @@
-import LeanKernel
+import LeanKernel.FoundAgain
+import LeanKernel.Cutting
+import LeanKernel.Holes
+import LeanKernel.Repeats
 
 /-!
 # Tests of faces and edges found again
