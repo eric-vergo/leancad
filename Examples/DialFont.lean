@@ -10,8 +10,6 @@ width of the digit advance. Coordinates in the table are half font units, includ
 the implied midpoints between consecutive off-curve points.
 
 Redistributors of this example must include DialNumerals-OFL.txt with the digit data.
-
-Authors: Eric Vergo and GPT-6.3 Astra
 -/
 
 namespace LeanKernel.Dial

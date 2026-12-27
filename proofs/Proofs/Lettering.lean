@@ -16,8 +16,6 @@ string order. Each component loses its own holes before the union is taken.
 * `half_depth` gives the exact change at half depth for any successful mark.
 * `on_face` gives the whole outline when the face has material to cut or room
   for the relief at the observed depth.
-
-Authors: Eric Vergo and GPT-6.3 Astra (OpenAI)
 -/
 
 namespace LeanKernel.Lettering

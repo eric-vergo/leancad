@@ -17,8 +17,6 @@ have an unobstructed view down to the tops of the strokes.
 * `LeanKernel.Dial.both_dials` builds both dials and proves their readouts.
 * `LeanKernel.Dial.carry_example` reads 47 + 85, which carries twice.
 * `LeanKernel.Dial.swapped` constructs a dial whose misplaced relief fails calibration.
-
-Authors: Eric Vergo and GPT-6.3 Astra
 -/
 
 namespace LeanKernel.Dial

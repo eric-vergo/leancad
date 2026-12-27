@@ -8,8 +8,6 @@ import Proofs.DialValidity
 Each of the seven bars has a point inside it and outside every other bar. Sampling
 material at those points recovers the segments of each character. The ten decimal
 characters differ by at least one sample. Every horizontal slice gives the same image.
-
-Authors: Eric Vergo and GPT-6.3 Astra
 -/
 
 namespace LeanKernel.Dial.DialDigits

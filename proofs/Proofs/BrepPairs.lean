@@ -5,16 +5,16 @@ import Proofs.TightTree
 # Sharing a search for irrelevant pairs
 
 The larger search visits each cell once on behalf of the pairs still active there.
-For each pair the number of charged cells bounds the cost of the original search,
-including both subtrees. That bound preserves the original decision even on inputs
-where a geometric separation alone would not guarantee success within the budget.
+For each pair the number of charged cells bounds the cost of a search for that pair alone
+(`Brep.apart`), including both subtrees. So a pair that the shared search covers within the
+budget of one place passes the search for that pair alone, with the same budget.
 
 ## Main statements
 
 * `LeanKernel.Brep.Pairs.still_idle`: reducing a recipe can dismiss only a side
   that the exhaustive test would dismiss.
 * `LeanKernel.Brep.Pairs.marked_sound`: every covered pair passes its place checks.
-* `LeanKernel.Brep.Pairs.floats_eq`: the entire decision on leftover pairs is unchanged.
+* `LeanKernel.Brep.Pairs.floats_eq`: the decision on the leftover pairs is that of testing each pair alone.
 -/
 
 namespace LeanKernel.Brep.Pairs
@@ -97,7 +97,7 @@ variable {tab : List Surf} {rule : Rule} {fuel cap : ℕ}
   {b : Box} {known : Array (Option Bool)} {jobs : List Job}
   {i j : ℕ} {planes : List (P3 × Surd)} {c : Cost}
 
-/-- `Pays` accounts for the budget returned by the original search. -/
+/-- `Pays` accounts for the budget that the search for one pair alone (`Brep.apart.go`) returns. -/
 private def Pays (tab : List Surf) (rule : Rule) (surfs : List Surf) (planes : List (P3 × Surd))
     (i j fuel : ℕ) (known : Array (Option Bool)) (b : Box) (spent : ℕ) : Prop :=
   ∀ n, spent ≤ n → ∃ left,
@@ -233,7 +233,7 @@ private theorem job_shape {tab : List Surf} {x : Test} {b : Box} {i j : ℕ}
       assumption
     · contradiction
 
-/-- Every covered test returns true under the old per-place check. -/
+/-- Every test that the shared search covers passes `quiet`, the check of each place alone. -/
 theorem marked_sound {tab : List Surf} {rule : Rule} {todo : List Test} {x : Test}
     {box : Box} {jobs : List Job} {cost : Cost}
     (h : marks? tab rule todo = some (box, jobs, cost))
@@ -297,7 +297,8 @@ private theorem batched_eq (tab : List Surf) (rule : Rule) (left : List Pair) :
     · rename_i h
       simp [ih, h]
 
-/-- The grouped guard preserves both possible exactness decisions. -/
+/-- `floats` holds exactly where a pair that the analytic intersection tests leave open has a common place at which
+`Brep.apart` does not show that the two surfaces give no edge. -/
 theorem floats_eq (tab : List Surf) (rule : Rule) (left : List Pair) :
     floats tab rule left =
     (left.any fun ((a, l), (b, m)) =>

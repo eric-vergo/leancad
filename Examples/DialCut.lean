@@ -5,8 +5,6 @@ import Examples.Dial
 
 The tool cuts through the half-unit cap. The backing disc remains whole.
 The tool extends beyond the top of the cap, so the recess opens at the face.
-
-Authors: Eric Vergo and GPT-6.3 Astra (OpenAI)
 -/
 
 namespace LeanKernel.Dial

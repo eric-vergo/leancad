@@ -8,8 +8,6 @@ import Proofs.Points
 
 The tests are of the actual reliefs, in the coordinates of the reading window. Distinctness
 means different sets of points in the plane, even if one ignores how a relief was built.
-
-Authors: Eric Vergo and GPT-6.3 Astra
 -/
 
 namespace LeanKernel.Dial

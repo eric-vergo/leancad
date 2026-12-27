@@ -110,7 +110,7 @@ private theorem empty_bind {α β : Type} {l : List α} {f : α → Res (List β
     rw [List.mapM_cons, h i (.head _), hx]
     rfl
 
-/-- If the other surfaces decide the recipe, the current exact check
+/-- If the other surfaces decide the recipe, the exact check `usesAt`
 succeeds with no face uses, in every direction. -/
 theorem usesAt_eq_nil_of_noUse {tab : List Surf} {rule : Rule} {on : List Nat} {p : P3}
     (h : noUse tab rule on p = true) (way : P3) :
@@ -134,7 +134,7 @@ theorem usesAt_eq_nil_of_noUse {tab : List Surf} {rule : Rule} {on : List Nat} {
     rw [hx]
     rfl
 
-/-- The faster check gives exactly the existing answer, including refusals. -/
+/-- `guardedUsesAt` gives exactly what `usesAt` gives, refusals included. -/
 theorem guardedUsesAt_eq (g : Curve) (tab : List Surf) (rule : Rule) (on : List Nat)
     (p way : P3) :
     guardedUsesAt g tab rule on p way = usesAt tab rule on p way := by

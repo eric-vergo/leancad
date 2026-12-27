@@ -9,8 +9,6 @@ has an advance, including a space. Place the row in a rectangular patch of a
 flat face. The first axis reads along the row, the second points up and the
 third points out of the material. Dimensions other than those in the table
 are in the part's units.
-
-Authors: Eric Vergo and GPT-6.3 Astra (OpenAI)
 -/
 
 namespace LeanKernel.Lettering

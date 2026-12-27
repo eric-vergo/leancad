@@ -7,8 +7,6 @@ import Proofs.DialExamples
 `formula_window` relates the observed material at any reading height to the
 untrimmed vertical extrusion. `raised_image` justifies the use of a single
 horizontal section for the arithmetic readout in `formula_sum`.
-
-Authors: Eric Vergo and GPT-6.3 Astra
 -/
 
 namespace LeanKernel.Dial

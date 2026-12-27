@@ -11,8 +11,6 @@ whole filled regions apart, even when there are spaces in the string.
 ## Main statements
 
 * `physical_spacing` bounds both kinds of distance in three dimensions.
-
-Authors: Eric Vergo and GPT-6.3 Astra (OpenAI)
 -/
 
 namespace LeanKernel.Lettering

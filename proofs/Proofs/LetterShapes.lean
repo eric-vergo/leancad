@@ -14,8 +14,6 @@ An island in a hole has its own rim. We use the raw point set throughout.
 
 * `component_section` identifies every slice of a checked component and
   bounds the whole region by the rectangle containing its vertices.
-
-Authors: Eric Vergo and GPT-6.3 Astra (OpenAI)
 -/
 
 namespace LeanKernel.Lettering

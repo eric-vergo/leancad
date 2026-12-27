@@ -5,8 +5,6 @@ import Examples.FaceText
 
 The O has a square opening. A space advances the second letter without making
 a tool. All dimensions below are in the units of the block.
-
-Authors: Eric Vergo and GPT-6.3 Astra (OpenAI)
 -/
 
 namespace LetteringTests

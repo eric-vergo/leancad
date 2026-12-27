@@ -10,8 +10,6 @@ the original solid nor the table of glyphs.
 ## Main statements
 
 * `mark_observation` identifies the measured set with the complete ordered row.
-
-Authors: Eric Vergo and GPT-6.3 Astra (OpenAI)
 -/
 
 namespace LeanKernel.Lettering

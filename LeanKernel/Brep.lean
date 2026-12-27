@@ -1403,14 +1403,14 @@ def single : Test → Option Box
   | (_, _, [p]) => p.box
   | _ => none
 
-/-- The two indices used by the original decision when the test has just this box. -/
+/-- The indices of the two surfaces of a test whose only common place has just this box. -/
 def job? (tab : List Surf) (box : Box) (x : Test) : Option Job := do
   guard (single x = some box)
   let [i, j] := turns tab [x.1, x.2.1] | none
   return (i, j)
 
 /-- Share the search only across single places spanning the common box.
-Every successful pair must fit the original per-place allowance. -/
+A pair counts as decided only within the 4096 cells that `quiet` allows for a place (`marked`). -/
 def marks? (tab : List Surf) (rule : Rule) (todo : List Test) : Option (Box × List Job × Cost) := do
   let b :: bs := todo.filterMap single | none
   let box := bs.foldl Box.join b
@@ -1447,15 +1447,15 @@ def fits (tab : List Surf) (left : List Pair) : Bool :=
   (tab.drop 128).isEmpty && (left.drop 1024).isEmpty &&
     left.all fun ((_, l), (_, m)) => (l.drop 8).isEmpty && (m.drop 8).isEmpty
 
-/-- Try a shared certificate for eligible pairs, then the original decision for each miss. -/
+/-- Try a shared certificate for eligible pairs, then `quiet` for each miss. -/
 def batched (tab : List Surf) (rule : Rule) (left : List Pair) : Bool :=
   let todo := (left.filter ready).map test
   match marks? tab rule todo with
   | none => todo.any fun x => !quiet tab rule x
   | some (box, jobs, cost) => todo.any fun x => !(marked tab box jobs cost x || quiet tab rule x)
 
-/-- Whether any remaining pair lacks a certificate of irrelevance. Large inputs retain the
-original short-circuit traversal, without materialising all meetings first. -/
+/-- Whether any remaining pair lacks a certificate of irrelevance. Large inputs are
+tested pair by pair, up to the first one that lacks it, without materialising all meetings first. -/
 def floats (tab : List Surf) (rule : Rule) (left : List Pair) : Bool :=
   if fits tab left then batched tab rule left
   else left.any fun p => ready p && !quiet tab rule (test p)

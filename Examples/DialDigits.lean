@@ -5,8 +5,6 @@ import LeanKernel.Ops
 
 Three horizontal and four vertical bars fit inside the unit-by-two window. A digit is
 a union of raised rectangular prisms, with a small gap between neighbouring bars.
-
-Authors: Eric Vergo and GPT-6.3 Astra
 -/
 
 namespace LeanKernel.Dial.DialDigits

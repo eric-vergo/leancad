@@ -5,8 +5,6 @@ import LeanKernel.Ops
 
 The window has unit radial width and tangential width two. The disc ends at height zero.
 The letter stands one unit above it.
-
-Authors: Eric Vergo and GPT-6.3 Astra
 -/
 
 namespace LeanKernel.Dial

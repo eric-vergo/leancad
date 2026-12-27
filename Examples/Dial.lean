@@ -13,8 +13,6 @@ high, one unit above the face of the disc.
 * `LeanKernel.Dial.make` builds a dial from any collection of raised shapes.
 * `LeanKernel.Dial.numerals` looks up the digit characters used by Lean.
 * `LeanKernel.Dial.fromOutlines` extrudes the polygons before placing them.
-
-Authors: Eric Vergo and GPT-6.3 Astra
 -/
 
 namespace LeanKernel.Dial

@@ -10,8 +10,6 @@ import Mathlib.Tactic.Linarith
 
 * `width_checked` bounds the real distance to every point of each nonincident
   side, including its endpoints. It also bounds the side lengths themselves.
-
-Authors: Eric Vergo and GPT-6.3 Astra (OpenAI)
 -/
 
 namespace LeanKernel.Lettering

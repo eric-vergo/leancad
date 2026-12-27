@@ -5,8 +5,6 @@ import LeanKernel.Lettering
 
 The O has a square opening. A space advances the next letter without adding
 an outline. Each coordinate in the table is a fraction of the text height.
-
-Authors: Eric Vergo and GPT-6.3 Astra (OpenAI)
 -/
 
 namespace LeanKernel.Lettering.Sample

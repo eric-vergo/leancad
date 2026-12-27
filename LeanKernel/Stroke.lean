@@ -10,8 +10,6 @@ endpoint otherwise. Squared lengths suffice for the comparison.
 This is a conservative rule for chords. It also rejects short edges and
 narrow gaps between outlines. At corners the two incident sides meet, so
 no positive separation between them is required.
-
-Authors: Eric Vergo and GPT-6.3 Astra (OpenAI)
 -/
 
 namespace LeanKernel.Lettering

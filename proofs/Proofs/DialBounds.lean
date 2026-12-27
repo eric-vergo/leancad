@@ -9,8 +9,6 @@ import Proofs.DialCell
 The unbounded vertical extrusion already lies over the aperture before the reading
 prism supplies the floor and ceiling. In particular clipping changes no horizontal
 section through the relief.
-
-Authors: Eric Vergo and GPT-6.3 Astra
 -/
 
 namespace LeanKernel.Dial

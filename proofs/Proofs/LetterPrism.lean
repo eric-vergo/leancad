@@ -12,8 +12,6 @@ stays strict at the sample even if equality holds on the near rectangle.
 
 * `sample_between` puts the reading point between the two checked rectangles.
 * `across_ok` applies a plane or interval certificate to the point.
-
-Authors: Eric Vergo and GPT-6.3 Astra (OpenAI)
 -/
 
 namespace LeanKernel.Lettering

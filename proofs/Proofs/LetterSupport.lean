@@ -10,8 +10,6 @@ The host check follows the original solid recipe. For a recess it shows that
 there is material to cut throughout the rectangle at half depth. For a raised
 word it shows that the space at that height is clear. The section theorem
 therefore needs only the successful result of the operation.
-
-Authors: Eric Vergo and GPT-6.3 Astra (OpenAI)
 -/
 
 namespace LeanKernel.Lettering

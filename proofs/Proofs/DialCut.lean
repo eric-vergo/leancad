@@ -7,8 +7,6 @@ import Proofs.DialExamples
 The visible mark is where material is absent inside the aperture. The entire cut
 has the same shape from just above the floor through the face of the dial.
 The results concern the point sets of the constructed recipes.
-
-Authors: Eric Vergo and GPT-6.3 Astra (OpenAI)
 -/
 
 namespace LeanKernel.Dial
