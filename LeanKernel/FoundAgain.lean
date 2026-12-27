@@ -7,9 +7,11 @@ A pick finds faces and edges by their names (`EdgePick`, `FacePick`). After a ch
 the face that had it is there as before, or it can be the name of another face. In this file we find the face or the edge itself
 again, by where it lies, and write the pick that means it now.
 
-One boundary has one face for each side of a surface, in however many pieces. So that a face lies on the same side of the same
-surface says little: a slot can have cut it in two, or it can be the top of another part of the solid. A face is the same one only
-where its outline is the same too, edge for edge, with the face on the same side of each edge.
+One boundary has one face for all edges on a side of a surface, in however many pieces. So that a face lies on the same side of the
+same surface says little: a slot can have cut it in two, or it can be the top of another part of the solid. A face is the same one only
+where its outline is the same too, edge for edge, with the face on the same side of each edge. A closed lobe of the same surface, with no
+edge of its own, is listed beside the face with the edges as a whole one (`Brep.whole`). The two have the same side of the same surface, so
+they are not told apart, and neither is found again.
 
 All of this is decided exactly. In a boundary that is only `approximate` nothing is found again, since the places of its edges have no
 known error. Lines and circles are compared as they lie in space, however they are written; other curves are the same only where they
@@ -142,7 +144,8 @@ def foundAll {α : Type} (same : α → α → Bool) (what : String) (b c : Brep
 def facesAgain (b c : Brep) (l : List Nat) : Res (List Nat) := foundAll (b.sameFace c) "face" b c b.faceSides c.faceSides l
 
 /-- `b.facesKept c l` is `facesAgain` with faces that share a strip with the old ones (`Brep.sharesStrip`), though their outline can
-have changed. It is for what uses only the plane of a face. -/
+have changed. It is for what uses only the plane of a face. The plane is kept and not a place on it: a point that was on the old face can lie
+off the new one, so whoever has such a point has to look for it again. -/
 def facesKept (b c : Brep) (l : List Nat) : Res (List Nat) := foundAll (b.sharesStrip c) "face" b c b.faceSides c.faceSides l
 
 /-- `b.edgesAgain c l` is the places in `c.edges` of the edges of `c` that are the same as those of `b` at the places `l`
