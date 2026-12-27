@@ -120,6 +120,29 @@ def splitRuns : Prop := ∀ (b c : Bodies) (tool : Cutter) (only : List String) 
           (·.marked (b.bound.min (x.cutMark (b.knife t name) (tool.carried box) (x.halves (b.knife t name) name))))
       else [x])
 
+/-- A step records one flag per input. A true flag accounts for the inside
+then the outside of that very body. A false flag accounts for one body,
+unchanged where it was outside the selection. Names are settled afterwards. -/
+def tracksChildren (step : Bodies → Cutter → List String → String → Res (Bodies × List Bool)) :
+    Prop :=
+  ∀ (b d : Bodies) (tool : Cutter) (only : List String) (f : String) (flags : List Bool),
+    step b tool only f = .ok (d, flags) →
+    ∃ (box : Option Box) (t : Solid) (gs : List (List Body)),
+      tool.solidFor box = .ok t ∧ t.no = none ∧
+      d.list = Bodies.cutList b.names gs ∧ flags = gs.map (·.length != 1) ∧
+      List.Forall₂ (fun x g =>
+        if (if only.isEmpty then x.shown.isNone else only.contains x.name) then
+          ∃ k, g = [x.marked k] ∨ g = (x.halves (b.knife t f) f).map (·.marked k)
+        else g = [x]) b.list gs
+
+/-- After any successful sequence of tools, an unselected body is still there
+with the same name, solid, boundary and measures. Without an explicit list,
+the operation selects just the bodies that have no separate display shape. -/
+def outsideSelection : Prop :=
+  ∀ (b c : Bodies) (tools : List (String × Cutter)) (only : List String) (f : String),
+    b.names.Nodup → b.splitEach tools only f = .ok c → ∀ x ∈ b.list,
+      (if only.isEmpty then x.shown.isSome else !only.contains x.name) = true → x ∈ c.list
+
 /-- One solid, split as often as one likes, by one tool or several in a step, with no other operation between. The bodies divide the solid among
 them: together they are the solid, no two have an interior point in common, and their volumes add up to its volume. Some
 can be empty. If the solid is bounded, each of these volumes is finite. -/
