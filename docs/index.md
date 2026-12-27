@@ -657,7 +657,8 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   that they pass over going out, each part confined by the surfaces next to the face (`Solid.swept`). Anything else is
   refused. So it does not matter how the recipe is written. `Solid.fromFaces_spec`: where faces of a flat solid are deleted, the solid
   described by the faces left has the points of the solid outside the regions that `fromFaces` names, and `Solid.fromFaces_walls`: it
-  bares no face that was covered. That a deleted face passes through each of these regions (`Spec.fromFacesOpen`), the same for curved
+  bares no face that was covered. `Solid.edited_moved_straight`: the same holds of planes and circular cylinders where the faces next to a
+  moved one cross it, as at a plate with holes and bosses, unless the result was compared by boundaries alone. That a deleted face passes through each of these regions (`Spec.fromFacesOpen`), the same for curved
   faces (`Spec.fromFacesCurved`, `Spec.editedCurved`), and that a boundary moved so bounds one solid (`Spec.movesAlone`), are
   stated and not proved.
 * `Spec.blocksDecided_holds`: for a Boolean combination of blocks with rational corners, the tactic `block_volume` proves that

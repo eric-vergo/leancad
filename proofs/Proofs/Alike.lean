@@ -7,18 +7,18 @@ import Proofs.RegularClosed
 # Two recipes with the same points
 
 The kernel compares two recipes by the sides of their surfaces (`Solid.unlike`, `Solid.alike`). In this file we prove, for
-recipes whose surfaces are planes, that what it shows holds: off the surfaces, and outside the parts that it is told to leave out,
+recipes whose surfaces are planes and circular cylinders, that what it shows holds: off the surfaces, and outside the parts that it is told to leave out,
 the two recipes have the same points. So where nothing is left out, they are one solid (`Solid.regular`).
 
 ## Main statements
 
 * `LeanKernel.Solid.feasible_open_spec`: open half-spaces that `feasible` finds nothing in have no point in common.
-* `LeanKernel.Solid.alike_spec`: recipes that `alike` shows to be alike have the same points off their planes.
+* `LeanKernel.Solid.alike_spec`: recipes that `alike` shows to be alike have the same points off their surfaces.
 * `LeanKernel.Solid.alike_regular`: they are the same solid, with the same volume.
 
 ## Tags
 
-recipe, plane, Fourier–Motzkin elimination, Boolean formula
+recipe, plane, cylinder, Fourier–Motzkin elimination, Boolean formula
 -/
 
 open Set MeasureTheory
@@ -215,9 +215,45 @@ theorem mem_points_foldl {z : Space} : ∀ (l : List (List (Surf × Bool))) (u :
     change (z ∈ u.points ∨ z ∈ (prim p none).points) ∨ _ ↔ _
     simp only [List.mem_cons, exists_eq_or_imp, or_assoc]
 
-/-- **What `alike` shows holds.** Where the recipe `t` is shown to be alike with `s`, whose surfaces are planes, the two have the
-same points off these planes, outside the parts `but`. -/
-theorem alike_spec {s t : Solid} {but : List (List (Surf × Bool))} {budget : ℕ} (hs : s.Planar) (no : s.no = none)
+/-- `f` is a plane or a circular cylinder, neither degenerate, and its numbers are fit. -/
+def _root_.LeanKernel.Surf.Straight (f : Surf) : Prop := (∃ n d, f = .plane n d ∧ n.Fit ∧ d.Fit ∧ n.isZero = false) ∨
+  ∃ c a r2, f = .cyl c a r2 ∧ (Surf.cyl c a r2).Fit ∧ a.isZero = false ∧ r2.val ≠ 0
+
+/-- The recipe's surfaces are planes and circular cylinders, such as those of a plate with holes and bosses. -/
+def Straight (s : Solid) : Prop := ∀ f ∈ s.surfsOf, f.Straight
+
+theorem Planar.straight {s : Solid} (h : s.Planar) : s.Straight := fun f hf => .inl (h f hf)
+
+theorem compared_straight : Surf.Compared Surf.Straight fun f => f.IsPlane ∨ ∃ c a r2, f = .cyl c a r2 ∧ (Surf.cyl c a r2).Fit where
+  short := by
+    rintro _ (⟨n, d, rfl, hn, hd, h0⟩ | ⟨c, a, r2, rfl, ⟨hc, ha, hr⟩, h0, -⟩)
+    · exact (IsPlane.short hn hd h0).imp_left .inl
+    · obtain ⟨fl, nl⟩ := lead_spec ha h0
+      obtain ⟨fa, va⟩ := Surd.abs_spec fl
+      obtain ⟨fi, vi⟩ := Surd.inv_spec fa
+      have ne : a.lead.abs.inv.val ≠ 0 := by rw [vi, va]; positivity
+      have fs : (a.smul a.lead.abs.inv).Fit := fit_smul fi ha
+      have A : a.real.dot a.real ≠ 0 := fun z => Bool.eq_false_iff.1 h0 ((isZero_dot ha).2 z)
+      refine ⟨.inr ⟨_, _, _, rfl, hc, fs, hr⟩, fun v => ?_⟩
+      show SignType.sign _ = SignType.sign _
+      simp only [Surf.poly, of_real]
+      change SignType.sign (_ - (1 / (a.smul a.lead.abs.inv).dot (a.smul a.lead.abs.inv)).val * _ - r2.val) =
+        SignType.sign (_ - (1 / a.dot a).val * _ - r2.val)
+      rw [val_inv (fit_dot fs fs), val_inv (fit_dot ha ha), real_dot fs fs, real_dot ha ha]
+      congr 2
+      refine axis_eq A ne (real_smul fi ha) (μ := 0) ?_
+      apply V3.ext' <;> simp [V3.smul, add_x, add_y, add_z]
+  same := by
+    rintro _ _ b (⟨m, e, rfl, hm, he⟩ | ⟨c, a, r, rfl, hc, ha, hr⟩) (⟨n, d, rfl, hn, hd, -⟩ | ⟨c', a', r', rfl, ⟨hc', ha', hr'⟩, -⟩) h v
+    · exact same_plane hm hn he hd h v
+    · cases h
+    · cases h
+    · obtain ⟨rfl, e⟩ := same_cyl hc hc' ha ha' hr hr' h v
+      simpa using e
+
+/-- **What `alike` shows holds.** Where the recipe `t` is shown to be alike with `s`, whose surfaces are planes and circular cylinders, the
+two have the same points off these surfaces, outside the parts `but`. -/
+theorem alike_spec {s t : Solid} {but : List (List (Surf × Bool))} {budget : ℕ} (hs : s.Straight) (no : s.no = none)
     (h : s.alike t but budget = true) {z : Space} (hz : ∀ f ∈ s.surfsOf, f.sideAt (coords z) ≠ 0) :
     (∃ l ∈ but, z ∈ (prim l none).points) ∨ (z ∈ t.points ↔ z ∈ s.points) := by
   unfold alike unlike at h
@@ -229,9 +265,9 @@ theorem alike_spec {s t : Solid} {but : List (List (Surf × Bool))} {budget : �
   simp only [Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true, Option.isNone_iff_eq_none, List.all_eq_true,
     List.any_eq_true, decide_eq_true_eq, exists_eq_right] at c
   obtain ⟨⟨⟨nt, nu⟩, st⟩, su⟩ := c
-  have A := number_spec hs no none (tab := []) (by simp)
-  have B := number_spec (s := t) (fun f hf => hs f (st f hf)) nt none A.plane
-  have C := number_spec (s := u) (fun f hf => hs f (su f hf)) nu none B.plane
+  have A := number_compared compared_straight hs no none (tab := []) (by simp)
+  have B := number_compared compared_straight (s := t) (fun f hf => hs f (st f hf)) nt none A.plane
+  have C := number_compared compared_straight (s := u) (fun f hf => hs f (su f hf)) nu none B.plane
   generalize s.number none [] = X at A B C h
   obtain ⟨T1, a⟩ := X
   generalize t.number none T1 = X at B C h
@@ -258,7 +294,9 @@ theorem alike_spec {s t : Solid} {but : List (List (Surf × Bool))} {budget : �
     intro i n d hi
     by_cases k : i < T3.length
     · have mem : T3[i].1 ∈ T3.map (·.1) := List.mem_map_of_mem (List.getElem_mem k)
-      obtain ⟨n', d', q, fn, fd⟩ := C.plane _ (List.getElem_mem k)
+      rcases C.plane _ (List.getElem_mem k) with ⟨n', d', q, fn, fd⟩ | ⟨c, a, r2, q, -⟩
+      swap
+      · simp [List.getElem?_eq_getElem k, q] at hi
       have o := off _ mem
       have v : e i = decide (T3[i].1.sideAt (coords z) < 0) := by
         rw [he, insideOf, List.getElem?_map, List.getElem?_eq_getElem k, Option.map_some, Option.any_some]
@@ -294,6 +332,12 @@ theorem Flat.planar {s : Solid} (h : s.Flat) (hs : s.Fit) (no : s.no = none) : s
   refine ⟨n, d, rfl, fn, fd, Bool.eq_false_iff.2 fun z => ?_⟩
   exact (toSpace_ne_zero_iff n).1 hp ((isZero_dot fn).1 z)
 
+/-- A recipe of planes and circular cylinders is tame. -/
+theorem Straight.tame {s : Solid} (h : s.Straight) : s.Tame := fun f hf => by
+  rcases h f hf with ⟨n, d, rfl, fn, -, z⟩ | ⟨c, a, r2, rfl, fc, -, hr⟩
+  · exact Surf.tame_plane d ((toSpace_ne_zero_iff n).2 fun k => Bool.eq_false_iff.1 z ((isZero_dot fn).2 k))
+  · exact Surf.tame_cyl fc hr
+
 /-- A recipe of planes with normals that are not zero is tame. -/
 theorem Planar.tame {s : Solid} (h : s.Planar) : s.Tame := fun f hf => by
   obtain ⟨n, d, rfl, fn, -, z⟩ := h f hf
@@ -311,8 +355,8 @@ theorem alike_surfs {s t : Solid} {but : List (List (Surf × Bool))} {budget : �
     List.any_eq_true, decide_eq_true_eq, exists_eq_right] at c
   exact c.1.2
 
-/-- Recipes with the same points off the surfaces of one of them, which are planes and hold those of the other, are one solid. -/
-theorem regular_eq_of_off {s t : Solid} (hs : s.Planar) (st : ∀ f ∈ t.surfsOf, f ∈ s.surfsOf)
+/-- Recipes with the same points off the surfaces of one of them, which are planes and cylinders and hold those of the other, are one solid. -/
+theorem regular_eq_of_off {s t : Solid} (hs : s.Straight) (st : ∀ f ∈ t.surfsOf, f ∈ s.surfsOf)
     (h : ∀ z : Space, (∀ f ∈ s.surfsOf, f.sideAt (coords z) ≠ 0) → (z ∈ t.points ↔ z ∈ s.points)) :
     t.regular = s.regular ∧ volume t.points = volume s.points := by
   have ae : t.points =ᵐ[volume] s.points := by
@@ -323,7 +367,7 @@ theorem regular_eq_of_off {s t : Solid} (hs : s.Planar) (st : ∀ f ∈ t.surfsO
   exact ⟨regular_eq_regular_of_ae (fun f hf => hs.tame f (st f hf)) hs.tame ae, measure_congr ae⟩
 
 /-- **Alike recipes are one solid**, with one volume, where nothing is left out. -/
-theorem alike_regular {s t : Solid} {budget : ℕ} (hs : s.Planar) (no : s.no = none) (h : s.alike t [] budget = true) :
+theorem alike_regular {s t : Solid} {budget : ℕ} (hs : s.Straight) (no : s.no = none) (h : s.alike t [] budget = true) :
     t.regular = s.regular ∧ volume t.points = volume s.points :=
   regular_eq_of_off hs (alike_surfs h) fun _ hz => (alike_spec hs no h hz).resolve_left (by simp)
 
