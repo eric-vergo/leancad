@@ -326,7 +326,8 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   (`LeanKernel/Rotations.lean`), one copy for each direction that they take `dir` to. Without `dir` there is one for each of the 60, 24 or 12
   rotations. `joinCopies`, `copied`, `copiedApart` and `repeated` take the same pattern.
   A tool whose recipe does not show that it is the same after the group's turns about `dir`, such as a slot about a four-fold axis, gets a copy
-  for each of those turns that gives another one, numbered `3`, `3-2` and so on in the place `3`, with a remark. `cutCopies` after `joinCopies` cuts into the joined pieces of all copies.
+  for each of those turns that gives another one, numbered `3`, `3-2` and so on in the place `3`, with a remark. In `without`, `3-2` is that copy and `3` the whole place. `cutCopies` after
+  `joinCopies` cuts into the joined pieces of all copies.
 * A name is a tag, and changes no point, measure or mark. A tag of the user's that has a full stop in it is no different from the
   name of a feature.
 

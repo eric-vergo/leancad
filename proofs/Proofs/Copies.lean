@@ -110,7 +110,7 @@ def mirroredBodies : Prop := ∀ (b t : Bodies) (plane : FaceFrame) (only : List
   b.mirrored plane only keep f = .ok t → ∀ y ∈ t.list, IsCopy b y
 
 /-- The bodies that `Bodies.apart` gives are those that it looks at, marks aside. -/
-def apartBodies : Prop := ∀ (l : List (Body × Bool)) (r : List Body), Bodies.apart l = .ok r →
+def apartBodies : Prop := ∀ (l : List (Body × Bool)) (remarks : List String) (r : List Body), Bodies.apart l remarks = .ok r →
   ∀ y ∈ r, ∃ x ∈ l, y.name = x.1.name ∧ y.solid.bare = x.1.solid.bare
 
 /-- The copies of a solid as bodies, by a pattern. -/
@@ -376,45 +376,44 @@ theorem Pattern.fit_copies {p : Pattern} {l : List Copy} (hp : p.Fit) (h : p.cop
     have hg := RotationGroup.fit hg
     exact ⟨Solid.fit_sub3 hp (Rotation.fit_on hg hp), hg⟩
 
-theorem Pattern.fit_copiesBut {p : Pattern} {without : List String} {l : List Copy} (hp : p.Fit)
-    (h : p.copiesBut without = .ok l) : ∀ c ∈ l, c.Fit := by
-  unfold Pattern.copiesBut at h
-  obtain ⟨m, hm, h⟩ := bind_eq_ok.1 h
-  split at h
-  · simp [bind, Except.bind] at h
+/-- Leaving copies out takes a part of the list. -/
+theorem Pattern.mem_of_left {m l : List Copy} {without : List String} {places : Bool} (h : Pattern.left m without places = .ok l) :
+    ∀ c ∈ l, c ∈ m := by
+  unfold Pattern.left at h
   dsimp only at h
   split at h
   · simp [bind, Except.bind] at h
+  split at h
+  · simp [bind, Except.bind] at h
   cases h
-  exact fun c hc => fit_copies hp hm c (List.mem_of_mem_filter hc)
+  exact fun c hc => List.mem_of_mem_filter hc
 
 theorem Pattern.fit_copiesFor {p : Pattern} {thing : Solid} {without : List String} {l : List Copy} (hp : p.Fit)
     (h : p.copiesFor thing without = .ok l) : ∀ c ∈ l, c.Fit := by
   unfold Pattern.copiesFor at h
   obtain ⟨m, hm, h⟩ := bind_eq_ok.1 h
-  have fit := fit_copiesBut hp hm
+  have fit := fit_copies hp hm
   cases p with
   | turns group dir centre =>
     cases dir with
-    | none => cases h; exact fit
+    | none => exact fun c hc => fit c (mem_of_left h c hc)
     | some dir =>
       dsimp only at h
       split at h
-      · cases h; exact fit
-      cases h
+      · exact fun c hc => fit c (mem_of_left h c hc)
       have turn : ∀ (g : Rotation) {q : Rotation × ℕ → Bool}, g ∈ ((group.about dir).zipIdx.filter q).map (·.1) → g ∈ group.all := by
         intro g q hg
         obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hg
         exact (List.mem_filter.1 (List.fst_mem_of_mem_zipIdx (List.mem_filter.1 hx).1)).1
       intro c hc
-      obtain ⟨b, hb, hc⟩ := List.mem_flatMap.1 hc
+      obtain ⟨b, hb, hc⟩ := List.mem_flatMap.1 (mem_of_left h c hc)
       rcases List.mem_cons.1 hc with rfl | hc
       · exact fit b hb
       · obtain ⟨⟨g, n⟩, hq, rfl⟩ := List.mem_map.1 hc
         have hg := RotationGroup.fit (turn g (List.fst_mem_of_mem_zipIdx hq))
         have ha := Rotation.fit_after hg (h := ⟨b.i, b.j, b.k⟩) (fit b hb).2
         exact ⟨Solid.fit_sub3 hp (Rotation.fit_on ha hp), ha⟩
-  | _ => cases h; exact fit
+  | _ => exact fun c hc => fit c (mem_of_left h c hc)
 
 /-! ### Mirrors -/
 
@@ -620,10 +619,8 @@ theorem Spec.mirrorJoined_holds : Spec.mirrorJoined := fun s t plane f hs ho hk 
   have hc' : c = [{ number := "1", first := true }, Pattern.reflection plane.o plane.k "2"] := by
     unfold Pattern.copiesFor at hc
     obtain ⟨m, hm, hc⟩ := bind_eq_ok.1 hc
-    cases hc
-    unfold Pattern.copiesBut at hm
-    obtain ⟨m, hm, hc⟩ := bind_eq_ok.1 hm
     cases copies_mirror hm
+    unfold Pattern.left at hc
     simpa using (Except.ok.inj hc).symm
   subst hc'
   cases mapM_forall₂ hr with
@@ -645,7 +642,7 @@ theorem Spec.mirrorJoined_holds : Spec.mirrorJoined := fun s t plane f hs ho hk 
 
 /-! ### Bodies -/
 
-theorem Spec.apartBodies_holds : Spec.apartBodies := fun l r h y hy => by
+theorem Spec.apartBodies_holds : Spec.apartBodies := fun l _ r h y hy => by
   simp only [Bodies.apart] at h
   obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
   cases h
@@ -664,7 +661,7 @@ theorem Spec.copiedBodies_holds : Spec.copiedBodies := fun b t p only without f 
   obtain ⟨r, hr, h⟩ := bind_eq_ok.1 h
   cases h
   intro y hy
-  obtain ⟨⟨z, w⟩, hz, -, e⟩ := Spec.apartBodies_holds _ _ hr y hy
+  obtain ⟨⟨z, w⟩, hz, -, e⟩ := Spec.apartBodies_holds _ _ _ hr y hy
   obtain ⟨m, hm, hz⟩ := List.mem_flatten.1 hz
   obtain ⟨x, hx, h⟩ := exists_of_mem (mapM_forall₂ hl) hm
   refine ⟨x, hx, ?_⟩

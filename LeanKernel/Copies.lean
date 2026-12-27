@@ -178,13 +178,15 @@ def copies : Pattern → Res (List Copy)
     return l.zipIdx.map fun (g, n) =>
       { number := s!"{n + 1}", first := n = 0, o := centre - g.on centre, i := g.i, j := g.j, k := g.k }
 
-/-- The copies of `p` but for those whose numbers are in `without`. -/
-def copiesBut (p : Pattern) (without : List String) : Res (List Copy) := do
-  let l ← p.copies
-  if let some t := without.find? fun t => !l.any (·.number == t) then
+/-- The copies `l` but for those whose numbers are in `without`. Where places have several copies, `3`, `3-2` and so on, the number of a place
+stands for all of them. -/
+def left (l : List Copy) (without : List String) (places : Bool := false) : Res (List Copy) := do
+  let means := fun (t : String) (c : Copy) => c.number == t || places && c.number.startsWith s!"{t}-"
+  if let some t := without.find? fun t => !l.any (means t) then
     let last := (l.getLast?.map (·.number)).getD ""
-    refuse .invalid s!"there is no copy {t} to leave out: the copies are 1 to {last}"
-  let l := l.filter fun c => !without.contains c.number
+    refuse .invalid <| s!"there is no copy {t} to leave out: the copies are 1 to {last}" ++
+      if places then ", several in each place: 1, 1-2 and so on in the first" else ""
+  let l := l.filter fun c => !without.any (means · c)
   if l.isEmpty then refuse .invalid "a pattern with every copy left out"
   return l
 
@@ -192,7 +194,7 @@ def copiesBut (p : Pattern) (without : List String) : Res (List Copy) := do
 it, and a surface of another kind has to be written with the same numbers. -/
 def _root_.LeanKernel.Surf.alike (s t : Surf) : Bool :=
   match s with
-  | .plane .. | .sphere .. | .cyl .. | .cone .. | .torus .. => s.same t == some false
+  | .plane .. | .sphere .. | .cyl .. | .cone .. | .torus .. | .tube .. => s.same t == some false
   | _ => s = t
 
 /-- `s.joined any out` is the parts that the recipe `s`, or its outside where `out` is true, is written as a union of, where `any` is true, or else
@@ -227,24 +229,24 @@ def keeps (thing : Solid) (g : Rotation) (centre : P3) : Bool :=
   | .error _ => false
   | .ok turned => alike (thing.surfsOf.length + 1) (false, turned) (false, thing.bare)
 
-/-- The copies of `thing` in the pattern `p`, but for those whose numbers are in `without`. They are those of `copiesBut`, except for a pattern
-of rotations with a direction (`Pattern.turns`) and a thing that is not shown to be the same after the turns about that direction. Then the
-place `3` has the copies `3`, `3-2`, `3-3` and so on, one for each of these turns that is not shown to give an earlier copy again, and a remark
-says so. -/
+/-- The copies of `thing` in the pattern `p`, but for those whose numbers are in `without`. They are those of `copies`, except for a pattern of
+rotations with a direction (`Pattern.turns`) and a thing that is not shown to be the same after the turns about that direction. Then the place
+`3` has the copies `3`, `3-2`, `3-3` and so on, one for each of these turns that is not shown to give an earlier copy again, and a remark says
+so. In `without`, `3-2` is that one copy, and `3` the whole place. -/
 def copiesFor (p : Pattern) (thing : Solid) (without : List String) : Res (List Copy) := do
-  let l ← p.copiesBut without
-  let .turns group (some dir) centre := p | return l
+  let l ← p.copies
+  let .turns group (some dir) centre := p | left l without
   let about := group.about dir
   let own := about.filter (keeps thing · centre)
   -- A turn that is one of the thing's own after an earlier one gives that copy again.
   let turns := (about.zipIdx.filter fun (h, n) => !(.one :: about.take n).any fun (k : Rotation) => own.any fun t =>
     k.after t = h).map (·.1)
-  if turns.isEmpty then return l
-  let remark := s!"the recipe of what is copied does not show that it is the same after each turn about {dir} that the pattern has, " ++
-    s!"so there are {turns.length + 1} copies in each place"
-  return l.flatMap fun c => { c with remarks := [remark] } :: turns.zipIdx.map fun (h, n) =>
-    let g := (⟨c.i, c.j, c.k⟩ : Rotation).after h
-    { number := s!"{c.number}-{n + 2}", o := centre - g.on centre, i := g.i, j := g.j, k := g.k, remarks := [remark] }
+  if turns.isEmpty then left l without else
+    let remark := s!"the recipe of what is copied does not show that it is the same after each turn about {dir} that the pattern has, " ++
+      s!"so there are {turns.length + 1} copies in each place"
+    left (places := true) (without := without) <| l.flatMap fun c => { c with remarks := [remark] } :: turns.zipIdx.map fun (h, n) =>
+      let g := (⟨c.i, c.j, c.k⟩ : Rotation).after h
+      { number := s!"{c.number}-{n + 2}", o := centre - g.on centre, i := g.i, j := g.j, k := g.k, remarks := [remark] }
 
 end Pattern
 
@@ -357,8 +359,11 @@ namespace Bodies
 is new, as its flag says. Bodies that touch pass; at an angle that is rounded they can overlap by as much as that is off, and are
 refused. What shows that two bodies do not overlap can be other than exact: the boundary of what they have in common, or, where their boxes
 do not overlap, the bodies themselves, unless these are rounded only and far apart (`Body.boxMark`). Then the two are marked as no more
-exact than that. -/
-def apart (l : List (Body × Bool)) : Res (List Body) := do
+exact than that. `remarks` is what a pattern says of its copies (`Copy.remarks`): that it made several in a place. -/
+def apart (l : List (Body × Bool)) (remarks : List String := []) : Res (List Body) := do
+  let help := match remarks with
+    | [] => "join them to one part, or give them more room"
+    | remark :: _ => s!"{remark}. Name in `without` those that are too many, as 1-2 for the second in the first place, or join them to one part"
   let boxed := l.map fun (x, new) => (x, new, x.solid.extent)
   let near : Option Box → Option Box → Bool := fun a b => match a, b with
     | some a, some b => (a.meet b).any fun c => c.lo.1 < c.hi.1 && c.lo.2.1 < c.hi.2.1 && c.lo.2.2 < c.hi.2.2
@@ -372,9 +377,8 @@ def apart (l : List (Body × Bool)) : Res (List Body) := do
   let marks ← tried.mapM fun (x, y, t) => match t.get with
     | .ok (true, m) => pure (x, y, m)
     | .ok (false, m) => refuse .invalid <| match m with
-      | .exact => s!"the bodies {x} and {y} overlap: join them to one part, or give them more room"
-      | m => s!"the bodies {x} and {y} overlap, or touch, which numbers that are {m} do not tell apart: " ++
-        "join them to one part, or give them more room"
+      | .exact => s!"the bodies {x} and {y} overlap: {help}"
+      | m => s!"the bodies {x} and {y} overlap, or touch, which numbers that are {m} do not tell apart: " ++ help
     | .error e => throwThe Refusal (e.reworded (s!"whether the bodies {x} and {y} overlap is not decided: {·}"))
   return l.map fun (x, _) =>
     x.marked (marks.foldl (fun m (a, b, n) => if x.name == a || x.name == b then m.min n else m) .exact)
@@ -393,7 +397,7 @@ def copied (b : Bodies) (p : Pattern) (only : List String := []) (without : List
       if c.first && !x.name.isEmpty then return (x, false)
       let s := if c.first then x.solid else x.solid.numberedBy name c.number false
       return (.of s!"{under}.{c.number}" (← c.place s), true)
-  return ⟨← apart l.flatten⟩
+  return ⟨← apart l.flatten (copies.flatMap (·.remarks))⟩
 
 /-- `b.mirrored plane only` is `b` with the mirror images at `plane` of the bodies that `only` names, or of all of them where it names
 none, as bodies of their own: that of the body `b` by the feature `f` is `b.f.2`. Without `keep` each image takes the place and the name

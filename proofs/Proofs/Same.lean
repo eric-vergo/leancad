@@ -4,15 +4,15 @@ import Proofs.Hull
 /-!
 # Equal surfaces
 
-This file proves that `Surf.same` is correct for planes, spheres, cylinders, cones and tori. When it finds two such
+This file proves that `Surf.same` is correct for planes, spheres, cylinders, cones, tori and elliptic cylinders. When it finds two such
 surfaces equal, every point is on the same side of both. When it finds two planes equal but facing opposite ways, every
 point is on opposite sides of them.
 
 ## Main statements
 
 * `LeanKernel.same_plane`: two planes that `Surf.same` finds equal give the same side, or the opposite side.
-* `LeanKernel.same_sphere`, `LeanKernel.same_cyl`, `LeanKernel.same_cone`, `LeanKernel.same_torus`: two spheres,
-  cylinders, cones or tori that `Surf.same` finds equal give the same side at every point.
+* `LeanKernel.same_sphere`, `LeanKernel.same_cyl`, `LeanKernel.same_cone`, `LeanKernel.same_torus`, `LeanKernel.same_tube`: two spheres,
+  cylinders, cones, tori or elliptic cylinders that `Surf.same` finds equal give the same side at every point.
 
 ## Tags
 
@@ -197,5 +197,71 @@ theorem same_torus {c c' a a' : P3} {R R' r r' : Surd} (hc : c.Fit) (hc' : c'.Fi
     rw [ek, m (mul_fit four hR).1 hR, m (mul_fit four hR').1 hR', m four hR, m four hR', val_inv (fit_dot ha' ha'),
       val_inv (fit_dot ha ha), real_dot ha' ha', real_dot ha ha, ← real_eq hc hc' ec, proj_eq A L e1, eR']
   simp only [Surf.sideAt, ep, et, eR']
+
+/-- How far a point `v` from a point of the axis is along `u`, in units of `u`, where `w` is the other semi-axis of an elliptic cylinder. -/
+private noncomputable def share (u w v : V3 ℝ) : ℝ := 1 / u.dot (w.cross (u.cross w)) * (w.cross (u.cross w)).dot v
+
+private theorem share_neg_left (u w v : V3 ℝ) : share ⟨-u.x, -u.y, -u.z⟩ w v = -share u w v := by
+  have e : (⟨-u.x, -u.y, -u.z⟩ : V3 ℝ).dot (w.cross ((⟨-u.x, -u.y, -u.z⟩ : V3 ℝ).cross w)) = u.dot (w.cross (u.cross w)) := by
+    simp only [V3.dot, V3.cross]; ring
+  rw [share, share, e]
+  simp only [V3.dot, V3.cross]; ring
+
+private theorem share_neg_right (u w v : V3 ℝ) : share u ⟨-w.x, -w.y, -w.z⟩ v = share u w v := by
+  have e : (⟨-w.x, -w.y, -w.z⟩ : V3 ℝ).cross (u.cross ⟨-w.x, -w.y, -w.z⟩) = w.cross (u.cross w) := by
+    apply V3.ext' <;> simp only [V3.cross] <;> ring
+  rw [share, share, e]
+
+private theorem share_add (u w v d : V3 ℝ) (hu : d.dot u = 0) (hw : d.dot w = 0) : share u w (v + d) = share u w v := by
+  have e : (w.cross (u.cross w)).dot d = 0 := by
+    simp only [V3.dot, V3.cross] at hu hw ⊢
+    linear_combination (w.x * w.x + w.y * w.y + w.z * w.z) * hu - (u.x * w.x + u.y * w.y + u.z * w.z) * hw
+  have k : (w.cross (u.cross w)).dot (v + d) = (w.cross (u.cross w)).dot v + (w.cross (u.cross w)).dot d := by
+    simp only [V3.dot, add_x, add_y, add_z]; ring
+  rw [share, share, k, e, add_zero]
+
+private theorem tube_side {c u w : P3} (hu : u.Fit) (hw : w.Fit) (v : V3 ℝ) : (Surf.tube c u w).sideAt v =
+    SignType.sign (share u.real w.real (v - c.real) * share u.real w.real (v - c.real) +
+      share w.real u.real (v - c.real) * share w.real u.real (v - c.real) - 1) := by
+  have a := fit_cross hu hw
+  have m := fit_cross hw a
+  have n := fit_cross a hu
+  have en : (u.real.cross w.real).cross u.real = u.real.cross (w.real.cross u.real) := by
+    apply V3.ext' <;> simp only [V3.cross] <;> ring
+  show SignType.sign _ = SignType.sign _
+  simp only [Surf.poly, of_real]
+  change SignType.sign ((1 / u.dot (w.cross (u.cross w))).val * _ * ((1 / u.dot (w.cross (u.cross w))).val * _) +
+    (1 / w.dot ((u.cross w).cross u)).val * _ * ((1 / w.dot ((u.cross w).cross u)).val * _) - (1 : Surd).val) = _
+  rw [val_inv (fit_dot hu m), val_inv (fit_dot hw n), real_dot hu m, real_dot hw n, real_cross hw a, real_cross a hu, real_cross hu hw, en,
+    Surd.val_one]
+  rfl
+
+theorem same_tube {c c' u u' w w' : P3} (hc : c.Fit) (hc' : c'.Fit) (hu : u.Fit) (hu' : u'.Fit) (hw : w.Fit) (hw' : w'.Fit) {b : Bool}
+    (h : (Surf.tube c u w).same (.tube c' u' w') = some b) (v : V3 ℝ) :
+    b = false ∧ (Surf.tube c' u' w').sideAt v = (Surf.tube c u w).sideAt v := by
+  simp only [Surf.same] at h
+  split_ifs at h with e
+  simp only [Option.some.injEq, Bool.and_eq_true, Bool.or_eq_true] at h e; subst h
+  obtain ⟨⟨du, dw⟩, e⟩ := e
+  refine ⟨rfl, ?_⟩
+  have hd := fit_sub3 hc hc'
+  rw [Surd.isZero_spec (fit_dot hd hu), real_dot hd hu, real_sub3] at du
+  rw [Surd.isZero_spec (fit_dot hd hw), real_dot hd hw, real_sub3] at dw
+  have one : ∀ {a a' : P3}, a.Fit → a'.Fit → (a == a') = true ∨ (a == -a') = true →
+      a'.real = a.real ∨ a'.real = ⟨-a.real.x, -a.real.y, -a.real.z⟩ := fun {a a'} ha ha' k =>
+    k.imp (fun k => (real_eq ha ha' k).symm) fun k => by
+    have k := real_eq ha (fit_neg3 ha') k
+    rw [real_neg3] at k
+    rw [k]
+    simp only [neg_neg]
+  have shift : v - c'.real = v - c.real + (c.real - c'.real) := by
+    apply V3.ext' <;> simp only [sub_x, sub_y, sub_z, add_x, add_y, add_z] <;> ring
+  rw [tube_side hu hw, tube_side hu' hw', shift]
+  rcases e with ⟨eu, ew⟩ | ⟨eu, ew⟩
+  · rcases one hu hu' eu with eu | eu <;> rcases one hw hw' ew with ew | ew <;>
+      simp only [eu, ew, share_neg_left, share_neg_right, share_add _ _ _ _ du dw, share_add _ _ _ _ dw du, neg_mul_neg]
+  · rcases one hu hw' eu with eu | eu <;> rcases one hw hu' ew with ew | ew <;>
+      simp only [eu, ew, share_neg_left, share_neg_right, share_add _ _ _ _ du dw, share_add _ _ _ _ dw du, neg_mul_neg] <;>
+      rw [add_comm (share w.real u.real _ * _)]
 
 end LeanKernel

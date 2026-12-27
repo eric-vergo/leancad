@@ -265,7 +265,9 @@ private def tools : List (String × Solid × RotationGroup × P3 × Nat) :=
     ("a named tool", (peg.tagged "wall").called "drill", .cube, z, 6), ("a cylinder and a block", peg ∪ bar, .cube, z, 6),
     ("a block with a hole", bar \ peg, .cube, z, 6), ("four balls that change places", corners, .cube, z, 6),
     ("three of them", corners \ ball (vec 2 2 5) 1, .cube, z, 24), ("a half space", halfSpace (-d) (-2), .cube, d, 8),
-    ("a direction on no axis", bar, .cube, vec 1 2 3, 24)]
+    ("a direction on no axis", bar, .cube, vec 1 2 3, 24), ("an elliptic cylinder", ellipticCylinder 2 1 3 5, .tetrahedron, z, 6),
+    ("an elliptic cylinder about a four-fold axis", ellipticCylinder 2 1 3 5, .cube, z, 12),
+    ("an elliptic cylinder that is round", ellipticCylinder 2 2 3 5, .cube, z, 6)]
 
 /-- Every rotation of the group is among the copies of a tool that does not turn about the direction, and no place that is left out has one. -/
 private def allTurns : Bool :=
@@ -275,6 +277,13 @@ private def allTurns : Bool :=
   | some l, some m =>
     (RotationGroup.cube.all.all fun g => (l.filter fun c => c.i == g.i && c.j == g.j && c.k == g.k).length == 1) &&
       (l.map (·.number)).eraseDups.length == 24 && l.all (!·.remarks.isEmpty) && m.length == 20 && m.all fun c => !c.number.startsWith "3"
+  | _, _ => false
+
+/-- One copy in a place can be left out by its number. -/
+private def oneLeftOut : Bool :=
+  let numbers := fun (l : List String) => (about (block (vec (-2) (-1) 3) (vec 3 1 7)) .cube (vec 0 0 1) l).map (·.map (·.number))
+  match numbers [], numbers ["3-2", "5"] with
+  | some l, some m => m == l.filter fun n => n != "3-2" && !["5", "5-2", "5-3", "5-4"].contains n
   | _, _ => false
 
 /-- A slot in each side of a cube, crossed by the turned ones, and a repeated one. -/
@@ -316,6 +325,12 @@ private def refusals : List (String × Res Solid × String) := [
   ("no such faces", make .cuboctahedron (.across 1 (some 5)), "no faces of 5 sides, but squares, triangles"),
   ("no ball through the corners", make .rhombicDodecahedron (.circumradius 1), "no ball goes through them"),
   ("no ball at the faces", make .snubCube (.inradius 1), "no ball touches them all"),
+  ("a copy that is not there", do
+    (← make .cube (.edge 10)).cutCopies (block (vec (-2) (-1) 4) (vec 2 1 6)) (.turns .cube (some (vec 0 0 1))) ["3-3"] (name := "cut"),
+    "1 to 6-2, several in each place"),
+  ("turned copies as bodies", do
+    let l ← (block (vec (-2) (-1) 4) (vec 2 1 6)).copiedApart (.turns .cube (some (vec 0 0 1))) (name := "tile")
+    l.body "tile.1", "so there are 2 copies in each place. Name in `without`"),
   ("no direction", do (← make .cube (.edge 1)).cutCopies (ball (vec 0 0 1) 1) (.turns .cube (some (vec 0 0 0))) (name := "cut"), "no direction")]
 
 /-- Solids whose STEP files are checked. -/
@@ -349,6 +364,9 @@ def run (say : String → IO Unit) (all : Bool := false) : IO Nat := do
     ((Kind.all.filter (·.shape.rounded)).map fun k => (s!"the edges of the {k}", Task.spawn fun _ => close k)) ++
     (tools.map fun (what, tool, G, dir, n) => (s!"the copies of {what}", Task.spawn fun _ => (about tool G dir).map (·.length) == some n)) ++
     [("a tool that does not turn has all copies", Task.spawn fun _ => allTurns),
+      ("one copy of a place is left out", Task.spawn fun _ => oneLeftOut),
+      ("a tile once in each place", Task.spawn fun _ => (((block (vec (-2) (-1) 4) (vec 2 1 6)).copiedApart (.turns .cube (some (vec 0 0 1)))
+        ((List.range 6).map fun n => s!"{n + 1}-2") (name := "tile")).toOption.map (·.names.length)) == some 6),
       ("a remark tells of all copies", Task.spawn fun _ => (slots.toOption.map (·.remarks.length)) == some 1),
       ("no remark without them", Task.spawn fun _ => (drilled.toOption.map (·.remarks.length)) == some 0),
       ("every kind has a row", Task.spawn fun _ => rows.map (·.kind) == Kind.all),
