@@ -237,12 +237,12 @@ private theorem select_marked (all ls : List (List P2)) :
     constructor
     · rw [ih.1]
       by_cases h : outside all l = 0
-      · simp only [if_pos h, List.map_cons]
-      · simp only [if_neg h]
+      · simp only [ite_eq_left h, List.map_cons]
+      · simp only [ite_eq_right h]
     · rw [ih.2]
       by_cases h : outside all l + (twiceArea l).sign = 0
-      · simp only [if_pos h, List.map_cons]
-      · simp only [if_neg h]
+      · simp only [ite_eq_left h, List.map_cons]
+      · simp only [ite_eq_right h]
 
 /-- Sorting the outer contours loses none, including those with equal area. The hole list
 is selected from the input by cancellation of the winding number. -/
