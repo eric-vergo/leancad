@@ -156,6 +156,9 @@ def parts : List (String × Spec × (Built → Res Built) × Option Float) := [
   ("a hub", herringbone, fun b => return b ∪ (pin 0 0 8 20 26 \ pin 0 0 4 0 30), some (288 * Net.pi)),
   ("a hub, a keyway and holes", spur, fun b => return holes 12 (((b ∪ pin 0 0 8 10 16) \ pin 0 0 4 (-1) 17) \ block (vec 0 (-1) (-1)) (vec 5 1 17)),
     some (288 * Net.pi - 16 * key - 160 * Net.pi)),
+  -- The rectangle that the plane under this hub is drawn on overlaps some of the pieces of the gear's top only in strips narrower than 1/5.
+  ("a hub on 31 teeth", { helical with teeth := 31, angle := 25, mate := none }, fun b => return (b ∪ pin 0 0 (q 1368 100) 20 25) \ pin 0 0 4 (-1) 26,
+    some (5 * (13.68 * 13.68 - 16) * Net.pi)),
   ("a flat across the teeth", spur, fun b => return b \ block ⟨q 63 4, -30, -1⟩ (vec 30 30 11), none),
   ("a hole across", helical, fun b => return b \ cylinder (vec (-30) 0 10) (vec 30 0 10) 2, none),
   ("a rounded blank", spur, fun b => return b ∩ (← blank 10), none),
@@ -163,7 +166,7 @@ def parts : List (String × Spec × (Built → Res Built) × Option Float) := [
   ("a pocket", spur, fun b => return (block (vec (-30) (-30) (-2)) (vec 30 30 5) : Built) \ b, none)]
 
 /-- The parts whose files are written and read back. The others are left out for the work that it is. -/
-def filed : List String := ["a keyway"]
+def filed : List String := ["a keyway", "a hub on 31 teeth"]
 
 /-- What is wrong with a part, if anything. -/
 def partFault (name : String) (g : Spec) (f : Built → Res Built) (adds : Option Float) : Option String :=
