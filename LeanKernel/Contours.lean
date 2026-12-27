@@ -207,4 +207,58 @@ def FillTransitions : Prop :=
     (os.map Perforated.rim).Perm (entering.map ccw) ∧
     Assigned (os.map Perforated.rim) (leaving.map fun l => (ccw l).reverse) os
 
+private theorem perm_put {α : Type} (le : α → α → Bool) (a : α) (l : List α) :
+    (sorted.put le a l).Perm (a :: l) := by
+  induction l with
+  | nil => exact List.Perm.refl _
+  | cons b l ih =>
+    simp only [sorted.put]
+    split
+    · exact List.Perm.refl _
+    · exact (ih.cons b).trans (.swap a b l)
+
+private theorem perm_sorted {α : Type} (le : α → α → Bool) (l : List α) :
+    (sorted le l).Perm l := by
+  induction l with
+  | nil => exact List.Perm.refl _
+  | cons a l ih => exact (perm_put le a (sorted le l)).trans (ih.cons a)
+
+private theorem select_marked (all ls : List (List P2)) :
+    let marked := ls.map fun l => (l, outside all l)
+    (marked.filterMap fun (l, n) => if n = 0 then some (ccw l) else none) =
+      (ls.filter fun l => outside all l = 0).map ccw ∧
+    (marked.filterMap fun (l, n) =>
+      if n + (twiceArea l).sign = 0 then some (ccw l).reverse else none) =
+      (ls.filter fun l => outside all l + (twiceArea l).sign = 0).map fun l => (ccw l).reverse := by
+  induction ls with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons l ls ih =>
+    simp only [List.map_cons, List.filterMap_cons, List.filter_cons, decide_eq_true_eq]
+    constructor
+    · rw [ih.1]
+      by_cases h : outside all l = 0
+      · simp only [if_pos h, List.map_cons]
+      · simp only [if_neg h]
+    · rw [ih.2]
+      by_cases h : outside all l + (twiceArea l).sign = 0
+      · simp only [if_pos h, List.map_cons]
+      · simp only [if_neg h]
+
+/-- Sorting the outer contours loses none, including those with equal area. The hole list
+is selected from the input by cancellation of the winding number. -/
+theorem fill_transitions : FillTransitions := by
+  intro cs os h
+  have ha := (outlines_correct cs os h).2.2
+  let all := cs.map tidied
+  obtain ⟨enter, leave⟩ := select_marked all all
+  constructor
+  · rw [ha.1]
+    simp only [borders]
+    rw [enter]
+    have perm := perm_sorted (fun l m : Surd × List P2 => m.1.le l.1)
+      (((all.filter fun l => outside all l = 0).map ccw).map fun l => (twiceArea l, l))
+    simpa [List.map_map, Function.comp_def, all] using perm.map Prod.snd
+  · rw [ha.1, ← leave]
+    exact ha
+
 end LeanKernel.Solid
