@@ -206,6 +206,15 @@ def blind : Bool := match plate.bind Brep.make with
       (b.facesLeft b [0] [1]).length = 1 && (c.facesLeft c [0] [1]).isEmpty
   | .error _ => false
 
+/-- The inside of the cubic with the radius `(t + 2)(t + 1)(t - 3)` at the height `t²`, turned about its axis, below a lid at the height 16. -/
+def cubic : Solid := .prim [(.lathe (vec 0 0 0) (vec 0 0 1) (-6, 0) (0, 1) (1, 0) (-7), false), (.plane (vec 0 0 1) 16, false)] none
+
+/-- Whether a face that a boundary lists twice, once with a rim and once whole, is refused for two and never taken for another one. -/
+def twice : Bool := match Brep.make cubic with
+  | .ok b => b.faceSides == [(0, true), (1, true), (0, true)] && !(b.facesAgain b [0]).isOk && !(b.facesKept b [0]).isOk &&
+      (b.facesAgain b [1]).toOption == some [1] && (b.edgesAgain b [0]).toOption == some [0]
+  | .error _ => false
+
 /-- Runs the tests and says how many failed. -/
 def run (say : String → IO Unit) : IO Nat := do
   let mut failed := 0
@@ -216,7 +225,10 @@ def run (say : String → IO Unit) : IO Nat := do
   if !blind then
     failed := failed + 1
     say "FAILED found again: an approximate boundary"
-  say s!"{checks.length + 1} checks of faces and edges found again"
+  if !twice then
+    failed := failed + 1
+    say "FAILED found again: a face that is listed twice"
+  say s!"{checks.length + 2} checks of faces and edges found again"
   return failed
 
 end FoundAgainTests
