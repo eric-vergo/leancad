@@ -40,7 +40,7 @@ def sizes : List (String × Option Iv × Rat) :=
     ("left-handed twist", ({ helical with hand := .left } : Spec).round.map (·.twist), -0.013632847152926),
     ("tip of 20 beside 8", many.round.map (·.tip), 21.889362160223110),
     ("tip of 20 alone", (toothedSpec 2 20 10).round.map (·.tip), 22), ("root of 8", few.round.map (·.root), 6.566),
-    ("tip of a ring", ringed.round.map (·.tip), 40.61249679653924265), ("root of a ring", ringed.round.map (·.root), 44.5),
+    ("tip of a ring", (ringSpec 2 42 18 10 100).round.map (·.tip), 40.37566753233501800), ("root of a ring", ringed.round.map (·.root), 44.5),
     ("tip of a shifted ring", (ringSpec 2 42 15 10 100 (shift := some 0.5) (pinionShift := some 0.2)).round.map (·.tip), 41.02890071816119617),
     ("lead of a worm", (wormSpec 2 2 20 40).screw.map (·.lead), 12.566370614359173),
     ("root of a worm", (wormSpec 2 2 20 40).screw.map (·.root), 7.5),
@@ -234,6 +234,9 @@ def run (say : String → IO Unit) : IO Nat := do
       let e := bitten z y (float s.tip)
       unless e < 1e-9 do failed := failed + 1; say s!"FAILED {y} teeth in a ring of {z}: its tips cut {e} into the roots"
     | none => failed := failed + 1; say s!"FAILED {y} teeth in a ring of {z}: no sizes"
+  -- The rack's corner cuts into the flanks of 15 teeth. Where they begin is found in steps of the angle down to `2 ^ -48` of a quarter turn.
+  let tip := (ringed.round.map fun s => s.tip.mid).getD 0
+  unless (tip - 40.61249679653924265).abs < mkRat 1 (2 ^ 40) do failed := failed + 1; say s!"FAILED tip of a ring for 15 teeth: {Iv.decimalOf tip 15}"
   -- The place of a spur gear beside another is that of `Gear.spur`, which has its own tests.
   for z in [12, 13] do
     match Gear.spur 2 z 10, Gear.spur 2 z 10 (beside := 20), (toothedSpec 2 20 10).meets (toothedSpec 2 z 10) with

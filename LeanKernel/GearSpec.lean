@@ -197,7 +197,7 @@ def Across.rack (x : Across) (teeth : Nat) (play shift : Rat := 0) : Rack :=
   Rack.set teeth (cut x.angle.mid) (cut x.sin.mid) (cut x.cos.mid) (play * c) (shift * c) (above * c) (below * c)
 
 /-- Where the flank of a gear begins on the line of contact, from the foot of the perpendicular from the axis, for a module of 1 across the axis. A
-flank that the rack's corner has cut into begins where that ends. -/
+flank that the rack's corner has cut into begins where that ends, which is found to about twelve places (`Rack.foot`). -/
 def Across.start (x : Across) (teeth : Nat) (play shift : Rat) : Rat :=
   let r := x.rack teeth play shift
   r.pitch * r.sin + r.foot.1 / r.sin
