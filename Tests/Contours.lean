@@ -35,6 +35,12 @@ private def pieces : Bool :=
   (outlines [right, left.reverse, hole]).toOption ==
     some [⟨left, [hole.reverse]⟩, ⟨right, []⟩]
 
+/-- Rims of equal area are kept in input order. -/
+private def equalAreas : Bool :=
+  let a := box 0 0 2 2
+  let b := box 3 0 5 2
+  (outlines [b, a]).toOption == some [⟨b, []⟩, ⟨a, []⟩]
+
 /-- The island goes back in after its surrounding hole has been cut. -/
 private def island : Bool :=
   let rim := box 0 0 8 8
@@ -57,6 +63,7 @@ private def rejected : Bool :=
     (outlines l).toOption.isNone
 
 example : eight = true := by decide +kernel
+example : equalAreas = true := by decide +kernel
 example : pieces = true := by decide +kernel
 example : filled = true := by decide +kernel
 example : rejected = true := by decide +kernel

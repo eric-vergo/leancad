@@ -1,4 +1,4 @@
-import LeanKernel.Ops
+import LeanKernel.Edit
 
 /-!
 # Polygonal contours with holes
@@ -55,7 +55,8 @@ def borders (all : List (List P2)) : List (List P2) × List (List P2) :=
   let rims := marked.filterMap fun (l, n) => if n = 0 then some (ccw l) else none
   let holes := marked.filterMap fun (l, n) =>
     if n + (twiceArea l).sign = 0 then some (ccw l).reverse else none
-  (rims.mergeSort fun l m => !(twiceArea l).lt (twiceArea m), holes)
+  let sized := rims.map fun l => (twiceArea l, l)
+  ((sorted (fun l m => m.1.le l.1) sized).map Prod.snd, holes)
 
 /-- The first rim enclosing a hole, searching from the smallest area up, as for the planar
 loops of a STEP face. -/
