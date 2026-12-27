@@ -543,9 +543,10 @@ The following are proved in `proofs/`, using only Lean's three standard axioms.
   and every real root is among them.
 * `curve_roots_spec`: the roots that `Curve.roots` gives for $a x^2 + b x + c$ are roots, and every real root is among
   them unless `a` and `b` are both zero.
-* `balls_sound`: each ball that `Solid.balls` finds for a round between faces satisfies the three conditions it is found from, and
+* `balls_sound`, `balls_complete`: each ball that `Solid.balls` finds for a round between faces satisfies the three conditions it is
+  found from, and each ball that satisfies them is found, where no small move of it keeps to all three to first order.
   `tangent_line` and `tangent_circle` say that such a condition is that of touching a side. That the right one of several balls is
-  taken, and that the solid made is the one it leaves, is not covered.
+  taken, that the solid made is the one it leaves, and for which solids a round is given and not refused, is not covered.
 * `Val.isZero_spec`: a measure that the kernel reports as zero is zero, so a test that checks a volume or an area against
   its formula checks it exactly. `noTurn_spec`: a sum of integer multiples of arc cosines and inverse hyperbolic cosines
   is zero where the rotations they describe compose to the identity and the sum lies within less than one revolution of
