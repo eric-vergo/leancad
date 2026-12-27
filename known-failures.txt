@@ -7,3 +7,6 @@ tests FAILED cone (1, (-1, -1)) + 2 along x, r 1 to 0, cone (-2, (-1, 0)) + 4 al
 tests FAILED cylinder (-1, (0, 1)) + (2, (0, 0)) r 2, ring (-1, (-1, 1)) about y, 1 and 1: a corner at the centre of a torus whose tube touches itself there
 tests FAILED ring (0, (1, -1)) about z, 3 and 2, ring (-2, (-1, 2)) about y, 3 and 3: where a torus and a torus cross is not followed closely enough
 tests FAILED ring (2, (1, 1)) about y, 1 and 1, cylinder (2, (-1, 0)) + (1, (0, 0)) r 3: a corner at the centre of a torus whose tube touches itself there
+
+# `lake exe lofttests` is no step of ./gate.sh. It has one known failure: a mesh is refused of a gear in a blank with rounded edges.
+# lofttests FAILED a rounded blank: the faces of a part with a spur gear in it could not be worked out: no closed border was found around one of them. This happens where surfaces nearly touch, or meet at a very small angle; a slightly different size or place often helps (a face of sheet 328 that does not come apart into triangles, about { x := 13.465165, y := -17.397969, z := 9.000000 })
