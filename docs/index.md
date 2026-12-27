@@ -896,6 +896,15 @@ as formulas, and which the kernel computes exactly, belong here; the full bench 
   vertex, as each rim of a cylinder does. The curves of `Along.lean` and `Tubed.lean` have vertices also where nothing else
   meets them: the oval in which a plane cuts a ring's tube counts as two edges and two vertices, and each of the two rims of
   a ball cut by a thin cylinder beside its centre as one edge and one vertex.
+* **A wrong solid that can be marked `exact`: `Solid.edited` with a hole moved from one part of a solid to another.** It can happen where
+  the two parts hang together and have walls on the same surfaces. An example is a pipe cut to one half below and to the opposite half
+  above, with a whole ring between them, and a bore through the wall of the lower half. When the surface of the bore is moved up to the
+  height of the upper half, the edit should be refused, or cut nothing there, since on its side of the axis the bore has no wall to go
+  through. Instead the bore is closed below and appears in the wall of the upper half, on the other side of the axis, and the report
+  still says `exact`. The check compares faces by the surfaces that they lie on, and not by their places. In the tests a bore moved within
+  its own half comes out right, and with nothing between the halves the move to the other one is refused. `Tests/Edited.lean` lists the
+  wrong case as "known to be wrong". After such a move, ask `Solid.holds` about the places where the hole was, where it should be, and in the
+  walls on the same surfaces.
 * What is proved of all this is said under "What is proved": that the curves of `Along.lean` and `Tubed.lean` lie on both surfaces,
   that the integrals for those of `Along.lean` lie in their enclosures, and the bounds on volumes.
 

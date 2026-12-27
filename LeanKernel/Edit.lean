@@ -2715,6 +2715,12 @@ edge and corner is kept, on the surfaces that they move to (`Brep.moves`), in ea
 another, and then the result is `s` with what the moved faces pass over taken away or added (`swept`). Else the edit is refused. Where `change` gives
 every surface back, the result is `s`.
 
+One kind of move gives a wrong solid, and it can be marked `exact`: a hole moved from one part of a solid to another, where the parts
+hang together and have walls on the same surfaces. An example is a bore through one of two half pipes with a ring between them, moved to the
+height of the other half. It is closed in the first half and appears in the wall of the other, though that is on the other side of the axis. The
+edit should be refused, or cut nothing there (`edited.still` says why it is not). After such a move, ask `Solid.holds` about the places
+where the hole was, where it should be, and in the walls on the same surfaces.
+
 Faces that are deleted go first: the faces left say which regions of space between their surfaces are solid, and only a region that
 a deleted face passes through may become solid or empty by that (`fromFaces`). Faces may move besides only where that keeps the
 shape of what is left (`edited.kept`).
