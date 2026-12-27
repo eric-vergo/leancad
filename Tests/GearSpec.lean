@@ -165,10 +165,10 @@ def run (say : String → IO Unit) : IO Nat := do
     unless shiftFor z = s do failed := failed + 1; say s!"FAILED {z} teeth: the shift {shiftFor z}, not {s}"
   unless (Across.of 20 0).least = leastTeeth 20 && (Across.of 25 0).least = leastTeeth 25 do
     failed := failed + 1; say "FAILED the least number of teeth: not that of Gear.spur"
-  -- Every type is refused as not made only after its numbers were found to fit.
+  -- Types without surfaces are refused as not made only after its numbers were found to fit.
   let made : List (String × Option Refusal) :=
     let no := fun {α : Type} (r : Res α) => match r with | .error e => some e | .ok _ => none
-    [("toothed", no (toothed 2 20 10)), ("ring", no (ring 2 42 15 10 100)), ("rack", no (rack 2 9 10 5 (name := "rack"))), ("bevel", no (bevel 2 20 30 10)),
+    [("toothed", no (toothed 2 20 10)), ("ring", no (ring 2 42 15 10 100)), ("bevel", no (bevel 2 20 30 10)),
       ("worm", no (worm 2 1 20 40)), ("wormWheel", no (wormWheel 2 30 1 20 12))]
   for (what, e) in made do
     unless e.any fun e => e.operation == some s!"Gear.{what}" && (e.why.splitOn "not made yet").length > 1 do
