@@ -28,6 +28,7 @@ kernel's union, and copies that are bodies of their own are refused where two ov
   the centre of a round one.
 * `LeanKernel.Pattern`: where copies are.
 * `LeanKernel.Pattern.copies`: the copies, each with its number and its frame.
+* `LeanKernel.Pattern.copiesFor`: those of a thing that need not be the same all round the direction of the pattern.
 * `LeanKernel.Solid.mirrored`, `LeanKernel.Solid.mirroredApart`, `LeanKernel.Bodies.mirrored`: mirror images of a part, joined to it
   or in its place, or as bodies.
 * `LeanKernel.Solid.cutCopies`, `LeanKernel.Solid.joinCopies`: a part with copies of a tool cut away, or of a piece added.
@@ -79,13 +80,15 @@ structure Copy where
   mark : Exactness := .exact
   /-- Whether this is the thing itself, where it is. -/
   first : Bool := false
+  /-- What is to be said of what it places. -/
+  remarks : List String := []
 deriving Repr, Inhabited
 
 /-- `c.place s` is the solid `s` where the copy `c` is. The frame has to be one that keeps every length. -/
 def Copy.place (c : Copy) (s : Solid) : Res Solid := do
   if c.first then return s
   if c.i.dot c.i != 1 then refuse .invalid s!"the copy {c.number} would have another size" [.point c.i]
-  return (← s.placed c.o c.i c.j c.k).withMark c.mark
+  return ((← s.placed c.o c.i c.j c.k).withMark c.mark).withRemarks c.remarks
 
 /-- Where copies are. The first of them is the thing itself. -/
 inductive Pattern where
@@ -102,7 +105,8 @@ inductive Pattern where
   | sixWays (centre : P3 := vec 0 0 0)
   /-- The thing turned about `centre` by the rotations of a tetrahedron, a cube or a dodecahedron. Without `dir` there is a copy for each
   rotation: 12, 24 or 60. With `dir` there is one for each direction that the rotations take `dir` to, for a thing that is the same all round
-  `dir` as far as the group goes, as a cylinder along `dir` is: 12 of them for the direction of a face of the dodecahedron. -/
+  `dir` as far as the group goes, as a cylinder along `dir` is: 12 of them for the direction of a face of the dodecahedron. Of a thing that its
+  recipe does not show to be so, all copies are made (`Pattern.copiesFor`). -/
   | turns (group : RotationGroup) (dir : Option P3 := none) (centre : P3 := vec 0 0 0)
 deriving Repr, Inhabited
 
@@ -184,6 +188,50 @@ def copiesBut (p : Pattern) (without : List String) : Res (List Copy) := do
   if l.isEmpty then refuse .invalid "a pattern with every copy left out"
   return l
 
+/-- The parts of a rule, sorted and each once, and whether they are joined, or else what is in all of them. -/
+def _root_.LeanKernel.Rule.parts : Rule → Bool × List String
+  | .lit i flip => (false, [side i flip])
+  | .all l => (false, sorted (l.map fun (i, flip) => side i flip))
+  | .or a b => (true, sorted (within true a.parts ++ within true b.parts))
+  | .and a b => (false, sorted (within false a.parts ++ within false b.parts))
+  | .but a b => (false, sorted (within false a.parts ++ [s!"-{whole b.parts}"]))
+where
+  side (i : Nat) (flip : Bool) : String := if flip then s!"-{i}" else s!"{i}"
+  sorted (l : List String) : List String := (l.mergeSort fun a b => decide (a ≤ b)).eraseDups
+  whole : Bool × List String → String
+    | (_, [a]) => a
+    | (joined, l) => s!"{if joined then "∪" else "∩"}({", ".intercalate l})"
+  within (joined : Bool) (p : Bool × List String) : List String := if p.1 == joined then p.2 else [whole p]
+
+/-- Whether the recipe of `thing` shows that the rotation `g` about `centre` takes it into itself: the turned recipe is the same one, but for the
+order of its parts and surfaces (`Rule.parts`). -/
+def keeps (thing : Solid) (g : Rotation) (centre : P3) : Bool :=
+  match thing.bare.placed (centre - g.on centre) g.i g.j g.k with
+  | .error _ => false
+  | .ok turned =>
+    let (tab, rule) := thing.number none []
+    let (all, after) := turned.number none tab
+    all.length == tab.length && after.parts == rule.parts
+
+/-- The copies of `thing` in the pattern `p`, but for those whose numbers are in `without`. They are those of `copiesBut`, except for a pattern
+of rotations with a direction (`Pattern.turns`) and a thing that is not shown to be the same after the turns about that direction. Then the
+place `3` has the copies `3`, `3-2`, `3-3` and so on, one for each of these turns that is not shown to give an earlier copy again, and a remark
+says so. -/
+def copiesFor (p : Pattern) (thing : Solid) (without : List String) : Res (List Copy) := do
+  let l ← p.copiesBut without
+  let .turns group (some dir) centre := p | return l
+  let about := group.about dir
+  let own := about.filter (keeps thing · centre)
+  -- A turn that is one of the thing's own after an earlier one gives that copy again.
+  let turns := (about.zipIdx.filter fun (h, n) => !(.one :: about.take n).any fun (k : Rotation) => own.any fun t =>
+    let g := k.after t; g.i == h.i && g.j == h.j).map (·.1)
+  if turns.isEmpty then return l
+  let remark := s!"the recipe of what is copied does not show that it is the same after each turn about {dir} that the pattern has, " ++
+    s!"so there are {turns.length + 1} copies in each place"
+  return l.flatMap fun c => { c with remarks := [remark] } :: turns.zipIdx.map fun (h, n) =>
+    let g := (⟨c.i, c.j, c.k⟩ : Rotation).after h
+    { number := s!"{c.number}-{n + 2}", o := centre - g.on centre, i := g.i, j := g.j, k := g.k, remarks := [remark] }
+
 end Pattern
 
 namespace Solid
@@ -264,17 +312,17 @@ def partCopies (s : Solid) (l : List Copy) (f : String) : Res (List Solid) :=
 /-- `s.cutCopies tool p` is `s` with the copies of `tool` in the pattern `p` cut away, but for those whose numbers are in `without`. -/
 def cutCopies (s tool : Solid) (p : Pattern) (without : List String := [])
     (name : String := by exact LeanKernel.featureName decl_name%) : Res Solid := Res.during "cutCopies" do
-  return cuts s (← tool.toolCopies (← p.copiesBut without) name)
+  return cuts s (← tool.toolCopies (← p.copiesFor tool without) name)
 
 /-- `s.joinCopies piece p` is `s` joined to the copies of `piece` in the pattern `p`, but for those whose numbers are in `without`. -/
 def joinCopies (s piece : Solid) (p : Pattern) (without : List String := [])
     (name : String := by exact LeanKernel.featureName decl_name%) : Res Solid := Res.during "joinCopies" do
-  return (← piece.toolCopies (← p.copiesBut without) name).foldl (· ∪ ·) s
+  return (← piece.toolCopies (← p.copiesFor piece without) name).foldl (· ∪ ·) s
 
 /-- `s.copied p` is the copies of `s` in the pattern `p` joined to one part, but for those whose numbers are in `without`. -/
 protected def copied (s : Solid) (p : Pattern) (without : List String := [])
     (name : String := by exact LeanKernel.featureName decl_name%) : Res Solid := Res.during "copied" do
-  match ← s.partCopies (← p.copiesBut without) name with
+  match ← s.partCopies (← p.copiesFor s without) name with
   | [] => refuse .invalid "a pattern with every copy left out"
   | a :: l => return l.foldl (· ∪ ·) a
 
@@ -323,7 +371,7 @@ it by the feature `f` is `b.f.3`, after it. -/
 def copied (b : Bodies) (p : Pattern) (only : List String := []) (without : List String := [])
     (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies := Res.during "copied" do
   b.refuseUnknown only
-  let copies ← p.copiesBut without
+  let copies ← p.copiesFor (.unions ((b.list.filter fun x => only.isEmpty || only.contains x.name).map (·.solid))) without
   let l ← b.list.mapM fun x => do
     if !only.isEmpty && !only.contains x.name then return [(x, false)]
     let under := if x.name.isEmpty then name else s!"{x.name}.{name}"

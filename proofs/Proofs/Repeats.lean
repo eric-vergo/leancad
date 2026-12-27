@@ -165,7 +165,7 @@ theorem Spec.repeatedRecipe_holds : Spec.repeatedRecipe := fun s t features p wi
   simp only [Solid.repeated, Res.asked_eq_ok] at h
   obtain ⟨c, hc, h⟩ := bind_eq_ok.1 h
   obtain ⟨l, hl, h⟩ := bind_eq_ok.1 h
-  refine ⟨l, ?_, Solid.isTakenCopy_of_mem (by simpa using hs) (Pattern.fit_copiesBut hp hc) hl⟩
+  refine ⟨l, ?_, Solid.isTakenCopy_of_mem (by simpa using hs) (Pattern.fit_copiesFor hp hc) hl⟩
   repeat' first
     | (cases h; done)
     | (cases h; rfl)
@@ -185,7 +185,7 @@ theorem Spec.repeatedBodies_holds : Spec.repeatedBodies := fun b t features p on
   simp only [Bodies.repeated, Res.asked_eq_ok] at h
   obtain ⟨c, hc, h⟩ := bind_eq_ok.1 h
   obtain ⟨l, hl, h⟩ := bind_eq_ok.1 h
-  exact ⟨l, Solid.isTakenCopy_of_mem (by simpa using hs) (Pattern.fit_copiesBut hp hc) hl, Spec.cutByEachBodies_holds _ _ _ _ _ h⟩
+  exact ⟨l, Solid.isTakenCopy_of_mem (by simpa using hs) (Pattern.fit_copiesFor hp hc) hl, Spec.cutByEachBodies_holds _ _ _ _ _ h⟩
 
 theorem Spec.repeatedAlongBodies_holds : Spec.repeatedAlongBodies :=
   fun b t features d e x y m k only without n hs hd hx he hy h =>

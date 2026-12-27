@@ -241,11 +241,61 @@ def holes : Res Solid := feature do (← hole).repeated ["hole"] (.turns .cube (
 def cornersOff : Res Solid := feature do
   return ← (← polyhedron .cube (.edge 2)).cutCopies (halfSpace (vec (-1) (-1) (-1)) (-2)) (.turns .cube (some (vec 1 1 1)))
 
+/-! ### Tools that turn, or not, about the direction -/
+
+private def about (tool : Solid) (group : RotationGroup) (dir : P3) (without : List String := []) : Option (List Copy) :=
+  ((Pattern.turns group (some dir)).copiesFor tool without).toOption
+
+/-- A tool, a group and a direction, with the number of copies that are made. Where there are more than places, some turn about the direction
+does not keep the tool. -/
+private def tools : List (String × Solid × RotationGroup × P3 × Nat) :=
+  let z := vec 0 0 1
+  let d := vec 1 1 1
+  let across := vec 0 1 golden
+  let peg := cylinder (vec 0 0 3) (vec 0 0 7) 1
+  let bar := block (vec (-1) (-1) 3) (vec 1 1 7)
+  let corners := unions [ball (vec 2 2 5) 1, ball (vec (-2) 2 5) 1, ball (vec (-2) (-2) 5) 1, ball (vec 2 (-2) 5) 1]
+  [("a cylinder", peg, .cube, z, 6),
+    ("a cylinder about the axis of a pentagon", cylinder (across.smul 2) (across.smul 4) 1, .dodecahedron, across, 12),
+    ("a cylinder beside the axis", cylinder (vec 1 0 3) (vec 1 0 7) 1, .cube, z, 24),
+    ("a cone", frustum (vec 0 0 3) (vec 0 0 7) 2 1, .cube, z, 6), ("a ball on the axis", ball (d.smul 3) 1, .cube, d, 8),
+    ("a ball beside the axis", ball (vec 3 3 4) 1, .cube, d, 24), ("a square block", bar, .cube, z, 6),
+    ("a square block about a three-fold axis", bar, .cube, d, 24), ("a slot", block (vec (-2) (-1) 3) (vec 2 1 7), .cube, z, 12),
+    ("a slot about a two-fold axis", block (vec (-2) (-1) 3) (vec 2 1 7), .tetrahedron, z, 6),
+    ("a named tool", (peg.tagged "wall").called "drill", .cube, z, 6), ("a cylinder and a block", peg ∪ bar, .cube, z, 6),
+    ("a block with a hole", bar \ peg, .cube, z, 6), ("four balls that change places", corners, .cube, z, 6),
+    ("three of them", corners \ ball (vec 2 2 5) 1, .cube, z, 24), ("a half space", halfSpace (-d) (-2), .cube, d, 8),
+    ("a direction on no axis", bar, .cube, vec 1 2 3, 24)]
+
+/-- Every rotation of the group is among the copies of a tool that does not turn about the direction, and no place that is left out has one. -/
+private def allTurns : Bool :=
+  let slot := block (vec (-2) (-1) 3) (vec 3 1 7)
+  let z := vec 0 0 1
+  match about slot .cube z, about slot .cube z ["3"] with
+  | some l, some m =>
+    (RotationGroup.cube.all.all fun g => (l.filter fun c => c.i == g.i && c.j == g.j && c.k == g.k).length == 1) &&
+      (l.map (·.number)).eraseDups.length == 24 && l.all (!·.remarks.isEmpty) && m.length == 20 && m.all fun c => !c.number.startsWith "3"
+  | _, _ => false
+
+/-- A slot in each side of a cube, crossed by the turned ones, and a repeated one. -/
+def slots : Res Solid := feature do
+  return ← (← polyhedron .cube (.edge 10)).cutCopies (block (vec (-2) (-1) 4) (vec 2 1 6)) (.turns .cube (some (vec 0 0 1)))
+def slot : Res Solid := feature do return (← polyhedron .cube (.edge 10)) \ block (vec (-2) (-1) 4) (vec 2 1 6)
+def slotsAgain : Res Solid := feature do (← slot).repeated ["slot"] (.turns .cube (some (vec 0 0 1)))
+/-- A cut after a piece is joined goes into the pieces of all copies: a stud on each side, and a hole through each. -/
+def studs : Res Solid := feature do
+  let joined ← (← polyhedron .cube (.edge 10)).joinCopies (block (vec (-1) (-1) 4) (vec 1 1 7)) (.turns .cube (some (vec 0 0 1))) (name := "stud")
+  joined.cutCopies (block (vec (-0.5) (-0.5) 6) (vec 0.5 0.5 8)) (.turns .cube (some (vec 0 0 1)))
+
 private def withPi (a b : Surd) : Val := Val.ofSurd a + Val.ofSurd b * Val.pi
 
 private def volumes : List (String × Res Solid × Val) := [
   ("a hole in each side of a cube", holes, withPi 1000 (-12)), ("a hole beside the middle of each side", beside, withPi 976 0),
-  ("the same about another point", away, withPi 976 0), ("a cube without its corners", cornersOff, withPi (f 20 (c := 3)) 0)]
+  ("the same about another point", away, withPi 976 0), ("a cube without its corners", cornersOff, withPi (f 20 (c := 3)) 0),
+  -- A cross of two slots of 4 by 2, which share 2 by 2, is 12 in area and 1 deep.
+  ("crossed slots", slots, withPi 928 0), ("crossed slots, repeated", slotsAgain, withPi 928 0),
+  -- Six studs of 2 by 2 by 2, each less a hole of 1 by 1 by 1.
+  ("holes in joined studs", studs, withPi 1042 0)]
 
 /-- Whether the copy `n` of the hole is in the face `n` of the dodecahedron. -/
 private def numbersAgree : Res Bool := do
@@ -297,7 +347,11 @@ def run (say : String → IO Unit) (all : Bool := false) : IO Nat := do
     (((duals ++ duals.map Prod.swap).filter (now ·.1)).map fun (a, b) =>
       (s!"the corners of the {a} and the faces of the {b}", Task.spawn fun _ => polarTo a b)) ++
     ((Kind.all.filter (·.shape.rounded)).map fun k => (s!"the edges of the {k}", Task.spawn fun _ => close k)) ++
-    [("every kind has a row", Task.spawn fun _ => rows.map (·.kind) == Kind.all),
+    (tools.map fun (what, tool, G, dir, n) => (s!"the copies of {what}", Task.spawn fun _ => (about tool G dir).map (·.length) == some n)) ++
+    [("a tool that does not turn has all copies", Task.spawn fun _ => allTurns),
+      ("a remark tells of all copies", Task.spawn fun _ => (slots.toOption.map (·.remarks.length)) == some 1),
+      ("no remark without them", Task.spawn fun _ => (drilled.toOption.map (·.remarks.length)) == some 0),
+      ("every kind has a row", Task.spawn fun _ => rows.map (·.kind) == Kind.all),
       ("copies and faces have the same numbers", Task.spawn fun _ => numbersAgree.toOption == some true)]
   for (what, w) in checks do
     if let some why := w.get then failed := failed + 1; say s!"FAILED {what}: {why}"

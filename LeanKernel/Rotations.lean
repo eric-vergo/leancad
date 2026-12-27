@@ -96,5 +96,9 @@ that place. For a vector along an axis there are fewer places than rotations: 12
 def toEach (G : RotationGroup) (v : P3) : List (Rotation × P3) :=
   (G.all.foldl (fun l g => let p := g.on v; if l.any (·.2 == p) then l else (g, p) :: l) []).reverse
 
+/-- The rotations of the group `G`, other than that by nothing, that keep the vector `v`: the turns about its line. -/
+def about (G : RotationGroup) (v : P3) : List Rotation :=
+  G.all.filter fun g => g.on v == v && !(g.i == vec 1 0 0 && g.j == vec 0 1 0)
+
 end RotationGroup
 end LeanKernel

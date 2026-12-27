@@ -68,7 +68,7 @@ for those whose numbers are in `without`. The first place is that of the shapes 
 `s`, and where nothing of `s` would be left. -/
 protected def repeated (s : Solid) (features : List String) (p : Pattern) (without : List String := [])
     (name : String := by exact LeanKernel.featureName decl_name%) : Res Solid := Res.asked "repeated" "a repeated hole" do
-  let tools ← Solid.takenCopies [s] features (← p.copiesBut without) name
+  let tools ← Solid.takenCopies [s] features (← p.copiesFor (.unions (features.flatMap s.takenBy)) without) name
   let body := Body.of "" s
   for t in tools do
     match (← body.lies t).1 with
@@ -110,7 +110,9 @@ namespace Bodies
 shape of `features` was taken away from. It is refused where a copy meets none of them, and where nothing of a body would be left. -/
 protected def repeated (b : Bodies) (features : List String) (p : Pattern) (only : List String := []) (without : List String := [])
     (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies := Res.asked "repeated" "a repeated hole" do
-  let tools ← Solid.takenCopies (b.list.map (·.solid)) features (← p.copiesBut without) name
+  let parts := b.list.map (·.solid)
+  let taken := parts.flatMap fun s => features.flatMap s.takenBy
+  let tools ← Solid.takenCopies parts features (← p.copiesFor (.unions taken) without) name
   let had := (b.list.filter fun x => features.any fun f => !(x.solid.takenBy f).isEmpty).map (·.name)
   b.cutByEach tools (if only.isEmpty then had else only) name
 
