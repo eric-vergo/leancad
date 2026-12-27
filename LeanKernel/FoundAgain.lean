@@ -161,29 +161,31 @@ def meaning {α : Type} (picks : List α) (find : α → Res (List Nat)) (js : L
 `l` is the places of those faces in `b.faceSides`. It picks as many faces as `p` did. With `keeps`, it is enough that each face shares a
 strip with the old one (`facesKept`). -/
 def facePickAgain (b c : Brep) (t : Solid) (p : FacePick) (l : List Nat) (keeps : Bool := false) : Res FacePick := do
-  let js ← if keeps then b.facesKept c l else b.facesAgain c l
+  let js ← (if keeps then b.facesKept c l else b.facesAgain c l)
   let .face _ _ count := p
   let names := c.faceNaming t (c.edgeNaming t)
   let all := js.filterMap (names[·]?)
-  let shared := sharedOf (all.map (·.sure))
-  let picks := shared.map fun a => FacePick.face a (((all.flatMap (·.all)).eraseDups).filter (· != a)) count
-  meaning picks (fun p => c.pickFacesNamed t names [p]) js
+  let also := (all.flatMap (·.all)).eraseDups
+  meaning ((sharedOf (all.map (·.sure))).map fun a => FacePick.face a (also.filter (· != a)) count)
+    (fun q => c.pickFacesNamed t names [q]) js
+
+/-- The picks of the same kind as `p` that could mean the edges of the boundary `b` of `s` at the places `js`, where `names` is the names
+of the edges (`edgeNaming`): of all edges of a face, of a number of edges between two faces, or of one edge. -/
+def picksLike (b : Brep) (s : Solid) (names : List (List Naming)) (p : EdgePick) (js : List Nat) : Res (List EdgePick) :=
+  let first := (js.head?.bind (names[·]?)).getD []
+  match p with
+  | .around _ n => .ok ((first.flatMap (·.sure)).eraseDups.map (EdgePick.around · n))
+  | .edge _ _ _ n _ => if n = 1 then (b.edgePicks s js).mapM id else
+    let pairs := ((first.head?.map (·.sure)).getD []).flatMap fun a => (first.tail.flatMap (·.sure)).map (a, ·)
+    .ok ((pairs.filter fun (a, d) => a != d).map fun (a, d) => EdgePick.edge a d (count := n))
 
 /-- `b.edgePickAgain c t p l` is the pick for the boundary `c` of the solid `t` that means what `p` meant in the boundary `b`, where
-`l` is the places of those edges in `b.edges`. It is of the same kind as `p`: one edge stays one, and all edges of a face, or a number
-of edges between two faces, are again just that. -/
+`l` is the places of those edges in `b.edges`. It is of the same kind as `p` (`picksLike`). -/
 def edgePickAgain (b c : Brep) (t : Solid) (p : EdgePick) (l : List Nat) : Res EdgePick := do
   let js ← b.edgesAgain c l
   let names := c.edgeNaming t
-  let first := (js.head?.bind (names[·]?)).getD []
-  let picks ← match p with
-    | .around _ n => pure ((first.flatMap (·.sure)).eraseDups.map (EdgePick.around · n))
-    | .edge _ _ 0 n _ =>
-      if n = 1 then c.edgePicks t js |>.mapM id else
-        let pairs := (first.head?.map (·.sure)).getD [] |>.flatMap fun a => (first.tail.flatMap (·.sure)).map (a, ·)
-        pure ((pairs.filter fun (a, d) => a != d).map fun (a, d) => EdgePick.edge a d (count := n))
-    | .edge .. => c.edgePicks t js |>.mapM id
-  meaning picks (fun p => c.pickNamed t names [p]) js
+  let picks ← c.picksLike t names p js
+  meaning picks (fun q => c.pickNamed t names [q]) js
 
 /-! ### What a pick no longer means -/
 

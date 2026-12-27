@@ -53,11 +53,19 @@ def fate {α : Type} (find : Res (List Nat)) (again : Res α) (same : Res (List 
   | .error _, .ok p => .now (words p)
   | .error _, .error _ => .lost
 
+/-- The boundary of `s`, refused where it lists a surface or a face twice. That it never does is what the proofs suppose
+(`Spec.foundEach`). -/
+def made (s : Solid) : Res Brep := do
+  let b ← Brep.make s
+  let twice := b.surfs.zipIdx.any fun (r, i) => (b.surfs.drop (i + 1)).any fun t => (r.same t).isSome
+  if twice || b.faceSides.eraseDups.length ≠ b.faceSides.length then refuse .invalid "a surface or a face is listed twice"
+  return b
+
 /-- What the pick `p` of a face of `s` has come to in `t`. -/
 def face (s t : Res Solid) (p : FacePick) (keeps : Bool := false) : Fate :=
   let r : Res Fate := do
     let s ← s; let t ← t
-    let b ← Brep.make s; let c ← Brep.make t
+    let b ← made s; let c ← made t
     let l ← b.pickFaces s [p]
     let find := c.pickFaces t [p]
     return fate find (b.facePickAgain c t p l keeps) (if keeps then b.facesKept c l else b.facesAgain c l)
@@ -68,7 +76,7 @@ def face (s t : Res Solid) (p : FacePick) (keeps : Bool := false) : Fate :=
 def edge (s t : Res Solid) (p : EdgePick) : Fate :=
   let r : Res Fate := do
     let s ← s; let t ← t
-    let b ← Brep.make s; let c ← Brep.make t
+    let b ← made s; let c ← made t
     let l ← b.pickEdges s [p]
     let find := c.pickEdges t [p]
     return fate find (b.edgePickAgain c t p l) (b.edgesAgain c l) (b.edgesLeft c l (find.toOption.getD [])) edgeWords
@@ -141,6 +149,16 @@ def checks : List (String × Fate × Fate) := [
   ("a lower top and another block in its old plane", face plate lowered (.face "plate.top") true, .lost),
   ("a shorter plate and another block in its old place, by its plane", face plate shorter (.face "plate.top") true,
     .now "add1.top & plate.top"),
+  ("the other half of a plate, which shares an edge with the first, by its plane",
+    face (feature (name := "h") do return block (vec 0 0 0) (vec 30 40 6)) (feature (name := "h") do return block (vec 30 0 0) (vec 60 40 6))
+      (.face "h.top") true, .untold),
+  ("a part mirrored in place, by the plane that both share",
+    face (feature (name := "h") do return block (vec 0 0 0) (vec 30 40 6)) (feature (name := "h") do return block (vec 0 0 6) (vec 30 40 12))
+      (.face "h.top") true, .untold),
+  ("a top with a hole more", face plate (holed [(10, 10)]) (.face "plate.top"), .untold),
+  ("a top with a hole less", face (holed [(10, 10)]) plate (.face "plate.top"), .untold),
+  ("a ball, and a hollow with its shape", face (feature (name := "a") do return ball (vec 0 0 0) 5)
+    (feature (name := "c") do return block (vec (-9) (-9) (-9)) (vec 9 9 9) \ ball (vec 0 0 0) 5) (.face "a.wall"), .lost),
   ("all edges of a face, and then a hole", edge plate (holed [(10, 10)]) (.around "plate.top" 4), .lost),
   ("all edges of a face of a step with another name", edge plate (plate "slab") (.around "plate.top" 4), .now "4 around slab.top"),
   ("two edges between two faces, with another name", edge (slotted) (slotted "slab") (.edge "plate.top" "plate.front" (count := 2)),
