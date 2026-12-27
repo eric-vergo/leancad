@@ -30,4 +30,26 @@ def MarkObservation : Prop :=
     (result : Solid), mark host patch style table word = .ok result →
     ∃ ss, Printed patch style table word ss ∧ observed result patch style = row ss
 
+/-- A successful mark can be read directly on the finished solid. -/
+theorem mark_observation : MarkObservation := by
+  intro host patch style table word result made
+  obtain ⟨ss, printed, eq⟩ := mark_section host patch style table word result made
+  have support := supported_face host patch style table word result made
+  refine ⟨ss, printed, ?_⟩
+  ext q
+  constructor
+  · rintro ⟨hq, reading⟩
+    have base := support hq
+    rw [← eq]
+    cases role : style.role <;>
+      simp only [changed, available, Set.mem_ofPred_eq, role] at base reading ⊢
+    · exact ⟨reading, base⟩
+    · exact ⟨base, reading⟩
+  · intro ink
+    refine ⟨printed.2.2.2.2 ink, ?_⟩
+    rw [← eq] at ink
+    cases role : style.role <;> simp only [changed, Set.mem_ofPred_eq, role] at ink ⊢
+    · exact ink.1
+    · exact ink.2
+
 end LeanKernel.Lettering
