@@ -18,6 +18,7 @@ moved with every face, edge and corner kept. Where faces are deleted, the solid 
 * `LeanKernel.Solid.edited_moved`: an edit that deletes no face replaces surfaces in the recipe, or keeps the shape of the boundary
   (`LeanKernel.Solid.Follows`).
 * `LeanKernel.Solid.fromFaces_spec`: a flat solid described by its faces is the same outside the regions named.
+* `LeanKernel.Solid.fromFaces_walls`: a deletion bares no face that was covered.
 * `LeanKernel.Solid.fromFaces_regular`: where no face is left out, it is the same solid, with the same volume.
 
 ## Goals
@@ -52,6 +53,9 @@ private theorem no_of_make {s : Solid} {b : Brep} (h : Brep.make s = .ok b) : s.
     rw [k] at h
     cases h
 
+private theorem ok_of_toOption {ε α : Type} {m : Except ε α} {x : α} (h : m.toOption = some x) : m = .ok x := by
+  cases m <;> simp_all [Except.toOption]
+
 theorem points_renamed (made s : Solid) (l : Unit → List (Surf × List String)) : (made.renamed s l).points = made.points := by
   rw [← points_bare, bare_renamed, points_bare]
 
@@ -65,6 +69,8 @@ theorem fromFaces_alike {s t : Solid} (hs : s.Planar) {b c : Brep} {gone : List 
   dsimp only at h
   obtain ⟨⟨made, c', open_, mark⟩, -, h⟩ := bind_eq_ok.1 h
   dsimp only at h
+  split at h
+  · cases h
   obtain ⟨m, hm, h⟩ := bind_eq_ok.1 h
   cases h
   refine ⟨made, _, rfl, ?_⟩
@@ -92,9 +98,30 @@ theorem fromFaces_nil {s t : Solid} {b c : Brep} {all : Bool} {left : List (List
   dsimp only at h
   obtain ⟨⟨made, c', open_, mark⟩, -, h⟩ := bind_eq_ok.1 h
   dsimp only at h
+  split at h
+  · cases h
   obtain ⟨m, hm, h⟩ := bind_eq_ok.1 h
   cases h
   rfl
+
+/-- **No face is bared that was covered.** Where faces are deleted, two regions that meet at a surface have a face between them only
+where the faces left have one, and have it where they do, unless a deleted face passes through one of the two. -/
+theorem fromFaces_walls {s t : Solid} {b c : Brep} {gone : List ℕ} {all : Bool} {left : List (List (Surf × Bool))}
+    (h : s.fromFaces b gone all = .ok (t, c, left)) (some_ : gone ≠ []) : ∃ (made : Brep) (open_ : List Cell),
+      c = { made with exactness := c.exactness } ∧
+      left = open_.map (fun l => l.filterMap fun (i, within) => ((s.cutsOf b gone all).lookup i).map (·, !within)) ∧
+      wallsKept (b.wallsOn (s.cutsOf b gone all) gone) (made.wallsOn (s.cutsOf b gone all)) open_ = true := by
+  have some_ : gone.isEmpty = false := by simpa using some_
+  unfold fromFaces at h
+  dsimp only at h
+  obtain ⟨⟨made, c', open_, mark⟩, -, h⟩ := bind_eq_ok.1 h
+  dsimp only at h
+  split at h
+  · cases h
+  next k =>
+    obtain ⟨m, hm, h⟩ := bind_eq_ok.1 h
+    cases h
+    refine ⟨c', open_, rfl, by simp [some_], by simpa [some_] using k⟩
 
 /-- **Described by all its faces, a flat solid is itself**, with the volume that it has. -/
 theorem fromFaces_regular {s t : Solid} (hs : s.Planar) (no : s.no = none) {b c : Brep} {all : Bool}
@@ -125,7 +152,7 @@ theorem kept_spec {u t : Solid} {b : Brep} {moves : List (Surf × Surf)} (h : ed
     u.KeepsShape t b moves := by
   unfold edited.kept at h
   obtain ⟨⟨t', c⟩, hc, h⟩ := bind_eq_ok.1 h
-  dsimp only at h
+  unfold edited.still at h
   split at h
   · cases h
   next k =>
@@ -133,36 +160,313 @@ theorem kept_spec {u t : Solid} {b : Brep} {moves : List (Surf × Surf)} (h : ed
     obtain ⟨r, hr, hc, e⟩ := swapped_spec hc
     exact ⟨r, c, hr, hc, by simpa using k, e⟩
 
-/-- **What an edit that moves faces means.** The points of `t` are those of the recipe `s` with the surfaces `moves` replaced wherever
-it has them. Or else they are those of what the faces of the boundary `b` of `s` describe, moved with their shape kept. -/
-def Follows (s t : Solid) (b : Brep) (moves : List (Surf × Surf)) : Prop :=
-  (∃ r, replacing moves s = .ok r ∧ t.points = r.points) ∨
-    ∃ u c all left, s.fromFaces b [] all = .ok (u, c, left) ∧ u.KeepsShape t b moves
+/-- What is seen of the faces of the boundary `b` beside their edges. -/
+def seen (b : Brep) : List Sight := (b.sights b.surfs).1.flatMap (·.2) ++ (b.sights b.surfs).2
 
-theorem byFaces_spec {s t : Solid} {b : Brep} {moves : List (Surf × Surf)} (h : edited.byFaces s b moves = .ok t) :
-    s.Follows t b moves := by
-  have faces : ∀ {all t}, (do edited.kept (← s.fromFaces b [] all).1 b moves : Res Solid) = .ok t → s.Follows t b moves :=
-    fun {all t} h => by
-      obtain ⟨⟨u, c, l⟩, hu, h⟩ := bind_eq_ok.1 h
-      exact .inr ⟨u, c, all, l, hu, kept_spec h⟩
-  unfold edited.byFaces at h
+/-- **What a moved face passes over**, about the point `x` that is seen of the face. The part `q` lies between the surface of the face and
+the surface that `moves` gives for it: on the solid's side of the face where `taken` holds, and else on the other. It is
+confined by every surface next to the face, and where one of these only touches it, by one across the face there. Of each of them
+it lies on the side on which `x` is. -/
+def PassedOver (s : Solid) (b : Brep) (moves : List (Surf × Surf)) (taken : Bool) (x : Sight) (q : Solid) : Prop :=
+  ∃ (f own to_ : Surf) (turned : Bool) (l : List (Surf × Bool)),
+    b.surfs[x.face.1]? = some f ∧ x.face ∈ b.faceSides ∧ (f, to_) ∈ moves ∧ own ∈ s.surfsOf ∧ f.same own = some turned ∧
+    (∀ g ∈ l, x.side g.1 = some (!g.2) ∧ (g.1 ∈ s.surfsOf ∨ ∃ e ∈ b.edges, swept.across f e = some g.1)) ∧
+    (∀ e ∈ b.edges, (∃ u ∈ e.uses, (u.surf, u.out) = x.face) → ∀ v ∈ e.uses, v.surf ≠ x.face.1 →
+      ∃ h, b.surfs[v.surf]? = some h ∧ ∃ g ∈ l, (h.same g.1).isSome = true) ∧
+    q = prim ((own, turned == (x.face.2 == taken)) :: (to_, x.face.2 == taken) :: l) none
+
+/-- The parts `l` are those that the faces of `b` pass over as `moves` moves them, each about a point seen of a face that moves, and about each
+such point there is one. -/
+def AllPassedOver (s : Solid) (b : Brep) (moves : List (Surf × Surf)) (taken : Bool) (l : List Solid) : Prop :=
+  (∀ q ∈ l, ∃ x ∈ seen b, s.PassedOver b moves taken x q) ∧
+    ∀ x ∈ seen b, x.face ∈ b.faceSides → (∃ f to_, b.surfs[x.face.1]? = some f ∧ (f, to_) ∈ moves) →
+      ∃ q ∈ l, s.PassedOver b moves taken x q
+
+/-- **What it means that faces have moved past others.** With `less` all parts that the faces passed over as they moved into the solid, and
+`more` all that they passed over as they moved out of it, the solid `t` is `s` without the parts `less` and with the parts `more`,
+whichever is done first. -/
+def Sweeps (s t : Solid) (b : Brep) (moves : List (Surf × Surf)) : Prop := ∃ less more : List Solid,
+  s.AllPassedOver b moves true less ∧ s.AllPassedOver b moves false more ∧
+    let first := s.points \ (⋃ q ∈ less, q.points) ∪ ⋃ q ∈ more, q.points
+    let last := (s.points ∪ ⋃ q ∈ more, q.points) \ ⋃ q ∈ less, q.points
+    t.regular = closure (interior first) ∧ t.regular = closure (interior last) ∧ volume t.points = volume first ∧
+      volume t.points = volume last
+
+theorem points_cuts (l : List Solid) (s : Solid) : (l.foldl diff s).points = s.points \ ⋃ q ∈ l, q.points := by
+  induction l generalizing s with
+  | nil => simp
+  | cons q l ih =>
+    rw [List.foldl_cons, ih]
+    change (s.points \ q.points) \ _ = _
+    ext z; simp [and_assoc]
+
+theorem points_adds (l : List Solid) (s : Solid) : (l.foldl union s).points = s.points ∪ ⋃ q ∈ l, q.points := by
+  induction l generalizing s with
+  | nil => simp
+  | cons q l ih =>
+    rw [List.foldl_cons, ih]
+    change (s.points ∪ q.points) ∪ _ = _
+    ext z; simp [or_assoc]
+
+theorem surfsOf_cuts (l : List Solid) (s : Solid) : (l.foldl diff s).surfsOf = s.surfsOf ++ l.flatMap surfsOf := by
+  induction l generalizing s with
+  | nil => simp
+  | cons q l ih => rw [List.foldl_cons, ih]; simp [surfsOf]
+
+theorem surfsOf_adds (l : List Solid) (s : Solid) : (l.foldl union s).surfsOf = s.surfsOf ++ l.flatMap surfsOf := by
+  induction l generalizing s with
+  | nil => simp
+  | cons q l ih => rw [List.foldl_cons, ih]; simp [surfsOf]
+
+private theorem mapM_some {α β : Type} {f : α → Option β} : ∀ {l : List α} {r : List β}, l.mapM f = some r →
+    ∀ y ∈ r, ∃ x ∈ l, f x = some y
+  | [], r, h => by cases h; simp
+  | x :: l, r, h => by
+    rw [List.mapM_cons] at h
+    obtain ⟨y, hy, h⟩ := Option.bind_eq_some_iff.1 h
+    obtain ⟨ys, hys, h⟩ := Option.bind_eq_some_iff.1 h
+    cases h
+    intro z hz
+    rcases List.mem_cons.1 hz with rfl | hz
+    · exact ⟨x, by simp, hy⟩
+    · obtain ⟨w, hw, e⟩ := mapM_some hys z hz
+      exact ⟨w, by simp [hw], e⟩
+
+private theorem some_mapM {α β : Type} {f : α → Option β} : ∀ {l : List α} {r : List β}, l.mapM f = some r →
+    ∀ x ∈ l, ∃ y ∈ r, f x = some y
+  | [], r, h => by simp
+  | x :: l, r, h => by
+    rw [List.mapM_cons] at h
+    obtain ⟨y, hy, h⟩ := Option.bind_eq_some_iff.1 h
+    obtain ⟨ys, hys, h⟩ := Option.bind_eq_some_iff.1 h
+    cases h
+    intro z hz
+    rcases List.mem_cons.1 hz with rfl | hz
+    · exact ⟨y, by simp, hy⟩
+    · obtain ⟨w, hw, e⟩ := some_mapM hys z hz
+      exact ⟨w, by simp [hw], e⟩
+
+private theorem went_spec {b : Brep} {moves : List (Surf × Surf)} {i : ℕ} {f to_ : Surf} (h : swept.went b moves i = some (f, to_)) :
+    b.surfs[i]? = some f ∧ (f, to_) ∈ moves := by
+  unfold swept.went at h
+  obtain ⟨f', hf, h⟩ := Option.bind_eq_some_iff.1 h
+  obtain ⟨⟨u, to'⟩, hm, k⟩ := Option.map_eq_some_iff.1 h
+  cases k
+  obtain rfl : u = f := by simpa using List.find?_some hm
+  exact ⟨hf, List.mem_of_find?_eq_some hm⟩
+
+/-- What one face passes over, about every point seen of it. -/
+theorem sweptOver_spec {s : Solid} {b : Brep} {moves : List (Surf × Surf)} {face : ℕ × Bool} (hi : face ∈ b.faceSides)
+    {y : List Solid × List Solid} (h : swept.over s b moves face = some y) (taken : Bool) :
+    (∀ q ∈ (if taken then y.1 else y.2), ∃ x ∈ seen b, s.PassedOver b moves taken x q) ∧
+    (∀ x ∈ seen b, x.face = face → ∃ q ∈ (if taken then y.1 else y.2), s.PassedOver b moves taken x q) ∧
+    ((s.surfsOf.all fun f => f matches .plane ..) = true → ∀ q ∈ (if taken then y.1 else y.2), ∀ f ∈ q.surfsOf,
+      f ∈ s.surfsOf ∨ ∃ m ∈ moves, m.2 = f) := by
+  obtain ⟨i, out⟩ := face
+  unfold swept.over at h
+  dsimp only at h
+  obtain ⟨⟨f, to_⟩, hw, e⟩ := Option.bind_eq_some_iff.1 h
+  obtain ⟨hf, hm⟩ := went_spec hw
+  dsimp only at e
+  split at e
+  · cases e
+  obtain ⟨beside, hb, e⟩ := Option.bind_eq_some_iff.1 e
+  obtain ⟨ends, he, e⟩ := Option.bind_eq_some_iff.1 e
+  obtain ⟨spots, hs, e⟩ := Option.bind_eq_some_iff.1 e
+  obtain ⟨own, ho, e⟩ := Option.bind_eq_some_iff.1 e
+  obtain ⟨turned, ht, e⟩ := Option.bind_eq_some_iff.1 e
+  split at e
+  · cases e
+  have mem : ∀ q, q ∈ (if taken then y.1 else y.2) ↔
+      ∃ l ∈ spots, prim ((own, turned == (out == taken)) :: (to_, out == taken) :: l) none = q := by
+    cases e
+    intro q
+    have key : ∀ w, q ∈ ((@List.eraseDups _ instBEqOfDecidableEq spots).map fun l => prim ((own, turned == w) :: (to_, w) :: l) none) ↔
+        ∃ l ∈ spots, prim ((own, turned == w) :: (to_, w) :: l) none = q := fun w => by simp only [List.mem_map, List.mem_eraseDups]
+    cases taken <;> cases out <;> first | exact key true | exact key false
+  have near : ∀ g ∈ beside, g ∈ s.surfsOf := fun g hg => by
+    obtain ⟨j, -, e⟩ := mapM_some hb g hg
+    obtain ⟨_, -, e⟩ := Option.bind_eq_some_iff.1 e
+    exact List.mem_of_find?_eq_some e
+  have far : ∀ g ∈ ends, ((s.surfsOf.all fun f => f matches .plane ..) = false) ∧ ∃ e ∈ b.edges, swept.across f e = some g := by
+    intro g hg
+    unfold swept.brims at he
+    dsimp only at he
+    split at he
+    · cases he; cases hg
+    next k =>
+      obtain ⟨e, h1, h2⟩ := mapM_some he g hg
+      exact ⟨Bool.eq_false_iff.2 k, e, List.mem_of_mem_filter (List.mem_of_mem_filter h1), h2⟩
+  have sides : ∀ {x : Sight} {l : List (Surf × Bool)}, (beside ++ ends).mapM (fun g => (x.side g).map (g, !·)) = some l →
+      ∀ g ∈ l, x.side g.1 = some (!g.2) ∧ g.1 ∈ beside ++ ends := fun e g hg => by
+    obtain ⟨t, ht, e⟩ := mapM_some e g hg
+    obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.1 e
+    exact ⟨by simpa using hw, ht⟩
+  have one : ∀ {x : Sight} {l : List (Surf × Bool)}, x.face = (i, out) →
+      (beside ++ ends).mapM (fun g => (x.side g).map (g, !·)) = some l →
+      s.PassedOver b moves taken x (prim ((own, turned == (out == taken)) :: (to_, out == taken) :: l) none) := by
+    intro x l hx e
+    refine ⟨f, own, to_, turned, l, by rw [hx]; exact hf, by rw [hx]; exact hi, hm, List.mem_of_find?_eq_some ho, ht, fun g hg => ?_,
+      fun d hd hu v hv ne => ?_, by rw [hx]⟩
+    · refine ⟨(sides e g hg).1, ?_⟩
+      rcases List.mem_append.1 (sides e g hg).2 with k | k
+      · exact .inl (near _ k)
+      · exact .inr (far _ k).2
+    · rw [hx] at hu ne
+      have : v.surf ∈ (((b.edges.filter (·.uses.any fun u => (u.surf, u.out) = (i, out))).flatMap
+          (·.uses.map (·.surf))).filter (· ≠ i)).eraseDups := by
+        rw [List.mem_eraseDups, List.mem_filter, List.mem_flatMap]
+        refine ⟨⟨d, List.mem_filter.2 ⟨hd, ?_⟩, List.mem_map_of_mem hv⟩, by simpa using ne⟩
+        obtain ⟨u, hu, k⟩ := hu
+        exact List.any_eq_true.2 ⟨u, hu, decide_eq_true k⟩
+      obtain ⟨g, hg, k⟩ := some_mapM hb _ this
+      obtain ⟨h, hh, k⟩ := Option.bind_eq_some_iff.1 k
+      obtain ⟨p, hp, k'⟩ := some_mapM e g (List.mem_append_left _ hg)
+      obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.1 k'
+      exact ⟨h, hh, _, hp, by simpa using List.find?_some k⟩
+  refine ⟨fun q hq => ?_, fun x hx hx' => ?_, fun flat q hq g hg => ?_⟩
+  · obtain ⟨l, hl, rfl⟩ := (mem q).1 hq
+    obtain ⟨x, hx, e⟩ := mapM_some hs l hl
+    obtain ⟨hx, hx'⟩ := List.mem_filter.1 hx
+    exact ⟨x, hx, one (of_decide_eq_true hx') e⟩
+  · obtain ⟨l, hl, e⟩ := some_mapM hs x (List.mem_filter.2 ⟨hx, decide_eq_true hx'⟩)
+    exact ⟨_, (mem _).2 ⟨l, hl, rfl⟩, one hx' e⟩
+  · obtain ⟨l, hl, rfl⟩ := (mem q).1 hq
+    obtain ⟨x, -, e⟩ := mapM_some hs l hl
+    simp only [surfsOf, List.map_cons, List.mem_cons, List.mem_map] at hg
+    rcases hg with rfl | rfl | ⟨g, hg, rfl⟩
+    · exact .inl (List.mem_of_find?_eq_some ho)
+    · exact .inr ⟨_, hm, rfl⟩
+    · rcases List.mem_append.1 (sides e g hg).2 with k | k
+      · exact .inl (near _ k)
+      · exact absurd flat (by simp [(far _ k).1])
+
+/-- The recipes that `swept` gives take away what the faces pass over going in, and add what they pass over going out. -/
+theorem swept_spec {s : Solid} {b : Brep} {moves : List (Surf × Surf)} {l : List Solid} (h : s.swept b moves = some l) :
+    ∃ less more : List Solid, l = [more.foldl union (less.foldl diff s.bare), less.foldl diff (more.foldl union s.bare)] ∧
+      s.AllPassedOver b moves true less ∧ s.AllPassedOver b moves false more ∧
+      ((s.surfsOf.all fun f => f matches .plane ..) = true → ∀ q ∈ less ++ more, ∀ f ∈ q.surfsOf,
+        f ∈ s.surfsOf ∨ ∃ m ∈ moves, m.2 = f) := by
+  unfold swept at h
+  dsimp only at h
+  obtain ⟨passed, hp, h⟩ := Option.bind_eq_some_iff.1 h
+  cases h
+  have from_ : ∀ y ∈ passed, ∃ face ∈ b.faceSides, swept.over s b moves face = some y := fun y hy => by
+    obtain ⟨face, hi, e⟩ := mapM_some hp y hy
+    exact ⟨face, List.mem_of_mem_filter hi, e⟩
+  have all : ∀ taken, s.AllPassedOver b moves taken (passed.flatMap fun y => if taken then y.1 else y.2) := fun taken => by
+    refine ⟨fun q hq => ?_, fun x hx hi ⟨f, to_, hf, hm⟩ => ?_⟩
+    · obtain ⟨y, hy, hq⟩ := List.mem_flatMap.1 hq
+      obtain ⟨face, hi, e⟩ := from_ y hy
+      exact (sweptOver_spec hi e taken).1 q hq
+    · have : (swept.went b moves x.face.1).isSome = true := by
+        have : (moves.find? fun (u, _) => u = f).isSome = true := List.find?_isSome.2 ⟨_, hm, by simp⟩
+        obtain ⟨m, k⟩ := Option.isSome_iff_exists.1 this
+        simp [swept.went, hf, k]
+      obtain ⟨y, hy, e⟩ := some_mapM hp x.face (List.mem_filter.2 ⟨hi, this⟩)
+      obtain ⟨q, hq, k⟩ := (sweptOver_spec hi e taken).2.1 x hx rfl
+      exact ⟨q, List.mem_flatMap.2 ⟨y, hy, hq⟩, k⟩
+  refine ⟨_, _, rfl, by simpa using all true, by simpa using all false, fun flat q hq => ?_⟩
+  rcases List.mem_append.1 hq with hq | hq <;> obtain ⟨y, hy, hq⟩ := List.mem_flatMap.1 hq <;> obtain ⟨face, hi, e⟩ := from_ y hy
+  · exact (sweptOver_spec hi e true).2.2 flat q hq
+  · exact (sweptOver_spec hi e false).2.2 flat q hq
+
+/-- What `edited.agrees` accepts for flat recipes is alike with each of them. -/
+theorem agrees_alike {l : List Solid} {t : Solid} {m : Exactness} (h : edited.agrees l t = .ok m)
+    (flat : ∀ u ∈ l, (u.surfsOf.all fun f => f matches .plane ..) = true) : ∀ u ∈ l, u.no = none ∧ u.alike t = true := by
+  unfold edited.agrees at h
+  split at h
+  next k =>
+    intro u hu
+    have := List.all_eq_true.1 k u hu
+    rwa [Bool.and_eq_true, Option.isNone_iff_eq_none] at this
+  · split at h
+    · cases h
+    next k => exact absurd (List.all_eq_true.2 flat) k
+
+/-- **What an edit that moves faces means.** The points of `t` are those of the recipe `s` with the surfaces `moves` replaced, or of what the
+faces of the boundary `b` of `s` describe with these replaced, and every face, edge and corner of `b` is kept. Or else faces passed
+others, and `t` is `s` without what they passed over going in and with what they passed over going out. -/
+def Follows (s t : Solid) (b : Brep) (moves : List (Surf × Surf)) : Prop :=
+  s.KeepsShape t b moves ∨ (∃ u c all left, s.fromFaces b [] all = .ok (u, c, left) ∧ u.KeepsShape t b moves) ∨ s.Sweeps t b moves
+
+/-- What `edited.replaced` gives keeps the shape, or is found to agree with the recipes that `swept` gives. -/
+theorem replaced_cases {s t : Solid} {b : Brep} {moves : List (Surf × Surf)} (h : edited.replaced s b moves = .ok t) :
+    s.KeepsShape t b moves ∨ (∃ u c all left, s.fromFaces b [] all = .ok (u, c, left) ∧ u.KeepsShape t b moves) ∨
+      ∃ l u m m', s.swept b moves = some l ∧ edited.agrees l u = .ok m ∧ t = u.withMark m' := by
+  have faces : ∀ {all t}, edited.described s b moves all = .ok t →
+      ∃ u c all left, s.fromFaces b [] all = .ok (u, c, left) ∧ u.KeepsShape t b moves := fun {all t} h => by
+    unfold edited.described at h
+    obtain ⟨⟨u, c, l⟩, hu, h⟩ := bind_eq_ok.1 h
+    exact ⟨u, c, all, l, hu, kept_spec h⟩
+  have past : ∀ {direct t}, edited.passed s b moves direct = .ok t →
+      ∃ l u m m', s.swept b moves = some l ∧ edited.agrees l u = .ok m ∧ t = u.withMark m' := fun {direct t} h => by
+    unfold edited.passed at h
+    split at h
+    next u l hl =>
+      split at h
+      next t' m k =>
+        cases h
+        obtain ⟨t'', -, k⟩ := Option.bind_eq_some_iff.1 k
+        obtain ⟨m', k, e⟩ := Option.map_eq_some_iff.1 k
+        cases e
+        exact ⟨_, _, m, m, hl, ok_of_toOption k, rfl⟩
+      · obtain ⟨c, -, h⟩ := bind_eq_ok.1 h
+        dsimp only at h
+        split at h
+        · cases h
+        obtain ⟨m, hm, h⟩ := bind_eq_ok.1 h
+        cases h
+        exact ⟨_, _, m, _, hl, hm, rfl⟩
+    · cases h
+  unfold edited.replaced at h
   dsimp only at h
   split at h
-  next h2 => cases h; exact faces h2
-  · exact faces h
-
-theorem replaced_spec {s t : Solid} {b : Brep} {moves : List (Surf × Surf)} (h : edited.replaced s b moves = .ok t) :
-    s.Follows t b moves := by
-  unfold edited.replaced at h
-  split at h
-  · exact byFaces_spec h
-  next h1 =>
-    obtain ⟨r, hr, -, e⟩ := swapped_spec h1
-    split at h
-    · cases h; exact .inl ⟨r, hr, e⟩
+  next h1 => cases h; exact .inl (kept_spec h1)
+  · split at h
+    next h1 => cases h; exact .inr (.inr (past h1))
     · split at h
-      · cases h
-      · cases h; exact .inl ⟨r, hr, e⟩
+      next h1 => cases h; exact .inr (.inl (faces h1))
+      · split at h
+        next h1 => cases h; exact .inr (.inl (faces h1))
+        · cases h
+
+/-- **Faces that pass others**: a flat solid that agrees with what `swept` gives is the solid with what its faces passed over taken away or
+added. -/
+theorem sweeps_of_agrees {s t : Solid} {b : Brep} {moves : List (Surf × Surf)} (hs : s.Planar)
+    (hm : ∀ m ∈ moves, ∃ n d, m.2 = .plane n d ∧ n.Fit ∧ d.Fit ∧ n.isZero = false) {l : List Solid} {m : Exactness}
+    (hl : s.swept b moves = some l) (h : edited.agrees l t = .ok m) : s.Sweeps t b moves := by
+  obtain ⟨less, more, rfl, h1, h2, h3⟩ := swept_spec hl
+  have flat : (s.surfsOf.all fun f => f matches .plane ..) = true := List.all_eq_true.2 fun f hf => by
+    obtain ⟨n, d, rfl, -⟩ := hs f hf; rfl
+  have all : ∀ f, (f ∈ s.surfsOf ∨ f ∈ (less ++ more).flatMap surfsOf) → ∃ n d, f = .plane n d ∧ n.Fit ∧ d.Fit ∧ n.isZero = false := by
+    rintro f (hf | hf)
+    · exact hs f hf
+    · obtain ⟨q, hq, hf⟩ := List.mem_flatMap.1 hf
+      rcases h3 flat q hq f hf with k | ⟨m, k, rfl⟩
+      · exact hs f k
+      · exact hm m k
+  have plan : ∀ u ∈ [more.foldl union (less.foldl diff s.bare), less.foldl diff (more.foldl union s.bare)], u.Planar := by
+    intro u hu f hf
+    refine all f ?_
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hu
+    rcases hu with rfl | rfl <;>
+      simp only [surfsOf_adds, surfsOf_cuts, surfsOf_bare, List.mem_append, List.flatMap_append] at hf ⊢ <;> tauto
+  have same := agrees_alike h fun u hu => List.all_eq_true.2 fun f hf => by obtain ⟨n, d, rfl, -⟩ := plan u hu f hf; rfl
+  obtain ⟨e1, v1⟩ := alike_regular (plan _ (by simp)) (same _ (by simp)).1 (same (more.foldl union (less.foldl diff s.bare)) (by simp)).2
+  obtain ⟨e2, v2⟩ := alike_regular (plan _ (by simp)) (same _ (by simp)).1 (same (less.foldl diff (more.foldl union s.bare)) (by simp)).2
+  refine ⟨less, more, h1, h2, ?_⟩
+  simp only [regular, points_adds, points_cuts, points_bare] at e1 v1 e2 v2 ⊢
+  exact ⟨e1, e2, v1, v2⟩
+
+theorem replaced_spec {s t : Solid} {b : Brep} {moves : List (Surf × Surf)} (hs : s.Planar)
+    (hm : ∀ m ∈ moves, ∃ n d, m.2 = .plane n d ∧ n.Fit ∧ d.Fit ∧ n.isZero = false) (h : edited.replaced s b moves = .ok t) :
+    s.Follows t b moves := by
+  rcases replaced_cases h with k | k | ⟨l, u, m, m', hl, k, rfl⟩
+  · exact .inl k
+  · exact .inr (.inl k)
+  · obtain ⟨less, more, h1, h2, k'⟩ := sweeps_of_agrees hs hm hl k
+    exact .inr (.inr ⟨less, more, h1, h2, by simpa only [regular, points_withMark'] using k'⟩)
 
 /-- Where every surface is given back, what `changedOn` makes of the surfaces is these. -/
 theorem changedOn_eq {b : Brep} {change : Surf → Res (Option Surf)} (hc : ∀ f, change f = .ok (some f)) {l : List (Option Surf)}
@@ -254,10 +558,11 @@ theorem edited_unchanged {s t : Solid} {change : Surf → Res (Option Surf)} (hc
       cases e; rfl
     simp
 
-/-- **An edit that moves faces.** Where an edit deletes no face, it gives the recipe with the surfaces that it moves replaced, or else
-the solid that the faces describe, moved with its shape kept. For a flat solid, that one is `s` itself before the
-move (`fromFaces_regular`). -/
-theorem edited_moved {s t : Solid} {change : Surf → Res (Option Surf)} {b : Brep} {changed : List (Option Surf)}
+/-- **An edit that moves faces of a flat solid.** Where an edit deletes no face, every face, edge and corner is kept on the surfaces that
+it moves to, or the result is the solid without what the faces passed over going in and with what they passed over going out. How the
+recipe of the solid is written does not matter for that. -/
+theorem edited_moved {s t : Solid} {change : Surf → Res (Option Surf)} {b : Brep} {changed : List (Option Surf)} (hs : s.Planar)
+    (hm : ∀ m ∈ edited.movesOf b changed, ∃ n d, m.2 = .plane n d ∧ n.Fit ∧ d.Fit ∧ n.isZero = false)
     (hb : Brep.make s = .ok b) (hl : changedOn b change = .ok changed) (gone : edited.goneOf b changed = [])
     (moves : edited.movesOf b changed ≠ []) (h : s.edited change = .ok t) :
     s.Follows t b (edited.movesOf b changed) := by
@@ -270,13 +575,11 @@ theorem edited_moved {s t : Solid} {change : Surf → Res (Option Surf)} {b : Br
   rw [gone] at h
   split at h
   next c => exact absurd (by simpa using c) moves
-  · obtain ⟨made, hm, h⟩ := bind_eq_ok.1 h
+  · obtain ⟨made, k, h⟩ := bind_eq_ok.1 h
     cases h
     have e : ((made.renamed s fun _ => goneTo changed (b.faceSides.map (·.1)) (b.tagsOn s.surfTags)).withMark b.exactness).points =
         made.points := by rw [points_withMark', points_renamed]
-    rcases replaced_spec hm with ⟨r, hr, k⟩ | ⟨u, c, all, l, hu, r, c', hr, hc, hm, k⟩
-    · exact .inl ⟨r, hr, e.trans k⟩
-    · exact .inr ⟨u, c, all, l, hu, r, c', hr, hc, hm, e.trans k⟩
+    simpa only [Follows, KeepsShape, Sweeps, regular, e] using replaced_spec hs hm k
 
 /-- The theorem is about something: the block with two steps, flat and written with rational numbers, is edited with its side at
 `x = 10` moved out to `11`. -/
