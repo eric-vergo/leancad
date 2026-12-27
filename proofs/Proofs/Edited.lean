@@ -2,6 +2,7 @@ import Proofs.Alike
 import Proofs.Bare
 import Proofs.Between
 import Proofs.Names
+import Proofs.Recipe
 
 /-!
 # Faces deleted and moved
@@ -679,14 +680,75 @@ theorem edited_moved_straight {s t : Solid} {change : Surf → Res (Option Surf)
         made.points := by rw [points_withMark', points_renamed]
     simpa only [Follows, KeepsShape, Sweeps, ByBoundaries, regular, e] using replaced_straight hs hm hc k
 
-/-- The theorem is about something: the block with two steps, flat and written with rational numbers, is edited with its side at
-`x = 10` moved out to `11`. -/
-example : (stepped true).Flat ∧ ((stepped true).edited fun t => .ok <| some <|
-    if t = .plane (vec 1 0 0) 10 then .plane (vec 1 0 0) 11 else t).isOk = true := by
-  refine ⟨fun f hf => ?_, by decide +kernel⟩
-  have : ((stepped true).surfsOf.all fun f => f matches .plane ..) = true := by decide +kernel
-  have := List.all_eq_true.1 this f hf
-  cases f <;> simp at this ⊢
+/-- The edit that moves the side of a solid at `x = 10` out to `11`. -/
+def widened (t : Surf) : Res (Option Surf) := .ok <| some <| match t.same (.plane (vec 1 0 0) 10) with
+  | some turned => (Surf.plane (vec 1 0 0) 11).facingOut (!turned)
+  | none => t
+
+/-- What an edit deletes and moves, where the solid has a boundary. -/
+def asked (s : Solid) (change : Surf → Res (Option Surf)) : Res (Brep × List (Option Surf)) := do
+  let b ← Brep.make s
+  return (b, ← changedOn b change)
+
+theorem asked_eq {s : Solid} {change : Surf → Res (Option Surf)} {test : Brep → List (Option Surf) → Bool}
+    (h : (match s.asked change with | .ok (b, changed) => test b changed | .error _ => false) = true) :
+    ∃ b changed, Brep.make s = .ok b ∧ changedOn b change = .ok changed ∧ test b changed = true := by
+  split at h
+  next b changed e =>
+    obtain ⟨b', hb, e⟩ := bind_eq_ok.1 e
+    obtain ⟨l, hl, e⟩ := bind_eq_ok.1 e
+    cases e
+    exact ⟨_, _, hb, hl, h⟩
+  · cases h
+
+private theorem stepped_made : ((stepped true).edited widened).isOk = true := by decide +kernel
+
+/-- `edited_moved` is about something: the block with two steps, flat and written with rational numbers, is edited with its side moved. -/
+example : (stepped true).Flat ∧ ((stepped true).edited widened).isOk = true ∧ ∃ b changed, Brep.make (stepped true) = .ok b ∧
+    changedOn b widened = .ok changed ∧ edited.goneOf b changed = [] ∧ edited.movesOf b changed ≠ [] := by
+  refine ⟨fun f hf => ?_, stepped_made, ?_⟩
+  · have : ((stepped true).surfsOf.all fun f => f matches .plane ..) = true := by decide +kernel
+    have := List.all_eq_true.1 this f hf
+    cases f <;> simp at this ⊢
+  · obtain ⟨b, changed, hb, hl, h⟩ := asked_eq (s := stepped true) (change := widened)
+      (test := fun b changed => (edited.goneOf b changed).isEmpty && !(edited.movesOf b changed).isEmpty) (by decide +kernel)
+    exact ⟨b, changed, hb, hl, by simpa using h⟩
+
+/-- A plate with a round hole through it. -/
+def holed : Solid := .diff (.block (vec 0 0 0) (vec 10 6 4)) (cylinder (vec 5 3 (-1)) (vec 5 3 5) 1)
+
+/-- `edited_moved_straight` is about something: all that it asks for holds of the plate with a hole whose side is moved, and the edit is
+made. -/
+example : holed.Straight ∧ (holed.edited widened).isOk = true ∧ ∃ b changed, Brep.make holed = .ok b ∧
+    changedOn b widened = .ok changed ∧ edited.goneOf b changed = [] ∧ edited.movesOf b changed ≠ [] ∧
+    (∀ m ∈ edited.movesOf b changed, m.2.Straight) ∧ b.Crossing (edited.movesOf b changed) := by
+  refine ⟨fun f hf => ?_, by decide +kernel, ?_⟩
+  · have fit : f.Fit := Solid.fit_of_mem (s := holed) ⟨by fit, by fit⟩ hf
+    have : (holed.surfsOf.all fun f => match f with
+      | .plane n _ => !n.isZero | .cyl _ a r => !a.isZero && !r.isZero | _ => false) = true := by decide +kernel
+    have := List.all_eq_true.1 this f hf
+    cases f <;> simp only [Bool.false_eq_true, Bool.and_eq_true, Bool.not_eq_true'] at this
+    · exact .inl ⟨_, _, rfl, fit.1, fit.2, this⟩
+    · exact .inr ⟨_, _, _, rfl, fit, this.1, fun z => Bool.eq_false_iff.1 this.2 ((Surd.isZero_spec fit.2.2).2 z)⟩
+  · obtain ⟨b, changed, hb, hl, key⟩ := asked_eq (s := holed) (change := widened) (test := fun b changed =>
+      (edited.goneOf b changed).isEmpty && !(edited.movesOf b changed).isEmpty && (edited.movesOf b changed).all fun m =>
+        decide (m.2 = .plane (vec 1 0 0) 11) && (List.range b.surfs.length).all fun i => decide (b.surfs[i]? ≠ some m.1) ||
+          b.edges.all fun e => !(e.uses.any fun u => decide (u.surf = i)) || e.uses.all fun u => decide (u.surf = i) ||
+            (b.surfs[u.surf]?).all fun g => !((m.1.grad e.mark).cross (g.grad e.mark)).isZero) (by decide +kernel)
+    simp only [Bool.and_eq_true, List.all_eq_true (p := fun m : Surf × Surf => _)] at key
+    obtain ⟨⟨gone, moves⟩, key⟩ := key
+    refine ⟨b, changed, hb, hl, by simpa using gone, by simpa using moves, fun m hm => ?_, fun m hm i hi e he ⟨u, hu, hu'⟩ v hv ne g hg => ?_⟩
+    · exact .inl ⟨_, _, of_decide_eq_true (key m hm).1, by fit, by fit, by decide +kernel⟩
+    · have := List.all_eq_true.1 (key m hm).2 i (List.mem_range.2 (List.getElem?_eq_some_iff.1 hi).1)
+      rw [Bool.or_eq_true, decide_eq_true_eq] at this
+      have := List.all_eq_true.1 (this.resolve_left fun k => k hi) e he
+      rw [Bool.or_eq_true, Bool.not_eq_true'] at this
+      have := List.all_eq_true.1 (this.resolve_left fun k =>
+        Bool.eq_false_iff.1 k (List.any_eq_true.2 ⟨u, hu, decide_eq_true hu'⟩)) v hv
+      rw [Bool.or_eq_true, decide_eq_true_eq] at this
+      have := this.resolve_left ne
+      rw [hg] at this
+      simpa using this
 
 end Solid
 
