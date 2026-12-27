@@ -849,8 +849,8 @@ by way of where it touches that. The disc has to clear all that it goes over and
 round the back of the solid, and it reads the same from either face. Two discs over the same edge are two answers, and refused.
 
 The solid that is made is then looked at again, exactly. The two lines along which the ball touches the faces are divided where any
-face of the solid crosses them. Where the faces reach the ball, the solid has to follow it (`Rest.covers`), so no part of the length is
-left out in silence. The ball's face may end only at these two lines and at the ends of the round (`Rest.alone`), so nothing is left
+face of the solid crosses them, and where an edge between the two faces ends. Where the faces reach the ball, or such an edge or a
+middle face is there, the solid has to follow the ball (`Rest.covers`), so no part of the length is left out in silence. The ball's face may end only at these two lines and at the ends of the round (`Rest.alone`), so nothing is left
 hanging on it, and it runs into nothing else. Each part of what is taken or filled has to have a piece of an edge that the round goes
 over (`Rest.only`), so nothing across a gap changes.
 
