@@ -203,23 +203,13 @@ theorem Spec.withBodyBodies_holds : Spec.withBodyBodies := fun b t s f h => by
   rename_i own
   obtain ⟨y, hy, h⟩ := bind_eq_ok.1 h
   cases h
-  simp only [AsBody.asBody] at hy
+  simp only [AsBody.recipe, Loft.Built.nameAll, Body.ofAny] at hy
   split at hy
   · cases hy
   cases hy
   exact ⟨by simp_all, rfl⟩
 
 theorem Spec.withBodySolid_holds : Spec.withBodySolid := fun _ _ _ _ h => (Spec.withBodyBodies_holds _ _ _ _ h).2
-
-private theorem ofAny_eq_ok {f : String} {x : Loft.Built} {y : Body} (h : Body.ofAny f x = .ok y) :
-    y.name = f ∧ ((∃ s, x = .solid s) ∨ ∃ why, y.solid = .refused why) := by
-  simp only [Body.ofAny] at h
-  split at h
-  · cases h
-  cases h
-  cases x
-  case solid => exact ⟨rfl, .inl ⟨_, rfl⟩⟩
-  all_goals exact ⟨rfl, .inr ⟨_, rfl⟩⟩
 
 theorem Spec.withBodyBuilt_holds : Spec.withBodyBuilt := fun b t x f h => by
   simp only [Bodies.withBody, Res.during_eq_ok] at h
@@ -228,11 +218,11 @@ theorem Spec.withBodyBuilt_holds : Spec.withBodyBuilt := fun b t x f h => by
   rename_i own
   obtain ⟨y, hy, h⟩ := bind_eq_ok.1 h
   cases h
-  exact ⟨by simp_all, y, hy, (ofAny_eq_ok hy).1, rfl⟩
+  exact ⟨by simp_all, y, hy, (Spec.anyBody_holds _ _ _ hy).1, rfl⟩
 
 theorem Spec.withBodyNeverExact_holds : Spec.withBodyNeverExact := fun b t x f hx h => by
   obtain ⟨-, y, hy, -, e⟩ := Spec.withBodyBuilt_holds b t x f h
-  rcases (ofAny_eq_ok hy).2 with ⟨s, hs⟩ | ⟨why, hw⟩
+  rcases (Spec.anyBody_holds _ _ _ hy).2 with ⟨s, hs, -⟩ | ⟨why, hw⟩
   · cases x
     case solid s' => exact absurd rfl (hx s')
     all_goals cases hs

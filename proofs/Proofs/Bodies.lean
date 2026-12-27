@@ -102,6 +102,14 @@ def oneBody : Prop := ∀ (s : Solid) (n : String), (s.bodies n).list = [.of n s
 /-- The body of a recipe in floating point, or with a loft in it, has no exact recipe: in its place is a refusal. -/
 def builtBody : Prop := ∀ (n : String) (x : Loft.Built), ∃ why, (Body.ofBuilt n x).solid = .refused why
 
+/-- The body of a recipe has the name that is given. It is a solid where the recipe is one alone, and else has no exact recipe. -/
+def anyBody : Prop := ∀ (n : String) (x : Loft.Built) (y : Body), Body.ofAny n x = .ok y →
+  y.name = n ∧ ((∃ s, x = .solid s ∧ y = .of n s) ∨ ∃ why, y.solid = .refused why)
+
+/-- A recipe as a part of one body is that body. -/
+def oneBuilt : Prop := ∀ (x : Loft.Built) (n : String) (t : Bodies), x.bodies n = .ok t →
+  ∃ y, Body.ofAny n x = .ok y ∧ t.list = [y]
+
 /-- A body that is set beside others leaves them as they are, in order. It is a solid where it is given as one alone, and
 else has no exact recipe. -/
 def besideBodies : Prop := ∀ (b t : Bodies) (n : String) (x : Loft.Built), b.beside n x = .ok t →
@@ -250,17 +258,27 @@ theorem Spec.oneBody_holds : Spec.oneBody := fun _ _ => rfl
 
 theorem Spec.builtBody_holds : Spec.builtBody := fun _ _ => ⟨_, rfl⟩
 
-theorem Spec.besideBodies_holds : Spec.besideBodies := fun b t n x h => by
-  simp only [Bodies.beside] at h
+theorem Spec.anyBody_holds : Spec.anyBody := fun n x y h => by
+  simp only [Body.ofAny] at h
   split at h
   · cases h
-  · split at h
-    · cases h
-    · cases h
-      refine ⟨_, rfl, ?_⟩
-      cases x
-      case solid => exact .inl ⟨_, rfl, rfl⟩
-      all_goals exact .inr ⟨_, rfl⟩
+  cases h
+  cases x
+  case solid => exact ⟨rfl, .inl ⟨_, rfl, rfl⟩⟩
+  all_goals exact ⟨rfl, .inr ⟨_, rfl⟩⟩
+
+theorem Spec.oneBuilt_holds : Spec.oneBuilt := fun x n t h => by
+  obtain ⟨y, hy, h⟩ := bind_eq_ok.1 h
+  cases h
+  exact ⟨y, hy, rfl⟩
+
+theorem Spec.besideBodies_holds : Spec.besideBodies := fun b t n x h => by
+  simp only [Bodies.beside] at h
+  obtain ⟨y, hy, h⟩ := bind_eq_ok.1 h
+  split at h
+  · cases h
+  cases h
+  exact ⟨y, rfl, (Spec.anyBody_holds _ _ _ hy).2⟩
 
 private theorem ifSolid_eq_ok {α : Type} {b : Loft.Built} {o w : String} {f : Solid → Res α} {t : α}
     (h : b.ifSolid o w f = .ok t) : ∃ s, b = .solid s ∧ f s = .ok t := by
