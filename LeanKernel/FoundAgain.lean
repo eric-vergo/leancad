@@ -40,7 +40,8 @@ namespace LeanKernel
 def P3.isAt (p q : P3) : Bool := (p - q).isZero
 
 /-- `e.run f` is `none` unless the edges `e` and `f` are one stretch of one curve. Then it is whether the curve of `f` runs the
-other way than that of `e`. Lines and circles are compared as sets of points, and any other curve as it is written. -/
+other way than that of `e`. Lines and circles are compared as sets of points, and any other curve as it is written. An edge runs from its
+first end to its second one in the way of its curve (`Edge.outs`), so the ends in that order tell the two arcs of a circle apart. -/
 def Edge.run (e f : Edge) : Option Bool :=
   let ends := fun (turned : Bool) => match e.ends, f.ends, e.corners, f.corners with
     | none, none, _, _ => true

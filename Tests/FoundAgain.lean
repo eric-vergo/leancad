@@ -119,6 +119,11 @@ def flat (name : String) (d : Surd := 3) : Res Solid := feature (name := name) d
 def grooved (name : String) : Res Solid := feature (name := name) do
   return cylinder (vec 0 0 (-5)) (vec 0 0 5) 8 \ Solid.ring (vec 0 0 0) (vec 0 0 1) 8 2
 
+/-- Half of a rod, on one side of the plane `y = 0`, with its axis drawn up or down. -/
+def halfRod (name : String) (back up : Bool) : Res Solid := feature (name := name) do
+  let (o, z) := if up then (vec 0 0 0, vec 0 0 6) else (vec 0 0 6, vec 0 0 0)
+  return cylinder o z 5 ∩ if back then block (vec (-9) 0 (-9)) (vec 9 9 9) else block (vec (-9) (-9) (-9)) (vec 9 0 9)
+
 /-- A tube, and a rod that fills it. Their walls lie on one cylinder and end in the same circles. -/
 def tube : Res Solid := feature (name := "p") do return cylinder (vec 0 0 0) (vec 0 0 6) 9 \ (cylinder (vec 0 0 0) (vec 0 0 6) 4).tagged "wall"
 def rod : Res Solid := feature (name := "p") do return cylinder (vec 0 0 0) (vec 0 0 6) 4
@@ -184,6 +189,11 @@ def checks : List (String × Fate × Fate) := [
   ("the wall of a hole, and a rod in its place", face tube rod (.face "p.wall.wall"), .lost),
   ("a rod, and the wall of a hole in its place", face rod tube (.face "p.wall"), .untold),
   ("the rim of a hole, and that of a rod in its place", edge tube rod (.edge "p.wall.wall" "p.top"), .lost),
+  ("the round edge of half a rod", edge (halfRod "a" true true) (halfRod "c" true true) (.edge "a.wall" "a.top"), .now "c.wall | c.top"),
+  ("the same with its axis drawn the other way", edge (halfRod "a" true true) (halfRod "c" true false) (.edge "a.wall" "a.top"),
+    .now "c.wall | c.top"),
+  ("the other arc of the same circle", edge (halfRod "a" true true) (halfRod "c" false true) (.edge "a.wall" "a.top"), .lost),
+  ("the wall of the other half", face (halfRod "a" true true) (halfRod "c" false true) (.face "a.wall"), .lost),
   ("a body of two, cut by a feature with another name", face (half "split1" 4 0) (half "split2" 4 0) (.face "split1.top"), .now "split2.top"),
   ("a body of two, a face that the cut left whole", face (half "split1" 4 0) (half "split2" 5 0) (.face "cube.bottom"), .stays),
   ("a body of two, a face that the cut made shorter", face (half "split1" 4 0) (half "split1" 5 0) (.face "cube.left"), .untold)]
