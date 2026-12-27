@@ -353,13 +353,22 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
   (`LeanKernel/GearSpec.lean`). `g.checked` refuses numbers that make no gear, with the number that would fit. `g.round`, `g.flat`, `g.cone` and
   `g.screw` are its sizes, as enclosures, and `g.cutForMate` is how much shorter its teeth are for its mate. `g.meets h` is the place of a second gear
   in mesh with the first and how many teeth are in contact, or the reason why the two do not fit. `Gear.toothedSpec 2 8 10` has the profile shift that
-  8 teeth need. The functions `Gear.ring`, `.rack`, `.bevel`, `.worm` and `.wormWheel` (`LeanKernel/Gears.lean`) check their numbers and
+  8 teeth need. The functions `Gear.ring`, `.bevel`, `.worm` and `.wormWheel` (`LeanKernel/Gears.lean`) check their numbers and
   then refuse, since their surfaces are not made yet.
 * `gear2 := Gear.toothed 2 20 10 (bore := 8) (helix := 20) (hand := .left)` is a gear with involute teeth from 6 teeth up: a spur gear without `helix`, and with
   `double := true` a herringbone gear. It is a recipe in floating point, so a part with it is marked `approximate`. A bore, a keyway, a hub and holes are
   joined and cut as for any part, and `volumeWithin` gives computed bounds. `Gear.beside g h x` puts `x`, the gear with the numbers `h`, where it meshes with
   the one with the numbers `g`, and `(← (← gear1).bodies "one").beside "two" x` makes the two one part of two bodies.
   The edges of a gear cannot be rounded: round the blank before, and keep `gear ∩ blank`.
+* `bar : Res Solid := Gear.rack 2 9 10 5` has nine straight teeth along x, pointing towards +y.
+  The pitch line is on y = 0. The bar is 10 wide along z and 5 deep below the roots.
+  With `helix := 25` it leans towards −x for the right hand, towards +x for the left.
+  With `double := true` it turns back halfway up. Its ends are below the outer flanks.
+  The pitch involves π, so its mark is `rounded`. For the chosen dimensions its faces
+  are exact planes and its volume is exact. The first tooth has the least x.
+  `bar.flank.1.left` faces the second tooth across `bar.root.1`. For a double the
+  flanks and roots have `.lower` and `.upper` after their names. The two planes at
+  either end share a name, so it cannot pick just one of them.
 * A name is a tag, and changes no point, measure or mark. A tag of the user's that has a full stop in it is no different from the
   name of a feature.
 

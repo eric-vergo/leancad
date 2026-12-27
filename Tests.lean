@@ -29,6 +29,7 @@ import Tests.Gear
 import Tests.GearRoll
 import Tests.GearSpec
 import Tests.Edited
+import Tests.GearRack
 
 /-!
 # Tests
@@ -5878,6 +5879,7 @@ def main (args : List String) : IO UInt32 := do
   failed := failed + (← SetbackTests.run say)
   failed := failed + (← GearTests.run say)
   failed := failed + (← GearSpecTests.run say)
+  failed := failed + (← GearRackTests.run say)
   failed := failed + (← GearRollTests.run say)
   failed := failed + (← EditedTests.run say)
   -- Each case is printed as it finishes, with how long it took, so that slow ones stand out. We use as many workers as

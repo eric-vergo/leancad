@@ -1,4 +1,4 @@
-import LeanKernel.GearSpec
+import LeanKernel.GearRack
 
 /-!
 # Gears of every type
@@ -16,7 +16,8 @@ A second gear is brought to its place by `Gear.beside`, which asks `Gear.Spec.me
       (← (← pinion).bodies "pinion").beside "wheel" (← Gear.beside g h (← wheel))
 
 Gears with teeth on the outside of a cylinder are recipes of the kernel's shapes in floating point (`Approx.gearOf`), and so they are approximate. Solids
-can be joined to them and cut from them. The surfaces of the other types are not made yet. Until they are, numbers that fit are refused as `unsupported`.
+can be joined to them and cut from them. Racks are ordinary solids. The surfaces of the other types are not made yet. Until they are, numbers that
+fit are refused as `unsupported`.
 
 ## Main definitions
 
@@ -70,11 +71,14 @@ def rackSpec (module : Surd) (teeth : Nat) (width under : Surd) (pressure : Rat 
   { kind := .rack under, teeth, module, width, pressure, backlash, angle := helix, hand, double }
 
 /-- `rack module teeth width under` is a straight rack with the height `under` below the spaces of its teeth. Its sides are planes, so it is an
-ordinary solid. -/
+ordinary solid. The first tooth is at the end with the least x, and the pitch line is
+on y = 0 at the bottom. A right-handed rack leans towards decreasing x as z increases.
+For a double the upper half retraces the lower. The pitch involves π so the solid is
+marked as rounded, with exact planes for the chosen dimensions. -/
 def rack (module : Surd) (teeth : Nat) (width under : Surd) (pressure : Rat := 20) (backlash : Surd := 0) (helix : Rat := 0)
     (hand : Approx.Hand := .right) (double : Bool := false) (name : String := by exact LeanKernel.featureName decl_name%) : Res Solid :=
-  let _ := name
-  Res.during "Gear.rack" <| notMade (rackSpec module teeth width under pressure backlash helix hand double)
+  Res.during "Gear.rack" <|
+    (rackSpec module teeth width under pressure backlash helix hand double).rackSolid name
 
 /-- The numbers of `bevel`. -/
 def bevelSpec (module : Surd) (teeth other : Nat) (width : Surd) (bore : Surd := 0) (shaft : Rat := 90) (spiral : Rat := 0)
