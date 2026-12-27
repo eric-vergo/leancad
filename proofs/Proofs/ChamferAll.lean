@@ -126,6 +126,8 @@ theorem chamferAll_ok {s t : Solid} {d : Surd} (h : Solid.chamferAll s d false =
   simp only [bind, Except.bind] at h
   split at h
   · cases h
+  split at h
+  · cases h
   rename_i es hes
   simp only [Bool.not_false, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
   exact ⟨es, _, hes, h.symm⟩

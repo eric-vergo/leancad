@@ -629,7 +629,12 @@ theorem Spec.filletedOnEachMark_holds : Spec.filletedOnEachMark := fun s t b rou
     | cases h
 
 theorem Spec.nearMark_holds : Spec.nearMark := fun b t inward kept sharp l h => by
-  simp only [Solid.near] at h
+  unfold Solid.near at h
+  obtain ⟨_, -, h⟩ := bind_eq_ok.1 h
+  split at h
+  · cases h
+    exact fun _ hx => nomatch hx
+  simp only at h
   peel h
   cases h
   intro x hx
@@ -669,6 +674,7 @@ theorem Spec.grownMark_holds : Spec.grownMark := fun s u b t hr h1 h => by
 
 theorem Spec.shrunkMark_holds : Spec.shrunkMark := fun s u b t he h1 h => by
   simp only [Solid.shrunk, he, h1, ok_bind, Res.asked_eq_ok] at h
+  obtain ⟨_, -, h⟩ := bind_eq_ok.1 h
   split at h
   · cases h
   peel h

@@ -426,6 +426,7 @@ end Solid
 /-- A convex solid shrunk is its points at least `t` from its outside. -/
 theorem Spec.shrunkConvex_holds : Spec.shrunkConvex := fun s u t hc hs hp ht t0 h1 h2 h => by
   simp only [Solid.shrunk, Res.asked_eq_ok] at h
+  obtain ⟨_, -, h⟩ := bind_ok h
   split at h
   · cases h
   obtain ⟨o, ho, h⟩ := bind_ok h
