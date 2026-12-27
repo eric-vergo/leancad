@@ -37,10 +37,11 @@ theorem fit_normals (kind : Kind) : ∀ f ∈ kind.shape.faces, ∀ n ∈ f.norm
   simp only [List.all_eq_true] at this
   exact fun f hf n hn => V3.fits_iff.1 (this f hf n hn)
 
-/-- The points of a polyhedron: those inside the images of its faces by all rotations. -/
-theorem mem_points {kind : Kind} {size : Size} {f : String} {s : Solid} (h : Solid.polyhedron kind size f = .ok s) (hs : s.Fit) :
-    ∃ k : Surd, ∀ x : Space, x ∈ s.points ↔ ∀ a ∈ kind.shape.faces, ∀ n ∈ a.normals, ∀ g ∈ kind.shape.group.all,
-      (g.map n.real).dot (coords x) ≤ (a.far * k).val := by
+/-- The points of a polyhedron, with its size: those inside the images of its faces by all rotations, each face at its distance in the shape times
+the number that `Shape.factor` gives for the size. -/
+theorem mem_points_factor {kind : Kind} {size : Size} {f : String} {s : Solid} (h : Solid.polyhedron kind size f = .ok s) (hs : s.Fit) :
+    ∃ k : Surd, kind.shape.factor size = .ok k ∧ ∀ x : Space, x ∈ s.points ↔ ∀ a ∈ kind.shape.faces, ∀ n ∈ a.normals,
+      ∀ g ∈ kind.shape.group.all, (g.map n.real).dot (coords x) ≤ (a.far * k).val := by
   unfold Solid.polyhedron at h
   simp only [Res.asked, bind, Except.bind] at h
   cases hk : kind.shape.factor size with
@@ -49,7 +50,7 @@ theorem mem_points {kind : Kind} {size : Size} {f : String} {s : Solid} (h : Sol
     rw [hk] at h
     simp only [Except.mapError, pure, Except.pure, Except.ok.injEq] at h
     subst h
-    refine ⟨k, fun x => ?_⟩
+    refine ⟨k, rfl, fun x => ?_⟩
     have plane : ∀ a ∈ kind.shape.faces, ∀ m ∈ kind.shape.normals a, m.Fit ∧ (a.far * k).Fit := fun a ha m hm =>
       hs (.plane m (a.far * k), false) (List.mem_map.2 ⟨(a.name, .plane m (a.far * k)), List.mem_flatMap.2 ⟨a, ha, List.mem_map.2 ⟨m, hm, rfl⟩⟩, rfl⟩)
     refine Iff.trans (b := ∀ a ∈ kind.shape.faces, ∀ m ∈ kind.shape.normals a, m.real.dot (coords x) ≤ (a.far * k).val) ?_
@@ -72,6 +73,13 @@ theorem mem_points {kind : Kind} {size : Size} {f : String} {s : Solid} (h : Sol
       obtain ⟨g, hg, e⟩ := (kind.shape.group.toEach_spec (fit_normals kind a ha n hn) m.real).1 ⟨m, hp, rfl⟩
       rw [← e]
       exact hx n hn g hg
+
+/-- The points of a polyhedron: those inside the images of its faces by all rotations. `mem_points_factor` tells the number `k`. -/
+theorem mem_points {kind : Kind} {size : Size} {f : String} {s : Solid} (h : Solid.polyhedron kind size f = .ok s) (hs : s.Fit) :
+    ∃ k : Surd, ∀ x : Space, x ∈ s.points ↔ ∀ a ∈ kind.shape.faces, ∀ n ∈ a.normals, ∀ g ∈ kind.shape.group.all,
+      (g.map n.real).dot (coords x) ≤ (a.far * k).val :=
+  let ⟨k, _, hk⟩ := mem_points_factor h hs
+  ⟨k, hk⟩
 
 /-- A rotation of its group takes a polyhedron into itself. -/
 theorem map_mem {kind : Kind} {size : Size} {f : String} {s : Solid} (h : Solid.polyhedron kind size f = .ok s) (hs : s.Fit)
