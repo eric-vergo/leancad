@@ -227,13 +227,18 @@ structure Working where
   cos : Iv
 deriving Repr, Inhabited
 
-/-- `x.working z z' s n` is how two gears run whose teeth sum to `z`, or differ by `z` for a gear in a ring, and whose shifts sum to `s`, or differ by
+/-- `x.workingInv z s n` is `inv αₜ + 2 s tan α / z`, the involute function of the pressure angle at which two gears run whose teeth and shifts sum or
+differ as `working` has it. They run without play at some distance where it is above 0. -/
+def Across.workingInv (x : Across) (z : Nat) (s : Rat) (n : Nat := Iv.bits) : Iv :=
+  involuteAngle x.tan n + Iv.mul x.square (ofRat (2 * s / z)) n
+
+/-- `x.working z s n` is how two gears run whose teeth sum to `z`, or differ by `z` for a gear in a ring, and whose shifts sum to `s`, or differ by
 `s`, that of the ring less that of the gear: `inv α' = inv αₜ + 2 s tan α / z` and `C = z cos αₜ / (2 cos β cos α')`. It is `none` where they cannot
-run without play at any distance. -/
+run without play at any distance, or where `n` bits do not tell whether they can. -/
 def Across.working (x : Across) (z : Nat) (s : Rat) (n : Nat := Iv.bits) : Option Working :=
   let plain := quot (ofRat (z / 2)) x.cosHelix n
   if s = 0 then some ⟨plain, x.tan, x.sin, x.cos⟩ else
-    let v := involuteAngle x.tan n + Iv.mul x.square (ofRat (2 * s / z)) n
+    let v := x.workingInv z s n
     if z = 0 || v.lo ≤ 0 then none else
       let t := rollOf v n
       let long := (ofRat 1 + t * t).sqrtOfSquare n
@@ -364,26 +369,44 @@ def pointed (x : Across) (tall : Rat) : Rat :=
     -- Each step halves the stretch in which the teeth get too narrow.
     ((List.range 10).foldl (init := (tall - 1, tall)) fun (lo, hi) _ => let m := (lo + hi) / 2; if wide m then (m, hi) else (lo, m)).1
 
-/-- How far above the pitch circle the teeth of an external gear reach, in modules: one module and the shift, less what the distance to its mate is
-shorter than the two shifts together would make it, `x₁ + x₂ - (C - C₀) / m`. So the room between a tip and the root of the other gear stays 1/4
-of the module. Teeth with a shift that would be pointed end lower. -/
-def reach (x : Across) (n : Nat := Iv.bits) : Iv :=
+/-- How far above the pitch circle the teeth of an external gear would reach if they could not be pointed, in modules: one module and the shift, less
+what the distance to its mate is shorter than the two shifts together would make it, `x₁ + x₂ - (C - C₀) / m`. So the room between a tip and the root
+of the other gear stays 1/4 of the module. -/
+def tall (x : Across) (n : Nat := Iv.bits) : Iv :=
   let full := ofRat (above + g.shift)
-  let tall := match g.mate with
+  match g.mate with
     | some ⟨z, s, false⟩ =>
       let sum := g.shift + s
       match x.working (g.teeth + z) sum n with
       | some w => full - (ofRat sum - (w.distance - quot (ofRat ((g.teeth + z : Nat) / 2)) x.cosHelix n)).larger (ofRat 0)
       | none => full
     | _ => full
-  if g.shift ≤ 0 then tall else
-    let most := g.pointed x tall.mid
-    if most < tall.mid then ofRat most else tall
+
+/-- The height above the pitch circle, in modules, at which teeth with a shift end that would be pointed if they were `tall`, and `none` where they
+would not be. It is one rational number, whatever number of bits other sizes are taken to, and is by definition where such teeth end. -/
+def blunt : Option Rat :=
+  if g.shift ≤ 0 then none else
+    let x := g.across
+    let tall := (g.tall x).mid
+    let most := g.pointed x tall
+    if most < tall then some most else none
+
+/-- How far above the pitch circle the teeth of an external gear reach, in modules: `tall`, or less for teeth that would be pointed (`blunt`). -/
+def reach (x : Across) (n : Nat := Iv.bits) : Iv := match g.blunt with
+  | some h => ofRat h
+  | none => g.tall x n
+
+/-- Whether `n` bits tell if the gear and its mate can run without play at some distance. -/
+def mateTold (x : Across) (n : Nat := Iv.bits) : Bool := match g.kind, g.mate with
+  | .external, some ⟨z, s, false⟩ => g.shift + s = 0 || (x.workingInv (g.teeth + z) (g.shift + s) n).signOf.isSome
+  | .ring _, some m => g.shift = m.shift || g.teeth ≤ m.teeth || (x.workingInv (g.teeth - m.teeth) (g.shift - m.shift) n).signOf.isSome
+  | _, _ => true
 
 /-- `g.scaled x n` is `x` modules as a length. -/
 def scaled (x : Iv) (n : Nat := Iv.bits) : Iv := Iv.mul (Iv.ofSurd g.module n) x n
 
-/-- The sizes of an external gear, a ring or a worm wheel, and nothing for other types. The radii are `m z / (2 cos β)` for the pitch circle, `cos αₜ`
+/-- The sizes of an external gear, a ring or a worm wheel. It is `none` for other types, and where `n` bits do not tell the pitch radius from 0 or
+whether the gear can run with its mate. The radii are `m z / (2 cos β)` for the pitch circle, `cos αₜ`
 times this for the base circle, and those of the tips and the roots 1 module above and 5/4 below, moved by the shift. The tips of a ring are shorter
 where they would reach below the foot of its mate's flank: they are no nearer to the axis than `√(r_b² + (C sin α' + l)²)`, where that flank begins
 at `l` on the line of contact (`Across.start`). -/
@@ -398,7 +421,7 @@ def round (n : Nat := Iv.bits) : Option Round :=
   let made := fun (tip root half slope : Iv) => some
     ({ across := x, module := g.scaled (quot (ofRat 1) x.cosHelix n) n, pitch := g.scaled r n, base := g.scaled base n, tip := g.scaled tip n,
        root := g.scaled root n, half, twist := twist slope } : Round)
-  if g.teeth = 0 || g.module.sign ≤ 0 then none else
+  if g.teeth = 0 || g.module.sign ≤ 0 || (g.scaled r n).lo ≤ 0 || !g.mateTold x n then none else
   match g.kind with
   | .external => made (r + g.reach x n) (r - ofRat (below - g.shift)) (half g.shift) x.tanHelix
   | .ring _ =>
