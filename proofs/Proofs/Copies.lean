@@ -6,6 +6,7 @@ import Proofs.Degrees
 import Proofs.Marks
 import Proofs.Names
 import Proofs.Regular
+import Proofs.Rotations
 import Proofs.Similar
 import Proofs.Slant
 
@@ -56,6 +57,7 @@ def Pattern.Fit : Pattern → Prop
   | .around axis _ _ => axis.point.Fit ∧ axis.dir.Fit
   | .mirror plane => plane.o.Fit ∧ plane.k.Fit
   | .sixWays centre => centre.Fit
+  | .turns _ _ centre => centre.Fit
 
 namespace Spec
 
@@ -356,6 +358,22 @@ theorem Pattern.fit_copies {p : Pattern} {l : List Copy} (hp : p.Fit) (h : p.cop
     · exact fit_axesTo hp ⟨o, neg, o⟩ ⟨neg, o, o⟩ _
     · exact fit_axesTo hp ⟨neg, o, o⟩ ⟨o, o, neg⟩ _
     · exact fit_axesTo hp ⟨o, o, neg⟩ ⟨o, neg, o⟩ _
+  | turns group dir centre =>
+    simp only [Pattern.copies] at h
+    split at h
+    · simp [bind, Except.bind] at h
+    cases h
+    intro c hc
+    obtain ⟨⟨g, n⟩, hq, rfl⟩ := List.mem_map.1 hc
+    have hg : g ∈ group.all := by
+      have hq := List.fst_mem_of_mem_zipIdx hq
+      cases dir with
+      | none => exact hq
+      | some v =>
+        obtain ⟨q, hv, e⟩ := List.mem_map.1 hq
+        exact (show q.1 = g from e) ▸ group.mem_of_mem_toEach v q hv
+    have hg := RotationGroup.fit hg
+    exact ⟨Solid.fit_sub3 hp (Rotation.fit_on hg hp), hg⟩
 
 theorem Pattern.fit_copiesBut {p : Pattern} {without : List String} {l : List Copy} (hp : p.Fit)
     (h : p.copiesBut without = .ok l) : ∀ c ∈ l, c.Fit := by
