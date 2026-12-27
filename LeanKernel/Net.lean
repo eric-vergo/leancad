@@ -2626,8 +2626,8 @@ def Shape.cutUp (s : Shape) : Array Piece × Array Pt × Float × Array (Array N
       if p.owners.contains j || !meets l[0]! l[0]! (g.lo - pad) (g.hi + pad) then continue
       if l.all fun q => (on g skins[j]! q size).isSome then p := join rough[j]! p j
     return p).map Task.get
-  -- A border may also lie on two surfaces exactly where those cross, and is then found again as their intersection.
-  if !same.any (!·.isEmpty) && !pieces.any (fun (p : Piece) => p.owners.size > 2) then return (pieces, corners, size, same)
+  -- A border may also lie on two surfaces exactly where those cross, and is then found again as their intersection. And where a round touches the face
+  -- beside it, the surface that ends the round there crosses both along one curve, which is found on the two pairs.
   -- Pieces found twice, on one of two such surfaces and on the other, are one piece, on all of them.
   let mut out : Array Piece := #[]
   let mut borders : Array Bool := #[]
@@ -2635,7 +2635,8 @@ def Shape.cutUp (s : Shape) : Array Piece × Array Pt × Float × Array (Array N
   let pals := palsOf same
   for (p, border, _) in pieces.zip todo do
     let ends := (min p.first p.last, max p.first p.last)
-    let places := #[0.21, 0.5, 0.83].map fun (x : Float) => p.knots[(x * (p.knots.size - 1).real).round.toUInt64.toNat]!
+    let placesOf := fun (p : Piece) => #[0.21, 0.5, 0.83].map fun (x : Float) => p.knots[(x * (p.knots.size - 1).real).round.toUInt64.toNat]!
+    let places := placesOf p
     let mut found := false
     for i in between.getD ends #[] do
       let q := out[i]!
@@ -2644,7 +2645,9 @@ def Shape.cutUp (s : Shape) : Array Piece × Array Pt × Float × Array (Array N
       -- for a while and are not the same.
       let onOne := p.owners.any fun j => !q.owners.contains j
       if (borders[i]! || onOne) &&
-        p.owners.all (fun j => q.owners.contains j || pals[j]!.any q.owners.contains) && places.all (fun (x : Knot) => q.has p x (size * if onOne then 1e-6 else 1e-7) size) then
+        p.owners.all (fun j => q.owners.contains j || pals[j]!.any q.owners.contains ||
+          p.owners.any q.owners.contains && (placesOf q).all fun x => (on grids[j]! skins[j]! x.p size).isSome) &&
+        places.all (fun (x : Knot) => q.has p x (size * if onOne then 1e-6 else 1e-7) size) then
         found := true
         -- We add the surfaces only the second is on, with their parameters at the knots of the first.
         let mut q := q
